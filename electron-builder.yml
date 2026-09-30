@@ -1,3 +1,17 @@
+# ============================================================================
+# 离线包（内置 0.5B 模型，约 570MB）
+#
+# ⚠️ 本文件与 electron-builder.online.yml 是**成对的两份独立配置**，
+#    刻意不共用、也不 extends —— electron-builder 只加载 --config 指定的那一个文件
+#    （app-builder-lib/out/util/config/config.js:getConfig 走单个 configPath），
+#    而两份配置要给出不同的 output 目录以免互相覆盖，各自的产物必须一眼可读。
+#    代价是内容大量重复：**改一处务必同步改另一处**。
+#    两份之间只该有三处差异：directories.output、extraResources（models）、artifactName。
+#
+#    两份的 appId / productName 相同 —— 它们是"二选一"的两个发行形态，
+#    不是两个可以并存的软件；同机装两个会落到同一个安装目录与同一个 userData。
+# ============================================================================
+
 appId: com.edu.workbench
 productName: 教育工作台
 copyright: Copyright © 2026 石家庄铁道大学 孔德尚 · 保留所有权利
@@ -11,12 +25,38 @@ files:
   - src/preload/**/*
   - dist/**/*
   - package.json
+  # —— 生产依赖（node_modules）是**整体**打包的，不靠上面的正面 glob ——
+  # 读 app-builder-lib 源码确认：platformPackager.js 走 getNodeModuleFileMatcher()，
+  # 而它（fileMatcher.js）**只收集 files 里以 ! 开头的模式**，然后 prependPattern("**/*")。
+  # 所以：正面 glob 对 node_modules 完全不起作用、devDependencies 永不打包，
+  # 而**要剪枝只有负模式这一条路** —— 下面几条是必需的，不是优化。
+  #
+  # 剪掉的是平台不对的预编译二进制（node-llama-cpp 会把全套都装下来），
+  # 留着白白多出几百 MB，还会被杀软逐个扫描拖慢安装。
+  # win-x64-vulkan **不能剪**：实测它就是本机走的那条推理后端（退回 CPU 慢约 32 倍）。
+  - '!node_modules/@node-llama-cpp/win-arm64/**'
+  - '!node_modules/@node-llama-cpp/win-x64-cuda/**'
+  - '!node_modules/@node-llama-cpp/win-x64-cuda-ext/**'
 
 asar: true
-# 无需 asarUnpack：渲染层全部产物已被 Vite 打进 dist/**，
-# 主进程只依赖 electron 内置模块，没有需要保持文件形态的原生二进制。
+# 原生二进制必须保持**文件**形态：.node 从 asar 里 require 不出来；
+# node-llama-cpp 还会在运行时按相对路径去找同目录的 llama/ggml 那几个 .dll，
+# 所以整包解出来，而不是只解 .node。
 asarUnpack:
+  - node_modules/node-llama-cpp/**/*
+  - node_modules/@node-llama-cpp/**/*
   - node_modules/**/*.node
+  - '**/*.wasm'
+
+# 随包内置的模型（**离线包独有的一段**，约 470MB）。
+# 主进程按 <resourcesPath>/models/<tier.id>/<file> 找它，与 userData/models
+# （用户自己下载的那份）是两个独立来源，见 src/main/llm/ModelRegistry.js。
+# 只收 .gguf：将来往这个目录里放 README 或校验文件时，它们不会被塞进安装包。
+extraResources:
+  - from: resources/models
+    to: models
+    filter:
+      - '**/*.gguf'
 
 win:
   icon: build/icon.ico

@@ -1,0 +1,88 @@
+# ============================================================================
+# 在线包（不含模型，约 100MB；模型在「本地模型」页下载到 userData/models）
+#
+# ⚠️ 本文件与 electron-builder.yml 是**成对的两份独立配置**，刻意不共用、
+#    也不 extends。理由与"改一处务必同步改另一处"的说明写在 electron-builder.yml 顶部。
+#    与离线包的**全部**差异只有三处，已在下面逐条标出：output / extraResources / artifactName。
+#
+#    为什么不 extends：electron-builder 只加载 --config 指定的那一个文件；
+#    而 extraResources 在合并时走 deepAssign（数组**拼接**而非替换），
+#    子配置**无法用省略来删掉**父配置里的 models 项 —— 拼接语义下"少写"等于"没删"。
+# ============================================================================
+
+appId: com.edu.workbench
+productName: 教育工作台
+copyright: Copyright © 2026 石家庄铁道大学 孔德尚 · 保留所有权利
+
+directories:
+  # 差异 ①：与离线包不同的产出目录。两者互不覆盖，可以先后都构建。
+  output: release-online
+  buildResources: build
+
+files:
+  - src/main/**/*
+  - src/preload/**/*
+  - dist/**/*
+  - package.json
+  # —— 生产依赖（node_modules）是**整体**打包的，不靠上面的正面 glob ——
+  # 读 app-builder-lib 源码确认：platformPackager.js 走 getNodeModuleFileMatcher()，
+  # 而它（fileMatcher.js）**只收集 files 里以 ! 开头的模式**，然后 prependPattern("**/*")。
+  # 所以：正面 glob 对 node_modules 完全不起作用、devDependencies 永不打包，
+  # 而**要剪枝只有负模式这一条路** —— 下面几条是必需的，不是优化。
+  #
+  # 剪掉的是平台不对的预编译二进制（node-llama-cpp 会把全套都装下来），
+  # 留着白白多出几百 MB，还会被杀软逐个扫描拖慢安装。
+  # win-x64-vulkan **不能剪**：实测它就是本机走的那条推理后端（退回 CPU 慢约 32 倍）。
+  # 这两个包在离线包里同样占体积，但离线包本来就有 470MB 的模型，
+  # 在线包对体积更敏感，所以这层剪枝对在线包尤其要紧。
+  - '!node_modules/@node-llama-cpp/win-arm64/**'
+  - '!node_modules/@node-llama-cpp/win-x64-cuda/**'
+  - '!node_modules/@node-llama-cpp/win-x64-cuda-ext/**'
+
+asar: true
+# 原生二进制必须保持**文件**形态：.node 从 asar 里 require 不出来；
+# node-llama-cpp 还会在运行时按相对路径去找同目录的 llama/ggml 那几个 .dll，
+# 所以整包解出来，而不是只解 .node。
+# 注意：在线包**仍然**要随包携带 node-llama-cpp 与它的预编译二进制 ——
+# 不带的是模型权重，不是推理引擎。引擎随包才能保证"下载完就能用"，
+# 而不是在无网/内网机器上再去 npm 拉一次。
+asarUnpack:
+  - node_modules/node-llama-cpp/**/*
+  - node_modules/@node-llama-cpp/**/*
+  - node_modules/**/*.node
+  - '**/*.wasm'
+
+# 差异 ②：**没有** extraResources。离线包在这里把 resources/models（约 470MB）
+# 拷进安装目录的 resources/models，在线包刻意不拷。
+# 少写这一段就是"不带模型"的**全部**含义，不要在这里补任何占位。
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  # 差异 ③：产物名带 -online-，与离线包同目录不同名也一眼能分
+  artifactName: "${productName}-${version}-online-setup.${ext}"
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 教育工作台
+  # 差分包（.blockmap）只有配合 electron-updater + 更新服务器才有意义。
+  # 本项目没有更新通道，关掉以免产出一个暗示"能增量更新"却无人使用的文件。
+  # 日后接入自动更新时，这里改回 true 即可。
+  differentialPackage: false
+
+mac:
+  target:
+    - dmg
+  category: public.app-category.education
+
+linux:
+  target:
+    - AppImage
+  category: Education

@@ -5,6 +5,12 @@ node_modules/
 # Build output
 dist/
 release/
+release-online/
+
+# 随包内置的模型权重（470MB 的 GGUF，不进 git）。
+# 离线包把它打进安装目录；在线包不含它，改为运行时下载到 userData/models。
+# 文件名、体积与 SHA-256 见 src/main/llm/ModelRegistry.js 的 TIERS。
+resources/models/
 
 # IDE
 .idea/
