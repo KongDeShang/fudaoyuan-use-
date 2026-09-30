@@ -71,6 +71,32 @@ async function askNewPassword() {
   }
 }
 
+/**
+ * 记一笔备份成功，供首页「工作流状态」显示。
+ *
+ * 此前首页读的是 settings.backup_schedule——这个键全项目没有任何地方写过，
+ * 于是「备份状态」永远显示写死的「手动」。与其删掉这块，不如把真实数据补上：
+ * 辅导员确实需要知道"上次备份是什么时候"。
+ */
+function recordExport(store, { encrypted = false } = {}) {
+  store.settings = {
+    ...store.settings,
+    lastBackupAt: new Date().toISOString(),
+    lastBackupEncrypted: !!encrypted
+  }
+  store.markDirty('settings')
+}
+
+/** 记一笔导入历史（只保留最近 20 条），同样供首页显示 */
+function recordImport(store, stats) {
+  const history = Array.isArray(store.settings?.importHistory) ? store.settings.importHistory : []
+  store.settings = {
+    ...store.settings,
+    importHistory: [{ at: new Date().toISOString(), students: stats?.students ?? 0 }, ...history].slice(0, 20)
+  }
+  store.markDirty('settings')
+}
+
 /** 触发浏览器下载 */
 function download(filename, text) {
   const blob = new Blob([text], { type: 'application/json' })
@@ -133,12 +159,14 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
     if (result?.canceled) return
     if (result?.ok) {
       ElMessage.success(`备份已保存到：${result.path}`)
+      recordExport(store, { encrypted })
       return
     }
   }
 
   download(filename, JSON.stringify(outgoing, null, 2))
   ElMessage.success(encrypted ? '加密备份已导出' : '备份已导出')
+  recordExport(store, { encrypted })
 }
 
 /**
@@ -197,6 +225,9 @@ export async function importBackupFlow(store) {
       ElMessage.error('导入失败：' + applied.error)
       return
     }
+    // 必须在 applyBackup 之后记：它会把 settings 整个换成备份文件里的那份，
+    // 先记的话这一笔会被覆盖掉。
+    recordImport(store, applied.stats)
     ElMessage.success(`导入成功，共恢复 ${applied.stats.students} 名学生`)
   } catch (err) {
     if (!isCancel(err)) ElMessage.error('导入失败：' + (err?.message || err))

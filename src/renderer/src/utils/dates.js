@@ -27,6 +27,33 @@ export function today() {
 }
 
 /**
+ * 把 Date 转成本地时区的 YYYY-MM
+ *
+ * 与 toDateStr 同理：**不能**用 toISOString().slice(0,7)。东八区每月 1 号
+ * 00:00–08:00 期间 UTC 还停在上个月，于是"本月谈话""本月完成任务"会去数
+ * 上个月的数据——月度统计整体错一个月，而且只在每月 1 号早上出错，
+ * 平时测不出来。
+ *
+ * @param {Date} [d=new Date()]
+ * @returns {string} YYYY-MM
+ */
+export function toMonthStr(d = new Date()) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  return `${y}-${m}`
+}
+
+/**
+ * 相对某个月偏移若干月的 YYYY-MM（offset 为负表示往前）。
+ * @param {number} offset
+ * @param {Date} [from=new Date()]
+ * @returns {string} YYYY-MM
+ */
+export function shiftMonth(offset, from = new Date()) {
+  return toMonthStr(new Date(from.getFullYear(), from.getMonth() + offset, 1))
+}
+
+/**
  * 获取当前时间字符串 HH:mm
  */
 export function now() {
