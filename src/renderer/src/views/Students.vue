@@ -180,6 +180,8 @@ import { normalizeStudent } from '../utils/normalize'
 import { uid, toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
+import { importFromFile } from '../utils/importer'
+import { mergeStudents } from '../utils/studentImport'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -406,51 +408,68 @@ async function batchSetFocus() {
 }
 
 function openImport() {
-  // 创建隐藏的文件输入
   const input = document.createElement('input')
   input.type = 'file'
-  input.accept = '.json,.csv'
+  input.accept = '.csv,.xlsx,.xls,.json'
   input.onchange = async (e) => {
     const file = e.target.files?.[0]
-    if (!file) return
-    try {
-      const text = await file.text()
-      let data
-      if (file.name.endsWith('.json')) {
-        data = JSON.parse(text)
-        if (!Array.isArray(data)) data = data.students || data.data || []
-      } else {
-        // CSV 简单解析
-        const lines = text.split('\n').filter(l => l.trim())
-        if (lines.length < 2) { ElMessage.error('CSV 文件为空'); return }
-        const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''))
-        data = lines.slice(1).map(line => {
-          const values = line.split(',').map(v => v.trim().replace(/^"|"$/g, ''))
-          const obj = {}
-          headers.forEach((h, i) => { obj[h] = values[i] || '' })
-          return obj
-        })
-      }
-      if (!data.length) { ElMessage.error('未找到有效数据'); return }
-      await ElMessageBox.confirm(`即将导入 ${data.length} 条学生记录，确定继续吗？`, '导入确认', { type: 'info' })
-      let imported = 0
-      for (const raw of data) {
-        const student = normalizeStudent(raw)
-        const existing = store.students.findIndex(s => s.studentNo === student.studentNo && s.studentNo)
-        if (existing >= 0) {
-          Object.assign(store.students[existing], student, { updatedAt: new Date().toISOString() })
-        } else {
-          store.students.push(student)
-        }
-        imported++
-      }
-      store.markDirty('students')
-      ElMessage.success(`成功导入 ${imported} 条学生记录`)
-    } catch (err) {
-      ElMessage.error('导入失败：' + (err.message || '文件格式错误'))
-    }
+    if (file) await runImport(file)
   }
   input.click()
+}
+
+/**
+ * 导入学生名单。
+ *
+ * 解析交给 importer.js（表头同义词映射 + 引号感知的 CSV 切分 + Excel），
+ * 落库交给 studentImport.js（去重、跳过无效行、保住原 id）。这里只负责
+ * "报给用户"这一段。
+ *
+ * 以前这里是自己写的 `split('\n')` + `split(',')`，且直接拿表头原名当字段名，
+ * 而 normalizeStudent 只认 studentNo / name 这类英文键 —— 于是用应用自己下发的
+ * 中文表头模板导入，每一条都变成空白学生，界面却报"成功导入"。已实测复现。
+ */
+async function runImport(file) {
+  let rows
+  try {
+    rows = await importFromFile(file)
+  } catch (err) {
+    ElMessage.error(err.message || '导入失败：文件格式错误')
+    return
+  }
+
+  if (!rows.length) {
+    ElMessage.error('没有读出行数据，请确认文件表头与"下载导入模板"一致')
+    return
+  }
+
+  // 先试跑一次，把"会发生什么"原样报给用户，再由他决定
+  const preview = mergeStudents(store.students, rows, { dryRun: true })
+  if (!preview.added && !preview.updated) {
+    ElMessage.error(
+      `读了 ${rows.length} 行，但没有一行认得出姓名或学号。` +
+      '请对照"设置 → 下载导入模板"的表头（学号、姓名、手机号…）整理后再导入。'
+    )
+    return
+  }
+
+  const skippedText = preview.skipped ? `，跳过 ${preview.skipped} 行（缺姓名和学号）` : ''
+  try {
+    await ElMessageBox.confirm(
+      `新增 ${preview.added} 条，更新 ${preview.updated} 条${skippedText}。确定导入吗？`,
+      '导入确认',
+      { type: 'info', confirmButtonText: '导入', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return // 用户取消，不是错误
+  }
+
+  const stat = mergeStudents(store.students, rows)
+  store.markDirty('students')
+  ElMessage.success(
+    `导入完成：新增 ${stat.added} 条，更新 ${stat.updated} 条` +
+    (stat.skipped ? `，跳过 ${stat.skipped} 行` : '')
+  )
 }
 
 function exportStudents() {

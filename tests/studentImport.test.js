@@ -1,0 +1,148 @@
+import { describe, it, expect } from 'vitest'
+import { mergeStudents } from '../src/renderer/src/utils/studentImport.js'
+import { parseCsv, importFromFile, generateTemplate } from '../src/renderer/src/utils/importer.js'
+
+/**
+ * 学生名单导入的落库逻辑。
+ *
+ * 契约：mergeStudents 收的是 **importer 解析之后的行**（键已经是 studentNo / name
+ * 这类英文名），不是原始表头。表头 → 字段名的映射由 matchColumn 负责。所以下面
+ * 的用例一律走 parseCsv / importFromFile 产生行，而不手搓带中文键的对象 ——
+ * 那样测的就不是真实路径了。
+ *
+ * 这里锁的是三件以前出过错的事：
+ *   1. 学生页的"导入"必须读得懂设置页下发的模板。两个函数分别写在 importer.js
+ *      和 Students.vue，中间隔着 normalizeStudent 认不认这些键，以前正是在这里断的：
+ *      导入模板产出的是空白学生，界面却报"导入成功"。
+ *   2. 更新已有学生时**不能换掉 id** —— 谈话、考勤、成绩、关注、处分都是按
+ *      studentId 挂着的，换 id 等于把这些关联一次性变成孤儿。
+ *   3. 同一份名单导两遍，不该堆出两倍的人；认不出姓名/学号的行不该变成空白学生。
+ */
+
+const fakeFile = (name, text) => ({ name, text: async () => text })
+
+/** 走真实路径：CSV 文本 → parseCsv（表头映射）→ 行数组 */
+const rows = (...lines) => parseCsv(lines.join('\n'))
+
+describe('模板 → 导入 全链路', () => {
+  it('应用下发的模板，应用自己的导入读得懂', () => {
+    const students = []
+    const stat = mergeStudents(students, parseCsv(generateTemplate(true)))
+
+    expect(stat).toEqual({ added: 1, updated: 0, skipped: 0 })
+    expect(students).toHaveLength(1)
+
+    const s = students[0]
+    expect(s.name).toBe('张三')          // 以前这里是 ''
+    expect(s.studentNo).toBe('2024001')  // 以前这里是 ''
+    expect(s.phone).toBe('13800138000')
+    expect(s.class).toBe('计算机1班')
+    expect(s.major).toBe('计算机科学与技术')
+    // 敏感列也要各归各位，不能串到学生本人字段上
+    expect(s.idCard).toBe('130102200001010011')
+    expect(s.parentPhone).toBe('13900139000')
+    // 内容不该再被塞进 customFields
+    expect(s.customFields).toEqual({})
+  })
+
+  it('走 importFromFile 的真实路径也一样（含扩展名分派）', async () => {
+    const students = []
+    mergeStudents(students, await importFromFile(fakeFile('模板.csv', generateTemplate(true))))
+    expect(students[0].name).toBe('张三')
+  })
+
+  it('只有手机号列、没有姓名和学号的文件，不产生空白学生', () => {
+    const students = [{ id: 'stu_1', name: '原有学生', studentNo: '2024009' }]
+    const stat = mergeStudents(students, rows('手机号', '13800138000'))
+
+    expect(stat).toEqual({ added: 0, updated: 0, skipped: 1 })
+    expect(students).toHaveLength(1) // 没有多出空白学生
+  })
+
+  it('表头一个字段都对不上时，parseCsv 直接给不出行', () => {
+    // 这条守的是 importer 那侧的行为：认不出的列被整列丢掉，于是没有任何行
+    expect(rows('爱好,特长,照片', '篮球,唱歌,无')).toEqual([])
+  })
+})
+
+describe('去重与更新', () => {
+  const existing = () => ([{
+    id: 'stu_old',
+    studentNo: '2024001',
+    name: '张三',
+    class: '计算机1班',
+    phone: '13800000000',
+    createdAt: '2024-09-01'
+  }])
+
+  it('学号相同算同一人，更新而不是新增', () => {
+    const students = existing()
+    const stat = mergeStudents(students, rows('学号,姓名,手机号', '2024001,张三,13800138000'))
+    expect(stat).toEqual({ added: 0, updated: 1, skipped: 0 })
+    expect(students).toHaveLength(1)
+    expect(students[0].phone).toBe('13800138000')
+  })
+
+  it('回归：更新已有学生时不能换掉 id', () => {
+    const students = existing()
+    mergeStudents(students, rows('学号,姓名', '2024001,张三'))
+    // normalizeStudent 会给每条记录生成新 uid，以前它被 Object.assign 一起盖上去，
+    // 于是学生 id 变了，所有按 studentId 关联的谈话/考勤/成绩全部成孤儿
+    expect(students[0].id).toBe('stu_old')
+    expect(students[0].createdAt).toBe('2024-09-01') // 创建时间同样不该被导入改写
+  })
+
+  it('同一份名单导两遍不会堆人', () => {
+    const students = []
+    mergeStudents(students, parseCsv(generateTemplate()))
+    const second = mergeStudents(students, parseCsv(generateTemplate()))
+    expect(students).toHaveLength(1)
+    expect(second).toEqual({ added: 0, updated: 1, skipped: 0 })
+  })
+
+  it('没有学号的行退回"姓名 + 班级"认人', () => {
+    const students = [{ id: 'a', name: '李四', class: '软件2班' }]
+    const stat = mergeStudents(students, rows('姓名,班级,手机号', '李四,软件2班,13900139000'))
+    expect(stat).toEqual({ added: 0, updated: 1, skipped: 0 })
+    expect(students).toHaveLength(1)
+    expect(students[0].id).toBe('a')
+    expect(students[0].phone).toBe('13900139000')
+  })
+
+  it('同名但班级不同，是两个人', () => {
+    const students = [{ id: 'a', name: '李四', class: '软件2班' }]
+    const stat = mergeStudents(students, rows('姓名,班级', '李四,软件3班'))
+    expect(stat).toEqual({ added: 1, updated: 0, skipped: 0 })
+    expect(students).toHaveLength(2)
+  })
+
+  it('文件内部重复的两行，第二行算更新', () => {
+    const students = []
+    const stat = mergeStudents(students, rows('学号,姓名,手机号', '2024001,张三,', '2024001,张三,13800138000'))
+    expect(stat).toEqual({ added: 1, updated: 1, skipped: 0 })
+    expect(students).toHaveLength(1)
+    expect(students[0].phone).toBe('13800138000')
+  })
+})
+
+describe('dryRun（导入确认框的预演）', () => {
+  it('不改动原数组，但数字与真跑一致', () => {
+    const incoming = parseCsv(generateTemplate())
+    incoming.push({ 爱好: '篮球' }) // 一行认不出姓名/学号
+
+    const dryStudents = [{ id: 'stu_old', studentNo: '2024009', name: '原有学生' }]
+    const preview = mergeStudents(dryStudents, incoming, { dryRun: true })
+
+    expect(dryStudents).toEqual([{ id: 'stu_old', studentNo: '2024009', name: '原有学生' }])
+    expect(preview).toEqual({ added: 1, updated: 0, skipped: 1 })
+
+    // 真跑一遍，数字必须和预演相同 —— 否则确认框就是在骗用户
+    expect(mergeStudents(dryStudents, incoming)).toEqual(preview)
+  })
+
+  it('预演不会因为要统计就先改动 store', () => {
+    const students = []
+    mergeStudents(students, parseCsv(generateTemplate()), { dryRun: true })
+    expect(students).toHaveLength(0)
+  })
+})

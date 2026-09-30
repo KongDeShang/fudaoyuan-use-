@@ -3,11 +3,16 @@
  * 参考辅导员平台 importer.js
  * 支持列名同义词匹配 + 括号提取 + 包含匹配
  *
- * 现状（2026-09）：**只有 generateTemplate 被界面用到**（设置页"下载模板"）。
- * matchColumn / parseCsv / parseExcel / importFromFile / exportStudentsCsv
- * 目前没有调用方，属于备而未用的导入链路 —— 但模板都发出去了，接上是迟早的事，
- * 所以这里按"会被用"的标准修：tests/importer.test.js 锁住了列名映射和
- * 导出→导入、模板→导入两条往返。
+ * 用法（2026-09）：
+ *   - generateTemplate  —— 设置页"下载导入模板"
+ *   - importFromFile / matchColumn / parseCsv / parseExcel
+ *                       —— 学生页"导入"按钮（Students.vue runImport）
+ *   - exportStudentsCsv —— 仍无调用方（学生页的"导出"走的是 JSON）
+ *
+ * 曾经这里只有 generateTemplate 被用到，解析那半边没有调用方；但当时学生页其实
+ * 另有一套手写的 CSV 解析（`split('\n')` + `split(',')`，还把表头原名当字段名），
+ * 而 normalizeStudent 只认英文键 —— 用应用自己下发的中文表头模板导入，每一条都
+ * 变成空白学生。现已改为统一走这里的 importFromFile。
  */
 
 /**

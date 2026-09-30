@@ -1,0 +1,89 @@
+/**
+ * 学生名单导入：把解析出来的行并进学生数组。
+ *
+ * 为什么单独一层：解析（importer.js）和规范化（normalize/student.js）本身都是纯的，
+ * 真正会出错的是中间那层判断 —— 哪些行该丢、按什么键认同一名学生、更新时哪些
+ * 字段不能覆盖。这三件事原先写在 Students.vue 的 openImport() 里，既测不到，也确实错了：
+ *
+ *   1. 解析是 view 里手写的一套（`text.split('\n')` 切行、`line.split(',')` 切列），
+ *      并把表头原名直接当字段名（`obj['学号'] = ...`）。而 normalizeStudent 只认
+ *      studentNo / name / phone 这类键，于是「学号」「姓名」一个都对不上 ——
+ *      用设置页下发的模板导入，每一条都变成**空白学生**：姓名、学号全为空，
+ *      内容整体进了 customFields，界面还报"成功导入 N 条"。改用 importer.js 的
+ *      matchColumn 做表头映射后，这一层才对得上。
+ *   2. 更新已有记录时是 `Object.assign(target, student)`，而 student 是
+ *      normalizeStudent(raw) 的产物、带着一个新生成的 id —— 于是**学生的 id 被换掉**。
+ *      谈话、考勤、成绩、关注、处分全都按 studentId 挂在学生上，换 id 等于把
+ *      这些关联一次性变成孤儿，且不可逆。这里显式保住原 id。
+ *   3. 一行都认不出来时（表头完全对不上）以前照样 push，静默产生空白记录。
+ *      现在这类行计入 skipped 并报给用户 —— 宁可告诉用户"跳过 12 行"，
+ *      也不要让他以为导进去的是一份名单。
+ */
+import { normalizeStudent } from './normalize'
+
+/**
+ * 把行合并进学生数组。
+ *
+ * **入参 rows 必须是 importer 解析之后的行**（键已映射成 studentNo / name / phone
+ * 这类英文名），不是原始表头 —— 表头到字段名的映射是 matchColumn 的职责。
+ * 所以调用方一律走 `importFromFile(file)`，别把原始对象直接递进来：那样 normalizeStudent
+ * 一个键都认不出，全部行都会被判成无效行。
+ *
+ * @param {Object[]} students - store.students（原地修改，dryRun 时不动）
+ * @param {Object[]} rows - importer.js 的解析结果
+ * @param {Object} [options]
+ * @param {boolean} [options.dryRun] - 只统计不落库，用于导入前的确认框
+ * @returns {{added: number, updated: number, skipped: number}}
+ *
+ * dryRun 与真跑共用同一段逻辑：确认框里数出来的数字，就是接下来真正会发生的事。
+ * 拆成"先数一遍、再跑一遍"两份代码，迟早会数得和跑得不一样。
+ */
+export function mergeStudents(students, rows, options = {}) {
+  const { dryRun = false } = options
+  const stat = { added: 0, updated: 0, skipped: 0 }
+
+  // dryRun 在副本上试跑，避开"统计一次、真跑一次"两套实现
+  const target = dryRun ? students.map(s => ({ ...s })) : students
+
+  for (const raw of rows) {
+    const incoming = normalizeStudent(raw)
+
+    // 姓名和学号都空 = 表头一个字段都没匹配上，导进去只会多一条空白学生
+    if (!incoming.name && !incoming.studentNo) {
+      stat.skipped++
+      continue
+    }
+
+    const idx = findExisting(target, incoming)
+    if (idx >= 0) {
+      const existing = target[idx]
+      Object.assign(existing, incoming, {
+        // id 必须保住：所有关联记录都按 studentId 挂在这条学生上
+        id: existing.id,
+        // 创建时间也不该被一次导入改写
+        createdAt: existing.createdAt || incoming.createdAt
+      })
+      stat.updated++
+    } else {
+      target.push(incoming)
+      stat.added++
+    }
+  }
+
+  return stat
+}
+
+/**
+ * 找同一名学生：优先按学号，学号为空时退回"姓名 + 班级"。
+ *
+ * 学号为空的行如果也只比学号，每次导入都会新增一条 —— 同一份名单导两遍就堆两倍的人。
+ * 只比姓名则会误合并同名的两个人，所以再要求班级也相同。
+ */
+function findExisting(students, incoming) {
+  if (incoming.studentNo) {
+    return students.findIndex(s => s.studentNo && s.studentNo === incoming.studentNo)
+  }
+  return students.findIndex(
+    s => !s.studentNo && s.name === incoming.name && (s.class || '') === (incoming.class || '')
+  )
+}
