@@ -73,6 +73,7 @@
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { llmStatus } from '../utils/llmClient'
+import { answerQuestion } from '../utils/ai/answer'
 
 const store = useAppStore()
 
@@ -151,15 +152,12 @@ async function sendMessage() {
 
   loading.value = true
 
-  // 构建上下文
-  const context = buildContext()
-
   // 规则层结论：永远先算出来，是这一页的底线答案（也是叙述层的数字白名单来源）。
   // 接叙述层时用它作为回退目标 —— 但**不能**把用户原话直接丢给模型当 prompt：
   // 模型只做"把已核实的结论改写成通顺中文"，不做问答。
   let reply
   try {
-    reply = generateLocalResponse(text, context)
+    reply = answerQuestion(text, store, { maskNames: privacyMode.value }).text
   } catch (err) {
     reply = `抱歉，处理出错了：${err.message}`
   } finally {
@@ -175,76 +173,15 @@ async function sendMessage() {
   scrollToBottom()
 }
 
-function buildContext() {
-  return {
-    students: store.students.length,
-    tasks: store.tasks.filter(t => t.status !== 'done').length,
-    talks: store.talks.length,
-    attendance: store.attendance.length,
-    focus: store.focus.filter(f => f.level === 'L1').length,
-    warnhelp: store.warnhelp.filter(w => w.status === '预警中').length
-  }
-}
-
-/** 姓名脱敏：保留姓氏，其余打码。单字姓名不处理（打码后无法辨认）。 */
-function maskName(name) {
-  const s = String(name || '')
-  if (s.length <= 1) return s
-  return s[0] + '*'.repeat(s.length - 1)
-}
-
 /**
- * 离线内置应答：只做本机数据的统计。
+ * 规则层（确定性结论）已经抽到 utils/ai/answer.js：意图分发、各页口径、
+ * 姓名脱敏、以及"哪些结论适合送进叙述层"都在那边，并且有 tests/answer.test.js 锁着。
+ * 这个组件只负责把问题交给它、把 text 显示出来。
  *
- * 两条红线：不编造数据；不把用户指向不存在的功能。
- * 之前这里回过「建议进入成绩管理页查看详细的分析图表」——成绩管理页
- * 只有一张表格和四个数字，没有图表；也回过「需要连接 Electron 桌面端」
- * ——用户本来就是从离线安装包打开的。这类话看着无害，实际是在消耗信任，
- * 用户照着做了一遍发现没有，往后就不再信这个页面了。
+ * 两条红线仍然成立（原来写在这里，跟着搬过去了，别在新代码里破掉）：
+ * 不编造数据；不把用户指向不存在的功能。answer.js 里的 refs 只指向 domains/ 下
+ * 真实注册的页面，tests/answer.test.js 有一条用例专门守着这条。
  */
-function generateLocalResponse(text, ctx) {
-  if (/成绩|分数|及格|平均/.test(text)) {
-    if (!store.scores.length) return '暂无成绩数据，请先到「成绩管理」录入成绩。'
-    const typed = store.scores.filter(s => s.fullScore)
-    if (!typed.length) {
-      return `已录入 ${store.scores.length} 条成绩，但都没有填满分，算不出得分率。到「成绩管理」补上满分即可。`
-    }
-    const avgRate = typed.reduce((acc, s) => acc + (s.score || 0) / s.fullScore, 0) / typed.length * 100
-    const pass = Math.round(typed.filter(s => s.score / s.fullScore >= 0.6).length / typed.length * 100)
-    const excellent = Math.round(typed.filter(s => s.score / s.fullScore >= 0.85).length / typed.length * 100)
-    return `已录入 ${store.scores.length} 条成绩，其中 ${typed.length} 条填了满分：平均得分率 ${avgRate.toFixed(1)}%，及格率 ${pass}%，优秀率 ${excellent}%。逐条名单在「成绩管理」。`
-  }
-  if (text.includes('重点') || text.includes('关注')) {
-    const l1 = store.focus.filter(f => f.level === 'L1')
-    if (l1.length) {
-      // 这是本页唯一会输出真实姓名的地方，隐私开关在这里生效。
-      const masked = privacyMode.value
-      const names = l1.map(f => (masked ? maskName(f.studentName) : f.studentName)).join('、')
-      const suffix = masked ? '（姓名已脱敏，取消勾选可显示全名）' : ''
-      return `当前有 ${l1.length} 名一级关注学生：${names}。建议及时安排谈话。${suffix}`
-    }
-    return '当前没有一级关注学生。'
-  }
-  if (text.includes('谈话') || text.includes('回访')) {
-    const pending = store.talks.filter(t => t.followUp && !t.followUpDone).length
-    return `共 ${store.talks.length} 条谈话记录，其中 ${pending} 条标记了需要回访且尚未完成。`
-  }
-  if (text.includes('总结') || text.includes('报告')) {
-    return `本月工作概况：\n- 学生总数：${ctx.students} 人\n- 待办任务：${ctx.tasks} 项\n- 谈话记录：${ctx.talks} 条\n- 预警学生：${ctx.warnhelp} 人\n\n建议重点关注预警学生的帮扶工作。`
-  }
-  if (text.includes('学生') || text.includes('多少')) {
-    return `当前共有 ${ctx.students} 名学生，${ctx.tasks} 项待办任务，${ctx.focus} 名一级关注学生。`
-  }
-  return [
-    '这句话我理解不了——离线内置应答只认下面几类问题：',
-    '· 成绩：平均得分率、及格率、优秀率',
-    '· 谈话：共多少条、几条待回访',
-    '· 重点学生：一级关注名单',
-    '· 概况：学生数、待办、预警的总体数字',
-    '',
-    '换个问法试试，或者点上面的快捷按钮。'
-  ].join('\n')
-}
 </script>
 
 <style scoped>

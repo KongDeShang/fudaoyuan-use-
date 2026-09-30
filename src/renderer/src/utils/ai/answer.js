@@ -1,0 +1,470 @@
+/**
+ * 教育工作台 - 确定性层（规则引擎算数字）
+ *
+ * 这一层是两层架构里的**第一层**，也是整个 AI 助手的地基：
+ * 它只做本机数据的统计，不猜、不编、不联网。模型的活儿是把这里算出来的
+ * 结论改写成通顺中文（第二层），**不是**替这里做判断。
+ *
+ * ── 输出契约（两层之间的接口，改之前先看这里）──────────────────
+ *   {
+ *     id,          // 意图标识，如 'scores'
+ *     title,       // 人类可读标题
+ *     text,        // 展示文本，逐行（'\n' 分隔），可能含项目符号
+ *     plain,       // 纯文本单段（'；' 分隔）——**第二层数字白名单的唯一来源**
+ *     numbers,     // extractNumbers(plain)，供调用方直接断言
+ *     refs,        // [{ label, route }] 指向真实存在的页面
+ *     narratable,  // 是否适合送进叙述层（见下）
+ *     isEmpty      // 是不是"暂无数据"这一类回答
+ *   }
+ *
+ * text 与 plain **由同一组 lines 派生**，所以数字集合由构造保证一致，
+ * 不会出现"展示里有、白名单里没有"（那会让数字校验误杀自己的正确答案）。
+ * 别改成分别拼字符串。
+ *
+ * ── narratable 为什么必须存在 ──────────────────────────────────
+ * narrateValidators 里 `normalizeNarrated` 有一条 `[一二三四五六七八九十]{1,3}[、.．]`
+ * 清洗规则，在**姓名密集**文本里会误伤（"丁一、李四" → "丁李四"）。
+ * 所以凡是**结论里带了真实姓名**的回答，一律 narratable: false，
+ * 由界面直接展示规则层原文 —— 叙述是锦上添花，改坏内容不是。
+ *
+ * ── 复用了谁的口径 ────────────────────────────────────────────
+ * · alertRules.buildContext(store)：考勤（monthAttendanceRate / consecutiveAbsent）、
+ *   成绩不及格、谈话间隔。**不自己重算** —— 那会立刻和告警规则对不上。
+ * · alertRules.scanAlerts(store)：规则告警，含 severity。
+ * · 各视图里的私有 computed 不能 import，按它们的**原表达式**在这里重算，
+ *   并在注释里标出处；凡是与视图口径不同的地方都显式写明原因。
+ */
+
+import { extractNumbers } from './narrateValidators'
+import { toDateStr, isOverdue } from '../dates'
+import { buildContext, scanAlerts } from '../alertRules'
+
+export const ANSWER_CONTRACT_VERSION = 1
+
+/* ────────────────────────────── 公共小工具 ────────────────────────────── */
+
+/** 姓名脱敏：保留姓氏，其余打码。单字姓名不处理（打码后无法辨认）。 */
+export function maskName(name) {
+  const s = String(name || '')
+  if (s.length <= 1) return s
+  return s[0] + '*'.repeat(s.length - 1)
+}
+
+/**
+ * 心理记录的两套 schema —— 本次移植时查实，不是猜测：
+ *   · 示例数据（utils/demo.js:181）：`{ level: '危机'|'关注', relieved }`
+ *   · 「心理摸排」表单（views/Psych.vue 走 useCrud）：`{ riskLevel: '高危'|'中危'|'低危'|'正常', followUp }`
+ *
+ * 而 useDashboard.js:74 与 Students.vue:280/302/336 只认第一套
+ * （`p.level === '危机' && !p.relieved`），且**除 demo.js 外没有任何代码写这两个字段**。
+ * 后果：用户自己录入的心理记录，在那四处一律看不见
+ * —— 首页「心理危机」恒为 0，学生档案的危机标记恒不亮。
+ *
+ * 这是**既有缺陷，不是本次移植引入的**。本文件不跟着一起错：统一走 isPsychCrisis()，
+ * 两套 schema 都认，AI 页的数字才是对的。
+ * 代价是它与首页 KPI 会不一致 —— 而这个不一致本身就是那个缺陷的可见症状。
+ * 修 useDashboard / Students.vue 会改变两处的产品行为，属于另一件事，需单独确认。
+ */
+export function isPsychCrisis(p) {
+  if (!p || p.relieved === true) return false
+  return p.level === '危机' || p.riskLevel === '高危'
+}
+
+/** 需持续观察但不构成危机的那一档（示例数据的「关注」／表单的「中危」） */
+export function isPsychWatch(p) {
+  if (!p || p.relieved === true) return false
+  return p.level === '关注' || p.riskLevel === '中危'
+}
+
+/** 拼一段人话：把非空项用「、」连起来 */
+function joinNames(list) {
+  return list.filter(Boolean).join('、')
+}
+
+/** 取前 n 个人名（已脱敏），多出来的用「等 N 人」收尾 */
+function nameList(records, getName, opts, max = 5) {
+  const names = records.map(r => (opts.maskNames ? maskName(getName(r)) : String(getName(r) || ''))).filter(Boolean)
+  if (names.length <= max) return joinNames(names)
+  return `${joinNames(names.slice(0, max))} 等 ${names.length} 人`
+}
+
+/* ────────────────────────────── 契约装配 ────────────────────────────── */
+
+/**
+ * 由 lines 装配最终答案。text / plain / numbers 三者由同一组 lines 派生，
+ * 数字集合天然一致（见文件头说明）。
+ */
+function assemble(id, title, draft) {
+  const lines = (draft.lines || []).map(s => String(s || '').trim().replace(/[。；;]+$/, '')).filter(Boolean)
+  const plain = lines.join('；')
+  const containsNames = !!draft.containsNames
+  return {
+    id,
+    title,
+    text: lines.join('\n'),
+    plain,
+    numbers: extractNumbers(plain),
+    refs: draft.refs || [],
+    // 显式 false 优先；带了真实姓名的结论一律不送叙述层（理由见文件头）
+    narratable: draft.narratable !== false && !containsNames,
+    isEmpty: !!draft.isEmpty
+  }
+}
+
+/* ────────────────────────────── 各意图实现 ────────────────────────────── */
+
+/**
+ * 成绩分布
+ *
+ * 口径取自 Ai.vue 原有实现（:206-216），**刻意不同于 Scores.vue:140-150**：
+ * Scores.vue 的及格率/优秀率分母是全部记录（含没填满分的），分子却要求有满分
+ * —— 没填满分的记录会把及格率往下拽。这里以"填了满分的记录"为分母，
+ * 并把「其中 N 条填了满分」写进结论里自证口径，避免用户拿两个页面的数字对不上却不知为何。
+ */
+function buildScores(store) {
+  const scores = store.scores || []
+  const refs = [{ label: '成绩管理', route: '/scores' }]
+  if (!scores.length) {
+    return { lines: ['暂无成绩数据，请先到「成绩管理」录入成绩'], refs, isEmpty: true, narratable: false }
+  }
+  const typed = scores.filter(s => s.fullScore)
+  if (!typed.length) {
+    return {
+      lines: [`已录入 ${scores.length} 条成绩，但都没有填写满分，算不出得分率`, '到「成绩管理」补上满分即可'],
+      refs,
+      narratable: false
+    }
+  }
+  const avgRate = typed.reduce((acc, s) => acc + (s.score || 0) / s.fullScore, 0) / typed.length * 100
+  const passed = typed.filter(s => s.score / s.fullScore >= 0.6)
+  const excellent = typed.filter(s => s.score / s.fullScore >= 0.85)
+  const failed = typed.filter(s => s.score / s.fullScore < 0.6)
+  const passRate = Math.round(passed.length / typed.length * 100)
+  const excellentRate = Math.round(excellent.length / typed.length * 100)
+  const failedNames = new Set(failed.map(s => s.studentName).filter(Boolean))
+
+  const lines = [
+    `已录入 ${scores.length} 条成绩，其中 ${typed.length} 条填写了满分，得分率按这 ${typed.length} 条计算`,
+    `平均得分率 ${avgRate.toFixed(1)}%`,
+    `及格率 ${passRate}%，优秀率 ${excellentRate}%`
+  ]
+  if (failed.length) {
+    lines.push(`不及格 ${failed.length} 条，涉及 ${failedNames.size} 名学生`)
+  } else {
+    lines.push('没有不及格记录')
+  }
+  return { lines, refs, narratable: true }
+}
+
+/**
+ * 心理摸排（高危 / 危机）
+ *
+ * 这里**不走隐私开关**：心理记录的姓名一律脱敏，即使界面关掉了「隐私模式」。
+ * 理由是这一页输出的姓氏列表本身就是敏感信息，而 AI 助手页不是心理摸排页
+ * —— 要看全名请去「心理摸排」，那里的权限语境才对。
+ * 相应地 narratable 恒为 false。
+ */
+function buildPsych(store) {
+  const all = store.psych || []
+  const refs = [{ label: '心理摸排', route: '/psych' }]
+  if (!all.length) {
+    return { lines: ['暂无心理摸排记录，请先到「心理摸排」录入'], refs, isEmpty: true, narratable: false }
+  }
+  const crisis = all.filter(isPsychCrisis)
+  const watch = all.filter(isPsychWatch)
+  const lines = [`心理摸排共 ${all.length} 条记录`]
+  if (crisis.length) {
+    lines.push(`其中 ${crisis.length} 条处于高危或危机状态：${nameList(crisis, p => p.studentName, { maskNames: true }, 8)}`)
+    lines.push('建议尽快安排一对一谈话并评估是否需要转介')
+  } else {
+    lines.push('当前没有处于高危或危机状态的记录')
+  }
+  if (watch.length) lines.push(`另有 ${watch.length} 条需要持续观察`)
+  return {
+    lines,
+    refs,
+    // 上面写死了 maskNames: true —— 心理记录的姓名不做"取消脱敏"的口子
+    containsNames: crisis.length > 0,
+    narratable: false
+  }
+}
+
+/**
+ * 考勤
+ * 口径**全部来自 alertRules.buildContext**（:313-323），不自己数 attendance，
+ * 否则一旦 buildContext 调整，告警和图上的数字就会分叉。
+ */
+function buildAttendance(store, opts) {
+  const ctxs = buildContext(store)
+  const refs = [{ label: '考勤管理', route: '/attendance' }]
+  const tracked = ctxs.filter(c => c.monthAttendanceRate >= 0)
+  if (!tracked.length) {
+    return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false }
+  }
+  const avg = Math.round(tracked.reduce((acc, c) => acc + c.monthAttendanceRate, 0) / tracked.length)
+  const absent3 = ctxs.filter(c => c.consecutiveAbsent >= 3)
+  const low = ctxs.filter(c => c.monthAttendanceRate >= 0 && c.monthAttendanceRate < 80)
+
+  const lines = [
+    `本月有考勤记录的学生 ${tracked.length} 名，平均出勤率 ${avg}%`,
+    `出勤率低于 80% 的有 ${low.length} 名`
+  ]
+  if (absent3.length) {
+    lines.push(`连续缺勤 3 次及以上的有 ${absent3.length} 名：${nameList(absent3, c => c.name, opts, 8)}`)
+  } else {
+    lines.push('没有连续缺勤 3 次及以上的学生')
+  }
+  return { lines, refs, containsNames: absent3.length > 0, narratable: false }
+}
+
+/** 毕业去向：口径同 Graduate.vue:95-102 */
+function buildGraduate(store) {
+  const list = store.graduate || []
+  const refs = [{ label: '毕业生就业', route: '/graduate' }]
+  if (!list.length) {
+    return { lines: ['暂无毕业生就业数据'], refs, isEmpty: true, narratable: false }
+  }
+  const signed = list.filter(g => g.status === '已签约').length
+  const pending = list.filter(g => g.status === '待就业').length
+  const employed = list.filter(g => g.status !== '待就业' && g.status !== '未就业').length
+  const rate = Math.round(employed / list.length * 100)
+  const lines = [
+    `就业去向共登记 ${list.length} 人`,
+    `已签约 ${signed} 人，落实去向 ${employed} 人，落实率 ${rate}%`,
+    `待就业 ${pending} 人`
+  ]
+  if (pending) lines.push('建议对待就业的学生逐个摸排意向')
+  return { lines, refs, narratable: true }
+}
+
+/** 待办与逾期：口径同 Tasks.vue:159-162，逾期用 dates.isOverdue */
+function buildTasks(store) {
+  const tasks = store.tasks || []
+  const refs = [{ label: '工作任务', route: '/tasks' }]
+  if (!tasks.length) {
+    return { lines: ['暂无工作任务'], refs, isEmpty: true, narratable: false }
+  }
+  const todo = tasks.filter(t => t.status === 'todo').length
+  const doing = tasks.filter(t => t.status === 'doing').length
+  const done = tasks.filter(t => t.status === 'done').length
+  const overdue = tasks.filter(t => t.status !== 'done' && isOverdue(t.dueDate))
+  const lines = [
+    `工作任务共 ${tasks.length} 项`,
+    `待办 ${todo} 项，进行中 ${doing} 项，已完成 ${done} 项`
+  ]
+  if (overdue.length) {
+    lines.push(`已逾期 ${overdue.length} 项，其中高优先级 ${overdue.filter(t => t.priority === 'P0' || t.priority === 'P1').length} 项`)
+  } else {
+    lines.push('没有逾期任务')
+  }
+  // 刻意不带任务标题：标题里常常写着学生姓名，一带就等于把名单送进了叙述层
+  return { lines, refs, narratable: true }
+}
+
+/** 谈话与回访：口径同 Talks.vue:149-156 */
+function buildTalks(store) {
+  const talks = store.talks || []
+  const refs = [{ label: '谈心谈话', route: '/talks' }]
+  if (!talks.length) {
+    return { lines: ['暂无谈话记录，请先到「谈心谈话」录入'], refs, isEmpty: true, narratable: false }
+  }
+  const thisMonth = toDateStr().slice(0, 7)
+  const month = talks.filter(t => (t.date || '').startsWith(thisMonth)).length
+  const pending = talks.filter(t => t.followUp && !t.followUpDone)
+  const overdue = pending.filter(t => t.followUpDate && t.followUpDate < toDateStr())
+  const unique = new Set(talks.map(t => t.studentName).filter(Boolean)).size
+  const lines = [
+    `共 ${talks.length} 条谈话记录，覆盖 ${unique} 名学生`,
+    `本月完成 ${month} 人次`
+  ]
+  if (pending.length) {
+    lines.push(`待回访 ${pending.length} 条，其中已逾回访日期 ${overdue.length} 条`)
+  } else {
+    lines.push('没有待回访的记录')
+  }
+  return { lines, refs, narratable: true }
+}
+
+/**
+ * 重点学生：L1/L2/L3 口径同 Focus.vue:84-86
+ * （那里的 level 字段与表单一致，没有心理那种 schema 分裂）
+ * 姓名跟随隐私开关 —— 与 Ai.vue 原有行为一致。
+ */
+function buildFocus(store, opts) {
+  const all = store.focus || []
+  const refs = [{ label: '重点学生', route: '/focus' }, { label: '学生档案', route: '/students' }]
+  if (!all.length) {
+    return { lines: ['当前没有重点关注的记录'], refs, isEmpty: true, narratable: false }
+  }
+  const byLevel = lv => all.filter(f => f.level === lv)
+  const l1 = byLevel('L1'), l2 = byLevel('L2'), l3 = byLevel('L3')
+  const lines = [`重点关注共 ${all.length} 人：一级 ${l1.length} 人，二级 ${l2.length} 人，三级 ${l3.length} 人`]
+  if (l1.length) {
+    lines.push(`一级关注：${nameList(l1, f => f.studentName, opts, 8)}`)
+    lines.push('建议及时安排谈话')
+  }
+  return { lines, refs, containsNames: l1.length > 0, narratable: false }
+}
+
+/** 学业预警：口径同 Warnhelp.vue:96-98，姓名跟随隐私开关 */
+function buildWarnhelp(store, opts) {
+  const all = store.warnhelp || []
+  const refs = [{ label: '学业预警', route: '/warnhelp' }]
+  if (!all.length) {
+    return { lines: ['暂无学业预警记录'], refs, isEmpty: true, narratable: false }
+  }
+  const active = all.filter(w => w.status === '预警中')
+  const helped = all.filter(w => w.status === '已帮扶').length
+  const resolved = all.filter(w => w.status === '已解除').length
+  const lines = [
+    `学业预警共 ${all.length} 条`,
+    `预警中 ${active.length} 条，已帮扶 ${helped} 条，已解除 ${resolved} 条`
+  ]
+  if (active.length) {
+    lines.push(`预警中学生：${nameList(active, w => w.studentName, opts, 8)}`)
+  }
+  return { lines, refs, containsNames: active.length > 0, narratable: false }
+}
+
+/**
+ * 规则告警：直接吃 scanAlerts 的结果，只汇总数量与最高等级，不复述规则原文
+ * （规则原文由告警面板负责展示；这里复述会立刻和那边的措辞分叉）。
+ */
+function buildAlerts(store) {
+  const alerts = scanAlerts(store)
+  const refs = [{ label: '学生档案', route: '/students' }]
+  if (!alerts.length) {
+    return { lines: ['当前没有触发任何预警规则'], refs, isEmpty: true, narratable: false }
+  }
+  const bySev = sev => alerts.filter(a => a.severity === sev)
+  const critical = bySev('critical'), warning = bySev('warning'), info = bySev('info')
+  const lines = [
+    `预警规则共触发 ${alerts.length} 条：严重 ${critical.length} 条，警告 ${warning.length} 条，提示 ${info.length} 条`
+  ]
+  if (critical.length) {
+    lines.push(`严重级别涉及 ${new Set(critical.map(a => a.studentName).filter(Boolean)).size} 名学生`)
+    lines.push(`规则：${[...new Set(critical.map(a => a.ruleName))].join('、')}`)
+  }
+  return { lines, refs, narratable: true }
+}
+
+/**
+ * 本月工作总结 —— 叙述层最该发挥作用的一类回答（纯数字、无姓名）。
+ */
+function buildSummary(store) {
+  const students = store.students || []
+  const ctxs = buildContext(store)
+  const thisMonth = toDateStr().slice(0, 7)
+  const talks = (store.talks || []).filter(t => (t.date || '').startsWith(thisMonth))
+  const talkStudents = new Set(talks.map(t => t.studentName).filter(Boolean))
+  const tasks = store.tasks || []
+  const overdue = tasks.filter(t => t.status !== 'done' && isOverdue(t.dueDate))
+  const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
+  const focusL1 = (store.focus || []).filter(f => f.level === 'L1')
+  const crisis = (store.psych || []).filter(isPsychCrisis)
+  const notTalked = ctxs.filter(c => c.daysSinceLastTalk >= 30)
+
+  const lines = [
+    `本月工作概况：在册学生 ${students.length} 名`,
+    `本月完成谈话 ${talks.length} 人次，覆盖 ${talkStudents.size} 名学生`
+  ]
+  if (notTalked.length) lines.push(`另有 ${notTalked.length} 名学生超过 30 天没有谈话记录`)
+  lines.push(`工作任务 ${tasks.length} 项，其中未完成 ${tasks.filter(t => t.status !== 'done').length} 项，逾期 ${overdue.length} 项`)
+  lines.push(`学业预警中 ${warnActive.length} 条，一级重点关注 ${focusL1.length} 人，心理高危或危机 ${crisis.length} 人`)
+  return { lines, refs: [{ label: '工作任务', route: '/tasks' }], narratable: true }
+}
+
+/** 班级概况：最泛的一类问法 */
+function buildOverview(store) {
+  const students = store.students || []
+  const refs = [{ label: '学生档案', route: '/students' }]
+  if (!students.length) {
+    return { lines: ['还没有学生档案数据，请先到「学生档案」录入或导入'], refs, isEmpty: true, narratable: false }
+  }
+  const classes = new Set(students.map(s => s.class).filter(Boolean))
+  const focus = (store.focus || []).filter(f => f.level && f.level !== 'L0')
+  const pending = (store.tasks || []).filter(t => t.status !== 'done')
+  const lines = [
+    `当前在册学生 ${students.length} 名，分布在 ${classes.size} 个班级`
+  ]
+  if (focus.length) lines.push(`重点关注 ${focus.length} 人`)
+  lines.push(`待办工作任务 ${pending.length} 项，谈话记录 ${(store.talks || []).length} 条`)
+  return { lines, refs, narratable: true }
+}
+
+/** 兜底：**不假装理解**，也不把用户指向不存在的功能 */
+function buildHelp() {
+  return {
+    lines: [
+      '这句话我理解不了——内置统计应答只认下面几类问题',
+      '成绩：平均得分率、及格率、优秀率',
+      '心理：高危或危机记录',
+      '考勤：本月出勤率、连续缺勤',
+      '谈话：共多少条、几条待回访逾期',
+      '重点学生：一级关注名单',
+      '待办：未完成与逾期',
+      '就业：签约人数与落实率',
+      '预警：预警中记录与规则告警',
+      '概况与总结：整体数字',
+      '换个问法试试，或者点上面的快捷按钮'
+    ],
+    refs: [],
+    narratable: false
+  }
+}
+
+/* ────────────────────────────── 意图表 ────────────────────────────── */
+
+/**
+ * 顺序即优先级：**具体的在前，宽泛的在后**。
+ * 已知的判定要点：
+ *   · 「重点关注」必须排在 alerts 之前，否则会被「风险」之类先截走
+ *   · 「预警」归 warnhelp（那是一个真实页面），「告警/提醒/风险」归 alerts（规则引擎）
+ *   · 兜底的 overview 认「学生/多少/人数」，所以任何带这些字的具体意图都要排在它前面
+ */
+const INTENTS = [
+  { id: 'scores', title: '成绩分布', match: /成绩|分数|得分率|及格|优秀|平均分/, build: buildScores },
+  { id: 'psych', title: '心理摸排', match: /心理|危机|抑郁|焦虑|高危/, build: buildPsych },
+  { id: 'attendance', title: '考勤情况', match: /考勤|出勤|缺勤|旷课|迟到/, build: buildAttendance },
+  { id: 'graduate', title: '毕业去向', match: /就业|毕业|签约|考研|去向/, build: buildGraduate },
+  { id: 'talks', title: '谈话与回访', match: /谈话|谈心|回访/, build: buildTalks },
+  { id: 'tasks', title: '待办任务', match: /待办|任务|逾期/, build: buildTasks },
+  { id: 'warnhelp', title: '学业预警', match: /预警|帮扶/, build: buildWarnhelp },
+  { id: 'focus', title: '重点学生', match: /重点|关注|一级|L1/, build: buildFocus },
+  { id: 'alerts', title: '规则告警', match: /告警|提醒|风险/, build: buildAlerts },
+  { id: 'summary', title: '本月总结', match: /总结|报告|汇报|概况|整体情况/, build: buildSummary },
+  { id: 'overview', title: '班级概况', match: /学生|多少|人数|班级/, build: buildOverview }
+]
+
+/**
+ * 主入口：把一句自然语言问题变成确定性结论。
+ *
+ * @param {string} question 用户原话
+ * @param {Object} store appStore 实例
+ * @param {Object} [options]
+ * @param {boolean} [options.maskNames=true] 是否对姓名脱敏（对应界面的隐私开关）
+ * @returns {ReturnType<typeof assemble>}
+ */
+export function answerQuestion(question, store, options = {}) {
+  const q = String(question || '')
+  const opts = { maskNames: true, ...options }
+  const s = store || {}
+
+  for (const intent of INTENTS) {
+    if (!intent.match.test(q)) continue
+    let draft
+    try {
+      draft = intent.build(s, opts)
+    } catch (err) {
+      // 单个意图算崩了不该让整个助手哑掉；如实说清楚，不回退成胡编
+      draft = { lines: [`统计${intent.title}时出错了：${err.message}`], refs: [], narratable: false }
+    }
+    return assemble(intent.id, intent.title, draft)
+  }
+  return assemble('help', '我能回答什么', buildHelp())
+}
+
+/** 供界面展示"我能答什么"用（帮助意图的静态文本） */
+export function helpText() {
+  return assemble('help', '我能回答什么', buildHelp()).text
+}
