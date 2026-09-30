@@ -1,5 +1,5 @@
 <template>
-  <span class="status-badge" :class="`status-badge--${variant}`">
+  <span class="status-badge" :class="[`status-badge--${variant}`, `status-badge--${size}`]">
     <span v-if="dot" class="status-badge__dot" />
     {{ label }}
   </span>
@@ -9,6 +9,9 @@
 defineProps({
   label: { type: String, required: true },
   variant: { type: String, default: 'default' }, // default, success, warning, danger, info
+  // Talks.vue 与 Home.vue 早就在传 size="small"，但组件此前没声明该 prop，
+  // 于是被当作普通 HTML 属性静默丢弃、尺寸没有变化。
+  size: { type: String, default: 'default' }, // default, small
   dot: { type: Boolean, default: false }
 })
 </script>
@@ -24,6 +27,18 @@ defineProps({
   font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
+}
+
+.status-badge--small {
+  gap: 4px;
+  padding: 0 8px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.status-badge--small .status-badge__dot {
+  width: 5px;
+  height: 5px;
 }
 
 .status-badge--default {
