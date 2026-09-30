@@ -22,9 +22,10 @@
           <div class="chat-welcome__icon">🤖</div>
           <div class="chat-welcome__title">AI 助手</div>
           <div class="chat-welcome__desc">
-            回答分两层：先在<strong>本机数据</strong>上算出确定的统计结论，<strong>秒出</strong>；
-            再交给<strong>本地模型</strong>改写成通顺的中文。两层都在本机运行，不联网、不上传。
-            <br />结论里的每个数字都来自本机数据，模型新编的数字会被拦下并回退。
+            回答分两块<strong>并列</strong>给出：上面那块是<strong>本机数据</strong>算出的权威结论，<strong>秒出</strong>；
+            下面那块是<strong>本地模型</strong>把它改写成的通顺中文，仅供阅读。两块都在本机运行，不联网、不上传。
+            <br />以权威结论为准：模型不会编造数字（有校验拦着），但长句的意思仍可能被改写走样，
+            所以润色结果<strong>永远不覆盖</strong>结论原文。
           </div>
           <div v-if="noModel" class="chat-welcome__notice">
             <el-icon><InfoFilled /></el-icon>
@@ -45,22 +46,45 @@
             <span v-if="msg.role === 'user'">👤</span>
             <span v-else>🤖</span>
           </div>
-          <div class="chat-msg__content">
-            <div class="chat-msg__text">{{ msg.content }}</div>
+          <!-- 助手消息：两块**永远并列**。这是刻意不用"润色结果覆盖原文"的原因 ——
+               0.5B 实测会把并列句的意思改反（"当前有 2 条待跟进，已结案 1 条" →
+               "已结案的 1 条待跟进"），而数字全在、子集关系也对、形状正常，**任何校验都
+               判 PASS**。既然拦不住，就不能让润色结果顶掉权威结论 —— 只能让用户一眼对照。
+               顺序固定：权威结论在上（它先出现，也就不会跳位置），润色在下。 -->
+          <div v-if="msg.role === 'assistant'" class="chat-msg__content">
+            <div v-if="msg.authority" class="ans-block ans-block--authority">
+              <div class="ans-label">
+                <el-icon><Lock /></el-icon>
+                <span>权威结论 · 本机数据算出</span>
+              </div>
+              <div class="chat-msg__text">{{ msg.authority }}</div>
+            </div>
+
+            <!-- 润色块只在"真的润色成了"或"正在流式输出"时出现。
+                 流式期间就上屏，是为了保留"模型在说话"的体感；此时它还没有过校验，
+                 所以标签会显式标出"校验中"，而不是假装已经过了。 -->
+            <div v-if="msg.narration === 'done' || msg.streaming" class="ans-block ans-block--polish">
+              <div class="ans-label">
+                <el-icon><MagicStick /></el-icon>
+                <span>本地润色 · 仅供阅读</span>
+                <span class="ans-label__hint">
+                  {{ msg.streaming ? '校验中…' : '数字已校验；措辞可能与权威结论有出入' }}
+                </span>
+              </div>
+              <div class="chat-msg__text chat-msg__text--polish">{{ msg.content }}</div>
+            </div>
 
             <!-- 回退/停止的如实说明。空串表示不必提示（浏览器预览、没什么可润色）。 -->
             <div v-if="msg.note" class="chat-msg__note">
               <el-icon><InfoFilled /></el-icon>{{ msg.note }}
             </div>
 
-            <!-- 润色成功后仍可回看规则层原文：这是"可审计"从口号落到界面上的那一步 -->
-            <div v-if="msg.narration === 'done'" class="chat-msg__meta">
-              <el-button link size="small" @click="msg.showPlain = !msg.showPlain">
-                {{ msg.showPlain ? '隐藏原始结论' : '查看原始结论' }}
-              </el-button>
-            </div>
-            <div v-if="msg.showPlain && msg.answer" class="chat-msg__plain">{{ msg.answer.plain }}</div>
+            <div class="chat-msg__time">{{ msg.time }}</div>
+          </div>
 
+          <!-- 用户消息：还是原来那个单气泡 -->
+          <div v-else class="chat-msg__content">
+            <div class="chat-msg__text">{{ msg.content }}</div>
             <div class="chat-msg__time">{{ msg.time }}</div>
           </div>
         </div>
@@ -68,7 +92,7 @@
         <div v-if="busy && !streaming" class="chat-msg chat-msg--assistant">
           <div class="chat-msg__avatar">🤖</div>
           <div class="chat-msg__content">
-            <div class="chat-msg__text typing-indicator">
+            <div class="typing-indicator">
               <span></span><span></span><span></span>
             </div>
           </div>
@@ -102,7 +126,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { llmAvailable, llmStatus, llmCancel, llmListModels } from '../utils/llmClient'
 import { answerQuestion } from '../utils/ai/answer'
@@ -203,11 +227,11 @@ function onToggleNarration(val) {
 /**
  * 用户主动停止叙述。
  *
- * **丢弃已流出的片段，回退到规则层结论。** 徐工在这里保留片段（"用户按停止就是想够了"），
+ * **丢弃已流出的片段。** 徐工在这里保留片段（"用户按停止就是想够了"），
  * 但它的自测区会同时标一句"未经校验"。本页不这么做：整条链路对用户的承诺是
  * "屏幕上任何模型产出的文字都过了数字校验"，而半截句子根本没法校验 —— 留着它就等于
  * 在这条承诺上开一个洞，且用户看不出哪句校验过、哪句没有。
- * 回退不构成损失：规则层结论本来就先展示过，而且是已知正确的那一份。
+ * 丢弃不构成损失：**权威结论那一块从提问那一刻起就没动过**，停止只影响下面那块润色。
  */
 async function stopNarration() {
   stopped = true
@@ -233,32 +257,47 @@ async function sendMessage() {
   try {
     answer = answerQuestion(text, store, { maskNames: privacyMode.value })
   } catch (err) {
+    // 出错也是"内置这一层"在说话，所以照样落在权威块里，不新造一种气泡形态
     messages.value.push({
       id: ++msgCounter,
       role: 'assistant',
-      content: `抱歉，统计出错了：${err.message}`,
-      time: getTimeStr()
+      authority: `抱歉，统计出错了：${err.message}`,
+      content: '',
+      time: getTimeStr(),
+      narration: 'none',
+      note: ''
     })
     busy.value = false
     scrollToBottom()
     return
   }
 
-  const msg = {
+  // **必须 reactive()**：push 进 ref 数组的是原始对象，而本地这个 msg 变量一直指着那份原始对象 ——
+  // 直接改它不触发更新，只会在别的 ref（busy/streaming）恰好同轮变化时"顺带"重渲染出来，
+  // 看着能用，其实是碰运气。包成响应式后，本地变量就是模板 v-for 读到的那一个代理。
+  const msg = reactive({
     id: ++msgCounter,
     role: 'assistant',
+    /** 权威结论：本机算出来的那一份，打字机上屏。**只被写一次，此后永不改动。** */
+    authority: '',
+    /** 本地润色的结果（流式累加）。与 authority 并列展示，不覆盖它。 */
     content: '',
+    streaming: false,
     time: getTimeStr(),
     answer,
     narration: 'none',
-    note: '',
-    showPlain: false
-  }
+    note: ''
+  })
   messages.value.push(msg)
 
   try {
     // ① 规则层先上屏（打字机）。用户在这里就已经拿到正确答案了。
-    await typewriterHTML(msg, answer.text, {
+    //    typewriterHTML 只认 `.content` 这一个字段，所以给它一个只写 authority 的替身 ——
+    //    这样打字机的实现不用为了"两块文字"改一行。
+    await typewriterHTML({
+      get content() { return msg.authority },
+      set content(v) { msg.authority = v }
+    }, answer.text, {
       charDelay: 14,
       maxTypedChars: 160,
       scrollToBottom
@@ -272,8 +311,9 @@ async function sendMessage() {
       return
     }
 
-    // ③ 叙述层：把规则层结论改写成人话，流式覆盖显示
+    // ③ 叙述层：把规则层结论改写成人话，流式显示在权威结论**下方**
     streaming.value = true
+    msg.streaming = true
     let acc = ''
     const r = await narrateConclusionStream(answer.plain, {
       onChunk: (t) => { acc += t; msg.content = acc; scrollToBottom() }
@@ -283,21 +323,22 @@ async function sendMessage() {
       msg.content = r.text
       msg.narration = 'done'
     } else if (stopped) {
-      // 用户按了停止：丢弃半截输出，回退到规则层原文（理由见 stopNarration）
-      msg.content = answer.text
+      // 用户按了停止：丢弃半截输出（理由见 stopNarration）。权威结论一直在，不受影响。
+      msg.content = ''
       msg.narration = 'fallback'
-      msg.note = '已停止润色，显示内置结论'
+      msg.note = '已停止润色'
     } else {
-      msg.content = answer.text
+      msg.content = ''
       msg.narration = 'fallback'
       msg.note = narrateFallbackLabel(r.reason)
     }
   } catch (err) {
-    // 叙述层任何意外都不能让用户失去已经算出来的答案
-    msg.content = msg.content || answer.text
+    // 叙述层任何意外都不能让用户失去已经算出来的答案 —— 权威块压根没被这次异常碰过
+    msg.content = ''
     msg.narration = 'fallback'
     msg.note = `本地润色出错，已显示内置结论（${err.message}）`
   } finally {
+    msg.streaming = false
     streaming.value = false
     busy.value = false
     scrollToBottom()
@@ -311,7 +352,20 @@ async function sendMessage() {
 <style scoped>
 .ai-view { max-width: 900px; margin: 0 auto; }
 
-.chat-card { height: calc(100vh - 180px); display: flex; flex-direction: column; }
+/* el-card / el-input / 禁用按钮的底色都取自 Element Plus 的 --el-fill-color-*（默认纯白），
+   而这三个变量只在 `:root.dark` 下被接回项目令牌（tokens.css:472-473）。
+   但"glass 配色 + 浅色偏好"是**合法且可持久化**的组合：页面壳已经是 #0a0b14 的深色，
+   `--text-1` 也是白色，只因 html 上没有 `.dark`，卡片就停在纯白 —— 白底白字，
+   这一页除深色气泡外的所有文字（欢迎语、权威结论、时间、回退说明）全都看不见，
+   输入框还会是一块突兀的白。
+   这里只把**这一张卡**用到的三个变量接回主题令牌，不动其他视图的卡片外观。
+   （这是全局缺陷的局部收口：其他视图在同样组合下也一样白底白字，见提交说明。） */
+.chat-card {
+  --el-card-bg-color: var(--card);
+  --el-fill-color-blank: var(--card-2);
+  --el-fill-color-light: var(--card-2);
+  height: calc(100vh - 180px); display: flex; flex-direction: column;
+}
 .chat-card :deep(.el-card__body) { flex: 1; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 
 .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -340,17 +394,30 @@ async function sendMessage() {
 .chat-msg__content { max-width: 80%; min-width: 0; }
 .chat-msg__text { padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; }
 .chat-msg--user .chat-msg__text { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
-.chat-msg--assistant .chat-msg__text { background: var(--card-2, #fafafa); color: var(--text-1); border-bottom-left-radius: 4px; }
+.chat-msg--assistant .chat-msg__text { background: var(--card-2, #fafafa); color: var(--text-1); }
+
+/* —— 回答的两块：权威结论在上、润色在下，**永远同时在场** ——
+   分开排版不是为了好看，是要让"哪份算数"在视觉上不言自明：权威块有一条实心左边线，
+   润色块是灰底虚边，扫一眼就能分出主次。颜色也配合：权威块用正文色，润色块退一档。
+   只有最下面那块收左下的圆角（气泡"尾巴"指向头像），所以用 :has() 判断下面还有没有润色块 ——
+   Electron 44 的 Chromium 远高于 :has() 所需的版本，这里不需要降级写法。 */
+.ans-block { margin-bottom: 8px; }
+.ans-block--polish .chat-msg__text,
+.ans-block--authority:not(:has(+ .ans-block--polish)) .chat-msg__text { border-bottom-left-radius: 4px; }
+.ans-block--authority .chat-msg__text { border-left: 3px solid var(--accent); }
+.ans-block--polish .chat-msg__text--polish {
+  background: var(--bg-sunken); border: 1px dashed var(--line); color: var(--text-2);
+}
+.ans-label {
+  display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
+  font-size: 11px; font-weight: 600; color: var(--text-3);
+}
+.ans-block--authority .ans-label { color: var(--accent); }
+.ans-label__hint { font-weight: 400; color: var(--text-mute); }
 
 .chat-msg__note {
   display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
   font-size: 12px; color: var(--text-3); line-height: 1.5;
-}
-.chat-msg__meta { margin-top: 2px; }
-.chat-msg__plain {
-  margin-top: 4px; padding: 8px 12px; border-radius: var(--r-sm);
-  background: var(--bg-sunken); border-left: 2px solid var(--line);
-  font-size: 12px; color: var(--text-2); line-height: 1.7; white-space: pre-wrap; overflow-wrap: break-word;
 }
 .chat-msg__time { font-size: 11px; color: var(--text-mute); margin-top: 4px; }
 .chat-msg--user .chat-msg__time { text-align: right; }
@@ -358,7 +425,13 @@ async function sendMessage() {
 /* 纯 CSS keyframes 是不尊重 prefers-reduced-motion 的（typewriter.js 里那套尊重）。
    这一处只在"等第一层答案"的极短窗口内出现，保留动画，
    但补上媒体查询，让系统设了"减少动态效果"的用户看到的是一句静态文案。 */
-.typing-indicator { display: flex; gap: 4px; padding: 14px 18px; }
+/* 这个指示器原来靠 .chat-msg__text 拿到气泡底色，现在助手气泡改成了 .ans-block，
+   底色得自己带 —— 否则等待第一层答案的那两秒里，屏幕上只有三个点悬在空中。 */
+.typing-indicator {
+  display: flex; gap: 4px; padding: 14px 18px;
+  border-radius: 12px; border-bottom-left-radius: 4px;
+  background: var(--card-2, #fafafa);
+}
 .typing-indicator span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-mute); animation: typing 1.4s infinite; }
 .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
 .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
