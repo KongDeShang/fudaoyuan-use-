@@ -1,0 +1,298 @@
+/**
+ * 首页仪表盘的全部派生数据。
+ *
+ * 为什么单独抽出来：这一页的模板是一张张卡片，真正复杂的是"从 store 里算出
+ * 各种统计"——逾期判断、KPI 环比、6 个月趋势、三条数据洞察。以前这些混在
+ * Home.vue 的 300 行 script 里，页面组件没法单独测。抽成 composable 后，
+ * 给定一个 store 就能逐项断言每个数字（见 tests/useDashboard.test.js）。
+ *
+ * 全部是 computed，store 变了自己会重算，不需要调用方 watch。
+ */
+import { computed, ref } from 'vue'
+import { scanAlerts, getRuleCount } from '../utils/alertRules'
+import { PRIO_MAP } from '../utils/constants/status'
+import { toDateStr, toMonthStr, shiftMonth, relativeTime } from '../utils/dates'
+
+export function useDashboard(store) {
+  // ===== 时间 =====
+  const greeting = computed(() => {
+    const h = new Date().getHours()
+    if (h < 6) return '凌晨好'
+    if (h < 12) return '上午好'
+    if (h < 14) return '中午好'
+    if (h < 18) return '下午好'
+    return '晚上好'
+  })
+
+  const todayDateStr = computed(() => {
+    const d = new Date()
+    const weekdays = ['日', '一', '二', '三', '四', '五', '六']
+    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 星期${weekdays[d.getDay()]}`
+  })
+
+  // ===== 预警（规则引擎）=====
+  const alerts = computed(() => scanAlerts(store))
+  const ruleCount = getRuleCount()
+  const criticalCount = computed(() => alerts.value.filter(a => a.severity === 'critical').length)
+  const warningCount = computed(() => alerts.value.filter(a => a.severity === 'warning').length)
+  const showAllAlerts = ref(false)
+  const displayedAlerts = computed(() => (showAllAlerts.value ? alerts.value : alerts.value.slice(0, 5)))
+
+  // ===== 今日待办 =====
+  const todayTasks = computed(() => {
+    const today = toDateStr()
+    return store.tasks
+      .filter(t => t.status !== 'done')
+      .sort((a, b) => {
+        // 逾期的排前面
+        const aOver = a.dueDate && a.dueDate < today
+        const bOver = b.dueDate && b.dueDate < today
+        if (aOver && !bOver) return -1
+        if (!aOver && bOver) return 1
+        // 再按截止日期
+        return String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'))
+      })
+      .slice(0, 8)
+  })
+
+  function isOverdue(task) {
+    if (!task.dueDate || task.status === 'done') return false
+    return task.dueDate < toDateStr()
+  }
+
+  const overdueCount = computed(
+    () => store.tasks.filter(t => t.status !== 'done' && t.dueDate && t.dueDate < toDateStr()).length
+  )
+
+  function overdueDays(task) {
+    if (!task.dueDate) return 0
+    return Math.floor((new Date() - new Date(task.dueDate)) / 86400000)
+  }
+
+  // ===== 人员口径 =====
+  const focusCount = computed(() => store.focus.filter(f => f.level && f.level !== 'L0').length)
+  const crisisCount = computed(() => store.psych.filter(p => p.level === '危机' && !p.relieved).length)
+  const focusOnlyCount = computed(() => focusCount.value - crisisCount.value)
+  const normalCount = computed(() => Math.max(0, store.students.length - focusCount.value))
+
+  // ===== 月度统计 =====
+  // 一律用 toMonthStr，不用 toISOString().slice(0,7)：后者是 UTC，
+  // 东八区每月 1 号 00:00–08:00 会算成上个月。
+  const monthTalkCount = computed(() => {
+    const thisMonth = toMonthStr()
+    return store.talks.filter(t => (t.date || '').startsWith(thisMonth)).length
+  })
+
+  const lastMonthTalkCount = computed(() => {
+    const lastMonth = shiftMonth(-1)
+    return store.talks.filter(t => (t.date || '').startsWith(lastMonth)).length
+  })
+
+  const monthTaskDone = computed(() => {
+    const thisMonth = toMonthStr()
+    return store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(thisMonth)).length
+  })
+
+  const lastMonthTaskDone = computed(() => {
+    const lastMonth = shiftMonth(-1)
+    return store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(lastMonth)).length
+  })
+
+  function deltaPercent(current, last) {
+    if (last === 0) return current > 0 ? 100 : 0
+    return Math.round(((current - last) / last) * 100)
+  }
+
+  // ===== KPI 卡片 =====
+  const kpiItems = computed(() => [
+    {
+      label: '逾期未办',
+      value: overdueCount.value,
+      icon: 'Warning',
+      color: overdueCount.value > 0 ? '#F87171' : '#34D399',
+      bg: overdueCount.value > 0 ? 'rgba(248,113,113,0.1)' : 'rgba(52,211,153,0.1)',
+      trend: undefined,
+      onClick: () => {}
+    },
+    {
+      label: '在办任务',
+      value: store.tasks.filter(t => t.status !== 'done').length,
+      icon: 'List',
+      color: '#6B8AFF',
+      bg: 'rgba(107,138,255,0.1)',
+      trend: deltaPercent(monthTaskDone.value, lastMonthTaskDone.value),
+      onClick: () => {}
+    },
+    {
+      label: '重点学生',
+      value: focusCount.value,
+      icon: 'User',
+      color: '#FBBF24',
+      bg: 'rgba(251,191,36,0.1)',
+      trend: undefined,
+      onClick: () => {}
+    },
+    {
+      label: '心理危机',
+      value: crisisCount.value,
+      icon: 'Warning',
+      color: crisisCount.value > 0 ? '#F87171' : '#34D399',
+      bg: crisisCount.value > 0 ? 'rgba(248,113,113,0.1)' : 'rgba(52,211,153,0.1)',
+      trend: undefined,
+      onClick: () => {}
+    },
+    {
+      label: '本月谈话',
+      value: monthTalkCount.value,
+      icon: 'ChatDotRound',
+      color: '#34D399',
+      bg: 'rgba(52,211,153,0.1)',
+      trend: deltaPercent(monthTalkCount.value, lastMonthTalkCount.value),
+      onClick: () => {}
+    }
+  ])
+
+  // ===== 工作流状态 =====
+  // 这两个以前读的是 settings.backup_schedule / settings.importHistory，
+  // 前者全项目没有一处写过、后者同样，于是「备份状态」永远显示写死的「手动」、
+  // 「最近导入」永远是 0。现在改读 backupFlow 里真实记录的时间戳。
+  const backupStatus = computed(() => {
+    const at = store.settings?.lastBackupAt
+    return at ? relativeTime(at) : '从未'
+  })
+
+  const recentImportCount = computed(() => {
+    const history = store.settings?.importHistory
+    if (!Array.isArray(history) || !history.length) return '从未'
+    return relativeTime(history[0].at)
+  })
+
+  // ===== 6 个月趋势 =====
+  const trendChartData = computed(() => {
+    const months = []
+    const talksData = []
+    const tasksData = []
+    const d = new Date()
+    for (let i = 5; i >= 0; i--) {
+      const dt = new Date(d.getFullYear(), d.getMonth() - i, 1)
+      months.push(`${dt.getMonth() + 1}月`)
+      const key = toMonthStr(dt)
+      talksData.push(store.talks.filter(t => (t.date || '').startsWith(key)).length)
+      tasksData.push(store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(key)).length)
+    }
+    return {
+      tooltip: { trigger: 'axis' },
+      grid: { top: 10, right: 20, bottom: 30, left: 40 },
+      xAxis: { type: 'category', data: months, axisLine: { lineStyle: { color: 'var(--line)' } }, axisLabel: { color: 'var(--text-3)' } },
+      yAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line-2)' } }, axisLabel: { color: 'var(--text-3)' } },
+      series: [
+        { name: '谈话', type: 'line', data: talksData, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { color: '#6B8AFF', width: 2 }, itemStyle: { color: '#6B8AFF' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(107,138,255,0.15)' }, { offset: 1, color: 'rgba(107,138,255,0)' }] } } },
+        { name: '任务完成', type: 'line', data: tasksData, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { color: '#FBBF24', width: 2 }, itemStyle: { color: '#FBBF24' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(251,191,36,0.15)' }, { offset: 1, color: 'rgba(251,191,36,0)' }] } } }
+      ]
+    }
+  })
+
+  // ===== 数据洞察 =====
+  const insights = computed(() => {
+    const openTasks = store.tasks.filter(t => t.status !== 'done')
+    const today = toDateStr()
+    const overdue = openTasks.filter(t => t.dueDate && t.dueDate < today).length
+    const overdueRate = openTasks.length ? Math.round((overdue / openTasks.length) * 100) : 0
+
+    const thisMonth = toMonthStr()
+    const monthTalkStudents = new Set(
+      store.talks.filter(t => (t.date || '').startsWith(thisMonth)).map(t => t.studentName)
+    ).size
+    // 谈话对象可能不在花名册上（转专业、新生未建档——录入时学生姓名允许手输），
+    // 于是分子会大于分母，算出「覆盖率 150%」这种数。占比类指标一律封顶到 100%，
+    // 并把「有人不在花名册」当作一条可执行的提示，而不是显示一个荒谬的百分比。
+    const offRoster = monthTalkStudents > store.students.length
+    const coverage = store.students.length
+      ? Math.min(100, Math.round((monthTalkStudents / store.students.length) * 100))
+      : 0
+    const focusRate = store.students.length
+      ? Math.min(100, Math.round((focusCount.value / store.students.length) * 100))
+      : 0
+
+    return [
+      {
+        label: '任务逾期率',
+        value: `${overdueRate}%`,
+        desc: `${overdue} / ${openTasks.length} 条未完成`,
+        note: overdueRate > 30 ? '逾期偏多，建议优先清理' : '逾期控制良好',
+        level: overdueRate > 30 ? 'danger' : 'ok'
+      },
+      {
+        label: '本月谈话覆盖率',
+        value: `${coverage}%`,
+        desc: `覆盖 ${monthTalkStudents} / ${store.students.length} 人`,
+        note: offRoster
+          ? '有谈话对象不在花名册，建议补建档'
+          : coverage < 50
+            ? '多数学生本月未谈，可排期'
+            : '覆盖较广',
+        level: offRoster || coverage < 50 ? 'warn' : 'ok'
+      },
+      {
+        label: '重点关注占比',
+        value: `${focusRate}%`,
+        desc: `${focusCount.value} / ${store.students.length} 人`,
+        note: focusRate > 20 ? '重点关注比例偏高' : '结构正常',
+        level: focusRate > 20 ? 'warn' : 'ok'
+      }
+    ]
+  })
+
+  // ===== 最近谈话 =====
+  const recentTalks = computed(() =>
+    [...store.talks].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5)
+  )
+
+  // ===== 优先级展示 =====
+  function prioLabel(p) {
+    return PRIO_MAP[p]?.n || p || '常规'
+  }
+
+  function prioVariant(p) {
+    if (p === 'P0') return 'danger'
+    if (p === 'P1') return 'warning'
+    return 'default'
+  }
+
+  /** 勾选/取消今日待办。写回 completedAt 并落盘。 */
+  function toggleTask(task) {
+    task.status = task.status === 'done' ? 'todo' : 'done'
+    task.completedAt = task.status === 'done' ? toDateStr() : ''
+    store.markDirty('tasks')
+  }
+
+  return {
+    greeting,
+    todayDateStr,
+    alerts,
+    ruleCount,
+    criticalCount,
+    warningCount,
+    showAllAlerts,
+    displayedAlerts,
+    todayTasks,
+    isOverdue,
+    overdueCount,
+    overdueDays,
+    focusCount,
+    crisisCount,
+    focusOnlyCount,
+    normalCount,
+    monthTalkCount,
+    lastMonthTalkCount,
+    kpiItems,
+    backupStatus,
+    recentImportCount,
+    trendChartData,
+    insights,
+    recentTalks,
+    prioLabel,
+    prioVariant,
+    toggleTask
+  }
+}

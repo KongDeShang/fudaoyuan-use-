@@ -165,32 +165,12 @@
         </el-card>
 
         <!-- 学生分布 -->
-        <el-card v-if="store.students.length" class="section-card" shadow="hover">
-          <template #header>
-            <span class="card-title">👥 学生分布</span>
-          </template>
-          <div class="donut-container">
-            <div ref="donutRef" class="donut-chart" />
-            <div class="donut-center">
-              <div class="donut-value">{{ focusCount + crisisCount }}</div>
-              <div class="donut-label">需关注</div>
-            </div>
-          </div>
-          <div class="donut-legend">
-            <div class="legend-item">
-              <span class="legend-dot" style="background: #F87171" />
-              <span>心理危机未解除 {{ crisisCount }}</span>
-            </div>
-            <div class="legend-item">
-              <span class="legend-dot" style="background: #FBBF24" />
-              <span>重点关注 {{ focusOnlyCount }}</span>
-            </div>
-            <div class="legend-item">
-              <span class="legend-dot" style="background: #6B8AFF" />
-              <span>其余在读 {{ normalCount }}</span>
-            </div>
-          </div>
-        </el-card>
+        <StudentDonut
+          v-if="store.students.length"
+          :students-count="store.students.length"
+          :focus-count="focusCount"
+          :crisis-count="crisisCount"
+        />
       </el-col>
     </el-row>
 
@@ -250,7 +230,7 @@
             <div class="talk-student">{{ talk.studentName }}</div>
             <div class="talk-topic">{{ talk.topic || '未填写主题' }}</div>
           </div>
-          <StatusBadge :label="talk.method || '面谈'" variant="default" size="small" />
+          <StatusBadge :label="talk.way || '面谈'" variant="default" size="small" />
           <div class="talk-date">{{ talk.date }}</div>
         </div>
       </div>
@@ -260,303 +240,51 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, shallowRef, nextTick } from 'vue'
+/**
+ * 首页仪表盘。本组件只负责"摆卡片"：
+ * 所有统计口径在 composables/useDashboard.js（可单测），
+ * 环形图的 echarts 生命周期在 components/home/StudentDonut.vue。
+ */
+import { onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import StatCards from '../components/data-display/StatCards.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import TrendChart from '../components/data-display/TrendChart.vue'
-import { scanAlerts, getRuleCount } from '../utils/alertRules'
-import { PRIO_MAP } from '../utils/constants/status'
-import { toDateStr } from '../utils/dates'
+import StudentDonut from '../components/home/StudentDonut.vue'
+import { useDashboard } from '../utils/useDashboard'
 
 const store = useAppStore()
 
-const showAllAlerts = ref(false)
-const donutRef = ref(null)
-const donutChart = shallowRef(null)
+const {
+  greeting,
+  todayDateStr,
+  alerts,
+  ruleCount,
+  criticalCount,
+  warningCount,
+  showAllAlerts,
+  displayedAlerts,
+  todayTasks,
+  isOverdue,
+  overdueCount,
+  overdueDays,
+  focusCount,
+  crisisCount,
+  monthTalkCount,
+  kpiItems,
+  backupStatus,
+  recentImportCount,
+  trendChartData,
+  insights,
+  recentTalks,
+  prioLabel,
+  prioVariant,
+  toggleTask
+} = useDashboard(store)
 
-// ===== 时间相关 =====
-const greeting = computed(() => {
-  const h = new Date().getHours()
-  if (h < 6) return '凌晨好'
-  if (h < 12) return '上午好'
-  if (h < 14) return '中午好'
-  if (h < 18) return '下午好'
-  return '晚上好'
-})
-
-const todayDateStr = computed(() => {
-  const d = new Date()
-  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 星期${weekdays[d.getDay()]}`
-})
-
-// ===== 预警 =====
-const alerts = computed(() => scanAlerts(store))
-const ruleCount = getRuleCount()
-const criticalCount = computed(() => alerts.value.filter(a => a.severity === 'critical').length)
-const warningCount = computed(() => alerts.value.filter(a => a.severity === 'warning').length)
-const displayedAlerts = computed(() => showAllAlerts.value ? alerts.value : alerts.value.slice(0, 5))
-
-// ===== 今日待办 =====
-const todayTasks = computed(() => {
-  const today = toDateStr()
-  return store.tasks
-    .filter(t => t.status !== 'done')
-    .sort((a, b) => {
-      // 逾期的排前面
-      const aOver = a.dueDate && a.dueDate < today
-      const bOver = b.dueDate && b.dueDate < today
-      if (aOver && !bOver) return -1
-      if (!aOver && bOver) return 1
-      // 按截止日期排序
-      return String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'))
-    })
-    .slice(0, 8)
-})
-
-const overdueCount = computed(() => {
-  const today = toDateStr()
-  return store.tasks.filter(t => t.status !== 'done' && t.dueDate && t.dueDate < today).length
-})
-
-function isOverdue(task) {
-  if (!task.dueDate || task.status === 'done') return false
-  return task.dueDate < toDateStr()
-}
-
-function overdueDays(task) {
-  if (!task.dueDate) return 0
-  const now = new Date()
-  const due = new Date(task.dueDate)
-  return Math.floor((now - due) / 86400000)
-}
-
-// ===== KPI 指标 =====
-const monthTalkCount = computed(() => {
-  const thisMonth = new Date().toISOString().slice(0, 7)
-  return store.talks.filter(t => (t.date || '').startsWith(thisMonth)).length
-})
-
-const lastMonthTalkCount = computed(() => {
-  const d = new Date()
-  const lastMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1)
-  const lm = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`
-  return store.talks.filter(t => (t.date || '').startsWith(lm)).length
-})
-
-const monthTaskDone = computed(() => {
-  const thisMonth = new Date().toISOString().slice(0, 7)
-  return store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(thisMonth)).length
-})
-
-const lastMonthTaskDone = computed(() => {
-  const d = new Date()
-  const lastMonth = new Date(d.getFullYear(), d.getMonth() - 1, 1)
-  const lm = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`
-  return store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(lm)).length
-})
-
-function deltaPercent(current, last) {
-  if (last === 0) return current > 0 ? 100 : 0
-  return Math.round(((current - last) / last) * 100)
-}
-
-const kpiItems = computed(() => [
-  {
-    label: '逾期未办',
-    value: overdueCount.value,
-    icon: 'Warning',
-    color: overdueCount.value > 0 ? '#F87171' : '#34D399',
-    bg: overdueCount.value > 0 ? 'rgba(248,113,113,0.1)' : 'rgba(52,211,153,0.1)',
-    trend: undefined,
-    onClick: () => {}
-  },
-  {
-    label: '在办任务',
-    value: store.tasks.filter(t => t.status !== 'done').length,
-    icon: 'List',
-    color: '#6B8AFF',
-    bg: 'rgba(107,138,255,0.1)',
-    trend: deltaPercent(monthTaskDone.value, lastMonthTaskDone.value),
-    onClick: () => {}
-  },
-  {
-    label: '重点学生',
-    value: focusCount.value,
-    icon: 'User',
-    color: '#FBBF24',
-    bg: 'rgba(251,191,36,0.1)',
-    trend: undefined,
-    onClick: () => {}
-  },
-  {
-    label: '心理危机',
-    value: crisisCount.value,
-    icon: 'Warning',
-    color: crisisCount.value > 0 ? '#F87171' : '#34D399',
-    bg: crisisCount.value > 0 ? 'rgba(248,113,113,0.1)' : 'rgba(52,211,153,0.1)',
-    trend: undefined,
-    onClick: () => {}
-  },
-  {
-    label: '本月谈话',
-    value: monthTalkCount.value,
-    icon: 'ChatDotRound',
-    color: '#34D399',
-    bg: 'rgba(52,211,153,0.1)',
-    trend: deltaPercent(monthTalkCount.value, lastMonthTalkCount.value),
-    onClick: () => {}
-  }
-])
-
-// ===== 学生分布 =====
-const focusCount = computed(() => store.focus.filter(f => f.level && f.level !== 'L0').length)
-const crisisCount = computed(() => store.psych.filter(p => p.level === '危机' && !p.relieved).length)
-const focusOnlyCount = computed(() => focusCount.value - crisisCount.value)
-const normalCount = computed(() => Math.max(0, store.students.length - focusCount.value))
-
-const backupStatus = computed(() => {
-  return store.settings?.backup_schedule?.enabled ? '已启用' : '手动'
-})
-const recentImportCount = computed(() => {
-  return (store.settings?.importHistory || []).length
-})
-
-// ===== 工作流状态 =====
-// (backupStatus, recentImportCount, focusCount, crisisCount defined above)
-
-// ===== 趋势图 =====
-const trendChartData = computed(() => {
-  const months = []
-  const talksData = []
-  const tasksData = []
-  const d = new Date()
-  for (let i = 5; i >= 0; i--) {
-    const dt = new Date(d.getFullYear(), d.getMonth() - i, 1)
-    const label = `${dt.getMonth() + 1}月`
-    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`
-    months.push(label)
-    talksData.push(store.talks.filter(t => (t.date || '').startsWith(key)).length)
-    tasksData.push(store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(key)).length)
-  }
-  return {
-    tooltip: { trigger: 'axis' },
-    grid: { top: 10, right: 20, bottom: 30, left: 40 },
-    xAxis: { type: 'category', data: months, axisLine: { lineStyle: { color: 'var(--line)' } }, axisLabel: { color: 'var(--text-3)' } },
-    yAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line-2)' } }, axisLabel: { color: 'var(--text-3)' } },
-    series: [
-      { name: '谈话', type: 'line', data: talksData, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { color: '#6B8AFF', width: 2 }, itemStyle: { color: '#6B8AFF' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(107,138,255,0.15)' }, { offset: 1, color: 'rgba(107,138,255,0)' }] } } },
-      { name: '任务完成', type: 'line', data: tasksData, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { color: '#FBBF24', width: 2 }, itemStyle: { color: '#FBBF24' }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(251,191,36,0.15)' }, { offset: 1, color: 'rgba(251,191,36,0)' }] } } }
-    ]
-  }
-})
-
-// ===== 数据洞察 =====
-const insights = computed(() => {
-  const openTasks = store.tasks.filter(t => t.status !== 'done')
-  const today = toDateStr()
-  const overdue = openTasks.filter(t => t.dueDate && t.dueDate < today).length
-  const overdueRate = openTasks.length ? Math.round(overdue / openTasks.length * 100) : 0
-
-  const thisMonth = toDateStr().slice(0, 7)
-  const monthTalkStudents = new Set(store.talks.filter(t => (t.date || '').startsWith(thisMonth)).map(t => t.studentName)).size
-  const coverage = store.students.length ? Math.round(monthTalkStudents / store.students.length * 100) : 0
-
-  const focusRate = store.students.length ? Math.round(focusCount.value / store.students.length * 100) : 0
-
-  return [
-    {
-      label: '任务逾期率',
-      value: `${overdueRate}%`,
-      desc: `${overdue} / ${openTasks.length} 条未完成`,
-      note: overdueRate > 30 ? '逾期偏多，建议优先清理' : '逾期控制良好',
-      level: overdueRate > 30 ? 'danger' : 'ok'
-    },
-    {
-      label: '本月谈话覆盖率',
-      value: `${coverage}%`,
-      desc: `覆盖 ${monthTalkStudents} / ${store.students.length} 人`,
-      note: coverage < 50 ? '多数学生本月未谈，可排期' : '覆盖较广',
-      level: coverage < 50 ? 'warn' : 'ok'
-    },
-    {
-      label: '重点关注占比',
-      value: `${focusRate}%`,
-      desc: `${focusCount.value} / ${store.students.length} 人`,
-      note: focusRate > 20 ? '重点关注比例偏高' : '结构正常',
-      level: focusRate > 20 ? 'warn' : 'ok'
-    }
-  ]
-})
-
-// ===== 最近谈话 =====
-const recentTalks = computed(() => {
-  return [...store.talks]
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-    .slice(0, 5)
-})
-
-// ===== 辅助函数 =====
-function prioLabel(p) { return PRIO_MAP[p]?.n || p || '常规' }
-function prioVariant(p) {
-  if (p === 'P0') return 'danger'
-  if (p === 'P1') return 'warning'
-  return 'default'
-}
-
-function toggleTask(task) {
-  task.status = task.status === 'done' ? 'todo' : 'done'
-  if (task.status === 'done') {
-    task.completedAt = toDateStr()
-  } else {
-    task.completedAt = ''
-  }
-  store.markDirty('tasks')
-}
-
-// ===== 环形图 =====
-async function initDonut() {
-  if (!donutRef.value || !store.students.length) return
-  const echarts = await import('echarts')
-  if (donutChart.value) donutChart.value.dispose()
-  donutChart.value = echarts.init(donutRef.value)
-  donutChart.value.setOption({
-    series: [{
-      type: 'pie',
-      radius: ['60%', '85%'],
-      center: ['50%', '50%'],
-      label: { show: false },
-      data: [
-        { value: crisisCount.value, name: '心理危机', itemStyle: { color: '#F87171' } },
-        { value: Math.max(0, focusOnlyCount.value), name: '重点关注', itemStyle: { color: '#FBBF24' } },
-        { value: normalCount.value, name: '其余在读', itemStyle: { color: '#6B8AFF' } }
-      ].filter(d => d.value > 0),
-      emphasis: { scaleSize: 4 }
-    }]
-  })
-}
-
-onMounted(async () => {
-  await store.initStore()
-  await nextTick()
-  initDonut()
-})
-
-watch(() => [store.students.length, store.focus.length, store.psych.length], () => {
-  nextTick(initDonut)
-})
-
-// 窗口 resize
-const handleResize = () => donutChart.value?.resize()
-onMounted(() => { window.addEventListener('resize', handleResize) })
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
-  donutChart.value?.dispose()
-  donutChart.value = null
-})
+onMounted(() => store.initStore())
 </script>
 
 <style scoped>
@@ -819,58 +547,7 @@ onUnmounted(() => {
   margin-top: 2px;
 }
 
-/* ===== 环形图 ===== */
-.donut-container {
-  position: relative;
-  width: 100%;
-  height: 180px;
-}
-
-.donut-chart {
-  width: 100%;
-  height: 100%;
-}
-
-.donut-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-}
-
-.donut-value {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--text-1);
-}
-
-.donut-label {
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.donut-legend {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.legend-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
+/* 环形图样式已随组件移到 components/home/StudentDonut.vue */
 
 /* ===== KPI 区域 ===== */
 .kpi-section {
