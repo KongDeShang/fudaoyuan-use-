@@ -120,6 +120,14 @@ Electron 主进程只开 `contextIsolation` + `sandbox`，关闭 `nodeIntegratio
 渲染层能调用的原生能力由 `src/preload/index.js` 显式白名单暴露。
 所有 IPC 处理器都会校验调用来源，并对涉及文件系统的参数做路径越界检查。
 
+## 依赖来源说明
+
+`xlsx`（SheetJS）在 `package.json` 里指的是官方 CDN 的 tarball
+（`https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`），不是 npm registry 上的同名包。
+这是有意的：SheetJS 已停止在 npm 发版，npm 上的 `xlsx` 停留在 0.18.5 且带已知漏洞。
+`package-lock.json` 里记录了 `sha512` 完整性校验值，`npm ci` 会校验，所以换包会被发现。
+**不要**为了"统一走 registry"把它改成 `"xlsx": "^0.18.5"`。
+
 ## License
 
 UNLICENSED
