@@ -2,6 +2,12 @@
  * Excel/CSV 导入工具
  * 参考辅导员平台 importer.js
  * 支持列名同义词匹配 + 括号提取 + 包含匹配
+ *
+ * 现状（2026-09）：**只有 generateTemplate 被界面用到**（设置页"下载模板"）。
+ * matchColumn / parseCsv / parseExcel / importFromFile / exportStudentsCsv
+ * 目前没有调用方，属于备而未用的导入链路 —— 但模板都发出去了，接上是迟早的事，
+ * 所以这里按"会被用"的标准修：tests/importer.test.js 锁住了列名映射和
+ * 导出→导入、模板→导入两条往返。
  */
 
 /**
@@ -52,25 +58,104 @@ const SYNONYMS = {
   // 学业信息
   academicScore: ['学业成绩', '成绩', '绩点', 'GPA', 'gpa', 'academic_score'],
   credits: ['学分', '已修学分', 'credits'],
-  classRank: ['班级排名', '排名', 'class_rank']
+  classRank: ['班级排名', '排名', 'class_rank'],
+
+  // 其他。
+  // notes 是 exportStudentsCsv 一定会导出的那一列（表头就是"备注"），
+  // 导入侧以前没有任何字段认它，于是"导出 → 导入"会静默丢掉所有备注。
+  notes: ['备注', '备注说明', '说明', 'notes', 'remark']
 }
+
+/**
+ * ASCII 同义词参与"包含匹配"的最小长度。
+ *
+ * 'no'、'id' 这类两字母同义词一旦允许包含匹配，'notes'（备注）和 'idontknow'
+ * 都会被判成 studentNo —— 因为 studentNo 是 SYNONYMS 的第一个键，
+ * 而 'notes'.includes('no') 恰好为真。它们仍然参与"完全相等"，
+ * 所以表头正好写 'no' / 'id' 时照旧认。
+ */
+const MIN_ASCII_CONTAIN = 3
 
 /**
  * 匹配列名到字段
  * @param {string} header - 原始列名
  * @returns {string|null} 匹配到的字段名
+ *
+ * 两条规则，顺序不能反：
+ *   1. 完全相等优先 —— 命中即返回；
+ *   2. 否则取「最长的被包含同义词」—— 同义词越长越具体。
+ *
+ * **为什么必须按长度比，而不是按 SYNONYMS 的书写顺序命中第一个**（这里是修过的
+ * 一个数据错位缺陷）：按书写顺序时，短同义词总能抢走长同义词的列。
+ * phone（'电话'）排在 parentPhone（'家长电话'）前面，于是「家长电话」被当成
+ * 学生本人手机号；name（'姓名'）排在 parentName（'家长姓名'）前面，于是
+ * 「家长姓名」**覆盖掉学生的姓名**。而这两个列名正是 generateTemplate(true)
+ * 自己生成的表头 —— 也就是说"下载模板 → 填好 → 导入"这条最正常的路径就会
+ * 把姓名和手机号写错，且全程静默、没有任何提示。
+ *
+ * 同义词表里还混着大小写（'QQ'、'GPA'），必须和表头一样先归一化：
+ * 以前只对表头调了 toLowerCase，表头写 'QQ' 会返回 null。
  */
 export function matchColumn(header) {
-  const h = header.trim().toLowerCase()
-  // 括号提取
+  const h = String(header ?? '').trim().toLowerCase()
+  if (!h) return null
+
+  // 括号提取：'学生姓名（必填）' 取出 '必填' 去比对，同时 h 本身也照常参与匹配
   const bracketMatch = h.match(/[（(](.+?)[）)]/)
-  const extracted = bracketMatch ? bracketMatch[1] : h
+  const extracted = bracketMatch ? bracketMatch[1].trim() : h
+
+  let best = null
+  let bestLen = 0
 
   for (const [field, synonyms] of Object.entries(SYNONYMS)) {
-    if (synonyms.some(s => s === extracted || s === h)) return field
-    if (synonyms.some(s => extracted.includes(s) || h.includes(s))) return field
+    for (const raw of synonyms) {
+      const s = String(raw).toLowerCase()
+      if (!s) continue
+
+      if (s === extracted || s === h) return field
+
+      // 归一化后再判断纯 ASCII，顺带把小写化带来的长度变化算进去
+      if (/^[\x20-\x7e]+$/.test(s) && s.length < MIN_ASCII_CONTAIN) continue
+
+      if ((extracted.includes(s) || h.includes(s)) && s.length > bestLen) {
+        bestLen = s.length
+        best = field
+      }
+    }
   }
-  return null
+  return best
+}
+
+/**
+ * 按行切分 CSV，但引号里的换行不算行尾。
+ *
+ * 以前是 text.split(/\r?\n/)，一行里但凡有引号包着的换行就被切成两行，
+ * 后半截还会被当成一条新记录。而 exportStudentsCsv 恰恰会给含换行的单元格
+ * 加引号 —— 所以"导出 → 导入"不是恒等变换，备注里写两行就串行。
+ *
+ * 这里只负责定位行边界，不去解引号转义（"" 的还原交给 parseCsvLine）：
+ * 遇到引号就翻转 inQuotes，所以成对的 "" 翻转两次、状态不变，正好。
+ */
+function splitCsvRows(text) {
+  const rows = []
+  let row = ''
+  let inQuotes = false
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (ch === '"') {
+      inQuotes = !inQuotes
+      row += ch
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && text[i + 1] === '\n') i++ // CRLF 只算一次换行
+      rows.push(row)
+      row = ''
+    } else {
+      row += ch
+    }
+  }
+  rows.push(row)
+  return rows
 }
 
 /**
@@ -79,7 +164,7 @@ export function matchColumn(header) {
  * @returns {Object[]} 行数组
  */
 export function parseCsv(text) {
-  const lines = text.split(/\r?\n/).filter(l => l.trim())
+  const lines = splitCsvRows(String(text ?? '')).filter(l => l.trim())
   if (lines.length < 2) return []
 
   const headers = parseCsvLine(lines[0])
