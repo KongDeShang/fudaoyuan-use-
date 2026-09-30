@@ -13,6 +13,17 @@ import { toDateStr } from './dates'
 const PSYCH_KEYWORDS = ['焦虑', '抑郁', '失眠', '自残', '自杀', '幻觉', '暴躁', '恐惧', '强迫', '厌食', '暴食', '酗酒', '药物滥用']
 
 /**
+ * 「心理」这个关注类别在数据里存的是中文。
+ *
+ * psych-l1 以前比的是 ctx.focusCategory === 'psych'，但**全项目没有任何地方
+ * 写过 'psych'** —— 关注页的下拉选项是 ['心理','学业','经济','身体','行为',
+ * '情感','安全']，演示数据也是 pick(['心理','学业','经济','行为'])，所以这个
+ * 条件恒为假，一级心理关注（本文件里唯一一条 critical 心理规则）永远不响。
+ * 把两种写法都认下来：'psych' 兼容早期/导入数据，'心理' 是界面实际写入的值。
+ */
+const PSYCH_CATEGORIES = ['psych', '心理']
+
+/**
  * 家庭危机关键词
  */
 const FAMILY_KEYWORDS = ['父母离异', '家庭变故', '单亲', '孤儿', '家暴', '亲人去世', '经济困难', '突发事故']
@@ -29,7 +40,7 @@ export const DEFAULT_RULES = [
     category: 'psychology',
     enabled: true,
     threshold: null,
-    condition: (ctx) => ctx.focusLevel === 'L1' && ctx.focusCategory === 'psych',
+    condition: (ctx) => ctx.focusLevel === 'L1' && PSYCH_CATEGORIES.includes(ctx.focusCategory),
     message: (ctx) => `${ctx.name} 为一级心理关注学生，请及时谈话`,
     suggestion: '立即安排谈话，联系心理咨询中心'
   },
@@ -274,8 +285,18 @@ export function buildContext(store) {
     }
 
     // 重点学生
-    const focus = store.focus.find(f => f.studentId === sid)
-    const warn = store.warnhelp.find(w => w.studentId === sid)
+    //
+    // 必须按 studentId **或** studentName 匹配：「重点关注」「学业预警」「处分」
+    // 这三个页面是用 useCrud + EditorModal 录入的，默认值和字段表里都只有
+    // studentName（学生选择器也只存姓名，还允许手输），写出来的记录**没有
+    // studentId**。以前这里只比 studentId，于是这三类记录一条都匹配不上，
+    // focusLevel / warnStatus / hasActiveDiscipline 恒为空 ——
+    // 一级心理关注、学业预警、在处处分三条规则全部哑火。
+    //
+    // 按姓名匹配有同名风险，但这是全项目的既有约定（下面的谈话、安全事件、
+    // 成绩、就业意向都这么写，Students.vue 也是），这里与之一致。
+    const focus = store.focus.find(f => f.studentId === sid || f.studentName === name)
+    const warn = store.warnhelp.find(w => w.studentId === sid || w.studentName === name)
 
     // 连续缺勤
     const recentAttend = store.attendance
@@ -294,8 +315,16 @@ export function buildContext(store) {
       ? Math.round((1 - monthAbsent / monthAttend.length) * 100)
       : -1
 
-    // 处分
-    const hasActiveDiscipline = store.discipline.some(d => d.studentId === sid)
+    // 处分（同样要兼容只有 studentName 的记录，理由见上面 focus 那段）
+    //
+    // 规则名叫"在处处分"，所以已撤销/已到期的记录不算：Discipline.vue 的状态
+    // 选项就是 ['生效中','已撤销','已到期']，界面上"已撤销"还渲染成绿色的成功态。
+    // 以前这里不看 status，一条记录挂上去就永远报"当前有在处处分"。
+    // 没写 status 的旧数据按"生效中"算，与 StatusBadge 的兜底一致。
+    const hasActiveDiscipline = store.discipline.some(d =>
+      (d.studentId === sid || d.studentName === name) &&
+      d.status !== '已撤销' && d.status !== '已到期'
+    )
 
     // 安全事件
     const hasUnresolvedSafety = store.safety.some(s =>

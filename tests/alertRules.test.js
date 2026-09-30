@@ -1,0 +1,560 @@
+import { describe, it, expect } from 'vitest'
+import {
+  DEFAULT_RULES,
+  buildContext,
+  scanAlerts,
+  getRuleCount,
+  getRulesByCategory
+} from '../src/renderer/src/utils/alertRules.js'
+import { toDateStr } from '../src/renderer/src/utils/dates.js'
+
+/**
+ * 预警规则引擎。
+ *
+ * 这个引擎是首页「预警提醒」的数据源（useDashboard → scanAlerts），
+ * 对辅导员来说是**不该漏报**的那一类功能：漏一条一级心理关注，页面上就是
+ * "今天没有预警"。所以测试的重点不是"规则能跑"，而是"按界面真实写出来的
+ * 数据形状，规则到底会不会响"。
+ *
+ * 写这批测试时抓到两个让 psych-l1 永远不响的缺陷，都在下面标了"回归"：
+ *   1. buildContext 查 focus / warnhelp / discipline 时只按 studentId 匹配，
+ *      而「重点关注」「学业预警」「处分」三个页面录入的数据**只有 studentName**
+ *      （默认值和字段表里都没有 studentId，学生选择器也只存姓名），
+ *      于是 focusLevel / warnStatus / hasActiveDiscipline 恒为空，
+ *      一级心理关注、学业预警、在处处分三条规则全部哑火。
+ *   2. psych-l1 判断的是 focusCategory === 'psych'，但全项目没有任何地方写过
+ *      'psych' —— 关注页和演示数据的类别都是中文 '心理'。就算第 1 条修好了，
+ *      这条规则仍然不可能命中。
+ *
+ * 日期一律用"相对今天"生成：绝对日期会随时间腐烂，而 daysSinceXxx 是
+ * 拿 Date.now() 减出来的。为避免边界受时区影响，用相差悬殊的天数
+ * （1 天 / 100 天）而不是卡在阈值那一两天上。
+ */
+
+const daysAgo = (n) => toDateStr(new Date(Date.now() - n * 24 * 60 * 60 * 1000))
+const THIS_YEAR = new Date().getFullYear()
+
+/** 一个"空"store：buildContext 会无条件访问这些集合，少一个就抛错 */
+function makeStore(over = {}) {
+  return {
+    students: [],
+    talks: [],
+    attendance: [],
+    focus: [],
+    warnhelp: [],
+    discipline: [],
+    safety: [],
+    scores: [],
+    graduate: [],
+    settings: {},
+    ...over
+  }
+}
+
+const student = (over = {}) => ({ id: 'stu_1', name: '张伟', ...over })
+
+/** 触发的预警里，属于某条规则的 */
+const hits = (alerts, ruleId) => alerts.filter(a => a.ruleId === ruleId)
+
+describe('规则的元数据', () => {
+  it('id 唯一 —— 预警的 key 是 `${ruleId}::${studentId}`，重名会串', () => {
+    const ids = DEFAULT_RULES.map(r => r.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('每条规则都有渲染和判断所需的字段', () => {
+    for (const r of DEFAULT_RULES) {
+      expect(typeof r.id, `${r.id}`).toBe('string')
+      expect(typeof r.name, `${r.id}`).toBe('string')
+      expect(['critical', 'warning', 'info']).toContain(r.severity)
+      expect(typeof r.category, `${r.id}`).toBe('string')
+      expect(typeof r.condition, `${r.id}`).toBe('function')
+      expect(typeof r.message, `${r.id}`).toBe('function')
+      expect(typeof r.suggestion, `${r.id}`).toBe('string')
+    }
+  })
+
+  it('规则数、分类统计与 DEFAULT_RULES 对齐', () => {
+    expect(getRuleCount()).toBe(DEFAULT_RULES.length)
+    const byCat = getRulesByCategory()
+    const total = Object.values(byCat).reduce((n, list) => n + list.length, 0)
+    expect(total).toBe(DEFAULT_RULES.length)
+    // 每条规则都要能在分类里找到自己
+    for (const r of DEFAULT_RULES) {
+      expect(byCat[r.category]).toContain(r)
+    }
+  })
+})
+
+describe('重点关注（psych-l1 / no-talk-l1 / no-talk-l2）', () => {
+  it('回归：关注页写入的记录只有 studentName，一级心理关注必须仍然报出来', () => {
+    // 这就是 Focus.vue 的 defaults 写出来的形状：没有 studentId
+    const store = makeStore({
+      students: [student()],
+      focus: [{ id: 'f1', studentName: '张伟', category: '心理', level: 'L1' }]
+    })
+    const alerts = scanAlerts(store)
+    const found = hits(alerts, 'psych-l1')
+    expect(found).toHaveLength(1)
+    expect(found[0].severity).toBe('critical')
+    expect(found[0].studentName).toBe('张伟')
+    expect(found[0].message).toContain('张伟')
+  })
+
+  it('回归：类别中文"心理"就是心理关注（项目里没写过 "psych"）', () => {
+    const ctx = buildContext(makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }]
+    }))[0]
+    expect(ctx.focusLevel).toBe('L1')
+    // 修好之前这里是 '心理'，而条件比的是 'psych'
+    expect(DEFAULT_RULES.find(r => r.id === 'psych-l1').condition(ctx, {})).toBe(true)
+  })
+
+  it('带 studentId 的记录照样认（演示数据 / 从学生页添加的两条路径都要通）', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ id: 'f1', studentId: 'stu_1', studentName: '张伟', category: '心理', level: 'L1' }]
+    })
+    expect(hits(scanAlerts(store), 'psych-l1')).toHaveLength(1)
+  })
+
+  it('L1 但类别不是心理，不算一级心理关注', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '学业', level: 'L1' }]
+    })
+    expect(hits(scanAlerts(store), 'psych-l1')).toHaveLength(0)
+  })
+
+  it('L2 不是一级，不报 psych-l1', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L2' }]
+    })
+    expect(hits(scanAlerts(store), 'psych-l1')).toHaveLength(0)
+  })
+
+  it('一级关注超期未谈话：阈值可配', () => {
+    const base = {
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }]
+    }
+    // 100 天没谈过 → 超过默认 7 天
+    const stale = makeStore({
+      ...base,
+      talks: [{ studentName: '张伟', date: daysAgo(100), content: '常规了解' }]
+    })
+    expect(hits(scanAlerts(stale), 'no-talk-l1')).toHaveLength(1)
+
+    // 把阈值抬到 200 天，就不该再报
+    const relaxed = makeStore({
+      ...base,
+      settings: { alertRules: { l1TalkDays: 200 } },
+      talks: [{ studentName: '张伟', date: daysAgo(100), content: '常规了解' }]
+    })
+    expect(hits(scanAlerts(relaxed), 'no-talk-l1')).toHaveLength(0)
+  })
+
+  it('刚谈过就不报超期', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }],
+      talks: [{ studentName: '张伟', date: daysAgo(1), content: '常规了解' }]
+    })
+    expect(hits(scanAlerts(store), 'no-talk-l1')).toHaveLength(0)
+  })
+
+  it('谈话按姓名或 studentId 都能挂到学生身上', () => {
+    for (const talk of [{ studentId: 'stu_1' }, { studentName: '张伟' }]) {
+      const store = makeStore({ students: [student()], talks: [{ ...talk, date: daysAgo(1) }] })
+      // 不断言具体天数：'YYYY-MM-DD' 被 new Date() 按 UTC 解析，算出来的天数
+      // 随时区正负差一天。这里只要证明"挂上了"——没挂上会是 999。
+      expect(buildContext(store)[0].daysSinceLastTalk, JSON.stringify(talk)).toBeLessThan(7)
+    }
+  })
+
+  it('谈话记录挂了别的学生，就不该算到这个学生头上', () => {
+    const store = makeStore({
+      students: [student()],
+      talks: [{ studentName: '李四', date: daysAgo(1) }]
+    })
+    expect(buildContext(store)[0].daysSinceLastTalk).toBe(999)
+  })
+
+  it('二级关注用 14 天这一档', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L2' }],
+      talks: [{ studentName: '张伟', date: daysAgo(100) }]
+    })
+    const alerts = scanAlerts(store)
+    expect(hits(alerts, 'no-talk-l2')).toHaveLength(1)
+    expect(hits(alerts, 'no-talk-l1')).toHaveLength(0)
+  })
+
+  it('从未谈过话按 999 天算，超期规则要响', () => {
+    const ctx = buildContext(makeStore({ students: [student()] }))[0]
+    expect(ctx.daysSinceLastTalk).toBe(999)
+  })
+})
+
+describe('学业（study-warning / gpa-low / score-failing）', () => {
+  it('回归：学业预警记录只有 studentName 时也要报出来', () => {
+    const store = makeStore({
+      students: [student()],
+      warnhelp: [{ studentName: '张伟', status: '预警中', warnType: '成绩预警' }]
+    })
+    const found = hits(scanAlerts(store), 'study-warning')
+    expect(found).toHaveLength(1)
+    expect(found[0].message).toContain('成绩预警')
+  })
+
+  it('状态不是"预警中"就不报', () => {
+    const store = makeStore({
+      students: [student()],
+      warnhelp: [{ studentName: '张伟', status: '已解除', warnType: '成绩预警' }]
+    })
+    expect(hits(scanAlerts(store), 'study-warning')).toHaveLength(0)
+  })
+
+  it('绩点过低：默认线 2.0，且可配', () => {
+    const low = makeStore({
+      students: [student()],
+      scores: [{ studentId: 'stu_1', score: 45, fullScore: 100 }]
+    })
+    // 45/100 → 0.45 × 4 = 1.8
+    expect(buildContext(low)[0].gpa).toBe(1.8)
+    expect(hits(scanAlerts(low), 'gpa-low')).toHaveLength(1)
+
+    // 阈值调到 1.0，1.8 就不算低了
+    const relaxed = makeStore({
+      students: [student()],
+      settings: { alertRules: { gpaThreshold: 1.0 } },
+      scores: [{ studentId: 'stu_1', score: 45, fullScore: 100 }]
+    })
+    expect(hits(scanAlerts(relaxed), 'gpa-low')).toHaveLength(0)
+  })
+
+  it('没有成绩时绩点为 0，不报"绩点过低"（0 不代表差）', () => {
+    const store = makeStore({ students: [student()] })
+    expect(buildContext(store)[0].gpa).toBe(0)
+    expect(hits(scanAlerts(store), 'gpa-low')).toHaveLength(0)
+  })
+
+  it('存在不及格科目：低于满分 60% 才算，并列出科目名', () => {
+    const store = makeStore({
+      students: [student()],
+      scores: [
+        { studentId: 'stu_1', subject: '高等数学', score: 48, fullScore: 100 },
+        { studentId: 'stu_1', subject: '大学英语', score: 72, fullScore: 100 }
+      ]
+    })
+    const ctx = buildContext(store)[0]
+    expect(ctx.failingCount).toBe(1)
+    expect(ctx.failingSubjects).toBe('高等数学')
+    const found = hits(scanAlerts(store), 'score-failing')
+    expect(found).toHaveLength(1)
+    expect(found[0].message).toContain('高等数学')
+  })
+
+  it('满分不是 100 时按比例算（不能拿绝对分比 60）', () => {
+    const store = makeStore({
+      students: [student()],
+      scores: [{ studentId: 'stu_1', subject: '体育', score: 80, fullScore: 150 }]
+    })
+    // 80/150 = 0.53 < 0.6 → 不及格
+    expect(buildContext(store)[0].failingCount).toBe(1)
+  })
+})
+
+describe('谈话关键词与回访', () => {
+  it('心理关键词命中并在文案里列出，只扫最近 5 条', () => {
+    const store = makeStore({
+      students: [student()],
+      talks: [{ studentName: '张伟', date: daysAgo(2), content: '学生反映最近焦虑、失眠' }]
+    })
+    const found = hits(scanAlerts(store), 'psych-keyword')
+    expect(found).toHaveLength(1)
+    expect(found[0].severity).toBe('critical')
+    expect(found[0].message).toContain('焦虑')
+    expect(found[0].message).toContain('失眠')
+  })
+
+  it('日期在 5 条以外的关键词不再触发', () => {
+    const talks = [
+      ...Array.from({ length: 5 }, (_, i) => ({ studentName: '张伟', date: daysAgo(i + 1), content: '正常' })),
+      { studentName: '张伟', date: daysAgo(30), content: '提到自杀念头' }
+    ]
+    const store = makeStore({ students: [student()], talks })
+    expect(hits(scanAlerts(store), 'psych-keyword')).toHaveLength(0)
+  })
+
+  it('家庭危机关键词单独一条规则', () => {
+    const store = makeStore({
+      students: [student()],
+      talks: [{ studentName: '张伟', date: daysAgo(2), content: '家中父母离异，情绪波动较大' }]
+    })
+    const found = hits(scanAlerts(store), 'family-keyword')
+    expect(found).toHaveLength(1)
+    expect(found[0].message).toContain('父母离异')
+    // 不该误报成心理关键词
+    expect(hits(scanAlerts(store), 'psych-keyword')).toHaveLength(0)
+  })
+
+  it('回访逾期：约定了日期、没完成、且已经过了，才算', () => {
+    const overdue = makeStore({
+      students: [student()],
+      talks: [{ studentName: '张伟', date: daysAgo(10), followUp: true, followUpDone: false, followUpDate: daysAgo(3) }]
+    })
+    expect(hits(scanAlerts(overdue), 'talk-follow-overdue')).toHaveLength(1)
+
+    for (const patch of [{ followUpDone: true }, { followUp: false }, { followUpDate: daysAgo(-5) }]) {
+      const s = makeStore({
+        students: [student()],
+        talks: [{ studentName: '张伟', date: daysAgo(10), followUp: true, followUpDone: false, followUpDate: daysAgo(3), ...patch }]
+      })
+      expect(hits(scanAlerts(s), 'talk-follow-overdue'), JSON.stringify(patch)).toHaveLength(0)
+    }
+  })
+})
+
+describe('考勤（attendance-absent / attendance-low-rate）', () => {
+  it('连续缺勤按最近一次往前数，遇到出勤就停', () => {
+    const store = makeStore({
+      students: [student()],
+      attendance: [
+        { studentId: 'stu_1', date: daysAgo(3), status: '缺勤' },
+        { studentId: 'stu_1', date: daysAgo(2), status: '缺勤' },
+        { studentId: 'stu_1', date: daysAgo(1), status: '缺勤' },
+        { studentId: 'stu_1', date: daysAgo(4), status: '出勤' }
+      ]
+    })
+    expect(buildContext(store)[0].consecutiveAbsent).toBe(3)
+    expect(hits(scanAlerts(store), 'attendance-absent')).toHaveLength(1)
+  })
+
+  it('中间出勤过就不算"连续"', () => {
+    const store = makeStore({
+      students: [student()],
+      attendance: [
+        { studentId: 'stu_1', date: daysAgo(3), status: '缺勤' },
+        { studentId: 'stu_1', date: daysAgo(2), status: '出勤' },
+        { studentId: 'stu_1', date: daysAgo(1), status: '缺勤' }
+      ]
+    })
+    expect(buildContext(store)[0].consecutiveAbsent).toBe(1)
+    expect(hits(scanAlerts(store), 'attendance-absent')).toHaveLength(0)
+  })
+
+  it('出勤率偏低：只统计本月，且阈值可配', () => {
+    const today = toDateStr()
+    const store = makeStore({
+      students: [student()],
+      attendance: [
+        { studentId: 'stu_1', date: today, status: '缺勤' },
+        { studentId: 'stu_1', date: today, status: '出勤' },
+        { studentId: 'stu_1', date: today, status: '出勤' },
+        { studentId: 'stu_1', date: today, status: '出勤' }
+      ]
+    })
+    expect(buildContext(store)[0].monthAttendanceRate).toBe(75)
+    expect(hits(scanAlerts(store), 'attendance-low-rate')).toHaveLength(1)
+
+    const relaxed = makeStore({
+      students: [student()],
+      settings: { alertRules: { attendanceRateThreshold: 50 } },
+      attendance: store.attendance
+    })
+    expect(hits(scanAlerts(relaxed), 'attendance-low-rate')).toHaveLength(0)
+  })
+
+  it('本月没有考勤记录时不报出勤率（-1 表示无数据，不是 0%）', () => {
+    const store = makeStore({
+      students: [student()],
+      attendance: [{ studentId: 'stu_1', date: daysAgo(100), status: '缺勤' }]
+    })
+    expect(buildContext(store)[0].monthAttendanceRate).toBe(-1)
+    expect(hits(scanAlerts(store), 'attendance-low-rate')).toHaveLength(0)
+  })
+})
+
+describe('安全与处分', () => {
+  it('回归：处分记录只有 studentName 时也要报', () => {
+    const store = makeStore({
+      students: [student()],
+      discipline: [{ studentName: '张伟', type: '警告', status: '生效中' }]
+    })
+    const found = hits(scanAlerts(store), 'discipline-active')
+    expect(found).toHaveLength(1)
+    expect(found[0].severity).toBe('info')
+  })
+
+  it('已撤销 / 已到期的处分不算"在处"，没写状态的旧数据按在处算', () => {
+    for (const status of ['已撤销', '已到期']) {
+      const store = makeStore({
+        students: [student()],
+        discipline: [{ studentName: '张伟', status }]
+      })
+      expect(hits(scanAlerts(store), 'discipline-active'), status).toHaveLength(0)
+    }
+    // 缺 status：与 StatusBadge 的 `record.status || '生效中'` 口径保持一致
+    const legacy = makeStore({ students: [student()], discipline: [{ studentName: '张伟' }] })
+    expect(hits(scanAlerts(legacy), 'discipline-active')).toHaveLength(1)
+  })
+
+  it('安全事件未处理才算，"已处理""已结案"都归零', () => {
+    for (const status of ['已处理', '已结案']) {
+      const store = makeStore({
+        students: [student()],
+        safety: [{ studentName: '张伟', status }]
+      })
+      expect(hits(scanAlerts(store), 'safety-unresolved'), status).toHaveLength(0)
+    }
+    const open = makeStore({
+      students: [student()],
+      safety: [{ studentName: '张伟', status: '处理中' }]
+    })
+    expect(hits(scanAlerts(open), 'safety-unresolved')).toHaveLength(1)
+  })
+
+  it('安全事件按 studentId 或 studentName 都能挂上', () => {
+    for (const key of [{ studentId: 'stu_1' }, { studentName: '张伟' }]) {
+      const store = makeStore({ students: [student()], safety: [{ ...key, status: '处理中' }] })
+      expect(hits(scanAlerts(store), 'safety-unresolved'), JSON.stringify(key)).toHaveLength(1)
+    }
+  })
+})
+
+describe('综合（no-activity-60 / graduating-no-plan）', () => {
+  it('超过 60 天没有任何谈话和考勤记录才报', () => {
+    const stale = makeStore({
+      students: [student()],
+      talks: [{ studentName: '张伟', date: daysAgo(100) }]
+    })
+    expect(hits(scanAlerts(stale), 'no-activity-60')).toHaveLength(1)
+
+    const active = makeStore({
+      students: [student()],
+      talks: [{ studentName: '张伟', date: daysAgo(1) }]
+    })
+    expect(hits(scanAlerts(active), 'no-activity-60')).toHaveLength(0)
+  })
+
+  it('毕业班判断按当前年份推算，且要有就业登记才不报', () => {
+    // 4 年制、今年正好是第 4 年 → 毕业班
+    const graduating = { id: 'stu_1', name: '张伟', grade: String(THIS_YEAR - 3), eduYears: 4 }
+    const noPlan = makeStore({ students: [graduating] })
+    expect(buildContext(noPlan)[0].isGraduating).toBe(true)
+    expect(hits(scanAlerts(noPlan), 'graduating-no-plan')).toHaveLength(1)
+
+    // 登记了就业意向就不报
+    const withPlan = makeStore({
+      students: [graduating],
+      graduate: [{ studentName: '张伟' }]
+    })
+    expect(hits(scanAlerts(withPlan), 'graduating-no-plan')).toHaveLength(0)
+
+    // 大一新生不是毕业班
+    const freshman = makeStore({ students: [{ id: 'stu_1', name: '张伟', grade: String(THIS_YEAR), eduYears: 4 }] })
+    expect(hits(scanAlerts(freshman), 'graduating-no-plan')).toHaveLength(0)
+  })
+
+  it('没有年级信息就不判断毕业班', () => {
+    const store = makeStore({ students: [student()] })
+    expect(buildContext(store)[0].isGraduating).toBe(false)
+  })
+})
+
+describe('scanAlerts 的行为', () => {
+  it('按严重度排序：critical → warning → info', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }], // critical
+      discipline: [{ studentName: '张伟' }] // info
+    })
+    const alerts = scanAlerts(store)
+    const order = { critical: 0, warning: 1, info: 2 }
+    for (let i = 1; i < alerts.length; i++) {
+      expect(order[alerts[i].severity]).toBeGreaterThanOrEqual(order[alerts[i - 1].severity])
+    }
+    expect(alerts[0].severity).toBe('critical')
+  })
+
+  it('预警 id 是 `${规则}::${学生}`，同一学生多条规则互不覆盖', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }],
+      discipline: [{ studentName: '张伟' }]
+    })
+    const alerts = scanAlerts(store)
+    expect(alerts.length).toBeGreaterThan(1)
+    const ids = alerts.map(a => a.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const a of alerts) expect(a.id).toBe(`${a.ruleId}::${a.studentId}`)
+  })
+
+  it('每条预警都带学生姓名和可操作建议', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }]
+    })
+    for (const a of scanAlerts(store)) {
+      expect(a.studentName).toBe('张伟')
+      expect(typeof a.message).toBe('string')
+      expect(a.message.length).toBeGreaterThan(0)
+      expect(a.suggestion.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('enabled: false 的规则跳过', () => {
+    const store = makeStore({ students: [student()] })
+    const rule = {
+      id: 'always', name: '总是', severity: 'info', category: 'test',
+      enabled: false, condition: () => true, message: () => 'x', suggestion: 'y'
+    }
+    expect(scanAlerts(store, { rules: [rule] })).toHaveLength(0)
+    expect(scanAlerts(store, { rules: [{ ...rule, enabled: true }] })).toHaveLength(1)
+  })
+
+  it('单条规则抛错不能带崩整轮扫描', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }]
+    })
+    const boom = {
+      id: 'boom', name: '会炸', severity: 'info', category: 'test',
+      enabled: true,
+      condition: () => { throw new Error('规则内部挂了') },
+      message: () => 'x', suggestion: 'y'
+    }
+    const alerts = scanAlerts(store, { rules: [boom, ...DEFAULT_RULES] })
+    // boom 被吞掉，其余规则照常出结果
+    expect(hits(alerts, 'boom')).toHaveLength(0)
+    expect(hits(alerts, 'psych-l1')).toHaveLength(1)
+  })
+
+  it('多个学生各报各的，互不串台', () => {
+    const store = makeStore({
+      students: [student({ id: 'stu_1', name: '张伟' }), student({ id: 'stu_2', name: '李娜' })],
+      focus: [{ studentName: '李娜', category: '心理', level: 'L1' }]
+    })
+    // 只挑一级心理关注来看：两个学生都还有别的规则会响（比如"无任何记录"）
+    const found = hits(scanAlerts(store), 'psych-l1')
+    expect(found).toHaveLength(1)
+    expect(found[0].studentId).toBe('stu_2')
+    expect(found[0].studentName).toBe('李娜')
+  })
+
+  it('没有学生就没有预警（而不是抛错）', () => {
+    expect(scanAlerts(makeStore())).toEqual([])
+  })
+
+  it('buildContext 透传学号与班级，兼容两种字段名', () => {
+    const ctx = buildContext(makeStore({
+      students: [student({ studentNo: '20220101', class: '软件2201' })]
+    }))[0]
+    expect(ctx.studentNo).toBe('20220101')
+    expect(ctx.class).toBe('软件2201')
+  })
+})
