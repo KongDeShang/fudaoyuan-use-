@@ -1,0 +1,108 @@
+{
+  "name": "edu-workbench",
+  "version": "1.0.0",
+  "description": "教育工作台 - 融合辅导员/班主任工作精华的 Vue 3 全功能平台",
+  "main": "src/main/index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "electron:build": "vite build && electron-builder --config electron-builder.yml",
+    "electron:build:win": "vite build && electron-builder --config electron-builder.yml --win",
+    "electron:build:mac": "vite build && electron-builder --config electron-builder.yml --mac",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "keywords": [
+    "education",
+    "counselor",
+    "teacher",
+    "workbench",
+    "offline",
+    "ai"
+  ],
+  "author": "孔德尚（石家庄铁道大学）",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "dependencies": {
+    "node-llama-cpp": "^3.21.0"
+  },
+  "devDependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "@eslint/js": "^10.0.1",
+    "@vitejs/plugin-vue": "^6.0.8",
+    "concurrently": "^9.2.4",
+    "echarts": "^6.1.0",
+    "electron": "^44.3.0",
+    "electron-builder": "^26.15.3",
+    "element-plus": "^2.14.5",
+    "eslint": "^10.10.0",
+    "eslint-plugin-vue": "^10.11.0",
+    "globals": "^17.12.0",
+    "gsap": "^3.15.0",
+    "mammoth": "^1.12.3",
+    "pdfjs-dist": "^6.3.289",
+    "pinia": "^4.0.3",
+    "sql.js": "^1.14.2",
+    "unplugin-auto-import": "^21.1.0",
+    "unplugin-vue-components": "^32.1.0",
+    "vite": "^8.2.2",
+    "vitest": "^3.2.1",
+    "vue": "^3.5.42",
+    "vue-echarts": "^8.3.0",
+    "vue-router": "^4.6.4",
+    "wait-on": "^8.0.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "build": {
+    "appId": "com.edu.workbench",
+    "productName": "教育工作台",
+    "copyright": "Copyright © 2026 石家庄铁道大学 孔德尚 · 保留所有权利",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/main/**/*",
+      "src/preload/**/*",
+      "dist/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/node-llama-cpp/**/*",
+      "node_modules/@node-llama-cpp/**/*",
+      "node_modules/**/*.node",
+      "**/*.wasm"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "${productName}-${version}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "教育工作台"
+    },
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.education"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Education"
+    }
+  }
+}

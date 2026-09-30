@@ -1,0 +1,435 @@
+/**
+ * 预警规则引擎
+ * 融合辅导员平台 alert-rules.js + 矿山智工 alertRules.js
+ * 纯 JS 确定性规则，不依赖 AI
+ * 12 条规则 + NLP 关键词检测 + 可配置阈值
+ */
+
+/**
+ * 心理关键词（谈话记录中检测）
+ */
+const PSYCH_KEYWORDS = ['焦虑', '抑郁', '失眠', '自残', '自杀', '幻觉', '暴躁', '恐惧', '强迫', '厌食', '暴食', '酗酒', '药物滥用']
+
+/**
+ * 家庭危机关键词
+ */
+const FAMILY_KEYWORDS = ['父母离异', '家庭变故', '单亲', '孤儿', '家暴', '亲人去世', '经济困难', '突发事故']
+
+/**
+ * 默认教育域规则（12 条）
+ */
+export const DEFAULT_RULES = [
+  // ===== 学业类 =====
+  {
+    id: 'psych-l1',
+    name: '一级心理关注',
+    severity: 'critical',
+    category: 'psychology',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.focusLevel === 'L1' && ctx.focusCategory === 'psych',
+    message: (ctx) => `${ctx.name} 为一级心理关注学生，请及时谈话`,
+    suggestion: '立即安排谈话，联系心理咨询中心'
+  },
+  {
+    id: 'study-warning',
+    name: '学业预警',
+    severity: 'warning',
+    category: 'academic',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.warnStatus === '预警中',
+    message: (ctx) => `${ctx.name} 学业预警中（${ctx.warnType}）`,
+    suggestion: '安排学业帮扶，联系任课教师了解情况'
+  },
+  {
+    id: 'gpa-low',
+    name: '绩点过低',
+    severity: 'warning',
+    category: 'academic',
+    enabled: true,
+    threshold: 2.0,
+    condition: (ctx, settings) => {
+      const t = settings?.alertRules?.gpaThreshold ?? 2.0
+      return ctx.gpa > 0 && ctx.gpa < t
+    },
+    message: (ctx) => `${ctx.name} 绩点 ${ctx.gpa}，低于警戒线`,
+    suggestion: '建议安排学业帮扶，关注学习状态'
+  },
+  {
+    id: 'score-failing',
+    name: '存在不及格科目',
+    severity: 'warning',
+    category: 'academic',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.failingCount > 0,
+    message: (ctx) => `${ctx.name} 有 ${ctx.failingCount} 科不及格（${ctx.failingSubjects}）`,
+    suggestion: '安排学业帮扶，联系任课教师'
+  },
+
+  // ===== 谈话类 =====
+  {
+    id: 'no-talk-l1',
+    name: '一级关注超期未谈话',
+    severity: 'critical',
+    category: 'talk',
+    enabled: true,
+    threshold: 7,
+    condition: (ctx, settings) => {
+      const t = settings?.alertRules?.l1TalkDays ?? 7
+      return ctx.focusLevel === 'L1' && ctx.daysSinceLastTalk > t
+    },
+    message: (ctx) => `${ctx.name} 一级关注学生已 ${ctx.daysSinceLastTalk} 天未谈话`,
+    suggestion: '请立即安排谈话'
+  },
+  {
+    id: 'no-talk-l2',
+    name: '二级关注超期未谈话',
+    severity: 'warning',
+    category: 'talk',
+    enabled: true,
+    threshold: 14,
+    condition: (ctx, settings) => {
+      const t = settings?.alertRules?.l2TalkDays ?? 14
+      return ctx.focusLevel === 'L2' && ctx.daysSinceLastTalk > t
+    },
+    message: (ctx) => `${ctx.name} 二级关注学生已 ${ctx.daysSinceLastTalk} 天未谈话`,
+    suggestion: '请尽快安排谈话'
+  },
+  {
+    id: 'talk-follow-overdue',
+    name: '谈话回访逾期',
+    severity: 'warning',
+    category: 'talk',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.hasOverdueFollowUp,
+    message: (ctx) => `${ctx.name} 谈话回访已逾期 ${ctx.followUpOverdueDays} 天`,
+    suggestion: '请尽快完成回访并记录'
+  },
+  {
+    id: 'psych-keyword',
+    name: '心理关键词预警',
+    severity: 'critical',
+    category: 'psychology',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.hasPsychKeywords,
+    message: (ctx) => `${ctx.name} 近期谈话中出现心理关键词：${ctx.matchedKeywords}`,
+    suggestion: '请重点关注，联系心理咨询中心评估'
+  },
+  {
+    id: 'family-keyword',
+    name: '家庭危机关键词',
+    severity: 'warning',
+    category: 'family',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.hasFamilyKeywords,
+    message: (ctx) => `${ctx.name} 近期谈话中出现家庭危机关键词：${ctx.matchedFamilyKeywords}`,
+    suggestion: '了解家庭情况，必要时联系家长'
+  },
+
+  // ===== 考勤类 =====
+  {
+    id: 'attendance-absent',
+    name: '连续缺勤',
+    severity: 'critical',
+    category: 'attendance',
+    enabled: true,
+    threshold: 3,
+    condition: (ctx, settings) => {
+      const t = settings?.alertRules?.absentThreshold ?? 3
+      return ctx.consecutiveAbsent >= t
+    },
+    message: (ctx) => `${ctx.name} 连续缺勤 ${ctx.consecutiveAbsent} 天`,
+    suggestion: '请立即联系学生确认情况'
+  },
+  {
+    id: 'attendance-low-rate',
+    name: '本月出勤率偏低',
+    severity: 'warning',
+    category: 'attendance',
+    enabled: true,
+    threshold: 80,
+    condition: (ctx, settings) => {
+      const t = settings?.alertRules?.attendanceRateThreshold ?? 80
+      return ctx.monthAttendanceRate >= 0 && ctx.monthAttendanceRate < t
+    },
+    message: (ctx) => `${ctx.name} 本月出勤率 ${ctx.monthAttendanceRate}%`,
+    suggestion: '关注出勤情况，了解缺勤原因'
+  },
+
+  // ===== 安全/处分 =====
+  {
+    id: 'discipline-active',
+    name: '在处处分',
+    severity: 'info',
+    category: 'discipline',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.hasActiveDiscipline,
+    message: (ctx) => `${ctx.name} 当前有在处处分`,
+    suggestion: '关注改正情况，定期谈话'
+  },
+  {
+    id: 'safety-unresolved',
+    name: '安全事件未处理',
+    severity: 'critical',
+    category: 'safety',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.hasUnresolvedSafety,
+    message: (ctx) => `${ctx.name} 关联安全事件未处理完毕`,
+    suggestion: '请尽快处理并记录处理结果'
+  },
+
+  // ===== 综合 =====
+  {
+    id: 'no-activity-60',
+    name: '超过 60 天无任何记录',
+    severity: 'info',
+    category: 'activity',
+    enabled: true,
+    threshold: 60,
+    condition: (ctx) => ctx.daysSinceLastRecord > 60,
+    message: (ctx) => `${ctx.name} 已 ${ctx.daysSinceLastRecord} 天无任何工作记录`,
+    suggestion: '建议安排一次谈话或跟进'
+  },
+  {
+    id: 'graduating-no-plan',
+    name: '毕业班学生无就业意向',
+    severity: 'warning',
+    category: 'employment',
+    enabled: true,
+    threshold: null,
+    condition: (ctx) => ctx.isGraduating && !ctx.hasCareerPlan,
+    message: (ctx) => `${ctx.name} 为毕业班学生，尚未登记就业意向`,
+    suggestion: '了解就业意向，提供就业指导'
+  }
+]
+
+/**
+ * 构建扫描上下文
+ * @param {Object} store - appStore 实例
+ * @returns {Object[]} 学生上下文数组
+ */
+export function buildContext(store) {
+  const now = Date.now()
+  const today = new Date().toISOString().slice(0, 10)
+  const thisMonth = today.slice(0, 7)
+
+  return store.students.map(student => {
+    const sid = student.id
+    const name = student.name
+
+    // 最近谈话
+    const talks = store.talks
+      .filter(t => t.studentId === sid || t.studentName === name)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    const lastTalk = talks[0]
+    const daysSinceLastTalk = lastTalk
+      ? Math.floor((now - new Date(lastTalk.date).getTime()) / (1000 * 60 * 60 * 24))
+      : 999
+
+    // 心理关键词检测
+    let hasPsychKeywords = false
+    let matchedKeywords = ''
+    const recentTalks = talks.slice(0, 5)
+    for (const t of recentTalks) {
+      const content = [t.topic, t.content, t.assessment, t.measures].filter(Boolean).join(' ')
+      const found = PSYCH_KEYWORDS.filter(kw => content.includes(kw))
+      if (found.length) {
+        hasPsychKeywords = true
+        matchedKeywords = found.join('、')
+        break
+      }
+    }
+
+    // 家庭危机关键词
+    let hasFamilyKeywords = false
+    let matchedFamilyKeywords = ''
+    for (const t of recentTalks) {
+      const content = [t.topic, t.content, t.assessment, t.measures].filter(Boolean).join(' ')
+      const found = FAMILY_KEYWORDS.filter(kw => content.includes(kw))
+      if (found.length) {
+        hasFamilyKeywords = true
+        matchedFamilyKeywords = found.join('、')
+        break
+      }
+    }
+
+    // 谈话回访逾期
+    let hasOverdueFollowUp = false
+    let followUpOverdueDays = 0
+    for (const t of talks) {
+      if (t.followUp && !t.followUpDone && t.followUpDate && t.followUpDate < today) {
+        hasOverdueFollowUp = true
+        followUpOverdueDays = Math.floor((now - new Date(t.followUpDate).getTime()) / (1000 * 60 * 60 * 24))
+        break
+      }
+    }
+
+    // 重点学生
+    const focus = store.focus.find(f => f.studentId === sid)
+    const warn = store.warnhelp.find(w => w.studentId === sid)
+
+    // 连续缺勤
+    const recentAttend = store.attendance
+      .filter(a => a.studentId === sid)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    let consecutiveAbsent = 0
+    for (const a of recentAttend) {
+      if (a.status === '缺勤') consecutiveAbsent++
+      else break
+    }
+
+    // 本月出勤率
+    const monthAttend = store.attendance.filter(a => a.studentId === sid && (a.date || '').startsWith(thisMonth))
+    const monthAbsent = monthAttend.filter(a => a.status === '缺勤').length
+    const monthAttendanceRate = monthAttend.length > 0
+      ? Math.round((1 - monthAbsent / monthAttend.length) * 100)
+      : -1
+
+    // 处分
+    const hasActiveDiscipline = store.discipline.some(d => d.studentId === sid)
+
+    // 安全事件
+    const hasUnresolvedSafety = store.safety.some(s =>
+      (s.studentId === sid || s.studentName === name) &&
+      s.status !== '已处理' && s.status !== '已结案'
+    )
+
+    // 成绩
+    const studentScores = store.scores.filter(s => s.studentId === sid || s.studentName === name)
+    let failingCount = 0
+    let failingSubjects = ''
+    let gpa = 0
+    if (studentScores.length) {
+      const subjects = []
+      let totalScore = 0
+      let count = 0
+      for (const s of studentScores) {
+        const score = parseFloat(s.score)
+        const full = parseFloat(s.fullScore || s.full_score || 100)
+        if (!isNaN(score) && !isNaN(full) && full > 0) {
+          totalScore += score / full
+          count++
+          if (score / full < 0.6) {
+            failingCount++
+            subjects.push(s.subject || s.course || '未知')
+          }
+        }
+      }
+      failingSubjects = subjects.join('、')
+      gpa = count > 0 ? Math.round((totalScore / count) * 4 * 100) / 100 : 0
+    }
+
+    // 最近活动记录
+    const allDates = [
+      ...talks.map(t => t.date),
+      ...store.attendance.filter(a => a.studentId === sid).map(a => a.date)
+    ].filter(Boolean).sort().reverse()
+    const daysSinceLastRecord = allDates.length
+      ? Math.floor((now - new Date(allDates[0]).getTime()) / (1000 * 60 * 60 * 24))
+      : 999
+
+    // 毕业班判断
+    const grade = parseInt(student.grade)
+    const eduYears = parseInt(student.eduYears || student.edu_years || 4)
+    const isGraduating = !isNaN(grade) && (new Date().getFullYear() - grade >= eduYears - 1)
+    const hasCareerPlan = store.graduate.some(g => g.studentId === sid || g.studentName === name)
+
+    return {
+      id: sid,
+      name,
+      studentNo: student.studentNo || student.student_number,
+      class: student.class || student.class_name,
+      focusLevel: focus?.level || '',
+      focusCategory: focus?.category || focus?.tags?.[0] || '',
+      warnStatus: warn?.status || '',
+      warnType: warn?.warnType || warn?.warn_type || '',
+      daysSinceLastTalk,
+      consecutiveAbsent,
+      monthAttendanceRate,
+      hasActiveDiscipline,
+      hasUnresolvedSafety,
+      hasPsychKeywords,
+      matchedKeywords,
+      hasFamilyKeywords,
+      matchedFamilyKeywords,
+      hasOverdueFollowUp,
+      followUpOverdueDays,
+      failingCount,
+      failingSubjects,
+      gpa,
+      daysSinceLastRecord,
+      isGraduating,
+      hasCareerPlan
+    }
+  })
+}
+
+/**
+ * 扫描预警
+ * @param {Object} store - appStore 实例
+ * @param {Object} options
+ * @param {Object[]} options.rules - 规则数组
+ * @param {Object} options.settings - 设置对象（用于阈值配置）
+ * @returns {Object[]} 触发的预警
+ */
+export function scanAlerts(store, options = {}) {
+  const { rules = DEFAULT_RULES, settings = store.settings || {} } = options
+  const contexts = buildContext(store)
+  const alerts = []
+
+  for (const ctx of contexts) {
+    for (const rule of rules) {
+      if (rule.enabled === false) continue
+      try {
+        if (rule.condition(ctx, settings)) {
+          alerts.push({
+            id: `${rule.id}::${ctx.id}`,
+            ruleId: rule.id,
+            ruleName: rule.name,
+            severity: rule.severity,
+            category: rule.category,
+            studentId: ctx.id,
+            studentName: ctx.name,
+            message: rule.message(ctx),
+            suggestion: rule.suggestion
+          })
+        }
+      } catch (_) {
+        // 规则执行异常，跳过
+      }
+    }
+  }
+
+  // 按严重度排序
+  const severityOrder = { critical: 0, warning: 1, info: 2 }
+  alerts.sort((a, b) => (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3))
+
+  return alerts
+}
+
+/**
+ * 获取规则总数
+ */
+export function getRuleCount() {
+  return DEFAULT_RULES.length
+}
+
+/**
+ * 获取规则分类统计
+ */
+export function getRulesByCategory() {
+  const map = {}
+  for (const r of DEFAULT_RULES) {
+    const cat = r.category || 'other'
+    if (!map[cat]) map[cat] = []
+    map[cat].push(r)
+  }
+  return map
+}

@@ -1,0 +1,126 @@
+/**
+ * 学生记录规范化
+ * 参考辅导员平台 data.js normStudent（40+ 字段）
+ */
+import { uid, today } from '../dates'
+
+/**
+ * 学生记录标准形状（40+ 字段）
+ */
+export function normalizeStudent(raw) {
+  const student = {
+    // 基本信息
+    id: raw.id || uid('stu'),
+    studentNo: String(raw.studentNo || raw.student_no || raw.student_number || '').trim(),
+    name: String(raw.name || raw.full_name || '').trim(),
+    gender: ['男', '女'].includes(raw.gender) ? raw.gender : '',
+    birthday: raw.birthday || raw.birth_date || '',
+    nation: String(raw.nation || raw.ethnicity || '').trim(),
+    idCard: String(raw.idCard || raw.id_card || '').trim(),
+    phone: String(raw.phone || raw.tel || raw.mobile || '').trim(),
+    email: String(raw.email || '').trim(),
+    qq: String(raw.qq || '').trim(),
+
+    // 学籍信息
+    class: String(raw.class || raw.class_name || raw.className || '').trim(),
+    major: String(raw.major || raw.major_name || '').trim(),
+    department: String(raw.department || raw.dept || raw.college_name || raw.college || '').trim(),
+    grade: String(raw.grade || raw.enrollYear || raw.enroll_year || '').trim(),
+    level: normalizeLevel(raw.level || raw.studentType || raw.student_type || ''),
+    eduYears: parseInt(raw.eduYears || raw.edu_years || raw.eduyears || 4) || 4,
+    enrollDate: raw.enrollDate || raw.enroll_date || raw.enrollment_date || '',
+    graduationDate: raw.graduationDate || raw.graduation_date || '',
+    status: normalizeStatus(raw.status || raw.enrollment_status || '在读'),
+    counselorName: String(raw.counselorName || raw.counselor_name || raw.counselor || '').trim(),
+
+    // 地址信息
+    hometown: String(raw.hometown || raw.origin || raw.birthplace || '').trim(),
+    homeAddr: String(raw.homeAddr || raw.home_addr || raw.address || '').trim(),
+
+    // 宿舍信息
+    dormBuilding: String(raw.dormBuilding || raw.dorm_building || '').trim(),
+    dormRoom: String(raw.dormRoom || raw.dorm_room || raw.dorm || '').trim(),
+
+    // 家庭信息
+    parentName: String(raw.parentName || raw.parent_name || '').trim(),
+    parentPhone: String(raw.parentPhone || raw.parent_phone || '').trim(),
+    emergencyContact: String(raw.emergencyContact || raw.emergency_contact || '').trim(),
+    emergencyPhone: String(raw.emergencyPhone || raw.emergency_phone || '').trim(),
+
+    // 政治面貌
+    politicalStatus: raw.politicalStatus || raw.political_status || raw.politics || '',
+    joinDate: raw.joinDate || raw.join_date || '',
+
+    // 学业信息
+    academicScore: parseFloat(raw.academicScore || raw.academic_score || 0) || 0,
+    credits: parseFloat(raw.credits || 0) || 0,
+    classRank: parseInt(raw.classRank || raw.class_rank || 0) || 0,
+
+    // 标签与分类
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    focus: raw.focus || '',
+    focusLevel: raw.focusLevel || raw.focus_level || '',
+    crisisLevel: raw.crisisLevel || raw.crisis_level || '',
+    crisisRelieved: !!raw.crisisRelieved || !!raw.crisis_relieved,
+
+    // 备注与自定义
+    notes: String(raw.notes || raw.note || '').trim(),
+    customFields: raw.customFields || raw.custom_fields || {},
+    customFieldMeta: raw.customFieldMeta || raw.custom_field_meta || {},
+
+    // 照片
+    photoIds: Array.isArray(raw.photoIds) ? raw.photoIds : [],
+    photoAssets: raw.photoAssets || {},
+
+    // 时间戳
+    createdAt: raw.createdAt || raw.created_at || today(),
+    updatedAt: raw.updatedAt || raw.updated_at || today()
+  }
+
+  // 未知字段收入 customFields
+  const knownKeys = new Set(Object.keys(student))
+  for (const [key, value] of Object.entries(raw)) {
+    if (!knownKeys.has(key) && value !== undefined && value !== null && value !== '') {
+      student.customFields[key] = value
+    }
+  }
+
+  return student
+}
+
+/**
+ * 规范化在读状态
+ */
+function normalizeStatus(value) {
+  const map = {
+    '在读': '在读', 'enrolled': '在读',
+    '休学': '休学', 'suspended': '休学',
+    '退学': '退学', 'withdrawn': '退学',
+    '毕业': '毕业', 'graduated': '毕业',
+    '结业': '结业', 'completed': '结业',
+    '肄业': '肄业', 'incomplete': '肄业',
+    '转学': '转学', 'transferred': '转学',
+    '开除': '开除', 'expelled': '开除',
+    '保留学籍': '保留学籍', 'reserved': '保留学籍'
+  }
+  return map[String(value).trim()] || value || '在读'
+}
+
+/**
+ * 规范化培养层次
+ */
+function normalizeLevel(value) {
+  const map = {
+    '本科': 'undergraduate', '本科生': 'undergraduate', 'undergraduate': 'undergraduate',
+    '硕士': 'graduate', '研究生': 'graduate', '硕士研究生': 'graduate', 'graduate': 'graduate',
+    '博士': 'doctoral', '博士研究生': 'doctoral', 'doctoral': 'doctoral'
+  }
+  return map[String(value).trim()] || ''
+}
+
+/**
+ * 学生身份唯一键
+ */
+export function studentIdentityKey(student) {
+  return `${student.studentNo}::${student.level}`
+}

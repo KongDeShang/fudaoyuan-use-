@@ -1,0 +1,431 @@
+import { defineStore } from 'pinia'
+import { ref, toRaw } from 'vue'
+
+/**
+ * 全局应用状态
+ * 参考辅导员平台 DB 容器 + 矿山智工 appStore
+ */
+export const useAppStore = defineStore('app', () => {
+  // ===== 学生事务 =====
+  const students = ref([])
+  const attendance = ref([])
+  const dorm = ref([])
+  const leave = ref([])
+  const pcontact = ref([])
+  const stay = ref([])
+  const discipline = ref([])
+
+  // ===== 学业资助 =====
+  const warnhelp = ref([])
+  const scores = ref([])
+  const zongce = ref([])
+  const finance = ref([])
+  const honor = ref([])
+  const comp = ref([])
+  const compAwards = ref([])
+
+  // ===== 党团关怀 =====
+  const party = ref([])
+  const org = ref([])
+  const focus = ref([])
+  const psych = ref([])
+  const meeting = ref([])
+  const safety = ref([])
+
+  // ===== 工作管理 =====
+  const tasks = ref([])
+  const talks = ref([])
+  const node = ref([])
+
+  // ===== 就业资料 =====
+  const graduate = ref([])
+  const policy = ref([])
+  const material = ref([])
+  const learning = ref([])
+
+  // ===== 系统 =====
+  const settings = ref({})
+  const custom = ref({})
+  const seatPlan = ref({ rows: 3, cols: 4, assignments: [] })
+  const logs = ref([])
+  const conversations = ref([])
+
+  // ===== 持久化相关 =====
+  const dbReady = ref(false)
+  const dbError = ref('')
+  const loading = ref(true)
+
+  // 写入合并：脏标记集合
+  const pendingParts = new Set()
+  let flushTimer = null
+  let studentFlushTimer = null
+
+  // 不需要走写入合并的部分（立即写入）
+  const SAVE_SYNC_PARTS = new Set(['settings', 'logs'])
+
+  /**
+   * 标记某部分数据为脏
+   */
+  function markDirty(part) {
+    pendingParts.add(part)
+    if (SAVE_SYNC_PARTS.has(part)) {
+      flushNow()
+    } else if (part === 'students') {
+      // students 专用 300ms 防抖
+      clearTimeout(studentFlushTimer)
+      studentFlushTimer = setTimeout(flushNow, 300)
+    } else if (!flushTimer) {
+      flushTimer = setTimeout(flushNow, 0)
+    }
+  }
+
+  /**
+   * 立即冲刷所有脏数据到持久化层
+   */
+  function flushNow() {
+    clearTimeout(flushTimer)
+    clearTimeout(studentFlushTimer)
+    flushTimer = null
+    studentFlushTimer = null
+    if (pendingParts.size === 0) return
+
+    const parts = [...pendingParts]
+    pendingParts.clear()
+
+    // saveToStorage 是异步的，但不需要阻塞调用方
+    saveToStorage(parts).catch(error => {
+      console.error('[持久化] 写入失败：', error)
+      // 重新标记失败的部分
+      parts.forEach(p => pendingParts.add(p))
+    })
+  }
+
+  /**
+   * 从持久化层加载所有数据
+   */
+  async function initStore() {
+    loading.value = true
+    try {
+      const data = await loadFromStorage()
+      if (data) {
+        students.value = data.students || []
+        attendance.value = data.attendance || []
+        dorm.value = data.dorm || []
+        leave.value = data.leave || []
+        pcontact.value = data.pcontact || []
+        stay.value = data.stay || []
+        discipline.value = data.discipline || []
+        warnhelp.value = data.warnhelp || []
+        scores.value = data.scores || []
+        zongce.value = data.zongce || []
+        finance.value = data.finance || []
+        honor.value = data.honor || []
+        comp.value = data.comp || []
+        compAwards.value = data.comp_awards || []
+        party.value = data.party || []
+        org.value = data.org || []
+        focus.value = data.focus || []
+        psych.value = data.psych || []
+        meeting.value = data.meeting || []
+        safety.value = data.safety || []
+        tasks.value = data.tasks || []
+        talks.value = data.talks || []
+        node.value = data.node || []
+        graduate.value = data.graduate || []
+        policy.value = data.policy || []
+        material.value = data.material || []
+        learning.value = data.learning || []
+        settings.value = data.settings || {}
+        custom.value = data.custom || {}
+        seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
+        logs.value = data.logs || []
+        conversations.value = data.conversations || []
+      }
+      dbReady.value = true
+    } catch (error) {
+      console.error('[启动] 数据装载失败：', error)
+      dbError.value = error.message
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /**
+   * 立即保存（用于 beforeunload / visibilitychange）
+   */
+  function saveNow() {
+    flushNow()
+  }
+
+  /**
+   * 获取完整状态快照（用于备份）
+   */
+  function getSnapshot() {
+    return {
+      students: toRaw(students.value),
+      attendance: toRaw(attendance.value),
+      dorm: toRaw(dorm.value),
+      leave: toRaw(leave.value),
+      pcontact: toRaw(pcontact.value),
+      stay: toRaw(stay.value),
+      discipline: toRaw(discipline.value),
+      warnhelp: toRaw(warnhelp.value),
+      scores: toRaw(scores.value),
+      zongce: toRaw(zongce.value),
+      finance: toRaw(finance.value),
+      honor: toRaw(honor.value),
+      comp: toRaw(comp.value),
+      comp_awards: toRaw(compAwards.value),
+      party: toRaw(party.value),
+      org: toRaw(org.value),
+      focus: toRaw(focus.value),
+      psych: toRaw(psych.value),
+      meeting: toRaw(meeting.value),
+      safety: toRaw(safety.value),
+      tasks: toRaw(tasks.value),
+      talks: toRaw(talks.value),
+      node: toRaw(node.value),
+      graduate: toRaw(graduate.value),
+      policy: toRaw(policy.value),
+      material: toRaw(material.value),
+      learning: toRaw(learning.value),
+      settings: toRaw(settings.value),
+      custom: toRaw(custom.value),
+      seatPlan: toRaw(seatPlan.value),
+      logs: toRaw(logs.value),
+      conversations: toRaw(conversations.value)
+    }
+  }
+
+  /**
+   * 从快照恢复（用于导入备份）
+   */
+  function restoreFromSnapshot(snapshot) {
+    const data = snapshot || {}
+    // 基础校验：确保数组字段确实是数组
+    const ensureArray = (v) => Array.isArray(v) ? v : []
+    const ensureObj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}
+    students.value = ensureArray(data.students)
+    attendance.value = ensureArray(data.attendance)
+    dorm.value = ensureArray(data.dorm)
+    leave.value = ensureArray(data.leave)
+    pcontact.value = ensureArray(data.pcontact)
+    stay.value = ensureArray(data.stay)
+    discipline.value = ensureArray(data.discipline)
+    warnhelp.value = ensureArray(data.warnhelp)
+    scores.value = ensureArray(data.scores)
+    zongce.value = ensureArray(data.zongce)
+    finance.value = ensureArray(data.finance)
+    honor.value = ensureArray(data.honor)
+    comp.value = ensureArray(data.comp)
+    compAwards.value = ensureArray(data.comp_awards)
+    party.value = ensureArray(data.party)
+    org.value = ensureArray(data.org)
+    focus.value = ensureArray(data.focus)
+    psych.value = ensureArray(data.psych)
+    meeting.value = ensureArray(data.meeting)
+    safety.value = ensureArray(data.safety)
+    tasks.value = ensureArray(data.tasks)
+    talks.value = ensureArray(data.talks)
+    node.value = ensureArray(data.node)
+    graduate.value = ensureArray(data.graduate)
+    policy.value = ensureArray(data.policy)
+    material.value = ensureArray(data.material)
+    learning.value = ensureArray(data.learning)
+    settings.value = ensureObj(data.settings)
+    custom.value = ensureObj(data.custom)
+    seatPlan.value = (data.seatPlan && typeof data.seatPlan === 'object') ? data.seatPlan : { rows: 3, cols: 4, assignments: [] }
+    logs.value = ensureArray(data.logs)
+    conversations.value = ensureArray(data.conversations)
+    // 全量标记脏并立即写入
+    const allParts = [
+      'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
+      'warnhelp', 'scores', 'zongce', 'finance', 'honor', 'comp', 'comp_awards',
+      'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
+      'graduate', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations'
+    ]
+    allParts.forEach(p => pendingParts.add(p))
+    flushNow()
+  }
+
+  /**
+   * 添加操作日志
+   */
+  function addLog(entry, options = {}) {
+    const log = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      timestamp: new Date().toISOString(),
+      ...entry
+    }
+    logs.value.unshift(log)
+    // 保持最近 500 条
+    if (logs.value.length > 500) {
+      logs.value = logs.value.slice(0, 500)
+    }
+    if (!options.silent) {
+      markDirty('logs')
+    }
+  }
+
+  return {
+    // 数据
+    students, attendance, dorm, leave, pcontact, stay, discipline,
+    warnhelp, scores, zongce, finance, honor, comp, compAwards,
+    party, org, focus, psych, meeting, safety,
+    tasks, talks, node,
+    graduate, policy, material, learning,
+    settings, custom, seatPlan, logs, conversations,
+    // 别名
+    comp_awards: compAwards,
+    // 状态
+    dbReady, dbError, loading,
+    // 方法
+    markDirty, flushNow, saveNow, initStore,
+    getSnapshot, restoreFromSnapshot, addLog
+  }
+})
+
+// ===== 持久化层（三级降级：IndexedDB → localStorage → 内存） =====
+
+const STORAGE_KEY = 'edu-workbench:data'
+const IDB_NAME = 'edu-workbench-store'
+const IDB_STORE = 'data'
+
+// 缓存 IDB 连接，避免每次操作都新建
+let _idbInstance = null
+let _idbOpening = null
+
+function idbOpen() {
+  if (_idbInstance) return Promise.resolve(_idbInstance)
+  if (_idbOpening) return _idbOpening
+  _idbOpening = new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1)
+    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE)
+    req.onsuccess = () => {
+      _idbInstance = req.result
+      // 监听连接关闭事件，清除缓存
+      _idbInstance.onclose = () => { _idbInstance = null; _idbOpening = null }
+      resolve(_idbInstance)
+    }
+    req.onerror = () => { _idbOpening = null; reject(req.error) }
+  })
+  return _idbOpening
+}
+
+async function idbLoad() {
+  const idb = await idbOpen()
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = idb.transaction(IDB_STORE, 'readonly')
+      const store = tx.objectStore(IDB_STORE)
+      const req = store.get('blob')
+      req.onsuccess = () => resolve(req.result || null)
+      req.onerror = () => reject(req.error)
+    } catch (e) {
+      // 连接可能已失效，清除缓存后重试一次
+      _idbInstance = null; _idbOpening = null
+      idbOpen().then(idb2 => {
+        const tx = idb2.transaction(IDB_STORE, 'readonly')
+        const req = tx.objectStore(IDB_STORE).get('blob')
+        req.onsuccess = () => resolve(req.result || null)
+        req.onerror = () => reject(req.error)
+      }).catch(reject)
+    }
+  })
+}
+
+async function idbSave(data) {
+  const idb = await idbOpen()
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = idb.transaction(IDB_STORE, 'readwrite')
+      const store = tx.objectStore(IDB_STORE)
+      const req = store.put(data, 'blob')
+      req.onsuccess = () => resolve()
+      req.onerror = () => reject(req.error)
+    } catch (e) {
+      _idbInstance = null; _idbOpening = null
+      idbOpen().then(idb2 => {
+        const tx = idb2.transaction(IDB_STORE, 'readwrite')
+        const req = tx.objectStore(IDB_STORE).put(data, 'blob')
+        req.onsuccess = () => resolve()
+        req.onerror = () => reject(req.error)
+      }).catch(reject)
+    }
+  })
+}
+
+// 保存锁，防止并发 flush 竞态
+let _saveLock = Promise.resolve()
+
+/**
+ * 从持久化层加载数据
+ * 优先级：IndexedDB → localStorage
+ */
+async function loadFromStorage() {
+  // 1. IndexedDB
+  try {
+    const data = await idbLoad()
+    if (data) return data
+  } catch (error) {
+    console.warn('[持久化] IndexedDB 读取失败，降级到 localStorage', error)
+  }
+
+  // 2. localStorage
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch (error) {
+    console.warn('[持久化] localStorage 读取失败', error)
+  }
+
+  return null
+}
+
+/**
+ * 保存数据到持久化层
+ * 优先写入 IndexedDB，同步写 localStorage 作为降级备份
+ */
+async function saveToStorage(parts) {
+  // 使用锁串行化保存，防止并发竞态
+  _saveLock = _saveLock.then(async () => {
+    // 读取现有数据（优先从 IDB）
+    let data = {}
+    try {
+      data = (await idbLoad()) || {}
+    } catch (_) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY)
+        if (raw) data = JSON.parse(raw)
+      } catch (_) {}
+    }
+
+    // 合并变更的部分（直接从 store 读取最新值，不依赖快照）
+    const store = useAppStore()
+    const snapshot = store.getSnapshot()
+    for (const part of parts) {
+      if (part === 'comp_awards') {
+        data['comp_awards'] = snapshot.comp_awards
+      } else {
+        data[part] = snapshot[part]
+      }
+    }
+
+    // 1. 写入 IndexedDB
+    try {
+      await idbSave(data)
+    } catch (error) {
+      console.error('[持久化] IndexedDB 写入失败，降级到 localStorage', error)
+    }
+
+    // 2. 同步写入 localStorage（降级备份）
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+    } catch (error) {
+      if (error.name === 'QuotaExceededError') {
+        console.warn('[持久化] localStorage 空间不足（已使用 IndexedDB）')
+      }
+    }
+  })
+  return _saveLock
+}
