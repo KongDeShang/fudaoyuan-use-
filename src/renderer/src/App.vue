@@ -45,7 +45,7 @@
                   active: route.path === item.path,
                   'nav-item--entering': true
                 }"
-                :style="{ '--delay': `${(gi * 4 + ii) * 45}ms` }"
+                :style="{ '--delay': `${Math.min((gi * 4 + ii) * 30, 300)}ms` }"
                 :title="sidebarCollapsed ? item.label : ''"
                 @click="router.push(item.path)"
                 @mouseenter="hoveredItem = item.path"
