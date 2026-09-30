@@ -91,16 +91,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* 卡片外壳：与首页其它卡片同一套观感（原本是 Home.vue 的 scoped 样式，
-   组件拆出来后 scoped 不再跨组件生效，所以这里各自持有一份） */
-.section-card {
-  margin-bottom: 16px;
-}
-
-.card-title {
-  font-weight: 600;
-  font-size: 15px;
-}
+/* 卡片外壳（.section-card / .card-title）已归到 styles/tokens.css 的
+   「页面通用模式」，这里只剩环形图自己的类。 */
 
 .donut-container {
   position: relative;

@@ -97,10 +97,10 @@ function importBackup() {
 
 <style scoped>
 .backup-view { max-width: 1200px; margin: 0 auto; }
+/* 这两个页面标题下面直接跟卡片网格、没有按钮行，标题与内容之间留白多 8px。
+   其余页面统一走 styles/tokens.css 的 16px。 */
 .page-header { margin-bottom: 24px; }
-.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
 .backup-card { height: 100%; }
-.card-title { font-weight: 600; font-size: 15px; }
 .card-desc { font-size: 13px; color: var(--text-3); margin-bottom: 16px; }
 
 .backup-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }

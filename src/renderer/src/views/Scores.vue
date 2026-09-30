@@ -163,9 +163,6 @@ function onExamSubmit(data) {
 
 <style scoped>
 .scores-view { max-width: 1200px; margin: 0 auto; }
-.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
-.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
-.header-actions { display: flex; align-items: center; gap: 8px; }
 .score-stats { display: flex; gap: 24px; margin-bottom: 16px; }
 .score-stat { display: flex; align-items: baseline; gap: 6px; }
 .score-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }

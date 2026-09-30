@@ -87,9 +87,6 @@ const filteredRecords = computed(() => {
 
 <style scoped>
 .finance-view { max-width: 1200px; margin: 0 auto; }
-.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
-.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
-.header-actions { display: flex; align-items: center; gap: 8px; }
 .finance-list { display: flex; flex-direction: column; gap: 8px; }
 .finance-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
 .finance-item:hover { background: var(--card-2, #fafafa); }

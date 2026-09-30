@@ -240,10 +240,10 @@ function downloadTemplate() {
 
 <style scoped>
 .settings-view { max-width: 1200px; margin: 0 auto; }
+/* 这两个页面标题下面直接跟卡片网格、没有按钮行，标题与内容之间留白多 8px。
+   其余页面统一走 styles/tokens.css 的 16px。 */
 .page-header { margin-bottom: 24px; }
-.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
 .settings-card { margin-bottom: 16px; }
-.card-title { font-weight: 600; font-size: 15px; }
 
 .theme-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .theme-option {

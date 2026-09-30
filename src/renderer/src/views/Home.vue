@@ -347,9 +347,6 @@ onMounted(() => store.initStore())
 }
 
 /* ===== 卡片通用 ===== */
-.section-card {
-  margin-bottom: 16px;
-}
 
 .card-header {
   display: flex;
@@ -367,11 +364,6 @@ onMounted(() => store.initStore())
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.card-title {
-  font-weight: 600;
-  font-size: 15px;
 }
 
 .card-subtitle {

@@ -251,8 +251,6 @@ async function confirmDelete(talk) {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 16px; flex-wrap: wrap; gap: 12px;
 }
-.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
-.header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .talk-stats {
   display: flex; gap: 24px; margin-bottom: 16px;

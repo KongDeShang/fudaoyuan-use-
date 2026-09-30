@@ -86,9 +86,6 @@ const filteredRecords = computed(() => {
 
 <style scoped>
 .dorm-view { max-width: 1200px; margin: 0 auto; }
-.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
-.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
-.header-actions { display: flex; align-items: center; gap: 8px; }
 .dorm-list { display: flex; flex-direction: column; gap: 8px; }
 .dorm-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--r-sm, 8px); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
 .dorm-item:hover { background: var(--card-2, #fafafa); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
