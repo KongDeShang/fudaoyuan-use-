@@ -36,21 +36,27 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({
-  studentName: '', date: today(), way: '电话', topic: '', content: '', feedback: '', result: '已联系', notes: ''
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'pcontact',
+  idPrefix: 'pct',
+  touch: true,
+  messages: { added: '记录已添加', updated: '记录已更新' },
+  confirmText: () => '确定删除此记录吗？',
+  defaults: () => ({
+    studentName: '', date: today(), way: '电话', topic: '', content: '', feedback: '', result: '已联系', notes: ''
+  })
 })
 
 const formFields = [
@@ -66,37 +72,6 @@ const formFields = [
 
 const filteredRecords = computed(() => [...store.pcontact].sort((a, b) => String(b.date).localeCompare(String(a.date))))
 
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, { studentName: '', date: today(), way: '电话', topic: '', content: '', feedback: '', result: '已联系', notes: '' })
-  editorRef.value?.open()
-}
-
-function openEdit(record) {
-  editingId.value = record.id
-  Object.assign(formData, { studentName: record.studentName, date: record.date, way: record.way, topic: record.topic, content: record.content, feedback: record.feedback, result: record.result, notes: record.notes })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.pcontact.findIndex(r => r.id === editingId.value)
-    if (idx >= 0) Object.assign(store.pcontact[idx], data, { updatedAt: new Date().toISOString() })
-    ElMessage.success('记录已更新')
-  } else {
-    store.pcontact.push({ ...data, id: uid('pct'), createdAt: today() })
-    ElMessage.success('记录已添加')
-  }
-  store.markDirty('pcontact')
-}
-
-async function confirmDelete(record) {
-  try {
-    await ElMessageBox.confirm('确定删除此记录吗？', '确认删除', { type: 'warning' })
-    const idx = store.pcontact.findIndex(r => r.id === record.id)
-    if (idx >= 0) { store.pcontact.splice(idx, 1); store.markDirty('pcontact'); ElMessage.success('已删除') }
-  } catch (_) {}
-}
 </script>
 
 <style scoped>

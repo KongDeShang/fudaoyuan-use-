@@ -61,10 +61,9 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -72,12 +71,30 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const viewTab = ref('competitions')
-const compEditorRef = ref(null)
-const awardEditorRef = ref(null)
-const editingCompId = ref(null)
-const editingAwardId = ref(null)
 
-const compFormData = reactive({ name: '', level: '校级', organizer: '', date: '', status: '进行中', notes: '' })
+// 一个页面两个实体，用解构重命名把两套 CRUD 分开
+const {
+  editorRef: compEditorRef, editingId: editingCompId, formData: compFormData,
+  openAdd: openAddComp, openEdit: openEditComp, onSubmit: onCompSubmit, confirmDelete: confirmDeleteComp
+} = useCrud(store, {
+  collection: 'comp',
+  idPrefix: 'comp',
+  messages: { added: '赛事已添加', updated: '赛事已更新' },
+  confirmText: () => '确定删除此赛事吗？',
+  defaults: { name: '', level: '校级', organizer: '', date: '', status: '进行中', notes: '' }
+})
+
+const {
+  editorRef: awardEditorRef, editingId: editingAwardId, formData: awardFormData,
+  openAdd: openAddAward, openEdit: openEditAward, onSubmit: onAwardSubmit, confirmDelete: confirmDeleteAward
+} = useCrud(store, {
+  collection: 'comp_awards',
+  idPrefix: 'caw',
+  messages: { added: '获奖已添加', updated: '获奖已更新' },
+  confirmText: () => '确定删除此获奖记录吗？',
+  defaults: { studentName: '', compName: '', award: '', date: '', notes: '' }
+})
+
 const compFormFields = [
   { key: 'name', label: '赛事名称', type: 'input', placeholder: '赛事名称' },
   { key: 'level', label: '级别', type: 'select', options: ['国家级', '省级', '市级', '校级', '院级'] },
@@ -87,7 +104,6 @@ const compFormFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-const awardFormData = reactive({ studentName: '', compName: '', award: '', date: '', notes: '' })
 const awardFormFields = [
   { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
   { key: 'compName', label: '赛事', type: 'input', placeholder: '赛事名称' },
@@ -99,23 +115,6 @@ const awardFormFields = [
 const sortedComps = computed(() => [...store.comp].sort((a, b) => String(b.date).localeCompare(String(a.date))))
 const sortedAwards = computed(() => [...store.comp_awards].sort((a, b) => String(b.date).localeCompare(String(a.date))))
 
-function openAddComp() { editingCompId.value = null; Object.assign(compFormData, { name: '', level: '校级', organizer: '', date: '', status: '进行中', notes: '' }); compEditorRef.value?.open() }
-function openEditComp(r) { editingCompId.value = r.id; Object.assign(compFormData, { name: r.name, level: r.level, organizer: r.organizer, date: r.date, status: r.status, notes: r.notes }); compEditorRef.value?.open() }
-function onCompSubmit(data) {
-  if (editingCompId.value) { const idx = store.comp.findIndex(c => c.id === editingCompId.value); if (idx >= 0) Object.assign(store.comp[idx], data); ElMessage.success('赛事已更新') }
-  else { store.comp.push({ ...data, id: uid('comp'), createdAt: today() }); ElMessage.success('赛事已添加') }
-  store.markDirty('comp')
-}
-async function confirmDeleteComp(r) { try { await ElMessageBox.confirm('确定删除此赛事吗？', '确认删除', { type: 'warning' }); const idx = store.comp.findIndex(c => c.id === r.id); if (idx >= 0) { store.comp.splice(idx, 1); store.markDirty('comp'); ElMessage.success('已删除') } } catch (_) {} }
-
-function openAddAward() { editingAwardId.value = null; Object.assign(awardFormData, { studentName: '', compName: '', award: '', date: '', notes: '' }); awardEditorRef.value?.open() }
-function openEditAward(r) { editingAwardId.value = r.id; Object.assign(awardFormData, { studentName: r.studentName, compName: r.compName, award: r.award, date: r.date, notes: r.notes }); awardEditorRef.value?.open() }
-function onAwardSubmit(data) {
-  if (editingAwardId.value) { const idx = store.comp_awards.findIndex(a => a.id === editingAwardId.value); if (idx >= 0) Object.assign(store.comp_awards[idx], data); ElMessage.success('获奖已更新') }
-  else { store.comp_awards.push({ ...data, id: uid('caw'), createdAt: today() }); ElMessage.success('获奖已添加') }
-  store.markDirty('comp_awards')
-}
-async function confirmDeleteAward(r) { try { await ElMessageBox.confirm('确定删除此获奖记录吗？', '确认删除', { type: 'warning' }); const idx = store.comp_awards.findIndex(a => a.id === r.id); if (idx >= 0) { store.comp_awards.splice(idx, 1); store.markDirty('comp_awards'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

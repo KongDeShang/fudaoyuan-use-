@@ -62,10 +62,9 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -73,11 +72,13 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterStatus = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({
-  studentName: '', status: '已签约', company: '', position: '', salary: 0, city: '', signDate: '', notes: ''
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'graduate',
+  idPrefix: 'grad',
+  defaults: {
+    studentName: '', status: '已签约', company: '', position: '', salary: 0, city: '', signDate: '', notes: ''
+  }
 })
 
 const formFields = [
@@ -113,14 +114,6 @@ function statusVariant(s) {
   return 'default'
 }
 
-function openAdd() { editingId.value = null; Object.assign(formData, { studentName: '', status: '已签约', company: '', position: '', salary: 0, city: '', signDate: '', notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { studentName: r.studentName, status: r.status, company: r.company, position: r.position, salary: r.salary, city: r.city, signDate: r.signDate, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.graduate.findIndex(g => g.id === editingId.value); if (idx >= 0) Object.assign(store.graduate[idx], data); ElMessage.success('已更新') }
-  else { store.graduate.push({ ...data, id: uid('grad'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('graduate')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.graduate.findIndex(g => g.id === r.id); if (idx >= 0) { store.graduate.splice(idx, 1); store.markDirty('graduate'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

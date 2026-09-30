@@ -41,18 +41,21 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({ title: '', date: today(), class: '', host: '', content: '', attend: '', notes: '' })
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'meeting',
+  idPrefix: 'meet',
+  defaults: () => ({ title: '', date: today(), class: '', host: '', content: '', attend: '', notes: '' })
+})
 const formFields = [
   { key: 'title', label: '主题', type: 'input', placeholder: '班会主题' },
   { key: 'date', label: '日期', type: 'date' },
@@ -65,14 +68,6 @@ const formFields = [
 
 const sortedRecords = computed(() => [...store.meeting].sort((a, b) => String(b.date).localeCompare(String(a.date))))
 
-function openAdd() { editingId.value = null; Object.assign(formData, { title: '', date: today(), class: '', host: '', content: '', attend: '', notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { title: r.title, date: r.date, class: r.class, host: r.host, content: r.content, attend: r.attend, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.meeting.findIndex(m => m.id === editingId.value); if (idx >= 0) Object.assign(store.meeting[idx], data); ElMessage.success('已更新') }
-  else { store.meeting.push({ ...data, id: uid('meet'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('meeting')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.meeting.findIndex(m => m.id === r.id); if (idx >= 0) { store.meeting.splice(idx, 1); store.markDirty('meeting'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

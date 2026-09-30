@@ -43,10 +43,10 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -54,12 +54,15 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterLevel = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({
-  studentName: '', scale: 'SCL-90', score: 0, riskLevel: '正常',
-  date: today(), assessment: '', intervention: '', followUp: false, notes: ''
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'psych',
+  idPrefix: 'psych',
+  defaults: () => ({
+    studentName: '', scale: 'SCL-90', score: 0, riskLevel: '正常',
+    date: today(), assessment: '', intervention: '', followUp: false, notes: ''
+  })
 })
 
 const formFields = [
@@ -87,14 +90,6 @@ function riskVariant(level) {
   return 'success'
 }
 
-function openAdd() { editingId.value = null; Object.assign(formData, { studentName: '', scale: 'SCL-90', score: 0, riskLevel: '正常', date: today(), assessment: '', intervention: '', followUp: false, notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { studentName: r.studentName, scale: r.scale, score: r.score, riskLevel: r.riskLevel, date: r.date, assessment: r.assessment, intervention: r.intervention, followUp: r.followUp, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.psych.findIndex(p => p.id === editingId.value); if (idx >= 0) Object.assign(store.psych[idx], data); ElMessage.success('已更新') }
-  else { store.psych.push({ ...data, id: uid('psych'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('psych')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.psych.findIndex(p => p.id === r.id); if (idx >= 0) { store.psych.splice(idx, 1); store.markDirty('psych'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

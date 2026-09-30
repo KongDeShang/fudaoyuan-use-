@@ -56,10 +56,9 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -67,10 +66,12 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterLevel = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({ studentName: '', category: '心理', level: 'L2', reason: '', measures: '', notes: '' })
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'focus',
+  idPrefix: 'focus',
+  defaults: { studentName: '', category: '心理', level: 'L2', reason: '', measures: '', notes: '' }
+})
 const formFields = [
   { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
   { key: 'category', label: '关注类别', type: 'select', options: ['心理', '学业', '经济', '身体', '行为', '情感', '安全'] },
@@ -93,14 +94,6 @@ const filteredRecords = computed(() => {
   })
 })
 
-function openAdd() { editingId.value = null; Object.assign(formData, { studentName: '', category: '心理', level: 'L2', reason: '', measures: '', notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { studentName: r.studentName, category: r.category, level: r.level, reason: r.reason, measures: r.measures, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.focus.findIndex(f => f.id === editingId.value); if (idx >= 0) Object.assign(store.focus[idx], data); ElMessage.success('已更新') }
-  else { store.focus.push({ ...data, id: uid('focus'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('focus')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.focus.findIndex(f => f.id === r.id); if (idx >= 0) { store.focus.splice(idx, 1); store.markDirty('focus'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

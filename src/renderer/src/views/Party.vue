@@ -46,10 +46,10 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -57,12 +57,15 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterStage = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
 const stages = ['入党申请', '积极分子', '发展对象', '预备党员', '正式党员']
 
-const formData = reactive({ studentName: '', stage: '入党申请', date: today(), note: '', notes: '' })
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'party',
+  idPrefix: 'party',
+  defaults: () => ({ studentName: '', stage: '入党申请', date: today(), note: '', notes: '' })
+})
 const formFields = [
   { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
   { key: 'stage', label: '阶段', type: 'select', options: stages },
@@ -90,14 +93,6 @@ function stageVariant(s) {
   return 'info'
 }
 
-function openAdd() { editingId.value = null; Object.assign(formData, { studentName: '', stage: '入党申请', date: today(), note: '', notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { studentName: r.studentName, stage: r.stage, date: r.date, note: r.note, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.party.findIndex(p => p.id === editingId.value); if (idx >= 0) Object.assign(store.party[idx], data); ElMessage.success('已更新') }
-  else { store.party.push({ ...data, id: uid('party'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('party')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.party.findIndex(p => p.id === r.id); if (idx >= 0) { store.party.splice(idx, 1); store.markDirty('party'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

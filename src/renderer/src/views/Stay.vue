@@ -41,10 +41,9 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -52,11 +51,16 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterStatus = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({
-  studentName: '', address: '', emergencyContact: '', emergencyPhone: '', startDate: '', endDate: '', reason: '', status: '申请中', notes: ''
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'stay',
+  idPrefix: 'stay',
+  touch: true,
+  messages: { added: '申请已添加', updated: '申请已更新' },
+  confirmText: () => '确定删除此申请吗？',
+  defaults: {
+    studentName: '', address: '', emergencyContact: '', emergencyPhone: '', startDate: '', endDate: '', reason: '', status: '申请中', notes: ''
+  }
 })
 
 const formFields = [
@@ -77,37 +81,6 @@ const filteredRecords = computed(() => {
   return list.sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)))
 })
 
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, { studentName: '', address: '', emergencyContact: '', emergencyPhone: '', startDate: '', endDate: '', reason: '', status: '申请中', notes: '' })
-  editorRef.value?.open()
-}
-
-function openEdit(record) {
-  editingId.value = record.id
-  Object.assign(formData, { studentName: record.studentName, address: record.address, emergencyContact: record.emergencyContact, emergencyPhone: record.emergencyPhone, startDate: record.startDate, endDate: record.endDate, reason: record.reason, status: record.status, notes: record.notes })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.stay.findIndex(r => r.id === editingId.value)
-    if (idx >= 0) Object.assign(store.stay[idx], data, { updatedAt: new Date().toISOString() })
-    ElMessage.success('申请已更新')
-  } else {
-    store.stay.push({ ...data, id: uid('stay'), createdAt: today() })
-    ElMessage.success('申请已添加')
-  }
-  store.markDirty('stay')
-}
-
-async function confirmDelete(record) {
-  try {
-    await ElMessageBox.confirm('确定删除此申请吗？', '确认删除', { type: 'warning' })
-    const idx = store.stay.findIndex(r => r.id === record.id)
-    if (idx >= 0) { store.stay.splice(idx, 1); store.markDirty('stay'); ElMessage.success('已删除') }
-  } catch (_) {}
-}
 </script>
 
 <style scoped>

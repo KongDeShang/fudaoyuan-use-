@@ -66,18 +66,16 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterCategory = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
 const categories = ['开学', '考试', '放假', '评优', '缴费', '班会', '活动', '其他']
 
@@ -85,7 +83,12 @@ const now = new Date()
 const currentYear = ref(now.getFullYear())
 const currentMonth = ref(now.getMonth())
 
-const formData = reactive({ title: '', category: '其他', date: today(), repeat: '不重复', remind: true, notes: '' })
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'node',
+  idPrefix: 'node',
+  defaults: () => ({ title: '', category: '其他', date: today(), repeat: '不重复', remind: true, notes: '' })
+})
 const formFields = [
   { key: 'title', label: '节点名称', type: 'input', placeholder: '如：期中考试' },
   { key: 'category', label: '分类', type: 'select', options: categories },
@@ -141,14 +144,6 @@ const calendarCells = computed(() => {
 function prevMonth() { if (currentMonth.value === 0) { currentMonth.value = 11; currentYear.value-- } else { currentMonth.value-- } }
 function nextMonth() { if (currentMonth.value === 11) { currentMonth.value = 0; currentYear.value++ } else { currentMonth.value++ } }
 
-function openAdd() { editingId.value = null; Object.assign(formData, { title: '', category: '其他', date: today(), repeat: '不重复', remind: true, notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { title: r.title, category: r.category, date: r.date, repeat: r.repeat, remind: r.remind, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.node.findIndex(n => n.id === editingId.value); if (idx >= 0) Object.assign(store.node[idx], data); ElMessage.success('已更新') }
-  else { store.node.push({ ...data, id: uid('node'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('node')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.node.findIndex(n => n.id === r.id); if (idx >= 0) { store.node.splice(idx, 1); store.markDirty('node'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

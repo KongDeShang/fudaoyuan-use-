@@ -42,10 +42,10 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -53,11 +53,17 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterType = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({
-  studentName: '', type: '认定', level: '', amount: 0, date: today(), reason: '', status: '已认定', notes: ''
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'finance',
+  idPrefix: 'fin',
+  touch: true,
+  messages: { added: '记录已添加', updated: '记录已更新' },
+  confirmText: () => '确定删除此记录吗？',
+  defaults: () => ({
+    studentName: '', type: '认定', level: '', amount: 0, date: today(), reason: '', status: '已认定', notes: ''
+  })
 })
 
 const formFields = [
@@ -77,37 +83,6 @@ const filteredRecords = computed(() => {
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, { studentName: '', type: '认定', level: '', amount: 0, date: today(), reason: '', status: '已认定', notes: '' })
-  editorRef.value?.open()
-}
-
-function openEdit(record) {
-  editingId.value = record.id
-  Object.assign(formData, { studentName: record.studentName, type: record.type, level: record.level, amount: record.amount, date: record.date, reason: record.reason, status: record.status, notes: record.notes })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.finance.findIndex(r => r.id === editingId.value)
-    if (idx >= 0) Object.assign(store.finance[idx], data, { updatedAt: new Date().toISOString() })
-    ElMessage.success('记录已更新')
-  } else {
-    store.finance.push({ ...data, id: uid('fin'), createdAt: today() })
-    ElMessage.success('记录已添加')
-  }
-  store.markDirty('finance')
-}
-
-async function confirmDelete(record) {
-  try {
-    await ElMessageBox.confirm('确定删除此记录吗？', '确认删除', { type: 'warning' })
-    const idx = store.finance.findIndex(r => r.id === record.id)
-    if (idx >= 0) { store.finance.splice(idx, 1); store.markDirty('finance'); ElMessage.success('已删除') }
-  } catch (_) {}
-}
 </script>
 
 <style scoped>

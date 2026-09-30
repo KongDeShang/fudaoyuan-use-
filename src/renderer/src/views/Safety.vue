@@ -44,22 +44,25 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterLevel = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({
-  title: '', type: '人身安全', level: '一般', date: today(),
-  description: '', handling: '', status: '处理中', reported: false, notes: ''
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'safety',
+  idPrefix: 'safe',
+  defaults: () => ({
+    title: '', type: '人身安全', level: '一般', date: today(),
+    description: '', handling: '', status: '处理中', reported: false, notes: ''
+  })
 })
 
 const formFields = [
@@ -80,14 +83,6 @@ const filteredRecords = computed(() => {
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
-function openAdd() { editingId.value = null; Object.assign(formData, { title: '', type: '人身安全', level: '一般', date: today(), description: '', handling: '', status: '处理中', reported: false, notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { title: r.title, type: r.type, level: r.level, date: r.date, description: r.description, handling: r.handling, status: r.status, reported: r.reported, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.safety.findIndex(s => s.id === editingId.value); if (idx >= 0) Object.assign(store.safety[idx], data); ElMessage.success('已更新') }
-  else { store.safety.push({ ...data, id: uid('safe'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('safety')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.safety.findIndex(s => s.id === r.id); if (idx >= 0) { store.safety.splice(idx, 1); store.markDirty('safety'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

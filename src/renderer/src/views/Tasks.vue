@@ -105,11 +105,12 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeTask } from '../utils/normalize'
-import { uid, isOverdue } from '../utils/dates'
+import { isOverdue } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import { PRIO_MAP } from '../utils/constants/status'
 import { DUTIES } from '../utils/constants/duties'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -120,13 +121,19 @@ const store = useAppStore()
 
 const filterPriority = ref('')
 const filterStatus = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 const selectedTasks = ref([])
 
-const formData = reactive({
-  title: '', duty: '', source: '', classScope: '',
-  dueDate: '', priority: 'P1', status: 'todo', notes: ''
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'tasks',
+  idPrefix: 'task',
+  touch: true,
+  messages: { added: '任务已创建', updated: '任务已更新' },
+  confirmText: (t) => `确定删除任务「${t.title}」吗？`,
+  mapCreate: (draft) => normalizeTask(draft),
+  defaults: {
+    title: '', duty: '', source: '', classScope: '',
+    dueDate: '', priority: 'P1', status: 'todo', notes: ''
+  }
 })
 
 const formFields = [
@@ -180,57 +187,6 @@ function toggleTask(task) {
   task.status = task.status === 'done' ? 'todo' : 'done'
   task.completedAt = task.status === 'done' ? new Date().toISOString() : ''
   store.markDirty('tasks')
-}
-
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, {
-    title: '', duty: '', source: '', classScope: '',
-    dueDate: '', priority: 'P1', status: 'todo', notes: ''
-  })
-  editorRef.value?.open()
-}
-
-function openEdit(task) {
-  editingId.value = task.id
-  Object.assign(formData, {
-    title: task.title,
-    duty: task.duty,
-    source: task.source,
-    classScope: task.classScope,
-    dueDate: task.dueDate,
-    priority: task.priority,
-    status: task.status,
-    notes: task.notes
-  })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.tasks.findIndex(t => t.id === editingId.value)
-    if (idx >= 0) {
-      Object.assign(store.tasks[idx], data, { updatedAt: new Date().toISOString() })
-    }
-    ElMessage.success('任务已更新')
-  } else {
-    const task = normalizeTask({ ...data, id: uid('task') })
-    store.tasks.push(task)
-    ElMessage.success('任务已创建')
-  }
-  store.markDirty('tasks')
-}
-
-async function confirmDelete(task) {
-  try {
-    await ElMessageBox.confirm(`确定删除任务「${task.title}」吗？`, '确认删除', { type: 'warning' })
-    const idx = store.tasks.findIndex(t => t.id === task.id)
-    if (idx >= 0) {
-      store.tasks.splice(idx, 1)
-      store.markDirty('tasks')
-      ElMessage.success('已删除')
-    }
-  } catch (_) {}
 }
 
 function batchComplete() {

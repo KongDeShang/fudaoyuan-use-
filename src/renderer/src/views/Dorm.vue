@@ -38,21 +38,27 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterBuilding = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({
-  building: '', room: '', members: '', score: 80, date: today(), issues: '', status: '合格'
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'dorm',
+  idPrefix: 'dorm',
+  touch: true,
+  messages: { added: '检查记录已添加', updated: '检查记录已更新' },
+  confirmText: () => '确定删除此检查记录吗？',
+  defaults: () => ({
+    building: '', room: '', members: '', score: 80, date: today(), issues: '', status: '合格'
+  })
 })
 
 const formFields = [
@@ -76,37 +82,6 @@ const filteredRecords = computed(() => {
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, { building: '', room: '', members: '', score: 80, date: today(), issues: '', status: '合格' })
-  editorRef.value?.open()
-}
-
-function openEdit(record) {
-  editingId.value = record.id
-  Object.assign(formData, { building: record.building, room: record.room, members: record.members, score: record.score, date: record.date, issues: record.issues, status: record.status })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.dorm.findIndex(d => d.id === editingId.value)
-    if (idx >= 0) Object.assign(store.dorm[idx], data, { updatedAt: new Date().toISOString() })
-    ElMessage.success('检查记录已更新')
-  } else {
-    store.dorm.push({ ...data, id: uid('dorm'), createdAt: today() })
-    ElMessage.success('检查记录已添加')
-  }
-  store.markDirty('dorm')
-}
-
-async function confirmDelete(record) {
-  try {
-    await ElMessageBox.confirm('确定删除此检查记录吗？', '确认删除', { type: 'warning' })
-    const idx = store.dorm.findIndex(d => d.id === record.id)
-    if (idx >= 0) { store.dorm.splice(idx, 1); store.markDirty('dorm'); ElMessage.success('已删除') }
-  } catch (_) {}
-}
 </script>
 
 <style scoped>

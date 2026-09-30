@@ -75,19 +75,29 @@
 <script setup>
 import { ref, computed, reactive } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { ElMessage } from 'element-plus'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterExam = ref('')
-const scoreEditorRef = ref(null)
 const examEditorRef = ref(null)
-const editingScoreId = ref(null)
 
-const scoreFormData = reactive({
-  studentName: '', examName: '', subject: '', score: 0, fullScore: 100, notes: ''
+// examName 默认跟随当前筛选的考试，用函数形式每次「录入」重新求值
+const {
+  editorRef: scoreEditorRef, editingId: editingScoreId, formData: scoreFormData,
+  openAdd: openAddScore, openEdit: openEditScore, onSubmit: onScoreSubmit, confirmDelete: confirmDeleteScore
+} = useCrud(store, {
+  collection: 'scores',
+  idPrefix: 'score',
+  touch: true,
+  messages: { added: '成绩已录入', updated: '成绩已更新' },
+  confirmText: (record) => `确定删除 ${record.studentName} 的 ${record.subject} 成绩吗？`,
+  defaults: () => ({
+    studentName: '', examName: filterExam.value || '', subject: '', score: 0, fullScore: 100, notes: ''
+  })
 })
 
 const scoreFormFields = [
@@ -138,38 +148,6 @@ const excellentRate = computed(() => {
   const exc = filteredScores.value.filter(s => s.fullScore && s.score / s.fullScore >= 0.85).length
   return Math.round(exc / filteredScores.value.length * 100)
 })
-
-function openAddScore() {
-  editingScoreId.value = null
-  Object.assign(scoreFormData, { studentName: '', examName: filterExam.value || '', subject: '', score: 0, fullScore: 100, notes: '' })
-  scoreEditorRef.value?.open()
-}
-
-function openEditScore(record) {
-  editingScoreId.value = record.id
-  Object.assign(scoreFormData, { studentName: record.studentName, examName: record.examName, subject: record.subject, score: record.score, fullScore: record.fullScore, notes: record.notes })
-  scoreEditorRef.value?.open()
-}
-
-function onScoreSubmit(data) {
-  if (editingScoreId.value) {
-    const idx = store.scores.findIndex(s => s.id === editingScoreId.value)
-    if (idx >= 0) Object.assign(store.scores[idx], data, { updatedAt: new Date().toISOString() })
-    ElMessage.success('成绩已更新')
-  } else {
-    store.scores.push({ ...data, id: uid('score'), createdAt: today() })
-    ElMessage.success('成绩已录入')
-  }
-  store.markDirty('scores')
-}
-
-async function confirmDeleteScore(record) {
-  try {
-    await ElMessageBox.confirm(`确定删除 ${record.studentName} 的 ${record.subject} 成绩吗？`, '确认删除', { type: 'warning' })
-    const idx = store.scores.findIndex(s => s.id === record.id)
-    if (idx >= 0) { store.scores.splice(idx, 1); store.markDirty('scores'); ElMessage.success('已删除') }
-  } catch (_) {}
-}
 
 function openAddExam() {
   Object.assign(examFormData, { name: '', date: today(), subjects: '', notes: '' })

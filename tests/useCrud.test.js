@@ -103,7 +103,7 @@ describe('useCrud —— 标准型（写 updatedAt、提示语按业务命名）
   })
 
   it('默认 pick 只取 defaults 里声明过的键，不把整条记录灌进表单', () => {
-    const { store, crud } = setup()
+    const { crud } = setup()
     crud.openEdit({ id: 'disc_9', studentName: '李娜', type: '警告', 内部字段: '不该出现在表单' })
     expect(crud.formData.studentName).toBe('李娜')
     expect(crud.formData).not.toHaveProperty('内部字段')

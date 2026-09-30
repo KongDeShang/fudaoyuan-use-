@@ -41,21 +41,22 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterCategory = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
 const categories = ['学生管理', '资助政策', '就业政策', '心理教育', '安全稳定', '党团建设', '教学管理', '其他']
 
-const formData = reactive({ title: '', category: '学生管理', issuer: '', docNo: '', date: '', summary: '', content: '', notes: '' })
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'policy',
+  idPrefix: 'pol',
+  defaults: { title: '', category: '学生管理', issuer: '', docNo: '', date: '', summary: '', content: '', notes: '' }
+})
 const formFields = [
   { key: 'title', label: '标题', type: 'input', placeholder: '政策标题' },
   { key: 'category', label: '分类', type: 'select', options: categories },
@@ -73,14 +74,6 @@ const filteredRecords = computed(() => {
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
-function openAdd() { editingId.value = null; Object.assign(formData, { title: '', category: '学生管理', issuer: '', docNo: '', date: '', summary: '', content: '', notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { title: r.title, category: r.category, issuer: r.issuer, docNo: r.docNo, date: r.date, summary: r.summary, content: r.content, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.policy.findIndex(p => p.id === editingId.value); if (idx >= 0) Object.assign(store.policy[idx], data); ElMessage.success('已更新') }
-  else { store.policy.push({ ...data, id: uid('pol'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('policy')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.policy.findIndex(p => p.id === r.id); if (idx >= 0) { store.policy.splice(idx, 1); store.markDirty('policy'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>

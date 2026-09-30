@@ -42,10 +42,9 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -53,11 +52,16 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterStatus = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
-const formData = reactive({
-  studentName: '', status: '离校', leaveDate: '', returnDate: '', destination: '', reason: '', parentKnown: false, notes: ''
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'leave',
+  idPrefix: 'leave',
+  touch: true,
+  messages: { added: '动向已添加', updated: '动向已更新' },
+  confirmText: () => '确定删除此记录吗？',
+  defaults: {
+    studentName: '', status: '离校', leaveDate: '', returnDate: '', destination: '', reason: '', parentKnown: false, notes: ''
+  }
 })
 
 const formFields = [
@@ -84,37 +88,6 @@ function statusVariant(s) {
   return 'danger'
 }
 
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, { studentName: '', status: '离校', leaveDate: '', returnDate: '', destination: '', reason: '', parentKnown: false, notes: '' })
-  editorRef.value?.open()
-}
-
-function openEdit(record) {
-  editingId.value = record.id
-  Object.assign(formData, { studentName: record.studentName, status: record.status, leaveDate: record.leaveDate, returnDate: record.returnDate, destination: record.destination, reason: record.reason, parentKnown: record.parentKnown, notes: record.notes })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.leave.findIndex(r => r.id === editingId.value)
-    if (idx >= 0) Object.assign(store.leave[idx], data, { updatedAt: new Date().toISOString() })
-    ElMessage.success('动向已更新')
-  } else {
-    store.leave.push({ ...data, id: uid('leave'), createdAt: today() })
-    ElMessage.success('动向已添加')
-  }
-  store.markDirty('leave')
-}
-
-async function confirmDelete(record) {
-  try {
-    await ElMessageBox.confirm('确定删除此记录吗？', '确认删除', { type: 'warning' })
-    const idx = store.leave.findIndex(r => r.id === record.id)
-    if (idx >= 0) { store.leave.splice(idx, 1); store.markDirty('leave'); ElMessage.success('已删除') }
-  } catch (_) {}
-}
 </script>
 
 <style scoped>

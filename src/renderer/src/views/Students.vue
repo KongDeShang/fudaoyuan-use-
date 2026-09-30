@@ -173,11 +173,12 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeStudent } from '../utils/normalize'
 import { uid, toDateStr } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -192,19 +193,52 @@ const viewMode = ref('table')
 const filterClass = ref('')
 const filterStatus = ref('')
 const filterFocus = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 const selectedIds = ref(new Set())
 
-const formData = reactive({
-  studentNo: '', name: '', gender: '', birthday: '', nation: '',
-  class: '', major: '', department: '', grade: '',
-  phone: '', email: '', qq: '',
-  hometown: '', homeAddr: '',
-  dormBuilding: '', dormRoom: '',
-  parentName: '', parentPhone: '',
-  emergencyContact: '', emergencyPhone: '',
-  politicalStatus: '', status: '在读', notes: ''
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'students',
+  idPrefix: 'stu',
+  touch: true,
+  messages: { added: '学生已添加', updated: '学生信息已更新' },
+  confirmText: (s) => `确定删除学生「${s.name}」吗？相关谈话、考勤等记录不会删除。`,
+  confirmOptions: { confirmButtonText: '删除', cancelButtonText: '取消' },
+  mapCreate: (draft) => normalizeStudent(draft),
+  defaults: {
+    studentNo: '', name: '', gender: '', birthday: '', nation: '',
+    class: '', major: '', department: '', grade: '',
+    phone: '', email: '', qq: '',
+    hometown: '', homeAddr: '',
+    dormBuilding: '', dormRoom: '',
+    parentName: '', parentPhone: '',
+    emergencyContact: '', emergencyPhone: '',
+    politicalStatus: '', status: '在读', notes: ''
+  },
+  // 老数据是下划线命名，读的时候两者都认
+  pick: (s) => ({
+    studentNo: s.studentNo || '',
+    name: s.name || '',
+    gender: s.gender || '',
+    birthday: s.birthday || '',
+    nation: s.nation || '',
+    class: s.class || '',
+    major: s.major || '',
+    department: s.department || '',
+    grade: s.grade || '',
+    phone: s.phone || '',
+    email: s.email || '',
+    qq: s.qq || '',
+    hometown: s.hometown || '',
+    homeAddr: s.homeAddr || s.home_addr || '',
+    dormBuilding: s.dormBuilding || s.dorm_building || '',
+    dormRoom: s.dormRoom || s.dorm_room || '',
+    parentName: s.parentName || s.parent_name || '',
+    parentPhone: s.parentPhone || s.parent_phone || '',
+    emergencyContact: s.emergencyContact || s.emergency_contact || '',
+    emergencyPhone: s.emergencyPhone || s.emergency_phone || '',
+    politicalStatus: s.politicalStatus || s.political_status || '',
+    status: s.status || '在读',
+    notes: s.notes || ''
+  })
 })
 
 const formFields = [
@@ -321,82 +355,6 @@ function daysSinceLastTalk(student) {
 // ===== 操作 =====
 function onSelectionChange(rows) {
   selectedIds.value = new Set(rows.map(r => r.id))
-}
-
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, {
-    studentNo: '', name: '', gender: '', birthday: '', nation: '',
-    class: '', major: '', department: '', grade: '',
-    phone: '', email: '', qq: '',
-    hometown: '', homeAddr: '',
-    dormBuilding: '', dormRoom: '',
-    parentName: '', parentPhone: '',
-    emergencyContact: '', emergencyPhone: '',
-    politicalStatus: '', status: '在读', notes: ''
-  })
-  editorRef.value?.open()
-}
-
-function openEdit(student) {
-  editingId.value = student.id
-  Object.assign(formData, {
-    studentNo: student.studentNo || '',
-    name: student.name || '',
-    gender: student.gender || '',
-    birthday: student.birthday || '',
-    nation: student.nation || '',
-    class: student.class || '',
-    major: student.major || '',
-    department: student.department || '',
-    grade: student.grade || '',
-    phone: student.phone || '',
-    email: student.email || '',
-    qq: student.qq || '',
-    hometown: student.hometown || '',
-    homeAddr: student.homeAddr || student.home_addr || '',
-    dormBuilding: student.dormBuilding || student.dorm_building || '',
-    dormRoom: student.dormRoom || student.dorm_room || '',
-    parentName: student.parentName || student.parent_name || '',
-    parentPhone: student.parentPhone || student.parent_phone || '',
-    emergencyContact: student.emergencyContact || student.emergency_contact || '',
-    emergencyPhone: student.emergencyPhone || student.emergency_phone || '',
-    politicalStatus: student.politicalStatus || student.political_status || '',
-    status: student.status || '在读',
-    notes: student.notes || ''
-  })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.students.findIndex(s => s.id === editingId.value)
-    if (idx >= 0) {
-      Object.assign(store.students[idx], data, { updatedAt: new Date().toISOString() })
-    }
-    ElMessage.success('学生信息已更新')
-  } else {
-    const student = normalizeStudent({ ...data, id: uid('stu') })
-    store.students.push(student)
-    ElMessage.success('学生已添加')
-  }
-  store.markDirty('students')
-}
-
-async function confirmDelete(student) {
-  try {
-    await ElMessageBox.confirm(`确定删除学生「${student.name}」吗？相关谈话、考勤等记录不会删除。`, '确认删除', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消'
-    })
-    const idx = store.students.findIndex(s => s.id === student.id)
-    if (idx >= 0) {
-      store.students.splice(idx, 1)
-      store.markDirty('students')
-      ElMessage.success('已删除')
-    }
-  } catch (_) {}
 }
 
 async function batchDelete() {

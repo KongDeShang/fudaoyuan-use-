@@ -39,10 +39,9 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -50,13 +49,18 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterType = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
 const honorTypes = ['奖学金', '三好学生', '优秀学生干部', '优秀团员', '优秀毕业生', '低空先锋', '德智体美劳之星', '其他']
 
-const formData = reactive({
-  studentName: '', title: '', type: '奖学金', level: '', date: '', issuer: '', notes: ''
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'honor',
+  idPrefix: 'honor',
+  touch: true,
+  messages: { added: '荣誉已添加', updated: '荣誉已更新' },
+  confirmText: (record) => `确定删除 ${record.studentName} 的「${record.title}」吗？`,
+  defaults: {
+    studentName: '', title: '', type: '奖学金', level: '', date: '', issuer: '', notes: ''
+  }
 })
 
 const formFields = [
@@ -75,37 +79,6 @@ const filteredRecords = computed(() => {
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, { studentName: '', title: '', type: '奖学金', level: '', date: '', issuer: '', notes: '' })
-  editorRef.value?.open()
-}
-
-function openEdit(record) {
-  editingId.value = record.id
-  Object.assign(formData, { studentName: record.studentName, title: record.title, type: record.type, level: record.level, date: record.date, issuer: record.issuer, notes: record.notes })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.honor.findIndex(h => h.id === editingId.value)
-    if (idx >= 0) Object.assign(store.honor[idx], data, { updatedAt: new Date().toISOString() })
-    ElMessage.success('荣誉已更新')
-  } else {
-    store.honor.push({ ...data, id: uid('honor'), createdAt: today() })
-    ElMessage.success('荣誉已添加')
-  }
-  store.markDirty('honor')
-}
-
-async function confirmDelete(record) {
-  try {
-    await ElMessageBox.confirm(`确定删除 ${record.studentName} 的「${record.title}」吗？`, '确认删除', { type: 'warning' })
-    const idx = store.honor.findIndex(h => h.id === record.id)
-    if (idx >= 0) { store.honor.splice(idx, 1); store.markDirty('honor'); ElMessage.success('已删除') }
-  } catch (_) {}
-}
 </script>
 
 <style scoped>

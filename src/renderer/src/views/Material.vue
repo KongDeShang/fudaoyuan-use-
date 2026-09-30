@@ -39,21 +39,24 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 const filterCategory = ref('')
-const editorRef = ref(null)
-const editingId = ref(null)
 
 const categories = ['讲话稿', '模板', '通知', '总结', '方案', '案例', '其他']
 
-const formData = reactive({ title: '', category: '模板', date: today(), content: '', tags: '', notes: '' })
+// date 默认取当天，所以用函数形式，每次「新增」重新求值
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'material',
+  idPrefix: 'mat',
+  defaults: () => ({ title: '', category: '模板', date: today(), content: '', tags: '', notes: '' })
+})
 const formFields = [
   { key: 'title', label: '标题', type: 'input', placeholder: '素材标题' },
   { key: 'category', label: '分类', type: 'select', options: categories },
@@ -69,14 +72,6 @@ const filteredRecords = computed(() => {
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
-function openAdd() { editingId.value = null; Object.assign(formData, { title: '', category: '模板', date: today(), content: '', tags: '', notes: '' }); editorRef.value?.open() }
-function openEdit(r) { editingId.value = r.id; Object.assign(formData, { title: r.title, category: r.category, date: r.date, content: r.content, tags: r.tags, notes: r.notes }); editorRef.value?.open() }
-function onSubmit(data) {
-  if (editingId.value) { const idx = store.material.findIndex(m => m.id === editingId.value); if (idx >= 0) Object.assign(store.material[idx], data); ElMessage.success('已更新') }
-  else { store.material.push({ ...data, id: uid('mat'), createdAt: today() }); ElMessage.success('已添加') }
-  store.markDirty('material')
-}
-async function confirmDelete(r) { try { await ElMessageBox.confirm('确定删除吗？', '确认删除', { type: 'warning' }); const idx = store.material.findIndex(m => m.id === r.id); if (idx >= 0) { store.material.splice(idx, 1); store.markDirty('material'); ElMessage.success('已删除') } } catch (_) {} }
 </script>
 
 <style scoped>
