@@ -4,6 +4,7 @@ import {
   dedupeLoop,
   verifyNumbersSubset,
   verifyNarrationShape,
+  verifyNotPromptEcho,
   normalizeNarrated
 } from '../src/renderer/src/utils/ai/narrateValidators.js'
 
@@ -174,5 +175,50 @@ describe('normalizeNarrated — 输出侧清洗', () => {
     const s = '（一）重点关注 6 人。'
     expect(normalizeNarrated(s)).toBe(s)
     expect(normalizeNarrated('高等数学（一）及格率 88%。')).toBe('高等数学（一）及格率 88%。')
+  })
+})
+
+/**
+ * 指令复读守卫。
+ *
+ * 这一条是**实机跑出来的**：把随包 0.5B 真加载起来连跑几十轮，其中一轮输出整段是
+ * prompt 要求句的复读。那串文本不含数字（"生成集 ⊆ 源集"因此恒真）、长度足够、
+ * 不是反问 —— 两道既有校验全判 PASS，会作为"润色成功"显示给用户。
+ */
+describe('指令复读守卫', () => {
+  const CONCLUSION = '当前有 2 条心理高危记录待跟进，本学期已结案 1 条。'
+
+  it('复读 prompt 要求句 → 拦下（且旧的两道校验确实拦不住它）', () => {
+    // 实机输出的开头，原样抄下来
+    const echoed = '这段已经核实的统计结论，现在可以逐条复述要点，改写成几句通顺的中文说明，'
+      + '给高校辅导员看。 原结论中数字与姓名必须原样保留。 重要：不要使用任何序号、编号或项目符号。'
+    expect(verifyNotPromptEcho(echoed).ok).toBe(false)
+    expect(verifyNotPromptEcho(echoed).reason).toBe('shape-echo-prompt')
+    // 证明这个洞是真的：同一段文字，既有两道校验都放行
+    expect(verifyNumbersSubset(CONCLUSION, echoed).ok).toBe(true)
+    expect(verifyNarrationShape(echoed).ok).toBe(true)
+  })
+
+  it('正常的润色结果不受影响', () => {
+    const good = [
+      '计算机1班共有42名学生，重点关注6名学生（其中一级2名，二级4名），',
+      '本月谈话15人次，逾期3项，上学期平均得分率为76.4%，及格率为88%。',
+      '本学期已结案的1条记录已完成归档，当前有2条待跟进。',
+      '本次统计覆盖全年级，结论以本机数据为准。'
+    ]
+    for (const s of good) expect(verifyNotPromptEcho(s).ok).toBe(true)
+  })
+
+  it('不误伤业务正文里可能出现的近似措辞', () => {
+    // "重点""结论""备注"这些词本身不该触发 —— 表里记的是整句指令措辞，不是单词
+    for (const s of ['重点关注 6 人。', '结论：及格率 88%。', '备注：名单已更新。', '按要点排布。']) {
+      expect(verifyNotPromptEcho(s).ok).toBe(true)
+    }
+  })
+
+  it('空值安全', () => {
+    expect(verifyNotPromptEcho('').ok).toBe(true)
+    expect(verifyNotPromptEcho(null).ok).toBe(true)
+    expect(verifyNotPromptEcho(undefined).ok).toBe(true)
   })
 })

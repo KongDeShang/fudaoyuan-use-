@@ -1,0 +1,70 @@
+import { describe, it, expect } from 'vitest'
+import ModelSession from '../src/main/llm/ModelSession.js'
+
+const { trimStopResidue, STOP_TRIGGER } = ModelSession
+
+/**
+ * 这些用例来自一次**实机运行**：把随包 0.5B 真加载起来跑了十几轮，
+ * 偶发一次输出末尾是 `||im_end|>`。它不含数字、长度也够，
+ * verifyNumbersSubset 与 verifyNarrationShape 都判 PASS ——
+ * 也就是说，没有这道清理，那串乱码会原样出现在 AI 助手的回答气泡里。
+ */
+describe('停止词残片清理', () => {
+  it('完整 trigger 直接删掉', () => {
+    expect(trimStopResidue('本月谈话 15 人次。<|im_end|>')).toBe('本月谈话 15 人次。')
+  })
+
+  it('实测到的那种残片（trigger 少了开头一个 <）也要删掉', () => {
+    // 这正是实机跑出来的那一次：`…均超过 7 天。||im_end|>`
+    expect(trimStopResidue('逾期任务 3 项，均超过 7 天。||im_end|>')).toBe('逾期任务 3 项，均超过 7 天。')
+  })
+
+  it('任意长度的 trigger 后缀都认得出来', () => {
+    const base = '及格率 88%'
+    for (let n = 1; n < STOP_TRIGGER.length; n++) {
+      const tail = STOP_TRIGGER.slice(STOP_TRIGGER.length - n)
+      expect(trimStopResidue(base + tail)).toBe(base)
+    }
+  })
+
+  it('裁完露出的竖线余料要一并收掉', () => {
+    expect(trimStopResidue('及格率 88%。|')).toBe('及格率 88%。')
+    expect(trimStopResidue('及格率 88%。||||')).toBe('及格率 88%。')
+  })
+
+  it('干净输出原样保留 —— 清理不能吃掉正文', () => {
+    const clean = '计算机1班共 42 人，重点关注 6 人（一级 2 人、二级 4 人），及格率 88%。'
+    expect(trimStopResidue(clean)).toBe(clean)
+    // 以普通中文/数字/标点结尾（含 trigger 里出现过的单个字母）都不该被裁
+    for (const end of ['。', '人', 'd', 'n', 'm', '%', '2', '）']) {
+      const s = '结论结尾是' + end
+      expect(trimStopResidue(s)).toBe(s)
+    }
+  })
+
+  it('空值与空白不出错', () => {
+    expect(trimStopResidue('')).toBe('')
+    expect(trimStopResidue(null)).toBe('')
+    expect(trimStopResidue(undefined)).toBe('')
+    expect(trimStopResidue('   ')).toBe('')
+  })
+})
+
+describe('会话对象的基本不变量', () => {
+  it('没加载时 generate 如实返回失败，而不是抛错或返回空串', async () => {
+    const s = new ModelSession()
+    const r = await s.generate('任意 prompt', () => {})
+    expect(r).toEqual({ ok: false, error: '模型未加载' })
+  })
+
+  it('未加载时 dispose 也安全（退出流程不能因为"没加载过"炸掉）', async () => {
+    const s = new ModelSession()
+    await expect(s.dispose()).resolves.toEqual({ ok: true, errors: [] })
+  })
+
+  it('文件不存在时报错带上该放哪的指引，而不是让 llama.cpp 抛底层错', async () => {
+    const s = new ModelSession()
+    await expect(s.load({ id: 'light', file: 'x.gguf' }, 'D:/不存在的路径/x.gguf'))
+      .rejects.toThrow(/模型文件不存在/)
+  })
+})

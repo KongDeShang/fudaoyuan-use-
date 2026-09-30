@@ -14,7 +14,9 @@
  * 于是 persona 从 prompt 与缓存键里一并消失 —— prompt 少一个分支，缓存少一个维度。
  */
 import { llmAvailable, llmStatus, llmGenerate, llmLoad } from '../llmClient'
-import { verifyNumbersSubset, verifyNarrationShape, normalizeNarrated } from './narrateValidators'
+import {
+  verifyNumbersSubset, verifyNarrationShape, verifyNotPromptEcho, normalizeNarrated
+} from './narrateValidators'
 
 /** HTML 转纯文本（去掉标签与空白压缩），供 prompt 使用 */
 export function htmlToText(html) {
@@ -167,6 +169,11 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
   const shape = verifyNarrationShape(out)
   if (!shape.ok) {
     return { mode: 'fallback', reason: shape.reason, hit: shape.hit }
+  }
+  // 指令复读：数字校验与形状校验都拦不住的一类（实测漏网过一次），见该函数注释
+  const echo = verifyNotPromptEcho(out)
+  if (!echo.ok) {
+    return { mode: 'fallback', reason: echo.reason, hit: echo.hit }
   }
   cacheSet(plain, out)
   return { mode: 'local', text: out }

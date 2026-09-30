@@ -27,7 +27,9 @@
   "author": "孔德尚（石家庄铁道大学）",
   "license": "UNLICENSED",
   "type": "commonjs",
-  "dependencies": {},
+  "dependencies": {
+    "node-llama-cpp": "^3.21.0"
+  },
   "devDependencies": {
     "@element-plus/icons-vue": "^2.3.2",
     "@eslint/js": "^10.0.1",

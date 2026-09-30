@@ -12,6 +12,39 @@
  */
 const fs = require('fs')
 
+/** 自定义停止词。node-llama-cpp 命中它时可能把 trigger 的一段**尾巴**留在输出里。 */
+const STOP_TRIGGER = '<|im_end|>'
+
+/**
+ * 清掉停止词残片。
+ *
+ * 量到的问题：实测跑十几轮 0.5B，偶发一次输出末尾是 `||im_end|>` —— 也就是 trigger
+ * 少了个开头 `<` 的残片。它不含数字、长度也够，**两道校验都判 PASS**，于是会原样
+ * 显示在 AI 助手的回答气泡里，用户看到一串 JSON 味的乱码。
+ *
+ * 原来只有 `.replace(/\|+$/g, '')`，只吃"末尾一长串竖线"，对这种以 `>` 结尾的残片
+ * 完全无效。残片一定是 trigger 的**后缀**（node-llama-cpp 只可能从前面截），所以
+ * 按"最长的 trigger 后缀"裁剪是精确的，不会误伤正文 —— 正文里出现 `<|im_end|>`
+ * 后缀的概率可以忽略，真出现也是该删的。
+ *
+ * @param {string} text
+ * @param {string} trigger
+ */
+function trimStopResidue(text, trigger = STOP_TRIGGER) {
+  let s = String(text || '')
+  // ① 完整 trigger 直接删（理论上不该出现，出现即是漏网）
+  if (s.includes(trigger)) s = s.split(trigger).join('')
+  // ② 尾部残片：从长到短试 trigger 的后缀，命中即裁掉
+  for (let n = trigger.length - 1; n > 0; n--) {
+    if (s.endsWith(trigger.slice(trigger.length - n))) {
+      s = s.slice(0, s.length - n)
+      break
+    }
+  }
+  // ③ 裁完可能露出 trigger 之前的余料（实测 `||im_end|>` 裁成 `…。|`），收尾再吃一遍
+  return s.replace(/\|+$/g, '').trim()
+}
+
 class ModelSession {
   constructor() {
     this.llama = null       // node-llama-cpp Llama 实例（进程级共享）
@@ -74,7 +107,7 @@ class ModelSession {
       maxTokens: tier.maxTokens || 128,
       temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
       topP: 0.9,
-      customStopTriggers: ['<|im_end|>'],
+      customStopTriggers: [STOP_TRIGGER],
       onTextChunk: (text) => {
         if (typeof onChunk === 'function') onChunk(text)
       },
@@ -82,8 +115,7 @@ class ModelSession {
     })
     return {
       ok: true,
-      // 清理自定义停止词触发的残留分隔符（node-llama-cpp 会把 trigger 片段留在末尾）
-      text: String(res || '').replace(/\|+$/g, '').trim(),
+      text: trimStopResidue(res),
       tierId: this.tierId
     }
   }
@@ -127,3 +159,5 @@ class ModelSession {
 }
 
 module.exports = ModelSession
+module.exports.trimStopResidue = trimStopResidue
+module.exports.STOP_TRIGGER = STOP_TRIGGER

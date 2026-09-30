@@ -86,6 +86,43 @@ export function verifyNarrationShape(text) {
 }
 
 /**
+ * 指令复读守卫：模型把**给它的要求**当成答案吐回来。
+ *
+ * 实测量到的：0.5B 跑真实链路时偶发整段输出是 prompt 要求句的复读 ——
+ *   「这段已经核实的统计结论，现在可以逐条复述要点，改写成几句通顺的中文说明，
+ *     给高校辅导员看。 原结论中数字与姓名必须原样保留。…」
+ * 它**不含数字**（数字校验的"生成集 ⊆ 源集"因此恒真）、**长度足够、不是反问**
+ * （verifyNarrationShape 那三类别全不命中），于是两道校验都判 PASS，
+ * 这串东西会作为"润色成功"显示在回答气泡里 —— 全屏唯一一处看起来像坏了的地方。
+ *
+ * 判据取的是**只有指令才会有的措辞**，正常叙述绝无可能出现：叙述是在讲学生和统计，
+ * 不需要说"给高校辅导员看"，也不会自称"原结论"。所以这是一张窄表，
+ * 与 verifyNarrationShape 一样宁窄勿宽：误判的代价只是这次展示内置结论。
+ *
+ * ⚠️ 与 prompt 的耦合是**刻意**的：这些短语来自 llmEngine 的 SYSTEM_PROMPT 与
+ * narrate.js 的 buildNarratePrompt。改动那两处措辞时，这张表要一起看 ——
+ * 改的是"模型会复读什么"，这里记的是"复读长什么样"。
+ */
+const PROMPT_ECHO_MARKERS = [
+  '逐条复述', '给高校辅导员看', '原结论中', '原结论如下', '不要使用任何序号',
+  '不要提到原结论', '禁止新增', '只输出改写', '改写成几句通顺', '禁止新增任何数字',
+  '不得改变原结论的含义', '通顺的中文说明', '数据叙述助理', '硬性要求'
+]
+
+/**
+ * @param {string} text 已 normalizeNarrated 的文本
+ * @returns {{ok: boolean, reason: string, hit: string}}
+ */
+export function verifyNotPromptEcho(text) {
+  const s = String(text || '')
+  const hit = PROMPT_ECHO_MARKERS.filter(m => s.includes(m))
+  if (hit.length) {
+    return { ok: false, reason: 'shape-echo-prompt', hit: hit.join('、') }
+  }
+  return { ok: true, reason: '', hit: '' }
+}
+
+/**
  * 清理 0.5B 模型常见的"序号化"输出（无法靠指令禁止，只能在输出侧清洗）：
  * 剥掉括号序号 (1)（2）、"要点一/第X点"前缀与"改写结果"字样，压缩空白。
  * 只影响展示与校验，不参与任何数字计算；正常正文中的数字不受影响。
