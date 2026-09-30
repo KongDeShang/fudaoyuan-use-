@@ -2,6 +2,8 @@
  * 打印/PDF 导出工具
  */
 
+import { toDateStr } from './dates'
+
 /**
  * 打印指定元素
  * @param {string|HTMLElement} target - CSS 选择器或 DOM 元素
@@ -62,7 +64,7 @@ export function exportCsv(data, filename, columnMap) {
  * 导出学生花名册为 CSV
  */
 export function exportStudentsCsv(students) {
-  exportCsv(students, `学生花名册-${new Date().toISOString().slice(0, 10)}.csv`, {
+  exportCsv(students, `学生花名册-${toDateStr()}.csv`, {
     studentNo: '学号', name: '姓名', gender: '性别',
     class: '班级', major: '专业', phone: '手机号', status: '状态'
   })

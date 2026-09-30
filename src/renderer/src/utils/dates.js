@@ -3,10 +3,27 @@
  */
 
 /**
- * 获取今天的日期字符串 YYYY-MM-DD
+ * 把 Date 转成本地时区的 YYYY-MM-DD
+ *
+ * 必须用本地分量手拼，**不能**用 toISOString().slice(0,10)：
+ * toISOString 是 UTC，东八区 00:00–08:00 期间会把"今天"算成前一天，
+ * 导致逾期判断、本月统计、导出文件名全部错一天。
+ *
+ * @param {Date} [d=new Date()]
+ * @returns {string} YYYY-MM-DD
+ */
+export function toDateStr(d = new Date()) {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+/**
+ * 获取今天的日期字符串 YYYY-MM-DD（本地时区）
  */
 export function today() {
-  return new Date().toISOString().slice(0, 10)
+  return toDateStr(new Date())
 }
 
 /**
@@ -89,8 +106,8 @@ export function thisWeek() {
   const end = new Date(start)
   end.setDate(start.getDate() + 6)
   return {
-    start: start.toISOString().slice(0, 10),
-    end: end.toISOString().slice(0, 10)
+    start: toDateStr(start),
+    end: toDateStr(end)
   }
 }
 
@@ -104,8 +121,8 @@ export function thisMonth() {
   const start = new Date(year, month, 1)
   const end = new Date(year, month + 1, 0)
   return {
-    start: start.toISOString().slice(0, 10),
-    end: end.toISOString().slice(0, 10)
+    start: toDateStr(start),
+    end: toDateStr(end)
   }
 }
 

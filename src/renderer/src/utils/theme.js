@@ -48,16 +48,21 @@ export function applyColor(color) {
 
 /**
  * 监听系统主题变化（跟随系统模式下自动切换）
+ * @param {(isDark: boolean) => void} [onChange] 生效时回调，供组件同步本地状态
+ * @returns {() => void} 取消监听
  */
-export function watchSystem() {
-  if (!window.matchMedia) return
+export function watchSystem(onChange) {
+  if (!window.matchMedia) return () => {}
   const mq = window.matchMedia('(prefers-color-scheme: dark)')
-  mq.addEventListener('change', (e) => {
+  const handler = (e) => {
     const pref = localStorage.getItem(PREF_KEY)
     if (pref === 'system') {
       document.documentElement.classList.toggle('dark', e.matches)
+      onChange?.(e.matches)
     }
-  })
+  }
+  mq.addEventListener('change', handler)
+  return () => mq.removeEventListener('change', handler)
 }
 
 /**

@@ -5,6 +5,8 @@
  * 12 条规则 + NLP 关键词检测 + 可配置阈值
  */
 
+import { toDateStr } from './dates'
+
 /**
  * 心理关键词（谈话记录中检测）
  */
@@ -217,7 +219,7 @@ export const DEFAULT_RULES = [
  */
 export function buildContext(store) {
   const now = Date.now()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   const thisMonth = today.slice(0, 7)
 
   return store.students.map(student => {

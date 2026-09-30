@@ -38,6 +38,14 @@ function dbPath() {
   return path.join(app.getPath('userData'), DB_FILE_NAME)
 }
 
+// 本地日期（YYYY-MM-DD）。toISOString() 走 UTC，东八区 00:00–08:00 会算成前一天。
+function todayStr() {
+  const d = new Date()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}
+
 function registerIpc() {
   const assertTrusted = (event) => {
     const url = event.senderFrame?.url || event.sender.getURL()
@@ -87,14 +95,25 @@ function registerIpc() {
   })
 
   // 应用信息
-  ipcMain.handle('app:version', () => app.getVersion())
-  ipcMain.handle('app:userDataPath', () => app.getPath('userData'))
+  ipcMain.handle('app:version', (event) => {
+    assertTrusted(event)
+    return app.getVersion()
+  })
+
+  ipcMain.handle('app:userDataPath', (event) => {
+    assertTrusted(event)
+    return app.getPath('userData')
+  })
 
   ipcMain.handle('app:openPath', async (event, p) => {
     assertTrusted(event)
     const target = path.resolve(String(p || ''))
-    const userData = app.getPath('userData')
-    if (!target.startsWith(userData)) throw new Error('路径越界')
+    // 必须比对 userData 目录本身或带分隔符的前缀，
+    // 否则 ".../userData-evil" 这类同前缀兄弟目录可以绕过。
+    const userData = path.resolve(app.getPath('userData'))
+    if (target !== userData && !target.startsWith(userData + path.sep)) {
+      throw new Error('路径越界')
+    }
     await shell.openPath(target)
   })
 
@@ -129,7 +148,7 @@ function registerIpc() {
     assertTrusted(event)
     const result = await dialog.showSaveDialog(mainWindow, {
       title: '导出备份',
-      defaultPath: `教育工作台-备份-${new Date().toISOString().slice(0, 10)}.json`,
+      defaultPath: `教育工作台-备份-${todayStr()}.json`,
       filters: [{ name: 'JSON', extensions: ['json'] }]
     })
     if (result.canceled || !result.filePath) return { ok: false, canceled: true }
@@ -163,7 +182,12 @@ function registerIpc() {
     assertTrusted(event)
     const dir = DOCS_DIR()
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
-    const dest = path.join(dir, payload.name)
+    // 文件名只取 basename，再用 resolveInDocs 复核一次，
+    // 拦住 "../../xxx" 这类穿越（docs:open / docs:delete 已经是这么做的）。
+    const safeName = path.basename(String(payload?.name || ''))
+    if (!safeName) throw new Error('文件名无效')
+    const dest = resolveInDocs(path.join(dir, safeName))
+    if (!dest) throw new Error('路径越界')
     if (payload.buffer) {
       await fs.promises.writeFile(dest, Buffer.from(payload.buffer))
     } else if (payload.srcPath) {
@@ -203,10 +227,25 @@ function registerIpc() {
   })
 
   // 本地模型引擎（占位，后续实现）
-  ipcMain.handle('llm:status', () => ({ available: false, model: null }))
-  ipcMain.handle('llm:load', () => ({ ok: false, error: '本地模型未配置' }))
-  ipcMain.handle('llm:generate', () => ({ ok: false, error: '本地模型未配置' }))
-  ipcMain.handle('llm:cancel', () => ({ ok: true }))
+  ipcMain.handle('llm:status', (event) => {
+    assertTrusted(event)
+    return { available: false, model: null }
+  })
+
+  ipcMain.handle('llm:load', (event) => {
+    assertTrusted(event)
+    return { ok: false, error: '本地模型未配置' }
+  })
+
+  ipcMain.handle('llm:generate', (event) => {
+    assertTrusted(event)
+    return { ok: false, error: '本地模型未配置' }
+  })
+
+  ipcMain.handle('llm:cancel', (event) => {
+    assertTrusted(event)
+    return { ok: true }
+  })
 }
 
 function createWindow() {
@@ -220,7 +259,9 @@ function createWindow() {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      // preload 只用到 require('electron')，沙箱下完全可用；
+      // 开启后渲染进程拿不到 Node，即使 XSS 也难落地。
+      sandbox: true
     }
   })
 
@@ -232,6 +273,19 @@ function createWindow() {
         'Content-Security-Policy': [app.isPackaged ? CSP_PROD : CSP_DEV]
       }
     })
+  })
+
+  // 应用内不允许任何跳转（hash 路由的 URL 变化不触发 will-navigate），
+  // 外链一律交给系统浏览器，防止被导航到任意页面。
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const current = mainWindow.webContents.getURL()
+    if (url.split('#')[0] !== current.split('#')[0]) {
+      event.preventDefault()
+      try {
+        const u = new URL(url)
+        if (EXTERNAL_PROTOCOLS.has(u.protocol)) shell.openExternal(url)
+      } catch (_) {}
+    }
   })
 
   // 外部链接用系统浏览器打开

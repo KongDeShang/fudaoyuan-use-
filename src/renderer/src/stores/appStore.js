@@ -81,19 +81,21 @@ export const useAppStore = defineStore('app', () => {
 
   /**
    * 立即冲刷所有脏数据到持久化层
+   * @returns {Promise<void>} 恒 resolve（写入失败已记录并重新标记脏位），调用方可按需 await
    */
   function flushNow() {
     clearTimeout(flushTimer)
     clearTimeout(studentFlushTimer)
     flushTimer = null
     studentFlushTimer = null
-    if (pendingParts.size === 0) return
+    if (pendingParts.size === 0) return Promise.resolve()
 
     const parts = [...pendingParts]
     pendingParts.clear()
 
-    // saveToStorage 是异步的，但不需要阻塞调用方
-    saveToStorage(parts).catch(error => {
+    // 解析为 void：fire-and-forget 的调用方不会因未捕获拒绝而中断，
+    // 而导入/恢复出厂等关键路径可以 await 到真正落盘。
+    return saveToStorage(parts).catch(error => {
       console.error('[持久化] 写入失败：', error)
       // 重新标记失败的部分
       parts.forEach(p => pendingParts.add(p))
@@ -152,9 +154,10 @@ export const useAppStore = defineStore('app', () => {
 
   /**
    * 立即保存（用于 beforeunload / visibilitychange）
+   * @returns {Promise<void>}
    */
   function saveNow() {
-    flushNow()
+    return flushNow()
   }
 
   /**
@@ -199,6 +202,7 @@ export const useAppStore = defineStore('app', () => {
 
   /**
    * 从快照恢复（用于导入备份）
+   * @returns {Promise<void>} 落盘完成才 resolve —— 导入必须等它，否则重启后数据丢失
    */
   function restoreFromSnapshot(snapshot) {
     const data = snapshot || {}
@@ -245,7 +249,55 @@ export const useAppStore = defineStore('app', () => {
       'graduate', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations'
     ]
     allParts.forEach(p => pendingParts.add(p))
-    flushNow()
+    return flushNow()
+  }
+
+  /**
+   * 销毁本地存储（恢复出厂 / 彻底清除）
+   *
+   * 三步缺一不可，否则数据会"删不掉"：
+   *   1. 取消挂起的写入 —— 否则删除完成后，挂起的 flush 会把数据重新写回去
+   *   2. 关闭常开连接   —— 否则 deleteDatabase 会被永久 blocked（没有 onblocked 兜底）
+   *   3. 删除**正确的**库名 —— 历史 bug：删的是 'edu-workbench'，而真实数据在 'edu-workbench-store'
+   *
+   * @param {Object}  [options]
+   * @param {boolean} [options.clearAll=false] true 时连主题等全部 localStorage 一起清（恢复出厂语义）
+   */
+  async function destroyStorage({ clearAll = false } = {}) {
+    // 1. 取消挂起的写入
+    pendingParts.clear()
+    clearTimeout(flushTimer)
+    clearTimeout(studentFlushTimer)
+    flushTimer = null
+    studentFlushTimer = null
+    _saveLock = Promise.resolve()
+
+    // 2. 关闭常开连接
+    if (_idbInstance) {
+      try { _idbInstance.close() } catch (_) { /* 连接已失效，忽略 */ }
+    }
+    _idbInstance = null
+    _idbOpening = null
+
+    // 3. 删除正确的库
+    await new Promise((resolve) => {
+      let req
+      try {
+        req = indexedDB.deleteDatabase(IDB_NAME)
+      } catch (_) {
+        resolve()
+        return
+      }
+      req.onsuccess = () => resolve()
+      req.onerror = () => resolve()
+      req.onblocked = () => resolve() // 仍被占用时不阻塞流程，下面 reload 会重试
+    })
+
+    // 4. 清除降级副本
+    try {
+      if (clearAll) localStorage.clear()
+      else localStorage.removeItem(STORAGE_KEY)
+    } catch (_) { /* 隐私模式等场景下不可写，忽略 */ }
   }
 
   /**
@@ -281,7 +333,7 @@ export const useAppStore = defineStore('app', () => {
     dbReady, dbError, loading,
     // 方法
     markDirty, flushNow, saveNow, initStore,
-    getSnapshot, restoreFromSnapshot, addLog
+    getSnapshot, restoreFromSnapshot, addLog, destroyStorage
   }
 })
 

@@ -113,16 +113,21 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { applyColor } from '../utils/theme'
+import { applyColor, readColorMirror } from '../utils/theme'
 import { isElectron, getAppVersion, exportBackupNative, importBackupNative } from '../utils/ebridge'
 import { generateDemoData } from '../utils/demo'
 import { generateTemplate } from '../utils/importer'
+import { buildBackupPayload, applyBackup } from '../utils/backup'
+import { today } from '../utils/dates'
 
 const store = useAppStore()
 
 const appVersion = ref('1.0.0')
 const isElectronMode = isElectron()
-const currentTheme = ref(localStorage.getItem('color-theme') || 'glass')
+// 统一走 utils/theme.js：此前这里读的是 'color-theme' 键（App.vue/theme.js 用的是
+// 'edu-workbench:theme-color'），且默认值写死 'glass'，与 theme-init.js 的 'coral' 不一致，
+// 导致设置页选的主题顶栏读不到、首屏与设置页默认态不同。
+const currentTheme = ref(readColorMirror())
 
 const themes = [
   { id: 'glass', name: '深空玻璃', color: 'linear-gradient(135deg, #6B8AFF, #22D3EE)' },
@@ -161,42 +166,13 @@ function saveSettings() {
 
 function switchTheme(id) {
   currentTheme.value = id
-  applyColor(id)
-  localStorage.setItem('color-theme', id)
+  applyColor(id) // applyColor 内部已写入 edu-workbench:theme-color
   ElMessage.success('主题已切换')
 }
 
 async function exportData() {
-  const payload = {
-    students: store.students,
-    tasks: store.tasks,
-    talks: store.talks,
-    attendance: store.attendance,
-    dorm: store.dorm,
-    leave: store.leave,
-    pcontact: store.pcontact,
-    stay: store.stay,
-    discipline: store.discipline,
-    warnhelp: store.warnhelp,
-    scores: store.scores,
-    finance: store.finance,
-    honor: store.honor,
-    comp: store.comp,
-    comp_awards: store.comp_awards,
-    party: store.party,
-    org: store.org,
-    meeting: store.meeting,
-    focus: store.focus,
-    psych: store.psych,
-    safety: store.safety,
-    graduate: store.graduate,
-    policy: store.policy,
-    material: store.material,
-    node: store.node,
-    learning: store.learning,
-    settings: store.settings,
-    exportedAt: new Date().toISOString()
-  }
+  // 字段集由 utils/backup.js 统一维护，不再与备份页各写一份
+  const payload = buildBackupPayload(store)
 
   // Electron 桌面端：原生文件对话框
   if (isElectronMode) {
@@ -214,7 +190,7 @@ async function exportData() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `教育工作台-备份-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = `教育工作台-备份-${today()}.json`
   a.click()
   URL.revokeObjectURL(url)
   ElMessage.success('数据已导出')
@@ -231,12 +207,11 @@ async function importData() {
         return
       }
       await ElMessageBox.confirm('导入将覆盖当前数据，确定继续吗？', '导入确认', { type: 'warning' })
-      for (const key of Object.keys(result.data)) {
-        if (key in store && Array.isArray(result.data[key])) {
-          store[key] = result.data[key]
-        } else if (key === 'settings') {
-          store.settings = result.data[key]
-        }
+      // applyBackup 内部 await 落盘完成，避免"导入成功但重启后数据消失"
+      const applied = await applyBackup(store, result.data)
+      if (!applied.ok) {
+        ElMessage.error('导入失败：' + applied.error)
+        return
       }
       ElMessage.success('数据已导入')
     } catch (err) {
@@ -256,12 +231,10 @@ async function importData() {
       const text = await file.text()
       const data = JSON.parse(text)
       await ElMessageBox.confirm('导入将覆盖当前数据，确定继续吗？', '导入确认', { type: 'warning' })
-      for (const key of Object.keys(data)) {
-        if (key in store && Array.isArray(data[key])) {
-          store[key] = data[key]
-        } else if (key === 'settings') {
-          store.settings = data[key]
-        }
+      const applied = await applyBackup(store, data)
+      if (!applied.ok) {
+        ElMessage.error('导入失败：' + applied.error)
+        return
       }
       ElMessage.success('数据已导入')
     } catch (err) {
@@ -290,12 +263,12 @@ async function factoryReset() {
       } catch (_) {}
     }
 
-    // 清除浏览器存储
-    localStorage.clear()
+    // 清除浏览器存储。必须走 store.destroyStorage()：
+    // 它会先取消挂起的写入、关闭常开连接，再删除**正确的**库名（'edu-workbench-store'）。
+    // 此前直接 deleteDatabase('edu-workbench') —— 删错了库，且真实数据仍在，
+    // 刷新后被 loadFromStorage 重新读回，表现为"恢复出厂删不掉数据"。
+    await store.destroyStorage({ clearAll: true })
     sessionStorage.clear()
-    try {
-      indexedDB.deleteDatabase('edu-workbench')
-    } catch (_) {}
 
     location.reload()
   } catch (_) {}

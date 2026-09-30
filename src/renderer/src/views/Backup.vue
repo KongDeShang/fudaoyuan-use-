@@ -62,6 +62,8 @@ import { computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { isElectron, exportBackupNative, importBackupNative } from '../utils/ebridge'
+import { buildBackupPayload, applyBackup } from '../utils/backup'
+import { toDateStr } from '../utils/dates'
 
 const store = useAppStore()
 const isElectronMode = isElectron()
@@ -96,40 +98,8 @@ const dataStats = computed(() => ({
 }))
 
 function buildPayload() {
-  return {
-    version: '1.0.0',
-    exportedAt: new Date().toISOString(),
-    students: store.students,
-    tasks: store.tasks,
-    talks: store.talks,
-    attendance: store.attendance,
-    dorm: store.dorm,
-    leave: store.leave,
-    pcontact: store.pcontact,
-    stay: store.stay,
-    discipline: store.discipline,
-    warnhelp: store.warnhelp,
-    scores: store.scores,
-    zongce: store.zongce,
-    finance: store.finance,
-    honor: store.honor,
-    comp: store.comp,
-    comp_awards: store.comp_awards,
-    party: store.party,
-    org: store.org,
-    meeting: store.meeting,
-    focus: store.focus,
-    psych: store.psych,
-    safety: store.safety,
-    graduate: store.graduate,
-    policy: store.policy,
-    material: store.material,
-    node: store.node,
-    learning: store.learning,
-    settings: store.settings,
-    custom: store.custom,
-    seatPlan: store.seatPlan
-  }
+  // 字段集统一由 utils/backup.js 维护（此前本页与设置页各写一份，字段不一致）
+  return buildBackupPayload(store)
 }
 
 async function exportBackup() {
@@ -150,7 +120,7 @@ async function exportBackup() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `edu-workbench-backup-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = `edu-workbench-backup-${toDateStr()}.json`
   a.click()
   URL.revokeObjectURL(url)
   ElMessage.success('备份已导出')
@@ -160,31 +130,22 @@ function exportEncrypted() {
   ElMessage.info('加密备份功能开发中')
 }
 
-function applyImportData(data) {
-  const collections = ['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'warnhelp', 'scores', 'zongce', 'finance', 'honor', 'comp', 'comp_awards', 'party', 'org', 'meeting', 'focus', 'psych', 'safety', 'graduate', 'policy', 'material', 'node', 'learning']
-  for (const key of collections) {
-    if (Array.isArray(data[key])) store[key] = data[key]
-  }
-  if (data.settings) store.settings = data.settings
-  if (data.custom) store.custom = data.custom
-  if (data.seatPlan) store.seatPlan = data.seatPlan
-}
-
 async function handleImportFile(file) {
   try {
     const text = await file.raw.text()
     const data = JSON.parse(text)
-    if (!data.students && !data.tasks) {
-      ElMessage.error('无效的备份文件')
-      return
-    }
     await ElMessageBox.confirm('导入将覆盖当前所有数据，确定继续吗？', '导入确认', {
       type: 'warning',
       confirmButtonText: '确定导入',
       cancelButtonText: '取消'
     })
-    applyImportData(data)
-    ElMessage.success(`导入成功，共恢复 ${data.students?.length || 0} 名学生`)
+    // applyBackup 内部 await 落盘完成；此前只改内存不落盘，重启后数据全丢
+    const applied = await applyBackup(store, data)
+    if (!applied.ok) {
+      ElMessage.error('导入失败：' + applied.error)
+      return
+    }
+    ElMessage.success(`导入成功，共恢复 ${applied.stats.students} 名学生`)
   } catch (err) {
     if (err !== 'cancel') ElMessage.error('导入失败：' + err.message)
   }
@@ -202,17 +163,17 @@ async function importFromElectron() {
       return
     }
     const data = result.data
-    if (!data.students && !data.tasks) {
-      ElMessage.error('无效的备份文件')
-      return
-    }
     await ElMessageBox.confirm('导入将覆盖当前所有数据，确定继续吗？', '导入确认', {
       type: 'warning',
       confirmButtonText: '确定导入',
       cancelButtonText: '取消'
     })
-    applyImportData(data)
-    ElMessage.success(`导入成功，共恢复 ${data.students?.length || 0} 名学生`)
+    const applied = await applyBackup(store, data)
+    if (!applied.ok) {
+      ElMessage.error('导入失败：' + applied.error)
+      return
+    }
+    ElMessage.success(`导入成功，共恢复 ${applied.stats.students} 名学生`)
   } catch (err) {
     if (err !== 'cancel') ElMessage.error('导入失败：' + err.message)
   }

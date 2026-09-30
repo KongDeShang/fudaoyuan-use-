@@ -111,7 +111,7 @@ import { ref, computed, reactive } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeTalk } from '../utils/normalize'
-import { uid, today } from '../utils/dates'
+import { uid, today, toDateStr } from '../utils/dates'
 import { TALK_WAYS } from '../utils/constants/status'
 import { pinyinMatch } from '../utils/pinyin'
 import SearchBox from '../components/input/SearchBox.vue'
@@ -150,7 +150,7 @@ const totalCount = computed(() => store.talks.length)
 const followUpCount = computed(() => store.talks.filter(t => t.followUp && !t.followUpDone).length)
 const overdueFollowUpCount = computed(() => store.talks.filter(t => isFollowUpOverdue(t)).length)
 const monthCount = computed(() => {
-  const thisMonth = new Date().toISOString().slice(0, 7)
+  const thisMonth = toDateStr().slice(0, 7)
   return store.talks.filter(t => (t.date || '').startsWith(thisMonth)).length
 })
 const uniqueStudentCount = computed(() => new Set(store.talks.map(t => t.studentName).filter(Boolean)).size)
@@ -180,7 +180,7 @@ const filteredTalks = computed(() => {
 // 回访逾期判断
 function isFollowUpOverdue(talk) {
   if (!talk.followUp || talk.followUpDone || !talk.followUpDate) return false
-  return talk.followUpDate < new Date().toISOString().slice(0, 10)
+  return talk.followUpDate < toDateStr()
 }
 
 function followUpOverdueDays(talk) {
@@ -195,7 +195,7 @@ function truncateContent(text) {
 
 function markFollowUpDone(talk) {
   talk.followUpDone = true
-  talk.followUpDoneDate = new Date().toISOString().slice(0, 10)
+  talk.followUpDoneDate = toDateStr()
   store.markDirty('talks')
   ElMessage.success('已标记回访完成')
 }

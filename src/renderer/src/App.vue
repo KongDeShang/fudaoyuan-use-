@@ -140,11 +140,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, h } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from './domains/registry'
 import { getAppVersion } from './utils/ebridge'
 import { useAppStore } from './stores/appStore'
+import { applyPref, applyColor, readColorMirror, isDarkMode, watchSystem } from './utils/theme'
 
 // ---- 折叠过渡组件（纯 JS 实现高度动画） ----
 const TransitionExpand = {
@@ -200,26 +201,38 @@ const store = useAppStore()
 
 const sidebarCollapsed = ref(false)
 const navQuery = ref('')
-const isDark = ref(document.documentElement.classList.contains('dark'))
-const currentTheme = ref(document.documentElement.getAttribute('data-theme') || 'coral')
+const isDark = ref(isDarkMode())
+const currentTheme = ref(readColorMirror())
 const appVersion = ref('1.0.0')
 const hoveredItem = ref('')
 const logoPulse = ref(false)
 const collapsedGroups = ref(new Set())
+
+let stopSystemWatch = null
 
 onMounted(async () => {
   appVersion.value = await getAppVersion()
   if (!store.dbReady) {
     await store.initStore()
   }
-  setTimeout(() => { logoPulse.value = true }, 300)
+  logoPulse.value = true
   setTimeout(() => { logoPulse.value = false }, 1200)
 })
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeunload', () => store.saveNow())
-  document.addEventListener('visibilitychange', () => {
+  const onBeforeUnload = () => store.saveNow()
+  const onVisibilityChange = () => {
     if (document.visibilityState === 'hidden') store.saveNow()
+  }
+  window.addEventListener('beforeunload', onBeforeUnload)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  // 跟随系统模式的深浅切换统一由 utils/theme.js 处理，这里只同步本地状态
+  stopSystemWatch = watchSystem((dark) => { isDark.value = dark })
+
+  onBeforeUnmount(() => {
+    window.removeEventListener('beforeunload', onBeforeUnload)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    stopSystemWatch?.()
   })
 }
 
@@ -254,28 +267,13 @@ function toggleCollapse() {
 }
 
 function handleThemeChange(pref) {
-  const html = document.documentElement
-  let dark = pref === 'dark'
-  if (pref === 'system') dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-  html.classList.toggle('dark', dark)
-  isDark.value = dark
-  localStorage.setItem('edu-workbench:theme-pref', pref)
+  applyPref(pref)
+  isDark.value = isDarkMode()
 }
 
 function handleColorChange(color) {
-  document.documentElement.setAttribute('data-theme', color)
+  applyColor(color)
   currentTheme.value = color
-  localStorage.setItem('edu-workbench:theme-color', color)
-}
-
-if (window.matchMedia) {
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    const pref = localStorage.getItem('edu-workbench:theme-pref')
-    if (pref === 'system') {
-      document.documentElement.classList.toggle('dark', e.matches)
-      isDark.value = e.matches
-    }
-  })
 }
 </script>
 

@@ -5,6 +5,7 @@
  */
 
 import { buildPackage, applyPackage, diffPackages } from './bridge'
+import { toDateStr } from './dates'
 
 /**
  * 导出同步文件
@@ -25,7 +26,7 @@ export function downloadSyncFile(store) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `edu-workbench-sync-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = `edu-workbench-sync-${toDateStr()}.json`
   a.click()
   URL.revokeObjectURL(url)
 }

@@ -4,14 +4,6 @@
  * 简易实现：基于声母映射的拼音首字母匹配
  */
 
-// 简化的拼音首字母映射（覆盖常用汉字）
-const PINYIN_MAP = {
-  '阿': 'a', '八': 'b', '擦': 'c', '搭': 'd', '额': 'e', '发': 'f', '嘎': 'g',
-  '哈': 'h', '机': 'j', '喀': 'k', '拉': 'l', '妈': 'm', '拿': 'n', '哦': 'o',
-  '趴': 'p', '七': 'q', '然': 'r', '撒': 's', '他': 't', '挖': 'w', '西': 'x',
-  '呀': 'y', '扎': 'z'
-}
-
 // 常见姓氏拼音
 const SURNAME_MAP = {
   '赵': 'zhao', '钱': 'qian', '孙': 'sun', '李': 'li', '周': 'zhou', '吴': 'wu',
@@ -43,7 +35,7 @@ const SURNAME_MAP = {
   '凌': 'ling', '霍': 'huo', '虞': 'yu', '万': 'wan', '支': 'zhi', '柯': 'ke',
   '昝': 'zan', '管': 'guan', '卢': 'lu', '莫': 'mo', '经': 'jing', '房': 'fang',
   '裘': 'qiu', '缪': 'miao', '干': 'gan', '解': 'xie', '应': 'ying', '宗': 'zong',
-  '丁': 'ding', '宣': 'xuan', '贲': 'ben', '邓': 'deng', '郁': 'yu', '单': 'shan',
+  '丁': 'ding', '宣': 'xuan', '贲': 'ben', '郁': 'yu', '单': 'shan',
   '杭': 'hang', '洪': 'hong', '包': 'bao', '诸': 'zhu', '左': 'zuo', '石': 'shi',
   '崔': 'cui', '吉': 'ji', '钮': 'niu', '龚': 'gong', '程': 'cheng', '嵇': 'ji',
   '邢': 'xing', '滑': 'hua', '裴': 'pei', '陆': 'lu', '荣': 'rong', '翁': 'weng',
@@ -84,32 +76,50 @@ const SURNAME_MAP = {
   '益': 'yi', '桓': 'huan', '公': 'gong', '晋': 'jin'
 }
 
+// 首字母索引 —— 由 SURNAME_MAP 一次构建。
+// 此前 getInitial() 每次都遍历整张 SURNAME_MAP（约 400 条）做线性查找，
+// 而它位于筛选 computed 内、每条记录每个字符都要调用一次，输入时明显卡顿。
+const SURNAME_INITIAL = Object.create(null)
+for (const [ch, pinyin] of Object.entries(SURNAME_MAP)) {
+  SURNAME_INITIAL[ch] = pinyin[0]
+}
+
+const FALLBACK_INITIALS = 'bpmfdtnlgkhjqxzhshrzcsyw'
+
 /**
  * 获取汉字拼音首字母（简易版）
  */
 function getInitial(char) {
   if (/[a-zA-Z]/.test(char)) return char.toLowerCase()
-  // 尝试从姓氏 map 获取
-  for (const [char_, pinyin] of Object.entries(SURNAME_MAP)) {
-    if (char_ === char) return pinyin[0]
-  }
-  // 使用 charCode 范围粗略判断
+
+  const mapped = SURNAME_INITIAL[char]
+  if (mapped) return mapped
+
+  // 未收录汉字：按 Unicode 顺序粗略分配声母
   const code = char.charCodeAt(0)
   if (code >= 0x4e00 && code <= 0x9fff) {
-    // 简易映射：按 Unicode 顺序分配声母
-    const initials = 'bpmfdtnlgkhjqxzhshrzcsyw'
-    const idx = (code - 0x4e00) % initials.length
-    return initials[idx]
+    return FALLBACK_INITIALS[(code - 0x4e00) % FALLBACK_INITIALS.length]
   }
   return char.toLowerCase()
 }
+
+// 结果缓存：pinyinMatch 会对同一批记录反复求首字母，缓存后每串只算一次。
+// 上限 2000 条，超出后整体清空，避免在长会话中无限增长。
+const initialsCache = new Map()
+const INITIALS_CACHE_MAX = 2000
 
 /**
  * 拼音首字母缩写
  */
 export function toPinyinInitials(str) {
   if (!str) return ''
-  return [...str].map(c => getInitial(c)).join('')
+  const cached = initialsCache.get(str)
+  if (cached !== undefined) return cached
+
+  const result = [...str].map(c => getInitial(c)).join('')
+  if (initialsCache.size >= INITIALS_CACHE_MAX) initialsCache.clear()
+  initialsCache.set(str, result)
+  return result
 }
 
 /**

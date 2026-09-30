@@ -177,7 +177,7 @@ import { ref, computed, reactive } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeStudent } from '../utils/normalize'
-import { uid } from '../utils/dates'
+import { uid, toDateStr } from '../utils/dates'
 import { pinyinMatch } from '../utils/pinyin'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -501,7 +501,7 @@ function exportStudents() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `学生档案-${new Date().toISOString().slice(0, 10)}.json`
+  a.download = `学生档案-${toDateStr()}.json`
   a.click()
   URL.revokeObjectURL(url)
   ElMessage.success('导出成功')

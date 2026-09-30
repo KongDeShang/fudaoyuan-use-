@@ -269,6 +269,7 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import TrendChart from '../components/data-display/TrendChart.vue'
 import { scanAlerts, getRuleCount } from '../utils/alertRules'
 import { PRIO_MAP } from '../utils/constants/status'
+import { toDateStr } from '../utils/dates'
 
 const store = useAppStore()
 
@@ -301,7 +302,7 @@ const displayedAlerts = computed(() => showAllAlerts.value ? alerts.value : aler
 
 // ===== 今日待办 =====
 const todayTasks = computed(() => {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   return store.tasks
     .filter(t => t.status !== 'done')
     .sort((a, b) => {
@@ -317,13 +318,13 @@ const todayTasks = computed(() => {
 })
 
 const overdueCount = computed(() => {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   return store.tasks.filter(t => t.status !== 'done' && t.dueDate && t.dueDate < today).length
 })
 
 function isOverdue(task) {
   if (!task.dueDate || task.status === 'done') return false
-  return task.dueDate < new Date().toISOString().slice(0, 10)
+  return task.dueDate < toDateStr()
 }
 
 function overdueDays(task) {
@@ -456,11 +457,11 @@ const trendChartData = computed(() => {
 // ===== 数据洞察 =====
 const insights = computed(() => {
   const openTasks = store.tasks.filter(t => t.status !== 'done')
-  const today = new Date().toISOString().slice(0, 10)
+  const today = toDateStr()
   const overdue = openTasks.filter(t => t.dueDate && t.dueDate < today).length
   const overdueRate = openTasks.length ? Math.round(overdue / openTasks.length * 100) : 0
 
-  const thisMonth = new Date().toISOString().slice(0, 7)
+  const thisMonth = toDateStr().slice(0, 7)
   const monthTalkStudents = new Set(store.talks.filter(t => (t.date || '').startsWith(thisMonth)).map(t => t.studentName)).size
   const coverage = store.students.length ? Math.round(monthTalkStudents / store.students.length * 100) : 0
 
@@ -509,7 +510,7 @@ function prioVariant(p) {
 function toggleTask(task) {
   task.status = task.status === 'done' ? 'todo' : 'done'
   if (task.status === 'done') {
-    task.completedAt = new Date().toISOString().slice(0, 10)
+    task.completedAt = toDateStr()
   } else {
     task.completedAt = ''
   }

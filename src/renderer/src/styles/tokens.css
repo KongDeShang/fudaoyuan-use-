@@ -145,6 +145,58 @@
 }
 
 /* ============================================================
+   主题：深空玻璃 (glass) — 暗色毛玻璃
+   参考：DESIGN.md 的 glass-* 与 dark-* 令牌
+
+   注意：本主题**自带暗色表面**，不依赖 .dark 类。
+   历史问题：下拉菜单与设置页都把 glass 作为可选项（且曾是设置页默认值），
+   但 tokens.css 从未定义过 [data-theme="glass"]，
+   选中后不匹配任何规则、变量全部回退到 :root 的 coral —— 等于静默失效。
+   ============================================================ */
+[data-theme="glass"] {
+  --accent: #6B8AFF;
+  --accent-hover: #8BA3FF;
+  --accent-active: #5A78E8;
+  --accent-soft: rgba(107,138,255,0.12);
+  --accent-line: rgba(107,138,255,0.25);
+  --accent-contrast: #ffffff;
+
+  --signal: #22D3EE;
+  --signal-soft: rgba(34,211,238,0.12);
+  --signal-line: rgba(34,211,238,0.25);
+
+  --bg: #0a0b14;
+  --bg-sunken: #07080f;
+  --card: rgba(255,255,255,0.04);
+  --card-2: rgba(255,255,255,0.06);
+  --line: rgba(255,255,255,0.08);
+  --line-2: rgba(255,255,255,0.05);
+  --line-strong: rgba(255,255,255,0.14);
+
+  --sidebar-bg: rgba(10,11,20,0.72);
+  --sidebar-text: rgba(255,255,255,0.92);
+  --sidebar-text-2: rgba(255,255,255,0.65);
+  --sidebar-text-3: rgba(255,255,255,0.45);
+  --sidebar-hover: rgba(255,255,255,.07);
+  --sidebar-active: rgba(107,138,255,.18);
+  --sidebar-active-text: #8BA3FF;
+  --sidebar-active-bar: #6B8AFF;
+
+  --text-1: rgba(255,255,255,0.92);
+  --text-2: rgba(255,255,255,0.65);
+  --text-3: rgba(255,255,255,0.45);
+  --text-mute: rgba(255,255,255,0.25);
+
+  --success-ink: #34D399;
+  --warn-ink: #FBBF24;
+  --danger-ink: #F87171;
+  --info-ink: #8BA3FF;
+
+  --sh: 0 12px 35px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.25);
+  --sh-lg: 0 4px 12px rgba(0,0,0,.35), 0 16px 40px rgba(0,0,0,.45);
+}
+
+/* ============================================================
    主题：曜石蓝金 (sapphire) — 浅色
    参考：班主任工作台 teacher 主题
    ============================================================ */

@@ -4,6 +4,8 @@
  * 生成逼真的中文学生数据
  */
 
+import { toDateStr } from './dates'
+
 const SURNAMES = ['王', '李', '张', '刘', '陈', '杨', '黄', '赵', '周', '吴', '徐', '孙', '马', '胡', '朱', '郭', '何', '林', '罗', '高']
 const MALE_NAMES = ['伟', '强', '磊', '洋', '勇', '军', '杰', '涛', '明', '辉', '鹏', '华', '飞', '刚', '波', '宁', '浩', '斌', '宇', '彬']
 const FEMALE_NAMES = ['芳', '娜', '敏', '静', '丽', '婷', '艳', '慧', '玲', '秀英', '雪', '洁', '琳', '晶', '倩', '雅', '佳', '美', '欣', '璐']
@@ -23,7 +25,7 @@ function randDate(year = new Date().getFullYear()) {
 function relativeDate(daysOffset) {
   const d = new Date()
   d.setDate(d.getDate() + daysOffset)
-  return d.toISOString().slice(0, 10)
+  return toDateStr(d)
 }
 
 

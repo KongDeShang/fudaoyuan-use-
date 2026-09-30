@@ -71,7 +71,6 @@
 <script setup>
 import { ref, nextTick, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage } from 'element-plus'
 import { getLlmStatus } from '../utils/llmClient'
 
 const store = useAppStore()
