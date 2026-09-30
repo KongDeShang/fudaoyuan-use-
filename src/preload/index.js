@@ -4,6 +4,18 @@ const { contextBridge, ipcRenderer } = require('electron')
  * 渲染进程唯一可用的原生能力入口。
  * 只暴露白名单方法，不透传 ipcRenderer，保持 contextIsolation 的安全边界。
  */
+
+/**
+ * 订阅主进程推送，返回退订函数。
+ * 推送通道是必要的：ipcRenderer.invoke 只能一问一答，而流式生成需要在
+ * 一次 invoke 的整个生命周期里持续收到增量（llm:progress）。
+ */
+const subscribe = (channel, cb) => {
+  const listener = (_event, payload) => cb(payload)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.removeListener(channel, listener)
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
   isElectron: true,
@@ -33,8 +45,25 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 本地模型引擎
   llm: {
     status: () => ipcRenderer.invoke('llm:status'),
-    load: () => ipcRenderer.invoke('llm:load'),
-    generate: (prompt) => ipcRenderer.invoke('llm:generate', { prompt }),
-    cancel: () => ipcRenderer.invoke('llm:cancel')
+    load: (payload) => ipcRenderer.invoke('llm:load', payload),
+    // 修正：这里曾经写死 `{ prompt }`，而 Ai.vue 传进来的本身就是一个对象，
+    // 于是主进程收到的是 { prompt: { prompt, context, privacyMode } } —— 双重包装。
+    // 主进程侧 String(对象) 得到 '[object Object]'，模型收到垃圾输入、界面照样显示"处理完成"。
+    // 现在原样透传 payload（形状 { prompt, requestId }）；主进程侧另有一层下钻兼容历史形状。
+    generate: (payload) => ipcRenderer.invoke('llm:generate', payload),
+    cancel: () => ipcRenderer.invoke('llm:cancel'),
+    listModels: () => ipcRenderer.invoke('llm:listModels'),
+    switchModel: (payload) => ipcRenderer.invoke('llm:switchModel', payload),
+    onProgress: (cb) => subscribe('llm:progress', cb),
+    onDone: (cb) => subscribe('llm:done', cb)
+  },
+
+  // 模型分发（下载 / 删除 / 打开目录）
+  models: {
+    list: () => ipcRenderer.invoke('models:list'),
+    download: (payload) => ipcRenderer.invoke('models:download', payload),
+    deleteModel: (payload) => ipcRenderer.invoke('models:delete', payload),
+    openDir: () => ipcRenderer.invoke('models:openDir'),
+    onProgress: (cb) => subscribe('models:progress', cb)
   }
 })

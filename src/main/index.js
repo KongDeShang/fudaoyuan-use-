@@ -1,6 +1,8 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
 const fs = require('fs')
+const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
+const { registerModelsIpc } = require('./llm/modelManager')
 
 let mainWindow
 
@@ -75,7 +77,12 @@ function registerIpc() {
   ipcMain.handle('app:factoryReset', async (event) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
-    const keep = new Set(['IndexedDB', 'Local Storage', 'Session Storage'])
+    // models 刻意保留：恢复出厂清的是**业务数据**，而模型是可执行资源、不是数据。
+    // 用户点这个按钮的意图是清空学生数据，不是删掉自己下的那份 1.1GB 模型 ——
+    // 业务数据有导出和二次确认，模型只能重新下载，弱网/内网机器上可能根本下不回来。
+    // 删除入口在「本地模型」页单独提供（models:delete），不该藏在一个叫"恢复出厂"的按钮里。
+    // 附带说明：档位偏好 model-pref.json 会被清掉，那属于无害降级（回到自动选档），不特殊处理。
+    const keep = new Set(['IndexedDB', 'Local Storage', 'Session Storage', 'models'])
     for (const name of fs.readdirSync(userData)) {
       if (keep.has(name)) continue
       const full = path.join(userData, name)
@@ -173,26 +180,13 @@ function registerIpc() {
     return files
   })
 
-  // 本地模型引擎（占位，后续实现）
-  ipcMain.handle('llm:status', (event) => {
-    assertTrusted(event)
-    return { available: false, model: null }
-  })
+  // 本地模型引擎（node-llama-cpp，仅主进程）。
+  // assertTrusted 由这里传入 —— 引擎内不再复制一份来源校验，避免同一段规则两处维护。
+  registerLlmIpc({ ipcMain, assertTrusted })
 
-  ipcMain.handle('llm:load', (event) => {
-    assertTrusted(event)
-    return { ok: false, error: '本地模型未配置' }
-  })
-
-  ipcMain.handle('llm:generate', (event) => {
-    assertTrusted(event)
-    return { ok: false, error: '本地模型未配置' }
-  })
-
-  ipcMain.handle('llm:cancel', (event) => {
-    assertTrusted(event)
-    return { ok: true }
-  })
+  // 模型分发。release 钩子必须接：llama.cpp 把 GGUF 内存映射在进程里，
+  // 删除前不释放会话，Windows 上 rmSync 必然 EPERM。
+  registerModelsIpc({ ipcMain, assertTrusted, release: releaseTierForRemoval })
 }
 
 function createWindow() {
@@ -259,6 +253,16 @@ app.whenReady().then(() => {
   registerIpc()
   createWindow()
 
+  // 安装自检：EDU_LLM_VERIFY=1 时加载模型 + 生成一次，结果写 userData/llm-verify.json。
+  // 这也是验证"打包后 node-llama-cpp 原生二进制真的可用"的唯一手段 ——
+  // 开发机 node_modules 完整，永远复现不了打包缺失（asarUnpack 漏了就是线上才炸）。
+  if (process.env.EDU_LLM_VERIFY === '1') {
+    runSelfVerify().then((r) => {
+      console.log('[LLM-VERIFY]', JSON.stringify(r))
+      if (process.env.EDU_LLM_VERIFY_EXIT === '1') setTimeout(() => app.quit(), 500)
+    })
+  }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
@@ -266,4 +270,26 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
+})
+
+/**
+ * 退出前释放模型会话。
+ *
+ * ModelSession 一直写着"切档/退出前调用"，但如果只在 window-all-closed 直接 quit，
+ * 退出路径从来没有人调用过它 —— 旧模型的 context 与 mmap 只能等进程结束由系统回收，
+ * 而 Windows 上 mmap 未释放会拖住进程退出、也让事后清理文件报 EPERM。
+ */
+let llmCleanedUp = false
+app.on('before-quit', (event) => {
+  if (llmCleanedUp) return
+  event.preventDefault()
+  llmCleanedUp = true
+  // 超时兜底：清理失败或卡住绝不能把"关不掉的窗口"留在屏幕上。
+  const timeout = new Promise((resolve) => setTimeout(resolve, 2500))
+  Promise.race([
+    disposeSession().catch((error) => {
+      console.warn('[模型] 退出时释放会话异常：', error && error.message ? error.message : error)
+    }),
+    timeout
+  ]).finally(() => app.quit())
 })
