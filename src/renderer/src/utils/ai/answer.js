@@ -14,6 +14,7 @@
  *     numbers,     // extractNumbers(plain)，供调用方直接断言
  *     refs,        // [{ label, route }] 指向真实存在的页面
  *     narratable,  // 是否适合送进叙述层（见下）
+ *     containsNames, // 结论里是否出现了真实姓名（界面据此选回退文案）
  *     isEmpty      // 是不是"暂无数据"这一类回答
  *   }
  *
@@ -107,6 +108,10 @@ function assemble(id, title, draft) {
     refs: draft.refs || [],
     // 显式 false 优先；带了真实姓名的结论一律不送叙述层（理由见文件头）
     narratable: draft.narratable !== false && !containsNames,
+    // 单独暴露"结论里有没有真实姓名"：界面要靠它决定回退文案该说
+    // "含姓名，不送本地模型" 还是干脆不吭声。narratable 为假有两种原因，
+    // 只给一个布尔值界面就分不清了。
+    containsNames,
     isEmpty: !!draft.isEmpty
   }
 }

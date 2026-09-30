@@ -1,0 +1,693 @@
+<template>
+  <div class="model-hub">
+    <!-- ============ 顶部状态横幅 ============ -->
+    <div class="hero" :class="`hero--${status.state}`">
+      <div class="hero__main">
+        <div class="hero__title">
+          <el-icon :size="20"><Cpu /></el-icon>
+          <span>本地模型引擎</span>
+          <el-tag :type="statusTagType" effect="dark" size="small">{{ statusLabel }}</el-tag>
+        </div>
+        <div class="hero__sub">{{ statusDesc }}</div>
+        <div class="hero__badges">
+          <span><el-icon><Connection /></el-icon> 断网可用</span>
+          <span><el-icon><Lock /></el-icon> 数据不出本机</span>
+          <span><el-icon><MagicStick /></el-icon> 数字可审计</span>
+        </div>
+      </div>
+      <div class="hero__actions">
+        <!-- 开关管的是"要不要调模型润色"，不是"引擎进程开不开"：
+             关了之后 AI 助手照常回答，只是直接展示规则层结论。
+             慢机器上这是最有用的一个开关，所以放在最显眼处。 -->
+        <el-switch
+          v-model="narrationEnabled"
+          active-text="润色"
+          inactive-text="停用"
+          inline-prompt
+          @change="onToggleNarration"
+        />
+        <el-button
+          v-if="status.state === 'idle' || status.state === 'failed'"
+          type="primary"
+          size="small"
+          :loading="loading"
+          @click="loadNow"
+        >加载模型</el-button>
+      </div>
+    </div>
+
+    <!-- ============ 可审计链路 ============ -->
+    <el-card shadow="never" class="pipe-card">
+      <template #header>
+        <div class="card-header">
+          <span><el-icon><Share /></el-icon> 可审计 AI 链路（数据全在本机）</span>
+        </div>
+      </template>
+      <div class="pipeline">
+        <div class="pipe-step">
+          <div class="pipe-step__head">
+            <div class="pipe-icon pipe-icon--1"><el-icon :size="16"><DataAnalysis /></el-icon></div>
+            <div class="pipe-title">规则引擎</div>
+          </div>
+          <div class="pipe-desc">算数字：成绩得分率 · 出勤率 · 谈话人次 · 逾期任务 · 预警计数</div>
+        </div>
+        <div class="pipe-arrow"><span>→</span></div>
+        <div class="pipe-step pipe-step--hot">
+          <div class="pipe-step__head">
+            <div class="pipe-icon pipe-icon--2"><el-icon :size="16"><Cpu /></el-icon></div>
+            <div class="pipe-title">本地模型叙述</div>
+          </div>
+          <div class="pipe-desc">把已核实的结论说成人话（逐字校验数字与姓名）</div>
+        </div>
+      </div>
+      <div class="pipe-note">
+        <el-icon><InfoFilled /></el-icon>
+        模型只做叙述层：它看到的每个数字都来自左边这一步，输出后做数字不变量校验，新增数字即回退——想编都编不出来。
+        <strong>带学生姓名的结论不送进模型</strong>，直接展示规则层原文。
+      </div>
+    </el-card>
+
+    <!-- ============ 模型档位 ============ -->
+    <el-card shadow="never" class="tier-card">
+      <template #header>
+        <div class="card-header">
+          <span><el-icon><Box /></el-icon> 模型档位</span>
+          <span class="tier-hint">切换即自动加载；换档会释放旧模型内存</span>
+        </div>
+      </template>
+      <div class="tier-grid" :class="{ 'tier-grid--empty': !tiers.length }">
+        <!-- 空列表必须说出来原因。什么都不画的话，这一张卡在浏览器预览里就是"标题下面一片白"，
+             看起来像功能坏了，而不是像"这里本来就没有东西"。 -->
+        <div v-if="!tiers.length" class="tier-empty">
+          <el-icon><WarningFilled /></el-icon>
+          <span v-if="!engineReachable">
+            当前是浏览器预览，读不到模型档位清单；在桌面端运行才会显示。
+          </span>
+          <span v-else>
+            没能读到模型档位清单（模型分发引擎未返回数据）。下面的「下载模型存放位置」同样不可用。
+          </span>
+        </div>
+        <div
+          v-for="t in tiers"
+          :key="t.id"
+          class="tier-item"
+          :class="{ 'tier-item--current': t.id === currentTierId }"
+        >
+          <div class="tier-top">
+            <span class="tier-name">{{ t.displayName }}</span>
+            <el-tag v-if="t.id === currentTierId" type="success" effect="dark" size="small">当前档位</el-tag>
+            <el-tag v-else-if="t.installed" type="success" size="small">已安装</el-tag>
+            <el-tag v-else type="info" size="small">未安装</el-tag>
+          </div>
+          <div class="tier-desc">{{ t.description }}</div>
+          <div class="tier-meta">
+            <span class="tm">{{ formatSize(t.sizeBytes) }}</span>
+            <span class="tm">内存 ≥ {{ t.minMemoryGB || 0 }}GB</span>
+            <span
+              v-for="c in t.capabilities"
+              :key="c"
+              class="tm cap"
+              :class="{ 'cap--reserved': !ACTIVE_CAPS.has(c) }"
+            >{{ capLabel(c) }}</span>
+          </div>
+          <!-- 下载中：整卡宽进度区 -->
+          <div v-if="downloadState && downloadState.id === t.id" class="tier-dl">
+            <div class="tier-dl__row">
+              <el-progress :percentage="downloadState.pct" :stroke-width="10" :show-text="false" style="flex:1" />
+              <span class="tier-dl__pct">{{ downloadState.pct }}%</span>
+            </div>
+            <div class="tier-dl__meta">
+              {{ formatSize(downloadState.received) }} / {{ formatSize(downloadState.total) }}
+              <span v-if="downloadState.error" class="tier-dl__err">{{ downloadState.error }}</span>
+            </div>
+          </div>
+          <div class="tier-actions">
+            <template v-if="t.installed">
+              <el-button
+                v-if="t.id !== currentTierId"
+                size="small"
+                type="primary"
+                :loading="switching === t.id"
+                @click="switchTo(t.id)"
+              >切换到该档</el-button>
+              <span v-else class="tier-current-tip"><el-icon><CircleCheck /></el-icon> 使用中</span>
+              <!-- 只有"下载来的那份副本"才谈得上删除：随包内置的是安装目录里的只读资源。
+                   对内置副本渲染删除按钮会返回 "没有可删的（ok:true）"而界面照样弹
+                   "已删除" —— 假成功。所以这里看 removable，不看 installed。 -->
+              <el-button
+                v-if="t.removable"
+                size="small"
+                type="danger"
+                plain
+                :disabled="!!downloadState"
+                @click="removeModel(t)"
+              >删除</el-button>
+              <span v-else class="tier-readonly">
+                <el-icon><Lock /></el-icon>{{ t.bundled ? '随包内置·只读' : '只读' }}
+                <el-tooltip
+                  placement="top"
+                  :content="t.bundled
+                    ? '这是随程序安装的只读副本，位于安装目录 resources/models 下，不会被删除；卸载程序时一并移除。'
+                    : '当前拿不到下载目录的信息（模型分发引擎不可用），为避免误删暂不提供删除操作。'"
+                >
+                  <el-icon class="tier-readonly__help"><QuestionFilled /></el-icon>
+                </el-tooltip>
+              </span>
+            </template>
+            <template v-else>
+              <el-button
+                v-if="t.available"
+                size="small"
+                type="primary"
+                plain
+                :disabled="!!downloadState"
+                @click="startDownload(t)"
+              >下载</el-button>
+              <span v-else class="tier-pending">暂无下载源</span>
+            </template>
+          </div>
+        </div>
+      </div>
+      <!-- 下载模型的存放位置：用户下过 1GB 模型后必须能找到它。
+           位置与程序**装在哪个盘无关**，卸载程序也不会删它 —— 这一行就是把这件事说出来。 -->
+      <div class="tier-dirs">
+        <el-icon><FolderOpened /></el-icon>
+        <span class="tier-dirs__label">下载模型存放位置</span>
+        <span class="tier-dirs__path">{{ modelsDir || '（未获取到，模型分发引擎不可用）' }}</span>
+        <el-button v-if="modelsDir" link size="small" @click="openModelsDir">打开目录</el-button>
+      </div>
+      <div class="tier-dir-note">
+        随程序安装的模型在<strong>安装目录</strong>的 resources/models 下，只读、随卸载移除；
+        这里下载的模型固定放在<strong>用户数据目录</strong>（上面这个路径），与程序装在哪个盘无关，卸载也不会删除。
+      </div>
+    </el-card>
+
+    <div class="hub-grid">
+      <!-- ============ 试玩区 ============ -->
+      <el-card shadow="never" class="trial-card">
+        <template #header>
+          <div class="card-header">
+            <span><el-icon><ChatDotRound /></el-icon> 现场试玩：让本地模型说人话</span>
+            <el-button link size="small" @click="fillSample">填入示例结论</el-button>
+          </div>
+        </template>
+        <div class="trial-body">
+          <el-input
+            v-model="trialText"
+            type="textarea"
+            :rows="3"
+            placeholder="粘贴一段规则引擎结论，例如：得分率、出勤率、谈话人次、逾期任务数……"
+          />
+          <div class="trial-actions">
+            <el-button
+              type="primary"
+              :loading="trialRunning"
+              :disabled="status.state !== 'ready'"
+              @click="runTrial"
+            ><el-icon><MagicStick /></el-icon> 让本地模型改写</el-button>
+            <!-- 生成要逐字吐几十个字，没有停止入口只能等它跑完。
+                 取消链路（llmCancel → llm:cancel → llmEngine.cancel）本来就通，
+                 缺的只是这个按钮。 -->
+            <el-button v-if="trialRunning" type="warning" plain @click="stopTrial">
+              <el-icon><CircleClose /></el-icon> 停止生成
+            </el-button>
+            <span v-if="status.state !== 'ready'" class="trial-hint">模型就绪后可试玩（当前：{{ statusLabel }}）</span>
+          </div>
+          <div v-if="trialOutput" class="trial-output">
+            <div class="trial-output__label"><el-icon><Cpu /></el-icon> 本地模型输出</div>
+            <div class="trial-output__text">{{ trialOutput }}</div>
+            <div v-if="trialStopped" class="trial-check trial-check--stop">
+              <el-icon><WarningFilled /></el-icon>
+              已停止生成，上面的片段<strong>没有经过数字校验</strong>，仅供参考，不要据此下结论
+            </div>
+            <div v-else-if="trialCheck" class="trial-check" :class="trialCheck.ok ? 'trial-check--ok' : 'trial-check--fail'">
+              <el-icon><CircleCheck v-if="trialCheck.ok" /><WarningFilled v-else /></el-icon>
+              数字不变量校验：{{ trialCheck.ok ? 'PASS —— 输出中的每个数字都来自原结论' : `FAIL —— 发现未授权数字：${trialCheck.violated.join('、')}` }}
+            </div>
+          </div>
+        </div>
+      </el-card>
+
+      <!-- ============ 规格卡 ============ -->
+      <el-card shadow="never" class="spec-card">
+        <template #header>
+          <div class="card-header">
+            <span><el-icon><Odometer /></el-icon> 模型规格与能力</span>
+          </div>
+        </template>
+        <div class="spec-grid">
+          <div class="spec-item">
+            <div class="spec-label">当前模型</div>
+            <div class="spec-value">{{ status.info ? status.info.name : '（未加载）' }}</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-label">量化格式</div>
+            <div class="spec-value">Q4_K_M</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-label">上下文</div>
+            <div class="spec-value">{{ currentTier ? currentTier.contextSize + ' tokens' : '—' }}</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-label">加载耗时</div>
+            <!-- 实测首次加载 5–6.5 s（视推理后端而定），且换机差异大 ——
+                 所以这里显示实测值，不写死一个看起来很准的常量。 -->
+            <div class="spec-value">{{ status.info && status.info.loadMs ? (status.info.loadMs / 1000).toFixed(1) + ' s' : '—' }}</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-label">模型体积</div>
+            <div class="spec-value">{{ status.info ? formatSize(status.info.size) : '—' }}</div>
+          </div>
+          <div class="spec-item">
+            <div class="spec-label">运行环境</div>
+            <div class="spec-value">纯本机 CPU，无需显卡或联网</div>
+          </div>
+        </div>
+        <div v-if="status.info && status.info.path" class="spec-path">
+          模型位置：{{ status.info.path }}
+        </div>
+      </el-card>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useAppStore } from '../stores/appStore'
+import {
+  llmAvailable, llmStatus, llmLoad, llmGenerate, llmCancel,
+  llmListModels, llmSwitchModel
+} from '../utils/llmClient'
+import { modelsList, modelsDownload, modelsDelete, modelsOpenDir, onModelsProgress } from '../utils/modelsClient'
+import { buildNarratePrompt, isNarrationEnabled, setNarrationEnabled } from '../utils/ai/narrate'
+import { extractNumbers, normalizeNarrated } from '../utils/ai/narrateValidators'
+
+const store = useAppStore()
+
+const status = ref({ state: 'idle', error: '', info: null })
+const loading = ref(false)
+/** 本地润色开关（与 AI 助手页头部是同一个，localStorage 持久化） */
+const narrationEnabled = ref(true)
+
+// ---------- 模型档位 ----------
+const tiers = ref([])
+/** 下载模型的存放目录（由主进程 models:list 给出；拿不到就不显示） */
+const modelsDir = ref('')
+const currentTierId = ref(null)
+const switching = ref('')
+const downloadState = ref(null)
+let unsubProgress = () => {}
+
+const CAP_LABELS = { narrate: '叙述', diagnose: '诊断', summarize: '摘要', reason: '推演' }
+/**
+ * 已真正接线的能力 —— 只有「叙述」，调用方是 utils/ai/narrate.js。
+ * 其余几个在 ModelRegistry 里声明了但全仓没有调用点，换更大的档位也不会让它们出现。
+ * 角标一视同仁地写着"诊断"，读起来像"这档就能诊断"，与实现不符；预留项加后缀并弱化配色。
+ */
+const ACTIVE_CAPS = new Set(['narrate'])
+function capLabel(c) { return (CAP_LABELS[c] || c) + (ACTIVE_CAPS.has(c) ? '' : '（预留）') }
+
+const currentTier = computed(() => tiers.value.find(t => t.id === currentTierId.value) || null)
+
+/** 是否跑在 Electron 里（有 preload 桥）。浏览器预览下这里是 false —— 用来把
+ *  空档位清单的两种成因分开说：没桥 vs 桥在但引擎没给数据。 */
+const engineReachable = computed(() => llmAvailable())
+
+/**
+ * 档位列表要合并**两个来源**，缺一不可：
+ *   llmListModels（llm:listModels）→ 档位定义 + 本地安装状态，但**不含** available/urls/sha256；
+ *   modelsList   （models:list）   → 下载清单，带 available/urls/sha256/removable。
+ * 只取前者的话，模板里「下载」按钮的 v-if="t.available" 恒为假，未安装档位一律显示
+ * "暂无下载源" —— 多源下载器永远够不着。
+ */
+async function listTiers() {
+  const [r, dist] = await Promise.all([llmListModels(), modelsList()])
+  modelsDir.value = (dist && dist.dirs && dist.dirs.userData) || ''
+  if (r && r.ok) {
+    const distById = new Map((((dist && dist.ok && dist.models) || [])).map(m => [m.id, m]))
+    tiers.value = (r.tiers || []).map((t) => {
+      const d = distById.get(t.id)
+      // 拿不到分发侧信息时**不补默认值**：removable 保持 undefined，
+      // 删除按钮就不出现（宁可少一个按钮，也不给一个点了必然假成功的按钮）。
+      if (!d) return t
+      return {
+        ...t,
+        available: !!d.available,
+        urls: d.urls || [],
+        sha256: d.sha256 || null,
+        version: d.version || null,
+        license: d.license || '',
+        sizeBytes: d.sizeBytes || t.sizeBytes,
+        bundled: !!d.bundled,
+        // 「能不能删」问的是"下载副本在不在"，不是"档位装没装"
+        removable: !!d.removable,
+        downloadedPath: d.downloadedPath || null,
+        bundledPath: d.bundledPath || null
+      }
+    })
+    currentTierId.value = r.current || null
+  } else {
+    tiers.value = []
+    currentTierId.value = null
+  }
+}
+
+/** 打开下载模型的存放目录（路径由主进程给出，渲染层不拼路径） */
+async function openModelsDir() {
+  const r = await modelsOpenDir()
+  if (!r || !r.ok) ElMessage.warning('打开模型目录失败：' + ((r && r.error) || '未知原因'))
+}
+
+function log(action, detail) {
+  store.addLog({ action, detail })
+}
+
+async function switchTo(id) {
+  switching.value = id
+  try {
+    const r = await llmSwitchModel(id)
+    if (r && r.ok) {
+      ElMessage.success('已切换到 ' + ((r.info && r.info.name) || id))
+      log('配置', `切换本地模型档位：${(r.info && r.info.name) || id}`)
+    } else {
+      const err = (r && r.error) || '未知原因'
+      ElMessage.error('切换档位失败：' + err)
+      log('配置', `切换本地模型档位失败：${err}`)
+    }
+  } catch (err) {
+    ElMessage.error('切换档位异常：' + (err && err.message || err))
+  } finally {
+    switching.value = ''
+    await refresh()
+    await listTiers()
+  }
+}
+
+/** 下载云端模型（进度由 models:progress 事件推送） */
+function startDownload(t) {
+  downloadState.value = { id: t.id, pct: 0, received: 0, total: t.sizeBytes || 0, error: '' }
+  modelsDownload(t.id).then(async (r) => {
+    if (r && r.ok) {
+      const verified = r.sha256 ? '《SHA-256 校验通过》' : '（清单未提供校验值，未校验）'
+      ElMessage.success(`${t.displayName || t.name} 下载完成`)
+      log('配置', `下载本地模型完成：${t.displayName || t.name} ${verified}`)
+    } else {
+      const err = (r && r.error) || '下载失败'
+      downloadState.value = { ...downloadState.value, error: err }
+      log('配置', `下载本地模型失败：${t.displayName || t.name} —— ${err}`)
+    }
+    await refresh()
+    await listTiers()
+    downloadState.value = null
+  })
+}
+
+/**
+ * 删除已下载模型（释放空间）
+ *
+ * 三条如实：
+ *   · 删的是**下载副本**，随包只读副本不动（文案里说清楚，别让用户以为把内置模型删了）；
+ *   · 删的如果是当前档位，主进程会先卸载它再删（不卸载必然 EPERM），并自动改指针，
+ *     文案要预告这件事，结果里也要如实转述改到了哪一档；
+ *   · 结果只看 deleted，不看 ok —— 主进程对"没有可删副本"返回 ok:true + deleted:false。
+ */
+async function removeModel(t) {
+  const isCurrent = t.id === currentTierId.value
+  const confirmText = `将删除「${t.displayName || t.name}」的下载副本，释放约 ${formatSize(t.installedSize)} 空间，删除后如需再用要重新下载。`
+    + (isCurrent ? '该档位正在使用中：会先卸载它（立即释放内存），再自动切到其它已安装的档位。' : '')
+    + (t.bundled ? '随程序安装的只读副本不受影响。' : '')
+    + (modelsDir.value ? ` 存放位置：${modelsDir.value}` : '')
+  try {
+    await ElMessageBox.confirm(confirmText, '删除模型', {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  const r = await modelsDelete(t.id)
+  const label = t.displayName || t.name
+  if (r && r.ok && r.deleted) {
+    // 删掉当前档位后引擎会换一个档位（或一个都不剩），这两件事都要说出来，
+    // 否则用户看到的只是"已删除"，不知道叙述层现在用哪个模型。
+    let tail = ''
+    if (r.current === null) tail = '；本地已无可用档位，需重新下载后才能使用本地模型'
+    else if (r.released && r.current) tail = `；已卸载并自动切到「${tierName(r.current)}」`
+    ElMessage.success(`${label} 已删除（释放 ${formatSize(r.freedBytes)}）${tail}`)
+    log('删除', `删除本地模型副本：${label}（释放 ${formatSize(r.freedBytes)}）${tail}`)
+  } else if (r && r.ok && !r.deleted) {
+    ElMessage.warning(`${label}：没有可删除的下载副本`)
+  } else {
+    const err = (r && r.error) || '未知原因'
+    ElMessage.error('删除失败：' + err)
+    log('删除', `删除本地模型失败：${label} —— ${err}`)
+  }
+  await refresh()
+  await listTiers()
+}
+
+/** 档位 id → 界面名（结果文案里说"切到了哪一档"用） */
+function tierName(id) {
+  const t = tiers.value.find(x => x.id === id)
+  return (t && t.displayName) || id
+}
+
+const statusLabel = computed(() => ({
+  ready: '已就绪',
+  loading: '加载中',
+  generating: '生成中',
+  failed: '加载失败',
+  unavailable: '浏览器模式',
+  idle: '待加载'
+}[status.value.state] || status.value.state))
+
+const statusTagType = computed(() => ({
+  ready: 'success',
+  loading: 'primary',
+  generating: 'primary',
+  failed: 'danger',
+  unavailable: 'warning',
+  idle: 'info'
+}[status.value.state] || 'info'))
+
+const statusDesc = computed(() => {
+  const s = status.value.state
+  if (s === 'ready') return '模型已就绪：AI 会把规则引擎算出的结论改写成通顺中文，全程离线，数据不出本机。'
+  if (s === 'loading') return '正在加载本地模型，首次约 4–6 秒（视机器而定），请稍候……'
+  if (s === 'generating') return '模型正在生成中……'
+  if (s === 'failed') return `模型加载失败：${status.value.error || '未知原因'}。可以点右侧「加载模型」重试。`
+  if (s === 'unavailable') return '当前为浏览器模式，没有本地模型引擎；桌面版打开即自动加载。'
+  return '模型待加载：提问时自动加载，也可点右侧「加载模型」立即加载。'
+})
+
+// ---------- 试玩区 ----------
+const trialText = ref('【计算机1班】共 42 人，重点关注 6 人（一级 2 人、二级 4 人），本月谈话 15 人次，逾期任务 3 项，上学期平均得分率 76.4%，及格率 88%。')
+const trialOutput = ref('')
+const trialRunning = ref(false)
+const trialCheck = ref(null)
+const trialStopped = ref(false)
+
+function fillSample() {
+  trialText.value = '【软件工程2班】共 38 人，本月完成谈话 9 人次，出勤率 96%，学业预警中 4 人，就业落实率 71.1%。'
+  trialOutput.value = ''
+  trialCheck.value = null
+  trialStopped.value = false
+}
+
+async function stopTrial() {
+  const ok = await llmCancel()
+  ElMessage[ok ? 'info' : 'warning'](ok ? '已停止生成' : '当前没有正在进行的生成')
+}
+
+async function runTrial() {
+  const text = trialText.value.trim()
+  if (!text) { ElMessage.warning('请先输入一段结论'); return }
+  if (status.value.state !== 'ready') { ElMessage.warning('模型未就绪，请等待加载完成后再试'); return }
+  trialRunning.value = true
+  trialOutput.value = ''
+  trialCheck.value = null
+  trialStopped.value = false
+  try {
+    const r = await llmGenerate(buildNarratePrompt(text), {
+      onChunk: (t) => { trialOutput.value += t }
+    })
+    /**
+     * 用户主动停止：引擎把中断当正常收尾（状态回 ready），返回 { ok:false, aborted:true }。
+     * 这不是故障，不走下面的失败分支报红 —— 已经流出来的片段留着（用户按停止就是想"够了"）。
+     *
+     * 但这里要**明说它没校验过**：数字不变量是这套架构的核心承诺，
+     * 半截句子的校验没有意义，所以只能靠一句话把边界讲清楚，不能默不作声地展示。
+     */
+    if (r.aborted) {
+      trialOutput.value = trialOutput.value.trim()
+      if (!trialOutput.value) {
+        trialStopped.value = false
+        ElMessage.info('已停止生成')
+      } else {
+        trialStopped.value = true
+      }
+      return
+    }
+    if (!r.ok || !r.text || !r.text.trim()) {
+      trialOutput.value = ''
+      ElMessage.error('生成失败：' + (r.error || '模型无输出'))
+      return
+    }
+    trialOutput.value = normalizeNarrated(r.text) || r.text.trim()
+    const src = extractNumbers(text)
+    const gen = extractNumbers(trialOutput.value)
+    const violated = gen.filter(n => !src.includes(n))
+    trialCheck.value = { ok: violated.length === 0, violated }
+    if (violated.length) {
+      log('配置', `本地模型试玩未通过数字校验，发现未授权数字：${violated.join('、')}`)
+    }
+  } catch (err) {
+    trialOutput.value = ''
+    ElMessage.error('生成异常：' + (err && err.message || err))
+  } finally {
+    trialRunning.value = false
+  }
+}
+
+// ---------- 引擎状态 ----------
+function formatSize(bytes) {
+  if (!bytes) return '—'
+  const mb = bytes / 1024 / 1024
+  return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(0)} MB`
+}
+
+async function refresh() {
+  status.value = await llmStatus()
+  narrationEnabled.value = isNarrationEnabled()
+}
+
+async function loadNow() {
+  loading.value = true
+  try {
+    const r = await llmLoad()
+    await refresh()
+    if (r && r.ok) {
+      ElMessage.success('本地模型已加载')
+    } else {
+      const err = (r && r.error) || '未知原因'
+      ElMessage.error('加载失败：' + err)
+      log('配置', `本地模型加载失败：${err}`)
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+function onToggleNarration(val) {
+  setNarrationEnabled(val)
+  ElMessage.info(val ? '已开启本地润色：AI 助手的结论会交给本地模型改写' : '已停用本地润色：AI 助手直接展示内置结论')
+  // 开启时顺手把模型加载起来，省得用户问第一句时还要等
+  if (val && llmAvailable() && status.value.state === 'idle') loadNow()
+}
+
+onMounted(async () => {
+  await refresh()
+  await listTiers()
+  unsubProgress = onModelsProgress((p) => {
+    if (!p || !downloadState.value || p.id !== downloadState.value.id) return
+    downloadState.value = { ...downloadState.value, pct: p.pct || 0, received: p.received || 0, total: p.total || downloadState.value.total }
+  })
+  // 刻意**不**在进页面时自动加载模型：这一页的存在意义是管理模型，
+  // 而在线包首启时一个档位都没装，自动加载会先吃满一次 6 秒的失败加载。
+  // 该加载的地方是提问时（见 utils/ai/narrate.js 的 idle 分支）与上面的开关。
+  //
+  // 不挂 onActivated：路由没有用 KeepAlive（App.vue 是裸 <component :is>），
+  // 每次进来都会重新挂载、走一遍 onMounted，状态自然是最新的。
+})
+
+onBeforeUnmount(() => unsubProgress())
+</script>
+
+<style scoped>
+.model-hub { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-4); }
+
+/* ---------- 顶部状态横幅 ---------- */
+.hero {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md);
+  background: var(--card); border: 1px solid var(--line);
+}
+.hero--ready { border-color: var(--success-ink); background: var(--card); }
+.hero--failed { border-color: var(--danger-line); background: var(--danger-soft); }
+.hero--loading, .hero--generating { border-color: var(--accent-line); background: var(--accent-soft); }
+.hero--unavailable { border-color: var(--warn-line); background: var(--warn-soft); }
+
+.hero__title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-h3); font-weight: var(--weight-sb); color: var(--text-1); }
+.hero__sub { margin-top: var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); line-height: 1.6; }
+.hero__badges { display: flex; gap: var(--sp-4); margin-top: var(--sp-3); flex-wrap: wrap; }
+.hero__badges span { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); }
+.hero__actions { display: flex; align-items: center; gap: var(--sp-2); flex-shrink: 0; }
+
+/* ---------- 卡片通用 ---------- */
+.card-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.card-header > span { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--weight-md); color: var(--text-1); }
+
+/* ---------- 链路图 ---------- */
+.pipeline { display: flex; align-items: stretch; gap: var(--sp-2); }
+.pipe-step { flex: 1; padding: var(--sp-3); border-radius: var(--r-sm); background: var(--card-2); border: 1px solid var(--line); }
+.pipe-step--hot { border-color: var(--accent-line); background: var(--accent-soft); }
+.pipe-step__head { display: flex; align-items: center; gap: var(--sp-2); }
+.pipe-icon { width: 26px; height: 26px; border-radius: var(--r-xs); display: flex; align-items: center; justify-content: center; color: #fff; }
+.pipe-icon--1 { background: var(--info); }
+.pipe-icon--2 { background: var(--accent); }
+.pipe-title { font-size: var(--fs-body); font-weight: var(--weight-md); color: var(--text-1); }
+.pipe-desc { margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--text-3); line-height: 1.6; }
+.pipe-arrow { display: flex; align-items: center; color: var(--text-mute); font-size: var(--fs-h3); }
+.pipe-note { display: flex; align-items: flex-start; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--bg-sunken); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.7; }
+
+/* ---------- 档位 ---------- */
+.tier-hint { font-size: var(--fs-xs); color: var(--text-3); }
+.tier-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--sp-3); }
+.tier-item { padding: var(--sp-3); border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: var(--sp-2); }
+.tier-item--current { border-color: var(--accent-line); background: var(--accent-soft); }
+.tier-grid--empty { grid-template-columns: 1fr; }
+.tier-empty {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-4); border-radius: var(--r-sm); border: 1px dashed var(--line);
+  background: var(--bg-sunken); font-size: var(--fs-xs); color: var(--text-3); line-height: 1.6;
+}
+.tier-top { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.tier-name { font-size: var(--fs-body); font-weight: var(--weight-sb); color: var(--text-1); }
+.tier-desc { font-size: var(--fs-xs); color: var(--text-3); }
+.tier-meta { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.tm { font-size: var(--fs-2xs); color: var(--text-3); padding: 2px var(--sp-1); border-radius: var(--r-xs); background: var(--card-2); }
+.tm.cap { background: var(--accent-soft); color: var(--accent-active); }
+.tm.cap--reserved { background: var(--bg-sunken); color: var(--text-mute); }
+.tier-dl { display: flex; flex-direction: column; gap: var(--sp-1); }
+.tier-dl__row { display: flex; align-items: center; gap: var(--sp-2); }
+.tier-dl__pct { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tier-dl__meta { font-size: var(--fs-2xs); color: var(--text-3); }
+.tier-dl__err { color: var(--danger-ink); margin-left: var(--sp-2); }
+.tier-actions { display: flex; align-items: center; gap: var(--sp-2); margin-top: auto; flex-wrap: wrap; }
+.tier-current-tip, .tier-readonly, .tier-pending { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); }
+.tier-readonly__help { cursor: help; color: var(--text-mute); }
+.tier-dirs { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-3); flex-wrap: wrap; }
+.tier-dirs__path { font-family: var(--font-mono); color: var(--text-2); word-break: break-all; }
+.tier-dir-note { margin-top: var(--sp-2); font-size: var(--fs-2xs); color: var(--text-mute); line-height: 1.7; }
+
+/* ---------- 试玩 + 规格 ---------- */
+.hub-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: var(--sp-4); align-items: start; }
+@media (max-width: 980px) { .hub-grid, .pipeline { grid-template-columns: 1fr; flex-direction: column; } }
+.trial-body { display: flex; flex-direction: column; gap: var(--sp-3); }
+.trial-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.trial-hint { font-size: var(--fs-xs); color: var(--text-3); }
+.trial-output { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--card-2); }
+.trial-output__label { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); }
+.trial-output__text { font-size: var(--fs-body); color: var(--text-1); line-height: 1.7; white-space: pre-wrap; }
+.trial-check { display: flex; align-items: flex-start; gap: var(--sp-1); font-size: var(--fs-xs); line-height: 1.6; }
+.trial-check--ok { color: var(--success-ink); }
+.trial-check--fail, .trial-check--stop { color: var(--warn-ink); }
+
+.spec-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); }
+.spec-item { display: flex; flex-direction: column; gap: var(--sp-1); }
+.spec-label { font-size: var(--fs-2xs); color: var(--text-3); }
+.spec-value { font-size: var(--fs-sm); color: var(--text-1); word-break: break-all; }
+.spec-path { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-2xs); color: var(--text-mute); font-family: var(--font-mono); word-break: break-all; }
+</style>

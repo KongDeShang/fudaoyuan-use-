@@ -42,6 +42,7 @@ import './domains/settings/domain'
 import './domains/ai/domain'
 import './domains/backup/domain'
 import './domains/logs/domain'
+import './domains/models/domain'
 
 import App from './App.vue'
 import router from './router'

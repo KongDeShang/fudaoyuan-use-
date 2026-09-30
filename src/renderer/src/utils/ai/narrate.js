@@ -13,7 +13,7 @@
  * 与徐工原版的差异：**删掉了 persona 维度**。本项目不带人设（只做中立润色），
  * 于是 persona 从 prompt 与缓存键里一并消失 —— prompt 少一个分支，缓存少一个维度。
  */
-import { llmAvailable, llmStatus, llmGenerate } from '../llmClient'
+import { llmAvailable, llmStatus, llmGenerate, llmLoad } from '../llmClient'
 import { verifyNumbersSubset, verifyNarrationShape, normalizeNarrated } from './narrateValidators'
 
 /** HTML 转纯文本（去掉标签与空白压缩），供 prompt 使用 */
@@ -122,7 +122,25 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
 
   const st = await llmStatus()
   if (st.state !== 'ready' && st.state !== 'generating') {
-    return { mode: 'fallback', reason: st.state || 'unknown', error: st.error }
+    /**
+     * 引擎是**懒加载**的：主进程只在 llm:load / llm:generate 里 ensureLoaded()，
+     * 全项目没有任何地方在启动时加载它（原先只有 EDU_LLM_VERIFY 自检钩子会碰）。
+     * 所以state 恒为 idle —— 原来这里直接回退，且 narrateFallbackLabel('idle')
+     * 返回空串，界面上就是"润色层从没运行过"且一个字都不提示。这一脚必须补在这里：
+     * 放在调用方（Ai.vue / ModelHub）会漏掉将来任何一个新调用方。
+     *
+     * 只对 idle 自动加载，**不**对 failed 重试：ensureLoaded 会把 failed 重置成
+     * idle 再重来，于是每一句提问都要先吃一次失败的 6 秒加载。加载失败是有粘性的，
+     * 该由「本地模型」页的「重新加载」明确触发，不该由提问触发。
+     */
+    if (st.state === 'idle') {
+      const load = await llmLoad()
+      if (!load || !load.ok) {
+        return { mode: 'fallback', reason: 'load-failed', error: (load && load.error) || st.error }
+      }
+    } else {
+      return { mode: 'fallback', reason: st.state || 'unknown', error: st.error }
+    }
   }
 
   const plain = String(text || '').trim().slice(0, maxChars)
@@ -154,12 +172,22 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
   return { mode: 'local', text: out }
 }
 
-/** 回退原因的界面文案。界面只说"这次没润色，用的是内置结论"，不解释模型细节。 */
+/**
+ * 回退原因的界面文案。界面只说"这次没润色，用的是内置结论"，不解释模型细节。
+ *
+ * 返回空串表示**不必提示**：`browser` 是网页预览环境（本来就没有模型，
+ * 用户在浏览器里跑 dev 时不需要每句话都被提醒一次），`empty-*` 是没什么可润色的。
+ * 反过来 `failed` / `load-failed` / `idle` 必须说 —— 那是"本该有润色却没有"，
+ * 沉默才是真正会消耗信任的那种失败。
+ */
 export function narrateFallbackLabel(reason) {
   if (reason === 'narration-off') return '已关闭本地润色'
   if (reason === 'browser') return ''
   if (reason === 'number-mismatch') return '本地润色未通过数字校验，已改用内置结论'
   if (String(reason || '').startsWith('shape-')) return '本地润色未通过内容校验，已改用内置结论'
+  if (reason === 'failed') return '本地模型未能加载，已改用内置结论'
+  if (reason === 'load-failed') return '本地模型加载失败，已改用内置结论'
+  if (reason === 'idle') return '本地模型尚未加载，已改用内置结论'
   if (reason === 'empty-output' || reason === 'empty-conclusion') return ''
   return ''
 }
