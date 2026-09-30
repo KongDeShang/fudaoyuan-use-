@@ -1,0 +1,211 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// element-plus 在 node 环境下没有 DOM，这里只关心调用，不关心弹窗本身
+vi.mock('element-plus', () => ({
+  ElMessage: { success: vi.fn(), error: vi.fn() },
+  ElMessageBox: { confirm: vi.fn() }
+}))
+
+const { ElMessage, ElMessageBox } = await import('element-plus')
+const { useCrud } = await import('../src/renderer/src/utils/useCrud.js')
+
+function makeStore(collection, initial = []) {
+  const store = {
+    [collection]: initial.map(r => ({ ...r })),
+    markDirty: vi.fn()
+  }
+  return store
+}
+
+/** 手动挂一个假的 EditorModal，用来观察 open() 是否被调用 */
+function attachEditor(crud) {
+  crud.editorRef.value = { open: vi.fn() }
+  return crud.editorRef.value
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  ElMessageBox.confirm.mockResolvedValue('confirm')
+})
+
+describe('useCrud —— 标准型（写 updatedAt、提示语按业务命名）', () => {
+  const DEFAULTS = { studentName: '', type: '警告', reason: '', status: '生效中' }
+  const setup = (initial = []) => {
+    const store = makeStore('discipline', initial)
+    const crud = useCrud(store, {
+      collection: 'discipline',
+      idPrefix: 'disc',
+      touch: true,
+      messages: { added: '处分已添加', updated: '处分已更新' },
+      defaults: DEFAULTS,
+      confirmText: () => '确定删除此处分记录吗？'
+    })
+    return { store, crud }
+  }
+
+  it('openAdd 清空表单并唤起弹窗', () => {
+    const { crud } = setup()
+    const editor = attachEditor(crud)
+    crud.formData.studentName = '脏数据'
+    crud.openAdd()
+    expect(crud.formData.studentName).toBe('')
+    expect(crud.formData.type).toBe('警告')
+    expect(crud.editingId.value).toBeNull()
+    expect(editor.open).toHaveBeenCalledTimes(1)
+  })
+
+  it('新增：补 id 与 createdAt，并标脏', () => {
+    const { store, crud } = setup()
+    crud.onSubmit({ studentName: '王强', type: '记过', reason: '旷课', status: '生效中' })
+    expect(store.discipline).toHaveLength(1)
+    const rec = store.discipline[0]
+    expect(rec.id).toMatch(/^disc_/)
+    expect(rec.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(rec.studentName).toBe('王强')
+    expect(rec).not.toHaveProperty('updatedAt')
+    expect(store.markDirty).toHaveBeenCalledWith('discipline')
+    expect(ElMessage.success).toHaveBeenCalledWith('处分已添加')
+  })
+
+  it('编辑：原地更新并写 updatedAt', () => {
+    const { store, crud } = setup([{ id: 'disc_1', studentName: '王强', type: '警告' }])
+    crud.openEdit(store.discipline[0])
+    expect(crud.editingId.value).toBe('disc_1')
+    expect(crud.formData.studentName).toBe('王强')
+
+    crud.onSubmit({ studentName: '王强', type: '记大过', reason: '', status: '生效中' })
+    expect(store.discipline).toHaveLength(1)
+    expect(store.discipline[0].type).toBe('记大过')
+    expect(store.discipline[0].updatedAt).toBeTruthy()
+    expect(ElMessage.success).toHaveBeenCalledWith('处分已更新')
+  })
+
+  it('编辑不存在 id 时不抛错也不新增', () => {
+    const { store, crud } = setup()
+    crud.editingId.value = 'disc_missing'
+    crud.onSubmit({ studentName: 'x' })
+    expect(store.discipline).toHaveLength(0)
+  })
+
+  it('删除：确认后移除，取消则不动', async () => {
+    const { store, crud } = setup([{ id: 'disc_1' }, { id: 'disc_2' }])
+    await crud.confirmDelete(store.discipline[0])
+    expect(store.discipline.map(r => r.id)).toEqual(['disc_2'])
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith('确定删除此处分记录吗？', '确认删除',
+      expect.objectContaining({ type: 'warning' }))
+
+    ElMessageBox.confirm.mockRejectedValueOnce('cancel')
+    ElMessage.success.mockClear()   // 清掉上一次成功删除留下的调用，否则断言会误判
+    await crud.confirmDelete(store.discipline[0])
+    expect(store.discipline).toHaveLength(1)   // 取消后仍在
+    expect(ElMessage.success).not.toHaveBeenCalled()
+    expect(store.markDirty).toHaveBeenCalledTimes(1)   // 只有成功那次标脏
+  })
+
+  it('默认 pick 只取 defaults 里声明过的键，不把整条记录灌进表单', () => {
+    const { store, crud } = setup()
+    crud.openEdit({ id: 'disc_9', studentName: '李娜', type: '警告', 内部字段: '不该出现在表单' })
+    expect(crud.formData.studentName).toBe('李娜')
+    expect(crud.formData).not.toHaveProperty('内部字段')
+  })
+})
+
+describe('useCrud —— 紧凑型（不写 updatedAt，通用提示语）', () => {
+  it('编辑时不产生 updatedAt', () => {
+    const store = makeStore('focus', [{ id: 'focus_1', studentName: '张伟' }])
+    const crud = useCrud(store, {
+      collection: 'focus',
+      idPrefix: 'focus',
+      defaults: { studentName: '', category: '心理', level: 'L2' }
+    })
+    crud.openEdit(store.focus[0])
+    crud.onSubmit({ studentName: '张伟', category: '心理', level: 'L1' })
+    expect(store.focus[0].updatedAt).toBeUndefined()
+    expect(store.focus[0].level).toBe('L1')
+    expect(ElMessage.success).toHaveBeenCalledWith('已更新')
+  })
+
+  it('无 confirmText 时用默认文案', async () => {
+    const store = makeStore('focus', [{ id: 'focus_1' }])
+    const crud = useCrud(store, { collection: 'focus', idPrefix: 'focus', defaults: { a: '' } })
+    await crud.confirmDelete(store.focus[0])
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith('确定删除吗？', '确认删除',
+      expect.objectContaining({ type: 'warning' }))
+  })
+
+  it('defaults 传函数时每次新增都重新求值（日期不会陈旧）', () => {
+    let n = 0
+    const store = makeStore('dorm', [])
+    const crud = useCrud(store, {
+      collection: 'dorm',
+      idPrefix: 'dorm',
+      // 组合式函数初始化时也会求值一次，所以只断言「每次都拿到新的」，
+      // 不写死具体数值
+      defaults: () => ({ building: '', seq: ++n })
+    })
+    crud.openAdd()
+    const first = crud.formData.seq
+    crud.openAdd()
+    expect(crud.formData.seq).toBeGreaterThan(first)
+  })
+
+  it('defaults 传对象时不会被 openAdd 改坏（只读副本）', () => {
+    const DEFAULTS = { building: '', score: 80 }
+    const store = makeStore('dorm', [])
+    const crud = useCrud(store, { collection: 'dorm', idPrefix: 'dorm', defaults: DEFAULTS })
+    crud.formData.building = '1号楼'
+    crud.openAdd()
+    expect(crud.formData.building).toBe('')
+    expect(DEFAULTS.building).toBe('')   // 原对象未被污染
+    expect(DEFAULTS.score).toBe(80)
+  })
+})
+
+describe('useCrud —— 特殊型（学生档案：下划线兼容 + normalize + 带名字的确认文案）', () => {
+  const pick = (s) => ({
+    studentNo: s.studentNo || '',
+    name: s.name || '',
+    homeAddr: s.homeAddr || s.home_addr || '',
+    dormRoom: s.dormRoom || s.dorm_room || ''
+  })
+  const setup = () => {
+    const store = makeStore('students', [])
+    const crud = useCrud(store, {
+      collection: 'students',
+      idPrefix: 'stu',
+      touch: true,
+      defaults: { studentNo: '', name: '', homeAddr: '', dormRoom: '' },
+      pick,
+      mapCreate: (draft) => ({ ...draft, normalized: true }),
+      confirmText: (s) => `确定删除学生「${s.name}」吗？相关谈话、考勤等记录不会删除。`,
+      confirmOptions: { confirmButtonText: '删除', cancelButtonText: '取消' }
+    })
+    return { store, crud }
+  }
+
+  it('pick 能读旧的下划线字段名', () => {
+    const { crud } = setup()
+    crud.openEdit({ id: 'stu_1', name: '张伟', home_addr: '石家庄', dorm_room: '412' })
+    expect(crud.formData.homeAddr).toBe('石家庄')
+    expect(crud.formData.dormRoom).toBe('412')
+  })
+
+  it('mapCreate 接住 normalize，且不额外塞 createdAt', () => {
+    const { store, crud } = setup()
+    crud.onSubmit({ name: '李娜' })
+    expect(store.students[0].normalized).toBe(true)
+    expect(store.students[0].createdAt).toBeUndefined()
+    expect(store.students[0].id).toMatch(/^stu_/)
+  })
+
+  it('确认文案带学生姓名，按钮文案透传', async () => {
+    const { store, crud } = setup()
+    await crud.confirmDelete({ id: 'stu_1', name: '张伟' })
+    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
+      '确定删除学生「张伟」吗？相关谈话、考勤等记录不会删除。',
+      '确认删除',
+      expect.objectContaining({ type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
+    )
+    expect(store.students).toHaveLength(0)
+  })
+})

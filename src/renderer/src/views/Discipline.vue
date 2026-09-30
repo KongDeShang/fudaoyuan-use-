@@ -36,22 +36,15 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { uid, today } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
-const editorRef = ref(null)
-const editingId = ref(null)
-
-const formData = reactive({
-  studentName: '', type: '警告', date: '', reason: '', description: '', measures: '', status: '生效中', notes: ''
-})
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
@@ -64,39 +57,18 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
+const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'discipline',
+  idPrefix: 'disc',
+  touch: true,
+  messages: { added: '处分已添加', updated: '处分已更新' },
+  defaults: {
+    studentName: '', type: '警告', date: '', reason: '', description: '', measures: '', status: '生效中', notes: ''
+  },
+  confirmText: () => '确定删除此处分记录吗？'
+})
+
 const sortedRecords = computed(() => [...store.discipline].sort((a, b) => String(b.date).localeCompare(String(a.date))))
-
-function openAdd() {
-  editingId.value = null
-  Object.assign(formData, { studentName: '', type: '警告', date: '', reason: '', description: '', measures: '', status: '生效中', notes: '' })
-  editorRef.value?.open()
-}
-
-function openEdit(record) {
-  editingId.value = record.id
-  Object.assign(formData, { studentName: record.studentName, type: record.type, date: record.date, reason: record.reason, description: record.description, measures: record.measures, status: record.status, notes: record.notes })
-  editorRef.value?.open()
-}
-
-function onSubmit(data) {
-  if (editingId.value) {
-    const idx = store.discipline.findIndex(r => r.id === editingId.value)
-    if (idx >= 0) Object.assign(store.discipline[idx], data, { updatedAt: new Date().toISOString() })
-    ElMessage.success('处分已更新')
-  } else {
-    store.discipline.push({ ...data, id: uid('disc'), createdAt: today() })
-    ElMessage.success('处分已添加')
-  }
-  store.markDirty('discipline')
-}
-
-async function confirmDelete(record) {
-  try {
-    await ElMessageBox.confirm('确定删除此处分记录吗？', '确认删除', { type: 'warning' })
-    const idx = store.discipline.findIndex(r => r.id === record.id)
-    if (idx >= 0) { store.discipline.splice(idx, 1); store.markDirty('discipline'); ElMessage.success('已删除') }
-  } catch (_) {}
-}
 </script>
 
 <style scoped>
