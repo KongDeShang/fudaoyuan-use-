@@ -9,35 +9,11 @@ import { readFileSync } from 'fs'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 
-const SQLJS_WASM = resolve(projectRoot, 'node_modules/sql.js/dist/sql-wasm.wasm')
-
 const pkg = JSON.parse(readFileSync(resolve(projectRoot, 'package.json'), 'utf-8'))
-
-function sqlJsWasm() {
-  return {
-    name: 'sqljs-wasm',
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        if (!req.url || !req.url.startsWith('/sql-wasm.wasm')) return next()
-        res.setHeader('Content-Type', 'application/wasm')
-        res.setHeader('Cache-Control', 'no-cache')
-        res.end(readFileSync(SQLJS_WASM))
-      })
-    },
-    generateBundle() {
-      this.emitFile({
-        type: 'asset',
-        fileName: 'assets/sql-wasm.wasm',
-        source: readFileSync(SQLJS_WASM)
-      })
-    }
-  }
-}
 
 export default defineConfig({
   plugins: [
     vue(),
-    sqlJsWasm(),
     AutoImport({
       resolvers: [ElementPlusResolver({ importStyle: false })]
     }),
@@ -48,7 +24,6 @@ export default defineConfig({
   root: 'src/renderer',
   base: './',
   define: {
-    __SQLJS_WASM_URL__: JSON.stringify('./sql-wasm.wasm'),
     __APP_VERSION__: JSON.stringify(pkg.version)
   },
   build: {
@@ -62,7 +37,6 @@ export default defineConfig({
           if (!rest) return
           if (/^(@vue|vue-router|pinia|vue)\//.test(rest)) return 'vendor-vue'
           if (/^(@element-plus|element-plus)\//.test(rest)) return 'vendor-element'
-          if (/^sql\.js\//.test(rest)) return 'vendor-sqljs'
           if (/^(echarts|vue-echarts|zrender)\//.test(rest)) return 'vendor-echarts'
           if (/^mammoth\//.test(rest)) return 'vendor-mammoth'
           if (/^pdfjs-dist\//.test(rest)) return 'vendor-pdfjs'

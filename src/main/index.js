@@ -32,12 +32,6 @@ const CSP_DEV = [
   "form-action 'none'"
 ].join('; ')
 
-const DB_FILE_NAME = 'edu-workbench.db'
-
-function dbPath() {
-  return path.join(app.getPath('userData'), DB_FILE_NAME)
-}
-
 // 本地日期（YYYY-MM-DD）。toISOString() 走 UTC，东八区 00:00–08:00 会算成前一天。
 function todayStr() {
   const d = new Date()
@@ -54,45 +48,6 @@ function registerIpc() {
       : url.startsWith('http://localhost:5173')
     if (!ok) throw new Error('拒绝来自不可信来源的 IPC 调用')
   }
-
-  // 数据库读写
-  ipcMain.handle('db:read', async (event) => {
-    assertTrusted(event)
-    const file = dbPath()
-    if (!fs.existsSync(file)) return null
-    const buffer = await fs.promises.readFile(file)
-    return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
-  })
-
-  ipcMain.handle('db:write', async (event, arrayBuffer) => {
-    assertTrusted(event)
-    const file = dbPath()
-    const tmp = `${file}.tmp`
-    try {
-      const buffer = Buffer.from(arrayBuffer)
-      await fs.promises.writeFile(tmp, buffer)
-      await fs.promises.rename(tmp, file)
-      return { ok: true }
-    } catch (error) {
-      try { await fs.promises.unlink(tmp) } catch (_) {}
-      throw error
-    }
-  })
-
-  ipcMain.handle('db:clear', async (event) => {
-    assertTrusted(event)
-    const file = dbPath()
-    if (fs.existsSync(file)) await fs.promises.unlink(file)
-    return { ok: true }
-  })
-
-  ipcMain.handle('db:info', async (event) => {
-    assertTrusted(event)
-    const file = dbPath()
-    if (!fs.existsSync(file)) return { exists: false }
-    const stat = await fs.promises.stat(file)
-    return { exists: true, size: stat.size, mtime: stat.mtime.toISOString() }
-  })
 
   // 应用信息
   ipcMain.handle('app:version', (event) => {
@@ -115,16 +70,6 @@ function registerIpc() {
       throw new Error('路径越界')
     }
     await shell.openPath(target)
-  })
-
-  ipcMain.handle('app:readWasm', async (event) => {
-    assertTrusted(event)
-    const wasmPath = app.isPackaged
-      ? path.join(process.resourcesPath, 'dist', 'assets', 'sql-wasm.wasm')
-      : path.join(__dirname, '..', '..', 'dist', 'assets', 'sql-wasm.wasm')
-    if (!fs.existsSync(wasmPath)) return null
-    const buffer = await fs.promises.readFile(wasmPath)
-    return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
   })
 
   ipcMain.handle('app:factoryReset', async (event) => {

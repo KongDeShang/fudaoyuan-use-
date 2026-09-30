@@ -8,20 +8,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
   isElectron: true,
 
-  // 本地数据库文件读写
-  db: {
-    read: () => ipcRenderer.invoke('db:read'),
-    write: (arrayBuffer) => ipcRenderer.invoke('db:write', arrayBuffer),
-    clear: () => ipcRenderer.invoke('db:clear'),
-    info: () => ipcRenderer.invoke('db:info')
-  },
-
   // 应用信息
   app: {
     version: () => ipcRenderer.invoke('app:version'),
     userDataPath: () => ipcRenderer.invoke('app:userDataPath'),
     openPath: (p) => ipcRenderer.invoke('app:openPath', p),
-    readWasm: () => ipcRenderer.invoke('app:readWasm'),
     factoryReset: () => ipcRenderer.invoke('app:factoryReset')
   },
 

@@ -17,40 +17,6 @@ export function getPlatform() {
   return window.electronAPI?.platform || 'web'
 }
 
-// ===== 数据库操作 =====
-
-/**
- * 读取数据库文件（Electron SQLite）
- */
-export async function readDbFile() {
-  if (!window.electronAPI?.db?.read) return null
-  return await window.electronAPI.db.read()
-}
-
-/**
- * 写入数据库文件
- */
-export async function writeDbFile(arrayBuffer) {
-  if (!window.electronAPI?.db?.write) return { ok: false, error: '非 Electron 环境' }
-  return await window.electronAPI.db.write(arrayBuffer)
-}
-
-/**
- * 清除数据库文件
- */
-export async function clearDbFile() {
-  if (!window.electronAPI?.db?.clear) return { ok: false, error: '非 Electron 环境' }
-  return await window.electronAPI.db.clear()
-}
-
-/**
- * 获取数据库文件信息
- */
-export async function getDbInfo() {
-  if (!window.electronAPI?.db?.info) return { exists: false }
-  return await window.electronAPI.db.info()
-}
-
 // ===== 应用操作 =====
 
 /**

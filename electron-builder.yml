@@ -13,11 +13,10 @@ files:
   - package.json
 
 asar: true
+# 无需 asarUnpack：渲染层全部产物已被 Vite 打进 dist/**，
+# 主进程只依赖 electron 内置模块，没有需要保持文件形态的原生二进制。
 asarUnpack:
-  - node_modules/node-llama-cpp/**/*
-  - node_modules/@node-llama-cpp/**/*
   - node_modules/**/*.node
-  - "**/*.wasm"
 
 win:
   icon: build/icon.ico

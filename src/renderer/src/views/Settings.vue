@@ -252,14 +252,10 @@ async function factoryReset() {
       cancelButtonText: '取消'
     })
 
-    // Electron 桌面端：通过 IPC 清除用户数据
+    // Electron 桌面端：通过 IPC 清除用户数据目录下的文件
     if (isElectronMode) {
       try {
         await window.electronAPI.app.factoryReset()
-      } catch (_) {}
-      // 同时清除数据库文件
-      try {
-        await window.electronAPI.db.clear()
       } catch (_) {}
     }
 
