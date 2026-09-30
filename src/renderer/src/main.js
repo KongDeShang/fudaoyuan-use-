@@ -45,8 +45,25 @@ import './domains/logs/domain'
 
 import App from './App.vue'
 import router from './router'
+import * as ElementPlusIcons from '@element-plus/icons-vue'
 
 const app = createApp(App)
+
+// 图标组件必须显式全局注册。
+//
+// vite.config 里的 unplugin-vue-components 只配了 ElementPlusResolver，而它
+// **只解析 `El` 开头的名字**（resolver 里有 /^El[A-Z]/ 的判断），
+// <Search />、<Fold />、<Brush /> 这些裸图标名一个都解析不了。生产构建里 Vue
+// 不报"Failed to resolve component"，而是把未知标签原样渲染成空元素——于是
+// 侧边栏 30 个导航项的图标、顶栏两个按钮、各处 <el-icon><Plus /></el-icon>
+// 全是空的。lint 绿、build 绿、逐像素对比也看不出来（前后一样空）。
+//
+// 注册全部 293 个而不是只注册用到的那批：域名菜单用
+// `<component :is="item.icon">` 按**字符串**取图标（27 个名字，散在 30 个
+// domain.js 里），白名单漏一个就是同一个 bug 静默复发。
+for (const [name, icon] of Object.entries(ElementPlusIcons)) {
+  app.component(name, icon)
+}
 
 app.use(createPinia())
 app.use(router)
