@@ -105,7 +105,7 @@ const compFormFields = [
 ]
 
 const awardFormFields = [
-  { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
+  { key: 'studentName', label: '学生', type: 'student' },
   { key: 'compName', label: '赛事', type: 'input', placeholder: '赛事名称' },
   { key: 'award', label: '奖项', type: 'select', options: ['特等奖', '一等奖', '二等奖', '三等奖', '优秀奖'] },
   { key: 'date', label: '获奖日期', type: 'date' },

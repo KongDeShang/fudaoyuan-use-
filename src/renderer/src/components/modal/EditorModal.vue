@@ -40,6 +40,28 @@
           show-word-limit
         />
 
+        <!-- 学生：从花名册里搜，也允许手输（转专业、新生还没建档的情况） -->
+        <el-select
+          v-else-if="field.type === 'student'"
+          v-model="formData[field.key]"
+          :placeholder="field.placeholder || '选择或输入学生姓名'"
+          filterable
+          allow-create
+          default-first-option
+          clearable
+          style="width: 100%"
+        >
+          <el-option
+            v-for="s in studentOptions"
+            :key="s.id || s.name"
+            :label="s.name"
+            :value="s.name"
+          >
+            <span>{{ s.name }}</span>
+            <span class="student-option__meta">{{ [s.studentNo, s.class].filter(Boolean).join(' · ') }}</span>
+          </el-option>
+        </el-select>
+
         <!-- 下拉选择 -->
         <el-select
           v-else-if="field.type === 'select'"
@@ -107,6 +129,21 @@
 
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
+import { useAppStore } from '../../stores/appStore'
+
+const store = useAppStore()
+
+// 同名只留一条，按姓名排序；空名字的跳过
+const studentOptions = computed(() => {
+  const seen = new Set()
+  const out = []
+  for (const s of store.students || []) {
+    if (!s.name || seen.has(s.name)) continue
+    seen.add(s.name)
+    out.push(s)
+  }
+  return out.sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh'))
+})
 
 const props = defineProps({
   title: { type: String, default: '编辑' },
@@ -130,7 +167,8 @@ const computedRules = computed(() => {
   const auto = {}
   for (const f of props.fields) {
     if (f.required) {
-      auto[f.key] = [{ required: true, message: `请填写${f.label}`, trigger: f.type === 'select' ? 'change' : 'blur' }]
+      const isChoice = f.type === 'select' || f.type === 'student' || f.type === 'date'
+      auto[f.key] = [{ required: true, message: `请填写${f.label}`, trigger: isChoice ? 'change' : 'blur' }]
     }
   }
   return { ...auto, ...props.rules }
@@ -170,3 +208,12 @@ function onClose() {
 
 defineExpose({ open, close })
 </script>
+
+<style scoped>
+.student-option__meta {
+  float: right;
+  margin-left: 12px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+</style>

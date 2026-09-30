@@ -67,7 +67,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
+  { key: 'studentName', label: '学生', type: 'student' },
   { key: 'type', label: '类型', type: 'select', options: ['认定', '助学金', '勤工俭学', '困难补助', '学费减免', '贷款'] },
   { key: 'level', label: '等级', type: 'select', options: ['特别困难', '困难', '一般困难'] },
   { key: 'amount', label: '金额', type: 'number' },

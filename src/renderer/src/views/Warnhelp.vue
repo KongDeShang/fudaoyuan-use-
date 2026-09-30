@@ -82,7 +82,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
+  { key: 'studentName', label: '学生', type: 'student' },
   { key: 'warnType', label: '预警类型', type: 'select', options: ['成绩预警', '学分预警', '出勤预警', '毕业预警'] },
   { key: 'course', label: '关联课程', type: 'input', placeholder: '课程名称' },
   { key: 'level', label: '预警等级', type: 'select', options: ['黄色', '橙色', '红色'] },

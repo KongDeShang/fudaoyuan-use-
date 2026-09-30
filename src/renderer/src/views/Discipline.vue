@@ -47,7 +47,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
+  { key: 'studentName', label: '学生', type: 'student' },
   { key: 'type', label: '处分类型', type: 'select', options: ['警告', '严重警告', '记过', '记大过', '留校察看', '开除学籍'] },
   { key: 'date', label: '处分日期', type: 'date' },
   { key: 'reason', label: '原因', type: 'input', placeholder: '违纪原因' },

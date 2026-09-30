@@ -67,7 +67,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   defaults: () => ({ studentName: '', stage: '入党申请', date: today(), note: '', notes: '' })
 })
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
+  { key: 'studentName', label: '学生', type: 'student' },
   { key: 'stage', label: '阶段', type: 'select', options: stages },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'note', label: '说明', type: 'textarea', rows: 2 },

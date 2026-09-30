@@ -135,7 +135,7 @@ const formData = reactive({
 
 const formFields = [
   { key: 'date', label: '日期', type: 'date' },
-  { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名', required: true },
+  { key: 'studentName', label: '学生', type: 'student', required: true },
   { key: 'way', label: '方式', type: 'select', options: TALK_WAYS },
   { key: 'topic', label: '主题', type: 'input', placeholder: '谈话主题' },
   { key: 'content', label: '内容', type: 'textarea', rows: 3, placeholder: '谈话内容' },

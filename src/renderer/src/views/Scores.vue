@@ -101,7 +101,7 @@ const {
 })
 
 const scoreFormFields = [
-  { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
+  { key: 'studentName', label: '学生', type: 'student' },
   { key: 'examName', label: '考试', type: 'input', placeholder: '考试名称' },
   { key: 'subject', label: '科目', type: 'input', placeholder: '科目名称' },
   { key: 'score', label: '分数', type: 'number' },

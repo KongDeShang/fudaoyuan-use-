@@ -73,7 +73,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   defaults: { studentName: '', category: '心理', level: 'L2', reason: '', measures: '', notes: '' }
 })
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'input', placeholder: '学生姓名' },
+  { key: 'studentName', label: '学生', type: 'student' },
   { key: 'category', label: '关注类别', type: 'select', options: ['心理', '学业', '经济', '身体', '行为', '情感', '安全'] },
   { key: 'level', label: '关注级别', type: 'select', options: [{ label: 'L1 (最高)', value: 'L1' }, { label: 'L2', value: 'L2' }, { label: 'L3', value: 'L3' }] },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2, placeholder: '关注原因' },
