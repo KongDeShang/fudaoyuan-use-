@@ -2,6 +2,7 @@
  * Electron 桥接层
  * 封装所有 Electron IPC 调用，浏览器环境下优雅降级
  */
+import { APP_VERSION } from './version'
 
 /**
  * 是否运行在 Electron 桌面端
@@ -23,7 +24,7 @@ export function getPlatform() {
  * 获取应用版本
  */
 export async function getAppVersion() {
-  if (!window.electronAPI?.app?.version) return __APP_VERSION__ || '1.0.0'
+  if (!window.electronAPI?.app?.version) return APP_VERSION
   return await window.electronAPI.app.version()
 }
 
@@ -59,9 +60,9 @@ export async function factoryResetElectron() {
 /**
  * 导出备份（Electron 原生文件对话框）
  */
-export async function exportBackupNative(payload) {
+export async function exportBackupNative(payload, options) {
   if (!window.electronAPI?.backup?.export) return { ok: false, canceled: true, error: '非 Electron 环境' }
-  return await window.electronAPI.backup.export(payload)
+  return await window.electronAPI.backup.export(payload, options)
 }
 
 /**

@@ -57,6 +57,9 @@
             <el-button @click="importData">
               <el-icon><Upload /></el-icon> 导入数据
             </el-button>
+            <el-button @click="exportEncryptedData">
+              <el-icon><Lock /></el-icon> 导出加密备份
+            </el-button>
             <el-button @click="downloadTemplate">
               <el-icon><Document /></el-icon> 下载导入模板
             </el-button>
@@ -100,7 +103,7 @@
             </div>
             <div class="info-row">
               <span class="info-label">数据存储</span>
-              <span class="info-value">{{ isElectronMode ? 'SQLite 本地文件' : 'IndexedDB / localStorage' }}</span>
+              <span class="info-value">IndexedDB（localStorage 兜底）</span>
             </div>
           </div>
         </el-card>
@@ -114,15 +117,15 @@ import { ref, reactive, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyColor, readColorMirror } from '../utils/theme'
-import { isElectron, getAppVersion, exportBackupNative, importBackupNative } from '../utils/ebridge'
+import { isElectron, getAppVersion } from '../utils/ebridge'
 import { generateDemoData } from '../utils/demo'
 import { generateTemplate } from '../utils/importer'
-import { buildBackupPayload, applyBackup } from '../utils/backup'
-import { today } from '../utils/dates'
+import { exportBackupFlow, importBackupFlow } from '../utils/backupFlow'
+import { APP_VERSION } from '../utils/version'
 
 const store = useAppStore()
 
-const appVersion = ref('1.0.0')
+const appVersion = ref(APP_VERSION)
 const isElectronMode = isElectron()
 // 统一走 utils/theme.js：此前这里读的是 'color-theme' 键（App.vue/theme.js 用的是
 // 'edu-workbench:theme-color'），且默认值写死 'glass'，与 theme-init.js 的 'coral' 不一致，
@@ -170,78 +173,18 @@ function switchTheme(id) {
   ElMessage.success('主题已切换')
 }
 
-async function exportData() {
-  // 字段集由 utils/backup.js 统一维护，不再与备份页各写一份
-  const payload = buildBackupPayload(store)
-
-  // Electron 桌面端：原生文件对话框
-  if (isElectronMode) {
-    const result = await exportBackupNative(payload)
-    if (result.canceled) return
-    if (result.ok) {
-      ElMessage.success(`数据已保存到：${result.path}`)
-      return
-    }
-  }
-
-  // 浏览器降级
-  const data = JSON.stringify(payload, null, 2)
-  const blob = new Blob([data], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `教育工作台-备份-${today()}.json`
-  a.click()
-  URL.revokeObjectURL(url)
-  ElMessage.success('数据已导出')
+// 导出/导入流程统一在 utils/backupFlow.js（含加密、口令、落盘等待），
+// 此前本页与备份页各写一份，正是"字段集不一致 + 导入不落盘"两个缺陷的来源。
+function exportData() {
+  return exportBackupFlow(store)
 }
 
-async function importData() {
-  // Electron 桌面端：原生文件对话框
-  if (isElectronMode) {
-    try {
-      const result = await importBackupNative()
-      if (result.canceled) return
-      if (!result.ok) {
-        ElMessage.error('导入失败')
-        return
-      }
-      await ElMessageBox.confirm('导入将覆盖当前数据，确定继续吗？', '导入确认', { type: 'warning' })
-      // applyBackup 内部 await 落盘完成，避免"导入成功但重启后数据消失"
-      const applied = await applyBackup(store, result.data)
-      if (!applied.ok) {
-        ElMessage.error('导入失败：' + applied.error)
-        return
-      }
-      ElMessage.success('数据已导入')
-    } catch (err) {
-      if (err !== 'cancel') ElMessage.error('导入失败：' + err.message)
-    }
-    return
-  }
+function exportEncryptedData() {
+  return exportBackupFlow(store, { encrypted: true })
+}
 
-  // 浏览器降级
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = '.json'
-  input.onchange = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    try {
-      const text = await file.text()
-      const data = JSON.parse(text)
-      await ElMessageBox.confirm('导入将覆盖当前数据，确定继续吗？', '导入确认', { type: 'warning' })
-      const applied = await applyBackup(store, data)
-      if (!applied.ok) {
-        ElMessage.error('导入失败：' + applied.error)
-        return
-      }
-      ElMessage.success('数据已导入')
-    } catch (err) {
-      ElMessage.error('导入失败：文件格式错误')
-    }
-  }
-  input.click()
+function importData() {
+  return importBackupFlow(store)
 }
 
 async function factoryReset() {

@@ -1,0 +1,204 @@
+/**
+ * 备份交互流程 —— 导出/导入的对话框、口令、文件选择与提示的唯一实现。
+ *
+ * 为什么单独抽一层：Backup.vue 与 Settings.vue 此前各写了一份导出/导入流程，
+ * 这正是批次一里"导入不落盘"和"字段集不一致"两个缺陷的来源。
+ * 现在两个页面只调用 exportBackupFlow / importBackupFlow，
+ * 新增能力（比如加密）只在一个地方落地。
+ */
+
+import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
+import { buildBackupPayload, applyBackup } from './backup'
+import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
+import { isElectron, exportBackupNative, importBackupNative } from './ebridge'
+import { toDateStr } from './dates'
+
+/** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
+const CANCELED = Symbol('canceled')
+
+function isCancel(err) {
+  return err === CANCELED || err === 'cancel' || err === 'close'
+}
+
+/** 问一次口令（解密用） */
+async function askPassword(message) {
+  try {
+    const { value } = await ElMessageBox.prompt(message, '备份口令', {
+      inputType: 'password',
+      inputPlaceholder: '请输入备份口令',
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      closeOnClickModal: false,
+      inputValidator: v => (v && v.length > 0) || '请输入口令'
+    })
+    return value
+  } catch (_) {
+    throw CANCELED
+  }
+}
+
+/** 问两次口令（加密用），并强调不可找回 */
+async function askNewPassword() {
+  const rule = `至少 ${MIN_PASSWORD_LENGTH} 位`
+  try {
+    const { value: first } = await ElMessageBox.prompt(
+      `口令用于加密备份文件。请牢记：口令丢失后文件将无法恢复，没有后门。\n${rule}。`,
+      '设置备份口令',
+      {
+        inputType: 'password',
+        inputPlaceholder: '请输入口令',
+        confirmButtonText: '下一步',
+        cancelButtonText: '取消',
+        closeOnClickModal: false,
+        inputValidator: v => (v && v.length >= MIN_PASSWORD_LENGTH) || rule
+      }
+    )
+    const { value: second } = await ElMessageBox.prompt(
+      '请再次输入同一口令。',
+      '确认备份口令',
+      {
+        inputType: 'password',
+        inputPlaceholder: '请再次输入',
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        closeOnClickModal: false,
+        inputValidator: v => v === first || '两次输入的口令不一致'
+      }
+    )
+    return second
+  } catch (_) {
+    throw CANCELED
+  }
+}
+
+/** 触发浏览器下载 */
+function download(filename, text) {
+  const blob = new Blob([text], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/** 让用户挑一个本地 JSON 文件（浏览器降级路径） */
+function pickFile() {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.json,application/json'
+    input.onchange = async () => {
+      const file = input.files?.[0]
+      if (!file) {
+        reject(CANCELED)
+        return
+      }
+      resolve(file)
+    }
+    // 用户直接关掉系统选择框时 onchange 不会触发，这里只能靠调用方超时兜底，
+    // 因此不额外监听 cancel 事件（各浏览器支持度不一致）。
+    input.click()
+  })
+}
+
+/**
+ * 导出备份。
+ * @param {Object} store - useAppStore() 实例
+ * @param {{encrypted?: boolean}} options
+ */
+export async function exportBackupFlow(store, { encrypted = false } = {}) {
+  const payload = buildBackupPayload(store)
+  const date = toDateStr()
+  let outgoing = payload
+  let filename = `教育工作台-备份-${date}.json`
+
+  if (encrypted) {
+    const password = await askNewPassword()
+    const loading = ElLoading.service({
+      lock: true,
+      text: '正在加密备份…',
+      background: 'rgba(0,0,0,0.35)'
+    })
+    try {
+      outgoing = await encryptBackup(payload, password)
+    } finally {
+      loading.close()
+    }
+    filename = `教育工作台-加密备份-${date}.json`
+  }
+
+  if (isElectron()) {
+    const result = await exportBackupNative(outgoing, { filename })
+    if (result?.canceled) return
+    if (result?.ok) {
+      ElMessage.success(`备份已保存到：${result.path}`)
+      return
+    }
+  }
+
+  download(filename, JSON.stringify(outgoing, null, 2))
+  ElMessage.success(encrypted ? '加密备份已导出' : '备份已导出')
+}
+
+/**
+ * 导入备份（明文或加密都走这里）。会覆盖当前数据。
+ * @param {Object} store
+ */
+export async function importBackupFlow(store) {
+  try {
+    let source
+    if (isElectron()) {
+      const result = await importBackupNative()
+      if (result?.canceled) return
+      if (!result?.ok) {
+        ElMessage.error('导入失败：无法读取文件')
+        return
+      }
+      source = result.data
+    } else {
+      const file = await pickFile()
+      try {
+        source = JSON.parse(await file.text())
+      } catch (_) {
+        ElMessage.error('导入失败：文件不是有效的 JSON')
+        return
+      }
+    }
+
+    // 加密备份先解出口令，再走统一校验；明文文件直接进入校验。
+    let data = source
+    if (isEncryptedBackup(source)) {
+      const password = await askPassword('该文件是加密备份，请输入导出时设置的口令。')
+      const loading = ElLoading.service({
+        lock: true,
+        text: '正在解密备份…',
+        background: 'rgba(0,0,0,0.35)'
+      })
+      try {
+        data = await decryptBackup(source, password)
+      } catch (err) {
+        ElMessage.error('解密失败：' + err.message)
+        return
+      } finally {
+        loading.close()
+      }
+    }
+
+    await ElMessageBox.confirm('导入将覆盖当前所有数据，确定继续吗？', '导入确认', {
+      type: 'warning',
+      confirmButtonText: '确定导入',
+      cancelButtonText: '取消'
+    })
+
+    // applyBackup 内部会 await 落盘完成，否则"导入成功"但重启后数据消失
+    const applied = await applyBackup(store, data)
+    if (!applied.ok) {
+      ElMessage.error('导入失败：' + applied.error)
+      return
+    }
+    ElMessage.success(`导入成功，共恢复 ${applied.stats.students} 名学生`)
+  } catch (err) {
+    if (!isCancel(err)) ElMessage.error('导入失败：' + (err?.message || err))
+  }
+}

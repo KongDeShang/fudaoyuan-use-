@@ -89,11 +89,13 @@ function registerIpc() {
   })
 
   // 备份
-  ipcMain.handle('backup:export', async (event, payload) => {
+  ipcMain.handle('backup:export', async (event, payload, options) => {
     assertTrusted(event)
+    // 文件名只取 basename，防止渲染层用 '../../x.json' 把文件写到用户选定的目录之外。
+    const suggested = path.basename(String(options?.filename || '')).trim()
     const result = await dialog.showSaveDialog(mainWindow, {
       title: '导出备份',
-      defaultPath: `教育工作台-备份-${todayStr()}.json`,
+      defaultPath: suggested || `教育工作台-备份-${todayStr()}.json`,
       filters: [{ name: 'JSON', extensions: ['json'] }]
     })
     if (result.canceled || !result.filePath) return { ok: false, canceled: true }

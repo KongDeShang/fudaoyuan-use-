@@ -29,7 +29,6 @@ export default [
       globals: {
         ...globals.browser,
         ...globals.node,
-        __SQLJS_WASM_URL__: 'readonly',
         __APP_VERSION__: 'readonly'
       }
     },

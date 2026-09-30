@@ -61,5 +61,11 @@ export default defineConfig({
     alias: {
       '@': resolve(projectRoot, 'src/renderer/src')
     }
+  },
+  test: {
+    // vite 的 root 是 src/renderer，vitest 会跟着它扫描；
+    // 测试放在仓库根的 tests/ 下，所以这里显式指定扫描目录。
+    dir: resolve(projectRoot, 'tests'),
+    environment: 'node'
   }
 })

@@ -144,6 +144,7 @@ import { ref, computed, onMounted, onBeforeUnmount, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from './domains/registry'
 import { getAppVersion } from './utils/ebridge'
+import { APP_VERSION } from './utils/version'
 import { useAppStore } from './stores/appStore'
 import { applyPref, applyColor, readColorMirror, isDarkMode, watchSystem } from './utils/theme'
 
@@ -203,7 +204,7 @@ const sidebarCollapsed = ref(false)
 const navQuery = ref('')
 const isDark = ref(isDarkMode())
 const currentTheme = ref(readColorMirror())
-const appVersion = ref('1.0.0')
+const appVersion = ref(APP_VERSION)
 const hoveredItem = ref('')
 const logoPulse = ref(false)
 const collapsedGroups = ref(new Set())

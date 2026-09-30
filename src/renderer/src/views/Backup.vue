@@ -23,23 +23,10 @@
       <el-col :span="12">
         <el-card shadow="hover" class="backup-card">
           <template #header><span class="card-title">📥 导入恢复</span></template>
-          <p class="card-desc">从备份文件恢复数据，将覆盖当前数据。</p>
-          <!-- Electron 桌面端：原生文件对话框 -->
-          <el-button v-if="isElectronMode" type="success" style="width: 100%" @click="importFromElectron">
-            <el-icon><Upload /></el-icon> 选择备份文件（系统对话框）
+          <p class="card-desc">从备份文件恢复数据，将覆盖当前数据。加密备份需要输入口令。</p>
+          <el-button type="success" style="width: 100%" @click="importBackup">
+            <el-icon><Upload /></el-icon> 选择备份文件
           </el-button>
-          <!-- 浏览器：文件上传 -->
-          <el-upload
-            v-else
-            :auto-upload="false"
-            :show-file-list="false"
-            accept=".json"
-            @change="handleImportFile"
-          >
-            <el-button type="success" style="width: 100%">
-              <el-icon><Upload /></el-icon> 选择备份文件
-            </el-button>
-          </el-upload>
         </el-card>
       </el-col>
     </el-row>
@@ -60,13 +47,9 @@
 <script setup>
 import { computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { isElectron, exportBackupNative, importBackupNative } from '../utils/ebridge'
-import { buildBackupPayload, applyBackup } from '../utils/backup'
-import { toDateStr } from '../utils/dates'
+import { exportBackupFlow, importBackupFlow } from '../utils/backupFlow'
 
 const store = useAppStore()
-const isElectronMode = isElectron()
 
 const dataStats = computed(() => ({
   '学生档案': store.students.length,
@@ -97,86 +80,18 @@ const dataStats = computed(() => ({
   '操作日志': store.logs.length
 }))
 
-function buildPayload() {
-  // 字段集统一由 utils/backup.js 维护（此前本页与设置页各写一份，字段不一致）
-  return buildBackupPayload(store)
-}
-
-async function exportBackup() {
-  const data = buildPayload()
-
-  // Electron 桌面端：使用原生文件对话框
-  if (isElectron()) {
-    const result = await exportBackupNative(data)
-    if (result.canceled) return
-    if (result.ok) {
-      ElMessage.success(`备份已保存到：${result.path}`)
-      return
-    }
-  }
-
-  // 浏览器降级：创建下载链接
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `edu-workbench-backup-${toDateStr()}.json`
-  a.click()
-  URL.revokeObjectURL(url)
-  ElMessage.success('备份已导出')
+// 导出/导入的完整流程（含口令、文件选择、落盘等待）统一在 utils/backupFlow.js，
+// 本页只负责按钮绑定——此前这里与设置页各写一份，字段集与落盘行为都会漂移。
+function exportBackup() {
+  return exportBackupFlow(store)
 }
 
 function exportEncrypted() {
-  ElMessage.info('加密备份功能开发中')
+  return exportBackupFlow(store, { encrypted: true })
 }
 
-async function handleImportFile(file) {
-  try {
-    const text = await file.raw.text()
-    const data = JSON.parse(text)
-    await ElMessageBox.confirm('导入将覆盖当前所有数据，确定继续吗？', '导入确认', {
-      type: 'warning',
-      confirmButtonText: '确定导入',
-      cancelButtonText: '取消'
-    })
-    // applyBackup 内部 await 落盘完成；此前只改内存不落盘，重启后数据全丢
-    const applied = await applyBackup(store, data)
-    if (!applied.ok) {
-      ElMessage.error('导入失败：' + applied.error)
-      return
-    }
-    ElMessage.success(`导入成功，共恢复 ${applied.stats.students} 名学生`)
-  } catch (err) {
-    if (err !== 'cancel') ElMessage.error('导入失败：' + err.message)
-  }
-}
-
-/**
- * Electron 原生导入
- */
-async function importFromElectron() {
-  try {
-    const result = await importBackupNative()
-    if (result.canceled) return
-    if (!result.ok) {
-      ElMessage.error('导入失败')
-      return
-    }
-    const data = result.data
-    await ElMessageBox.confirm('导入将覆盖当前所有数据，确定继续吗？', '导入确认', {
-      type: 'warning',
-      confirmButtonText: '确定导入',
-      cancelButtonText: '取消'
-    })
-    const applied = await applyBackup(store, data)
-    if (!applied.ok) {
-      ElMessage.error('导入失败：' + applied.error)
-      return
-    }
-    ElMessage.success(`导入成功，共恢复 ${applied.stats.students} 名学生`)
-  } catch (err) {
-    if (err !== 'cancel') ElMessage.error('导入失败：' + err.message)
-  }
+function importBackup() {
+  return importBackupFlow(store)
 }
 </script>
 

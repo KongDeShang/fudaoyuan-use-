@@ -53,59 +53,5 @@
     "vue-router": "^4.6.4",
     "wait-on": "^8.0.5",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
-  },
-  "build": {
-    "appId": "com.edu.workbench",
-    "productName": "教育工作台",
-    "copyright": "Copyright © 2026 石家庄铁道大学 孔德尚 · 保留所有权利",
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "files": [
-      "src/main/**/*",
-      "src/preload/**/*",
-      "dist/**/*",
-      "package.json"
-    ],
-    "asar": true,
-    "asarUnpack": [
-      "node_modules/node-llama-cpp/**/*",
-      "node_modules/@node-llama-cpp/**/*",
-      "node_modules/**/*.node",
-      "**/*.wasm"
-    ],
-    "win": {
-      "icon": "build/icon.ico",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "${productName}-${version}-setup.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "教育工作台"
-    },
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "category": "public.app-category.education"
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "category": "Education"
-    }
   }
 }

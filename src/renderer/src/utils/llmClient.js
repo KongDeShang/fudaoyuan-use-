@@ -2,6 +2,7 @@
  * LLM 客户端
  * Electron IPC 模式 / 浏览器降级
  */
+import { APP_VERSION } from './version'
 
 let _status = { available: false, model: null }
 
@@ -86,7 +87,7 @@ export async function getAppVersion() {
   if (window.electronAPI?.app?.version) {
     return await window.electronAPI.app.version()
   }
-  return __APP_VERSION__ || '1.0.0'
+  return APP_VERSION
 }
 
 /**
