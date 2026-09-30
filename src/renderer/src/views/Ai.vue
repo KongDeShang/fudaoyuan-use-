@@ -3,8 +3,8 @@
     <div class="page-header">
       <h2 class="page-title">AI 助手</h2>
       <div class="header-actions">
-        <el-tag :type="isOnline ? 'success' : 'info'" size="small">
-          {{ isOnline ? '在线' : '离线' }}
+        <el-tag :type="llmTag.type" size="small">
+          {{ llmTag.text }}
         </el-tag>
       </div>
     </div>
@@ -70,9 +70,9 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { getLlmStatus } from '../utils/llmClient'
+import { llmStatus } from '../utils/llmClient'
 
 const store = useAppStore()
 
@@ -81,12 +81,31 @@ const inputText = ref('')
 const loading = ref(false)
 const privacyMode = ref(true)
 const messagesRef = ref(null)
-const isOnline = ref(false)
+
+/**
+ * 引擎状态：idle|loading|ready|generating|failed|unavailable
+ * 徽标文案刻意**不出现"在线/离线"**：这是本地模型的状态，与联网无关，
+ * 而离线安装包的用户对"在线"两个字非常敏感。说清楚它是哪一层在干活即可。
+ */
+const llmState = ref('unavailable')
+
+const llmTag = computed(() => {
+  switch (llmState.value) {
+    case 'ready':
+    case 'generating':
+      return { type: 'success', text: '本地模型就绪' }
+    case 'loading':
+      return { type: 'warning', text: '本地模型加载中' }
+    case 'failed':
+      return { type: 'danger', text: '本地模型不可用' }
+    default:
+      return { type: 'info', text: '内置统计应答' }
+  }
+})
 
 onMounted(async () => {
   try {
-    const status = await getLlmStatus()
-    isOnline.value = status.available
+    llmState.value = (await llmStatus()).state
   } catch (_) {}
 })
 
@@ -135,25 +154,12 @@ async function sendMessage() {
   // 构建上下文
   const context = buildContext()
 
+  // 规则层结论：永远先算出来，是这一页的底线答案（也是叙述层的数字白名单来源）。
+  // 接叙述层时用它作为回退目标 —— 但**不能**把用户原话直接丢给模型当 prompt：
+  // 模型只做"把已核实的结论改写成通顺中文"，不做问答。
   let reply
   try {
-    const status = await getLlmStatus()
-    isOnline.value = status.available
-
-    if (status.available && window.electronAPI?.llm?.generate) {
-      const response = await window.electronAPI.llm.generate({
-        prompt: text,
-        context,
-        privacyMode: privacyMode.value
-      })
-      if (response?.ok === false) throw new Error(response.error || '本地模型调用失败')
-      reply = response?.text || generateLocalResponse(text, context)
-    } else {
-      // 本地模型不可用（当前就是这种状态）时走内置应答。
-      // 此前不判断可用性、一律调 llm.generate 并取 response.text，
-      // 而它只返回 {ok:false,error:'本地模型未配置'}，于是无论问什么都回「处理完成」。
-      reply = generateLocalResponse(text, context)
-    }
+    reply = generateLocalResponse(text, context)
   } catch (err) {
     reply = `抱歉，处理出错了：${err.message}`
   } finally {

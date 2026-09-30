@@ -1,0 +1,178 @@
+import { describe, it, expect } from 'vitest'
+import {
+  extractNumbers,
+  dedupeLoop,
+  verifyNumbersSubset,
+  verifyNarrationShape,
+  normalizeNarrated
+} from '../src/renderer/src/utils/ai/narrateValidators.js'
+
+/**
+ * 叙述层校验（纯函数）。
+ *
+ * 这一组是"可审计 AI"架构里唯一 100% 可单测的资产：给它两段文字就能断言结果，
+ * 不需要 store、不需要假模型、不需要 Electron。所以测试密度最高。
+ *
+ * 下面几条是真正踩过或**明确想过会踩**的坑，不是凑覆盖率 ——
+ * 尤其末尾两条"回归"，它们的作用是阻止后人"顺手把规则放宽"。
+ */
+
+describe('extractNumbers', () => {
+  it('提出所有数字并去重', () => {
+    expect(extractNumbers('共 42 人，重点关注 6 人，其中一级 2 人、二级 2 人')).toEqual(['42', '6', '2'])
+  })
+
+  it('保留小数与负号', () => {
+    expect(extractNumbers('平均得分率 76.4%，环比 -3.2')).toEqual(['76.4', '-3.2'])
+  })
+
+  it('空值与非字符串不抛异常', () => {
+    expect(extractNumbers('')).toEqual([])
+    expect(extractNumbers(null)).toEqual([])
+    expect(extractNumbers(undefined)).toEqual([])
+    expect(extractNumbers({})).toEqual([])
+  })
+})
+
+describe('dedupeLoop — 0.5B 的循环重复输出', () => {
+  it('短文本原样返回（≤60 字不触发，避免误伤正常的长句）', () => {
+    const s = '本月共 42 人。'
+    expect(dedupeLoop(s)).toBe(s)
+  })
+
+  it('首段二次出现时截断到第二次出现处', () => {
+    const head = '甲'.repeat(40)
+    const tail = '乙'.repeat(10)
+    expect(dedupeLoop(head + tail + head)).toBe(head + tail)
+  })
+
+  it('只出现一次的重复前缀不误截', () => {
+    const s = '甲'.repeat(50) + '乙'.repeat(50)
+    expect(dedupeLoop(s)).toBe(s)
+  })
+})
+
+describe('verifyNumbersSubset — 内容不变量', () => {
+  const conclusion = '共 42 人，重点关注 6 人（一级 2 人），平均得分率 76.4%。'
+
+  it('只复述子集 → 通过', () => {
+    expect(verifyNumbersSubset(conclusion, '共 42 人，其中 6 人需要重点关注。').ok).toBe(true)
+  })
+
+  it('模型新造数字 → 失败并列出违规项', () => {
+    const r = verifyNumbersSubset(conclusion, '共 42 人，其中 7 人需要重点关注。')
+    expect(r.ok).toBe(false)
+    expect(r.violated).toEqual(['7'])
+  })
+
+  it('把原文数字改写（42→43）同样失败', () => {
+    const r = verifyNumbersSubset(conclusion, '共 43 人需要重点关注。')
+    expect(r.ok).toBe(false)
+    expect(r.violated).toEqual(['43'])
+  })
+
+  it('原文数字一个不提、全是别的数字 → 失败', () => {
+    const r = verifyNumbersSubset(conclusion, '共 100 人。')
+    expect(r.ok).toBe(false)
+    expect(r.violated).toEqual(['100'])
+  })
+})
+
+describe('verifyNarrationShape — 形状守卫', () => {
+  it('正常叙述通过', () => {
+    const r = verifyNarrationShape('本月共完成 15 人次谈话，其中 3 项任务已经逾期。')
+    expect(r.ok).toBe(true)
+    expect(r.reason).toBe('')
+  })
+
+  it('结尾问号 → shape-question（全角半角都算）', () => {
+    expect(verifyNarrationShape('本月谈话记录是否需要补充？').reason).toBe('shape-question')
+    expect(verifyNarrationShape('本月谈话记录是否需要补充?').reason).toBe('shape-question')
+  })
+
+  it('复读 prompt 本身 → shape-echo', () => {
+    expect(verifyNarrationShape('以上内容显示重点关注学生有 2 人。').reason).toBe('shape-echo')
+    expect(verifyNarrationShape('上述资料中提到了成绩分布情况。').reason).toBe('shape-echo')
+  })
+
+  it('把问题推回给用户 → shape-ask-back', () => {
+    expect(verifyNarrationShape('请告知本月谈话记录是否需要补充。').reason).toBe('shape-ask-back')
+  })
+
+  it('去标点后过短 → shape-empty', () => {
+    expect(verifyNarrationShape('好的。').reason).toBe('shape-empty')
+    expect(verifyNarrationShape('').reason).toBe('shape-empty')
+  })
+
+  /**
+   * 回归：特征表刻意**不含** "根据以上"。
+   * 它是正常叙述里的常用连接词（"根据以上数据，建议…"），放进来会把好输出一起打掉。
+   * 这条测试的作用就是：后代若"顺手把特征放宽"，这里会红。
+   */
+  it('回归：正常叙述里的"根据以上分析"必须通过', () => {
+    const r = verifyNarrationShape('根据以上分析，建议加大对重点关注学生的谈话频次。')
+    expect(r.ok).toBe(true)
+    expect(r.reason).toBe('')
+  })
+
+  /**
+   * 回归：数字校验与形状校验是两件事。
+   * 这句反问里的数字全部来自原文（数字校验会放过它），必须靠形状守卫拦下 ——
+   * 拦不住就会在屏幕上印一句反问。
+   */
+  it('回归：数字全部合法但整段在反问，仍被形状守卫拦下', () => {
+    const conclusion = '本月谈话 15 人次。'
+    expect(verifyNumbersSubset(conclusion, '以上内容中 15 人次的说法是否需要核对？').ok).toBe(true)
+    expect(verifyNarrationShape('以上内容中 15 人次的说法是否需要核对？').ok).toBe(false)
+  })
+})
+
+describe('normalizeNarrated — 输出侧清洗', () => {
+  it('剥掉括号序号', () => {
+    expect(normalizeNarrated('(1)本月共 42 人。(2)重点关注 6 人。')).toBe('本月共 42 人。重点关注 6 人。')
+  })
+
+  it('剥掉"要点一："/"第一点"前缀', () => {
+    expect(normalizeNarrated('要点一：本月共 42 人。')).toBe('本月共 42 人。')
+    expect(normalizeNarrated('第一点 重点关注 6 人。')).toBe('重点关注 6 人。')
+  })
+
+  it('剥掉行首的阿拉伯数字点序号', () => {
+    expect(normalizeNarrated('1. 本月共 42 人。')).toBe('本月共 42 人。')
+    expect(normalizeNarrated('情况如下：2、重点关注 6 人。')).toBe('情况如下：重点关注 6 人。')
+  })
+
+  it('剥掉对 prompt 的复读段，只保留"改写结果"之后的内容', () => {
+    expect(normalizeNarrated('原结论如下：共 42 人。改写结果共 42 人。')).toBe('共 42 人。')
+  })
+
+  it('压缩连续空白', () => {
+    expect(normalizeNarrated('本月共 42 人。    重点关注 6 人。')).toBe('本月共 42 人。 重点关注 6 人。')
+  })
+
+  /**
+   * 回归：行首序号规则必须**不能**误伤正文里的小数。
+   * "78.5" 前面不是行首也不是标点，不该被当成 "78." 的项目符号。
+   */
+  it('回归：正文中的小数不被行首序号规则误伤', () => {
+    expect(normalizeNarrated('平均得分率 78.5%，及格率 88%。')).toBe('平均得分率 78.5%，及格率 88%。')
+  })
+
+  /**
+   * 已知缺口（如实记录，不假装已覆盖）：
+   *
+   *   1. `（一）（二）` 形式的**中文数字**括号序号不会被剥掉 ——
+   *      规则只认 `[（(]\s*\d+\s*[)）]`（阿拉伯数字），以及 `一、`（顿号）。
+   *   2. 而更值得注意的是：**这一条缺口必须保留，不能"顺手补上"**。
+   *      教育域大量存在带（一）（二）的**课程名**——"高等数学（一）""大学英语（二）"。
+   *      把 `（一）` 加进清洗表会把课程名吃掉半个，那是对内容真实的破坏，
+   *      比"输出里留一个（一）"严重得多。宁可留序号，不可改内容。
+   *   3. 同理 `[一二三四五六七八九十]{1,3}[、.．]` 在姓名密集文本里有误伤空间
+   *      （"丁一、李四" → "丁李四"）。因此含名单的结论不宜走叙述层。
+   */
+  it('已知缺口：中文数字括号序号不被剥掉（且不应"修复"——会吃掉课程名）', () => {
+    const s = '（一）重点关注 6 人。'
+    expect(normalizeNarrated(s)).toBe(s)
+    expect(normalizeNarrated('高等数学（一）及格率 88%。')).toBe('高等数学（一）及格率 88%。')
+  })
+})
