@@ -1,6 +1,7 @@
 # 教育工作台 (Edu Workbench)
 
-融合辅导员工作台、矿山智工、班主任工作台三个项目精华的 Vue 3 全功能平台。
+面向高校辅导员的离线学生工作平台。Vue 3 单页应用 + 可选 Electron 桌面端，
+数据只存本机，不依赖任何后端服务。
 
 ## 技术栈
 
@@ -10,8 +11,9 @@
 - **路由**: Vue Router 4 (Hash 模式)
 - **图表**: ECharts 6 + vue-echarts
 - **构建工具**: Vite 8
-- **桌面框架**: Electron 44 (可选)
-- **数据库**: sql.js (Electron) / IndexedDB + localStorage (Web)
+- **桌面框架**: Electron 44（可选）
+- **数据存储**: IndexedDB（localStorage 兜底）
+- **备份加密**: WebCrypto (AES-256-GCM + PBKDF2-SHA256)
 
 ## 快速开始
 
@@ -19,17 +21,21 @@
 # 安装依赖
 npm install
 
-# 启动开发服务器
+# 启动开发服务器（浏览器，http://localhost:5173）
 npm run dev
-
-# 构建生产版本
-npm run build
 
 # 启动 Electron 桌面端
 npm run electron:dev
 
-# 打包桌面应用
+# 构建生产版本（仅前端产物到 dist/）
+npm run build
+
+# 打包 Windows 安装包到 release/
 npm run electron:build:win
+
+# 校验与测试
+npm run lint
+npm run test:run
 ```
 
 ## 项目结构
@@ -37,79 +43,82 @@ npm run electron:build:win
 ```
 edu-workbench/
 ├── src/
-│   ├── main/                    # Electron 主进程
-│   ├── preload/                 # Electron 预加载
-│   └── renderer/                # 渲染端（Vue 应用）
+│   ├── main/                    # Electron 主进程（IPC、CSP、窗口）
+│   ├── preload/                 # contextBridge 白名单
+│   └── renderer/
 │       ├── index.html
-│       ├── public/
+│       ├── public/              # 首屏主题初始化等静态资源
 │       └── src/
 │           ├── main.js          # Vue 入口
-│           ├── App.vue          # 主外壳
-│           ├── router/          # 路由
-│           ├── domains/         # 域注册中心
+│           ├── App.vue          # 主外壳（侧栏 / 顶栏 / 路由出口）
+│           ├── router/          # 由域注册中心生成的哈希路由
+│           ├── domains/         # 域注册中心：每个功能一个 domain.js
 │           ├── views/           # 页面视图
 │           ├── components/      # 复用组件
 │           ├── stores/          # Pinia stores
-│           ├── composables/     # 组合式函数
-│           ├── styles/          # 设计系统
+│           ├── styles/          # 设计令牌与主题
 │           └── utils/           # 工具模块
-├── scripts/                     # 构建/测试脚本
-├── tests/                       # 测试
-├── docs/                        # 文档
-└── resources/                   # 资源文件
+├── tests/                       # 单元测试（vitest）
+├── build/                       # 打包用图标等构建资源
+├── electron-builder.yml         # 打包配置（唯一配置源）
+└── vite.config.mjs              # Vite + vitest 配置
 ```
+
+新增一个功能页面的方式：在 `src/renderer/src/domains/<id>/domain.js` 里
+`registerDomain({ id, label, group, order, routes })`，并在 `main.js` 中
+`import` 该文件即可。路由、侧栏菜单、分组排序都由注册中心推导。
 
 ## 功能模块
 
-### 工作台
-- 今日概览 (Dashboard)
-- 工作任务 (Tasks)
-- 学生档案 (Students)
-- 谈心谈话 (Talks)
+30 个功能页，按侧栏分组：
 
-### 学生事务
-- 考勤管理 (Attendance)
-- 宿舍管理 (Dorm)
-- 假期动向 (Leave)
-- 家长联系 (Pcontact)
-- 校外住宿 (Stay)
-- 记过处分 (Discipline)
+**工作台** — 今日概览、工作任务、学生档案、谈心谈话
 
-### 学业与资助
-- 学业预警 (Warnhelp)
-- 成绩管理 (Scores)
-- 家庭困难 (Finance)
-- 评优榜样 (Honor)
-- 科创竞赛 (Comp)
+**学生事务** — 考勤管理、宿舍管理、假期动向、家长联系、校外住宿、记过处分
 
-### 党团与关怀
-- 党员发展 (Party)
-- 班团组织 (Org)
-- 主题班会 (Meeting)
-- 重点学生 (Focus)
-- 心理摸排 (Psych)
-- 安全事件 (Safety)
+**学业与资助** — 学业预警、成绩管理、家庭困难、评优榜样、科创竞赛
 
-### 就业与资料
-- 毕业生就业 (Graduate)
-- 政策智库 (Policy)
-- 工作素材 (Material)
-- 工作节点 (Node)
-- 学习助手 (Learning)
+**党团与关怀** — 党员发展、班团组织、主题班会、重点学生、心理摸排、安全事件
 
-### 系统与 AI
-- 设置 (Settings)
-- AI 助手 (AI)
-- 备份与迁移 (Backup)
-- 操作日志 (Logs)
+**就业与资料** — 毕业生就业、政策智库、工作素材、工作节点、学习助手
+
+**系统** — 设置、AI 助手、备份与迁移、操作日志
+
+## 数据与备份
+
+数据全部保存在本机 IndexedDB，浏览器与桌面端行为一致。
+备份导出有两种形式：
+
+- **完整备份（明文 JSON）** — 便于查看和二次处理。
+- **加密备份** — AES-256-GCM + PBKDF2-SHA256（600k 迭代，随机盐与 IV）。
+  适合经 U 盘、网盘、聊天工具流转，因为备份里含学号、身份证号、
+  心理摸排、处分记录等学生个人敏感信息。
+
+> 加密口令丢失后备份**无法恢复**，没有后门。口令请单独保存。
 
 ## 主题
 
-支持 4 套主题：
-1. **深空玻璃** (glass) — 深色毛玻璃风格
-2. **曜石蓝** (sapphire) — 深海军蓝侧栏
-3. **暖色珊瑚** (coral) — 暖奶油色调
-4. **薄荷绿** (mint) — 清新绿色
+6 套配色，可在设置页切换：
+
+| id | 名称 | 说明 |
+|---|---|---|
+| `coral` | 暖色珊瑚 | 默认，暖奶油色调 |
+| `glass` | 深空玻璃 | 深色毛玻璃 |
+| `sapphire` | 曜石蓝金 | 深海军蓝 |
+| `mint` | 薄荷绿 | 清新绿色 |
+| `classic` | 经典紫 | 紫蓝渐变 |
+| `pure` | 纯白 | 极简白 |
+
+主题实现集中在 `src/renderer/src/styles/tokens.css`：`:root` 是 coral 基准值，
+其余各套用 `[data-theme="X"]` 覆盖颜色相关变量。深浅模式由 `<html>` 上的
+`.dark` 类控制，两者正交。首屏用 `public/theme-init.js` 在 Vue 挂载前套用偏好，
+避免闪烁；运行时的读写统一走 `src/renderer/src/utils/theme.js`。
+
+## 桌面端说明
+
+Electron 主进程只开 `contextIsolation` + `sandbox`，关闭 `nodeIntegration`，
+渲染层能调用的原生能力由 `src/preload/index.js` 显式白名单暴露。
+所有 IPC 处理器都会校验调用来源，并对涉及文件系统的参数做路径越界检查。
 
 ## License
 

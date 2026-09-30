@@ -16,8 +16,9 @@
           <div class="chat-welcome__icon">🤖</div>
           <div class="chat-welcome__title">AI 助手</div>
           <div class="chat-welcome__desc">
-            我可以帮你分析学生数据、生成报表、撰写工作文案。
-            <br />数据仅在本地处理，不会上传到云端。
+            当前为离线内置应答：可以回答成绩、待办、谈话、重点学生等基于本机数据的统计问题。
+            <br />开放式问答需要配置本地模型，尚未提供。
+            <br />所有数据仅在本机处理，不会上传。
           </div>
           <div class="chat-welcome__quick">
             <el-button size="small" @click="quickAsk('帮我分析一下班级学生的成绩分布情况')">成绩分析</el-button>
@@ -58,7 +59,7 @@
           :disabled="loading"
         />
         <div class="chat-input__actions">
-          <el-checkbox v-model="privacyMode" size="small">隐私模式（脱敏数据）</el-checkbox>
+          <el-checkbox v-model="privacyMode" size="small">隐私模式（姓名脱敏）</el-checkbox>
           <el-button type="primary" :disabled="!inputText.trim() || loading" @click="sendMessage">
             <el-icon><Promotion /></el-icon> 发送
           </el-button>
@@ -134,41 +135,38 @@ async function sendMessage() {
   // 构建上下文
   const context = buildContext()
 
+  let reply
   try {
-    // 尝试调用 LLM
-    if (window.electronAPI?.llm) {
+    const status = await getLlmStatus()
+    isOnline.value = status.available
+
+    if (status.available && window.electronAPI?.llm?.generate) {
       const response = await window.electronAPI.llm.generate({
         prompt: text,
         context,
         privacyMode: privacyMode.value
       })
-      messages.value.push({
-        id: ++msgCounter,
-        role: 'assistant',
-        content: response.text || '处理完成',
-        time: getTimeStr()
-      })
+      if (response?.ok === false) throw new Error(response.error || '本地模型调用失败')
+      reply = response?.text || generateLocalResponse(text, context)
     } else {
-      // 浏览器模式下的本地模拟响应
-      const response = generateLocalResponse(text, context)
-      messages.value.push({
-        id: ++msgCounter,
-        role: 'assistant',
-        content: response,
-        time: getTimeStr()
-      })
+      // 本地模型不可用（当前就是这种状态）时走内置应答。
+      // 此前不判断可用性、一律调 llm.generate 并取 response.text，
+      // 而它只返回 {ok:false,error:'本地模型未配置'}，于是无论问什么都回「处理完成」。
+      reply = generateLocalResponse(text, context)
     }
   } catch (err) {
-    messages.value.push({
-      id: ++msgCounter,
-      role: 'assistant',
-      content: `抱歉，处理出错了：${err.message}`,
-      time: getTimeStr()
-    })
+    reply = `抱歉，处理出错了：${err.message}`
   } finally {
     loading.value = false
-    scrollToBottom()
   }
+
+  messages.value.push({
+    id: ++msgCounter,
+    role: 'assistant',
+    content: reply,
+    time: getTimeStr()
+  })
+  scrollToBottom()
 }
 
 function buildContext() {
@@ -182,6 +180,13 @@ function buildContext() {
   }
 }
 
+/** 姓名脱敏：保留姓氏，其余打码。单字姓名不处理（打码后无法辨认）。 */
+function maskName(name) {
+  const s = String(name || '')
+  if (s.length <= 1) return s
+  return s[0] + '*'.repeat(s.length - 1)
+}
+
 function generateLocalResponse(text, ctx) {
   // 简单的本地响应逻辑
   if (text.includes('成绩') || text.includes('分数')) {
@@ -190,7 +195,11 @@ function generateLocalResponse(text, ctx) {
   if (text.includes('重点') || text.includes('关注')) {
     const l1 = store.focus.filter(f => f.level === 'L1')
     if (l1.length) {
-      return `当前有 ${l1.length} 名一级关注学生：${l1.map(f => f.studentName).join('、')}。建议及时安排谈话。`
+      // 这是本页唯一会输出真实姓名的地方，隐私开关在这里生效。
+      const masked = privacyMode.value
+      const names = l1.map(f => (masked ? maskName(f.studentName) : f.studentName)).join('、')
+      const suffix = masked ? '（姓名已脱敏，取消勾选可显示全名）' : ''
+      return `当前有 ${l1.length} 名一级关注学生：${names}。建议及时安排谈话。${suffix}`
     }
     return '当前没有一级关注学生。'
   }

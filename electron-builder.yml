@@ -33,6 +33,10 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: 教育工作台
+  # 差分包（.blockmap）只有配合 electron-updater + 更新服务器才有意义。
+  # 本项目没有更新通道，关掉以免产出一个暗示"能增量更新"却无人使用的文件。
+  # 日后接入自动更新时，这里改回 true 即可。
+  differentialPackage: false
 
 mac:
   target:
