@@ -550,6 +550,20 @@ async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
  *        不传也能跑，但删除正在使用的档位会因文件被映射而失败 —— 缺了它这个功能就是坏的。
  */
 function registerModelsIpc({ ipcMain, assertTrusted, release }) {
+  /**
+   * 入参 id 的归一化：兼容 `{ id }` 与裸字符串 `'standard'` 两种形状。
+   *
+   * 与 llm:switchModel 同一处理，理由也是同一个：徐工的档位切换曾经因为 preload 传裸串、
+   * 主进程读 `.id` 而**从未成功过**，且失败表现是"缺少档位 id"——像是参数校验，
+   * 不像契约漂移，很难查到。两侧契约再次漂移时不该又变成一次静默失效。
+   */
+  const pickId = (payload) => {
+    const raw = typeof payload === 'string' || typeof payload === 'number'
+      ? String(payload)
+      : String((payload && payload.id) || '')
+    return raw || ''
+  }
+
   ipcMain.handle('models:list', async (event) => {
     assertTrusted(event)
     try {
@@ -561,8 +575,8 @@ function registerModelsIpc({ ipcMain, assertTrusted, release }) {
 
   ipcMain.handle('models:download', async (event, payload) => {
     assertTrusted(event)
-    const id = payload && payload.id
-    if (!id || typeof id !== 'string') return { ok: false, error: '缺少模型 id' }
+    const id = pickId(payload)
+    if (!id) return { ok: false, error: '缺少模型 id' }
     const sender = event.sender
     try {
       return await downloadModel(id, {
@@ -577,8 +591,8 @@ function registerModelsIpc({ ipcMain, assertTrusted, release }) {
 
   ipcMain.handle('models:delete', async (event, payload) => {
     assertTrusted(event)
-    const id = payload && payload.id
-    if (!id || typeof id !== 'string') return { ok: false, error: '缺少模型 id' }
+    const id = pickId(payload)
+    if (!id) return { ok: false, error: '缺少模型 id' }
     try {
       return await deleteModel(id, { release })
     } catch (err) {
