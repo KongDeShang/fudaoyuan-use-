@@ -6,15 +6,15 @@
         <el-select v-model="selectedClass" placeholder="选择班级" size="small" style="width: 220px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-button @click="generateClassSchedule">
-          <el-icon><MagicStick /></el-icon> 生成示例课表
-        </el-button>
+        <el-select v-model="selectedStudent" placeholder="选择学生" size="small" style="width: 180px" clearable>
+          <el-option v-for="n in studentOptions" :key="n" :label="n" :value="n" />
+        </el-select>
       </div>
     </div>
 
     <div v-if="selectedClass" class="schedule-wrap">
       <div class="schedule-bar">
-        <span class="schedule-bar__class">{{ selectedClass }} · {{ semesterLabel }} · {{ currentWeekLabel }}</span>
+        <span class="schedule-bar__class">{{ selectedStudent ? `${selectedStudent} · ` : '' }}{{ selectedClass }} · {{ semesterLabel }} · {{ currentWeekLabel }}</span>
         <span class="schedule-bar__count">共 {{ classSchedule.length }} 节课</span>
         <span class="schedule-bar__hint">点击任意格子新增 / 编辑课程</span>
       </div>
@@ -71,9 +71,9 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { uid, today, weekOfDate } from '../utils/dates'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -94,6 +94,7 @@ const PERIODS = [
 
 const store = useAppStore()
 const selectedClass = ref('')
+const selectedStudent = ref('')
 const editorRef = ref(null)
 const editingId = ref(null)
 
@@ -118,6 +119,25 @@ const lessonFields = [
 const classList = computed(() => {
   const classes = new Set(store.students.map(s => s.class).filter(Boolean))
   return [...classes].sort()
+})
+
+// 学生筛选：选项跟随当前班级；选学生自动联动班级
+const studentOptions = computed(() => {
+  const names = store.students
+    .filter(s => !selectedClass.value || s.class === selectedClass.value)
+    .map(s => s.name)
+  return [...new Set(names)].sort()
+})
+watch(selectedClass, () => {
+  if (selectedStudent.value) {
+    const s = store.studentByName(selectedStudent.value)
+    if (!s || s.class !== selectedClass.value) selectedStudent.value = ''
+  }
+})
+watch(selectedStudent, name => {
+  if (!name) return
+  const s = store.studentByName(name)
+  if (s && s.class && s.class !== selectedClass.value) selectedClass.value = s.class
 })
 
 const classSchedule = computed(() =>
@@ -186,44 +206,6 @@ async function onSubmit(data) {
     ElMessage.success('课程已添加')
   }
   store.markDirty('timetable')
-}
-
-async function generateClassSchedule() {
-  if (!selectedClass.value) return
-  try {
-    await ElMessageBox.confirm(
-      `将为「${selectedClass.value}」生成示例课表（会覆盖该班已录入的课程）。确定继续吗？`,
-      '生成示例课表',
-      { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
-    )
-  } catch (_) { return }
-
-  const teachers = ['张建国', '李慧敏', '王卫东', '刘春生', '陈志强', '杨文军', '赵淑芬', '孙国华']
-  const template = [
-    [1, 1, '高等数学', '数学楼A101'], [1, 3, '程序设计', '实验楼C201'],
-    [2, 1, '大学英语', '外语楼B302'], [2, 5, '线性代数', '数学楼A102'],
-    [3, 3, '数据结构', '实验楼C203'], [3, 7, '大学体育', '体育馆'],
-    [4, 1, '思想政治理论', '教学楼A201'], [4, 3, '计算机网络', '实验楼C205'],
-    [5, 1, '数据库原理', '实验楼C207'], [5, 5, '操作系统', '实验楼C209'],
-    [6, 1, '创新创业实践', '创新创业中心'], [6, 5, '形势与政策', '教学楼B101'],
-    [7, 3, '自习辅导', '教学楼A202']
-  ]
-  store.timetable = (store.timetable || []).filter(t => t.className !== selectedClass.value)
-  for (const [day, period, course, location] of template) {
-    store.timetable.push({
-      id: uid('tt'),
-      className: selectedClass.value,
-      dayOfWeek: day,
-      period,
-      course,
-      teacher: teachers[(day * 7 + period) % teachers.length],
-      location,
-      weeks: '每周',
-      notes: ''
-    })
-  }
-  store.markDirty('timetable')
-  ElMessage.success(`已为「${selectedClass.value}」生成 ${template.length} 节课`)
 }
 </script>
 
