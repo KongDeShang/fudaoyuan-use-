@@ -678,24 +678,56 @@ export function generateDemoData(store, options = {}) {
     }
   })
 
-  // 成绩：全部学生 × 4 个学期 × 5 门（含正常区间与少量不及格，让预警/排名/绩点有据）
+  // 成绩：全部学生 × 4 个学期 × 5 门，含首考/补考/重修记录（时间线）
   const subjects = ['高等数学', '大学英语', '线性代数', '程序设计', '思想政治理论']
   const SCORE_SEMS = ['2024-2025学年第一学期', '2024-2025学年第二学期', '2025-2026学年第一学期', '2025-2026学年第二学期']
   store.scores = []
   for (const s of students) {
     for (const sem of SCORE_SEMS) {
+      const semOffset = SCORE_SEMS.indexOf(sem) * 150
       for (const sub of subjects) {
-        const pass = Math.random() > 0.15
-        store.scores.push({
+        const firstPass = Math.random() > 0.15
+        const firstScore = firstPass ? randInt(60, 98) : randInt(40, 58)
+        const recs = [{
           id: `score_${++counter}`,
           studentId: s.id,
           studentName: s.name,
           subject: sub,
-          score: pass ? String(randInt(60, 98)) : String(randInt(40, 58)),
+          score: String(firstScore),
           fullScore: '100',
           examName: `${sem}期末`,
-          date: relativeDate(-90 - SCORE_SEMS.indexOf(sem) * 150)
-        })
+          type: '首考',
+          status: firstScore >= 60 ? '已通过' : '不及格',
+          date: relativeDate(-90 - semOffset)
+        }]
+        // 首考不及格 → 可能补考
+        if (firstScore < 60 && Math.random() < 0.75) {
+          const ms = randInt(52, 90)
+          recs.push({
+            id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
+            score: String(ms), fullScore: '100', examName: `${sem}补考`, type: '补考',
+            status: ms >= 60 ? '已通过' : '不及格', date: relativeDate(-78 - semOffset)
+          })
+          // 补考不及格 → 可能重修
+          if (ms < 60 && Math.random() < 0.85) {
+            if (Math.random() < 0.55) {
+              // 重修中（无成绩）
+              recs.push({
+                id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
+                score: '', fullScore: '100', examName: `${sem}重修`, type: '重修',
+                status: '重修中', date: relativeDate(-8 - semOffset)
+              })
+            } else {
+              const rs = randInt(60, 92)
+              recs.push({
+                id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
+                score: String(rs), fullScore: '100', examName: `${sem}重修`, type: '重修',
+                status: '已通过', date: relativeDate(-3 - semOffset)
+              })
+            }
+          }
+        }
+        store.scores.push(...recs)
       }
     }
   }

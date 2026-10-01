@@ -40,10 +40,10 @@
               <div class="score-class-card__name">{{ g.className }}</div>
               <div class="score-class-card__stat">{{ g.count }} 人有成绩<span v-if="g.totalCount > g.count">（共 {{ g.totalCount }} 人）</span></div>
               <div class="score-class-card__nums">
-                <span class="score-class-card__num">均 {{ g.avgPct }}%</span>
-                <span class="score-class-card__num">最高 {{ g.bestPct }}%</span>
+                <span class="score-class-card__num score-class-card__num--fail">{{ g.failTimes }} 人次不及格</span>
+                <span class="score-class-card__num score-class-card__num--fail">概率 {{ g.failRate }}%</span>
               </div>
-              <div class="score-class-card__last">{{ g.lastExam }}</div>
+              <div class="score-class-card__last">{{ g.label }}</div>
             </div>
           </div>
           <EmptyState v-else icon="DataLine" title="暂无学业成绩" description="点击「录入成绩」或「新建考试」开始">
@@ -310,35 +310,55 @@
       <template #header>
         <div class="detail-head">
           <AvatarChip :name="scoreDetailName" :gender="genderOf(scoreDetailName)" size="small" />
-          <span class="detail-head__title">各科成绩明细</span>
+          <span class="detail-head__title">{{ scoreDetailSubject ? `${scoreDetailSubject} · 历次成绩` : '各科成绩明细' }}</span>
+          <span v-if="!scoreDetailSubject && scoreDetailFailCount" class="detail-fail-badge">挂科 {{ scoreDetailFailCount }} 门</span>
+          <el-button v-if="scoreDetailSubject" link class="detail-back" @click="scoreDetailSubject = ''">
+            <el-icon><ArrowLeft /></el-icon> 返回科目列表
+          </el-button>
         </div>
       </template>
-      <div v-if="scoreDetailRows.length" class="detail-summary">
-        <span class="detail-summary__item">共 {{ scoreDetailRows.length }} 门</span>
-        <span class="detail-summary__item">平均得分率 {{ scoreDetailPct }}%</span>
-        <span class="detail-summary__item">平均分 {{ scoreDetailAvg }}</span>
-      </div>
-      <el-table :data="scoreDetailRows" stripe size="small" style="width: 100%" max-height="560">
-        <el-table-column prop="examName" label="考试" width="220" />
-        <el-table-column prop="subject" label="科目" min-width="130" />
-        <el-table-column label="分数" width="90" sortable prop="score">
-          <template #default="{ row }"><b :class="{ 'fail-text': (parseFloat(row.score) || 0) < 60 }">{{ row.score }}</b></template>
-        </el-table-column>
-        <el-table-column prop="fullScore" label="满分" width="80" />
-        <el-table-column label="得分率" width="90">
-          <template #default="{ row }">
-            <span :class="{ 'ok-text': (parseFloat(row.score) / (parseFloat(row.fullScore) || 100)) >= 0.6 }">
-              {{ Math.round((parseFloat(row.score) || 0) / (parseFloat(row.fullScore) || 100) * 100) }}%
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="80">
-          <template #default="{ row }">
-            <span v-if="(parseFloat(row.score) || 0) < 60" class="fail-tag">不及格</span>
-            <span v-else class="ok-text">及格</span>
-          </template>
-        </el-table-column>
-      </el-table>
+
+      <!-- 科目列表 -->
+      <template v-if="!scoreDetailSubject">
+        <div v-if="scoreDetailGroups.length" class="course-list">
+          <div v-for="g in scoreDetailGroups" :key="g.subject" class="course-item" @click="scoreDetailSubject = g.subject">
+            <div class="course-item__main">
+              <span class="course-item__subject">{{ g.subject }}</span>
+              <el-tag :type="courseState(g.recs).type" size="small" effect="plain">{{ courseState(g.recs).label }}</el-tag>
+            </div>
+            <div class="course-item__meta">
+              <span>绩点 {{ courseGpa(g.recs) }}</span>
+              <span>{{ g.recs.length }} 次考试</span>
+              <span class="detail-link">查看 →</span>
+            </div>
+          </div>
+        </div>
+        <EmptyState v-else icon="DataLine" title="暂无成绩" />
+      </template>
+
+      <!-- 科目历次成绩时间线 -->
+      <template v-else>
+        <div class="course-timeline">
+          <div v-for="r in scoreDetailRowsForSubject(scoreDetailSubject)" :key="r.id" class="tl-item">
+            <div class="tl-dot" :class="(parseFloat(r.score) || 0) >= 60 || r.score === '' ? 'tl-dot--pass' : 'tl-dot--fail'"></div>
+            <div class="tl-body">
+              <div class="tl-head">
+                <el-tag size="small" :type="scoreTypeTag(r.type)" effect="plain">{{ r.type }}</el-tag>
+                <span class="tl-exam">{{ r.examName }}</span>
+                <span class="tl-date">{{ r.date }}</span>
+              </div>
+              <div class="tl-score">
+                <template v-if="r.score !== '' && r.score != null">
+                  <span class="tl-score__num" :class="{ 'fail-text': (parseFloat(r.score) || 0) < 60 }">{{ r.score }}<span class="tl-full">/{{ r.fullScore }}</span></span>
+                  <span class="tl-gpa">绩点 {{ scoreToGpa(r.score) }}</span>
+                </template>
+                <span v-else class="tl-score__num tl-score__num--none">未出成绩</span>
+                <el-tag size="small" :type="scoreStatusTag(r.status)" effect="plain">{{ r.status }}</el-tag>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
     </el-drawer>
 
     <!-- 综测成绩明细抽屉 -->
@@ -477,15 +497,24 @@ const academicClassCards = computed(() => {
     map.get(s.class).names.push(s.name)
   })
   return [...map.values()].map(g => {
-    const rows = g.names.map(name => ({ pct: academicPct(name, sem) })).filter(r => r.pct != null)
-    if (!rows.length) return null
+    let failTimes = 0
+    let totalRecs = 0
+    let hasScore = 0
+    g.names.forEach(name => {
+      const recs = scoreRecs(name, sem)
+      if (!recs.length) return
+      hasScore++
+      totalRecs += recs.length
+      failTimes += recs.filter(r => (parseFloat(r.score) || 0) < 60).length
+    })
+    if (!hasScore) return null
     return {
       className: g.className,
-      count: rows.length,
+      count: hasScore,
       totalCount: g.names.length,
-      avgPct: Math.round(rows.reduce((a, b) => a + b.pct, 0) / rows.length * 10) / 10,
-      bestPct: Math.max(...rows.map(r => r.pct)),
-      lastExam: filterSemester.value || '历年总均分'
+      failTimes,
+      failRate: totalRecs ? Math.round(failTimes / totalRecs * 1000) / 10 : 0,
+      label: filterSemester.value || '历年'
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
 })
@@ -659,21 +688,66 @@ function openClass(tab, className) {
 // ===== 成绩明细抽屉 =====
 const scoreDetailOpen = ref(false)
 const scoreDetailName = ref('')
-const scoreDetailRows = computed(() => store.scores.filter(r => r.studentName === scoreDetailName.value))
-const scoreDetailPct = computed(() => {
-  const rows = scoreDetailRows.value
-  if (!rows.length) return '-'
-  const pct = rows.reduce((a, r) => a + (parseFloat(r.score) || 0) / (parseFloat(r.fullScore) || 100), 0) / rows.length
-  return Math.round(pct * 1000) / 10
+const scoreDetailSubject = ref('')   // '' = 科目列表；非空 = 该科目历次成绩时间线
+
+// 按科目分组（时间线顺序）
+const scoreDetailGroups = computed(() => {
+  const recs = store.scores.filter(r => r.studentName === scoreDetailName.value)
+  const map = {}
+  recs.forEach(r => { (map[r.subject] ||= []).push(r) })
+  return Object.values(map)
+    .map(list => ({ subject: list[0].subject, recs: [...list].sort((a, b) => (a.date || '').localeCompare(b.date || '')) }))
+    .sort((a, b) => a.subject.localeCompare(b.subject, 'zh'))
 })
-const scoreDetailAvg = computed(() => {
-  const rows = scoreDetailRows.value
-  if (!rows.length) return '-'
-  const avg = rows.reduce((a, r) => a + (parseFloat(r.score) || 0), 0) / rows.length
-  return Math.round(avg * 10) / 10
+
+// 挂科门数（最新状态为不及格/补考不及格/重修中的科目数）
+const scoreDetailFailCount = computed(() => {
+  return scoreDetailGroups.value.filter(g => ['failed', 'makeupFail', 'retaking'].includes(courseState(g.recs).key)).length
 })
+
+function scoreDetailRowsForSubject(subject) {
+  return scoreDetailGroups.value.find(g => g.subject === subject)?.recs || []
+}
+
+// 科目当前状态
+function courseState(recs) {
+  const last = recs[recs.length - 1]
+  const hasRetake = recs.some(r => r.type === '重修')
+  const hasMakeup = recs.some(r => r.type === '补考')
+  if (hasRetake) {
+    const rt = recs.filter(r => r.type === '重修').pop()
+    return rt.status === '已通过'
+      ? { key: 'retaken', label: '重修通过', type: 'success' }
+      : { key: 'retaking', label: '重修中', type: 'warning' }
+  }
+  if (hasMakeup) {
+    const mk = recs.filter(r => r.type === '补考').pop()
+    return mk.status === '已通过'
+      ? { key: 'passed', label: '补考通过', type: 'success' }
+      : { key: 'makeupFail', label: '补考不及格', type: 'danger' }
+  }
+  return last.status === '已通过'
+    ? { key: 'passed', label: '及格', type: 'success' }
+    : { key: 'failed', label: '不及格', type: 'danger' }
+}
+
+// 科目当前绩点（最新已出成绩换算）
+function courseGpa(recs) {
+  const scored = [...recs].reverse().find(r => r.score !== '' && r.score != null && r.score !== undefined)
+  if (!scored) return '-'
+  return scoreToGpa(scored.score)
+}
+
+function scoreTypeTag(type) {
+  return type === '首考' ? 'info' : type === '补考' ? 'warning' : 'danger'
+}
+function scoreStatusTag(status) {
+  return status === '已通过' ? 'success' : status === '不及格' ? 'danger' : 'warning'
+}
+
 function openScoreDetail(row) {
   scoreDetailName.value = row.name
+  scoreDetailSubject.value = ''
   scoreDetailOpen.value = true
 }
 
@@ -804,6 +878,28 @@ function onExamSubmit(data) {
 .ok-text { color: var(--success-ink, #0b7a51); font-size: 12px; }
 .fail-text { color: var(--danger-ink, #c0392b); }
 .detail-link { color: var(--accent, #6B8AFF); font-size: 12px; cursor: pointer; }
+.detail-fail-badge { font-size: 12px; color: var(--danger-ink, #c0392b); background: rgba(217,48,48,.08); padding: 3px 10px; border-radius: 999px; }
+.detail-back { margin-left: auto; }
+.course-list { display: flex; flex-direction: column; gap: 10px; }
+.course-item { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--border, #e4e3dd); border-radius: 12px; cursor: pointer; transition: all .15s; }
+.course-item:hover { border-color: var(--accent, #6B8AFF); background: rgba(107,138,255,.04); }
+.course-item__main { display: flex; align-items: center; gap: 10px; }
+.course-item__subject { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.course-item__meta { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--text-2); }
+.course-timeline { position: relative; padding-left: 20px; display: flex; flex-direction: column; gap: 0; }
+.tl-item { position: relative; padding-bottom: 20px; border-left: 2px solid var(--border, #e4e3dd); padding-left: 18px; margin-left: 4px; }
+.tl-item:last-child { border-left-color: transparent; padding-bottom: 0; }
+.tl-dot { position: absolute; left: -6px; top: 2px; width: 10px; height: 10px; border-radius: 999px; border: 2px solid #fff; }
+.tl-dot--pass { background: var(--success-ink, #0b7a51); }
+.tl-dot--fail { background: var(--danger-ink, #c0392b); }
+.tl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tl-exam { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.tl-date { font-size: 12px; color: var(--text-2); }
+.tl-score { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.tl-score__num { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.tl-score__num--none { color: var(--text-2); font-weight: 400; }
+.tl-full { font-size: 11px; font-weight: 400; color: var(--text-2); }
+.tl-gpa { font-size: 12px; color: var(--text-2); }
 .gpa-max-tip { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 4px 10px; border-radius: 999px; }
 .gpa-high { color: var(--success-ink, #0b7a51); }
 .gpa-max { font-size: 11px; color: var(--text-2); font-weight: 400; }
