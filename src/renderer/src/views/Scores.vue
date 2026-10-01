@@ -133,8 +133,8 @@
             <div v-for="g in zongceClassCards" :key="g.className" class="score-class-card" @click="openClass('zongce', g.className)">
               <div class="score-class-card__name">{{ g.className }}</div>
               <div class="score-class-card__nums">
-                <span class="score-class-card__num">均 {{ g.avgTotal }}</span>
-                <span class="score-class-card__num">最高 {{ g.bestTotal }}</span>
+                <span class="score-class-card__num">平均分 {{ g.avgTotal }}</span>
+                <span class="score-class-card__num">最高分 {{ g.bestTotal }}</span>
               </div>
             </div>
           </div>
