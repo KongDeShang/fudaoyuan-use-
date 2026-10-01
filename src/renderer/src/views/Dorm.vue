@@ -418,13 +418,17 @@ function openDetail(room) {
 }
 
 // 点击学生姓名 → 打开学生档案（跳转学生档案页并自动展开该生档案抽屉）
+// 用路由 query 传递学生 id：Students.vue 挂载/激活时读取 query.profile 打开抽屉。
+// 这是最确定性的机制——不依赖 store 信号跨组件消费的时序，也不受 keep-alive 缓存影响
 function openStudentProfile(name) {
   const s = store.studentByName(name)
   if (!s) return
-  store.requestProfile(s.id)
-  if (router.currentRoute.value.path !== '/students') {
-    router.push('/students')
+  if (router.currentRoute.value.path === '/students' && router.currentRoute.value.query.profile === s.id) {
+    // 已在目标状态，重新触发一次打开（避免只跳转不开抽屉）
+    store.openGlobalProfile(s.id)
+    return
   }
+  router.push({ path: '/students', query: { profile: s.id } })
 }
 
 // ---- 安全记录：编辑 / 新增 / 删除（可细化到个人、带备注） ----

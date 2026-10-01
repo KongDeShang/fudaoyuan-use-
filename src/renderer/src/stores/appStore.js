@@ -52,6 +52,8 @@ export const useAppStore = defineStore('app', () => {
   const conversations = ref([])
   // 跨页打开学生档案的请求信号（{ id, at }，Students.vue watch 后消费）
   const profileRequest = ref(null)
+  // 全局档案请求信号（App.vue 顶层 watch 后消费，打开全局全息档案抽屉）
+  const globalProfileId = ref('')
 
   // ===== 持久化相关 =====
   const dbReady = ref(false)
@@ -338,6 +340,7 @@ export const useAppStore = defineStore('app', () => {
     // 状态
     dbReady, dbError, loading,
     profileRequest,
+    globalProfileId,
     // 方法
     markDirty, flushNow, saveNow, initStore,
     getSnapshot, restoreFromSnapshot, addLog, destroyStorage,
@@ -364,6 +367,13 @@ export const useAppStore = defineStore('app', () => {
      */
     requestProfile(studentId) {
       profileRequest.value = { id: studentId, at: Date.now() }
+    },
+    /**
+     * 全局档案请求：由 App.vue 顶层 watch 消费并打开全局全息档案抽屉。
+     * 比 requestProfile 更稳——不依赖目标页组件是否已挂载/缓存的时序。
+     */
+    openGlobalProfile(studentId) {
+      globalProfileId.value = studentId
     }
   }
 })

@@ -654,28 +654,27 @@ export function generateDemoData(store, options = {}) {
   ]
   store.psych = psychList
 
-  // 学业预警：约 10% 学生
+  // 学业预警：按学校制度（黄色=一学期必修课不及格 5~10 学分；红色=≥10 学分），
+  // 按学期预警，一名学生可能多学期被预警（时间线素材）
   const warnCount = Math.min(12, Math.max(3, Math.round(studentCount * 0.1)))
-  const warnReasons = {
-    成绩预警: ['期末多门不及格', '期中成绩下滑明显'],
-    学分预警: ['修读学分不足，进度落后'],
-    考勤预警: ['缺勤超过 10 学时', '连续缺勤已约谈']
-  }
-  store.warnhelp = students.slice(5, 5 + warnCount).map((s, i) => {
-    const warnType = pick(Object.keys(warnReasons))
-    const reason = pick(warnReasons[warnType])
-    return {
-      id: `warn_${++counter}`,
-      studentId: s.id, studentName: s.name,
-      studentNumber: s.studentNo,
-      warnType,
-      course: pick(['高等数学', '大学英语', '线性代数', '程序设计']),
-      level: pick(['红', '橙', '黄']),
-      date: relativeDate(-randInt(5, 30)),
-      reason,
-      measures: pick(['安排补考辅导', '约谈并制定学习计划', '联系家长共同督促']),
-      status: i < 2 ? '预警中' : '已解除',
-      notes: ''
+  const SEMESTERS = ['2024-2025学年秋季学期', '2024-2025学年春季学期', '2025-2026学年秋季学期', '2025-2026学年春季学期']
+  store.warnhelp = []
+  students.slice(5, 5 + warnCount).forEach((s, i) => {
+    const n = randInt(1, 2)
+    for (let j = 0; j < n; j++) {
+      const failCredits = Math.random() < 0.45 ? randInt(5, 9) : randInt(10, 16)
+      store.warnhelp.push({
+        id: `warn_${++counter}`,
+        studentId: s.id, studentName: s.name,
+        studentNumber: s.studentNo,
+        semester: SEMESTERS[SEMESTERS.length - 1 - j],
+        failCredits,
+        date: relativeDate(-randInt(5, 30) - j * 120),
+        reason: `一学期必修课不及格 ${failCredits} 学分`,
+        measures: pick(['安排补考辅导', '约谈并制定学习计划', '联系家长共同督促', '安排学习帮扶小组']),
+        status: i % 3 === 0 ? '预警中' : pick(['已帮扶', '已解除']),
+        notes: ''
+      })
     }
   })
 

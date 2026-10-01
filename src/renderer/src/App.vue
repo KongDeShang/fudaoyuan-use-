@@ -63,6 +63,20 @@ function openStudentProfile(id) {
 }
 provide('openStudentProfile', openStudentProfile)
 
+// 各栏目点击学生姓名 → store.openGlobalProfile(id) → 顶层统一打开全局档案抽屉。
+// watch 在此层而非 Students.vue，规避 keep-alive 缓存下页内 watch 消费时序失效的问题。
+watch(
+  () => store.globalProfileId,
+  (id) => {
+    if (id) {
+      globalProfileStudentId.value = id
+      globalProfileVisible.value = true
+      store.globalProfileId = ''
+    }
+  },
+  { immediate: true }
+)
+
 function onGlobalEdit(student) {
   // 编辑资料回到学生档案页操作
   globalProfileVisible.value = false

@@ -159,6 +159,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeStudent } from '../utils/normalize'
@@ -181,6 +182,7 @@ import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue
 defineOptions({ name: 'Students' })
 
 const store = useAppStore()
+const route = useRoute()
 
 const searchQuery = ref('')
 const filterClass = ref('')
@@ -234,6 +236,19 @@ watch(() => store.profileRequest, (req) => {
     store.profileRequest = null
   }
 }, { immediate: true })
+
+// 路由 query 携带 profile=学生id（宿舍管理等跨模块跳转的确定性入口）：
+// 无论组件是新挂载还是 keep-alive 激活，query 变化都会触发本 watch → 打开对应档案抽屉
+watch(
+  () => route.query.profile,
+  (id) => {
+    if (id && id !== profileStudentId.value) {
+      profileStudentId.value = id
+      profileOpen.value = true
+    }
+  },
+  { immediate: true }
+)
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'students',
