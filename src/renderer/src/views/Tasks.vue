@@ -537,12 +537,20 @@ async function batchDelete() {
 .calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-soft, #f0efec); border-radius: 10px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
 .calendar-cell:hover { box-shadow: 0 2px 8px rgba(0,0,0,.06); transform: translateY(-1px); }
 .calendar-cell--weekend { background: var(--card-2, #fafaf8); }
-.calendar-cell--today { border-color: var(--accent); background: var(--accent-soft, rgba(107,138,255,0.06)); }
+.calendar-cell--today {
+  border-color: #6B8AFF;
+  background: rgba(107, 138, 255, 0.08);
+}
 .calendar-cell--other { opacity: 0.35; cursor: default; }
 .calendar-cell--other:hover { box-shadow: none; transform: none; }
 .calendar-cell--has-event { border-top: 3px solid var(--accent); }
 .calendar-date { font-size: 13px; color: var(--text-2); margin-bottom: 4px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
-.calendar-date--today { background: var(--accent); color: #fff; font-weight: 700; }
+.calendar-date--today {
+  background: linear-gradient(135deg, #6B8AFF, #8EA8FF);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 1px 6px rgba(107, 138, 255, 0.35);
+}
 .calendar-event { font-size: 11px; border-radius: 4px; padding: 2px 6px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; line-height: 16px; }
 .calendar-event:hover { filter: brightness(1.05); }
 .calendar-event--holiday { background: #ea6668; }
