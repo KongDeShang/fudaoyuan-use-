@@ -264,46 +264,21 @@
             </el-button>
           </div>
 
-          <template v-if="scoreSubjectDetail">
-            <div class="sub-back">
-              <el-button link @click="scoreSubjectDetail = ''"><el-icon><ArrowLeft /></el-icon> 返回成绩列表</el-button>
-              <span class="sub-back__title">{{ scoreSubjectDetail }} · 历次成绩</span>
+          <div v-if="profile.academics.scores.length" class="score-list">
+            <div v-for="s in profile.academics.scores" :key="s.id || `${s.subject}-${s.date}`" class="score-row" @click="openScoreSubject(s.subject || s.course)">
+              <span class="score-row__subject">{{ s.subject || s.course || '未知科目' }}</span>
+              <el-tag v-if="s.examType === '补考'" size="small" type="warning" effect="plain">补考</el-tag>
+              <el-tag v-if="s.examType === '重修'" size="small" type="danger" effect="plain">重修</el-tag>
+              <span class="score-row__exam">{{ s.examName || '' }}</span>
+              <span class="score-row__date">{{ s.date || '' }}</span>
+              <span class="score-row__value" :class="scoreClass(s)">{{ scoreText(s) }}</span>
+              <span class="score-row__actions">
+                <el-button link size="small" @click.stop="openEditRecord({ key: 'scores' }, s)">编辑</el-button>
+                <el-button link size="small" type="danger" @click.stop="deleteRecord({ key: 'scores' }, s)">删除</el-button>
+              </span>
             </div>
-            <div v-if="scoreSubjectRows.length" class="subject-timeline">
-              <div v-for="r in scoreSubjectRows" :key="r.id || `${r.examName}-${r.date}`" class="st-item">
-                <div class="st-head">
-                  <el-tag size="small" :type="scoreTypeTag(r.examType)" effect="plain">{{ r.examType || '考试' }}</el-tag>
-                  <span class="st-exam">{{ r.examName || '' }}</span>
-                  <span class="st-date">{{ r.date || '' }}</span>
-                  <span v-if="r.credit" class="st-credit">{{ r.type || '' }}课 · {{ r.credit }} 学分</span>
-                </div>
-                <div class="st-score">
-                  <span v-if="r.score !== '' && r.score != null" class="st-score__num" :class="{ 'is-fail': (parseFloat(r.score) || 0) < 60 }">{{ r.score }}/{{ r.fullScore || 100 }}</span>
-                  <span v-else class="st-score__num st-score__num--none">未出成绩</span>
-                  <el-tag v-if="r.status" size="small" :type="statusTag(r.status)" effect="plain">{{ r.status }}</el-tag>
-                  <span class="st-gpa">绩点 {{ gpaOfScore(r.score) }}</span>
-                </div>
-              </div>
-            </div>
-            <EmptyState v-else icon="DataLine" title="该科目暂无成绩记录" />
-          </template>
-          <template v-else>
-            <div v-if="profile.academics.scores.length" class="score-list">
-              <div v-for="s in profile.academics.scores" :key="s.id || `${s.subject}-${s.date}`" class="score-row" @click="openScoreSubject(s.subject || s.course)">
-                <span class="score-row__subject">{{ s.subject || s.course || '未知科目' }}</span>
-                <el-tag v-if="s.examType === '补考'" size="small" type="warning" effect="plain">补考</el-tag>
-                <el-tag v-if="s.examType === '重修'" size="small" type="danger" effect="plain">重修</el-tag>
-                <span class="score-row__exam">{{ s.examName || '' }}</span>
-                <span class="score-row__date">{{ s.date || '' }}</span>
-                <span class="score-row__value" :class="scoreClass(s)">{{ scoreText(s) }}</span>
-                <span class="score-row__actions">
-                  <el-button link size="small" @click.stop="openEditRecord({ key: 'scores' }, s)">编辑</el-button>
-                  <el-button link size="small" type="danger" @click.stop="deleteRecord({ key: 'scores' }, s)">删除</el-button>
-                </span>
-              </div>
-            </div>
-            <EmptyState v-else icon="DataLine" title="暂无学业成绩" />
-          </template>
+          </div>
+          <EmptyState v-else icon="DataLine" title="暂无学业成绩" />
 
           <div v-if="profile.academics.classRank || profile.academics.credits" class="academic-extra">
             <span v-if="profile.academics.classRank">班级排名：{{ profile.academics.classRank }}</span>
@@ -407,6 +382,32 @@
         @submit="submitRecord"
       />
     </div>
+  </el-drawer>
+
+  <!-- 课程历次成绩抽屉 -->
+  <el-drawer v-model="scoreSubjectDrawerOpen" size="480px">
+    <template #header>
+      <div class="subject-drawer-head">
+        <span class="subject-drawer-head__title">{{ scoreSubjectDetail }} · 历次成绩</span>
+      </div>
+    </template>
+    <div v-if="scoreSubjectRows.length" class="subject-timeline">
+      <div v-for="r in scoreSubjectRows" :key="r.id || `${r.examName}-${r.date}`" class="st-item">
+        <div class="st-head">
+          <el-tag size="small" :type="scoreTypeTag(r.examType)" effect="plain">{{ r.examType || '考试' }}</el-tag>
+          <span class="st-exam">{{ r.examName || '' }}</span>
+          <span class="st-date">{{ r.date || '' }}</span>
+          <span v-if="r.credit" class="st-credit">{{ r.type || '' }}课 · {{ r.credit }} 学分</span>
+        </div>
+        <div class="st-score">
+          <span v-if="r.score !== '' && r.score != null" class="st-score__num" :class="{ 'is-fail': (parseFloat(r.score) || 0) < 60 }">{{ r.score }}/{{ r.fullScore || 100 }}</span>
+          <span v-else class="st-score__num st-score__num--none">未出成绩</span>
+          <el-tag v-if="r.status" size="small" :type="statusTag(r.status)" effect="plain">{{ r.status }}</el-tag>
+          <span class="st-gpa">绩点 {{ gpaOfScore(r.score) }}</span>
+        </div>
+      </div>
+    </div>
+    <EmptyState v-else icon="DataLine" title="该科目暂无成绩记录" />
   </el-drawer>
 </template>
 
@@ -681,8 +682,9 @@ const zongceMajorRankText = computed(() => {
   return rankText(rankIn(peers, zongceAvgOf, s.name))
 })
 
-// ===== 课程历次成绩时间线 =====
+// ===== 课程历次成绩时间线（抽屉） =====
 const scoreSubjectDetail = ref('')
+const scoreSubjectDrawerOpen = ref(false)
 const scoreSubjectRows = computed(() => {
   if (!scoreSubjectDetail.value) return []
   return (profile.value.academics.scores || [])
@@ -692,6 +694,7 @@ const scoreSubjectRows = computed(() => {
 function openScoreSubject(subject) {
   if (!subject) return
   scoreSubjectDetail.value = subject
+  scoreSubjectDrawerOpen.value = true
 }
 function scoreTypeTag(type) {
   return type === '补考' ? 'warning' : type === '重修' ? 'danger' : 'info'
@@ -1031,8 +1034,7 @@ function scoreClass(record) {
 .score-row__value.is-good { color: var(--success-ink); }
 
 /* 课程历次成绩时间线 */
-.sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.sub-back__title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.subject-drawer-head__title { font-size: 16px; font-weight: 700; color: var(--text-1); }
 .subject-timeline { position: relative; padding-left: 4px; display: flex; flex-direction: column; }
 .st-item { position: relative; padding: 0 0 18px 16px; border-left: 2px solid var(--line-2); margin-left: 6px; }
 .st-item:last-child { border-left-color: transparent; padding-bottom: 0; }
