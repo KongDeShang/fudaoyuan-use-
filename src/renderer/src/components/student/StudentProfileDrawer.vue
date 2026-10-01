@@ -463,6 +463,11 @@ function onPointerDown(e) {
   // 点在抽屉容器外才视为外部点击。
   const drawerEl = document.querySelector('.el-drawer.profile-drawer')
   if (drawerEl && !drawerEl.contains(e.target)) {
+    // 点在子抽屉（课程历次成绩等）的遮罩或内容上：交给子抽屉自己处理，
+    // 只关子抽屉，不关闭档案抽屉。
+    if (e.target.closest && (e.target.closest('.el-overlay') || e.target.closest('.el-drawer'))) {
+      return
+    }
     emit('update:modelValue', false)
     // 遮罩层已 pointer-events:none，点击应能穿透到下层；但不同环境对
     // fixed 遮罩的穿透行为不一致，这里用 elementFromPoint 找按下处的
