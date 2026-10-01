@@ -233,8 +233,8 @@
                 <div class="stat-grid__label">及格率</div>
               </div>
               <div class="stat-grid__item">
-                <div class="stat-grid__value">{{ profile.academics.summary.excellentRate }}%</div>
-                <div class="stat-grid__label">优秀率</div>
+                <div class="stat-grid__value">{{ gpaText }}</div>
+                <div class="stat-grid__label">GPA</div>
               </div>
               <div class="stat-grid__item">
                 <div class="stat-grid__value" :class="{ 'is-danger': profile.academics.summary.failingCount > 0 }">
@@ -571,6 +571,11 @@ const absentCount = computed(() =>
 const avgScoreText = computed(() => {
   const avg = profile.value.academics.summary.avg
   return avg === null ? '-' : avg.toFixed(1)
+})
+
+const gpaText = computed(() => {
+  const g = profile.value.academics.summary.gpa
+  return g === null || g === undefined ? '-' : g.toFixed(3)
 })
 
 // ===== 综测成绩 =====

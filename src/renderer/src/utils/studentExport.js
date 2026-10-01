@@ -67,7 +67,7 @@ export function buildStudentMarkdown(student, profile) {
   section('成绩分析')
   lines.push(`- 平均分：${ac.summary.avg == null ? '-' : ac.summary.avg.toFixed(1)}`)
   lines.push(`- 及格率：${ac.summary.passRate}%`)
-  lines.push(`- 优秀率：${ac.summary.excellentRate}%`)
+  lines.push(`- GPA：${ac.summary.gpa == null ? '-' : ac.summary.gpa.toFixed(3)}（满绩点 4.0）`)
   lines.push(`- 不及格：${ac.summary.failingCount} 门`)
   if (ac.scores.length) {
     lines.push('', '| 科目 | 考试 | 日期 | 分数 |', '|---|---|---|---|')

@@ -34,12 +34,32 @@ function fullScoreOf(record) {
 }
 
 /**
+ * 绩点换算（学校制度：百分制 11 档；满分 4.0）。
+ */
+export function scoreToGpa(score) {
+  const s = toNum(score)
+  if (!Number.isFinite(s)) return 0
+  if (s >= 95) return 4.0
+  if (s >= 90) return 3.7
+  if (s >= 85) return 3.3
+  if (s >= 82) return 3.0
+  if (s >= 78) return 2.7
+  if (s >= 75) return 2.3
+  if (s >= 72) return 2.0
+  if (s >= 68) return 1.7
+  if (s >= 66) return 1.5
+  if (s >= 64) return 1.0
+  if (s >= 60) return 0
+  return 0
+}
+
+/**
  * 计算一组成绩的统计量。
  *
- * @param {Object[]} list 成绩记录（score / fullScore 可能是字符串）
+ * @param {Object[]} list 成绩记录（score / fullScore / credit 可能是字符串）
  * @returns {{
  *   count: number, sum: number, avg: number|null,
- *   passRate: number, excellentRate: number,
+ *   passRate: number, gpa: number|null,
  *   failingCount: number, failingSubjects: string
  * }}
  */
@@ -54,21 +74,40 @@ export function computeScoreStats(list) {
   const sum = scored.reduce((acc, item) => acc + item.score, 0)
   const count = scored.length
 
-  // 及格率 / 优秀率的样本是"分数和满分都能用"的记录
+  // 及格率的样本是"分数和满分都能用"的记录
   const rated = records
     .map(r => ({ record: r, score: toNum(r?.score), full: fullScoreOf(r) }))
     .filter(item => Number.isFinite(item.score))
 
   const failing = rated.filter(item => item.score / item.full < 0.6)
   const passed = rated.filter(item => item.score / item.full >= 0.6)
-  const excellent = rated.filter(item => item.score / item.full >= 0.85)
+
+  // 平均学分绩点 = Σ(课程绩点×学分)/Σ课程学分；每科取最新已出成绩
+  const bySubject = new Map()
+  records.forEach(r => {
+    const key = r.subject || r.course || '未知'
+    if (!bySubject.has(key)) bySubject.set(key, [])
+    bySubject.get(key).push(r)
+  })
+  let gpaSum = 0
+  let gpaCredits = 0
+  bySubject.forEach(list => {
+    let latest = null
+    for (const r of list) {
+      if (Number.isFinite(toNum(r?.score))) latest = r
+    }
+    if (!latest) return
+    const credit = Number.isFinite(toNum(latest.credit)) && toNum(latest.credit) > 0 ? toNum(latest.credit) : 1
+    gpaSum += scoreToGpa(latest.score) * credit
+    gpaCredits += credit
+  })
 
   return {
     count,
     sum,
     avg: count ? sum / count : null,
     passRate: rated.length ? Math.round(passed.length / rated.length * 100) : 0,
-    excellentRate: rated.length ? Math.round(excellent.length / rated.length * 100) : 0,
+    gpa: gpaCredits ? Math.round(gpaSum / gpaCredits * 1000) / 1000 : null,
     failingCount: failing.length,
     failingSubjects: failing
       .map(item => item.record?.subject || item.record?.course || '未知')
