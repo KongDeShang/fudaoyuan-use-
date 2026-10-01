@@ -78,6 +78,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { computeScoreStats } from '../utils/scoreStats'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
@@ -101,7 +102,7 @@ const {
 })
 
 const scoreFormFields = [
-  { key: 'studentName', label: '学生', type: 'student' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'examName', label: '考试', type: 'input', placeholder: '考试名称' },
   { key: 'subject', label: '科目', type: 'input', placeholder: '科目名称' },
   { key: 'score', label: '分数', type: 'number' },
@@ -131,23 +132,14 @@ const filteredScores = computed(() => {
   return list.sort((a, b) => String(a.studentName).localeCompare(String(b.studentName)))
 })
 
-const avgScore = computed(() => {
-  if (!filteredScores.value.length) return '-'
-  const sum = filteredScores.value.reduce((acc, s) => acc + (s.score || 0), 0)
-  return (sum / filteredScores.value.length).toFixed(1)
-})
+// 统计全部走 computeScoreStats：score / fullScore 在演示数据和导入数据里都是
+// **字符串**，原来的 `reduce((acc, s) => acc + (s.score || 0), 0)` 会把它们一路
+// 拼成一个上百位的数字串，界面上显示 1.8757539374976916e+98。详见 utils/scoreStats.js。
+const stats = computed(() => computeScoreStats(filteredScores.value))
 
-const passRate = computed(() => {
-  if (!filteredScores.value.length) return 0
-  const pass = filteredScores.value.filter(s => s.fullScore && s.score / s.fullScore >= 0.6).length
-  return Math.round(pass / filteredScores.value.length * 100)
-})
-
-const excellentRate = computed(() => {
-  if (!filteredScores.value.length) return 0
-  const exc = filteredScores.value.filter(s => s.fullScore && s.score / s.fullScore >= 0.85).length
-  return Math.round(exc / filteredScores.value.length * 100)
-})
+const avgScore = computed(() => (stats.value.avg === null ? '-' : stats.value.avg.toFixed(1)))
+const passRate = computed(() => stats.value.passRate)
+const excellentRate = computed(() => stats.value.excellentRate)
 
 function openAddExam() {
   Object.assign(examFormData, { name: '', date: today(), subjects: '', notes: '' })

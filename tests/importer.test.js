@@ -110,6 +110,18 @@ describe('列名映射', () => {
     expect(matchColumn('notes')).toBe('notes')
   })
 
+  it('户籍列归户口所在地，不抢生源地', () => {
+    expect(matchColumn('户口所在地')).toBe('hukouLocation')
+    expect(matchColumn('户籍所在地')).toBe('hukouLocation')
+    expect(matchColumn('户口性质')).toBe('hukouType')
+    expect(matchColumn('户籍性质')).toBe('hukouType')
+    // 「户籍」以前挂在 hometown 上，现在归 hukouLocation —— 同一个词挂两个字段
+    // 会让按长度打平的规则变得不确定
+    expect(matchColumn('户籍')).toBe('hukouLocation')
+    expect(matchColumn('生源地')).toBe('hometown')
+    expect(matchColumn('籍贯')).toBe('hometown')
+  })
+
   it('空值/非字符串不炸', () => {
     expect(() => matchColumn('')).not.toThrow()
   })
@@ -172,6 +184,8 @@ describe('导出 → 导入 往返', () => {
       email: 'z@example.com',
       status: '在读',
       hometown: '河北石家庄',
+      hukouLocation: '河北省石家庄市长安区',
+      hukouType: '居民户口',
       dormRoom: '3-412',
       notes: '无'
     }]

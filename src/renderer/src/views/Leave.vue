@@ -65,7 +65,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'status', label: '状态', type: 'select', options: ['离校', '返校', '留校', '延迟返校'] },
   { key: 'leaveDate', label: '离校日期', type: 'date' },
   { key: 'returnDate', label: '返校日期', type: 'date' },

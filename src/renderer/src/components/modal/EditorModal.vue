@@ -43,13 +43,14 @@
         <!-- 学生：从花名册里搜，也允许手输（转专业、新生还没建档的情况） -->
         <el-select
           v-else-if="field.type === 'student'"
-          v-model="formData[field.key]"
+          :model-value="formData[field.key]"
           :placeholder="field.placeholder || '选择或输入学生姓名'"
           filterable
           allow-create
           default-first-option
           clearable
           style="width: 100%"
+          @update:model-value="onStudentPick(field, $event)"
         >
           <el-option
             v-for="s in studentOptions"
@@ -61,6 +62,12 @@
             <span class="student-option__meta">{{ [s.studentNo, s.class].filter(Boolean).join(' · ') }}</span>
           </el-option>
         </el-select>
+
+        <!-- 照片：压缩后存进记录 -->
+        <PhotoUpload
+          v-else-if="field.type === 'photo'"
+          v-model="formData[field.key]"
+        />
 
         <!-- 下拉选择 -->
         <el-select
@@ -130,6 +137,7 @@
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
 import { useAppStore } from '../../stores/appStore'
+import PhotoUpload from '../input/PhotoUpload.vue'
 
 const store = useAppStore()
 
@@ -179,6 +187,17 @@ watch(() => props.modelValue, (val) => {
   Object.assign(formData, val || {})
 }, { immediate: true, deep: true })
 
+/**
+ * 选人控件的写入口。
+ *
+ * 不能继续用 `v-model`：那个写法只写姓名，而 `idKey` 得跟着一起维护。
+ * 这里只负责写姓名，id 在提交时按姓名统一解析（见 resolveIdKeys）——
+ * 编辑中途反复改选也不用管残留，反正最后以姓名为准。
+ */
+function onStudentPick(field, value) {
+  formData[field.key] = value
+}
+
 function open(data) {
   if (data) Object.assign(formData, data)
   visible.value = true
@@ -188,12 +207,39 @@ function close() {
   visible.value = false
 }
 
+/**
+ * 提交前把 `idKey` 与选中的姓名对齐。
+ *
+ * 这是「大部分记录只有 studentName、没有 studentId」的根治点：以前
+ * `<el-option :value="s.name">` 只把姓名写进 `field.key`，而学生档案的聚合
+ * 靠的正是这个 id。字段定义给了 `idKey` 才会写，所以另外二十来个没传
+ * `idKey` 的页面，提交出去的数据逐字节不变。
+ *
+ * 放在提交时算、而不是打开时算，是为了不依赖 watch 的刷新时机：
+ * `useCrud` 改的是它自己的 formData，本组件的副本靠 watch 同步，而 watch
+ * 回调是异步的 —— 在 `open()` 里读到的还是上一份数据。
+ *
+ * 顺便解决一个更隐蔽的问题：`useCrud.openAdd` 用 `Object.assign(formData, defaults)`
+ * 重置表单，**清不掉 defaults 里没有的键**。上一次编辑留下的 studentId 会带进
+ * 下一次「新增」，于是新增的空记录挂到上一个人名下。按姓名重算就没有这个残留。
+ */
+function resolveIdKeys(payload) {
+  for (const field of props.fields) {
+    if (!field.idKey) continue
+    // 手输的名字（转专业、还没建档的新生）匹配不到人，写空 —— 宁可没有关联，
+    // 也不要指着一个不相干的学生
+    const matched = studentOptions.value.find(s => s.name === payload[field.key])
+    payload[field.idKey] = matched ? matched.id : ''
+  }
+  return payload
+}
+
 async function onSubmit() {
   if (!formRef.value) return
   try {
     await formRef.value.validate()
     saving.value = true
-    emit('submit', { ...formData })
+    emit('submit', resolveIdKeys({ ...formData }))
     visible.value = false
   } catch (_) {
     // 校验失败

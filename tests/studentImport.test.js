@@ -92,6 +92,29 @@ describe('去重与更新', () => {
     expect(students[0].createdAt).toBe('2024-09-01') // 创建时间同样不该被导入改写
   })
 
+  it('回归：导入不得清空已有照片', () => {
+    const students = [{
+      id: 'stu_old',
+      studentNo: '2024001',
+      name: '张三',
+      photo: 'data:image/jpeg;base64,AAA',
+      createdAt: '2024-09-01'
+    }]
+    // 名单表格里根本没有照片列，normalizeStudent 给出的是空串 ——
+    // 直接 Object.assign 会让任何一次导入都静默清掉全部照片
+    mergeStudents(students, rows('学号,姓名,手机号', '2024001,张三,13800138000'))
+    expect(students[0].photo).toBe('data:image/jpeg;base64,AAA')
+    expect(students[0].phone).toBe('13800138000')
+  })
+
+  it('备份 JSON 往返时照片跟着走', () => {
+    const students = []
+    mergeStudents(students, [{ name: '张三', photo: 'data:image/jpeg;base64,BBB' }])
+    const again = []
+    mergeStudents(again, [{ name: '张三', photo: 'data:image/jpeg;base64,BBB' }])
+    expect(again[0].photo).toBe('data:image/jpeg;base64,BBB')
+  })
+
   it('同一份名单导两遍不会堆人', () => {
     const students = []
     mergeStudents(students, parseCsv(generateTemplate()))

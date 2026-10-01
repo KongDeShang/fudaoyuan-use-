@@ -37,6 +37,10 @@ export function normalizeStudent(raw) {
     hometown: String(raw.hometown || raw.origin || raw.birthplace || '').trim(),
     homeAddr: String(raw.homeAddr || raw.home_addr || raw.address || '').trim(),
 
+    // 户籍信息
+    hukouLocation: String(raw.hukouLocation || raw.hukou_location || raw.householdLocation || raw.household_location || '').trim(),
+    hukouType: String(raw.hukouType || raw.hukou_type || raw.householdType || raw.household_type || '').trim(),
+
     // 宿舍信息
     dormBuilding: String(raw.dormBuilding || raw.dorm_building || '').trim(),
     dormRoom: String(raw.dormRoom || raw.dorm_room || raw.dorm || '').trim(),
@@ -69,6 +73,10 @@ export function normalizeStudent(raw) {
     customFieldMeta: raw.customFieldMeta || raw.custom_field_meta || {},
 
     // 照片
+    // photo 是压缩后的 data URL（见 utils/image.js），单头像场景直接用字符串，
+    // 不绕 photoAssets 那一层。photoIds/photoAssets 是同一个 normalize 里预留的
+    // 多图挂载点，目前没有写入方，保留给以后。
+    photo: String(raw.photo || '').trim(),
     photoIds: Array.isArray(raw.photoIds) ? raw.photoIds : [],
     photoAssets: raw.photoAssets || {},
 

@@ -128,17 +128,23 @@
       </div>
     </el-card>
 
-    <!-- 卡片视图 -->
+    <!-- 卡片视图：主视图。点卡片看全息档案，编辑/删除收进卡片角落 -->
     <div v-else class="card-grid">
       <el-card
         v-for="student in filteredStudents"
         :key="student.id"
         class="student-card"
         shadow="hover"
-        @click="openEdit(student)"
+        @click="openProfile(student)"
       >
         <div class="student-card__header">
-          <AvatarChip :name="student.name" :gender="student.gender" size="large" />
+          <AvatarChip
+            :name="student.name"
+            :gender="student.gender"
+            :photo="getStudentPhoto(student)"
+            size="large"
+            :show-info="false"
+          />
           <div class="student-card__tags">
             <el-tag v-if="getFocusLevel(student)" :type="focusTagType(student)" size="small" effect="plain">
               {{ getFocusLevel(student) }}
@@ -148,12 +154,20 @@
           </div>
         </div>
         <div class="student-card__info">
-          <div class="student-card__name">{{ student.name }}</div>
-          <div class="student-card__meta">{{ student.studentNo }} · {{ student.class }}</div>
-          <div v-if="student.major" class="student-card__meta">{{ student.major }}</div>
+          <div class="student-card__name">
+            {{ student.name }}
+            <span v-if="student.gender" class="student-card__gender">{{ student.gender }}</span>
+          </div>
+          <div class="student-card__meta">{{ student.studentNo || '（未填学号）' }}</div>
+          <div class="student-card__meta">{{ [student.class, student.major].filter(Boolean).join(' · ') || '（未填班级）' }}</div>
           <div class="student-card__talk">
             最近谈话：{{ lastTalkDate(student) || '无记录' }}
           </div>
+        </div>
+        <!-- @click.stop：卡片本身是"看档案"，这两个按钮不该跟着一起触发 -->
+        <div class="student-card__ops" @click.stop>
+          <el-button link size="small" @click="openEdit(student)">编辑</el-button>
+          <el-button link size="small" type="danger" @click="confirmDelete(student)">删除</el-button>
         </div>
       </el-card>
       <div v-if="!filteredStudents.length" style="grid-column: 1/-1; padding: 40px 0">
@@ -169,6 +183,13 @@
       :model-value="formData"
       @submit="onSubmit"
     />
+
+    <!-- 全息档案 -->
+    <StudentProfileDrawer
+      v-model="profileOpen"
+      :student-id="profileStudentId"
+      @edit="openEdit"
+    />
   </div>
 </template>
 
@@ -182,20 +203,36 @@ import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { importFromFile } from '../utils/importer'
 import { mergeStudents } from '../utils/studentImport'
+import { getStudentPhoto } from '../utils/studentProfile'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue'
+
+// keep-alive 的 include 按组件名匹配。`<script setup>` 虽然能从文件名推断出
+// "Students"，显式写死一份更稳 —— 改名或换目录时不会静默失效。
+defineOptions({ name: 'Students' })
 
 const store = useAppStore()
 
 const searchQuery = ref('')
-const viewMode = ref('table')
+// 卡片是主视图：一眼能看到谁需要关注。表格退为次要视图，用右上角切换。
+const viewMode = ref('card')
 const filterClass = ref('')
 const filterStatus = ref('')
 const filterFocus = ref('')
 const selectedIds = ref(new Set())
+
+// 全息档案抽屉
+const profileOpen = ref(false)
+const profileStudentId = ref('')
+
+function openProfile(student) {
+  profileStudentId.value = student.id
+  profileOpen.value = true
+}
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'students',
@@ -206,14 +243,14 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   confirmOptions: { confirmButtonText: '删除', cancelButtonText: '取消' },
   mapCreate: (draft) => normalizeStudent(draft),
   defaults: {
-    studentNo: '', name: '', gender: '', birthday: '', nation: '',
+    studentNo: '', name: '', gender: '', birthday: '', nation: '', idCard: '',
     class: '', major: '', department: '', grade: '',
     phone: '', email: '', qq: '',
-    hometown: '', homeAddr: '',
+    hometown: '', homeAddr: '', hukouLocation: '', hukouType: '',
     dormBuilding: '', dormRoom: '',
     parentName: '', parentPhone: '',
     emergencyContact: '', emergencyPhone: '',
-    politicalStatus: '', status: '在读', notes: ''
+    politicalStatus: '', status: '在读', photo: '', notes: ''
   },
   // 老数据是下划线命名，读的时候两者都认
   pick: (s) => ({
@@ -222,6 +259,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
     gender: s.gender || '',
     birthday: s.birthday || '',
     nation: s.nation || '',
+    idCard: s.idCard || s.id_card || '',
     class: s.class || '',
     major: s.major || '',
     department: s.department || '',
@@ -231,6 +269,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
     qq: s.qq || '',
     hometown: s.hometown || '',
     homeAddr: s.homeAddr || s.home_addr || '',
+    hukouLocation: s.hukouLocation || s.hukou_location || s.householdLocation || '',
+    hukouType: s.hukouType || s.hukou_type || s.householdType || '',
     dormBuilding: s.dormBuilding || s.dorm_building || '',
     dormRoom: s.dormRoom || s.dorm_room || '',
     parentName: s.parentName || s.parent_name || '',
@@ -239,16 +279,19 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
     emergencyPhone: s.emergencyPhone || s.emergency_phone || '',
     politicalStatus: s.politicalStatus || s.political_status || '',
     status: s.status || '在读',
+    photo: s.photo || '',
     notes: s.notes || ''
   })
 })
 
 const formFields = [
+  { key: 'photo', label: '学生照片', type: 'photo' },
   { key: 'studentNo', label: '学号', type: 'input', placeholder: '请输入学号', maxlength: 20, required: true },
   { key: 'name', label: '姓名', type: 'input', placeholder: '请输入姓名', maxlength: 20, required: true },
   { key: 'gender', label: '性别', type: 'select', options: ['男', '女'] },
   { key: 'birthday', label: '出生日期', type: 'input', placeholder: 'YYYY-MM-DD' },
   { key: 'nation', label: '民族', type: 'input', placeholder: '如：汉族' },
+  { key: 'idCard', label: '身份证号', type: 'input', placeholder: '18 位身份证号', maxlength: 18 },
   { key: 'class', label: '班级', type: 'input', placeholder: '请输入班级' },
   { key: 'major', label: '专业', type: 'input', placeholder: '请输入专业' },
   { key: 'department', label: '院系', type: 'input', placeholder: '请输入院系' },
@@ -256,6 +299,8 @@ const formFields = [
   { key: 'phone', label: '手机号', type: 'input', placeholder: '请输入手机号', maxlength: 11 },
   { key: 'email', label: '邮箱', type: 'input', placeholder: '请输入邮箱' },
   { key: 'qq', label: 'QQ', type: 'input', placeholder: '请输入QQ号' },
+  { key: 'hukouLocation', label: '户口所在地', type: 'input', placeholder: '如：河北省石家庄市长安区' },
+  { key: 'hukouType', label: '户口性质', type: 'select', options: ['农业户口', '非农业户口', '城镇户口', '居民户口', '其他'] },
   { key: 'hometown', label: '生源地', type: 'input', placeholder: '请输入生源地' },
   { key: 'homeAddr', label: '家庭住址', type: 'input', placeholder: '请输入家庭住址' },
   { key: 'dormBuilding', label: '宿舍楼', type: 'input', placeholder: '如：1号楼' },
@@ -602,11 +647,26 @@ function exportStudents() {
 
 .student-card {
   cursor: pointer;
+  position: relative;
   transition: all var(--dur-fast);
 }
 .student-card:hover {
   border-color: var(--accent);
   box-shadow: var(--sh);
+}
+
+/* 编辑/删除收进卡片右下角，平时淡出，hover 才显形 —— 卡片的主交互是"看档案" */
+.student-card__ops {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.student-card:hover .student-card__ops,
+.student-card__ops:focus-within {
+  opacity: 1;
 }
 
 .student-card__header {
@@ -624,9 +684,18 @@ function exportStudents() {
 }
 
 .student-card__name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 16px;
   font-weight: 600;
   color: var(--text-1);
+}
+
+.student-card__gender {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
 }
 
 .student-card__meta {

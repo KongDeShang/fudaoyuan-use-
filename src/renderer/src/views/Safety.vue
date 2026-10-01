@@ -61,12 +61,15 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'safe',
   defaults: () => ({
     title: '', type: '人身安全', level: '一般', date: today(),
-    description: '', handling: '', status: '处理中', reported: false, notes: ''
+    studentName: '', description: '', handling: '', status: '处理中', reported: false, notes: ''
   })
 })
 
 const formFields = [
   { key: 'title', label: '事件标题', type: 'input', placeholder: '事件标题' },
+  // 安全事件原先没有任何学生字段，于是这类记录在结构上就进不了学生档案。
+  // 非必填：宿舍消防、网络诈骗这类事件未必指向某一个学生。
+  { key: 'studentName', label: '相关学生', type: 'student', idKey: 'studentId' },
   { key: 'type', label: '事件类型', type: 'select', options: ['人身安全', '财产安全', '消防安全', '网络安全', '心理危机', '自然灾害', '其他'] },
   { key: 'level', label: '级别', type: 'select', options: ['重大', '较大', '一般'] },
   { key: 'date', label: '发生日期', type: 'date' },

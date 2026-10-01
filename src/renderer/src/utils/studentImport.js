@@ -61,7 +61,11 @@ export function mergeStudents(students, rows, options = {}) {
         // id 必须保住：所有关联记录都按 studentId 挂在这条学生上
         id: existing.id,
         // 创建时间也不该被一次导入改写
-        createdAt: existing.createdAt || incoming.createdAt
+        createdAt: existing.createdAt || incoming.createdAt,
+        // 照片必须保住：表格里根本没有照片列，normalizeStudent 给出的是空串，
+        // 直接 assign 会让**任何一次名单导入都静默清空全部照片**。
+        // 备份 JSON 往返时 incoming.photo 有值，走 incoming 那一支。
+        photo: incoming.photo || existing.photo || ''
       })
       stat.updated++
     } else {

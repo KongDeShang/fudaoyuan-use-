@@ -1,7 +1,14 @@
 <template>
   <div class="avatar-chip" :class="[`avatar-chip--${size}`, genderClass]">
-    <div class="avatar-chip__avatar" :style="{ background: avatarBg }">
-      {{ initials }}
+    <div class="avatar-chip__avatar" :style="showPhoto ? null : { background: avatarBg }">
+      <img
+        v-if="showPhoto"
+        :src="photo"
+        :alt="name"
+        class="avatar-chip__photo"
+        @error="photoBroken = true"
+      />
+      <template v-else>{{ initials }}</template>
     </div>
     <div v-if="showInfo" class="avatar-chip__info">
       <div class="avatar-chip__name">{{ name }}</div>
@@ -11,20 +18,34 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
   name: { type: String, required: true },
   gender: { type: String, default: '' },
   sub: { type: String, default: '' },
   size: { type: String, default: 'default' }, // small, default, large
-  showInfo: { type: Boolean, default: true }
+  showInfo: { type: Boolean, default: true },
+  // 有照片就显示照片，没有才回落到姓名首字。不传的调用方（全仓绝大多数）
+  // 行为完全不变。
+  photo: { type: String, default: '' }
 })
 
 const initials = computed(() => {
   if (!props.name) return '?'
   return props.name.slice(-2)
 })
+
+/**
+ * 照片加载失败时回落到姓名首字。
+ *
+ * 不加这个的话，坏掉的 data URL（截断的 base64、换成多图后失效的旧 id、
+ * 手改过备份 JSON 的记录）会在头像位置留下浏览器的"碎图"图标 —— 一个
+ * 比没有照片难看得多的占位。照片换了要重新判断，所以跟着 photo 复位。
+ */
+const photoBroken = ref(false)
+watch(() => props.photo, () => { photoBroken.value = false })
+const showPhoto = computed(() => !!props.photo && !photoBroken.value)
 
 const genderClass = computed(() => {
   if (props.gender === '男') return 'avatar-chip--male'
@@ -57,11 +78,19 @@ const avatarBg = computed(() => {
   font-weight: 600;
   color: #fff;
   flex-shrink: 0;
+  overflow: hidden;
   transition: transform var(--dur-fast);
 }
 .avatar-chip:hover .avatar-chip__avatar { transform: scale(1.08); }
 .avatar-chip--small .avatar-chip__avatar { width: 24px; height: 24px; font-size: 10px; }
 .avatar-chip--large .avatar-chip__avatar { width: 40px; height: 40px; font-size: 14px; }
+
+.avatar-chip__photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
 
 .avatar-chip__name {
   font-size: 14px;

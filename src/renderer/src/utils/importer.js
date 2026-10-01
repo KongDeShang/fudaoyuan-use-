@@ -43,8 +43,15 @@ const SYNONYMS = {
   counselorName: ['辅导员', '辅导员姓名', 'counselor', 'counselor_name'],
 
   // 地址信息
-  hometown: ['生源地', '籍贯', '家乡', '户籍', 'hometown', 'origin', 'birthplace'],
+  // 「户籍」原先挂在 hometown 上。它字面上指户口所在地，而 normalizeStudent
+  // 里恰好有 hukouLocation 这个位置 —— 同一个词挂在两个字段上会让 matchColumn
+  // 靠长度打平的规则变得不确定，所以把它移过来，生源地保留另外三个同义词。
+  hometown: ['生源地', '籍贯', '家乡', 'hometown', 'origin', 'birthplace'],
   homeAddr: ['家庭住址', '家庭地址', '通讯地址', '地址', 'home_addr', 'address'],
+
+  // 户籍信息
+  hukouLocation: ['户口所在地', '户籍所在地', '户籍地址', '户口地址', '户籍', 'hukou_location', 'household_location', 'hukou'],
+  hukouType: ['户口性质', '户籍性质', '户口类型', '户籍类型', 'hukou_type', 'household_type'],
 
   // 宿舍信息
   dormBuilding: ['宿舍楼', '楼栋', '宿舍楼号', 'dorm_building'],
@@ -282,7 +289,9 @@ export function generateTemplate(includeSensitive = false) {
     { key: 'major', label: '专业' },
     { key: 'department', label: '院系' },
     { key: 'phone', label: '手机号' },
-    { key: 'status', label: '学籍状态' }
+    { key: 'status', label: '学籍状态' },
+    { key: 'hukouLocation', label: '户口所在地' },
+    { key: 'hukouType', label: '户口性质' }
   ]
   const sensitiveFields = [
     { key: 'idCard', label: '身份证号【敏感】' },
@@ -300,6 +309,8 @@ export function generateTemplate(includeSensitive = false) {
     if (f.key === 'department') return '信息学院'
     if (f.key === 'phone') return '13800138000'
     if (f.key === 'status') return '在读'
+    if (f.key === 'hukouLocation') return '河北省石家庄市长安区'
+    if (f.key === 'hukouType') return '居民户口'
     if (f.key === 'idCard') return '130102200001010011'
     if (f.key === 'homeAddr') return '河北省石家庄市'
     if (f.key === 'parentPhone') return '13900139000'
@@ -326,6 +337,8 @@ export function exportStudentsCsv(students, includeSensitive = false) {
     { key: 'email', label: '邮箱' },
     { key: 'status', label: '学籍状态' },
     { key: 'hometown', label: '生源地' },
+    { key: 'hukouLocation', label: '户口所在地' },
+    { key: 'hukouType', label: '户口性质' },
     { key: 'dormRoom', label: '宿舍' },
     { key: 'notes', label: '备注' }
   ]

@@ -64,7 +64,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'title', label: '荣誉名称', type: 'input', placeholder: '如：国家奖学金' },
   { key: 'type', label: '类型', type: 'select', options: honorTypes },
   { key: 'level', label: '等级', type: 'select', options: ['国家级', '省级', '市级', '校级', '院级'] },

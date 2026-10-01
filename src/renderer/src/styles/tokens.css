@@ -120,6 +120,9 @@
   --bg-sunken: #f8f8f8;
   --card: #ffffff;
   --card-2: #fafafa;
+  /* 浮层（抽屉/弹窗/下拉/气泡）的底色。与 --card 分开是因为深色下二者必须不同，
+     见 :root.dark 里的说明 */
+  --surface-overlay: #ffffff;
   --line: #e8e8e8;
   --line-2: #f0f0f0;
   --line-strong: #d0d0d0;
@@ -168,6 +171,12 @@
   --bg-sunken: #060710;
   --card: rgba(255,255,255,0.04);
   --card-2: rgba(255,255,255,0.06);
+  /* 浮层**必须不透明**。`--card` 在深色下是 rgba(255,255,255,.04)，那是给
+     "贴在深色底上的卡片"用的，靠半透明与背景叠出层次；而抽屉/弹窗/下拉是浮在
+     页面之上的独立表面，沿用同一个值就等于没背景 —— 实测学生档案抽屉会直接把
+     身后的学生列表透出来（Element Plus 的 drawer/dialog 取的是 --el-bg-color）。
+     这里取 rgba(255,255,255,.06) 叠在 --bg 上的等效实色，比页面底稍亮一档。 */
+  --surface-overlay: #191b24;
   --line: rgba(255,255,255,0.08);
   --line-2: rgba(255,255,255,0.05);
   --line-strong: rgba(255,255,255,0.15);
@@ -224,7 +233,7 @@
 /* ===== 深色模式 Element Plus 覆盖 ===== */
 :root.dark {
   --el-bg-color: var(--card);
-  --el-bg-color-overlay: var(--card-2);
+  --el-bg-color-overlay: var(--surface-overlay);
   --el-bg-color-page: var(--bg);
   --el-text-color-primary: var(--text-1);
   --el-text-color-regular: var(--text-2);
@@ -234,6 +243,10 @@
   --el-border-color-light: var(--line-2);
   --el-fill-color-blank: var(--card);
   --el-fill-color-light: var(--card-2);
+  /* 抽屉与弹窗取的是 --el-bg-color（不是 ...-overlay），所以要点名接过来，
+     否则深色下它们是 4% 的半透明白，底下的页面会透出来 */
+  --el-drawer-bg-color: var(--surface-overlay);
+  --el-dialog-bg-color: var(--surface-overlay);
 }
 
 /* ===== 禁用状态的主按钮 =====

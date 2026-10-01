@@ -51,7 +51,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   defaults: { studentName: '', position: '', org: '', startDate: '', endDate: '', notes: '' }
 })
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'position', label: '职务', type: 'select', options: ['班长', '副班长', '团支书', '学习委员', '生活委员', '文体委员', '心理委员', '组织委员', '宣传委员', '其他'] },
   { key: 'org', label: '组织', type: 'input', placeholder: '如：2024级计算机1班' },
   { key: 'startDate', label: '开始日期', type: 'date' },

@@ -64,7 +64,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'address', label: '校外住址', type: 'input', placeholder: '详细住址' },
   { key: 'emergencyContact', label: '紧急联系人', type: 'input', placeholder: '联系人姓名' },
   { key: 'emergencyPhone', label: '联系电话', type: 'input', placeholder: '联系人电话' },

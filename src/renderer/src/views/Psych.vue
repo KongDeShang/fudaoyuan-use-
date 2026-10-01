@@ -66,7 +66,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'scale', label: '量表', type: 'select', options: ['SCL-90', 'SDS', 'SAS', 'PHQ-9', 'UPI', '其他'] },
   { key: 'score', label: '得分', type: 'number' },
   { key: 'riskLevel', label: '风险等级', type: 'select', options: ['高危', '中危', '低危', '正常'] },

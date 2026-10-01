@@ -7,10 +7,15 @@
       <AppHeader />
 
       <!-- 内容区 -->
-      <el-main class="app-main">
+      <el-main ref="mainRef" class="app-main">
         <router-view v-slot="{ Component }">
           <transition name="page-fade" mode="out-in">
-            <component :is="Component" />
+            <!-- 只缓存列表页：筛选词、视图模式在来回切页后保留，
+                 而详情/设置这类页每次都重新挂载。31 个视图全常驻内存代价太大，
+                 所以用 include 白名单，加一个名字就多缓存一个。 -->
+            <keep-alive :include="KEEP_ALIVE_VIEWS">
+              <component :is="Component" />
+            </keep-alive>
           </transition>
         </router-view>
       </el-main>
@@ -26,7 +31,8 @@
  * 侧边栏和顶栏各自的界面与状态在 components/layout/ 下；外壳样式在
  * styles/layout.css。这里保持薄，是为了让"应用级副作用"一眼可数。
  */
-import { onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAppStore } from './stores/appStore'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
@@ -34,6 +40,29 @@ import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
 
 const store = useAppStore()
+const route = useRoute()
+
+// keep-alive 白名单（按 <script setup> 里 defineOptions 的组件名匹配）
+const KEEP_ALIVE_VIEWS = ['Students']
+
+const mainRef = ref(null)
+
+/**
+ * 切页时把内容区滚回顶部。
+ *
+ * 不能靠 vue-router 的 `scrollBehavior` —— 它的默认实现滚的是 window，而本应用
+ * 的滚动发生在 `.app-main` 这个 div 上（styles/layout.css 里 `overflow-y:auto`），
+ * window 从头到尾没滚动过，所以 `{ top: 0 }` 在这里是个空操作。实测过：
+ * 从 1365px 深的列表切到设置页，scrollTop 仍是 224。
+ *
+ * `el-main` 的模板 ref 拿到的是组件实例，DOM 元素在 `$el` 上。
+ */
+watch(() => route.fullPath, () => {
+  nextTick(() => {
+    const el = mainRef.value?.$el
+    if (el) el.scrollTop = 0
+  })
+})
 
 /**
  * 启动预热：本地模型在后台加载，AI 助手首问零等待。

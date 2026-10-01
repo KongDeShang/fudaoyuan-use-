@@ -60,7 +60,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'way', label: '方式', type: 'select', options: ['电话', '微信', '家访', '家长会', '其他'] },
   { key: 'topic', label: '话题', type: 'input', placeholder: '沟通话题' },
