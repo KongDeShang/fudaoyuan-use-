@@ -33,16 +33,14 @@
           <div v-if="academicStats.count" class="score-stats">
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgScore }}</span><span class="score-stat__label">{{ filterSemester ? '学期加权均分' : '总成绩加权均分' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.passRate }}%</span><span class="score-stat__label">及格率</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ academicStats.excellentRate }}%</span><span class="score-stat__label">优秀率</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ academicStats.count }}</span><span class="score-stat__label">有成绩学生</span></div>
           </div>
           <div v-if="academicClassCards.length" class="score-class-grid">
             <div v-for="g in academicClassCards" :key="g.className" class="score-class-card" @click="openClass('academic', g.className)">
               <div class="score-class-card__name">{{ g.className }}</div>
-              <div class="score-class-card__stat">{{ g.count }} 人有成绩<span v-if="g.totalCount > g.count">（共 {{ g.totalCount }} 人）</span></div>
               <div class="score-class-card__nums">
                 <span class="score-class-card__num score-class-card__num--fail">{{ g.failTimes }} 人次不及格</span>
-                <span class="score-class-card__num score-class-card__num--fail">概率 {{ g.failRate }}%</span>
+                <span class="score-class-card__num">加权均分 {{ g.avgScore }}</span>
+                <span class="score-class-card__num">及格率 {{ g.passRate }}%</span>
               </div>
               <div class="score-class-card__last">{{ g.label }}</div>
             </div>
@@ -523,7 +521,7 @@ const academicStats = computed(() => {
   }
 })
 
-// 学业班级卡片
+// 学业班级卡片（不及格人次 + 班级加权均分 + 班级及格率）
 const academicClassCards = computed(() => {
   const sem = filterSemester.value
   const map = new Map()
@@ -543,12 +541,14 @@ const academicClassCards = computed(() => {
       failTimes += recs.filter(r => (parseFloat(r.score) || 0) < 60).length
     })
     if (!hasScore) return null
+    const avgs = g.names.map(n => academicAvg(n, sem)).filter(a => a != null)
     return {
       className: g.className,
       count: hasScore,
       totalCount: g.names.length,
       failTimes,
-      failRate: totalRecs ? Math.round(failTimes / totalRecs * 1000) / 10 : 0,
+      avgScore: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length * 10) / 10 : '-',
+      passRate: totalRecs ? Math.round((totalRecs - failTimes) / totalRecs * 100) : 100,
       label: filterSemester.value || '总成绩'
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
