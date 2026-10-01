@@ -1,181 +1,422 @@
 <template>
   <div class="scores-view">
-    <h2 class="page-title">成绩管理</h2>
+    <div class="page-header">
+      <h2 class="page-title">成绩管理</h2>
+      <div class="header-actions">
+        <el-radio-group v-model="view" size="small">
+          <el-radio-button label="classes">班级卡片</el-radio-button>
+          <el-radio-button label="major">专业排名</el-radio-button>
+        </el-radio-group>
+        <el-button v-if="activeTab === 'academic'" type="primary" @click="openAddScore">
+          <el-icon><Plus /></el-icon> 录入成绩
+        </el-button>
+        <el-button v-if="activeTab === 'academic'" @click="openAddExam">
+          <el-icon><DocumentAdd /></el-icon> 新建考试
+        </el-button>
+        <el-button v-else type="primary" @click="openAddZongce">
+          <el-icon><Plus /></el-icon> 录入综测
+        </el-button>
+      </div>
+    </div>
 
     <el-tabs v-model="activeTab" class="score-tabs">
       <!-- 学业成绩 -->
       <el-tab-pane label="学业成绩" name="academic">
-        <div class="page-header">
-          <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
-  </el-select>
-            <el-select v-model="filterExam" placeholder="考试" clearable size="small" style="width: 160px">
-              <el-option v-for="e in examList" :key="e" :label="e" :value="e" />
-            </el-select>
-            <el-button type="primary" @click="openAddScore">
-              <el-icon><Plus /></el-icon> 录入成绩
-            </el-button>
-            <el-button @click="openAddExam">
-              <el-icon><DocumentAdd /></el-icon> 新建考试
-            </el-button>
+        <!-- 班级卡片总览 -->
+        <template v-if="view === 'classes'">
+          <div v-if="academicStats.count" class="score-stats">
+            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgPct }}%</span><span class="score-stat__label">平均得分率</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ academicStats.passRate }}%</span><span class="score-stat__label">及格率</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ academicStats.excellentRate }}%</span><span class="score-stat__label">优秀率</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ academicStats.count }}</span><span class="score-stat__label">有成绩学生</span></div>
           </div>
-        </div>
-
-        <!-- 统计 -->
-        <div v-if="filteredScores.length" class="score-stats">
-          <div class="score-stat">
-            <span class="score-stat__value">{{ avgScore }}</span>
-            <span class="score-stat__label">平均分</span>
+          <div v-if="academicClassCards.length" class="score-class-grid">
+            <div v-for="g in academicClassCards" :key="g.className" class="score-class-card" @click="openClass('academic', g.className)">
+              <div class="score-class-card__name">{{ g.className }}</div>
+              <div class="score-class-card__stat">{{ g.count }} 人有成绩<span v-if="g.totalCount > g.count">（共 {{ g.totalCount }} 人）</span></div>
+              <div class="score-class-card__nums">
+                <span class="score-class-card__num">均 {{ g.avgPct }}%</span>
+                <span class="score-class-card__num">最高 {{ g.bestPct }}%</span>
+              </div>
+              <div class="score-class-card__last">{{ g.lastExam }}</div>
+            </div>
           </div>
-          <div class="score-stat">
-            <span class="score-stat__value">{{ passRate }}%</span>
-            <span class="score-stat__label">及格率</span>
-          </div>
-          <div class="score-stat">
-            <span class="score-stat__value">{{ excellentRate }}%</span>
-            <span class="score-stat__label">优秀率</span>
-          </div>
-          <div class="score-stat">
-            <span class="score-stat__value">{{ filteredScores.length }}</span>
-            <span class="score-stat__label">记录数</span>
-          </div>
-        </div>
-
-        <!-- 学业成绩表格 -->
-        <el-card shadow="hover">
-          <el-table v-if="filteredScores.length" :data="filteredScores" stripe style="width: 100%" max-height="500">
-            <el-table-column prop="studentName" label="学生" width="100" />
-            <el-table-column prop="examName" label="考试" width="140" />
-            <el-table-column prop="subject" label="科目" width="120" />
-            <el-table-column prop="score" label="分数" width="80" sortable />
-            <el-table-column prop="fullScore" label="满分" width="80" />
-            <el-table-column label="得分率" width="100">
-              <template #default="{ row }">
-                <span :style="{ color: row.fullScore ? (row.score / row.fullScore >= 0.6 ? 'var(--success-ink)' : 'var(--danger-ink)') : '' }">
-                  {{ row.fullScore ? Math.round(row.score / row.fullScore * 100) : '-' }}%
-                </span>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="120" fixed="right">
-              <template #default="{ row }">
-                <el-button link size="small" @click="openEditScore(row)">编辑</el-button>
-                <el-button link size="small" type="danger" @click="confirmDeleteScore(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <EmptyState v-else icon="DataLine" title="暂无学业成绩记录" description="点击上方按钮录入成绩或新建考试">
-            <template #action>
-              <el-button type="primary" @click="openAddScore">录入成绩</el-button>
-            </template>
+          <EmptyState v-else icon="DataLine" title="暂无学业成绩" description="点击「录入成绩」或「新建考试」开始">
+            <template #action><el-button type="primary" @click="openAddScore">录入成绩</el-button></template>
           </EmptyState>
-        </el-card>
+        </template>
+
+        <!-- 班级内排名 -->
+        <template v-if="view === 'class'">
+          <div class="back-bar">
+            <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
+            <span class="back-bar__title">{{ classDrawerName }} · 学业排名</span>
+          </div>
+          <el-card shadow="hover">
+            <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" max-height="560">
+              <el-table-column label="排名" width="70">
+                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+              </el-table-column>
+              <el-table-column label="学生" min-width="180">
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+              </el-table-column>
+              <el-table-column label="平均得分率" width="120" sortable prop="pct">
+                <template #default="{ row }"><b>{{ row.pct }}%</b></template>
+              </el-table-column>
+              <el-table-column label="平均分" width="100" sortable prop="avg">
+                <template #default="{ row }">{{ row.avg }}</template>
+              </el-table-column>
+              <el-table-column label="不及格科目" width="110">
+                <template #default="{ row }">
+                  <span v-if="row.failCount" class="fail-tag">{{ row.failCount }} 门</span>
+                  <span v-else class="ok-text">无</span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <EmptyState v-else icon="DataLine" title="该班暂无学业成绩" />
+          </el-card>
+        </template>
+
+        <!-- 专业排名（学业） -->
+        <template v-if="view === 'major'">
+          <div class="filter-row">
+            <el-select v-model="academicMajor" placeholder="选择专业" size="small" style="width: 220px">
+              <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+            </el-select>
+          </div>
+          <el-card shadow="hover">
+            <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" max-height="560">
+              <el-table-column label="排名" width="70">
+                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+              </el-table-column>
+              <el-table-column label="学生" min-width="180">
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+              </el-table-column>
+              <el-table-column prop="cls" label="班级" width="120" />
+              <el-table-column label="平均得分率" width="120" sortable prop="pct">
+                <template #default="{ row }"><b>{{ row.pct }}%</b></template>
+              </el-table-column>
+              <el-table-column label="平均分" width="100" sortable prop="avg">
+                <template #default="{ row }">{{ row.avg }}</template>
+              </el-table-column>
+            </el-table>
+            <EmptyState v-else icon="DataLine" title="请选择专业查看同专业学业排名" />
+          </el-card>
+        </template>
       </el-tab-pane>
 
       <!-- 综测成绩 -->
       <el-tab-pane label="综测成绩" name="zongce">
-        <div class="page-header">
-          <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
-  </el-select>
-            <el-select v-model="filterZongceTerm" placeholder="学期" clearable size="small" style="width: 220px">
+        <!-- 班级卡片总览 -->
+        <template v-if="view === 'classes'">
+          <div class="filter-row">
+            <el-select v-model="zongceCardTerm" placeholder="学期" clearable size="small" style="width: 220px">
               <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
-            <el-button type="primary" @click="openAddZongce">
-              <el-icon><Plus /></el-icon> 录入综测
-            </el-button>
           </div>
-        </div>
-
-        <!-- 综测统计 -->
-        <div v-if="filteredZongce.length" class="score-stats">
-          <div class="score-stat">
-            <span class="score-stat__value">{{ zongceAvgTotal }}</span>
-            <span class="score-stat__label">平均总分</span>
+          <div v-if="zongceCardStats.count" class="score-stats">
+            <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.avgTotal }}</span><span class="score-stat__label">平均总分</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.maxTotal }}</span><span class="score-stat__label">最高总分</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.goodRate }}%</span><span class="score-stat__label">优良率</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.count }}</span><span class="score-stat__label">有综测学生</span></div>
           </div>
-          <div class="score-stat">
-            <span class="score-stat__value">{{ zongceMaxTotal }}</span>
-            <span class="score-stat__label">最高总分</span>
+          <div v-if="zongceClassCards.length" class="score-class-grid">
+            <div v-for="g in zongceClassCards" :key="g.className" class="score-class-card" @click="openClass('zongce', g.className)">
+              <div class="score-class-card__name">{{ g.className }}</div>
+              <div class="score-class-card__stat">{{ g.count }} 人有综测<span v-if="g.totalCount > g.count">（共 {{ g.totalCount }} 人）</span></div>
+              <div class="score-class-card__nums">
+                <span class="score-class-card__num">均 {{ g.avgTotal }}</span>
+                <span class="score-class-card__num">最高 {{ g.bestTotal }}</span>
+              </div>
+              <div class="score-class-card__last">{{ zongceCardTerm || '全部学期' }}</div>
+            </div>
           </div>
-          <div class="score-stat">
-            <span class="score-stat__value">{{ zongceExcellentRate }}%</span>
-            <span class="score-stat__label">优良率</span>
-          </div>
-          <div class="score-stat">
-            <span class="score-stat__value">{{ filteredZongce.length }}</span>
-            <span class="score-stat__label">记录数</span>
-          </div>
-        </div>
-
-        <!-- 综测表格 -->
-        <el-card shadow="hover">
-          <el-table v-if="filteredZongce.length" :data="filteredZongce" stripe style="width: 100%" max-height="500">
-            <el-table-column prop="studentName" label="学生" width="100" />
-            <el-table-column prop="term" label="学期" width="200" />
-            <el-table-column prop="total" label="总分" width="80" sortable />
-            <el-table-column label="等级" width="90">
-              <template #default="{ row }">
-                <el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="rank" label="排名" width="80" sortable />
-            <el-table-column label="分项" min-width="220" show-overflow-tooltip>
-              <template #default="{ row }">
-                <span class="zongce-dims">{{ zongceDimsText(row) || '—' }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="120" fixed="right">
-              <template #default="{ row }">
-                <el-button link size="small" @click="openEditZongce(row)">编辑</el-button>
-                <el-button link size="small" type="danger" @click="confirmDeleteZongce(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <EmptyState v-else icon="DataLine" title="暂无综测成绩" description="点击上方按钮录入综合素质测评成绩">
-            <template #action>
-              <el-button type="primary" @click="openAddZongce">录入综测</el-button>
-            </template>
+          <EmptyState v-else icon="DataLine" title="暂无综测成绩" description="点击「录入综测」开始">
+            <template #action><el-button type="primary" @click="openAddZongce">录入综测</el-button></template>
           </EmptyState>
-        </el-card>
+        </template>
+
+        <!-- 班级内综测排名 -->
+        <template v-if="view === 'class'">
+          <div class="back-bar">
+            <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
+            <span class="back-bar__title">{{ classDrawerName }} · 综测排名</span>
+            <el-select v-model="classZongceTerm" placeholder="学期" clearable size="small" style="width: 220px; margin-left: auto">
+              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
+            </el-select>
+          </div>
+          <el-card shadow="hover">
+            <el-table v-if="classZongceRanks.length" :data="classZongceRanks" stripe style="width: 100%" max-height="560">
+              <el-table-column label="排名" width="70">
+                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+              </el-table-column>
+              <el-table-column label="学生" min-width="180">
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+              </el-table-column>
+              <el-table-column label="学期" width="210" prop="term" />
+              <el-table-column label="总分" width="100" sortable prop="total">
+                <template #default="{ row }"><b>{{ row.total }}</b></template>
+              </el-table-column>
+              <el-table-column label="等级" width="90">
+                <template #default="{ row }"><el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag></template>
+              </el-table-column>
+            </el-table>
+            <EmptyState v-else icon="DataLine" title="该班暂无综测成绩" />
+          </el-card>
+        </template>
+
+        <!-- 专业排名（综测） -->
+        <template v-if="view === 'major'">
+          <div class="filter-row">
+            <el-select v-model="zongceMajor" placeholder="选择专业" size="small" style="width: 220px">
+              <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+            </el-select>
+            <el-select v-model="zongceMajorTerm" placeholder="学期" clearable size="small" style="width: 220px">
+              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
+            </el-select>
+          </div>
+          <el-card shadow="hover">
+            <el-table v-if="zongceMajorRows.length" :data="zongceMajorRows" stripe style="width: 100%" max-height="560">
+              <el-table-column label="排名" width="70">
+                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+              </el-table-column>
+              <el-table-column label="学生" min-width="180">
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+              </el-table-column>
+              <el-table-column prop="cls" label="班级" width="120" />
+              <el-table-column prop="term" label="学期" width="210" />
+              <el-table-column label="总分" width="100" sortable prop="total">
+                <template #default="{ row }"><b>{{ row.total }}</b></template>
+              </el-table-column>
+              <el-table-column label="等级" width="90">
+                <template #default="{ row }"><el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag></template>
+              </el-table-column>
+            </el-table>
+            <EmptyState v-else icon="DataLine" title="请选择专业查看同专业综测排名" />
+          </el-card>
+        </template>
       </el-tab-pane>
     </el-tabs>
 
     <!-- 学业成绩录入弹窗 -->
     <EditorModal ref="scoreEditorRef" :title="editingScoreId ? '编辑成绩' : '录入成绩'" :fields="scoreFormFields" :model-value="scoreFormData" @submit="onScoreSubmit" />
-
     <!-- 考试创建弹窗 -->
     <EditorModal ref="examEditorRef" title="新建考试" :fields="examFormFields" :model-value="examFormData" @submit="onExamSubmit" />
-
     <!-- 综测成绩录入弹窗 -->
     <EditorModal ref="zongceEditorRef" :title="zongceEditingId ? '编辑综测成绩' : '录入综测成绩'" :fields="zongceFormFields" :model-value="zongceFormData" width="640px" @submit="onZongceSubmit" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
-import { computeScoreStats } from '../utils/scoreStats'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import AvatarChip from '../components/input/AvatarChip.vue'
 
 const store = useAppStore()
 
-const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
-const activeTab = ref('academic')
+const view = ref('classes')          // classes | class | major
+const activeTab = ref('academic')    // academic | zongce
+const classDrawerName = ref('')
+const classZongceTerm = ref('')
+const zongceCardTerm = ref('')
+const academicMajor = ref('')
+const zongceMajor = ref('')
+const zongceMajorTerm = ref('')
 const filterExam = ref('')
-const filterZongceTerm = ref('')
 const examEditorRef = ref(null)
 
-// examName 默认跟随当前筛选的考试，用函数形式每次「录入」重新求值
+const majorList = computed(() => [...new Set(store.students.map(s => s.major).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
+function genderOf(name) { return store.studentByName(name)?.gender || '' }
+
+// ===== 学业成绩：学生平均得分率 / 平均分 / 不及格科目数 =====
+function academicPct(name) {
+  const recs = store.scores.filter(r => r.studentName === name)
+  if (!recs.length) return null
+  const rates = recs.map(r => {
+    const s = parseFloat(r.score) || 0
+    const f = parseFloat(r.fullScore) || 100
+    return f ? s / f : 0
+  })
+  return Math.round(rates.reduce((a, b) => a + b, 0) / rates.length * 1000) / 10
+}
+function academicAvg(name) {
+  const recs = store.scores.filter(r => r.studentName === name)
+  if (!recs.length) return null
+  const avg = recs.reduce((a, r) => a + (parseFloat(r.score) || 0), 0) / recs.length
+  return Math.round(avg * 10) / 10
+}
+function academicFailCount(name) {
+  return store.scores.filter(r => r.studentName === name && {
+    score: parseFloat(r.score) || 0,
+    full: parseFloat(r.fullScore) || 100
+  }.score < 60).length
+}
+
+// 学业统计（全部）
+const academicStats = computed(() => {
+  const names = new Set(store.scores.map(r => r.studentName))
+  const pcts = [...names].map(n => academicPct(n)).filter(p => p != null)
+  if (!pcts.length) return { count: 0, avgPct: '-', passRate: '-', excellentRate: '-' }
+  const avg = pcts.reduce((a, b) => a + b, 0) / pcts.length
+  const pass = pcts.filter(p => p >= 60).length
+  const exc = pcts.filter(p => p >= 85).length
+  return { count: names.size, avgPct: Math.round(avg * 10) / 10, passRate: Math.round(pass / pcts.length * 100), excellentRate: Math.round(exc / pcts.length * 100) }
+})
+
+// 学业班级卡片
+const academicClassCards = computed(() => {
+  const map = new Map()
+  store.students.forEach(s => {
+    if (!map.has(s.class)) map.set(s.class, { className: s.class, names: [] })
+    map.get(s.class).names.push(s.name)
+  })
+  return [...map.values()].map(g => {
+    const rows = g.names.map(name => ({ pct: academicPct(name) })).filter(r => r.pct != null)
+    if (!rows.length) return null
+    return {
+      className: g.className,
+      count: rows.length,
+      totalCount: g.names.length,
+      avgPct: Math.round(rows.reduce((a, b) => a + b.pct, 0) / rows.length * 10) / 10,
+      bestPct: Math.max(...rows.map(r => r.pct)),
+      lastExam: examList.value[0] || '2025-2026学年第二学期期末'
+    }
+  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+})
+
+// 学业班级排名
+const classAcademicRanks = computed(() => {
+  const cls = classDrawerName.value
+  const names = store.students.filter(s => s.class === cls).map(s => s.name)
+  const rows = names.map(name => ({
+    name,
+    pct: academicPct(name),
+    avg: academicAvg(name),
+    failCount: academicFailCount(name)
+  })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct)
+  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+})
+
+// 学业专业排名
+const academicMajorRows = computed(() => {
+  const maj = academicMajor.value
+  if (!maj) return []
+  const names = store.students.filter(s => s.major === maj).map(s => s.name)
+  const rows = names.map(name => ({
+    name, cls: classOf(name), pct: academicPct(name), avg: academicAvg(name)
+  })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct)
+  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+})
+
+const examList = computed(() => {
+  const exams = new Set(store.scores.map(s => s.examName).filter(Boolean))
+  return [...exams].sort()
+})
+
+// ===== 综测：总分排名 =====
+const zongceTermList = computed(() => {
+  const terms = new Set(store.zongce.map(z => z.term).filter(Boolean))
+  return [...terms].sort().reverse()
+})
+
+function zongceTotalFor(name, term) {
+  const rec = store.zongce.find(z => z.studentName === name && (!term || z.term === term))
+  return rec ? parseFloat(rec.total) : null
+}
+function zongceGradeOf(name, term) {
+  const rec = store.zongce.find(z => z.studentName === name && (!term || z.term === term))
+  return rec?.grade || ''
+}
+
+// 综测统计（按选中学期）
+const zongceCardStats = computed(() => {
+  const term = zongceCardTerm.value || ''
+  const names = new Set(store.zongce.filter(z => !term || z.term === term).map(z => z.studentName))
+  const totals = [...names].map(n => zongceTotalFor(n, term)).filter(t => t != null)
+  if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-', goodRate: '-' }
+  const graded = [...names].map(n => zongceGradeOf(n, term)).filter(Boolean)
+  const good = graded.filter(g => g === '优秀' || g === '良好').length
+  return {
+    count: names.size,
+    avgTotal: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length * 10) / 10,
+    maxTotal: Math.max(...totals),
+    goodRate: graded.length ? Math.round(good / graded.length * 100) : '-'
+  }
+})
+
+// 综测班级卡片
+const zongceClassCards = computed(() => {
+  const term = zongceCardTerm.value || ''
+  const map = new Map()
+  store.students.forEach(s => {
+    if (!map.has(s.class)) map.set(s.class, { className: s.class, names: [] })
+    map.get(s.class).names.push(s.name)
+  })
+  return [...map.values()].map(g => {
+    const rows = g.names.map(name => ({ total: zongceTotalFor(name, term) })).filter(r => r.total != null)
+    if (!rows.length) return null
+    return {
+      className: g.className,
+      count: rows.length,
+      totalCount: g.names.length,
+      avgTotal: Math.round(rows.reduce((a, b) => a + b.total, 0) / rows.length * 10) / 10,
+      bestTotal: Math.max(...rows.map(r => r.total))
+    }
+  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+})
+
+// 综测班级排名
+const classZongceRanks = computed(() => {
+  const cls = classDrawerName.value
+  const term = classZongceTerm.value || ''
+  const names = store.students.filter(s => s.class === cls).map(s => s.name)
+  const rows = names.map(name => ({
+    name,
+    total: zongceTotalFor(name, term),
+    grade: zongceGradeOf(name, term),
+    term: term || (() => { const r = store.zongce.find(z => z.studentName === name); return r?.term || '' })()
+  })).filter(r => r.total != null).sort((a, b) => b.total - a.total)
+  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+})
+
+// 综测专业排名
+const zongceMajorRows = computed(() => {
+  const maj = zongceMajor.value
+  const term = zongceMajorTerm.value || ''
+  if (!maj) return []
+  const names = store.students.filter(s => s.major === maj).map(s => s.name)
+  const rows = names.map(name => ({
+    name, cls: classOf(name),
+    total: zongceTotalFor(name, term),
+    grade: zongceGradeOf(name, term),
+    term: term || (() => { const r = store.zongce.find(z => z.studentName === name); return r?.term || '' })()
+  })).filter(r => r.total != null).sort((a, b) => b.total - a.total)
+  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+})
+
+function openClass(tab, className) {
+  activeTab.value = tab
+  classDrawerName.value = className
+  view.value = 'class'
+}
+
+function zongceGradeType(grade) {
+  if (grade === '优秀') return 'success'
+  if (grade === '良好') return 'primary'
+  if (grade === '合格') return 'warning'
+  return 'danger'
+}
+
+// ===== 录入（沿用原 CRUD） =====
 const {
   editorRef: scoreEditorRef, editingId: editingScoreId, formData: scoreFormData,
-  openAdd: openAddScore, openEdit: openEditScore, onSubmit: onScoreSubmit, confirmDelete: confirmDeleteScore
+  openAdd: openAddScore, onSubmit: onScoreSubmit
 } = useCrud(store, {
   collection: 'scores',
   idPrefix: 'score',
@@ -187,10 +428,9 @@ const {
   })
 })
 
-// 综测成绩（综合素质测评）：studentId/studentName + 学期 + 总分 + 等级 + 分项
 const {
   editorRef: zongceEditorRef, editingId: zongceEditingId, formData: zongceFormData,
-  openAdd: openAddZongce, openEdit: openEditZongce, onSubmit: onZongceSubmit, confirmDelete: confirmDeleteZongce
+  openAdd: openAddZongce, onSubmit: onZongceSubmit
 } = useCrud(store, {
   collection: 'zongce',
   idPrefix: 'zc',
@@ -227,10 +467,7 @@ const zongceFormFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-const examFormData = reactive({
-  name: '', date: today(), subjects: '', notes: ''
-})
-
+const examFormData = ref({ name: '', date: today(), subjects: '', notes: '' })
 const examFormFields = [
   { key: 'name', label: '考试名称', type: 'input', placeholder: '如：期中考试' },
   { key: 'date', label: '考试日期', type: 'date' },
@@ -238,87 +475,13 @@ const examFormFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-const examList = computed(() => {
-  const exams = new Set(store.scores.map(s => s.examName).filter(Boolean))
-  return [...exams].sort()
-})
-
-const filteredScores = computed(() => {
-  let list = [...store.scores]
-  if (filterExam.value) list = list.filter(s => s.examName === filterExam.value)
-if (filterClass.value) list = list.filter(s => classOf(s.studentName) === filterClass.value)
-  return list.sort((a, b) => String(a.studentName).localeCompare(String(b.studentName)))
-})
-
-// 统计全部走 computeScoreStats：score / fullScore 在演示数据和导入数据里都是
-// **字符串**，原来的 `reduce((acc, s) => acc + (s.score || 0), 0)` 会把它们一路
-// 拼成一个上百位的数字串，界面上显示 1.8757539374976916e+98。详见 utils/scoreStats.js。
-const stats = computed(() => computeScoreStats(filteredScores.value))
-
-const avgScore = computed(() => (stats.value.avg === null ? '-' : stats.value.avg.toFixed(1)))
-const passRate = computed(() => stats.value.passRate)
-const excellentRate = computed(() => stats.value.excellentRate)
-
-// ===== 综测 =====
-const zongceTermList = computed(() => {
-  const terms = new Set(store.zongce.map(z => z.term).filter(Boolean))
-  return [...terms].sort().reverse()
-})
-
-const filteredZongce = computed(() => {
-  let list = [...store.zongce]
-  if (filterZongceTerm.value) list = list.filter(z => z.term === filterZongceTerm.value)
-  return list.sort((a, b) => {
-    const termCmp = String(b.term || '').localeCompare(String(a.term || ''))
-    if (termCmp !== 0) return termCmp
-    return (a.studentName || '').localeCompare(b.studentName || '', 'zh')
-  })
-})
-
-const zongceAvgTotal = computed(() => {
-  const nums = filteredZongce.value.map(z => parseFloat(z.total)).filter(Number.isFinite)
-  if (!nums.length) return '-'
-  return (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)
-})
-
-const zongceMaxTotal = computed(() => {
-  const nums = filteredZongce.value.map(z => parseFloat(z.total)).filter(Number.isFinite)
-  return nums.length ? Math.max(...nums) : '-'
-})
-
-const zongceExcellentRate = computed(() => {
-  const graded = filteredZongce.value.filter(z => z.grade)
-  if (!graded.length) return '-'
-  const good = graded.filter(z => z.grade === '优秀' || z.grade === '良好').length
-  return Math.round(good / graded.length * 100)
-})
-
-function zongceGradeType(grade) {
-  if (grade === '优秀') return 'success'
-  if (grade === '良好') return 'primary'
-  if (grade === '合格') return 'warning'
-  return 'danger'
-}
-
-function zongceDimsText(row) {
-  const dims = [
-    ['思想品德', row.moral], ['学业水平', row.academic], ['体育健康', row.physical],
-    ['美育素养', row.aesthetic], ['劳动实践', row.labor], ['创新实践', row.innovation]
-  ]
-  return dims
-    .filter(([, v]) => v !== undefined && v !== null && v !== '')
-    .map(([label, value]) => `${label} ${value}`)
-    .join(' · ')
-}
-
 function openAddExam() {
-  Object.assign(examFormData, { name: '', date: today(), subjects: '', notes: '' })
+  examFormData.value = { name: '', date: today(), subjects: '', notes: '' }
   examEditorRef.value?.open()
 }
 
 function onExamSubmit(data) {
   ElMessage.success(`考试「${data.name}」已创建，请开始录入成绩`)
-  // 预填考试名称
   filterExam.value = data.name
 }
 </script>
@@ -326,12 +489,28 @@ function onExamSubmit(data) {
 <style scoped>
 .scores-view { max-width: 1200px; margin: 0 auto; }
 .page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0 0 16px; }
-.score-tabs { margin-bottom: 4px; }
-.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
+.page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 12px; }
 .header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.score-stats { display: flex; gap: 24px; margin-bottom: 16px; }
+.score-tabs { margin-bottom: 4px; }
+.score-stats { display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; }
 .score-stat { display: flex; align-items: baseline; gap: 6px; }
 .score-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }
 .score-stat__label { font-size: 13px; color: var(--text-3); }
-.zongce-dims { font-size: 12px; color: var(--text-2); }
+.filter-row { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+
+.score-class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.score-class-card { padding: 16px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); cursor: pointer; transition: all .15s; }
+.score-class-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.07); border-color: var(--accent, #6B8AFF); }
+.score-class-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.score-class-card__stat { font-size: 12px; color: var(--text-2); margin-top: 8px; }
+.score-class-card__nums { display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.score-class-card__num { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 3px 10px; border-radius: 999px; }
+.score-class-card__last { margin-top: 10px; font-size: 12px; color: var(--text-mute); }
+
+.back-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.back-bar__title { font-size: 16px; font-weight: 700; color: var(--text-1); }
+.rank-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--card-2, #f0efec); }
+.rank-badge--top { color: #fff; background: var(--danger-ink, #c0392b); }
+.fail-tag { color: var(--danger-ink, #c0392b); background: rgba(217,48,48,.08); padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+.ok-text { color: var(--success-ink, #0b7a51); font-size: 12px; }
 </style>
