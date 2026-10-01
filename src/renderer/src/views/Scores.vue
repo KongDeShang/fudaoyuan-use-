@@ -63,7 +63,7 @@
               <el-table-column label="学生" min-width="180">
                 <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
               </el-table-column>
-              <el-table-column label="平均分" width="100" sortable prop="avg">
+              <el-table-column label="加权平均分" width="110" sortable prop="avg">
                 <template #default="{ row }"><b>{{ row.avg }}</b></template>
               </el-table-column>
               <el-table-column label="不及格科目" width="110">
@@ -100,7 +100,7 @@
                 <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
               </el-table-column>
               <el-table-column prop="cls" label="班级" width="120" />
-              <el-table-column label="平均分" width="100" sortable prop="avg">
+              <el-table-column label="加权平均分" width="110" sortable prop="avg">
                 <template #default="{ row }"><b>{{ row.avg }}</b></template>
               </el-table-column>
               <el-table-column label="各科成绩" width="90" align="right">
@@ -978,3 +978,4 @@ function onExamSubmit(data) {
 .zongce-dims { font-size: 12px; color: var(--text-2); }
 :deep(.clickable-row) { cursor: pointer; }
 </style>
+
