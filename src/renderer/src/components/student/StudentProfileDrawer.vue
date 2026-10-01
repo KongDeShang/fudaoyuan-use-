@@ -226,7 +226,7 @@
             <div class="stat-grid">
               <div class="stat-grid__item">
                 <div class="stat-grid__value">{{ avgScoreText }}</div>
-                <div class="stat-grid__label">平均分</div>
+                <div class="stat-grid__label">加权平均分</div>
               </div>
               <div class="stat-grid__item">
                 <div class="stat-grid__value">{{ profile.academics.summary.passRate }}%</div>
@@ -242,25 +242,68 @@
                 </div>
                 <div class="stat-grid__label">不及格</div>
               </div>
+              <div class="stat-grid__item">
+                <div class="stat-grid__value">{{ academicClassRankText }}</div>
+                <div class="stat-grid__label">学业班级排名</div>
+              </div>
+              <div class="stat-grid__item">
+                <div class="stat-grid__value">{{ academicMajorRankText }}</div>
+                <div class="stat-grid__label">学业专业排名</div>
+              </div>
+              <div class="stat-grid__item">
+                <div class="stat-grid__value">{{ zongceClassRankText }}</div>
+                <div class="stat-grid__label">综测班级排名</div>
+              </div>
+              <div class="stat-grid__item">
+                <div class="stat-grid__value">{{ zongceMajorRankText }}</div>
+                <div class="stat-grid__label">综测专业排名</div>
+              </div>
             </div>
             <el-button size="small" type="primary" plain @click="openAddRecord({ key: 'scores' })">
               <el-icon><Plus /></el-icon> 新增学业成绩
             </el-button>
           </div>
 
-          <div v-if="profile.academics.scores.length" class="score-list">
-            <div v-for="s in profile.academics.scores" :key="s.id || `${s.subject}-${s.date}`" class="score-row">
-              <span class="score-row__subject">{{ s.subject || s.course || '未知科目' }}</span>
-              <span class="score-row__exam">{{ s.examName || '' }}</span>
-              <span class="score-row__date">{{ s.date || '' }}</span>
-              <span class="score-row__value" :class="scoreClass(s)">{{ scoreText(s) }}</span>
-              <span class="score-row__actions">
-                <el-button link size="small" @click="openEditRecord({ key: 'scores' }, s)">编辑</el-button>
-                <el-button link size="small" type="danger" @click="deleteRecord({ key: 'scores' }, s)">删除</el-button>
-              </span>
+          <template v-if="scoreSubjectDetail">
+            <div class="sub-back">
+              <el-button link @click="scoreSubjectDetail = ''"><el-icon><ArrowLeft /></el-icon> 返回成绩列表</el-button>
+              <span class="sub-back__title">{{ scoreSubjectDetail }} · 历次成绩</span>
             </div>
-          </div>
-          <EmptyState v-else icon="DataLine" title="暂无学业成绩" />
+            <div v-if="scoreSubjectRows.length" class="subject-timeline">
+              <div v-for="r in scoreSubjectRows" :key="r.id || `${r.examName}-${r.date}`" class="st-item">
+                <div class="st-head">
+                  <el-tag size="small" :type="scoreTypeTag(r.examType)" effect="plain">{{ r.examType || '考试' }}</el-tag>
+                  <span class="st-exam">{{ r.examName || '' }}</span>
+                  <span class="st-date">{{ r.date || '' }}</span>
+                  <span v-if="r.credit" class="st-credit">{{ r.type || '' }}课 · {{ r.credit }} 学分</span>
+                </div>
+                <div class="st-score">
+                  <span v-if="r.score !== '' && r.score != null" class="st-score__num" :class="{ 'is-fail': (parseFloat(r.score) || 0) < 60 }">{{ r.score }}/{{ r.fullScore || 100 }}</span>
+                  <span v-else class="st-score__num st-score__num--none">未出成绩</span>
+                  <el-tag v-if="r.status" size="small" :type="statusTag(r.status)" effect="plain">{{ r.status }}</el-tag>
+                  <span class="st-gpa">绩点 {{ gpaOfScore(r.score) }}</span>
+                </div>
+              </div>
+            </div>
+            <EmptyState v-else icon="DataLine" title="该科目暂无成绩记录" />
+          </template>
+          <template v-else>
+            <div v-if="profile.academics.scores.length" class="score-list">
+              <div v-for="s in profile.academics.scores" :key="s.id || `${s.subject}-${s.date}`" class="score-row" @click="openScoreSubject(s.subject || s.course)">
+                <span class="score-row__subject">{{ s.subject || s.course || '未知科目' }}</span>
+                <el-tag v-if="s.examType === '补考'" size="small" type="warning" effect="plain">补考</el-tag>
+                <el-tag v-if="s.examType === '重修'" size="small" type="danger" effect="plain">重修</el-tag>
+                <span class="score-row__exam">{{ s.examName || '' }}</span>
+                <span class="score-row__date">{{ s.date || '' }}</span>
+                <span class="score-row__value" :class="scoreClass(s)">{{ scoreText(s) }}</span>
+                <span class="score-row__actions">
+                  <el-button link size="small" @click.stop="openEditRecord({ key: 'scores' }, s)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click.stop="deleteRecord({ key: 'scores' }, s)">删除</el-button>
+                </span>
+              </div>
+            </div>
+            <EmptyState v-else icon="DataLine" title="暂无学业成绩" />
+          </template>
 
           <div v-if="profile.academics.classRank || profile.academics.credits" class="academic-extra">
             <span v-if="profile.academics.classRank">班级排名：{{ profile.academics.classRank }}</span>
@@ -391,6 +434,7 @@ import {
 import { getRecordEditor } from '../../utils/recordEditorFields'
 import { uid, today } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson } from '../../utils/studentExport'
+import { scoreToGpa } from '../../utils/scoreStats'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
 import EmptyState from '../feedback/EmptyState.vue'
@@ -577,6 +621,88 @@ const gpaText = computed(() => {
   const g = profile.value.academics.summary.gpa
   return g === null || g === undefined ? '-' : g.toFixed(3)
 })
+
+// ===== 排名：总学业（加权平均分）/ 总综测（历年平均总分），班级 / 专业 =====
+function weightedAvgOf(name) {
+  const recs = (store.scores || []).filter(r => r.studentName === name)
+  if (!recs.length) return null
+  const map = {}
+  recs.forEach(r => { (map[r.subject || r.course || '未知'] ||= []).push(r) })
+  let sum = 0
+  let credits = 0
+  Object.values(map).forEach(list => {
+    let latest = null
+    for (const r of list) {
+      if (Number.isFinite(parseFloat(r.score))) latest = r
+    }
+    if (!latest) return
+    const cr = parseFloat(latest.credit) > 0 ? parseFloat(latest.credit) : 1
+    sum += parseFloat(latest.score) * cr
+    credits += cr
+  })
+  return credits ? sum / credits : null
+}
+function zongceAvgOf(name) {
+  const recs = (store.zongce || []).filter(z => z.studentName === name)
+  if (!recs.length) return null
+  return recs.reduce((a, z) => a + (parseFloat(z.total) || 0), 0) / recs.length
+}
+function rankIn(names, scoreOf, name) {
+  const scored = names.map(n => ({ n, v: scoreOf(n) })).filter(x => x.v != null)
+  const sorted = [...scored].sort((a, b) => b.v - a.v)
+  const idx = sorted.findIndex(x => x.n === name)
+  return idx >= 0 ? idx + 1 : null
+}
+function rankText(rank) {
+  return rank ? `第 ${rank} 名` : '-'
+}
+const academicClassRankText = computed(() => {
+  const s = student.value
+  if (!s) return '-'
+  const peers = store.students.filter(p => p.class === s.class).map(p => p.name)
+  return rankText(rankIn(peers, weightedAvgOf, s.name))
+})
+const academicMajorRankText = computed(() => {
+  const s = student.value
+  if (!s) return '-'
+  const peers = store.students.filter(p => p.major === s.major).map(p => p.name)
+  return rankText(rankIn(peers, weightedAvgOf, s.name))
+})
+const zongceClassRankText = computed(() => {
+  const s = student.value
+  if (!s) return '-'
+  const peers = store.students.filter(p => p.class === s.class).map(p => p.name)
+  return rankText(rankIn(peers, zongceAvgOf, s.name))
+})
+const zongceMajorRankText = computed(() => {
+  const s = student.value
+  if (!s) return '-'
+  const peers = store.students.filter(p => p.major === s.major).map(p => p.name)
+  return rankText(rankIn(peers, zongceAvgOf, s.name))
+})
+
+// ===== 课程历次成绩时间线 =====
+const scoreSubjectDetail = ref('')
+const scoreSubjectRows = computed(() => {
+  if (!scoreSubjectDetail.value) return []
+  return (profile.value.academics.scores || [])
+    .filter(s => (s.subject || s.course) === scoreSubjectDetail.value)
+    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.examName || '').localeCompare(b.examName || ''))
+})
+function openScoreSubject(subject) {
+  if (!subject) return
+  scoreSubjectDetail.value = subject
+}
+function scoreTypeTag(type) {
+  return type === '补考' ? 'warning' : type === '重修' ? 'danger' : 'info'
+}
+function statusTag(status) {
+  return status === '已通过' ? 'success' : status === '不及格' ? 'danger' : 'warning'
+}
+function gpaOfScore(score) {
+  if (score === '' || score === null || score === undefined) return '-'
+  return scoreToGpa(score)
+}
 
 // ===== 综测成绩 =====
 const zongceCount = computed(() => (profile.value.academics.zongce || []).length)
@@ -890,7 +1016,10 @@ function scoreClass(record) {
   padding: 8px 0;
   border-bottom: 1px dashed var(--line-2);
   font-size: 13px;
+  cursor: pointer;
+  transition: background .12s;
 }
+.score-row:hover { background: rgba(107,138,255,.04); }
 
 .score-row__subject { font-weight: 500; color: var(--text-1); width: 110px; flex-shrink: 0; }
 .score-row__exam { color: var(--text-3); flex: 1; font-size: 12px; }
@@ -900,6 +1029,26 @@ function scoreClass(record) {
    "不及格 1" 这个统计数字指向哪一行就得自己去数 */
 .score-row__value.is-danger { color: var(--danger-ink); }
 .score-row__value.is-good { color: var(--success-ink); }
+
+/* 课程历次成绩时间线 */
+.sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sub-back__title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.subject-timeline { position: relative; padding-left: 4px; display: flex; flex-direction: column; }
+.st-item { position: relative; padding: 0 0 18px 16px; border-left: 2px solid var(--line-2); margin-left: 6px; }
+.st-item:last-child { border-left-color: transparent; padding-bottom: 0; }
+.st-item::before {
+  content: ''; position: absolute; left: -5px; top: 4px;
+  width: 8px; height: 8px; border-radius: 999px; background: var(--accent, #6B8AFF); border: 2px solid #fff;
+}
+.st-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.st-exam { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.st-date { font-size: 12px; color: var(--text-mute); }
+.st-credit { font-size: 11px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 1px 8px; border-radius: 999px; }
+.st-score { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.st-score__num { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.st-score__num.is-fail { color: var(--danger-ink); }
+.st-score__num--none { color: var(--text-mute); font-weight: 400; }
+.st-gpa { font-size: 12px; color: var(--text-2); }
 
 .academic-extra {
   display: flex;

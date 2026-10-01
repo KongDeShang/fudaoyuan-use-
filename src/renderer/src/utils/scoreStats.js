@@ -66,13 +66,38 @@ export function scoreToGpa(score) {
 export function computeScoreStats(list) {
   const records = Array.isArray(list) ? list : []
 
-  // 只有分数能解析成数字的记录才参与平均分 —— 否则 NaN 会污染整个和
-  const scored = records
-    .map(r => ({ record: r, score: toNum(r?.score) }))
-    .filter(item => Number.isFinite(item.score))
+  // 按科目分组（同一科目可能有补考/重修多条记录）
+  const bySubject = new Map()
+  records.forEach(r => {
+    const key = r.subject || r.course || '未知'
+    if (!bySubject.has(key)) bySubject.set(key, [])
+    bySubject.get(key).push(r)
+  })
 
-  const sum = scored.reduce((acc, item) => acc + item.score, 0)
-  const count = scored.length
+  // 每科取最新已出成绩
+  const latestOf = list => {
+    let latest = null
+    for (const r of list) {
+      if (Number.isFinite(toNum(r?.score))) latest = r
+    }
+    return latest
+  }
+
+  // 加权平均成绩 = Σ(最新成绩×学分)/Σ学分
+  let avgSum = 0
+  let avgCredits = 0
+  // 平均学分绩点 = Σ(绩点×学分)/Σ学分
+  let gpaSum = 0
+  let gpaCredits = 0
+  bySubject.forEach(list => {
+    const latest = latestOf(list)
+    if (!latest) return
+    const credit = Number.isFinite(toNum(latest.credit)) && toNum(latest.credit) > 0 ? toNum(latest.credit) : 1
+    avgSum += toNum(latest.score) * credit
+    avgCredits += credit
+    gpaSum += scoreToGpa(latest.score) * credit
+    gpaCredits += credit
+  })
 
   // 及格率的样本是"分数和满分都能用"的记录
   const rated = records
@@ -82,30 +107,10 @@ export function computeScoreStats(list) {
   const failing = rated.filter(item => item.score / item.full < 0.6)
   const passed = rated.filter(item => item.score / item.full >= 0.6)
 
-  // 平均学分绩点 = Σ(课程绩点×学分)/Σ课程学分；每科取最新已出成绩
-  const bySubject = new Map()
-  records.forEach(r => {
-    const key = r.subject || r.course || '未知'
-    if (!bySubject.has(key)) bySubject.set(key, [])
-    bySubject.get(key).push(r)
-  })
-  let gpaSum = 0
-  let gpaCredits = 0
-  bySubject.forEach(list => {
-    let latest = null
-    for (const r of list) {
-      if (Number.isFinite(toNum(r?.score))) latest = r
-    }
-    if (!latest) return
-    const credit = Number.isFinite(toNum(latest.credit)) && toNum(latest.credit) > 0 ? toNum(latest.credit) : 1
-    gpaSum += scoreToGpa(latest.score) * credit
-    gpaCredits += credit
-  })
-
   return {
-    count,
-    sum,
-    avg: count ? sum / count : null,
+    count: rated.length,
+    sum: avgSum,
+    avg: avgCredits ? avgSum / avgCredits : null,
     passRate: rated.length ? Math.round(passed.length / rated.length * 100) : 0,
     gpa: gpaCredits ? Math.round(gpaSum / gpaCredits * 1000) / 1000 : null,
     failingCount: failing.length,
