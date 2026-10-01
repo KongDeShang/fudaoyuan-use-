@@ -25,12 +25,13 @@
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="filterSemester" placeholder="学期（全部=历年总均分）" clearable size="small" style="width: 260px">
+            <el-select v-model="filterSemester" placeholder="选择学期" size="small" style="width: 260px">
+              <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
           <div v-if="academicStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgPct }}%</span><span class="score-stat__label">{{ filterSemester ? '学期平均得分率' : '历年总均分' }}</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgPct }}%</span><span class="score-stat__label">{{ filterSemester ? '学期平均得分率' : '总成绩均分' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.passRate }}%</span><span class="score-stat__label">及格率</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.excellentRate }}%</span><span class="score-stat__label">优秀率</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.count }}</span><span class="score-stat__label">有成绩学生</span></div>
@@ -121,8 +122,7 @@
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="zongceCardTerm" placeholder="学期" clearable size="small" style="width: 220px">
-              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
+            <el-select v-model="zongceCardTerm" placeholder="选择学期" size="small" style="width: 220px">`n              <el-option label="总成绩（全部学期）" value="" />`n              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
           <div v-if="zongceCardStats.count" class="score-stats">
@@ -139,7 +139,7 @@
                 <span class="score-class-card__num">均 {{ g.avgTotal }}</span>
                 <span class="score-class-card__num">最高 {{ g.bestTotal }}</span>
               </div>
-              <div class="score-class-card__last">{{ zongceCardTerm || '全部学期' }}</div>
+              <div class="score-class-card__last">{{ zongceCardTerm || '总成绩' }}</div>
             </div>
           </div>
           <EmptyState v-else icon="DataLine" title="暂无综测成绩" description="点击「录入综测」开始">
@@ -152,7 +152,7 @@
           <div class="back-bar">
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 综测排名</span>
-            <el-select v-model="classZongceTerm" placeholder="学期" clearable size="small" style="width: 220px; margin-left: auto">
+            <el-select v-model="classZongceTerm" placeholder="选择学期" size="small" style="width: 220px; margin-left: auto">
               <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
@@ -185,8 +185,7 @@
             <el-select v-model="zongceMajor" placeholder="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
-            <el-select v-model="zongceMajorTerm" placeholder="学期" clearable size="small" style="width: 220px">
-              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
+            <el-select v-model="zongceMajorTerm" placeholder="选择学期" size="small" style="width: 220px">`n              <el-option label="总成绩（全部学期）" value="" />`n              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
           <el-card shadow="hover">
@@ -219,13 +218,12 @@
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="gpaSemester" placeholder="学期（全部=历年总绩点）" clearable size="small" style="width: 260px">
-              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px">`n              <el-option label="总成绩（全部学期）" value="" />`n              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
             <span class="gpa-max-tip">满绩点 4.0</span>
           </div>
           <div v-if="gpaStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.avg }}</span><span class="score-stat__label">{{ gpaSemester ? '学期平均绩点' : '历年平均绩点' }}</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.avg }}</span><span class="score-stat__label">{{ gpaSemester ? '学期平均绩点' : '总成绩平均绩点' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ gpaStats.max }}</span><span class="score-stat__label">最高绩点</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ gpaStats.rate }}%</span><span class="score-stat__label">3.5 以上占比</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ gpaStats.count }}</span><span class="score-stat__label">有绩点学生</span></div>
@@ -249,7 +247,7 @@
           <div class="back-bar">
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 绩点排名</span>
-            <el-select v-model="gpaSemester" placeholder="学期（全部=总绩点）" clearable size="small" style="width: 260px; margin-left: auto">
+            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px; margin-left: auto">
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
@@ -278,8 +276,7 @@
             <el-select v-model="gpaMajor" placeholder="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
-            <el-select v-model="gpaSemester" placeholder="学期（全部=总绩点）" clearable size="small" style="width: 260px">
-              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px">`n              <el-option label="总成绩（全部学期）" value="" />`n              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
             <span class="gpa-max-tip">满绩点 4.0</span>
           </div>
@@ -427,7 +424,10 @@ function genderOf(name) { return store.studentByName(name)?.gender || '' }
 
 // ===== 学业成绩：学生平均得分率 / 平均分 / 不及格科目数（可限定学期） =====
 const semesterList = computed(() => {
-  const sems = new Set(store.scores.map(r => (r.examName || '').replace('期末', '').trim()).filter(Boolean))
+  const sems = new Set(store.scores.map(r => {
+    const m = (r.examName || '').match(/(20\d{2}-\d{4}学年第[一二]学期)/)
+    return m ? m[1] : ''
+  }).filter(Boolean))
   return [...sems].sort().reverse()
 })
 
@@ -530,7 +530,7 @@ const academicClassCards = computed(() => {
       totalCount: g.names.length,
       failTimes,
       failRate: totalRecs ? Math.round(failTimes / totalRecs * 1000) / 10 : 0,
-      label: filterSemester.value || '历年'
+      label: filterSemester.value || '总成绩'
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
 })
@@ -578,7 +578,7 @@ const gpaClassCards = computed(() => {
       totalCount: g.names.length,
       avgGpa: Math.round(rows.reduce((a, b) => a + b.gpa, 0) / rows.length * 100) / 100,
       bestGpa: Math.max(...rows.map(r => r.gpa)),
-      label: gpaSemester.value || '历年总绩点'
+      label: gpaSemester.value || '总成绩'
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
 })
@@ -620,13 +620,34 @@ const zongceTermList = computed(() => {
   return [...terms].sort().reverse()
 })
 
+// 每生历年综测平均总分（全部学期）
+function zongceAvgTotal(name) {
+  const recs = store.zongce.filter(z => z.studentName === name)
+  if (!recs.length) return null
+  const avg = recs.reduce((a, z) => a + (parseFloat(z.total) || 0), 0) / recs.length
+  return Math.round(avg * 10) / 10
+}
+// 每生最新学期综测等级（全部学期）
+function zongceLatestGrade(name) {
+  const recs = store.zongce.filter(z => z.studentName === name)
+  if (!recs.length) return ''
+  const sorted = [...recs].sort((a, b) => (a.term || '').localeCompare(b.term || ''))
+  return sorted[sorted.length - 1].grade || ''
+}
+
 function zongceTotalFor(name, term) {
-  const rec = store.zongce.find(z => z.studentName === name && (!term || z.term === term))
-  return rec ? parseFloat(rec.total) : null
+  if (term) {
+    const rec = store.zongce.find(z => z.studentName === name && z.term === term)
+    return rec ? parseFloat(rec.total) : null
+  }
+  return zongceAvgTotal(name)
 }
 function zongceGradeOf(name, term) {
-  const rec = store.zongce.find(z => z.studentName === name && (!term || z.term === term))
-  return rec?.grade || ''
+  if (term) {
+    const rec = store.zongce.find(z => z.studentName === name && z.term === term)
+    return rec?.grade || ''
+  }
+  return zongceLatestGrade(name)
 }
 
 // 综测统计（按选中学期）
@@ -675,7 +696,7 @@ const classZongceRanks = computed(() => {
     name,
     total: zongceTotalFor(name, term),
     grade: zongceGradeOf(name, term),
-    term: term || (() => { const r = store.zongce.find(z => z.studentName === name); return r?.term || '' })()
+    term: term || '总成绩（全部学期）'
   })).filter(r => r.total != null).sort((a, b) => b.total - a.total)
   return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })
@@ -690,7 +711,7 @@ const zongceMajorRows = computed(() => {
     name, cls: classOf(name),
     total: zongceTotalFor(name, term),
     grade: zongceGradeOf(name, term),
-    term: term || (() => { const r = store.zongce.find(z => z.studentName === name); return r?.term || '' })()
+    term: term || '总成绩（全部学期）'
   })).filter(r => r.total != null).sort((a, b) => b.total - a.total)
   return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })

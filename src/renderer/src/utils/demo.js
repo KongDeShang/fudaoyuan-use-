@@ -758,11 +758,11 @@ export function generateDemoData(store, options = {}) {
     }
   }
 
-  // 综测成绩：每名学生生成 1-2 个学期的综合素质测评（总分 = 六项分项之和）
-  const TERMS = ['2025-2026学年第一学期', '2025-2026学年第二学期']
+  // 综测成绩：每名学生 1-4 个学期的综合素质测评（总分 = 六项分项之和，与学业 4 学期对齐）
+  const TERMS = ['2024-2025学年第一学期', '2024-2025学年第二学期', '2025-2026学年第一学期', '2025-2026学年第二学期']
   store.zongce = []
   for (const s of students) {
-    const termCount = Math.random() > 0.4 ? 2 : 1
+    const termCount = Math.random() > 0.25 ? 3 : Math.random() > 0.5 ? 2 : 1
     for (let i = 0; i < termCount; i++) {
       const moral = randInt(18, 28)     // 思想品德 max 30
       const academic = randInt(30, 48)  // 学业水平 max 50
