@@ -302,7 +302,8 @@
               <div class="zongce-row__main">
                 <span class="zongce-row__term">{{ z.term || '（未填学期）' }}</span>
                 <span class="zongce-row__total">{{ z.total ?? '-' }}<em>分</em></span>
-                <span v-if="z.rank" class="zongce-row__rank">班级第 {{ z.rank }} 名</span>
+                <span v-if="zongceRankOf(student, z.term, 'class')" class="zongce-row__rank">班级第 {{ zongceRankOf(student, z.term, 'class') }} 名</span>
+                <span v-if="zongceRankOf(student, z.term, 'major')" class="zongce-row__rank">专业第 {{ zongceRankOf(student, z.term, 'major') }} 名</span>
                 <span class="zongce-row__actions">
                   <el-button link size="small" @click="openEditRecord({ key: 'zongce' }, z)">编辑</el-button>
                   <el-button link size="small" type="danger" @click="deleteRecord({ key: 'zongce' }, z)">删除</el-button>
@@ -713,6 +714,24 @@ function gpaOfScore(score) {
 
 // ===== 综测成绩 =====
 const zongceCount = computed(() => (profile.value.academics.zongce || []).length)
+
+// 综测实时排名：按该学期总分，在同班/同专业学生中排序（不依赖录入的随机 rank）
+function zongceRankOf(stu, term, scope) {
+  if (!stu || !term) return null
+  const peers = (store.students || []).filter(p =>
+    scope === 'major' ? p.major === stu.major && p.major : p.class === stu.class
+  )
+  const totals = peers
+    .map(p => {
+      const rec = (store.zongce || []).find(z => z.studentName === p.name && z.term === term)
+      return rec ? { n: p.name, v: parseFloat(rec.total) || 0 } : null
+    })
+    .filter(Boolean)
+  if (!totals.length) return null
+  const sorted = [...totals].sort((a, b) => b.v - a.v)
+  const idx = sorted.findIndex(x => x.n === stu.name)
+  return idx >= 0 ? idx + 1 : null
+}
 
 /** 综测分项：只列有值的，避免一行空的"思想品德 —"。 */
 function zongceFields(z) {
