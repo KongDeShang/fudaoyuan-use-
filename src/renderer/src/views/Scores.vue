@@ -152,6 +152,10 @@
               <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
+          <div v-if="classZongceStats.count" class="score-stats">
+            <div class="score-stat"><span class="score-stat__value">{{ classZongceStats.avgTotal }}</span><span class="score-stat__label">平均分</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ classZongceStats.maxTotal }}</span><span class="score-stat__label">最高分</span></div>
+          </div>
           <el-card shadow="hover">
             <el-table v-if="classZongceRanks.length" :data="classZongceRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
               <el-table-column label="排名" width="70">
@@ -726,6 +730,20 @@ const zongceClassCards = computed(() => {
       bestTotal: Math.max(...rows.map(r => r.total))
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+})
+
+// 综测班级统计（当前班：平均分 + 最高分，随班级内学期选择联动）
+const classZongceStats = computed(() => {
+  const cls = classDrawerName.value
+  const term = classZongceTerm.value || ''
+  const names = store.students.filter(s => s.class === cls).map(s => s.name)
+  const totals = names.map(n => zongceTotalFor(n, term)).filter(t => t != null)
+  if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-' }
+  return {
+    count: totals.length,
+    avgTotal: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length * 10) / 10,
+    maxTotal: Math.max(...totals)
+  }
 })
 
 // 综测班级排名
