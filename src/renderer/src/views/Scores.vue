@@ -54,6 +54,10 @@
           <div class="back-bar">
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 学业排名</span>
+            <el-select v-model="filterSemester" placeholder="选择学期" size="small" style="width: 220px; margin-left: auto">
+              <el-option label="总成绩（全部学期）" value="" />
+              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            </el-select>
           </div>
           <div v-if="classAcademicStats.count" class="score-stats">
             <div class="score-stat"><span class="score-stat__value score-stat__value--fail">{{ classAcademicStats.failTimes }}</span><span class="score-stat__label">人次不及格</span></div>
