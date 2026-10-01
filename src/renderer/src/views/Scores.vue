@@ -343,9 +343,10 @@
             <div class="tl-dot" :class="(parseFloat(r.score) || 0) >= 60 || r.score === '' ? 'tl-dot--pass' : 'tl-dot--fail'"></div>
             <div class="tl-body">
               <div class="tl-head">
-                <el-tag size="small" :type="scoreTypeTag(r.type)" effect="plain">{{ r.type }}</el-tag>
+                <el-tag size="small" :type="scoreTypeTag(r.examType)" effect="plain">{{ r.examType }}</el-tag>
                 <span class="tl-exam">{{ r.examName }}</span>
                 <span class="tl-date">{{ r.date }}</span>
+                <span v-if="r.type" class="tl-type">{{ r.type }}课 · {{ r.credit }} 学分</span>
               </div>
               <div class="tl-score">
                 <template v-if="r.score !== '' && r.score != null">
@@ -455,25 +456,40 @@ function academicFailCount(name, sem) {
   return scoreRecs(name, sem).filter(r => (parseFloat(r.score) || 0) < 60).length
 }
 
-// 绩点换算（满绩点 4.0，标准分段）
+// 绩点换算（学校制度：百分制 11 档；五级制 优秀4.0/良好3.7/中等2.7/及格1.5/不及格0；二级制 通过3.7/不通过0）
 function scoreToGpa(score) {
   const s = parseFloat(score) || 0
-  if (s >= 90) return 4.0
-  if (s >= 85) return 3.7
-  if (s >= 82) return 3.3
-  if (s >= 78) return 3.0
-  if (s >= 75) return 2.7
-  if (s >= 72) return 2.3
-  if (s >= 68) return 2.0
-  if (s >= 64) return 1.5
-  if (s >= 60) return 1.0
+  if (s >= 95) return 4.0
+  if (s >= 90) return 3.7
+  if (s >= 85) return 3.3
+  if (s >= 82) return 3.0
+  if (s >= 78) return 2.7
+  if (s >= 75) return 2.3
+  if (s >= 72) return 2.0
+  if (s >= 68) return 1.7
+  if (s >= 66) return 1.5
+  if (s >= 64) return 1.0
+  if (s >= 60) return 0
   return 0
 }
+// 平均学分绩点 = Σ(课程绩点×学分)/Σ课程学分（每科取最新已出成绩；四舍五入保留3位）
 function gpaOf(name, sem) {
   const recs = scoreRecs(name, sem)
   if (!recs.length) return null
-  const gpa = recs.reduce((a, r) => a + scoreToGpa(r.score), 0) / recs.length
-  return Math.round(gpa * 100) / 100
+  const map = {}
+  recs.forEach(r => { (map[r.subject] ||= []).push(r) })
+  let sum = 0
+  let credits = 0
+  Object.values(map).forEach(list => {
+    const sorted = [...list].sort((a, b) => examOrder(a.examName) - examOrder(b.examName))
+    const scored = [...sorted].reverse().find(r => r.score !== '' && r.score != null && r.score !== undefined)
+    if (!scored) return
+    const cr = parseFloat(scored.credit) || 0
+    sum += scoreToGpa(scored.score) * cr
+    credits += cr
+  })
+  if (!credits) return null
+  return Math.round(sum / credits * 1000) / 1000
 }
 
 // 学业统计（按选中学期；全部 = 历年总均分）
@@ -720,16 +736,16 @@ function scoreDetailRowsForSubject(subject) {
 // 科目当前状态
 function courseState(recs) {
   const last = recs[recs.length - 1]
-  const hasRetake = recs.some(r => r.type === '重修')
-  const hasMakeup = recs.some(r => r.type === '补考')
+  const hasRetake = recs.some(r => r.examType === '重修')
+  const hasMakeup = recs.some(r => r.examType === '补考')
   if (hasRetake) {
-    const rt = recs.filter(r => r.type === '重修').pop()
+    const rt = recs.filter(r => r.examType === '重修').pop()
     return rt.status === '已通过'
       ? { key: 'retaken', label: '重修通过', type: 'success' }
       : { key: 'retaking', label: '重修中', type: 'warning' }
   }
   if (hasMakeup) {
-    const mk = recs.filter(r => r.type === '补考').pop()
+    const mk = recs.filter(r => r.examType === '补考').pop()
     return mk.status === '已通过'
       ? { key: 'passed', label: '补考通过', type: 'success' }
       : { key: 'makeupFail', label: '补考不及格', type: 'danger' }
@@ -746,8 +762,8 @@ function courseGpa(recs) {
   return scoreToGpa(scored.score)
 }
 
-function scoreTypeTag(type) {
-  return type === '首考' ? 'info' : type === '补考' ? 'warning' : 'danger'
+function scoreTypeTag(examType) {
+  return examType === '首考' ? 'info' : examType === '补考' ? 'warning' : 'danger'
 }
 function scoreStatusTag(status) {
   return status === '已通过' ? 'success' : status === '不及格' ? 'danger' : 'warning'
@@ -903,6 +919,7 @@ function onExamSubmit(data) {
 .tl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tl-exam { font-size: 13px; font-weight: 600; color: var(--text-1); }
 .tl-date { font-size: 12px; color: var(--text-2); }
+.tl-type { font-size: 11px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 1px 8px; border-radius: 999px; }
 .tl-score { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 .tl-score__num { font-size: 15px; font-weight: 700; color: var(--text-1); }
 .tl-score__num--none { color: var(--text-2); font-weight: 400; }
