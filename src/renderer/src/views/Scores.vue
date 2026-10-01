@@ -168,9 +168,6 @@
               <el-table-column label="总分" width="100" sortable prop="total">
                 <template #default="{ row }"><b>{{ row.total }}</b></template>
               </el-table-column>
-              <el-table-column label="等级" width="90">
-                <template #default="{ row }"><el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag></template>
-              </el-table-column>
               <el-table-column label="分项详情" width="90" align="right">
                 <template #default><span class="detail-link">查看 →</span></template>
               </el-table-column>
@@ -200,9 +197,6 @@
               <el-table-column prop="term" label="学期" width="210" />
               <el-table-column label="总分" width="100" sortable prop="total">
                 <template #default="{ row }"><b>{{ row.total }}</b></template>
-              </el-table-column>
-              <el-table-column label="等级" width="90">
-                <template #default="{ row }"><el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag></template>
               </el-table-column>
               <el-table-column label="分项详情" width="90" align="right">
                 <template #default><span class="detail-link">查看 →</span></template>
