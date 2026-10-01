@@ -24,8 +24,13 @@
       <el-tab-pane label="学业成绩" name="academic">
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
+          <div class="filter-row">
+            <el-select v-model="filterSemester" placeholder="学期（全部=历年总均分）" clearable size="small" style="width: 260px">
+              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            </el-select>
+          </div>
           <div v-if="academicStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgPct }}%</span><span class="score-stat__label">平均得分率</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgPct }}%</span><span class="score-stat__label">{{ filterSemester ? '学期平均得分率' : '历年总均分' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.passRate }}%</span><span class="score-stat__label">及格率</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.excellentRate }}%</span><span class="score-stat__label">优秀率</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.count }}</span><span class="score-stat__label">有成绩学生</span></div>
@@ -208,6 +213,96 @@
           </el-card>
         </template>
       </el-tab-pane>
+
+      <!-- 绩点 GPA（满绩点 4.0） -->
+      <el-tab-pane label="绩点 GPA" name="gpa">
+        <!-- 班级卡片总览 -->
+        <template v-if="view === 'classes'">
+          <div class="filter-row">
+            <el-select v-model="gpaSemester" placeholder="学期（全部=历年总绩点）" clearable size="small" style="width: 260px">
+              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            </el-select>
+            <span class="gpa-max-tip">满绩点 4.0</span>
+          </div>
+          <div v-if="gpaStats.count" class="score-stats">
+            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.avg }}</span><span class="score-stat__label">{{ gpaSemester ? '学期平均绩点' : '历年平均绩点' }}</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.max }}</span><span class="score-stat__label">最高绩点</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.rate }}%</span><span class="score-stat__label">3.5 以上占比</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.count }}</span><span class="score-stat__label">有绩点学生</span></div>
+          </div>
+          <div v-if="gpaClassCards.length" class="score-class-grid">
+            <div v-for="g in gpaClassCards" :key="g.className" class="score-class-card" @click="openClass('gpa', g.className)">
+              <div class="score-class-card__name">{{ g.className }}</div>
+              <div class="score-class-card__stat">{{ g.count }} 人有绩点<span v-if="g.totalCount > g.count">（共 {{ g.totalCount }} 人）</span></div>
+              <div class="score-class-card__nums">
+                <span class="score-class-card__num">均 {{ g.avgGpa }}</span>
+                <span class="score-class-card__num">最高 {{ g.bestGpa }}</span>
+              </div>
+              <div class="score-class-card__last">{{ g.label }}</div>
+            </div>
+          </div>
+          <EmptyState v-else icon="DataLine" title="暂无绩点数据" description="由各学期成绩自动换算（满绩点 4.0）" />
+        </template>
+
+        <!-- 班级 GPA 排名 -->
+        <template v-if="view === 'class'">
+          <div class="back-bar">
+            <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
+            <span class="back-bar__title">{{ classDrawerName }} · 绩点排名</span>
+            <el-select v-model="gpaSemester" placeholder="学期（全部=总绩点）" clearable size="small" style="width: 260px; margin-left: auto">
+              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            </el-select>
+          </div>
+          <el-card shadow="hover">
+            <el-table v-if="classGpaRanks.length" :data="classGpaRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+              <el-table-column label="排名" width="70">
+                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+              </el-table-column>
+              <el-table-column label="学生" min-width="180">
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+              </el-table-column>
+              <el-table-column label="绩点" width="120" sortable prop="gpa">
+                <template #default="{ row }"><b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b></template>
+              </el-table-column>
+              <el-table-column label="各科成绩" width="90" align="right">
+                <template #default><span class="detail-link">查看 →</span></template>
+              </el-table-column>
+            </el-table>
+            <EmptyState v-else icon="DataLine" title="该班暂无绩点数据" />
+          </el-card>
+        </template>
+
+        <!-- 专业 GPA 排名 -->
+        <template v-if="view === 'major'">
+          <div class="filter-row">
+            <el-select v-model="gpaMajor" placeholder="选择专业" size="small" style="width: 220px">
+              <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+            </el-select>
+            <el-select v-model="gpaSemester" placeholder="学期（全部=总绩点）" clearable size="small" style="width: 260px">
+              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            </el-select>
+            <span class="gpa-max-tip">满绩点 4.0</span>
+          </div>
+          <el-card shadow="hover">
+            <el-table v-if="gpaMajorRows.length" :data="gpaMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+              <el-table-column label="排名" width="70">
+                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+              </el-table-column>
+              <el-table-column label="学生" min-width="180">
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+              </el-table-column>
+              <el-table-column prop="cls" label="班级" width="120" />
+              <el-table-column label="绩点" width="120" sortable prop="gpa">
+                <template #default="{ row }"><b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b></template>
+              </el-table-column>
+              <el-table-column label="各科成绩" width="90" align="right">
+                <template #default><span class="detail-link">查看 →</span></template>
+              </el-table-column>
+            </el-table>
+            <EmptyState v-else icon="DataLine" title="请选择专业查看同专业绩点排名" />
+          </el-card>
+        </template>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 学业成绩明细抽屉 -->
@@ -292,23 +387,36 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 const store = useAppStore()
 
 const view = ref('classes')          // classes | class | major
-const activeTab = ref('academic')    // academic | zongce
+const activeTab = ref('academic')    // academic | zongce | gpa
 const classDrawerName = ref('')
 const classZongceTerm = ref('')
 const zongceCardTerm = ref('')
 const academicMajor = ref('')
 const zongceMajor = ref('')
+const gpaMajor = ref('')
 const zongceMajorTerm = ref('')
 const filterExam = ref('')
+const filterSemester = ref('')       // 学业：'' = 全部学期（历年总均分）
+const gpaSemester = ref('')          // 绩点：'' = 全部学期（总绩点）
 const examEditorRef = ref(null)
 
 const majorList = computed(() => [...new Set(store.students.map(s => s.major).filter(Boolean))].sort())
 function classOf(name) { return store.studentByName(name)?.class || '' }
 function genderOf(name) { return store.studentByName(name)?.gender || '' }
 
-// ===== 学业成绩：学生平均得分率 / 平均分 / 不及格科目数 =====
-function academicPct(name) {
-  const recs = store.scores.filter(r => r.studentName === name)
+// ===== 学业成绩：学生平均得分率 / 平均分 / 不及格科目数（可限定学期） =====
+const semesterList = computed(() => {
+  const sems = new Set(store.scores.map(r => (r.examName || '').replace('期末', '').trim()).filter(Boolean))
+  return [...sems].sort().reverse()
+})
+
+function scoreRecs(name, sem) {
+  let recs = store.scores.filter(r => r.studentName === name)
+  if (sem) recs = recs.filter(r => (r.examName || '').includes(sem))
+  return recs
+}
+function academicPct(name, sem) {
+  const recs = scoreRecs(name, sem)
   if (!recs.length) return null
   const rates = recs.map(r => {
     const s = parseFloat(r.score) || 0
@@ -317,23 +425,42 @@ function academicPct(name) {
   })
   return Math.round(rates.reduce((a, b) => a + b, 0) / rates.length * 1000) / 10
 }
-function academicAvg(name) {
-  const recs = store.scores.filter(r => r.studentName === name)
+function academicAvg(name, sem) {
+  const recs = scoreRecs(name, sem)
   if (!recs.length) return null
   const avg = recs.reduce((a, r) => a + (parseFloat(r.score) || 0), 0) / recs.length
   return Math.round(avg * 10) / 10
 }
-function academicFailCount(name) {
-  return store.scores.filter(r => r.studentName === name && {
-    score: parseFloat(r.score) || 0,
-    full: parseFloat(r.fullScore) || 100
-  }.score < 60).length
+function academicFailCount(name, sem) {
+  return scoreRecs(name, sem).filter(r => (parseFloat(r.score) || 0) < 60).length
 }
 
-// 学业统计（全部）
+// 绩点换算（满绩点 4.0，标准分段）
+function scoreToGpa(score) {
+  const s = parseFloat(score) || 0
+  if (s >= 90) return 4.0
+  if (s >= 85) return 3.7
+  if (s >= 82) return 3.3
+  if (s >= 78) return 3.0
+  if (s >= 75) return 2.7
+  if (s >= 72) return 2.3
+  if (s >= 68) return 2.0
+  if (s >= 64) return 1.5
+  if (s >= 60) return 1.0
+  return 0
+}
+function gpaOf(name, sem) {
+  const recs = scoreRecs(name, sem)
+  if (!recs.length) return null
+  const gpa = recs.reduce((a, r) => a + scoreToGpa(r.score), 0) / recs.length
+  return Math.round(gpa * 100) / 100
+}
+
+// 学业统计（按选中学期；全部 = 历年总均分）
 const academicStats = computed(() => {
-  const names = new Set(store.scores.map(r => r.studentName))
-  const pcts = [...names].map(n => academicPct(n)).filter(p => p != null)
+  const sem = filterSemester.value
+  const names = new Set(store.scores.filter(r => !sem || (r.examName || '').includes(sem)).map(r => r.studentName))
+  const pcts = [...names].map(n => academicPct(n, sem)).filter(p => p != null)
   if (!pcts.length) return { count: 0, avgPct: '-', passRate: '-', excellentRate: '-' }
   const avg = pcts.reduce((a, b) => a + b, 0) / pcts.length
   const pass = pcts.filter(p => p >= 60).length
@@ -343,13 +470,14 @@ const academicStats = computed(() => {
 
 // 学业班级卡片
 const academicClassCards = computed(() => {
+  const sem = filterSemester.value
   const map = new Map()
   store.students.forEach(s => {
     if (!map.has(s.class)) map.set(s.class, { className: s.class, names: [] })
     map.get(s.class).names.push(s.name)
   })
   return [...map.values()].map(g => {
-    const rows = g.names.map(name => ({ pct: academicPct(name) })).filter(r => r.pct != null)
+    const rows = g.names.map(name => ({ pct: academicPct(name, sem) })).filter(r => r.pct != null)
     if (!rows.length) return null
     return {
       className: g.className,
@@ -357,7 +485,7 @@ const academicClassCards = computed(() => {
       totalCount: g.names.length,
       avgPct: Math.round(rows.reduce((a, b) => a + b.pct, 0) / rows.length * 10) / 10,
       bestPct: Math.max(...rows.map(r => r.pct)),
-      lastExam: examList.value[0] || '2025-2026学年第二学期期末'
+      lastExam: filterSemester.value || '历年总均分'
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
 })
@@ -365,12 +493,13 @@ const academicClassCards = computed(() => {
 // 学业班级排名
 const classAcademicRanks = computed(() => {
   const cls = classDrawerName.value
+  const sem = filterSemester.value
   const names = store.students.filter(s => s.class === cls).map(s => s.name)
   const rows = names.map(name => ({
     name,
-    pct: academicPct(name),
-    avg: academicAvg(name),
-    failCount: academicFailCount(name)
+    pct: academicPct(name, sem),
+    avg: academicAvg(name, sem),
+    failCount: academicFailCount(name, sem)
   })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct)
   return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })
@@ -378,17 +507,66 @@ const classAcademicRanks = computed(() => {
 // 学业专业排名
 const academicMajorRows = computed(() => {
   const maj = academicMajor.value
+  const sem = filterSemester.value
   if (!maj) return []
   const names = store.students.filter(s => s.major === maj).map(s => s.name)
   const rows = names.map(name => ({
-    name, cls: classOf(name), pct: academicPct(name), avg: academicAvg(name)
+    name, cls: classOf(name), pct: academicPct(name, sem), avg: academicAvg(name, sem)
   })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct)
   return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })
 
-const examList = computed(() => {
-  const exams = new Set(store.scores.map(s => s.examName).filter(Boolean))
-  return [...exams].sort()
+// ===== 绩点 GPA（满绩点 4.0） =====
+const gpaClassCards = computed(() => {
+  const sem = gpaSemester.value
+  const map = new Map()
+  store.students.forEach(s => {
+    if (!map.has(s.class)) map.set(s.class, { className: s.class, names: [] })
+    map.get(s.class).names.push(s.name)
+  })
+  return [...map.values()].map(g => {
+    const rows = g.names.map(name => ({ gpa: gpaOf(name, sem) })).filter(r => r.gpa != null)
+    if (!rows.length) return null
+    return {
+      className: g.className,
+      count: rows.length,
+      totalCount: g.names.length,
+      avgGpa: Math.round(rows.reduce((a, b) => a + b.gpa, 0) / rows.length * 100) / 100,
+      bestGpa: Math.max(...rows.map(r => r.gpa)),
+      label: gpaSemester.value || '历年总绩点'
+    }
+  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+})
+
+const gpaStats = computed(() => {
+  const sem = gpaSemester.value
+  const names = new Set(store.scores.filter(r => !sem || (r.examName || '').includes(sem)).map(r => r.studentName))
+  const gpas = [...names].map(n => gpaOf(n, sem)).filter(g => g != null)
+  if (!gpas.length) return { count: 0, avg: '-', max: '-', rate: '-' }
+  const avg = gpas.reduce((a, b) => a + b, 0) / gpas.length
+  return {
+    count: names.size,
+    avg: Math.round(avg * 100) / 100,
+    max: Math.max(...gpas),
+    rate: Math.round(gpas.filter(g => g >= 3.5).length / gpas.length * 100)
+  }
+})
+
+const classGpaRanks = computed(() => {
+  const cls = classDrawerName.value
+  const sem = gpaSemester.value
+  const names = store.students.filter(s => s.class === cls).map(s => s.name)
+  const rows = names.map(name => ({ name, gpa: gpaOf(name, sem) })).filter(r => r.gpa != null).sort((a, b) => b.gpa - a.gpa)
+  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+})
+
+const gpaMajorRows = computed(() => {
+  const maj = academicMajor.value || gpaMajor.value
+  const sem = gpaSemester.value
+  if (!maj) return []
+  const names = store.students.filter(s => s.major === maj).map(s => s.name)
+  const rows = names.map(name => ({ name, cls: classOf(name), gpa: gpaOf(name, sem) })).filter(r => r.gpa != null).sort((a, b) => b.gpa - a.gpa)
+  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })
 
 // ===== 综测：总分排名 =====
@@ -626,6 +804,9 @@ function onExamSubmit(data) {
 .ok-text { color: var(--success-ink, #0b7a51); font-size: 12px; }
 .fail-text { color: var(--danger-ink, #c0392b); }
 .detail-link { color: var(--accent, #6B8AFF); font-size: 12px; cursor: pointer; }
+.gpa-max-tip { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 4px 10px; border-radius: 999px; }
+.gpa-high { color: var(--success-ink, #0b7a51); }
+.gpa-max { font-size: 11px; color: var(--text-2); font-weight: 400; }
 .detail-head { display: flex; align-items: center; gap: 12px; width: 100%; padding-right: 8px; }
 .detail-head__title { font-size: 16px; font-weight: 700; color: var(--text-1); }
 .detail-summary { display: flex; gap: 18px; margin-bottom: 12px; flex-wrap: wrap; }

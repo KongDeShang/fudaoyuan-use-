@@ -678,22 +678,25 @@ export function generateDemoData(store, options = {}) {
     }
   })
 
-  // 成绩：全部学生 × 5 门（含正常区间与少量不及格，让预警和统计有据）
+  // 成绩：全部学生 × 4 个学期 × 5 门（含正常区间与少量不及格，让预警/排名/绩点有据）
   const subjects = ['高等数学', '大学英语', '线性代数', '程序设计', '思想政治理论']
+  const SCORE_SEMS = ['2024-2025学年第一学期', '2024-2025学年第二学期', '2025-2026学年第一学期', '2025-2026学年第二学期']
   store.scores = []
   for (const s of students) {
-    for (const sub of subjects) {
-      const pass = Math.random() > 0.15
-      store.scores.push({
-        id: `score_${++counter}`,
-        studentId: s.id,
-        studentName: s.name,
-        subject: sub,
-        score: pass ? String(randInt(60, 98)) : String(randInt(40, 58)),
-        fullScore: '100',
-        examName: `2025-2026学年第二学期期末`,
-        date: relativeDate(-90)
-      })
+    for (const sem of SCORE_SEMS) {
+      for (const sub of subjects) {
+        const pass = Math.random() > 0.15
+        store.scores.push({
+          id: `score_${++counter}`,
+          studentId: s.id,
+          studentName: s.name,
+          subject: sub,
+          score: pass ? String(randInt(60, 98)) : String(randInt(40, 58)),
+          fullScore: '100',
+          examName: `${sem}期末`,
+          date: relativeDate(-90 - SCORE_SEMS.indexOf(sem) * 150)
+        })
+      }
     }
   }
 
