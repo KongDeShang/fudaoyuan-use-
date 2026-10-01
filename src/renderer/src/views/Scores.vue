@@ -128,18 +128,14 @@
           <div v-if="zongceCardStats.count" class="score-stats">
             <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.avgTotal }}</span><span class="score-stat__label">平均总分</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.maxTotal }}</span><span class="score-stat__label">最高总分</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.goodRate }}%</span><span class="score-stat__label">优良率</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.count }}</span><span class="score-stat__label">有综测学生</span></div>
           </div>
           <div v-if="zongceClassCards.length" class="score-class-grid">
             <div v-for="g in zongceClassCards" :key="g.className" class="score-class-card" @click="openClass('zongce', g.className)">
               <div class="score-class-card__name">{{ g.className }}</div>
-              <div class="score-class-card__stat">{{ g.count }} 人有综测<span v-if="g.totalCount > g.count">（共 {{ g.totalCount }} 人）</span></div>
               <div class="score-class-card__nums">
                 <span class="score-class-card__num">均 {{ g.avgTotal }}</span>
                 <span class="score-class-card__num">最高 {{ g.bestTotal }}</span>
               </div>
-              <div class="score-class-card__last">{{ zongceCardTerm || '总成绩' }}</div>
             </div>
           </div>
           <EmptyState v-else icon="DataLine" title="暂无综测成绩" description="点击「录入综测」开始">
@@ -698,19 +694,16 @@ function zongceGradeOf(name, term) {
   return zongceLatestGrade(name)
 }
 
-// 综测统计（按选中学期）
+// 综测统计（按选中学期，满分 100）
 const zongceCardStats = computed(() => {
   const term = zongceCardTerm.value || ''
   const names = new Set(store.zongce.filter(z => !term || z.term === term).map(z => z.studentName))
   const totals = [...names].map(n => zongceTotalFor(n, term)).filter(t => t != null)
-  if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-', goodRate: '-' }
-  const graded = [...names].map(n => zongceGradeOf(n, term)).filter(Boolean)
-  const good = graded.filter(g => g === '优秀' || g === '良好').length
+  if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-' }
   return {
     count: names.size,
     avgTotal: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length * 10) / 10,
-    maxTotal: Math.max(...totals),
-    goodRate: graded.length ? Math.round(good / graded.length * 100) : '-'
+    maxTotal: Math.max(...totals)
   }
 })
 
@@ -915,15 +908,15 @@ const scoreFormFields = [
 const zongceFormFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'term', label: '学期', type: 'input', placeholder: '如：2025-2026学年第一学期', required: true },
-  { key: 'total', label: '总分', type: 'number', max: 150 },
+  { key: 'total', label: '总分', type: 'number', max: 100 },
   { key: 'grade', label: '等级', type: 'select', options: ['优秀', '良好', '合格', '不合格'] },
   { key: 'rank', label: '班级排名', type: 'number' },
-  { key: 'moral', label: '思想品德', type: 'number', max: 30 },
-  { key: 'academic', label: '学业水平', type: 'number', max: 50 },
-  { key: 'physical', label: '体育健康', type: 'number', max: 20 },
-  { key: 'aesthetic', label: '美育素养', type: 'number', max: 20 },
-  { key: 'labor', label: '劳动实践', type: 'number', max: 20 },
-  { key: 'innovation', label: '创新实践', type: 'number', max: 20 },
+  { key: 'moral', label: '思想品德', type: 'number', max: 20 },
+  { key: 'academic', label: '学业水平', type: 'number', max: 35 },
+  { key: 'physical', label: '体育健康', type: 'number', max: 15 },
+  { key: 'aesthetic', label: '美育素养', type: 'number', max: 10 },
+  { key: 'labor', label: '劳动实践', type: 'number', max: 10 },
+  { key: 'innovation', label: '创新实践', type: 'number', max: 10 },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 

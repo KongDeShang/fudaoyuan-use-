@@ -781,18 +781,18 @@ export function generateDemoData(store, options = {}) {
     }
   }
 
-  // 综测成绩：每名学生 1-4 个学期的综合素质测评（总分 = 六项分项之和，与学业 4 学期对齐）
+  // 综测成绩：每名学生 1-4 个学期的综合素质测评（满分 100 = 六项分项之和，与学业 4 学期对齐）
   const TERMS = ['2024-2025学年第一学期', '2024-2025学年第二学期', '2025-2026学年第一学期', '2025-2026学年第二学期']
   store.zongce = []
   for (const s of students) {
     const termCount = Math.random() > 0.25 ? 3 : Math.random() > 0.5 ? 2 : 1
     for (let i = 0; i < termCount; i++) {
-      const moral = randInt(18, 28)     // 思想品德 max 30
-      const academic = randInt(30, 48)  // 学业水平 max 50
-      const physical = randInt(12, 19)  // 体育健康 max 20
-      const aesthetic = randInt(12, 19) // 美育素养 max 20
-      const labor = randInt(12, 19)     // 劳动实践 max 20
-      const innovation = randInt(10, 18) // 创新实践 max 20
+      const moral = randInt(13, 19)     // 思想品德 max 20
+      const academic = randInt(24, 34)  // 学业水平 max 35
+      const physical = randInt(9, 14)   // 体育健康 max 15
+      const aesthetic = randInt(6, 9)   // 美育素养 max 10
+      const labor = randInt(6, 9)       // 劳动实践 max 10
+      const innovation = randInt(6, 9)  // 创新实践 max 10
       const total = moral + academic + physical + aesthetic + labor + innovation
       store.zongce.push({
         id: `zc_${++counter}`,
@@ -800,7 +800,7 @@ export function generateDemoData(store, options = {}) {
         studentName: s.name,
         term: TERMS[i],
         total,
-        grade: total >= 120 ? '优秀' : total >= 100 ? '良好' : total >= 85 ? '合格' : '不合格',
+        grade: total >= 85 ? '优秀' : total >= 75 ? '良好' : total >= 60 ? '合格' : '不合格',
         rank: randInt(1, Math.max(1, Math.round(students.length * 0.8))),
         moral, academic, physical, aesthetic, labor, innovation,
         notes: ''
