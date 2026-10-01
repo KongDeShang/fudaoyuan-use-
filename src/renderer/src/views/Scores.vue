@@ -367,9 +367,6 @@
         <el-table-column label="总分" width="90" sortable prop="total">
           <template #default="{ row }"><b>{{ row.total }}</b></template>
         </el-table-column>
-        <el-table-column label="等级" width="90">
-          <template #default="{ row }"><el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag></template>
-        </el-table-column>
         <el-table-column label="分项" min-width="260">
           <template #default="{ row }">
             <span class="zongce-dims">{{ zongceDimsText(row) || '—' }}</span>
@@ -869,13 +866,6 @@ function zongceDimsText(row) {
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
     .map(([label, value]) => `${label} ${value}`)
     .join(' · ')
-}
-
-function zongceGradeType(grade) {
-  if (grade === '优秀') return 'success'
-  if (grade === '良好') return 'primary'
-  if (grade === '合格') return 'warning'
-  return 'danger'
 }
 
 // ===== 录入（沿用原 CRUD） =====
