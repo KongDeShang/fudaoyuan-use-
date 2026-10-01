@@ -302,7 +302,6 @@
               <div class="zongce-row__main">
                 <span class="zongce-row__term">{{ z.term || '（未填学期）' }}</span>
                 <span class="zongce-row__total">{{ z.total ?? '-' }}<em>分</em></span>
-                <el-tag v-if="z.grade" size="small" :type="zongceGradeType(z.grade)" effect="plain">{{ z.grade }}</el-tag>
                 <span v-if="z.rank" class="zongce-row__rank">班级第 {{ z.rank }} 名</span>
                 <span class="zongce-row__actions">
                   <el-button link size="small" @click="openEditRecord({ key: 'zongce' }, z)">编辑</el-button>
@@ -714,13 +713,6 @@ function gpaOfScore(score) {
 
 // ===== 综测成绩 =====
 const zongceCount = computed(() => (profile.value.academics.zongce || []).length)
-
-function zongceGradeType(grade) {
-  if (grade === '优秀') return 'success'
-  if (grade === '良好') return 'primary'
-  if (grade === '合格') return 'warning'
-  return 'danger'
-}
 
 /** 综测分项：只列有值的，避免一行空的"思想品德 —"。 */
 function zongceFields(z) {
