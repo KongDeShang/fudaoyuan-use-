@@ -505,16 +505,22 @@ function gpaOf(name, sem) {
 }
 
 // 学业统计（按选中学期；全部 = 历年总均分）
+// 及格率/优秀率按成绩记录统计（单科≥60 及格、≥85 优秀），与班级卡片不及格概率同口径
 const academicStats = computed(() => {
   const sem = filterSemester.value
-  const names = new Set(store.scores.filter(r => !sem || (r.examName || '').includes(sem)).map(r => r.studentName))
+  const recs = store.scores.filter(r => !sem || (r.examName || '').includes(sem))
+  const names = new Set(recs.map(r => r.studentName))
+  if (!recs.length || !names.size) return { count: 0, avgScore: '-', passRate: '-', excellentRate: '-' }
   const avgs = [...names].map(n => academicAvg(n, sem)).filter(a => a != null)
-  if (!avgs.length) return { count: 0, avgScore: '-', passRate: '-', excellentRate: '-' }
-  const avg = avgs.reduce((a, b) => a + b, 0) / avgs.length
-  const pcts = [...names].map(n => academicPct(n, sem)).filter(p => p != null)
-  const pass = pcts.filter(p => p >= 60).length
-  const exc = pcts.filter(p => p >= 85).length
-  return { count: names.size, avgScore: Math.round(avg * 10) / 10, passRate: pcts.length ? Math.round(pass / pcts.length * 100) : '-', excellentRate: pcts.length ? Math.round(exc / pcts.length * 100) : '-' }
+  const avg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : 0
+  const pass = recs.filter(r => (parseFloat(r.score) || 0) >= 60).length
+  const exc = recs.filter(r => (parseFloat(r.score) || 0) >= 85).length
+  return {
+    count: names.size,
+    avgScore: Math.round(avg * 10) / 10,
+    passRate: Math.round(pass / recs.length * 100),
+    excellentRate: Math.round(exc / recs.length * 100)
+  }
 })
 
 // 学业班级卡片
