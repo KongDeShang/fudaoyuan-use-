@@ -297,8 +297,10 @@ function openScheduleEdit(record) {
   })
   scheduleEditorRef.value?.open()
 }
-function onScheduleSubmit() {
-  const data = { ...scheduleForm }
+function onScheduleSubmit(payload) {
+  // 弹窗内修改的数据以 submit payload 为准（EditorModal 内部维护独立表单副本，
+  // 不会写回本组件的 scheduleForm）
+  const data = payload && payload.title !== undefined ? payload : { ...scheduleForm }
   if (!data.title) {
     ElMessage.warning('请填写日程名称')
     return
