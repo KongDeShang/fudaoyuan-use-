@@ -3,6 +3,9 @@
     <div class="page-header">
       <h2 class="page-title">科创竞赛</h2>
       <div class="header-actions">
+  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+  </el-select>
         <el-radio-group v-model="viewTab" size="small">
           <el-radio-button value="competitions">赛事</el-radio-button>
           <el-radio-button value="awards">获奖</el-radio-button>
@@ -40,7 +43,6 @@
         <div v-for="record in sortedAwards" :key="record.id" class="comp-item">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="comp-item__info">
-            <div class="comp-item__name">{{ record.studentName }}</div>
             <div class="comp-item__meta">{{ record.compName }} · {{ record.award }}</div>
           </div>
           <StatusBadge :label="record.award" variant="success" />
@@ -70,6 +72,10 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
 const viewTab = ref('competitions')
 
 // 一个页面两个实体，用解构重命名把两套 CRUD 分开
@@ -112,8 +118,16 @@ const awardFormFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-const sortedComps = computed(() => [...store.comp].sort((a, b) => String(b.date).localeCompare(String(a.date))))
-const sortedAwards = computed(() => [...store.comp_awards].sort((a, b) => String(b.date).localeCompare(String(a.date))))
+const sortedComps = computed(() => {
+  let list = [...store.comp]
+  if (filterClass.value) list = list.filter(c => classOf(c.studentName) === filterClass.value)
+  return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+})
+const sortedAwards = computed(() => {
+  let list = [...store.comp_awards]
+  if (filterClass.value) list = list.filter(a => classOf(a.studentName) === filterClass.value)
+  return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+})
 
 </script>
 

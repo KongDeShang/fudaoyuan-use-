@@ -18,7 +18,7 @@ export const BACKUP_VERSION = '1.0.0'
 /** 数组型集合字段。顺序即导出顺序，也是导入时的还原顺序。 */
 export const BACKUP_COLLECTIONS = [
   'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
-  'warnhelp', 'scores', 'zongce', 'finance', 'honor', 'comp', 'comp_awards',
+  'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
   'party', 'org', 'focus', 'psych', 'meeting', 'safety',
   'tasks', 'talks', 'node',
   'graduate', 'policy', 'material', 'learning',

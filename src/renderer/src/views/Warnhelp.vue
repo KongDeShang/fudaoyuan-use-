@@ -3,6 +3,9 @@
     <div class="page-header">
       <h2 class="page-title">学业预警</h2>
       <div class="header-actions">
+  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+  </el-select>
         <el-select v-model="filterStatus" placeholder="状态" clearable size="small" style="width: 120px">
           <el-option label="预警中" value="预警中" />
           <el-option label="已帮扶" value="已帮扶" />
@@ -35,7 +38,6 @@
         <div v-for="record in filteredRecords" :key="record.id" class="warn-item">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="warn-item__info">
-            <div class="warn-item__name">{{ record.studentName }}</div>
             <div class="warn-item__type">{{ record.warnType }} · {{ record.course || '未指定课程' }}</div>
             <div v-if="record.measures" class="warn-item__measures">帮扶措施：{{ record.measures }}</div>
           </div>
@@ -67,6 +69,10 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterStatus = ref('')
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
@@ -100,6 +106,7 @@ const resolvedCount = computed(() => store.warnhelp.filter(w => w.status === '�
 const filteredRecords = computed(() => {
   let list = [...store.warnhelp]
   if (filterStatus.value) list = list.filter(w => w.status === filterStatus.value)
+if (filterClass.value) list = list.filter(w => classOf(w.studentName) === filterClass.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 

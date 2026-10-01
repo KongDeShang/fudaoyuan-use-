@@ -19,6 +19,7 @@ export const useAppStore = defineStore('app', () => {
   const warnhelp = ref([])
   const scores = ref([])
   const zongce = ref([])
+  const timetable = ref([])
   const finance = ref([])
   const honor = ref([])
   const comp = ref([])
@@ -49,6 +50,8 @@ export const useAppStore = defineStore('app', () => {
   const seatPlan = ref({ rows: 3, cols: 4, assignments: [] })
   const logs = ref([])
   const conversations = ref([])
+  // 跨页打开学生档案的请求信号（{ id, at }，Students.vue watch 后消费）
+  const profileRequest = ref(null)
 
   // ===== 持久化相关 =====
   const dbReady = ref(false)
@@ -120,6 +123,7 @@ export const useAppStore = defineStore('app', () => {
         warnhelp.value = data.warnhelp || []
         scores.value = data.scores || []
         zongce.value = data.zongce || []
+        timetable.value = data.timetable || []
         finance.value = data.finance || []
         honor.value = data.honor || []
         comp.value = data.comp || []
@@ -175,6 +179,7 @@ export const useAppStore = defineStore('app', () => {
       warnhelp: toRaw(warnhelp.value),
       scores: toRaw(scores.value),
       zongce: toRaw(zongce.value),
+      timetable: toRaw(timetable.value),
       finance: toRaw(finance.value),
       honor: toRaw(honor.value),
       comp: toRaw(comp.value),
@@ -219,6 +224,7 @@ export const useAppStore = defineStore('app', () => {
     warnhelp.value = ensureArray(data.warnhelp)
     scores.value = ensureArray(data.scores)
     zongce.value = ensureArray(data.zongce)
+    timetable.value = ensureArray(data.timetable)
     finance.value = ensureArray(data.finance)
     honor.value = ensureArray(data.honor)
     comp.value = ensureArray(data.comp)
@@ -244,7 +250,7 @@ export const useAppStore = defineStore('app', () => {
     // 全量标记脏并立即写入
     const allParts = [
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
-      'warnhelp', 'scores', 'zongce', 'finance', 'honor', 'comp', 'comp_awards',
+      'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
       'graduate', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations'
     ]
@@ -322,7 +328,7 @@ export const useAppStore = defineStore('app', () => {
   return {
     // 数据
     students, attendance, dorm, leave, pcontact, stay, discipline,
-    warnhelp, scores, zongce, finance, honor, comp, compAwards,
+    warnhelp, scores, zongce, timetable, finance, honor, comp, compAwards,
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
     graduate, policy, material, learning,
@@ -331,9 +337,34 @@ export const useAppStore = defineStore('app', () => {
     comp_awards: compAwards,
     // 状态
     dbReady, dbError, loading,
+    profileRequest,
     // 方法
     markDirty, flushNow, saveNow, initStore,
-    getSnapshot, restoreFromSnapshot, addLog, destroyStorage
+    getSnapshot, restoreFromSnapshot, addLog, destroyStorage,
+
+    /**
+     * 学生姓名统一标识：姓名 · 班级 · 性别（查不到学生时只显示原名）
+     */
+    studentLabel(name) {
+      if (!name) return ''
+      const s = students.value.find(x => x.name === name)
+      if (!s) return name
+      return [s.name, s.class, s.gender].filter(Boolean).join(' · ')
+    },
+    /**
+     * 按姓名查学生档案（找不到返回 null）
+     */
+    studentByName(name) {
+      if (!name) return null
+      return students.value.find(x => x.name === name) || null
+    },
+    /**
+     * 跨页面打开学生档案：其他模块点击学生姓名时调用，
+     * 学生档案页 watch 到 profileRequest 后自动打开对应档案抽屉。
+     */
+    requestProfile(studentId) {
+      profileRequest.value = { id: studentId, at: Date.now() }
+    }
   }
 })
 
@@ -455,11 +486,23 @@ async function saveToStorage(parts) {
     // 合并变更的部分（直接从 store 读取最新值，不依赖快照）
     const store = useAppStore()
     const snapshot = store.getSnapshot()
+    // 深度净化：嵌套进 reactive 的值（如 settings.customHolidays 数组）在
+    // getSnapshot 的 toRaw 下仍是 Proxy，IndexedDB 的 structuredClone 会抛
+    // DataCloneError 导致整批写入失败、数据退化为 localStorage —— 这里先
+    // JSON 往返成纯数据，保证可克隆（数据本身都是可 JSON 化的普通对象）。
+    const clean = {}
+    for (const key of Object.keys(snapshot)) {
+      try {
+        clean[key] = JSON.parse(JSON.stringify(snapshot[key]))
+      } catch (_) {
+        clean[key] = snapshot[key]
+      }
+    }
     for (const part of parts) {
       if (part === 'comp_awards') {
-        data['comp_awards'] = snapshot.comp_awards
+        data['comp_awards'] = clean['comp_awards']
       } else {
-        data[part] = snapshot[part]
+        data[part] = clean[part]
       }
     }
 

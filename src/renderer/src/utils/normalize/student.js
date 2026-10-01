@@ -45,11 +45,16 @@ export function normalizeStudent(raw) {
     dormBuilding: String(raw.dormBuilding || raw.dorm_building || '').trim(),
     dormRoom: String(raw.dormRoom || raw.dorm_room || raw.dorm || '').trim(),
 
-    // 家庭信息
+    // 家庭信息（家长姓名/电话已不在表单与档案展示，由 family.members 承载父母信息；
+    // 以下两键仅为兼容旧数据与 Excel 导入而保留）
     parentName: String(raw.parentName || raw.parent_name || '').trim(),
     parentPhone: String(raw.parentPhone || raw.parent_phone || '').trim(),
     emergencyContact: String(raw.emergencyContact || raw.emergency_contact || '').trim(),
+    emergencyRelation: String(raw.emergencyRelation || raw.emergency_relation || '').trim(),
     emergencyPhone: String(raw.emergencyPhone || raw.emergency_phone || '').trim(),
+
+    // 家庭情况：人数(含本人) + 成员（角色/姓名/电话/身体情况/工作）
+    family: normalizeFamily(raw.family),
 
     // 政治面貌
     politicalStatus: raw.politicalStatus || raw.political_status || raw.politics || '',
@@ -99,6 +104,24 @@ export function normalizeStudent(raw) {
 /**
  * 规范化在读状态
  */
+function normalizeFamily(raw) {
+  if (!raw || typeof raw !== 'object') return { count: '', members: [] }
+  const members = Array.isArray(raw.members)
+    ? raw.members.map((m) => ({
+        role: String((m && m.role) || '').trim(),
+        name: String((m && m.name) || '').trim(),
+        phone: String((m && m.phone) || '').trim(),
+        health: String((m && m.health) || '').trim(),
+        job: String((m && m.job) || '').trim(),
+        note: String((m && m.note) || '').trim()
+      }))
+    : []
+  return {
+    count: String(raw.count ?? raw.familyCount ?? ''),
+    members
+  }
+}
+
 function normalizeStatus(value) {
   const map = {
     '在读': '在读', 'enrolled': '在读',

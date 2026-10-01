@@ -16,10 +16,14 @@
     >
       <el-form-item
         v-for="field in fields"
-        :key="field.key"
-        :label="field.label"
-        :prop="field.key"
+        :key="field.key || field.label"
+        :label="field.type === 'group' ? '' : field.label"
+        :prop="field.type === 'group' ? undefined : field.key"
       >
+        <template v-if="field.type === 'group'">
+          <div class="form-group-title">{{ field.label }}</div>
+        </template>
+        <template v-else>
         <!-- 输入框 -->
         <el-input
           v-if="field.type === 'input' || !field.type"
@@ -63,6 +67,30 @@
           </el-option>
         </el-select>
 
+        <!-- 学生多选：从花名册勾选多人（成员、名单等），也允许手输 -->
+        <el-select
+          v-else-if="field.type === 'student-multi'"
+          :model-value="parseMulti(formData[field.key])"
+          :placeholder="field.placeholder || '从学生名单选择（可多选，也可直接输入不在名单的学生）'"
+          filterable
+          multiple
+          allow-create
+          default-first-option
+          clearable
+          style="width: 100%"
+          @update:model-value="(val) => onMultiPick(field, val)"
+        >
+          <el-option
+            v-for="s in studentOptions"
+            :key="s.id || s.name"
+            :label="s.name"
+            :value="s.name"
+          >
+            <span>{{ s.name }}</span>
+            <span class="student-option__meta">{{ [s.studentNo, s.class].filter(Boolean).join(' · ') }}</span>
+          </el-option>
+        </el-select>
+
         <!-- 照片：压缩后存进记录 -->
         <PhotoUpload
           v-else-if="field.type === 'photo'"
@@ -78,7 +106,7 @@
           style="width: 100%"
         >
           <el-option
-            v-for="opt in field.options"
+            v-for="opt in resolveOptions(field)"
             :key="opt.value || opt"
             :label="opt.label || opt"
             :value="opt.value || opt"
@@ -122,6 +150,13 @@
           v-else-if="field.type === 'switch'"
           v-model="formData[field.key]"
         />
+
+        <!-- 家庭成员：家庭人数 + 成员子表（关系/姓名/电话/身体/工作） -->
+        <FamilyEditor
+          v-else-if="field.type === 'family'"
+          v-model="formData[field.key]"
+        />
+        </template>
       </el-form-item>
     </el-form>
 
@@ -138,6 +173,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useAppStore } from '../../stores/appStore'
 import PhotoUpload from '../input/PhotoUpload.vue'
+import FamilyEditor from '../input/FamilyEditor.vue'
 
 const store = useAppStore()
 
@@ -196,6 +232,22 @@ watch(() => props.modelValue, (val) => {
  */
 function onStudentPick(field, value) {
   formData[field.key] = value
+}
+
+// 学生多选：存的是顿号/逗号分隔的字符串，弹窗内转数组，保存时回写字符串
+function parseMulti(str) {
+  if (!str) return []
+  return String(str).split(/[,，、\s\n]+/).map(s => s.trim()).filter(Boolean)
+}
+function onMultiPick(field, arr) {
+  formData[field.key] = (arr || []).join('、')
+}
+
+// 下拉选项：支持静态数组，也支持函数（按当前表单值动态求值，
+// 例如资助记录的「等级」随「类型」切换为 A/B/C 类或国家励志助学金）
+function resolveOptions(field) {
+  const raw = field.options
+  return typeof raw === 'function' ? raw(formData) : (raw || [])
 }
 
 function open(data) {
@@ -261,5 +313,26 @@ defineExpose({ open, close })
   margin-left: 12px;
   font-size: 12px;
   color: var(--text-3);
+}
+
+/* 分组标题：横向分隔线 + 小标签，把长表单拆成几段 */
+.form-group-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2, #555);
+  letter-spacing: 0.5px;
+  margin: 6px 0 0;
+  padding: 14px 0 2px;
+  white-space: nowrap;
+}
+.form-group-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line-2, #f0f0f0);
 }
 </style>

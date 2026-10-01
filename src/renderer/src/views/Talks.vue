@@ -3,6 +3,9 @@
     <div class="page-header">
       <h2 class="page-title">谈心谈话</h2>
       <div class="header-actions">
+        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+        </el-select>
         <SearchBox v-model="searchQuery" placeholder="搜索学生/主题/内容…" style="width: 200px" />
         <el-select v-model="filterWay" placeholder="方式" clearable size="small" style="width: 100px">
           <el-option v-for="w in TALK_WAYS" :key="w" :label="w" :value="w" />
@@ -47,52 +50,106 @@
       </div>
     </div>
 
-    <!-- 列表 -->
-    <el-card shadow="hover">
-      <div v-if="filteredTalks.length" class="talk-list">
-        <div v-for="talk in filteredTalks" :key="talk.id" class="talk-item" :class="{ 'talk-item--overdue-follow': isFollowUpOverdue(talk) }">
-          <div class="talk-item__left">
-            <AvatarChip :name="talk.studentName" size="default" />
+    <!-- 班级卡片 -->
+    <div v-if="classGroups.length" class="talk-groups">
+      <div
+        v-for="g in classGroups"
+        :key="g.className"
+        class="talk-card"
+        @click="openClass(g.className)"
+      >
+        <div class="talk-card__head">
+          <span class="talk-card__name">{{ g.className }}</span>
+        </div>
+        <div class="talk-card__stats">
+          <span class="talk-card__stat">谈话 {{ g.records.length }} 次</span>
+          <span class="talk-card__stat">学生 {{ g.students.length }} 人</span>
+        </div>
+        <div class="talk-card__last">最近谈话 {{ g.lastDate }}</div>
+      </div>
+    </div>
+    <EmptyState v-else icon="ChatDotRound" title="暂无谈话记录" description="点击上方按钮新增谈话记录">
+      <template #action>
+        <el-button type="primary" @click="openAdd">新增谈话</el-button>
+      </template>
+    </EmptyState>
+
+    <!-- 班级抽屉：学生列表 -->
+    <el-drawer v-model="classDrawer" :title="classDrawerName" size="420px">
+      <div v-if="classStudents.length" class="talk-student-list">
+        <div
+          v-for="s in classStudents"
+          :key="s.studentName"
+          class="talk-student"
+          :class="{ 'talk-student--hit': s.hit }"
+          @click="openStudent(s.studentName)"
+        >
+          <AvatarChip :name="s.studentName" size="small" />
+          <div class="talk-student__info">
+            <div class="talk-student__name">{{ s.studentName }}</div>
+            <div class="talk-student__meta">谈话 {{ s.count }} 次 · 最近 {{ s.lastDate }}</div>
           </div>
-          <div class="talk-item__content">
-            <div class="talk-item__header">
-              <span class="talk-item__name">{{ talk.studentName }}</span>
-              <StatusBadge :label="talk.way || '面谈'" variant="info" size="small" />
-              <el-tag v-if="talk.followUp && !talk.followUpDone" type="warning" size="small" effect="plain">
-                <el-icon><Bell /></el-icon> 待回访
-              </el-tag>
-              <el-tag v-if="isFollowUpOverdue(talk)" type="danger" size="small" effect="dark">
-                逾期 {{ followUpOverdueDays(talk) }} 天
-              </el-tag>
-              <el-tag v-if="talk.followUpDone" type="success" size="small" effect="plain">已回访</el-tag>
-            </div>
-            <div class="talk-item__topic">{{ talk.topic || '未填写主题' }}</div>
-            <div v-if="talk.content" class="talk-item__content-text">{{ truncateContent(talk.content) }}</div>
-            <div v-if="talk.assessment" class="talk-item__assessment">
-              <strong>研判：</strong>{{ truncateContent(talk.assessment) }}
-            </div>
-          </div>
-          <div class="talk-item__right">
-            <div class="talk-item__date">{{ talk.date }}</div>
-            <div v-if="talk.followUpDate && !talk.followUpDone" class="talk-item__follow-date">
-              回访：{{ talk.followUpDate }}
-            </div>
-            <div class="talk-item__actions">
-              <el-button v-if="talk.followUp && !talk.followUpDone" link size="small" type="success" @click="markFollowUpDone(talk)">
-                完成回访
-              </el-button>
-              <el-button link size="small" @click="openEdit(talk)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(talk)">删除</el-button>
-            </div>
-          </div>
+          <el-icon class="talk-student__arrow"><ArrowRight /></el-icon>
         </div>
       </div>
-      <EmptyState v-else icon="ChatDotRound" title="暂无谈话记录" description="点击上方按钮新增谈话记录">
+      <EmptyState v-else icon="ChatDotRound" title="该班暂无谈话记录" description="点击「新增谈话」录入" />
+    </el-drawer>
+
+    <!-- 学生抽屉：谈话时间线 -->
+    <el-drawer v-model="studentDrawer" size="540px">
+      <template #header>
+        <div class="talk-student-drawer-head">
+          <AvatarChip :name="studentDrawerName" size="small" />
+          <div class="talk-student-drawer-head__info">
+            <div class="talk-student-drawer-head__name">{{ studentDrawerName }}</div>
+            <div class="talk-student-drawer-head__meta">共谈话 {{ studentTalks.length }} 次</div>
+          </div>
+          <el-button type="primary" size="small" @click="openAddFor(studentDrawerName)">
+            <el-icon><Plus /></el-icon> 新增谈话
+          </el-button>
+        </div>
+      </template>
+      <div v-if="studentTalks.length" class="talk-timeline">
+        <el-timeline>
+          <el-timeline-item
+            v-for="talk in studentTalks"
+            :key="talk.id"
+            :timestamp="talk.date"
+            placement="top"
+            :type="tlType(talk)"
+          >
+            <div class="tl-card" :class="{ 'tl-card--overdue': isFollowUpOverdue(talk) }">
+              <div class="tl-card__head">
+                <StatusBadge :label="talk.way || '面谈'" variant="info" size="small" />
+                <el-tag v-if="talk.followUp && !talk.followUpDone" type="warning" size="small" effect="plain">
+                  <el-icon><Bell /></el-icon> 待回访
+                </el-tag>
+                <el-tag v-if="isFollowUpOverdue(talk)" type="danger" size="small" effect="dark">
+                  逾期 {{ followUpOverdueDays(talk) }} 天
+                </el-tag>
+                <el-tag v-if="talk.followUpDone" type="success" size="small" effect="plain">已回访</el-tag>
+                <span class="tl-card__topic">{{ talk.topic || '未填写主题' }}</span>
+                <div class="tl-card__actions">
+                  <el-button v-if="talk.followUp && !talk.followUpDone" link size="small" type="success" @click="markFollowUpDone(talk)">完成回访</el-button>
+                  <el-button link size="small" @click="openEdit(talk)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click="confirmDelete(talk)">删除</el-button>
+                </div>
+              </div>
+              <div v-if="talk.content" class="tl-card__content">{{ talk.content }}</div>
+              <div v-if="talk.assessment" class="tl-card__assessment"><strong>研判：</strong>{{ talk.assessment }}</div>
+              <div v-if="talk.followUpDate" class="tl-card__follow">
+                回访日期：{{ talk.followUpDate }}<template v-if="talk.followUpDone">（{{ talk.followUpDoneDate || '已回访' }}）</template>
+              </div>
+            </div>
+          </el-timeline-item>
+        </el-timeline>
+      </div>
+      <EmptyState v-else icon="ChatDotRound" title="该生暂无谈话记录" description="点击上方按钮新增谈话">
         <template #action>
-          <el-button type="primary" @click="openAdd">新增谈话</el-button>
+          <el-button type="primary" size="small" @click="openAddFor(studentDrawerName)">新增谈话</el-button>
         </template>
       </EmptyState>
-    </el-card>
+    </el-drawer>
 
     <!-- 编辑弹窗 -->
     <EditorModal
@@ -121,6 +178,10 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
 
 const dateRange = ref(null)
 const searchQuery = ref('')
@@ -161,9 +222,8 @@ const filteredTalks = computed(() => {
   if (dateRange.value?.[0] && dateRange.value?.[1]) {
     list = list.filter(t => t.date >= dateRange.value[0] && t.date <= dateRange.value[1])
   }
-  if (filterWay.value) {
-    list = list.filter(t => t.way === filterWay.value)
-  }
+  if (filterClass.value) list = list.filter(t => classOf(t.studentName) === filterClass.value)
+  if (filterWay.value) list = list.filter(t => t.way === filterWay.value)
   if (searchQuery.value) {
     const q = searchQuery.value
     list = list.filter(t =>
@@ -177,6 +237,67 @@ const filteredTalks = computed(() => {
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
+// 班级卡片（基于筛选结果分组）
+const classGroups = computed(() => {
+  const map = new Map()
+  for (const t of filteredTalks.value) {
+    const c = classOf(t.studentName) || '未分班'
+    if (!map.has(c)) map.set(c, { className: c, records: [], students: new Set() })
+    const g = map.get(c)
+    g.records.push(t)
+    if (t.studentName) g.students.add(t.studentName)
+  }
+  return [...map.values()]
+    .map(g => ({
+      ...g,
+      students: [...g.students],
+      lastDate: g.records.map(r => r.date).sort().pop() || ''
+    }))
+    .sort((a, b) => a.className.localeCompare(b.className))
+})
+
+// 班级抽屉：学生列表
+const classDrawer = ref(false)
+const classDrawerName = ref('')
+const classStudents = computed(() => {
+  const g = classGroups.value.find(x => x.className === classDrawerName.value)
+  if (!g) return []
+  const q = searchQuery.value.trim()
+  return g.students
+    .map(name => {
+      const recs = g.records.filter(t => t.studentName === name)
+      return {
+        studentName: name,
+        count: recs.length,
+        lastDate: recs.map(r => r.date).sort().pop() || '',
+        hit: q && (name.includes(q) || pinyinMatch(q, name))
+      }
+    })
+    .sort((a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0) || b.count - a.count)
+})
+function openClass(className) {
+  classDrawerName.value = className
+  classDrawer.value = true
+}
+
+// 学生抽屉：谈话时间线
+const studentDrawer = ref(false)
+const studentDrawerName = ref('')
+const studentTalks = computed(() =>
+  store.talks
+    .filter(t => t.studentName === studentDrawerName.value)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+)
+function openStudent(name) {
+  studentDrawerName.value = name
+  studentDrawer.value = true
+}
+function tlType(talk) {
+  if (isFollowUpOverdue(talk)) return 'danger'
+  if (talk.followUp && !talk.followUpDone) return 'warning'
+  return 'primary'
+}
+
 // 回访逾期判断
 function isFollowUpOverdue(talk) {
   if (!talk.followUp || talk.followUpDone || !talk.followUpDate) return false
@@ -186,11 +307,6 @@ function isFollowUpOverdue(talk) {
 function followUpOverdueDays(talk) {
   if (!talk.followUpDate) return 0
   return Math.floor((Date.now() - new Date(talk.followUpDate).getTime()) / 86400000)
-}
-
-function truncateContent(text) {
-  if (!text) return ''
-  return text.length > 80 ? text.slice(0, 80) + '…' : text
 }
 
 function markFollowUpDone(talk) {
@@ -204,6 +320,16 @@ function openAdd() {
   editingId.value = null
   Object.assign(formData, {
     date: today(), studentName: '', way: '面谈', topic: '',
+    content: '', assessment: '', measures: '', followUp: false, followUpDate: ''
+  })
+  editorRef.value?.open()
+}
+
+// 预填学生新增谈话
+function openAddFor(name) {
+  editingId.value = null
+  Object.assign(formData, {
+    date: today(), studentName: name, way: '面谈', topic: '',
     content: '', assessment: '', measures: '', followUp: false, followUpDate: ''
   })
   editorRef.value?.open()
@@ -263,25 +389,40 @@ async function confirmDelete(talk) {
 .text-warn { color: var(--warn-ink, #8a5d0a); }
 .text-danger { color: var(--danger-ink, #b33431); }
 
-.talk-list { display: flex; flex-direction: column; gap: 12px; }
-.talk-item {
-  display: flex; align-items: flex-start; gap: 16px; padding: 16px;
-  border-radius: var(--r-sm, 8px); background: var(--card-2, #fafafa);
-  transition: border-color var(--dur-fast);
-  border-left: 3px solid transparent;
-}
-.talk-item--overdue-follow {
-  border-left-color: var(--danger, #F87171);
-  background: rgba(248,113,113,0.03);
-}
-.talk-item__content { flex: 1; min-width: 0; }
-.talk-item__header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
-.talk-item__name { font-weight: 600; font-size: 15px; color: var(--text-1); }
-.talk-item__topic { font-size: 14px; color: var(--text-2); margin-bottom: 6px; }
-.talk-item__content-text { font-size: 13px; color: var(--text-3); line-height: 1.5; }
-.talk-item__assessment { font-size: 12px; color: var(--text-mute); margin-top: 4px; line-height: 1.4; }
-.talk-item__right { text-align: right; flex-shrink: 0; }
-.talk-item__date { font-size: 13px; color: var(--text-3); margin-bottom: 4px; }
-.talk-item__follow-date { font-size: 12px; color: var(--warn-ink, #8a5d0a); margin-bottom: 8px; }
-.talk-item__actions { display: flex; gap: 4px; justify-content: flex-end; }
+/* 班级卡片 */
+.talk-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.talk-card { padding: 14px 16px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); cursor: pointer; transition: all .15s; }
+.talk-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.07); border-color: var(--accent, #6B8AFF); }
+.talk-card__head { display: flex; align-items: center; justify-content: space-between; }
+.talk-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.talk-card__stats { display: flex; gap: 12px; margin-top: 10px; }
+.talk-card__stat { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 3px 10px; border-radius: 999px; }
+.talk-card__last { margin-top: 10px; font-size: 12px; color: var(--text-mute); }
+
+/* 班级抽屉学生列表 */
+.talk-student-list { display: flex; flex-direction: column; gap: 6px; }
+.talk-student { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-sm, 8px); cursor: pointer; border: 1px solid transparent; }
+.talk-student:hover { background: var(--card-2, #f6f5f2); }
+.talk-student--hit { background: rgba(107,138,255,.1); border-color: var(--accent, #6B8AFF); }
+.talk-student__info { flex: 1; min-width: 0; }
+.talk-student__name { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.talk-student__meta { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.talk-student__arrow { color: var(--text-mute); }
+
+/* 学生抽屉头部 */
+.talk-student-drawer-head { display: flex; align-items: center; gap: 12px; width: 100%; padding-right: 8px; }
+.talk-student-drawer-head__info { flex: 1; min-width: 0; }
+.talk-student-drawer-head__name { font-size: 16px; font-weight: 700; color: var(--text-1); }
+.talk-student-drawer-head__meta { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+/* 谈话时间线 */
+.talk-timeline { padding: 4px 2px; }
+.tl-card { background: var(--card-2, #f8f7f5); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-sm, 10px); padding: 10px 12px; }
+.tl-card--overdue { border-color: var(--danger-line, rgba(179,52,49,.35)); background: rgba(248,113,113,.03); }
+.tl-card__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tl-card__topic { font-size: 13px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
+.tl-card__actions { display: flex; gap: 2px; }
+.tl-card__content { font-size: 13px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }
+.tl-card__assessment { font-size: 12px; color: var(--text-mute); margin-top: 5px; line-height: 1.4; }
+.tl-card__follow { font-size: 12px; color: var(--warn-ink, #8a5d0a); margin-top: 5px; }
 </style>

@@ -3,181 +3,701 @@
     <div class="page-header">
       <h2 class="page-title">考勤管理</h2>
       <div class="header-actions">
-        <el-date-picker v-model="selectedDate" type="date" value-format="YYYY-MM-DD" size="small" />
-        <el-button type="primary" @click="markAllPresent">
-          <el-icon><Check /></el-icon> 全员到校
-        </el-button>
-        <el-button @click="saveAttendance">
-          <el-icon><DocumentChecked /></el-icon> 保存
+  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+  </el-select>
+        <el-select
+          v-model="selectedStudentId"
+          filterable
+          clearable
+          placeholder="选择学生"
+          size="small"
+          style="width: 230px"
+          @change="onStudentChange"
+        >
+          <el-option v-for="s in studentOptions" :key="s.id" :label="`${s.name} · ${s.class}`" :value="s.id" />
+        </el-select>
+        <div class="week-nav">
+          <el-button size="small" @click="shiftWeek(-1)">
+            <el-icon><ArrowLeft /></el-icon>
+          </el-button>
+          <el-date-picker v-model="selectedDate" type="date" value-format="YYYY-MM-DD" size="small" style="width: 140px" />
+          <el-button size="small" @click="shiftWeek(1)">
+            <el-icon><ArrowRight /></el-icon>
+          </el-button>
+        </div>
+        <el-select v-model="filterType" placeholder="类型" clearable size="small" style="width: 110px">
+          <el-option v-for="t in ATT_TYPES" :key="t" :label="t" :value="t" />
+        </el-select>
+        <el-button type="primary" size="small" @click="openTimeLeave">
+          <el-icon><Calendar /></el-icon> 请连续多天假
         </el-button>
       </div>
+    </div>
+
+    <!-- 操作说明 -->
+    <div class="attend-hint">
+      <el-icon><Calendar /></el-icon>
+      <span>默认全员正常上课，只登记异常：先在左侧选择学生，再点击课表中请假的课，或点「按时间段请假」</span>
     </div>
 
     <!-- 统计 -->
     <div class="attend-stats">
-      <div class="attend-stat attend-stat--present">
-        <span class="attend-stat__value">{{ presentCount }}</span>
-        <span class="attend-stat__label">到校</span>
-      </div>
-      <div class="attend-stat attend-stat--late">
-        <span class="attend-stat__value">{{ lateCount }}</span>
-        <span class="attend-stat__label">迟到</span>
-      </div>
       <div class="attend-stat attend-stat--leave">
-        <span class="attend-stat__value">{{ leaveCount }}</span>
+        <span class="attend-stat__value">{{ statOf('请假') }}</span>
         <span class="attend-stat__label">请假</span>
       </div>
       <div class="attend-stat attend-stat--absent">
-        <span class="attend-stat__value">{{ absentCount }}</span>
+        <span class="attend-stat__value">{{ statOf('缺勤') }}</span>
         <span class="attend-stat__label">缺勤</span>
       </div>
+      <div class="attend-stat attend-stat--late">
+        <span class="attend-stat__value">{{ statOf('迟到') }}</span>
+        <span class="attend-stat__label">迟到</span>
+      </div>
+      <span class="attend-stats__hint">{{ selectedStudent ? `「${selectedStudent.name}」全部异常记录` : '全部学生异常记录' }}</span>
     </div>
 
-    <!-- 点名表 -->
-    <el-card shadow="hover">
-      <div v-if="studentsWithStatus.length" class="roll-call">
-        <div
-          v-for="item in studentsWithStatus"
-          :key="item.studentId"
-          class="roll-item"
-          :class="`roll-item--${item.status}`"
-        >
-          <AvatarChip :name="item.studentName" size="small" />
-          <span class="roll-name">{{ item.studentName }}</span>
-          <div class="roll-status-btns">
-            <el-button
-              v-for="s in statusOptions"
-              :key="s.value"
-              :type="item.status === s.value ? s.type : 'default'"
-              size="small"
-              @click="setStatus(item, s.value)"
+    <!-- 班级考勤课表：每节课显示请假人数，点击查看名单 -->
+    <el-card shadow="hover" class="schedule-card class-schedule-card">
+      <template #header>
+        <div class="schedule-card__head">
+          <span>{{ filterClass ? `${filterClass} · 班级考勤课表` : '班级考勤课表' }}</span>
+          <span class="schedule-card__week">{{ weekLabel }}</span>
+        </div>
+      </template>
+
+      <div v-if="filterClass && classGrid">
+        <div class="schedule-grid">
+          <div class="schedule-cell schedule-cell--corner">节次 \ 星期</div>
+          <div v-for="d in WEEK_DAYS" :key="d.value" class="schedule-cell schedule-cell--head">
+            {{ d.label }}<br /><span class="schedule-cell__date">{{ mdLabel(d.date) }}</span>
+          </div>
+
+          <template v-for="p in PERIODS" :key="p.value">
+            <div class="schedule-cell schedule-cell--period">
+              <span class="schedule-cell__period-no">第 {{ p.value }} 节</span>
+              <span class="schedule-cell__period-time">{{ p.time }}</span>
+            </div>
+            <div
+              v-for="d in WEEK_DAYS"
+              :key="`${p.value}-${d.value}`"
+              class="schedule-cell schedule-cell--slot"
+              :class="{
+                'schedule-cell--occupied': cellOf(d.value, p.value)?.lesson,
+                'schedule-cell--has-record': cellOf(d.value, p.value)?.total
+              }"
+              @click="openClassLesson(d, p)"
             >
-              {{ s.label }}
-            </el-button>
+              <template v-if="cellOf(d.value, p.value)?.lesson">
+                <div class="lesson">
+                  <span class="lesson__name">{{ cellOf(d.value, p.value).lesson.course }}</span>
+                  <span class="lesson__meta">{{ cellOf(d.value, p.value).lesson.location }}</span>
+                </div>
+                <div v-if="cellOf(d.value, p.value).total" class="lesson__records">
+                  <span v-for="(n, t) in cellOf(d.value, p.value).counts" :key="t" v-show="n" class="lesson__record" :class="`lesson__record--${t}`">
+                    {{ t }} {{ n }} 人
+                  </span>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+        <div class="class-schedule-card__hint">点击有异常的课程，查看具体请假 / 缺勤 / 迟到的同学</div>
+      </div>
+      <EmptyState v-else icon="Calendar" title="选择班级查看考勤课表" description="先在上方选择班级，即显示该班每节课请假/缺勤/迟到人数" />
+    </el-card>
+
+    <!-- 班级课表某节课的异常名单 -->
+    <el-dialog v-model="lessonDialog" :title="lessonDialogTitle" width="480px">
+      <div v-if="lessonDialogRecords.length" class="lesson-att-list">
+        <div v-for="r in lessonDialogRecords" :key="r.id" class="lesson-att-item">
+          <StatusBadge :label="recType(r)" :variant="typeVariant(recType(r))" />
+          <div class="lesson-att-item__info">
+            <div class="lesson-att-item__name">{{ recStudent(r) }}</div>
+            <div class="lesson-att-item__meta">
+              {{ recDateRange(r) }} · {{ recPeriodRange(r) }}<template v-if="recReason(r)"> · {{ recReason(r) }}</template>
+            </div>
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="Clock" title="暂无学生数据" description="请先在学生档案中添加学生" />
+      <EmptyState v-else icon="CircleCheck" title="本节课无异常" description="全员正常上课" />
+    </el-dialog>
+
+    <!-- 学生周课表：点击有课格子连续选中多节课，再统一登记请假 -->
+    <el-card shadow="hover" class="schedule-card">
+      <template #header>
+        <div class="schedule-card__head">
+          <span>{{ selectedStudent ? `${selectedStudent.name} · ${selectedStudent.class} 课表` : '学生周课表' }}</span>
+          <span class="schedule-card__week">{{ weekLabel }}</span>
+        </div>
+      </template>
+
+      <div v-if="selectedStudent">
+        <div class="schedule-grid">
+          <div class="schedule-cell schedule-cell--corner">节次 \ 星期</div>
+          <div v-for="d in WEEK_DAYS" :key="d.value" class="schedule-cell schedule-cell--head">
+            {{ d.label }}<br /><span class="schedule-cell__date">{{ mdLabel(d.date) }}</span>
+          </div>
+
+          <template v-for="p in PERIODS" :key="p.value">
+            <div class="schedule-cell schedule-cell--period">
+              <span class="schedule-cell__period-no">第 {{ p.value }} 节</span>
+              <span class="schedule-cell__period-time">{{ p.time }}</span>
+            </div>
+            <div
+              v-for="d in WEEK_DAYS"
+              :key="`${p.value}-${d.value}`"
+              class="schedule-cell schedule-cell--slot"
+              :class="{
+                'schedule-cell--occupied': lessonOf(d.value, p.value),
+                'schedule-cell--has-record': recordOf(d.date, p.value),
+                'schedule-cell--selected': isSelected(d.value, p.value)
+              }"
+              @click="onSlotClick(d, p)"
+            >
+              <template v-if="lessonOf(d.value, p.value)">
+                <div class="lesson">
+                  <span class="lesson__name">{{ lessonOf(d.value, p.value).course }}</span>
+                  <span class="lesson__meta">{{ lessonOf(d.value, p.value).location }}</span>
+                </div>
+                <span v-if="recordOf(d.date, p.value)" class="lesson__record" :class="`lesson__record--${recType(recordOf(d.date, p.value))}`">
+                  {{ recType(recordOf(d.date, p.value)) }}
+                </span>
+              </template>
+              <span v-else class="schedule-cell__empty">+</span>
+            </div>
+          </template>
+        </div>
+
+        <!-- 批量操作条：连续点选多节课后统一登记 -->
+        <div v-if="selectedLessons.length" class="bulk-bar">
+          <span class="bulk-bar__count">已选 {{ selectedLessons.length }} 节课</span>
+          <span class="bulk-bar__courses">{{ selectedLessons.map(l => l.lesson.course).join('、') }}</span>
+          <div class="bulk-bar__actions">
+            <el-button size="small" type="primary" @click="openBulkLeave">
+              <el-icon><Calendar /></el-icon> 登记请假
+            </el-button>
+            <el-button size="small" @click="clearSelection">清除</el-button>
+          </div>
+        </div>
+      </div>
+      <EmptyState v-else icon="Calendar" title="选择学生查看课表" description="点击课表中的课程连续选中多节课，可一次登记请假 / 缺勤 / 迟到" />
     </el-card>
+
+    <!-- 异常记录列表 -->
+    <el-card shadow="hover" class="records-card">
+      <template #header>
+        <span>考勤异常记录{{ selectedStudent ? ` · ${selectedStudent.name}` : '' }}</span>
+      </template>
+      <div v-if="filteredRecords.length" class="att-records">
+        <div v-for="r in filteredRecords" :key="r.id" class="att-record">
+          <StatusBadge :label="recType(r)" :variant="typeVariant(recType(r))" />
+          <div class="att-record__info">
+            <div class="att-record__student">{{ recStudent(r) }}</div>
+            <div class="att-record__course">{{ recCourse(r) || '（时间段请假）' }}</div>
+            <div class="att-record__meta">{{ recDateRange(r) }} · {{ recPeriodRange(r) }}</div>
+            <div v-if="recReason(r)" class="att-record__reason">{{ recReason(r) }}</div>
+          </div>
+          <div class="att-record__actions">
+            <el-button link size="small" @click="openEdit(r)">编辑</el-button>
+            <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
+          </div>
+        </div>
+      </div>
+      <EmptyState v-else icon="CircleCheck" title="暂无异常记录" description="默认全员正常上课，有请假 / 缺勤 / 迟到时才登记" />
+    </el-card>
+
+    <EditorModal
+      ref="editorRef"
+      :title="editingId ? '编辑考勤记录' : '登记考勤异常'"
+      :fields="formFields"
+      :model-value="formData"
+      @submit="onSubmit"
+    />
+
+    <!-- 批量请假：连续选中多节课后统一登记 -->
+    <EditorModal
+      ref="bulkEditorRef"
+      :title="`为已选 ${selectedLessons.length} 节课登记请假`"
+      :fields="bulkFields"
+      :model-value="bulkForm"
+      @submit="onBulkSubmit"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
-import { today, uid } from '../utils/dates'
-import AvatarChip from '../components/input/AvatarChip.vue'
+import { today, toDateStr, uid, weekOfDate } from '../utils/dates'
+import { useCrud } from '../utils/useCrud'
+import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const selectedDate = ref(today())
-const statusOptions = [
-  { label: '到校', value: '到校', type: 'success' },
-  { label: '迟到', value: '迟到', type: 'warning' },
-  { label: '请假', value: '请假', type: 'info' },
-  { label: '缺勤', value: '缺勤', type: 'danger' }
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
+
+const ATT_TYPES = ['请假', '缺勤', '迟到']
+
+// 节次时间（与课表管理一致）
+const PERIODS = [
+  { value: 1, time: '08:00-08:45' }, { value: 2, time: '08:55-09:40' },
+  { value: 3, time: '10:00-10:45' }, { value: 4, time: '10:55-11:40' },
+  { value: 5, time: '14:00-14:45' }, { value: 6, time: '14:55-15:40' },
+  { value: 7, time: '16:00-16:45' }, { value: 8, time: '16:55-17:40' },
+  { value: 9, time: '19:00-19:45' }, { value: 10, time: '19:55-20:40' }
 ]
+const PERIOD_OPTIONS = PERIODS.map(p => ({ value: p.value, label: `第${p.value}节 ${p.time}` }))
 
-// 使用 ref 而非 computed，避免用户编辑被重算丢弃
-const studentsWithStatus = ref([])
+const selectedStudentId = ref('')
+const selectedDate = ref(today())
+const filterType = ref('')
 
-function rebuildList() {
-  studentsWithStatus.value = store.students
-    .filter(s => s.status === '在读')
-    .map(student => {
-      const existing = store.attendance.find(
-        a => a.studentId === student.id && a.date === selectedDate.value
-      )
-      return {
-        studentId: student.id,
-        studentName: student.name,
-        status: existing?.status || '到校',
-        existingId: existing?.id || null
-      }
-    })
-    .sort((a, b) => a.studentName.localeCompare(b.studentName))
-}
-
-// 日期或学生列表变化时重建（仅未保存时提示）
-const hasUnsavedChanges = ref(false)
-watch(selectedDate, (newDate, oldDate) => {
-  if (hasUnsavedChanges.value && oldDate) {
-    if (!confirm('当前考勤未保存，切换日期将丢失修改。继续？')) {
-      selectedDate.value = oldDate
-      return
-    }
-  }
-  hasUnsavedChanges.value = false
-  rebuildList()
+const { editorRef, editingId, formData, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+  collection: 'attendance',
+  idPrefix: 'att',
+  defaults: () => ({
+    studentName: '', studentId: '', type: '请假',
+    startDate: today(), endDate: today(),
+    startPeriod: 1, endPeriod: 1, course: '', reason: ''
+  }),
+  messages: { added: '考勤记录已登记', updated: '考勤记录已更新' },
+  confirmText: (r) => `确定删除「${r.studentName}」${recType(r)}记录吗？`
 })
 
-// 首次构建
-rebuildList()
+const formFields = [
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'type', label: '类型', type: 'select', options: ATT_TYPES },
+  { key: '_hint', label: '连续多天：开始/结束日期可跨天（如 10-08 ~ 10-10），开始/结束节次可跨节（如第 1-4 节）', type: 'group' },
+  { key: 'startDate', label: '开始日期', type: 'date' },
+  { key: 'endDate', label: '结束日期', type: 'date' },
+  { key: 'startPeriod', label: '开始节次', type: 'select', options: PERIOD_OPTIONS },
+  { key: 'endPeriod', label: '结束节次', type: 'select', options: PERIOD_OPTIONS },
+  { key: 'course', label: '课程', type: 'input', placeholder: '按课请假自动填入；连续多天请假可留空' },
+  { key: 'reason', label: '请假理由 / 说明', type: 'textarea', rows: 2, required: true }
+]
 
-function setStatus(item, status) {
-  item.status = status
-  hasUnsavedChanges.value = true
+const studentOptions = computed(() => {
+  return store.students
+    .filter(s => s.status === '在读')
+    .sort((a, b) => String(a.class).localeCompare(String(b.class), 'zh') || a.name.localeCompare(b.name, 'zh'))
+})
+
+const selectedStudent = computed(() => {
+  if (!selectedStudentId.value) return null
+  return store.students.find(s => s.id === selectedStudentId.value) || null
+})
+
+const WEEK_DAYS = computed(() => {
+  const start = weekStartOf(selectedDate.value)
+  return [1, 2, 3, 4, 5, 6, 7].map((d, i) => ({ value: d, label: `周${'一二三四五六日'[i]}`, date: addDaysStr(start, i) }))
+})
+
+// 2026-09-28 -> 9月28日
+function mdLabel(dateStr) {
+  const [, m, d] = (dateStr || '').split('-')
+  return m && d ? `${Number(m)}月${Number(d)}日` : dateStr || ''
 }
 
-const presentCount = computed(() => studentsWithStatus.value.filter(i => i.status === '到校').length)
-const lateCount = computed(() => studentsWithStatus.value.filter(i => i.status === '迟到').length)
-const leaveCount = computed(() => studentsWithStatus.value.filter(i => i.status === '请假').length)
-const absentCount = computed(() => studentsWithStatus.value.filter(i => i.status === '缺勤').length)
+const weekLabel = computed(() => {
+  const days = WEEK_DAYS.value
+  if (!days.length) return ''
+  const start = days[0].date
+  const end = days[6].date
+  const sem = store.settings?.semesterLabel || ''
+  const wk = weekOfDate(start, store.settings?.semesterStart)
+  const weekPart = wk ? `第 ${wk} 周 · ` : ''
+  const rangePart = `${start} ~ ${end}`
+  return sem ? `${sem} · ${weekPart}${rangePart}` : `${weekPart}${rangePart}`
+})
 
-function markAllPresent() {
-  for (const item of studentsWithStatus.value) {
-    item.status = '到校'
-  }
-  hasUnsavedChanges.value = true
-  ElMessage.success('已标记全员到校')
+// ---- 日期工具 ----
+function weekStartOf(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00`)
+  const dow = (d.getDay() + 6) % 7 // 周一 = 0
+  d.setDate(d.getDate() - dow)
+  return toDateStr(d)
+}
+function addDaysStr(dateStr, n) {
+  const d = new Date(`${dateStr}T00:00:00`)
+  d.setDate(d.getDate() + n)
+  return toDateStr(d)
 }
 
-function saveAttendance() {
-  for (const item of studentsWithStatus.value) {
-    if (item.existingId) {
-      const idx = store.attendance.findIndex(a => a.id === item.existingId)
-      if (idx >= 0) store.attendance[idx].status = item.status
-    } else if (item.status !== '到校') {
-      store.attendance.push({
-        id: uid('att'),
-        date: selectedDate.value,
-        studentId: item.studentId,
-        studentName: item.studentName,
-        status: item.status,
-        notes: '',
-        createdAt: today()
-      })
+// ---- 课表 ----
+const classLessons = computed(() => {
+  if (!selectedStudent.value) return []
+  return (store.timetable || []).filter(t => t.className === selectedStudent.value.class)
+})
+function lessonOf(day, period) {
+  return classLessons.value.find(t => t.dayOfWeek === day && t.period === period) || null
+}
+
+// ---- 格子上的既有记录 ----
+function recordOf(dateStr, period) {
+  if (!selectedStudentId.value) return null
+  return (store.attendance || []).find(a =>
+    a.studentId === selectedStudentId.value &&
+    (a.startDate || a.date) <= dateStr && dateStr <= (a.endDate || a.startDate || a.date) &&
+    (a.startPeriod || a.period || -1) <= period && period <= (a.endPeriod || a.startPeriod || a.period || 999)
+  ) || null
+}
+
+// ---- 班级考勤课表：每节课统计该班请假/缺勤/迟到人数 ----
+const classGrid = computed(() => {
+  const cls = filterClass.value
+  if (!cls) return null
+  const lessons = (store.timetable || []).filter(t => t.className === cls)
+  const days = WEEK_DAYS.value
+  const daySet = days.map(d => d.date)
+  const weekRecs = (store.attendance || []).filter(a => {
+    const ac = a.className || classOf(a.studentName)
+    if (ac !== cls) return false
+    const sd = a.startDate || a.date
+    const ed = a.endDate || a.startDate || a.date
+    return daySet.some(d => d >= sd && d <= ed)
+  })
+  const grid = {}
+  for (const day of days) {
+    for (const p of PERIODS) {
+      const lesson = lessons.find(t => t.dayOfWeek === day.value && t.period === p.value) || null
+      const records = lesson ? weekRecs.filter(r => {
+        const sp = r.startPeriod || r.period || -1
+        const ep = r.endPeriod || r.startPeriod || r.period || 999
+        if (!(sp <= p.value && p.value <= ep)) return false
+        return !r.course || r.course === lesson.course
+      }) : []
+      const counts = { 请假: 0, 缺勤: 0, 迟到: 0 }
+      for (const r of records) if (counts[recType(r)] !== undefined) counts[recType(r)]++
+      grid[`${day.value}-${p.value}`] = { lesson, records, counts, total: records.length }
     }
   }
+  return grid
+})
+function cellOf(day, period) {
+  return classGrid.value ? classGrid.value[`${day}-${period}`] : null
+}
+
+// ---- 班级课表：点击有异常的格子，查看具体学生名单 ----
+const lessonDialog = ref(false)
+const lessonDialogRecords = ref([])
+const lessonDialogTitle = ref('')
+function openClassLesson(d, p) {
+  const cell = cellOf(d.value, p.value)
+  if (!cell || !cell.lesson || !cell.total) return
+  lessonDialogRecords.value = [...cell.records].sort((a, b) =>
+    String(b.startDate || b.date || '').localeCompare(String(a.startDate || a.date || '')))
+  lessonDialogTitle.value = `${cell.lesson.course} · ${mdLabel(d.date)} 第${p.value}节（${cell.total} 人异常）`
+  lessonDialog.value = true
+}
+
+// ---- 点击格子：无课 → 忽略；已有记录 → 编辑；无记录 → 选中（可连续多选） ----
+const selectedLessons = ref([])
+function isSelected(day, period) {
+  return selectedLessons.value.some(l => l.day === day && l.period === period)
+}
+function onSlotClick(d, p) {
+  if (!selectedStudent.value) {
+    ElMessage.warning('请先选择学生')
+    return
+  }
+  const lesson = lessonOf(d.value, p.value)
+  const existing = recordOf(d.date, p.value)
+  if (existing) {
+    openEdit(existing)
+    return
+  }
+  if (!lesson) {
+    ElMessage.info('该时段没有课程')
+    return
+  }
+  const key = `${d.value}-${p.value}`
+  const idx = selectedLessons.value.findIndex(l => l.key === key)
+  if (idx >= 0) {
+    selectedLessons.value.splice(idx, 1)
+  } else {
+    selectedLessons.value.push({
+      key,
+      day: d.value,
+      period: p.value,
+      date: d.date,
+      lesson
+    })
+  }
+}
+function clearSelection() {
+  selectedLessons.value = []
+}
+
+// ---- 批量登记（连续选中多节课） ----
+const bulkEditorRef = ref(null)
+const bulkForm = reactive({
+  type: '请假',
+  reason: ''
+})
+const bulkFields = computed(() => [
+  { key: '_courses', label: `已选课程：${selectedLessons.value.map(l => l.lesson.course).join('、')}`, type: 'group' },
+  { key: 'type', label: '类型', type: 'select', options: ATT_TYPES },
+  { key: 'reason', label: '请假理由 / 说明', type: 'textarea', rows: 2, required: true }
+])
+
+function openBulkLeave() {
+  if (!selectedLessons.value.length) {
+    ElMessage.warning('请先在课表中点击选中要请假的课')
+    return
+  }
+  bulkForm.type = '请假'
+  bulkForm.reason = ''
+  bulkEditorRef.value?.open()
+}
+
+function onBulkSubmit(data) {
+  if (!selectedStudent.value || !selectedLessons.value.length) return
+  const type = data.type || '请假'
+  const reason = data.reason || ''
+  const rows = selectedLessons.value.map(l => ({
+    id: uid('att'),
+    studentId: selectedStudent.value.id,
+    studentName: selectedStudent.value.name,
+    className: selectedStudent.value.class,
+    type,
+    reason,
+    startDate: l.date, endDate: l.date,
+    startPeriod: l.period, endPeriod: l.period,
+    course: l.lesson.course,
+    dayOfWeek: l.day,
+    createdAt: today()
+  }))
+  store.attendance.push(...rows)
   store.markDirty('attendance')
-  hasUnsavedChanges.value = false
-  ElMessage.success('考勤已保存')
+  selectedLessons.value = []
+  ElMessage.success(`已为 ${rows.length} 节课登记${type}`)
+}
+
+// ---- 按时间段请假（连续多天） ----
+function openTimeLeave() {
+  if (!selectedStudent.value) {
+    ElMessage.warning('请先选择学生')
+    return
+  }
+  // 默认当天；用户可把结束日期改到后面实现连续多天
+  openAddWith({
+    type: '请假',
+    startDate: selectedDate.value, endDate: selectedDate.value,
+    startPeriod: 1, endPeriod: 10, course: ''
+  })
+}
+
+// 带预填值的新增
+function openAddWith(overrides) {
+  editingId.value = null
+  Object.assign(formData, {
+    studentName: '', studentId: '', type: '请假',
+    startDate: today(), endDate: today(),
+    startPeriod: 1, endPeriod: 1, course: '', reason: ''
+  }, overrides, {
+    studentName: selectedStudent.value.name,
+    studentId: selectedStudent.value.id,
+    className: selectedStudent.value.class
+  })
+  editorRef.value?.open()
+}
+
+// ---- 列表 ----
+const filteredRecords = computed(() => {
+  let list = [...(store.attendance || [])]
+  if (selectedStudentId.value) list = list.filter(a => a.studentId === selectedStudentId.value)
+  if (filterType.value) list = list.filter(a => recType(a) === filterType.value)
+if (filterClass.value) list = list.filter(a => (a.className || classOf(a.studentName)) === filterClass.value)
+  return list
+    .sort((a, b) => String(b.startDate || b.date || '').localeCompare(String(a.startDate || a.date || '')))
+    .slice(0, 200)
+})
+
+function statOf(type) {
+  return (store.attendance || []).filter(a =>
+    recType(a) === type && (!selectedStudentId.value || a.studentId === selectedStudentId.value)
+  ).length
+}
+
+// ---- 展示兼容（旧记录：date/status/notes；新记录：startDate/endDate/type/reason） ----
+function recType(r) { return r.type || r.status || '请假' }
+function recStudent(r) {
+  const name = r.studentName || ''
+  const s = store.studentByName(name)
+  const cls = r.className || s?.class || ''
+  const gender = s?.gender || ''
+  return [name, cls, gender].filter(Boolean).join(' · ')
+}
+function recCourse(r) { return r.course || '' }
+function recReason(r) { return r.reason || r.notes || '' }
+function recDateRange(r) {
+  const s = r.startDate || r.date
+  const e = r.endDate || r.startDate || r.date
+  return s === e ? s : `${s} ~ ${e}`
+}
+function recPeriodRange(r) {
+  const s = r.startPeriod || r.period
+  const e = r.endPeriod || r.startPeriod || r.period
+  if (!s) return '全天'
+  return s === e ? `第${s}节` : `第${s}-${e}节`
+}
+function typeVariant(t) {
+  if (t === '请假') return 'warning'
+  if (t === '缺勤') return 'danger'
+  if (t === '迟到') return 'info'
+  return 'info'
+}
+
+function shiftWeek(n) {
+  selectedDate.value = addDaysStr(selectedDate.value, n * 7)
+}
+function onStudentChange() {
+  filterType.value = ''
+  selectedLessons.value = []
 }
 </script>
 
 <style scoped>
 .attendance-view { max-width: 1200px; margin: 0 auto; }
-.attend-stats { display: flex; gap: 24px; margin-bottom: 16px; }
+
+.page-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px; flex-wrap: wrap; gap: 12px;
+}
+.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
+.header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.week-nav { display: flex; align-items: center; gap: 4px; }
+
+.attend-hint {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; margin-bottom: 12px;
+  background: var(--accent-soft, rgba(107,138,255,0.06));
+  border: 1px solid var(--accent-line, rgba(107,138,255,0.18));
+  border-radius: var(--r-sm, 8px);
+  font-size: 13px; color: var(--text-2);
+}
+
+.attend-stats { display: flex; align-items: baseline; gap: 24px; margin-bottom: 16px; }
 .attend-stat { display: flex; align-items: baseline; gap: 6px; }
 .attend-stat__value { font-size: 24px; font-weight: 700; }
 .attend-stat__label { font-size: 13px; color: var(--text-3); }
-.attend-stat--present .attend-stat__value { color: var(--success-ink, #0b7a51); }
-.attend-stat--late .attend-stat__value { color: var(--warn-ink, #8a5d0a); }
 .attend-stat--leave .attend-stat__value { color: var(--info-ink, #3d5f9c); }
 .attend-stat--absent .attend-stat__value { color: var(--danger-ink, #b33431); }
-.roll-call { display: flex; flex-direction: column; gap: 2px; }
-.roll-item {
-  display: flex; align-items: center; gap: 12px; padding: 10px 14px;
-  border-radius: var(--r-sm, 8px); transition: background var(--dur-fast);
+.attend-stat--late .attend-stat__value { color: var(--warn-ink, #8a5d0a); }
+.attend-stats__hint { margin-left: auto; font-size: 12px; color: var(--text-mute); }
+
+/* 课表 */
+.schedule-card__head { display: flex; justify-content: space-between; align-items: center; }
+.schedule-card__week { font-size: 12px; color: var(--text-mute); font-weight: 400; }
+
+.schedule-grid {
+  display: grid;
+  grid-template-columns: 90px repeat(7, 1fr);
+  gap: 4px;
 }
-.roll-item:nth-child(even) { background: var(--card-2, #fafafa); }
-.roll-item:hover { background: var(--accent-soft, rgba(107,138,255,0.05)); }
-.roll-name { font-size: 14px; font-weight: 500; color: var(--text-1); min-width: 60px; }
-.roll-status-btns {
-  display: flex; gap: 2px; margin-left: auto;
-  background: var(--card-2, #fafafa); border-radius: var(--r-xs, 6px); padding: 2px;
+.schedule-cell {
+  border-radius: var(--r-sm, 8px);
+  padding: 8px 6px;
+  font-size: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
 }
-.roll-status-btns .el-button { border-radius: 4px; }
+.schedule-cell--corner,
+.schedule-cell--head {
+  background: var(--card-2, #fafafa);
+  color: var(--text-2);
+  text-align: center;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 600;
+}
+.schedule-cell--head { flex-direction: column; line-height: 1.5; }
+.schedule-cell__date { font-size: 11px; color: var(--text-mute); font-weight: 400; }
+
+.schedule-cell--period {
+  display: flex; flex-direction: column; justify-content: center;
+  background: var(--card-2, #fafafa);
+  color: var(--text-2);
+  padding: 8px;
+}
+.schedule-cell__period-no { font-size: 12px; font-weight: 600; }
+.schedule-cell__period-time { font-size: 11px; color: var(--text-mute); }
+
+.schedule-cell--slot {
+  border: 1px dashed var(--line, #e5e5e5);
+  cursor: default;
+  position: relative;
+  transition: border-color var(--dur-fast, 0.2s), background var(--dur-fast, 0.2s);
+}
+.schedule-cell--occupied {
+  border-style: solid;
+  border-color: var(--accent-line, rgba(107,138,255,0.25));
+  background: var(--accent-soft, rgba(107,138,255,0.05));
+  cursor: pointer;
+}
+.schedule-cell--occupied:hover { background: var(--accent-soft2, rgba(107,138,255,0.12)); }
+.schedule-cell--has-record { border-color: var(--danger-line, rgba(179,52,49,0.4)); }
+.schedule-cell--selected {
+  border-color: var(--accent);
+  background: var(--accent-soft2, rgba(107,138,255,0.14));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* 批量操作条 */
+.bulk-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 12px; padding: 10px 14px;
+  background: var(--accent-soft, rgba(107,138,255,0.08));
+  border: 1px solid var(--accent-line, rgba(107,138,255,0.25));
+  border-radius: var(--r-sm, 8px);
+}
+.bulk-bar__count { font-size: 13px; font-weight: 700; color: var(--accent-ink, #3d5f9c); }
+.bulk-bar__courses { font-size: 12px; color: var(--text-2); }
+.bulk-bar__actions { margin-left: auto; display: flex; gap: 8px; }
+
+.lesson { display: flex; flex-direction: column; gap: 2px; }
+.lesson__name { font-size: 12px; font-weight: 600; color: var(--text-1); }
+.lesson__meta { font-size: 11px; color: var(--text-mute); }
+.lesson__record {
+  position: absolute; top: 4px; right: 4px;
+  padding: 1px 6px; border-radius: var(--r-pill, 999px);
+  font-size: 11px; font-weight: 600;
+}
+.lesson__record--请假 { background: rgba(64, 158, 255, 0.14); color: var(--info-ink, #3d5f9c); }
+.lesson__record--缺勤 { background: rgba(248, 113, 113, 0.16); color: var(--danger-ink, #b33431); }
+.lesson__record--迟到 { background: rgba(250, 173, 20, 0.16); color: var(--warn-ink, #8a5d0a); }
+
+.schedule-cell__empty { color: var(--text-mute); font-size: 14px; }
+
+/* 班级考勤课表 */
+.class-schedule-card { margin-bottom: 16px; }
+.class-schedule-card__hint { margin-top: 10px; font-size: 12px; color: var(--text-mute); }
+.lesson__records { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.lesson__records .lesson__record { position: static; }
+.lesson-att-list { display: flex; flex-direction: column; gap: 8px; }
+.lesson-att-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--line, #eee); border-radius: var(--r-sm, 8px); }
+.lesson-att-item__info { flex: 1; min-width: 0; }
+.lesson-att-item__name { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.lesson-att-item__meta { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+/* 记录列表 */
+.att-records { display: flex; flex-direction: column; gap: 8px; }
+.att-record {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 14px; border-radius: var(--r-sm, 8px);
+  border: 1px solid var(--line, #eee);
+}
+.att-record:hover { background: var(--card-2, #fafafa); }
+.att-record__info { flex: 1; min-width: 0; }
+.att-record__student { font-size: 12px; font-weight: 600; color: var(--text-1); margin-bottom: 1px; }
+.att-record__course { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.att-record__meta { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.att-record__reason { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.att-record__actions { display: flex; gap: 4px; }
 </style>

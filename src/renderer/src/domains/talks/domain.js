@@ -4,8 +4,8 @@ registerDomain({
   id: 'talks',
   label: '谈心谈话',
   icon: 'ChatDotRound',
-  group: '工作台',
-  order: 4,
+  group: '学生事务',
+  order: 0,
   routes: [
     {
       path: '/talks',

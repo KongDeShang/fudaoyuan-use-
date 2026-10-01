@@ -3,72 +3,264 @@
     <div class="page-header">
       <h2 class="page-title">宿舍管理</h2>
       <div class="header-actions">
+        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+        </el-select>
         <el-select v-model="filterBuilding" placeholder="楼栋" clearable size="small" style="width: 120px">
           <el-option v-for="b in buildingList" :key="b" :label="b" :value="b" />
         </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增检查
+        <el-button type="primary" @click="openCheck">
+          <el-icon><Stamp /></el-icon> 卫生检查
+        </el-button>
+        <el-button @click="openAdd">
+          <el-icon><Plus /></el-icon> 新增宿舍
         </el-button>
       </div>
     </div>
 
-    <el-card shadow="hover">
-      <div v-if="filteredRecords.length" class="dorm-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="dorm-item">
-          <div class="dorm-item__info">
-            <div class="dorm-item__room">{{ record.building }} {{ record.room }}</div>
-            <div class="dorm-item__members">{{ record.members }}</div>
+    <div v-if="filteredRooms.length" class="dorm-grid">
+      <div v-for="room in filteredRooms" :key="room.id" class="dorm-card" @click="openDetail(room)">
+        <div class="dorm-card__head">
+          <div class="dorm-card__room">
+            <span class="dorm-gender-tag" :class="`dorm-gender-tag--${room.gender === '女' ? 'female' : 'male'}`">{{ room.gender || '—' }}</span>
+            {{ room.building }} {{ room.room }}
           </div>
-          <StatusBadge :label="record.score >= 80 ? '优秀' : record.score >= 60 ? '合格' : '待整改'" :variant="record.score >= 80 ? 'success' : record.score >= 60 ? 'warning' : 'danger'" />
-          <div class="dorm-item__score">{{ record.score }}分</div>
-          <div class="dorm-item__date">{{ record.date }}</div>
-          <div class="dorm-item__actions">
-            <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+          <div class="dorm-card__badges">
+            <el-tag v-if="room.honor" type="success" size="small" effect="dark">文明宿舍</el-tag>
+            <el-tag v-if="hasOutsider(room)" type="danger" size="small" effect="dark">跨辅导员混宿</el-tag>
+          <el-tag v-else-if="isMixed(room)" type="warning" size="small" effect="dark">混宿</el-tag>
+            <span v-if="latestClean(room)" class="dorm-clean-tag" :class="`dorm-clean-tag--${latestClean(room).level}`">
+              {{ latestClean(room).level }} · {{ latestClean(room).date.slice(5) }}
+            </span>
+          </div>
+        </div>
+        <div v-if="room.leader" class="dorm-card__leader">
+          宿舍长：<a class="dorm-card__leader-name" @click.stop="openStudentProfile(room.leader)">{{ store.studentLabel(room.leader) }}</a>
+        </div>
+        <div class="dorm-card__members">
+          <span
+            v-for="m in memberChips(room)"
+            :key="m.name"
+            class="dorm-member-tag dorm-member-tag--link"
+            :title="m.outsider ? `其他辅导员学生，点击查看/维护档案` : `点击查看 ${m.name} 的学生档案`"
+            @click.stop="onMemberClick(room, m.name)"
+          >{{ m.label }}</span>
+          <span v-if="!room.members" class="dorm-member-empty">（未登记成员）</span>
+        </div>
+        <div class="dorm-card__foot">
+          <span class="dorm-card__meta">{{ capacityText(room) }}</span>
+          <div class="dorm-card__ops" @click.stop>
+            <el-button link size="small" @click="openEdit(room)">编辑</el-button>
+            <el-button link size="small" type="danger" @click="confirmDelete(room)">删除</el-button>
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="House" title="暂无宿舍检查记录" description="点击上方按钮新增检查记录">
-        <template #action><el-button type="primary" @click="openAdd">新增检查</el-button></template>
-      </EmptyState>
-    </el-card>
+    </div>
+    <EmptyState v-else icon="House" title="暂无宿舍" description="点击上方按钮新增宿舍或生成示例数据">
+      <template #action><el-button type="primary" @click="openAdd">新增宿舍</el-button></template>
+    </EmptyState>
 
-    <EditorModal ref="editorRef" :title="editingId ? '编辑检查' : '新增检查'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
+    <!-- 卫生检查：批量选择档位 -->
+    <el-dialog v-model="checkDialog" title="宿舍卫生检查" width="620px">
+      <div class="check-head">
+        <span class="check-head__label">检查日期</span>
+        <el-date-picker v-model="checkDate" type="date" value-format="YYYY-MM-DD" size="small" style="width: 150px" />
+        <el-divider direction="vertical" />
+        <el-button size="small" @click="setAll('优')">全部优</el-button>
+        <el-button size="small" @click="setAll('良')">全部良</el-button>
+        <el-button size="small" @click="setAll('差')">全部差</el-button>
+      </div>
+      <div class="check-list">
+        <div v-for="room in allRooms" :key="room.id" class="check-item">
+          <div class="check-item__name">
+            {{ room.building }} {{ room.room }}
+            <span v-if="hasOutsider(room)" class="check-item__mix check-item__mix--outer">跨辅导员混宿</span>
+            <span v-else-if="isMixed(room)" class="check-item__mix">混宿</span>
+          </div>
+          <div class="check-item__members">{{ shortMembers(room) }}</div>
+          <el-radio-group v-model="room.checkLevel" size="small">
+            <el-radio-button value="优">优</el-radio-button>
+            <el-radio-button value="良">良</el-radio-button>
+            <el-radio-button value="差">差</el-radio-button>
+          </el-radio-group>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="checkDialog = false">取消</el-button>
+        <el-button type="primary" @click="saveCheck">保存本次检查</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 宿舍详情：成员名单 + 床位 + 卫生时间线 -->
+    <el-drawer v-model="detailDrawer" :title="detailTitle" size="440px">
+      <div v-if="currentRoom" class="detail">
+        <div class="detail-badges">
+          <el-tag v-if="hasOutsider(currentRoom)" type="danger" size="small" effect="dark">跨辅导员混宿</el-tag>
+          <el-tag v-else-if="isMixed(currentRoom)" type="warning" size="small" effect="dark">混宿</el-tag>
+          <span v-if="latestClean(currentRoom)" class="dorm-clean-tag" :class="`dorm-clean-tag--${latestClean(currentRoom).level}`">
+            最近卫生 {{ latestClean(currentRoom).level }}（{{ latestClean(currentRoom).date }}）
+          </span>
+        </div>
+
+        <div class="detail-section">宿舍成员与床位</div>
+        <div class="detail-members">
+          <div v-for="(item, i) in bedList(currentRoom)" :key="i" class="detail-member">
+            <span class="detail-member__bed">{{ item.bed }}</span>
+            <a class="detail-member__name" @click="onMemberClick(currentRoom, item.name)"><AvatarChip :name="item.name" size="small" /></a>
+            <span v-if="isOutsider(currentRoom, item.name)" class="detail-member__counselor">辅导员：{{ outsiderInfo(currentRoom, item.name).counselor || '待补' }}</span>
+            <el-tag v-if="item.name === currentRoom.leader" type="warning" size="small" effect="dark">宿舍长</el-tag>
+            <el-tag v-for="d in dutiesOf(item.name)" :key="d" size="small" effect="plain">{{ d }}</el-tag>
+          </div>
+          <div v-if="!currentRoom.members" class="detail-empty">（未登记成员）</div>
+        </div>
+        <div class="detail-caption">点击成员姓名可查看学生档案 · 其他辅导员学生可维护其独立档案（不纳入本班学生名单）</div>
+
+        <div v-if="currentRoom.honor" class="detail-section">宿舍荣誉</div>
+        <div v-if="currentRoom.honor" class="detail-honor">
+          <el-tag type="success" effect="dark">文明宿舍</el-tag>
+          <span class="detail-honor__date">获得于 {{ currentRoom.honor.date }}</span>
+        </div>
+
+        <div class="detail-section detail-section--with-action">
+          安全记录
+          <el-button link size="small" type="primary" @click="openSafetyAdd">添加记录</el-button>
+        </div>
+        <div v-if="currentRoom.safety?.length" class="detail-safety">
+          <div v-for="(s, i) in currentRoom.safety" :key="i" class="safety-item">
+            <el-tag :type="s.type === '舍友矛盾' ? 'warning' : s.type === '其他' ? 'info' : 'danger'" size="small" effect="dark">{{ s.type }}</el-tag>
+            <div class="safety-item__body">
+              <div class="safety-item__desc">
+                {{ s.desc }}
+                <span v-if="s.studentName" class="safety-item__who">涉及：<a class="safety-item__who-name" @click="openStudentProfile(s.studentName)">{{ store.studentLabel(s.studentName) }}</a></span>
+              </div>
+              <div v-if="s.note" class="safety-item__note">备注：{{ s.note }}</div>
+              <div class="safety-item__meta">{{ s.date }} · {{ s.status }}</div>
+            </div>
+            <div class="safety-item__ops">
+              <el-button link size="small" @click="openSafetyEdit(s, i)">编辑</el-button>
+              <el-button link size="small" type="danger" @click="removeSafety(i)">删除</el-button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="detail-empty">暂无安全记录，可点击「添加记录」录入违禁电器或舍友矛盾</div>
+
+        <div class="detail-section">卫生检查记录</div>
+        <el-timeline v-if="sortedCleans(currentRoom).length">
+          <el-timeline-item
+            v-for="(c, i) in sortedCleans(currentRoom)"
+            :key="i"
+            :timestamp="c.date"
+            placement="top"
+            :type="cleanColor(c.level)"
+          >
+            <span class="clean-level" :class="`clean-level--${c.level}`">{{ c.level }}</span>
+            <span class="clean-muted">{{ c.note || '宿舍卫生检查' }}</span>
+          </el-timeline-item>
+        </el-timeline>
+        <div v-else class="detail-empty">暂无卫生检查记录，可点击右上角「卫生检查」添加</div>
+      </div>
+    </el-drawer>
+
+    <!-- 安全记录编辑弹窗 -->
+    <el-dialog v-model="safetyDialog" :title="safetyEditingIndex >= 0 ? '编辑安全记录' : '新增安全记录'" width="500px">
+      <el-form label-width="88px" size="small">
+        <el-form-item label="类型">
+          <el-select v-model="safetyDraft.type" style="width: 100%">
+            <el-option v-for="t in SAFETY_TYPES" :key="t" :label="t" :value="t" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="涉及同学">
+          <el-select v-model="safetyDraft.studentName" clearable filterable placeholder="选择宿舍成员（可空）" style="width: 100%">
+            <el-option v-for="n in memberNames(currentRoom?.members || '')" :key="n" :label="store.studentLabel(n)" :value="n" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="safetyDraft.desc" placeholder="如：发现电煮锅 / 值日分工争议" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="safetyDraft.note" type="textarea" :rows="2" placeholder="补充说明，细化到个人等" />
+        </el-form-item>
+        <el-form-item label="日期">
+          <el-date-picker v-model="safetyDraft.date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="safetyDraft.status" style="width: 100%">
+            <el-option v-for="s in SAFETY_STATUS" :key="s" :label="s" :value="s" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="safetyDialog = false">取消</el-button>
+        <el-button type="primary" @click="saveSafety">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 其他辅导员学生档案弹窗（不纳入本班学生名单） -->
+    <el-dialog v-model="outsiderDialog" title="其他辅导员学生档案" width="480px">
+      <el-form label-width="88px" size="small">
+        <el-form-item label="姓名">
+          <el-input :model-value="outsiderName" disabled />
+        </el-form-item>
+        <el-form-item label="辅导员">
+          <el-input v-model="outsiderDraft.counselor" placeholder="该生所属辅导员姓名" />
+        </el-form-item>
+        <el-form-item label="所在班级">
+          <el-input v-model="outsiderDraft.college" placeholder="如：24机械3班（其他学院/其他辅导员）" />
+        </el-form-item>
+        <el-form-item label="联系方式">
+          <el-input v-model="outsiderDraft.phone" placeholder="手机号 / 家长电话" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="outsiderDraft.note" type="textarea" :rows="3" placeholder="家庭情况、注意事项等，方便掌握情况" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="outsiderDialog = false">取消</el-button>
+        <el-button type="primary" @click="saveOutsider">保存档案</el-button>
+      </template>
+    </el-dialog>
+
+    <EditorModal ref="editorRef" :title="editingId ? '编辑宿舍' : '新增宿舍'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
-import StatusBadge from '../components/data-display/StatusBadge.vue'
+import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+const router = useRouter()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterBuilding = ref('')
 
-// date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'dorm',
   idPrefix: 'dorm',
   touch: true,
-  messages: { added: '检查记录已添加', updated: '检查记录已更新' },
-  confirmText: () => '确定删除此检查记录吗？',
+  messages: { added: '宿舍已添加', updated: '宿舍已更新' },
+  confirmText: () => '确定删除此宿舍吗？',
   defaults: () => ({
-    building: '', room: '', members: '', score: 80, date: today(), issues: '', status: '合格'
+    building: '', room: '', capacity: 4, members: '', date: today(), issues: '', status: '正常'
   })
 })
 
 const formFields = [
   { key: 'building', label: '楼栋', type: 'input', placeholder: '如：1号楼' },
   { key: 'room', label: '房间号', type: 'input', placeholder: '如：301' },
-  { key: 'members', label: '成员', type: 'textarea', rows: 2, placeholder: '宿舍成员姓名' },
-  { key: 'score', label: '分数', type: 'number' },
-  { key: 'date', label: '检查日期', type: 'date' },
-  { key: 'issues', label: '问题', type: 'textarea', rows: 2, placeholder: '检查发现的问题' },
-  { key: 'status', label: '状态', type: 'select', options: ['合格', '待整改', '已整改'] }
+  { key: 'capacity', label: '可住人数', type: 'number' },
+  { key: 'members', label: '成员', type: 'student-multi', placeholder: '从学生名单选择（按床位顺序），也支持直接输入不在名单的学生（如其他辅导员学生）' },
+  { key: 'date', label: '最近检查日期', type: 'date' },
+  { key: 'issues', label: '问题', type: 'textarea', rows: 2, placeholder: '检查发现的问题' }
 ]
 
 const buildingList = computed(() => {
@@ -76,23 +268,284 @@ const buildingList = computed(() => {
   return [...buildings].sort()
 })
 
-const filteredRecords = computed(() => {
+function memberNames(members) {
+  if (!members) return []
+  return members.split(/[,，、\s\n]+/).map(s => s.trim()).filter(Boolean)
+}
+// 宿舍成员：本班学生显示（姓名 · 班级 · 性别），其他辅导员学生显示（姓名 · 辅导员：XX）
+function memberChips(room) {
+  return memberNames(room.members).map(name => {
+    const s = store.studentByName(name)
+    if (s) return { name, label: store.studentLabel(name), outsider: false }
+    const c = outsiderInfo(room, name).counselor
+    return { name, label: c ? `${name} · 辅导员：${c}` : `${name} · 其他辅导员`, outsider: true }
+  })
+}
+// 其他辅导员学生档案信息（存在宿舍 ext 字段，不纳入学生名单）
+function outsiderInfo(room, name) {
+  return (room.ext && room.ext[name]) || {}
+}
+function isOutsider(room, name) {
+  return !store.studentByName(name)
+}
+// 点击成员：本班学生跳档案；其他辅导员学生打开其档案弹窗
+function onMemberClick(room, name) {
+  if (isOutsider(room, name)) openOutsiderProfile(room, name)
+  else openStudentProfile(name)
+}
+const outsiderDialog = ref(false)
+const outsiderName = ref('')
+const outsiderRoomId = ref(null)
+const outsiderDraft = ref({ counselor: '', college: '', phone: '', note: '' })
+function openOutsiderProfile(room, name) {
+  outsiderName.value = name
+  outsiderRoomId.value = room.id
+  const info = outsiderInfo(room, name)
+  outsiderDraft.value = {
+    counselor: info.counselor || '',
+    college: info.college || '',
+    phone: info.phone || '',
+    note: info.note || ''
+  }
+  outsiderDialog.value = true
+}
+function saveOutsider() {
+  const room = store.dorm.find(d => d.id === outsiderRoomId.value)
+  if (!room) return
+  room.ext = room.ext || {}
+  room.ext[outsiderName.value] = { ...outsiderDraft.value }
+  store.markDirty('dorm')
+  outsiderDialog.value = false
+  ElMessage.success('档案已保存')
+}
+// 现任班委任职（班团组织里未卸任的记录）
+function dutiesOf(name) {
+  return store.org
+    .filter(o => o.studentName === name && !o.endDate)
+    .map(o => o.position)
+}
+function memberCount(room) {
+  return memberNames(room.members).length
+}
+// 容量：X人间 · 满员 / 未满 · 空K位
+function capacityText(room) {
+  const cap = room.capacity || 4
+  const n = memberCount(room)
+  const lack = cap - n
+  if (lack <= 0) return `${cap}人间 · 满员`
+  return `${cap}人间 · 未满 · 空${lack}位`
+}
+function dormHasClass(d, cls) {
+  return memberNames(d.members).some(name => classOf(name) === cls)
+}
+// 混宿：成员班级不止一个，或含非本辅导员名单的学生（跨辅导员混宿）
+function hasOutsider(room) {
+  return memberNames(room.members).some(name => !store.studentByName(name))
+}
+function isMixed(room) {
+  const classes = new Set(memberNames(room.members).map(name => classOf(name)).filter(Boolean))
+  return classes.size > 1
+}
+// 卫生档位色
+function cleanColor(level) {
+  return { 优: 'success', 良: 'warning', 差: 'danger' }[level] || 'info'
+}
+// 最新一次卫生检查（按日期升序取最后一条）
+function latestClean(room) {
+  const arr = [...(room.cleans || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)))
+  return arr.length ? arr[arr.length - 1] : null
+}
+// 时间线（倒序）
+function sortedCleans(room) {
+  return [...(room.cleans || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+}
+// 成员 + 床位
+function bedList(room) {
+  const names = memberNames(room.members)
+  const beds = room.beds || []
+  return names.map((name, i) => ({ name, bed: beds[i] || `${i + 1}号床` }))
+}
+
+const filteredRooms = computed(() => {
   let list = [...store.dorm]
   if (filterBuilding.value) list = list.filter(d => d.building === filterBuilding.value)
-  return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  if (filterClass.value) list = list.filter(d => dormHasClass(d, filterClass.value))
+  return list.sort((a, b) => String(a.building).localeCompare(String(b.building)) || String(a.room).localeCompare(String(b.room)))
 })
 
+// ---- 卫生检查（批量） ----
+const checkDialog = ref(false)
+const checkDate = ref(today())
+const allRooms = computed(() => [...store.dorm].sort((a, b) => String(a.building).localeCompare(String(b.building)) || String(a.room).localeCompare(String(b.room))))
+
+function shortMembers(room) {
+  const names = memberNames(room.members)
+  return names.length ? names.join('、') : '（未登记成员）'
+}
+function setAll(level) {
+  allRooms.value.forEach(r => { r.checkLevel = level })
+}
+function openCheck() {
+  checkDate.value = today()
+  allRooms.value.forEach(r => { r.checkLevel = r.checkLevel || null })
+  checkDialog.value = true
+}
+function saveCheck() {
+  const date = checkDate.value || today()
+  let saved = 0
+  for (const room of allRooms.value) {
+    if (!room.checkLevel) continue
+    room.cleans = room.cleans || []
+    room.cleans.push({ date, level: room.checkLevel })
+    room.date = date
+    saved++
+  }
+  store.markDirty('dorm')
+  checkDialog.value = false
+  ElMessage.success(`本次卫生检查已保存 ${saved} 间宿舍`)
+}
+
+// ---- 宿舍详情 ----
+const detailDrawer = ref(false)
+const currentRoom = ref(null)
+const detailTitle = computed(() => {
+  const r = currentRoom.value
+  return r ? `${r.building} ${r.room}` : '宿舍详情'
+})
+function openDetail(room) {
+  currentRoom.value = room
+  detailDrawer.value = true
+}
+
+// 点击学生姓名 → 打开学生档案（跳转学生档案页并自动展开该生档案抽屉）
+function openStudentProfile(name) {
+  const s = store.studentByName(name)
+  if (!s) return
+  store.requestProfile(s.id)
+  if (router.currentRoute.value.path !== '/students') {
+    router.push('/students')
+  }
+}
+
+// ---- 安全记录：编辑 / 新增 / 删除（可细化到个人、带备注） ----
+const SAFETY_TYPES = ['违禁电器', '舍友矛盾', '其他']
+const SAFETY_STATUS = ['处理中', '已整改', '已调解', '跟进中']
+const safetyDialog = ref(false)
+const safetyEditingIndex = ref(-1)
+const safetyDraft = ref({ type: '违禁电器', studentName: '', desc: '', note: '', date: today(), status: '处理中' })
+
+function openSafetyAdd() {
+  safetyEditingIndex.value = -1
+  safetyDraft.value = { type: '违禁电器', studentName: '', desc: '', note: '', date: today(), status: '处理中' }
+  safetyDialog.value = true
+}
+function openSafetyEdit(s, i) {
+  safetyEditingIndex.value = i
+  safetyDraft.value = {
+    type: s.type || '违禁电器',
+    studentName: s.studentName || '',
+    desc: s.desc || '',
+    note: s.note || '',
+    date: s.date || today(),
+    status: s.status || '处理中'
+  }
+  safetyDialog.value = true
+}
+function saveSafety() {
+  const room = currentRoom.value
+  if (!room) return
+  const d = safetyDraft.value
+  if (!d.desc) {
+    ElMessage.warning('请填写描述')
+    return
+  }
+  const rec = {
+    type: d.type,
+    studentName: d.studentName || '',
+    desc: d.desc,
+    note: d.note || '',
+    date: d.date || today(),
+    status: d.status
+  }
+  room.safety = room.safety || []
+  if (safetyEditingIndex.value >= 0) room.safety[safetyEditingIndex.value] = rec
+  else room.safety.push(rec)
+  store.markDirty('dorm')
+  safetyDialog.value = false
+  ElMessage.success('安全记录已保存')
+}
+function removeSafety(i) {
+  const room = currentRoom.value
+  if (!room) return
+  room.safety.splice(i, 1)
+  store.markDirty('dorm')
+  ElMessage.success('安全记录已删除')
+}
 </script>
 
 <style scoped>
 .dorm-view { max-width: 1200px; margin: 0 auto; }
-.dorm-list { display: flex; flex-direction: column; gap: 8px; }
-.dorm-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--r-sm, 8px); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
-.dorm-item:hover { background: var(--card-2, #fafafa); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
-.dorm-item__info { flex: 1; min-width: 0; }
-.dorm-item__room { font-size: 15px; font-weight: 600; color: var(--text-1); }
-.dorm-item__members { font-size: 13px; color: var(--text-3); margin-top: 2px; }
-.dorm-item__score { font-size: 16px; font-weight: 700; color: var(--text-1); min-width: 50px; text-align: center; }
-.dorm-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
-.dorm-item__actions { display: flex; gap: 4px; }
+.dorm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.dorm-card { padding: 14px 16px; border: 1px solid var(--line, #ecebe7); border-radius: 12px; background: var(--card, #fff); cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
+.dorm-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
+.dorm-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dorm-card__room { font-size: 16px; font-weight: 600; color: var(--text-1); display: flex; align-items: center; gap: 6px; }
+.dorm-gender-tag { font-size: 11px; border-radius: 4px; padding: 1px 6px; }
+.dorm-gender-tag--male { color: #1d39c4; background: rgba(70,120,255,.12); }
+.dorm-gender-tag--female { color: #c41d7f; background: rgba(255,100,160,.14); }
+.dorm-card__leader { font-size: 12px; color: var(--text-2); margin-top: 8px; }
+.dorm-card__leader-name { color: var(--accent, #6B8AFF); cursor: pointer; }
+.dorm-card__badges { display: flex; align-items: center; gap: 6px; }
+.dorm-clean-tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.dorm-clean-tag--优 { background: rgba(82,196,26,.12); color: #389e0d; }
+.dorm-clean-tag--良 { background: rgba(250,173,20,.14); color: #ad6800; }
+.dorm-clean-tag--差 { background: rgba(234,102,104,.14); color: #cf1322; }
+.dorm-card__members { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.dorm-member-tag { font-size: 12px; color: var(--text-2); background: var(--card-2, #f5f5f5); border: 1px solid var(--line-soft, #ecebe7); border-radius: 999px; padding: 1px 8px; }
+.dorm-member-tag--link { cursor: pointer; transition: color var(--dur-fast), border-color var(--dur-fast); }
+.dorm-member-tag--link:hover { color: var(--accent, #6B8AFF); border-color: var(--accent, #6B8AFF); }
+.dorm-card__safety { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dorm-safety-tag { font-size: 11px; border-radius: 4px; padding: 1px 6px; }
+.dorm-safety-tag--device { color: #cf1322; background: rgba(234,102,104,.1); }
+.dorm-safety-tag--conflict { color: #ad6800; background: rgba(250,173,20,.12); }
+.dorm-member-empty, .detail-empty { font-size: 12px; color: var(--text-3); }
+.dorm-card__foot { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.dorm-card__meta { font-size: 12px; color: var(--text-mute); }
+.dorm-card__ops { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast); }
+.dorm-card:hover .dorm-card__ops { opacity: 1; }
+
+.check-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.check-head__label { font-size: 13px; color: var(--text-2); }
+.check-list { max-height: 46vh; overflow-y: auto; border-top: 1px solid var(--line, #ecebe7); }
+.check-item { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line-soft, #f0efeb); }
+.check-item__name { font-size: 14px; font-weight: 600; color: var(--text-1); min-width: 110px; display: flex; align-items: center; gap: 6px; }
+.check-item__mix { font-size: 11px; color: #ad6800; background: rgba(250,173,20,.14); border-radius: 4px; padding: 0 4px; }
+.check-item__mix--outer { color: #d03050; background: rgba(245,108,108,.14); font-weight: 600; }
+.check-item__members { flex: 1; min-width: 0; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.detail-badges { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.detail-section { font-size: 14px; font-weight: 600; color: var(--text-1); margin: 18px 0 10px; padding-left: 8px; border-left: 3px solid var(--accent, #6B8AFF); }
+.detail-section--with-action { display: flex; align-items: center; gap: 8px; }
+.detail-members { display: flex; flex-direction: column; gap: 8px; }
+.detail-member { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.detail-member__bed { font-size: 12px; color: var(--text-2); background: var(--card-2, #f5f5f5); border: 1px solid var(--line-soft, #ecebe7); border-radius: 6px; padding: 2px 8px; min-width: 52px; text-align: center; }
+.detail-member__counselor { font-size: 12px; color: #d03050; background: rgba(245,108,108,.1); border-radius: 4px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
+.detail-member__name { cursor: pointer; }
+.detail-caption { font-size: 11px; color: var(--text-mute); margin-top: 8px; }
+.detail-honor { display: flex; align-items: center; gap: 8px; }
+.detail-honor__date { font-size: 12px; color: var(--text-3); }
+.detail-safety { display: flex; flex-direction: column; gap: 10px; }
+.safety-item { display: flex; gap: 10px; align-items: flex-start; background: var(--card-2, #fafafa); border: 1px solid var(--line-soft, #ecebe7); border-radius: 8px; padding: 10px 12px; }
+.safety-item__body { flex: 1; min-width: 0; }
+.safety-item__desc { font-size: 13px; color: var(--text-1); }
+.safety-item__who { color: var(--text-2); }
+.safety-item__who-name { color: var(--accent, #6B8AFF); cursor: pointer; }
+.safety-item__note { font-size: 12px; color: var(--text-2); margin-top: 3px; }
+.safety-item__meta { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.safety-item__ops { display: flex; gap: 2px; align-self: center; }
+.clean-level { font-weight: 600; }
+.clean-level--优 { color: #389e0d; }
+.clean-level--良 { color: #ad6800; }
+.clean-level--差 { color: #cf1322; }
+.clean-muted { font-size: 12px; color: var(--text-3); margin-left: 8px; }
 </style>

@@ -11,16 +11,32 @@
           <template #header><span class="card-title">🏫 班级资料</span></template>
           <el-form label-width="80px" size="default">
             <el-form-item label="院系">
-              <el-input v-model="settingsForm.department" placeholder="如：计算机学院" />
+              <el-select v-model="settingsForm.department" filterable clearable placeholder="选择院系">
+                <el-option v-for="d in SCHOOL_DEPARTMENTS" :key="d" :label="d" :value="d" />
+              </el-select>
             </el-form-item>
             <el-form-item label="年级">
               <el-input v-model="settingsForm.grade" placeholder="如：2024级" />
             </el-form-item>
             <el-form-item label="班级">
-              <el-input v-model="settingsForm.classes" placeholder="用逗号分隔，如：计算机1班,计算机2班" />
+              <el-input v-model="settingsForm.classes" placeholder="用逗号分隔，如：24机械1班,24机械2班" />
             </el-form-item>
             <el-form-item label="辅导员">
               <el-input v-model="settingsForm.counselor" placeholder="辅导员姓名" />
+            </el-form-item>
+            <el-form-item label="当前学期">
+              <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
+                <el-option v-for="opt in semesterOptions" :key="opt" :label="opt" :value="opt" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="开学日期">
+              <el-date-picker
+                v-model="settingsForm.semesterStart"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="本学期开学日期（用于计算课表周次）"
+                style="width: 100%"
+              />
             </el-form-item>
             <el-form-item>
               <el-button type="primary" @click="saveSettings">保存</el-button>
@@ -66,19 +82,52 @@
           </div>
         </el-card>
 
+        <!-- 数据健康 -->
+        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
+          <template #header><span class="card-title">🧰 数据健康</span></template>
+          <div v-if="health" class="health-summary">
+            <div class="health-row">
+              <span class="health-label">学生总数</span>
+              <span class="health-value">{{ health.studentCount }}</span>
+            </div>
+            <div class="health-row">
+              <span class="health-label">缺关联ID</span>
+              <span class="health-value" :class="{ 'is-warn': health.missingIdTotal > 0 }">{{ health.missingIdTotal }}</span>
+            </div>
+            <div class="health-row">
+              <span class="health-label">无主记录</span>
+              <span class="health-value" :class="{ 'is-warn': health.orphanTotal > 0 }">{{ health.orphanTotal }}</span>
+            </div>
+            <div class="health-row">
+              <span class="health-label">同名学生</span>
+              <span class="health-value" :class="{ 'is-warn': health.ambiguousNames.length > 0 }">{{ health.ambiguousNames.length }}</span>
+            </div>
+          </div>
+          <div class="data-actions" style="margin-top: 12px">
+            <el-button @click="refreshHealth"><el-icon><Refresh /></el-icon> 重新体检</el-button>
+            <el-button type="primary" :disabled="!health || health.missingIdTotal === 0" @click="backfillIds">
+              <el-icon><Link /></el-icon> 回填关联ID
+            </el-button>
+            <el-button type="danger" :disabled="!health || health.orphanTotal === 0" @click="cleanupOrphans">
+              <el-icon><Delete /></el-icon> 清理无主记录
+            </el-button>
+          </div>
+          <p class="demo-desc" style="margin-top: 8px">回填会按姓名精确匹配补全 studentId（同名不猜）；无主记录指找不到对应学生的记录，可一键清理。</p>
+        </el-card>
+
         <!-- 演示数据 -->
         <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
           <template #header><span class="card-title">🎭 演示数据</span></template>
           <p class="demo-desc">生成逼真的示例数据，方便体验所有功能。生成前会清空现有数据。</p>
           <div class="data-actions">
-            <el-button @click="generateDemo(15)">
-              <el-icon><MagicStick /></el-icon> 生成少量（15人）
+            <el-button @click="generateDemo(30)">
+              <el-icon><MagicStick /></el-icon> 生成少量（30人）
             </el-button>
-            <el-button type="primary" @click="generateDemo(30)">
-              <el-icon><MagicStick /></el-icon> 生成标准（30人）
+            <el-button type="primary" @click="generateDemo(60)">
+              <el-icon><MagicStick /></el-icon> 生成标准（60人）
             </el-button>
-            <el-button @click="generateDemo(60)">
-              <el-icon><MagicStick /></el-icon> 生成大量（60人）
+            <el-button @click="generateDemo(240)">
+              <el-icon><MagicStick /></el-icon> 生成大量（240人）
             </el-button>
           </div>
         </el-card>
@@ -113,8 +162,10 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, readMirror } from '../utils/theme'
 import { isElectron, getAppVersion } from '../utils/ebridge'
 import { generateDemoData } from '../utils/demo'
+import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
 import { generateTemplate } from '../utils/importer'
 import { exportBackupFlow, importBackupFlow } from '../utils/backupFlow'
+import { auditStudentRelations, backfillStudentIds } from '../utils/studentDataHealth'
 import { APP_VERSION } from '../utils/version'
 
 const store = useAppStore()
@@ -124,11 +175,59 @@ const isElectronMode = isElectron()
 // 深浅偏好与顶栏图标共用 utils/theme.js 的同一份 localStorage，两边天然同步
 const themePref = ref(readMirror())
 
+// 数据健康体检结果
+const health = ref(null)
+
+function refreshHealth() {
+  health.value = auditStudentRelations(store)
+}
+
+function backfillIds() {
+  const r = backfillStudentIds(store)
+  ElMessage.success(`已回填 ${r.fixed} 条关联ID（跳过同名 ${r.ambiguousSkipped}、无姓名 ${r.noName}）`)
+  refreshHealth()
+}
+
+async function cleanupOrphans() {
+  const orphans = health.value?.orphans || []
+  if (!orphans.length) return
+  try {
+    await ElMessageBox.confirm(
+      `将删除 ${orphans.length} 条无主记录（它们已找不到对应学生）。确定继续吗？`,
+      '清理无主记录',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+    const touched = new Set()
+    for (const o of orphans) {
+      const list = store[o.collection]
+      if (!Array.isArray(list)) continue
+      const idx = list.findIndex(r => r.id === o.id)
+      if (idx >= 0) { list.splice(idx, 1); touched.add(o.collection) }
+    }
+    for (const k of touched) store.markDirty(k)
+    ElMessage.success(`已删除 ${orphans.length} 条无主记录`)
+    refreshHealth()
+  } catch (_) {}
+}
+
+// 学年学期选项：以当前年份为中心生成最近 5 个学年 × 秋/春两个学期
+const semesterOptions = (() => {
+  const year = new Date().getFullYear()
+  const list = []
+  for (let y = year - 2; y <= year + 2; y++) {
+    list.push(`${y}-${y + 1}学年秋季学期`)
+    list.push(`${y}-${y + 1}学年春季学期`)
+  }
+  return list
+})()
+
 const settingsForm = reactive({
   department: '',
   grade: '',
   classes: '',
-  counselor: ''
+  counselor: '',
+  semesterLabel: '',
+  semesterStart: ''
 })
 
 onMounted(async () => {
@@ -138,10 +237,13 @@ onMounted(async () => {
       department: saved.department || '',
       grade: saved.grade || '',
       classes: saved.classes || '',
-      counselor: saved.counselor || ''
+      counselor: saved.counselor || '',
+      semesterLabel: saved.semesterLabel || '',
+      semesterStart: saved.semesterStart || ''
     })
   }
   appVersion.value = await getAppVersion()
+  refreshHealth()
 })
 
 function saveSettings() {
@@ -231,6 +333,13 @@ function downloadTemplate() {
 
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .data-info { font-size: 13px; color: var(--text-3); }
+
+/* 数据健康 */
+.health-summary { display: flex; flex-direction: column; gap: 6px; }
+.health-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line-2, #f0f0f0); }
+.health-label { font-size: 13px; color: var(--text-3); }
+.health-value { font-size: 15px; font-weight: 600; color: var(--text-1); }
+.health-value.is-warn { color: var(--warn-ink, #8a5d0a); }
 .demo-desc { font-size: 13px; color: var(--text-3); margin: 0 0 12px; }
 
 .app-info { display: flex; flex-direction: column; gap: 8px; }

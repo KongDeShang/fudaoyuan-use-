@@ -3,40 +3,73 @@
     <div class="page-header">
       <h2 class="page-title">校外住宿</h2>
       <div class="header-actions">
+        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+        </el-select>
         <el-select v-model="filterStatus" placeholder="状态" clearable size="small" style="width: 120px">
-          <el-option label="申请中" value="申请中" />
-          <el-option label="已批准" value="已批准" />
-          <el-option label="已取消" value="已取消" />
+          <el-option label="住宿中" value="住宿中" />
+          <el-option label="已返回宿舍" value="已返回" />
         </el-select>
         <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增申请
+          <el-icon><Plus /></el-icon> 新增记录
         </el-button>
       </div>
     </div>
 
     <el-card shadow="hover">
       <div v-if="filteredRecords.length" class="stay-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="stay-item">
-          <AvatarChip :name="record.studentName" size="small" />
+        <div v-for="record in filteredRecords" :key="record.id" class="stay-item" @click="openDetail(record)">
+          <AvatarChip :name="record.studentName" :gender="genderOf(record.studentName)" size="small" />
           <div class="stay-item__info">
-            <div class="stay-item__name">{{ record.studentName }}</div>
             <div class="stay-item__address">住址：{{ record.address }}</div>
-            <div class="stay-item__contact">紧急联系人：{{ record.emergencyContact }} {{ record.emergencyPhone }}</div>
+            <div class="stay-item__range">{{ record.startDate }} ~ {{ record.endDate || '至今' }}</div>
           </div>
-          <StatusBadge :label="record.status" :variant="record.status === '已批准' ? 'success' : record.status === '申请中' ? 'warning' : 'default'" />
-          <div class="stay-item__date">{{ record.startDate }}</div>
-          <div class="stay-item__actions">
+          <StatusBadge :label="stayStatusLabel(record)" :variant="stayStatusVariant(record)" />
+          <div class="stay-item__actions" @click.stop>
             <el-button link size="small" @click="openEdit(record)">编辑</el-button>
             <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="House" title="暂无校外住宿申请" description="点击上方按钮新增申请">
-        <template #action><el-button type="primary" @click="openAdd">新增申请</el-button></template>
+      <EmptyState v-else icon="House" title="暂无校外住宿记录" description="点击上方按钮新增记录">
+        <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
       </EmptyState>
     </el-card>
 
-    <EditorModal ref="editorRef" :title="editingId ? '编辑申请' : '新增申请'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
+    <!-- 详情抽屉：该学生的校外住宿时间线（外出 → 返回 → 再外出） -->
+    <el-drawer v-model="detailOpen" title="校外住宿记录" size="520px">
+      <template v-if="detailSegments.length">
+        <div class="stay-detail__head">
+          <AvatarChip :name="detailName" :gender="genderOf(detailName)" size="large" :show-info="false" />
+          <div class="stay-detail__ident">
+            <div class="stay-detail__name">{{ detailName }}</div>
+            <div class="stay-detail__meta">{{ [classOf(detailName), genderOf(detailName)].filter(Boolean).join(' · ') }}</div>
+          </div>
+        </div>
+        <div class="stay-timeline">
+          <div v-for="(seg, i) in detailSegments" :key="seg.id" class="stay-tl-item">
+            <div class="stay-tl-item__rail">
+              <span class="stay-tl-item__dot" :class="{ 'is-live': stayStatusLabel(seg) === '住宿中' }"></span>
+              <span v-if="i < detailSegments.length - 1" class="stay-tl-item__line"></span>
+            </div>
+            <div class="stay-tl-item__body">
+              <div class="stay-tl-item__head">
+                <span class="stay-tl-item__range">{{ seg.startDate }} ~ {{ seg.endDate || '至今' }}</span>
+                <StatusBadge :label="stayStatusLabel(seg)" :variant="stayStatusVariant(seg)" />
+              </div>
+              <div class="stay-tl-item__row">住址：{{ seg.address }}</div>
+              <div v-if="seg.reason" class="stay-tl-item__row">原因：{{ seg.reason }}</div>
+              <div v-if="seg.emergencyContact" class="stay-tl-item__row">紧急联系人：{{ seg.emergencyContact }} <template v-if="seg.emergencyPhone">{{ seg.emergencyPhone }}</template></div>
+              <div v-if="seg.notes" class="stay-tl-item__row">备注：{{ seg.notes }}</div>
+            </div>
+          </div>
+        </div>
+        <p v-if="detailSegments.length > 1" class="stay-detail__hint">共 {{ detailSegments.length }} 段校外住宿记录，按时间先后排列。</p>
+      </template>
+      <EmptyState v-else icon="House" title="暂无记录" description="该学生没有校外住宿记录" />
+    </el-drawer>
+
+    <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
 </template>
 
@@ -50,48 +83,97 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
+function genderOf(name) { return store.studentByName(name)?.gender || '' }
 const filterStatus = ref('')
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'stay',
   idPrefix: 'stay',
   touch: true,
-  messages: { added: '申请已添加', updated: '申请已更新' },
-  confirmText: () => '确定删除此申请吗？',
+  messages: { added: '记录已添加', updated: '记录已更新' },
+  confirmText: () => '确定删除这段住宿记录吗？',
   defaults: {
-    studentName: '', address: '', emergencyContact: '', emergencyPhone: '', startDate: '', endDate: '', reason: '', status: '申请中', notes: ''
+    studentName: '', address: '', emergencyContact: '', emergencyPhone: '', startDate: '', endDate: '', reason: '', notes: ''
   }
 })
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'address', label: '校外住址', type: 'input', placeholder: '详细住址' },
+  { key: 'startDate', label: '开始住宿日期', type: 'date' },
+  { key: 'endDate', label: '返回宿舍日期（住宿中可留空）', type: 'date' },
   { key: 'emergencyContact', label: '紧急联系人', type: 'input', placeholder: '联系人姓名' },
   { key: 'emergencyPhone', label: '联系电话', type: 'input', placeholder: '联系人电话' },
-  { key: 'startDate', label: '开始日期', type: 'date' },
-  { key: 'endDate', label: '结束日期', type: 'date' },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2 },
-  { key: 'status', label: '状态', type: 'select', options: ['申请中', '已批准', '已取消'] },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
+// 状态由日期推导：有返回日期（且已到）→ 已返回；否则住宿中。
+// 旧版本审批式的「已取消」记录已废弃：校外住宿是记录制，不存在申请取消，
+// 这类残留记录直接过滤（视为从未发生的住宿段，不展示）。
+function todayStr() {
+  const d = new Date()
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+function stayStatusLabel(r) {
+  if (r.endDate && r.endDate <= todayStr()) return '已返回'
+  return '住宿中'
+}
+function stayStatusVariant(r) {
+  return stayStatusLabel(r) === '住宿中' ? 'warning' : 'success'
+}
+
 const filteredRecords = computed(() => {
-  let list = [...store.stay]
-  if (filterStatus.value) list = list.filter(r => r.status === filterStatus.value)
+  let list = store.stay.filter(r => r.status !== '已取消')
+  if (filterStatus.value) list = list.filter(r => stayStatusLabel(r) === filterStatus.value)
+  if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
   return list.sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)))
 })
 
+// 详情时间线：按学生聚合全部住宿段，按开始日期正序（外出 → 返回 → 再外出）
+const detailOpen = ref(false)
+const detailName = ref('')
+const detailSegments = computed(() => {
+  if (!detailName.value) return []
+  return store.stay
+    .filter(r => r.studentName === detailName.value && r.status !== '已取消')
+    .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)))
+})
+function openDetail(record) {
+  detailName.value = record.studentName
+  detailOpen.value = true
+}
 </script>
 
 <style scoped>
 .stay-view { max-width: 1200px; margin: 0 auto; }
 .stay-list { display: flex; flex-direction: column; gap: 8px; }
-.stay-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--r-sm, 8px); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
+.stay-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--r-sm, 8px); cursor: pointer; transition: background var(--dur-fast), box-shadow var(--dur-fast); }
 .stay-item:hover { background: var(--card-2, #fafafa); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
 .stay-item__info { flex: 1; min-width: 0; }
-.stay-item__name { font-size: 15px; font-weight: 600; color: var(--text-1); }
-.stay-item__address { font-size: 13px; color: var(--text-2); margin-top: 2px; }
-.stay-item__contact { font-size: 12px; color: var(--text-3); }
-.stay-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
+.stay-item__address { font-size: 13px; color: var(--text-2); }
+.stay-item__range { font-size: 12px; color: var(--text-mute); margin-top: 2px; }
 .stay-item__actions { display: flex; gap: 4px; }
+
+/* 详情时间线 */
+.stay-detail__head { display: flex; align-items: center; gap: 12px; padding: 4px 0 16px; border-bottom: 1px solid var(--line-2); margin-bottom: 18px; }
+.stay-detail__name { font-size: 17px; font-weight: 600; color: var(--text-1); }
+.stay-detail__meta { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+.stay-timeline { display: flex; flex-direction: column; }
+.stay-tl-item { display: flex; gap: 12px; }
+.stay-tl-item__rail { display: flex; flex-direction: column; align-items: center; width: 14px; flex-shrink: 0; }
+.stay-tl-item__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line-3, #c9cdd4); margin-top: 6px; flex-shrink: 0; }
+.stay-tl-item__dot.is-live { background: #faad14; box-shadow: 0 0 0 3px rgba(250, 173, 20, .18); }
+.stay-tl-item__line { flex: 1; width: 2px; background: var(--line-2); min-height: 18px; margin-top: 4px; }
+.stay-tl-item__body { flex: 1; padding-bottom: 18px; min-width: 0; }
+.stay-tl-item__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stay-tl-item__range { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.stay-tl-item__row { font-size: 13px; color: var(--text-2); margin-top: 4px; line-height: 1.5; }
+.stay-detail__hint { font-size: 12px; color: var(--text-3); margin-top: 8px; }
 </style>

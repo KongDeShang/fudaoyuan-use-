@@ -75,7 +75,7 @@ const dataStats = computed(() => ({
   '毕业生就业': store.graduate.length,
   '政策智库': store.policy.length,
   '工作素材': store.material.length,
-  '工作节点': store.node.length,
+  '日程表': store.node.length,
   '学习助手': store.learning.length,
   '操作日志': store.logs.length
 }))

@@ -26,6 +26,8 @@ import { uid, today } from './dates'
  * @param {Function} [options.mapCreate] (draft) => 记录；默认补 id 与 createdAt
  * @param {Function} [options.confirmText] (record) => 删除确认文案
  * @param {object} [options.confirmOptions] 追加给 ElMessageBox.confirm 的选项
+ * @param {Function} [options.onAfterUpdate] (record, prev) => 更新落库后回调（用于改名级联等）
+ * @param {Function} [options.onAfterDelete] (record) => 删除落库后回调（用于关联记录级联等）
  */
 export function useCrud(store, {
   collection,
@@ -36,7 +38,9 @@ export function useCrud(store, {
   pick,
   mapCreate,
   confirmText,
-  confirmOptions = {}
+  confirmOptions = {},
+  onAfterUpdate,
+  onAfterDelete
 }) {
   const editorRef = ref(null)
   const editingId = ref(null)
@@ -71,8 +75,11 @@ export function useCrud(store, {
     if (editingId.value) {
       const idx = list().findIndex(r => r.id === editingId.value)
       if (idx >= 0) {
+        const record = store[collection][idx]
+        const prev = { ...record }
         const patch = touch ? { ...data, updatedAt: new Date().toISOString() } : data
-        Object.assign(store[collection][idx], patch)
+        Object.assign(record, patch)
+        onAfterUpdate?.(record, prev)
       }
       ElMessage.success(messages.updated || '已更新')
     } else {
@@ -93,6 +100,7 @@ export function useCrud(store, {
       if (idx >= 0) {
         store[collection].splice(idx, 1)
         store.markDirty(collection)
+        onAfterDelete?.(record)
         ElMessage.success(messages.deleted || '已删除')
       }
     } catch (_) {

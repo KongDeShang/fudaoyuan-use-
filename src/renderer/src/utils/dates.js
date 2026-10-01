@@ -115,6 +115,22 @@ export function daysBetween(date1, date2) {
 }
 
 /**
+ * 计算某日期在本学期中的周次（开学日期起，周一为一周开始）。
+ * @param {string} dateStr YYYY-MM-DD
+ * @param {string} [startStr] 开学日期 YYYY-MM-DD；未设置返回 null
+ * @returns {number|null}
+ */
+export function weekOfDate(dateStr, startStr) {
+  if (!startStr) return null
+  const start = new Date(`${startStr}T00:00:00`)
+  const d = new Date(`${dateStr}T00:00:00`)
+  if (isNaN(start.getTime()) || isNaN(d.getTime())) return null
+  const days = Math.round((d.getTime() - start.getTime()) / 86400000)
+  if (days < 0) return null
+  return Math.floor(days / 7) + 1
+}
+
+/**
  * 判断是否逾期
  */
 export function isOverdue(date) {

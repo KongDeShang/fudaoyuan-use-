@@ -22,6 +22,22 @@
       </div>
     </div>
 
+    <!-- 首次使用引导：还没有学生档案时的上手入口 -->
+    <div v-if="store.students.length === 0" class="onboard-banner">
+      <div class="onboard-text">
+        <div class="onboard-title">还没有学生档案，从一个开始 👋</div>
+        <div class="onboard-desc">可以手动添加学生，或一键生成演示数据，先把全部功能跑一遍。</div>
+      </div>
+      <div class="onboard-actions">
+        <el-button type="primary" @click="generateDemo">
+          <el-icon><MagicStick /></el-icon> 一键填充演示数据
+        </el-button>
+        <el-button @click="$router.push('/students')">
+          <el-icon><Plus /></el-icon> 去添加学生
+        </el-button>
+      </div>
+    </div>
+
     <!-- 今日待办 + 预警提醒 -->
     <el-row :gutter="16" class="top-row">
       <el-col :span="16">
@@ -227,7 +243,7 @@
         <div v-for="talk in recentTalks" :key="talk.id" class="talk-item">
           <AvatarChip :name="talk.studentName" size="small" :show-info="false" />
           <div class="talk-info">
-            <div class="talk-student">{{ talk.studentName }}</div>
+            <div class="talk-student">{{ store.studentLabel(talk.studentName) }}</div>
             <div class="talk-topic">{{ talk.topic || '未填写主题' }}</div>
           </div>
           <StatusBadge :label="talk.way || '面谈'" variant="default" size="small" />
@@ -246,7 +262,9 @@
  * 环形图的 echarts 生命周期在 components/home/StudentDonut.vue。
  */
 import { onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
+import { generateDemoData } from '../utils/demo'
 import StatCards from '../components/data-display/StatCards.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -256,6 +274,18 @@ import StudentDonut from '../components/home/StudentDonut.vue'
 import { useDashboard } from '../utils/useDashboard'
 
 const store = useAppStore()
+
+async function generateDemo() {
+  try {
+    await ElMessageBox.confirm(
+      '将清空现有数据并生成 60 名学生的演示数据，确定继续吗？',
+      '生成演示数据',
+      { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
+    )
+    const result = generateDemoData(store, { studentCount: 60 })
+    ElMessage.success(`已生成 ${result.students} 名学生、${result.scores} 条成绩`)
+  } catch (_) {}
+}
 
 const {
   greeting,
@@ -329,6 +359,19 @@ onMounted(() => store.initStore())
   display: flex;
   gap: 24px;
 }
+
+/* 首次使用引导 */
+.onboard-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 20px; margin-bottom: 16px;
+  background: linear-gradient(135deg, var(--accent-soft, rgba(107,138,255,0.12)), rgba(34,211,238,0.08));
+  border: 1px solid var(--accent-soft-border, rgba(107,138,255,0.35));
+  border-radius: var(--r-sm, 10px);
+}
+.onboard-title { font-size: 15px; font-weight: 600; color: var(--text-1); }
+.onboard-desc { font-size: 13px; color: var(--text-3); margin-top: 4px; }
+.onboard-actions { display: flex; gap: 8px; }
 
 .welcome-stat {
   text-align: center;

@@ -21,6 +21,15 @@
       </el-main>
     </el-container>
   </el-container>
+
+  <!-- 全局命令面板（Ctrl+K）：导航 + 学生检索，学生结果在这里打开全息档案 -->
+  <CommandPalette @open-student="openStudentProfile" />
+  <!-- 全局全息档案抽屉：命令面板、各栏目跳转共用同一入口 -->
+  <StudentProfileDrawer
+    v-model="globalProfileVisible"
+    :student-id="globalProfileStudentId"
+    @edit="onGlobalEdit"
+  />
 </template>
 
 <script setup>
@@ -31,16 +40,34 @@
  * 侧边栏和顶栏各自的界面与状态在 components/layout/ 下；外壳样式在
  * styles/layout.css。这里保持薄，是为了让"应用级副作用"一眼可数。
  */
-import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, watch, nextTick, onMounted, onBeforeUnmount, provide } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/appStore'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
+import CommandPalette from './components/CommandPalette.vue'
+import StudentProfileDrawer from './components/student/StudentProfileDrawer.vue'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
 
 const store = useAppStore()
 const route = useRoute()
+const router = useRouter()
+
+// 全局全息档案抽屉：命令面板 / 各栏目都可打开，provider 让任意组件一键调用
+const globalProfileVisible = ref(false)
+const globalProfileStudentId = ref('')
+function openStudentProfile(id) {
+  globalProfileStudentId.value = id
+  globalProfileVisible.value = true
+}
+provide('openStudentProfile', openStudentProfile)
+
+function onGlobalEdit(student) {
+  // 编辑资料回到学生档案页操作
+  globalProfileVisible.value = false
+  router.push({ path: '/students', query: student ? { edit: student.id } : {} })
+}
 
 // keep-alive 白名单（按 <script setup> 里 defineOptions 的组件名匹配）
 const KEEP_ALIVE_VIEWS = ['Students']

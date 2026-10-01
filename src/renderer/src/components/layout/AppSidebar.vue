@@ -2,7 +2,7 @@
   <el-aside :width="sidebarCollapsed ? '68px' : '240px'" class="app-aside" :class="{ collapsed: sidebarCollapsed }">
     <!-- Logo -->
     <div class="logo" @click="router.push('/home')">
-      <div class="logo-mark" :class="{ 'logo-mark--pulse': logoPulse }">📚</div>
+      <div class="logo-mark">📚</div>
       <transition name="slide-fade">
         <div v-show="!sidebarCollapsed" class="logo-text-wrap">
           <div class="logo-text">教育工作台</div>
@@ -21,7 +21,7 @@
 
     <!-- 分组导航 -->
     <nav class="nav-groups">
-      <template v-for="(group, gi) in visibleGroups" :key="group.name">
+      <template v-for="(group) in visibleGroups" :key="group.name">
         <!-- 分组标题（可折叠） -->
         <div
           v-show="!sidebarCollapsed"
@@ -36,14 +36,12 @@
         <TransitionExpand>
           <div v-show="!collapsedGroups.has(group.name)" class="nav-group-items">
             <div
-              v-for="(item, ii) in group.items"
+              v-for="(item) in group.items"
               :key="item.path"
               class="nav-item"
               :class="{
-                active: route.path === item.path,
-                'nav-item--entering': true
+                active: route.path === item.path
               }"
-              :style="{ '--delay': `${Math.min((gi * 4 + ii) * 30, 300)}ms` }"
               :title="sidebarCollapsed ? item.label : ''"
               @click="router.push(item.path)"
               @mouseenter="hoveredItem = item.path"
@@ -110,14 +108,10 @@ const sidebarCollapsed = ref(false)
 const navQuery = ref('')
 const collapsedGroups = ref(new Set())
 const hoveredItem = ref('')
-const logoPulse = ref(false)
 const appVersion = ref(APP_VERSION)
 
 onMounted(async () => {
   appVersion.value = await getAppVersion()
-  // 冷启动时让 📚 弹一下，一次性的入场提示
-  logoPulse.value = true
-  setTimeout(() => { logoPulse.value = false }, 1200)
 })
 
 const allGroups = computed(() => getMenus())

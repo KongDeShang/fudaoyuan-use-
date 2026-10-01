@@ -12,13 +12,14 @@
     </div>
     <div v-if="showInfo" class="avatar-chip__info">
       <div class="avatar-chip__name">{{ name }}</div>
-      <div v-if="sub" class="avatar-chip__sub">{{ sub }}</div>
+      <div v-if="subText" class="avatar-chip__sub">{{ subText }}</div>
     </div>
   </div>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useAppStore } from '../../stores/appStore'
 
 const props = defineProps({
   name: { type: String, required: true },
@@ -29,6 +30,18 @@ const props = defineProps({
   // 有照片就显示照片，没有才回落到姓名首字。不传的调用方（全仓绝大多数）
   // 行为完全不变。
   photo: { type: String, default: '' }
+})
+
+const store = useAppStore()
+
+// 按姓名自动匹配学生档案：头像性别配色与副标题（班级 · 性别）自动带上
+const student = computed(() => store.studentByName(props.name))
+const effGender = computed(() => props.gender || student.value?.gender || '')
+const subText = computed(() => {
+  if (props.sub) return props.sub
+  const s = student.value
+  if (!s) return ''
+  return [s.class, s.gender].filter(Boolean).join(' · ')
 })
 
 const initials = computed(() => {
@@ -48,14 +61,14 @@ watch(() => props.photo, () => { photoBroken.value = false })
 const showPhoto = computed(() => !!props.photo && !photoBroken.value)
 
 const genderClass = computed(() => {
-  if (props.gender === '男') return 'avatar-chip--male'
-  if (props.gender === '女') return 'avatar-chip--female'
+  if (effGender.value === '男') return 'avatar-chip--male'
+  if (effGender.value === '女') return 'avatar-chip--female'
   return ''
 })
 
 const avatarBg = computed(() => {
-  if (props.gender === '男') return 'linear-gradient(135deg, #6B8AFF, #8BA3FF)'
-  if (props.gender === '女') return 'linear-gradient(135deg, #F87171, #FCA5A5)'
+  if (effGender.value === '男') return 'linear-gradient(135deg, #6B8AFF, #8BA3FF)'
+  if (effGender.value === '女') return 'linear-gradient(135deg, #F87171, #FCA5A5)'
   return 'var(--accent-soft, rgba(107,138,255,0.15))'
 })
 </script>

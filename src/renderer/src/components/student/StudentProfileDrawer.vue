@@ -1,9 +1,12 @@
 <template>
   <el-drawer
+    ref="drawerRef"
     :model-value="modelValue"
     size="72%"
     direction="rtl"
     :with-header="false"
+    :modal="false"
+    modal-class="profile-drawer-modal"
     class="profile-drawer"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -40,6 +43,19 @@
         </div>
 
         <div class="profile__actions">
+          <el-dropdown trigger="click" @command="onExportCommand">
+            <el-button size="small">
+              <el-icon><Download /></el-icon> 导出档案
+              <el-icon><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="md">导出 Markdown</el-dropdown-item>
+                <el-dropdown-item command="json">导出 JSON</el-dropdown-item>
+                <el-dropdown-item command="all">导出全部（MD + JSON）</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
           <el-button size="small" @click="$emit('edit', student)">编辑资料</el-button>
           <el-button size="small" text @click="$emit('update:modelValue', false)">关闭</el-button>
         </div>
@@ -127,33 +143,109 @@
           </el-descriptions>
           <EmptyState v-else icon="Phone" title="暂无联系方式" />
 
+          <template v-if="profile.family.members.length">
+            <h3 class="section-title">家庭情况</h3>
+            <div class="profile__family">
+              <p v-if="profile.family.count" class="profile__family-count">
+                家庭共 {{ profile.family.count }} 人（含本人）
+              </p>
+              <div v-for="(m, i) in profile.family.members" :key="i" class="profile__family-member">
+                <span class="profile__family-role">{{ m.role }}</span>
+                <span class="profile__family-name">{{ m.name || '未登记' }}</span>
+                <span v-if="m.phone" class="profile__family-cell">{{ m.phone }}</span>
+                <span v-if="m.health" class="profile__family-cell">
+                  <em class="profile__family-tag">身体</em>{{ m.health }}
+                </span>
+                <span v-if="m.job" class="profile__family-cell">
+                  <em class="profile__family-tag">工作</em>{{ m.job }}
+                </span>
+                <span v-if="m.note && m.note !== '无'" class="profile__family-cell profile__family-note">
+                  <em class="profile__family-tag">备注</em>{{ m.note }}
+                </span>
+              </div>
+            </div>
+          </template>
+          <EmptyState
+            v-else-if="student.id"
+            icon="HomeFilled"
+            title="暂无家庭信息"
+            description="可在「编辑资料 → 家庭情况」补充家庭成员"
+          />
+
+          <template v-if="student.class">
+            <h3 class="section-title">班级职务</h3>
+            <div v-if="currentPositions.length" class="profile__positions">
+              <span
+                v-for="p in currentPositions"
+                :key="p.id"
+                class="profile__position-tag"
+                :title="`${p.org || student.class} · ${p.startDate || ''}`"
+              >{{ p.position }}</span>
+            </div>
+            <p v-else class="profile__empty-hint">暂无任职记录，可到「党团与关怀 → 班团组织」登记班干部</p>
+          </template>
+
+          <template v-if="student.class">
+            <h3 class="section-title">个人课表</h3>
+            <p v-if="semesterInfo.label" class="mini-schedule__meta">
+              {{ semesterInfo.label }}<template v-if="semesterInfo.week"> · 第 {{ semesterInfo.week }} 周</template><template v-if="semesterInfo.range">（{{ semesterInfo.range }}）</template>
+            </p>
+            <div v-if="classSchedule.length" class="mini-schedule">
+              <div class="mini-schedule__row mini-schedule__row--head">
+                <span class="mini-schedule__cell">节次</span>
+                <span v-for="d in MINI_DAYS" :key="d.value" class="mini-schedule__cell">{{ d.label }}</span>
+              </div>
+              <div v-for="p in MINI_PERIODS" :key="p" class="mini-schedule__row">
+                <span class="mini-schedule__cell mini-schedule__cell--period">{{ p }}</span>
+                <span
+                  v-for="d in MINI_DAYS"
+                  :key="`${p}-${d.value}`"
+                  class="mini-schedule__cell mini-schedule__cell--slot"
+                  :class="{ 'is-occupied': miniLesson(d.value, p) }"
+                  :title="miniLessonTitle(d.value, p)"
+                >
+                  <span v-if="miniLesson(d.value, p)" class="mini-schedule__course">{{ miniLesson(d.value, p).course }}</span>
+                </span>
+              </div>
+            </div>
+            <p v-else class="profile__empty-hint">
+              暂无课表，可到「学业与资助 → 课表管理」为{{ student.class }}排课，这里会自动同步。
+            </p>
+          </template>
+
           <template v-if="student.notes">
             <h3 class="section-title">备注</h3>
             <p class="profile__notes">{{ student.notes }}</p>
           </template>
         </el-tab-pane>
 
-        <!-- 成绩 -->
+        <!-- 成绩：学业成绩 + 综测成绩 -->
         <el-tab-pane label="成绩" name="scores">
-          <div class="stat-grid">
-            <div class="stat-grid__item">
-              <div class="stat-grid__value">{{ avgScoreText }}</div>
-              <div class="stat-grid__label">平均分</div>
-            </div>
-            <div class="stat-grid__item">
-              <div class="stat-grid__value">{{ profile.academics.summary.passRate }}%</div>
-              <div class="stat-grid__label">及格率</div>
-            </div>
-            <div class="stat-grid__item">
-              <div class="stat-grid__value">{{ profile.academics.summary.excellentRate }}%</div>
-              <div class="stat-grid__label">优秀率</div>
-            </div>
-            <div class="stat-grid__item">
-              <div class="stat-grid__value" :class="{ 'is-danger': profile.academics.summary.failingCount > 0 }">
-                {{ profile.academics.summary.failingCount }}
+          <!-- 学业成绩 -->
+          <div class="scores-head">
+            <div class="stat-grid">
+              <div class="stat-grid__item">
+                <div class="stat-grid__value">{{ avgScoreText }}</div>
+                <div class="stat-grid__label">平均分</div>
               </div>
-              <div class="stat-grid__label">不及格</div>
+              <div class="stat-grid__item">
+                <div class="stat-grid__value">{{ profile.academics.summary.passRate }}%</div>
+                <div class="stat-grid__label">及格率</div>
+              </div>
+              <div class="stat-grid__item">
+                <div class="stat-grid__value">{{ profile.academics.summary.excellentRate }}%</div>
+                <div class="stat-grid__label">优秀率</div>
+              </div>
+              <div class="stat-grid__item">
+                <div class="stat-grid__value" :class="{ 'is-danger': profile.academics.summary.failingCount > 0 }">
+                  {{ profile.academics.summary.failingCount }}
+                </div>
+                <div class="stat-grid__label">不及格</div>
+              </div>
             </div>
+            <el-button size="small" type="primary" plain @click="openAddRecord({ key: 'scores' })">
+              <el-icon><Plus /></el-icon> 新增学业成绩
+            </el-button>
           </div>
 
           <div v-if="profile.academics.scores.length" class="score-list">
@@ -162,15 +254,51 @@
               <span class="score-row__exam">{{ s.examName || '' }}</span>
               <span class="score-row__date">{{ s.date || '' }}</span>
               <span class="score-row__value" :class="scoreClass(s)">{{ scoreText(s) }}</span>
+              <span class="score-row__actions">
+                <el-button link size="small" @click="openEditRecord({ key: 'scores' }, s)">编辑</el-button>
+                <el-button link size="small" type="danger" @click="deleteRecord({ key: 'scores' }, s)">删除</el-button>
+              </span>
             </div>
           </div>
-          <EmptyState v-else icon="DataLine" title="暂无成绩记录" />
+          <EmptyState v-else icon="DataLine" title="暂无学业成绩" />
 
           <div v-if="profile.academics.classRank || profile.academics.credits" class="academic-extra">
             <span v-if="profile.academics.classRank">班级排名：{{ profile.academics.classRank }}</span>
             <span v-if="profile.academics.credits">已修学分：{{ profile.academics.credits }}</span>
             <span v-if="profile.academics.academicScore">学业成绩：{{ profile.academics.academicScore }}</span>
           </div>
+
+          <!-- 综测成绩 -->
+          <div class="scores-head scores-head--sub">
+            <h3 class="section-title">
+              综测成绩
+              <span class="section-title__count">{{ zongceCount }}</span>
+            </h3>
+            <el-button size="small" type="primary" plain @click="openAddRecord({ key: 'zongce' })">
+              <el-icon><Plus /></el-icon> 新增综测成绩
+            </el-button>
+          </div>
+
+          <div v-if="profile.academics.zongce.length" class="zongce-list">
+            <div v-for="z in profile.academics.zongce" :key="z.id || z.term" class="zongce-row">
+              <div class="zongce-row__main">
+                <span class="zongce-row__term">{{ z.term || '（未填学期）' }}</span>
+                <span class="zongce-row__total">{{ z.total ?? '-' }}<em>分</em></span>
+                <el-tag v-if="z.grade" size="small" :type="zongceGradeType(z.grade)" effect="plain">{{ z.grade }}</el-tag>
+                <span v-if="z.rank" class="zongce-row__rank">班级第 {{ z.rank }} 名</span>
+                <span class="zongce-row__actions">
+                  <el-button link size="small" @click="openEditRecord({ key: 'zongce' }, z)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click="deleteRecord({ key: 'zongce' }, z)">删除</el-button>
+                </span>
+              </div>
+              <div v-if="zongceFields(z).length" class="zongce-row__dims">
+                <span v-for="d in zongceFields(z)" :key="d.label" class="zongce-row__dim">
+                  {{ d.label }} {{ d.value }}
+                </span>
+              </div>
+            </div>
+          </div>
+          <EmptyState v-else icon="DataLine" title="暂无综测成绩" />
         </el-tab-pane>
 
         <!-- 其余页签共用一套记录渲染，由 RECORD_SECTIONS 驱动 -->
@@ -181,10 +309,21 @@
           :name="tab.name"
         >
           <template v-for="section in sectionsOfTab(tab.name)" :key="section.key">
-            <h3 class="section-title">
-              {{ section.label }}
-              <span class="section-title__count">{{ profile.counts[section.key] || 0 }}</span>
-            </h3>
+            <div class="section-head">
+              <h3 class="section-title">
+                {{ section.label }}
+                <span class="section-title__count">{{ profile.counts[section.key] || 0 }}</span>
+              </h3>
+              <el-button
+                v-if="getRecordEditor(section.key)"
+                size="small"
+                type="primary"
+                plain
+                @click="openAddRecord(section)"
+              >
+                <el-icon><Plus /></el-icon> 新增
+              </el-button>
+            </div>
 
             <div v-if="recordsOf(section).length" class="rec-list">
               <div v-for="(record, i) in recordsOf(section)" :key="record.id || i" class="rec">
@@ -197,6 +336,10 @@
                     :variant="tagOf(section, record).variant"
                     size="small"
                   />
+                  <span v-if="getRecordEditor(section.key)" class="rec__actions">
+                    <el-button link size="small" @click="openEditRecord(section, record)">编辑</el-button>
+                    <el-button link size="small" type="danger" @click="deleteRecord(section, record)">删除</el-button>
+                  </span>
                 </div>
                 <div v-if="visibleFields(section, record).length" class="rec__fields">
                   <div v-for="field in visibleFields(section, record)" :key="field.label" class="rec__field">
@@ -210,6 +353,16 @@
           </template>
         </el-tab-pane>
       </el-tabs>
+
+      <!-- 档案内直接维护记录：复用统一弹窗 -->
+      <EditorModal
+        ref="editorRef"
+        :title="editTitle"
+        :fields="editState.schema?.fields || []"
+        :model-value="editState.data"
+        width="600px"
+        @submit="submitRecord"
+      />
     </div>
   </el-drawer>
 </template>
@@ -223,8 +376,9 @@
  *
  * 聚合全部交给 utils/studentProfile.js 的纯函数 —— 这里只负责排版。
  */
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useAppStore } from '../../stores/appStore'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   buildStudentProfile,
   sectionsOfTab,
@@ -234,19 +388,136 @@ import {
   PROFILE_TABS,
   RECORD_SECTIONS
 } from '../../utils/studentProfile'
+import { getRecordEditor } from '../../utils/recordEditorFields'
+import { uid, today } from '../../utils/dates'
+import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson } from '../../utils/studentExport'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
 import EmptyState from '../feedback/EmptyState.vue'
+import EditorModal from '../modal/EditorModal.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   studentId: { type: String, default: '' }
 })
 
-defineEmits(['update:modelValue', 'edit'])
+const emit = defineEmits(['update:modelValue', 'edit'])
 
 const store = useAppStore()
 const activeTab = ref('overview')
+
+// ===== 抽屉无遮罩：点击抽屉外部自动关闭 =====
+// 抽屉 modal=false（避免遮罩吞掉外部点击，比如点左侧导航要跳转时被挡住）。
+// 这里补一个 document 级监听：点在抽屉元素外 → 关闭抽屉；
+// 外部元素（导航/按钮）自身仍能正常收到点击，一次点击 = 跳转 + 关闭。
+const drawerRef = ref(null)
+// 用 pointerdown 判定「点击外部」而不是 click：
+function onPointerDown(e) {
+  if (!props.modelValue) return
+  // 用 DOM 查询抽屉根容器（组件 ref 的 $el 在不同环境下指向不稳定），
+  // 点在抽屉容器外才视为外部点击。
+  const drawerEl = document.querySelector('.el-drawer.profile-drawer')
+  if (drawerEl && !drawerEl.contains(e.target)) {
+    emit('update:modelValue', false)
+    // 遮罩层已 pointer-events:none，点击应能穿透到下层；但不同环境对
+    // fixed 遮罩的穿透行为不一致，这里用 elementFromPoint 找按下处的
+    // 真实元素：若落在左侧导航项上，手动触发一次点击，保证
+    // 「关抽屉 + 跳转」在一次点击内完成（navItem 已是事件目标时跳过）。
+    try {
+      const real = document.elementFromPoint(e.clientX, e.clientY)
+      const navItem = real && real.closest('.nav-item')
+      if (navItem && navItem !== e.target) navItem.click()
+    } catch (_) { /* 穿透已生效或目标不可判定时保持只关抽屉 */ }
+  }
+}
+onMounted(() => document.addEventListener('pointerdown', onPointerDown))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointerDown))
+
+// ===== 档案内直接维护记录 =====
+const editorRef = ref(null)
+const editState = reactive({ collection: '', schema: null, editingId: null, data: {} })
+
+const editTitle = computed(() => {
+  if (!editState.schema) return ''
+  const name = editState.schema.title || '记录'
+  return editState.editingId ? `编辑${name}` : `新增${name}`
+})
+
+function openAddRecord(section) {
+  const schema = getRecordEditor(section.key)
+  if (!schema) return
+  editState.collection = section.key
+  editState.schema = schema
+  editState.editingId = null
+  editState.data = buildRecordData(schema, null)
+  editorRef.value?.open()
+}
+
+function openEditRecord(section, record) {
+  const schema = getRecordEditor(section.key)
+  if (!schema) return
+  editState.collection = section.key
+  editState.schema = schema
+  editState.editingId = record.id || null
+  editState.data = buildRecordData(schema, record)
+  editorRef.value?.open()
+}
+
+// ===== 单学生档案导出 =====
+function onExportCommand(cmd) {
+  if (!student.value) return
+  const name = student.value.name || student.value.studentNo || 'student'
+  if (cmd === 'md') downloadFile(`${name}-档案.md`, buildStudentMarkdown(student.value, profile.value), 'text/markdown')
+  else if (cmd === 'json') downloadFile(`${name}-档案.json`, buildStudentJson(student.value, profile.value), 'application/json')
+  else exportStudentArchive(student.value, profile.value)
+  ElMessage.success('档案已导出')
+}
+
+/** 构造编辑弹窗的初始值：固定带上该学生的关联键，其它字段取记录原值或默认值。 */
+function buildRecordData(schema, record) {
+  const data = { studentId: student.value?.id || '', studentName: student.value?.name || '' }
+  for (const f of schema.fields) {
+    if (f.type === 'switch') data[f.key] = record ? !!record[f.key] : false
+    else if (record && record[f.key] !== undefined && record[f.key] !== null) data[f.key] = record[f.key]
+    else data[f.key] = f.type === 'date' ? today() : ''
+  }
+  return data
+}
+
+function submitRecord(data) {
+  const key = editState.collection
+  if (!key || !student.value) return
+  // 强制写回关联键：无论弹窗里有没有选人字段，这条记录都挂在当前学生名下
+  const payload = { ...data, studentId: student.value.id, studentName: student.value.name }
+  if (editState.editingId) {
+    const idx = (store[key] || []).findIndex(r => r.id === editState.editingId)
+    if (idx >= 0) Object.assign(store[key][idx], payload, { updatedAt: new Date().toISOString() })
+    ElMessage.success('已更新')
+  } else {
+    store[key].push({ ...payload, id: uid(String(key).slice(0, 6)) })
+    ElMessage.success('已添加')
+  }
+  store.markDirty(key)
+}
+
+async function deleteRecord(section, record) {
+  const key = section.key
+  const editor = getRecordEditor(key)
+  if (!editor || !Array.isArray(store[key])) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除这条${editor.title || '记录'}吗？`,
+      '删除记录',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+    const idx = store[key].findIndex(r => r.id === record.id)
+    if (idx >= 0) {
+      store[key].splice(idx, 1)
+      store.markDirty(key)
+      ElMessage.success('已删除')
+    }
+  } catch (_) {}
+}
 
 // 除「概览 / 基础信息 / 成绩」外，其余页签都由记录域驱动
 const RECORD_TAB_NAMES = ['care', 'awards', 'growth', 'life']
@@ -301,6 +572,85 @@ const avgScoreText = computed(() => {
   const avg = profile.value.academics.summary.avg
   return avg === null ? '-' : avg.toFixed(1)
 })
+
+// ===== 综测成绩 =====
+const zongceCount = computed(() => (profile.value.academics.zongce || []).length)
+
+function zongceGradeType(grade) {
+  if (grade === '优秀') return 'success'
+  if (grade === '良好') return 'primary'
+  if (grade === '合格') return 'warning'
+  return 'danger'
+}
+
+/** 综测分项：只列有值的，避免一行空的"思想品德 —"。 */
+function zongceFields(z) {
+  const dims = [
+    ['思想品德', z.moral], ['学业水平', z.academic], ['体育健康', z.physical],
+    ['美育素养', z.aesthetic], ['劳动实践', z.labor], ['创新实践', z.innovation]
+  ]
+  return dims
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([label, value]) => ({ label, value }))
+}
+
+// ===== 班级职务（基础信息页签，取自班团任职记录） =====
+const currentPositions = computed(() => {
+  if (!student.value?.id) return []
+  return (store.org || [])
+    .filter(r => r.studentId === student.value.id || r.studentName === student.value.name)
+    .filter(r => !r.endDate)
+    .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)))
+})
+
+// ===== 班级课表（基础信息页签的简化网格） =====
+const MINI_DAYS = [
+  { label: '一', value: 1 }, { label: '二', value: 2 }, { label: '三', value: 3 },
+  { label: '四', value: 4 }, { label: '五', value: 5 }, { label: '六', value: 6 }, { label: '日', value: 7 }
+]
+const MINI_PERIODS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+// 课表元信息：学期 + 当前教学周 + 本周日期范围（由设置里的开学日期推算）
+const semesterInfo = computed(() => {
+  const s = store.settings || {}
+  const label = s.semesterLabel || ''
+  const start = s.semesterStart || ''
+  let week = ''
+  let range = ''
+  const today = new Date()
+  if (start) {
+    const d0 = new Date(start)
+    if (!Number.isNaN(d0.getTime())) {
+      const diffDays = Math.floor((today - d0) / 86400000)
+      week = String(Math.max(1, Math.floor(diffDays / 7) + 1))
+      // 本周一 ~ 本周日（getDay() 0=周日，转成 0=周一）
+      const dow = (today.getDay() + 6) % 7
+      const monday = new Date(today)
+      monday.setDate(today.getDate() - dow)
+      const sunday = new Date(monday)
+      sunday.setDate(monday.getDate() + 6)
+      const fmt = d => `${d.getMonth() + 1}月${d.getDate()}日`
+      range = `${fmt(monday)} ~ ${fmt(sunday)}`
+    }
+  }
+  return { label, week, range }
+})
+
+const classSchedule = computed(() => {
+  if (!student.value?.class) return []
+  return (store.timetable || []).filter(t => t.className === student.value.class)
+})
+
+function miniLesson(day, period) {
+  return classSchedule.value.find(t => t.dayOfWeek === day && t.period === period)
+}
+
+function miniLessonTitle(day, period) {
+  const l = miniLesson(day, period)
+  if (!l) return ''
+  const extra = [l.teacher, l.location, l.weeks && l.weeks !== '每周' ? l.weeks : ''].filter(Boolean).join(' ')
+  return extra ? `${l.course}（${extra}）` : l.course
+}
 
 // 概览页顶部的小计数条：只显示有内容的域，避免一排 "0"。
 // 成绩不在 RECORD_SECTIONS 里（它有自己的页签和统计口径），但 buildStudentProfile
@@ -434,6 +784,14 @@ function scoreClass(record) {
   font-size: 14px;
   font-weight: 600;
   color: var(--text-1);
+  margin: 0;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 20px 0 10px;
 }
 
@@ -445,6 +803,18 @@ function scoreClass(record) {
   border-radius: var(--r-pill, 999px);
   padding: 0 8px;
 }
+
+/* 档案内编辑的操作按钮 */
+.rec__actions { display: inline-flex; gap: 2px; margin-left: auto; }
+.scores-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.scores-head .stat-grid { flex: 1; margin-bottom: 0; }
+.score-row__actions { display: inline-flex; gap: 2px; flex-shrink: 0; }
 
 /* 时间线 */
 .timeline { display: flex; flex-direction: column; }
@@ -534,11 +904,199 @@ function scoreClass(record) {
   color: var(--text-2);
 }
 
+/* 综测成绩 */
+.scores-head--sub { margin-top: 24px; }
+.scores-head--sub .section-title { margin: 0; }
+
+.zongce-list { display: flex; flex-direction: column; gap: 8px; }
+
+.zongce-row {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 10px);
+  background: var(--card, #fff);
+}
+
+.zongce-row__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.zongce-row__term { font-weight: 600; color: var(--text-1); font-size: 13px; }
+.zongce-row__total { font-size: 15px; font-weight: 700; color: var(--accent, #4f6ef7); }
+.zongce-row__total em { font-style: normal; font-size: 11px; font-weight: 400; color: var(--text-mute); margin-left: 2px; }
+.zongce-row__rank { font-size: 12px; color: var(--text-3); }
+.zongce-row__actions { display: inline-flex; gap: 2px; margin-left: auto; }
+
+.zongce-row__dims {
+  display: flex;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-2);
+}
+
+.zongce-row__dim { font-size: 12px; color: var(--text-2); }
+.zongce-row__dim::after { content: '分'; font-size: 10px; color: var(--text-mute); }
+
 .profile__notes {
   font-size: 13px;
   color: var(--text-2);
   line-height: 1.7;
   white-space: pre-wrap;
   margin: 0;
+}
+
+/* 家庭情况 */
+.profile__family { display: flex; flex-direction: column; gap: 6px; }
+
+.profile__family-count {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.profile__family-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 8px);
+  background: var(--card, #fff);
+  font-size: 13px;
+}
+
+.profile__family-role {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-ink, #3d5f9c);
+  background: var(--accent-soft, rgba(107,138,255,0.12));
+  border: 1px solid var(--accent-line, rgba(107,138,255,0.25));
+  border-radius: var(--r-pill, 999px);
+  padding: 1px 10px;
+  flex-shrink: 0;
+}
+
+.profile__family-name { font-weight: 600; color: var(--text-1); }
+
+.profile__family-cell { font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
+
+.profile__family-note { flex-basis: 100%; }
+
+.profile__family-tag {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-mute);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.profile__empty-hint {
+  font-size: 12px;
+  color: var(--text-mute);
+  margin: 0;
+}
+
+/* 班级职务标签 */
+.profile__positions { display: flex; flex-wrap: wrap; gap: 6px; }
+.profile__position-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-ink, #3d5f9c);
+  background: var(--accent-soft, rgba(107,138,255,0.12));
+  border: 1px solid var(--accent-line, rgba(107,138,255,0.25));
+  border-radius: var(--r-pill, 999px);
+  padding: 3px 12px;
+  cursor: default;
+}
+
+/* 页签内容切换过渡：从淡入 + 轻微上移开始，切换更灵动 */
+.profile__tabs .el-tab-pane {
+  animation: profile-tab-fade 0.28s ease both;
+}
+@keyframes profile-tab-fade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 班级课表（档案内简化网格） */
+.mini-schedule__meta {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.mini-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.mini-schedule__row {
+  display: grid;
+  grid-template-columns: 40px repeat(7, minmax(56px, 1fr));
+  gap: 2px;
+}
+
+.mini-schedule__row--head .mini-schedule__cell {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--card-2, #f7f7f7);
+}
+
+.mini-schedule__cell {
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs, 4px);
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--text-3);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+
+.mini-schedule__cell--period {
+  background: var(--card-2, #f7f7f7);
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.mini-schedule__cell--slot { background: var(--card, #fff); }
+
+.mini-schedule__cell--slot.is-occupied {
+  background: var(--accent-soft, rgba(107,138,255,0.1));
+  border-color: var(--accent-line, rgba(107,138,255,0.25));
+}
+
+.mini-schedule__course {
+  font-size: 11px;
+  color: var(--text-1);
+  font-weight: 500;
+  padding: 0 2px;
+}
+</style>
+
+<style>
+/* 学生档案抽屉的遮罩（modal=false 时 Element Plus 仍会渲染一个拦截层）：
+   让它不拦截点击 —— 点击抽屉外部 = 关闭抽屉 + 穿透到目标元素，一次点击完成。
+   pointer-events 是继承属性，遮罩 none 会被抽屉面板继承导致整块面板不可点，
+   因此必须给抽屉面板显式恢复 auto。 */
+.profile-drawer-modal {
+  pointer-events: none !important;
+}
+.profile-drawer {
+  pointer-events: auto !important;
 }
 </style>

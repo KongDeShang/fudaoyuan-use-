@@ -143,10 +143,28 @@ export const RECORD_SECTIONS = [
     key: 'attendance',
     label: '考勤记录',
     tab: 'care',
-    dateKeys: ['date'],
-    title: r => pick(r, 'status') || '考勤',
-    tag: r => statusTag(pick(r, 'status')),
-    fields: [{ label: '备注', get: r => pick(r, 'notes') }]
+    dateKeys: ['startDate', 'date'],
+    title: r => pick(r, 'type', 'status') || '考勤',
+    tag: r => {
+      const t = pick(r, 'type', 'status')
+      if (!t) return null
+      return { label: t, variant: t === '缺勤' ? 'danger' : (t === '迟到' ? 'warning' : 'info') }
+    },
+    fields: [
+      { label: '课程', get: r => pick(r, 'course') },
+      { label: '时间', get: r => {
+        const s = pick(r, 'startDate', 'date')
+        const e = pick(r, 'endDate', 'startDate', 'date')
+        const sp = pick(r, 'startPeriod', 'period')
+        const ep = pick(r, 'endPeriod', 'startPeriod', 'period')
+        const datePart = s === e ? s : (s ? `${s} ~ ${e}` : '')
+        const periodPart = sp && ep
+          ? (sp === ep ? `第${sp}节` : `第${sp}-${ep}节`)
+          : ''
+        return [datePart, periodPart].filter(Boolean).join(' · ')
+      } },
+      { label: '理由', get: r => pick(r, 'reason', 'notes') }
+    ]
   },
   {
     key: 'focus',
@@ -251,6 +269,7 @@ export const RECORD_SECTIONS = [
     tag: r => statusTag(pick(r, 'status')),
     fields: [
       { label: '等级', get: r => pick(r, 'level') },
+      { label: '依据', get: r => pick(r, 'basis') },
       { label: '金额', get: r => (pick(r, 'amount') ? `¥${pick(r, 'amount')}` : '') },
       { label: '原因', get: r => pick(r, 'reason') }
     ]
@@ -272,7 +291,12 @@ export const RECORD_SECTIONS = [
     label: '党团发展',
     tab: 'growth',
     dateKeys: ['date'],
-    title: r => pick(r, 'stage') || '发展记录',
+    title: r => {
+      const kind = pick(r, 'kind')
+      const stage = pick(r, 'stage')
+      if (stage) return `${kind === '团员发展' ? '团员' : '党员'}·${stage}`
+      return '发展记录'
+    },
     tag: () => null,
     fields: [{ label: '说明', get: r => pick(r, 'note') }]
   },
@@ -380,7 +404,8 @@ export function buildStudentProfile(student, store) {
       basics: [],
       household: [],
       contact: [],
-      academics: { summary: computeScoreStats([]), scores: [] },
+      family: { count: '', members: [] },
+      academics: { summary: computeScoreStats([]), scores: [], zongce: [] },
       records: {},
       counts: {},
       totalRecords: 0,
@@ -399,6 +424,8 @@ export function buildStudentProfile(student, store) {
 
   // 成绩单独处理：它既进"成绩"页签做明细，也进"概览"算平均分
   const scores = sortByDateDesc(collectByStudent(src.scores, student), ['date'])
+  // 综测成绩：按学期排序（'2025-2026学年第一学期' 字符串倒序即学期新→旧）
+  const zongce = sortByDateDesc(collectByStudent(src.zongce, student), ['term'])
 
   const basics = compactPairs([
     ['学号', student.studentNo],
@@ -434,15 +461,21 @@ export function buildStudentProfile(student, store) {
     ['手机号', student.phone],
     ['邮箱', student.email],
     ['QQ', student.qq],
-    ['家长姓名', student.parentName],
-    ['家长电话', student.parentPhone],
-    ['紧急联系人', student.emergencyContact],
+    [
+      '紧急联系人',
+      [student.emergencyContact, student.emergencyRelation].filter(Boolean).length
+        ? `${[student.emergencyContact, student.emergencyRelation].filter(Boolean).join('（')}${student.emergencyRelation ? '）' : ''}`
+        : ''
+    ],
     ['紧急联系电话', student.emergencyPhone]
   ])
+
+  const family = buildFamily(student)
 
   const academics = {
     summary: computeScoreStats(scores),
     scores,
+    zongce,
     academicScore: toNum(student.academicScore) || 0,
     credits: toNum(student.credits) || 0,
     classRank: toNum(student.classRank) || 0
@@ -453,12 +486,13 @@ export function buildStudentProfile(student, store) {
     basics,
     household,
     contact,
+    family,
     academics,
     records,
     counts,
     // 成绩不在 RECORD_SECTIONS 里（它有独立的页签和统计口径），但计数时得算上，
     // 否则界面上"共 N 条记录"会比实际少一截
-    totalRecords: Object.values(counts).reduce((a, b) => a + b, 0) + scores.length,
+    totalRecords: Object.values(counts).reduce((a, b) => a + b, 0) + scores.length + zongce.length,
     timeline: buildTimeline(records)
   }
 }
@@ -468,6 +502,27 @@ function compactPairs(pairs) {
   return pairs
     .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
     .map(([label, value]) => ({ label, value: String(value) }))
+}
+
+/**
+ * 家庭情况：家庭人数（含本人）+ 成员列表。
+ * 每个成员固定带 role/name/phone/health/job/note 六键，空值保留为空串，
+ * 由展示层决定怎么省略 —— 不在聚合层丢信息。
+ */
+function buildFamily(student) {
+  const family = student?.family
+  if (!family) return { count: '', members: [] }
+  const members = Array.isArray(family.members)
+    ? family.members.map((m) => ({
+        role: String(m?.role || '').trim(),
+        name: String(m?.name || '').trim(),
+        phone: String(m?.phone || '').trim(),
+        health: String(m?.health || '').trim(),
+        job: String(m?.job || '').trim(),
+        note: String(m?.note || '').trim()
+      }))
+    : []
+  return { count: String(family.count ?? ''), members }
 }
 
 /**

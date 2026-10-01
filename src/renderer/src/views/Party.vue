@@ -1,8 +1,11 @@
 <template>
   <div class="party-view">
     <div class="page-header">
-      <h2 class="page-title">党员发展</h2>
+      <h2 class="page-title">党团发展</h2>
       <div class="header-actions">
+  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+  </el-select>
         <el-select v-model="filterStage" placeholder="阶段" clearable size="small" style="width: 140px">
           <el-option v-for="s in stages" :key="s" :label="s" :value="s" />
         </el-select>
@@ -11,6 +14,12 @@
         </el-button>
       </div>
     </div>
+
+    <!-- 党员 / 团员 切换 -->
+    <el-tabs v-model="activeKind" class="party-tabs">
+      <el-tab-pane label="党员发展" name="党员发展" />
+      <el-tab-pane label="团员发展" name="团员发展" />
+    </el-tabs>
 
     <!-- 流程进度条 -->
     <div class="party-pipeline">
@@ -25,7 +34,6 @@
         <div v-for="record in filteredRecords" :key="record.id" class="party-item">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="party-item__info">
-            <div class="party-item__name">{{ record.studentName }}</div>
             <div class="party-item__stage">{{ record.stage }} · {{ record.date }}</div>
             <div v-if="record.note" class="party-item__note">{{ record.note }}</div>
           </div>
@@ -36,7 +44,7 @@
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="Flag" title="暂无党员发展记录" description="点击上方按钮新增记录">
+      <EmptyState v-else icon="Flag" :title="`暂无${activeKind}记录`" description="点击上方按钮新增记录">
         <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
       </EmptyState>
     </el-card>
@@ -46,7 +54,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
@@ -56,47 +64,59 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterStage = ref('')
 
-const stages = ['入党申请', '积极分子', '发展对象', '预备党员', '正式党员']
+// 党员发展 / 团员发展 两条流程
+const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
+const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
+const activeKind = ref('党员发展')
+const stages = computed(() => (activeKind.value === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES))
 
-// date 默认取当天，所以用函数形式，每次「新增」重新求值
+// 切换 tab 时清空阶段筛选，新记录默认属于当前 tab 类别
+watch(activeKind, () => { filterStage.value = '' })
+
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'party',
   idPrefix: 'party',
-  defaults: () => ({ studentName: '', stage: '入党申请', date: today(), note: '', notes: '' })
+  defaults: () => ({ studentName: '', kind: activeKind.value, stage: stages.value[0], date: today(), note: '', notes: '' })
 })
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'stage', label: '阶段', type: 'select', options: stages },
+  { key: 'kind', label: '类别', type: 'select', options: ['党员发展', '团员发展'] },
+  { key: 'stage', label: '阶段', type: 'select', options: (form) => (form.kind === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES) },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'note', label: '说明', type: 'textarea', rows: 2 },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
 const filteredRecords = computed(() => {
-  let list = [...store.party]
+  let list = [...store.party].filter(r => (r.kind || '党员发展') === activeKind.value)
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
+if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
 const currentStageIdx = computed(() => {
   if (!filteredRecords.value.length) return -1
   const latest = filteredRecords.value[0]
-  return stages.indexOf(latest.stage)
+  return stages.value.indexOf(latest.stage)
 })
 
 function stageVariant(s) {
-  const idx = stages.indexOf(s)
+  const idx = stages.value.indexOf(s)
   if (idx >= 3) return 'success'
   if (idx >= 1) return 'warning'
   return 'info'
 }
-
 </script>
 
 <style scoped>
 .party-view { max-width: 1200px; margin: 0 auto; }
+.party-tabs { margin-bottom: 4px; }
 .party-pipeline {
   display: flex; gap: 0; margin-bottom: 20px; position: relative;
   padding: 16px 0;
@@ -123,7 +143,6 @@ function stageVariant(s) {
 .party-list { display: flex; flex-direction: column; gap: 8px; }
 .party-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--r-sm, 8px); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
 .party-item:hover { background: var(--card-2, #fafafa); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
-.party-item:hover { background: var(--card-2, #fafafa); }
 .party-item__info { flex: 1; min-width: 0; }
 .party-item__name { font-size: 15px; font-weight: 600; color: var(--text-1); }
 .party-item__stage { font-size: 13px; color: var(--text-2); margin-top: 2px; }

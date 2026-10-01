@@ -1,8 +1,8 @@
-import { registerDomain } from '../registry'
+﻿import { registerDomain } from '../registry'
 
 registerDomain({
   id: 'party',
-  label: '党员发展',
+  label: '党团发展',
   icon: 'Flag',
   group: '党团与关怀',
   routes: [

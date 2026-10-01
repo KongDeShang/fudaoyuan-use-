@@ -3,6 +3,9 @@
     <div class="page-header">
       <h2 class="page-title">班团组织</h2>
       <div class="header-actions">
+  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+  </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增任职
         </el-button>
@@ -14,7 +17,6 @@
         <div v-for="record in sortedRecords" :key="record.id" class="org-item">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="org-item__info">
-            <div class="org-item__name">{{ record.studentName }}</div>
             <div class="org-item__role">{{ record.position }} · {{ record.org }}</div>
             <div class="org-item__term">{{ record.startDate }} → {{ record.endDate || '至今' }}</div>
           </div>
@@ -35,15 +37,20 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { ORG_POSITIONS } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'org',
@@ -52,14 +59,18 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'position', label: '职务', type: 'select', options: ['班长', '副班长', '团支书', '学习委员', '生活委员', '文体委员', '心理委员', '组织委员', '宣传委员', '其他'] },
+  { key: 'position', label: '职务', type: 'select', options: ORG_POSITIONS },
   { key: 'org', label: '组织', type: 'input', placeholder: '如：2024级计算机1班' },
   { key: 'startDate', label: '开始日期', type: 'date' },
   { key: 'endDate', label: '结束日期', type: 'date' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-const sortedRecords = computed(() => [...store.org].sort((a, b) => (a.endDate || 'z').localeCompare(b.endDate || 'z')))
+const sortedRecords = computed(() => {
+  let list = [...store.org]
+  if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
+  return list.sort((a, b) => (a.endDate || 'z').localeCompare(b.endDate || 'z'))
+})
 
 </script>
 

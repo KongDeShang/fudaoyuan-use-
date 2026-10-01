@@ -3,6 +3,9 @@
     <div class="page-header">
       <h2 class="page-title">心理摸排</h2>
       <div class="header-actions">
+  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+  </el-select>
         <el-select v-model="filterLevel" placeholder="风险等级" clearable size="small" style="width: 120px">
           <el-option label="高危" value="高危" />
           <el-option label="中危" value="中危" />
@@ -20,7 +23,6 @@
         <div v-for="record in filteredRecords" :key="record.id" class="psych-item" :class="`psych-item--${record.riskLevel}`">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="psych-item__info">
-            <div class="psych-item__name">{{ record.studentName }}</div>
             <div class="psych-item__scale">{{ record.scale || '量表' }} · 得分：{{ record.score ?? '-' }}</div>
             <div v-if="record.assessment" class="psych-item__assessment">{{ record.assessment }}</div>
             <div v-if="record.intervention" class="psych-item__intervention">干预：{{ record.intervention }}</div>
@@ -53,6 +55,10 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterLevel = ref('')
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
@@ -80,6 +86,7 @@ const formFields = [
 const filteredRecords = computed(() => {
   let list = [...store.psych]
   if (filterLevel.value) list = list.filter(p => p.riskLevel === filterLevel.value)
+if (filterClass.value) list = list.filter(p => classOf(p.studentName) === filterClass.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 

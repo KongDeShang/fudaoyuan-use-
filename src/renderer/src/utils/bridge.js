@@ -49,7 +49,7 @@ export function applyPackage(store, pkg, options = {}) {
 function mergeData(store, data) {
   const collections = [
     'students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact',
-    'stay', 'discipline', 'warnhelp', 'scores', 'zongce', 'finance', 'honor',
+    'stay', 'discipline', 'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor',
     'comp', 'comp_awards', 'party', 'org', 'focus', 'psych', 'meeting', 'safety',
     'graduate', 'policy', 'material', 'node', 'learning'
   ]

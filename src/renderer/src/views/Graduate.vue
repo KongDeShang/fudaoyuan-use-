@@ -3,6 +3,9 @@
     <div class="page-header">
       <h2 class="page-title">毕业生就业</h2>
       <div class="header-actions">
+  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+  </el-select>
         <el-select v-model="filterStatus" placeholder="就业状态" clearable size="small" style="width: 140px">
           <el-option label="已签约" value="已签约" />
           <el-option label="待就业" value="待就业" />
@@ -41,7 +44,6 @@
         <div v-for="record in filteredRecords" :key="record.id" class="grad-item">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="grad-item__info">
-            <div class="grad-item__name">{{ record.studentName }}</div>
             <div class="grad-item__company">{{ record.company || '未填写' }} · {{ record.position || '' }}</div>
             <div v-if="record.salary" class="grad-item__salary">¥{{ record.salary }}/月</div>
           </div>
@@ -71,6 +73,10 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+const filterClass = ref('')
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterStatus = ref('')
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -104,6 +110,7 @@ const employmentRate = computed(() => {
 const filteredRecords = computed(() => {
   let list = [...store.graduate]
   if (filterStatus.value) list = list.filter(g => g.status === filterStatus.value)
+if (filterClass.value) list = list.filter(g => classOf(g.studentName) === filterClass.value)
   return list.sort((a, b) => String(a.studentName).localeCompare(String(b.studentName)))
 })
 

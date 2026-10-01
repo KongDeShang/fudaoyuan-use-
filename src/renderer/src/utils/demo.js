@@ -2,15 +2,57 @@
  * 演示数据生成器
  * 参考辅导员平台 demo.js + 矿山智工 fleetData.js
  * 生成逼真的中文学生数据
+ *
+ * 生成策略：
+ * - 学生姓名全局去重（不同名），支持到 120+ 人仍无重名
+ * - 学生基础字段全部填充（照片用内联 SVG 首字头像，离线可用）
+ * - 关联记录（谈话/考勤/成绩/重点/心理/预警/安全/任务）随学生数扩展
  */
 
 import { toDateStr } from './dates'
+// 学院 → 专业、班级简称统一来自 constants/school.js（12 学院，用户提供的招生专业表）
+import {
+  SCHOOL_MAJORS, DEPT_SHORT, ORG_POSITIONS, HONOR_TYPES, SCHOLARSHIP_LEVELS
+} from './constants/school'
+
+const DEPT_MAJORS = Object.entries(SCHOOL_MAJORS)
+const CLASSES = ['1班', '2班']
 
 const SURNAMES = ['王', '李', '张', '刘', '陈', '杨', '黄', '赵', '周', '吴', '徐', '孙', '马', '胡', '朱', '郭', '何', '林', '罗', '高']
 const MALE_NAMES = ['伟', '强', '磊', '洋', '勇', '军', '杰', '涛', '明', '辉', '鹏', '华', '飞', '刚', '波', '宁', '浩', '斌', '宇', '彬']
-const FEMALE_NAMES = ['芳', '娜', '敏', '静', '丽', '婷', '艳', '慧', '玲', '秀英', '雪', '洁', '琳', '晶', '倩', '雅', '佳', '美', '欣', '璐']
-const MAJORS = ['计算机科学与技术', '软件工程', '人工智能', '数据科学', '信息安全', '网络工程', '物联网工程']
-const CLASSES = ['1班', '2班', '3班']
+const FEMALE_NAMES = ['芳', '娜', '敏', '静', '丽', '婷', '艳', '慧', '玲', '雪', '洁', '琳', '晶', '倩', '雅', '佳', '美', '欣', '璐', '颖']
+
+// 生源地（省·市·区县），云南在前（本地用户场景占比高一些）
+const REGIONS = [
+  ['云南省', '曲靖市', '麒麟区'], ['云南省', '曲靖市', '沾益区'], ['云南省', '昆明市', '五华区'],
+  ['云南省', '宣威市', '宛水街道'], ['河北省', '石家庄市', '长安区'], ['河北省', '保定市', '莲池区'],
+  ['河南省', '郑州市', '金水区'], ['河南省', '洛阳市', '涧西区'], ['山东省', '济南市', '历下区'],
+  ['四川省', '成都市', '武侯区'], ['四川省', '绵阳市', '涪城区'], ['湖南省', '长沙市', '岳麓区'],
+  ['广西壮族自治区', '南宁市', '青秀区'], ['贵州省', '贵阳市', '南明区'], ['陕西省', '西安市', '雁塔区'],
+  ['重庆市', '重庆市', '渝北区'], ['江西省', '南昌市', '青山湖区'], ['湖北省', '武汉市', '洪山区'],
+  ['江苏省', '南京市', '鼓楼区'], ['浙江省', '杭州市', '西湖区'], ['山西省', '太原市', '小店区'],
+  ['辽宁省', '沈阳市', '和平区'], ['广东省', '广州市', '天河区'], ['安徽省', '合肥市', '蜀山区']
+]
+
+// 民族（汉族为主，掺入云南特色民族，让档案更真实）
+const NATIONS = ['汉族', '汉族', '汉族', '汉族', '汉族', '汉族', '汉族', '汉族', '汉族',
+  '回族', '壮族', '苗族', '彝族', '满族', '土家族', '白族', '哈尼族', '傣族']
+
+const PARENT_GIVEN = ['建国', '志强', '国庆', '建军', '国华', '文军', '海军', '卫东', '永强',
+  '德江', '春生', '立新', '明德', '忠祥', '建华', '玉兰', '秀兰', '桂英', '凤英', '淑芬']
+
+const TALK_TOPICS = [
+  ['学业情况', '该生本学期成绩波动较大，已建议参加学业帮扶小组，定期反馈学习进度。'],
+  ['心理状态', '该生近期情绪总体平稳，睡眠饮食正常，未发现明显异常。'],
+  ['就业规划', '已沟通职业规划方向，学生意向较明确，后续按节点持续跟进。'],
+  ['日常生活', '该生作息规律，课余时间主要用于体育锻炼和社团活动。'],
+  ['家庭情况', '家庭关系融洽，家长对学生学习生活较为支持。'],
+  ['人际交往', '与室友相处融洽，班级融入度较好，未发现矛盾。'],
+  ['经济情况', '家庭经济状况一般，已协助申请困难补助并关注其在校消费。'],
+  ['思想动态', '该生思想上进，积极参加团组织活动和志愿服务。']
+]
+
+const STREETS = ['建设路', '人民路', '文化路', '学府路', '朝阳街', '解放路', '中山路', '平安街', '幸福路', '青年路']
 
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)] }
 function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min }
@@ -20,6 +62,7 @@ function randDate(year = new Date().getFullYear()) {
   const d = randInt(1, 28)
   return `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 }
+function randQQ() { return String(randInt(10000000, 999999999)) }
 
 // 生成相对于今天的日期字符串
 function relativeDate(daysOffset) {
@@ -28,29 +71,195 @@ function relativeDate(daysOffset) {
   return toDateStr(d)
 }
 
+// 身份证地址码（前 6 位，与 REGIONS 大体对应）
+const IDCARD_AREA = ['530300', '530100', '130100', '410100', '370100', '510100', '430100', '450100', '520100', '610100', '500100', '360100', '420100', '320100', '330100', '140100', '210100', '440100', '340100']
+function randIdCard(birthday) {
+  const area = pick(IDCARD_AREA)
+  const seq = String(randInt(0, 999)).padStart(3, '0')
+  const check = pick(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'X'])
+  return area + birthday.replace(/-/g, '') + seq + check
+}
+
+// 内联 SVG 首字头像（data URI，离线可用；坏图时 AvatarChip 自动回落首字）
+function makeAvatar(name, gender) {
+  const colors = gender === '男'
+    ? ['#6B8AFF', '#38BDF8', '#34D399', '#F59E0B', '#8B5CF6', '#22C55E']
+    : ['#F87171', '#F472B6', '#FB923C', '#A78BFA', '#FBBF24', '#EC4899']
+  const c = colors[name.length % colors.length]
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><rect width='120' height='120' rx='60' fill='${c}'/><text x='60' y='78' font-size='52' text-anchor='middle' fill='#fff' font-family='PingFang SC, Microsoft YaHei, sans-serif'>${name[0]}</text></svg>`
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+}
+
+// 政治面貌按真实比例分布
+function randPolitical() {
+  const r = Math.random()
+  if (r < 0.55) return '共青团员'
+  if (r < 0.85) return '群众'
+  if (r < 0.95) return '中共预备党员'
+  return '中共党员'
+}
+
+// 学籍状态：在读为主，少量休学/保留学籍让筛选有意义
+function randStatus() {
+  const r = Math.random()
+  if (r < 0.93) return '在读'
+  if (r < 0.98) return '休学'
+  return '保留学籍'
+}
+
+const NOTE_POOL = [
+  '家庭经济困难，已申请国家助学金。',
+  '体育特长生，担任班级体育委员。',
+  '曾获校级程序设计竞赛二等奖。',
+  '性格内向，建议多参与集体活动。',
+  '担任班长，工作认真负责。',
+  '视力不佳，建议调整座位。',
+  '家庭为单亲家庭，需多加关注。',
+  '暑期参加三下乡社会实践。',
+  '',
+  '',
+  '',
+  ''
+]
 
 let counter = 0
+const usedNames = new Set()
 
-function generateStudent() {
+/**
+ * 生成单个学生，所有业务字段全部填充
+ */
+function generateStudent(combo) {
   const gender = Math.random() > 0.5 ? '男' : '女'
-  const surname = pick(SURNAMES)
-  const given = gender === '男' ? pick(MALE_NAMES) : pick(FEMALE_NAMES)
-  const name = surname + given
-  const major = pick(MAJORS)
-  const cls = `24${major.slice(0, 2)}${pick(CLASSES)}`
+
+  // 名字全局去重：重了换名，最多尝试 60 次后换姓
+  let name = ''
+  let tries = 0
+  while (!name || usedNames.has(name)) {
+    const surname = pick(SURNAMES)
+    const given = gender === '男' ? pick(MALE_NAMES) : pick(FEMALE_NAMES)
+    name = surname + given
+    if (++tries > 60) break
+  }
+  usedNames.add(name)
+
+  const surname = name[0]
+  // combo 用于均衡分配班级；为空时保持随机（兼容旧的直接调用方式）
+  const deptOf = (combo && combo.dept) || pick(DEPT_MAJORS)[0]
+  const majorOf = (combo && combo.major) || pick((DEPT_MAJORS.find(([d]) => d === deptOf) || DEPT_MAJORS[7])[1])
+  const department = deptOf
+  const major = majorOf
+  const cls = combo ? combo.cls : `24${DEPT_SHORT[department]}${pick(CLASSES)}`
+  const region = pick(REGIONS)
+  const [province, city, district] = region
+  const birthday = randDate(randInt(2005, 2006))
+  const street = pick(STREETS)
+  const homeAddr = `${province}${city}${district}${street}${randInt(1, 199)}号`
+  const dormBuildings = gender === '男' ? ['1号楼', '2号楼', '3号楼'] : ['4号楼', '5号楼', '6号楼']
+  const parentRelation = gender === '男' ? pick(['父亲', '母亲']) : pick(['父亲', '母亲'])
+  const emergencyName = surname + pick(PARENT_GIVEN)
+
+  // 家庭情况：父母为主，部分有兄弟姐妹/祖辈；个别父母一方去世改用监护人；
+  // 未收集到的信息统一填「无」；部分成员带备注（病情/特殊情况）
+  const HEALTH = ['健康', '健康', '良好', '一般', '无']
+  const MEMBER_NOTES = ['', '', '', '无', '高血压，长期服药', '腿伤，行动不便', '慢性胃炎']
+  const members = [
+    {
+      role: '父亲',
+      name: `${surname}${pick(PARENT_GIVEN)}`,
+      phone: randPhone(),
+      health: pick(HEALTH),
+      job: pick(['务农', '务工', '个体经营', '工厂职工', '无']),
+      note: pick(MEMBER_NOTES)
+    },
+    {
+      role: '母亲',
+      name: `${pick(SURNAMES)}${pick(FEMALE_NAMES)}`,
+      phone: randPhone(),
+      health: pick(HEALTH),
+      job: pick(['务农', '务工', '个体经营', '家庭主妇', '无']),
+      note: pick(MEMBER_NOTES)
+    }
+  ]
+  // 父母一方去世：该成员改为监护人
+  if (Math.random() < 0.07) {
+    const idx = Math.random() < 0.5 ? 0 : 1
+    members[idx] = {
+      role: '监护人',
+      name: `${pick(SURNAMES)}${pick(PARENT_GIVEN)}`,
+      phone: randPhone(),
+      health: pick(HEALTH),
+      job: pick(['务农', '务工', '个体经营', '退休', '无']),
+      note: pick(MEMBER_NOTES)
+    }
+  }
+  // 兄弟姐妹 0-2 个（约 65% 概率有）
+  if (Math.random() < 0.65) {
+    const roles = ['哥哥', '姐姐', '妹妹', '弟弟']
+    const count = randInt(1, 2)
+    for (let i = 0; i < count; i++) {
+      members.push({
+        role: pick(roles),
+        name: `${surname}${gender === '男' ? pick(MALE_NAMES) : pick(FEMALE_NAMES)}`,
+        phone: randPhone(),
+        health: pick(['健康', '健康', '良好', '无']),
+        job: pick(['学生', '学生', '务工', '无']),
+        note: ''
+      })
+    }
+  }
+  // 祖辈 0-2 个（约 40% 概率）
+  if (Math.random() < 0.4) {
+    members.push({
+      role: '爷爷',
+      name: `${surname}${pick(PARENT_GIVEN)}`,
+      phone: randPhone(),
+      health: pick(['健康', '良好', '高血压', '无']),
+      job: '退休',
+      note: pick(MEMBER_NOTES)
+    })
+  }
+  if (Math.random() < 0.3) {
+    members.push({
+      role: '奶奶',
+      name: `${pick(SURNAMES)}${pick(FEMALE_NAMES)}`,
+      phone: randPhone(),
+      health: pick(['健康', '良好', '冠心病', '无']),
+      job: '退休',
+      note: pick(MEMBER_NOTES)
+    })
+  }
 
   return {
     id: `stu_${++counter}`,
     studentNo: `2024${String(counter).padStart(4, '0')}`,
-    name, gender, class: cls, major,
-    department: '计算机学院',
-    phone: randPhone(),
-    email: `stu${counter}@edu.cn`,
-    status: '在读',
+    name,
+    gender,
+    class: cls,
+    major,
+    department,
     grade: '2024',
     eduYears: '4',
     joinedAt: '2024-09-01',
-    notes: ''
+    photo: makeAvatar(name, gender),
+    birthday,
+    nation: pick(NATIONS),
+    idCard: randIdCard(birthday),
+    politicalStatus: randPolitical(),
+    status: randStatus(),
+    phone: randPhone(),
+    email: `${counter}${pick(['2004', '2005', '2006'])}@stu.edu.cn`,
+    qq: randQQ(),
+    hometown: `${province}·${city}`,
+    homeAddr,
+    hukouLocation: `${province}${city}${district}`,
+    hukouType: pick(['农业户口', '农业户口', '非农业户口', '城镇户口', '居民户口']),
+    dormBuilding: pick(dormBuildings),
+    dormRoom: `${randInt(1, 5)}${String(randInt(1, 20)).padStart(2, '0')}`,
+    emergencyContact: emergencyName,
+    emergencyRelation: parentRelation,
+    emergencyPhone: randPhone(),
+    family: { count: members.length + 1, members },
+    notes: pick(NOTE_POOL)
   }
 }
 
@@ -58,7 +267,9 @@ function generateTask() {
   const titles = [
     '提交班级学期工作总结', '组织主题班会', '完成学生谈话记录',
     '更新学生信息台账', '提交奖学金评审材料', '组织安全教育活动',
-    '完成心理摸排', '提交就业统计', '组织班级活动', '完成宿舍检查'
+    '完成心理摸排', '提交就业统计', '组织班级活动', '完成宿舍检查',
+    '核对助学金名单', '开展学风建设主题班会', '组织新生入馆教育',
+    '收集毕业生就业意向', '安排假期留校学生统计'
   ]
   return {
     id: `task_${++counter}`,
@@ -72,19 +283,38 @@ function generateTask() {
   }
 }
 
+// 日程（学校活动 / 节假日等，支持跨时间段）
+function generateSchedule() {
+  return [
+    { id: `node_${++counter}`, title: '国庆假期', category: '节假日', startDate: '2026-10-01', endDate: '2026-10-07', notes: '国庆节放假 7 天，10 月 8 日（周四）正常上课' },
+    { id: `node_${++counter}`, title: '秋季运动会', category: '学校活动', startDate: '2026-10-15', endDate: '2026-10-16', notes: '田径项目为主，各班组织报名与后勤' },
+    { id: `node_${++counter}`, title: '安全教育主题班会', category: '班会', startDate: '2026-10-14', endDate: '2026-10-14', notes: '各班晚自习时间开展' },
+    { id: `node_${++counter}`, title: '奖助学金评定', category: '评优', startDate: '2026-10-20', endDate: '2026-10-30', notes: '国家励志奖学金、助学金材料收齐并审核' },
+    { id: `node_${++counter}`, title: '学费缴纳截止', category: '缴费', startDate: '2026-10-08', endDate: '2026-10-08', notes: '未缴费学生逐一跟进' },
+    { id: `node_${++counter}`, title: '期中考试周', category: '考试', startDate: '2026-11-09', endDate: '2026-11-13', notes: '第 10 周，各学院自主安排考场与监考' },
+    { id: `node_${++counter}`, title: '英语四六级考试', category: '考试', startDate: '2026-12-12', endDate: '2026-12-12', notes: 'CET-4 / CET-6，提醒学生打印准考证' },
+    { id: `node_${++counter}`, title: '元旦假期', category: '节假日', startDate: '2027-01-01', endDate: '2027-01-03', notes: '假期安全提醒，返校统计' },
+    { id: `node_${++counter}`, title: '期末复习周', category: '放假', startDate: '2027-01-11', endDate: '2027-01-22', notes: '第 20-21 周，停课复习' },
+    { id: `node_${++counter}`, title: '寒假开始', category: '放假', startDate: '2027-01-25', endDate: '2027-01-25', notes: '离校登记，宿舍安全检查' }
+  ]
+}
+
 function generateTalk(students) {
   const student = pick(students)
+  const [topic, content] = pick(TALK_TOPICS)
   return {
     id: `talk_${++counter}`,
     date: relativeDate(-randInt(5, 30)),
     studentId: student?.id || '',
     studentName: student?.name || '未指定',
     way: pick(['面谈', '电话', '线上']),
-    topic: pick(['学业情况', '心理状态', '就业规划', '日常生活', '家庭情况']),
-    content: '了解了学生近期的学习和生活状况。',
-    assessment: '', measures: '',
+    topic,
+    content,
+    assessment: pick(['情况良好，无需特别干预', '需要持续关注', '已基本稳定，继续观察']),
+    measures: pick(['定期回访', '联系家长沟通', '转介学院心理老师', '安排学业帮扶', '']),
     followUp: Math.random() > 0.7,
-    followUpDate: '', followUpDone: false
+    followUpDate: '',
+    followUpDone: false
   }
 }
 
@@ -93,92 +323,295 @@ function generateTalk(students) {
  * 生成逼真的数据，让仪表盘和预警引擎产生有趣的结果
  * @param {Object} store - appStore 实例
  * @param {Object} options
- * @param {number} options.studentCount - 学生数量，默认 30
+ * @param {number} options.studentCount - 学生数量，默认 60
  */
 export function generateDemoData(store, options = {}) {
-  const { studentCount = 30 } = options
+  const { studentCount = 60 } = options
   counter = 0
+  usedNames.clear()
 
-  const students = Array.from({ length: studentCount }, () => generateStudent())
+  // 学生按「学院 × 班级」均衡轮转分配：12 学院 × 2 班 = 24 个班，
+  // 240 人时每班 10 人，班委 9 个职位可凑齐不同的人
+  const classCombos = DEPT_MAJORS.flatMap(([dept, majors]) => (
+    CLASSES.map(c => ({ dept, major: pick(majors), cls: `24${DEPT_SHORT[dept]}${c}` }))
+  ))
+  const students = Array.from({ length: studentCount }, (_, i) => generateStudent(classCombos[i % classCombos.length]))
   store.students = students
 
   // 任务：包含一些逾期的
-  const tasks = Array.from({ length: 12 }, () => generateTask())
+  const tasks = Array.from({ length: 15 }, () => generateTask())
   // 让前 3 个任务逾期
   tasks[0].dueDate = relativeDate(-15); tasks[0].status = 'todo'
   tasks[1].dueDate = relativeDate(-5); tasks[1].status = 'doing'
   tasks[2].dueDate = relativeDate(-2); tasks[2].status = 'todo'
   store.tasks = tasks
 
-  // 谈话：包含回访和心理关键词
+  // 日程：学校活动 / 节假日（含跨时间段）
+  store.node = generateSchedule()
+
+  // 宿舍：男女分楼，按「性别 + 班级」每 4 人一间（同班优先，尽量不混宿），
+  // 余数跨班凑间（少量混宿）；含性别标识、宿舍长、文明宿舍荣誉、床位、
+  // 卫生检查时间线与安全记录（舍友矛盾带涉及同学）
+  const DORM_BUILDINGS = {
+    '男': ['1号楼', '2号楼', '3号楼'],
+    '女': ['4号楼', '5号楼', '6号楼']
+  }
+  const dormRecords = []
+  for (const gender of ['男', '女']) {
+    const buildings = DORM_BUILDINGS[gender]
+    const byClass = {}
+    for (const s of students) {
+      if ((s.gender === '女' ? '女' : '男') !== gender) continue
+      ;(byClass[s.class] ||= []).push(s)
+    }
+    const mixedPool = []
+    let bi = 0
+    const roomCounters = buildings.map(() => 1)
+    const nextRoom = () => {
+      const building = buildings[bi]
+      const room = `${bi + 1}${String(roomCounters[bi]).padStart(2, '0')}`
+      roomCounters[bi]++
+      bi = (bi + 1) % buildings.length
+      return { building, room }
+    }
+    const makeRoom = (mates) => {
+      const { building, room } = nextRoom()
+      mates.forEach(m => { m.dormBuilding = building; m.dormRoom = room })
+      // 卫生检查历史：1-3 次，档位 优/良/差，按日期升序
+      const cleans = []
+      for (let k = 0; k < randInt(1, 3); k++) {
+        cleans.push({ date: relativeDate(-randInt(8, 45)), level: pick(['优', '优', '优', '良', '良', '差']) })
+      }
+      cleans.sort((a, b) => String(a.date).localeCompare(String(b.date)))
+      // 安全记录：违禁电器 / 舍友矛盾（均细化到涉及同学，可填备注）
+      const safety = []
+      if (Math.random() < 0.3) {
+        safety.push({
+          type: '违禁电器',
+          studentName: pick(mates).name,
+          date: relativeDate(-randInt(5, 60)),
+          desc: pick(['发现电煮锅', '违规使用电热毯', '宿舍存放大功率电器', '私拉电线']),
+          note: '',
+          status: pick(['已整改', '已整改', '处理中'])
+        })
+      }
+      if (Math.random() < 0.2) {
+        safety.push({
+          type: '舍友矛盾',
+          studentName: pick(mates).name,
+          date: relativeDate(-randInt(5, 60)),
+          desc: pick(['作息冲突引发争执', '生活习惯摩擦', '值日分工争议', '带外人留宿纠纷']),
+          note: '',
+          status: pick(['已调解', '已调解', '跟进中'])
+        })
+      }
+      // 文明宿舍：约 20% 宿舍获得
+      const honor = Math.random() < 0.2
+        ? { title: '文明宿舍', date: relativeDate(-randInt(10, 120)) }
+        : null
+      dormRecords.push({
+        id: `dorm_${++counter}`,
+        building,
+        room,
+        gender,
+        members: mates.map(m => m.name).join('、'),
+        beds: mates.map((m, i) => `${i + 1}号床`),
+        leader: mates[0].name,
+        cleans,
+        safety,
+        honor,
+        capacity: 4,
+        date: cleans.length ? cleans[cleans.length - 1].date : relativeDate(-1),
+        issues: '',
+        status: '正常'
+      })
+    }
+    // 同班 4 人一间；余 1-3 人进混宿池
+    for (const cls of Object.keys(byClass)) {
+      const group = byClass[cls]
+      for (let i = 0; i < group.length; i += 4) {
+        const mates = group.slice(i, i + 4)
+        if (mates.length === 4) makeRoom(mates)
+        else mixedPool.push(...mates)
+      }
+    }
+    // 混宿池凑 4 人（少量跨班宿舍）
+    for (let i = 0; i < mixedPool.length; i += 4) {
+      makeRoom(mixedPool.slice(i, i + 4))
+    }
+  }
+  store.dorm = dormRecords
+
+  // 假期动向：按假期分类，离校（去向/到家情况/交通工具/家庭地址）与留校（理由/时间）
+  const holidays = ['国庆假期', '国庆假期', '国庆假期', '寒假', '暑假', '五一假期']
+  store.leave = students.filter(() => Math.random() < 0.45).map(s => {
+    const holiday = pick(holidays)
+    const stay = Math.random() < 0.2
+    if (stay) {
+      return {
+        id: `leave_${++counter}`,
+        studentId: s.id,
+        studentName: s.name,
+        holiday,
+        status: '留校',
+        leaveDate: '',
+        returnDate: '',
+        destination: '',
+        transport: '',
+        homeAddress: '',
+        arriveHome: '',
+        arriveTime: '',
+        stayReason: pick(['备考研究生', '参加学科竞赛集训', '勤工俭学', '家远往返不便', '跟导师做项目', '准备补考']),
+        stayPeriod: pick(['10.1-10.7', '10.1-10.3', '10.4-10.7', '假期全程']),
+        parentKnown: Math.random() > 0.15,
+        notes: ''
+      }
+    }
+    return {
+      id: `leave_${++counter}`,
+      studentId: s.id,
+      studentName: s.name,
+      holiday,
+      status: '离校',
+      leaveDate: relativeDate(-randInt(0, 2)),
+      returnDate: relativeDate(randInt(3, 7)),
+      destination: pick(['云南昆明', '云南曲靖', '云南宣威', '四川成都', '贵州贵阳', '湖南长沙', '广西南宁', '广东广州', '陕西西安']),
+      transport: pick(['高铁', '高铁', '火车', '飞机', '汽车', '自驾']),
+      homeAddress: pick(['云南省昆明市五华区', '云南省曲靖市麒麟区', '云南省宣威市城区', '四川省成都市武侯区', '贵州省贵阳市南明区', '湖南省长沙市岳麓区']),
+      arriveHome: pick(['是', '是', '是', '否', '待定']),
+      arriveTime: pick(['当天 18:30', '当天 20:00', '次日 09:00', '当天 14:20']),
+      stayReason: '',
+      stayPeriod: '',
+      parentKnown: Math.random() > 0.15,
+      notes: ''
+    }
+  })
+
+  // 家长联系
+  store.pcontact = students.filter(() => Math.random() < 0.3).map(s => ({
+    id: `pct_${++counter}`,
+    studentId: s.id,
+    studentName: s.name,
+    date: relativeDate(-randInt(1, 30)),
+    way: pick(['电话', '微信', '电话', '家访', '家长会']),
+    topic: pick(['在校表现反馈', '请假确认', '学业情况沟通', '生活费问题', '假期安排']),
+    content: `就 ${pick(['近期学习成绩波动', '假期离校安排', '宿舍生活习惯', '手机使用情况', '健康情况'])} 与家长进行了沟通。`,
+    feedback: pick(['家长表示会配合学校工作', '家长已了解情况', '家长希望多关注学生', '家长反映学生近期睡眠不足']),
+    result: pick(['已联系', '已解决', '待跟进', '已联系']),
+    notes: ''
+  }))
+
+  // 校外住宿（记录制）：一名学生可有多段「外出 → 返回 → 再外出」，
+  // 每段一条记录；当前住宿中的段 endDate 留空（界面推导为「住宿中」）。
+  store.stay = []
+  const STAY_ADDRS = ['学校东门附近小区', '学府路 88 号院', '师大家属区', '阳光花园 3 栋', '翰林苑 6 栋', '大学城公寓 2 栋']
+  const STAY_REASONS = ['父母陪读', '身体原因需单独居住', '考研备考', '实习方便', '勤工俭学', '家中老人需要照顾']
+  const addDays = (dateStr, n) => {
+    const d = new Date(dateStr)
+    d.setDate(d.getDate() + n)
+    return toDateStr(d)
+  }
+  students.filter(() => Math.random() < 0.2).forEach(s => {
+    const segs = randInt(1, 3)
+    for (let i = 0; i < segs; i++) {
+      const isLast = i === segs - 1
+      const ongoing = isLast && Math.random() < 0.55
+      // 段从旧到新：第 i 段外出日距今约 (220 - i*90) 天（越新的段越接近今天）
+      const start = relativeDate(-(220 - i * 90) - randInt(0, 60))
+      const dur = randInt(30, 90)
+      store.stay.push({
+        id: `stay_${++counter}`,
+        studentId: s.id,
+        studentName: s.name,
+        address: pick(STAY_ADDRS),
+        emergencyContact: s.emergencyContact || '家长',
+        emergencyPhone: s.emergencyPhone || '',
+        startDate: start,
+        endDate: ongoing ? '' : addDays(start, dur),
+        reason: pick(STAY_REASONS),
+        notes: ''
+      })
+    }
+  })
+
+  // 记过处分：部分学生 1-2 条记录，含「改过报告」上交情况
+  const discReasons = ['考试作弊', '打架斗殴', '旷课累计达 20 学时', '宿舍违规使用电器', '酗酒滋事', '学术不端']
+  store.discipline = []
+  students.filter(() => Math.random() < 0.08).forEach(s => {
+    const n = randInt(1, 2)
+    for (let i = 0; i < n; i++) {
+      const type = pick(['警告', '警告', '严重警告', '记过', '记大过', '留校察看'])
+      const reason = pick(discReasons)
+      store.discipline.push({
+        id: `disc_${++counter}`,
+        studentId: s.id,
+        studentName: s.name,
+        type,
+        date: relativeDate(-randInt(20, 200) - i * 100),
+        reason,
+        description: `${s.name} ${reason}，依据校规校纪给予${type}处理。`,
+        measures: pick(['已谈话教育并责令改正', '通报批评并责令写出检查', '取消本学期评优资格', '通知家长到校沟通']),
+        status: pick(['生效中', '生效中', '已撤销', '已到期']),
+        reportStatus: pick(['不要求', '待上交', '已按时上交', '逾期未交', '已按时上交']),
+        notes: ''
+      })
+    }
+  })
+
+  // 谈话：数量随学生数增长（约一半学生被谈过），包含回访和心理/家庭关键词
   const talks = []
-  for (let i = 0; i < 15; i++) {
+  const talkCount = Math.max(20, Math.round(studentCount * 0.5))
+  for (let i = 0; i < talkCount; i++) {
     const t = generateTalk(students)
     // 让部分谈话有回访逾期
-    if (i < 3) {
+    if (i % 7 === 0) {
       t.followUp = true
       t.followUpDate = relativeDate(-3)
       t.followUpDone = false
     }
-    // 让第 5 个谈话有心理关键词
-    if (i === 4) {
+    // 心理关键词
+    if (i % 11 === 0) {
       t.topic = '心理状态跟进'
-      t.content = '学生反映近期焦虑情绪较重，有失眠情况。'
+      t.content = '学生反映近期焦虑情绪较重，有失眠情况，已建议规律作息并联系心理中心。'
+      t.assessment = '需要持续关注'
+      t.measures = '转介学院心理老师'
     }
-    // 让第 6 个谈话有家庭关键词
-    if (i === 5) {
+    // 家庭关键词
+    if (i % 13 === 0) {
       t.topic = '家庭情况了解'
-      t.content = '了解到学生父母离异，经济困难。'
+      t.content = '了解到学生家庭经济困难，已协助申请国家助学金。'
     }
     talks.push(t)
   }
   store.talks = talks
 
-  // 考勤：包含连续缺勤
-  const attendance = []
-  for (const s of students) {
-    // 正常出勤记录
-    for (let d = 1; d <= 5; d++) {
-      attendance.push({
-        id: `att_${++counter}`,
-        date: relativeDate(d - 6),
-        studentId: s.id, studentName: s.name,
-        status: Math.random() > 0.1 ? '到校' : pick(['迟到', '请假']),
-        notes: ''
-      })
+  // 考勤：精确到每一节课，需依赖下方课表数据，故生成逻辑后移到课表生成之后
+
+  // 重点学生：约 10%，不超过 12 人，理由具体化
+  const focusCount = Math.min(12, Math.max(4, Math.round(studentCount * 0.1)))
+  store.focus = students.slice(0, focusCount).map((s, i) => {
+    const category = pick(['心理', '学业', '经济', '行为'])
+    const reasonMap = {
+      心理: '近期情绪波动明显，多次心理咨询记录',
+      学业: '多门课程不及格，学习动力不足',
+      经济: '家庭经济困难，靠勤工俭学维持',
+      行为: '多次迟到缺勤，需规范纪律'
     }
-  }
-  // 让前 2 个学生连续缺勤
-  for (let d = 0; d < 4; d++) {
-    attendance.push({
-      id: `att_${++counter}`,
-      date: relativeDate(d - 4),
-      studentId: students[0].id, studentName: students[0].name,
-      status: '缺勤', notes: ''
-    })
-    attendance.push({
-      id: `att_${++counter}`,
-      date: relativeDate(d - 4),
-      studentId: students[1].id, studentName: students[1].name,
-      status: '缺勤', notes: ''
-    })
-  }
-  store.attendance = attendance
+    return {
+      id: `focus_${++counter}`,
+      studentId: s.id, studentName: s.name,
+      studentNumber: s.studentNo,
+      category,
+      level: i < 2 ? 'L1' : pick(['L2', 'L3']),
+      reason: reasonMap[category],
+      measure: i < 2 ? '每周谈话一次并记录反馈' : '每月跟进并联系家长',
+      tags: [category],
+      notes: ''
+    }
+  })
 
-  // 重点学生
-  store.focus = students.slice(0, 6).map((s, i) => ({
-    id: `focus_${++counter}`, studentId: s.id, studentName: s.name,
-    studentNumber: s.studentNo,
-    category: pick(['心理', '学业', '经济', '行为']),
-    level: i < 2 ? 'L1' : pick(['L2', 'L3']),
-    reason: '需要持续关注',
-    measure: i < 2 ? '每周谈话一次' : '每月跟进',
-    tags: [pick(['心理', '学业', '经济'])],
-    notes: ''
-  }))
-
-  // 心理摸排：包含危机
-  store.psych = [
+  // 心理摸排：1 危机 + 2 关注，字段齐全
+  const psychList = [
     {
       id: `psych_${++counter}`,
       studentId: students[0].id,
@@ -188,7 +621,7 @@ export function generateDemoData(store, options = {}) {
       scale: 'SCL-90',
       score: 280,
       assessment: '重度焦虑倾向',
-      intervention: '已转介心理咨询中心',
+      intervention: '已转介心理咨询中心，每周随访',
       relieved: false,
       date: relativeDate(-30)
     },
@@ -204,43 +637,383 @@ export function generateDemoData(store, options = {}) {
       intervention: '定期谈话观察',
       relieved: false,
       date: relativeDate(-10)
+    },
+    {
+      id: `psych_${++counter}`,
+      studentId: students[6].id,
+      studentName: students[6].name,
+      studentNumber: students[6].studentNo,
+      level: '关注',
+      scale: 'SCL-90',
+      score: 168,
+      assessment: '一般心理问题',
+      intervention: '朋辈互助小组跟踪',
+      relieved: true,
+      date: relativeDate(-45)
     }
   ]
+  store.psych = psychList
 
-  // 学业预警
-  store.warnhelp = students.slice(5, 9).map((s, i) => ({
-    id: `warn_${++counter}`,
-    studentId: s.id, studentName: s.name,
-    studentNumber: s.studentNo,
-    warnType: pick(['成绩预警', '学分预警', '考勤预警']),
-    course: pick(['高等数学', '大学英语', '线性代数']),
-    level: pick(['红', '橙', '黄']),
-    date: relativeDate(-randInt(5, 30)),
-    reason: '期末成绩不及格',
-    measures: '安排补考辅导',
-    status: i < 2 ? '预警中' : '已解除',
-    notes: ''
-  }))
+  // 学业预警：约 10% 学生
+  const warnCount = Math.min(12, Math.max(3, Math.round(studentCount * 0.1)))
+  const warnReasons = {
+    成绩预警: ['期末多门不及格', '期中成绩下滑明显'],
+    学分预警: ['修读学分不足，进度落后'],
+    考勤预警: ['缺勤超过 10 学时', '连续缺勤已约谈']
+  }
+  store.warnhelp = students.slice(5, 5 + warnCount).map((s, i) => {
+    const warnType = pick(Object.keys(warnReasons))
+    const reason = pick(warnReasons[warnType])
+    return {
+      id: `warn_${++counter}`,
+      studentId: s.id, studentName: s.name,
+      studentNumber: s.studentNo,
+      warnType,
+      course: pick(['高等数学', '大学英语', '线性代数', '程序设计']),
+      level: pick(['红', '橙', '黄']),
+      date: relativeDate(-randInt(5, 30)),
+      reason,
+      measures: pick(['安排补考辅导', '约谈并制定学习计划', '联系家长共同督促']),
+      status: i < 2 ? '预警中' : '已解除',
+      notes: ''
+    }
+  })
 
-  // 成绩
+  // 成绩：全部学生 × 5 门（含正常区间与少量不及格，让预警和统计有据）
   const subjects = ['高等数学', '大学英语', '线性代数', '程序设计', '思想政治理论']
   store.scores = []
-  for (const s of students.slice(0, 10)) {
+  for (const s of students) {
     for (const sub of subjects) {
+      const pass = Math.random() > 0.15
       store.scores.push({
         id: `score_${++counter}`,
         studentId: s.id,
         studentName: s.name,
         subject: sub,
-        score: String(randInt(45, 98)),
+        score: pass ? String(randInt(60, 98)) : String(randInt(40, 58)),
         fullScore: '100',
-        examName: `${new Date().getFullYear() - 1}-${new Date().getFullYear()}学年第二学期期末`,
+        examName: `2025-2026学年第二学期期末`,
         date: relativeDate(-90)
       })
     }
   }
 
-  // 安全事件
+  // 综测成绩：每名学生生成 1-2 个学期的综合素质测评（总分 = 六项分项之和）
+  const TERMS = ['2025-2026学年第一学期', '2025-2026学年第二学期']
+  store.zongce = []
+  for (const s of students) {
+    const termCount = Math.random() > 0.4 ? 2 : 1
+    for (let i = 0; i < termCount; i++) {
+      const moral = randInt(18, 28)     // 思想品德 max 30
+      const academic = randInt(30, 48)  // 学业水平 max 50
+      const physical = randInt(12, 19)  // 体育健康 max 20
+      const aesthetic = randInt(12, 19) // 美育素养 max 20
+      const labor = randInt(12, 19)     // 劳动实践 max 20
+      const innovation = randInt(10, 18) // 创新实践 max 20
+      const total = moral + academic + physical + aesthetic + labor + innovation
+      store.zongce.push({
+        id: `zc_${++counter}`,
+        studentId: s.id,
+        studentName: s.name,
+        term: TERMS[i],
+        total,
+        grade: total >= 120 ? '优秀' : total >= 100 ? '良好' : total >= 85 ? '合格' : '不合格',
+        rank: randInt(1, Math.max(1, Math.round(students.length * 0.8))),
+        moral, academic, physical, aesthetic, labor, innovation,
+        notes: ''
+      })
+    }
+  }
+
+  // 课表：为每个班级生成一张示例课表（档案基础信息与课表管理页共用）
+  const classNames = [...new Set(students.map(s => s.class))]
+  const TTEACHERS = ['张建国', '李慧敏', '王卫东', '刘春生', '陈志强', '杨文军', '赵淑芬', '孙国华']
+  const TTEMPLATE = [
+    [1, 1, '高等数学', '数学楼A101'], [1, 3, '程序设计', '实验楼C201'],
+    [2, 1, '大学英语', '外语楼B302'], [2, 5, '线性代数', '数学楼A102'],
+    [3, 3, '数据结构', '实验楼C203'], [3, 7, '大学体育', '体育馆'],
+    [4, 1, '思想政治理论', '教学楼A201'], [4, 3, '计算机网络', '实验楼C205'],
+    [5, 1, '数据库原理', '实验楼C207'], [5, 5, '操作系统', '实验楼C209'],
+    [6, 1, '创新创业实践', '创新创业中心'], [6, 5, '形势与政策', '教学楼B101'],
+    [7, 3, '自习辅导', '教学楼A202']
+  ]
+  store.timetable = []
+  classNames.forEach((cls, ci) => {
+    for (const [day, period, course, location] of TTEMPLATE) {
+      store.timetable.push({
+        id: `tt_${++counter}`,
+        className: cls,
+        dayOfWeek: day,
+        period,
+        course,
+        teacher: TTEACHERS[(day * 7 + period + ci) % TTEACHERS.length],
+        location,
+        weeks: '每周',
+        notes: ''
+      })
+    }
+  })
+
+  // ===== 考勤（精确到每一节课）：默认全员正常上课，只生成异常记录（请假/缺勤/迟到） =====
+  const attendance = []
+  const ATT_REASONS = {
+    请假: ['身体不适，医院就诊', '家中有事，请事假', '亲属病重，回家探望', '参加学科竞赛集训', '生病需卧床休息', '家中突发事务需回家处理'],
+    缺勤: ['未到课，已联系家长核实', '未到课，原因待查', '旷课，辅导员已谈话'],
+    迟到: ['路上堵车迟到', '睡过头迟到', '校外兼职回来晚了']
+  }
+  // 约 12% 学生有异常记录，每人 1-3 条，均关联本班真实课表课程
+  students.filter(() => Math.random() < 0.12).forEach((s) => {
+    const clsLessons = store.timetable.filter(t => t.className === s.class)
+    if (!clsLessons.length) return
+    const n = randInt(1, 3)
+    for (let i = 0; i < n; i++) {
+      const lesson = pick(clsLessons)
+      const type = Math.random() < 0.65 ? '请假' : (Math.random() < 0.5 ? '缺勤' : '迟到')
+      const d = relativeDate(-randInt(2, 20))
+      attendance.push({
+        id: `att_${++counter}`,
+        studentId: s.id, studentName: s.name,
+        type,
+        reason: pick(ATT_REASONS[type]),
+        startDate: d, endDate: d,
+        startPeriod: lesson.period, endPeriod: lesson.period,
+        course: lesson.course,
+        dayOfWeek: lesson.dayOfWeek,
+        className: s.class,
+        createdAt: d
+      })
+    }
+  })
+  // 前 2 名学生连续缺勤（制造预警素材）：时间段缺勤 4 天
+  students.slice(0, 2).forEach((s, idx) => {
+    const clsLessons = store.timetable.filter(t => t.className === s.class)
+    const lesson = clsLessons[0] || { period: 3, course: '高等数学' }
+    const start = relativeDate(-6)
+    attendance.push({
+      id: `att_${++counter}`,
+      studentId: s.id, studentName: s.name,
+      type: '缺勤',
+      reason: idx === 0 ? '连续多日未到课，已约谈' : '连续多日未到课，已联系家长',
+      startDate: start, endDate: relativeDate(-3),
+      startPeriod: lesson.period, endPeriod: lesson.period,
+      course: lesson.course,
+      className: s.class,
+      createdAt: start
+    })
+  })
+  // 本周示例数据：以浏览器当前周为基准，每班多名学生在真实课表格子上请假/缺勤/迟到，
+  // 保证班级考勤课表（考勤管理）能看到异常人数、点击可查看名单
+  {
+    const now = new Date()
+    const dow = (now.getDay() + 6) % 7 // 周一=0
+    const mon = new Date(now)
+    mon.setDate(now.getDate() - dow)
+    const WK = [...Array(7)].map((_, i) => {
+      const d = new Date(mon)
+      d.setDate(mon.getDate() + i)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    })
+    classNames.forEach((cls) => {
+      const clsStudents = students.filter(s => s.class === cls && s.status === '在读')
+      const clsLessons = store.timetable.filter(t => t.className === cls)
+      if (!clsStudents.length || !clsLessons.length) return
+      // 每班 2-4 名学生，各自随机 1 节课异常（主要请假）
+      const n = randInt(2, 4)
+      for (let i = 0; i < n; i++) {
+        const s = pick(clsStudents)
+        const lesson = pick(clsLessons)
+        const type = Math.random() < 0.7 ? '请假' : (Math.random() < 0.5 ? '缺勤' : '迟到')
+        const date = WK[lesson.dayOfWeek - 1]
+        attendance.push({
+          id: `att_${++counter}`,
+          studentId: s.id, studentName: s.name,
+          type,
+          reason: pick(ATT_REASONS[type]),
+          startDate: date, endDate: date,
+          startPeriod: lesson.period, endPeriod: lesson.period,
+          course: lesson.course,
+          dayOfWeek: lesson.dayOfWeek,
+          className: cls,
+          createdAt: date
+        })
+      }
+      // 每班再选 1 节课，2-3 名学生同时请假（演示一节课多人请假的名单）
+      const lesson = pick(clsLessons)
+      const date = WK[lesson.dayOfWeek - 1]
+      const m = randInt(2, 3)
+      const pool = [...clsStudents].sort(() => Math.random() - 0.5).slice(0, m)
+      pool.forEach((s) => {
+        attendance.push({
+          id: `att_${++counter}`,
+          studentId: s.id, studentName: s.name,
+          type: '请假',
+          reason: pick(ATT_REASONS['请假']),
+          startDate: date, endDate: date,
+          startPeriod: lesson.period, endPeriod: lesson.period,
+          course: lesson.course,
+          dayOfWeek: lesson.dayOfWeek,
+          className: cls,
+          createdAt: date
+        })
+      })
+    })
+  }
+  store.attendance = attendance
+
+  // ===== 党团发展：党员发展 + 团员发展 =====
+  store.party = []
+  const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
+  const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
+  students.filter(() => Math.random() < 0.08).forEach((s) => {
+    const stage = pick(PARTY_STAGES)
+    store.party.push({
+      id: `party_${++counter}`,
+      studentId: s.id, studentName: s.name,
+      kind: '党员发展',
+      stage,
+      date: relativeDate(-randInt(10, 400)),
+      note: stage === '入党申请' ? '递交入党申请书' : `经培养教育，进入${stage}阶段`,
+      notes: ''
+    })
+  })
+  students.filter(() => Math.random() < 0.06).forEach((s) => {
+    const stage = pick(LEAGUE_STAGES)
+    store.party.push({
+      id: `party_${++counter}`,
+      studentId: s.id, studentName: s.name,
+      kind: '团员发展',
+      stage,
+      date: relativeDate(-randInt(10, 200)),
+      note: stage === '正式团员' ? '已批准入团并宣誓' : `处于${stage}阶段`,
+      notes: ''
+    })
+  })
+
+  // ===== 班干部：每个班级一套班委（团支书/班长/学习委员/生活委员/副团支书/副班长/心理委员/组织委员/宣传委员） =====
+  store.org = []
+  classNames.forEach((cls) => {
+    const members = students.filter(s => s.class === cls)
+    if (!members.length) return
+    // 9 个职位挑 9 个不同的人，避免同人兼任冲突职位
+    const picked = new Set()
+    const shuffled = [...members].sort(() => Math.random() - 0.5)
+    ORG_POSITIONS.forEach((pos) => {
+      let s = null
+      for (const m of shuffled) {
+        if (!picked.has(m.id)) { s = m; break }
+      }
+      if (!s) s = shuffled[0] // 学生不足时允许复用
+      picked.add(s.id)
+      store.org.push({
+        id: `org_${++counter}`,
+        studentId: s.id,
+        studentName: s.name,
+        position: pos,
+        org: `${cls}班委会`,
+        startDate: '2025-09-01',
+        endDate: '',
+        notes: ''
+      })
+    })
+    // 给班级再配一条已卸任记录（上学期任期届满）
+    if (members.length > ORG_POSITIONS.length) {
+      const ex = [...members].find(m => !picked.has(m.id)) || members[ORG_POSITIONS.length]
+      store.org.push({
+        id: `org_${++counter}`,
+        studentId: ex.id,
+        studentName: ex.name,
+        position: '文体委员',
+        org: `${cls}班委会`,
+        startDate: '2024-09-01',
+        endDate: '2025-08-31',
+        notes: '上学期任期届满卸任'
+      })
+    }
+  })
+
+  // ===== 荣誉：优秀团员/优秀班干部/三好学生/最美大学生，分院级/校级 =====
+  store.honor = []
+  const honorCount = Math.max(30, Math.round(students.length * 0.35))
+  for (let i = 0; i < honorCount; i++) {
+    const s = pick(students)
+    const type = pick(HONOR_TYPES)
+    const level = Math.random() < 0.45 ? '校级' : '院级'
+    store.honor.push({
+      id: `honor_${++counter}`,
+      studentId: s.id,
+      studentName: s.name,
+      title: type,
+      type,
+      level,
+      date: relativeDate(-randInt(10, 240)),
+      issuer: level === '校级' ? pick(['学生工作处', '校团委']) : (s.department || '信息科学与技术学院'),
+      notes: ''
+    })
+  }
+
+  // ===== 贫困帮扶：贫困认定（A等/B等/C等，按学校 2026 年认定政策）+ 助学金（国家励志 / A/B/C 类） =====
+  store.finance = []
+  const SCHOLAR_AMOUNT = { '国家励志助学金': 5000, 'A类助学金': 4000, 'B类助学金': 3000, 'C类助学金': 2000 }
+  // 直接认定（特殊群体，政策规定可免评议直接认定特别困难）
+  const DIRECT_BASIS = ['建档立卡家庭', '最低生活保障家庭', '特困供养学生', '孤残学生', '烈士子女', '残疾学生或残疾人子女']
+  // 评议认定（其他致困情形，由班级评议小组评定等级）
+  const REVIEW_BASIS = ['低收入家庭', '非贫困低收入户', '非持续稳定脱贫户', '突发变故致困']
+  const povCount = Math.round(students.length * 0.25)
+  const povPool = [...students].sort(() => Math.random() - 0.5).slice(0, povCount)
+  povPool.forEach((s) => {
+    // 约 30% 为特殊群体直接认定（A等），其余评议认定（B/C 等为主）
+    const direct = Math.random() < 0.3
+    const basis = direct ? pick(DIRECT_BASIS) : pick(REVIEW_BASIS)
+    const level = direct ? 'A等' : pick(['C等', 'B等', 'C等', 'B等', 'A等'])
+    store.finance.push({
+      id: `fin_${++counter}`,
+      studentId: s.id,
+      studentName: s.name,
+      type: '贫困认定',
+      level,
+      basis,
+      amount: 0,
+      date: relativeDate(-randInt(30, 150)),
+      reason: direct ? `${basis}，政策规定直接认定家庭经济特别困难` : `家庭经济困难，经班级评议小组评定${level}`,
+      status: '已认定',
+      notes: ''
+    })
+    if (Math.random() < 0.75) {
+      const sch = pick(SCHOLARSHIP_LEVELS)
+      store.finance.push({
+        id: `fin_${++counter}`,
+        studentId: s.id,
+        studentName: s.name,
+        type: '助学金',
+        level: sch,
+        basis: '',
+        amount: SCHOLAR_AMOUNT[sch],
+        date: relativeDate(-randInt(5, 40)),
+        reason: `依据${level}贫困认定发放${sch}`,
+        status: '已发放',
+        notes: ''
+      })
+    }
+  })
+  // 少量勤工俭学 / 困难补助
+  for (let i = 0; i < 4; i++) {
+    const s = pick(povPool.length ? povPool : students)
+    store.finance.push({
+      id: `fin_${++counter}`,
+      studentId: s.id,
+      studentName: s.name,
+      type: pick(['勤工俭学', '困难补助']),
+      level: '',
+      basis: '',
+      amount: randInt(600, 2000),
+      date: relativeDate(-randInt(5, 60)),
+      reason: '校内勤工助学岗位补贴',
+      status: '已发放',
+      notes: ''
+    })
+  }
+
+  // 安全事件：2 条，字段齐全
   store.safety = [
     {
       id: `safety_${++counter}`,
@@ -249,8 +1022,20 @@ export function generateDemoData(store, options = {}) {
       date: relativeDate(-15),
       studentId: students[10].id,
       studentName: students[10].name,
-      description: '宿舍同学之间发生口角冲突',
+      description: '宿舍同学之间因作息差异发生口角冲突，已调解。',
       status: '处理中',
+      handler: '辅导员',
+      notes: '一周后回访确认'
+    },
+    {
+      id: `safety_${++counter}`,
+      type: '电信诈骗',
+      level: '一般',
+      date: relativeDate(-8),
+      studentId: students[14].id,
+      studentName: students[14].name,
+      description: '学生接到冒充客服的诈骗电话，未转账，已进行反诈教育。',
+      status: '已处理',
       handler: '辅导员',
       notes: ''
     }
@@ -259,14 +1044,16 @@ export function generateDemoData(store, options = {}) {
   // 设置
   store.settings = {
     ...store.settings,
-    department: '计算机学院',
+    department: students[0].department || '信息科学与技术学院',
     grade: '2024级',
     counselor: '示例老师',
+    semesterLabel: '2025-2026学年春季学期',
+    semesterStart: '2026-02-23',
     classes: students.map(s => s.class).filter((v, i, a) => a.indexOf(v) === i).join(',')
   }
 
   // 标记脏数据
-  ;['students', 'tasks', 'talks', 'attendance', 'focus', 'psych', 'warnhelp', 'scores', 'safety', 'settings'].forEach(p => store.markDirty(p))
+  ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'org', 'party', 'safety', 'settings'].forEach(p => store.markDirty(p))
 
   return {
     students: students.length,
@@ -277,6 +1064,12 @@ export function generateDemoData(store, options = {}) {
     psych: store.psych.length,
     warnhelp: store.warnhelp.length,
     scores: store.scores.length,
+    zongce: store.zongce.length,
+    timetable: store.timetable.length,
+    honor: store.honor.length,
+    finance: store.finance.length,
+    org: store.org.length,
+    party: store.party.length,
     safety: store.safety.length
   }
 }

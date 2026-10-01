@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">学生档案</h2>
       <div class="header-actions">
-        <SearchBox v-model="searchQuery" placeholder="搜索姓名/学号/班级…" style="width: 260px" />
+        <SearchBox v-model="searchQuery" :placeholder="view === 'classes' ? '搜索班级…' : '搜索姓名/学号/班级…'" style="width: 260px" />
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 添加学生
         </el-button>
@@ -40,96 +40,52 @@
       </div>
     </div>
 
-    <!-- 视图切换 + 筛选 -->
-    <div class="view-tabs">
-      <el-radio-group v-model="viewMode" size="small">
-        <el-radio-button value="table">表格</el-radio-button>
-        <el-radio-button value="card">卡片</el-radio-button>
-      </el-radio-group>
-      <div class="view-filters">
-        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 140px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
-        </el-select>
-        <el-select v-model="filterStatus" placeholder="状态" clearable size="small" style="width: 120px">
-          <el-option label="在读" value="在读" />
-          <el-option label="休学" value="休学" />
-          <el-option label="毕业" value="毕业" />
-          <el-option label="退学" value="退学" />
-        </el-select>
-        <el-select v-model="filterFocus" placeholder="关注级别" clearable size="small" style="width: 130px">
-          <el-option label="重点关注" value="any" />
-          <el-option label="心理危机" value="crisis" />
-          <el-option label="无关注" value="none" />
-        </el-select>
+    <!-- 班级卡片视图：以班级分类总览 -->
+    <div v-if="view === 'classes'" class="class-grid">
+      <div v-for="g in classCards" :key="g.className" class="class-card" @click="openClass(g.className)">
+        <div class="class-card__head">
+          <span class="class-card__name">{{ g.className }}</span>
+          <span v-if="g.focus" class="class-card__focus">重点 {{ g.focus }} 人</span>
+        </div>
+        <div class="class-card__stats">
+          <span class="class-card__stat">学生 {{ g.students.length }} 人</span>
+          <span v-if="g.male" class="class-card__stat">男 {{ g.male }}</span>
+          <span v-if="g.female" class="class-card__stat">女 {{ g.female }}</span>
+        </div>
+      </div>
+      <div v-if="!classCards.length" style="grid-column: 1/-1; padding: 40px 0">
+        <EmptyState icon="User" title="暂无班级数据" />
       </div>
     </div>
 
-    <!-- 批量操作栏 -->
-    <div v-if="selectedIds.size > 0" class="batch-bar">
-      <span class="batch-info">已选择 {{ selectedIds.size }} 名学生</span>
-      <el-button size="small" @click="batchSetFocus">设置关注</el-button>
-      <el-button size="small" type="danger" @click="batchDelete">批量删除</el-button>
-      <el-button size="small" link @click="selectedIds.clear()">取消选择</el-button>
-    </div>
-
-    <!-- 表格视图 -->
-    <el-card v-if="viewMode === 'table'" shadow="hover">
-      <el-table
-        :data="filteredStudents"
-        stripe
-        style="width: 100%"
-        max-height="600"
-        @selection-change="onSelectionChange"
-      >
-        <el-table-column type="selection" width="40" />
-        <el-table-column prop="studentNo" label="学号" width="120" sortable />
-        <el-table-column prop="name" label="姓名" width="110">
-          <template #default="{ row }">
-            <div class="name-cell">
-              <AvatarChip :name="row.name" :gender="row.gender" size="small" :show-info="false" />
-              <span>{{ row.name }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="gender" label="性别" width="60" />
-        <el-table-column prop="class" label="班级" width="140" sortable />
-        <el-table-column prop="major" label="专业" width="130" show-overflow-tooltip />
-        <el-table-column label="关注" width="120">
-          <template #default="{ row }">
-            <div class="tag-cell">
-              <el-tag v-if="getFocusLevel(row)" :type="focusTagType(row)" size="small" effect="plain">
-                {{ getFocusLevel(row) }}
-              </el-tag>
-              <el-tag v-if="isCrisis(row)" type="danger" size="small" effect="dark">危机</el-tag>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="最近谈话" width="110">
-          <template #default="{ row }">
-            <span :class="{ 'text-warn': daysSinceLastTalk(row) > 30 }">
-              {{ lastTalkDate(row) || '无记录' }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" label="状态" width="80">
-          <template #default="{ row }">
-            <StatusBadge :label="row.status" :variant="statusVariant(row.status)" />
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
-          <template #default="{ row }">
-            <el-button link size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="confirmDelete(row)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div v-if="!filteredStudents.length" style="padding: 40px 0">
-        <EmptyState icon="User" title="暂无学生数据" description="点击上方按钮添加或导入学生" />
+    <!-- 班级视图：返回 + 筛选 + 该班学生卡片 -->
+    <template v-else>
+      <div class="class-view-bar">
+        <el-button link @click="backToClasses">
+          <el-icon><ArrowLeft /></el-icon> 全部班级
+        </el-button>
+        <span class="class-view-title">{{ activeClass }}</span>
       </div>
-    </el-card>
 
-    <!-- 卡片视图：主视图。点卡片看全息档案，编辑/删除收进卡片角落 -->
-    <div v-else class="card-grid">
+      <!-- 筛选 -->
+      <div class="view-tabs">
+        <div class="view-filters">
+          <el-select v-model="filterStatus" placeholder="状态" clearable size="small" style="width: 120px">
+            <el-option label="在读" value="在读" />
+            <el-option label="休学" value="休学" />
+            <el-option label="毕业" value="毕业" />
+            <el-option label="退学" value="退学" />
+          </el-select>
+          <el-select v-model="filterFocus" placeholder="关注级别" clearable size="small" style="width: 130px">
+            <el-option label="重点关注" value="any" />
+            <el-option label="心理危机" value="crisis" />
+            <el-option label="无关注" value="none" />
+          </el-select>
+        </div>
+      </div>
+
+    <!-- 卡片视图：唯一视图。点卡片看全息档案，编辑/删除收进卡片角落 -->
+    <div class="card-grid">
       <el-card
         v-for="student in filteredStudents"
         :key="student.id"
@@ -161,7 +117,13 @@
           <div class="student-card__meta">{{ student.studentNo || '（未填学号）' }}</div>
           <div class="student-card__meta">{{ [student.class, student.major].filter(Boolean).join(' · ') || '（未填班级）' }}</div>
           <div class="student-card__talk">
-            最近谈话：{{ lastTalkDate(student) || '无记录' }}
+            <template v-if="recentDynamics(student).length">
+              <div v-for="(d, i) in recentDynamics(student)" :key="i" class="student-card__dyn">
+                <span class="student-card__dyn-date">{{ d.date }}</span>
+                <span class="student-card__dyn-title">{{ d.sectionLabel }} · {{ d.title }}</span>
+              </div>
+            </template>
+            <span v-else class="student-card__dyn-empty">暂无近期动态</span>
           </div>
         </div>
         <!-- @click.stop：卡片本身是"看档案"，这两个按钮不该跟着一起触发 -->
@@ -174,6 +136,7 @@
         <EmptyState icon="User" title="暂无学生数据" />
       </div>
     </div>
+    </template>
 
     <!-- 编辑弹窗 -->
     <EditorModal
@@ -181,6 +144,7 @@
       :title="editingId ? '编辑学生' : '添加学生'"
       :fields="formFields"
       :model-value="formData"
+      :width="'720px'"
       @submit="onSubmit"
     />
 
@@ -194,16 +158,17 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeStudent } from '../utils/normalize'
-import { uid, toDateStr } from '../utils/dates'
+import { toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { importFromFile } from '../utils/importer'
 import { mergeStudents } from '../utils/studentImport'
-import { getStudentPhoto } from '../utils/studentProfile'
+import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
+import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -218,12 +183,38 @@ defineOptions({ name: 'Students' })
 const store = useAppStore()
 
 const searchQuery = ref('')
-// 卡片是主视图：一眼能看到谁需要关注。表格退为次要视图，用右上角切换。
-const viewMode = ref('card')
 const filterClass = ref('')
 const filterStatus = ref('')
 const filterFocus = ref('')
-const selectedIds = ref(new Set())
+
+// 视图：classes = 班级卡片总览；class = 某班学生卡片
+const view = ref('classes')
+const activeClass = ref('')
+const classCards = computed(() => {
+  const map = new Map()
+  store.students.forEach(s => {
+    const c = s.class || '未分班'
+    if (!map.has(c)) map.set(c, { className: c, students: [], male: 0, female: 0, focus: 0 })
+    const g = map.get(c)
+    g.students.push(s)
+    if (s.gender === '男') g.male++
+    if (s.gender === '女') g.female++
+    if (getFocusLevel(s) || isCrisis(s)) g.focus++
+  })
+  return [...map.values()]
+    .filter(g => !searchQuery.value.trim() || g.className.includes(searchQuery.value.trim()))
+    .sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+})
+function openClass(className) {
+  activeClass.value = className
+  filterClass.value = className
+  view.value = 'class'
+}
+function backToClasses() {
+  activeClass.value = ''
+  filterClass.value = ''
+  view.value = 'classes'
+}
 
 // 全息档案抽屉
 const profileOpen = ref(false)
@@ -234,6 +225,16 @@ function openProfile(student) {
   profileOpen.value = true
 }
 
+// 其他模块（宿舍管理等）点击学生姓名 → requestProfile → 此处自动打开档案
+// immediate：从其他页跳转过来时组件才挂载，挂载后立即消费已存在的请求
+watch(() => store.profileRequest, (req) => {
+  if (req && req.id) {
+    profileStudentId.value = req.id
+    profileOpen.value = true
+    store.profileRequest = null
+  }
+}, { immediate: true })
+
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'students',
   idPrefix: 'stu',
@@ -242,16 +243,31 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   confirmText: (s) => `确定删除学生「${s.name}」吗？相关谈话、考勤等记录不会删除。`,
   confirmOptions: { confirmButtonText: '删除', cancelButtonText: '取消' },
   mapCreate: (draft) => normalizeStudent(draft),
-  defaults: {
+  // 改名级联：学生姓名变了，所有挂在他名下的记录 studentName 一起同步
+  onAfterUpdate: (record, prev) => {
+    if (prev.name && record.name && prev.name !== record.name) {
+      const n = syncStudentRename(store, record, prev.name)
+      if (n > 0) ElMessage.success(`已同步 ${n} 条关联记录中的姓名`)
+    }
+  },
+  // 删除级联：保留关联记录、清除指向（变无主），可在设置-数据体检中批量清理
+  onAfterDelete: (record) => {
+    const affected = detachStudent(store, record, { cascade: false })
+    if (affected > 0) {
+      ElMessage({ type: 'info', message: `已保留 ${affected} 条关联记录，可在「设置-数据体检」中清理` })
+    }
+  },
+  // 用函数形式：family 是嵌套对象，每次「新增」都要全新副本，防止上次编辑残留
+  defaults: () => ({
     studentNo: '', name: '', gender: '', birthday: '', nation: '', idCard: '',
     class: '', major: '', department: '', grade: '',
     phone: '', email: '', qq: '',
     hometown: '', homeAddr: '', hukouLocation: '', hukouType: '',
     dormBuilding: '', dormRoom: '',
-    parentName: '', parentPhone: '',
-    emergencyContact: '', emergencyPhone: '',
+    emergencyContact: '', emergencyPhone: '', emergencyRelation: '',
+    family: { count: '', members: [] },
     politicalStatus: '', status: '在读', photo: '', notes: ''
-  },
+  }),
   // 老数据是下划线命名，读的时候两者都认
   pick: (s) => ({
     studentNo: s.studentNo || '',
@@ -273,10 +289,12 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
     hukouType: s.hukouType || s.hukou_type || s.householdType || '',
     dormBuilding: s.dormBuilding || s.dorm_building || '',
     dormRoom: s.dormRoom || s.dorm_room || '',
-    parentName: s.parentName || s.parent_name || '',
-    parentPhone: s.parentPhone || s.parent_phone || '',
     emergencyContact: s.emergencyContact || s.emergency_contact || '',
     emergencyPhone: s.emergencyPhone || s.emergency_phone || '',
+    emergencyRelation: s.emergencyRelation || s.emergency_relation || '',
+    family: s.family && (s.family.members || s.family.count)
+      ? { count: s.family.count ?? '', members: s.family.members || [] }
+      : { count: '', members: [] },
     politicalStatus: s.politicalStatus || s.political_status || '',
     status: s.status || '在读',
     photo: s.photo || '',
@@ -285,6 +303,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
+  { type: 'group', label: '基本信息' },
   { key: 'photo', label: '学生照片', type: 'photo' },
   { key: 'studentNo', label: '学号', type: 'input', placeholder: '请输入学号', maxlength: 20, required: true },
   { key: 'name', label: '姓名', type: 'input', placeholder: '请输入姓名', maxlength: 20, required: true },
@@ -292,25 +311,30 @@ const formFields = [
   { key: 'birthday', label: '出生日期', type: 'input', placeholder: 'YYYY-MM-DD' },
   { key: 'nation', label: '民族', type: 'input', placeholder: '如：汉族' },
   { key: 'idCard', label: '身份证号', type: 'input', placeholder: '18 位身份证号', maxlength: 18 },
+  { key: 'politicalStatus', label: '政治面貌', type: 'select', options: ['群众', '共青团员', '中共预备党员', '中共党员', '民主党派'] },
+  { key: 'status', label: '学籍状态', type: 'select', options: ['在读', '休学', '毕业', '退学', '结业', '肄业', '转学', '开除', '保留学籍'] },
+  { type: 'group', label: '学籍信息' },
   { key: 'class', label: '班级', type: 'input', placeholder: '请输入班级' },
   { key: 'major', label: '专业', type: 'input', placeholder: '请输入专业' },
   { key: 'department', label: '院系', type: 'input', placeholder: '请输入院系' },
   { key: 'grade', label: '年级', type: 'input', placeholder: '如：2024' },
+  { type: 'group', label: '联系方式' },
   { key: 'phone', label: '手机号', type: 'input', placeholder: '请输入手机号', maxlength: 11 },
   { key: 'email', label: '邮箱', type: 'input', placeholder: '请输入邮箱' },
   { key: 'qq', label: 'QQ', type: 'input', placeholder: '请输入QQ号' },
+  { key: 'emergencyContact', label: '紧急联系人', type: 'input', placeholder: '请输入紧急联系人姓名' },
+  { key: 'emergencyRelation', label: '与本人关系', type: 'input', placeholder: '如：父亲、母亲、哥哥等' },
+  { key: 'emergencyPhone', label: '紧急联系电话', type: 'input', placeholder: '请输入紧急联系电话' },
+  { type: 'group', label: '家庭情况' },
   { key: 'hukouLocation', label: '户口所在地', type: 'input', placeholder: '如：河北省石家庄市长安区' },
   { key: 'hukouType', label: '户口性质', type: 'select', options: ['农业户口', '非农业户口', '城镇户口', '居民户口', '其他'] },
   { key: 'hometown', label: '生源地', type: 'input', placeholder: '请输入生源地' },
   { key: 'homeAddr', label: '家庭住址', type: 'input', placeholder: '请输入家庭住址' },
+  { key: 'family', label: '家庭成员', type: 'family' },
+  { type: 'group', label: '住宿信息' },
   { key: 'dormBuilding', label: '宿舍楼', type: 'input', placeholder: '如：1号楼' },
   { key: 'dormRoom', label: '宿舍号', type: 'input', placeholder: '如：301' },
-  { key: 'parentName', label: '家长姓名', type: 'input', placeholder: '请输入家长姓名' },
-  { key: 'parentPhone', label: '家长电话', type: 'input', placeholder: '请输入家长电话' },
-  { key: 'emergencyContact', label: '紧急联系人', type: 'input', placeholder: '请输入紧急联系人' },
-  { key: 'emergencyPhone', label: '紧急联系电话', type: 'input', placeholder: '请输入紧急联系电话' },
-  { key: 'politicalStatus', label: '政治面貌', type: 'select', options: ['群众', '共青团员', '中共预备党员', '中共党员', '民主党派'] },
-  { key: 'status', label: '学籍状态', type: 'select', options: ['在读', '休学', '毕业', '退学', '结业', '肄业', '转学', '开除', '保留学籍'] },
+  { type: 'group', label: '备注' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
@@ -324,14 +348,13 @@ const activeCount = computed(() => store.students.filter(s => s.status === '在�
 const focusStudents = computed(() => store.focus.filter(f => f.level && f.level !== 'L0'))
 const crisisStudents = computed(() => store.psych.filter(p => p.level === '危机' && !p.relieved))
 
-// 谈话日期索引
-const talkDateMap = computed(() => {
+// 卡片下方展示的近期动态（与档案抽屉「近期动态」同口径：带日期的各域记录，
+// 倒序取前 2 条）。用 map 按姓名缓存，避免每张卡片重复聚合。
+const recentDynamicsMap = computed(() => {
   const map = new Map()
-  for (const t of store.talks) {
-    const name = t.studentName
-    if (name && (!map.has(name) || t.date > map.get(name))) {
-      map.set(name, t.date)
-    }
+  for (const s of store.students) {
+    const tl = buildStudentProfile(s, store).timeline
+    if (tl.length) map.set(s.name, tl.slice(0, 2))
   }
   return map
 })
@@ -389,69 +412,11 @@ function focusTagType(student) {
   return 'info'
 }
 
-function lastTalkDate(student) {
-  return talkDateMap.value.get(student.name) || ''
-}
-
-function daysSinceLastTalk(student) {
-  const date = lastTalkDate(student)
-  if (!date) return 999
-  return Math.floor((Date.now() - new Date(date).getTime()) / 86400000)
+function recentDynamics(student) {
+  return recentDynamicsMap.value.get(student.name) || []
 }
 
 // ===== 操作 =====
-function onSelectionChange(rows) {
-  selectedIds.value = new Set(rows.map(r => r.id))
-}
-
-async function batchDelete() {
-  try {
-    await ElMessageBox.confirm(`确定删除选中的 ${selectedIds.value.size} 名学生吗？`, '批量删除', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消'
-    })
-    store.students = store.students.filter(s => !selectedIds.value.has(s.id))
-    selectedIds.value.clear()
-    store.markDirty('students')
-    ElMessage.success('批量删除完成')
-  } catch (_) {}
-}
-
-async function batchSetFocus() {
-  try {
-    const { value } = await ElMessageBox.prompt('设置关注级别（L1/L2/L3）', '批量设置关注', {
-      inputPattern: /^L[123]$/,
-      inputErrorMessage: '请输入 L1、L2 或 L3',
-      confirmButtonText: '确定',
-      cancelButtonText: '取消'
-    })
-    for (const id of selectedIds.value) {
-      const student = store.students.find(s => s.id === id)
-      if (!student) continue
-      const existing = store.focus.find(f => f.studentId === id)
-      if (existing) {
-        existing.level = value
-      } else {
-        store.focus.push({
-          id: uid('focus'),
-          studentId: id,
-          studentName: student.name,
-          studentNumber: student.studentNo,
-          level: value,
-          category: '',
-          tags: [],
-          reason: '',
-          measure: '',
-          createdAt: new Date().toISOString()
-        })
-      }
-    }
-    store.markDirty('focus')
-    ElMessage.success(`已设置 ${selectedIds.value.size} 名学生的关注级别为 ${value}`)
-  } catch (_) {}
-}
-
 function openImport() {
   const input = document.createElement('input')
   input.type = 'file'
@@ -591,11 +556,11 @@ function exportStudents() {
 .text-warn { color: var(--warn-ink, #8a5d0a); }
 .text-danger { color: var(--danger-ink, #b33431); }
 
-/* 视图切换 */
+/* 视图切换（保留筛选区） */
 .view-tabs {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   margin-bottom: 16px;
   flex-wrap: wrap;
   gap: 12px;
@@ -607,36 +572,33 @@ function exportStudents() {
   flex-wrap: wrap;
 }
 
-/* 批量操作 */
-.batch-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  background: var(--accent-soft, rgba(107,138,255,0.08));
-  border: 1px solid var(--accent-line, rgba(107,138,255,0.2));
-  border-radius: var(--r-sm, 8px);
-  margin-bottom: 16px;
+/* 班级卡片视图 */
+.class-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
 }
+.class-card {
+  padding: 16px;
+  background: var(--card, #fff);
+  border: 1px solid var(--line, #e5e3de);
+  border-radius: var(--r-lg, 12px);
+  cursor: pointer;
+  transition: all .15s;
+}
+.class-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0,0,0,.07);
+  border-color: var(--accent, #6B8AFF);
+}
+.class-card__head { display: flex; align-items: center; justify-content: space-between; }
+.class-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.class-card__focus { font-size: 12px; color: var(--danger-ink, #b33431); background: rgba(217, 48, 48, .08); padding: 2px 8px; border-radius: 999px; }
+.class-card__stats { display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.class-card__stat { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 3px 10px; border-radius: 999px; }
 
-.batch-info {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-1);
-}
-
-/* 表格 */
-.name-cell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tag-cell {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
+.class-view-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.class-view-title { font-size: 15px; font-weight: 600; color: var(--text-1); }
 
 /* 卡片视图 */
 .card-grid {
@@ -710,6 +672,33 @@ function exportStudents() {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--line-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.student-card__dyn {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.student-card__dyn-date {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.student-card__dyn-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.student-card__dyn-empty {
+  color: var(--text-mute);
 }
 
 @media (max-width: 768px) {
