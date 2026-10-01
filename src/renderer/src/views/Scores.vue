@@ -66,11 +66,8 @@
               <el-table-column label="学生" min-width="180">
                 <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
               </el-table-column>
-              <el-table-column label="平均得分率" width="120" sortable prop="pct">
-                <template #default="{ row }"><b>{{ row.pct }}%</b></template>
-              </el-table-column>
               <el-table-column label="平均分" width="100" sortable prop="avg">
-                <template #default="{ row }">{{ row.avg }}</template>
+                <template #default="{ row }"><b>{{ row.avg }}</b></template>
               </el-table-column>
               <el-table-column label="不及格科目" width="110">
                 <template #default="{ row }">
@@ -92,6 +89,10 @@
             <el-select v-model="academicMajor" placeholder="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
+            <el-select v-model="filterSemester" placeholder="选择学期" size="small" style="width: 220px">
+              <el-option label="总成绩（全部学期）" value="" />
+              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            </el-select>
           </div>
           <el-card shadow="hover">
             <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
@@ -102,11 +103,8 @@
                 <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
               </el-table-column>
               <el-table-column prop="cls" label="班级" width="120" />
-              <el-table-column label="平均得分率" width="120" sortable prop="pct">
-                <template #default="{ row }"><b>{{ row.pct }}%</b></template>
-              </el-table-column>
               <el-table-column label="平均分" width="100" sortable prop="avg">
-                <template #default="{ row }">{{ row.avg }}</template>
+                <template #default="{ row }"><b>{{ row.avg }}</b></template>
               </el-table-column>
               <el-table-column label="各科成绩" width="90" align="right">
                 <template #default><span class="detail-link">查看 →</span></template>

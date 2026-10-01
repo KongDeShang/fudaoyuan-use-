@@ -681,6 +681,7 @@ export function generateDemoData(store, options = {}) {
   // 成绩：全部学生 × 4 个学期 × 5 门
   // 规则（学校制度）：必修课正考30分以上可补考一次；限选课可补考一次；任选课与实验/实习/课设/毕设不补考；
   //   必修30分以下或补考后仍不及格→重修；重修后仍不及格→继续重修直到及格；及格后可申请刷分重修。
+  // 示例分布：92% 一次通过；不及格者约 85% 补考一次通过；仅极少数需重修/刷分。
   const subjects = [
     { name: '高等数学', type: '必修', credit: 4 },
     { name: '大学英语', type: '必修', credit: 3 },
@@ -700,7 +701,7 @@ export function generateDemoData(store, options = {}) {
     for (const sem of SCORE_SEMS) {
       const d = SCORE_SEM_DATES[sem]
       for (const sub of subjects) {
-        const firstScore = Math.random() > 0.15 ? randInt(60, 98) : randInt(40, 58)
+        const firstScore = Math.random() > 0.08 ? randInt(60, 98) : randInt(40, 58)
         const recs = [{
           id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
           type: sub.type, credit: sub.credit,
@@ -713,7 +714,7 @@ export function generateDemoData(store, options = {}) {
           let round = 0
           if (canMakeup) {
             round = 1
-            cur = Math.random() < 0.55 ? randInt(60, 92) : randInt(45, 58)
+            cur = Math.random() < 0.85 ? randInt(60, 92) : randInt(45, 58)
             recs.push({
               id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
               type: sub.type, credit: sub.credit,
@@ -722,9 +723,9 @@ export function generateDemoData(store, options = {}) {
             })
           }
           if (cur < 60) {
-            // 必修30以下或补考仍不及格 → 重修，直到及格；示例最多两轮，仍未过则"重修中"
+            // 补考仍不及格（或必修30以下）→ 重修；示例极少，最多两轮，仍未过则"重修中"
             while (cur < 60 && round < 3) {
-              const pass = Math.random() < 0.55
+              const pass = Math.random() < 0.8
               cur = pass ? randInt(60, 92) : randInt(45, 58)
               round++
               recs.push({
@@ -743,8 +744,8 @@ export function generateDemoData(store, options = {}) {
               })
             }
           }
-        } else if (Math.random() < 0.04) {
-          // 已及格但对成绩不满意 → 刷分重修
+        } else if (Math.random() < 0.02) {
+          // 已及格但对成绩不满意 → 刷分重修（极少数）
           const rs = randInt(85, 98)
           recs.push({
             id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
