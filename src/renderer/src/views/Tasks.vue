@@ -64,7 +64,10 @@
             }"
             @click="cell.isCurrentMonth && openDay(cell.dateStr)"
           >
-            <div class="calendar-date" :class="{ 'calendar-date--today': cell.isToday }">{{ cell.day }}</div>
+            <div class="calendar-date-row">
+              <div class="calendar-date" :class="{ 'calendar-date--today': cell.isToday }">{{ cell.day }}</div>
+              <span v-if="cell.isToday" class="calendar-today-tag">今天</span>
+            </div>
             <div
               v-for="evt in cell.events.slice(0, 3)"
               :key="evt.key"
@@ -544,12 +547,23 @@ async function batchDelete() {
 .calendar-cell--other { opacity: 0.35; cursor: default; }
 .calendar-cell--other:hover { box-shadow: none; transform: none; }
 .calendar-cell--has-event { border-top: 3px solid var(--accent); }
-.calendar-date { font-size: 13px; color: var(--text-2); margin-bottom: 4px; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+.calendar-date-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.calendar-date { font-size: 13px; color: var(--text-2); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
 .calendar-date--today {
   background: linear-gradient(135deg, #6B8AFF, #8EA8FF);
   color: #fff;
   font-weight: 700;
   box-shadow: 0 1px 6px rgba(107, 138, 255, 0.35);
+}
+.calendar-today-tag {
+  font-size: 10px;
+  line-height: 1.6;
+  color: #fff;
+  background: linear-gradient(135deg, #6B8AFF, #8EA8FF);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(107, 138, 255, 0.3);
 }
 .calendar-event { font-size: 11px; border-radius: 4px; padding: 2px 6px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; line-height: 16px; }
 .calendar-event:hover { filter: brightness(1.05); }
