@@ -42,7 +42,6 @@
                 <span class="score-class-card__num">加权均分 {{ g.avgScore }}</span>
                 <span class="score-class-card__num">及格率 {{ g.passRate }}%</span>
               </div>
-              <div class="score-class-card__last">{{ g.label }}</div>
             </div>
           </div>
           <EmptyState v-else icon="DataLine" title="暂无学业成绩" description="点击「录入成绩」或「新建考试」开始">
