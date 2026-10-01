@@ -236,6 +236,22 @@
   --el-fill-color-light: var(--card-2);
 }
 
+/* ===== 禁用状态的主按钮 =====
+   Element Plus 的 .el-button--primary 自带
+     --el-button-disabled-text-color: var(--el-color-white)
+     --el-button-disabled-bg-color:   var(--el-color-primary-light-5)
+   上面把 --el-color-primary-light-5 接到了 --accent-soft（很淡的一层主色），
+   于是禁用主按钮变成**白字压近白底**，实测对比度 1.15，文字和图标基本看不见
+   （AI 页未输入时的「发送」就是）。success/warning/danger/info 不受影响，
+   因为它们的 -light-5 没被改写，仍是 EP 自己那套饱和色的中间调。
+   底色保留 —— 那块浅灰药丸本身没问题，看不见的只是上面的字。
+   必须挂在类选择器上：写进 :root 会被 .el-button--primary 自身的声明压掉。 */
+.el-button--primary.is-disabled,
+.el-button--primary.is-disabled:hover,
+.el-button--primary.is-disabled:focus {
+  --el-button-disabled-text-color: var(--text-mute);
+}
+
 /* ===== 通用组件样式 ===== */
 * { box-sizing: border-box; }
 
