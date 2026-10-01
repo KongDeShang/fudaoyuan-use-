@@ -98,21 +98,17 @@ edu-workbench/
 
 ## 主题
 
-6 套配色，可在设置页切换：
+只有**一套配色（纯白）**，加上**浅色 / 深色 / 跟随系统**三态，顶栏右上角或设置页都能切。
 
-| id | 名称 | 说明 |
-|---|---|---|
-| `coral` | 暖色珊瑚 | 默认，暖奶油色调 |
-| `glass` | 深空玻璃 | 深色毛玻璃 |
-| `sapphire` | 曜石蓝金 | 深海军蓝 |
-| `mint` | 薄荷绿 | 清新绿色 |
-| `classic` | 经典紫 | 紫蓝渐变 |
-| `pure` | 纯白 | 极简白 |
+配色实现集中在 `src/renderer/src/styles/tokens.css`：`:root` 是浅色方案，
+`:root.dark` 是深色方案，两者由 `<html>` 上的 `.dark` 类切换。首屏用
+`public/theme-init.js` 在 Vue 挂载前套用偏好，避免闪烁；运行时的读写统一走
+`src/renderer/src/utils/theme.js`。
 
-主题实现集中在 `src/renderer/src/styles/tokens.css`：`:root` 是 coral 基准值，
-其余各套用 `[data-theme="X"]` 覆盖颜色相关变量。深浅模式由 `<html>` 上的
-`.dark` 类控制，两者正交。首屏用 `public/theme-init.js` 在 Vue 挂载前套用偏好，
-避免闪烁；运行时的读写统一走 `src/renderer/src/utils/theme.js`。
+> 这里曾经有六套配色，用 `[data-theme="X"]` 切换，并与深浅偏好**正交**。
+> 那两根轴能组合出「深色配色 + 浅色偏好」这种非法状态：配色令牌声称文字是白的，
+> 而 Element Plus 的填充色变量只在 `.dark` 下才被接回项目令牌，于是卡片和输入框
+> 停在纯白 —— 整个应用白底白字。收敛成一套配色后该状态无法再生。
 
 ## 桌面端说明
 

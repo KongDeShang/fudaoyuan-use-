@@ -29,22 +29,16 @@
         </el-card>
       </el-col>
 
-      <!-- 主题设置 -->
+      <!-- 深浅模式 -->
       <el-col :span="12">
         <el-card shadow="hover" class="settings-card">
-          <template #header><span class="card-title">🎨 主题设置</span></template>
-          <div class="theme-options">
-            <div
-              v-for="theme in themes"
-              :key="theme.id"
-              class="theme-option"
-              :class="{ 'theme-option--active': currentTheme === theme.id }"
-              @click="switchTheme(theme.id)"
-            >
-              <div class="theme-preview" :style="{ background: theme.color }"></div>
-              <div class="theme-name">{{ theme.name }}</div>
-            </div>
-          </div>
+          <template #header><span class="card-title">🌗 深浅模式</span></template>
+          <el-radio-group v-model="themePref" @change="handlePrefChange">
+            <el-radio-button value="light">浅色</el-radio-button>
+            <el-radio-button value="dark">深色</el-radio-button>
+            <el-radio-button value="system">跟随系统</el-radio-button>
+          </el-radio-group>
+          <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。</p>
         </el-card>
 
         <!-- 数据管理 -->
@@ -116,7 +110,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { applyColor, readColorMirror } from '../utils/theme'
+import { applyPref, readMirror } from '../utils/theme'
 import { isElectron, getAppVersion } from '../utils/ebridge'
 import { generateDemoData } from '../utils/demo'
 import { generateTemplate } from '../utils/importer'
@@ -127,19 +121,8 @@ const store = useAppStore()
 
 const appVersion = ref(APP_VERSION)
 const isElectronMode = isElectron()
-// 统一走 utils/theme.js：此前这里读的是 'color-theme' 键（App.vue/theme.js 用的是
-// 'edu-workbench:theme-color'），且默认值写死 'glass'，与 theme-init.js 的 'coral' 不一致，
-// 导致设置页选的主题顶栏读不到、首屏与设置页默认态不同。
-const currentTheme = ref(readColorMirror())
-
-const themes = [
-  { id: 'glass', name: '深空玻璃', color: 'linear-gradient(135deg, #6B8AFF, #22D3EE)' },
-  { id: 'sapphire', name: '曜石蓝金', color: 'linear-gradient(135deg, #15243a, #c49452)' },
-  { id: 'coral', name: '暖色珊瑚', color: 'linear-gradient(135deg, #ff8b72, #8973d0)' },
-  { id: 'mint', name: '薄荷绿', color: 'linear-gradient(135deg, #2f8062, #6f9d68)' },
-  { id: 'classic', name: '经典紫', color: 'linear-gradient(135deg, #7565c5, #5d8fc7)' },
-  { id: 'pure', name: '纯白', color: 'linear-gradient(135deg, #ffffff, #e8e8e8)' }
-]
+// 深浅偏好与顶栏图标共用 utils/theme.js 的同一份 localStorage，两边天然同步
+const themePref = ref(readMirror())
 
 const settingsForm = reactive({
   department: '',
@@ -167,10 +150,9 @@ function saveSettings() {
   ElMessage.success('设置已保存')
 }
 
-function switchTheme(id) {
-  currentTheme.value = id
-  applyColor(id) // applyColor 内部已写入 edu-workbench:theme-color
-  ElMessage.success('主题已切换')
+function handlePrefChange(pref) {
+  // 不弹提示：整屏配色立刻变就是反馈本身
+  applyPref(pref)
 }
 
 // 导出/导入流程统一在 utils/backupFlow.js（含加密、口令、落盘等待），
@@ -245,16 +227,7 @@ function downloadTemplate() {
 .page-header { margin-bottom: 24px; }
 .settings-card { margin-bottom: 16px; }
 
-.theme-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-.theme-option {
-  display: flex; align-items: center; gap: 12px; padding: 12px;
-  border: 2px solid var(--line, #eee); border-radius: var(--r-sm, 8px);
-  cursor: pointer; transition: all var(--dur-fast);
-}
-.theme-option:hover { border-color: var(--accent); }
-.theme-option--active { border-color: var(--accent); background: var(--accent-soft, rgba(107,138,255,0.05)); }
-.theme-preview { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; }
-.theme-name { font-size: 14px; font-weight: 500; color: var(--text-1); }
+.pref-desc { font-size: 13px; color: var(--text-3); margin: 12px 0 0; }
 
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .data-info { font-size: 13px; color: var(--text-3); }

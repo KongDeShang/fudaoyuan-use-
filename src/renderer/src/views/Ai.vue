@@ -352,14 +352,9 @@ async function sendMessage() {
 <style scoped>
 .ai-view { max-width: 900px; margin: 0 auto; }
 
-/* el-card / el-input / 禁用按钮的底色都取自 Element Plus 的 --el-fill-color-*（默认纯白），
-   而这三个变量只在 `:root.dark` 下被接回项目令牌（tokens.css:472-473）。
-   但"glass 配色 + 浅色偏好"是**合法且可持久化**的组合：页面壳已经是 #0a0b14 的深色，
-   `--text-1` 也是白色，只因 html 上没有 `.dark`，卡片就停在纯白 —— 白底白字，
-   这一页除深色气泡外的所有文字（欢迎语、权威结论、时间、回退说明）全都看不见，
-   输入框还会是一块突兀的白。
-   这里只把**这一张卡**用到的三个变量接回主题令牌，不动其他视图的卡片外观。
-   （这是全局缺陷的局部收口：其他视图在同样组合下也一样白底白字，见提交说明。） */
+/* el-card / el-input / 禁用按钮的底色取自 Element Plus 的 --el-fill-color-*（默认纯白）。
+   这里把聊天卡片用到的三个变量显式接回项目令牌，让输入区和气泡在浅色下是 #fafafa
+   而不是刺眼的正白、在深色下跟着卡片走。 */
 .chat-card {
   --el-card-bg-color: var(--card);
   --el-fill-color-blank: var(--card-2);

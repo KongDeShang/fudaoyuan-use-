@@ -261,7 +261,7 @@ export const useAppStore = defineStore('app', () => {
    *   3. 删除**正确的**库名 —— 历史 bug：删的是 'edu-workbench'，而真实数据在 'edu-workbench-store'
    *
    * @param {Object}  [options]
-   * @param {boolean} [options.clearAll=false] true 时连主题等全部 localStorage 一起清（恢复出厂语义）
+   * @param {boolean} [options.clearAll=false] true 时连深浅偏好等全部 localStorage 一起清（恢复出厂语义）
    */
   async function destroyStorage({ clearAll = false } = {}) {
     // 1. 取消挂起的写入

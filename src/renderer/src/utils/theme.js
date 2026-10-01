@@ -1,30 +1,23 @@
 /**
- * 主题系统
- * 融合辅导员平台 theme.js + 矿山智工 theme.js
+ * 深浅模式
+ *
+ * 只有 浅色 / 深色 / 跟随系统 三态，读写 <html> 上的 .dark 类。
+ * 配色**不再是可切换维度**（具体配色写在 styles/tokens.css 的 :root 与 :root.dark）。
+ * 首屏防闪的同款逻辑在 public/theme-init.js，改这里记得同步那边。
  */
 
 const PREF_KEY = 'edu-workbench:theme-pref'
-const COLOR_KEY = 'edu-workbench:theme-color'
 
 /**
- * 主题偏好元数据键（用于备份同步）
- */
-export const THEME_PREF_META_KEY = 'theme-pref'
-export const THEME_COLOR_META_KEY = 'theme-color'
-
-/**
- * 读取 localStorage 中的主题偏好镜像
+ * 读取 localStorage 中的偏好镜像
+ * 设置页用它回显当前选中项，别处不需要
  */
 export function readMirror() {
   return localStorage.getItem(PREF_KEY) || 'light'
 }
 
-export function readColorMirror() {
-  return localStorage.getItem(COLOR_KEY) || 'coral'
-}
-
 /**
- * 应用主题偏好
+ * 应用深浅偏好
  * @param {string} pref - 'light' | 'dark' | 'system'
  */
 export function applyPref(pref) {
@@ -35,15 +28,6 @@ export function applyPref(pref) {
   }
   html.classList.toggle('dark', isDark)
   localStorage.setItem(PREF_KEY, pref)
-}
-
-/**
- * 应用颜色主题
- * @param {string} color - 'glass' | 'sapphire' | 'coral' | 'mint' | 'classic' | 'pure'
- */
-export function applyColor(color) {
-  document.documentElement.setAttribute('data-theme', color)
-  localStorage.setItem(COLOR_KEY, color)
 }
 
 /**
@@ -70,11 +54,4 @@ export function watchSystem(onChange) {
  */
 export function isDarkMode() {
   return document.documentElement.classList.contains('dark')
-}
-
-/**
- * 获取当前颜色主题
- */
-export function getColorTheme() {
-  return document.documentElement.getAttribute('data-theme') || 'coral'
 }

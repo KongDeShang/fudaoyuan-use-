@@ -1,15 +1,18 @@
 /* ============================================================
-   教育工作台 · 设计令牌与主题系统（tokens.css）
+   教育工作台 · 设计令牌与配色（tokens.css）
    ------------------------------------------------------------
-   配色参考：
-   - 个人生活工作台：暖色珊瑚 (warm)、薄荷绿 (mint)
-   - 班主任工作台：经典紫 (classic)、教师蓝金 (teacher)
-   - 纯白主题 (pure)
+   架构：只有两态，由 <html> 上的 .dark 类切换
+   - :root      浅色方案（纯白）
+   - :root.dark 深色方案
+   读写这两个状态的地方只有 utils/theme.js 与 public/theme-init.js。
 
-   架构：
-   - :root 定义默认值（暖色珊瑚浅色模式）
-   - [data-theme="X"] 只覆盖颜色相关变量
-   - :root.dark 统一覆盖为深色（所有主题共享同一套深色方案）
+   这里**曾经**还有第三个维度 [data-theme="X"]
+   （glass / sapphire / coral / mint / classic / pure）。它和明暗偏好
+   是两根互相独立的轴，能组合出"深色配色 + 浅色偏好"这种非法状态：
+   配色令牌声称文字是白的，而 Element Plus 的 --el-fill-color-blank /
+   --el-fill-color-light 只在 :root.dark 下才被接回项目令牌，
+   于是卡片与输入框停在 EP 默认纯白 —— 整个应用白底白字。
+   收敛成一套配色后，那种组合在结构上无法再生。
    ============================================================ */
 
 /* ===== 基础变量（所有主题共享） ===== */
@@ -98,251 +101,10 @@
 }
 
 /* ============================================================
-   默认主题：暖色珊瑚 (coral) — 浅色
-   这是 :root 的默认值，首次加载无 data-theme 时生效
+   配色：纯白 (pure) — 浅色
+   :root 的默认值。侧边栏是浅灰底黑字，与内容区同处白色系。
    ============================================================ */
 :root {
-  --accent: #ff8b72;
-  --accent-hover: #f97862;
-  --accent-active: #e67a63;
-  --accent-soft: rgba(255,139,114,0.12);
-  --accent-line: rgba(255,139,114,0.25);
-  --accent-contrast: #ffffff;
-
-  --signal: #8973d0;
-  --signal-soft: rgba(137,115,208,0.12);
-  --signal-line: rgba(137,115,208,0.25);
-
-  --bg: #fffaf2;
-  --bg-sunken: #f5f0e8;
-  --card: #ffffff;
-  --card-2: #fffefa;
-  --line: #eee2d3;
-  --line-2: #f5efe5;
-  --line-strong: #d8cfc2;
-
-  --sidebar-bg: #2a1f1a;
-  --sidebar-text: #f0e8df;
-  --sidebar-text-2: #b8a898;
-  --sidebar-text-3: #8a7a6a;
-  --sidebar-hover: rgba(255,255,255,.06);
-  --sidebar-active: rgba(255,139,114,.15);
-  --sidebar-active-text: #ff8b72;
-  --sidebar-active-bar: #ff8b72;
-
-  --text-1: #35231d;
-  --text-2: #5a4a3a;
-  --text-3: #7a6a5a;
-  --text-mute: #8c7d75;
-
-  --success-ink: #0b7a51;
-  --warn-ink: #8a5d0a;
-  --danger-ink: #b33431;
-  --info-ink: #3d5f9c;
-
-  --sh: 0 12px 35px rgba(109,72,45,.08), 0 2px 8px rgba(109,72,45,.04);
-  --sh-lg: 0 4px 12px rgba(109,72,45,.1), 0 16px 40px rgba(109,72,45,.08);
-}
-
-/* ============================================================
-   主题：深空玻璃 (glass) — 暗色毛玻璃
-   参考：DESIGN.md 的 glass-* 与 dark-* 令牌
-
-   注意：本主题**自带暗色表面**，不依赖 .dark 类。
-   历史问题：下拉菜单与设置页都把 glass 作为可选项（且曾是设置页默认值），
-   但 tokens.css 从未定义过 [data-theme="glass"]，
-   选中后不匹配任何规则、变量全部回退到 :root 的 coral —— 等于静默失效。
-   ============================================================ */
-[data-theme="glass"] {
-  --accent: #6B8AFF;
-  --accent-hover: #8BA3FF;
-  --accent-active: #5A78E8;
-  --accent-soft: rgba(107,138,255,0.12);
-  --accent-line: rgba(107,138,255,0.25);
-  --accent-contrast: #ffffff;
-
-  --signal: #22D3EE;
-  --signal-soft: rgba(34,211,238,0.12);
-  --signal-line: rgba(34,211,238,0.25);
-
-  --bg: #0a0b14;
-  --bg-sunken: #07080f;
-  --card: rgba(255,255,255,0.04);
-  --card-2: rgba(255,255,255,0.06);
-  --line: rgba(255,255,255,0.08);
-  --line-2: rgba(255,255,255,0.05);
-  --line-strong: rgba(255,255,255,0.14);
-
-  --sidebar-bg: rgba(10,11,20,0.72);
-  --sidebar-text: rgba(255,255,255,0.92);
-  --sidebar-text-2: rgba(255,255,255,0.65);
-  --sidebar-text-3: rgba(255,255,255,0.45);
-  --sidebar-hover: rgba(255,255,255,.07);
-  --sidebar-active: rgba(107,138,255,.18);
-  --sidebar-active-text: #8BA3FF;
-  --sidebar-active-bar: #6B8AFF;
-
-  --text-1: rgba(255,255,255,0.92);
-  --text-2: rgba(255,255,255,0.65);
-  --text-3: rgba(255,255,255,0.45);
-  --text-mute: rgba(255,255,255,0.25);
-
-  --success-ink: #34D399;
-  --warn-ink: #FBBF24;
-  --danger-ink: #F87171;
-  --info-ink: #8BA3FF;
-
-  --sh: 0 12px 35px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.25);
-  --sh-lg: 0 4px 12px rgba(0,0,0,.35), 0 16px 40px rgba(0,0,0,.45);
-}
-
-/* ============================================================
-   主题：曜石蓝金 (sapphire) — 浅色
-   参考：班主任工作台 teacher 主题
-   ============================================================ */
-[data-theme="sapphire"] {
-  --accent: #c49452;
-  --accent-hover: #b38545;
-  --accent-active: #a07638;
-  --accent-soft: rgba(196,148,82,0.12);
-  --accent-line: rgba(196,148,82,0.25);
-  --accent-contrast: #ffffff;
-
-  --signal: #5d8fc7;
-  --signal-soft: rgba(93,143,199,0.12);
-  --signal-line: rgba(93,143,199,0.25);
-
-  --bg: #f1f4f8;
-  --bg-sunken: #edf1f5;
-  --card: #ffffff;
-  --card-2: #fafcff;
-  --line: #dce4ed;
-  --line-2: #e8eef5;
-  --line-strong: #c8d2e2;
-
-  --sidebar-bg: #15243a;
-  --sidebar-text: #f8fafc;
-  --sidebar-text-2: #aebdce;
-  --sidebar-text-3: #879ab2;
-  --sidebar-hover: rgba(255,255,255,.08);
-  --sidebar-active: rgba(196,148,82,.18);
-  --sidebar-active-text: #f2d09d;
-  --sidebar-active-bar: #c49452;
-
-  --text-1: #17263b;
-  --text-2: #3d5068;
-  --text-3: #5a7088;
-  --text-mute: #718096;
-
-  --danger: #c65d66;
-  --success-ink: #2d7a5a;
-  --warn-ink: #8a6520;
-  --danger-ink: #a04550;
-  --info-ink: #4a7ab0;
-
-  --sh: 0 12px 35px rgba(22,38,59,.08), 0 2px 8px rgba(22,38,59,.04);
-  --sh-lg: 0 4px 12px rgba(22,38,59,.1), 0 16px 40px rgba(22,38,59,.08);
-}
-
-/* ============================================================
-   主题：薄荷绿 (mint) — 浅色
-   参考：个人生活/班主任工作台 mint 主题
-   ============================================================ */
-[data-theme="mint"] {
-  --accent: #2f8062;
-  --accent-hover: #246c50;
-  --accent-active: #1e5c43;
-  --accent-soft: rgba(47,128,98,0.10);
-  --accent-line: rgba(47,128,98,0.25);
-  --accent-contrast: #ffffff;
-
-  --signal: #3d8b7c;
-  --signal-soft: rgba(61,139,124,0.12);
-  --signal-line: rgba(61,139,124,0.25);
-
-  --bg: #f2fbf6;
-  --bg-sunken: #e8f2ec;
-  --card: #ffffff;
-  --card-2: #fbfffc;
-  --line: #d7e9df;
-  --line-2: #e8f2ec;
-  --line-strong: #c0d8cc;
-
-  --sidebar-bg: #0a1a14;
-  --sidebar-text: #e6f4ee;
-  --sidebar-text-2: #8ab8a0;
-  --sidebar-text-3: #5a8a70;
-  --sidebar-hover: rgba(255,255,255,.06);
-  --sidebar-active: rgba(47,128,98,.18);
-  --sidebar-active-text: #2f8062;
-  --sidebar-active-bar: #2f8062;
-
-  --text-1: #203a31;
-  --text-2: #3a5a4a;
-  --text-3: #5a7469;
-  --text-mute: #5a7469;
-
-  --success-ink: #2d6b4a;
-  --warn-ink: #7a6520;
-  --danger-ink: #a04040;
-  --info-ink: #3a6a5a;
-
-  --sh: 0 12px 35px rgba(37,77,61,.08), 0 2px 8px rgba(37,77,61,.04);
-  --sh-lg: 0 4px 12px rgba(37,77,61,.1), 0 16px 40px rgba(37,77,61,.08);
-}
-
-/* ============================================================
-   主题：经典紫 (classic) — 浅色
-   参考：班主任工作台 classic 主题
-   ============================================================ */
-[data-theme="classic"] {
-  --accent: #7565c5;
-  --accent-hover: #5c4bb2;
-  --accent-active: #4e3fa0;
-  --accent-soft: rgba(117,101,197,0.12);
-  --accent-line: rgba(117,101,197,0.25);
-  --accent-contrast: #ffffff;
-
-  --signal: #5d8fc7;
-  --signal-soft: rgba(93,143,199,0.12);
-  --signal-line: rgba(93,143,199,0.25);
-
-  --bg: #f5f4ff;
-  --bg-sunken: #ece8f8;
-  --card: #ffffff;
-  --card-2: #fdfdff;
-  --line: #e5e1f2;
-  --line-2: #eeebf7;
-  --line-strong: #d0cbe5;
-
-  --sidebar-bg: #292544;
-  --sidebar-text: #eeebff;
-  --sidebar-text-2: #a8a0cc;
-  --sidebar-text-3: #7a72a0;
-  --sidebar-hover: rgba(255,255,255,.06);
-  --sidebar-active: rgba(117,101,197,.18);
-  --sidebar-active-text: #7565c5;
-  --sidebar-active-bar: #7565c5;
-
-  --text-1: #292544;
-  --text-2: #4a4570;
-  --text-3: #6a6590;
-  --text-mute: #706b88;
-
-  --danger: #c65d66;
-  --success-ink: #2d7a5a;
-  --warn-ink: #8a6520;
-  --danger-ink: #a04550;
-  --info-ink: #5a6aaa;
-
-  --sh: 0 12px 35px rgba(63,52,120,.08), 0 2px 8px rgba(63,52,120,.04);
-  --sh-lg: 0 4px 12px rgba(63,52,120,.1), 0 16px 40px rgba(63,52,120,.08);
-}
-
-/* ============================================================
-   主题：纯白 (pure) — 浅色
-   ============================================================ */
-[data-theme="pure"] {
   --accent: #333333;
   --accent-hover: #1a1a1a;
   --accent-active: #000000;
@@ -387,7 +149,8 @@
 }
 
 /* ============================================================
-   深色模式 — 所有颜色主题共享同一套深色方案
+   深色模式 — 唯一配色方案的深色形态
+   由 <html class="dark"> 触发，无深浅之外的维度
    ============================================================ */
 :root.dark {
   --accent: #6B8AFF;
@@ -501,12 +264,6 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-mute);
-}
-
-/* ===== 主题过渡（限定关键属性，避免全量重算） ===== */
-html.theme-transitioning,
-html.theme-transitioning *:not(.el-table *):not(.echarts *) {
-  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease !important;
 }
 
 /* ===== 全局 focus-visible（键盘无障碍） ===== */

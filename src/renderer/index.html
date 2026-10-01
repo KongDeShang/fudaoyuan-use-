@@ -5,19 +5,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="教育工作台 · 离线运行 · 数据仅存本机">
   <meta name="application-name" content="教育工作台">
-  <meta name="theme-color" content="#fffaf2">
+  <meta name="theme-color" content="#ffffff">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>教育工作台</title>
   <script src="/theme-init.js"></script>
+  <style>
+    /* 启动闪屏。此刻 styles/tokens.css 还没加载（它由 main.js 引入），
+       所以这里的色值只能写死；深浅两套与 tokens.css 的 :root / :root.dark 对齐。
+       theme-init.js 在首次绘制前就把 .dark 打上了，深色偏好不会闪一下白底。 */
+    .boot-splash {
+      display: flex; align-items: center; justify-content: center;
+      height: 100vh; background: #ffffff; color: #333333; font-family: system-ui;
+    }
+    .boot-splash__title { font-size: 18px; font-weight: 600; color: #111111; }
+    .boot-splash__hint { font-size: 13px; color: #999999; margin-top: 8px; }
+    html.dark .boot-splash { background: #0a0b14; color: #6B8AFF; }
+    html.dark .boot-splash__title { color: #e8eefb; }
+    html.dark .boot-splash__hint { color: #8899b4; }
+  </style>
 </head>
 <body>
   <div id="app">
     <!-- 启动闪屏（Vue 挂载后被替换） -->
-    <div style="display:flex;align-items:center;justify-content:center;height:100vh;background:#fffaf2;color:#ff8b72;font-family:system-ui">
+    <div class="boot-splash">
       <div style="text-align:center">
         <div style="font-size:48px;margin-bottom:16px">📚</div>
-        <div style="font-size:18px;font-weight:600;color:#35231d">教育工作台</div>
-        <div style="font-size:13px;color:#8c7d75;margin-top:8px">正在加载…</div>
+        <div class="boot-splash__title">教育工作台</div>
+        <div class="boot-splash__hint">正在加载…</div>
       </div>
     </div>
   </div>

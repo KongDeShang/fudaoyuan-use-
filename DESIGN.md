@@ -1,7 +1,7 @@
 ---
 version: 1.0
 name: edu-workbench-design-system
-description: "教育工作台设计系统 — 融合 Linear 的极简暗色仪表盘、Stripe 的专业数据密集排版、Notion 的内容友好卡片体系。面向高校辅导员/班主任的桌面端管理工具，核心场景：学生档案、考勤点名、成绩分析、谈话记录、预警看板。六套主题可切换（珊瑚暖色/曜石蓝/薄荷绿/深空玻璃/经典/纯净），深色模式全覆盖。"
+description: "教育工作台设计系统 — 融合 Linear 的极简暗色仪表盘、Stripe 的专业数据密集排版、Notion 的内容友好卡片体系。面向高校辅导员/班主任的桌面端管理工具，核心场景：学生档案、考勤点名、成绩分析、谈话记录、预警看板。单一纯白配色 + 浅色/深色两态全覆盖。"
 
 # ============================================================
 # 设计系统：教育工作台
@@ -9,28 +9,17 @@ description: "教育工作台设计系统 — 融合 Linear 的极简暗色仪�
 # ============================================================
 
 colors:
-  # === 主色（通过 data-theme 切换） ===
-  # 暖色珊瑚（默认浅色主题）
-  coral-accent: "#ff8b72"
-  coral-accent-hover: "#f97862"
-  coral-accent-active: "#e67a63"
-  coral-accent-soft: "rgba(255,139,114,0.12)"
-  coral-accent-line: "rgba(255,139,114,0.25)"
-
-  # 曜石蓝
-  sapphire-accent: "#0b3a82"
-  sapphire-signal: "#0bb4c4"
-  sapphire-accent-soft: "rgba(11,58,130,0.12)"
-
-  # 薄荷绿
-  mint-accent: "#2f8062"
-  mint-accent-hover: "#2a7356"
-  mint-accent-soft: "rgba(47,128,98,0.12)"
-
-  # 深空玻璃
-  glass-accent: "#6B8AFF"
-  glass-accent-hover: "#8BA3FF"
-  glass-accent-soft: "rgba(107,138,255,0.12)"
+  # === 主色 ===
+  # 唯一配色：纯白（浅色方案；深色方案写在 tokens.css 的 :root.dark，
+  # 主色转为 #6B8AFF，由 <html class="dark"> 切换）
+  pure-accent: "#333333"
+  pure-accent-hover: "#1a1a1a"
+  pure-accent-active: "#000000"
+  pure-accent-soft: "rgba(51,51,51,0.08)"
+  pure-accent-line: "rgba(51,51,51,0.2)"
+  pure-signal: "#666666"
+  pure-signal-soft: "rgba(102,102,102,0.08)"
+  pure-signal-line: "rgba(102,102,102,0.2)"
 
   # === 语义色 ===
   danger: "#F87171"
