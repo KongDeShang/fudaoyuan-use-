@@ -55,6 +55,11 @@
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 学业排名</span>
           </div>
+          <div v-if="classAcademicStats.count" class="score-stats">
+            <div class="score-stat"><span class="score-stat__value score-stat__value--fail">{{ classAcademicStats.failTimes }}</span><span class="score-stat__label">人次不及格</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ classAcademicStats.avgScore }}</span><span class="score-stat__label">加权平均分</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ classAcademicStats.passRate }}%</span><span class="score-stat__label">及格率</span></div>
+          </div>
           <el-card shadow="hover">
             <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
               <el-table-column label="排名" width="70">
@@ -553,6 +558,31 @@ const academicClassCards = computed(() => {
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
 })
 
+// 学业班级统计（当前班：人次不及格 + 加权平均分 + 及格率）
+const classAcademicStats = computed(() => {
+  const cls = classDrawerName.value
+  const sem = filterSemester.value
+  const names = store.students.filter(s => s.class === cls).map(s => s.name)
+  let failTimes = 0
+  let totalRecs = 0
+  let hasScore = 0
+  names.forEach(name => {
+    const recs = scoreRecs(name, sem)
+    if (!recs.length) return
+    hasScore++
+    totalRecs += recs.length
+    failTimes += recs.filter(r => (parseFloat(r.score) || 0) < 60).length
+  })
+  if (!hasScore) return { count: 0, failTimes: 0, avgScore: '-', passRate: '-' }
+  const avgs = names.map(n => academicAvg(n, sem)).filter(a => a != null)
+  return {
+    count: hasScore,
+    failTimes,
+    avgScore: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length * 10) / 10 : '-',
+    passRate: totalRecs ? Math.round((totalRecs - failTimes) / totalRecs * 100) : 100
+  }
+})
+
 // 学业班级排名
 const classAcademicRanks = computed(() => {
   const cls = classDrawerName.value
@@ -925,6 +955,7 @@ function onExamSubmit(data) {
 .score-stats { display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; }
 .score-stat { display: flex; align-items: baseline; gap: 6px; }
 .score-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }
+.score-stat__value--fail { color: var(--danger-ink, #c0392b); }
 .score-stat__label { font-size: 13px; color: var(--text-3); }
 .filter-row { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 
