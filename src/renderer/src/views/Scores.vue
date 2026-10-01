@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="scores-view">
     <div class="page-header">
       <h2 class="page-title">成绩管理</h2>
@@ -53,7 +53,7 @@
             <span class="back-bar__title">{{ classDrawerName }} · 学业排名</span>
           </div>
           <el-card shadow="hover">
-            <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" max-height="560">
+            <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
               <el-table-column label="排名" width="70">
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
@@ -72,6 +72,9 @@
                   <span v-else class="ok-text">无</span>
                 </template>
               </el-table-column>
+              <el-table-column label="各科成绩" width="90" align="right">
+                <template #default><span class="detail-link">查看 →</span></template>
+              </el-table-column>
             </el-table>
             <EmptyState v-else icon="DataLine" title="该班暂无学业成绩" />
           </el-card>
@@ -85,7 +88,7 @@
             </el-select>
           </div>
           <el-card shadow="hover">
-            <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" max-height="560">
+            <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
               <el-table-column label="排名" width="70">
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
@@ -98,6 +101,9 @@
               </el-table-column>
               <el-table-column label="平均分" width="100" sortable prop="avg">
                 <template #default="{ row }">{{ row.avg }}</template>
+              </el-table-column>
+              <el-table-column label="各科成绩" width="90" align="right">
+                <template #default><span class="detail-link">查看 →</span></template>
               </el-table-column>
             </el-table>
             <EmptyState v-else icon="DataLine" title="请选择专业查看同专业学业排名" />
@@ -146,7 +152,7 @@
             </el-select>
           </div>
           <el-card shadow="hover">
-            <el-table v-if="classZongceRanks.length" :data="classZongceRanks" stripe style="width: 100%" max-height="560">
+            <el-table v-if="classZongceRanks.length" :data="classZongceRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
               <el-table-column label="排名" width="70">
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
@@ -159,6 +165,9 @@
               </el-table-column>
               <el-table-column label="等级" width="90">
                 <template #default="{ row }"><el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="分项详情" width="90" align="right">
+                <template #default><span class="detail-link">查看 →</span></template>
               </el-table-column>
             </el-table>
             <EmptyState v-else icon="DataLine" title="该班暂无综测成绩" />
@@ -176,7 +185,7 @@
             </el-select>
           </div>
           <el-card shadow="hover">
-            <el-table v-if="zongceMajorRows.length" :data="zongceMajorRows" stripe style="width: 100%" max-height="560">
+            <el-table v-if="zongceMajorRows.length" :data="zongceMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
               <el-table-column label="排名" width="70">
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
@@ -191,12 +200,75 @@
               <el-table-column label="等级" width="90">
                 <template #default="{ row }"><el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag></template>
               </el-table-column>
+              <el-table-column label="分项详情" width="90" align="right">
+                <template #default><span class="detail-link">查看 →</span></template>
+              </el-table-column>
             </el-table>
             <EmptyState v-else icon="DataLine" title="请选择专业查看同专业综测排名" />
           </el-card>
         </template>
       </el-tab-pane>
     </el-tabs>
+
+    <!-- 学业成绩明细抽屉 -->
+    <el-drawer v-model="scoreDetailOpen" size="620px">
+      <template #header>
+        <div class="detail-head">
+          <AvatarChip :name="scoreDetailName" :gender="genderOf(scoreDetailName)" size="small" />
+          <span class="detail-head__title">各科成绩明细</span>
+        </div>
+      </template>
+      <div v-if="scoreDetailRows.length" class="detail-summary">
+        <span class="detail-summary__item">共 {{ scoreDetailRows.length }} 门</span>
+        <span class="detail-summary__item">平均得分率 {{ scoreDetailPct }}%</span>
+        <span class="detail-summary__item">平均分 {{ scoreDetailAvg }}</span>
+      </div>
+      <el-table :data="scoreDetailRows" stripe size="small" style="width: 100%" max-height="560">
+        <el-table-column prop="examName" label="考试" width="220" />
+        <el-table-column prop="subject" label="科目" min-width="130" />
+        <el-table-column label="分数" width="90" sortable prop="score">
+          <template #default="{ row }"><b :class="{ 'fail-text': (parseFloat(row.score) || 0) < 60 }">{{ row.score }}</b></template>
+        </el-table-column>
+        <el-table-column prop="fullScore" label="满分" width="80" />
+        <el-table-column label="得分率" width="90">
+          <template #default="{ row }">
+            <span :class="{ 'ok-text': (parseFloat(row.score) / (parseFloat(row.fullScore) || 100)) >= 0.6 }">
+              {{ Math.round((parseFloat(row.score) || 0) / (parseFloat(row.fullScore) || 100) * 100) }}%
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="80">
+          <template #default="{ row }">
+            <span v-if="(parseFloat(row.score) || 0) < 60" class="fail-tag">不及格</span>
+            <span v-else class="ok-text">及格</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-drawer>
+
+    <!-- 综测成绩明细抽屉 -->
+    <el-drawer v-model="zongceDetailOpen" size="620px">
+      <template #header>
+        <div class="detail-head">
+          <AvatarChip :name="zongceDetailName" :gender="genderOf(zongceDetailName)" size="small" />
+          <span class="detail-head__title">综测成绩明细</span>
+        </div>
+      </template>
+      <el-table :data="zongceDetailRows" stripe size="small" style="width: 100%" max-height="560">
+        <el-table-column prop="term" label="学期" width="220" />
+        <el-table-column label="总分" width="90" sortable prop="total">
+          <template #default="{ row }"><b>{{ row.total }}</b></template>
+        </el-table-column>
+        <el-table-column label="等级" width="90">
+          <template #default="{ row }"><el-tag v-if="row.grade" size="small" :type="zongceGradeType(row.grade)" effect="plain">{{ row.grade }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="分项" min-width="260">
+          <template #default="{ row }">
+            <span class="zongce-dims">{{ zongceDimsText(row) || '—' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-drawer>
 
     <!-- 学业成绩录入弹窗 -->
     <EditorModal ref="scoreEditorRef" :title="editingScoreId ? '编辑成绩' : '录入成绩'" :fields="scoreFormFields" :model-value="scoreFormData" @submit="onScoreSubmit" />
@@ -406,6 +478,45 @@ function openClass(tab, className) {
   view.value = 'class'
 }
 
+// ===== 成绩明细抽屉 =====
+const scoreDetailOpen = ref(false)
+const scoreDetailName = ref('')
+const scoreDetailRows = computed(() => store.scores.filter(r => r.studentName === scoreDetailName.value))
+const scoreDetailPct = computed(() => {
+  const rows = scoreDetailRows.value
+  if (!rows.length) return '-'
+  const pct = rows.reduce((a, r) => a + (parseFloat(r.score) || 0) / (parseFloat(r.fullScore) || 100), 0) / rows.length
+  return Math.round(pct * 1000) / 10
+})
+const scoreDetailAvg = computed(() => {
+  const rows = scoreDetailRows.value
+  if (!rows.length) return '-'
+  const avg = rows.reduce((a, r) => a + (parseFloat(r.score) || 0), 0) / rows.length
+  return Math.round(avg * 10) / 10
+})
+function openScoreDetail(row) {
+  scoreDetailName.value = row.name
+  scoreDetailOpen.value = true
+}
+
+const zongceDetailOpen = ref(false)
+const zongceDetailName = ref('')
+const zongceDetailRows = computed(() => store.zongce.filter(z => z.studentName === zongceDetailName.value))
+function openZongceDetail(row) {
+  zongceDetailName.value = row.name
+  zongceDetailOpen.value = true
+}
+function zongceDimsText(row) {
+  const dims = [
+    ['思想品德', row.moral], ['学业水平', row.academic], ['体育健康', row.physical],
+    ['美育素养', row.aesthetic], ['劳动实践', row.labor], ['创新实践', row.innovation]
+  ]
+  return dims
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([label, value]) => `${label} ${value}`)
+    .join(' · ')
+}
+
 function zongceGradeType(grade) {
   if (grade === '优秀') return 'success'
   if (grade === '良好') return 'primary'
@@ -513,4 +624,12 @@ function onExamSubmit(data) {
 .rank-badge--top { color: #fff; background: var(--danger-ink, #c0392b); }
 .fail-tag { color: var(--danger-ink, #c0392b); background: rgba(217,48,48,.08); padding: 2px 8px; border-radius: 999px; font-size: 12px; }
 .ok-text { color: var(--success-ink, #0b7a51); font-size: 12px; }
+.fail-text { color: var(--danger-ink, #c0392b); }
+.detail-link { color: var(--accent, #6B8AFF); font-size: 12px; cursor: pointer; }
+.detail-head { display: flex; align-items: center; gap: 12px; width: 100%; padding-right: 8px; }
+.detail-head__title { font-size: 16px; font-weight: 700; color: var(--text-1); }
+.detail-summary { display: flex; gap: 18px; margin-bottom: 12px; flex-wrap: wrap; }
+.detail-summary__item { font-size: 13px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 4px 12px; border-radius: 999px; }
+.zongce-dims { font-size: 12px; color: var(--text-2); }
+:deep(.clickable-row) { cursor: pointer; }
 </style>
