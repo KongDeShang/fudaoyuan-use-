@@ -223,18 +223,14 @@
           <div v-if="gpaStats.count" class="score-stats">
             <div class="score-stat"><span class="score-stat__value">{{ gpaStats.avg }}</span><span class="score-stat__label">{{ gpaSemester ? '学期平均绩点' : '总成绩平均绩点' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ gpaStats.max }}</span><span class="score-stat__label">最高绩点</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.rate }}%</span><span class="score-stat__label">3.5 以上占比</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.count }}</span><span class="score-stat__label">有绩点学生</span></div>
           </div>
           <div v-if="gpaClassCards.length" class="score-class-grid">
             <div v-for="g in gpaClassCards" :key="g.className" class="score-class-card" @click="openClass('gpa', g.className)">
               <div class="score-class-card__name">{{ g.className }}</div>
-              <div class="score-class-card__stat">{{ g.count }} 人有绩点<span v-if="g.totalCount > g.count">（共 {{ g.totalCount }} 人）</span></div>
               <div class="score-class-card__nums">
-                <span class="score-class-card__num">均 {{ g.avgGpa }}</span>
-                <span class="score-class-card__num">最高 {{ g.bestGpa }}</span>
+                <span class="score-class-card__num">平均绩点 {{ g.avgGpa }}</span>
+                <span class="score-class-card__num">最高绩点 {{ g.bestGpa }}</span>
               </div>
-              <div class="score-class-card__last">{{ g.label }}</div>
             </div>
           </div>
           <EmptyState v-else icon="DataLine" title="暂无绩点数据" description="由各学期成绩自动换算（满绩点 4.0）" />
@@ -620,8 +616,7 @@ const gpaClassCards = computed(() => {
       count: rows.length,
       totalCount: g.names.length,
       avgGpa: Math.round(rows.reduce((a, b) => a + b.gpa, 0) / rows.length * 100) / 100,
-      bestGpa: Math.max(...rows.map(r => r.gpa)),
-      label: gpaSemester.value || '总成绩'
+      bestGpa: Math.max(...rows.map(r => r.gpa))
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
 })
@@ -630,13 +625,12 @@ const gpaStats = computed(() => {
   const sem = gpaSemester.value
   const names = new Set(store.scores.filter(r => !sem || (r.examName || '').includes(sem)).map(r => r.studentName))
   const gpas = [...names].map(n => gpaOf(n, sem)).filter(g => g != null)
-  if (!gpas.length) return { count: 0, avg: '-', max: '-', rate: '-' }
+  if (!gpas.length) return { count: 0, avg: '-', max: '-' }
   const avg = gpas.reduce((a, b) => a + b, 0) / gpas.length
   return {
     count: names.size,
     avg: Math.round(avg * 100) / 100,
-    max: Math.max(...gpas),
-    rate: Math.round(gpas.filter(g => g >= 3.5).length / gpas.length * 100)
+    max: Math.max(...gpas)
   }
 })
 
