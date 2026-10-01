@@ -678,54 +678,58 @@ export function generateDemoData(store, options = {}) {
     }
   })
 
-  // 成绩：全部学生 × 4 个学期 × 5 门，含首考/补考/重修记录（时间线）
+  // 成绩：全部学生 × 4 个学期 × 5 门
+  // 规则：每学期每科只考一次（首考）；及格即结束；不及格才有补考→重修，直到及格；
+  //       及格后仅少数主动重修刷高分；仍不及格则标记"重修中"（下学期继续）。
   const subjects = ['高等数学', '大学英语', '线性代数', '程序设计', '思想政治理论']
   const SCORE_SEMS = ['2024-2025学年第一学期', '2024-2025学年第二学期', '2025-2026学年第一学期', '2025-2026学年第二学期']
+  const SCORE_SEM_DATES = {
+    '2024-2025学年第一学期': { exam: '2025-01-12', makeup: '2025-02-23', retake: '2025-03-28' },
+    '2024-2025学年第二学期': { exam: '2025-06-29', makeup: '2025-07-20', retake: '2025-08-15' },
+    '2025-2026学年第一学期': { exam: '2026-01-11', makeup: '2026-02-22', retake: '2026-03-27' },
+    '2025-2026学年第二学期': { exam: '2026-06-28', makeup: '2026-07-19', retake: '2026-08-16' }
+  }
   store.scores = []
   for (const s of students) {
     for (const sem of SCORE_SEMS) {
-      const semOffset = SCORE_SEMS.indexOf(sem) * 150
+      const d = SCORE_SEM_DATES[sem]
       for (const sub of subjects) {
-        const firstPass = Math.random() > 0.15
-        const firstScore = firstPass ? randInt(60, 98) : randInt(40, 58)
+        const firstScore = Math.random() > 0.15 ? randInt(60, 98) : randInt(40, 58)
         const recs = [{
-          id: `score_${++counter}`,
-          studentId: s.id,
-          studentName: s.name,
-          subject: sub,
-          score: String(firstScore),
-          fullScore: '100',
-          examName: `${sem}期末`,
-          type: '首考',
-          status: firstScore >= 60 ? '已通过' : '不及格',
-          date: relativeDate(-90 - semOffset)
+          id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
+          score: String(firstScore), fullScore: '100', examName: `${sem}期末`, type: '首考',
+          status: firstScore >= 60 ? '已通过' : '不及格', date: d.exam
         }]
-        // 首考不及格 → 可能补考
-        if (firstScore < 60 && Math.random() < 0.75) {
-          const ms = randInt(52, 90)
+        if (firstScore < 60) {
+          // 不及格 → 补考 →（仍不及格）重修，直到及格；示例最多两轮，仍未过则"重修中"
+          let cur = firstScore
+          let round = 1
+          while (cur < 60 && round <= 2) {
+            const pass = Math.random() < 0.55
+            cur = pass ? randInt(60, 92) : randInt(45, 58)
+            const type = round === 1 ? '补考' : '重修'
+            recs.push({
+              id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
+              score: String(cur), fullScore: '100', examName: `${sem}${type}`, type,
+              status: cur >= 60 ? '已通过' : '不及格', date: type === '补考' ? d.makeup : d.retake
+            })
+            round++
+          }
+          if (cur < 60) {
+            recs.push({
+              id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
+              score: '', fullScore: '100', examName: `${sem}重修`, type: '重修',
+              status: '重修中', date: d.retake
+            })
+          }
+        } else if (Math.random() < 0.04) {
+          // 已及格但主动重修刷高分
+          const rs = randInt(85, 98)
           recs.push({
             id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
-            score: String(ms), fullScore: '100', examName: `${sem}补考`, type: '补考',
-            status: ms >= 60 ? '已通过' : '不及格', date: relativeDate(-78 - semOffset)
+            score: String(rs), fullScore: '100', examName: `${sem}重修`, type: '重修',
+            status: '已通过', date: d.retake
           })
-          // 补考不及格 → 可能重修
-          if (ms < 60 && Math.random() < 0.85) {
-            if (Math.random() < 0.55) {
-              // 重修中（无成绩）
-              recs.push({
-                id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
-                score: '', fullScore: '100', examName: `${sem}重修`, type: '重修',
-                status: '重修中', date: relativeDate(-8 - semOffset)
-              })
-            } else {
-              const rs = randInt(60, 92)
-              recs.push({
-                id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub,
-                score: String(rs), fullScore: '100', examName: `${sem}重修`, type: '重修',
-                status: '已通过', date: relativeDate(-3 - semOffset)
-              })
-            }
-          }
         }
         store.scores.push(...recs)
       }

@@ -690,13 +690,21 @@ const scoreDetailOpen = ref(false)
 const scoreDetailName = ref('')
 const scoreDetailSubject = ref('')   // '' = 科目列表；非空 = 该科目历次成绩时间线
 
-// 按科目分组（时间线顺序）
+// 按科目分组（时间线顺序：先学期、再 首考→补考→重修）
+function examOrder(examName) {
+  const name = examName || ''
+  const m = name.match(/(20\d{2})-\d{4}学年第([一二])学期/)
+  const year = m ? parseInt(m[1]) : 9999
+  const term = m ? (m[2] === '二' ? 1 : 0) : 0
+  const type = name.includes('补考') ? 1 : name.includes('重修') ? 2 : 0
+  return (year * 2 + term) * 10 + type
+}
 const scoreDetailGroups = computed(() => {
   const recs = store.scores.filter(r => r.studentName === scoreDetailName.value)
   const map = {}
   recs.forEach(r => { (map[r.subject] ||= []).push(r) })
   return Object.values(map)
-    .map(list => ({ subject: list[0].subject, recs: [...list].sort((a, b) => (a.date || '').localeCompare(b.date || '')) }))
+    .map(list => ({ subject: list[0].subject, recs: [...list].sort((a, b) => examOrder(a.examName) - examOrder(b.examName)) }))
     .sort((a, b) => a.subject.localeCompare(b.subject, 'zh'))
 })
 
