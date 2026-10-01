@@ -678,18 +678,41 @@ export function generateDemoData(store, options = {}) {
     }
   })
 
-  // 成绩：全部学生 × 4 个学期 × 5 门
+  // 成绩：全部学生 × 4 个学期，每学期开设 5 门不同课程（每门课只在一个学期开、只考一次）
   // 规则（学校制度）：必修课正考30分以上可补考一次；限选课可补考一次；任选课与实验/实习/课设/毕设不补考；
   //   必修30分以下或补考后仍不及格→重修；重修后仍不及格→继续重修直到及格；及格后可申请刷分重修。
   // 示例分布：92% 一次通过；不及格者约 85% 补考一次通过；仅极少数需重修/刷分。
-  const subjects = [
-    { name: '高等数学', type: '必修', credit: 4 },
-    { name: '大学英语', type: '必修', credit: 3 },
-    { name: '线性代数', type: '必修', credit: 2.5 },
-    { name: '程序设计', type: '必修', credit: 3.5 },
-    { name: '思想政治理论', type: '必修', credit: 3 }
-  ]
-  const SCORE_SEMS = ['2024-2025学年第一学期', '2024-2025学年第二学期', '2025-2026学年第一学期', '2025-2026学年第二学期']
+  const SEM_COURSES = {
+    '2024-2025学年第一学期': [
+      { name: '高等数学', type: '必修', credit: 5 },
+      { name: '大学英语（上）', type: '必修', credit: 3 },
+      { name: '思想政治理论', type: '必修', credit: 2.5 },
+      { name: '大学计算机基础', type: '必修', credit: 3 },
+      { name: '军事理论', type: '必修', credit: 2 }
+    ],
+    '2024-2025学年第二学期': [
+      { name: '线性代数', type: '必修', credit: 2.5 },
+      { name: '程序设计基础', type: '必修', credit: 3.5 },
+      { name: '大学物理', type: '必修', credit: 4 },
+      { name: '工程制图', type: '必修', credit: 3 },
+      { name: '中国近现代史纲要', type: '必修', credit: 2.5 }
+    ],
+    '2025-2026学年第一学期': [
+      { name: '概率论与数理统计', type: '必修', credit: 3 },
+      { name: '数据结构', type: '必修', credit: 4 },
+      { name: '电路分析', type: '必修', credit: 3.5 },
+      { name: '大学英语（下）', type: '必修', credit: 3 },
+      { name: '马克思主义基本原理', type: '必修', credit: 3 }
+    ],
+    '2025-2026学年第二学期': [
+      { name: '自动控制原理', type: '必修', credit: 4 },
+      { name: '机械设计基础', type: '必修', credit: 3.5 },
+      { name: '数字电子技术', type: '必修', credit: 3.5 },
+      { name: '体育', type: '必修', credit: 1 },
+      { name: '毛泽东思想和中国特色社会主义理论体系概论', type: '必修', credit: 3 }
+    ]
+  }
+  const SCORE_SEMS = Object.keys(SEM_COURSES)
   const SCORE_SEM_DATES = {
     '2024-2025学年第一学期': { exam: '2025-01-12', makeup: '2025-02-23', retake: '2025-03-28' },
     '2024-2025学年第二学期': { exam: '2025-06-29', makeup: '2025-07-20', retake: '2025-08-15' },
@@ -700,7 +723,7 @@ export function generateDemoData(store, options = {}) {
   for (const s of students) {
     for (const sem of SCORE_SEMS) {
       const d = SCORE_SEM_DATES[sem]
-      for (const sub of subjects) {
+      for (const sub of SEM_COURSES[sem]) {
         const firstScore = Math.random() > 0.08 ? randInt(60, 98) : randInt(40, 58)
         const recs = [{
           id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
@@ -723,7 +746,6 @@ export function generateDemoData(store, options = {}) {
             })
           }
           if (cur < 60) {
-            // 补考仍不及格（或必修30以下）→ 重修；示例极少，最多两轮，仍未过则"重修中"
             while (cur < 60 && round < 3) {
               const pass = Math.random() < 0.8
               cur = pass ? randInt(60, 92) : randInt(45, 58)

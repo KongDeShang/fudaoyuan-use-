@@ -31,7 +31,7 @@
             </el-select>
           </div>
           <div v-if="academicStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgPct }}%</span><span class="score-stat__label">{{ filterSemester ? '学期平均得分率' : '总成绩均分' }}</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgScore }}</span><span class="score-stat__label">{{ filterSemester ? '学期加权均分' : '总成绩加权均分' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.passRate }}%</span><span class="score-stat__label">及格率</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.excellentRate }}%</span><span class="score-stat__label">优秀率</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.count }}</span><span class="score-stat__label">有成绩学生</span></div>
@@ -322,6 +322,7 @@
               <el-tag :type="courseState(g.recs).type" size="small" effect="plain">{{ courseState(g.recs).label }}</el-tag>
             </div>
             <div class="course-item__meta">
+              <span>{{ g.credit }} 学分</span>
               <span>绩点 {{ courseGpa(g.recs) }}</span>
               <span>{{ g.recs.length }} 次考试</span>
               <span class="detail-link">查看 →</span>
@@ -444,11 +445,24 @@ function academicPct(name, sem) {
   })
   return Math.round(rates.reduce((a, b) => a + b, 0) / rates.length * 1000) / 10
 }
+// 学分加权平均成绩 = Σ(最新已出成绩×学分)/Σ学分
 function academicAvg(name, sem) {
   const recs = scoreRecs(name, sem)
   if (!recs.length) return null
-  const avg = recs.reduce((a, r) => a + (parseFloat(r.score) || 0), 0) / recs.length
-  return Math.round(avg * 10) / 10
+  const map = {}
+  recs.forEach(r => { (map[r.subject] ||= []).push(r) })
+  let sum = 0
+  let credits = 0
+  Object.values(map).forEach(list => {
+    const sorted = [...list].sort((a, b) => examOrder(a.examName) - examOrder(b.examName))
+    const scored = [...sorted].reverse().find(r => r.score !== '' && r.score != null && r.score !== undefined)
+    if (!scored) return
+    const cr = parseFloat(scored.credit) || 0
+    sum += (parseFloat(scored.score) || 0) * cr
+    credits += cr
+  })
+  if (!credits) return null
+  return Math.round(sum / credits * 10) / 10
 }
 function academicFailCount(name, sem) {
   return scoreRecs(name, sem).filter(r => (parseFloat(r.score) || 0) < 60).length
@@ -494,12 +508,13 @@ function gpaOf(name, sem) {
 const academicStats = computed(() => {
   const sem = filterSemester.value
   const names = new Set(store.scores.filter(r => !sem || (r.examName || '').includes(sem)).map(r => r.studentName))
+  const avgs = [...names].map(n => academicAvg(n, sem)).filter(a => a != null)
+  if (!avgs.length) return { count: 0, avgScore: '-', passRate: '-', excellentRate: '-' }
+  const avg = avgs.reduce((a, b) => a + b, 0) / avgs.length
   const pcts = [...names].map(n => academicPct(n, sem)).filter(p => p != null)
-  if (!pcts.length) return { count: 0, avgPct: '-', passRate: '-', excellentRate: '-' }
-  const avg = pcts.reduce((a, b) => a + b, 0) / pcts.length
   const pass = pcts.filter(p => p >= 60).length
   const exc = pcts.filter(p => p >= 85).length
-  return { count: names.size, avgPct: Math.round(avg * 10) / 10, passRate: Math.round(pass / pcts.length * 100), excellentRate: Math.round(exc / pcts.length * 100) }
+  return { count: names.size, avgScore: Math.round(avg * 10) / 10, passRate: pcts.length ? Math.round(pass / pcts.length * 100) : '-', excellentRate: pcts.length ? Math.round(exc / pcts.length * 100) : '-' }
 })
 
 // 学业班级卡片
@@ -543,7 +558,7 @@ const classAcademicRanks = computed(() => {
     pct: academicPct(name, sem),
     avg: academicAvg(name, sem),
     failCount: academicFailCount(name, sem)
-  })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct)
+  })).filter(r => r.avg != null).sort((a, b) => b.avg - a.avg)
   return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })
 
@@ -555,7 +570,7 @@ const academicMajorRows = computed(() => {
   const names = store.students.filter(s => s.major === maj).map(s => s.name)
   const rows = names.map(name => ({
     name, cls: classOf(name), pct: academicPct(name, sem), avg: academicAvg(name, sem)
-  })).filter(r => r.pct != null).sort((a, b) => b.pct - a.pct)
+  })).filter(r => r.avg != null).sort((a, b) => b.avg - a.avg)
   return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })
 
@@ -739,7 +754,11 @@ const scoreDetailGroups = computed(() => {
   const map = {}
   recs.forEach(r => { (map[r.subject] ||= []).push(r) })
   return Object.values(map)
-    .map(list => ({ subject: list[0].subject, recs: [...list].sort((a, b) => examOrder(a.examName) - examOrder(b.examName)) }))
+    .map(list => ({
+      subject: list[0].subject,
+      credit: list[0].credit,
+      recs: [...list].sort((a, b) => examOrder(a.examName) - examOrder(b.examName))
+    }))
     .sort((a, b) => a.subject.localeCompare(b.subject, 'zh'))
 })
 
