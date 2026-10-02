@@ -6,7 +6,7 @@
         <el-select v-model="filterTerm" placeholder="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
-        <el-radio-group v-model="viewMode" size="small">
+        <el-radio-group v-model="viewMode" size="small" @change="switchView">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
@@ -121,6 +121,11 @@ const store = useAppStore()
 const viewMode = ref('class')
 const drillIn = ref('') // 当前进入的组 key（班级名 或 等级组合键）
 const filterTerm = ref('') // 学期筛选
+
+// 切换视图时清空钻取状态，避免班级视图的 drillIn 残留到等级视图
+function switchView() {
+  drillIn.value = ''
+}
 
 function classOf(name) { return store.studentByName(name)?.class || '' }
 
