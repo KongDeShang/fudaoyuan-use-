@@ -38,6 +38,13 @@
                 style="width: 100%"
               />
             </el-form-item>
+            <el-form-item label="摸排周期">
+              <el-radio-group v-model="settingsForm.psychPeriod">
+                <el-radio-button value="month">按月摸排</el-radio-button>
+                <el-radio-button value="week">按周摸排</el-radio-button>
+              </el-radio-group>
+              <div class="form-tip" style="width: 100%">设置后心理摸排默认按该周期组织，每个周期全员摸排一次</div>
+            </el-form-item>
             <el-form-item>
               <el-button type="primary" @click="saveSettings">保存</el-button>
             </el-form-item>
@@ -227,7 +234,8 @@ const settingsForm = reactive({
   classes: '',
   counselor: '',
   semesterLabel: '',
-  semesterStart: ''
+  semesterStart: '',
+  psychPeriod: 'month'
 })
 
 onMounted(async () => {
@@ -239,7 +247,8 @@ onMounted(async () => {
       classes: saved.classes || '',
       counselor: saved.counselor || '',
       semesterLabel: saved.semesterLabel || '',
-      semesterStart: saved.semesterStart || ''
+      semesterStart: saved.semesterStart || '',
+      psychPeriod: saved.psychPeriod || 'month'
     })
   }
   appVersion.value = await getAppVersion()

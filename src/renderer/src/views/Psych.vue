@@ -7,10 +7,7 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="period">按时间节点</el-radio-button>
         </el-radio-group>
-        <el-radio-group v-model="granularity" size="small" style="margin-right: 8px">
-          <el-radio-button value="month">按月</el-radio-button>
-          <el-radio-button value="week">按周</el-radio-button>
-        </el-radio-group>
+        <el-tag v-if="!level1" size="small" effect="plain" style="margin-right: 8px">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
         <el-select v-if="viewMode === 'class' && !level1" v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
@@ -22,6 +19,29 @@
 
     <!-- 一级卡片：按班级视图=班级卡片；按时间节点视图=节点卡片 -->
     <template v-if="!level1">
+      <div class="psych-period-bar">
+        <span class="psych-period-bar__label">本期（{{ currentPeriodLabel }}）</span>
+        <span class="psych-period-bar__done">已摸排 <b>{{ screenedCount }}</b> 人</span>
+        <el-button link type="primary" @click="showPending = !showPending">
+          待摸排 {{ pendingList.length }} 人
+          <el-icon><ArrowDown v-if="!showPending" /><ArrowUp v-else /></el-icon>
+        </el-button>
+        <el-button link type="primary" @click="openAdd">＋ 补录本期摸排</el-button>
+      </div>
+      <div v-if="showPending && pendingList.length" class="psych-pending">
+        <div class="psych-pending__tip">以下学生本期尚未摸排，点击卡片直接补录：</div>
+        <div class="psych-student-grid">
+          <div
+            v-for="s in pendingList"
+            :key="s.id"
+            class="psych-student-card psych-student-card--pending"
+            @click="addFor(s.name)"
+          >
+            <AvatarChip :name="s.name" />
+            <span class="pending-badge">待摸排</span>
+          </div>
+        </div>
+      </div>
       <div class="psych-groups">
         <div
           v-for="g in groups"
@@ -124,7 +144,6 @@ const store = useAppStore()
 const filterClass = ref('')
 const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
 function classOf(name) { return store.studentByName(name)?.class || '' }
-function genderOf(name) { return store.studentByName(name)?.gender || '' }
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -149,15 +168,46 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-// 双视图 + 四级钻取
+// 双视图 + 四级钻取；摸排周期为全局设置（设置页设置，按月/按周）
 const viewMode = ref('class')
-const granularity = ref('month')
+const granularity = computed(() => (store.settings.psychPeriod === 'week' ? 'week' : 'month'))
 const level1 = ref('')
 const level2 = ref('')
 const drawerOpen = ref(false)
 const studentFocus = ref(null)
 
-watch([viewMode, granularity], () => { level1.value = ''; level2.value = ''; studentFocus.value = null })
+// 本期摸排进度（按设置的周期）
+const showPending = ref(false)
+const currentPeriodKey = computed(() => {
+  if (granularity.value === 'month') return today().slice(0, 7)
+  const d = new Date()
+  const day = (d.getDay() + 6) % 7
+  d.setDate(d.getDate() - day)
+  return toDateStr(d)
+})
+const currentPeriodLabel = computed(() => periodLabel(currentPeriodKey.value, granularity.value))
+const screenedNames = computed(() => {
+  const set = new Set()
+  for (const r of store.psych) {
+    if (periodOf(r.date, granularity.value) === currentPeriodKey.value) set.add(r.studentName)
+  }
+  return set
+})
+const screenedCount = computed(() => screenedNames.value.size)
+const pendingList = computed(() => store.students
+  .filter(s => !screenedNames.value.has(s.name))
+  .sort((a, b) => String(a.class || '').localeCompare(String(b.class || ''))))
+
+function addFor(name) {
+  editingId.value = null
+  Object.assign(formData, {
+    studentName: name, mood: '晴', scale: '', score: 0, riskLevel: '正常',
+    date: today(), assessment: '', intervention: '', followUp: false, notes: ''
+  })
+  editorRef.value?.open()
+}
+
+watch(viewMode, () => { level1.value = ''; level2.value = ''; studentFocus.value = null })
 
 function periodOf(date, g) {
   if (!date) return ''
@@ -284,6 +334,34 @@ function riskVariant(level) {
 
 <style scoped>
 .psych-view { max-width: 1200px; margin: 0 auto; }
+
+/* 本期摸排进度条 */
+.psych-period-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--card, #fff);
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.psych-period-bar__label { font-weight: 600; color: var(--text-1); }
+.psych-period-bar__done b { color: var(--accent, #3a7afe); font-size: 15px; }
+.psych-pending { margin-bottom: 12px; }
+.psych-pending__tip { font-size: 12px; color: var(--text-3); margin-bottom: 8px; }
+.psych-student-card--pending { border-style: dashed; }
+.pending-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(250,173,20,.14);
+  color: #d48806;
+  white-space: nowrap;
+}
 
 /* 分组卡片 */
 .psych-groups {
