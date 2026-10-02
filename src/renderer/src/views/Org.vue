@@ -40,15 +40,20 @@
         <span class="sub-back__title">{{ drillIn }} · 任职记录</span>
       </div>
       <el-card shadow="hover">
-        <div v-if="detailRecords.length" class="org-list">
-          <div v-for="record in detailRecords" :key="record.id" class="org-item">
-            <AvatarChip :name="record.studentName" size="small" />
-            <div class="org-item__info">
-              <div class="org-item__role">{{ record.position }} · {{ record.org }}</div>
-              <div class="org-item__term">{{ record.startDate }} → {{ record.endDate || '至今' }}</div>
-            </div>
+        <div v-if="detailRecords.length" class="org-student-grid">
+          <div
+            v-for="record in detailRecords"
+            :key="record.id"
+            class="org-student-card"
+            :title="`查看 ${record.studentName} 的档案`"
+            @click="goProfile(record)"
+          >
+            <AvatarChip :name="record.studentName" size="large" />
+            <div class="org-student-card__role">{{ record.position }}</div>
+            <div class="org-student-card__org">{{ record.org || '' }}</div>
+            <div class="org-student-card__term">{{ record.startDate }} → {{ record.endDate || '至今' }}</div>
             <StatusBadge :label="record.endDate ? '已卸任' : '在任'" :variant="record.endDate ? 'default' : 'success'" />
-            <div class="org-item__actions">
+            <div class="org-student-card__actions" @click.stop>
               <el-button link size="small" @click="openEdit(record)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
             </div>
@@ -66,6 +71,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { ORG_POSITIONS } from '../utils/constants/school'
@@ -75,6 +81,13 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+const router = useRouter()
+
+// 点击学生 → 跳转学生档案并自动打开档案抽屉
+function goProfile(record) {
+  const stu = store.studentByName(record.studentName)
+  router.push({ path: '/students', query: { profile: stu ? stu.id : record.studentName } })
+}
 
 const filterClass = ref('')
 const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
@@ -134,6 +147,35 @@ const detailRecords = computed(() => {
 .org-item__role { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .org-item__term { font-size: 12px; color: var(--text-3); }
 .org-item__actions { display: flex; gap: 4px; }
+
+/* 详情学生卡片 */
+.org-student-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.org-student-card {
+  background: var(--card, #fff);
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+}
+.org-student-card:hover {
+  box-shadow: 0 2px 10px rgba(0,0,0,.06);
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.org-student-card__role { font-size: 14px; font-weight: 600; color: var(--accent); }
+.org-student-card__org { font-size: 12px; color: var(--text-3); }
+.org-student-card__term { font-size: 12px; color: var(--text-2); }
+.org-student-card__actions { display: flex; gap: 4px; margin-top: 4px; }
 
 /* 分组卡片 */
 .org-groups {
