@@ -7,11 +7,11 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="period">按时间节点</el-radio-button>
         </el-radio-group>
-        <el-radio-group v-if="viewMode === 'period'" v-model="granularity" size="small" style="margin-right: 8px">
+        <el-radio-group v-model="granularity" size="small" style="margin-right: 8px">
           <el-radio-button value="month">按月</el-radio-button>
           <el-radio-button value="week">按周</el-radio-button>
         </el-radio-group>
-        <el-select v-if="viewMode === 'class' && !drillIn" v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+        <el-select v-if="viewMode === 'class' && !level1" v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
@@ -20,60 +20,97 @@
       </div>
     </div>
 
-    <!-- 分组卡片 -->
-    <div v-if="!drillIn" class="psych-groups">
-      <div
-        v-for="g in groups"
-        :key="g.key"
-        class="psych-group-card"
-        @click="drillIn = g.key"
-      >
-        <div class="psych-group-card__name">{{ g.label }}</div>
-        <div class="psych-group-card__count">{{ g.count }} 人次</div>
-        <div class="psych-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
-      </div>
-      <EmptyState v-if="!groups.length" icon="FirstAidKit" title="暂无心理摸排记录" description="点击右上角按钮新增摸排记录">
-        <template #action><el-button type="primary" @click="openAdd">新增摸排</el-button></template>
-      </EmptyState>
-    </div>
-
-    <!-- 钻取详情 -->
-    <template v-else>
-      <div class="sub-back">
-        <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
-        <span class="sub-back__title">{{ drillInLabel }} · 心情晴雨表</span>
-      </div>
-      <el-card shadow="hover">
-        <div v-if="detailRecords.length" class="psych-list">
-          <div v-for="record in detailRecords" :key="record.id" class="psych-item" :class="`psych-item--${record.riskLevel}`">
-            <AvatarChip :name="record.studentName" size="small" />
-            <span class="mood-badge" :class="`mood-badge--${record.mood || '晴'}`">{{ moodEmoji(record.mood) }} {{ record.mood || '晴' }}</span>
-            <div class="psych-item__info">
-              <div v-if="record.scale" class="psych-item__scale">{{ record.scale }} · 得分：{{ record.score ?? '-' }}</div>
-              <div v-else class="psych-item__scale">心情晴雨表周摸排</div>
-              <div v-if="record.assessment" class="psych-item__assessment">{{ record.assessment }}</div>
-              <div v-if="record.intervention" class="psych-item__intervention">干预：{{ record.intervention }}</div>
-            </div>
-            <StatusBadge :label="record.riskLevel || '正常'" :variant="riskVariant(record.riskLevel)" />
-            <div class="psych-item__date">{{ record.date }}</div>
-            <div class="psych-item__actions">
-              <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
-            </div>
-          </div>
+    <!-- 一级卡片：按班级视图=班级卡片；按时间节点视图=节点卡片 -->
+    <template v-if="!level1">
+      <div class="psych-groups">
+        <div
+          v-for="g in groups"
+          :key="g.key"
+          class="psych-group-card"
+          @click="level1 = g.key"
+        >
+          <div class="psych-group-card__name">{{ g.label }}</div>
+          <div class="psych-group-card__count">{{ g.count }} 人次</div>
+          <div class="psych-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
         </div>
-        <EmptyState v-else icon="FirstAidKit" title="暂无摸排记录" description="该分组暂无心理摸排记录">
+        <EmptyState v-if="!groups.length" icon="FirstAidKit" title="暂无心理摸排记录" description="点击右上角按钮新增摸排记录">
           <template #action><el-button type="primary" @click="openAdd">新增摸排</el-button></template>
         </EmptyState>
-      </el-card>
+      </div>
     </template>
+
+    <!-- 二级卡片：按班级视图=班内时间节点；按时间节点视图=节点下班级 -->
+    <template v-else-if="!level2">
+      <div class="sub-back">
+        <el-button link @click="level1 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
+        <span class="sub-back__title">{{ level1Title }}</span>
+      </div>
+      <div class="psych-groups">
+        <div
+          v-for="g in groups2"
+          :key="g.key"
+          class="psych-group-card"
+          @click="level2 = g.key"
+        >
+          <div class="psych-group-card__name">{{ g.label }}</div>
+          <div class="psych-group-card__count">{{ g.count }} 人次</div>
+          <div class="psych-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
+        </div>
+        <EmptyState v-if="!groups2.length" icon="FirstAidKit" title="暂无摸排记录" description="该分组暂无心理摸排记录" />
+      </div>
+    </template>
+
+    <!-- 学生列表 -->
+    <template v-else-if="!studentFocus">
+      <div class="sub-back">
+        <el-button link @click="level2 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
+        <span class="sub-back__title">{{ level2Title }}</span>
+      </div>
+      <div class="psych-student-grid">
+        <div
+          v-for="rec in studentList"
+          :key="rec.id"
+          class="psych-student-card"
+          @click="openTimeline(rec)"
+        >
+          <AvatarChip :name="rec.studentName" />
+          <span class="mood-badge" :class="`mood-badge--${rec.mood || '晴'}`">{{ moodEmoji(rec.mood) }} {{ rec.mood || '晴' }}</span>
+          <StatusBadge :label="rec.riskLevel || '正常'" :variant="riskVariant(rec.riskLevel)" />
+        </div>
+        <EmptyState v-if="!studentList.length" icon="FirstAidKit" title="暂无摸排记录" description="该分组暂无学生摸排记录" />
+      </div>
+    </template>
+
+    <!-- 学生状态时间线抽屉 -->
+    <el-drawer v-model="drawerOpen" :title="timelineTitle" size="440px" destroy-on-close>
+      <div v-if="studentTimeline.length" class="psych-tl-list">
+        <div v-for="r in studentTimeline" :key="r.id" class="psych-tl-card">
+          <div class="psych-tl-top">
+            <span class="mood-badge" :class="`mood-badge--${r.mood || '晴'}`">{{ moodEmoji(r.mood) }} {{ r.mood || '晴' }}</span>
+            <StatusBadge :label="r.riskLevel || '正常'" :variant="riskVariant(r.riskLevel)" />
+            <span class="psych-tl-date">{{ r.date }}</span>
+          </div>
+          <div v-if="r.scale" class="psych-tl-scale">{{ r.scale }} · 得分：{{ r.score ?? '-' }}</div>
+          <div v-else class="psych-tl-scale">心情晴雨表周摸排</div>
+          <div v-if="r.assessment" class="psych-tl-notes">{{ r.assessment }}</div>
+          <div v-if="r.intervention" class="psych-tl-notes">{{ r.intervention }}</div>
+          <div class="psych-tl-actions">
+            <el-button link size="small" @click="openEdit(r)">编辑</el-button>
+            <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
+          </div>
+        </div>
+      </div>
+      <EmptyState v-else icon="FirstAidKit" title="暂无记录" description="该学生暂无心理摸排记录">
+        <template #action><el-button type="primary" size="small" @click="openAdd">新增摸排</el-button></template>
+      </EmptyState>
+    </el-drawer>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑摸排' : '新增摸排'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today, toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
@@ -87,6 +124,7 @@ const store = useAppStore()
 const filterClass = ref('')
 const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
 function classOf(name) { return store.studentByName(name)?.class || '' }
+function genderOf(name) { return store.studentByName(name)?.gender || '' }
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -111,10 +149,15 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-// 双视图：按班级 / 按时间节点（月/周）
+// 双视图 + 四级钻取
 const viewMode = ref('class')
 const granularity = ref('month')
-const drillIn = ref('')
+const level1 = ref('')
+const level2 = ref('')
+const drawerOpen = ref(false)
+const studentFocus = ref(null)
+
+watch([viewMode, granularity], () => { level1.value = ''; level2.value = ''; studentFocus.value = null })
 
 function periodOf(date, g) {
   if (!date) return ''
@@ -133,11 +176,14 @@ function periodLabel(p, g) {
   end.setDate(end.getDate() + 6)
   return `${p.slice(5)} ~ ${toDateStr(end).slice(5)}`
 }
+
 const scopedRecords = computed(() => {
   let list = [...store.psych]
   if (filterClass.value) list = list.filter(p => classOf(p.studentName) === filterClass.value)
   return list
 })
+
+// 一级卡片
 const groups = computed(() => {
   const map = {}
   const keyOf = viewMode.value === 'class'
@@ -156,17 +202,73 @@ const groups = computed(() => {
     }))
     .sort((a, b) => (viewMode.value === 'class' ? a.label.localeCompare(b.label) : b.key.localeCompare(a.key)))
 })
-const drillInLabel = computed(() => {
-  if (!drillIn.value) return ''
-  return viewMode.value === 'class' ? drillIn.value : periodLabel(drillIn.value, granularity.value)
+
+const level1Title = computed(() => {
+  if (!level1.value) return ''
+  return viewMode.value === 'class'
+    ? `${level1.value} · ${granularity.value === 'month' ? '按月' : '按周'}节点`
+    : `${periodLabel(level1.value, granularity.value)} · 班级`
 })
-const detailRecords = computed(() => {
-  if (!drillIn.value) return []
+
+// 二级卡片
+const groups2 = computed(() => {
+  if (!level1.value) return []
+  const map = {}
+  if (viewMode.value === 'class') {
+    for (const r of scopedRecords.value) {
+      if ((classOf(r.studentName) || '未分班') !== level1.value) continue
+      const k = periodOf(r.date, granularity.value)
+      if (k) map[k] = (map[k] || 0) + 1
+    }
+    return Object.entries(map)
+      .map(([key, count]) => ({ key, label: periodLabel(key, granularity.value), count }))
+      .sort((a, b) => b.key.localeCompare(a.key))
+  }
+  for (const r of scopedRecords.value) {
+    if (periodOf(r.date, granularity.value) !== level1.value) continue
+    const k = classOf(r.studentName) || '未分班'
+    map[k] = (map[k] || 0) + 1
+  }
+  return Object.entries(map)
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
+
+const level2Title = computed(() => {
+  if (!level1.value || !level2.value) return ''
+  if (viewMode.value === 'class') {
+    return `${level1.value} · ${periodLabel(level2.value, granularity.value)} · 学生摸排`
+  }
+  return `${periodLabel(level1.value, granularity.value)} · ${level2.value} · 学生摸排`
+})
+
+// 学生列表
+const studentList = computed(() => {
+  if (!level1.value || !level2.value) return []
   let list = scopedRecords.value
-  if (viewMode.value === 'class') list = list.filter(r => (classOf(r.studentName) || '未分班') === drillIn.value)
-  else list = list.filter(r => periodOf(r.date, granularity.value) === drillIn.value)
+  if (viewMode.value === 'class') {
+    list = list.filter(r => (classOf(r.studentName) || '未分班') === level1.value
+      && periodOf(r.date, granularity.value) === level2.value)
+  } else {
+    list = list.filter(r => periodOf(r.date, granularity.value) === level1.value
+      && (classOf(r.studentName) || '未分班') === level2.value)
+  }
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+
+// 学生时间线（抽屉）
+const timelineTitle = computed(() => studentFocus.value ? `${studentFocus.value.name} · 心情晴雨表时间线` : '')
+const studentTimeline = computed(() => {
+  if (!studentFocus.value) return []
+  return [...store.psych]
+    .filter(r => r.studentName === studentFocus.value.name)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+})
+
+function openTimeline(rec) {
+  studentFocus.value = { id: rec.id, name: rec.studentName }
+  drawerOpen.value = true
+}
 
 // 心情晴雨表
 const MOOD_MAP = { '晴': '😊', '多云': '😐', '阴': '😔', '雨': '😢' }
@@ -178,40 +280,10 @@ function riskVariant(level) {
   if (level === '低危') return 'info'
   return 'success'
 }
-
 </script>
 
 <style scoped>
 .psych-view { max-width: 1200px; margin: 0 auto; }
-.psych-list { display: flex; flex-direction: column; gap: 8px; }
-.psych-item { display: flex; align-items: flex-start; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
-.psych-item:hover { background: var(--card-2, #fafafa); }
-.psych-item--高危 { border-left: 3px solid var(--danger-ink, #b33431); }
-.psych-item--中危 { border-left: 3px solid var(--warn-ink, #8a5d0a); }
-.psych-item__info { flex: 1; min-width: 0; }
-.psych-item__name { font-size: 15px; font-weight: 600; color: var(--text-1); }
-.psych-item__scale { font-size: 13px; color: var(--text-2); margin-top: 2px; }
-.psych-item__assessment { font-size: 12px; color: var(--text-3); margin-top: 4px; }
-.psych-item__intervention { font-size: 12px; color: var(--text-3); margin-top: 2px; font-style: italic; }
-.psych-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
-.psych-item__actions { display: flex; gap: 4px; }
-
-/* 心情晴雨表徽章 */
-.mood-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.mood-badge--晴 { background: rgba(82,196,26,.12); color: #389e0d; }
-.mood-badge--多云 { background: rgba(250,173,20,.14); color: #d48806; }
-.mood-badge--阴 { background: rgba(134,144,156,.14); color: #5c6670; }
-.mood-badge--雨 { background: rgba(64,158,255,.14); color: #1d6fe0; }
 
 /* 分组卡片 */
 .psych-groups {
@@ -242,4 +314,59 @@ function riskVariant(level) {
 /* 返回条 */
 .sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .sub-back__title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+
+/* 学生卡片 */
+.psych-student-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.psych-student-card {
+  background: var(--card, #fff);
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 14px;
+  padding: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+}
+.psych-student-card:hover {
+  box-shadow: 0 2px 10px rgba(0,0,0,.06);
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.psych-student-card__info { display: none; }
+
+/* 心情晴雨表徽章 */
+.mood-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mood-badge--晴 { background: rgba(82,196,26,.12); color: #389e0d; }
+.mood-badge--多云 { background: rgba(250,173,20,.14); color: #d48806; }
+.mood-badge--阴 { background: rgba(134,144,156,.14); color: #5c6670; }
+.mood-badge--雨 { background: rgba(64,158,255,.14); color: #1d6fe0; }
+
+/* 学生时间线 */
+.psych-tl-list { display: flex; flex-direction: column; gap: 10px; }
+.psych-tl-card {
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--card, #fff);
+}
+.psych-tl-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.psych-tl-date { margin-left: auto; font-size: 12px; color: var(--text-mute); }
+.psych-tl-scale { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+.psych-tl-notes { font-size: 12px; color: var(--text-3); margin-top: 3px; }
+.psych-tl-actions { display: flex; gap: 4px; margin-top: 6px; }
 </style>
