@@ -46,7 +46,8 @@ const subText = computed(() => {
 
 const initials = computed(() => {
   if (!props.name) return '?'
-  return props.name.slice(-2)
+  // 头像只取姓氏首字，避免两字名时与旁边的姓名文本重复
+  return props.name.slice(0, 1)
 })
 
 /**

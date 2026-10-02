@@ -86,7 +86,6 @@
         >
           <AvatarChip :name="s.studentName" size="small" />
           <div class="talk-student__info">
-            <div class="talk-student__name">{{ s.studentName }}</div>
             <div class="talk-student__meta">谈话 {{ s.count }} 次 · 最近 {{ s.lastDate }}</div>
           </div>
           <el-icon class="talk-student__arrow"><ArrowRight /></el-icon>
@@ -101,7 +100,6 @@
         <div class="talk-student-drawer-head">
           <AvatarChip :name="studentDrawerName" size="small" />
           <div class="talk-student-drawer-head__info">
-            <div class="talk-student-drawer-head__name">{{ studentDrawerName }}</div>
             <div class="talk-student-drawer-head__meta">共谈话 {{ studentTalks.length }} 次</div>
           </div>
           <el-button type="primary" size="small" @click="openAddFor(studentDrawerName)">
