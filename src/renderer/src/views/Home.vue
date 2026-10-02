@@ -20,6 +20,14 @@
           <div class="welcome-stat__label">本月谈话</div>
         </div>
       </div>
+      <div class="welcome-actions">
+        <el-button size="small" round @click="generateDemo">
+          <el-icon><MagicStick /></el-icon> 生成示例数据
+        </el-button>
+        <el-button size="small" round plain @click="clearDemo">
+          <el-icon><Delete /></el-icon> 清除示例数据
+        </el-button>
+      </div>
     </div>
 
     <!-- 首次使用引导：还没有学生档案时的上手入口 -->
@@ -149,8 +157,8 @@
             <el-button class="quick-btn" @click="$router.push('/students')">
               <el-icon><User /></el-icon> 新增学生
             </el-button>
-            <el-button class="quick-btn" @click="$router.push('/backup')">
-              <el-icon><Download /></el-icon> 生成工作小结
+            <el-button class="quick-btn" @click="$router.push('/settings')">
+              <el-icon><Download /></el-icon> 数据管理
             </el-button>
           </div>
         </el-card>
@@ -161,7 +169,7 @@
             <span class="card-title">📊 工作流状态</span>
           </template>
           <div class="workflow-grid">
-            <div class="workflow-item" @click="$router.push('/backup')">
+            <div class="workflow-item" @click="$router.push('/settings')">
               <div class="workflow-value">{{ backupStatus }}</div>
               <div class="workflow-label">备份状态</div>
             </div>
@@ -278,12 +286,25 @@ const store = useAppStore()
 async function generateDemo() {
   try {
     await ElMessageBox.confirm(
-      '将清空现有数据并生成 60 名学生的演示数据，确定继续吗？',
-      '生成演示数据',
+      '将清空现有数据并生成 240 名学生、8 个班级的演示数据，确定继续吗？',
+      '生成示例数据',
       { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
     )
-    const result = generateDemoData(store, { studentCount: 60 })
-    ElMessage.success(`已生成 ${result.students} 名学生、${result.scores} 条成绩`)
+    const result = generateDemoData(store, { studentCount: 240 })
+    ElMessage.success(`已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩`)
+  } catch (_) {}
+}
+
+async function clearDemo() {
+  try {
+    await ElMessageBox.confirm(
+      '一键清除将删除全部示例数据（学生档案及所有关联记录），且不可恢复。确定继续吗？',
+      '清除示例数据',
+      { type: 'error', confirmButtonText: '确定清除', cancelButtonText: '取消' }
+    )
+    await store.destroyStorage({ clearAll: true })
+    sessionStorage.clear()
+    location.reload()
   } catch (_) {}
 }
 
@@ -358,6 +379,11 @@ onMounted(() => store.initStore())
 .welcome-stats {
   display: flex;
   gap: 24px;
+}
+
+.welcome-actions {
+  display: flex;
+  gap: 8px;
 }
 
 /* 首次使用引导 */

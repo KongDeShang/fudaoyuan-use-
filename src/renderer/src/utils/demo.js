@@ -326,15 +326,16 @@ function generateTalk(students) {
  * @param {number} options.studentCount - 学生数量，默认 60
  */
 export function generateDemoData(store, options = {}) {
-  const { studentCount = 60 } = options
+  const { studentCount = 240 } = options
   counter = 0
   usedNames.clear()
 
-  // 学生按「学院 × 班级」均衡轮转分配：12 学院 × 2 班 = 24 个班，
-  // 240 人时每班 10 人，班委 9 个职位可凑齐不同的人
-  const classCombos = DEPT_MAJORS.flatMap(([dept, majors]) => (
-    CLASSES.map(c => ({ dept, major: pick(majors), cls: `24${DEPT_SHORT[dept]}${c}` }))
-  ))
+  // 默认演示规模：240 人 · 8 个班级（前 4 学院 × 2 班，每班 30 人）
+  const classCombos = DEPT_MAJORS
+    .flatMap(([dept, majors]) => (
+      CLASSES.map(c => ({ dept, major: pick(majors), cls: `24${DEPT_SHORT[dept]}${c}` }))
+    ))
+    .slice(0, 8)
   const students = Array.from({ length: studentCount }, (_, i) => generateStudent(classCombos[i % classCombos.length]))
   store.students = students
 

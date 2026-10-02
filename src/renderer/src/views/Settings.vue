@@ -127,55 +127,11 @@
           <div class="data-info">
             <p>学生：{{ store.students.length }} 条 · 任务：{{ store.tasks.length }} 条 · 谈话：{{ store.talks.length }} 条 · 考勤：{{ store.attendance.length }} 条</p>
           </div>
-        </el-card>
-
-        <!-- 数据健康 -->
-        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
-          <template #header><span class="card-title">🧰 数据健康</span></template>
-          <div v-if="health" class="health-summary">
-            <div class="health-row">
-              <span class="health-label">学生总数</span>
-              <span class="health-value">{{ health.studentCount }}</span>
+          <div class="data-stats">
+            <div class="data-stat-item" v-for="(count, key) in dataStats" :key="key">
+              <span class="data-stat-item__label">{{ key }}</span>
+              <span class="data-stat-item__value">{{ count }}</span>
             </div>
-            <div class="health-row">
-              <span class="health-label">缺关联ID</span>
-              <span class="health-value" :class="{ 'is-warn': health.missingIdTotal > 0 }">{{ health.missingIdTotal }}</span>
-            </div>
-            <div class="health-row">
-              <span class="health-label">无主记录</span>
-              <span class="health-value" :class="{ 'is-warn': health.orphanTotal > 0 }">{{ health.orphanTotal }}</span>
-            </div>
-            <div class="health-row">
-              <span class="health-label">同名学生</span>
-              <span class="health-value" :class="{ 'is-warn': health.ambiguousNames.length > 0 }">{{ health.ambiguousNames.length }}</span>
-            </div>
-          </div>
-          <div class="data-actions" style="margin-top: 12px">
-            <el-button @click="refreshHealth"><el-icon><Refresh /></el-icon> 重新体检</el-button>
-            <el-button type="primary" :disabled="!health || health.missingIdTotal === 0" @click="backfillIds">
-              <el-icon><Link /></el-icon> 回填关联ID
-            </el-button>
-            <el-button type="danger" :disabled="!health || health.orphanTotal === 0" @click="cleanupOrphans">
-              <el-icon><Delete /></el-icon> 清理无主记录
-            </el-button>
-          </div>
-          <p class="demo-desc" style="margin-top: 8px">回填会按姓名精确匹配补全 studentId（同名不猜）；无主记录指找不到对应学生的记录，可一键清理。</p>
-        </el-card>
-
-        <!-- 演示数据 -->
-        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
-          <template #header><span class="card-title">🎭 演示数据</span></template>
-          <p class="demo-desc">生成逼真的示例数据，方便体验所有功能。生成前会清空现有数据。</p>
-          <div class="data-actions">
-            <el-button @click="generateDemo(30)">
-              <el-icon><MagicStick /></el-icon> 生成少量（30人）
-            </el-button>
-            <el-button type="primary" @click="generateDemo(60)">
-              <el-icon><MagicStick /></el-icon> 生成标准（60人）
-            </el-button>
-            <el-button @click="generateDemo(240)">
-              <el-icon><MagicStick /></el-icon> 生成大量（240人）
-            </el-button>
           </div>
         </el-card>
 
@@ -208,11 +164,9 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, readMirror } from '../utils/theme'
 import { isElectron, getAppVersion } from '../utils/ebridge'
-import { generateDemoData } from '../utils/demo'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
 import { generateTemplate } from '../utils/importer'
 import { exportBackupFlow, importBackupFlow } from '../utils/backupFlow'
-import { auditStudentRelations, backfillStudentIds } from '../utils/studentDataHealth'
 import { APP_VERSION } from '../utils/version'
 
 const store = useAppStore()
@@ -222,40 +176,31 @@ const isElectronMode = isElectron()
 // 深浅偏好与顶栏图标共用 utils/theme.js 的同一份 localStorage，两边天然同步
 const themePref = ref(readMirror())
 
-// 数据健康体检结果
-const health = ref(null)
-
-function refreshHealth() {
-  health.value = auditStudentRelations(store)
-}
-
-function backfillIds() {
-  const r = backfillStudentIds(store)
-  ElMessage.success(`已回填 ${r.fixed} 条关联ID（跳过同名 ${r.ambiguousSkipped}、无姓名 ${r.noName}）`)
-  refreshHealth()
-}
-
-async function cleanupOrphans() {
-  const orphans = health.value?.orphans || []
-  if (!orphans.length) return
-  try {
-    await ElMessageBox.confirm(
-      `将删除 ${orphans.length} 条无主记录（它们已找不到对应学生）。确定继续吗？`,
-      '清理无主记录',
-      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
-    )
-    const touched = new Set()
-    for (const o of orphans) {
-      const list = store[o.collection]
-      if (!Array.isArray(list)) continue
-      const idx = list.findIndex(r => r.id === o.id)
-      if (idx >= 0) { list.splice(idx, 1); touched.add(o.collection) }
-    }
-    for (const k of touched) store.markDirty(k)
-    ElMessage.success(`已删除 ${orphans.length} 条无主记录`)
-    refreshHealth()
-  } catch (_) {}
-}
+// 数据统计（原备份页迁入数据管理）
+const dataStats = computed(() => ({
+  '学生档案': store.students.length,
+  '工作任务': store.tasks.length,
+  '谈话记录': store.talks.length,
+  '考勤记录': store.attendance.length,
+  '宿舍管理': store.dorm.length,
+  '假期动向': store.leave.length,
+  '家长联系': store.pcontact.length,
+  '校外住宿': store.stay.length,
+  '记过处分': store.discipline.length,
+  '学业预警': store.warnhelp.length,
+  '成绩记录': store.scores.length,
+  '家庭困难': store.finance.length,
+  '评优榜样': store.honor.length,
+  '科创竞赛': store.comp.length,
+  '党团发展': store.party.length,
+  '班团组织': store.org.length,
+  '主题班会': store.meeting.length,
+  '重点学生': store.focus.length,
+  '心理摸排': store.psych.length,
+  '安全事件': store.safety.length,
+  '毕业生就业': store.graduate.length,
+  '日程表': store.node.length
+}))
 
 // 学年学期选项：以当前年份为中心生成最近 5 个学年 × 秋/春两个学期
 const semesterOptions = (() => {
@@ -302,7 +247,6 @@ onMounted(async () => {
     })
   }
   appVersion.value = await getAppVersion()
-  refreshHealth()
 })
 
 function saveSettings() {
@@ -380,18 +324,6 @@ async function factoryReset() {
   } catch (_) {}
 }
 
-async function generateDemo(count) {
-  try {
-    await ElMessageBox.confirm(
-      `即将生成 ${count} 名学生的演示数据，当前数据将被清空。确定继续吗？`,
-      '生成演示数据',
-      { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
-    )
-    const result = generateDemoData(store, { studentCount: count })
-    ElMessage.success(`已生成：${result.students} 名学生、${result.tasks} 个任务、${result.talks} 条谈话、${result.scores} 条成绩`)
-  } catch (_) {}
-}
-
 function downloadTemplate() {
   const csv = generateTemplate()
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
@@ -417,13 +349,10 @@ function downloadTemplate() {
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .data-info { font-size: 13px; color: var(--text-3); }
 
-/* 数据健康 */
-.health-summary { display: flex; flex-direction: column; gap: 6px; }
-.health-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--line-2, #f0f0f0); }
-.health-label { font-size: 13px; color: var(--text-3); }
-.health-value { font-size: 15px; font-weight: 600; color: var(--text-1); }
-.health-value.is-warn { color: var(--warn-ink, #8a5d0a); }
-.demo-desc { font-size: 13px; color: var(--text-3); margin: 0 0 12px; }
+.data-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
+.data-stat-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--card-2, #fafafa); border-radius: var(--r-xs, 6px); }
+.data-stat-item__label { font-size: 13px; color: var(--text-2); }
+.data-stat-item__value { font-size: 15px; font-weight: 700; color: var(--text-1); }
 
 .app-info { display: flex; flex-direction: column; gap: 8px; }
 .info-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; }

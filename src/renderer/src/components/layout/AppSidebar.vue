@@ -11,6 +11,19 @@
       </transition>
     </div>
 
+    <!-- 使用者信息 -->
+    <div v-show="!sidebarCollapsed" class="user-brief">
+      <div class="user-brief__avatar">{{ userNameInitial }}</div>
+      <div class="user-brief__info">
+        <div class="user-brief__name">{{ userName || '未设置姓名' }}</div>
+        <div class="user-brief__meta">{{ [school, department].filter(Boolean).join(' · ') || '未设置学校/学院' }}</div>
+        <div class="user-brief__classes">管理：{{ manageSummary || '未设置' }}</div>
+      </div>
+    </div>
+    <div v-show="sidebarCollapsed" class="user-brief user-brief--mini" :title="userName || '未设置姓名'">
+      <div class="user-brief__avatar">{{ userNameInitial }}</div>
+    </div>
+
     <!-- 导航搜索 -->
     <transition name="slide-fade">
       <div v-show="!sidebarCollapsed" class="nav-search">
@@ -99,10 +112,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { getAppVersion } from '../../utils/ebridge'
 import { APP_VERSION } from '../../utils/version'
+import { useAppStore } from '../../stores/appStore'
 import TransitionExpand from './TransitionExpand'
 
 const route = useRoute()
 const router = useRouter()
+const store = useAppStore()
 
 const sidebarCollapsed = ref(false)
 const navQuery = ref('')
@@ -112,6 +127,25 @@ const appVersion = ref(APP_VERSION)
 
 onMounted(async () => {
   appVersion.value = await getAppVersion()
+})
+
+// 使用者信息（设置页"身份信息"同步而来）
+// 兼容旧版逗号字符串与新版数组
+function toArr(v) {
+  if (Array.isArray(v)) return v
+  if (!v) return []
+  return String(v).split(/[,，]/).map(x => x.trim()).filter(Boolean)
+}
+const userName = computed(() => store.settings?.userName || store.settings?.counselor || '')
+const school = computed(() => store.settings?.school || '')
+const department = computed(() => store.settings?.department || '')
+const userNameInitial = computed(() => (userName.value || '?').slice(0, 1))
+const manageSummary = computed(() => {
+  const grades = toArr(store.settings?.grade)
+  const classes = toArr(store.settings?.classes)
+  const g = grades.length ? grades.join('、') : ''
+  const c = classes.length ? `${classes.length} 个班` : ''
+  return [g, c].filter(Boolean).join(' · ') || ''
 })
 
 const allGroups = computed(() => getMenus())
