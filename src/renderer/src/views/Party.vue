@@ -21,30 +21,41 @@
       <el-tab-pane label="团员发展" name="团员发展" />
     </el-tabs>
 
-    <!-- 流程进度条（党员发展保留；团员发展为班级卡片视图） -->
-    <div v-if="activeKind === '党员发展'" class="party-pipeline">
-      <div v-for="(s, i) in stages" :key="s" class="pipeline-step" :class="{ 'pipeline-step--active': i <= currentStageIdx }">
+    <!-- 流程进度条（两个 Tab 通用）：点击节点查看该阶段学生 -->
+    <div class="party-pipeline">
+      <div
+        v-for="(s, i) in stages"
+        :key="s"
+        class="pipeline-step"
+        :class="{ 'pipeline-step--active': i <= currentStageIdx, 'pipeline-step--selected': filterStage === s }"
+        :title="`查看${s}阶段的学生`"
+        @click="clickStage(s)"
+      >
         <div class="pipeline-dot">{{ i + 1 }}</div>
         <div class="pipeline-label">{{ s }}</div>
       </div>
     </div>
+    <div v-if="filterStage" class="stage-filter-bar">
+      <span>当前显示：<b>{{ filterStage }}</b> 阶段的学生</span>
+      <el-button link size="small" @click="filterStage = ''">清除筛选</el-button>
+    </div>
 
     <el-card v-if="activeKind === '党员发展'" shadow="hover">
       <div v-if="filteredRecords.length" class="party-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="party-item">
+        <div v-for="record in filteredRecords" :key="record.id" class="party-item party-item--clickable" @click="openTimeline(record.studentName)">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="party-item__info">
             <div class="party-item__stage">{{ record.stage }} · {{ record.date }}</div>
             <div v-if="record.note" class="party-item__note">{{ record.note }}</div>
           </div>
           <StatusBadge :label="record.stage" :variant="stageVariant(record.stage)" />
-          <div class="party-item__actions">
+          <div class="party-item__actions" @click.stop>
             <el-button link size="small" @click="openEdit(record)">编辑</el-button>
             <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="Flag" :title="`暂无${activeKind}记录`" description="点击上方按钮新增记录">
+      <EmptyState v-else icon="Flag" :title="filterStage ? `暂无${filterStage}阶段的学生` : `暂无${activeKind}记录`" description="点击上方按钮新增记录">
         <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
       </EmptyState>
     </el-card>
@@ -78,14 +89,14 @@
         </div>
         <el-card shadow="hover">
           <div v-if="leagueRecords.length" class="party-list">
-            <div v-for="record in leagueRecords" :key="record.id" class="party-item">
+            <div v-for="record in leagueRecords" :key="record.id" class="party-item party-item--clickable" @click="openTimeline(record.studentName)">
               <AvatarChip :name="record.studentName" size="small" />
               <div class="party-item__info">
                 <div class="party-item__stage">{{ record.stage }} · {{ record.date }}</div>
                 <div v-if="record.note" class="party-item__note">{{ record.note }}</div>
               </div>
               <StatusBadge :label="record.stage" :variant="stageVariant(record.stage)" />
-              <div class="party-item__actions">
+              <div class="party-item__actions" @click.stop>
                 <el-button link size="small" @click="openEdit(record)">编辑</el-button>
                 <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
               </div>
@@ -99,6 +110,25 @@
     </template>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
+
+    <!-- 学生阶段时间线抽屉 -->
+    <el-drawer v-model="timelineOpen" size="440px" :title="timelineTitle">
+      <div v-if="studentTimeline.length" class="honor-tl-list">
+        <el-timeline>
+          <el-timeline-item v-for="r in studentTimeline" :key="r.id" placement="top">
+            <div class="honor-tl-card">
+              <div class="honor-tl-top">
+                <span class="honor-tl-title">{{ r.stage }}</span>
+                <StatusBadge :label="r.stage" :variant="stageVariant(r.stage)" />
+              </div>
+              <div class="honor-tl-line">{{ r.date }}</div>
+              <div v-if="r.note" class="honor-tl-notes">{{ r.note }}</div>
+            </div>
+          </el-timeline-item>
+        </el-timeline>
+      </div>
+      <EmptyState v-else icon="Flag" title="暂无阶段记录" description="该学生还没有发展记录" />
+    </el-drawer>
   </div>
 </template>
 
@@ -143,18 +173,35 @@ const formFields = [
 ]
 
 const filteredRecords = computed(() => {
-  let list = [...store.party].filter(r => (r.kind || '党员发展') === activeKind.value)
+  let list = latestList.value
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
-if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
+  if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+
+// 每名学生只保留最新一条记录（当前阶段）
+function latestOf(list) {
+  const map = {}
+  for (const r of list) {
+    const prev = map[r.studentName]
+    if (!prev || String(r.date) > String(prev.date)) map[r.studentName] = r
+  }
+  return Object.values(map)
+}
+const latestList = computed(() => latestOf([...store.party].filter(r => (r.kind || '党员发展') === activeKind.value)))
+const allLatest = computed(() => latestList.value)
+
+// 点击流程节点：查看该阶段学生（再点取消）
+function clickStage(s) {
+  filterStage.value = filterStage.value === s ? '' : s
+}
 
 // ===== 团员发展：按班级分类卡片视图 =====
 const leagueDrillIn = ref('')
 // 切 tab 时退出班级钻取
 watch(activeKind, () => { leagueDrillIn.value = '' })
 const leagueScoped = computed(() => {
-  let list = [...store.party].filter(r => (r.kind || '党员发展') === '团员发展')
+  let list = latestOf([...store.party].filter(r => (r.kind || '党员发展') === '团员发展'))
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
   return list
 })
@@ -175,9 +222,24 @@ const leagueRecords = computed(() => {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
+// ===== 学生阶段时间线抽屉 =====
+const timelineOpen = ref(false)
+const timelineStudent = ref('')
+const timelineTitle = computed(() => `${timelineStudent.value} · 阶段时间线`)
+const studentTimeline = computed(() => {
+  if (!timelineStudent.value) return []
+  return [...store.party]
+    .filter(r => r.studentName === timelineStudent.value && (r.kind || '党员发展') === activeKind.value)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+})
+function openTimeline(name) {
+  timelineStudent.value = name
+  timelineOpen.value = true
+}
+
 const currentStageIdx = computed(() => {
-  if (!filteredRecords.value.length) return -1
-  const latest = filteredRecords.value[0]
+  if (!allLatest.value.length) return -1
+  const latest = allLatest.value[0]
   return stages.value.indexOf(latest.stage)
 })
 
@@ -201,7 +263,8 @@ function stageVariant(s) {
   content: ''; position: absolute; top: 28px; left: 10%; right: 10%;
   height: 2px; background: var(--line); z-index: 0;
 }
-.pipeline-step { display: flex; flex-direction: column; align-items: center; flex: 1; position: relative; z-index: 1; }
+.pipeline-step { display: flex; flex-direction: column; align-items: center; flex: 1; position: relative; z-index: 1; cursor: pointer; }
+.pipeline-step:hover .pipeline-dot { border-color: var(--accent); color: var(--accent); }
 .pipeline-dot {
   width: 28px; height: 28px; border-radius: 50%;
   background: var(--card, #fff); border: 2px solid var(--line);
@@ -210,19 +273,44 @@ function stageVariant(s) {
   transition: all 0.2s;
 }
 .pipeline-step--active .pipeline-dot {
-  background: var(--accent); border-color: var(--accent); color: #fff;
-  box-shadow: 0 0 0 4px var(--accent-soft, rgba(107,138,255,0.15));
+  background: var(--accent-soft, rgba(107,138,255,0.15)); border-color: var(--accent); color: var(--accent);
 }
+.pipeline-step--selected .pipeline-dot {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+  box-shadow: 0 0 0 4px var(--accent-soft, rgba(107,138,255,0.2));
+}
+.pipeline-step--selected .pipeline-label { color: var(--accent); font-weight: 700; }
 .pipeline-label { font-size: 12px; color: var(--text-3); margin-top: 6px; text-align: center; }
 .pipeline-step--active .pipeline-label { color: var(--text-1); font-weight: 600; }
+.stage-filter-bar {
+  display: flex; align-items: center; gap: 8px; margin: -8px 0 14px;
+  font-size: 13px; color: var(--text-2);
+  padding: 8px 14px; background: var(--accent-soft, rgba(107,138,255,0.08));
+  border-radius: 8px;
+}
+.stage-filter-bar b { color: var(--accent); }
 .party-list { display: flex; flex-direction: column; gap: 8px; }
 .party-item { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border-radius: var(--r-sm, 8px); transition: background var(--dur-fast), box-shadow var(--dur-fast); }
-.party-item:hover { background: var(--card-2, #fafafa); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
+.party-item--clickable { cursor: pointer; }
+.party-item--clickable:hover { background: var(--card-2, #fafafa); box-shadow: 0 1px 4px rgba(0,0,0,.04); }
 .party-item__info { flex: 1; min-width: 0; }
 .party-item__name { font-size: 15px; font-weight: 600; color: var(--text-1); }
 .party-item__stage { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .party-item__note { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 .party-item__actions { display: flex; gap: 4px; }
+
+/* 学生阶段时间线抽屉 */
+.honor-tl-list { padding-right: 4px; }
+.honor-tl-card {
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--card, #fff);
+}
+.honor-tl-top { display: flex; align-items: center; gap: 8px; }
+.honor-tl-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.honor-tl-line { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.honor-tl-notes { font-size: 12px; color: var(--text-2); margin-top: 4px; }
 
 /* 团员发展：班级分组卡片 */
 .party-groups {

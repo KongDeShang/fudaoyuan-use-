@@ -943,34 +943,40 @@ export function generateDemoData(store, options = {}) {
   }
   store.attendance = attendance
 
-  // ===== 党团发展：党员发展 + 团员发展 =====
+  // ===== 党团发展：党员发展 + 团员发展（每人一条完整阶段链，日期递进） =====
   store.party = []
   const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
   const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
+  const cnt = { n: counter }
+  function genPartyChain(s, kind, stages, startRange) {
+    const currentIdx = randInt(0, stages.length - 1)
+    const out = []
+    let day = -randInt(startRange[0], startRange[1])
+    for (let i = 0; i <= currentIdx; i++) {
+      const stage = stages[i]
+      out.push({
+        id: `party_${++cnt.n}`,
+        studentId: s.id,
+        studentName: s.name,
+        kind,
+        stage,
+        date: relativeDate(day),
+        note: i === 0
+          ? (kind === '党员发展' ? '递交入党申请书' : '递交入团申请书')
+          : (kind === '党员发展' ? `经培养教育，进入${stage}阶段` : `处于${stage}阶段`),
+        notes: ''
+      })
+      day += randInt(20, 60)
+    }
+    return out
+  }
   students.filter(() => Math.random() < 0.12).forEach((s) => {
-    const stage = pick(PARTY_STAGES)
-    store.party.push({
-      id: `party_${++counter}`,
-      studentId: s.id, studentName: s.name,
-      kind: '党员发展',
-      stage,
-      date: relativeDate(-randInt(10, 400)),
-      note: stage === '入党申请' ? '递交入党申请书' : `经培养教育，进入${stage}阶段`,
-      notes: ''
-    })
+    genPartyChain(s, '党员发展', PARTY_STAGES, [30, 400]).forEach(r => store.party.push(r))
   })
   students.filter(() => Math.random() < 0.35).forEach((s) => {
-    const stage = pick(LEAGUE_STAGES)
-    store.party.push({
-      id: `party_${++counter}`,
-      studentId: s.id, studentName: s.name,
-      kind: '团员发展',
-      stage,
-      date: relativeDate(-randInt(10, 200)),
-      note: stage === '正式团员' ? '已批准入团并宣誓' : `处于${stage}阶段`,
-      notes: ''
-    })
+    genPartyChain(s, '团员发展', LEAGUE_STAGES, [30, 200]).forEach(r => store.party.push(r))
   })
+  counter = cnt.n
 
   // ===== 班干部：每个班级一套班委（团支书/班长/学习委员/生活委员/副团支书/副班长/心理委员/组织委员/宣传委员） =====
   store.org = []
