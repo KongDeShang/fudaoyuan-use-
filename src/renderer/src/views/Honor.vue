@@ -128,14 +128,12 @@ function honorName(record) {
   if (record.type === '单项奖学金') return record.subtype || '单项奖学金'
   return record.title || record.type
 }
-// 类型行：仅当类型与奖项名不同（如单项奖学金）时显示"类型 · 级别"，避免与奖项名重复
+// 类型行：仅当类型与奖项名不同（如单项奖学金）时显示类型，级别统一由徽章标识展示，避免重复
 function honorTypeLine(record) {
-  if (record.type === '单项奖学金') {
-    return record.level ? `单项奖学金 · ${record.level}` : '单项奖学金'
-  }
+  if (record.type === '单项奖学金') return '单项奖学金'
   const name = record.title || record.type
   if (name === record.type) return ''
-  return record.level ? `${record.type} · ${record.level}` : record.type
+  return record.type
 }
 
 // 记录所属学期：优先用记录自带 term，否则按日期自动推断
