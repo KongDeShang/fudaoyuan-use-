@@ -1104,13 +1104,13 @@ export function generateDemoData(store, options = {}) {
   store.comp = []
   store.comp_awards = []
   const COMP_LIST = [
-    { name: '全国大学生数学建模竞赛', level: '国家级', organizer: '中国工业与应用数学学会' },
-    { name: '中国国际大学生创新大赛', level: '国家级', organizer: '教育部' },
-    { name: '全国大学生电子设计竞赛', level: '国家级', organizer: '教育部' },
-    { name: '河北省大学生机械创新设计大赛', level: '省级', organizer: '河北省教育厅' },
-    { name: '挑战杯河北省大学生课外学术科技作品竞赛', level: '省级', organizer: '团省委' },
-    { name: '校大学生科技创新大赛', level: '校级', organizer: '学生工作处' },
-    { name: '校程序设计竞赛', level: '校级', organizer: '校团委' }
+    { name: '全国大学生数学建模竞赛', level: '国家级', organizer: '中国工业与应用数学学会', compClass: 'A1' },
+    { name: '中国国际大学生创新大赛', level: '国家级', organizer: '教育部', compClass: 'A1' },
+    { name: '全国大学生电子设计竞赛', level: '国家级', organizer: '教育部', compClass: 'A2' },
+    { name: '河北省大学生机械创新设计大赛', level: '省级', organizer: '河北省教育厅', compClass: 'B1' },
+    { name: '挑战杯河北省大学生课外学术科技作品竞赛', level: '省级', organizer: '团省委', compClass: 'A3' },
+    { name: '校大学生科技创新大赛', level: '校级', organizer: '学生工作处', compClass: 'C1' },
+    { name: '校程序设计竞赛', level: '校级', organizer: '校团委', compClass: 'C2' }
   ]
   const COMP_DATES = ['2026-04-18', '2026-06-05', '2026-07-12', '2026-08-20', '2026-09-15', '2025-12-10', '2026-03-22', '2026-05-30']
   COMP_LIST.forEach((c, ci) => {
@@ -1118,6 +1118,7 @@ export function generateDemoData(store, options = {}) {
       id: `comp_${++counter}`,
       name: c.name,
       level: c.level,
+      compClass: c.compClass,
       organizer: c.organizer,
       date: COMP_DATES[ci % COMP_DATES.length],
       status: '已结束',
@@ -1137,6 +1138,7 @@ export function generateDemoData(store, options = {}) {
       studentId: s.id,
       studentName: s.name,
       compName: comp.name,
+      authorOrder: pick(['第一作者', '第二作者', '第三作者', '第四作者']),
       awardLevel,
       awardGrade,
       date: relativeDate(-randInt(10, 220)),

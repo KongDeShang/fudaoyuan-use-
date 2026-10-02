@@ -19,7 +19,10 @@
       <div v-if="store.comp.length" class="comp-list">
         <div v-for="record in sortedComps" :key="record.id" class="comp-item">
           <div class="comp-item__info">
-            <div class="comp-item__name">{{ record.name }}</div>
+            <div class="comp-item__name">
+              {{ record.name }}
+              <span v-if="record.compClass" class="comp-class-tag">{{ record.compClass }}</span>
+            </div>
             <div class="comp-item__meta">{{ record.level }} · {{ record.organizer || '未指定' }}</div>
             <div v-if="record.date" class="comp-item__date">{{ record.date }}</div>
           </div>
@@ -85,6 +88,7 @@
               @click="openTimeline(record.studentName)"
             >
               <AvatarChip :name="record.studentName" size="small" />
+              <span v-if="record.authorOrder" class="author-tag">{{ record.authorOrder }}</span>
               <div class="comp-item__info">
                 <div class="comp-item__name">{{ record.compName }}</div>
                 <div class="comp-item__meta">{{ awardLabel(record) }}</div>
@@ -293,7 +297,7 @@ const {
   idPrefix: 'comp',
   messages: { added: '赛事已添加', updated: '赛事已更新' },
   confirmText: () => '确定删除此赛事吗？',
-  defaults: { name: '', level: '校级', organizer: '', date: '', status: '进行中', notes: '' }
+  defaults: { name: '', compClass: '', level: '校级', organizer: '', date: '', status: '进行中', notes: '' }
 })
 
 const {
@@ -304,15 +308,18 @@ const {
   idPrefix: 'caw',
   messages: { added: '获奖已添加', updated: '获奖已更新' },
   confirmText: () => '确定删除此获奖记录吗？',
-  defaults: { studentName: '', compName: '', awardLevel: '校级', awardGrade: '', date: today(), term: '', notes: '' }
+  defaults: { studentName: '', authorOrder: '', compName: '', awardLevel: '校级', awardGrade: '', date: today(), term: '', notes: '' }
 })
 
 const COMP_LEVELS = ['国家级', '省级', '校级']
 const COMP_GRADES = ['一等奖', '二等奖', '三等奖']
+const COMP_CLASSES = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3']
+const AUTHOR_ORDERS = ['第一作者', '第二作者', '第三作者', '第四作者', '第五作者', '其他']
 const WORK_TYPES = ['论文', '发明专利', '实用新型专利', '软著']
 
 const compFormFields = [
   { key: 'name', label: '赛事名称', type: 'input', placeholder: '赛事名称' },
+  { key: 'compClass', label: '竞赛类别', type: 'select', options: COMP_CLASSES, placeholder: '如 A1、B2、C3' },
   { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS },
   { key: 'organizer', label: '主办方', type: 'input', placeholder: '主办单位' },
   { key: 'date', label: '日期', type: 'date' },
@@ -322,6 +329,7 @@ const compFormFields = [
 
 const awardFormFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'authorOrder', label: '作者次序', type: 'select', options: AUTHOR_ORDERS },
   { key: 'compName', label: '赛事', type: 'input', placeholder: '赛事名称' },
   { key: 'awardLevel', label: '获奖级别', type: 'select', options: COMP_LEVELS },
   { key: 'awardGrade', label: '获奖等级', type: 'select', options: COMP_GRADES },
@@ -473,7 +481,7 @@ const timelineRecords = computed(() => {
     term: r.term || termOfDate(r.date),
     kind: '竞赛获奖',
     title: r.compName,
-    detail: awardLabel(r),
+    detail: [r.authorOrder, awardLabel(r)].filter(Boolean).join(' · '),
     notes: r.notes
   }))
   const works = store.comp_works.filter(r => r.studentName === s).map(r => ({
@@ -546,6 +554,30 @@ const timelineTitle = computed(() => {
 .comp-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
 .comp-item__term { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .comp-item__actions { display: flex; gap: 4px; }
+
+/* 竞赛类别标签 / 作者次序标签 */
+.comp-class-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #6B8AFF, #8BA3FF);
+  border-radius: 999px;
+  vertical-align: 2px;
+}
+.author-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--card-2, #fafafa);
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 999px;
+  white-space: nowrap;
+}
 
 /* 时间线抽屉 */
 .honor-tl-card {

@@ -171,6 +171,7 @@ export const RECORD_EDITOR_FIELDS = {
       { key: 'date', label: '日期', type: 'date' },
       sel('term', '学期', TERM_OPTIONS),
       input('compName', '竞赛名称'),
+      sel('authorOrder', '作者次序', ['第一作者', '第二作者', '第三作者', '第四作者', '第五作者', '其他']),
       sel('awardLevel', '获奖级别', ['国家级', '省级', '校级']),
       sel('awardGrade', '获奖等级', ['一等奖', '二等奖', '三等奖']),
       area('notes', '备注')
