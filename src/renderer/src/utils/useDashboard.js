@@ -55,7 +55,15 @@ export function useDashboard(store) {
       .slice(0, 8)
   })
 
-  function isOverdue(task) {
+  /**
+   * 任务是否逾期（未完成 + 截止日已过）。
+   *
+   * 名字必须带 Task：utils/dates.js 里另有一个 `isOverdue(date)`，签名是
+   * "收一个日期字符串"（`new Date(date) < new Date(today())`）。两个同名函数
+   * 契约相反，调用方从名字上分不出该传什么 —— Tasks.vue 就因此传了整个 task
+   * 对象进去，逾期高亮静默失效了很久。这里改名把坑填掉，两处从此语义分明。
+   */
+  function isTaskOverdue(task) {
     if (!task.dueDate || task.status === 'done') return false
     return task.dueDate < toDateStr()
   }
@@ -276,7 +284,7 @@ export function useDashboard(store) {
     showAllAlerts,
     displayedAlerts,
     todayTasks,
-    isOverdue,
+    isTaskOverdue,
     overdueCount,
     overdueDays,
     focusCount,

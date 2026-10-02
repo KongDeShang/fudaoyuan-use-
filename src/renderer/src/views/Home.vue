@@ -75,7 +75,7 @@
               v-for="task in todayTasks"
               :key="task.id"
               class="task-item"
-              :class="{ 'task-item--done': task.status === 'done', 'task-item--overdue': isOverdue(task) }"
+              :class="{ 'task-item--done': task.status === 'done', 'task-item--overdue': isTaskOverdue(task) }"
             >
               <el-checkbox
                 :model-value="task.status === 'done'"
@@ -89,9 +89,9 @@
                     :variant="prioVariant(task.priority)"
                     size="small"
                   />
-                  <span v-if="task.dueDate" class="task-date" :class="{ 'text-danger': isOverdue(task) }">
+                  <span v-if="task.dueDate" class="task-date" :class="{ 'text-danger': isTaskOverdue(task) }">
                     {{ task.dueDate }}
-                    <template v-if="isOverdue(task)">（逾期 {{ overdueDays(task) }} 天）</template>
+                    <template v-if="isTaskOverdue(task)">（逾期 {{ overdueDays(task) }} 天）</template>
                   </span>
                 </div>
               </div>
@@ -325,7 +325,7 @@ const {
   showAllAlerts,
   displayedAlerts,
   todayTasks,
-  isOverdue,
+  isTaskOverdue,
   overdueCount,
   overdueDays,
   focusCount,
@@ -342,7 +342,12 @@ const {
   toggleTask
 } = useDashboard(store)
 
-onMounted(() => store.initStore())
+// App.vue 的外壳已经在 onMounted 里初始化过一次，这里必须带同样的守卫。
+// 不带守卫时首页挂载会再发一次 initStore：两次并发读盘（IndexedDB + localStorage）
+// 各拿到一份快照，谁后返回谁赢，可能把已经开始的编辑覆盖掉。
+onMounted(() => {
+  if (!store.dbReady) store.initStore()
+})
 </script>
 
 <style scoped>

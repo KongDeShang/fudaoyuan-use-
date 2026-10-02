@@ -65,6 +65,20 @@ export function useCrud(store, {
     editorRef.value?.open()
   }
 
+  /**
+   * 「从学生档案抽屉里预填新增」：按 defaults 重置表单，再覆盖学生姓名，然后开弹窗。
+   *
+   * 记过处分 / 学业预警 / 家长联系 / 谈心谈话 四个页面都从这个入口加记录。
+   * 但 useCrud 以前**没有返回过它** —— Discipline.vue:128 与 Warnhelp.vue:158
+   * 照样从解构里取了 `openAddFor`，拿到的是 undefined，学生抽屉里那个「新增」
+   * 按钮一点就 TypeError。（Pcontact.vue / Talks.vue 因为各写了一份本地实现才没出事。）
+   */
+  function openAddFor(studentName) {
+    editingId.value = null
+    Object.assign(formData, makeDefaults(), { studentName })
+    editorRef.value?.open()
+  }
+
   function openEdit(record) {
     editingId.value = record.id
     Object.assign(formData, (pick || defaultPick)(record))
@@ -72,15 +86,24 @@ export function useCrud(store, {
   }
 
   function onSubmit(data) {
+    if (!Array.isArray(store[collection])) {
+      // 集合名写错时，以前新增分支会直接 `.push` 一个 undefined 上崩掉，
+      // 而编辑分支因为 list() 有 `|| []` 兜底会静默"成功"。两边都不该这样。
+      ElMessage.error(`数据集合 ${collection} 不存在，保存失败`)
+      return
+    }
     if (editingId.value) {
       const idx = list().findIndex(r => r.id === editingId.value)
-      if (idx >= 0) {
-        const record = store[collection][idx]
-        const prev = { ...record }
-        const patch = touch ? { ...data, updatedAt: new Date().toISOString() } : data
-        Object.assign(record, patch)
-        onAfterUpdate?.(record, prev)
+      if (idx < 0) {
+        // 记录在别处被删掉了。以前这里照样弹「已更新」并标脏，用户以为存上了。
+        ElMessage.error('这条记录已不存在，可能已在别处被删除')
+        return
       }
+      const record = store[collection][idx]
+      const prev = { ...record }
+      const patch = touch ? { ...data, updatedAt: new Date().toISOString() } : data
+      Object.assign(record, patch)
+      onAfterUpdate?.(record, prev)
       ElMessage.success(messages.updated || '已更新')
     } else {
       const draft = { ...data, id: uid(idPrefix) }
@@ -91,22 +114,36 @@ export function useCrud(store, {
   }
 
   async function confirmDelete(record) {
+    // 只有"等用户点确认"这一段该被 catch 住。
+    // 以前删库、级联回调、成功提示全包在同一个 try 里，于是
+    //   ① onAfterDelete 抛错会被当成"用户取消"静默吞掉 —— 记录已经删了，
+    //      成功提示却没弹，用户以为没删掉，再点一次（这次是真的删除失败）；
+    //   ② idx < 0（记录已在别处被删）既不提示成功也不提示失败，完全静默。
     try {
       const text = confirmText
         ? confirmText(record)
         : (messages.confirm || '确定删除吗？')
       await ElMessageBox.confirm(text, '确认删除', { type: 'warning', ...confirmOptions })
-      const idx = list().findIndex(r => r.id === record.id)
-      if (idx >= 0) {
-        store[collection].splice(idx, 1)
-        store.markDirty(collection)
-        onAfterDelete?.(record)
-        ElMessage.success(messages.deleted || '已删除')
-      }
     } catch (_) {
-      // 用户取消
+      return // 用户取消/关闭：正常路径，不提示
+    }
+
+    const idx = list().findIndex(r => r.id === record.id)
+    if (idx < 0) {
+      ElMessage.warning('这条记录已不存在，可能已在别处被删除')
+      return
+    }
+    store[collection].splice(idx, 1)
+    store.markDirty(collection)
+    ElMessage.success(messages.deleted || '已删除')
+    try {
+      onAfterDelete?.(record)
+    } catch (error) {
+      // 记录确实删掉了，只是关联数据没清理干净 —— 说清楚，别让用户以为删除失败。
+      console.error('[useCrud] 删除后的级联处理失败', error)
+      ElMessage.warning('记录已删除，但关联数据清理失败，请检查')
     }
   }
 
-  return { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete }
+  return { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit, confirmDelete }
 }

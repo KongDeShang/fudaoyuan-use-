@@ -4,8 +4,11 @@
       <h2 class="page-title">成绩管理</h2>
       <div class="header-actions">
         <el-radio-group v-model="view" size="small">
-          <el-radio-button label="classes">班级卡片</el-radio-button>
-          <el-radio-button label="major">专业排名</el-radio-button>
+          <!-- 用 value 不用 label：全项目其它 8 个页面的 el-radio-button 都是 value=，
+               只有这里还留着 2.6 之前的写法。Element Plus 2.14 会回落到 label 所以现在
+               还能用，但每次渲染打一条弃用警告，且 3.0 起回落被移除后这两个按钮会直接失灵。 -->
+          <el-radio-button value="classes">班级卡片</el-radio-button>
+          <el-radio-button value="major">专业排名</el-radio-button>
         </el-radio-group>
         <el-button v-if="activeTab === 'academic'" type="primary" @click="openAddScore">
           <el-icon><Plus /></el-icon> 录入成绩

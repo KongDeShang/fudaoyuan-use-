@@ -93,7 +93,9 @@ export const DEFAULT_RULES = [
       const t = settings?.alertRules?.l1TalkDays ?? 7
       return ctx.focusLevel === 'L1' && ctx.daysSinceLastTalk > t
     },
-    message: (ctx) => `${ctx.name} 一级关注学生已 ${ctx.daysSinceLastTalk} 天未谈话`,
+    message: (ctx) => (ctx.hasTalk
+      ? `${ctx.name} 一级关注学生已 ${ctx.daysSinceLastTalk} 天未谈话`
+      : `${ctx.name} 是一级关注学生，至今没有谈话记录`),
     suggestion: '请立即安排谈话'
   },
   {
@@ -107,7 +109,9 @@ export const DEFAULT_RULES = [
       const t = settings?.alertRules?.l2TalkDays ?? 14
       return ctx.focusLevel === 'L2' && ctx.daysSinceLastTalk > t
     },
-    message: (ctx) => `${ctx.name} 二级关注学生已 ${ctx.daysSinceLastTalk} 天未谈话`,
+    message: (ctx) => (ctx.hasTalk
+      ? `${ctx.name} 二级关注学生已 ${ctx.daysSinceLastTalk} 天未谈话`
+      : `${ctx.name} 是二级关注学生，至今没有谈话记录`),
     suggestion: '请尽快安排谈话'
   },
   {
@@ -207,7 +211,9 @@ export const DEFAULT_RULES = [
     enabled: true,
     threshold: 60,
     condition: (ctx) => ctx.daysSinceLastRecord > 60,
-    message: (ctx) => `${ctx.name} 已 ${ctx.daysSinceLastRecord} 天无任何工作记录`,
+    message: (ctx) => (ctx.hasRecord
+      ? `${ctx.name} 已 ${ctx.daysSinceLastRecord} 天无任何工作记录`
+      : `${ctx.name} 至今没有任何谈话或考勤记录`),
     suggestion: '建议安排一次谈话或跟进'
   },
   {
@@ -242,9 +248,14 @@ export function buildContext(store) {
       .filter(t => t.studentId === sid || t.studentName === name)
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))
     const lastTalk = talks[0]
+    // 从未谈过话时用 999 当**哨兵**，好让「超期未谈话」的阈值比较一定能命中
+    // （tests/alertRules.test.js 显式锁定了这个值，别改）。
+    // 但哨兵是给比较用的，绝不能直接印到界面上 —— 首页就出现过
+    // 「一级关注学生已 999 天未谈话」这种给用户看的句子。文案一律改看 hasTalk。
     const daysSinceLastTalk = lastTalk
       ? Math.floor((now - new Date(lastTalk.date).getTime()) / (1000 * 60 * 60 * 24))
       : 999
+    const hasTalk = !!lastTalk
 
     // 心理关键词检测
     let hasPsychKeywords = false
@@ -327,9 +338,15 @@ export function buildContext(store) {
     )
 
     // 安全事件
+    //
+    // 终态枚举必须与 Safety.vue:78 的选项表一致：['处理中','已处理','已上报','已关闭']。
+    // 这里原来写的是 `!== '已结案'` —— 全项目没有任何地方写过「已结案」，
+    // 于是这条判断等于不存在：一条已经「已关闭」的事件照样算未处理，
+    // 学生一直顶着「关联安全事件未处理完毕」的 critical 预警。
+    // 「已上报」不是终态（学校还在处理），继续计入，与页面语义一致。
     const hasUnresolvedSafety = store.safety.some(s =>
       (s.studentId === sid || s.studentName === name) &&
-      s.status !== '已处理' && s.status !== '已结案'
+      s.status !== '已处理' && s.status !== '已关闭'
     )
 
     // 成绩
@@ -362,9 +379,11 @@ export function buildContext(store) {
       ...talks.map(t => t.date),
       ...store.attendance.filter(a => a.studentId === sid).map(a => a.date)
     ].filter(Boolean).sort().reverse()
+    // 同 daysSinceLastTalk：999 是比较用的哨兵，文案要另看 hasRecord。
     const daysSinceLastRecord = allDates.length
       ? Math.floor((now - new Date(allDates[0]).getTime()) / (1000 * 60 * 60 * 24))
       : 999
+    const hasRecord = allDates.length > 0
 
     // 毕业班判断
     const grade = parseInt(student.grade)
@@ -382,6 +401,7 @@ export function buildContext(store) {
       warnStatus: warn?.status || '',
       warnType: warn?.warnType || warn?.warn_type || '',
       daysSinceLastTalk,
+      hasTalk,
       consecutiveAbsent,
       monthAttendanceRate,
       hasActiveDiscipline,
@@ -396,6 +416,7 @@ export function buildContext(store) {
       failingSubjects,
       gpa,
       daysSinceLastRecord,
+      hasRecord,
       isGraduating,
       hasCareerPlan
     }

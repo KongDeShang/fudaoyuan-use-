@@ -136,10 +136,11 @@ describe('useDashboard —— 今日待办', () => {
     freezeAt(2026, 10, 8)
     const dash = useDashboard(store())
     expect(dash.overdueCount.value).toBe(1)
-    expect(dash.isOverdue({ dueDate: '2026-10-01', status: 'todo' })).toBe(true)
+    // 名字带 Task：dates.js 里另有一个 isOverdue(date)，签名不同。
+    expect(dash.isTaskOverdue({ dueDate: '2026-10-01', status: 'todo' })).toBe(true)
     // 已完成的即使过期也不算逾期
-    expect(dash.isOverdue({ dueDate: '2026-10-01', status: 'done' })).toBe(false)
-    expect(dash.isOverdue({ dueDate: '', status: 'todo' })).toBe(false)
+    expect(dash.isTaskOverdue({ dueDate: '2026-10-01', status: 'done' })).toBe(false)
+    expect(dash.isTaskOverdue({ dueDate: '', status: 'todo' })).toBe(false)
   })
 })
 

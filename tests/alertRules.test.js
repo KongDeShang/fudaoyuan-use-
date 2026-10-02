@@ -403,8 +403,12 @@ describe('安全与处分', () => {
     expect(hits(scanAlerts(legacy), 'discipline-active')).toHaveLength(1)
   })
 
-  it('安全事件未处理才算，"已处理""已结案"都归零', () => {
-    for (const status of ['已处理', '已结案']) {
+  // 终态枚举取自安全事件页自己的选项表（Safety.vue 的 ['处理中','已处理','已上报','已关闭']）。
+  // 这里以前写的是「已结案」—— 全项目没有任何地方写过这个词，
+  // 所以这条用例保护的是一个**幽灵枚举**：它通过，只是因为拿一个不存在的状态去喂，
+  // 规则本来就命中不了；真正该拦的「已关闭」反倒没被测到。改测试，不改规则。
+  it('安全事件未处理才算，"已处理""已关闭"都归零', () => {
+    for (const status of ['已处理', '已关闭']) {
       const store = makeStore({
         students: [student()],
         safety: [{ studentName: '张伟', status }]

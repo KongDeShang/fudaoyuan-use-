@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // element-plus 在 node 环境下没有 DOM，这里只关心调用，不关心弹窗本身
 vi.mock('element-plus', () => ({
-  ElMessage: { success: vi.fn(), error: vi.fn() },
+  // warning 是 confirmDelete 用的：记录在别处已被删除时要提示用户，
+  // 而不是像以前那样静默返回（既不报成功也不报失败）。
+  ElMessage: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
   ElMessageBox: { confirm: vi.fn() }
 }))
 

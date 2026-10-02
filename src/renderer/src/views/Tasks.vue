@@ -146,7 +146,7 @@
             class="task-item"
             :class="{
               'task-item--done': task.status === 'done',
-              'task-item--overdue': isOverdue(task)
+              'task-item--overdue': isTaskOverdue(task)
             }"
           >
             <el-checkbox :model-value="task.status === 'done'" @change="toggleTask(task)" />
@@ -154,7 +154,7 @@
               <div class="task-title">{{ task.title }}</div>
               <div class="task-meta">
                 <StatusBadge :label="prioLabel(task.priority)" :variant="prioVariant(task.priority)" />
-                <span v-if="task.dueDate" class="task-date" :class="{ 'text-danger': isOverdue(task) }">
+                <span v-if="task.dueDate" class="task-date" :class="{ 'text-danger': isTaskOverdue(task) }">
                   <el-icon><Clock /></el-icon> {{ task.dueDate }}
                 </span>
                 <span v-if="task.duty" class="task-duty">{{ task.duty }}</span>
@@ -233,8 +233,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { today } from '../utils/dates'
-import { isOverdue } from '../utils/dates'
+import { today, uid } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { normalizeTask } from '../utils/normalize'
 import { PRIO_MAP } from '../utils/constants/status'
@@ -317,7 +316,7 @@ function onScheduleSubmit(payload) {
     if (target) Object.assign(target, data)
     ElMessage.success('日程已更新')
   } else {
-    store.node.push({ id: `node_${Date.now()}`, ...data })
+    store.node.push({ id: uid('node'), ...data })
     ElMessage.success('日程已创建')
   }
   store.markDirty('node')
@@ -467,10 +466,24 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
+/**
+ * 备忘录是否逾期（未完成 + 截止日已过）。
+ *
+ * 注意不要改回 `dates.js` 的 `isOverdue`：那个函数签名是"收一个日期字符串"，
+ * 做的是 `new Date(date) < new Date(today())`。本页原来三处都传了整个 task 对象，
+ * `new Date({...})` 得到 Invalid Date，比较恒为 false —— 于是列表里逾期行
+ * 永远不高亮、日期也不变红，而下面 overdueCount 恰好传的是 t.dueDate 所以计数是对的，
+ * 结果就是「顶部写着逾期 11 条，列表里一条都不标」。
+ * utils/useDashboard.js 里还有一个同名但收 task 对象的 isOverdue，两个同名反契约，
+ * 索性在本页自持一份，语义与首页（useDashboard.isTaskOverdue）保持一致：
+ * 用 YYYY-MM-DD 字符串直接比大小，不比 Date，顺带避开 UTC/本地时区的边界问题。
+ */
+const isTaskOverdue = (t) => t.status !== 'done' && !!t.dueDate && t.dueDate < today()
+
 const todoCount = computed(() => store.tasks.filter(t => t.status === 'todo').length)
 const doingCount = computed(() => store.tasks.filter(t => t.status === 'doing').length)
 const doneCount = computed(() => store.tasks.filter(t => t.status === 'done').length)
-const overdueCount = computed(() => store.tasks.filter(t => t.status !== 'done' && isOverdue(t.dueDate)).length)
+const overdueCount = computed(() => store.tasks.filter(isTaskOverdue).length)
 
 const filteredTasks = computed(() => {
   let list = [...store.tasks]

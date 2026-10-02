@@ -29,8 +29,10 @@
         <el-select v-model="filterType" placeholder="类型" clearable size="small" style="width: 110px">
           <el-option v-for="t in ATT_TYPES" :key="t" :label="t" :value="t" />
         </el-select>
+        <!-- 按钮文案必须和下面提示语（第 41 行）以及 openTimeLeave 的注释用同一个说法。
+             原来写的是「请连续多天假」，是从别处抄串行的错字，用户看不出这按钮干嘛的。 -->
         <el-button type="primary" size="small" @click="openTimeLeave">
-          <el-icon><Calendar /></el-icon> 请连续多天假
+          <el-icon><Calendar /></el-icon> 按时间段请假
         </el-button>
       </div>
     </div>
