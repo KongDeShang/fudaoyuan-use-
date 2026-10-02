@@ -947,7 +947,7 @@ export function generateDemoData(store, options = {}) {
   store.party = []
   const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
   const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
-  students.filter(() => Math.random() < 0.08).forEach((s) => {
+  students.filter(() => Math.random() < 0.12).forEach((s) => {
     const stage = pick(PARTY_STAGES)
     store.party.push({
       id: `party_${++counter}`,
@@ -959,7 +959,7 @@ export function generateDemoData(store, options = {}) {
       notes: ''
     })
   })
-  students.filter(() => Math.random() < 0.06).forEach((s) => {
+  students.filter(() => Math.random() < 0.35).forEach((s) => {
     const stage = pick(LEAGUE_STAGES)
     store.party.push({
       id: `party_${++counter}`,

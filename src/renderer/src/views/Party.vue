@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">党团发展</h2>
       <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+  <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
     <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
   </el-select>
         <el-select v-model="filterStage" placeholder="阶段" clearable size="small" style="width: 140px">
@@ -21,15 +21,15 @@
       <el-tab-pane label="团员发展" name="团员发展" />
     </el-tabs>
 
-    <!-- 流程进度条 -->
-    <div class="party-pipeline">
+    <!-- 流程进度条（党员发展保留；团员发展为班级卡片视图） -->
+    <div v-if="activeKind === '党员发展'" class="party-pipeline">
       <div v-for="(s, i) in stages" :key="s" class="pipeline-step" :class="{ 'pipeline-step--active': i <= currentStageIdx }">
         <div class="pipeline-dot">{{ i + 1 }}</div>
         <div class="pipeline-label">{{ s }}</div>
       </div>
     </div>
 
-    <el-card shadow="hover">
+    <el-card v-if="activeKind === '党员发展'" shadow="hover">
       <div v-if="filteredRecords.length" class="party-list">
         <div v-for="record in filteredRecords" :key="record.id" class="party-item">
           <AvatarChip :name="record.studentName" size="small" />
@@ -48,6 +48,55 @@
         <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
       </EmptyState>
     </el-card>
+
+    <!-- 团员发展：按班级分类卡片视图 -->
+    <template v-else>
+      <!-- 班级卡片 -->
+      <div v-if="!leagueDrillIn" class="party-groups">
+        <div
+          v-for="g in leagueGroups"
+          :key="g.key"
+          class="party-group-card"
+          @click="leagueDrillIn = g.key"
+        >
+          <div class="party-group-card__name">{{ g.label }}</div>
+          <div class="party-group-card__count">{{ g.count }} 人</div>
+          <div class="party-group-card__arrow">
+            <el-icon><ArrowRight /></el-icon>
+          </div>
+        </div>
+        <EmptyState v-if="!leagueGroups.length" icon="Flag" title="暂无团员发展记录" description="点击右上角按钮新增记录">
+          <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
+        </EmptyState>
+      </div>
+
+      <!-- 班内记录 -->
+      <template v-else>
+        <div class="sub-back">
+          <el-button link @click="leagueDrillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回班级列表</el-button>
+          <span class="sub-back__title">{{ leagueDrillIn }} · 团员发展记录</span>
+        </div>
+        <el-card shadow="hover">
+          <div v-if="leagueRecords.length" class="party-list">
+            <div v-for="record in leagueRecords" :key="record.id" class="party-item">
+              <AvatarChip :name="record.studentName" size="small" />
+              <div class="party-item__info">
+                <div class="party-item__stage">{{ record.stage }} · {{ record.date }}</div>
+                <div v-if="record.note" class="party-item__note">{{ record.note }}</div>
+              </div>
+              <StatusBadge :label="record.stage" :variant="stageVariant(record.stage)" />
+              <div class="party-item__actions">
+                <el-button link size="small" @click="openEdit(record)">编辑</el-button>
+                <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+              </div>
+            </div>
+          </div>
+          <EmptyState v-else icon="Flag" title="暂无记录" description="该班级暂无团员发展记录">
+            <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
+          </EmptyState>
+        </el-card>
+      </template>
+    </template>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
@@ -100,6 +149,32 @@ if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filter
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
+// ===== 团员发展：按班级分类卡片视图 =====
+const leagueDrillIn = ref('')
+// 切 tab 时退出班级钻取
+watch(activeKind, () => { leagueDrillIn.value = '' })
+const leagueScoped = computed(() => {
+  let list = [...store.party].filter(r => (r.kind || '党员发展') === '团员发展')
+  if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
+  return list
+})
+const leagueGroups = computed(() => {
+  const map = {}
+  for (const r of leagueScoped.value) {
+    const c = classOf(r.studentName) || '未分班'
+    map[c] = (map[c] || 0) + 1
+  }
+  return Object.entries(map)
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
+const leagueRecords = computed(() => {
+  if (!leagueDrillIn.value) return []
+  return leagueScoped.value
+    .filter(r => (classOf(r.studentName) || '未分班') === leagueDrillIn.value)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+})
+
 const currentStageIdx = computed(() => {
   if (!filteredRecords.value.length) return -1
   const latest = filteredRecords.value[0]
@@ -148,4 +223,34 @@ function stageVariant(s) {
 .party-item__stage { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .party-item__note { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 .party-item__actions { display: flex; gap: 4px; }
+
+/* 团员发展：班级分组卡片 */
+.party-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.party-group-card {
+  background: var(--card, #fff);
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+}
+.party-group-card:hover {
+  box-shadow: 0 2px 10px rgba(0,0,0,.06);
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.party-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
+.party-group-card__count { font-size: 12px; color: var(--text-3); }
+.party-group-card__arrow { color: var(--text-mute); }
+
+/* 返回条 */
+.sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sub-back__title { font-size: 15px; font-weight: 700; color: var(--text-1); }
 </style>
