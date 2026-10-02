@@ -24,6 +24,7 @@ export const useAppStore = defineStore('app', () => {
   const honor = ref([])
   const comp = ref([])
   const compAwards = ref([])
+  const compWorks = ref([])
 
   // ===== 党团关怀 =====
   const party = ref([])
@@ -130,6 +131,7 @@ export const useAppStore = defineStore('app', () => {
         honor.value = data.honor || []
         comp.value = data.comp || []
         compAwards.value = data.comp_awards || []
+        compWorks.value = data.comp_works || []
         party.value = data.party || []
         org.value = data.org || []
         focus.value = data.focus || []
@@ -186,6 +188,7 @@ export const useAppStore = defineStore('app', () => {
       honor: toRaw(honor.value),
       comp: toRaw(comp.value),
       comp_awards: toRaw(compAwards.value),
+      comp_works: toRaw(compWorks.value),
       party: toRaw(party.value),
       org: toRaw(org.value),
       focus: toRaw(focus.value),
@@ -231,6 +234,7 @@ export const useAppStore = defineStore('app', () => {
     honor.value = ensureArray(data.honor)
     comp.value = ensureArray(data.comp)
     compAwards.value = ensureArray(data.comp_awards)
+    compWorks.value = ensureArray(data.comp_works)
     party.value = ensureArray(data.party)
     org.value = ensureArray(data.org)
     focus.value = ensureArray(data.focus)
@@ -330,13 +334,14 @@ export const useAppStore = defineStore('app', () => {
   return {
     // 数据
     students, attendance, dorm, leave, pcontact, stay, discipline,
-    warnhelp, scores, zongce, timetable, finance, honor, comp, compAwards,
+    warnhelp, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
     graduate, policy, material, learning,
     settings, custom, seatPlan, logs, conversations,
     // 别名
     comp_awards: compAwards,
+    comp_works: compWorks,
     // 状态
     dbReady, dbError, loading,
     profileRequest,

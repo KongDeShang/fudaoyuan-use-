@@ -176,6 +176,17 @@ export const RECORD_EDITOR_FIELDS = {
       area('notes', '备注')
     ]
   },
+  compWorks: {
+    title: '科创成果',
+    fields: [
+      { key: 'date', label: '日期', type: 'date' },
+      sel('term', '学期', TERM_OPTIONS),
+      sel('type', '成果类型', ['论文', '专利', '软著']),
+      input('title', '成果名称'),
+      sel('level', '级别', ['国家级', '省级', '校级']),
+      area('notes', '备注')
+    ]
+  },
   party: {
     title: '党团发展',
     fields: [

@@ -1145,6 +1145,32 @@ export function generateDemoData(store, options = {}) {
     })
   }
 
+  // ===== 科创成果：论文 / 专利 / 软著（仅记录已产出的成果） =====
+  store.comp_works = []
+  const WORK_TYPES = ['论文', '专利', '软著']
+  const WORK_TITLES = {
+    '论文': ['基于改进YOLOv8的校园安全巡检系统研究', '融合注意力机制的疲劳驾驶检测方法', '面向智能制造的数据采集与可视化平台设计', '基于ROS2的移动机器人路径规划优化', '高校智慧宿舍管理系统的设计与实现', '基于深度学习的课堂专注度分析'],
+    '专利': ['一种基于物联网的智能宿舍门禁装置', '一种多功能安全帽检测报警装置', '一种可调节式实验室安全防护装置', '一种基于压电效应的能量采集装置'],
+    '软著': ['学生综合测评管理系统V1.0', '校园二手交易平台软件V1.0', '实验室设备预约管理系统V1.0', '智能考勤数据统计软件V1.0']
+  }
+  const WORK_LEVELS = ['国家级', '省级', '校级']
+  const workCount = Math.max(18, Math.round(students.length * 0.2))
+  for (let i = 0; i < workCount; i++) {
+    const s = pick(students)
+    const type = pick(WORK_TYPES)
+    store.comp_works.push({
+      id: `cwk_${++counter}`,
+      studentId: s.id,
+      studentName: s.name,
+      type,
+      title: pick(WORK_TITLES[type]),
+      level: pick(WORK_LEVELS),
+      date: relativeDate(-randInt(20, 260)),
+      term: '',
+      notes: ''
+    })
+  }
+
   // 安全事件：2 条，字段齐全
   store.safety = [
     {
@@ -1185,7 +1211,7 @@ export function generateDemoData(store, options = {}) {
   }
 
   // 标记脏数据
-  ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'comp', 'comp_awards', 'org', 'party', 'safety', 'settings'].forEach(p => store.markDirty(p))
+  ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'safety', 'settings'].forEach(p => store.markDirty(p))
 
   return {
     students: students.length,
@@ -1202,6 +1228,7 @@ export function generateDemoData(store, options = {}) {
     finance: store.finance.length,
     comp: store.comp.length,
     comp_awards: store.comp_awards.length,
+    comp_works: store.comp_works.length,
     org: store.org.length,
     party: store.party.length,
     safety: store.safety.length

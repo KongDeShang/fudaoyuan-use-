@@ -6,9 +6,10 @@
         <el-radio-group v-model="viewTab" size="small" @change="switchTab">
           <el-radio-button value="competitions">赛事</el-radio-button>
           <el-radio-button value="awards">获奖</el-radio-button>
+          <el-radio-button value="works">成果</el-radio-button>
         </el-radio-group>
-        <el-button type="primary" @click="viewTab === 'competitions' ? openAddComp() : openAddAward()">
-          <el-icon><Plus /></el-icon> {{ viewTab === 'competitions' ? '新增赛事' : '新增获奖' }}
+        <el-button type="primary" @click="viewTab === 'competitions' ? openAddComp() : viewTab === 'awards' ? openAddAward() : openAddWork()">
+          <el-icon><Plus /></el-icon> {{ viewTab === 'competitions' ? '新增赛事' : viewTab === 'awards' ? '新增获奖' : '新增成果' }}
         </el-button>
       </div>
     </div>
@@ -35,7 +36,7 @@
     </el-card>
 
     <!-- 获奖：双视图卡片 -->
-    <template v-else>
+    <template v-else-if="viewTab === 'awards'">
       <div class="award-toolbar">
         <el-select v-if="!drillIn" v-model="filterTerm" placeholder="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
@@ -76,7 +77,13 @@
         </div>
         <el-card shadow="hover">
           <div v-if="activeRecords.length" class="comp-list">
-            <div v-for="record in activeRecords" :key="record.id" class="comp-item">
+            <div
+              v-for="record in activeRecords"
+              :key="record.id"
+              class="comp-item"
+              title="点击查看该学生获奖与成果时间线"
+              @click="openTimeline(record.studentName)"
+            >
               <AvatarChip :name="record.studentName" size="small" />
               <div class="comp-item__info">
                 <div class="comp-item__name">{{ record.compName }}</div>
@@ -86,7 +93,7 @@
                 {{ record.date }}
                 <span v-if="termOf(record)" class="comp-item__term">{{ termOf(record) }}</span>
               </div>
-              <div class="comp-item__actions">
+              <div class="comp-item__actions" @click.stop>
                 <el-button link size="small" @click="openEditAward(record)">编辑</el-button>
                 <el-button link size="small" type="danger" @click="confirmDeleteAward(record)">删除</el-button>
               </div>
@@ -99,8 +106,102 @@
       </template>
     </template>
 
+    <!-- 成果：双视图卡片（按班级 / 按成果类型） -->
+    <template v-else>
+      <div class="award-toolbar">
+        <el-select v-if="!worksDrillIn" v-model="worksFilterTerm" placeholder="学期" clearable size="small" style="width: 200px">
+          <el-option v-for="t in worksTermOptions" :key="t" :label="t" :value="t" />
+        </el-select>
+        <el-radio-group v-model="worksViewMode" size="small" @change="switchWorksView">
+          <el-radio-button value="class">按班级</el-radio-button>
+          <el-radio-button value="type">按成果类型</el-radio-button>
+        </el-radio-group>
+      </div>
+
+      <!-- 分组卡片 -->
+      <div v-if="!worksDrillIn" class="comp-groups">
+        <div
+          v-for="g in worksGroups"
+          :key="g.key"
+          class="comp-group-card"
+          @click="openWorksGroup(g.key)"
+        >
+          <div class="comp-group-card__name">{{ g.label }}</div>
+          <div class="comp-group-card__count">{{ g.count }} 人次</div>
+          <div class="comp-group-card__arrow">
+            <el-icon><ArrowRight /></el-icon>
+          </div>
+        </div>
+        <EmptyState v-if="!worksGroups.length" icon="Document" title="暂无科创成果" description="点击右上角按钮新增成果">
+          <template #action><el-button type="primary" @click="openAddWork">新增成果</el-button></template>
+        </EmptyState>
+      </div>
+
+      <!-- 组内记录 -->
+      <template v-else>
+        <div class="sub-back">
+          <el-button link @click="worksDrillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ worksViewMode === 'class' ? '班级列表' : '类型列表' }}</el-button>
+          <span class="sub-back__title">{{ worksDrillTitle }}</span>
+          <el-select v-model="worksDetailTerm" placeholder="学期" clearable size="small" style="width: 200px; margin-left: auto">
+            <el-option v-for="t in worksTermOptions" :key="t" :label="t" :value="t" />
+          </el-select>
+        </div>
+        <el-card shadow="hover">
+          <div v-if="activeWorks.length" class="comp-list">
+            <div
+              v-for="record in activeWorks"
+              :key="record.id"
+              class="comp-item"
+              title="点击查看该学生获奖与成果时间线"
+              @click="openTimeline(record.studentName)"
+            >
+              <AvatarChip :name="record.studentName" size="small" />
+              <div class="comp-item__info">
+                <div class="comp-item__name">{{ record.title }}</div>
+                <div class="comp-item__meta">{{ record.type }} · {{ record.level || '未定级' }}</div>
+              </div>
+              <div class="comp-item__date">
+                {{ record.date }}
+                <span v-if="worksTermOf(record)" class="comp-item__term">{{ worksTermOf(record) }}</span>
+              </div>
+              <div class="comp-item__actions" @click.stop>
+                <el-button link size="small" @click="openEditWork(record)">编辑</el-button>
+                <el-button link size="small" type="danger" @click="confirmDeleteWork(record)">删除</el-button>
+              </div>
+            </div>
+          </div>
+          <EmptyState v-else icon="Document" title="暂无记录" description="点击上方按钮新增成果">
+            <template #action><el-button type="primary" @click="openAddWork">新增成果</el-button></template>
+          </EmptyState>
+        </el-card>
+      </template>
+    </template>
+
+    <!-- 学生获奖与成果时间线抽屉 -->
+    <el-drawer v-model="timelineOpen" :title="timelineTitle" size="480px">
+      <el-timeline v-if="timelineRecords.length">
+        <el-timeline-item
+          v-for="r in timelineRecords"
+          :key="r.id"
+          :timestamp="`${r.date} · ${r.term || '未分学期'}`"
+          placement="top"
+        >
+          <div class="honor-tl-card">
+            <div class="honor-tl-top">
+              <span class="honor-tl-title">{{ r.title }}</span>
+              <StatusBadge :label="r.kind" :variant="r.kind === '竞赛获奖' ? 'success' : 'info'" />
+            </div>
+            <div class="honor-tl-line">{{ r.detail }}</div>
+            <div v-if="r.notes" class="honor-tl-notes">{{ r.notes }}</div>
+          </div>
+        </el-timeline-item>
+      </el-timeline>
+      <EmptyState v-else icon="Trophy" title="暂无获奖或成果记录" description="该学生还没有科创获奖或成果记录" />
+    </el-drawer>
+
     <EditorModal ref="compEditorRef" :title="editingCompId ? '编辑赛事' : '新增赛事'" :fields="compFormFields" :model-value="compFormData" @submit="onCompSubmit" />
     <EditorModal ref="awardEditorRef" :title="editingAwardId ? '编辑获奖' : '新增获奖'" :fields="awardFormFields" :model-value="awardFormData" @submit="onAwardSubmit" />
+    <EditorModal ref="workEditorRef" :title="editingWorkId ? '编辑成果' : '新增成果'" :fields="workFormFields" :model-value="workFormData" @submit="onWorkSubmit" />
   </div>
 </template>
 
@@ -126,19 +227,38 @@ const drillIn = ref('')
 const filterTerm = ref('')
 const detailTerm = ref('')
 
+// 成果双视图
+const worksViewMode = ref('class')
+const worksDrillIn = ref('')
+const worksFilterTerm = ref('')
+const worksDetailTerm = ref('')
+
 function switchTab() {
   viewMode.value = 'class'
   drillIn.value = ''
   filterTerm.value = ''
   detailTerm.value = ''
+  worksViewMode.value = 'class'
+  worksDrillIn.value = ''
+  worksFilterTerm.value = ''
+  worksDetailTerm.value = ''
+  timelineOpen.value = false
 }
 function switchView() {
   drillIn.value = ''
   detailTerm.value = ''
 }
+function switchWorksView() {
+  worksDrillIn.value = ''
+  worksDetailTerm.value = ''
+}
 function openGroup(key) {
   drillIn.value = key
   detailTerm.value = ''
+}
+function openWorksGroup(key) {
+  worksDrillIn.value = key
+  worksDetailTerm.value = ''
 }
 
 // 记录所属学期
@@ -189,6 +309,7 @@ const {
 
 const COMP_LEVELS = ['国家级', '省级', '校级']
 const COMP_GRADES = ['一等奖', '二等奖', '三等奖']
+const WORK_TYPES = ['论文', '专利', '软著']
 
 const compFormFields = [
   { key: 'name', label: '赛事名称', type: 'input', placeholder: '赛事名称' },
@@ -205,6 +326,28 @@ const awardFormFields = [
   { key: 'awardLevel', label: '获奖级别', type: 'select', options: COMP_LEVELS },
   { key: 'awardGrade', label: '获奖等级', type: 'select', options: COMP_GRADES },
   { key: 'date', label: '获奖日期', type: 'date' },
+  { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
+  { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
+]
+
+// 成果 CRUD
+const {
+  editorRef: workEditorRef, editingId: editingWorkId, formData: workFormData,
+  openAdd: openAddWork, openEdit: openEditWork, onSubmit: onWorkSubmit, confirmDelete: confirmDeleteWork
+} = useCrud(store, {
+  collection: 'comp_works',
+  idPrefix: 'cwk',
+  messages: { added: '成果已添加', updated: '成果已更新' },
+  confirmText: () => '确定删除此成果记录吗？',
+  defaults: { studentName: '', type: '论文', title: '', level: '校级', date: today(), term: '', notes: '' }
+})
+
+const workFormFields = [
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'type', label: '成果类型', type: 'select', options: WORK_TYPES },
+  { key: 'title', label: '成果名称', type: 'input', placeholder: '论文/专利/软著名称' },
+  { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS },
+  { key: 'date', label: '成果日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
@@ -254,6 +397,94 @@ const activeRecords = computed(() => {
 const drillTitle = computed(() => {
   if (!drillIn.value) return ''
   return viewMode.value === 'class' ? `${drillIn.value} · 获奖记录` : `${drillIn.value} · 获奖名单`
+})
+
+// ===== 成果：学期推断与分组 =====
+function worksTermOf(record) {
+  return record.term || termOfDate(record.date)
+}
+const worksTermOptions = computed(() => {
+  const set = new Set()
+  for (const r of store.comp_works) {
+    const t = worksTermOf(r)
+    if (t) set.add(t)
+  }
+  return [...set].sort((a, b) => a.localeCompare(b))
+})
+const scopedWorks = computed(() => {
+  let list = store.comp_works
+  if (worksFilterTerm.value) list = list.filter(r => worksTermOf(r) === worksFilterTerm.value)
+  return list
+})
+const worksClassGroups = computed(() => {
+  const map = {}
+  for (const r of scopedWorks.value) {
+    const c = classOf(r.studentName) || '未分班'
+    map[c] = (map[c] || 0) + 1
+  }
+  return Object.entries(map)
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
+const worksTypeGroups = computed(() => {
+  const map = {}
+  for (const r of scopedWorks.value) {
+    const key = r.type || '未分类'
+    map[key] = (map[key] || 0) + 1
+  }
+  return Object.entries(map)
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
+const worksGroups = computed(() => worksViewMode.value === 'class' ? worksClassGroups.value : worksTypeGroups.value)
+const activeWorks = computed(() => {
+  if (!worksDrillIn.value) return []
+  let list = scopedWorks.value.filter(r => {
+    const key = worksViewMode.value === 'class' ? (classOf(r.studentName) || '未分班') : (r.type || '未分类')
+    return key === worksDrillIn.value
+  })
+  if (worksDetailTerm.value) list = list.filter(r => worksTermOf(r) === worksDetailTerm.value)
+  return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+})
+const worksDrillTitle = computed(() => {
+  if (!worksDrillIn.value) return ''
+  return worksViewMode.value === 'class' ? `${worksDrillIn.value} · 成果记录` : `${worksDrillIn.value} · 成果名单`
+})
+
+// ===== 学生获奖与成果时间线 =====
+const timelineOpen = ref(false)
+const timelineStudent = ref('')
+function openTimeline(name) {
+  timelineStudent.value = name
+  timelineOpen.value = true
+}
+const timelineRecords = computed(() => {
+  if (!timelineStudent.value) return []
+  const s = timelineStudent.value
+  const awards = store.comp_awards.filter(r => r.studentName === s).map(r => ({
+    id: `a_${r.id}`,
+    date: r.date,
+    term: r.term || termOfDate(r.date),
+    kind: '竞赛获奖',
+    title: r.compName,
+    detail: awardLabel(r),
+    notes: r.notes
+  }))
+  const works = store.comp_works.filter(r => r.studentName === s).map(r => ({
+    id: `w_${r.id}`,
+    date: r.date,
+    term: r.term || termOfDate(r.date),
+    kind: r.type,
+    title: r.title,
+    detail: r.level || '未定级',
+    notes: r.notes
+  }))
+  return [...awards, ...works].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+})
+const timelineTitle = computed(() => {
+  const s = timelineStudent.value ? store.studentByName(timelineStudent.value) : null
+  if (!s) return `${timelineStudent.value || ''} 科创时间线`
+  return `${s.name} · ${s.class} · ${s.gender === '女' ? '女' : '男'} 科创时间线`
 })
 </script>
 
@@ -309,4 +540,16 @@ const drillTitle = computed(() => {
 .comp-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
 .comp-item__term { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .comp-item__actions { display: flex; gap: 4px; }
+
+/* 时间线抽屉 */
+.honor-tl-card {
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--card, #fff);
+}
+.honor-tl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.honor-tl-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.honor-tl-line { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+.honor-tl-notes { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
 </style>
