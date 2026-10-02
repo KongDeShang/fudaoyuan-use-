@@ -90,7 +90,10 @@
               <AvatarChip :name="record.studentName" size="small" />
               <span v-if="record.authorOrder" class="author-tag">{{ record.authorOrder }}</span>
               <div class="comp-item__info">
-                <div class="comp-item__name">{{ record.compName }}</div>
+                <div class="comp-item__name">
+                  {{ record.compName }}
+                  <span v-if="compClassOf(record.compName)" class="comp-class-tag">{{ compClassOf(record.compName) }}</span>
+                </div>
                 <div class="comp-item__meta">{{ awardLabel(record) }}</div>
               </div>
               <div class="comp-item__date">
@@ -192,7 +195,10 @@
         >
           <div class="honor-tl-card">
             <div class="honor-tl-top">
-              <span class="honor-tl-title">{{ r.title }}</span>
+              <span class="honor-tl-title">
+                {{ r.title }}
+                <span v-if="r.kind === '竞赛获奖' && compClassOf(r.title)" class="comp-class-tag">{{ compClassOf(r.title) }}</span>
+              </span>
               <StatusBadge :label="r.kind" :variant="r.kind === '竞赛获奖' ? 'success' : 'info'" />
             </div>
             <div class="honor-tl-line">{{ r.detail }}</div>
@@ -223,6 +229,10 @@ const store = useAppStore()
 
 const filterClass = ref('')
 function classOf(name) { return store.studentByName(name)?.class || '' }
+function compClassOf(compName) {
+  const c = store.comp.find(x => x.name === compName)
+  return c?.compClass || ''
+}
 const viewTab = ref('competitions')
 
 // 获奖双视图
