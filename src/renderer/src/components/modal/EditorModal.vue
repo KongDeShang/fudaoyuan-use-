@@ -14,9 +14,9 @@
       :label-width="labelWidth"
       label-position="right"
     >
+      <template v-for="field in fields" :key="field.key || field.label">
       <el-form-item
-        v-for="field in fields"
-        :key="field.key || field.label"
+        v-if="!fieldHidden(field)"
         :label="field.type === 'group' ? '' : field.label"
         :prop="field.type === 'group' ? undefined : field.key"
       >
@@ -158,6 +158,7 @@
         />
         </template>
       </el-form-item>
+      </template>
     </el-form>
 
     <template #footer>
@@ -248,6 +249,13 @@ function onMultiPick(field, arr) {
 function resolveOptions(field) {
   const raw = field.options
   return typeof raw === 'function' ? raw(formData) : (raw || [])
+}
+
+// 字段是否隐藏：支持静态布尔或函数（按当前表单值动态判断，
+// 例如科创成果选「论文」时隐藏「级别」字段）
+function fieldHidden(field) {
+  if (typeof field.hidden === 'function') return !!field.hidden(formData)
+  return !!field.hidden
 }
 
 function open(data) {

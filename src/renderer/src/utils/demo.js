@@ -1145,29 +1145,32 @@ export function generateDemoData(store, options = {}) {
     })
   }
 
-  // ===== 科创成果：论文 / 专利 / 软著（仅记录已产出的成果） =====
+  // ===== 科创成果：论文（不分等级）/ 发明专利 / 实用新型专利 / 软著 =====
   store.comp_works = []
-  const WORK_TYPES = ['论文', '专利', '软著']
+  const WORK_TYPES = ['论文', '发明专利', '实用新型专利', '软著']
   const WORK_TITLES = {
     '论文': ['基于改进YOLOv8的校园安全巡检系统研究', '融合注意力机制的疲劳驾驶检测方法', '面向智能制造的数据采集与可视化平台设计', '基于ROS2的移动机器人路径规划优化', '高校智慧宿舍管理系统的设计与实现', '基于深度学习的课堂专注度分析'],
-    '专利': ['一种基于物联网的智能宿舍门禁装置', '一种多功能安全帽检测报警装置', '一种可调节式实验室安全防护装置', '一种基于压电效应的能量采集装置'],
+    '发明专利': ['一种基于物联网的智能宿舍门禁装置', '一种多功能安全帽检测报警装置', '一种基于压电效应的能量采集装置', '一种自适应环境感知的照明控制装置'],
+    '实用新型专利': ['一种可调节式实验室安全防护装置', '一种便携式实验器材收纳装置', '一种防倾倒的书架固定装置', '一种宿舍床铺安全护栏装置'],
     '软著': ['学生综合测评管理系统V1.0', '校园二手交易平台软件V1.0', '实验室设备预约管理系统V1.0', '智能考勤数据统计软件V1.0']
   }
   const WORK_LEVELS = ['国家级', '省级', '校级']
-  const workCount = Math.max(18, Math.round(students.length * 0.2))
+  const PAPER_ZONES = ['SCI一区', 'SCI二区', 'SCI三区', '中文核心', 'EI期刊', '普刊']
+  const workCount = Math.max(20, Math.round(students.length * 0.22))
   for (let i = 0; i < workCount; i++) {
     const s = pick(students)
     const type = pick(WORK_TYPES)
+    const isPaper = type === '论文'
     store.comp_works.push({
       id: `cwk_${++counter}`,
       studentId: s.id,
       studentName: s.name,
       type,
       title: pick(WORK_TITLES[type]),
-      level: pick(WORK_LEVELS),
+      level: isPaper ? '' : pick(WORK_LEVELS),
       date: relativeDate(-randInt(20, 260)),
       term: '',
-      notes: ''
+      notes: isPaper ? pick(PAPER_ZONES) : ''
     })
   }
 

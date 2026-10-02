@@ -158,7 +158,7 @@
               <AvatarChip :name="record.studentName" size="small" />
               <div class="comp-item__info">
                 <div class="comp-item__name">{{ record.title }}</div>
-                <div class="comp-item__meta">{{ record.type }} · {{ record.level || '未定级' }}</div>
+                <div class="comp-item__meta">{{ workLabel(record) }}</div>
               </div>
               <div class="comp-item__date">
                 {{ record.date }}
@@ -309,7 +309,7 @@ const {
 
 const COMP_LEVELS = ['国家级', '省级', '校级']
 const COMP_GRADES = ['一等奖', '二等奖', '三等奖']
-const WORK_TYPES = ['论文', '专利', '软著']
+const WORK_TYPES = ['论文', '发明专利', '实用新型专利', '软著']
 
 const compFormFields = [
   { key: 'name', label: '赛事名称', type: 'input', placeholder: '赛事名称' },
@@ -346,10 +346,10 @@ const workFormFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'type', label: '成果类型', type: 'select', options: WORK_TYPES },
   { key: 'title', label: '成果名称', type: 'input', placeholder: '论文/专利/软著名称' },
-  { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS },
+  { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS, hidden: (form) => form.type === '论文' },
   { key: 'date', label: '成果日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
-  { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
+  { key: 'notes', label: '备注', type: 'textarea', rows: 2, placeholder: '论文可填写分区（如 SCI 一区、中文核心），其余填写备注' }
 ]
 
 const sortedComps = computed(() => {
@@ -451,6 +451,12 @@ const worksDrillTitle = computed(() => {
   return worksViewMode.value === 'class' ? `${worksDrillIn.value} · 成果记录` : `${worksDrillIn.value} · 成果名单`
 })
 
+// 成果展示：论文无级别（备注可写分区），专利/软著显示级别
+function workLabel(record) {
+  if (record.type === '论文') return record.notes || '论文'
+  return [record.type, record.level].filter(Boolean).join(' · ')
+}
+
 // ===== 学生获奖与成果时间线 =====
 const timelineOpen = ref(false)
 const timelineStudent = ref('')
@@ -476,7 +482,7 @@ const timelineRecords = computed(() => {
     term: r.term || termOfDate(r.date),
     kind: r.type,
     title: r.title,
-    detail: r.level || '未定级',
+    detail: workLabel(r),
     notes: r.notes
   }))
   return [...awards, ...works].sort((a, b) => String(b.date).localeCompare(String(a.date)))

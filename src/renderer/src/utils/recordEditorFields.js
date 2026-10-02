@@ -181,10 +181,10 @@ export const RECORD_EDITOR_FIELDS = {
     fields: [
       { key: 'date', label: '日期', type: 'date' },
       sel('term', '学期', TERM_OPTIONS),
-      sel('type', '成果类型', ['论文', '专利', '软著']),
+      sel('type', '成果类型', ['论文', '发明专利', '实用新型专利', '软著']),
       input('title', '成果名称'),
-      sel('level', '级别', ['国家级', '省级', '校级']),
-      area('notes', '备注')
+      { key: 'level', label: '级别', type: 'select', options: ['国家级', '省级', '校级'], hidden: (form) => form.type === '论文' },
+      { key: 'notes', label: '备注', type: 'textarea', rows: 2, placeholder: '论文可填写分区（如 SCI 一区、中文核心），其余填写备注' }
     ]
   },
   party: {
