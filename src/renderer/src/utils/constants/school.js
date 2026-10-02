@@ -113,13 +113,12 @@ export const FINANCE_FALLBACK_LEVELS = ['特别困难', '困难', '一般困难'
 export const FINANCE_STATUS = ['待认定', '已认定', '未认定']
 
 /**
- * 按记录类型返回状态下拉的可选项：
- *  - 贫困认定 → 待认定 / 已认定 / 未认定；
- *  - 其余（助学金、困难补助、勤工俭学、学费减免、贷款）→ 待发放 / 已发放 / 未发放。
+ * 资助记录状态统一为认定类：
+ * 贫困认定、助学金、勤工俭学、困难补助、学费减免、贷款均用
+ * 待认定 / 已认定 / 未认定（发放环节不单列状态）。
  */
-export function financeStatusOptions(type) {
-  if (type === '贫困认定') return ['待认定', '已认定', '未认定']
-  return ['待发放', '已发放', '未发放']
+export function financeStatusOptions() {
+  return ['待认定', '已认定', '未认定']
 }
 
 /**

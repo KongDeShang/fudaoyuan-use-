@@ -1073,7 +1073,7 @@ export function generateDemoData(store, options = {}) {
         amount: SCHOLAR_AMOUNT[sch],
         date: relativeDate(-randInt(5, 40)),
         reason: `依据${level}贫困认定发放${sch}`,
-        status: '已发放',
+        status: '已认定',
         notes: ''
       })
     }
@@ -1091,7 +1091,7 @@ export function generateDemoData(store, options = {}) {
       amount: randInt(600, 2000),
       date: relativeDate(-randInt(5, 60)),
       reason: '校内勤工助学岗位补贴',
-      status: '已发放',
+      status: '已认定',
       notes: ''
     })
   }
