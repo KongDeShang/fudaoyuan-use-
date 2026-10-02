@@ -610,49 +610,40 @@ export function generateDemoData(store, options = {}) {
     }
   })
 
-  // 心理摸排：1 危机 + 2 关注，字段齐全
-  const psychList = [
-    {
-      id: `psych_${++counter}`,
-      studentId: students[0].id,
-      studentName: students[0].name,
-      studentNumber: students[0].studentNo,
-      level: '危机',
-      scale: 'SCL-90',
-      score: 280,
-      assessment: '重度焦虑倾向',
-      intervention: '已转介心理咨询中心，每周随访',
-      relieved: false,
-      date: relativeDate(-30)
-    },
-    {
-      id: `psych_${++counter}`,
-      studentId: students[3].id,
-      studentName: students[3].name,
-      studentNumber: students[3].studentNo,
-      level: '关注',
-      scale: 'SDS',
-      score: 55,
-      assessment: '轻度抑郁',
-      intervention: '定期谈话观察',
-      relieved: false,
-      date: relativeDate(-10)
-    },
-    {
-      id: `psych_${++counter}`,
-      studentId: students[6].id,
-      studentName: students[6].name,
-      studentNumber: students[6].studentNo,
-      level: '关注',
-      scale: 'SCL-90',
-      score: 168,
-      assessment: '一般心理问题',
-      intervention: '朋辈互助小组跟踪',
-      relieved: true,
-      date: relativeDate(-45)
-    }
-  ]
-  store.psych = psychList
+  // 心理摸排：心情晴雨表，全员按周摸排（最近 8 周，每人每周一条）
+  store.psych = []
+  const PSYCH_WEEKS = 8
+  const weekCursor = new Date()
+  weekCursor.setDate(weekCursor.getDate() - ((weekCursor.getDay() + 6) % 7)) // 本周一
+  for (let w = 0; w < PSYCH_WEEKS; w++) {
+    const weekStart = new Date(weekCursor)
+    weekStart.setDate(weekCursor.getDate() - 7 * w)
+    students.forEach((s) => {
+      const r = Math.random()
+      const mood = r < 0.5 ? '晴' : (r < 0.75 ? '多云' : (r < 0.92 ? '阴' : '雨'))
+      let riskLevel = '正常'
+      if (mood === '雨') riskLevel = Math.random() < 0.3 ? '高危' : '中危'
+      else if (mood === '阴') riskLevel = Math.random() < 0.3 ? '中危' : '低危'
+      else if (mood === '多云') riskLevel = Math.random() < 0.2 ? '低危' : '正常'
+      const dayOffset = randInt(0, 6)
+      const date = toDateStr(new Date(weekStart.getTime() + dayOffset * 86400000))
+      store.psych.push({
+        id: `psych_${++counter}`,
+        studentId: s.id,
+        studentName: s.name,
+        studentNumber: s.studentNo,
+        mood,
+        riskLevel,
+        scale: riskLevel === '正常' ? '' : pick(['SCL-90', 'SDS', 'SAS']),
+        score: riskLevel === '正常' ? 0 : randInt(40, 280),
+        assessment: riskLevel === '正常' ? '' : (riskLevel === '高危' ? '需重点关注并转介咨询中心' : '需持续观察'),
+        intervention: riskLevel === '正常' ? '' : '每周随访，必要时联系家长',
+        relieved: false,
+        date,
+        notes: ''
+      })
+    })
+  }
 
   // 学业预警：按学校制度（黄色=一学期必修课不及格 5~10 学分；红色=≥10 学分），
   // 按学期预警，一名学生可能多学期被预警（时间线素材）
