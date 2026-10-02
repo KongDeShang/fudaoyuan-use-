@@ -55,10 +55,8 @@
           >
             <AvatarChip :name="record.studentName" size="small" />
             <div class="honor-item__info">
-              <div class="honor-item__title">{{ record.title || record.subtype || record.type }}</div>
-              <div class="honor-item__type">
-                {{ record.type }}{{ record.subtype ? ` · ${record.subtype}` : '' }} · {{ record.level || '未定级' }}
-              </div>
+              <div class="honor-item__title">{{ honorName(record) }}</div>
+              <div v-if="honorTypeLine(record)" class="honor-item__type">{{ honorTypeLine(record) }}</div>
             </div>
             <div v-if="record.issuer" class="honor-item__issuer">颁发：{{ record.issuer }}</div>
             <StatusBadge :label="record.level || record.type" variant="success" />
@@ -89,12 +87,10 @@
         >
           <div class="honor-tl-card">
             <div class="honor-tl-top">
-              <span class="honor-tl-title">{{ r.title || r.subtype || r.type }}</span>
+              <span class="honor-tl-title">{{ honorName(r) }}</span>
               <StatusBadge :label="r.level || r.type" variant="success" />
             </div>
-            <div class="honor-tl-line">
-              {{ r.type }}{{ r.subtype ? ` · ${r.subtype}` : '' }}{{ r.level ? ` · ${r.level}` : '' }}
-            </div>
+            <div v-if="honorTypeLine(r)" class="honor-tl-line">{{ honorTypeLine(r) }}</div>
             <div v-if="r.issuer" class="honor-tl-line">颁发单位：{{ r.issuer }}</div>
             <div v-if="r.notes" class="honor-tl-notes">{{ r.notes }}</div>
           </div>
@@ -126,6 +122,21 @@ const filterTerm = ref('') // 分组页学期筛选
 const detailTerm = ref('') // 组内详情学期筛选
 
 function classOf(name) { return store.studentByName(name)?.class || '' }
+
+// 荣誉奖项展示名：单项奖学金显示子类（如精神文明奖学金），其余用 title 或 type
+function honorName(record) {
+  if (record.type === '单项奖学金') return record.subtype || '单项奖学金'
+  return record.title || record.type
+}
+// 类型行：仅当类型与奖项名不同（如单项奖学金）时显示"类型 · 级别"，避免与奖项名重复
+function honorTypeLine(record) {
+  if (record.type === '单项奖学金') {
+    return record.level ? `单项奖学金 · ${record.level}` : '单项奖学金'
+  }
+  const name = record.title || record.type
+  if (name === record.type) return ''
+  return record.level ? `${record.type} · ${record.level}` : record.type
+}
 
 // 记录所属学期：优先用记录自带 term，否则按日期自动推断
 function termOf(record) {
