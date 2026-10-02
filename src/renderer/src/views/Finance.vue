@@ -44,7 +44,9 @@
       <el-card shadow="hover">
         <div v-if="activeRecords.length" class="finance-list">
           <div v-for="record in activeRecords" :key="record.id" class="finance-item">
-            <AvatarChip :name="record.studentName" size="small" />
+            <div class="finance-item__chip" title="查看该学生资助时间线" @click="openTimeline(record.studentName)">
+              <AvatarChip :name="record.studentName" size="small" />
+            </div>
             <div class="finance-item__info">
               <div class="finance-item__type">
                 {{ record.type }} · {{ levelLabel(record) }}
@@ -68,6 +70,30 @@
         </EmptyState>
       </el-card>
     </template>
+
+    <!-- 学生资助时间线抽屉 -->
+    <el-drawer v-model="timelineOpen" :title="timelineTitle" size="480px">
+      <el-timeline v-if="timelineRecords.length">
+        <el-timeline-item
+          v-for="r in timelineRecords"
+          :key="r.id"
+          :timestamp="`${r.date} · ${termOf(r) || '未分学期'}`"
+          placement="top"
+        >
+          <div class="finance-tl-card">
+            <div class="finance-tl-top">
+              <span class="finance-tl-type">{{ r.type }} · {{ levelLabel(r) }}</span>
+              <StatusBadge :label="r.status || '已认定'" :variant="r.status === '已认定' ? 'success' : 'info'" />
+            </div>
+            <div v-if="r.type === '贫困认定' && r.basis" class="finance-tl-line">认定依据：{{ r.basis }}</div>
+            <div v-if="r.amount" class="finance-tl-line">金额：¥{{ r.amount.toLocaleString() }}</div>
+            <div v-if="r.reason" class="finance-tl-reason">{{ r.reason }}</div>
+            <div v-if="r.notes" class="finance-tl-notes">{{ r.notes }}</div>
+          </div>
+        </el-timeline-item>
+      </el-timeline>
+      <EmptyState v-else icon="Money" title="暂无资助记录" description="该学生还没有家庭困难相关记录" />
+    </el-drawer>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
@@ -184,6 +210,26 @@ const drillTitle = computed(() => {
   if (!drillIn.value) return ''
   return viewMode.value === 'class' ? `${drillIn.value} · 家庭困难记录` : `${drillIn.value} · 记录`
 })
+
+// ===== 学生资助时间线 =====
+const timelineOpen = ref(false)
+const timelineStudent = ref('')
+function openTimeline(name) {
+  timelineStudent.value = name
+  timelineOpen.value = true
+}
+// 该学生全部资助记录（不受当前学期筛选影响），按日期升序
+const timelineRecords = computed(() => {
+  if (!timelineStudent.value) return []
+  return store.finance
+    .filter(r => r.studentName === timelineStudent.value)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+})
+const timelineTitle = computed(() => {
+  const s = timelineStudent.value ? store.studentByName(timelineStudent.value) : null
+  if (!s) return timelineStudent.value || '资助时间线'
+  return `${s.name} · ${s.class} · ${s.gender === '女' ? '女' : '男'} 资助时间线`
+})
 </script>
 
 <style scoped>
@@ -230,6 +276,8 @@ const drillTitle = computed(() => {
 .finance-list { display: flex; flex-direction: column; gap: 8px; }
 .finance-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
 .finance-item:hover { background: var(--card-2, #fafafa); }
+.finance-item__chip { cursor: pointer; transition: opacity var(--dur-fast); }
+.finance-item__chip:hover { opacity: .75; }
 .finance-item__info { flex: 1; min-width: 0; }
 .finance-item__type { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .finance-item__basis { color: var(--text-mute); font-size: 12px; }
@@ -237,4 +285,17 @@ const drillTitle = computed(() => {
 .finance-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
 .finance-item__term { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .finance-item__actions { display: flex; gap: 4px; }
+
+/* 资助时间线 */
+.finance-tl-card {
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--card, #fff);
+}
+.finance-tl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.finance-tl-type { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.finance-tl-line { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+.finance-tl-reason { font-size: 12px; color: var(--text-mute); margin-top: 6px; line-height: 1.5; }
+.finance-tl-notes { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
 </style>
