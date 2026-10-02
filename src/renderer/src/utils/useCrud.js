@@ -85,13 +85,32 @@ export function useCrud(store, {
     editorRef.value?.open()
   }
 
-  function onSubmit(data) {
+  /**
+   * 顶层字符串值去空白。
+   *
+   * 「标题：三个空格」以前能原样存进去 —— 列表里看着是空的，记录却非空，
+   * 于是筛选、搜索、去重都把它当成另一条有效数据。
+   *
+   * 只处理顶层字符串，不递归：family.members、customFields 这些嵌套结构
+   * 各有语义，一刀切会动到不该动的地方。学生档案走 mapCreate →
+   * normalizeStudent，那边本来就 trim，这里再过一遍是幂等的。
+   */
+  function trimStrings(data) {
+    const out = {}
+    for (const [key, value] of Object.entries(data)) {
+      out[key] = typeof value === 'string' ? value.trim() : value
+    }
+    return out
+  }
+
+  function onSubmit(raw) {
     if (!Array.isArray(store[collection])) {
       // 集合名写错时，以前新增分支会直接 `.push` 一个 undefined 上崩掉，
       // 而编辑分支因为 list() 有 `|| []` 兜底会静默"成功"。两边都不该这样。
       ElMessage.error(`数据集合 ${collection} 不存在，保存失败`)
       return
     }
+    const data = trimStrings(raw)
     if (editingId.value) {
       const idx = list().findIndex(r => r.id === editingId.value)
       if (idx < 0) {

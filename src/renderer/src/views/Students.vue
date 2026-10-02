@@ -334,10 +334,25 @@ watch(
   { immediate: true }
 )
 
+/**
+ * 学号唯一性。
+ *
+ * 学号是跨模块认人的依据之一（studentDataHealth、成绩/考勤的按学号匹配都用它），
+ * 两条同学号的记录会让 `.find()` 永远只命中排在前面那一个 ——
+ * 另一个人的成绩、考勤会被算到别人头上，而且从界面上完全看不出来。
+ * 编辑时排除自己（editingId），否则改别的字段会被自己挡住。
+ */
+function studentNoUnique(value) {
+  const no = String(value ?? '').trim()
+  if (!no) return true // 必填由 required 规则管，这里不重复报
+  const clash = store.students.find(s => s.id !== editingId.value && String(s.studentNo ?? '').trim() === no)
+  return !clash || `学号 ${no} 已被「${clash.name || '未命名学生'}」占用`
+}
+
 const formFields = [
   { type: 'group', label: '基本信息' },
   { key: 'photo', label: '学生照片', type: 'photo' },
-  { key: 'studentNo', label: '学号', type: 'input', placeholder: '请输入学号', maxlength: 20, required: true },
+  { key: 'studentNo', label: '学号', type: 'input', placeholder: '请输入学号', maxlength: 20, required: true, validator: studentNoUnique },
   { key: 'name', label: '姓名', type: 'input', placeholder: '请输入姓名', maxlength: 20, required: true },
   { key: 'gender', label: '性别', type: 'select', options: ['男', '女'] },
   { key: 'birthday', label: '出生日期', type: 'input', placeholder: 'YYYY-MM-DD' },

@@ -899,27 +899,46 @@ const {
   })
 })
 
+/**
+ * 分数不能超过满分 —— 跨字段校验，所以挂在 score 上（它一定可见，
+ * 而 validator 能读到本次表单里的 fullScore）。
+ * 以前录「150/100」会算出 academicPct = 150%，直接污染 GPA 与排名统计。
+ */
+function scoreWithinFull(value, form) {
+  const full = form.fullScore
+  if (value == null || full == null || full === '') return true
+  if (!(Number(full) > 0)) return true          // 满分的合法性由它自己的 min 规则管
+  return Number(value) <= Number(full) || `分数不能超过满分（${full}）`
+}
+
 const scoreFormFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'examName', label: '考试', type: 'input', placeholder: '考试名称' },
-  { key: 'subject', label: '科目', type: 'input', placeholder: '科目名称' },
-  { key: 'score', label: '分数', type: 'number' },
-  { key: 'fullScore', label: '满分', type: 'number' },
+  // 科目必填：留空会全部落进 subject:'' 这一个分组，班级平均分被混在一起算
+  { key: 'subject', label: '科目', type: 'input', placeholder: '科目名称', required: true },
+  // min 0：以前录 -10 也照收，负分会把班级平均分往下拽
+  { key: 'score', label: '分数', type: 'number', min: 0, max: 150, validator: scoreWithinFull },
+  { key: 'fullScore', label: '满分', type: 'number', min: 1, max: 150 },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
+// 综测各维度满分（含创新实践）合计恰为 100。
+// 以前 total 与各维度都只设了 max 没设 min，录出负数综测照收，排名与等级跟着错。
 const zongceFormFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'term', label: '学期', type: 'input', placeholder: '如：2025-2026学年第一学期', required: true },
-  { key: 'total', label: '总分', type: 'number', max: 100 },
+  { key: 'total', label: '总分', type: 'number', min: 0, max: 100 },
   { key: 'grade', label: '等级', type: 'select', options: ['优秀', '良好', '合格', '不合格'] },
-  { key: 'rank', label: '班级排名', type: 'number' },
-  { key: 'moral', label: '思想品德', type: 'number', max: 20 },
-  { key: 'academic', label: '学业水平', type: 'number', max: 35 },
-  { key: 'physical', label: '体育健康', type: 'number', max: 15 },
-  { key: 'aesthetic', label: '美育素养', type: 'number', max: 10 },
-  { key: 'labor', label: '劳动实践', type: 'number', max: 10 },
-  { key: 'innovation', label: '创新实践', type: 'number', max: 10 },
+  // 下界取 0 而不是 1：0 是现有数据里"还没排名"的哨兵值（defaults 就是 0），
+  // 设成 1 的话每打开一条老记录 el-input-number 都会把 0 静默改成 1，
+  // 一保存就凭空多出一个"第一名"。这里只负责挡住负数。
+  { key: 'rank', label: '班级排名', type: 'number', min: 0 },
+  { key: 'moral', label: '思想品德', type: 'number', min: 0, max: 20 },
+  { key: 'academic', label: '学业水平', type: 'number', min: 0, max: 35 },
+  { key: 'physical', label: '体育健康', type: 'number', min: 0, max: 15 },
+  { key: 'aesthetic', label: '美育素养', type: 'number', min: 0, max: 10 },
+  { key: 'labor', label: '劳动实践', type: 'number', min: 0, max: 10 },
+  { key: 'innovation', label: '创新实践', type: 'number', min: 0, max: 10 },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 

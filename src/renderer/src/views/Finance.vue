@@ -165,7 +165,8 @@ const formFields = [
   { key: 'type', label: '类型', type: 'select', options: FINANCE_TYPES },
   { key: 'level', label: '等级/类别', type: 'select', options: (form) => financeLevelOptions(form.type) },
   { key: 'basis', label: '认定依据', type: 'select', options: POVERTY_BASIS },
-  { key: 'amount', label: '金额', type: 'number' },
+  // min 0：以前录 -5000 也照收，学生档案的时间线会显示「¥-5,000」
+  { key: 'amount', label: '金额', type: 'number', min: 0, step: 100 },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2 },

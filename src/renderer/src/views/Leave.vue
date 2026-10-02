@@ -334,12 +334,31 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   }
 })
 
+/**
+ * 离校日期：**只有「离校」记录必填**。
+ *
+ * 不能直接写 required —— 这张表单同时服务离校和留校两种记录，留校的人
+ * 根本没有离校日期（批量导入留校记录时 leaveDate 就是空串）。
+ * 但「离校」却漏填日期的话，这条记录在按假期/日期做的批量统计里等于不存在。
+ */
+function leaveDateRequired(value, form) {
+  if (form.status !== '离校') return true
+  return !!value || '离校记录必须填写离校日期'
+}
+
+/** 返校日期不能早于离校日期（都是 YYYY-MM-DD，比字符串即可） */
+function returnAfterLeave(value, form) {
+  const start = form.leaveDate
+  if (!value || !start) return true
+  return String(value) >= String(start) || '返校日期不能早于离校日期'
+}
+
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'holiday', label: '假期', type: 'select', options: ['国庆假期', '寒假', '暑假', '五一假期', '元旦假期', '其他'] },
   { key: 'status', label: '状态', type: 'select', options: ['离校', '留校'] },
-  { key: 'leaveDate', label: '离校日期', type: 'date' },
-  { key: 'returnDate', label: '返校日期', type: 'date' },
+  { key: 'leaveDate', label: '离校日期', type: 'date', validator: leaveDateRequired },
+  { key: 'returnDate', label: '返校日期', type: 'date', validator: returnAfterLeave },
   { key: 'destination', label: '去向', type: 'input', placeholder: '离校同学填写：去向地点' },
   { key: 'transport', label: '交通工具', type: 'select', options: ['高铁', '火车', '飞机', '汽车', '自驾', '其他'] },
   { key: 'homeAddress', label: '家庭地址', type: 'input', placeholder: '离校同学填写：家庭地址' },
@@ -403,6 +422,12 @@ function saveBatch() {
   const d = batchDraft.value
   if (!d.studentName.length) {
     ElMessage.warning('请先选择学生')
+    return
+  }
+  // 批量弹窗是自己写的 el-form，不走 EditorModal 的字段规则，日期先后只能在这里兜。
+  // 填反了会一次性给整批人写下"返校早于离校"的记录。
+  if (d.status === '离校' && d.leaveDate && d.returnDate && String(d.returnDate) < String(d.leaveDate)) {
+    ElMessage.warning('返校日期不能早于离校日期')
     return
   }
   let n = 0

@@ -13,6 +13,28 @@ import { RECORD_SECTIONS } from './studentProfile'
 const RECORD_LABELS = {}
 for (const s of RECORD_SECTIONS) RECORD_LABELS[s.key] = s.label
 
+/**
+ * 文件名里不能出现的字符。
+ *
+ * Windows 禁止 `/ \ : * ? " < > |`，另外换行、制表会直接让下载失败或
+ * 被浏览器静默截断成一个奇怪的名字。学生姓名是从花名册里来的自由文本，
+ * 我们不能假设它一定干净 —— 学生档案抽屉里「导出档案」本该是个不会有
+ * 意外的按钮。
+ */
+const ILLEGAL_FILENAME_CHARS = /[\\/:*?"<>|\u0000-\u001f]/g
+
+/** 把任意文本洗成一段能当文件名用的字符串。 */
+export function safeFilename(raw, fallback = 'student') {
+  const cleaned = String(raw ?? '')
+    .replace(ILLEGAL_FILENAME_CHARS, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    // Windows 里文件名不能以点或空格结尾（"张三." 会被系统悄悄改名）
+    .replace(/[. ]+$/, '')
+  // 全是非法字符时上面会洗成一片下划线，仍然可用；只有彻底空掉才兜底。
+  return cleaned || fallback
+}
+
 /** 下载一个文件到本地。 */
 export function downloadFile(filename, content, mime = 'text/plain') {
   const blob = new Blob([content], { type: `${mime};charset=utf-8` })
@@ -127,7 +149,9 @@ export function buildStudentJson(student, profile) {
 
 /** 一次性导出该学生（Markdown + JSON 两个文件）。 */
 export function exportStudentArchive(student, profile) {
-  const name = student.name || student.studentNo || 'student'
+  // 姓名可能含 / \ : * ? " < > | 或换行，洗一遍再拼文件名，否则下载失败或被
+  // 静默替换成别的名字。学生编号兜底，再不行用 student。
+  const name = safeFilename(student.name || student.studentNo)
   downloadFile(`${name}-档案.md`, buildStudentMarkdown(student, profile), 'text/markdown')
   downloadFile(`${name}-档案.json`, buildStudentJson(student, profile), 'application/json')
 }

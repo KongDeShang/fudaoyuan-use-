@@ -58,9 +58,11 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   defaults: () => ({ title: '', category: '模板', date: today(), content: '', tags: '', notes: '' })
 })
 const formFields = [
-  { key: 'title', label: '标题', type: 'input', placeholder: '素材标题' },
+  // 标题与日期必填：列表按日期倒序排列，日期为空的记录会飘到列表末尾且显示成
+  // 一张没头没尾的卡片；标题为空的更没法辨认是哪一条。
+  { key: 'title', label: '标题', type: 'input', placeholder: '素材标题', required: true },
   { key: 'category', label: '分类', type: 'select', options: categories },
-  { key: 'date', label: '日期', type: 'date' },
+  { key: 'date', label: '日期', type: 'date', required: true },
   { key: 'content', label: '内容', type: 'textarea', rows: 6, placeholder: '素材内容' },
   { key: 'tags', label: '标签', type: 'input', placeholder: '用逗号分隔' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }

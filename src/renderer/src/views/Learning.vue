@@ -61,9 +61,11 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   defaults: () => ({ title: '', category: '业务培训', date: today(), content: '', url: '', notes: '' })
 })
 const formFields = [
-  { key: 'title', label: '标题', type: 'input', placeholder: '资源标题' },
+  // 标题与日期必填：列表按日期倒序，日期为空的记录会飘到末尾、显示成一张
+  // 没头没尾的卡片；标题为空更没法辨认是哪一条。
+  { key: 'title', label: '标题', type: 'input', placeholder: '资源标题', required: true },
   { key: 'category', label: '分类', type: 'select', options: categories },
-  { key: 'date', label: '日期', type: 'date' },
+  { key: 'date', label: '日期', type: 'date', required: true },
   { key: 'content', label: '内容', type: 'textarea', rows: 4, placeholder: '学习内容或笔记' },
   { key: 'url', label: '链接', type: 'input', placeholder: '相关链接' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }

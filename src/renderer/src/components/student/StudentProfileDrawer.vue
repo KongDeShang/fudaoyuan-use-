@@ -434,7 +434,7 @@ import {
 } from '../../utils/studentProfile'
 import { getRecordEditor } from '../../utils/recordEditorFields'
 import { uid, today } from '../../utils/dates'
-import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson } from '../../utils/studentExport'
+import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
 import { scoreToGpa } from '../../utils/scoreStats'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
@@ -516,7 +516,8 @@ function openEditRecord(section, record) {
 // ===== 单学生档案导出 =====
 function onExportCommand(cmd) {
   if (!student.value) return
-  const name = student.value.name || student.value.studentNo || 'student'
+  // 姓名里的 / \ : * ? " < > | 会让下载失败或被静默改名，先洗一遍
+  const name = safeFilename(student.value.name || student.value.studentNo)
   if (cmd === 'md') downloadFile(`${name}-档案.md`, buildStudentMarkdown(student.value, profile.value), 'text/markdown')
   else if (cmd === 'json') downloadFile(`${name}-档案.json`, buildStudentJson(student.value, profile.value), 'application/json')
   else exportStudentArchive(student.value, profile.value)

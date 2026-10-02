@@ -85,8 +85,10 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   defaults: () => ({ title: '', date: today(), type: '辅导员主题班会', class: '', host: '', content: '', attend: '', notes: '' })
 })
 const formFields = [
-  { key: 'title', label: '主题', type: 'input', placeholder: '班会主题' },
-  { key: 'date', label: '日期', type: 'date' },
+  // 主题与日期必填：班级卡片按日期分组排序，日期为空的班会没有归属的月份，
+  // 主题为空则在卡片上完全认不出是哪一次。
+  { key: 'title', label: '主题', type: 'input', placeholder: '班会主题', required: true },
+  { key: 'date', label: '日期', type: 'date', required: true },
   { key: 'type', label: '类型', type: 'select', options: ['辅导员主题班会', '团日活动'] },
   { key: 'class', label: '班级', type: 'input', placeholder: '适用班级' },
   { key: 'host', label: '主持人', type: 'input', placeholder: '主持人姓名' },

@@ -92,7 +92,8 @@ const formFields = [
   { key: 'status', label: '就业状态', type: 'select', options: ['已签约', '待就业', '升学', '创业', '灵活就业', '未就业'] },
   { key: 'company', label: '单位', type: 'input', placeholder: '签约单位' },
   { key: 'position', label: '岗位', type: 'input', placeholder: '岗位名称' },
-  { key: 'salary', label: '月薪', type: 'number' },
+  // min 0：以前录 -8000 照收，就业统计里会冒出负薪资
+  { key: 'salary', label: '月薪', type: 'number', min: 0, step: 100 },
   { key: 'city', label: '城市', type: 'input', placeholder: '工作城市' },
   { key: 'signDate', label: '签约日期', type: 'date' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }

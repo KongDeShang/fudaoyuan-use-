@@ -58,11 +58,13 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   defaults: { title: '', category: '学生管理', issuer: '', docNo: '', date: '', summary: '', content: '', notes: '' }
 })
 const formFields = [
-  { key: 'title', label: '标题', type: 'input', placeholder: '政策标题' },
+  // 标题与发布日期必填：列表按发布日期倒序，日期为空的记录会飘到末尾、
+  // 显示成一张没头没尾的卡片；标题为空更没法辨认是哪一条。
+  { key: 'title', label: '标题', type: 'input', placeholder: '政策标题', required: true },
   { key: 'category', label: '分类', type: 'select', options: categories },
   { key: 'issuer', label: '发布单位', type: 'input', placeholder: '发布单位' },
   { key: 'docNo', label: '文号', type: 'input', placeholder: '文件编号' },
-  { key: 'date', label: '发布日期', type: 'date' },
+  { key: 'date', label: '发布日期', type: 'date', required: true },
   { key: 'summary', label: '摘要', type: 'textarea', rows: 2, placeholder: '政策摘要' },
   { key: 'content', label: '正文', type: 'textarea', rows: 4, placeholder: '政策正文' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }

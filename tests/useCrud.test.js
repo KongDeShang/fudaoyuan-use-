@@ -112,6 +112,66 @@ describe('useCrud —— 标准型（写 updatedAt、提示语按业务命名）
   })
 })
 
+describe('useCrud —— 保存前顶层字符串去空白', () => {
+  /**
+   * 「标题：三个空格」以前能原样存进去：列表里看着是空的，记录却非空，
+   * 筛选/搜索/去重都当它是另一条有效数据。
+   */
+  const setup = () => {
+    const store = makeStore('material', [])
+    const crud = useCrud(store, {
+      collection: 'material',
+      idPrefix: 'mat',
+      defaults: { title: '', content: '', tags: '' }
+    })
+    return { store, crud }
+  }
+
+  it('新增时首尾空白被去掉', () => {
+    const { store, crud } = setup()
+    crud.onSubmit({ title: '  秋季运动会  ', content: '  内容  ', tags: ' a ' })
+    expect(store.material[0].title).toBe('秋季运动会')
+    expect(store.material[0].content).toBe('内容')
+    expect(store.material[0].tags).toBe('a')
+  })
+
+  it('纯空格的标题被压成空串，而不是"看着空但非空"的记录', () => {
+    const { store, crud } = setup()
+    crud.onSubmit({ title: '   ', content: '', tags: '' })
+    expect(store.material[0].title).toBe('')
+    expect(store.material[0].title).toHaveLength(0)
+  })
+
+  it('编辑同样会 trim', () => {
+    const store = makeStore('material', [{ id: 'mat_1', title: '旧标题' }])
+    const crud = useCrud(store, {
+      collection: 'material', idPrefix: 'mat', defaults: { title: '', content: '', tags: '' }
+    })
+    crud.openEdit(store.material[0])
+    crud.onSubmit({ title: '  新标题  ' })
+    expect(store.material[0].title).toBe('新标题')
+  })
+
+  it('不递归：嵌套对象/数组原样保留', () => {
+    const store = makeStore('students', [])
+    const crud = useCrud(store, {
+      collection: 'students',
+      idPrefix: 'stu',
+      defaults: { name: '', family: { count: ' 4 ', members: [{ name: ' 张父 ' }] }, tags: [] }
+    })
+    crud.onSubmit({
+      name: '  张伟  ',
+      family: { count: ' 4 ', members: [{ name: ' 张父 ' }] },
+      tags: [' a ']
+    })
+    const rec = store.students[0]
+    expect(rec.name).toBe('张伟')                    // 顶层 trim
+    expect(rec.family.count).toBe(' 4 ')             // 嵌套不动
+    expect(rec.family.members[0].name).toBe(' 张父 ')
+    expect(rec.tags).toEqual([' a '])
+  })
+})
+
 describe('useCrud —— 紧凑型（不写 updatedAt，通用提示语）', () => {
   it('编辑时不产生 updatedAt', () => {
     const store = makeStore('focus', [{ id: 'focus_1', studentName: '张伟' }])

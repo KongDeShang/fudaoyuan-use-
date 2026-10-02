@@ -207,14 +207,44 @@ const saving = ref(false)
 const formRef = ref(null)
 const formData = reactive({})
 
-// 从 fields.required 自动生成验证规则，与外部 rules 合并
+/**
+ * 从 fields 自动生成验证规则，与外部 rules 合并。
+ *
+ * 支持两种字段级声明：
+ *   `required: true`                 —— 必填
+ *   `validator(value, formData)`     —— 自定义校验，**能读到本次表单的全部值**，
+ *       所以「结束日期不能早于开始日期」「学号不能与别人重复」这类跨字段、
+ *       跨记录的检查也挂在这里。返回 true / undefined / '' 表示通过，
+ *       返回字符串则原样作为错误文案显示在字段下方。
+ *
+ * 为什么跨字段校验必须走这里，而不是像以前那样在页面的 onSubmit 里自己判：
+ * EditorModal 是「validate → emit → 关弹窗」的顺序，页面的 onSubmit 拿到
+ * emit 时弹窗**已经关了**。Tasks.vue 的日程填报就这么写了先后校验，
+ * 结果是黄条提示浮在空荡荡的页面上，用户刚填的一屏内容全丢，得重开重填。
+ * 挂进 fields 之后，校验发生在关闭之前，错误直接标在对应输入框下面。
+ */
 const computedRules = computed(() => {
   const auto = {}
   for (const f of props.fields) {
+    const rules = []
     if (f.required) {
       const isChoice = f.type === 'select' || f.type === 'student' || f.type === 'date'
-      auto[f.key] = [{ required: true, message: `请填写${f.label}`, trigger: isChoice ? 'change' : 'blur' }]
+      rules.push({ required: true, message: `请填写${f.label}`, trigger: isChoice ? 'change' : 'blur' })
     }
+    if (typeof f.validator === 'function') {
+      rules.push({
+        validator: (rule, value, callback) => {
+          const verdict = f.validator(value, formData)
+          if (verdict === true || verdict === undefined || verdict === null || verdict === '') {
+            callback()
+          } else {
+            callback(new Error(typeof verdict === 'string' ? verdict : `${f.label}填写有误`))
+          }
+        },
+        trigger: f.validateTrigger || 'change'
+      })
+    }
+    if (rules.length) auto[f.key] = rules
   }
   return { ...auto, ...props.rules }
 })

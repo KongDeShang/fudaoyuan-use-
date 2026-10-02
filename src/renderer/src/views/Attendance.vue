@@ -273,14 +273,34 @@ const { editorRef, editingId, formData, openEdit, onSubmit, confirmDelete } = us
   confirmText: (r) => `确定删除「${r.studentName}」${recType(r)}记录吗？`
 })
 
+/** 结束日期不能早于开始日期（两者都是 YYYY-MM-DD，直接比字符串即可） */
+function endDateAfterStart(value, form) {
+  const start = form.startDate
+  if (!value || !start) return true
+  return String(value) >= String(start) || '结束日期不能早于开始日期'
+}
+
+/**
+ * 结束节次不能早于开始节次。
+ *
+ * 考勤的检索是「日期区间 × 节次区间」的矩形（见 recordOf / classGrid），
+ * 任一边填反矩形就是空的 —— 这条记录会从周视图与班级考勤网格里彻底消失，
+ * 而考勤列表照样显示「2026-10-10 ~ 2026-10-01」，看不出任何异常。
+ */
+function endPeriodAfterStart(value, form) {
+  const start = form.startPeriod
+  if (value == null || start == null) return true
+  return Number(value) >= Number(start) || '结束节次不能早于开始节次'
+}
+
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'type', label: '类型', type: 'select', options: ATT_TYPES },
   { key: '_hint', label: '连续多天：开始/结束日期可跨天（如 10-08 ~ 10-10），开始/结束节次可跨节（如第 1-4 节）', type: 'group' },
   { key: 'startDate', label: '开始日期', type: 'date' },
-  { key: 'endDate', label: '结束日期', type: 'date' },
+  { key: 'endDate', label: '结束日期', type: 'date', validator: endDateAfterStart },
   { key: 'startPeriod', label: '开始节次', type: 'select', options: PERIOD_OPTIONS },
-  { key: 'endPeriod', label: '结束节次', type: 'select', options: PERIOD_OPTIONS },
+  { key: 'endPeriod', label: '结束节次', type: 'select', options: PERIOD_OPTIONS, validator: endPeriodAfterStart },
   { key: 'course', label: '课程', type: 'input', placeholder: '按课请假自动填入；连续多天请假可留空' },
   { key: 'reason', label: '请假理由 / 说明', type: 'textarea', rows: 2, required: true }
 ]

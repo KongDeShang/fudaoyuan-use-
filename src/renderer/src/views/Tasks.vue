@@ -273,11 +273,25 @@ const scheduleEditorRef = ref(null)
 const scheduleEditingId = ref('')
 const scheduleForm = reactive({ title: '', category: '学校活动', startDate: '', endDate: '', notes: '' })
 
+/**
+ * 日程的先后校验必须写成字段规则，不能放在 onScheduleSubmit。
+ *
+ * EditorModal 的顺序是「validate → emit → 关弹窗」，页面的 onScheduleSubmit
+ * 拿到 emit 时弹窗已经关了 —— 以前这段黄条就浮在空荡荡的页面上，
+ * 用户填到一半的一屏内容全丢，得重开重填。
+ * 挂成字段规则后校验发生在关闭之前，红字直接标在「结束日期」下面。
+ */
+function scheduleEndAfterStart(value, form) {
+  const start = form.startDate
+  if (!value || !start) return true
+  return String(value) >= String(start) || '结束日期不能早于开始日期'
+}
+
 const scheduleFields = [
-  { key: 'title', label: '日程名称', type: 'input', placeholder: '如：秋季运动会' },
+  { key: 'title', label: '日程名称', type: 'input', placeholder: '如：秋季运动会', required: true },
   { key: 'category', label: '分类', type: 'select', options: scheduleCategories },
-  { key: 'startDate', label: '开始日期', type: 'date' },
-  { key: 'endDate', label: '结束日期', type: 'date' },
+  { key: 'startDate', label: '开始日期', type: 'date', required: true },
+  { key: 'endDate', label: '结束日期', type: 'date', required: true, validator: scheduleEndAfterStart },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
@@ -302,15 +316,11 @@ function openScheduleEdit(record) {
 function onScheduleSubmit(payload) {
   // 弹窗内修改的数据以 submit payload 为准（EditorModal 内部维护独立表单副本，
   // 不会写回本组件的 scheduleForm）
+  //
+  // 「名称必填」「结束不能早于开始」两条校验已经移进 scheduleFields，
+  // 由 EditorModal 在关闭弹窗前执行；能走到这里就说明都通过了，
+  // 不再重复判一遍（重复的守卫会让人以为那里才是真正的关口）。
   const data = payload && payload.title !== undefined ? payload : { ...scheduleForm }
-  if (!data.title) {
-    ElMessage.warning('请填写日程名称')
-    return
-  }
-  if (data.endDate && data.startDate > data.endDate) {
-    ElMessage.warning('结束日期不能早于开始日期')
-    return
-  }
   if (scheduleEditingId.value) {
     const target = store.node.find(n => n.id === scheduleEditingId.value)
     if (target) Object.assign(target, data)

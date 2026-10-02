@@ -147,12 +147,22 @@ function classOf(name) { return store.studentByName(name)?.class || '' }
 function genderOf(name) { return store.studentByName(name)?.gender || '' }
 const filterLevel = ref('')
 
-// 等级由制度推导：黄色=一学期必修课不及格 5~10 学分；红色=≥10 学分
+/**
+ * 等级由制度推导：黄色 = 一学期必修课不及格 5~10 学分；红色 = ≥10 学分。
+ *
+ * 旧实现用 `Number(r.failCredits)`，两个真实的坑：
+ *   · 「10学分」这种带单位的写法 → NaN → 落进兜底判成**黄色**（该红的判黄了）；
+ *   · 留空时 `'' != null` 为真 → `Number('')` = 0 → 也是黄色。
+ * 两处都错，且都错成了"看起来合理"的黄色，没人会察觉。改用 parseFloat
+ * 能读出「10学分」里的 10；读不出来的仍然算黄色，与旧行为一致。
+ *
+ * 兜底那行原来的 `r.level === '红'` 是**幽灵字段**：全项目没有任何地方
+ * 写过 warnhelp 的 level，它恒为假，也就是兜底永远走 else。删掉它，
+ * 直接返回黄色 —— 行为一模一样，只是不再假装读过什么。
+ */
 function levelLabel(r) {
-  const c = r.failCredits != null ? Number(r.failCredits) : null
-  if (c != null && !Number.isNaN(c)) return c >= 10 ? '红色预警' : '黄色预警'
-  // 兼容旧数据（红/橙/黄）：橙按黄色处理
-  return r.level === '红' ? '红色预警' : '黄色预警'
+  const c = parseFloat(r.failCredits)
+  return !Number.isNaN(c) && c >= 10 ? '红色预警' : '黄色预警'
 }
 
 const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit, confirmDelete } = useCrud(store, {
@@ -175,7 +185,11 @@ const SEMESTER_OPTIONS = [
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'semester', label: '预警学期', type: 'select', options: SEMESTER_OPTIONS },
-  { key: 'failCredits', label: '不及格学分', type: 'input', placeholder: '一学期必修课不及格学分（≥5 黄色、≥10 红色）' },
+  // 学分是个阈值，不该是自由文本框：以前这里能填「10学分」「待定」，
+  // 阈值判定就跟着变成 NaN。换 number 之后 min 0 把负数也挡在门外。
+  // 旧记录里的「10学分」不会显示成空白 —— el-input-number 的 verifyValue
+  // 内部就走 parseFloat，能读出 10（见 node_modules 里的 input-number 实现）。
+  { key: 'failCredits', label: '不及格学分', type: 'number', min: 0, step: 0.5, placeholder: '一学期必修课不及格学分（≥5 黄色、≥10 红色）' },
   { key: 'date', label: '预警日期', type: 'date' },
   { key: 'reason', label: '预警原因', type: 'textarea', rows: 2 },
   { key: 'measures', label: '帮扶措施', type: 'textarea', rows: 2 },
