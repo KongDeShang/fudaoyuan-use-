@@ -22,10 +22,14 @@
               <el-input v-model="settingsForm.userName" placeholder="您的姓名" />
             </el-form-item>
             <el-form-item label="管理年级">
-              <el-input v-model="settingsForm.grade" placeholder="如：2024级" />
+              <el-select v-model="settingsForm.grade" multiple filterable allow-create default-first-option placeholder="选择管理年级（可多选）" style="width: 100%">
+                <el-option v-for="g in GRADE_OPTIONS" :key="g" :label="g" :value="g" />
+              </el-select>
             </el-form-item>
             <el-form-item label="管理班级">
-              <el-input v-model="settingsForm.classes" placeholder="用逗号分隔，如：24机械1班,24机械2班" />
+              <el-select v-model="settingsForm.classes" multiple filterable allow-create default-first-option placeholder="选择管理班级（可多选）" style="width: 100%">
+                <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+              </el-select>
             </el-form-item>
             <el-form-item>
               <el-button type="primary" @click="saveSettings">保存</el-button>
@@ -264,12 +268,20 @@ const semesterOptions = (() => {
   return list
 })()
 
+// 兼容旧版逗号字符串与新版数组
+function toArr(v) {
+  if (Array.isArray(v)) return v
+  if (!v) return []
+  return String(v).split(/[,，]/).map(x => x.trim()).filter(Boolean)
+}
+const GRADE_OPTIONS = ['2022级', '2023级', '2024级', '2025级', '2026级']
+
 const settingsForm = reactive({
   school: '',
   department: '',
   userName: '',
-  grade: '',
-  classes: '',
+  grade: [],
+  classes: [],
   semesterLabel: '',
   semesterStart: '',
   psychPeriod: 'month'
@@ -282,8 +294,8 @@ onMounted(async () => {
       school: saved.school || '',
       department: saved.department || '',
       userName: saved.userName || saved.counselor || '',
-      grade: saved.grade || '',
-      classes: saved.classes || '',
+      grade: toArr(saved.grade),
+      classes: toArr(saved.classes),
       semesterLabel: saved.semesterLabel || '',
       semesterStart: saved.semesterStart || '',
       psychPeriod: saved.psychPeriod || 'month'
