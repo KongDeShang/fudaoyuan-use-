@@ -61,24 +61,48 @@ export const useAppStore = defineStore('app', () => {
   // ===== 持久化相关 =====
   const dbReady = ref(false)
   const dbError = ref('')
+  // 保存失败（如两级存储都写不进去）。与 dbError（装载失败）分开，
+  // 因为两者对用户的含义不同，而且这个要在保存失败当下就提示。
+  const saveError = ref('')
+  // 降级副本（localStorage）不可用，但主库（IndexedDB）正常。
+  // 不是错误，但用户有权知道"那份备份其实已经停了"。
+  const storageDegraded = ref('')
   const loading = ref(true)
 
   // 写入合并：脏标记集合
   const pendingParts = new Set()
   let flushTimer = null
   let studentFlushTimer = null
+  // initStore 的在途 Promise（见 initStore 的说明）
+  let _initPromise = null
 
   // 不需要走写入合并的部分（立即写入）
   const SAVE_SYNC_PARTS = new Set(['settings', 'logs'])
 
   /**
+   * 脏标记的键必须与 `getSnapshot()` 的键**同源**，否则 `saveToStorage` 里
+   * `clean[part]` 取到 undefined，等于这次改动根本没写进去。
+   *
+   * 历史上有两套写法并存：store 导出了 camelCase 别名（`compAwards`），
+   * 而快照与备份用的是下划线（`comp_awards`）。学生档案抽屉与数据体检按
+   * `section.key` 标脏，传的是 camelCase —— 于是**从这两个入口录的科创获奖/
+   * 科创成果，界面显示正常、重启后消失**。科创页自己录的反而没事，因为
+   * `Comp.vue` 的 useCrud 用的是下划线。行为不一致，所以很难被发现。
+   *
+   * 在入口处统一归一化，比要求二十多个调用点各自写对更可靠。
+   */
+  const PART_ALIAS = { compAwards: 'comp_awards', compWorks: 'comp_works' }
+  const canonicalPart = (part) => PART_ALIAS[part] || part
+
+  /**
    * 标记某部分数据为脏
    */
   function markDirty(part) {
-    pendingParts.add(part)
-    if (SAVE_SYNC_PARTS.has(part)) {
+    const key = canonicalPart(part)
+    pendingParts.add(key)
+    if (SAVE_SYNC_PARTS.has(key)) {
       flushNow()
-    } else if (part === 'students') {
+    } else if (key === 'students') {
       // students 专用 300ms 防抖
       clearTimeout(studentFlushTimer)
       studentFlushTimer = setTimeout(flushNow, 300)
@@ -89,9 +113,20 @@ export const useAppStore = defineStore('app', () => {
 
   /**
    * 立即冲刷所有脏数据到持久化层
-   * @returns {Promise<void>} 恒 resolve（写入失败已记录并重新标记脏位），调用方可按需 await
+   *
+   * @param {Object}  [options]
+   * @param {boolean} [options.strict=false] 写入失败时是否把错误抛给调用方。
+   *
+   * 默认不抛：`markDirty` 的防抖回调、`beforeunload` 的 `saveNow` 都是
+   * "发射即忘"，没人接这个 Promise，抛出去只会变成 unhandledrejection。
+   *
+   * 但导入备份 / 恢复出厂必须抛 —— 它们要向用户报"成功"，而以前无论写没写进去
+   * 都报成功（`saveToStorage` 内部吞掉错误、永不 reject），于是出现
+   * 「导入成功，共恢复 N 名学生」→ 重启后数据全丢。
+   *
+   * @returns {Promise<void>}
    */
-  function flushNow() {
+  function flushNow({ strict = false } = {}) {
     clearTimeout(flushTimer)
     clearTimeout(studentFlushTimer)
     flushTimer = null
@@ -101,19 +136,45 @@ export const useAppStore = defineStore('app', () => {
     const parts = [...pendingParts]
     pendingParts.clear()
 
-    // 解析为 void：fire-and-forget 的调用方不会因未捕获拒绝而中断，
-    // 而导入/恢复出厂等关键路径可以 await 到真正落盘。
-    return saveToStorage(parts).catch(error => {
-      console.error('[持久化] 写入失败：', error)
-      // 重新标记失败的部分
-      parts.forEach(p => pendingParts.add(p))
-    })
+    return saveToStorage(parts).then(
+      () => {
+        saveError.value = ''
+      },
+      (error) => {
+        console.error('[持久化] 写入失败：', error)
+        // 重新标记失败的部分，下次 flush 会再试一遍。
+        // （以前这段是死代码：saveToStorage 永不 reject，所以永远走不到这里，
+        //   而失败的 part 已经从 pendingParts 里被摘掉，就再也不会重试了。）
+        parts.forEach(p => pendingParts.add(p))
+        saveError.value = error.message || String(error)
+        if (strict) throw error
+      }
+    )
   }
 
   /**
    * 从持久化层加载所有数据
+   *
+   * 用**在途 Promise** 而不是 `dbReady` 做并发守卫：`dbReady` 要等整个加载
+   * 结束才置位，而 `App.vue` 与 `Home.vue` 的 onMounted 都在这之前触发，
+   * 于是两次 `initStore()` 会同时跑两遍读盘，各拿一份快照、谁后返回谁覆盖。
+   * 期间发生的编辑会被后返回的那次整体抹掉。这里让第二次调用直接复用第一次的 Promise。
    */
-  async function initStore() {
+  function initStore() {
+    if (_initPromise) return _initPromise
+    const pending = doInitStore().catch((error) => {
+      // 装载失败的信息走 dbError —— 界面上有提示条会显示它。
+      // 这里**不向调用方抛**：调用点是 App.vue / Home.vue 的 onMounted，
+      // 抛出去只会变成一个没人接的 unhandledrejection，用户什么也看不到。
+      console.error('[启动] 数据装载失败：', error)
+      // 清掉在途缓存，让后续调用能重试，而不是把一个失败的 Promise 永久钉住
+      if (_initPromise === pending) _initPromise = null
+    })
+    _initPromise = pending
+    return pending
+  }
+
+  async function doInitStore() {
     loading.value = true
     try {
       const data = await loadFromStorage()
@@ -156,8 +217,9 @@ export const useAppStore = defineStore('app', () => {
       }
       dbReady.value = true
     } catch (error) {
-      console.error('[启动] 数据装载失败：', error)
-      dbError.value = error.message
+      dbError.value = error.message || String(error)
+      // 抛给 initStore 的 catch 去处理（清缓存、允许重试）
+      throw error
     } finally {
       loading.value = false
     }
@@ -266,7 +328,9 @@ export const useAppStore = defineStore('app', () => {
       'graduate', 'alumni', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations'
     ]
     allParts.forEach(p => pendingParts.add(p))
-    return flushNow()
+    // strict：导入必须等到真的落盘。写不进去就抛，让上层如实报"导入失败"，
+    // 而不是以前那样报"导入成功"却在重启后清空。
+    return flushNow({ strict: true })
   }
 
   /**
@@ -281,6 +345,15 @@ export const useAppStore = defineStore('app', () => {
    * @param {boolean} [options.clearAll=false] true 时连深浅偏好等全部 localStorage 一起清（恢复出厂语义）
    */
   async function destroyStorage({ clearAll = false } = {}) {
+    // 0. 作废所有在途写入
+    //
+    // 这一步才是"删不掉数据"的真正关键。只清 pendingParts 与 flushTimer
+    // 不够 —— 它们拦得住**还没开始**的写入，拦不住一个已经跑进
+    // `saveToStorage`、正卡在 `await idbLoad()` 里的写入。那一个随后会
+    // `idbSave`（把刚删掉的库重新建出来）并 `localStorage.setItem`，
+    // 于是恢复出厂 + reload 之后，学生数据又回来了。
+    _generation++
+
     // 1. 取消挂起的写入
     pendingParts.clear()
     clearTimeout(flushTimer)
@@ -348,7 +421,7 @@ export const useAppStore = defineStore('app', () => {
     comp_awards: compAwards,
     comp_works: compWorks,
     // 状态
-    dbReady, dbError, loading,
+    dbReady, dbError, saveError, storageDegraded, loading,
     profileRequest,
     globalProfileId,
     // 方法
@@ -488,14 +561,42 @@ async function idbSave(data) {
 let _saveLock = Promise.resolve()
 
 /**
+ * 写入代际。`destroyStorage` 每次自增，用来作废**已经在途**的写入。
+ * 只靠清定时器拦不住它们，详见 destroyStorage 第 0 步。
+ */
+let _generation = 0
+
+/**
+ * localStorage 的降级副本上限。
+ *
+ * 浏览器（含 Electron 渲染进程）的 localStorage 常见配额是 5MB。学生照片是
+ * 存进记录的 base64 data URL（256×256 JPEG，约 15–25KB/张），几百名学生就远超了。
+ * 超了以后每次保存都会抛 QuotaExceededError —— 而这个异常以前被吞掉，
+ * 用户以为还有一份降级副本，其实那份早就停在旧版本上了。
+ *
+ * 这里先在写之前拦一道：既省掉每次序列化 5MB 再抛异常的代价，也能把
+ * "降级副本已停用"如实报到界面上。
+ */
+const LS_MAX_CHARS = 4 * 1024 * 1024
+
+/**
  * 从持久化层加载数据
- * 优先级：IndexedDB → localStorage
+ *
+ * 两份都有时**取较新的那份**，而不是无条件优先 IndexedDB。
+ *
+ * 以前只要 IDB 有数据就直接返回，从不比对 localStorage。于是 IDB 某次写失败
+ * （配额、连接失效、事务中止）之后，IDB 里留着上一次成功保存的**旧** blob，
+ * 而新数据全在 localStorage 里 —— 重启后加载陈旧 IDB，那段新数据被静默跳过，
+ * 用户看到的是"数据回退到某个更早的时间点"。
+ * 每次写入都会打 `_savedAt` 时间戳，就是为这里比较用的。
  */
 async function loadFromStorage() {
+  let fromIdb = null
+  let fromLs = null
+
   // 1. IndexedDB
   try {
-    const data = await idbLoad()
-    if (data) return data
+    fromIdb = await idbLoad()
   } catch (error) {
     console.warn('[持久化] IndexedDB 读取失败，降级到 localStorage', error)
   }
@@ -503,31 +604,65 @@ async function loadFromStorage() {
   // 2. localStorage
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
+    if (raw) fromLs = JSON.parse(raw)
   } catch (error) {
     console.warn('[持久化] localStorage 读取失败', error)
   }
 
-  return null
+  if (!fromIdb) return fromLs
+  if (!fromLs) return fromIdb
+
+  const tIdb = Number(fromIdb._savedAt) || 0
+  const tLs = Number(fromLs._savedAt) || 0
+  if (tLs > tIdb) {
+    console.warn('[持久化] IndexedDB 落后于降级副本，改用较新的那一份')
+    return fromLs
+  }
+  return fromIdb
 }
 
 /**
  * 保存数据到持久化层
- * 优先写入 IndexedDB，同步写 localStorage 作为降级备份
+ *
+ * 优先写入 IndexedDB，同步写 localStorage 作为降级副本。
+ *
+ * 失败语义（这是本函数以前最大的问题）：
+ *   - 只有**两级都写失败**才抛错。以前两级失败都只 console，函数永不 reject，
+ *     于是调用方的错误处理全是死代码，导入备份还会报"假成功"。
+ *   - 读不到既有数据时**拒绝写入**，而不是拿一个空对象继续。以前两者都读不到
+ *     会 `data = {}`，接着只写本次的脏字段 —— 结果是整库被替换成"只剩这几个
+ *     集合"的对象，其它集合全清空。
+ *
+ * @returns {Promise<void>} 失败时 reject（含失败原因）
  */
-async function saveToStorage(parts) {
-  // 使用锁串行化保存，防止并发竞态
-  _saveLock = _saveLock.then(async () => {
-    // 读取现有数据（优先从 IDB）
-    let data = {}
+function saveToStorage(parts) {
+  const gen = _generation
+
+  const run = async () => {
+    // 期间发生过恢复出厂 → 这次写入必须放弃，否则会把刚删掉的数据写回去
+    if (gen !== _generation) return
+
+    // 读取既有数据。区分"读失败"与"本来就没有"：
+    // idbLoad 返回 null 表示库里确实还没有数据，那 data = {} 是正确的；
+    // 抛异常表示读不出来，此时继续写就是拿部分数据覆盖全库。
+    let data = null
+    let readFailed = false
     try {
-      data = (await idbLoad()) || {}
-    } catch (_) {
+      data = await idbLoad()
+    } catch (error) {
+      console.warn('[持久化] IndexedDB 读取失败，尝试降级副本', error)
       try {
         const raw = localStorage.getItem(STORAGE_KEY)
-        if (raw) data = JSON.parse(raw)
-      } catch (_) {}
+        data = raw ? JSON.parse(raw) : null
+      } catch (error2) {
+        console.warn('[持久化] 降级副本读取失败', error2)
+        readFailed = true
+      }
     }
+    if (readFailed) {
+      throw new Error('读取本地数据失败，已跳过本次保存以免覆盖其它数据')
+    }
+    data = data || {}
 
     // 合并变更的部分（直接从 store 读取最新值，不依赖快照）
     const store = useAppStore()
@@ -544,29 +679,65 @@ async function saveToStorage(parts) {
         clean[key] = snapshot[key]
       }
     }
+
+    const unknown = []
     for (const part of parts) {
-      if (part === 'comp_awards') {
-        data['comp_awards'] = clean['comp_awards']
-      } else {
-        data[part] = clean[part]
+      if (!Object.prototype.hasOwnProperty.call(clean, part)) {
+        // 集合名写错。以前这里会静默写入 undefined，改动看起来"保存成功"，
+        // 实际什么都没存进去，且要到重启后才发现。这里明确报出来。
+        unknown.push(part)
+        continue
       }
+      data[part] = clean[part]
+    }
+    if (unknown.length) {
+      console.error('[持久化] 未知集合名，已跳过：', unknown.join('、'))
     }
 
+    // 写入时间戳：loadFromStorage 靠它比较两份副本谁更新
+    data._savedAt = Date.now()
+
     // 1. 写入 IndexedDB
+    let idbError = null
     try {
       await idbSave(data)
     } catch (error) {
+      idbError = error
       console.error('[持久化] IndexedDB 写入失败，降级到 localStorage', error)
     }
 
-    // 2. 同步写入 localStorage（降级备份）
+    // 2. 写入 localStorage（降级副本）
+    let lsError = null
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    } catch (error) {
-      if (error.name === 'QuotaExceededError') {
-        console.warn('[持久化] localStorage 空间不足（已使用 IndexedDB）')
+      const payload = JSON.stringify(data)
+      if (payload.length > LS_MAX_CHARS) {
+        lsError = new Error(
+          `数据量 ${(payload.length / 1024 / 1024).toFixed(1)}MB 超过降级副本上限，已停用`
+        )
+      } else {
+        localStorage.setItem(STORAGE_KEY, payload)
       }
+    } catch (error) {
+      lsError = error
     }
-  })
-  return _saveLock
+
+    // 两级都失败 —— 数据此刻只活在内存里，必须让调用方知道
+    if (idbError && lsError) {
+      throw new Error(`数据未能保存：${idbError.message || idbError}`)
+    }
+
+    // 主库正常、只有降级副本写不进去：不算失败，但用户有权知道那份备份停了
+    if (lsError) {
+      store.storageDegraded.value = lsError.name === 'QuotaExceededError'
+        ? '降级副本空间不足，已停用'
+        : lsError.message
+    } else {
+      store.storageDegraded.value = ''
+    }
+  }
+
+  // 串行化：锁本身不能带上错误状态，否则一次失败会把后续所有保存永久卡住。
+  const task = _saveLock.then(run)
+  _saveLock = task.catch(() => {})
+  return task
 }

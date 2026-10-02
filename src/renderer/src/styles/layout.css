@@ -260,6 +260,10 @@
   background: var(--bg, #f5f5f5);
 }
 
+/* 存储状态提示条：常驻在内容区顶部，不参与路由过渡 */
+.storage-alert { margin-bottom: 16px; }
+.storage-alert .el-alert__description { margin-top: 4px; }
+
 /* ===== 通用过渡 ===== */
 
 /* 页面切换：更顺滑的"淡入 + 上浮"，避免生硬闪切 */

@@ -8,6 +8,22 @@
 
       <!-- 内容区 -->
       <el-main ref="mainRef" class="app-main">
+        <!--
+          存储状态提示条。
+          这三种情况以前只写 console，界面上一个字都没有 —— 于是用户会以为
+          "用得挺好的"，直到重启发现数据没了。它们都不会自己恢复，
+          所以不做成可关闭的浮层，就常驻在这里。
+        -->
+        <el-alert
+          v-if="storageNotice"
+          class="storage-alert"
+          :type="storageNotice.type"
+          :title="storageNotice.title"
+          :description="storageNotice.detail"
+          show-icon
+          :closable="false"
+        />
+
         <router-view v-slot="{ Component }">
           <transition name="page-fade" mode="out-in">
             <!-- 只缓存列表页：筛选词、视图模式在来回切页后保留，
@@ -40,7 +56,7 @@
  * 侧边栏和顶栏各自的界面与状态在 components/layout/ 下；外壳样式在
  * styles/layout.css。这里保持薄，是为了让"应用级副作用"一眼可数。
  */
-import { ref, watch, nextTick, onMounted, onBeforeUnmount, provide } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/appStore'
 import AppSidebar from './components/layout/AppSidebar.vue'
@@ -55,6 +71,38 @@ import { autoBackupFlow } from './utils/backupFlow'
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+
+/**
+ * 存储状态提示。
+ *
+ * 优先级：装载失败 > 保存失败 > 降级副本停用。
+ * 前两者意味着"数据可能只在内存里"，是 error；后者主库正常，只是那份
+ * 备份没跟上，是 warning。
+ */
+const storageNotice = computed(() => {
+  if (store.dbError) {
+    return {
+      type: 'error',
+      title: '本地数据装载失败',
+      detail: `${store.dbError} —— 本次显示的可能是空数据，请勿在此状态下录入，并检查浏览器存储权限后重启应用。`
+    }
+  }
+  if (store.saveError) {
+    return {
+      type: 'error',
+      title: '数据未能保存',
+      detail: `${store.saveError} —— 最近的改动可能没有写入磁盘，请检查磁盘空间后重试。`
+    }
+  }
+  if (store.storageDegraded) {
+    return {
+      type: 'warning',
+      title: '降级副本已停用',
+      detail: `${store.storageDegraded}。主数据（IndexedDB）不受影响，但少了一份备份；建议在「设置」里导出一次备份。`
+    }
+  }
+  return null
+})
 
 // 全局全息档案抽屉：命令面板 / 各栏目都可打开，provider 让任意组件一键调用
 const globalProfileVisible = ref(false)
