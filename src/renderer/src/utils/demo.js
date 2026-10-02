@@ -1020,6 +1020,48 @@ export function generateDemoData(store, options = {}) {
     }
   })
 
+  // ===== 主题班会：辅导员主题班会 + 团日活动（按班级分布） =====
+  store.meeting = []
+  const MEET_TITLES = {
+    '辅导员主题班会': ['安全教育主题班会', '学风建设主题班会', '心理健康主题班会', '诚信考试主题班会', '防诈骗主题班会', '职业生涯规划主题班会', '网络文明素养教育', '宿舍安全教育'],
+    '团日活动': ['学雷锋志愿服务主题团日', '五四青年节主题团日', '爱国主义教育主题团日', '科技创新主题团日', '民族团结进步主题团日', '红色文化学习团日', '垃圾分类环保团日', '社会实践动员团日']
+  }
+  const MEET_CONTENT = {
+    '安全教育主题班会': '围绕人身财产安全、防溺水、防欺凌等内容开展案例讲解与风险防范教育',
+    '学风建设主题班会': '总结学期学风情况，表彰先进，布置帮扶计划与考勤要求',
+    '心理健康主题班会': '讲解常见心理困扰与调节方法，介绍学校心理咨询渠道',
+    '诚信考试主题班会': '强调考场纪律与诚信应考，签署诚信考试承诺书',
+    '防诈骗主题班会': '以近期校园诈骗案例剖析刷单、冒充客服等骗局，安装反诈APP',
+    '职业生涯规划主题班会': '结合专业就业方向开展生涯规划引导与考研就业形势分析',
+    '网络文明素养教育': '倡导文明上网，辨析网络谣言与不良信息，提升网络素养',
+    '宿舍安全教育': '排查宿舍安全隐患，强调用电安全与晚归管理',
+    '学雷锋志愿服务主题团日': '学习雷锋精神，组织社区志愿服务与校园公益劳动',
+    '五四青年节主题团日': '重温入团誓词，开展五四精神学习分享会',
+    '爱国主义教育主题团日': '结合时事开展爱国主义教育，观看红色影片并交流感悟',
+    '科技创新主题团日': '展示学生科创成果，开展创新创业经验分享',
+    '民族团结进步主题团日': '学习民族团结政策，开展民族文化展示与交流活动',
+    '红色文化学习团日': '参观红色教育基地，开展党史团史知识竞答',
+    '垃圾分类环保团日': '宣传垃圾分类知识，组织校园垃圾分类实践活动',
+    '社会实践动员团日': '解读假期社会实践要求，组织实践小队组建与选题'
+  }
+  const meetingCount = Math.max(40, Math.round(students.length * 0.6))
+  for (let i = 0; i < meetingCount; i++) {
+    const cls = pick(classNames)
+    const type = Math.random() < 0.55 ? '辅导员主题班会' : '团日活动'
+    const title = pick(MEET_TITLES[type])
+    store.meeting.push({
+      id: `meet_${++counter}`,
+      title,
+      type,
+      class: cls,
+      date: relativeDate(-randInt(5, 300)),
+      host: pick(students.filter(s => s.class === cls)).name || '',
+      content: MEET_CONTENT[title] || '',
+      attend: `应到${randInt(40, 48)}人，实到${randInt(36, 47)}人`,
+      notes: ''
+    })
+  }
+
   // ===== 荣誉：优秀团员/优秀班干部/三好学生/最美大学生（院级/校级）+ 奖学金（国家=国家级，一二等=校级）+ 单项奖学金（五种子类） =====
   store.honor = []
   const honorCount = Math.max(30, Math.round(students.length * 0.35))
@@ -1222,7 +1264,7 @@ export function generateDemoData(store, options = {}) {
   }
 
   // 标记脏数据
-  ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'safety', 'settings'].forEach(p => store.markDirty(p))
+  ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety', 'settings'].forEach(p => store.markDirty(p))
 
   return {
     students: students.length,

@@ -3,48 +3,76 @@
     <div class="page-header">
       <h2 class="page-title">主题班会</h2>
       <div class="header-actions">
+        <el-radio-group v-model="meetType" size="small" style="margin-right: 8px">
+          <el-radio-button value="全部">全部</el-radio-button>
+          <el-radio-button value="辅导员主题班会">辅导员主题班会</el-radio-button>
+          <el-radio-button value="团日活动">团日活动</el-radio-button>
+        </el-radio-group>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增班会
         </el-button>
       </div>
     </div>
 
-    <el-card shadow="hover">
-      <div v-if="store.meeting.length" class="meeting-list">
-        <div v-for="record in sortedRecords" :key="record.id" class="meeting-item">
-          <div class="meeting-item__date-badge">
-            <div class="meeting-item__day">{{ record.date?.slice(8, 10) || '--' }}</div>
-            <div class="meeting-item__month">{{ record.date?.slice(5, 7) || '--' }}月</div>
-          </div>
-          <div class="meeting-item__info">
-            <div class="meeting-item__title">{{ record.title }}</div>
-            <div class="meeting-item__meta">
-              <span v-if="record.class">{{ record.class }}</span>
-              <span v-if="record.host">主持人：{{ record.host }}</span>
-            </div>
-            <div v-if="record.content" class="meeting-item__content">{{ record.content }}</div>
-            <div class="meeting-item__attend">出勤：{{ record.attend || '未记录' }}</div>
-          </div>
-          <div class="meeting-item__actions">
-            <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
-          </div>
-        </div>
+    <!-- 班级分类卡片 -->
+    <div v-if="!drillIn" class="meet-groups">
+      <div
+        v-for="g in groups"
+        :key="g.key"
+        class="meet-group-card"
+        @click="drillIn = g.key"
+      >
+        <div class="meet-group-card__name">{{ g.label }}</div>
+        <div class="meet-group-card__count">{{ g.count }} 次</div>
+        <div class="meet-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
       </div>
-      <EmptyState v-else icon="Notebook" title="暂无主题班会" description="点击上方按钮新增班会记录">
+      <EmptyState v-if="!groups.length" icon="Notebook" title="暂无班会记录" description="点击右上角按钮新增班会记录">
         <template #action><el-button type="primary" @click="openAdd">新增班会</el-button></template>
       </EmptyState>
-    </el-card>
+    </div>
+
+    <!-- 班内时间线 -->
+    <template v-else>
+      <div class="sub-back">
+        <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
+        <span class="sub-back__title">{{ drillIn }} · 班会记录</span>
+      </div>
+      <el-card shadow="hover">
+        <div v-if="detailRecords.length" class="honor-tl-list">
+          <el-timeline>
+            <el-timeline-item v-for="record in detailRecords" :key="record.id" placement="top">
+              <div class="honor-tl-card">
+                <div class="honor-tl-top">
+                  <span class="honor-tl-title">{{ record.title }}</span>
+                  <StatusBadge :label="record.type || '辅导员主题班会'" :variant="(record.type || '辅导员主题班会') === '团日活动' ? 'warning' : 'success'" />
+                </div>
+                <div class="honor-tl-line">{{ record.date }} <span v-if="record.host">· 主持人：{{ record.host }}</span></div>
+                <div v-if="record.content" class="honor-tl-notes">{{ record.content }}</div>
+                <div v-if="record.attend" class="honor-tl-notes">出勤：{{ record.attend }}</div>
+                <div class="meet-item__actions" style="margin-top: 8px">
+                  <el-button link size="small" @click="openEdit(record)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+                </div>
+              </div>
+            </el-timeline-item>
+          </el-timeline>
+        </div>
+        <EmptyState v-else icon="Notebook" title="暂无班会记录" description="该班级暂无班会记录">
+          <template #action><el-button type="primary" @click="openAdd">新增班会</el-button></template>
+        </EmptyState>
+      </el-card>
+    </template>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑班会' : '新增班会'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
@@ -54,11 +82,12 @@ const store = useAppStore()
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'meeting',
   idPrefix: 'meet',
-  defaults: () => ({ title: '', date: today(), class: '', host: '', content: '', attend: '', notes: '' })
+  defaults: () => ({ title: '', date: today(), type: '辅导员主题班会', class: '', host: '', content: '', attend: '', notes: '' })
 })
 const formFields = [
   { key: 'title', label: '主题', type: 'input', placeholder: '班会主题' },
   { key: 'date', label: '日期', type: 'date' },
+  { key: 'type', label: '类型', type: 'select', options: ['辅导员主题班会', '团日活动'] },
   { key: 'class', label: '班级', type: 'input', placeholder: '适用班级' },
   { key: 'host', label: '主持人', type: 'input', placeholder: '主持人姓名' },
   { key: 'content', label: '内容', type: 'textarea', rows: 3, placeholder: '班会内容摘要' },
@@ -66,7 +95,30 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-const sortedRecords = computed(() => [...store.meeting].sort((a, b) => String(b.date).localeCompare(String(a.date))))
+// 分类 + 班级卡片视图
+const meetType = ref('全部')
+const drillIn = ref('')
+const scopedRecords = computed(() => {
+  let list = [...store.meeting]
+  if (meetType.value !== '全部') list = list.filter(r => (r.type || '辅导员主题班会') === meetType.value)
+  return list
+})
+const groups = computed(() => {
+  const map = {}
+  for (const r of scopedRecords.value) {
+    const k = r.class || '未分班'
+    map[k] = (map[k] || 0) + 1
+  }
+  return Object.entries(map)
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
+const detailRecords = computed(() => {
+  if (!drillIn.value) return []
+  return scopedRecords.value
+    .filter(r => (r.class || '未分班') === drillIn.value)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+})
 
 </script>
 
@@ -84,4 +136,47 @@ const sortedRecords = computed(() => [...store.meeting].sort((a, b) => String(b.
 .meeting-item__content { font-size: 13px; color: var(--text-3); margin-top: 8px; line-height: 1.5; }
 .meeting-item__attend { font-size: 12px; color: var(--text-mute); margin-top: 6px; }
 .meeting-item__actions { display: flex; gap: 4px; flex-shrink: 0; }
+
+/* 班级分类卡片 */
+.meet-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.meet-group-card {
+  background: var(--card, #fff);
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+}
+.meet-group-card:hover {
+  box-shadow: 0 2px 10px rgba(0,0,0,.06);
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.meet-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
+.meet-group-card__count { font-size: 12px; color: var(--text-3); }
+.meet-group-card__arrow { color: var(--text-mute); }
+
+/* 返回条 */
+.sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sub-back__title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+
+/* 时间线卡片 */
+.honor-tl-list { padding-right: 4px; }
+.honor-tl-card {
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--card, #fff);
+}
+.honor-tl-top { display: flex; align-items: center; gap: 8px; }
+.honor-tl-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.honor-tl-line { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.honor-tl-notes { font-size: 12px; color: var(--text-2); margin-top: 4px; }
 </style>
