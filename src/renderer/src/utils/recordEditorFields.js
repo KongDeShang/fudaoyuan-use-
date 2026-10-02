@@ -169,9 +169,10 @@ export const RECORD_EDITOR_FIELDS = {
     title: '科创获奖',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
+      sel('term', '学期', TERM_OPTIONS),
       input('compName', '竞赛名称'),
-      input('award', '奖项'),
-      sel('level', '级别', ['校级', '省级', '国家级', '国际级']),
+      sel('awardLevel', '获奖级别', ['国家级', '省级', '校级']),
+      sel('awardGrade', '获奖等级', ['一等奖', '二等奖', '三等奖']),
       area('notes', '备注')
     ]
   },

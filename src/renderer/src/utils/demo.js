@@ -1100,6 +1100,51 @@ export function generateDemoData(store, options = {}) {
     })
   }
 
+  // ===== 科创竞赛：赛事 + 获奖（仅获奖学生记录，奖项=级别×等级） =====
+  store.comp = []
+  store.comp_awards = []
+  const COMP_LIST = [
+    { name: '全国大学生数学建模竞赛', level: '国家级', organizer: '中国工业与应用数学学会' },
+    { name: '中国国际大学生创新大赛', level: '国家级', organizer: '教育部' },
+    { name: '全国大学生电子设计竞赛', level: '国家级', organizer: '教育部' },
+    { name: '河北省大学生机械创新设计大赛', level: '省级', organizer: '河北省教育厅' },
+    { name: '挑战杯河北省大学生课外学术科技作品竞赛', level: '省级', organizer: '团省委' },
+    { name: '校大学生科技创新大赛', level: '校级', organizer: '学生工作处' },
+    { name: '校程序设计竞赛', level: '校级', organizer: '校团委' }
+  ]
+  const COMP_DATES = ['2026-04-18', '2026-06-05', '2026-07-12', '2026-08-20', '2026-09-15', '2025-12-10', '2026-03-22', '2026-05-30']
+  COMP_LIST.forEach((c, ci) => {
+    store.comp.push({
+      id: `comp_${++counter}`,
+      name: c.name,
+      level: c.level,
+      organizer: c.organizer,
+      date: COMP_DATES[ci % COMP_DATES.length],
+      status: '已结束',
+      notes: ''
+    })
+  })
+  const awardCount = Math.max(20, Math.round(students.length * 0.22))
+  for (let i = 0; i < awardCount; i++) {
+    const s = pick(students)
+    const comp = pick(COMP_LIST)
+    // 国家级奖项稀有，校级较多
+    const r = Math.random()
+    const awardLevel = r < 0.18 ? '国家级' : (r < 0.5 ? '省级' : '校级')
+    const awardGrade = pick(['一等奖', '二等奖', '三等奖'])
+    store.comp_awards.push({
+      id: `caw_${++counter}`,
+      studentId: s.id,
+      studentName: s.name,
+      compName: comp.name,
+      awardLevel,
+      awardGrade,
+      date: relativeDate(-randInt(10, 220)),
+      term: '',
+      notes: ''
+    })
+  }
+
   // 安全事件：2 条，字段齐全
   store.safety = [
     {
@@ -1140,7 +1185,7 @@ export function generateDemoData(store, options = {}) {
   }
 
   // 标记脏数据
-  ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'org', 'party', 'safety', 'settings'].forEach(p => store.markDirty(p))
+  ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'comp', 'comp_awards', 'org', 'party', 'safety', 'settings'].forEach(p => store.markDirty(p))
 
   return {
     students: students.length,
@@ -1155,6 +1200,8 @@ export function generateDemoData(store, options = {}) {
     timetable: store.timetable.length,
     honor: store.honor.length,
     finance: store.finance.length,
+    comp: store.comp.length,
+    comp_awards: store.comp_awards.length,
     org: store.org.length,
     party: store.party.length,
     safety: store.safety.length
