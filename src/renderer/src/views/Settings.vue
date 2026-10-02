@@ -1,20 +1,39 @@
 <template>
   <div class="settings-view">
     <div class="page-header">
-      <h2 class="page-title">设置</h2>
+      <h2 class="page-title">⚙️ 设置</h2>
+      <p class="page-sub">身份信息、学期锚点、毕业归档与数据管理</p>
     </div>
 
     <el-row :gutter="16">
-      <!-- 班级资料 -->
+      <!-- ===== 左列：身份信息 + 学期与摸排 ===== -->
       <el-col :span="12">
-        <el-card shadow="hover" class="settings-card">
-          <template #header><span class="card-title">🪪 身份信息</span></template>
-          <el-form label-width="80px" size="default">
+        <!-- 身份信息 -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🪪 身份信息</span>
+              <span class="card-badge">基础</span>
+            </div>
+          </template>
+          <div class="profile-brief">
+            <div class="profile-brief__avatar">{{ briefInitial }}</div>
+            <div class="profile-brief__info">
+              <div class="profile-brief__name">{{ settingsForm.userName || '未设置姓名' }}</div>
+              <div class="profile-brief__meta">
+                {{ [settingsForm.school, settingsForm.department].filter(Boolean).join(' · ') || '学校 · 学院' }}
+              </div>
+              <div class="profile-brief__scope">
+                管理：{{ gradeText || '—' }} {{ classesText || '—' }}
+              </div>
+            </div>
+          </div>
+          <el-form label-width="76px" size="default" class="settings-form">
             <el-form-item label="学校">
               <el-input v-model="settingsForm.school" placeholder="学校名称" />
             </el-form-item>
             <el-form-item label="学院">
-              <el-select v-model="settingsForm.department" filterable clearable placeholder="选择学院">
+              <el-select v-model="settingsForm.department" filterable clearable placeholder="选择学院" style="width: 100%">
                 <el-option v-for="d in SCHOOL_DEPARTMENTS" :key="d" :label="d" :value="d" />
               </el-select>
             </el-form-item>
@@ -32,15 +51,22 @@
               </el-select>
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" @click="saveSettings">保存</el-button>
+              <el-button type="primary" class="save-btn" @click="saveSettings">
+                <el-icon><Check /></el-icon> 保存身份信息
+              </el-button>
             </el-form-item>
           </el-form>
         </el-card>
 
-        <!-- 学期与摸排（时间锚点，独立于身份信息） -->
-        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
-          <template #header><span class="card-title">🗓 学期与摸排</span></template>
-          <el-form label-width="80px" size="default">
+        <!-- 学期与摸排 -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🗓 学期与摸排</span>
+              <span class="card-badge">时间锚点</span>
+            </div>
+          </template>
+          <el-form label-width="76px" size="default" class="settings-form">
             <el-form-item label="当前学期">
               <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
                 <el-option v-for="opt in semesterOptions" :key="opt" :label="opt" :value="opt" />
@@ -56,40 +82,60 @@
               />
             </el-form-item>
             <el-form-item label="摸排周期">
-              <el-radio-group v-model="settingsForm.psychPeriod">
-                <el-radio-button value="month">按月摸排</el-radio-button>
-                <el-radio-button value="week">按周摸排</el-radio-button>
+              <el-radio-group v-model="settingsForm.psychPeriod" class="psych-options">
+                <el-radio-button value="month">📅 按月摸排</el-radio-button>
+                <el-radio-button value="week">📆 按周摸排</el-radio-button>
               </el-radio-group>
               <div class="form-tip" style="width: 100%">设置后心理摸排默认按该周期组织，每个周期全员摸排一次</div>
             </el-form-item>
             <el-form-item>
-              <el-button type="primary" @click="saveSettings">保存</el-button>
+              <el-button type="primary" class="save-btn" @click="saveSettings">
+                <el-icon><Check /></el-icon> 保存学期设置
+              </el-button>
             </el-form-item>
           </el-form>
         </el-card>
       </el-col>
 
-      <!-- 深浅模式 -->
+      <!-- ===== 右列：模式 / 毕业归档 / 数据管理 / 应用信息 ===== -->
       <el-col :span="12">
-        <el-card shadow="hover" class="settings-card">
-          <template #header><span class="card-title">🌗 深浅模式</span></template>
-          <el-radio-group v-model="themePref" @change="handlePrefChange">
-            <el-radio-button value="light">浅色</el-radio-button>
-            <el-radio-button value="dark">深色</el-radio-button>
-            <el-radio-button value="system">跟随系统</el-radio-button>
+        <!-- 显示模式 -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🌗 显示模式</span>
+            </div>
+          </template>
+          <el-radio-group v-model="themePref" @change="handlePrefChange" class="theme-options">
+            <el-radio-button value="light">
+              <div class="theme-opt"><span class="theme-opt__icon">🌞</span><span>浅色</span></div>
+            </el-radio-button>
+            <el-radio-button value="dark">
+              <div class="theme-opt"><span class="theme-opt__icon">🌙</span><span>深色</span></div>
+            </el-radio-button>
+            <el-radio-button value="system">
+              <div class="theme-opt"><span class="theme-opt__icon">🖥️</span><span>跟随系统</span></div>
+            </el-radio-button>
           </el-radio-group>
           <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。</p>
         </el-card>
 
         <!-- 毕业归档 -->
-        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
-          <template #header><span class="card-title">🎓 毕业归档</span></template>
-          <el-form label-width="90px" size="default">
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🎓 毕业归档</span>
+              <span class="card-badge">按届归档</span>
+            </div>
+          </template>
+          <el-form label-width="76px" size="default" class="settings-form">
             <el-form-item label="毕业届别">
-              <el-input v-model="graduateBatch" placeholder="如：2026届" style="width: 200px" />
+              <el-input v-model="graduateBatch" placeholder="如：2026届">
+                <template #prepend>🏷️</template>
+              </el-input>
             </el-form-item>
             <el-form-item label="选择班级">
-              <el-collapse style="width: 100%">
+              <el-collapse style="width: 100%" class="grad-collapse">
                 <el-collapse-item :title="`点击展开勾选毕业班级（共 ${classList.length} 个班）`" name="classes">
                   <el-checkbox-group v-model="graduateClasses" class="grad-classes">
                     <el-checkbox v-for="c in classList" :key="c" :label="c" :value="c" />
@@ -98,35 +144,30 @@
               </el-collapse>
             </el-form-item>
             <el-form-item>
-              <el-button type="danger" @click="confirmGraduate">确认毕业并归档</el-button>
-              <div class="form-tip">毕业后所选班级学生档案移入「往届毕业生」侧边栏，在校生各模块不再显示；数据仍按学生姓名与成绩、荣誉、宿舍等关联保留。</div>
+              <el-button type="danger" class="save-btn" @click="confirmGraduate">
+                <el-icon><FolderOpened /></el-icon> 确认毕业并归档
+              </el-button>
+              <div class="form-tip" style="width: 100%">毕业后所选班级学生档案移入「往届毕业生」侧边栏，在校生各模块不再显示；数据仍按学生姓名与成绩、荣誉、宿舍等关联保留。</div>
             </el-form-item>
           </el-form>
         </el-card>
 
         <!-- 数据管理 -->
-        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
-          <template #header><span class="card-title">💾 数据管理</span></template>
-          <div class="data-actions">
-            <el-button @click="exportData">
-              <el-icon><Download /></el-icon> 导出全部数据
-            </el-button>
-            <el-button @click="importData">
-              <el-icon><Upload /></el-icon> 导入数据
-            </el-button>
-            <el-button @click="exportEncryptedData">
-              <el-icon><Lock /></el-icon> 导出加密备份
-            </el-button>
-            <el-button @click="downloadTemplate">
-              <el-icon><Document /></el-icon> 下载导入模板
-            </el-button>
-            <el-button type="danger" @click="factoryReset">
-              <el-icon><Delete /></el-icon> 恢复出厂
-            </el-button>
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">💾 数据管理</span>
+              <span class="card-badge">{{ store.students.length }} 名学生</span>
+            </div>
+          </template>
+          <div class="data-actions data-actions--grid">
+            <el-button @click="exportData"><el-icon><Download /></el-icon> 导出全部数据</el-button>
+            <el-button @click="importData"><el-icon><Upload /></el-icon> 导入数据</el-button>
+            <el-button @click="exportEncryptedData"><el-icon><Lock /></el-icon> 导出加密备份</el-button>
+            <el-button @click="downloadTemplate"><el-icon><Document /></el-icon> 下载导入模板</el-button>
+            <el-button type="danger" @click="factoryReset"><el-icon><Delete /></el-icon> 恢复出厂</el-button>
           </div>
-          <div class="data-info">
-            <p>学生：{{ store.students.length }} 条 · 任务：{{ store.tasks.length }} 条 · 谈话：{{ store.talks.length }} 条 · 考勤：{{ store.attendance.length }} 条</p>
-          </div>
+          <div class="data-info">备份与迁移功能已整合于此，导出文件可用于恢复或换机迁移。</div>
           <div class="data-stats">
             <div class="data-stat-item" v-for="(count, key) in dataStats" :key="key">
               <span class="data-stat-item__label">{{ key }}</span>
@@ -136,21 +177,16 @@
         </el-card>
 
         <!-- 应用信息 -->
-        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
-          <template #header><span class="card-title">ℹ️ 应用信息</span></template>
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">ℹ️ 应用信息</span>
+            </div>
+          </template>
           <div class="app-info">
-            <div class="info-row">
-              <span class="info-label">版本</span>
-              <span class="info-value">v{{ appVersion }}</span>
-            </div>
-            <div class="info-row">
-              <span class="info-label">运行环境</span>
-              <span class="info-value">{{ isElectronMode ? 'Electron 桌面端' : '浏览器' }}</span>
-            </div>
-            <div class="info-row">
-              <span class="info-label">数据存储</span>
-              <span class="info-value">IndexedDB（localStorage 兜底）</span>
-            </div>
+            <div class="info-row"><span class="info-label">版本</span><span class="info-value">v{{ appVersion }}</span></div>
+            <div class="info-row"><span class="info-label">运行环境</span><span class="info-value">{{ isElectronMode ? 'Electron 桌面端' : '浏览器' }}</span></div>
+            <div class="info-row"><span class="info-label">数据存储</span><span class="info-value">IndexedDB（localStorage 兜底）</span></div>
           </div>
         </el-card>
       </el-col>
@@ -230,6 +266,14 @@ const settingsForm = reactive({
   semesterLabel: '',
   semesterStart: '',
   psychPeriod: 'month'
+})
+
+// 概要条展示
+const briefInitial = computed(() => (settingsForm.userName || '?').slice(0, 1))
+const gradeText = computed(() => toArr(settingsForm.grade).join('、'))
+const classesText = computed(() => {
+  const c = toArr(settingsForm.classes)
+  return c.length ? `${c.length} 个班` : ''
 })
 
 onMounted(async () => {
@@ -338,24 +382,112 @@ function downloadTemplate() {
 </script>
 
 <style scoped>
-.settings-view { max-width: 1200px; margin: 0 auto; }
-/* 这两个页面标题下面直接跟卡片网格、没有按钮行，标题与内容之间留白多 8px。
-   其余页面统一走 styles/tokens.css 的 16px。 */
-.page-header { margin-bottom: 24px; }
-.settings-card { margin-bottom: 16px; }
+.settings-view { max-width: 1280px; margin: 0 auto; }
 
-.pref-desc { font-size: 13px; color: var(--text-3); margin: 12px 0 0; }
+.page-header { margin-bottom: 20px; }
+.page-title { font-size: 22px; font-weight: 700; margin: 0 0 4px; color: var(--text-1); }
+.page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
 
-.data-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.data-info { font-size: 13px; color: var(--text-3); }
+.settings-card {
+  margin-bottom: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line, rgba(0,0,0,.08));
+  overflow: hidden;
+}
+.settings-card :deep(.el-card__header) {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line-2, #f0f0f0);
+  background: linear-gradient(180deg, var(--card-2, #fafafa), transparent);
+}
+.settings-card :deep(.el-card__body) { padding: 16px 18px 20px; }
 
-.data-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 12px; }
-.data-stat-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--card-2, #fafafa); border-radius: var(--r-xs, 6px); }
-.data-stat-item__label { font-size: 13px; color: var(--text-2); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card-title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.card-badge {
+  font-size: 11px; color: var(--accent-ink, #4c6fff);
+  background: var(--accent-soft, rgba(107,138,255,.1));
+  border-radius: 99px; padding: 2px 10px;
+}
+
+/* ===== 身份信息概要条 ===== */
+.profile-brief {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px; margin-bottom: 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent-soft, rgba(107,138,255,.1)), rgba(34,211,238,.06));
+  border: 1px solid var(--accent-soft-border, rgba(107,138,255,.25));
+}
+.profile-brief__avatar {
+  width: 48px; height: 48px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent, #6B8AFF), var(--signal, #22D3EE));
+  color: #fff; font-size: 20px; font-weight: 700;
+}
+.profile-brief__info { min-width: 0; }
+.profile-brief__name { font-size: 16px; font-weight: 700; color: var(--text-1); }
+.profile-brief__meta { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
+.profile-brief__scope { font-size: 12px; color: var(--accent-ink, #4c6fff); margin-top: 3px; }
+
+/* ===== 表单 ===== */
+.settings-form :deep(.el-form-item) { margin-bottom: 16px; }
+.settings-form :deep(.el-form-item__label) { font-size: 13px; color: var(--text-2); font-weight: 500; }
+.form-tip { font-size: 12px; color: var(--text-3); margin-top: 6px; line-height: 1.6; }
+
+.save-btn { width: 100%; margin-top: 2px; }
+
+/* ===== 摸排周期 ===== */
+.psych-options :deep(.el-radio-button__inner) { padding: 9px 14px; }
+
+/* ===== 显示模式卡片化 ===== */
+.theme-options { display: flex; gap: 10px; width: 100%; }
+.theme-options :deep(.el-radio-button) { flex: 1; }
+.theme-options :deep(.el-radio-button__inner) {
+  width: 100%; padding: 10px 0; border-radius: 10px !important;
+  border: 1px solid var(--line, rgba(0,0,0,.1)) !important;
+  box-shadow: none !important;
+  font-size: 13px; font-weight: 500;
+  display: flex; justify-content: center;
+}
+.theme-opt { display: flex; align-items: center; gap: 6px; }
+.theme-opt__icon { font-size: 16px; }
+.theme-options :deep(.el-radio-button__inner:hover) { color: var(--accent, #6B8AFF); }
+.theme-options :deep(.el-radio-button.is-active .el-radio-button__inner) {
+  background: linear-gradient(135deg, var(--accent, #6B8AFF), var(--signal, #22D3EE));
+  border-color: transparent !important;
+  color: #fff;
+}
+.pref-desc { font-size: 12.5px; color: var(--text-3); margin: 12px 0 0; line-height: 1.6; }
+
+/* ===== 毕业归档 ===== */
+.grad-collapse :deep(.el-collapse-item__header) {
+  height: auto; line-height: 1.5; padding: 10px 12px;
+  border-radius: 8px; background: var(--card-2, #fafafa);
+  border: none; font-size: 13px; color: var(--text-1);
+}
+.grad-collapse :deep(.el-collapse-item__wrap) { border: none; }
+.grad-classes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 4px 4px; }
+.grad-classes :deep(.el-checkbox) { margin-right: 0; }
+
+/* ===== 数据管理 ===== */
+.data-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.data-actions--grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.data-actions--grid :deep(.el-button) { margin: 0; width: 100%; }
+.data-info { font-size: 12.5px; color: var(--text-3); line-height: 1.6; }
+
+.data-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 12px; }
+.data-stat-item {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 10px; background: var(--card-2, #fafafa);
+  border-radius: 8px;
+}
+.data-stat-item__label { font-size: 12px; color: var(--text-2); }
 .data-stat-item__value { font-size: 15px; font-weight: 700; color: var(--text-1); }
 
-.app-info { display: flex; flex-direction: column; gap: 8px; }
-.info-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; }
+/* ===== 应用信息 ===== */
+.app-info { display: flex; flex-direction: column; gap: 6px; }
+.info-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 2px; border-bottom: 1px dashed var(--line-2, #f0f0f0); }
+.info-row:last-child { border-bottom: none; }
 .info-label { font-size: 13px; color: var(--text-3); }
-.info-value { font-size: 14px; font-weight: 500; color: var(--text-1); }
+.info-value { font-size: 13.5px; font-weight: 500; color: var(--text-1); }
 </style>
