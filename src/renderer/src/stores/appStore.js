@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, toRaw } from 'vue'
+import { normalizeStudent } from '../utils/normalize'
 
 /**
  * 全局应用状态
@@ -285,7 +286,18 @@ export const useAppStore = defineStore('app', () => {
     // 基础校验：确保数组字段确实是数组
     const ensureArray = (v) => Array.isArray(v) ? v : []
     const ensureObj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}
-    students.value = ensureArray(data.students)
+    // 学生档案必须过一遍 normalizeStudent：旧备份（以及别处手写的 JSON）里
+    // 字段名是 student_no / class_name / home_addr 这类下划线写法，
+    // 直接入库不崩，但学生档案页会显示空白、按学号匹配会指向空值 —— 属于
+    // "看起来导入成功了，实际一半字段是瞎的"。normalizeStudent 认两套写法，
+    // 且对未知字段有 customFields 兜底，不会丢东西。
+    //
+    // 为什么只过 students、不顺手过 talks/tasks/attendance：
+    // 那三个 normalize 函数**没有兜底分支**，只保留自己认识的键，
+    // 拿它们刷一遍备份等于把用户的自定义字段静默删掉。而 alumni 里的记录
+    // 虽然也是学生形状，却额外带着 graduateBatch / graduatedAt 两个顶层键，
+    // 过一遍会被收进 customFields，往届毕业生页就读不到了。
+    students.value = ensureArray(data.students).map(normalizeStudent)
     attendance.value = ensureArray(data.attendance)
     dorm.value = ensureArray(data.dorm)
     leave.value = ensureArray(data.leave)

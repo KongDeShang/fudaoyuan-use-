@@ -1,0 +1,34 @@
+/**
+ * 全局反馈组件的样式补丁。
+ *
+ * 这些内容由纯 JS 模块直接调用 Element Plus 的 ElMessageBox 渲染（如
+ * utils/backupFlow.js 的导入前报告），没有对应的 .vue 组件，因此拿不到
+ * scoped 样式，只能放全局。与 layout.css 分开是因为那边是"应用外壳"的
+ * 布局与导航样式，和这里的一次性对话框补丁不是一回事。
+ *
+ * 导入位置在 main.js 里 Element Plus 之后 —— 要和 EP 自带样式同等特异性、
+ * 靠源码顺序取胜，就必须排在它后面。
+ */
+
+/* ===== 导入前报告（backupFlow.buildImportReport） ===== */
+
+/* EP 自带 `.el-message-box__message p { margin: 0 }`，所以段与段之间
+   必须自己补间距，否则整份报告会挤成一坨。 */
+.import-report-box .el-message-box__message p + p { margin-top: 10px; }
+.import-report-box .el-message-box__message p:first-child { margin-top: 0; }
+
+.import-report-box .el-message-box__message {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.import-report-list {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  line-height: 1.7;
+}
+
+/* 「以下栏目会被清空」这段用告警色：它是用户点"确定"之前唯一一次
+   看见"我要丢什么"的机会，不能和上面的统计数字长得一样。 */
+.import-report-box .import-report-warn { color: var(--el-color-danger); }
+.import-report-box ul.import-report-warn { font-weight: 600; }

@@ -10,6 +10,8 @@ import 'element-plus/theme-chalk/el-message-box.css'
 // 外壳布局样式放最后：`.app-main` / `.app-header` 与 EP 的 `.el-main` / `.el-header`
 // 特异性相同，靠源码顺序取胜，必须排在 EP 全部样式之后。
 import './styles/layout.css'
+// 全局对话框/反馈样式补丁（无对应组件的 ElMessageBox 内容），同样要压在 EP 之后
+import './styles/feedback.css'
 
 // 域注册（side-effect import 触发 registerDomain）
 import './domains/home/domain'

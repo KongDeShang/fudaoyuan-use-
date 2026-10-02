@@ -8,7 +8,7 @@
  */
 
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
-import { buildBackupPayload, applyBackup } from './backup'
+import { buildBackupPayload, applyBackup, analyzeBackup, labelOf } from './backup'
 import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
 import { isElectron, exportBackupNative, importBackupNative, autoExportBackupNative } from './ebridge'
 import { toDateStr } from './dates'
@@ -170,6 +170,55 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
 }
 
 /**
+ * 拼导入前的报告。
+ *
+ * 这一屏是 D9（整体替换 + 导入前明确报告）的落点：备份里**没有**的集合，
+ * 导入后就是空的。以前只问一句"导入将覆盖当前所有数据"，
+ * 用户看着"确定导入"点下去，等回到首页才发现课表、科创成果全没了 ——
+ * 他会认为是应用把他的数据删了，而实际上是那份备份本来就没装这些东西。
+ *
+ * 返回 HTML 字符串，配合 dangerouslyUseHTMLString 使用。
+ * 内容全部由本模块拼出（中文栏目名 + 数组长度），不含任何来自文件的文本，
+ * 因此没有注入面。
+ */
+function buildImportReport(store, data) {
+  const info = analyzeBackup(data)
+  const rows = Object.entries(info.stats)
+    .filter(([, n]) => n > 0)
+    .map(([key, n]) => `<li>${labelOf(key)}：<b>${n}</b> 条</li>`)
+    .join('')
+
+  const parts = []
+  parts.push(`<p>这份备份共 <b>${info.total}</b> 条记录：</p>`)
+  parts.push(rows ? `<ul class="import-report-list">${rows}</ul>` : '<p>（不含任何记录）</p>')
+
+  const missing = info.missing
+  if (missing.length) {
+    parts.push(
+      `<p class="import-report-warn">以下栏目在这份备份里<b>不存在</b>，` +
+      `导入后会被清空（当前数据不再保留）：</p>`
+    )
+    parts.push(`<ul class="import-report-list import-report-warn">${
+      missing.map(k => `<li>${labelOf(k)}</li>`).join('')
+    }</ul>`)
+  }
+
+  if (info.futureVersion) {
+    parts.push(
+      `<p class="import-report-warn">这份备份来自更新的应用版本` +
+      `（数据版本 v${info.fromVersion}），可能有本版本不认识的字段，将被忽略。</p>`
+    )
+  }
+
+  parts.push(
+    `<p>当前数据：学生 <b>${store.students?.length ?? 0}</b> 名，` +
+    `全部记录将被这份备份<b>整体替换</b>，且无法撤销。</p>`
+  )
+  parts.push('<p>确定继续吗？</p>')
+  return parts.join('')
+}
+
+/**
  * 导入备份（明文或加密都走这里）。会覆盖当前数据。
  * @param {Object} store
  */
@@ -213,8 +262,10 @@ export async function importBackupFlow(store) {
       }
     }
 
-    await ElMessageBox.confirm('导入将覆盖当前所有数据，确定继续吗？', '导入确认', {
+    await ElMessageBox.confirm(buildImportReport(store, data), '导入前请确认', {
       type: 'warning',
+      dangerouslyUseHTMLString: true,
+      customClass: 'import-report-box',
       confirmButtonText: '确定导入',
       cancelButtonText: '取消'
     })
@@ -228,7 +279,13 @@ export async function importBackupFlow(store) {
     // 必须在 applyBackup 之后记：它会把 settings 整个换成备份文件里的那份，
     // 先记的话这一笔会被覆盖掉。
     recordImport(store, applied.stats)
-    ElMessage.success(`导入成功，共恢复 ${applied.stats.students} 名学生`)
+    // 迁移过的旧备份要说一声，否则用户不会知道"学生档案里那些空白列是怎么好的"。
+    const migratedNote = applied.migration?.steps?.length
+      ? `（已从 v${applied.migration.fromVersion} 备份升级）`
+      : ''
+    ElMessage.success(
+      `导入成功，共恢复 ${applied.stats.students} 名学生${migratedNote}`
+    )
   } catch (err) {
     if (!isCancel(err)) ElMessage.error('导入失败：' + (err?.message || err))
   }
