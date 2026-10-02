@@ -43,8 +43,14 @@
       </div>
       <el-card shadow="hover">
         <div v-if="activeRecords.length" class="finance-list">
-          <div v-for="record in activeRecords" :key="record.id" class="finance-item">
-            <div class="finance-item__chip" title="查看该学生资助时间线" @click="openTimeline(record.studentName)">
+          <div
+            v-for="record in activeRecords"
+            :key="record.id"
+            class="finance-item"
+            title="点击查看该学生资助时间线"
+            @click="openTimeline(record.studentName)"
+          >
+            <div class="finance-item__chip">
               <AvatarChip :name="record.studentName" size="small" />
             </div>
             <div class="finance-item__info">
@@ -59,7 +65,7 @@
               {{ record.date }}
               <span v-if="termOf(record)" class="finance-item__term">{{ termOf(record) }}</span>
             </div>
-            <div class="finance-item__actions">
+            <div class="finance-item__actions" @click.stop>
               <el-button link size="small" @click="openEdit(record)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
             </div>
@@ -274,10 +280,9 @@ const timelineTitle = computed(() => {
 
 /* 记录列表 */
 .finance-list { display: flex; flex-direction: column; gap: 8px; }
-.finance-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
+.finance-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); cursor: pointer; }
 .finance-item:hover { background: var(--card-2, #fafafa); }
-.finance-item__chip { cursor: pointer; transition: opacity var(--dur-fast); }
-.finance-item__chip:hover { opacity: .75; }
+.finance-item__chip { pointer-events: none; }
 .finance-item__info { flex: 1; min-width: 0; }
 .finance-item__type { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .finance-item__basis { color: var(--text-mute); font-size: 12px; }
