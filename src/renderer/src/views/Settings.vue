@@ -27,6 +27,16 @@
             <el-form-item label="管理班级">
               <el-input v-model="settingsForm.classes" placeholder="用逗号分隔，如：24机械1班,24机械2班" />
             </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="saveSettings">保存</el-button>
+            </el-form-item>
+          </el-form>
+        </el-card>
+
+        <!-- 学期与摸排（时间锚点，独立于身份信息） -->
+        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
+          <template #header><span class="card-title">🗓 学期与摸排</span></template>
+          <el-form label-width="80px" size="default">
             <el-form-item label="当前学期">
               <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
                 <el-option v-for="opt in semesterOptions" :key="opt" :label="opt" :value="opt" />
@@ -75,9 +85,13 @@
               <el-input v-model="graduateBatch" placeholder="如：2026届" style="width: 200px" />
             </el-form-item>
             <el-form-item label="选择班级">
-              <el-checkbox-group v-model="graduateClasses">
-                <el-checkbox v-for="c in classList" :key="c" :label="c" :value="c" />
-              </el-checkbox-group>
+              <el-collapse style="width: 100%">
+                <el-collapse-item :title="`点击展开勾选毕业班级（共 ${classList.length} 个班）`" name="classes">
+                  <el-checkbox-group v-model="graduateClasses" class="grad-classes">
+                    <el-checkbox v-for="c in classList" :key="c" :label="c" :value="c" />
+                  </el-checkbox-group>
+                </el-collapse-item>
+              </el-collapse>
             </el-form-item>
             <el-form-item>
               <el-button type="danger" @click="confirmGraduate">确认毕业并归档</el-button>
