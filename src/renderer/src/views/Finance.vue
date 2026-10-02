@@ -3,41 +3,65 @@
     <div class="page-header">
       <h2 class="page-title">家庭困难</h2>
       <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
-  </el-select>
-        <el-select v-model="filterType" placeholder="类型" clearable size="small" style="width: 140px">
-          <el-option v-for="t in FINANCE_TYPES" :key="t" :label="t" :value="t" />
-        </el-select>
+        <el-radio-group v-model="viewMode" size="small">
+          <el-radio-button value="class">按班级</el-radio-button>
+          <el-radio-button value="level">按评定等级</el-radio-button>
+        </el-radio-group>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增记录
         </el-button>
       </div>
     </div>
 
-    <el-card shadow="hover">
-      <div v-if="filteredRecords.length" class="finance-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="finance-item">
-          <AvatarChip :name="record.studentName" size="small" />
-          <div class="finance-item__info">
-            <div class="finance-item__type">
-              {{ record.type }} · {{ levelLabel(record) }}
-              <span v-if="record.type === '贫困认定' && record.basis" class="finance-item__basis">（{{ record.basis }}）</span>
-            </div>
-            <div v-if="record.amount" class="finance-item__amount">¥{{ record.amount.toLocaleString() }}</div>
-          </div>
-          <StatusBadge :label="record.status || '已认定'" :variant="record.status === '已认定' ? 'success' : 'info'" />
-          <div class="finance-item__date">{{ record.date }}</div>
-          <div class="finance-item__actions">
-            <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
-          </div>
+    <!-- 分组卡片 -->
+    <div v-if="!drillIn" class="finance-groups">
+      <div
+        v-for="g in groups"
+        :key="g.key"
+        class="finance-group-card"
+        @click="drillIn = g.key"
+      >
+        <div class="finance-group-card__name">{{ g.label }}</div>
+        <div class="finance-group-card__count">{{ g.count }} 条记录</div>
+        <div class="finance-group-card__arrow">
+          <el-icon><ArrowRight /></el-icon>
         </div>
       </div>
-      <EmptyState v-else icon="Money" title="暂无家庭困难记录" description="点击上方按钮新增记录">
+      <EmptyState v-if="!groups.length" icon="Money" title="暂无家庭困难记录" description="点击右上角按钮新增记录">
         <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
       </EmptyState>
-    </el-card>
+    </div>
+
+    <!-- 组内记录 -->
+    <template v-else>
+      <div class="sub-back">
+        <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ viewMode === 'class' ? '班级列表' : '等级列表' }}</el-button>
+        <span class="sub-back__title">{{ drillTitle }}</span>
+      </div>
+      <el-card shadow="hover">
+        <div v-if="activeRecords.length" class="finance-list">
+          <div v-for="record in activeRecords" :key="record.id" class="finance-item">
+            <AvatarChip :name="record.studentName" size="small" />
+            <div class="finance-item__info">
+              <div class="finance-item__type">
+                {{ record.type }} · {{ levelLabel(record) }}
+                <span v-if="record.type === '贫困认定' && record.basis" class="finance-item__basis">（{{ record.basis }}）</span>
+              </div>
+            </div>
+            <div v-if="record.amount" class="finance-item__amount">¥{{ record.amount.toLocaleString() }}</div>
+            <StatusBadge :label="record.status || '已认定'" :variant="record.status === '已认定' ? 'success' : 'info'" />
+            <div class="finance-item__date">{{ record.date }}</div>
+            <div class="finance-item__actions">
+              <el-button link size="small" @click="openEdit(record)">编辑</el-button>
+              <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+            </div>
+          </div>
+        </div>
+        <EmptyState v-else icon="Money" title="暂无记录" description="点击右上角按钮新增记录">
+          <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
+        </EmptyState>
+      </el-card>
+    </template>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
@@ -56,12 +80,11 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
-const filterType = ref('')
+const viewMode = ref('class')
+const drillIn = ref('') // 当前进入的组 key（班级名 或 等级组合键）
 
-// date 默认取当天，所以用函数形式，每次「新增」重新求值
+function classOf(name) { return store.studentByName(name)?.class || '' }
+
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'finance',
   idPrefix: 'fin',
@@ -94,25 +117,96 @@ function levelLabel(record) {
   return record.level || ''
 }
 
-const filteredRecords = computed(() => {
-  let list = [...store.finance]
-  if (filterType.value) list = list.filter(r => r.type === filterType.value)
-if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
-  return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+// ===== 按班级分组 =====
+const classGroups = computed(() => {
+  const map = {}
+  for (const r of store.finance) {
+    const c = classOf(r.studentName) || '未分班'
+    map[c] = (map[c] || 0) + 1
+  }
+  return Object.entries(map)
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => a.label.localeCompare(b.label))
 })
 
+// ===== 按评定等级分组 =====
+const levelGroups = computed(() => {
+  const map = {}
+  for (const r of store.finance) {
+    const key = `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
+    map[key] = (map[key] || 0) + 1
+  }
+  return Object.entries(map)
+    .map(([key, count]) => ({ key, label: key, count }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
+
+const groups = computed(() => viewMode.value === 'class' ? classGroups.value : levelGroups.value)
+
+const activeRecords = computed(() => {
+  if (!drillIn.value) return []
+  return store.finance.filter(r => {
+    const key = viewMode.value === 'class'
+      ? classOf(r.studentName) || '未分班'
+      : `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
+    return key === drillIn.value
+  })
+})
+
+const drillTitle = computed(() => {
+  if (!drillIn.value) return ''
+  return viewMode.value === 'class' ? `${drillIn.value} · 家庭困难记录` : `${drillIn.value} · 记录`
+})
 </script>
 
 <style scoped>
 .finance-view { max-width: 1200px; margin: 0 auto; }
+
+.page-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 16px; flex-wrap: wrap; gap: 12px;
+}
+.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
+.header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* 分组卡片 */
+.finance-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.finance-group-card {
+  background: var(--card, #fff);
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 14px;
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+}
+.finance-group-card:hover {
+  box-shadow: 0 2px 10px rgba(0,0,0,.06);
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.finance-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
+.finance-group-card__count { font-size: 12px; color: var(--text-3); }
+.finance-group-card__arrow { color: var(--text-mute); }
+
+/* 返回条 */
+.sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sub-back__title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+
+/* 记录列表 */
 .finance-list { display: flex; flex-direction: column; gap: 8px; }
 .finance-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
 .finance-item:hover { background: var(--card-2, #fafafa); }
 .finance-item__info { flex: 1; min-width: 0; }
-.finance-item__name { font-size: 15px; font-weight: 600; color: var(--text-1); }
 .finance-item__type { font-size: 13px; color: var(--text-2); margin-top: 2px; }
 .finance-item__basis { color: var(--text-mute); font-size: 12px; }
-.finance-item__amount { font-size: 14px; font-weight: 700; color: var(--accent); margin-top: 2px; }
+.finance-item__amount { font-size: 14px; font-weight: 700; color: var(--accent); }
 .finance-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
 .finance-item__actions { display: flex; gap: 4px; }
 </style>
