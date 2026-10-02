@@ -73,6 +73,14 @@ export async function importBackupNative() {
   return await window.electronAPI.backup.import()
 }
 
+/**
+ * 自动备份（静默）：写入 userData/backups/，无对话框
+ */
+export async function autoExportBackupNative(payload) {
+  if (!window.electronAPI?.backup?.autoExport) return { ok: false, canceled: true, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.autoExport(payload)
+}
+
 // ===== 文档资料库 =====
 
 /**

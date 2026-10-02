@@ -31,7 +31,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 数据备份与迁移
   backup: {
     export: (payload, options) => ipcRenderer.invoke('backup:export', payload, options),
-    import: () => ipcRenderer.invoke('backup:import')
+    import: () => ipcRenderer.invoke('backup:import'),
+    autoExport: (payload) => ipcRenderer.invoke('backup:autoExport', payload)
   },
 
   // 文档资料库

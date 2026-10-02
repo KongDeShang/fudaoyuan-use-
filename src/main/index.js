@@ -122,6 +122,25 @@ function registerIpc() {
     return { ok: true, data: JSON.parse(content) }
   })
 
+  // 自动备份（静默）：写入 userData/backups/，保留最近 20 份，不弹任何对话框。
+  // 渲染层在启动时检查距上次备份超过 7 天则调用，防"误删/库损坏后无备份可用"。
+  ipcMain.handle('backup:autoExport', async (event, payload) => {
+    assertTrusted(event)
+    const dir = path.join(app.getPath('userData'), 'backups')
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)
+    const file = path.join(dir, `教育工作台-自动备份-${stamp}.json`)
+    await fs.promises.writeFile(file, JSON.stringify(payload, null, 2), 'utf-8')
+    try {
+      const files = fs.readdirSync(dir)
+        .filter(f => f.endsWith('.json'))
+        .map(f => ({ f, p: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
+        .sort((a, b) => b.t - a.t)
+      for (const old of files.slice(20)) fs.unlinkSync(old.p)
+    } catch (_) { /* 清理失败不阻断备份 */ }
+    return { ok: true, path: file }
+  })
+
   // 文档资料库
   const DOCS_DIR = () => path.join(app.getPath('userData'), 'documents')
 

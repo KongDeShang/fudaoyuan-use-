@@ -10,7 +10,7 @@
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import { buildBackupPayload, applyBackup } from './backup'
 import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
-import { isElectron, exportBackupNative, importBackupNative } from './ebridge'
+import { isElectron, exportBackupNative, importBackupNative, autoExportBackupNative } from './ebridge'
 import { toDateStr } from './dates'
 
 /** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
@@ -232,4 +232,27 @@ export async function importBackupFlow(store) {
   } catch (err) {
     if (!isCancel(err)) ElMessage.error('导入失败：' + (err?.message || err))
   }
+}
+
+
+/**
+ * 自动备份（静默）：供启动时调用。
+ * 不弹对话框、不要求口令；成功后在 settings 里记 lastBackupAt，首页「备份状态」随之更新。
+ * @returns {{ ok: boolean, path?: string }}
+ */
+export async function autoBackupFlow(store) {
+  const payload = buildBackupPayload(store)
+  if (isElectron()) {
+    const result = await autoExportBackupNative(payload)
+    if (result?.ok) {
+      recordExport(store, { encrypted: false })
+      return { ok: true, path: result.path }
+    }
+    return { ok: false }
+  }
+  // 浏览器降级：直接触发下载
+  const date = toDateStr()
+  download(`教育工作台-自动备份-${date}.json`, JSON.stringify(payload, null, 2))
+  recordExport(store, { encrypted: false })
+  return { ok: true, path: '下载目录' }
 }

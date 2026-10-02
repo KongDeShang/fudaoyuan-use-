@@ -49,6 +49,8 @@ import CommandPalette from './components/CommandPalette.vue'
 import StudentProfileDrawer from './components/student/StudentProfileDrawer.vue'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
+import { ElMessage } from 'element-plus'
+import { autoBackupFlow } from './utils/backupFlow'
 
 const store = useAppStore()
 const route = useRoute()
@@ -136,7 +138,20 @@ onMounted(async () => {
   if (!store.dbReady) {
     await store.initStore()
   }
+  maybeAutoBackup()
 })
+
+// 自动备份：距上次成功备份超过 7 天则静默备份一次，防误删/库损坏后无备份可用。
+// 不弹对话框、不打扰；成功只出一条轻提示并更新首页「备份状态」。
+async function maybeAutoBackup() {
+  try {
+    const last = store.settings?.lastBackupAt
+    const days = last ? (Date.now() - new Date(last).getTime()) / 86400000 : Infinity
+    if (days < 7) return
+    const r = await autoBackupFlow(store)
+    if (r?.ok) ElMessage.success(`已自动备份：${r.path}`)
+  } catch (_) { /* 静默失败：下次启动再试 */ }
+}
 
 // 关窗/切后台时立即落盘。平时写操作是防抖的，不补这一步会丢最后几秒的编辑。
 const onBeforeUnload = () => store.saveNow()
