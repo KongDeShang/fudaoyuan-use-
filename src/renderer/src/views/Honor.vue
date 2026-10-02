@@ -46,7 +46,13 @@
       </div>
       <el-card shadow="hover">
         <div v-if="activeRecords.length" class="honor-list">
-          <div v-for="record in activeRecords" :key="record.id" class="honor-item">
+          <div
+            v-for="record in activeRecords"
+            :key="record.id"
+            class="honor-item"
+            title="点击查看该学生荣誉时间线"
+            @click="openTimeline(record.studentName)"
+          >
             <AvatarChip :name="record.studentName" size="small" />
             <div class="honor-item__info">
               <div class="honor-item__title">{{ record.title || record.subtype || record.type }}</div>
@@ -60,7 +66,7 @@
               {{ record.date }}
               <span v-if="termOf(record)" class="honor-item__term">{{ termOf(record) }}</span>
             </div>
-            <div class="honor-item__actions">
+            <div class="honor-item__actions" @click.stop>
               <el-button link size="small" @click="openEdit(record)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
             </div>
@@ -71,6 +77,31 @@
         </EmptyState>
       </el-card>
     </template>
+
+    <!-- 学生荣誉时间线抽屉 -->
+    <el-drawer v-model="timelineOpen" :title="timelineTitle" size="480px">
+      <el-timeline v-if="timelineRecords.length">
+        <el-timeline-item
+          v-for="r in timelineRecords"
+          :key="r.id"
+          :timestamp="`${r.date} · ${termOf(r) || '未分学期'}`"
+          placement="top"
+        >
+          <div class="honor-tl-card">
+            <div class="honor-tl-top">
+              <span class="honor-tl-title">{{ r.title || r.subtype || r.type }}</span>
+              <StatusBadge :label="r.level || r.type" variant="success" />
+            </div>
+            <div class="honor-tl-line">
+              {{ r.type }}{{ r.subtype ? ` · ${r.subtype}` : '' }}{{ r.level ? ` · ${r.level}` : '' }}
+            </div>
+            <div v-if="r.issuer" class="honor-tl-line">颁发单位：{{ r.issuer }}</div>
+            <div v-if="r.notes" class="honor-tl-notes">{{ r.notes }}</div>
+          </div>
+        </el-timeline-item>
+      </el-timeline>
+      <EmptyState v-else icon="Trophy" title="暂无荣誉记录" description="该学生还没有评优获奖记录" />
+    </el-drawer>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑荣誉' : '新增荣誉'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
   </div>
@@ -188,6 +219,26 @@ const drillTitle = computed(() => {
   if (!drillIn.value) return ''
   return viewMode.value === 'class' ? `${drillIn.value} · 荣誉记录` : `${drillIn.value} · 获奖记录`
 })
+
+// ===== 学生荣誉时间线 =====
+const timelineOpen = ref(false)
+const timelineStudent = ref('')
+function openTimeline(name) {
+  timelineStudent.value = name
+  timelineOpen.value = true
+}
+// 该学生全部荣誉记录（不受筛选影响），按日期升序
+const timelineRecords = computed(() => {
+  if (!timelineStudent.value) return []
+  return store.honor
+    .filter(r => r.studentName === timelineStudent.value)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+})
+const timelineTitle = computed(() => {
+  const s = timelineStudent.value ? store.studentByName(timelineStudent.value) : null
+  if (!s) return timelineStudent.value || '荣誉时间线'
+  return `${s.name} · ${s.class} · ${s.gender === '女' ? '女' : '男'} 荣誉时间线`
+})
 </script>
 
 <style scoped>
@@ -232,7 +283,7 @@ const drillTitle = computed(() => {
 
 /* 记录列表 */
 .honor-list { display: flex; flex-direction: column; gap: 8px; }
-.honor-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
+.honor-item { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); cursor: pointer; }
 .honor-item:hover { background: var(--card-2, #fafafa); }
 .honor-item__info { flex: 1; min-width: 0; }
 .honor-item__title { font-size: 14px; font-weight: 600; color: var(--text-1); }
@@ -241,4 +292,16 @@ const drillTitle = computed(() => {
 .honor-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
 .honor-item__term { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .honor-item__actions { display: flex; gap: 4px; }
+
+/* 荣誉时间线 */
+.honor-tl-card {
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--card, #fff);
+}
+.honor-tl-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.honor-tl-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.honor-tl-line { font-size: 13px; color: var(--text-2); margin-top: 6px; }
+.honor-tl-notes { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
 </style>
