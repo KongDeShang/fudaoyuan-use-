@@ -12,7 +12,7 @@
 import { toDateStr } from './dates'
 // 学院 → 专业、班级简称统一来自 constants/school.js（12 学院，用户提供的招生专业表）
 import {
-  SCHOOL_MAJORS, DEPT_SHORT, ORG_POSITIONS, SCHOLARSHIP_LEVELS
+  SCHOOL_MAJORS, DEPT_SHORT, ORG_POSITIONS, SCHOLARSHIP_LEVELS, SINGLE_SCHOLARSHIP_TYPES
 } from './constants/school'
 
 const DEPT_MAJORS = Object.entries(SCHOOL_MAJORS)
@@ -1014,21 +1014,23 @@ export function generateDemoData(store, options = {}) {
     }
   })
 
-  // ===== 荣誉：优秀团员/优秀班干部/三好学生/最美大学生（院级/校级）+ 奖学金（国家奖学金=国家级，一二等=校级） =====
+  // ===== 荣誉：优秀团员/优秀班干部/三好学生/最美大学生（院级/校级）+ 奖学金（国家=国家级，一二等=校级）+ 单项奖学金（五种子类） =====
   store.honor = []
   const honorCount = Math.max(30, Math.round(students.length * 0.35))
   for (let i = 0; i < honorCount; i++) {
     const s = pick(students)
-    // 国家奖学金稀有，一二等奖学金较少，其余为常规荣誉
+    // 国家奖学金稀有，一二等奖学金与单项奖学金较少，其余为常规荣誉
     const r = Math.random()
-    const type = r < 0.05 ? '国家奖学金' : (r < 0.18 ? pick(['一等奖学金', '二等奖学金']) : pick(['优秀团员', '优秀班干部', '三好学生', '最美大学生']))
-    const level = type === '国家奖学金' ? '国家级' : (type === '一等奖学金' || type === '二等奖学金') ? '校级' : (Math.random() < 0.45 ? '校级' : '院级')
+    const type = r < 0.04 ? '国家奖学金' : (r < 0.14 ? pick(['一等奖学金', '二等奖学金']) : (r < 0.24 ? '单项奖学金' : pick(['优秀团员', '优秀班干部', '三好学生', '最美大学生'])))
+    const subtype = type === '单项奖学金' ? pick(SINGLE_SCHOLARSHIP_TYPES) : ''
+    const level = type === '国家奖学金' ? '国家级' : (type === '单项奖学金' ? '校级' : (type === '一等奖学金' || type === '二等奖学金') ? '校级' : (Math.random() < 0.45 ? '校级' : '院级'))
     store.honor.push({
       id: `honor_${++counter}`,
       studentId: s.id,
       studentName: s.name,
       title: type,
       type,
+      subtype,
       level,
       date: relativeDate(-randInt(10, 240)),
       issuer: level === '国家级' ? '教育部' : (level === '校级' ? pick(['学生工作处', '校团委']) : (s.department || '信息科学与技术学院')),

@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">评优榜样</h2>
       <div class="header-actions">
-        <el-select v-model="filterTerm" placeholder="学期" clearable size="small" style="width: 200px">
+        <el-select v-if="!drillIn" v-model="filterTerm" placeholder="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
         <el-radio-group v-model="viewMode" size="small" @change="switchView">
@@ -22,7 +22,7 @@
         v-for="g in groups"
         :key="g.key"
         class="honor-group-card"
-        @click="drillIn = g.key"
+        @click="openGroup(g.key)"
       >
         <div class="honor-group-card__name">{{ g.label }}</div>
         <div class="honor-group-card__count">{{ g.count }} 人次</div>
@@ -40,14 +40,19 @@
       <div class="sub-back">
         <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ viewMode === 'class' ? '班级列表' : '奖项列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
+        <el-select v-model="detailTerm" placeholder="学期" clearable size="small" style="width: 200px; margin-left: auto">
+          <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
+        </el-select>
       </div>
       <el-card shadow="hover">
         <div v-if="activeRecords.length" class="honor-list">
           <div v-for="record in activeRecords" :key="record.id" class="honor-item">
             <AvatarChip :name="record.studentName" size="small" />
             <div class="honor-item__info">
-              <div class="honor-item__title">{{ record.title }}</div>
-              <div class="honor-item__type">{{ record.type }} · {{ record.level || '未定级' }}</div>
+              <div class="honor-item__title">{{ record.title || record.subtype || record.type }}</div>
+              <div class="honor-item__type">
+                {{ record.type }}{{ record.subtype ? ` · ${record.subtype}` : '' }} · {{ record.level || '未定级' }}
+              </div>
             </div>
             <div v-if="record.issuer" class="honor-item__issuer">颁发：{{ record.issuer }}</div>
             <StatusBadge :label="record.level || record.type" variant="success" />
@@ -76,7 +81,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
-import { HONOR_TYPES, honorLevelOptions } from '../utils/constants/school'
+import { HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -86,7 +91,8 @@ const store = useAppStore()
 
 const viewMode = ref('class')
 const drillIn = ref('')
-const filterTerm = ref('')
+const filterTerm = ref('') // 分组页学期筛选
+const detailTerm = ref('') // 组内详情学期筛选
 
 function classOf(name) { return store.studentByName(name)?.class || '' }
 
@@ -111,6 +117,12 @@ const scopedHonor = computed(() => {
 // 切换视图时清空钻取状态
 function switchView() {
   drillIn.value = ''
+  detailTerm.value = ''
+}
+
+function openGroup(key) {
+  drillIn.value = key
+  detailTerm.value = ''
 }
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -118,17 +130,18 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'honor',
   touch: true,
   messages: { added: '荣誉已添加', updated: '荣誉已更新' },
-  confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的「${record.title}」吗？`,
+  confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的「${record.title || record.subtype || record.type}」吗？`,
   defaults: {
-    studentName: '', title: '', type: '优秀团员', level: '', date: today(), term: '', issuer: '', notes: ''
+    studentName: '', title: '', type: '优秀团员', subtype: '', level: '', date: today(), term: '', issuer: '', notes: ''
   }
 })
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'type', label: '荣誉类型', type: 'select', options: HONOR_TYPES },
+  { key: 'subtype', label: '单项类别', type: 'select', options: (form) => form.type === '单项奖学金' ? SINGLE_SCHOLARSHIP_TYPES : [] },
   { key: 'level', label: '级别', type: 'select', options: (form) => honorLevelOptions(form.type) },
-  { key: 'title', label: '荣誉名称', type: 'input', placeholder: '如：国家奖学金' },
+  { key: 'title', label: '荣誉名称', type: 'input', placeholder: '如：国家奖学金 / 精神文明奖学金' },
   { key: 'date', label: '获奖日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
   { key: 'issuer', label: '颁发单位', type: 'input', placeholder: '颁发单位' },
@@ -147,11 +160,11 @@ const classGroups = computed(() => {
     .sort((a, b) => a.label.localeCompare(b.label))
 })
 
-// ===== 按荣誉奖项分组 =====
+// ===== 按荣誉奖项分组（单项奖学金按子类展开） =====
 const typeGroups = computed(() => {
   const map = {}
   for (const r of scopedHonor.value) {
-    const key = r.type || '其他'
+    const key = r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他')
     map[key] = (map[key] || 0) + 1
   }
   return Object.entries(map)
@@ -163,10 +176,12 @@ const groups = computed(() => viewMode.value === 'class' ? classGroups.value : t
 
 const activeRecords = computed(() => {
   if (!drillIn.value) return []
-  return scopedHonor.value.filter(r => {
-    const key = viewMode.value === 'class' ? (classOf(r.studentName) || '未分班') : (r.type || '其他')
+  let list = scopedHonor.value.filter(r => {
+    const key = viewMode.value === 'class' ? (classOf(r.studentName) || '未分班') : (r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他'))
     return key === drillIn.value
-  }).sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  })
+  if (detailTerm.value) list = list.filter(r => termOf(r) === detailTerm.value)
+  return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
 const drillTitle = computed(() => {

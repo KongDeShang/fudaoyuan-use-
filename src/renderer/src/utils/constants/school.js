@@ -65,7 +65,10 @@ export const DEPT_SHORT = {
 }
 
 /** 学校荣誉类型（荣誉 + 奖学金） */
-export const HONOR_TYPES = ['优秀团员', '优秀班干部', '三好学生', '最美大学生', '国家奖学金', '一等奖学金', '二等奖学金']
+export const HONOR_TYPES = ['优秀团员', '优秀班干部', '三好学生', '最美大学生', '国家奖学金', '一等奖学金', '二等奖学金', '单项奖学金']
+
+/** 单项奖学金子类（五种） */
+export const SINGLE_SCHOLARSHIP_TYPES = ['精神文明奖学金', '科技创新奖学金', '社会工作优秀奖学金', '文体活动优秀奖学金', '奋进奖学金']
 
 /** 荣誉级别：院级 / 校级（国家级仅用于国家奖学金） */
 export const HONOR_LEVELS = ['院级', '校级', '国家级']
@@ -73,12 +76,12 @@ export const HONOR_LEVELS = ['院级', '校级', '国家级']
 /**
  * 荣誉级别的可选项按类型联动：
  *  - 国家奖学金 → 国家级；
- *  - 一等奖学金 / 二等奖学金 → 校级；
+ *  - 一等奖学金 / 二等奖学金 / 单项奖学金 → 校级；
  *  - 其余荣誉 → 院级 / 校级。
  */
 export function honorLevelOptions(type) {
   if (type === '国家奖学金') return ['国家级']
-  if (type === '一等奖学金' || type === '二等奖学金') return ['校级']
+  if (type === '一等奖学金' || type === '二等奖学金' || type === '单项奖学金') return ['校级']
   return ['院级', '校级']
 }
 
