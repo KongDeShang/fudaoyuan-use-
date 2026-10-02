@@ -8,21 +8,24 @@
       <!-- 班级资料 -->
       <el-col :span="12">
         <el-card shadow="hover" class="settings-card">
-          <template #header><span class="card-title">🏫 班级资料</span></template>
+          <template #header><span class="card-title">🪪 身份信息</span></template>
           <el-form label-width="80px" size="default">
-            <el-form-item label="院系">
-              <el-select v-model="settingsForm.department" filterable clearable placeholder="选择院系">
+            <el-form-item label="学校">
+              <el-input v-model="settingsForm.school" placeholder="学校名称" />
+            </el-form-item>
+            <el-form-item label="学院">
+              <el-select v-model="settingsForm.department" filterable clearable placeholder="选择学院">
                 <el-option v-for="d in SCHOOL_DEPARTMENTS" :key="d" :label="d" :value="d" />
               </el-select>
             </el-form-item>
-            <el-form-item label="年级">
+            <el-form-item label="姓名">
+              <el-input v-model="settingsForm.userName" placeholder="您的姓名" />
+            </el-form-item>
+            <el-form-item label="管理年级">
               <el-input v-model="settingsForm.grade" placeholder="如：2024级" />
             </el-form-item>
-            <el-form-item label="班级">
+            <el-form-item label="管理班级">
               <el-input v-model="settingsForm.classes" placeholder="用逗号分隔，如：24机械1班,24机械2班" />
-            </el-form-item>
-            <el-form-item label="辅导员">
-              <el-input v-model="settingsForm.counselor" placeholder="辅导员姓名" />
             </el-form-item>
             <el-form-item label="当前学期">
               <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
@@ -62,6 +65,25 @@
             <el-radio-button value="system">跟随系统</el-radio-button>
           </el-radio-group>
           <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。</p>
+        </el-card>
+
+        <!-- 毕业归档 -->
+        <el-card shadow="hover" class="settings-card" style="margin-top: 16px">
+          <template #header><span class="card-title">🎓 毕业归档</span></template>
+          <el-form label-width="90px" size="default">
+            <el-form-item label="毕业届别">
+              <el-input v-model="graduateBatch" placeholder="如：2026届" style="width: 200px" />
+            </el-form-item>
+            <el-form-item label="选择班级">
+              <el-checkbox-group v-model="graduateClasses">
+                <el-checkbox v-for="c in classList" :key="c" :label="c" :value="c" />
+              </el-checkbox-group>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="danger" @click="confirmGraduate">确认毕业并归档</el-button>
+              <div class="form-tip">毕业后所选班级学生档案移入「往届毕业生」侧边栏，在校生各模块不再显示；数据仍按学生姓名与成绩、荣誉、宿舍等关联保留。</div>
+            </el-form-item>
+          </el-form>
         </el-card>
 
         <!-- 数据管理 -->
@@ -163,7 +185,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, readMirror } from '../utils/theme'
@@ -229,10 +251,11 @@ const semesterOptions = (() => {
 })()
 
 const settingsForm = reactive({
+  school: '',
   department: '',
+  userName: '',
   grade: '',
   classes: '',
-  counselor: '',
   semesterLabel: '',
   semesterStart: '',
   psychPeriod: 'month'
@@ -242,10 +265,11 @@ onMounted(async () => {
   const saved = store.settings
   if (saved) {
     Object.assign(settingsForm, {
+      school: saved.school || '',
       department: saved.department || '',
+      userName: saved.userName || saved.counselor || '',
       grade: saved.grade || '',
       classes: saved.classes || '',
-      counselor: saved.counselor || '',
       semesterLabel: saved.semesterLabel || '',
       semesterStart: saved.semesterStart || '',
       psychPeriod: saved.psychPeriod || 'month'
@@ -256,9 +280,33 @@ onMounted(async () => {
 })
 
 function saveSettings() {
-  store.settings = { ...store.settings, ...settingsForm }
+  const merged = { ...store.settings, ...settingsForm }
+  // 兼容旧键：姓名统一存 userName
+  if (merged.userName) merged.counselor = merged.userName
+  store.settings = merged
   store.markDirty('settings')
   ElMessage.success('设置已保存')
+}
+
+// ===== 毕业归档 =====
+const graduateBatch = ref('')
+const graduateClasses = ref([])
+const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
+function confirmGraduate() {
+  if (!graduateClasses.value.length) {
+    ElMessage.warning('请先选择要毕业的班级')
+    return
+  }
+  const n = graduateClasses.value.reduce((sum, c) => sum + store.students.filter(s => s.class === c).length, 0)
+  ElMessageBox.confirm(
+    `将 ${n} 名学生按「${graduateBatch.value || '往届'}」归档并移入往届毕业生，此后在校生模块不再显示。确认毕业？`,
+    '毕业归档',
+    { type: 'warning', confirmButtonText: '确认毕业' }
+  ).then(() => {
+    const moved = store.graduateStudents(graduateClasses.value, graduateBatch.value)
+    graduateClasses.value = []
+    ElMessage.success(`已归档 ${moved} 名学生到往届毕业生`)
+  }).catch(() => {})
 }
 
 function handlePrefChange(pref) {

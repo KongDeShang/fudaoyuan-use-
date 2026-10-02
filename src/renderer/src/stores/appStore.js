@@ -41,6 +41,8 @@ export const useAppStore = defineStore('app', () => {
 
   // ===== 就业资料 =====
   const graduate = ref([])
+  // 往届毕业生档案（毕业归档：从 students 移入，按届别组织）
+  const alumni = ref([])
   const policy = ref([])
   const material = ref([])
   const learning = ref([])
@@ -142,6 +144,7 @@ export const useAppStore = defineStore('app', () => {
         talks.value = data.talks || []
         node.value = data.node || []
         graduate.value = data.graduate || []
+        alumni.value = data.alumni || []
         policy.value = data.policy || []
         material.value = data.material || []
         learning.value = data.learning || []
@@ -199,6 +202,7 @@ export const useAppStore = defineStore('app', () => {
       talks: toRaw(talks.value),
       node: toRaw(node.value),
       graduate: toRaw(graduate.value),
+      alumni: toRaw(alumni.value),
       policy: toRaw(policy.value),
       material: toRaw(material.value),
       learning: toRaw(learning.value),
@@ -245,6 +249,7 @@ export const useAppStore = defineStore('app', () => {
     talks.value = ensureArray(data.talks)
     node.value = ensureArray(data.node)
     graduate.value = ensureArray(data.graduate)
+    alumni.value = ensureArray(data.alumni)
     policy.value = ensureArray(data.policy)
     material.value = ensureArray(data.material)
     learning.value = ensureArray(data.learning)
@@ -258,7 +263,7 @@ export const useAppStore = defineStore('app', () => {
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
       'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
-      'graduate', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations'
+      'graduate', 'alumni', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations'
     ]
     allParts.forEach(p => pendingParts.add(p))
     return flushNow()
@@ -337,7 +342,7 @@ export const useAppStore = defineStore('app', () => {
     warnhelp, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
-    graduate, policy, material, learning,
+    graduate, alumni, policy, material, learning,
     settings, custom, seatPlan, logs, conversations,
     // 别名
     comp_awards: compAwards,
@@ -364,7 +369,9 @@ export const useAppStore = defineStore('app', () => {
      */
     studentByName(name) {
       if (!name) return null
-      return students.value.find(x => x.name === name) || null
+      return students.value.find(x => x.name === name)
+        || alumni.value.find(x => x.name === name)
+        || null
     },
     /**
      * 跨页面打开学生档案：其他模块点击学生姓名时调用，
@@ -379,6 +386,29 @@ export const useAppStore = defineStore('app', () => {
      */
     openGlobalProfile(studentId) {
       globalProfileId.value = studentId
+    },
+    /**
+     * 毕业归档：把选定班级的学生档案从在校生移入往届毕业生（alumni），
+     * 按届别标记（如 2026届）。关联数据（成绩/荣誉/宿舍等）按学生姓名
+     * 自动关联，不随移动；alumni 中的学生仍可通过 studentByName 解析。
+     * @param {string[]} classNames 班级名列表
+     * @param {string} batchLabel 届别标签（如 "2026届"）
+     * @returns {number} 移动的学生人数
+     */
+    graduateStudents(classNames, batchLabel) {
+      const set = new Set(classNames.filter(Boolean))
+      if (!set.size) return 0
+      const moving = students.value.filter(s => set.has(s.class))
+      if (!moving.length) return 0
+      const ids = new Set(moving.map(s => s.id))
+      students.value = students.value.filter(s => !ids.has(s.id))
+      const now = new Date().toISOString().slice(0, 10)
+      moving.forEach(s => {
+        alumni.value.push({ ...s, status: '毕业', graduateBatch: batchLabel || '往届', graduatedAt: now })
+      })
+      markDirty('students')
+      markDirty('alumni')
+      return moving.length
     }
   }
 })

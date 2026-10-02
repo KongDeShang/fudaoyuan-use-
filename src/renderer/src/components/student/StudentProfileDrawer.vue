@@ -573,7 +573,9 @@ async function deleteRecord(section, record) {
 const RECORD_TAB_NAMES = ['care', 'awards', 'growth', 'life']
 const recordTabs = PROFILE_TABS.filter(t => RECORD_TAB_NAMES.includes(t.name))
 
-const student = computed(() => (store.students || []).find(s => s.id === props.studentId) || null)
+const student = computed(() => (store.students || []).find(s => s.id === props.studentId)
+  || (store.alumni || []).find(s => s.id === props.studentId)
+  || null)
 const profile = computed(() => buildStudentProfile(student.value, store))
 const photo = computed(() => getStudentPhoto(student.value))
 
