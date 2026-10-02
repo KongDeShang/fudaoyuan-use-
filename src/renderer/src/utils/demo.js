@@ -726,9 +726,7 @@ export function generateDemoData(store, options = {}) {
         if (firstScore < 60) {
           const canMakeup = (sub.type === '必修' && firstScore >= 30) || sub.type === '限选'
           let cur = firstScore
-          let round = 0
           if (canMakeup) {
-            round = 1
             cur = Math.random() < 0.85 ? randInt(60, 92) : randInt(45, 58)
             recs.push({
               id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
@@ -738,25 +736,17 @@ export function generateDemoData(store, options = {}) {
             })
           }
           if (cur < 60) {
-            while (cur < 60 && round < 3) {
-              const pass = Math.random() < 0.8
-              cur = pass ? randInt(60, 92) : randInt(45, 58)
-              round++
-              recs.push({
-                id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
-                type: sub.type, credit: sub.credit,
-                score: String(cur), fullScore: '100', examName: `${sem}重修`, examType: '重修',
-                status: cur >= 60 ? '已通过' : '不及格', date: d.retake
-              })
-            }
-            if (cur < 60) {
-              recs.push({
-                id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
-                type: sub.type, credit: sub.credit,
-                score: '', fullScore: '100', examName: `${sem}重修`, examType: '重修',
-                status: '重修中', date: d.retake
-              })
-            }
+            // 仅一次重修机会：通过则记录成绩；仍未通过则直接标记「重修中」
+            // （下轮学期继续，时间线保持 首考→补考→重修 三轮，避免同一门课记录堆积）
+            const pass = Math.random() < 0.8
+            cur = pass ? randInt(60, 92) : randInt(45, 58)
+            recs.push({
+              id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
+              type: sub.type, credit: sub.credit,
+              score: pass ? String(cur) : '', fullScore: '100',
+              examName: `${sem}重修`, examType: '重修',
+              status: pass ? '已通过' : '重修中', date: d.retake
+            })
           }
         } else if (Math.random() < 0.02) {
           // 已及格但对成绩不满意 → 刷分重修（极少数）
@@ -1258,7 +1248,14 @@ export function generateDemoData(store, options = {}) {
   // 标记脏数据
   ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety', 'settings'].forEach(p => store.markDirty(p))
 
+  // 生成后立即自检：成绩时间线、宿舍满员/混宿、关联记录孤儿，防数据逻辑回归
+  const validation = validateDemoData(store)
+  if (validation.problems.length) {
+    console.warn('[示例数据自检] ' + validation.problems.length + ' 处异常：', validation.problems)
+  }
+
   return {
+    validation,
     students: students.length,
     tasks: store.tasks.length,
     talks: store.talks.length,
@@ -1277,5 +1274,79 @@ export function generateDemoData(store, options = {}) {
     org: store.org.length,
     party: store.party.length,
     safety: store.safety.length
+  }
+}
+
+
+/**
+ * 示例数据自检：generateDemoData 生成后立即运行，防止数据逻辑回归。
+ * 检查项：
+ *  1. 成绩时间线：同一学生同一科目考试轮次 ≤3（首考→补考→重修）；
+ *     已通过后不应再有后续记录（允许「刷分重修」一条后续）。
+ *  2. 宿舍：满员率、混宿宿舍数（一个宿舍内出现多个班级）。
+ *  3. 关联完整性：谈话/成绩等记录不能指向不存在的学生（孤儿）。
+ * @returns {{ problems: string[], stats: Object }}
+ */
+export function validateDemoData(store) {
+  const problems = []
+  const nameSet = new Set((store.students || []).map(s => s.name))
+
+  // 1) 成绩时间线
+  const byKey = new Map()
+  ;(store.scores || []).forEach(r => {
+    const k = `${r.studentId}|${r.subject}`
+    if (!byKey.has(k)) byKey.set(k, [])
+    byKey.get(k).push(r)
+  })
+  let multiExamSubjects = 0
+  byKey.forEach((list, k) => {
+    if (list.length > 3) {
+      problems.push(`成绩异常：${k} 共 ${list.length} 次考试（超过 首考/补考/重修 三轮）`)
+      return
+    }
+    if (list.length >= 2) multiExamSubjects++
+    for (let i = 0; i < list.length - 1; i++) {
+      const cur = list[i]
+      const next = list[i + 1]
+      if (cur.status === '已通过' && next) {
+        // 刷分重修：前一条必须是首考通过，后一条必须是重修 —— 合法，跳过误报
+        const isRetakeNext = next.examType === '重修'
+        if (!(isRetakeNext && cur.examType !== '补考')) {
+          problems.push(`成绩异常：${k} 已通过后仍有后续考试（${cur.examType}→${next.examType}）`)
+        }
+      }
+    }
+  })
+
+  // 2) 宿舍：满员率与混宿数
+  const dorms = store.dorm || []
+  const fullCount = dorms.filter(d => (d.members || '').split('、').filter(Boolean).length >= (d.capacity || 4)).length
+  const mixedCount = dorms.filter(d => {
+    const names = (d.members || '').split('、').filter(Boolean)
+    const classes = names.map(n => store.students.find(s => s.name === n)?.class).filter(Boolean)
+    return new Set(classes).size > 1
+  }).length
+  if (dorms.length && fullCount / dorms.length < 0.9) {
+    problems.push(`宿舍异常：满员率仅 ${Math.round(fullCount / dorms.length * 100)}%（应 ≥90%，否则示例数据过于零散）`)
+  }
+
+  // 3) 关联记录孤儿检查
+  const orphanOf = (coll, label) => {
+    const list = store[coll] || []
+    const orphans = list.filter(r => r.studentName && !nameSet.has(r.studentName))
+    if (orphans.length) problems.push(`${label}：${orphans.length} 条记录指向不存在的学生`)
+    return list.length
+  }
+
+  return {
+    problems,
+    stats: {
+      multiExamSubjects,
+      dormCount: dorms.length,
+      dormFullRate: dorms.length ? Math.round(fullCount / dorms.length * 100) : 0,
+      mixedDorms: mixedCount,
+      talks: orphanOf('talks', '谈话'),
+      scores: orphanOf('scores', '成绩')
+    }
   }
 }

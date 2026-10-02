@@ -291,7 +291,14 @@ async function generateDemo() {
       { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
     )
     const result = generateDemoData(store, { studentCount: 240 })
-    ElMessage.success(`已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩`)
+    const v = result.validation || {}
+    const stats = v.stats || {}
+    const base = `已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩`
+    if (v.problems && v.problems.length) {
+      ElMessage.warning(`${base}；自检发现 ${v.problems.length} 处异常，详见控制台`)
+    } else {
+      ElMessage.success(`${base} · 宿舍满员率 ${stats.dormFullRate ?? '-'}% · 混宿 ${stats.mixedDorms ?? 0} 间 · 多轮考试科目 ${stats.multiExamSubjects ?? 0} 门`)
+    }
   } catch (_) {}
 }
 
