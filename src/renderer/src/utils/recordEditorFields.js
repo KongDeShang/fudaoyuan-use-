@@ -33,7 +33,7 @@ const ZONGCE_GRADE = ['优秀', '良好', '合格', '不合格']
 
 // 学校荣誉 / 班干部 / 贫困帮扶 枚举：统一来自 constants/school.js
 import {
-  HONOR_TYPES, HONOR_LEVELS, ORG_POSITIONS, FINANCE_TYPES, POVERTY_BASIS, financeLevelOptions, financeStatusOptions
+  HONOR_TYPES, honorLevelOptions, ORG_POSITIONS, FINANCE_TYPES, POVERTY_BASIS, financeLevelOptions, financeStatusOptions
 } from './constants/school'
 import { TERM_OPTIONS } from './dates'
 
@@ -142,9 +142,10 @@ export const RECORD_EDITOR_FIELDS = {
     title: '荣誉奖励',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
+      sel('term', '学期', TERM_OPTIONS),
       input('title', '奖项名称'),
       sel('type', '类型', HONOR_TYPES),
-      sel('level', '级别', HONOR_LEVELS),
+      sel('level', '级别', (form) => honorLevelOptions(form.type)),
       input('issuer', '颁发单位'),
       area('notes', '备注')
     ]

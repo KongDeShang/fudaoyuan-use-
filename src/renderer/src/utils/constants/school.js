@@ -64,11 +64,23 @@ export const DEPT_SHORT = {
   '力学数理系': '力学'
 }
 
-/** 学校荣誉类型 */
-export const HONOR_TYPES = ['优秀团员', '优秀班干部', '三好学生', '最美大学生']
+/** 学校荣誉类型（荣誉 + 奖学金） */
+export const HONOR_TYPES = ['优秀团员', '优秀班干部', '三好学生', '最美大学生', '国家奖学金', '一等奖学金', '二等奖学金']
 
-/** 荣誉级别：院级 / 校级 */
-export const HONOR_LEVELS = ['院级', '校级']
+/** 荣誉级别：院级 / 校级（国家级仅用于国家奖学金） */
+export const HONOR_LEVELS = ['院级', '校级', '国家级']
+
+/**
+ * 荣誉级别的可选项按类型联动：
+ *  - 国家奖学金 → 国家级；
+ *  - 一等奖学金 / 二等奖学金 → 校级；
+ *  - 其余荣誉 → 院级 / 校级。
+ */
+export function honorLevelOptions(type) {
+  if (type === '国家奖学金') return ['国家级']
+  if (type === '一等奖学金' || type === '二等奖学金') return ['校级']
+  return ['院级', '校级']
+}
 
 /** 班干部职务 */
 export const ORG_POSITIONS = [
