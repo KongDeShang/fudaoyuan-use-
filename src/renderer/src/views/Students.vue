@@ -159,7 +159,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeStudent } from '../utils/normalize'
@@ -183,6 +183,7 @@ defineOptions({ name: 'Students' })
 
 const store = useAppStore()
 const route = useRoute()
+const router = useRouter()
 
 const searchQuery = ref('')
 const filterClass = ref('')
@@ -316,6 +317,22 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
     notes: s.notes || ''
   })
 })
+
+// 全局档案抽屉「编辑资料」按钮 → /students?edit=id：自动打开该学生的编辑表单，
+// 保存后走 useCrud.onAfterUpdate → 改名级联同步（syncStudentRename）。
+// 放在 useCrud 解构之后：openEdit 此时已就绪，immediate 首次同步触发不会踩 TDZ。
+watch(
+  () => route.query.edit,
+  (id) => {
+    if (id) {
+      const st = store.students.find(s => s.id === id)
+      if (st) openEdit(st)
+      // 消费掉 query，避免 keep-alive 激活或重复跳转时再次触发
+      router.replace({ query: { ...route.query, edit: undefined } })
+    }
+  },
+  { immediate: true }
+)
 
 const formFields = [
   { type: 'group', label: '基本信息' },

@@ -37,7 +37,10 @@ export const STUDENT_COLLECTIONS = [
   { key: 'leave', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
   { key: 'stay', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
   { key: 'scores', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
-  { key: 'zongce', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] }
+  { key: 'zongce', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
+  { key: 'compWorks', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
+  { key: 'dorm', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
+  { key: 'meeting', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] }
 ]
 
 /** 取记录上第一个有值的字段。 */
@@ -173,6 +176,30 @@ export function syncStudentRename(store, student, oldName) {
         (!id && oldName && String(name) === String(oldName))
       if (belongs && String(name) !== String(student.name)) {
         rec[c.nameKeys[0]] = student.name
+        updated++
+        dirty = true
+      }
+      // 宿舍记录特殊：成员是"、"分隔的姓名串，另有宿舍长与安全记录（细化到个人）
+      if (c.key === 'dorm' && (belongs || rec.members?.includes(oldName))) {
+        if (typeof rec.members === 'string' && rec.members.includes(oldName)) {
+          rec.members = rec.members.split('、').map(n => n === oldName ? student.name : n).join('、')
+          updated++
+          dirty = true
+        }
+        if (rec.leader === oldName) {
+          rec.leader = student.name
+          updated++
+          dirty = true
+        }
+        if (Array.isArray(rec.safety)) {
+          rec.safety.forEach(sr => {
+            if (sr.studentName === oldName) { sr.studentName = student.name; updated++; dirty = true }
+          })
+        }
+      }
+      // 主题班会的主持人姓名
+      if (c.key === 'meeting' && rec.host === oldName) {
+        rec.host = student.name
         updated++
         dirty = true
       }

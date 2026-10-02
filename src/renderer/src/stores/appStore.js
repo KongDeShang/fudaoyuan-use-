@@ -387,6 +387,7 @@ export const useAppStore = defineStore('app', () => {
     openGlobalProfile(studentId) {
       globalProfileId.value = studentId
     },
+
     /**
      * 毕业归档：把选定班级的学生档案从在校生移入往届毕业生（alumni），
      * 按届别标记（如 2026届）。关联数据（成绩/荣誉/宿舍等）按学生姓名
