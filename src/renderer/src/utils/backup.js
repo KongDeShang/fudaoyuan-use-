@@ -19,7 +19,7 @@ export const BACKUP_VERSION = '1.0.0'
 export const BACKUP_COLLECTIONS = [
   'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
   'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
-  'party', 'org', 'focus', 'psych', 'meeting', 'safety',
+  'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
   'tasks', 'talks', 'node',
   'graduate', 'policy', 'material', 'learning',
   'logs', 'conversations'

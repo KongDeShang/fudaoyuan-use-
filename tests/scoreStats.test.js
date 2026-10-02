@@ -33,8 +33,8 @@ describe('toNum', () => {
 describe('computeScoreStats', () => {
   it('字符串分数算出的是正常平均值（回归 1.87e+98）', () => {
     const list = [
-      { score: '93', fullScore: '100' },
-      { score: '87', fullScore: '100' }
+      { score: '93', fullScore: '100', subject: '高数' },
+      { score: '87', fullScore: '100', subject: '英语' }
     ]
     const stats = computeScoreStats(list)
 
@@ -58,7 +58,10 @@ describe('computeScoreStats', () => {
   })
 
   it('数字与字符串混存也算得对', () => {
-    const stats = computeScoreStats([{ score: 90, fullScore: 100 }, { score: '80', fullScore: '100' }])
+    const stats = computeScoreStats([
+      { score: 90, fullScore: 100, subject: '高数' },
+      { score: '80', fullScore: '100', subject: '英语' }
+    ])
     expect(stats.avg).toBe(85)
     expect(stats.count).toBe(2)
   })
@@ -68,17 +71,17 @@ describe('computeScoreStats', () => {
     expect(stats.passRate).toBe(100)
   })
 
-  it('及格率按 60% 划、优秀率按 85% 划', () => {
+  it('及格率按 60% 划（优秀率字段已按产品要求移除）', () => {
     const stats = computeScoreStats([
-      { score: '50', fullScore: '100' }, // 不及格
-      { score: '60', fullScore: '100' }, // 及格
-      { score: '85', fullScore: '100' }, // 优秀
-      { score: '100', fullScore: '100' } // 优秀
+      { score: '50', fullScore: '100', subject: '高数' }, // 不及格
+      { score: '60', fullScore: '100', subject: '英语' }, // 及格
+      { score: '85', fullScore: '100', subject: '思政' }, // 高分
+      { score: '100', fullScore: '100', subject: '体育' } // 高分
     ])
     expect(stats.passRate).toBe(75)
-    expect(stats.excellentRate).toBe(50)
+    expect(stats.excellentRate).toBeUndefined()
     expect(stats.failingCount).toBe(1)
-    expect(stats.failingSubjects).toBe('未知')
+    expect(stats.failingSubjects).toBe('高数')
   })
 
   it('分数解析不了的记录不参与平均分', () => {
