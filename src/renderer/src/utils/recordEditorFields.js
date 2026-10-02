@@ -33,7 +33,7 @@ const ZONGCE_GRADE = ['优秀', '良好', '合格', '不合格']
 
 // 学校荣誉 / 班干部 / 贫困帮扶 枚举：统一来自 constants/school.js
 import {
-  HONOR_TYPES, HONOR_LEVELS, ORG_POSITIONS, FINANCE_TYPES, FINANCE_STATUS, POVERTY_BASIS, financeLevelOptions
+  HONOR_TYPES, HONOR_LEVELS, ORG_POSITIONS, FINANCE_TYPES, POVERTY_BASIS, financeLevelOptions, financeStatusOptions
 } from './constants/school'
 
 function sel(key, label, options, extra = {}) {
@@ -157,7 +157,7 @@ export const RECORD_EDITOR_FIELDS = {
       sel('basis', '认定依据', POVERTY_BASIS),
       num('amount', '金额'),
       area('reason', '原因'),
-      sel('status', '状态', FINANCE_STATUS),
+      sel('status', '状态', (form) => financeStatusOptions(form.type)),
       area('notes', '备注')
     ]
   },

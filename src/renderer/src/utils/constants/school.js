@@ -109,8 +109,18 @@ export const SCHOLARSHIP_LEVELS = ['国家励志助学金', 'A类助学金', 'B�
 /** 非认定/助学金的兜底档位 */
 export const FINANCE_FALLBACK_LEVELS = ['特别困难', '困难', '一般困难']
 
-/** 资助状态 */
-export const FINANCE_STATUS = ['待审批', '已认定', '已发放']
+/** 资助状态（旧：全局固定三项） */
+export const FINANCE_STATUS = ['待认定', '已认定', '未认定']
+
+/**
+ * 按记录类型返回状态下拉的可选项：
+ *  - 贫困认定 → 待认定 / 已认定 / 未认定；
+ *  - 其余（助学金、困难补助、勤工俭学、学费减免、贷款）→ 待发放 / 已发放 / 未发放。
+ */
+export function financeStatusOptions(type) {
+  if (type === '贫困认定') return ['待认定', '已认定', '未认定']
+  return ['待发放', '已发放', '未发放']
+}
 
 /**
  * 按记录类型返回 level 下拉的可选项：

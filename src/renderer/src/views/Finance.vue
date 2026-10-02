@@ -72,7 +72,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
-import { FINANCE_TYPES, FINANCE_STATUS, POVERTY_LEVEL_LABELS, POVERTY_BASIS, financeLevelOptions } from '../utils/constants/school'
+import { FINANCE_TYPES, POVERTY_LEVEL_LABELS, POVERTY_BASIS, financeLevelOptions, financeStatusOptions } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -105,7 +105,7 @@ const formFields = [
   { key: 'amount', label: '金额', type: 'number' },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2 },
-  { key: 'status', label: '状态', type: 'select', options: FINANCE_STATUS },
+  { key: 'status', label: '状态', type: 'select', options: (form) => financeStatusOptions(form.type) },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
