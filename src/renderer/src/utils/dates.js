@@ -177,3 +177,33 @@ export function uid(prefix = '') {
   const rand = Math.random().toString(36).slice(2, 6)
   return prefix ? `${prefix}_${ts}${rand}` : `${ts}${rand}`
 }
+
+/**
+ * 学期划分（按日期自动推断，覆盖 2024 秋 ~ 2027 春）。
+ * 各学期以校历大致区间定义（秋季 8 月底/9 月初开学、春季 2 月中下旬开学）。
+ * 按学年：第一学期（秋季学期）/ 第二学期（春季学期）。
+ */
+export const TERM_RULES = [
+  { term: '2024-2025学年第一学期', start: '2024-08-26', end: '2025-02-15' },
+  { term: '2024-2025学年第二学期', start: '2025-02-16', end: '2025-08-24' },
+  { term: '2025-2026学年第一学期', start: '2025-08-25', end: '2026-02-22' },
+  { term: '2025-2026学年第二学期', start: '2026-02-23', end: '2026-08-30' },
+  { term: '2026-2027学年第一学期', start: '2026-08-31', end: '2027-02-14' },
+  { term: '2026-2027学年第二学期', start: '2027-02-15', end: '2027-08-29' }
+]
+
+export const TERM_OPTIONS = TERM_RULES.map(r => r.term)
+
+/**
+ * 根据日期推断所属学期（YYYY-MM-DD → 「2025-2026学年第一学期」）。
+ * @param {string} dateStr
+ * @returns {string} 未匹配返回 ''
+ */
+export function termOfDate(dateStr) {
+  if (!dateStr) return ''
+  const d = String(dateStr).slice(0, 10)
+  for (const r of TERM_RULES) {
+    if (d >= r.start && d <= r.end) return r.term
+  }
+  return ''
+}

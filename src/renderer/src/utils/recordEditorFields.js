@@ -35,6 +35,7 @@ const ZONGCE_GRADE = ['优秀', '良好', '合格', '不合格']
 import {
   HONOR_TYPES, HONOR_LEVELS, ORG_POSITIONS, FINANCE_TYPES, POVERTY_BASIS, financeLevelOptions, financeStatusOptions
 } from './constants/school'
+import { TERM_OPTIONS } from './dates'
 
 function sel(key, label, options, extra = {}) {
   return { key, label, type: 'select', options, ...extra }
@@ -152,6 +153,7 @@ export const RECORD_EDITOR_FIELDS = {
     title: '资助帮扶',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
+      sel('term', '学期', TERM_OPTIONS),
       sel('type', '资助类型', FINANCE_TYPES),
       sel('level', '等级', (form) => financeLevelOptions(form.type)),
       sel('basis', '认定依据', POVERTY_BASIS),

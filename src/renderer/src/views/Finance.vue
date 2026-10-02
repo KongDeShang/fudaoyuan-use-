@@ -3,6 +3,9 @@
     <div class="page-header">
       <h2 class="page-title">家庭困难</h2>
       <div class="header-actions">
+        <el-select v-model="filterTerm" placeholder="学期" clearable size="small" style="width: 200px">
+          <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
+        </el-select>
         <el-radio-group v-model="viewMode" size="small">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
@@ -50,7 +53,10 @@
             </div>
             <div v-if="record.amount" class="finance-item__amount">¥{{ record.amount.toLocaleString() }}</div>
             <StatusBadge :label="record.status || '已认定'" :variant="record.status === '已认定' ? 'success' : 'info'" />
-            <div class="finance-item__date">{{ record.date }}</div>
+            <div class="finance-item__date">
+              {{ record.date }}
+              <span v-if="termOf(record)" class="finance-item__term">{{ termOf(record) }}</span>
+            </div>
             <div class="finance-item__actions">
               <el-button link size="small" @click="openEdit(record)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
@@ -70,7 +76,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { today } from '../utils/dates'
+import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { FINANCE_TYPES, POVERTY_LEVEL_LABELS, POVERTY_BASIS, financeLevelOptions, financeStatusOptions } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -82,8 +88,28 @@ const store = useAppStore()
 
 const viewMode = ref('class')
 const drillIn = ref('') // 当前进入的组 key（班级名 或 等级组合键）
+const filterTerm = ref('') // 学期筛选
 
 function classOf(name) { return store.studentByName(name)?.class || '' }
+
+// 记录所属学期：优先用记录自带 term，否则按日期自动推断
+function termOf(record) {
+  return record.term || termOfDate(record.date)
+}
+const termOptions = computed(() => {
+  const set = new Set()
+  for (const r of store.finance) {
+    const t = termOf(r)
+    if (t) set.add(t)
+  }
+  return [...set].sort((a, b) => a.localeCompare(b))
+})
+// 按学期过滤后的记录（分组与详情都基于它）
+const scopedFinance = computed(() => {
+  let list = store.finance
+  if (filterTerm.value) list = list.filter(r => termOf(r) === filterTerm.value)
+  return list
+})
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'finance',
@@ -92,7 +118,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   messages: { added: '记录已添加', updated: '记录已更新' },
   confirmText: () => '确定删除此记录吗？',
   defaults: () => ({
-    studentName: '', type: '贫困认定', level: '', basis: '', amount: 0, date: today(), reason: '', status: '已认定', notes: ''
+    studentName: '', type: '贫困认定', level: '', basis: '', amount: 0, date: today(), term: '', reason: '', status: '已认定', notes: ''
   })
 })
 
@@ -104,6 +130,7 @@ const formFields = [
   { key: 'basis', label: '认定依据', type: 'select', options: POVERTY_BASIS },
   { key: 'amount', label: '金额', type: 'number' },
   { key: 'date', label: '日期', type: 'date' },
+  { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2 },
   { key: 'status', label: '状态', type: 'select', options: (form) => financeStatusOptions(form.type) },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
@@ -120,7 +147,7 @@ function levelLabel(record) {
 // ===== 按班级分组 =====
 const classGroups = computed(() => {
   const map = {}
-  for (const r of store.finance) {
+  for (const r of scopedFinance.value) {
     const c = classOf(r.studentName) || '未分班'
     map[c] = (map[c] || 0) + 1
   }
@@ -132,7 +159,7 @@ const classGroups = computed(() => {
 // ===== 按评定等级分组 =====
 const levelGroups = computed(() => {
   const map = {}
-  for (const r of store.finance) {
+  for (const r of scopedFinance.value) {
     const key = `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
     map[key] = (map[key] || 0) + 1
   }
@@ -145,7 +172,7 @@ const groups = computed(() => viewMode.value === 'class' ? classGroups.value : l
 
 const activeRecords = computed(() => {
   if (!drillIn.value) return []
-  return store.finance.filter(r => {
+  return scopedFinance.value.filter(r => {
     const key = viewMode.value === 'class'
       ? classOf(r.studentName) || '未分班'
       : `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
@@ -208,5 +235,6 @@ const drillTitle = computed(() => {
 .finance-item__basis { color: var(--text-mute); font-size: 12px; }
 .finance-item__amount { font-size: 14px; font-weight: 700; color: var(--accent); }
 .finance-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
+.finance-item__term { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .finance-item__actions { display: flex; gap: 4px; }
 </style>
