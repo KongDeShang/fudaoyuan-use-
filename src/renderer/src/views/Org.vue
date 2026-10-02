@@ -70,7 +70,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
@@ -110,6 +110,8 @@ const formFields = [
 // 双视图：按班级 / 按同一职务
 const viewMode = ref('class')
 const drillIn = ref('')
+// 切换视图时清空钻取与班级筛选，保证两视图数据同步
+watch(viewMode, () => { drillIn.value = ''; filterClass.value = '' })
 const scopedRecords = computed(() => {
   let list = [...store.org]
   if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
