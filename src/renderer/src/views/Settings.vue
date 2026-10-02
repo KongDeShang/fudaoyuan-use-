@@ -5,10 +5,8 @@
       <p class="page-sub">身份信息、学期锚点、毕业归档与数据管理</p>
     </div>
 
-    <el-row :gutter="16">
-      <!-- ===== 左列：身份信息 + 学期与摸排 ===== -->
-      <el-col :span="12">
-        <!-- 身份信息 -->
+    <div class="settings-stack">
+      <!-- 身份信息 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
@@ -95,10 +93,7 @@
             </el-form-item>
           </el-form>
         </el-card>
-      </el-col>
 
-      <!-- ===== 右列：模式 / 毕业归档 / 数据管理 / 应用信息 ===== -->
-      <el-col :span="12">
         <!-- 显示模式 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -189,8 +184,7 @@
             <div class="info-row"><span class="info-label">数据存储</span><span class="info-value">IndexedDB（localStorage 兜底）</span></div>
           </div>
         </el-card>
-      </el-col>
-    </el-row>
+      </div>
   </div>
 </template>
 
@@ -382,7 +376,8 @@ function downloadTemplate() {
 </script>
 
 <style scoped>
-.settings-view { max-width: 1280px; margin: 0 auto; }
+.settings-view { max-width: 920px; margin: 0 auto; }
+.settings-stack { display: flex; flex-direction: column; }
 
 .page-header { margin-bottom: 20px; }
 .page-title { font-size: 22px; font-weight: 700; margin: 0 0 4px; color: var(--text-1); }
@@ -434,7 +429,7 @@ function downloadTemplate() {
 .settings-form :deep(.el-form-item__label) { font-size: 13px; color: var(--text-2); font-weight: 500; }
 .form-tip { font-size: 12px; color: var(--text-3); margin-top: 6px; line-height: 1.6; }
 
-.save-btn { width: 100%; margin-top: 2px; }
+.save-btn { min-width: 220px; margin-top: 2px; }
 
 /* ===== 摸排周期 ===== */
 .psych-options :deep(.el-radio-button__inner) { padding: 9px 14px; }
@@ -475,7 +470,7 @@ function downloadTemplate() {
 .data-actions--grid :deep(.el-button) { margin: 0; width: 100%; }
 .data-info { font-size: 12.5px; color: var(--text-3); line-height: 1.6; }
 
-.data-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 12px; }
+.data-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
 .data-stat-item {
   display: flex; justify-content: space-between; align-items: center;
   padding: 8px 10px; background: var(--card-2, #fafafa);
