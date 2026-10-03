@@ -379,8 +379,8 @@ function downloadTemplate() {
 .settings-view { max-width: 920px; margin: 0 auto; }
 .settings-stack { display: flex; flex-direction: column; }
 
-.page-header { margin-bottom: 20px; }
-.page-title { font-size: 22px; font-weight: 700; margin: 0 0 4px; color: var(--text-1); }
+/* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
+   这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
 
 .settings-card {
@@ -397,7 +397,7 @@ function downloadTemplate() {
 .settings-card :deep(.el-card__body) { padding: 16px 18px 20px; }
 
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.card-title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+/* .card-title 同样由全局提供（本页此前把字重写成了 700，与全局的 600 不一致）。 */
 .card-badge {
   font-size: 11px; color: var(--accent-ink, #4c6fff);
   background: var(--accent-soft, rgba(107,138,255,.1));

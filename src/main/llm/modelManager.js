@@ -232,11 +232,25 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha })
   }
 
   const isRange = res.statusCode === 206
-  const total =
-    start +
-    (isRange
-      ? parseInt(String(res.headers['content-range'] || '').split('/')[1] || res.headers['content-length'] || 0, 10)
-      : parseInt(res.headers['content-length'] || 0, 10))
+  /**
+   * 文件总长的口径。
+   *
+   * `content-range` 形如 `bytes 1000-1999/5000`，斜杠后面那个数**已经是整个
+   * 文件的长度**（含续传前已落盘的部分）。所以续传时只能直接取它，
+   * 不能再加 `start` —— 原先写的是 `start + 全长`，于是 total 永远大于实际
+   * 总量：470MB 下到 100MB 断了再续，总长变成 100MB+470MB，进度条最多爬到
+   * (470/(100+470))≈82% 就再也不动，用户以为卡死（而文件其实是好的）。
+   *
+   * 取不到 content-range 时（例如服务端对 206 没带这个头）退回 `start + content-length`：
+   * 206 的 content-length 是**剩余**字节数，加 start 才对；200 的 content-length
+   * 就是全长，不加 start（这一支与改动前完全一致，不在本次修复范围内）。
+   */
+  const rangeTotal = isRange
+    ? parseInt(String(res.headers['content-range'] || '').split('/')[1] || 0, 10)
+    : 0
+  const total = rangeTotal > 0
+    ? rangeTotal
+    : parseInt(res.headers['content-length'] || 0, 10) + (isRange ? start : 0)
 
   return new Promise((resolve, reject) => {
     const out = fs.createWriteStream(partFile, { flags: 'a' })

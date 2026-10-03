@@ -211,14 +211,26 @@ async function generate(prompt, onChunk, signal) {
   }
 }
 
-/** 取消当前生成 */
+/**
+ * 取消当前生成。
+ * @returns {boolean} 是否**确实中止了一次进行中的生成**
+ *
+ * 返回值必须可信：界面拿它决定报不报"已取消"。
+ * 原先只要 `activeController` 非空就返回 true，而它只在 cancel() 里被清空 ——
+ * 一次生成正常跑完之后它仍然挂着，于是用户再点一下"停止"（或者点的是上一次
+ * 请求的按钮）会得到一个 abort 在已结束信号上的空操作，却照样回报"已取消"。
+ * 现在生成结束即撤下 controller（见 llm:generate），这里再按 `signal.aborted`
+ * 兜一层：信号已经中止过，就说明这一轮早已结束，不算取消。
+ */
 function cancel() {
-  if (activeController) {
-    try { activeController.abort() } catch { /* 忽略 */ }
+  const controller = activeController
+  if (!controller || controller.signal.aborted) {
     activeController = null
-    return true
+    return false
   }
-  return false
+  try { controller.abort() } catch { /* 忽略：abort 本身失败也不该抛给 IPC */ }
+  activeController = null
+  return true
 }
 
 /**
@@ -352,7 +364,14 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
         event.sender.send('llm:progress', { text: chunk, requestId })
       }
     }
-    const r = await generate(prompt, send, controller.signal)
+    let r
+    try {
+      r = await generate(prompt, send, controller.signal)
+    } finally {
+      // 生成一结束（正常跑完／报错／被取消）就把 controller 撤下来。
+      // 留着它，之后任何一次 cancel() 都会命中一个已经结束的生成并谎报"已取消"。
+      if (activeController === controller) activeController = null
+    }
     if (!event.sender.isDestroyed()) {
       event.sender.send('llm:done', { ...r, requestId })
     }

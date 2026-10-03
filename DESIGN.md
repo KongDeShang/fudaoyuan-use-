@@ -151,13 +151,13 @@ motion:
 components:
   # --- 按钮 ---
   button-primary:
-    backgroundColor: "{colors.coral-accent}"
+    backgroundColor: "{colors.pure-accent}"
     textColor: "#ffffff"
     typography: "{typography.button}"
     rounded: "{rounded.sm}"
     padding: "8px 16px"
-    hover: "{colors.coral-accent-hover}"
-    active: "{colors.coral-accent-active}"
+    hover: "{colors.pure-accent-hover}"
+    active: "{colors.pure-accent-active}"
 
   button-secondary:
     backgroundColor: "transparent"
@@ -230,7 +230,7 @@ components:
     typography: "{typography.body}"
     rounded: "{rounded.sm}"
     padding: "8px 12px"
-    focus-border: "{colors.coral-accent}"
+    focus-border: "{colors.pure-accent}"
 
   # --- 侧边栏 ---
   sidebar:
@@ -241,7 +241,7 @@ components:
     item-height: "40px"
     item-rounded: "{rounded.sm}"
     item-hover: "{colors.card-2}"
-    active-indicator: "3px solid {colors.coral-accent}"
+    active-indicator: "3px solid {colors.pure-accent}"
 
   # --- 列表项 ---
   list-item:
@@ -292,7 +292,7 @@ components:
 
   # --- 聊天气泡 ---
   chat-bubble:
-    user-bg: "{colors.coral-accent}"
+    user-bg: "{colors.pure-accent}"
     user-color: "#ffffff"
     assistant-bg: "{colors.card-2}"
     assistant-color: "{colors.text-1}"
@@ -304,20 +304,20 @@ components:
   # --- 日历 ---
   calendar:
     cell-minHeight: "60px"
-    cell-hover: "{colors.coral-accent-soft}"
-    today-bg: "{colors.coral-accent-soft}"
+    cell-hover: "{colors.pure-accent-soft}"
+    today-bg: "{colors.pure-accent-soft}"
     event-fontSize: "10px"
-    event-bg: "{colors.coral-accent-soft}"
-    event-color: "{colors.coral-accent}"
+    event-bg: "{colors.pure-accent-soft}"
+    event-color: "{colors.pure-accent}"
 
   # --- 流水线进度 ---
   pipeline:
     dot-size: "14px"
     dot-border: "2px solid {colors.line}"
-    dot-active-bg: "{colors.coral-accent}"
-    dot-active-border: "{colors.coral-accent}"
+    dot-active-bg: "{colors.pure-accent}"
+    dot-active-border: "{colors.pure-accent}"
     line-color: "{colors.line}"
-    line-active-color: "{colors.coral-accent}"
+    line-active-color: "{colors.pure-accent}"
     label-fontSize: "12px"
 
 # ============================================================
@@ -344,7 +344,7 @@ layout:
 # 无障碍规范
 # ============================================================
 accessibility:
-  focus-ring: "2px solid {colors.coral-accent}"
+  focus-ring: "2px solid {colors.pure-accent}"
   focus-offset: "2px"
   min-touch-target: "44px"
   min-contrast-ratio: 4.5

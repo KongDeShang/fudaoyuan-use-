@@ -64,10 +64,10 @@ export default [
     }
   },
 
-  {
-    files: ['scripts/**/*.mjs', 'vite.config.mjs', 'eslint.config.mjs'],
-    languageOptions: { sourceType: 'module' }
-  },
+  // 这里原先还有一块 `files: ['scripts/**/*.mjs', 'vite.config.mjs', 'eslint.config.mjs']`
+  // 的配置。`scripts/` 目录根本不存在，而 vite.config.mjs / eslint.config.mjs
+  // 已经落在上面那条 `**/*.{js,mjs,cjs,vue}` 里（同样 sourceType: 'module'），
+  // 整块没有任何作用 —— 留着只会让人以为真有 scripts/ 这层。
 
   {
     files: ['src/renderer/src/views/**/*.vue'],

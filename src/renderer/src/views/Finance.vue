@@ -247,12 +247,8 @@ const timelineTitle = computed(() => {
 <style scoped>
 .finance-view { max-width: 1200px; margin: 0 auto; }
 
-.page-header {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 16px; flex-wrap: wrap; gap: 12px;
-}
-.page-title { font-size: 20px; font-weight: 700; color: var(--text-1); margin: 0; }
-.header-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
+   这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 
 /* 分组卡片 */
 .finance-groups {

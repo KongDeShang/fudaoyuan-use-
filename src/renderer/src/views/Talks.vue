@@ -371,11 +371,8 @@ async function confirmDelete(talk) {
 <style scoped>
 .talks-view { max-width: 1200px; margin: 0 auto; }
 
-.page-header {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 16px; flex-wrap: wrap; gap: 12px;
-}
-
+/* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
+   这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .talk-stats {
   display: flex; gap: 24px; margin-bottom: 16px;
   padding: 12px 20px; background: var(--card, #fff);

@@ -85,23 +85,38 @@ export function formatDate(date, format = 'date') {
 }
 
 /**
- * 相对时间
+ * 相对时间（"3小时前" / "2天后"）。
+ *
+ * 两个都必须处理的边界：
+ *
+ *  1. **未来时间**。原来只按 `now - date` 算，未来的时间差是负数，一路落进
+ *     第一个分支 `seconds < 60` —— 明天到期的任务、下周的班会都显示「刚刚」。
+ *     现在取绝对值，并按方向加「前/后」。
+ *  2. **解析不了或没有值的日期**。`new Date('随便什么').getTime()` 是 NaN，
+ *     逐级比较全部为 false，最后返回 `NaN年前` 直接印在界面上。而 `null`
+ *     更阴：`new Date(null)` 是 **1970-01-01**，不是无效日期 —— 会算出
+ *     「56年前」这种看着很正经的错答案。与 formatDate 一致，都返回 '—'。
  */
 export function relativeTime(date) {
-  const now = Date.now()
-  const diff = now - new Date(date).getTime()
-  const seconds = Math.floor(diff / 1000)
+  if (!date) return '—'
+  const time = new Date(date).getTime()
+  if (!Number.isFinite(time)) return '—'
+
+  const diff = Date.now() - time
+  const future = diff < 0
+  const seconds = Math.floor(Math.abs(diff) / 1000)
   const minutes = Math.floor(seconds / 60)
   const hours = Math.floor(minutes / 60)
   const days = Math.floor(hours / 24)
 
+  const suffix = future ? '后' : '前'
   if (seconds < 60) return '刚刚'
-  if (minutes < 60) return `${minutes}分钟前`
-  if (hours < 24) return `${hours}小时前`
-  if (days < 7) return `${days}天前`
-  if (days < 30) return `${Math.floor(days / 7)}周前`
-  if (days < 365) return `${Math.floor(days / 30)}个月前`
-  return `${Math.floor(days / 365)}年前`
+  if (minutes < 60) return `${minutes}分钟${suffix}`
+  if (hours < 24) return `${hours}小时${suffix}`
+  if (days < 7) return `${days}天${suffix}`
+  if (days < 30) return `${Math.floor(days / 7)}周${suffix}`
+  if (days < 365) return `${Math.floor(days / 30)}个月${suffix}`
+  return `${Math.floor(days / 365)}年${suffix}`
 }
 
 /**

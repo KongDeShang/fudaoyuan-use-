@@ -604,7 +604,7 @@ async function batchDelete() {
 
 /* 日程列表 */
 .card-title-row { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
-.card-title { font-size: 15px; font-weight: 600; color: var(--text-1); }
+/* .card-title 由全局提供；.card-title-row / .card-title__hint 是本页自己的布局，留着。 */
 .card-title__hint { font-size: 12px; color: var(--text-3); }
 .schedule-list { display: flex; flex-direction: column; gap: 10px; }
 .schedule-item { display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; border-radius: 12px; background: var(--card, #fff); border: 1px solid var(--line-soft, #f0efec); border-left: 3px solid var(--accent); transition: box-shadow var(--dur-fast); }

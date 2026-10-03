@@ -84,10 +84,11 @@ for (const [ch, pinyin] of Object.entries(SURNAME_MAP)) {
   SURNAME_INITIAL[ch] = pinyin[0]
 }
 
-const FALLBACK_INITIALS = 'bpmfdtnlgkhjqxzhshrzcsyw'
-
 /**
  * 获取汉字拼音首字母（简易版）
+ *
+ * 只认 SURNAME_MAP 里那约 400 个字，其余汉字**不给它编一个声母**。
+ * 见下面未收录分支的说明 —— 搜错比搜不到更糟。
  */
 function getInitial(char) {
   if (/[a-zA-Z]/.test(char)) return char.toLowerCase()
@@ -95,11 +96,15 @@ function getInitial(char) {
   const mapped = SURNAME_INITIAL[char]
   if (mapped) return mapped
 
-  // 未收录汉字：按 Unicode 顺序粗略分配声母
-  const code = char.charCodeAt(0)
-  if (code >= 0x4e00 && code <= 0x9fff) {
-    return FALLBACK_INITIALS[(code - 0x4e00) % FALLBACK_INITIALS.length]
-  }
+  // 未收录的汉字原样返回，不猜声母。
+  //
+  // 这里以前是 `FALLBACK_INITIALS[(code - 0x4e00) % 26]`：按 Unicode 码位对 26
+  // 取模，等于给每个生僻字**随机分配一个字母**。后果是搜 "x" 会命中一个名字里
+  // 带生僻字、实际跟 x 毫无关系的学生 —— 而且这个假匹配还是稳定复现的，看起来
+  // 特别像真结果。宁可搜不到（用户改用名字直接搜），也不能搜出一个错的人。
+  //
+  // 原样返回该字后，它只可能通过 pinyinMatch 里那条"直接包含"命中，
+  // 拼音首字母这条路上它不贡献任何字母。
   return char.toLowerCase()
 }
 

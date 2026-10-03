@@ -110,16 +110,25 @@
               :class="{ 'cap--reserved': !ACTIVE_CAPS.has(c) }"
             >{{ capLabel(c) }}</span>
           </div>
-          <!-- 下载中：整卡宽进度区 -->
+          <!-- 下载中：整卡宽进度区。失败态留在这里并给出重试入口，
+               否则用户看到的只是一个不动的进度条 + 一排点不动的按钮。 -->
           <div v-if="downloadState && downloadState.id === t.id" class="tier-dl">
-            <div class="tier-dl__row">
-              <el-progress :percentage="downloadState.pct" :stroke-width="10" :show-text="false" style="flex:1" />
-              <span class="tier-dl__pct">{{ downloadState.pct }}%</span>
-            </div>
-            <div class="tier-dl__meta">
-              {{ formatSize(downloadState.received) }} / {{ formatSize(downloadState.total) }}
-              <span v-if="downloadState.error" class="tier-dl__err">{{ downloadState.error }}</span>
-            </div>
+            <template v-if="downloadState.error">
+              <div class="tier-dl__fail">
+                <span class="tier-dl__err">下载失败：{{ downloadState.error }}</span>
+                <el-button size="small" type="primary" plain @click="retryDownload">重试</el-button>
+                <el-button size="small" @click="dismissDownload">关闭</el-button>
+              </div>
+            </template>
+            <template v-else>
+              <div class="tier-dl__row">
+                <el-progress :percentage="downloadState.pct" :stroke-width="10" :show-text="false" style="flex:1" />
+                <span class="tier-dl__pct">{{ downloadState.pct }}%</span>
+              </div>
+              <div class="tier-dl__meta">
+                {{ formatSize(downloadState.received) }} / {{ formatSize(downloadState.total) }}
+              </div>
+            </template>
           </div>
           <div class="tier-actions">
             <template v-if="t.installed">
@@ -139,7 +148,7 @@
                 size="small"
                 type="danger"
                 plain
-                :disabled="!!downloadState"
+                :disabled="downloading"
                 @click="removeModel(t)"
               >删除</el-button>
               <span v-else class="tier-readonly">
@@ -160,7 +169,7 @@
                 size="small"
                 type="primary"
                 plain
-                :disabled="!!downloadState"
+                :disabled="downloading"
                 @click="startDownload(t)"
               >下载</el-button>
               <span v-else class="tier-pending">暂无下载源</span>
@@ -297,6 +306,12 @@ const modelsDir = ref('')
 const currentTierId = ref(null)
 const switching = ref('')
 const downloadState = ref(null)
+/**
+ * 是否**正在下载**。
+ * downloadState 非空也可能是"上次失败、等着用户重试"，那种状态不能把
+ * 按钮全锁死（`!!downloadState` 就是 A10 那个"整页永久禁用"的成因）。
+ */
+const downloading = computed(() => !!downloadState.value && !downloadState.value.error)
 let unsubProgress = () => {}
 
 const CAP_LABELS = { narrate: '叙述', diagnose: '诊断', summarize: '摘要', reason: '推演' }
@@ -384,23 +399,63 @@ async function switchTo(id) {
   }
 }
 
-/** 下载云端模型（进度由 models:progress 事件推送） */
-function startDownload(t) {
+/**
+ * 下载云端模型（进度由 models:progress 事件推送）。
+ *
+ * 失败路径必须走完，三件事缺一不可：
+ *   · 下载走 IPC，主进程抛错／通道消失时 promise 是 **reject** 的。原先只有
+ *     `.then`，于是 reject 之后 `downloadState` 永远停在那里 —— 进度条不动，
+ *     而下载/删除按钮当时都绑在 `:disabled="!!downloadState"` 上，
+ *     **整页操作被永久锁死**，
+ *     连重试都没有入口（只能重启应用）。
+ *   · 失败要留下来让人看见原因，所以失败态**不清空** downloadState，而是带上 error；
+ *     "是否正在下载"由 downloading 单独判断，按钮不再被失败态锁住。
+ *   · 成功与失败都刷新一次列表，让"已安装/可删除"跟着变。
+ */
+async function startDownload(t) {
+  const label = t.displayName || t.name
   downloadState.value = { id: t.id, pct: 0, received: 0, total: t.sizeBytes || 0, error: '' }
-  modelsDownload(t.id).then(async (r) => {
+  try {
+    const r = await modelsDownload(t.id)
     if (r && r.ok) {
       const verified = r.sha256 ? '《SHA-256 校验通过》' : '（清单未提供校验值，未校验）'
-      ElMessage.success(`${t.displayName || t.name} 下载完成`)
-      log('配置', `下载本地模型完成：${t.displayName || t.name} ${verified}`)
+      ElMessage.success(`${label} 下载完成`)
+      log('配置', `下载本地模型完成：${label} ${verified}`)
+      downloadState.value = null
     } else {
       const err = (r && r.error) || '下载失败'
       downloadState.value = { ...downloadState.value, error: err }
-      log('配置', `下载本地模型失败：${t.displayName || t.name} —— ${err}`)
+      log('配置', `下载本地模型失败：${label} —— ${err}`)
     }
+  } catch (err) {
+    const msg = (err && err.message) || String(err || '未知原因')
+    downloadState.value = { ...downloadState.value, error: msg }
+    log('配置', `下载本地模型异常：${label} —— ${msg}`)
+  } finally {
     await refresh()
     await listTiers()
+  }
+}
+
+/**
+ * 失败后重试。
+ * 按 id 到当前 tiers 里找回档位对象 —— refresh() 刚把数组换过一批新对象，
+ * 不能拿闭包里那个旧的引用。
+ */
+function retryDownload() {
+  const id = downloadState.value && downloadState.value.id
+  const t = tiers.value.find(x => x.id === id)
+  if (!t) {
+    // 档位已经不在列表里（清单变了），只清掉失败态，别留个点了没反应的按钮
     downloadState.value = null
-  })
+    return
+  }
+  startDownload(t)
+}
+
+/** 关掉失败提示，回到可操作状态 */
+function dismissDownload() {
+  downloadState.value = null
 }
 
 /**
@@ -591,7 +646,10 @@ onMounted(async () => {
   await refresh()
   await listTiers()
   unsubProgress = onModelsProgress((p) => {
-    if (!p || !downloadState.value || p.id !== downloadState.value.id) return
+    // 失败态不再接进度：主进程那条下载可能还在收尾，迟到的进度事件会把
+    // 「下载失败」的提示顶掉，让用户以为又正常了
+    if (!p || !downloadState.value || downloadState.value.error) return
+    if (p.id !== downloadState.value.id) return
     downloadState.value = { ...downloadState.value, pct: p.pct || 0, received: p.received || 0, total: p.total || downloadState.value.total }
   })
   // 刻意**不**在进页面时自动加载模型：这一页的存在意义是管理模型，
@@ -665,6 +723,9 @@ onBeforeUnmount(() => unsubProgress())
 .tier-dl__pct { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tier-dl__meta { font-size: var(--fs-2xs); color: var(--text-3); }
 .tier-dl__err { color: var(--danger-ink); margin-left: var(--sp-2); }
+/* 失败行：原因 + 重试/关闭，换行时不挤在一起 */
+.tier-dl__fail { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-2xs); }
+.tier-dl__fail .tier-dl__err { margin-left: 0; line-height: 1.6; }
 .tier-actions { display: flex; align-items: center; gap: var(--sp-2); margin-top: auto; flex-wrap: wrap; }
 .tier-current-tip, .tier-readonly, .tier-pending { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); }
 .tier-readonly__help { cursor: help; color: var(--text-mute); }
