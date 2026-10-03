@@ -51,7 +51,7 @@ import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
 import {
   extractQueryFilters, hasAnyFilter, describeFilters,
-  studentLookup, applyRowFilters, rowMatches, classTokens
+  studentLookup, applyRowFilters, rowMatches, classTokens, inRange
 } from './queryFilters'
 import { parseShape } from './queryShape'
 // 输出形态（排名/分组/趋势/对比）的能力表与渲染全在 answerShape.js ——
@@ -191,6 +191,8 @@ export const FILTER_SPECS = {
   // ── 口径本来就是本月的两个 ──
   attendance: { dims: ['class', 'gender'], nameField: 'studentName', scoped: 'month' },
   summary: { dims: [], scoped: 'month' },
+  // 工作简报（任务 4）：多域合成，按时间范围过滤（班级/性别简报不拆，明说未采用）
+  brief: { dims: ['range'] },
   // 告警由规则引擎现算，按班级筛要改规则层的取数，不在本次范围
   alerts: { dims: [] },
   overview: { dims: [] }
@@ -656,8 +658,73 @@ function buildAlerts(store) {
 }
 
 /**
- * 本月工作总结 —— 叙述层最该发挥作用的一类回答（纯数字、无姓名）。
+ * 工作简报（任务 4）：时段可选（本周/上月/自定义区间，默认本月）的多域汇总。
+ *
+ * 与 buildSummary 的分工：summary 是"本月固定口径"的旧问法；brief 吃原话里的
+ * 时间范围（opts.filters.range 已由 extractQueryFilters 抽好），并按范围过滤
+ * 各域记录 —— 用户问"上周的工作简报"给的就是上周的数字，不是本月。
+ *
+ * 时间口径统一走 queryFilters.inRange（字符串比大小，与成绩/考勤页一致）；
+ * 无日期字段的域（学业预警/重点关注）给出的是**当前在档**状态，行文上注明，
+ * 不让用户误以为是"时段内新增"。
  */
+function buildBrief(store, opts) {
+  const students = store.students || []
+  const refs = [{ label: '学生档案', route: '/students' }, { label: '工作任务', route: '/tasks' }]
+  if (!students.length) {
+    return { lines: ['还没有学生档案数据，请先到「学生档案」录入或导入'], refs, isEmpty: true, narratable: false }
+  }
+  const range = (opts && opts.filters && opts.filters.range) || defaultMonthRange()
+  const rangeLabel = (range && range.label) || '本月'
+  const inR = (r) => inRange(recordDateStr(r), range)
+  const talks = (store.talks || []).filter(inR)
+  const attendanceAll = (store.attendance || []).filter(inR)
+  // 考勤异常只计三种异常类型 —— fixture 里可能有"出勤"占位记录，不能算进异常
+  const attendance = attendanceAll.filter(a => ['请假', '缺勤', '迟到'].includes(a.type || a.status))
+  const tasks = store.tasks || []
+  const done = tasks.filter(t => t.status === 'done').length
+  const overdue = tasks.filter(isTaskOverdue)
+  const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
+  const focusL1 = (store.focus || []).filter(f => f.level === 'L1')
+  const pc = (store.pcontact || []).filter(inR)
+  const dis = (store.discipline || []).filter(inR)
+  const hon = (store.honor || []).filter(inR)
+  const attTypeCount = (k) => attendance.filter(a => (a.type || a.status) === k).length
+  const classes = new Set(students.map(s => s.class).filter(Boolean)).size
+  const covered = new Set(talks.map(t => t.studentName).filter(Boolean)).size
+
+  const lines = [
+    `${rangeLabel}工作简报：在册学生 ${students.length} 名，共 ${classes} 个班级`,
+    `谈话 ${talks.length} 人次，覆盖 ${covered} 名学生`,
+    `考勤异常 ${attendance.length} 人次（请假 ${attTypeCount('请假')}、缺勤 ${attTypeCount('缺勤')}、迟到 ${attTypeCount('迟到')}）`,
+    `工作任务共 ${tasks.length} 项：已完成 ${done} 项，未完成 ${tasks.length - done} 项，逾期 ${overdue.length} 项`,
+    `当前在档：学业预警中 ${warnActive.length} 条，一级重点关注 ${focusL1.length} 人`
+  ]
+  const more = []
+  if (pc.length) more.push(`家长联系 ${pc.length} 次`)
+  if (dis.length) more.push(`处分记录 ${dis.length} 条`)
+  if (hon.length) more.push(`荣誉奖励 ${hon.length} 项`)
+  if (more.length) lines.push(`${rangeLabel}新记录：${more.join('、')}。`)
+  return { lines, refs, narratable: true }
+}
+
+/** 记录日期：date 优先，考勤兼容 startDate，截前 10 位后按字符串比大小 */
+function recordDateStr(r) {
+  if (!r) return ''
+  return String(r.date || r.startDate || '').slice(0, 10)
+}
+
+/** 默认"本月"范围：本月 1 号到本月最后一天（没抽到时段词时用） */
+function defaultMonthRange() {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = now.getMonth()
+  const start = `${y}-${String(m + 1).padStart(2, '0')}-01`
+  const end = `${y}-${String(m + 1).padStart(2, '0')}-${String(new Date(y, m + 1, 0).getDate()).padStart(2, '0')}`
+  return { start, end, label: '本月' }
+}
+
+/** 本月工作总结 —— 叙述层最该发挥作用的一类回答（纯数字、无姓名）。 */
 function buildSummary(store) {
   const students = store.students || []
   const ctxs = buildContext(store)
@@ -1126,6 +1193,9 @@ const INTENTS = [
   { id: 'warnhelp', title: '学业预警', match: termsToRegex(DOMAINS.warnhelp.words), build: buildWarnhelp },
   { id: 'focus', title: '重点学生', match: termsToRegex(DOMAINS.focus.words), build: buildFocus },
   { id: 'alerts', title: '规则告警', match: termsToRegex(DOMAINS.alerts.words), build: buildAlerts },
+  // 工作简报（任务 4）：时段可选，多域汇总 —— 排在 summary 之前且非 broad，
+  // "本周工作简报"命中 brief，"工作总结"仍落 summary
+  { id: 'brief', title: '工作简报', match: termsToRegex(DOMAINS.brief.words), build: buildBrief },
   // ── 以下各域只报条数与涉及人数（口径未登记，见 makeCountBuilder 注释）──
   // stay 排在 dorm 之前：'校外住宿' 里含 '住宿'，虽然 dorm 已把 '住宿' 从词表拿掉，
   // 顺序仍按"更具体的域在前"摆，免得日后有人往 dorm 加回 '住宿' 时无声地改变归属

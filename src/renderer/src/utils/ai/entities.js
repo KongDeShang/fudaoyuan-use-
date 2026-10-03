@@ -105,7 +105,13 @@ export const DOMAINS = {
   },
   summary: {
     label: '本月总结', route: null, collection: null, askable: true, broad: true,
-    words: ['总结', '报告', '汇报', '概况', '整体情况', '工作小结']
+    words: ['总结', '报告', '概况', '整体情况', '工作小结']
+  },
+  // 工作简报（任务 4）：时段可选（本周/上周/本月/上月/自定义区间），多域汇总。
+  // 放在 summary 之前且**非 broad** —— "工作简报"比"总结"更具体，命中优先
+  brief: {
+    label: '工作简报', route: null, collection: null, askable: true, derived: true,
+    words: ['工作简报', '简报', '周报', '月报', '工作汇报']
   },
   overview: {
     label: '班级概况', route: null, collection: 'students', askable: true, broad: true,
