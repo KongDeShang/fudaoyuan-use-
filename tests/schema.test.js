@@ -1,0 +1,186 @@
+import { describe, it, expect } from 'vitest'
+import {
+  COLLECTIONS, METRICS, DIVERGENCES, OPERATIONS,
+  fieldsOf, isKnownCollection, isKnownField, metricOf, calibersOf,
+  describeCaliber, divergenceOf
+} from '../src/renderer/src/utils/ai/schema.js'
+import { RECORD_EDITOR_FIELDS } from '../src/renderer/src/utils/recordEditorFields.js'
+import * as query from '../src/renderer/src/utils/ai/query.js'
+
+/**
+ * 口径登记表的结构约束。
+ *
+ * 这里不验证"公式算得对不对"（那由各视图/意图的单测负责），验证的是
+ * **登记表本身是否可信**：字段是否与唯一来源一致、未登记的项是否如实标成
+ * "不知道"而不是编一个、已登记的口径分叉是否还在册。
+ */
+
+describe('COLLECTIONS：字段来自唯一来源，不重抄', () => {
+  it('记录域的字段与 recordEditorFields 逐字一致（抄一份必然漂移）', () => {
+    const domains = Object.keys(RECORD_EDITOR_FIELDS)
+    expect(domains.length).toBeGreaterThan(0)
+    for (const key of domains) {
+      expect(COLLECTIONS[key], `记录域 ${key} 未登记`).toBeTruthy()
+      // 引用同一份数组，不是内容相同的副本 —— 副本会在上游改动时静默分叉
+      expect(COLLECTIONS[key].fields).toBe(RECORD_EDITOR_FIELDS[key].fields)
+      expect(COLLECTIONS[key].label).toBe(RECORD_EDITOR_FIELDS[key].title)
+      expect(COLLECTIONS[key].viaEditor).toBe(true)
+    }
+  })
+
+  it('学生 / 任务是补登记的（recordEditorFields 里没有）', () => {
+    expect(RECORD_EDITOR_FIELDS.students).toBeUndefined()
+    expect(RECORD_EDITOR_FIELDS.tasks).toBeUndefined()
+    expect(Array.isArray(COLLECTIONS.students.fields)).toBe(true)
+    expect(Array.isArray(COLLECTIONS.tasks.fields)).toBe(true)
+    expect(COLLECTIONS.students.fields.some(f => f.key === 'name')).toBe(true)
+    expect(COLLECTIONS.tasks.fields.some(f => f.key === 'dueDate')).toBe(true)
+  })
+
+  it('字段未登记的集合 fields 为 null，不是空数组', () => {
+    // null 与 [] 必须区分：[] 会被校验层读成"这个集合没有合法字段"从而
+    // 拒绝一切查询，而 null 的含义是"不知道"，两者该给出同样的保守结果
+    // 但原因不同，所以结构上要能分辨
+    expect(COLLECTIONS.timetable.fields).toBeNull()
+    expect(COLLECTIONS.meeting.fields).toBeNull()
+    expect(fieldsOf('timetable')).toBeNull()
+  })
+
+  it('派生集合标了 derived —— 它不是 store 上的键', () => {
+    // 规则告警由 scanAlerts 现算，取 store.alerts 会得到 undefined，
+    // 而它看起来又像普通集合名。标出来是为了让取数层不把它当 store 集合读
+    expect(COLLECTIONS.alerts.derived).toBe(true)
+    // 非派生的不该有 derived 标记（避免误标导致取数走错路）
+    expect(COLLECTIONS.students.derived).toBeUndefined()
+    expect(isKnownField('alerts', 'severity')).toBe(false)
+  })
+
+  it('每个登记项都有 label；idCard 标了 sensitive', () => {
+    for (const [key, c] of Object.entries(COLLECTIONS)) {
+      expect(typeof c.label, `${key} 缺 label`).toBe('string')
+      expect(c.label.length).toBeGreaterThan(0)
+    }
+    expect(COLLECTIONS.students.fields.find(f => f.key === 'idCard').sensitive).toBe(true)
+  })
+})
+
+describe('校验辅助：拿不准就给保守答案', () => {
+  it('isKnownCollection', () => {
+    expect(isKnownCollection('students')).toBe(true)
+    expect(isKnownCollection('psych')).toBe(true)
+    expect(isKnownCollection('nope')).toBe(false)
+    // 原型链上的键不算合法集合（'constructor' 之类不该被当成数据集）
+    expect(isKnownCollection('constructor')).toBe(false)
+    expect(isKnownCollection('toString')).toBe(false)
+  })
+
+  it('isKnownField 在字段已登记时按字段表判', () => {
+    expect(isKnownField('tasks', 'dueDate')).toBe(true)
+    expect(isKnownField('tasks', 'title')).toBe(true)
+    expect(isKnownField('tasks', '不存在的字段')).toBe(false)
+  })
+
+  it('isKnownField 对字段未登记的集合一律 false —— 不猜', () => {
+    // "没法确认它合法"和"它不合法"在这里必须是同一个答案
+    expect(isKnownField('timetable', 'anything')).toBe(false)
+    expect(isKnownField('meeting', 'date')).toBe(false)
+  })
+
+  it('fieldsOf 返回 null 而不是 undefined（调用方只需判 null）', () => {
+    expect(fieldsOf('students')).not.toBeNull()
+    expect(fieldsOf('nope')).toBeNull()
+    expect(fieldsOf('timetable')).toBeNull()
+  })
+})
+
+describe('OPERATIONS：与 query.js 的导出保持一致', () => {
+  it('列出的每个操作在 query.js 里都是函数', () => {
+    expect(OPERATIONS.length).toBe(6)
+    for (const op of OPERATIONS) {
+      expect(typeof query[op], `query.js 没有导出 ${op}`).toBe('function')
+    }
+  })
+
+  it('六个原语就是全部（数值小工具不在此列，它们不构成查询语句）', () => {
+    expect([...OPERATIONS].sort()).toEqual(
+      ['compare', 'filterBy', 'groupBy', 'joinStudent', 'topN', 'trend']
+    )
+  })
+})
+
+describe('METRICS：每个可计算指标都带口径', () => {
+  it('每项都有 label / formula / denominator，且集合合法', () => {
+    const ids = Object.keys(METRICS)
+    expect(ids.length).toBeGreaterThan(0)
+    for (const id of ids) {
+      const m = METRICS[id]
+      expect(typeof m.label, `${id} 缺 label`).toBe('string')
+      expect(m.label.length, `${id} label 为空`).toBeGreaterThan(0)
+      expect(typeof m.formula, `${id} 缺 formula`).toBe('string')
+      // 分母是口径分叉的高发地，缺了它这条登记就没起到作用
+      expect(typeof m.denominator, `${id} 缺 denominator`).toBe('string')
+      expect(m.denominator.length, `${id} denominator 为空`).toBeGreaterThan(0)
+      expect(isKnownCollection(m.collection), `${id} 的集合 ${m.collection} 未登记`).toBe(true)
+    }
+  })
+
+  it('数量级与精度都写明了（否则界面舍入各写各的）', () => {
+    for (const [id, m] of Object.entries(METRICS)) {
+      expect(typeof m.value, `${id} 缺 value`).toBe('string')
+      expect(m.value.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('metricOf 未登记返回 null', () => {
+    expect(metricOf('scorePassRate')).toBeTruthy()
+    expect(metricOf('根本不存在')).toBeNull()
+    expect(metricOf(undefined)).toBeNull()
+  })
+
+  it('calibersOf 按集合筛出相关口径', () => {
+    const scoreCalibers = calibersOf('scores')
+    expect(scoreCalibers.map(c => c.id)).toContain('scorePassRate')
+    expect(scoreCalibers.every(c => c.collection === 'scores')).toBe(true)
+    expect(calibersOf('没有这个集合')).toEqual([])
+  })
+
+  it('describeCaliber 拼出含分母的人话；未登记返回空串', () => {
+    const text = describeCaliber('scorePassRate')
+    expect(text).toContain('及格率')
+    expect(text).toContain('分母')
+    expect(describeCaliber('没有')).toBe('')
+  })
+})
+
+describe('DIVERGENCES：已登记的口径分叉不许被悄悄抹平', () => {
+  it('成绩及格率 / 优秀率的分叉在册且指向真实指标', () => {
+    expect(DIVERGENCES.length).toBeGreaterThan(0)
+    for (const d of DIVERGENCES) {
+      expect(METRICS[d.id], `分叉 ${d.id} 指向了不存在的指标`).toBeTruthy()
+      expect(typeof d.ai).toBe('string')
+      expect(typeof d.page).toBe('string')
+      expect(typeof d.impact).toBe('string')
+    }
+    expect(DIVERGENCES.map(d => d.id)).toContain('scorePassRate')
+    expect(DIVERGENCES.map(d => d.id)).toContain('scoreExcellentRate')
+  })
+
+  it('状态写的是"待决定 / 不动" —— 本批不改口径', () => {
+    // 改口径是业务决策。若哪天有人擅自统一了，这条会失败，逼他先改状态说明
+    for (const d of DIVERGENCES) {
+      expect(d.status, `${d.id} 的分叉状态被改动了`).toMatch(/待业务决定|不动/)
+    }
+  })
+
+  it('divergenceOf 命中与未命中', () => {
+    expect(divergenceOf('scorePassRate')).toBeTruthy()
+    expect(divergenceOf('talksTotal')).toBeNull()
+  })
+
+  it('已登记分叉的两个指标都写明了各自分母（分叉的本质就是分母不同）', () => {
+    const pass = METRICS.scorePassRate
+    const exc = METRICS.scoreExcellentRate
+    expect(pass.denominator).toContain('fullScore')
+    expect(exc.denominator).toContain('fullScore')
+  })
+})
