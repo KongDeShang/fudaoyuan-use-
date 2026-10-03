@@ -58,6 +58,9 @@ import { parseShape } from './queryShape'
 // 这里只留一行 `withShape(域, 筛过的行, opts, 概览)` 把概览换掉，
 // 免得二十多个 build 函数里各写一段排名逻辑（那正是这一批要消灭的重复）
 import { withShape, shapeNoteLines, reconcileFilters } from './answerShape'
+// 制度问答（任务 5）：学业预警/补考/重修/免修免听/体育保健课/网络课程/贫困认定
+// 是"政策事实"，规则层直接给权威答案，不交给模型编造
+import { buildPolicyAnswer } from './policy'
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -1266,6 +1269,11 @@ export function answerQuestion(question, store, options = {}) {
   }
   const miss = detectMissingStudent(q, opts.filters)
   if (miss) return assembleAnswer('studentInfo', '学生信息', miss)
+
+  // ── ② 制度问答：学业预警 / 补考 / 重修 / 免修免听 / 贫困认定等 ──
+  //    排在统计意图之前：问"黄色预警的标准"要的是制度条文，不是成绩统计。
+  const policy = buildPolicyAnswer(q, s)
+  if (policy) return assembleAnswer(policy.id, policy.title, policy.draft)
 
   const specific = INTENTS.filter(i => i.match.test(q) && !i.broad)
   const broad = INTENTS.filter(i => i.match.test(q) && i.broad)
