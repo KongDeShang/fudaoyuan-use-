@@ -319,6 +319,40 @@ function generateTalk(students) {
 }
 
 /**
+ * 「生成示例数据」会赋值 / 清空的集合清单。
+ *
+ * 首页那个按钮的确认框写的是**"将清空现有数据"**，而这里以前只覆盖了它会赋值的
+ * 那 26 个集合 —— 其余原样留着。其中 `alumni` 最坑：旧往届生留在库里，
+ * `store.studentByName` 先查在读再查往届，于是**跨模块的姓名解析会被这份残留命中**
+ * （考勤、成绩、宿舍、档案抽屉都按姓名找人），生成完示例数据看到的是两批人的混合结果。
+ * 另外几项（政策文件 / 材料归档 / 学习资料 / 操作日志 / AI 对话 / 自定义字段 / 座位表 /
+ * 毕业生就业）属于"列表看着是空壳、点进去还有旧内容"。
+ *
+ * 两张表是 `backup.js` 的全量集合定义（BACKUP_COLLECTIONS + BACKUP_OBJECTS）的一个**划分**，
+ * tests/demo.test.js 直接断言这个划分成立 —— 以后新增集合时会立刻红，
+ * 而不是又一次静默地漏掉一个。`settings` 不在划分里：示例数据是**合并**进去的，
+ * 主题/隐私开关/备份目录这些是用户偏好，不该被"生成示例数据"重置掉。
+ */
+const DEMO_GENERATED_COLLECTIONS = [
+  'students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay',
+  'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable',
+  'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety'
+]
+const DEMO_CLEARED_COLLECTIONS = [
+  'alumni', 'graduate', 'policy', 'material', 'learning', 'logs', 'conversations'
+]
+const DEMO_GENERATED_OBJECTS = ['settings']
+const DEMO_CLEARED_OBJECTS = ['custom', 'seatPlan']
+
+// 只在测试与自检里用得到，导出是为了让"划分成立"这件事可被断言
+export const DEMO_COLLECTION_PARTITION = {
+  generatedCollections: DEMO_GENERATED_COLLECTIONS,
+  clearedCollections: DEMO_CLEARED_COLLECTIONS,
+  generatedObjects: DEMO_GENERATED_OBJECTS,
+  clearedObjects: DEMO_CLEARED_OBJECTS
+}
+
+/**
  * 生成完整演示数据（增强版）
  * 生成逼真的数据，让仪表盘和预警引擎产生有趣的结果
  * @param {Object} store - appStore 实例
@@ -1245,8 +1279,14 @@ export function generateDemoData(store, options = {}) {
     classes: students.map(s => s.class).filter((v, i, a) => a.indexOf(v) === i).join(',')
   }
 
-  // 标记脏数据
-  ;['students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable', 'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety', 'settings'].forEach(p => store.markDirty(p))
+  // 示例数据是**整体替换**（D9），不是合并：上面没生成到的集合一律清空。
+  // 为什么必须清、清单怎么来的，见 generateDemoData 上方那张划分表。
+  for (const key of DEMO_CLEARED_COLLECTIONS) store[key] = []
+  for (const key of DEMO_CLEARED_OBJECTS) store[key] = {}
+
+  // 标记脏数据（生成过的 + 清空过的，一个都不能漏，否则那份数据不会落盘）
+  ;[...DEMO_GENERATED_COLLECTIONS, ...DEMO_CLEARED_COLLECTIONS].forEach(p => store.markDirty(p))
+  ;[...DEMO_GENERATED_OBJECTS, ...DEMO_CLEARED_OBJECTS].forEach(p => store.markDirty(p))
 
   // 生成后立即自检：成绩时间线、宿舍满员/混宿、关联记录孤儿，防数据逻辑回归
   const validation = validateDemoData(store)
