@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import { makeStore } from './fixtures/aiStore'
 import { detectWriteIntent, parseDormText, WRITE_TOOLS } from '../src/renderer/src/utils/ai/writeTools'
-import { validateWrite, diffRecord, applyWrite, recordAiWriteLog } from '../src/renderer/src/utils/ai/writeOps'
+import { validateWrite, diffRecord, applyWrite, recordAiWriteLog, AI_WRITE_ACTION } from '../src/renderer/src/utils/ai/writeOps'
 
 /* ────────────────────────── ① 意图检测 ────────────────────────── */
 
@@ -231,6 +231,19 @@ describe('writeOps.applyWrite', () => {
     const log = store.__logs[0]
     expect(log).toMatchObject({ origin: 'ai-write', title: '新建谈话记录', studentName: '张伟' })
     expect(log.undo.recordId).toBe('t9')
+  })
+
+  it('日志带 action —— 少了它，日志页那一列是空徽标、按类型也筛不出来', () => {
+    const store = freshStore()
+    recordAiWriteLog(store, { title: '新建谈话记录', summary: '为 张伟 新建一条谈话记录', studentName: '张伟' })
+    // Logs.vue 的徽标文案与"操作类型"筛选读的都是 action
+    expect(store.__logs[0].action).toBe(AI_WRITE_ACTION)
+  })
+
+  it('日志带 proposalId ——「撤销这条」按它精确回滚，不是"最近 N 条"', () => {
+    const store = freshStore()
+    recordAiWriteLog(store, { title: 't', summary: 's', proposalId: 'w_abc' })
+    expect(store.__logs[0].proposalId).toBe('w_abc')
   })
 
   it('WRITE_TOOLS 四个工具齐全且字段白名单覆盖必填', () => {

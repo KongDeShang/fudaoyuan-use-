@@ -26,19 +26,17 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
-import { today } from '../dates'
+import { today, uid } from '../dates'
 import { WRITE_TOOLS } from './writeTools'
 import { validateWrite, applyWrite, diffRecord, recordAiWriteLog } from './writeOps'
 
-/** 待确认的提案队列。每条：{ id, plan, tool, diff, msgId } */
+/** 待确认的提案队列。每条：{ id, plan, tool, diff, msgId, sessionId } */
 export const pendingWrites = ref([])
-
-let writeSeq = 0
 
 /**
  * 提案入队。
  * @param {Object} plan { tool, params } —— writeTools.detectWriteIntent 的产物
- * @param {Object} [opts] { msgId } —— 挂在哪条 AI 消息下面（确认卡定位用）
+ * @param {Object} [opts] { msgId, sessionId } —— 挂在哪条消息下、属于哪个会话
  * @returns {Object|null} 入队项；校验不过时返回 null（上层如实回话）
  */
 export function proposeWrite(plan, opts = {}) {
@@ -49,16 +47,55 @@ export function proposeWrite(plan, opts = {}) {
   const tool = WRITE_TOOLS[plan.tool]
   const diff = diffRecord(store, plan)
   const item = {
-    id: `w${++writeSeq}`,
+    // id **必须全局唯一，跨重启也不能重复**。它会被落进消息、落进日志，
+    // 「确认写入 / 撤销这条」都按它找回提案。早先这里是自增的 w1/w2 ——
+    // 页面一刷新计数就归零，新提案又拿到 w1，于是**上一次没确认完的那张旧卡片
+    // 会自己亮起来**（按钮解禁、徽标翻回「待确认」），而点下去执行的是**新**提案：
+    // 用户看着 A 的改动，写进去的是 B，界面还把这次写入记在 A 名下。
+    // 用 uid 之后旧卡片老老实实是「已失效」，同一 id 也再不会指到别人的写入上。
+    id: uid('w'),
     plan,
     toolId: plan.tool,
     title: tool ? tool.title : plan.tool,
     diff,
     msgId: opts.msgId || null,
+    // 属于哪个会话。msgId 在会话之间是会重号的（各自从 1 数起），
+    // 所以判「这张卡还在不在」必须两个一起看 —— 见 expireOrphanWrites。
+    sessionId: opts.sessionId || null,
     status: 'pending'
   }
   pendingWrites.value.push(item)
   return item
+}
+
+/**
+ * 把「已经没有任何卡片能点到」的待确认提案标成 expired。
+ *
+ * 队列是模块级的单例，**不跟着消息走**：会话被删、被清空，或消息超过上限被
+ * 截断丢弃时，那张确认卡已经不在任何界面上了，提案却还躺在队列里标着
+ * 「待确认」。判据由调用方给 —— 只有它知道哪些会话/消息还在。
+ *
+ * 只改状态、**不出队**：出队之后 `confirmWrite` 会答"提案已不存在或已处理"，
+ * 而它其实是"有过这张卡、只是过期了"，两者在报告里读起来完全不是一件事。
+ *
+ * @param {(item: Object) => boolean} isAlive 该提案的主人还在不在
+ * @returns {number} 被标失效的条数
+ */
+export function expireOrphanWrites(isAlive) {
+  let n = 0
+  for (const w of pendingWrites.value) {
+    if (w.status !== 'pending') continue
+    // 初值 false：判据自己抛错时按"不在了"处理 —— 宁可标失效，不可假装还能确认
+    let alive = false
+    try {
+      alive = !!isAlive(w)
+    } catch (_) { /* 保持 false */ }
+    if (!alive) {
+      w.status = 'expired'
+      n++
+    }
+  }
+  return n
 }
 
 /**

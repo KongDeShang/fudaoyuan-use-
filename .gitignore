@@ -28,6 +28,12 @@ desktop.ini
 .tmp-*/
 *.tmp
 *.log
+# 审计报告目录里的抓取残渣（.tmp-extract-*.txt 之类）
+edu-workbench-audit/.tmp-*
+
+# IDE 的 HTML 分享包。每个包都把整个报告目录打了一遍，五份内容完全相同 ——
+# 它是**从 HTML 生成的产物**而不是源文件，进 git 只是让仓库里多几百 KB 重复二进制。
+.trae-html-share-packages/
 
 # Environment
 .env

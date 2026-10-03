@@ -36,7 +36,7 @@ import {
 import { today, uid } from '../dates'
 import { normalizeTask } from '../normalize'
 import { detectWriteIntent } from './writeTools'
-import { proposeWrite, confirmWrite, cancelWrite, isPending } from './writeConfirm'
+import { proposeWrite, confirmWrite, cancelWrite, isPending, expireOrphanWrites, rollbackWriteByProposal } from './writeConfirm'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -180,6 +180,33 @@ const newSessionId = () => `c${Date.now().toString(36)}${Math.random().toString(
  * 切一次会话就会把别的会话全删掉，而界面上看起来一切正常（列表里本来就
  * 只剩你在看的那一条，直到下次启动才发现别的都没了）。
  */
+/**
+ * 把当前会话的 id 定下来。首条消息出生时还没有会话 id，而写提案要记牢
+ * "我属于哪个会话"（会话之间消息 id 会重号，光有 msgId 判不准）。
+ */
+function ensureActiveSession() {
+  if (!activeSessionId.value) activeSessionId.value = newSessionId()
+  return activeSessionId.value
+}
+
+/**
+ * 让确认队列跟消息对齐：把已经被删掉/清空/截断掉的提案标成「已失效」。
+ *
+ * 队列是模块级单例，不跟着消息走 —— 不主动对齐，队列里会长期躺着
+ * 已经没有任何卡片能点到的「待确认」项。判据是「会话 + 消息 id 都还在」：
+ * 单看 msgId 不行，各会话的编号是各数各的。
+ */
+export function syncWriteQueue() {
+  const store = useAppStore()
+  const convs = Array.isArray(store.conversations) ? store.conversations : []
+  return expireOrphanWrites((w) => {
+    const s = convs.find(x => x && x.id === w.sessionId)
+    if (!s) return false
+    const list = Array.isArray(s.messages) ? s.messages : []
+    return list.some(m => Number(m.id) === Number(w.msgId))
+  })
+}
+
 export function persistConversation() {
   const store = useAppStore()
   const stored = toStoredMessages(messages.value)
@@ -201,6 +228,8 @@ export function persistConversation() {
   if (!activeSessionId.value) activeSessionId.value = rec.id
   store.conversations = upsertStoredSession(store.conversations, rec, activeSessionId.value)
   store.markDirty('conversations')
+  // 落盘之后顺手对一次队列：消息被截断丢掉的确认卡，在这里就已经不存在了
+  syncWriteQueue()
 }
 
 export function restoreConversation() {
@@ -260,6 +289,9 @@ export function deleteSession(id) {
     .filter(s => s && s.id !== id)
   store.conversations = rest
   store.markDirty('conversations')
+  // 先对一次队列：被删的那个会话里的待确认提案，此刻已经没有卡片能点到它了。
+  // 放在 return 之前 —— 删的不是当前会话时下面会直接返回，那条路同样要清
+  syncWriteQueue()
   if (id !== activeSessionId.value) return
   const next = rest.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0]
   if (next) {
@@ -303,6 +335,9 @@ export async function clearConversation() {
   messages.value = []
   msgCounter = 0
   activeSessionId.value = newSessionId()
+  // 清空 = 把这个会话连同它上面的确认卡一起删掉：队列里对应的待确认项没有
+  // 归属了，在这里标失效，别留一堆点不到的「待确认」躺在队列里
+  syncWriteQueue()
   ElMessage.success('本会话已清空')
 }
 
@@ -465,6 +500,26 @@ export function cancelWriteProposal(msg) {
   return r
 }
 
+/**
+ * 用户点了**已写入**那张卡上的「撤销这条」：按提案 id 精确回滚，
+ * 成功把状态记成 `rolledback`。
+ *
+ * 为什么不复用 `cancelled`：两者在界面上都显示成一枚徽标，但一个是
+ * 「**曾经写进库了**、现在撤回来了」，一个是「从没写过任何数据」。
+ * 共用一个状态的话，回看会话时这两件事长得一模一样 —— 而"这条到底动没动过数据"
+ * 恰恰是用户最需要一眼看清的那件事。
+ */
+export function rollbackWriteProposal(msg) {
+  const prop = msg && msg.writeProposal
+  if (!prop || !prop.id) return { ok: false, reason: '这条消息上没有写入记录' }
+  const r = rollbackWriteByProposal(prop.id)
+  if (r.ok) {
+    prop.status = 'rolledback'
+    persistConversation()
+  }
+  return r
+}
+
 /** 该提案是否仍在等待确认（确认/取消按钮据此可点） */
 export function writePending(id) {
   return isPending(id)
@@ -506,7 +561,9 @@ export async function sendMessage(text, opts = {}) {
   let msgWrite = null
   const write = detectWriteIntent(opts.ask || q, store)
   if (write) {
-    const item = proposeWrite(write, { msgId: msgCounter + 1 })
+    // 提案要记牢自己属于哪个会话、挂在哪条消息下 —— 会话之间消息 id 会重号，
+    // 光有 msgId 判不出"这张卡还在不在"（见 syncWriteQueue）
+    const item = proposeWrite(write, { msgId: msgCounter + 1, sessionId: ensureActiveSession() })
     if (item && !item.error) {
       // 组装写提案消息：authority 描述要做什么，确认卡由界面按 writeProposal 渲染
       const diffText = item.diff.map(d => `${d.label}：${d.old ? `${d.old} → ` : ''}${d.new}`).join('；')

@@ -362,3 +362,51 @@ describe('sessionTitle / sessionMeta / filterSessions', () => {
     expect(filterSessions(list, '87.5')).toHaveLength(1)
   })
 })
+
+/**
+ * 写提案卡落盘（AI 写操作链路）。
+ *
+ * 这一块的特殊之处：`status` 是**界面的依据**，而它经磁盘往返 ——
+ * 认不出的状态必须降级成「已失效」，不能让界面按一个不认识的词去渲染按钮。
+ * 反过来，`rolledback`（写进去过又撤回来）与 `cancelled`（从没写过）必须
+ * 各自活着：混成一个就再也看不出"这条到底动没动过数据"。
+ */
+describe('写提案卡：状态白名单与往返', () => {
+  const withProp = (status) => msg({
+    role: 'assistant',
+    authority: '我可以帮你新建谈话记录',
+    writeProposal: {
+      id: 'w_abc123', title: '新建谈话记录', summary: '为 张伟 新建一条谈话记录', status,
+      diff: [{ field: 'studentName', label: '学生', old: '', new: '张伟' }]
+    }
+  })
+
+  it('七个状态原样存下、原样读回', () => {
+    for (const s of ['pending', 'done', 'cancelled', 'rolledback', 'invalid', 'failed', 'expired']) {
+      const [stored] = toStoredMessages([withProp(s)])
+      expect(stored.writeProposal.status).toBe(s)
+      const { messages } = loadMessages([{ messages: [withProp(s)] }])
+      expect(messages[0].writeProposal.status).toBe(s)
+    }
+  })
+
+  it('认不出的状态降级成 expired（而不是原样透给界面）', () => {
+    const [stored] = toStoredMessages([withProp('whatever')])
+    expect(stored.writeProposal.status).toBe('expired')
+    const { messages } = loadMessages([{ messages: [withProp('whatever')] }])
+    expect(messages[0].writeProposal.status).toBe('expired')
+  })
+
+  it('只留展示形状：plan 与提取参数一律不落盘', () => {
+    const [stored] = toStoredMessages([msg({
+      role: 'assistant',
+      writeProposal: { id: 'w_a', title: 't', status: 'pending', diff: [], plan: { tool: 'createTalk' }, params: { studentName: '张伟' } }
+    })])
+    expect(Object.keys(stored.writeProposal).sort()).toEqual(['diff', 'id', 'status', 'summary', 'title'])
+  })
+
+  it('形状不对的提案整条丢掉，不是"尽力渲染"', () => {
+    expect(toStoredMessages([msg({ writeProposal: 'oops' })])[0].writeProposal).toBe(null)
+    expect(loadMessages([{ messages: [msg({ writeProposal: null })] }]).messages[0].writeProposal).toBe(null)
+  })
+})

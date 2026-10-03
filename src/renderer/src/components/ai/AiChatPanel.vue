@@ -258,9 +258,8 @@ import { useRoute } from 'vue-router'
 import {
   messages, inputText, busy, noModel, activeTruncated,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession,
-  confirmWriteProposal, cancelWriteProposal, writePending, persistConversation
+  confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending
 } from '../../utils/ai/chatSession'
-import { rollbackWriteByProposal } from '../../utils/ai/writeConfirm'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
 import { shapeLenses } from '../../utils/ai/answerShape'
 
@@ -372,6 +371,9 @@ const WRITE_STATUS_TEXT = {
   pending: '待确认',
   done: '已写入',
   cancelled: '已取消',
+  // 「写进去过、又撤回来了」≠「从没写过」。两者都是数据没受影响，
+  // 但一个是动过又还原，一个压根没动 —— 混成一句「已取消」就看不出来了
+  rolledback: '已撤销',
   invalid: '未写入',
   failed: '写入失败',
   expired: '已失效'
@@ -391,14 +393,10 @@ function confirmProposal(msg) {
 function cancelProposal(msg) {
   return cancelWriteProposal(msg)
 }
-// 撤销这条写入：精确回滚到提案对应的日志，然后把卡片状态改为「已撤销」
-async function rollbackProposal(msg) {
-  const res = rollbackWriteByProposal(msg.writeProposal.id)
-  if (res.ok && msg.writeProposal) {
-    msg.writeProposal.status = 'cancelled'
-    persistConversation()
-  }
-  return res
+// 撤销这条写入：走 chatSession 的联动（精确回滚 + 记成 rolledback + 落盘），
+// 这一层只管按钮绑定 —— 状态与落盘都留在 chatSession 一处，两处界面才不会分叉
+function rollbackProposal(msg) {
+  return rollbackWriteProposal(msg)
 }
 
 // 会话是单例，滚动容器是本面板的 —— 别的地方往会话里写了消息，这里也要跟上。

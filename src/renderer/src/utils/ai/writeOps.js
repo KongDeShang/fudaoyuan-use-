@@ -217,18 +217,26 @@ export function applyWrite(store, plan) {
 
 /* ────────────────────────── ④ 操作日志 ────────────────────────── */
 
+/** 日志页那一列徽标与"操作类型"筛选器读的键。改这里要同步 views/Logs.vue 的选项表 */
+export const AI_WRITE_ACTION = 'AI写入'
+
 /**
  * 记一条 AI 写操作日志（供 Logs 页展示与回滚定位）。
  * 走 store.addLog —— 与系统其它操作日志同一条链，三层持久化直接生效。
+ *
+ * `action` 不能少：Logs 页拿它渲染那一列徽标、也是"操作类型"筛选的键。
+ * 只写 origin 的话，这条日志在页面上是一个**空徽标**，按类型筛也必然被排除掉
+ * —— 最该留痕的那一类写入，反而最难在日志里认出来。
  */
 export function recordAiWriteLog(store, entry) {
   store.addLog({
+    action: AI_WRITE_ACTION,
     origin: 'ai-write',
     title: entry.title,
     detail: entry.summary,
     studentName: entry.studentName || '',
     undo: entry.undo || null,
-    // 提案 id（w1/w2…）——「撤销这条」按它精确回滚，而不是全局"最近 N 条"
+    // 提案 id（w_…）——「撤销这条」按它精确回滚，而不是全局"最近 N 条"
     proposalId: entry.proposalId || null
   })
 }

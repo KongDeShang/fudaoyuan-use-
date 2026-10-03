@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeStore } from './fixtures/aiStore'
-import { pendingWrites, proposeWrite, confirmWrite, cancelWrite, rollbackAiWrites, rollbackWriteByProposal } from '../src/renderer/src/utils/ai/writeConfirm'
+import { pendingWrites, proposeWrite, confirmWrite, cancelWrite, rollbackAiWrites, rollbackWriteByProposal, expireOrphanWrites, isPending } from '../src/renderer/src/utils/ai/writeConfirm'
 
 /** 可用的假 store：带 markDirty / addLog / logs（appStore 行为的最小集） */
 function freshStore() {
@@ -151,5 +151,55 @@ describe('writeConfirm.rollbackWriteByProposal', () => {
     expect(r.ok).toBe(true)
     expect(store.talks.length).toBe(before - 1)
     expect(store.talks.some(t => t.studentName === '丁一' && t.content === '第二次')).toBe(true)
+  })
+})
+
+/**
+ * 提案 id 与"主人还在不在"。
+ *
+ * 这两条都不是新功能，是两处**会静默写错数据**的边界：
+ * ① id 一旦跨重启重号，上一轮没确认完的旧卡片会重新"上膛"，
+ *    点它执行的是**新**提案 —— 看着 A 写进去 B，账面还记在 A 头上；
+ * ② 队列是模块级单例、不跟消息走，会话删了/清空/消息被截断后，
+ *    卡片没了而提案还标着"待确认"，躺着等一个永远不来的点击。
+ */
+describe('writeConfirm 提案 id', () => {
+  it('不是自增序号 —— 自增形状第二次启动就会重号', () => {
+    const a = proposeWrite({ tool: 'createTask', params: { title: 'x' } })
+    const b = proposeWrite({ tool: 'createTask', params: { title: 'y' } })
+    expect(a.id).not.toBe(b.id)
+    // 换成 uid 形状（带时间戳+随机）之后，"第二轮又发一个 w1"才不可能发生
+    expect(a.id).toMatch(/^w_/)
+    expect(b.id).toMatch(/^w_/)
+  })
+
+  it('记下自己在哪个会话的第几条消息（会话之间 msgId 会重号）', () => {
+    const item = proposeWrite({ tool: 'createTask', params: { title: 'x' } }, { msgId: 5, sessionId: 'c9' })
+    expect(item).toMatchObject({ msgId: 5, sessionId: 'c9' })
+  })
+})
+
+describe('writeConfirm.expireOrphanWrites', () => {
+  it('主人没了的标失效，还在的不动', () => {
+    const alive = proposeWrite({ tool: 'createTask', params: { title: 'a' } }, { msgId: 1, sessionId: 's1' })
+    const orphan = proposeWrite({ tool: 'createTask', params: { title: 'b' } }, { msgId: 2, sessionId: 'gone' })
+    expect(expireOrphanWrites(w => w.sessionId !== 'gone')).toBe(1)
+    expect(orphan.status).toBe('expired')
+    expect(alive.status).toBe('pending')
+    // 失效之后按钮就该点不动了 —— 界面正是读 isPending 决定禁用
+    expect(isPending(orphan.id)).toBe(false)
+  })
+
+  it('已经处理过的提案不会被改写状态', () => {
+    const item = proposeWrite({ tool: 'createTask', params: { title: 'x' } })
+    cancelWrite(item.id)
+    expireOrphanWrites(() => false)
+    expect(item.status).toBe('cancelled')
+  })
+
+  it('判据自己抛错时按"不在了"处理，不把异常抛回调用方', () => {
+    const item = proposeWrite({ tool: 'createTask', params: { title: 'x' } })
+    expect(expireOrphanWrites(() => { throw new Error('boom') })).toBe(1)
+    expect(item.status).toBe('expired')
   })
 })

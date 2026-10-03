@@ -57,8 +57,12 @@ const STORED_FIELDS = [
 /** 允许的视角取值。白名单而不是"任意字符串"：界面拿它和 shapeLenses 的 mode 比对 */
 const SHAPE_MODES = ['rank', 'group', 'trend', 'compare']
 
-/** 写提案允许的状态。磁盘上可能是旧版本写的 —— 认不出的状态一律标 expired */
-const WRITE_STATUSES = ['pending', 'done', 'cancelled', 'invalid', 'failed', 'expired']
+/**
+ * 写提案允许的状态。磁盘上可能是旧版本写的 —— 认不出的状态一律标 expired。
+ * `rolledback`（写进去过、又撤回来了）与 `cancelled`（从没写过）必须分开：
+ * 界面上两者都是一枚徽标，混成一个就再也看不出"这条到底动没动过数据"。
+ */
+const WRITE_STATUSES = ['pending', 'done', 'cancelled', 'rolledback', 'invalid', 'failed', 'expired']
 
 /**
  * 写提案卡是**磁盘上的数据**，界面要按它画确认卡 —— 形状不对的一律净化：

@@ -6,6 +6,9 @@
         <el-select v-model="filterAction" placeholder="操作类型" aria-label="操作类型" clearable size="small" style="width: 120px">
           <el-option v-for="a in actionTypes" :key="a" :label="a" :value="a" />
         </el-select>
+        <el-button size="small" :disabled="!hasRollbackable" @click="undoLastAiWrite">
+          <el-icon><RefreshLeft /></el-icon> 撤销最近一步 AI 写入
+        </el-button>
         <el-button size="small" @click="clearLogs">
           <el-icon><Delete /></el-icon> 清空
         </el-button>
@@ -31,11 +34,15 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import { AI_WRITE_ACTION } from '../utils/ai/writeOps'
+import { rollbackAiWrites } from '../utils/ai/writeConfirm'
 
 const store = useAppStore()
 const filterAction = ref('')
 
-const actionTypes = ['添加', '编辑', '删除', '导入', '导出', '登录', '备份', '恢复']
+// 这张表是"筛选项"，不是"白名单"—— 只列得出一部分，用户按别的类型筛就会
+// 把另一部分悄悄藏起来。所以新增一类日志（AI 写入、模型配置）要跟着补进来
+const actionTypes = ['添加', '编辑', '删除', AI_WRITE_ACTION, '配置', '导入', '导出', '登录', '备份', '恢复']
 
 const filteredLogs = computed(() => {
   let list = [...store.logs]
@@ -43,11 +50,37 @@ const filteredLogs = computed(() => {
   return list.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)))
 })
 
+/** 还有没有"撤销得动"的 AI 写入：撤销按钮据此可用 */
+const hasRollbackable = computed(() =>
+  store.logs.some(l => l && l.origin === 'ai-write' && l.undo)
+)
+
 function actionVariant(action) {
   if (action === '删除') return 'danger'
   if (action === '添加') return 'success'
   if (action === '编辑') return 'warning'
   return 'info'
+}
+
+/**
+ * 撤销最近一步 AI 写入。
+ *
+ * 确认卡上的「撤销这条」只对**卡片还在会话里**的写入有效 —— 会话被清空之后，
+ * 那条写入就只剩日志里这一条痕迹了。日志页这一个入口是它唯一的退路。
+ */
+async function undoLastAiWrite() {
+  try {
+    await ElMessageBox.confirm(
+      '撤销最近一步 AI 写入？只回滚 AI 写的数据，你自己的手动修改不受影响。',
+      '撤销 AI 写入',
+      { type: 'warning', confirmButtonText: '撤销', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return // 取消
+  }
+  const r = rollbackAiWrites(1)
+  // 成功时 rollbackAiWrites 自己已经提示过；失败要说清为什么（多半是"找不到记录"）
+  if (!r.ok) ElMessage.warning(r.reason)
 }
 
 async function clearLogs() {
