@@ -37,6 +37,7 @@
  */
 
 import { extractNumbers } from './narrateValidators'
+import { DOMAINS, termsToRegex } from './entities'
 import { toDateStr, isOverdue } from '../dates'
 import { buildContext, scanAlerts } from '../alertRules'
 import { isPsychCrisis, isPsychWatch } from '../psych'
@@ -400,28 +401,82 @@ function buildHelp() {
 /* ────────────────────────────── 意图表 ────────────────────────────── */
 
 /**
- * 顺序即优先级：**具体的在前，宽泛的在后**。
+ * 意图表。匹配用的词全部来自 `entities.js` 的同义词表 —— 这里只写"谁先谁后"和"怎么算"。
+ *
+ * 顺序即优先级：**具体的在前，宽泛的在后**。顺序在两个地方起作用：
+ *   1. `broad: true` 的意图（overview / summary）只在**没有具体意图命中**时才用 ——
+ *      否则「学业预警的学生有几个」会顺带把"在册学生 4 名"也塞进结论，答非所问。
+ *   2. 合并多个意图时，第一个命中的当主意图，它的 id 就是这次回答的 id。
  * 已知的判定要点：
  *   · 「重点关注」必须排在 alerts 之前，否则会被「风险」之类先截走
  *   · 「预警」归 warnhelp（那是一个真实页面），「告警/提醒/风险」归 alerts（规则引擎）
- *   · 兜底的 overview 认「学生/多少/人数」，所以任何带这些字的具体意图都要排在它前面
+ *   · overview 只认「人数/班级/学生」，**不认「多少」** —— 认了的话「有多少待办任务
+ *     逾期了」会同时命中 overview，白搭一段班级概况。宽泛词要收窄，不是靠压制。
  */
 const INTENTS = [
-  { id: 'scores', title: '成绩分布', match: /成绩|分数|得分率|及格|优秀|平均分/, build: buildScores },
-  { id: 'psych', title: '心理摸排', match: /心理|危机|抑郁|焦虑|高危/, build: buildPsych },
-  { id: 'attendance', title: '考勤情况', match: /考勤|出勤|缺勤|旷课|迟到/, build: buildAttendance },
-  { id: 'graduate', title: '毕业去向', match: /就业|毕业|签约|考研|去向/, build: buildGraduate },
-  { id: 'talks', title: '谈话与回访', match: /谈话|谈心|回访/, build: buildTalks },
-  { id: 'tasks', title: '待办任务', match: /待办|任务|逾期/, build: buildTasks },
-  { id: 'warnhelp', title: '学业预警', match: /预警|帮扶/, build: buildWarnhelp },
-  { id: 'focus', title: '重点学生', match: /重点|关注|一级|L1/, build: buildFocus },
-  { id: 'alerts', title: '规则告警', match: /告警|提醒|风险/, build: buildAlerts },
-  { id: 'summary', title: '本月总结', match: /总结|报告|汇报|概况|整体情况/, build: buildSummary },
-  { id: 'overview', title: '班级概况', match: /学生|多少|人数|班级/, build: buildOverview }
+  { id: 'scores', title: '成绩分布', match: termsToRegex(DOMAINS.scores.words), build: buildScores },
+  { id: 'psych', title: '心理摸排', match: termsToRegex(DOMAINS.psych.words), build: buildPsych },
+  { id: 'attendance', title: '考勤情况', match: termsToRegex(DOMAINS.attendance.words), build: buildAttendance },
+  { id: 'graduate', title: '毕业去向', match: termsToRegex(DOMAINS.graduate.words), build: buildGraduate },
+  { id: 'talks', title: '谈话与回访', match: termsToRegex(DOMAINS.talks.words), build: buildTalks },
+  { id: 'tasks', title: '待办任务', match: termsToRegex(DOMAINS.tasks.words), build: buildTasks },
+  { id: 'warnhelp', title: '学业预警', match: termsToRegex(DOMAINS.warnhelp.words), build: buildWarnhelp },
+  { id: 'focus', title: '重点学生', match: termsToRegex(DOMAINS.focus.words), build: buildFocus },
+  { id: 'alerts', title: '规则告警', match: termsToRegex(DOMAINS.alerts.words), build: buildAlerts },
+  { id: 'summary', title: '本月总结', match: termsToRegex(DOMAINS.summary.words), build: buildSummary, broad: true },
+  { id: 'overview', title: '班级概况', match: termsToRegex(DOMAINS.overview.words), build: buildOverview, broad: true }
 ]
 
 /**
+ * 把多个意图的草稿并成一份。
+ *
+ * 关键约束：**必须在草稿层合并，不能各自 assemble 完再拼字符串**。
+ * 一旦两段 text/plain 各自成型再拼，`plain` 就不再是 text 的唯一来源，
+ * 数字白名单会漏掉后一段（见文件头的输出契约）。
+ *
+ * narratable / containsNames 取**合成语义**而不是 AND/OR 拍脑袋：
+ *   · 任何一段带真实姓名 → 整份 containsNames（进而 assemble 会把 narratable 压成 false）
+ *   · 任何一段显式 false → 整份不可叙述（叙述层宁可不碰，也不能只改一半）
+ *   · 全部为空 → 才算 isEmpty（一段有数据一段没数据时，正是要说清
+ *     "这个域暂无记录 + 那个域有 N 条"，不该整体报"暂无数据"）
+ */
+function mergeDrafts(parts) {
+  const lines = []
+  const refs = []
+  const seen = new Set()
+  for (const { draft } of parts) {
+    for (const l of draft.lines || []) lines.push(l)
+    for (const r of draft.refs || []) {
+      const k = `${r && r.route}|${r && r.label}`
+      if (seen.has(k)) continue
+      seen.add(k)
+      refs.push(r)
+    }
+  }
+  return {
+    lines,
+    refs,
+    narratable: parts.every(p => p.draft.narratable !== false),
+    containsNames: parts.some(p => !!p.draft.containsNames),
+    isEmpty: parts.every(p => !!p.draft.isEmpty)
+  }
+}
+
+/** 跑一个意图，把它算崩的情形包成如实说明（不回退成胡编） */
+function runIntent(intent, store, opts) {
+  try {
+    return intent.build(store, opts)
+  } catch (err) {
+    return { lines: [`统计${intent.title}时出错了：${err.message}`], refs: [], narratable: false }
+  }
+}
+
+/**
  * 主入口：把一句自然语言问题变成确定性结论。
+ *
+ * **多意图**：一句话可以同时问到好几件事（"成绩和考勤怎么样"），所以这里不再命中
+ * 即返回，而是收齐所有命中的意图再合并。宽泛意图（broad）除外 —— 只要有具体的
+ * 命中就不带它们，理由见意图表注释。
  *
  * @param {string} question 用户原话
  * @param {Object} store appStore 实例
@@ -434,18 +489,18 @@ export function answerQuestion(question, store, options = {}) {
   const opts = { maskNames: true, ...options }
   const s = store || {}
 
-  for (const intent of INTENTS) {
-    if (!intent.match.test(q)) continue
-    let draft
-    try {
-      draft = intent.build(s, opts)
-    } catch (err) {
-      // 单个意图算崩了不该让整个助手哑掉；如实说清楚，不回退成胡编
-      draft = { lines: [`统计${intent.title}时出错了：${err.message}`], refs: [], narratable: false }
-    }
-    return assemble(intent.id, intent.title, draft)
-  }
-  return assemble('help', '我能回答什么', buildHelp())
+  const specific = INTENTS.filter(i => i.match.test(q) && !i.broad)
+  const broad = INTENTS.filter(i => i.match.test(q) && i.broad)
+  const hits = specific.length ? specific : broad
+
+  if (!hits.length) return assemble('help', '我能回答什么', buildHelp())
+
+  const parts = hits.map(intent => ({ intent, draft: runIntent(intent, s, opts) }))
+  const primary = parts[0].intent
+  const title = parts.length === 1
+    ? primary.title
+    : parts.map(p => p.intent.title).join(' · ')
+  return assemble(primary.id, title, mergeDrafts(parts))
 }
 
 /** 供界面展示"我能答什么"用（帮助意图的静态文本） */

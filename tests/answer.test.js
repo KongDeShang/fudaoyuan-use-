@@ -406,3 +406,95 @@ describe('answer.js · 兜底', () => {
     expect(answerQuestion(null, makeStore()).id).toBe('help')
   })
 })
+
+/* ───────────────────────── 8. 多意图：一句话问好几件事 ───────────────────────── */
+
+describe('answer.js · 多意图合并', () => {
+  it('一句话问到两个具体域时，两块都答（命中即返回的老写法只答第一块）', () => {
+    const a = answerQuestion('成绩和考勤都怎么样', makeStore())
+    // 主意图是顺序上更靠前的 scores
+    expect(a.id).toBe('scores')
+    // 两块内容都在，不是只有成绩
+    expect(a.plain).toContain('平均得分率')
+    expect(a.plain).toContain('平均出勤率')
+    // 标题把两块都列出来，用户看得出这是两件事的回答
+    expect(a.title).toContain('成绩')
+    expect(a.title).toContain('考勤')
+  })
+
+  it('合并后仍然满足接口不变量（plain 是 text 的唯一数字来源）', () => {
+    const a = answerQuestion('成绩和考勤都怎么样', makeStore())
+    expect(a.numbers).toEqual(extractNumbers(a.plain))
+    expect(verifyNumbersSubset(a.plain, a.text).ok).toBe(true)
+    for (const n of extractNumbers(a.text)) {
+      expect(a.numbers).toContain(n)
+    }
+  })
+
+  it('合并后 refs 去重且都指向真实页面', () => {
+    const a = answerQuestion('谈话记录和待办任务', makeStore())
+    expect(a.id).toBe('talks')
+    const routes = a.refs.map(r => r.route)
+    expect(routes).toContain('/talks')
+    expect(routes).toContain('/tasks')
+    // 同一个页面被两个意图都引用时只留一条
+    expect(new Set(routes).size).toBe(routes.length)
+  })
+
+  it('只要有一段带姓名，整份就不进叙述层', () => {
+    // 纯数字的 scores + 带姓名的 attendance（有连续缺勤学生）→ 整份不可叙述
+    const a = answerQuestion('成绩和考勤都怎么样', makeStore())
+    expect(a.containsNames).toBe(true)
+    expect(a.narratable).toBe(false)
+    // 结论里确实没漏出姓名（脱敏照旧生效）
+    expect(a.text).not.toContain('丁一')
+  })
+
+  it('两段都不带姓名时可以进叙述层', () => {
+    // scores 与 tasks 都是纯数字口径
+    const a = answerQuestion('成绩和待办任务', makeStore())
+    expect(a.containsNames).toBe(false)
+    expect(a.narratable).toBe(true)
+  })
+
+  it('一段有数据一段没有时，说的是"这个域暂无 + 那个域有 N 条"，不整体报无数据', () => {
+    const store = makeStore({ scores: [] })
+    const a = answerQuestion('成绩和待办任务', store)
+    expect(a.isEmpty).toBe(false) // tasks 有数据 → 整体不是"暂无数据"
+    expect(a.plain).toContain('暂无成绩数据')
+    expect(a.plain).toContain('工作任务共 3 项')
+  })
+
+  it('两段都没数据才算 isEmpty', () => {
+    const a = answerQuestion('成绩和待办任务', emptyStore())
+    expect(a.isEmpty).toBe(true)
+  })
+
+  it('宽泛意图不与具体意图合并 —— 「学生的预警」不夹带班级概况', () => {
+    // 没有这条规则的话，凡是出现「学生」二字都会被塞一段"在册学生 N 名"
+    const a = answerQuestion('学业预警的学生有几个', makeStore())
+    expect(a.id).toBe('warnhelp')
+    expect(a.plain).not.toContain('在册学生')
+    expect(a.plain).not.toContain('分布在')
+  })
+
+  it('没有具体意图命中时，宽泛意图才出场', () => {
+    expect(answerQuestion('一共有多少学生', makeStore()).id).toBe('overview')
+    expect(answerQuestion('生成一份本月的工作总结', makeStore()).id).toBe('summary')
+  })
+
+  it('单个意图命中时行为与合并前一致（id/内容都不变）', () => {
+    const a = answerQuestion('班里的成绩情况怎么样', makeStore())
+    expect(a.id).toBe('scores')
+    expect(a.title).toBe('成绩分布') // 只有一块时不加分隔符
+    expect(a.plain).not.toContain('出勤率')
+  })
+
+  it('某个意图算崩时，其余部分的结论仍然给出来', () => {
+    // 缺 students 会让 buildAttendance 抛；scores 不依赖它，应照常出数
+    const a = answerQuestion('成绩和考勤都怎么样', { scores: [{ score: 80, fullScore: 100 }], settings: {} })
+    expect(a.plain).toContain('平均得分率') // scores 正常
+    expect(a.plain).toContain('出错')       // attendance 如实报错
+    expect(a.narratable).toBe(false)
+  })
+})

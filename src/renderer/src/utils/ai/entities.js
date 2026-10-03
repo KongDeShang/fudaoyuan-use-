@@ -1,0 +1,201 @@
+/**
+ * 教育工作台 - 实体词典与同义词表
+ *
+ * 把"用户嘴里的词"翻译成"系统里的域"。分两层：
+ *   · DOMAINS —— 32 个业务域各有哪些说法（同义词表），以及它落在哪个集合、哪个页面
+ *   · termsToRegex —— 把一组词编成匹配用正则（**唯一的编译方式**）
+ *
+ * ── 为什么要把词从正则里搬出来 ─────────────────────────────────────
+ * 原先匹配式直接写在 `answer.js` 的意图表里：`/成绩|分数|得分率|及格|优秀|平均分/`。
+ * 想加个"挂科"就得改意图表、还得记住别和别的意图撞词；更要命的是**同一个域的说法
+ * 散在多处**（首页 KPI 一套、AI 助手一套），谁也说不清"挂科"到底归不归成绩。
+ * 现在词只写在这里一份：意图匹配、模型写查询的词表、帮助文案都从这一处取。
+ *
+ * ── 加词的两条规矩 ────────────────────────────────────────────────
+ * 1. **同义词只加在"用户真会那么说"的词上**。别为了显得全而把近义词一网打尽
+ *    —— 每多一个词就多一次误命中（见下条），而误命中的代价是答非所问。
+ * 2. **跨域重复的词要想清楚归谁**。已在下面标注了已知的几组：
+ *    · 「请假」归 leave（假期动向），不归 attendance（考勤）—— 请假是审批事项，
+ *      缺勤才是考勤结果，两者数据在不同表里。
+ *    · 「毕业」归 graduate（毕业生就业），「往届/校友」归 alumni —— 在校毕业生的
+ *      就业去向和已经离校的往届生是两拨人、两张表。
+ *    · 「关注」归 focus，「风险/提醒」归 alerts —— 这条是**顺序依赖**的：
+ *      意图表里 focus 必须排在 alerts 前面（见 answer.js 意图表注释）。
+ *    新增重叠词之前先想清楚这条，再决定顺序。
+ */
+
+/**
+ * 把一组词编成匹配正则。词里的正则元字符会转义，避免「（一）」这类词把式子编坏。
+ *
+ * **空词表返回永不匹配的正则**，不是 `new RegExp('')` —— 后者匹配一切，
+ * 是最坏的失败方式：留白的域会去截走所有别人的问题（tests/entities.test.js 钉住这条）。
+ */
+export function termsToRegex(words) {
+  const escaped = (words || [])
+    .filter(Boolean)
+    .map(w => String(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .filter(Boolean)
+  if (!escaped.length) return /(?!)/ // 永不匹配
+  // 长词在前：正则交替在同一位置会取先匹配的分支，长词优先能少踩一次
+  // 「平均」抢在「平均分」前面的坑（对 test 无影响，但抽取与将来高亮要用）
+  escaped.sort((a, b) => b.length - a.length)
+  return new RegExp(escaped.join('|'))
+}
+
+/**
+ * 业务域词典。
+ *
+ * 字段：
+ *   label       页面上的名字（与 domains/<id>/domain.js 的 label 一致）
+ *   route       页面路由；派生/无页面时为 null（取数层据此提示"这个没有对应页面"）
+ *   collection  store 上的集合键；派生集合不在 store 上（见 schema.js 的 derived）
+ *   words       同义词表 —— 用户可能怎么问
+ *   askable     是否已接入「问一问」的意图表。
+ *               false 不是遗漏，是**有意留白**：设置/日志/课表这类没有可统计口径，
+ *               硬加一个"共 N 条记录"的回答只是凑数，反而让人以为助手什么都懂。
+ */
+export const DOMAINS = {
+  students: {
+    // 没有独立的 students 意图：「学生有多少人」由 overview（班级概况）回答，
+    // 那正是它要给的数（在册人数 + 班级数）。指过来是为了让"域 → 意图"可追。
+    label: '学生档案', route: '/students', collection: 'students', askable: true, servedBy: 'overview',
+    words: ['学生', '学籍', '档案', '名单', '在册', '学生信息', '花名册']
+  },
+  scores: {
+    label: '成绩管理', route: '/scores', collection: 'scores', askable: true,
+    words: ['成绩', '分数', '得分率', '平均分', '及格', '优秀', '不及格', '挂科', '补考', '绩点', '单科']
+  },
+  psych: {
+    label: '心理摸排', route: '/psych', collection: 'psych', askable: true,
+    words: ['心理', '危机', '抑郁', '焦虑', '高危', '心理测评', '摸排', '心理健康']
+  },
+  attendance: {
+    label: '考勤管理', route: '/attendance', collection: 'attendance', askable: true,
+    words: ['考勤', '出勤', '出勤率', '缺勤', '旷课', '迟到', '早退']
+  },
+  graduate: {
+    label: '毕业生就业', route: '/graduate', collection: 'graduate', askable: true,
+    words: ['就业', '毕业', '签约', '考研', '保研', '升学', '去向', '落实率']
+  },
+  talks: {
+    label: '谈心谈话', route: '/talks', collection: 'talks', askable: true,
+    words: ['谈话', '谈心', '约谈', '回访', '谈话记录']
+  },
+  tasks: {
+    label: '工作任务', route: '/tasks', collection: 'tasks', askable: true,
+    words: ['待办', '任务', '逾期', '事项']
+  },
+  warnhelp: {
+    label: '学业预警', route: '/warnhelp', collection: 'warnhelp', askable: true,
+    words: ['预警', '帮扶', '学业预警']
+  },
+  focus: {
+    label: '重点学生', route: '/focus', collection: 'focus', askable: true,
+    words: ['重点', '关注', '一级', 'L1', '重点关注']
+  },
+  alerts: {
+    // 规则告警没有独立页面，入口在首页；结果由 scanAlerts 现算
+    label: '规则告警', route: '/', collection: 'alerts', askable: true, derived: true,
+    words: ['告警', '提醒', '风险', '规则']
+  },
+  summary: {
+    label: '本月总结', route: null, collection: null, askable: true, broad: true,
+    words: ['总结', '报告', '汇报', '概况', '整体情况', '工作小结']
+  },
+  overview: {
+    label: '班级概况', route: null, collection: 'students', askable: true, broad: true,
+    words: ['人数', '班级', '学生']
+  },
+
+  /* ── 有数据、但尚未接入意图表（3.2 后续接入）── */
+  dorm: {
+    label: '宿舍管理', route: '/dorm', collection: 'dorm', askable: false,
+    words: ['宿舍', '寝室', '住宿', '公寓', '查寝']
+  },
+  leave: {
+    label: '假期动向', route: '/leave', collection: 'leave', askable: false,
+    words: ['请假', '销假', '假期', '离校', '返校', '动向']
+  },
+  pcontact: {
+    label: '家长联系', route: '/pcontact', collection: 'pcontact', askable: false,
+    words: ['家长', '家访', '家长联系', '家校']
+  },
+  stay: {
+    label: '校外住宿', route: '/stay', collection: 'stay', askable: false,
+    words: ['校外住宿', '外宿', '走读', '租房']
+  },
+  discipline: {
+    label: '记过处分', route: '/discipline', collection: 'discipline', askable: false,
+    words: ['处分', '记过', '违纪', '警告处分']
+  },
+  honor: {
+    label: '评优榜样', route: '/honor', collection: 'honor', askable: false,
+    words: ['评优', '榜样', '荣誉', '奖学金', '表彰', '三好']
+  },
+  finance: {
+    label: '家庭困难', route: '/finance', collection: 'finance', askable: false,
+    words: ['家庭困难', '困难生', '资助', '助学金', '贫困', '补助']
+  },
+  party: {
+    label: '党团发展', route: '/party', collection: 'party', askable: false,
+    words: ['入党', '党员', '团员', '发展对象', '积极分子', '党团']
+  },
+  org: {
+    label: '班团组织', route: '/org', collection: 'org', askable: false,
+    words: ['班团', '班委', '团支部', '干部']
+  },
+  safety: {
+    label: '安全事件', route: '/safety', collection: 'safety', askable: false,
+    words: ['安全', '事件', '事故', '隐患']
+  },
+  comp: {
+    label: '科创竞赛', route: '/comp', collection: 'comp', askable: false,
+    words: ['竞赛', '科创', '比赛', '获奖']
+  },
+  meeting: {
+    label: '主题班会', route: '/meeting', collection: 'meeting', askable: false,
+    words: ['班会', '主题班会']
+  },
+  alumni: {
+    label: '往届毕业生', route: '/alumni', collection: 'alumni', askable: false,
+    words: ['往届', '校友', '往届生']
+  },
+
+  /* ── 有意留白：没有可统计口径，不接意图 ── */
+  timetable: {
+    label: '课表管理', route: '/timetable', collection: 'timetable', askable: false, words: []
+  },
+  policy: {
+    label: '政策智库', route: '/policy', collection: 'policy', askable: false,
+    words: ['政策', '文件', '制度']
+  },
+  material: {
+    label: '工作素材', route: '/material', collection: 'material', askable: false,
+    words: ['素材', '模板']
+  },
+  learning: {
+    label: '学习助手', route: '/learning', collection: null, askable: false, words: []
+  },
+  logs: {
+    label: '操作日志', route: '/logs', collection: 'logs', askable: false, words: []
+  },
+  settings: {
+    label: '设置', route: '/settings', collection: null, askable: false, words: []
+  }
+}
+
+/** 已接入意图表的域（answer.js 的意图表应与此集合一一对应） */
+export const ASKABLE_DOMAINS = Object.entries(DOMAINS)
+  .filter(([, d]) => d.askable)
+  .map(([id]) => id)
+
+/** 取某个域的同义词；未登记的域返回空数组（调用方据此不匹配，而不是猜） */
+export function wordsOf(domain) {
+  const d = DOMAINS[domain]
+  return d && Array.isArray(d.words) ? d.words : []
+}
+
+/** 域是否已接入问一问 */
+export function isAskable(domain) {
+  return !!(DOMAINS[domain] && DOMAINS[domain].askable)
+}
