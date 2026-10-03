@@ -3,13 +3,16 @@
     <div class="page-header">
       <h2 class="page-title">AI 助手</h2>
       <div class="header-actions">
+        <AiSessionMenu />
         <!-- 会话现在会落盘（跟着 appStore 的三层持久化），所以必须给它一个出口：
-             存了却清不掉，等于把"我随口问的话"永久写进本机，用户没有反悔的机会。 -->
+             存了却清不掉，等于把"我随口问的话"永久写进本机，用户没有反悔的机会。
+             ⚠️ 清空清的是**当前这一个**会话，不是全部 —— 全部会话在左边「会话」菜单里
+             逐个删。按钮文案必须说清楚这一点，否则用户以为一声令下全没了。 -->
+        <el-button v-if="messages.length" size="small" plain @click="clearConversation">
+          <el-icon><Delete /></el-icon> 清空本会话
+        </el-button>
         <el-button v-if="messages.length" size="small" plain @click="exportConversation">
           <el-icon><Download /></el-icon> 导出
-        </el-button>
-        <el-button v-if="messages.length" size="small" plain @click="clearConversation">
-          <el-icon><Delete /></el-icon> 清空
         </el-button>
         <!-- 文案刻意**不出现"在线/离线"**：这是本地模型的状态，与联网无关，
              而离线安装包的用户对"在线"两个字非常敏感。说清楚是哪一层在干活即可。 -->
@@ -33,6 +36,7 @@
  */
 import { onMounted } from 'vue'
 import AiChatPanel from '../components/ai/AiChatPanel.vue'
+import AiSessionMenu from '../components/ai/AiSessionMenu.vue'
 import {
   messages, llmTag, exportConversation, clearConversation, initSession
 } from '../utils/ai/chatSession'

@@ -12,10 +12,24 @@
  *   · 上限截断 —— 会话是**整库一起写盘**的（备份也是），聊久了会把每次保存都拖慢；
  *   · 读回来要重算下一个 id —— 不重算就与 `++msgCounter` 撞车，
  *     界面上表现为"新提问把上一条覆盖掉"（v-for 的重复 key）。
+ *
+ * ── 多会话 ────────────────────────────────────────────────────
+ * `store.conversations` 从一开始就是个**数组**，只是一直只用第 0 个 —— 所以
+ * 多会话不必动持久化层，动的是"这一层怎么读它、怎么写它"。
+ *
+ * 两个上限都有真实取舍，所以都**写在界面上**（不静默）：
+ *   · 每个会话最多 MAX_MESSAGES 条 —— 超了丢**最早的**，该会话记 `truncated`，
+ *     界面顶上说一句；不说的话用户只会觉得"我明明问过这句"。
+ *   · 最多 MAX_SESSIONS 个会话 —— 超了丢**最久没用过的**。丢整个会话而不是继续
+ *     丢消息，是因为会话边界是用户看得见的边界（列表里少一行，比每条悄悄少一点强）。
  */
 
 /** 会话最多留多少条消息（保留最近的） */
 export const MAX_MESSAGES = 200
+/** 最多留多少个会话（保留最近用过的） */
+export const MAX_SESSIONS = 20
+/** 标题最长几个字（列表一行放得下），超了截断加省略号 */
+const TITLE_MAX = 24
 
 /** 每条消息落盘的字段 —— 白名单，见文件头 */
 const STORED_FIELDS = [
@@ -147,4 +161,145 @@ export function loadMessages(saved) {
   // 新消息会把旧的那条顶掉
   const nextId = messages.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0)
   return { messages, nextId }
+}
+
+/* ────────────────────────────── 多会话 ────────────────────────────── */
+
+/** 一串话压缩成一个标题：换行/连续空白压成单空格，超长截断 */
+const clip = (s) => {
+  const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim()
+  return t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX)}…` : t
+}
+
+/**
+ * 会话标题 = **第一条用户说的话**（截断）。
+ *
+ * 不用"第 N 个会话"或时间戳：列表里一眼要能认出"这是问成绩那次"，
+ * 而用户自己打的字就是最好的tag。没有用户消息时（不可能持久化，防御式）给个中性名。
+ */
+export function sessionTitle(messages) {
+  const list = Array.isArray(messages) ? messages : []
+  const first = list.find(m => m && m.role === 'user' && String(m.content || '').trim())
+  return clip(first ? first.content : '') || '新的对话'
+}
+
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+
+/** 会话记录 → 可落盘的纯数据（**不含消息净化**：消息那一步走 toStoredMessages） */
+function slimSession(rec) {
+  return {
+    id: typeof rec.id === 'string' && rec.id ? rec.id : '',
+    title: clip(rec.title) || '新的对话',
+    createdAt: num(rec.createdAt),
+    updatedAt: num(rec.updatedAt),
+    truncated: !!rec.truncated,
+    active: !!rec.active,
+    messages: Array.isArray(rec.messages) ? rec.messages : []
+  }
+}
+
+/**
+ * 把 store 里那一坨当**不可信输入**读成会话列表。
+ *
+ * 三种历史形状都要接住，因为 `conversations` 这个字段一路没改过名：
+ *   ① 最新：`[{id,title,createdAt,updatedAt,truncated,active,messages}]`
+ *   ② 第 2 刀那版：`[{id:'main',title,updatedAt,messages}]`（没有 createdAt）
+ *   ③ 更早：**整份就是一个消息数组**（还没有会话这一层）——
+ *      `backup.test.js` 里那份 `[{id:1,role:'user',content:'问问看'}]` 就是形状 ③，
+ *      认不出来就会把它当"没有会话"整个丢掉，用户的对话记录凭空消失。
+ *
+ * 认不出的记录一律**不要**（不是"尽力兜底"）：半可信的会话会以"只有半截话"的样子
+ * 出现在列表里，而用户没法判断少了什么。
+ *
+ * @returns {{ sessions: Array, activeId: string|null }} 按 updatedAt 降序（最近用的在前）
+ */
+export function loadSessions(saved) {
+  const arr = Array.isArray(saved) ? saved : []
+  const out = []
+
+  // ③ 整份是消息数组：包成一个会话。id 用固定值而不是随机值 ——
+  //    每次读都生成新 id 会让"当前会话"在两次读取之间对不上
+  if (arr.length && arr.every(e => e && (e.role === 'user' || e.role === 'assistant'))) {
+    const messages = loadMessages([{ messages: arr }]).messages
+    if (messages.length) {
+      out.push(slimSession({ id: 'legacy', title: sessionTitle(messages), messages }))
+    }
+    return { sessions: out, activeId: out.length ? out[0].id : null }
+  }
+
+  for (const raw of arr) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.messages)) continue
+    const messages = loadMessages([{ messages: raw.messages }]).messages
+    // 空会话不占位置：新建了没说话就退出，下次启动不该多出一行空白
+    if (!messages.length) continue
+    const rec = slimSession({
+      ...raw,
+      id: typeof raw.id === 'string' && raw.id ? raw.id : `s${num(raw.updatedAt)}`,
+      title: raw.title || sessionTitle(messages),
+      createdAt: num(raw.createdAt) || num(raw.updatedAt),
+      messages
+    })
+    if (!out.some(s => s.id === rec.id)) out.push(rec)
+  }
+
+  out.sort((a, b) => b.updatedAt - a.updatedAt)
+  const kept = out.slice(0, MAX_SESSIONS)
+  // 上次看到的是哪一条：记在记录上（`active`），读不到了就退回"最近用过的"
+  const active = kept.find(s => s.active) || kept[0] || null
+  return { sessions: kept, activeId: active ? active.id : null }
+}
+
+/**
+ * 把一条会话并进已存列表（存盘就是每次都用它拼出完整数组）。
+ *
+ * 三件事的顺序有讲究：
+ *   ① 空会话先丢掉 —— 没说过话的会话落盘，下次启动列表里多一行点开是空的；
+ *   ② 同 id 的**替换**（不是追加）—— 追加重叠会让列表里出现两条同名会话，
+ *      而用户点哪一条、看到的分别是新版还是旧版，是纯粹的运气；
+ *   ③ 截到 MAX_SESSIONS 时丢**最久没用过的**（排序后取前 N）。
+ *
+ * @param {Array} list 已存的会话（**已净化**，即 loadSessions 的产物或本函数上一次的输出）
+ * @param {Object} record 当前会话的新记录（messages 必须已经过 toStoredMessages）
+ * @param {string|null} activeId 哪一条是"当前正在看的"
+ */
+export function upsertStoredSession(list, record, activeId = null) {
+  const kept = (Array.isArray(list) ? list : []).filter(s => s && typeof s === 'object')
+  const rec = slimSession(record)
+  const withNew = rec.messages.length
+    ? [...kept.filter(s => s.id !== rec.id), rec]
+    : kept.filter(s => s.id !== rec.id)
+  return withNew
+    .map(s => slimSession(s))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, MAX_SESSIONS)
+    .map(s => ({ ...s, active: s.id === activeId }))
+}
+
+/**
+ * 搜索：标题或**任何一条消息的正文**里出现关键词（不看大小写）。
+ *
+ * 只搜标题是不够的 —— 会话标题是第一条问题，而用户记得的往往是**后面**某一句
+ * （"那次问宿舍的"）。搜正文才找得回来。
+ */
+export function filterSessions(sessions, query) {
+  const list = Array.isArray(sessions) ? sessions : []
+  const q = String(query == null ? '' : query).trim().toLowerCase()
+  if (!q) return list
+  return list.filter(s => {
+    if (String(s.title || '').toLowerCase().includes(q)) return true
+    const msgs = Array.isArray(s.messages) ? s.messages : []
+    return msgs.some(m => String((m && m.content) || '').toLowerCase().includes(q) ||
+      String((m && m.authority) || '').toLowerCase().includes(q))
+  })
+}
+
+/** 列表要显示的元信息（**不含消息正文**：列表不需要，带上就是每帧搬 4000 条字符串） */
+export function sessionMeta(s) {
+  return {
+    id: String((s && s.id) || ''),
+    title: clip(s && s.title) || '新的对话',
+    updatedAt: num(s && s.updatedAt),
+    truncated: !!(s && s.truncated),
+    count: Array.isArray(s && s.messages) ? s.messages.length : 0
+  }
 }

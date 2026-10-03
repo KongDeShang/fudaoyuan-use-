@@ -41,9 +41,17 @@
     >
       <template #header>
         <div class="ai-drawer__head">
-          <span class="ai-drawer__title">
-            <el-icon><ChatDotRound /></el-icon> AI 助手
-          </span>
+          <!-- 「会话」和标题放一组（在左边），导出/清空/徽标在右边。
+               它是个**导航**控件（换一场对话），不是对当前对话的操作 ——
+               所以贴着标题走，视觉上也就分得开。
+               附带好处：浮层从这儿**往右**展开（bottom-start）落在抽屉里；
+               挂在右边那排工具上就只能往左展开，320/280 宽会伸出抽屉边界。 -->
+          <div class="ai-drawer__left">
+            <span class="ai-drawer__title">
+              <el-icon><ChatDotRound /></el-icon> AI 助手
+            </span>
+            <AiSessionMenu compact placement="bottom-start" />
+          </div>
           <!-- 与 `/ai` 页是**同一个会话**，所以这里也放导出/清空：
                换到抽屉里就少两个按钮，用户会以为"抽屉里的对话存不下来"。 -->
           <div class="ai-drawer__tools">
@@ -82,6 +90,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import AiChatPanel from './AiChatPanel.vue'
+import AiSessionMenu from './AiSessionMenu.vue'
 import {
   messages, llmTag, exportConversation, clearConversation, initSession
 } from '../../utils/ai/chatSession'
@@ -134,9 +143,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .ai-dock-fade-enter-active, .ai-dock-fade-leave-active { transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); }
 .ai-dock-fade-enter-from, .ai-dock-fade-leave-to { opacity: 0; transform: scale(0.8); }
 
-.ai-drawer__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
-.ai-drawer__title { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-1); }
-.ai-drawer__tools { display: flex; align-items: center; gap: 4px; }
+.ai-drawer__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; flex-wrap: wrap; }
+.ai-drawer__left { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.ai-drawer__title { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-1); white-space: nowrap; }
+/* 抽屉只有 440px，而右边这一排有三个东西（导出/清空/模型徽标）。
+   默认 `nowrap` 时挤不下就直接顶出去（徽标被裁掉半截），所以让它换行，
+   并靠右对齐 —— 换行后的第二行仍然贴着右边，看起来还是"这一组按钮"。 */
+.ai-drawer__tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 </style>
 
 <style>

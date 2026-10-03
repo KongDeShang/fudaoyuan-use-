@@ -23,13 +23,16 @@
  */
 
 import { ref, reactive, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { llmAvailable, llmStatus, llmListModels, llmGenerate } from '../llmClient'
 import { answerQuestion, assembleAnswer } from './answer'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { typewriterHTML } from '../typewriter'
-import { toStoredMessages, loadMessages } from './conversation'
+import {
+  toStoredMessages, loadMessages, loadSessions, upsertStoredSession,
+  filterSessions, sessionMeta, sessionTitle, MAX_MESSAGES
+} from './conversation'
 import { today, uid } from '../dates'
 import { normalizeTask } from '../normalize'
 
@@ -111,38 +114,194 @@ async function doInit() {
  *
  * 安全前提（D5）：学生数据本来就整库落在本机，会话不引入新的外流面。
  * 但会话说到底是"用户随口打的字"，所以界面必须给得出**清空**（见 clearConversation）。
+ *
+ * ── 多会话 ────────────────────────────────────────────────────
+ * `store.conversations` 里放**全部**会话；`messages.value` 只放**当前这一个**会话
+ * 的正文。不把"所有会话的正文"都摊在内存里，是因为两个界面（AI 页、抽屉）
+ * 都只渲染当前这一个 —— 摊开就等于每次渲染搬 20 个会话的全部气泡。
+ *
+ * 于是"当前是哪一个"这件事必须**只由 activeSessionId 说了算**：切换会话 =
+ * 先把当前这条存回去（`persistConversation`），再把目标那条读进 messages。
+ * 这一步错了的表现是"切过去看到的是上一个会话的内容"，而数字全都正常。
  */
 
-/** 存/读的形状与边界都收在 utils/ai/conversation.js（纯函数，有单测）——
- *  这里只负责"什么时候存、存到哪儿"。 */
+/** 当前会话的 id（空会话也有 id，只是还没落盘 —— 见 newSession） */
+export const activeSessionId = ref(null)
+
+/**
+ * 列表要用的一串元信息：先按关键词筛，再**只取列表需要的字段**。
+ *
+ * 两件事都必须做，且顺序不能反：
+ *   · 先筛 —— `filterSessions` 要读 messages 正文（"那次问宿舍的"只有正文里有）；
+ *   · 再瘦身 —— `sessionMeta` 丢掉 messages。带着正文就是在每次渲染时搬
+ *     20 个会话的全部气泡，而列表一个字都不显示。
+ */
+function metaList(arr, query) {
+  const list = (Array.isArray(arr) ? arr : []).filter(s => s && typeof s === 'object')
+  return filterSessions(list, query)
+    .map(sessionMeta)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** 会话列表（只有元信息，不含正文）。刻意从 store 现算而不是另存一份状态：
+ *  两份状态一旦分叉，列表里显示的时间/条数就和点进去看到的东西对不上。 */
+export const sessionList = computed(() => {
+  const store = useAppStore()
+  return metaList(store.conversations, '')
+})
+
+/** 按关键词筛会话（标题或任一条消息正文）。列表里的搜索框用它。 */
+export function searchSessions(query) {
+  const store = useAppStore()
+  return metaList(store.conversations, query)
+}
+
+/** 当前会话的标题（列表里的那一行、以及"新建会话"后要显示的名字） */
+export const activeTitle = computed(() => {
+  const cur = sessionList.value.find(s => s.id === activeSessionId.value)
+  return cur ? cur.title : sessionTitle(messages.value)
+})
+
+/** 当前会话被截断过吗（丢了最早的若干条）—— 界面上要写出来，不能只说"就这些" */
+export const activeTruncated = computed(() => {
+  const cur = sessionList.value.find(s => s.id === activeSessionId.value)
+  return !!(cur && cur.truncated)
+})
+
+const newSessionId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+/**
+ * 存当前会话。
+ *
+ * 只覆盖**当前这一条**，其余会话原样带着走 —— 这一点是整个多会话的地基：
+ * 若在这里"只写当前会话"（早期实现就是 `store.conversations = [当前]`），
+ * 切一次会话就会把别的会话全删掉，而界面上看起来一切正常（列表里本来就
+ * 只剩你在看的那一条，直到下次启动才发现别的都没了）。
+ */
 export function persistConversation() {
   const store = useAppStore()
   const stored = toStoredMessages(messages.value)
-  store.conversations = [{
-    id: 'main',
-    title: (stored.find(m => m.role === 'user') || {}).content || 'AI 助手对话',
+  // 「丢了最早的若干条」只按真正的上限判：toStoredMessages 也会滤掉形状不对的消息，
+  // 但那批是我们自己写出来的，不该拿来吓用户
+  const truncated = messages.value.length > MAX_MESSAGES
+  const prev = (Array.isArray(store.conversations) ? store.conversations : [])
+    .find(s => s && s.id === activeSessionId.value)
+  const rec = {
+    id: activeSessionId.value || newSessionId(),
+    title: sessionTitle(stored),
+    createdAt: (prev && prev.createdAt) || Date.now(),
     updatedAt: Date.now(),
+    // 截断是**粘性**的：这一条一旦丢过消息就永远标着 ——
+    // 否则聊满 200 条后删掉几条，标记会莫名其妙消失，而丢字是找不回来的
+    truncated: truncated || !!(prev && prev.truncated),
     messages: stored
-  }]
+  }
+  if (!activeSessionId.value) activeSessionId.value = rec.id
+  store.conversations = upsertStoredSession(store.conversations, rec, activeSessionId.value)
   store.markDirty('conversations')
 }
 
 export function restoreConversation() {
   if (messages.value.length) return
   const store = useAppStore()
-  const { messages: restored, nextId } = loadMessages(store.conversations)
-  if (!restored.length) return
-  messages.value = restored
-  msgCounter = nextId
+  const { sessions, activeId } = loadSessions(store.conversations)
+  if (!sessions.length) return
+  const cur = sessions.find(s => s.id === activeId) || sessions[0]
+  messages.value = cur.messages
+  msgCounter = loadMessages([{ messages: cur.messages }]).nextId
+  activeSessionId.value = cur.id
 }
 
-export function clearConversation() {
-  const store = useAppStore()
+/**
+ * 开一个新会话。旧的先存好（不然刚问完就点"新建"，那几句会跟着消失）。
+ *
+ * 新会话**先不落盘**：没说过话的会话存下来，下次启动列表里会多一行点开是空的。
+ * 第一句话发出后 persistConversation 会把它写进去（那时它才有标题）。
+ */
+export function newSession() {
+  if (busy.value) return
+  persistConversation()
   messages.value = []
   msgCounter = 0
-  store.conversations = []
+  activeSessionId.value = newSessionId()
+  inputText.value = ''
+}
+
+/**
+ * 切到另一个会话：先把当前这条存好，再把目标读进来。
+ *
+ * 读完最后调的那次 `persistConversation` 不是多余的 —— 它负责**把"当前是哪一个"
+ * 写进记录**（`upsertStoredSession` 会给这一条打上 `active`）。少了它，用户切到 B
+ * 会话什么也没说就关掉窗口，下次启动会停在 A 上（磁盘上 `active` 还指着 A）。
+ */
+export function openSession(id) {
+  if (busy.value || !id || id === activeSessionId.value) return
+  persistConversation()
+  const store = useAppStore()
+  const list = Array.isArray(store.conversations) ? store.conversations : []
+  const target = list.find(s => s && s.id === id)
+  if (!target) return
+  const { messages: restored, nextId } = loadMessages([target])
+  messages.value = restored
+  msgCounter = nextId
+  activeSessionId.value = id
+  // 切过去也算"用过"：列表按最近使用排序，不更新的话刚打开的会话仍排在下面。
+  // persistConversation 里的 upsert 会顺手刷新 updatedAt，这里不必再手动改一遍。
+  persistConversation()
+}
+
+/** 删一个会话。删的是当前这个时，落到最近用过的另一个（没有就回到空白） */
+export function deleteSession(id) {
+  if (busy.value || !id) return
+  const store = useAppStore()
+  const rest = (Array.isArray(store.conversations) ? store.conversations : [])
+    .filter(s => s && s.id !== id)
+  store.conversations = rest
   store.markDirty('conversations')
-  ElMessage.success('会话已清空')
+  if (id !== activeSessionId.value) return
+  const next = rest.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0]
+  if (next) {
+    const { messages: restored, nextId } = loadMessages([next])
+    messages.value = restored
+    msgCounter = nextId
+    activeSessionId.value = next.id
+    persistConversation() // 把 active 指到这一条上
+  } else {
+    messages.value = []
+    msgCounter = 0
+    activeSessionId.value = newSessionId()
+  }
+}
+
+/**
+ * 「清空本会话」按钮：清掉**当前这一个**会话（其余会话一个字都不动 ——
+ * 全部会话的清理走列表里逐个删）。
+ *
+ * 落盘之后"清空"就成了**不可撤销**的删除，所以先确认再动手。确认放在这里而不是
+ * 两个界面各写一遍：两处界面共用这一个入口，谁多写一句、谁少问一次，
+ * 表现是"同一个按钮在抽屉里有确认、在整页里没有"。
+ */
+export async function clearConversation() {
+  try {
+    await ElMessageBox.confirm(
+      '确定清空当前会话吗？清空后无法恢复（其它会话不受影响）。',
+      '清空会话',
+      { type: 'warning', confirmButtonText: '清空', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return // 取消
+  }
+  const store = useAppStore()
+  const id = activeSessionId.value
+  if (id) {
+    store.conversations = (Array.isArray(store.conversations) ? store.conversations : [])
+      .filter(s => s && s.id !== id)
+    store.markDirty('conversations')
+  }
+  messages.value = []
+  msgCounter = 0
+  activeSessionId.value = newSessionId()
+  ElMessage.success('本会话已清空')
 }
 
 /** 导出成 Markdown：给人看、也留着当工作痕迹（不含任何模型未校验的片段）。 */

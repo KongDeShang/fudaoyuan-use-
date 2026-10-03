@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { toStoredMessages, loadMessages, MAX_MESSAGES } from '../src/renderer/src/utils/ai/conversation.js'
+import {
+  toStoredMessages, loadMessages, MAX_MESSAGES,
+  loadSessions, upsertStoredSession, MAX_SESSIONS,
+  sessionTitle, sessionMeta, filterSessions
+} from '../src/renderer/src/utils/ai/conversation.js'
 
 /**
  * 会话落盘（E2）。
@@ -188,5 +192,173 @@ describe('loadMessages：把磁盘上的东西当不可信输入', () => {
   it('读回来也截断到上限', () => {
     const many = Array.from({ length: MAX_MESSAGES + 5 }, (_, i) => msg({ id: i + 1 }))
     expect(loadMessages([{ messages: many }]).messages.length).toBe(MAX_MESSAGES)
+  })
+})
+
+/* ────────────────────────── 多会话 ──────────────────────────
+ * 这一组测的是"会话与会话之间"的事，前面那一组只关心"一条会话内部"。
+ * 边界都在**会不会误伤别的会话**上：
+ *   · 写：每次存盘只能覆盖当前这一条，其余原样带着走；
+ *   · 读：三种历史形状都要接住（`conversations` 这个字段一路没改过名）；
+ *   · 丢：超过 20 个丢最久没用过的，丢的是**整个会话**而不是每条丢一点。
+ */
+const sess = (id, over = {}) => ({
+  id, title: `会话${id}`,
+  createdAt: 1000, updatedAt: 1000,
+  messages: [msg({ id: 1, role: 'user', content: `问${id}` })],
+  ...over
+})
+
+describe('loadSessions：三种历史形状都要接住', () => {
+  it('① 最新形状：id/title/时间/truncated 都读回来', () => {
+    const { sessions, activeId } = loadSessions([
+      sess('a', { updatedAt: 200, truncated: true }),
+      sess('b', { updatedAt: 100 })
+    ])
+    expect(sessions.map(s => s.id)).toEqual(['a', 'b'])   // 按 updatedAt 降序
+    expect(sessions[0].truncated).toBe(true)
+    expect(activeId).toBe('a')                            // 没有 active 标记时退回最近用过的
+  })
+
+  it('② 第 2 刀那版（没有 createdAt）：用 updatedAt 顶上', () => {
+    const { sessions } = loadSessions([{ id: 'main', title: '旧会话', updatedAt: 500, messages: [msg()] }])
+    expect(sessions[0].createdAt).toBe(500)
+    expect(sessions[0].id).toBe('main')
+  })
+
+  it('③ 更早那版（整份就是一个消息数组）：包成一个会话，id 固定', () => {
+    // backup.test.js 里那份 [{id:1,role:'user',content:'问问看'}] 就是形状 ③。
+    // 认不出来就会把它当"没有会话"整个丢掉 —— 用户的对话记录凭空消失。
+    const { sessions } = loadSessions([{ id: 1, role: 'user', content: '问问看' }])
+    expect(sessions).toHaveLength(1)
+    expect(sessions[0].id).toBe('legacy')
+    expect(sessions[0].title).toBe('问问看')
+    // id 必须是**固定值**：每次读都生成新 id，会让"当前会话"在两次读取之间对不上
+    expect(loadSessions([{ id: 1, role: 'user', content: '问问看' }]).sessions[0].id).toBe('legacy')
+  })
+
+  it('空会话不占位置（新建了没说话就退出，下次启动不该多一行空白）', () => {
+    const { sessions } = loadSessions([sess('a'), { id: 'b', messages: [] }, { id: 'c', messages: [null] }])
+    expect(sessions.map(s => s.id)).toEqual(['a'])
+  })
+
+  it('认不出的记录一律不要，而不是"尽力兜底"', () => {
+    expect(loadSessions(null).sessions).toEqual([])
+    expect(loadSessions([null, 42, 'x', {}]).sessions).toEqual([])
+    expect(loadSessions([{ id: 'a' }]).sessions).toEqual([])   // 没有 messages
+  })
+
+  it('同 id 只留一条（重复记录会让用户点哪条看到哪个版本变成运气）', () => {
+    const { sessions } = loadSessions([sess('a', { title: '旧' }), sess('a', { title: '新', updatedAt: 200 })])
+    expect(sessions).toHaveLength(1)
+  })
+
+  it('超过上限只留最近用过的 20 个', () => {
+    const many = Array.from({ length: MAX_SESSIONS + 5 }, (_, i) => sess(`s${i}`, { updatedAt: i }))
+    const { sessions } = loadSessions(many)
+    expect(sessions).toHaveLength(MAX_SESSIONS)
+    // 丢的是**最久没用过的**（updatedAt 小的）
+    expect(sessions[0].id).toBe(`s${MAX_SESSIONS + 4}`)
+    expect(sessions.some(s => s.id === 's0')).toBe(false)
+  })
+
+  it('active 标记说了算：上次停在哪个会话就回到哪个', () => {
+    const { activeId } = loadSessions([sess('a', { updatedAt: 200 }), sess('b', { updatedAt: 100, active: true })])
+    expect(activeId).toBe('b')
+  })
+})
+
+describe('upsertStoredSession：只覆盖当前这一条', () => {
+  it('存第二条不会把第一条删掉 —— 这是整个多会话的地基', () => {
+    // 早期实现是 store.conversations = [当前]：切一次会话就把别的全删了，
+    // 而界面上看起来一切正常（列表里本来就只剩你在看的那一条）
+    const after1 = upsertStoredSession([], sess('a'), 'a')
+    const after2 = upsertStoredSession(after1, sess('b'), 'b')
+    expect(after2.map(s => s.id).sort()).toEqual(['a', 'b'])
+  })
+
+  it('同 id 是**替换**不是追加（追加会让列表里出现两条同名会话）', () => {
+    const first = upsertStoredSession([], sess('a', { title: '旧' }), 'a')
+    const second = upsertStoredSession(first, sess('a', { title: '新' }), 'a')
+    expect(second).toHaveLength(1)
+    expect(second[0].title).toBe('新')
+  })
+
+  it('空会话不落盘（存下来下次启动就多一行点开是空的）', () => {
+    const list = upsertStoredSession([sess('a')], { id: 'a', messages: [] }, 'a')
+    expect(list).toEqual([])
+  })
+
+  it('active 只落在当前这一条上，其余一律清掉', () => {
+    const list = upsertStoredSession([sess('a', { active: true }), sess('b')], sess('b'), 'b')
+    expect(list.find(s => s.id === 'a').active).toBe(false)
+    expect(list.find(s => s.id === 'b').active).toBe(true)
+  })
+
+  it('超过上限时丢最久没用过的，留下的是最近的 20 个', () => {
+    let list = []
+    for (let i = 0; i < MAX_SESSIONS + 3; i++) {
+      list = upsertStoredSession(list, sess(`s${i}`, { updatedAt: i * 10 }), `s${i}`)
+    }
+    expect(list).toHaveLength(MAX_SESSIONS)
+    expect(list.some(s => s.id === 's0')).toBe(false)
+    expect(list.some(s => s.id === `s${MAX_SESSIONS + 2}`)).toBe(true)
+  })
+
+  it('交出去的是纯数据（能直接过 structuredClone）', () => {
+    const list = upsertStoredSession([], sess('a'), 'a')
+    expect(() => structuredClone(list)).not.toThrow()
+  })
+})
+
+describe('sessionTitle / sessionMeta / filterSessions', () => {
+  it('标题取**第一条用户说的话** —— 用户自己打的字就是最好的 tag', () => {
+    expect(sessionTitle([msg({ role: 'assistant', content: '答' }), msg({ role: 'user', content: '这个班成绩怎么样' })]))
+      .toBe('这个班成绩怎么样')
+  })
+
+  it('标题过长截断加省略号；换行/连续空白压成单空格', () => {
+    const long = sessionTitle([msg({ role: 'user', content: '一'.repeat(40) })])
+    expect(long.length).toBeLessThanOrEqual(25)     // 24 字 + …
+    expect(long.endsWith('…')).toBe(true)
+    expect(sessionTitle([msg({ role: 'user', content: '第一行\n\n第二行' })])).toBe('第一行 第二行')
+  })
+
+  it('没有用户消息时给个中性名（不是空串 —— 列表一行会空着）', () => {
+    expect(sessionTitle([])).toBe('新的对话')
+    expect(sessionTitle([msg({ role: 'assistant', content: '答' })])).toBe('新的对话')
+  })
+
+  it('sessionMeta **不含正文**：列表不需要，带上就是每帧搬 4000 条字符串', () => {
+    const m = sessionMeta(sess('a', { truncated: true }))
+    expect(m.messages).toBeUndefined()
+    expect(m.count).toBe(1)
+    expect(m.truncated).toBe(true)
+  })
+
+  it('sessionMeta 接得住脏记录，不产生 id: undefined', () => {
+    expect(sessionMeta(null)).toEqual({ id: '', title: '新的对话', updatedAt: 0, truncated: false, count: 0 })
+  })
+
+  it('搜索搜的是**正文**，不只是标题', () => {
+    // 只搜标题是不够的：用户记得的往往是后面某一句（"那次问宿舍的"）
+    const list = [
+      sess('a', { title: '这个班成绩怎么样', messages: [msg({ content: '这个班成绩怎么样' })] }),
+      sess('b', { title: '这个班成绩怎么样', messages: [msg({ content: '马娜的宿舍是哪间' })] })
+    ]
+    expect(filterSessions(list, '宿舍').map(s => s.id)).toEqual(['b'])
+    expect(filterSessions(list, '成绩').map(s => s.id)).toEqual(['a', 'b'])
+  })
+
+  it('搜索不看大小写；空关键词返回全部', () => {
+    const list = [sess('a', { title: 'PSYCH 情况' })]
+    expect(filterSessions(list, 'psych')).toHaveLength(1)
+    expect(filterSessions(list, '   ')).toHaveLength(1)
+    expect(filterSessions(null, 'x')).toEqual([])
+  })
+
+  it('搜索也搜权威结论（用户记得的是"那个 87.5 分的"）', () => {
+    const list = [sess('a', { messages: [msg({ role: 'assistant', authority: '加权平均分 87.5 分' })] })]
+    expect(filterSessions(list, '87.5')).toHaveLength(1)
   })
 })

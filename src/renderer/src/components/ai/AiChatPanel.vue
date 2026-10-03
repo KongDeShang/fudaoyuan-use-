@@ -2,6 +2,14 @@
   <div class="ai-panel" :class="{ 'ai-panel--compact': compact }">
     <!-- 消息列表 -->
     <div class="chat-messages" ref="messagesRef">
+      <!-- 这条会话丢过字（聊满 200 条后最早的被丢掉了）。**必须写在界面上**：
+           不写的话，"我明明问过这句"只能靠用户自己怀疑记忆，而这是唯一能解释
+           "为什么往上翻不到"的地方。放在列表**顶部**而不是底部 —— 丢的是上面那段。 -->
+      <div v-if="activeTruncated" class="chat-truncated">
+        <el-icon><InfoFilled /></el-icon>
+        <span>这条会话较长，最早的消息已不再保留（对话上限 200 条）。</span>
+      </div>
+
       <div v-if="!messages.length" class="chat-welcome">
         <div class="chat-welcome__icon">🤖</div>
         <div class="chat-welcome__title">AI 助手</div>
@@ -211,7 +219,7 @@
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  messages, inputText, busy, noModel,
+  messages, inputText, busy, noModel, activeTruncated,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession
 } from '../../utils/ai/chatSession'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
@@ -328,6 +336,16 @@ watch(() => messages.value.length, scrollToBottom)
 
 .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .ai-panel--compact .chat-messages { padding: 12px; }
+
+/* 截断提示：一条贴在列表顶部的横条。用 warn 令牌而不是 accent ——
+   这是一条"有东西不见了"的说明，不是一条普通提示，两者在配色上不能长一样。 */
+.chat-truncated {
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 10px; border-radius: var(--r-sm);
+  background: var(--warn-soft); border: 1px solid var(--warn-line);
+  font-size: 12px; color: var(--warn-ink); line-height: 1.5;
+}
+.chat-truncated .el-icon { flex-shrink: 0; }
 
 .chat-welcome {
   text-align: center; padding: 40px 20px;
