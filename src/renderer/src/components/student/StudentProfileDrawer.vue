@@ -400,7 +400,7 @@
           <span v-if="r.credit" class="st-credit">{{ r.type || '' }}课 · {{ r.credit }} 学分</span>
         </div>
         <div class="st-score">
-          <span v-if="r.score !== '' && r.score != null" class="st-score__num" :class="{ 'is-fail': (parseFloat(r.score) || 0) < 60 }">{{ r.score }}/{{ r.fullScore || 100 }}</span>
+          <span v-if="r.score !== '' && r.score != null" class="st-score__num" :class="{ 'is-fail': isPassing(r) === false }">{{ r.score }}/{{ r.fullScore || 100 }}</span>
           <span v-else class="st-score__num st-score__num--none">未出成绩</span>
           <el-tag v-if="r.status" size="small" :type="statusTag(r.status)" effect="plain">{{ r.status }}</el-tag>
           <span class="st-gpa">绩点 {{ gpaOfScore(r.score) }}</span>
@@ -436,7 +436,7 @@ import { isAbsent } from '../../utils/attendanceFields'
 import { getRecordEditor } from '../../utils/recordEditorFields'
 import { uid, today } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
-import { scoreToGpa, computeScoreStats } from '../../utils/scoreStats'
+import { scoreToGpa, computeScoreStats, isPassing, isExcellent } from '../../utils/scoreStats'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
 import EmptyState from '../feedback/EmptyState.vue'
@@ -835,13 +835,11 @@ function scoreText(record) {
   return `${score} / ${full}`
 }
 
+// 及格/优秀判定一律走 scoreStats 的同一套得分率阈值，
+// 不在这里另写一套 0.6 / 0.85（满分不是 100 的考试两套阈值会分叉）。
 function scoreClass(record) {
-  const score = parseFloat(record.score)
-  const full = parseFloat(record.fullScore ?? record.full_score) || 100
-  if (!Number.isFinite(score)) return ''
-  const rate = score / full
-  if (rate < 0.6) return 'is-danger'
-  if (rate >= 0.85) return 'is-good'
+  if (isPassing(record) === false) return 'is-danger'
+  if (isExcellent(record) === true) return 'is-good'
   return ''
 }
 </script>

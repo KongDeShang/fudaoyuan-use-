@@ -7,6 +7,7 @@ import {
   isPsychWatch
 } from '../src/renderer/src/utils/ai/answer.js'
 import { extractNumbers, verifyNumbersSubset, normalizeNarrated } from '../src/renderer/src/utils/ai/narrateValidators.js'
+import { aggregateRates } from '../src/renderer/src/utils/scoreStats.js'
 
 /**
  * 确定性层（规则引擎算数字）。
@@ -280,6 +281,37 @@ describe('answer.js · 口径', () => {
     expect(a.plain).toContain('得分率按其中 1 条有分数的记录计算')
     expect(a.plain).toContain('平均得分率 90.0%')
     expect(a.plain).toContain('没有不及格记录')
+  })
+
+  it('成绩：优秀率按得分率判，不按绝对分（与成绩页统一到 EXCELLENT_RATIO）', () => {
+    // 满分 80 考 70（87.5%）算优秀 —— 成绩页旧写法按绝对分判 `>= 85`，
+    // 这种卷子在页面上不算优秀，AI 这边算，同一个班两个优秀率。
+    const a = answerQuestion('成绩怎么样', makeStore({
+      scores: [{ id: 'sc1', studentName: '张伟', score: '70', fullScore: '80' }]
+    }))
+    expect(a.plain).toContain('优秀率 100%')
+    // 反过来也一样：满分 200 考 90 分（45%）不算优秀，
+    // 而按绝对分 `90 >= 85` 会被算进去。
+    const b = answerQuestion('成绩怎么样', makeStore({
+      scores: [{ id: 'sc1', studentName: '张伟', score: '90', fullScore: '200' }]
+    }))
+    expect(b.plain).toContain('及格率 0%，优秀率 0%')
+  })
+
+  it('成绩：三个率与 scoreStats.aggregateRates 逐字相同（只有一个出口）', () => {
+    // 这条钉的是"AI 不再自己 filter().length 算一遍" ——
+    // 旧写法在这里内联了优秀率公式并硬编码 0.85。
+    const scores = [
+      { id: 'sc1', studentName: '张伟', score: '90', fullScore: '100' },
+      { id: 'sc2', studentName: '张伟', score: '30', fullScore: '50' },
+      { id: 'sc3', studentName: '丁一', score: '', fullScore: '100' },
+      { id: 'sc4', studentName: '丁一', score: '59', fullScore: '100' }
+    ]
+    const r = aggregateRates(scores)
+    const a = answerQuestion('成绩怎么样', makeStore({ scores }))
+    expect(a.plain).toContain(`平均得分率 ${r.avgRate.toFixed(1)}%`)
+    expect(a.plain).toContain(`及格率 ${r.passRate}%，优秀率 ${r.excellentRate}%`)
+    expect(a.plain).toContain(`不及格 ${r.failed} 条`)
   })
 
   it('成绩：一条都没填分数时算不出得分率，如实说明', () => {

@@ -35,7 +35,7 @@
           </div>
           <div v-if="academicStats.count" class="score-stats">
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgScore }}</span><span class="score-stat__label">{{ filterSemester ? '学期加权均分' : '总成绩加权均分' }}</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ academicStats.passRate }}%</span><span class="score-stat__label">及格率</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ pct(academicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
           </div>
           <div v-if="academicClassCards.length" class="score-class-grid">
             <div v-for="g in academicClassCards" :key="g.className" class="score-class-card" @click="openClass('academic', g.className)">
@@ -43,7 +43,7 @@
               <div class="score-class-card__nums">
                 <span class="score-class-card__num score-class-card__num--fail">{{ g.failTimes }} 人次不及格</span>
                 <span class="score-class-card__num">加权均分 {{ g.avgScore }}</span>
-                <span class="score-class-card__num">及格率 {{ g.passRate }}%</span>
+                <span class="score-class-card__num">及格率 {{ pct(g.passRate) }}</span>
               </div>
             </div>
           </div>
@@ -65,7 +65,7 @@
           <div v-if="classAcademicStats.count" class="score-stats">
             <div class="score-stat"><span class="score-stat__value score-stat__value--fail">{{ classAcademicStats.failTimes }}</span><span class="score-stat__label">人次不及格</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ classAcademicStats.avgScore }}</span><span class="score-stat__label">加权平均分</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ classAcademicStats.passRate }}%</span><span class="score-stat__label">及格率</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ pct(classAcademicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
           </div>
           <el-card shadow="hover">
             <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
@@ -343,7 +343,7 @@
       <template v-else>
         <div class="course-timeline">
           <div v-for="r in scoreDetailRowsForSubject(scoreDetailSubject)" :key="r.id" class="tl-item">
-            <div class="tl-dot" :class="(parseFloat(r.score) || 0) >= 60 || r.score === '' ? 'tl-dot--pass' : 'tl-dot--fail'"></div>
+            <div class="tl-dot" :class="tlDotClass(r)"></div>
             <div class="tl-body">
               <div class="tl-head">
                 <el-tag size="small" :type="scoreTypeTag(r.examType)" effect="plain">{{ r.examType }}</el-tag>
@@ -353,7 +353,7 @@
               </div>
               <div class="tl-score">
                 <template v-if="r.score !== '' && r.score != null">
-                  <span class="tl-score__num" :class="{ 'fail-text': (parseFloat(r.score) || 0) < 60 }">{{ r.score }}<span class="tl-full">/{{ r.fullScore }}</span></span>
+                  <span class="tl-score__num" :class="{ 'fail-text': isPassing(r) === false }">{{ r.score }}<span class="tl-full">/{{ r.fullScore }}</span></span>
                   <span class="tl-gpa">绩点 {{ scoreToGpa(r.score) }}</span>
                 </template>
                 <span v-else class="tl-score__num tl-score__num--none">未出成绩</span>
@@ -401,7 +401,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
-import { scoreToGpa, isRecordPassed, computeScoreStats, examOrder } from '../utils/scoreStats'
+import { scoreToGpa, isRecordPassed, computeScoreStats, examOrder, isPassing, aggregateRates } from '../utils/scoreStats'
 import { buildScoreIndex, scoreRecsOf } from '../utils/scoreIndex'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -441,15 +441,17 @@ const scoreIndex = computed(() => buildScoreIndex(store.scores))
 function scoreRecs(name, sem) {
   return scoreRecsOf(scoreIndex.value, name, sem)
 }
+// 排名分（专业/班级排名用）：平均得分率，一位小数。
+//
+// 原来这里自己拼了一套 `parseFloat(score) || 0` + `parseFloat(fullScore) || 100` ——
+// 和 scoreStats 的 fullScoreOf 看着一样，但**没填分数的记录算成 0 分**参与平均，
+// 一条「重修中」就能把一个学生的排名分拽下来。现在整段走 aggregateRates
+// （只统计有分数的记录），与及格率、优秀率、AI 侧同一份口径。
 function academicPct(name, sem) {
   const recs = scoreRecs(name, sem)
   if (!recs.length) return null
-  const rates = recs.map(r => {
-    const s = parseFloat(r.score) || 0
-    const f = parseFloat(r.fullScore) || 100
-    return f ? s / f : 0
-  })
-  return Math.round(rates.reduce((a, b) => a + b, 0) / rates.length * 1000) / 10
+  const { avgRate } = aggregateRates(recs)
+  return avgRate === null ? null : Math.round(avgRate * 10) / 10
 }
 // 学分加权平均成绩 = Σ(最新已出成绩×学分)/Σ学分
 //
@@ -462,8 +464,10 @@ function academicAvg(name, sem) {
   const avg = computeScoreStats(recs).avg
   return avg === null ? null : Math.round(avg * 10) / 10
 }
+// 不及格科目数：按**得分率** < 60%，且只数有分数的记录。
+// 原来判的是绝对分 `score < 60` —— 满分 50 的考试考 30 分（=60%）会被算成不及格。
 function academicFailCount(name, sem) {
-  return scoreRecs(name, sem).filter(r => (parseFloat(r.score) || 0) < 60).length
+  return scoreRecs(name, sem).filter(r => isPassing(r) === false).length
 }
 
 // 绩点换算与平均学分绩点都归 utils/scoreStats.js（与档案抽屉、成绩统计共用）。
@@ -476,7 +480,12 @@ function gpaOf(name, sem) {
 }
 
 // 学业统计（按选中学期；全部 = 历年总均分）
-// 及格率/优秀率按成绩记录统计（单科≥60 及格、≥85 优秀），与班级卡片不及格概率同口径
+//
+// 及格率/优秀率整段走 scoreStats.aggregateRates —— 与归档抽屉、AI 助手、
+// 班级卡片同一份。这里原来自己写了一遍：按**绝对分** ≥60 / ≥85 判，
+// 分母是学期内**全部**记录（没填分数的按 `|| 0` 算成 0 分参与）。
+// 两处后果：满分不是 100 的考试（导入数据常见）两边及格率不同；
+// 一条「重修中」凭空多一个不及格。
 const academicStats = computed(() => {
   const sem = filterSemester.value
   const recs = store.scores.filter(r => !sem || (r.examName || '').includes(sem))
@@ -484,13 +493,12 @@ const academicStats = computed(() => {
   if (!recs.length || !names.size) return { count: 0, avgScore: '-', passRate: '-', excellentRate: '-' }
   const avgs = [...names].map(n => academicAvg(n, sem)).filter(a => a != null)
   const avg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : 0
-  const pass = recs.filter(r => (parseFloat(r.score) || 0) >= 60).length
-  const exc = recs.filter(r => (parseFloat(r.score) || 0) >= 85).length
+  const rates = aggregateRates(recs)
   return {
     count: names.size,
     avgScore: Math.round(avg * 10) / 10,
-    passRate: Math.round(pass / recs.length * 100),
-    excellentRate: Math.round(exc / recs.length * 100)
+    passRate: rates.passRate === null ? '-' : rates.passRate,
+    excellentRate: rates.excellentRate === null ? '-' : rates.excellentRate
   }
 })
 
@@ -503,25 +511,27 @@ const academicClassCards = computed(() => {
     map.get(s.class).names.push(s.name)
   })
   return [...map.values()].map(g => {
-    let failTimes = 0
-    let totalRecs = 0
+    // 班级的及格率是**把全班记录汇总后**算的一个比例，不是"各班及格率再平均"。
+    // 用 aggregateRates 汇总是同一个函数，但注意它的入参是记录数组而不是
+    // 每人一个率 —— 按人次算，与卡片上「不及格 N 人次」的措辞一致。
+    const all = []
     let hasScore = 0
     g.names.forEach(name => {
       const recs = scoreRecs(name, sem)
       if (!recs.length) return
       hasScore++
-      totalRecs += recs.length
-      failTimes += recs.filter(r => (parseFloat(r.score) || 0) < 60).length
+      all.push(...recs)
     })
     if (!hasScore) return null
+    const rates = aggregateRates(all)
     const avgs = g.names.map(n => academicAvg(n, sem)).filter(a => a != null)
     return {
       className: g.className,
       count: hasScore,
       totalCount: g.names.length,
-      failTimes,
+      failTimes: rates.failed,
       avgScore: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length * 10) / 10 : '-',
-      passRate: totalRecs ? Math.round((totalRecs - failTimes) / totalRecs * 100) : 100,
+      passRate: rates.passRate === null ? '-' : rates.passRate,
       label: filterSemester.value || '总成绩'
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
@@ -532,23 +542,22 @@ const classAcademicStats = computed(() => {
   const cls = classDrawerName.value
   const sem = filterSemester.value
   const names = store.students.filter(s => s.class === cls).map(s => s.name)
-  let failTimes = 0
-  let totalRecs = 0
+  const all = []
   let hasScore = 0
   names.forEach(name => {
     const recs = scoreRecs(name, sem)
     if (!recs.length) return
     hasScore++
-    totalRecs += recs.length
-    failTimes += recs.filter(r => (parseFloat(r.score) || 0) < 60).length
+    all.push(...recs)
   })
   if (!hasScore) return { count: 0, failTimes: 0, avgScore: '-', passRate: '-' }
+  const rates = aggregateRates(all)
   const avgs = names.map(n => academicAvg(n, sem)).filter(a => a != null)
   return {
     count: hasScore,
-    failTimes,
+    failTimes: rates.failed,
     avgScore: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length * 10) / 10 : '-',
-    passRate: totalRecs ? Math.round((totalRecs - failTimes) / totalRecs * 100) : 100
+    passRate: rates.passRate === null ? '-' : rates.passRate
   }
 })
 
@@ -823,6 +832,20 @@ function scoreTypeTag(examType) {
 function scoreStatusTag(status) {
   return status === '已通过' ? 'success' : status === '不及格' ? 'danger' : 'warning'
 }
+// 时间线圆点：及格绿 / 不及格红 /** 未出成绩中性灰 **。
+// 旧写法把「没填分数」并进了通过那一支（`... || r.score === ''`）——
+// 空成绩显示成绿点是错的，等于把"还没考"说成了"考过了"。
+function tlDotClass(r) {
+  const pass = isPassing(r)
+  if (pass === null) return 'tl-dot--none'
+  return pass ? 'tl-dot--pass' : 'tl-dot--fail'
+}
+// 百分数文案：算不出来（一个班一条有分数的记录都没有）时显示「—」，
+// 不是 `-%`。aggregateRates 在这种情形返回 null 而不是 0，
+// 就是为了不把"算不出来"说成"及格率 0%"。
+function pct(v) {
+  return typeof v === 'number' ? `${v}%` : '—'
+}
 
 function openScoreDetail(row) {
   scoreDetailName.value = row.name
@@ -983,6 +1006,7 @@ function onExamSubmit(data) {
 .tl-dot { position: absolute; left: -6px; top: 2px; width: 10px; height: 10px; border-radius: 999px; border: 2px solid #fff; }
 .tl-dot--pass { background: var(--success-ink, #0b7a51); }
 .tl-dot--fail { background: var(--danger-ink, #c0392b); }
+.tl-dot--none { background: var(--text-3, #777); }
 .tl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tl-exam { font-size: 13px; font-weight: 600; color: var(--text-1); }
 .tl-date { font-size: 12px; color: var(--text-2); }

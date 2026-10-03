@@ -6,6 +6,9 @@ import {
   isRecordPassed,
   scoreRatio,
   PASS_RATIO,
+  EXCELLENT_RATIO,
+  isExcellent,
+  aggregateRates,
   examOrder,
   latestOf,
   creditOf,
@@ -289,5 +292,82 @@ describe('isPassing / isRecordPassed', () => {
     expect(scoreRatio({ score: '85', fullScore: '100' })).toBe(0.85)
     expect(scoreRatio({ score: '30', fullScore: '50' })).toBeCloseTo(0.6)
     expect(Number.isNaN(scoreRatio({ score: '缺考' }))).toBe(true)
+  })
+})
+
+describe('isExcellent / EXCELLENT_RATIO：优秀线与及格线同源', () => {
+  it('优秀线是得分率 85%（不是绝对分 85）', () => {
+    expect(EXCELLENT_RATIO).toBe(0.85)
+    // 满分 50 的考试考 42.5 分（85%）算优秀；考 84 分（168%）当然也算
+    expect(isExcellent({ score: '43', fullScore: '50' })).toBe(true)
+    expect(isExcellent({ score: '42', fullScore: '50' })).toBe(false) // 84%
+    // 旧写法按绝对分判：这份 78 分的卷子满分 80（97.5%）会被判成"不优秀"
+    expect(isExcellent({ score: '78', fullScore: '80' })).toBe(true)
+  })
+
+  it('没有分数时返回 null，不猜成不优秀', () => {
+    expect(isExcellent({ score: '' })).toBe(null)
+    expect(isExcellent({ score: '缺考' })).toBe(null)
+    expect(isExcellent(null)).toBe(null)
+  })
+})
+
+describe('aggregateRates：及格 / 优秀聚合的唯一出口', () => {
+  const recs = [
+    { score: '90', fullScore: '100' }, // 及格 + 优秀
+    { score: '70', fullScore: '100' }, // 及格
+    { score: '50', fullScore: '100' }, // 不及格
+    { score: '30', fullScore: '50' },  // 60% —— 按得分率及格（按绝对分会被算成不及格）
+    { score: '' },                     // 未出成绩：不进分母
+    { subject: '重修中' }              // 缺分数字段：同样不进分母
+  ]
+
+  it('分母只数有分数的记录，被排除的条数单独回传', () => {
+    const r = aggregateRates(recs)
+    expect(r.total).toBe(4)
+    expect(r.unscored).toBe(2)
+    expect(r.passed).toBe(3)   // 90 / 70 / 30(满分50)
+    expect(r.failed).toBe(1)   // 50 分
+    expect(r.excellent).toBe(1) // 只有 90
+    expect(r.passRate).toBe(75)
+    expect(r.excellentRate).toBe(25)
+  })
+
+  it('平均得分率按得分率平均，不是按绝对分平均', () => {
+    const r = aggregateRates(recs)
+    // (0.9 + 0.7 + 0.5 + 0.6) / 4 × 100
+    expect(r.avgRate).toBeCloseTo(67.5)
+  })
+
+  it('一条有分的都没有时三个率都是 null —— 不是 0', () => {
+    // 0 会被界面显示成「及格率 0%」，而事实是"算不出来"
+    const r = aggregateRates([{ score: '' }, { subject: '重修中' }])
+    expect(r.total).toBe(0)
+    expect(r.unscored).toBe(2)
+    expect(r.passRate).toBe(null)
+    expect(r.excellentRate).toBe(null)
+    expect(r.avgRate).toBe(null)
+  })
+
+  it('空数组 / 非数组入参不抛错', () => {
+    for (const bad of [[], null, undefined, 'x', 42]) {
+      const r = aggregateRates(bad)
+      expect(r.total).toBe(0)
+      expect(r.passRate).toBe(null)
+    }
+  })
+
+  it('与逐条 isPassing / isExcellent 的结果逐一对齐（这函数就是它俩的聚合，不该有第二套判法）', () => {
+    const r = aggregateRates(recs)
+    const scored = recs.filter(x => Number.isFinite(toNum(x.score)))
+    expect(r.passed).toBe(scored.filter(x => isPassing(x) === true).length)
+    expect(r.excellent).toBe(scored.filter(x => isExcellent(x) === true).length)
+  })
+
+  it('「没填满分的记录按 100 计」——这才是 B3 收的那一半', () => {
+    const r = aggregateRates([{ score: '80' }, { score: '50' }])
+    expect(r.total).toBe(2)       // 旧写法会把这两条整条剔除，一条都不算
+    expect(r.passed).toBe(1)
+    expect(r.avgRate).toBeCloseTo(65)
   })
 })

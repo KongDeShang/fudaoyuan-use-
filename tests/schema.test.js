@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
-  COLLECTIONS, METRICS, DIVERGENCES, OPERATIONS,
+  COLLECTIONS, METRICS, DIVERGENCES, CONVERGED, OPERATIONS,
   fieldsOf, isKnownCollection, isKnownField, metricOf, calibersOf,
-  describeCaliber, divergenceOf
+  describeCaliber, divergenceOf, convergedOf
 } from '../src/renderer/src/utils/ai/schema.js'
 import { RECORD_EDITOR_FIELDS } from '../src/renderer/src/utils/recordEditorFields.js'
 import { STUDENT_COLLECTIONS } from '../src/renderer/src/utils/studentDataHealth.js'
@@ -129,18 +129,25 @@ describe('校验辅助：拿不准就给保守答案', () => {
   })
 })
 
-describe('OPERATIONS：与 query.js 的导出保持一致', () => {
-  it('列出的每个操作在 query.js 里都是函数', () => {
-    expect(OPERATIONS.length).toBe(6)
+describe('OPERATIONS：与 query.js 的导出逐一相等', () => {
+  // 判据是"与模块导出相等"，不是"我觉得哪些算查询语句"。
+  // 旧写法把 sumBy / avgBy 当成"数值小工具"排除在外，而 OPS.sum / OPS.avg
+  // 恰恰落在它们身上 —— 手工取舍的标准会漂移，模块比对不会。
+  it('就是 query.js 导出的全部函数，一个不多一个不少', () => {
+    const exported = Object.keys(query).filter(k => typeof query[k] === 'function').sort()
+    expect([...OPERATIONS].sort()).toEqual(exported)
+  })
+
+  it('列出的每个名字在 query.js 里都是函数', () => {
+    expect(OPERATIONS.length).toBeGreaterThan(0)
     for (const op of OPERATIONS) {
       expect(typeof query[op], `query.js 没有导出 ${op}`).toBe('function')
     }
   })
 
-  it('六个原语就是全部（数值小工具不在此列，它们不构成查询语句）', () => {
-    expect([...OPERATIONS].sort()).toEqual(
-      ['compare', 'filterBy', 'groupBy', 'joinStudent', 'topN', 'trend']
-    )
+  it('模型查询跑得起来的那两个聚合原语在册（漏登记过）', () => {
+    expect(OPERATIONS).toContain('sumBy')
+    expect(OPERATIONS).toContain('avgBy')
   })
 })
 
@@ -188,32 +195,51 @@ describe('METRICS：每个可计算指标都带口径', () => {
   })
 })
 
-describe('DIVERGENCES：已登记的口径分叉不许被悄悄抹平', () => {
-  it('成绩及格率 / 优秀率的分叉在册且指向真实指标', () => {
-    expect(DIVERGENCES.length).toBeGreaterThan(0)
+describe('DIVERGENCES / CONVERGED：分叉要么在册、要么写清收敛依据', () => {
+  it('当前没有未收敛的分叉（10-03 第 1 刀已全部统一）', () => {
+    expect(DIVERGENCES).toEqual([])
+  })
+
+  it('若有未收敛的分叉，必须写清两侧算法与影响', () => {
     for (const d of DIVERGENCES) {
       expect(METRICS[d.id], `分叉 ${d.id} 指向了不存在的指标`).toBeTruthy()
       expect(typeof d.ai).toBe('string')
       expect(typeof d.page).toBe('string')
       expect(typeof d.impact).toBe('string')
     }
-    expect(DIVERGENCES.map(d => d.id)).toContain('scorePassRate')
-    expect(DIVERGENCES.map(d => d.id)).toContain('scoreExcellentRate')
   })
 
-  it('状态写的是"待决定 / 不动" —— 本批不改口径', () => {
-    // 改口径是业务决策。若哪天有人擅自统一了，这条会失败，逼他先改状态说明
-    for (const d of DIVERGENCES) {
-      expect(d.status, `${d.id} 的分叉状态被改动了`).toMatch(/待业务决定|不动/)
+  it('收敛过的分叉留了记录：写清当时差在哪、收到哪一边、为什么', () => {
+    // 留着这一节是为了防止"下次发现两处写法不同时又各写一套" ——
+    // 划掉的分叉必须留下判给哪边的依据，否则收敛这件事下次会重做一遍。
+    expect(CONVERGED.length).toBeGreaterThan(0)
+    for (const d of CONVERGED) {
+      expect(METRICS[d.id], `收敛记录 ${d.id} 指向了不存在的指标`).toBeTruthy()
+      expect(typeof d.was).toBe('string')
+      expect(typeof d.now).toBe('string')
+      expect(d.was.length).toBeGreaterThan(20)
+      expect(d.now.length).toBeGreaterThan(20)
     }
+    const ids = CONVERGED.map(d => d.id)
+    expect(ids).toContain('scorePassRate')
+    expect(ids).toContain('scoreExcellentRate')
+    // "没填满分算不算分母"这条收敛记在 scoreAvgRate 名下（它改的就是这个指标的分母）
+    expect(ids).toContain('scoreAvgRate')
   })
 
-  it('divergenceOf 命中与未命中', () => {
-    expect(divergenceOf('scorePassRate')).toBeTruthy()
+  it('收敛记录与在册分叉不重叠（同一指标不可能既未收敛又已收敛）', () => {
+    const live = new Set(DIVERGENCES.map(d => d.id))
+    for (const d of CONVERGED) expect(live.has(d.id)).toBe(false)
+  })
+
+  it('divergenceOf / convergedOf 命中与未命中', () => {
+    expect(divergenceOf('scorePassRate')).toBeNull()
     expect(divergenceOf('talksTotal')).toBeNull()
+    expect(convergedOf('scorePassRate')).toBeTruthy()
+    expect(convergedOf('talksTotal')).toBeNull()
   })
 
-  it('已登记分叉的两个指标都写明了各自分母（分叉的本质就是分母不同）', () => {
+  it('两个成绩率指标都写明了分母（分叉十次有九次出在分母）', () => {
     const pass = METRICS.scorePassRate
     const exc = METRICS.scoreExcellentRate
     expect(pass.denominator).toContain('fullScore')

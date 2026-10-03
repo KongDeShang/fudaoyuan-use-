@@ -80,6 +80,73 @@ export function scoreRatio(record) {
 }
 
 /**
+ * 优秀线：得分率 85%。
+ *
+ * 与 PASS_RATIO 同理 —— 这个 0.85 原来在 `Scores.vue`（按绝对分判）和
+ * `ai/answer.js`（按得分率判）各写了一遍，满分不是 100 的考试两边给出不同的优秀率。
+ */
+export const EXCELLENT_RATIO = 0.85
+
+/**
+ * 这条成绩算不算优秀（得分率 ≥ 85%）。分数不可用时返回 null，理由同 isPassing。
+ */
+export function isExcellent(record) {
+  const score = toNum(record?.score)
+  if (!Number.isFinite(score)) return null
+  return score / fullScoreOf(record) >= EXCELLENT_RATIO
+}
+
+/**
+ * 一组成绩的及格 / 优秀聚合 —— **唯一的一处**。
+ *
+ * 为什么要有这个函数：成绩页的「学业统计」和 AI 助手的「成绩分布」各自
+ * `filter(...).length / recs.length` 算了一遍，而两边的及格线一个是绝对分
+ * ≥ 60、一个是得分率 ≥ 0.6，分母也不一样（一边把没填分数的算 0 分参与，
+ * 一边整条剔除）。同一份数据在两个页面上给出两个及格率，用户一对就蒙了。
+ *
+ * 现在两处都读这里。口径：**只有有分数的记录参与**，及格按 PASS_RATIO、
+ * 优秀按 EXCELLENT_RATIO（都是得分率）。没填分数的条数单独回传，
+ * 由调用方在界面上写明「另有 N 条未出成绩未计入」，而不是静默吞掉。
+ *
+ * @returns {{
+ *   total: number,      参与计算的记录数（有分数的）
+ *   unscored: number,   被排除的条数（没填分数）
+ *   passed: number, excellent: number, failed: number,
+ *   avgRate: number|null, passRate: number|null, excellentRate: number|null
+ * }} 一条有分数的都没有时三个率均为 null（**不是 0** —— 0 会被界面显示成
+ *   「及格率 0%」，而事实是"算不出来"）
+ */
+export function aggregateRates(list) {
+  const all = Array.isArray(list) ? list : []
+  const scored = all.filter(r => Number.isFinite(toNum(r?.score)))
+  const unscored = all.length - scored.length
+  if (!scored.length) {
+    return {
+      total: 0, unscored, passed: 0, excellent: 0, failed: 0,
+      avgRate: null, passRate: null, excellentRate: null
+    }
+  }
+  let passed = 0
+  let excellent = 0
+  let rateSum = 0
+  for (const r of scored) {
+    if (isPassing(r) === true) passed++
+    if (isExcellent(r) === true) excellent++
+    rateSum += scoreRatio(r)
+  }
+  return {
+    total: scored.length,
+    unscored,
+    passed,
+    excellent,
+    failed: scored.length - passed,
+    avgRate: rateSum / scored.length * 100,
+    passRate: Math.round(passed / scored.length * 100),
+    excellentRate: Math.round(excellent / scored.length * 100)
+  }
+}
+
+/**
  * 一条成绩记录算不算"通过"。
  *
  * 优先信记录自己写明的 `status`（从教务系统导的成绩单带这一列，补考/重修

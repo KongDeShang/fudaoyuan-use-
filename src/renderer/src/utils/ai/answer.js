@@ -45,7 +45,7 @@ import { buildContext, scanAlerts } from '../alertRules'
 import { isPsychCrisis, isPsychWatch } from '../psych'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
-import { toNum, scoreRatio, isPassing, hasFullScore } from '../scoreStats'
+import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -143,13 +143,13 @@ function buildScores(store) {
     }
   }
   const missingFull = scored.filter(s => !hasFullScore(s)).length
-  const avgRate = scored.reduce((acc, s) => acc + scoreRatio(s), 0) / scored.length * 100
-  const passed = scored.filter(s => isPassing(s) === true)
-  const excellent = scored.filter(s => scoreRatio(s) >= 0.85)
-  const failed = scored.filter(s => isPassing(s) === false)
-  const passRate = Math.round(passed.length / scored.length * 100)
-  const excellentRate = Math.round(excellent.length / scored.length * 100)
-  const failedNames = new Set(failed.map(s => s.studentName).filter(Boolean))
+  // 三个率（平均得分率 / 及格率 / 优秀率）一律取自 scoreStats.aggregateRates，
+  // 与成绩页同源。旧写法在这里内联了一遍：优秀线硬编码 `scoreRatio(s) >= 0.85`，
+  // 成绩页那边却是按绝对分 ≥ 85 判的 —— 满分不是 100 的考试两边给出不同的优秀率。
+  const { avgRate, passRate, excellentRate, failed: failedCount } = aggregateRates(scored)
+  const failedNames = new Set(
+    scored.filter(s => isPassing(s) === false).map(s => s.studentName).filter(Boolean)
+  )
 
   const lines = [
     `已录入 ${scores.length} 条成绩，得分率按其中 ${scored.length} 条有分数的记录计算`
@@ -157,8 +157,8 @@ function buildScores(store) {
     `平均得分率 ${avgRate.toFixed(1)}%`,
     `及格率 ${passRate}%，优秀率 ${excellentRate}%`
   ]
-  if (failed.length) {
-    lines.push(`不及格 ${failed.length} 条，涉及 ${failedNames.size} 名学生`)
+  if (failedCount) {
+    lines.push(`不及格 ${failedCount} 条，涉及 ${failedNames.size} 名学生`)
   } else {
     lines.push('没有不及格记录')
   }

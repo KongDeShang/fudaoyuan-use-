@@ -5,9 +5,10 @@
  * 每个可计算指标都登记它的集合、公式、分母，以及"与别处口径是否一致"。
  *
  * ── 为什么需要它 ──────────────────────────────────────────────────
- * 项目里同一个业务数字在多个地方各算一遍，靠"大家记得改"维持一致：
- * 成绩及格率在 `answer.js` 与 `Scores.vue` 里就**已经不一致**（见下方
- * DIVERGENCES）——两边都能自圆其说，用户拿两个页面的数字一对就蒙了。
+ * 项目里同一个业务数字在多个地方各算一遍，靠"大家记得改"维持一致。
+ * 成绩及格率曾在 `answer.js` 与 `Scores.vue` 里各写一套 —— 一边按得分率、
+ * 一边按绝对分，两边都能自圆其说，用户拿两个页面的数字一对就蒙了。
+ * 这两条已在 10-03 第 1 刀统一，划掉的记录留在下方 CONVERGED。
  *
  * 更关键的是：AI 助手一旦要"让本地模型写查询"，模型推不出"分母要排除未填满分的
  * 记录"这种业务约定。**两处不一致会被放大成无穷多**。所以先把口径写在这里，
@@ -15,7 +16,8 @@
  *
  * ── 三条铁律 ──────────────────────────────────────────────────────
  * 1. **只登记，不改变**。这个文件不改任何数字。发现两处不一致，登记进
- *    DIVERGENCES 并写明"待业务决定"，**不擅自统一** —— 改口径是业务决策。
+ *    DIVERGENCES 并写清两侧算法与影响，**不擅自统一** —— 改口径是业务决策。
+ *    统一之后把条目移进 CONVERGED 并写明判给哪一边、依据是什么。
  * 2. **字段表不在这里重抄**。记录域字段直接取自 `recordEditorFields.js`，
  *    学生关联键取自 `studentDataHealth.js` 的 STUDENT_COLLECTIONS —— 两张表
  *    都已是各自领域的唯一来源，抄一份必然漂移。这里只补它们没有的（学生 / 任务）。
@@ -133,8 +135,24 @@ export function isKnownField(collection, field) {
   return fields.some(f => f.key === field)
 }
 
-/** 可查询的操作原语名（与 utils/ai/query.js 的导出保持一致） */
-export const OPERATIONS = ['filterBy', 'groupBy', 'topN', 'compare', 'joinStudent', 'trend']
+/**
+ * 可查询的操作原语名 —— `utils/ai/query.js` 导出的**全部 9 个**函数。
+ *
+ * 注意别把这表的作用搞混：真正拦模型的是 `modelQuery.js` 里的 `OPS`
+ * （count / groupCount / topN / sum / avg / trend，是**另一种**更窄的 DSL 动词表），
+ * 而这张表登记的是底下的原语工具箱，只被 `queryContract()` 拿去做展示与自检。
+ *
+ * 它之前缺登记 `sumBy` / `avgBy` / `rate`，理由是"数值小工具不构成查询语句" ——
+ * 这个理由对 `rate` 勉强成立，对前两个不成立：`OPS.sum` / `OPS.avg` 两条查询
+ * **就是**落在 `Q.sumBy` / `Q.avgBy` 上的（modelQuery.js 的 runModelQuery）。
+ * 拿"是否构成查询语句"当取舍标准，等于给同一件事留两套说法，日后只会继续漂移。
+ * 所以改成**可机械核对**的判据：与 query.js 的函数导出逐一相等，测试直接拿模块比对。
+ */
+export const OPERATIONS = [
+  'sumBy', 'avgBy', 'rate',
+  'filterBy', 'groupBy', 'topN',
+  'compare', 'joinStudent', 'trend'
+]
 
 /* ────────────────────────────── 指标口径 ────────────────────────────── */
 
@@ -168,14 +186,17 @@ export const METRICS = {
     formula: 'count(score / fullScore >= 0.6) / N × 100',
     denominator: 'N = 有分数的记录数，缺 fullScore 的按 100 计（与 scoreAvgRate 同一批记录）',
     note: '及格线 0.6 定义在 utils/scoreStats.js 的 PASS_RATIO，此处不复述数字。'
-      + '与成绩页仍有差别（及格线是否按得分率），余下的部分登记在 DIVERGENCES。'
+      + '10-03 第 1 刀起，成绩页/AI/档案抽屉/学业预警四处都走同一个 aggregateRates，'
+      + '不再有"一边按得分率、一边按绝对分"的差别（原分叉已移入 CONVERGED）。'
   },
   scoreExcellentRate: {
     label: '优秀率',
     collection: 'scores',
     value: '百分数，整数',
     formula: 'count(score / fullScore >= 0.85) / N × 100',
-    denominator: 'N = 有分数的记录数，缺 fullScore 的按 100 计（同 scoreAvgRate）'
+    denominator: 'N = 有分数的记录数，缺 fullScore 的按 100 计（同 scoreAvgRate）',
+    note: '优秀线 0.85 定义在 utils/scoreStats.js 的 EXCELLENT_RATIO，此处不复述数字。'
+      + '与及格率同源（同一批记录、同一个 aggregateRates）。'
   },
   scoreFailed: {
     label: '不及格记录数',
@@ -351,38 +372,61 @@ export function describeCaliber(id) {
 /* ────────────────────────────── 已知口径分叉 ────────────────────────────── */
 
 /**
- * **已登记的口径不一致**。这里只记录事实与影响，**不做统一** ——
- * 改哪一边是业务决策（哪些记录该算分母、及格线是按得分率还是按绝对分），
- * 需要明确拍板后才动。放在这里是为了：① 不让人以为系统里只有一个口径；
- * ② 日后收敛时有个唯一清单可逐条划掉。
+ * **还没收敛的口径分叉** —— 10-03 第 1 刀之后**已经是空数组**。
  *
- * 已划掉的一条：**"没填满分算不算分母"**。10-03 之前 AI 侧把没填满分的记录
- * 整条剔除、成绩页按 100 计，两边因此差出一截。现在 AI 侧也按 100 计（B3），
- * 这一半差别没有了，剩下的写在下面。
+ * 空的意思是"没有已知分叉"，不是"没检查过"。要重新往这里塞东西，必须同时
+ * 写清 `ai` / `page` 两侧各自的算法与 `impact`，测试会挡住只加不写说明的情况。
+ *
+ * 保留这个数组（而不是删掉整个概念）是因为真正的防线在下一节：已经统一过的
+ * 口径要留一条 CONVERGED 记录，写明当时**判给哪一边、为什么**。否则下次有人
+ * 发现两处写法不同时，无从判断该往哪边收，很容易又各写一套。
  */
-export const DIVERGENCES = [
+export const DIVERGENCES = []
+
+/**
+ * **已收敛的口径分叉**（"唯一清单可逐条划掉"里划掉的那些）。
+ *
+ * 每条记两件事：`was` 收敛前的两边差在哪，`now` 现在统一到哪一边、依据是什么。
+ */
+export const CONVERGED = [
   {
     id: 'scorePassRate',
     name: '及格率',
-    ai: 'answer.js buildScores —— 分母是**有分数**的记录（缺 fullScore 按 100 计），及格判定按得分率 ≥ 0.6',
-    page: 'Scores.vue 学业统计 —— 分母是**学期内全部**记录（没填分数的按 0 分参与），及格判定按绝对分 ≥ 60',
-    impact: '满分那半已经收敛（见上方说明），剩下的两点差别：'
-      + '① 及格线一边按得分率、一边按绝对分 —— 满分不是 100 的考试（导入数据常见）两边给出的及格率不同；'
-      + '② 没填分数的记录（「重修中」）页面算作不及格、AI 直接不进分母。'
-      + '演示数据满分恒为 100 且没有空分数，所以这两点在演示数据上看不出差别。',
-    status: '待业务决定（B3 收敛后剩下的部分）'
+    resolved: '2026-10-03 第 1 刀',
+    was: 'AI（answer.js）分母是**有分数**的记录、及格按得分率 ≥ 0.6；'
+      + '成绩页（Scores.vue）分母是学期内**全部**记录（没填分数的按 0 分参与）、及格按绝对分 ≥ 60。'
+      + '差在两点：满分不是 100 的考试两边给出的及格率不同；「重修中」这类空成绩在页面被算成不及格。',
+    now: '统一到 utils/scoreStats.js 的 aggregateRates：'
+      + '① 分母 = 有分数的记录（没填分数的不进分母，条数单独回传，界面写明"另有 N 条未出成绩未计入"）；'
+      + '② 及格线 = PASS_RATIO（得分率 0.6），不看绝对分。'
+      + '成绩页、AI、档案抽屉三处都调它，不再各自 filter().length。'
   },
   {
     id: 'scoreExcellentRate',
     name: '优秀率',
-    ai: 'answer.js —— 分母同及格率（有分数的记录，缺 fullScore 按 100 计），按得分率 ≥ 0.85',
-    page: 'Scores.vue —— 分母同其及格率，按绝对分 ≥ 85',
-    impact: '同 scorePassRate。',
-    status: '待业务决定（B3 收敛后剩下的部分）'
+    resolved: '2026-10-03 第 1 刀',
+    was: 'AI 按得分率 ≥ 0.85 判；成绩页按绝对分 ≥ 85 判，两边的分母也跟各自及格率走。',
+    now: '统一到 aggregateRates 的 excellentRate，优秀线取 EXCELLENT_RATIO（得分率 0.85），'
+      + '与及格率同一批记录、同一个函数 —— 两者不可能再对不上。'
+  },
+  {
+    // 这一条收敛在 scoreAvgRate 的分母上（及格率/优秀率随之一起对齐），
+    // 所以 id 指回指标本身，不另造一个指标名。
+    id: 'scoreAvgRate',
+    name: '没填满分的记录算不算分母',
+    resolved: '2026-10-03 B3',
+    was: 'AI 侧把没填满分的记录**整条剔除**，成绩页按百分制 100 计入。'
+      + '导入的成绩表常常只有分数不开满分，于是 AI 少报一大截。',
+    now: '两边都按 100 计（`fullScoreOf()` 一处定义）。结论里写明"其中 N 条未填满分，按百分制 100 计"以便核对。'
   }
 ]
 
-/** 某个指标是否存在已知分叉 */
+/** 某个指标是否存在**尚未收敛**的口径分叉 */
 export function divergenceOf(id) {
   return DIVERGENCES.find(d => d.id === id) || null
+}
+
+/** 某个指标的分叉是否已经收敛过（收敛记录里有它的 id） */
+export function convergedOf(id) {
+  return CONVERGED.find(d => d.id === id) || null
 }
