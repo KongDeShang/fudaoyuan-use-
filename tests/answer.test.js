@@ -618,6 +618,30 @@ describe('answer.js · 学生信息查询', () => {
     expect(a.id).toBe('studentInfo')
     expect(a.text).toContain('13800000001')
   })
+
+  it('新增字段词：性别/班级/年龄（口语问法）', () => {
+    const a = answerQuestion('张伟是男的女的', makeStore())
+    expect(a.id).toBe('studentInfo')
+    expect(a.text).toContain('性别：男')
+
+    const b = answerQuestion('张伟在哪个班', makeStore())
+    expect(b.id).toBe('studentInfo')
+    expect(b.text).toContain('班级：计算机1班')
+
+    const c = answerQuestion('张伟多大', makeStore())
+    expect(c.id).toBe('studentInfo')
+    expect(c.text).toContain('2001-01-01')
+    expect(c.text).toContain('岁')
+  })
+
+  it('字段与业务域同时命中 → 合并回答（如「成绩和宿舍」）', () => {
+    const a = answerQuestion('张伟的成绩和宿舍', makeStore())
+    expect(a.id).toBe('studentMixed')
+    // 宿舍字段 + 成绩记录都在，且宿舍只作为字段出现一次
+    expect(a.text).toContain('2号楼301')
+    expect(a.text).toContain('【成绩】共 1 条')
+    expect(a.text).not.toContain('【宿舍管理】')
+  })
 })
 
 describe('answer.js · 学生关联记录查询', () => {

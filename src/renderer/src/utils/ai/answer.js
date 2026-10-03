@@ -431,28 +431,48 @@ function makeCountBuilder(domainKey) {
 
 /** 学生档案字段 → 问题里的说法（同义词）。key 对应 student 对象字段。顺序即展示顺序。 */
 const STUDENT_INFO_WORDS = {
-  phone: ['电话', '手机', '联系方式', '手机号', '号码', '联系电话'],
+  phone: ['电话', '手机', '联系方式', '手机号', '号码', '联系电话', '联系号码'],
   idCard: ['身份证', '身份证号', '身份证号码'],
   studentNo: ['学号'],
-  dorm: ['宿舍', '寝室', '公寓', '住在'],
-  homeAddr: ['家庭住址', '家庭地址', '住址', '地址', '家在哪'],
+  dorm: ['宿舍', '寝室', '公寓', '住在', '住哪', '住在哪', '住哪里'],
+  homeAddr: ['家庭住址', '家庭地址', '住址', '地址', '家在哪', '家在哪里', '家在哪儿'],
   hometown: ['籍贯', '家乡', '老家'],
-  birthday: ['生日', '出生日期', '出生年月'],
+  birthday: ['生日', '出生日期', '出生年月', '多大', '年龄', '几岁'],
   nation: ['民族'],
+  gender: ['性别', '男的女的', '是男是女', '男生女生'],
+  class: ['班级', '几班', '哪个班', '什么班', '在哪个班'],
+  major: ['专业', '什么专业'],
+  department: ['学院', '什么学院'],
   politicalStatus: ['政治面貌', '政治状态'],
   email: ['邮箱', '电子邮件'],
   qq: ['QQ', 'qq'],
-  hukou: ['户口', '户籍'],
-  emergency: ['紧急联系人', '家长电话', '联系人', '家属电话'],
-  family: ['家庭情况', '家庭成员', '家庭', '家人'],
+  hukou: ['户口', '户籍', '户口在哪', '户籍在哪'],
+  emergency: ['紧急联系人', '家长电话', '联系人', '家属电话', '监护人'],
+  family: ['家庭情况', '家庭成员', '家庭', '家人', '家里'],
   notes: ['备注', '情况备注']
 }
 
 const STUDENT_FIELD_LABELS = {
   phone: '电话', idCard: '身份证号', studentNo: '学号', dorm: '宿舍',
   homeAddr: '家庭住址', hometown: '籍贯', birthday: '生日', nation: '民族',
+  gender: '性别', class: '班级', major: '专业', department: '学院',
   politicalStatus: '政治面貌', email: '邮箱', qq: 'QQ', hukou: '户籍',
   emergency: '紧急联系人', family: '家庭情况', notes: '备注'
+}
+
+/** 由出生日期算周岁（格式 YYYY-MM-DD / YYYY-M-D），算不出返回 null */
+function calcAge(birthday) {
+  const m = String(birthday || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (!m) return null
+  const b = new Date(+m[1], +m[2] - 1, +m[3])
+  if (Number.isNaN(b.getTime())) return null
+  const now = new Date()
+  let age = now.getFullYear() - b.getFullYear()
+  const beforeBirthday =
+    now.getMonth() < b.getMonth() ||
+    (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())
+  if (beforeBirthday) age -= 1
+  return age
 }
 
 /**
@@ -514,6 +534,12 @@ function renderStudentField(student, key) {
         return bits.join(' ')
       })
       return `${fam.count || members.length + 1} 口人：${members.join('；')}`
+    }
+    case 'birthday': {
+      const b = s.birthday
+      if (!b) return '未登记'
+      const age = calcAge(b)
+      return `${b}${age != null ? `（${age} 岁）` : ''}`
     }
     default:
       return s[key] || '未登记'
@@ -590,14 +616,14 @@ function renderRecordRow(domainKey, record) {
  * 学生关联记录查询："张伟的处分/谈话/成绩" → 从对应集合按 studentName 取数；
  * "张伟的记录/相关/所有" → 遍历全部 20 个学生关联集合。
  */
-function buildStudentRecordsAnswer(question, studentMatch, store) {
+function buildStudentRecordsAnswer(question, studentMatch, store, options = {}) {
   const students = resolveStudentMatches(studentMatch, store)
   if (!students.length) return null
   const q = String(question || '')
   const all = /(记录|相关|所有|全部|近况)/.test(q)
   const domains = all
     ? STUDENT_COLLECTIONS.map(c => c.key)
-    : matchedRecordDomains(q).filter(k => STUDENT_COLLECTIONS.some(c => c.key === k))
+    : matchedRecordDomains(q).filter(k => STUDENT_COLLECTIONS.some(c => c.key === k) && !(options.skipDomains || []).includes(k))
   if (!domains.length) return null
 
   const lines = []
@@ -623,6 +649,28 @@ function buildStudentRecordsAnswer(question, studentMatch, store) {
     }
   }
   return { lines, refs, containsNames: true, narratable: false, isEmpty: false }
+}
+
+/**
+ * 同时命中档案字段与业务域（如「马娜的成绩和宿舍」）时，把两份草稿合并成一份。
+ * records 的首行是姓名标识（info 里已有同一行）—— 去掉，避免姓名在同一个气泡里出现两次。
+ */
+function mergeStudentDrafts(info, records) {
+  const recLines = (records.lines || []).filter((_, i) => i !== 0)
+  const refs = []
+  const seen = new Set()
+  for (const r of [...(info.refs || []), ...(records.refs || [])]) {
+    if (!r || !r.route || seen.has(r.route)) continue
+    seen.add(r.route)
+    refs.push(r)
+  }
+  return {
+    lines: [...(info.lines || []), '', ...recLines],
+    refs: refs.slice(0, 3),
+    containsNames: true,
+    narratable: false,
+    isEmpty: false
+  }
 }
 
 /**
@@ -654,7 +702,7 @@ function buildHelp() {
   return {
     lines: [
       '这个问题我暂时还答不了，目前我能直接回答：',
-      '学生信息：直接问「马娜的电话/身份证/宿舍/学号/家庭情况」，或「马娜的处分/谈话/成绩/记录」',
+      '学生信息：直接问「马娜的电话/身份证/宿舍/家庭情况/年龄/班级」，或「马娜的处分/谈话/成绩/记录」',
       '成绩：平均得分率、及格率、优秀率',
       '心理：高危或危机记录',
       '考勤：本月出勤率、连续缺勤',
@@ -795,8 +843,11 @@ export function answerQuestion(question, store, options = {}) {
   const student = extractStudentName(q, s.students || [])
   if (student) {
     const info = buildStudentInfoAnswer(q, student, s)
+    const fields = matchedStudentFields(q)
+    // 字段与业务域同时命中（如「马娜的成绩和宿舍」）→ 合并成一份，两个都答
+    const records = buildStudentRecordsAnswer(q, student, s, { skipDomains: fields })
+    if (info && records) return assembleAnswer('studentMixed', '学生信息与记录', mergeStudentDrafts(info, records))
     if (info) return assembleAnswer('studentInfo', '学生信息', info)
-    const records = buildStudentRecordsAnswer(q, student, s)
     if (records) return assembleAnswer('studentRecords', '学生记录', records)
     return assembleAnswer('studentInfo', '学生信息', buildStudentInfoAnswer(q, student, s, { force: true }))
   }
