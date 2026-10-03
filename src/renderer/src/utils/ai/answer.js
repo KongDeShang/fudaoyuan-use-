@@ -43,6 +43,8 @@ import { DOMAINS, termsToRegex } from './entities'
 import { toDateStr, isOverdue } from '../dates'
 import { buildContext, scanAlerts } from '../alertRules'
 import { isPsychCrisis, isPsychWatch } from '../psych'
+import { STUDENT_COLLECTIONS } from '../studentDataHealth'
+import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
 import { toNum, scoreRatio, isPassing, hasFullScore } from '../scoreStats'
 
 export const ANSWER_CONTRACT_VERSION = 1
@@ -65,9 +67,9 @@ function joinNames(list) {
   return list.filter(Boolean).join('、')
 }
 
-/** 取前 n 个人名（已脱敏），多出来的用「等 N 人」收尾 */
+/** 取前 n 个人名，多出来的用「等 N 人」收尾（隐私开关已删除，一律显示全名） */
 function nameList(records, getName, opts, max = 5) {
-  const names = records.map(r => (opts.maskNames ? maskName(getName(r)) : String(getName(r) || ''))).filter(Boolean)
+  const names = records.map(r => String(getName(r) || '')).filter(Boolean)
   if (names.length <= max) return joinNames(names)
   return `${joinNames(names.slice(0, max))} 等 ${names.length} 人`
 }
@@ -181,7 +183,7 @@ function buildPsych(store) {
   const watch = all.filter(isPsychWatch)
   const lines = [`心理摸排共 ${all.length} 条记录`]
   if (crisis.length) {
-    lines.push(`其中 ${crisis.length} 条处于高危或危机状态：${nameList(crisis, p => p.studentName, { maskNames: true }, 8)}`)
+    lines.push(`其中 ${crisis.length} 条处于高危或危机状态：${nameList(crisis, p => p.studentName, {}, 8)}`)
     lines.push('建议尽快安排一对一谈话并评估是否需要转介')
   } else {
     lines.push('当前没有处于高危或危机状态的记录')
@@ -190,7 +192,7 @@ function buildPsych(store) {
   return {
     lines,
     refs,
-    // 上面写死了 maskNames: true —— 心理记录的姓名不做"取消脱敏"的口子
+    // 隐私开关已删除：心理记录同样显示全名（数据纯本机，不脱敏不加密）
     containsNames: crisis.length > 0,
     narratable: false
   }
@@ -425,11 +427,234 @@ function makeCountBuilder(domainKey) {
   }
 }
 
-/** 兜底：**不假装理解**，也不把用户指向不存在的功能 */
+/* ────────────────────────── 学生信息与记录查询（按姓名直接取数） ────────────────────────── */
+
+/** 学生档案字段 → 问题里的说法（同义词）。key 对应 student 对象字段。顺序即展示顺序。 */
+const STUDENT_INFO_WORDS = {
+  phone: ['电话', '手机', '联系方式', '手机号', '号码', '联系电话'],
+  idCard: ['身份证', '身份证号', '身份证号码'],
+  studentNo: ['学号'],
+  dorm: ['宿舍', '寝室', '公寓', '住在'],
+  homeAddr: ['家庭住址', '家庭地址', '住址', '地址', '家在哪'],
+  hometown: ['籍贯', '家乡', '老家'],
+  birthday: ['生日', '出生日期', '出生年月'],
+  nation: ['民族'],
+  politicalStatus: ['政治面貌', '政治状态'],
+  email: ['邮箱', '电子邮件'],
+  qq: ['QQ', 'qq'],
+  hukou: ['户口', '户籍'],
+  emergency: ['紧急联系人', '家长电话', '联系人', '家属电话'],
+  family: ['家庭情况', '家庭成员', '家庭', '家人'],
+  notes: ['备注', '情况备注']
+}
+
+const STUDENT_FIELD_LABELS = {
+  phone: '电话', idCard: '身份证号', studentNo: '学号', dorm: '宿舍',
+  homeAddr: '家庭住址', hometown: '籍贯', birthday: '生日', nation: '民族',
+  politicalStatus: '政治面貌', email: '邮箱', qq: 'QQ', hukou: '户籍',
+  emergency: '紧急联系人', family: '家庭情况', notes: '备注'
+}
+
+/**
+ * 从问题里提取学生姓名：**最长全名优先**（"张伟的处分" 不会先被 "伟的" 截走），
+ * 找不到全名时支持「马*」这类模糊写法，返回同姓学生名单。
+ * @returns {string | {fuzzy:string,names:string[]} | null}
+ */
+function extractStudentName(question, students) {
+  const q = String(question || '')
+  if (!students || !students.length || !q) return null
+  const names = [...new Set(students.map(s => String(s.name || '')).filter(Boolean))]
+  if (!names.length) return null
+  const sorted = names.slice().sort((a, b) => b.length - a.length)
+  for (const n of sorted) {
+    if (q.includes(n)) return n
+  }
+  const m = q.match(/([\u4e00-\u9fa5])[*＊]/)
+  if (m) {
+    const same = names.filter(n => n.startsWith(m[1]))
+    if (same.length) return { fuzzy: m[1], names: same }
+  }
+  return null
+}
+
+/** 按姓名匹配 resolve 出学生记录（支持重名：全部返回） */
+function resolveStudentMatches(studentMatch, store) {
+  const students = store.students || []
+  if (typeof studentMatch === 'string') {
+    return students.filter(s => String(s.name) === studentMatch)
+  }
+  return students.filter(s => studentMatch.names.includes(String(s.name)))
+}
+
+/** 命中问题的学生档案字段（多个字段词可同时命中，如「电话以及身份证号」） */
+function matchedStudentFields(question) {
+  const q = String(question || '')
+  const hits = []
+  for (const [key, words] of Object.entries(STUDENT_INFO_WORDS)) {
+    if (words.some(w => q.includes(w))) hits.push(key)
+  }
+  return hits
+}
+
+/** 把学生档案某字段渲染成人话（宿舍 / 紧急联系人 / 家庭情况需要拼装） */
+function renderStudentField(student, key) {
+  const s = student || {}
+  switch (key) {
+    case 'dorm':
+      return [s.dormBuilding, s.dormRoom].filter(Boolean).join('') || '未登记'
+    case 'emergency': {
+      const text = [s.emergencyContact, s.emergencyRelation && `（${s.emergencyRelation}）`, s.emergencyPhone].filter(Boolean).join('')
+      return text || '未登记'
+    }
+    case 'family': {
+      const fam = s.family
+      if (!fam || !Array.isArray(fam.members) || !fam.members.length) return '未登记'
+      const members = fam.members.map(m => {
+        const bits = [m.role, m.name, m.job && `（${m.job}）`, m.health && m.health !== '无' ? `身体${m.health}` : '', m.note && m.note !== '无' ? `备注：${m.note}` : ''].filter(Boolean)
+        return bits.join(' ')
+      })
+      return `${fam.count || members.length + 1} 口人：${members.join('；')}`
+    }
+    default:
+      return s[key] || '未登记'
+  }
+}
+
+/**
+ * 学生档案字段查询。
+ * 字段词命中才作答（"张伟的电话"）；force=true 时无字段词也给出常用信息（"张伟"）。
+ */
+function buildStudentInfoAnswer(question, studentMatch, store, options = {}) {
+  const students = resolveStudentMatches(studentMatch, store)
+  if (!students.length) return null
+  const fields = matchedStudentFields(question)
+  const force = options.force && !fields.length
+  // 没有字段词、也不是 force（只有姓名）：让位给关联记录查询
+  if (!force && !fields.length) return null
+  const lines = []
+  for (const s of students) {
+    lines.push(`${s.name} · ${s.class || ''} · ${s.gender || ''}`)
+    if (force) {
+      for (const k of ['studentNo', 'phone', 'idCard', 'dorm', 'homeAddr', 'politicalStatus', 'nation', 'birthday', 'emergency', 'family']) {
+        lines.push(`· ${STUDENT_FIELD_LABELS[k]}：${renderStudentField(s, k)}`)
+      }
+    } else {
+      for (const k of fields) {
+        lines.push(`· ${STUDENT_FIELD_LABELS[k]}：${renderStudentField(s, k)}`)
+      }
+    }
+  }
+  if (!lines.length) return null
+  return {
+    lines,
+    refs: [{ label: '打开档案', route: '/students' }],
+    containsNames: true,
+    narratable: false,
+    isEmpty: false
+  }
+}
+
+/** 命中问题的业务域（用 DOMAINS.words，与统计意图同一套词表） */
+function matchedRecordDomains(question) {
+  const q = String(question || '')
+  const hits = []
+  for (const [key, def] of Object.entries(DOMAINS)) {
+    if (!def || !Array.isArray(def.words)) continue
+    if (def.words.some(w => q.includes(w))) hits.push(key)
+  }
+  return hits
+}
+
+/** 把一条记录渲染成一行（取字段表里前几个有值的字段，字段表缺失时兜底取对象自有字段） */
+function renderRecordRow(domainKey, record) {
+  const def = RECORD_EDITOR_FIELDS[domainKey]
+  const fields = def && Array.isArray(def.fields) ? def.fields : null
+  const skip = new Set(['id', 'studentName', 'studentId', 'student_id', 'student_name'])
+  let picks
+  if (fields) {
+    picks = fields.filter(f => f && f.key && !skip.has(f.key)).map(f => [f.label || f.key, f.key]).slice(0, 4)
+  } else {
+    picks = Object.entries(record || {}).filter(([k]) => !skip.has(k)).slice(0, 4).map(([k]) => [k, k])
+  }
+  const bits = []
+  for (const [label, key] of picks) {
+    const v = record[key]
+    if (v === undefined || v === null || v === '') continue
+    const text = typeof v === 'string' && v.length > 30 ? v.slice(0, 30) + '…' : String(v)
+    bits.push(`${label}：${text}`)
+  }
+  return bits.join('，') || '（无详细字段）'
+}
+
+/**
+ * 学生关联记录查询："张伟的处分/谈话/成绩" → 从对应集合按 studentName 取数；
+ * "张伟的记录/相关/所有" → 遍历全部 20 个学生关联集合。
+ */
+function buildStudentRecordsAnswer(question, studentMatch, store) {
+  const students = resolveStudentMatches(studentMatch, store)
+  if (!students.length) return null
+  const q = String(question || '')
+  const all = /(记录|相关|所有|全部|近况)/.test(q)
+  const domains = all
+    ? STUDENT_COLLECTIONS.map(c => c.key)
+    : matchedRecordDomains(q).filter(k => STUDENT_COLLECTIONS.some(c => c.key === k))
+  if (!domains.length) return null
+
+  const lines = []
+  const refs = [{ label: '打开档案', route: '/students' }]
+  const rowLimit = 8
+  for (const s of students) {
+    lines.push(`${s.name} · ${s.class || ''} · ${s.gender || ''}`)
+    for (const key of domains) {
+      const rows = (store[key] || []).filter(r => String(r.studentName || '') === String(s.name))
+      const title = (RECORD_EDITOR_FIELDS[key] && RECORD_EDITOR_FIELDS[key].title) || key
+      if (!rows.length) {
+        // 点名了具体域但没有记录 —— 明说「暂无」，比悄悄跳过更像回事
+        if (!all) lines.push(`【${title}】暂无记录`)
+        continue
+      }
+      lines.push(`【${title}】共 ${rows.length} 条`)
+      for (const r of rows.slice(0, rowLimit)) {
+        lines.push(`· ${renderRecordRow(key, r)}`)
+      }
+      if (rows.length > rowLimit) lines.push(`…等 ${rows.length} 条，可在「${title}」页查看`)
+      const route = DOMAINS[key] && DOMAINS[key].route
+      if (route && refs.length < 3) refs.push({ label: title, route })
+    }
+  }
+  return { lines, refs, containsNames: true, narratable: false, isEmpty: false }
+}
+
+/**
+ * 疑似"某某的信息/记录"问法但名单里查无此人 → 直接说清，不落兜底 help。
+ * 前半是已知业务域词（如「心理的记录」）时放行给统计意图。
+ */
+function detectMissingStudent(question) {
+  const q = String(question || '')
+  // 「家长电话」必须放在「电话」前面（放后面会被子串吃掉，永远匹配不上）
+  const m = q.match(/([\u4e00-\u9fa5]{2,4})的(家长电话|电话|手机|身份证|学号|宿舍|住址|信息|资料|档案|处分|谈话|成绩|记录|家庭情况|紧急联系人|联系方式|联系方式)/)
+  if (!m) return null
+  const name = m[1]
+  // 泛称词（毕业生/班级/专业…）不是人名，放行给统计意图
+  if (/^(毕业生|毕业生们|学生|同学们|同学|班级|班里|全班|专业|年级|学院|学校|大家|所有人)$/.test(name)) return null
+  const knownWords = new Set(Object.values(DOMAINS).flatMap(d => (d.words || []).map(w => String(w))))
+  if (knownWords.has(name)) return null
+  return {
+    lines: [`没有找到叫「${name}」的学生档案`, '请检查姓名是否准确，或先到「学生档案」录入后再问'],
+    refs: [{ label: '学生档案', route: '/students' }],
+    narratable: false,
+    containsNames: false,
+    isEmpty: true
+  }
+}
+
+/**
+ * 兜底：**不假装理解**，也不把用户指向不存在的功能 */
 function buildHelp() {
   return {
     lines: [
-      '这句话我理解不了——内置统计应答只认下面几类问题',
+      '这个问题我暂时还答不了，目前我能直接回答：',
+      '学生信息：直接问「马娜的电话/身份证/宿舍/学号/家庭情况」，或「马娜的处分/谈话/成绩/记录」',
       '成绩：平均得分率、及格率、优秀率',
       '心理：高危或危机记录',
       '考勤：本月出勤率、连续缺勤',
@@ -562,8 +787,21 @@ function runIntent(intent, store, opts) {
  */
 export function answerQuestion(question, store, options = {}) {
   const q = String(question || '')
-  const opts = { maskNames: true, ...options }
+  // 隐私开关已删除：姓名一律不脱敏（数据纯本机）。参数保留仅为兼容旧调用。
+  const opts = { maskNames: false, ...options }
   const s = store || {}
+
+  // ── ① 学生信息 / 关联记录查询：按姓名直接取数，优先级最高 ──
+  const student = extractStudentName(q, s.students || [])
+  if (student) {
+    const info = buildStudentInfoAnswer(q, student, s)
+    if (info) return assembleAnswer('studentInfo', '学生信息', info)
+    const records = buildStudentRecordsAnswer(q, student, s)
+    if (records) return assembleAnswer('studentRecords', '学生记录', records)
+    return assembleAnswer('studentInfo', '学生信息', buildStudentInfoAnswer(q, student, s, { force: true }))
+  }
+  const miss = detectMissingStudent(q)
+  if (miss) return assembleAnswer('studentInfo', '学生信息', miss)
 
   const specific = INTENTS.filter(i => i.match.test(q) && !i.broad)
   const broad = INTENTS.filter(i => i.match.test(q) && i.broad)

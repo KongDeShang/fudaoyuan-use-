@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 教育工作台 - 本地模型写查询（第 3 批 3.4）
  *
  * 意图表覆盖不到的问法，让本地模型把问题翻成一条**结构化查询**，再由本模块执行。
@@ -208,12 +208,6 @@ export function selfCheck(query, result) {
 
 /* ────────────────────────────── 执行 ────────────────────────────── */
 
-/** 把掩码后的人名写进结论（与规则层同一口径：保留姓氏） */
-function mask(name) {
-  const s = String(name || '')
-  return s.length <= 1 ? s : s[0] + '*'.repeat(s.length - 1)
-}
-
 function refsOf(collection) {
   const route = DOMAINS[collection] && DOMAINS[collection].route
   const label = COLLECTIONS[collection] && COLLECTIONS[collection].label
@@ -249,7 +243,7 @@ function execBody(query, rows, opts = {}) {
 
   const namesInOutput = query.groupBy === 'studentName'
   /** 姓名一律按同一口径处理：要显示就脱敏，显示了就标记 containsNames */
-  const showName = (n) => (opts.maskNames === false ? String(n) : mask(n))
+  const showName = (n) => String(n || '')  // 隐私开关已删除：一律显示全名
 
   if (query.op === 'count') {
     return {

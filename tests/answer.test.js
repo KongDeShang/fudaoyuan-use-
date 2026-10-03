@@ -123,7 +123,7 @@ describe('answer.js · 意图分发', () => {
     const a = answerQuestion('今天天气怎么样', makeStore())
     expect(a.id).toBe('help')
     expect(a.numbers).toEqual([])
-    expect(a.text).toContain('理解不了')
+    expect(a.text).toContain('还答不了')
   })
 
   it('helpText() 与兜底回答一致', () => {
@@ -205,23 +205,23 @@ describe('answer.js · narratable 语义', () => {
   })
 })
 
-/* ───────────────────────── 5. 隐私开关 ───────────────────────── */
+/* ───────────────────────── 5. 隐私开关已删除：一律显示全名 ───────────────────────── */
 
-describe('answer.js · 姓名脱敏', () => {
-  it('maskName 保留姓氏，单字姓名不处理', () => {
+describe('answer.js · 姓名展示', () => {
+  it('maskName 工具保留姓氏（工具本身仍可用，但规则层已不再调用）', () => {
     expect(maskName('张伟')).toBe('张*')
     expect(maskName('欧阳修')).toBe('欧**')
     expect(maskName('丁')).toBe('丁')
     expect(maskName('')).toBe('')
   })
 
-  it('maskNames 默认开启：默认输出里没有全名', () => {
+  it('默认输出直接显示全名（隐私开关已删除，数据纯本机）', () => {
     const a = answerQuestion('哪些学生需要重点关注', makeStore())
-    expect(a.text).toContain('张*')
-    expect(a.text).not.toContain('张伟')
+    expect(a.text).toContain('张伟')
+    expect(a.text).not.toContain('张*')
   })
 
-  it('关掉 maskNames 后重点学生与预警名单显示全名', () => {
+  it('兼容旧参数 maskNames: false，行为不变', () => {
     const focus = answerQuestion('哪些学生需要重点关注', makeStore(), { maskNames: false })
     expect(focus.text).toContain('张伟')
 
@@ -229,12 +229,10 @@ describe('answer.js · 姓名脱敏', () => {
     expect(warn.text).toContain('丁一')
   })
 
-  it('心理记录不走隐私开关：无论如何都脱敏', () => {
-    // 单字姓名「丁一」本身是两字，会脱敏成「丁*」；张伟 → 张*
-    const a = answerQuestion('有没有心理危机的学生', makeStore(), { maskNames: false })
-    expect(a.text).not.toContain('张伟')
-    expect(a.text).not.toContain('王芳')
-    expect(a.text).toContain('张*')
+  it('心理记录同样显示全名', () => {
+    const a = answerQuestion('有没有心理危机的学生', makeStore())
+    expect(a.text).toContain('张伟')
+    expect(a.text).toContain('王芳')
   })
 })
 
@@ -438,8 +436,8 @@ describe('answer.js · 多意图合并', () => {
     const a = answerQuestion('成绩和考勤都怎么样', makeStore())
     expect(a.containsNames).toBe(true)
     expect(a.narratable).toBe(false)
-    // 结论里确实没漏出姓名（脱敏照旧生效）
-    expect(a.text).not.toContain('丁一')
+    // 隐私开关已删除：结论里直接显示全名
+    expect(a.text).toContain('丁一')
   })
 
   it('两段都不带姓名时可以进叙述层', () => {
@@ -549,5 +547,106 @@ describe('answer.js · 登记类域计数', () => {
     const a = answerQuestion('宿舍有多少人', makeStore())
     expect(a.id).toBe('dorm')
     expect(a.plain).not.toContain('在册学生')
+  })
+})
+
+
+/* ───────────────────────── 7. 学生信息与记录查询（按姓名直接取数） ───────────────────────── */
+
+describe('answer.js · 学生信息查询', () => {
+  it('「姓名 + 字段词」返回对应档案字段（完整显示，不脱敏）', () => {
+    const a = answerQuestion('张伟的电话', makeStore())
+    expect(a.id).toBe('studentInfo')
+    expect(a.text).toContain('张伟')
+    expect(a.text).toContain('计算机1班')
+    expect(a.text).toContain('13800000001')
+  })
+
+  it('多个字段词一次返回（如「电话以及身份证号」）', () => {
+    const a = answerQuestion('张伟的电话以及身份证号', makeStore())
+    expect(a.text).toContain('电话')
+    expect(a.text).toContain('13800000001')
+    expect(a.text).toContain('530102200101010011')
+  })
+
+  it('宿舍/紧急联系人/家庭情况需要拼装，字段齐全', () => {
+    const a = answerQuestion('张伟的宿舍', makeStore())
+    expect(a.text).toContain('2号楼301')
+
+    const b = answerQuestion('张伟的紧急联系人', makeStore())
+    expect(b.text).toContain('张建国')
+    expect(b.text).toContain('（父亲）')
+    expect(b.text).toContain('13900000001')
+
+    const c = answerQuestion('张伟的家庭情况', makeStore())
+    expect(c.text).toContain('3 口人')
+    expect(c.text).toContain('李秀英')
+    expect(c.text).toContain('高血压，长期服药')
+  })
+
+  it('只给姓名时返回常用档案信息（force 路径）', () => {
+    const a = answerQuestion('张伟', makeStore())
+    expect(a.id).toBe('studentInfo')
+    expect(a.text).toContain('学号')
+    expect(a.text).toContain('2021001')
+    expect(a.text).toContain('13800000001')
+  })
+
+  it('姓名在册名单里查不到 → 明确提示，不落兜底 help', () => {
+    const a = answerQuestion('马娜的电话', makeStore())
+    expect(a.id).toBe('studentInfo')
+    expect(a.text).toContain('没有找到叫「马娜」的学生档案')
+    expect(a.isEmpty).toBe(true)
+  })
+
+  it('重名学生：全部列出（带班级区分）', () => {
+    const store = makeStore({
+      students: [
+        { id: 's1', name: '张伟', studentNo: '2021001', class: '计算机1班', grade: '2021', phone: '13800000001' },
+        { id: 's5', name: '张伟', studentNo: '2023001', class: '计算机3班', grade: '2023', phone: '13800000005' }
+      ]
+    })
+    const a = answerQuestion('张伟的电话', store)
+    expect(a.text).toContain('13800000001')
+    expect(a.text).toContain('13800000005')
+    expect(a.text).toContain('计算机1班')
+    expect(a.text).toContain('计算机3班')
+  })
+
+  it('模糊写法「张*」也能匹配到学生', () => {
+    const a = answerQuestion('张*的电话', makeStore())
+    expect(a.id).toBe('studentInfo')
+    expect(a.text).toContain('13800000001')
+  })
+})
+
+describe('answer.js · 学生关联记录查询', () => {
+  it('「姓名 + 域词」返回该生在该域的记录明细', () => {
+    const a = answerQuestion('李四的处分', makeStore())
+    expect(a.id).toBe('studentRecords')
+    expect(a.text).toContain('【处分记录】共 1 条')
+    expect(a.text).toContain('警告')
+    expect(a.text).toContain('旷课')
+  })
+
+  it('点名了具体域但无记录 → 如实说「暂无记录」', () => {
+    const a = answerQuestion('张伟的处分', makeStore())
+    expect(a.id).toBe('studentRecords')
+    expect(a.text).toContain('【处分记录】暂无记录')
+  })
+
+  it('「姓名 + 所有记录」遍历全部学生关联集合', () => {
+    const a = answerQuestion('张伟的所有记录', makeStore())
+    expect(a.id).toBe('studentRecords')
+    expect(a.text).toContain('【谈话记录】共 1 条')
+    expect(a.text).toContain('【考勤记录】共 1 条')
+    expect(a.text).toContain('【党团发展】共 1 条')
+  })
+
+  it('「姓名 + 成绩」查该生成绩（统计意图的词表复用）', () => {
+    const a = answerQuestion('张伟的成绩', makeStore())
+    expect(a.id).toBe('studentRecords')
+    expect(a.text).toContain('【成绩】共 1 条')
+    expect(a.text).toContain('高等数学')
   })
 })

@@ -19,8 +19,8 @@
         <el-switch
           v-model="narrationOn"
           size="small"
-          active-text="本地润色"
-          aria-label="本地润色"
+          active-text="AI 改写"
+          aria-label="AI 改写"
           @change="onToggleNarration"
         />
       </div>
@@ -34,7 +34,7 @@
           <div class="chat-welcome__title">AI 助手</div>
           <div class="chat-welcome__desc">
             回答分两块<strong>并列</strong>给出：上面那块是<strong>本机数据</strong>算出的权威结论，<strong>秒出</strong>；
-            下面那块是<strong>本地模型</strong>把它改写成的通顺中文，仅供阅读。两块都在本机运行，不联网、不上传。
+            下面那块是<strong>AI 改写</strong>的通顺中文，仅供参考。两块都在本机运行，不联网、不上传。
             <br />以权威结论为准：模型不会编造数字（有校验拦着），但长句的意思仍可能被改写走样，
             所以润色结果<strong>永远不覆盖</strong>结论原文。
           </div>
@@ -70,7 +70,7 @@
             <div v-if="msg.narration === 'done' || msg.streaming" class="ans-block ans-block--polish">
               <div class="ans-label">
                 <el-icon><MagicStick /></el-icon>
-                <span>本地润色 · 仅供阅读</span>
+                <span>AI 改写 · 仅供参考</span>
                 <span class="ans-label__hint">
                   {{ msg.streaming ? '校验中…' : '数字已校验；措辞可能与权威结论有出入' }}
                 </span>
@@ -174,7 +174,6 @@
           :disabled="busy && !streaming"
         />
         <div class="chat-input__actions">
-          <el-checkbox v-model="privacyMode" size="small">隐私模式（姓名脱敏）</el-checkbox>
           <div class="chat-input__buttons">
             <el-button v-if="streaming" type="warning" plain size="small" @click="stopNarration">
               <el-icon><CircleClose /></el-icon> 停止润色
@@ -230,7 +229,6 @@ const inputText = ref('')
 const busy = ref(false)
 /** 叙述层是否正在流式输出（决定是否显示"停止润色"） */
 const streaming = ref(false)
-const privacyMode = ref(true)
 const narrationOn = ref(true)
 const messagesRef = ref(null)
 const noModel = ref(false)
@@ -338,7 +336,7 @@ function exportConversation() {
     }
     lines.push('### 权威结论（本机数据算出）', '', m.authority || '', '')
     if (m.narration === 'done' && m.content) {
-      lines.push('### 本地润色（仅供阅读）', '', m.content, '')
+      lines.push('### AI 改写（仅供参考）', '', m.content, '')
     }
     if (m.note) lines.push(`> ${m.note}`, '')
   }
@@ -499,7 +497,7 @@ async function tryModelQuery(question, history = []) {
     return null
   }
 
-  const q = runModelQuery(raw, store, { maskNames: privacyMode.value })
+  const q = runModelQuery(raw, store)
   if (!q.ok) return null
   // 走**同一个装配口**：text / plain / numbers 的派生与
   // "带姓名的结论不许进叙述层"那条闸门都由 assembleAnswer 保证，不另起一份。
@@ -545,7 +543,7 @@ async function sendMessage() {
   //    通顺中文"，不做问答。
   let answer
   try {
-    answer = answerQuestion(text, store, { maskNames: privacyMode.value })
+    answer = answerQuestion(text, store)
   } catch (err) {
     // 出错也是"内置这一层"在说话，所以照样落在权威块里，不新造一种气泡形态
     messages.value.push({
@@ -625,8 +623,9 @@ async function sendMessage() {
     // ② 这一条结论带真实姓名 —— 按设计不送进叙述层（normalizeNarrated 的序号清洗
     //    规则会误伤姓名密集文本），如实说明原因。
     if (!answer.narratable) {
+      // 带姓名 / 暂无数据的结论直接展示规则层原文，不送叙述层（姓名密集文本会被
+      // normalizeNarrated 的序号清洗误伤）。不再向用户解释"为什么不润色"。
       msg.narration = 'skipped'
-      addNote(msg, answer.containsNames ? '该结论含学生姓名，不送本地模型，直接展示内置结论' : '')
       return
     }
 

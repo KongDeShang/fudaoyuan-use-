@@ -238,9 +238,8 @@ describe('runModelQuery：一条龙，任何一步不过都如实说', () => {
     const r = run({ op: 'groupCount', collection: 'scores', groupBy: 'studentName' })
     expect(r.containsNames).toBe(true)
     expect(r.narratable).toBe(false)
-    // 默认脱敏：结论里不能出现全名
-    expect(r.lines.join('')).not.toContain('张伟')
-    expect(r.lines.join('')).toContain('张*')
+    // 隐私开关已删除：默认就显示全名（数据纯本机）
+    expect(r.lines.join('')).toContain('张伟')
   })
 
   it('maskNames 关闭时分组显示全名，但仍然不可叙述', () => {
@@ -266,9 +265,9 @@ describe('runModelQuery：一条龙，任何一步不过都如实说', () => {
     expect(r.containsNames).toBe(true)
     expect(r.narratable).toBe(false)
     const text = r.lines.join('')
-    expect(text).not.toContain('张伟')
-    expect(text).toContain('张*')
-    for (const it of r.items) expect(it.label).not.toMatch(/伟|娜|强/)
+    // 隐私开关已删除：排名直接显示全名
+    expect(text).toContain('张伟')
+    for (const it of r.items) expect(it.label).toMatch(/伟|娜|强/)
   })
 
   it('排名里没有学生姓名时不受影响（照常可叙述）', () => {

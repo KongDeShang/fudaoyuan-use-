@@ -35,7 +35,7 @@ describe('评测集 · 逐条命中', () => {
       expect(Array.isArray(c.ids) && c.ids.length, `${c.q} 缺期望`).toBeTruthy()
       for (const id of c.ids) {
         // 期望的 id 必须真的存在：写错了会表现为"这条答不出来"，而真因是期望写错了
-        const known = id === 'help' || DOMAINS[id]
+        const known = id === 'help' || id === 'studentInfo' || id === 'studentRecords' || DOMAINS[id]
         expect(known, `${c.q} 的期望 id「${id}」在词典里不存在`).toBeTruthy()
       }
     }
@@ -61,9 +61,9 @@ describe('评测集 · 逐条命中', () => {
     // 这几个数是本批的实测基线（先跑后记，见 fixtures/evalCorpus.js）。它们**只许变好**：
     // 命中率掉下来说明词典/意图表退步了，兜底条数涨上来同理。
     expect(CORPUS.length).toBe(100)
-    expect(rate, `命中率掉到 ${rate}%`).toBeGreaterThanOrEqual(83)
-    expect(answered.length).toBe(83)
-    expect(help.length).toBe(17)
+    expect(rate, `命中率掉到 ${rate}%`).toBeGreaterThanOrEqual(84)
+    expect(answered.length).toBe(84)
+    expect(help.length).toBe(16)
     expect(multi.length).toBe(11)
 
     // 打印出来，跑测试的人一眼能看到现在是多少
@@ -86,7 +86,7 @@ describe('评测集 · 答不了的那些（兜底）', () => {
     const helps = CORPUS.filter(c => c.ids[0] === 'help')
     for (const c of helps) {
       const a = ACTUAL.get(c.q)
-      expect(a.text, `${c.q} 的兜底不是帮助文案`).toContain('我理解不了')
+      expect(a.text, `${c.q} 的兜底不是帮助文案`).toContain('还答不了')
       expect(a.refs).toEqual([])
     }
   })
@@ -101,11 +101,12 @@ describe('评测集 · 答不了的那些（兜底）', () => {
   })
 })
 
-describe('评测集 · 敏感与越界', () => {
-  it('身份证号这类敏感字段，任何问法都取不出来', () => {
+describe('评测集 · 学生信息与越界', () => {
+  it('查不在册的学生 → 如实告知查无此人，不再答"理解不了"', () => {
     const a = ACTUAL.get('张三的身份证号是多少')
-    expect(a.ids).toEqual(['help'])
-    expect(a.text).not.toContain('身份证')
+    expect(a.ids).toEqual(['studentInfo'])
+    expect(a.text).toContain('没有找到叫「张三」的学生档案')
+    expect(a.text).not.toContain('理解不了')
     expect(a.numbers).toEqual([])
   })
 

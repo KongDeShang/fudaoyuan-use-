@@ -28,10 +28,39 @@ const MONTH = toDateStr().slice(0, 7)
  */
 function makeStore(overrides = {}) {
   const students = [
-    { id: 's1', name: '张伟', studentNo: '2021001', class: '计算机1班', grade: '2021', eduYears: '4' },
-    { id: 's2', name: '丁一', studentNo: '2021002', class: '计算机1班', grade: '2021', eduYears: '4' },
-    { id: 's3', name: '李四', studentNo: '2021003', class: '计算机2班', grade: '2023', eduYears: '4' },
-    { id: 's4', name: '王芳', studentNo: '2021004', class: '计算机2班', grade: '2023', eduYears: '4' }
+    { id: 's1', name: '张伟', studentNo: '2021001', class: '计算机1班', grade: '2021', eduYears: '4',
+      gender: '男', phone: '13800000001', idCard: '530102200101010011', birthday: '2001-01-01',
+      nation: '汉族', politicalStatus: '共青团员', hometown: '云南·昆明',
+      dormBuilding: '2号楼', dormRoom: '301', homeAddr: '昆明市五华区某某路1号',
+      emergencyContact: '张建国', emergencyRelation: '父亲', emergencyPhone: '13900000001',
+      family: { count: 3, members: [
+        { role: '父亲', name: '张建国', phone: '13900000001', health: '健康', job: '务农', note: '' },
+        { role: '母亲', name: '李秀英', phone: '13900000002', health: '良好', job: '家庭主妇', note: '高血压，长期服药' }
+      ] } },
+    { id: 's2', name: '丁一', studentNo: '2021002', class: '计算机1班', grade: '2021', eduYears: '4',
+      gender: '男', phone: '13800000002', idCard: '530102200202020022', birthday: '2002-02-02',
+      nation: '汉族', politicalStatus: '中共党员', hometown: '云南·曲靖',
+      dormBuilding: '2号楼', dormRoom: '302', homeAddr: '曲靖市麒麟区某某路2号',
+      emergencyContact: '丁大伟', emergencyRelation: '父亲', emergencyPhone: '13900000003',
+      family: { count: 2, members: [
+        { role: '父亲', name: '丁大伟', phone: '13900000003', health: '健康', job: '务工', note: '' }
+      ] } },
+    { id: 's3', name: '李四', studentNo: '2021003', class: '计算机2班', grade: '2023', eduYears: '4',
+      gender: '女', phone: '13800000003', idCard: '530103200303030033', birthday: '2003-03-03',
+      nation: '彝族', politicalStatus: '群众', hometown: '云南·大理',
+      dormBuilding: '5号楼', dormRoom: '501', homeAddr: '大理市下关镇某某路3号',
+      emergencyContact: '李春花', emergencyRelation: '母亲', emergencyPhone: '13900000004',
+      family: { count: 2, members: [
+        { role: '母亲', name: '李春花', phone: '13900000004', health: '健康', job: '个体经营', note: '' }
+      ] } },
+    { id: 's4', name: '王芳', studentNo: '2021004', class: '计算机2班', grade: '2023', eduYears: '4',
+      gender: '女', phone: '13800000004', idCard: '530104200404040044', birthday: '2004-04-04',
+      nation: '汉族', politicalStatus: '共青团员', hometown: '云南·丽江',
+      dormBuilding: '5号楼', dormRoom: '502', homeAddr: '丽江市古城区某某路4号',
+      emergencyContact: '王桂英', emergencyRelation: '母亲', emergencyPhone: '13900000005',
+      family: { count: 2, members: [
+        { role: '母亲', name: '王桂英', phone: '13900000005', health: '一般', job: '无', note: '' }
+      ] } }
   ]
 
   return {
