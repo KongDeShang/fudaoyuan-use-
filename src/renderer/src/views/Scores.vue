@@ -129,7 +129,9 @@
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="zongceCardTerm" placeholder="选择学期" size="small" style="width: 220px">`n              <el-option label="总成绩（全部学期）" value="" />`n              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
+            <el-select v-model="zongceCardTerm" placeholder="选择学期" size="small" style="width: 220px">
+              <el-option label="总成绩（全部学期）" value="" />
+              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
           <div v-if="zongceCardStats.count" class="score-stats">
@@ -189,7 +191,9 @@
             <el-select v-model="zongceMajor" placeholder="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
-            <el-select v-model="zongceMajorTerm" placeholder="选择学期" size="small" style="width: 220px">`n              <el-option label="总成绩（全部学期）" value="" />`n              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
+            <el-select v-model="zongceMajorTerm" placeholder="选择学期" size="small" style="width: 220px">
+              <el-option label="总成绩（全部学期）" value="" />
+              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
           <el-card shadow="hover">
@@ -219,7 +223,9 @@
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px">`n              <el-option label="总成绩（全部学期）" value="" />`n              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px">
+              <el-option label="总成绩（全部学期）" value="" />
+              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
             <span class="gpa-max-tip">满绩点 4.0</span>
           </div>
@@ -273,7 +279,9 @@
             <el-select v-model="gpaMajor" placeholder="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
-            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px">`n              <el-option label="总成绩（全部学期）" value="" />`n              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px">
+              <el-option label="总成绩（全部学期）" value="" />
+              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
             <span class="gpa-max-tip">满绩点 4.0</span>
           </div>
@@ -393,6 +401,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { scoreToGpa, isRecordPassed } from '../utils/scoreStats'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -464,22 +473,8 @@ function academicFailCount(name, sem) {
   return scoreRecs(name, sem).filter(r => (parseFloat(r.score) || 0) < 60).length
 }
 
-// 绩点换算（学校制度：百分制 11 档；五级制 优秀4.0/良好3.7/中等2.7/及格1.5/不及格0；二级制 通过3.7/不通过0）
-function scoreToGpa(score) {
-  const s = parseFloat(score) || 0
-  if (s >= 95) return 4.0
-  if (s >= 90) return 3.7
-  if (s >= 85) return 3.3
-  if (s >= 82) return 3.0
-  if (s >= 78) return 2.7
-  if (s >= 75) return 2.3
-  if (s >= 72) return 2.0
-  if (s >= 68) return 1.7
-  if (s >= 66) return 1.5
-  if (s >= 64) return 1.0
-  if (s >= 60) return 0
-  return 0
-}
+// 绩点换算已归 utils/scoreStats.js（与档案抽屉、成绩统计共用一套 11 档口径）。
+// 这里原来有一份一模一样的手抄本 —— 两处一旦改一处就会对不上。
 // 平均学分绩点 = Σ(课程绩点×学分)/Σ课程学分（每科取最新已出成绩；四舍五入保留3位）
 function gpaOf(name, sem) {
   const recs = scoreRecs(name, sem)
@@ -809,24 +804,34 @@ function scoreDetailRowsForSubject(subject) {
   return scoreDetailGroups.value.find(g => g.subject === subject)?.recs || []
 }
 
-// 科目当前状态
+/**
+ * 科目当前状态。
+ *
+ * 通过判定走 scoreStats 的 isRecordPassed（优先 status、缺失时按得分率回退，
+ * PASS_RATIO ≥ 60%）。以前这里只认 `status === '已通过'`，而手录成绩
+ * （scoreFormFields 那张表只有 studentName/examName/subject/score/fullScore/notes）
+ * 从来不写 status，于是自己录的每一科不论多少分一律显示「不及格」（95 分也一样），
+ * 与旁边按分数算的平均分/及格率自相矛盾。判定收到 scoreStats 里，两边共用一套。
+ */
 function courseState(recs) {
   const last = recs[recs.length - 1]
   const hasRetake = recs.some(r => r.examType === '重修')
   const hasMakeup = recs.some(r => r.examType === '补考')
+  // 补考/重修两支持续依赖 examType（手录表单同样不写），现状是只有演示数据走得到，
+  // 这里顺带把它们的通过判定也走同一条回退，免得同一页两套标准
   if (hasRetake) {
     const rt = recs.filter(r => r.examType === '重修').pop()
-    return rt.status === '已通过'
+    return isRecordPassed(rt)
       ? { key: 'retaken', label: '重修通过', type: 'success' }
       : { key: 'retaking', label: '重修中', type: 'warning' }
   }
   if (hasMakeup) {
     const mk = recs.filter(r => r.examType === '补考').pop()
-    return mk.status === '已通过'
+    return isRecordPassed(mk)
       ? { key: 'passed', label: '补考通过', type: 'success' }
       : { key: 'makeupFail', label: '补考不及格', type: 'danger' }
   }
-  return last.status === '已通过'
+  return isRecordPassed(last)
     ? { key: 'passed', label: '及格', type: 'success' }
     : { key: 'failed', label: '不及格', type: 'danger' }
 }

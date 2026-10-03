@@ -267,13 +267,17 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
       if (n > 0) ElMessage.success(`已同步 ${n} 条关联记录中的姓名`)
     }
   },
-  // 删除级联：保留关联记录、清除指向（变无主），可在设置-数据体检中批量清理。
+  // 删除级联：保留关联记录、只清除指向（记录变无主，姓名仍留作线索）。
   // 宿舍成员的姓名会被摘掉（房间是"当下住着谁"，留着只会让床位算错），
   // 所以这里单独报一句，避免用户以为床位没动。
+  //
+  // 措辞只说实际发生的事：这里以前写"可在「设置-数据体检」中清理"，但应用里
+  // 根本没有这个页面（utils/studentDataHealth.js 里的 audit/backfill 没有任何
+  // 界面入口），等于把一个不存在的去处指给用户。
   onAfterDelete: (record) => {
     const { affected, rooms } = detachStudent(store, record, { cascade: false })
     const parts = []
-    if (affected > 0) parts.push(`已保留 ${affected} 条关联记录，可在「设置-数据体检」中清理`)
+    if (affected > 0) parts.push(`已保留 ${affected} 条关联记录，未随学生一起删除`)
     if (rooms.length) parts.push(`已从宿舍 ${rooms.join('、')} 的成员中移除`)
     if (parts.length) ElMessage({ type: 'info', message: parts.join('；') })
   },

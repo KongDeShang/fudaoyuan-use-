@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { computeScoreStats, toNum } from '../src/renderer/src/utils/scoreStats.js'
+import {
+  computeScoreStats,
+  toNum,
+  isPassing,
+  isRecordPassed,
+  scoreRatio,
+  PASS_RATIO
+} from '../src/renderer/src/utils/scoreStats.js'
 
 /**
  * 成绩统计。
@@ -103,5 +110,66 @@ describe('computeScoreStats', () => {
   it('非数组入参也不崩', () => {
     expect(computeScoreStats(null).avg).toBe(null)
     expect(computeScoreStats(undefined).count).toBe(0)
+  })
+})
+
+/**
+ * A3 · 及格判定口径。
+ *
+ * 及格线原先在三处各写了一遍 0.6，而成绩页那一处判的根本不是分数，
+ * 是 `status === '已通过'` —— 手录成绩（scoreFormFields 那张表只有
+ * studentName/examName/subject/score/fullScore/notes）从来不写 status，
+ * 于是自己录的每一科不论多少分都显示「不及格」，95 分也不例外，
+ * 而同一页的平均分/及格率是按分数算的，两个数字自相矛盾。
+ */
+describe('isPassing / isRecordPassed', () => {
+  it('及格线是 60%，且只有一处定义', () => {
+    expect(PASS_RATIO).toBe(0.6)
+    // 满分不是 100 时按得分率算，不是按绝对分
+    expect(isPassing({ score: '30', fullScore: '50' })).toBe(true)  // 60%
+    expect(isPassing({ score: '29', fullScore: '50' })).toBe(false) // 58%
+  })
+
+  it('字符串分数照样判得对', () => {
+    expect(isPassing({ score: '60', fullScore: '100' })).toBe(true)
+    expect(isPassing({ score: '59', fullScore: '100' })).toBe(false)
+    expect(isPassing({ score: '95', fullScore: '100' })).toBe(true)
+  })
+
+  it('没有分数时返回 null，不猜成不及格', () => {
+    expect(isPassing({ score: '缺考' })).toBe(null)
+    expect(isPassing({})).toBe(null)
+    expect(isPassing(null)).toBe(null)
+  })
+
+  it('满分缺省按 100', () => {
+    expect(isPassing({ score: '60' })).toBe(true)
+    expect(isPassing({ score: '59' })).toBe(false)
+  })
+
+  it('手录成绩（没有 status）的 95 分是「及格」——回归旧代码一律显示不及格', () => {
+    const handEntered = { studentName: '张三', subject: '高数', score: '95', fullScore: '100' }
+    expect(handEntered.status).toBeUndefined()
+    expect(isRecordPassed(handEntered)).toBe(true)
+  })
+
+  it('手录成绩的 45 分仍然是不及格', () => {
+    expect(isRecordPassed({ score: '45', fullScore: '100' })).toBe(false)
+  })
+
+  it('记录自己写了 status 时以 status 为准（补考通过的 55 分算通过）', () => {
+    // 补考卷面 55 分但教务判定为已通过 —— 不能拿分数把 status 推翻
+    expect(isRecordPassed({ score: '55', fullScore: '100', status: '已通过' })).toBe(true)
+    expect(isRecordPassed({ score: '95', fullScore: '100', status: '未通过' })).toBe(false)
+  })
+
+  it('分数与 status 都不可用时判为不及格（这里必须给一个是非答案）', () => {
+    expect(isRecordPassed({ status: '' })).toBe(false)
+  })
+
+  it('scoreRatio 就是得分率，分数不可用时是 NaN', () => {
+    expect(scoreRatio({ score: '85', fullScore: '100' })).toBe(0.85)
+    expect(scoreRatio({ score: '30', fullScore: '50' })).toBeCloseTo(0.6)
+    expect(Number.isNaN(scoreRatio({ score: '缺考' }))).toBe(true)
   })
 })

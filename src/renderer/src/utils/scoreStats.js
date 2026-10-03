@@ -34,6 +34,48 @@ function fullScoreOf(record) {
 }
 
 /**
+ * 及格线：得分率 60%。
+ *
+ * **一处定义，多处引用**（成绩统计、告警规则、成绩页的科目状态）。
+ * 以前这个 0.6 在三处各写了一遍，而成绩页那一处判的还不是分数，
+ * 是 `status === '已通过'` —— 手录的成绩从来没有 status，于是 95 分也显示「不及格」。
+ */
+export const PASS_RATIO = 0.6
+
+/**
+ * 这条成绩算不算及格（得分率 ≥ 60%）。
+ * 分数或满分不可用时返回 null —— 让调用方自己决定"没有成绩"怎么显示，
+ * 不要在这里猜成不及格。
+ */
+export function isPassing(record) {
+  const score = toNum(record?.score)
+  if (!Number.isFinite(score)) return null
+  return score / fullScoreOf(record) >= PASS_RATIO
+}
+
+/** 一组成绩的得分率，分数不可用时返回 NaN。 */
+export function scoreRatio(record) {
+  const score = toNum(record?.score)
+  return score / fullScoreOf(record)
+}
+
+/**
+ * 一条成绩记录算不算"通过"。
+ *
+ * 优先信记录自己写明的 `status`（从教务系统导的成绩单带这一列，补考/重修
+ * 也会在备注里写清）；没有 `status` 的记录 —— 手录的成绩、演示数据，
+ * 都是这一类 —— 才退回按得分率判。
+ *
+ * 这正是「95 分显示不及格」的成因：旧代码在科目状态那一支上直接判
+ * `status === '已通过'`，而手录成绩根本没有这个字段，于是无论考多少分
+ * 都落到"不及格"。判定收在这里，成绩页与统计共用一套。
+ */
+export function isRecordPassed(record) {
+  if (record?.status) return record.status === '已通过'
+  return isPassing(record) === true
+}
+
+/**
  * 绩点换算（学校制度：百分制 11 档；满分 4.0）。
  */
 export function scoreToGpa(score) {
@@ -104,8 +146,8 @@ export function computeScoreStats(list) {
     .map(r => ({ record: r, score: toNum(r?.score), full: fullScoreOf(r) }))
     .filter(item => Number.isFinite(item.score))
 
-  const failing = rated.filter(item => item.score / item.full < 0.6)
-  const passed = rated.filter(item => item.score / item.full >= 0.6)
+  const failing = rated.filter(item => item.score / item.full < PASS_RATIO)
+  const passed = rated.filter(item => item.score / item.full >= PASS_RATIO)
 
   return {
     count: rated.length,

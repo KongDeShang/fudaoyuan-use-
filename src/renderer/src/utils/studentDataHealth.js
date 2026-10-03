@@ -40,10 +40,25 @@ export const STUDENT_COLLECTIONS = [
   { key: 'stay', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
   { key: 'scores', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
   { key: 'zongce', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
-  { key: 'compWorks', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
-  { key: 'dorm', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] },
-  { key: 'meeting', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] }
+  { key: 'compWorks', idKeys: ['studentId', 'student_id'], nameKeys: ['studentName', 'student_name'] }
 ]
+
+/**
+ * 只在**内容里提到**学生姓名、并没有 studentId 关联的集合。
+ *
+ * 它们必须和 STUDENT_COLLECTIONS 分开：上面那张表的每一项都按
+ * `studentId`（退而求其次按 `studentName`）认人，体检和回填都以此为口径。
+ * 而
+ *   · `dorm`    记录是**房间**：成员是一串姓名（还有 leader / safety 明细），
+ *     房间自己没有 studentId；
+ *   · `meeting` 记录是**一次班会**：`host` 是主持人姓名，同样没有 studentId。
+ * 把这两张表混在一起，每一个房间、每一次班会都会被判成"缺 studentId"+"无主记录"
+ * —— 体检页的数字直接被这类假阳性淹没，真正该处理的孤儿反而看不见。
+ *
+ * 改名级联要按各自的字段单独处理（见 syncStudentRename）；
+ * 删除学生时只清宿舍成员（见 detachStudent）。
+ */
+export const NAME_MENTION_COLLECTIONS = ['dorm', 'meeting']
 
 /** 取记录上第一个有值的字段。 */
 function pickKey(rec, keys) {
@@ -54,11 +69,18 @@ function pickKey(rec, keys) {
   return ''
 }
 
-/** 建「姓名 → 学生列表」与「学生 id 集合」两个索引。 */
-function buildIndexes(students) {
+/**
+ * 建「姓名 → 学生列表」与「学生 id 集合」两个索引。
+ *
+ * **必须同时索引往届生**：毕业生从 students 移到 alumni 之后，他们的谈话、
+ * 成绩、就业记录仍然合理地指向自己的 studentId/姓名。只索引 students 的话，
+ * 这些记录会被整批报成"无主"，体检页会催着辅导员去清理根本没问题的东西。
+ */
+function buildIndexes(students, alumni = []) {
   const nameIndex = new Map()
   const idSet = new Set()
-  for (const s of students) {
+  for (const s of [...(students || []), ...(alumni || [])]) {
+    if (!s) continue
     idSet.add(String(s.id))
     if (s.name) {
       const arr = nameIndex.get(s.name) || []
@@ -78,12 +100,13 @@ function buildIndexes(students) {
  *   orphanTotal: number,      // 既无有效 id 又无法按姓名唯一命中的记录数
  *   collections: Object,      // 每个集合的 { total, missingId, orphan }
  *   orphans: Array,           // 无主记录明细
- *   ambiguousNames: Array     // 同名学生（串档风险）
+ *   ambiguousNames: Array,    // 同名学生（串档风险）
+ *   mentionOnlyCollections: string[] // 有意不纳入统计的集合（见 NAME_MENTION_COLLECTIONS）
  * }}
  */
 export function auditStudentRelations(store) {
   const students = store.students || []
-  const { nameIndex, idSet } = buildIndexes(students)
+  const { nameIndex, idSet } = buildIndexes(students, store.alumni)
 
   const collections = {}
   const orphans = []
@@ -119,7 +142,17 @@ export function auditStudentRelations(store) {
     .filter(([, arr]) => arr.length > 1)
     .map(([name, arr]) => ({ name, count: arr.length }))
 
-  return { studentCount: students.length, missingIdTotal, orphanTotal, collections, orphans, ambiguousNames }
+  return {
+    studentCount: students.length,
+    missingIdTotal,
+    orphanTotal,
+    collections,
+    orphans,
+    ambiguousNames,
+    // 显式把"有意没统计的集合"回给调用方：体检页要能说明"宿舍/班会不按学生关联"，
+    // 免得日后有人看到 collections 里没有 dorm 又把它们加回去。
+    mentionOnlyCollections: [...NAME_MENTION_COLLECTIONS]
+  }
 }
 
 /**
@@ -130,7 +163,7 @@ export function auditStudentRelations(store) {
  */
 export function backfillStudentIds(store) {
   const students = store.students || []
-  const { nameIndex, idSet } = buildIndexes(students)
+  const { nameIndex, idSet } = buildIndexes(students, store.alumni)
 
   let fixed = 0
   let ambiguousSkipped = 0
@@ -168,6 +201,8 @@ export function syncStudentRename(store, student, oldName) {
   if (!student?.id || !student.name) return 0
   let updated = 0
   const touched = new Set()
+
+  // 1) 标准关联记录：把 studentName 字段改成新名字
   for (const c of STUDENT_COLLECTIONS) {
     const list = store[c.key] || []
     let dirty = false
@@ -181,34 +216,42 @@ export function syncStudentRename(store, student, oldName) {
         updated++
         dirty = true
       }
-      // 宿舍记录特殊：成员是姓名串，另有宿舍长与安全记录（细化到个人）
-      if (c.key === 'dorm' && (belongs || rec.members?.includes(oldName))) {
-        if (typeof rec.members === 'string' && rec.members.includes(oldName)) {
-          // 用共享的 splitNames：老数据可能用逗号分隔，只 split('、') 会切不开
-          rec.members = joinNames(splitNames(rec.members).map(n => n === oldName ? student.name : n))
-          updated++
-          dirty = true
-        }
-        if (rec.leader === oldName) {
-          rec.leader = student.name
-          updated++
-          dirty = true
-        }
-        if (Array.isArray(rec.safety)) {
-          rec.safety.forEach(sr => {
-            if (sr.studentName === oldName) { sr.studentName = student.name; updated++; dirty = true }
-          })
-        }
-      }
-      // 主题班会的主持人姓名
-      if (c.key === 'meeting' && rec.host === oldName) {
-        rec.host = student.name
-        updated++
-        dirty = true
-      }
     }
     if (dirty) touched.add(c.key)
   }
+
+  // 2) 只按姓名提及学生的记录（NAME_MENTION_COLLECTIONS）：字段各不相同，
+  //    逐个处理，不能走上面那套"改 studentName"的通用逻辑。
+  for (const rec of store.dorm || []) {
+    let dirty = false
+    // 成员是一串姓名，可能用顿号也可能用逗号分隔 —— 走共享的 splitNames
+    const members = splitNames(rec.members)
+    if (oldName && members.includes(oldName)) {
+      rec.members = joinNames(members.map(n => n === oldName ? student.name : n))
+      updated++
+      dirty = true
+    }
+    if (oldName && rec.leader === oldName) {
+      rec.leader = student.name
+      updated++
+      dirty = true
+    }
+    if (Array.isArray(rec.safety)) {
+      rec.safety.forEach(sr => {
+        if (oldName && sr.studentName === oldName) { sr.studentName = student.name; updated++; dirty = true }
+      })
+    }
+    if (dirty) touched.add('dorm')
+  }
+  // 主题班会的主持人
+  for (const rec of store.meeting || []) {
+    if (oldName && rec.host === oldName) {
+      rec.host = student.name
+      updated++
+      touched.add('meeting')
+    }
+  }
+
   for (const k of touched) store.markDirty(k)
   return updated
 }

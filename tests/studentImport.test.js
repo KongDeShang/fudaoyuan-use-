@@ -107,6 +107,68 @@ describe('去重与更新', () => {
     expect(students[0].phone).toBe('13800138000')
   })
 
+  /**
+   * A13 · 稀疏名单不能清空既有字段。
+   *
+   * normalizeStudent 会把"名单里没有的字段"一律归成空串或默认值
+   * （status → '在读'、eduYears → 4、customFields → {}），所以整体
+   * Object.assign 出去的后果是：拿一份只有学号+姓名的名单导入，
+   * 会把已有学生的电话、班级、宿舍、户籍、家庭情况、自定义字段一起抹掉，
+   * 而界面只报"更新 N 条"。以前只给 photo 打了补丁，属修一半。
+   */
+  describe('A13 稀疏名单不全量覆盖', () => {
+    const full = () => ([{
+      id: 'stu_old',
+      studentNo: '2024001',
+      name: '张三',
+      class: '计算机1班',
+      phone: '13800000000',
+      dormRoom: '412',
+      hukouLocation: '云南省曲靖市',
+      homeAddr: '石家庄市长安区',
+      status: '休学',
+      eduYears: 3,
+      family: { count: 4, members: [{ role: '父亲', name: '张父' }] },
+      customFields: { 兴趣小组: '篮球' },
+      photo: 'data:image/jpeg;base64,AAA',
+      createdAt: '2024-09-01'
+    }])
+
+    it('名单里没有的列一个都不动', () => {
+      const students = full()
+      mergeStudents(students, rows('学号,姓名', '2024001,张三'))
+      const s = students[0]
+      expect(s.class).toBe('计算机1班')
+      expect(s.phone).toBe('13800000000')
+      expect(s.dormRoom).toBe('412')
+      expect(s.hukouLocation).toBe('云南省曲靖市')
+      expect(s.homeAddr).toBe('石家庄市长安区')
+      expect(s.family.members[0].name).toBe('张父')
+      expect(s.customFields).toEqual({ 兴趣小组: '篮球' })
+    })
+
+    it('名单里没有"状态"列时，不会把休学改回"在读"（这是默认值，不是用户输入）', () => {
+      const students = full()
+      mergeStudents(students, rows('学号,姓名', '2024001,张三'))
+      expect(students[0].status).toBe('休学')
+      expect(students[0].eduYears).toBe(3)
+    })
+
+    it('名单里有的列照常覆盖（不是"从此不更新了"）', () => {
+      const students = full()
+      mergeStudents(students, rows('学号,姓名,班级,手机号', '2024001,张三,计算机2班,13900139000'))
+      expect(students[0].class).toBe('计算机2班')
+      expect(students[0].phone).toBe('13900139000')
+      expect(students[0].status).toBe('休学') // 没提供的仍然不动
+    })
+
+    it('名单里显式填了"状态"列时，以名单为准', () => {
+      const students = full()
+      mergeStudents(students, rows('学号,姓名,学籍状态', '2024001,张三,在读'))
+      expect(students[0].status).toBe('在读')
+    })
+  })
+
   it('备份 JSON 往返时照片跟着走', () => {
     const students = []
     mergeStudents(students, [{ name: '张三', photo: 'data:image/jpeg;base64,BBB' }])

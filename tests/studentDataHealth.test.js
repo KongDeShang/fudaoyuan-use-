@@ -56,6 +56,76 @@ describe('auditStudentRelations', () => {
     const r = auditStudentRelations(store)
     expect(r.orphans).toEqual([{ collection: 'scores', name: '孤儿', id: 'sc1' }])
   })
+
+  /**
+   * A18 · 体检的范围口径。
+   *
+   * 宿舍和班会是"内容里提到学生姓名"的记录，不是"挂在学生名下"的记录：
+   * 一条 dorm 记录是一间房（成员是一串姓名、还有宿舍长/安全明细），
+   * 一条 meeting 记录是一次班会（host 是主持人姓名）—— 两者都没有 studentId，
+   * 也不该有。把它们混进 STUDENT_COLLECTIONS，每一个房间、每一次班会都会被
+   * 判成"缺 studentId"+"无主"，体检页的数字直接被假阳性淹没，真正该处理的
+   * 孤儿反而看不见。
+   */
+  describe('A18 体检范围：宿舍/班会不按学生关联统计', () => {
+    it('宿舍与班会的记录不出现在 collections 和 orphans 里', () => {
+      const store = makeStore({
+        students: [{ id: 's1', name: '张三' }],
+        dorm: [{ id: 'd1', building: '3', room: '412', members: '张三、李四', leader: '张三' }],
+        meeting: [{ id: 'm1', host: '张三', topic: '安全教育' }]
+      })
+      const r = auditStudentRelations(store)
+
+      expect(r.collections.dorm).toBeUndefined()
+      expect(r.collections.meeting).toBeUndefined()
+      expect(r.orphans).toEqual([])
+      expect(r.missingIdTotal).toBe(0)
+      expect(r.orphanTotal).toBe(0)
+    })
+
+    it('真的孤儿仍然报得出来（没把范围一口气放宽）', () => {
+      const store = makeStore({
+        students: [{ id: 's1', name: '张三' }],
+        dorm: [{ id: 'd1', room: '412', members: '李四' }],
+        scores: [{ id: 'sc1', studentName: '赵六' }]
+      })
+      const r = auditStudentRelations(store)
+      expect(r.orphanTotal).toBe(1)
+      expect(r.orphans).toEqual([{ collection: 'scores', name: '赵六', id: 'sc1' }])
+    })
+
+    it('把有意排除的集合显式回报给调用方', () => {
+      const r = auditStudentRelations(makeStore())
+      expect(r.mentionOnlyCollections).toEqual(['dorm', 'meeting'])
+    })
+
+    it('往届生（alumni）的关联记录不算无主', () => {
+      // 学生毕业后从 students 移到 alumni，但他的谈话/成绩记录仍然合法地
+      // 指向自己的 studentId。只索引 students 会把这一整批报成无主。
+      const store = makeStore({
+        students: [{ id: 's2', name: '李四' }],
+        alumni: [{ id: 's1', name: '张三' }],
+        talks: [{ id: 't1', studentId: 's1', studentName: '张三' }],
+        scores: [{ id: 'sc1', studentName: '张三' }]
+      })
+      const r = auditStudentRelations(store)
+      expect(r.orphanTotal).toBe(0)
+      expect(r.collections.talks.orphan).toBe(0)
+      expect(r.collections.scores.orphan).toBe(0)
+      // 往届生不计入在校生人数
+      expect(r.studentCount).toBe(1)
+    })
+
+    it('回填也认得往届生（不会把有效关联当脏数据）', () => {
+      const store = makeStore({
+        alumni: [{ id: 's1', name: '张三' }],
+        talks: [{ id: 't1', studentName: '张三' }]
+      })
+      const r = backfillStudentIds(store)
+      expect(r.fixed).toBe(1)
+      expect(store.talks[0].studentId).toBe('s1')
+    })
+  })
 })
 
 describe('backfillStudentIds', () => {
@@ -98,6 +168,47 @@ describe('syncStudentRename', () => {
     expect(store.talks[0].studentName).toBe('张大山')
     expect(store.attendance[0].studentName).toBe('张大山')
     expect(store.scores[0].studentName).toBe('李四')
+  })
+
+  /**
+   * A18 · 只提及姓名的记录也要跟着改名，但它们字段各不相同，
+   * 不能走"改 studentName"那一套通用逻辑，得逐个字段处理。
+   */
+  it('宿舍成员/宿舍长/安全记录里的姓名一起改', () => {
+    const store = makeStore({
+      students: [{ id: 's1', name: '张大山' }],
+      dorm: [
+        {
+          id: 'd1', building: '3', room: '412', members: '李四、张三', leader: '张三',
+          safety: [{ studentName: '张三', note: '违规电器' }, { studentName: '李四' }]
+        },
+        { id: 'd2', building: '3', room: '413', members: '王五' }
+      ]
+    })
+    syncStudentRename(store, { id: 's1', name: '张大山' }, '张三')
+    expect(store.dorm[0].members).toBe('李四、张大山')
+    expect(store.dorm[0].leader).toBe('张大山')
+    expect(store.dorm[0].safety[0].studentName).toBe('张大山')
+    expect(store.dorm[1].members).toBe('王五')
+  })
+
+  it('主题班会的主持人姓名一起改', () => {
+    const store = makeStore({
+      students: [{ id: 's1', name: '张大山' }],
+      meeting: [{ id: 'm1', host: '张三' }, { id: 'm2', host: '李四' }]
+    })
+    syncStudentRename(store, { id: 's1', name: '张大山' }, '张三')
+    expect(store.meeting[0].host).toBe('张大山')
+    expect(store.meeting[1].host).toBe('李四')
+  })
+
+  it('宿舍成员的逗号分隔写法回写成统一顿号', () => {
+    const store = makeStore({
+      students: [{ id: 's1', name: '张大山' }],
+      dorm: [{ id: 'd1', members: '李四,张三' }]
+    })
+    syncStudentRename(store, { id: 's1', name: '张大山' }, '张三')
+    expect(store.dorm[0].members).toBe('李四、张大山')
   })
 })
 

@@ -18,6 +18,10 @@
  *   3. 一行都认不出来时（表头完全对不上）以前照样 push，静默产生空白记录。
  *      现在这类行计入 skipped 并报给用户 —— 宁可告诉用户"跳过 12 行"，
  *      也不要让他以为导进去的是一份名单。
+ *   4. 更新时整条 assign 会**用空值覆盖没提供的字段**：normalizeStudent 把缺席的
+ *      字段都归成 ''/默认值，于是"导出名单 → 只留学号姓名 → 再导入"会抹掉电话、
+ *      班级、宿舍、户籍、家庭情况。以前只给 photo 打了补丁，属修一半；
+ *      现在只覆盖名单里真正提供了的字段（见下面 patch 那段）。
  */
 import { normalizeStudent } from './normalize'
 import { uid } from './dates'
@@ -58,15 +62,27 @@ export function mergeStudents(students, rows, options = {}) {
     const idx = findExisting(target, incoming)
     if (idx >= 0) {
       const existing = target[idx]
-      Object.assign(existing, incoming, {
+      // 只覆盖**这份名单真正提供了的字段**。
+      //
+      // normalizeStudent 会把没提供的字段一律归成空串或默认值（status → '在读'、
+      // eduYears → 4、createdAt → 今天），所以 `Object.assign(existing, incoming)`
+      // 等于"用一份只有学号+姓名的名单，把已有学生的电话、班级、宿舍、户籍、
+      // 家庭情况、自定义字段连同照片一起抹掉"，而界面只报"更新 N 条"。
+      // 以前只给 photo 打了补丁，属修一半。
+      //
+      // 行的键是 matchColumn 映射后的**规范字段名**（importer.js 的 SYNONYMS），
+      // 与 normalizeStudent 的输出键同名，所以直接看行里有哪几个键就知道
+      // "这份名单提供了什么"。表里没有的列，自然什么都不动。
+      const patch = {}
+      for (const key of Object.keys(raw)) {
+        // id / createdAt 单独处理，不让它们进这一轮
+        if (key !== 'id' && key !== 'createdAt' && key in incoming) patch[key] = incoming[key]
+      }
+      Object.assign(existing, patch, {
         // id 必须保住：所有关联记录都按 studentId 挂在这条学生上
         id: existing.id,
         // 创建时间也不该被一次导入改写
-        createdAt: existing.createdAt || incoming.createdAt,
-        // 照片必须保住：表格里根本没有照片列，normalizeStudent 给出的是空串，
-        // 直接 assign 会让**任何一次名单导入都静默清空全部照片**。
-        // 备份 JSON 往返时 incoming.photo 有值，走 incoming 那一支。
-        photo: incoming.photo || existing.photo || ''
+        createdAt: existing.createdAt || incoming.createdAt
       })
       stat.updated++
     } else {
