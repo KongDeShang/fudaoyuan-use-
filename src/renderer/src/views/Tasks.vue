@@ -245,6 +245,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { today, uid } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { isTaskOverdue, taskOverview } from '../utils/taskStats'
 import { normalizeTask } from '../utils/normalize'
 import { PRIO_MAP } from '../utils/constants/status'
 import { DUTIES } from '../utils/constants/duties'
@@ -485,24 +486,14 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-/**
- * 备忘录是否逾期（未完成 + 截止日已过）。
- *
- * 注意不要改回 `dates.js` 的 `isOverdue`：那个函数签名是"收一个日期字符串"，
- * 做的是 `new Date(date) < new Date(today())`。本页原来三处都传了整个 task 对象，
- * `new Date({...})` 得到 Invalid Date，比较恒为 false —— 于是列表里逾期行
- * 永远不高亮、日期也不变红，而下面 overdueCount 恰好传的是 t.dueDate 所以计数是对的，
- * 结果就是「顶部写着逾期 11 条，列表里一条都不标」。
- * utils/useDashboard.js 里还有一个同名但收 task 对象的 isOverdue，两个同名反契约，
- * 索性在本页自持一份，语义与首页（useDashboard.isTaskOverdue）保持一致：
- * 用 YYYY-MM-DD 字符串直接比大小，不比 Date，顺带避开 UTC/本地时区的边界问题。
- */
-const isTaskOverdue = (t) => t.status !== 'done' && !!t.dueDate && t.dueDate < today()
-
-const todoCount = computed(() => store.tasks.filter(t => t.status === 'todo').length)
-const doingCount = computed(() => store.tasks.filter(t => t.status === 'doing').length)
-const doneCount = computed(() => store.tasks.filter(t => t.status === 'done').length)
-const overdueCount = computed(() => store.tasks.filter(isTaskOverdue).length)
+// 顶部四个数与首页「今日待办」的逾期高亮、AI 的「待办与逾期」共用一处判定
+// （utils/taskStats.js）。本页历史上自持过一份，注释里写清了为什么不能改回
+// `dates.js` 的 isOverdue —— 那段理由连同"三处各写一遍"的经过都搬进 taskStats.js 了。
+const overview = computed(() => taskOverview(store.tasks))
+const todoCount = computed(() => overview.value.todo)
+const doingCount = computed(() => overview.value.doing)
+const doneCount = computed(() => overview.value.done)
+const overdueCount = computed(() => overview.value.overdue)
 
 const filteredTasks = computed(() => {
   let list = [...store.tasks]

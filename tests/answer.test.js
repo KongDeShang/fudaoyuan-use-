@@ -8,6 +8,8 @@ import {
 } from '../src/renderer/src/utils/ai/answer.js'
 import { extractNumbers, verifyNumbersSubset, normalizeNarrated } from '../src/renderer/src/utils/ai/narrateValidators.js'
 import { aggregateRates } from '../src/renderer/src/utils/scoreStats.js'
+import { taskOverview } from '../src/renderer/src/utils/taskStats.js'
+import { employmentStats } from '../src/renderer/src/utils/graduateStats.js'
 
 /**
  * 确定性层（规则引擎算数字）。
@@ -19,7 +21,7 @@ import { aggregateRates } from '../src/renderer/src/utils/scoreStats.js'
  */
 
 // 假 store 与评测集（tests/eval.test.js）**共用同一份**，见 tests/fixtures/aiStore.js
-import { makeStore, emptyStore } from './fixtures/aiStore.js'
+import { makeStore, emptyStore, dayOffset } from './fixtures/aiStore.js'
 
 /** 覆盖每一种意图的问法（每条都要求恰好命中它自己，宽泛意图不夹带） */
 const QUESTIONS = {
@@ -327,12 +329,33 @@ describe('answer.js · 口径', () => {
     expect(a.text).toContain('成绩管理')
   })
 
-  it('待办：逾期用 dates.isOverdue，不含已完成项', () => {
+  it('待办：逾期判定与任务页/首页同一处（taskStats），不含已完成项', () => {
     const a = answerQuestion('有多少待办任务逾期了', makeStore())
     expect(a.plain).toContain('工作任务共 3 项')
     expect(a.plain).toContain('待办 1 项，进行中 1 项，已完成 1 项')
     // k1 逾期（P0），k3 已完成不算逾期
     expect(a.plain).toContain('已逾期 1 项，其中高优先级 1 项')
+  })
+
+  it('待办：四个数与 taskStats.taskOverview 逐字相同（只有一个出口）', () => {
+    // 这条钉的是"AI 不再自己 filter().length 算一遍"。
+    // 旧写法用的是 dates.isOverdue（Date 比大小），而任务页和首页用的是
+    // YYYY-MM-DD 字符串比大小 —— 截止日一旦不是零填充的（导入的表格常常是
+    // 2026/10/5），同一批任务在页面和 AI 里逾期条数就不一样。
+    const tasks = [
+      { id: 'k1', title: 'a', status: 'todo', priority: 'P0', dueDate: dayOffset(-4) },
+      { id: 'k2', title: 'b', status: 'doing', priority: 'P1', dueDate: dayOffset(5) },
+      { id: 'k3', title: 'c', status: 'done', priority: 'P1', dueDate: dayOffset(-20) },
+      // 斜杠日期：字符串比较下永不逾期（已知坏行为，已在 taskStats 注释里登记）。
+      // 年份必须取今年 —— 逐字符比较时年份先分胜负，写死一个旧年份测的就不是斜杠了。
+      { id: 'k4', title: 'd', status: 'todo', priority: 'P0', dueDate: `${dayOffset(0).slice(0, 4)}/1/1` }
+    ]
+    const o = taskOverview(tasks)
+    const a = answerQuestion('有多少待办任务逾期了', makeStore({ tasks }))
+    expect(a.plain).toContain(`工作任务共 ${o.total} 项`)
+    expect(a.plain).toContain(`待办 ${o.todo} 项，进行中 ${o.doing} 项，已完成 ${o.done} 项`)
+    expect(a.plain).toContain(`已逾期 ${o.overdue} 项，其中高优先级 ${o.overdueHigh} 项`)
+    expect(o.overdue).toBe(1)   // 旧写法（Date 比大小）会数成 2 —— 把 k4 也算进去
   })
 
   it('谈话：待回访与逾回访日期分开数', () => {
@@ -353,6 +376,25 @@ describe('answer.js · 口径', () => {
     expect(a.plain).toContain('共登记 2 人')
     expect(a.plain).toContain('已签约 1 人，落实去向 1 人，落实率 50%')
     expect(a.plain).toContain('待就业 1 人')
+  })
+
+  it('就业：四个数与 graduateStats.employmentStats 逐字相同（只有一个出口）', () => {
+    // 这条钉的是"AI 不再照抄就业页那段四行公式"。
+    // 以前两边各写一遍同样的算式，今天算出同一个数、没有任何测试会红 ——
+    // 改一处漏一处之后，两边**看起来都还是对的**。
+    const graduate = [
+      { id: 'g1', studentName: '张伟', status: '已签约' },
+      { id: 'g2', studentName: '丁一', status: '升学' },
+      { id: 'g3', studentName: '李四', status: '待就业' },
+      { id: 'g4', studentName: '王芳', status: '未就业' },
+      { id: 'g5', studentName: '赵敏', status: '灵活就业' }
+    ]
+    const s = employmentStats(graduate)
+    const a = answerQuestion('毕业生就业落实情况如何', makeStore({ graduate }))
+    expect(a.plain).toContain(`就业去向共登记 ${s.total} 人`)
+    expect(a.plain).toContain(`已签约 ${s.signed} 人，落实去向 ${s.employed} 人，落实率 ${s.rate}%`)
+    expect(a.plain).toContain(`待就业 ${s.pending} 人`)
+    expect(s.rate).toBe(60)   // 5 人里 3 人落实（已签约/升学/灵活就业）
   })
 
   it('考勤：复用 buildContext 的月出勤率与连续缺勤', () => {

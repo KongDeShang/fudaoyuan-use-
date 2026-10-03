@@ -304,9 +304,10 @@ export const METRICS = {
     label: '逾期任务数',
     collection: 'tasks',
     value: '条数',
-    formula: 'count(status !== done && isOverdue(dueDate))',
+    formula: 'count(isTaskOverdue(task))',
     denominator: '无',
-    note: '逾期判定用 utils/dates.isOverdue；已完成的任务不参与，即使日期已过。'
+    note: '**不在这里写判定**：口径来自 utils/taskStats.js，与任务页顶部统计、'
+      + '首页「今日待办」的高亮是同一个函数。已完成的任务不参与，即使日期已过。'
   },
 
   /* ── 重点关注 / 预警 / 告警 ── */
@@ -339,8 +340,11 @@ export const METRICS = {
     label: '就业落实率',
     collection: 'graduate',
     value: '百分数，整数',
-    formula: 'count(status !== 待就业 && status !== 未就业) / count(*) × 100',
-    denominator: 'N = 毕业生就业登记的**全部**记录数'
+    formula: 'employmentStats(list).rate',
+    denominator: 'N = 毕业生就业登记的**全部**记录数',
+    note: '**不在这里写判定**：口径来自 utils/graduateStats.js，与就业页顶部那四个数'
+      + '是同一个函数。页面标签叫「就业率」、AI 答句说「落实率」，同一个数的两个叫法，'
+      + '属术语裁决项（见问题清单），本次未动。'
   }
 }
 
@@ -418,6 +422,41 @@ export const CONVERGED = [
     was: 'AI 侧把没填满分的记录**整条剔除**，成绩页按百分制 100 计入。'
       + '导入的成绩表常常只有分数不开满分，于是 AI 少报一大截。',
     now: '两边都按 100 计（`fullScoreOf()` 一处定义）。结论里写明"其中 N 条未填满分，按百分制 100 计"以便核对。'
+  },
+  {
+    // 这一条不是"两边算出来不一样"，而是"两边各写了一支同样的算式"。
+    // 之所以也收进 CONVERGED：它的**风险**与已分叉的口径是同一类（同一份数据
+    // 有两个出口），只是还没发作。今天两边算出的数完全一致，所以任何测试都不会红。
+    id: 'graduateRate',
+    name: '就业落实率（页面标签叫「就业率」）',
+    resolved: '2026-10-03 第 1 刀补',
+    was: '两边算式**一模一样但各写了一遍**：Graduate.vue 是四个各自 filter 的 computed，'
+      + 'ai/answer.js 的 buildGraduate 照抄了同样四行（注释写着"口径同 Graduate.vue:95-102"）。'
+      + '抄写本身没抄错，所以两边算出同一个数、没有任何测试会红 —— '
+      + '这正是它危险的地方：改一处漏一处之后，**两边看起来都还是对的**。',
+    now: '统一到 utils/graduateStats.js 的 employmentStats(list)：'
+      + '「落实」判据是"状态**不是**待就业、也不是未就业"（黑名单，原样保留 —— '
+      + '空状态与将来新增的取值都算落实，改成白名单属业务决策）；'
+      + 'rate 为整数百分数、空表返回 0 而不是 NaN。'
+      + '就业页顶部四个数、AI 的「落实情况」都调它。'
+  },
+  {
+    id: 'tasksOverdue',
+    name: '任务逾期判定',
+    resolved: '2026-10-03 第 1 刀补',
+    was: '三个实现，两种比较方式。首页 useDashboard.js 与任务页 Tasks.vue 都用 '
+      + '`YYYY-MM-DD` **字符串比大小**，AI 的 buildTasks / buildSummary 用 `dates.isOverdue`'
+      + '（`new Date(a) < new Date(b)`，**Date 比大小**）。'
+      + '截止日全是零填充时两者恒等，所以长期没被发现；'
+      + '一旦不是（导入的表格常常写 `2026/10/5`，`utils/normalize/task.js` 原样透传、不做格式化）'
+      + '就分叉：页面说逾期 3 条、AI 说 5 条，用户无从判断该信谁。',
+    now: '统一到 utils/taskStats.js 的 isTaskOverdue(task)：**取页面那一份，字符串比大小**。'
+      + '理由是三处里两处已经是它（把多数派写下来，不是发明新规则），'
+      + '且 Date 比大小有真问题 —— `new Date(\'2026-10-02\')` 按 **UTC** 解析，'
+      + '东八区是当天 08:00、西五区是前一天 19:00，同一个截止日在不同时区判成不同的天。'
+      + '⚠️ 遗留：`2026/10/5` 这类斜杠日期在字符串比较下**永远判成不逾期**，'
+      + '这是导入数据的格式问题，已记入问题清单待裁决，本次未顺手改 —— '
+      + '在裁决之前，页面与 AI 至少是**一致地错**。'
   }
 ]
 

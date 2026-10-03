@@ -40,12 +40,14 @@
 
 import { extractNumbers } from './narrateValidators'
 import { DOMAINS, termsToRegex } from './entities'
-import { toDateStr, isOverdue } from '../dates'
+import { toDateStr } from '../dates'
+import { isTaskOverdue, taskOverview } from '../taskStats'
 import { buildContext, scanAlerts } from '../alertRules'
 import { isPsychCrisis, isPsychWatch } from '../psych'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
 import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
+import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
 
 export const ANSWER_CONTRACT_VERSION = 1
@@ -236,19 +238,26 @@ function buildAttendance(store, opts) {
   return { lines, refs, containsNames: absent3.length > 0, narratable: false }
 }
 
-/** 毕业去向：口径同 Graduate.vue:95-102 */
+/**
+ * 毕业去向。
+ *
+ * 口径来自 utils/graduateStats.js —— 与 Graduate.vue 顶部那四个数是**同一个
+ * 函数**。这里以前照抄了页面那段四行公式（注释还写着"口径同 Graduate.vue:95-102"），
+ * 抄写本身没抄错，但抄写这件事就是错的：页面改了、AI 不改，两边会静默分开，
+ * 而且**分开之后两边看起来都还是对的**。
+ *
+ * 文案仍是「落实去向 / 落实率」（页面标签是「就业率」）—— 同一个数两个叫法
+ * 属于术语裁决，不在本次重构范围内，故原样保留（tests/answer.test.js 也锁着这句）。
+ */
 function buildGraduate(store) {
   const list = store.graduate || []
   const refs = [{ label: '毕业生就业', route: '/graduate' }]
   if (!list.length) {
     return { lines: ['暂无毕业生就业数据'], refs, isEmpty: true, narratable: false }
   }
-  const signed = list.filter(g => g.status === '已签约').length
-  const pending = list.filter(g => g.status === '待就业').length
-  const employed = list.filter(g => g.status !== '待就业' && g.status !== '未就业').length
-  const rate = Math.round(employed / list.length * 100)
+  const { total, signed, pending, employed, rate } = employmentStats(list)
   const lines = [
-    `就业去向共登记 ${list.length} 人`,
+    `就业去向共登记 ${total} 人`,
     `已签约 ${signed} 人，落实去向 ${employed} 人，落实率 ${rate}%`,
     `待就业 ${pending} 人`
   ]
@@ -256,23 +265,28 @@ function buildGraduate(store) {
   return { lines, refs, narratable: true }
 }
 
-/** 待办与逾期：口径同 Tasks.vue:159-162，逾期用 dates.isOverdue */
+/**
+ * 待办与逾期。
+ *
+ * 口径来自 utils/taskStats.js —— 与任务页顶部的四个数、首页「今日待办」的
+ * 逾期高亮是**同一个判定**。这里以前用的是 `dates.isOverdue(t.dueDate)`
+ * （Date 比大小），而两个页面用的是字符串比大小，截止日一旦不是零填充的
+ * `YYYY-MM-DD`（导入的表格常常是 `2026/10/5`），同一批任务在页面和 AI 里
+ * 逾期条数就不一样了。详见 taskStats.js 顶部。
+ */
 function buildTasks(store) {
   const tasks = store.tasks || []
   const refs = [{ label: '工作任务', route: '/tasks' }]
   if (!tasks.length) {
     return { lines: ['暂无工作任务'], refs, isEmpty: true, narratable: false }
   }
-  const todo = tasks.filter(t => t.status === 'todo').length
-  const doing = tasks.filter(t => t.status === 'doing').length
-  const done = tasks.filter(t => t.status === 'done').length
-  const overdue = tasks.filter(t => t.status !== 'done' && isOverdue(t.dueDate))
+  const { total, todo, doing, done, overdue, overdueHigh } = taskOverview(tasks)
   const lines = [
-    `工作任务共 ${tasks.length} 项`,
+    `工作任务共 ${total} 项`,
     `待办 ${todo} 项，进行中 ${doing} 项，已完成 ${done} 项`
   ]
-  if (overdue.length) {
-    lines.push(`已逾期 ${overdue.length} 项，其中高优先级 ${overdue.filter(t => t.priority === 'P0' || t.priority === 'P1').length} 项`)
+  if (overdue) {
+    lines.push(`已逾期 ${overdue} 项，其中高优先级 ${overdueHigh} 项`)
   } else {
     lines.push('没有逾期任务')
   }
@@ -377,7 +391,7 @@ function buildSummary(store) {
   const talks = (store.talks || []).filter(t => (t.date || '').startsWith(thisMonth))
   const talkStudents = new Set(talks.map(t => t.studentName).filter(Boolean))
   const tasks = store.tasks || []
-  const overdue = tasks.filter(t => t.status !== 'done' && isOverdue(t.dueDate))
+  const overdue = tasks.filter(isTaskOverdue)   // 同 taskStats.js，与任务页/首页一致
   const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
   const focusL1 = (store.focus || []).filter(f => f.level === 'L1')
   const crisis = (store.psych || []).filter(isPsychCrisis)

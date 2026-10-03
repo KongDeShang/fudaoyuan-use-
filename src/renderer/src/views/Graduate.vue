@@ -67,6 +67,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { employmentStats } from '../utils/graduateStats'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -97,14 +98,13 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-const totalCount = computed(() => store.graduate.length)
-const signedCount = computed(() => store.graduate.filter(g => g.status === '已签约').length)
-const pendingCount = computed(() => store.graduate.filter(g => g.status === '待就业').length)
-const employmentRate = computed(() => {
-  if (!totalCount.value) return 0
-  const employed = store.graduate.filter(g => g.status !== '待就业' && g.status !== '未就业').length
-  return Math.round(employed / totalCount.value * 100)
-})
+// 顶部这四个数与 AI 的「落实情况」共用一处口径（utils/graduateStats.js）。
+// 以前这四个 computed 各自 filter 一遍，AI 那边又照抄了同一段公式。
+const stats = computed(() => employmentStats(store.graduate))
+const totalCount = computed(() => stats.value.total)
+const signedCount = computed(() => stats.value.signed)
+const pendingCount = computed(() => stats.value.pending)
+const employmentRate = computed(() => stats.value.rate)
 
 const filteredRecords = computed(() => {
   let list = [...store.graduate]

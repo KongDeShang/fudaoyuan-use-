@@ -14,6 +14,7 @@ import { scanAlerts, getRuleCount } from '../utils/alertRules'
 import { PRIO_MAP } from '../utils/constants/status'
 import { toDateStr, toMonthStr, shiftMonth, relativeTime } from '../utils/dates'
 import { isPsychCrisis } from '../utils/psych'
+import { isTaskOverdue, taskOverview, overdueDays, TASK_DONE } from '../utils/taskStats'
 
 export function useDashboard(store) {
   // ===== 时间 =====
@@ -41,43 +42,24 @@ export function useDashboard(store) {
   const displayedAlerts = computed(() => (showAllAlerts.value ? alerts.value : alerts.value.slice(0, 5)))
 
   // ===== 今日待办 =====
-  const todayTasks = computed(() => {
-    const today = toDateStr()
-    return store.tasks
-      .filter(t => t.status !== 'done')
+  // 逾期判定统一来自 utils/taskStats.js（首页高亮、任务页统计、AI 答句共一份）。
+  // 下面的排序只是"用它来定先后"，不再自己比一次日期 —— 比较逻辑写两遍的话，
+  // 哪天判定改了，排序和高亮就会各按各的来（同一行标着红却排在没标红的后面）。
+  const todayTasks = computed(() =>
+    store.tasks
+      .filter(t => t.status !== TASK_DONE)
       .sort((a, b) => {
-        // 逾期的排前面
-        const aOver = a.dueDate && a.dueDate < today
-        const bOver = b.dueDate && b.dueDate < today
+        const aOver = isTaskOverdue(a)
+        const bOver = isTaskOverdue(b)
         if (aOver && !bOver) return -1
         if (!aOver && bOver) return 1
         // 再按截止日期
         return String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'))
       })
       .slice(0, 8)
-  })
-
-  /**
-   * 任务是否逾期（未完成 + 截止日已过）。
-   *
-   * 名字必须带 Task：utils/dates.js 里另有一个 `isOverdue(date)`，签名是
-   * "收一个日期字符串"（`new Date(date) < new Date(today())`）。两个同名函数
-   * 契约相反，调用方从名字上分不出该传什么 —— Tasks.vue 就因此传了整个 task
-   * 对象进去，逾期高亮静默失效了很久。这里改名把坑填掉，两处从此语义分明。
-   */
-  function isTaskOverdue(task) {
-    if (!task.dueDate || task.status === 'done') return false
-    return task.dueDate < toDateStr()
-  }
-
-  const overdueCount = computed(
-    () => store.tasks.filter(t => t.status !== 'done' && t.dueDate && t.dueDate < toDateStr()).length
   )
 
-  function overdueDays(task) {
-    if (!task.dueDate) return 0
-    return Math.floor((new Date() - new Date(task.dueDate)) / 86400000)
-  }
+  const overdueCount = computed(() => taskOverview(store.tasks).overdue)
 
   // ===== 人员口径 =====
   // 这四个数字是「人」，不是「记录条数」——两个人可能各留两条关注记录，

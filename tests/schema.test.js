@@ -196,7 +196,11 @@ describe('METRICS：每个可计算指标都带口径', () => {
 })
 
 describe('DIVERGENCES / CONVERGED：分叉要么在册、要么写清收敛依据', () => {
-  it('当前没有未收敛的分叉（10-03 第 1 刀已全部统一）', () => {
+  it('当前没有未收敛的分叉（10-03 第 1 刀 + 第 1 刀补已全部统一）', () => {
+    // ⚠️ 这张表清零**不等于**"所有口径都没问题了"。
+    // 它只回答一个问题：**AI 与页面是否对同一份数据给出不同的数**。
+    // 两边一致地错（例：`2026/10/5` 这类斜杠日期在字符串比较下永远判成不逾期）
+    // 不在这张表的管辖范围内 —— 那是数据格式问题，记在问题清单里等裁决。
     expect(DIVERGENCES).toEqual([])
   })
 
@@ -225,6 +229,9 @@ describe('DIVERGENCES / CONVERGED：分叉要么在册、要么写清收敛依�
     expect(ids).toContain('scoreExcellentRate')
     // "没填满分算不算分母"这条收敛记在 scoreAvgRate 名下（它改的就是这个指标的分母）
     expect(ids).toContain('scoreAvgRate')
+    // 第 1 刀补：两支算式各写一遍（今天算出来的数一样，所以不会红的那种）
+    expect(ids).toContain('graduateRate')
+    expect(ids).toContain('tasksOverdue')
   })
 
   it('收敛记录与在册分叉不重叠（同一指标不可能既未收敛又已收敛）', () => {
