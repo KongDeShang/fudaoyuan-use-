@@ -1,0 +1,114 @@
+import { describe, it, expect } from 'vitest'
+import { toStoredMessages, loadMessages, MAX_MESSAGES } from '../src/renderer/src/utils/ai/conversation.js'
+
+/**
+ * 会话落盘（E2）。
+ *
+ * 这一层没有"算法"可测，测的是**边界**：哪些字段会出去、读回来会不会崩、
+ * id 会不会撞车。这三件事任何一件错了，表现都很隐蔽 ——
+ * 存错了是"磁盘上多了一份不该有的状态"，读错了是"新提问把旧消息顶掉"。
+ */
+
+const msg = (over = {}) => ({
+  id: 1, role: 'user', content: '问一句', authority: '', note: '',
+  time: '09:00', narration: 'none', refs: [], isHelp: false, question: '',
+  ...over
+})
+
+describe('toStoredMessages：只放白名单字段', () => {
+  it('临时态不会落盘（streaming 是模板状态，不是会话内容）', () => {
+    const out = toStoredMessages([msg({ streaming: true, answer: { text: 'x' } })])
+    expect(out[0].streaming).toBeUndefined()
+    expect(out[0].answer).toBeUndefined()
+  })
+
+  it('该留的都留着（读回来要能画出原样，尤其是 refs 与 isHelp）', () => {
+    const out = toStoredMessages([msg({
+      role: 'assistant', authority: '成绩 3 条', narration: 'done', content: '润色过的句子',
+      refs: [{ label: '成绩管理', route: '/scores' }], isHelp: true, question: '成绩怎么样'
+    })])
+    expect(out[0].authority).toBe('成绩 3 条')
+    expect(out[0].content).toBe('润色过的句子')
+    expect(out[0].narration).toBe('done')
+    expect(out[0].refs).toEqual([{ label: '成绩管理', route: '/scores' }])
+    expect(out[0].isHelp).toBe(true)
+    expect(out[0].question).toBe('成绩怎么样')
+  })
+
+  it('缺字段补成安全默认值，不把 undefined 写进磁盘', () => {
+    const out = toStoredMessages([{ id: 3, role: 'assistant' }])
+    expect(out[0].content).toBe('')
+    expect(out[0].note).toBe('')
+    expect(out[0].narration).toBe('none')
+    expect(out[0].refs).toEqual([])
+    expect(out[0].isHelp).toBe(false)
+  })
+
+  it('返回的是纯数据 —— 没有 reactive 引用，能直接过 IndexedDB 的 structuredClone', () => {
+    const out = toStoredMessages([msg()])
+    expect(() => structuredClone(out)).not.toThrow()
+    expect(JSON.parse(JSON.stringify(out))).toEqual(out)
+  })
+
+  it('超过上限只留最近的', () => {
+    const many = Array.from({ length: MAX_MESSAGES + 20 }, (_, i) => msg({ id: i + 1, content: `第${i + 1}条` }))
+    const out = toStoredMessages(many)
+    expect(out.length).toBe(MAX_MESSAGES)
+    expect(out[0].content).toBe('第21条')          // 前 20 条被丢掉
+    expect(out[out.length - 1].content).toBe(`第${MAX_MESSAGES + 20}条`)
+  })
+
+  it('空输入不炸', () => {
+    expect(toStoredMessages([])).toEqual([])
+    expect(toStoredMessages(null)).toEqual([])
+    expect(toStoredMessages(undefined)).toEqual([])
+  })
+})
+
+describe('loadMessages：把磁盘上的东西当不可信输入', () => {
+  it('正常往返：存的能原样读回来，并回到不再流式的状态', () => {
+    const stored = toStoredMessages([
+      msg({ id: 1, role: 'user', content: '问' }),
+      msg({ id: 2, role: 'assistant', authority: '答', streaming: true })
+    ])
+    const { messages, nextId } = loadMessages([{ messages: stored }])
+    expect(messages.length).toBe(2)
+    expect(messages[1].authority).toBe('答')
+    // 磁盘上万一留着 streaming:true，读回来也必须复位，否则界面上永远是"校验中…"
+    expect(messages[1].streaming).toBe(false)
+    expect(nextId).toBe(2)
+  })
+
+  it('nextId 接在最大 id 之后 —— 不接到后面就会与 ++msgCounter 撞车', () => {
+    // 撞车的表现是 v-for 的 key 重复，新消息把旧的那条顶掉
+    const { nextId } = loadMessages([{ messages: [msg({ id: 7 }), msg({ id: 3 })] }])
+    expect(nextId).toBe(7)
+  })
+
+  it('id 是脏数据时当作 0，不产生 NaN', () => {
+    const { nextId } = loadMessages([{ messages: [msg({ id: 'abc' }), msg({ id: null })] }])
+    expect(nextId).toBe(0)
+    expect(Number.isNaN(nextId)).toBe(false)
+  })
+
+  it('形状不对就当没有会话，绝不半信半疑地塞进界面', () => {
+    expect(loadMessages(null).messages).toEqual([])
+    expect(loadMessages([]).messages).toEqual([])
+    expect(loadMessages([{}]).messages).toEqual([])
+    expect(loadMessages([{ messages: '不是数组' }]).messages).toEqual([])
+    expect(loadMessages([{ messages: [null, 42, 'x'] }]).messages).toEqual([])
+  })
+
+  it('role 不认识的消息被丢掉（否则模板两条分支都不走，渲染出一块空白）', () => {
+    const { messages } = loadMessages([{ messages: [
+      msg({ id: 1, role: 'system' }), msg({ id: 2, role: 'user' })
+    ] }])
+    expect(messages.length).toBe(1)
+    expect(messages[0].role).toBe('user')
+  })
+
+  it('读回来也截断到上限', () => {
+    const many = Array.from({ length: MAX_MESSAGES + 5 }, (_, i) => msg({ id: i + 1 }))
+    expect(loadMessages([{ messages: many }]).messages.length).toBe(MAX_MESSAGES)
+  })
+})

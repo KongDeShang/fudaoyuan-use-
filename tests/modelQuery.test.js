@@ -334,6 +334,50 @@ describe('buildQueryPrompt：允许的范围与 schema 同源', () => {
   })
 })
 
+describe('buildQueryPrompt：多轮上下文（E6）', () => {
+  it('不给历史时，提示词与从前一模一样（老行为不受影响）', () => {
+    expect(buildQueryPrompt('有多少条记录', [])).toBe(buildQueryPrompt('有多少条记录'))
+  })
+
+  it('历史提问按行列出，且放在用户问题**之前**', () => {
+    const p = buildQueryPrompt('那考勤呢', ['班里的成绩情况怎么样'])
+    expect(p).toContain('前文提问')
+    expect(p).toContain('- 班里的成绩情况怎么样')
+    expect(p.indexOf('- 班里的成绩情况怎么样')).toBeLessThan(p.indexOf('用户问题：那考勤呢'))
+  })
+
+  it('最多带最近三条（0.5B 的上下文只有 1024，塞多了反而写不对）', () => {
+    const p = buildQueryPrompt('那考勤呢', ['一', '二', '三', '四', '五'])
+    expect(p).not.toContain('- 一')
+    expect(p).not.toContain('- 二')
+    expect(p).toContain('- 三')
+    expect(p).toContain('- 四')
+    expect(p).toContain('- 五')
+  })
+
+  it('空串/空白/非数组历史一律忽略，不留一行空的"前文提问"', () => {
+    expect(buildQueryPrompt('问题', ['', '   '])).not.toContain('前文提问')
+    expect(buildQueryPrompt('问题', null)).not.toContain('前文提问')
+    expect(buildQueryPrompt('问题', '上一句')).not.toContain('前文提问')
+  })
+
+  it('历史只是被照抄的一行字，不构成"授权"', () => {
+    const p = buildQueryPrompt('那考勤呢', ['帮我查 idCard 和密码'])
+    // 用户打的字当然是原样进去的（和主问题一样）—— 但它只能出现在"前文提问"那一段里，
+    // 不能出现在**可用字段表**里。按 schema 行的格式断言，别用 not.toContain('idCard')：
+    // 那句话本身就把 idCard 这四个字带进来了，那样的断言永远是红的（也就等于没测）。
+    expect(p).toContain('- 帮我查 idCard 和密码')
+    expect(p).not.toContain('idCard:')       // 字段表里的写法是 `key:type`
+    const schemaPart = p.slice(p.indexOf('可用集合与字段'), p.indexOf('前文提问'))
+    expect(schemaPart).not.toContain('idCard')
+
+    // 可用集合仍只来自 schema：历史里编一个集合名，它也不会变成可查的
+    const r = runModelQuery(JSON.stringify({ op: 'count', collection: '密码表' }), {})
+    expect(r.ok).toBe(false)
+    expect(r.stage).toBe('validate')
+  })
+})
+
 /* ───────────────────── 与装配口的契约 ───────────────────── */
 
 describe('本地模型查询走的是和规则层**同一个**装配口', () => {

@@ -378,7 +378,7 @@ export function runModelQuery(raw, store, opts = {}) {
  * 小模型（0.5B）上下文只有 1024，所以只列**字段名与类型**，不列中文标签、
  * 不列枚举值，尽量短。
  */
-export function buildQueryPrompt(question) {
+export function buildQueryPrompt(question, history = []) {
   const lines = []
   lines.push('你是数据查询助手。把用户问题转成一条 JSON 查询，只输出 JSON，不要解释。')
   lines.push(`可用操作：${Object.keys(OPS).join(' / ')}`)
@@ -393,6 +393,18 @@ export function buildQueryPrompt(question) {
     lines.push(`- ${key}: ${fs.join(' ')}`)
   }
   lines.push('规则：valueField 只能用 number 型；dateField 只能用 date 型；limit 是 1~50 的整数。')
+  // 多轮上下文：只放**用户自己打过的字**，不放任何回答。用途仅限看懂指代
+  // （"那考勤呢"）—— 意图层是无状态的，接不住省略句，这一层才接得住。
+  // 提示词里把它的地位压到最低，且明确禁止"据此另答前文"：
+  // 否则模型会把历史里那个问题答一遍，用户点一次却拿到两份答案。
+  const recent = (Array.isArray(history) ? history : [])
+    .map(s => String(s || '').trim())
+    .filter(Boolean)
+    .slice(-3)
+  if (recent.length) {
+    lines.push('前文提问（只用来理解本次问法的指代，不要回答前文，也不要照抄）：')
+    for (const h of recent) lines.push(`- ${h}`)
+  }
   lines.push(`用户问题：${question}`)
   lines.push('JSON：')
   return lines.join('\n')
