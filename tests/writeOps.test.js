@@ -246,7 +246,211 @@ describe('writeOps.applyWrite', () => {
     expect(store.__logs[0].proposalId).toBe('w_abc')
   })
 
-  it('WRITE_TOOLS 四个工具齐全且字段白名单覆盖必填', () => {
-    expect(Object.keys(WRITE_TOOLS).sort()).toEqual(['createAttendance', 'createTalk', 'createTask', 'updateStudentField'])
+  it('WRITE_TOOLS 工具齐全且字段白名单覆盖必填', () => {
+    // 任务 1 扩展后：核心 4 工具 + 领域 7 工具
+    expect(Object.keys(WRITE_TOOLS).sort()).toEqual([
+      'createAttendance', 'createDiscipline', 'createFinance', 'createFocus',
+      'createHonor', 'createLeave', 'createPcontact', 'createStay',
+      'createTalk', 'createTask', 'updateStudentField'
+    ])
   })
 })
+
+/* ────────────────────────── ⑤ 领域写工具（任务 1 扩展） ────────────────────────── */
+
+describe('writeTools.detectWriteIntent · 领域写工具', () => {
+  const store = makeStore()
+
+  it('识别荣誉（获得三好学生，级别校级）', () => {
+    const r = detectWriteIntent('张伟获得校级三好学生', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createHonor')
+    expect(r.params.studentName).toBe('张伟')
+    expect(r.params.title).toBe('三好学生')
+    expect(r.params.level).toBe('校级')
+  })
+
+  it('识别国家奖学金 → 国家级', () => {
+    const r = detectWriteIntent('丁一获得国家奖学金', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createHonor')
+    expect(r.params.title).toBe('国家奖学金')
+    expect(r.params.level).toBe('国家级')
+  })
+
+  it('识别单项奖学金（精神文明）→ subtype 单独记', () => {
+    const r = detectWriteIntent('李四评为院级精神文明奖学金', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createHonor')
+    expect(r.params.type).toBe('单项奖学金')
+    expect(r.params.subtype).toBe('精神文明奖学金')
+  })
+
+  it('荣誉查询不误触发（谁获得过三好学生）', () => {
+    expect(detectWriteIntent('谁获得过三好学生', store)).toBeNull()
+  })
+
+  it('识别处分（原因提取）', () => {
+    const r = detectWriteIntent('张伟因为旷课被记过', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createDiscipline')
+    expect(r.params.type).toBe('记过')
+    expect(r.params.reason).toContain('旷课')
+  })
+
+  it('识别贫困认定（A等）', () => {
+    const r = detectWriteIntent('张伟认定为A等贫困生', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createFinance')
+    expect(r.params.type).toBe('贫困认定')
+    expect(r.params.level).toBe('A等')
+  })
+
+  it('识别助学金（国家励志）', () => {
+    const r = detectWriteIntent('丁一获得国家励志助学金', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createFinance')
+    expect(r.params.type).toBe('助学金')
+    expect(r.params.level).toBe('国家励志助学金')
+  })
+
+  it('识别假期离校（去向+交通工具）', () => {
+    const r = detectWriteIntent('张伟国庆假期离校去昆明，坐高铁', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createLeave')
+    expect(r.params.status).toBe('离校')
+    expect(r.params.destination).toContain('昆明')
+    expect(r.params.transport).toBe('高铁')
+  })
+
+  it('识别假期留校（理由）', () => {
+    const r = detectWriteIntent('李四暑假留校，因为考研备考', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createLeave')
+    expect(r.params.status).toBe('留校')
+    expect(r.params.stayReason).toContain('考研')
+  })
+
+  it('识别校外住宿（地址）', () => {
+    const r = detectWriteIntent('王芳住校外翰林苑6栋', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createStay')
+    expect(r.params.studentName).toBe('王芳')
+    expect(r.params.address).toContain('翰林苑')
+  })
+
+  it('识别家长联系（方式+内容）', () => {
+    const r = detectWriteIntent('联系张伟家长，就近期成绩与家长沟通', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createPcontact')
+    expect(r.params.studentName).toBe('张伟')
+    expect(r.params.content).toContain('成绩')
+  })
+
+  it('识别重点关注（一级心理）', () => {
+    const r = detectWriteIntent('把张伟列入重点关注，一级，心理', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createFocus')
+    expect(r.params.level).toBe('一级')
+    expect(r.params.category).toBe('心理')
+  })
+
+  it('重点关注查询不误触发（哪些学生需要重点关注）', () => {
+    expect(detectWriteIntent('哪些学生需要重点关注', store)).toBeNull()
+  })
+
+  it('「记一下：张伟离校回家」路由到离校而不是谈话', () => {
+    const r = detectWriteIntent('记一下：张伟离校回家', store)
+    expect(r).not.toBeNull()
+    expect(r.tool).toBe('createLeave')
+  })
+})
+
+describe('writeOps.validateWrite · 领域工具校验', () => {
+  const store = makeStore()
+
+  it('合法荣誉计划通过', () => {
+    const plan = { tool: 'createHonor', params: { studentName: '张伟', title: '三好学生', level: '校级' } }
+    expect(validateWrite(store, plan).ok).toBe(true)
+  })
+
+  it('缺荣誉名称拒绝', () => {
+    const plan = { tool: 'createHonor', params: { studentName: '张伟', level: '校级' } }
+    const r = validateWrite(store, plan)
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('荣誉奖项')
+  })
+
+  it('领域工具关联学生必须存在（校外住宿地址不能给假学生）', () => {
+    const plan = { tool: 'createStay', params: { studentName: '路人甲', address: '翰林苑' } }
+    const r = validateWrite(store, plan)
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('不在档案')
+  })
+
+  it('离校状态必须合法（不能填"在校"）', () => {
+    const plan = { tool: 'createLeave', params: { studentName: '张伟', status: '在校' } }
+    const r = validateWrite(store, plan)
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('只能填')
+  })
+
+  it('资助缺等级拒绝', () => {
+    const plan = { tool: 'createFinance', params: { studentName: '张伟', type: '贫困认定' } }
+    const r = validateWrite(store, plan)
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('等级')
+  })
+})
+
+describe('writeOps.applyWrite · 领域工具落库', () => {
+  function freshStore() {
+    const s = makeStore()
+    s.markDirty = (part) => { s.__dirty = s.__dirty || []; s.__dirty.push(part) }
+    s.addLog = (entry) => { s.__logs = s.__logs || []; s.__logs.push(entry) }
+    return s
+  }
+
+  it('荣誉落库并带 undo', () => {
+    const store = freshStore()
+    const before = store.honor.length
+    const plan = { tool: 'createHonor', params: { studentName: '张伟', title: '三好学生', level: '校级' } }
+    const r = applyWrite(store, plan)
+    expect(r.ok).toBe(true)
+    expect(store.honor.length).toBe(before + 1)
+    expect(store.honor[store.honor.length - 1]).toMatchObject({ studentName: '张伟', title: '三好学生', level: '校级' })
+    expect(store.__dirty).toContain('honor')
+  })
+
+  it('处分落库（description 自动生成）', () => {
+    const store = freshStore()
+    const before = store.discipline.length
+    const plan = { tool: 'createDiscipline', params: { studentName: '张伟', type: '记过', reason: '旷课' } }
+    const r = applyWrite(store, plan)
+    expect(r.ok).toBe(true)
+    const rec = store.discipline[store.discipline.length - 1]
+    expect(rec.type).toBe('记过')
+    expect(rec.description).toContain('旷课')
+    expect(store.discipline.length).toBe(before + 1)
+  })
+
+  it('假期动向落库', () => {
+    const store = freshStore()
+    const plan = { tool: 'createLeave', params: { studentName: '丁一', status: '离校', destination: '昆明', transport: '高铁' } }
+    const r = applyWrite(store, plan)
+    expect(r.ok).toBe(true)
+    const rec = store.leave[store.leave.length - 1]
+    expect(rec).toMatchObject({ studentName: '丁一', status: '离校', destination: '昆明', transport: '高铁' })
+  })
+
+  it('校外住宿落库（endDate 留空 = 住宿中）', () => {
+    const store = freshStore()
+    const plan = { tool: 'createStay', params: { studentName: '王芳', address: '翰林苑6栋' } }
+    const r = applyWrite(store, plan)
+    expect(r.ok).toBe(true)
+    const rec = store.stay[store.stay.length - 1]
+    expect(rec.endDate).toBe('')
+    expect(rec.address).toBe('翰林苑6栋')
+  })
+})
+

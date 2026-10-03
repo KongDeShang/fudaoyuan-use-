@@ -50,7 +50,8 @@ export function validateWrite(store, plan) {
   }
 
   // ② 关联学生必须存在（写了 studentName 的工具，名字必须能在档案里找到）
-  if (tool.collection === 'talks' || tool.collection === 'attendance' || tool.collection === 'students') {
+  //    任务 1 扩展后：honor/finance/leave/stay/pcontact/discipline/focus 同样按姓名关联
+  if (['talks', 'attendance', 'students', 'honor', 'finance', 'leave', 'stay', 'pcontact', 'discipline', 'focus'].includes(tool.collection)) {
     const name = params.studentName
     if (name && !store.students.some(s => String(s.name) === name)) {
       return { ok: false, reason: `学生「${name}」不在档案里，无法关联记录`, field: 'studentName' }

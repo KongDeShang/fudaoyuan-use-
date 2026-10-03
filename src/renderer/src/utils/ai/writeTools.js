@@ -144,6 +144,209 @@ export const WRITE_TOOLS = {
       }
       return { [params.field]: params.value }
     }
+  },
+  createHonor: {
+    id: 'createHonor',
+    collection: 'honor',
+    title: '记录荣誉奖励',
+    summary: (params) => `为 ${params.studentName} 记录荣誉「${params.title}」${params.level ? `（${params.level}）` : ''}`,
+    fields: [
+      { key: 'studentName', label: '学生', type: 'input' },
+      { key: 'date', label: '日期', type: 'date' },
+      { key: 'title', label: '荣誉奖项', type: 'input' },
+      { key: 'type', label: '类型', type: 'input' },
+      { key: 'subtype', label: '单项类别', type: 'input' },
+      { key: 'level', label: '级别', type: 'select', options: ['院级', '校级', '国家级'] },
+      { key: 'notes', label: '备注', type: 'textarea' }
+    ],
+    required: ['studentName', 'title'],
+    build(store, params) {
+      return {
+        title: params.title,
+        type: params.type || params.title,
+        subtype: params.subtype || '',
+        level: params.level || '',
+        date: params.date || today(),
+        issuer: '',
+        notes: params.notes || ''
+      }
+    }
+  },
+  createDiscipline: {
+    id: 'createDiscipline',
+    collection: 'discipline',
+    title: '记录处分',
+    summary: (params) => `记录 ${params.studentName} 处分（${params.type}${params.reason ? ` · 原因：${params.reason}` : ''}）`,
+    fields: [
+      { key: 'studentName', label: '学生', type: 'input' },
+      { key: 'date', label: '日期', type: 'date' },
+      { key: 'type', label: '处分类型', type: 'input' },
+      { key: 'reason', label: '原因', type: 'textarea' },
+      { key: 'description', label: '描述', type: 'textarea' },
+      { key: 'measures', label: '教育措施', type: 'textarea' },
+      { key: 'reportStatus', label: '改过报告', type: 'select', options: ['不要求', '待上交', '已按时上交', '逾期未交'] },
+      { key: 'notes', label: '备注', type: 'textarea' }
+    ],
+    required: ['studentName', 'type'],
+    build(store, params) {
+      return {
+        type: params.type,
+        date: params.date || today(),
+        reason: params.reason || '',
+        description: params.description || `${params.studentName} ${params.reason || ''}，依据校规校纪给予${params.type}处理。`,
+        measures: params.measures || '',
+        reportStatus: params.reportStatus || '不要求',
+        status: '生效中',
+        notes: params.notes || ''
+      }
+    }
+  },
+  createFinance: {
+    id: 'createFinance',
+    collection: 'finance',
+    title: '记录资助帮扶',
+    summary: (params) => `为 ${params.studentName} 记录${params.type}（${params.level}${params.amount ? ` · 金额 ${params.amount}` : ''}）`,
+    fields: [
+      { key: 'studentName', label: '学生', type: 'input' },
+      { key: 'date', label: '日期', type: 'date' },
+      { key: 'type', label: '资助类型', type: 'select', options: ['贫困认定', '助学金', '勤工俭学', '困难补助', '学费减免', '贷款'] },
+      { key: 'level', label: '等级', type: 'input' },
+      { key: 'amount', label: '金额', type: 'number' },
+      { key: 'reason', label: '原因', type: 'textarea' },
+      { key: 'status', label: '状态', type: 'select', options: ['待认定', '已认定', '未认定'] },
+      { key: 'notes', label: '备注', type: 'textarea' }
+    ],
+    required: ['studentName', 'level'],
+    build(store, params) {
+      return {
+        type: params.type || '贫困认定',
+        level: params.level,
+        basis: params.basis || '',
+        amount: params.amount || 0,
+        date: params.date || today(),
+        reason: params.reason || '',
+        status: params.status || '已认定',
+        notes: params.notes || ''
+      }
+    }
+  },
+  createLeave: {
+    id: 'createLeave',
+    collection: 'leave',
+    title: '记录假期动向',
+    summary: (params) => `${params.studentName} 假期${params.status}${params.destination ? `，去向 ${params.destination}` : ''}${params.stayReason ? `（${params.stayReason}）` : ''}`,
+    fields: [
+      { key: 'studentName', label: '学生', type: 'input' },
+      { key: 'holiday', label: '假期', type: 'input' },
+      { key: 'status', label: '状态', type: 'select', options: ['离校', '留校'] },
+      { key: 'leaveDate', label: '离校日期', type: 'date' },
+      { key: 'returnDate', label: '返校日期', type: 'date' },
+      { key: 'destination', label: '去向', type: 'input' },
+      { key: 'transport', label: '交通工具', type: 'input' },
+      { key: 'homeAddress', label: '家庭地址', type: 'input' },
+      { key: 'arriveHome', label: '是否到家', type: 'select', options: ['是', '否', '待定'] },
+      { key: 'stayReason', label: '留校理由', type: 'textarea' },
+      { key: 'stayPeriod', label: '留校时间', type: 'input' },
+      { key: 'notes', label: '备注', type: 'textarea' }
+    ],
+    required: ['studentName', 'status'],
+    build(store, params) {
+      return {
+        holiday: params.holiday || '',
+        status: params.status,
+        leaveDate: params.leaveDate || '',
+        returnDate: params.returnDate || '',
+        destination: params.destination || '',
+        transport: params.transport || '',
+        homeAddress: params.homeAddress || '',
+        arriveHome: params.arriveHome || '',
+        arriveTime: '',
+        stayReason: params.stayReason || '',
+        stayPeriod: params.stayPeriod || '',
+        parentKnown: true,
+        notes: params.notes || ''
+      }
+    }
+  },
+  createStay: {
+    id: 'createStay',
+    collection: 'stay',
+    title: '记录校外住宿',
+    summary: (params) => `${params.studentName} 校外住宿（${params.address}${params.reason ? ` · ${params.reason}` : ''}）`,
+    fields: [
+      { key: 'studentName', label: '学生', type: 'input' },
+      { key: 'startDate', label: '开始日期', type: 'date' },
+      { key: 'address', label: '住宿地址', type: 'input' },
+      { key: 'reason', label: '原因', type: 'textarea' },
+      { key: 'notes', label: '备注', type: 'textarea' }
+    ],
+    required: ['studentName', 'address'],
+    build(store, params) {
+      return {
+        address: params.address,
+        startDate: params.startDate || today(),
+        endDate: '',
+        reason: params.reason || '',
+        emergencyContact: '',
+        emergencyPhone: '',
+        notes: params.notes || '',
+        status: '校外住宿'
+      }
+    }
+  },
+  createPcontact: {
+    id: 'createPcontact',
+    collection: 'pcontact',
+    title: '记录家长联系',
+    summary: (params) => `${params.studentName} 家长联系${params.way ? `（${params.way}）` : ''}${params.topic ? ` · ${params.topic}` : ''}`,
+    fields: [
+      { key: 'studentName', label: '学生', type: 'input' },
+      { key: 'date', label: '日期', type: 'date' },
+      { key: 'way', label: '方式', type: 'select', options: ['电话', '微信', '家访', '家长会'] },
+      { key: 'topic', label: '主题', type: 'input' },
+      { key: 'content', label: '内容', type: 'textarea' },
+      { key: 'feedback', label: '家长反馈', type: 'textarea' },
+      { key: 'result', label: '结果', type: 'select', options: ['已联系', '已解决', '待跟进'] },
+      { key: 'notes', label: '备注', type: 'textarea' }
+    ],
+    required: ['studentName', 'content'],
+    build(store, params) {
+      return {
+        way: params.way || '电话',
+        topic: params.topic || '',
+        content: params.content,
+        feedback: params.feedback || '',
+        result: params.result || '已联系',
+        date: params.date || today(),
+        notes: params.notes || ''
+      }
+    }
+  },
+  createFocus: {
+    id: 'createFocus',
+    collection: 'focus',
+    title: '记录重点关注',
+    summary: (params) => `${params.studentName} 列入重点关注（${params.level}${params.category ? ` · ${params.category}` : ''}）`,
+    fields: [
+      { key: 'studentName', label: '学生', type: 'input' },
+      { key: 'date', label: '日期', type: 'date' },
+      { key: 'level', label: '等级', type: 'select', options: ['一级', '二级', '三级'] },
+      { key: 'category', label: '类别', type: 'select', options: ['心理', '学业', '经济', '其他'] },
+      { key: 'reason', label: '原因', type: 'textarea' },
+      { key: 'notes', label: '备注', type: 'textarea' }
+    ],
+    required: ['studentName', 'level'],
+    build(store, params) {
+      return {
+        level: params.level,
+        category: params.category || '',
+        reason: params.reason || '',
+        measures: '',
+        tags: '',
+        date: params.date || today(),
+        notes: params.notes || ''
+      }
+    }
   }
 }
 
@@ -269,7 +472,13 @@ export function detectWriteIntent(question, store) {
     }
   }
 
-  // ③ 新建谈话 / 新建待办 / 记录
+  // ③ 领域写规则（假期动向 / 处分 / 资助 / 荣誉 / 校外住宿 / 家长联系 / 重点关注）
+  //    放在"新建谈话/待办"**之前**：一句「记一下：张伟离校回家」意图是离校记录，
+  //    不能被 createTalk 当成谈话内容吃掉 —— 领域动词比"记一下"更具体。
+  const domain = detectDomainWrite(q, students)
+  if (domain) return domain
+
+  // ④ 新建谈话 / 新建待办 / 记录
   const createVerb = ['记一下', '记录一下', '记一条', '记录一条', '帮我记', '帮我记录', '建一条', '新建', '新增', '添加', '录入', '登记'].find(v => q.includes(v))
   if (createVerb) {
     const name = extractStudentName(q, students)
@@ -397,6 +606,231 @@ function extractCourse(q) {
 function extractReason(q) {
   const m = q.match(/(?:因为|由于|理由是|原因[:：])\s*([^\s，。；,.;！!？?]+)/)
   return m ? m[1] : ''
+}
+
+/* ────────────────────────── 领域写规则（任务 1 扩展） ────────────────────────── */
+
+/**
+ * 领域写规则表：把"记录假期动向/处分/资助/荣誉/校外住宿/家长联系/重点关注"类
+ * 问句路由到对应工具。每个规则：
+ *   verbs  触发动词（按优先级排列，长词在前）
+ *   guard  查询问句守卫 —— 含统计/疑问词一律不触发（"谁获得过三好学生"是查询）
+ *   extract 提取参数；提不出关键参数返回 null（交给规则层/模型兜底）
+ *
+ * 与模型规划层的分工：这里是**规则优先**的写提取，0.5B 用户也能用；
+ * 模型写操作（planning.js）走的是同一张 WRITE_TOOLS 表与字段白名单，
+ * 两条路最终落在同一条 writeConfirm 确认链上。
+ */
+const HONOR_WORDS = [
+  '精神文明奖学金', '科技创新奖学金', '社会工作优秀奖学金', '文体活动优秀奖学金', '奋进奖学金',
+  '优秀团员', '优秀班干部', '三好学生', '最美大学生', '优秀学生干部', '文明宿舍',
+  '国家奖学金', '一等奖学金', '二等奖学金', '三等奖学金', '单项奖学金'
+]
+const DISCIPLINE_WORDS = ['通报批评', '留校察看', '严重警告', '记过', '警告处分', '警告']
+const FINANCE_LEVEL_WORDS = ['国家励志助学金', 'A类助学金', 'B类助学金', 'C类助学金', 'A等', 'B等', 'C等', '特别困难', '一般困难', '困难']
+const LEAVE_TRANSPORT_WORDS = ['高铁', '火车', '飞机', '汽车', '自驾', '大巴']
+const LEAVE_HOLIDAY_WORDS = ['寒假', '暑假', '国庆假期', '五一假期', '清明节假期', '端午假期', '中秋假期', '元旦假期', '春节假期']
+const PCONTACT_WAY_WORDS = ['家访', '微信', '电话', '家长会']
+const FOCUS_CATEGORY_WORDS = ['心理', '学业', '经济']
+
+/** 通用查询守卫：这些问法基本是"查"，不是"记" */
+function looksLikeQuery(q) {
+  return /哪些|谁|多少|什么|几次|几个|名单|人数|统计|人次|比例|吗\b|呢\b|？|\?/.test(q)
+}
+
+/** 从问句里取"因为X/理由是X"的原因 */
+function extractCause(q) {
+  const m = q.match(/(?:因为|由于|原因是|理由是|起因是)\s*([^\s，。；,.;！!？?]+)/)
+  return m ? m[1] : ''
+}
+
+/** 从问句里取日期（复用考勤/待办的 normalizeDate） */
+function extractDateAny(q) {
+  const m = q.match(/(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?|今天|明天|昨天)/)
+  return m ? normalizeDate(m[0]) : ''
+}
+
+function extractHonor(q) {
+  const title = HONOR_WORDS.find(w => q.includes(w))
+  if (!title) return null
+  const name = extractStudentName(q, storeStudentsRef())
+  if (!name || typeof name !== 'string') return null
+  const level = /国家级|国家奖/.test(q) || title === '国家奖学金' ? '国家级'
+    : /校级/.test(q) || title === '一等奖学金' || title === '二等奖学金' || title === '单项奖学金' ? '校级'
+    : /院级/.test(q) ? '院级' : ''
+  const type = title === '精神文明奖学金' || title === '科技创新奖学金' || title === '社会工作优秀奖学金' || title === '文体活动优秀奖学金' || title === '奋进奖学金' ? '单项奖学金' : title
+  return {
+    tool: 'createHonor',
+    params: {
+      studentName: name,
+      title,
+      type,
+      subtype: type === '单项奖学金' ? title : '',
+      level,
+      date: extractDateAny(q)
+    },
+    missing: []
+  }
+}
+
+function extractDiscipline(q) {
+  const type = DISCIPLINE_WORDS.find(w => q.includes(w))
+  if (!type) return null
+  const name = extractStudentName(q, storeStudentsRef())
+  if (!name || typeof name !== 'string') return null
+  let reason = extractCause(q)
+  if (!reason) {
+    // 「张伟旷课被记过」→ 处分词前的动宾；「张伟被记过，因为旷课」已由上面覆盖
+    const idx = q.indexOf(type)
+    if (idx > 0) {
+      const head = q.slice(0, idx).replace(name, '').replace(/[因为由于被给予受到]/g, '')
+      if (head && head.length <= 8) reason = head
+    }
+  }
+  const reportStatus = /按时上交|已上交|已交/.test(q) ? '已按时上交'
+    : /逾期未交|没交|未交/.test(q) ? '逾期未交'
+    : /要求交|需交|要交|写检讨/.test(q) ? '待上交'
+    : ''
+  return {
+    tool: 'createDiscipline',
+    params: { studentName: name, type, reason: reason || '', reportStatus, date: extractDateAny(q) },
+    missing: reason ? [] : ['reason']
+  }
+}
+
+function extractFinance(q) {
+  const type = /助学/.test(q) ? '助学金' : /认定|评定/.test(q) ? '贫困认定' : '贫困认定'
+  let level = FINANCE_LEVEL_WORDS.find(w => q.includes(w))
+  if (!level) {
+    // 「认定A类」/「A/B/C」缩写
+    const m = q.match(/([ABC])等?类?(?:助学金)?/)
+    if (m) level = type === '助学金' ? `${m[1]}类助学金` : `${m[1]}等`
+  }
+  if (!level) return null
+  const name = extractStudentName(q, storeStudentsRef())
+  if (!name || typeof name !== 'string') return null
+  const amount = q.match(/(\d+(?:\.\d+)?)\s*元/)
+  return {
+    tool: 'createFinance',
+    params: {
+      studentName: name,
+      type,
+      level,
+      amount: amount ? Number(amount[1]) : 0,
+      reason: extractCause(q),
+      date: extractDateAny(q)
+    },
+    missing: []
+  }
+}
+
+function extractLeave(q) {
+  const status = /留校/.test(q) ? '留校' : /离校|回家|返家|返校/.test(q) ? '离校' : ''
+  if (!status) return null
+  const name = extractStudentName(q, storeStudentsRef())
+  if (!name || typeof name !== 'string') return null
+  const holiday = LEAVE_HOLIDAY_WORDS.find(w => q.includes(w)) || ''
+  const transport = LEAVE_TRANSPORT_WORDS.find(w => q.includes(w)) || ''
+  const arriveHome = /已到家|到家了|已平安到家/.test(q) ? '是'
+    : /没到家|未到家|还没到/.test(q) ? '否' : ''
+  let destination = ''
+  const dm = q.match(/(?:去|到|回)([\u4e00-\u9fa5]{2,6}(?:市|县|区|镇|乡)?)/)
+  if (dm) destination = dm[1]
+  return {
+    tool: 'createLeave',
+    params: {
+      studentName: name,
+      status,
+      holiday,
+      destination,
+      transport,
+      arriveHome,
+      stayReason: status === '留校' ? extractCause(q) || '' : '',
+      leaveDate: extractDateAny(q)
+    },
+    missing: []
+  }
+}
+
+function extractStay(q) {
+  const name = extractStudentName(q, storeStudentsRef())
+  if (!name || typeof name !== 'string') return null
+  // 「住校外翰林苑6栋」/「搬到学校东门附近小区」/「校外住宿，地址X」
+  let address = ''
+  const m1 = q.match(/(?:住校外|搬到|搬去|外宿)[，,于]?\s*([\u4e00-\u9fa5A-Za-z0-9栋号楼院区单元街路]{2,20})/)
+  if (m1) address = m1[1]
+  const m2 = q.match(/(?:地址|住处)[:：]?\s*([\u4e00-\u9fa5A-Za-z0-9栋号楼院区单元街路]{2,20})/)
+  if (m2) address = m2[1]
+  if (!address) return null
+  return {
+    tool: 'createStay',
+    params: { studentName: name, address, reason: extractCause(q), startDate: extractDateAny(q) },
+    missing: []
+  }
+}
+
+function extractPcontact(q) {
+  const name = extractStudentName(q, storeStudentsRef())
+  if (!name || typeof name !== 'string') return null
+  const way = PCONTACT_WAY_WORDS.find(w => q.includes(w)) || ''
+  let content
+  const cm = q.match(/就(.+?)(?:与家长|和家长|联系家长)/)
+  if (cm) content = `就${cm[1]}与家长进行了沟通`
+  else content = afterColon(q) || q.replace(name, '').replace(/家长联系|联系家长|家访|跟家长/g, '').trim()
+  if (!content || content.length < 2) return null
+  const topic = extractTopic(q)
+  return {
+    tool: 'createPcontact',
+    params: { studentName: name, way, topic: topic || '', content, date: extractDateAny(q) },
+    missing: []
+  }
+}
+
+function extractFocus(q) {
+  const lv = (q.match(/(一级|二级|三级)/) || [])[1] || (() => {
+    const m = q.match(/(L[1-3])/i)
+    return m ? ({ L1: '一级', L2: '二级', L3: '三级' })[m[1].toUpperCase()] : ''
+  })()
+  if (!lv) return null
+  const name = extractStudentName(q, storeStudentsRef())
+  if (!name || typeof name !== 'string') return null
+  const category = FOCUS_CATEGORY_WORDS.find(w => q.includes(w)) || ''
+  return {
+    tool: 'createFocus',
+    params: { studentName: name, level: lv, category, reason: extractCause(q), date: extractDateAny(q) },
+    missing: []
+  }
+}
+
+/** storeStudentsRef 占位：detectDomainWrite 内部闭包赋值（避免在提取函数间传参） */
+let storeStudentsRef = () => []
+const DOMAIN_WRITE_RULES = [
+  { id: 'createFocus', verbs: ['列入重点关注', '标记为重点关注', '放进重点关注', '新增重点关注', '重点跟踪'], match: null, extract: extractFocus },
+  { id: 'createDiscipline', verbs: ['通报批评', '留校察看', '严重警告', '警告处分', '记过', '处分'], match: null, extract: extractDiscipline },
+  { id: 'createFinance', verbs: ['贫困认定', '困难认定', '认定为', '评定为', '助学'], match: null, extract: extractFinance },
+  { id: 'createLeave', verbs: ['离校', '留校', '回家', '返家'], match: null, extract: extractLeave },
+  { id: 'createStay', verbs: ['住校外', '校外住宿', '搬出去住', '搬去校外', '外宿'], match: null, extract: extractStay },
+  // 家长联系用正则：口语是「联系张伟家长」，动词被学生名隔开，includes 匹配不到
+  { id: 'createPcontact', verbs: [], match: /(?:联系[\u4e00-\u9fa5]{0,4}家长|家长联系|家访|跟家长)/, extract: extractPcontact },
+  { id: 'createHonor', verbs: ['获得', '评为', '评上', '荣获', '拿了', '拿下', '评出'], match: null, extract: extractHonor }
+]
+
+/**
+ * 领域写检测：按规则表路由到工具并提取参数。
+ * 每个规则先过查询守卫（统计/疑问词 → 查询，不抢答），再走提取。
+ */
+function detectDomainWrite(q, students) {
+  storeStudentsRef = () => students || []
+  for (const rule of DOMAIN_WRITE_RULES) {
+    const hit = rule.match ? rule.match.test(q) : rule.verbs.some(v => q.includes(v))
+    if (!hit) continue
+    if (rule.guard && rule.guard.test(q)) continue
+    if (looksLikeQuery(q)) continue
+    const r = rule.extract(q)
+    if (r) return r
+  }
+  storeStudentsRef = () => []
+  return null
 }
 
 /* ────────────────────────── 字段白名单（供校验复用） ────────────────────────── */

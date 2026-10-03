@@ -235,6 +235,28 @@ export const DEFAULT_RULES = [
 ]
 
 /**
+ * 把 'YYYY-MM-DD' 按**本地时区**解析成时间戳。
+ *
+ * 为什么不能直接用 `new Date('YYYY-MM-DD')`：它在 Node / 浏览器里按 **UTC 00:00**
+ * 解析，而 `now = Date.now()` 是本地时刻。在 UTC+8 的凌晨 00:00~08:00 之间，
+ * 昨天那条记录被解析成"本地今天 08:00"，与 now 的差值不足 24 小时，
+ * `Math.floor` 会把它算成 0 天 —— 首页「已 N 天无记录」在这几个小时里少算一天。
+ * 全部"距今几天"的计算都要走这个本地解析，口径才是"日历天"。
+ */
+function parseLocalDate(str) {
+  const m = String(str || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return NaN
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()
+}
+
+/** 距离今天有几个日历天（不足一天按 0 算；解析不了返回 999 哨兵） */
+function daysSince(dateStr, now) {
+  const t = parseLocalDate(dateStr)
+  if (!Number.isFinite(t)) return 999
+  return Math.floor((now - t) / (1000 * 60 * 60 * 24))
+}
+
+/**
  * 构建扫描上下文
  * @param {Object} store - appStore 实例
  * @returns {Object[]} 学生上下文数组
@@ -258,7 +280,7 @@ export function buildContext(store) {
     // 但哨兵是给比较用的，绝不能直接印到界面上 —— 首页就出现过
     // 「一级关注学生已 999 天未谈话」这种给用户看的句子。文案一律改看 hasTalk。
     const daysSinceLastTalk = lastTalk
-      ? Math.floor((now - new Date(lastTalk.date).getTime()) / (1000 * 60 * 60 * 24))
+      ? daysSince(lastTalk.date, now)
       : 999
     const hasTalk = !!lastTalk
 
@@ -403,7 +425,7 @@ export function buildContext(store) {
     ].filter(Boolean).sort().reverse()
     // 同 daysSinceLastTalk：999 是比较用的哨兵，文案要另看 hasRecord。
     const daysSinceLastRecord = allDates.length
-      ? Math.floor((now - new Date(allDates[0]).getTime()) / (1000 * 60 * 60 * 24))
+      ? daysSince(allDates[0], now)
       : 999
     const hasRecord = allDates.length > 0
 
