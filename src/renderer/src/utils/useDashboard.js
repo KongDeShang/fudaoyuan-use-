@@ -99,9 +99,10 @@ export function useDashboard(store) {
     return names
   }
   const focusNames = computed(() => activeNames(store.focus, f => f.level && f.level !== 'L0'))
-  // 心理危机必须走共用口径：表单写的是 riskLevel（高危/中危/低危/正常），
-  // 只有示例数据写 level: '危机'。原先这里判 `p.level === '危机'`，对用户
-  // 自己录入的记录**恒为 0**。详见 utils/psych.js。
+  // 心理危机必须走共用口径：现行写入方（表单 + 示例数据）写的都是
+  // riskLevel（高危/中危/低危/正常），level:'危机' 那套只会随导入的旧备份
+  // 回来。原先这里判 `p.level === '危机'`，对用户自己录入的记录**恒为 0**。
+  // 详见 utils/psych.js。
   const crisisNames = computed(() => activeNames(store.psych, isPsychCrisis))
   const focusCount = computed(() => focusNames.value.size)
   const crisisCount = computed(() => crisisNames.value.size)

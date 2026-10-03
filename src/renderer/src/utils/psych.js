@@ -2,13 +2,16 @@
  * 心理记录的口径 —— 领域判定，放在这里而不是 `ai/answer.js`。
  *
  * ── 为什么需要这一层：心理记录有两套 schema（查实，不是猜测）──────
- *   · 示例数据（`utils/demo.js`）：`{ level: '危机' | '关注', relieved }`
- *   · 「心理摸排」表单（`views/Psych.vue` 走 useCrud）：
- *     `{ riskLevel: '高危' | '中危' | '低危' | '正常', followUp }`
+ *   · 现行写入方（`utils/demo.js` 的示例数据、`views/Psych.vue` 的摸排表单，
+ *     字段表见 `utils/recordEditorFields.js`）：
+ *     `{ riskLevel: '高危' | '中危' | '低危' | '正常', relieved }`
+ *   · **旧备份**（历史版本 demo.js 生成，只可能从导入的旧备份里进来）：
+ *     `{ level: '危机' | '关注', relieved }`
  *
- * 而**除了 demo.js，没有任何代码写 level / relieved**：用户在心理摸排页录入的
- * 记录永远只有 riskLevel。凡是只判 `p.level === '危机'` 的地方，对真实数据
- * 恒为假 —— 首页「心理危机」长期显示 0、学生档案的危机标记从来不亮。
+ * 历史：起初写入方写 `level`、而不少读取处判 `riskLevel`，首页「心理危机」
+ * 因此长期显示 0（这就是 B2）；后来写入方统一到 `riskLevel`。但 `level` 那套
+ * 仍会随**导入的旧备份**回来，所以这里对两套都认 —— 不是"兼容一个不存在的
+ * 形状"，是"兼容一个用户可能真的导进来的形状"。
  *
  * 所以任何要判断"这条心理记录算不算危机"的地方，一律走这里，别自己写条件。
  * 从前这段判断只长在 `ai/answer.js` 里（AI 页是对的、界面是错的），两处口径
@@ -27,8 +30,40 @@ export function isPsychCrisis(p) {
   return p.level === '危机' || p.riskLevel === '高危'
 }
 
-/** 需持续观察但不构成危机的那一档（示例数据的「关注」／表单的「中危」）。 */
+/** 需持续观察但不构成危机的那一档（旧备份的「关注」／表单的「中危」）。 */
 export function isPsychWatch(p) {
   if (!p || p.relieved === true) return false
   return p.level === '关注' || p.riskLevel === '中危'
+}
+
+/**
+ * 记录在界面上显示的等级标签（`views/Psych.vue` 的徽章文字）。
+ *
+ * 和 isPsychCrisis 是**两件事**：那个判"要不要报警"，这个判"印什么字"。
+ * 分开的原因：标签是展示，`relieved` 不该改标签（记录仍是高危，只是已缓解）。
+ *
+ * 读两套 schema，且**优先 riskLevel** —— 现行写入方写它；旧备份只有 level 时
+ * 才落到 level 分支。以前 Psych.vue 直接写 `rec.riskLevel || '正常'`，于是
+ * 导入一份旧备份后，心理页每一条都显示「正常」，而首页 KPI 却正确地把它算成
+ * 危机 —— 同一个数据两个页面互相打脸，正是 B2 的镜像面。
+ */
+export function psychLevelLabel(p) {
+  if (!p) return '正常'
+  return p.riskLevel || p.level || '正常'
+}
+
+/**
+ * 标签对应的色档（StatusBadge 的 variant）。
+ *
+ * 和 psychLevelLabel 用**同一套**判定，放在一起是为了不让"印什么字"和
+ * "什么颜色"两处各写一份 if 再慢慢漂开 —— 那正是当初 B2 的成因。
+ * 旧备份的「危机」映射到 danger、「关注」映射到 warning，与表单的
+ * 高危/中危同色。
+ */
+export function psychLevelVariant(p) {
+  const lv = psychLevelLabel(p)
+  if (lv === '高危' || lv === '危机') return 'danger'
+  if (lv === '中危' || lv === '关注') return 'warning'
+  if (lv === '低危') return 'info'
+  return 'success'
 }

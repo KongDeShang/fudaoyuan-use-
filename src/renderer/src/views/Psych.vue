@@ -95,7 +95,7 @@
         >
           <AvatarChip :name="rec.studentName" />
           <span class="mood-badge" :class="`mood-badge--${rec.mood || '晴'}`">{{ moodEmoji(rec.mood) }} {{ rec.mood || '晴' }}</span>
-          <StatusBadge :label="rec.riskLevel || '正常'" :variant="riskVariant(rec.riskLevel)" />
+          <StatusBadge :label="psychLevelLabel(rec)" :variant="psychLevelVariant(rec)" />
         </div>
         <EmptyState v-if="!studentList.length" icon="FirstAidKit" title="暂无摸排记录" description="该分组暂无学生摸排记录" />
       </div>
@@ -107,7 +107,7 @@
         <div v-for="r in studentTimeline" :key="r.id" class="psych-tl-card">
           <div class="psych-tl-top">
             <span class="mood-badge" :class="`mood-badge--${r.mood || '晴'}`">{{ moodEmoji(r.mood) }} {{ r.mood || '晴' }}</span>
-            <StatusBadge :label="r.riskLevel || '正常'" :variant="riskVariant(r.riskLevel)" />
+            <StatusBadge :label="psychLevelLabel(r)" :variant="psychLevelVariant(r)" />
             <span class="psych-tl-date">{{ r.date }}</span>
           </div>
           <div v-if="r.scale" class="psych-tl-scale">{{ r.scale }} · 得分：{{ r.score ?? '-' }}</div>
@@ -135,6 +135,7 @@ import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { today, toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { psychLevelLabel, psychLevelVariant } from '../utils/psych'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -314,12 +315,9 @@ function openTimeline(rec) {
 const MOOD_MAP = { '晴': '😊', '多云': '😐', '阴': '😔', '雨': '😢' }
 function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 
-function riskVariant(level) {
-  if (level === '高危') return 'danger'
-  if (level === '中危') return 'warning'
-  if (level === '低危') return 'info'
-  return 'success'
-}
+// 风险等级的文字与色档统一走 utils/psych.js（psychLevelLabel / psychLevelVariant）：
+// 本页以前只读 rec.riskLevel，导入旧备份（写的是 level:'危机'）后每条都显示
+// 「正常」，而首页 KPI 却算它危机 —— 两页互相打脸。判定已提到共用模块。
 </script>
 
 <style scoped>

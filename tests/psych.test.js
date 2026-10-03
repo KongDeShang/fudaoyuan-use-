@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { isPsychCrisis, isPsychWatch } from '../src/renderer/src/utils/psych.js'
+import {
+  isPsychCrisis, isPsychWatch, psychLevelLabel, psychLevelVariant
+} from '../src/renderer/src/utils/psych.js'
 
 /**
  * 心理记录的口径。
  *
- * 这个模块存在的理由就是下面这两套 schema：示例数据写 `level`，
- * 「心理摸排」表单写 `riskLevel`，而**除 demo.js 外没有任何代码写 level**。
- * 所以任何只判 `p.level === '危机'` 的地方，对用户自己录入的数据恒为假
- * —— 首页「心理危机」长期显示 0，就是踩了这个。
+ * 这个模块存在的理由就是下面这两套 schema：现行写入方（示例数据 + 摸排表单）
+ * 写 `riskLevel`，而 `level`（'危机'/'关注'）那套会随**导入的旧备份**回来。
+ * 所以任何判断/展示心理等级的地方都得两套都认 —— 只认一套，
+ * 对另一套数据就恒为假（首页「心理危机」长期 0，就是踩了这个）。
  *
  * 这里锁的是"两套都认"，防止以后有人图省事又把条件写回单套。
  */
@@ -55,5 +57,48 @@ describe('isPsychWatch', () => {
 
   it('已缓解的不再需要观察', () => {
     expect(isPsychWatch({ riskLevel: '中危', relieved: true })).toBe(false)
+  })
+})
+
+/**
+ * 展示层：Psych.vue 徽章上印的字与颜色。
+ *
+ * 单独一组，是因为它和 isPsychCrisis 是**两个问题**（报不报警 vs 印什么字）。
+ * 以前 Psych.vue 直接写 `rec.riskLevel || '正常'`，导入旧备份后每条都显示
+ * 「正常」而在首页却算危机 —— 这次一并收进共用模块。
+ */
+describe('psychLevelLabel / psychLevelVariant', () => {
+  it('现行 riskLevel 原样显示，颜色档位不变（回归：本页显示不应有任何变化）', () => {
+    expect(psychLevelLabel({ riskLevel: '高危' })).toBe('高危')
+    expect(psychLevelLabel({ riskLevel: '中危' })).toBe('中危')
+    expect(psychLevelLabel({ riskLevel: '低危' })).toBe('低危')
+    expect(psychLevelLabel({ riskLevel: '正常' })).toBe('正常')
+    expect(psychLevelVariant({ riskLevel: '高危' })).toBe('danger')
+    expect(psychLevelVariant({ riskLevel: '中危' })).toBe('warning')
+    expect(psychLevelVariant({ riskLevel: '低危' })).toBe('info')
+    expect(psychLevelVariant({ riskLevel: '正常' })).toBe('success')
+  })
+
+  it('旧备份的 level 也显示得出来（这正是以前显示成「正常」的那批）', () => {
+    expect(psychLevelLabel({ level: '危机' })).toBe('危机')
+    expect(psychLevelLabel({ level: '关注' })).toBe('关注')
+    expect(psychLevelVariant({ level: '危机' })).toBe('danger')
+    expect(psychLevelVariant({ level: '关注' })).toBe('warning')
+  })
+
+  it('两套都在时以 riskLevel 为准（现行 schema 优先）', () => {
+    expect(psychLevelLabel({ riskLevel: '低危', level: '危机' })).toBe('低危')
+  })
+
+  it('缺字段/空值落到「正常」，不显示 undefined', () => {
+    expect(psychLevelLabel({})).toBe('正常')
+    expect(psychLevelLabel(null)).toBe('正常')
+    expect(psychLevelLabel(undefined)).toBe('正常')
+    expect(psychLevelVariant({})).toBe('success')
+  })
+
+  it('relieved 不改标签（标签是展示，不代表"当前是否危机"）', () => {
+    expect(psychLevelLabel({ riskLevel: '高危', relieved: true })).toBe('高危')
+    expect(psychLevelVariant({ riskLevel: '高危', relieved: true })).toBe('danger')
   })
 })
