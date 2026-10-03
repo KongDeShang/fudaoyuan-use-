@@ -7,7 +7,7 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="position">按职务</el-radio-button>
         </el-radio-group>
-        <el-select v-if="viewMode === 'position' && !drillIn" v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+        <el-select v-if="viewMode === 'position' && !drillIn" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">

@@ -28,7 +28,7 @@
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="filterSemester" placeholder="选择学期" size="small" style="width: 260px">
+            <el-select v-model="filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -57,7 +57,7 @@
           <div class="back-bar">
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 学业排名</span>
-            <el-select v-model="filterSemester" placeholder="选择学期" size="small" style="width: 220px; margin-left: auto">
+            <el-select v-model="filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px; margin-left: auto">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -95,10 +95,10 @@
         <!-- 专业排名（学业） -->
         <template v-if="view === 'major'">
           <div class="filter-row">
-            <el-select v-model="academicMajor" placeholder="选择专业" size="small" style="width: 220px">
+            <el-select v-model="academicMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
-            <el-select v-model="filterSemester" placeholder="选择学期" size="small" style="width: 220px">
+            <el-select v-model="filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -129,7 +129,7 @@
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="zongceCardTerm" placeholder="选择学期" size="small" style="width: 220px">
+            <el-select v-model="zongceCardTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -157,7 +157,7 @@
           <div class="back-bar">
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 综测排名</span>
-            <el-select v-model="classZongceTerm" placeholder="选择学期" size="small" style="width: 220px; margin-left: auto">
+            <el-select v-model="classZongceTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px; margin-left: auto">
               <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
@@ -188,10 +188,10 @@
         <!-- 专业排名（综测） -->
         <template v-if="view === 'major'">
           <div class="filter-row">
-            <el-select v-model="zongceMajor" placeholder="选择专业" size="small" style="width: 220px">
+            <el-select v-model="zongceMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
-            <el-select v-model="zongceMajorTerm" placeholder="选择学期" size="small" style="width: 220px">
+            <el-select v-model="zongceMajorTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -223,7 +223,7 @@
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px">
+            <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -250,7 +250,7 @@
           <div class="back-bar">
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 绩点排名</span>
-            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px; margin-left: auto">
+            <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px; margin-left: auto">
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
@@ -276,10 +276,10 @@
         <!-- 专业 GPA 排名 -->
         <template v-if="view === 'major'">
           <div class="filter-row">
-            <el-select v-model="gpaMajor" placeholder="选择专业" size="small" style="width: 220px">
+            <el-select v-model="gpaMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
-            <el-select v-model="gpaSemester" placeholder="选择学期" size="small" style="width: 260px">
+            <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>

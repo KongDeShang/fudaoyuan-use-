@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">操作日志</h2>
       <div class="header-actions">
-        <el-select v-model="filterAction" placeholder="操作类型" clearable size="small" style="width: 120px">
+        <el-select v-model="filterAction" placeholder="操作类型" aria-label="操作类型" clearable size="small" style="width: 120px">
           <el-option v-for="a in actionTypes" :key="a" :label="a" :value="a" />
         </el-select>
         <el-button size="small" @click="clearLogs">

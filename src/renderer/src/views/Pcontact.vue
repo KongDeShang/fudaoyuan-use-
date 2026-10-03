@@ -3,10 +3,11 @@
     <div class="page-header">
       <h2 class="page-title">家长联系</h2>
       <div class="header-actions">
-        <el-input v-model="searchName" placeholder="搜索学生姓名" clearable size="small" style="width: 180px">
-          <template #prefix><el-icon><Search /></el-icon></template>
+        <!-- 同往届毕业生页：占位文案不是可访问名 -->
+        <el-input v-model="searchName" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 180px">
+          <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
         </el-input>
-        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">

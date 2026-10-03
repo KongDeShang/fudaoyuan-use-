@@ -3,11 +3,12 @@
     <div class="page-header">
       <h2 class="page-title">往届毕业生</h2>
       <div class="header-actions">
-        <el-select v-model="filterBatch" placeholder="全部届别" clearable size="small" style="width: 140px">
+        <el-select v-model="filterBatch" placeholder="全部届别" aria-label="全部届别" clearable size="small" style="width: 140px">
           <el-option v-for="b in batchList" :key="b" :label="b" :value="b" />
         </el-select>
-        <el-input v-model="search" placeholder="搜索学生姓名" clearable size="small" style="width: 170px">
-          <template #prefix><el-icon><Search /></el-icon></template>
+        <!-- placeholder 不算可访问名 —— 里面没字时读屏念的是"编辑框"，不知道搜的是什么 -->
+        <el-input v-model="search" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 170px">
+          <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
         </el-input>
       </div>
     </div>

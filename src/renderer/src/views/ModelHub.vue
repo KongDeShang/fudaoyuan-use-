@@ -19,11 +19,13 @@
         <!-- 开关管的是"要不要调模型润色"，不是"引擎进程开不开"：
              关了之后 AI 助手照常回答，只是直接展示规则层结论。
              慢机器上这是最有用的一个开关，所以放在最显眼处。 -->
+        <!-- 同 AI 助手页：两边文字都是画在旁边的，开关本身没有名字 -->
         <el-switch
           v-model="narrationEnabled"
           active-text="润色"
           inactive-text="停用"
           inline-prompt
+          aria-label="结论润色"
           @change="onToggleNarration"
         />
         <el-button
@@ -250,6 +252,7 @@
             type="textarea"
             :rows="3"
             placeholder="粘贴一段规则引擎结论，例如：得分率、出勤率、谈话人次、逾期任务数……"
+            aria-label="待润色的规则引擎结论"
           />
           <div class="trial-actions">
             <el-button

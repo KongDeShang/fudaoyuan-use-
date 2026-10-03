@@ -14,10 +14,13 @@
         <!-- 文案刻意**不出现"在线/离线"**：这是本地模型的状态，与联网无关，
              而离线安装包的用户对"在线"两个字非常敏感。说清楚是哪一层在干活即可。 -->
         <el-tag :type="llmTag.type" size="small">{{ llmTag.text }}</el-tag>
+        <!-- active-text 是画在旁边的兄弟节点，跟这个开关没有关联 —— 读屏在开关上
+             只会念"开关，已打开"，不知道打开的是什么。把可见文案原样给它当名字 -->
         <el-switch
           v-model="narrationOn"
           size="small"
           active-text="本地润色"
+          aria-label="本地润色"
           @change="onToggleNarration"
         />
       </div>
@@ -166,6 +169,7 @@
           type="textarea"
           :rows="2"
           placeholder="输入问题… (Ctrl+Enter 发送)"
+          aria-label="给 AI 助手提问"
           @keydown="handleKeydown"
           :disabled="busy && !streaming"
         />

@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">安全事件</h2>
       <div class="header-actions">
-        <el-select v-model="filterLevel" placeholder="级别" clearable size="small" style="width: 120px">
+        <el-select v-model="filterLevel" placeholder="级别" aria-label="级别" clearable size="small" style="width: 120px">
           <el-option label="重大" value="重大" />
           <el-option label="较大" value="较大" />
           <el-option label="一般" value="一般" />

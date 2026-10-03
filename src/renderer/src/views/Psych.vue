@@ -8,7 +8,7 @@
           <el-radio-button value="period">按时间节点</el-radio-button>
         </el-radio-group>
         <el-tag v-if="!level1" size="small" effect="plain" style="margin-right: 8px">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
-        <el-select v-if="viewMode === 'class' && !level1" v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+        <el-select v-if="viewMode === 'class' && !level1" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">

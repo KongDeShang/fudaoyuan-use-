@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">宿舍管理</h2>
       <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="filterBuilding" placeholder="楼栋" clearable size="small" style="width: 120px">
+        <el-select v-model="filterBuilding" placeholder="楼栋" aria-label="楼栋" clearable size="small" style="width: 120px">
           <el-option v-for="b in buildingList" :key="b" :label="b" :value="b" />
         </el-select>
         <el-button type="primary" @click="openCheck">
@@ -64,7 +64,9 @@
     <el-dialog v-model="checkDialog" title="宿舍卫生检查" width="620px">
       <div class="check-head">
         <span class="check-head__label">检查日期</span>
-        <el-date-picker v-model="checkDate" type="date" value-format="YYYY-MM-DD" size="small" style="width: 150px" />
+        <!-- 左边那行字看着像标签，但它跟输入框没有任何关联（没有 for/id）——
+             读屏在那个日期框上只会念"编辑框"。把可见文案原样给它当可访问名 -->
+        <el-date-picker v-model="checkDate" type="date" value-format="YYYY-MM-DD" size="small" style="width: 150px" aria-label="检查日期" />
         <el-divider direction="vertical" />
         <el-button size="small" @click="setAll('优')">全部优</el-button>
         <el-button size="small" @click="setAll('良')">全部良</el-button>

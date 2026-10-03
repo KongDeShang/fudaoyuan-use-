@@ -5,8 +5,33 @@
  * 配色**不再是可切换维度**（具体配色写在 styles/tokens.css 的 :root 与 :root.dark）。
  * 首屏防闪的同款逻辑在 public/theme-init.js，改这里记得同步那边。
  */
+import { ref } from 'vue'
 
 const PREF_KEY = 'edu-workbench:theme-pref'
+
+/**
+ * 当前是不是深色 —— **全应用共享的那一个**。
+ *
+ * 以前顶栏自己存了一份 `ref(isDarkMode())`，而设置页换主题走的是另一条路
+ * （直接调 `applyPref`）。共用的 localStorage 让两边在**重新加载之后**一致，
+ * 但当场是不同步的：在设置页切成深色，顶栏的太阳/月亮图标不会变；更要紧的是
+ * 顶栏那个按钮的可访问名（C3 给它加了 `aria-label="外观：浅色模式"`）会一直
+ * 说着错的模式 —— 对读屏用户来说，这是"界面在陈述错误的事实"。
+ *
+ * 初始化直接读 `<html>` 上的类：`public/theme-init.js` 在包加载之前就把首屏的
+ * 类打好了，这里读到的一定是屏幕上真实的那个状态。
+ */
+const darkRef = ref(document.documentElement.classList.contains('dark'))
+
+/** 每次改动 `.dark` 类之后都要走一遍，否则共享状态会和界面脱节 */
+function syncDark() {
+  darkRef.value = document.documentElement.classList.contains('dark')
+}
+
+/** 共享的深浅状态（只读语义：改它不会改界面，要改界面请走 applyPref） */
+export function useDarkState() {
+  return darkRef
+}
 
 /**
  * 读取 localStorage 中的偏好镜像
@@ -28,6 +53,7 @@ export function applyPref(pref) {
   }
   html.classList.toggle('dark', isDark)
   localStorage.setItem(PREF_KEY, pref)
+  syncDark()
 }
 
 /**
@@ -42,6 +68,7 @@ export function watchSystem(onChange) {
     const pref = localStorage.getItem(PREF_KEY)
     if (pref === 'system') {
       document.documentElement.classList.toggle('dark', e.matches)
+      syncDark()
       onChange?.(e.matches)
     }
   }

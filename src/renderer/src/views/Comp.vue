@@ -41,7 +41,7 @@
     <!-- 获奖：双视图卡片 -->
     <template v-else-if="viewTab === 'awards'">
       <div class="award-toolbar">
-        <el-select v-if="!drillIn" v-model="filterTerm" placeholder="学期" clearable size="small" style="width: 200px">
+        <el-select v-if="!drillIn" v-model="filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
         <el-radio-group v-model="viewMode" size="small" @change="switchView">
@@ -74,7 +74,7 @@
         <div class="sub-back">
           <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ viewMode === 'class' ? '班级列表' : '赛事列表' }}</el-button>
           <span class="sub-back__title">{{ drillTitle }}</span>
-          <el-select v-model="detailTerm" placeholder="学期" clearable size="small" style="width: 200px; margin-left: auto">
+          <el-select v-model="detailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
             <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
           </el-select>
         </div>
@@ -116,7 +116,7 @@
     <!-- 成果：双视图卡片（按班级 / 按成果类型） -->
     <template v-else>
       <div class="award-toolbar">
-        <el-select v-if="!worksDrillIn" v-model="worksFilterTerm" placeholder="学期" clearable size="small" style="width: 200px">
+        <el-select v-if="!worksDrillIn" v-model="worksFilterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in worksTermOptions" :key="t" :label="t" :value="t" />
         </el-select>
         <el-radio-group v-model="worksViewMode" size="small" @change="switchWorksView">
@@ -149,7 +149,7 @@
         <div class="sub-back">
           <el-button link @click="worksDrillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ worksViewMode === 'class' ? '班级列表' : '类型列表' }}</el-button>
           <span class="sub-back__title">{{ worksDrillTitle }}</span>
-          <el-select v-model="worksDetailTerm" placeholder="学期" clearable size="small" style="width: 200px; margin-left: auto">
+          <el-select v-model="worksDetailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
             <el-option v-for="t in worksTermOptions" :key="t" :label="t" :value="t" />
           </el-select>
         </div>

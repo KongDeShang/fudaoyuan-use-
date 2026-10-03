@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">学业预警</h2>
       <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="filterLevel" placeholder="预警等级" clearable size="small" style="width: 130px">
+        <el-select v-model="filterLevel" placeholder="预警等级" aria-label="预警等级" clearable size="small" style="width: 130px">
           <el-option label="黄色预警" value="黄色预警" />
           <el-option label="红色预警" value="红色预警" />
         </el-select>

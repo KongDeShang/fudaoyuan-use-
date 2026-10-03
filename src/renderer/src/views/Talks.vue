@@ -3,11 +3,11 @@
     <div class="page-header">
       <h2 class="page-title">谈心谈话</h2>
       <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
         <SearchBox v-model="searchQuery" placeholder="搜索学生/主题/内容…" style="width: 200px" />
-        <el-select v-model="filterWay" placeholder="方式" clearable size="small" style="width: 100px">
+        <el-select v-model="filterWay" placeholder="方式" aria-label="方式" clearable size="small" style="width: 100px">
           <el-option v-for="w in TALK_WAYS" :key="w" :label="w" :value="w" />
         </el-select>
         <el-date-picker
@@ -19,6 +19,7 @@
           value-format="YYYY-MM-DD"
           size="small"
           style="width: 260px"
+          aria-label="谈心日期区间"
         />
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增谈话

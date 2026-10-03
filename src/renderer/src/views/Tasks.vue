@@ -8,7 +8,7 @@
       </el-tabs>
       <div class="header-actions">
         <template v-if="tab === 'schedule'">
-          <el-select v-model="scheduleFilter" placeholder="分类" clearable size="small" style="width: 120px">
+          <el-select v-model="scheduleFilter" placeholder="分类" aria-label="分类" clearable size="small" style="width: 120px">
             <el-option v-for="c in scheduleCategories" :key="c" :label="c" :value="c" />
           </el-select>
           <el-button type="primary" @click="openScheduleAdd">
@@ -16,12 +16,12 @@
           </el-button>
         </template>
         <template v-else>
-          <el-select v-model="filterPriority" placeholder="优先级" clearable size="small" style="width: 100px">
+          <el-select v-model="filterPriority" placeholder="优先级" aria-label="优先级" clearable size="small" style="width: 100px">
             <el-option label="紧急" value="P0" />
             <el-option label="常规" value="P1" />
             <el-option label="长期" value="P2" />
           </el-select>
-          <el-select v-model="filterStatus" placeholder="状态" clearable size="small" style="width: 100px">
+          <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 100px">
             <el-option label="待办" value="todo" />
             <el-option label="进行中" value="doing" />
             <el-option label="已完成" value="done" />
@@ -39,9 +39,9 @@
       <el-card shadow="hover" class="schedule-calendar-card">
         <div class="calendar-header">
           <div class="calendar-header__nav">
-            <el-button link @click="prevMonth"><el-icon><ArrowLeft /></el-icon></el-button>
+            <el-button link aria-label="上一个月" title="上一个月" @click="prevMonth"><el-icon aria-hidden="true"><ArrowLeft /></el-icon></el-button>
             <span class="calendar-title">{{ currentYear }}年 {{ currentMonth + 1 }}月</span>
-            <el-button link @click="nextMonth"><el-icon><ArrowRight /></el-icon></el-button>
+            <el-button link aria-label="下一个月" title="下一个月" @click="nextMonth"><el-icon aria-hidden="true"><ArrowRight /></el-icon></el-button>
           </div>
           <el-button size="small" @click="goToday">回到今天</el-button>
         </div>
@@ -149,7 +149,8 @@
               'task-item--overdue': isTaskOverdue(task)
             }"
           >
-            <el-checkbox :model-value="task.status === 'done'" @change="toggleTask(task)" />
+            <!-- 同上（今日概览）：没有文字标签的复选框读屏念不出是哪一个任务 -->
+            <el-checkbox :model-value="task.status === 'done'" :aria-label="task.title" @change="toggleTask(task)" />
             <div class="task-content">
               <div class="task-title">{{ task.title }}</div>
               <div class="task-meta">
@@ -162,8 +163,22 @@
               </div>
             </div>
             <div class="task-actions">
-              <el-button link size="small" @click="openEdit(task)"><el-icon><Edit /></el-icon></el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(task)"><el-icon><Delete /></el-icon></el-button>
+              <!-- 名字里带上是哪一个任务：读屏用户在一长串"编辑/编辑/编辑"里分不出谁是谁 -->
+              <el-button
+                link
+                size="small"
+                :aria-label="`编辑备忘录「${task.title}」`"
+                :title="`编辑「${task.title}」`"
+                @click="openEdit(task)"
+              ><el-icon aria-hidden="true"><Edit /></el-icon></el-button>
+              <el-button
+                link
+                size="small"
+                type="danger"
+                :aria-label="`删除备忘录「${task.title}」`"
+                :title="`删除「${task.title}」`"
+                @click="confirmDelete(task)"
+              ><el-icon aria-hidden="true"><Delete /></el-icon></el-button>
             </div>
           </div>
         </div>

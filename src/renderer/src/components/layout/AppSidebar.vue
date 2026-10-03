@@ -1,7 +1,14 @@
 <template>
   <el-aside :width="sidebarCollapsed ? '68px' : '240px'" class="app-aside" :class="{ collapsed: sidebarCollapsed }">
     <!-- Logo -->
-    <div class="logo" @click="router.push('/home')">
+    <div
+      class="logo"
+      role="link"
+      tabindex="0"
+      aria-label="回到今日概览"
+      @click="router.push('/home')"
+      @keydown="activateOnKey"
+    >
       <div class="logo-mark">📚</div>
       <transition name="slide-fade">
         <div v-show="!sidebarCollapsed" class="logo-text-wrap">
@@ -27,8 +34,9 @@
     <!-- 导航搜索 -->
     <transition name="slide-fade">
       <div v-show="!sidebarCollapsed" class="nav-search">
-        <el-icon class="nav-search-icon"><Search /></el-icon>
-        <input v-model="navQuery" class="nav-search-input" placeholder="搜索功能…" />
+        <el-icon class="nav-search-icon" aria-hidden="true"><Search /></el-icon>
+        <!-- placeholder 不算可访问名（输进去就没了，读屏也未必播报），所以另给 aria-label -->
+        <input v-model="navQuery" class="nav-search-input" placeholder="搜索功能…" aria-label="搜索功能" />
       </div>
     </transition>
 
@@ -40,7 +48,11 @@
           v-show="!sidebarCollapsed"
           class="nav-group-title"
           :class="{ 'nav-group-title--collapsed': collapsedGroups.has(group.name) }"
+          role="button"
+          tabindex="0"
+          :aria-expanded="!collapsedGroups.has(group.name)"
           @click="toggleGroup(group.name)"
+          @keydown="activateOnKey"
         >
           <span class="nav-group-arrow">›</span>
           {{ group.name }}
@@ -55,8 +67,13 @@
               :class="{
                 active: route.path === item.path
               }"
+              role="link"
+              tabindex="0"
+              :aria-label="item.label"
+              :aria-current="route.path === item.path ? 'page' : undefined"
               :title="sidebarCollapsed ? item.label : ''"
               @click="router.push(item.path)"
+              @keydown="activateOnKey"
               @mouseenter="hoveredItem = item.path"
               @mouseleave="hoveredItem = ''"
             >
@@ -84,8 +101,16 @@
 
     <!-- 侧边栏底部 -->
     <div class="aside-footer">
-      <button class="collapse-btn" :class="{ 'collapse-btn--rotated': sidebarCollapsed }" @click="toggleCollapse">
-        <el-icon :size="16">
+      <button
+        class="collapse-btn"
+        :class="{ 'collapse-btn--rotated': sidebarCollapsed }"
+        type="button"
+        :aria-label="sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+        :aria-expanded="!sidebarCollapsed"
+        :title="sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+        @click="toggleCollapse"
+      >
+        <el-icon :size="16" aria-hidden="true">
           <Fold />
         </el-icon>
       </button>
@@ -167,5 +192,23 @@ function toggleGroup(name) {
 
 function toggleCollapse() {
   sidebarCollapsed.value = !sidebarCollapsed.value
+}
+
+/**
+ * 让"其实是个按钮/链接的 div"能用键盘操作（C3）。
+ *
+ * 导航项、分组标题、Logo 都是 `<div @click>`：鼠标能用，键盘完全够不着 ——
+ * 它们不在 tab 序列里，按 Tab 只能停在搜索框和折叠按钮上。
+ *
+ * 这里统一用 `e.currentTarget.click()` 转成一次点击，而不是把每个动作再写一遍：
+ * 键盘和鼠标走**同一条**激活路径，日后改动作不会只改一半。
+ * Space 要 `preventDefault`，否则页面会跟着滚动（浏览器对未聚焦元素的默认行为）。
+ *
+ * 只处理 Enter / Space 两个键，别的键原样放过（比如 Tab 要继续移动焦点）。
+ */
+function activateOnKey(e) {
+  if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return
+  e.preventDefault()
+  e.currentTarget.click()
 }
 </script>

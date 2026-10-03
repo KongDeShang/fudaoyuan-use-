@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">毕业生就业</h2>
       <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+  <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
     <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
   </el-select>
-        <el-select v-model="filterStatus" placeholder="就业状态" clearable size="small" style="width: 140px">
+        <el-select v-model="filterStatus" placeholder="就业状态" aria-label="就业状态" clearable size="small" style="width: 140px">
           <el-option label="已签约" value="已签约" />
           <el-option label="待就业" value="待就业" />
           <el-option label="升学" value="升学" />

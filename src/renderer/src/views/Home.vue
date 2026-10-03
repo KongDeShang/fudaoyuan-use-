@@ -77,8 +77,11 @@
               class="task-item"
               :class="{ 'task-item--done': task.status === 'done', 'task-item--overdue': isTaskOverdue(task) }"
             >
+              <!-- 这个复选框没有文字标签，读屏只会念"复选框"，一串待办里分不出是哪一个
+                   —— 名字取任务标题本身，勾没勾由复选框角色的 checked 状态播报 -->
               <el-checkbox
                 :model-value="task.status === 'done'"
+                :aria-label="task.title"
                 @change="toggleTask(task)"
               />
               <div class="task-info">

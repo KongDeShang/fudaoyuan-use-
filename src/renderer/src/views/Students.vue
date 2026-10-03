@@ -70,13 +70,13 @@
       <!-- 筛选 -->
       <div class="view-tabs">
         <div class="view-filters">
-          <el-select v-model="filterStatus" placeholder="状态" clearable size="small" style="width: 120px">
+          <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
             <el-option label="在读" value="在读" />
             <el-option label="休学" value="休学" />
             <el-option label="毕业" value="毕业" />
             <el-option label="退学" value="退学" />
           </el-select>
-          <el-select v-model="filterFocus" placeholder="关注级别" clearable size="small" style="width: 130px">
+          <el-select v-model="filterFocus" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 130px">
             <el-option label="重点关注" value="any" />
             <el-option label="心理危机" value="crisis" />
             <el-option label="无关注" value="none" />

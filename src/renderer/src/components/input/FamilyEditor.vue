@@ -17,7 +17,14 @@
     <div v-if="data.members.length" class="family-editor__rows">
       <div v-for="(m, i) in data.members" :key="i" class="family-row">
         <div class="family-row__head">
-          <el-select v-model="m.role" size="small" style="width: 96px" @change="sync">
+          <!-- 这个下拉连 placeholder 都没有，名字只能自己拼：一行一个，必须说清是第几位 -->
+          <el-select
+            v-model="m.role"
+            size="small"
+            style="width: 96px"
+            :aria-label="`第 ${i + 1} 位家属的称呼`"
+            @change="sync"
+          >
             <el-option v-for="r in ROLES" :key="r" :label="r" :value="r" />
           </el-select>
           <span class="family-row__idx">成员 {{ i + 1 }}</span>

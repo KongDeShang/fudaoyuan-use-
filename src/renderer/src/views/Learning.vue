@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">学习助手</h2>
       <div class="header-actions">
-        <el-select v-model="filterCategory" placeholder="分类" clearable size="small" style="width: 120px">
+        <el-select v-model="filterCategory" placeholder="分类" aria-label="分类" clearable size="small" style="width: 120px">
           <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">

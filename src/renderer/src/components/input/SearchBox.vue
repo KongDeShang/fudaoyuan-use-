@@ -1,18 +1,23 @@
 <template>
   <div class="search-box" :class="{ 'search-box--focused': focused }">
-    <el-icon class="search-box__icon"><Search /></el-icon>
+    <el-icon class="search-box__icon" aria-hidden="true"><Search /></el-icon>
+    <!-- placeholder 不算可访问名（输进去就没了，读屏也不保证播报）—— 另给 aria-label。
+         默认沿用 placeholder 的文案：屏幕上看得到什么字，读屏就念什么字。 -->
     <input
       ref="inputRef"
       v-model="modelValue"
       class="search-box__input"
       :placeholder="placeholder"
+      :aria-label="ariaLabel || placeholder"
       @focus="focused = true"
       @blur="focused = false"
       @input="$emit('update:modelValue', modelValue)"
       @keydown.escape="clear"
     />
-    <button v-if="modelValue" class="search-box__clear" @click="clear">
-      <el-icon><Close /></el-icon>
+    <!-- 这个按钮只在有内容时出现，扫描器扫空搜索框时看不到它；但它确实是
+         一个"只有叉号没有名字"的按钮 —— 读屏只会念"按钮"。 -->
+    <button v-if="modelValue" class="search-box__clear" type="button" aria-label="清空搜索" title="清空" @click="clear">
+      <el-icon aria-hidden="true"><Close /></el-icon>
     </button>
   </div>
 </template>
@@ -22,7 +27,9 @@ import { ref, watch } from 'vue'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
-  placeholder: { type: String, default: '搜索…' }
+  placeholder: { type: String, default: '搜索…' },
+  /** 可访问名。留空就用 placeholder —— 只有极少数地方需要在占位文案之外补一句更准的话 */
+  ariaLabel: { type: String, default: '' }
 })
 
 const emit = defineEmits(['update:modelValue'])

@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">家庭困难</h2>
       <div class="header-actions">
-        <el-select v-model="filterTerm" placeholder="学期" clearable size="small" style="width: 200px">
+        <el-select v-model="filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
         <el-radio-group v-model="viewMode" size="small" @change="switchView">

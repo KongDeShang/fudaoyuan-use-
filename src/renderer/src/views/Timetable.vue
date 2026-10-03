@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">课表管理</h2>
       <div class="header-actions">
-        <el-select v-model="selectedClass" placeholder="选择班级" size="small" style="width: 220px">
+        <el-select v-model="selectedClass" placeholder="选择班级" aria-label="选择班级" size="small" style="width: 220px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="selectedStudent" placeholder="选择学生" size="small" style="width: 180px" clearable>
+        <el-select v-model="selectedStudent" placeholder="选择学生" aria-label="选择学生" size="small" style="width: 180px" clearable>
           <el-option v-for="n in studentOptions" :key="n" :label="n" :value="n" />
         </el-select>
       </div>

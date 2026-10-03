@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">党团发展</h2>
       <div class="header-actions">
-  <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+  <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
     <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
   </el-select>
-        <el-select v-model="filterStage" placeholder="阶段" clearable size="small" style="width: 140px">
+        <el-select v-model="filterStage" placeholder="阶段" aria-label="阶段" clearable size="small" style="width: 140px">
           <el-option v-for="s in stages" :key="s" :label="s" :value="s" />
         </el-select>
         <el-button type="primary" @click="openAdd">

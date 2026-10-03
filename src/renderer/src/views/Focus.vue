@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">重点学生</h2>
       <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+  <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
     <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
   </el-select>
-        <el-select v-model="filterLevel" placeholder="关注级别" clearable size="small" style="width: 120px">
+        <el-select v-model="filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 120px">
           <el-option label="一级 (L1)" value="L1" />
           <el-option label="二级 (L2)" value="L2" />
           <el-option label="三级 (L3)" value="L3" />

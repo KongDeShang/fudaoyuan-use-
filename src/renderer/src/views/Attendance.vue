@@ -3,14 +3,14 @@
     <div class="page-header">
       <h2 class="page-title">考勤管理</h2>
       <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+  <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
     <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
   </el-select>
         <el-select
           v-model="selectedStudentId"
           filterable
           clearable
-          placeholder="选择学生"
+          placeholder="选择学生" aria-label="选择学生"
           size="small"
           style="width: 230px"
           @change="onStudentChange"
@@ -18,15 +18,15 @@
           <el-option v-for="s in studentOptions" :key="s.id" :label="`${s.name} · ${s.class}`" :value="s.id" />
         </el-select>
         <div class="week-nav">
-          <el-button size="small" @click="shiftWeek(-1)">
-            <el-icon><ArrowLeft /></el-icon>
+          <el-button size="small" aria-label="上一周" title="上一周" @click="shiftWeek(-1)">
+            <el-icon aria-hidden="true"><ArrowLeft /></el-icon>
           </el-button>
-          <el-date-picker v-model="selectedDate" type="date" value-format="YYYY-MM-DD" size="small" style="width: 140px" />
-          <el-button size="small" @click="shiftWeek(1)">
-            <el-icon><ArrowRight /></el-icon>
+          <el-date-picker v-model="selectedDate" type="date" value-format="YYYY-MM-DD" size="small" style="width: 140px" aria-label="查看日期" />
+          <el-button size="small" aria-label="下一周" title="下一周" @click="shiftWeek(1)">
+            <el-icon aria-hidden="true"><ArrowRight /></el-icon>
           </el-button>
         </div>
-        <el-select v-model="filterType" placeholder="类型" clearable size="small" style="width: 110px">
+        <el-select v-model="filterType" placeholder="类型" aria-label="类型" clearable size="small" style="width: 110px">
           <el-option v-for="t in ATT_TYPES" :key="t" :label="t" :value="t" />
         </el-select>
         <!-- 按钮文案必须和下面提示语（第 41 行）以及 openTimeLeave 的注释用同一个说法。

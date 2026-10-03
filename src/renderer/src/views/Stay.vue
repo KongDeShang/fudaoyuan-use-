@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">校外住宿</h2>
       <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="filterStatus" placeholder="状态" clearable size="small" style="width: 120px">
+        <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
           <el-option label="住宿中" value="住宿中" />
           <el-option label="已返回宿舍" value="已返回" />
         </el-select>
