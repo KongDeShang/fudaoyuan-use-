@@ -9,7 +9,7 @@
         </el-radio-group>
         <el-tag v-if="!level1" size="small" effect="plain" style="margin-right: 8px">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
         <el-select v-if="viewMode === 'class' && !level1" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增摸排
@@ -132,6 +132,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
+import { groupCount } from '../utils/group'
 import { today, toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -142,8 +143,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -229,28 +228,26 @@ function periodLabel(p, g) {
 
 const scopedRecords = computed(() => {
   let list = [...store.psych]
-  if (filterClass.value) list = list.filter(p => classOf(p.studentName) === filterClass.value)
+  if (filterClass.value) list = list.filter(p => store.classOf(p.studentName) === filterClass.value)
   return list
 })
 
 // 一级卡片
 const groups = computed(() => {
-  const map = {}
-  const keyOf = viewMode.value === 'class'
-    ? (r) => classOf(r.studentName) || '未分班'
-    : (r) => periodOf(r.date, granularity.value)
-  for (const r of scopedRecords.value) {
-    const k = keyOf(r)
-    if (!k) continue
-    map[k] = (map[k] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({
-      key,
-      label: viewMode.value === 'class' ? key : periodLabel(key, granularity.value),
-      count
-    }))
-    .sort((a, b) => (viewMode.value === 'class' ? a.label.localeCompare(b.label) : b.key.localeCompare(a.key)))
+  const byClass = viewMode.value === 'class'
+  return groupCount(
+    scopedRecords.value,
+    byClass ? (r) => store.classOf(r.studentName) || '未分班' : (r) => periodOf(r.date, granularity.value),
+    {
+      labelOf: (key) => (byClass ? key : periodLabel(key, granularity.value)),
+      // 按班级：班级名升序；按时间：节点从近到远
+      sort: byClass
+        ? (a, b) => String(a.label).localeCompare(String(b.label))
+        : (a, b) => String(b.key).localeCompare(String(a.key)),
+      // 没有日期的记录进不了任何时间节点
+      skipEmptyKey: true
+    }
+  )
 })
 
 const level1Title = computed(() => {
@@ -263,25 +260,18 @@ const level1Title = computed(() => {
 // 二级卡片
 const groups2 = computed(() => {
   if (!level1.value) return []
-  const map = {}
   if (viewMode.value === 'class') {
-    for (const r of scopedRecords.value) {
-      if ((classOf(r.studentName) || '未分班') !== level1.value) continue
-      const k = periodOf(r.date, granularity.value)
-      if (k) map[k] = (map[k] || 0) + 1
-    }
-    return Object.entries(map)
-      .map(([key, count]) => ({ key, label: periodLabel(key, granularity.value), count }))
-      .sort((a, b) => b.key.localeCompare(a.key))
+    // 选中的班级下，再按时间节点分
+    const records = scopedRecords.value.filter(r => (store.classOf(r.studentName) || '未分班') === level1.value)
+    return groupCount(records, (r) => periodOf(r.date, granularity.value), {
+      labelOf: (key) => periodLabel(key, granularity.value),
+      sort: (a, b) => String(b.key).localeCompare(String(a.key)),
+      skipEmptyKey: true
+    })
   }
-  for (const r of scopedRecords.value) {
-    if (periodOf(r.date, granularity.value) !== level1.value) continue
-    const k = classOf(r.studentName) || '未分班'
-    map[k] = (map[k] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
+  // 选中的时间节点下，再按班级分
+  const records = scopedRecords.value.filter(r => periodOf(r.date, granularity.value) === level1.value)
+  return groupCount(records, (r) => store.classOf(r.studentName) || '未分班')
 })
 
 const level2Title = computed(() => {
@@ -297,11 +287,11 @@ const studentList = computed(() => {
   if (!level1.value || !level2.value) return []
   let list = scopedRecords.value
   if (viewMode.value === 'class') {
-    list = list.filter(r => (classOf(r.studentName) || '未分班') === level1.value
+    list = list.filter(r => (store.classOf(r.studentName) || '未分班') === level1.value
       && periodOf(r.date, granularity.value) === level2.value)
   } else {
     list = list.filter(r => periodOf(r.date, granularity.value) === level1.value
-      && (classOf(r.studentName) || '未分班') === level2.value)
+      && (store.classOf(r.studentName) || '未分班') === level2.value)
   }
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })

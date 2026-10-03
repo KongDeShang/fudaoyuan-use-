@@ -134,3 +134,76 @@ describe('studentByName / studentLabel 走索引后语义不变', () => {
     expect(findCalls).toBe(0)
   })
 })
+
+/**
+ * classOf / genderOf / classList（C1）是从 **17 / 4 / 14 个页面**回收上来的
+ * 逐字重复实现。回收这类代码唯一要防的是"顺手改语义" —— 收之前每个页面
+ * 各抄一份，所以只要保证收上来的这一份跟原来那行**一字不差**就行。
+ * 这里把原来那行的边界行为逐条钉住。
+ */
+describe('classOf / genderOf / classList 收到 store 后行为与原各页面本地实现一致', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    globalThis.localStorage = {
+      getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {}
+    }
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('classOf / genderOf 命中就返回值，查不到一律给空串（不是 undefined）', () => {
+    const store = useAppStore()
+    store.students = [stu('s1', '张伟', '软件2201', '男')]
+    expect(store.classOf('张伟')).toBe('软件2201')
+    expect(store.genderOf('张伟')).toBe('男')
+    expect(store.classOf('查无此人')).toBe('')
+    expect(store.genderOf('查无此人')).toBe('')
+    expect(store.classOf('')).toBe('')
+    expect(store.genderOf('')).toBe('')
+  })
+
+  it('学生没填班级/性别时给空串，供调用方 `|| \'未分班\'` 兜底', () => {
+    const store = useAppStore()
+    store.students = [{ id: 's1', name: '张伟', class: '', gender: undefined }]
+    expect(store.classOf('张伟')).toBe('')
+    expect(store.genderOf('张伟')).toBe('')
+  })
+
+  it('与 studentByName 走同一张表：在读生优先，查不到才落到往届', () => {
+    const store = useAppStore()
+    store.students = [stu('s1', '张伟', '软件2201', '男')]
+    store.alumni = [alumniRec('a1', '王强', '软件2101')]
+    expect(store.classOf('张伟')).toBe('软件2201')
+    // 往届生也要能取到班级：这几个页面的记录并不随学生毕业一起搬走
+    expect(store.classOf('王强')).toBe('软件2101')
+  })
+
+  it('classList 只列在读生的班级：去重、去掉空值、按名称排序', () => {
+    const store = useAppStore()
+    store.students = [
+      stu('s1', '张伟', '软件2202', '男'),
+      stu('s2', '李娜', '软件2201', '女'),
+      stu('s3', '王强', '软件2202', '男'),
+      stu('s4', '赵敏', '', '女'),
+      { id: 's5', name: '孙悦' }
+    ]
+    expect(store.classList).toEqual(['软件2201', '软件2202'])
+  })
+
+  it('classList 不含往届班级：归档后筛选下拉里不该冒出点进去空白的班', () => {
+    const store = useAppStore()
+    store.students = [stu('s1', '张伟', '软件2201', '男'), stu('s2', '李娜', '软件2202', '女')]
+    expect(store.classList).toEqual(['软件2201', '软件2202'])
+    store.students = [stu('s1', '张伟', '软件2201', '男')]
+    store.alumni = [alumniRec('a1', '李娜', '软件2202')]
+    expect(store.classList).toEqual(['软件2201'])
+  })
+
+  it('classList 随数据变化而变（是 computed，不是建一次的快照）', () => {
+    const store = useAppStore()
+    store.students = [stu('s1', '张伟', 'A班', '男')]
+    expect(store.classList).toEqual(['A班'])
+    store.students = [...store.students, stu('s2', '李娜', 'B班', '女')]
+    expect(store.classList).toEqual(['A班', 'B班'])
+  })
+})

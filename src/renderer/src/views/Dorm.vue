@@ -4,7 +4,7 @@
       <h2 class="page-title">宿舍管理</h2>
       <div class="header-actions">
         <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="filterBuilding" placeholder="楼栋" aria-label="楼栋" clearable size="small" style="width: 120px">
           <el-option v-for="b in buildingList" :key="b" :label="b" :value="b" />
@@ -242,8 +242,6 @@ const store = useAppStore()
 const router = useRouter()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterBuilding = ref('')
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -338,14 +336,14 @@ function capacityText(room) {
   return `${cap}人间 · 未满 · 空${lack}位`
 }
 function dormHasClass(d, cls) {
-  return memberNames(d.members).some(name => classOf(name) === cls)
+  return memberNames(d.members).some(name => store.classOf(name) === cls)
 }
 // 混宿：成员班级不止一个，或含非本辅导员名单的学生（跨辅导员混宿）
 function hasOutsider(room) {
   return memberNames(room.members).some(name => !store.studentByName(name))
 }
 function isMixed(room) {
-  const classes = new Set(memberNames(room.members).map(name => classOf(name)).filter(Boolean))
+  const classes = new Set(memberNames(room.members).map(name => store.classOf(name)).filter(Boolean))
   return classes.size > 1
 }
 // 卫生档位色

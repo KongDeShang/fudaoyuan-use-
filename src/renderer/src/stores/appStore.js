@@ -69,6 +69,22 @@ export const useAppStore = defineStore('app', () => {
     return map
   })
 
+  /**
+   * 全部班级名（去重、按名称排序）。
+   *
+   * 这段原来在 **14 个页面**里各抄了一份逐字相同的 `computed`
+   * （`[...new Set(store.students.map(s => s.class).filter(Boolean))].sort()`）；
+   * 同理 `classOf` 抄了 17 份、`genderOf` 抄了 4 份。抄十几遍的东西，
+   * 改一次（比如"哪些班名算有效"的规则变了）就要改十几处，漏一处就是
+   * "某个页面的班级下拉里多一个点进去空白的班"。收进 store，语义只有一个来源。
+   *
+   * 只取在读生（与各处原实现一致）：往届生的班级不进筛选项，
+   * 否则毕业归档之后筛选下拉里会冒出一批点进去没有记录的班级。
+   */
+  const classList = computed(() =>
+    [...new Set(students.value.map(s => s.class).filter(Boolean))].sort()
+  )
+
   // ===== 就业资料 =====
   const graduate = ref([])
   // 往届毕业生档案（毕业归档：从 students 移入，按届别组织）
@@ -465,6 +481,8 @@ export const useAppStore = defineStore('app', () => {
     dbReady, dbError, saveError, storageDegraded, loading,
     profileRequest,
     globalProfileId,
+    // 派生
+    classList,
     // 方法
     markDirty, flushNow, saveNow, initStore,
     getSnapshot, restoreFromSnapshot, addLog, destroyStorage,
@@ -486,6 +504,21 @@ export const useAppStore = defineStore('app', () => {
     studentByName(name) {
       if (!name) return null
       return studentNameIndex.value.get(name) || null
+    },
+    /**
+     * 姓名 → 班级 / 性别（查不到、或没填，一律返回空串）。
+     *
+     * 这两个原来在 17 个 / 4 个页面里各自抄了一份逐字相同的本地函数
+     * （`store.studentByName(name)?.class || ''`），走的是上边同一个索引。
+     * 收进 store 后语义只有一个来源，调用方也少一层 `?.`。
+     */
+    classOf(name) {
+      if (!name) return ''
+      return studentNameIndex.value.get(name)?.class || ''
+    },
+    genderOf(name) {
+      if (!name) return ''
+      return studentNameIndex.value.get(name)?.gender || ''
     },
     /**
      * 跨页面打开学生档案：其他模块点击学生姓名时调用，

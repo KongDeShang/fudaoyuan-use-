@@ -8,7 +8,7 @@
           <el-radio-button value="position">按职务</el-radio-button>
         </el-radio-group>
         <el-select v-if="viewMode === 'position' && !drillIn" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增任职
@@ -73,6 +73,7 @@
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
+import { groupCount } from '../utils/group'
 import { useCrud } from '../utils/useCrud'
 import { ORG_POSITIONS } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -90,8 +91,6 @@ function goProfile(record) {
 }
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'org',
@@ -114,22 +113,13 @@ const drillIn = ref('')
 watch(viewMode, () => { drillIn.value = ''; filterClass.value = '' })
 const scopedRecords = computed(() => {
   let list = [...store.org]
-  if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
+  if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
   return list
 })
 function groupKey(r) {
-  return viewMode.value === 'class' ? (classOf(r.studentName) || '未分班') : (r.position || '未分类')
+  return viewMode.value === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.position || '未分类')
 }
-const groups = computed(() => {
-  const map = {}
-  for (const r of scopedRecords.value) {
-    const k = groupKey(r)
-    map[k] = (map[k] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const groups = computed(() => groupCount(scopedRecords.value, (r) => groupKey(r)))
 const detailRecords = computed(() => {
   if (!drillIn.value) return []
   return scopedRecords.value

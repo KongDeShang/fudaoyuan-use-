@@ -108,6 +108,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
+import { groupCount } from '../utils/group'
 import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { FINANCE_TYPES, POVERTY_LEVEL_LABELS, POVERTY_BASIS, financeLevelOptions, financeStatusOptions } from '../utils/constants/school'
@@ -127,7 +128,6 @@ function switchView() {
   drillIn.value = ''
 }
 
-function classOf(name) { return store.studentByName(name)?.class || '' }
 
 // 记录所属学期：优先用记录自带 term，否则按日期自动推断
 function termOf(record) {
@@ -183,28 +183,10 @@ function levelLabel(record) {
 }
 
 // ===== 按班级分组 =====
-const classGroups = computed(() => {
-  const map = {}
-  for (const r of scopedFinance.value) {
-    const c = classOf(r.studentName) || '未分班'
-    map[c] = (map[c] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const classGroups = computed(() => groupCount(scopedFinance.value, (r) => store.classOf(r.studentName) || '未分班'))
 
 // ===== 按评定等级分组 =====
-const levelGroups = computed(() => {
-  const map = {}
-  for (const r of scopedFinance.value) {
-    const key = `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
-    map[key] = (map[key] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const levelGroups = computed(() => groupCount(scopedFinance.value, (r) => `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`))
 
 const groups = computed(() => viewMode.value === 'class' ? classGroups.value : levelGroups.value)
 
@@ -212,7 +194,7 @@ const activeRecords = computed(() => {
   if (!drillIn.value) return []
   return scopedFinance.value.filter(r => {
     const key = viewMode.value === 'class'
-      ? classOf(r.studentName) || '未分班'
+      ? store.classOf(r.studentName) || '未分班'
       : `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
     return key === drillIn.value
   })

@@ -4,7 +4,7 @@
       <h2 class="page-title">学业预警</h2>
       <div class="header-actions">
         <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="filterLevel" placeholder="预警等级" aria-label="预警等级" clearable size="small" style="width: 130px">
           <el-option label="黄色预警" value="黄色预警" />
@@ -73,7 +73,7 @@
           class="warn-student"
           @click="openStudent(s.studentName)"
         >
-          <AvatarChip :name="s.studentName" :gender="genderOf(s.studentName)" size="small" />
+          <AvatarChip :name="s.studentName" :gender="store.genderOf(s.studentName)" size="small" />
           <div class="warn-student__info">
             <div class="warn-student__meta">预警 {{ s.count }} 次 · 最近 {{ s.lastLevel }} {{ s.lastDate }}</div>
           </div>
@@ -87,7 +87,7 @@
     <el-drawer v-model="studentDrawer" size="520px">
       <template #header>
         <div class="warn-drawer-head">
-          <AvatarChip :name="studentDrawerName" :gender="genderOf(studentDrawerName)" size="small" />
+          <AvatarChip :name="studentDrawerName" :gender="store.genderOf(studentDrawerName)" size="small" />
           <div class="warn-drawer-head__info">
             <div class="warn-drawer-head__meta">共预警 {{ studentRecords.length }} 次</div>
           </div>
@@ -134,6 +134,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -142,9 +143,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
-function genderOf(name) { return store.studentByName(name)?.gender || '' }
 const filterLevel = ref('')
 
 /**
@@ -209,69 +207,25 @@ const resolvedCount = computed(() => store.warnhelp.filter(w => w.status === '�
 const yellowCount = computed(() => store.warnhelp.filter(w => levelLabel(w) === '黄色预警').length)
 const redCount = computed(() => store.warnhelp.filter(w => levelLabel(w) === '红色预警').length)
 
-// 班级卡片
-const classGroups = computed(() => {
-  const map = new Map()
-  store.warnhelp.forEach(r => {
-    const c = classOf(r.studentName) || '未分班'
-    if (!map.has(c)) map.set(c, { className: c, records: [], students: new Set(), yellow: 0, red: 0 })
-    const g = map.get(c)
-    g.records.push(r)
-    if (r.studentName) g.students.add(r.studentName)
-    if (levelLabel(r) === '红色预警') g.red++
-    else g.yellow++
-  })
-  return [...map.values()]
-    .map(g => ({
-      ...g,
-      students: [...g.students],
-      lastDate: g.records.map(r => r.date).sort().at(-1) || ''
-    }))
-    .filter(g => {
-      if (filterClass.value && g.className !== filterClass.value) return false
-      if (filterLevel.value) {
-        const rec = g.records
-        return rec.some(r => levelLabel(r) === filterLevel.value)
-      }
-      return true
-    })
-    .sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))
+// 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里
+const {
+  classGroups, classDrawer, classDrawerName, classStudents, openClass,
+  studentDrawer, studentDrawerName, studentRecords, openStudent
+} = useGroupDrill(store, {
+  collection: 'warnhelp',
+  // 卡片右上角那个红点、以及两个黄/红计数条，原本是在分组循环里边遍历边加的；
+  // 这里挪到分组已经建好之后按记录算，结果一致
+  groupExtra: (records) => {
+    const red = records.filter(r => levelLabel(r) === '红色预警').length
+    return { red, yellow: records.length - red }
+  },
+  filterGroups: (g) => {
+    if (filterClass.value && g.className !== filterClass.value) return false
+    if (filterLevel.value) return g.records.some(r => levelLabel(r) === filterLevel.value)
+    return true
+  },
+  studentExtra: (desc) => ({ lastLevel: levelLabel(desc[0]) })
 })
-
-// 班级抽屉：学生列表
-const classDrawer = ref(false)
-const classDrawerName = ref('')
-const classStudents = computed(() => {
-  if (!classDrawerName.value) return []
-  const map = new Map()
-  store.warnhelp
-    .filter(r => (classOf(r.studentName) || '未分班') === classDrawerName.value)
-    .forEach(r => {
-      if (!map.has(r.studentName)) map.set(r.studentName, { studentName: r.studentName, records: [] })
-      map.get(r.studentName).records.push(r)
-    })
-  return [...map.values()].map(s => {
-    const sorted = [...s.records].sort((a, b) => String(b.date).localeCompare(String(a.date)))
-    return { studentName: s.studentName, count: s.records.length, lastLevel: levelLabel(sorted[0]), lastDate: sorted[0].date }
-  }).sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))
-})
-function openClass(className) {
-  classDrawerName.value = className
-  classDrawer.value = true
-}
-
-// 学生抽屉：预警时间线
-const studentDrawer = ref(false)
-const studentDrawerName = ref('')
-const studentRecords = computed(() =>
-  store.warnhelp
-    .filter(r => r.studentName === studentDrawerName.value)
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-)
-function openStudent(name) {
-  studentDrawerName.value = name
-  studentDrawer.value = true
-}
 </script>
 
 <style scoped>

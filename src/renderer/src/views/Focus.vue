@@ -4,7 +4,7 @@
       <h2 class="page-title">重点学生</h2>
       <div class="header-actions">
   <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
   </el-select>
         <el-select v-model="filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 120px">
           <el-option label="一级 (L1)" value="L1" />
@@ -69,8 +69,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterLevel = ref('')
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -94,7 +92,7 @@ const l3Count = computed(() => store.focus.filter(f => f.level === 'L3').length)
 const filteredRecords = computed(() => {
   let list = [...store.focus]
   if (filterLevel.value) list = list.filter(f => f.level === filterLevel.value)
-if (filterClass.value) list = list.filter(f => classOf(f.studentName) === filterClass.value)
+if (filterClass.value) list = list.filter(f => store.classOf(f.studentName) === filterClass.value)
   return list.sort((a, b) => {
     const order = { L1: 0, L2: 1, L3: 2 }
     return (order[a.level] ?? 3) - (order[b.level] ?? 3)

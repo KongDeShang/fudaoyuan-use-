@@ -7,7 +7,7 @@
           <el-option v-for="h in holidayList" :key="h" :label="h" :value="h" />
         </el-select>
         <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
           <el-option label="离校" value="离校" />
@@ -206,8 +206,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterStatus = ref('')
 const filterHoliday = ref('')
 // 内置假期→放假时间段（起止日期）
@@ -376,7 +374,7 @@ const filteredGroups = computed(() => {
   for (const r of store.leave) {
     if (filterHoliday.value && r.holiday !== filterHoliday.value) continue
     if (filterStatus.value && r.status !== filterStatus.value) continue
-    const cls = classOf(r.studentName)
+    const cls = store.classOf(r.studentName)
     if (filterClass.value && cls !== filterClass.value) continue
     const key = cls || '未分班'
     if (!map.has(key)) map.set(key, { class: key, records: [] })

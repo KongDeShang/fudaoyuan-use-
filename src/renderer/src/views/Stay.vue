@@ -4,7 +4,7 @@
       <h2 class="page-title">校外住宿</h2>
       <div class="header-actions">
         <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
           <el-option label="住宿中" value="住宿中" />
@@ -19,7 +19,7 @@
     <el-card shadow="hover">
       <div v-if="filteredRecords.length" class="stay-list">
         <div v-for="record in filteredRecords" :key="record.id" class="stay-item" @click="openDetail(record)">
-          <AvatarChip :name="record.studentName" :gender="genderOf(record.studentName)" size="small" />
+          <AvatarChip :name="record.studentName" :gender="store.genderOf(record.studentName)" size="small" />
           <div class="stay-item__info">
             <div class="stay-item__address">住址：{{ record.address }}</div>
             <div class="stay-item__range">{{ record.startDate }} ~ {{ record.endDate || '至今' }}</div>
@@ -40,10 +40,10 @@
     <el-drawer v-model="detailOpen" title="校外住宿记录" size="520px">
       <template v-if="detailSegments.length">
         <div class="stay-detail__head">
-          <AvatarChip :name="detailName" :gender="genderOf(detailName)" size="large" :show-info="false" />
+          <AvatarChip :name="detailName" :gender="store.genderOf(detailName)" size="large" :show-info="false" />
           <div class="stay-detail__ident">
             <div class="stay-detail__name">{{ detailName }}</div>
-            <div class="stay-detail__meta">{{ [classOf(detailName), genderOf(detailName)].filter(Boolean).join(' · ') }}</div>
+            <div class="stay-detail__meta">{{ [store.classOf(detailName), store.genderOf(detailName)].filter(Boolean).join(' · ') }}</div>
           </div>
         </div>
         <div class="stay-timeline">
@@ -85,9 +85,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
-function genderOf(name) { return store.studentByName(name)?.gender || '' }
 const filterStatus = ref('')
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -131,7 +128,7 @@ function stayStatusVariant(r) {
 const filteredRecords = computed(() => {
   let list = store.stay.filter(r => r.status !== '已取消')
   if (filterStatus.value) list = list.filter(r => stayStatusLabel(r) === filterStatus.value)
-  if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
+  if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
   return list.sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)))
 })
 

@@ -4,7 +4,7 @@
       <h2 class="page-title">考勤管理</h2>
       <div class="header-actions">
   <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
   </el-select>
         <el-select
           v-model="selectedStudentId"
@@ -242,8 +242,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 
 const ATT_TYPES = ['请假', '缺勤', '迟到']
 
@@ -379,7 +377,7 @@ const classGrid = computed(() => {
   const days = WEEK_DAYS.value
   const daySet = days.map(d => d.date)
   const weekRecs = (store.attendance || []).filter(a => {
-    const ac = a.className || classOf(a.studentName)
+    const ac = a.className || store.classOf(a.studentName)
     if (ac !== cls) return false
     const sd = a.startDate || a.date
     const ed = a.endDate || a.startDate || a.date
@@ -536,7 +534,7 @@ const filteredRecords = computed(() => {
   let list = [...(store.attendance || [])]
   if (selectedStudentId.value) list = list.filter(a => a.studentId === selectedStudentId.value)
   if (filterType.value) list = list.filter(a => recType(a) === filterType.value)
-if (filterClass.value) list = list.filter(a => (a.className || classOf(a.studentName)) === filterClass.value)
+if (filterClass.value) list = list.filter(a => (a.className || store.classOf(a.studentName)) === filterClass.value)
   return list
     .sort((a, b) => String(b.startDate || b.date || '').localeCompare(String(a.startDate || a.date || '')))
     .slice(0, 200)

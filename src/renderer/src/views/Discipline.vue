@@ -4,7 +4,7 @@
       <h2 class="page-title">记过处分</h2>
       <div class="header-actions">
         <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增处分
@@ -41,7 +41,7 @@
           class="disc-student"
           @click="openStudent(s.studentName)"
         >
-          <AvatarChip :name="s.studentName" :gender="genderOf(s.studentName)" size="small" />
+          <AvatarChip :name="s.studentName" :gender="store.genderOf(s.studentName)" size="small" />
           <div class="disc-student__info">
             <div class="disc-student__meta">处分 {{ s.count }} 次 · 最近 {{ s.lastType }} {{ s.lastDate }}</div>
           </div>
@@ -55,7 +55,7 @@
     <el-drawer v-model="studentDrawer" size="520px">
       <template #header>
         <div class="disc-drawer-head">
-          <AvatarChip :name="studentDrawerName" :gender="genderOf(studentDrawerName)" size="small" />
+          <AvatarChip :name="studentDrawerName" :gender="store.genderOf(studentDrawerName)" size="small" />
           <div class="disc-drawer-head__info">
             <div class="disc-drawer-head__meta">共处分 {{ studentRecords.length }} 次</div>
           </div>
@@ -98,9 +98,10 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -109,9 +110,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
-function genderOf(name) { return store.studentByName(name)?.gender || '' }
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
@@ -148,60 +146,16 @@ function reportVariant(s) {
   return 'info'
 }
 
-// 班级卡片
-const classGroups = computed(() => {
-  const map = new Map()
-  store.discipline.forEach(r => {
-    const c = classOf(r.studentName) || '未分班'
-    if (!map.has(c)) map.set(c, { className: c, records: [], students: new Set() })
-    const g = map.get(c)
-    g.records.push(r)
-    if (r.studentName) g.students.add(r.studentName)
-  })
-  return [...map.values()]
-    .map(g => ({
-      ...g,
-      students: [...g.students],
-      lastDate: g.records.map(r => r.date).sort().at(-1) || ''
-    }))
-    .filter(g => !filterClass.value || g.className === filterClass.value)
-    .sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))
+// 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里，
+// 这里只声明这个栏目自己的部分（按班级筛选、学生行上的「最近一次处分类型」）
+const {
+  classGroups, classDrawer, classDrawerName, classStudents, openClass,
+  studentDrawer, studentDrawerName, studentRecords, openStudent
+} = useGroupDrill(store, {
+  collection: 'discipline',
+  filterGroups: (g) => !filterClass.value || g.className === filterClass.value,
+  studentExtra: (desc) => ({ lastType: desc[0].type })
 })
-
-// 班级抽屉：学生列表
-const classDrawer = ref(false)
-const classDrawerName = ref('')
-const classStudents = computed(() => {
-  if (!classDrawerName.value) return []
-  const map = new Map()
-  store.discipline
-    .filter(r => (classOf(r.studentName) || '未分班') === classDrawerName.value)
-    .forEach(r => {
-      if (!map.has(r.studentName)) map.set(r.studentName, { studentName: r.studentName, records: [] })
-      map.get(r.studentName).records.push(r)
-    })
-  return [...map.values()].map(s => {
-    const sorted = [...s.records].sort((a, b) => String(b.date).localeCompare(String(a.date)))
-    return { studentName: s.studentName, count: s.records.length, lastType: sorted[0].type, lastDate: sorted[0].date }
-  }).sort((a, b) => String(b.lastDate).localeCompare(String(a.lastDate)))
-})
-function openClass(className) {
-  classDrawerName.value = className
-  classDrawer.value = true
-}
-
-// 学生抽屉：处分时间线
-const studentDrawer = ref(false)
-const studentDrawerName = ref('')
-const studentRecords = computed(() =>
-  store.discipline
-    .filter(r => r.studentName === studentDrawerName.value)
-    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-)
-function openStudent(name) {
-  studentDrawerName.value = name
-  studentDrawer.value = true
-}
 </script>
 
 <style scoped>

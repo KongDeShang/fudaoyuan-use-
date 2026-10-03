@@ -73,7 +73,7 @@
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
               <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
               </el-table-column>
               <el-table-column label="加权平均分" width="110" sortable prop="avg">
                 <template #default="{ row }"><b>{{ row.avg }}</b></template>
@@ -109,7 +109,7 @@
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
               <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
               </el-table-column>
               <el-table-column prop="cls" label="班级" width="120" />
               <el-table-column label="加权平均分" width="110" sortable prop="avg">
@@ -171,7 +171,7 @@
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
               <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
               </el-table-column>
               <el-table-column label="学期" width="210" prop="term" />
               <el-table-column label="总分" width="100" sortable prop="total">
@@ -202,7 +202,7 @@
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
               <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
               </el-table-column>
               <el-table-column prop="cls" label="班级" width="120" />
               <el-table-column prop="term" label="学期" width="210" />
@@ -260,7 +260,7 @@
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
               <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
               </el-table-column>
               <el-table-column label="绩点" width="120" sortable prop="gpa">
                 <template #default="{ row }"><b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b></template>
@@ -291,7 +291,7 @@
                 <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
               </el-table-column>
               <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="genderOf(row.name)" size="small" /></template>
+                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
               </el-table-column>
               <el-table-column prop="cls" label="班级" width="120" />
               <el-table-column label="绩点" width="120" sortable prop="gpa">
@@ -311,7 +311,7 @@
     <el-drawer v-model="scoreDetailOpen" size="620px">
       <template #header>
         <div class="detail-head">
-          <AvatarChip :name="scoreDetailName" :gender="genderOf(scoreDetailName)" size="small" />
+          <AvatarChip :name="scoreDetailName" :gender="store.genderOf(scoreDetailName)" size="small" />
           <span class="detail-head__title">{{ scoreDetailSubject ? `${scoreDetailSubject} · 历次成绩` : '各科成绩明细' }}</span>
           <span v-if="!scoreDetailSubject && scoreDetailFailCount" class="detail-fail-badge">挂科 {{ scoreDetailFailCount }} 门</span>
           <el-button v-if="scoreDetailSubject" link class="detail-back" @click="scoreDetailSubject = ''">
@@ -369,7 +369,7 @@
     <el-drawer v-model="zongceDetailOpen" size="620px">
       <template #header>
         <div class="detail-head">
-          <AvatarChip :name="zongceDetailName" :gender="genderOf(zongceDetailName)" size="small" />
+          <AvatarChip :name="zongceDetailName" :gender="store.genderOf(zongceDetailName)" size="small" />
           <span class="detail-head__title">综测成绩明细</span>
         </div>
       </template>
@@ -424,8 +424,6 @@ const gpaSemester = ref('')          // 绩点：'' = 全部学期（总绩点�
 const examEditorRef = ref(null)
 
 const majorList = computed(() => [...new Set(store.students.map(s => s.major).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
-function genderOf(name) { return store.studentByName(name)?.gender || '' }
 
 // ===== 学业成绩：学生平均得分率 / 平均分 / 不及格科目数（可限定学期） =====
 const semesterList = computed(() => {
@@ -596,7 +594,7 @@ const academicMajorRows = computed(() => {
   if (!maj) return []
   const names = store.students.filter(s => s.major === maj).map(s => s.name)
   const rows = names.map(name => ({
-    name, cls: classOf(name), pct: academicPct(name, sem), avg: academicAvg(name, sem)
+    name, cls: store.classOf(name), pct: academicPct(name, sem), avg: academicAvg(name, sem)
   })).filter(r => r.avg != null).sort((a, b) => b.avg - a.avg)
   return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })
@@ -648,7 +646,7 @@ const gpaMajorRows = computed(() => {
   const sem = gpaSemester.value
   if (!maj) return []
   const names = store.students.filter(s => s.major === maj).map(s => s.name)
-  const rows = names.map(name => ({ name, cls: classOf(name), gpa: gpaOf(name, sem) })).filter(r => r.gpa != null).sort((a, b) => b.gpa - a.gpa)
+  const rows = names.map(name => ({ name, cls: store.classOf(name), gpa: gpaOf(name, sem) })).filter(r => r.gpa != null).sort((a, b) => b.gpa - a.gpa)
   return rows.map((r, i) => ({ ...r, rank: i + 1 }))
 })
 
@@ -757,7 +755,7 @@ const zongceMajorRows = computed(() => {
   if (!maj) return []
   const names = store.students.filter(s => s.major === maj).map(s => s.name)
   const rows = names.map(name => ({
-    name, cls: classOf(name),
+    name, cls: store.classOf(name),
     total: zongceTotalFor(name, term),
     grade: zongceGradeOf(name, term),
     term: term || '总成绩（全部学期）'

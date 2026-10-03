@@ -45,7 +45,7 @@
             </el-form-item>
             <el-form-item label="管理班级">
               <el-select v-model="settingsForm.classes" multiple filterable allow-create default-first-option placeholder="选择管理班级（可多选）" style="width: 100%">
-                <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+                <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
               </el-select>
             </el-form-item>
             <el-form-item>
@@ -131,9 +131,9 @@
             </el-form-item>
             <el-form-item label="选择班级">
               <el-collapse style="width: 100%" class="grad-collapse">
-                <el-collapse-item :title="`点击展开勾选毕业班级（共 ${classList.length} 个班）`" name="classes">
+                <el-collapse-item :title="`点击展开勾选毕业班级（共 ${store.classList.length} 个班）`" name="classes">
                   <el-checkbox-group v-model="graduateClasses" class="grad-classes">
-                    <el-checkbox v-for="c in classList" :key="c" :label="c" :value="c" />
+                    <el-checkbox v-for="c in store.classList" :key="c" :label="c" :value="c" />
                   </el-checkbox-group>
                 </el-collapse-item>
               </el-collapse>
@@ -351,7 +351,6 @@ function saveSettings() {
 // ===== 毕业归档 =====
 const graduateBatch = ref('')
 const graduateClasses = ref([])
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
 function confirmGraduate() {
   if (!graduateClasses.value.length) {
     ElMessage.warning('请先选择要毕业的班级')

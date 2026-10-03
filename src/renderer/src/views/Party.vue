@@ -4,7 +4,7 @@
       <h2 class="page-title">党团发展</h2>
       <div class="header-actions">
   <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
   </el-select>
         <el-select v-model="filterStage" placeholder="阶段" aria-label="阶段" clearable size="small" style="width: 140px">
           <el-option v-for="s in stages" :key="s" :label="s" :value="s" />
@@ -145,8 +145,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 const filterStage = ref('')
 
 // 党员发展 / 团员发展 两条流程
@@ -175,7 +173,7 @@ const formFields = [
 const filteredRecords = computed(() => {
   let list = latestList.value
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
-  if (filterClass.value) list = list.filter(r => classOf(r.studentName) === filterClass.value)
+  if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
@@ -208,7 +206,7 @@ const leagueScoped = computed(() => {
 const leagueGroups = computed(() => {
   const map = {}
   for (const r of leagueScoped.value) {
-    const c = classOf(r.studentName) || '未分班'
+    const c = store.classOf(r.studentName) || '未分班'
     map[c] = (map[c] || 0) + 1
   }
   return Object.entries(map)
@@ -218,7 +216,7 @@ const leagueGroups = computed(() => {
 const leagueRecords = computed(() => {
   if (!leagueDrillIn.value) return []
   return leagueScoped.value
-    .filter(r => (classOf(r.studentName) || '未分班') === leagueDrillIn.value)
+    .filter(r => (store.classOf(r.studentName) || '未分班') === leagueDrillIn.value)
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 

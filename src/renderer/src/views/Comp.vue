@@ -218,6 +218,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
+import { groupCount } from '../utils/group'
 import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -228,7 +229,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-function classOf(name) { return store.studentByName(name)?.class || '' }
 function compClassOf(compName) {
   const c = store.comp.find(x => x.name === compName)
   return c?.compClass || ''
@@ -372,40 +372,22 @@ const workFormFields = [
 
 const sortedComps = computed(() => {
   let list = [...store.comp]
-  if (filterClass.value) list = list.filter(c => classOf(c.studentName) === filterClass.value)
+  if (filterClass.value) list = list.filter(c => store.classOf(c.studentName) === filterClass.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
 // ===== 获奖按班级分组 =====
-const classGroups = computed(() => {
-  const map = {}
-  for (const r of scopedAwards.value) {
-    const c = classOf(r.studentName) || '未分班'
-    map[c] = (map[c] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const classGroups = computed(() => groupCount(scopedAwards.value, (r) => store.classOf(r.studentName) || '未分班'))
 
 // ===== 获奖按赛事分组 =====
-const compGroups = computed(() => {
-  const map = {}
-  for (const r of scopedAwards.value) {
-    const key = r.compName || '未注明赛事'
-    map[key] = (map[key] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const compGroups = computed(() => groupCount(scopedAwards.value, (r) => r.compName || '未注明赛事'))
 
 const groups = computed(() => viewMode.value === 'class' ? classGroups.value : compGroups.value)
 
 const activeRecords = computed(() => {
   if (!drillIn.value) return []
   let list = scopedAwards.value.filter(r => {
-    const key = viewMode.value === 'class' ? (classOf(r.studentName) || '未分班') : (r.compName || '未注明赛事')
+    const key = viewMode.value === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.compName || '未注明赛事')
     return key === drillIn.value
   })
   if (detailTerm.value) list = list.filter(r => termOf(r) === detailTerm.value)
@@ -434,31 +416,13 @@ const scopedWorks = computed(() => {
   if (worksFilterTerm.value) list = list.filter(r => worksTermOf(r) === worksFilterTerm.value)
   return list
 })
-const worksClassGroups = computed(() => {
-  const map = {}
-  for (const r of scopedWorks.value) {
-    const c = classOf(r.studentName) || '未分班'
-    map[c] = (map[c] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
-const worksTypeGroups = computed(() => {
-  const map = {}
-  for (const r of scopedWorks.value) {
-    const key = r.type || '未分类'
-    map[key] = (map[key] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const worksClassGroups = computed(() => groupCount(scopedWorks.value, (r) => store.classOf(r.studentName) || '未分班'))
+const worksTypeGroups = computed(() => groupCount(scopedWorks.value, (r) => r.type || '未分类'))
 const worksGroups = computed(() => worksViewMode.value === 'class' ? worksClassGroups.value : worksTypeGroups.value)
 const activeWorks = computed(() => {
   if (!worksDrillIn.value) return []
   let list = scopedWorks.value.filter(r => {
-    const key = worksViewMode.value === 'class' ? (classOf(r.studentName) || '未分班') : (r.type || '未分类')
+    const key = worksViewMode.value === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.type || '未分类')
     return key === worksDrillIn.value
   })
   if (worksDetailTerm.value) list = list.filter(r => worksTermOf(r) === worksDetailTerm.value)

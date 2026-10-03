@@ -4,7 +4,7 @@
       <h2 class="page-title">谈心谈话</h2>
       <div class="header-actions">
         <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <SearchBox v-model="searchQuery" placeholder="搜索学生/主题/内容…" style="width: 200px" />
         <el-select v-model="filterWay" placeholder="方式" aria-label="方式" clearable size="small" style="width: 100px">
@@ -168,6 +168,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeTalk } from '../utils/normalize'
 import { uid, today, toDateStr } from '../utils/dates'
+import { useGroupDrill } from '../utils/useGroupDrill'
 import { TALK_WAYS } from '../utils/constants/status'
 import { pinyinMatch } from '../utils/pinyin'
 import SearchBox from '../components/input/SearchBox.vue'
@@ -179,8 +180,6 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 
 const dateRange = ref(null)
 const searchQuery = ref('')
@@ -221,7 +220,7 @@ const filteredTalks = computed(() => {
   if (dateRange.value?.[0] && dateRange.value?.[1]) {
     list = list.filter(t => t.date >= dateRange.value[0] && t.date <= dateRange.value[1])
   }
-  if (filterClass.value) list = list.filter(t => classOf(t.studentName) === filterClass.value)
+  if (filterClass.value) list = list.filter(t => store.classOf(t.studentName) === filterClass.value)
   if (filterWay.value) list = list.filter(t => t.way === filterWay.value)
   if (searchQuery.value) {
     const q = searchQuery.value
@@ -236,61 +235,24 @@ const filteredTalks = computed(() => {
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
-// 班级卡片（基于筛选结果分组）
-const classGroups = computed(() => {
-  const map = new Map()
-  for (const t of filteredTalks.value) {
-    const c = classOf(t.studentName) || '未分班'
-    if (!map.has(c)) map.set(c, { className: c, records: [], students: new Set() })
-    const g = map.get(c)
-    g.records.push(t)
-    if (t.studentName) g.students.add(t.studentName)
-  }
-  return [...map.values()]
-    .map(g => ({
-      ...g,
-      students: [...g.students],
-      lastDate: g.records.map(r => r.date).sort().pop() || ''
-    }))
-    .sort((a, b) => a.className.localeCompare(b.className))
+// 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里。
+// 本页的分组基于**已筛选的结果**（班级 / 方式 / 日期区间 / 搜索词都算），
+// 所以直接把 filteredTalks 当数据源，不再单独传分组级筛选。
+const {
+  classGroups, classDrawer, classDrawerName, classStudents, openClass,
+  // 模板里这份记录一直叫 studentTalks，改名会牵动模板，这里就地换个名字接过来
+  studentDrawer, studentDrawerName, studentRecords: studentTalks, openStudent
+} = useGroupDrill(store, {
+  source: () => filteredTalks.value,
+  groupSort: (a, b) => a.className.localeCompare(b.className),
+  studentExtra: (_desc, name) => {
+    const q = searchQuery.value.trim()
+    return { hit: !!q && (name.includes(q) || pinyinMatch(q, name)) }
+  },
+  studentSort: (a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0) || b.count - a.count,
+  classStudentsSource: 'group',
+  recordsAscending: false
 })
-
-// 班级抽屉：学生列表
-const classDrawer = ref(false)
-const classDrawerName = ref('')
-const classStudents = computed(() => {
-  const g = classGroups.value.find(x => x.className === classDrawerName.value)
-  if (!g) return []
-  const q = searchQuery.value.trim()
-  return g.students
-    .map(name => {
-      const recs = g.records.filter(t => t.studentName === name)
-      return {
-        studentName: name,
-        count: recs.length,
-        lastDate: recs.map(r => r.date).sort().pop() || '',
-        hit: q && (name.includes(q) || pinyinMatch(q, name))
-      }
-    })
-    .sort((a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0) || b.count - a.count)
-})
-function openClass(className) {
-  classDrawerName.value = className
-  classDrawer.value = true
-}
-
-// 学生抽屉：谈话时间线
-const studentDrawer = ref(false)
-const studentDrawerName = ref('')
-const studentTalks = computed(() =>
-  store.talks
-    .filter(t => t.studentName === studentDrawerName.value)
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-)
-function openStudent(name) {
-  studentDrawerName.value = name
-  studentDrawer.value = true
-}
 function tlType(talk) {
   if (isFollowUpOverdue(talk)) return 'danger'
   if (talk.followUp && !talk.followUpDone) return 'warning'

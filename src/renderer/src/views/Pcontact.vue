@@ -8,7 +8,7 @@
           <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
         </el-input>
         <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
+          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增记录
@@ -107,10 +107,11 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -120,8 +121,6 @@ const store = useAppStore()
 
 const filterClass = ref('')
 const searchName = ref('')
-const classList = computed(() => [...new Set(store.students.map(s => s.class).filter(Boolean))].sort())
-function classOf(name) { return store.studentByName(name)?.class || '' }
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const BASE_DEFAULTS = { studentName: '', date: today(), way: '电话', topic: '', content: '', feedback: '', result: '已联系', notes: '' }
@@ -152,64 +151,34 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-// 按班级分组（卡片）
-const classGroups = computed(() => {
-  const map = new Map()
-  for (const r of store.pcontact) {
-    const c = classOf(r.studentName) || '未分班'
-    if (!map.has(c)) map.set(c, { className: c, records: [], students: new Set() })
-    const g = map.get(c)
-    g.records.push(r)
-    if (r.studentName) g.students.add(r.studentName)
-  }
-  return [...map.values()]
-    .map(g => ({
-      ...g,
-      students: [...g.students],
-      lastDate: g.records.map(r => r.date).sort().pop() || ''
-    }))
-    .filter(g => !filterClass.value || g.className === filterClass.value)
-    .filter(g => !searchName.value.trim() || g.records.some(r => r.studentName.includes(searchName.value.trim())))
-    .sort((a, b) => a.className.localeCompare(b.className))
+// 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里
+const {
+  classGroups, classDrawer, classDrawerName, classStudents, openClass,
+  studentDrawer, studentDrawerName, studentRecords, openStudent
+} = useGroupDrill(store, {
+  collection: 'pcontact',
+  filterGroups: (g) => {
+    if (filterClass.value && g.className !== filterClass.value) return false
+    const q = searchName.value.trim()
+    return !q || g.records.some(r => r.studentName.includes(q))
+  },
+  // 本页卡片按班级名升序排（记过处分 / 学业预警是按最近日期倒序）
+  groupSort: (a, b) => a.className.localeCompare(b.className),
+  // 搜索命中的学生排在最前面，其次按记录条数
+  studentExtra: (_desc, name) => {
+    const q = searchName.value.trim()
+    return { hit: !!q && name.includes(q) }
+  },
+  studentSort: (a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0) || b.count - a.count,
+  // 学生名单从**当前筛选后的分组**里取：搜索框一变，抽屉里的名单跟着变
+  classStudentsSource: 'group',
+  // 时间线按日期倒序（处分 / 预警那两页是升序）
+  recordsAscending: false
 })
 
-// 班级抽屉
-const classDrawer = ref(false)
-const classDrawerName = ref('')
-const classStudents = computed(() => {
-  const g = classGroups.value.find(x => x.className === classDrawerName.value)
-  if (!g) return []
-  const q = searchName.value.trim()
-  return g.students
-    .map(name => {
-      const recs = g.records.filter(r => r.studentName === name)
-      return {
-        studentName: name,
-        count: recs.length,
-        lastDate: recs.map(r => r.date).sort().pop() || '',
-        hit: q && name.includes(q)
-      }
-    })
-    .sort((a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0) || b.count - a.count)
-})
-function openClass(className) {
-  classDrawerName.value = className
-  classDrawer.value = true
-}
-
-// 学生抽屉（时间线）
-const studentDrawer = ref(false)
-const studentDrawerName = ref('')
-const studentRecords = computed(() =>
-  store.pcontact
-    .filter(r => r.studentName === studentDrawerName.value)
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-)
-function openStudent(name) {
-  studentDrawerName.value = name
-  studentDrawer.value = true
-}
+// 学生抽屉（时间线）也在上面 useGroupDrill 里，模板没动
 </script>
+
 
 <style scoped>
 .pcontact-view { max-width: 1200px; margin: 0 auto; }

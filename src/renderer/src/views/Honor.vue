@@ -106,6 +106,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
+import { groupCount } from '../utils/group'
 import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions } from '../utils/constants/school'
@@ -121,7 +122,6 @@ const drillIn = ref('')
 const filterTerm = ref('') // 分组页学期筛选
 const detailTerm = ref('') // 组内详情学期筛选
 
-function classOf(name) { return store.studentByName(name)?.class || '' }
 
 // 荣誉奖项展示名：单项奖学金显示子类（如精神文明奖学金），其余用 title 或 type
 function honorName(record) {
@@ -189,35 +189,17 @@ const formFields = [
 ]
 
 // ===== 按班级分组 =====
-const classGroups = computed(() => {
-  const map = {}
-  for (const r of scopedHonor.value) {
-    const c = classOf(r.studentName) || '未分班'
-    map[c] = (map[c] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const classGroups = computed(() => groupCount(scopedHonor.value, (r) => store.classOf(r.studentName) || '未分班'))
 
 // ===== 按荣誉奖项分组（单项奖学金按子类展开） =====
-const typeGroups = computed(() => {
-  const map = {}
-  for (const r of scopedHonor.value) {
-    const key = r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他')
-    map[key] = (map[key] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
+const typeGroups = computed(() => groupCount(scopedHonor.value, (r) => r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他')))
 
 const groups = computed(() => viewMode.value === 'class' ? classGroups.value : typeGroups.value)
 
 const activeRecords = computed(() => {
   if (!drillIn.value) return []
   let list = scopedHonor.value.filter(r => {
-    const key = viewMode.value === 'class' ? (classOf(r.studentName) || '未分班') : (r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他'))
+    const key = viewMode.value === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他'))
     return key === drillIn.value
   })
   if (detailTerm.value) list = list.filter(r => termOf(r) === detailTerm.value)
