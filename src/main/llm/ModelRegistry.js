@@ -16,10 +16,14 @@
  * 原 `standard` 档（Qwen2.5-1.5B）已删除：3B 在内存门槛不变的前提下全面取代它，
  * 多留一档只多一次选错的机会。
  *
- * ⚠️ capabilities 只有 narrate 一项，这是**如实口径**而非遗漏：本地模型在本项目里
- * 只承担"把规则引擎算出的结论改写成通顺中文"这一件事，叙述 prompt 与数字不变量校验
- * 都围绕它构建。徐工原版在 standard 档另声明了 diagnose / summarize，但那是**没有接线**
- * 的预留能力（换到更大档位也不会产生新功能）。宁可在界面少写几项，也不写做不到的事。
+ * ⚠️ capabilities 是**如实口径**而非口号：每声明一项，渲染层就有一条对应的
+ * 接线（有 prompt、有护栏、有回退）——
+ *   · narrate（所有档位）：把规则引擎算出的结论改写成通顺中文。0.5B 只有这一项，
+ *     叙述 prompt 与数字不变量校验都围绕它构建。
+ *   · plan（3B/7B 档位）：把意图表覆盖不到的问题翻成**行动计划**（查询链 / 写操作），
+ *     由算法层校验、执行、对账；模型只"想"，不碰数据不产生数字（见
+ *     utils/ai/planning.js）。0.5B 上下文只有 1024，承担不了结构化规划，故不声明。
+ *     界面会把"这一档能做规划"如实展示出来。
  *
  * 铁律：注册表只做元数据和选档，不加载模型。
  */
@@ -49,8 +53,8 @@ const TIERS = [
     file: 'Qwen2.5-3B-Instruct-Q4_K_M.gguf',
     sizeBytes: 1929903264,
     minMemoryGB: 8,
-    capabilities: ['narrate'],
-    description: '叙述润色加强：叙述更长、上下文窗口更大，长表格更少说错',
+    capabilities: ['narrate', 'plan'],
+    description: '叙述润色加强 + 规划能力：能自行把问题拆成查询计划或写操作，数字仍由本机算出',
     contextSize: 2048,
     temperature: 0.3,
     maxTokens: 384
@@ -62,8 +66,8 @@ const TIERS = [
     file: 'Qwen2.5-7B-Instruct-Q4_K_M.gguf',
     sizeBytes: 4683074240,
     minMemoryGB: 16,
-    capabilities: ['narrate'],
-    description: '叙述润色最高档：适合机器内存充裕、追求措辞准确的使用者',
+    capabilities: ['narrate', 'plan'],
+    description: '叙述润色最高档 + 规划能力最强：长查询链、复杂写操作也能规划，数字仍由本机算出',
     contextSize: 4096,
     temperature: 0.3,
     maxTokens: 512

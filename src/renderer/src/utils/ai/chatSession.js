@@ -28,6 +28,7 @@ import { useAppStore } from '../../stores/appStore'
 import { llmAvailable, llmStatus, llmListModels, llmGenerate } from '../llmClient'
 import { answerQuestion, assembleAnswer } from './answer'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
+import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
 import { typewriterHTML } from '../typewriter'
 import {
   toStoredMessages, loadMessages, loadSessions, upsertStoredSession,
@@ -469,6 +470,78 @@ export async function tryModelQuery(question, history = []) {
   return assembleAnswer('modelQuery', '本地模型查询', q)
 }
 
+/** 兜底规划命中时挂在气泡下面的那行说明 */
+const MODEL_PLAN_NOTE = '模型生成了行动计划，查询数字与写入校验仍由本机完成'
+
+/**
+ * 当前挡位是否带 `plan` 能力（plus 3B / strong 7B）。
+ * 从 listModels 的 capabilities 如实读取 —— 挡位表怎么声明，这里就怎么用；
+ * 0.5B（light）只有 narrate，不会走到规划层。
+ */
+async function currentTierHasPlan() {
+  try {
+    const st = await llmStatus()
+    if (!st || !st.currentTierId) return false
+    const list = await llmListModels()
+    if (!list || !list.ok || !Array.isArray(list.models)) return false
+    const tier = list.models.find(m => m.id === st.currentTierId)
+    return !!(tier && Array.isArray(tier.capabilities) && tier.capabilities.includes('plan'))
+  } catch (_) {
+    return false
+  }
+}
+
+/**
+ * 规划层兜底：让模型把问题翻成**行动计划**（查询链 / 写操作），再本机逐条执行。
+ *
+ * 调用时机与 tryModelQuery 相同（规则层落回 help 之后），但**先于** tryModelQuery：
+ * 挡位带 plan 能力时，模型可以一次给出"查什么 + 顺手做什么"，比单条查询更贴近
+ * 真实办公；执行链的每一环都有算法层护栏：
+ *   parsePlan → reconcileEntities（实体对账，学生名以档案为准）
+ *   → validatePlan（查询走 validateQuery、写工具必须已登记）
+ *   → executePlan（查询 runModelQuery+自检；写 proposeWrite 入确认队列）
+ *
+ * 任一环节不过就返回 null —— 调用方接着走 tryModelQuery / 内置 help，不硬答。
+ *
+ * @returns {Promise<{answer:Object|null, writeItem:Object|null, lines:string[]}|null>}
+ */
+export async function tryModelPlan(question, history = [], opts = {}) {
+  const store = useAppStore()
+  if (!llmAvailable() || noModel.value) return null
+  await refreshStatus()
+  if (llmState.value !== 'ready' && llmState.value !== 'generating') return null
+  if (!(await currentTierHasPlan())) return null
+
+  let raw
+  try {
+    const r = await llmGenerate(buildPlanPrompt(question, history))
+    if (!r || !r.ok || !r.text) return null
+    raw = r.text
+  } catch (_) {
+    return null
+  }
+
+  const parsed = parsePlan(raw)
+  if (!parsed.ok) return null
+  const rec = reconcileEntities(parsed.plan, store)
+  if (!rec.ok) return null
+  const valid = validatePlan(rec.plan, store)
+  if (!valid.ok) return null
+  const exec = executePlan(rec.plan, store, { msgId: opts.msgId })
+  if (!exec.ok) return null
+
+  let answer = null
+  if (exec.lines && exec.lines.length) {
+    answer = assembleAnswer('modelPlan', '本地模型规划', {
+      lines: exec.lines,
+      refs: exec.refs || [],
+      containsNames: exec.containsNames,
+      narratable: exec.narratable
+    })
+  }
+  return { answer, writeItem: exec.writeItem || null, lines: exec.lines || [] }
+}
+
 /**
  * 用户点了确认卡上的「确认写入」。
  * 走 writeConfirm.confirmWrite（内部重新校验 → applyWrite → 日志），
@@ -616,21 +689,50 @@ export async function sendMessage(text, opts = {}) {
   // 写提案被确认/取消时回调界面：更新消息上的 status 徽标
   // （writeProposal 状态由 writeConfirm 队列驱动，这里只负责把消息状态同步回来）
 
-  // ②b 意图表覆盖不到（落回 help）才请本地模型写一条查询。
+  // ②b 意图表覆盖不到（落回 help）才请本地模型帮忙。
   //    这一步在答案成型**之前**，因为它产出的是答案本身 —— 数字由 modelQuery
-  //    在本机算，模型只决定"查什么"，不产生任何数字。
+  //    在本机算，模型只决定"查什么/做什么"，不产生任何数字。
+  //    规划层（plan）优先于单条查询：带 plan 能力的挡位可以一次给出"查+写"计划，
+  //    执行链全程有算法层护栏（实体对账 / schema 校验 / 确认卡）。
   let viaModel = false
-  if (answer.id === 'help') {
+  let planUsed = false
+  if (answer.id === 'help' && !msgWrite) {
     // 多轮上下文只给到**这一层**（见 tryModelQuery 的说明）。取最近三条用户提问，
     // 不含刚 push 进去的这一条，也不含任何回答正文 —— 只送用户自己打的字。
     const history = messages.value
       .filter(m => m.role === 'user')
       .slice(-4, -1)
       .map(m => m.content)
-    const qa = await tryModelQuery(q, history)
-    if (qa) {
-      answer = qa
+
+    const planned = await tryModelPlan(q, history, { msgId: msgCounter + 1 })
+    if (planned && (planned.answer || planned.writeItem)) {
+      if (planned.writeItem && !planned.answer) {
+        // 只有写操作：组装写提案消息（确认卡由界面按 writeProposal 渲染）
+        const item = planned.writeItem
+        const diffText = item.diff.map(d => `${d.label}：${d.old ? `${d.old} → ` : ''}${d.new}`).join('；')
+        answer = {
+          id: 'writeProposal',
+          text: `我可以帮你${item.title}：${diffText}。\n确认后才会真正写入，不点「确认」不会改任何数据。`,
+          refs: [],
+          cards: [],
+          ids: [],
+          shapeMode: null,
+          suggest: []
+        }
+        msgWrite = item
+      } else if (planned.answer) {
+        // 查询部分（可能还带写提案，确认卡照常挂）
+        answer = planned.answer
+        msgWrite = planned.writeItem
+      }
       viaModel = true
+      planUsed = true
+    } else {
+      const qa = await tryModelQuery(q, history)
+      if (qa) {
+        answer = qa
+        viaModel = true
+      }
     }
   }
 
@@ -667,7 +769,7 @@ export async function sendMessage(text, opts = {}) {
     /** 泛问还是跑题 —— 兜底块那句引导语按它换（见 answer.js 的 looksVagueQuestion）。 */
     clarify: !!answer.clarify,
     // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
-    note: viaModel ? MODEL_QUERY_NOTE : '',
+    note: viaModel ? (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE) : '',
     // AI 写提案卡（msgWrite 存在才挂）：确认/取消按钮由界面按它渲染。
     // 状态（pending/done/cancelled/...）由 writeConfirm 队列驱动，落盘时净化。
     writeProposal: msgWrite

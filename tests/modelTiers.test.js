@@ -58,8 +58,16 @@ describe('档位表（ModelRegistry.TIERS）', () => {
     })
   })
 
-  it('capabilities 只写已接线的 narrate —— 不写做不到的事', () => {
-    for (const t of TIERS) expect(t.capabilities).toEqual(['narrate'])
+  it('capabilities 只写已接线的能力：light 只有 narrate，plus/strong 另带 plan', () => {
+    const light = TIERS.find(t => t.id === 'light')
+    expect(light.capabilities).toEqual(['narrate'])
+    // plan 能力已由 utils/ai/planning.js 接线（提示词/解析/对账/校验/执行/确认卡），
+    // 3B/7B 上下文足够承载结构化规划，故如实声明；0.5B 只有 1024 上下文，不声明。
+    for (const t of TIERS) {
+      if (t.id === 'light') continue
+      expect(t.capabilities).toContain('narrate')
+      expect(t.capabilities).toContain('plan')
+    }
   })
 
   it('每个档位都有定位文件所必需的字段', () => {
