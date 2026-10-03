@@ -1,0 +1,234 @@
+/**
+ * 教育工作台 - 写操作执行链（纯函数核心，全部可单测）
+ *
+ * 承接 writeTools 的提案，完成「校验 → 变更表 → 落库 → 日志」四步。
+ * 这条链是 AI 写操作的**唯一执行出口**：确认卡点了确认之后，数据
+ * 只能从这里进 store，不在这里另开旁路。
+ *
+ * ── 为什么是纯函数 ────────────────────────────────────────────
+ * validateWrite / diffRecord 不碰 window、不碰 store 的响应式细节，
+ * 给一组数据就能断言 —— 和 narrateValidators 一样，是整套「可审计 AI」
+ * 里最容易测、最该测密的部分。applyWrite 只做两件确定的事：
+ * push 记录 / Object.assign 字段，然后 markDirty。
+ *
+ * ── 与 useCrud 的关系 ─────────────────────────────────────────
+ * 页面手动增改走 useCrud（带弹窗表单）。AI 写操作**不走 useCrud**：
+ * 它的数据来自自然语言提取，没有表单可弹，也没有「编辑中」状态 ——
+ * 走的是「确认卡 → applyWrite」这条更短的链路。落库方式完全一致
+ * （store[collection] + markDirty），所以三层持久化与全端同步
+ * 一份都不用重写。
+ */
+
+import { uid, today } from '../dates'
+import { normalizeTalk } from '../normalize/talk'
+import { normalizeTask } from '../normalize/task'
+import { WRITE_TOOLS, WRITE_FIELD_WHITELIST, collectionWritable } from './writeTools'
+
+/* ────────────────────────── ① 校验 ────────────────────────── */
+
+/**
+ * 校验一份写入提案。
+ * @param {Object} store appStore
+ * @param {Object} plan  { tool, params } —— writeTools.detectWriteIntent 的产物
+ * @returns {{ ok: true } | { ok: false, reason: string, field?: string }}
+ */
+export function validateWrite(store, plan) {
+  if (!plan || !plan.tool) return { ok: false, reason: '没有指定写操作' }
+  const tool = WRITE_TOOLS[plan.tool]
+  if (!tool) return { ok: false, reason: `不认识的写操作「${plan.tool}」` }
+  if (!collectionWritable(tool.collection)) {
+    return { ok: false, reason: `「${tool.title}」要写入的集合没有登记，已拒绝` }
+  }
+  const params = plan.params || {}
+
+  // ① 必填
+  for (const key of tool.required || []) {
+    const v = params[key]
+    if (v === undefined || v === null || String(v).trim() === '') {
+      return { ok: false, reason: `还差「${fieldLabelOf(tool, key)}」，请补全后再说`, field: key }
+    }
+  }
+
+  // ② 关联学生必须存在（写了 studentName 的工具，名字必须能在档案里找到）
+  if (tool.collection === 'talks' || tool.collection === 'attendance' || tool.collection === 'students') {
+    const name = params.studentName
+    if (name && !store.students.some(s => String(s.name) === name)) {
+      return { ok: false, reason: `学生「${name}」不在档案里，无法关联记录`, field: 'studentName' }
+    }
+  }
+
+  // ③ 字段白名单 + 值域（select 只认选项，date 只认格式）
+  const whitelist = WRITE_FIELD_WHITELIST[plan.tool] || new Set()
+  for (const [key, value] of Object.entries(params)) {
+    if (key === 'studentName' || key === 'field' || key === 'fieldLabel' || key === 'value' || key === 'dorm') continue
+    if (!whitelist.has(key)) {
+      return { ok: false, reason: `「${key}」不在「${tool.title}」的允许字段里，已拒绝`, field: key }
+    }
+    const fd = tool.fields.find(f => f.key === key)
+    if (!fd) continue
+    // 空字符串 = 没提取到，不算非法（build 有默认值兜底）；只拦**非空但不在选项里**的
+    if (fd.type === 'select' && fd.options && value !== '' && value != null && !fd.options.includes(value)) {
+      return { ok: false, reason: `「${fd.label}」只能填 ${fd.options.join('/')}，不能是「${value}」`, field: key }
+    }
+    if (fd.type === 'date' && value && !/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+      return { ok: false, reason: `「${fd.label}」需要 YYYY-MM-DD 格式，现在是「${value}」`, field: key }
+    }
+  }
+
+  // ④ updateStudentField 专用：field 必须在学生可写白名单里
+  if (plan.tool === 'updateStudentField') {
+    // dorm 模式（宿舍拆楼号/房号）不需要 field/value，两个都空时校验 dorm
+    if (!params.dorm && (!params.field || params.value === undefined)) {
+      return { ok: false, reason: '还差「要改的字段和新值」，请补全后再说' }
+    }
+    if (params.dorm) {
+      if (!params.dorm.dormBuilding && !params.dorm.dormRoom) {
+        return { ok: false, reason: '还差「新宿舍」，请补全后再说' }
+      }
+      const target = store.students.find(s => String(s.name) === params.studentName)
+      if (!target) return { ok: false, reason: `学生「${params.studentName}」不在档案里`, field: 'studentName' }
+      return { ok: true }
+    }
+    const fieldKey = params.field
+    const ok = WRITE_FIELD_WHITELIST.updateStudentField.has(fieldKey)
+    if (!ok) {
+      return { ok: false, reason: `学生档案暂不支持由 AI 修改「${fieldKey}」这个字段`, field: 'field' }
+    }
+    const target = store.students.find(s => String(s.name) === params.studentName)
+    if (!target) return { ok: false, reason: `学生「${params.studentName}」不在档案里`, field: 'studentName' }
+  }
+
+  return { ok: true }
+}
+
+function fieldLabelOf(tool, key) {
+  const fd = tool.fields.find(f => f.key === key)
+  return fd ? fd.label : key
+}
+
+/* ────────────────────────── ② 变更表 ────────────────────────── */
+
+/**
+ * 算「这次写入会改什么」—— 确认卡上给用户看的原值→新值。
+ * @param {Object} store
+ * @param {Object} plan
+ * @returns {Array<{ field: string, label: string, old: string, new: string }>}
+ */
+export function diffRecord(store, plan) {
+  const tool = WRITE_TOOLS[plan.tool]
+  if (!tool) return []
+  const params = plan.params || {}
+
+  // 新增类：没有旧值，给出「将新增」的字段预览
+  if (tool.collection !== 'students') {
+    const out = []
+    for (const key of Object.keys(params)) {
+      if (key === 'studentName' || key === 'field' || key === 'fieldLabel' || key === 'dorm') continue
+      const v = params[key]
+      if (v === undefined || v === null || String(v).trim() === '') continue
+      const fd = tool.fields.find(f => f.key === key)
+      out.push({ field: key, label: fd ? fd.label : key, old: '', new: String(v) })
+    }
+    // 学生名永远是第一条
+    if (params.studentName) {
+      out.unshift({ field: 'studentName', label: '学生', old: '', new: params.studentName })
+    }
+    return out
+  }
+
+  // 修改类：学生档案，逐个字段比对旧值
+  const target = store.students.find(s => String(s.name) === params.studentName)
+  if (!target) return []
+  const out = []
+  if (params.dorm) {
+    for (const k of ['dormBuilding', 'dormRoom']) {
+      const nv = params.dorm[k]
+      if (nv) {
+        const label = k === 'dormBuilding' ? '宿舍楼' : '宿舍房号'
+        out.push({ field: k, label, old: String(target[k] || ''), new: nv })
+      }
+    }
+  } else if (params.field) {
+    const fd = tool.fields.find(f => f.key === params.field)
+    out.push({
+      field: params.field,
+      label: fd ? fd.label : params.fieldLabel || params.field,
+      old: String(target[params.field] || ''),
+      new: String(params.value)
+    })
+  }
+  return out
+}
+
+/* ────────────────────────── ③ 落库 ────────────────────────── */
+
+/**
+ * 执行写入。确认后调用；返回 undo 信息供回滚。
+ * @returns {{ ok: true, recordId: string, undo: Object, summary: string } | { ok: false, reason: string }}
+ */
+export function applyWrite(store, plan) {
+  const tool = WRITE_TOOLS[plan.tool]
+  if (!tool) return { ok: false, reason: `不认识的写操作「${plan.tool}」` }
+  const params = plan.params || {}
+
+  try {
+    if (tool.collection === 'students') {
+      const target = store.students.find(s => String(s.name) === params.studentName)
+      if (!target) return { ok: false, reason: `学生「${params.studentName}」不在档案里` }
+      const patch = tool.build(store, params)
+      const undo = { collection: 'students', recordId: target.id, patch: {} }
+      for (const [k, v] of Object.entries(patch)) {
+        undo.patch[k] = target[k]
+        target[k] = v
+      }
+      target.updatedAt = today()
+      store.markDirty('students')
+      return { ok: true, recordId: target.id, undo, summary: tool.summary(params) }
+    }
+
+    // 挂到学生名下的工具（谈话/考勤）：学生必须存在，否则拒绝
+    if (tool.collection === 'talks' || tool.collection === 'attendance') {
+      if (!store.students.some(s => String(s.name) === params.studentName)) {
+        return { ok: false, reason: `学生「${params.studentName}」不在档案里` }
+      }
+    }
+
+    const draft = tool.build(store, params)
+    let record
+    if (tool.collection === 'talks') {
+      record = normalizeTalk({ ...draft, studentName: params.studentName, studentId: (store.students.find(s => String(s.name) === params.studentName) || {}).id || '' })
+    } else if (tool.collection === 'tasks') {
+      record = normalizeTask({ ...draft, id: uid('task') })
+    } else {
+      record = { id: uid('rec'), createdAt: today(), ...draft, studentName: params.studentName, studentId: (store.students.find(s => String(s.name) === params.studentName) || {}).id || '' }
+    }
+    store[tool.collection].push(record)
+    store.markDirty(tool.collection)
+    return {
+      ok: true,
+      recordId: record.id,
+      undo: { collection: tool.collection, recordId: record.id, patch: null },
+      summary: tool.summary(params)
+    }
+  } catch (err) {
+    return { ok: false, reason: (err && err.message) || String(err) }
+  }
+}
+
+/* ────────────────────────── ④ 操作日志 ────────────────────────── */
+
+/**
+ * 记一条 AI 写操作日志（供 Logs 页展示与回滚定位）。
+ * 走 store.addLog —— 与系统其它操作日志同一条链，三层持久化直接生效。
+ */
+export function recordAiWriteLog(store, entry) {
+  store.addLog({
+    origin: 'ai-write',
+    title: entry.title,
+    detail: entry.summary,
+    studentName: entry.studentName || '',
+    undo: entry.undo || null,
+    // 提案 id（w1/w2…）——「撤销这条」按它精确回滚，而不是全局"最近 N 条"
+    proposalId: entry.proposalId || null
+  })
+}

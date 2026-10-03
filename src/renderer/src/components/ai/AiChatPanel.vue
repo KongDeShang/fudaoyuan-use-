@@ -110,6 +110,43 @@
             </router-link>
           </div>
 
+          <!-- AI 写提案确认卡（writeConfirm 链路）：
+               模型/规则层**只提议、不落库** —— 用户点了「确认写入」才真的写。
+               卡片上把"这次要写什么"列成 原值→新值，让用户在不离开聊天的前提下
+               看清改动再决定。状态徽标随队列驱动（done/cancelled/invalid）。
+               提案只在当下可确认；会话重启后读回来的历史提案一律只读展示。 -->
+          <div v-if="msg.writeProposal" class="write-card" :class="`write-card--${writeCardStatus(msg)}`">
+            <div class="write-card__head">
+              <el-icon><EditPen /></el-icon>
+              <span>{{ msg.writeProposal.title }}</span>
+              <span class="write-card__badge">{{ writeStatusText(writeCardStatus(msg)) }}</span>
+            </div>
+            <div class="write-card__rows">
+              <div v-for="(d, di) in msg.writeProposal.diff" :key="di" class="write-card__row">
+                <span class="write-card__field">{{ d.label }}</span>
+                <span class="write-card__old">{{ d.old }}</span>
+                <span class="write-card__arrow">→</span>
+                <span class="write-card__new">{{ d.new }}</span>
+              </div>
+            </div>
+            <div v-if="msg.writeProposal.status === 'pending'" class="write-card__actions">
+              <el-button
+                type="primary"
+                size="small"
+                :disabled="busy || !writePending(msg.writeProposal.id)"
+                @click="confirmProposal(msg)"
+              >确认写入</el-button>
+              <el-button
+                size="small"
+                :disabled="busy || !writePending(msg.writeProposal.id)"
+                @click="cancelProposal(msg)"
+              >取消</el-button>
+            </div>
+            <div v-else-if="msg.writeProposal.status === 'done'" class="write-card__actions">
+              <el-button size="small" @click="rollbackProposal(msg)">撤销这条</el-button>
+            </div>
+          </div>
+
           <!-- 兜底回答原来是一段死路：甩一大段"我能答什么"的清单就没了。
                这里把入口直接给成可点的按钮 —— 用户不必照着清单再打一遍字。
                按钮来自**出这份答案的那一次**（answer.suggest，随页面变，已落盘）：
@@ -220,8 +257,10 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   messages, inputText, busy, noModel, activeTruncated,
-  sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession
+  sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession,
+  confirmWriteProposal, cancelWriteProposal, writePending, persistConversation
 } from '../../utils/ai/chatSession'
+import { rollbackWriteByProposal } from '../../utils/ai/writeConfirm'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
 import { shapeLenses } from '../../utils/ai/answerShape'
 
@@ -323,6 +362,43 @@ function handleKeydown(e) {
     e.preventDefault()
     send()
   }
+}
+
+/* ── 写提案确认卡 ────────────────────────────────────────────
+ * 确认/取消走 chatSession 的联动（内部调用 writeConfirm 队列 + 落盘），
+ * 这里只做按钮绑定与状态文案 —— 不在这层直接碰队列，避免两处界面
+ * （AI 页 + 全局抽屉）各写一份"确认逻辑"然后分叉。 */
+const WRITE_STATUS_TEXT = {
+  pending: '待确认',
+  done: '已写入',
+  cancelled: '已取消',
+  invalid: '未写入',
+  failed: '写入失败',
+  expired: '已失效'
+}
+function writeStatusText(status) {
+  return WRITE_STATUS_TEXT[status] || '待确认'
+}
+// 徽标与队列联动：卡片还在但队列里已无该提案（如刷新/热更新），显示「已失效」
+function writeCardStatus(msg) {
+  const p = msg.writeProposal
+  if (p.status === 'pending' && !writePending(p.id)) return 'expired'
+  return p.status
+}
+function confirmProposal(msg) {
+  return confirmWriteProposal(msg)
+}
+function cancelProposal(msg) {
+  return cancelWriteProposal(msg)
+}
+// 撤销这条写入：精确回滚到提案对应的日志，然后把卡片状态改为「已撤销」
+async function rollbackProposal(msg) {
+  const res = rollbackWriteByProposal(msg.writeProposal.id)
+  if (res.ok && msg.writeProposal) {
+    msg.writeProposal.status = 'cancelled'
+    persistConversation()
+  }
+  return res
 }
 
 // 会话是单例，滚动容器是本面板的 —— 别的地方往会话里写了消息，这里也要跟上。
@@ -494,6 +570,43 @@ watch(() => messages.value.length, scrollToBottom)
   text-decoration: none; transition: background 0.15s var(--ease);
 }
 .ans-refs__link:hover { background: var(--accent-line); }
+
+/* AI 写提案确认卡：确认/取消只在这张卡上发生，样式突出"这一步还没落库"。
+   底色用 accent-soft 而不是 card-2 —— 它是会话里唯一"等你点头"的东西，
+   和普通气泡、兜底块要一眼分得开。状态变绿/变灰后整卡弱化，只剩记录作用。 */
+.write-card {
+  margin-top: 8px; padding: 10px 12px; border-radius: var(--r-sm);
+  background: var(--accent-soft); border: 1px solid var(--accent-line);
+  transition: opacity 0.2s var(--ease);
+}
+.write-card--done,
+.write-card--cancelled,
+.write-card--invalid,
+.write-card--failed,
+.write-card--expired {
+  background: var(--card-2, #fafafa); border-color: var(--line, #eee); opacity: 0.85;
+}
+.write-card__head {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; color: var(--text-1); margin-bottom: 6px;
+}
+.write-card__head .el-icon { color: var(--accent); }
+.write-card__badge {
+  margin-left: auto; padding: 1px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; color: var(--accent);
+  background: var(--accent-line);
+}
+.write-card--done .write-card__badge { color: var(--ok-ink, #389e0d); background: var(--ok-soft, #f6ffed); }
+.write-card--cancelled .write-card__badge,
+.write-card--expired .write-card__badge { color: var(--text-mute); background: var(--line, #eee); }
+.write-card__rows { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.write-card__row { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.5; }
+.write-card__field { flex: 0 0 72px; color: var(--text-3); }
+.write-card__old { color: var(--text-mute); text-decoration: line-through; word-break: break-all; }
+.write-card__old:empty { display: none; }
+.write-card__arrow { color: var(--text-mute); }
+.write-card__new { color: var(--text-1); font-weight: 600; word-break: break-all; }
+.write-card__actions { display: flex; gap: 8px; }
 
 /* 兜底回答里的"点这些直接问" */
 .ans-suggest { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2, #fafafa); }

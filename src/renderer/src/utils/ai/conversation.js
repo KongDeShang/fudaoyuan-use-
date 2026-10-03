@@ -47,11 +47,45 @@ const STORED_FIELDS = [
   // 「换个视角」的按钮由此而来（3c-3）：答了哪几个栏目、当前是哪一种视角。
   // 也必须存 —— 读回来时若这两项没了，老气泡会拿"今天的能力表"重新给一排按钮，
   // 而它当时答的栏目和视角都已经不在消息里了（表现是"当前视角"那个按钮又冒出来）。
-  'ids', 'shapeMode'
+  'ids', 'shapeMode',
+  // AI 写操作的提案卡（writeTools/writeOps/writeConfirm 一条链）。必须存：
+  // 确认/取消发生在**当时**，但气泡要一直留在会话里说清"那天 AI 帮你写了什么"。
+  // 存的是净化后的展示形状（title/summary/diff/status），不存 plan 与原文。
+  'writeProposal'
 ]
 
 /** 允许的视角取值。白名单而不是"任意字符串"：界面拿它和 shapeLenses 的 mode 比对 */
 const SHAPE_MODES = ['rank', 'group', 'trend', 'compare']
+
+/** 写提案允许的状态。磁盘上可能是旧版本写的 —— 认不出的状态一律标 expired */
+const WRITE_STATUSES = ['pending', 'done', 'cancelled', 'invalid', 'failed', 'expired']
+
+/**
+ * 写提案卡是**磁盘上的数据**，界面要按它画确认卡 —— 形状不对的一律净化：
+ * 只留 { id, title, summary, status, diff } 五个字段，diff 只留
+ * { field, label, old, new }。**不落 plan**：plan 是当时的提取参数，
+ * 会话恢复后已不可再执行（写操作只在当下可确认），落盘它只会
+ * 让磁盘上多一份旧参数。
+ */
+function sanitizeWriteProposal(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const status = WRITE_STATUSES.includes(raw.status) ? raw.status : 'expired'
+  return {
+    id: typeof raw.id === 'string' ? raw.id : '',
+    title: typeof raw.title === 'string' ? raw.title : '',
+    summary: typeof raw.summary === 'string' ? raw.summary : '',
+    status,
+    diff: (Array.isArray(raw.diff) ? raw.diff : [])
+      .filter(d => d && d && typeof d === 'object' && typeof d.label === 'string')
+      .map(d => ({
+        field: typeof d.field === 'string' ? d.field : '',
+        label: d.label,
+        old: typeof d.old === 'string' ? d.old : '',
+        new: typeof d.new === 'string' ? d.new : ''
+      }))
+      .slice(0, 20)
+  }
+}
 
 /**
  * 卡片是**磁盘上的数据**（可能是旧版本写的，也可能被人手工改过），
@@ -124,7 +158,8 @@ export function toStoredMessages(messages) {
       ids: (Array.isArray(out.ids) ? out.ids : []).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(out.shapeMode) ? out.shapeMode : null,
       isHelp: !!out.isHelp,
-      question: out.question || ''
+      question: out.question || '',
+      writeProposal: sanitizeWriteProposal(out.writeProposal)
     }
   })
   // 截断保留最近的：JSON 往返一次，确保交出去的是纯数据（没有 reactive 引用）
@@ -154,6 +189,7 @@ export function loadMessages(saved) {
       cards: sanitizeCards(m.cards),
       ids: (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(m.shapeMode) ? m.shapeMode : null,
+      writeProposal: sanitizeWriteProposal(m.writeProposal),
       streaming: false
     }))
     .slice(-MAX_MESSAGES)

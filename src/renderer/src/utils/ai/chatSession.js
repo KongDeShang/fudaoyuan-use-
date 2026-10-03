@@ -35,6 +35,8 @@ import {
 } from './conversation'
 import { today, uid } from '../dates'
 import { normalizeTask } from '../normalize'
+import { detectWriteIntent } from './writeTools'
+import { proposeWrite, confirmWrite, cancelWrite, isPending } from './writeConfirm'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -433,6 +435,42 @@ export async function tryModelQuery(question, history = []) {
 }
 
 /**
+ * 用户点了确认卡上的「确认写入」。
+ * 走 writeConfirm.confirmWrite（内部重新校验 → applyWrite → 日志），
+ * 成功后把消息上的 writeProposal.status 同步成 done，并落盘 ——
+ * 这样会话读回后历史气泡仍显示"已写入"。
+ */
+export async function confirmWriteProposal(msg) {
+  const prop = msg && msg.writeProposal
+  if (!prop || prop.status !== 'pending') return
+  const r = await confirmWrite(prop.id)
+  if (r.ok) {
+    prop.status = 'done'
+  } else {
+    prop.status = 'invalid'
+  }
+  persistConversation()
+  return r
+}
+
+/**
+ * 用户点了确认卡上的「取消」：不入队、不落库，仅标记 cancelled。
+ */
+export function cancelWriteProposal(msg) {
+  const prop = msg && msg.writeProposal
+  if (!prop || prop.status !== 'pending') return
+  const r = cancelWrite(prop.id)
+  if (r.ok) prop.status = 'cancelled'
+  persistConversation()
+  return r
+}
+
+/** 该提案是否仍在等待确认（确认/取消按钮据此可点） */
+export function writePending(id) {
+  return isPending(id)
+}
+
+/**
  * 问一句。
  *
  * @param {string} text 用户原话
@@ -459,27 +497,69 @@ export async function sendMessage(text, opts = {}) {
   opts.scrollToBottom?.()
   busy.value = true
 
-  // ① 规则层：永远先算出来，是这一层的底线答案。**不能**把用户原话直接丢给模型当 prompt ——
-  //    模型只做"把已核实的结论改写成通顺中文"，不做问答。
+  // ① 写意图**先于**规则层：用户是**想让我办事**（记谈话/建待办/记考勤/改档案），
+  //    不是查数。规则层只认查询，会把「记一下：李伟谈了30分钟」误判成查学生档案 ——
+  //    所以写意图要在规则层前面拦截；提不出合法提案（没学生/缺内容）再退回规则层。
+  //    规则层提取参数、校验、入确认队列，等用户点头才落库（见 writeConfirm）。
   let answer
-  try {
-    answer = answerQuestion(opts.ask || q, store, { suggest: opts.suggest, shape: opts.shape })
-  } catch (err) {
-    // 出错也是"内置这一层"在说话，所以照样落在气泡里，不新造一种形态
-    messages.value.push({
-      id: ++msgCounter,
-      role: 'assistant',
-      authority: `抱歉，统计出错了：${err.message}`,
-      time: getTimeStr(),
-      note: ''
-    })
-    busy.value = false
-    persistConversation()
-    opts.scrollToBottom?.()
-    return
+  /** 写提案项（检测到写意图时由 proposeWrite 返回；否则 null） */
+  let msgWrite = null
+  const write = detectWriteIntent(opts.ask || q, store)
+  if (write) {
+    const item = proposeWrite(write, { msgId: msgCounter + 1 })
+    if (item && !item.error) {
+      // 组装写提案消息：authority 描述要做什么，确认卡由界面按 writeProposal 渲染
+      const diffText = item.diff.map(d => `${d.label}：${d.old ? `${d.old} → ` : ''}${d.new}`).join('；')
+      answer = {
+        id: 'writeProposal',
+        text: `我可以帮你${item.title}：${diffText}。\n确认后才会真正写入，不点「确认」不会改任何数据。`,
+        refs: [],
+        cards: [],
+        ids: [],
+        shapeMode: null,
+        suggest: []
+      }
+      msgWrite = item
+    } else {
+      // 提取出了写意图但参数不全/非法：把原因如实告诉用户，不硬猜
+      answer = {
+        id: 'help',
+        text: `${item.error}。`,
+        refs: [],
+        cards: [],
+        ids: [],
+        shapeMode: null,
+        suggest: opts.suggest || [],
+        clarify: false
+      }
+    }
   }
 
-  // ② 意图表覆盖不到（落回 help）才请本地模型写一条查询。
+  // ② 规则层：永远先算出来，是这一层的底线答案。**不能**把用户原话直接丢给模型当 prompt ——
+  //    模型只做"把已核实的结论改写成通顺中文"，不做问答。
+  if (!answer) {
+    try {
+      answer = answerQuestion(opts.ask || q, store, { suggest: opts.suggest, shape: opts.shape })
+    } catch (err) {
+      // 出错也是"内置这一层"在说话，所以照样落在气泡里，不新造一种形态
+      messages.value.push({
+        id: ++msgCounter,
+        role: 'assistant',
+        authority: `抱歉，统计出错了：${err.message}`,
+        time: getTimeStr(),
+        note: ''
+      })
+      busy.value = false
+      persistConversation()
+      opts.scrollToBottom?.()
+      return
+    }
+  }
+
+  // 写提案被确认/取消时回调界面：更新消息上的 status 徽标
+  // （writeProposal 状态由 writeConfirm 队列驱动，这里只负责把消息状态同步回来）
+
+  // ②b 意图表覆盖不到（落回 help）才请本地模型写一条查询。
   //    这一步在答案成型**之前**，因为它产出的是答案本身 —— 数字由 modelQuery
   //    在本机算，模型只决定"查什么"，不产生任何数字。
   let viaModel = false
@@ -530,7 +610,18 @@ export async function sendMessage(text, opts = {}) {
     /** 泛问还是跑题 —— 兜底块那句引导语按它换（见 answer.js 的 looksVagueQuestion）。 */
     clarify: !!answer.clarify,
     // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
-    note: viaModel ? MODEL_QUERY_NOTE : ''
+    note: viaModel ? MODEL_QUERY_NOTE : '',
+    // AI 写提案卡（msgWrite 存在才挂）：确认/取消按钮由界面按它渲染。
+    // 状态（pending/done/cancelled/...）由 writeConfirm 队列驱动，落盘时净化。
+    writeProposal: msgWrite
+      ? {
+          id: msgWrite.id,
+          title: msgWrite.title,
+          summary: msgWrite.summary || answer.text,
+          status: 'pending',
+          diff: (msgWrite.diff || []).map(d => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
+        }
+      : null
   })
   messages.value.push(msg)
 
