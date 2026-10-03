@@ -235,6 +235,14 @@ function accessorOf(key, spec, lookup) {
  * 推出来的规则迟早会在某个域上悄悄错位。写清楚多花十行，猜错一次要查半天。
  */
 export const SHAPE_SPECS = {
+  // ── 学生档案筛选：分组视角（按班级/性别），不做排名（每人就一条，排不出名）──
+  students: {
+    shapes: ['group'],
+    nameField: 'name', studentRank: false, rowUnit: '人',
+    groupKeys: ['class', 'gender'], defaultGroupKey: 'class',
+    metrics: { count: countMetric('在册人数', '人') },
+    defaultMetric: 'count'
+  },
   // ── 成绩：四种形态齐全，度量也最全（平均分 / 得分率 / 不及格数）──
   scores: {
     shapes: ['rank', 'group', 'trend', 'compare'],

@@ -348,6 +348,199 @@ export function extractGender(question) {
   return null
 }
 
+/* ─────────────────────── 学生档案属性筛选（籍贯/民族/政治面貌/宿舍/关注/贫困/职务） ─────────────────────── */
+
+/** 常见民族词（覆盖示例数据之外的说法；数据里的民族值也会并入词表） */
+const NATION_WORDS = ['汉族','壮族','回族','满族','维吾尔族','苗族','彝族','土家族','藏族','蒙古族','侗族','布依族','瑶族','白族','朝鲜族','哈尼族','哈萨克族','黎族','傣族','畲族','傈僳族','东乡族','仡佬族','拉祜族','佤族','水族','纳西族','羌族','土族','锡伯族','景颇族','柯尔克孜族','达斡尔族','撒拉族']
+
+/** 政治面貌固定词。注意「入党积极分子/发展对象」刻意不进这张表 —— 那是党团发展阶段，归 party 域 */
+const POLITIC_WORDS = ['中共预备党员','预备党员','中共党员','共青团员','群众','党员','团员']
+
+/** 班委职务固定词 */
+const ROLE_WORDS = ['班长','团支书','副班长','副团支书','学习委员','生活委员','心理委员','组织委员','宣传委员','体育委员','文艺委员','宿舍长','班委','班干部']
+
+/**
+ * 从学生档案里收集可筛的属性词（数据驱动：词表跟着数据走，新录入一个民族/籍贯
+ * 就自动能筛，不需要改代码）。只收短词（≥2 字），避免「汉族」拆成「汉」这种单字误伤。
+ *
+ * @returns {{places:Set<string>, nations:Set<string>, politics:Set<string>, dorms:Set<string>}}
+ */
+function collectStudentAttrVocab(students = []) {
+  const places = new Set()
+  const nations = new Set()
+  const politics = new Set()
+  const dorms = new Set()
+  for (const s of students) {
+    if (!s) continue
+    const hp = String(s.hometown || s.nativePlace || '')
+    if (hp && hp.length >= 2) {
+      places.add(hp)
+      // 「云南·昆明」拆成「云南」「昆明」两个地名词，都算可筛
+      for (const part of hp.split(/[·、,，\s]+/)) {
+        if (!part || part.length < 2) continue
+        places.add(part)
+        // 真实数据里省/市带后缀（云南省·曲靖市），口语会问「云南籍」「曲靖的」——
+        // 去掉 省/市/自治区 后缀再存一份，让「云南籍的女生」能命中「云南省」
+        const bare = part.replace(/(?:省|市|壮族自治区|回族自治区|维吾尔自治区|自治区)$/, '')
+        if (bare !== part && bare.length >= 2) places.add(bare)
+      }
+    }
+    const na = String(s.nation || '')
+    if (na && na.length >= 2) nations.add(na)
+    const po = String(s.politicalStatus || '')
+    if (po && po.length >= 2) politics.add(po)
+    const db = String(s.dormBuilding || '')
+    if (db && db.length >= 2) dorms.add(db)
+  }
+  return { places, nations, politics, dorms }
+}
+
+/** 问句里命中的**最长**词（词表里多个词都可能出现时取最长的那个，更具体） */
+function longestHit(question, words) {
+  let best = ''
+  for (const w of words) {
+    if (w.length > best.length && question.includes(w)) best = w
+  }
+  return best || null
+}
+
+/**
+ * 从问句里抽**学生档案属性**筛选条件（籍贯 / 民族 / 政治面貌 / 宿舍 / 关注等级 / 贫困等级 / 班委职务）。
+ *
+ * 与班级/性别/时间同一套约定：**只认真正有把握的说法**，抽不出来就返回 null；
+ * 抽出来的每一项都能回显（describeFilters 里能看到"按哪个词理解"）。
+ *
+ * @param {string} question
+ * @param {Array} [students] 在册学生（用于收集可筛的属性词表）
+ * @returns {{nativePlace?:string, nation?:string, political?:string, dorm?:string,
+ *            focusLevel?:{value?:string, any?:boolean},
+ *            poverty?:{value?:string, any?:boolean}, role?:string, raw:string[]}|null}
+ */
+export function extractStudentFilters(question, students = []) {
+  const q = String(question || '')
+  if (!q) return null
+  const vocab = collectStudentAttrVocab(students)
+  const raw = []
+  const out = {}
+
+  // ── 籍贯：数据里的地名（如「云南」「昆明」「云南·昆明」）──
+  const place = longestHit(q, [...vocab.places])
+  if (place) { out.nativePlace = place; raw.push(place) }
+
+  // ── 民族：数据值 + 常见民族词 ──
+  const nation = longestHit(q, [...vocab.nations, ...NATION_WORDS])
+  if (nation) { out.nation = nation; raw.push(nation) }
+
+  // ── 政治面貌：数据值 + 固定词 ──
+  const politic = longestHit(q, [...vocab.politics, ...POLITIC_WORDS])
+  if (politic) { out.political = politic; raw.push(politic) }
+
+  // ── 宿舍：楼栋（2号楼/2栋）或明确说「住 301」的房间号 ──
+  let dorm = null
+  const bld = q.match(/(\d+)\s*[号楼栋]|(?:第)([\d一二三四五六七八九十]+)\s*号楼/)
+  if (bld) {
+    const n = bld[1] || bld[2]
+    dorm = `${n}号楼`
+  } else {
+    const rm = q.match(/(?:住|在)\s*(?:宿舍)?\s*([0-9]{3})/)
+    if (rm) dorm = rm[1]
+  }
+  if (dorm) { out.dorm = dorm; raw.push(dorm) }
+
+  // ── 关注等级：L1/L2/L3 或「一级/二级/三级关注」；只说「重点/重点关注」= 任一非 L0 ──
+  const lv = q.match(/(?:^|[^a-zA-Z])(L[1-3])(?:$|[^a-zA-Z0-9])/)
+  if (lv) {
+    out.focusLevel = { value: lv[1].toUpperCase() }
+    raw.push(lv[1])
+  } else {
+    const cn = q.match(/([一二三])级(?:关注|预警|重点|帮扶)/)
+    if (cn) {
+      out.focusLevel = { value: 'L' + ('一二三'.indexOf(cn[1]) + 1) }
+      raw.push(`${cn[1]}级`)
+    }
+  }
+
+  // ── 贫困等级：A/B/C 类或文字等级；只说「贫困/困难」= 有贫困认定记录即可 ──
+  const pv = q.match(/([ABC])类?(?:助学金|贫困|困难|认定)/)
+  if (pv) {
+    out.poverty = { value: pv[1] }
+    raw.push(`${pv[1]}类`)
+  } else {
+    // 「困难生/贫困生」口语词刻意不在这里 —— 那是 finance 域（家庭困难学生列表）的活
+    const pw = longestHit(q, ['特别困难', '一般困难', '重点保障', '低保', '建档立卡'])
+    if (pw) { out.poverty = { value: pw }; raw.push(pw) }
+  }
+
+  // ── 班委职务 ──
+  const role = longestHit(q, ROLE_WORDS)
+  if (role) { out.role = role; raw.push(role) }
+
+  if (!Object.keys(out).length) return null
+  return { ...out, raw }
+}
+
+/** 有没有抽出任何学生属性条件 */
+export function hasAnyStudentFilter(f) {
+  const stu = f && f.student
+  if (!stu) return false
+  return ['nativePlace', 'nation', 'political', 'dorm', 'focusLevel', 'poverty', 'role']
+    .some(k => stu[k] !== undefined && stu[k] !== null)
+}
+
+/**
+ * 一条学生档案是否满足筛选条件（含学生属性 / 班级 / 性别）。
+ *
+ * 关注等级、贫困等级、班委职务都**不在学生档案本身上**，要拿 `studentName` 去
+ * focus / finance / org 集合里查 —— 查不到记录一律不匹配（筛选是缩小范围的动作，
+ * 把"没登记过的人"放进来等于把范围放大回全量）。
+ *
+ * @param {Object} s 学生档案记录
+ * @param {Object} filters extractQueryFilters 的产物
+ * @param {Object} [store] 含 focus/finance/org 集合，用于按姓名查等级/职务
+ */
+export function studentMatches(s, filters, store = {}) {
+  if (!s) return false
+  const f = filters || {}
+  if (f.class && String(s.class || '') !== String(f.class)) return false
+  if (f.gender && String(s.gender || '') !== String(f.gender)) return false
+  const stu = f.student
+  if (!stu) return true
+
+  if (stu.nativePlace) {
+    const hp = String(s.hometown || s.nativePlace || '')
+    if (!hp.includes(stu.nativePlace)) return false
+  }
+  if (stu.nation) {
+    const na = String(s.nation || '')
+    if (!na.includes(stu.nation)) return false
+  }
+  if (stu.political) {
+    const po = String(s.politicalStatus || '')
+    if (!po.includes(stu.political)) return false
+  }
+  if (stu.dorm) {
+    const db = String(s.dormBuilding || '') + String(s.dormRoom || '')
+    if (!db.includes(stu.dorm)) return false
+  }
+  if (stu.focusLevel) {
+    const rec = (store.focus || []).find(r => r && r.studentName === s.name && r.level)
+    if (!rec) return false
+    if (stu.focusLevel.value && !String(rec.level).toUpperCase().includes(stu.focusLevel.value)) return false
+  }
+  if (stu.poverty) {
+    const rec = (store.finance || []).find(r => r && r.studentName === s.name && (r.level || r.status))
+    if (!rec) return false
+    if (stu.poverty.value && !String(rec.level || rec.status || '').includes(stu.poverty.value)) return false
+  }
+  if (stu.role) {
+    const rec = (store.org || []).find(r => r && r.studentName === s.name && r.role)
+    if (!rec) return false
+    if (!String(rec.role).includes(stu.role)) return false
+  }
+  return true
+}
+
+
 /**
  * 汇总：一次把三类筛选都抽出来。
  *
@@ -360,22 +553,25 @@ export function extractQueryFilters(question, ctx = {}) {
   const range = parseTimeRange(question, ctx.now)
   const cls = extractClassFilter(question, ctx.students || [])
   const gender = extractGender(question)
+  const student = extractStudentFilters(question, ctx.students || [])
   const out = {
     range,
     class: cls && cls.value ? cls.value : null,
     gender: gender ? gender.value : null,
+    student,
     ambiguousClass: cls && cls.ambiguous ? { raw: cls.raw, options: cls.ambiguous } : null,
     raw: []
   }
   if (range) out.raw.push(range.raw)
   if (cls) out.raw.push(cls.raw)
   if (gender) out.raw.push(gender.raw)
+  if (student) out.raw.push(...student.raw)
   return out
 }
 
 /** 有没有抽出任何可用条件（只有明确条件才算，含糊的班级不算） */
 export function hasAnyFilter(f) {
-  return !!(f && (f.range || f.class || f.gender))
+  return !!(f && (f.range || f.class || f.gender || hasAnyStudentFilter(f)))
 }
 
 /**
@@ -389,6 +585,16 @@ export function describeFilters(f) {
   const parts = []
   if (f.class) parts.push(`班级 ${f.class}`)
   if (f.gender) parts.push(`性别 ${f.gender}`)
+  const stu = f.student
+  if (stu) {
+    if (stu.nativePlace) parts.push(`籍贯 ${stu.nativePlace}`)
+    if (stu.nation) parts.push(`民族 ${stu.nation}`)
+    if (stu.political) parts.push(`政治面貌 ${stu.political}`)
+    if (stu.dorm) parts.push(`宿舍 ${stu.dorm}`)
+    if (stu.focusLevel) parts.push(stu.focusLevel.value ? `关注等级 ${stu.focusLevel.value}` : '重点关注')
+    if (stu.poverty) parts.push(stu.poverty.value ? `贫困等级 ${stu.poverty.value}` : '贫困认定')
+    if (stu.role) parts.push(`职务 ${stu.role}`)
+  }
   if (f.range) parts.push(f.range.label)
   return parts.join(' · ')
 }

@@ -51,7 +51,8 @@ import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
 import {
   extractQueryFilters, hasAnyFilter, describeFilters,
-  studentLookup, applyRowFilters, rowMatches, classTokens, inRange
+  studentLookup, applyRowFilters, rowMatches, classTokens, inRange,
+  extractGender, extractStudentFilters, studentMatches
 } from './queryFilters'
 import { parseShape } from './queryShape'
 // 输出形态（排名/分组/趋势/对比）的能力表与渲染全在 answerShape.js ——
@@ -195,7 +196,11 @@ export const FILTER_SPECS = {
   brief: { dims: ['range'] },
   // 告警由规则引擎现算，按班级筛要改规则层的取数，不在本次范围
   alerts: { dims: [] },
-  overview: { dims: [] }
+  overview: { dims: [] },
+  // 学生档案筛选：班级/性别 + 学生属性（籍贯/民族/政治面貌/宿舍/关注/贫困/职务）。
+  // 注意这里用 `student` 维度而不是把每个属性拆成一行 —— 学生属性成组出现，
+  // 一条就是一组（见 queryFilters.extractStudentFilters）
+  students: { dims: ['class', 'gender', 'student'], nameField: 'name', rowUnit: '人' }
 }
 
 /** 该域实际能用上哪些条件 —— 能力表裁完的结果；一个都用不上时返回 null */
@@ -208,6 +213,7 @@ function activeFiltersFor(domainKey, opts) {
   if (f.class && dims.includes('class')) out.class = f.class
   if (f.gender && dims.includes('gender')) out.gender = f.gender
   if (f.range && dims.includes('range')) out.range = f.range
+  if (f.student && dims.includes('student')) out.student = f.student
   return Object.keys(out).length ? out : null
 }
 
@@ -767,6 +773,68 @@ function buildOverview(store) {
 }
 
 /**
+ * 问句是不是"按学生档案属性筛学生"的问法（学生档案筛选意图的 match）。
+ *
+ * 需要同时满足：
+ *   1. 问句里抽得出**学生属性**（籍贯/民族/政治面貌/宿舍/关注/贫困/职务）或**性别**；
+ *   2. 问句自带"学生"语境 —— 点名了学生/名单/男生/女生/班里，或「X籍/X族/宿舍楼/
+ *      班委/关注/贫困」这类属性后缀，或抽出了明确的班级（「计算机1班的党员」）。
+ *
+ * 第二条是把学生筛选和**别的域**分开的闸门：「有多少党员」要答的是党团记录数
+ * （party 域），「班里有几个党员」要答的才是学生档案的政治面貌（这里）。
+ */
+function isStudentFilterQuery(question, students = []) {
+  const q = String(question || '')
+  if (!q) return false
+  const attr = extractStudentFilters(q, students)
+  const gender = extractGender(q)
+  if (attr || gender) {
+    // 属性筛选：还要带"学生"语境 —— 「有多少党员」要答党团记录（party 域），
+    // 「班里有几个团员」要答的才是学生档案政治面貌。语境词刻意**不收**「多少/几个」：
+    // 计数问法在没有学生点名时（「有多少党员」）落别的域更合适。
+    const hasCtx = /学生|名单|在册|学籍|花名册|男生|女生|籍|族|楼|栋|宿舍|班委|干部|关注|贫困|困难|助学金|职务|谁|哪些|班里|班中|中|里/.test(q)
+    const hasCls = classTokens(q, students).length > 0
+    return hasCtx || hasCls
+  }
+  // 没有属性词：只有**纯粹名单式**问法才接（「学生有哪些/花名册」）。
+  // 「在册学生有多少人」这种计数问法归 overview；夹带业务词的名单问法
+  // （「重点学生名单」「哪些学生要盯一下」）归 focus 等对应域 —— eval 钉着契约。
+  if (!/学生名单|学生有哪些|哪些学生|学生有谁|学生是谁|花名册|名单里有|名单中/.test(q)) return false
+  return !/重点关注|重点|困难|贫困|预警|盯|资助|助学金|奖学金|成绩|谈话|心理|党员|团员|处分|请假|考勤/.test(q)
+}
+
+/**
+ * 学生档案筛选：按籍贯/民族/政治面貌/宿舍/关注等级/贫困等级/班委职务/班级/性别
+ * 筛出学生名单与人数。
+ *
+ * 与其他意图的分工：`buildOverview` 答"在册 N 人、X 个班"的**概况**；这里答的是
+ * **带着属性的筛选**（「云南籍的女生有几个」）。姓名个人查询在 answerQuestion 里
+ * 优先级更高，先于意图匹配，互不干扰。
+ */
+function buildStudents(store, opts) {
+  const refs = [{ label: '学生档案', route: '/students' }]
+  const students = store.students || []
+  if (!students.length) {
+    return { lines: ['还没有学生档案数据，请先到「学生档案」录入或导入'], refs, isEmpty: true, narratable: false }
+  }
+  const f = opts.filters || {}
+  const matched = students.filter(s => studentMatches(s, f, store))
+  if (!matched.length) {
+    return noMatchDraft('学生', opts, refs)
+  }
+  // 名单 ≤10 个全列，更多只列前 10 再收尾
+  const shown = matched.slice(0, 10).map(s => s && s.name).filter(Boolean).join('、')
+  const more = matched.length > 10 ? `，另有 ${matched.length - 10} 人` : ''
+  const cond = describeFilters(f) || '在册'
+  const lines = [
+    `符合「${cond}」的学生有 ${matched.length} 名`,
+    `${shown}${more}`
+  ]
+  const draft = { lines, refs, narratable: true, containsNames: true }
+  return withShape('students', matched, opts, draft)
+}
+
+/**
  * 通用计数意图：某个域有多少条记录、涉及多少名学生。
  *
  * 这是"覆盖更多域"的诚实做法 —— 那些域**没有被登记过口径**（schema.js 里
@@ -1184,6 +1252,10 @@ function buildHelp(suggest, clarify) {
  *     逾期了」会同时命中 overview，白搭一段班级概况。宽泛词要收窄，不是靠压制。
  */
 const INTENTS = [
+  // 学生档案筛选：match 是函数（要同时看"有没有属性词"和"有没有学生语境"），
+  // 排在记录域意图之前 —— 属性词（党员/贫困/团支书）也会命中别的域，学生语境
+  // 在时按学生档案答，否则才轮到那些域
+  { id: 'students', title: '学生档案筛选', match: (q, students) => isStudentFilterQuery(q, students), build: buildStudents },
   { id: 'scores', title: '成绩分布', match: termsToRegex(DOMAINS.scores.words), build: buildScores },
   { id: 'psych', title: '心理摸排', match: termsToRegex(DOMAINS.psych.words), build: buildPsych },
   { id: 'attendance', title: '考勤情况', match: termsToRegex(DOMAINS.attendance.words), build: buildAttendance },
@@ -1206,7 +1278,17 @@ const INTENTS = [
   { id: 'discipline', title: '记过处分', match: termsToRegex(DOMAINS.discipline.words), build: makeCountBuilder('discipline') },
   { id: 'honor', title: '评优榜样', match: termsToRegex(DOMAINS.honor.words), build: makeCountBuilder('honor') },
   { id: 'finance', title: '家庭困难', match: termsToRegex(DOMAINS.finance.words), build: makeCountBuilder('finance') },
-  { id: 'party', title: '党团发展', match: termsToRegex(DOMAINS.party.words), build: makeCountBuilder('party') },
+  { id: 'party', title: '党团发展', match: (q, students) => {
+    if (!termsToRegex(DOMAINS.party.words).test(q)) return false
+    // 「班里有几个团员/党员」由学生档案政治面貌筛选答（students 意图更具体），
+    // party 只接不带学生语境的说法（「有多少党员」「入党积极分子有几人」）
+    const stu = extractStudentFilters(q, students)
+    if (stu && (stu.political || stu.role)) {
+      const hasCls = classTokens(q, students).length > 0
+      if (hasCls || /班里|班中|学生|名单/.test(q)) return false
+    }
+    return true
+  }, build: makeCountBuilder('party') },
   { id: 'org', title: '班团组织', match: termsToRegex(DOMAINS.org.words), build: makeCountBuilder('org') },
   { id: 'safety', title: '安全事件', match: termsToRegex(DOMAINS.safety.words), build: makeCountBuilder('safety') },
   { id: 'comp', title: '科创竞赛', match: termsToRegex(DOMAINS.comp.words), build: makeCountBuilder('comp') },
@@ -1345,8 +1427,11 @@ export function answerQuestion(question, store, options = {}) {
   const policy = buildPolicyAnswer(q, s)
   if (policy) return assembleAnswer(policy.id, policy.title, policy.draft)
 
-  const specific = INTENTS.filter(i => i.match.test(q) && !i.broad)
-  const broad = INTENTS.filter(i => i.match.test(q) && i.broad)
+  const testMatch = (i, qq) => typeof i.match === 'function'
+    ? i.match(qq, s.students || [])
+    : i.match.test(qq)
+  const specific = INTENTS.filter(i => testMatch(i, q) && !i.broad)
+  const broad = INTENTS.filter(i => testMatch(i, q) && i.broad)
   const hits = specific.length ? specific : broad
 
   if (!hits.length) {
