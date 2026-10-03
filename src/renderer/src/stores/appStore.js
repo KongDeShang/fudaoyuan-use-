@@ -739,12 +739,19 @@ function saveToStorage(parts) {
     }
 
     // 主库正常、只有降级副本写不进去：不算失败，但用户有权知道那份备份停了
+    //
+    // 这里**不能**写 `store.storageDegraded.value`。本函数在 setup 闭包**外面**，
+    // 只能通过 store 实例访问；而 Pinia 的 store 是 reactive 对象，读出来的 ref
+    // 已经解包成字符串了 —— 对一个字符串赋 `.value` 会抛
+    // `TypeError: Cannot create property 'value' on string ''`。
+    // 后果是**每一次保存都在最后一步抛异常**：数据其实已经写进 IndexedDB 了，
+    // 界面却挂出"数据未能保存"，而带 strict 的导入还会报"导入失败"。
     if (lsError) {
-      store.storageDegraded.value = lsError.name === 'QuotaExceededError'
+      store.storageDegraded = lsError.name === 'QuotaExceededError'
         ? '降级副本空间不足，已停用'
         : lsError.message
     } else {
-      store.storageDegraded.value = ''
+      store.storageDegraded = ''
     }
   }
 

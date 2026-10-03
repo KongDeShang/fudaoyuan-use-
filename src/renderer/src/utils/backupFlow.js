@@ -8,7 +8,10 @@
  */
 
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
-import { buildBackupPayload, applyBackup, analyzeBackup, labelOf } from './backup'
+import {
+  buildBackupPayload, applyBackup, analyzeBackup, labelOf,
+  withBackupFailure, withoutBackupFailure
+} from './backup'
 import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
 import { isElectron, exportBackupNative, importBackupNative, autoExportBackupNative } from './ebridge'
 import { toDateStr } from './dates'
@@ -154,18 +157,30 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
     filename = `教育工作台-加密备份-${date}.json`
   }
 
+  // IPC 抛异常时**不要**让它冒出去：这个函数的返回值以前没人接，
+  // 异常会变成一次未处理的 Promise 拒绝 —— 桌面上点「导出全部数据」，
+  // 保存对话框不弹、也没有任何提示，看着像按钮坏了。
+  // 这里退到浏览器下载那条路：用户至少能拿到文件，并且知道发生了什么。
+  let ipcError = ''
   if (isElectron()) {
-    const result = await exportBackupNative(outgoing, { filename })
-    if (result?.canceled) return
-    if (result?.ok) {
-      ElMessage.success(`备份已保存到：${result.path}`)
-      recordExport(store, { encrypted })
-      return
+    try {
+      const result = await exportBackupNative(outgoing, { filename })
+      if (result?.canceled) return
+      if (result?.ok) {
+        ElMessage.success(`备份已保存到：${result.path}`)
+        recordExport(store, { encrypted })
+        return
+      }
+    } catch (e) {
+      ipcError = readableIpcError(e)
     }
   }
 
   download(filename, JSON.stringify(outgoing, null, 2))
-  ElMessage.success(encrypted ? '加密备份已导出' : '备份已导出')
+  ElMessage.success(
+    (encrypted ? '加密备份已导出' : '备份已导出') +
+    (ipcError ? `（原生保存对话框不可用：${ipcError}，已改为浏览器下载）` : '')
+  )
   recordExport(store, { encrypted })
 }
 
@@ -295,21 +310,54 @@ export async function importBackupFlow(store) {
 /**
  * 自动备份（静默）：供启动时调用。
  * 不弹对话框、不要求口令；成功后在 settings 里记 lastBackupAt，首页「备份状态」随之更新。
- * @returns {{ ok: boolean, path?: string }}
+ *
+ * 目录取自 settings.backupDir（F1，空 = userData/backups）。
+ * 失败时把**原因**写进 settings（F5）并返回给调用方 —— 以前这里只回一个
+ * `{ ok: false }`，调用方的 catch 又是空的，于是"自动备份早就停了"没有任何痕迹。
+ *
+ * @returns {{ ok: boolean, path?: string, dir?: string, error?: string }}
  */
 export async function autoBackupFlow(store) {
   const payload = buildBackupPayload(store)
+  const dir = store.settings?.backupDir || ''
   if (isElectron()) {
-    const result = await autoExportBackupNative(payload)
+    let result
+    try {
+      result = await autoExportBackupNative(payload, { dir })
+    } catch (e) {
+      // IPC 本身失败（通道没注册、参数克隆不了、主进程抛异常）在这里**就地收口**。
+      // 不收的话它会穿过本函数冒到调用方，而 App.vue 那边只有一句 console.warn ——
+      // 那正是"自动备份从第一天起就没成功过、界面上零痕迹"的成因（A9）。
+      const error = readableIpcError(e)
+      store.settings = withBackupFailure(store.settings, error)
+      store.markDirty('settings')
+      return { ok: false, error, dir }
+    }
     if (result?.ok) {
       recordExport(store, { encrypted: false })
-      return { ok: true, path: result.path }
+      store.settings = withoutBackupFailure(store.settings)
+      store.markDirty('settings')
+      return { ok: true, path: result.path, dir: result.dir }
     }
-    return { ok: false }
+    // 用户主动关掉对话框之类不算失败，不该在设置页留一条红字。
+    if (result?.canceled) return { ok: false, canceled: true }
+    const error = result?.error || '未知原因'
+    store.settings = withBackupFailure(store.settings, error)
+    store.markDirty('settings')
+    return { ok: false, error, dir: result?.dir || dir }
   }
   // 浏览器降级：直接触发下载
   const date = toDateStr()
   download(`教育工作台-自动备份-${date}.json`, JSON.stringify(payload, null, 2))
   recordExport(store, { encrypted: false })
-  return { ok: true, path: '下载目录' }
+  store.settings = withoutBackupFailure(store.settings)
+  store.markDirty('settings')
+  return { ok: true, path: '下载目录', dir: '浏览器下载目录' }
+}
+
+/** IPC 抛出来的原始英文（"An object could not be cloned."）对用户没有意义，翻译一下 */
+function readableIpcError(e) {
+  const msg = String((e && e.message) || e || '')
+  if (/could not be cloned/i.test(msg)) return '数据无法传给后台进程（内部错误）'
+  return msg || '未知原因'
 }

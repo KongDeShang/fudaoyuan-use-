@@ -9,6 +9,7 @@
  * 全部是 computed，store 变了自己会重算，不需要调用方 watch。
  */
 import { computed, ref } from 'vue'
+import { backupStateOf } from '../utils/backup'
 import { scanAlerts, getRuleCount } from '../utils/alertRules'
 import { PRIO_MAP } from '../utils/constants/status'
 import { toDateStr, toMonthStr, shiftMonth, relativeTime } from '../utils/dates'
@@ -196,8 +197,12 @@ export function useDashboard(store) {
   // 前者全项目没有一处写过、后者同样，于是「备份状态」永远显示写死的「手动」、
   // 「最近导入」永远是 0。现在改读 backupFlow 里真实记录的时间戳。
   const backupStatus = computed(() => {
-    const at = store.settings?.lastBackupAt
-    return at ? relativeTime(at) : '从未'
+    // 判定统一走 backupStateOf（首页卡片与设置页状态行必须是同一个结论，
+    // 否则会出现"首页说失败、设置页说正常"这种自相矛盾的界面）。
+    // 失败时间晚于最后一次成功 = 手上这份备份不是最新的，卡片就不能只说"3天前"。
+    const s = backupStateOf(store.settings)
+    if (s.failing) return '失败'
+    return s.everSucceeded ? relativeTime(s.lastBackupAt) : '从未'
   })
 
   const recentImportCount = computed(() => {

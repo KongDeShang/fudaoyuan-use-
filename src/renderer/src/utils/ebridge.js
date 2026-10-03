@@ -74,11 +74,23 @@ export async function importBackupNative() {
 }
 
 /**
- * 自动备份（静默）：写入 userData/backups/，无对话框
+ * 自动备份（静默）：写入备份目录，无对话框。
+ *
+ * options.dir 是用户在设置页选的目录；空 = 默认 userData/backups。
+ * 返回的 { ok:false, error } 必须一路传上去（F5）—— 以前这里吞掉失败，
+ * 于是"自动备份早就停了"这件事在界面上没有任何痕迹。
  */
-export async function autoExportBackupNative(payload) {
+export async function autoExportBackupNative(payload, options) {
   if (!window.electronAPI?.backup?.autoExport) return { ok: false, canceled: true, error: '非 Electron 环境' }
-  return await window.electronAPI.backup.autoExport(payload)
+  return await window.electronAPI.backup.autoExport(payload, options)
+}
+
+/**
+ * 选一个备份目录（原生目录选择框）。主进程选完会当场试写一次再确认可用。
+ */
+export async function chooseBackupDirNative() {
+  if (!window.electronAPI?.backup?.chooseDir) return { ok: false, canceled: true, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.chooseDir()
 }
 
 // ===== 文档资料库 =====

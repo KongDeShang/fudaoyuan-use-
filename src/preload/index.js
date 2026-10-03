@@ -32,7 +32,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   backup: {
     export: (payload, options) => ipcRenderer.invoke('backup:export', payload, options),
     import: () => ipcRenderer.invoke('backup:import'),
-    autoExport: (payload) => ipcRenderer.invoke('backup:autoExport', payload)
+    // options.dir 是用户设的备份目录（空 = 默认 userData/backups）
+    autoExport: (payload, options) => ipcRenderer.invoke('backup:autoExport', payload, options),
+    chooseDir: () => ipcRenderer.invoke('backup:chooseDir')
   },
 
   // 文档资料库

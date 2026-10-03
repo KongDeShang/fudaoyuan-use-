@@ -64,8 +64,77 @@ export const BACKUP_COLLECTIONS = [
 /** 对象型字段 */
 export const BACKUP_OBJECTS = ['settings', 'custom', 'seatPlan']
 
+/* ─────────────────── 自动备份的状态（F5） ─────────────────── */
+
+/**
+ * 读 settings 得出"自动备份现在是什么状态"。
+ *
+ * 首页卡片、设置页状态行、单元测试共用这一份判定 —— 三处各写一遍比较逻辑，
+ * 迟早会出现"首页说失败、设置页说正常"这种自相矛盾的界面，而用户只会更困惑。
+ *
+ * 关键在 `failing` 的定义**不是**"有过失败"，而是**失败晚于最后一次成功**：
+ * 一年前失败过一次、后来修好了，不该永远挂着红字；
+ * 反过来，用户手动导出了一个文件成功，也不代表自动备份写进得去那个目录 ——
+ * 那种情况下 lastBackupAt 是手动导出写的，但 lastBackupFailedAt 更晚，依然算失败。
+ *
+ * @param {Object} settings - store.settings
+ * @returns {{ everSucceeded: boolean, lastBackupAt: string, failing: boolean, lastBackupFailedAt: string, error: string }}
+ */
+export function backupStateOf(settings) {
+  const lastBackupAt = String(settings?.lastBackupAt || '')
+  const lastBackupFailedAt = String(settings?.lastBackupFailedAt || '')
+  const error = String(settings?.lastBackupError || '')
+
+  const okMs = new Date(lastBackupAt).getTime()
+  const failMs = new Date(lastBackupFailedAt).getTime()
+  const everSucceeded = Number.isFinite(okMs)
+  const failing = Number.isFinite(failMs) && (!everSucceeded || failMs > okMs)
+
+  return { everSucceeded, lastBackupAt, failing, lastBackupFailedAt, error }
+}
+
+/**
+ * 记一次自动备份失败，返回**新的** settings（不改原对象）。
+ * 返回新对象而不是就地赋值，是为了在单测里可以直接比对，不用起一个 store。
+ */
+export function withBackupFailure(settings, error) {
+  return {
+    ...settings,
+    lastBackupError: String(error || '未知原因'),
+    lastBackupFailedAt: new Date().toISOString()
+  }
+}
+
+/**
+ * 自动备份成功后清掉失败痕迹，返回新的 settings。
+ * 只由**自动备份自己的成功**调用：手动导出成功不代表那个目录能写。
+ */
+export function withoutBackupFailure(settings) {
+  if (!settings || (!settings.lastBackupError && !settings.lastBackupFailedAt)) return settings
+  const next = { ...settings }
+  delete next.lastBackupError
+  delete next.lastBackupFailedAt
+  return next
+}
+
 /**
  * 构建完整备份包（字段集取并集，不再有"设置页会丢字段"的问题）
+ *
+ * **返回值必须是"纯数据"**，最后那一趟 JSON 往返不是多余的：
+ * `store[key]` 拿到的是 Vue 的响应式代理（reactive Proxy），而 Electron 的
+ * IPC 走结构化克隆，**代理对象克隆不了** —— 送过去直接抛
+ * "An object could not be cloned."。
+ *
+ * 这个错误此前一直躲着：`backup:autoExport` 的调用方（App.vue）catch 是空的，
+ * 于是"自动备份从第一天起就没成功过"在界面上零痕迹（A9 的病根）；
+ * 而「导出全部数据」走的是同一条路，异常直接冒到 `exportData()` 的返回值上，
+ * 连一句提示都没有 —— 桌面上点这个按钮，连保存对话框都不会弹。
+ * （「导出加密备份」反而是好的：加密之后 payload 已经变成字符串了。）
+ *
+ * 用 JSON 往返而不是递归 toRaw：这个对象**本来就是一份 JSON 文档**
+ * （写进 .json 文件、导入时再 parse 回来），JSON 往返不会损失任何会被保存的东西，
+ * 而手写递归解包要处理 Map/Set/嵌套代理/循环引用，是给自己挖坑。
+ *
  * @param {Object} store - useAppStore() 实例
  */
 export function buildBackupPayload(store) {
@@ -80,7 +149,7 @@ export function buildBackupPayload(store) {
   for (const key of BACKUP_OBJECTS) {
     payload[key] = store[key] ?? {}
   }
-  return payload
+  return JSON.parse(JSON.stringify(payload))
 }
 
 /**

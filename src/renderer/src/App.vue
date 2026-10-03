@@ -67,6 +67,7 @@ import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
 import { ElMessage } from 'element-plus'
 import { autoBackupFlow } from './utils/backupFlow'
+import { toDateStr } from './utils/dates'
 
 const store = useAppStore()
 const route = useRoute()
@@ -191,14 +192,36 @@ onMounted(async () => {
 
 // 自动备份：距上次成功备份超过 7 天则静默备份一次，防误删/库损坏后无备份可用。
 // 不弹对话框、不打扰；成功只出一条轻提示并更新首页「备份状态」。
+//
+// 失败必须**看得见**（F5）：以前这里是个空 catch，于是"自动备份停在某个只读盘上"
+// 在界面上零痕迹 —— 用户以为一直在备份，直到真需要恢复时才发现最新一份是三个月前的。
+// 一天最多提醒一次：备份失败通常是持续性的（盘没插、权限没了），
+// 每次启动都弹会把它变成噪音，用户很快就会条件反射地关掉。
 async function maybeAutoBackup() {
   try {
     const last = store.settings?.lastBackupAt
     const days = last ? (Date.now() - new Date(last).getTime()) / 86400000 : Infinity
     if (days < 7) return
+    // 取调用前的失败时间：autoBackupFlow 失败时会把它刷成"现在"，
+    // 事后再读就永远是今天，天天都判定成"刚提醒过"、一句话都不说。
+    const lastNag = store.settings?.lastBackupFailedAt
     const r = await autoBackupFlow(store)
-    if (r?.ok) ElMessage.success(`已自动备份：${r.path}`)
-  } catch (_) { /* 静默失败：下次启动再试 */ }
+    if (r?.ok) {
+      ElMessage.success(`已自动备份：${r.path}`)
+      return
+    }
+    if (r?.canceled) return
+    if (lastNag && toDateStr(new Date(lastNag)) === toDateStr()) return
+    ElMessage.warning({
+      message: `自动备份失败：${r?.error || '未知原因'}。数据仍在，但没有新的备份文件。` +
+        '可到「设置 → 数据管理」换一个备份目录。',
+      duration: 8000
+    })
+  } catch (e) {
+    // 连 autoBackupFlow 自己都没接住的异常也要留痕。继续吞掉的话，
+    // 表现与"备份一切正常"完全一样，而这正是一个备份功能最不该有的失败方式。
+    console.warn('[备份] 自动备份异常：', e)
+  }
 }
 
 // 关窗/切后台时立即落盘。平时写操作是防抖的，不补这一步会丢最后几秒的编辑。

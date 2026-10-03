@@ -162,7 +162,53 @@
             <el-button @click="downloadTemplate"><el-icon><Document /></el-icon> 下载导入模板</el-button>
             <el-button type="danger" @click="factoryReset"><el-icon><Delete /></el-icon> 恢复出厂</el-button>
           </div>
-          <div class="data-info">备份与迁移功能已整合于此，导出文件可用于恢复或换机迁移。</div>
+
+          <!-- F3：这五个按钮以前只有一句"备份与迁移功能已整合于此"，
+               用户分不清"导出全部数据"和"导出加密备份"有什么区别、
+               更不知道"导入模板"根本不是备份（拿它去恢复只会得到一张空表）。 -->
+          <ul class="data-legend">
+            <li><b>导出全部数据</b>：明文 JSON，含全部记录。<span class="data-legend__use">换机、留档</span></li>
+            <li><b>导出加密备份</b>：口令加密后的 JSON，可放 U 盘/网盘。<span class="data-legend__use">口令丢失无法恢复</span></li>
+            <li><b>导入数据</b>：从上面两种文件恢复，<span class="data-legend__use">整体替换</span>当前数据（导入前会列出将被清空的栏目）</li>
+            <li><b>下载导入模板</b>：批量录入学生用的 <b>CSV 空表</b>，不是备份，不能用来恢复</li>
+          </ul>
+
+          <!-- 自动备份：F1 目录可配置 + F2 固定入口 + F5 失败可见 -->
+          <div class="backup-block">
+            <div class="backup-block__head">
+              <span class="backup-block__title">自动备份</span>
+              <div class="backup-block__actions">
+                <el-button size="small" :disabled="backupBusy" @click="runBackupNow">立即备份一次</el-button>
+                <el-button size="small" :disabled="!isElectronMode || backupBusy" @click="chooseBackupDir">选择目录</el-button>
+                <el-button size="small" plain :disabled="!hasCustomBackupDir || backupBusy" @click="resetBackupDir">
+                  恢复默认目录
+                </el-button>
+              </div>
+            </div>
+
+            <div class="backup-status" :class="`backup-status--${backupState.tone}`">
+              <span class="backup-status__dot" aria-hidden="true"></span>
+              <span class="backup-status__text">{{ backupState.text }}</span>
+            </div>
+
+            <div class="backup-row">
+              <span class="backup-row__label">备份目录</span>
+              <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
+            </div>
+            <div class="backup-row">
+              <span class="backup-row__label">固定入口</span>
+              <span class="backup-row__value">
+                <code>最新备份.json</code> —— 就在上面这个目录里，永远指向最新一份，不用去认时间戳
+              </span>
+            </div>
+
+            <div class="form-tip">
+              每 7 天自动备份一次，目录内最多保留 <b>20 份</b>历史文件（只清理本应用写出的
+              <code>教育工作台-自动备份-*.json</code>，目录里你自己的文件不会被删）。
+              数据本身仍存在应用数据目录里，改这里只是决定"备份副本放哪儿"。
+            </div>
+          </div>
+
           <div class="data-stats">
             <div class="data-stat-item" v-for="(count, key) in dataStats" :key="key">
               <span class="data-stat-item__label">{{ key }}</span>
@@ -193,10 +239,12 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, readMirror } from '../utils/theme'
-import { isElectron, getAppVersion } from '../utils/ebridge'
+import { isElectron, getAppVersion, getUserDataPath, chooseBackupDirNative } from '../utils/ebridge'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
 import { generateTemplate } from '../utils/importer'
-import { exportBackupFlow, importBackupFlow } from '../utils/backupFlow'
+import { exportBackupFlow, importBackupFlow, autoBackupFlow } from '../utils/backupFlow'
+import { backupStateOf } from '../utils/backup'
+import { relativeTime } from '../utils/dates'
 import { APP_VERSION } from '../utils/version'
 
 const store = useAppStore()
@@ -285,6 +333,10 @@ onMounted(async () => {
     })
   }
   appVersion.value = await getAppVersion()
+  // 默认备份目录由主进程决定（userData/backups），要问一次才显示得出来。
+  // 分隔符跟随主进程返回的路径本身，不写死 —— Windows 下显示成反斜杠才像用户认识的那个路径。
+  const base = await getUserDataPath()
+  if (base) defaultBackupDir.value = base + (base.includes('\\') ? '\\' : '/') + 'backups'
 })
 
 function saveSettings() {
@@ -334,6 +386,78 @@ function exportEncryptedData() {
 
 function importData() {
   return importBackupFlow(store)
+}
+
+// ===== 自动备份（F1 目录 / F2 固定入口 / F5 失败可见）=====
+const backupBusy = ref(false)
+const defaultBackupDir = ref('')
+
+const hasCustomBackupDir = computed(() => !!store.settings?.backupDir)
+/** 展示用路径：用户选过就显示它，否则显示真实的默认目录（而不是一句"默认"） */
+const backupDirDisplay = computed(() =>
+  store.settings?.backupDir || defaultBackupDir.value || '应用数据目录下的 backups 文件夹'
+)
+
+/**
+ * 备份状态一行 —— F5 的落点。
+ *
+ * 判定与首页卡片（useDashboard.backupStatus）保持一致：只有**失败晚于最后一次成功**
+ * 才算"现在没有可用的新备份"。用户手动导出成功不算数，那只说明他存出去了一个文件，
+ * 不代表自动备份写进得去那个目录。
+ */
+const backupState = computed(() => {
+  const s = backupStateOf(store.settings)
+
+  if (s.failing) {
+    const base = s.everSucceeded ? `上次成功：${relativeTime(s.lastBackupAt)}` : '从未成功备份过'
+    return { tone: 'fail', text: `上次自动备份：失败 ❌ ${s.error || '未知原因'}（${base}）` }
+  }
+  if (!s.everSucceeded) {
+    return { tone: 'idle', text: '上次自动备份：还没备份过 —— 距上次成功超过 7 天会自动备份，也可以点上面的「立即备份一次」' }
+  }
+  return { tone: 'ok', text: `上次自动备份：${relativeTime(s.lastBackupAt)} ✅` }
+})
+
+async function chooseBackupDir() {
+  const r = await chooseBackupDirNative()
+  if (r?.canceled) return
+  if (!r?.ok) {
+    ElMessage.error(`无法使用该目录：${r?.error || '未知原因'}`)
+    return
+  }
+  store.settings = { ...store.settings, backupDir: r.dir }
+  store.markDirty('settings')
+  ElMessage.success(`备份目录已改为：${r.dir}`)
+}
+
+function resetBackupDir() {
+  const next = { ...store.settings }
+  delete next.backupDir
+  store.settings = next
+  store.markDirty('settings')
+  ElMessage.success('已恢复为默认备份目录')
+}
+
+/**
+ * 立刻备份一次。
+ * 存在的理由就是 F5：失败了要能**马上重试**，而不用等下一次启动；
+ * 换完目录也该有个当场验证"这个盘真的写得进去"的手段。
+ */
+async function runBackupNow() {
+  backupBusy.value = true
+  try {
+    const r = await autoBackupFlow(store)
+    if (r?.ok) {
+      ElMessage.success(`已备份到：${r.path}`)
+      return
+    }
+    if (r?.canceled) return
+    ElMessage.error(`备份失败：${r?.error || '未知原因'}`)
+  } catch (e) {
+    ElMessage.error(`备份失败：${e?.message || e}`)
+  } finally {
+    backupBusy.value = false
+  }
 }
 
 async function factoryReset() {
@@ -468,7 +592,62 @@ function downloadTemplate() {
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .data-actions--grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
 .data-actions--grid :deep(.el-button) { margin: 0; width: 100%; }
-.data-info { font-size: 12.5px; color: var(--text-3); line-height: 1.6; }
+
+/* F3：五个按钮各是干什么的。以前只有一句笼统的话，用户分不清"加密备份"与"全部数据"、
+   也分不清"导入模板"其实不是备份。 */
+.data-legend { margin: 0 0 16px; padding-left: 18px; font-size: 12.5px; color: var(--text-3); line-height: 1.9; }
+.data-legend b { color: var(--text-2); font-weight: 600; }
+.data-legend__use { color: var(--accent-ink, #4c6fff); }
+
+/* ===== 自动备份 ===== */
+.backup-block {
+  border: 1px solid var(--line, rgba(0,0,0,.08));
+  border-radius: 12px;
+  padding: 14px 16px 16px;
+  background: var(--card-2, #fafafa);
+  margin-bottom: 14px;
+}
+.backup-block__head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.backup-block__title { font-size: 13.5px; font-weight: 600; color: var(--text-1); }
+.backup-block__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.backup-block__actions :deep(.el-button) { margin: 0; }
+
+.backup-status {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; border-radius: 9px; margin-bottom: 12px;
+  font-size: 12.5px; line-height: 1.5;
+  background: var(--card, #fff);
+  border: 1px solid var(--line, rgba(0,0,0,.08));
+}
+.backup-status__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--text-3); }
+.backup-status__text { color: var(--text-2); min-width: 0; }
+/* 颜色一律走 tokens.css 的成对令牌（--ok/--ok-line/--success-ink 等）：
+   浅色深色各有一套，写死一个十六进制必然在其中一态下看不清。 */
+.backup-status--ok { border-color: var(--ok-line); }
+.backup-status--ok .backup-status__dot { background: var(--ok); }
+.backup-status--ok .backup-status__text { color: var(--success-ink); }
+.backup-status--fail { border-color: var(--danger-line); background: var(--danger-soft); }
+.backup-status--fail .backup-status__dot { background: var(--danger); }
+.backup-status--fail .backup-status__text { color: var(--danger-ink); }
+
+.backup-row { display: flex; gap: 10px; align-items: baseline; padding: 5px 2px; font-size: 12.5px; }
+.backup-row__label { color: var(--text-3); flex-shrink: 0; width: 60px; }
+.backup-row__value {
+  color: var(--text-1); min-width: 0;
+  overflow-wrap: anywhere;   /* 长路径必须能折行，否则把卡片撑破 */
+}
+.backup-row__value code,
+.form-tip code {
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+  font-size: 12px; padding: 1px 5px; border-radius: 5px;
+  /* 底 + 描边一起给：只给底色的话，深色下 --card 与 --card-2 只差 0.02 透明度，看着就是没底 */
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--text-1);
+}
 
 .data-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
 .data-stat-item {

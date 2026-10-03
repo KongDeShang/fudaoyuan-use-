@@ -1,0 +1,136 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+/**
+ * 自动备份的**接线**（F1 目录 / F5 失败可见）。
+ *
+ * 判定本身在 backup.test.js 里单测过了；这里只验三件容易接错的事：
+ *   1. 用户设的目录真的传下去了（F1）—— 不传的话界面上改了目录、实际还写老地方；
+ *   2. 失败真的落到 settings（F5）—— 只返回 { ok:false } 而不记录，设置页就永远是"正常"；
+ *   3. 成功真的把失败痕迹清掉 —— 否则"上次失败"会永远挂在那儿。
+ *
+ * ebridge 被 mock 成"受控的 IPC"：真机上的备份行为由 .tmp-probe 探针验证，
+ * 这里要的是分支接线，不是文件系统。
+ */
+
+vi.mock('../src/renderer/src/utils/ebridge.js', () => ({
+  // 都必须是 vi.fn：返回普通箭头函数就没法 mockReturnValue / 断言调用参数
+  isElectron: vi.fn(() => true),
+  autoExportBackupNative: vi.fn()
+}))
+
+const { autoBackupFlow } = await import('../src/renderer/src/utils/backupFlow.js')
+const { isElectron, autoExportBackupNative } = await import('../src/renderer/src/utils/ebridge.js')
+const { backupStateOf } = await import('../src/renderer/src/utils/backup.js')
+
+/** 够用的假 store：只需 settings / markDirty / 几个集合 */
+function fakeStore(settings = {}) {
+  return {
+    settings,
+    students: [],
+    dirty: [],
+    markDirty(key) { this.dirty.push(key) }
+  }
+}
+
+describe('autoBackupFlow', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    isElectron.mockReturnValue(true)
+  })
+
+  it('把 settings.backupDir 传给主进程（F1）', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/最新备份.json', dir: 'D:/bak' })
+    const store = fakeStore({ backupDir: 'D:/bak' })
+    await autoBackupFlow(store)
+    expect(autoExportBackupNative).toHaveBeenCalledWith(expect.anything(), { dir: 'D:/bak' })
+  })
+
+  it('没设目录时传空串（主进程据此用默认 userData/backups）', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: true })
+    await autoBackupFlow(fakeStore({}))
+    expect(autoExportBackupNative).toHaveBeenCalledWith(expect.anything(), { dir: '' })
+  })
+
+  it('失败时把原因写进 settings 并标脏（F5）', async () => {
+    autoExportBackupNative.mockResolvedValue({
+      ok: false, dir: 'E:\\', error: '没有权限写入「E:\\」'
+    })
+    const store = fakeStore({ backupDir: 'E:\\' })
+    const r = await autoBackupFlow(store)
+
+    expect(r.ok).toBe(false)
+    expect(r.error).toBe('没有权限写入「E:\\」')
+    expect(store.settings.lastBackupError).toBe('没有权限写入「E:\\」')
+    expect(store.settings.lastBackupFailedAt).toBeTruthy()
+    expect(store.dirty).toContain('settings')
+    expect(backupStateOf(store.settings).failing).toBe(true)
+  })
+
+  it('失败但主进程没给原因：兜个"未知原因"，不能写进去一个空字符串', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: false })
+    const store = fakeStore({})
+    const r = await autoBackupFlow(store)
+    expect(r.error).toBe('未知原因')
+    expect(backupStateOf(store.settings).error).toBe('未知原因')
+  })
+
+  it('用户取消不算失败，不写失败痕迹', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: false, canceled: true })
+    const store = fakeStore({})
+    const r = await autoBackupFlow(store)
+    expect(r.canceled).toBe(true)
+    expect(store.settings.lastBackupFailedAt).toBeUndefined()
+    expect(store.dirty).not.toContain('settings')
+  })
+
+  it('一次成功之后，之前的失败痕迹被清掉（且不再判为失败）', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json', dir: 'D:/bak' })
+    const store = fakeStore({
+      backupDir: 'D:/bak',
+      lastBackupError: '磁盘空间不足，写不进「D:/bak」',
+      lastBackupFailedAt: '2026-10-01T02:00:00.000Z'
+    })
+    await autoBackupFlow(store)
+
+    expect(store.settings.lastBackupError).toBeUndefined()
+    expect(store.settings.lastBackupFailedAt).toBeUndefined()
+    expect(store.settings.lastBackupAt).toBeTruthy()
+    expect(backupStateOf(store.settings).failing).toBe(false)
+  })
+
+  it('成功时同样记 lastBackupAt（首页「备份状态」读的就是它）', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
+    const store = fakeStore({})
+    const r = await autoBackupFlow(store)
+    expect(r.ok).toBe(true)
+    expect(store.settings.lastBackupAt).toBeTruthy()
+    expect(store.dirty).toContain('settings')
+  })
+
+  /**
+   * IPC **抛异常**（不是返回 { ok:false }）也必须落成一条可读的失败记录。
+   *
+   * 这就是 A9 的真实成因：payload 里带着 Vue 的响应式代理，结构化克隆过不去，
+   * `ipcRenderer.invoke` 直接 reject("An object could not be cloned.")。
+   * 当时这里没有 try/catch，异常冒到 App.vue 那个空的 catch 里 ——
+   * 于是"自动备份从第一天起就没成功过"，而界面上一切正常。
+   */
+  it('IPC 抛异常（克隆失败）时：就地收口成失败记录，不冒出去', async () => {
+    autoExportBackupNative.mockRejectedValue(
+      new Error('An object could not be cloned.')
+    )
+    const store = fakeStore({ backupDir: 'D:/bak' })
+    const r = await autoBackupFlow(store)
+
+    expect(r.ok).toBe(false)
+    expect(r.error).toBe('数据无法传给后台进程（内部错误）')
+    expect(store.settings.lastBackupError).toBe('数据无法传给后台进程（内部错误）')
+    expect(backupStateOf(store.settings).failing).toBe(true)
+  })
+
+  it('IPC 抛的是别的异常时，原样把 message 记下来（不吞成"未知原因"）', async () => {
+    autoExportBackupNative.mockRejectedValue(new Error('No handler registered for x'))
+    const r = await autoBackupFlow(fakeStore({}))
+    expect(r.error).toBe('No handler registered for x')
+  })
+})

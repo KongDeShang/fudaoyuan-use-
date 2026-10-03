@@ -1,8 +1,9 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, shell } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
+const { registerBackupIpc } = require('./backupIpc')
 
 let mainWindow
 
@@ -33,14 +34,6 @@ const CSP_DEV = [
   "base-uri 'none'",
   "form-action 'none'"
 ].join('; ')
-
-// 本地日期（YYYY-MM-DD）。toISOString() 走 UTC，东八区 00:00–08:00 会算成前一天。
-function todayStr() {
-  const d = new Date()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${m}-${day}`
-}
 
 function registerIpc() {
   const assertTrusted = (event) => {
@@ -95,50 +88,14 @@ function registerIpc() {
     return { ok: true }
   })
 
-  // 备份
-  ipcMain.handle('backup:export', async (event, payload, options) => {
-    assertTrusted(event)
-    // 文件名只取 basename，防止渲染层用 '../../x.json' 把文件写到用户选定的目录之外。
-    const suggested = path.basename(String(options?.filename || '')).trim()
-    const result = await dialog.showSaveDialog(mainWindow, {
-      title: '导出备份',
-      defaultPath: suggested || `教育工作台-备份-${todayStr()}.json`,
-      filters: [{ name: 'JSON', extensions: ['json'] }]
-    })
-    if (result.canceled || !result.filePath) return { ok: false, canceled: true }
-    await fs.promises.writeFile(result.filePath, JSON.stringify(payload, null, 2), 'utf-8')
-    return { ok: true, path: result.filePath }
-  })
-
-  ipcMain.handle('backup:import', async (event) => {
-    assertTrusted(event)
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: '导入备份',
-      filters: [{ name: 'JSON', extensions: ['json'] }],
-      properties: ['openFile']
-    })
-    if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true }
-    const content = await fs.promises.readFile(result.filePaths[0], 'utf-8')
-    return { ok: true, data: JSON.parse(content) }
-  })
-
-  // 自动备份（静默）：写入 userData/backups/，保留最近 20 份，不弹任何对话框。
-  // 渲染层在启动时检查距上次备份超过 7 天则调用，防"误删/库损坏后无备份可用"。
-  ipcMain.handle('backup:autoExport', async (event, payload) => {
-    assertTrusted(event)
-    const dir = path.join(app.getPath('userData'), 'backups')
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
-    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)
-    const file = path.join(dir, `教育工作台-自动备份-${stamp}.json`)
-    await fs.promises.writeFile(file, JSON.stringify(payload, null, 2), 'utf-8')
-    try {
-      const files = fs.readdirSync(dir)
-        .filter(f => f.endsWith('.json'))
-        .map(f => ({ f, p: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
-        .sort((a, b) => b.t - a.t)
-      for (const old of files.slice(20)) fs.unlinkSync(old.p)
-    } catch (_) { /* 清理失败不阻断备份 */ }
-    return { ok: true, path: file }
+  // 备份（导出 / 导入 / 自动备份 / 选目录）—— 实现见 main/backupIpc.js。
+  // 拆出去是为了让探针能注册**同一份**实现去验真实的落盘与轮转，
+  // 而不是验一份自己抄的副本；与 registerLlmIpc / registerModelsIpc 同理。
+  registerBackupIpc({
+    ipcMain,
+    assertTrusted,
+    getWindow: () => mainWindow,
+    userDataDir: () => app.getPath('userData')
   })
 
   // 文档资料库

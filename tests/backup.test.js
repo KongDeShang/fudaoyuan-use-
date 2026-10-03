@@ -11,7 +11,10 @@ import {
   SCHEMA_VERSION,
   BACKUP_COLLECTIONS,
   BACKUP_OBJECTS,
-  COLLECTION_LABELS
+  COLLECTION_LABELS,
+  backupStateOf,
+  withBackupFailure,
+  withoutBackupFailure
 } from '../src/renderer/src/utils/backup.js'
 import { useAppStore } from '../src/renderer/src/stores/appStore.js'
 
@@ -74,12 +77,18 @@ describe('备份字段集', () => {
     for (const key of BACKUP_OBJECTS) expect(payload[key]).toEqual({})
   })
 
-  it('不改动源 store 的数据（只读）', () => {
+  it('不改动源 store 的数据（只读，且不与源共享引用）', () => {
     const students = [{ id: 's1' }]
     const store = { students, settings: { a: 1 } }
     const payload = buildBackupPayload(store)
-    expect(payload.students).toBe(students)
+    expect(payload.students).toEqual(students)
+    // 这里**曾经**断言 toBe（同一个数组引用）。现在必须是副本：
+    // payload 要过 IPC 的结构化克隆，而响应式代理克隆不了，
+    // 所以 buildBackupPayload 末尾做了一次 JSON 往返，必然产生新对象。
+    expect(payload.students).not.toBe(students)
+    expect(payload.settings).not.toBe(store.settings)
     expect(store.students).toHaveLength(1)
+    expect(store.settings).toEqual({ a: 1 })
   })
 })
 
@@ -353,5 +362,159 @@ describe('导入时学生档案过一遍 normalize（G11）', () => {
     })
     expect(store.alumni[0].graduateBatch).toBe('2026届')
     expect(store.alumni[0].graduatedAt).toBe('2026-06-30')
+  })
+})
+
+/**
+ * 自动备份的状态判定（F5）—— 以前这里**什么都不记**：
+ * autoBackupFlow 失败只回一个 `{ ok:false }`，App.vue 的 catch 是空的，
+ * 于是"自动备份停在某个只读盘上"在界面上零痕迹。
+ *
+ * 这一段把判定抽出来单测，是因为它有一个很容易写错的分支：
+ * 「失败过」不等于「现在是失败的」。
+ */
+describe('自动备份状态：backupStateOf / withBackupFailure / withoutBackupFailure', () => {
+  const ok = (iso) => ({ lastBackupAt: iso })
+  const fail = (iso, error = '没有权限写入「D:\bak」') => ({
+    lastBackupFailedAt: iso, lastBackupError: error
+  })
+
+  it('从没备份过：everSucceeded=false，且不算失败', () => {
+    const s = backupStateOf({})
+    expect(s.everSucceeded).toBe(false)
+    expect(s.failing).toBe(false)
+    expect(s.error).toBe('')
+  })
+
+  it('只有成功：everSucceeded=true，不算失败', () => {
+    const s = backupStateOf(ok('2026-10-01T02:00:00.000Z'))
+    expect(s.everSucceeded).toBe(true)
+    expect(s.failing).toBe(false)
+  })
+
+  it('失败晚于最后一次成功：算失败（这才是"现在没有新备份"）', () => {
+    const s = backupStateOf({
+      ...ok('2026-09-01T02:00:00.000Z'),
+      ...fail('2026-10-03T02:00:00.000Z')
+    })
+    expect(s.failing).toBe(true)
+    expect(s.error).toBe('没有权限写入「D:\bak」')
+  })
+
+  it('成功晚于最后一次失败：不算失败（修好了就不该永远挂红字）', () => {
+    const s = backupStateOf({
+      ...fail('2026-09-01T02:00:00.000Z'),
+      ...ok('2026-10-03T02:00:00.000Z')
+    })
+    expect(s.failing).toBe(false)
+    // 痕迹还在，只是不参与判定 —— 设置页要靠它显示"上次成功：3天前"
+    expect(s.error).toBe('没有权限写入「D:\bak」')
+  })
+
+  it('从未成功过、只失败过：算失败（不能因为"没有可比的成功时间"就放过去）', () => {
+    const s = backupStateOf(fail('2026-10-03T02:00:00.000Z'))
+    expect(s.everSucceeded).toBe(false)
+    expect(s.failing).toBe(true)
+  })
+
+  it('时间戳是垃圾值时按无效处理，不抛异常', () => {
+    expect(backupStateOf({ lastBackupAt: '不是日期', lastBackupFailedAt: '也不是' }))
+      .toMatchObject({ everSucceeded: false, failing: false })
+    expect(backupStateOf(null)).toMatchObject({ everSucceeded: false, failing: false })
+  })
+
+  it('withBackupFailure 返回新对象、不改原对象，并补上默认原因', () => {
+    const before = { theme: 'dark' }
+    const after = withBackupFailure(before, '')
+    expect(before.lastBackupError).toBeUndefined()
+    expect(after.theme).toBe('dark')
+    expect(after.lastBackupError).toBe('未知原因')
+    expect(Number.isFinite(new Date(after.lastBackupFailedAt).getTime())).toBe(true)
+    expect(backupStateOf(after).failing).toBe(true)
+  })
+
+  it('withoutBackupFailure 清掉两个键，但不动其它设置', () => {
+    const after = withoutBackupFailure({
+      theme: 'dark',
+      ...ok('2026-10-01T02:00:00.000Z'),
+      ...fail('2026-10-03T02:00:00.000Z')
+    })
+    expect(after.lastBackupError).toBeUndefined()
+    expect(after.lastBackupFailedAt).toBeUndefined()
+    expect(after.theme).toBe('dark')
+    expect(after.lastBackupAt).toBe('2026-10-01T02:00:00.000Z')
+    expect(backupStateOf(after).failing).toBe(false)
+  })
+
+  it('没有失败痕迹时 withoutBackupFailure 原样返回（不制造新对象）', () => {
+    const same = { theme: 'dark' }
+    expect(withoutBackupFailure(same)).toBe(same)
+    expect(withoutBackupFailure(null)).toBe(null)
+  })
+})
+
+/**
+ * 备份包必须是**纯数据**（回归测试）。
+ *
+ * 这条是本批最值钱的一条：`store.students` 拿到的是 Vue 的响应式代理，
+ * 而 Electron 的 IPC 走结构化克隆，**代理克隆不了** —— 送过去直接抛
+ * "An object could not be cloned."。
+ *
+ * 具体后果（都是真发生过的）：
+ *   · `backup:autoExport` 的调用方 catch 是空的 → 自动备份从第一天起就没成功过，
+ *     而界面上一点痕迹都没有（A9 的病根）；
+ *   · 「导出全部数据」走同一条路，异常冒到返回值上没人接 → 桌面上点它，
+ *     连保存对话框都不弹。
+ *
+ * 用 structuredClone 做判据而不是"看它像不像普通对象"：那正是 IPC 用的算法，
+ * 代理、函数、类实例、Symbol 在里面全都过不去。以后有人往 payload 里塞响应式对象，
+ * 这里当场就红。
+ */
+describe('buildBackupPayload：产物必须能过 IPC 的结构化克隆', () => {
+  it('装满了数据的 store，产出的 payload 能被 structuredClone', () => {
+    const store = {
+      students: [{ id: 's1', name: '张伟', customFields: { 备注: '走读' } }],
+      tasks: [{ id: 't1', title: '学业预警排查', subtasks: [{ id: 'x', done: false }] }],
+      psych: [{ id: 'p1', records: [{ at: '2026-10-01', level: '关注' }] }],
+      conversations: [{ id: 1, role: 'user', content: '问问看' }],
+      settings: { userName: '王老师', backupDir: 'D:/bak', nested: { a: [1, 2, 3] } },
+      custom: { fields: [{ key: '辅导员备注' }] },
+      seatPlan: { rows: 3, cols: 4, assignments: [{ seat: 1, id: 's1' }] }
+    }
+
+    const payload = buildBackupPayload(store)
+
+    // 抛异常就是失败
+    const cloned = structuredClone(payload)
+    expect(cloned.students[0].name).toBe('张伟')
+    expect(cloned.settings.backupDir).toBe('D:/bak')
+    expect(cloned.seatPlan.rows).toBe(3)
+  })
+
+  it('真 Vue 响应式 store 也一样 —— 代理才是这条要防的东西', async () => {
+    // 用真 store：上面的假 store 是普通对象，反而测不出"代理过不去"这个病。
+    // node 环境没有存储，restore 会抛；这里只关心内存里的形状。
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = useAppStore()
+    await store.restoreFromSnapshot({
+      students: [{ id: 's1', name: '李娜' }],
+      tasks: [{ id: 't1', title: '谈话安排' }]
+    }).catch(() => {})
+    vi.restoreAllMocks()
+
+    expect(store.students.length).toBe(1)
+    const payload = buildBackupPayload(store)
+    expect(() => structuredClone(payload)).not.toThrow()
+    expect(structuredClone(payload).students[0].name).toBe('李娜')
+  })
+
+  it('payload 里不能夹带函数或 undefined（JSON 往返时会被静默丢掉）', () => {
+    const store = {
+      students: [{ id: 's1', name: '张伟', dropped: undefined, fn: () => 1 }]
+    }
+    const payload = buildBackupPayload(store)
+    expect('dropped' in payload.students[0]).toBe(false)
+    expect('fn' in payload.students[0]).toBe(false)
   })
 })
