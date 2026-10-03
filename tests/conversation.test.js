@@ -54,6 +54,36 @@ describe('toStoredMessages：只放白名单字段', () => {
     expect(toStoredMessages([msg()])[0].suggest).toEqual([])
   })
 
+  it('卡片存下来（它画的是"那一次"算出来的数，重算画不出同一张图）', () => {
+    const card = {
+      kind: 'bars', title: '按学生的加权平均分排名', unit: '分',
+      rows: [{ label: '张伟', value: 88.5, text: '88.5 分' }], note: '', delta: ''
+    }
+    expect(toStoredMessages([msg({ role: 'assistant', cards: [card] })])[0].cards).toEqual([card])
+  })
+
+  it('卡片过一遍净化：形状不对的整张丢掉，不"尽力渲染"', () => {
+    // 一半可信的卡片比没有卡片更坏 —— 柱高来自 value，value 是字符串时
+    // 宽度算出来是 NaN，屏幕上是一排零宽的空气，还占着地方
+    const out = toStoredMessages([msg({
+      cards: [
+        null, {}, { kind: '按名字' }, { kind: 'bars', rows: [] },          // 都不成形
+        { kind: 'bars', title: '榜', unit: '分', rows: [{ label: '', value: 1 }, { label: '李四', value: 'x' }] },
+        { kind: 'bars', title: '榜', unit: '分', rows: [{ label: '张伟', value: 88.5, text: '88.5 分', extra: 1 }] }
+      ]
+    })])
+    expect(out[0].cards).toHaveLength(2)
+    // 空 label 的行被丢掉；value 不是数 → null（界面画 0 宽，不是 NaN 宽）
+    expect(out[0].cards[0].rows).toEqual([{ label: '李四', value: null, text: '' }])
+    // extra 字段不落盘：形状是白名单，不是"原样搬运"
+    expect(out[0].cards[1].rows).toEqual([{ label: '张伟', value: 88.5, text: '88.5 分' }])
+  })
+
+  it('读回来也过同一把筛子（这条路的数据从没经过 toStoredMessages）', () => {
+    const { messages } = loadMessages([{ messages: [{ id: 1, role: 'assistant', cards: [{ kind: 'x' }] }] }])
+    expect(messages[0].cards).toEqual([])
+  })
+
   it('缺字段补成安全默认值，不把 undefined 写进磁盘', () => {
     const out = toStoredMessages([{ id: 3, role: 'assistant' }])
     expect(out[0].content).toBe('')
@@ -62,6 +92,7 @@ describe('toStoredMessages：只放白名单字段', () => {
     expect(out[0].refs).toEqual([])
     expect(out[0].isHelp).toBe(false)
     expect(out[0].suggest).toEqual([])
+    expect(out[0].cards).toEqual([])
   })
 
   it('返回的是纯数据 —— 没有 reactive 引用，能直接过 IndexedDB 的 structuredClone', () => {

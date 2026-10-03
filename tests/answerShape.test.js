@@ -440,6 +440,131 @@ describe('⑥ 没抽到形态 / 答不了形态 → 概览一个字节都不改'
   })
 })
 
+/* ───────────────────── ⑥b 结构化卡片（3c-2）───────────────────── */
+
+describe('⑥b 卡片：与正文是**同一批数字的两种摆法**', () => {
+  const cardsOf = (r) => r.draft.cards || []
+
+  it('卡片上的每个数都能在正文里找到同一串字（图和字不许对不上）', () => {
+    // 这是这一批最要紧的一条：两处渲染同一件事时，最坏的失败不是画错，
+    // 而是**画对了却和正文差一位小数** —— 用户不知道该信哪个，而且看不出来
+    const cases = [
+      renderShape('scores', SCORES, shapeOf('成绩最好的前5名是谁'), opts),
+      renderShape('scores', SCORES, shapeOf('各科成绩怎么样'), opts),
+      renderShape('scores', SCORES, shapeOf('男生和女生的成绩哪个好'), opts)
+    ]
+    for (const r of cases) {
+      const lines = r.draft.lines
+      for (const c of cardsOf(r)) {
+        const rows = c.kind === 'bars' ? c.rows : c.points
+        expect(rows.length, c.title).toBeGreaterThan(0)
+        for (const row of rows) {
+          expect(row.text, `${c.title} / ${row.label}`).toBeTruthy()
+          expect(
+            lines.some(l => l.includes(row.label) && l.includes(row.text)),
+            `${row.label} ${row.text} 不在正文里`
+          ).toBe(true)
+        }
+        // 标题就是正文第一行去掉冒号，不另写一句
+        expect(c.title).toBe(lines[0].replace(/[：:]\s*$/, ''))
+      }
+    }
+  })
+
+  it('排名：柱子取的是榜上那几个人，值就是榜上那个值', () => {
+    const r = renderShape('scores', SCORES, shapeOf('成绩最好的前5名是谁'), opts)
+    const c = cardsOf(r)[0]
+    expect(c.kind).toBe('bars')
+    expect(c.unit).toBe('分')
+    expect(c.rows.map(x => x.label)).toEqual(['李四', '王芳', '张伟', '丁一'])
+    expect(c.rows[0]).toMatchObject({ value: 90, text: '90 分' })
+  })
+
+  it('对比：两根柱子 + 差值那一句**原样**取自正文的最后一行', () => {
+    const r = renderShape('scores', SCORES, shapeOf('男生和女生的成绩哪个好'), opts)
+    const c = cardsOf(r)[0]
+    expect(c.rows.map(x => x.label)).toEqual(['男生', '女生'])
+    expect(c.delta).toBe(r.draft.lines[r.draft.lines.length - 1])
+    expect(c.delta).toContain('比')
+  })
+
+  it('趋势：空桶画成 0 高，一根不能少（少了就成了另一条曲线）', () => {
+    const rows = [{ studentName: '张伟', date: '2026-10-05' }, { studentName: '丁一', date: '2026-09-05' }]
+    const c = renderShape('talks', rows, shapeOf('近6个月的谈话趋势', { now: NOW }), opts).draft.cards[0]
+    expect(c.kind).toBe('trend')
+    expect(c.points).toHaveLength(6)
+    expect(c.points.filter(p => p.value === 0)).toHaveLength(4)
+    expect(c.unit).toBe('次')
+  })
+
+  it('全是 0 的趋势不给卡片：一条贴着轴的直线不说明任何事，正文已经说了"没有记录"', () => {
+    const rows = [{ studentName: '张伟', date: '2020-01-05' }]
+    const r = renderShape('talks', rows, shapeOf('近6个月的谈话趋势', { now: NOW }), opts)
+    expect(cardsOf(r)).toHaveLength(0)
+    expect(text(r)).toContain('没有记录')
+  })
+
+  it('算不出的一侧照样是一行，只是没有柱子（写成"算不出"，不是 0 分）', () => {
+    // 一侧没有记录时是"算不出"，不是 0 分；卡片把他画成 0 就是凭空造了一个数。
+    // 界面那边拿到 value: null 会画 0 宽 —— 所以这里必须钉住"是 null 而不是 0"
+    const rows = [{ studentName: '张伟', subject: '高数', score: 80, fullScore: 100, credit: 4 }]
+    const c = renderShape('scores', rows, shapeOf('男生和女生的成绩哪个好'), opts).draft.cards[0]
+    expect(c.rows).toHaveLength(2)
+    const none = c.rows.find(x => x.label === '女生')
+    expect(none.text).toBe('算不出')
+    expect(none.value).toBeNull()
+    expect(c.rows.find(x => x.label === '男生').value).toBe(80)
+  })
+
+  it('榜单很长时卡片只画前面几条，并写明完整数字在文字里（这句里不放数字）', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      studentName: `学生${i}`, subject: '高数', score: 60 + i, fullScore: 100, credit: 4
+    }))
+    const c = renderShape('scores', many, shapeOf('成绩最好的前20名是谁'), opts).draft.cards[0]
+    expect(c.rows).toHaveLength(12)
+    expect(c.note).toContain('完整数字见上面的文字')
+    expect(c.note).not.toMatch(/\d/)
+  })
+
+  it('形态答不了时不产生卡片（概览的卡片一张都不许漏到界面上）', () => {
+    const ov = { lines: ['原来那段概览'], refs: [], cards: [{ kind: 'bars', title: '旧的', rows: [] }] }
+    const out = withShape('alumni', SCORES, { shape: { mode: 'group', key: null } }, ov)
+    expect(out).toBe(ov)
+  })
+
+  it('形态生效时卡片是**顶掉**概览的卡片，不是追加', () => {
+    const ov = { lines: ['原来那段概览'], refs: [], cards: [{ kind: 'bars', title: '旧的', rows: [{ label: 'x', value: 1, text: '1 分' }] }] }
+    const out = withShape('scores', SCORES, { shape: shapeOf('各科成绩怎么样') }, ov)
+    expect(out.cards).toHaveLength(1)
+    expect(out.cards[0].title).not.toBe('旧的')
+  })
+
+  it('端到端：卡片要一路活到 answer 上（draft 里有、answer 里没有 = 界面上什么都没有）', () => {
+    const a = answerQuestion('各科成绩怎么样', makeStore(), { now: NOW })
+    expect(a.cards).toHaveLength(1)
+    const c = a.cards[0]
+    expect(c.kind).toBe('bars')
+    // 穿到最外层之后仍然和正文对得上 —— 中间任何一层把 text 丢掉，
+    // 界面就只剩一排没有数字的柱子
+    for (const row of c.rows) {
+      expect(row.text, row.label).toBeTruthy()
+      expect(a.plain, `${row.label} ${row.text}`).toContain(row.text)
+    }
+  })
+
+  it('一句话问到三个域时，三张卡片各画各的 —— 标题一样也不许合掉', () => {
+    // 「成绩、考勤、谈话按班级分组」三个域都按班级切，标题逐字相同。
+    // 按标题去重能把三张合成一张：图上只有一组柱子，而正文有三段，
+    // 用户会以为另外两段没有图可看。
+    const a = answerQuestion('成绩、考勤、谈话按班级分组', makeStore(), { now: NOW })
+    expect(a.ids).toEqual(['scores', 'attendance', 'talks'])
+    expect(a.cards).toHaveLength(3)
+    expect(new Set(a.cards.map(c => c.title)).size).toBe(1)
+    // 每张的名字确实是那个域的（分组名都是班级，但取值来自各自的记录）
+    for (const c of a.cards) expect(c.rows.length).toBeGreaterThan(0)
+  })
+})
+
 /* ───────────────────────── ⑦ 末尾的说明行 ───────────────────────── */
 
 describe('⑦ shapeNoteLines：答不了的形态必须在末尾说出来', () => {

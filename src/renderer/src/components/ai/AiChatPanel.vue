@@ -33,6 +33,42 @@
               <span>权威结论 · 本机数据算出</span>
             </div>
             <div class="chat-msg__text">{{ msg.authority }}</div>
+
+            <!-- 结构化卡片（3c-2）：**同一批数字的另一种摆法**，所以留在权威结论块**里**，
+                 不另起一块 —— 它和上面那段文字是同一份计算结果的两个视图。
+                 一行行读「1. 张伟 88.5 分 / 2. 李四 88.2 分…」能核对，但看不出形状：
+                 「只有 9 月有一根柱子」「两个班差了不到 1 分」这类事，文字里要逐行比才看得见。
+                 柱子上的数字直接打印后端给的 text，界面**不自己格式化** ——
+                 图和字必须是同一个数（见 answerShape.js 的卡片约定 ①）。 -->
+            <div v-if="msg.cards && msg.cards.length" class="ans-cards">
+              <div v-for="(c, ci) in msg.cards" :key="ci" class="ans-card">
+                <div class="ans-card__title">{{ c.title }}</div>
+
+                <div v-if="c.kind === 'bars'" class="ans-card__bars">
+                  <div v-for="(r, ri) in c.rows" :key="ri" class="ans-card__row">
+                    <span class="ans-card__name" :title="r.label">{{ r.label }}</span>
+                    <span class="ans-card__track">
+                      <span class="ans-card__fill" :style="{ width: barWidth(c.rows, r.value) }" />
+                    </span>
+                    <span class="ans-card__num">{{ r.text }}</span>
+                  </div>
+                </div>
+
+                <div v-else class="ans-card__cols">
+                  <div v-for="(p, pi) in c.points" :key="pi" class="ans-card__col">
+                    <span
+                      class="ans-card__colbar"
+                      :style="{ height: colHeight(c.points, p.value) }"
+                      :title="p.label + ' ' + p.text"
+                    />
+                    <span class="ans-card__collabel">{{ shortLabel(p.label) }}</span>
+                  </div>
+                </div>
+
+                <div v-if="c.delta" class="ans-card__delta">{{ c.delta }}</div>
+                <div v-if="c.note" class="ans-card__note">{{ c.note }}</div>
+              </div>
+            </div>
           </div>
 
           <!-- 这一条结论对应的页面入口。
@@ -171,6 +207,36 @@ defineProps({
 const route = useRoute()
 const messagesRef = ref(null)
 
+/* ── 卡片柱子的长度（3c-2）──────────────────────────────────────
+ * 一律**从 0 起算**，不做"从最小值起算"的放大：两个班 79.2 / 80 分画出来
+ * 几乎一样长，这是实话 —— 那 0.8 分本来就该看着一样长，差值是文字在说。
+ * 为了一根好看的柱子把 32.8 倍差距画出来，是在用一个正确数字做一张骗人的图。
+ * 最小 3% 是为了让"很小但不为零"的柱子还看得见（0 就是 0，不给柱）。
+ */
+function maxValue (list) {
+  const nums = (list || []).map(x => x.value).filter(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
+  return nums.length ? Math.max(...nums) : 0
+}
+function barWidth (rows, value) {
+  const max = maxValue(rows)
+  if (!max || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '0%'
+  return Math.max(3, Math.min(100, Math.round(value / max * 100))) + '%'
+}
+function colHeight (points, value) {
+  const max = maxValue(points)
+  if (!max || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '0%'
+  return Math.max(4, Math.min(100, Math.round(value / max * 100))) + '%'
+}
+/** 轴上只留够认年月的部分：2026-10 → 10 月，2026-10-03 → 10-03，别把一列挤成一团 */
+function shortLabel (label) {
+  const s = String(label || '')
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (m) return `${Number(m[2])}-${m[3]}`
+  m = /^(\d{4})-(\d{2})$/.exec(s)
+  if (m) return `${Number(m[2])}月`
+  return s.length > 6 ? s.slice(-6) : s
+}
+
 /** 当前页面该给的问法。路由一变就换 —— 这就是"上下文感知"的全部实现。 */
 const asks = computed(() => quickAsksFor(route.path))
 
@@ -288,6 +354,76 @@ watch(() => messages.value.length, scrollToBottom)
 .chat-msg__tools { display: flex; align-items: center; gap: 2px; }
 .chat-msg__tools :deep(.el-button) { font-size: 12px; height: auto; padding: 2px 4px; color: var(--text-3); }
 .chat-msg__tools :deep(.el-button:hover) { color: var(--accent); }
+
+/* —— 结构化卡片（3c-2）：权威结论块里的"另一张摆法" ——
+   配色沿用 --accent / --card-2 一套，不引入新色：卡片不是新的一层信息，
+   是同一批数字的另一个视图，长得像"另一种数据源"反而是误导。 */
+.ans-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ans-card {
+  padding: 8px 10px; border-radius: 10px;
+  background: var(--card-2, #fafafa); border: 1px solid var(--line, #eee);
+}
+.ans-card__title {
+  margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-2);
+  overflow-wrap: break-word;
+}
+/* 榜 / 分组 / 两侧：名字 + 横条 + 数。
+   用 grid 而不是"每行各自 flex"：三列的宽度由容器**一次算定**，于是每一行的
+   轨道一样长。每行各自 flex 时名字列取自身宽度，轨道长度就跟着名字长短变 ——
+   探针量到的实况是同一张卡里轨道从 220px 到 160px，
+   于是"78.4 分"（220 的 98%）的柱子比"80.2 分"（172 的 100%）还长。
+   数字全对，图在说谎。 */
+.ans-card__bars {
+  display: grid; grid-template-columns: minmax(0, 34%) minmax(40px, 1fr) auto;
+  gap: 4px 8px; align-items: center;
+}
+/* 行容器本身不产生盒子，三个 span 直接当 grid 的三个格子 */
+.ans-card__row { display: contents; }
+.ans-card__name {
+  font-size: 12px; color: var(--text-1); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 轨道用 --line-strong：它要说明的是"满格到这里"，看不见就白画 ——
+   第一版用的 --line-2 量出来是 #f0f0f0 铺在 #fafafa 的卡上（深色下
+   0.05 铺在 0.06 上），两个主题里轨道和卡面几乎同色，
+   于是"30 条 / 42 条"只剩两根悬空的线，看不出满格在哪 */
+.ans-card__track {
+  flex: 1 1 auto; height: 8px; min-width: 40px;
+  background: var(--line-strong); border-radius: 4px; overflow: hidden;
+}
+.ans-card__fill {
+  display: block; height: 100%; border-radius: 4px;
+  background: var(--accent); transition: width 0.25s var(--ease, ease);
+}
+/* 数字列取最宽那串的宽度并右对齐：数字串长短不一也会让轨道差几个像素
+   （tabular-nums 只保证数字等宽，"80 分"仍比"78.4 分"短两个字符） */
+.ans-card__num {
+  justify-self: end; font-size: 12px; color: var(--text-2);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+/* 趋势：一排竖柱 + 底下的轴标签。柱子高度按各自的值算，空桶就是 0 高 */
+.ans-card__cols {
+  display: flex; align-items: flex-end; gap: 4px;
+  height: 62px; padding-bottom: 14px; border-bottom: 1px solid var(--line, #eee);
+}
+.ans-card__col {
+  flex: 1 1 0; min-width: 0; height: 100%;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  gap: 3px; position: relative;
+}
+.ans-card__colbar {
+  width: 100%; max-width: 22px; border-radius: 3px 3px 0 0;
+  background: var(--accent); transition: height 0.25s var(--ease, ease);
+}
+.ans-card__collabel {
+  position: absolute; bottom: -14px; font-size: 10px; color: var(--text-3);
+  white-space: nowrap;
+}
+.ans-card__delta {
+  margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line, #eee);
+  font-size: 12px; color: var(--text-2); overflow-wrap: break-word;
+}
+.ans-card__note { margin-top: 4px; font-size: 11px; color: var(--text-mute); }
 
 /* 结论对应的页面入口 */
 .ans-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

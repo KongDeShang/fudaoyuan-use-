@@ -24,8 +24,50 @@ const STORED_FIELDS = [
   // 兜底那一句下面的建议按钮。以前是界面按当前页面现算的，所以不必存；
   // 现在按钮随页面变，**存下来记的是"当时给的是哪几条"** —— 只按读回来的
   // 当前页面重算，历史气泡会显示成"这条回答当时建议的是别的页面的问法"。
-  'suggest'
+  'suggest',
+  // 结构化卡片（3c-2）。**必须存**：它画的是那一次算出来的那批数字，
+  // 而"那批数字"（当时筛选了什么、按什么切的）已经不在消息里了 ——
+  // 不存的话，历史气泡要么没有图；要么只能拿今天的全量数据重画一张，
+  // 那会比现在这张更糟：图上的数和同一段文字对不上，且看不出来。
+  'cards'
 ]
+
+/**
+ * 卡片是**磁盘上的数据**（可能是旧版本写的，也可能被人手工改过），
+ * 而界面要按它画柱子、算宽度 —— 所以形状不对的一律丢掉，不是"尽力渲染"。
+ * 一半可信的卡片比没有卡片更坏：柱子高度来自 value，value 是字符串时
+ * 宽度会算成 NaN，画出来是一排零宽的空气。
+ */
+function sanitizeCards(raw) {
+  if (!Array.isArray(raw)) return []
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const rows = (arr) => (Array.isArray(arr) ? arr : [])
+    .filter(r => r && typeof r.label === 'string' && r.label)
+    .map(r => ({
+      label: r.label,
+      value: num(r.value),
+      // text 是**给界面直接打印的字符串**。缺了就退回空串（界面据此显示成
+      // 只有柱子没有数），而不是让界面拿 value 自己拼一句 —— 那正是
+      // 卡片约定 ① 要避免的第二套格式化
+      text: typeof r.text === 'string' ? r.text : ''
+    }))
+    .slice(0, 50)
+  return raw
+    .filter(c => c && (c.kind === 'bars' || c.kind === 'trend'))
+    .map(c => ({
+      kind: c.kind,
+      title: typeof c.title === 'string' ? c.title : '',
+      unit: typeof c.unit === 'string' ? c.unit : '',
+      note: typeof c.note === 'string' ? c.note : '',
+      delta: typeof c.delta === 'string' ? c.delta : '',
+      // 只留这个类型**认的那一个**数组：bars 没有 points、trend 没有 rows。
+      // 两个都写上"更整齐"，但那样存下来/读回来的形状和内存里算出来的
+      // 就不是同一个了 —— 卡片是同一份数据的两种摆法，形状再分叉一次没好处
+      ...(c.kind === 'bars' ? { rows: rows(c.rows) } : { points: rows(c.points) })
+    }))
+    .filter(c => c.kind === 'bars' ? c.rows.length : c.points.length)
+    .slice(0, 8)
+}
 
 /**
  * 把内存里的消息列表转成可落盘的纯数据。
@@ -54,6 +96,7 @@ export function toStoredMessages(messages) {
       suggest: (Array.isArray(out.suggest) ? out.suggest : [])
         .filter(q => q && typeof q.label === 'string' && typeof q.text === 'string')
         .map(q => ({ label: q.label, text: q.text })),
+      cards: sanitizeCards(out.cards),
       isHelp: !!out.isHelp,
       question: out.question || ''
     }
@@ -77,7 +120,9 @@ export function loadMessages(saved) {
   const raw = first && Array.isArray(first.messages) ? first.messages : []
   const messages = raw
     .filter(m => m && typeof m === 'object' && (m.role === 'user' || m.role === 'assistant'))
-    .map(m => ({ ...m, streaming: false }))
+    // cards 也过一遍同一把筛子：读回来这条路的数据**从没经过 toStoredMessages**
+    // （旧版本写的、或手工改过的），只挑字段不挑形状等于没挑
+    .map(m => ({ ...m, cards: sanitizeCards(m.cards), streaming: false }))
     .slice(-MAX_MESSAGES)
   // 下一条消息的序号：必须接在已有 id 之后，否则 v-for 的 key 重复，
   // 新消息会把旧的那条顶掉

@@ -136,6 +136,41 @@ const METRIC_LIBRARY = {
 /** 条数类度量（各域只是标签/单位不同） */
 const countMetric = (label, unit) => ({ label, unit, isCount: true, of: (rows) => rows.length })
 
+/* ────────────────────────────── 卡片 ────────────────────────────── */
+
+/**
+ * 结构化卡片：**同一批数字换一种摆法**，给眼睛看的那一份。
+ *
+ * 一行行读「1. 张伟 88.5 分 / 2. 李四 88.2 分 …」是能核对，但看不出形状 ——
+ * 「只有 9 月有一根柱子」「两个班差了不到 1 分」这类事在文字里要逐行比才看得出来。
+ *
+ * ── 三条约定 ──────────────────────────────────────────────────
+ * ① **卡片上的数不许自己算**。label/value 直接取渲染文字时用的那两个变量，
+ *    连"写出来的那个字符串"（`text`）都在这里用同一个 `fmt` 生成 ——
+ *    界面只许把它原样打印，不许自己再格式化一遍。两处渲染同一件事时，最坏的失败
+ *    不是画错，而是**画对了却和正文对不上**（差一位小数就够），用户不知道信哪个。
+ * ② **只两种形状**：`bars`（几个名字各带一个数：榜 / 分组 / 两侧）和
+ *    `trend`（时间轴上的一排柱子）。不做第三种，也不引图表库 ——
+ *    echarts 那 1.1 MB 的 chunk 不能进每一条气泡里。
+ * ③ **卡片可以少画，不能多画**：行数超过 CARD_MAX_ROWS 时只画前几条，
+ *    并在下面写明"完整数字见上面的文字"。这句里**不放任何数字** ——
+ *    卡片是用户能看见的字，凡是用户能看见的数字都必须在 `plain` 里出现过
+ *    （见 answer.js 文件头的输出契约）。
+ */
+const CARD_MAX_ROWS = 12
+
+/** 把一批 {label, value} 截到 CARD_MAX_ROWS，并给出（不含数字的）说明 */
+function cardRows(rows) {
+  const shown = rows.slice(0, CARD_MAX_ROWS)
+  return {
+    rows: shown,
+    note: rows.length > shown.length ? '图中只画了前面这些，完整数字见上面的文字' : ''
+  }
+}
+
+/** 卡片标题与正文第一行同源：去掉行尾那个冒号就是标题，不另写一句 */
+const titleOf = (line) => String(line || '').replace(/[：:]\s*$/, '')
+
 /* ────────────────────────── 分组键（切堆的方式） ────────────────────────── */
 
 /**
@@ -442,10 +477,16 @@ function renderRank(spec, rows, shape, ctx) {
   if (scope === '学生' && metric.isCount && shape.dir === 'asc') {
     lines.push('（只统计有记录的学生；一次记录都没有的学生不在其中，这里的「最少」是这批人里的最少）')
   }
+  const bars = cardRows(top.map(r => ({
+    label: r.item.label, value: r.value, text: fmt(r.value, metric.unit)
+  })))
   return {
     ok: true,
     draft: {
       lines,
+      cards: bars.rows.length
+        ? [{ kind: 'bars', title: titleOf(lines[0]), unit: metric.unit, rows: bars.rows, note: bars.note }]
+        : [],
       // 按人排名会带出真实姓名 → 不许送叙述层（见 answer.js 文件头：姓名密集文本
       // 过不了 normalizeNarrated 的清洗规则）。按班级排名没有姓名，可以送。
       containsNames: scope === '学生',
@@ -470,9 +511,12 @@ function renderGroup(spec, rows, shape, ctx) {
   const maxShown = 12
   const shown = sets.slice(0, maxShown)
   const lines = [`按${GROUP_KEYS[key].label}分组（共 ${sets.length} 组，按条数降序）：`]
+  // 卡片与文字**同一次取值**：下面那个循环用的 name/v 就是卡片行用的那两个变量
+  const pairs = []
   for (const s of shown) {
     const name = labelMap ? (labelMap[s.label] || s.label) : s.label
     const v = metric.of(s.rows)
+    pairs.push({ label: name, value: v, text: fmt(v, metric.unit) })
     lines.push(metric.isCount
       ? `${name}：${s.rows.length} ${metric.unit}`
       : `${name}：${s.rows.length} ${spec.rowUnit}，${metric.label} ${fmt(v, metric.unit)}`)
@@ -480,7 +524,18 @@ function renderGroup(spec, rows, shape, ctx) {
   if (sets.length > shown.length) {
     lines.push(`…等 ${sets.length} 组，完整分布请到对应栏目页查看`)
   }
-  return { ok: true, draft: { lines, containsNames: false, narratable: true } }
+  const bars = cardRows(pairs)
+  return {
+    ok: true,
+    draft: {
+      lines,
+      cards: bars.rows.length
+        ? [{ kind: 'bars', title: titleOf(lines[0]), unit: metric.unit, rows: bars.rows, note: bars.note }]
+        : [],
+      containsNames: false,
+      narratable: true
+    }
+  }
 }
 
 /** 趋势 ── 按时间切堆。桶由 query.trend 生成，**空桶保留**（"这个月 0 次"必须看得见） */
@@ -518,7 +573,15 @@ function renderTrend(spec, rows, shape, ctx) {
       ? `${b.label}：${b.count} ${metric.unit}`
       : `${b.label}：${b.count} ${spec.rowUnit}，${metric.label} ${fmt(metric.of(b.items), metric.unit)}`)
   }
-  return { ok: true, draft: { lines, containsNames: false, narratable: true } }
+  const cols = buckets.slice(0, CARD_MAX_ROWS)
+  const trendCard = {
+    kind: 'trend',
+    title: titleOf(lines[0]),
+    unit: rowUnit,
+    points: cols.map(b => ({ label: b.label, value: b.count, text: fmt(b.count, rowUnit) })),
+    note: buckets.length > cols.length ? '图中只画了前面这些，完整数字见上面的文字' : ''
+  }
+  return { ok: true, draft: { lines, cards: [trendCard], containsNames: false, narratable: true } }
 }
 
 /** 一侧的行集：按班级或性别挑出来（与 3a 的筛同一套字段位置） */
@@ -587,7 +650,30 @@ function renderCompare(spec, rows, shape, ctx) {
       : ''
     lines.push(`${pair[0].label} 比 ${pair[1].label} ${word} ${fmtDelta(Math.abs(c.abs), metric.unit)}${pct}`)
   }
-  return { ok: true, draft: { lines, containsNames: false, narratable: true } }
+  // 卡片上的两根柱子与「差值」那一句都取自同一处：值直接用 pair 里的 value，
+  // 差值直接复制刚 push 的那一行 —— 卡片里**不重算**任何东西
+  return {
+    ok: true,
+    draft: {
+      lines,
+      cards: [{
+        kind: 'bars',
+        title: titleOf(lines[0]),
+        unit: metric.unit,
+        rows: pair.map(p => ({
+          label: p.label,
+          value: p.value,
+          // 与上面那一行文字逐字相同（条数类写"2 条"，其余写度量值）——
+          // 卡片与正文从同一个语句里取字符串，就不存在"两处各格式化一次"的分叉
+          text: metric.isCount ? `${p.rows.length} ${metric.unit}` : fmt(p.value, metric.unit)
+        })),
+        note: '',
+        delta: lines[lines.length - 1]
+      }],
+      containsNames: false,
+      narratable: true
+    }
+  }
 }
 
 /**
@@ -626,6 +712,9 @@ export function withShape(domainKey, rows, opts, overview) {
   return {
     ...overview,
     lines: r.draft.lines,
+    // 卡片**整份顶掉**概览的卡片，不是追加：形态生效时概览那几行已经不在了，
+    // 它的卡片留着就会出现"图上画的数在正文里找不到"（见 §卡片 约定 ①）
+    cards: r.draft.cards || [],
     containsNames: !!r.draft.containsNames,
     narratable: r.draft.narratable !== false,
     isEmpty: false

@@ -120,6 +120,10 @@ export function assembleAnswer(id, title, draft) {
     plain,
     numbers: extractNumbers(plain),
     refs: draft.refs || [],
+    // 结构化卡片（3c-2）：与 lines 是**同一批数字的两种摆法**，不是第二份数据。
+    // 单意图最多一张；合并作答时按栏目顺序排开。放在这里而不是让界面从 text 里
+    // 反解数字 —— 反解会引入第二套解析规则，和图上的数就此分成两份。
+    cards: Array.isArray(draft.cards) ? draft.cards : [],
     // 显式 false 优先；带了真实姓名的结论一律不送叙述层（理由见文件头）
     narratable: draft.narratable !== false && !containsNames,
     // 单独暴露"结论里有没有真实姓名"：界面要靠它决定回退文案该说
@@ -1158,9 +1162,13 @@ export const INTENT_IDS = INTENTS.map(i => i.id)
 function mergeDrafts(parts) {
   const lines = []
   const refs = []
+  const cards = []
   const seen = new Set()
   for (const { draft } of parts) {
     for (const l of draft.lines || []) lines.push(l)
+    // 卡片按栏目顺序排开（一句话问到几个栏目时，每个栏目各一张）。
+    // **不去重**：两张卡片标题一样不代表数据一样，合掉会少画一个栏目。
+    for (const c of draft.cards || []) cards.push(c)
     for (const r of draft.refs || []) {
       const k = `${r && r.route}|${r && r.label}`
       if (seen.has(k)) continue
@@ -1171,6 +1179,7 @@ function mergeDrafts(parts) {
   return {
     lines,
     refs,
+    cards,
     narratable: parts.every(p => p.draft.narratable !== false),
     containsNames: parts.some(p => !!p.draft.containsNames),
     isEmpty: parts.every(p => !!p.draft.isEmpty)
