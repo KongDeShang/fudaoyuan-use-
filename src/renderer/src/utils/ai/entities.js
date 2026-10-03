@@ -107,57 +107,63 @@ export const DOMAINS = {
     words: ['人数', '班级', '学生']
   },
 
-  /* ── 有数据、但尚未接入意图表（3.2 后续接入）── */
+  /* ── 已接入意图表：只报条数与涉及人数（口径未登记，见 answer.js makeCountBuilder）── */
+  stay: {
+    label: '校外住宿', route: '/stay', collection: 'stay', askable: true,
+    words: ['校外住宿', '外宿', '走读', '租房']
+  },
   dorm: {
-    label: '宿舍管理', route: '/dorm', collection: 'dorm', askable: false,
-    words: ['宿舍', '寝室', '住宿', '公寓', '查寝']
+    // 词表里**没有**「住宿」：它是 stay 的词，且「住宿」单独出现时含义模糊
+    // （是宿舍里住，还是校外住？）。要问宿舍就用「宿舍/寝室/公寓/查寝」。
+    label: '宿舍管理', route: '/dorm', collection: 'dorm', askable: true,
+    words: ['宿舍', '寝室', '公寓', '查寝']
   },
   leave: {
-    label: '假期动向', route: '/leave', collection: 'leave', askable: false,
+    label: '假期动向', route: '/leave', collection: 'leave', askable: true,
     words: ['请假', '销假', '假期', '离校', '返校', '动向']
   },
   pcontact: {
-    label: '家长联系', route: '/pcontact', collection: 'pcontact', askable: false,
+    label: '家长联系', route: '/pcontact', collection: 'pcontact', askable: true,
     words: ['家长', '家访', '家长联系', '家校']
   },
-  stay: {
-    label: '校外住宿', route: '/stay', collection: 'stay', askable: false,
-    words: ['校外住宿', '外宿', '走读', '租房']
-  },
   discipline: {
-    label: '记过处分', route: '/discipline', collection: 'discipline', askable: false,
+    label: '记过处分', route: '/discipline', collection: 'discipline', askable: true,
     words: ['处分', '记过', '违纪', '警告处分']
   },
   honor: {
-    label: '评优榜样', route: '/honor', collection: 'honor', askable: false,
+    label: '评优榜样', route: '/honor', collection: 'honor', askable: true,
     words: ['评优', '榜样', '荣誉', '奖学金', '表彰', '三好']
   },
   finance: {
-    label: '家庭困难', route: '/finance', collection: 'finance', askable: false,
+    label: '家庭困难', route: '/finance', collection: 'finance', askable: true,
     words: ['家庭困难', '困难生', '资助', '助学金', '贫困', '补助']
   },
   party: {
-    label: '党团发展', route: '/party', collection: 'party', askable: false,
+    label: '党团发展', route: '/party', collection: 'party', askable: true,
     words: ['入党', '党员', '团员', '发展对象', '积极分子', '党团']
   },
   org: {
-    label: '班团组织', route: '/org', collection: 'org', askable: false,
+    label: '班团组织', route: '/org', collection: 'org', askable: true,
     words: ['班团', '班委', '团支部', '干部']
   },
   safety: {
-    label: '安全事件', route: '/safety', collection: 'safety', askable: false,
+    label: '安全事件', route: '/safety', collection: 'safety', askable: true,
     words: ['安全', '事件', '事故', '隐患']
   },
   comp: {
-    label: '科创竞赛', route: '/comp', collection: 'comp', askable: false,
+    label: '科创竞赛', route: '/comp', collection: 'comp', askable: true,
     words: ['竞赛', '科创', '比赛', '获奖']
   },
   meeting: {
-    label: '主题班会', route: '/meeting', collection: 'meeting', askable: false,
+    label: '主题班会', route: '/meeting', collection: 'meeting', askable: true,
     words: ['班会', '主题班会']
   },
   alumni: {
-    label: '往届毕业生', route: '/alumni', collection: 'alumni', askable: false,
+    // 已知重叠：「往届毕业生」同时含 alumni 的「往届」与 graduate 的「毕业」，
+    // 所以这句话会同时命中两个域并合并作答（在校毕业生的落实率 + 往届生记录数）。
+    // 两者确实是"毕业生"这一个大话题的两拨人，合并给出来不算答错，故保留重叠
+    // 不作特殊处理 —— 但这是**有意为之**，不是没发现（tests/answer.test.js 钉住）。
+    label: '往届毕业生', route: '/alumni', collection: 'alumni', askable: true,
     words: ['往届', '校友', '往届生']
   },
 

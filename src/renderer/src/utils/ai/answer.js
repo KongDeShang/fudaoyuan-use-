@@ -377,6 +377,32 @@ function buildOverview(store) {
   return { lines, refs, narratable: true }
 }
 
+/**
+ * 通用计数意图：某个域有多少条记录、涉及多少名学生。
+ *
+ * 这是"覆盖更多域"的诚实做法 —— 那些域**没有被登记过口径**（schema.js 里
+ * fields: null），所以只报得出条数和人数这两件不需要口径也能说清的事。
+ * 编一个"共 N 条记录"之外的指标（比如"处分率""资助覆盖率"）就是凭空定口径，
+ * 而那正是本批要消灭的东西。要更细的回答，先在 schema.js 里登记口径。
+ *
+ * @param {string} domainKey entities.js 里的域键
+ */
+function makeCountBuilder(domainKey) {
+  return function buildDomainCount(store) {
+    const def = DOMAINS[domainKey]
+    const rows = store[def.collection] || []
+    const refs = def.route ? [{ label: def.label, route: def.route }] : []
+    if (!rows.length) {
+      return { lines: [`暂无${def.label}记录`], refs, isEmpty: true, narratable: false }
+    }
+    const lines = [`${def.label}共 ${rows.length} 条记录`]
+    // 记录里带 studentName 才说"涉及多少人" —— 没有这个字段就别硬凑一个"人数"口径
+    const names = new Set(rows.map(r => r && r.studentName).filter(Boolean))
+    if (names.size) lines.push(`涉及 ${names.size} 名学生`)
+    return { lines, refs, narratable: true }
+  }
+}
+
 /** 兜底：**不假装理解**，也不把用户指向不存在的功能 */
 function buildHelp() {
   return {
@@ -391,6 +417,8 @@ function buildHelp() {
       '就业：签约人数与落实率',
       '预警：预警中记录与规则告警',
       '概况与总结：整体数字',
+      '其他登记类（宿舍、请假、处分、评优、困难、党团、安全、竞赛、班会等）：有多少条记录',
+      '可以一句话问好几件事，比如「成绩和考勤都怎么样」',
       '换个问法试试，或者点上面的快捷按钮'
     ],
     refs: [],
@@ -423,9 +451,32 @@ const INTENTS = [
   { id: 'warnhelp', title: '学业预警', match: termsToRegex(DOMAINS.warnhelp.words), build: buildWarnhelp },
   { id: 'focus', title: '重点学生', match: termsToRegex(DOMAINS.focus.words), build: buildFocus },
   { id: 'alerts', title: '规则告警', match: termsToRegex(DOMAINS.alerts.words), build: buildAlerts },
+  // ── 以下各域只报条数与涉及人数（口径未登记，见 makeCountBuilder 注释）──
+  // stay 排在 dorm 之前：'校外住宿' 里含 '住宿'，虽然 dorm 已把 '住宿' 从词表拿掉，
+  // 顺序仍按"更具体的域在前"摆，免得日后有人往 dorm 加回 '住宿' 时无声地改变归属
+  { id: 'stay', title: '校外住宿', match: termsToRegex(DOMAINS.stay.words), build: makeCountBuilder('stay') },
+  { id: 'dorm', title: '宿舍管理', match: termsToRegex(DOMAINS.dorm.words), build: makeCountBuilder('dorm') },
+  { id: 'leave', title: '假期动向', match: termsToRegex(DOMAINS.leave.words), build: makeCountBuilder('leave') },
+  { id: 'pcontact', title: '家长联系', match: termsToRegex(DOMAINS.pcontact.words), build: makeCountBuilder('pcontact') },
+  { id: 'discipline', title: '记过处分', match: termsToRegex(DOMAINS.discipline.words), build: makeCountBuilder('discipline') },
+  { id: 'honor', title: '评优榜样', match: termsToRegex(DOMAINS.honor.words), build: makeCountBuilder('honor') },
+  { id: 'finance', title: '家庭困难', match: termsToRegex(DOMAINS.finance.words), build: makeCountBuilder('finance') },
+  { id: 'party', title: '党团发展', match: termsToRegex(DOMAINS.party.words), build: makeCountBuilder('party') },
+  { id: 'org', title: '班团组织', match: termsToRegex(DOMAINS.org.words), build: makeCountBuilder('org') },
+  { id: 'safety', title: '安全事件', match: termsToRegex(DOMAINS.safety.words), build: makeCountBuilder('safety') },
+  { id: 'comp', title: '科创竞赛', match: termsToRegex(DOMAINS.comp.words), build: makeCountBuilder('comp') },
+  { id: 'meeting', title: '主题班会', match: termsToRegex(DOMAINS.meeting.words), build: makeCountBuilder('meeting') },
+  { id: 'alumni', title: '往届毕业生', match: termsToRegex(DOMAINS.alumni.words), build: makeCountBuilder('alumni') },
   { id: 'summary', title: '本月总结', match: termsToRegex(DOMAINS.summary.words), build: buildSummary, broad: true },
   { id: 'overview', title: '班级概况', match: termsToRegex(DOMAINS.overview.words), build: buildOverview, broad: true }
 ]
+
+/**
+ * 已接入的意图名单（id 集合）。
+ * 导出是为了让"词典里的 askable 域"与"意图表"能对得上 —— 两边一旦分叉，
+ * 就会出现"标了可问却永远答不出"或"能答却没在词典里"的静默缺口。
+ */
+export const INTENT_IDS = INTENTS.map(i => i.id)
 
 /**
  * 把多个意图的草稿并成一份。

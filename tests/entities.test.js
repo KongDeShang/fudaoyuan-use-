@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   DOMAINS, ASKABLE_DOMAINS, termsToRegex, wordsOf, isAskable
 } from '../src/renderer/src/utils/ai/entities.js'
+import { INTENT_IDS } from '../src/renderer/src/utils/ai/answer.js'
 
 /**
  * 实体词典与同义词表。
@@ -85,6 +86,26 @@ describe('DOMAINS：32 个业务域的登记', () => {
     expect(DOMAINS.scores.route).toBe('/scores')
     expect(DOMAINS.talks.route).toBe('/talks')
     expect(DOMAINS.psych.route).toBe('/psych')
+  })
+})
+
+describe('词典与意图表不分叉', () => {
+  it('每个意图 id 在词典里都是"可问"的域', () => {
+    for (const id of INTENT_IDS) {
+      expect(DOMAINS[id], `意图 ${id} 在词典里没有对应域`).toBeTruthy()
+      expect(isAskable(id), `意图 ${id} 的域没标 askable`).toBe(true)
+    }
+  })
+
+  it('每个标了可问的域都有人回答（有同名意图，或明确 servedBy）', () => {
+    for (const id of ASKABLE_DOMAINS) {
+      const covered = INTENT_IDS.includes(id) || DOMAINS[id].servedBy
+      expect(covered, `${id} 标了可问却没人回答`).toBeTruthy()
+    }
+  })
+
+  it('意图 id 不重复（重复会让前一个永远当主意图）', () => {
+    expect(new Set(INTENT_IDS).size).toBe(INTENT_IDS.length)
   })
 })
 

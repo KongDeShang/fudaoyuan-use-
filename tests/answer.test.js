@@ -87,8 +87,48 @@ function makeStore(overrides = {}) {
       { id: 'g1', studentName: '张伟', status: '已签约', signDate: dayOffset(-10) },
       { id: 'g2', studentName: '丁一', status: '待就业' }
     ],
-    discipline: [],
-    safety: [],
+    // ── 只报条数/人数的域（口径未登记）──
+    stay: [
+      { id: 'st1', studentName: '李四', address: '校外某小区' },
+      { id: 'st2', studentName: '王芳', address: '亲戚家' }
+    ],
+    dorm: [
+      { id: 'd1', studentName: '张伟', room: '301', score: 95 },
+      { id: 'd2', studentName: '丁一', room: '302', score: 88 }
+    ],
+    leave: [
+      { id: 'lv1', studentName: '张伟', type: '事假', status: '已批准' }
+    ],
+    pcontact: [
+      { id: 'pc1', studentName: '丁一', way: '电话', date: dayOffset(-3) }
+    ],
+    discipline: [
+      { id: 'di1', studentName: '李四', level: '警告', reason: '旷课' }
+    ],
+    honor: [
+      { id: 'ho1', studentName: '王芳', title: '三好学生' }
+    ],
+    finance: [
+      { id: 'fi1', studentName: '李四', level: '一般困难' }
+    ],
+    party: [
+      { id: 'pa1', studentName: '张伟', stage: '入党积极分子' }
+    ],
+    org: [
+      { id: 'or1', studentName: '丁一', role: '团支书' }
+    ],
+    safety: [
+      { id: 'sa1', studentName: '王芳', level: '一般', event: '宿舍用电' }
+    ],
+    comp: [
+      { id: 'cp1', studentName: '张伟', name: '数学建模', award: '省级三等奖' }
+    ],
+    meeting: [
+      { id: 'me1', title: '开学第一课', date: dayOffset(-5) }
+    ],
+    alumni: [
+      { id: 'al1', studentName: '往届甲', year: '2020' }
+    ],
     settings: {},
     ...overrides
   }
@@ -102,7 +142,7 @@ function emptyStore() {
   }
 }
 
-/** 覆盖每一种意图的问法 */
+/** 覆盖每一种意图的问法（每条都要求恰好命中它自己，宽泛意图不夹带） */
 const QUESTIONS = {
   scores: '班里的成绩情况怎么样',
   psych: '有没有心理危机的学生',
@@ -114,8 +154,30 @@ const QUESTIONS = {
   focus: '哪些学生需要重点关注',
   alerts: '有什么风险提醒吗',
   summary: '生成一份本月的工作总结',
-  overview: '一共有多少学生'
+  overview: '一共有多少学生',
+  // ── 只报条数/人数的域 ──
+  stay: '校外住宿有多少人',
+  dorm: '宿舍检查情况',
+  leave: '请假情况',
+  pcontact: '家长联系记录',
+  discipline: '有多少处分记录',
+  honor: '评优情况',
+  finance: '困难生有几个',
+  party: '党员发展情况',
+  org: '班团组织情况',
+  safety: '安全事件',
+  comp: '竞赛获奖情况',
+  meeting: '班会开了几次',
+  alumni: '往届校友情况'
 }
+
+/** 所有 refs 允许指向的真实页面（与 src/renderer/src/domains/ 下的目录一一对应） */
+const KNOWN_ROUTES = new Set([
+  '/students', '/scores', '/talks', '/tasks', '/focus', '/psych',
+  '/attendance', '/graduate', '/warnhelp', '/ai',
+  '/dorm', '/leave', '/pcontact', '/stay', '/discipline', '/honor',
+  '/finance', '/party', '/org', '/safety', '/comp', '/meeting', '/alumni'
+])
 
 /* ───────────────────────── 1. 接口不变量（最要紧的一组） ───────────────────────── */
 
@@ -150,14 +212,19 @@ describe('answer.js · 两层之间的接口', () => {
 
   it('refs 只指向真实注册的页面', () => {
     // 与 src/renderer/src/domains/ 下的目录名一一对应；写错路径等于把用户指向 404
-    const KNOWN = new Set([
-      '/students', '/scores', '/talks', '/tasks', '/focus', '/psych',
-      '/attendance', '/graduate', '/warnhelp', '/ai'
-    ])
     for (const q of Object.values(QUESTIONS)) {
       for (const ref of answerQuestion(q, makeStore()).refs) {
-        expect(KNOWN.has(ref.route)).toBe(true)
+        expect(KNOWN_ROUTES.has(ref.route), `${q} 指向了不存在的路由 ${ref.route}`).toBe(true)
       }
+    }
+  })
+
+  it('每条问法都声明 refs（有页面的域至少给一个入口）', () => {
+    for (const [id, q] of Object.entries(QUESTIONS)) {
+      const a = answerQuestion(q, makeStore())
+      // summary/overview 是跨域合成，没有"自己的页面"，允许为空
+      if (id === 'summary' || id === 'overview') continue
+      expect(a.refs.length, `${id} 没给出可跳转的页面`).toBeGreaterThan(0)
     }
   })
 })
@@ -496,5 +563,66 @@ describe('answer.js · 多意图合并', () => {
     expect(a.plain).toContain('平均得分率') // scores 正常
     expect(a.plain).toContain('出错')       // attendance 如实报错
     expect(a.narratable).toBe(false)
+  })
+})
+
+/* ─────────────────── 9. 登记类域：只报条数与人数（口径未登记） ─────────────────── */
+
+describe('answer.js · 登记类域计数', () => {
+  it('报条数与涉及人数', () => {
+    const a = answerQuestion('宿舍检查情况', makeStore())
+    expect(a.id).toBe('dorm')
+    expect(a.plain).toContain('宿舍管理共 2 条记录')
+    expect(a.plain).toContain('涉及 2 名学生')
+  })
+
+  it('记录里没有 studentName 时不说"涉及 N 名学生"（没有这个字段就别硬凑口径）', () => {
+    const a = answerQuestion('班会开了几次', makeStore())
+    expect(a.id).toBe('meeting')
+    expect(a.plain).toContain('主题班会共 1 条记录')
+    expect(a.plain).not.toContain('名学生')
+  })
+
+  it('没有数据时如实说暂无，并给出可跳转的页面', () => {
+    const a = answerQuestion('有多少处分记录', emptyStore())
+    expect(a.isEmpty).toBe(true)
+    expect(a.plain).toContain('暂无记过处分记录')
+    expect(a.refs.map(r => r.route)).toContain('/discipline')
+  })
+
+  it('每个登记类域都答得出自己，不会互相串台', () => {
+    const expectIds = {
+      stay: '校外住宿有多少人', dorm: '宿舍检查情况', leave: '请假情况',
+      pcontact: '家长联系记录', discipline: '有多少处分记录', honor: '评优情况',
+      finance: '困难生有几个', party: '党员发展情况', org: '班团组织情况',
+      safety: '安全事件', comp: '竞赛获奖情况', meeting: '班会开了几次',
+      alumni: '往届校友情况'
+    }
+    for (const [id, q] of Object.entries(expectIds)) {
+      expect(answerQuestion(q, makeStore()).id, `${q} 应归 ${id}`).toBe(id)
+    }
+  })
+
+  it('「校外住宿」归 stay 不归 dorm —— 词表里 dorm 不含「住宿」', () => {
+    // 「住宿」单独出现含义模糊（宿舍里住还是校外住），刻意不放进任何词表
+    expect(answerQuestion('校外住宿有多少人', makeStore()).id).toBe('stay')
+    const a = answerQuestion('宿舍管理怎么样', makeStore())
+    expect(a.id).toBe('dorm')
+    expect(a.plain).not.toContain('校外住宿')
+  })
+
+  it('「往届毕业生」同时命中 graduate 与 alumni 是**已知且有意**的重叠', () => {
+    // 两者是"毕业生"这一话题的两拨人（在校落实率 / 往届校友），合并作答不算错。
+    // 钉住它是为了以后有人觉得奇怪时，能看到这里已经说明过、不是漏网。
+    const a = answerQuestion('往届毕业生情况', makeStore())
+    expect(a.id).toBe('graduate') // 顺序上 graduate 在前
+    expect(a.plain).toContain('落实率')        // graduate 的内容
+    expect(a.plain).toContain('往届毕业生共')  // alumni 的内容
+  })
+
+  it('宽泛意图不与登记类域合并（「宿舍有多少人」不带班级概况）', () => {
+    const a = answerQuestion('宿舍有多少人', makeStore())
+    expect(a.id).toBe('dorm')
+    expect(a.plain).not.toContain('在册学生')
   })
 })
