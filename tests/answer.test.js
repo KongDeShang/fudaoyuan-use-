@@ -706,3 +706,72 @@ describe('answer.js · 学生关联记录查询', () => {
     expect(a.text).toContain('高等数学')
   })
 })
+
+describe('answer.js · 兜底的可点出口（E4 澄清式兜底）', () => {
+  it('兜底回答自带 suggest —— 界面不必自己攒一份清单', () => {
+    const a = answerQuestion('今天天气怎么样', makeStore())
+    expect(a.id).toBe('help')
+    expect(a.suggest.length).toBeGreaterThan(0)
+    for (const q of a.suggest) {
+      expect(typeof q.label).toBe('string')
+      expect(typeof q.text).toBe('string')
+    }
+    // 不传就用通用清单：兜底最需要有出口，不能因为"调的人没传"变成光秃秃一句
+    expect(a.suggest.map(q => q.text)).toContain('班里的成绩情况怎么样')
+  })
+
+  it('传了本页问法就用本页的，且排在最前面（按钮跟着页面走）', () => {
+    const mine = [{ label: '本月考勤', text: '这个月考勤怎么样' }]
+    const a = answerQuestion('今天天气怎么样', makeStore(), { suggest: mine })
+    expect(a.suggest[0]).toEqual(mine[0])
+  })
+
+  it('suggest 是**问法**不是结论 —— 不进 text/plain，也不参与数字白名单', () => {
+    const a = answerQuestion('推荐几本书', makeStore())
+    expect(a.text).not.toContain('班里的成绩情况')
+    expect(a.plain).not.toContain('班里的成绩情况')
+    // 问法里带没带数字都不该影响"兜底回答不含数字"这条（那些数字不是结论）
+    const b = answerQuestion('推荐几本书', makeStore(), {
+      suggest: [{ label: '近30天', text: '近30天的考勤怎么样' }]
+    })
+    expect(extractNumbers(b.text)).toEqual([])
+    expect(b.numbers).toEqual([])
+  })
+
+  it('形状不对的条目被丢掉，不会渲染成点不动的空按钮', () => {
+    for (const bad of [[null], [{}], [{ label: 'x' }], [{ text: 'y' }], 'not-an-array', 42]) {
+      const a = answerQuestion('推荐几本书', makeStore(), { suggest: bad })
+      expect(Array.isArray(a.suggest)).toBe(true)
+      expect(a.suggest.length).toBeGreaterThan(0) // 全被丢掉时退回通用清单
+      for (const q of a.suggest) expect(q.label && q.text).toBeTruthy()
+    }
+  })
+
+  it('泛问 vs 跑题：前者请用户说清是哪件事，后者才列能力清单', () => {
+    const vague = answerQuestion('我该怎么办', makeStore())
+    expect(vague.clarify).toBe(true)
+    expect(vague.text).toContain('你是想问哪方面')
+    // 「还答不了」这句必须留着：它是兜底的锚，评测集和用户都按它认这一种回答
+    expect(vague.text).toContain('还答不了')
+
+    const offTopic = answerQuestion('今天天气怎么样', makeStore())
+    expect(offTopic.clarify).toBe(false)
+    expect(offTopic.text).toContain('目前我能直接回答')
+    expect(offTopic.text).not.toContain('你是想问哪方面')
+  })
+
+  it('能答的问法一律不带 clarify 标记 —— 标记只属于兜底那一种回答', () => {
+    for (const q of ['班里的成绩情况怎么样', '这个月考勤怎么样', '张伟的成绩']) {
+      expect(answerQuestion(q, makeStore()).clarify, `${q} 被当成了泛问`).toBe(false)
+    }
+  })
+
+  it('两边都还是"零数字、零 refs" —— 加出口没有把兜底变成另一种东西', () => {
+    for (const q of ['我该怎么办', '这学期情况如何', '帮我看看有没有需要处理的事', '今天几号']) {
+      const a = answerQuestion(q, makeStore())
+      expect(a.id, q).toBe('help')
+      expect(extractNumbers(a.text), `${q} 的兜底里出现了数字`).toEqual([])
+      expect(a.refs, `${q} 的兜底指向了页面`).toEqual([])
+    }
+  })
+})

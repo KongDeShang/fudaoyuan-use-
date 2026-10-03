@@ -1,0 +1,343 @@
+<template>
+  <div class="ai-panel" :class="{ 'ai-panel--compact': compact }">
+    <!-- 消息列表 -->
+    <div class="chat-messages" ref="messagesRef">
+      <div v-if="!messages.length" class="chat-welcome">
+        <div class="chat-welcome__icon">🤖</div>
+        <div class="chat-welcome__title">AI 助手</div>
+        <div class="chat-welcome__desc">
+          直接问，秒回。答案由本机数据算出，不联网、不上传。
+          <br />可以问学生信息（「马娜的电话/宿舍/成绩」），也可以问统计数据（「这个月考勤怎么样」）。
+        </div>
+        <div v-if="noModel" class="chat-welcome__notice">
+          <el-icon><InfoFilled /></el-icon>
+          未检测到本地模型，复杂问法可能答不了。
+          <router-link to="/models">去「本地模型」页下载或启用</router-link>
+        </div>
+      </div>
+
+      <div v-for="msg in messages" :key="msg.id" class="chat-msg" :class="`chat-msg--${msg.role}`">
+        <div class="chat-msg__avatar">
+          <span v-if="msg.role === 'user'">👤</span>
+          <span v-else>🤖</span>
+        </div>
+        <!-- 助手消息：两块**永远并列**。这是刻意不用"润色结果覆盖原文"的原因 ——
+             0.5B 实测会把并列句的意思改反（"当前有 2 条待跟进，已结案 1 条" →
+             "已结案的 1 条待跟进"），而数字全在、子集关系也对、形状正常，**任何校验都
+             判 PASS**。既然拦不住，就不能让润色结果顶掉权威结论 —— 只能让用户一眼对照。
+             顺序固定：权威结论在上（它先出现，也就不会跳位置），润色在下。 -->
+        <div v-if="msg.role === 'assistant'" class="chat-msg__content">
+          <div v-if="msg.authority" class="ans-block ans-block--authority">
+            <div class="ans-label">
+              <el-icon><Lock /></el-icon>
+              <span>权威结论 · 本机数据算出</span>
+            </div>
+            <div class="chat-msg__text">{{ msg.authority }}</div>
+          </div>
+
+          <!-- 这一条结论对应的页面入口。
+               每一条意图都在算 refs，以前模板里 0 处使用 —— 用户看完数字想去看明细，
+               只能自己到侧边栏找。refs 由 answer.js 给出，指向的都是真实注册过的路由。 -->
+          <div v-if="msg.refs && msg.refs.length" class="ans-refs">
+            <router-link
+              v-for="r in msg.refs"
+              :key="r.route"
+              :to="r.route"
+              class="ans-refs__link"
+            >
+              <el-icon><Position /></el-icon>{{ r.label }}
+            </router-link>
+          </div>
+
+          <!-- 兜底回答原来是一段死路：甩一大段"我能答什么"的清单就没了。
+               这里把入口直接给成可点的按钮 —— 用户不必照着清单再打一遍字。
+               按钮来自**出这份答案的那一次**（answer.suggest，随页面变，已落盘）：
+               读回来的历史气泡显示的是它当时给的问法，而不是拿今天这个页面重算一遍
+               （重算会把"在成绩页得到的建议"显示成"考勤页的问法"，前后对不上）。 -->
+          <div v-if="msg.isHelp" class="ans-suggest">
+            <div class="ans-suggest__label">
+              {{ msg.clarify ? '你是想问哪方面？点一个试试：' : '点这些直接问：' }}
+            </div>
+            <div class="ans-suggest__btns">
+              <el-button
+                v-for="q in suggestOf(msg)"
+                :key="q.text"
+                size="small"
+                plain
+                :disabled="busy"
+                @click="ask(q.text)"
+              >{{ q.label }}</el-button>
+            </div>
+          </div>
+
+          <!-- 回退/停止的如实说明。空串表示不必提示（浏览器预览、没什么可润色）。 -->
+          <div v-if="msg.note" class="chat-msg__note">
+            <el-icon><InfoFilled /></el-icon>{{ msg.note }}
+          </div>
+
+          <div class="chat-msg__foot">
+            <div class="chat-msg__tools">
+              <el-button link size="small" @click="copyAnswer(msg)">
+                <el-icon><DocumentCopy /></el-icon> 复制结论
+              </el-button>
+              <el-button link size="small" @click="toTask(msg)">
+                <el-icon><List /></el-icon> 转成待办
+              </el-button>
+            </div>
+            <div class="chat-msg__time">{{ msg.time }}</div>
+          </div>
+        </div>
+
+        <!-- 用户消息：还是原来那个单气泡 -->
+        <div v-else class="chat-msg__content">
+          <div class="chat-msg__text">{{ msg.content }}</div>
+          <div class="chat-msg__time">{{ msg.time }}</div>
+        </div>
+      </div>
+
+      <div v-if="busy" class="chat-msg chat-msg--assistant">
+        <div class="chat-msg__avatar">🤖</div>
+        <div class="chat-msg__content">
+          <div class="typing-indicator">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 常用问法：**常在**，不随会话消失，且跟着当前页面走。
+         原来这几个按钮在欢迎块里（`v-if="!messages.length"`），用户一开口就永远找不到 ——
+         而它们恰恰是"不知道该问什么"时唯一的入口，越用过越该留着。
+         站在考勤页想问的多半是考勤，所以第一梯队是本页的问法（第 2 刀）。 -->
+    <div class="chat-quick">
+      <span class="chat-quick__label">{{ hasPageAsks(route.path) ? '本页可问：' : '试试：' }}</span>
+      <el-button
+        v-for="q in asks"
+        :key="q.text"
+        size="small"
+        plain
+        :disabled="busy"
+        @click="ask(q.text)"
+      >{{ q.label }}</el-button>
+    </div>
+
+    <!-- 输入区 -->
+    <div class="chat-input">
+      <el-input
+        v-model="inputText"
+        type="textarea"
+        :rows="compact ? 1 : 2"
+        placeholder="输入问题… (Enter 发送)"
+        aria-label="给 AI 助手提问"
+        @keydown="handleKeydown"
+        :disabled="busy"
+      />
+      <div class="chat-input__actions">
+        <div class="chat-input__buttons">
+          <el-button
+            type="primary"
+            :disabled="!inputText.trim() || busy"
+            @click="send()"
+          >
+            <el-icon><Promotion /></el-icon> 发送
+          </el-button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+/**
+ * 聊天面板：**AI 助手页与全局抽屉共用同一份界面**。
+ *
+ * 状态与流程都在 utils/ai/chatSession.js（模块级单例），这里只做两件事：
+ * 把它画出来、把"当前页面"这个信息喂给它。之所以能这样切，是因为会话数据
+ * 本来就不属于某个视图 —— 用户不会认为"切到成绩页之后刚才的对话就是另一场"。
+ */
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
+import {
+  messages, inputText, busy, noModel,
+  sendMessage, quickAsk, copyAnswer, toTask, initSession
+} from '../../utils/ai/chatSession'
+import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
+
+defineProps({
+  /** 抽屉里的窄面板：气泡更宽、欢迎块更小、输入框一行 */
+  compact: { type: Boolean, default: false }
+})
+
+const route = useRoute()
+const messagesRef = ref(null)
+
+/** 当前页面该给的问法。路由一变就换 —— 这就是"上下文感知"的全部实现。 */
+const asks = computed(() => quickAsksFor(route.path))
+
+/**
+ * 兜底气泡的建议按钮。
+ * 老会话（第 2 刀之前存的）没有 suggest 字段，读回来是空 —— 这时退回当前页面的问法，
+ * 而不是什么都不显示：一个"我答不了"且没有任何出口的气泡，正是这次要修的那个东西。
+ */
+function suggestOf(msg) {
+  return (msg.suggest && msg.suggest.length) ? msg.suggest : (asks.value.length ? asks.value : DEFAULT_QUICK_ASKS)
+}
+
+function scrollToBottom() {
+  nextTick(() => {
+    if (messagesRef.value) {
+      messagesRef.value.scrollTop = messagesRef.value.scrollHeight
+    }
+  })
+}
+
+// 挂载时滚到底：读回来的历史会话要停在最新一条，而不是开头
+onMounted(async () => {
+  await initSession()
+  scrollToBottom()
+})
+
+/** 提问 = 带上当前页面的问法（兜底时界面要用）+ 本面板的滚动容器 */
+function ctx() {
+  return { suggest: asks.value, scrollToBottom }
+}
+
+function send() {
+  return sendMessage(inputText.value, ctx())
+}
+
+function ask(text) {
+  return quickAsk(text, ctx())
+}
+
+function handleKeydown(e) {
+  // 回车直接发送；Shift+Enter 换行
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault()
+    send()
+  }
+}
+
+// 会话是单例，滚动容器是本面板的 —— 别的地方往会话里写了消息，这里也要跟上。
+// 用 watch 而不是把容器交给 chatSession 去记：滚动只在"看得见的那一个面板"上有意义，
+// 交给 session 会让两处界面互相把滚动位置抢来抢去。
+watch(() => messages.value.length, scrollToBottom)
+</script>
+
+<style scoped>
+.ai-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+.chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.ai-panel--compact .chat-messages { padding: 12px; }
+
+.chat-welcome {
+  text-align: center; padding: 40px 20px;
+  animation: welcome-fade-in 0.5s var(--ease) both;
+}
+.ai-panel--compact .chat-welcome { padding: 20px 8px; }
+@keyframes welcome-fade-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+.chat-welcome__icon { font-size: 48px; margin-bottom: 12px; animation: welcome-icon-bounce 0.6s var(--ease) 0.2s both; }
+.ai-panel--compact .chat-welcome__icon { font-size: 34px; margin-bottom: 8px; }
+@keyframes welcome-icon-bounce { from { opacity: 0; transform: scale(0.5); } 60% { transform: scale(1.15); } to { opacity: 1; transform: scale(1); } }
+.chat-welcome__title { font-size: 20px; font-weight: 700; color: var(--text-1); margin-bottom: 8px; }
+.chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.6; margin-bottom: 16px; }
+.ai-panel--compact .chat-welcome__desc { font-size: 13px; margin-bottom: 10px; }
+.chat-welcome__notice {
+  display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+  margin-bottom: 16px; padding: 8px 12px; border-radius: var(--r-sm);
+  background: var(--warn-soft); border: 1px solid var(--warn-line);
+  font-size: 13px; color: var(--warn-ink);
+}
+
+.chat-msg { display: flex; gap: 12px; animation: chat-msg-in 0.3s var(--ease) both; }
+.ai-panel--compact .chat-msg { gap: 8px; }
+@keyframes chat-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.chat-msg--user { flex-direction: row-reverse; }
+.chat-msg__avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--card-2, #fafafa); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.ai-panel--compact .chat-msg__avatar { width: 26px; height: 26px; font-size: 14px; }
+/* 抽屉窄，最大宽度放到 88% —— 80% 在 420px 的抽屉里会把每条结论折成七八行 */
+.chat-msg__content { max-width: 88%; min-width: 0; }
+.ai-panel--compact .chat-msg__content { max-width: 86%; }
+.chat-msg__text { padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; }
+.ai-panel--compact .chat-msg__text { padding: 8px 12px; font-size: 13px; }
+.chat-msg--user .chat-msg__text { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.chat-msg--assistant .chat-msg__text { background: var(--card-2, #fafafa); color: var(--text-1); }
+
+/* —— 回答块：权威结论带一条实心左边线，一眼就知道"这份算数" —— */
+.ans-block { margin-bottom: 8px; }
+.ans-block--authority .chat-msg__text { border-bottom-left-radius: 4px; border-left: 3px solid var(--accent); }
+.ans-label {
+  display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
+  font-size: 11px; font-weight: 600; color: var(--text-3);
+}
+.ans-block--authority .ans-label { color: var(--accent); }
+.ans-label__hint { font-weight: 400; color: var(--text-mute); }
+
+.chat-msg__note {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
+  font-size: 12px; color: var(--text-3); line-height: 1.5;
+}
+.chat-msg__foot {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-top: 4px;
+}
+.chat-msg__time { font-size: 11px; color: var(--text-mute); }
+.chat-msg--user .chat-msg__time { text-align: right; }
+/* 复制/转待办：平时淡一档，悬停才变清楚 —— 它们不是每条都要用的东西，
+   但需要的时候得在那儿（E6）。 */
+.chat-msg__tools { display: flex; align-items: center; gap: 2px; }
+.chat-msg__tools :deep(.el-button) { font-size: 12px; height: auto; padding: 2px 4px; color: var(--text-3); }
+.chat-msg__tools :deep(.el-button:hover) { color: var(--accent); }
+
+/* 结论对应的页面入口 */
+.ans-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ans-refs__link {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 999px; font-size: 12px;
+  background: var(--accent-soft); color: var(--accent);
+  border: 1px solid var(--accent-line);
+  text-decoration: none; transition: background 0.15s var(--ease);
+}
+.ans-refs__link:hover { background: var(--accent-line); }
+
+/* 兜底回答里的"点这些直接问" */
+.ans-suggest { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2, #fafafa); }
+.ans-suggest__label { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
+.ans-suggest__btns { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 输入区上方的常驻快捷入口 */
+.chat-quick {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding: 10px 12px 0; border-top: 1px solid var(--line);
+}
+.chat-quick__label { font-size: 12px; color: var(--text-3); }
+/* 一排按钮在抽屉里必然要折行，行距别贴在一起 */
+.ai-panel--compact .chat-quick { gap: 4px; padding-top: 8px; }
+
+/* 纯 CSS keyframes 是不尊重 prefers-reduced-motion 的（typewriter.js 里那套尊重）。
+   这一处只在"等第一层答案"的极短窗口内出现，保留动画，
+   但补上媒体查询，让系统设了"减少动态效果"的用户看到的是一句静态文案。 */
+/* 这个指示器原来靠 .chat-msg__text 拿到气泡底色，现在助手气泡改成了 .ans-block，
+   底色得自己带 —— 否则等待第一层答案的那两秒里，屏幕上只有三个点悬在空中。 */
+.typing-indicator {
+  display: flex; gap: 4px; padding: 14px 18px;
+  border-radius: 12px; border-bottom-left-radius: 4px;
+  background: var(--card-2, #fafafa);
+}
+.typing-indicator span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-mute); animation: typing 1.4s infinite; }
+.typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+.typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes typing { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .typing-indicator span { animation: none; opacity: 0.6; }
+  .chat-welcome, .chat-msg { animation: none; }
+}
+
+/* 分隔线由上面那条常驻的快捷入口带（.chat-quick），这里不再画第二条，
+   否则输入区上方会出现两条挨着的横线。 */
+.chat-input { padding: 12px; }
+.ai-panel--compact .chat-input { padding: 10px 12px 12px; }
+.chat-input :deep(.el-textarea__inner) { resize: none; }
+.chat-input__actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.chat-input__buttons { display: flex; align-items: center; gap: 8px; }
+</style>

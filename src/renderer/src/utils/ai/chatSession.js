@@ -1,0 +1,395 @@
+/**
+ * AI 会话：**一份状态，两处界面**。
+ *
+ * ── 为什么抽出来 ────────────────────────────────────────────────
+ * 聊天本来长在 views/Ai.vue 里。第 2 刀加了"悬浮入口 + 抽屉面板"之后，同一个会话
+ * 要在两个地方显示（AI 助手页、任意页面右下角的抽屉）。如果各自持一份 messages/busy，
+ * 就会出现这个项目里最难查的一类 bug：抽屉里问了三个问题，切到 AI 页一看是空的；
+ * 或者两边同时"发送中"，打字机分别往两个数组里写。
+ *
+ * 所以状态与流程**只此一份**，两个界面组件都只是它的视图。这里的模块级 ref 就是单例，
+ * 不需要 Pinia —— 它没有任何"每个 store 一份"的语义，是纯粹的应用级单例。
+ *
+ * ── 这一层管什么 ────────────────────────────────────────────────
+ * · 会话消息、输入框、busy、本地模型状态的**唯一真相**
+ * · 一次提问的完整流程（规则层 → 模型兜底层 → 打字机上屏 → 落盘）
+ * · 会话的读回/清空/导出，以及"把结论转成待办"
+ * 不管界面：滚动位置由调用方传进来（两个界面各有各的滚动容器）。
+ *
+ * ── 与答案层（answer.js）的边界 ─────────────────────────────────
+ * 这里不认识任何业务口径，也不认识路由。页面上下文由调用方按当前路由取好、
+ * 以 `suggest` 的形式传进来（见 utils/ai/pageContext.js）—— 于是这一层在
+ * 浏览器预览、抽屉、AI 页三种处境下行为一致。
+ */
+
+import { ref, reactive, computed } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useAppStore } from '../../stores/appStore'
+import { llmAvailable, llmStatus, llmListModels, llmGenerate } from '../llmClient'
+import { answerQuestion, assembleAnswer } from './answer'
+import { runModelQuery, buildQueryPrompt } from './modelQuery'
+import { typewriterHTML } from '../typewriter'
+import { toStoredMessages, loadMessages } from './conversation'
+import { today, uid } from '../dates'
+import { normalizeTask } from '../normalize'
+
+/* ────────────────────────────── 状态 ────────────────────────────── */
+
+export const messages = ref([])
+export const inputText = ref('')
+/** 一次提问从"算"到"上屏"的全过程是否还在进行（期间禁用输入） */
+export const busy = ref(false)
+/** 一个档位都没装（在线包首启的常态）：界面上把"有些复杂问题为什么答不了"直接说出来 */
+export const noModel = ref(false)
+
+/**
+ * 引擎状态：idle|loading|ready|generating|failed|unavailable
+ * 徽标文案刻意**不出现"在线/离线"**：这是本地模型的状态，与联网无关，
+ * 而离线安装包的用户对"在线"两个字非常敏感。说清楚它是哪一层在干活即可。
+ */
+export const llmState = ref('unavailable')
+
+export const llmTag = computed(() => {
+  switch (llmState.value) {
+    case 'ready':
+    case 'generating':
+      return { type: 'success', text: '本地模型就绪' }
+    case 'loading':
+      return { type: 'warning', text: '本地模型加载中' }
+    case 'failed':
+      return { type: 'danger', text: '本地模型不可用' }
+    default:
+      return { type: 'info', text: '内置统计应答' }
+  }
+})
+
+export async function refreshStatus() {
+  try {
+    llmState.value = (await llmStatus()).state
+  } catch (_) { /* 浏览器模式等场景，保持 unavailable 即可 */ }
+}
+
+let msgCounter = 0
+/** 轮次序号。每次提问自增；异步兜底（模型写查询）回来时靠它认出"我已经不是最新的了"。 */
+let turnSeq = 0
+
+/* ────────────────────────────── 初始化 ────────────────────────────── */
+
+/**
+ * 装载会话。**幂等**：AI 页和抽屉都会在挂载时调它，只有一个能真正跑起来。
+ *
+ * 会话要等数据装载完才能读回来。initStore 是幂等的（第二次调用复用同一个在途 Promise），
+ * App.vue 已经在启动时调过一次，这里等它就好 —— 不等就会读到一份还没填上内容的 store，
+ * 表现为"切页回来会话没了"，而真因是读得太早。
+ */
+let initPromise = null
+export function initSession() {
+  if (!initPromise) initPromise = doInit()
+  return initPromise
+}
+
+async function doInit() {
+  const store = useAppStore()
+  await store.initStore()
+  restoreConversation()
+  await refreshStatus()
+  // 预热由 App.vue 负责（启动后 800ms）。这里只查一下"到底有没有装模型"，
+  // 好在界面上把"有些复杂问题为什么答不了"直接说出来，而不是让用户自己猜。
+  if (llmAvailable()) {
+    try {
+      const lm = await llmListModels()
+      noModel.value = !(lm && lm.ok && (lm.tiers || []).some(t => t.installed))
+    } catch (_) { noModel.value = false }
+  }
+}
+
+/* ───────────────── 会话落盘（E2）─────────────────────────
+ * 存在 store.conversations 里 —— 那是 appStore 早就留好的位置：已经在
+ * getSnapshot / restoreFromSnapshot / 备份 / 数据体检 里挂着，三层持久化
+ * （IndexedDB → localStorage → 内存）全都不用重写。**不另起一份 localStorage**：
+ * 那样它既进不了备份，也不会跟着"恢复出厂"一起清掉，是这个项目里最难查的一类残留。
+ *
+ * 安全前提（D5）：学生数据本来就整库落在本机，会话不引入新的外流面。
+ * 但会话说到底是"用户随口打的字"，所以界面必须给得出**清空**（见 clearConversation）。
+ */
+
+/** 存/读的形状与边界都收在 utils/ai/conversation.js（纯函数，有单测）——
+ *  这里只负责"什么时候存、存到哪儿"。 */
+export function persistConversation() {
+  const store = useAppStore()
+  const stored = toStoredMessages(messages.value)
+  store.conversations = [{
+    id: 'main',
+    title: (stored.find(m => m.role === 'user') || {}).content || 'AI 助手对话',
+    updatedAt: Date.now(),
+    messages: stored
+  }]
+  store.markDirty('conversations')
+}
+
+export function restoreConversation() {
+  if (messages.value.length) return
+  const store = useAppStore()
+  const { messages: restored, nextId } = loadMessages(store.conversations)
+  if (!restored.length) return
+  messages.value = restored
+  msgCounter = nextId
+}
+
+export function clearConversation() {
+  const store = useAppStore()
+  messages.value = []
+  msgCounter = 0
+  store.conversations = []
+  store.markDirty('conversations')
+  ElMessage.success('会话已清空')
+}
+
+/** 导出成 Markdown：给人看、也留着当工作痕迹（不含任何模型未校验的片段）。 */
+export function exportConversation() {
+  const lines = ['# AI 助手对话', '', `导出时间：${new Date().toLocaleString('zh-CN')}`, '']
+  for (const m of messages.value) {
+    if (m.role === 'user') {
+      lines.push(`## 问：${m.content}`, '')
+      continue
+    }
+    lines.push('### 权威结论（本机数据算出）', '', m.authority || '', '')
+    if (m.note) lines.push(`> ${m.note}`, '')
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `AI对话-${new Date().toISOString().slice(0, 10)}.md`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+/**
+ * 复制。用 execCommand 兜底：`navigator.clipboard` 在非安全上下文里是 undefined，
+ * 而这一页在生产里可能是 file:// 载入的 —— 不兜底就是"点了没反应"，还查不出原因。
+ */
+export async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch (_) { /* 落到下面的兜底 */ }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch (_) {
+    return false
+  }
+}
+
+export async function copyAnswer(msg) {
+  const ok = await copyText(msg.authority || '')
+  if (ok) ElMessage.success('已复制权威结论')
+  else ElMessage.warning('复制失败，请手动选中复制')
+}
+
+/**
+ * 把这条结论变成一条待办。**只写 tasks 集合**，且走 store 的 markDirty ——
+ * 也就是和 Tasks.vue 手动新建走同一条持久化路径，不在这里另写盘。
+ * 用 normalizeTask 生成记录，字段集与 Tasks.vue 的 mapCreate 完全一致。
+ */
+export function toTask(msg) {
+  const store = useAppStore()
+  const title = (msg.question || 'AI 助手结论').slice(0, 60)
+  if (store.tasks.some(t => t.notes === msg.authority && t.title === title)) {
+    ElMessage.info('这条已经转过待办了')
+    return
+  }
+  store.tasks.push(normalizeTask({
+    id: uid('task'),
+    title,
+    notes: msg.authority || '',
+    dueDate: today(),
+    priority: 'P1',
+    status: 'todo',
+    duty: '', source: '', classScope: ''
+  }))
+  store.markDirty('tasks')
+  ElMessage.success('已加入待办任务')
+}
+
+export function getTimeStr() {
+  return new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+
+/* ────────────────────────────── 提问 ────────────────────────────── */
+
+/** 兜底查询命中时挂在气泡下面的那行说明 */
+const MODEL_QUERY_NOTE = '模型写了查询语句，数字仍由本机算出'
+
+/**
+ * 意图表答不出来时的兜底：让本地模型把问题写成一条结构化查询。
+ *
+ * **只在这一种情况下走** —— 调用方只在 answerQuestion 落回 help 之后才调它。
+ * 能确定性回答的绝不交给模型，这是三道防线里的第一道（另两道在
+ * utils/ai/modelQuery.js：schema 校验挡住没登记的集合/字段，执行层与自检把
+ * 空结果、算不出来的、结构不变量被破坏的如实说出来）。
+ * 任一环节不过就返回 null，界面照旧展示内置的 help —— 不编一句话糊弄过去。
+ *
+ * 模型没就绪时**不试**：冷启动一次要好几秒，为一个大概率的"查不了"让用户干等，
+ * 不如立刻把"我能回答什么"给他。预热由 App.vue 负责，就绪后自然开始生效。
+ * 这里的 refreshStatus 是因为 llmState 只在挂载和每次提问后刷新，
+ * 而预热是别处发起的 —— 不查一下会拿着一份过期的状态做判断。
+ *
+ * @param {string}   question 用户原话
+ * @param {string[]} history  最近的用户提问（**只有用户打的字**，不含任何回答正文）。
+ *   给模型是为了让它看懂"那考勤呢"这类指代 —— 意图层是无状态的，接不住省略句。
+ *   安全上不引入新的口子：原话本来就整句进提示词，历史提问也是同一类东西；
+ *   回答正文（可能含学生姓名）**一条都不送**。
+ */
+export async function tryModelQuery(question, history = []) {
+  const store = useAppStore()
+  if (!llmAvailable() || noModel.value) return null
+  await refreshStatus()
+  if (llmState.value !== 'ready' && llmState.value !== 'generating') return null
+
+  let raw
+  try {
+    const r = await llmGenerate(buildQueryPrompt(question, history))
+    if (!r || !r.ok || !r.text) return null
+    raw = r.text
+  } catch (_) {
+    return null
+  }
+
+  const q = runModelQuery(raw, store)
+  if (!q.ok) return null
+  // 走**同一个装配口**：text / plain / numbers 的派生与
+  // "带姓名的结论不许进叙述层"那条闸门都由 assembleAnswer 保证，不另起一份。
+  return assembleAnswer('modelQuery', '本地模型查询', q)
+}
+
+/**
+ * 问一句。
+ *
+ * @param {string} text 用户原话
+ * @param {Object} [opts]
+ * @param {Array<{label:string,text:string}>} [opts.suggest] 落回兜底时给的建议问法，
+ *   由调用方按**当前页面**取好（utils/ai/pageContext.js）。不传就用通用清单。
+ * @param {Function} [opts.scrollToBottom] 上屏后滚到底。滚动属于界面，
+ *   两个界面各有各的容器，所以由调用方给。
+ */
+export async function sendMessage(text, opts = {}) {
+  const q = String(text == null ? inputText.value : text).trim()
+  if (!q || busy.value) return
+  const turn = ++turnSeq
+  const store = useAppStore()
+
+  messages.value.push({ id: ++msgCounter, role: 'user', content: q, time: getTimeStr() })
+  inputText.value = ''
+  opts.scrollToBottom?.()
+  busy.value = true
+
+  // ① 规则层：永远先算出来，是这一层的底线答案。**不能**把用户原话直接丢给模型当 prompt ——
+  //    模型只做"把已核实的结论改写成通顺中文"，不做问答。
+  let answer
+  try {
+    answer = answerQuestion(q, store, { suggest: opts.suggest })
+  } catch (err) {
+    // 出错也是"内置这一层"在说话，所以照样落在气泡里，不新造一种形态
+    messages.value.push({
+      id: ++msgCounter,
+      role: 'assistant',
+      authority: `抱歉，统计出错了：${err.message}`,
+      time: getTimeStr(),
+      note: ''
+    })
+    busy.value = false
+    persistConversation()
+    opts.scrollToBottom?.()
+    return
+  }
+
+  // ② 意图表覆盖不到（落回 help）才请本地模型写一条查询。
+  //    这一步在答案成型**之前**，因为它产出的是答案本身 —— 数字由 modelQuery
+  //    在本机算，模型只决定"查什么"，不产生任何数字。
+  let viaModel = false
+  if (answer.id === 'help') {
+    // 多轮上下文只给到**这一层**（见 tryModelQuery 的说明）。取最近三条用户提问，
+    // 不含刚 push 进去的这一条，也不含任何回答正文 —— 只送用户自己打的字。
+    const history = messages.value
+      .filter(m => m.role === 'user')
+      .slice(-4, -1)
+      .map(m => m.content)
+    const qa = await tryModelQuery(q, history)
+    if (qa) {
+      answer = qa
+      viaModel = true
+    }
+  }
+
+  // **必须 reactive()**：push 进 ref 数组的是原始对象，而本地这个 msg 变量一直指着那份原始对象 ——
+  // 直接改它不触发更新，只会在别的 ref（busy）恰好同轮变化时"顺带"重渲染出来，
+  // 看着能用，其实是碰运气。包成响应式后，本地变量就是模板 v-for 读到的那一个代理。
+  const msg = reactive({
+    id: ++msgCounter,
+    role: 'assistant',
+    /** 权威结论：本机算出来的那一份，打字机上屏。**只被写一次，此后永不改动。** */
+    authority: '',
+    time: getTimeStr(),
+    answer,
+    // 这一条是回答哪个问题的。转成待办时要用（标题取自它），
+    // 会话读回来后它也能让历史气泡说清自己是答哪一句的。
+    question: q,
+    // 结论对应的页面入口。从 answer 上摘下来单独存：答案对象里还有 plain/numbers
+    // 这些叙述层用的中间物，没必要跟着消息一起落盘。
+    refs: (answer.refs || []).slice(),
+    /** 兜底回答。模板据此把"点这些直接问"的按钮渲染出来（E4）。 */
+    isHelp: answer.id === 'help',
+    /** 兜底建议按钮（随页面变）。落盘白名单里有它，历史气泡才不会显示成别的页面的问法。 */
+    suggest: answer.id === 'help' ? (answer.suggest || []).slice() : [],
+    /** 泛问还是跑题 —— 兜底块那句引导语按它换（见 answer.js 的 looksVagueQuestion）。 */
+    clarify: !!answer.clarify,
+    // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
+    note: viaModel ? MODEL_QUERY_NOTE : ''
+  })
+  messages.value.push(msg)
+
+  try {
+    // 规则层先上屏（打字机）。用户在这里就已经拿到正确答案了。
+    // typewriterHTML 只认 `.content` 这一个字段，所以给它一个只写 authority 的替身 ——
+    // 这样打字机的实现不用为了字段名改一行。
+    await typewriterHTML({
+      get content() { return msg.authority },
+      set content(v) { msg.authority = v }
+    }, answer.text, {
+      charDelay: 14,
+      maxTypedChars: 160,
+      scrollToBottom: opts.scrollToBottom
+    })
+  } catch (err) {
+    // 打字机任何意外都不能让用户失去答案 —— 直接整段上屏
+    msg.authority = answer.text
+  } finally {
+    busy.value = false
+    persistConversation()
+    opts.scrollToBottom?.()
+  }
+
+  // 这段可能刚把模型加载起来（或加载失败），徽标要跟上真实状态
+  if (turn === turnSeq) await refreshStatus()
+}
+
+/**
+ * 点一条快捷问法。与 sendMessage 同一套判断：算答案时不受理新问题。
+ * 输入框会跟着填上那句话，让用户看得见"我刚才问的是什么"。
+ */
+export function quickAsk(text, opts = {}) {
+  if (busy.value) return
+  inputText.value = text
+  return sendMessage(text, opts)
+}

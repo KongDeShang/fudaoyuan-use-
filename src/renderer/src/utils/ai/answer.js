@@ -46,6 +46,7 @@ import { isPsychCrisis, isPsychWatch } from '../psych'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
 import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
+import { DEFAULT_QUICK_ASKS } from './pageContext'
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -91,6 +92,15 @@ export function assembleAnswer(id, title, draft) {
   const containsNames = !!draft.containsNames
   return {
     id,
+    // 「接下来可以问什么」的可点选项（当前只有兜底回答带）。放在答案上而不是让界面
+    // 自己猜：兜底那一句"我答不了"和"那你能答什么"必须来自同一处，否则界面给的按钮
+    // 与正文说的能力是两份各自演化的清单。
+    // 只在 lines 之外单独成一列 —— 它不进 text/plain，**不参与数字白名单**：
+    // 这些是问法不是结论，用户点下去之后才由 answerQuestion 现算。
+    suggest: pickSuggest(draft.suggest),
+    // 这句问法是"没头没尾"（"我该怎么办"）还是"跑题"（"今天天气"）。
+    // 界面据此换兜底块的引导语；两句话该说的话不一样，答案层比界面更清楚是哪一种。
+    clarify: !!draft.clarify,
     // 命中的全部意图。合并作答时 `id` 只是第一个，光看它分不清"这一句答了几件事"——
     // 评测集和"答了哪几个域"的展示都要这个。缺省时退回 [id]，保持单意图的老样子。
     ids: Array.isArray(draft.ids) && draft.ids.length ? draft.ids : [id],
@@ -697,11 +707,57 @@ function detectMissingStudent(question) {
 }
 
 /**
- * 兜底：**不假装理解**，也不把用户指向不存在的功能 */
-function buildHelp() {
+ * 兜底建议按钮的净化：只收 `{label, text}` 两个字符串字段。
+ *
+ * 这排按钮会出现在**用户眼前**，而它的来源可能是一张按页面拼出来的清单 ——
+ * 形状不对的条目宁可不显示，也不要渲染出一个点不动的空按钮。
+ */
+function pickSuggest(list) {
+  const arr = Array.isArray(list) ? list : []
+  return arr
+    .filter(q => q && typeof q.label === 'string' && typeof q.text === 'string')
+    .map(q => ({ label: q.label, text: q.text }))
+}
+
+/**
+ * 这句问法是"没头没尾"还是"跑题"。
+ *
+ * 两者都答不了，但该说的话不一样：
+ *   · 「我该怎么办」「这学期情况如何」——**用户想问的是这摊工作里的事**，只是没说清是哪一件。
+ *     他需要的是"你是想问哪方面"，不是一份十四行的能力清单。
+ *   · 「今天天气怎么样」——**跟这个系统没关系**，再追问哪方面也没用，
+ *     直接说清"我能做什么"更省事。
+ *
+ * 判据刻意窄：只认那些**自己成不了问题**的泛问词。宽一点（比如一见到「情况」就算泛问）
+ * 会把「请假情况」这种能答的问法也卷进来 —— 而那种问题根本走不到这里，所以宁可窄。
+ *
+ * 特别注意**不能收「怎么样」**：它看着最像泛问词，可「今天天气怎么样」这种
+ * 跟本系统毫无关系的问句也带着它。收了它，用户问天气时收到的就是
+ * "你是想问哪方面？"—— 而正确的回答是"这件事我这儿没有"。
+ * 「怎么办」比自己成不了句（我该怎么办），「情况如何」也悬空（这学期情况如何），
+ * 这才是"想问本系统的事、只是没说清是哪件"的形状。
+ */
+const VAGUE_PATTERNS = /(怎么办|咋办|怎么弄|怎么处理|情况如何|帮我看看|帮我查查|看看有什么|有什么要注意|有没有需要)/
+export function looksVagueQuestion(question) {
+  return VAGUE_PATTERNS.test(String(question || ''))
+}
+
+/**
+ * 兜底：**不假装理解**，也不把用户指向不存在的功能。
+ *
+ * @param {Array<{label:string,text:string}>} [suggest] 可点的后续问法（按当前页面给）。
+ *   不传就退回通用清单 —— 兜底是**最需要有出口**的一种回答，让按钮随页面变好，
+ *   但绝不能因为"调的人没传"就变成一句光秃秃的"我答不了"。
+ * @param {boolean} [clarify] 泛问（而非跑题）时，第一行改成邀请用户说清要问哪件事
+ */
+function buildHelp(suggest, clarify) {
   return {
+    suggest: pickSuggest(suggest).length ? pickSuggest(suggest) : DEFAULT_QUICK_ASKS,
+    clarify: !!clarify,
     lines: [
-      '这个问题我暂时还答不了，目前我能直接回答：',
+      clarify
+        ? '这个问题我暂时还答不了，你是想问哪方面？'
+        : '这个问题我暂时还答不了，目前我能直接回答：',
       '学生信息：直接问「马娜的电话/身份证/宿舍/家庭情况/年龄/班级」，或「马娜的处分/谈话/成绩/记录」',
       '成绩：平均得分率、及格率、优秀率',
       '心理：高危或危机记录',
@@ -831,12 +887,15 @@ function runIntent(intent, store, opts) {
  * @param {Object} store appStore 实例
  * @param {Object} [options]
  * @param {boolean} [options.maskNames=true] 是否对姓名脱敏（对应界面的隐私开关）
+ * @param {Array<{label:string,text:string}>} [options.suggest] 落回兜底时给的可点问法，
+ *   由调用方按**当前页面**给出（见 utils/ai/pageContext.js）。传空就用通用清单。
+ *   这一层不认识路由，也不该认识 —— 路由是界面的事，这里只负责把给它的东西放上去。
  * @returns {ReturnType<typeof assemble>}
  */
 export function answerQuestion(question, store, options = {}) {
   const q = String(question || '')
   // 隐私开关已删除：姓名一律不脱敏（数据纯本机）。参数保留仅为兼容旧调用。
-  const opts = { maskNames: false, ...options }
+  const opts = { maskNames: false, suggest: null, ...options }
   const s = store || {}
 
   // ── ① 学生信息 / 关联记录查询：按姓名直接取数，优先级最高 ──
@@ -858,7 +917,9 @@ export function answerQuestion(question, store, options = {}) {
   const broad = INTENTS.filter(i => i.match.test(q) && i.broad)
   const hits = specific.length ? specific : broad
 
-  if (!hits.length) return assembleAnswer('help', '我能回答什么', buildHelp())
+  if (!hits.length) {
+    return assembleAnswer('help', '我能回答什么', buildHelp(opts.suggest, looksVagueQuestion(q)))
+  }
 
   const parts = hits.map(intent => ({ intent, draft: runIntent(intent, s, opts) }))
   const primary = parts[0].intent

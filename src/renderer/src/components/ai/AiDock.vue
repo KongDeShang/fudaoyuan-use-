@@ -1,0 +1,154 @@
+<template>
+  <!--
+    全局 AI 入口：右下角一个悬浮球 + 一个抽屉。
+    这一批之前，AI 助手只活在 `/ai` 这一个页面里 —— 用户在看学生档案时想知道
+    "这个班成绩怎么样"，得先离开当前页面、走过去问、再走回来。而"一边看一边问"
+    恰恰是这个功能唯一的用法。
+  -->
+  <div class="ai-dock">
+    <transition name="ai-dock-fade">
+      <!-- 抽屉开着时把球收起来：它就在抽屉底下（都在右下角），留着只会被盖住，
+           还挡住抽屉的关闭按钮那一片。收起来还有个好处 —— 视觉上"球变成了面板"。 -->
+      <el-button
+        v-if="!onAiPage && !open"
+        class="ai-dock__btn"
+        type="primary"
+        circle
+        size="large"
+        :aria-label="`打开 AI 助手（快捷键 ${HINT}）`"
+        :title="`AI 助手（${HINT}）`"
+        @click="open = true"
+      >
+        <el-icon><ChatDotRound /></el-icon>
+      </el-button>
+    </transition>
+
+    <!-- ⚠️ `:modal="false"` 是这个功能成立的前提，不是样式偏好。
+         "一边看一边问"是这个抽屉唯一的用法 —— 而默认的模态遮罩会把整页压暗，
+         用户问"这页上的 403 是怎么算的"，抬头却读不清那页上的数字。
+         Element Plus 在 modal=false 时仍会渲染一层拦截层（它挡点击，但不着色），
+         所以这里再给它一个透明背景：**看得见、点不到**，不会误触页面上的按钮。 -->
+    <el-drawer
+      v-model="open"
+      direction="rtl"
+      :size="440"
+      class="ai-drawer"
+      :modal="false"
+      modal-class="ai-drawer-mask"
+      :append-to-body="true"
+      destroy-on-close
+      @opened="focusInput"
+    >
+      <template #header>
+        <div class="ai-drawer__head">
+          <span class="ai-drawer__title">
+            <el-icon><ChatDotRound /></el-icon> AI 助手
+          </span>
+          <!-- 与 `/ai` 页是**同一个会话**，所以这里也放导出/清空：
+               换到抽屉里就少两个按钮，用户会以为"抽屉里的对话存不下来"。 -->
+          <div class="ai-drawer__tools">
+            <el-button v-if="messages.length" link size="small" @click="exportConversation">
+              <el-icon><Download /></el-icon> 导出
+            </el-button>
+            <el-button v-if="messages.length" link size="small" @click="clearConversation">
+              <el-icon><Delete /></el-icon> 清空
+            </el-button>
+            <el-tag :type="llmTag.type" size="small">{{ llmTag.text }}</el-tag>
+          </div>
+        </div>
+      </template>
+
+      <AiChatPanel compact />
+    </el-drawer>
+  </div>
+</template>
+
+<script setup>
+/**
+ * 全局 AI 抽屉。
+ *
+ * ── 快捷键 ──────────────────────────────────────────────────────
+ * `Ctrl+J` 与 `Alt+K` 都能开关。**不用 Ctrl+K**：那是命令面板的键，已经被占了
+ * （见 components/CommandPalette.vue）。两个功能抢一个键，表现是"按下去随机开一个"，
+ * 而且谁赢取决于监听器的注册顺序 —— 这类 bug 换台机器就复现不出来了。
+ *
+ * 只挂一个全局 keydown（不引第三方快捷键库）：本应用只有一个窗口，也只需要这一处。
+ *
+ * ── 与 `/ai` 页的关系 ───────────────────────────────────────────
+ * 两边共用 chatSession 那一份状态，所以抽屉里问的话，切到 `/ai` 页还在（反之亦然）。
+ * 已经在 `/ai` 页时按钮不显示、快捷键也不响应 —— 用户正看着整页的助手，
+ * 再弹一个抽屉盖住右半边，纯属添乱。
+ */
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
+import AiChatPanel from './AiChatPanel.vue'
+import {
+  messages, llmTag, exportConversation, clearConversation, initSession
+} from '../../utils/ai/chatSession'
+
+const HINT = 'Ctrl+J'
+const open = ref(false)
+const route = useRoute()
+
+const onAiPage = computed(() => route.path === '/ai')
+
+// 走进 `/ai` 页时把抽屉收起来。不这么做的话，抽屉是 teleport 到 body 的，
+// 换路由不会关它 —— 用户会在整页助手旁边再多一个左半边一样的抽屉，
+// 同一场会话并排显示两遍。藏按钮只解决了"从 /ai 页点开"，解决不了"开着抽屉走到 /ai"。
+watch(onAiPage, (v) => { if (v) open.value = false })
+
+/**
+ * 打开后把光标放进输入框。
+ * 快捷键开场的人下一步一定是打字，不聚焦的话他得先点一下输入框 —— 而面板刚滑出
+ * 那 300ms 里他会以为"按了没反应"，接着再按一次 Ctrl+J，把刚开的抽屉又关掉。
+ */
+function focusInput() {
+  document.querySelector('.ai-drawer textarea')?.focus()
+}
+
+function onKeydown(e) {
+  const hit = ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'j' || e.key === 'J'))
+    || (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'k' || e.key === 'K'))
+  if (!hit) return
+  // 命令面板开着时让路：它是个全屏浮层，此时再开抽屉会叠成两层模态
+  if (document.querySelector('.command-palette')) return
+  e.preventDefault()
+  if (onAiPage.value) return
+  open.value = !open.value
+}
+
+onMounted(() => {
+  initSession()
+  window.addEventListener('keydown', onKeydown)
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+</script>
+
+<style scoped>
+.ai-dock__btn {
+  position: fixed; right: 24px; bottom: 24px; z-index: 1500;
+  width: 52px; height: 52px; font-size: 22px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+}
+.ai-dock__btn:hover { transform: translateY(-2px); }
+.ai-dock-fade-enter-active, .ai-dock-fade-leave-active { transition: opacity 0.2s var(--ease), transform 0.2s var(--ease); }
+.ai-dock-fade-enter-from, .ai-dock-fade-leave-to { opacity: 0; transform: scale(0.8); }
+
+.ai-drawer__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.ai-drawer__title { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--text-1); }
+.ai-drawer__tools { display: flex; align-items: center; gap: 4px; }
+</style>
+
+<style>
+/* 抽屉把 body 的留白去掉，让面板自己撑满 —— scoped 到不了 el-drawer 的
+   内部节点（它 append 到 body），所以这一段不加 scoped。选择器带上 .ai-drawer
+   这个自有类名，避免殃及其它抽屉。 */
+.ai-drawer .el-drawer__body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ai-drawer .el-drawer__header { margin-bottom: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+
+/* 透明拦截层：不着色（页面要能读），但仍然吃点击（页面按钮不该被误触）。
+   学生档案抽屉走的是另一条路（pointer-events:none，点外面就关），
+   那个抽屉是"专注看一个人"，关掉是自然的；这个抽屉是"边看边问"，
+   一次误点就把问答窗口关了才叫烦。 */
+.ai-drawer-mask { background: transparent; }
+</style>

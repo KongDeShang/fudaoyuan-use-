@@ -40,6 +40,8 @@
 
   <!-- 全局命令面板（Ctrl+K）：导航 + 学生检索，学生结果在这里打开全息档案 -->
   <CommandPalette @open-student="openStudentProfile" />
+  <!-- 全局 AI 助手（Ctrl+J / Alt+K）：悬浮球 + 右侧抽屉，与 /ai 页共用同一场会话 -->
+  <AiDock />
   <!-- 全局全息档案抽屉：命令面板、各栏目跳转共用同一入口 -->
   <StudentProfileDrawer
     v-model="globalProfileVisible"
@@ -63,6 +65,7 @@ import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import StudentProfileDrawer from './components/student/StudentProfileDrawer.vue'
+import AiDock from './components/ai/AiDock.vue'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
 import { ElMessage } from 'element-plus'

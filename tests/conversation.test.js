@@ -35,6 +35,25 @@ describe('toStoredMessages：只放白名单字段', () => {
     expect(out[0].question).toBe('成绩怎么样')
   })
 
+  it('兜底的建议按钮存下来（它随页面变，重算会显示成别的页面的问法）', () => {
+    const out = toStoredMessages([msg({
+      isHelp: true, suggest: [{ label: '本月考勤', text: '这个月考勤怎么样' }]
+    })])
+    expect(out[0].suggest).toEqual([{ label: '本月考勤', text: '这个月考勤怎么样' }])
+  })
+
+  it('建议按钮过一遍净化：磁盘上的脏数据不该变成点不动的空按钮', () => {
+    const out = toStoredMessages([msg({
+      suggest: [null, {}, { label: 'x' }, { text: 'y' }, { label: 1, text: 2 },
+        { label: '好', text: '这个月考勤怎么样', extra: '丢掉' }]
+    })])
+    expect(out[0].suggest).toEqual([{ label: '好', text: '这个月考勤怎么样' }])
+  })
+
+  it('没有建议按钮时是空数组而不是 undefined（模板直接读它）', () => {
+    expect(toStoredMessages([msg()])[0].suggest).toEqual([])
+  })
+
   it('缺字段补成安全默认值，不把 undefined 写进磁盘', () => {
     const out = toStoredMessages([{ id: 3, role: 'assistant' }])
     expect(out[0].content).toBe('')
@@ -42,6 +61,7 @@ describe('toStoredMessages：只放白名单字段', () => {
     expect(out[0].narration).toBe('none')
     expect(out[0].refs).toEqual([])
     expect(out[0].isHelp).toBe(false)
+    expect(out[0].suggest).toEqual([])
   })
 
   it('返回的是纯数据 —— 没有 reactive 引用，能直接过 IndexedDB 的 structuredClone', () => {

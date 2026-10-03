@@ -20,7 +20,11 @@ export const MAX_MESSAGES = 200
 /** 每条消息落盘的字段 —— 白名单，见文件头 */
 const STORED_FIELDS = [
   'id', 'role', 'content', 'authority', 'note', 'time',
-  'narration', 'refs', 'isHelp', 'question'
+  'narration', 'refs', 'isHelp', 'question',
+  // 兜底那一句下面的建议按钮。以前是界面按当前页面现算的，所以不必存；
+  // 现在按钮随页面变，**存下来记的是"当时给的是哪几条"** —— 只按读回来的
+  // 当前页面重算，历史气泡会显示成"这条回答当时建议的是别的页面的问法"。
+  'suggest'
 ]
 
 /**
@@ -45,6 +49,11 @@ export function toStoredMessages(messages) {
       time: out.time || '',
       narration: out.narration || 'none',
       refs: Array.isArray(out.refs) ? out.refs : [],
+      // 建议按钮只留 {label, text} 两个字符串字段：这份数据会经磁盘往返
+      // （还可能被手工改过），界面上渲染出点不动的空按钮是最难查的一类故障
+      suggest: (Array.isArray(out.suggest) ? out.suggest : [])
+        .filter(q => q && typeof q.label === 'string' && typeof q.text === 'string')
+        .map(q => ({ label: q.label, text: q.text })),
       isHelp: !!out.isHelp,
       question: out.question || ''
     }
