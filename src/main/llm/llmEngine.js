@@ -23,7 +23,7 @@ const ModelSession = require('./ModelSession')
 // 只取函数，不构成循环依赖：modelManager 不 require 本文件。
 const { modelRoots } = require('./modelManager')
 
-const { scanTiers, autoSelectTier, getTierMeta } = ModelRegistry
+const { scanTiers, autoSelectTier, getTierMeta, resolveTier, totalMemoryGB } = ModelRegistry
 
 /** 会话实例：管理当前档位的模型加载/生成/释放 */
 const session = new ModelSession()
@@ -142,7 +142,10 @@ async function ensureLoaded() {
     state = 'idle'
   }
 
-  const tier = getTierMeta(currentTierId) || getTierMeta('light')
+  // 原写法是 `getTierMeta(currentTierId) || getTierMeta('light')`：把 'light' 写死之后，
+  // 该档一旦被删/改名，两次 getTierMeta 都返回 null，下一行 `.id` 直接 TypeError。
+  // resolveTier 改成"期望档 → 已装档里最低的那档 → 档位表第一项"，全程不写死 id。
+  const tier = resolveTier(currentTierId, scanTiers(modelRoots()))
   currentTierId = tier.id
   const file = resolveModelFile(tier)
 
@@ -238,7 +241,15 @@ function cancel() {
  */
 function listModels() {
   const tiers = scanTiers(modelRoots())
-  return { ok: true, tiers, current: currentTierId, state }
+  return {
+    ok: true,
+    tiers,
+    current: currentTierId,
+    state,
+    // 本机总内存由主进程给出（界面不自己算 os 信息），并**与档位判定的口径一致**：
+    // 每个档位的 memoryOk 也是用它算的（见 ModelRegistry.meetsMemory）。
+    totalMemoryGB: totalMemoryGB()
+  }
 }
 
 /**
@@ -385,7 +396,7 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
   ipcMain.handle('llm:switchModel', async (event, payload) => {
     assertTrusted(event)
     /**
-     * 兼容两种入参形状：`{ id }` 与裸字符串 `'standard'`。
+     * 兼容两种入参形状：`{ id }` 与裸字符串 `'plus'`。
      *
      * 原来是 `String(payload && payload.id || '')`，只认对象；而 preload 传的是
      * 裸字符串，于是 `.id` 恒为 undefined → 每次都返回"缺少档位 id"，
@@ -562,8 +573,8 @@ async function releaseTierForRemoval(id, { willRemain = false } = {}) {
   if (wasCurrent) {
     // 重选档位必须按"删完之后仍然在的档位"来算，两处都不能省：
     //   · 不能直接用 scanTiers(modelRoots()) 的结果 —— 此刻文件还在磁盘上，被删的档位仍报 installed；
-    //   · 不能把过滤后的数组原样交给 autoSelectTier —— 它在"一个都没装"时也会返回 'light'
-    //     （见 ModelRegistry 注释），于是指针又回到刚被删掉的档位上。
+    //   · 不能把过滤后的数组原样交给 autoSelectTier —— 它在"一个都没装"时也会返回一个
+    //     档位 id（见 ModelRegistry 注释），于是指针又回到刚被删掉的档位上。
     const remaining = scanTiers(modelRoots()).filter(t => t.installed && t.id !== id)
     current = remaining.length ? autoSelectTier(remaining) : null
     currentTierId = current

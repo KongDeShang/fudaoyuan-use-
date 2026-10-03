@@ -19,9 +19,9 @@
  *   · **下载源顺序改为 hf-mirror → ModelScope → HF 官方**。原版把 HF 官方放第一位，
  *     在国内它通常不可达，于是每次下载都要先吃满超时 + 指数退避才降级到能用的源。
  *
- * SHA-256：0.5B 本地实测登记（= HF 官方 = 魔搭，且随包内置，不依赖下载）；
- * 1.5B 取自 HF X-Linked-Etag 与魔搭 API 交叉一致 —— **非本地实测**，
- * 首次正式分发前应本地完整下载一次并用 certutil 核对。
+ * SHA-256：三档**全部本地完整下载实测**，并与魔搭 API 登记的哈希逐一核对一致 ——
+ * 两个独立来源相符才登记，不靠"看起来对"（1.5B 那一版曾是"取自 HF 响应头，非本地实测"，
+ * 那种值不足以支撑 1.9GB / 4.7GB 文件的完整性校验）。
  */
 
 const path = require('path')
@@ -30,9 +30,7 @@ const http = require('http')
 const https = require('https')
 const crypto = require('crypto')
 const { app, shell } = require('electron')
-const { scanTiers, locateTier, tierDirNames } = require('./ModelRegistry')
-
-const { TIERS } = require('./ModelRegistry')
+const { TIERS, scanTiers, locateTier, tierDirNames, getTierMeta } = require('./ModelRegistry')
 
 // ---------------------------------------------------------------------------
 // 目录
@@ -87,49 +85,61 @@ function installDetailFor(tier) {
 // ---------------------------------------------------------------------------
 
 /**
- * 内置清单：多源直链 + SHA。
+ * 内置清单：每个**可下载**档位的多源直链 + SHA-256。
+ *
+ * ⚠️ 这里**只写"从哪下、校验值多少"**（urls / sha256 / version / license）。档位名、
+ * 文件名、体积、内存门槛、能力一律取自 ModelRegistry.TIERS —— 早先两份定义各抄一份
+ * 相同字段、靠手工对齐，加到第三档时漏改一处即不一致（例如清单里的 sizeBytes 与档位表
+ * 不同，界面就会按清单的体积报"还需下载多少"）。现在结构上不可能不一致：清单只允许
+ * 登记 TIERS 里已有的档位，由 listModels 按档位合并。
  *
  * urls 顺序即尝试顺序。**hf-mirror 放第一位是刻意的**：HF 官方在国内通常不可达，
  * 放它会先吃满超时 + 退避才降级；镜像与魔搭都能直连，正常路径下第一个源就成功。
  * 不再包含 GitHub Release 兜底项 —— 原版那个指向别的仓库，是个必死的链，
  * 留着只会把"所有源都失败"时的诊断信息带偏。
+ *
+ * ⚠️ 3B / 7B 指向 **bartowski 的 GGUF 仓库**，不是 Qwen 官方仓库：官方 7B GGUF 切成
+ * 两个分片（`-00001-of-00002`），现有下载器**只支持单文件**，实测官方 7B 直链 404。
+ * 各条 URL 后面的"实测"是 2026-10-03 在本机的 HEAD 结果，**勿更换**。
+ *
+ * ⚠️ `light` 必须留在清单里：在线包（electron-builder.online.yml）刻意不带
+ * resources/models，在线安装的用户手上一个模型都没有，这一条是唯一的获取途径。
  */
 const FALLBACK_MANIFEST = {
-  version: '1.0.0',
-  updatedAt: '2026-09-30',
+  version: '1.1.0',
+  updatedAt: '2026-10-03',
   models: [
     {
-      id: 'light',
-      name: 'Qwen2.5-0.5B-Instruct',
       tier: 'light',
-      file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
-      sizeBytes: 491400032,
-      minMemoryGB: 0,
-      capabilities: ['narrate'],
-      sha256: '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db', // 本地实测 = HF 官方 = 魔搭
       version: '1.0.0',
       license: 'Apache-2.0',
+      sha256: '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db', // 本地实测 = HF 官方 = 魔搭
       urls: [
-        'https://hf-mirror.com/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
-        'https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/master/qwen2.5-0.5b-instruct-q4_k_m.gguf',
-        'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf'
+        'https://hf-mirror.com/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf', // 实测 200
+        'https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/master/qwen2.5-0.5b-instruct-q4_k_m.gguf', // 实测 200
+        'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf' // 国内不可达，留给境外网络兜底
       ]
     },
     {
-      id: 'standard',
-      name: 'Qwen2.5-1.5B-Instruct',
-      tier: 'standard',
-      file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf',
-      sizeBytes: 1117320736,
-      minMemoryGB: 8,
-      capabilities: ['narrate'],
-      sha256: '6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e', // HF X-Linked-Etag = 魔搭 API（非本地实测）
+      tier: 'plus',
       version: '1.0.0',
       license: 'Apache-2.0',
+      sha256: '9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94', // 本地完整下载实测 = 魔搭 API 登记值，字节数 1,929,903,264 一致
       urls: [
-        'https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf',
-        'https://modelscope.cn/models/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/master/qwen2.5-1.5b-instruct-q4_k_m.gguf',
-        'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf'
+        'https://hf-mirror.com/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf', // 实测 200 · 1,929,903,264 B
+        'https://modelscope.cn/models/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/master/Qwen2.5-3B-Instruct-Q4_K_M.gguf', // 实测 200
+        'https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf' // 国内不可达，留给境外网络兜底
+      ]
+    },
+    {
+      tier: 'strong',
+      version: '1.0.0',
+      license: 'Apache-2.0',
+      sha256: '65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423', // 本地完整下载实测 = 魔搭 API 登记值，字节数 4,683,074,240 一致
+      urls: [
+        'https://hf-mirror.com/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf', // 实测 200 · 4,683,074,240 B
+        'https://modelscope.cn/models/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/master/Qwen2.5-7B-Instruct-Q4_K_M.gguf', // 实测 200
+        'https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf' // 国内不可达，留给境外网络兜底
       ]
     }
   ]
@@ -321,60 +331,51 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha })
 // 对外 API
 // ---------------------------------------------------------------------------
 
-/** 内置清单 + 本地安装状态合并 */
+/**
+ * 档位元数据（ModelRegistry.TIERS）+ 下载源（内置清单）+ 本地安装状态，三合一。
+ *
+ * **以 TIERS 为主循环**，清单只往它上面叠"能不能下、从哪下"。这样：
+ *   · 清单未登记的档位（如随包内置的 light 在没有下载源时）自动报 available:false，
+ *     而不是靠一段专门的对齐兜底代码；
+ *   · 清单里写了 TIERS 没有的档位时不会凭空出现在列表里（见下方告警）——
+ *     档位表才是"有哪些档"的唯一出处。
+ */
 async function listModels() {
   const manifest = await getManifest()
   const scanned = scanTiers(modelRoots())
-  const out = []
-  const seen = new Set()
+  const byTier = new Map((manifest.models || []).map((m) => [m.tier || m.id, m]))
 
-  for (const m of manifest.models || []) {
-    const local = scanned.find((s) => s.id === m.tier)
-    // 清单里可能写了 TIERS 尚未定义的档位，此时没有档位元数据可定位，只能报"未安装"
-    const tier = TIERS.find((t) => t.id === m.tier)
-    out.push({
-      id: m.tier,
-      name: m.name,
-      file: m.file,
-      sizeBytes: m.sizeBytes,
-      minMemoryGB: m.minMemoryGB,
-      capabilities: m.capabilities || [],
-      sha256: m.sha256 || null,
-      version: m.version,
-      license: m.license || 'Apache-2.0',
-      urls: m.urls || [],
-      available: true,
-      installed: !!(local && local.installed),
-      installedPath: (local && local.installedPath) || null,
-      installedSize: (local && local.installedSize) || 0,
-      ...(tier ? installDetailFor(tier) : {})
-    })
-    seen.add(m.tier)
+  // 反向核对：清单登记了档位表里没有的档位，说明两份定义被人为改歪了 —— 留痕但不出现在界面
+  for (const id of byTier.keys()) {
+    if (!getTierMeta(id)) {
+      console.warn(`[模型] 内置清单登记了档位表中不存在的档位「${id}」，已忽略（请检查 ModelRegistry.TIERS）`)
+    }
   }
 
-  // 兜底：registry 里有定义但清单未覆盖的档位，显示本地状态、不可下载
-  // （当前两处清单是对齐的，这一段是防御性代码，防止日后加档位时漏登记下载地址）
-  for (const t of TIERS) {
-    if (seen.has(t.id)) continue
+  const out = TIERS.map((t) => {
+    const m = byTier.get(t.id) || null
     const local = scanned.find((s) => s.id === t.id)
-    out.push({
+    return {
+      // —— 档位元数据：一律来自 TIERS ——
       id: t.id,
       name: t.displayName,
       file: t.file,
       sizeBytes: t.sizeBytes,
       minMemoryGB: t.minMemoryGB,
       capabilities: t.capabilities || [],
-      sha256: null,
-      version: null,
-      license: 'Apache-2.0',
-      urls: [],
-      available: false,
+      // —— 下载源：来自内置清单，没有则不可下载 ——
+      sha256: (m && m.sha256) || null,
+      version: (m && m.version) || null,
+      license: (m && m.license) || 'Apache-2.0',
+      urls: (m && m.urls) || [],
+      available: !!(m && m.urls && m.urls.length),
+      // —— 本地安装状态 ——
       installed: !!(local && local.installed),
       installedPath: (local && local.installedPath) || null,
       installedSize: (local && local.installedSize) || 0,
       ...installDetailFor(t)
-    })
-  }
+    }
+  })
 
   return {
     ok: true,
@@ -392,25 +393,26 @@ async function listModels() {
 let currentDownload = null
 
 async function downloadModel(id, { onProgress } = {}) {
+  // 文件名/落点取自档位表，不取自清单 —— 清单只负责"从哪下"（见 FALLBACK_MANIFEST 注释）。
+  const tier = getTierMeta(id)
+  if (!tier) throw new Error(`未知档位：${id}`)
+
   const manifest = await getManifest()
-  const m = (manifest.models || []).find((x) => x.tier === id || x.id === id)
-  if (!m) throw new Error(`未知或不可下载的模型：${id}`)
-  if (!m.urls || !m.urls.length) throw new Error(`模型 ${id} 暂无可用下载地址`)
+  const m = (manifest.models || []).find((x) => (x.tier || x.id) === id)
+  if (!m || !m.urls || !m.urls.length) throw new Error(`模型 ${id} 暂无可用下载地址`)
   if (currentDownload) throw new Error('已有模型正在下载，请稍候')
 
-  const destDir = path.join(userModelsDir(), m.tier)
+  const destDir = path.join(userModelsDir(), tier.id)
   fs.mkdirSync(destDir, { recursive: true })
-  const destFile = path.join(destDir, m.file)
-  const record = { id: m.tier, startedAt: Date.now() }
+  const destFile = path.join(destDir, tier.file)
+  const record = { id: tier.id, startedAt: Date.now() }
   currentDownload = record
   try {
     // 多源自动切换：按清单 urls 顺序逐个尝试（hf-mirror → 魔搭 → HF 官方）。
     // 断点续传的 .part 跨源共享（源内容不一致时最终 SHA 校验会删残档换源重试，不产生坏文件）。
-    const sources = m.urls && m.urls.length ? m.urls : []
-    if (!sources.length) throw new Error(`模型 ${id} 暂无可用下载地址`)
     let lastErr = null
     let result = null
-    for (const url of sources) {
+    for (const url of m.urls) {
       try {
         result = await downloadOne(url, destFile, { onProgress, expectedSha: m.sha256 || null })
         break
@@ -422,7 +424,7 @@ async function downloadModel(id, { onProgress } = {}) {
     // 登记安装信息（版本/哈希/时间）
     fs.writeFileSync(
       path.join(destDir, 'model-meta.json'),
-      JSON.stringify({ id: m.tier, file: m.file, version: m.version, sha256: result.sha256, installedAt: new Date().toISOString() }, null, 2),
+      JSON.stringify({ id: tier.id, file: tier.file, version: m.version, sha256: result.sha256, installedAt: new Date().toISOString() }, null, 2),
       'utf8'
     )
     return { ok: true, ...result }
@@ -506,7 +508,7 @@ function rmFailureMessage(err, tier) {
  *          released?:boolean, current?:string|null, bundled?:boolean, error?:string}>}
  */
 async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
-  const tier = TIERS.find((t) => t.id === id)
+  const tier = getTierMeta(id)
   if (!tier) return { ok: false, deleted: false, error: `未知档位：${id}` }
 
   const dirs = tierDirNames(id).map((name) => path.join(userModelsDir(), name))
@@ -565,7 +567,7 @@ async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
  */
 function registerModelsIpc({ ipcMain, assertTrusted, release }) {
   /**
-   * 入参 id 的归一化：兼容 `{ id }` 与裸字符串 `'standard'` 两种形状。
+   * 入参 id 的归一化：兼容 `{ id }` 与裸字符串 `'plus'` 两种形状。
    *
    * 与 llm:switchModel 同一处理，理由也是同一个：徐工的档位切换曾经因为 preload 传裸串、
    * 主进程读 `.id` 而**从未成功过**，且失败表现是"缺少档位 id"——像是参数校验，

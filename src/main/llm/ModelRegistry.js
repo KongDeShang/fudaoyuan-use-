@@ -3,9 +3,18 @@
  *
  * 管理可用模型档位的元数据、安装状态检测、自动选档逻辑。
  *
- * 档位设计（Q4_K_M 量化）：
- *   light     — Qwen2.5-0.5B  约 470MB  任意内存  narrate（叙述润色）
- *   standard  — Qwen2.5-1.5B  约 1.04GB ≥8GB      narrate（叙述更长、上下文更大）
+ * ⚠️ **本文件是档位元数据的唯一定义源。** 下载地址与 SHA-256 在 modelManager 的
+ * 内置清单里，那份清单只写"从哪下、校验值多少"，档位名、文件名、体积、内存门槛、
+ * 能力一律从这里取（见 modelManager.listModels 的合并）。此前两份定义各抄一份相同
+ * 字段、靠手工对齐，加到第三档时漏改一处即不一致 —— 现在结构上不可能不一致。
+ *
+ * 档位表（Q4_K_M 量化；**书写顺序即由低到高，勿打乱** —— 「兜底取最低档」依赖它）：
+ *   light   — Qwen2.5-0.5B  约 469MB  任意内存  **随包内置**，离线包的开箱兜底
+ *   plus    — Qwen2.5-3B    约 1.93GB ≥8GB      下载，推荐档
+ *   strong  — Qwen2.5-7B    约 4.68GB ≥16GB     下载，强力档
+ *
+ * 原 `standard` 档（Qwen2.5-1.5B）已删除：3B 在内存门槛不变的前提下全面取代它，
+ * 多留一档只多一次选错的机会。
  *
  * ⚠️ capabilities 只有 narrate 一项，这是**如实口径**而非遗漏：本地模型在本项目里
  * 只承担"把规则引擎算出的结论改写成通顺中文"这一件事，叙述 prompt 与数字不变量校验
@@ -18,7 +27,7 @@ const path = require('path')
 const fs = require('fs')
 const os = require('os')
 
-/** 档位定义 */
+/** 档位定义（顺序 = 由低到高，见文件头说明） */
 const TIERS = [
   {
     id: 'light',
@@ -34,29 +43,77 @@ const TIERS = [
     maxTokens: 128
   },
   {
-    id: 'standard',
-    name: '标准档',
-    displayName: 'Qwen2.5-1.5B-Instruct',
-    file: 'qwen2.5-1.5b-instruct-q4_k_m.gguf',
-    sizeBytes: 1117320736,
+    id: 'plus',
+    name: '增强档',
+    displayName: 'Qwen2.5-3B-Instruct',
+    file: 'Qwen2.5-3B-Instruct-Q4_K_M.gguf',
+    sizeBytes: 1929903264,
     minMemoryGB: 8,
     capabilities: ['narrate'],
-    description: '叙述润色加强：叙述更长、上下文窗口更大',
+    description: '叙述润色加强：叙述更长、上下文窗口更大，长表格更少说错',
     contextSize: 2048,
     temperature: 0.3,
-    maxTokens: 256
+    maxTokens: 384
+  },
+  {
+    id: 'strong',
+    name: '强力档',
+    displayName: 'Qwen2.5-7B-Instruct',
+    file: 'Qwen2.5-7B-Instruct-Q4_K_M.gguf',
+    sizeBytes: 4683074240,
+    minMemoryGB: 16,
+    capabilities: ['narrate'],
+    description: '叙述润色最高档：适合机器内存充裕、追求措辞准确的使用者',
+    contextSize: 4096,
+    temperature: 0.3,
+    maxTokens: 512
   }
 ]
+
+/**
+ * 系统总内存（GB）。选档与"内存是否达标"共用的**唯一口径** —— 界面里给用户看的
+ * "本机 16GB / 该档要求 8GB"必须与自动选档用的是同一个数，否则会出现"界面说达标、
+ * 自动选档却跳过它"这种自相矛盾。
+ * @returns {number}
+ */
+function totalMemoryGB() {
+  return os.totalmem() / (1024 * 1024 * 1024)
+}
+
+/**
+ * 内存门槛的宽容量（GB）。
+ *
+ * 必须留这半 GB：`minMemoryGB` 写的是内存条的标称值（16），而 `os.totalmem()` 报的是
+ * 系统可用总量，任何 16GB 机器实际都只报 15.6~15.9 —— 直接比大小的话，**所有**标称
+ * 16GB 的机器都会被判成"不达标"，界面于是弹出"内存不足（需 16GB，本机 16GB）"
+ * 这种自相矛盾的提示。留 0.5GB 吸收标称值与实际报数的差。
+ */
+const MEMORY_SLACK_GB = 0.5
+
+/**
+ * 档位是否满足内存门槛。
+ * @param {Object} tier 档位定义（含 minMemoryGB）
+ * @param {number} [totalGB] 系统内存，省略则现取（批量判断时传入以免重复取）
+ * @returns {boolean}
+ */
+function meetsMemory(tier, totalGB = totalMemoryGB()) {
+  return totalGB >= tier.minMemoryGB - MEMORY_SLACK_GB
+}
 
 /**
  * 扫描模型目录，检测哪些档位已安装。
  * 双源：resources/models（随包只读）+ userData/models（用户下载）。
  * 目录约定：<root>/<tier.id>/<file>。
  *
+ * 顺带附上 memoryOk —— 它是"这台机器能不能跑这一档"的结论，由主进程给出，
+ * 渲染层只负责显示。放这里是因为 scanTiers 是所有档位列表的唯一出口，
+ * 免得界面另写一遍内存比较而与 autoSelectTier 漂移。
+ *
  * @param {string[]} searchDirs 模型搜索目录列表
- * @returns {Object[]} 每个档位附加 installed / installedPath / installedSize
+ * @returns {Object[]} 每个档位附加 installed / installedPath / installedSize / memoryOk
  */
 function scanTiers(searchDirs) {
+  const totalGB = totalMemoryGB()
   return TIERS.map(tier => {
     let installed = false
     let installedPath = null
@@ -75,7 +132,7 @@ function scanTiers(searchDirs) {
       } catch { /* 文件系统错误静默跳过 */ }
     }
 
-    return { ...tier, installed, installedPath, installedSize }
+    return { ...tier, installed, installedPath, installedSize, memoryOk: meetsMemory(tier, totalGB) }
   })
 }
 
@@ -117,28 +174,44 @@ function tierDirNames(tierId) {
 }
 
 /**
+ * 已安装档位里最低的那一档（不写死任何 id）。
+ *
+ * 依赖 `scannedTiers` 保持 TIERS 的顺序 —— scanTiers 正是这么产生的。
+ * 兜底之所以要"最低"而不是"light"：写死 id 意味着日后删档、改名时这里会返回一个
+ * 不存在的档位，而"最低"在任何档位表下都成立。
+ *
+ * @param {Object[]} scannedTiers
+ * @returns {Object|null} 已安装的最低档位；一个都没装时 null
+ */
+function lowestInstalledTier(scannedTiers) {
+  return scannedTiers.find(t => t.installed) || null
+}
+
+/**
  * 自动选档：根据系统内存选择最高可用档位。
  *
- * ⚠️ 调用方注意：**一个档位都没装时它也会返回 'light'**（最后那行兜底）。因此它不适合
- * 用来判断"还剩什么可用"，也不能拿它给"刚刚被删掉的档位"重新选档 —— 会把指针指到
- * 一个不存在的档位上。调用方需自行过滤掉将被删除的档位，并处理"一个都不剩"的情况。
+ * ⚠️ 调用方注意：**一个档位都没装时它返回的是最低档位的 id，而不是"没有档位"**（最后
+ * 那行兜底）。因此它不适合用来判断"还剩什么可用"，也不能拿它给"刚刚被删掉的档位"重新
+ * 选档 —— 会把指针指到一个不存在的档位上。调用方需自行过滤掉将被删除的档位，并处理
+ * "一个都不剩"的情况（llmEngine.deleteModel 就是这么做的）。
  *
  * @param {Object[]} scannedTiers scanTiers 的返回结果
  * @returns {string} 推荐档位 id
  */
 function autoSelectTier(scannedTiers) {
-  const totalGB = os.totalmem() / (1024 * 1024 * 1024)
+  const totalGB = totalMemoryGB()
   // 从高到低尝试：内存足够且已安装的最高档位
   for (const tier of [...scannedTiers].reverse()) {
-    if (totalGB >= tier.minMemoryGB && tier.installed) {
+    if (meetsMemory(tier, totalGB) && tier.installed) {
       return tier.id
     }
   }
-  // 内存不足或没有任何模型已安装，回退到 light（如果已安装）
-  const light = scannedTiers.find(t => t.id === 'light')
-  if (light && light.installed) return 'light'
-  // 什么都没有，返回 light 作为默认（加载时会报文件不存在）
-  return 'light'
+  // 内存够的档位都没装（或内存不足以跑任何已装档）→ 已安装档位里最低的那档
+  const fallback = lowestInstalledTier(scannedTiers)
+  if (fallback) return fallback.id
+  // 一个都没装：返回最低档作为**名义默认**。返回 null 会让 currentTierId 变成空值，
+  // 而它要经 getStatus 报给界面；给一个名义档位，加载时会如实报"模型文件不存在"。
+  return TIERS[0] ? TIERS[0].id : null
 }
 
 /**
@@ -150,4 +223,41 @@ function getTierMeta(id) {
   return TIERS.find(t => t.id === id) || null
 }
 
-module.exports = { TIERS, scanTiers, locateTier, tierDirNames, autoSelectTier, getTierMeta }
+/**
+ * 「该加载哪一档」的通用兜底：给定一个可能已失效的档位 id，返回一个真实存在的档位。
+ *
+ * 解决的是原先 `getTierMeta(id) || getTierMeta('light')` 的两个问题：
+ *   1) 写死 'light' —— 该档一旦被删/改名就返回 null，紧接着 `.id` 直接 TypeError；
+ *   2) 不利用"其实还有别的档已装"这一事实 —— 偏好在磁盘上失效时，宁可退到已装的
+ *      最低档，也不该退到一个未必存在的固定档位。
+ *
+ * 三级兜底，全程不写死任何 id：
+ *   期望档存在 → 用它；否则已装档里最低的那档；再否则 TIERS 第一项
+ *   （让调用方走到"模型文件不存在"那条可执行的报错上，而不是在这里静默成功）。
+ *
+ * @param {string|null} preferredId 期望档位 id（可能为 null / 已失效）
+ * @param {Object[]} [scannedTiers] scanTiers 的结果；不传则跳过"已装档"这一级
+ * @returns {Object|null} TIERS 中的一项
+ */
+function resolveTier(preferredId, scannedTiers = null) {
+  const preferred = getTierMeta(preferredId)
+  if (preferred) return preferred
+  if (scannedTiers) {
+    const installed = lowestInstalledTier(scannedTiers)
+    if (installed) return getTierMeta(installed.id) || installed
+  }
+  return TIERS[0] || null
+}
+
+module.exports = {
+  TIERS,
+  scanTiers,
+  locateTier,
+  tierDirNames,
+  autoSelectTier,
+  lowestInstalledTier,
+  getTierMeta,
+  resolveTier,
+  totalMemoryGB,
+  meetsMemory
+}

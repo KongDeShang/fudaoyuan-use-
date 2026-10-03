@@ -75,6 +75,31 @@
           <span class="tier-hint">切换即自动加载；换档会释放旧模型内存</span>
         </div>
       </template>
+      <!-- 跑在最低档（随包内置的轻量档）时的升级提示。
+           先把"功能可用"说在前面：轻量档**不缺功能**，只是措辞不如大档通顺 ——
+           否则这句提示读起来像"你现在这个是残废版"。 -->
+      <div v-if="currentIsLowest" class="tier-advice">
+        <el-icon class="tier-advice__icon"><InfoFilled /></el-icon>
+        <span class="tier-advice__text">
+          <template v-if="upgradeTarget">
+            当前为内置轻量模型，功能可用；部署{{ upgradeTarget.name }}（{{ upgradeTarget.displayName }}）可获得更通顺的回答。
+          </template>
+          <template v-else-if="upgradeBlockedText">
+            当前为内置轻量模型，功能可用。{{ upgradeBlockedText }}。
+          </template>
+          <template v-else>
+            当前为内置轻量模型，功能可用。
+          </template>
+        </span>
+        <el-button
+          v-if="upgradeTarget"
+          class="tier-advice__btn"
+          size="small"
+          type="primary"
+          :disabled="downloading"
+          @click="startDownload(upgradeTarget)"
+        >下载 {{ upgradeTarget.name }}</el-button>
+      </div>
       <div class="tier-grid" :class="{ 'tier-grid--empty': !tiers.length }">
         <!-- 空列表必须说出来原因。什么都不画的话，这一张卡在浏览器预览里就是"标题下面一片白"，
              看起来像功能坏了，而不是像"这里本来就没有东西"。 -->
@@ -103,6 +128,13 @@
           <div class="tier-meta">
             <span class="tm">{{ formatSize(t.sizeBytes) }}</span>
             <span class="tm">内存 ≥ {{ t.minMemoryGB || 0 }}GB</span>
+            <!-- 本机内存不够这一档时如实标出来。**不是报错**：档位能不能装是一回事，
+                 这台机器跑不跑得动是另一回事，用户有权知道是哪一种。 -->
+            <span
+              v-if="t.memoryOk === false"
+              class="tm tm--nomem"
+              :title="`本机约 ${memoryGBText}，低于该档位要求的 ${t.minMemoryGB || 0}GB`"
+            >本机内存不足</span>
             <span
               v-for="c in t.capabilities"
               :key="c"
@@ -164,8 +196,20 @@
               </span>
             </template>
             <template v-else>
+              <!-- 内存不达标就灰掉下载：1.9GB / 4.7GB 下回来跑不动，是真金白银的浪费。
+                   理由用 tooltip 挂在外层 span 上 —— disabled 的按钮不派发鼠标事件，
+                   直接把 tooltip 包在按钮上会永远不显示。 -->
+              <el-tooltip
+                v-if="t.available && t.memoryOk === false"
+                placement="top"
+                :content="`该档位需要 ${t.minMemoryGB || 0}GB 以上内存，本机约 ${memoryGBText}，下载后很可能加载失败。`"
+              >
+                <span class="tier-dl-blocked">
+                  <el-button size="small" plain disabled>内存不足</el-button>
+                </span>
+              </el-tooltip>
               <el-button
-                v-if="t.available"
+                v-else-if="t.available"
                 size="small"
                 type="primary"
                 plain
@@ -325,6 +369,47 @@ function capLabel(c) { return (CAP_LABELS[c] || c) + (ACTIVE_CAPS.has(c) ? '' : 
 
 const currentTier = computed(() => tiers.value.find(t => t.id === currentTierId.value) || null)
 
+// ---------- 升级提示（体验层，不改任何算法） ----------
+/** 本机总内存（GB），由主进程随档位清单一并给出；0 = 拿不到。 */
+const memoryGB = ref(0)
+/** 内存数字的展示口径：四舍五入到整数（16GB 机器系统实际报 15.6，显示 16 才不会让人困惑） */
+const memoryGBText = computed(() => (memoryGB.value ? `${Math.round(memoryGB.value)}GB` : '未知'))
+
+/**
+ * 是否正跑在**最低档**上 —— 即档位表里的第一档（随包内置的轻量档）。
+ * 刻意用"列表第一项"而不是 id === 'light'：档位改名/增删后这里自动跟着走，
+ * 与 ModelRegistry「不写死 id」的口径一致（自动选档的兜底也是这么写的）。
+ */
+const currentIsLowest = computed(() =>
+  !!currentTier.value && tiers.value.length > 1 && currentTier.value.id === tiers.value[0].id
+)
+
+/** 更高档位里，值得推荐用户去下的那一档：能下、还没装、且本机内存够。 */
+const upgradeTarget = computed(() => {
+  if (!currentTier.value) return null
+  const idx = tiers.value.findIndex(t => t.id === currentTier.value.id)
+  return tiers.value
+    .slice(idx + 1)
+    .find(t => t.available && !t.installed && t.memoryOk !== false) || null
+})
+
+/**
+ * 更高的档位**全都**因内存不足而不可用时，把原因说出来 —— 否则提示语只说了
+ * "轻量档功能可用"，用户会以为是我们没提供更大的档，而不是他这台机器跑不动。
+ * 还有任何一档能下就不说这句（那种情况由 upgradeTarget 给出去处）。
+ */
+const upgradeBlockedText = computed(() => {
+  if (!currentTier.value) return ''
+  const idx = tiers.value.findIndex(t => t.id === currentTier.value.id)
+  const higher = tiers.value.slice(idx + 1)
+  if (!higher.length || upgradeTarget.value) return ''
+  const blocked = higher.filter(t => t.memoryOk === false)
+  if (!blocked.length) return ''
+  const need = Math.min(...blocked.map(t => t.minMemoryGB || 0))
+  return `更大的档位需要 ${need}GB 以上内存，本机约 ${memoryGBText.value}，不足以运行`
+})
+
+
 /** 是否跑在 Electron 里（有 preload 桥）。浏览器预览下这里是 false —— 用来把
  *  空档位清单的两种成因分开说：没桥 vs 桥在但引擎没给数据。 */
 const engineReachable = computed(() => llmAvailable())
@@ -340,6 +425,7 @@ async function listTiers() {
   const [r, dist] = await Promise.all([llmListModels(), modelsList()])
   modelsDir.value = (dist && dist.dirs && dist.dirs.userData) || ''
   if (r && r.ok) {
+    memoryGB.value = r.totalMemoryGB || 0
     const distById = new Map((((dist && dist.ok && dist.models) || [])).map(m => [m.id, m]))
     tiers.value = (r.tiers || []).map((t) => {
       const d = distById.get(t.id)
@@ -718,6 +804,20 @@ onBeforeUnmount(() => unsubProgress())
 .tm { font-size: var(--fs-2xs); color: var(--text-3); padding: 2px var(--sp-1); border-radius: var(--r-xs); background: var(--card-2); }
 .tm.cap { background: var(--accent-soft); color: var(--accent-active); }
 .tm.cap--reserved { background: var(--bg-sunken); color: var(--text-mute); }
+/* 内存不达标角标：用"提示"的配色而不是"错误"的红 —— 这是硬件事实，不是故障 */
+.tm--nomem { background: var(--warn-soft); color: var(--warn-ink); cursor: help; }
+/* 灰掉的下载按钮外面这层只是 tooltip 的锚点（disabled 的按钮不派发鼠标事件） */
+.tier-dl-blocked { display: inline-flex; }
+/* 升级提示条：跨整行的说明，与档位卡片区分开（否则会被当成又一张档位卡） */
+.tier-advice {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  margin-bottom: var(--sp-3); padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm); border: 1px solid var(--accent-line);
+  background: var(--accent-soft); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.6;
+}
+.tier-advice__icon { color: var(--accent-active); flex: none; }
+.tier-advice__text { flex: 1; min-width: 12em; }
+.tier-advice__btn { flex: none; }
 .tier-dl { display: flex; flex-direction: column; gap: var(--sp-1); }
 .tier-dl__row { display: flex; align-items: center; gap: var(--sp-2); }
 .tier-dl__pct { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
