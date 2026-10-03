@@ -320,28 +320,39 @@ describe('谈话关键词与回访', () => {
 })
 
 describe('考勤（attendance-absent / attendance-low-rate）', () => {
-  it('连续缺勤按最近一次往前数，遇到出勤就停', () => {
+  /*
+   * ⚠️ 下面 fixture 的**字段名来自真实写入方**，不是随手编的：
+   *     type / startDate / endDate / startPeriod / endPeriod
+   * 出处：utils/demo.js 的三处考勤生成器、Attendance.vue 的 useCrud 默认值 /
+   * onBulkSubmit / openTimeLeave、utils/recordEditorFields.js 的 attendance 字段表。
+   *
+   * 这批测试原来是照**没有任何写入方**的旧 schema 写的（`date` / `status`，
+   * 而且 status 用的是页面选项表里根本没有的 '出勤'）—— 于是测试全绿，
+   * 而 alertRules 读的 `a.date` / `a.status` 在真实数据上恒为 undefined：
+   * 「连续缺勤」（critical）与「本月出勤率」两条规则**永远不触发**。
+   * 这正好是本文件开头自称要防的那件事，却没防住自己。
+   * fixture 换成写入方的字段名之后，字段再漂一次这些用例就会红。
+   */
+  const rec = (type, date, over = {}) => ({
+    id: `att_${type}_${date}_${Math.random()}`, studentId: 'stu_1', studentName: '张伟',
+    type, startDate: date, endDate: date, startPeriod: 3, endPeriod: 3, ...over
+  })
+  const absent = (date, over = {}) => rec('缺勤', date, over)
+  const normal = (date, over = {}) => rec('请假', date, over)
+
+  it('连续缺勤按最近一次往前数，遇到非缺勤就停', () => {
     const store = makeStore({
       students: [student()],
-      attendance: [
-        { studentId: 'stu_1', date: daysAgo(3), status: '缺勤' },
-        { studentId: 'stu_1', date: daysAgo(2), status: '缺勤' },
-        { studentId: 'stu_1', date: daysAgo(1), status: '缺勤' },
-        { studentId: 'stu_1', date: daysAgo(4), status: '出勤' }
-      ]
+      attendance: [absent(daysAgo(3)), absent(daysAgo(2)), absent(daysAgo(1)), normal(daysAgo(4))]
     })
     expect(buildContext(store)[0].consecutiveAbsent).toBe(3)
     expect(hits(scanAlerts(store), 'attendance-absent')).toHaveLength(1)
   })
 
-  it('中间出勤过就不算"连续"', () => {
+  it('中间有非缺勤记录就不算"连续"', () => {
     const store = makeStore({
       students: [student()],
-      attendance: [
-        { studentId: 'stu_1', date: daysAgo(3), status: '缺勤' },
-        { studentId: 'stu_1', date: daysAgo(2), status: '出勤' },
-        { studentId: 'stu_1', date: daysAgo(1), status: '缺勤' }
-      ]
+      attendance: [absent(daysAgo(3)), normal(daysAgo(2)), absent(daysAgo(1))]
     })
     expect(buildContext(store)[0].consecutiveAbsent).toBe(1)
     expect(hits(scanAlerts(store), 'attendance-absent')).toHaveLength(0)
@@ -352,10 +363,10 @@ describe('考勤（attendance-absent / attendance-low-rate）', () => {
     const store = makeStore({
       students: [student()],
       attendance: [
-        { studentId: 'stu_1', date: today, status: '缺勤' },
-        { studentId: 'stu_1', date: today, status: '出勤' },
-        { studentId: 'stu_1', date: today, status: '出勤' },
-        { studentId: 'stu_1', date: today, status: '出勤' }
+        absent(today),
+        normal(today, { startPeriod: 1 }),
+        normal(today, { startPeriod: 2 }),
+        normal(today, { startPeriod: 4 })
       ]
     })
     expect(buildContext(store)[0].monthAttendanceRate).toBe(75)
@@ -372,10 +383,44 @@ describe('考勤（attendance-absent / attendance-low-rate）', () => {
   it('本月没有考勤记录时不报出勤率（-1 表示无数据，不是 0%）', () => {
     const store = makeStore({
       students: [student()],
-      attendance: [{ studentId: 'stu_1', date: daysAgo(100), status: '缺勤' }]
+      attendance: [absent(daysAgo(100))]
     })
     expect(buildContext(store)[0].monthAttendanceRate).toBe(-1)
     expect(hits(scanAlerts(store), 'attendance-low-rate')).toHaveLength(0)
+  })
+
+  it('旧 schema（status / date）的记录仍然读得到 —— 导入的备份里可能是这种数据', () => {
+    const store = makeStore({
+      students: [student()],
+      attendance: [
+        { studentId: 'stu_1', date: daysAgo(2), status: '缺勤' },
+        { studentId: 'stu_1', date: daysAgo(1), status: '缺勤' }
+      ]
+    })
+    expect(buildContext(store)[0].consecutiveAbsent).toBe(2)
+  })
+
+  it('钉住现状：跨天的一条记录只算一条（记录数 ≠ 天数，待裁决）', () => {
+    // 「连续 6 天缺勤」在数据里是**一条**记录带 startDate~endDate 区间，
+    // 不是 6 条。所以哪怕缺勤 6 天，consecutiveAbsent 也只是 1，规则不响。
+    // 这不是要保护的理想行为，而是把现状钉住 —— 口径要不要改成按天数算，
+    // 属于会改数字的业务决定，未获准，因此一行没改。
+    const store = makeStore({
+      students: [student()],
+      attendance: [absent(daysAgo(6), { endDate: daysAgo(1) })]
+    })
+    expect(buildContext(store)[0].consecutiveAbsent).toBe(1)
+    expect(hits(scanAlerts(store), 'attendance-absent')).toHaveLength(0)
+  })
+
+  it('考勤日期进得了"最近活动记录"（以前被 a.date 读空、再被 filter(Boolean) 全丢）', () => {
+    const store = makeStore({
+      students: [student()],
+      attendance: [normal(daysAgo(1))] // 只有考勤，没有任何谈话
+    })
+    const ctx = buildContext(store)[0]
+    expect(ctx.hasRecord).toBe(true)
+    expect(ctx.daysSinceLastRecord).toBe(1)
   })
 })
 

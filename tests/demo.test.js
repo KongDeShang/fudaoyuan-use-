@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { generateDemoData, DEMO_COLLECTION_PARTITION } from '../src/renderer/src/utils/demo.js'
 import { BACKUP_COLLECTIONS, BACKUP_OBJECTS } from '../src/renderer/src/utils/backup.js'
+import { buildContext } from '../src/renderer/src/utils/alertRules.js'
+import { attStartDate, isAbsent } from '../src/renderer/src/utils/attendanceFields.js'
 
 /**
  * 「生成示例数据」的替换语义。
@@ -99,5 +101,107 @@ describe('生成清单的完整性（防止以后新增集合又被漏掉）', (
     expect(new Set(all).size).toBe(all.length)
     const objs = [...generatedObjects, ...clearedObjects]
     expect(new Set(objs).size).toBe(objs.length)
+  })
+})
+
+/**
+ * 写入方 → 读取方 的字段一致性。
+ *
+ * 这一组的存在理由，是 B1 那类 bug **结构上测不出来**：考勤的写入方
+ * （demo.js / Attendance.vue）写 `type` / `startDate`，而读取方
+ * （alertRules.js）读 `date` / `status`，两边各自都有测试、各自都过，
+ * 合起来却是"预警规则永不触发"。
+ *
+ * 所以这里不手抄任何字段名 —— 直接**跑真实的生成器**，把它产出的记录
+ * 丢给真实的读取方，只看结果对不对。字段再漂一次，这里就会红。
+ */
+describe('示例数据 → 预警引擎：字段一致性（B1 的回归护栏）', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  /** 用真实生成器造一份数据，返回 store */
+  function demoStore() {
+    const store = { markDirty: vi.fn(), settings: {} }
+    for (const k of BACKUP_COLLECTIONS) store[k] = []
+    for (const k of BACKUP_OBJECTS) store[k] = {}
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    generateDemoData(store, { studentCount: 60 })
+    return store
+  }
+
+  it('生成器确实写的是 type/startDate 这套字段（不是 date/status）', () => {
+    const store = demoStore()
+    expect(store.attendance.length).toBeGreaterThan(0)
+    const withNewSchema = store.attendance.filter(a => a.type && attStartDate(a)).length
+    const withOldSchema = store.attendance.filter(a => a.status || (a.date && !a.startDate)).length
+    expect(withNewSchema).toBe(store.attendance.length)
+    expect(withOldSchema).toBe(0)
+  })
+
+  it('预警引擎读得懂生成器的输出：有考勤记录的学生必须算出出勤率', () => {
+    const store = demoStore()
+
+    // 用「最近一条考勤所在的月份」而不是固定"本月"：生成器的"本周示例数据"
+    // 是按当前周铺的，跨月那一周里上个月的那几天不算本月，写死本月会偶发空集。
+    const latest = store.attendance.map(attStartDate).filter(Boolean).sort().at(-1)
+    const month = latest.slice(0, 7)
+    const recorded = new Set(
+      store.attendance.filter(a => attStartDate(a).startsWith(month)).map(a => a.studentId)
+    )
+    expect(recorded.size).toBeGreaterThan(0) // 样本非空，否则下面等于空比空
+
+    const ctxs = buildContext(store)
+    for (const c of ctxs) {
+      if (!recorded.has(c.id)) continue
+      // 旧实现这里恒为 -1（`.startsWith` 作用在 undefined 上），
+      // 于是 answer.js 会说"本月还没有考勤记录"，规则也永不触发。
+      expect(c.monthAttendanceRate, `${c.name} 的出勤率没算出来`).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  it('预警引擎数得出缺勤：每个学生的 consecutiveAbsent 与独立算出的期望值逐人相等', () => {
+    const store = demoStore()
+
+    // 测试侧按原始记录**独立**算一遍期望值：把每人按日期倒序排，
+    // 从最近一条往前数连续的缺勤条数，遇到非缺勤就停。
+    // 用的是同一个字段访问器，但算法写在测试里 —— 引擎如果读错了键，
+    // 两边就对不上（旧实现读 `a.status`，这里恒为 0 vs 期望的 N）。
+    const expected = new Map()
+    const byStudent = new Map()
+    for (const a of store.attendance) {
+      if (!byStudent.has(a.studentId)) byStudent.set(a.studentId, [])
+      byStudent.get(a.studentId).push(a)
+    }
+    let nonVacuous = 0
+    for (const [sid, recs] of byStudent) {
+      const sorted = [...recs].sort((a, b) =>
+        String(attStartDate(b)).localeCompare(String(attStartDate(a))))
+      let run = 0
+      for (const r of sorted) {
+        if (isAbsent(r)) run++
+        else break
+      }
+      expected.set(sid, run)
+      if (run > 0) nonVacuous++
+    }
+    expect(expected.size).toBeGreaterThan(0)
+    // 至少有一个人"最近一条就是缺勤"，否则下面等于全 0 比全 0，测不出东西。
+    expect(nonVacuous, '示例数据里没有"最近一条是缺勤"的学生，这条测试会变成空比空').toBeGreaterThan(0)
+
+    const ctxs = new Map(buildContext(store).map(c => [c.id, c]))
+    for (const [sid, run] of expected) {
+      expect(ctxs.get(sid)?.consecutiveAbsent ?? -1, `${sid} 的缺勤数对不上`).toBe(run)
+    }
+  })
+
+  it('只有考勤记录的学生，也进得了"最近活动记录"', () => {
+    const store = demoStore()
+    const ctxs = buildContext(store)
+    const withAttendance = ctxs.filter(c => store.attendance.some(a => a.studentId === c.id))
+    expect(withAttendance.length).toBeGreaterThan(0)
+    // 旧实现里考勤日期全被读成 undefined 再被 filter(Boolean) 丢掉，
+    // 只有考勤没有谈话的学生 hasRecord 恒为 false。
+    for (const c of withAttendance) {
+      expect(c.hasRecord, `${c.name} 有考勤却算"无任何记录"`).toBe(true)
+    }
   })
 })

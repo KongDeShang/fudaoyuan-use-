@@ -6,6 +6,7 @@
  */
 
 import { toDateStr } from './dates'
+import { attStartDate, isAbsent } from './attendanceFields'
 
 /**
  * 心理关键词（谈话记录中检测）
@@ -310,18 +311,40 @@ export function buildContext(store) {
     const warn = store.warnhelp.find(w => w.studentId === sid || w.studentName === name)
 
     // 连续缺勤
+    //
+    // 字段名以前读的是 `a.date` / `a.status`，而**没有任何写入方写这两个键**
+    // （demo.js 与 Attendance.vue 写的是 type / startDate / endDate，见
+    // utils/attendanceFields.js 顶部的两套 schema 说明）。后果是这里恒为空气：
+    // 排序键是 undefined、`a.status === '缺勤'` 恒为假 → consecutiveAbsent
+    // 恒为 0 → 「连续缺勤」这条 **critical** 规则永不触发。
+    // 现在统一走 attStartDate / isAbsent。
+    //
+    // 口径**保持原样没动**，只把字段名读对：仍然是"按日期倒序，从最近一条
+    // 往回数，数到第一条非缺勤就停"，数的仍然是**记录条数**。
+    // （记录条数 ≠ 天数：跨天请假/缺勤是**一条**记录带 startDate~endDate 区间，
+    //  所以这个口径本身另有问题，已单独记录待裁决，不在本次改动范围内。）
     const recentAttend = store.attendance
       .filter(a => a.studentId === sid)
-      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .sort((a, b) => String(attStartDate(b)).localeCompare(String(attStartDate(a))))
     let consecutiveAbsent = 0
     for (const a of recentAttend) {
-      if (a.status === '缺勤') consecutiveAbsent++
+      if (isAbsent(a)) consecutiveAbsent++
       else break
     }
 
     // 本月出勤率
-    const monthAttend = store.attendance.filter(a => a.studentId === sid && (a.date || '').startsWith(thisMonth))
-    const monthAbsent = monthAttend.filter(a => a.status === '缺勤').length
+    //
+    // 同样只修字段名（`a.date` → attStartDate、`a.status === '缺勤'` → isAbsent）。
+    // 以前 `(a.date || '').startsWith(thisMonth)` 对每条记录都算 `''`
+    // → monthAttend 恒为空 → 出勤率恒为 -1（"无数据"）→ 「本月出勤率偏低」
+    // 也永不触发；同时 answer.js 的考勤问答会说"本月还没有考勤记录"。
+    //
+    // 注意分母：`monthAttend.length` 是"本月有记录的条数"，而**现在的写入方
+    // 只登记异常**（请假/缺勤/迟到），不写「到校」。所以这个比值的含义是
+    // "异常里缺勤占多少"，**不是**出勤率。这个口径问题不在本次修复范围，
+    // 已单独记录待裁决 —— 这里刻意不做任何"顺手修正"，避免把口径改掉。
+    const monthAttend = store.attendance.filter(a => a.studentId === sid && attStartDate(a).startsWith(thisMonth))
+    const monthAbsent = monthAttend.filter(isAbsent).length
     const monthAttendanceRate = monthAttend.length > 0
       ? Math.round((1 - monthAbsent / monthAttend.length) * 100)
       : -1
@@ -375,9 +398,14 @@ export function buildContext(store) {
     }
 
     // 最近活动记录
+    //
+    // 这里以前也是 `a.date`：每条考勤取出来都是 undefined，紧接着的
+    // `.filter(Boolean)` 把它们**全部丢掉** —— 于是"最近活动记录"只看得见
+    // 谈话，一个只在考勤里有记录的学生会被当成"从未有过任何记录"，
+    // 「长期无记录」那条规则照样报出来。这次一并读对。
     const allDates = [
       ...talks.map(t => t.date),
-      ...store.attendance.filter(a => a.studentId === sid).map(a => a.date)
+      ...store.attendance.filter(a => a.studentId === sid).map(attStartDate)
     ].filter(Boolean).sort().reverse()
     // 同 daysSinceLastTalk：999 是比较用的哨兵，文案要另看 hasRecord。
     const daysSinceLastRecord = allDates.length

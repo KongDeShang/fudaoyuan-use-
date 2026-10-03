@@ -1,0 +1,100 @@
+/**
+ * 考勤记录的字段读取 —— 全项目**唯一**一处。
+ *
+ * 为什么需要这个文件
+ * ─────────────────
+ * 考勤记录存在两套字段名，而且**写入方只写其中一套**：
+ *
+ *   ① 现在这套（demo.js 三处生成器、Attendance.vue 的 useCrud 默认值 /
+ *      onBulkSubmit / openTimeLeave、记录编辑器 recordEditorFields.js 都写它）：
+ *        type          '请假' | '缺勤' | '迟到'
+ *        startDate / endDate      日期区间，跨天请假时两者不同
+ *        startPeriod / endPeriod  节次区间
+ *        course / reason / className / dayOfWeek
+ *
+ *   ② 旧的一套（辅导员平台搬过来的历史记录，本次修复前**没有任何写入方**）：
+ *        status   '到校' | '迟到' | '请假' | '缺勤'   ← 注意有「到校」
+ *        date     单日
+ *        period   单节
+ *        notes    说明
+ *
+ * Attendance.vue 一直靠 `r.type || r.status`、`r.startDate || r.date` 这种
+ * 就地写法的兼容层同时认两套。问题是这份兼容层**只写在页面里**，别的读取方
+ * 各写各的，于是必然漂：
+ *
+ *   · `alertRules.js` 读 `a.date` / `a.status` —— 两套都不认，读的是空气：
+ *     「连续缺勤」「本月出勤率」两条规则恒不触发，`buildContext` 里
+ *     喂给「最近活动记录」的考勤日期全是 undefined（被 `.filter(Boolean)` 丢掉）。
+ *   · `StudentProfileDrawer.vue` 读 `a.status === '缺勤'` —— 学生档案的
+ *     「缺勤次数」恒为 0。
+ *   · `utils/normalize/attendance.js` 只认①、且往②的方向规范化，零调用方
+ *     （连同它的导出一起删了，见本次提交说明）。
+ *
+ * 所以这里把「一条考勤记录的某个语义字段到底读哪几个键」收成一处。
+ * 各页面继续用这些函数，就不会再出现"某个页面认得、另一个页面不认得"。
+ *
+ * 关于缺省的取舍（**刻意如此，不是漏写**）
+ * ──────────────────────────────────────
+ * 这几个函数返回 `''` 而不是猜一个默认值。理由：
+ *   · 猜默认值会把"这条记录根本没填"和"填了空"混成一种，规则引擎那边
+ *     就没法区分"没有考勤记录"（出勤率应为 -1）和"考勤记录说他在校"；
+ *   · 只有**展示**需要兜底（页面上总得显示点什么），而展示兜底是各页面
+ *     自己的文案选择 —— 比如 Attendance.vue 列表里没写类型就显示「请假」。
+ *     所以那边保留 `attType(r) || '请假'`，兜底留在页面，语义留在本文件。
+ */
+
+/** 考勤类型枚举。与 Attendance.vue 的 ATT_TYPES、recordEditorFields 的选项一致 */
+export const ATT_TYPES = ['请假', '缺勤', '迟到']
+
+/**
+ * 类型：新记录读 `type`，旧记录读 `status`。
+ *
+ * 旧 schema 还有一个 '到校'，那是个**只有旧数据才可能有**的值：现在的写入方
+ * 只登记异常（"默认全员正常上课，只生成异常记录"），不写正课记录。
+ * 所以 '到校' 不会出现在新数据里，这里也不需要特殊处理 —— 它既不是
+ * '缺勤' 也不是 '请假'/'迟到'，天然落进"其他"。
+ */
+export function attType(r) {
+  if (!r) return ''
+  return r.type || r.status || ''
+}
+
+/** 起始日期：新记录 `startDate`，旧记录 `date` */
+export function attStartDate(r) {
+  if (!r) return ''
+  return r.startDate || r.date || ''
+}
+
+/**
+ * 结束日期：新记录 `endDate`；只写了开始日期（单日）时退回它；
+ * 旧记录退回 `date`。跨天请假的区间靠它闭合。
+ */
+export function attEndDate(r) {
+  if (!r) return ''
+  return r.endDate || r.startDate || r.date || ''
+}
+
+/** 起始节次：新记录 `startPeriod`，旧记录 `period`。返回数字或 null */
+export function attStartPeriod(r) {
+  if (!r) return null
+  const v = r.startPeriod ?? r.period
+  return v == null || v === '' ? null : Number(v)
+}
+
+/** 结束节次；缺省退回起始节次（单节课） */
+export function attEndPeriod(r) {
+  if (!r) return null
+  const v = r.endPeriod ?? r.startPeriod ?? r.period
+  return v == null || v === '' ? null : Number(v)
+}
+
+/** 说明：新记录 `reason`，旧记录 `notes` */
+export function attReason(r) {
+  if (!r) return ''
+  return r.reason || r.notes || ''
+}
+
+/** 是否缺勤。**所有地方都该用这个**，别各写各的 `=== '缺勤'` */
+export function isAbsent(r) {
+  return attType(r) === '缺勤'
+}

@@ -234,6 +234,7 @@ import { ref, reactive, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today, toDateStr, uid, weekOfDate } from '../utils/dates'
+import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason } from '../utils/attendanceFields'
 import { useCrud } from '../utils/useCrud'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -243,7 +244,7 @@ const store = useAppStore()
 
 const filterClass = ref('')
 
-const ATT_TYPES = ['请假', '缺勤', '迟到']
+// （类型枚举 ATT_TYPES 已挪到 utils/attendanceFields.js，与预警规则、记录编辑器共用一份）
 
 // 节次时间（与课表管理一致）
 const PERIODS = [
@@ -364,8 +365,8 @@ function recordOf(dateStr, period) {
   if (!selectedStudentId.value) return null
   return (store.attendance || []).find(a =>
     a.studentId === selectedStudentId.value &&
-    (a.startDate || a.date) <= dateStr && dateStr <= (a.endDate || a.startDate || a.date) &&
-    (a.startPeriod || a.period || -1) <= period && period <= (a.endPeriod || a.startPeriod || a.period || 999)
+    attStartDate(a) <= dateStr && dateStr <= attEndDate(a) &&
+    (attStartPeriod(a) ?? -1) <= period && period <= (attEndPeriod(a) ?? 999)
   ) || null
 }
 
@@ -379,8 +380,8 @@ const classGrid = computed(() => {
   const weekRecs = (store.attendance || []).filter(a => {
     const ac = a.className || store.classOf(a.studentName)
     if (ac !== cls) return false
-    const sd = a.startDate || a.date
-    const ed = a.endDate || a.startDate || a.date
+    const sd = attStartDate(a)
+    const ed = attEndDate(a)
     return daySet.some(d => d >= sd && d <= ed)
   })
   const grid = {}
@@ -388,8 +389,8 @@ const classGrid = computed(() => {
     for (const p of PERIODS) {
       const lesson = lessons.find(t => t.dayOfWeek === day.value && t.period === p.value) || null
       const records = lesson ? weekRecs.filter(r => {
-        const sp = r.startPeriod || r.period || -1
-        const ep = r.endPeriod || r.startPeriod || r.period || 999
+        const sp = attStartPeriod(r) ?? -1
+        const ep = attEndPeriod(r) ?? 999
         if (!(sp <= p.value && p.value <= ep)) return false
         return !r.course || r.course === lesson.course
       }) : []
@@ -536,7 +537,7 @@ const filteredRecords = computed(() => {
   if (filterType.value) list = list.filter(a => recType(a) === filterType.value)
 if (filterClass.value) list = list.filter(a => (a.className || store.classOf(a.studentName)) === filterClass.value)
   return list
-    .sort((a, b) => String(b.startDate || b.date || '').localeCompare(String(a.startDate || a.date || '')))
+    .sort((a, b) => String(attStartDate(b)).localeCompare(String(attStartDate(a))))
     .slice(0, 200)
 })
 
@@ -547,7 +548,11 @@ function statOf(type) {
 }
 
 // ---- 展示兼容（旧记录：date/status/notes；新记录：startDate/endDate/type/reason） ----
-function recType(r) { return r.type || r.status || '请假' }
+// "读哪个键"统一走 utils/attendanceFields.js —— 这套兼容以前只写在本页里，
+// 别的读取方（预警规则、学生档案）各写各的，于是漂成两套 schema，
+// 「连续缺勤」「本月出勤率」「缺勤次数」三处一起哑火。兜底文案（没填类型就显示
+// 请假、没填节次就显示"全天"）留在这里，因为那是**展示**选择，不是数据语义。
+function recType(r) { return attType(r) || '请假' }
 function recStudent(r) {
   const name = r.studentName || ''
   const s = store.studentByName(name)
@@ -556,15 +561,15 @@ function recStudent(r) {
   return [name, cls, gender].filter(Boolean).join(' · ')
 }
 function recCourse(r) { return r.course || '' }
-function recReason(r) { return r.reason || r.notes || '' }
+function recReason(r) { return attReason(r) }
 function recDateRange(r) {
-  const s = r.startDate || r.date
-  const e = r.endDate || r.startDate || r.date
+  const s = attStartDate(r)
+  const e = attEndDate(r)
   return s === e ? s : `${s} ~ ${e}`
 }
 function recPeriodRange(r) {
-  const s = r.startPeriod || r.period
-  const e = r.endPeriod || r.startPeriod || r.period
+  const s = attStartPeriod(r)
+  const e = attEndPeriod(r)
   if (!s) return '全天'
   return s === e ? `第${s}节` : `第${s}-${e}节`
 }

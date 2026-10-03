@@ -432,6 +432,7 @@ import {
   PROFILE_TABS,
   RECORD_SECTIONS
 } from '../../utils/studentProfile'
+import { isAbsent } from '../../utils/attendanceFields'
 import { getRecordEditor } from '../../utils/recordEditorFields'
 import { uid, today } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
@@ -617,8 +618,11 @@ const isCrisis = computed(() => {
 
 const talkCount = computed(() => profile.value.counts.talks || 0)
 
+// 「缺勤次数」以前判的是 `a.status === '缺勤'`，而考勤的写入方只写 `type`
+// （不写 `status`），所以这一格**恒为 0** —— 学生档案上明明列着一串缺勤记录，
+// 顶上的统计却说他一次没缺过。改用与预警规则同一个判定。
 const absentCount = computed(() =>
-  (profile.value.records.attendance || []).filter(a => a.status === '缺勤').length
+  (profile.value.records.attendance || []).filter(isAbsent).length
 )
 
 const avgScoreText = computed(() => {

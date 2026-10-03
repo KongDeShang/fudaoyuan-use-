@@ -22,6 +22,7 @@
  *    先转数字，否则平均分会变成 1.87e+98（见 utils/scoreStats.js 的说明）。
  */
 import { computeScoreStats, toNum } from './scoreStats'
+import { attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason } from './attendanceFields'
 
 /**
  * 一名记录是否属于该学生。
@@ -144,26 +145,28 @@ export const RECORD_SECTIONS = [
     label: '考勤记录',
     tab: 'care',
     dateKeys: ['startDate', 'date'],
-    title: r => pick(r, 'type', 'status') || '考勤',
+    // 字段读取走 utils/attendanceFields.js（本文件原来自己写了一套等价的
+    // pick(...) 兜底，语义相同但又是一份会漂的拷贝）
+    title: r => attType(r) || '考勤',
     tag: r => {
-      const t = pick(r, 'type', 'status')
+      const t = attType(r)
       if (!t) return null
       return { label: t, variant: t === '缺勤' ? 'danger' : (t === '迟到' ? 'warning' : 'info') }
     },
     fields: [
       { label: '课程', get: r => pick(r, 'course') },
       { label: '时间', get: r => {
-        const s = pick(r, 'startDate', 'date')
-        const e = pick(r, 'endDate', 'startDate', 'date')
-        const sp = pick(r, 'startPeriod', 'period')
-        const ep = pick(r, 'endPeriod', 'startPeriod', 'period')
+        const s = attStartDate(r)
+        const e = attEndDate(r)
+        const sp = attStartPeriod(r)
+        const ep = attEndPeriod(r)
         const datePart = s === e ? s : (s ? `${s} ~ ${e}` : '')
         const periodPart = sp && ep
           ? (sp === ep ? `第${sp}节` : `第${sp}-${ep}节`)
           : ''
         return [datePart, periodPart].filter(Boolean).join(' · ')
       } },
-      { label: '理由', get: r => pick(r, 'reason', 'notes') }
+      { label: '理由', get: r => attReason(r) }
     ]
   },
   {
