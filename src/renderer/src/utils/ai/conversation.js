@@ -163,7 +163,11 @@ export function toStoredMessages(messages) {
       shapeMode: SHAPE_MODES.includes(out.shapeMode) ? out.shapeMode : null,
       isHelp: !!out.isHelp,
       question: out.question || '',
-      writeProposal: sanitizeWriteProposal(out.writeProposal)
+      writeProposal: sanitizeWriteProposal(out.writeProposal),
+      writeProposals: (Array.isArray(out.writeProposals) ? out.writeProposals : [])
+        .map(sanitizeWriteProposal)
+        .filter(Boolean)
+        .slice(0, 12)
     }
   })
   // 截断保留最近的：JSON 往返一次，确保交出去的是纯数据（没有 reactive 引用）
@@ -194,6 +198,10 @@ export function loadMessages(saved) {
       ids: (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(m.shapeMode) ? m.shapeMode : null,
       writeProposal: sanitizeWriteProposal(m.writeProposal),
+      writeProposals: (Array.isArray(m.writeProposals) ? m.writeProposals : [])
+        .map(sanitizeWriteProposal)
+        .filter(Boolean)
+        .slice(0, 12),
       streaming: false
     }))
     .slice(-MAX_MESSAGES)

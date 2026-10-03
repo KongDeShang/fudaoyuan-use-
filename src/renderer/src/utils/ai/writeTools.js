@@ -833,6 +833,68 @@ function detectDomainWrite(q, students) {
   return null
 }
 
+/* ────────────────────────── 批量写意图展开（任务 6：AI 自动录入） ────────────────────────── */
+
+/** 正则转义（学生名进 RegExp 前必须转义，否则「李四」里的中括号类字符会当正则符号） */
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * 一句话里出现多个学生 + 同一写动作 → 拆成多条提案（批量自动录入）。
+ *
+ * 「张伟、李四、王芳获得校级三好学生」→ 3 条 createHonor。
+ *
+ * 展开规则：
+ *   ① 整句先过了 detectWriteIntent（有合法写意图）才谈展开 —— 查询句不展开
+ *   ② 问句里出现的**学生全名** ≥2 个才展开（名单 = 全名列举）
+ *   ③ 对每个名字：把其他名字（连同顿号/逗号/和/与分隔）从问句里摘掉，
+ *      用"单名问句"重走一遍 detectWriteIntent —— 参数按单名学生提，
+ *      不会把「张伟请假，李四缺勤」误并成同一参数
+ *   ④ 单名句提出的 tool 必须与整句一致（同类动作才拆批），
+ *      某名字提不出合法意图就跳过，不硬凑
+ *
+ * @param {string} q 用户原话
+ * @param {Array} students 学生档案（认全名用）
+ * @param {Object} basePlan detectWriteIntent(整句) 的结果
+ * @returns {Array<{tool, params, missing}>|null} 展开后的多条提案；不足两条返回 null
+ */
+export function expandWriteIntent(q, students, basePlan) {
+  if (!basePlan || !q || !Array.isArray(students)) return null
+  const names = [...new Set(students.map(s => String(s.name || '')).filter(n => n && q.includes(n)))]
+  if (names.length < 2) return null
+  const plans = []
+  for (const nm of names) {
+    const seg = (q.split(/[；;。]/)).find(s => s.includes(nm))
+    if (!seg) continue
+    // 考勤特例：动词跟在各自名字后面（「张伟请假，李四缺勤」），
+    // 取名字之后出现的第一个考勤动词，不靠摘名重识别 —— 摘名会把对方的动词带进来
+    if (basePlan.tool === 'createAttendance') {
+      const after = seg.slice(seg.indexOf(nm) + nm.length)
+      const type = ['请假', '缺勤', '迟到'].find(v => after.includes(v)) || basePlan.params.type
+      plans.push({
+        tool: 'createAttendance',
+        params: { ...basePlan.params, studentName: nm, type },
+        missing: []
+      })
+      continue
+    }
+    // 名单式（「张伟、李四获得校级三好学生」）：摘掉其他名字，保留本名重识别
+    const others = names.filter(n => n !== nm)
+    let singleQ = seg
+    for (const o of others) {
+      singleQ = singleQ.replace(new RegExp(`(?:[、，,和与]\\s*)?${escapeRegExp(o)}(?:\\s*[、，,和与])?`, 'g'), '')
+    }
+    singleQ = singleQ.replace(/^[\s、，,和与]+/, '').replace(/[\s、，,和与]+$/, '')
+    const p = detectWriteIntent(singleQ, { students })
+    if (p && p.tool === basePlan.tool) {
+      p.params.studentName = nm
+      plans.push(p)
+    }
+  }
+  return plans.length >= 2 ? plans : null
+}
+
 /* ────────────────────────── 字段白名单（供校验复用） ────────────────────────── */
 
 /** 工具 → 允许的字段 key 集合（writeOps 校验只认这里） */

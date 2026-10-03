@@ -114,8 +114,48 @@
                模型/规则层**只提议、不落库** —— 用户点了「确认写入」才真的写。
                卡片上把"这次要写什么"列成 原值→新值，让用户在不离开聊天的前提下
                看清改动再决定。状态徽标随队列驱动（done/cancelled/invalid）。
-               提案只在当下可确认；会话重启后读回来的历史提案一律只读展示。 -->
-          <div v-if="msg.writeProposal" class="write-card" :class="`write-card--${writeCardStatus(msg)}`">
+               提案只在当下可确认；会话重启后读回来的历史提案一律只读展示。
+               批量录入（任务 6）：一句话拆出多条写操作时挂 writeProposals 数组，
+               逐条渲染确认卡，每张卡独立确认/取消。 -->
+          <template v-if="msg.writeProposals && msg.writeProposals.length">
+            <div
+              v-for="wp in msg.writeProposals"
+              :key="wp.id"
+              class="write-card"
+              :class="`write-card--${writeCardStatus(msg, wp)}`"
+            >
+              <div class="write-card__head">
+                <el-icon><EditPen /></el-icon>
+                <span>{{ wp.title }}</span>
+                <span class="write-card__badge">{{ writeStatusText(writeCardStatus(msg, wp)) }}</span>
+              </div>
+              <div class="write-card__rows">
+                <div v-for="(d, di) in wp.diff" :key="di" class="write-card__row">
+                  <span class="write-card__field">{{ d.label }}</span>
+                  <span class="write-card__old">{{ d.old }}</span>
+                  <span class="write-card__arrow">→</span>
+                  <span class="write-card__new">{{ d.new }}</span>
+                </div>
+              </div>
+              <div v-if="wp.status === 'pending'" class="write-card__actions">
+                <el-button
+                  type="primary"
+                  size="small"
+                  :disabled="busy || !writePending(wp.id)"
+                  @click="confirmProposal(msg, wp)"
+                >确认写入</el-button>
+                <el-button
+                  size="small"
+                  :disabled="busy || !writePending(wp.id)"
+                  @click="cancelProposal(msg, wp)"
+                >取消</el-button>
+              </div>
+              <div v-else-if="wp.status === 'done'" class="write-card__actions">
+                <el-button size="small" @click="rollbackProposal(msg, wp)">撤销这条</el-button>
+              </div>
+            </div>
+          </template>
+          <div v-else-if="msg.writeProposal" class="write-card" :class="`write-card--${writeCardStatus(msg)}`">
             <div class="write-card__head">
               <el-icon><EditPen /></el-icon>
               <span>{{ msg.writeProposal.title }}</span>
@@ -382,21 +422,22 @@ function writeStatusText(status) {
   return WRITE_STATUS_TEXT[status] || '待确认'
 }
 // 徽标与队列联动：卡片还在但队列里已无该提案（如刷新/热更新），显示「已失效」
-function writeCardStatus(msg) {
-  const p = msg.writeProposal
+function writeCardStatus(msg, wp) {
+  const p = wp || msg.writeProposal
+  if (!p) return 'expired'
   if (p.status === 'pending' && !writePending(p.id)) return 'expired'
   return p.status
 }
-function confirmProposal(msg) {
-  return confirmWriteProposal(msg)
+function confirmProposal(msg, wp) {
+  return confirmWriteProposal(msg, wp)
 }
-function cancelProposal(msg) {
-  return cancelWriteProposal(msg)
+function cancelProposal(msg, wp) {
+  return cancelWriteProposal(msg, wp)
 }
 // 撤销这条写入：走 chatSession 的联动（精确回滚 + 记成 rolledback + 落盘），
 // 这一层只管按钮绑定 —— 状态与落盘都留在 chatSession 一处，两处界面才不会分叉
-function rollbackProposal(msg) {
-  return rollbackWriteProposal(msg)
+function rollbackProposal(msg, wp) {
+  return rollbackWriteProposal(msg, wp)
 }
 
 // 会话是单例，滚动容器是本面板的 —— 别的地方往会话里写了消息，这里也要跟上。

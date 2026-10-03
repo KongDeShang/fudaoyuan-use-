@@ -36,7 +36,7 @@ import {
 } from './conversation'
 import { today, uid } from '../dates'
 import { normalizeTask } from '../normalize'
-import { detectWriteIntent } from './writeTools'
+import { detectWriteIntent, expandWriteIntent } from './writeTools'
 import { proposeWrite, confirmWrite, cancelWrite, isPending, expireOrphanWrites, rollbackWriteByProposal } from './writeConfirm'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
@@ -548,8 +548,8 @@ export async function tryModelPlan(question, history = [], opts = {}) {
  * 成功后把消息上的 writeProposal.status 同步成 done，并落盘 ——
  * 这样会话读回后历史气泡仍显示"已写入"。
  */
-export async function confirmWriteProposal(msg) {
-  const prop = msg && msg.writeProposal
+export async function confirmWriteProposal(msg, wp) {
+  const prop = wp || (msg && msg.writeProposal)
   if (!prop || prop.status !== 'pending') return
   const r = await confirmWrite(prop.id)
   if (r.ok) {
@@ -564,8 +564,8 @@ export async function confirmWriteProposal(msg) {
 /**
  * 用户点了确认卡上的「取消」：不入队、不落库，仅标记 cancelled。
  */
-export function cancelWriteProposal(msg) {
-  const prop = msg && msg.writeProposal
+export function cancelWriteProposal(msg, wp) {
+  const prop = wp || (msg && msg.writeProposal)
   if (!prop || prop.status !== 'pending') return
   const r = cancelWrite(prop.id)
   if (r.ok) prop.status = 'cancelled'
@@ -582,8 +582,8 @@ export function cancelWriteProposal(msg) {
  * 共用一个状态的话，回看会话时这两件事长得一模一样 —— 而"这条到底动没动过数据"
  * 恰恰是用户最需要一眼看清的那件事。
  */
-export function rollbackWriteProposal(msg) {
-  const prop = msg && msg.writeProposal
+export function rollbackWriteProposal(msg, wp) {
+  const prop = wp || (msg && msg.writeProposal)
   if (!prop || !prop.id) return { ok: false, reason: '这条消息上没有写入记录' }
   const r = rollbackWriteByProposal(prop.id)
   if (r.ok) {
@@ -633,28 +633,51 @@ export async function sendMessage(text, opts = {}) {
   /** 写提案项（检测到写意图时由 proposeWrite 返回；否则 null） */
   let msgWrite = null
   const write = detectWriteIntent(opts.ask || q, store)
-  if (write) {
-    // 提案要记牢自己属于哪个会话、挂在哪条消息下 —— 会话之间消息 id 会重号，
-    // 光有 msgId 判不出"这张卡还在不在"（见 syncWriteQueue）
-    const item = proposeWrite(write, { msgId: msgCounter + 1, sessionId: ensureActiveSession() })
-    if (item && !item.error) {
-      // 组装写提案消息：authority 描述要做什么，确认卡由界面按 writeProposal 渲染
-      const diffText = item.diff.map(d => `${d.label}：${d.old ? `${d.old} → ` : ''}${d.new}`).join('；')
-      answer = {
-        id: 'writeProposal',
-        text: `我可以帮你${item.title}：${diffText}。\n确认后才会真正写入，不点「确认」不会改任何数据。`,
-        refs: [],
-        cards: [],
-        ids: [],
-        shapeMode: null,
-        suggest: []
+  // 任务 6：批量自动录入 —— 整句能提出写意图，且一句话里点了多个学生时，
+  // 拆成多条提案逐条确认（「张伟、李四、王芳获得校级三好学生」→ 3 条荣誉）。
+  // 展开失败/不足两条就退回单条路径，行为与原来完全一致。
+  const batchWrites = write ? expandWriteIntent(opts.ask || q, store.students, write) : null
+  const writes = batchWrites || (write ? [write] : [])
+  // 批量写入的提案项集合：if 块与下方消息组装块都要用（消息挂 writeProposals）
+  const writeItems = []
+  if (writes.length) {
+    let firstError = null
+    for (const w of writes) {
+      const it = proposeWrite(w, { msgId: msgCounter + 1, sessionId: ensureActiveSession() })
+      if (it && !it.error) writeItems.push(it)
+      else if (!firstError) firstError = (it && it.error) || '参数校验未通过'
+    }
+    if (writeItems.length) {
+      msgWrite = writeItems[0]
+      if (writeItems.length > 1) {
+        const titles = writeItems.map(i => i.title).join('、')
+        answer = {
+          id: 'writeBatch',
+          text: `识别到 ${writeItems.length} 条写入（${titles}），已为你逐条生成确认卡。\n请在下方逐条点「确认写入」，不点「确认」不会改任何数据。`,
+          refs: [],
+          cards: [],
+          ids: [],
+          shapeMode: null,
+          suggest: []
+        }
+      } else {
+        // 组装写提案消息：authority 描述要做什么，确认卡由界面按 writeProposal 渲染
+        const diffText = writeItems[0].diff.map(d => `${d.label}：${d.old ? `${d.old} → ` : ''}${d.new}`).join('；')
+        answer = {
+          id: 'writeProposal',
+          text: `我可以帮你${writeItems[0].title}：${diffText}。\n确认后才会真正写入，不点「确认」不会改任何数据。`,
+          refs: [],
+          cards: [],
+          ids: [],
+          shapeMode: null,
+          suggest: []
+        }
       }
-      msgWrite = item
     } else {
       // 提取出了写意图但参数不全/非法：把原因如实告诉用户，不硬猜
       answer = {
         id: 'help',
-        text: `${item.error}。`,
+        text: `${firstError || '这条记录提不出完整信息'}。`,
         refs: [],
         cards: [],
         ids: [],
@@ -780,6 +803,18 @@ export async function sendMessage(text, opts = {}) {
           status: 'pending',
           diff: (msgWrite.diff || []).map(d => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
         }
+      : null,
+    // 批量写提案（任务 6：AI 自动录入）—— 一句话拆出多条写操作时，消息上挂
+    // 数组，界面逐条渲染确认卡。直接用 proposeWrite 返回的 items 组装
+    // （引用已在手边，不必回队列按引用反查）；单条时走 writeProposal，这里 null。
+    writeProposals: writeItems.length > 1
+      ? writeItems.map(it => ({
+          id: it.id,
+          title: it.title,
+          summary: it.summary || answer.text,
+          status: 'pending',
+          diff: (it.diff || []).map(d => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
+        }))
       : null
   })
   messages.value.push(msg)
