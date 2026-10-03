@@ -5,7 +5,11 @@ import {
   isPassing,
   isRecordPassed,
   scoreRatio,
-  PASS_RATIO
+  PASS_RATIO,
+  examOrder,
+  latestOf,
+  creditOf,
+  hasFullScore
 } from '../src/renderer/src/utils/scoreStats.js'
 
 /**
@@ -110,6 +114,120 @@ describe('computeScoreStats', () => {
   it('非数组入参也不崩', () => {
     expect(computeScoreStats(null).avg).toBe(null)
     expect(computeScoreStats(undefined).count).toBe(0)
+  })
+})
+
+/**
+ * B7 · 「每科取最新已出成绩」必须真的取最新。
+ *
+ * 原实现是「遍历数组，保留最后一个有分的」，而唯一调用方
+ * （studentProfile.js）传进来的是 `sortByDateDesc` 排好的**倒序**数组 ——
+ * "最后一个"正是**最早**那条，与函数自己写的注释恰好相反。后果：学生补考
+ * 及格后，档案页的「加权平均分 / GPA / 及格率 / 不及格科目」仍按不及格那次算。
+ *
+ * 这批用例的共同点：**故意按倒序喂数据**（和线上那条调用链一样），
+ * 结果必须仍然是"最新那次"。
+ */
+describe('examOrder / latestOf（B7）', () => {
+  it('examOrder：学期越晚越大，同一学期内 首考 ＜ 补考 ＜ 重修', () => {
+    const exam = examOrder('2025-2026学年第一学期期末')
+    const makeup = examOrder('2025-2026学年第一学期补考')
+    const retake = examOrder('2025-2026学年第一学期重修')
+    expect(exam).toBeLessThan(makeup)
+    expect(makeup).toBeLessThan(retake)
+    // 跨学期：第一学期期末 ＜ 第二学期期末
+    expect(exam).toBeLessThan(examOrder('2025-2026学年第二学期期末'))
+    expect(examOrder('2025-2026学年第二学期期末')).toBeLessThan(examOrder('2026-2027学年第一学期期末'))
+  })
+
+  it('examOrder：认不出学期时排在所有真实学期之后（成绩页排序的既有语义）', () => {
+    expect(examOrder('随堂测验')).toBeGreaterThan(examOrder('2026-2027学年第二学期重修'))
+    expect(examOrder('')).toBe(examOrder(null))
+  })
+
+  it('latestOf 取最新那条：倒序数组（线上调用链的形状）也取不错', () => {
+    const makeup = { subject: '高数', score: '85', date: '2026-02-22', examName: '2025-2026学年第一学期补考' }
+    const exam = { subject: '高数', score: '48', date: '2026-01-11', examName: '2025-2026学年第一学期期末' }
+    // 倒序（新 → 旧），正是 studentProfile 传进来的顺序
+    expect(latestOf([makeup, exam])).toBe(makeup)
+    // 正序也一样 —— 结果不看数组顺序
+    expect(latestOf([exam, makeup])).toBe(makeup)
+  })
+
+  it('没有日期时按学期 + 轮次判', () => {
+    const exam = { subject: '高数', score: '50', examName: '2025-2026学年第一学期期末' }
+    const makeup = { subject: '高数', score: '80', examName: '2025-2026学年第一学期补考' }
+    expect(latestOf([makeup, exam])).toBe(makeup)
+    expect(latestOf([exam, makeup])).toBe(makeup)
+  })
+
+  it('两把尺子都分不出时，按数组里靠后的算新（与旧行为一致）', () => {
+    const a = { subject: '高数', score: '70' }
+    const b = { subject: '高数', score: '80' }
+    expect(latestOf([a, b])).toBe(b)
+  })
+
+  it('没有分数的记录不参与（「重修中」不覆盖已有成绩）', () => {
+    const scored = { subject: '高数', score: '75', date: '2026-02-22' }
+    const retaking = { subject: '高数', score: '', date: '2026-03-27', examName: '2025-2026学年第一学期重修' }
+    expect(latestOf([retaking, scored])).toBe(scored)
+  })
+
+  it('全是无分记录时返回 null', () => {
+    expect(latestOf([{ score: '' }, { score: '缺考' }])).toBe(null)
+    expect(latestOf([])).toBe(null)
+    expect(latestOf(null)).toBe(null)
+  })
+
+  it('creditOf：缺学分按 1 计，不把这条成绩从加权里踢出去', () => {
+    expect(creditOf({ credit: 3.5 })).toBe(3.5)
+    expect(creditOf({ credit: '2' })).toBe(2)
+    expect(creditOf({})).toBe(1)
+    expect(creditOf({ credit: 0 })).toBe(1)
+    expect(creditOf({ credit: '待定' })).toBe(1)
+  })
+
+  it('hasFullScore：只有正数满分才算填了', () => {
+    expect(hasFullScore({ fullScore: 100 })).toBe(true)
+    expect(hasFullScore({ full_score: '150' })).toBe(true)
+    expect(hasFullScore({})).toBe(false)
+    expect(hasFullScore({ fullScore: 0 })).toBe(false)
+    expect(hasFullScore({ fullScore: '' })).toBe(false)
+  })
+})
+
+describe('computeScoreStats · 四个数字同源（B7）', () => {
+  const makeup = { subject: '高等数学', score: '85', fullScore: '100', credit: 5, date: '2026-02-22', examName: '2025-2026学年第一学期补考' }
+  const exam = { subject: '高等数学', score: '48', fullScore: '100', credit: 5, date: '2026-01-11', examName: '2025-2026学年第一学期期末' }
+
+  it('补考及格后，平均分/GPA/及格率/不及格科目全按补考那次算', () => {
+    // 倒序喂（线上调用链的形状）
+    const stats = computeScoreStats([makeup, exam])
+    expect(stats.avg).toBe(85)
+    expect(stats.gpa).toBe(3.3)      // 85 → 3.3（11 档表）
+    expect(stats.passRate).toBe(100) // 这一科已经过了
+    expect(stats.failingCount).toBe(0)
+    expect(stats.failingSubjects).toBe('')
+  })
+
+  it('入参顺序不影响任何数字', () => {
+    const a = computeScoreStats([makeup, exam])
+    const b = computeScoreStats([exam, makeup])
+    expect(b).toEqual(a)
+  })
+
+  it('及格率的分母是科目数，不是记录条数', () => {
+    // 一科（补考及格）+ 一科（及格）→ 2 科全过。旧实现的分母是 3 条记录，
+    // 科目通过数 2 → 及格率 67%，而同一张卡片上的平均分按补考算。
+    const stats = computeScoreStats([
+      makeup,
+      exam,
+      { subject: '大学英语', score: '90', fullScore: '100', credit: 3, date: '2026-01-12' }
+    ])
+    expect(stats.count).toBe(2)
+    expect(stats.passRate).toBe(100)
+    // 加权平均：(85×5 + 90×3)/8 = 86.875
+    expect(stats.avg).toBeCloseTo(86.875)
   })
 })
 

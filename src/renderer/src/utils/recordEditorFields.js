@@ -13,17 +13,14 @@
  * number / switch。
  */
 
-const WAYS = ['面谈', '电话', '线上']
 const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
 const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
 const FOCUS_CATEGORY = ['心理', '学业', '经济', '行为']
 const FOCUS_LEVEL = ['L1', 'L2', 'L3']
 const PSYCH_RISK = ['高危', '中危', '一般']
 const WARN_LEVEL = ['红', '橙', '黄']
-const WARN_STATUS = ['预警中', '已解除']
 const DISCIPLINE_LEVEL = ['警告', '严重警告', '记过', '留校察看', '开除学籍']
 const DISCIPLINE_STATUS = ['生效中', '已撤销']
-const PCONTACT_RESULT = ['已联系', '未接通', '已反馈']
 const GRADUATE_STATUS = ['已签约', '待就业', '未就业']
 const SAFETY_LEVEL = ['一般', '较重', '严重']
 const SAFETY_STATUS = ['处理中', '已处理', '已上报']
@@ -35,6 +32,10 @@ const ZONGCE_GRADE = ['优秀', '良好', '合格', '不合格']
 import {
   HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions, ORG_POSITIONS, FINANCE_TYPES, POVERTY_BASIS, financeLevelOptions, financeStatusOptions
 } from './constants/school'
+// 枚举值域一律从 constants/ 取，**不在这里另抄一份**：
+// 谈话方式、家长联系、预警状态这三组以前都是本文件私有，和栏目页各写各的，
+// 于是「档案里能选的值」与「栏目页能选的值」是两套（详见 constants/status.js 的注释）。
+import { TALK_WAYS, PCONTACT_WAYS, PCONTACT_RESULTS, WARNHELP_STATUS } from './constants/status'
 import { TERM_OPTIONS } from './dates'
 
 function sel(key, label, options, extra = {}) {
@@ -59,7 +60,7 @@ export const RECORD_EDITOR_FIELDS = {
     title: '谈话记录',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
-      sel('way', '方式', WAYS),
+      sel('way', '方式', TALK_WAYS),
       input('topic', '主题'),
       area('content', '内容'),
       area('assessment', '研判'),
@@ -112,18 +113,18 @@ export const RECORD_EDITOR_FIELDS = {
       sel('level', '等级', WARN_LEVEL),
       area('reason', '原因'),
       area('measures', '帮扶措施'),
-      sel('status', '状态', WARN_STATUS)
+      sel('status', '状态', WARNHELP_STATUS)
     ]
   },
   pcontact: {
     title: '家长联系',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
-      sel('way', '方式', WAYS),
+      sel('way', '方式', PCONTACT_WAYS),
       input('topic', '主题'),
       area('content', '内容'),
       area('feedback', '家长反馈'),
-      sel('result', '结果', PCONTACT_RESULT)
+      sel('result', '结果', PCONTACT_RESULTS)
     ]
   },
   discipline: {

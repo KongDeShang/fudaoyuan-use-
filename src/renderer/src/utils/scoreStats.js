@@ -26,11 +26,31 @@ export function toNum(value) {
 }
 
 /**
+ * 这条记录自己写了满分吗（且是个正数）。
+ *
+ * 单独暴露是因为"没填满分"与"满分就是 100"在计算结果上一样、在**结论文案**
+ * 上必须分开说 —— 见 ai/answer.js 的「其中 N 条未填满分，按 100 分制计」。
+ */
+export function hasFullScore(record) {
+  const full = toNum(record?.fullScore ?? record?.full_score)
+  return Number.isFinite(full) && full > 0
+}
+
+/**
  * 取记录的满分，缺省按 100。
  */
 function fullScoreOf(record) {
-  const full = toNum(record?.fullScore ?? record?.full_score)
-  return Number.isFinite(full) && full > 0 ? full : 100
+  return hasFullScore(record) ? toNum(record.fullScore ?? record.full_score) : 100
+}
+
+/**
+ * 一条成绩占的学分。缺省按 1 —— 学分只用于加权，缺了当 1 比当 0 安全：
+ * 当 0 会把这条成绩整个从加权平均里踢出去（分母也少一份），页面变成"—"，
+ * 用户看到的是"这科没算"，而它其实有分数。
+ */
+export function creditOf(record) {
+  const c = toNum(record?.credit)
+  return Number.isFinite(c) && c > 0 ? c : 1
 }
 
 /**
@@ -95,8 +115,91 @@ export function scoreToGpa(score) {
   return 0
 }
 
+/* ─────────────────── 考试的先后次序 / 「哪一条更新」 ─────────────────── */
+
+const SEMESTER_RE = /(20\d{2})-\d{4}学年第([一二])学期/
+
+/** 学期序号（越大学期越晚）；examName 里认不出学期时返回 null。 */
+function semesterOrder(examName) {
+  const m = String(examName ?? '').match(SEMESTER_RE)
+  if (!m) return null
+  return parseInt(m[1], 10) * 2 + (m[2] === '二' ? 1 : 0)
+}
+
+/** 同一学期内的轮次：首考 0 ＜ 补考 1 ＜ 重修 2。 */
+function examTypeOrder(examName) {
+  const s = String(examName ?? '')
+  if (s.includes('补考')) return 1
+  if (s.includes('重修')) return 2
+  return 0
+}
+
+/**
+ * 考试的先后次序（学期 × 10 + 轮次）。
+ *
+ * **一处定义，多处引用**：成绩页的时间线排序、档案页与统计的「取最新成绩」
+ * 都读它。原来这段（含 9999 兜底）是 Scores.vue 里的一份私有实现，
+ * 而「取最新」那边另写了一份 —— 两份排法稍有出入，同一个学生就有了两个平均分。
+ *
+ * 认不出学期时排到所有真实学期之后（`9999 × 2 × 10 + 轮次`），
+ * 这是成绩页排序一直以来的语义，保持不变。
+ */
+export function examOrder(examName) {
+  const sem = semesterOrder(examName)
+  const type = examTypeOrder(examName)
+  return sem === null ? 9999 * 2 * 10 + type : sem * 10 + type
+}
+
+/** 记录的日期（ISO 字符串，可直接比大小）；没有则空串。 */
+function dateOf(record) {
+  const d = record?.date
+  return typeof d === 'string' ? d.trim() : ''
+}
+
+/**
+ * a 比 b 新返回正数，旧返回负数，**分不出**返回 0。
+ *
+ * 两把尺子：先比日期；日期给不出结论（有一边没写日期）时比考试次序。
+ * 都没有学期可认时也比不出 —— 交给调用方按"数组里靠后的算新"兜底。
+ */
+function compareRecency(a, b) {
+  const da = dateOf(a)
+  const db = dateOf(b)
+  if (da && db && da !== db) return da > db ? 1 : -1
+  const oa = semesterOrder(a?.examName) === null ? null : examOrder(a?.examName)
+  const ob = semesterOrder(b?.examName) === null ? null : examOrder(b?.examName)
+  if (oa !== null && ob !== null && oa !== ob) return oa > ob ? 1 : -1
+  return 0
+}
+
+/**
+ * 同一科目的记录里，**最新那条有分的**。
+ *
+ * 这里原是「取数组里最后一个有分的」，而唯一调用方（`studentProfile.js`）
+ * 传进来的是**按日期倒序**排好的数组 —— 于是"最后一个"正是**最早**那条，
+ * 与函数自己写的注释恰好相反。后果：学生补考及格后，档案页的
+ * 「加权平均分 / GPA / 及格率 / 不及格科目」仍按不及格那次算。
+ *
+ * 所以现在**不看数组顺序**，按记录自己的日期与考试次序判谁更新
+ * （只有两把尺子都分不出时才退回数组顺序）。入参顺序随便排都不影响结果。
+ */
+export function latestOf(list) {
+  let best = null
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!Number.isFinite(toNum(r?.score))) continue
+    if (best === null || compareRecency(r, best) >= 0) best = r
+  }
+  return best
+}
+
 /**
  * 计算一组成绩的统计量。
+ *
+ * **四个数字同源**：平均分、GPA、及格率、不及格科目全部在"每科最新已出成绩"
+ * 这一份样本上算。以前平均分/GPA 按每科最新算（只是取成了最早那条），
+ * 及格率与不及格科目却按**全部记录**算 —— 于是一个补考及格的学生，档案页会
+ * 同时显示「加权平均分 及格后的分」和「及格率 50%、不及格 1 科」，
+ * 上下相邻的两个格子自相矛盾。
  *
  * @param {Object[]} list 成绩记录（score / fullScore / credit 可能是字符串）
  * @returns {{
@@ -108,7 +211,7 @@ export function scoreToGpa(score) {
 export function computeScoreStats(list) {
   const records = Array.isArray(list) ? list : []
 
-  // 按科目分组（同一科目可能有补考/重修多条记录）
+  // 按科目分组（同一科目可能有首考/补考/重修多条记录）
   const bySubject = new Map()
   records.forEach(r => {
     const key = r.subject || r.course || '未知'
@@ -116,48 +219,34 @@ export function computeScoreStats(list) {
     bySubject.get(key).push(r)
   })
 
-  // 每科取最新已出成绩
-  const latestOf = list => {
-    let latest = null
-    for (const r of list) {
-      if (Number.isFinite(toNum(r?.score))) latest = r
-    }
-    return latest
-  }
+  const latest = [...bySubject.values()].map(latestOf).filter(Boolean)
 
   // 加权平均成绩 = Σ(最新成绩×学分)/Σ学分
-  let avgSum = 0
-  let avgCredits = 0
   // 平均学分绩点 = Σ(绩点×学分)/Σ学分
+  let sum = 0
+  let credits = 0
   let gpaSum = 0
-  let gpaCredits = 0
-  bySubject.forEach(list => {
-    const latest = latestOf(list)
-    if (!latest) return
-    const credit = Number.isFinite(toNum(latest.credit)) && toNum(latest.credit) > 0 ? toNum(latest.credit) : 1
-    avgSum += toNum(latest.score) * credit
-    avgCredits += credit
-    gpaSum += scoreToGpa(latest.score) * credit
-    gpaCredits += credit
-  })
-
-  // 及格率的样本是"分数和满分都能用"的记录
-  const rated = records
-    .map(r => ({ record: r, score: toNum(r?.score), full: fullScoreOf(r) }))
-    .filter(item => Number.isFinite(item.score))
-
-  const failing = rated.filter(item => item.score / item.full < PASS_RATIO)
-  const passed = rated.filter(item => item.score / item.full >= PASS_RATIO)
+  let failingCount = 0
+  const failingSubjects = []
+  for (const r of latest) {
+    const credit = creditOf(r)
+    sum += toNum(r.score) * credit
+    credits += credit
+    gpaSum += scoreToGpa(r.score) * credit
+    // 有分才能判及格：latestOf 已经保证了这点
+    if (scoreRatio(r) < PASS_RATIO) {
+      failingCount++
+      failingSubjects.push(r.subject || r.course || '未知')
+    }
+  }
 
   return {
-    count: rated.length,
-    sum: avgSum,
-    avg: avgCredits ? avgSum / avgCredits : null,
-    passRate: rated.length ? Math.round(passed.length / rated.length * 100) : 0,
-    gpa: gpaCredits ? Math.round(gpaSum / gpaCredits * 1000) / 1000 : null,
-    failingCount: failing.length,
-    failingSubjects: failing
-      .map(item => item.record?.subject || item.record?.course || '未知')
-      .join('、')
+    count: latest.length,
+    sum,
+    avg: credits ? sum / credits : null,
+    passRate: latest.length ? Math.round((latest.length - failingCount) / latest.length * 100) : 0,
+    gpa: credits ? Math.round(gpaSum / credits * 1000) / 1000 : null,
+    failingCount,
+    failingSubjects: failingSubjects.join('、')
   }
 }

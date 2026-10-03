@@ -133,6 +133,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today, TERM_OPTIONS } from '../utils/dates'
+import { WARNHELP_STATUS } from '../utils/constants/status'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -197,7 +198,10 @@ const formFields = [
   { key: 'date', label: '预警日期', type: 'date' },
   { key: 'reason', label: '预警原因', type: 'textarea', rows: 2 },
   { key: 'measures', label: '帮扶措施', type: 'textarea', rows: 2 },
-  { key: 'status', label: '状态', type: 'select', options: ['预警中', '已帮扶', '已解除'] },
+  // 状态选项从 constants/status.js 取：学生档案抽屉里的编辑框用同一份。
+  // 抽屉那份原来漏了「已帮扶」—— 打开一条已帮扶记录再保存，状态就被静默改掉了，
+  // 上面那三个统计里的「已帮扶」跟着少一个。
+  { key: 'status', label: '状态', type: 'select', options: WARNHELP_STATUS },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 

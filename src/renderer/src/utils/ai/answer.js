@@ -43,6 +43,7 @@ import { DOMAINS, termsToRegex } from './entities'
 import { toDateStr, isOverdue } from '../dates'
 import { buildContext, scanAlerts } from '../alertRules'
 import { isPsychCrisis, isPsychWatch } from '../psych'
+import { toNum, scoreRatio, isPassing, hasFullScore } from '../scoreStats'
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -111,10 +112,17 @@ export function assembleAnswer(id, title, draft) {
 /**
  * 成绩分布
  *
- * 口径取自 Ai.vue 原有实现（:206-216），**刻意不同于 Scores.vue:140-150**：
- * Scores.vue 的及格率/优秀率分母是全部记录（含没填满分的），分子却要求有满分
- * —— 没填满分的记录会把及格率往下拽。这里以"填了满分的记录"为分母，
- * 并把「其中 N 条填了满分」写进结论里自证口径，避免用户拿两个页面的数字对不上却不知为何。
+ * 口径取自成绩页（Scores.vue 的 academicPct / scoreStats.fullScoreOf）：**缺满分按 100 分制算**。
+ *
+ * 这里原来是"只统计填了满分的记录，没填的整条剔除"，与成绩页正好相反 ——
+ * 同一份数据，成绩页把没填满分的记录按 100 分算进去，AI 却把它们全丢掉，
+ * 于是两个页面报出两个得分率，而用户无从知道差在哪。
+ *
+ * 选"按 100 计"而不是"整条剔除"，是因为导入的学生成绩表**常常只填分数不填
+ * 满分**（满分那一列大部分学校根本不导出）：整条剔除会让 AI 少报一大截，
+ * 而百分制本来就是缺省约定。结论里写明"其中 N 条未填满分"，用户能自己核对。
+ *
+ * 及格线仍走 scoreStats 的 PASS_RATIO（得分率 60%），不在这里复述 0.6。
  */
 function buildScores(store) {
   const scores = store.scores || []
@@ -122,24 +130,28 @@ function buildScores(store) {
   if (!scores.length) {
     return { lines: ['暂无成绩数据，请先到「成绩管理」录入成绩'], refs, isEmpty: true, narratable: false }
   }
-  const typed = scores.filter(s => s.fullScore)
-  if (!typed.length) {
+  // 样本 = 有分数的记录。**没填分数**的（「重修中」、缺考）不进分母：
+  // 旧写法用 `s.score || 0` 把它们当 0 分算，等于凭空制造不及格。
+  const scored = scores.filter(s => Number.isFinite(toNum(s?.score)))
+  if (!scored.length) {
     return {
-      lines: [`已录入 ${scores.length} 条成绩，但都没有填写满分，算不出得分率`, '到「成绩管理」补上满分即可'],
+      lines: [`已录入 ${scores.length} 条成绩，但都没有填写分数，算不出得分率`, '到「成绩管理」补上分数即可'],
       refs,
       narratable: false
     }
   }
-  const avgRate = typed.reduce((acc, s) => acc + (s.score || 0) / s.fullScore, 0) / typed.length * 100
-  const passed = typed.filter(s => s.score / s.fullScore >= 0.6)
-  const excellent = typed.filter(s => s.score / s.fullScore >= 0.85)
-  const failed = typed.filter(s => s.score / s.fullScore < 0.6)
-  const passRate = Math.round(passed.length / typed.length * 100)
-  const excellentRate = Math.round(excellent.length / typed.length * 100)
+  const missingFull = scored.filter(s => !hasFullScore(s)).length
+  const avgRate = scored.reduce((acc, s) => acc + scoreRatio(s), 0) / scored.length * 100
+  const passed = scored.filter(s => isPassing(s) === true)
+  const excellent = scored.filter(s => scoreRatio(s) >= 0.85)
+  const failed = scored.filter(s => isPassing(s) === false)
+  const passRate = Math.round(passed.length / scored.length * 100)
+  const excellentRate = Math.round(excellent.length / scored.length * 100)
   const failedNames = new Set(failed.map(s => s.studentName).filter(Boolean))
 
   const lines = [
-    `已录入 ${scores.length} 条成绩，其中 ${typed.length} 条填写了满分，得分率按这 ${typed.length} 条计算`,
+    `已录入 ${scores.length} 条成绩，得分率按其中 ${scored.length} 条有分数的记录计算`
+      + (missingFull ? `（${missingFull} 条未填满分，按百分制 100 计）` : ''),
     `平均得分率 ${avgRate.toFixed(1)}%`,
     `及格率 ${passRate}%，优秀率 ${excellentRate}%`
   ]

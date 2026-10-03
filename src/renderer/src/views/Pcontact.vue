@@ -110,6 +110,7 @@
 import { ref } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
+import { PCONTACT_WAYS, PCONTACT_RESULTS } from '../utils/constants/status'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -140,14 +141,17 @@ function openAddFor(name) {
   editorRef.value?.open()
 }
 
+// 方式 / 结果的选项从 constants/status.js 取 —— 学生档案抽屉里的编辑框用同一份
+// （以前各写一份，抽屉那份是「面谈/电话/线上」和「已联系/未接通/已反馈」，
+// 既选不到这里写的「已解决/待跟进」，存进去的值这里的颜色判定也不认识）
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'date', label: '日期', type: 'date' },
-  { key: 'way', label: '方式', type: 'select', options: ['电话', '微信', '家访', '家长会', '其他'] },
+  { key: 'way', label: '方式', type: 'select', options: PCONTACT_WAYS },
   { key: 'topic', label: '话题', type: 'input', placeholder: '沟通话题' },
   { key: 'content', label: '内容', type: 'textarea', rows: 3, placeholder: '沟通内容' },
   { key: 'feedback', label: '家长反馈', type: 'textarea', rows: 2 },
-  { key: 'result', label: '结果', type: 'select', options: ['已联系', '已解决', '待跟进', '无法联系'] },
+  { key: 'result', label: '结果', type: 'select', options: PCONTACT_RESULTS },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 

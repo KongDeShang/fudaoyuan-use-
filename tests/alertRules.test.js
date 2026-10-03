@@ -7,6 +7,7 @@ import {
   getRulesByCategory
 } from '../src/renderer/src/utils/alertRules.js'
 import { toDateStr } from '../src/renderer/src/utils/dates.js'
+import { computeScoreStats } from '../src/renderer/src/utils/scoreStats.js'
 
 /**
  * 预警规则引擎。
@@ -221,25 +222,56 @@ describe('学业（study-warning / gpa-low / score-failing）', () => {
   it('绩点过低：默认线 2.0，且可配', () => {
     const low = makeStore({
       students: [student()],
-      scores: [{ studentId: 'stu_1', score: 45, fullScore: 100 }]
+      scores: [{ studentId: 'stu_1', subject: '高等数学', score: 70, fullScore: 100 }]
     })
-    // 45/100 → 0.45 × 4 = 1.8
-    expect(buildContext(low)[0].gpa).toBe(1.8)
+    // 70 分在学校的 11 档绩点表里是 1.7（68~71 一档），不是线性折算的 2.8
+    expect(buildContext(low)[0].gpa).toBe(1.7)
     expect(hits(scanAlerts(low), 'gpa-low')).toHaveLength(1)
 
-    // 阈值调到 1.0，1.8 就不算低了
+    // 阈值调到 1.0，1.7 就不算低了
     const relaxed = makeStore({
       students: [student()],
       settings: { alertRules: { gpaThreshold: 1.0 } },
-      scores: [{ studentId: 'stu_1', score: 45, fullScore: 100 }]
+      scores: [{ studentId: 'stu_1', subject: '高等数学', score: 70, fullScore: 100 }]
     })
     expect(hits(scanAlerts(relaxed), 'gpa-low')).toHaveLength(0)
   })
 
-  it('没有成绩时绩点为 0，不报"绩点过低"（0 不代表差）', () => {
+  it('没有成绩时绩点是 null，不报"绩点过低"', () => {
     const store = makeStore({ students: [student()] })
-    expect(buildContext(store)[0].gpa).toBe(0)
+    expect(buildContext(store)[0].gpa).toBe(null)
     expect(hits(scanAlerts(store), 'gpa-low')).toHaveLength(0)
+  })
+
+  it('回归（B5）：预警里的绩点与成绩页/档案页是同一个公式', () => {
+    // 同一门课首考 78、补考 62 —— 按 11 档表取补考那条（62 → 0 绩点），
+    // 加权到 (0×5 + 3.3×3)/8 = 1.2375 → 1.237（浮点截断）。
+    // 旧实现是"所有记录的得分率取平均再 × 4"：(0.78+0.62+0.88)/3 × 4 = 3.04，
+    // 一个学生因此有两个绩点，一个 1.237 一个 3.04。
+    const store = makeStore({
+      students: [student()],
+      scores: [
+        { studentId: 'stu_1', studentName: '张伟', subject: '高等数学', score: 78, fullScore: 100, credit: 5, examName: '2025-2026学年第一学期期末', date: '2026-01-11' },
+        { studentId: 'stu_1', studentName: '张伟', subject: '高等数学', score: 62, fullScore: 100, credit: 5, examName: '2025-2026学年第一学期补考', date: '2026-02-22' },
+        { studentId: 'stu_1', studentName: '张伟', subject: '大学英语', score: 88, fullScore: 100, credit: 3, examName: '2025-2026学年第一学期期末', date: '2026-01-12' }
+      ]
+    })
+    expect(buildContext(store)[0].gpa).toBe(1.237)
+    // 与成绩统计（成绩页 / 档案页读的那份）逐位相同
+    expect(buildContext(store)[0].gpa).toBe(computeScoreStats(store.scores).gpa)
+  })
+
+  it('回归（B5+B7）：补考及格后不再报"存在不及格科目"', () => {
+    const store = makeStore({
+      students: [student()],
+      scores: [
+        { studentId: 'stu_1', studentName: '张伟', subject: '高等数学', score: 48, fullScore: 100, credit: 5, examName: '2025-2026学年第一学期期末', date: '2026-01-11' },
+        { studentId: 'stu_1', studentName: '张伟', subject: '高等数学', score: 75, fullScore: 100, credit: 5, examName: '2025-2026学年第一学期补考', date: '2026-02-22' }
+      ]
+    })
+    const ctx = buildContext(store)[0]
+    expect(ctx.failingCount).toBe(0)
+    expect(hits(scanAlerts(store), 'score-failing')).toHaveLength(0)
   })
 
   it('存在不及格科目：低于满分 60% 才算，并列出科目名', () => {

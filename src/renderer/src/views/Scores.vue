@@ -401,7 +401,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
-import { scoreToGpa, isRecordPassed } from '../utils/scoreStats'
+import { scoreToGpa, isRecordPassed, computeScoreStats, examOrder } from '../utils/scoreStats'
 import { buildScoreIndex, scoreRecsOf } from '../utils/scoreIndex'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -452,48 +452,27 @@ function academicPct(name, sem) {
   return Math.round(rates.reduce((a, b) => a + b, 0) / rates.length * 1000) / 10
 }
 // 学分加权平均成绩 = Σ(最新已出成绩×学分)/Σ学分
+//
+// 「每科最新已出成绩」取自 utils/scoreStats.js 的 computeScoreStats —— 与档案
+// 抽屉、学业预警规则同一份实现。这里原来自己写了一遍"按 examOrder 排序取最后
+// 一个"，排法与学分缺省值的细节和那边不一样，同一个学生就会出现两个平均分。
 function academicAvg(name, sem) {
   const recs = scoreRecs(name, sem)
   if (!recs.length) return null
-  const map = {}
-  recs.forEach(r => { (map[r.subject] ||= []).push(r) })
-  let sum = 0
-  let credits = 0
-  Object.values(map).forEach(list => {
-    const sorted = [...list].sort((a, b) => examOrder(a.examName) - examOrder(b.examName))
-    const scored = [...sorted].reverse().find(r => r.score !== '' && r.score != null && r.score !== undefined)
-    if (!scored) return
-    const cr = parseFloat(scored.credit) || 0
-    sum += (parseFloat(scored.score) || 0) * cr
-    credits += cr
-  })
-  if (!credits) return null
-  return Math.round(sum / credits * 10) / 10
+  const avg = computeScoreStats(recs).avg
+  return avg === null ? null : Math.round(avg * 10) / 10
 }
 function academicFailCount(name, sem) {
   return scoreRecs(name, sem).filter(r => (parseFloat(r.score) || 0) < 60).length
 }
 
-// 绩点换算已归 utils/scoreStats.js（与档案抽屉、成绩统计共用一套 11 档口径）。
-// 这里原来有一份一模一样的手抄本 —— 两处一旦改一处就会对不上。
-// 平均学分绩点 = Σ(课程绩点×学分)/Σ课程学分（每科取最新已出成绩；四舍五入保留3位）
+// 绩点换算与平均学分绩点都归 utils/scoreStats.js（与档案抽屉、成绩统计共用）。
+// 这里原来有一份手抄本：绩点档次是抄的，平均学分绩点自己算 —— 两处一旦改
+// 一处就会对不上。现在整段调 computeScoreStats，只保留"没成绩返回 null"。
 function gpaOf(name, sem) {
   const recs = scoreRecs(name, sem)
   if (!recs.length) return null
-  const map = {}
-  recs.forEach(r => { (map[r.subject] ||= []).push(r) })
-  let sum = 0
-  let credits = 0
-  Object.values(map).forEach(list => {
-    const sorted = [...list].sort((a, b) => examOrder(a.examName) - examOrder(b.examName))
-    const scored = [...sorted].reverse().find(r => r.score !== '' && r.score != null && r.score !== undefined)
-    if (!scored) return
-    const cr = parseFloat(scored.credit) || 0
-    sum += scoreToGpa(scored.score) * cr
-    credits += cr
-  })
-  if (!credits) return null
-  return Math.round(sum / credits * 1000) / 1000
+  return computeScoreStats(recs).gpa
 }
 
 // 学业统计（按选中学期；全部 = 历年总均分）
@@ -774,15 +753,9 @@ const scoreDetailOpen = ref(false)
 const scoreDetailName = ref('')
 const scoreDetailSubject = ref('')   // '' = 科目列表；非空 = 该科目历次成绩时间线
 
-// 按科目分组（时间线顺序：先学期、再 首考→补考→重修）
-function examOrder(examName) {
-  const name = examName || ''
-  const m = name.match(/(20\d{2})-\d{4}学年第([一二])学期/)
-  const year = m ? parseInt(m[1]) : 9999
-  const term = m ? (m[2] === '二' ? 1 : 0) : 0
-  const type = name.includes('补考') ? 1 : name.includes('重修') ? 2 : 0
-  return (year * 2 + term) * 10 + type
-}
+// 按科目分组（时间线顺序：先学期、再 首考→补考→重修）。
+// examOrder 已归 utils/scoreStats.js —— "取最新成绩"那边也要用它，
+// 抄两份的话排序与取最新迟早会分叉。
 const scoreDetailGroups = computed(() => {
   const recs = store.scores.filter(r => r.studentName === scoreDetailName.value)
   const map = {}

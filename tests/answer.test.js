@@ -241,9 +241,9 @@ describe('answer.js · 姓名脱敏', () => {
 /* ───────────────────────── 6. 各意图的数字口径 ───────────────────────── */
 
 describe('answer.js · 口径', () => {
-  it('成绩：分母是"填了满分的记录"，并在结论里自证', () => {
+  it('成绩：分母是"有分数的记录"，并在结论里自证', () => {
     const a = answerQuestion('班里的成绩情况怎么样', makeStore())
-    expect(a.plain).toContain('已录入 4 条成绩，其中 4 条填写了满分')
+    expect(a.plain).toContain('已录入 4 条成绩，得分率按其中 4 条有分数的记录计算')
     // (78.5+52+91+66)/4 = 71.875 → 71.9%
     expect(a.plain).toContain('平均得分率 71.9%')
     // 及格 3/4，优秀 1/4
@@ -251,11 +251,44 @@ describe('answer.js · 口径', () => {
     expect(a.plain).toContain('不及格 1 条，涉及 1 名学生')
   })
 
-  it('成绩：一条都没填满分时算不出得分率，如实说明', () => {
-    const store = makeStore({ scores: [{ id: 'sc', studentName: '张伟', score: 80 }] })
+  it('成绩：缺满分按百分制 100 计，而不是整条剔除（B3）', () => {
+    // 与成绩页（Scores.vue academicPct / scoreStats.fullScoreOf）同一口径。
+    // 旧实现把没填满分的记录整条丢掉，于是导入的"只有分数没有满分"的成绩表
+    // 在 AI 这里算不出任何东西，成绩页却算得好好的。
+    const store = makeStore({
+      scores: [
+        { id: 'sc1', studentName: '张伟', score: 80 },
+        { id: 'sc2', studentName: '丁一', score: 50 }
+      ]
+    })
+    const a = answerQuestion('成绩怎么样', store)
+    expect(a.narratable).toBe(true)
+    expect(a.plain).toContain('2 条未填满分，按百分制 100 计')
+    expect(a.plain).toContain('平均得分率 65.0%')
+    expect(a.plain).toContain('及格率 50%，优秀率 0%')
+    expect(a.plain).toContain('不及格 1 条，涉及 1 名学生')
+  })
+
+  it('成绩：没填分数的记录不进分母（旧写法按 0 分算）', () => {
+    // 「重修中」的演示数据就是 score: '' 这种形状，旧写法 `s.score || 0`
+    // 把它当成 0 分，凭空造出一条不及格。
+    const store = makeStore({
+      scores: [
+        { id: 'sc1', studentName: '张伟', score: '90', fullScore: '100' },
+        { id: 'sc2', studentName: '张伟', score: '', fullScore: '100' }
+      ]
+    })
+    const a = answerQuestion('成绩怎么样', store)
+    expect(a.plain).toContain('得分率按其中 1 条有分数的记录计算')
+    expect(a.plain).toContain('平均得分率 90.0%')
+    expect(a.plain).toContain('没有不及格记录')
+  })
+
+  it('成绩：一条都没填分数时算不出得分率，如实说明', () => {
+    const store = makeStore({ scores: [{ id: 'sc', studentName: '张伟', score: '', fullScore: 100 }] })
     const a = answerQuestion('成绩怎么样', store)
     expect(a.narratable).toBe(false)
-    expect(a.plain).toContain('都没有填写满分')
+    expect(a.plain).toContain('都没有填写分数')
   })
 
   it('成绩：没有数据时指向真实存在的页面', () => {

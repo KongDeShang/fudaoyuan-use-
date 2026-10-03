@@ -436,7 +436,7 @@ import { isAbsent } from '../../utils/attendanceFields'
 import { getRecordEditor } from '../../utils/recordEditorFields'
 import { uid, today } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
-import { scoreToGpa } from '../../utils/scoreStats'
+import { scoreToGpa, computeScoreStats } from '../../utils/scoreStats'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
 import EmptyState from '../feedback/EmptyState.vue'
@@ -636,24 +636,14 @@ const gpaText = computed(() => {
 })
 
 // ===== 排名：总学业（加权平均分）/ 总综测（历年平均总分），班级 / 专业 =====
+//
+// 用 computeScoreStats 而不是自己再取一遍「每科最新」——排名和上面的
+// 「加权平均分」是同一个概念，两份实现哪怕只在"取最新还是取最早"上差一点，
+// 就会出现"平均分 78 却排在全班倒数"这种自相矛盾的组合。
 function weightedAvgOf(name) {
   const recs = (store.scores || []).filter(r => r.studentName === name)
   if (!recs.length) return null
-  const map = {}
-  recs.forEach(r => { (map[r.subject || r.course || '未知'] ||= []).push(r) })
-  let sum = 0
-  let credits = 0
-  Object.values(map).forEach(list => {
-    let latest = null
-    for (const r of list) {
-      if (Number.isFinite(parseFloat(r.score))) latest = r
-    }
-    if (!latest) return
-    const cr = parseFloat(latest.credit) > 0 ? parseFloat(latest.credit) : 1
-    sum += parseFloat(latest.score) * cr
-    credits += cr
-  })
-  return credits ? sum / credits : null
+  return computeScoreStats(recs).avg
 }
 function zongceAvgOf(name) {
   const recs = (store.zongce || []).filter(z => z.studentName === name)

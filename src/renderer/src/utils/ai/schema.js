@@ -154,33 +154,46 @@ export const METRICS = {
     label: '平均得分率',
     collection: 'scores',
     value: '百分数，一位小数',
-    formula: 'sum(score / fullScore) / N × 100',
-    denominator: 'N = **填了 fullScore 的记录数**；未填满分的记录不进分母',
-    note: '未填满分的记录会被剔除，并在结论里写明"按这 N 条计算"，以免用户对不上数。'
-      + '另注意：填了满分却没填分数的记录，分子按 0 计（`s.score || 0`）—— 它进了分母却贡献 0 分。'
+    formula: 'sum(score / fullScore) / N × 100（缺 fullScore 时按 100 计）',
+    denominator: 'N = **有分数**的记录数；没填分数的记录（「重修中」、缺考）不进分母',
+    note: '10-03 起缺满分的记录**不再剔除**，按百分制 100 计 —— 导入的成绩表常常'
+      + '只有分数不开满分，剔除会让 AI 少报一大截，成绩页那边一直是按 100 算的。'
+      + '结论里写明"其中 N 条未填满分"以便核对。'
+      + '另注意：没填分数的记录旧写法按 0 分算（`s.score || 0`），会凭空造出不及格；现已排除。'
   },
   scorePassRate: {
     label: '及格率',
     collection: 'scores',
     value: '百分数，整数',
     formula: 'count(score / fullScore >= 0.6) / N × 100',
-    denominator: 'N = 填了 fullScore 的记录数（同 scoreAvgRate）',
+    denominator: 'N = 有分数的记录数，缺 fullScore 的按 100 计（与 scoreAvgRate 同一批记录）',
     note: '及格线 0.6 定义在 utils/scoreStats.js 的 PASS_RATIO，此处不复述数字。'
+      + '与成绩页仍有差别（及格线是否按得分率），余下的部分登记在 DIVERGENCES。'
   },
   scoreExcellentRate: {
     label: '优秀率',
     collection: 'scores',
     value: '百分数，整数',
     formula: 'count(score / fullScore >= 0.85) / N × 100',
-    denominator: 'N = 填了 fullScore 的记录数'
+    denominator: 'N = 有分数的记录数，缺 fullScore 的按 100 计（同 scoreAvgRate）'
   },
   scoreFailed: {
     label: '不及格记录数',
     collection: 'scores',
     value: '条数 / 涉及人数',
     formula: 'count(score / fullScore < 0.6)',
-    denominator: '无（计数）',
+    denominator: '无（计数）；样本与及格率同一批（有分数的记录）',
     note: '涉及人数按 studentName 去重，**不是**记录条数 —— 一个人挂两科只算一人。'
+  },
+  scoreGpa: {
+    label: '平均学分绩点',
+    collection: 'scores',
+    value: '绩点，三位小数（满绩 4.0）',
+    formula: 'Σ(绩点(每科最新已出成绩) × 学分) / Σ学分',
+    denominator: 'Σ学分 = 每科**最新已出成绩**那条的学分（缺学分按 1 计）；样本是科目数，不是记录条数',
+    note: '绩点档次表与「取最新」都在 utils/scoreStats.js，成绩页、档案抽屉、学业预警'
+      + '三处读的是同一份 —— 10-03 之前预警自己写了一遍"平均得分率 × 4"的线性公式，'
+      + '同一个学生会有两个绩点。'
   },
 
   /* ── 心理 ── */
@@ -342,23 +355,30 @@ export function describeCaliber(id) {
  * 改哪一边是业务决策（哪些记录该算分母、及格线是按得分率还是按绝对分），
  * 需要明确拍板后才动。放在这里是为了：① 不让人以为系统里只有一个口径；
  * ② 日后收敛时有个唯一清单可逐条划掉。
+ *
+ * 已划掉的一条：**"没填满分算不算分母"**。10-03 之前 AI 侧把没填满分的记录
+ * 整条剔除、成绩页按 100 计，两边因此差出一截。现在 AI 侧也按 100 计（B3），
+ * 这一半差别没有了，剩下的写在下面。
  */
 export const DIVERGENCES = [
   {
     id: 'scorePassRate',
     name: '及格率',
-    ai: 'answer.js buildScores —— 分母是**填了满分**的记录，及格判定按得分率 ≥ 0.6',
-    page: 'Scores.vue 学业统计 —— 分母是**全部有分数**的记录，及格判定按绝对分 ≥ 60',
-    impact: '两边都能自圆其说，但数字对不上：没填满分的记录会把页面那一侧的及格率往下拽。',
-    status: '待业务决定（本批**不动**）'
+    ai: 'answer.js buildScores —— 分母是**有分数**的记录（缺 fullScore 按 100 计），及格判定按得分率 ≥ 0.6',
+    page: 'Scores.vue 学业统计 —— 分母是**学期内全部**记录（没填分数的按 0 分参与），及格判定按绝对分 ≥ 60',
+    impact: '满分那半已经收敛（见上方说明），剩下的两点差别：'
+      + '① 及格线一边按得分率、一边按绝对分 —— 满分不是 100 的考试（导入数据常见）两边给出的及格率不同；'
+      + '② 没填分数的记录（「重修中」）页面算作不及格、AI 直接不进分母。'
+      + '演示数据满分恒为 100 且没有空分数，所以这两点在演示数据上看不出差别。',
+    status: '待业务决定（B3 收敛后剩下的部分）'
   },
   {
     id: 'scoreExcellentRate',
     name: '优秀率',
-    ai: 'answer.js —— 分母同及格率（填了满分的记录），按得分率 ≥ 0.85',
+    ai: 'answer.js —— 分母同及格率（有分数的记录，缺 fullScore 按 100 计），按得分率 ≥ 0.85',
     page: 'Scores.vue —— 分母同其及格率，按绝对分 ≥ 85',
     impact: '同 scorePassRate。',
-    status: '待业务决定（本批**不动**）'
+    status: '待业务决定（B3 收敛后剩下的部分）'
   }
 ]
 

@@ -7,6 +7,7 @@
 
 import { toDateStr } from './dates'
 import { attStartDate, isAbsent } from './attendanceFields'
+import { computeScoreStats } from './scoreStats'
 
 /**
  * 心理关键词（谈话记录中检测）
@@ -65,7 +66,10 @@ export const DEFAULT_RULES = [
     threshold: 2.0,
     condition: (ctx, settings) => {
       const t = settings?.alertRules?.gpaThreshold ?? 2.0
-      return ctx.gpa > 0 && ctx.gpa < t
+      // 「有没有成绩」用 null 判，不用 `> 0`：绩点表现在是学校的 11 档表，
+      // 60~63 分一档的绩点**就是 0**，`> 0` 会把"绩点确实是 0"这种最该预警的
+      // 学生当成"没有成绩"放过去。
+      return ctx.gpa != null && ctx.gpa < t
     },
     message: (ctx) => `${ctx.name} 绩点 ${ctx.gpa}，低于警戒线`,
     suggestion: '建议安排学业帮扶，关注学习状态'
@@ -373,29 +377,19 @@ export function buildContext(store) {
     )
 
     // 成绩
+    //
+    // 口径**只有一处**：utils/scoreStats.js 的 computeScoreStats。这里原来自己
+    // 写了一遍，而且和成绩页用的是两个不同的公式：
+    //   · 这里 —— `(平均得分率) × 4` 线性折算（85 分 = 3.4 绩点），且把
+    //     首考 / 补考 / 重修**每一条**都算进平均，补考那次低分继续往下拽；
+    //   · 成绩页与档案页 —— 学校的 11 档绩点表，按学分加权，每科只取最新一次。
+    // 于是同一个学生的「绩点」，在学生列表的预警文案里和档案抽屉里是两个数。
+    // 现在都读 computeScoreStats，连"补考及格了还算不算挂科"也只有一套答案。
     const studentScores = store.scores.filter(s => s.studentId === sid || s.studentName === name)
-    let failingCount = 0
-    let failingSubjects = ''
-    let gpa = 0
-    if (studentScores.length) {
-      const subjects = []
-      let totalScore = 0
-      let count = 0
-      for (const s of studentScores) {
-        const score = parseFloat(s.score)
-        const full = parseFloat(s.fullScore || s.full_score || 100)
-        if (!isNaN(score) && !isNaN(full) && full > 0) {
-          totalScore += score / full
-          count++
-          if (score / full < 0.6) {
-            failingCount++
-            subjects.push(s.subject || s.course || '未知')
-          }
-        }
-      }
-      failingSubjects = subjects.join('、')
-      gpa = count > 0 ? Math.round((totalScore / count) * 4 * 100) / 100 : 0
-    }
+    const scoreStats = computeScoreStats(studentScores)
+    const gpa = scoreStats.gpa      // 没有任何可用成绩时是 null，而不是 0
+    const failingCount = scoreStats.failingCount
+    const failingSubjects = scoreStats.failingSubjects
 
     // 最近活动记录
     //
