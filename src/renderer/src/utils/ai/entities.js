@@ -63,7 +63,7 @@ export const DOMAINS = {
   },
   scores: {
     label: '成绩管理', route: '/scores', collection: 'scores', askable: true,
-    words: ['成绩', '分数', '得分率', '平均分', '及格', '优秀', '不及格', '挂科', '补考', '绩点', '单科']
+    words: ['成绩', '分数', '得分率', '平均分', '及格', '优秀', '不及格', '挂科', '补考', '绩点', '单科', '考试']
   },
   psych: {
     label: '心理摸排', route: '/psych', collection: 'psych', askable: true,
@@ -83,7 +83,9 @@ export const DOMAINS = {
   },
   tasks: {
     label: '工作任务', route: '/tasks', collection: 'tasks', askable: true,
-    words: ['待办', '任务', '逾期', '事项']
+    // 「没做完 / 没完成」是口语里最常说的那一种（「有什么没做完的事」），
+    // 与「待办 / 逾期」是同一个域的不同说法
+    words: ['待办', '任务', '逾期', '事项', '没做完', '没完成']
   },
   warnhelp: {
     label: '学业预警', route: '/warnhelp', collection: 'warnhelp', askable: true,
@@ -91,12 +93,15 @@ export const DOMAINS = {
   },
   focus: {
     label: '重点学生', route: '/focus', collection: 'focus', askable: true,
-    words: ['重点', '关注', '一级', 'L1', '重点关注']
+    // 「盯」是单字词，也是这张表里唯一的单字词 —— 收它是因为辅导员确实这么说
+    // （「哪些学生要盯一下」），而它只出现在"盯一下 / 盯着 / 盯防"里，
+    // 没有别的域会用到。**加单字词要按这个标准想一遍**，别顺手收一堆。
+    words: ['重点', '关注', '一级', 'L1', '重点关注', '盯']
   },
   alerts: {
     // 规则告警没有独立页面，入口在首页；结果由 scanAlerts 现算
     label: '规则告警', route: '/', collection: 'alerts', askable: true, derived: true,
-    words: ['告警', '提醒', '风险', '规则']
+    words: ['告警', '提醒', '风险', '规则', '异常']
   },
   summary: {
     label: '本月总结', route: null, collection: null, askable: true, broad: true,
@@ -104,7 +109,8 @@ export const DOMAINS = {
   },
   overview: {
     label: '班级概况', route: null, collection: 'students', askable: true, broad: true,
-    words: ['人数', '班级', '学生']
+    // 「班里」与「班级」同义（「最近班里怎么样」）—— 宽泛词，只在没有更具体的域时才生效
+    words: ['人数', '班级', '学生', '班里']
   },
 
   /* ── 已接入意图表：只报条数与涉及人数（口径未登记，见 answer.js makeCountBuilder）── */

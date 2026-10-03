@@ -302,12 +302,17 @@ describe('buildQueryPrompt：允许的范围与 schema 同源', () => {
   const prompt = buildQueryPrompt('宿舍里住了几个人')
 
   it('提示词里列出的是 schema 里真实存在的集合同名键', () => {
-    for (const key of ['scores', 'dorm', 'tasks']) {
-      expect(prompt).toContain(key)
-    }
-    // 未登记/派生的不该出现
-    expect(prompt).not.toContain('alerts')
-    expect(prompt).not.toContain('timetable')
+    // 要按**集合行的格式**比对，不能只 toContain('scores') —— 那样
+    // `dorm` 会因为它是 students 的一个字段名而"看起来存在"（它其实不是集合）。
+    // 这里就踩过：断言 `toContain('dorm')` 一直是绿的，而真实原因是 `students: …
+    // … dorm:input`，与"能不能查宿舍"毫无关系。
+    expect(prompt).toContain('\n- scores:')
+    expect(prompt).toContain('\n- tasks:')
+    expect(prompt).toContain('\n- zongce:')
+    // 未登记字段 / 派生集合不该出现
+    expect(prompt).not.toContain('\n- alerts:')
+    expect(prompt).not.toContain('\n- timetable:')
+    expect(prompt).not.toContain('\n- dorm:') // 房间不是学生，没进 STUDENT_COLLECTIONS
   })
 
   it('敏感字段不进提示词（模型根本看不到它）', () => {

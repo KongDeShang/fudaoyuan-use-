@@ -7,8 +7,10 @@
  *
  * ── 输出契约（两层之间的接口，改之前先看这里）──────────────────
  *   {
- *     id,          // 意图标识，如 'scores'
- *     title,       // 人类可读标题
+ *     id,          // 主意图标识，如 'scores'（合并作答时是第一个命中的那个）
+ *     ids,         // **所有**命中的意图标识（顺序即展示顺序）—— 单意图时为 [id]。
+ *                  //   评测集据此断言"这一句到底答了哪几个域"，比标题字符串稳。
+ *     title,       // 人类可读标题（合并作答时是各意图标题用「 · 」连起来）
  *     text,        // 展示文本，逐行（'\n' 分隔），可能含项目符号
  *     plain,       // 纯文本单段（'；' 分隔）——**第二层数字白名单的唯一来源**
  *     numbers,     // extractNumbers(plain)，供调用方直接断言
@@ -86,6 +88,9 @@ export function assembleAnswer(id, title, draft) {
   const containsNames = !!draft.containsNames
   return {
     id,
+    // 命中的全部意图。合并作答时 `id` 只是第一个，光看它分不清"这一句答了几件事"——
+    // 评测集和"答了哪几个域"的展示都要这个。缺省时退回 [id]，保持单意图的老样子。
+    ids: Array.isArray(draft.ids) && draft.ids.length ? draft.ids : [id],
     title,
     text: lines.join('\n'),
     plain,
@@ -556,7 +561,10 @@ export function answerQuestion(question, store, options = {}) {
   const title = parts.length === 1
     ? primary.title
     : parts.map(p => p.intent.title).join(' · ')
-  return assembleAnswer(primary.id, title, mergeDrafts(parts))
+  return assembleAnswer(primary.id, title, {
+    ...mergeDrafts(parts),
+    ids: parts.map(p => p.intent.id)
+  })
 }
 
 /** 供界面展示"我能答什么"用（帮助意图的静态文本） */

@@ -1,0 +1,138 @@
+/**
+ * AI 助手的**共享假 store**。
+ *
+ * 从 tests/answer.test.js 原样搬出来 —— 评测集（tests/eval.test.js）要拿
+ * **同一份**数据跑，才能把"某条用例过了"和"评测集命中率是多少"放在一起看。
+ * 各写各的假数据会让两个数字互相说不通：评测集挂了，你分不清是代码退步还是
+ * 假数据不一样。
+ *
+ * 搬动时一行未改，包括那些看似啰嗦的注释 —— 它们记的是"为什么假数据长这样"。
+ */
+
+import { toDateStr } from '../../src/renderer/src/utils/dates.js'
+
+/** 相对今天的日期字符串，让用例不随运行日期漂移 */
+function dayOffset(n) {
+  const d = new Date(toDateStr())
+  d.setDate(d.getDate() + n)
+  return toDateStr(d)
+}
+
+const MONTH = toDateStr().slice(0, 7)
+
+/**
+ * 一份"什么都有"的假 store。
+ * 注意 focus / warnhelp / discipline / safety 只写 studentName —— 这是全项目既有约定
+ * （useCrud 写出来的记录没有 studentId），buildContext 与各视图都按姓名匹配。
+ * 假数据必须照抄这个形状，否则测出来的东西和线上不是一回事。
+ */
+function makeStore(overrides = {}) {
+  const students = [
+    { id: 's1', name: '张伟', studentNo: '2021001', class: '计算机1班', grade: '2021', eduYears: '4' },
+    { id: 's2', name: '丁一', studentNo: '2021002', class: '计算机1班', grade: '2021', eduYears: '4' },
+    { id: 's3', name: '李四', studentNo: '2021003', class: '计算机2班', grade: '2023', eduYears: '4' },
+    { id: 's4', name: '王芳', studentNo: '2021004', class: '计算机2班', grade: '2023', eduYears: '4' }
+  ]
+
+  return {
+    students,
+    scores: [
+      { id: 'sc1', studentId: 's1', studentName: '张伟', subject: '高等数学（一）', score: 78.5, fullScore: 100 },
+      { id: 'sc2', studentId: 's2', studentName: '丁一', subject: '大学英语（二）', score: 52, fullScore: 100 },
+      { id: 'sc3', studentId: 's3', studentName: '李四', subject: '数据结构', score: 91, fullScore: 100 },
+      { id: 'sc4', studentId: 's4', studentName: '王芳', subject: '数据结构', score: 66, fullScore: 100 }
+    ],
+    // 本月内的谈话刻意用 `${MONTH}-NN` 而不是 dayOffset(-n)：
+    // 后者在月初会落到上个月，让"本月完成 N 人次"随运行日期飘。下同。
+    talks: [
+      { id: 't1', studentId: 's1', studentName: '张伟', date: `${MONTH}-05`, followUp: true, followUpDone: false, followUpDate: dayOffset(2) },
+      { id: 't2', studentId: 's2', studentName: '丁一', date: `${MONTH}-08`, followUp: true, followUpDone: false, followUpDate: dayOffset(-2) },
+      // 40 天前必然落在上个月，可以安全用 offset
+      { id: 't3', studentId: 's3', studentName: '李四', date: dayOffset(-40), followUp: false }
+    ],
+    tasks: [
+      { id: 'k1', title: '完成学籍核对', status: 'todo', priority: 'P0', dueDate: dayOffset(-4) },
+      { id: 'k2', title: '组织班会', status: 'doing', priority: 'P1', dueDate: dayOffset(5) },
+      { id: 'k3', title: '上交总结', status: 'done', priority: 'P1', dueDate: dayOffset(-20) }
+    ],
+    warnhelp: [
+      { id: 'w1', studentName: '丁一', warnType: '成绩预警', status: '预警中', date: dayOffset(-6) },
+      { id: 'w2', studentName: '李四', warnType: '学分预警', status: '已帮扶', date: dayOffset(-20) }
+    ],
+    focus: [
+      { id: 'f1', studentName: '张伟', level: 'L1', category: '心理' },
+      { id: 'f2', studentName: '丁一', level: 'L2', category: '学业' },
+      { id: 'f3', studentName: '李四', level: 'L3', category: '经济' }
+    ],
+    psych: [
+      // 示例数据的 schema
+      { id: 'p1', studentName: '张伟', level: '危机', scale: 'SCL-90', score: 280, relieved: false, date: dayOffset(-30) },
+      // 「心理摸排」表单的 schema
+      { id: 'p2', studentName: '王芳', riskLevel: '高危', scale: 'SDS', score: 62, date: dayOffset(-2) }
+    ],
+    attendance: [
+      { id: 'a1', studentId: 's1', studentName: '张伟', date: `${MONTH}-03`, status: '出勤' },
+      { id: 'a2', studentId: 's2', studentName: '丁一', date: `${MONTH}-03`, status: '缺勤' },
+      { id: 'a3', studentId: 's2', studentName: '丁一', date: `${MONTH}-02`, status: '缺勤' },
+      { id: 'a4', studentId: 's2', studentName: '丁一', date: `${MONTH}-01`, status: '缺勤' }
+    ],
+    graduate: [
+      { id: 'g1', studentName: '张伟', status: '已签约', signDate: dayOffset(-10) },
+      { id: 'g2', studentName: '丁一', status: '待就业' }
+    ],
+    // ── 只报条数/人数的域（口径未登记）──
+    stay: [
+      { id: 'st1', studentName: '李四', address: '校外某小区' },
+      { id: 'st2', studentName: '王芳', address: '亲戚家' }
+    ],
+    dorm: [
+      { id: 'd1', studentName: '张伟', room: '301', score: 95 },
+      { id: 'd2', studentName: '丁一', room: '302', score: 88 }
+    ],
+    leave: [
+      { id: 'lv1', studentName: '张伟', type: '事假', status: '已批准' }
+    ],
+    pcontact: [
+      { id: 'pc1', studentName: '丁一', way: '电话', date: dayOffset(-3) }
+    ],
+    discipline: [
+      { id: 'di1', studentName: '李四', level: '警告', reason: '旷课' }
+    ],
+    honor: [
+      { id: 'ho1', studentName: '王芳', title: '三好学生' }
+    ],
+    finance: [
+      { id: 'fi1', studentName: '李四', level: '一般困难' }
+    ],
+    party: [
+      { id: 'pa1', studentName: '张伟', stage: '入党积极分子' }
+    ],
+    org: [
+      { id: 'or1', studentName: '丁一', role: '团支书' }
+    ],
+    safety: [
+      { id: 'sa1', studentName: '王芳', level: '一般', event: '宿舍用电' }
+    ],
+    comp: [
+      { id: 'cp1', studentName: '张伟', name: '数学建模', award: '省级三等奖' }
+    ],
+    meeting: [
+      { id: 'me1', title: '开学第一课', date: dayOffset(-5) }
+    ],
+    alumni: [
+      { id: 'al1', studentName: '往届甲', year: '2020' }
+    ],
+    settings: {},
+    ...overrides
+  }
+}
+
+/** 一份全空的 store，用来验证"没数据"路径 */
+function emptyStore() {
+  return {
+    students: [], scores: [], talks: [], tasks: [], warnhelp: [], focus: [],
+    psych: [], attendance: [], graduate: [], discipline: [], safety: [], settings: {}
+  }
+}
+
+export { dayOffset, MONTH, makeStore, emptyStore }
