@@ -43,6 +43,19 @@ import { today } from './dates'
 export const TASK_DONE = 'done'
 
 /**
+ * 状态值 → 中文名。
+ *
+ * 记录里存的是 `todo / doing / done`，**页面上一律显示中文**（Tasks.vue:481 的
+ * 表单选项就是这三条）。少了这张表，AI 按状态分组时会直接报出 `doing：1 项`
+ * —— 用户在任何界面上都没见过这个词，会以为系统里多了一种状态。
+ *
+ * 放在这里而不是 answerShape.js：这是**栏目的枚举**，和逾期判定同属"任务这个
+ * 栏目长什么样"的一件事，改一处就该改一处。⚠️ 将来新增状态时 Tasks.vue 的选项表
+ * 与本表要一起加（两张表目前没有强制绑定，已记在问题清单的「栏目页字段枚举统一」）。
+ */
+export const TASK_STATUS_LABELS = { todo: '待办', doing: '进行中', done: '已完成' }
+
+/**
  * 这条任务逾期了吗（未完成 + 截止日已过）。
  *
  * ⚠️ 收的是**整个 task 对象**。`utils/dates.js` 里另有一个 `isOverdue(date)`，

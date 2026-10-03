@@ -1,0 +1,660 @@
+/**
+ * 输出形态的**能力表 + 渲染**：把同一批记录答成排名 / 分组 / 趋势 / 对比。
+ *
+ * ── 这一层解决什么 ──────────────────────────────────────────────
+ * 3a 之后，问「24安全1班的成绩」不再答全年级了。但**同一批数字，用户要的视角
+ * 还不一样**：他问「成绩最好的前 5 名」，收到的却还是"平均得分率 76.9%、及格率
+ * 93%"——数字全对，**一个名字都没有**；问「各科成绩怎么样」，收到的还是整体分布。
+ * 这不是算错了，是**答了另一件事**，而且看不出来（数字都在、口径也写着）。
+ *
+ * ── 一个统一的心智模型 ──────────────────────────────────────────
+ * 四种形态其实是**同一件事的四种切法**：先按某种方式把记录切成若干"堆"，
+ * 再对每堆套同一个度量。
+ *
+ *   排名  = 按人（或按组）切堆，按度量排序，取前 N
+ *   分组  = 按某个字段切堆，逐堆报条数与度量
+ *   趋势  = 按时间切堆（桶由 query.trend 生成，**空桶保留**）
+ *   对比  = 切成两堆（两个班 / 男女），报两边度量与差值
+ *
+ * 所以这张能力表只需要声明三件事：**能不能按人切**（nameField）、**有哪些切法**
+ * （groupKeys）、**有哪些度量**（metrics）。渲染器是通用的四段，域只管声明。
+ *
+ * ── 三条硬约定 ──────────────────────────────────────────────────
+ * 1. **没说的不许猜**。只有 `opts.shape` 存在（由 queryShape.parseShape 从问句里
+ *    抽出来）才走这里；没抽到时**一个字节都不改**，照旧答概览。
+ *    页面上多一行没有来源的"按某某分组"，比少一行更让人不信任。
+ * 2. **不支持就明说**。域吃不下这个形态时保留概览，并在末尾点名是哪个栏目
+ *    （同 3a 的 `filterNotesFor`）——静默降级会让用户以为这就是他要的视角。
+ * 3. **度量只许复用已收敛的口径**。加权平均分来自 `computeScoreStats`、
+ *    得分率来自 `aggregateRates`、出勤率来自 `alertRules.buildContext`、
+ *    落实率来自 `employmentStats` —— 都是页面在用的那一个函数。
+ *    这里**不定义任何新口径**，只是把它们换个视角摆出来。
+ */
+
+import { groupBy, topN, trend, compare } from './query'
+import { computeScoreStats, aggregateRates, isPassing } from '../scoreStats'
+import { employmentStats } from '../graduateStats'
+import { TASK_STATUS_LABELS } from '../taskStats'
+import { SHAPE_LABELS } from './queryShape'
+
+const round1 = (v) => Math.round(v * 10) / 10
+
+/* ────────────────────────────── 度量 ────────────────────────────── */
+
+/**
+ * 一个度量 = 一个标签 + 一个单位 + 一个"给一堆记录算出个数"的函数。
+ *
+ * `of(rows)` 必须遵守 query.js 的同一条约定：**算不出来返回 null，绝不返回
+ * NaN / Infinity**。返回 null 的堆会被排名排除、在分组里写作"算不出" ——
+ * 那是实话；返回 0 会被读成"真的是零"。
+ *
+ * `noneAtZero` 标记"0 表示没有、不是量值"的度量（不及格记录数、连续缺勤次数）。
+ * 「谁挂科最多」的榜上列出几名"0 门"的学生，读起来像在说他们也在挂科，
+ * 所以降序取前 N 时把它们排除，并在末尾写明排除了多少。
+ * **升序时不排除** —— 「谁挂科最少」要的正是这批人。
+ * `noneLabel` 是"没有这个度量"时补在"没有"后面的名词 —— 直接用 `label` 会写出
+ * 「没有不及格记录数」这种把量名当物名的句子。
+ *
+ * `isCount` 标记"这个度量就是条数本身"，分组渲染时不必再说两遍（"3 条，记录条数 3"）。
+ */
+const METRIC_LIBRARY = {
+  // 加权平均分：**两步**，与 Scores.vue 的 academicAvg / academicClassCards 同源。
+  //   ① 每个学生先各算各的 —— computeScoreStats 按"每科最新一次已出成绩"、
+  //      按学分加权（不是把分数相加除以门数）；
+  //   ② 再对这些"人均分"取简单平均（**不再按学分加权**，与页面逐字一致）。
+  //
+  // ⚠️ 绝不能把一整组记录直接丢进 computeScoreStats：那个函数是**给一个学生**
+  // 用的，它只按科目分组取最新，跨学生的同一科目会被并成一条 ——
+  // 一班两人都考高等数学，只会留下日期靠后的那一份。这样算出来的"班级平均分"
+  // 其实是某个学生的成绩（本批的契约用例第一版就踩了这个坑）。
+  // 落单的记录（没有学生名）会自成一堆，页面那边是直接忽略 —— 两边都不完美，
+  // 但现实里 useCrud 写出来的成绩一定有 studentName，这条不会生效。
+  avg: {
+    label: '加权平均分',
+    unit: '分',
+    of: (rows) => {
+      const avgs = groupBy(rows, r => r.studentName || r.name || null)
+        .map(g => computeScoreStats(g.items).avg)
+        .filter(v => v !== null)
+      return avgs.length ? round1(avgs.reduce((a, b) => a + b, 0) / avgs.length) : null
+    }
+  },
+  // 平均得分率：与成绩页、3a 的成绩概览同源（aggregateRates，只算有分数的记录）
+  scoreRate: {
+    label: '平均得分率',
+    unit: '%',
+    of: (rows) => {
+      const v = aggregateRates(rows).avgRate
+      return v === null ? null : round1(v)
+    }
+  },
+  // 不及格记录数：与 Scores.vue 的 academicFailCount 逐字相同的判据
+  // （isPassing(r) === false，按得分率 < 60%）。**数的是记录条数，不是科目数** ——
+  // 同一科目首考+补考都没过会数成 2。页面上的标签写的是「不及格科目」，
+  // 数法也是这个数法，两边数值一致，只是叫法需要统一（已记入问题清单）。
+  failCount: {
+    label: '不及格记录数',
+    noneLabel: '不及格记录',
+    unit: '门',
+    noneAtZero: true,
+    of: (rows) => rows.filter(r => isPassing(r) === false).length
+  },
+  // 本月出勤率：记录来自 buildContext 的 ctx（见 buildAttendance），
+  // 没本月记录的 ctx 是 -1 —— **不参与平均**，否则"没有记录"会被算成 0%。
+  attRate: {
+    label: '本月出勤率',
+    unit: '%',
+    of: (rows) => {
+      const vals = rows.map(c => c.monthAttendanceRate).filter(v => Number.isFinite(v) && v >= 0)
+      return vals.length ? round1(vals.reduce((a, b) => a + b, 0) / vals.length) : null
+    }
+  },
+  // 连续缺勤次数：同样来自 buildContext，不自己数考勤记录。
+  // 口径沿用 buildContext 那一处（按日期倒序数到第一条非缺勤为止，数的仍是**记录条数**；
+  // 「一条请假记录跨多天」的问题另记在问题清单，这里只搬运不改口径）。
+  absent: {
+    label: '连续缺勤次数',
+    noneLabel: '连续缺勤记录',
+    unit: '次',
+    noneAtZero: true,
+    of: (rows) => {
+      const vals = rows.map(c => c.consecutiveAbsent).filter(v => Number.isFinite(v))
+      return vals.length ? round1(vals.reduce((a, b) => a + b, 0) / vals.length) : null
+    }
+  },
+  // 落实率：与就业页顶部那个数、3a 的「落实情况」同一个函数
+  gradRate: {
+    label: '落实率',
+    unit: '%',
+    of: (rows) => (rows.length ? employmentStats(rows).rate : null)
+  }
+}
+
+/** 条数类度量（各域只是标签/单位不同） */
+const countMetric = (label, unit) => ({ label, unit, isCount: true, of: (rows) => rows.length })
+
+/* ────────────────────────── 分组键（切堆的方式） ────────────────────────── */
+
+/**
+ * 分组键。`class` / `gender` 在记录上通常不存在，要经 `nameField` 去学生档案里查
+ * （与 3a 的 rowMatches 同一条路：记录自带班级字段的优先用记录自己的）。
+ */
+const GROUP_KEYS = {
+  class: { label: '班级' },
+  gender: { label: '性别' },
+  subject: { label: '科目' },
+  status: { label: '状态' },
+  priority: { label: '优先级' },
+  level: { label: '关注级别' },
+  type: { label: '类型' },
+  // 这两个目前**没有任何域**按它们分组（SHAPE_SPECS 里没有），登记在这儿只为
+  // 一件事：用户问「成绩按楼栋分组」时，拒绝的话里能写出「楼栋」而不是
+  // 「building」。queryShape 认得这两个维度，认出来之后必须有人会说中文。
+  building: { label: '楼栋' },
+  room: { label: '宿舍' }
+}
+
+/** 一堆记录的班级（记录自带 classField 的优先，否则查学生档案） */
+function classOf(row, spec, lookup) {
+  if (spec.classField && row[spec.classField]) return String(row[spec.classField])
+  const name = spec.nameField ? row[spec.nameField] : null
+  const stu = name ? lookup(name) : null
+  return (stu && stu.class) || null
+}
+
+/** 一堆记录的性别（记录上普遍没有这个字段，一律查学生档案） */
+function genderOf(row, spec, lookup) {
+  const name = spec.nameField ? row[spec.nameField] : null
+  const stu = name ? lookup(name) : null
+  return (stu && stu.gender) || null
+}
+
+/** 某个分组键的取值函数；返回 null 的会归入「（未填）」（与 query.groupBy 一致） */
+function accessorOf(key, spec, lookup) {
+  switch (key) {
+    case 'class': return (row) => classOf(row, spec, lookup)
+    case 'gender': return (row) => genderOf(row, spec, lookup)
+    case 'subject': return (row) => row.subject || row.course || null
+    case 'status': return (row) => row.status || null
+    case 'priority': return (row) => row.priority || null
+    case 'level': return (row) => row.level || null
+    case 'type': return (row) => row.type || null
+    default: return () => null
+  }
+}
+
+/* ────────────────────────── 能力表 ────────────────────────── */
+
+/**
+ * **每个域支持哪些输出形态、按什么切、用哪些度量。**
+ *
+ * 只有登记在这里的域才答得出排名/分组/趋势/对比；没登记的（往届毕业生、本月总结、
+ * 班级概况、规则告警）保持概览，并在末尾明说"不支持" —— 尤其是 alerts：
+ * 告警是规则引擎现算的，按班级排名要改规则层的取数，不在这一批。
+ *
+ * 为什么逐域显式写下来而不从 FILTER_SPECS 推：维度名相近但**记录的形状不同**
+ * （考勤的行是 buildContext 的 ctx、班会的行自带 class 字段、任务根本不挂学生），
+ * 推出来的规则迟早会在某个域上悄悄错位。写清楚多花十行，猜错一次要查半天。
+ */
+export const SHAPE_SPECS = {
+  // ── 成绩：四种形态齐全，度量也最全（平均分 / 得分率 / 不及格数）──
+  scores: {
+    shapes: ['rank', 'group', 'trend', 'compare'],
+    nameField: 'studentName', studentRank: true, dateField: 'date', rowUnit: '条',
+    groupKeys: ['subject', 'class', 'gender'], defaultGroupKey: 'subject',
+    metrics: {
+      avg: METRIC_LIBRARY.avg,
+      rate: METRIC_LIBRARY.scoreRate,
+      failCount: METRIC_LIBRARY.failCount,
+      count: countMetric('成绩条数', '条')
+    },
+    defaultMetric: 'avg'
+  },
+  talks: {
+    shapes: ['rank', 'group', 'trend', 'compare'],
+    nameField: 'studentName', studentRank: true, dateField: 'date', rowUnit: '条',
+    groupKeys: ['class', 'gender'], defaultGroupKey: 'class',
+    metrics: { count: countMetric('谈话次数', '次') },
+    defaultMetric: 'count'
+  },
+  // 考勤的行是 buildContext 的 ctx（每个学生一条），不是考勤记录本身 ——
+  // 所以 nameField 是 'name'，也没有"记录条数"这个度量（那会变成"人次数"，
+  // 而 buildContext 算的是本月出勤率，两回事）。没有日期字段 → 不做趋势。
+  attendance: {
+    shapes: ['rank', 'group', 'compare'],
+    nameField: 'name', studentRank: true, rowUnit: '人',
+    groupKeys: ['class', 'gender'], defaultGroupKey: 'class',
+    metrics: { rate: METRIC_LIBRARY.attRate, absent: METRIC_LIBRARY.absent },
+    defaultMetric: 'rate'
+  },
+  tasks: {
+    shapes: ['group', 'trend'],
+    dateField: 'dueDate', rowUnit: '项',
+    groupKeys: ['status', 'priority'], defaultGroupKey: 'status',
+    // 状态存的是 todo/doing/done，直接分组会报出英文枚举 —— 界面上从没出现过
+    // 这些词（见 taskStats.TASK_STATUS_LABELS）
+    groupLabels: { status: TASK_STATUS_LABELS },
+    metrics: { count: countMetric('任务数', '项') },
+    defaultMetric: 'count'
+  },
+  // 就业：按人排不了名（每人只有"落实/未落实"两态），得按班级排落实率才有意义
+  graduate: {
+    shapes: ['rank', 'group', 'compare'],
+    nameField: 'studentName', studentRank: false, rowUnit: '人',
+    groupKeys: ['class', 'status'], defaultGroupKey: 'class',
+    metrics: { rate: METRIC_LIBRARY.gradRate, count: countMetric('登记人数', '人') },
+    defaultMetric: 'rate'
+  },
+  // 心理**不做按等级分组**：记录里 level 与 riskLevel 两套 schema 并存
+  // （示例数据写 level:'危机'、表单写 riskLevel:'高危'），分组会分成两个半拉子
+  // 的组。schema 分裂是已登记的未修项，在它收敛之前不在这里制造第二处混乱。
+  psych: {
+    shapes: ['group'],
+    nameField: 'studentName', rowUnit: '条',
+    groupKeys: ['class'], defaultGroupKey: 'class',
+    metrics: { count: countMetric('记录条数', '条') },
+    defaultMetric: 'count'
+  },
+  focus: {
+    shapes: ['group'],
+    nameField: 'studentName', rowUnit: '条',
+    groupKeys: ['level', 'class'], defaultGroupKey: 'level',
+    metrics: { count: countMetric('记录条数', '条') },
+    defaultMetric: 'count'
+  },
+  warnhelp: {
+    shapes: ['group'],
+    nameField: 'studentName', rowUnit: '条',
+    groupKeys: ['status', 'class'], defaultGroupKey: 'status',
+    metrics: { count: countMetric('记录条数', '条') },
+    defaultMetric: 'count'
+  }
+}
+
+/**
+ * 只报条数的那些域（口径未登记）。它们的行形状一致（记录带 studentName + 日期），
+ * 所以能给的形态也一致 —— 但日期字段名各域不同，仍逐域写明（与 FILTER_SPECS 同）。
+ */
+const COUNT_DOMAINS = {
+  stay: { dateField: 'startDate', groupKeys: ['class', 'gender'] },
+  leave: { dateField: 'leaveDate', groupKeys: ['class', 'gender'] },
+  pcontact: { dateField: 'date', groupKeys: ['class', 'gender'] },
+  discipline: { dateField: 'date', groupKeys: ['class', 'gender'] },
+  honor: { dateField: 'date', groupKeys: ['class', 'gender'] },
+  finance: { dateField: 'date', groupKeys: ['class', 'gender'] },
+  party: { dateField: 'date', groupKeys: ['class', 'gender'] },
+  org: { dateField: 'startDate', groupKeys: ['class', 'gender'] },
+  safety: { dateField: 'date', groupKeys: ['class', 'gender'] },
+  comp: { dateField: 'date', groupKeys: ['class', 'gender'] }
+}
+for (const [key, def] of Object.entries(COUNT_DOMAINS)) {
+  SHAPE_SPECS[key] = {
+    shapes: ['rank', 'group', 'trend', 'compare'],
+    nameField: 'studentName', studentRank: true, dateField: def.dateField, rowUnit: '条',
+    groupKeys: def.groupKeys, defaultGroupKey: 'class',
+    metrics: { count: countMetric('记录条数', '条') },
+    defaultMetric: 'count'
+  }
+}
+// 宿舍记录按房间组织（FILTER_SPECS.dorm 连班级都不支持）→ 只做趋势
+SHAPE_SPECS.dorm = {
+  shapes: ['trend'],
+  dateField: 'date', rowUnit: '条',
+  groupKeys: [], defaultGroupKey: null,
+  metrics: { count: countMetric('记录条数', '条') },
+  defaultMetric: 'count'
+}
+// 班会记录自带 class 字段（属于哪个班），且不挂学生 → 只能按班级分组 / 按日期看趋势
+SHAPE_SPECS.meeting = {
+  shapes: ['group', 'trend'],
+  classField: 'class', dateField: 'date', rowUnit: '次',
+  groupKeys: ['class'], defaultGroupKey: 'class',
+  metrics: { count: countMetric('班会次数', '次') },
+  defaultMetric: 'count'
+}
+
+/* ────────────────────────── 能力判定（不看数据） ────────────────────────── */
+
+/**
+ * 这个域能不能答出这个形态。**只看能力表，不看记录** —— 所以回显与警告
+ * （`shapeNoteLines`）和真正渲染（`renderShape`）读的是同一个结论，
+ * 不会出现"数字按排名答了、末尾却说排名做不了"。
+ *
+ * @returns {{ok:true} | {ok:false, why:string}} why 是写给用户看的一句话
+ */
+export function shapeSupportOf(domainKey, shape) {
+  const spec = SHAPE_SPECS[domainKey]
+  if (!shape || !shape.mode) return { ok: false, why: '没听出要看的是哪种视角' }
+  if (!spec) return { ok: false, why: `这类数据暂时还不支持${SHAPE_LABELS[shape.mode]}` }
+  if (!spec.shapes.includes(shape.mode)) {
+    return { ok: false, why: `不支持${SHAPE_LABELS[shape.mode]}，只能答概览` }
+  }
+  if (shape.mode === 'rank') {
+    if (shape.byGroup) {
+      if (!(spec.groupKeys || []).includes(shape.byGroup)) {
+        return { ok: false, why: `不支持按「${(GROUP_KEYS[shape.byGroup] || {}).label || shape.byGroup}」排名` }
+      }
+    } else if (spec.studentRank !== true) {
+      // 例：就业登记，每人只有"落实/未落实"，按人排名毫无意义
+      return { ok: false, why: '这类数据按人排不了名，得按班级分组才排得出' }
+    }
+  }
+  if (shape.mode === 'group' && !(spec.groupKeys || []).length) {
+    return { ok: false, why: '这类数据没有可用的分组维度' }
+  }
+  if (shape.mode === 'trend' && !spec.dateField) {
+    return { ok: false, why: '这类数据没有日期字段，画不出趋势' }
+  }
+  if (shape.mode === 'compare') {
+    if (!shape.sides || shape.sides.length < 2) {
+      return {
+        ok: false,
+        why: shape.rangeCompare
+          ? '这版还不能对比两个时间段（环比 / 同比），只支持两个班级或男女之间的对比'
+          : '没听出要对比哪两方，请把两方都写出来（比如「24安全1班和24材料1班」或「男生和女生」）'
+      }
+    }
+  }
+  return { ok: true }
+}
+
+/* ────────────────────────────── 渲染 ────────────────────────────── */
+
+/** 度量值的写法：`78.5%` / `88.5 分` / `3 门`；算不出来时说"算不出"，不写 0 */
+function fmt(v, unit) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return '算不出'
+  return unit === '%' ? `${round1(v)}%` : `${round1(v)} ${unit}`
+}
+
+/** 差值单位：百分数之间的差说"个百分点"（说成"高了 7.3%"会被理解成增长了 7.3%） */
+function fmtDelta(abs, unit) {
+  return unit === '%' ? `${round1(abs)} 个百分点` : `${round1(abs)} ${unit}`
+}
+
+/** 问句点名的度量若这个域有，就用它；否则用该域的默认度量 */
+function pickMetric(spec, shape) {
+  const key = shape && shape.metric
+  if (key && spec.metrics[key]) return { key, ...spec.metrics[key] }
+  return { key: spec.defaultMetric, ...spec.metrics[spec.defaultMetric] }
+}
+
+/** 切堆：用 query.groupBy（键为空归「（未填）」，与别处一致），再转成 {label, rows} */
+function bucketize(rows, keyOf) {
+  return groupBy(rows, keyOf).map(g => ({ label: g.key, rows: g.items }))
+}
+
+/** 切堆后的稳定排序：条数降序，同条数保持 groupBy 的键顺序（不依赖中文排序规则） */
+function byCountDesc(a, b) {
+  return b.rows.length - a.rows.length
+}
+
+/** 排名 ── 按人（或按组）切堆，按度量排序取前 N */
+function renderRank(spec, rows, shape, ctx) {
+  const metric = pickMetric(spec, shape)
+  let sets
+  let scope
+  if (shape.byGroup) {
+    const key = shape.byGroup
+    sets = bucketize(rows, accessorOf(key, spec, ctx.lookup))
+    scope = GROUP_KEYS[key].label
+  } else {
+    if (!spec.nameField) return { ok: false, why: '这类数据按人排不了名' }
+    sets = bucketize(rows, (row) => row[spec.nameField])
+    scope = '学生'
+  }
+
+  const scored = sets.map(s => ({ label: s.label, value: metric.of(s.rows) }))
+  // 算不出的（该堆没有可用数据）一律不列 —— 排进去只能写"算不出"，占着名次反而误导。
+  // 0 表示"没有"的度量在**降序**榜上同理要排掉（见 METRIC_LIBRARY 里 noneAtZero）；
+  // 升序榜保留 —— 「谁挂科最少」要的正是这批人。
+  const unusable = scored.filter(x => x.value === null)
+  const zeroSkipped = scored.filter(x =>
+    x.value === 0 && metric.noneAtZero && shape.dir !== 'asc')
+  const usable = scored.filter(x => !unusable.includes(x) && !zeroSkipped.includes(x))
+  const top = topN(usable, 'value', shape.n, shape.dir)
+
+  const hi = metric.unit === '%' || metric.unit === '分' ? ['从高到低', '从低到高'] : ['从多到少', '从少到多']
+  const lines = [`按${scope}的${metric.label}排名（取前 ${shape.n} 名，${shape.dir === 'asc' ? hi[1] : hi[0]}）：`]
+  if (!top.length) {
+    lines.push('没有算得出这个指标的记录，排不了名')
+  } else {
+    top.forEach((r, i) => lines.push(`${i + 1}. ${r.item.label} ${fmt(r.value, metric.unit)}`))
+  }
+  const unitWord = scope === '学生' ? '名学生' : '组'
+  if (zeroSkipped.length) {
+    lines.push(`（另有 ${zeroSkipped.length} ${unitWord}没有${metric.noneLabel || metric.label}，未列入）`)
+  }
+  if (unusable.length) {
+    lines.push(`（另有 ${unusable.length} ${unitWord}算不出${metric.label}，未列入）`)
+  }
+  // 按人排"条数"的**升序**榜有个陷阱：一次记录都没有的学生根本不在榜上，
+  // 所以"最少"说的是"有记录的人里最少"，不是"全班最少"。数一下全班谁最少
+  // 要拿学生名册去补零，那是改口径（分母从"有记录的学生"变成"在册学生"），
+  // 已记在问题清单等裁决；在裁决之前至少把话说明白，不能让用户以为看的是全班。
+  if (scope === '学生' && metric.isCount && shape.dir === 'asc') {
+    lines.push('（只统计有记录的学生；一次记录都没有的学生不在其中，这里的「最少」是这批人里的最少）')
+  }
+  return {
+    ok: true,
+    draft: {
+      lines,
+      // 按人排名会带出真实姓名 → 不许送叙述层（见 answer.js 文件头：姓名密集文本
+      // 过不了 normalizeNarrated 的清洗规则）。按班级排名没有姓名，可以送。
+      containsNames: scope === '学生',
+      narratable: scope !== '学生'
+    }
+  }
+}
+
+/** 分组 ── 按字段切堆，逐堆报条数与度量 */
+function renderGroup(spec, rows, shape, ctx) {
+  const keys = spec.groupKeys || []
+  if (!keys.length) return { ok: false, why: '这类数据没有可用的分组维度' }
+  // 说的维度和这个域对不上时退回该域的默认维度（例：「成绩按性别分组」域支持，
+  // 但「请假按科目分组」域没有科目 —— 退回班级，并在标题里写明是按什么分的）
+  const key = keys.includes(shape.key) ? shape.key : spec.defaultGroupKey
+  if (!keys.includes(key)) return { ok: false, why: `不支持按「${GROUP_KEYS[key]?.label || key}」分组` }
+  const metric = pickMetric(spec, shape)
+  // 有枚举名表的键（任务状态）先把英文值翻成界面上的中文，别把内部枚举摆到用户面前
+  const labelMap = (spec.groupLabels && spec.groupLabels[key]) || null
+  const sets = bucketize(rows, accessorOf(key, spec, ctx.lookup)).sort(byCountDesc)
+
+  const maxShown = 12
+  const shown = sets.slice(0, maxShown)
+  const lines = [`按${GROUP_KEYS[key].label}分组（共 ${sets.length} 组，按条数降序）：`]
+  for (const s of shown) {
+    const name = labelMap ? (labelMap[s.label] || s.label) : s.label
+    const v = metric.of(s.rows)
+    lines.push(metric.isCount
+      ? `${name}：${s.rows.length} ${metric.unit}`
+      : `${name}：${s.rows.length} ${spec.rowUnit}，${metric.label} ${fmt(v, metric.unit)}`)
+  }
+  if (sets.length > shown.length) {
+    lines.push(`…等 ${sets.length} 组，完整分布请到对应栏目页查看`)
+  }
+  return { ok: true, draft: { lines, containsNames: false, narratable: true } }
+}
+
+/** 趋势 ── 按时间切堆。桶由 query.trend 生成，**空桶保留**（"这个月 0 次"必须看得见） */
+function renderTrend(spec, rows, shape, ctx) {
+  if (!spec.dateField) return { ok: false, why: '这类数据没有日期字段，画不出趋势' }
+  const unit = shape.unit || 'month'
+  const unitName = unit === 'week' ? '周' : unit === 'day' ? '天' : '月'
+  const buckets = trend(rows, spec.dateField, { buckets: shape.buckets, unit, now: ctx.now })
+  const total = buckets.reduce((acc, b) => acc + b.count, 0)
+  const metric = pickMetric(spec, shape)
+  // 量词统一走一处：条数类度量的单位（次 / 项 / 条）比域的通用量词更贴切，
+  // 混用会在同一段里出现「1 次」和「0 条」两种说法（谈话趋势原来就是这样）
+  const rowUnit = metric.isCount ? metric.unit : spec.rowUnit
+  const lines = [`近 ${buckets.length} 个${unitName}的趋势（${buckets[0].label} ~ ${buckets[buckets.length - 1].label}）：共 ${total} ${rowUnit}`]
+
+  if (!total) {
+    // 两种"零"要分开：窗口里确实没有记录，和**这些记录压根没填日期**（那趋势
+    // 就无从谈起）。后者不说清的话，用户会以为系统里没有数据 —— 其实数据在，
+    // 只是没有日期字段可切。
+    const dated = rows.filter(r => r && r[spec.dateField]).length
+    lines.push(dated
+      ? `这 ${buckets.length} 个${unitName}里没有记录`
+      : `这 ${rows.length} ${rowUnit}记录都没有填日期，切不出时间轴`)
+    return { ok: true, draft: { lines, containsNames: false, narratable: true } }
+  }
+
+  for (const b of buckets) {
+    // 空桶只报"0"，不报度量 —— 否则每个没数据的月份后面都挂一句
+    // "加权平均分 算不出"，六行里五行是这句，真正的信息被冲掉
+    if (!b.count) {
+      lines.push(`${b.label}：0 ${rowUnit}`)
+      continue
+    }
+    lines.push(metric.isCount
+      ? `${b.label}：${b.count} ${metric.unit}`
+      : `${b.label}：${b.count} ${spec.rowUnit}，${metric.label} ${fmt(metric.of(b.items), metric.unit)}`)
+  }
+  return { ok: true, draft: { lines, containsNames: false, narratable: true } }
+}
+
+/** 一侧的行集：按班级或性别挑出来（与 3a 的筛同一套字段位置） */
+function sideRows(side, rows, spec, lookup) {
+  if (side.kind === 'class') return rows.filter(r => classOf(r, spec, lookup) === side.value)
+  if (side.kind === 'gender') return rows.filter(r => genderOf(r, spec, lookup) === side.value)
+  return []
+}
+
+/** 对比 ── 切成两堆，报两边度量与差值 */
+function renderCompare(spec, rows, shape, ctx) {
+  const sides = shape.sides || []
+  if (sides.length < 2) {
+    return { ok: false, why: shapeSupportOf('scores', shape).why }
+  }
+  const metric = pickMetric(spec, shape)
+  // 空侧的取值：**条数类度量是 0，其余是 null**。
+  // 差别不在数学上而在"我们知不知道自己数的是什么"——条数是**数出来**的，
+  // 一侧没有记录就是确确实实的 0 条；而平均分/得分率/出勤率没有记录就是
+  // 算不出来（这一条见下面 c.dir === 'na' 那段）。
+  // 不分这两种会写出一句自相矛盾的话：「24安全1班：0 条，记录条数 算不出」——
+  // 同一行前半句说"0 条"、后半句说"算不出"，用户只能理解为系统坏了。
+  const pair = sides.slice(0, 2).map(s => {
+    const sub = sideRows(s, rows, spec, ctx.lookup)
+    return {
+      label: s.label || s.raw || s.value,
+      rows: sub,
+      value: sub.length ? metric.of(sub) : (metric.isCount ? 0 : null)
+    }
+  })
+  const lines = [`${pair[0].label} 与 ${pair[1].label} 对比（${metric.label}）：`]
+  for (const p of pair) {
+    // 条数类度量不必说两遍（"2 条，谈话次数 2 次"）——与分组/趋势同一处约定
+    lines.push(metric.isCount
+      ? `${p.label}：${p.rows.length} ${metric.unit}`
+      : `${p.label}：${p.rows.length} ${spec.rowUnit}，${metric.label} ${fmt(p.value, metric.unit)}`)
+  }
+  const c = compare(pair[0].value, pair[1].value)
+  if (!c) {
+    lines.push('两边都没有可用的数据，算不出差距')
+  } else if (c.dir === 'na') {
+    // 缺的一侧**不当 0**（把"没有记录"算成 0 会得出"涨了 100%"这种编出来的结论）
+    const missing = c.a === null ? pair[0].label : pair[1].label
+    lines.push(`${missing} 没有可用数据，算不出差距`)
+  } else if (c.dir === 'flat') {
+    lines.push(`两边的${metric.label}相同`)
+  } else {
+    const word = metric.unit === '%' || metric.unit === '分'
+      ? (c.dir === 'up' ? '高' : '低')
+      : (c.dir === 'up' ? '多' : '少')
+    // 百分比差值只在**条数类**度量上给：说"一班比二班多 5 条（多 50%）"有用；
+    // 说"平均分高 16.7 分（高 18.4%）"里的 18.4% 是相对于对方分数的，
+    // 分数不是"能涨百分之几"的量，写出来只会让人多算一遍还得猜分母是谁。
+    const pct = metric.isCount && c.pct !== null
+      ? `（${word} ${Math.abs(round1(c.pct))}%）`
+      : ''
+    lines.push(`${pair[0].label} 比 ${pair[1].label} ${word} ${fmtDelta(Math.abs(c.abs), metric.unit)}${pct}`)
+  }
+  return { ok: true, draft: { lines, containsNames: false, narratable: true } }
+}
+
+/**
+ * 把一批记录按形态渲染成草稿。
+ *
+ * @param {string} domainKey 域键（与 FILTER_SPECS / DOMAINS 同一套键）
+ * @param {Array} rows **已经筛过**的那批记录 —— 形态是"换个视角看同一批数据"，
+ *   绝不能在这里重新取全量（那会把 3a 的筛选效果抹掉）
+ * @param {Object} shape queryShape.parseShape 的结果
+ * @param {Object} opts 需要 lookup / now
+ * @returns {{ok:true, draft:Object} | {ok:false, why:string}}
+ */
+export function renderShape(domainKey, rows, shape, opts = {}) {
+  const support = shapeSupportOf(domainKey, shape)
+  if (!support.ok) return support
+  const spec = SHAPE_SPECS[domainKey]
+  const ctx = { lookup: opts.lookup || (() => null), now: opts.now || new Date() }
+  if (shape.mode === 'rank') return renderRank(spec, rows, shape, ctx)
+  if (shape.mode === 'group') return renderGroup(spec, rows, shape, ctx)
+  if (shape.mode === 'trend') return renderTrend(spec, rows, shape, ctx)
+  if (shape.mode === 'compare') return renderCompare(spec, rows, shape, ctx)
+  return { ok: false, why: '没听出要看的是哪种视角' }
+}
+
+/**
+ * 把形态套进概览草稿。**没抽到形态、或这个域答不了这个形态时原样返回概览** ——
+ * 所以没提排名/分组/趋势/对比的老问法，输出与这一批之前**逐字相同**。
+ *
+ * @param {Object} overview 原来的概览草稿（lines/refs/narratable…）
+ */
+export function withShape(domainKey, rows, opts, overview) {
+  const shape = opts && opts.shape
+  if (!shape || !Array.isArray(rows) || !rows.length) return overview
+  const r = renderShape(domainKey, rows, shape, opts)
+  if (!r || !r.ok) return overview
+  return {
+    ...overview,
+    lines: r.draft.lines,
+    containsNames: !!r.draft.containsNames,
+    narratable: r.draft.narratable !== false,
+    isEmpty: false
+  }
+}
+
+/**
+ * 没能按形态作答的那些栏目，末尾要说一句。
+ *
+ * 与 3a 的 `filterNotesFor` 同一条理由：静默降级在屏幕上和"答对了"长得一模一样
+ * —— 用户问「各班成绩排名」，如果他收到的是一段概览而**没有一个字说明为什么**，
+ * 他会以为那 8 个班的排名数字就在里面（其实一个班名都没有）。
+ *
+ * @param {Array<{id:string,title:string}>} hits 本次命中的栏目
+ */
+export function shapeNoteLines(hits, opts) {
+  const shape = opts && opts.shape
+  if (!shape || !Array.isArray(hits) || !hits.length) return []
+  const notes = []
+  for (const it of hits) {
+    const s = shapeSupportOf(it.id, shape)
+    if (!s.ok) notes.push({ title: it.title, why: s.why })
+  }
+  if (!notes.length) return []
+  // 所有栏目都说同样的话时合并成一句：这种情形的根因在**问题本身**
+  // （比如没说清跟谁对比），逐个栏目复述只会显得像十件事都坏了
+  const uniq = [...new Set(notes.map(n => n.why))]
+  if (notes.length === hits.length && uniq.length === 1) {
+    return [`⚠️ ${uniq[0]}，上面答的是各栏目的概览`]
+  }
+  return notes.map(n => `⚠️ 「${n.title}」${n.why}，那一段答的是概览`)
+}
+
+/**
+ * 对比的两侧与筛条件**抢同一个维度**时，把维度让给对比。
+ *
+ * 不加这一步会出一个很难发现的错：「一班和二班的成绩哪个好」里，筛条件抽到的是
+ * **第一个班**（`extractClassFilter` 取 tokens[0]），于是数据先被筛成"只有一班"，
+ * 对比再想找二班时那是**空的** —— 结论会变成"二班没有数据"，而用户明明两个班都点名了。
+ * 男女对比同理。所以：对比的两侧是哪一类维度，就把筛条件里那一类**让出去**
+ * （回显里由对比那一段自己交代是哪两方）。
+ */
+export function reconcileFilters(shape, filters) {
+  const sides = (shape && shape.mode === 'compare' && shape.sides) || null
+  if (!sides || sides.length < 2 || !filters) return filters
+  const out = { ...filters }
+  if (sides.every(s => s.kind === 'class')) out.class = null
+  if (sides.every(s => s.kind === 'gender')) out.gender = null
+  return out
+}

@@ -223,6 +223,25 @@ describe('顺手修掉的一个答非所问：筛条件的词被当成了人名'
     const a = answerQuestion('张三丰的成绩怎么样', makeStore())
     expect(a.plain).toContain('没有找到叫「张三丰」的学生档案')
   })
+
+  /**
+   * 同一处漏得最狠的一个：「哪个班」「哪科」。
+   * 「哪个班的成绩最好」是最自然的排名问法，而"哪个班"长得**完全像**一个
+   * 2–4 字人名 —— 于是它被答成「没有找到叫「哪个班」的学生档案」，
+   * 一句本该出排行榜的问题，用户收到的是一句查无此人。
+   * 判据用字头而不是词表：「哪门课」「哪一班」「哪几个班」都要一起放行，
+   * 而它们的共同点只有开头那个"哪"。
+   */
+  it('「哪个班/哪科」这类**问形态**的词，也不能当人名', () => {
+    for (const q of ['哪个班的成绩最好', '哪科成绩最好', '哪几个班的成绩最好']) {
+      const a = answerQuestion(q, makeStore())
+      expect(a.plain, q).not.toContain('没有找到叫')
+      expect(a.plain, q).toContain('排名')
+    }
+    // 而且问的是"班"，答的就得是班：不许回一串人名
+    expect(answerQuestion('哪个班的成绩最好', makeStore()).plain).toContain('按班级')
+    expect(answerQuestion('哪几个班的成绩最好', makeStore()).plain).toContain('按班级')
+  })
 })
 
 describe('不改口径：没条件的问题逐字不变', () => {

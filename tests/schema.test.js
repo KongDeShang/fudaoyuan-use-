@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest'
 import {
   COLLECTIONS, METRICS, DIVERGENCES, CONVERGED, OPERATIONS,
+  SHAPE_CAPABILITIES, SHAPE_CONVENTIONS, FILTER_CAPABILITIES,
   fieldsOf, isKnownCollection, isKnownField, metricOf, calibersOf,
   describeCaliber, divergenceOf, convergedOf
 } from '../src/renderer/src/utils/ai/schema.js'
+import { SHAPE_SPECS } from '../src/renderer/src/utils/ai/answerShape.js'
+import { FILTER_SPECS } from '../src/renderer/src/utils/ai/answer.js'
+import { DOMAINS } from '../src/renderer/src/utils/ai/entities.js'
 import { RECORD_EDITOR_FIELDS } from '../src/renderer/src/utils/recordEditorFields.js'
 import { STUDENT_COLLECTIONS } from '../src/renderer/src/utils/studentDataHealth.js'
 import * as query from '../src/renderer/src/utils/ai/query.js'
@@ -192,6 +196,50 @@ describe('METRICS：每个可计算指标都带口径', () => {
     expect(text).toContain('及格率')
     expect(text).toContain('分母')
     expect(describeCaliber('没有')).toBe('')
+  })
+})
+
+describe('SHAPE_CAPABILITIES / SHAPE_CONVENTIONS：形态也是口径的一部分', () => {
+  it('能力表引用同一个对象，不重抄（同一份表两处写，漂移时屏幕上看不出来）', () => {
+    expect(SHAPE_CAPABILITIES).toBe(SHAPE_SPECS)
+    expect(FILTER_CAPABILITIES).toBe(FILTER_SPECS)
+  })
+
+  it('能力表的键必须是真实存在的域 —— 拼错一个字母，那个栏目会永远答不了形态', () => {
+    for (const key of Object.keys(SHAPE_CAPABILITIES)) {
+      expect(DOMAINS[key], `SHAPE_SPECS 里的 ${key} 不是已知域`).toBeTruthy()
+    }
+  })
+
+  it('登记的形态名必须是四种之一（写错会在能力判定里静默失效）', () => {
+    const known = ['rank', 'group', 'trend', 'compare']
+    for (const [key, spec] of Object.entries(SHAPE_CAPABILITIES)) {
+      expect(spec.shapes.length, `${key} 没登记任何形态`).toBeGreaterThan(0)
+      for (const s of spec.shapes) expect(known, `${key} 的形态 ${s}`).toContain(s)
+      // 默认度量和默认分组键必须真的存在，否则渲染时会拿到 undefined
+      expect(spec.metrics[spec.defaultMetric], `${key} 的默认度量不在 metrics 里`).toBeTruthy()
+      if (spec.shapes.includes('group')) {
+        expect(spec.groupKeys.length, `${key} 支持分组却没有可分的维度`).toBeGreaterThan(0)
+      }
+      if (spec.shapes.includes('trend')) {
+        expect(spec.dateField, `${key} 支持趋势却没有日期字段`).toBeTruthy()
+      }
+    }
+  })
+
+  it('每条约定都有 rule 和 settled —— 只写规矩不写理由，下次会被推翻重来', () => {
+    expect(SHAPE_CONVENTIONS.length).toBeGreaterThan(0)
+    const keys = SHAPE_CONVENTIONS.map(c => c.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const c of SHAPE_CONVENTIONS) {
+      expect(typeof c.rule).toBe('string')
+      expect(c.rule.length).toBeGreaterThan(10)
+      expect(typeof c.settled).toBe('string')
+      expect(c.settled.length).toBeGreaterThan(20)
+    }
+    // 3b 最要紧的两条：不改老问法、答不了必须说出来
+    expect(keys).toContain('noShapeNoChange')
+    expect(keys).toContain('unsupportedSpoken')
   })
 })
 

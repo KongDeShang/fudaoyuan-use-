@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  parseTimeRange, extractClassFilter, extractGender, extractQueryFilters,
+  parseTimeRange, extractClassFilter, classTokens, ambiguousClassToken,
+  extractGender, extractQueryFilters,
   hasAnyFilter, describeFilters, inRange, studentLookup, rowMatches, applyRowFilters
 } from '../src/renderer/src/utils/ai/queryFilters'
 
@@ -165,6 +166,51 @@ describe('extractClassFilter：唯一才用，不唯一就交回上层', () => {
   it('学生表为空时不报错、返回 null', () => {
     expect(extractClassFilter('24安全1班的成绩', [])).toBeNull()
     expect(extractClassFilter('24安全1班', null)).toBeNull()
+  })
+
+  // 第 3 刀 · 3b：对比类问法要的是**两个**班（「A班和B班哪个好」），
+  // 只抽一个会让"比较"变成"单侧数字"，而且看不出少了一半
+  describe('classTokens：抽出全部能确定的班级（对比要用两个）', () => {
+    it('两个班名都出现 → 按出现顺序各给一个', () => {
+      const t = classTokens('24安全1班和24材料1班的成绩哪个好', students)
+      expect(t.map(x => x.value)).toEqual(['24安全1班', '24材料1班'])
+    })
+
+    it('⚠️ 重叠要剔掉：全名里本身就含有唯一后缀，不去重会把一个班数成两个', () => {
+      // 「24安全1班」里含唯一的「安全1班」，两边都会命中 ——
+      // 不去重的后果是「一班和自己对比」（差值为 0，看起来像个结论）
+      const t = classTokens('24安全1班的成绩', students)
+      expect(t).toHaveLength(1)
+      expect(t[0].value).toBe('24安全1班')
+    })
+
+    it('同一个班说了两遍只算一次', () => {
+      const t = classTokens('24安全1班和24安全1班哪个好', students)
+      expect(t).toHaveLength(1)
+    })
+
+    it('顺序按句子里真正出现的位置，不按学生表的顺序', () => {
+      const t = classTokens('24材料2班比24安全1班高多少', students)
+      expect(t.map(x => x.value)).toEqual(['24材料2班', '24安全1班'])
+    })
+
+    it('一个都没说 → 空数组（不是 null，调用方直接 map/取长度）', () => {
+      expect(classTokens('成绩怎么样', students)).toEqual([])
+      expect(classTokens('', students)).toEqual([])
+      expect(classTokens('24安全1班', null)).toEqual([])
+    })
+
+    it('含糊的「1班」抽不出来，由 ambiguousClassToken 单独回话', () => {
+      expect(classTokens('1班的成绩', students)).toEqual([])
+      expect(ambiguousClassToken('1班的成绩', students))
+        .toEqual({ raw: '1班', options: ['24安全1班', '24材料1班'] })
+      // ⚠️ ambiguousClassToken **不判断"用户是不是已经说清了"** ——
+      // 「24安全1班」里也含"1班"，所以它照样会报出含糊。判断由调用方做：
+      // extractClassFilter 先看 tokens，说清了就轮不到问
+      expect(extractClassFilter('24安全1班的成绩', students).value).toBe('24安全1班')
+      expect(extractClassFilter('24安全1班的成绩', students).ambiguous).toBeUndefined()
+      expect(extractClassFilter('1班的成绩', students).ambiguous).toEqual(['24安全1班', '24材料1班'])
+    })
   })
 })
 

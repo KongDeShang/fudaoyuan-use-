@@ -1,0 +1,411 @@
+import { describe, it, expect } from 'vitest'
+import {
+  SHAPE_SPECS, renderShape, shapeSupportOf, withShape, shapeNoteLines, reconcileFilters
+} from '../src/renderer/src/utils/ai/answerShape.js'
+import { parseShape } from '../src/renderer/src/utils/ai/queryShape.js'
+import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
+import { makeStore } from './fixtures/aiStore.js'
+
+/**
+ * 第 3 刀 · 3b：**输出形态的渲染与能力表**。
+ *
+ * 与 queryShape.test.js 的分工：那边钉"问句听成了什么"，这边钉"听出来之后
+ * 算成什么、算不了的时候说什么"。
+ *
+ * 这一批最容易犯的错不是算错，而是**静默降级**：用户问「各班成绩排名」，
+ * 收到的却是一段概览，而屏幕上没有一个字说明为什么 —— 那段概览里有"平均得分率
+ * 76.9%"，看起来完全像个正常回答。所以下面的用例一半在钉输出，一半在钉
+ * "答不了的时候必须说出来"。
+ */
+
+/* ────────────── 一份手工数据：人数少到每步都能心算核验 ────────────── */
+
+const STUDENTS = [
+  { name: '张伟', class: '计算机1班', gender: '男' },
+  { name: '丁一', class: '计算机1班', gender: '男' },
+  { name: '李四', class: '计算机2班', gender: '女' },
+  { name: '王芳', class: '计算机2班', gender: '女' }
+]
+const lookup = (n) => STUDENTS.find(s => s.name === n) || null
+/** 固定"现在"，否则趋势的桶会随运行日期漂移 */
+const NOW = new Date('2026-10-15T10:00:00')
+const opts = { lookup, now: NOW }
+
+// 加权平均分（computeScoreStats，按学分加权、每科取最新一次）：
+//   计算机1班 = (80 + 40) / 2 = 60      计算机2班 = (90 + 90) / 2 = 90
+//   男生 = 60   女生 = 90   —— 于是"男女差 30 分"和"班级差 30 分"是同一个差，
+//   分不清两者就没法用这组数据测对比
+const SCORES = [
+  { studentName: '张伟', subject: '高等数学（一）', score: 80, fullScore: 100, credit: 4, date: '2026-09-10' },
+  { studentName: '丁一', subject: '高等数学（一）', score: 40, fullScore: 100, credit: 4, date: '2026-09-11' },
+  { studentName: '李四', subject: '数据结构', score: 90, fullScore: 100, credit: 4, date: '2026-09-12' },
+  { studentName: '王芳', subject: '数据结构', score: 90, fullScore: 100, credit: 4, date: '2026-08-12' }
+]
+
+const C1 = { kind: 'class', value: '计算机1班', raw: '计算机1班', label: '计算机1班' }
+const C2 = { kind: 'class', value: '计算机2班', raw: '计算机2班', label: '计算机2班' }
+const M = { kind: 'gender', value: '男', raw: '男生', label: '男生' }
+const F = { kind: 'gender', value: '女', raw: '女生', label: '女生' }
+
+const shapeOf = (q, ctx) => parseShape(q, ctx)
+const text = (r) => r.draft.lines.join('\n')
+
+/* ───────────────────────── ① 能力表 ───────────────────────── */
+
+describe('① 能力表：哪些域答得了哪些视角（只看表，不看数据）', () => {
+  it('成绩四种齐全', () => {
+    for (const mode of ['rank', 'group', 'trend']) {
+      expect(shapeSupportOf('scores', { mode }).ok, mode).toBe(true)
+    }
+    expect(shapeSupportOf('scores', { mode: 'compare', sides: [C1, C2] }).ok).toBe(true)
+  })
+
+  it('考勤没有日期字段 → 不做趋势；但排名/分组/对比可以', () => {
+    expect(shapeSupportOf('attendance', { mode: 'trend', unit: 'month', buckets: 6 }))
+      .toEqual({ ok: false, why: '不支持趋势，只能答概览' })
+    expect(shapeSupportOf('attendance', { mode: 'rank' }).ok).toBe(true)
+  })
+
+  it('就业：按**人**排不了名（每人只有落实/未落实两态），按班级排可以', () => {
+    expect(shapeSupportOf('graduate', { mode: 'rank' }).ok).toBe(false)
+    expect(shapeSupportOf('graduate', { mode: 'rank' }).why).toContain('按人排不了名')
+    expect(shapeSupportOf('graduate', { mode: 'rank', byGroup: 'class' }).ok).toBe(true)
+  })
+
+  it('心理只做分组（等级字段两套 schema 并存，见 SHAPE_SPECS 里的说明）', () => {
+    expect(shapeSupportOf('psych', { mode: 'group', key: 'class' }).ok).toBe(true)
+    expect(shapeSupportOf('psych', { mode: 'rank' }).ok).toBe(false)
+    // 说"不支持"时必须点名是哪个形态 —— 只说"不支持"等于让用户自己猜
+    expect(shapeSupportOf('psych', { mode: 'rank' }).why).toContain('排名')
+  })
+
+  it('宿舍只做趋势；班会只有分组和趋势', () => {
+    expect(SHAPE_SPECS.dorm.shapes).toEqual(['trend'])
+    expect(shapeSupportOf('meeting', { mode: 'trend', unit: 'month', buckets: 6 }).ok).toBe(true)
+    expect(shapeSupportOf('meeting', { mode: 'rank' }).ok).toBe(false)
+  })
+
+  it('没登记能力表的域（往届毕业生、规则告警、本月总结）一律如实说不支持', () => {
+    for (const d of ['alumni', 'alerts', 'summary']) {
+      const s = shapeSupportOf(d, { mode: 'group', key: null })
+      expect(s.ok, d).toBe(false)
+      expect(s.why).toContain('不支持')
+    }
+  })
+
+  it('分组维度不对（请假按科目）在能力层就挡下 —— 不在渲染时才失败', () => {
+    expect(shapeSupportOf('scores', { mode: 'rank', byGroup: 'building' }).ok).toBe(false)
+    expect(shapeSupportOf('scores', { mode: 'rank', byGroup: 'building' }).why).toContain('楼栋')
+  })
+
+  it('没说清跟谁对比 / 说了环比：两种"做不了"要分开说', () => {
+    expect(shapeSupportOf('scores', { mode: 'compare', sides: null, rangeCompare: false }).why)
+      .toContain('没听出要对比哪两方')
+    expect(shapeSupportOf('scores', { mode: 'compare', sides: null, rangeCompare: true }).why)
+      .toContain('环比')
+  })
+})
+
+/* ───────────────────────── ② 排名 ───────────────────────── */
+
+describe('② 排名：按人 / 按组切堆，按一个度量排序取前 N', () => {
+  it('按学生排加权平均分：第一名是 90 分那位，且带出真名 → 不许送叙述层', () => {
+    const r = renderShape('scores', SCORES, shapeOf('成绩最好的前3名是谁'), opts)
+    expect(r.ok).toBe(true)
+    expect(r.draft.lines[0]).toBe('按学生的加权平均分排名（取前 3 名，从高到低）：')
+    expect(r.draft.lines[1]).toBe('1. 李四 90 分')
+    expect(r.draft.lines[2]).toBe('2. 王芳 90 分')
+    expect(r.draft.lines[3]).toBe('3. 张伟 80 分')
+    // 姓名密集的文本过不了叙述层的清洗规则（见 answer.js 文件头），必须挡住
+    expect(r.draft.containsNames).toBe(true)
+    expect(r.draft.narratable).toBe(false)
+  })
+
+  it('按班级排（「各班成绩排名」）：没有姓名，可以送叙述层', () => {
+    const r = renderShape('scores', SCORES, shapeOf('各班的成绩排名'), opts)
+    expect(text(r)).toContain('按班级的加权平均分排名')
+    expect(text(r)).toContain('1. 计算机2班 90 分')
+    expect(text(r)).toContain('2. 计算机1班 60 分')
+    expect(r.draft.containsNames).toBe(false)
+    expect(r.draft.narratable).toBe(true)
+  })
+
+  it('升序（挂科最少）：0 的学生**留在榜上**，因为答案正是这批人', () => {
+    const r = renderShape('scores', SCORES, shapeOf('谁挂科最少'), opts)
+    expect(r.draft.lines[0]).toContain('从少到多')
+    // 张伟/李四/王芳 各 0 门，丁一 1 门 —— 4 个人都得在
+    expect(r.draft.lines.filter(l => /^\d\./.test(l))).toHaveLength(4)
+    expect(text(r)).toContain('张伟 0 门')
+  })
+
+  it('降序（挂科最多）：0 的排掉并写明排了几个 —— 否则榜上"0 门"像在说他也挂科', () => {
+    const r = renderShape('scores', SCORES, shapeOf('谁挂科最多'), opts)
+    expect(r.draft.lines.filter(l => /^\d\./.test(l))).toEqual(['1. 丁一 1 门'])
+    // 名词用 noneLabel（"不及格记录"），不是度量名（"不及格记录数"）：
+    // 后者会写出"没有不及格记录数"这种把量名当物名的句子
+    expect(text(r)).toContain('（另有 3 名学生没有不及格记录，未列入）')
+  })
+
+  it('按人排"条数"的升序榜要说清分母：一次记录都没有的学生根本不在榜上', () => {
+    const TALKS = [
+      { studentName: '张伟', date: '2026-09-05' },
+      { studentName: '丁一', date: '2026-09-06' },
+      { studentName: '李四', date: '2026-09-07' }
+    ]
+    const r = renderShape('talks', TALKS, shapeOf('谁谈话次数最少'), opts)
+    // 王芳一次都没谈过，却不是"最少"的第一名 —— 不说明白就是误导
+    expect(text(r)).toContain('只统计有记录的学生')
+    expect(text(r)).not.toContain('王芳')
+  })
+
+  it('一条都算不出来时如实说排不了名，不打印一张空榜', () => {
+    const r = renderShape('scores', [{ studentName: '张伟', subject: '高数' }], shapeOf('成绩最好的前3名'), opts)
+    expect(text(r)).toContain('没有算得出这个指标的记录，排不了名')
+  })
+})
+
+/* ───────────────────────── ③ 分组 ───────────────────────── */
+
+describe('③ 分组：按字段切堆，逐堆报条数与度量', () => {
+  it('各科成绩：按科目分组，逐科给条数与加权平均分', () => {
+    const r = renderShape('scores', SCORES, shapeOf('各科成绩怎么样'), opts)
+    expect(r.draft.lines[0]).toBe('按科目分组（共 2 组，按条数降序）：')
+    expect(text(r)).toContain('数据结构：2 条，加权平均分 90 分')
+    expect(text(r)).toContain('高等数学（一）：2 条，加权平均分 60 分')
+  })
+
+  it('条数类度量不写两遍（"2 次，谈话次数 2"），非条数类才带上度量名', () => {
+    const TALKS = [
+      { studentName: '张伟', date: '2026-09-05' },
+      { studentName: '李四', date: '2026-09-06' }
+    ]
+    expect(text(renderShape('talks', TALKS, shapeOf('各班的谈话分布'), opts)))
+      .toContain('计算机1班：1 次')
+    expect(text(renderShape('scores', SCORES, shapeOf('成绩按班级分组'), opts)))
+      .toContain('计算机1班：2 条，加权平均分 60 分')
+  })
+
+  it('⚠️ 界面上的枚举不许以内部值出现：任务状态必须是中文', () => {
+    const tasks = [{ status: 'doing' }, { status: 'todo' }, { status: 'todo' }]
+    const r = renderShape('tasks', tasks, shapeOf('各状态的任务分布'), opts)
+    expect(text(r)).toContain('待办：2 项')
+    expect(text(r)).toContain('进行中：1 项')
+    expect(text(r)).not.toContain('doing')
+    expect(text(r)).not.toContain('todo')
+  })
+
+  it('说的维度这个域没有时，退回该域默认维度并在标题里写明（不静默换维度）', () => {
+    // 成绩没有"楼栋"这个维度 → 退回默认的"科目"
+    const r = renderShape('scores', SCORES, { mode: 'group', key: 'building' }, opts)
+    expect(r.draft.lines[0]).toBe('按科目分组（共 2 组，按条数降序）：')
+  })
+
+  it('组太多时截断并说明还有多少组，不打印几十行', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({
+      studentName: '张伟', subject: `科目${i}`, score: 80, fullScore: 100, credit: 1
+    }))
+    const r = renderShape('scores', many, { mode: 'group', key: 'subject' }, opts)
+    expect(r.draft.lines.filter(l => l.startsWith('科目'))).toHaveLength(12)
+    expect(text(r)).toContain('…等 20 组')
+  })
+})
+
+/* ───────────────────────── ④ 趋势 ───────────────────────── */
+
+describe('④ 趋势：按时间切堆，空桶保留', () => {
+  it('六个月的桶一个不落，没数据的月份写 0（不是跳过）', () => {
+    const r = renderShape('scores', SCORES, shapeOf('最近的成绩趋势'), opts)
+    expect(r.draft.lines[0]).toBe('近 6 个月的趋势（2026-05 ~ 2026-10）：共 4 条')
+    expect(text(r)).toContain('2026-05：0 条')
+    // 9 月三条：80/40/90 → 加权平均 70
+    expect(text(r)).toContain('2026-09：3 条，加权平均分 70 分')
+    expect(text(r)).toContain('2026-08：1 条，加权平均分 90 分')
+    expect(text(r)).toContain('2026-10：0 条')
+  })
+
+  it('量词全段统一：谈话趋势不能一处写"1 次"、另一处写"0 条"', () => {
+    const TALKS = [{ studentName: '张伟', date: '2026-08-05' }]
+    const r = renderShape('talks', TALKS, { mode: 'trend', unit: 'month', buckets: 3 }, opts)
+    expect(r.draft.lines[0]).toBe('近 3 个月的趋势（2026-08 ~ 2026-10）：共 1 次')
+    expect(text(r)).toContain('2026-08：1 次')
+    expect(text(r)).toContain('2026-09：0 次')
+    expect(text(r)).not.toContain('0 条')
+  })
+
+  it('空桶后面不挂"算不出"：六行里五行都是那句话，真信息会被冲掉', () => {
+    const r = renderShape('scores', SCORES, shapeOf('最近的成绩趋势'), opts)
+    expect(text(r)).not.toContain('算不出')
+  })
+
+  it('两种"零"要分开说：窗口里没有记录 vs 记录压根没填日期', () => {
+    // ① 有日期，但都在窗口外
+    const old = [{ studentName: '张伟', subject: '高数', score: 80, fullScore: 100, date: '2020-01-01' }]
+    expect(text(renderShape('scores', old, shapeOf('最近的成绩趋势'), opts)))
+      .toContain('这 6 个月里没有记录')
+    // ② 连日期字段都没有 —— 数据在库里，但切不出时间轴
+    const undated = [{ studentName: '张伟', subject: '高数', score: 80, fullScore: 100 }]
+    expect(text(renderShape('scores', undated, shapeOf('最近的成绩趋势'), opts)))
+      .toContain('都没有填日期，切不出时间轴')
+  })
+
+  it('没有日期字段的域在能力层就挡下（不靠"数据恰好为空"兜住）', () => {
+    const r = renderShape('attendance', [{ name: '张伟' }], shapeOf('最近的考勤趋势'), opts)
+    expect(r.ok).toBe(false)
+    expect(r.why).toBe('不支持趋势，只能答概览')
+    // 能力表的判断先于"有没有日期字段" —— 考勤压根没登记趋势这个形态
+  })
+})
+
+/* ───────────────────────── ⑤ 对比 ───────────────────────── */
+
+describe('⑤ 对比：切成两堆，报两边度量与差值', () => {
+  it('两个班级：两边都列出来，再给差值（低 30 分）', () => {
+    const r = renderShape('scores', SCORES, { mode: 'compare', sides: [C1, C2] }, opts)
+    expect(r.draft.lines[0]).toBe('计算机1班 与 计算机2班 对比（加权平均分）：')
+    expect(text(r)).toContain('计算机1班：2 条，加权平均分 60 分')
+    expect(text(r)).toContain('计算机2班：2 条，加权平均分 90 分')
+    expect(text(r)).toContain('计算机1班 比 计算机2班 低 30 分')
+  })
+
+  it('男女对比：方向跟着问句里谁写在前面（写反了结论就整句说反）', () => {
+    expect(text(renderShape('scores', SCORES, { mode: 'compare', sides: [M, F] }, opts)))
+      .toContain('男生 比 女生 低 30 分')
+    expect(text(renderShape('scores', SCORES, { mode: 'compare', sides: [F, M] }, opts)))
+      .toContain('女生 比 男生 高 30 分')
+  })
+
+  it('分数的差不说百分比，条数的差才说（"高 18.4%"里的分母是谁没人猜得到）', () => {
+    expect(text(renderShape('scores', SCORES, { mode: 'compare', sides: [C1, C2] }, opts)))
+      .not.toContain('%（')
+    const TALKS = [
+      { studentName: '张伟', date: '2026-09-05' },
+      { studentName: '丁一', date: '2026-09-06' },
+      { studentName: '李四', date: '2026-09-07' }
+    ]
+    expect(text(renderShape('talks', TALKS, { mode: 'compare', sides: [M, F] }, opts)))
+      .toContain('男生 比 女生 多 1 次（多 100%）')
+  })
+
+  it('⚠️ 一侧没有数据时不许当 0：当 0 会得出"涨了 100%"这种编出来的结论', () => {
+    const only = [{ studentName: '张伟', status: '已签约' }]
+    const r = renderShape('graduate', only, { mode: 'compare', sides: [M, F] }, opts)
+    expect(text(r)).toContain('女生 没有可用数据，算不出差距')
+    expect(text(r)).not.toContain('多 ')
+  })
+
+  /**
+   * 上面那条的**反面**，同样是空侧、结论却必须相反 —— 区别在度量是什么：
+   * 平均分/得分率是"算出来"的，没有记录就算不出来；而**条数是"数出来"的**，
+   * 一侧没有记录就是确确实实的 0 条。
+   * 不把这两种分开，会写出一句自相矛盾的话（线上真跑出来过）：
+   *   「24安全1班：0 条，记录条数 算不出」
+   * 同一行前半句说"0 条"、后半句说"算不出"，用户只能理解为系统坏了。
+   */
+  it('但**条数**这类度量，空的一侧就是 0 —— 且不许把度量名在同行里再说一遍', () => {
+    const only = [{ studentName: '张伟', date: '2026-09-05' }]   // 只有男生有谈话
+    const r = renderShape('talks', only, { mode: 'compare', sides: [M, F] }, opts)
+    const lines = r.draft.lines
+    expect(lines[0]).toBe('男生 与 女生 对比（谈话次数）：')
+    expect(lines[2]).toBe('女生：0 次')          // 是 0，不是"算不出"
+    expect(text(r)).not.toContain('算不出')
+    // 度量名只在表头出现一次：条数不必说两遍（"0 条，谈话次数 算不出"）
+    expect(lines.filter(l => l.includes('谈话次数'))).toHaveLength(1)
+    expect(text(r)).toContain('男生 比 女生 多 1 次')
+    // 分母是 0 的百分比不给 —— "多 100%" 的 100% 是谁的百分比没人猜得到
+    expect(text(r)).not.toContain('（多 100%）')
+  })
+
+  it('两边一样时说"相同"，不说"高 0 分"', () => {
+    const same = [
+      { studentName: '张伟', subject: '高数', score: 80, fullScore: 100, credit: 4 },
+      { studentName: '李四', subject: '高数', score: 80, fullScore: 100, credit: 4 }
+    ]
+    expect(text(renderShape('scores', same, { mode: 'compare', sides: [C1, C2] }, opts)))
+      .toContain('两边的加权平均分相同')
+  })
+})
+
+/* ───────────────────────── ⑥ 与概览的关系 ───────────────────────── */
+
+describe('⑥ 没抽到形态 / 答不了形态 → 概览一个字节都不改', () => {
+  it('没有 shape 时原样返回（连对象都是同一个）', () => {
+    const ov = { lines: ['原来那段概览'], refs: [], narratable: true }
+    expect(withShape('scores', SCORES, {}, ov)).toBe(ov)
+    expect(withShape('scores', SCORES, { shape: null }, ov)).toBe(ov)
+  })
+
+  it('一条记录都没有时也原样返回（"没数据"由概览那套说法管）', () => {
+    const ov = { lines: ['原来那段概览'], refs: [] }
+    expect(withShape('scores', [], { shape: { mode: 'group', key: 'subject' } }, ov)).toBe(ov)
+  })
+
+  it('这个域答不了这个形态时原样返回，由 shapeNoteLines 负责在末尾点名', () => {
+    const ov = { lines: ['原来那段概览'], refs: [] }
+    const r = withShape('alumni', SCORES, { shape: { mode: 'group', key: null } }, ov)
+    expect(r).toBe(ov)
+  })
+
+  it('端到端：没形态词的问法输出里不该出现任何形态字样', () => {
+    const store = makeStore()
+    for (const q of ['成绩怎么样', '本月谈话情况', '就业落实率怎么样']) {
+      const a = answerQuestion(q, store, { now: NOW })
+      expect(a.plain, q).not.toMatch(/排名（取前|按.+分组（共|个趋势（|与.+对比（/)
+    }
+  })
+
+  it('端到端：形态词用不上时**保留概览并说明原因**（静默降级是最坏的失败）', () => {
+    const store = makeStore()
+    // 心理只支持分组 → "排名"这个形态它答不了，但概览必须还在
+    const a = answerQuestion('心理摸排排名', store, { now: NOW })
+    expect(a.plain).toContain('心理摸排')
+    expect(a.plain).toContain('不支持排名')
+    // 本条只命中一个栏目 → 走"合并成一句"的写法（根因在问题本身时不说第二遍）
+    expect(a.plain).toContain('上面答的是各栏目的概览')
+    // 而且概览本身必须还在：不能因为形态答不了就把那一段也吞掉
+    expect(a.plain).toContain('高危或危机状态')
+  })
+})
+
+/* ───────────────────────── ⑦ 末尾的说明行 ───────────────────────── */
+
+describe('⑦ shapeNoteLines：答不了的形态必须在末尾说出来', () => {
+  const hits = (...ids) => ids.map(id => ({ id, title: `栏目-${id}` }))
+
+  it('没有形态 / 全都答得了 → 一句都不加', () => {
+    expect(shapeNoteLines(hits('scores'), {})).toEqual([])
+    expect(shapeNoteLines(hits('scores'), { shape: { mode: 'group', key: 'subject' } })).toEqual([])
+  })
+
+  it('只有个别栏目答不了 → 逐个点名是哪个栏目', () => {
+    const lines = shapeNoteLines(hits('attendance', 'tasks'), { shape: { mode: 'trend', unit: 'month', buckets: 6 } })
+    expect(lines).toEqual(['⚠️ 「栏目-attendance」不支持趋势，只能答概览，那一段答的是概览'])
+  })
+
+  it('所有栏目都说同一句话时合并成一句 —— 根因在问题本身，逐个复述像十件事都坏了', () => {
+    const lines = shapeNoteLines(hits('psych', 'focus', 'warnhelp'), { shape: { mode: 'rank' } })
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toContain('不支持排名')
+    expect(lines[0]).toContain('上面答的是各栏目的概览')
+  })
+})
+
+/* ───────────────────────── ⑧ 对比与筛条件抢维度 ───────────────────────── */
+
+describe('⑧ reconcileFilters：对比的两侧与筛条件抢同一个维度时，纬度让给对比', () => {
+  it('两个班对比 → 把 class 筛条件让出去（否则先筛成一班，二班那侧永远是空的）', () => {
+    const out = reconcileFilters({ mode: 'compare', sides: [C1, C2] }, { class: '计算机1班', gender: null })
+    expect(out.class).toBeNull()
+  })
+
+  it('男女对比 → 让出 gender', () => {
+    const out = reconcileFilters({ mode: 'compare', sides: [M, F] }, { class: null, gender: '男' })
+    expect(out.gender).toBeNull()
+  })
+
+  it('不是对比（或没说清两侧）时一个条件都不动', () => {
+    const f = { class: '计算机1班', gender: '男' }
+    expect(reconcileFilters(null, f)).toEqual(f)
+    expect(reconcileFilters({ mode: 'compare', sides: null }, f)).toEqual(f)
+    expect(reconcileFilters({ mode: 'rank', n: 3, dir: 'desc' }, f)).toEqual(f)
+  })
+})

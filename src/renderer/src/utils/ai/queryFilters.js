@@ -225,11 +225,100 @@ export function parseTimeRange(question, now = new Date()) {
 }
 
 /**
- * 从问句里抽班级。
+ * 从问句里抽出**所有**能确定的班级，按在问句里出现的顺序。
  *
- * 两种说法：
- *   · **全名**（`24安全1班`）—— 在册班级名原样出现，唯一，直接用
- *   · **简称**（`安全1班`、`电气2班`）—— 只有当它是**恰好一个**在册班级的后缀时才用。
+ * 为什么要"所有"而不只是第一个：对比类问法（「24安全1班和24材料1班的成绩哪个好」）
+ * 要的是**两个**。只抽一个的话，那种问法会被答成"某一个班的成绩"——
+ * 用户明明在比较，收到的却是单侧数字，而且看不出少了一半。
+ *
+ * 两种说法都能认，规则与 `extractClassFilter` 完全一致（区别只在这里返回全部）：
+ *   · **全名**（`24安全1班`）—— 在册班级名原样出现，唯一
+ *   · **简称**（`安全1班`）—— 只有当它是**恰好一个**在册班级的后缀时才算
+ *
+ * **重叠要剔掉**：`24安全1班` 里本身就含有唯一的后缀 `安全1班`，
+ * 两个都会命中，不去重的话一个班级会被数成两个 —— 于是「一班和二班对比」
+ * 变成"一班和自己对比"。做法是：候选按出现位置从左到右、同位置长的优先，
+ * 与已接受的区间重叠的一律丢弃。
+ *
+ * @returns {Array<{value:string, raw:string, index:number}>}
+ */
+export function classTokens(question, students = []) {
+  const q = String(question || '')
+  if (!q) return []
+  const classes = [...new Set((students || []).map(s => s && s.class).filter(Boolean))]
+  if (!classes.length) return []
+
+  // 候选：全名（长的优先，免得「24安全1班」被自己的短后缀先截走）
+  const cands = []
+  for (const c of [...classes].sort((a, b) => b.length - a.length)) {
+    let from = 0
+    for (;;) {
+      const i = q.indexOf(c, from)
+      if (i < 0) break
+      cands.push({ value: c, raw: c, index: i, len: c.length })
+      from = i + 1
+    }
+  }
+
+  // 候选：简称 —— 在册班级的所有"去头"后缀，只留**唯一**的那些
+  const uniqueSuffix = new Set()
+  for (const c of classes) {
+    for (let i = 1; i < c.length; i++) {
+      const suf = c.slice(i)
+      if (suf.length < 2 || !suf.endsWith('班')) continue
+      if (classes.filter(x => x.endsWith(suf)).length === 1) uniqueSuffix.add(suf)
+    }
+  }
+  for (const suf of uniqueSuffix) {
+    let from = 0
+    for (;;) {
+      const i = q.indexOf(suf, from)
+      if (i < 0) break
+      cands.push({ value: classes.find(c => c.endsWith(suf)), raw: suf, index: i, len: suf.length })
+      from = i + 1
+    }
+  }
+
+  cands.sort((a, b) => (a.index - b.index) || (b.len - a.len))
+  const taken = []
+  const out = []
+  const seen = new Set()
+  for (const c of cands) {
+    const end = c.index + c.len
+    if (taken.some(t => c.index < t[1] && t[0] < end)) continue   // 与已接受的区间重叠
+    if (seen.has(c.value)) continue                              // 同一个班说了两遍，只算一次
+    taken.push([c.index, end])
+    seen.add(c.value)
+    out.push({ value: c.value, raw: c.raw, index: c.index })
+  }
+  return out
+}
+
+/**
+ * 只说了一个**含糊**简称时的候选班级（「1班」同时对应 4 个班）。
+ * 只有在 `classTokens` 一个都没抽出来时才有意义 —— 说清了就用不着问。
+ *
+ * @returns {{raw:string, options:string[]}|null}
+ */
+export function ambiguousClassToken(question, students = []) {
+  const q = String(question || '')
+  if (!q) return null
+  const classes = [...new Set((students || []).map(s => s && s.class).filter(Boolean))]
+  const map = new Map()
+  for (const c of classes) {
+    for (let i = 1; i < c.length; i++) {
+      const suf = c.slice(i)
+      if (suf.length < 2 || !suf.endsWith('班')) continue
+      const hit = classes.filter(x => x.endsWith(suf))
+      if (hit.length > 1 && !map.has(suf)) map.set(suf, hit)
+    }
+  }
+  const amb = [...map.keys()].filter(s => q.includes(s)).sort((a, b) => b.length - a.length)
+  return amb.length ? { raw: amb[0], options: map.get(amb[0]) } : null
+}
+
+/**
+ * 从问句里抽班级（单个）。
  *
  * 为什么简称的可用性要逐一验证，而不是抽一个 `[数字]班` 出来直接用：
  * 本项目的班级是「24安全1班」「24材料1班」这种 `年级+专业+序号+班` 的写法，
@@ -245,38 +334,10 @@ export function parseTimeRange(question, now = new Date()) {
  * @returns {{value:string,raw:string}|{ambiguous:string[],raw:string}|null}
  */
 export function extractClassFilter(question, students = []) {
-  const q = String(question || '')
-  if (!q) return null
-  const classes = [...new Set((students || []).map(s => s && s.class).filter(Boolean))]
-  if (!classes.length) return null
-
-  // ① 全名原样出现（长的优先，免得「24安全1班」被自己的短后缀先截走）
-  const byLen = [...classes].sort((a, b) => b.length - a.length)
-  for (const c of byLen) {
-    if (q.includes(c)) return { value: c, raw: c }
-  }
-
-  // ② 简称：在册班级的所有"去头"后缀，只留**唯一**的那些
-  const uniqueSuffix = new Set()
-  const ambiguousSuffix = new Map()   // 后缀 → 命中的班级们（用于回话时说清是哪几个）
-  for (const c of classes) {
-    for (let i = 1; i < c.length; i++) {
-      const suf = c.slice(i)
-      if (suf.length < 2 || !suf.endsWith('班')) continue
-      const hit = classes.filter(x => x.endsWith(suf))
-      if (hit.length === 1) uniqueSuffix.add(suf)
-      else if (!ambiguousSuffix.has(suf)) ambiguousSuffix.set(suf, hit)
-    }
-  }
-
-  // 唯一后缀里取**在问句中出现的最长者**（「安全1班」优先于「全1班」）
-  const present = [...uniqueSuffix].filter(s => q.includes(s)).sort((a, b) => b.length - a.length)
-  if (present.length) return { value: classes.find(c => c.endsWith(present[0])), raw: present[0] }
-
-  // ③ 只说了含糊的简称（「1班」）—— 交回上层去问，别猜
-  const amb = [...ambiguousSuffix.keys()].filter(s => q.includes(s)).sort((a, b) => b.length - a.length)
-  if (amb.length) return { ambiguous: ambiguousSuffix.get(amb[0]), raw: amb[0] }
-  return null
+  const tokens = classTokens(question, students)
+  if (tokens.length) return { value: tokens[0].value, raw: tokens[0].raw }
+  const amb = ambiguousClassToken(question, students)
+  return amb ? { ambiguous: amb.options, raw: amb.raw } : null
 }
 
 /** 性别筛选。只认「男生/女生」这种明确说法，不收单独的「男」「女」（会误伤「男女比例」这类问法） */

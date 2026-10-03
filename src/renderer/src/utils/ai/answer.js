@@ -51,8 +51,13 @@ import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
 import {
   extractQueryFilters, hasAnyFilter, describeFilters,
-  studentLookup, applyRowFilters, rowMatches
+  studentLookup, applyRowFilters, rowMatches, classTokens
 } from './queryFilters'
+import { parseShape } from './queryShape'
+// 输出形态（排名/分组/趋势/对比）的能力表与渲染全在 answerShape.js ——
+// 这里只留一行 `withShape(域, 筛过的行, opts, 概览)` 把概览换掉，
+// 免得二十多个 build 函数里各写一段排名逻辑（那正是这一批要消灭的重复）
+import { withShape, shapeNoteLines, reconcileFilters } from './answerShape'
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -400,7 +405,9 @@ function buildScores(store, opts) {
   } else {
     lines.push('没有不及格记录')
   }
-  return { lines, refs, narratable: true }
+  // 问句里说了排名/分组/趋势/对比就用那一种视角，否则原样返回上面的概览。
+  // 用的是**筛过的** scores（不是 all）—— 形态是"换个视角看同一批数据"
+  return withShape('scores', scores, opts, { lines, refs, narratable: true })
 }
 
 /**
@@ -429,13 +436,13 @@ function buildPsych(store, opts) {
     lines.push('当前没有处于高危或危机状态的记录')
   }
   if (watch.length) lines.push(`另有 ${watch.length} 条需要持续观察`)
-  return {
+  return withShape('psych', all, opts, {
     lines,
     refs,
     // 隐私开关已删除：心理记录同样显示全名（数据纯本机，不脱敏不加密）
     containsNames: crisis.length > 0,
     narratable: false
-  }
+  })
 }
 
 /**
@@ -478,7 +485,9 @@ function buildAttendance(store, opts) {
   } else {
     lines.push('没有连续缺勤 3 次及以上的学生')
   }
-  return { lines, refs, containsNames: absent3.length > 0, narratable: false }
+  // 形态吃的是 ctxs（每个学生一条），不是考勤记录 —— 出勤率这个口径在
+  // buildContext 里，这里只按班级/性别/排名把已经算好的结果重排一遍
+  return withShape('attendance', ctxs, opts, { lines, refs, containsNames: absent3.length > 0, narratable: false })
 }
 
 /**
@@ -507,7 +516,7 @@ function buildGraduate(store, opts) {
     `待就业 ${pending} 人`
   ]
   if (pending) lines.push('建议对待就业的学生逐个摸排意向')
-  return { lines, refs, narratable: true }
+  return withShape('graduate', list, opts, { lines, refs, narratable: true })
 }
 
 /**
@@ -539,7 +548,7 @@ function buildTasks(store, opts) {
     lines.push('没有逾期任务')
   }
   // 刻意不带任务标题：标题里常常写着学生姓名，一带就等于把名单送进了叙述层
-  return { lines, refs, narratable: true }
+  return withShape('tasks', tasks, opts, { lines, refs, narratable: true })
 }
 
 /** 谈话与回访：口径同 Talks.vue:149-156 */
@@ -565,7 +574,7 @@ function buildTalks(store, opts) {
   } else {
     lines.push('没有待回访的记录')
   }
-  return { lines, refs, narratable: true }
+  return withShape('talks', talks, opts, { lines, refs, narratable: true })
 }
 
 /**
@@ -588,7 +597,7 @@ function buildFocus(store, opts) {
     lines.push(`一级关注：${nameList(l1, f => f.studentName, opts, 8)}`)
     lines.push('建议及时安排谈话')
   }
-  return { lines, refs, containsNames: l1.length > 0, narratable: false }
+  return withShape('focus', all, opts, { lines, refs, containsNames: l1.length > 0, narratable: false })
 }
 
 /** 学业预警：口径同 Warnhelp.vue:96-98，姓名跟随隐私开关 */
@@ -610,7 +619,7 @@ function buildWarnhelp(store, opts) {
   if (active.length) {
     lines.push(`预警中学生：${nameList(active, w => w.studentName, opts, 8)}`)
   }
-  return { lines, refs, containsNames: active.length > 0, narratable: false }
+  return withShape('warnhelp', all, opts, { lines, refs, containsNames: active.length > 0, narratable: false })
 }
 
 /**
@@ -705,7 +714,7 @@ function makeCountBuilder(domainKey) {
     // 记录里带 studentName 才说"涉及多少人" —— 没有这个字段就别硬凑一个"人数"口径
     const names = new Set(rows.map(r => r && r.studentName).filter(Boolean))
     if (names.size) lines.push(`涉及 ${names.size} 名学生`)
-    return { lines, refs, narratable: true }
+    return withShape(domainKey, rows, opts, { lines, refs, narratable: true })
   }
 }
 
@@ -965,6 +974,14 @@ function mergeStudentDrafts(info, records) {
  *   「本月的谈话」→「没有找到叫「本月」的学生档案」
  * 两句都在回答"查无此人"，而用户问的是"这个范围的成绩/谈话"。所以认条件词必须放行，
  * 认法见下面 raws 那段。
+ *
+ * ⚠️ 加输出形态（3b）之后又冒出一整批同类的：问"换个视角看"的问法里必然带"××的"
+ * （「各班的处分排名」「最近的成绩趋势」「男生和女生的成绩哪个好」），而"的"前面
+ * 那几个字**恰恰是范围词** —— 界面实测四条全答"查无此人"。范围词的**形状**比词表稳，
+ * 所以再补两条按结构放行的：以「各/每/最/这/那/本/上/下/近/所」打头的多字词
+ * （各班、每班、最近、这个月、上周），以及含「男生/女生」的词（对比问法里会截出
+ * "生和女生"这种半个词）。逐词登记的病是**漏一个才补一个**：补完"各班"，"最近的"
+ * 又漏 —— 而每一次漏都是以一个很像回事的"查无此人"答非所问。
  */
 function detectMissingStudent(question, filters) {
   const q = String(question || '')
@@ -973,7 +990,15 @@ function detectMissingStudent(question, filters) {
   if (!m) return null
   const name = m[1]
   // 泛称词（毕业生/班级/专业…）不是人名，放行给统计意图
-  if (/^(毕业生|毕业生们|学生|同学们|同学|班级|班里|全班|专业|年级|学院|学校|大家|所有人)$/.test(name)) return null
+  if (/^(毕业生|毕业生们|学生|同学们|同学|班级|班里|全班|专业|年级|学院|学校|大家|所有人|全部|所有|全体)$/.test(name)) return null
+  // 范围词 / 时间词（结构判据，理由见下面那段补注）
+  if (/^(各|每|最|这|那|本|上|下|近|所)/.test(name)) return null
+  // 「哪个班」「哪科」是**问形态的词**（「哪个班的成绩最好」= 按班级排名），
+  // 补「哪」是这类里漏得最狠的一个：它不在上面那串里，于是一句最自然的
+  // 排名问法被答成「没有找到叫「哪个班」的学生档案」。不能用词表 ——
+  // 「哪门课」「哪一班」「哪几个班」都要一起放行，而它们的共同点只有字头。
+  if (/^哪/.test(name)) return null
+  if (/(男生|女生|男同学|女同学)/.test(name)) return null
   // 是筛条件的词（"本月""女生""九月份""班女生"…）也不是人名。
   // 判据不另立词表，直接用 queryFilters 抽出来的 raw —— 那是"哪些说法算条件"的
   // 同一处真相。另写一份必然漂移，漂移的表现就是某天又冒出
@@ -1182,14 +1207,21 @@ export function answerQuestion(question, store, options = {}) {
   const s = store || {}
   // 隐私开关已删除：姓名一律不脱敏（数据纯本机）。参数保留仅为兼容旧调用。
   const now = options.now || new Date()
+  const classTok = classTokens(q, s.students || [])
   // 筛条件从**用户原话**里抽，与命中哪个意图无关 —— 先抽再分发。
   // 抽不出来的项一律为 null（宁可按全量答，也不猜一个条件出来）。
-  const filters = options.filters || extractQueryFilters(q, { students: s.students || [], now })
+  const filters0 = options.filters || extractQueryFilters(q, { students: s.students || [], now })
+  // 输出形态（排名/分组/趋势/对比）同样从原话里抽，抽不到就是 null ——
+  // 没有形态词的老问法因此**逐字不变**（见 answerShape.withShape）。
+  // classTokens 一并传下去：对比要的是**两个**班，而筛条件只取第一个。
+  const shape = options.shape !== undefined ? options.shape : parseShape(q, { classTokens: classTok })
   const opts = {
     maskNames: false,
     suggest: null,
     ...options,
-    filters,
+    // 对比的两侧和筛条件抢同一个维度时，维度让给对比（见 reconcileFilters）
+    filters: reconcileFilters(shape, filters0),
+    shape,
     now,
     // 记录 → 班级 / 性别 的查表函数。在这里建好一次、随 opts 带下去，
     // 而不是让每个 build 函数各建一份（13 个域就是 13 遍全表扫描）
@@ -1212,7 +1244,7 @@ export function answerQuestion(question, store, options = {}) {
     if (records) return assembleAnswer('studentRecords', '学生记录', wrap(records))
     return assembleAnswer('studentInfo', '学生信息', wrap(buildStudentInfoAnswer(q, student, s, { force: true })))
   }
-  const miss = detectMissingStudent(q, filters)
+  const miss = detectMissingStudent(q, opts.filters)
   if (miss) return assembleAnswer('studentInfo', '学生信息', miss)
 
   const specific = INTENTS.filter(i => i.match.test(q) && !i.broad)
@@ -1228,8 +1260,14 @@ export function answerQuestion(question, store, options = {}) {
   const title = parts.length === 1
     ? primary.title
     : parts.map(p => p.intent.title).join(' · ')
+  const mergeTo = (draft) => {
+    // 条件交代在最前、"没采用"在最后；形态说不清的栏目的说明再往后挂一行
+    const merged = withFilterLines(draft, parts.map(p => p.intent), opts)
+    const sNotes = shapeNoteLines(parts.map(p => p.intent), opts)
+    return sNotes.length ? { ...merged, lines: [...merged.lines, ...sNotes] } : merged
+  }
   return assembleAnswer(primary.id, title, {
-    ...withFilterLines(mergeDrafts(parts), parts.map(p => p.intent), opts),
+    ...mergeTo(mergeDrafts(parts)),
     ids: parts.map(p => p.intent.id)
   })
 }
