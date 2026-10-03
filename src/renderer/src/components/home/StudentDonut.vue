@@ -35,9 +35,13 @@
  * 代码：以前它和 20 多个纯 computed 混在 Home.vue 里，既看不出边界，也没法单独
  * 测。现在这一页只管算数字，画图归这里。
  *
+ * 实例生命周期交给 utils/useEcharts（与 TrendChart 共用一套，含异步初始化的
+ * 竞态处理和 ResizeObserver）。
+ *
  * 调用方用 v-if 控制挂载（没学生时不渲染整张卡），所以这里不需要再判空。
  */
-import { onMounted, onUnmounted, ref, shallowRef, watch, nextTick } from 'vue'
+import { ref, watch } from 'vue'
+import { useEcharts } from '../../utils/useEcharts'
 
 const props = defineProps({
   studentsCount: { type: Number, default: 0 },
@@ -52,44 +56,31 @@ const props = defineProps({
 })
 
 const donutRef = ref(null)
-const donutChart = shallowRef(null)
 
-async function initDonut() {
-  if (!donutRef.value || !props.studentsCount) return
-  const echarts = await import('echarts')
-  if (donutChart.value) donutChart.value.dispose()
-  donutChart.value = echarts.init(donutRef.value)
-  donutChart.value.setOption({
+const { render } = useEcharts(donutRef, () => {
+  // 数据全为 0 时不画（全是 0 的饼图会渲染成一片空白加一个"0"标签）
+  const data = [
+    { value: props.crisisCount, name: '心理危机', itemStyle: { color: '#F87171' } },
+    { value: props.focusOnlyCount, name: '重点关注', itemStyle: { color: '#FBBF24' } },
+    { value: props.normalCount, name: '其余在读', itemStyle: { color: '#6B8AFF' } }
+  ].filter(d => d.value > 0)
+  if (!data.length) return null
+  return {
     series: [{
       type: 'pie',
       radius: ['60%', '85%'],
       center: ['50%', '50%'],
       label: { show: false },
-      data: [
-        { value: props.crisisCount, name: '心理危机', itemStyle: { color: '#F87171' } },
-        { value: props.focusOnlyCount, name: '重点关注', itemStyle: { color: '#FBBF24' } },
-        { value: props.normalCount, name: '其余在读', itemStyle: { color: '#6B8AFF' } }
-      ].filter(d => d.value > 0),
+      data,
       emphasis: { scaleSize: 4 }
     }]
-  })
-}
-
-onMounted(() => nextTick(initDonut))
+  }
+})
 
 watch(
   () => [props.studentsCount, props.focusCount, props.crisisCount, props.focusOnlyCount, props.normalCount],
-  () => nextTick(initDonut)
+  render
 )
-
-// 窗口 resize 时重算画布尺寸
-const handleResize = () => donutChart.value?.resize()
-onMounted(() => window.addEventListener('resize', handleResize))
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
-  donutChart.value?.dispose()
-  donutChart.value = null
-})
 </script>
 
 <style scoped>

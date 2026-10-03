@@ -3,7 +3,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, shallowRef } from 'vue'
+import { ref, watch } from 'vue'
+import { useEcharts } from '../../utils/useEcharts'
 
 const props = defineProps({
   data: { type: Object, required: true },
@@ -12,35 +13,12 @@ const props = defineProps({
 })
 
 const chartRef = ref(null)
-const chart = shallowRef(null)
 
-async function initChart() {
-  if (!chartRef.value) return
-  const echarts = await import('echarts')
-  chart.value = echarts.init(chartRef.value, props.theme || undefined)
-  updateChart()
-}
+// 实例的 init / resize / dispose 全在 useEcharts 里，这里只负责"画什么"
+const { render } = useEcharts(chartRef, () => props.data, { theme: props.theme })
 
-function updateChart() {
-  if (!chart.value || !props.data) return
-  chart.value.setOption(props.data, true)
-}
-
-function handleResize() {
-  chart.value?.resize()
-}
-
-watch(() => props.data, updateChart, { deep: true })
-
-onMounted(() => {
-  initChart()
-  window.addEventListener('resize', handleResize)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
-  chart.value?.dispose()
-})
+// deep：调用方传的是计算出来的 option 对象，内部分支变化也要重画
+watch(() => props.data, render, { deep: true })
 </script>
 
 <style scoped>
