@@ -128,8 +128,9 @@
 <script setup>
 import { ref, reactive, computed, nextTick, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { llmAvailable, llmStatus, llmCancel, llmListModels } from '../utils/llmClient'
-import { answerQuestion } from '../utils/ai/answer'
+import { llmAvailable, llmStatus, llmCancel, llmListModels, llmGenerate } from '../utils/llmClient'
+import { answerQuestion, assembleAnswer } from '../utils/ai/answer'
+import { runModelQuery, buildQueryPrompt } from '../utils/ai/modelQuery'
 import {
   isNarrationEnabled, setNarrationEnabled,
   narrateConclusionStream, narrateFallbackLabel
@@ -238,6 +239,54 @@ async function stopNarration() {
   await llmCancel()
 }
 
+/** 兜底查询命中时挂在气泡下面的那行说明 */
+const MODEL_QUERY_NOTE = '模型写了查询语句，数字仍由本机算出'
+
+/**
+ * 往气泡的说明行**追加**一句，不覆盖已有的。
+ * 一个气泡可能同时要说好几件事（模型写了查询 / 含姓名不润色 / 润色回退），
+ * 覆盖式的赋值会让先说的那句无声消失。
+ */
+function addNote(msg, text) {
+  if (!text) return
+  msg.note = [msg.note, text].filter(Boolean).join('；')
+}
+
+/**
+ * 意图表答不出来时的兜底：让本地模型把问题写成一条结构化查询。
+ *
+ * **只在这一种情况下走** —— 调用方只在 answerQuestion 落回 help 之后才调它。
+ * 能确定性回答的绝不交给模型，这是三道防线里的第一道（另两道在
+ * utils/ai/modelQuery.js：schema 校验挡住没登记的集合/字段，执行层与自检把
+ * 空结果、算不出来的、结构不变量被破坏的如实说出来）。
+ * 任一环节不过就返回 null，界面照旧展示内置的 help —— 不编一句话糊弄过去。
+ *
+ * 模型没就绪时**不试**：冷启动一次要好几秒，为一个大概率的"查不了"让用户干等，
+ * 不如立刻把"我能回答什么"给他。预热由 App.vue 负责，就绪后自然开始生效。
+ * 这里的 refreshStatus 是因为本页的 llmState 只在挂载和每次提问后刷新，
+ * 而预热是别处发起的 —— 不查一下会拿着一份过期的状态做判断。
+ */
+async function tryModelQuery(question) {
+  if (!llmAvailable() || noModel.value) return null
+  await refreshStatus()
+  if (llmState.value !== 'ready' && llmState.value !== 'generating') return null
+
+  let raw
+  try {
+    const r = await llmGenerate(buildQueryPrompt(question))
+    if (!r || !r.ok || !r.text) return null
+    raw = r.text
+  } catch (_) {
+    return null
+  }
+
+  const q = runModelQuery(raw, store, { maskNames: privacyMode.value })
+  if (!q.ok) return null
+  // 走**同一个装配口**：text / plain / numbers 的派生与
+  // "带姓名的结论不许进叙述层"那条闸门都由 assembleAnswer 保证，不另起一份。
+  return assembleAnswer('modelQuery', '本地模型查询', q)
+}
+
 async function sendMessage() {
   const text = inputText.value.trim()
   if (!text || busy.value) return
@@ -272,6 +321,18 @@ async function sendMessage() {
     return
   }
 
+  // ② 意图表覆盖不到（落回 help）才请本地模型写一条查询。
+  //    这一步在权威块成型**之前**，因为它产出的是权威块本身 —— 数字由 modelQuery
+  //    在本机算，模型只决定"查什么"，不产生任何数字。
+  let viaModel = false
+  if (answer.id === 'help') {
+    const qa = await tryModelQuery(text)
+    if (qa) {
+      answer = qa
+      viaModel = true
+    }
+  }
+
   // **必须 reactive()**：push 进 ref 数组的是原始对象，而本地这个 msg 变量一直指着那份原始对象 ——
   // 直接改它不触发更新，只会在别的 ref（busy/streaming）恰好同轮变化时"顺带"重渲染出来，
   // 看着能用，其实是碰运气。包成响应式后，本地变量就是模板 v-for 读到的那一个代理。
@@ -286,7 +347,9 @@ async function sendMessage() {
     time: getTimeStr(),
     answer,
     narration: 'none',
-    note: ''
+    // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为
+    // 整句都是模型答的，对下面那块"润色"的信任度也会跟着错位
+    note: viaModel ? MODEL_QUERY_NOTE : ''
   })
   messages.value.push(msg)
 
@@ -307,7 +370,7 @@ async function sendMessage() {
     //    规则会误伤姓名密集文本），如实说明原因。
     if (!answer.narratable) {
       msg.narration = 'skipped'
-      msg.note = answer.containsNames ? '该结论含学生姓名，不送本地模型，直接展示内置结论' : ''
+      addNote(msg, answer.containsNames ? '该结论含学生姓名，不送本地模型，直接展示内置结论' : '')
       return
     }
 
@@ -326,17 +389,17 @@ async function sendMessage() {
       // 用户按了停止：丢弃半截输出（理由见 stopNarration）。权威结论一直在，不受影响。
       msg.content = ''
       msg.narration = 'fallback'
-      msg.note = '已停止润色'
+      addNote(msg, '已停止润色')
     } else {
       msg.content = ''
       msg.narration = 'fallback'
-      msg.note = narrateFallbackLabel(r.reason)
+      addNote(msg, narrateFallbackLabel(r.reason))
     }
   } catch (err) {
     // 叙述层任何意外都不能让用户失去已经算出来的答案 —— 权威块压根没被这次异常碰过
     msg.content = ''
     msg.narration = 'fallback'
-    msg.note = `本地润色出错，已显示内置结论（${err.message}）`
+    addNote(msg, `本地润色出错，已显示内置结论（${err.message}）`)
   } finally {
     msg.streaming = false
     streaming.value = false

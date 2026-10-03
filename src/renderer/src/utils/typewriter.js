@@ -87,8 +87,20 @@ export function typewriterHTML(msg, html, opts = {}) {
       signal.addEventListener('abort', () => { cancelled = true }, { once: true })
     }
 
-    /** 把剩余 token 全部拼进 buffer（长文快进 / 取消时用） */
+    /**
+     * 把剩余内容拼进 buffer（长文快进 / 取消时用）。
+     *
+     * 当前这个 token **可能已经打了一半** —— 字符数先到上限就是这种情况。
+     * 要接的是它**剩下的那截**（`slice(charIdx)`），不是整个 token：整个拼上去会把
+     * 已经打出来的前半段再复制一遍。无标签的长结论是**一个**大 text token，
+     * 一走快进就会变成"前半段 + 全文"，看着像内容重复了一倍。
+     * 标签 token 的 charIdx 恒为 0（逐字只在 text 分支里推进），slice 出来就是它本身。
+     */
     function flushRest() {
+      if (tokenIdx < tokens.length) {
+        buffer += tokens[tokenIdx].content.slice(charIdx)
+        tokenIdx++
+      }
       for (let i = tokenIdx; i < tokens.length; i++) {
         buffer += tokens[i].content
       }

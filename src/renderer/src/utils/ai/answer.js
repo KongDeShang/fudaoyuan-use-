@@ -74,8 +74,13 @@ function nameList(records, getName, opts, max = 5) {
 /**
  * 由 lines 装配最终答案。text / plain / numbers 三者由同一组 lines 派生，
  * 数字集合天然一致（见文件头说明）。
+ *
+ * 导出是给**同契约的其它产出方**用的（当前是 3.4 的本地模型查询）：它必须走
+ * 同一个装配口，才能让 text/plain/numbers 的派生、以及
+ * `narratable = 显式值 !== false && !containsNames` 这条闸门与规则层一字不差。
+ * 另起一份装配，就等于在"带姓名的结论不许进叙述层"这条铁律上开一个洞。
  */
-function assemble(id, title, draft) {
+export function assembleAnswer(id, title, draft) {
   const lines = (draft.lines || []).map(s => String(s || '').trim().replace(/[。；;]+$/, '')).filter(Boolean)
   const plain = lines.join('；')
   const containsNames = !!draft.containsNames
@@ -544,17 +549,17 @@ export function answerQuestion(question, store, options = {}) {
   const broad = INTENTS.filter(i => i.match.test(q) && i.broad)
   const hits = specific.length ? specific : broad
 
-  if (!hits.length) return assemble('help', '我能回答什么', buildHelp())
+  if (!hits.length) return assembleAnswer('help', '我能回答什么', buildHelp())
 
   const parts = hits.map(intent => ({ intent, draft: runIntent(intent, s, opts) }))
   const primary = parts[0].intent
   const title = parts.length === 1
     ? primary.title
     : parts.map(p => p.intent.title).join(' · ')
-  return assemble(primary.id, title, mergeDrafts(parts))
+  return assembleAnswer(primary.id, title, mergeDrafts(parts))
 }
 
 /** 供界面展示"我能答什么"用（帮助意图的静态文本） */
 export function helpText() {
-  return assemble('help', '我能回答什么', buildHelp()).text
+  return assembleAnswer('help', '我能回答什么', buildHelp()).text
 }

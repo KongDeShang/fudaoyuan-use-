@@ -5,6 +5,7 @@ import {
   describeCaliber, divergenceOf
 } from '../src/renderer/src/utils/ai/schema.js'
 import { RECORD_EDITOR_FIELDS } from '../src/renderer/src/utils/recordEditorFields.js'
+import { STUDENT_COLLECTIONS } from '../src/renderer/src/utils/studentDataHealth.js'
 import * as query from '../src/renderer/src/utils/ai/query.js'
 
 /**
@@ -21,11 +22,46 @@ describe('COLLECTIONS：字段来自唯一来源，不重抄', () => {
     expect(domains.length).toBeGreaterThan(0)
     for (const key of domains) {
       expect(COLLECTIONS[key], `记录域 ${key} 未登记`).toBeTruthy()
-      // 引用同一份数组，不是内容相同的副本 —— 副本会在上游改动时静默分叉
-      expect(COLLECTIONS[key].fields).toBe(RECORD_EDITOR_FIELDS[key].fields)
+      // 编辑器字段引用同一份数组，不是内容相同的副本 —— 副本会在上游改动时静默分叉
+      expect(COLLECTIONS[key].editorFields).toBe(RECORD_EDITOR_FIELDS[key].fields)
       expect(COLLECTIONS[key].label).toBe(RECORD_EDITOR_FIELDS[key].title)
       expect(COLLECTIONS[key].viaEditor).toBe(true)
+      // 可查询字段必须以编辑器字段**逐个同一对象、同序**开头，补登记项只能接在后面。
+      // 这样"补登记"不会顺手把某个编辑器字段换成内容相同的副本。
+      RECORD_EDITOR_FIELDS[key].fields.forEach((f, i) => {
+        expect(COLLECTIONS[key].fields[i], `${key}[${i}] 不是同一个字段对象`).toBe(f)
+      })
     }
+  })
+
+  it('挂到学生名下的记录域都登记了 studentName，且不多不少', () => {
+    // 记录上有 studentName / studentId，但 recordEditorFields 是**抽屉**的字段表 ——
+    // 抽屉里"这条记录属于谁"已经定了，不含学生选择器，那是各栏目页自己拼的。
+    // 查询要的是记录上真实存在的键，所以按 studentDataHealth 的清单补登记。
+    const linked = new Set(STUDENT_COLLECTIONS.map(c => c.key))
+    for (const key of linked) {
+      expect(COLLECTIONS[key], `关联集合 ${key} 未登记`).toBeTruthy()
+      expect(isKnownField(key, 'studentName'), `${key} 少了 studentName`).toBe(true)
+      // 补在编辑器字段之后，不是插进去打乱位置
+      const editorLen = (COLLECTIONS[key].editorFields || []).length
+      expect(COLLECTIONS[key].fields[editorLen].key).toBe('studentName')
+    }
+    // 反向：没挂学生的集合不该冒出 studentName（多登记会让校验层放行不存在的字段）
+    for (const key of Object.keys(COLLECTIONS)) {
+      if (linked.has(key)) continue
+      expect(isKnownField(key, 'studentName'), `${key} 不该有 studentName`).toBe(false)
+    }
+  })
+
+  it('关联清单与 studentDataHealth 同源（这张表恰好覆盖记录域全体）', () => {
+    expect(STUDENT_COLLECTIONS.length).toBeGreaterThan(0)
+    expect(new Set(STUDENT_COLLECTIONS.map(c => c.key)))
+      .toEqual(new Set(Object.keys(RECORD_EDITOR_FIELDS)))
+  })
+
+  it('studentId 不登记 —— 内部主键，分组只会输出一屏 id，且存量数据可能缺', () => {
+    expect(isKnownField('scores', 'studentId')).toBe(false)
+    expect(isKnownField('scores', 'studentName')).toBe(true)
   })
 
   it('学生 / 任务是补登记的（recordEditorFields 里没有）', () => {

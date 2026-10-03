@@ -16,13 +16,15 @@
  * ── 三条铁律 ──────────────────────────────────────────────────────
  * 1. **只登记，不改变**。这个文件不改任何数字。发现两处不一致，登记进
  *    DIVERGENCES 并写明"待业务决定"，**不擅自统一** —— 改口径是业务决策。
- * 2. **字段表不在这里重抄**。记录域字段直接取自 `recordEditorFields.js`
- *    （那已是唯一来源，抄一份必然漂移）。这里只补它没有的（学生 / 任务）。
+ * 2. **字段表不在这里重抄**。记录域字段直接取自 `recordEditorFields.js`，
+ *    学生关联键取自 `studentDataHealth.js` 的 STUDENT_COLLECTIONS —— 两张表
+ *    都已是各自领域的唯一来源，抄一份必然漂移。这里只补它们没有的（学生 / 任务）。
  * 3. **拿不准就不登记**。没有登记的口径，宁可让上层说"这个算不出来"，
  *    也不要在这里编一个看起来合理的公式。
  */
 
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
+import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 
 /* ────────────────────────────── 集合 ────────────────────────────── */
 
@@ -56,6 +58,28 @@ const TASK_FIELDS = [
 ]
 
 /**
+ * 记录上的**学生关联键**。
+ *
+ * 为什么 `recordEditorFields.js` 里没有它：那张表是**档案抽屉**的字段表 ——
+ * 抽屉打开时"这条记录属于谁"已经定了，没道理再放一个学生选择器。只有各栏目页
+ * 独立新增/编辑时才需要，所以由各 View 自己在 formFields 前面拼一行
+ * `{ key: 'studentName', type: 'student', idKey: 'studentId' }`
+ * （Attendance.vue / Scores.vue / Talks.vue… 共 17 个页面，Comp.vue 拼两处）。
+ * 两边各自都对，但**查询**要的是记录上真实存在的键 —— 少了它，
+ * "每个学生几门不及格"这类最自然的问法会被校验层判成"没有这个字段"。
+ *
+ * 只登记 `studentName`，**不登记 `studentId`**：后者是内部主键，用它分组只会
+ * 输出一屏 id；且它在存量数据里可能缺（见 studentDataHealth 的体检/回填），
+ * 名字还可能是旧的下划线写法。姓名列的键名才是稳定的那个。
+ */
+const STUDENT_LINK_FIELDS = [
+  { key: 'studentName', label: '学生', type: 'input' }
+]
+
+/** 哪些集合挂到学生名下 —— 取自 studentDataHealth，不在这里另立一份 */
+const LINKED_COLLECTIONS = new Set(STUDENT_COLLECTIONS.map(c => c.key))
+
+/**
  * 可查询的集合登记表。
  * `fields` 有值 = 字段已知，可用于校验（3.4 的 schema 校验只认这里列出的字段）；
  * `fields: null` = **字段未登记**，校验层遇到它就拒绝，而不是猜。
@@ -67,7 +91,14 @@ export const COLLECTIONS = {
 
 // 记录域：字段直接引用 recordEditorFields，不重抄
 for (const [key, def] of Object.entries(RECORD_EDITOR_FIELDS)) {
-  COLLECTIONS[key] = { label: def.title || key, route: null, fields: def.fields || [], viaEditor: true }
+  const editorFields = def.fields || []
+  // 挂到学生名下的域，可查询字段 = 编辑器字段 + 学生关联键。
+  // `editorFields` 单独留一份**同一个数组对象**：编辑器仍是它唯一的读者，
+  // 而校验层读 `fields`。两份都按引用给出，谁也不抄谁。
+  const fields = LINKED_COLLECTIONS.has(key)
+    ? [...editorFields, ...STUDENT_LINK_FIELDS]
+    : editorFields
+  COLLECTIONS[key] = { label: def.title || key, route: null, editorFields, fields, viaEditor: true }
 }
 // 这些域在 store 上有集合、但没有登记字段（也没接编辑器）—— 明确标出来
 for (const key of ['timetable', 'meeting', 'comp', 'node', 'alumni', 'policy', 'material', 'learning']) {

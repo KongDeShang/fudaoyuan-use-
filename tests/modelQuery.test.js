@@ -1,0 +1,386 @@
+import { describe, it, expect } from 'vitest'
+import {
+  validateQuery, parseQuery, selfCheck, runModelQuery,
+  buildQueryPrompt, queryContract
+} from '../src/renderer/src/utils/ai/modelQuery.js'
+import { COLLECTIONS } from '../src/renderer/src/utils/ai/schema.js'
+import { assembleAnswer } from '../src/renderer/src/utils/ai/answer.js'
+
+/**
+ * 本地模型写查询的三道防线。
+ *
+ * 这一组用例的重点不是"模型写得对不对"，而是**模型写错了会怎样** ——
+ * 模型输出一律当不可信输入：越权字段、不存在的集合、荒谬数值、空结果，
+ * 每一类都要落到"如实说查不了"，绝不能硬凑一句话或吐一个编出来的数。
+ */
+
+const STORE = {
+  scores: [
+    { studentName: '张伟', subject: '数学', score: 92, fullScore: 100 },
+    { studentName: '李娜', subject: '数学', score: 55, fullScore: 100 },
+    { studentName: '王强', subject: '英语', score: 78, fullScore: 100 }
+  ],
+  dorm: [
+    { studentName: '张伟', room: '301', score: 95 },
+    { studentName: '李娜', room: '302', score: 88 }
+  ],
+  tasks: [
+    { title: 'a', status: 'todo', dueDate: '2026-09-01' },
+    { title: 'b', status: 'done', dueDate: '2026-10-20' }
+  ],
+  discipline: [],
+  psych: []
+}
+
+const run = (q, store = STORE) => runModelQuery(JSON.stringify(q), store)
+
+/* ───────────────────── ② schema 校验 ───────────────────── */
+
+describe('validateQuery：凡 schema 没登记的一律拒绝', () => {
+  it('合法查询通过', () => {
+    expect(validateQuery({ op: 'count', collection: 'scores' }).ok).toBe(true)
+    expect(validateQuery({ op: 'avg', collection: 'scores', valueField: 'score' }).ok).toBe(true)
+    expect(validateQuery({ op: 'groupCount', collection: 'scores', groupBy: 'subject' }).ok).toBe(true)
+  })
+
+  it('不存在的集合被拒', () => {
+    const v = validateQuery({ op: 'count', collection: 'student_passwords' })
+    expect(v.ok).toBe(false)
+    expect(v.reason).toContain('没有登记过')
+  })
+
+  it('不支持的操作被拒（模型爱编一个顺手的名字）', () => {
+    expect(validateQuery({ op: 'delete', collection: 'scores' }).ok).toBe(false)
+    expect(validateQuery({ op: 'rawSql', collection: 'scores' }).ok).toBe(false)
+    expect(validateQuery({ op: '', collection: 'scores' }).ok).toBe(false)
+  })
+
+  it('字段不在登记表里 → 拒（不猜）', () => {
+    const v = validateQuery({ op: 'avg', collection: 'scores', valueField: 'password' })
+    expect(v.ok).toBe(false)
+    expect(v.reason).toContain('没有字段')
+  })
+
+  it('类型不匹配 → 拒（"对姓名列求平均"必须在这一步拦掉）', () => {
+    const v = validateQuery({ op: 'avg', collection: 'scores', valueField: 'studentName' })
+    expect(v.ok).toBe(false)
+    expect(v.reason).toContain('类型')
+  })
+
+  it('dateField 必须是 date 型', () => {
+    expect(validateQuery({ op: 'trend', collection: 'talks', dateField: 'date' }).ok).toBe(true)
+    expect(validateQuery({ op: 'trend', collection: 'talks', dateField: 'followUp' }).ok).toBe(false)
+  })
+
+  it('敏感字段（身份证号）不参与任何统计', () => {
+    const v = validateQuery({ op: 'groupCount', collection: 'students', groupBy: 'idCard' })
+    expect(v.ok).toBe(false)
+    expect(v.reason).toContain('敏感')
+  })
+
+  it('字段未登记的集合 → 拒，理由是"无法校验"而不是"字段不存在"', () => {
+    // 两者都拒，但含义不同：一个是"确实没有"，一个是"我不知道有没有"
+    const v = validateQuery({ op: 'count', collection: 'timetable' })
+    expect(v.ok).toBe(false)
+    expect(v.reason).toContain('字段没有登记')
+  })
+
+  it('派生集合（规则告警）不能当普通集合查', () => {
+    // 硬查会拿到 undefined，再报一个误导性的"暂无数据"
+    const v = validateQuery({ op: 'count', collection: 'alerts' })
+    expect(v.ok).toBe(false)
+    expect(v.reason).toContain('不是可直接查询的集合')
+  })
+
+  it('limit / buckets / unit 越界被拒', () => {
+    expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', limit: 0 }).ok).toBe(false)
+    expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', limit: 999 }).ok).toBe(false)
+    expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', limit: 3.5 }).ok).toBe(false)
+    expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', dir: 'sideways' }).ok).toBe(false)
+    expect(validateQuery({ op: 'trend', collection: 'talks', dateField: 'date', buckets: 0 }).ok).toBe(false)
+    expect(validateQuery({ op: 'trend', collection: 'talks', dateField: 'date', unit: 'year' }).ok).toBe(false)
+  })
+
+  it('不是对象的一律拒', () => {
+    expect(validateQuery(null).ok).toBe(false)
+    expect(validateQuery('count').ok).toBe(false)
+    expect(validateQuery([1, 2]).ok).toBe(false)
+    expect(validateQuery(undefined).ok).toBe(false)
+  })
+})
+
+/* ───────────────────── 解析模型输出 ───────────────────── */
+
+describe('parseQuery：容忍口语包装，但不做模糊修补', () => {
+  it('纯 JSON', () => {
+    expect(parseQuery('{"op":"count","collection":"scores"}').query.op).toBe('count')
+  })
+
+  it('```json 围栏', () => {
+    const raw = '好的，这是查询：\n```json\n{"op":"count","collection":"dorm"}\n```\n希望有帮助'
+    expect(parseQuery(raw).query.collection).toBe('dorm')
+  })
+
+  it('前后有废话也能取出第一个对象', () => {
+    const raw = '我需要先查一下 {"op":"count","collection":"tasks"} 就这些'
+    expect(parseQuery(raw).ok).toBe(true)
+    expect(parseQuery(raw).query.collection).toBe('tasks')
+  })
+
+  it('没有 JSON / JSON 坏了 → 明确失败', () => {
+    expect(parseQuery('我不知道').ok).toBe(false)
+    expect(parseQuery('{"op":').ok).toBe(false)
+    expect(parseQuery('').ok).toBe(false)
+  })
+
+  it('嵌套对象取的是最外层（用最外层的括号配对）', () => {
+    const raw = '{"op":"count","collection":"scores","extra":{"a":1}}'
+    expect(parseQuery(raw).query.extra.a).toBe(1)
+  })
+})
+
+/* ───────────────────── ③ 结果自检 ───────────────────── */
+
+describe('selfCheck：结构不变量被破坏就说"算不出来"', () => {
+  it('分组之和必须等于记录总数', () => {
+    const q = { op: 'groupCount', collection: 'scores', groupBy: 'subject' }
+    const ok = { rows: STORE.scores, groups: [{ key: '数学', count: 2 }, { key: '英语', count: 1 }] }
+    expect(selfCheck(q, ok).ok).toBe(true)
+    const bad = { rows: STORE.scores, groups: [{ key: '数学', count: 2 }] } // 丢了一桶
+    expect(selfCheck(q, bad).ok).toBe(false)
+    expect(selfCheck(q, bad).reason).toContain('对不上')
+  })
+
+  it('计数不能超过记录总数', () => {
+    const q = { op: 'count', collection: 'scores' }
+    expect(selfCheck(q, { rows: STORE.scores, value: 3 }).ok).toBe(true)
+    const bad = selfCheck(q, { rows: STORE.scores, value: 99 })
+    expect(bad.ok).toBe(false)
+    expect(bad.reason).toContain('超出')
+  })
+
+  it('聚合值不能是荒谬量级', () => {
+    const q = { op: 'avg', collection: 'scores', valueField: 'score' }
+    expect(selfCheck(q, { rows: STORE.scores, value: 75 }).ok).toBe(true)
+    expect(selfCheck(q, { rows: STORE.scores, value: 1.87e98 }).ok).toBe(false)
+    expect(selfCheck(q, { rows: STORE.scores, value: NaN }).ok).toBe(false)
+    // null 是合法的"没有可用数值"，由执行层如实说明，自检不拦
+    expect(selfCheck(q, { rows: STORE.scores, value: null }).ok).toBe(true)
+  })
+
+  it('排名里出现非数值 → 拒', () => {
+    const q = { op: 'topN', collection: 'scores', valueField: 'score', limit: 5 }
+    expect(selfCheck(q, { rows: STORE.scores, items: [{ value: 92 }] }).ok).toBe(true)
+    expect(selfCheck(q, { rows: STORE.scores, items: [{ value: '92' }] }).ok).toBe(false)
+  })
+
+  it('趋势计数之和不能超过记录总数', () => {
+    const q = { op: 'trend', collection: 'talks', dateField: 'date' }
+    expect(selfCheck(q, { rows: [1, 2], slots: [{ count: 2 }] }).ok).toBe(true)
+    expect(selfCheck(q, { rows: [1, 2], slots: [{ count: 5 }] }).ok).toBe(false)
+  })
+})
+
+/* ───────────────────── 全流程与空结果 ───────────────────── */
+
+describe('runModelQuery：一条龙，任何一步不过都如实说', () => {
+  it('合法查询算出真数', () => {
+    const r = run({ op: 'count', collection: 'scores' })
+    expect(r.ok).toBe(true)
+    expect(r.lines.join('')).toContain('共 3 条记录')
+  })
+
+  it('求平均：算出 (92+55+78)/3 = 75', () => {
+    const r = run({ op: 'avg', collection: 'scores', valueField: 'score' })
+    expect(r.ok).toBe(true)
+    expect(r.lines.join('')).toContain('75')
+  })
+
+  it('**空集合时的平均：如实说算不出来，不吐 0 也不吐 NaN**', () => {
+    // 这是 1.87e+98 那一族的正解
+    const r = runModelQuery(
+      JSON.stringify({ op: 'avg', collection: 'scores', valueField: 'score' }),
+      { scores: [{ studentName: '张伟' }] } // 有记录但分数取不到
+    )
+    expect(r.ok).toBe(true)
+    expect(r.isEmpty).toBe(true)
+    expect(r.lines.join('')).toContain('算不出来')
+    expect(r.lines.join('')).not.toContain('NaN')
+  })
+
+  it('集合为空（连记录都没有）→ 暂无数据', () => {
+    const r = run({ op: 'count', collection: 'discipline' })
+    expect(r.ok).toBe(true)
+    expect(r.isEmpty).toBe(true)
+    expect(r.lines.join('')).toContain('暂无')
+  })
+
+  it('模型写错集合 → 走到 validate 阶段就被挡，不执行', () => {
+    const r = run({ op: 'count', collection: '不存在' })
+    expect(r.ok).toBe(false)
+    expect(r.stage).toBe('validate')
+  })
+
+  it('模型吐了非 JSON → 走到 parse 阶段被挡', () => {
+    const r = runModelQuery('我觉得应该查成绩', STORE)
+    expect(r.ok).toBe(false)
+    expect(r.stage).toBe('parse')
+  })
+
+  it('分组计数结果与记录数一致', () => {
+    const r = run({ op: 'groupCount', collection: 'scores', groupBy: 'subject' })
+    expect(r.ok).toBe(true)
+    expect(r.groups.reduce((a, g) => a + g.count, 0)).toBe(3)
+    expect(r.lines.join('')).toContain('数学 2')
+  })
+
+  it('按姓名分组会带出姓名 → 必须标记 containsNames 且不可叙述', () => {
+    const r = run({ op: 'groupCount', collection: 'scores', groupBy: 'studentName' })
+    expect(r.containsNames).toBe(true)
+    expect(r.narratable).toBe(false)
+    // 默认脱敏：结论里不能出现全名
+    expect(r.lines.join('')).not.toContain('张伟')
+    expect(r.lines.join('')).toContain('张*')
+  })
+
+  it('maskNames 关闭时分组显示全名，但仍然不可叙述', () => {
+    const r = runModelQuery(
+      JSON.stringify({ op: 'groupCount', collection: 'scores', groupBy: 'studentName' }),
+      STORE, { maskNames: false }
+    )
+    expect(r.lines.join('')).toContain('张伟')
+    expect(r.narratable).toBe(false)
+  })
+
+  it('排名按数值降序，取不到数值的记录被排除', () => {
+    const r = run({ op: 'topN', collection: 'scores', valueField: 'score', limit: 2 })
+    expect(r.ok).toBe(true)
+    expect(r.items.map(i => i.value)).toEqual([92, 78])
+  })
+
+  it('排名带出了学生姓名 → 必须脱敏，并标记 containsNames / 不可叙述', () => {
+    // 排名列必然是数值列，所以"有没有姓名"要看**记录**，不能看 valueField ——
+    // 早先按 valueField 判，结果排学生也判成"没姓名"：既写了全名，又标了可叙述，
+    // 全名就顺着叙述层出去了。这条钉住那个漏法。
+    const r = run({ op: 'topN', collection: 'scores', valueField: 'score', limit: 2 })
+    expect(r.containsNames).toBe(true)
+    expect(r.narratable).toBe(false)
+    const text = r.lines.join('')
+    expect(text).not.toContain('张伟')
+    expect(text).toContain('张*')
+    for (const it of r.items) expect(it.label).not.toMatch(/伟|娜|强/)
+  })
+
+  it('排名里没有学生姓名时不受影响（照常可叙述）', () => {
+    const r = runModelQuery(
+      JSON.stringify({ op: 'topN', collection: 'scores', valueField: 'score', limit: 2 }),
+      { scores: [{ subject: '数学', score: 92 }, { subject: '英语', score: 78 }] }
+    )
+    expect(r.containsNames).toBe(false)
+    expect(r.narratable).toBe(true)
+  })
+
+  it('排名遇到没有可用数值的集合 → 如实说没有可排的', () => {
+    const r = runModelQuery(
+      JSON.stringify({ op: 'topN', collection: 'scores', valueField: 'score', limit: 3 }),
+      { scores: [{ studentName: '张伟' }] }
+    )
+    expect(r.ok).toBe(true)
+    expect(r.isEmpty).toBe(true)
+    expect(r.lines.join('')).toContain('没有可用于排名的数值')
+  })
+
+  it('求和与趋势也能跑通', () => {
+    const s = run({ op: 'sum', collection: 'scores', valueField: 'score' })
+    expect(s.lines.join('')).toContain('225')
+  })
+})
+
+/* ───────────────────── 提示词从 schema 现生成 ───────────────────── */
+
+describe('buildQueryPrompt：允许的范围与 schema 同源', () => {
+  const prompt = buildQueryPrompt('宿舍里住了几个人')
+
+  it('提示词里列出的是 schema 里真实存在的集合同名键', () => {
+    for (const key of ['scores', 'dorm', 'tasks']) {
+      expect(prompt).toContain(key)
+    }
+    // 未登记/派生的不该出现
+    expect(prompt).not.toContain('alerts')
+    expect(prompt).not.toContain('timetable')
+  })
+
+  it('敏感字段不进提示词（模型根本看不到它）', () => {
+    expect(prompt).not.toContain('idCard')
+  })
+
+  it('带上用户原问题', () => {
+    expect(prompt).toContain('宿舍里住了几个人')
+  })
+
+  it('每个可用集合在提示词里的字段都真实存在于 schema', () => {
+    for (const def of Object.values(COLLECTIONS)) {
+      if (def.derived || !Array.isArray(def.fields) || !def.fields.length) continue
+      for (const f of def.fields) {
+        if (f.sensitive) continue
+        expect(prompt).toContain(`${f.key}:${f.type}`)
+      }
+    }
+  })
+})
+
+/* ───────────────────── 与装配口的契约 ───────────────────── */
+
+describe('本地模型查询走的是和规则层**同一个**装配口', () => {
+  // 另起一份装配就等于在"带姓名的结论不许进叙述层"这条铁律上开一个洞，
+  // 所以这一组锁的是"模型的产出必须能被 assembleAnswer 直接吃掉"。
+  it('每种操作的产出都带齐装配口要读的四个标记', () => {
+    const store = { ...STORE, talks: [{ studentName: '张伟', date: '2026-09-01' }] }
+    const queries = [
+      { op: 'count', collection: 'scores' },
+      { op: 'groupCount', collection: 'scores', groupBy: 'subject' },
+      { op: 'topN', collection: 'scores', valueField: 'score' },
+      { op: 'sum', collection: 'scores', valueField: 'score' },
+      { op: 'avg', collection: 'scores', valueField: 'score' },
+      { op: 'trend', collection: 'talks', dateField: 'date' }
+    ]
+    for (const q of queries) {
+      const r = runModelQuery(JSON.stringify(q), store)
+      expect(r.ok, `${q.op} 没跑通`).toBe(true)
+      for (const k of ['lines', 'refs', 'narratable', 'containsNames', 'isEmpty']) {
+        expect(r[k], `${q.op} 少了 ${k}`).toBeDefined()
+      }
+      expect(Array.isArray(r.lines), `${q.op} 的 lines 不是数组`).toBe(true)
+      expect(Array.isArray(r.refs), `${q.op} 的 refs 不是数组`).toBe(true)
+      expect(r.lines.length, `${q.op} 一句话都没说`).toBeGreaterThan(0)
+    }
+  })
+
+  it('计数类结论装配后是一份完整答案（numbers 由 plain 反推）', () => {
+    const r = runModelQuery(JSON.stringify({ op: 'count', collection: 'scores' }), STORE)
+    const a = assembleAnswer('modelQuery', '本地模型查询', r)
+    expect(a.id).toBe('modelQuery')
+    expect(a.text).toContain('共 3 条记录')
+    // extractNumbers 给的是字符串形式的数值（叙述层的白名单就按这个比）
+    expect(a.numbers).toContain('3')
+    expect(a.narratable).toBe(true)
+  })
+
+  it('按姓名分组：**装配口**把它压成不可叙述，不靠调用方自觉', () => {
+    const r = runModelQuery(
+      JSON.stringify({ op: 'groupCount', collection: 'scores', groupBy: 'studentName' }), STORE
+    )
+    const a = assembleAnswer('modelQuery', '本地模型查询', r)
+    expect(a.containsNames).toBe(true)
+    expect(a.narratable).toBe(false)
+  })
+})
+
+describe('queryContract', () => {
+  it('暴露版本与操作名', () => {
+    const c = queryContract()
+    expect(c.version).toBe(1)
+    expect(c.ops).toContain('avg')
+    expect(c.operations).toContain('groupBy')
+  })
+})
