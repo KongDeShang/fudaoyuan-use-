@@ -172,11 +172,6 @@
         </EmptyState>
       </el-card>
 
-      <div v-if="selectedTasks.length" class="batch-bar">
-        <span>已选 {{ selectedTasks.length }} 项</span>
-        <el-button size="small" @click="batchComplete">批量完成</el-button>
-        <el-button size="small" type="danger" @click="batchDelete">批量删除</el-button>
-      </div>
     </template>
 
     <!-- 日程编辑弹窗 -->
@@ -442,7 +437,6 @@ function createMemoOnDay() {
 // ---------------- 备忘录 ----------------
 const filterPriority = ref('')
 const filterStatus = ref('')
-const selectedTasks = ref([])
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'tasks',
@@ -521,26 +515,16 @@ function toggleTask(task) {
   store.markDirty('tasks')
 }
 
-function batchComplete() {
-  for (const task of selectedTasks.value) {
-    task.status = 'done'
-    task.completedAt = new Date().toISOString()
-  }
-  store.markDirty('tasks')
-  selectedTasks.value = []
-  ElMessage.success('已批量完成')
-}
-
-async function batchDelete() {
-  try {
-    await ElMessageBox.confirm(`确定删除选中的 ${selectedTasks.value.length} 个备忘录吗？`, '批量删除', { type: 'warning' })
-    const ids = new Set(selectedTasks.value.map(t => t.id))
-    store.tasks = store.tasks.filter(t => !ids.has(t.id))
-    store.markDirty('tasks')
-    selectedTasks.value = []
-    ElMessage.success('已批量删除')
-  } catch (_) {}
-}
+/**
+ * 这里原来有一段"批量操作条"（批量完成 / 批量删除）和配套的两个函数，但它**从第一天
+ * 起就是死的**：`selectedTasks` 只有清空、没有任何一处往里写过东西，
+ * 行上唯一的复选框是"完成"开关（`toggleTask`），不承担选中语义。
+ * 于是那条浮条永远不出现、两个函数永远调不到 —— 基线提交里就是这个状态。
+ *
+ * 本批**删除**它：不改变任何可见行为，只是不再让读者以为这里有个批量功能。
+ * 若确实需要批量完成/删除，应按考勤页那套"点选 → 底部浮条（带清除）"补上：
+ * 那是加功能，不是修 bug。
+ */
 </script>
 
 <style scoped>
@@ -651,5 +635,4 @@ async function batchDelete() {
 .task-actions { display: flex; gap: 4px; opacity: 0; transition: opacity var(--dur-fast); }
 .task-item:hover .task-actions,
 .task-item:focus-within .task-actions { opacity: 1; }
-.batch-bar { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line); border-radius: var(--r, 16px); padding: 12px 24px; display: flex; align-items: center; gap: 16px; box-shadow: var(--sh-lg); z-index: 100; }
 </style>

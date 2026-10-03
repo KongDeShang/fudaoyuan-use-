@@ -83,16 +83,35 @@ function normalize(v) {
 
 const data = ref(normalize(props.modelValue))
 
+/**
+ * 自己 emit 出去的那个对象。
+ *
+ * 父组件用的是 `v-model="formData[field.key]"`，也就是把**我们刚发出去的对象
+ * 原样写回** `props.modelValue`。不认出这件事的话，每敲一个字符的顺序是：
+ * sync 克隆一遍成员树 → 父组件回写 → 这个 deep watcher 触发 → `normalize`
+ * **再克隆一遍** → 整体替换 `data.value` → 整个成员列表重渲染。
+ * 30 个成员时，一次按键要重建 60 个对象并重新 patch 150 个输入框。
+ *
+ * 用**引用相等**认出"这次变化就是我刚发出去的"直接返回。父组件若哪天改成
+ * 克隆一份再回写（引用就对不上了），这里会退回原来的行为 —— 慢，但仍然正确。
+ */
+let lastEmitted = null
+
 // 外部值变化（换人/重置表单）时整体重载；组件内部编辑只走 emit，不回写 props
 watch(() => props.modelValue, (v) => {
+  if (v === lastEmitted) return
   data.value = normalize(v)
 }, { deep: true })
 
 function sync() {
-  emit('update:modelValue', {
+  // 每个成员都要**复制**出去：成员对象是 normalize 时私有建的，父组件的
+  // formData 拿到的是独立的一份，"编辑一半取消"因此不会污染原学生数据。
+  const next = {
     count: data.value.count,
     members: data.value.members.map(m => ({ ...m }))
-  })
+  }
+  lastEmitted = next
+  emit('update:modelValue', next)
 }
 
 function addMember() {
