@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 教育工作台 - 写操作工具注册表（AI 助手"能办事"的第一步）
  *
  * 这一层回答两个问题：
@@ -355,12 +355,16 @@ export const WRITE_TOOL_IDS = Object.keys(WRITE_TOOLS)
 
 /* ────────────────────────── 写意图检测 ────────────────────────── */
 
-/** 触发写链路的动词词表（按优先级排序） */
-const WRITE_VERBS = [
-  '请假', '缺勤', '迟到',            // 考勤三态（"朱勇请假"）
-  '记一下', '记录一下', '记一条', '记录一条', '帮我记', '帮我记录',
-  '建一条', '新建', '新增', '添加', '录入', '登记',
-  '改成', '改为', '改成是', '修改', '更新'
+/**
+ * 考勤类型词表 → 类型（任务 2 修复：「旷课」「逃课」是学校语境里的缺勤，
+ * 口头报「张伟旷课了」应记成缺勤，而不是被规则层当查询或漏掉）
+ */
+const ATT_TYPE_WORDS = [
+  { word: '请假', type: '请假' },
+  { word: '缺勤', type: '缺勤' },
+  { word: '旷课', type: '缺勤' },
+  { word: '逃课', type: '缺勤' },
+  { word: '迟到', type: '迟到' }
 ]
 
 /** 把学生档案的宿舍描述拆成 楼号+房号（"5号楼202" → {dormBuilding:'5号楼', dormRoom:'202'}） */
@@ -430,23 +434,28 @@ export function detectWriteIntent(question, store) {
   // ① 考勤三态优先（动词本身就是类型）
   //    注意"缺勤了几次 / 多少人请假"是**查询**不是写 —— 含统计词时一律不触发，
   //    交给规则层答数字，绝不抢答成一条考勤记录。
-  const attType = WRITE_VERBS.slice(0, 3).find(v => q.includes(v))
-  if (attType) {
+  const attHit = ATT_TYPE_WORDS.find(w => q.includes(w.word))
+  if (attHit) {
     if (/多少|几个|几次|几门|几天|几周|几月|有谁|谁请假|谁缺勤|统计|人数|人次|请假率|缺勤率|吗\b|呢\b|？|\?/.test(q)) return null
-    const name = extractStudentName(q, students)
-    if (!name || typeof name !== 'string') return null
-    const date = q.match(/(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?|今天|明天|昨天)/)
-    const d = date ? normalizeDate(date[0]) : today()
-    return {
-      tool: 'createAttendance',
-      params: {
-        studentName: name,
-        type: attType,
-        date: d,
-        course: extractCourse(q),
-        reason: extractReason(q)
-      },
-      missing: []
+    // 「张伟旷课被记过」是处分不是考勤 —— 旷课/逃课是描述性动词，
+    // 出现处分词时把记录权让给领域写规则（任务 2 别名不抢处分）
+    const disciplineCtx = attHit.type === '缺勤' && /记过|通报批评|留校察看|严重警告|警告处分|处分/.test(q)
+    if (!disciplineCtx) {
+      const name = extractStudentName(q, students)
+      if (!name || typeof name !== 'string') return null
+      const date = q.match(/(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?|今天|明天|昨天)/)
+      const d = date ? normalizeDate(date[0]) : today()
+      return {
+        tool: 'createAttendance',
+        params: {
+          studentName: name,
+          type: attHit.type,
+          date: d,
+          course: extractCourse(q),
+          reason: extractReason(q)
+        },
+        missing: []
+      }
     }
   }
 
@@ -539,11 +548,16 @@ function normalizeDate(text) {
     const d = new Date(now.getTime() - 86400000)
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   }
-  const week = text.match(/^下(周一|周二|周三|周四|周五|周六|周日|星期[一二三四五六日]|周|星期)$/)
+  const week = text.match(/^下(周一|周二|周三|周四|周五|周六|周日|星期一|星期二|星期三|星期四|星期五|星期六|星期日|周|星期)$/)
   if (week) {
-    const map = { 周一: 1, 周二: 2, 周三: 3, 周四: 4, 周五: 5, 周六: 6, 周日: 7, 星期: 1, 周: 1 }
+    // 周X 全量映射（任务 2 修复：「截止下周五」此前 map 缺 周五/星期六 等键，
+    // 归一化直接返回原文，落到校验层报「需要 YYYY-MM-DD」）
+    const dayNames = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7 }
     const key = week[1]
-    return nextWeekday(map[key] || 1)
+    let target
+    if (key === '周' || key === '星期') target = 1
+    else target = dayNames[key.replace(/^星期/, '')]
+    return nextWeekday(target || 1)
   }
   const m1 = text.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/)
   if (m1) {
@@ -586,10 +600,13 @@ function extractTaskTitle(q) {
   return ''
 }
 
-/** 待办截止日期 */
+/** 待办截止日期：支持「截止下周五」与「下星期六截止」两种语序 */
 function extractDueDate(q) {
-  const m = q.match(/(?:截止|到期|前|之前)\s*(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?|明天|下[周星期一二三四五六日]{1,2}|今天|昨天)/)
+  const m = q.match(/(?:截止|到期|前|之前)\s*(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?|明天|下[周星期一二三四五六日]{1,3}|今天|昨天)/)
   if (m) return normalizeDate(m[1])
+  // 「下星期六截止」—— 日期在截止词前面（任务 2 修复）
+  const m2 = q.match(/(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?|明天|下[周星期一二三四五六日]{1,3}|今天|昨天)\s*(?:截止|到期|之前|前)/)
+  if (m2) return normalizeDate(m2[1])
   const d = q.match(/(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}月\d{1,2}日?)/)
   return d ? normalizeDate(d[1]) : ''
 }
@@ -907,3 +924,4 @@ export function collectionWritable(collection) {
   if (collection === 'students' || collection === 'tasks') return true
   return !!getRecordEditor(collection)
 }
+
