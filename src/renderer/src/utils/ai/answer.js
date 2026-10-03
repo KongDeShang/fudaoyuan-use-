@@ -49,6 +49,10 @@ import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
 import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
+import {
+  extractQueryFilters, hasAnyFilter, describeFilters,
+  studentLookup, applyRowFilters, rowMatches
+} from './queryFilters'
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -121,6 +125,221 @@ export function assembleAnswer(id, title, draft) {
   }
 }
 
+/* ────────────────────────── 筛条件：能力表 + 应用 + 回显 ────────────────────────── */
+
+/**
+ * **每个意图支持哪些筛选维度，以及维度落在记录的哪个字段上。**
+ *
+ * 这张表是这批改动的核心，它同时解决两件事：
+ *
+ * ① **能不能筛**。不在表里 = 该意图不支持任何筛选。旧行为是"不支持也照样答全量，
+ *    且一个字都不提" —— 用户问"三班的成绩"，拿到的是全年级的成绩，而回答里
+ *    既没有"三班"也没有"全年级"，看不出被忽略了。
+ *
+ * ② **凭哪个字段筛**。班级 / 性别不在记录上，要经由 `studentName` 去学生档案里查
+ *    （`studentLookup`）；时间则各域字段名不同（`date` / `dueDate` / `leaveDate`…），
+ *    写错一个就是把整批记录筛空。所以字段名必须**逐域显式写下来**，
+ *    而不是按"名字像日期就算"猜。
+ *
+ * dims 里没写的维度、和表里没有的意图，一律走"条件用不上"的明说路径（见
+ * `filterNotesFor`），不会静默降级成全量。
+ *
+ * scoped: 'month' 表示**这个意图的口径本来就是本月**（考勤、工作总结按本月统计），
+ * 用户说"本月"时它不需要再筛一遍 —— 那不是"没答"，是"已经答的就是这个"。
+ * 不这么标的话，一句"本月考勤怎么样"会多出"⚠️时间条件没用上"的假警告。
+ */
+export const FILTER_SPECS = {
+  // ── 记录域：班级 / 性别走 studentName → 学生档案，时间走各自的日期字段 ──
+  scores: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  talks: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  psych: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  warnhelp: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  graduate: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'signDate' },
+  focus: { dims: ['class', 'gender'], nameField: 'studentName' },   // 重点学生没有日期字段
+  tasks: { dims: ['range'], dateField: 'dueDate' },                 // 任务不挂学生，无法按班级筛
+  // ── 只报条数的域（口径未登记）。日期字段按各自的真实字段名写 ──
+  stay: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'startDate' },
+  leave: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'leaveDate' },
+  pcontact: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  discipline: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  honor: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  finance: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  party: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  org: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'startDate' },
+  safety: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  dorm: { dims: ['range'], dateField: 'date' },                     // 宿舍记录按房间组织，不挂学生
+  comp: { dims: ['range'], dateField: 'date' },
+  // 班会记录自带 class 字段（记录属于哪个班），不必去学生档案查
+  meeting: { dims: ['class', 'range'], classField: 'class', dateField: 'date' },
+  alumni: { dims: [] },
+  // ── 口径本来就是本月的两个 ──
+  attendance: { dims: ['class', 'gender'], nameField: 'studentName', scoped: 'month' },
+  summary: { dims: [], scoped: 'month' },
+  // 告警由规则引擎现算，按班级筛要改规则层的取数，不在本次范围
+  alerts: { dims: [] },
+  overview: { dims: [] }
+}
+
+/** 该域实际能用上哪些条件 —— 能力表裁完的结果；一个都用不上时返回 null */
+function activeFiltersFor(domainKey, opts) {
+  const spec = FILTER_SPECS[domainKey]
+  const f = opts && opts.filters
+  if (!spec || !hasAnyFilter(f)) return null
+  const dims = spec.dims || []
+  const out = {}
+  if (f.class && dims.includes('class')) out.class = f.class
+  if (f.gender && dims.includes('gender')) out.gender = f.gender
+  if (f.range && dims.includes('range')) out.range = f.range
+  return Object.keys(out).length ? out : null
+}
+
+/**
+ * 按条件筛一批记录。**没条件、或该域不支持其中任何一条时原样返回** ——
+ * "不支持"由 `filterNotesFor` 明说，不在这里静默处理（否则就成了无声降级）。
+ */
+function filterRows(rows, domainKey, opts) {
+  const active = activeFiltersFor(domainKey, opts)
+  if (!active) return rows
+  return applyRowFilters(rows, active, FILTER_SPECS[domainKey], opts && opts.lookup)
+}
+
+/** 某句时间范围是不是就是该域口径本身（例：问"本月"的考勤） */
+function isIntrinsicScope(spec, range, opts) {
+  if (!spec || spec.scoped !== 'month' || !range) return false
+  const now = (opts && opts.now) || new Date()
+  const thisMonth = `month:${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  return range.key === thisMonth
+}
+
+/**
+ * 这批条件在这个意图上**用上了什么、没用上什么**。
+ *
+ * 没用上的要**明说**，因为"悄悄按全量答"和"老实答全量"在屏幕上长得一模一样，
+ * 而前者会让用户以为那就是筛选后的结果 —— 例如他问"三班不及格的有几个"，
+ * 拿到的是全年级的数字，比他真正想知道的多好几倍，他却看不出来。
+ *
+ * @returns {{applied:Array, ignored:Array}} 每项是 {kind, text}
+ */
+function filterNotesFor(intentId, opts) {
+  const f = (opts && opts.filters) || {}
+  const spec = FILTER_SPECS[intentId]
+  // "用上了没有"只在 activeFiltersFor 里判一次，这里照抄它的结论 ——
+  // 判两遍的话，将来给某个域加了维度而这里忘了改，就会出现
+  // "数字筛过了、话里却说没筛"的不一致
+  const active = activeFiltersFor(intentId, opts) || {}
+  const applied = []
+  const ignored = []
+  const put = (kind, text, ok) => (ok ? applied : ignored).push({ kind, text })
+
+  if (f.class) put('class', `班级 ${f.class}`, !!active.class)
+  if (f.gender) put('gender', `性别 ${f.gender}`, !!active.gender)
+  if (f.range) {
+    // 口径本来就是本月的域（考勤 / 工作总结）：用户说"本月"时它答的就是这个，
+    // 不该报"条件没用上" —— 那是假警告，比不警告更让人不信任
+    put('range', f.range.label, !!active.range || isIntrinsicScope(spec, f.range, opts))
+  }
+  // 含糊的班级（"1班"同时对应好几个）永远算没用上 —— 它在任何域上都不会被应用
+  if (f.ambiguousClass) {
+    ignored.push({
+      kind: 'ambiguousClass',
+      text: `「${f.ambiguousClass.raw}」同时对应 ${f.ambiguousClass.options.join('、')}，说不准是哪个班`
+    })
+  }
+  return { applied, ignored }
+}
+
+/** 筛完一条不剩时的说法。**必须与"这个域本来就没数据"区分开** */
+function noMatchDraft(label, opts, refs = []) {
+  return {
+    lines: [`${label}：按「${describeFilters(opts && opts.filters)}」筛完没有记录（该栏目本身是有数据的，是条件筛掉的）`],
+    refs,
+    isEmpty: true,
+    narratable: false
+  }
+}
+
+/** 这次答的是"筛过的一批"还是"全部" —— 措辞要跟着变（见 buildScores 里的用法） */
+function isFiltered(domainKey, opts) {
+  return !!activeFiltersFor(domainKey, opts)
+}
+
+/** 单条条件的人话（与 describeFilters 同源，但能只取其中一条） */
+function conditionText(kind, f) {
+  if (kind === 'class') return `班级 ${f.class}`
+  if (kind === 'gender') return `性别 ${f.gender}`
+  return f.range ? f.range.label : ''
+}
+
+/**
+ * 答案里的两行"条件交代"：
+ *   · head —— 这次**确实按哪些条件筛了**，放在第一行。用户说"九月份"，
+ *     必须能在回答里看见 2026-09-01 ~ 2026-09-30，否则他无从判断听没听错月份。
+ *   · tail —— **哪一条没用上**，以及是哪些栏目没用上。放在最后。
+ *
+ * 两行都要有，缺一不可：
+ *   · 只回显不说没用上 → 用户以为"三班的数字"是全年级筛出来的
+ *   · 只说没用上不回显 → 用户以为"九月份"生效了（其实月份解析错了）
+ *
+ * 一句话问到好几个域时，按**域**列举谁没用上，而不是笼统一句"部分条件未生效" ——
+ * 后者用户没法知道该信哪一段。
+ */
+function filterLinesFor(hits, opts) {
+  const f = (opts && opts.filters) || {}
+  const kinds = []
+  if (f.class) kinds.push('class')
+  if (f.gender) kinds.push('gender')
+  if (f.range) kinds.push('range')
+
+  const head = []
+  const tail = []
+
+  // 含糊的班级永远用不上（"1班"同时对应好几个），单独说，且要说清是哪几个
+  if (f.ambiguousClass) {
+    tail.push(`⚠️ 「${f.ambiguousClass.raw}」同时对应 ${f.ambiguousClass.options.join('、')}，`
+      + '说不准是哪个班，这次没有按班级筛')
+  }
+  if (!kinds.length) return { head, tail }
+
+  const usage = kinds.map(k => {
+    // 三种栏目要分开：**真筛了**的（数字被条件缩小过）、**口径本来就是它**的
+    // （问"本月"的考勤）、和**吃不下**的。
+    // 中间那类既不该进第一行也不该报警：它没被缩小，也谈不上"没用上" ——
+    // 一律算"用上了"会让"这个月考勤怎么样"这种老问题凭空多出一行回显，
+    // 一律算"没用上"又会无中生有一条 ⚠️。两种都是噪音。
+    const strict = hits.filter(it => (activeFiltersFor(it.id, opts) || {})[k])
+    const silent = hits.filter(it =>
+      !strict.includes(it) &&
+      filterNotesFor(it.id, opts).applied.some(a => a.kind === k))
+    return { k, users: strict, others: hits.filter(it => !strict.includes(it) && !silent.includes(it)) }
+  })
+
+  const used = usage.filter(u => u.users.length)
+  if (used.length) head.push(`筛选条件：${used.map(u => conditionText(u.k, f)).join(' · ')}`)
+
+  for (const u of usage) {
+    if (!u.others.length) continue
+    // 全部栏目都没吃下这条时，不要说"某某没用上" —— 那会让读者以为别处生效了；
+    // 反过来只有少数几个没用上时，必须**点名**是哪几个，不能笼统一句"部分条件未生效"
+    tail.push(u.others.length === hits.length
+      ? `⚠️ 「${conditionText(u.k, f)}」没有栏目采用，下面的数字仍是全量`
+      : `⚠️ 「${conditionText(u.k, f)}」在${u.others.map(it => `「${it.title}」`).join('、')}里没有采用，那里的数字仍是全量`)
+  }
+  return { head, tail }
+}
+
+/** 把条件交代拼进草稿：回显在最前，未采用的说明在最后 */
+function withFilterLines(draft, hits, opts) {
+  const { head, tail } = filterLinesFor(hits, opts)
+  if (!head.length && !tail.length) return draft
+  return {
+    ...draft,
+    lines: [...head, ...(draft.lines || []), ...tail],
+    // 这两行是人写的说明，不是统计结论 —— 但它们在 text 里，数字白名单由
+    // assembleAnswer 从 lines 现derive，所以不必另外处理
+    isEmpty: !!draft.isEmpty
+  }
+}
+
 /* ────────────────────────────── 各意图实现 ────────────────────────────── */
 
 /**
@@ -138,12 +357,16 @@ export function assembleAnswer(id, title, draft) {
  *
  * 及格线仍走 scoreStats 的 PASS_RATIO（得分率 60%），不在这里复述 0.6。
  */
-function buildScores(store) {
-  const scores = store.scores || []
+function buildScores(store, opts) {
   const refs = [{ label: '成绩管理', route: '/scores' }]
-  if (!scores.length) {
+  const all = store.scores || []
+  if (!all.length) {
     return { lines: ['暂无成绩数据，请先到「成绩管理」录入成绩'], refs, isEmpty: true, narratable: false }
   }
+  // 筛条件在**最前面**生效：下面每一句（总条数、得分率、不及格名单）说的都是筛后的这批。
+  // 旧行为是"条件抽出来了但不理它"，一句"三班的成绩"答出全年级的数
+  const scores = filterRows(all, 'scores', opts)
+  if (!scores.length) return noMatchDraft('成绩', opts, refs)
   // 样本 = 有分数的记录。**没填分数**的（「重修中」、缺考）不进分母：
   // 旧写法用 `s.score || 0` 把它们当 0 分算，等于凭空制造不及格。
   const scored = scores.filter(s => Number.isFinite(toNum(s?.score)))
@@ -164,7 +387,10 @@ function buildScores(store) {
   )
 
   const lines = [
-    `已录入 ${scores.length} 条成绩，得分率按其中 ${scored.length} 条有分数的记录计算`
+    // 「已录入」是全库口径的说法，筛过之后必须换词 —— 否则"筛选条件：班级 X"
+    // 下面跟着"已录入 5286 条成绩"，用户会以为这个班有一万多条
+    `${isFiltered('scores', opts) ? '符合条件的有' : '已录入'} ${scores.length} 条成绩，`
+      + `得分率按其中 ${scored.length} 条有分数的记录计算`
       + (missingFull ? `（${missingFull} 条未填满分，按百分制 100 计）` : ''),
     `平均得分率 ${avgRate.toFixed(1)}%`,
     `及格率 ${passRate}%，优秀率 ${excellentRate}%`
@@ -185,12 +411,14 @@ function buildScores(store) {
  * —— 要看全名请去「心理摸排」，那里的权限语境才对。
  * 相应地 narratable 恒为 false。
  */
-function buildPsych(store) {
-  const all = store.psych || []
+function buildPsych(store, opts) {
+  const raw = store.psych || []
   const refs = [{ label: '心理摸排', route: '/psych' }]
-  if (!all.length) {
+  if (!raw.length) {
     return { lines: ['暂无心理摸排记录，请先到「心理摸排」录入'], refs, isEmpty: true, narratable: false }
   }
+  const all = filterRows(raw, 'psych', opts)
+  if (!all.length) return noMatchDraft('心理摸排', opts, refs)
   const crisis = all.filter(isPsychCrisis)
   const watch = all.filter(isPsychWatch)
   const lines = [`心理摸排共 ${all.length} 条记录`]
@@ -216,8 +444,23 @@ function buildPsych(store) {
  * 否则一旦 buildContext 调整，告警和图上的数字就会分叉。
  */
 function buildAttendance(store, opts) {
-  const ctxs = buildContext(store)
+  const allCtxs = buildContext(store)
   const refs = [{ label: '考勤管理', route: '/attendance' }]
+  const trackedAll = allCtxs.filter(c => c.monthAttendanceRate >= 0)
+  if (!trackedAll.length) {
+    return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false }
+  }
+  // buildContext 算的是**每个学生**的本月出勤率，所以按班级/性别筛它，
+  // 是"把已经算好的结果按人挑一遍"，不会动到任何口径（不是重算一遍出勤率）。
+  // 但时间维度筛不了：这个意图的口径天生就是"本月"（见 FILTER_SPECS.scoped），
+  // 用户说"上个月的考勤"时不会静默按本月答，会走"条件用不上"的明说路径。
+  const active = activeFiltersFor('attendance', opts)
+  const ctxs = active
+    ? allCtxs.filter(c => rowMatches({ studentName: c.name }, active, FILTER_SPECS.attendance, opts && opts.lookup))
+    : allCtxs
+  // 两个"空"要分开：筛完一个学生都不剩（说清是条件筛掉的），
+  // 和筛剩下的这批人**本月一条考勤都没有**（那才是"本月还没有考勤记录"）
+  if (!ctxs.length) return noMatchDraft('考勤', opts, refs)
   const tracked = ctxs.filter(c => c.monthAttendanceRate >= 0)
   if (!tracked.length) {
     return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false }
@@ -249,12 +492,14 @@ function buildAttendance(store, opts) {
  * 文案仍是「落实去向 / 落实率」（页面标签是「就业率」）—— 同一个数两个叫法
  * 属于术语裁决，不在本次重构范围内，故原样保留（tests/answer.test.js 也锁着这句）。
  */
-function buildGraduate(store) {
-  const list = store.graduate || []
+function buildGraduate(store, opts) {
+  const raw = store.graduate || []
   const refs = [{ label: '毕业生就业', route: '/graduate' }]
-  if (!list.length) {
+  if (!raw.length) {
     return { lines: ['暂无毕业生就业数据'], refs, isEmpty: true, narratable: false }
   }
+  const list = filterRows(raw, 'graduate', opts)
+  if (!list.length) return noMatchDraft('就业去向', opts, refs)
   const { total, signed, pending, employed, rate } = employmentStats(list)
   const lines = [
     `就业去向共登记 ${total} 人`,
@@ -274,12 +519,15 @@ function buildGraduate(store) {
  * `YYYY-MM-DD`（导入的表格常常是 `2026/10/5`），同一批任务在页面和 AI 里
  * 逾期条数就不一样了。详见 taskStats.js 顶部。
  */
-function buildTasks(store) {
-  const tasks = store.tasks || []
+function buildTasks(store, opts) {
+  const raw = store.tasks || []
   const refs = [{ label: '工作任务', route: '/tasks' }]
-  if (!tasks.length) {
+  if (!raw.length) {
     return { lines: ['暂无工作任务'], refs, isEmpty: true, narratable: false }
   }
+  // 只支持按时间筛（任务不挂学生）。筛的是 dueDate ——「这周到期的任务」是这么读的
+  const tasks = filterRows(raw, 'tasks', opts)
+  if (!tasks.length) return noMatchDraft('工作任务', opts, refs)
   const { total, todo, doing, done, overdue, overdueHigh } = taskOverview(tasks)
   const lines = [
     `工作任务共 ${total} 项`,
@@ -295,12 +543,14 @@ function buildTasks(store) {
 }
 
 /** 谈话与回访：口径同 Talks.vue:149-156 */
-function buildTalks(store) {
-  const talks = store.talks || []
+function buildTalks(store, opts) {
+  const raw = store.talks || []
   const refs = [{ label: '谈心谈话', route: '/talks' }]
-  if (!talks.length) {
+  if (!raw.length) {
     return { lines: ['暂无谈话记录，请先到「谈心谈话」录入'], refs, isEmpty: true, narratable: false }
   }
+  const talks = filterRows(raw, 'talks', opts)
+  if (!talks.length) return noMatchDraft('谈心谈话', opts, refs)
   const thisMonth = toDateStr().slice(0, 7)
   const month = talks.filter(t => (t.date || '').startsWith(thisMonth)).length
   const pending = talks.filter(t => t.followUp && !t.followUpDone)
@@ -324,11 +574,13 @@ function buildTalks(store) {
  * 姓名跟随隐私开关 —— 与 Ai.vue 原有行为一致。
  */
 function buildFocus(store, opts) {
-  const all = store.focus || []
+  const raw = store.focus || []
   const refs = [{ label: '重点学生', route: '/focus' }, { label: '学生档案', route: '/students' }]
-  if (!all.length) {
+  if (!raw.length) {
     return { lines: ['当前没有重点关注的记录'], refs, isEmpty: true, narratable: false }
   }
+  const all = filterRows(raw, 'focus', opts)
+  if (!all.length) return noMatchDraft('重点关注', opts, refs)
   const byLevel = lv => all.filter(f => f.level === lv)
   const l1 = byLevel('L1'), l2 = byLevel('L2'), l3 = byLevel('L3')
   const lines = [`重点关注共 ${all.length} 人：一级 ${l1.length} 人，二级 ${l2.length} 人，三级 ${l3.length} 人`]
@@ -341,11 +593,13 @@ function buildFocus(store, opts) {
 
 /** 学业预警：口径同 Warnhelp.vue:96-98，姓名跟随隐私开关 */
 function buildWarnhelp(store, opts) {
-  const all = store.warnhelp || []
+  const raw = store.warnhelp || []
   const refs = [{ label: '学业预警', route: '/warnhelp' }]
-  if (!all.length) {
+  if (!raw.length) {
     return { lines: ['暂无学业预警记录'], refs, isEmpty: true, narratable: false }
   }
+  const all = filterRows(raw, 'warnhelp', opts)
+  if (!all.length) return noMatchDraft('学业预警', opts, refs)
   const active = all.filter(w => w.status === '预警中')
   const helped = all.filter(w => w.status === '已帮扶').length
   const resolved = all.filter(w => w.status === '已解除').length
@@ -436,13 +690,17 @@ function buildOverview(store) {
  * @param {string} domainKey entities.js 里的域键
  */
 function makeCountBuilder(domainKey) {
-  return function buildDomainCount(store) {
+  return function buildDomainCount(store, opts) {
     const def = DOMAINS[domainKey]
-    const rows = store[def.collection] || []
+    const raw = store[def.collection] || []
     const refs = def.route ? [{ label: def.label, route: def.route }] : []
-    if (!rows.length) {
+    if (!raw.length) {
       return { lines: [`暂无${def.label}记录`], refs, isEmpty: true, narratable: false }
     }
+    // 条数与"涉及多少人"都跟着筛条件走 —— 这两个数**必须是同一批记录**上的，
+    // 所以只筛一次再往下算，不要在人数那一句里另取一次全量
+    const rows = filterRows(raw, domainKey, opts)
+    if (!rows.length) return noMatchDraft(def.label, opts, refs)
     const lines = [`${def.label}共 ${rows.length} 条记录`]
     // 记录里带 studentName 才说"涉及多少人" —— 没有这个字段就别硬凑一个"人数"口径
     const names = new Set(rows.map(r => r && r.studentName).filter(Boolean))
@@ -700,8 +958,15 @@ function mergeStudentDrafts(info, records) {
 /**
  * 疑似"某某的信息/记录"问法但名单里查无此人 → 直接说清，不落兜底 help。
  * 前半是已知业务域词（如「心理的记录」）时放行给统计意图。
+ *
+ * ⚠️ 这个函数靠"的"前面那 2–4 个汉字猜人名，所以**任何"××的"都会被当成姓名**。
+ * 加筛条件这一批之后，一句话里出现"××的"的机会变多了，于是撞出两个答非所问：
+ *   「女生的成绩」→「没有找到叫「女生」的学生档案」
+ *   「本月的谈话」→「没有找到叫「本月」的学生档案」
+ * 两句都在回答"查无此人"，而用户问的是"这个范围的成绩/谈话"。所以认条件词必须放行，
+ * 认法见下面 raws 那段。
  */
-function detectMissingStudent(question) {
+function detectMissingStudent(question, filters) {
   const q = String(question || '')
   // 「家长电话」必须放在「电话」前面（放后面会被子串吃掉，永远匹配不上）
   const m = q.match(/([\u4e00-\u9fa5]{2,4})的(家长电话|电话|手机|身份证|学号|宿舍|住址|信息|资料|档案|处分|谈话|成绩|记录|家庭情况|紧急联系人|联系方式|联系方式)/)
@@ -709,6 +974,12 @@ function detectMissingStudent(question) {
   const name = m[1]
   // 泛称词（毕业生/班级/专业…）不是人名，放行给统计意图
   if (/^(毕业生|毕业生们|学生|同学们|同学|班级|班里|全班|专业|年级|学院|学校|大家|所有人)$/.test(name)) return null
+  // 是筛条件的词（"本月""女生""九月份""班女生"…）也不是人名。
+  // 判据不另立词表，直接用 queryFilters 抽出来的 raw —— 那是"哪些说法算条件"的
+  // 同一处真相。另写一份必然漂移，漂移的表现就是某天又冒出
+  // 「没有找到叫「本月」的学生档案」这种答非所问。
+  const raws = (filters && filters.raw) || []
+  if (raws.some(w => w && (name.includes(w) || w.includes(name)))) return null
   const knownWords = new Set(Object.values(DOMAINS).flatMap(d => (d.words || []).map(w => String(w))))
   if (knownWords.has(name)) return null
   return {
@@ -908,9 +1179,22 @@ function runIntent(intent, store, opts) {
  */
 export function answerQuestion(question, store, options = {}) {
   const q = String(question || '')
-  // 隐私开关已删除：姓名一律不脱敏（数据纯本机）。参数保留仅为兼容旧调用。
-  const opts = { maskNames: false, suggest: null, ...options }
   const s = store || {}
+  // 隐私开关已删除：姓名一律不脱敏（数据纯本机）。参数保留仅为兼容旧调用。
+  const now = options.now || new Date()
+  // 筛条件从**用户原话**里抽，与命中哪个意图无关 —— 先抽再分发。
+  // 抽不出来的项一律为 null（宁可按全量答，也不猜一个条件出来）。
+  const filters = options.filters || extractQueryFilters(q, { students: s.students || [], now })
+  const opts = {
+    maskNames: false,
+    suggest: null,
+    ...options,
+    filters,
+    now,
+    // 记录 → 班级 / 性别 的查表函数。在这里建好一次、随 opts 带下去，
+    // 而不是让每个 build 函数各建一份（13 个域就是 13 遍全表扫描）
+    lookup: options.lookup || studentLookup(s)
+  }
 
   // ── ① 学生信息 / 关联记录查询：按姓名直接取数，优先级最高 ──
   const student = extractStudentName(q, s.students || [])
@@ -919,12 +1203,16 @@ export function answerQuestion(question, store, options = {}) {
     const fields = matchedStudentFields(q)
     // 字段与业务域同时命中（如「马娜的成绩和宿舍」）→ 合并成一份，两个都答
     const records = buildStudentRecordsAnswer(q, student, s, { skipDomains: fields })
-    if (info && records) return assembleAnswer('studentMixed', '学生信息与记录', mergeStudentDrafts(info, records))
-    if (info) return assembleAnswer('studentInfo', '学生信息', info)
-    if (records) return assembleAnswer('studentRecords', '学生记录', records)
-    return assembleAnswer('studentInfo', '学生信息', buildStudentInfoAnswer(q, student, s, { force: true }))
+    const who = [{ id: 'studentInfo', title: '学生信息' }]
+    // 按姓名取数这条路不吃班级/时间条件（"张伟上个月的谈话"仍会列出全部谈话）。
+    // 这一点**必须说出来** —— 否则用户看到"筛选条件没生效"无从判断是没筛还是筛完一样
+    const wrap = (d) => withFilterLines(d, who, opts)
+    if (info && records) return assembleAnswer('studentMixed', '学生信息与记录', wrap(mergeStudentDrafts(info, records)))
+    if (info) return assembleAnswer('studentInfo', '学生信息', wrap(info))
+    if (records) return assembleAnswer('studentRecords', '学生记录', wrap(records))
+    return assembleAnswer('studentInfo', '学生信息', wrap(buildStudentInfoAnswer(q, student, s, { force: true })))
   }
-  const miss = detectMissingStudent(q)
+  const miss = detectMissingStudent(q, filters)
   if (miss) return assembleAnswer('studentInfo', '学生信息', miss)
 
   const specific = INTENTS.filter(i => i.match.test(q) && !i.broad)
@@ -941,7 +1229,7 @@ export function answerQuestion(question, store, options = {}) {
     ? primary.title
     : parts.map(p => p.intent.title).join(' · ')
   return assembleAnswer(primary.id, title, {
-    ...mergeDrafts(parts),
+    ...withFilterLines(mergeDrafts(parts), parts.map(p => p.intent), opts),
     ids: parts.map(p => p.intent.id)
   })
 }

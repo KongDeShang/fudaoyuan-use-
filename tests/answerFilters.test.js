@@ -1,0 +1,257 @@
+import { describe, it, expect } from 'vitest'
+import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
+import { extractNumbers } from '../src/renderer/src/utils/ai/narrateValidators.js'
+import { makeStore, MONTH } from './fixtures/aiStore.js'
+
+/**
+ * 第 3 刀 · 3a：**筛选参数提取**在回答里的落地。
+ *
+ * 改之前：`answer.js` 的每个意图都是"取全量 → 按固定口径算 → 逐行输出"，
+ * 于是「计算机1班的成绩」和「成绩」得到**逐字相同**的回答 —— 用户点了名，
+ * 拿到的是全年级的数。这不是少答一点，是答非所问；而且它看起来完全正常
+ * （数字都在、口径也写着），所以谁也不会发现。
+ *
+ * 这一批加的三件事，每条都要有用例钉着：
+ *   ① **筛**：条件真的作用到数字上（且与独立重算一致）
+ *   ② **回显**：抽出来的写进第一行（用户能核对 AI 有没有听错月份/班级）
+ *   ③ **明说没用上**：栏目吃不下这个条件时**必须报出来**，不许静默按全量答
+ */
+
+const byClass = (store, cls) => (store.students || []).filter(s => s.class === cls).map(s => s.name)
+
+describe('① 筛：条件真的作用到数字上', () => {
+  it('班级筛选：结论只算这个班，且与独立重算逐字相同', () => {
+    const store = makeStore()
+    const a = answerQuestion('计算机1班的成绩情况怎么样', store)
+
+    // 独立重算：从假 store 自己挑出这个班的成绩，别用被测代码挑
+    const names = new Set(byClass(store, '计算机1班'))
+    const rows = store.scores.filter(s => names.has(s.studentName))
+    expect(rows.length).toBe(2)
+
+    expect(a.plain).toContain(`符合条件的有 ${rows.length} 条成绩`)
+    // 张伟 78.5、丁一 52 → 平均 65.25 → 65.3%；及格 1/2
+    expect(a.plain).toContain('平均得分率 65.3%')
+    expect(a.plain).toContain('及格率 50%，优秀率 0%')
+    // 「已录入」是**全库**口径的说法，筛过之后必须换词，否则"筛选条件：班级 X"
+    // 下面跟着"已录入 4 条成绩"，用户会以为这个班只有 4 条
+    expect(a.plain).not.toContain('已录入')
+  })
+
+  it('性别筛选：走学生档案的 gender，记录上没有这个字段', () => {
+    const store = makeStore()
+    const a = answerQuestion('女生的成绩怎么样', store)
+    // 李四 91、王芳 66
+    expect(a.plain).toContain('符合条件的有 2 条成绩')
+    expect(a.plain).toContain('平均得分率 78.5%')
+    expect(a.plain).toContain('及格率 100%，优秀率 50%')
+  })
+
+  it('班级 + 性别 同时给：两个条件是"与"不是"或"', () => {
+    const store = makeStore()
+    const a = answerQuestion('计算机2班女生的成绩怎么样', store)
+    expect(a.plain).toContain('符合条件的有 2 条成绩')
+    // 计算机1班也是 2 条 —— 只看条数分不出筛的是哪个班，所以还要看数字
+    expect(a.plain).toContain('平均得分率 78.5%')
+    expect(a.plain).not.toContain('平均得分率 65.3%')
+  })
+
+  it('时间范围：只要范围内的记录（谈话按 date）', () => {
+    const store = makeStore()
+    const a = answerQuestion('本月的谈话情况', store)
+    // 假数据里 t1/t2 落在本月，t3 是 40 天前（必不在本月，月初月末都一样）
+    expect(a.plain).toContain('共 2 条谈话记录')
+    expect(a.plain).toContain('本月完成 2 人次')
+  })
+
+  it('时间范围也筛心理摸排：只留范围内的那一条', () => {
+    const store = makeStore()
+    const a = answerQuestion('最近7天的心理摸排', store)
+    // p1 在 30 天前、p2 在 2 天前 → 只剩 p2（王芳 · 高危）
+    expect(a.plain).toContain('心理摸排共 1 条记录')
+    expect(a.plain).toContain('其中 1 条处于高危或危机状态')
+    expect(a.plain).not.toContain('持续观察')
+  })
+
+  it('只报条数的域也跟着筛，且"条数"与"涉及人数"是同一批记录上的', () => {
+    const store = makeStore()
+    const a = answerQuestion('计算机1班的处分记录有几条', store)
+    // 假数据里只有李四（计算机2班）有处分 → 这个班筛完是空的
+    expect(a.plain).toContain('筛完没有记录')
+    // 反过来：计算机2班有 1 条
+    const b = answerQuestion('计算机2班的处分记录有几条', store)
+    expect(b.plain).toContain('共 1 条记录')
+    expect(b.plain).toContain('涉及 1 名学生')
+  })
+
+  it('筛完一条不剩 ≠ 这个域没数据：话必须说清是条件筛掉的', () => {
+    const store = makeStore()
+    const a = answerQuestion('2120年12月的成绩情况', store)
+    expect(a.isEmpty).toBe(true)
+    expect(a.plain).toContain('筛完没有记录')
+    // 不能沿用"请先到「成绩管理」录入" —— 数据明明有 4 条，那句话会把用户支去录入
+    expect(a.plain).not.toContain('请先到')
+    // 反过来，真的没数据时不能说"筛完没有记录"
+    const b = answerQuestion('成绩情况', makeStore({ scores: [] }))
+    expect(b.plain).toContain('暂无成绩数据')
+  })
+})
+
+describe('② 回显：抽出来的条件必须写在第一行', () => {
+  it('时间范围回显的是**两个端点**，不是用户说的那个词', () => {
+    const a = answerQuestion('九月份的谈话情况', makeStore(), { now: new Date(2026, 9, 3) })
+    expect(a.text.split('\n')[0]).toBe('筛选条件：2026 年 9 月（2026-09-01 ~ 2026-09-30）')
+    // 不回显端点的话，用户没法判断 AI 是不是听成了九月以外的月份
+    expect(a.text).toContain('2026-09-30')
+  })
+
+  it('班级与性别一并回显，顺序固定（班级 / 性别 / 时间）', () => {
+    const a = answerQuestion('计算机2班女生的成绩怎么样', makeStore())
+    expect(a.text.split('\n')[0]).toBe('筛选条件：班级 计算机2班 · 性别 女')
+  })
+
+  it('时间范围回显的两个端点，是解析结果而不是用户那句话', () => {
+    const a = answerQuestion('上周的谈话情况', makeStore(), { now: new Date(2026, 9, 3) })
+    // 2026-10-03 是周六 → 本周 09-28~10-04，上周 09-21~09-27
+    expect(a.text.split('\n')[0]).toBe('筛选条件：上周（2026-09-21 ~ 2026-09-27）')
+  })
+
+  it('没有条件时不加这一行（不能给每个回答都顶一句废话）', () => {
+    expect(answerQuestion('成绩情况怎么样', makeStore()).text.startsWith('筛选条件')).toBe(false)
+    expect(answerQuestion('班里的成绩情况怎么样', makeStore()).text.startsWith('筛选条件')).toBe(false)
+  })
+
+  it('回显行也进 plain —— text 与 plain 必须还是同一组 lines 派生的', () => {
+    const a = answerQuestion('计算机1班的成绩怎么样', makeStore())
+    expect(a.text.split('\n').join('；')).toBe(a.plain)
+    expect(a.numbers).toEqual(extractNumbers(a.plain))
+  })
+})
+
+describe('③ 用不上就说：不静默按全量答', () => {
+  it('简称唯一时直接用（"1班"在只有计算机1班的库里就是它）', () => {
+    const a = answerQuestion('1班的成绩怎么样', makeStore())
+    expect(a.text.split('\n')[0]).toBe('筛选条件：班级 计算机1班')
+    expect(a.plain).toContain('符合条件的有 2 条成绩')
+  })
+
+  it('简称不唯一时不筛，且要报出它同时对应哪几个班', () => {
+    // 再加一个同后缀的班，"1班"就成了两个班的共同后缀
+    const store = makeStore({
+      students: [...makeStore().students, { id: 's9', name: '赵六', class: '电子1班', gender: '男' }]
+    })
+    const a = answerQuestion('1班的成绩怎么样', store)
+    // 全库 4 条 —— 数字没变（没有猜一个班出来），猜中的概率只有一半
+    expect(a.plain).toContain('已录入 4 条成绩')
+    expect(a.plain).toContain('「1班」同时对应 计算机1班、电子1班')
+    expect(a.plain).toContain('没有按班级筛')
+    // 没采用任何条件时，不该出现"筛选条件："那一行（会让人以为筛过了）
+    expect(a.text.startsWith('筛选条件')).toBe(false)
+  })
+
+  it('考勤的口径天生是本月：说"本月"不算没采用（否则是无中生有的警告）', () => {
+    const a = answerQuestion('本月的考勤怎么样', makeStore())
+    expect(a.plain).not.toContain('⚠️')
+    const store = makeStore()
+    const b = answerQuestion('这个月考勤怎么样', store)
+    // 与基线逐字相同：这条路径上什么都没变
+    expect(b.plain).toContain('本月有考勤记录的学生 2 名，平均出勤率 50%')
+    expect(b.plain).not.toContain('⚠️')
+  })
+
+  it('考勤真的吃不下别的时间范围时，明说，并说清它答的还是全量', () => {
+    // 快速提问里就有「近30天的考勤怎么样」这样一条，用户点下去必须看得懂
+    const a = answerQuestion('近30天的考勤怎么样', makeStore())
+    expect(a.plain).toContain('本月有考勤记录的学生 2 名')
+    expect(a.plain).toContain('⚠️')
+    expect(a.plain).toContain('没有栏目采用')
+    expect(a.plain).toContain('下面的数字仍是全量')
+  })
+
+  it('一句话问到几个域时，点名说是哪几个没用上', () => {
+    // 成绩能筛班级，规则告警不吃条件（告警由规则引擎现算）
+    const a = answerQuestion('计算机1班的成绩和风险提醒', makeStore())
+    expect(a.text.split('\n')[0]).toContain('筛选条件：班级 计算机1班')
+    expect(a.plain).toContain('「规则告警」里没有采用')
+    expect(a.plain).toContain('那里的数字仍是全量')
+    // 能筛的那个确实筛了
+    expect(a.plain).toContain('符合条件的有 2 条成绩')
+  })
+
+  it('任务不挂学生，所以班级条件在它上面用不了 —— 但时间是能筛的', () => {
+    const a = answerQuestion('计算机1班的待办任务', makeStore())
+    // 唯一一个栏目都没吃下这条 → 不说"某某没用上"，直接说没有栏目采用，
+    // 免得读者以为别的段落生效了
+    expect(a.plain).toContain('⚠️ 「班级 计算机1班」没有栏目采用')
+    expect(a.plain).toContain('下面的数字仍是全量')
+    // 时间那条要真能筛
+    const store = makeStore({
+      tasks: [
+        { id: 'k1', title: '本月的事', status: 'todo', priority: 'P1', dueDate: `${MONTH}-15` },
+        { id: 'k2', title: '很久以后的事', status: 'todo', priority: 'P1', dueDate: '2099-01-15' }
+      ]
+    })
+    const b = answerQuestion('本月的待办任务', store)
+    expect(b.plain).toContain('工作任务共 1 项')
+  })
+
+  it('按姓名取数那条路不吃筛条件，也必须说出来', () => {
+    const a = answerQuestion('张伟上个月的谈话记录', makeStore())
+    expect(a.plain).toContain('张伟')
+    expect(a.plain).toContain('⚠️')
+    expect(a.plain).toContain('没有栏目采用')
+  })
+})
+
+describe('顺手修掉的一个答非所问：筛条件的词被当成了人名', () => {
+  /**
+   * `detectMissingStudent` 靠"的"前面的 2–4 个汉字猜人名，于是任何"××的"都会被
+   * 当成"某某的记录"问法。加筛条件之后这类句式变多，撞出两句很扎眼的回答：
+   *   「女生的成绩」→「没有找到叫「女生」的学生档案」
+   *   「本月的谈话」→「没有找到叫「本月」的学生档案」
+   * 两句都在回答"查无此人"，而用户问的是"这个范围的成绩/谈话"。
+   */
+  it('「女生的成绩」「本月的谈话」不再答成查无此人', () => {
+    for (const q of ['女生的成绩怎么样', '本月的谈话情况怎么样', '上周的心理摸排', '去年的处分记录']) {
+      const a = answerQuestion(q, makeStore())
+      expect(a.plain, q).not.toContain('没有找到叫')
+      expect(a.text.split('\n')[0], q).toContain('筛选条件：')
+    }
+  })
+
+  it('但真的写了个不存在的人名时，还是答"查无此人"（别把好行为一起削掉）', () => {
+    const a = answerQuestion('张三丰的成绩怎么样', makeStore())
+    expect(a.plain).toContain('没有找到叫「张三丰」的学生档案')
+  })
+})
+
+describe('不改口径：没条件的问题逐字不变', () => {
+  const UNCHANGED = [
+    '班里的成绩情况怎么样',
+    '这个月考勤怎么样',
+    '谈话和回访情况',
+    '有哪些学生需要重点关注',
+    '学业预警的学生有几个',
+    '本月工作总结',
+    '一共有多少学生',
+    '宿舍检查情况',
+    '班会开了几次',
+    '张伟的电话是多少'
+  ]
+
+  it('这些问题里一个筛条件都抽不出来，回答不该多出任何一行', () => {
+    for (const q of UNCHANGED) {
+      const a = answerQuestion(q, makeStore())
+      expect(a.text, q).not.toContain('⚠️')
+      expect(a.text.startsWith('筛选条件'), q).toBe(false)
+    }
+  })
+
+  it('契约没被这句话破坏：ids / title / refs 都还在', () => {
+    const a = answerQuestion('计算机1班的成绩怎么样', makeStore())
+    expect(a.ids).toEqual(['scores'])
+    expect(a.title).toBe('成绩分布')
+    expect(a.refs).toEqual([{ label: '成绩管理', route: '/scores' }])
+    expect(a.narratable).toBe(true)
+  })
+})
