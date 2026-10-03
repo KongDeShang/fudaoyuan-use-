@@ -12,6 +12,7 @@ import { computed, ref } from 'vue'
 import { scanAlerts, getRuleCount } from '../utils/alertRules'
 import { PRIO_MAP } from '../utils/constants/status'
 import { toDateStr, toMonthStr, shiftMonth, relativeTime } from '../utils/dates'
+import { isPsychCrisis } from '../utils/psych'
 
 export function useDashboard(store) {
   // ===== 时间 =====
@@ -78,10 +79,40 @@ export function useDashboard(store) {
   }
 
   // ===== 人员口径 =====
-  const focusCount = computed(() => store.focus.filter(f => f.level && f.level !== 'L0').length)
-  const crisisCount = computed(() => store.psych.filter(p => p.level === '危机' && !p.relieved).length)
-  const focusOnlyCount = computed(() => focusCount.value - crisisCount.value)
-  const normalCount = computed(() => Math.max(0, store.students.length - focusCount.value))
+  // 这四个数字是「人」，不是「记录条数」——两个人可能各留两条关注记录，
+  // 按记录数算既是错的，也会让 `students.length - focusCount` 变成负数
+  // （旧代码用 Math.max(0, …) 把负数盖住了，于是"其余在读"看着永远不为负，
+  //  实际口径已经崩了）。所以按姓名去重。
+  //
+  // 还要"这个人还在不在名录里"：删学生走 detachStudent({ cascade: false })，
+  // 它只清 studentId、**保留 studentName**，所以孤儿记录只能靠姓名回查。
+  // studentByName 同时查在读与往届 —— 毕业生不会因为毕业掉出统计，
+  // 只有真的被删掉的学生才会。
+  const activeNames = (list, keep) => {
+    const names = new Set()
+    for (const r of list) {
+      if (!keep(r)) continue
+      const name = r.studentName || r.student_name
+      if (name && store.studentByName(name)) names.add(name)
+    }
+    return names
+  }
+  const focusNames = computed(() => activeNames(store.focus, f => f.level && f.level !== 'L0'))
+  // 心理危机必须走共用口径：表单写的是 riskLevel（高危/中危/低危/正常），
+  // 只有示例数据写 level: '危机'。原先这里判 `p.level === '危机'`，对用户
+  // 自己录入的记录**恒为 0**。详见 utils/psych.js。
+  const crisisNames = computed(() => activeNames(store.psych, isPsychCrisis))
+  const focusCount = computed(() => focusNames.value.size)
+  const crisisCount = computed(() => crisisNames.value.size)
+  // 三块饼图相加要等于学生总数：心理危机与重点关注必须互斥（同一个学生两个
+  // 名单都在时只算危机那一块），「其余在读」用并集算，这样不用 Math.max 兜底。
+  const focusOnlyCount = computed(
+    () => [...focusNames.value].filter(n => !crisisNames.value.has(n)).length
+  )
+  const normalCount = computed(() => {
+    const marked = new Set([...focusNames.value, ...crisisNames.value])
+    return store.students.filter(s => !marked.has(s.name)).length
+  })
 
   // ===== 月度统计 =====
   // 一律用 toMonthStr，不用 toISOString().slice(0,7)：后者是 UTC，

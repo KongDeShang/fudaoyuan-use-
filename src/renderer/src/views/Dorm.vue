@@ -231,6 +231,7 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { splitNames } from '../utils/nameList'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -268,10 +269,9 @@ const buildingList = computed(() => {
   return [...buildings].sort()
 })
 
-function memberNames(members) {
-  if (!members) return []
-  return members.split(/[,，、\s\n]+/).map(s => s.trim()).filter(Boolean)
-}
+// 分隔符定义在 utils/nameList.js：删学生时清理成员用的是同一套语法，
+// 两边必须一致，否则会出现"界面上不算成员、清理时又摘不掉"的错位。
+const memberNames = splitNames
 // 宿舍成员：本班学生显示（姓名 · 班级 · 性别），其他辅导员学生显示（姓名 · 辅导员：XX）
 function memberChips(room) {
   return memberNames(room.members).map(name => {

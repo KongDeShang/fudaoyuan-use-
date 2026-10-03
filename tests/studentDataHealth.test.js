@@ -108,8 +108,9 @@ describe('detachStudent', () => {
       talks: [{ id: 't1', studentId: 's1', studentName: '张三' }],
       attendance: [{ id: 'a1', studentName: '张三' }]
     })
-    const affected = detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
+    const { affected, rooms } = detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
     expect(affected).toBe(1)
+    expect(rooms).toEqual([])
     expect(store.talks.length).toBe(1)
     expect(store.talks[0].studentId).toBe('')
     // 无 id 的记录不动（attendance）
@@ -122,10 +123,71 @@ describe('detachStudent', () => {
       attendance: [{ id: 'a1', studentId: 's1', studentName: '张三' }],
       scores: [{ id: 'sc1', studentName: '张三' }]
     })
-    const affected = detachStudent(store, { id: 's1', name: '张三' }, { cascade: true })
+    const { affected } = detachStudent(store, { id: 's1', name: '张三' }, { cascade: true })
     expect(affected).toBe(3)
     expect(store.talks.length).toBe(0)
     expect(store.attendance.length).toBe(0)
     expect(store.scores.length).toBe(0)
+  })
+
+  /**
+   * 宿舍是"房间"，不是挂在学生名下的记录：房间本身没有 studentId/studentName，
+   * 上面两轮过滤对它无效。不清理的话，删掉的学生会一直占着床位，房间卡上
+   * 还算着"满员"，并且因为查不到档案被标成「其他辅导员」的学生。
+   */
+  describe('宿舍成员清理', () => {
+    const dormStore = (dorm) => makeStore({ students: [{ id: 's1', name: '张三' }], dorm })
+
+    it('从成员串里摘掉，并返回房间名', () => {
+      const store = dormStore([{ id: 'd1', building: '3', room: '412', members: '张三、李四、王五' }])
+      const { rooms } = detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
+      expect(store.dorm[0].members).toBe('李四、王五')
+      expect(rooms).toEqual(['3-412'])
+    })
+
+    it('逗号分隔的老数据也认得出来（分隔符与 Dorm 页共用一套）', () => {
+      const store = dormStore([{ id: 'd1', building: '3', room: '412', members: '李四, 张三，王五' }])
+      detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
+      // 回写成统一的顿号格式
+      expect(store.dorm[0].members).toBe('李四、王五')
+    })
+
+    it('成员清空后房间仍保留（房间不跟着删）', () => {
+      const store = dormStore([{ id: 'd1', building: '3', room: '412', members: '张三' }])
+      detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
+      expect(store.dorm).toHaveLength(1)
+      expect(store.dorm[0].members).toBe('')
+    })
+
+    it('床号数组跟着对齐（beds 与 members 同下标）', () => {
+      const store = dormStore([{
+        id: 'd1', building: '3', room: '412',
+        members: '李四、张三、王五', beds: ['1号床', '2号床', '3号床']
+      }])
+      detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
+      expect(store.dorm[0].members).toBe('李四、王五')
+      expect(store.dorm[0].beds).toEqual(['1号床', '3号床'])
+    })
+
+    it('宿舍长与安全记录里指向该生的条目一并处理', () => {
+      const store = dormStore([{
+        id: 'd1', building: '3', room: '412', members: '张三、李四', leader: '张三',
+        safety: [{ studentName: '张三', note: '违规电器' }, { studentName: '李四' }]
+      }])
+      detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
+      expect(store.dorm[0].leader).toBe('')
+      expect(store.dorm[0].safety).toHaveLength(1)
+      expect(store.dorm[0].safety[0].studentName).toBe('李四')
+    })
+
+    it('同名之外的其他学生不受影响，没动过的房间不进 rooms', () => {
+      const store = dormStore([
+        { id: 'd1', building: '3', room: '412', members: '李四、王五' },
+        { id: 'd2', building: '3', room: '413', members: '张三' }
+      ])
+      const { rooms } = detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
+      expect(store.dorm[0].members).toBe('李四、王五')
+      expect(rooms).toEqual(['3-413'])
+    })
   })
 })

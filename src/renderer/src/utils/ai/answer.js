@@ -39,6 +39,7 @@
 import { extractNumbers } from './narrateValidators'
 import { toDateStr, isOverdue } from '../dates'
 import { buildContext, scanAlerts } from '../alertRules'
+import { isPsychCrisis, isPsychWatch } from '../psych'
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -51,31 +52,9 @@ export function maskName(name) {
   return s[0] + '*'.repeat(s.length - 1)
 }
 
-/**
- * 心理记录的两套 schema —— 本次移植时查实，不是猜测：
- *   · 示例数据（utils/demo.js:181）：`{ level: '危机'|'关注', relieved }`
- *   · 「心理摸排」表单（views/Psych.vue 走 useCrud）：`{ riskLevel: '高危'|'中危'|'低危'|'正常', followUp }`
- *
- * 而 useDashboard.js:74 与 Students.vue:280/302/336 只认第一套
- * （`p.level === '危机' && !p.relieved`），且**除 demo.js 外没有任何代码写这两个字段**。
- * 后果：用户自己录入的心理记录，在那四处一律看不见
- * —— 首页「心理危机」恒为 0，学生档案的危机标记恒不亮。
- *
- * 这是**既有缺陷，不是本次移植引入的**。本文件不跟着一起错：统一走 isPsychCrisis()，
- * 两套 schema 都认，AI 页的数字才是对的。
- * 代价是它与首页 KPI 会不一致 —— 而这个不一致本身就是那个缺陷的可见症状。
- * 修 useDashboard / Students.vue 会改变两处的产品行为，属于另一件事，需单独确认。
- */
-export function isPsychCrisis(p) {
-  if (!p || p.relieved === true) return false
-  return p.level === '危机' || p.riskLevel === '高危'
-}
-
-/** 需持续观察但不构成危机的那一档（示例数据的「关注」／表单的「中危」） */
-export function isPsychWatch(p) {
-  if (!p || p.relieved === true) return false
-  return p.level === '关注' || p.riskLevel === '中危'
-}
+// 心理口径已提到 utils/psych.js（首页 KPI、学生档案、AI 页共用一套）。
+// 这里继续 re-export，保持 `from './ai/answer'` 的老引用可用。
+export { isPsychCrisis, isPsychWatch } from '../psych'
 
 /** 拼一段人话：把非空项用「、」连起来 */
 function joinNames(list) {

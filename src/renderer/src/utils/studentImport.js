@@ -20,6 +20,7 @@
  *      也不要让他以为导进去的是一份名单。
  */
 import { normalizeStudent } from './normalize'
+import { uid } from './dates'
 
 /**
  * 把行合并进学生数组。
@@ -69,6 +70,12 @@ export function mergeStudents(students, rows, options = {}) {
       })
       stat.updated++
     } else {
+      // 新增前先确认 incoming.id 没被占用。
+      // 典型来路是「导出学生 JSON → 改了学号 → 再导入」：还是同一个人，id 没变、
+      // 学号变了，按学号认不出是同一人，于是走到这一支 —— 两条学生记录共用一个
+      // id。之后所有按 id 的编辑/删除（列表、档案抽屉、级联清理）都只命中第一条，
+      // 第二条变成改不动也删不掉的幽灵学生。
+      if (target.some(s => s.id === incoming.id)) incoming.id = uid('stu')
       target.push(incoming)
       stat.added++
     }

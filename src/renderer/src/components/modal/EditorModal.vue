@@ -173,6 +173,7 @@
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
 import { useAppStore } from '../../stores/appStore'
+import { splitNames, joinNames } from '../../utils/nameList'
 import PhotoUpload from '../input/PhotoUpload.vue'
 import FamilyEditor from '../input/FamilyEditor.vue'
 
@@ -265,13 +266,13 @@ function onStudentPick(field, value) {
   formData[field.key] = value
 }
 
-// 学生多选：存的是顿号/逗号分隔的字符串，弹窗内转数组，保存时回写字符串
+// 学生多选：存的是顿号/逗号分隔的字符串，弹窗内转数组，保存时回写字符串。
+// 分隔符与 Dorm 成员、删学生后的清理共用 utils/nameList.js，别各写一份正则。
 function parseMulti(str) {
-  if (!str) return []
-  return String(str).split(/[,，、\s\n]+/).map(s => s.trim()).filter(Boolean)
+  return splitNames(str)
 }
 function onMultiPick(field, arr) {
-  formData[field.key] = (arr || []).join('、')
+  formData[field.key] = joinNames(arr)
 }
 
 // 下拉选项：支持静态数组，也支持函数（按当前表单值动态求值，

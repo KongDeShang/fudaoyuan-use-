@@ -15,6 +15,8 @@
  * 双命中。字段兼容下划线旧命名（`student_id` / `student_name`）。
  */
 
+import { splitNames, joinNames } from './nameList'
+
 /**
  * 所有"挂到学生名下的业务集合"。每个元素是 store 上的一个集合 key，
  * 以及读学生关联时兜底的字段名（先新后旧）。
@@ -179,10 +181,11 @@ export function syncStudentRename(store, student, oldName) {
         updated++
         dirty = true
       }
-      // 宿舍记录特殊：成员是"、"分隔的姓名串，另有宿舍长与安全记录（细化到个人）
+      // 宿舍记录特殊：成员是姓名串，另有宿舍长与安全记录（细化到个人）
       if (c.key === 'dorm' && (belongs || rec.members?.includes(oldName))) {
         if (typeof rec.members === 'string' && rec.members.includes(oldName)) {
-          rec.members = rec.members.split('、').map(n => n === oldName ? student.name : n).join('、')
+          // 用共享的 splitNames：老数据可能用逗号分隔，只 split('、') 会切不开
+          rec.members = joinNames(splitNames(rec.members).map(n => n === oldName ? student.name : n))
           updated++
           dirty = true
         }
@@ -213,13 +216,22 @@ export function syncStudentRename(store, student, oldName) {
 /**
  * 删除学生后处理关联记录。
  *
+ * 宿舍要单独说一句：`dorm` 记录是**房间**不是个人记录 —— 成员是一串姓名，
+ * 房间本身没有 studentId/studentName，所以上面那两轮（级联删记录 / 清 id）
+ * 对它都不生效，成员名字会原样留着。后果是这个学生明明已经删了，却还占着床位
+ * （"满员/空 K 位"跟着错），而且 `studentByName` 查不到他，界面上会把他标成
+ * 「其他辅导员」的学生。所以两种模式下都把他从成员里摘掉 ——
+ * 床位占用是"当下事实"，不是历史记录，留一个不存在的人只会在每次看这张卡时误导人。
+ *
  * @param {Object} options
  * @param {boolean} options.cascade  true 时连同删除该生所有关联记录；
  *                                   false 时保留记录、但清空其 studentId（变无主，可在体检里清理）
- * @returns {number} 受影响的记录数（cascade=删除数 / 保留=清 id 数）
+ * @returns {{ affected: number, rooms: string[] }}
+ *   affected 受影响的记录数（cascade=删除数 / 保留=清 id 数），不含宿舍成员；
+ *   rooms    被摘掉成员的宿舍显示名（如 `['3-412']`），没动过则为空数组
  */
 export function detachStudent(store, student, { cascade = false } = {}) {
-  if (!student?.id) return 0
+  if (!student?.id) return { affected: 0, rooms: [] }
   let affected = 0
   const touched = new Set()
   for (const c of STUDENT_COLLECTIONS) {
@@ -246,6 +258,35 @@ export function detachStudent(store, student, { cascade = false } = {}) {
       if (dirty) touched.add(c.key)
     }
   }
+
+  // 宿舍成员清理（两种模式都做，见上面的说明）
+  const rooms = []
+  for (const rec of store.dorm || []) {
+    let dirty = false
+    const names = splitNames(rec.members)
+    const drop = names.indexOf(student.name)
+    if (drop >= 0) {
+      rec.members = joinNames(names.filter((_, i) => i !== drop))
+      // beds 与 members 按下标对齐（Dorm.vue 的 bedList 就是这么读的），
+      // 成员挪走一位，床号数组也要跟着挪，否则剩下的成员会串到别人的床号上。
+      if (Array.isArray(rec.beds) && drop < rec.beds.length) rec.beds.splice(drop, 1)
+      dirty = true
+    }
+    if (rec.leader === student.name) {
+      rec.leader = ''
+      dirty = true
+    }
+    if (Array.isArray(rec.safety)) {
+      const before = rec.safety.length
+      rec.safety = rec.safety.filter(sr => sr?.studentName !== student.name)
+      if (rec.safety.length !== before) dirty = true
+    }
+    if (dirty) {
+      rooms.push([rec.building, rec.room].filter(Boolean).join('-') || rec.room || '未命名宿舍')
+      touched.add('dorm')
+    }
+  }
+
   for (const k of touched) store.markDirty(k)
-  return affected
+  return { affected, rooms }
 }

@@ -6,7 +6,7 @@
     <div class="donut-container">
       <div ref="donutRef" class="donut-chart" />
       <div class="donut-center">
-        <div class="donut-value">{{ focusCount + crisisCount }}</div>
+        <div class="donut-value">{{ focusOnlyCount + crisisCount }}</div>
         <div class="donut-label">需关注</div>
       </div>
     </div>
@@ -37,17 +37,19 @@
  *
  * 调用方用 v-if 控制挂载（没学生时不渲染整张卡），所以这里不需要再判空。
  */
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch, nextTick } from 'vue'
+import { onMounted, onUnmounted, ref, shallowRef, watch, nextTick } from 'vue'
 
 const props = defineProps({
   studentsCount: { type: Number, default: 0 },
   focusCount: { type: Number, default: 0 },
-  crisisCount: { type: Number, default: 0 }
+  crisisCount: { type: Number, default: 0 },
+  // 这两块由 useDashboard 算好传进来，**不在这里用总数相减重算**：
+  // 相减要求"心理危机一定也是重点关注"，而这个包含关系并不成立，
+  // 减出负数后各处再用 Math.max(0, …) 盖住，图例和饼图就对不上了。
+  // 口径只留一处，这里只负责画。
+  focusOnlyCount: { type: Number, default: 0 },
+  normalCount: { type: Number, default: 0 }
 })
-
-// 重点关注 = 除心理危机外的关注学生；其余在读 = 学生总数减掉关注的
-const focusOnlyCount = computed(() => props.focusCount - props.crisisCount)
-const normalCount = computed(() => Math.max(0, props.studentsCount - props.focusCount))
 
 const donutRef = ref(null)
 const donutChart = shallowRef(null)
@@ -65,8 +67,8 @@ async function initDonut() {
       label: { show: false },
       data: [
         { value: props.crisisCount, name: '心理危机', itemStyle: { color: '#F87171' } },
-        { value: Math.max(0, focusOnlyCount.value), name: '重点关注', itemStyle: { color: '#FBBF24' } },
-        { value: normalCount.value, name: '其余在读', itemStyle: { color: '#6B8AFF' } }
+        { value: props.focusOnlyCount, name: '重点关注', itemStyle: { color: '#FBBF24' } },
+        { value: props.normalCount, name: '其余在读', itemStyle: { color: '#6B8AFF' } }
       ].filter(d => d.value > 0),
       emphasis: { scaleSize: 4 }
     }]
@@ -76,7 +78,7 @@ async function initDonut() {
 onMounted(() => nextTick(initDonut))
 
 watch(
-  () => [props.studentsCount, props.focusCount, props.crisisCount],
+  () => [props.studentsCount, props.focusCount, props.crisisCount, props.focusOnlyCount, props.normalCount],
   () => nextTick(initDonut)
 )
 

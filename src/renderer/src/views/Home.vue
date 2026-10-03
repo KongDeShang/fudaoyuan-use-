@@ -194,6 +194,8 @@
           :students-count="store.students.length"
           :focus-count="focusCount"
           :crisis-count="crisisCount"
+          :focus-only-count="focusOnlyCount"
+          :normal-count="normalCount"
         />
       </el-col>
     </el-row>
@@ -330,6 +332,8 @@ const {
   overdueDays,
   focusCount,
   crisisCount,
+  focusOnlyCount,
+  normalCount,
   monthTalkCount,
   kpiItems,
   backupStatus,

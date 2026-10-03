@@ -146,6 +146,43 @@ describe('去重与更新', () => {
     expect(students).toHaveLength(1)
     expect(students[0].phone).toBe('13800138000')
   })
+
+  /**
+   * 「导出学生 JSON → 改了学号 → 再导入」：还是同一个人，id 没变、学号变了，
+   * 按学号认不出是同一人，于是新增一条 —— 两条记录共用一个 id。
+   * 之后所有按 id 的编辑/删除（列表、档案抽屉、级联清理）都只命中第一条，
+   * 第二条变成改不动也删不掉的幽灵学生。
+   */
+  describe('id 冲突：按学号认不出同一人时也不能撞 id', () => {
+    it('新增时 id 已被占用就换一个新 id', () => {
+      const students = [{ id: 'stu_old', studentNo: '2024001', name: '张三' }]
+      // 同一份导出数据，学号被改成 2024002
+      mergeStudents(students, [{ id: 'stu_old', studentNo: '2024002', name: '张三' }])
+
+      expect(students).toHaveLength(2)
+      expect(students[0].id).toBe('stu_old')
+      expect(students[1].id).not.toBe('stu_old')
+      expect(students[1].studentNo).toBe('2024002')
+    })
+
+    it('导入数据内部自带重复 id 时，第二条也会被换掉', () => {
+      const students = []
+      mergeStudents(students, [
+        { id: 'dup', studentNo: '2024001', name: '张三' },
+        { id: 'dup', studentNo: '2024002', name: '李四' }
+      ])
+      expect(students).toHaveLength(2)
+      expect(new Set(students.map(s => s.id)).size).toBe(2)
+    })
+
+    it('更新已有学生时仍然保住原来的 id（不是换 id 那条路）', () => {
+      const students = [{ id: 'stu_old', studentNo: '2024001', name: '张三' }]
+      mergeStudents(students, [{ id: 'stu_new', studentNo: '2024001', name: '张三', phone: '139' }])
+      expect(students).toHaveLength(1)
+      expect(students[0].id).toBe('stu_old')
+      expect(students[0].phone).toBe('139')
+    })
+  })
 })
 
 describe('dryRun（导入确认框的预演）', () => {

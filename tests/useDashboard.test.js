@@ -12,8 +12,9 @@ import { toMonthStr, shiftMonth, toDateStr } from '../src/renderer/src/utils/dat
  * ——少给一个数组就会抛，所以假 store 必须是完整的。
  */
 function makeStore(overrides = {}) {
-  return {
+  const store = {
     students: [],
+    alumni: [],
     tasks: [],
     talks: [],
     focus: [],
@@ -28,6 +29,15 @@ function makeStore(overrides = {}) {
     markDirty: vi.fn(),
     ...overrides
   }
+  // 与 appStore.studentByName 同口径：在读优先，再查往届。"人员口径"那几条
+  // 要用它判断记录指向的学生是否还在名录里，所以假 store 不能再省这一项。
+  if (!store.studentByName) {
+    store.studentByName = (name) =>
+      (name
+        ? store.students.find(s => s.name === name) || store.alumni.find(s => s.name === name) || null
+        : null)
+  }
+  return store
 }
 
 /** 把时间钉死，否则 greeting / 逾期 / 本月统计都跟着真实时钟跑 */
@@ -144,20 +154,30 @@ describe('useDashboard —— 今日待办', () => {
   })
 })
 
+/**
+ * 人员口径。这四个数字是首页「学生分布」和两个工作流卡片的全部输入，
+ * 以前只按记录条数数，于是删掉学生后 KPI 不下降、还会被 Math.max(0,…)
+ * 把负数盖住。下面每条都对应一个具体踩过的坑。
+ */
 describe('useDashboard —— 人员口径', () => {
   const store = () =>
     makeStore({
-      students: [{ id: 's1' }, { id: 's2' }, { id: 's3' }, { id: 's4' }],
+      students: [
+        { id: 's1', name: '张三' },
+        { id: 's2', name: '李四' },
+        { id: 's3', name: '王五' },
+        { id: 's4', name: '赵六' }
+      ],
       focus: [
-        { id: 'f0', level: 'L0' },
-        { id: 'f1', level: 'L1' },
-        { id: 'f2', level: 'L2' },
-        { id: 'f3', level: '' }
+        { id: 'f0', studentName: '赵六', level: 'L0' },
+        { id: 'f1', studentName: '张三', level: 'L1' },
+        { id: 'f2', studentName: '李四', level: 'L2' },
+        { id: 'f3', studentName: '王五', level: '' }
       ],
       psych: [
-        { id: 'p1', level: '危机', relieved: false },
-        { id: 'p2', level: '危机', relieved: true },
-        { id: 'p3', level: '关注', relieved: false }
+        { id: 'p1', studentName: '张三', riskLevel: '高危' },
+        { id: 'p2', studentName: '李四', riskLevel: '高危', relieved: true },
+        { id: 'p3', studentName: '王五', riskLevel: '中危' }
       ]
     })
 
@@ -169,12 +189,76 @@ describe('useDashboard —— 人员口径', () => {
     expect(useDashboard(store()).crisisCount.value).toBe(1)
   })
 
-  it('其余在读不会算成负数', () => {
+  // 心理摸排表单写的是 riskLevel（高危/中危/低危/正常），只有示例数据写
+  // level: '危机'。原先这里只认后者，用户自己录入的记录一条都算不上。
+  it('心理危机认表单的 riskLevel=高危（原先只认示例数据的 level=危机，恒为 0）', () => {
     const dash = useDashboard(makeStore({
-      students: [{ id: 's1' }],
-      focus: [{ id: 'f1', level: 'L1' }, { id: 'f2', level: 'L2' }]
+      students: [{ id: 's1', name: '张三' }],
+      psych: [{ id: 'p1', studentName: '张三', riskLevel: '高危' }]
     }))
+    expect(dash.crisisCount.value).toBe(1)
+  })
+
+  it('同一个人留多条记录只算一个人', () => {
+    const dash = useDashboard(makeStore({
+      students: [{ id: 's1', name: '张三' }, { id: 's2', name: '李四' }],
+      focus: [
+        { id: 'f1', studentName: '张三', level: 'L1' },
+        { id: 'f2', studentName: '张三', level: 'L2' }
+      ]
+    }))
+    expect(dash.focusCount.value).toBe(1)
+  })
+
+  // 删学生走 detachStudent({ cascade: false })：只清 studentId、保留 studentName。
+  // 不查名录的话，被删掉的学生会一直计进「重点关注」。
+  it('删掉的学生不再计进重点学生', () => {
+    const dash = useDashboard(makeStore({
+      students: [{ id: 's1', name: '张三' }],
+      focus: [
+        { id: 'f1', studentName: '张三', level: 'L1' },
+        { id: 'f2', studentName: '已经删掉的人', level: 'L1' }
+      ]
+    }))
+    expect(dash.focusCount.value).toBe(1)
+  })
+
+  it('毕业生仍算（studentByName 会查往届），只有真删掉才掉出统计', () => {
+    const dash = useDashboard(makeStore({
+      students: [],
+      alumni: [{ id: 'a1', name: '张三' }],
+      focus: [{ id: 'f1', studentName: '张三', level: 'L1' }]
+    }))
+    expect(dash.focusCount.value).toBe(1)
+  })
+
+  it('其余在读 = 学生总数 - 被标记的人，且三块相加等于总数', () => {
+    const dash = useDashboard(store())
+    const total = dash.focusOnlyCount.value + dash.crisisCount.value + dash.normalCount.value
+    expect(total).toBe(4)
+  })
+
+  it('既是重点关注又是心理危机的人只算进危机那一块（互斥，否则饼图会重复计）', () => {
+    const dash = useDashboard(makeStore({
+      students: [{ id: 's1', name: '张三' }],
+      focus: [{ id: 'f1', studentName: '张三', level: 'L1' }],
+      psych: [{ id: 'p1', studentName: '张三', riskLevel: '高危' }]
+    }))
+    expect(dash.focusCount.value).toBe(1)
+    expect(dash.crisisCount.value).toBe(1)
+    expect(dash.focusOnlyCount.value).toBe(0)
     expect(dash.normalCount.value).toBe(0)
+  })
+
+  it('其余在读数不出负数，也不靠 Math.max 掩盖', () => {
+    const dash = useDashboard(makeStore({
+      students: [{ id: 's1', name: '张三' }, { id: 's2', name: '李四' }],
+      focus: [
+        { id: 'f1', studentName: '张三', level: 'L1' },
+        { id: 'f2', studentName: '张三', level: 'L2' }
+      ]
+    }))
+    expect(dash.normalCount.value).toBe(1)
   })
 })
 

@@ -170,6 +170,7 @@ import { importFromFile } from '../utils/importer'
 import { mergeStudents } from '../utils/studentImport'
 import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
+import { isPsychCrisis } from '../utils/psych'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -266,12 +267,15 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
       if (n > 0) ElMessage.success(`已同步 ${n} 条关联记录中的姓名`)
     }
   },
-  // 删除级联：保留关联记录、清除指向（变无主），可在设置-数据体检中批量清理
+  // 删除级联：保留关联记录、清除指向（变无主），可在设置-数据体检中批量清理。
+  // 宿舍成员的姓名会被摘掉（房间是"当下住着谁"，留着只会让床位算错），
+  // 所以这里单独报一句，避免用户以为床位没动。
   onAfterDelete: (record) => {
-    const affected = detachStudent(store, record, { cascade: false })
-    if (affected > 0) {
-      ElMessage({ type: 'info', message: `已保留 ${affected} 条关联记录，可在「设置-数据体检」中清理` })
-    }
+    const { affected, rooms } = detachStudent(store, record, { cascade: false })
+    const parts = []
+    if (affected > 0) parts.push(`已保留 ${affected} 条关联记录，可在「设置-数据体检」中清理`)
+    if (rooms.length) parts.push(`已从宿舍 ${rooms.join('、')} 的成员中移除`)
+    if (parts.length) ElMessage({ type: 'info', message: parts.join('；') })
   },
   // 用函数形式：family 是嵌套对象，每次「新增」都要全新副本，防止上次编辑残留
   defaults: () => ({
@@ -393,7 +397,8 @@ const classList = computed(() => {
 
 const activeCount = computed(() => store.students.filter(s => s.status === '在读').length)
 const focusStudents = computed(() => store.focus.filter(f => f.level && f.level !== 'L0'))
-const crisisStudents = computed(() => store.psych.filter(p => p.level === '危机' && !p.relieved))
+// 心理危机走共用口径（utils/psych.js）：表单写的是 riskLevel，判 level 恒为假
+const crisisStudents = computed(() => store.psych.filter(isPsychCrisis))
 
 // 卡片下方展示的近期动态（与档案抽屉「近期动态」同口径：带日期的各域记录，
 // 倒序取前 2 条）。用 map 按姓名缓存，避免每张卡片重复聚合。
@@ -414,7 +419,7 @@ const filteredStudents = computed(() => {
     const focusNames = new Set(store.focus.filter(f => f.level && f.level !== 'L0').map(f => f.studentName || f.student_name))
     list = list.filter(s => focusNames.has(s.name))
   } else if (filterFocus.value === 'crisis') {
-    const crisisNames = new Set(store.psych.filter(p => p.level === '危机' && !p.relieved).map(p => p.studentName || p.student_name))
+    const crisisNames = new Set(store.psych.filter(isPsychCrisis).map(p => p.studentName || p.student_name))
     list = list.filter(s => crisisNames.has(s.name))
   } else if (filterFocus.value === 'none') {
     const focusNames = new Set(store.focus.filter(f => f.level && f.level !== 'L0').map(f => f.studentName || f.student_name))
@@ -448,7 +453,7 @@ function getFocusLevel(student) {
 }
 
 function isCrisis(student) {
-  return store.psych.some(p => (p.studentId === student.id || p.studentName === student.name) && p.level === '危机' && !p.relieved)
+  return store.psych.some(p => (p.studentId === student.id || p.studentName === student.name) && isPsychCrisis(p))
 }
 
 function focusTagType(student) {
