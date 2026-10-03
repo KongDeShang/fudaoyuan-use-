@@ -402,6 +402,7 @@ import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { scoreToGpa, isRecordPassed } from '../utils/scoreStats'
+import { buildScoreIndex, scoreRecsOf } from '../utils/scoreIndex'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -435,10 +436,12 @@ const semesterList = computed(() => {
   return [...sems].sort().reverse()
 })
 
+// 按姓名建索引：原来这里每次全表过滤 5000 条，而下面每个统计函数都要调它，
+// 一个班级卡片就是"学生数 × 2"次全表扫描。索引只在成绩表本身变化时重建。
+const scoreIndex = computed(() => buildScoreIndex(store.scores))
+
 function scoreRecs(name, sem) {
-  let recs = store.scores.filter(r => r.studentName === name)
-  if (sem) recs = recs.filter(r => (r.examName || '').includes(sem))
-  return recs
+  return scoreRecsOf(scoreIndex.value, name, sem)
 }
 function academicPct(name, sem) {
   const recs = scoreRecs(name, sem)

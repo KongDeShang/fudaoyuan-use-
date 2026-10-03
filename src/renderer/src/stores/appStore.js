@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, toRaw } from 'vue'
+import { ref, computed, toRaw } from 'vue'
 import { normalizeStudent } from '../utils/normalize'
 
 /**
@@ -39,6 +39,35 @@ export const useAppStore = defineStore('app', () => {
   const tasks = ref([])
   const talks = ref([])
   const node = ref([])
+
+  /**
+   * 学生姓名 → 档案 的索引（C2）。
+   *
+   * `studentByName` 原来每次 `students.value.find(...) || alumni.value.find(...)`，
+   * 而它被十几个页面在**渲染路径上**按行调用（`AvatarChip` 每个头像一次、
+   * `classOf(name)`/`genderOf(name)` 每行一次）。一个几百行、每行两个头像的表格，
+   * 一次渲染就是上千次线性扫描。
+   *
+   * 用 computed 而不是手工维护的缓存：students / alumni 变化时它会自动失效重建，
+   * 不需要每个写入口（导入、毕业归档、恢复出厂、演示数据）都记得去更新索引 ——
+   * 手工缓存的典型结局是某条路径忘了刷新，于是"某个学生的名字显示成原名"，
+   * 而且只在特定操作之后复现。索引只在两张表本身变化时重建，不是每次查询。
+   *
+   * 优先级与原来的 `find` 完全一致：先在在读生里找，找不到才查往届；
+   * 同名重复时取**表里靠前的那条**（`if (!map.has(...))` 保住"先到先得"）。
+   */
+  const studentNameIndex = computed(() => {
+    const map = new Map()
+    for (const s of students.value) if (s?.name && !map.has(s.name)) map.set(s.name, s)
+    for (const s of alumni.value) if (s?.name && !map.has(s.name)) map.set(s.name, s)
+    return map
+  })
+  /** 只看在读生的索引 —— `studentLabel` 刻意不查往届，用同一套语义单列一份 */
+  const enrolledNameIndex = computed(() => {
+    const map = new Map()
+    for (const s of students.value) if (s?.name && !map.has(s.name)) map.set(s.name, s)
+    return map
+  })
 
   // ===== 就业资料 =====
   const graduate = ref([])
@@ -445,18 +474,18 @@ export const useAppStore = defineStore('app', () => {
      */
     studentLabel(name) {
       if (!name) return ''
-      const s = students.value.find(x => x.name === name)
+      const s = enrolledNameIndex.value.get(name)
       if (!s) return name
       return [s.name, s.class, s.gender].filter(Boolean).join(' · ')
     },
     /**
      * 按姓名查学生档案（找不到返回 null）
+     *
+     * 走索引后是 O(1)。查询语义没变：在读生优先，其次往届。
      */
     studentByName(name) {
       if (!name) return null
-      return students.value.find(x => x.name === name)
-        || alumni.value.find(x => x.name === name)
-        || null
+      return studentNameIndex.value.get(name) || null
     },
     /**
      * 跨页面打开学生档案：其他模块点击学生姓名时调用，
