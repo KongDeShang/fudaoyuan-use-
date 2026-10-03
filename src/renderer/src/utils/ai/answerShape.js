@@ -36,6 +36,9 @@ import { computeScoreStats, aggregateRates, isPassing } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { TASK_STATUS_LABELS } from '../taskStats'
 import { SHAPE_LABELS } from './queryShape'
+// 环比/同比两侧要按日期区间切行 —— 复用筛条件的同一套"值在不在区间里"，
+// 免得对比和筛选对"上个月"是哪几天给出两种答案
+import { inRange } from './queryFilters'
 
 const round1 = (v) => Math.round(v * 10) / 10
 
@@ -347,12 +350,17 @@ export function shapeSupportOf(domainKey, shape) {
   }
   if (shape.mode === 'compare') {
     if (!shape.sides || shape.sides.length < 2) {
-      return {
-        ok: false,
-        why: shape.rangeCompare
-          ? '这版还不能对比两个时间段（环比 / 同比），只支持两个班级或男女之间的对比'
-          : '没听出要对比哪两方，请把两方都写出来（比如「24安全1班和24材料1班」或「男生和女生」）'
+      // 环比/同比认出来了但说不清是哪两段：说的是**问题本身**缺什么，
+      // 而不是"这个功能没做"——两种说法对用户的下一步完全不同
+      if (shape.rangeCompare) {
+        return { ok: false, why: shape.rangeWhy || '没说清跟哪个时间段比，请把两个时间段都写出来（比如「本月和上个月」）' }
       }
+      return { ok: false, why: '没听出要对比哪两方，请把两方都写出来（比如「24安全1班和24材料1班」或「男生和女生」）' }
+    }
+    // 时间段对比要求有日期字段 —— 考勤的行是"每人这个月一条"，天生单月，
+    // 拿它比"本月 vs 上月"只会两边一样（见 SHAPE_SPECS.attendance 的说明）
+    if (shape.sides.every(s => s.kind === 'range') && !spec.dateField) {
+      return { ok: false, why: '这类数据没有日期字段，比不了两个时间段' }
     }
   }
   return { ok: true }
@@ -517,6 +525,12 @@ function renderTrend(spec, rows, shape, ctx) {
 function sideRows(side, rows, spec, lookup) {
   if (side.kind === 'class') return rows.filter(r => classOf(r, spec, lookup) === side.value)
   if (side.kind === 'gender') return rows.filter(r => genderOf(r, spec, lookup) === side.value)
+  // 环比/同比：两侧由**各自的日期区间**切出来，与筛条件无关
+  // （让出 range 筛条件见 reconcileFilters）。日期字段从 spec 取，
+  // 没登记的域由 shapeSupportOf 先挡掉，走不到这里。
+  if (side.kind === 'range') {
+    return rows.filter(r => r && inRange(r[spec.dateField], { start: side.from, end: side.to }))
+  }
   return []
 }
 
@@ -535,8 +549,12 @@ function renderCompare(spec, rows, shape, ctx) {
   // 同一行前半句说"0 条"、后半句说"算不出"，用户只能理解为系统坏了。
   const pair = sides.slice(0, 2).map(s => {
     const sub = sideRows(s, rows, spec, ctx.lookup)
+    // 环比/同比的两侧光有名字（"本月""上个月"）不够 —— 用户没法核对
+    // "上个月"到底指哪几天，所以把区间带上；班级/性别没有这一项。
+    // 直接并进 label 而不是另起一列，是因为下面差值那句要复用同一个名字。
+    const label = s.label || s.raw || s.value
     return {
-      label: s.label || s.raw || s.value,
+      label: s.kind === 'range' ? `${label}（${s.span}）` : label,
       rows: sub,
       value: sub.length ? metric.of(sub) : (metric.isCount ? 0 : null)
     }
@@ -656,5 +674,9 @@ export function reconcileFilters(shape, filters) {
   const out = { ...filters }
   if (sides.every(s => s.kind === 'class')) out.class = null
   if (sides.every(s => s.kind === 'gender')) out.gender = null
+  // 环比/同比同理，而且这里更隐蔽：「本月和上个月比」的筛条件抽到的是**本月**，
+  // 数据先被筛成本月 → "上个月"那一侧恒定是 0 条 → 结论变成"上个月没有记录"，
+  // 而库里明明有。差值是 -100%，看起来像个真结论。
+  if (sides.every(s => s.kind === 'range')) out.range = null
   return out
 }

@@ -101,8 +101,18 @@ describe('① 能力表：哪些域答得了哪些视角（只看表，不看数
   it('没说清跟谁对比 / 说了环比：两种"做不了"要分开说', () => {
     expect(shapeSupportOf('scores', { mode: 'compare', sides: null, rangeCompare: false }).why)
       .toContain('没听出要对比哪两方')
-    expect(shapeSupportOf('scores', { mode: 'compare', sides: null, rangeCompare: true }).why)
-      .toContain('环比')
+    // 环比也分两种：**没说清是哪两段**（问题缺东西）与**认出来了但没日期字段**
+    // （数据缺东西）。前者用解析层给的理由（rangeWhy），后者由能力表自己说 ——
+    // 两者对用户下一步完全不同：一个要重问，一个换栏目也问不出来
+    expect(shapeSupportOf('scores', { mode: 'compare', sides: null, rangeCompare: true, rangeWhy: '没说清跟哪个时间段比' }).why)
+      .toContain('没说清跟哪个时间段比')
+    const R1 = { kind: 'range', label: '本月', span: '2026-10', from: '2026-10-01', to: '2026-10-31' }
+    const R2 = { kind: 'range', label: '上月', span: '2026-09', from: '2026-09-01', to: '2026-09-30' }
+    expect(shapeSupportOf('scores', { mode: 'compare', sides: [R1, R2], rangeCompare: true }).ok).toBe(true)
+    // 就业登记有 compare 但**没有日期字段**：拿它比"本月 vs 上月"只会得出两边的
+    // 落实率一模一样（行是按人组织的一条），所以必须挡住并说明原因
+    expect(shapeSupportOf('graduate', { mode: 'compare', sides: [R1, R2], rangeCompare: true }).why)
+      .toContain('没有日期字段')
   })
 })
 
@@ -325,6 +335,70 @@ describe('⑤ 对比：切成两堆，报两边度量与差值', () => {
   })
 })
 
+/* ───────────── ⑤b 环比 / 同比：两侧是两个**时间段** ───────────── */
+
+describe('⑤b 环比：两侧各由自己的日期区间切行', () => {
+  const TALKS = [
+    { studentName: '张伟', date: '2026-09-05' },
+    { studentName: '丁一', date: '2026-09-06' },
+    { studentName: '李四', date: '2026-10-05' }
+  ]
+
+  it('本月 vs 上月：条数与差值都按两段各自数出来，区间写在名字后面', () => {
+    const s = shapeOf('本月的谈话和上个月比怎么样', { now: NOW })
+    const r = renderShape('talks', TALKS, s, opts)
+    // 光有"本月""上个月"两个词，用户没法核对"上个月"指的是哪几天
+    expect(r.draft.lines[0]).toBe('本月（2026-10） 与 上个月（2026-09） 对比（谈话次数）：')
+    expect(text(r)).toContain('本月（2026-10）：1 次')
+    expect(text(r)).toContain('上个月（2026-09）：2 次')
+    expect(text(r)).toContain('本月（2026-10） 比 上个月（2026-09） 少 1 次（少 50%）')
+  })
+
+  it('区间的边界是**闭区间**，9 月 30 日与 10 月 1 日各归各月', () => {
+    const edge = [
+      { studentName: '张伟', date: '2026-09-30' },   // 上月最后一天
+      { studentName: '丁一', date: '2026-10-01' }    // 本月第一天
+    ]
+    const r = renderShape('talks', edge, shapeOf('本月和上个月对比一下谈话', { now: NOW }), opts)
+    expect(text(r)).toContain('本月（2026-10）：1 次')
+    expect(text(r)).toContain('上个月（2026-09）：1 次')
+    expect(text(r)).toContain('两边的谈话次数相同')
+  })
+
+  it('一侧没有记录时是 **0 条**，不是"算不出"（条数是数出来的）', () => {
+    const only = [{ studentName: '张伟', date: '2026-09-05' }]
+    const r = renderShape('talks', only, shapeOf('本月和上个月比怎么样谈话', { now: NOW }), opts)
+    expect(text(r)).toContain('本月（2026-10）：0 次')
+    expect(text(r)).not.toContain('算不出')
+  })
+
+  it('⚠️ 没有日期字段的域比不了两个时间段 —— 明说，别印出两个一模一样的数', () => {
+    // 考勤的行是"每人本月一条"，拿它按日期切，两侧会完全一样：
+    // 屏幕上是一句形式完美的"两边相同"，而它什么都没测
+    expect(shapeSupportOf('attendance', shapeOf('本月和上个月比怎么样考勤', { now: NOW })).why)
+      .toContain('没有日期字段')
+  })
+
+  it('⚠️ 端到端：时间范围**不能**同时当"筛条件"——否则上个月那侧恒为 0 条', () => {
+    // 这是这一档最隐蔽的坑：「本月和上个月比」里，条件抽取会抓到一个月份
+    // （本月）当筛条件，数据先被筛成本月，再按区间切两堆 —— 上个月永远是 0。
+    // 屏幕上是一句"上个月没有记录，比上月少 100%"，两个数都对，结论全错。
+    const store = makeStore({
+      talks: [
+        { id: 't1', studentName: '张伟', date: '2026-10-05' },
+        { id: 't2', studentName: '丁一', date: '2026-09-05' },
+        { id: 't3', studentName: '李四', date: '2026-09-06' }
+      ]
+    })
+    const a = answerQuestion('这个月的谈话和上个月比怎么样', store, { now: NOW })
+    expect(a.plain).toContain('本月（2026-10）：1 次')
+    expect(a.plain).toContain('上个月（2026-09）：2 次')
+    expect(a.plain).not.toContain('筛完没有记录')
+    // 两侧都数出来了，所以差值是有意义的：少 1 次
+    expect(a.plain).toContain('少 1 次')
+  })
+})
+
 /* ───────────────────────── ⑥ 与概览的关系 ───────────────────────── */
 
 describe('⑥ 没抽到形态 / 答不了形态 → 概览一个字节都不改', () => {
@@ -407,5 +481,14 @@ describe('⑧ reconcileFilters：对比的两侧与筛条件抢同一个维度�
     expect(reconcileFilters(null, f)).toEqual(f)
     expect(reconcileFilters({ mode: 'compare', sides: null }, f)).toEqual(f)
     expect(reconcileFilters({ mode: 'rank', n: 3, dir: 'desc' }, f)).toEqual(f)
+  })
+
+  it('环比/同比 → 让出 range（三个维度各让各的，班级条件仍留着）', () => {
+    const rng = { key: 'month:2026-10', label: '本月', start: '2026-10-01', end: '2026-10-31' }
+    const shape = shapeOf('本月的谈话和上个月比怎么样', { now: NOW })
+    const out = reconcileFilters(shape, { range: rng, class: '计算机1班', gender: null })
+    expect(out.range).toBeNull()
+    // 时间让出去只是因为两侧要靠它切；班级这类条件与两侧无关，不该跟着丢
+    expect(out.class).toBe('计算机1班')
   })
 })

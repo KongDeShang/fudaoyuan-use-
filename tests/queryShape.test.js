@@ -161,11 +161,74 @@ describe('④ 对比：两侧都要点名才算数', () => {
     expect(s.sides).toBeNull()
   })
 
-  it('环比/同比：这一版不做，但**必须认出来**（否则会被当成普通筛条件答成单月数字）', () => {
-    const s = parseShape('这个月的谈话和上个月比怎么样')
+  it('环比/同比：两侧是**时间段**，各自带区间（否则用户没法核对"上个月"指哪几天）', () => {
+    const now = new Date('2026-10-15T10:00:00')
+    const s = parseShape('这个月的谈话和上个月比怎么样', { now })
     expect(s.mode).toBe('compare')
     expect(s.rangeCompare).toBe(true)
+    expect(s.sides.map(x => x.kind)).toEqual(['range', 'range'])
+    // 两侧的出现顺序 = 问句里的顺序（与"男生和女生"同一条约定），跨度写出来
+    expect(s.sides.map(x => x.label)).toEqual(['本月', '上个月'])
+    expect(s.sides.map(x => x.span)).toEqual(['2026-10', '2026-09'])
+    expect(s.sides[0]).toMatchObject({ from: '2026-10-01', to: '2026-10-31' })
+    expect(s.sides[1]).toMatchObject({ from: '2026-09-01', to: '2026-09-30' })
+  })
+
+  it('只说"和上个月比"：另一侧补成**现在**这一段，且现在排前面', () => {
+    const now = new Date('2026-10-15T10:00:00')
+    // 「和上个月比怎么样」问的是"现在比起那会儿如何" —— 结论按"本月 比 上个月 多 X"
+    // 读才顺。补错方向（补成"8 月"）会得出一句数字全对、却答了另一个问题的结论
+    const s = parseShape('谈话和上个月比怎么样', { now })
+    expect(s.sides.map(x => x.label)).toEqual(['本月', '上个月'])
+    expect(s.sides.map(x => x.span)).toEqual(['2026-10', '2026-09'])
+  })
+
+  it('同比是**去年同一段**，不是去年整年（差一个数量级的错）', () => {
+    const now = new Date('2026-10-15T10:00:00')
+    const s = parseShape('本月的成绩同比怎么样', { now })
+    expect(s.sides[1].label).toBe('去年同月')
+    expect(s.sides[1]).toMatchObject({ from: '2025-10-01', to: '2025-10-31' })
+  })
+
+  it('⚠️「本月和去年比」跨度不明，宁可说清也不猜（猜错是个像样的错数）', () => {
+    const now = new Date('2026-10-15T10:00:00')
+    // "去年"可能是去年同月（同比）也可能是去年整年 —— 两种都讲得通，
+    // 猜错会印出"本月 80 分 vs 去年 79 分"这种看着完全正常的错结论
+    const s = parseShape('本月的成绩和去年比怎么样', { now })
     expect(s.sides).toBeNull()
+    expect(s.rangeWhy).toContain('跨度不一样')
+    expect(s.rangeWhy).toContain('同比')     // 并且告诉他该怎么写
+  })
+
+  it('一年比一年（今年 vs 去年）就按整年比，不会缩成同月', () => {
+    const now = new Date('2026-10-15T10:00:00')
+    const s = parseShape('今年的谈话和去年比怎么样', { now })
+    expect(s.sides.map(x => x.span)).toEqual(['2026', '2025'])
+  })
+
+  it('⚠️ 两侧颗粒度不一样大时不硬比：认出来，说清为什么比不了', () => {
+    const now = new Date('2026-10-15T10:00:00')
+    // 一边一个月、一边一整年 —— 差值没有任何含义，但代码"能算出个数"，
+    // 所以必须在这里挡住，而不是等它印出一个漂亮的错数
+    const s = parseShape('本月和去年对比一下成绩', { now })
+    expect(s.mode).toBe('compare')
+    expect(s.sides).toBeNull()
+    expect(s.rangeWhy).toContain('跨度不一样')
+  })
+
+  it('「环比」两个字本身也算点了名：配一个时间段就够', () => {
+    const now = new Date('2026-10-15T10:00:00')
+    const s = parseShape('这个月的谈话环比怎么样', { now })
+    expect(s.mode).toBe('compare')
+    expect(s.rangeCompare).toBe(true)
+    expect(s.sides.map(x => x.span)).toEqual(['2026-10', '2026-09'])
+  })
+
+  it('光说"环比"不给时间段：认出来但没有两侧，理由挂在 rangeWhy 上', () => {
+    const s = parseShape('谈话环比一下')
+    expect(s.mode).toBe('compare')
+    expect(s.sides).toBeNull()
+    expect(s.rangeWhy).toContain('没说清跟哪个时间段比')
   })
 })
 

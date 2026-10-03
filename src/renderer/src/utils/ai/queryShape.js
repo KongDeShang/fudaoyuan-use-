@@ -26,6 +26,8 @@
  * "这个域支不支持这个形态、算出来是什么样"在 answerShape.js 里。
  */
 
+import { parseTimeRange } from './queryFilters'
+
 /** 形态的中文名（回显与警告共用一处，免得两处各写一份说法） */
 export const SHAPE_LABELS = { rank: '排名', group: '分组', trend: '趋势', compare: '对比' }
 
@@ -87,9 +89,12 @@ const TREND_DAY_RE = /(按天|每天|逐日|日趋势)/
 // 要求它后面必须跟"班"字就会漏掉最常见的说法（两侧由 compareSides 认，
 // 认不出两侧时这里给的是"没说清跟谁比"的提示，不是排行榜）
 const COMPARE_RE = /(对比|相比|比较|差距|比.{0,8}(更|高|低|多|少|好|差|强|弱)|哪个(班|专业|组|性别)?.{0,3}(更|好|差|高|低|强|弱)|哪边(多|少|高|低)|谁(更|比较)?(多|少|好|差|高|低))/
-// 环比（两个**时间段**的对比）：这一版还不做，但必须认出来并如实说明，
-// 否则「和上个月比」会被当成一个普通筛条件，静默答成单月数字
-const COMPARE_RANGE_RE = /(环比|同比|(比|和|与)\s*(上|本|这|去)(个)?月(相)?比|(上|本|这)(个)?月(比|与|和).*比)/
+// 环比 / 同比（两个**时间段**的对比）。必须**先认出来**：不认的话「和上个月比」
+// 会被当成一个普通筛条件，静默答成单月数字 —— 用户以为比过了，屏幕上只有一个月。
+// 颗粒度要全（月/年/周/星期/学期）：只收"月"时「今年和去年比」会掉回筛条件那条路。
+// ⚠️ 「去年」要收在"年"这一格里，写法有两种：`和去年比`（连接词在前）与
+// `比去年高`（比在前），两条都要有。
+const COMPARE_RANGE_RE = /(环比|同比|(比|和|与|跟)\s*(上|本|这|去|今|下)(个)?(月|年|周|星期|学期|半年)(相)?比|(上|本|这|去|今)(个)?(月|年|周|星期|学期)(比|与|和|跟).{0,6}比)/
 
 // 度量提示：问句里点名的那个量。取不到就用各域的默认度量。
 const METRIC_HINTS = [
@@ -173,17 +178,22 @@ export function parseShape(question, ctx = {}) {
     return { mode: 'trend', raw: q.match(TREND_RE)[0], unit, buckets, metric }
   }
 
-  /* ── ⑤ 只说"对比"没说跟谁比（含环比）── */
-  if (COMPARE_RE.test(q) || COMPARE_RANGE_RE.test(q)) {
-    // 环比要对比两个时间段，这一版不做 —— 认出来并如实说明，不静默降级
-    const isRange = COMPARE_RANGE_RE.test(q)
-    return {
-      mode: 'compare',
-      raw: isRange ? q.match(COMPARE_RANGE_RE)[0] : q.match(COMPARE_RE)[0],
-      sides: null,
-      rangeCompare: isRange,
-      metric
+  /* ── ⑤ 环比 / 同比：两侧都是时间段 ── */
+  if (COMPARE_RANGE_RE.test(q)) {
+    const rs = rangeCompareSides(q, ctx.now)
+    if (Array.isArray(rs)) {
+      return { mode: 'compare', raw: q.match(COMPARE_RANGE_RE)[0], sides: rs, rangeCompare: true, metric }
     }
+    // 认出来是要比两个时间段、但说不清是哪两个：如实说明（不静默按单月答）
+    return {
+      mode: 'compare', raw: q.match(COMPARE_RANGE_RE)[0],
+      sides: null, rangeCompare: true, rangeWhy: rs.why, metric
+    }
+  }
+
+  /* ── ⑥ 只说"对比"没说跟谁比 ── */
+  if (COMPARE_RE.test(q)) {
+    return { mode: 'compare', raw: q.match(COMPARE_RE)[0], sides: null, rangeCompare: false, metric }
   }
 
   return null
@@ -230,6 +240,166 @@ function compareSides(q, ctx = {}) {
   return null
 }
 
+/* ───────────────── 环比 / 同比：两侧都是**时间段** ─────────────────
+ *
+ * 与"两个班对比"的差别不只是行的来源不同，而是**两侧的行集是时间切出来的** ——
+ * 于是它和 3a 的筛条件天生抢同一个维度（用户说"和上个月比"，筛条件会把数据先筛成
+ * 上月，"本月"那一侧就空了）。所以：认出来的那一段 range 从筛条件里**让出去**，
+ * 两侧各由自己那一段划定（见 answerShape.reconcileFilters）。
+ *
+ * ── 三条约定 ────────────────────────────────────────────────
+ * ① **时间段一律交给 `parseTimeRange` 认**，不在这里另写一套日历。
+ *    做法是按连接词（和/与/跟/比/对比…）把问句切开，每一段各喂一次 ——
+ *    "本月""上个月""去年""本学期"这些说法的日期算术因此**只有一处实现**。
+ *    另行按词表推日期是这类代码最容易出错的地方（跨年、大小月、周一起算），
+ *    而且会与筛条件的口径分叉：同一个"上个月"，筛选和对比给出不同的区间。
+ * ② **两侧必须是同一颗粒度**（都在月、都在周、都在年…）。「本月和去年比」这种
+ *    一边一个月、一边一整年，比出来的差值没有任何含义 —— 认出来、然后说清楚，
+ *    不硬凑一个数。
+ * ③ **只认这两种语义**：环比 = 往前挪一个同颗粒度的单位；同比 = 往前挪一年。
+ *    挪出来的那一侧**也走 parseTimeRange**（说"上个月""上周""去年"），
+ *    只有"去年同周"这种没有现成说法时才自己算日期。
+ */
+const RANGE_SPLIT_RE = /(对比|相比|比较|环比|同比|和|与|跟|比|vs|VS)/
+
+/** 整段话里能认出来的时间段都认一遍（按出现顺序）。给"两侧"用。 */
+function rangesIn(q, now) {
+  const out = []
+  for (const part of String(q).split(RANGE_SPLIT_RE)) {
+    if (!part || !part.trim()) continue
+    const r = parseTimeRange(part, now)
+    // 同一段可能被子串重复认出（切分后两段都含"本月"），按 key 去重
+    if (r && !out.some(x => x.key === r.key)) out.push(r)
+  }
+  return out
+}
+
+/** 颗粒度。只认这几种 —— `last:6m`（最近6个月）这类滑窗没有"上一个"可言，不算。 */
+function kindOf(r) {
+  const k = String((r && r.key) || '').split(':')[0]
+  return ['month', 'week', 'year', 'day', 'term'].includes(k) ? k : null
+}
+
+const pad2 = (n) => String(n).padStart(2, '0')
+const shiftDays = (r, back, label) => {
+  const move = (s) => {
+    const [y, m, d] = s.split('-').map(Number)
+    const t = new Date(y, m - 1, d - back)
+    return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`
+  }
+  return { key: 'shift', label, start: move(r.start), end: move(r.end) }
+}
+
+/**
+ * 往前挪一年/一月。**相对的是被挪的那一段，不是"现在"** ——
+ * 第一版写成 `parseTimeRange('上个月')`（相对现在），于是「谈话和上个月比怎么样」
+ * 两侧都解析成"上个月"，变成自己跟自己比，而差值是个漂亮的 0。这类错看起来
+ * 完全正常（数字有、口径有），所以只能靠"两侧标签必须不同"这种判据才发现。
+ *
+ * 挪月份时借 `2026年9月份` 这个**带年份的说法**回到 parseTimeRange ——
+ * 日历算术（大小月、跨年）因此仍然只有一处实现，不在这里另写一份。
+ */
+function shiftMonths(r, delta) {
+  const y = Number(r.start.slice(0, 4))
+  const m = Number(r.start.slice(5, 7))
+  const t = new Date(y, m - 1 + delta, 1)
+  return parseTimeRange(`${t.getFullYear()}年${t.getMonth() + 1}月份`)
+}
+
+/** 环比：往前挪一个同颗粒度的单位。挪不出（滑窗、学期）返回 null。 */
+function prevOf(r) {
+  const kind = kindOf(r)
+  if (kind === 'month') return shiftMonths(r, -1)
+  if (kind === 'year') return parseTimeRange(`${Number(r.start.slice(0, 4)) - 1}年`)
+  if (kind === 'week') return shiftDays(r, 7, '上周')
+  if (kind === 'day') return shiftDays(r, 1, '昨天')
+  // 学期没有"上一个学期"这种独立说法（"上学期"要判当前在哪个学期，且跨年），
+  // 所以只支持用户自己把两个学期都写出来
+  return null
+}
+
+/** 同比：往前挪一整年。月份走"2025年10月份"这条既有说法，周/日只能自己减日期。 */
+function sameLastYearOf(r) {
+  const kind = kindOf(r)
+  if (kind === 'month') return shiftMonths(r, -12)
+  if (kind === 'year') return parseTimeRange(`${Number(r.start.slice(0, 4)) - 1}年`)
+  if (kind === 'week') return shiftDays(r, 364, '去年同周')
+  if (kind === 'day') return shiftDays(r, 365, '去年同日')
+  return null
+}
+
+/** 短名（去掉 parseTimeRange 标签里的括号说明）与用于显示的跨度 */
+const shortLabel = (r) => String(r.label || '').replace(/（[^）]*）\s*$/, '').trim()
+const spanOf = (r) => {
+  const kind = kindOf(r)
+  if (kind === 'month') return r.start.slice(0, 7)
+  if (kind === 'year') return r.start.slice(0, 4)
+  return `${r.start} ~ ${r.end}`
+}
+
+const rangeSide = (r, label) => ({
+  kind: 'range', value: r.key, raw: r.label, label: label || shortLabel(r),
+  span: spanOf(r), from: r.start, to: r.end
+})
+
+/** "现在"这一段是哪种说法（用来把"和上个月比"的另一侧补成本月） */
+const NOW_RANGE = { month: '本月', week: '本周', year: '今年', day: '今天' }
+const nowRangeOf = (kind, now) => (NOW_RANGE[kind] ? parseTimeRange(NOW_RANGE[kind], now) : null)
+/** 今天落在这一段里吗（带闭区间的字符串比较，与 inRange 同一套判法） */
+function contains(r, now) {
+  const d = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
+  return d >= r.start && d <= r.end
+}
+
+/**
+ * 环比 / 同比的两侧。认不出来时返回 `{why}`（上层据此说清为什么答不了），
+ * 不是 `null` —— 「环比一下」这种问法**确实是**要对比两个时间段，
+ * 只是没说清是哪两个，静默按单月答会让人以为比过了。
+ *
+ * @returns {Array|null|{why:string}}
+ */
+function rangeCompareSides(q, now) {
+  const found = rangesIn(q, now)
+  const isYoY = /同比/.test(q)
+
+  // 两侧都点了名：按**出现顺序**当前者/后者（与"男生和女生"同一条约定）
+  if (found.length >= 2) {
+    const [a, b] = found
+    if (kindOf(a) !== kindOf(b) || !kindOf(a)) {
+      // 一边一个月、一边一整年：差值没有任何含义。**不猜**是"去年同月"还是"去年整年" ——
+      // 猜错会印出一个形式完全正常的错数（本月 80 分 vs 去年 79 分，看着挺像回事）。
+      // 把两种写法的区别直接给出来，用户重问一句就好
+      return { why: `「${shortLabel(a)}」和「${shortLabel(b)}」的时间跨度不一样（一个是${KIND_NAMES[kindOf(a)] || '一段'}、一个是${KIND_NAMES[kindOf(b)] || '另一段'}），比不出一个数；要比去年同期请写「同比」` }
+    }
+    return [rangeSide(a), rangeSide(b)]
+  }
+
+  // 只点了一侧：另一侧补出来。补哪一侧取决于**点的那一侧是不是"现在"** ——
+  //   说「本月…环比」  → 另一侧是上个月
+  //   说「和上个月比」  → 另一侧是**本月**（用户问的是"现在比起那会儿如何"）
+  // 第一版一律往前挪，于是「谈话和上个月比怎么样」补出来的是"8 月"，
+  // 而用户问的是现在 —— 数字和口径都写着，只是答的是另一个问题。
+  if (found.length === 1) {
+    const named = found[0]
+    const kind = kindOf(named)
+    const isNow = NOW_RANGE[kind] && contains(named, now)
+    const other = isYoY ? sameLastYearOf(named) : (isNow ? prevOf(named) : nowRangeOf(kind, now))
+    if (!other) return { why: `「${shortLabel(named)}」这一档不支持环比/同比，把要比的两个时间段都写出来` }
+    // 补出来的那一侧自己起名（"上月""去年同月"）—— parseTimeRange 给不出这些说法
+    const otherLabel = isYoY
+      ? (kind === 'year' ? '去年' : kind === 'day' ? '去年同日' : '去年同' + KIND_NAMES[kind])
+      : shortLabel(other)
+    const namedIsEarlier = named.start < other.start
+    return namedIsEarlier
+      ? [rangeSide(other, otherLabel), rangeSide(named)]
+      : [rangeSide(named), rangeSide(other, otherLabel)]
+  }
+
+  return { why: '没说清跟哪个时间段比，请把两个时间段都写出来（比如「本月和上个月」「今年和去年」）' }
+}
+
+const KIND_NAMES = { month: '月', week: '周', year: '年', day: '日', term: '学期' }
+
 /**
  * 形态写成人话，用于回显与"用不上"的警告。
  * 只在**说清了这个形态是什么**的时候返回值 —— 「没听出要对比哪两方」这种情况
@@ -254,7 +424,8 @@ export function describeShape(shape) {
   }
   if (shape.mode === 'compare') {
     if (!shape.sides || shape.sides.length < 2) return shape.rangeCompare ? '环比' : '对比'
-    return `${shape.sides[0].label} 与 ${shape.sides[1].label} 对比`
+    const kind = shape.rangeCompare ? (/(同比)/.test(shape.raw || '') ? '同比' : '环比') : '对比'
+    return `${shape.sides[0].label} 与 ${shape.sides[1].label} ${kind}`
   }
   return ''
 }

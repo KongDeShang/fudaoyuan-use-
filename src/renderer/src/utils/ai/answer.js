@@ -1214,7 +1214,10 @@ export function answerQuestion(question, store, options = {}) {
   // 输出形态（排名/分组/趋势/对比）同样从原话里抽，抽不到就是 null ——
   // 没有形态词的老问法因此**逐字不变**（见 answerShape.withShape）。
   // classTokens 一并传下去：对比要的是**两个**班，而筛条件只取第一个。
-  const shape = options.shape !== undefined ? options.shape : parseShape(q, { classTokens: classTok })
+  // now 同理 —— 环比/同比的两个区间要按"现在是几月"才能算出来
+  const shape = options.shape !== undefined
+    ? options.shape
+    : parseShape(q, { classTokens: classTok, now })
   const opts = {
     maskNames: false,
     suggest: null,
