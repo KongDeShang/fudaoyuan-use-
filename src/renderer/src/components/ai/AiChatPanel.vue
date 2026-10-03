@@ -71,6 +71,23 @@
             </div>
           </div>
 
+          <!-- 换个视角（3c-3）：同一批数字还能怎么看，由能力表说了算。
+               放在结论块**外面**、页面入口**前面**：它不是结论的一部分，
+               而是对"这一问还能怎么答"的下一步。
+               只在答了**单一栏目**的答案上出现（多意图时换视角会顺手改掉
+               用户没问的那一段）；当前这个视角不会在按钮里出现。 -->
+          <div v-if="lensesOf(msg).length" class="ans-lenses">
+            <span class="ans-lenses__label">换个视角：</span>
+            <el-button
+              v-for="l in lensesOf(msg)"
+              :key="l.mode + l.label"
+              size="small"
+              plain
+              :disabled="busy"
+              @click="lens(msg, l)"
+            >{{ l.label }}</el-button>
+          </div>
+
           <!-- 这一条结论对应的页面入口。
                每一条意图都在算 refs，以前模板里 0 处使用 —— 用户看完数字想去看明细，
                只能自己到侧边栏找。refs 由 answer.js 给出，指向的都是真实注册过的路由。 -->
@@ -195,9 +212,10 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   messages, inputText, busy, noModel,
-  sendMessage, quickAsk, copyAnswer, toTask, initSession
+  sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession
 } from '../../utils/ai/chatSession'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
+import { shapeLenses } from '../../utils/ai/answerShape'
 
 defineProps({
   /** 抽屉里的窄面板：气泡更宽、欢迎块更小、输入框一行 */
@@ -274,6 +292,21 @@ function send() {
 
 function ask(text) {
   return quickAsk(text, ctx())
+}
+
+/* ── 换个视角（3c-3）───────────────────────────────────────────
+ * 候选由 answerShape.shapeLenses 按**能力表**给（不在这里另写一份
+ * "成绩能看排名、心理不能"的清单 —— 两份清单必然分叉）。
+ * 只在答了单一栏目时给按钮：多意图时 shape 会套到每一个命中栏目上，
+ * 「换个视角」不该把用户没问的那一段也一起改掉。
+ * 老气泡没有 ids 字段（第 3 刀之前存的）→ 一个按钮都不给，不猜。 */
+function lensesOf(msg) {
+  const ids = msg.ids || []
+  if (ids.length !== 1) return []
+  return shapeLenses(ids[0], msg.shapeMode || null)
+}
+function lens(msg, l) {
+  return sendLens(msg, l, ctx())
 }
 
 function handleKeydown(e) {
@@ -424,6 +457,14 @@ watch(() => messages.value.length, scrollToBottom)
   font-size: 12px; color: var(--text-2); overflow-wrap: break-word;
 }
 .ans-card__note { margin-top: 4px; font-size: 11px; color: var(--text-mute); }
+
+/* 换个视角（3c-3）。与下面的页面入口（.ans-refs）分开成两行：
+   一行是"同一批数字换个看法"，一行是"去看明细"，混在一排会让用户以为
+   点哪个都是跳页面。 */
+.ans-lenses {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px;
+}
+.ans-lenses__label { font-size: 12px; color: var(--text-3); }
 
 /* 结论对应的页面入口 */
 .ans-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

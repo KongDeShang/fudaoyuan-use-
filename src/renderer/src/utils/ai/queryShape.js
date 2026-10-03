@@ -342,6 +342,30 @@ const rangeSide = (r, label) => ({
   span: spanOf(r), from: r.start, to: r.end
 })
 
+/**
+ * 环比的默认两侧：**本月 与 上个月**。
+ *
+ * 给「换个视角：和上个月比」那个按钮用（3c-3）—— 用户没写两个时间段，
+ * 但我们能替他把"现在这一段"和"上一段"说清楚，而且比他随口写的更准：
+ * 两侧都走 parseTimeRange / prevOf，与**他亲手打「本月和上个月比」时
+ * 完全同一套日历算术**（另算一份就会出现同一个"上个月"两个区间）。
+ *
+ * 顺序是【本月, 上个月】：差值的正负要能读成"比上月多了还是少了"。
+ *
+ * 两侧的**名字也照用户的话写**（本月 / 上个月），不写 `prevOf` 算出来的那个
+ * 绝对月份名（"2026 年 9 月"）：按钮上写的就是「和上个月比」，用户点完看到的
+ * 应该是同一句话的两个名字，否则"我点了上个月，答的是 2026 年 9 月 —— 这俩是
+ * 不是一回事"就得靠他自己推。跨度（2026-09）照旧印在名字后面，所以是指哪几天
+ * 仍然可核对。
+ */
+export function momSides(now = new Date()) {
+  const cur = nowRangeOf('month', now)
+  if (!cur) return null
+  const prev = prevOf(cur)
+  if (!prev) return null
+  return [rangeSide(cur, NOW_RANGE.month), rangeSide(prev, '上个月')]
+}
+
 /** "现在"这一段是哪种说法（用来把"和上个月比"的另一侧补成本月） */
 const NOW_RANGE = { month: '本月', week: '本周', year: '今年', day: '今天' }
 const nowRangeOf = (kind, now) => (NOW_RANGE[kind] ? parseTimeRange(NOW_RANGE[kind], now) : null)

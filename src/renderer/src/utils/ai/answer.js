@@ -124,6 +124,10 @@ export function assembleAnswer(id, title, draft) {
     // 单意图最多一张；合并作答时按栏目顺序排开。放在这里而不是让界面从 text 里
     // 反解数字 —— 反解会引入第二套解析规则，和图上的数就此分成两份。
     cards: Array.isArray(draft.cards) ? draft.cards : [],
+    // 这一份是按哪种视角答的（'rank'|'group'|'trend'|'compare'），概览是 null。
+    // 界面据此把"换个视角"的按钮里**当前这个**去掉（3c-3）—— 不写在这里的话
+    // 界面只能从权威结论那段文字里猜，而猜错的表现是"按钮点了没反应"。
+    shapeMode: draft.shapeMode || null,
     // 显式 false 优先；带了真实姓名的结论一律不送叙述层（理由见文件头）
     narratable: draft.narratable !== false && !containsNames,
     // 单独暴露"结论里有没有真实姓名"：界面要靠它决定回退文案该说
@@ -1176,10 +1180,14 @@ function mergeDrafts(parts) {
       refs.push(r)
     }
   }
+  // 换了视角的话，是换成了哪一种（3c-3）。多栏目合并时形态是同一个，取第一个
+  // 生效的即可 —— 一段都没生效（都答不了这个形态）时是 null，"当前视角"就不算数
+  const shaped = parts.find(p => p.draft.shapeMode)
   return {
     lines,
     refs,
     cards,
+    shapeMode: shaped ? shaped.draft.shapeMode : null,
     narratable: parts.every(p => p.draft.narratable !== false),
     containsNames: parts.some(p => !!p.draft.containsNames),
     isEmpty: parts.every(p => !!p.draft.isEmpty)

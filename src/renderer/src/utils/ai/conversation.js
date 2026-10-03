@@ -29,8 +29,15 @@ const STORED_FIELDS = [
   // 而"那批数字"（当时筛选了什么、按什么切的）已经不在消息里了 ——
   // 不存的话，历史气泡要么没有图；要么只能拿今天的全量数据重画一张，
   // 那会比现在这张更糟：图上的数和同一段文字对不上，且看不出来。
-  'cards'
+  'cards',
+  // 「换个视角」的按钮由此而来（3c-3）：答了哪几个栏目、当前是哪一种视角。
+  // 也必须存 —— 读回来时若这两项没了，老气泡会拿"今天的能力表"重新给一排按钮，
+  // 而它当时答的栏目和视角都已经不在消息里了（表现是"当前视角"那个按钮又冒出来）。
+  'ids', 'shapeMode'
 ]
+
+/** 允许的视角取值。白名单而不是"任意字符串"：界面拿它和 shapeLenses 的 mode 比对 */
+const SHAPE_MODES = ['rank', 'group', 'trend', 'compare']
 
 /**
  * 卡片是**磁盘上的数据**（可能是旧版本写的，也可能被人手工改过），
@@ -97,6 +104,11 @@ export function toStoredMessages(messages) {
         .filter(q => q && typeof q.label === 'string' && typeof q.text === 'string')
         .map(q => ({ label: q.label, text: q.text })),
       cards: sanitizeCards(out.cards),
+      // 只留字符串、只留认识的视角：这不是"防坏人"，是防**界面拿到一个它不认识的
+      // 视角名**去和按钮比对 —— 那样每个按钮都会显示成"不是当前视角"，
+      // 用户点哪个都像是没反应
+      ids: (Array.isArray(out.ids) ? out.ids : []).filter(x => typeof x === 'string').slice(0, 8),
+      shapeMode: SHAPE_MODES.includes(out.shapeMode) ? out.shapeMode : null,
       isHelp: !!out.isHelp,
       question: out.question || ''
     }
@@ -120,9 +132,16 @@ export function loadMessages(saved) {
   const raw = first && Array.isArray(first.messages) ? first.messages : []
   const messages = raw
     .filter(m => m && typeof m === 'object' && (m.role === 'user' || m.role === 'assistant'))
-    // cards 也过一遍同一把筛子：读回来这条路的数据**从没经过 toStoredMessages**
-    // （旧版本写的、或手工改过的），只挑字段不挑形状等于没挑
-    .map(m => ({ ...m, cards: sanitizeCards(m.cards), streaming: false }))
+    // cards / ids / shapeMode 也过一遍同一把筛子：读回来这条路的数据
+    // **从没经过 toStoredMessages**（旧版本写的、或手工改过的），
+    // 只挑字段不挑形状等于没挑
+    .map(m => ({
+      ...m,
+      cards: sanitizeCards(m.cards),
+      ids: (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string').slice(0, 8),
+      shapeMode: SHAPE_MODES.includes(m.shapeMode) ? m.shapeMode : null,
+      streaming: false
+    }))
     .slice(-MAX_MESSAGES)
   // 下一条消息的序号：必须接在已有 id 之后，否则 v-for 的 key 重复，
   // 新消息会把旧的那条顶掉

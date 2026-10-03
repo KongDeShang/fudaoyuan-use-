@@ -84,6 +84,33 @@ describe('toStoredMessages：只放白名单字段', () => {
     expect(messages[0].cards).toEqual([])
   })
 
+  it('「换个视角」的依据存下来：答了哪几个栏目、当前是哪种视角（3c-3）', () => {
+    // 不存 ids：读回来时只能按当前页面猜它答的是哪个栏目，
+    // 于是老气泡底下会冒出一排今天的能力表算出来的按钮，点了答的是别的事
+    const out = toStoredMessages([msg({ role: 'assistant', ids: ['scores'], shapeMode: 'rank' })])
+    expect(out[0].ids).toEqual(['scores'])
+    expect(out[0].shapeMode).toBe('rank')
+  })
+
+  it('视角名不是认识的那四个 → 当作没在看特定视角（界面据此把按钮放回去）', () => {
+    // 界面拿它和 shapeLenses 的 mode 逐个比对：留一个不认识的字符串进来，
+    // **每个**按钮都会被判成"不是当前视角"，看上去像点哪个都没反应
+    const out = toStoredMessages([msg({ role: 'assistant', ids: ['scores', 7], shapeMode: '按科目' })])
+    expect(out[0].shapeMode).toBeNull()
+    expect(out[0].ids).toEqual(['scores'])
+  })
+
+  it('读回来也过同一把筛子：ids / shapeMode 同样只认认识的形状', () => {
+    const { messages } = loadMessages([{ messages: [
+      { id: 1, role: 'assistant', ids: 'scores', shapeMode: 'group' },
+      { id: 2, role: 'assistant', ids: ['scores', null], shapeMode: 'trend' }
+    ] }])
+    // 不是数组的 ids 当作空（字符串会被模板当数组用 → v-for 逐字符）
+    expect(messages[0].ids).toEqual([])
+    expect(messages[0].shapeMode).toBe('group')
+    expect(messages[1].ids).toEqual(['scores'])
+  })
+
   it('缺字段补成安全默认值，不把 undefined 写进磁盘', () => {
     const out = toStoredMessages([{ id: 3, role: 'assistant' }])
     expect(out[0].content).toBe('')

@@ -282,6 +282,12 @@ export async function tryModelQuery(question, history = []) {
  *   由调用方按**当前页面**取好（utils/ai/pageContext.js）。不传就用通用清单。
  * @param {Function} [opts.scrollToBottom] 上屏后滚到底。滚动属于界面，
  *   两个界面各有各的容器，所以由调用方给。
+ * @param {Object} [opts.shape] **指定的视角**（3c-3 的「换个视角」按钮用）。
+ *   不传就是老样子：由 answerQuestion 从原话里抽。传了也只是**指定看哪种视角**，
+ *   筛条件仍旧从原话里抽 —— 两者是正交的两层（见 answer.js answerQuestion）。
+ * @param {string} [opts.ask] 送去算的**原话**。与 text 不同只在"换个视角"这条路：
+ *   气泡上要显示"我换个视角看了什么"，而算的时候得用**原来那句**，
+ *   否则「按科目分组」这几个字会被当成新的筛条件/新的问句去解析一遍。
  */
 export async function sendMessage(text, opts = {}) {
   const q = String(text == null ? inputText.value : text).trim()
@@ -298,7 +304,7 @@ export async function sendMessage(text, opts = {}) {
   //    模型只做"把已核实的结论改写成通顺中文"，不做问答。
   let answer
   try {
-    answer = answerQuestion(q, store, { suggest: opts.suggest })
+    answer = answerQuestion(opts.ask || q, store, { suggest: opts.suggest, shape: opts.shape })
   } catch (err) {
     // 出错也是"内置这一层"在说话，所以照样落在气泡里，不新造一种形态
     messages.value.push({
@@ -344,7 +350,9 @@ export async function sendMessage(text, opts = {}) {
     answer,
     // 这一条是回答哪个问题的。转成待办时要用（标题取自它），
     // 会话读回来后它也能让历史气泡说清自己是答哪一句的。
-    question: q,
+    // 「换个视角」那种追问存的是**原话**（`ask`），不是气泡上那句带括号的 ——
+    // 再点一次换视角时要在同一句原话上换，不是在那句带括号的上面套第二层括号。
+    question: opts.ask || q,
     // 结论对应的页面入口。从 answer 上摘下来单独存：答案对象里还有 plain/numbers
     // 这些叙述层用的中间物，没必要跟着消息一起落盘。
     refs: (answer.refs || []).slice(),
@@ -352,6 +360,10 @@ export async function sendMessage(text, opts = {}) {
     // 单独存一份，而不是让模板从文本里反解 —— 反解会多出一套解析规则，
     // 和正文分成两份之后就没有东西能保证图上与字里是同一个数了。
     cards: (answer.cards || []).slice(),
+    // 这一句答的是哪几个栏目、按哪种视角答的（3c-3）。"换个视角"的按钮由它们决定：
+    // 只答了一个栏目才给按钮（多栏目的那一段不该被顺手改掉），当前这个视角不再列。
+    ids: (answer.ids || [answer.id]).slice(),
+    shapeMode: answer.shapeMode || null,
     /** 兜底回答。模板据此把"点这些直接问"的按钮渲染出来（E4）。 */
     isHelp: answer.id === 'help',
     /** 兜底建议按钮（随页面变）。落盘白名单里有它，历史气泡才不会显示成别的页面的问法。 */
@@ -396,4 +408,22 @@ export function quickAsk(text, opts = {}) {
   if (busy.value) return
   inputText.value = text
   return sendMessage(text, opts)
+}
+
+/**
+ * 换个视角看**同一句问题**（3c-3）。
+ *
+ * 点的是答案下面那排按钮（「按人排名」「按科目分组」「看近半年趋势」「和上个月比」），
+ * 内容由 answerShape.shapeLenses 按能力表给出 —— 这里不认识任何业务口径，
+ * 只做三件事：把那次追问记进会话、把原话连同指定视角送回去算、让气泡说清
+ * "这一条是上一句的另一个视角"。
+ *
+ * 气泡文案写成「原话（按人排名）」而不是另造一句问话：用户看到的必须是
+ * **他问过的那句 + 他点了什么**，而不是系统替他编的一个新问题。
+ */
+export function sendLens(msg, lens, opts = {}) {
+  if (busy.value || !msg || !lens) return
+  const original = msg.question || msg.content || ''
+  const shown = `${original}（${lens.label}）`
+  return sendMessage(shown, { ...opts, ask: original, shape: lens.shape })
 }

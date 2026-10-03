@@ -35,7 +35,7 @@ import { groupBy, topN, trend, compare } from './query'
 import { computeScoreStats, aggregateRates, isPassing } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { TASK_STATUS_LABELS } from '../taskStats'
-import { SHAPE_LABELS } from './queryShape'
+import { SHAPE_LABELS, momSides } from './queryShape'
 // 环比/同比两侧要按日期区间切行 —— 复用筛条件的同一套"值在不在区间里"，
 // 免得对比和筛选对"上个月"是哪几天给出两种答案
 import { inRange } from './queryFilters'
@@ -401,6 +401,84 @@ export function shapeSupportOf(domainKey, shape) {
   return { ok: true }
 }
 
+/* ─────────────────── 「换个视角」的候选（3c-3）───────────────────
+ *
+ * 答完一问之后，同一批数字还能怎么看，由**能力表**说了算 ——
+ * 不是界面另写一份"成绩能看排名、心理不能"的清单（两份清单必然分叉：
+ * 加一个域、少一个形态，总有一处漏掉）。
+ *
+ * 每个候选带一个**完整的 shape 对象**（含该形态的全部默认参数），界面拿到就能
+ * 直接喂回 answerQuestion，不需要知道 rank 要 topN、trend 要几个桶。
+ * 默认值与 parseShape 的默认值同源：都是"用户没写参数时"的那一套。
+ *
+ * 三个刻意的限制：
+ *   ① **当前这个视角不再给一遍**（点了等于原样重问，还会以为界面没反应）；
+ *   ② 只在**单一栏目**的答案上给（多意图时 shape 会套到每一个命中栏目上 ——
+ *      「换个视角」不该把用户没问的那一段也改掉，见问题清单里登记的那条）；
+ *   ③ 对比只给**一种**口味：有日期字段就给环比（「和上个月比」，3c-1 刚建的
+ *      能力，此前只有把两个时间段都打出来才够得着），否则给男女对比。
+ *      两种都给会让按钮排变长，而它们在这批里是等价的"看两边"。
+ *
+ * @param {string} domainKey
+ * @param {string|null} current 当前已经在看的形态（answer.shapeMode），不再列出来
+ * @param {Date} [now] 环比的两侧要按"现在是几月"算
+ */
+export function shapeLenses(domainKey, current = null, now = new Date()) {
+  const spec = SHAPE_SPECS[domainKey]
+  if (!spec) return []
+  const out = []
+  for (const mode of spec.shapes || []) {
+    if (mode === current) continue
+    const lens = lensOf(spec, mode, now)
+    if (lens) out.push(lens)
+  }
+  return out
+}
+
+/** 单个形态的默认 lens。构造不出可用的参数就返回 null（宁可少一个按钮，不给个点了没用的） */
+function lensOf(spec, mode, now) {
+  if (mode === 'rank') {
+    // 按人排不了名的域（就业登记：每人只有落实/未落实）→ 改成在**组之间**排
+    const byGroup = spec.studentRank === true ? null : spec.defaultGroupKey
+    if (!byGroup && spec.studentRank !== true) return null
+    const scope = byGroup ? `按${(GROUP_KEYS[byGroup] || {}).label || byGroup}` : '按人'
+    return { mode, label: `${scope}排名`, shape: { mode, n: 5, dir: 'desc', byGroup, metric: null } }
+  }
+  if (mode === 'group') {
+    const key = spec.defaultGroupKey
+    if (!key) return null
+    const label = (GROUP_KEYS[key] || {}).label || key
+    return { mode, label: `按${label}分组`, shape: { mode, key, metric: null } }
+  }
+  if (mode === 'trend') {
+    if (!spec.dateField) return null
+    return { mode, label: '看近半年趋势', shape: { mode, unit: 'month', buckets: 6, metric: null } }
+  }
+  if (mode === 'compare') {
+    if (spec.dateField) {
+      const sides = momSides(now)
+      // 两侧由各自的日期区间切出来，与筛条件无关（reconcileFilters 会让出 range）
+      if (sides) return { mode, label: '和上个月比', shape: { mode, sides, metric: null } }
+    }
+    if ((spec.groupKeys || []).includes('gender')) {
+      return {
+        mode,
+        label: '男生和女生比',
+        shape: {
+          mode,
+          sides: [
+            { kind: 'gender', value: '男', raw: '男生', label: '男生' },
+            { kind: 'gender', value: '女', raw: '女生', label: '女生' }
+          ],
+          metric: null
+        }
+      }
+    }
+    return null
+  }
+  return null
+}
+
 /* ────────────────────────────── 渲染 ────────────────────────────── */
 
 /** 度量值的写法：`78.5%` / `88.5 分` / `3 门`；算不出来时说"算不出"，不写 0 */
@@ -715,6 +793,11 @@ export function withShape(domainKey, rows, opts, overview) {
     // 卡片**整份顶掉**概览的卡片，不是追加：形态生效时概览那几行已经不在了，
     // 它的卡片留着就会出现"图上画的数在正文里找不到"（见 §卡片 约定 ①）
     cards: r.draft.cards || [],
+    // 这一份是**按哪种视角**答的（3c-3）。刻意写在"真的换了视角"这一支上：
+    // 形态没生效时不算数（否则界面会以为在按排名看，把"按人排名"那个按钮藏掉，
+    // 而屏幕上是概览）。也刻意只记 mode，不记整个 shape —— 界面要判断的只有
+    // "当前是哪种视角"，参数由 shapeLenses 重新生成。
+    shapeMode: shape.mode,
     containsNames: !!r.draft.containsNames,
     narratable: r.draft.narratable !== false,
     isEmpty: false

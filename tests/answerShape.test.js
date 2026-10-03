@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  SHAPE_SPECS, renderShape, shapeSupportOf, withShape, shapeNoteLines, reconcileFilters
+  SHAPE_SPECS, renderShape, shapeSupportOf, withShape, shapeNoteLines, reconcileFilters, shapeLenses
 } from '../src/renderer/src/utils/ai/answerShape.js'
 import { parseShape } from '../src/renderer/src/utils/ai/queryShape.js'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
@@ -41,6 +41,33 @@ const SCORES = [
   { studentName: '李四', subject: '数据结构', score: 90, fullScore: 100, credit: 4, date: '2026-09-12' },
   { studentName: '王芳', subject: '数据结构', score: 90, fullScore: 100, credit: 4, date: '2026-08-12' }
 ]
+
+// 3c-3：除成绩外，每个域一份**最小可用**的行（字段位置与真数据一致：
+// 谈话的行有日期字段，考勤的行是 buildContext 的 ctx「每人一条」，
+// 就业的行有 status）。少到能心算，但足以让每个候选视角都真的渲染一次。
+const TALKS_FOR_LENS = [
+  { studentName: '张伟', date: '2026-10-05', topic: '学业' },
+  { studentName: '丁一', date: '2026-09-06', topic: '学业' },
+  { studentName: '李四', date: '2026-08-07', topic: '生活' }
+]
+const ATTR = [
+  { name: '张伟', class: '计算机1班', gender: '男', monthAttendanceRate: 95, consecutiveAbsent: 0 },
+  { name: '丁一', class: '计算机1班', gender: '男', monthAttendanceRate: 85, consecutiveAbsent: 2 },
+  { name: '李四', class: '计算机2班', gender: '女', monthAttendanceRate: 100, consecutiveAbsent: 0 }
+]
+// 落实率 = 已落实 / 总人数（employmentStats），三态各来一个，免得"升学"被当成没落实
+const GRAD = [
+  { studentName: '张伟', class: '计算机1班', status: '已签约' },
+  { studentName: '丁一', class: '计算机1班', status: '待就业' },
+  { studentName: '李四', class: '计算机2班', status: '升学' }
+]
+const TASK_ROWS = [{ title: '交材料', status: 'todo', priority: 'high', dueDate: '2026-10-08' }]
+// 心理/重点关注/预警帮扶都是"按某枚举分组"，默认维度不同，各给一行带该字段的
+const PSYCH_ROWS = [
+  { studentName: '张伟', class: '计算机1班', level: '关注', date: '2026-09-20' },
+  { studentName: '李四', class: '计算机2班', level: '一般', date: '2026-09-21' }
+]
+const WARN_ROWS = [{ studentName: '丁一', class: '计算机1班', status: '跟进中', date: '2026-09-22' }]
 
 const C1 = { kind: 'class', value: '计算机1班', raw: '计算机1班', label: '计算机1班' }
 const C2 = { kind: 'class', value: '计算机2班', raw: '计算机2班', label: '计算机2班' }
@@ -562,6 +589,109 @@ describe('⑥b 卡片：与正文是**同一批数字的两种摆法**', () => {
     expect(new Set(a.cards.map(c => c.title)).size).toBe(1)
     // 每张的名字确实是那个域的（分组名都是班级，但取值来自各自的记录）
     for (const c of a.cards) expect(c.rows.length).toBeGreaterThan(0)
+  })
+})
+
+/* ────────────── ⑥c 「换个视角」的候选清单（3c-3）────────────── */
+
+describe('⑥c shapeLenses：换视角的按钮由能力表说了算', () => {
+  const labels = (id, cur) => shapeLenses(id, cur, NOW).map(l => l.label)
+
+  it('成绩四种形态齐全 → 四个候选，名字就是用户看得懂的那几个动作', () => {
+    expect(labels('scores')).toEqual(['按人排名', '按科目分组', '看近半年趋势', '和上个月比'])
+  })
+
+  it('当前已经在看的这个视角不再列一遍（点了等于原样重问）', () => {
+    const l = shapeLenses('scores', 'rank', NOW)
+    expect(l.map(x => x.mode)).toEqual(['group', 'trend', 'compare'])
+    expect(labels('scores', 'rank')).not.toContain('按人排名')
+  })
+
+  it('只支持分组的域就只给一个按钮，而且当前是分组时一个都不给', () => {
+    expect(labels('psych')).toEqual(['按班级分组'])
+    expect(shapeLenses('psych', 'group', NOW)).toEqual([])
+  })
+
+  it('没有日期字段的域不给趋势、也不给环比，对比退成男女 —— 按钮点了要有东西看', () => {
+    const l = shapeLenses('attendance', null, NOW)
+    expect(l.map(x => x.mode)).toEqual(['rank', 'group', 'compare'])
+    expect(labels('attendance')).not.toContain('看近半年趋势')
+    expect(labels('attendance')).not.toContain('和上个月比')
+    expect(labels('attendance')).toContain('男生和女生比')
+  })
+
+  it('按人排不了名的域（就业）→ 排名按钮改成按班级排', () => {
+    const rank = shapeLenses('graduate', null, NOW).find(l => l.mode === 'rank')
+    expect(rank.label).toBe('按班级排名')
+    expect(rank.shape.byGroup).toBe('class')
+  })
+
+  it('没登记的域一个按钮都不给（宁可没有，也不给个点了没反应的）', () => {
+    expect(shapeLenses('不存在', null, NOW)).toEqual([])
+    expect(shapeLenses(null, null, NOW)).toEqual([])
+  })
+
+  it('环比的候选自带你这一段：本月 与 上个月，两个月都写出来了', () => {
+    const c = shapeLenses('scores', null, NOW).find(l => l.mode === 'compare')
+    const [cur, prev] = c.shape.sides
+    expect([cur.label, prev.label]).toEqual(['本月', '上个月'])
+    // 区间来自 parseTimeRange / prevOf（与用户亲手打「本月和上个月比」同一套日历）
+    expect(cur.span).toBe('2026-10')
+    expect(prev.span).toBe('2026-09')
+    expect(cur.from).toBe('2026-10-01')
+    expect(prev.from).toBe('2026-09-01')
+    // 顺序是【本月, 上个月】：差值要能读成"比上月多了还是少了"
+    expect(cur.from > prev.from).toBe(true)
+  })
+
+  it('⚠️ 每一个候选都必须真的答得出来（按钮点了不能是"没反应"）', () => {
+    // 界面上没有任何办法区分"按钮没用"和"点了但结果一样" ——
+    // 所以这条把每个域的每个候选都喂给 renderShape 走一遍，跟真正渲染同一条路
+    const rows = {
+      scores: SCORES, talks: TALKS_FOR_LENS, attendance: ATTR,
+      graduate: GRAD, tasks: TASK_ROWS, psych: PSYCH_ROWS,
+      focus: PSYCH_ROWS, warnhelp: WARN_ROWS
+    }
+    for (const id of Object.keys(SHAPE_SPECS)) {
+      for (const l of shapeLenses(id, null, NOW)) {
+        const r = renderShape(id, rows[id] || [], l.shape, opts)
+        expect(r.ok, `${id} / ${l.label}：${r.why || ''}`).toBe(true)
+      }
+    }
+  })
+
+  it('⚠️ 端到端：每个候选点下去都答得出**那一种视角**，而且会记下自己用的是哪一种', () => {
+    // renderShape 能过只是"渲染器不挑数据"。这里走的是界面真正的顺序：
+    // **拿原问句重问一遍**，只把视角换成点中的那一个（chatSession.sendLens）——
+    // 于是要确认两件事：答案确实换了形态（不是"概览原样返回"），
+    // 以及 shapeMode 落了回来（否则界面不知道该把哪个按钮藏掉）。
+    const store = makeStore({ scores: SCORES })
+    const q = '成绩怎么样'
+    // 用户没说要哪种视角 → 概览，shapeMode 必须是 null（不能顺手记成一个默认视角）
+    expect(answerQuestion(q, store, { now: NOW }).shapeMode).toBeNull()
+    for (const l of shapeLenses('scores', null, NOW)) {
+      const a = answerQuestion(q, store, { now: NOW, shape: l.shape })
+      expect(a.shapeMode, `${l.label} 没记住视角`).toBe(l.mode)
+      // 概览的第一句是"平均得分率 …"，形态生效时整份顶掉，一个字都不该剩下
+      expect(a.plain, `${l.label} 答的还是概览`).not.toContain('平均得分率')
+      // 正文与渲染器逐字相同：把渲染器那几行原样搬进 answer 的是 withShape，
+      // 这条路上**没有第二处格式化**，所以每一行都应当逐字出现在 plain 里
+      for (const ln of renderShape('scores', SCORES, l.shape, opts).draft.lines) {
+        expect(a.plain, `${l.label} 少了「${ln}」`).toContain(ln)
+      }
+    }
+  })
+
+  it('shapeMode 只在**真的换了视角**时才算数（答不了形态时不能声称在按某视角看）', () => {
+    // 按钮藏掉的依据就是这个字段：若"答不了"也写上一个视角，界面会把
+    // 那个按钮藏起来，而屏幕上还是概览 —— 用户再没有别的入口能回到那个视角
+    const store = makeStore({ scores: SCORES })
+    const a = answerQuestion('成绩怎么样', store, { now: NOW, shape: { mode: 'trend', unit: 'month', buckets: 6 } })
+    // 成绩有 dateField，趋势答得了，所以这条只是把"答得了"钉住 ——
+    // 真正的"答不了"用考勤（无日期字段）测
+    expect(a.shapeMode).toBe('trend')
+    const b = answerQuestion('考勤怎么样', store, { now: NOW, shape: { mode: 'trend', unit: 'month', buckets: 6 } })
+    expect(b.shapeMode).toBeNull()
   })
 })
 
