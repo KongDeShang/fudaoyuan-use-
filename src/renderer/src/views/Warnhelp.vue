@@ -132,7 +132,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { today } from '../utils/dates'
+import { today, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -174,12 +174,18 @@ const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit,
   })
 })
 
-const SEMESTER_OPTIONS = [
-  '2022-2023学年秋季学期', '2022-2023学年春季学期',
-  '2023-2024学年秋季学期', '2023-2024学年春季学期',
-  '2024-2025学年秋季学期', '2024-2025学年春季学期',
-  '2025-2026学年秋季学期', '2025-2026学年春季学期'
-]
+// 学期名只有一套出处：dates.js 的 TERM_OPTIONS（`第一/第二学期`）。
+//
+// 这里以前自己维护一份 `秋季/春季学期` 列表，于是同一个学期在**同一份数据里**
+// 有两个名字：学业预警叫「2025-2026学年春季学期」，成绩叫「2025-2026学年第二
+// 学期」，Timetable 兜底还叫「2025-2026学年」—— 三套命名并存。表单里
+// 「学期」输入框的 placeholder 早就写着「如：2025-2026学年第一学期」，
+// 也就是说页面上一半在教用户用一套、另一半自己用另一套。
+//
+// 顺带修掉陈旧：原列表停在 2025-2026 春季，而 dates.js 已覆盖到 2027。
+// 代价：不再提供 2022-2023 / 2023-2024 两个学年（dates.js 覆盖范围之外，
+// 学期推断算法本身也叫不出这两个名字）。旧记录里的值仍照常显示与保存。
+const SEMESTER_OPTIONS = [...TERM_OPTIONS]
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'semester', label: '预警学期', type: 'select', options: SEMESTER_OPTIONS },

@@ -9,7 +9,7 @@
  * - 关联记录（谈话/考勤/成绩/重点/心理/预警/安全/任务）随学生数扩展
  */
 
-import { toDateStr } from './dates'
+import { toDateStr, today, termOfDate, TERM_RULES, TERM_OPTIONS } from './dates'
 // 学院 → 专业、班级简称统一来自 constants/school.js（12 学院，用户提供的招生专业表）
 import {
   SCHOOL_MAJORS, DEPT_SHORT, ORG_POSITIONS, SCHOLARSHIP_LEVELS, SINGLE_SCHOLARSHIP_TYPES
@@ -69,6 +69,22 @@ function relativeDate(daysOffset) {
   const d = new Date()
   d.setDate(d.getDate() + daysOffset)
   return toDateStr(d)
+}
+
+/**
+ * 当前学期规则 —— 一律从 dates.js 的 TERM_RULES **推断**，不写死。
+ *
+ * 这里以前写死成 `semesterLabel: '2025-2026学年春季学期'` +
+ * `semesterStart: '2026-02-23'`。到了 2026 年 10 月，Timetable 按这个起始日
+ * 算出的周次是「第 32 周」，而 app 别处按 dates.js 算的是「第 5 周」——
+ * 同一份示例数据自己跟自己打架。示例数据的学期口径必须跟着 dates.js 走，
+ * 否则生成一次就把"过期学期"固化成数据。
+ *
+ * 取不到（今天落在学期表覆盖范围外）时退到最后一个学期，不返回空。
+ */
+function currentTermRule() {
+  const t = termOfDate(today())
+  return TERM_RULES.find(r => r.term === t) || TERM_RULES[TERM_RULES.length - 1]
 }
 
 // 身份证地址码（前 6 位，与 REGIONS 大体对应）
@@ -683,7 +699,12 @@ export function generateDemoData(store, options = {}) {
   // 学业预警：按学校制度（黄色=一学期必修课不及格 5~10 学分；红色=≥10 学分），
   // 按学期预警，一名学生可能多学期被预警（时间线素材）
   const warnCount = Math.min(12, Math.max(3, Math.round(studentCount * 0.1)))
-  const SEMESTERS = ['2024-2025学年秋季学期', '2024-2025学年春季学期', '2025-2026学年秋季学期', '2025-2026学年春季学期']
+  // 学期名一律取自 dates.js 的 TERM_OPTIONS（`第一/第二学期` 那套）。
+  // 这里以前自己写了一份 `秋季/春季学期`，于是**同一所学校同一个学期**在
+  // 学业预警里叫「2025-2026学年春季学期」、在成绩里叫「2025-2026学年第二学期」
+  // —— 三套命名并存（第三套见 Timetable 的兜底 `2025-2026学年`）。统一到
+  // dates.js 这一套，与成绩、与表单 placeholder 一致。
+  const SEMESTERS = TERM_OPTIONS.slice(0, 4)
   store.warnhelp = []
   students.slice(5, 5 + warnCount).forEach((s, i) => {
     const n = randInt(1, 2)
@@ -798,7 +819,7 @@ export function generateDemoData(store, options = {}) {
   }
 
   // 综测成绩：每名学生 1-4 个学期的综合素质测评（满分 100 = 六项分项之和，与学业 4 学期对齐）
-  const TERMS = ['2024-2025学年第一学期', '2024-2025学年第二学期', '2025-2026学年第一学期', '2025-2026学年第二学期']
+  const TERMS = TERM_OPTIONS.slice(0, 4)
   store.zongce = []
   for (const s of students) {
     const termCount = Math.random() > 0.25 ? 3 : Math.random() > 0.5 ? 2 : 1
@@ -964,10 +985,20 @@ export function generateDemoData(store, options = {}) {
   const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
   const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
   const cnt = { n: counter }
-  function genPartyChain(s, kind, stages, startRange) {
+  // 发展链：从最早的阶段往今天推进，**最后一步仍留在过去**。
+  //
+  // 以前的写法是「第一阶段的日期往前摇一段，然后每阶段 +20~60 天」，步数一多
+  // 就走进未来 —— 实测生成出 2027-03-05（今天 2026-10-03）这种"入党申请都在
+  // 未来"的记录，倒序排还排在最上面。现在先把各阶段间隔摇出来累加，再整体
+  // 平移，让**末尾阶段**落在 endAgoRange 天之前，链条自然只会往回走。
+  function genPartyChain(s, kind, stages, endAgoRange) {
     const currentIdx = randInt(0, stages.length - 1)
+    const gaps = []
+    for (let i = 1; i <= currentIdx; i++) gaps.push(randInt(20, 60))
+    const span = gaps.reduce((a, b) => a + b, 0)
+    const lastAgo = randInt(endAgoRange[0], endAgoRange[1])
     const out = []
-    let day = -randInt(startRange[0], startRange[1])
+    let day = -(lastAgo + span)   // 第一阶段：离今天 (末尾间隔 + 链条跨度) 天
     for (let i = 0; i <= currentIdx; i++) {
       const stage = stages[i]
       out.push({
@@ -982,7 +1013,7 @@ export function generateDemoData(store, options = {}) {
           : (kind === '党员发展' ? `经培养教育，进入${stage}阶段` : `处于${stage}阶段`),
         notes: ''
       })
-      day += randInt(20, 60)
+      if (i < currentIdx) day += gaps[i]   // 用预摇的间隔，保证末尾正好落在 -lastAgo
     }
     return out
   }
@@ -1269,13 +1300,16 @@ export function generateDemoData(store, options = {}) {
   ]
 
   // 设置
+  // 学期口径取"今天所在的学期"（见 currentTermRule）：名称与开学日同源于
+  // dates.js 的 TERM_RULES，所以 Timetable 的周次与 app 别处算的一定一致。
+  const curTerm = currentTermRule()
   store.settings = {
     ...store.settings,
     department: students[0].department || '信息科学与技术学院',
     grade: '2024级',
     counselor: '示例老师',
-    semesterLabel: '2025-2026学年春季学期',
-    semesterStart: '2026-02-23',
+    semesterLabel: curTerm.term,
+    semesterStart: curTerm.start,
     classes: students.map(s => s.class).filter((v, i, a) => a.indexOf(v) === i).join(',')
   }
 
@@ -1376,6 +1410,16 @@ export function validateDemoData(store) {
     const orphans = list.filter(r => r.studentName && !nameSet.has(r.studentName))
     if (orphans.length) problems.push(`${label}：${orphans.length} 条记录指向不存在的学生`)
     return list.length
+  }
+
+  // 4) 未来日期：只查**不该有未来日期**的集合。
+  //    党团发展链是"已经走过的阶段"，每一步都该是过去时 —— 以前
+  //    genPartyChain 会一路加到未来（实测 2027-03-05），这里钉住它别再回头。
+  //    不查 tasks/leave/stay：待办截止日、请假返校日本来就允许在未来。
+  const t = today()
+  const futureParty = (store.party || []).filter(r => r.date && r.date > t)
+  if (futureParty.length) {
+    problems.push(`党团发展：${futureParty.length} 条记录日期在未来（如 ${futureParty[0].date}，今天 ${t}）`)
   }
 
   return {

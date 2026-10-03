@@ -74,7 +74,7 @@
 import { ref, computed, reactive, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
-import { uid, today, weekOfDate } from '../utils/dates'
+import { uid, today, weekOfDate, termOfDate } from '../utils/dates'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
@@ -145,7 +145,13 @@ const classSchedule = computed(() =>
 )
 
 // 当前学期与周次（依据设置）
-const semesterLabel = computed(() => store.settings?.semesterLabel || '2025-2026学年')
+//
+// 兜底以前写死 `'2025-2026学年'` —— 第三套学期命名（既不是 dates.js 的
+// `第一/第二学期`，也不是旧的 `秋季/春季学期`）。改成按日期推断当前学期，
+// 与设置页、成绩、预警、周次用的是同一套。
+const semesterLabel = computed(
+  () => store.settings?.semesterLabel || termOfDate(today()) || '本学期'
+)
 const currentWeekLabel = computed(() => {
   const wk = weekOfDate(today(), store.settings?.semesterStart)
   return wk ? `第 ${wk} 周` : '周次未设置'

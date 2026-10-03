@@ -244,7 +244,7 @@ import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
 import { generateTemplate } from '../utils/importer'
 import { exportBackupFlow, importBackupFlow, autoBackupFlow } from '../utils/backupFlow'
 import { backupStateOf } from '../utils/backup'
-import { relativeTime } from '../utils/dates'
+import { relativeTime, TERM_OPTIONS } from '../utils/dates'
 import { APP_VERSION } from '../utils/version'
 
 const store = useAppStore()
@@ -280,16 +280,12 @@ const dataStats = computed(() => ({
   '日程表': store.node.length
 }))
 
-// 学年学期选项：以当前年份为中心生成最近 5 个学年 × 秋/春两个学期
-const semesterOptions = (() => {
-  const year = new Date().getFullYear()
-  const list = []
-  for (let y = year - 2; y <= year + 2; y++) {
-    list.push(`${y}-${y + 1}学年秋季学期`)
-    list.push(`${y}-${y + 1}学年春季学期`)
-  }
-  return list
-})()
+// 当前学期选项：统一取自 dates.js 的 TERM_OPTIONS（`第一/第二学期`）。
+//
+// 这里以前按"当前年份 ±2 × 秋/春"自己造名字 —— 这是第四套学期命名，
+// 而且造出来的值和 app 其它地方（成绩、预警、学期推断）全都对不上。
+// 学期表只该有一个出处：dates.js。它覆盖到 2027；将来要扩年份改那里一处。
+const semesterOptions = [...TERM_OPTIONS]
 
 // 兼容旧版逗号字符串与新版数组
 function toArr(v) {

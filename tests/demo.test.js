@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { generateDemoData, DEMO_COLLECTION_PARTITION } from '../src/renderer/src/utils/demo.js'
+import { generateDemoData, validateDemoData, DEMO_COLLECTION_PARTITION } from '../src/renderer/src/utils/demo.js'
 import { BACKUP_COLLECTIONS, BACKUP_OBJECTS } from '../src/renderer/src/utils/backup.js'
 import { buildContext } from '../src/renderer/src/utils/alertRules.js'
 import { attStartDate, isAbsent } from '../src/renderer/src/utils/attendanceFields.js'
+import { today, termOfDate, weekOfDate, TERM_RULES, TERM_OPTIONS } from '../src/renderer/src/utils/dates.js'
 
 /**
  * 「生成示例数据」的替换语义。
@@ -203,5 +204,74 @@ describe('示例数据 → 预警引擎：字段一致性（B1 的回归护栏�
     for (const c of withAttendance) {
       expect(c.hasRecord, `${c.name} 有考勤却算"无任何记录"`).toBe(true)
     }
+  })
+})
+
+/**
+ * 学期口径（B4 / B4c）与党团日期越界（B4b）。
+ *
+ * 计划里 B4 的现象是：Timetable 实测渲染「第 32 周」，而 app 自己按 dates.js
+ * 算是「第 5 周」—— 根因是示例数据把 `semesterLabel` / `semesterStart`
+ * 写死成「2025-2026学年春季学期 / 2026-02-23」。B4c 是同一处的延伸：那份
+ * 写死的学期表停在 2025-2026 春季，而 dates.js 已覆盖到 2027。
+ * 这里同时锁住"学期名只有一套"（TERM_OPTIONS）与"党团链不走进未来"。
+ */
+describe('示例数据 —— 学期口径与日期边界（B4 / B4b / B4c）', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  function demoStore() {
+    const store = { markDirty: vi.fn(), settings: {} }
+    for (const k of BACKUP_COLLECTIONS) store[k] = []
+    for (const k of BACKUP_OBJECTS) store[k] = {}
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    generateDemoData(store, { studentCount: 60 })
+    return store
+  }
+
+  it('当前学期从 dates.js 推断，不是写死的（且不再叫"春季/秋季学期"）', () => {
+    const store = demoStore()
+    const cur = termOfDate(today())
+    // 今天的学期；若超出 TERM_RULES 覆盖范围（2027-08 之后），退到最后一个学期
+    const expected = cur || TERM_RULES[TERM_RULES.length - 1].term
+    expect(store.settings.semesterLabel).toBe(expected)
+    expect(store.settings.semesterLabel).not.toContain('春季')
+    expect(store.settings.semesterLabel).not.toContain('秋季')
+    expect(store.settings.semesterStart).toBe(TERM_RULES.find(r => r.term === expected).start)
+  })
+
+  it('按 semesterStart 算出的周次是"当前学期的周次"，不是「第 32 周」', () => {
+    const store = demoStore()
+    // 只在今天落在学期表覆盖范围内时做数值断言（超出后学期表本身过期，
+    // 那是 dates.js 覆盖面的事，不该由这条测试背）
+    if (termOfDate(today())) {
+      const wk = weekOfDate(today(), store.settings.semesterStart)
+      expect(wk).toBeGreaterThanOrEqual(1)
+      expect(wk).toBeLessThanOrEqual(30)
+    }
+  })
+
+  it('学期名统一走 TERM_OPTIONS：学业预警与综测的学期都在其中', () => {
+    const store = demoStore()
+    expect(store.warnhelp.length).toBeGreaterThan(0)
+    for (const w of store.warnhelp) {
+      expect(TERM_OPTIONS, `预警学期「${w.semester}」不在学期表里`).toContain(w.semester)
+    }
+    for (const z of store.zongce) {
+      expect(TERM_OPTIONS, `综测学期「${z.term}」不在学期表里`).toContain(z.term)
+    }
+  })
+
+  it('党团发展链不产生未来日期（B4b：以前会一路加到 2027）', () => {
+    const store = demoStore()
+    expect(store.party.length).toBeGreaterThan(0)
+    const future = store.party.filter(r => r.date > today())
+    expect(future.map(r => r.date), '党团记录里出现了未来日期').toEqual([])
+  })
+
+  it('自检会把"党团日期在未来"报成问题（护栏本身有效）', () => {
+    const store = demoStore()
+    store.party.push({ id: 'party_probe', studentName: store.students[0].name, date: '2027-03-05' })
+    const { problems } = validateDemoData(store)
+    expect(problems.some(p => p.includes('党团发展') && p.includes('未来'))).toBe(true)
   })
 })
