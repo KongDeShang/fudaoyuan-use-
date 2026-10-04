@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">宿舍管理</h2>
       <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="filterBuilding" placeholder="楼栋" aria-label="楼栋" clearable size="small" style="width: 120px">
+        <el-select v-model="ui.filterBuilding" placeholder="楼栋" aria-label="楼栋" clearable size="small" style="width: 120px">
           <el-option v-for="b in buildingList" :key="b" :label="b" :value="b" />
         </el-select>
         <el-button type="primary" @click="openCheck">
@@ -232,6 +232,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
+import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { splitNames } from '../utils/nameList'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -239,10 +240,10 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
-const router = useRouter()
 
-const filterClass = ref('')
-const filterBuilding = ref('')
+// 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
+const ui = useViewState('dorm', { filterClass: '', filterBuilding: '' })
+const router = useRouter()
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'dorm',
@@ -368,8 +369,8 @@ function bedList(room) {
 
 const filteredRooms = computed(() => {
   let list = [...store.dorm]
-  if (filterBuilding.value) list = list.filter(d => d.building === filterBuilding.value)
-  if (filterClass.value) list = list.filter(d => dormHasClass(d, filterClass.value))
+  if (ui.filterBuilding) list = list.filter(d => d.building === ui.filterBuilding)
+  if (ui.filterClass) list = list.filter(d => dormHasClass(d, ui.filterClass))
   return list.sort((a, b) => String(a.building).localeCompare(String(b.building)) || String(a.room).localeCompare(String(b.room)))
 })
 

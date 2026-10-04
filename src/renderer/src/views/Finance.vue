@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">家庭困难</h2>
       <div class="header-actions">
-        <el-select v-model="filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
+        <el-select v-model="ui.filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
-        <el-radio-group v-model="viewMode" size="small" @change="switchView">
+        <el-radio-group v-model="ui.viewMode" size="small" @change="switchView">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
@@ -17,12 +17,12 @@
     </div>
 
     <!-- 分组卡片 -->
-    <div v-if="!drillIn" class="finance-groups">
+    <div v-if="!ui.drillIn" class="finance-groups">
       <div
         v-for="g in groups"
         :key="g.key"
         class="finance-group-card"
-        @click="drillIn = g.key"
+        @click="ui.drillIn = g.key"
       >
         <div class="finance-group-card__name">{{ g.label }}</div>
         <div class="finance-group-card__count">{{ g.count }} 条记录</div>
@@ -38,7 +38,7 @@
     <!-- 组内记录 -->
     <template v-else>
       <div class="sub-back">
-        <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ viewMode === 'class' ? '班级列表' : '等级列表' }}</el-button>
+        <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ ui.viewMode === 'class' ? '班级列表' : '等级列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
       </div>
       <el-card shadow="hover">
@@ -110,6 +110,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
+import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { FINANCE_TYPES, POVERTY_LEVEL_LABELS, POVERTY_BASIS, financeLevelOptions, financeStatusOptions } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -119,13 +120,16 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const viewMode = ref('class')
-const drillIn = ref('') // 当前进入的组 key（班级名 或 等级组合键）
-const filterTerm = ref('') // 学期筛选
+// 视图状态走共享存储（模块 B）：viewMode / filterTerm / drillIn 跨「按班级/按等级」
+// 两种视角一致、切页回来不丢。同一 domain 的两个视图读同一份 reactive 状态，
+// 不会再出现「班级视图筛了学期、等级视图还是全量」的假性不同步。
+// 注意：模板与脚本一律用 ui.xxx（reactive 属性），不要解构成普通变量 ——
+// 解构拿到的是一次性快照，computed 闭包就再也收不到状态变化了。
+const ui = useViewState('finance', { viewMode: 'class', drillIn: '', filterTerm: '' })
 
 // 切换视图时清空钻取状态，避免班级视图的 drillIn 残留到等级视图
 function switchView() {
-  drillIn.value = ''
+  ui.drillIn = ''
 }
 
 
@@ -144,7 +148,7 @@ const termOptions = computed(() => {
 // 按学期过滤后的记录（分组与详情都基于它）
 const scopedFinance = computed(() => {
   let list = store.finance
-  if (filterTerm.value) list = list.filter(r => termOf(r) === filterTerm.value)
+  if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
   return list
 })
 
@@ -188,21 +192,21 @@ const classGroups = computed(() => groupCount(scopedFinance.value, (r) => store.
 // ===== 按评定等级分组 =====
 const levelGroups = computed(() => groupCount(scopedFinance.value, (r) => `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`))
 
-const groups = computed(() => viewMode.value === 'class' ? classGroups.value : levelGroups.value)
+const groups = computed(() => ui.ui.viewMode === 'class' ? classGroups.value : levelGroups.value)
 
 const activeRecords = computed(() => {
-  if (!drillIn.value) return []
+  if (!ui.drillIn) return []
   return scopedFinance.value.filter(r => {
-    const key = viewMode.value === 'class'
+    const key = ui.ui.viewMode === 'class'
       ? store.classOf(r.studentName) || '未分班'
       : `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
-    return key === drillIn.value
+    return key === ui.drillIn
   })
 })
 
 const drillTitle = computed(() => {
-  if (!drillIn.value) return ''
-  return viewMode.value === 'class' ? `${drillIn.value} · 家庭困难记录` : `${drillIn.value} · 记录`
+  if (!ui.drillIn) return ''
+  return ui.viewMode === 'class' ? `${ui.drillIn} · 家庭困难记录` : `${ui.drillIn} · 记录`
 })
 
 // ===== 学生资助时间线 =====

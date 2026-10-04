@@ -3,11 +3,11 @@
     <div class="page-header">
       <h2 class="page-title">班团组织</h2>
       <div class="header-actions">
-        <el-radio-group v-model="viewMode" size="small" style="margin-right: 8px">
+        <el-radio-group v-model="ui.viewMode" size="small" style="margin-right: 8px">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="position">按职务</el-radio-button>
         </el-radio-group>
-        <el-select v-if="viewMode === 'position' && !drillIn" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <el-select v-if="ui.viewMode === 'position' && !ui.drillIn" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
@@ -17,12 +17,12 @@
     </div>
 
     <!-- 分组卡片 -->
-    <div v-if="!drillIn" class="org-groups">
+    <div v-if="!ui.drillIn" class="org-groups">
       <div
         v-for="g in groups"
         :key="g.key"
         class="org-group-card"
-        @click="drillIn = g.key"
+        @click="ui.drillIn = g.key"
       >
         <div class="org-group-card__name">{{ g.label }}</div>
         <div class="org-group-card__count">{{ g.count }} 人</div>
@@ -36,8 +36,8 @@
     <!-- 钻取详情 -->
     <template v-else>
       <div class="sub-back">
-        <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
-        <span class="sub-back__title">{{ drillIn }} · 任职记录</span>
+        <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
+        <span class="sub-back__title">{{ ui.drillIn }} · 任职记录</span>
       </div>
       <el-card shadow="hover">
         <div v-if="detailRecords.length" class="org-student-grid">
@@ -70,10 +70,11 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
+import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { ORG_POSITIONS } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -82,6 +83,10 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
+
+// 视图状态走共享存储（模块 B）：跨「按班级/按等级」等双视图一致、切页回来不丢。
+// 一律用 ui.xxx（reactive 属性），不要解构成普通变量 —— 解构是一次性快照。
+const ui = useViewState('org', { viewMode: 'class', drillIn: '', filterClass: '' })
 const router = useRouter()
 
 // 点击学生 → 跳转学生档案并自动打开档案抽屉
@@ -89,8 +94,6 @@ function goProfile(record) {
   const stu = store.studentByName(record.studentName)
   router.push({ path: '/students', query: { profile: stu ? stu.id : record.studentName } })
 }
-
-const filterClass = ref('')
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'org',
@@ -107,23 +110,21 @@ const formFields = [
 ]
 
 // 双视图：按班级 / 按同一职务
-const viewMode = ref('class')
-const drillIn = ref('')
 // 切换视图时清空钻取与班级筛选，保证两视图数据同步
-watch(viewMode, () => { drillIn.value = ''; filterClass.value = '' })
+watch(() => ui.viewMode, () => { ui.drillIn = ''; ui.filterClass = '' })
 const scopedRecords = computed(() => {
   let list = [...store.org]
-  if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
+  if (ui.filterClass) list = list.filter(r => store.classOf(r.studentName) === ui.filterClass)
   return list
 })
 function groupKey(r) {
-  return viewMode.value === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.position || '未分类')
+  return ui.viewMode === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.position || '未分类')
 }
 const groups = computed(() => groupCount(scopedRecords.value, (r) => groupKey(r)))
 const detailRecords = computed(() => {
-  if (!drillIn.value) return []
+  if (!ui.drillIn) return []
   return scopedRecords.value
-    .filter(r => groupKey(r) === drillIn.value)
+    .filter(r => groupKey(r) === ui.drillIn)
     .sort((a, b) => (a.endDate || 'z').localeCompare(b.endDate || 'z'))
 })
 

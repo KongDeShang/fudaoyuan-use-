@@ -3,12 +3,12 @@
     <div class="page-header">
       <h2 class="page-title">心理摸排</h2>
       <div class="header-actions">
-        <el-radio-group v-model="viewMode" size="small" style="margin-right: 8px">
+        <el-radio-group v-model="ui.viewMode" size="small" style="margin-right: 8px">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="period">按时间节点</el-radio-button>
         </el-radio-group>
-        <el-tag v-if="!level1" size="small" effect="plain" style="margin-right: 8px">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
-        <el-select v-if="viewMode === 'class' && !level1" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <el-tag v-if="!ui.level1" size="small" effect="plain" style="margin-right: 8px">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
+        <el-select v-if="ui.viewMode === 'class' && !ui.level1" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
@@ -18,7 +18,7 @@
     </div>
 
     <!-- 一级卡片：按班级视图=班级卡片；按时间节点视图=节点卡片 -->
-    <template v-if="!level1">
+    <template v-if="!ui.level1">
       <div class="psych-period-bar">
         <span class="psych-period-bar__label">本期（{{ currentPeriodLabel }}）</span>
         <span class="psych-period-bar__done">已摸排 <b>{{ screenedCount }}</b> 人</span>
@@ -47,7 +47,7 @@
           v-for="g in groups"
           :key="g.key"
           class="psych-group-card"
-          @click="level1 = g.key"
+          @click="ui.level1 = g.key"
         >
           <div class="psych-group-card__name">{{ g.label }}</div>
           <div class="psych-group-card__count">{{ g.count }} 人次</div>
@@ -60,9 +60,9 @@
     </template>
 
     <!-- 二级卡片：按班级视图=班内时间节点；按时间节点视图=节点下班级 -->
-    <template v-else-if="!level2">
+    <template v-else-if="!ui.level2">
       <div class="sub-back">
-        <el-button link @click="level1 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
+        <el-button link @click="ui.level1 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
         <span class="sub-back__title">{{ level1Title }}</span>
       </div>
       <div class="psych-groups">
@@ -70,7 +70,7 @@
           v-for="g in groups2"
           :key="g.key"
           class="psych-group-card"
-          @click="level2 = g.key"
+          @click="ui.level2 = g.key"
         >
           <div class="psych-group-card__name">{{ g.label }}</div>
           <div class="psych-group-card__count">{{ g.count }} 人次</div>
@@ -81,9 +81,9 @@
     </template>
 
     <!-- 学生列表 -->
-    <template v-else-if="!studentFocus">
+    <template v-else-if="!ui.studentFocus">
       <div class="sub-back">
-        <el-button link @click="level2 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
+        <el-button link @click="ui.level2 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
         <span class="sub-back__title">{{ level2Title }}</span>
       </div>
       <div class="psych-student-grid">
@@ -133,6 +133,7 @@
 import { ref, computed, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
+import { useViewState } from '../utils/useViewState'
 import { today, toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { psychLevelLabel, psychLevelVariant } from '../utils/psych'
@@ -143,7 +144,9 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const filterClass = ref('')
+// 视图状态走共享存储（模块 B）：跨「按班级/按时间节点」双视图一致、切页回来不丢。
+// 一律用 ui.xxx（reactive 属性），不要解构成普通变量。drawerOpen / showPending 是临时 UI 态，保持本地。
+const ui = useViewState('psych', { viewMode: 'class', filterClass: '', level1: '', level2: '', studentFocus: null })
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -169,13 +172,8 @@ const formFields = [
 ]
 
 // 双视图 + 四级钻取；摸排周期为全局设置（设置页设置，按月/按周）
-const viewMode = ref('class')
 const granularity = computed(() => (store.settings.psychPeriod === 'week' ? 'week' : 'month'))
-const level1 = ref('')
-const level2 = ref('')
 const drawerOpen = ref(false)
-const studentFocus = ref(null)
-
 // 本期摸排进度（按设置的周期）
 const showPending = ref(false)
 const currentPeriodKey = computed(() => {
@@ -207,7 +205,7 @@ function addFor(name) {
   editorRef.value?.open()
 }
 
-watch(viewMode, () => { level1.value = ''; level2.value = ''; studentFocus.value = null })
+watch(() => ui.viewMode, () => { ui.level1 = ''; ui.level2 = ''; ui.studentFocus = null })
 
 function periodOf(date, g) {
   if (!date) return ''
@@ -229,13 +227,13 @@ function periodLabel(p, g) {
 
 const scopedRecords = computed(() => {
   let list = [...store.psych]
-  if (filterClass.value) list = list.filter(p => store.classOf(p.studentName) === filterClass.value)
+  if (ui.filterClass) list = list.filter(p => store.classOf(p.studentName) === ui.filterClass)
   return list
 })
 
 // 一级卡片
 const groups = computed(() => {
-  const byClass = viewMode.value === 'class'
+  const byClass = ui.viewMode === 'class'
   return groupCount(
     scopedRecords.value,
     byClass ? (r) => store.classOf(r.studentName) || '未分班' : (r) => periodOf(r.date, granularity.value),
@@ -252,18 +250,18 @@ const groups = computed(() => {
 })
 
 const level1Title = computed(() => {
-  if (!level1.value) return ''
-  return viewMode.value === 'class'
-    ? `${level1.value} · ${granularity.value === 'month' ? '按月' : '按周'}节点`
-    : `${periodLabel(level1.value, granularity.value)} · 班级`
+  if (!ui.level1) return ''
+  return ui.viewMode === 'class'
+    ? `${ui.level1} · ${granularity.value === 'month' ? '按月' : '按周'}节点`
+    : `${periodLabel(ui.level1, granularity.value)} · 班级`
 })
 
 // 二级卡片
 const groups2 = computed(() => {
-  if (!level1.value) return []
-  if (viewMode.value === 'class') {
+  if (!ui.level1) return []
+  if (ui.viewMode === 'class') {
     // 选中的班级下，再按时间节点分
-    const records = scopedRecords.value.filter(r => (store.classOf(r.studentName) || '未分班') === level1.value)
+    const records = scopedRecords.value.filter(r => (store.classOf(r.studentName) || '未分班') === ui.level1)
     return groupCount(records, (r) => periodOf(r.date, granularity.value), {
       labelOf: (key) => periodLabel(key, granularity.value),
       sort: (a, b) => String(b.key).localeCompare(String(a.key)),
@@ -271,43 +269,43 @@ const groups2 = computed(() => {
     })
   }
   // 选中的时间节点下，再按班级分
-  const records = scopedRecords.value.filter(r => periodOf(r.date, granularity.value) === level1.value)
+  const records = scopedRecords.value.filter(r => periodOf(r.date, granularity.value) === ui.level1)
   return groupCount(records, (r) => store.classOf(r.studentName) || '未分班')
 })
 
 const level2Title = computed(() => {
-  if (!level1.value || !level2.value) return ''
-  if (viewMode.value === 'class') {
-    return `${level1.value} · ${periodLabel(level2.value, granularity.value)} · 学生摸排`
+  if (!ui.level1 || !ui.level2) return ''
+  if (ui.viewMode === 'class') {
+    return `${ui.level1} · ${periodLabel(ui.level2, granularity.value)} · 学生摸排`
   }
-  return `${periodLabel(level1.value, granularity.value)} · ${level2.value} · 学生摸排`
+  return `${periodLabel(ui.level1, granularity.value)} · ${ui.level2} · 学生摸排`
 })
 
 // 学生列表
 const studentList = computed(() => {
-  if (!level1.value || !level2.value) return []
+  if (!ui.level1 || !ui.level2) return []
   let list = scopedRecords.value
-  if (viewMode.value === 'class') {
-    list = list.filter(r => (store.classOf(r.studentName) || '未分班') === level1.value
-      && periodOf(r.date, granularity.value) === level2.value)
+  if (ui.viewMode === 'class') {
+    list = list.filter(r => (store.classOf(r.studentName) || '未分班') === ui.level1
+      && periodOf(r.date, granularity.value) === ui.level2)
   } else {
-    list = list.filter(r => periodOf(r.date, granularity.value) === level1.value
-      && (store.classOf(r.studentName) || '未分班') === level2.value)
+    list = list.filter(r => periodOf(r.date, granularity.value) === ui.level1
+      && (store.classOf(r.studentName) || '未分班') === ui.level2)
   }
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
 // 学生时间线（抽屉）
-const timelineTitle = computed(() => studentFocus.value ? `${studentFocus.value.name} · 心情晴雨表时间线` : '')
+const timelineTitle = computed(() => ui.studentFocus ? `${ui.studentFocus.name} · 心情晴雨表时间线` : '')
 const studentTimeline = computed(() => {
-  if (!studentFocus.value) return []
+  if (!ui.studentFocus) return []
   return [...store.psych]
-    .filter(r => r.studentName === studentFocus.value.name)
+    .filter(r => r.studentName === ui.studentFocus.name)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
 })
 
 function openTimeline(rec) {
-  studentFocus.value = { id: rec.id, name: rec.studentName }
+  ui.studentFocus = { id: rec.id, name: rec.studentName }
   drawerOpen.value = true
 }
 

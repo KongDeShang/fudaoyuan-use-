@@ -443,11 +443,38 @@ const MODEL_QUERY_NOTE = '模型写了查询语句，数字仍由本机算出'
  * 而预热是别处发起的 —— 不查一下会拿着一份过期的状态做判断。
  *
  * @param {string}   question 用户原话
- * @param {string[]} history  最近的用户提问（**只有用户打的字**，不含任何回答正文）。
- *   给模型是为了让它看懂"那考勤呢"这类指代 —— 意图层是无状态的，接不住省略句。
- *   安全上不引入新的口子：原话本来就整句进提示词，历史提问也是同一类东西；
- *   回答正文（可能含学生姓名）**一条都不送**。
+ * @param {string[]} history  近三轮对话摘要（模块 J：`问：…` / `答：…` 配对，
+ *   回答正文截断到 120 字 —— 模型要靠它看懂"那他的成绩呢"这类指代）。
+ *   安全上不引入新的口子：原话本来就整句进提示词，历史里也不含完整隐私正文。
  */
+/** 压缩一条回答正文为上下文摘要：取前 120 字、压成一行。 */
+function summarizeAnswer(msg) {
+  let text = String(msg?.text || '')
+  if (!text && Array.isArray(msg?.lines)) text = msg.lines.join('')
+  text = text.replace(/\s+/g, ' ').trim()
+  return text.length > 120 ? text.slice(0, 120) + '…' : text
+}
+
+/**
+ * 组装发给模型的近三轮对话历史（模块 J）。
+ * 返回形如 `问：xxx` / `答：yyy` 的字符串数组，一问一答配成一轮，
+ * 最多取最近 3 轮（6 条）；不含当前正要回答的那条问题。
+ */
+export function buildTurnHistory(messages) {
+  const list = Array.isArray(messages) ? messages : []
+  const turnLines = []
+  for (let i = list.length - 2; i >= 0; i -= 1) {
+    const m = list[i]
+    if (m?.role === 'user') {
+      turnLines.unshift(`问：${String(m.content || '')}`)
+    } else if (m?.role === 'assistant' || m?.role === 'model') {
+      turnLines.unshift(`答：${summarizeAnswer(m)}`)
+    }
+    if (turnLines.length >= 6) break
+  }
+  return turnLines
+}
+
 export async function tryModelQuery(question, history = []) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
@@ -539,7 +566,7 @@ export async function tryModelPlan(question, history = [], opts = {}) {
       narratable: exec.narratable
     })
   }
-  return { answer, writeItem: exec.writeItem || null, lines: exec.lines || [] }
+  return { answer, writeItem: exec.writeItem || null, lines: exec.lines || [], corrected: rec.corrected || 0 }
 }
 
 /**
@@ -723,13 +750,13 @@ export async function sendMessage(text, opts = {}) {
   //    执行链全程有算法层护栏（实体对账 / schema 校验 / 确认卡）。
   let viaModel = false
   let planUsed = false
+  let engineCorrections = 0
   if (answer.id === 'help' && !msgWrite) {
-    // 多轮上下文只给到**这一层**（见 tryModelQuery 的说明）。取最近三条用户提问，
-    // 不含刚 push 进去的这一条，也不含任何回答正文 —— 只送用户自己打的字。
-    const history = messages.value
-      .filter(m => m.role === 'user')
-      .slice(-4, -1)
-      .map(m => m.content)
+    // 多轮上下文（模块 J）：不只送用户打的字，而是带回答的**近三轮摘要**。
+    // 模型要理解"那他的成绩呢"这种指代，必须看到上一轮"谁"、以及本机答了什么。
+    // 回答正文截断到 120 字 —— 目的是"记得这轮聊了什么"，不是把整篇答案喂给模型。
+    // 不含刚 push 进去的这一条。
+    const history = buildTurnHistory(messages.value)
 
     const planned = await tryModelPlan(q, history, { msgId: msgCounter + 1 })
     if (planned && (planned.answer || planned.writeItem)) {
@@ -747,10 +774,13 @@ export async function sendMessage(text, opts = {}) {
           suggest: []
         }
         msgWrite = item
+        // 模型提议的写操作：实体被档案纠正过就记下来（AI 比对徽标）
+        engineCorrections = planned.corrected || 0
       } else if (planned.answer) {
         // 查询部分（可能还带写提案，确认卡照常挂）
         answer = planned.answer
         msgWrite = planned.writeItem
+        engineCorrections = planned.corrected || 0
       }
       viaModel = true
       planUsed = true
@@ -797,6 +827,10 @@ export async function sendMessage(text, opts = {}) {
     clarify: !!answer.clarify,
     // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
     note: viaModel ? (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE) : '',
+    // AI 比对徽标（模块 A）：这条是哪种引擎答的 + 模型提议被档案纠正了几处。
+    // 规则层不设 engine —— 界面据此只给模型路径挂「模型提议 · 算法核验」徽标。
+    engine: viaModel ? (planUsed ? 'plan' : 'query') : '',
+    corrected: viaModel ? engineCorrections : 0,
     // AI 写提案卡（msgWrite 存在才挂）：确认/取消按钮由界面按它渲染。
     // 状态（pending/done/cancelled/...）由 writeConfirm 队列驱动，落盘时净化。
     writeProposal: msgWrite

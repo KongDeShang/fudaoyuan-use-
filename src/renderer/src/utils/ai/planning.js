@@ -162,7 +162,8 @@ export function resolveStudentName(name, students) {
  * 现在对账的实体是写操作的 studentName（查询对象不含实体值）。
  * 任何一条对不上 → { ok:false, reason }（上层整体回退，不让"部分成功"造成半真答案）。
  *
- * @returns {{ ok: true, plan: Object } | { ok: false, reason: string }}
+ * @returns {{ ok: true, plan: Object, corrected: number }} corrected =
+ *   模型写的实体名被按档案修正的次数（精确命中不算，补全/换名才算）
  */
 export function reconcileEntities(plan, store) {
   const students = (store && store.students) || []
@@ -170,18 +171,20 @@ export function reconcileEntities(plan, store) {
     queries: Array.isArray(plan.queries) ? plan.queries.slice() : [],
     write: null
   }
+  let corrected = 0
 
   if (plan.write && typeof plan.write === 'object' && plan.write.tool) {
     const w = { tool: plan.write.tool, params: { ...(plan.write.params || {}) } }
     if (w.params.studentName && w.tool !== 'createTask') {
       const r = resolveStudentName(w.params.studentName, students)
       if (!r.ok) return { ok: false, reason: r.reason, stage: 'reconcile' }
+      if (r.name !== w.params.studentName) corrected++
       w.params.studentName = r.name
     }
     next.write = w
   }
 
-  return { ok: true, plan: next }
+  return { ok: true, plan: next, corrected }
 }
 
 /* ────────────────────────────── 校验 ────────────────────────────── */

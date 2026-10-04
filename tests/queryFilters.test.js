@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   parseTimeRange, extractClassFilter, classTokens, ambiguousClassToken,
-  extractGender, extractQueryFilters, extractStudentFilters, studentMatches,
+  extractGender, extractQueryFilters, studentMatches,
   hasAnyFilter, describeFilters, inRange, studentLookup, rowMatches, applyRowFilters
 } from '../src/renderer/src/utils/ai/queryFilters'
 

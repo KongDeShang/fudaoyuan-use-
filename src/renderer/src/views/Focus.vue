@@ -41,7 +41,7 @@
             <div class="focus-item__category">{{ record.category }} · {{ record.reason || '未填写原因' }}</div>
             <div v-if="record.measures" class="focus-item__measures">干预措施：{{ record.measures }}</div>
           </div>
-          <StatusBadge :label="record.level" :variant="record.level === 'L1' ? 'danger' : record.level === 'L2' ? 'warning' : 'info'" />
+          <StatusBadge :label="focusLevelLabel(record.level)" :variant="record.level === 'L1' ? 'danger' : record.level === 'L2' ? 'warning' : 'info'" />
           <div class="focus-item__actions">
             <el-button link size="small" @click="openEdit(record)">编辑</el-button>
             <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
@@ -61,6 +61,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { focusLevelLabel, FOCUS_LEVEL_OPTIONS } from '../utils/focusLevel'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -79,7 +80,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'category', label: '关注类别', type: 'select', options: ['心理', '学业', '经济', '身体', '行为', '情感', '安全'] },
-  { key: 'level', label: '关注级别', type: 'select', options: [{ label: 'L1 (最高)', value: 'L1' }, { label: 'L2', value: 'L2' }, { label: 'L3', value: 'L3' }] },
+  { key: 'level', label: '关注级别', type: 'select', options: FOCUS_LEVEL_OPTIONS },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2, placeholder: '关注原因' },
   { key: 'measures', label: '干预措施', type: 'textarea', rows: 2, placeholder: '已采取或计划采取的措施' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }

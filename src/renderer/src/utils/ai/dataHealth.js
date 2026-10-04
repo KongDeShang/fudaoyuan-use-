@@ -15,6 +15,8 @@
  *   · 涉及学生姓名处一律带班级标识（全局约定），名单超 4 人截断并注明余量。
  */
 
+import { auditStudentRelations } from '../studentDataHealth'
+
 /** 体检一个学生档案字段：缺多少人、前几名名单（带班级） */
 function missingOf (students, test, label) {
   const bad = students.filter(test)
@@ -49,26 +51,30 @@ export function runDataHealth (store) {
     studentIssues.push(missingOf(students, s => !s || !s.family || !s.family.count, '家庭情况未收集'))
   }
 
-  // 各记录栏目里"没关联到学生"的无主记录（studentName 为空）
-  const ORPHAN_SCOPES = [
-    ['talks', '谈心谈话'], ['scores', '成绩'], ['psych', '心理摸排'],
-    ['warnhelp', '学业预警'], ['finance', '家庭困难'], ['honor', '评优榜样'],
-    ['discipline', '记过处分'], ['safety', '安全事件'],
-    ['comp_awards', '竞赛获奖'], ['comp_works', '科创成果'],
-    ['party', '党团发展'], ['org', '班团组织'],
-    ['leave', '假期动向'], ['stay', '校外住宿'], ['pcontact', '家长联系'],
-    ['graduate', '毕业去向'], ['focus', '重点学生'], ['attendance', '考勤']
-    // comp 赛事目录 / 主题班会刻意不在列：竞赛与班会是按赛事/班级组织，
-    // 记录没有学生姓名字段是正常 schema；获奖与成果（comp_awards/comp_works）才带学生
-  ]
+  // 各记录栏目里"没关联到学生"的无主记录。
+  // 判定统一走 studentDataHealth 的 auditStudentRelations（id 无效且姓名无法
+  // 唯一命中才算无主）—— 与"回填/改名级联"同一套索引，避免体检页和修复
+  // 工具各说各话（模块 H 合并前这里只看 studentName 是否为空，会漏掉
+  // "id 指向已删学生"的失联记录，也会把 store 里驼峰 key 的 compAwards/
+  // compWorks 静默漏扫）。
+  const SCOPE_LABELS = {
+    talks: '谈心谈话', scores: '成绩', psych: '心理摸排',
+    warnhelp: '学业预警', finance: '家庭困难', honor: '评优榜样',
+    discipline: '记过处分', safety: '安全事件',
+    compAwards: '竞赛获奖', compWorks: '科创成果',
+    party: '党团发展', org: '班团组织',
+    leave: '假期动向', stay: '校外住宿', pcontact: '家长联系',
+    graduate: '毕业去向', focus: '重点学生', attendance: '考勤'
+  }
+  const audit = auditStudentRelations(store)
   const orphanIssues = []
   let totalOrphans = 0
-  for (const [key, label] of ORPHAN_SCOPES) {
-    const rows = store[key] || []
-    const bad = rows.filter(r => !r || !NAME_RE.test(r.studentName || ''))
-    if (bad.length) {
-      orphanIssues.push({ label, count: bad.length })
-      totalOrphans += bad.length
+  for (const key of Object.keys(SCOPE_LABELS)) {
+    const meta = audit.collections[key]
+    if (!meta) continue
+    if (meta.orphan) {
+      orphanIssues.push({ label: SCOPE_LABELS[key], count: meta.orphan })
+      totalOrphans += meta.orphan
     }
   }
 
@@ -77,13 +83,13 @@ export function runDataHealth (store) {
   const grade = ok ? '数据质量良好'
     : issueKinds <= 2 ? '基本完善，个别缺口'
       : '有待补全，建议尽快处理'
-  return { studentIssues, orphanIssues, totalStudents: total, totalOrphans, ok, grade, issueKinds }
+  return { studentIssues, orphanIssues, totalStudents: total, totalOrphans, ok, grade, issueKinds, scopeCount: Object.keys(SCOPE_LABELS).length, ambiguousCount: audit.ambiguousNames.length }
 }
 
 /** 把体检结果组装成 AI 回答草稿 */
 export function buildDataHealthDraft (report) {
   const lines = ['数据体检 · 本机数据算出']
-  lines.push(`体检范围：${report.totalStudents} 名学生、18 个记录栏目`)
+  lines.push(`体检范围：${report.totalStudents} 名学生、${report.scopeCount || 18} 个记录栏目`)
   let found = false
   for (const it of report.studentIssues) {
     if (!it.count) {
@@ -100,6 +106,10 @@ export function buildDataHealthDraft (report) {
   for (const it of report.orphanIssues) {
     found = true
     lines.push(`⚠️ ${it.label}：${it.count} 条记录没有关联学生`)
+  }
+  if (report.ambiguousCount) {
+    found = true
+    lines.push(`⚠️ ${report.ambiguousCount} 个重名学生 —— 同名记录存在串档风险，建议核对后在档案里区分`)
   }
   if (!found) {
     lines.push('未发现缺口：学号、紧急联系人、家庭情况齐全，记录栏目里也没有无主记录。')

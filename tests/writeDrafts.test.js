@@ -32,7 +32,7 @@ describe('writeDrafts：存 / 取 / 删 / 上限', () => {
   it('删除与清空', () => {
     const store = draftsStore()
     const a = saveWriteDraft(store, { tool: 'createTalk', params: {} })
-    const b = saveWriteDraft(store, { tool: 'createTask', params: {} })
+    saveWriteDraft(store, { tool: 'createTask', params: {} })
     expect(deleteWriteDraft(store, a.id).ok).toBe(true)
     expect(listWriteDrafts(store).length).toBe(1)
     expect(deleteWriteDraft(store, 'nonexistent').ok).toBe(false)

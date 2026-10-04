@@ -3,10 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">评优榜样</h2>
       <div class="header-actions">
-        <el-select v-if="!drillIn" v-model="filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
+        <el-select v-if="!ui.drillIn" v-model="ui.filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
-        <el-radio-group v-model="viewMode" size="small" @change="switchView">
+        <el-radio-group v-model="ui.viewMode" size="small" @change="switchView">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="type">按荣誉奖项</el-radio-button>
         </el-radio-group>
@@ -17,7 +17,7 @@
     </div>
 
     <!-- 分组卡片 -->
-    <div v-if="!drillIn" class="honor-groups">
+    <div v-if="!ui.drillIn" class="honor-groups">
       <div
         v-for="g in groups"
         :key="g.key"
@@ -38,9 +38,9 @@
     <!-- 组内记录 -->
     <template v-else>
       <div class="sub-back">
-        <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ viewMode === 'class' ? '班级列表' : '奖项列表' }}</el-button>
+        <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ ui.viewMode === 'class' ? '班级列表' : '奖项列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
-        <el-select v-model="detailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
+        <el-select v-model="ui.detailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
       </div>
@@ -107,6 +107,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
+import { useViewState } from '../utils/useViewState'
 import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions } from '../utils/constants/school'
@@ -117,10 +118,12 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const viewMode = ref('class')
-const drillIn = ref('')
-const filterTerm = ref('') // 分组页学期筛选
-const detailTerm = ref('') // 组内详情学期筛选
+// 视图状态走共享存储（模块 B）：跨「按班级/按荣誉奖项」双视图一致、切页回来不丢。
+// 一律用 ui.xxx（reactive 属性）。timelineOpen / timelineStudent 是抽屉临时态，保持本地。
+const ui = useViewState('honor', { viewMode: 'class', drillIn: '', filterTerm: '', detailTerm: '' })
+
+// 分组页学期筛选
+// 组内详情学期筛选
 
 
 // 荣誉奖项展示名：单项奖学金显示子类（如精神文明奖学金），其余用 title 或 type
@@ -150,19 +153,19 @@ const termOptions = computed(() => {
 })
 const scopedHonor = computed(() => {
   let list = store.honor
-  if (filterTerm.value) list = list.filter(r => termOf(r) === filterTerm.value)
+  if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
   return list
 })
 
 // 切换视图时清空钻取状态
 function switchView() {
-  drillIn.value = ''
-  detailTerm.value = ''
+  ui.drillIn = ''
+  ui.detailTerm = ''
 }
 
 function openGroup(key) {
-  drillIn.value = key
-  detailTerm.value = ''
+  ui.drillIn = key
+  ui.detailTerm = ''
 }
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -194,21 +197,21 @@ const classGroups = computed(() => groupCount(scopedHonor.value, (r) => store.cl
 // ===== 按荣誉奖项分组（单项奖学金按子类展开） =====
 const typeGroups = computed(() => groupCount(scopedHonor.value, (r) => r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他')))
 
-const groups = computed(() => viewMode.value === 'class' ? classGroups.value : typeGroups.value)
+const groups = computed(() => ui.viewMode === 'class' ? classGroups.value : typeGroups.value)
 
 const activeRecords = computed(() => {
-  if (!drillIn.value) return []
+  if (!ui.drillIn) return []
   let list = scopedHonor.value.filter(r => {
-    const key = viewMode.value === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他'))
-    return key === drillIn.value
+    const key = ui.viewMode === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他'))
+    return key === ui.drillIn
   })
-  if (detailTerm.value) list = list.filter(r => termOf(r) === detailTerm.value)
+  if (ui.detailTerm) list = list.filter(r => termOf(r) === ui.detailTerm)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
 const drillTitle = computed(() => {
-  if (!drillIn.value) return ''
-  return viewMode.value === 'class' ? `${drillIn.value} · 荣誉记录` : `${drillIn.value} · 获奖记录`
+  if (!ui.drillIn) return ''
+  return ui.viewMode === 'class' ? `${ui.drillIn} · 荣誉记录` : `${ui.drillIn} · 获奖记录`
 })
 
 // ===== 学生荣誉时间线 =====

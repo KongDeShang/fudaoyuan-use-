@@ -87,7 +87,7 @@
     <!-- 卡片视图：唯一视图。点卡片看全息档案，编辑/删除收进卡片角落 -->
     <div class="card-grid">
       <el-card
-        v-for="student in filteredStudents"
+        v-for="student in visibleStudents"
         :key="student.id"
         class="student-card"
         shadow="hover"
@@ -103,7 +103,7 @@
           />
           <div class="student-card__tags">
             <el-tag v-if="getFocusLevel(student)" :type="focusTagType(student)" size="small" effect="plain">
-              {{ getFocusLevel(student) }}
+              {{ focusLevelLabel(getFocusLevel(student)) }}
             </el-tag>
             <el-tag v-if="isCrisis(student)" type="danger" size="small" effect="dark">危机</el-tag>
             <StatusBadge :label="student.status" :variant="statusVariant(student.status)" />
@@ -118,7 +118,13 @@
           <div class="student-card__meta">{{ [student.class, student.major].filter(Boolean).join(' · ') || '（未填班级）' }}</div>
           <div class="student-card__talk">
             <template v-if="recentDynamics(student).length">
-              <div v-for="(d, i) in recentDynamics(student)" :key="i" class="student-card__dyn">
+              <div
+                v-for="(d, i) in recentDynamics(student)"
+                :key="i"
+                class="student-card__dyn student-card__dyn--clickable"
+                title="打开档案定位到这条记录"
+                @click.stop="openProfileAt(student, d.section)"
+              >
                 <span class="student-card__dyn-date">{{ d.date }}</span>
                 <span class="student-card__dyn-title">{{ d.sectionLabel }} · {{ d.title }}</span>
               </div>
@@ -135,6 +141,10 @@
       <div v-if="!filteredStudents.length" style="grid-column: 1/-1; padding: 40px 0">
         <EmptyState icon="User" title="暂无学生数据" />
       </div>
+      <!-- 虚拟滚动/分页（模块 F）：卡片网格只渲染前 N 张，滚到底由哨兵触发追加。
+           240 人全量渲染会让首屏和滚动一起卡；分页后每次只画 60 张，体感跟手。
+           哨兵在卡片耗尽时不再增高，避免空转。 -->
+      <div v-if="renderedCount < filteredStudents.length" ref="loadMoreEl" style="grid-column: 1/-1; height: 1px"></div>
     </div>
     </template>
 
@@ -158,7 +168,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onActivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -171,6 +181,7 @@ import { mergeStudents } from '../utils/studentImport'
 import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
+import { focusLevelLabel } from '../utils/focusLevel'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -227,6 +238,12 @@ const profileStudentId = ref('')
 function openProfile(student) {
   profileStudentId.value = student.id
   profileOpen.value = true
+}
+
+// 模块 M：从卡片动态行进入 —— 打开档案抽屉并定位到对应栏目页签
+function openProfileAt(student, section) {
+  if (section) store.profileSection = section
+  openProfile(student)
 }
 
 // 其他模块（宿舍管理等）点击学生姓名 → requestProfile → 此处自动打开档案
@@ -441,6 +458,44 @@ const filteredStudents = computed(() => {
   }
   return list
 })
+
+// ===== 虚拟滚动 / 分页（模块 F）=====
+// 只渲染前 CARD_PAGE_SIZE 张，底部哨兵进入视口就追加一页；筛选/班级/搜索变化时
+// 回到第一页。keep-alive 下每次激活也从第一页开始（onActivated），
+// 避免"上次滚到底、这次进来直接渲染 240 张"。
+const CARD_PAGE_SIZE = 60
+const renderedCount = ref(CARD_PAGE_SIZE)
+const visibleStudents = computed(() => filteredStudents.value.slice(0, renderedCount.value))
+const loadMoreEl = ref(null)
+let loadMoreObserver = null
+
+function resetPaging() {
+  renderedCount.value = CARD_PAGE_SIZE
+}
+// 哨兵可能因"结果 ≤ 一页"而没渲染出来；结果一变又要从头数 ——
+// 每次筛选变化后重连观察器，避免"哨兵出现了却没人看它"。
+function ensureObserve() {
+  nextTick(() => {
+    if (loadMoreEl.value && loadMoreObserver) {
+      loadMoreObserver.disconnect()
+      loadMoreObserver.observe(loadMoreEl.value)
+    }
+  })
+}
+watch(filteredStudents, () => { resetPaging(); ensureObserve() })
+
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return
+  loadMoreObserver = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (en.isIntersecting && renderedCount.value < filteredStudents.value.length) {
+        renderedCount.value = Math.min(renderedCount.value + CARD_PAGE_SIZE, filteredStudents.value.length)
+      }
+    }
+  }, { rootMargin: '200px 0px' })
+  ensureObserve()
+})
+onActivated(() => { resetPaging(); ensureObserve() })
 
 // ===== 辅助函数 =====
 function statusVariant(status) {
@@ -717,6 +772,18 @@ function exportStudents() {
   align-items: baseline;
   gap: 6px;
   min-width: 0;
+}
+
+/* 模块 M：动态行可点击，hover 给出"可点"反馈 */
+.student-card__dyn--clickable {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  transition: background 0.15s;
+}
+.student-card__dyn--clickable:hover {
+  background: rgba(64, 158, 255, 0.1);
 }
 
 .student-card__dyn-date {

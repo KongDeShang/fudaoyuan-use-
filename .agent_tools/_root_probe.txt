@@ -1,0 +1,1 @@
+﻿"node"   "D:\辅导员工作平台-最新版本\新版\node_modules\.bin\\..\vite\bin\vite.js" 

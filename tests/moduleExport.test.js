@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { makeStore } from './fixtures/aiStore'
-import { buildModuleCsv, buildModuleExport, extractModuleId, MODULE_EXPORT_SPECS } from '../src/renderer/src/utils/ai/moduleExport'
+import { buildModuleCsv, buildModuleExport, extractModuleId } from '../src/renderer/src/utils/ai/moduleExport'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer'
 
 describe('moduleExport：模块级导出', () => {

@@ -3,7 +3,7 @@
     <div class="page-header">
       <h2 class="page-title">记过处分</h2>
       <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
@@ -98,9 +98,10 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import {} from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { useViewState } from '../utils/useViewState'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -109,7 +110,8 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const filterClass = ref('')
+// 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
+const ui = useViewState('discipline', { filterClass: '' })
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
@@ -153,7 +155,7 @@ const {
   studentDrawer, studentDrawerName, studentRecords, openStudent
 } = useGroupDrill(store, {
   collection: 'discipline',
-  filterGroups: (g) => !filterClass.value || g.className === filterClass.value,
+  filterGroups: (g) => !ui.filterClass || g.className === ui.filterClass,
   studentExtra: (desc) => ({ lastType: desc[0].type })
 })
 </script>

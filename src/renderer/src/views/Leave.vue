@@ -3,13 +3,13 @@
     <div class="page-header">
       <h2 class="page-title">假期动向</h2>
       <div class="header-actions">
-        <el-select v-model="filterHoliday" placeholder="假期" aria-label="假期" clearable size="small" style="width: 130px">
+        <el-select v-model="ui.filterHoliday" placeholder="假期" aria-label="假期" clearable size="small" style="width: 130px">
           <el-option v-for="h in holidayList" :key="h" :label="h" :value="h" />
         </el-select>
-        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
+        <el-select v-model="ui.filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
           <el-option label="离校" value="离校" />
           <el-option label="留校" value="留校" />
         </el-select>
@@ -33,8 +33,8 @@
           <div
             v-else
             class="holiday-node"
-            :class="{ 'holiday-node--active': filterHoliday === n.name, 'holiday-node--future': n.future }"
-            @click="filterHoliday = filterHoliday === n.name ? '' : n.name"
+            :class="{ 'holiday-node--active': ui.filterHoliday === n.name, 'holiday-node--future': n.future }"
+            @click="ui.filterHoliday = ui.filterHoliday === n.name ? '' : n.name"
           >
             <span class="holiday-node__month">{{ n.label }}<template v-if="n.dur">（{{ n.dur }}天）</template></span>
             <span class="holiday-node__dot"><span class="holiday-node__dot-inner"></span></span>
@@ -47,7 +47,7 @@
         <el-button size="small" @click="holidayDialog = true">
           <el-icon><Plus /></el-icon> 新增假期
         </el-button>
-        <el-button v-if="filterHoliday" link size="small" @click="filterHoliday = ''">清除筛选</el-button>
+        <el-button v-if="ui.filterHoliday" link size="small" @click="ui.filterHoliday = ''">清除筛选</el-button>
       </div>
     </div>
 
@@ -198,6 +198,7 @@ import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { useViewState } from '../utils/useViewState'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -205,9 +206,9 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const filterClass = ref('')
-const filterStatus = ref('')
-const filterHoliday = ref('')
+// 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
+const ui = useViewState('leave', { filterClass: '', filterStatus: '', filterHoliday: '' })
+
 // 内置假期→放假时间段（起止日期）
 const HOLIDAY_RANGES = {
   '元旦假期': { start: '2026-01-01', end: '2026-01-03' },
@@ -372,10 +373,10 @@ const formFields = [
 const filteredGroups = computed(() => {
   const map = new Map()
   for (const r of store.leave) {
-    if (filterHoliday.value && r.holiday !== filterHoliday.value) continue
-    if (filterStatus.value && r.status !== filterStatus.value) continue
+    if (ui.filterHoliday && r.holiday !== ui.filterHoliday) continue
+    if (ui.filterStatus && r.status !== ui.filterStatus) continue
     const cls = store.classOf(r.studentName)
-    if (filterClass.value && cls !== filterClass.value) continue
+    if (ui.filterClass && cls !== ui.filterClass) continue
     const key = cls || '未分班'
     if (!map.has(key)) map.set(key, { class: key, records: [] })
     map.get(key).records.push(r)

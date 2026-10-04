@@ -37,7 +37,7 @@
         <div class="profile__tags">
           <StatusBadge :label="student.status" :variant="statusVariant" />
           <el-tag v-if="focusLevel" :type="focusVariant" size="small" effect="plain">
-            {{ focusLevel }}
+            {{ focusLevelLabel(focusLevel) }}
           </el-tag>
           <el-tag v-if="isCrisis" type="danger" size="small" effect="dark">心理危机</el-tag>
         </div>
@@ -344,7 +344,12 @@
             </div>
 
             <div v-if="recordsOf(section).length" class="rec-list">
-              <div v-for="(record, i) in recordsOf(section)" :key="record.id || i" class="rec">
+              <div
+                v-for="(record, i) in recordsOf(section)"
+                :key="record.id || i"
+                class="rec"
+                :class="{ 'rec--flash': flashSection === section.key }"
+              >
                 <div class="rec__head">
                   <span class="rec__date">{{ recordDate(record, section.dateKeys) || '无日期' }}</span>
                   <span class="rec__title">{{ section.title(record) }}</span>
@@ -420,7 +425,7 @@
  *
  * 聚合全部交给 utils/studentProfile.js 的纯函数 —— 这里只负责排版。
  */
-import { ref, computed, watch, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, reactive, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useAppStore } from '../../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -437,6 +442,7 @@ import { getRecordEditor } from '../../utils/recordEditorFields'
 import { uid, today } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
 import { scoreToGpa, computeScoreStats, isPassing, isExcellent } from '../../utils/scoreStats'
+import { focusLevelLabel } from '../../utils/focusLevel'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
 import EmptyState from '../feedback/EmptyState.vue'
@@ -583,6 +589,31 @@ const photo = computed(() => getStudentPhoto(student.value))
 
 // 每次换人回到第一个页签，否则点开第二个学生会停在上一个看的那一页
 watch(() => props.studentId, () => { activeTab.value = 'overview' })
+
+// 模块 M：档案卡片点近期动态行 → 跳到对应栏目页签并短暂高亮目标记录。
+// 不直接 watch store.profileSection：它和 studentId 在同一 tick 写入，
+// 两个 pre-flush watch 谁先谁后不受声明顺序保证（实测 overview 会盖掉跳转）。
+// 改为在抽屉**打开**（modelValue → true）时经 nextTick 消费 —— 此时
+// studentId watch 已把 activeTab 重置为 overview，nextTick 里再跳到目标页签，
+// 顺序确定，不会再被覆盖。
+const flashSection = ref('')
+let flashTimer = null
+function tabNameOfSection(sec) {
+  if (sec === 'scores' || sec === 'zongce') return 'scores'
+  const s = RECORD_SECTIONS.find(x => x.key === sec)
+  return s ? s.tab : 'overview'
+}
+watch(() => props.modelValue, (open) => {
+  const sec = store.profileSection
+  if (!open || !sec) return
+  store.profileSection = '' // 消费即清，避免下次打开档案还跳
+  nextTick(() => {
+    activeTab.value = tabNameOfSection(sec)
+    flashSection.value = sec
+    if (flashTimer) clearTimeout(flashTimer)
+    flashTimer = setTimeout(() => { flashSection.value = '' }, 1600)
+  })
+})
 
 const statusVariant = computed(() => {
   const status = student.value?.status
@@ -994,6 +1025,16 @@ function scoreClass(record) {
   border: 1px solid var(--line);
   border-radius: var(--r-sm, 10px);
   background: var(--card, #fff);
+}
+
+/* 模块 M：从档案卡片动态行点进来时，短暂高亮目标栏目记录 */
+.rec--flash {
+  animation: recFlash 1.6s ease;
+  border-color: #409eff;
+}
+@keyframes recFlash {
+  0%, 60% { background: rgba(64, 158, 255, 0.14); }
+  100% { background: var(--card, #fff); }
 }
 
 .rec__head {

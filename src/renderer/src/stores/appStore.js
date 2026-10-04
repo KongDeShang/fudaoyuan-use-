@@ -103,6 +103,10 @@ export const useAppStore = defineStore('app', () => {
   const drafts = ref([])
   // 跨页打开学生档案的请求信号（{ id, at }，Students.vue watch 后消费）
   const profileRequest = ref(null)
+  // 跨页打开学生档案时**定位到哪个栏目**（模块 M：档案卡片点近期动态行 →
+  // 打开档案抽屉直接跳到对应记录页签。值为 RECORD_SECTIONS 的 key 或
+  // 'scores'/'zongce'，Drawer 消费后置回 ''）
+  const profileSection = ref('')
   // 全局档案请求信号（App.vue 顶层 watch 后消费，打开全局全息档案抽屉）
   const globalProfileId = ref('')
 
@@ -485,6 +489,7 @@ export const useAppStore = defineStore('app', () => {
     // 状态
     dbReady, dbError, saveError, storageDegraded, loading,
     profileRequest,
+    profileSection,
     globalProfileId,
     // 派生
     classList,

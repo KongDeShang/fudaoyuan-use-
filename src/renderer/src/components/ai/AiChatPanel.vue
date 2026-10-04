@@ -39,6 +39,18 @@
             <div class="ans-label">
               <el-icon><Lock /></el-icon>
               <span>权威结论 · 本机数据算出</span>
+              <!-- AI 比对徽标（模块 A）：模型只负责「查什么/做什么」，
+                   数字与校验全部由本机算法完成 —— 用徽标把这个分工摆到明面上。
+                   规则层回答不设 engine，不挂徽标（保持原样）。 -->
+              <span v-if="msg.engine === 'plan'" class="ans-badge ans-badge--plan">
+                模型规划 · 算法核验 ✓
+              </span>
+              <span v-else-if="msg.engine === 'query'" class="ans-badge ans-badge--query">
+                模型查询 · 算法核验 ✓
+              </span>
+              <span v-if="msg.corrected > 0" class="ans-badge ans-badge--fixed">
+                ⚠ 已按档案纠正 {{ msg.corrected }} 处
+              </span>
             </div>
             <div class="chat-msg__text">{{ msg.authority }}</div>
 
@@ -537,6 +549,15 @@ function openReport (msg) {
 }
 .ans-block--authority .ans-label { color: var(--accent); }
 .ans-label__hint { font-weight: 400; color: var(--text-mute); }
+
+/* AI 比对徽标（模块 A）：小号胶囊，放结论标签同一行，不另起一行占地方 */
+.ans-badge {
+  margin-left: 2px; padding: 0 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 500; line-height: 18px;
+}
+.ans-badge--plan { color: #fff; background: #2563eb; }
+.ans-badge--query { color: #2563eb; background: rgba(37, 99, 235, 0.12); }
+.ans-badge--fixed { color: #b45309; background: rgba(245, 158, 11, 0.16); }
 
 .chat-msg__note {
   display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;

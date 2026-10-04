@@ -22,13 +22,13 @@
       </div>
     </div>
 
-    <el-tabs v-model="activeTab" class="score-tabs">
+    <el-tabs v-model="ui.activeTab" class="score-tabs">
       <!-- 学业成绩 -->
       <el-tab-pane label="学业成绩" name="academic">
         <!-- 班级卡片总览 -->
         <template v-if="view === 'classes'">
           <div class="filter-row">
-            <el-select v-model="filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
+            <el-select v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -57,7 +57,7 @@
           <div class="back-bar">
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 学业排名</span>
-            <el-select v-model="filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px; margin-left: auto">
+            <el-select v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px; margin-left: auto">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -98,7 +98,7 @@
             <el-select v-model="academicMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
               <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
             </el-select>
-            <el-select v-model="filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
+            <el-select v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
             </el-select>
@@ -157,7 +157,7 @@
           <div class="back-bar">
             <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
             <span class="back-bar__title">{{ classDrawerName }} · 综测排名</span>
-            <el-select v-model="classZongceTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px; margin-left: auto">
+            <el-select v-model="ui.classZongceTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px; margin-left: auto">
               <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
           </div>
@@ -400,6 +400,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
+import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { scoreToGpa, isRecordPassed, computeScoreStats, examOrder, isPassing, aggregateRates } from '../utils/scoreStats'
 import { buildScoreIndex, scoreRecsOf } from '../utils/scoreIndex'
@@ -409,16 +410,17 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 
 const store = useAppStore()
 
+// 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
+const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '', classZongceTerm: '' })
+
 const view = ref('classes')          // classes | class | major
 const activeTab = ref('academic')    // academic | zongce | gpa
 const classDrawerName = ref('')
-const classZongceTerm = ref('')
 const zongceCardTerm = ref('')
 const academicMajor = ref('')
 const zongceMajor = ref('')
 const gpaMajor = ref('')
 const zongceMajorTerm = ref('')
-const filterExam = ref('')
 const filterSemester = ref('')       // 学业：'' = 全部学期（历年总均分）
 const gpaSemester = ref('')          // 绩点：'' = 全部学期（总绩点）
 const examEditorRef = ref(null)
@@ -487,7 +489,7 @@ function gpaOf(name, sem) {
 // 两处后果：满分不是 100 的考试（导入数据常见）两边及格率不同；
 // 一条「重修中」凭空多一个不及格。
 const academicStats = computed(() => {
-  const sem = filterSemester.value
+  const sem = ui.filterSemester
   const recs = store.scores.filter(r => !sem || (r.examName || '').includes(sem))
   const names = new Set(recs.map(r => r.studentName))
   if (!recs.length || !names.size) return { count: 0, avgScore: '-', passRate: '-', excellentRate: '-' }
@@ -504,7 +506,7 @@ const academicStats = computed(() => {
 
 // 学业班级卡片（不及格人次 + 班级加权均分 + 班级及格率）
 const academicClassCards = computed(() => {
-  const sem = filterSemester.value
+  const sem = ui.filterSemester
   const map = new Map()
   store.students.forEach(s => {
     if (!map.has(s.class)) map.set(s.class, { className: s.class, names: [] })
@@ -532,7 +534,7 @@ const academicClassCards = computed(() => {
       failTimes: rates.failed,
       avgScore: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length * 10) / 10 : '-',
       passRate: rates.passRate === null ? '-' : rates.passRate,
-      label: filterSemester.value || '总成绩'
+      label: ui.filterSemester || '总成绩'
     }
   }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
 })
@@ -540,7 +542,7 @@ const academicClassCards = computed(() => {
 // 学业班级统计（当前班：人次不及格 + 加权平均分 + 及格率）
 const classAcademicStats = computed(() => {
   const cls = classDrawerName.value
-  const sem = filterSemester.value
+  const sem = ui.filterSemester
   const names = store.students.filter(s => s.class === cls).map(s => s.name)
   const all = []
   let hasScore = 0
@@ -564,7 +566,7 @@ const classAcademicStats = computed(() => {
 // 学业班级排名
 const classAcademicRanks = computed(() => {
   const cls = classDrawerName.value
-  const sem = filterSemester.value
+  const sem = ui.filterSemester
   const names = store.students.filter(s => s.class === cls).map(s => s.name)
   const rows = names.map(name => ({
     name,
@@ -578,7 +580,7 @@ const classAcademicRanks = computed(() => {
 // 学业专业排名
 const academicMajorRows = computed(() => {
   const maj = academicMajor.value
-  const sem = filterSemester.value
+  const sem = ui.filterSemester
   if (!maj) return []
   const names = store.students.filter(s => s.major === maj).map(s => s.name)
   const rows = names.map(name => ({
@@ -711,7 +713,7 @@ const zongceClassCards = computed(() => {
 // 综测班级统计（当前班：平均分 + 最高分，随班级内学期选择联动）
 const classZongceStats = computed(() => {
   const cls = classDrawerName.value
-  const term = classZongceTerm.value || ''
+  const term = ui.classZongceTerm || ''
   const names = store.students.filter(s => s.class === cls).map(s => s.name)
   const totals = names.map(n => zongceTotalFor(n, term)).filter(t => t != null)
   if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-' }
@@ -725,7 +727,7 @@ const classZongceStats = computed(() => {
 // 综测班级排名
 const classZongceRanks = computed(() => {
   const cls = classDrawerName.value
-  const term = classZongceTerm.value || ''
+  const term = ui.classZongceTerm || ''
   const names = store.students.filter(s => s.class === cls).map(s => s.name)
   const rows = names.map(name => ({
     name,
@@ -752,7 +754,7 @@ const zongceMajorRows = computed(() => {
 })
 
 function openClass(tab, className) {
-  activeTab.value = tab
+  ui.activeTab = tab
   classDrawerName.value = className
   view.value = 'class'
 }
@@ -882,7 +884,7 @@ const {
   messages: { added: '成绩已录入', updated: '成绩已更新' },
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的 ${record.subject} 成绩吗？`,
   defaults: () => ({
-    studentName: '', examName: filterExam.value || '', subject: '', score: 0, fullScore: 100, notes: ''
+    studentName: '', examName: ui.filterExam || '', subject: '', score: 0, fullScore: 100, notes: ''
   })
 })
 
@@ -959,7 +961,7 @@ function openAddExam() {
 
 function onExamSubmit(data) {
   ElMessage.success(`考试「${data.name}」已创建，请开始录入成绩`)
-  filterExam.value = data.name
+  ui.filterExam = data.name
 }
 </script>
 

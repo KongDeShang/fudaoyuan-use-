@@ -51,7 +51,7 @@ import { buildAlertPanel } from './alertPanel'
 import { buildLogs } from './logsPanel'
 import { buildDrafts } from './draftsPanel'
 import { buildModuleExport, extractModuleId } from './moduleExport'
-import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
+import { toNum, isPassing, hasFullScore, aggregateRates, computeScoreStats } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
 import {
@@ -68,6 +68,11 @@ import { withShape, shapeNoteLines, reconcileFilters } from './answerShape'
 // 制度问答（任务 5）：学业预警/补考/重修/免修免听/体育保健课/网络课程/贫困认定
 // 是"政策事实"，规则层直接给权威答案，不交给模型编造
 import { buildPolicyAnswer } from './policy'
+import {
+  extractStudentName, fuzzyStudentMatch, resolveStudentMatches,
+  matchedStudentFields, buildStudentInfoAnswer
+} from './studentQuery'
+
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -553,6 +558,9 @@ function buildScores(store, opts) {
   // 与成绩页同源。旧写法在这里内联了一遍：优秀线硬编码 `scoreRatio(s) >= 0.85`，
   // 成绩页那边却是按绝对分 ≥ 85 判的 —— 满分不是 100 的考试两边给出不同的优秀率。
   const { avgRate, passRate, excellentRate, failed: failedCount } = aggregateRates(scored)
+  // 学分加权平均分（模块 C）：与成绩管理 / 档案抽屉同一口径 —— 同一科目取最新
+  // 已出成绩，Σ(成绩×学分)/Σ学分。视图与 AI 读同一个 computeScoreStats，不再有两套。
+  const wavg = computeScoreStats(scored).avg
   const failedNames = new Set(
     scored.filter(s => isPassing(s) === false).map(s => s.studentName).filter(Boolean)
   )
@@ -564,8 +572,10 @@ function buildScores(store, opts) {
       + `得分率按其中 ${scored.length} 条有分数的记录计算`
       + (missingFull ? `（${missingFull} 条未填满分，按百分制 100 计）` : ''),
     `平均得分率 ${avgRate.toFixed(1)}%`,
+    // wavg 为 null 说明一科有效记录都没有，但走到这里 scored 必然非空，理论到不了
+    wavg == null ? '' : `学分加权平均分 ${Number(wavg.toFixed(1))}`,
     `及格率 ${passRate}%，优秀率 ${excellentRate}%`
-  ]
+  ].filter(Boolean)
   if (failedCount) {
     lines.push(`不及格 ${failedCount} 条，涉及 ${failedNames.size} 名学生`)
   } else {
@@ -1014,158 +1024,6 @@ function makeCountBuilder(domainKey) {
   }
 }
 
-/* ────────────────────────── 学生信息与记录查询（按姓名直接取数） ────────────────────────── */
-
-/** 学生档案字段 → 问题里的说法（同义词）。key 对应 student 对象字段。顺序即展示顺序。 */
-const STUDENT_INFO_WORDS = {
-  phone: ['电话', '手机', '联系方式', '手机号', '号码', '联系电话', '联系号码'],
-  idCard: ['身份证', '身份证号', '身份证号码'],
-  studentNo: ['学号'],
-  dorm: ['宿舍', '寝室', '公寓', '住在', '住哪', '住在哪', '住哪里'],
-  homeAddr: ['家庭住址', '家庭地址', '住址', '地址', '家在哪', '家在哪里', '家在哪儿'],
-  hometown: ['籍贯', '家乡', '老家'],
-  birthday: ['生日', '出生日期', '出生年月', '多大', '年龄', '几岁'],
-  nation: ['民族'],
-  gender: ['性别', '男的女的', '是男是女', '男生女生'],
-  class: ['班级', '几班', '哪个班', '什么班', '在哪个班'],
-  major: ['专业', '什么专业'],
-  department: ['学院', '什么学院'],
-  politicalStatus: ['政治面貌', '政治状态'],
-  email: ['邮箱', '电子邮件'],
-  qq: ['QQ', 'qq'],
-  hukou: ['户口', '户籍', '户口在哪', '户籍在哪'],
-  emergency: ['紧急联系人', '家长电话', '联系人', '家属电话', '监护人'],
-  family: ['家庭情况', '家庭成员', '家庭', '家人', '家里'],
-  notes: ['备注', '情况备注']
-}
-
-const STUDENT_FIELD_LABELS = {
-  phone: '电话', idCard: '身份证号', studentNo: '学号', dorm: '宿舍',
-  homeAddr: '家庭住址', hometown: '籍贯', birthday: '生日', nation: '民族',
-  gender: '性别', class: '班级', major: '专业', department: '学院',
-  politicalStatus: '政治面貌', email: '邮箱', qq: 'QQ', hukou: '户籍',
-  emergency: '紧急联系人', family: '家庭情况', notes: '备注'
-}
-
-/** 由出生日期算周岁（格式 YYYY-MM-DD / YYYY-M-D），算不出返回 null */
-function calcAge(birthday) {
-  const m = String(birthday || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
-  if (!m) return null
-  const b = new Date(+m[1], +m[2] - 1, +m[3])
-  if (Number.isNaN(b.getTime())) return null
-  const now = new Date()
-  let age = now.getFullYear() - b.getFullYear()
-  const beforeBirthday =
-    now.getMonth() < b.getMonth() ||
-    (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())
-  if (beforeBirthday) age -= 1
-  return age
-}
-
-/**
- * 从问题里提取学生姓名：**最长全名优先**（"张伟的处分" 不会先被 "伟的" 截走），
- * 找不到全名时支持「马*」这类模糊写法，返回同姓学生名单。
- * @returns {string | {fuzzy:string,names:string[]} | null}
- */
-function extractStudentName(question, students) {
-  const q = String(question || '')
-  if (!students || !students.length || !q) return null
-  const names = [...new Set(students.map(s => String(s.name || '')).filter(Boolean))]
-  if (!names.length) return null
-  const sorted = names.slice().sort((a, b) => b.length - a.length)
-  for (const n of sorted) {
-    if (q.includes(n)) return n
-  }
-  const m = q.match(/([\u4e00-\u9fa5])[*＊]/)
-  if (m) {
-    const same = names.filter(n => n.startsWith(m[1]))
-    if (same.length) return { fuzzy: m[1], names: same }
-  }
-  return null
-}
-
-/** 按姓名匹配 resolve 出学生记录（支持重名：全部返回） */
-function resolveStudentMatches(studentMatch, store) {
-  const students = store.students || []
-  if (typeof studentMatch === 'string') {
-    return students.filter(s => String(s.name) === studentMatch)
-  }
-  return students.filter(s => studentMatch.names.includes(String(s.name)))
-}
-
-/** 命中问题的学生档案字段（多个字段词可同时命中，如「电话以及身份证号」） */
-function matchedStudentFields(question) {
-  const q = String(question || '')
-  const hits = []
-  for (const [key, words] of Object.entries(STUDENT_INFO_WORDS)) {
-    if (words.some(w => q.includes(w))) hits.push(key)
-  }
-  return hits
-}
-
-/** 把学生档案某字段渲染成人话（宿舍 / 紧急联系人 / 家庭情况需要拼装） */
-function renderStudentField(student, key) {
-  const s = student || {}
-  switch (key) {
-    case 'dorm':
-      return [s.dormBuilding, s.dormRoom].filter(Boolean).join('') || '未登记'
-    case 'emergency': {
-      const text = [s.emergencyContact, s.emergencyRelation && `（${s.emergencyRelation}）`, s.emergencyPhone].filter(Boolean).join('')
-      return text || '未登记'
-    }
-    case 'family': {
-      const fam = s.family
-      if (!fam || !Array.isArray(fam.members) || !fam.members.length) return '未登记'
-      const members = fam.members.map(m => {
-        const bits = [m.role, m.name, m.job && `（${m.job}）`, m.health && m.health !== '无' ? `身体${m.health}` : '', m.note && m.note !== '无' ? `备注：${m.note}` : ''].filter(Boolean)
-        return bits.join(' ')
-      })
-      return `${fam.count || members.length + 1} 口人：${members.join('；')}`
-    }
-    case 'birthday': {
-      const b = s.birthday
-      if (!b) return '未登记'
-      const age = calcAge(b)
-      return `${b}${age != null ? `（${age} 岁）` : ''}`
-    }
-    default:
-      return s[key] || '未登记'
-  }
-}
-
-/**
- * 学生档案字段查询。
- * 字段词命中才作答（"张伟的电话"）；force=true 时无字段词也给出常用信息（"张伟"）。
- */
-function buildStudentInfoAnswer(question, studentMatch, store, options = {}) {
-  const students = resolveStudentMatches(studentMatch, store)
-  if (!students.length) return null
-  const fields = matchedStudentFields(question)
-  const force = options.force && !fields.length
-  // 没有字段词、也不是 force（只有姓名）：让位给关联记录查询
-  if (!force && !fields.length) return null
-  const lines = []
-  for (const s of students) {
-    lines.push(`${s.name} · ${s.class || ''} · ${s.gender || ''}`)
-    if (force) {
-      for (const k of ['studentNo', 'phone', 'idCard', 'dorm', 'homeAddr', 'politicalStatus', 'nation', 'birthday', 'emergency', 'family']) {
-        lines.push(`· ${STUDENT_FIELD_LABELS[k]}：${renderStudentField(s, k)}`)
-      }
-    } else {
-      for (const k of fields) {
-        lines.push(`· ${STUDENT_FIELD_LABELS[k]}：${renderStudentField(s, k)}`)
-      }
-    }
-  }
-  if (!lines.length) return null
-  return {
-    lines,
-    refs: [{ label: '打开档案', route: '/students' }],
-    containsNames: true,
-    narratable: false,
-    isEmpty: false
-  }
-}
 
 /** 命中问题的业务域（用 DOMAINS.words，与统计意图同一套词表） */
 function matchedRecordDomains(question) {
@@ -1577,7 +1435,23 @@ export function answerQuestion(question, store, options = {}) {
   }
 
   // ── ① 学生信息 / 关联记录查询：按姓名直接取数，优先级最高 ──
-  const student = extractStudentName(q, s.students || [])
+  let student = extractStudentName(q, s.students || [])
+  // 模块 D：不写全名的问法（「杨同学最近怎么样」）。全名/`马*` 已由上面命中，
+  // 到这里还没命中说明原句没有全名 —— 再按姓氏自动找一找。
+  if (!student) {
+    const fuzzy = fuzzyStudentMatch(q, s.students || [])
+    if (fuzzy && fuzzy.names.length === 1) {
+      // 同姓只有一位：当全名用，正常进学生分支
+      student = fuzzy.names[0]
+    } else if (fuzzy && fuzzy.names.length > 1) {
+      // 同姓多人：**不猜**，把候选人列成可点的问法让用户选 —— 这正是
+      // "澄清追问"该有的形状：不是甩一份"我能答什么"，而是把答案收窄到这件事上。
+      return assembleAnswer('help', '我能回答什么', buildHelp(
+        fuzzy.names.map(n => ({ label: `查 ${n} 的情况`, text: `${n}的情况怎么样` })),
+        true
+      ))
+    }
+  }
   if (student) {
     const info = buildStudentInfoAnswer(q, student, s)
     const fields = matchedStudentFields(q)

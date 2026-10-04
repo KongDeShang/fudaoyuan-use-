@@ -3,11 +3,11 @@
     <div class="page-header">
       <h2 class="page-title">谈心谈话</h2>
       <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <SearchBox v-model="searchQuery" placeholder="搜索学生/主题/内容…" style="width: 200px" />
-        <el-select v-model="filterWay" placeholder="方式" aria-label="方式" clearable size="small" style="width: 100px">
+        <SearchBox v-model="ui.searchQuery" placeholder="搜索学生/主题/内容…" style="width: 200px" />
+        <el-select v-model="ui.filterWay" placeholder="方式" aria-label="方式" clearable size="small" style="width: 100px">
           <el-option v-for="w in TALK_WAYS" :key="w" :label="w" :value="w" />
         </el-select>
         <el-date-picker
@@ -167,6 +167,7 @@ import { ref, computed, reactive } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeTalk } from '../utils/normalize'
+import { useViewState } from '../utils/useViewState'
 import { uid, today, toDateStr } from '../utils/dates'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { TALK_WAYS } from '../utils/constants/status'
@@ -179,11 +180,10 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const filterClass = ref('')
+// 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
+const ui = useViewState('talks', { filterClass: '', searchQuery: '', filterWay: '' })
 
 const dateRange = ref(null)
-const searchQuery = ref('')
-const filterWay = ref('')
 const editorRef = ref(null)
 const editingId = ref(null)
 
@@ -220,10 +220,10 @@ const filteredTalks = computed(() => {
   if (dateRange.value?.[0] && dateRange.value?.[1]) {
     list = list.filter(t => t.date >= dateRange.value[0] && t.date <= dateRange.value[1])
   }
-  if (filterClass.value) list = list.filter(t => store.classOf(t.studentName) === filterClass.value)
-  if (filterWay.value) list = list.filter(t => t.way === filterWay.value)
-  if (searchQuery.value) {
-    const q = searchQuery.value
+  if (ui.filterClass) list = list.filter(t => store.classOf(t.studentName) === ui.filterClass)
+  if (ui.filterWay) list = list.filter(t => t.way === ui.filterWay)
+  if (ui.searchQuery) {
+    const q = ui.searchQuery
     list = list.filter(t =>
       (t.studentName || '').includes(q) ||
       (t.topic || '').includes(q) ||
@@ -246,7 +246,7 @@ const {
   source: () => filteredTalks.value,
   groupSort: (a, b) => a.className.localeCompare(b.className),
   studentExtra: (_desc, name) => {
-    const q = searchQuery.value.trim()
+    const q = ui.searchQuery.trim()
     return { hit: !!q && (name.includes(q) || pinyinMatch(q, name)) }
   },
   studentSort: (a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0) || b.count - a.count,

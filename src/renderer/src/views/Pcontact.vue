@@ -4,10 +4,10 @@
       <h2 class="page-title">家长联系</h2>
       <div class="header-actions">
         <!-- 同往届毕业生页：占位文案不是可访问名 -->
-        <el-input v-model="searchName" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 180px">
+        <el-input v-model="ui.searchName" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 180px">
           <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
         </el-input>
-        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
@@ -107,9 +107,10 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import {} from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
+import { useViewState } from '../utils/useViewState'
 import { PCONTACT_WAYS, PCONTACT_RESULTS } from '../utils/constants/status'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
@@ -120,8 +121,8 @@ import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
 
-const filterClass = ref('')
-const searchName = ref('')
+// 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
+const ui = useViewState('pcontact', { filterClass: '', searchName: '' })
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const BASE_DEFAULTS = { studentName: '', date: today(), way: '电话', topic: '', content: '', feedback: '', result: '已联系', notes: '' }
@@ -162,15 +163,15 @@ const {
 } = useGroupDrill(store, {
   collection: 'pcontact',
   filterGroups: (g) => {
-    if (filterClass.value && g.className !== filterClass.value) return false
-    const q = searchName.value.trim()
+    if (ui.filterClass && g.className !== ui.filterClass) return false
+    const q = ui.searchName.trim()
     return !q || g.records.some(r => r.studentName.includes(q))
   },
   // 本页卡片按班级名升序排（记过处分 / 学业预警是按最近日期倒序）
   groupSort: (a, b) => a.className.localeCompare(b.className),
   // 搜索命中的学生排在最前面，其次按记录条数
   studentExtra: (_desc, name) => {
-    const q = searchName.value.trim()
+    const q = ui.searchName.trim()
     return { hit: !!q && name.includes(q) }
   },
   studentSort: (a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0) || b.count - a.count,
