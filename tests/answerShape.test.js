@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   SHAPE_SPECS, renderShape, shapeSupportOf, withShape, shapeNoteLines, reconcileFilters, shapeLenses,
-  bubbleBars, bubbleNote
+  reconcilePerCapitaFilters, bubbleBars, bubbleNote
 } from '../src/renderer/src/utils/ai/answerShape.js'
 import { buildHtmlReport } from '../src/renderer/src/utils/ai/htmlReport.js'
 import { parseShape } from '../src/renderer/src/utils/ai/queryShape.js'
@@ -663,24 +663,28 @@ describe('⑥b 卡片：与正文是**同一批数字的两种摆法**', () => {
 describe('⑥c shapeLenses：换视角的按钮由能力表说了算', () => {
   const labels = (id, cur) => shapeLenses(id, cur, NOW).map(l => l.label)
 
-  it('成绩四种形态齐全 → 四个候选，名字就是用户看得懂的那几个动作', () => {
-    expect(labels('scores')).toEqual(['按人排名', '按科目分组', '看近半年趋势', '和上个月比'])
+  it('成绩五种形态齐全 → 五个候选，名字就是用户看得懂的那几个动作', () => {
+    // 人均排在排名之后：先去点"按人排名"看谁是第一名，再点"人均不及格记录数"
+    // 看整体摊开是多少 —— 顺过来是"先看极端，再看平均"，反过来读着别扭。
+    expect(labels('scores')).toEqual([
+      '按人排名', '人均不及格记录数', '按科目分组', '看近半年趋势', '和上个月比'
+    ])
   })
 
   it('当前已经在看的这个视角不再列一遍（点了等于原样重问）', () => {
     const l = shapeLenses('scores', 'rank', NOW)
-    expect(l.map(x => x.mode)).toEqual(['group', 'trend', 'compare'])
+    expect(l.map(x => x.mode)).toEqual(['percapita', 'group', 'trend', 'compare'])
     expect(labels('scores', 'rank')).not.toContain('按人排名')
   })
 
-  it('心理：分组 + 趋势两个视角（记录带日期，随时间累计），当前是分组时只给趋势', () => {
-    expect(labels('psych')).toEqual(['按班级分组', '看近半年趋势'])
-    expect(shapeLenses('psych', 'group', NOW).map(x => x.mode)).toEqual(['trend'])
+  it('心理：人均 + 分组 + 趋势三个视角（记录带日期，随时间累计），当前是分组时不给分组', () => {
+    expect(labels('psych')).toEqual(['人均记录条数', '按班级分组', '看近半年趋势'])
+    expect(shapeLenses('psych', 'group', NOW).map(x => x.mode)).toEqual(['percapita', 'trend'])
   })
 
   it('没有日期字段的域不给趋势、也不给环比，对比退成男女 —— 按钮点了要有东西看', () => {
     const l = shapeLenses('attendance', null, NOW)
-    expect(l.map(x => x.mode)).toEqual(['rank', 'group', 'compare'])
+    expect(l.map(x => x.mode)).toEqual(['rank', 'percapita', 'group', 'compare'])
     expect(labels('attendance')).not.toContain('看近半年趋势')
     expect(labels('attendance')).not.toContain('和上个月比')
     expect(labels('attendance')).toContain('男生和女生比')
@@ -811,5 +815,171 @@ describe('⑧ reconcileFilters：对比的两侧与筛条件抢同一个维度�
     expect(out.range).toBeNull()
     // 时间让出去只是因为两侧要靠它切；班级这类条件与两侧无关，不该跟着丢
     expect(out.class).toBe('计算机1班')
+  })
+})
+
+/* ───────────────────────── ⑨ 人均：把记录摊到人头上 ───────────────────────── */
+
+describe('⑨ 人均形态：摊到人头上，并把分母是谁写出来', () => {
+  const P = { mode: 'percapita', metric: null }
+  // 4 人各一条成绩，只有丁一不及格 → 合计 1 门 ÷ 4 人 = 0.25 → 印 0.3
+  const scoreCtx = { ...opts, roster: STUDENTS }
+
+  it('成绩：合计 ÷ 人数，并把"按几个人算的"写在下一行', () => {
+    const r = renderShape('scores', SCORES, P, scoreCtx)
+    expect(r.ok).toBe(true)
+    expect(r.draft.lines[0]).toBe('不及格记录数人均：平均每人 0.3 门')
+    // 分母必须看得见 —— 只说"平均每人 0.3 门"，用户没法判断它是不是把
+    // 没记录的人也算进了分母（那会把数压低一大截）
+    expect(r.draft.lines[1]).toBe('（按 4 名有记录的学生算：合计 1 门 ÷ 4 人）')
+  })
+
+  it('人人都有记录时不提"另有 N 人"（没有缺口就不编一句缺口出来）', () => {
+    const r = renderShape('scores', SCORES, P, scoreCtx)
+    expect(text(r)).not.toContain('另有')
+  })
+
+  it('有缺口时把在册总数一起报出来；说法是"没有符合条件的记录"', () => {
+    // 3 条谈话分属 3 人，在册 4 人 → 王芳没有谈话记录
+    const store = makeStore()
+    const r = renderShape('talks', store.talks, P, { ...opts, roster: store.students })
+    expect(r.draft.lines[0]).toBe('谈话次数人均：平均每人 1 次')
+    expect(r.draft.lines[2]).toBe('（在册 4 人中另有 1 人没有符合条件的记录，未计入分母）')
+  })
+
+  it('两端一样时不写"最多…最少…"（那是句废话，还会让人以为榜上只有一个人）', () => {
+    const rows = [{ studentName: '张伟' }, { studentName: '丁一' }]
+    const r = renderShape('talks', rows, P, opts)
+    expect(text(r)).not.toContain('最多的')
+    // 没写人名 → 允许送叙述层润色；写上人名就必须挡住（姓名密集文本过不了清洗规则）
+    expect(r.draft.containsNames).toBe(false)
+    expect(r.draft.narratable).toBe(true)
+  })
+
+  it('两端不一样时写出来，并因此不许送叙述层', () => {
+    const r = renderShape('scores', SCORES, P, scoreCtx)
+    expect(text(r)).toContain('最少的 王芳 0 门')
+    expect(r.draft.containsNames).toBe(true)
+    expect(r.draft.narratable).toBe(false)
+  })
+
+  it('人均是一条数，不配卡片（主体是个标量，画成条形图是另一件事）', () => {
+    expect(renderShape('scores', SCORES, P, scoreCtx).draft.cards).toEqual([])
+  })
+
+  it('一条记录都没有 → 明说算不出，不写"人均 0"（0 是编出来的结论）', () => {
+    const r = renderShape('scores', [], P, scoreCtx)
+    expect(r.ok).toBe(true)
+    expect(r.draft.lines).toEqual(['没有可用的记录，算不出不及格记录数的人均'])
+    expect(r.draft.narratable).toBe(false)
+  })
+
+  it('⚠️ 平均分 / 得分率这类"已经平均过一次"的量摊不了，且说清为什么', () => {
+    // 各人考的科目数不同：把各人的平均分加起来除以人数，得到的数
+    // 既不等于全班加权平均分，也不是任何一个人的分 —— 它谁都不是。
+    const r = renderShape('scores', SCORES, { mode: 'percapita', metric: 'avg' }, scoreCtx)
+    expect(r.ok).toBe(false)
+    expect(r.why).toContain('平均出来的量')
+    expect(r.why).toContain('换')
+  })
+
+  it('没有学生字段的域（任务/宿舍）根本不支持人均', () => {
+    expect(shapeSupportOf('tasks', P).ok).toBe(false)
+    expect(shapeSupportOf('dorm', P).ok).toBe(false)
+  })
+
+  it('暂不支持按班级算人均 —— 与其算一个口径没定的数，不如说没做', () => {
+    const r = shapeSupportOf('scores', { ...P, byGroup: 'class' })
+    expect(r.ok).toBe(false)
+    expect(r.why).toContain('按全体学生')
+  })
+
+  it('从「换个视角」点进去的人均候选，点下去真的答得出人均', () => {
+    const lens = shapeLenses('scores', null, NOW).find(l => l.mode === 'percapita')
+    expect(lens.label).toBe('人均不及格记录数')
+    expect(renderShape('scores', SCORES, lens.shape, scoreCtx).ok).toBe(true)
+  })
+})
+
+describe('⑨b reconcilePerCapitaFilters：点名的量不是筛条件', () => {
+  it('「不及格」在人均问法里是**度量**，不是筛条件 —— 留着它分母只剩一个人', () => {
+    // 留着 status='不及格' 会把记录筛成"只有不及格的那几条"，
+    // 于是分母从 4 人掉到 1 人，算出"平均每人 1 门"——
+    // 数字自洽、口径也写着，看起来完全正常，但它是**答了另一件事**
+    const out = reconcilePerCapitaFilters({ mode: 'percapita' }, { status: { value: '不及格' }, class: '计算机1班' })
+    expect(out.status).toBeNull()
+    // 班级是正儿八经的筛条件（问的就是这个班），不能跟着丢
+    expect(out.class).toBe('计算机1班')
+  })
+
+  it('不是人均、或状态是别的值时，一个条件都不动', () => {
+    const f = { status: { value: '及格' } }
+    expect(reconcilePerCapitaFilters({ mode: 'rank' }, f)).toEqual(f)
+    expect(reconcilePerCapitaFilters(null, f)).toEqual(f)
+    expect(reconcilePerCapitaFilters({ mode: 'percapita' }, f)).toEqual(f)
+  })
+})
+
+describe('⑨c 端到端：人均问法一路走到答案上', () => {
+  it('「每人平均几门不及格」答的是人均，分母是全体有记录的学生', () => {
+    const store = makeStore({ scores: SCORES })
+    const a = answerQuestion('每人平均几门不及格', store, { now: NOW })
+    expect(a.shapeMode).toBe('percapita')
+    expect(a.plain).toContain('人均：平均每人 0.3 门')
+    expect(a.plain).toContain('按 4 名有记录的学生算')
+    // 概览那一句必须被整份顶掉，一个字都不剩（否则两句话说的是两件事）
+    expect(a.plain).not.toContain('平均得分率')
+  })
+
+  it('⚠️ 没有形态词的问法逐字不变 —— 加了人均不能改动任何老问法的答案', () => {
+    const store = makeStore({ scores: SCORES })
+    const a = answerQuestion('成绩怎么样', store, { now: NOW })
+    expect(a.shapeMode).toBeNull()
+    expect(a.plain).toContain('平均得分率')
+  })
+})
+
+/* ────────────── ⑩ 档位门控：形态是一层视角，关掉就整个退回概览 ────────────── */
+
+describe('⑩ ai.advancedQuery 档位门控（引擎入口）', () => {
+  const OFF = { features: { advancedQuery: false } }
+
+  it('不传 features = 全都放开（一条老测试都不会因为这次改动变红）', () => {
+    const store = makeStore({ scores: SCORES })
+    expect(answerQuestion('成绩最好的前3名', store, { now: NOW }).shapeMode).toBe('rank')
+    expect(answerQuestion('成绩最好的前3名', store, { now: NOW, features: { advancedQuery: true } }).shapeMode).toBe('rank')
+  })
+
+  it('关掉之后：退回概览、shapeMode 为 null，并**说清为什么**少了一层视角', () => {
+    // 悄悄换回概览是最坏的一种：屏幕上还是"平均得分率 76.9%"，
+    // 用户以为他问的排行榜就长这样。所以必须留一句话。
+    const store = makeStore({ scores: SCORES })
+    const a = answerQuestion('成绩最好的前3名', store, { now: NOW, ...OFF })
+    expect(a.shapeMode).toBeNull()
+    expect(a.plain).toContain('平均得分率')
+    expect(a.plain).toContain('更高档位')
+    // 说法是"升级"，不是"没权限" —— 与 upgradeGuide 保持同一口径
+    expect(a.plain).not.toMatch(/无权|没有权限|权限不足/)
+  })
+
+  it('没有形态词的问法在关掉前后逐字相同（不能白搭一句提示）', () => {
+    const store = makeStore({ scores: SCORES })
+    const on = answerQuestion('成绩怎么样', store, { now: NOW })
+    const off = answerQuestion('成绩怎么样', store, { now: NOW, ...OFF })
+    expect(off.plain).toBe(on.plain)
+    expect(off.plain).not.toContain('更高档位')
+  })
+
+  it('按姓名取数那条路也挡得住（门控在入口，不在各个 build 里）', () => {
+    const store = makeStore({ scores: SCORES })
+    const a = answerQuestion('张伟的成绩最好的一门', store, { now: NOW, ...OFF })
+    expect(a.shapeMode).toBeNull()
+    expect(a.plain).toContain('更高档位')
+  })
+
+  it('门控只管形态，筛选条件照常生效（班级条件不该被一起关掉）', () => {
+    const store = makeStore({ scores: SCORES })
+    const a = answerQuestion('计算机1班的成绩最好的前3名', store, { now: NOW, ...OFF })
+    expect(a.plain).toContain('计算机1班')
   })
 })

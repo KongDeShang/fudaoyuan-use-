@@ -288,12 +288,13 @@ describe('⑥ 度量提示：问句点名了哪个量', () => {
 })
 
 describe('⑦ 回显：形态要能写成人话', () => {
-  it('四种形态各有说法，且带上用户给的条件', () => {
+  it('每种形态各有说法，且带上用户给的条件', () => {
     expect(describeShape(parseShape('成绩最好的前3名是谁'))).toContain('前 3 名')
     expect(describeShape(parseShape('成绩最差的后2名'))).toContain('后 2 名')
     expect(describeShape(parseShape('各科成绩怎么样'))).toBe('按科目分组')
     expect(describeShape(parseShape('最近的成绩趋势'))).toContain('近 6 个月的')
     expect(describeShape(parseShape('男生和女生的成绩哪个好'))).toContain('男生 与 女生')
+    expect(describeShape(parseShape('每人平均几门不及格'))).toBe('按人摊开算人均')
   })
 
   it('没形态 / 没说清两侧时，不编一句像模像样的说明', () => {
@@ -305,6 +306,8 @@ describe('⑦ 回显：形态要能写成人话', () => {
     expect(hasShape(parseShape('各科成绩怎么样'))).toBe(true)
     expect(hasShape(parseShape('成绩怎么样'))).toBe(false)
     expect(hasShape(null)).toBe(false)
-    expect(Object.keys(SHAPE_LABELS)).toEqual(['rank', 'group', 'trend', 'compare'])
+    // 这批加了 percapita（人均）。这张表同时是"档位提示语"的取词处，
+    // 多一个少一个都会让某个形态在某处变成无名氏（见 answer.js 的 shapeGateNote）
+    expect(Object.keys(SHAPE_LABELS)).toEqual(['rank', 'group', 'trend', 'compare', 'percapita'])
   })
 })

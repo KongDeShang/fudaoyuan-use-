@@ -1028,6 +1028,38 @@ export function quickAsk(text, opts = {}) {
   return sendMessage(text, opts)
 }
 
+/* ───────────────── 外部入口：选中文本浮层（批次二 · 2C）─────────────────
+ * 这一批之前，会话只能从**面板自己内部**发起：抽屉的开合是 AiDock 的一个局部
+ * `open` ref，输入框是这一层的 `inputText`。选中一段字再点"问 AI"，那一下点在
+ * 页面上的浮层里 —— 它既不在抽屉里，也不是输入框，所以它需要一个对外的口子。
+ *
+ * 为什么用**计数器**而不是布尔量：布尔量只能表达"现在要不要开着"，连点两次
+ * （先点了浮层、又按了快捷键）会被后一次覆盖；计数器每请求一次加一，
+ * 监听方只看"变了"，两次请求都算数。这与 store.openGlobalProfile 那条通路
+ * 同一个形状 —— 全局抽屉只认一个信号源，不各开各的 ref。
+ */
+export const openRequest = ref(0)
+
+/**
+ * 选中文本那排按钮点下去的唯一入口。
+ *
+ * @param {string} text 要问的话（或要填进输入框的那段字）
+ * @param {{ send?: boolean }} [opts] `send: false` = 只填不发（见 selectionAsk.js
+ *   里"数字与文本为什么只填不发"那段）；默认照发
+ */
+export function askSelected(text, opts = {}) {
+  const q = String(text == null ? '' : text).trim()
+  if (!q) return
+  // 先请抽屉打开，再发问：发问是同步写状态，抽屉那边是异步的过渡 ——
+  // 反过来写的话，抽屉滑出来的 300ms 里用户看到的是一个空面板
+  openRequest.value += 1
+  if (opts.send === false) {
+    inputText.value = q
+    return
+  }
+  return quickAsk(q, opts)
+}
+
 /**
  * 换个视角看**同一句问题**（3c-3）。
  *

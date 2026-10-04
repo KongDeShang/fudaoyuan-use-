@@ -367,6 +367,7 @@
         size="small"
         plain
         :disabled="busy"
+        :title="q.reason || ''"
         @click="ask(q.text)"
       >{{ q.label }}</el-button>
     </div>
@@ -417,7 +418,7 @@ import {
   materializeReportCards
 } from '../../utils/ai/chatSession'
 import { ElMessage } from 'element-plus'
-import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
+import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
@@ -439,6 +440,13 @@ const messagesRef = ref(null)
  * 否则用户升不升级都少了一个入口，那是把旧功能拿来当人质。见 panelRefs。
  */
 const preciseJump = useFeature('ai.precisionJump')
+
+/* ── 批次二：智能推荐问法 ────────────────────────────────────────
+ * 开关是 `ai.smartRecommend`（标准版+），降级策略是 **hide** ——
+ * 关掉之后这一排按钮**原样还在**（它本来就是老功能），只是不再按数据和时间
+ * 挑拣：该有的问法一条不少，只是可能点下去是"暂无记录"。这就是升级前那个样子。
+ */
+const smartRecommend = useFeature('ai.smartRecommend')
 
 /** 姓名 → 学生。走 store.studentNames（长的在前）与 store.studentByName（一处真相） */
 const nameIndex = computed(() => buildNameIndex(store.studentNames, n => store.studentByName(n)))
@@ -565,8 +573,24 @@ function caliberNotes (msg) {
   return CALIBER_DICT.filter(d => d.keys.some(k => a.includes(k)))
 }
 
-/** 当前页面该给的问法。路由一变就换 —— 这就是"上下文感知"的全部实现。 */
-const asks = computed(() => quickAsksFor(route.path))
+/**
+ * 当前页面该给的问法。路由一变就换 —— 这就是"上下文感知"的全部实现。
+ *
+ * store 一并传进去（批次二 · 2A）：**没有数据的问法不摆出来**。问法本身答得出来，
+ * 但答案只能是"暂无记录"时，用户看到的是"按了两下都是空的"，第三下他就不按了 ——
+ * 那比没有这排按钮更伤。`has()` 读的是 store 上的集合，因此数据一变、
+ * 路由一变，这个 computed 都会重算。
+ *
+ * now 传的是**每次重算时的当下**：有它才会加时间信号（周一/月初/期中…）。
+ * 不传就永远不出现时间信号，所以这一条必须传 —— 但不能把它做成定时器，
+ * 一个面板挂一整天也不值得为了一句按钮文案每秒重算一次。
+ */
+const asks = computed(() => quickAsksFor(
+  route.path,
+  QUICK_ASK_LIMIT,
+  // 关掉开关 = 不传 ctx = 老行为（不筛数据、不加时间信号），一行的差别
+  smartRecommend.ok.value ? { store, now: new Date() } : {}
+))
 
 /**
  * 兜底气泡的建议按钮。

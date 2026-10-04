@@ -211,8 +211,8 @@ describe('SHAPE_CAPABILITIES / SHAPE_CONVENTIONS：形态也是口径的一部�
     }
   })
 
-  it('登记的形态名必须是四种之一（写错会在能力判定里静默失效）', () => {
-    const known = ['rank', 'group', 'trend', 'compare']
+  it('登记的形态名必须是已知那几个之一（写错会在能力判定里静默失效）', () => {
+    const known = ['rank', 'group', 'trend', 'compare', 'percapita']
     for (const [key, spec] of Object.entries(SHAPE_CAPABILITIES)) {
       expect(spec.shapes.length, `${key} 没登记任何形态`).toBeGreaterThan(0)
       for (const s of spec.shapes) expect(known, `${key} 的形态 ${s}`).toContain(s)
@@ -223,6 +223,29 @@ describe('SHAPE_CAPABILITIES / SHAPE_CONVENTIONS：形态也是口径的一部�
       }
       if (spec.shapes.includes('trend')) {
         expect(spec.dateField, `${key} 支持趋势却没有日期字段`).toBeTruthy()
+      }
+      // 人均：没有学生字段就摊不到人头上；没有一个可累加的度量就只能摊出一个假数
+      if (spec.shapes.includes('percapita')) {
+        expect(spec.nameField, `${key} 声明支持人均却没有学生字段`).toBeTruthy()
+        expect(
+          Object.values(spec.metrics).some(m => m.additive),
+          `${key} 声明支持人均，但它的度量全都不可累加`
+        ).toBe(true)
+      }
+    }
+  })
+
+  it('不可累加的度量不许标 additive —— 标错就会算出一个谁都不是的"人均分"', () => {
+    // 平均分 / 得分率 / 出勤率 / 落实率都是"一行里已经做过一次平均"的量；
+    // 把各人的平均分加起来除以人数，得到的数既不是加权平均分也不是任何一个人的分。
+    // 这条守卫的价值在于：真有人给 avg 标上 additive 时，上面的能力判定会**照它算**
+    // 并给出一个看着完全合理的数，而屏幕上没有任何一处能让人察觉。
+    const ADDITIVE_OK = ['failCount', 'absent']
+    for (const [key, spec] of Object.entries(SHAPE_CAPABILITIES)) {
+      for (const [mk, m] of Object.entries(spec.metrics)) {
+        if (!m.additive) continue
+        expect(m.isCount || ADDITIVE_OK.includes(mk),
+          `${key}.${mk} 被标成可累加，但它不是条数类的量`).toBeTruthy()
       }
     }
   })

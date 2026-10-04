@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  filterBy, groupBy, topN, compare, joinStudent, trend,
+  filterBy, groupBy, topN, compare, joinStudent, trend, queryByStudent,
   sumBy, avgBy, rate
 } from '../src/renderer/src/utils/ai/query.js'
 
@@ -205,5 +205,101 @@ describe('trend', () => {
   it('由旧到新排列', () => {
     const t = trend([], 'date', { buckets: 4, unit: 'month', now })
     expect(t.map(x => x.bucket)).toEqual(['2025-12', '2026-01', '2026-02', '2026-03'])
+  })
+})
+
+describe('queryByStudent：把记录摊到人头上', () => {
+  // 两个消费者共用它：排行榜（谁挂科最多）和人均问法（每人平均几门不及格）。
+  // 所以这里钉的是**两者必须一致的那几件事** —— 没署名的记录算谁的、
+  // 一条记录都没有的人算不算分母、同值时的顺序。
+  const rows = [
+    { studentName: '张伟', n: 1 },
+    { studentName: '张伟', n: 1 },
+    { studentName: '李四', n: 1 },
+    { studentName: '', n: 1 },
+    { n: 1 },
+    { studentName: null, n: 1 }
+  ]
+
+  it('默认按条数聚合；没署名的记录不摊到任何人头上', () => {
+    const q = queryByStudent(rows)
+    expect(q.rows.map(r => r.name)).toEqual(['张伟', '李四'])
+    expect(q.rows.map(r => r.value)).toEqual([2, 1])
+    // 三条没署名的记录既不进榜也不进分母 —— 凭空多出一个"人"是看不见的错
+    expect(q.count).toBe(2)
+    expect(q.total).toBe(3)
+  })
+
+  it('全是空白的"姓名"（导表常见）不是一个人，而是没署名', () => {
+    // 不 trim 的话这里会多出一个 name='   ' 的组：占掉分母的一格、
+    // 在榜上多出一行看不见名字的人 —— 两个数都错，屏幕上都没有痕迹
+    const q = queryByStudent([{ studentName: '   ' }, { studentName: '张伟' }])
+    expect(q.rows.map(r => r.name)).toEqual(['张伟'])
+    expect(q.count).toBe(1)
+  })
+
+  it('同一个人的名字前后带空格必须并成一个人', () => {
+    // 按原名当键会分成两行，两行的数各自只有一半
+    const q = queryByStudent([{ studentName: '张伟', n: 1 }, { studentName: '张伟 ', n: 1 }])
+    expect(q.rows).toHaveLength(1)
+    expect(q.rows[0].name).toBe('张伟')
+    expect(q.rows[0].value).toBe(2)
+  })
+
+  it('count 是 limit 之前的数 —— 人均的分母不能因为"只列前 5 个"就变小', () => {
+    const many = ['a', 'b', 'c', 'd'].flatMap(n => [{ studentName: n }, { studentName: n }])
+    const q = queryByStudent(many, { limit: 2 })
+    expect(q.rows).toHaveLength(2)
+    expect(q.count).toBe(4)
+    expect(q.avg).toBe(2)      // 8 条 ÷ 4 人，不是 4 ÷ 2
+  })
+
+  it('avg 的分母是有记录的人；一个人都没有时是 null，不是 0', () => {
+    expect(queryByStudent(rows).avg).toBe(1.5)   // 3 条 ÷ 2 人
+    // 0 条记录算人均是"没有数据"。返回 0 会被念成"平均每人 0 次"——
+    // 那是编出来的结论，而它看起来完全正常
+    expect(queryByStudent([]).avg).toBeNull()
+    expect(queryByStudent([]).count).toBe(0)
+  })
+
+  it('度量函数返回 null / 非有限数的人被排除（既不上榜也不拉低人均）', () => {
+    const q = queryByStudent(rows, { metric: (items, name) => (name === '李四' ? null : items.length) })
+    expect(q.rows.map(r => r.name)).toEqual(['张伟'])
+    expect(q.count).toBe(1)
+    expect(q.avg).toBe(2)
+  })
+
+  it('asc 从少到多；同值时保持先到先得（不依赖中文排序）', () => {
+    const tie = [{ studentName: '乙' }, { studentName: '甲' }]
+    expect(queryByStudent(tie, { dir: 'asc' }).rows.map(r => r.name)).toEqual(['乙', '甲'])
+    expect(queryByStudent(tie).rows.map(r => r.name)).toEqual(['乙', '甲'])
+  })
+
+  it('不传 roster 就不报 missing —— 报一个自己都算不准的数比不报更坏', () => {
+    expect(queryByStudent(rows).missing).toBeNull()
+    expect(queryByStudent(rows).rosterSize).toBeNull()
+  })
+
+  it('传了 roster：回报"在册几人、其中几人一条记录都没有"', () => {
+    const roster = [{ name: '张伟' }, { name: '李四' }, { name: '王芳' }, { name: '  ' }]
+    const q = queryByStudent(rows, { roster })
+    expect(q.rosterSize).toBe(3)   // 空白名的"学生"不算在册
+    expect(q.missing).toBe(1)      // 王芳没有记录
+  })
+
+  it('名册里带空格的名字不会被误判成"没有记录"', () => {
+    const q = queryByStudent(rows, { roster: [{ name: '张伟 ' }, { name: '李四' }] })
+    expect(q.missing).toBe(0)
+  })
+
+  it('classOf 给榜上的名字带上班级；查不到就是 null', () => {
+    const q = queryByStudent(rows, { classOf: (n) => (n === '张伟' ? '计算机1班' : null) })
+    expect(q.rows[0].class).toBe('计算机1班')
+    expect(q.rows[1].class).toBeNull()
+  })
+
+  it('key 可以换：按别的字段摊（同一份实现的第二个消费者）', () => {
+    const q = queryByStudent([{ teacher: '王老师' }, { teacher: '王老师' }, { teacher: '李老师' }], { key: 'teacher' })
+    expect(q.rows.map(r => r.name)).toEqual(['王老师', '李老师'])
   })
 })

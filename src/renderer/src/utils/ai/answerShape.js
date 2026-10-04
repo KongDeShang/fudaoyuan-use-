@@ -12,6 +12,7 @@
  * 再对每堆套同一个度量。
  *
  *   排名  = 按人（或按组）切堆，按度量排序，取前 N
+ *   人均  = 按人切堆，把各人的量**加起来除以人数**（"每人平均几门不及格"）
  *   分组  = 按某个字段切堆，逐堆报条数与度量
  *   趋势  = 按时间切堆（桶由 query.trend 生成，**空桶保留**）
  *   对比  = 切成两堆（两个班 / 男女），报两边度量与差值
@@ -31,7 +32,7 @@
  *    这里**不定义任何新口径**，只是把它们换个视角摆出来。
  */
 
-import { groupBy, topN, trend, compare } from './query'
+import { groupBy, topN, trend, compare, queryByStudent } from './query'
 import { avgOfStudents, aggregateRates, isPassing } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { TASK_STATUS_LABELS } from '../taskStats'
@@ -59,6 +60,12 @@ const round1 = (v) => Math.round(v * 10) / 10
  * 「没有不及格记录数」这种把量名当物名的句子。
  *
  * `isCount` 标记"这个度量就是条数本身"，分组渲染时不必再说两遍（"3 条，记录条数 3"）。
+ *
+ * `additive` 标记"这个量**可以按人累加**"（条数、不及格门数、缺勤次数）。
+ * 只有加法性的量才能摊到人头上算人均 —— 把每个人的平均分再加起来除以人数，
+ * 得到的是一个**看着像人均分、其实谁都不是的**数（各人考的科目数不一样时，
+ * 它既不等于全班的加权平均分，也不等于任何一个人的分）。所以人均形态只认
+ * 带 `additive` 的度量，别的度量在能力判定那一层就被挡掉，不会算出个假数。
  */
 const METRIC_LIBRARY = {
   // 加权平均分：口径收在 scoreStats.avgOfStudents 一处 —— 成绩页 academicAvg、
@@ -87,6 +94,7 @@ const METRIC_LIBRARY = {
     noneLabel: '不及格记录',
     unit: '门',
     noneAtZero: true,
+    additive: true,
     of: (rows) => rows.filter(r => isPassing(r) === false).length
   },
   // 本月出勤率：记录来自 buildContext 的 ctx（见 buildAttendance），
@@ -107,6 +115,10 @@ const METRIC_LIBRARY = {
     noneLabel: '连续缺勤记录',
     unit: '次',
     noneAtZero: true,
+    // 可以摊：考勤的行是 buildContext 的 ctx，**每个学生恰好一条**，
+    // 所以"各人次数之和 ÷ 人数"就是人均次数。（这是它和 avg/rate 那类度量的
+    // 差别 —— 那两类一行里已经是一次平均，再平均一次就是另一回事了。）
+    additive: true,
     of: (rows) => {
       const vals = rows.map(c => c.consecutiveAbsent).filter(v => Number.isFinite(v))
       return vals.length ? round1(vals.reduce((a, b) => a + b, 0) / vals.length) : null
@@ -120,8 +132,8 @@ const METRIC_LIBRARY = {
   }
 }
 
-/** 条数类度量（各域只是标签/单位不同） */
-const countMetric = (label, unit) => ({ label, unit, isCount: true, of: (rows) => rows.length })
+/** 条数类度量（各域只是标签/单位不同）。条数天生可以摊到人头上。 */
+const countMetric = (label, unit) => ({ label, unit, isCount: true, additive: true, of: (rows) => rows.length })
 
 /* ────────────────────────────── 卡片 ────────────────────────────── */
 
@@ -261,7 +273,7 @@ export const SHAPE_SPECS = {
   },
   // ── 成绩：四种形态齐全，度量也最全（平均分 / 得分率 / 不及格数）──
   scores: {
-    shapes: ['rank', 'group', 'trend', 'compare'],
+    shapes: ['rank', 'percapita', 'group', 'trend', 'compare'],
     nameField: 'studentName', studentRank: true, dateField: 'date', rowUnit: '条',
     groupKeys: ['subject', 'class', 'gender'], defaultGroupKey: 'subject',
     metrics: {
@@ -273,7 +285,7 @@ export const SHAPE_SPECS = {
     defaultMetric: 'avg'
   },
   talks: {
-    shapes: ['rank', 'group', 'trend', 'compare'],
+    shapes: ['rank', 'percapita', 'group', 'trend', 'compare'],
     nameField: 'studentName', studentRank: true, dateField: 'date', rowUnit: '条',
     groupKeys: ['class', 'gender'], defaultGroupKey: 'class',
     metrics: { count: countMetric('谈话次数', '次') },
@@ -283,7 +295,7 @@ export const SHAPE_SPECS = {
   // 所以 nameField 是 'name'，也没有"记录条数"这个度量（那会变成"人次数"，
   // 而 buildContext 算的是本月出勤率，两回事）。没有日期字段 → 不做趋势。
   attendance: {
-    shapes: ['rank', 'group', 'compare'],
+    shapes: ['rank', 'percapita', 'group', 'compare'],
     nameField: 'name', studentRank: true, rowUnit: '人',
     groupKeys: ['class', 'gender'], defaultGroupKey: 'class',
     metrics: { rate: METRIC_LIBRARY.attRate, absent: METRIC_LIBRARY.absent },
@@ -311,21 +323,21 @@ export const SHAPE_SPECS = {
   // （示例数据写 level:'危机'、表单写 riskLevel:'高危'），分组会分成两个半拉子
   // 的组。schema 分裂是已登记的未修项，在它收敛之前不在这里制造第二处混乱。
   psych: {
-    shapes: ['group', 'trend'],
+    shapes: ['percapita', 'group', 'trend'],
     nameField: 'studentName', rowUnit: '条', dateField: 'date',
     groupKeys: ['class'], defaultGroupKey: 'class',
     metrics: { count: countMetric('记录条数', '条') },
     defaultMetric: 'count'
   },
   focus: {
-    shapes: ['group', 'trend'],
+    shapes: ['percapita', 'group', 'trend'],
     nameField: 'studentName', rowUnit: '条', dateField: 'date',
     groupKeys: ['level', 'class'], defaultGroupKey: 'level',
     metrics: { count: countMetric('记录条数', '条') },
     defaultMetric: 'count'
   },
   warnhelp: {
-    shapes: ['group', 'trend'],
+    shapes: ['percapita', 'group', 'trend'],
     nameField: 'studentName', rowUnit: '条', dateField: 'date',
     groupKeys: ['status', 'class'], defaultGroupKey: 'status',
     metrics: { count: countMetric('记录条数', '条') },
@@ -351,7 +363,7 @@ const COUNT_DOMAINS = {
 }
 for (const [key, def] of Object.entries(COUNT_DOMAINS)) {
   SHAPE_SPECS[key] = {
-    shapes: ['rank', 'group', 'trend', 'compare'],
+    shapes: ['rank', 'percapita', 'group', 'trend', 'compare'],
     nameField: 'studentName', studentRank: true, dateField: def.dateField, rowUnit: '条',
     groupKeys: def.groupKeys, defaultGroupKey: 'class',
     metrics: { count: countMetric('记录条数', '条') },
@@ -399,6 +411,28 @@ export function shapeSupportOf(domainKey, shape) {
     } else if (spec.studentRank !== true) {
       // 例：就业登记，每人只有"落实/未落实"，按人排名毫无意义
       return { ok: false, why: '这类数据按人排不了名，得按班级分组才排得出' }
+    }
+  }
+  if (shape.mode === 'percapita') {
+    // 按组的人均（「各班人均挂科」）分母是每个班各自的人数，现在这套只按全体学生摊；
+    // 先说"不做"而不是拿全班人数去除，后者算出来的数是**看起来完全正常的假数**
+    if (shape.byGroup) {
+      const g = (GROUP_KEYS[shape.byGroup] || {}).label || shape.byGroup
+      return { ok: false, why: `人均目前只能按全体学生算，按「${g}」的人均还没做` }
+    }
+    if (!spec.nameField) return { ok: false, why: '这类数据没有学生字段，摊不到人头上' }
+    const m = perCapitaMetricOf(spec, shape)
+    if (!m) {
+      const named = shape.metric && spec.metrics[shape.metric]
+      return {
+        ok: false,
+        // 点名了一个"平均出来的"度量（平均分/得分率/出勤率）时说清为什么摊不了：
+        // 各人考的科目数不一样，把各人的平均分加起来除以人数，得到的数
+        // 既不是全班加权平均分也不是任何一个人的分 —— 它谁都不是。
+        why: named
+          ? `${named.label}是平均出来的量，摊到人头上没有意义（各人的记录数不同，加起来除以人数不代表任何人），换「每人几门不及格」这类问法可以`
+          : '这类数据没有可以摊到人头上的量'
+      }
     }
   }
   if (shape.mode === 'group' && !(spec.groupKeys || []).length) {
@@ -468,6 +502,11 @@ function lensOf(spec, mode, now) {
     const scope = byGroup ? `按${(GROUP_KEYS[byGroup] || {}).label || byGroup}` : '按人'
     return { mode, label: `${scope}排名`, shape: { mode, n: 5, dir: 'desc', byGroup, metric: null } }
   }
+  if (mode === 'percapita') {
+    const m = perCapitaMetricOf(spec, { metric: null })
+    if (!m) return null
+    return { mode, label: `人均${m.label}`, shape: { mode, metric: null } }
+  }
   if (mode === 'group') {
     const key = spec.defaultGroupKey
     if (!key) return null
@@ -521,6 +560,24 @@ function pickMetric(spec, shape) {
   const key = shape && shape.metric
   if (key && spec.metrics[key]) return { key, ...spec.metrics[key] }
   return { key: spec.defaultMetric, ...spec.metrics[spec.defaultMetric] }
+}
+
+/**
+ * 人均形态要用哪个度量。
+ *
+ * 与 `pickMetric` 的**唯一区别**：点名的那个度量存在但不可累加时**返回 null**
+ * （让能力判定如实拒绝），而不是退回默认度量。退回默认度量正是这一批要修的病：
+ * 用户问「人均平均分」，收到的却是一份"每人几门不及格"的榜 ——
+ * 屏幕上是一个完整、确定、却答非所问的答案。
+ */
+function perCapitaMetricOf(spec, shape) {
+  const key = shape && shape.metric
+  const metrics = spec.metrics || {}
+  if (key && metrics[key]) return metrics[key].additive ? { key, ...metrics[key] } : null
+  const def = metrics[spec.defaultMetric]
+  if (def && def.additive) return { key: spec.defaultMetric, ...def }
+  for (const [k, m] of Object.entries(metrics)) if (m.additive) return { key: k, ...m }
+  return null
 }
 
 /** 切堆：用 query.groupBy（键为空归「（未填）」，与别处一致），再转成 {label, rows} */
@@ -619,6 +676,69 @@ function renderRank(spec, rows, shape, ctx) {
       narratable: scope !== '学生'
     }
   }
+}
+
+/**
+ * 人均 ── 把这批记录摊到人头上，报"平均每人多少"。
+ *
+ * 这一形态存在的理由：它的问法里**没有一个排名词**，所以在它之前，
+ * 「每人平均几门不及格」一路落到概览，回一句"平均得分率 52.0%" ——
+ * 数字全对、语气确定，答的却是另一件事（那是每门课的平均，不是每人几门）。
+ * 屏幕上没有任何一处能让人察觉，这比答不上来更坏。
+ *
+ * ── 三条必须写出来的话 ────────────────────────────────────────────
+ * ① **分母是谁**：有记录的学生数，不是在册人数。传了名册就把差多少也说出来 ——
+ *    "平均每人 0.2 门"在"40 人里只有 5 人有成绩记录"时和"40 人都有记录"时
+ *    是完全不同的两句话，而屏幕上长得一模一样。
+ * ② **合计除以人数**：让人能自己核一遍这个平均数是怎么来的。
+ * ③ **两端各是多少**：平均是 0.2 不代表人人都少，可能是"两个 4 门 + 一大堆 0 门"。
+ *    不给这一句，用户会把这个平均数当成每个人的实际情况。
+ *
+ * 刻意**不画卡片**：这里的主语是一个标量（人均），不是一批可以排排坐的行；
+ * 要给分布就直接问「谁挂科最多」，那才是排名形态该答的问题。
+ */
+function renderPerCapita(spec, rows, shape, ctx) {
+  const metric = perCapitaMetricOf(spec, shape)
+  if (!metric) return { ok: false, why: '这类数据没有可以摊到人头上的量' }
+  const q = queryByStudent(rows, {
+    key: spec.nameField,
+    metric: (items) => metric.of(items),
+    dir: 'desc',
+    roster: ctx.roster || null,
+    classOf: (name) => (ctx.lookup(name) || {}).class || null
+  })
+  if (!q.count) {
+    return {
+      ok: true,
+      draft: {
+        lines: [`没有可用的记录，算不出${metric.label}的人均`],
+        cards: [],
+        containsNames: false,
+        narratable: false
+      }
+    }
+  }
+  const lines = [`${metric.label}人均：平均每人 ${fmt(q.avg, metric.unit)}`]
+  lines.push(`（按 ${q.count} 名有记录的学生算：合计 ${fmt(q.total, metric.unit)} ÷ ${q.count} 人）`)
+  if (q.missing) {
+    // 只在**确实有缺口**时说，且把在册总数也报出来 ——
+    // 只说"另有 35 人未计入"而不知道一共多少人，用户没法判断这个分母偏成什么样
+    // "没有符合条件的记录"而不是"没有任何记录"：上面刚刚可能筛过状态（问"不及格"
+    // 时），这些人有记录，只是没有**符合条件**的。两种说法差着一整批人。
+    lines.push(`（在册 ${q.rosterSize} 人中另有 ${q.missing} 人没有符合条件的记录，未计入分母）`)
+  }
+  const first = q.rows[0]
+  const last = q.rows[q.rows.length - 1]
+  // 只有两端确实不一样时才说 —— "最多的张伟 0 门，最少的张伟 0 门"是句废话，
+  // 而且它会让人以为榜上只有一个人
+  const spread = q.count > 1 && first.value !== last.value
+  if (spread) {
+    lines.push(`（最多的 ${first.name} ${fmt(first.value, metric.unit)}，最少的 ${last.name} ${fmt(last.value, metric.unit)}）`)
+  }
+  // 题面里出现了姓名 → 不许送叙述层（与 renderRank 同一条：姓名密集文本过不了清洗规则）。
+  // 判据跟着**上面那一句到底写没写**走，不是"人多不多"—— 写成后者的话，
+  // 一个没人名的答案会被挡在叙述层外面（平白少了一道润色）。
+  return { ok: true, draft: { lines, cards: [], containsNames: spread, narratable: !spread } }
 }
 
 /** 分组 ── 按字段切堆，逐堆报条数与度量 */
@@ -815,8 +935,15 @@ export function renderShape(domainKey, rows, shape, opts = {}) {
   const support = shapeSupportOf(domainKey, shape)
   if (!support.ok) return support
   const spec = SHAPE_SPECS[domainKey]
-  const ctx = { lookup: opts.lookup || (() => null), now: opts.now || new Date() }
+  const ctx = {
+    lookup: opts.lookup || (() => null),
+    now: opts.now || new Date(),
+    // 人均形态的分母对照（见 answer.js 的 rosterFor）。没传就是"不知道在册多少人"，
+    // 那时只会少说一句缺口，不会把分母算错
+    roster: opts.roster || null
+  }
   if (shape.mode === 'rank') return renderRank(spec, rows, shape, ctx)
+  if (shape.mode === 'percapita') return renderPerCapita(spec, rows, shape, ctx)
   if (shape.mode === 'group') return renderGroup(spec, rows, shape, ctx)
   if (shape.mode === 'trend') return renderTrend(spec, rows, shape, ctx)
   if (shape.mode === 'compare') return renderCompare(spec, rows, shape, ctx)
@@ -898,4 +1025,24 @@ export function reconcileFilters(shape, filters) {
   // 而库里明明有。差值是 -100%，看起来像个真结论。
   if (sides.every(s => s.kind === 'range')) out.range = null
   return out
+}
+
+/**
+ * 人均形态下，与**度量同名**的状态条件也要让出去。
+ *
+ * 这一条比对比那一条隐蔽得多，而且后果是"给出一个看着完全合理的错数"：
+ * 「每人平均几门不及格」里的"不及格"说的是**数的是哪一门量**（数的是不及格的门数），
+ * 不是一个筛记录的条件。把它当成筛条件，行集先被砍成不及格的那几条，
+ * 于是分母从"全班"缩成"挂了科的那几个人"—— 算出来的是"挂科的人平均挂几门"
+ * （每个挂科的人至少 1 门，所以这个数**永远 ≥ 1**），而它和"全班每人平均几门"
+ * 是两个完全不同的问题，屏幕上却只差一个数字。
+ *
+ * 只在状态值就是"不及格"时让 —— 它一定同时是 METRIC_HINTS 里的 failCount，
+ * 也就是被数的那个量本身。别的状态词（补考/重修/已认定…）筛的是记录，
+ * 让出去反而会把用户点的名丢掉。
+ */
+export function reconcilePerCapitaFilters(shape, filters) {
+  if (!shape || shape.mode !== 'percapita' || !filters || !filters.status) return filters
+  if (filters.status.value !== '不及格') return filters
+  return { ...filters, status: null }
 }

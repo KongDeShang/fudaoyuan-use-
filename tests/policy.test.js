@@ -60,6 +60,35 @@ describe('policy.detectPolicyQuestion', () => {
   it('无关问句返回 null', () => {
     expect(detectPolicyQuestion('今天天气怎么样')).toBeNull()
   })
+
+  /* ── 点了范围就不再是制度问句（「计算机2班的困难生」）── */
+
+  it('⚠️ 点名了班 → 问的是"这个班谁符合"，不是制度条文', () => {
+    // 旧逻辑里「困难生」没有统计词（哪些/多少/几个…），于是被判成制度问句，
+    // 把全校通用的《家庭经济困难学生认定》念一遍。用户点了一个班、收到一份政策文件 ——
+    // 数字栏位一个不少、语气也很笃定，屏幕上没有任何一处看得出答的是另一个问题。
+    const cls = [{ kind: 'class', value: '计算机2班', raw: '计算机2班', label: '计算机2班' }]
+    expect(detectPolicyQuestion('计算机2班的困难生', { classTokens: cls })).toBeNull()
+    expect(detectPolicyQuestion('计算机2班的贫困生有哪些', { classTokens: cls })).toBeNull()
+  })
+
+  it('但带"制度/流程/条件"这类词的仍是制度问句 —— 一个班名挡不住它', () => {
+    const cls = [{ kind: 'class', value: '计算机2班', raw: '计算机2班', label: '计算机2班' }]
+    expect(detectPolicyQuestion('计算机2班的学业预警制度是什么', { classTokens: cls }))
+      .toMatchObject({ topic: { id: 'policy-study-warn' } })
+    expect(detectPolicyQuestion('计算机2班的贫困认定流程是什么', { classTokens: cls }))
+      .toMatchObject({ topic: { id: 'policy-poverty' } })
+  })
+
+  it('没传班级表时的兜底：泛指"班里/我班"同样是范围', () => {
+    // 这两句都**没有**统计词，全靠范围兜底才拦得住
+    expect(detectPolicyQuestion('班里的贫困生')).toBeNull()
+    expect(detectPolicyQuestion('我班的困难生')).toBeNull()
+  })
+
+  it('不点范围的「困难生」仍按制度答（不猜，宁可给条文也不编一份名单）', () => {
+    expect(detectPolicyQuestion('困难生')).toMatchObject({ topic: { id: 'policy-poverty' } })
+  })
 })
 
 /* ────────────────────────── ② 判定函数 ────────────────────────── */
@@ -201,5 +230,15 @@ describe('policy 接入 answerQuestion', () => {
     const ans = answerQuestion('学业预警制度是什么', store)
     expect(ans.text).toContain('红色预警')
     expect(ans.text).toContain('张伟')
+  })
+
+  it('⚠️「计算机2班的困难生」走到数据意图上，班级筛选真的执行出来', () => {
+    // 端到端这一条最要紧：单测里把路由判对了，不代表答案里真的带着班级条件。
+    // 旧行为是一份《家庭经济困难学生认定》的全文 —— 里面**一个字都没有计算机2班**。
+    const store = makeStore()
+    const ans = answerQuestion('计算机2班的困难生', store)
+    expect(ans.id).toBe('finance')
+    expect(ans.plain).toContain('计算机2班')          // 筛选条件回显出来了
+    expect(ans.plain).not.toContain('建档立卡')        // 不是那份政策文件
   })
 })

@@ -92,7 +92,7 @@ import { useRoute } from 'vue-router'
 import AiChatPanel from './AiChatPanel.vue'
 import AiSessionMenu from './AiSessionMenu.vue'
 import {
-  messages, llmTag, exportConversation, clearConversation, initSession
+  messages, llmTag, exportConversation, clearConversation, initSession, openRequest
 } from '../../utils/ai/chatSession'
 
 const HINT = 'Ctrl+J'
@@ -105,6 +105,20 @@ const onAiPage = computed(() => route.path === '/ai')
 // 换路由不会关它 —— 用户会在整页助手旁边再多一个左半边一样的抽屉，
 // 同一场会话并排显示两遍。藏按钮只解决了"从 /ai 页点开"，解决不了"开着抽屉走到 /ai"。
 watch(onAiPage, (v) => { if (v) open.value = false })
+
+/**
+ * 外部要把抽屉叫起来（目前只有一处：选中文本浮层点了按钮）。
+ *
+ * 走 `chatSession.openRequest` 这个计数器，而不是让调用方去够 `open` 这个 ref ——
+ * `open` 是本组件的**局部**状态，外面拿不到；而这个抽屉在 `/ai` 页是**不挂**的
+ * （那一页已经是整页助手），所以调用方也不能假定它一定在。计数器只要求
+ * chatSession 那个模块活着，两处组件谁在谁不在都不影响。
+ *
+ * `onAiPage` 时不响应：那一页本来就摆着完整的面板，再滑出一个左半边一样的抽屉，
+ * 同一条问答会并排出现两遍。此时 `askSelected` 已经填好输入框并发出去，
+ * 用户在整页面板上直接就能看到 —— 不需要也不该再弹一层。
+ */
+watch(openRequest, () => { if (!onAiPage.value) open.value = true })
 
 /**
  * 打开后把光标放进输入框。

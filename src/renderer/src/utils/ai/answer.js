@@ -47,8 +47,10 @@ import {
   extractQueryFilters, studentLookup, classTokens,
   extractStudentFilters, extractStatusFilter
 } from './queryFilters'
-import { parseShape } from './queryShape'
-import { shapeNoteLines, reconcileFilters } from './answerShape'
+import { parseShape, SHAPE_LABELS } from './queryShape'
+import { shapeNoteLines, reconcileFilters, reconcilePerCapitaFilters } from './answerShape'
+// 档位表（批次 0）。这里只读它的一句话，不自己编——开关一改，两处一起改
+import { featureOf } from '../../features/featureFlags'
 import { buildPolicyAnswer } from './policy'
 import {
   extractStudentName, fuzzyStudentMatch,
@@ -93,6 +95,38 @@ export { isPsychCrisis, isPsychWatch } from '../psych'
  * 这才是"想问本系统的事、只是没说清是哪件"的形状。
  */
 const VAGUE_PATTERNS = /(怎么办|咋办|怎么弄|怎么处理|情况如何|帮我看看|帮我查查|看看有什么|有什么要注意|有没有需要)/
+
+/**
+ * 形态被档位挡下时补在末尾的那一句。
+ *
+ * **必须说**：不说的话，用户收到的就是一份普通概览，和"他没问排名"时长得一模一样 ——
+ * 他只会以为 AI 没听懂，然后换个说法再问一遍，再收到同一份概览。
+ * 而真相是这一版没有这个功能，且**升级就有** —— 那是完全不同的下一步。
+ *
+ * 说法照 `featureFlags` 那一条的 upgradeHint 来（一处定义）：只说"升级就能"，
+ * 不说"你没有权限"。视角名从 SHAPE_LABELS 取，也不另写一份。
+ */
+/**
+ * 当前条件下"应该在册"的学生 —— 人均形态拿它当分母的对照。
+ *
+ * 只按**班级 / 性别**收窄，不按状态、不按时间：后两者筛的是**记录**，不是人
+ * （"不及格的成绩"筛完，学生还是那些人）。不收窄班级/性别的话，
+ * 一句"24安全1班每人平均几门不及格"会拿全年级的名册去比，
+ * 报出一个凭空的缺口（"另有 200 人没有记录"）。
+ */
+function rosterFor(students, filters) {
+  if (!filters || (!filters.class && !filters.gender)) return students
+  return students.filter(s => s
+    && (!filters.class || String(s.class || '') === String(filters.class))
+    && (!filters.gender || String(s.gender || '') === String(filters.gender)))
+}
+
+function shapeGateNote() {
+  const flag = featureOf('ai.advancedQuery')
+  const hint = (flag && flag.upgradeHint) || '升级后就能按人、按班摊开看'
+  return `⚠️ 按人/按班摊开看（${SHAPE_LABELS.percapita}、${SHAPE_LABELS.rank}这类视角）是更高档位的功能，上面答的是概览；${hint}`
+}
+
 export function looksVagueQuestion(question) {
   return VAGUE_PATTERNS.test(String(question || ''))
 }
@@ -274,9 +308,21 @@ export function answerQuestion(question, store, options = {}) {
   // 没有形态词的老问法因此**逐字不变**（见 answerShape.withShape）。
   // classTokens 一并传下去：对比要的是**两个**班，而筛条件只取第一个。
   // now 同理 —— 环比/同比的两个区间要按"现在是几月"才能算出来
-  const shape = options.shape !== undefined
+  const rawShape = options.shape !== undefined
     ? options.shape
     : parseShape(q, { classTokens: classTok, now })
+  // 档位门控（批次二 · ai.advancedQuery）：排名 / 人均 / 分组 / 趋势 / 对比这一整套
+  // 「换个视角看同一批数据」属于标准版起的功能。门控放在**引擎入口**，不放各 build 里 ——
+  // 形态是一层视角，关掉它就该整个退回概览（也就是这一批之前那个答案），
+  // 而不是留下半截形态。`options.features` 不传 = 全都放开（单测、评测集走的正是
+  // 这一条，所以没有一处老测试会因为这次改动变红），传了才判。
+  const advancedOff = !!(options.features && options.features.advancedQuery === false)
+  const shape = advancedOff ? null : rawShape
+  const shapeBlocked = advancedOff && !!rawShape
+  /** 形态被档位挡下时补一句 —— 不能默默少掉一层视角（见 shapeGateNote） */
+  const gate = (draft) => (shapeBlocked && draft
+    ? { ...draft, lines: [...(draft.lines || []), shapeGateNote()] }
+    : draft)
   const opts = {
     // 这里原本放着 `maskNames: false` 之类的默认值 —— 已经没有"隐私开关"这回事了
     // （姓名一律不脱敏，数据纯本机），留着这样一个**没人读的字段**只会让后来的人
@@ -287,12 +333,15 @@ export function answerQuestion(question, store, options = {}) {
     // 模块导出等意图需要读原文来识别目标模块
     question: q,
     // 对比的两侧和筛条件抢同一个维度时，维度让给对比（见 reconcileFilters）
-    filters: reconcileFilters(shape, filters0),
+    filters: reconcilePerCapitaFilters(shape, reconcileFilters(shape, filters0)),
     shape,
     now,
     // 记录 → 班级 / 性别 的查表函数。在这里建好一次、随 opts 带下去，
     // 而不是让每个 build 函数各建一份（13 个域就是 13 遍全表扫描）
-    lookup: options.lookup || studentLookup(s)
+    lookup: options.lookup || studentLookup(s),
+    // 人均形态的分母对照（见 rosterFor）。放在这里建一次，随 opts 带下去 ——
+    // 每个 build 各建一份就是每个域扫一遍全表名册
+    roster: options.roster || rosterFor(s.students || [], filters0)
   }
 
   // ── ① 学生信息 / 关联记录查询：按姓名直接取数，优先级最高 ──
@@ -322,9 +371,9 @@ export function answerQuestion(question, store, options = {}) {
     // 按姓名取数这条路不吃班级/时间条件（"张伟上个月的谈话"仍会列出全部谈话）。
     // 这一点**必须说出来** —— 否则用户看到"筛选条件没生效"无从判断是没筛还是筛完一样
     const wrap = (d) => withFilterLines(d, who, opts)
-    if (info && records) return assembleAnswer('studentMixed', '学生信息与记录', wrap(mergeStudentDrafts(info, records)))
-    if (info) return assembleAnswer('studentInfo', '学生信息', wrap(info))
-    if (records) return assembleAnswer('studentRecords', '学生记录', wrap(records))
+    if (info && records) return assembleAnswer('studentMixed', '学生信息与记录', gate(wrap(mergeStudentDrafts(info, records))))
+    if (info) return assembleAnswer('studentInfo', '学生信息', gate(wrap(info)))
+    if (records) return assembleAnswer('studentRecords', '学生记录', gate(wrap(records)))
     return assembleAnswer('studentInfo', '学生信息', wrap(buildStudentInfoAnswer(q, student, s, { force: true })))
   }
   const miss = detectMissingStudent(q, opts.filters)
@@ -332,7 +381,7 @@ export function answerQuestion(question, store, options = {}) {
 
   // ── ② 制度问答：学业预警 / 补考 / 重修 / 免修免听 / 贫困认定等 ──
   //    排在统计意图之前：问"黄色预警的标准"要的是制度条文，不是成绩统计。
-  const policy = buildPolicyAnswer(q, s)
+  const policy = buildPolicyAnswer(q, s, { classTokens: classTok })
   if (policy) return assembleAnswer(policy.id, policy.title, policy.draft)
 
   const testMatch = (i, qq) => typeof i.match === 'function'
@@ -358,7 +407,7 @@ export function answerQuestion(question, store, options = {}) {
     return sNotes.length ? { ...merged, lines: [...merged.lines, ...sNotes] } : merged
   }
   return assembleAnswer(primary.id, title, {
-    ...mergeTo(mergeDrafts(parts)),
+    ...gate(mergeTo(mergeDrafts(parts))),
     ids: parts.map(p => p.intent.id)
   })
 }

@@ -186,17 +186,42 @@ function isQueryLike(q) {
   return /哪些|谁|多少|几个|名单|人数|统计|次数/.test(q)
 }
 
+/** 明确在问"制度本身"的说法 —— 有这些词就不许被统计意图抢走 */
+const ASK_THE_RULE_RE = /预警制度|制度|规定|怎么|如何|是什么|标准|流程|条件|要求|材料|资格|什么时候/
+
+/**
+ * 问句点了**具体范围**（某个班）时，问的是"我这批学生里谁符合"，不是"制度怎么规定"。
+ *
+ * 为什么必须单独判这一条：「计算机2班的困难生」里没有一个统计词（哪些/多少/几个…），
+ * 所以旧逻辑直接判成制度问句，把「家庭经济困难学生认定」的条文照本宣科地念一遍 ——
+ * 用户点了一个班，收到的却是一份全校通用的政策文件。数字栏位一个不少、语气也很笃定，
+ * 屏幕上没有任何一处能让人看出它**答的是另一个问题**。
+ *
+ * 制度条文里不会出现「计算机2班」这种限定语，所以"点了班"本身就是数据查询的信号。
+ * 但「计算机2班的贫困认定流程是什么」仍是制度问句 —— 由一个班名挡不住「流程」二字，
+ * 所以 ASK_THE_RULE_RE 在这里仍然是否决票。
+ */
+function scopedToCohort(q, classTokens) {
+  if (Array.isArray(classTokens) && classTokens.length) return true
+  // 没传班级表或没抽到班名时的兜底：泛指"班里/我班"同样是范围
+  return /班里|本班|我班|我们班/.test(q)
+}
+
 /**
  * 命中制度条目。
+ * @param {string} q 问句
+ * @param {{ classTokens?: Array }} [ctx] 已抽好的班级词（answer.js 那边算过一次，别重算）
  * @returns {Object|null} { topic, matched: string[] }
  */
-export function detectPolicyQuestion(q) {
+export function detectPolicyQuestion(q, ctx = {}) {
   const s = String(q || '')
   for (const topic of POLICY_TOPICS) {
     const matched = topic.keywords.filter(k => s.includes(k))
     if (matched.length) {
       // 命中但带统计词 → 是查数据不是查制度，交给统计意图（如"几个黄色预警"）
-      if (isQueryLike(s) && !/预警制度|制度|规定|怎么|如何|是什么|标准/.test(s)) return null
+      if (isQueryLike(s) && !ASK_THE_RULE_RE.test(s)) return null
+      // 点了班名 → 同理交给统计意图，由它把班级筛选真正执行出来
+      if (scopedToCohort(s, ctx.classTokens) && !ASK_THE_RULE_RE.test(s)) return null
       return { topic, matched }
     }
   }
@@ -207,8 +232,8 @@ export function detectPolicyQuestion(q) {
  * 制度答案装配（answerQuestion 分支）。
  * @returns {{ id: string, title: string, draft: Object }|null}
  */
-export function buildPolicyAnswer(question, store) {
-  const hit = detectPolicyQuestion(question)
+export function buildPolicyAnswer(question, store, ctx = {}) {
+  const hit = detectPolicyQuestion(question, ctx)
   if (!hit) return null
   const t = hit.topic
   const lines = [...t.answer]

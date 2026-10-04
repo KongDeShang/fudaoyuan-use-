@@ -1,8 +1,8 @@
 /**
  * 教育工作台 - 查询原语（确定性层的地基）
  *
- * 六个原语：filterBy / groupBy / topN / compare / joinStudent / trend，
- * 外加三个纯数值小工具（sumBy / avgBy / rate）——它们是前六个的实现材料，
+ * 七个原语：filterBy / groupBy / topN / compare / joinStudent / trend / queryByStudent，
+ * 外加三个纯数值小工具（sumBy / avgBy / rate）——它们是前七个的实现材料，
  * 也直接给意图用。全部是**纯函数**：不 import store、不读全局、不改入参。
  *
  * ── 为什么要这一层 ────────────────────────────────────────────────
@@ -220,6 +220,95 @@ export function joinStudent(collection, students, ref) {
     if (list.length === 1) return { item, student: list[0], ambiguous: false }
     return { item, student: null, ambiguous: list.length > 1 }
   })
+}
+
+/**
+ * 按学生聚合：先把记录按学生分组、对每组套一个度量，再给出**人均口径**。
+ *
+ * ── 为什么单独立一个原语 ──────────────────────────────────────────
+ * "把记录摊到人头上"这件事有两个消费者，而且它们必须给出同一个答案：
+ *   · 排行榜（谁挂科最多）—— 分组 → 算度量 → 排序取前 N；
+ *   · 人均问法（每人平均几门不及格）—— 分组 → 算度量 → **求和再除以人数**。
+ * 两处各写一遍遍历，迟早会在"没署名的记录算谁的""一条记录都没有的学生算不算分母"
+ * 上分叉 —— 而这两个问题的两个答案都**看起来很正常**：榜上少一个人、人均值差一小截，
+ * 屏幕上没有任何一处能让人察觉。
+ *
+ * ── 分母是谁（这一层唯一真正难的地方）────────────────────────────
+ * `count` 与 `avg` 的分母是**有可用记录的学生的数量**，不是"在册学生数"。
+ * 这不是随便定的：一条记录都没有的学生，在这里根本无从取值（算成 0 就把
+ * "没登记"说成了"没挂科"）。但两者相差多少必须是**用户看得见的** ——
+ * 传了 `roster`（学生名册）就回报 `missing`，让调用方能把这句话说出来。
+ * 不传就不报 —— 报一个自己都算不准的数比不报更坏。
+ *
+ * @param {Array} collection 记录集合
+ * @param {Object} [opts]
+ * @param {string|Function} [opts.key='studentName'] 记录上的学生标识
+ * @param {Function} [opts.metric] 对每个学生的记录算一个数 `(rows, name) => number|null`；
+ *   默认取条数。**返回 null / 非有限数的人会被排除**（与 topN 同一条约定：
+ *   算不出来的人既不能上榜也不能拉低人均）
+ * @param {string} [opts.dir='desc'] 排序方向（'desc' 从多到少）
+ * @param {number} [opts.limit] 只要前 N 个；不传就是全部
+ * @param {Array} [opts.roster] 学生名册（用于回报"有多少人没有任何记录"）
+ * @param {Function} [opts.classOf] 取某个学生的班级，用于给榜上的名字带班级
+ * @returns {{ rows: Array<{name:string, class:string|null, value:number, rows:Array}>,
+ *             count: number, total: number, avg: number|null,
+ *             missing: number|null, rosterSize: number|null }}
+ *   count = 参与统计的学生数（= rows 的长度，**不含**被 limit 截掉的）；
+ *   total = 各人度量之和；avg = total / count（无人可用时 null）；
+ *   missing = roster 里一条记录都没有的人数（没传 roster 时 null）
+ */
+export function queryByStudent(collection, opts = {}) {
+  const { key = 'studentName', metric, dir = 'desc', limit = null, roster = null, classOf = null } = opts
+  const rows = collection || []
+  const agg = typeof metric === 'function' ? metric : (items) => items.length
+  const get = accessor(key)
+
+  const per = []
+  for (const item of rows) {
+    const raw = get(item)
+    if (raw === undefined || raw === null) continue // 没署名的记录不摊到任何人头上
+    // 先 trim 再判空：全是空白的"姓名"（导表常见）不当一个人，
+    // 否则它会占掉分母的一格，还排在榜上多出一行看不见名字的人。
+    // 同一份数据里「张伟」和「张伟 」也必须合成一个人 —— 按原名当键就会分裂成两行。
+    const k = String(raw).trim()
+    if (!k) continue
+    const hit = per.find(p => p.name === k)
+    if (hit) hit.rows.push(item)
+    else per.push({ name: k, class: null, value: 0, rows: [item] })
+  }
+
+  const scored = []
+  for (const p of per) {
+    const v = agg(p.rows, p.name)
+    if (v === null || v === undefined || !Number.isFinite(v)) continue
+    scored.push({ name: p.name, class: classOf ? (classOf(p.name) || null) : null, value: v, rows: p.rows })
+  }
+  // 同值时保持先到先得（不依赖中文排序规则，与 topN 一致）
+  scored.sort((a, b) => (dir === 'asc' ? a.value - b.value : b.value - a.value))
+
+  const count = scored.length
+  const total = scored.reduce((acc, r) => acc + r.value, 0)
+  const avg = count ? total / count : null
+
+  let missing = null
+  if (Array.isArray(roster)) {
+    const seen = new Set(scored.map(r => r.name))
+    // 与上面同一套 trim 规则，否则名册里「张伟 」会被判成"一条记录都没有"，
+    // 于是分母说明里凭空多出一个没记录的人（而这个人其实是有的）
+    missing = roster.filter(s => {
+      const n = s && s.name ? String(s.name).trim() : ''
+      return n && !seen.has(n)
+    }).length
+  }
+
+  return {
+    rows: limit === null ? scored : scored.slice(0, Math.max(0, limit)),
+    count,
+    total,
+    avg,
+    missing,
+    rosterSize: Array.isArray(roster) ? roster.filter(s => s && String(s.name || '').trim()).length : null
+  }
 }
 
 /**

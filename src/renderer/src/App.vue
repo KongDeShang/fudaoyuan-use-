@@ -44,6 +44,15 @@
   <ShortcutHelp v-model:visible="shortcutHelpVisible" />
   <!-- 全局 AI 助手（Ctrl+J / Alt+K）：悬浮球 + 右侧抽屉，与 /ai 页共用同一场会话 -->
   <AiDock />
+  <!--
+    批次二 · 2C：划中一段字 → 浮层 → 问 AI。
+    挂在最外层、整页只此一份：它要在**任何**页面上都能用（学生列表里的名字、
+    首页卡片上的数字），挂在某个视图里就会随路由卸载，而且 keep-alive 缓存下
+    同一时刻可能有两份在听 mouseup，浮层会一次弹两个。
+    关掉开关（基础版无此项）时**整个组件不挂载**，连带它那几个全局监听
+    也一并没有 —— 这就是这一档"看不到也用不上"的完整含义，而不是把浮层画出来再藏起来。
+  -->
+  <AiSelectionMenu v-if="selectionAskOk" />
   <!-- 全局全息档案抽屉：命令面板、各栏目跳转共用同一入口 -->
   <StudentProfileDrawer
     v-model="globalProfileVisible"
@@ -69,6 +78,8 @@ import CommandPalette from './components/CommandPalette.vue'
 import ShortcutHelp from './components/ShortcutHelp.vue'
 import StudentProfileDrawer from './components/student/StudentProfileDrawer.vue'
 import AiDock from './components/ai/AiDock.vue'
+import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
+import { useFeature } from './features/useFeature'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
 import { ElMessage } from 'element-plus'
@@ -81,6 +92,15 @@ import { toDateStr } from './utils/dates'
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+
+/**
+ * 批次二 · 2C：选中文本问 AI 的开关（标准版+，降级策略 hide）。
+ *
+ * 这里把 `ok` 单独解出来，而不是留着整个对象去写 `selectionAsk.ok`：
+ * 模板只会自动解包**顶层**的 ref，`selectionAsk.ok` 取到的是 ComputedRef
+ * 这个对象本身 —— 永远是真，门控等于没写，而且是"看着有、实际不生效"的那种错。
+ */
+const { ok: selectionAskOk } = useFeature('ai.selectionAsk')
 
 /**
  * 存储状态提示。

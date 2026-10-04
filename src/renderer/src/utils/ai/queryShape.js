@@ -29,7 +29,7 @@
 import { parseTimeRange } from './queryFilters'
 
 /** 形态的中文名（回显与警告共用一处，免得两处各写一份说法） */
-export const SHAPE_LABELS = { rank: '排名', group: '分组', trend: '趋势', compare: '对比' }
+export const SHAPE_LABELS = { rank: '排名', group: '分组', trend: '趋势', compare: '对比', percapita: '人均' }
 
 const CN_DIGITS = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
 
@@ -99,6 +99,18 @@ const COMPARE_RE = /(对比|相比|比较|差距|比.{0,8}(更|高|低|多|少|�
 // `比去年高`（比在前），两条都要有。
 const COMPARE_RANGE_RE = /(环比|同比|(比|和|与|跟)\s*(上|本|这|去|今|下)(个)?(月|年|周|星期|学期|半年)(相)?比|(上|本|这|去|今)(个)?(月|年|周|星期|学期)(比|与|和|跟).{0,6}比)/
 
+// 人均：把记录摊到人头上再平均（「每人平均几门不及格」「人均几次谈话」）。
+//
+// 为什么要单独认出来：这类问法里**没有任何排名词**，所以在这一层之前它一路落到
+// 概览，回一句"平均得分率 52.0%" —— 数字都对，但答的是**另一件事**（那是每门课的
+// 平均，不是每人几门）。用户问的是"人头"，收到的是"课头"，而屏幕上没有任何一处
+// 能让人察觉；这类错比答不上来更坏，因为它在语气上是完全确定的。
+//
+// 三条线都收（人均 / 每人平均 / 平均每人）：这是同一句话的三种常见说法，
+// 少收一种就会有一种说法静默退回概览。**不收光秃秃的"平均"** ——
+// 「平均分」里也有这两个字，那是每门课的分，不是每人的量。
+const PERCAPITA_RE = /(人均|每人\s*平均|平均\s*每人|平均\s*每个?人)/
+
 // 度量提示：问句里点名的那个量。取不到就用各域的默认度量。
 const METRIC_HINTS = [
   { metric: 'failCount', re: /(挂科|不及格|补考|重修)/ },
@@ -121,7 +133,7 @@ const DEFAULT_TOP_N = 5
  *
  * @param {string} question
  * @returns {null|{
- *   mode: 'rank'|'group'|'trend'|'compare',
+ *   mode: 'rank'|'group'|'trend'|'compare'|'percapita',
  *   raw: string,                  触发原话（回显与警告用）
  *   n?: number, dir?: 'desc'|'asc', byGroup?: string|null, metric?: string|null,
  *   key?: string|null, unit?: 'month'|'week'|'day', buckets?: number,
@@ -183,12 +195,20 @@ export function parseShape(question, ctx = {}) {
     }
   }
 
-  /* ── ③ 分组 ── */
+  /* ── ③ 人均（把记录摊到人头上）── */
+  // 排在排名之后、分组之前：「人均挂科最多的是谁」这种既有人均又有排名词的问法，
+  // 用户要的是**排名**（人均只是那个榜的口径），所以排名先接；
+  // 而「人均」一旦出现，就不能再落到"按班级分组"上去 —— 那是两个完全不同的答案。
+  if (PERCAPITA_RE.test(q)) {
+    return { mode: 'percapita', raw: q.match(PERCAPITA_RE)[0], metric, byGroup: groupKey }
+  }
+
+  /* ── ④ 分组 ── */
   if (groupHit || bareGroup) {
     return { mode: 'group', raw: groupHit ? groupHit[0] : (q.match(GROUP_BARE_RE) || ['分布'])[0], key: groupKey, metric }
   }
 
-  /* ── ④ 趋势 ── */
+  /* ── ⑤ 趋势 ── */
   if (TREND_RE.test(q)) {
     const unit = TREND_WEEK_RE.test(q) ? 'week' : TREND_DAY_RE.test(q) ? 'day' : 'month'
     // 桶数取自「近 N 个月 / 最近 N 周」，没有就按月 6 桶、按周 8 桶、按天 14 桶
@@ -199,7 +219,7 @@ export function parseShape(question, ctx = {}) {
     return { mode: 'trend', raw: q.match(TREND_RE)[0], unit, buckets, metric }
   }
 
-  /* ── ⑤ 环比 / 同比：两侧都是时间段 ── */
+  /* ── ⑥ 环比 / 同比：两侧都是时间段 ── */
   if (COMPARE_RANGE_RE.test(q)) {
     const rs = rangeCompareSides(q, ctx.now)
     if (Array.isArray(rs)) {
@@ -212,7 +232,7 @@ export function parseShape(question, ctx = {}) {
     }
   }
 
-  /* ── ⑥ 只说"对比"没说跟谁比 ── */
+  /* ── ⑦ 只说"对比"没说跟谁比 ── */
   if (COMPARE_RE.test(q)) {
     return { mode: 'compare', raw: q.match(COMPARE_RE)[0], sides: null, rangeCompare: false, metric }
   }
@@ -456,6 +476,7 @@ export function describeShape(shape) {
     const scope = shape.byGroup ? `${shape.byGroup === 'subject' ? '按科目' : shape.byGroup === 'class' ? '按班级' : '按组'}的` : ''
     return `${scope}${shape.dir === 'asc' ? '后' : '前'} ${shape.n} 名`
   }
+  if (shape.mode === 'percapita') return '按人摊开算人均'
   if (shape.mode === 'group') {
     const name = shape.key === 'class' ? '按班级' : shape.key === 'subject' ? '按科目'
       : shape.key === 'gender' ? '按性别' : shape.key === 'status' ? '按状态'
