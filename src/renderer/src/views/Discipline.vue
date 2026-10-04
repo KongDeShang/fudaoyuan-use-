@@ -14,7 +14,7 @@
 
     <!-- 班级卡片 -->
     <div v-if="classGroups.length" class="disc-class-grid">
-      <div v-for="g in classGroups" :key="g.className" class="disc-class-card" @click="openClass(g.className)">
+      <div v-for="g in classGroups" :key="g.className" class="disc-class-card" v-activate @click="openClass(g.className)">
         <div class="disc-class-card__name">{{ g.className }}</div>
         <div class="disc-class-card__stats">
           <span class="disc-class-card__stat">处分 {{ g.records.length }} 条</span>
@@ -39,7 +39,7 @@
           v-for="s in classStudents"
           :key="s.studentName"
           class="disc-student"
-          @click="openStudent(s.studentName)"
+          v-activate @click="openStudent(s.studentName)"
         >
           <AvatarChip :name="s.studentName" :gender="store.genderOf(s.studentName)" size="small" />
           <div class="disc-student__info">

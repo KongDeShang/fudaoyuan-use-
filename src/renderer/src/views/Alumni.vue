@@ -20,7 +20,7 @@
           v-for="g in groups"
           :key="g.key"
           class="alumni-group-card"
-          @click="drillIn = g.key"
+          v-activate @click="drillIn = g.key"
         >
           <div class="alumni-group-card__name">{{ g.label }}</div>
           <div class="alumni-group-card__batch">{{ g.batch }}</div>
@@ -44,7 +44,7 @@
           v-for="s in detailRecords"
           :key="s.id"
           class="alumni-student-card"
-          @click="openProfile(s)"
+          v-activate @click="openProfile(s)"
         >
           <AvatarChip :name="s.name" size="large" />
           <div class="alumni-student-card__info">

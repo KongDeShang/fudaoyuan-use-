@@ -22,7 +22,7 @@
         v-for="g in groups"
         :key="g.key"
         class="org-group-card"
-        @click="ui.drillIn = g.key"
+        v-activate @click="ui.drillIn = g.key"
       >
         <div class="org-group-card__name">{{ g.label }}</div>
         <div class="org-group-card__count">{{ g.count }} 人</div>
@@ -46,7 +46,7 @@
             :key="record.id"
             class="org-student-card"
             :title="`查看 ${record.studentName} 的档案`"
-            @click="goProfile(record)"
+            v-activate @click="goProfile(record)"
           >
             <AvatarChip :name="record.studentName" size="large" />
             <div class="org-student-card__role">{{ record.position }}</div>

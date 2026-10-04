@@ -19,7 +19,7 @@
         v-for="g in groups"
         :key="g.key"
         class="meet-group-card"
-        @click="drillIn = g.key"
+        v-activate @click="drillIn = g.key"
       >
         <div class="meet-group-card__name">{{ g.label }}</div>
         <div class="meet-group-card__count">{{ g.count }} 次</div>

@@ -56,7 +56,7 @@
           v-for="g in groups"
           :key="g.key"
           class="comp-group-card"
-          @click="openGroup(g.key)"
+          v-activate @click="openGroup(g.key)"
         >
           <div class="comp-group-card__name">{{ g.label }}</div>
           <div class="comp-group-card__count">{{ g.count }} 人次</div>
@@ -85,7 +85,7 @@
               :key="record.id"
               class="comp-item"
               title="点击查看该学生获奖与成果时间线"
-              @click="openTimeline(record.studentName)"
+              v-activate @click="openTimeline(record.studentName)"
             >
               <AvatarChip :name="record.studentName" size="small" />
               <span v-if="record.authorOrder" class="author-tag">{{ record.authorOrder }}</span>
@@ -131,7 +131,7 @@
           v-for="g in worksGroups"
           :key="g.key"
           class="comp-group-card"
-          @click="openWorksGroup(g.key)"
+          v-activate @click="openWorksGroup(g.key)"
         >
           <div class="comp-group-card__name">{{ g.label }}</div>
           <div class="comp-group-card__count">{{ g.count }} 人次</div>
@@ -160,7 +160,7 @@
               :key="record.id"
               class="comp-item"
               title="点击查看该学生获奖与成果时间线"
-              @click="openTimeline(record.studentName)"
+              v-activate @click="openTimeline(record.studentName)"
             >
               <AvatarChip :name="record.studentName" size="small" />
               <div class="comp-item__info">

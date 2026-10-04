@@ -12,6 +12,21 @@
  *
  * 与徐工原版的差异：**删掉了 persona 维度**。本项目不带人设（只做中立润色），
  * 于是 persona 从 prompt 与缓存键里一并消失 —— prompt 少一个分支，缓存少一个维度。
+ *
+ * ⚠️ **现状（第 5 批核对）：AI 助手这条链没有接线，下面 narrateConclusion /
+ * narrateConclusionStream 全项目零调用。**
+ *
+ * 已经就位的：规则层每个答案都带 `narratable`（带真实姓名的一律 false，见
+ * answer.js 那段说明）、校验器、prompt、回退文案、以及「设置页/AI 页的润色开关」。
+ * 缺的是**一处调用点**：在 chatSession 拿到规则层答案之后，若 `answer.narratable`
+ * 为真则调 `narrateConclusionStream(answer.text, …)`，把结果与
+ * `narrateFallbackLabel(reason)` 一起挂到消息上，并在 AiChatPanel 里按
+ * 「权威结论在上、润色在下」两块展示。
+ *
+ * 没有接线之前，请**不要**在界面上承诺"AI 助手的结论会交给本地模型改写"——
+ * 那是句空话（开关的实际作用只剩"启动时要不要预加载模型"）。
+ * 真正接线时要一并想清楚两件事：0.5B 每次生成要数秒（主回答路径会变慢），
+ * 以及并列句语义反转那类错误**校验拦不住**（只能在界面上并列展示让人自己对照）。
  */
 import { llmAvailable, llmStatus, llmGenerate, llmLoad } from '../llmClient'
 import {
@@ -99,6 +114,10 @@ export function buildNarratePrompt(conclusionText) {
 
 /**
  * 单次叙述（非流式版本，签名与流式一致）
+ *
+ * ⚠️ 当前**零调用**（现状说明见文件顶部）。下面的调用链保留完整：
+ * 接线时只需在 chatSession 里按 `answer.narratable` 调一次。
+ *
  * @param {string} text 结论纯文本
  * @returns {Promise<{mode:'local'|'fallback', text?:string, reason?:string}>}
  */

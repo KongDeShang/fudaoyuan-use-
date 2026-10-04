@@ -44,7 +44,7 @@
             v-for="s in pendingList"
             :key="s.id"
             class="psych-student-card psych-student-card--pending"
-            @click="addFor(s.name)"
+            v-activate @click="addFor(s.name)"
           >
             <AvatarChip :name="s.name" />
             <span class="pending-badge">待摸排</span>
@@ -56,7 +56,7 @@
           v-for="g in groups"
           :key="g.key"
           class="psych-group-card"
-          @click="ui.level1 = g.key"
+          v-activate @click="ui.level1 = g.key"
         >
           <div class="psych-group-card__name">{{ g.label }}</div>
           <div class="psych-group-card__count">{{ g.count }} 人次</div>
@@ -79,7 +79,7 @@
           v-for="g in groups2"
           :key="g.key"
           class="psych-group-card"
-          @click="ui.level2 = g.key"
+          v-activate @click="ui.level2 = g.key"
         >
           <div class="psych-group-card__name">{{ g.label }}</div>
           <div class="psych-group-card__count">{{ g.count }} 人次</div>
@@ -100,7 +100,7 @@
           v-for="rec in studentList"
           :key="rec.id"
           class="psych-student-card"
-          @click="openTimeline(rec)"
+          v-activate @click="openTimeline(rec)"
         >
           <AvatarChip :name="rec.studentName" />
           <span class="mood-badge" :class="`mood-badge--${rec.mood || '晴'}`">{{ moodEmoji(rec.mood) }} {{ rec.mood || '晴' }}</span>

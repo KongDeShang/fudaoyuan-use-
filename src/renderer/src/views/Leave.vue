@@ -34,7 +34,7 @@
             v-else
             class="holiday-node"
             :class="{ 'holiday-node--active': ui.filterHoliday === n.name, 'holiday-node--future': n.future }"
-            @click="ui.filterHoliday = ui.filterHoliday === n.name ? '' : n.name"
+            v-activate @click="ui.filterHoliday = ui.filterHoliday === n.name ? '' : n.name"
           >
             <span class="holiday-node__month">{{ n.label }}<template v-if="n.dur">（{{ n.dur }}天）</template></span>
             <span class="holiday-node__dot"><span class="holiday-node__dot-inner"></span></span>
@@ -70,7 +70,15 @@
           <div class="holiday-custom-list">
             <span v-for="(c, i) in customHolidays" :key="c.name" class="holiday-custom-item">
               {{ c.name }}（{{ fmtRange(c.start, c.end) }}，{{ holidayDur(c.start, c.end) }}天）
-              <el-icon class="holiday-custom-item__del" @click="removeHoliday(i)"><Close /></el-icon>
+              <!-- 图标按钮：没有文字，role/tabindex 由 v-activate 补，名字得自己给 -->
+              <el-icon
+                class="holiday-custom-item__del"
+                role="button"
+                title="删除这个自定义节假日"
+                aria-label="删除这个自定义节假日"
+                v-activate
+                @click="removeHoliday(i)"
+              ><Close /></el-icon>
             </span>
           </div>
         </el-form-item>
@@ -82,7 +90,7 @@
     </el-dialog>
 
     <div v-if="filteredGroups.length" class="leave-grid">
-      <div v-for="g in filteredGroups" :key="g.class" class="leave-card" @click="openDetail(g)">
+      <div v-for="g in filteredGroups" :key="g.class" class="leave-card" v-activate @click="openDetail(g)">
         <div class="leave-card__head">
           <span class="leave-card__class">{{ g.class }}</span>
           <span class="leave-card__holiday">{{ g.holiday || '未分类' }}</span>

@@ -16,8 +16,11 @@ import { reactive } from 'vue'
  *   · 只存「可恢复的浏览状态」（筛选词、视角、钻取组），不存临时 UI 态
  *     （弹窗开没开、时间线选的是谁 —— 那些每次进来应该是干净的）。
  *   · 内存里每个 domain 只存一个小对象，不是把组件常驻，代价可忽略。
- *   · 用户明确要「重置」时（如筛选条件清空按钮）直接改状态本身即可；
- *     resetViewState 只用于「毕业归档后换一批学生」这类语义性重置，平时别调。
+ *   · 用户明确要「重置」时（如筛选条件清空按钮）直接改状态本身即可。
+ *   · 这里原来还有一个 `resetViewState(domain)`（删掉状态、下次重建 defaults），
+ *     文件注释说它用于「毕业归档后换一批学生」——但全项目零调用：毕业归档之后
+ *     视图状态**不会**被重置。目前没看出实际后果（钻取到的班级空了要自己退出来），
+ *     所以先按死代码删掉；真要恢复「归档后清空浏览状态」，把这几行加回来即可。
  */
 
 const states = new Map()
@@ -34,9 +37,4 @@ export function useViewState(domain, defaults) {
     states.set(domain, reactive({ ...(defaults || {}) }))
   }
   return states.get(domain)
-}
-
-/** 语义性重置：删除某 domain 的已存状态（下次 useViewState 会重建 defaults） */
-export function resetViewState(domain) {
-  states.delete(domain)
 }

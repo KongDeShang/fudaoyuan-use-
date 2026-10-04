@@ -51,7 +51,7 @@
             <div class="score-stat"><span class="score-stat__value">{{ pct(academicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
           </div>
           <div v-if="academicClassCards.length" class="score-class-grid">
-            <div v-for="g in academicClassCards" :key="g.className" class="score-class-card" @click="openClass('academic', g.className)">
+            <div v-for="g in academicClassCards" :key="g.className" class="score-class-card" v-activate @click="openClass('academic', g.className)">
               <div class="score-class-card__name">{{ g.className }}</div>
               <div class="score-class-card__nums">
                 <span class="score-class-card__num score-class-card__num--fail">{{ g.failTimes }} 人次不及格</span>
@@ -152,7 +152,7 @@
             <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.maxTotal }}</span><span class="score-stat__label">最高总分</span></div>
           </div>
           <div v-if="zongceClassCards.length" class="score-class-grid">
-            <div v-for="g in zongceClassCards" :key="g.className" class="score-class-card" @click="openClass('zongce', g.className)">
+            <div v-for="g in zongceClassCards" :key="g.className" class="score-class-card" v-activate @click="openClass('zongce', g.className)">
               <div class="score-class-card__name">{{ g.className }}</div>
               <div class="score-class-card__nums">
                 <span class="score-class-card__num">平均分 {{ g.avgTotal }}</span>
@@ -247,7 +247,7 @@
             <div class="score-stat"><span class="score-stat__value">{{ gpaStats.max }}</span><span class="score-stat__label">最高绩点</span></div>
           </div>
           <div v-if="gpaClassCards.length" class="score-class-grid">
-            <div v-for="g in gpaClassCards" :key="g.className" class="score-class-card" @click="openClass('gpa', g.className)">
+            <div v-for="g in gpaClassCards" :key="g.className" class="score-class-card" v-activate @click="openClass('gpa', g.className)">
               <div class="score-class-card__name">{{ g.className }}</div>
               <div class="score-class-card__nums">
                 <span class="score-class-card__num">平均绩点 {{ g.avgGpa }}</span>
@@ -336,7 +336,7 @@
       <!-- 科目列表 -->
       <template v-if="!scoreDetailSubject">
         <div v-if="scoreDetailGroups.length" class="course-list">
-          <div v-for="g in scoreDetailGroups" :key="g.subject" class="course-item" @click="scoreDetailSubject = g.subject">
+          <div v-for="g in scoreDetailGroups" :key="g.subject" class="course-item" v-activate @click="scoreDetailSubject = g.subject">
             <div class="course-item__main">
               <span class="course-item__subject">{{ g.subject }}</span>
               <el-tag :type="courseState(g.recs).type" size="small" effect="plain">{{ courseState(g.recs).label }}</el-tag>
@@ -417,7 +417,7 @@ import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { scoreToGpa, isRecordPassed, computeScoreStats, examOrder, isPassing, aggregateRates } from '../utils/scoreStats'
 import { exportCSV, exportXLS } from '../utils/exportSheets'
-import { buildScoreIndex, scoreRecsOf } from '../utils/scoreIndex'
+import { buildScoreIndex, scoreRecsOf, buildZongceIndex, zongceRecsOf } from '../utils/scoreIndex'
 import { ZONGCE_GRADES, ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX } from '../utils/constants/status'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
@@ -699,16 +699,21 @@ const zongceTermList = computed(() => {
   return [...terms].sort().reverse()
 })
 
+// 综测索引：学业成绩那边早就建了索引（见上面的 scoreIndex），综测这边一直
+// 是"每个学生 × 全表 filter"。下面的卡片/排名一屏就是 240 个学生各扫一遍
+// 500 多条，classZongceRanks 与 zongceMajorRows 每人还要扫两遍。
+const zongceIndex = computed(() => buildZongceIndex(store.zongce))
+
 // 每生历年综测平均总分（全部学期）
 function zongceAvgTotal(name) {
-  const recs = store.zongce.filter(z => z.studentName === name)
+  const recs = zongceRecsOf(zongceIndex.value, name)
   if (!recs.length) return null
   const avg = recs.reduce((a, z) => a + (parseFloat(z.total) || 0), 0) / recs.length
   return Math.round(avg * 10) / 10
 }
 // 每生最新学期综测等级（全部学期）
 function zongceLatestGrade(name) {
-  const recs = store.zongce.filter(z => z.studentName === name)
+  const recs = zongceRecsOf(zongceIndex.value, name)
   if (!recs.length) return ''
   const sorted = [...recs].sort((a, b) => (a.term || '').localeCompare(b.term || ''))
   return sorted[sorted.length - 1].grade || ''
@@ -716,14 +721,16 @@ function zongceLatestGrade(name) {
 
 function zongceTotalFor(name, term) {
   if (term) {
-    const rec = store.zongce.find(z => z.studentName === name && z.term === term)
+    // 原来这里是 `store.zongce.find(...)`：一条 term 条件下的查询要把整张表
+    // 从头扫一遍。走索引后先取这个人的几条，再在几条里找。
+    const rec = zongceRecsOf(zongceIndex.value, name, term)[0]
     return rec ? parseFloat(rec.total) : null
   }
   return zongceAvgTotal(name)
 }
 function zongceGradeOf(name, term) {
   if (term) {
-    const rec = store.zongce.find(z => z.studentName === name && z.term === term)
+    const rec = zongceRecsOf(zongceIndex.value, name, term)[0]
     return rec?.grade || ''
   }
   return zongceLatestGrade(name)

@@ -98,7 +98,7 @@
                 'schedule-cell--occupied': cellOf(d.value, p.value)?.lesson,
                 'schedule-cell--has-record': cellOf(d.value, p.value)?.total
               }"
-              @click="openClassLesson(d, p)"
+              v-activate @click="openClassLesson(d, p)"
             >
               <template v-if="cellOf(d.value, p.value)?.lesson">
                 <div class="lesson">
@@ -165,7 +165,7 @@
                 'schedule-cell--has-record': recordOf(d.date, p.value),
                 'schedule-cell--selected': isSelected(d.value, p.value)
               }"
-              @click="onSlotClick(d, p)"
+              v-activate @click="onSlotClick(d, p)"
             >
               <template v-if="lessonOf(d.value, p.value)">
                 <div class="lesson">

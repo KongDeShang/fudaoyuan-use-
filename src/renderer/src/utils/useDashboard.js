@@ -127,6 +127,14 @@ export function useDashboard(store) {
   }
 
   // ===== KPI 卡片 =====
+  //
+  // `to` 是这张卡点下去该去哪一页，由 Home.vue 接上 router —— 这里只声明去向、
+  // 不 import router：本模块是纯计算（tests/useDashboard.test.js 直接喂 store 断言），
+  // 掺进路由依赖就没法单测了。
+  //
+  // 这五项原先各挂着一个 `onClick: () => {}`（空函数）：指针光标、hover 抬升、
+  // "可点"的样式都在，点下去**什么都不会发生**。现在要么真的能去，要么不给 `to`
+  // （不给 `to` 时 StatCards 连"可点"的样式都不会加）。
   const kpiItems = computed(() => [
     {
       label: '逾期未办',
@@ -135,7 +143,7 @@ export function useDashboard(store) {
       color: overdueCount.value > 0 ? '#F87171' : '#34D399',
       bg: overdueCount.value > 0 ? 'rgba(248,113,113,0.1)' : 'rgba(52,211,153,0.1)',
       trend: undefined,
-      onClick: () => {}
+      to: '/tasks'
     },
     {
       label: '在办任务',
@@ -144,7 +152,7 @@ export function useDashboard(store) {
       color: '#6B8AFF',
       bg: 'rgba(107,138,255,0.1)',
       trend: deltaPercent(monthTaskDone.value, lastMonthTaskDone.value),
-      onClick: () => {}
+      to: '/tasks'
     },
     {
       label: '重点学生',
@@ -153,7 +161,7 @@ export function useDashboard(store) {
       color: '#FBBF24',
       bg: 'rgba(251,191,36,0.1)',
       trend: undefined,
-      onClick: () => {}
+      to: '/focus'
     },
     {
       label: '心理危机',
@@ -162,7 +170,7 @@ export function useDashboard(store) {
       color: crisisCount.value > 0 ? '#F87171' : '#34D399',
       bg: crisisCount.value > 0 ? 'rgba(248,113,113,0.1)' : 'rgba(52,211,153,0.1)',
       trend: undefined,
-      onClick: () => {}
+      to: '/psych'
     },
     {
       label: '本月谈话',
@@ -171,7 +179,7 @@ export function useDashboard(store) {
       color: '#34D399',
       bg: 'rgba(52,211,153,0.1)',
       trend: deltaPercent(monthTalkCount.value, lastMonthTalkCount.value),
-      onClick: () => {}
+      to: '/talks'
     }
   ])
 

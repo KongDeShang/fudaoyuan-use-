@@ -1,6 +1,7 @@
 <template>
   <div class="stat-cards" :class="`stat-cards--${cols}`">
-    <div v-for="item in items" :key="item.label" class="stat-card" :class="{ 'stat-card--clickable': item.onClick }" @click="item.onClick?.()">
+    <!-- v-activate 的值直接给 item.onClick：没有点击动作的卡片不该进 tab 序列 -->
+    <div v-for="item in items" :key="item.label" class="stat-card" :class="{ 'stat-card--clickable': item.onClick }" v-activate="!!item.onClick" @click="item.onClick?.()">
       <div class="stat-card__icon" :style="{ background: item.bg || 'var(--accent-soft)' }">
         <el-icon :size="24" :color="item.color || 'var(--accent)'"><component :is="item.icon" /></el-icon>
       </div>

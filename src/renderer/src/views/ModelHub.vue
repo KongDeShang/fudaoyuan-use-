@@ -16,9 +16,14 @@
         </div>
       </div>
       <div class="hero__actions">
-        <!-- 开关管的是"要不要调模型润色"，不是"引擎进程开不开"：
-             关了之后 AI 助手照常回答，只是直接展示规则层结论。
-             慢机器上这是最有用的一个开关，所以放在最显眼处。 -->
+        <!-- 这个开关的**现状**（第 5 批核对后如实改写）：
+             叙述层还没有接线（见 utils/ai/narrate.js 顶部），所以"关了润色之后
+             AI 助手直接展示规则层结论"这句以前是空话 —— 开着也一样是规则层结论。
+             它目前唯一的作用是：决定**启动时要不要预加载本地模型**
+             （App.vue 的 warmUpLocalModel）。下面那句提示语必须照实说。
+
+             开关名保留「润色」是因为它读写的是原来那个 localStorage 偏好键；
+             若哪天把叙述层接上，这里再改回"关了之后 AI 助手只展示规则层结论"。 -->
         <!-- 同 AI 助手页：两边文字都是画在旁边的，开关本身没有名字 -->
         <el-switch
           v-model="narrationEnabled"
@@ -728,7 +733,11 @@ async function loadNow() {
 
 function onToggleNarration(val) {
   setNarrationEnabled(val)
-  ElMessage.info(val ? '已开启本地润色：AI 助手的结论会交给本地模型改写' : '已停用本地润色：AI 助手直接展示内置结论')
+  // 照实说：叙述层没接线，所以这里不能承诺"AI 助手的结论会被改写"。
+  // 开关目前的作用是启动预热 + 本页试玩的前置（见模板里的注释）。
+  ElMessage.info(val
+    ? '已开启：启动时会预加载本地模型'
+    : '已停用：启动时不再预加载本地模型（求助时仍会按需加载）')
   // 开启时顺手把模型加载起来，省得用户问第一句时还要等
   if (val && llmAvailable() && status.value.state === 'idle') loadNow()
 }
@@ -745,7 +754,10 @@ onMounted(async () => {
   })
   // 刻意**不**在进页面时自动加载模型：这一页的存在意义是管理模型，
   // 而在线包首启时一个档位都没装，自动加载会先吃满一次 6 秒的失败加载。
-  // 该加载的地方是提问时（见 utils/ai/narrate.js 的 idle 分支）与上面的开关。
+  // 该加载的地方是 App.vue 的启动预热、上面的开关，以及提问走模型查询/规划时
+  // 的按需加载（llm:load 里的 ensureLoaded）。
+  // 以前这里写的是"提问时见 utils/ai/narrate.js 的 idle 分支"——那个分支属于
+  // 没接线的叙述层，从来不会在提问时跑到。
   //
   // 不挂 onActivated：路由没有用 KeepAlive（App.vue 是裸 <component :is>），
   // 每次进来都会重新挂载、走一遍 onMounted，状态自然是最新的。

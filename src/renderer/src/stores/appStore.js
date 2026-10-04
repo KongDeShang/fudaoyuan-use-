@@ -128,6 +128,22 @@ export const useAppStore = defineStore('app', () => {
   // initStore 的在途 Promise（见 initStore 的说明）
   let _initPromise = null
 
+  /**
+   * 业务数据版本号：每有一条数据被改动就 +1。
+   *
+   * 加它的原因是 App.vue 的通知重扫**原来 deep watch 整个 `store.$state`**：
+   * deep 会让 Vue 递归遍历全部集合的每一个字段来注册依赖（成绩 5000 条、
+   * 心理近 2000 条……），而回调里又是一次全量预警扫描。等于每次写一条记录，
+   * 都要先把几万条数据摸一遍。
+   *
+   * 挂在 `markDirty` 上是因为它是**唯一的写入漏斗**：无论走 useCrud、
+   * AI 写入工具、学生导入，还是页面里直接 `store.talks.push(...)`
+   * （Talks/Timetable/Attendance/Leave/Pcontact/Tasks 都这么写），
+   * 后面都跟着一次 markDirty —— 不跟的话那条改动本来也不会落盘，
+   * 属于另一个更严重的 bug。所以这个计数器与"数据真的变了"是同一件事。
+   */
+  const dataRevision = ref(0)
+
   // 不需要走写入合并的部分（立即写入）
   const SAVE_SYNC_PARTS = new Set(['settings', 'logs'])
 
@@ -152,6 +168,7 @@ export const useAppStore = defineStore('app', () => {
   function markDirty(part) {
     const key = canonicalPart(part)
     pendingParts.add(key)
+    dataRevision.value++
     if (SAVE_SYNC_PARTS.has(key)) {
       flushNow()
     } else if (key === 'students') {
@@ -393,7 +410,12 @@ export const useAppStore = defineStore('app', () => {
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
       'graduate', 'alumni', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts'
     ]
+    // 这里**不走 markDirty**：那会给 35 个 part 各排一个 flush 定时器、写 35 次库。
+    // 代价是绕开了 markDirty 里那次 dataRevision++，所以要在这里补一次 ——
+    // 导入备份是"所有数据都换了"，恰恰是最该触发通知重扫的一次改动。
+    // 漏掉它，导入之后预警/待办通知要等到下一次任意写操作才刷新。
     allParts.forEach(p => pendingParts.add(p))
+    dataRevision.value++
     // strict：导入必须等到真的落盘。写不进去就抛，让上层如实报"导入失败"，
     // 而不是以前那样报"导入成功"却在重启后清空。
     return flushNow({ strict: true })
@@ -488,6 +510,7 @@ export const useAppStore = defineStore('app', () => {
     comp_works: compWorks,
     // 状态
     dbReady, dbError, saveError, storageDegraded, loading,
+    dataRevision,
     profileRequest,
     profileSection,
     globalProfileId,

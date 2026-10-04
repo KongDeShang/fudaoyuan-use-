@@ -51,6 +51,7 @@ import App from './App.vue'
 import router from './router'
 import * as ElementPlusIcons from '@element-plus/icons-vue'
 import { installRendererErrorHandlers, recordVueError } from './utils/rendererErrors'
+import { vActivate } from './utils/a11y'
 
 const app = createApp(App)
 
@@ -83,6 +84,11 @@ for (const [name, icon] of Object.entries(ElementPlusIcons)) {
 
 app.use(createPinia())
 app.use(router)
+
+// 键盘可达性：把全项目的 `<div @click>` 卡片接进 tab 序列（说明见 utils/a11y.js）。
+// 全局注册而不是在每个组件里 import —— 五十多个文件要用它，逐个 import 只会
+// 让"哪几个文件支持键盘"变成一件要靠搜索才知道的事。
+app.directive('activate', vActivate)
 app.config.globalProperties.$ELEMENT = { locale: zhCn }
 
 app.mount('#app')

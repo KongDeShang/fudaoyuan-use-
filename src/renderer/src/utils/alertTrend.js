@@ -50,8 +50,3 @@ export function snapshotAlertTrend (store) {
 export function alertTrend (days = 14) {
   return load().slice(-days)
 }
-
-/** 最近 n 天命中人次合计（用于首页卡片角标）。 */
-export function trendTotal (days = 7) {
-  return load().slice(-days).reduce((a, e) => a + (e.total || 0), 0)
-}

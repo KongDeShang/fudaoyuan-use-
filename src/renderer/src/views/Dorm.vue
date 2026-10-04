@@ -19,7 +19,7 @@
     </div>
 
     <div v-if="filteredRooms.length" class="dorm-grid">
-      <div v-for="room in filteredRooms" :key="room.id" class="dorm-card" @click="openDetail(room)">
+      <div v-for="room in filteredRooms" :key="room.id" class="dorm-card" v-activate @click="openDetail(room)">
         <div class="dorm-card__head">
           <div class="dorm-card__room">
             <span class="dorm-gender-tag" :class="`dorm-gender-tag--${room.gender === '女' ? 'female' : 'male'}`">{{ room.gender || '—' }}</span>
@@ -35,7 +35,7 @@
           </div>
         </div>
         <div v-if="room.leader" class="dorm-card__leader">
-          宿舍长：<a class="dorm-card__leader-name" @click.stop="openStudentProfile(room.leader)">{{ store.studentLabel(room.leader) }}</a>
+          宿舍长：<a class="dorm-card__leader-name" v-activate @click.stop="openStudentProfile(room.leader)">{{ store.studentLabel(room.leader) }}</a>
         </div>
         <div class="dorm-card__members">
           <span
@@ -43,7 +43,7 @@
             :key="m.name"
             class="dorm-member-tag dorm-member-tag--link"
             :title="m.outsider ? `其他辅导员学生，点击查看/维护档案` : `点击查看 ${m.name} 的学生档案`"
-            @click.stop="onMemberClick(room, m.name)"
+            v-activate @click.stop="onMemberClick(room, m.name)"
           >{{ m.label }}</span>
           <span v-if="!room.members" class="dorm-member-empty">（未登记成员）</span>
         </div>
@@ -109,7 +109,7 @@
         <div class="detail-members">
           <div v-for="(item, i) in bedList(currentRoom)" :key="i" class="detail-member">
             <span class="detail-member__bed">{{ item.bed }}</span>
-            <a class="detail-member__name" @click="onMemberClick(currentRoom, item.name)"><AvatarChip :name="item.name" size="small" /></a>
+            <a class="detail-member__name" v-activate @click="onMemberClick(currentRoom, item.name)"><AvatarChip :name="item.name" size="small" /></a>
             <span v-if="isOutsider(currentRoom, item.name)" class="detail-member__counselor">辅导员：{{ outsiderInfo(currentRoom, item.name).counselor || '待补' }}</span>
             <el-tag v-if="item.name === currentRoom.leader" type="warning" size="small" effect="dark">宿舍长</el-tag>
             <el-tag v-for="d in dutiesOf(item.name)" :key="d" size="small" effect="plain">{{ d }}</el-tag>
@@ -134,7 +134,7 @@
             <div class="safety-item__body">
               <div class="safety-item__desc">
                 {{ s.desc }}
-                <span v-if="s.studentName" class="safety-item__who">涉及：<a class="safety-item__who-name" @click="openStudentProfile(s.studentName)">{{ store.studentLabel(s.studentName) }}</a></span>
+                <span v-if="s.studentName" class="safety-item__who">涉及：<a class="safety-item__who-name" v-activate @click="openStudentProfile(s.studentName)">{{ store.studentLabel(s.studentName) }}</a></span>
               </div>
               <div v-if="s.note" class="safety-item__note">备注：{{ s.note }}</div>
               <div class="safety-item__meta">{{ s.date }} · {{ s.status }}</div>

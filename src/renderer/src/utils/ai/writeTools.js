@@ -365,9 +365,6 @@ export const WRITE_TOOLS = {
   }
 }
 
-/** 写工具列表（供上层遍历用） */
-export const WRITE_TOOL_IDS = Object.keys(WRITE_TOOLS)
-
 /* ────────────────────────── 写意图检测 ────────────────────────── */
 
 /**

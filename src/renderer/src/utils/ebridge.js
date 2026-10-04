@@ -11,13 +11,6 @@ export function isElectron() {
   return !!window.electronAPI?.isElectron
 }
 
-/**
- * 获取平台信息
- */
-export function getPlatform() {
-  return window.electronAPI?.platform || 'web'
-}
-
 // ===== 应用操作 =====
 
 /**

@@ -444,11 +444,6 @@ export const TIME_CONVENTIONS = [
   }
 ]
 
-/** 某个意图支持哪些筛条件；未登记 = 不支持任何筛选（上层必须明说"没用上"） */
-export function filterCapabilityOf(intentId) {
-  return FILTER_SPECS[intentId] || null
-}
-
 /**
  * **输出形态**（排名 / 分组 / 趋势 / 对比）也是口径的一部分。
  *

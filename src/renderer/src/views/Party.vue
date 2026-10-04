@@ -29,7 +29,7 @@
         class="pipeline-step"
         :class="{ 'pipeline-step--active': i <= currentStageIdx, 'pipeline-step--selected': filterStage === s }"
         :title="`查看${s}阶段的学生`"
-        @click="clickStage(s)"
+        v-activate @click="clickStage(s)"
       >
         <div class="pipeline-dot">{{ i + 1 }}</div>
         <div class="pipeline-label">{{ s }}</div>
@@ -42,7 +42,7 @@
 
     <el-card v-if="activeKind === '党员发展'" shadow="hover">
       <div v-if="filteredRecords.length" class="party-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="party-item party-item--clickable" @click="openTimeline(record.studentName)">
+        <div v-for="record in filteredRecords" :key="record.id" class="party-item party-item--clickable" v-activate @click="openTimeline(record.studentName)">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="party-item__info">
             <div class="party-item__stage">{{ record.stage }} · {{ record.date }}</div>
@@ -68,7 +68,7 @@
           v-for="g in leagueGroups"
           :key="g.key"
           class="party-group-card"
-          @click="leagueDrillIn = g.key"
+          v-activate @click="leagueDrillIn = g.key"
         >
           <div class="party-group-card__name">{{ g.label }}</div>
           <div class="party-group-card__count">{{ g.count }} 人</div>
@@ -89,7 +89,7 @@
         </div>
         <el-card shadow="hover">
           <div v-if="leagueRecords.length" class="party-list">
-            <div v-for="record in leagueRecords" :key="record.id" class="party-item party-item--clickable" @click="openTimeline(record.studentName)">
+            <div v-for="record in leagueRecords" :key="record.id" class="party-item party-item--clickable" v-activate @click="openTimeline(record.studentName)">
               <AvatarChip :name="record.studentName" size="small" />
               <div class="party-item__info">
                 <div class="party-item__stage">{{ record.stage }} · {{ record.date }}</div>

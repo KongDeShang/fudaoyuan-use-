@@ -4,10 +4,9 @@
     <div
       class="logo"
       role="link"
-      tabindex="0"
       aria-label="回到今日概览"
+      v-activate
       @click="router.push('/home')"
-      @keydown="activateOnKey"
     >
       <div class="logo-mark">📚</div>
       <transition name="slide-fade">
@@ -49,10 +48,9 @@
           class="nav-group-title"
           :class="{ 'nav-group-title--collapsed': collapsedGroups.has(group.name) }"
           role="button"
-          tabindex="0"
           :aria-expanded="!collapsedGroups.has(group.name)"
+          v-activate
           @click="toggleGroup(group.name)"
-          @keydown="activateOnKey"
         >
           <span class="nav-group-arrow">›</span>
           {{ group.name }}
@@ -68,12 +66,11 @@
                 active: route.path === item.path
               }"
               role="link"
-              tabindex="0"
               :aria-label="item.label"
               :aria-current="route.path === item.path ? 'page' : undefined"
               :title="sidebarCollapsed ? item.label : ''"
+              v-activate
               @click="router.push(item.path)"
-              @keydown="activateOnKey"
               @mouseenter="hoveredItem = item.path"
               @mouseleave="hoveredItem = ''"
             >
@@ -194,21 +191,8 @@ function toggleCollapse() {
   sidebarCollapsed.value = !sidebarCollapsed.value
 }
 
-/**
- * 让"其实是个按钮/链接的 div"能用键盘操作（C3）。
- *
- * 导航项、分组标题、Logo 都是 `<div @click>`：鼠标能用，键盘完全够不着 ——
- * 它们不在 tab 序列里，按 Tab 只能停在搜索框和折叠按钮上。
- *
- * 这里统一用 `e.currentTarget.click()` 转成一次点击，而不是把每个动作再写一遍：
- * 键盘和鼠标走**同一条**激活路径，日后改动作不会只改一半。
- * Space 要 `preventDefault`，否则页面会跟着滚动（浏览器对未聚焦元素的默认行为）。
- *
- * 只处理 Enter / Space 两个键，别的键原样放过（比如 Tab 要继续移动焦点）。
- */
-function activateOnKey(e) {
-  if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return
-  e.preventDefault()
-  e.currentTarget.click()
-}
+// 键盘可达性（C3 起，第 5 批改为统一走全局指令）：Logo、分组标题、导航项
+// 都是 `<div @click>`，键盘够不着。原先这里有一个局部的 `activateOnKey`，
+// 现在全项目五十多个可点元素共用 `v-activate`（utils/a11y.js）——
+// 元素自己保留 `role="link"` 这类语义属性，指令只负责 tabindex 与 Enter/Space。
 </script>

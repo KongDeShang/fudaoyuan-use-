@@ -191,19 +191,19 @@
             <span class="card-title">📊 工作流状态</span>
           </template>
           <div class="workflow-grid">
-            <div class="workflow-item" @click="$router.push('/settings')">
+            <div class="workflow-item" v-activate @click="$router.push('/settings')">
               <div class="workflow-value">{{ backupStatus }}</div>
               <div class="workflow-label">备份状态</div>
             </div>
-            <div class="workflow-item" @click="$router.push('/students')">
+            <div class="workflow-item" v-activate @click="$router.push('/students')">
               <div class="workflow-value">{{ recentImportCount }}</div>
               <div class="workflow-label">最近导入</div>
             </div>
-            <div class="workflow-item" @click="$router.push('/focus')">
+            <div class="workflow-item" v-activate @click="$router.push('/focus')">
               <div class="workflow-value">{{ focusCount }}</div>
               <div class="workflow-label">重点学生</div>
             </div>
-            <div class="workflow-item" @click="$router.push('/psych')">
+            <div class="workflow-item" v-activate @click="$router.push('/psych')">
               <div class="workflow-value">{{ crisisCount }}</div>
               <div class="workflow-label">心理危机</div>
             </div>
@@ -223,7 +223,7 @@
     </el-row>
 
     <!-- KPI 指标 -->
-    <StatCards :items="kpiItems" cols="5" class="kpi-section" />
+    <StatCards :items="kpiCards" cols="5" class="kpi-section" />
 
     <!-- 趋势图 + 数据洞察 -->
     <el-row :gutter="16" class="bottom-row">
@@ -294,6 +294,7 @@
  * 环形图的 echarts 生命周期在 components/home/StudentDonut.vue。
  */
 import { computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { generateDemoData } from '../utils/demo'
@@ -368,6 +369,18 @@ const {
   prioVariant,
   toggleTask
 } = useDashboard(store)
+
+/**
+ * KPI 卡片的点击去向。
+ *
+ * 去向写在 useDashboard 的每一项上（`to`，与 label 挨着，改文案时不会漏改去向），
+ * 这里只把 router 接上去 —— 路由是视图层的事，不往纯计算模块里塞。
+ * 没有 `to` 的项 onClick 为 undefined，StatCards 既不给可点样式、也不给键盘焦点。
+ */
+const router = useRouter()
+const kpiCards = computed(() =>
+  kpiItems.value.map(it => ({ ...it, onClick: it.to ? () => router.push(it.to) : undefined }))
+)
 
 // P12：预警趋势（14 日迷你柱）
 const trend = computed(() => {

@@ -61,30 +61,6 @@ export function now() {
 }
 
 /**
- * 格式化日期
- * @param {string|Date} date
- * @param {string} format - 'date' | 'datetime' | 'time' | 'relative'
- */
-export function formatDate(date, format = 'date') {
-  if (!date) return '—'
-  const d = new Date(date)
-  if (isNaN(d.getTime())) return '—'
-
-  switch (format) {
-    case 'date':
-      return d.toLocaleDateString('zh-CN')
-    case 'datetime':
-      return d.toLocaleString('zh-CN')
-    case 'time':
-      return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-    case 'relative':
-      return relativeTime(d)
-    default:
-      return d.toLocaleDateString('zh-CN')
-  }
-}
-
-/**
  * 相对时间（"3小时前" / "2天后"）。
  *
  * 两个都必须处理的边界：
@@ -95,7 +71,7 @@ export function formatDate(date, format = 'date') {
  *  2. **解析不了或没有值的日期**。`new Date('随便什么').getTime()` 是 NaN，
  *     逐级比较全部为 false，最后返回 `NaN年前` 直接印在界面上。而 `null`
  *     更阴：`new Date(null)` 是 **1970-01-01**，不是无效日期 —— 会算出
- *     「56年前」这种看着很正经的错答案。与 formatDate 一致，都返回 '—'。
+ *     「56年前」这种看着很正经的错答案。这两种一律返回 '—'。
  */
 export function relativeTime(date) {
   if (!date) return '—'
@@ -120,16 +96,6 @@ export function relativeTime(date) {
 }
 
 /**
- * 计算两个日期之间的天数差
- */
-export function daysBetween(date1, date2) {
-  const d1 = new Date(date1)
-  const d2 = new Date(date2)
-  const diff = Math.abs(d2.getTime() - d1.getTime())
-  return Math.floor(diff / (1000 * 60 * 60 * 24))
-}
-
-/**
  * 计算某日期在本学期中的周次（开学日期起，周一为一周开始）。
  * @param {string} dateStr YYYY-MM-DD
  * @param {string} [startStr] 开学日期 YYYY-MM-DD；未设置返回 null
@@ -151,22 +117,6 @@ export function weekOfDate(dateStr, startStr) {
 export function isOverdue(date) {
   if (!date) return false
   return new Date(date) < new Date(today())
-}
-
-/**
- * 获取本周的起止日期
- */
-export function thisWeek() {
-  const now = new Date()
-  const day = now.getDay() || 7
-  const start = new Date(now)
-  start.setDate(now.getDate() - day + 1)
-  const end = new Date(start)
-  end.setDate(start.getDate() + 6)
-  return {
-    start: toDateStr(start),
-    end: toDateStr(end)
-  }
 }
 
 /**

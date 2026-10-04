@@ -265,7 +265,7 @@
           </div>
 
           <div v-if="profile.academics.scores.length" class="score-list">
-            <div v-for="s in profile.academics.scores" :key="s.id || `${s.subject}-${s.date}`" class="score-row" @click="openScoreSubject(s.subject || s.course)">
+            <div v-for="s in profile.academics.scores" :key="s.id || `${s.subject}-${s.date}`" class="score-row" v-activate @click="openScoreSubject(s.subject || s.course)">
               <span class="score-row__subject">{{ s.subject || s.course || '未知科目' }}</span>
               <el-tag v-if="s.examType === '补考'" size="small" type="warning" effect="plain">补考</el-tag>
               <el-tag v-if="s.examType === '重修'" size="small" type="danger" effect="plain">重修</el-tag>
@@ -442,6 +442,8 @@ import { getRecordEditor } from '../../utils/recordEditorFields'
 import { uid, today } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
 import { scoreToGpa, computeScoreStats, isPassing, isExcellent } from '../../utils/scoreStats'
+import { buildScoreIndex, scoreRecsOf, buildZongceIndex, zongceRecsOf } from '../../utils/scoreIndex'
+import { buildZongceRankMap, rankOf } from '../../utils/zongceRank'
 import { focusLevelLabel } from '../../utils/focusLevel'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
@@ -671,13 +673,20 @@ const gpaText = computed(() => {
 // 用 computeScoreStats 而不是自己再取一遍「每科最新」——排名和上面的
 // 「加权平均分」是同一个概念，两份实现哪怕只在"取最新还是取最早"上差一点，
 // 就会出现"平均分 78 却排在全班倒数"这种自相矛盾的组合。
+// 两张表各建一份按姓名索引。这里原来是 `store.scores.filter(...)` /
+// `store.zongce.filter(...)`，而下面四个排名 computed 会对**等组里的每个人**
+// 各调一次 —— 一个 30 人的班就是 30 次全表扫描（成绩 5000 条），四个 computed
+// 再叠一遍。索引只在成绩表本身变化时重建。
+const scoreIndex = computed(() => buildScoreIndex(store.scores))
+const zongceIndex = computed(() => buildZongceIndex(store.zongce))
+
 function weightedAvgOf(name) {
-  const recs = (store.scores || []).filter(r => r.studentName === name)
+  const recs = scoreRecsOf(scoreIndex.value, name)
   if (!recs.length) return null
   return computeScoreStats(recs).avg
 }
 function zongceAvgOf(name) {
-  const recs = (store.zongce || []).filter(z => z.studentName === name)
+  const recs = zongceRecsOf(zongceIndex.value, name)
   if (!recs.length) return null
   return recs.reduce((a, z) => a + (parseFloat(z.total) || 0), 0) / recs.length
 }
@@ -743,22 +752,18 @@ function gpaOfScore(score) {
 // ===== 综测成绩 =====
 const zongceCount = computed(() => (profile.value.academics.zongce || []).length)
 
-// 综测实时排名：按该学期总分，在同班/同专业学生中排序（不依赖录入的随机 rank）
+/**
+ * 综测实时排名：按该学期总分，在同班/同专业学生中排序（不依赖录入的随机 rank）。
+ *
+ * 算法搬去了 `utils/zongceRank.js`：那里能单测，且是先按「学期 × 分组」
+ * 一次算完整张表再查，而不是模板里每行现算 4 次。这里只做接线。
+ */
+const zongceRankMap = computed(() =>
+  buildZongceRankMap(store.students || [], store.zongce || [], zongceIndex.value)
+)
+
 function zongceRankOf(stu, term, scope) {
-  if (!stu || !term) return null
-  const peers = (store.students || []).filter(p =>
-    scope === 'major' ? p.major === stu.major && p.major : p.class === stu.class
-  )
-  const totals = peers
-    .map(p => {
-      const rec = (store.zongce || []).find(z => z.studentName === p.name && z.term === term)
-      return rec ? { n: p.name, v: parseFloat(rec.total) || 0 } : null
-    })
-    .filter(Boolean)
-  if (!totals.length) return null
-  const sorted = [...totals].sort((a, b) => b.v - a.v)
-  const idx = sorted.findIndex(x => x.n === stu.name)
-  return idx >= 0 ? idx + 1 : null
+  return rankOf(zongceRankMap.value, stu, term, scope)
 }
 
 /** 综测分项：只列有值的，避免一行空的"思想品德 —"。 */

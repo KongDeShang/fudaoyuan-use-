@@ -58,7 +58,7 @@
               'calendar-cell--other': !cell.isCurrentMonth,
               'calendar-cell--has-event': cell.events.length
             }"
-            @click="cell.isCurrentMonth && openDay(cell.dateStr)"
+            v-activate @click="cell.isCurrentMonth && openDay(cell.dateStr)"
           >
             <div class="calendar-date-row">
               <div class="calendar-date" :class="{ 'calendar-date--today': cell.isToday }">{{ cell.day }}</div>

@@ -172,13 +172,16 @@ watch(() => route.fullPath, () => {
  * 启动预热：本地模型在后台加载，AI 助手首问零等待。
  *
  * 与徐工一致：延迟 800 ms（让窗口先画出来，别和首屏渲染抢 CPU），
- * 尊重润色开关，浏览器模式跳过，**失败不打扰** —— 引擎状态机自己会降级，
- * 用户下一次提问时 narrate.js 也会再试，没必要在启动时弹一个错误。
+ * 浏览器模式跳过，**失败不打扰** —— 引擎状态机自己会降级，
+ * 真正需要它的时候（提问走模型查询/规划、设置页点「加载模型」）会按需再加载，
+ * 没必要在启动时弹一个错误。
  *
- * 相对徐工多一道判断：**一个档位都没装就完全跳过**。
- * 在线包首启时 models 目录是空的，徐工这里会照常发起一次加载，
- * 白吃 6 秒 CPU 之后失败（界面上是"加载中 → 加载失败"的一次闪烁）。
- * `llmListModels` 只是一次 IPC + 扫两个目录，成本远低于那次注定失败的加载。
+ * 闸门用的是「润色」开关（`isNarrationEnabled`）。这里如实说明一处**口径错位**：
+ * 叙述层目前没有接线（见 utils/ai/narrate.js 顶部的现状说明），模型真正被用到的地方
+ * 是 AI 助手的**模型查询/规划**两条链，而它们和润色开关没有关系。
+ * 于是"关掉润色"会连带取消启动预热 —— 功能上不致命（首问时仍会按需加载），
+ * 但开关名与它管的事对不上。保留这个行为是为了不改动启动路径，
+ * 若哪天把叙述层接上（那时闸门就是对的）或决定撤掉这个开关，这里要一起改。
  */
 function warmUpLocalModel() {
   if (!isNarrationEnabled() || !llmAvailable()) return
@@ -247,9 +250,18 @@ function onGlobalKeydown (e) {
 }
 
 // P8：业务数据变化后节流重扫通知（学生/谈话/成绩/预警等任一集合变更都会触发）
+//
+// 盯的是 store 的 `dataRevision` 而不是 `store.$state`。原来的写法是
+// `watch(() => store.$state, cb, { deep: true })`：deep 让 Vue 递归遍历
+// **全部集合的每一个字段**来注册依赖（成绩 5000 条、心理近 2000 条……），
+// 一次写入就要把几万条数据摸一遍，而回调里又是全量预警扫描 ×2。
+//
+// dataRevision 由 store 的 markDirty 递增，而 markDirty 是数据写入的唯一漏斗
+// （见 appStore 里那段说明）。用它当信号，依赖注册是 O(1) 的一次数字读取，
+// 触发时机与原来等价。
 let rescanTimer = null
 watch(
-  () => store.$state,
+  () => store.dataRevision,
   () => {
     clearTimeout(rescanTimer)
     rescanTimer = setTimeout(() => {
@@ -258,8 +270,7 @@ watch(
         snapshotAlertTrend(store)
       } catch (_) { /* 同上 */ }
     }, 4000)
-  },
-  { deep: true }
+  }
 )
 
 // 自动备份：距上次成功备份超过 7 天则静默备份一次，防误删/库损坏后无备份可用。

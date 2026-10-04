@@ -36,7 +36,7 @@
                 :key="n.id"
                 class="notify-item"
                 :class="{ 'notify-item--unread': n.unread }"
-                @click="onOpen(n)"
+                v-activate @click="onOpen(n)"
               >
                 <el-icon :size="16" class="notify-item__icon" aria-hidden="true">
                   <component :is="iconOf(n.type)" />

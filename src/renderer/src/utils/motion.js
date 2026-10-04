@@ -1,84 +1,19 @@
 /**
  * 动效工具
- * 参考矿山智工 motion.js
+ *
+ * 原来这里还有 useEnter / tweenNumber / fadeIn / slideUp 四个入场与滚动动画
+ * （从矿山智工搬过来的），全项目没有调用点 —— 数字滚动是 AnimatedNumber.vue
+ * 自己实现的（它只用本文件的 prefersReducedMotion），页面入场走的是 CSS 类。
+ * 四个函数各带一套 rAF 时序，留着会让人以为改页面动效该从这里入手。
  */
 
 /**
  * 检测用户是否偏好减少动效
+ *
+ * 非浏览器环境（node 测试、SSR）一律返回 true：没有 matchMedia 就没有动效，
+ * 返回 false 会让调用方走进需要真实 DOM 的分支。
  */
 export function prefersReducedMotion() {
   if (typeof window === 'undefined') return true
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
-
-/**
- * 入场动画（等待 2 帧后执行）
- * @param {HTMLElement} el
- * @param {number} delayMs - 延迟毫秒数
- */
-export function useEnter(el, delayMs = 0) {
-  if (prefersReducedMotion()) return
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        el.style.opacity = '1'
-        el.style.transform = 'translateY(0)'
-      }, delayMs)
-    })
-  })
-}
-
-/**
- * 数字滚动动画
- * @param {HTMLElement} el - 目标元素
- * @param {number} from - 起始值
- * @param {number} to - 目标值
- * @param {number} duration - 动画时长（毫秒）
- */
-export function tweenNumber(el, from, to, duration = 600) {
-  if (prefersReducedMotion() || !el) {
-    if (el) el.textContent = Math.round(to)
-    return
-  }
-
-  const start = performance.now()
-  const diff = to - from
-
-  function frame(now) {
-    const elapsed = now - start
-    const progress = Math.min(elapsed / duration, 1)
-    // easeOutCubic
-    const eased = 1 - Math.pow(1 - progress, 3)
-    const current = Math.round(from + diff * eased)
-    el.textContent = current.toLocaleString('zh-CN')
-    if (progress < 1) requestAnimationFrame(frame)
-  }
-
-  requestAnimationFrame(frame)
-}
-
-/**
- * 淡入动画
- */
-export function fadeIn(el, duration = 200) {
-  if (prefersReducedMotion()) return
-  el.style.opacity = '0'
-  el.style.transition = `opacity ${duration}ms ease`
-  requestAnimationFrame(() => {
-    el.style.opacity = '1'
-  })
-}
-
-/**
- * 滑入动画
- */
-export function slideUp(el, duration = 200) {
-  if (prefersReducedMotion()) return
-  el.style.opacity = '0'
-  el.style.transform = 'translateY(8px)'
-  el.style.transition = `opacity ${duration}ms ease, transform ${duration}ms ease`
-  requestAnimationFrame(() => {
-    el.style.opacity = '1'
-    el.style.transform = 'translateY(0)'
-  })
 }

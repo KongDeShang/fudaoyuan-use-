@@ -42,7 +42,7 @@
 
     <!-- 班级卡片 -->
     <div v-if="classGroups.length" class="warn-class-grid">
-      <div v-for="g in classGroups" :key="g.className" class="warn-class-card" @click="openClass(g.className)">
+      <div v-for="g in classGroups" :key="g.className" class="warn-class-card" v-activate @click="openClass(g.className)">
         <div class="warn-class-card__head">
           <span class="warn-class-card__name">{{ g.className }}</span>
           <span v-if="g.red" class="warn-class-card__red">红 {{ g.red }}</span>
@@ -71,7 +71,7 @@
           v-for="s in classStudents"
           :key="s.studentName"
           class="warn-student"
-          @click="openStudent(s.studentName)"
+          v-activate @click="openStudent(s.studentName)"
         >
           <AvatarChip :name="s.studentName" :gender="store.genderOf(s.studentName)" size="small" />
           <div class="warn-student__info">

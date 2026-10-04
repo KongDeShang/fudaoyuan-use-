@@ -53,7 +53,7 @@
 
     <!-- 班级卡片视图：以班级分类总览 -->
     <div v-if="view === 'classes'" class="class-grid">
-      <div v-for="g in classCards" :key="g.className" class="class-card" @click="openClass(g.className)">
+      <div v-for="g in classCards" :key="g.className" class="class-card" v-activate @click="openClass(g.className)">
         <div class="class-card__head">
           <span class="class-card__name">{{ g.className }}</span>
           <span v-if="g.focus" class="class-card__focus">重点 {{ g.focus }} 人</span>
@@ -142,7 +142,7 @@
                 :key="i"
                 class="student-card__dyn student-card__dyn--clickable"
                 title="打开档案定位到这条记录"
-                @click.stop="openProfileAt(student, d.section)"
+                v-activate @click.stop="openProfileAt(student, d.section)"
               >
                 <span class="student-card__dyn-date">{{ d.date }}</span>
                 <span class="student-card__dyn-title">{{ d.sectionLabel }} · {{ d.title }}</span>

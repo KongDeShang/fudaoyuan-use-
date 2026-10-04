@@ -18,7 +18,7 @@
 
     <el-card shadow="hover">
       <div v-if="filteredRecords.length" class="stay-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="stay-item" @click="openDetail(record)">
+        <div v-for="record in filteredRecords" :key="record.id" class="stay-item" v-activate @click="openDetail(record)">
           <AvatarChip :name="record.studentName" :gender="store.genderOf(record.studentName)" size="small" />
           <div class="stay-item__info">
             <div class="stay-item__address">住址：{{ record.address }}</div>

@@ -77,7 +77,7 @@
         v-for="g in classGroups"
         :key="g.className"
         class="talk-card"
-        @click="openClass(g.className)"
+        v-activate @click="openClass(g.className)"
       >
         <div class="talk-card__head">
           <span class="talk-card__name">{{ g.className }}</span>
@@ -103,7 +103,7 @@
           :key="s.studentName"
           class="talk-student"
           :class="{ 'talk-student--hit': s.hit }"
-          @click="openStudent(s.studentName)"
+          v-activate @click="openStudent(s.studentName)"
         >
           <AvatarChip :name="s.studentName" size="small" />
           <div class="talk-student__info">

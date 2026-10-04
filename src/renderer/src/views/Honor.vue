@@ -22,7 +22,7 @@
         v-for="g in groups"
         :key="g.key"
         class="honor-group-card"
-        @click="openGroup(g.key)"
+        v-activate @click="openGroup(g.key)"
       >
         <div class="honor-group-card__name">{{ g.label }}</div>
         <div class="honor-group-card__count">{{ g.count }} 人次</div>
@@ -51,7 +51,7 @@
             :key="record.id"
             class="honor-item"
             title="点击查看该学生荣誉时间线"
-            @click="openTimeline(record.studentName)"
+            v-activate @click="openTimeline(record.studentName)"
           >
             <AvatarChip :name="record.studentName" size="small" />
             <div class="honor-item__info">

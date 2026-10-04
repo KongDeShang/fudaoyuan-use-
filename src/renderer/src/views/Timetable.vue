@@ -38,7 +38,7 @@
               :key="`${p.value}-${day.value}`"
               class="schedule-cell schedule-cell--slot"
               :class="{ 'schedule-cell--occupied': hasLesson(day.value, p.value) }"
-              @click="openCell(day.value, p.value)"
+              v-activate @click="openCell(day.value, p.value)"
             >
               <template v-if="hasLesson(day.value, p.value)">
                 <div class="lesson">

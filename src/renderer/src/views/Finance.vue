@@ -22,7 +22,7 @@
         v-for="g in groups"
         :key="g.key"
         class="finance-group-card"
-        @click="ui.drillIn = g.key"
+        v-activate @click="ui.drillIn = g.key"
       >
         <div class="finance-group-card__name">{{ g.label }}</div>
         <div class="finance-group-card__count">{{ g.count }} 条记录</div>
@@ -48,7 +48,7 @@
             :key="record.id"
             class="finance-item"
             title="点击查看该学生资助时间线"
-            @click="openTimeline(record.studentName)"
+            v-activate @click="openTimeline(record.studentName)"
           >
             <div class="finance-item__chip">
               <AvatarChip :name="record.studentName" size="small" />

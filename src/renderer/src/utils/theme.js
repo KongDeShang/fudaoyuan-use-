@@ -12,7 +12,7 @@ const PREF_KEY = 'edu-workbench:theme-pref'
 /**
  * 当前是不是深色 —— **全应用共享的那一个**。
  *
- * 以前顶栏自己存了一份 `ref(isDarkMode())`，而设置页换主题走的是另一条路
+ * 以前顶栏自己存了一份 `ref(读 .dark 类)`，而设置页换主题走的是另一条路
  * （直接调 `applyPref`）。共用的 localStorage 让两边在**重新加载之后**一致，
  * 但当场是不同步的：在设置页切成深色，顶栏的太阳/月亮图标不会变；更要紧的是
  * 顶栏那个按钮的可访问名（C3 给它加了 `aria-label="外观：浅色模式"`）会一直
@@ -74,11 +74,4 @@ export function watchSystem(onChange) {
   }
   mq.addEventListener('change', handler)
   return () => mq.removeEventListener('change', handler)
-}
-
-/**
- * 获取当前是否深色模式
- */
-export function isDarkMode() {
-  return document.documentElement.classList.contains('dark')
 }
