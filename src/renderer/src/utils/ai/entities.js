@@ -100,8 +100,15 @@ export const DOMAINS = {
   },
   alerts: {
     // 规则告警没有独立页面，入口在首页；结果由 scanAlerts 现算
+    // （'规则' 已交给 alertpanel：单独问「有哪些规则」给的是规则面板，
+    //  而不是当前触发的告警列表）
     label: '规则告警', route: '/', collection: 'alerts', askable: true, derived: true,
-    words: ['告警', '提醒', '风险', '规则', '异常']
+    words: ['告警', '提醒', '风险', '异常']
+  },
+  alertpanel: {
+    // 预警规则面板：规则的"定义清单"，与 alerts（当前触发哪些告警）互补
+    label: '预警规则', route: '/', collection: 'alerts', askable: true, derived: true,
+    words: ['预警规则', '告警规则', '规则面板', '规则清单', '规则说明', '规则都是', '规则怎么', '有哪些规则']
   },
   summary: {
     label: '本月总结', route: null, collection: null, askable: true, broad: true,

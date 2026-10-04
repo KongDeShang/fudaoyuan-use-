@@ -47,6 +47,7 @@ import { isPsychCrisis, isPsychWatch } from '../psych'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
 import { buildDataHealth } from './dataHealth'
+import { buildAlertPanel } from './alertPanel'
 import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
@@ -1407,6 +1408,9 @@ const INTENTS = [
   { id: 'talks', title: '谈话与回访', match: termsToRegex(DOMAINS.talks.words), build: buildTalks },
   { id: 'tasks', title: '待办任务', match: termsToRegex(DOMAINS.tasks.words), build: buildTasks },
   { id: 'warnhelp', title: '学业预警', match: termsToRegex(DOMAINS.warnhelp.words), build: buildWarnhelp },
+  // 预警规则面板（模块 4）：规则的"定义清单" —— 排在 warnhelp / alerts 之前，
+  // 「预警规则」里的'预警'与'规则'分别会被那两域截走，面板必须先接
+  { id: 'alertpanel', title: '预警规则面板', match: termsToRegex(DOMAINS.alertpanel.words), build: buildAlertPanel },
   { id: 'focus', title: '重点学生', match: termsToRegex(DOMAINS.focus.words), build: buildFocus },
   { id: 'alerts', title: '规则告警', match: termsToRegex(DOMAINS.alerts.words), build: buildAlerts },
   // 工作简报（任务 4）：时段可选，多域汇总 —— 排在 summary 之前且非 broad，
