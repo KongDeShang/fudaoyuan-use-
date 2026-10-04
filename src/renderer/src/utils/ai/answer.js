@@ -1435,7 +1435,8 @@ function runIntent(intent, store, opts) {
  * @param {string} question 用户原话
  * @param {Object} store appStore 实例
  * @param {Object} [options]
- * @param {boolean} [options.maskNames=true] 是否对姓名脱敏（对应界面的隐私开关）
+ * @param {Date} [options.now] 注入"现在"，让涉及日期口径的结论可测（默认取系统时间）
+ * @param {Object} [options.filters] 预抽好的筛条件（不传则从 question 里抽），测试用
  * @param {Array<{label:string,text:string}>} [options.suggest] 落回兜底时给的可点问法，
  *   由调用方按**当前页面**给出（见 utils/ai/pageContext.js）。传空就用通用清单。
  *   这一层不认识路由，也不该认识 —— 路由是界面的事，这里只负责把给它的东西放上去。
@@ -1463,7 +1464,10 @@ export function answerQuestion(question, store, options = {}) {
     ? options.shape
     : parseShape(q, { classTokens: classTok, now })
   const opts = {
-    maskNames: false,
+    // 这里原本放着 `maskNames: false` 之类的默认值 —— 已经没有"隐私开关"这回事了
+    // （姓名一律不脱敏，数据纯本机），留着这样一个**没人读的字段**只会让后来的人
+    // 以为"开关还在、只是默认关着"，从而把它重新接回界面。删掉。
+    // 旧调用仍可传 options.maskNames，它不会报错，也不会改变任何行为。
     suggest: null,
     ...options,
     // 模块导出等意图需要读原文来识别目标模块

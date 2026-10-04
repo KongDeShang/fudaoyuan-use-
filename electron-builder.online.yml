@@ -52,6 +52,28 @@ asarUnpack:
   - node_modules/**/*.node
   - '**/*.wasm'
 
+# ── Electron 保险丝 ────────────────────────────────────────────────────────
+# electron-builder 直接内置 @electron/fuses（无需新增依赖），在打包时改写
+# electron.exe 里那几个熔丝位。下面三条都只是**关掉本应用用不到的能力**，
+# 对功能零影响，但对"本机上的其他程序能不能借这个 exe 干别的事"影响很大：
+#   runAsNode        默认**开着** —— `set ELECTRON_RUN_AS_NODE=1 && 教育工作台.exe script.js`
+#                    就等于在本机得到一个通用 node 解释器（能读文件、能起网络）；
+#   nodeOptions     默认**开着** —— NODE_OPTIONS=--require evil.js 可以直接往主进程注入代码；
+#   cliInspect      默认**开着** —— 加一个 --inspect 就能挂调试器读进程内存（含学生数据）。
+# 三者都要"能在这台机器上设环境变量/改命令行"才谈得上利用，属于纵深防御，
+# 但代价确实是零 —— 本应用既不 fork 子进程、也不用 NODE_OPTIONS。
+#
+# 另外三条**刻意不开**（见交付说明"安全边界"一节）：
+#   enableEmbeddedAsarIntegrityValidation / onlyLoadAppFromAsar 在 Windows 上与
+#     签名状态耦合，未签名的安装包上行为不一致，可能在别人机器上"装完打不开"；
+#   grantFileProtocolExtraPrivileges 关掉会削弱 file:// 页面的能力，而本应用
+#     生产环境正是 loadFile("dist/index.html")，需要一次打包后的实机冒烟才能确认。
+# 这三条要随代码签名证书一起做，不是"顺手打开"的事。
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+
 # 差异 ②：**没有** extraResources。离线包在这里把 resources/models（约 470MB）
 # 拷进安装目录的 resources/models，在线包刻意不拷。
 # 少写这一段就是"不带模型"的**全部**含义，不要在这里补任何占位。

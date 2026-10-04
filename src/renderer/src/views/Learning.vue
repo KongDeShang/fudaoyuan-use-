@@ -22,8 +22,12 @@
             <div class="learning-item__title">{{ record.title }}</div>
             <div class="learning-item__meta">{{ record.category }} · {{ record.date }}</div>
             <div v-if="record.content" class="learning-item__content">{{ record.content }}</div>
+            <!-- 认得出协议才做链接，否则只显示文字：href 的值是用户自由录入的 -->
             <div v-if="record.url" class="learning-item__url">
-              <a :href="record.url" target="_blank" rel="noopener">{{ record.url }}</a>
+              <a v-if="safeUrl(record.url)" :href="safeUrl(record.url)" target="_blank" rel="noopener">{{ record.url }}</a>
+              <span v-else class="learning-item__url-plain" title="不是有效的网页地址（需要以 http:// 或 https:// 开头）">
+                {{ record.url }}
+              </span>
             </div>
           </div>
           <div class="learning-item__actions">
@@ -45,6 +49,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
+import { safeUrl } from '../utils/safeUrl'
 import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -92,5 +97,7 @@ const filteredRecords = computed(() => {
 .learning-item__url { font-size: 12px; margin-top: 4px; }
 .learning-item__url a { color: var(--accent); text-decoration: none; }
 .learning-item__url a:hover { text-decoration: underline; }
+/* 认不出的地址显示成普通文字（而不是一个点了没反应的链接） */
+.learning-item__url-plain { color: var(--text-3); cursor: help; }
 .learning-item__actions { display: flex; gap: 4px; }
 </style>

@@ -620,8 +620,10 @@ function registerModelsIpc({ ipcMain, assertTrusted, release }) {
    * 打开"下载模型"的存放目录，供界面上的「打开目录」按钮使用。
    *
    * 刻意**不接受前端传路径**：目录由主进程自己算，没有路径穿越的入口。
-   * 也不复用 app:openPath —— 那个 handler 按设计只放行 documents/ 之内（见 index.js
-   * 的 resolveInDocs），模型目录在 userData/models，走它会被自己的边界挡下来。
+   * 也不复用 app:openPath —— 那个 handler 的边界是**整个 userData 目录**
+   * （见 index.js：只做 userData 前缀包含判断，没有更细的白名单），
+   * 而"打开一个目录"这件事只有这一个调用点，单独一个 handler 反而更好审。
+   * （`docs:*` 那套有自己的 documents/ 边界，见 main/docsIpc.js。）
    */
   ipcMain.handle('models:openDir', async (event) => {
     assertTrusted(event)

@@ -4,6 +4,7 @@ import {
   decryptBackup,
   isEncryptedBackup,
   isCryptoAvailable,
+  validateEnvelope,
   MIN_PASSWORD_LENGTH
 } from '../src/renderer/src/utils/crypto'
 
@@ -92,5 +93,84 @@ describe('备份加密', () => {
     expect(serialized).not.toContain('130102200401011234')
     expect(serialized).not.toContain('张伟')
     expect(serialized).not.toContain('需持续关注')
+  })
+})
+
+/**
+ * 信封参数同样是输入。
+ *
+ * 这些值**来自文件**：解密端打开一份备份，就按文件说的迭代次数去算密钥。
+ * 加密强度靠 GCM 保证，但"要不要开始算"必须自己说了算 ——
+ * 一份 iterations 写成 1e12 的文件会让界面在 PBKDF2 里卡死，
+ * 同步、不可中断、没有进度，用户唯一的出路是强杀进程。
+ */
+describe('加密信封的参数闸门', () => {
+  async function envelope(overrides = {}, kdfOverrides = {}) {
+    const env = await encryptBackup(SAMPLE, PASSWORD)
+    return { ...env, ...overrides, kdf: { ...env.kdf, ...kdfOverrides } }
+  }
+
+  it('迭代次数离谱就直接拒，不开始算（这条是防卡死，不是防破解）', async () => {
+    await expect(decryptBackup(await envelope({}, { iterations: 1e12 }), PASSWORD))
+      .rejects.toThrow(/迭代次数不在可接受范围/)
+    await expect(decryptBackup(await envelope({}, { iterations: 1 }), PASSWORD))
+      .rejects.toThrow(/迭代次数不在可接受范围/)
+    await expect(decryptBackup(await envelope({}, { iterations: 'abc' }), PASSWORD))
+      .rejects.toThrow(/迭代次数不在可接受范围/)
+  })
+
+  it('区间内的"别的次数"照样能解 —— 卡的是范围，不是"必须等于 600000"', async () => {
+    // 用另一个合法次数（这里 20000）真加一份密再解：证明闸门放行的是区间，
+    // 所以将来把 KDF_ITERATIONS 调高时，旧文件不会被这一层挡住。
+    const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    async function encryptWith(iterations) {
+      const salt = crypto.getRandomValues(new Uint8Array(16))
+      const iv = crypto.getRandomValues(new Uint8Array(12))
+      const material = await crypto.subtle.importKey(
+        'raw', new TextEncoder().encode(PASSWORD), 'PBKDF2', false, ['deriveKey']
+      )
+      const key = await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+        material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']
+      )
+      const ct = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(SAMPLE))
+      )
+      return {
+        magic: 'edu-workbench-encrypted',
+        format: 1,
+        kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations, salt: b64(salt) },
+        cipher: { name: 'AES-GCM', iv: b64(iv) },
+        ciphertext: b64(ct)
+      }
+    }
+
+    const env = await encryptWith(20000)
+    const restored = await decryptBackup(env, PASSWORD)
+    expect(restored).toEqual(SAMPLE)
+  })
+
+  it('盐与 IV 的长度也卡住（base64 解出一个巨大"盐"同样是内存炸弹）', async () => {
+    await expect(decryptBackup(await envelope({}, { salt: btoa('x'.repeat(200)) }), PASSWORD))
+      .rejects.toThrow(/盐长度异常/)
+    await expect(decryptBackup(await envelope({ cipher: { name: 'AES-GCM', iv: btoa('short') } }), PASSWORD))
+      .rejects.toThrow(/IV 长度异常/)
+    await expect(decryptBackup(await envelope({}, { salt: '不是 base64!!' }), PASSWORD))
+      .rejects.toThrow(/不是有效的 base64/)
+  })
+
+  it('算法对不上时给出的是"算法不支持"，而不是误导人的"口令错误"', async () => {
+    expect((await validateEnvelope(await envelope({}, { hash: 'SHA-1' }))).error).toMatch(/不支持的哈希算法/)
+    expect((await validateEnvelope(await envelope({ cipher: { name: 'AES-CBC', iv: 'AAAAAAAAAAAAAAAA' } }))).error)
+      .toMatch(/不支持的加密算法/)
+    expect((await validateEnvelope(await envelope({}, { name: 'scrypt' }))).error).toMatch(/不支持的密钥派生算法/)
+  })
+
+  it('正常信封通过校验，并把解好的盐 / IV 交出来（省掉第二处 base64 解码）', async () => {
+    const r = validateEnvelope(await encryptBackup(SAMPLE, PASSWORD))
+    expect(r.ok).toBe(true)
+    expect(r.salt.length).toBe(16)
+    expect(r.iv.length).toBe(12)
+    expect(r.iterations).toBeGreaterThanOrEqual(100000)
   })
 })

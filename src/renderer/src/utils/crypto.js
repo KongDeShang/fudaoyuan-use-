@@ -22,6 +22,25 @@ const IV_BYTES = 12
 /** 备份口令保护的是学生隐私数据，不接受弱口令。 */
 export const MIN_PASSWORD_LENGTH = 8
 
+/**
+ * 可接受的迭代次数区间 —— **必须设上界**。
+ *
+ * 迭代次数是**解密端从文件里读出来的**：打开一份别人的备份，就按那份文件说的
+ * 次数去烧 CPU。600000 次在这台机器上大约半秒，而一个把 iterations 写成
+ * 1e12 的文件会让标签页卡死在 PBKDF2 里 —— 同步、不可中断、进度为零，
+ * 用户看到的是"点了导入，界面就再也不动了"，强杀进程之外没有出路。
+ * 解密是**在用户已经信任这份文件之后**才发生的事，所以这不是"防坏人拿到数据"，
+ * 而是"别让一个畸形文件把应用变成砖头"。
+ *
+ * 上界取 500 万：比当前值高 8 倍，将来调高迭代次数不会误伤旧实现，
+ * 而再往上就不是"更安全的备份"，是构造出来的负载。
+ * 下界 10000 不是安全边界（弱化的只有那份文件自己的强度），只是把明显畸形的值挡掉。
+ */
+const MIN_ITERATIONS = 10000
+const MAX_ITERATIONS = 5000000
+/** 盐与 IV 的长度也要卡：base64 解出一个几百 MB 的"盐"同样是内存炸弹。 */
+const MAX_SALT_BYTES = 64
+
 function toBase64(bytes) {
   let s = ''
   const view = new Uint8Array(bytes)
@@ -70,6 +89,53 @@ export function isEncryptedBackup(data) {
 }
 
 /**
+ * 校验信封的算法与 KDF 参数，**在派生密钥之前**。
+ *
+ * 单列一个函数是为了让"参数是否可接受"成为可单独测试、可单独引用的规则 ——
+ * 这里是"文件说什么就照做什么"的唯一一处，散在 decryptBackup 里就不会有人再检查。
+ * 通过时顺手把 base64 解好返回，省掉解密端第二次解码与第二处 try/catch。
+ *
+ * @returns {{ok: true, iterations: number, salt: Uint8Array, iv: Uint8Array}
+ *          | {ok: false, error: string}}
+ */
+export function validateEnvelope(envelope) {
+  if (!isEncryptedBackup(envelope)) return { ok: false, error: '不是加密备份文件' }
+  const { kdf, cipher, ciphertext } = envelope
+  if (!kdf?.salt || !kdf?.iterations || !cipher?.iv || !ciphertext) {
+    return { ok: false, error: '加密备份文件结构不完整' }
+  }
+  // 算法名必须是我们认的那两个：不认却继续走下去，只会得到一个
+  // "口令错误，或文件已损坏"的误导提示（其实是算法对不上）。
+  if (kdf.name && kdf.name !== 'PBKDF2') return { ok: false, error: `不支持的密钥派生算法：${kdf.name}` }
+  if (kdf.hash && kdf.hash !== 'SHA-256') return { ok: false, error: `不支持的哈希算法：${kdf.hash}` }
+  if (cipher.name && cipher.name !== 'AES-GCM') return { ok: false, error: `不支持的加密算法：${cipher.name}` }
+
+  const iterations = Number(kdf.iterations)
+  if (!Number.isInteger(iterations) || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
+    return {
+      ok: false,
+      error: `加密备份的迭代次数不在可接受范围（${MIN_ITERATIONS}–${MAX_ITERATIONS}）：${kdf.iterations}`
+    }
+  }
+
+  let salt
+  let iv
+  try {
+    salt = fromBase64(kdf.salt)
+    iv = fromBase64(cipher.iv)
+  } catch (_) {
+    return { ok: false, error: '加密备份的盐或 IV 不是有效的 base64' }
+  }
+  if (salt.length < SALT_BYTES || salt.length > MAX_SALT_BYTES) {
+    return { ok: false, error: `加密备份的盐长度异常（${salt.length} 字节）` }
+  }
+  if (iv.length !== IV_BYTES) {
+    return { ok: false, error: `加密备份的 IV 长度异常（${iv.length} 字节，应为 ${IV_BYTES}）` }
+  }
+  return { ok: true, iterations, salt, iv }
+}
+
+/**
  * 加密备份数据。
  * @param {Object} data - buildBackupPayload() 的产物
  * @param {string} password
@@ -115,24 +181,19 @@ export async function decryptBackup(envelope, password) {
   if (!isCryptoAvailable()) {
     throw new Error('当前环境不支持解密（WebCrypto 不可用）')
   }
-  if (!isEncryptedBackup(envelope)) {
-    throw new Error('不是加密备份文件')
-  }
-  const { kdf, cipher, ciphertext } = envelope
-  if (!kdf?.salt || !kdf?.iterations || !cipher?.iv || !ciphertext) {
-    throw new Error('加密备份文件结构不完整')
-  }
+  // 参数先过闸：迭代次数上限、盐/IV 长度、算法名 —— 全在派生密钥之前判完，
+  // 免得一个畸形信封变成一次烧满 CPU 的 PBKDF2（见 MIN_ITERATIONS 的说明）。
+  const checked = validateEnvelope(envelope)
+  if (!checked.ok) throw new Error(checked.error)
+  const { iterations, salt, iv } = checked
+  const ciphertext = envelope.ciphertext
 
-  const key = await deriveKey(
-    String(password ?? ''),
-    fromBase64(kdf.salt),
-    kdf.iterations
-  )
+  const key = await deriveKey(String(password ?? ''), salt, iterations)
 
   let plain
   try {
     plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: fromBase64(cipher.iv) },
+      { name: 'AES-GCM', iv },
       key,
       fromBase64(ciphertext)
     )

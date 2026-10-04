@@ -5,6 +5,7 @@ const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } =
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
 const { registerReportIpc } = require('./reportIpc')
+const { registerDocsIpc } = require('./docsIpc')
 
 let mainWindow
 
@@ -108,62 +109,12 @@ function registerIpc() {
     userDataDir: () => app.getPath('userData')
   })
 
-  // 文档资料库
-  const DOCS_DIR = () => path.join(app.getPath('userData'), 'documents')
-
-  const resolveInDocs = (p) => {
-    const root = path.resolve(DOCS_DIR())
-    const target = path.resolve(String(p || ''))
-    if (target === root || !target.startsWith(root + path.sep)) return null
-    return target
-  }
-
-  ipcMain.handle('docs:addFile', async (event, payload) => {
-    assertTrusted(event)
-    const dir = DOCS_DIR()
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
-    // 文件名只取 basename，再用 resolveInDocs 复核一次，
-    // 拦住 "../../xxx" 这类穿越（docs:open / docs:delete 已经是这么做的）。
-    const safeName = path.basename(String(payload?.name || ''))
-    if (!safeName) throw new Error('文件名无效')
-    const dest = resolveInDocs(path.join(dir, safeName))
-    if (!dest) throw new Error('路径越界')
-    if (payload.buffer) {
-      await fs.promises.writeFile(dest, Buffer.from(payload.buffer))
-    } else if (payload.srcPath) {
-      await fs.promises.copyFile(payload.srcPath, dest)
-    }
-    return { ok: true, path: dest }
-  })
-
-  ipcMain.handle('docs:open', async (event, payload) => {
-    assertTrusted(event)
-    const target = resolveInDocs(payload.path)
-    if (!target) throw new Error('路径越界')
-    await shell.openPath(target)
-  })
-
-  ipcMain.handle('docs:delete', async (event, payload) => {
-    assertTrusted(event)
-    const target = resolveInDocs(payload.path)
-    if (!target) throw new Error('路径越界')
-    await fs.promises.unlink(target)
-    return { ok: true }
-  })
-
-  ipcMain.handle('docs:readAll', async (event) => {
-    assertTrusted(event)
-    const dir = DOCS_DIR()
-    if (!fs.existsSync(dir)) return []
-    const files = []
-    for (const name of fs.readdirSync(dir)) {
-      const full = path.join(dir, name)
-      const stat = fs.statSync(full)
-      if (stat.isFile()) {
-        files.push({ name, size: stat.size, mtime: stat.mtime.toISOString() })
-      }
-    }
-    return files
+  // 文档资料库 —— 实现见 main/docsIpc.js（扩展名白名单 + 体积上限 + 落点复核）。
+  // 拆出去的理由与 backupIpc 相同：探针要注册**同一份实现**才有意义。
+  registerDocsIpc({
+    ipcMain,
+    assertTrusted,
+    userDataDir: () => app.getPath('userData')
   })
 
   // 本地模型引擎（node-llama-cpp，仅主进程）。

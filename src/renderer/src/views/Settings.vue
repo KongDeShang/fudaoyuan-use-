@@ -259,6 +259,24 @@
               <code>教育工作台-自动备份-*.json</code>，目录里你自己的文件不会被删）。
               数据本身仍存在应用数据目录里，改这里只是决定"备份副本放哪儿"。
             </div>
+
+            <!--
+              自动备份刻意**不加密**，这里必须说清为什么、以及该怎么办。
+              加密得有个密钥：自动备份是静默的、没人能当场输口令，只能把密钥交给
+              系统凭据服务（DPAPI）存在本机 —— 那等于把备份绑死在"这台电脑的这个
+              Windows 账户"上，换机、重装、重建账户都解不开。而"电脑坏了，把备份
+              拿到新机器上恢复"恰恰是备份存在的首要理由；为了防泄露把这件首要的事
+              做废，是拿用户真正需要的东西去换他未必遇到的场景。
+              于是取舍定为：本地自动备份保持明文（**可恢复性优先**），
+              往外带的需求交给带口令的「导出加密备份」—— 那里用户在场、能输口令，
+              密钥来自他的记忆，而不是这台机器。
+            -->
+            <el-alert class="backup-pii-tip" type="warning" :closable="false" show-icon>
+              <template #title>自动备份是<b>明文</b>文件</template>
+              里面含学号、身份证号、心理摸排等学生信息，请指向本机磁盘或只有你能看到的位置。
+              要放进 U 盘 / 网盘或发给别人，请改用上面的<b>「导出加密备份」</b>——
+              它带口令，口令丢失则无法恢复。
+            </el-alert>
           </div>
 
           <div class="data-stats">
@@ -758,6 +776,10 @@ function downloadTemplate() {
 
 .backup-row { display: flex; gap: 10px; align-items: baseline; padding: 5px 2px; font-size: 12.5px; }
 .backup-row__label { color: var(--text-3); flex-shrink: 0; width: 60px; }
+/* 明文提醒：它是"要读"的内容，不是装饰，所以给正常行高与和上面一致的间距 */
+.backup-pii-tip { margin-top: 10px; }
+.backup-pii-tip :deep(.el-alert__title) { font-size: 12.5px; }
+.backup-pii-tip :deep(.el-alert__content) { font-size: 12.5px; line-height: 1.65; }
 .backup-row__value {
   color: var(--text-1); min-width: 0;
   overflow-wrap: anywhere;   /* 长路径必须能折行，否则把卡片撑破 */

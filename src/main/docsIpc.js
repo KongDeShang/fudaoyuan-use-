@@ -1,0 +1,134 @@
+/**
+ * 文档资料库 IPC（addFile / open / delete / readAll）。
+ *
+ * 从 index.js 拆出来，理由与 backupIpc / reportIpc 相同：让探针注册**同一份实现**
+ * 去验真实的落盘、扩展名白名单与路径越界，而不是验一份自己抄的副本。
+ *
+ * ── 这一批做了什么，以及为什么 ─────────────────────────────────────
+ * 原来的 `docs:addFile` 接受任意 `buffer`（内容）或 `srcPath`（任意绝对路径）落盘，
+ * 文件名取 basename 后**保留调用方给的扩展名**；而 `docs:open` 会 `shell.openPath`
+ * 这个路径。三件事串起来是一条执行链：渲染层若被注入 JS，可以写一个 `.exe`/`.bat`/
+ * `.lnk`/`.html` 进 documents 目录再请求打开它。上面还有 contextIsolation + sandbox
+ * 与 assertTrusted，所以这条链**需要先有渲染层的任意 JS 执行**才能触发 —— 但
+ * "能执行 JS 就什么都挡不住"正是纵深防御要否掉的前提：写文件这一步应当自己站稳。
+ *
+ * 现在：
+ *   ① **扩展名白名单**：只收办公文档 / 图片 / 纯文本 / 压缩包。可执行、脚本、
+ *      快捷方式、HTML/SVG（浏览器里能跑脚本的"文档"）一律拒 —— 白名单而不是黑名单，
+ *      因为漏一个黑名单项就等于没拦。
+ *   ② **`srcPath` 分支删除**：它是"把磁盘上任意文件拷进资料库"的原语，没有任何调用方。
+ *   ③ 单文件上限 64MB，避免一次调用把磁盘填满。
+ *   ④ `open` 同样走白名单：目录里若已有历史遗留的危险文件（或用户自己拷进去的），
+ *      也不给它被 shell 打开的机会。
+ *
+ * 注：整个 docs 面在渲染层**目前没有调用方**（ebridge 里四个包装函数无人引用）。
+ * 保留 + 收紧而不是删除，是因为"资料库"很可能还要接回来；真要删，见交付说明。
+ */
+const path = require('path')
+const fs = require('fs')
+const { shell } = require('electron')
+
+/** 只放行"打开它不会执行代码"的类型。注意这里**没有** html/htm/svg/js/exe/bat/cmd/
+ *  ps1/vbs/lnk/url/hta/scr/iso —— 那几类要么能在浏览器里跑脚本，要么能被系统直接执行。 */
+const ALLOWED_EXT = new Set([
+  'pdf', 'txt', 'md', 'csv', 'rtf',
+  'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'wps', 'et', 'dps',
+  'jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'tif', 'tiff',
+  'zip', 'rar', '7z'
+])
+
+/** 单文件上限 64MB。资料库放的是政策文件与材料，不是模型权重。 */
+const MAX_BYTES = 64 * 1024 * 1024
+
+/** 取小写扩展名（不含点）；没有扩展名返回空串 */
+function extOf(name) {
+  const m = String(name || '').match(/\.([A-Za-z0-9]+)$/)
+  return m ? m[1].toLowerCase() : ''
+}
+
+function isAllowedExt(name) {
+  return ALLOWED_EXT.has(extOf(name))
+}
+
+/**
+ * @param {Object} deps
+ * @param {import('electron').IpcMain} deps.ipcMain
+ * @param {(event: any) => void} deps.assertTrusted 来源校验（由 index.js 传入）
+ * @param {() => string} deps.userDataDir 取 userData 目录（探针可指向临时目录）
+ * @param {(p: string) => Promise<string>} [deps.openPath] 打开方式，默认 shell.openPath
+ */
+function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
+  const open = openPath || ((p) => shell.openPath(p))
+  const docsDir = () => path.join(userDataDir(), 'documents')
+
+  const resolveInDocs = (p) => {
+    const root = path.resolve(docsDir())
+    const target = path.resolve(String(p || ''))
+    if (target === root || !target.startsWith(root + path.sep)) return null
+    return target
+  }
+
+  ipcMain.handle('docs:addFile', async (event, payload) => {
+    assertTrusted(event)
+    const name = path.basename(String((payload && payload.name) || ''))
+    if (!name || name === '.' || name === '..') throw new Error('文件名无效')
+    if (!isAllowedExt(name)) {
+      throw new Error(`不支持的文件类型：${extOf(name) ? '.' + extOf(name) : '（无扩展名）'}`)
+    }
+    const buf = payload && payload.buffer
+    if (!buf) throw new Error('缺少文件内容')
+    // 经 IPC 过来的是 Uint8Array（结构化克隆），Buffer.from 能吃；但传进来的若是
+    // 别的东西（对象、数字…），Buffer.byteLength 会抛一个跟"文件内容"毫无关系的
+    // TypeError。先归一化成 Buffer，把体积判断和写入都建在同一个值上。
+    let data
+    try {
+      data = Buffer.from(buf)
+    } catch (error) {
+      throw new Error('文件内容无效', { cause: error })
+    }
+    if (data.length > MAX_BYTES) throw new Error(`文件过大（上限 ${MAX_BYTES / 1024 / 1024}MB）`)
+
+    const dir = docsDir()
+    const dest = resolveInDocs(path.join(dir, name))
+    if (!dest) throw new Error('路径越界')
+    fs.mkdirSync(dir, { recursive: true })
+    await fs.promises.writeFile(dest, data)
+    return { ok: true, path: dest, name }
+  })
+
+  ipcMain.handle('docs:open', async (event, payload) => {
+    assertTrusted(event)
+    const target = resolveInDocs(payload && payload.path)
+    if (!target) throw new Error('路径越界')
+    // 目录里已有的历史文件同样过白名单：不给自己留"绕过写入侧"的口子
+    if (!isAllowedExt(target)) throw new Error('不支持的文件类型，已拒绝打开')
+    const err = await open(target)
+    if (err) throw new Error(String(err))
+    return { ok: true }
+  })
+
+  ipcMain.handle('docs:delete', async (event, payload) => {
+    assertTrusted(event)
+    const target = resolveInDocs(payload && payload.path)
+    if (!target) throw new Error('路径越界')
+    await fs.promises.unlink(target)
+    return { ok: true }
+  })
+
+  ipcMain.handle('docs:readAll', async (event) => {
+    assertTrusted(event)
+    const dir = docsDir()
+    if (!fs.existsSync(dir)) return []
+    const files = []
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name)
+      const stat = fs.statSync(full)
+      if (stat.isFile()) {
+        files.push({ name, size: stat.size, mtime: stat.mtime.toISOString() })
+      }
+    }
+    return files
+  })
+}
+
+module.exports = { registerDocsIpc, isAllowedExt, extOf, ALLOWED_EXT, MAX_BYTES }

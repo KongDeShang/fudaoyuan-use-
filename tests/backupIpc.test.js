@@ -1,13 +1,18 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import {
+  registerBackupIpc,
   resolveBackupDir,
   rotateBackups,
   readableFsError,
+  readTrustedDir,
+  hasOurBackups,
   BACKUP_PREFIX,
-  LATEST_BACKUP_NAME
+  LATEST_BACKUP_NAME,
+  MAX_IMPORT_BYTES,
+  TRUSTED_DIR_FILE
 } from '../src/main/backupIpc.js'
 
 /**
@@ -124,5 +129,161 @@ describe('readableFsError：把 errno 说成人话', () => {
 
   it('认不出的错误退回原始 message，不吞掉信息', () => {
     expect(readableFsError({ code: 'EWEIRD', message: '奇怪的失败' }, 'D:/bak')).toBe('奇怪的失败')
+  })
+})
+
+/**
+ * 自动备份的落点闸门。
+ *
+ * `backup:autoExport` 会往调用方给的目录里写两份 JSON，并按前缀删旧文件。
+ * 目录可配置之后这条路变成"渲染层传什么路径就往哪儿写"，而目录**本来就该
+ * 只能来自系统目录选择对话框** —— 用户的手指点过那里，才算授权过这个位置。
+ * 下面验的就是"没被选过的目录写不进去""选过的写进去""老机器升级后不误伤"。
+ */
+describe('backup:autoExport 只往"用户亲手选过"的目录写', () => {
+  function setup({ trustedDir, dialogPick, pickCancel } = {}) {
+    const handlers = {}
+    const userData = tmpDir('ud')
+    if (trustedDir !== undefined) {
+      fs.writeFileSync(
+        path.join(userData, TRUSTED_DIR_FILE),
+        JSON.stringify({ dir: trustedDir }),
+        'utf-8'
+      )
+    }
+    registerBackupIpc({
+      ipcMain: { handle: (ch, fn) => { handlers[ch] = fn } },
+      assertTrusted: () => {},
+      getWindow: () => undefined,
+      userDataDir: () => userData,
+      dialogApi: {
+        showOpenDialog: async () => (pickCancel ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [dialogPick] }),
+        showSaveDialog: async () => ({ canceled: true })
+      }
+    })
+    return { h: handlers, userData }
+  }
+
+  const autoExport = (h, options) => h['backup:autoExport']({}, { settings: {} }, options)
+
+  it('没被选过的目录一律拒绝，并说清下一步怎么做', async () => {
+    const { h } = setup({ trustedDir: 'D:/别的地方' })
+    const evil = tmpDir('evil')
+    const r = await autoExport(h, { dir: evil })
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('重新选择一次备份目录')
+    // 关键：一个字节都没落下去
+    expect(fs.readdirSync(evil)).toEqual([])
+  })
+
+  it('未经选择时，往桌面/启动目录这类敏感位置写不进去', async () => {
+    const { h } = setup()
+    const r = await autoExport(h, { dir: tmpDir('sensitive') })
+    expect(r.ok).toBe(false)
+  })
+
+  it('选过的目录（chooseDir 落清单）之后就写得进去', async () => {
+    const picked = tmpDir('picked')
+    const { h, userData } = setup({ dialogPick: picked })
+    const chosen = await h['backup:chooseDir']({})
+    expect(chosen.ok).toBe(true)
+    expect(readTrustedDir(userData)).toBe(picked)
+    // 试写用的探针文件不该留下
+    expect(fs.readdirSync(picked)).toEqual([])
+
+    const r = await autoExport(h, { dir: picked })
+    expect(r.ok).toBe(true)
+    expect(fs.existsSync(path.join(picked, LATEST_BACKUP_NAME))).toBe(true)
+  })
+
+  it('大小写 / 末尾分隔符不同也算同一个目录（Windows 上这是同一个地方）', async () => {
+    const picked = tmpDir('picked')
+    const { h } = setup({ trustedDir: picked })
+    expect((await autoExport(h, { dir: picked.toUpperCase() })).ok).toBe(true)
+    expect((await autoExport(h, { dir: picked + path.sep })).ok).toBe(true)
+  })
+
+  it('默认目录（不传 dir）不受闸门影响 —— 那是主进程自己算的', async () => {
+    const { h, userData } = setup()
+    const r = await autoExport(h, { dir: '' })
+    expect(r.ok).toBe(true)
+    expect(fs.existsSync(path.join(userData, 'backups', LATEST_BACKUP_NAME))).toBe(true)
+  })
+
+  it('老机器升级：清单还没有，但目录里躺着我们写过的备份 → 认（不误伤既有用户）', async () => {
+    const old = tmpDir('old')
+    fs.writeFileSync(path.join(old, LATEST_BACKUP_NAME), '{}', 'utf-8')
+    const { h } = setup() // userData 里没有清单文件
+    expect(hasOurBackups(old)).toBe(true)
+    expect((await autoExport(h, { dir: old })).ok).toBe(true)
+  })
+
+  it('目录里的用户文件不能充当"证据"', async () => {
+    const dir = tmpDir('mine')
+    fs.writeFileSync(path.join(dir, '我的资料.json'), '{}', 'utf-8')
+    fs.writeFileSync(path.join(dir, `${BACKUP_PREFIX}手写的.txt`), 'x', 'utf-8')
+    expect(hasOurBackups(dir)).toBe(false)
+    const { h } = setup()
+    expect((await autoExport(h, { dir })).ok).toBe(false)
+  })
+
+  it('取消选目录时不写清单，也不改变原状', async () => {
+    const { h, userData } = setup({ pickCancel: true })
+    const r = await h['backup:chooseDir']({})
+    expect(r.canceled).toBe(true)
+    expect(readTrustedDir(userData)).toBe('')
+  })
+})
+
+/**
+ * 导入侧：先量体积再读文件，非 JSON 给人话。
+ * 这两条都不是"防坏人"，是"点错文件时别把应用拖死、别给一句看不懂的报错"。
+ */
+describe('backup:import 的体积上限与报错', () => {
+  function setup(pickFile) {
+    const handlers = {}
+    registerBackupIpc({
+      ipcMain: { handle: (ch, fn) => { handlers[ch] = fn } },
+      assertTrusted: () => {},
+      getWindow: () => undefined,
+      userDataDir: () => tmpDir('ud'),
+      dialogApi: {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [pickFile] }),
+        showSaveDialog: async () => ({ canceled: true })
+      }
+    })
+    return handlers
+  }
+
+  it('正常 JSON 读得出来', async () => {
+    const f = path.join(tmpDir(), 'ok.json')
+    fs.writeFileSync(f, JSON.stringify({ students: [], schemaVersion: 2 }), 'utf-8')
+    const r = await setup(f)['backup:import']({})
+    expect(r.ok).toBe(true)
+    expect(r.data.schemaVersion).toBe(2)
+  })
+
+  it('不是 JSON 时给一句人话，而不是 JSON.parse 的原始异常', async () => {
+    const f = path.join(tmpDir(), 'photo.jpg')
+    fs.writeFileSync(f, '\x00\x01\x02 不是文本', 'utf-8')
+    const r = await setup(f)['backup:import']({})
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('不是有效的 JSON')
+  })
+
+  it('超过上限直接拒，且不把文件读进内存', async () => {
+    const f = path.join(tmpDir(), 'huge.json')
+    const stat = {
+      isFile: () => true,
+      size: MAX_IMPORT_BYTES + 1
+    }
+    const spy = vi.spyOn(fs, 'statSync').mockReturnValue(stat)
+    const readSpy = vi.spyOn(fs.promises, 'readFile')
+    const r = await setup(f)['backup:import']({})
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('文件过大')
+    expect(readSpy).not.toHaveBeenCalled()
+    readSpy.mockRestore()
+    spy.mockRestore()
   })
 })
