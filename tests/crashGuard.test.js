@@ -123,7 +123,27 @@ describe('writeCrashReport：轮转与重名', () => {
     const list = listCrashReports({ dir })
     expect(list).toHaveLength(2)
     expect(fs.readFileSync(path.join(dir, list[0].file), 'utf8')).toBe('new')
-    expect(list[0].mtime).toBeGreaterThan(list[1].mtime)
+    // 这里原来比的是 `list[0].mtime > list[1].mtime` —— 在真机上必红：连写两份报告
+    // statSync 回来的 mtimeMs 是**同一个数**（分辨率 1ms，实测 1791121889676.373 两份），
+    // 于是一条正确的实现也过不了、只能看机器脸色。契约是"写入早的排在后面"，
+    // 用文件名里那个定宽时刻来钉才测得准（见 crashGuard.reportSortKey）。
+    expect(list.map((x) => x.file)).toEqual([
+      '2023-11-14T22-14-20-000Z.log',
+      '2023-11-14T22-13-20-000Z.log'
+    ])
+  })
+
+  it('⚠️ 同一毫秒里的两份报告：顺序按写入先后，不按 mtime', () => {
+    // "启动即崩"会在一毫秒里连写几份，而这些文件的 mtimeMs 全相等（见上一条）。
+    // 只按 mtime 排的话比较键全相等，顺序退回 readdir 原序 —— 和写入先后无关，
+    // 于是"新的在前"在真机上不成立，`rotateReports` 更可能把**最新那份**删掉，
+    // 而那正是最需要留住的一份。文件名里的序号就是为这个场合加的。
+    const dir = tmpDir()
+    const at = new Date('2026-10-04T08:00:00.000Z')
+    writeCrashReport({ dir, text: '先', now: at })
+    writeCrashReport({ dir, text: '后', now: at })
+    const list = listCrashReports({ dir })
+    expect(list.map((x) => fs.readFileSync(path.join(dir, x.file), 'utf8'))).toEqual(['后', '先'])
   })
 })
 

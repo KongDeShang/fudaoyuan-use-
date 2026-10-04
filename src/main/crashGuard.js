@@ -79,14 +79,43 @@ function rotateReports({ dir, fs = defaultFs, path = defaultPath, keep = 20 }) {
   try {
     const files = fs.readdirSync(dir)
       .filter((f) => f.endsWith('.log'))
-      .map((f) => ({ f, t: safeMtime(fs, path.join(dir, f)) }))
-      .sort((a, b) => b.t - a.t)
+      .map((f) => ({ f, t: safeMtime(fs, path.join(dir, f)), k: reportSortKey(f) }))
+      .sort(byNewestFirst)
     for (const { f } of files.slice(keep)) {
       try {
         fs.unlinkSync(path.join(dir, f))
       } catch (_) {}
     }
   } catch (_) {}
+}
+
+/** 我们写的报告长这样：写入时刻的 ISO（冒号点号换成短横）+ 同毫秒内的序号 */
+const REPORT_NAME_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)(?:-(\d+))?\.log$/
+
+/**
+ * 排序键：按**写入先后**排，而不是按 mtime。
+ *
+ * 为什么不能只靠 mtime：Windows 上 `statSync().mtimeMs` 的分辨率是 1ms，
+ * 而"连写两份报告"几乎必然落在同一毫秒里 —— 实测两次 `writeFileSync` 回来的
+ * mtimeMs 是**同一个数**。比较键相等时 `sort` 保持 readdir 的原序，
+ * 那个顺序和写入先后没有任何关系（NTFS 上是按名字的树序）。
+ * 后果不止"诊断导出里列表顺序偶尔反过来"：`rotateReports` 用的是同一个排序，
+ * 轮转时被删掉的可能正是**最新那几份** —— 而"时间戳 + 同毫秒序号"这套命名
+ * 本来就是为了"启动即崩、一秒崩好几次"写的，那恰恰是最需要留住报告的场合。
+ *
+ * 文件名里的时刻是定宽 ISO，字典序即时间序；序号补零后同毫秒内也按先后排。
+ * 不是我们命名的文件返回 null，退回按 mtime 比。
+ */
+function reportSortKey(file) {
+  const m = REPORT_NAME_RE.exec(file)
+  if (!m) return null
+  return `${m[1]}\u0000${String(Number(m[2] || 0)).padStart(9, '0')}`
+}
+
+/** 新的在前：名字认得出来就按名字（确定），认不出来才退回 mtime */
+function byNewestFirst(a, b) {
+  if (a.k !== null && b.k !== null && a.k !== b.k) return a.k < b.k ? 1 : -1
+  return b.t - a.t
 }
 
 function safeMtime(fs, file) {
@@ -111,9 +140,10 @@ function listCrashReports({ dir, fs = defaultFs, path = defaultPath }) {
           size = st.size
           mtime = st.mtimeMs
         } catch (_) {}
-        return { file: f, size, mtime }
+        return { file: f, size, mtime, k: reportSortKey(f) }
       })
-      .sort((a, b) => b.mtime - a.mtime)
+      .sort(byNewestFirst)
+      .map(({ k, ...rest }) => rest)
   } catch (_) {
     return []
   }
