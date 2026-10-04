@@ -34,7 +34,7 @@ const TITLE_MAX = 24
 /** 每条消息落盘的字段 —— 白名单，见文件头 */
 const STORED_FIELDS = [
   'id', 'role', 'content', 'authority', 'note', 'time',
-  'narration', 'refs', 'isHelp', 'question',
+  'narration', 'narrationLabel', 'refs', 'isHelp', 'question',
   // AI 比对徽标（模块 A）：这条是模型规划 / 模型查询答的 + 实体被档案纠正几处。
   // 存下来，历史气泡读回后仍显示「模型提议 · 算法核验」，不会退化成"无徽标的旧气泡"。
   'engine', 'corrected',
@@ -54,7 +54,13 @@ const STORED_FIELDS = [
   // AI 写操作的提案卡（writeTools/writeOps/writeConfirm 一条链）。必须存：
   // 确认/取消发生在**当时**，但气泡要一直留在会话里说清"那天 AI 帮你写了什么"。
   // 存的是净化后的展示形状（title/summary/diff/status），不存 plan 与原文。
-  'writeProposal'
+  'writeProposal',
+  // 批量写的确认卡（一条提问里写了多张卡）。**和上面那张一样必须存** ——
+  // 漏在白名单外时，`out.writeProposals` 恒为 undefined，下面那句
+  // `Array.isArray(undefined) ? … : []` 把它悄悄变成空数组：
+  // 一次落盘、重新打开会话，确认卡整片消失，而会话里那段"我帮你写了 3 条"
+  // 的文字还在。这不是"少了张卡"，是界面在说一句磁盘对不上的话。
+  'writeProposals'
 ]
 
 /** 允许的视角取值。白名单而不是"任意字符串"：界面拿它和 shapeLenses 的 mode 比对 */
@@ -151,7 +157,15 @@ export function toStoredMessages(messages) {
       authority: out.authority || '',
       note: out.note || '',
       time: out.time || '',
-      narration: out.narration || 'none',
+      // 叙述层状态。**只落 'done'**：'running' 是模板临时态，正好在生成时关窗
+      // 就会把它写进磁盘，下次读回来是一颗"永远在润色"的定时状态 ——
+      // 正是这个文件开头说的那种"白名单没挑干净"的故障。读回来时它一律是 'none'，
+      // 气泡上就不会挂一个永远转不完的圈。
+      narration: out.narration === 'done' ? 'done' : 'none',
+      // 这一条为什么没润色（具名原因的原话）。**要存**：那是关于这条答案的、
+      // 永久有效的事实（"当时数字校验没过"），不是临时态；不存的话，一条
+      // 失败过的结论读回来与"压根没打算润色"长得一模一样。
+      narrationLabel: out.narrationLabel || '',
       refs: Array.isArray(out.refs) ? out.refs : [],
       // 建议按钮只留 {label, text} 两个字符串字段：这份数据会经磁盘往返
       // （还可能被手工改过），界面上渲染出点不动的空按钮是最难查的一类故障
@@ -205,6 +219,12 @@ export function loadMessages(saved) {
         .map(sanitizeWriteProposal)
         .filter(Boolean)
         .slice(0, 12),
+      // 叙述层状态走同一条规矩：只认 'done'。写入口已经拦过 'running'，
+      // 但读回来这条路（旧版本写的、手工改过的 JSON）从不经过 toStoredMessages ——
+      // 磁盘上真躺着一个 'running'，读回来就是一个永远转不完的润色圈，
+      // 而生成它的那一轮早在几天前就结束了。
+      narration: m.narration === 'done' ? 'done' : 'none',
+      narrationLabel: typeof m.narrationLabel === 'string' ? m.narrationLabel : '',
       streaming: false
     }))
     .slice(-MAX_MESSAGES)

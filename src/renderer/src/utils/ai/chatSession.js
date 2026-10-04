@@ -37,6 +37,7 @@ import {
 import { today, uid } from '../dates'
 import { normalizeTask } from '../normalize'
 import { detectWriteIntent, expandWriteIntent } from './writeTools'
+import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from './narrate'
 import { proposeWrite, confirmWrite, cancelWrite, isPending, expireOrphanWrites, rollbackWriteByProposal } from './writeConfirm'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
@@ -801,6 +802,18 @@ export async function sendMessage(text, opts = {}) {
     role: 'assistant',
     /** 权威结论：本机算出来的那一份，打字机上屏。**只被写一次，此后永不改动。** */
     authority: '',
+    /**
+     * 叙述层（本地模型润色）的状态：`none` | `running` | `done`。
+     * 与 `content`（润色文本）**只由 narrateMessage 写**，且**永不覆盖 authority** ——
+     * 两块并列显示，理由见 narrate.js 顶部（0.5B 会把并列句意思改反，校验拦不住）。
+     * `running` 是临时态，**不落盘**（见 conversation.js 的白名单），
+     * 否则关窗那一刻正好在生成，读回来就是一颗"永远在润色"的定时状态。
+     */
+    narration: 'none',
+    /** 润色文本（模型说的）。权威结论在 authority 里，两者谁也不顶替谁 */
+    content: '',
+    /** 这一条为什么没润色（具名原因→界面文案）。空串 = 不必提示（浏览器预览等） */
+    narrationLabel: '',
     time: getTimeStr(),
     answer,
     // 这一条是回答哪个问题的。转成待办时要用（标题取自它），
@@ -880,6 +893,101 @@ export async function sendMessage(text, opts = {}) {
 
   // 这段可能刚把模型加载起来（或加载失败），徽标要跟上真实状态
   if (turn === turnSeq) await refreshStatus()
+
+  /**
+   * ③ 叙述层：**在权威结论上屏之后**才动。顺序是刻意的，两条都不能反 ——
+   *   · 它慢（0.5B 纯 CPU 一次数秒），挡在答案前面就是把"秒回"换成"盯着转圈等模型"，
+   *     而模型这一层本来就只是锦上添花；
+   *   · 先上屏再润色，结果回来只往同一个气泡里补一块，位置不跳。
+   * 所以这里**不 await**：润色是后台事，输入框此刻已经恢复可用了。
+   * 已经又问了下一句（turn 变了）就不再补 —— 那条答案早就不是最新的了。
+   */
+  if (turn === turnSeq) {
+    narrateMessage(msg, answer).catch(() => { /* 叙述层绝不许把这一轮带崩，见函数内 */ })
+  }
+}
+
+/**
+ * 一次只润色一条（本地模型单会话）。这个开关是模块级的：narrateMessage 是
+ * 唯一入口，进出都靠 try/finally 收，不会漏成"永远正忙"。
+ */
+let narrating = false
+
+/**
+ * 把一条已经上屏的权威结论交给本地模型润色，结果补进**同一个气泡**。
+ *
+ * 只有 `answer.narratable` 为真才做：**带真实姓名的结论一律 false**（见 answer.js
+ * 那段说明），于是学生姓名永远不会进到生成里。这里不再自己判一次姓名 —— 同一个
+ * 判断写两处，迟早分家，而分家的方向恰好是"把姓名送出去"。这里读 `containsNames`
+ * 只为一件事：**挑一句回退文案**，它不参与"送不送"的决定。
+ *
+ * 成功与失败都必须**看得见**：成功补一块「本地润色」，失败留一句具名原因
+ * （"未通过数字校验"而不是闷掉），因隐私而不是不润色的（结论含姓名）同样说一句。
+ * 不提示的只有两种：浏览器预览（本来就没有模型）、用户自己关掉了润色
+ * （开关就在面板上，不必每条结论下面再提醒一次）。
+ *
+ * **一次只润色一条**：本地模型是单会话的（主进程只有一个 activeController），
+ * 两条生成交错会互相打断。撞上就跳过并如实说一句，而不是排队等 —— 排队的话
+ * 用户看到的是"润色总比我的问题慢三步"，比没有更费解。
+ *
+ * @param {Object} msg chatSession 里那条已经 push 进 messages 的消息（reactive）
+ * @param {Object} answer 规则层/模型层算出来的答案（读 .narratable / .containsNames / .text）
+ * @returns {Promise<Object|null>} narrate 的原始结果（测试用），未触发时为 null
+ */
+export async function narrateMessage(msg, answer) {
+  if (!msg || !answer) return null
+  if (!answer.narratable) {
+    // 不可叙述有两种原因，必须分开处理（answerDraft 专门为此单独暴露了 containsNames）：
+    //   · 结论里带了学生姓名 → 这是**隐私规则**决定的，要说出来。不说的话，
+    //     同一屏上有的结论底下有润色块、有的没有，唯一的解释只能靠用户自己猜，
+    //     而最自然的猜法是"这几条答得不好"。
+    //   · 其余（暂无数据、统计出错、多意图里有一段不可叙述）→ 没什么可润色的，
+    //     不吭声；给每条"暂无成绩数据"下面挂一句"没有润色"纯粹是噪音。
+    if (answer.containsNames) msg.narrationLabel = narrateFallbackLabel('contains-names')
+    return null
+  }
+  const plain = String(answer.text || '').trim()
+  if (!plain || !isNarrationEnabled()) return null
+  if (narrating) {
+    msg.narrationLabel = narrateFallbackLabel('busy')
+    return null
+  }
+
+  narrating = true
+  msg.narration = 'running'
+  let r
+  try {
+    r = await narrateConclusion(plain)
+  } catch (err) {
+    // narrate 自己已经把所有失败都收成 fallback 了，能抛到这里的是意外的错
+    // （磁盘、IPC 形状变化）。照样按"这一条没润色"处理，不往上抛。
+    r = { mode: 'fallback', reason: 'failed', error: (err && err.message) || String(err) }
+  } finally {
+    narrating = false
+  }
+
+  // 生成期间用户可能清空会话、删掉它、或切到了别的会话 —— 这条消息已经不在
+  // 列表里，再往上写没有任何人看得见，却会被下一次 persistConversation 带进磁盘。
+  // 顺手把临时态收干净：内存里不留一个永远"正在润色"的对象。
+  if (!messages.value.some(m => m && m.id === msg.id)) {
+    msg.narration = 'none'
+    return r
+  }
+
+  if (r && r.mode === 'local' && r.text) {
+    msg.content = r.text
+    msg.narration = 'done'
+    msg.narrationLabel = ''
+  } else {
+    // 回退要如实：清掉可能残留的润色文本（留着就是"假装成功"），并把原因写清楚。
+    // 原因可能是 number-mismatch（模型新造了数字）、shape-*（没在复述结论）、
+    // load-failed（模型没起来）—— 文案由 narrate 统一给，别在这里另写一套。
+    msg.content = ''
+    msg.narration = 'none'
+    msg.narrationLabel = narrateFallbackLabel(r && r.reason)
+  }
+  persistConversation()
+  return r
 }
 
 /**

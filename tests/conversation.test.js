@@ -371,6 +371,84 @@ describe('sessionTitle / sessionMeta / filterSessions', () => {
  * 反过来，`rolledback`（写进去过又撤回来）与 `cancelled`（从没写过）必须
  * 各自活着：混成一个就再也看不出"这条到底动没动过数据"。
  */
+describe('叙述层（本地模型润色）落盘', () => {
+  it("'running' 是临时态：存的时候落成 'none'，读回来也必须是 'none'", () => {
+    // 关窗那一刻正好在生成，就会把 running 写进磁盘 —— 下次读回来是一个
+    // 永远转不完的润色圈，而那一轮早在几天前就结束了
+    const [stored] = toStoredMessages([msg({ role: 'assistant', narration: 'running' })])
+    expect(stored.narration).toBe('none')
+    // 读入口的数据从没经过 toStoredMessages（旧版本写的、手工改过的 JSON），
+    // 所以这条路要单独再筛一遍
+    const { messages } = loadMessages([{ messages: [msg({ role: 'assistant', narration: 'running' })] }])
+    expect(messages[0].narration).toBe('none')
+  })
+
+  it('润色正文与状态一起往返，且**不顶替**权威结论', () => {
+    const stored = toStoredMessages([msg({
+      role: 'assistant',
+      authority: '本月有 2 条待跟进',
+      content: '这个月有两条需要跟进。',
+      narration: 'done'
+    })])
+    const { messages } = loadMessages([{ messages: stored }])
+    expect(messages[0].authority).toBe('本月有 2 条待跟进')
+    expect(messages[0].content).toBe('这个月有两条需要跟进。')
+    expect(messages[0].narration).toBe('done')
+  })
+
+  it('"为什么没润色"要存下来 —— 它和"压根没打算润色"不是一回事', () => {
+    // 不存的话，一条因为数字校验没过而回退的结论，读回来与一条本来就不润色的
+    // 长得一模一样，用户再也看不出"当时模型给过一个不靠谱的版本"
+    const label = '本地润色未通过数字校验，已改用内置结论'
+    const [stored] = toStoredMessages([msg({ role: 'assistant', narrationLabel: label })])
+    expect(stored.narrationLabel).toBe(label)
+    expect(loadMessages([{ messages: [stored] }]).messages[0].narrationLabel).toBe(label)
+  })
+
+  it('narrationLabel 是脏数据时当成没有，不把对象塞进模板', () => {
+    const { messages } = loadMessages([{ messages: [msg({ narrationLabel: { oops: 1 } })] }])
+    expect(messages[0].narrationLabel).toBe('')
+  })
+})
+
+/**
+ * 批量写确认卡落盘（任务 6：一句话拆出多条写操作）。
+ *
+ * 这一条的故障长得特别隐蔽：`writeProposals` 一度不在白名单里，于是
+ * `out.writeProposals` 恒为 undefined，下面那句"不是数组就当空数组"把它悄悄
+ * 变成 `[]` —— 一次落盘、重新打开会话，确认卡**整片消失**，而同一段
+ * "我帮你写了 3 条"的文字还挂在气泡上。界面在说一句磁盘对不上的话。
+ */
+describe('批量写提案卡落盘', () => {
+  const wp = (id, status = 'pending') => ({
+    id, title: '新建谈话记录', summary: '为 张伟 新建一条谈话记录', status,
+    diff: [{ field: 'studentName', label: '学生', old: '', new: '张伟' }]
+  })
+
+  it('多张确认卡要留下来（落盘一次就整片消失是最难查的那种）', () => {
+    const [stored] = toStoredMessages([msg({ role: 'assistant', writeProposals: [wp('w1'), wp('w2')] })])
+    expect(stored.writeProposals.map(p => p.id)).toEqual(['w1', 'w2'])
+    expect(loadMessages([{ messages: [stored] }]).messages[0].writeProposals.map(p => p.id))
+      .toEqual(['w1', 'w2'])
+  })
+
+  it('每张卡各自过一遍净化：认不出的状态降级、plan 不落盘', () => {
+    const [stored] = toStoredMessages([msg({
+      role: 'assistant',
+      writeProposals: [wp('w1', 'whatever'), { ...wp('w2'), plan: { tool: 'createTalk' } }]
+    })])
+    expect(stored.writeProposals[0].status).toBe('expired')
+    expect(Object.keys(stored.writeProposals[1]).sort())
+      .toEqual(['diff', 'id', 'status', 'summary', 'title'])
+  })
+
+  it('不是数组时是空数组（模板直接读 .length），脏项按张丢掉', () => {
+    expect(toStoredMessages([msg({ writeProposals: 'oops' })])[0].writeProposals).toEqual([])
+    expect(toStoredMessages([msg({ writeProposals: [null, 42, wp('w1')] })])[0].writeProposals)
+      .toHaveLength(1)
+  })
+})
+
 describe('写提案卡：状态白名单与往返', () => {
   const withProp = (status) => msg({
     role: 'assistant',

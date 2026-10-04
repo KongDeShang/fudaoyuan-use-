@@ -29,17 +29,16 @@
           <span v-if="msg.role === 'user'">👤</span>
           <span v-else>🤖</span>
         </div>
-        <!-- 助手消息只有**权威结论**这一块：数字全部由本机算法算出，
-             模型只负责"查什么/做什么"（见下面的 engine 徽标）。
+        <!-- 助手消息两块并列：**权威结论在上、润色在下**。
+             上块是数字的唯一来源（本机算法算出，模型只负责"查什么/做什么"，
+             见下面的 engine 徽标）；下块是本地模型把同一段结论改写成人话。
 
-             这里**预留**了润色块的位置和规矩 —— 叙述层接上时按这条来，
-             别改成"润色结果覆盖原文"：0.5B 实测会把并列句的意思改反
+             顺序不能倒、更不能让润色覆盖原文：0.5B 实测会把并列句的意思改反
              （"当前有 2 条待跟进，已结案 1 条" → "已结案的 1 条待跟进"），
              而数字全在、子集关系也对、形状正常，**任何校验都判 PASS**。
-             既然拦不住，就只能让两块并列、让人自己对照；
-             顺序固定：权威结论在上（它先出现，也就不会跳位置），润色在下。
-             叙述层现在**没有接线**（见 utils/ai/narrate.js 顶部），
-             所以模板里暂时没有第二块 —— 这段话是给接线的人看的，不是现状。 -->
+             既然拦不住，就只能让两块并排、让人自己对照 ——
+             所以润色块的标签上写着"仅供参考"，而复制结论 / 转待办 / 报告页
+             一律只取 authority（见 narrate.js 顶部那两条取舍）。 -->
         <div v-if="msg.role === 'assistant'" class="chat-msg__content">
           <div v-if="msg.authority" class="ans-block ans-block--authority">
             <div class="ans-label">
@@ -115,6 +114,36 @@
                 <div class="ans-caliber__body">{{ n.note }}</div>
               </el-popover>
             </div>
+          </div>
+
+          <!-- 叙述层（本地模型润色）。三态由 msg.narration 驱动：
+                 running → 只画一个转圈；done → 润色正文；none → 只剩下面那条原因。
+               **running 期间不显示半截文本**：生成完还要过数字/形状/复读三道校验，
+               没过就得把已经显示出去的字收回来 —— 那是"假装成功"的另一种写法，
+               所以这里等到整段通过才渲染（见 narrate.js 的 narrateConclusion 注释）。
+               失败原因（narrationLabel）单独一行，用中性色而不是红色：
+               这不是错误，是"这次没轮到它"，结论本身照常可用。 -->
+          <div v-if="msg.narration === 'running'" class="ans-block ans-block--narration">
+            <div class="ans-label">
+              <el-icon class="ans-spin"><Loading /></el-icon>
+              <span>正在用本地模型润色…</span>
+            </div>
+          </div>
+
+          <div
+            v-else-if="msg.narration === 'done' && msg.content"
+            class="ans-block ans-block--narration"
+          >
+            <div class="ans-label">
+              <el-icon><MagicStick /></el-icon>
+              <span>本地模型润色 · 仅供参考</span>
+            </div>
+            <div class="chat-msg__text">{{ msg.content }}</div>
+          </div>
+
+          <div v-if="msg.narrationLabel" class="chat-msg__note ans-narration-note">
+            <el-icon><InfoFilled /></el-icon>
+            <span>{{ msg.narrationLabel }}</span>
           </div>
 
           <!-- 换个视角（3c-3）：同一批数字还能怎么看，由能力表说了算。
@@ -642,6 +671,19 @@ async function openReport (msg) {
 .ans-block--authority .ans-label { color: var(--accent); }
 .ans-label__hint { font-weight: 400; color: var(--text-mute); }
 
+/* —— 润色块：虚线左边线 + 降一档的字色，与上面那条实线的权威结论区分开。
+     刻意做弱，是因为模型对并列句的改写校验拦不住（见模板顶部那段）——
+     两块并排给人对照时，先看的必须是有数字那份。 —— */
+.ans-block--narration .chat-msg__text {
+  border-bottom-left-radius: 4px;
+  border-left: 3px dashed var(--line-2, #ddd);
+  color: var(--text-2, #555);
+}
+.ans-block--narration .ans-label { color: var(--text-3); }
+/* 转圈：图标自带 svg，用 CSS 转它就行，不必引 el-loading 那套整页遮罩 */
+.ans-spin { animation: ans-spin 1s linear infinite; }
+@keyframes ans-spin { to { transform: rotate(360deg); } }
+
 /* AI 比对徽标（模块 A）：小号胶囊，放结论标签同一行，不另起一行占地方 */
 .ans-badge {
   margin-left: 2px; padding: 0 7px; border-radius: 999px;
@@ -655,6 +697,10 @@ async function openReport (msg) {
   display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
   font-size: 12px; color: var(--text-3); line-height: 1.5;
 }
+/* 没润色的具名原因（"本次数字校验没过"之类）。它紧跟在一个 margin-bottom: 8px
+   的块后面，默认那 6px 会撑出一段没来由的空白；中性色是对的 ——
+   它说的是"这次没轮到润色"，不是这条答案有错。 */
+.chat-msg__note.ans-narration-note { margin-top: 2px; }
 .chat-msg__foot {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; margin-top: 4px;

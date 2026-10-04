@@ -13,20 +13,19 @@
  * 与徐工原版的差异：**删掉了 persona 维度**。本项目不带人设（只做中立润色），
  * 于是 persona 从 prompt 与缓存键里一并消失 —— prompt 少一个分支，缓存少一个维度。
  *
- * ⚠️ **现状（第 5 批核对）：AI 助手这条链没有接线，下面 narrateConclusion /
- * narrateConclusionStream 全项目零调用。**
+ * ── 接线（已接）────────────────────────────────────────────────
+ * 调用点是 `chatSession.narrateMessage`，时机在**权威结论上屏之后**（不 await）：
+ * 0.5B 一次要数秒，挡在答案前面就是把"秒回"换成"等模型"，而这一层只是锦上添花。
+ * 结果写进消息的 `content`，状态写进 `narration`（'none'|'running'|'done'），
+ * 失败原因经 `narrateFallbackLabel` 写进 `narrationLabel`，由 AiChatPanel 按
+ * 「权威结论在上、润色在下」两块并列展示。
  *
- * 已经就位的：规则层每个答案都带 `narratable`（带真实姓名的一律 false，见
- * answer.js 那段说明）、校验器、prompt、回退文案、以及「设置页/AI 页的润色开关」。
- * 缺的是**一处调用点**：在 chatSession 拿到规则层答案之后，若 `answer.narratable`
- * 为真则调 `narrateConclusionStream(answer.text, …)`，把结果与
- * `narrateFallbackLabel(reason)` 一起挂到消息上，并在 AiChatPanel 里按
- * 「权威结论在上、润色在下」两块展示。
- *
- * 没有接线之前，请**不要**在界面上承诺"AI 助手的结论会交给本地模型改写"——
- * 那是句空话（开关的实际作用只剩"启动时要不要预加载模型"）。
- * 真正接线时要一并想清楚两件事：0.5B 每次生成要数秒（主回答路径会变慢），
- * 以及并列句语义反转那类错误**校验拦不住**（只能在界面上并列展示让人自己对照）。
+ * 两条**已知且接受**的代价（不是待办，是取舍）：
+ *   · 0.5B 纯 CPU 每次生成数秒 —— 所以它不挡答案、不占输入框，且同结论有内存缓存；
+ *   · 并列句语义反转那类错误**校验拦不住**（"有 2 条待跟进，已结案 1 条"→
+ *     "已结案的 1 条待跟进"：数字全在、子集关系也对、形状正常，判 PASS）。
+ *     拦不住就只能并排给人对照，并在标签上写明"仅供参考"——
+ *     **复制结论/转待办/报告页一律只取 authority**，润色文本一个字都不进这些出口。
  */
 import { llmAvailable, llmStatus, llmGenerate, llmLoad } from '../llmClient'
 import {
@@ -113,10 +112,11 @@ export function buildNarratePrompt(conclusionText) {
 }
 
 /**
- * 单次叙述（非流式版本，签名与流式一致）
+ * 单次叙述（非流式版本，签名与流式一致）。
  *
- * ⚠️ 当前**零调用**（现状说明见文件顶部）。下面的调用链保留完整：
- * 接线时只需在 chatSession 里按 `answer.narratable` 调一次。
+ * **这就是 chatSession 用的那个入口**：气泡里的润色块是等这一整段校验通过之后
+ * 才出现的，所以不需要增量 —— 边生成边往界面上写，一旦数字或形状校验没过就得
+ * 把已经显示出去的字再收回来，那是"假装成功"的另一种写法。
  *
  * @param {string} text 结论纯文本
  * @returns {Promise<{mode:'local'|'fallback', text?:string, reason?:string}>}
@@ -133,6 +133,10 @@ export async function narrateConclusion(text, opts = {}) {
  *   → 输出为空 → 数字不变量 → 形状
  * 数字校验排在形状校验**之前**：两者都回退，但报告里看到的应该是那个更严重的原因
  * （硬不变量优先于"这段话有没有用"）。
+ *
+ * 目前**只被 narrateConclusion 调到**（也就是不带 onChunk 的那条路）。留着流式
+ * 不是为了好看：它是这套守卫的完整形状，将来要做"边生成边显示"时改的是调用方，
+ * 不是这里 —— 守卫顺序与具名 reason 一个字都不用动。
  *
  * @param {string} text 结论纯文本
  * @param {{ maxChars?: number, onChunk?: (t:string)=>void }} opts
@@ -208,6 +212,14 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
  */
 export function narrateFallbackLabel(reason) {
   if (reason === 'narration-off') return '已关闭本地润色'
+  // 带真实姓名的结论压根不送模型（answerDraft.js 那条闸门）。这不是"失败"，
+  // 是**隐私规则**，所以更要说出来：一屏上有的结论有润色块、有的没有，
+  // 不说清楚就只能被理解成"这几条答得不好"或者随机故障。
+  if (reason === 'contains-names') return '结论含学生姓名，不交给本地模型润色'
+  // 上一条还在生成（本地模型是单会话的，两条交错会互相打断）。这不是"失败"，
+  // 是**这一次没轮到它** —— 但同样要说出来，否则用户看到的是"有的条目有润色、
+  // 有的没有"，而没有任何线索解释为什么。
+  if (reason === 'busy') return '本地模型正忙，这一条没有润色'
   if (reason === 'browser') return ''
   if (reason === 'number-mismatch') return '本地润色未通过数字校验，已改用内置结论'
   if (String(reason || '').startsWith('shape-')) return '本地润色未通过内容校验，已改用内置结论'
