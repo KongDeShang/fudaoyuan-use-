@@ -571,7 +571,7 @@ export function extractQueryFilters(question, ctx = {}) {
 
 /** 有没有抽出任何可用条件（只有明确条件才算，含糊的班级不算） */
 export function hasAnyFilter(f) {
-  return !!(f && (f.range || f.class || f.gender || hasAnyStudentFilter(f)))
+  return !!(f && (f.range || f.class || f.gender || f.status || hasAnyStudentFilter(f)))
 }
 
 /**
@@ -585,6 +585,7 @@ export function describeFilters(f) {
   const parts = []
   if (f.class) parts.push(`班级 ${f.class}`)
   if (f.gender) parts.push(`性别 ${f.gender}`)
+  if (f.status && f.status.label) parts.push(`状态 ${f.status.label}`)
   const stu = f.student
   if (stu) {
     if (stu.nativePlace) parts.push(`籍贯 ${stu.nativePlace}`)
@@ -645,8 +646,38 @@ export function studentLookup(storeLike) {
   }
 }
 
+/** 从原话里抽"状态/等级"条件（1b）。
+ *
+ * 词表是全域合并的一张表（answer.js 的 STATUS_WORDS）：同一句话只可能想要
+ * 一种状态，抽到哪个域由各域能力表（FILTER_SPECS.dims）裁 —— 域不认识就说
+ * "没用上"，不会静默忽略。
+ *
+ * 取**最长命中**：'国家奖学金' 要胜过 '国家级'，'已解除' 胜过 '解除'。
+ *
+ * @param {string} question 用户原话
+ * @param {Object<string,string>} words 口语词 → 语义值
+ * @returns {{value:string,label:string}|null}
+ */
+export function extractStatusFilter(question, words) {
+  const q = String(question || '')
+  if (!q || !words) return null
+  let value = null
+  let label = ''
+  for (const [word, v] of Object.entries(words)) {
+    if (word.length > label.length && q.includes(word)) {
+      // 词后紧跟"率"的是统计口径问法（不及格率 / 缺勤率），不是筛条件 ——
+      // 「三班不及格率」问的是分母含全部成绩的比例，一旦当成筛条件就变成 100%
+      const at = q.indexOf(word)
+      if (q[at + word.length] === '率') continue
+      label = word
+      value = v
+    }
+  }
+  return value ? { value, label } : null
+}
+
 /**
- * 一条记录是否满足筛条件。
+ * 一条记录是否满足筛条件.
  *
  * @param {Object} row 记录
  * @param {{class?:string, gender?:string, range?:Object}} filters **只应包含该域支持的维度**
@@ -660,7 +691,7 @@ export function studentLookup(storeLike) {
  * 用户看到的是"加了条件但数没变"，比报错更难发现。这与 `inRange` 里
  * "日期读不出来就算不匹配"是同一条约定。
  */
-export function rowMatches(row, filters, spec, lookup) {
+export function rowMatches(row, filters, spec, lookup, ctx) {
   if (!filters) return true
   const r = row || {}
   const sp = spec || {}
@@ -681,6 +712,12 @@ export function rowMatches(row, filters, spec, lookup) {
     if (!sp.dateField) return false
     if (!inRange(r[sp.dateField], filters.range)) return false
   }
+  if (filters.status) {
+    // 状态/等级匹配交给各域 statusMatch（answer.js FILTER_SPECS）：
+    // 语义值由 STATUS_WORDS 词表给出，这里只做机械判断。ctx 传 now（逾期等相对今天的状态要用）
+    const sm = sp.statusMatch
+    if (!sm || !sm(r, filters.status.value, ctx)) return false
+  }
   return true
 }
 
@@ -688,8 +725,8 @@ export function rowMatches(row, filters, spec, lookup) {
  * 按条件筛一批记录（`rowMatches` 的数组版）。
  * 条件为空时**原样返回同一个数组引用**，不做无谓的复制。
  */
-export function applyRowFilters(rows, filters, spec, lookup) {
+export function applyRowFilters(rows, filters, spec, lookup, ctx) {
   const list = Array.isArray(rows) ? rows : []
   if (!filters) return list
-  return list.filter(r => rowMatches(r, filters, spec, lookup))
+  return list.filter(r => rowMatches(r, filters, spec, lookup, ctx))
 }

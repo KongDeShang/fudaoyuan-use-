@@ -52,7 +52,8 @@ import { DEFAULT_QUICK_ASKS } from './pageContext'
 import {
   extractQueryFilters, hasAnyFilter, describeFilters,
   studentLookup, applyRowFilters, rowMatches, classTokens, inRange,
-  extractGender, extractStudentFilters, studentMatches
+  extractGender, extractStudentFilters, studentMatches,
+  extractStatusFilter
 } from './queryFilters'
 import { parseShape } from './queryShape'
 // 输出形态（排名/分组/趋势/对比）的能力表与渲染全在 answerShape.js ——
@@ -167,30 +168,114 @@ export function assembleAnswer(id, title, draft) {
  */
 export const FILTER_SPECS = {
   // ── 记录域：班级 / 性别走 studentName → 学生档案，时间走各自的日期字段 ──
-  scores: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  scores: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
+    // 状态：不及格 / 及格按分数现算；补考 / 重修按考试类型或状态字段
+    statusMatch: (r, v) => v === '不及格'
+      ? (Number.isFinite(toNum(r.score)) && toNum(r.score) < 60)
+      : v === '及格'
+        ? (Number.isFinite(toNum(r.score)) && toNum(r.score) >= 60)
+        : v === '重修'
+          ? (r.examType === '重修' || r.status === '重修中' || r.status === '重修')
+          : v === '补考'
+            ? r.examType === '补考'
+            : (r.status === v || r.examType === v || r.type === v)
+  },
   talks: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
-  psych: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
-  warnhelp: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
-  graduate: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'signDate' },
+  psych: {
+    // 状态筛不做：buildPsych 的"高危或危机"是统一统计口径（isPsychCrisis 两套 schema 都认），
+    // 状态条件会把它砍成半截（只筛'危机'就把'高危'漏了）
+    dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date'
+  },
+  warnhelp: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
+    statusMatch: (r, v) => r.status === v
+  },
+  graduate: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'signDate',
+    // '待就业' 归入未签约/未落实，避免用户问"没签的"拿到 0 条
+    statusMatch: (r, v) => {
+      if (v === '未签约' || v === '未落实') return r.status === '未签约' || r.status === '待就业' || r.plan === '未签约' || r.plan === '待就业' || r.plan === '未落实'
+      if (v === '已签约' || v === '已落实') return r.status === '已签约' || r.status === '已落实' || r.plan === '已签约' || r.plan === '已落实'
+      return r.status === v || r.plan === v
+    }
+  },
   focus: { dims: ['class', 'gender'], nameField: 'studentName' },   // 重点学生没有日期字段
-  tasks: { dims: ['range'], dateField: 'dueDate' },                 // 任务不挂学生，无法按班级筛
+  tasks: {
+    dims: ['range', 'status'], dateField: 'dueDate',               // 任务不挂学生，无法按班级筛
+    // 未完成 = todo + doing；逾期 = 过了截止日且还没 done
+    statusMatch: (r, v, ctx) => {
+      if (v === '未完成') return r.status === 'todo' || r.status === 'doing'
+      if (v === '进行中') return r.status === 'doing'
+      if (v === '已完成') return r.status === 'done'
+      if (v === '逾期') {
+        if (!r.dueDate || r.status === 'done') return false
+        const now = (ctx && ctx.now) || new Date()
+        return String(r.dueDate).slice(0, 10) < toDateStr(now)
+      }
+      return r.status === v
+    }
+  },
   // ── 只报条数的域（口径未登记）。日期字段按各自的真实字段名写 ──
-  stay: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'startDate' },
-  leave: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'leaveDate' },
+  stay: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'startDate',
+    // 记录没有 status 字段时按 endDate 判当前状态：没截止日 = 正在校外住
+    statusMatch: (r, v) => {
+      if (v === '校外住宿中') return r.status === '校外住宿中' || r.endDate === '' || r.endDate === undefined || r.endDate === null
+      if (v === '已回校') return r.status === '已回校' || (r.endDate && r.endDate !== '')
+      return r.status === v
+    }
+  },
+  leave: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'leaveDate',
+    statusMatch: (r, v) => r.status === v || r.type === v || r.plan === v
+  },
   pcontact: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
-  discipline: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
-  honor: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
-  finance: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
-  party: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  discipline: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
+    // '已上交'/'未上交' 走改过报告字段（reportStatus）；其余按处分类型 / 生效状态
+    statusMatch: (r, v) => {
+      if (v === '已上交') return r.reportStatus === '已按时上交' || r.reportStatus === '已上交' || r.status === '已上交'
+      if (v === '未上交') return r.reportStatus === '待上交' || r.reportStatus === '逾期未交' || r.reportStatus === '未上交'
+      return r.type === v || r.status === v
+    }
+  },
+  honor: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
+    // 等级（校级/院级…）与称号（三好学生…）都算"状态"：title/type/subtype/level 任一命中即可
+    statusMatch: (r, v) => r.level === v || r.title === v || r.type === v || r.subtype === v
+  },
+  finance: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
+    // 认定状态（已认定/未认定）与困难等级（A等/B等/C等、特别困难…）都算
+    statusMatch: (r, v) => r.status === v || r.level === v || r.type === v || r.basis === v || (r.reason && String(r.reason).includes(v))
+  },
+  party: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
+    statusMatch: (r, v) => r.stage === v
+  },
   org: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'startDate' },
-  safety: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
+  safety: {
+    dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
+    statusMatch: (r, v) => r.type === v || (v === '宿舍矛盾' && r.type === '舍友矛盾')
+  },
   dorm: { dims: ['range'], dateField: 'date' },                     // 宿舍记录按房间组织，不挂学生
-  comp: { dims: ['range'], dateField: 'date' },
+  comp: {
+    dims: ['range', 'status'], dateField: 'date',
+    // 等级（国家级/省级/校级）直接命中 level；老数据只写 award（'省级三等奖'）时按包含匹配
+    statusMatch: (r, v) => r.level === v || (r.award && String(r.award).includes(v))
+  },
   // 班会记录自带 class 字段（记录属于哪个班），不必去学生档案查
-  meeting: { dims: ['class', 'range'], classField: 'class', dateField: 'date' },
+  meeting: {
+    dims: ['class', 'range', 'status'], classField: 'class', dateField: 'date',
+    statusMatch: (r, v) => r.type === v || r.kind === v
+  },
   alumni: { dims: [] },
   // ── 口径本来就是本月的两个 ──
-  attendance: { dims: ['class', 'gender'], nameField: 'studentName', scoped: 'month' },
+  attendance: {
+    // 状态筛不做：'缺勤率/迟到情况'是统计口径词，名单问法由默认统计覆盖
+    dims: ['class', 'gender'], nameField: 'studentName', scoped: 'month'
+  },
   summary: { dims: [], scoped: 'month' },
   // 工作简报（任务 4）：多域合成，按时间范围过滤（班级/性别简报不拆，明说未采用）
   brief: { dims: ['range'] },
@@ -201,6 +286,55 @@ export const FILTER_SPECS = {
   // 注意这里用 `student` 维度而不是把每个属性拆成一行 —— 学生属性成组出现，
   // 一条就是一组（见 queryFilters.extractStudentFilters）
   students: { dims: ['class', 'gender', 'student'], nameField: 'name', rowUnit: '人' }
+}
+
+/**
+ * 1b：状态 / 等级条件词表（全域合并一张）。
+ *
+ * 语义值即筛条件值（传给 FILTER_SPECS[域].statusMatch 的第二个参数）。
+ * 放一张表的原因：同一句话只可能想要一种状态，抽到哪个域由各域能力表裁；
+ * 域不认识就说"没用上"，不会静默忽略（见 filterNotesFor）。
+ *
+ * 长词必须胜过短词（'国家奖学金' > '国家级'），取最长命中。
+ * 已按语义雷区收敛过：'出勤'（出勤率更常见）、'正常'（"情况正常吗"）、
+ * '其他'（"其他学生"）不进表；'团员'/'党员'由学生档案政治面貌答（1a）。
+ */
+const STATUS_WORDS = {
+  // 任务：'逾期'不进表 —— buildTasks 的逾期是统计指标（"已逾期 N 项"），
+  // 误当筛条件会把总数也筛成 1，破坏既有契约
+  未完成: '未完成', 进行中: '进行中', 已完成: '已完成',
+  // 心理：等级词不进表 —— buildPsych 自带"高危或危机"统计口径（isPsychCrisis），
+  // 「心理危机的学生」按它答两条；'已解除'保留供学业预警用
+  已解除: '已解除', 解除: '已解除',
+  // 考勤状态词**不进表**：'缺勤率/迟到情况/出勤率'都是统计问法，误当筛条件
+  // 会变成 100% 或空结果；考勤的状态名单问法由记录域默认统计覆盖。
+  // 贫困：'特别困难/一般困难/重点保障/低保/建档立卡'由 1a 学生属性筛覆盖
+  // （queryFilters 的贫困等级词表），不进状态表以免「一般困难的学生」双条件噪音
+  已认定: '已认定', 未认定: '未认定', 认定: '已认定',
+  A等: 'A等', B等: 'B等', C等: 'C等',
+  // 荣誉 / 奖学金
+  国家级: '国家级', 省级: '省级', 校级: '校级', 院级: '院级',
+  国家奖学金: '国家奖学金', 一等奖学金: '一等奖学金', 二等奖学金: '二等奖学金', 单项奖学金: '单项奖学金',
+  三好学生: '三好学生', 优秀班干部: '优秀班干部', 优秀团员: '优秀团员', 最美大学生: '最美大学生',
+  // 预警
+  预警中: '预警中', 已帮扶: '已帮扶',
+  // 校外住宿
+  校外住宿中: '校外住宿中', 已回校: '已回校', 回校: '已回校',
+  // 毕业去向
+  已签约: '已签约', 未签约: '未签约', 已落实: '已落实', 未落实: '未落实',
+  // 党团阶段
+  入党积极分子: '入党积极分子', 发展对象: '发展对象', 预备党员: '预备党员', 正式党员: '正式党员',
+  入党申请: '入党申请', 入团积极分子: '入团积极分子', 正式团员: '正式团员',
+  // 宿舍安全
+  违禁电器: '违禁电器', 宿舍矛盾: '宿舍矛盾', 舍友矛盾: '宿舍矛盾',
+  // 假期动向
+  离校: '离校', 留校: '留校', 回家: '离校',
+  // 处分 / 改过报告
+  已上交: '已上交', 未上交: '未上交', 上交了: '已上交', 逾期未交: '未上交',
+  // 成绩
+  不及格: '不及格', 挂科: '不及格', 补考: '补考', 重修: '重修',
+  // 班会
+  主题班会: '辅导员主题班会', 团日活动: '团日活动'
 }
 
 /** 该域实际能用上哪些条件 —— 能力表裁完的结果；一个都用不上时返回 null */
@@ -214,6 +348,7 @@ function activeFiltersFor(domainKey, opts) {
   if (f.gender && dims.includes('gender')) out.gender = f.gender
   if (f.range && dims.includes('range')) out.range = f.range
   if (f.student && dims.includes('student')) out.student = f.student
+  if (f.status && dims.includes('status')) out.status = f.status
   return Object.keys(out).length ? out : null
 }
 
@@ -224,7 +359,7 @@ function activeFiltersFor(domainKey, opts) {
 function filterRows(rows, domainKey, opts) {
   const active = activeFiltersFor(domainKey, opts)
   if (!active) return rows
-  return applyRowFilters(rows, active, FILTER_SPECS[domainKey], opts && opts.lookup)
+  return applyRowFilters(rows, active, FILTER_SPECS[domainKey], opts && opts.lookup, { now: opts && opts.now })
 }
 
 /** 某句时间范围是不是就是该域口径本身（例：问"本月"的考勤） */
@@ -257,6 +392,7 @@ function filterNotesFor(intentId, opts) {
 
   if (f.class) put('class', `班级 ${f.class}`, !!active.class)
   if (f.gender) put('gender', `性别 ${f.gender}`, !!active.gender)
+  if (f.status) put('status', `状态 ${f.status.label}`, !!active.status)
   if (f.range) {
     // 口径本来就是本月的域（考勤 / 工作总结）：用户说"本月"时它答的就是这个，
     // 不该报"条件没用上" —— 那是假警告，比不警告更让人不信任
@@ -291,6 +427,7 @@ function isFiltered(domainKey, opts) {
 function conditionText(kind, f) {
   if (kind === 'class') return `班级 ${f.class}`
   if (kind === 'gender') return `性别 ${f.gender}`
+  if (kind === 'status') return `状态 ${f.status.label}`
   return f.range ? f.range.label : ''
 }
 
@@ -312,6 +449,7 @@ function filterLinesFor(hits, opts) {
   const kinds = []
   if (f.class) kinds.push('class')
   if (f.gender) kinds.push('gender')
+  if (f.status) kinds.push('status')
   if (f.range) kinds.push('range')
 
   const head = []
@@ -825,7 +963,10 @@ function buildStudents(store, opts) {
   // 名单 ≤10 个全列，更多只列前 10 再收尾
   const shown = matched.slice(0, 10).map(s => s && s.name).filter(Boolean).join('、')
   const more = matched.length > 10 ? `，另有 ${matched.length - 10} 人` : ''
-  const cond = describeFilters(f) || '在册'
+  // 回显只看学生档案**支持**的维度（班级/性别/学生属性）：status 这类记录域
+  // 条件不混进来 —— 否则「正式党员」会回显成「状态 正式党员 · 政治面貌 党员」，
+  // 学生名单却根本没按状态筛过，比不显示更误导
+  const cond = describeFilters(activeFiltersFor('students', opts)) || '在册'
   const lines = [
     `符合「${cond}」的学生有 ${matched.length} 名`,
     `${shown}${more}`
@@ -1382,7 +1523,12 @@ export function answerQuestion(question, store, options = {}) {
   const classTok = classTokens(q, s.students || [])
   // 筛条件从**用户原话**里抽，与命中哪个意图无关 —— 先抽再分发。
   // 抽不出来的项一律为 null（宁可按全量答，也不猜一个条件出来）。
-  const filters0 = options.filters || extractQueryFilters(q, { students: s.students || [], now })
+  const baseFilters = options.filters || extractQueryFilters(q, { students: s.students || [], now })
+  // 1b：状态 / 等级条件（"未完成的任务 / 高危的心理记录 / 校级的荣誉"）。
+  // 全域词表抽**一个**最长命中；某个域用不用得上由 FILTER_SPECS.dims 裁，
+  // 用不上的会在回答里明说（filterNotesFor），不会静默忽略。
+  const statusF = extractStatusFilter(q, STATUS_WORDS)
+  const filters0 = statusF ? { ...baseFilters, status: statusF } : baseFilters
   // 输出形态（排名/分组/趋势/对比）同样从原话里抽，抽不到就是 null ——
   // 没有形态词的老问法因此**逐字不变**（见 answerShape.withShape）。
   // classTokens 一并传下去：对比要的是**两个**班，而筛条件只取第一个。

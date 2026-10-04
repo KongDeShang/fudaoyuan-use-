@@ -85,7 +85,7 @@ export const DOMAINS = {
     label: '工作任务', route: '/tasks', collection: 'tasks', askable: true,
     // 「没做完 / 没完成」是口语里最常说的那一种（「有什么没做完的事」），
     // 与「待办 / 逾期」是同一个域的不同说法
-    words: ['待办', '任务', '逾期', '事项', '没做完', '没完成']
+    words: ['待办', '任务', '逾期', '事项', '没做完', '没完成', '未完成']
   },
   warnhelp: {
     label: '学业预警', route: '/warnhelp', collection: 'warnhelp', askable: true,
@@ -160,7 +160,7 @@ export const DOMAINS = {
   },
   safety: {
     label: '安全事件', route: '/safety', collection: 'safety', askable: true,
-    words: ['安全', '事件', '事故', '隐患']
+    words: ['安全', '事件', '事故', '隐患', '违禁电器', '宿舍矛盾', '舍友矛盾']
   },
   comp: {
     label: '科创竞赛', route: '/comp', collection: 'comp', askable: true,
@@ -168,7 +168,7 @@ export const DOMAINS = {
   },
   meeting: {
     label: '主题班会', route: '/meeting', collection: 'meeting', askable: true,
-    words: ['班会', '主题班会']
+    words: ['班会', '主题班会', '团日']
   },
   alumni: {
     // 已知重叠：「往届毕业生」同时含 alumni 的「往届」与 graduate 的「毕业」，
