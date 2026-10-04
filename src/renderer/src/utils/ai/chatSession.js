@@ -466,9 +466,19 @@ const MODEL_QUERY_NOTE = '模型写了查询语句，数字仍由本机算出'
  *   回答正文截断到 120 字 —— 模型要靠它看懂"那他的成绩呢"这类指代）。
  *   安全上不引入新的口子：原话本来就整句进提示词，历史里也不含完整隐私正文。
  */
-/** 压缩一条回答正文为上下文摘要：取前 120 字、压成一行。 */
+/**
+ * 压缩一条回答正文为上下文摘要：取前 120 字、压成一行。
+ *
+ * 结论在消息的 **`authority`** 上。这里原来读的是 `text` / `lines` —— 那是
+ * **答案对象**（answer.js 产出、chatSession 里那个临时变量 `answer`）的字段，
+ * 消息上从来没有过这两个字段；而 `answer` 又不在落盘白名单里，会话一读回来就更没有了。
+ * 后果是每一轮历史都退化成光秃秃一个 `答：`，模型永远拿不到上一句结论 ——
+ * 「那他的成绩呢」里的"他"于是无从指代。屏幕上看不出来：气泡里的结论好好的，
+ * 模型只是答得莫名其妙，而这条链路上没有任何一处会报错。
+ */
 function summarizeAnswer(msg) {
-  let text = String(msg?.text || '')
+  // authority 优先；text/lines 是历史的写法，留着只为读得懂旧数据，不是活路径
+  let text = String(msg?.authority || msg?.text || '')
   if (!text && Array.isArray(msg?.lines)) text = msg.lines.join('')
   text = text.replace(/\s+/g, ' ').trim()
   return text.length > 120 ? text.slice(0, 120) + '…' : text
