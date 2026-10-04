@@ -162,10 +162,12 @@ describe('⑤ 栏目页不自抄枚举', () => {
     ['Focus.vue', ['FOCUS_CATEGORIES', 'FOCUS_LEVEL_OPTIONS'], /'心理',\s*'学业',\s*'经济'/],
     ['Leave.vue', ['LEAVE_STATUS', 'LEAVE_HOLIDAYS', 'LEAVE_TRANSPORTS', 'LEAVE_ARRIVE'], /'国庆假期',\s*'寒假'|'高铁',\s*'火车'/],
     ['Warnhelp.vue', ['WARNHELP_STATUS', 'WARNHELP_TYPES'], /'预警中',\s*'已帮扶'/],
-    ['Students.vue', ['ENROLL_STATUS', 'HUKOU_TYPES', 'POLITICS'], /'农业户口',\s*'非农业户口'/],
+    ['Students.vue', ['ENROLL_STATUS', 'HUKOU_TYPES', 'POLITICS', 'GRADES', 'ETHNICITIES'], /'农业户口',\s*'非农业户口'|'汉族',\s*'蒙古族'/],
     ['Comp.vue', ['COMP_LEVELS', 'COMP_GRADES', 'COMP_WORK_TYPES', 'AUTHOR_ORDERS'], /'国家级',\s*'省级',\s*'校级'|'一等奖',\s*'二等奖'/],
     ['Scores.vue', ['ZONGCE_GRADES', 'ZONGCE_DIMENSIONS', 'ZONGCE_TOTAL_MAX'], /'优秀',\s*'良好',\s*'合格'/],
-    ['Tasks.vue', ['TASK_STATUS_OPTIONS', 'PRIO_OPTIONS', 'SOURCES'], /'学校下发',\s*'学院安排'|'紧急',\s*'常规'|'待办',\s*'进行中'/]
+    ['Tasks.vue', ['TASK_STATUS_OPTIONS', 'PRIO_OPTIONS', 'SOURCES'], /'学校下发',\s*'学院安排'|'紧急',\s*'常规'|'待办',\s*'进行中'/],
+    // 设置页的「管理年级」原先就地抄了一份 GRADES（逐字相同，改一处忘一处）
+    ['Settings.vue', ['GRADES'], /'2022级',\s*'2023级'/]
   ]
 
   for (const [file, consts, forbidden] of CASES) {
@@ -222,5 +224,21 @@ describe('⑦ 模板里不再就地写一份下拉选项', () => {
       for (const m of src.matchAll(/v-for="\w+ in \[[^\]]{4,}\]"/g)) bad.push(`${file}: ${m[0]}`)
     }
     expect(bad, `这些下拉的选项就地写在模板里，应改为 import constants：\n${bad.join('\n')}`).toEqual([])
+  })
+})
+
+describe('⑧ 民族词表也只有一份（AI 的筛选词表不许再抄一个子集）', () => {
+  // queryFilters.js 原先手写了 33 个民族当下拉的兜底词表，而字典是 56 个。
+  // 漏掉的那 23 个（门巴族、珞巴族、基诺族……）的现象很隐蔽：档案里选得出来、
+  // 按民族筛得出来，唯独对 AI 说「珞巴族的学生」它认不出 —— 而"库里还没有这个人"
+  // 恰恰是最需要它去找人的时候。现在它引用 ETHNICITIES。
+  const src = readFileSync(new URL('../src/renderer/src/utils/ai/queryFilters.js', import.meta.url), 'utf8')
+
+  it('引用 constants/dict.js 的 ETHNICITIES', () => {
+    expect(src).toContain('ETHNICITIES')
+  })
+
+  it('文件里不再有手写的民族数组', () => {
+    expect(src, 'queryFilters.js 里又出现了一份手写民族列表').not.toMatch(/'[^']{1,8}族'\s*,\s*'[^']{1,8}族'/)
   })
 })

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { relativeTime, toDateStr, toMonthStr, isOverdue, weekOfDate, weekRangeOf, semesterWeekInfo } from '../src/renderer/src/utils/dates.js'
 
 /**
@@ -19,6 +19,20 @@ const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 
 describe('relativeTime', () => {
+  /**
+   * 把时钟钉死，别让「正好一天」的用例随机器负载抖。
+   *
+   * relativeTime 内部自己取 `Date.now()`，而用例里那句
+   * `new Date(Date.now() + DAY)` 取的是**更早的那个时刻** —— 两者之间只要
+   * 跨过一次毫秒跳动，差值就成了 `DAY - 1ms`，`Math.floor` 之后是 **23** 小时，
+   * 用例报「expected '23小时后' to be '1天后'」。单独跑几乎必过（两次取时间
+   * 落在同一毫秒里），并发跑整个测试套件时偶尔就红一次 —— 这类"看运气"的
+   * 用例最费时间的地方在于：它会让人以为是自己刚改的东西坏了。
+   */
+  const FROZEN = new Date('2026-10-04T12:00:00').getTime()
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(FROZEN) })
+  afterEach(() => { vi.useRealTimers() })
+
   it('过去的时间按粒度给中文（回归 A14 的方向后缀）', () => {
     expect(relativeTime(ago(5 * MIN))).toBe('5分钟前')
     expect(relativeTime(ago(3 * HOUR))).toBe('3小时前')

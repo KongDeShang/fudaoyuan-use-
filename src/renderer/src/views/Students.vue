@@ -191,7 +191,7 @@ import { ref, computed, watch, onMounted, onActivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { normalizeStudent } from '../utils/normalize'
+import { normalizeStudent, normalizeGrade, normalizeNation, optionsWith } from '../utils/normalize'
 import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
@@ -202,7 +202,7 @@ import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
 import { focusLevelLabel } from '../utils/focusLevel'
-import { GENDER, POLITICS } from '../utils/constants/dict'
+import { GENDER, POLITICS, GRADES, ETHNICITIES } from '../utils/constants/dict'
 import { ENROLL_STATUS, HUKOU_TYPES } from '../utils/constants/status'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -401,14 +401,28 @@ function studentNoUnique(value) {
   return !clash || `学号 ${no} 已被「${clash.name || '未命名学生'}」占用`
 }
 
-const formFields = [
+/**
+ * 民族 / 年级的下拉选项 = 字典 ∪ 本机数据里已经出现的值。
+ *
+ * 为什么不能只用字典：字典一定会过期（明年就有新的年级），而**已经存在的值
+ * 必须留在选项里** —— 否则打开一个用旧写法的学生，下拉显示成空、顺手一保存
+ * 就把值抹了。为什么还要允许手输（allowCreate）：转专业、预科、教工子弟
+ * 这类写法字典里没有，不能因为下拉而写不进去。
+ *
+ * `normalize` 是选中即归一：写下「汉」当场变成「汉族」（见 EditorModal.onSelect），
+ * 与 normalizeStudent 走的是同一份规则（utils/normalize/dict.js）。
+ */
+const nationOptions = computed(() => optionsWith(ETHNICITIES, store.students.map(s => s.nation)))
+const gradeOptions = computed(() => optionsWith(GRADES, store.students.map(s => s.grade)))
+
+const formFields = computed(() => [
   { type: 'group', label: '基本信息' },
   { key: 'photo', label: '学生照片', type: 'photo' },
   { key: 'studentNo', label: '学号', type: 'input', placeholder: '请输入学号', maxlength: 20, required: true, validator: studentNoUnique },
   { key: 'name', label: '姓名', type: 'input', placeholder: '请输入姓名', maxlength: 20, required: true },
   { key: 'gender', label: '性别', type: 'select', options: GENDER },
   { key: 'birthday', label: '出生日期', type: 'input', placeholder: 'YYYY-MM-DD' },
-  { key: 'nation', label: '民族', type: 'input', placeholder: '如：汉族' },
+  { key: 'nation', label: '民族', type: 'select', options: nationOptions.value, allowCreate: true, normalize: normalizeNation, placeholder: '选择或输入民族，如：汉族' },
   { key: 'idCard', label: '身份证号', type: 'input', placeholder: '18 位身份证号', maxlength: 18 },
   { key: 'politicalStatus', label: '政治面貌', type: 'select', options: POLITICS },
   { key: 'status', label: '学籍状态', type: 'select', options: ENROLL_STATUS },
@@ -416,7 +430,7 @@ const formFields = [
   { key: 'class', label: '班级', type: 'input', placeholder: '请输入班级' },
   { key: 'major', label: '专业', type: 'input', placeholder: '请输入专业' },
   { key: 'department', label: '院系', type: 'input', placeholder: '请输入院系' },
-  { key: 'grade', label: '年级', type: 'input', placeholder: '如：2024' },
+  { key: 'grade', label: '年级', type: 'select', options: gradeOptions.value, allowCreate: true, normalize: normalizeGrade, placeholder: '选择或输入年级，如：2024级' },
   { type: 'group', label: '联系方式' },
   { key: 'phone', label: '手机号', type: 'input', placeholder: '请输入手机号', maxlength: 11 },
   { key: 'email', label: '邮箱', type: 'input', placeholder: '请输入邮箱' },
@@ -435,7 +449,7 @@ const formFields = [
   { key: 'dormRoom', label: '宿舍号', type: 'input', placeholder: '如：301' },
   { type: 'group', label: '备注' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
-]
+])
 
 // ===== 计算属性 =====
 const classList = computed(() => {

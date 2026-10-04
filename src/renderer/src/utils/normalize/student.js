@@ -1,8 +1,13 @@
 /**
  * 学生记录规范化
  * 参考辅导员平台 data.js normStudent（40+ 字段）
+ *
+ * 这里是学生对象的**唯一构造口**（启动读备份 / 名单导入 / 档案表单新增都走它），
+ * 所以"民族、年级的写法归一"也放在这里 —— 见 normalize/dict.js：
+ * `汉/汉族/汉族␣` 归一成 `汉族`，`2024` 归一成 `2024级`。
  */
 import { uid, today } from '../dates'
+import { normalizeGrade, normalizeNation } from './dict'
 
 /**
  * 学生记录标准形状（40+ 字段）
@@ -15,7 +20,7 @@ export function normalizeStudent(raw) {
     name: String(raw.name || raw.full_name || '').trim(),
     gender: ['男', '女'].includes(raw.gender) ? raw.gender : '',
     birthday: raw.birthday || raw.birth_date || '',
-    nation: String(raw.nation || raw.ethnicity || '').trim(),
+    nation: normalizeNation(raw.nation || raw.ethnicity),
     idCard: String(raw.idCard || raw.id_card || '').trim(),
     phone: String(raw.phone || raw.tel || raw.mobile || '').trim(),
     email: String(raw.email || '').trim(),
@@ -25,7 +30,7 @@ export function normalizeStudent(raw) {
     class: String(raw.class || raw.class_name || raw.className || '').trim(),
     major: String(raw.major || raw.major_name || '').trim(),
     department: String(raw.department || raw.dept || raw.college_name || raw.college || '').trim(),
-    grade: String(raw.grade || raw.enrollYear || raw.enroll_year || '').trim(),
+    grade: normalizeGrade(raw.grade || raw.enrollYear || raw.enroll_year),
     level: normalizeLevel(raw.level || raw.studentType || raw.student_type || ''),
     eduYears: parseInt(raw.eduYears || raw.edu_years || raw.eduyears || 4) || 4,
     enrollDate: raw.enrollDate || raw.enroll_date || raw.enrollment_date || '',

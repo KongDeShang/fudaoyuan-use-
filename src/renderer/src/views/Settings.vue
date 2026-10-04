@@ -40,7 +40,7 @@
             </el-form-item>
             <el-form-item label="管理年级">
               <el-select v-model="settingsForm.grade" multiple filterable allow-create default-first-option placeholder="选择管理年级（可多选）" style="width: 100%">
-                <el-option v-for="g in GRADE_OPTIONS" :key="g" :label="g" :value="g" />
+                <el-option v-for="g in GRADES" :key="g" :label="g" :value="g" />
               </el-select>
             </el-form-item>
             <el-form-item label="管理班级">
@@ -315,6 +315,7 @@ import { isElectron, getAppVersion, getUserDataPath, chooseBackupDirNative, fact
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
+import { GRADES } from '../utils/constants/dict'
 import { generateTemplate } from '../utils/importer'
 import { exportBackupFlow, importBackupFlow, autoBackupFlow } from '../utils/backupFlow'
 import { backupStateOf } from '../utils/backup'
@@ -385,7 +386,11 @@ function toArr(v) {
   if (!v) return []
   return String(v).split(/[,，]/).map(x => x.trim()).filter(Boolean)
 }
-const GRADE_OPTIONS = ['2022级', '2023级', '2024级', '2025级', '2026级']
+// 「管理年级」的候选值。原先是**在这里又抄了一份** `['2022级' … '2026级']`，
+// 与 constants/dict.js 的 GRADES 逐字相同 —— 字典改了这里不改，两处就悄悄分家。
+// 现在直接引用那一份（tests/enums.test.js ⑤ 会盯着，不许再抄回来）。
+// 下拉本身是 multiple + allow-create：字典一定会过期（明年就有新年级），
+// 而辅导员管的年级本来就可能不止字典里那几个。
 
 const settingsForm = reactive({
   school: '',

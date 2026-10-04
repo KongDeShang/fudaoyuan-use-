@@ -34,6 +34,26 @@ describe('runDataHealth：学生档案必填与无主记录', () => {
     expect(r.grade).toBe('有待补全，建议尽快处理')
   })
 
+  it('民族/年级的**写法**单独成项：裸年份、简称、字典外的民族', () => {
+    const base = { emergencyPhone: '139', family: { count: 2 } }
+    const r = runDataHealth(makeStore({ students: [
+      { name: '张伟', class: '计算机1班', studentNo: '1', nation: '汉', grade: '2024', ...base },
+      { name: '李四', class: '计算机2班', studentNo: '2', nation: '穿青人', grade: '2024-2025', ...base },
+      { name: '王芳', class: '计算机2班', studentNo: '3', nation: '汉族', grade: '2021级', ...base }, // 字典外但写法正常
+      { name: '赵敏', class: '计算机2班', studentNo: '4', nation: '', grade: '', ...base } // 没填 ≠ 写法不对
+    ] }))
+    const nation = r.studentIssues.find(i => i.label === '民族写法不在字典内')
+    const grade = r.studentIssues.find(i => i.label.startsWith('年级写法不规范'))
+    // 「汉」「穿青人」各算一条；「汉族」不算，「没填」也不算（那是"缺"，另有检查）
+    expect(nation.count).toBe(2)
+    expect(nation.names).toContain('张伟')
+    expect(nation.names).toContain('李四')
+    // 「2024」漏了「级」、「2024-2025」把学年当年级填；「2021级」正常（不拿 GRADES 当尺子）
+    expect(grade.count).toBe(2)
+    expect(grade.names).not.toContain('王芳')
+    expect(grade.names).not.toContain('赵敏')
+  })
+
   it('无主记录逐栏目统计（studentName 为空）', () => {
     const store = makeStore({ talks: [
       { id: 't1', studentName: '张伟' },

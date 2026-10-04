@@ -116,13 +116,20 @@
           v-model="formData[field.key]"
         />
 
-        <!-- 下拉选择 -->
+        <!-- 下拉选择：`allowCreate` 的字段可以"选不到就自己写"（年级/民族这类
+             字典一定会过期的）—— 可手输就必须能搜索，所以 filterable 跟着它一起开；
+             `normalize` 则把刚写下的值立刻归一，让人当场看见它变成了什么，
+             而不是存进去以后在按民族统计的报表里才发现多出一列。 -->
         <el-select
           v-else-if="field.type === 'select'"
-          v-model="formData[field.key]"
+          :model-value="formData[field.key]"
           :placeholder="field.placeholder"
+          :filterable="!!field.allowCreate"
+          :allow-create="!!field.allowCreate"
+          :default-first-option="!!field.allowCreate"
           clearable
           style="width: 100%"
+          @update:model-value="onSelect(field, $event)"
         >
           <el-option
             v-for="opt in resolveOptions(field)"
@@ -362,6 +369,17 @@ function onMultiPick(field, arr) {
 function resolveOptions(field) {
   const raw = field.options
   return typeof raw === 'function' ? raw(formData) : (raw || [])
+}
+
+/**
+ * 下拉选中（含 allowCreate 手写的值）。字段可以声明 `normalize`，
+ * 把刚写下的值立刻换成标准写法 —— 例如民族的「汉」→「汉族」。
+ * 在这里做而不是保存时做：让人**当场看见**值变成了什么，
+ * 而不是存完以后在按民族统计的报表里才发现多出一列。
+ * 声明了 normalize 的字段一律走这条路径（不再是 v-model）。
+ */
+function onSelect(field, value) {
+  formData[field.key] = field.normalize ? field.normalize(value) : value
 }
 
 // 字段是否隐藏：支持静态布尔或函数（按当前表单值动态判断，

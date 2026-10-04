@@ -281,7 +281,11 @@ function generateStudent(combo) {
     class: cls,
     major,
     department,
-    grade: '2024',
+    // 写法与 constants/dict.js 的 GRADES、设置页「管理年级」保持一致（`2024级`）。
+    // 演示学生是 `store.students = students` 直接落进 store 的，不过
+    // normalizeStudent，这里写什么就是什么 —— 原先写的 `2024` 会让全新装的
+    // 示例数据一打开就被数据体检报成"年级写法不规范"。
+    grade: '2024级',
     eduYears: '4',
     joinedAt: '2024-09-01',
     photo: makeAvatar(name, gender),

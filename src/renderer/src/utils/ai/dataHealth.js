@@ -13,9 +13,13 @@
  *     紧急联系人/家庭情况），不以 schema.js 的 STUDENT_FIELDS 为准 —— 已知两者
  *     不一致（nativePlace 对不上），体检不是用来仲裁 schema 的。
  *   · 涉及学生姓名处一律带班级标识（全局约定），名单超 4 人截断并注明余量。
+ *   · 例外是**写法**两条（民族/年级）：那查的不是"缺没缺"而是"同一个事实被写成
+ *     了两种"。它们只在界面之外的地方现形（按民族统计多出一行），所以必须由
+ *     体检代看；口径见 normalize/dict.js。
  */
 
 import { auditStudentRelations } from '../studentDataHealth'
+import { isStandardGrade, isStandardNation } from '../normalize/dict'
 
 /** 体检一个学生档案字段：缺多少人、前几名名单（带班级） */
 function missingOf (students, test, label) {
@@ -49,6 +53,14 @@ export function runDataHealth (store) {
     studentIssues.push(missingOf(students, s => !s || !s.studentNo, '学号未填写'))
     studentIssues.push(missingOf(students, s => !s || !NAME_RE.test(s.emergencyPhone || ''), '紧急联系人电话未填写'))
     studentIssues.push(missingOf(students, s => !s || !s.family || !s.family.count, '家庭情况未收集'))
+    // 下面两条查的不是"填没填"，而是**写法**：`汉`/`汉族 `（尾随空格）、`2024`
+    // 这类值单看界面上完全正常，只有按民族/年级统计时才现形 —— 同一个事实被
+    // 拆成两行。归一本身已经在 normalizeStudent 里做了（读备份/导入/表单三个
+    // 入口全覆盖），所以还能捞到，就说明这条数据**绕过了构造口**写进来
+    // （示例数据、手改的 JSON、别处直接 assign）。空值不算，那是"没填"，
+    // 由前三条负责。
+    studentIssues.push(missingOf(students, s => !s || (s.nation && !isStandardNation(s.nation)), '民族写法不在字典内'))
+    studentIssues.push(missingOf(students, s => !s || (s.grade && !isStandardGrade(s.grade)), '年级写法不规范（应为「2024级」）'))
   }
 
   // 各记录栏目里"没关联到学生"的无主记录。

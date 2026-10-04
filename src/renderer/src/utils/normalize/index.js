@@ -10,3 +10,7 @@
 export { normalizeStudent, studentIdentityKey } from './student'
 export { normalizeTask } from './task'
 export { normalizeTalk } from './talk'
+// 年级/民族的写法归一。normalizeStudent 内部已经在用它们；这里再导出，
+// 是给"表单里即时归一"（EditorModal 的字段 normalize 钩子）与数据体检用 ——
+// 同一份规则只此一处，别在页面里另写一个「汉→汉族」的对照表。
+export { normalizeGrade, normalizeNation, isStandardGrade, isStandardNation, optionsWith } from './dict'
