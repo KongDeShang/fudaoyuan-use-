@@ -126,3 +126,16 @@ export async function readAllDocs() {
   if (!window.electronAPI?.docs?.readAll) return []
   return await window.electronAPI.docs.readAll()
 }
+
+// ===== AI 报告页 =====
+
+/**
+ * 把 AI 回答生成的 HTML 报告交给主进程落盘并打开。
+ *
+ * 浏览器（npm run dev 的 web 模式）里没有这条通道，调用方应回退到 Blob URL ——
+ * `ok:false` 且 `reason === 'no-electron'` 就是这个信号。
+ */
+export async function openReportNative(payload) {
+  if (!window.electronAPI?.report?.open) return { ok: false, reason: 'no-electron' }
+  return await window.electronAPI.report.open(payload)
+}

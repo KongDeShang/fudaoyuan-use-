@@ -4,6 +4,7 @@ const fs = require('fs')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
+const { registerReportIpc } = require('./reportIpc')
 
 let mainWindow
 
@@ -95,6 +96,15 @@ function registerIpc() {
     ipcMain,
     assertTrusted,
     getWindow: () => mainWindow,
+    userDataDir: () => app.getPath('userData')
+  })
+
+  // AI 报告页落盘（report:open）—— 实现见 main/reportIpc.js。
+  // 为什么不放在渲染层用 Blob URL：打包后 blob: 被 setWindowOpenHandler 拦掉，
+  // "导出报告页"点了没反应；落盘到 userData/reports 再交给系统浏览器才是通的。
+  registerReportIpc({
+    ipcMain,
+    assertTrusted,
     userDataDir: () => app.getPath('userData')
   })
 

@@ -37,6 +37,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     chooseDir: () => ipcRenderer.invoke('backup:chooseDir')
   },
 
+  // AI 报告页：主进程写进 userData/reports 再交给系统浏览器打开。
+  // 打包后 blob: 被 setWindowOpenHandler 拦掉，渲染层没有别的路能打开窗外页面。
+  report: {
+    open: (payload) => ipcRenderer.invoke('report:open', payload)
+  },
+
   // 文档资料库
   docs: {
     addFile: (payload) => ipcRenderer.invoke('docs:addFile', payload),

@@ -337,9 +337,11 @@ import {
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending
 } from '../../utils/ai/chatSession'
+import { ElMessage } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
 import { shapeLenses } from '../../utils/ai/answerShape'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
+import { openReportNative } from '../../utils/ebridge'
 
 defineProps({
   /** 抽屉里的窄面板：气泡更宽、欢迎块更小、输入框一行 */
@@ -526,17 +528,39 @@ function rollbackProposal(msg, wp) {
 watch(() => messages.value.length, scrollToBottom)
 
 /* ── HTML 报告页（模块 2）──────────────────────────────────────
- * 把这条回答渲染成完整 HTML，用 Blob URL 在新窗口打开。
- * Electron 可能拦截 window.open（返回 null）→ 退回隐式 <a target=_blank> 触发。
- * Blob URL 延时回收：新窗口可能还在加载，立刻 revoke 会让它白屏。 */
-function openReport (msg) {
+ * 把这条回答渲染成完整 HTML，再打开给人看。
+ *
+ * 两条路，桌面端优先走主进程：
+ *   ① Electron（打包后的真实场景）：`report:open` 落盘到 userData/reports 后
+ *      交给系统默认浏览器。**这条是唯一在包里能通的路** —— 主进程的
+ *      setWindowOpenHandler 只放行 http/https/mailto，原来那句
+ *      `window.open(blobUrl)` 会被 deny，退回 <a target=_blank> 也一样被拦，
+ *      于是"导出报告页"在交付的包里点了完全没反应。落盘还额外换来可存档、
+ *      可转发、链接不会因 revoke 失效。
+ *   ② 浏览器 dev / web 模式：没有 IPC 通道，仍走 Blob URL（那条路在浏览器里是好的）。
+ *      Blob URL 延时回收：新窗口可能还在加载，立刻 revoke 会让它白屏。 */
+async function openReport (msg) {
+  const question = msg.question || msg.content || ''
   const html = buildHtmlReport({
-    question: msg.question || msg.content || '',
+    question,
     authority: msg.authority,
     cards: msg.cards,
     refs: msg.refs,
     time: msg.time
   })
+
+  const native = await openReportNative({ html, name: question })
+  if (native.ok) {
+    ElMessage.success('报告已用浏览器打开')
+    return
+  }
+  if (native.reason !== 'no-electron') {
+    // 已经落到盘上但打不开时，路径要告诉用户，否则他以为报告丢了
+    ElMessage.error(native.error || '导出报告失败')
+    if (native.path) ElMessage.info(`报告已保存到：${native.path}`)
+    return
+  }
+
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const w = window.open(url, '_blank')
