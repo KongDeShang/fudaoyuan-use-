@@ -62,7 +62,12 @@ const groups = [
       { keys: 'Alt 5', desc: '成绩管理' },
       { keys: 'Alt 6', desc: '考勤管理' },
       { keys: 'Alt 7', desc: '宿舍管理' },
-      { keys: 'Alt 8', desc: '通知设置' }
+      // 这里曾经写「Alt 8 通知设置」——本应用没有那个页面，按键落到 /notifications
+      // 又被路由兜底重定向回首页，于是"按了没反应"。改成实际存在的设置页，
+      // 并补上一直没列出来的 Alt 9（数据体检）。快捷键表必须与 App.vue 的
+      // routes 数组逐项一致，两边都以这一段为准。
+      { keys: 'Alt 8', desc: '设置' },
+      { keys: 'Alt 9', desc: '数据体检' }
     ]
   }
 ]

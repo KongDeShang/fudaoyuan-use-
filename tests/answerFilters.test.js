@@ -242,6 +242,44 @@ describe('顺手修掉的一个答非所问：筛条件的词被当成了人名'
     expect(answerQuestion('哪个班的成绩最好', makeStore()).plain).toContain('按班级')
     expect(answerQuestion('哪几个班的成绩最好', makeStore()).plain).toContain('按班级')
   })
+
+  /**
+   * 同一个正则的第二种漏法：**滑动**。
+   *
+   * `([一-龥]{2,4})的(关键字)` 在某个起点凑不出关键字时不会停，它会往后挪一位再试；
+   * 而 `的` 本身也在这个字符类里，于是"挪"出来的名字可以整个含 `的`，
+   * 甚至以 `的` 打头：
+   *   「已签约的学生的档案有哪些」→ 没有找到叫「约的学生」的学生档案
+   *   「未认定的困难生的资料有哪些」→ 没有找到叫「的困难生」的学生档案
+   * 两句都是最自然的问法。人名里不可能有「的」，所以这一条是判据不是词表。
+   */
+  it('滑出来的"名字"含「的」→ 不是人名（如「约的学生」「的困难生」）', () => {
+    for (const q of ['已签约的学生的档案有哪些', '未认定的困难生的资料有哪些', '班里的困难生的成绩']) {
+      expect(answerQuestion(q, makeStore()).plain, q).not.toContain('没有找到叫')
+    }
+  })
+
+  /**
+   * 第三种漏法：known 词表只查了 DOMAINS（域名词），没查 STATUS_WORDS（状态词）。
+   * 于是"状态词 + 的 + 域名词"这个句式里，状态词照样被当成人名 —— 而这正是
+   * 各域状态筛选的标准问法：
+   *   「未上交的处分记录有哪些」→ 没有找到叫「未上交」的学生档案
+   *   「预警中的谈话记录有哪些」→ 没有找到叫「预警中」的学生档案
+   * 两张表都是既有的单一真相，判据要一起用（见 answer.js 里那段注释）。
+   */
+  it('状态词 + 的 + 域名词，状态词不能当人名', () => {
+    const cases = {
+      '未上交的处分记录有哪些': '记过处分',
+      '未完成的记录有哪些': '待办任务',
+      '不及格的成绩有哪些': '成绩分布'
+    }
+    for (const [q, expectTitle] of Object.entries(cases)) {
+      const a = answerQuestion(q, makeStore())
+      expect(a.plain, q).not.toContain('没有找到叫')
+      expect(a.plain, q).toContain('筛选条件：状态')
+      expect(a.title, q).toContain(expectTitle)
+    }
+  })
 })
 
 describe('不改口径：没条件的问题逐字不变', () => {

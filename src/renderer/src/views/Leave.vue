@@ -299,7 +299,18 @@ const timelineNodes = computed(() => {
       label: fmtRange(meta.start, meta.end), dur: holidayDur(meta.start, meta.end), away: 0, stay: 0
     })
   }
+  // 自定义假期：**只为补齐起止日期**，不能把已有的离/留计数冲掉。
+  // 旧写法无条件 map.set：只要上面第一轮已经从记录里累计过这个假期（away/stay 非 0），
+  // 到这里就被重置成 0 —— 用户自建的假期在时间线上永远显示"离 0 · 留 0"。
   for (const c of customHolidays.value) {
+    const exist = map.get(c.name)
+    if (exist) {
+      exist.start = c.start
+      exist.end = c.end
+      exist.label = fmtRange(c.start, c.end)
+      exist.dur = holidayDur(c.start, c.end)
+      continue
+    }
     map.set(c.name, {
       name: c.name, start: c.start, end: c.end,
       label: fmtRange(c.start, c.end), dur: holidayDur(c.start, c.end), away: 0, stay: 0

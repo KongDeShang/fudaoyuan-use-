@@ -32,7 +32,7 @@
  */
 
 import { groupBy, topN, trend, compare } from './query'
-import { computeScoreStats, aggregateRates, isPassing } from '../scoreStats'
+import { avgOfStudents, aggregateRates, isPassing } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { TASK_STATUS_LABELS } from '../taskStats'
 import { SHAPE_LABELS, momSides } from './queryShape'
@@ -61,26 +61,13 @@ const round1 = (v) => Math.round(v * 10) / 10
  * `isCount` 标记"这个度量就是条数本身"，分组渲染时不必再说两遍（"3 条，记录条数 3"）。
  */
 const METRIC_LIBRARY = {
-  // 加权平均分：**两步**，与 Scores.vue 的 academicAvg / academicClassCards 同源。
-  //   ① 每个学生先各算各的 —— computeScoreStats 按"每科最新一次已出成绩"、
-  //      按学分加权（不是把分数相加除以门数）；
-  //   ② 再对这些"人均分"取简单平均（**不再按学分加权**，与页面逐字一致）。
-  //
-  // ⚠️ 绝不能把一整组记录直接丢进 computeScoreStats：那个函数是**给一个学生**
-  // 用的，它只按科目分组取最新，跨学生的同一科目会被并成一条 ——
-  // 一班两人都考高等数学，只会留下日期靠后的那一份。这样算出来的"班级平均分"
-  // 其实是某个学生的成绩（本批的契约用例第一版就踩了这个坑）。
-  // 落单的记录（没有学生名）会自成一堆，页面那边是直接忽略 —— 两边都不完美，
-  // 但现实里 useCrud 写出来的成绩一定有 studentName，这条不会生效。
+  // 加权平均分：口径收在 scoreStats.avgOfStudents 一处 —— 成绩页 academicAvg、
+  // 档案抽屉、AI 概览与这里的「加权平均分」读的是同一个函数（同一批数据同一个数）。
+  // 那条"不能把整组记录丢进 computeScoreStats"的坑写在函数注释里，改口径只改那一处。
   avg: {
     label: '加权平均分',
     unit: '分',
-    of: (rows) => {
-      const avgs = groupBy(rows, r => r.studentName || r.name || null)
-        .map(g => computeScoreStats(g.items).avg)
-        .filter(v => v !== null)
-      return avgs.length ? round1(avgs.reduce((a, b) => a + b, 0) / avgs.length) : null
-    }
+    of: (rows) => avgOfStudents(rows)
   },
   // 平均得分率：与成绩页、3a 的成绩概览同源（aggregateRates，只算有分数的记录）
   scoreRate: {

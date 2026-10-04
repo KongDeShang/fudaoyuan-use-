@@ -10,13 +10,13 @@
           <el-radio-button value="classes">班级卡片</el-radio-button>
           <el-radio-button value="major">专业排名</el-radio-button>
         </el-radio-group>
-        <el-button v-if="activeTab === 'academic'" @click="onExportScores">
+        <el-button v-if="ui.activeTab === 'academic'" @click="onExportScores">
           <el-icon><Download /></el-icon> 导出成绩
         </el-button>
-        <el-button v-if="activeTab === 'academic'" type="primary" @click="openAddScore">
+        <el-button v-if="ui.activeTab === 'academic'" type="primary" @click="openAddScore">
           <el-icon><Plus /></el-icon> 录入成绩
         </el-button>
-        <el-button v-if="activeTab === 'academic'" @click="openAddExam">
+        <el-button v-if="ui.activeTab === 'academic'" @click="openAddExam">
           <el-icon><DocumentAdd /></el-icon> 新建考试
         </el-button>
         <el-button v-else type="primary" @click="openAddZongce">
@@ -47,7 +47,7 @@
             </el-select>
           </div>
           <div v-if="academicStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgScore }}</span><span class="score-stat__label">{{ filterSemester ? '学期加权均分' : '总成绩加权均分' }}</span></div>
+            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgScore }}</span><span class="score-stat__label">{{ ui.filterSemester ? '学期加权均分' : '总成绩加权均分' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ pct(academicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
           </div>
           <div v-if="academicClassCards.length" class="score-class-grid">
@@ -428,15 +428,16 @@ const store = useAppStore()
 // 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
 const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '', classZongceTerm: '' })
 
+// 当前页签与学期筛选都在 ui（上面的 useViewState）里 —— 这一层**不能再有**同名的
+// 本地 ref：页面切到综测/绩点页时，模板读的却是那份永不更新的本地 ref，
+// 表现是"学业页才有的按钮一直在、录入综测永远不出现"，而切页器明明是 ui.activeTab。
 const view = ref('classes')          // classes | class | major
-const activeTab = ref('academic')    // academic | zongce | gpa
 const classDrawerName = ref('')
 const zongceCardTerm = ref('')
 const academicMajor = ref('')
 const zongceMajor = ref('')
 const gpaMajor = ref('')
 const zongceMajorTerm = ref('')
-const filterSemester = ref('')       // 学业：'' = 全部学期（历年总均分）
 const gpaSemester = ref('')          // 绩点：'' = 全部学期（总绩点）
 const examEditorRef = ref(null)
 
@@ -681,7 +682,9 @@ const classGpaRanks = computed(() => {
 })
 
 const gpaMajorRows = computed(() => {
-  const maj = academicMajor.value || gpaMajor.value
+  // 只认 gpaMajor：绩点页的专业下拉绑的是它。旧写法回退到 academicMajor，
+  // 于是在学业页选过专业再切到绩点页，表格按学业专业算、下拉却显示空 —— 两处对不上。
+  const maj = gpaMajor.value
   const sem = gpaSemester.value
   if (!maj) return []
   const names = store.students.filter(s => s.major === maj).map(s => s.name)
@@ -1029,9 +1032,24 @@ function openAddExam() {
   examEditorRef.value?.open()
 }
 
+/**
+ * 「新建考试」的落点。
+ *
+ * 本应用**没有**"考试"这个集合：一场考试是由若干条成绩记录上的 `examName`
+ * 体现的（学期/场次从 examName 里解析，见 semesterOrder/examOrder）。所以这里
+ * 能做的、且真的有用的只有一件事 —— 把这场考试设为"当前考试"，并**立刻打开
+ * 录入成绩的表单**（examName 已预填），让用户接着把成绩填进去。
+ *
+ * 旧写法只弹一句"已创建"就结束了：既没落库、也没打开任何表单，用户回头在
+ * 列表里找不到这场考试，会以为数据丢了。
+ */
 function onExamSubmit(data) {
-  ElMessage.success(`考试「${data.name}」已创建，请开始录入成绩`)
-  ui.filterExam = data.name
+  const name = (data?.name || '').trim()
+  if (!name) return
+  ui.filterExam = name
+  openAddScore()
+  ElMessage.success(`已切换到「${name}」，下面录入的成绩都会记在这场考试下`)
+
 }
 </script>
 

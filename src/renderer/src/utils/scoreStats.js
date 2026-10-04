@@ -317,3 +317,37 @@ export function computeScoreStats(list) {
     failingSubjects: failingSubjects.join('、')
   }
 }
+
+/**
+ * 一组成绩记录的「群体加权均分」—— 一班 / 一专业 / 筛后一批的均分。
+ * 口径 = 成绩页 `academicAvg` = 档案抽屉 = AI 输出形态的 `加权平均分`，四处同一个数。
+ *
+ * ⚠️ 别把多学生的记录**整组**丢进 `computeScoreStats`：那个函数是**给一个学生**
+ * 用的，它只按科目分组取最新，跨学生的同一科目会被并成一条 —— 一班两人都考
+ * 高等数学，只剩日期靠后的那一份，算出来的"班级均分"其实是某个学生的成绩。
+ *
+ * 正确做法是两步：
+ *   ① 每个学生先各算各的学分加权均分（每人内部仍按"每科最新一次已出成绩"加权）；
+ *   ② 再对这些人均分取**简单平均**（不再按学分加权，与页面逐字一致）。
+ *
+ * 落单的记录（没有 studentName）自成一堆，与页面"直接忽略"的做法略有出入 ——
+ * 现实中 useCrud 写出来的成绩一定有 studentName，这条不会生效。
+ *
+ * @param {Object[]} list 成绩记录（可含多个学生）
+ * @returns {number|null} 保留一位小数；一个有效学生都没有时返回 null
+ */
+export function avgOfStudents(list) {
+  const groups = new Map()
+  for (const r of (Array.isArray(list) ? list : [])) {
+    const key = r?.studentName || r?.name || null
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(r)
+  }
+  const avgs = []
+  for (const items of groups.values()) {
+    const v = computeScoreStats(items).avg
+    if (v !== null) avgs.push(v)
+  }
+  if (!avgs.length) return null
+  return Math.round((avgs.reduce((a, b) => a + b, 0) / avgs.length) * 10) / 10
+}

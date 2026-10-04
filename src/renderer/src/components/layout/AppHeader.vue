@@ -17,7 +17,9 @@
       >
         <template #reference>
           <el-badge :value="badgeCount" :hidden="badgeCount === 0" :max="99" class="notify-badge">
-            <el-button link class="header-icon-btn" aria-label="通知（未读 {{ badgeCount }} 条）" title="通知">
+            <!-- aria-label 必须用 : 绑定：写成静态属性时 Vue 不插值，读屏会把
+                 「通知（未读 {{ badgeCount }} 条）」原样念出来 -->
+            <el-button link class="header-icon-btn" :aria-label="`通知（未读 ${badgeCount} 条）`" title="通知">
               <el-icon :size="18" aria-hidden="true"><Bell /></el-icon>
             </el-button>
           </el-badge>
@@ -81,7 +83,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
-import { listNotifications, unreadCount, ackAll, ackOne } from '../../utils/notifyCenter'
+import { listNotifications, unreadCount, ackAll, ackOne, onNotifyChange } from '../../utils/notifyCenter'
 
 const route = useRoute()
 const router = useRouter()
@@ -105,9 +107,17 @@ const currentPageLabel = computed(() => {
 })
 
 // —— 通知 ——
+// notifyCenter 的通知数组是**模块级普通数组**，不是响应式源。tick 是它在本组件里的
+// 响应式影子：订阅它的变更（新命中 / 已读）后 bump，两个 computed 都读 tick。
+// 两个都必须读：少读一个的表现是"点全部已读后角标没了，列表里的未读圆点还在"；
+// 而一个都不接订阅的表现是"会话中新命中的预警永远不冒出来"。
 const tick = ref(0)
-const items = computed(() => listNotifications())
+const items = computed(() => (tick.value, listNotifications()))
 const badgeCount = computed(() => (tick.value, unreadCount()))
+
+let stopNotifyWatch = null
+onMounted(() => { stopNotifyWatch = onNotifyChange(() => { tick.value++ }) })
+onBeforeUnmount(() => stopNotifyWatch?.())
 
 function iconOf (type) {
   if (type === 'alert') return 'Warning'

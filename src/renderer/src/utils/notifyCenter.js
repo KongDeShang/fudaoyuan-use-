@@ -36,6 +36,29 @@ function save () {
   try {
     localStorage.setItem(KEY, JSON.stringify(notifications.slice(0, CAP)))
   } catch (_) { /* 存储满或不可用时不阻塞主流程 */ }
+  emit()
+}
+
+/**
+ * 变更订阅。
+ *
+ * `notifications` 是模块级普通数组，Vue 看不到它的改动 —— 顶栏铃铛如果只在自己
+ * 的 computed 里调 listNotifications()，这个 computed 就**没有任何响应式依赖**，
+ * 永远不重算：启动时扫出来的几条能显示，之后 4 秒节流重扫新命中的预警
+ * 一条都不会冒出来，直到用户点了"全部已读"把它手动刷新一次。
+ *
+ * 所以这里做一层最薄的发布订阅（不引 vue，util 层保持可在 node 测试里直接跑），
+ * 由 UI 订阅并把它转成自己的响应式信号。
+ */
+const listeners = new Set()
+export function onNotifyChange (fn) {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+function emit () {
+  for (const fn of listeners) {
+    try { fn() } catch (_) { /* 单个订阅者出错不影响其他 */ }
+  }
 }
 
 /** 新增一条通知；同签名（sig）只更新时间戳，返回是否为新条目 */

@@ -51,8 +51,8 @@ import { buildAlertPanel } from './alertPanel'
 import { buildLogs } from './logsPanel'
 import { buildDrafts } from './draftsPanel'
 import { buildModuleExport, extractModuleId } from './moduleExport'
-import { toNum, isPassing, hasFullScore, aggregateRates, computeScoreStats } from '../scoreStats'
-import { employmentStats } from '../graduateStats'
+import { toNum, isPassing, hasFullScore, aggregateRates, avgOfStudents } from '../scoreStats'
+import { employmentStats, NOT_EMPLOYED_STATUSES } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
 import {
   extractQueryFilters, hasAnyFilter, describeFilters,
@@ -203,9 +203,14 @@ export const FILTER_SPECS = {
   },
   graduate: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'signDate',
-    // '待就业' 归入未签约/未落实，避免用户问"没签的"拿到 0 条
+    // '待就业' / '未就业' 归入未签约/未落实，避免用户问"没签的"拿到 0 条。
+    // '未就业' 这份词表来自 graduateStats.NOT_EMPLOYED_STATUSES（落实率算法的判据），
+    // 漏了它会让"未落实的有哪些"少答一批人 —— 两处必须同源。
     statusMatch: (r, v) => {
-      if (v === '未签约' || v === '未落实') return r.status === '未签约' || r.status === '待就业' || r.plan === '未签约' || r.plan === '待就业' || r.plan === '未落实'
+      if (v === '未签约' || v === '未落实') {
+        return NOT_EMPLOYED_STATUSES.includes(r.status) || NOT_EMPLOYED_STATUSES.includes(r.plan)
+          || r.status === '未签约' || r.plan === '未签约' || r.plan === '未落实'
+      }
       if (v === '已签约' || v === '已落实') return r.status === '已签约' || r.status === '已落实' || r.plan === '已签约' || r.plan === '已落实'
       return r.status === v || r.plan === v
     }
@@ -243,10 +248,19 @@ export const FILTER_SPECS = {
   pcontact: { dims: ['class', 'gender', 'range'], nameField: 'studentName', dateField: 'date' },
   discipline: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
-    // '已上交'/'未上交' 走改过报告字段（reportStatus）；其余按处分类型 / 生效状态
+    // '已上交'/'未上交' 走改过报告字段（reportStatus）；其余按处分类型 / 生效状态。
+    // reportStatus 的值历史上分裂成三套词表：
+    //   constants/status.js  DISCIPLINE_REFLECTION = ['已按时上交','未按时上交','未要求']
+    //   Discipline.vue 表单   = ['不要求','待上交','已按时上交','逾期未交']
+    //   这里问法用词        = ['已上交','未上交']
+    // 三套并存是"同一条记录在 A 处算未交、B 处不算"的根因，下面把两边都列全（并集），
+    // 漏掉的那个值（未按时上交）正是用户问"未交的报告"时被静默丢掉的那批。
     statusMatch: (r, v) => {
-      if (v === '已上交') return r.reportStatus === '已按时上交' || r.reportStatus === '已上交' || r.status === '已上交'
-      if (v === '未上交') return r.reportStatus === '待上交' || r.reportStatus === '逾期未交' || r.reportStatus === '未上交'
+      const done = r.reportStatus === '已按时上交' || r.reportStatus === '已上交'
+      const undone = r.reportStatus === '待上交' || r.reportStatus === '逾期未交'
+        || r.reportStatus === '未按时上交' || r.reportStatus === '未上交'
+      if (v === '已上交') return done || r.status === '已上交'
+      if (v === '未上交') return undone
       return r.type === v || r.status === v
     }
   },
@@ -342,7 +356,14 @@ const STATUS_WORDS = {
   // 假期动向
   离校: '离校', 留校: '留校', 回家: '离校',
   // 处分 / 改过报告
+  // 记录里真实存的写法（Discipline.vue 表单 = 不要求/待上交/已按时上交/逾期未交，
+  // constants/status.js 的 DISCIPLINE_REFLECTION = 已按时上交/未按时上交/未要求）
+  // 也要能从**问句**里说出来 ——「未按时上交的处分」正是用户对这一批人的自然叫法。
+  // 不加这三条时，那句话里的"按时上交"既不进 status 表、又会被
+  // detectMissingStudent 当成人名（见那里的 known 词表），用户收到的回答是
+  // "没有找到叫「按时上交」的学生档案"。命中取最长（'未按时上交' 胜过 '按时上交'）。
   已上交: '已上交', 未上交: '未上交', 上交了: '已上交', 逾期未交: '未上交',
+  已按时上交: '已上交', 按时上交: '已上交', 未按时上交: '未上交',
   // 成绩
   不及格: '不及格', 挂科: '不及格', 补考: '补考', 重修: '重修',
   // 班会
@@ -559,8 +580,14 @@ function buildScores(store, opts) {
   // 成绩页那边却是按绝对分 ≥ 85 判的 —— 满分不是 100 的考试两边给出不同的优秀率。
   const { avgRate, passRate, excellentRate, failed: failedCount } = aggregateRates(scored)
   // 学分加权平均分（模块 C）：与成绩管理 / 档案抽屉同一口径 —— 同一科目取最新
-  // 已出成绩，Σ(成绩×学分)/Σ学分。视图与 AI 读同一个 computeScoreStats，不再有两套。
-  const wavg = computeScoreStats(scored).avg
+  // 已出成绩，Σ(成绩×学分)/Σ学分。视图与 AI 读同一个 scoreStats，不再有两套。
+  //
+  // ⚠️ 这里拿到的是**筛后的一批记录**（可能含多个学生），所以必须走 avgOfStudents：
+  // 它先按学生各算各的，再对人均分取简单平均。旧写法直接把整组丢进
+  // computeScoreStats —— 那个函数按科目分组取最新，跨学生会互相覆盖，
+  // 于是"全班加权平均分"实际只统计了每个科目最新那一条记录（等于某个学生的成绩），
+  // 而且和同一段话里的"平均得分率"自相矛盾。
+  const wavg = avgOfStudents(scored)
   const failedNames = new Set(
     scored.filter(s => isPassing(s) === false).map(s => s.studentName).filter(Boolean)
   )
@@ -1153,13 +1180,29 @@ function detectMissingStudent(question, filters) {
   // 「哪门课」「哪一班」「哪几个班」都要一起放行，而它们的共同点只有字头。
   if (/^哪/.test(name)) return null
   if (/(男生|女生|男同学|女同学)/.test(name)) return null
+  // 人名里不可能有"的"。这条不是补丁而是堵住上面那条正则的**滑动**：
+  // `([一-龥]{2,4})的(档案…)` 在最左位置凑不出「关键字」时会往后挪一位再试，
+  // 而 `的` 本身落在字符类里，于是挪出来的"名字"可以整个含 的：
+  //   「已签约的学生的档案有哪些」→ 没有找到叫「约的学生」的学生档案
+  //   「未认定的困难生的资料有哪些」→ 没有找到叫「的困难生」的学生档案
+  // 两句都是用户最自然的问法，收到的却是一句"查无此人"。
+  if (name.includes('的')) return null
   // 是筛条件的词（"本月""女生""九月份""班女生"…）也不是人名。
   // 判据不另立词表，直接用 queryFilters 抽出来的 raw —— 那是"哪些说法算条件"的
   // 同一处真相。另写一份必然漂移，漂移的表现就是某天又冒出
   // 「没有找到叫「本月」的学生档案」这种答非所问。
   const raws = (filters && filters.raw) || []
   if (raws.some(w => w && (name.includes(w) || w.includes(name)))) return null
-  const knownWords = new Set(Object.values(DOMAINS).flatMap(d => (d.words || []).map(w => String(w))))
+  // known 词表必须把**两张**词表都算上：DOMAINS（域名词）与 STATUS_WORDS（状态词）。
+  // 只查 DOMAINS 时，状态词在"的+域名词"句式里照样被当人名 —— 实测：
+  //   「未上交的处分记录有哪些」→ 没有找到叫「未上交」的学生档案
+  //   「预警中的谈话记录有哪些」→ 没有找到叫「预警中」的学生档案
+  // 而这两句问的正是各域的状态筛选（见 STATUS_WORDS 那段注释）。
+  const knownWords = new Set([
+    ...Object.values(DOMAINS).flatMap(d => (d.words || []).map(w => String(w))),
+    ...Object.keys(STATUS_WORDS),
+    ...Object.values(STATUS_WORDS)
+  ])
   if (knownWords.has(name)) return null
   return {
     lines: [`没有找到叫「${name}」的学生档案`, '请检查姓名是否准确，或先到「学生档案」录入后再问'],

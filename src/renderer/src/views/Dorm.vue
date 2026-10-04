@@ -80,7 +80,9 @@
             <span v-else-if="isMixed(room)" class="check-item__mix">混宿</span>
           </div>
           <div class="check-item__members">{{ shortMembers(room) }}</div>
-          <el-radio-group v-model="room.checkLevel" size="small">
+          <!-- 绑本地 checkLevels（不是 room.checkLevel）：后者是 store 里的记录对象，
+               直接 v-model 会把这个纯界面字段写进数据库，详见 script 里 openCheck 上方 -->
+          <el-radio-group v-model="checkLevels[roomKey(room)]" size="small">
             <el-radio-button value="优">优</el-radio-button>
             <el-radio-button value="良">良</el-radio-button>
             <el-radio-button value="差">差</el-radio-button>
@@ -383,24 +385,47 @@ function shortMembers(room) {
   const names = memberNames(room.members)
   return names.length ? names.join('、') : '（未登记成员）'
 }
+
+/**
+ * 本次检查的评级**只活在这次对话框里**（roomKey → '优'|'良'|'差'）。
+ *
+ * 旧写法把 checkLevel 直接挂在 store 的宿舍记录上：saveCheck 之后
+ * `markDirty('dorm')` 会把整份宿舍数据落盘，于是这个纯界面用的字段被永久写进
+ * 数据库（备份、AI 查询、导入导出全都多带一个没人认识的字段）；而 openCheck
+ * 又用 `r.checkLevel || null` 把它读回来预填，下一次检查会拿着上次的评级当成
+ * 默认值 —— 用户不改就会把同一批评级按新日期再存一遍，同一天点两次更是直接重复。
+ *
+ * 收进组件本地后，这两个副作用一次性消失。保存时按日期**覆盖**同一天的旧记录，
+ * 让"这一天检查过了，再改一遍"是修正而不是追加。
+ */
+const checkLevels = ref({})
+function roomKey(room) { return `${room.building || ''}|${room.room || ''}` }
+
 function setAll(level) {
-  allRooms.value.forEach(r => { r.checkLevel = level })
+  const next = {}
+  allRooms.value.forEach(r => { next[roomKey(r)] = level })
+  checkLevels.value = next
 }
 function openCheck() {
   checkDate.value = today()
-  allRooms.value.forEach(r => { r.checkLevel = r.checkLevel || null })
+  checkLevels.value = {}   // 每次检查从空白开始，不复用上一次的评级
   checkDialog.value = true
 }
 function saveCheck() {
   const date = checkDate.value || today()
   let saved = 0
   for (const room of allRooms.value) {
-    if (!room.checkLevel) continue
+    const level = checkLevels.value[roomKey(room)]
+    if (!level) continue
     room.cleans = room.cleans || []
-    room.cleans.push({ date, level: room.checkLevel })
+    // 同一天已有记录 → 改它，不再追加一条
+    const sameDay = room.cleans.find(c => c.date === date)
+    if (sameDay) sameDay.level = level
+    else room.cleans.push({ date, level })
     room.date = date
     saved++
   }
+  checkLevels.value = {}
   store.markDirty('dorm')
   checkDialog.value = false
   ElMessage.success(`本次卫生检查已保存 ${saved} 间宿舍`)

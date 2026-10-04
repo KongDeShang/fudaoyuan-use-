@@ -154,6 +154,89 @@ describe('⑧ 毕业去向：签约状态（待就业归入未签约）', () => 
     expect(a.plain).toContain('筛选条件：状态 未签约')
     expect(a.plain).toContain('丁一')
   })
+
+  // 共享 fixture 的 graduate 里只有「待就业」没有「未就业」——所以在这条用例存在
+  // 之前，"未落实"判据少写一个值也测不出来（全绿）。未就业属于未落实是
+  // graduateStats.NOT_EMPLOYED_STATUSES 定的口径，AI 侧必须同源。
+  // 判据落在**人数**上：漏了未就业 = 1 人，两值齐 = 2 人（记录域不列姓名，
+  // 只报条数，所以这里不能靠姓名断言）。
+  //
+  // 问法注意：**必须带上域词**（就业）。「未落实的学生有哪些」里的"学生"会先把
+  // 问题交给学生档案域，而那片栏目没有"是否落实"这个维度 —— 届时回显是
+  // 「符合「在册」的学生有 4 名」外加一句"没有栏目采用"，答的不是用户问的事。
+  // 这是域路由的既有毛病（已记入待办），不是这条用例要钉的判据。
+  it('未落实的：「未就业」与「待就业」同属未落实，一个都不能漏', () => {
+    const store = makeStore({ graduate: [
+      { id: 'g1', studentName: '张伟', status: '已签约', signDate: '2026-06-01' },
+      { id: 'g2', studentName: '丁一', status: '待就业' },
+      { id: 'g3', studentName: '李四', status: '未就业' }
+    ] })
+    const a = answerQuestion('未落实就业的有哪些', store)
+    expect(a.plain).toContain('筛选条件：状态 未落实')
+    expect(a.plain).toContain('就业去向共登记 2 人')
+    expect(a.plain).toContain('已签约 0 人')
+  })
+
+  it('未签约的：未就业也算未签（与未落实同一批人）', () => {
+    // 这条原来写成「未签约的学生有哪些」并**通过**了 —— 但那是假通过：
+    // "学生"把那句交给学生档案域，而学生档案列的是全部 4 个人，丁一李四自然在内，
+    // 断言只查"含不含这两个名字"就恒真，真正被保护的只有毕业去向域那半句。
+    // 现在用域词问法 + 人数断言，把已签约的张伟排除掉才算真答案。
+    const store = makeStore({ graduate: [
+      { id: 'g1', studentName: '张伟', status: '已签约', signDate: '2026-06-01' },
+      { id: 'g2', studentName: '丁一', status: '待就业' },
+      { id: 'g3', studentName: '李四', status: '未就业' }
+    ] })
+    const a = answerQuestion('未签约的有哪些', store)
+    expect(a.plain).toContain('筛选条件：状态 未签约')
+    expect(a.plain).toContain('就业去向共登记 2 人')
+    expect(a.plain).toContain('已签约 0 人')
+  })
+})
+
+describe('⑪ 处分：改过报告状态（三套词表合并后的判据）', () => {
+  // reportStatus 的值历史上分裂成三套（constants/status 的 DISCIPLINE_REFLECTION、
+  // Discipline.vue 表单、AI 的问法用词）。AI 侧漏了表单里真实存在的「未按时上交」，
+  // 表现是问"未交的处分"少答一批人。这三条把表单用词逐个钉住。
+  //
+  // 问法用「处分」而不是「报告」：报告/简报在词表里归本月总结（DOMAINS.summary），
+  // 「未上交的报告」会被 summary 截走，答成一段工作概况 + 一句"没有栏目采用"。
+  const DISC = [
+    { id: 'd1', studentName: '张伟', type: '警告', reportStatus: '未按时上交' },
+    { id: 'd2', studentName: '丁一', type: '警告', reportStatus: '待上交' },
+    { id: 'd3', studentName: '李四', type: '警告', reportStatus: '逾期未交' },
+    { id: 'd4', studentName: '王芳', type: '警告', reportStatus: '已按时上交' }
+  ]
+
+  it('未按时上交 / 待上交 / 逾期未交 都属于「未上交」（表单里的值一个不漏）', () => {
+    const a = answerQuestion('未上交的处分记录有哪些', makeStore({ discipline: DISC }))
+    expect(a.plain).toContain('筛选条件：状态 未上交')
+    // 判据在条数上：只认两套词表里 AI 自己那套 = 2 条，表单值算全 = 3 条
+    expect(a.plain).toContain('共 3 条记录')
+  })
+
+  it('已上交只认已按时上交；「未要求」两边都不算', () => {
+    const store = makeStore({ discipline: [
+      { id: 'd1', studentName: '王芳', type: '警告', reportStatus: '已按时上交' },
+      { id: 'd2', studentName: '张伟', type: '警告', reportStatus: '未要求' },
+      { id: 'd3', studentName: '李四', type: '警告', reportStatus: '待上交' }
+    ] })
+    const done = answerQuestion('已上交的处分记录有哪些', store)
+    expect(done.plain).toContain('筛选条件：状态 已上交')
+    expect(done.plain).toContain('共 1 条记录')
+    // 没要求交报告的人不能反向算成"没交"，也不能算成"已交"
+    const undone = answerQuestion('未上交的处分记录有哪些', store)
+    expect(undone.plain).toContain('共 1 条记录')
+  })
+
+  it('问句里说「未按时上交的处分」也认（表单用词不只是数据里的值）', () => {
+    // 这句曾经答成「没有找到叫「按时上交」的学生档案」：'的' 前面的状态词
+    // 被 detectMissingStudent 当成了人名（见 answerFilters 那一组）。
+    const a = answerQuestion('未按时上交的处分有哪些', makeStore({ discipline: DISC }))
+    expect(a.plain).toContain('状态 未按时上交')
+    expect(a.plain).toContain('共 3 条记录')
+    expect(a.plain).not.toContain('没有找到叫')
+  })
 })
 
 describe('⑨ 校外住宿 / 科创 / 班会 / 安全', () => {

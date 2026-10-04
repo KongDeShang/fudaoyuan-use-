@@ -192,12 +192,12 @@ const classGroups = computed(() => groupCount(scopedFinance.value, (r) => store.
 // ===== 按评定等级分组 =====
 const levelGroups = computed(() => groupCount(scopedFinance.value, (r) => `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`))
 
-const groups = computed(() => ui.ui.viewMode === 'class' ? classGroups.value : levelGroups.value)
+const groups = computed(() => ui.viewMode === 'class' ? classGroups.value : levelGroups.value)
 
 const activeRecords = computed(() => {
   if (!ui.drillIn) return []
   return scopedFinance.value.filter(r => {
-    const key = ui.ui.viewMode === 'class'
+    const key = ui.viewMode === 'class'
       ? store.classOf(r.studentName) || '未分班'
       : `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
     return key === ui.drillIn

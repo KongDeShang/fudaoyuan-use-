@@ -214,15 +214,30 @@ function openShortcutHelp () {
   shortcutHelpVisible.value = true
 }
 
+/**
+ * 正在打字的地方（输入框 / 文本域 / 下拉 / 可编辑区域）不该被快捷键截胡。
+ *
+ * 「?」是所有快捷键里唯一一个**本身就是字符**的：老师写谈话记录时打一个英文问号，
+ * 旧写法会 preventDefault 把它吃掉并弹出帮助面板 —— 那个问号永远打不出来，
+ * 而且面板盖住正在写的表单。Ctrl+/ 与 Alt+数字不产生字符，但同样不该在打字时抢焦点。
+ */
+function isTypingTarget (el) {
+  if (!el || !el.tagName) return false
+  const tag = el.tagName.toLowerCase()
+  return tag === 'input' || tag === 'textarea' || tag === 'select'
+    || el.isContentEditable === true
+}
+
 function onGlobalKeydown (e) {
+  if (isTypingTarget(e.target)) return
   if (e.key === '?' || ((e.ctrlKey || e.metaKey) && (e.key === '/'))) {
     e.preventDefault()
     shortcutHelpVisible.value = !shortcutHelpVisible.value
     return
   }
-  // Alt + 1..9：跳转常用页面（侧边栏前 8 项 + 通知设置）
+  // Alt + 1..9：跳转常用页面（与 ShortcutHelp 面板里列出的那 9 项一一对应）
   if (e.altKey && e.key >= '1' && e.key <= '9') {
-    const routes = ['/home', '/students', '/tasks', '/talks', '/scores', '/attendance', '/dorm', '/notifications', '/health']
+    const routes = ['/home', '/students', '/tasks', '/talks', '/scores', '/attendance', '/dorm', '/settings', '/health']
     const target = routes[Number(e.key) - 1]
     if (target && router.currentRoute.value.path !== target) {
       e.preventDefault()
