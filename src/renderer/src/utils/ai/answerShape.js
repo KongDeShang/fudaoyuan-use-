@@ -295,22 +295,22 @@ export const SHAPE_SPECS = {
   // （示例数据写 level:'危机'、表单写 riskLevel:'高危'），分组会分成两个半拉子
   // 的组。schema 分裂是已登记的未修项，在它收敛之前不在这里制造第二处混乱。
   psych: {
-    shapes: ['group'],
-    nameField: 'studentName', rowUnit: '条',
+    shapes: ['group', 'trend'],
+    nameField: 'studentName', rowUnit: '条', dateField: 'date',
     groupKeys: ['class'], defaultGroupKey: 'class',
     metrics: { count: countMetric('记录条数', '条') },
     defaultMetric: 'count'
   },
   focus: {
-    shapes: ['group'],
-    nameField: 'studentName', rowUnit: '条',
+    shapes: ['group', 'trend'],
+    nameField: 'studentName', rowUnit: '条', dateField: 'date',
     groupKeys: ['level', 'class'], defaultGroupKey: 'level',
     metrics: { count: countMetric('记录条数', '条') },
     defaultMetric: 'count'
   },
   warnhelp: {
-    shapes: ['group'],
-    nameField: 'studentName', rowUnit: '条',
+    shapes: ['group', 'trend'],
+    nameField: 'studentName', rowUnit: '条', dateField: 'date',
     groupKeys: ['status', 'class'], defaultGroupKey: 'status',
     metrics: { count: countMetric('记录条数', '条') },
     defaultMetric: 'count'

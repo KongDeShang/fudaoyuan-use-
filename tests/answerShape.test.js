@@ -472,6 +472,20 @@ describe('⑥ 没抽到形态 / 答不了形态 → 概览一个字节都不改'
     // 而且概览本身必须还在：不能因为形态答不了就把那一段也吞掉
     expect(a.plain).toContain('高危或危机状态')
   })
+
+  it('端到端：心理/预警帮扶支持趋势了（记录带日期，随时间累计）', () => {
+    const store = makeStore()
+    const p = answerQuestion('心理摸排近半年趋势', store, { now: NOW })
+    expect(p.shapeMode).toBe('trend')
+    expect(p.plain).toContain('近 6 个月的趋势')
+    const w = answerQuestion('预警帮扶近半年趋势', store, { now: NOW })
+    expect(w.shapeMode).toBe('trend')
+    expect(w.plain).toContain('共 2 条')
+    // 「这个月」会把没记录的月份筛空 → 诚实报"筛完没有记录"而不是硬画空趋势
+    const s = answerQuestion('预警帮扶这个月趋势', store, { now: NOW })
+    expect(s.shapeMode).toBeNull()
+    expect(s.plain).toContain('筛完没有记录')
+  })
 })
 
 /* ───────────────────── ⑥b 结构化卡片（3c-2）───────────────────── */
@@ -614,9 +628,9 @@ describe('⑥c shapeLenses：换视角的按钮由能力表说了算', () => {
     expect(labels('scores', 'rank')).not.toContain('按人排名')
   })
 
-  it('只支持分组的域就只给一个按钮，而且当前是分组时一个都不给', () => {
-    expect(labels('psych')).toEqual(['按班级分组'])
-    expect(shapeLenses('psych', 'group', NOW)).toEqual([])
+  it('心理：分组 + 趋势两个视角（记录带日期，随时间累计），当前是分组时只给趋势', () => {
+    expect(labels('psych')).toEqual(['按班级分组', '看近半年趋势'])
+    expect(shapeLenses('psych', 'group', NOW).map(x => x.mode)).toEqual(['trend'])
   })
 
   it('没有日期字段的域不给趋势、也不给环比，对比退成男女 —— 按钮点了要有东西看', () => {
