@@ -349,6 +349,7 @@ function activeFiltersFor(domainKey, opts) {
   if (f.range && dims.includes('range')) out.range = f.range
   if (f.student && dims.includes('student')) out.student = f.student
   if (f.status && dims.includes('status')) out.status = f.status
+  if (f.negations) out.negations = f.negations
   return Object.keys(out).length ? out : null
 }
 
@@ -425,8 +426,9 @@ function isFiltered(domainKey, opts) {
 
 /** 单条条件的人话（与 describeFilters 同源，但能只取其中一条） */
 function conditionText(kind, f) {
-  if (kind === 'class') return `班级 ${f.class}`
-  if (kind === 'gender') return `性别 ${f.gender}`
+  const ng = (k) => (f.negations && f.negations[k] ? '非' : '')
+  if (kind === 'class') return `班级 ${ng('class')}${f.class}`
+  if (kind === 'gender') return `性别 ${ng('gender')}${f.gender}`
   if (kind === 'status') return `状态 ${f.status.label}`
   return f.range ? f.range.label : ''
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   parseTimeRange, extractClassFilter, classTokens, ambiguousClassToken,
-  extractGender, extractQueryFilters,
+  extractGender, extractQueryFilters, extractStudentFilters, studentMatches,
   hasAnyFilter, describeFilters, inRange, studentLookup, rowMatches, applyRowFilters
 } from '../src/renderer/src/utils/ai/queryFilters'
 
@@ -329,5 +329,75 @@ describe('inRange / rowMatches / applyRowFilters', () => {
     expect(lookup('王五').class).toBe('23级')        // 只在往届里的也查得到
     expect(lookup('查无此人')).toBeNull()
     expect(lookup('')).toBeNull()
+  })
+})
+
+describe('否定条件（不是/非/除了）：反向筛选', () => {
+  const STUDENTS = [
+    { name: '张伟', class: '计算机1班', gender: '男', nation: '汉族', politicalStatus: '共青团员', hometown: '云南·昆明', dormBuilding: '2号楼', dormRoom: '301' },
+    { name: '丁一', class: '计算机1班', gender: '男', nation: '汉族', politicalStatus: '中共党员', hometown: '云南·曲靖', dormBuilding: '2号楼', dormRoom: '302' },
+    { name: '李四', class: '计算机2班', gender: '女', nation: '回族', politicalStatus: '共青团员', hometown: '贵州·贵阳', dormBuilding: '3号楼', dormRoom: '201' },
+    { name: '王芳', class: '计算机2班', gender: '女', nation: '汉族', politicalStatus: '共青团员', hometown: '四川·成都', dormBuilding: '3号楼', dormRoom: '202' }
+  ]
+
+  it('抽得出否定：不是计算机1班的女生 → class 带 negations', () => {
+    const f = extractQueryFilters('不是计算机1班的女生', { students: STUDENTS })
+    expect(f.class).toBe('计算机1班')
+    expect(f.gender).toBe('女')
+    expect(f.negations).toMatchObject({ class: true })
+    // 反向后命中计算机2班的女生
+    const matched = STUDENTS.filter(s => studentMatches(s, f))
+    expect(matched.map(s => s.name).sort()).toEqual(['李四', '王芳'])
+  })
+
+  it('「非」单字与「除了」同样认', () => {
+    expect(extractQueryFilters('非计算机1班的学生', { students: STUDENTS }).negations.class).toBe(true)
+    expect(extractQueryFilters('除了计算机1班的以外', { students: STUDENTS }).negations.class).toBe(true)
+  })
+
+  it('籍贯否定：不是云南的 → 云南籍全被排除', () => {
+    const f = extractQueryFilters('不是云南籍的女生', { students: STUDENTS })
+    expect(f.student.nativePlace).toBe('云南')
+    expect(f.negations.nativePlace).toBe(true)
+    const matched = STUDENTS.filter(s => studentMatches(s, f))
+    expect(matched.map(s => s.name).sort()).toEqual(['李四', '王芳'])
+  })
+
+  it('民族 / 政治面貌 / 宿舍否定也生效', () => {
+    const f = extractQueryFilters('非汉族的学生', { students: STUDENTS })
+    expect(f.negations.nation).toBe(true)
+    expect(STUDENTS.filter(s => studentMatches(s, f)).map(s => s.name)).toEqual(['李四'])
+
+    const p = extractQueryFilters('不是党员的学生', { students: STUDENTS })
+    expect(p.negations.political).toBe(true)
+    expect(STUDENTS.filter(s => studentMatches(s, p)).map(s => s.name).sort())
+      .toEqual(['张伟', '李四', '王芳'])
+
+    const d = extractQueryFilters('不住2号楼的学生', { students: STUDENTS })
+    expect(d.negations.dorm).toBe(true)
+    expect(STUDENTS.filter(s => studentMatches(s, d)).map(s => s.name).sort())
+      .toEqual(['李四', '王芳'])
+  })
+
+  it('回显带「非」：班级 非计算机1班 · 性别 女', () => {
+    const f = extractQueryFilters('不是计算机1班的女生', { students: STUDENTS })
+    expect(describeFilters(f)).toBe('班级 非计算机1班 · 性别 女')
+  })
+
+  it('没带否定时照常（不产生 negations，回显不带"非"）', () => {
+    const f = extractQueryFilters('计算机1班的女生', { students: STUDENTS })
+    expect(f.negations).toBeNull()
+    expect(describeFilters(f)).toBe('班级 计算机1班 · 性别 女')
+  })
+
+  it('记录行同样支持反向（rowMatches 走 lookup）', () => {
+    const lookup = studentLookup({ students: STUDENTS })
+    const spec = { nameField: 'studentName', dateField: 'date' }
+    const rows = [
+      { studentName: '张伟', date: '2026-09-10' },
+      { studentName: '李四', date: '2026-09-11' }
+    ]
+    const f = extractQueryFilters('不是计算机1班的学生', { students: STUDENTS })
+    expect(applyRowFilters(rows, f, spec, lookup).map(x => x.studentName)).toEqual(['李四'])
   })
 })

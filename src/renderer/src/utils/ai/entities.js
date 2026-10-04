@@ -160,7 +160,8 @@ export const DOMAINS = {
   },
   safety: {
     label: '安全事件', route: '/safety', collection: 'safety', askable: true,
-    words: ['安全', '事件', '事故', '隐患', '违禁电器', '宿舍矛盾', '舍友矛盾']
+    // '安全' 单字不进表：班名里就有「24安全1班」，问了会误触成安全事件
+    words: ['安全事件', '安全隐患', '安全事故', '安全检查', '安全记录', '事件', '事故', '隐患', '违禁电器', '宿舍矛盾', '舍友矛盾']
   },
   comp: {
     label: '科创竞赛', route: '/comp', collection: 'comp', askable: true,

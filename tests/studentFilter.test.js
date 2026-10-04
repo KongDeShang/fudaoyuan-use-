@@ -128,4 +128,14 @@ describe('③ 名单与分组形态', () => {
     expect(a.shapeMode).toBe('group')
     expect(a.plain).toContain('计算机1班')
   })
+
+  it('否定：不是计算机1班的女生 → 反向筛选，回显带「非」', () => {
+    const store = makeStore()
+    const a = answerQuestion('不是计算机1班的女生有几个', store)
+    expect(a.plain).toContain('筛选条件：班级 非计算机1班 · 性别 女')
+    expect(a.plain).toContain('学生有')
+    // 计算机2班两位女生（李四/王芳）都应命中
+    expect(a.plain).toContain('李四')
+    expect(a.plain).toContain('王芳')
+  })
 })

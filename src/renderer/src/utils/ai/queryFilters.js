@@ -395,6 +395,16 @@ function collectStudentAttrVocab(students = []) {
   return { places, nations, politics, dorms }
 }
 
+/** 问句里某个值前是不是带否定（不是/非/除了/排除…）—— 取该值前 3 个字符判断 */
+export function negated(question, value) {
+  const q = String(question || '')
+  const idx = q.indexOf(String(value || ''))
+  if (idx < 0) return false
+  // 「不住2号楼」里的否定是"不+住"，取不到固定词结尾 —— 放宽到前 3 个字符
+  // 里出现否定字（不/非/未/除了…）就算。误伤面小：只有属性值紧跟其后才查。
+  return /(?:不是|并非|非|除了|除开|排除|不包括|没有|未|不)/.test(q.slice(Math.max(0, idx - 3), idx))
+}
+
 /** 问句里命中的**最长**词（词表里多个词都可能出现时取最长的那个，更具体） */
 function longestHit(question, words) {
   let best = ''
@@ -501,26 +511,33 @@ export function hasAnyStudentFilter(f) {
 export function studentMatches(s, filters, store = {}) {
   if (!s) return false
   const f = filters || {}
-  if (f.class && String(s.class || '') !== String(f.class)) return false
-  if (f.gender && String(s.gender || '') !== String(f.gender)) return false
+  const ng = (k) => !!(f.negations && f.negations[k])
+  if (f.class) {
+    const hit = String(s.class || '') === String(f.class)
+    if (hit === ng('class')) return false
+  }
+  if (f.gender) {
+    const hit = String(s.gender || '') === String(f.gender)
+    if (hit === ng('gender')) return false
+  }
   const stu = f.student
   if (!stu) return true
 
   if (stu.nativePlace) {
-    const hp = String(s.hometown || s.nativePlace || '')
-    if (!hp.includes(stu.nativePlace)) return false
+    const hit = String(s.hometown || s.nativePlace || '').includes(stu.nativePlace)
+    if (hit === ng('nativePlace')) return false
   }
   if (stu.nation) {
-    const na = String(s.nation || '')
-    if (!na.includes(stu.nation)) return false
+    const hit = String(s.nation || '').includes(stu.nation)
+    if (hit === ng('nation')) return false
   }
   if (stu.political) {
-    const po = String(s.politicalStatus || '')
-    if (!po.includes(stu.political)) return false
+    const hit = String(s.politicalStatus || '').includes(stu.political)
+    if (hit === ng('political')) return false
   }
   if (stu.dorm) {
-    const db = String(s.dormBuilding || '') + String(s.dormRoom || '')
-    if (!db.includes(stu.dorm)) return false
+    const hit = (String(s.dormBuilding || '') + String(s.dormRoom || '')).includes(stu.dorm)
+    if (hit === ng('dorm')) return false
   }
   if (stu.focusLevel) {
     const rec = (store.focus || []).find(r => r && r.studentName === s.name && r.level)
@@ -560,8 +577,20 @@ export function extractQueryFilters(question, ctx = {}) {
     gender: gender ? gender.value : null,
     student,
     ambiguousClass: cls && cls.ambiguous ? { raw: cls.raw, options: cls.ambiguous } : null,
+    negations: null,
     raw: []
   }
+  // 否定条件：「不是云南籍的女生」「非计算机1班的学生」→ 反向筛。
+  // 只在**抽到了值**时才记否定，否则"没抽到"与"反向抽到"分不清。
+  const negations = {}
+  if (cls && cls.value && negated(question, cls.raw)) negations.class = true
+  if (gender && negated(question, gender.raw)) negations.gender = true
+  if (student) {
+    for (const k of ['nativePlace', 'nation', 'political', 'dorm']) {
+      if (student[k] && negated(question, student[k])) negations[k] = true
+    }
+  }
+  if (Object.keys(negations).length) out.negations = negations
   if (range) out.raw.push(range.raw)
   if (cls) out.raw.push(cls.raw)
   if (gender) out.raw.push(gender.raw)
@@ -583,15 +612,16 @@ export function hasAnyFilter(f) {
 export function describeFilters(f) {
   if (!f) return ''
   const parts = []
-  if (f.class) parts.push(`班级 ${f.class}`)
-  if (f.gender) parts.push(`性别 ${f.gender}`)
+  const ng = (k) => (f.negations && f.negations[k] ? '非' : '')
+  if (f.class) parts.push(`班级 ${ng('class')}${f.class}`)
+  if (f.gender) parts.push(`性别 ${ng('gender')}${f.gender}`)
   if (f.status && f.status.label) parts.push(`状态 ${f.status.label}`)
   const stu = f.student
   if (stu) {
-    if (stu.nativePlace) parts.push(`籍贯 ${stu.nativePlace}`)
-    if (stu.nation) parts.push(`民族 ${stu.nation}`)
-    if (stu.political) parts.push(`政治面貌 ${stu.political}`)
-    if (stu.dorm) parts.push(`宿舍 ${stu.dorm}`)
+    if (stu.nativePlace) parts.push(`籍贯 ${ng('nativePlace')}${stu.nativePlace}`)
+    if (stu.nation) parts.push(`民族 ${ng('nation')}${stu.nation}`)
+    if (stu.political) parts.push(`政治面貌 ${ng('political')}${stu.political}`)
+    if (stu.dorm) parts.push(`宿舍 ${ng('dorm')}${stu.dorm}`)
     if (stu.focusLevel) parts.push(stu.focusLevel.value ? `关注等级 ${stu.focusLevel.value}` : '重点关注')
     if (stu.poverty) parts.push(stu.poverty.value ? `贫困等级 ${stu.poverty.value}` : '贫困认定')
     if (stu.role) parts.push(`职务 ${stu.role}`)
@@ -698,15 +728,18 @@ export function rowMatches(row, filters, spec, lookup, ctx) {
   const needStudent = !!(filters.class || filters.gender)
   const stu = needStudent && sp.nameField ? (lookup || (() => null))(r[sp.nameField]) : null
 
+  const ng = (k) => !!(filters.negations && filters.negations[k])
   if (filters.class) {
     // 记录自带班级字段的（例：班会记录有 class）优先用记录自己的，
     // 否则去学生档案里查。两者都没有 → 不匹配。
     const cls = sp.classField && r[sp.classField] ? String(r[sp.classField]) : (stu && stu.class) || ''
-    if (cls !== filters.class) return false
+    const hit = cls === filters.class
+    if (hit === ng('class')) return false
   }
   if (filters.gender) {
     const g = (stu && stu.gender) || ''
-    if (g !== filters.gender) return false
+    const hit = g === filters.gender
+    if (hit === ng('gender')) return false
   }
   if (filters.range) {
     if (!sp.dateField) return false
