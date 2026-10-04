@@ -6,6 +6,11 @@ node_modules/
 dist/
 release/
 release-online/
+# `release/win-unpacked` 长期被别的东西锁住（见交付报告 §八.4），离线包改用
+# `-c.directories.output=release-rebuild` 构建再把安装包拷回去 —— 这两个临时
+# 输出目录同样是构建产物，别让 600MB 的它们出现在 `git status` 里。
+release-rebuild/
+release-online-rebuild/
 
 # 随包内置的模型权重（470MB 的 GGUF，不进 git）。
 # 离线包把它打进安装目录；在线包不含它，改为运行时下载到 userData/models。
