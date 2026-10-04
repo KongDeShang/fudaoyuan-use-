@@ -1,0 +1,41 @@
+# 两件真错的守门：lint 与单测。
+#
+# 这个仓库目前**没有远端**，所以这份工作流是备着的 —— 一旦推上去，它就是
+# 「lint 全绿 + 测试全绿」这条纪律的机器版；本地对应的入口是 `npm run verify`
+# （lint + test:run + build），两者的判据一致，不会出现"本地绿、CI 红"。
+#
+# 只跑 ubuntu 一个平台：打包（NSIS、原生模块）本来就是 Windows 上的事，
+# 那一步的验证靠的是真机上的 `npm run electron:build`，不是 CI 里再跑一遍。
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      # electron 的二进制有一百多兆，而这里的测试全部跑在 node 环境里、
+      # 一条都不需要真的启动 Electron。跳过下载，CI 从几分钟变几十秒。
+      - name: 安装依赖
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+      - name: Lint
+        run: npm run lint
+
+      - name: 单元测试
+        run: npm run test:run
+
+      - name: 构建（确认产物能出来）
+        run: npm run build

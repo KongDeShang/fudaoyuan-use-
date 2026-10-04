@@ -12,9 +12,13 @@ export default [
     ignores: [
       'dist/**',
       'release/**',
+      'release-online/**',
       'node_modules/**',
-      '.tmp-*/**',
-      'src/renderer/public/**'
+      '.tmp-*/**'
+      // 这里原先还忽略了 src/renderer/public/**。那个理由站不住：
+      // public 下只有 favicon.svg 和 theme-init.js，后者是**手写的、会被原样
+      // 打包进产物**的真实代码（首屏深浅模式），是整个仓库里最该被 lint 看过的一类。
+      // 它也确实干净，去掉忽略后没有任何告警。
     ]
   },
 
@@ -65,9 +69,10 @@ export default [
   },
 
   // 这里原先还有一块 `files: ['scripts/**/*.mjs', 'vite.config.mjs', 'eslint.config.mjs']`
-  // 的配置。`scripts/` 目录根本不存在，而 vite.config.mjs / eslint.config.mjs
-  // 已经落在上面那条 `**/*.{js,mjs,cjs,vue}` 里（同样 sourceType: 'module'），
-  // 整块没有任何作用 —— 留着只会让人以为真有 scripts/ 这层。
+  // 的配置。它是在 `scripts/` 还不存在的时候写的（注释当时说"这个目录根本不存在"），
+  // 现在 scripts/check-bundled-model.js 已经进来了，而且和 vite.config.mjs /
+  // eslint.config.mjs 一样，本来就落在上面那条 `**/*.{js,mjs,cjs,vue}` 里
+  // （同样 sourceType: 'module'），所以仍然不需要单独一块 —— 删掉。
 
   {
     files: ['src/renderer/src/views/**/*.vue'],

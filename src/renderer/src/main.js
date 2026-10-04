@@ -50,8 +50,20 @@ import './domains/models/domain'
 import App from './App.vue'
 import router from './router'
 import * as ElementPlusIcons from '@element-plus/icons-vue'
+import { installRendererErrorHandlers, recordVueError } from './utils/rendererErrors'
 
 const app = createApp(App)
+
+// 运行期错误收集（诊断导出时带走）。装在 mount 之前 —— 挂载本身就会跑一遍
+// 所有组件的 setup 与模板，装晚了恰好错过最集中的一段报错。
+// Vue 的组件错误不会冒泡到 window.error，所以必须同时挂 app.config.errorHandler：
+// 只勾 window 的话，模板与生命周期里的报错一条都收不到，而那是最常见的一类。
+installRendererErrorHandlers()
+app.config.errorHandler = (error, instance, info) => {
+  recordVueError(error, instance, info)
+  // 记录之外仍然打到控制台：开发时该看见的还得看见，不要因为"已经记进缓冲"就静音
+  console.error('[界面错误]', info, error)
+}
 
 // 图标组件必须显式全局注册。
 //

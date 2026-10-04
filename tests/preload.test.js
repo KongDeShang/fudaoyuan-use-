@@ -1,0 +1,165 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+
+/**
+ * preload 是渲染进程唯一能碰到的原生面。
+ *
+ * 这里验的是**白名单本身**，而不是"某个方法能用"：
+ *   · 暴露出去的每一个键，都必须对应一个真实注册过的 IPC 通道
+ *     （写错了只会得到 undefined，静默降级成"这个功能点了没反应"）
+ *   · 不许透传 ipcRenderer —— contextIsolation 的边界全在这一个文件上，
+ *     一旦把 ipcRenderer 整个递出去，渲染层能调任意通道，前面所有校验都白做
+ *
+ * 做法：把 preload 的**真实源码**放进一个沙箱里跑，require 换成假的 electron，
+ * 读它实际挂上去的对象。不用 vi.doMock —— preload 是 CommonJS，`require('electron')`
+ * 会走到真的 electron 包（返回一个二进制路径字符串），mock 拦不住；
+ * 而去 grep 源码文本又验不到运行时（条件分支、拼出来的名字都可能对不上）。
+ */
+
+const PRELOAD = readFileSync(new URL('../src/preload/index.js', import.meta.url), 'utf8')
+
+let exposed
+let channels
+let subs
+let listeners
+
+/** 在沙箱里执行真实 preload 源码，返回它 exposeInMainWorld 的那个对象 */
+function runPreload() {
+  exposed = null
+  channels = new Set()
+  subs = new Set()
+  listeners = new Map()
+
+  const electron = {
+    contextBridge: { exposeInMainWorld: (_name, api) => { exposed = api } },
+    ipcRenderer: {
+      invoke: (channel) => { channels.add(channel); return Promise.resolve({ channel }) },
+      // 订阅（主进程 webContents.send 推过来）单独记：它对应的是 send 通道，
+      // 不是 ipcMain.handle 注册的通道，两者混在一个集合里会互相误报。
+      on: (channel, fn) => { subs.add(channel); listeners.set(channel, fn) },
+      removeListener: (channel) => { listeners.delete(channel) }
+    }
+  }
+
+  const module = { exports: {} }
+  const fakeRequire = (id) => {
+    if (id === 'electron') return electron
+    throw new Error(`preload 不该 require('${id}')`)
+  }
+  new Function('require', 'module', 'exports', 'process', PRELOAD)(
+    fakeRequire, module, module.exports, { platform: 'win32' }
+  )
+  return exposed
+}
+
+/** 递归收集 api 上所有的函数（含嵌套分组） */
+function collectFns(obj, prefix = '') {
+  const out = []
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (typeof v === 'function') out.push({ path: `${prefix}${k}`, fn: v })
+    else if (v && typeof v === 'object') out.push(...collectFns(v, `${prefix}${k}.`))
+  }
+  return out
+}
+
+/**
+ * 从主进程源码里抽 ipcMain.handle('x') 的通道名。
+ * 不 require 主进程模块：那几个文件一加载就要 require('electron') 的原生部分。
+ */
+function mainRegisteredChannels() {
+  const files = [
+    'appIpc.js', 'backupIpc.js', 'reportIpc.js', 'docsIpc.js',
+    'llm/llmEngine.js', 'llm/modelManager.js'
+  ]
+  const set = new Set()
+  for (const f of files) {
+    const src = readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')
+    for (const m of src.matchAll(/ipcMain\.handle\(\s*['"]([^'"]+)['"]/g)) set.add(m[1])
+  }
+  return set
+}
+
+beforeEach(() => { runPreload() })
+
+describe('白名单形状', () => {
+  it('暴露在 electronAPI 上，且没有透传 ipcRenderer / require / process', () => {
+    const api = runPreload()
+    expect(api).toBeTruthy()
+    expect(api.isElectron).toBe(true)
+    expect(api.platform).toBe('win32')
+    expect(api.ipcRenderer).toBeUndefined()
+    expect(api.require).toBeUndefined()
+    expect(api.process).toBeUndefined()
+  })
+
+  it('只 require 了 electron 这一个模块', () => {
+    // fakeRequire 会对任何别的模块名抛错；能跑通就说明没有多余依赖。
+    // 同时挡住"顺手 require('fs')"这类会在预加载里拿到 Node 的写法。
+    expect(() => runPreload()).not.toThrow()
+  })
+
+  it('每个方法调用时打的通道名，主进程都真的注册过', async () => {
+    const api = runPreload()
+    for (const { fn } of collectFns(api)) {
+      // 带参数的都传占位，让 invoke 的通道名被记录下来
+      try { await fn({}, {}) } catch (_) {}
+    }
+    const registered = mainRegisteredChannels()
+    const missing = [...channels].filter((c) => !registered.has(c)).sort()
+    expect(missing, `这些通道 preload 会调，但主进程没有注册：\n${missing.join('\n')}`).toEqual([])
+  })
+
+  it('每个方法都真的走了 IPC（没有悄悄返回假数据）', async () => {
+    const api = runPreload()
+    const fns = collectFns(api)
+    expect(fns.length).toBeGreaterThan(20)
+    for (const { path, fn } of fns) {
+      channels.clear()
+      subs.clear()
+      await fn({}, {})
+      const touched = [...channels, ...subs]
+      expect(touched, `${path} 没有走 IPC`).toHaveLength(1)
+    }
+  })
+
+  it('订阅用的通道不出现在 invoke 通道里（两边混用会静默收不到推送）', async () => {
+    const api = runPreload()
+    for (const { fn } of collectFns(api)) {
+      try { await fn({}, {}) } catch (_) {}
+    }
+    expect([...subs].sort()).toEqual(['llm:done', 'llm:progress', 'models:progress'])
+    expect([...channels].filter((c) => subs.has(c))).toEqual([])
+  })
+
+  it('订阅类方法返回退订函数，卸载时摘掉的是同一个监听', () => {
+    const api = runPreload()
+    const off = api.llm.onProgress(() => {})
+    expect(typeof off).toBe('function')
+    expect(listeners.has('llm:progress')).toBe(true)
+    off()
+    expect(listeners.has('llm:progress')).toBe(false)
+  })
+
+  it('订阅回调收到的是 payload，不是 Electron 的 event 对象', () => {
+    const api = runPreload()
+    let got
+    api.llm.onDone((p) => { got = p })
+    listeners.get('llm:done')({ sender: 'electron-internal' }, { text: '你好' })
+    expect(got).toEqual({ text: '你好' })
+  })
+})
+
+describe('app 分组', () => {
+  it('包含诊断导出（本批新增，界面「导出诊断信息」按钮靠它）', async () => {
+    const api = runPreload()
+    expect(typeof api.app.diagnostics).toBe('function')
+    const r = await api.app.diagnostics({ route: '/settings' })
+    expect(r).toEqual({ channel: 'app:diagnostics' })
+  })
+})
+
+describe('源码扫描：不许有整体外露 ipcRenderer 的写法', () => {
+  it('exposeInMainWorld 的第二个参数不是一个裸的 ipcRenderer', () => {
+    expect(PRELOAD).not.toMatch(/exposeInMainWorld\(\s*['"][^'"]+['"]\s*,\s*ipcRenderer\s*\)/)
+  })
+})

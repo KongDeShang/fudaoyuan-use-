@@ -31,6 +31,12 @@ desktop.ini
 # 审计报告目录里的抓取残渣（.tmp-extract-*.txt 之类）
 edu-workbench-audit/.tmp-*
 
+# 临时跑命令的小脚本。它们曾经进过 git，但内容是**针对某台机器的一次性便签**：
+# 写死了绝对的仓库路径，还要先读一份 where.exe 的输出（_root_probe.txt）
+# 才知道项目在哪。而它们做的事就是 `npm run lint` / `test:run` / `build` ——
+# 在仓库根目录直接敲即可，本来不需要这一层。留着只会让人以为有这么个入口。
+.agent_tools/
+
 # IDE 的 HTML 分享包。每个包都把整个报告目录打了一遍，五份内容完全相同 ——
 # 它是**从 HTML 生成的产物**而不是源文件，进 git 只是让仓库里多几百 KB 重复二进制。
 .trae-html-share-packages/

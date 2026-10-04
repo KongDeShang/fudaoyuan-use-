@@ -25,7 +25,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     version: () => ipcRenderer.invoke('app:version'),
     userDataPath: () => ipcRenderer.invoke('app:userDataPath'),
     openPath: (p) => ipcRenderer.invoke('app:openPath', p),
-    factoryReset: () => ipcRenderer.invoke('app:factoryReset')
+    factoryReset: () => ipcRenderer.invoke('app:factoryReset'),
+    // 导出诊断信息：渲染层只传"界面侧"的一点点信息（版本、当前页、集合条数、
+    // 运行期错误），环境与目录占用由主进程补 —— 见 main/appIpc.js 的 app:diagnostics。
+    // 报告里只有计数，没有任何学生数据正文。
+    diagnostics: (rendererInfo) => ipcRenderer.invoke('app:diagnostics', rendererInfo)
   },
 
   // 数据备份与迁移

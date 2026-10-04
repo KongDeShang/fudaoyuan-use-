@@ -1,0 +1,195 @@
+/**
+ * 崩溃与未捕获异常的处理。
+ *
+ * 在这一版之前，主进程里没有任何 uncaughtException / unhandledRejection 处理：
+ * 抛在 async 回调里的错误只在开发机的终端里看得见，打包后进程直接消失，
+ * 用户看到的是"点了一下就没了"，事后没有任何可查的痕迹（用户只能口述
+ * "我点了个按钮它就关了"，而这句话查不出任何东西）。
+ *
+ * 这里的取舍：
+ *   · **主进程致命错误**：写报告 → 用阻塞对话框告诉用户报告在哪 → 退出。
+ *     不在未捕获异常的进程里继续跑业务：此时主进程状态未知，继续跑可能把
+ *     未知的数据写进用户的库，比退出更糟（数据是用户几年的积累）。
+ *   · **未处理的 Promise 拒绝**：只记报告，不退出。它通常只影响一个动作。
+ *   · **渲染进程崩溃**：写报告 + 问用户要不要重新加载（页面已经白了，
+ *     除了重载没有别的动作可做；自动重载会掩盖真因，所以问一句）。
+ *   · 报告落在 userData/crash-reports/，只留最近 keep 份 —— 崩溃可以连着发生
+ *     （每次启动都崩就会每次写一份），不轮转会把用户目录塞满。
+ */
+const defaultFs = require('fs')
+const defaultPath = require('path')
+
+/** 报告目录（诊断导出也读它） */
+function crashReportsDir(userDataDir) {
+  return defaultPath.join(userDataDir, 'crash-reports')
+}
+
+/**
+ * 报告的正文。纯函数，便于单测与事后对齐格式。
+ */
+function formatCrashReport({ kind, error, meta = {}, now = new Date() }) {
+  const stack = (error && (error.stack || error.message)) || String(error)
+  const lines = [
+    `时间：${toIso(now)}`,
+    `类型：${kind}`,
+    `版本：${meta.version || '-'}（Electron ${meta.electron || '-'} / Node ${meta.node || '-'} / ${meta.platform || '-'} ${meta.arch || '-'}）`,
+    `打包：${meta.isPackaged ? '是' : '否'}`,
+    `进程：${meta.pid || '-'}`,
+    '──────── 错误 ────────',
+    String(stack),
+    ''
+  ]
+  for (const [k, v] of Object.entries(meta.extra || {})) {
+    lines.push(`${k}：${typeof v === 'string' ? v : JSON.stringify(v)}`)
+  }
+  return lines.join('\n')
+}
+
+function toIso(d) {
+  try {
+    return new Date(d).toISOString()
+  } catch (_) {
+    return String(d)
+  }
+}
+
+/**
+ * 写一份报告并轮转。返回写入的路径（失败返回 null —— 崩溃路径里再抛异常
+ * 只会让原始错误消失）。
+ *
+ * 文件名用时间戳 + 序号：同一毫秒内的两次崩溃（启动即崩的场景）不会互相覆盖。
+ */
+function writeCrashReport({ dir, text, fs = defaultFs, path = defaultPath, now = new Date(), keep = 20 }) {
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    const base = toIso(now).replace(/[:.]/g, '-')
+    let file = path.join(dir, `${base}.log`)
+    let i = 1
+    while (fs.existsSync(file)) file = path.join(dir, `${base}-${i++}.log`)
+    fs.writeFileSync(file, text, 'utf8')
+    rotateReports({ dir, fs, path, keep })
+    return file
+  } catch (_) {
+    return null
+  }
+}
+
+/** 只留最近 keep 份；顺带清掉目录里明显不是报告的东西不管（不是我们写的就不动） */
+function rotateReports({ dir, fs = defaultFs, path = defaultPath, keep = 20 }) {
+  try {
+    const files = fs.readdirSync(dir)
+      .filter((f) => f.endsWith('.log'))
+      .map((f) => ({ f, t: safeMtime(fs, path.join(dir, f)) }))
+      .sort((a, b) => b.t - a.t)
+    for (const { f } of files.slice(keep)) {
+      try {
+        fs.unlinkSync(path.join(dir, f))
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+
+function safeMtime(fs, file) {
+  try {
+    return fs.statSync(file).mtimeMs
+  } catch (_) {
+    return 0
+  }
+}
+
+/** 列出已有报告（新的在前），供诊断导出用 */
+function listCrashReports({ dir, fs = defaultFs, path = defaultPath }) {
+  try {
+    return fs.readdirSync(dir)
+      .filter((f) => f.endsWith('.log'))
+      .map((f) => {
+        const full = path.join(dir, f)
+        let size = 0
+        let mtime = 0
+        try {
+          const st = fs.statSync(full)
+          size = st.size
+          mtime = st.mtimeMs
+        } catch (_) {}
+        return { file: f, size, mtime }
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+  } catch (_) {
+    return []
+  }
+}
+
+/**
+ * 接上 Electron 的事件。依赖全部注入，测试里用假 app / 假 dialog 就能跑。
+ */
+function registerCrashGuard({ app, dialog, userDataDir, fs = defaultFs, path = defaultPath, now = () => new Date(), keep = 20, log = console }) {
+  const report = (kind, error, extra) => {
+    const text = formatCrashReport({
+      kind,
+      error,
+      now: now(),
+      meta: {
+        version: app.getVersion(),
+        electron: process.versions.electron,
+        node: process.versions.node,
+        platform: process.platform,
+        arch: process.arch,
+        isPackaged: app.isPackaged,
+        pid: process.pid,
+        extra
+      }
+    })
+    const file = writeCrashReport({ dir: crashReportsDir(userDataDir()), text, fs, path, now: now(), keep })
+    log.error(`[崩溃报告] ${kind}`, file || '(写入失败)', error)
+    return file
+  }
+
+  process.on('uncaughtException', (error) => {
+    const file = report('uncaughtException', error)
+    try {
+      dialog.showMessageBoxSync({
+        type: 'error',
+        title: '程序遇到错误，需要关闭',
+        message: '应用遇到无法继续的错误，为避免损坏数据将退出。',
+        detail: file ? `诊断报告已保存到：\n${file}\n\n请连同这个文件反馈问题。` : '（诊断报告写入失败）',
+        buttons: ['退出']
+      })
+    } catch (_) {}
+    app.exit(1)
+  })
+
+  process.on('unhandledRejection', (reason) => {
+    report('unhandledRejection', reason)
+  })
+
+  // clean-exit / killed 不是崩溃：正常退出与"被任务管理器结束"都会走到这里
+  const BENIGN = new Set(['clean-exit', 'killed', 'launch-failed'])
+  app.on('render-process-gone', (_event, contents, details) => {
+    if (BENIGN.has(details && details.reason)) return
+    const file = report('render-process-gone', new Error(`渲染进程退出：${details && details.reason}`), {
+      退出码: details && details.exitCode
+    })
+    let reload = false
+    try {
+      reload = dialog.showMessageBoxSync({
+        type: 'error',
+        title: '界面已停止响应',
+        message: '界面进程异常退出（页面可能已经空白）。',
+        detail: file ? `诊断报告：${file}` : undefined,
+        buttons: ['重新加载界面', '暂不处理'],
+        defaultId: 0,
+        cancelId: 1
+      }) === 0
+    } catch (_) {}
+    if (reload && contents && !contents.isDestroyed()) contents.reload()
+  })
+
+  app.on('child-process-gone', (_event, details) => {
+    if (BENIGN.has(details && details.reason)) return
+    report('child-process-gone', new Error(`子进程退出：${details && details.type}/${details && details.reason}`), {
+      退出码: details && details.exitCode
+    })
+  })
+}
+
+module.exports = { registerCrashGuard, formatCrashReport, writeCrashReport, listCrashReports, crashReportsDir, rotateReports }

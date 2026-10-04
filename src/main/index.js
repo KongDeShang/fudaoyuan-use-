@@ -1,6 +1,8 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
-const fs = require('fs')
+const { createAssertTrusted } = require('./trust')
+const { registerCrashGuard } = require('./crashGuard')
+const { registerAppIpc } = require('./appIpc')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
@@ -38,56 +40,22 @@ const CSP_DEV = [
 ].join('; ')
 
 function registerIpc() {
-  const assertTrusted = (event) => {
-    const url = event.senderFrame?.url || event.sender.getURL()
-    const ok = app.isPackaged
-      ? url.startsWith('file://')
-      : url.startsWith('http://localhost:5173')
-    if (!ok) throw new Error('拒绝来自不可信来源的 IPC 调用')
-  }
+  // 来源校验与路径闸门见 main/trust.js。原先这里用 url.startsWith('file://')，
+  // 那个判断本身没错（file: 后面接不上别人），但它和 openPath 的前缀比较一样，
+  // 属于"看起来对"的写法 —— 拆出去之后有 tests/trust.test.js 逐条盯着，
+  // 而不是只能靠"打包后跑一遍看崩不崩"。
+  const assertTrusted = createAssertTrusted({ isPackaged: app.isPackaged })
 
-  // 应用信息
-  ipcMain.handle('app:version', (event) => {
-    assertTrusted(event)
-    return app.getVersion()
-  })
-
-  ipcMain.handle('app:userDataPath', (event) => {
-    assertTrusted(event)
-    return app.getPath('userData')
-  })
-
-  ipcMain.handle('app:openPath', async (event, p) => {
-    assertTrusted(event)
-    const target = path.resolve(String(p || ''))
-    // 必须比对 userData 目录本身或带分隔符的前缀，
-    // 否则 ".../userData-evil" 这类同前缀兄弟目录可以绕过。
-    const userData = path.resolve(app.getPath('userData'))
-    if (target !== userData && !target.startsWith(userData + path.sep)) {
-      throw new Error('路径越界')
-    }
-    await shell.openPath(target)
-  })
-
-  ipcMain.handle('app:factoryReset', async (event) => {
-    assertTrusted(event)
-    const userData = app.getPath('userData')
-    // models 刻意保留：恢复出厂清的是**业务数据**，而模型是可执行资源、不是数据。
-    // 用户点这个按钮的意图是清空学生数据，不是删掉自己下的那份 1.1GB 模型 ——
-    // 业务数据有导出和二次确认，模型只能重新下载，弱网/内网机器上可能根本下不回来。
-    // 删除入口在「本地模型」页单独提供（models:delete），不该藏在一个叫"恢复出厂"的按钮里。
-    // 附带说明：档位偏好 model-pref.json 会被清掉，那属于无害降级（回到自动选档），不特殊处理。
-    const keep = new Set(['IndexedDB', 'Local Storage', 'Session Storage', 'models'])
-    for (const name of fs.readdirSync(userData)) {
-      if (keep.has(name)) continue
-      const full = path.join(userData, name)
-      try {
-        const stat = fs.statSync(full)
-        if (stat.isDirectory()) fs.rmSync(full, { recursive: true, force: true })
-        else fs.unlinkSync(full)
-      } catch (_) {}
-    }
-    return { ok: true }
+  // 应用信息：版本 / 数据目录 / 打开路径 / 恢复出厂 / 导出诊断 —— 实现见 main/appIpc.js。
+  // 拆出去的理由与 backupIpc / reportIpc / docsIpc 相同：探针与单测要能注册
+  // **同一份实现**，验的是真的路径闸门与真的删除循环，而不是一份抄来的副本。
+  registerAppIpc({
+    ipcMain,
+    assertTrusted,
+    app,
+    shell,
+    dialog,
+    userDataDir: () => app.getPath('userData')
   })
 
   // 备份（导出 / 导入 / 自动备份 / 选目录）—— 实现见 main/backupIpc.js。
@@ -185,6 +153,19 @@ function createWindow() {
     mainWindow.webContents.openDevTools()
   }
 }
+
+/**
+ * 崩溃与未捕获异常的兜底 —— 实现见 main/crashGuard.js。
+ *
+ * 注册点在 whenReady **之前**：启动阶段抛的错（模型目录、备份目录初始化）
+ * 同样需要留下报告，而那正是最需要报告的一段 —— 打包后前端只有一个白窗口，
+ * 没有报告就只能让用户口述"我点了一下它就没了"。
+ */
+registerCrashGuard({
+  app,
+  dialog,
+  userDataDir: () => app.getPath('userData')
+})
 
 app.whenReady().then(() => {
   registerIpc()

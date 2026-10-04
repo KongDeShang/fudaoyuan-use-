@@ -212,6 +212,7 @@
             <el-button @click="importData"><el-icon><Upload /></el-icon> 导入数据</el-button>
             <el-button @click="exportEncryptedData"><el-icon><Lock /></el-icon> 导出加密备份</el-button>
             <el-button @click="downloadTemplate"><el-icon><Document /></el-icon> 下载导入模板</el-button>
+            <el-button :disabled="!isElectronMode" @click="exportDiagnosticsInfo"><el-icon><FirstAidKit /></el-icon> 导出诊断信息</el-button>
             <el-button type="danger" @click="factoryReset"><el-icon><Delete /></el-icon> 恢复出厂</el-button>
           </div>
 
@@ -223,6 +224,7 @@
             <li><b>导出加密备份</b>：口令加密后的 JSON，可放 U 盘/网盘。<span class="data-legend__use">口令丢失无法恢复</span></li>
             <li><b>导入数据</b>：从上面两种文件恢复，<span class="data-legend__use">整体替换</span>当前数据（导入前会列出将被清空的栏目）</li>
             <li><b>下载导入模板</b>：批量录入学生用的 <b>CSV 空表</b>，不是备份，不能用来恢复</li>
+            <li><b>导出诊断信息</b>：出问题时用。生成一份 <b>txt</b> 记录版本、数据目录占用、崩溃与界面报错，<span class="data-legend__use">只有计数、没有学生数据，可安全发出去</span></li>
           </ul>
 
           <!-- 自动备份：F1 目录可配置 + F2 固定入口 + F5 失败可见 -->
@@ -309,7 +311,9 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, readMirror } from '../utils/theme'
-import { isElectron, getAppVersion, getUserDataPath, chooseBackupDirNative } from '../utils/ebridge'
+import { isElectron, getAppVersion, getUserDataPath, chooseBackupDirNative, factoryResetElectron, exportDiagnostics, openPath } from '../utils/ebridge'
+import { getRuntimeErrors } from '../utils/rendererErrors'
+import { useRoute } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
 import { generateTemplate } from '../utils/importer'
 import { exportBackupFlow, importBackupFlow, autoBackupFlow } from '../utils/backupFlow'
@@ -321,6 +325,7 @@ import { RULE_DESCRIPTIONS } from '../utils/ai/alertPanel'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 
 const store = useAppStore()
+const route = useRoute()
 
 const appVersion = ref(APP_VERSION)
 const isElectronMode = isElectron()
@@ -352,6 +357,20 @@ const dataStats = computed(() => ({
   '毕业生就业': store.graduate.length,
   '日程表': store.node.length
 }))
+
+/**
+ * 存储状态的一句话摘要（只给诊断报告用）。
+ *
+ * 这几个标记是"卡在哪一层"最快能分辨出来的东西：db 没就绪、写入报错、
+ * localStorage 配额降级 —— 三种表现都是"数据看起来不对"，但原因完全不同。
+ */
+const storageStatus = computed(() => {
+  const parts = []
+  parts.push(`IndexedDB：${store.dbReady ? '已就绪' : store.dbError ? `失败（${store.dbError}）` : '未就绪'}`)
+  if (store.saveError) parts.push(`最近写入失败：${store.saveError}`)
+  if (store.storageDegraded) parts.push(`localStorage 降级：${store.storageDegraded}`)
+  return parts.join('；')
+})
 
 // 当前学期选项：统一取自 dates.js 的 TERM_OPTIONS（`第一/第二学期`）。
 //
@@ -601,6 +620,34 @@ async function runBackupNow() {
   }
 }
 
+/**
+ * 导出诊断信息：把"界面侧"的这一小半交给主进程，主进程补齐环境与目录占用，
+ * 写成 txt 落在 userData/diagnostics/，然后打开所在目录让用户自己拖出来。
+ *
+ * 只传计数与错误摘要，不传任何学生数据正文 —— 这份文件是要发给别人的。
+ */
+async function exportDiagnosticsInfo() {
+  try {
+    const counts = {}
+    for (const [k, v] of Object.entries(dataStats.value)) counts[k] = v
+    const r = await exportDiagnostics({
+      version: appVersion.value,
+      route: route.path,
+      storage: storageStatus.value,
+      counts,
+      errors: getRuntimeErrors()
+    })
+    if (!r?.ok) {
+      ElMessage.error(`导出失败：${r?.error || '非桌面端环境'}`)
+      return
+    }
+    await openPath(r.dir)
+    ElMessage.success('诊断信息已导出，并打开所在目录')
+  } catch (e) {
+    ElMessage.error(`导出失败：${e?.message || e}`)
+  }
+}
+
 async function factoryReset() {
   try {
     await ElMessageBox.confirm('恢复出厂将清除所有数据，此操作不可撤销！确定继续吗？', '恢复出厂', {
@@ -609,11 +656,15 @@ async function factoryReset() {
       cancelButtonText: '取消'
     })
 
-    // Electron 桌面端：通过 IPC 清除用户数据目录下的文件
+    // Electron 桌面端：通过 IPC 清除用户数据目录下的文件。
+    // 以前这里是 `try { await ... } catch (_) {}` 且不看返回值 —— 主进程那边
+    // 删不掉的文件是空 catch 静默跳过的，两边一起把失败藏了起来：
+    // 用户看到"已恢复出厂"，实际有一部分文件还在。现在把删不掉的如实报出来。
+    let failed = []
     if (isElectronMode) {
-      try {
-        await window.electronAPI.app.factoryReset()
-      } catch (_) {}
+      const r = await factoryResetElectron()
+      if (r?.ok === false) failed = r.failed || []
+      else if (r?.error) failed.push({ name: r.error })
     }
 
     // 清除浏览器存储。必须走 store.destroyStorage()：
@@ -622,6 +673,17 @@ async function factoryReset() {
     // 刷新后被 loadFromStorage 重新读回，表现为"恢复出厂删不掉数据"。
     await store.destroyStorage({ clearAll: true })
     sessionStorage.clear()
+
+    if (failed.length) {
+      // 不 reload：先让用户看见这份清单（reload 会把提示一起冲掉）。
+      // 删不掉的通常是正被占用的文件，关掉应用再试一次多半就好了。
+      await ElMessageBox.alert(
+        `以下 ${failed.length} 项未能删除，可能需要关闭程序后重试：\n${failed.map(f => f.name).join('\n')}`,
+        '恢复出厂未完全成功',
+        { type: 'warning', confirmButtonText: '知道了' }
+      )
+      return
+    }
 
     location.reload()
   } catch (_) {}

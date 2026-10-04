@@ -1,0 +1,217 @@
+import { describe, it, expect, afterEach } from 'vitest'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import { registerAppIpc, FACTORY_RESET_KEEP, diagnosticsDir } from '../src/main/appIpc.js'
+import { crashReportsDir } from '../src/main/crashGuard.js'
+
+/**
+ * 应用级 IPC 的两件要紧事：
+ *   · 恢复出厂**到底删了什么、留了什么**，删不掉的有没有如实报回去
+ *   · 打开路径的闸门（appIpc 用的是 trust.js 的 isInsideDir，这里连真实现一起验）
+ *
+ * 用的是真 fs、真临时目录、真删除 —— 这段代码的全部作用就是删文件，
+ * 而"删了哪些"用假 fs 验等于没验（假 fs 里没有"用户目录下本来还有什么"）。
+ */
+
+const tmpDirs = []
+function tmpDir(label = 'appipc') {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), `edu-${label}-`))
+  tmpDirs.push(d)
+  return d
+}
+afterEach(() => {
+  while (tmpDirs.length) {
+    try { fs.rmSync(tmpDirs.pop(), { recursive: true, force: true }) } catch (_) {}
+  }
+})
+
+/** 造一个最小的 ipcMain 收集器：拿到 handler 之后直接调用，不经过 Electron */
+function collector() {
+  const handlers = new Map()
+  return {
+    handlers,
+    ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) },
+    call: (channel, ...args) => handlers.get(channel)({ senderFrame: { url: 'http://localhost:5173/#/' } }, ...args)
+  }
+}
+
+function setup({ userData, opened = [], now } = {}) {
+  const c = collector()
+  registerAppIpc({
+    ipcMain: c.ipcMain,
+    assertTrusted: (event, channel) => {
+      const url = event?.senderFrame?.url || ''
+      if (!url.startsWith('http://localhost:5173')) throw new Error(`拒绝：${channel}`)
+    },
+    app: {
+      getVersion: () => '1.1.0',
+      isPackaged: false,
+      getPath: () => userData,
+      getLocale: () => 'zh-CN'
+    },
+    shell: { openPath: async (p) => { opened.push(p) } },
+    dialog: {},
+    userDataDir: () => userData,
+    now: now || (() => new Date('2026-10-04T08:00:00.000Z'))
+  })
+  return c
+}
+
+describe('app:version / app:userDataPath', () => {
+  it('透传 app 的版本与数据目录', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    expect(await c.call('app:version')).toBe('1.1.0')
+    expect(await c.call('app:userDataPath')).toBe(userData)
+  })
+})
+
+describe('app:openPath：只放行数据目录内的路径', () => {
+  it('目录内 → 交给 shell.openPath（路径已 resolve）', async () => {
+    const userData = tmpDir()
+    const opened = []
+    const c = setup({ userData, opened })
+    await c.call('app:openPath', path.join(userData, 'backups', 'x.json'))
+    expect(opened).toHaveLength(1)
+    expect(opened[0]).toBe(path.join(userData, 'backups', 'x.json'))
+  })
+
+  it('同前缀的兄弟目录 → 抛「路径越界」，且**不**调用 shell', async () => {
+    const userData = tmpDir()
+    const opened = []
+    const c = setup({ userData, opened })
+    await expect(c.call('app:openPath', `${userData}-evil/x`)).rejects.toThrow('路径越界')
+    expect(opened).toEqual([])
+  })
+
+  it('`..` 绕出去 → 越界', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData, opened: [] })
+    await expect(c.call('app:openPath', path.join(userData, '..', '..', 'windows', 'system32'))).rejects.toThrow('路径越界')
+  })
+})
+
+describe('app:factoryReset：删业务数据、留模型，且删不掉的要报出来', () => {
+  it('保留名单里的目录原样留下（models 是资源不是数据）', async () => {
+    const userData = tmpDir()
+    for (const name of FACTORY_RESET_KEEP) {
+      fs.mkdirSync(path.join(userData, name), { recursive: true })
+      fs.writeFileSync(path.join(userData, name, 'keep.txt'), 'x')
+    }
+    // 几个该被删的：IndexedDB 里是学生数据，reports 是导出物，root 级的散文件
+    fs.mkdirSync(path.join(userData, 'reports'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'reports', 'r.html'), 'x')
+    fs.writeFileSync(path.join(userData, 'model-pref.json'), '{}')
+    fs.writeFileSync(path.join(userData, 'stray.txt'), 'x')
+
+    const c = setup({ userData })
+    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+
+    for (const name of FACTORY_RESET_KEEP) {
+      expect(fs.existsSync(path.join(userData, name)), `${name} 不该被删`).toBe(true)
+      expect(fs.existsSync(path.join(userData, name, 'keep.txt')), `${name} 的内容不该被删`).toBe(true)
+    }
+    expect(fs.existsSync(path.join(userData, 'reports'))).toBe(false)
+    expect(fs.existsSync(path.join(userData, 'model-pref.json'))).toBe(false)
+    expect(fs.existsSync(path.join(userData, 'stray.txt'))).toBe(false)
+  })
+
+  it('删不掉的进 failed 并返回 ok:false（以前是空 catch，静默算成功）', async () => {
+    const userData = tmpDir()
+    const locked = path.join(userData, 'locked')
+    fs.mkdirSync(locked, { recursive: true })
+    fs.writeFileSync(path.join(userData, 'ok.txt'), 'x')
+
+    const c = setup({ userData })
+    // 只让 locked 这一项删除抛错，模拟"文件被别的进程占用"
+    const realRm = fs.rmSync
+    fs.rmSync = (p, opts) => {
+      if (String(p).includes('locked')) { const e = new Error('EPERM: operation not permitted'); e.code = 'EPERM'; throw e }
+      return realRm(p, opts)
+    }
+    let result
+    try {
+      result = await c.call('app:factoryReset')
+    } finally {
+      fs.rmSync = realRm
+    }
+
+    expect(result.ok).toBe(false)
+    expect(result.failed).toHaveLength(1)
+    expect(result.failed[0].name).toBe('locked')
+    expect(result.failed[0].error).toMatch(/EPERM/)
+    // 删得掉的仍然要删掉：一项失败不该让整轮中止
+    expect(fs.existsSync(path.join(userData, 'ok.txt'))).toBe(false)
+  })
+
+  it('空的数据目录不抛（全新安装第一次点这个按钮）', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+  })
+})
+
+describe('app:diagnostics：写出一份报告，只含计数不含学生数据正文', () => {
+  it('落盘到 userData/diagnostics/ 并返回路径', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'models'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'models', 'qwen.gguf'), Buffer.alloc(2048))
+
+    const c = setup({ userData })
+    const r = await c.call('app:diagnostics', {
+      version: '1.1.0',
+      route: '/settings',
+      storage: 'IndexedDB：已就绪',
+      counts: { 学生档案: 240, 谈话记录: 12 },
+      errors: [{ time: '2026-10-04T07:00:00.000Z', source: 'vue', message: '渲染出错', stack: 'at X' }]
+    })
+
+    expect(r.ok).toBe(true)
+    expect(r.dir).toBe(diagnosticsDir(userData))
+    expect(fs.existsSync(r.path)).toBe(true)
+
+    const text = fs.readFileSync(r.path, 'utf8')
+    expect(text).toContain('诊断信息')
+    expect(text).toContain('学生档案: 240')
+    expect(text).toContain('qwen.gguf')
+    expect(text).toContain('渲染出错')
+    expect(text).toContain('/settings')
+  })
+
+  it('rendererInfo 是垃圾时不炸（主进程不能因为界面传了个 null 就崩）', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    for (const v of [undefined, null, 'string', 42]) {
+      const r = await c.call('app:diagnostics', v)
+      expect(r.ok).toBe(true)
+    }
+  })
+
+  it('会把崩溃报告的尾部一起带上（没报告时说明是好事）', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    const r1 = await c.call('app:diagnostics', {})
+    expect(fs.readFileSync(r1.path, 'utf8')).toContain('没有崩溃报告')
+
+    const dir = crashReportsDir(userData)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, '2026-10-04T07-00-00-000Z.log'), '时间：…\n类型：uncaughtException\n○ 标记行\n')
+    const r2 = await c.call('app:diagnostics', {})
+    const text = fs.readFileSync(r2.path, 'utf8')
+    expect(text).toContain('○ 标记行')
+    expect(text).toContain('2026-10-04T07-00-00-000Z.log')
+  })
+
+  it('文件名带时间戳，两次导出不互相覆盖', async () => {
+    const userData = tmpDir()
+    let t = 0
+    const c = setup({ userData, now: () => new Date(1_700_000_000_000 + t++ * 1000) })
+    const a = await c.call('app:diagnostics', {})
+    const b = await c.call('app:diagnostics', {})
+    expect(a.path).not.toBe(b.path)
+    expect(fs.existsSync(a.path)).toBe(true)
+    expect(fs.existsSync(b.path)).toBe(true)
+    expect(path.basename(a.path)).toMatch(/^diagnostics-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.txt$/)
+  })
+})

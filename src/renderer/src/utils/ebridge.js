@@ -49,10 +49,25 @@ export async function openPath(p) {
 
 /**
  * 恢复出厂（Electron 级别清除）
+ *
+ * 主进程返回 { ok, failed }：删不掉的文件会列出来（以前是空 catch 静默跳过，
+ * 用户以为清干净了）。调用方要把 failed 如实告诉用户，不能一律报"已恢复"。
  */
 export async function factoryResetElectron() {
   if (!window.electronAPI?.app?.factoryReset) return { ok: false, error: '非 Electron 环境' }
   return await window.electronAPI.app.factoryReset()
+}
+
+/**
+ * 导出诊断信息。
+ *
+ * rendererInfo 是界面侧那一小半（当前页、集合条数、运行期错误），
+ * 环境/目录占用/崩溃报告由主进程补。返回 { ok, path, dir }。
+ * 浏览器环境没有这条通道，返回 ok:false 让调用方如实提示。
+ */
+export async function exportDiagnostics(rendererInfo) {
+  if (!window.electronAPI?.app?.diagnostics) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.app.diagnostics(rendererInfo)
 }
 
 // ===== 备份操作 =====
