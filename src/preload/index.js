@@ -57,7 +57,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     import: () => ipcRenderer.invoke('backup:import'),
     // options.dir 是用户设的备份目录（空 = 默认 userData/backups）
     autoExport: (payload, options) => ipcRenderer.invoke('backup:autoExport', payload, options),
-    chooseDir: () => ipcRenderer.invoke('backup:chooseDir')
+    chooseDir: () => ipcRenderer.invoke('backup:chooseDir'),
+    // 更新前备份（批次六 · 8a）：目录由主进程定，这里连一个路径参数都没有。
+    // 读的是**文件名**（只能是 listPreUpdate 里出现过的那些），不是路径。
+    preUpdateWrite: (payload) => ipcRenderer.invoke('backup:preUpdateWrite', payload),
+    listPreUpdate: () => ipcRenderer.invoke('backup:listPreUpdate'),
+    readPreUpdate: (name) => ipcRenderer.invoke('backup:readPreUpdate', name),
+    // 旧数据检测（批次六 · 8b）：空库启动时找"还能救回来的那一份"。
+    // 能扫哪些目录同样由主进程定死（默认备份目录 + 用户亲手选过的那个）；
+    // 渲染层递回去的是扫描发出来的 **token**，不是路径。
+    scanRecoverable: () => ipcRenderer.invoke('backup:scanRecoverable'),
+    readRecoverable: (token) => ipcRenderer.invoke('backup:readRecoverable', token)
   },
 
   // AI 报告页：主进程写进 userData/reports 再交给系统浏览器打开。

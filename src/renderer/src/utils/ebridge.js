@@ -126,6 +126,60 @@ export async function chooseBackupDirNative() {
   return await window.electronAPI.backup.chooseDir()
 }
 
+/**
+ * 更新前备份（批次六 · 8a）。
+ *
+ * 只传 payload —— 目录、文件名、保留几份全在主进程定（main/preUpdateBackup.js），
+ * 渲染层连一个路径参数都递不进去。写成功是安装放行的前提，所以返回值里的
+ * `ok:false, error` 必须一路传到用户眼前（它决定这次更新装不装）。
+ */
+export async function preUpdateWriteNative(payload) {
+  if (!window.electronAPI?.backup?.preUpdateWrite) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.preUpdateWrite(payload)
+}
+
+/**
+ * 列出可回滚的更新前备份。
+ * 返回 { ok, dir, items, keepMax, pruneAfterDays, currentVersion } ——
+ * keepMax / pruneAfterDays 由主进程给，设置页的文案直接用它们，不再各写一份数字。
+ */
+export async function listPreUpdateNative() {
+  if (!window.electronAPI?.backup?.listPreUpdate) return { ok: false, items: [], error: '非 Electron 环境' }
+  return await window.electronAPI.backup.listPreUpdate()
+}
+
+/**
+ * 读某一份更新前备份的内容。参数是**文件名**（只能来自 listPreUpdate 的结果），
+ * 不是路径 —— 主进程按命名规则卡着，任何带分隔符的名字都会被拒。
+ */
+export async function readPreUpdateNative(name) {
+  if (!window.electronAPI?.backup?.readPreUpdate) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.readPreUpdate(name)
+}
+
+/**
+ * 扫一遍"这台机器上还有哪些能恢复的数据"（批次六 · 8b）。
+ * 返回 `{ ok, dirs, items, total }`：每一项带 token、文件信息与内容概况；
+ * 读不出来的那一项也在 items 里，带 error —— "文件坏了"必须与"没有文件"分开说。
+ */
+export async function scanRecoverableNative() {
+  if (!window.electronAPI?.backup?.scanRecoverable) {
+    return { ok: false, dirs: [], items: [], total: 0, error: '非 Electron 环境' }
+  }
+  return await window.electronAPI.backup.scanRecoverable()
+}
+
+/**
+ * 按 token 把某一份恢复来源读回来。
+ *
+ * 只传 token，不传路径：token 是上一次扫描发出来的，主进程那边记着它对应哪个
+ * 文件；作废的、伪造的一律拒绝。与 8a 的 readPreUpdate 同一条规矩。
+ */
+export async function readRecoverableNative(token) {
+  if (!window.electronAPI?.backup?.readRecoverable) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.readRecoverable(token)
+}
+
 // ===== 文档资料库 =====
 
 /**

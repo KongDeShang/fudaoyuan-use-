@@ -150,6 +150,10 @@ export const skipUpdateVersion = (version) => call('skipVersion', version)
  * 每一句都必须是**这件事的实情**，尤其两条：
  *   · no-source 不能说"已是最新"，那是把"没有更新通道"说成"你是最新版"；
  *   · disabled 不能说"检查失败"，用户自己关的，不是错了。
+ *
+ * downloaded 那句在批次六 · 8a 之后改了：以前写"重启后生效"，暗含"正常退出就会装上"。
+ * 那条路（autoInstallOnAppQuit）已经关掉 —— 安装必须由用户在弹窗里点一次触发，
+ * 好在那一步里把更新前的备份做掉。所以这里照实说"点重启安装后生效"。
  */
 export function updateStatusText(s) {
   const st = (s && s.status) || 'idle'
@@ -160,7 +164,7 @@ export function updateStatusText(s) {
     case 'up-to-date': return '已是最新版本'
     case 'available': return `发现新版本 v${(s.available && s.available.version) || ''}`
     case 'downloading': return '正在下载更新…'
-    case 'downloaded': return '更新已下载，重启后生效'
+    case 'downloaded': return '更新已下载，点「重启安装」后生效'
     case 'error': return '检查更新失败'
     default: return '尚未检查过更新'
   }

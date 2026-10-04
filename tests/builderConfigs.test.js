@@ -113,3 +113,84 @@ describe('卸载不删用户数据（批次五 · 7a）', () => {
     }
   })
 })
+
+/**
+ * 批次六 · 8d：安装向导里的那几句话。
+ *
+ * 8d 交付的是"向导说什么"，而这件事**既没有界面可点、也没有函数可测** —— 它是
+ * 几行 NSIS 宏，只有真正打一次包才看得见。所以这一节退而求其次，把三件
+ * "看不见但会静默坏掉"的事钉住：
+ *
+ *   ① BOM。NSIS 3 靠 BOM 判定源码编码；没有 BOM 就按系统 ANSI 代码页读。实测
+ *      （makensis 3.0.4.1，本机 GBK）：顶层脚本里出现 UTF-8 的中文字节会被它
+ *      报 "Bad text encoding" 拒绝编译，但**被 !include 进来的文件不在这道检查
+ *      的保护范围内** —— 那个位置会一路编下去，只在用户机器上显示成乱码。
+ *      build/installer.nsh 走的就是 include 这条路，所以这三字节是承重的。
+ *
+ *   ② customFinishPage 这个坑。assistedInstaller.nsh 里它是个 if/else：
+ *      一旦定义了它，electron-builder 自带的「运行 教育工作台」勾选框
+ *      （StartApp + MUI_FINISHPAGE_RUN，即上面钉过的 runAfterFinish: true）
+ *      就整段被跳过。在完成页上补一句话，代价是装完不再自动启动 —— 而
+ *      这件事没有任何报错，只是行为变了。
+ *
+ *   ③ 向导语言与文案的一致性。那两页文字是写死的中文；若 installerLanguages
+ *      不包含 zh_CN，英文 Windows 上会出现"中文首页 + 英文其它页"的混搭。
+ *
+ * 注：这些测试**不能**代替一次真正的打包 —— 宏能不能被 !ifmacrodef 认出来、
+ * MUI 会不会拒绝页面顺序，只有 makensis 说了算（本轮已用 makensis 单独验过一次）。
+ */
+describe('安装/卸载向导的文字（批次六 · 8d）', () => {
+  const CONFIGS = ['electron-builder.yml', 'electron-builder.online.yml']
+  const NSH = path.join(ROOT, 'build', 'installer.nsh')
+  const raw = () => fs.readFileSync(NSH)
+  const src = () => raw().toString('utf-8')
+  /** 取某个宏的宏体；没这个宏就返回 null（而不是空串 —— 空串会让断言悄悄变成恒真） */
+  const macroBody = (name) => {
+    const m = new RegExp(`!macro\\s+${name}\\b([\\s\\S]*?)!macroend`).exec(src())
+    return m ? m[1] : null
+  }
+
+  it('两份配置指向同一份向导文字，而且那个文件真的在', () => {
+    for (const f of CONFIGS) expect(load(f).nsis.include, f).toBe('installer.nsh')
+    expect(fs.existsSync(NSH)).toBe(true)
+  })
+
+  it('文件是 UTF-8 with BOM —— 少了这三字节，中文会按 ANSI 读', () => {
+    const b = raw()
+    expect([b[0], b[1], b[2]]).toEqual([0xef, 0xbb, 0xbf])
+    // 顺带确认它确实是 UTF-8：BOM 摘掉之后解不出错，且看得出是中文
+    expect(b.slice(3).toString('utf-8')).toContain('教育工作台')
+  })
+
+  it('两个宏都在，且**没有** customFinishPage（那会让装完不再自动启动）', () => {
+    expect(macroBody('customWelcomePage')).not.toBeNull()
+    expect(macroBody('customUnWelcomePage')).not.toBeNull()
+    expect(macroBody('customFinishPage')).toBeNull()
+    // 这两个宏各自要把对应的 MUI 页面插进去，否则定义了就只是死代码
+    expect(macroBody('customWelcomePage')).toContain('!insertmacro MUI_PAGE_WELCOME')
+    expect(macroBody('customUnWelcomePage')).toContain('!insertmacro MUI_UNPAGE_WELCOME')
+  })
+
+  it('两页都说清了"数据在哪、卸载重装不会动它"', () => {
+    const inst = macroBody('customWelcomePage')
+    const unin = macroBody('customUnWelcomePage')
+    // 数据位置用 $APPDATA 这个**运行时**变量写，落到哪台机器上都是他那份真实路径
+    expect(inst).toContain('$APPDATA')
+    expect(unin).toContain('$APPDATA')
+    // 安装首页：说清"不在安装目录里"，并给出真正的清数据入口
+    expect(inst).toContain('卸载')
+    expect(inst).toContain('不在安装目录')
+    expect(inst).toContain('恢复出厂')
+    // 卸载首页：那是用户真正按"卸载"的那一刻，必须明说数据留着
+    expect(unin).toContain('数据')
+    expect(unin).toContain('恢复出厂')
+  })
+
+  it('文案是中文，向导语言就必须含 zh_CN（否则会出现中英混搭）', () => {
+    const hasCJK = /[一-龥]/.test(src())
+    const langs = load('electron-builder.yml').nsis.installerLanguages
+    expect(hasCJK).toBe(true)
+    expect(langs).toEqual(['zh_CN'])
+    for (const f of CONFIGS) expect(load(f).nsis.installerLanguages, f).toEqual(['zh_CN'])
+  })
+})

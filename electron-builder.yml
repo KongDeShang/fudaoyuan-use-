@@ -95,6 +95,22 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: 教育工作台
+  # ── 向导里的文字（批次六 · 8d）─────────────────────────────────────────
+  # 安装首页和卸载首页各说一遍"数据不在安装目录里、卸载重装都不会动它"，
+  # 兑现的就是下面那条 deleteAppDataOnUninstall: false。两段话写在
+  # build/installer.nsh 里 —— **那个文件必须存成 UTF-8 with BOM**，
+  # 理由写在它自己的文件头，别在编辑器里"顺手转成无 BOM"。
+  #
+  # 路径写死在这里、不靠 electron-builder 的自动发现：getResource
+  # （platformPackager.js）找不到文件时抛 InvalidConfigurationError，
+  # 构建当场失败 —— 文件万一被删掉，"向导悄悄退回默认样子"不会发生。
+  include: installer.nsh
+  # 向导只出中文。本应用没有英文界面（连快捷键名都是中文），
+  # 不写这一条时 langs = 全部内置语言、由系统语言挑一个：在英文 Windows 上
+  # 整个向导会是英文，而上面那两页是中文。两份配置写的是**同一行**，
+  # 不算"两包之间那三处差异"里的第四处。
+  installerLanguages:
+    - zh_CN
   # 装完直接启动（批次五 · 7a）。安装向导最后一步勾着"运行"，就会立刻打开应用，
   # 而不是让用户去桌面找图标 —— 首次启动那一步（建库、提示旧数据）本来就该在这里发生。
   runAfterFinish: true

@@ -22,11 +22,16 @@ const { autoBackupFlow } = await import('../src/renderer/src/utils/backupFlow.js
 const { isElectron, autoExportBackupNative } = await import('../src/renderer/src/utils/ebridge.js')
 const { backupStateOf } = await import('../src/renderer/src/utils/backup.js')
 
-/** 够用的假 store：只需 settings / markDirty / 几个集合 */
-function fakeStore(settings = {}) {
+/**
+ * 够用的假 store：只需 settings / markDirty / 几个集合。
+ *
+ * **默认带一名学生**：批次六 · 8b 之后，空库的自动备份会被守卫挡掉（见下面那条用例），
+ * 于是"空 store"已经不是一个普通的输入，而是一个专门的分支 —— 它得单独写清楚。
+ */
+function fakeStore(settings = {}, { students = [{ id: 's1' }] } = {}) {
   return {
     settings,
-    students: [],
+    students,
     dirty: [],
     markDirty(key) { this.dirty.push(key) }
   }
@@ -132,5 +137,48 @@ describe('autoBackupFlow', () => {
     autoExportBackupNative.mockRejectedValue(new Error('No handler registered for x'))
     const r = await autoBackupFlow(fakeStore({}))
     expect(r.error).toBe('No handler registered for x')
+  })
+
+  /**
+   * 批次六 · 8b：**空库不写自动备份**。
+   *
+   * 这一条挡的是一个真实的数据丢失路径，而不是洁癖：
+   * 自动备份会同时写 `最新备份.json`（"永远指向最新那一份"的固定入口）。
+   * 库是空的时候写出去的那一份什么也恢复不了，**却会覆盖掉里面唯一的一份真数据**。
+   * 而"库里是空的"恰恰是三种情况下必然出现的状态 —— 首次启动、userData 被清理、
+   * IndexedDB 损坏读不出来。后两种正是「旧数据检测」要去救人的场景，
+   * 那个文件就是它唯一能救的东西：也就是说，不挡这一下，
+   * **自动备份会在用户最需要它的那一刻亲手毁掉备份**。
+   *
+   * 与之配套的另一半在 App.vue：skipped 不当失败报，也**不算备份成功**。
+   */
+  it('空库不写（否则会覆盖掉「最新备份.json」里唯一的那份真数据）', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/最新备份.json' })
+    const store = fakeStore({}, { students: [] })
+    const r = await autoBackupFlow(store)
+
+    expect(r).toMatchObject({ ok: false, skipped: true, reason: 'empty' })
+    expect(autoExportBackupNative).not.toHaveBeenCalled()   // 一个字节都没写
+    expect(store.settings.lastBackupAt).toBeUndefined()      // 也不算"备份过"
+    expect(store.settings.lastBackupFailedAt).toBeUndefined() // 更不是"失败"
+    expect(backupStateOf(store.settings).failing).toBe(false)
+  })
+
+  it('但"只看日志、AI 对话"不算有数据 —— 它们不是用户录进去的东西', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
+    const store = fakeStore({}, { students: [] })
+    store.logs = [{ id: 'l1' }]
+    store.conversations = [{ id: 'c1' }]
+    store.drafts = [{ id: 'd1' }]
+    expect((await autoBackupFlow(store)).skipped).toBe(true)
+  })
+
+  it('只要有一条真数据就照常备份（守卫不能宽到把正常备份也挡掉）', async () => {
+    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
+    const store = fakeStore({}, { students: [] })
+    store.talks = [{ id: 't1' }]
+    const r = await autoBackupFlow(store)
+    expect(r.ok).toBe(true)
+    expect(autoExportBackupNative).toHaveBeenCalledTimes(1)
   })
 })

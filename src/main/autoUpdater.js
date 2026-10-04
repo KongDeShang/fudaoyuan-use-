@@ -144,6 +144,7 @@ function createUpdateController({
   emit = () => {},
   isPackaged = false,
   resourcesPath = null,
+  preUpdateBackup = null,
   fs = defaultFs,
   path = defaultPath,
   setTimeout: schedule = setTimeout,
@@ -219,7 +220,19 @@ function createUpdateController({
     if (wired || !updater || typeof updater.on !== 'function') return
     wired = true
     updater.autoDownload = strategy === 'auto'
-    updater.autoInstallOnAppQuit = true
+    // ⚠️ **false，且不要改回 true**（批次六 · 8a）。
+    //
+    // 它的含义是"下载好了、用户正常退出应用时就顺手装上"。看起来很美，但装之前
+    // 必须留一份更新前备份，而**这份备份只能由渲染层做** —— 数据（学生档案、
+    // 谈话记录、设置）在渲染层的 IndexedDB / localStorage 里，主进程拿不到；
+    // 退出流程里也没有一个"等渲染层把备份写完"的可靠时机（进程随时可能被系统
+    // 结束、被任务管理器杀掉）。开着它就等于承认"会有一部分安装是没有备份的"，
+    // 而用户看到的界面却写着"更新前会自动留一份备份" —— 那是界面在撒谎。
+    //
+    // 关掉它的代价只有一条：auto 档下载完不会自己装上，要用户在弹窗里点一次
+    // 「重启安装」（就是那一步里我们把备份做掉，然后 quitAndInstall）。
+    // 拿"少点一次按钮"换"每一次安装都有备份"，是这个功能该做的取舍。
+    updater.autoInstallOnAppQuit = false
 
     updater.on('checking-for-update', () => {
       state.status = 'checking'
@@ -274,7 +287,7 @@ function createUpdateController({
       state.status = 'downloaded'
       state.progress = state.progress ? { ...state.progress, percent: 100 } : null
       const version = String((info && info.version) || (state.available && state.available.version) || '')
-      remember('下载完成，等待重启安装', version)
+      remember('下载完成，等待安装', version)
       publish()
     })
     updater.on('error', (err) => {
@@ -387,10 +400,26 @@ function createUpdateController({
    *
    * `quitAndInstall` 会**立刻**退出应用，所以这里不做任何"之后再刷新界面"的动作，
    * 也不 catch 之后报成功 —— 走到这一句要么进程没了，要么抛出（那就如实报错）。
+   *
+   * ## 没备份过就不给装（批次六 · 8a）
+   *
+   * 装之前要有更新前备份，这是这个功能的承诺。渲染层那条路会先把备份做掉
+   * （写盘成功 → preUpdateBackup.mark），这里再**独立**确认一次：靠界面的
+   * 自觉是不够的 —— 只要将来多出一个直接调 update:install 的入口
+   * （设置页的重启按钮、某个快捷方式），承诺就破了，而且破了没有任何痕迹
+   * （装是装成了，只是没有备份）。判断放在主进程，谁调都绕不过去。
    */
   function install() {
     if (state.status !== 'downloaded') {
       return { ok: false, error: '更新还没有下载完成，不能安装', state: snapshot() }
+    }
+    if (preUpdateBackup && !preUpdateBackup.ready()) {
+      return {
+        ok: false,
+        reason: 'no-backup',
+        error: '更新前备份还没有成功，已取消安装。请先重试一次，或先用「导出全部数据」手动留一份',
+        state: snapshot()
+      }
     }
     try {
       updater.quitAndInstall(false, true)

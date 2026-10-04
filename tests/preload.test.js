@@ -72,6 +72,10 @@ function mainRegisteredChannels() {
   // 都对应这里某一个文件里真实存在的 ipcMain.handle。
   const files = [
     'appIpc.js', 'backupIpc.js', 'reportIpc.js', 'docsIpc.js', 'updateIpc.js',
+    // recoverScan.js 注册的是 backup:scanRecoverable / backup:readRecoverable
+    // （批次六 · 8b）。通道名仍归 backupIpc 那一片，实现在这里 ——
+    // 扫哪些目录、token 怎么发，与扫描逻辑是一件事，分开放只会漂移。
+    'recoverScan.js',
     'llm/llmEngine.js', 'llm/modelManager.js'
   ]
   const set = new Set()

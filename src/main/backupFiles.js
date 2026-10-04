@@ -1,0 +1,109 @@
+/**
+ * 备份文件本身：叫什么名字、怎么读、读不出来怎么说话（批次六 · 8a/8b）。
+ *
+ * ## 为什么从 backupIpc.js 里拆出来
+ *
+ * 这三件事（命名、体积闸门 + 解析、errno 翻人话）原本在 `backupIpc.js` 里，
+ * 而批次六 · 8b 的「旧数据检测」（`recoverScan.js`）要扫的**正是同一批文件**：
+ * 认哪个名字算我们的、读进来怎么判、坏了怎么报 —— 任何一条在那边重写一遍，
+ * 就会出现"导入时拒绝的文件、恢复时当成宝贝推荐给你"这种自相矛盾。
+ *
+ * 拆成叶子模块是为了断开循环依赖：`recoverScan` 需要这里，
+ * `backupIpc` 也需要这里；如果 `recoverScan` 反过来去 `require('./backupIpc')`，
+ * CommonJS 的循环会把 `module.exports` 拿成半成品（见 backupIpc 末尾的赋值），
+ * 于是结构解构出一堆 undefined —— 而且只在某一种加载顺序下出错。
+ *
+ * `backupIpc.js` 仍然把这些名字**原样再导出**，它的对外接口没有变。
+ */
+const nodePath = require('path')
+const nodeFs = require('fs')
+
+/** 轮转文件的前缀。清理时**只认这个名字**，见 backupIpc.rotateBackups。 */
+const BACKUP_PREFIX = '教育工作台-自动备份-'
+/** 固定入口（F2）：每次同时更新，永远指向最新那一份 */
+const LATEST_BACKUP_NAME = '最新备份.json'
+
+/**
+ * 读备份文件的体积上限。
+ *
+ * 读一份备份是 `readFile` 全量读进来再 `JSON.parse` —— 一个被点错的大文件
+ * （视频、数据库备份、镜像）会先把内存吃满再抛一个栈里全是 JSON.parse 的异常，
+ * 用户看到的是"导入卡住然后崩了"。本应用的真实备份量级在 MB 以内，64MB 之上
+ * 一定不是本应用导出的东西，早点说清楚比让它跑到底强。
+ *
+ * 这个名字叫 IMPORT 是历史原因（最初只有「导入数据」用得上）；
+ * 现在「回滚到更新前」与「旧数据检测」共用同一个闸门 —— 那正是抽到这里的意义。
+ */
+const MAX_IMPORT_BYTES = 64 * 1024 * 1024
+
+/** 把 fs 的报错翻译成用户看得懂的一句话（原始 message 只有 errno 和路径） */
+function readableFsError(error, dir) {
+  const code = error && error.code
+  if (code === 'EACCES' || code === 'EPERM') return `没有权限写入「${dir}」`
+  if (code === 'ENOENT') return `目录不存在且无法创建：「${dir}」`
+  if (code === 'ENOSPC') return `磁盘空间不足，写不进「${dir}」`
+  if (code === 'EROFS') return `「${dir}」是只读的（比如只读的 U 盘或光盘）`
+  return `${(error && error.message) || error}`
+}
+
+/**
+ * 读一份备份文件 → 解析成对象。
+ *
+ * 「导入数据」「回滚到更新前」「旧数据检测」读的是**同一种文件**（同一个导出格式），
+ * 所以体积闸门、报错话术只能有一份 —— 三边各写一遍的话，一处加了上限、
+ * 另一处没加，就会在没加的那条路上留一个能把内存吃满的入口。
+ *
+ * 先看体积再读：readFile 会把整个文件吃进内存，点错一个大文件就是先卡死
+ * 再抛一个 JSON.parse 的异常，用户完全看不出发生了什么。
+ *
+ * @returns {{ok:true, data:any} | {ok:false, error:string}}
+ */
+function readBackupFile(file, { fs = nodeFs } = {}) {
+  let size
+  try {
+    size = fs.statSync(file).size
+  } catch (error) {
+    return { ok: false, error: readableFsError(error, file) }
+  }
+  if (size > MAX_IMPORT_BYTES) {
+    return {
+      ok: false,
+      error: `文件过大（${(size / 1024 / 1024).toFixed(1)}MB，上限 ${MAX_IMPORT_BYTES / 1024 / 1024}MB）` +
+        '，这不像本应用导出的备份'
+    }
+  }
+
+  let content
+  try {
+    content = fs.readFileSync(file, 'utf-8')
+  } catch (error) {
+    return { ok: false, error: readableFsError(error, file) }
+  }
+  try {
+    return { ok: true, data: JSON.parse(content) }
+  } catch (_) {
+    // JSON.parse 的原始报错是 "Unexpected token < in JSON at position 0"，
+    // 对着这句话没人知道该怎么办。
+    return { ok: false, error: '这个文件不是有效的 JSON，可能选错了文件或文件已损坏' }
+  }
+}
+
+/** 把 fs 路径归一化到可比对的形式（Windows 上大小写不敏感、两种分隔符混用） */
+function normalizePath(p) {
+  return nodePath.resolve(String(p == null ? '' : p)).replace(/[\\/]+$/, '').toLowerCase()
+}
+
+/** 两个路径是不是同一个（比对前的归一化只有一份，见上） */
+function samePath(a, b) {
+  return normalizePath(a) === normalizePath(b)
+}
+
+module.exports = {
+  BACKUP_PREFIX,
+  LATEST_BACKUP_NAME,
+  MAX_IMPORT_BYTES,
+  readableFsError,
+  readBackupFile,
+  normalizePath,
+  samePath
+}

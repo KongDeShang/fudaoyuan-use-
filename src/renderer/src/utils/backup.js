@@ -65,6 +65,32 @@ export const BACKUP_COLLECTIONS = [
 /** 对象型字段 */
 export const BACKUP_OBJECTS = ['settings', 'custom', 'seatPlan']
 
+/**
+ * 「库里到底有没有用户录进去的东西」—— 判断时只看这些集合。
+ *
+ * 排除 logs / conversations / drafts：这三种是**使用痕迹**，不是数据。
+ * 一个刚打开过的空应用也会有操作日志，跟 AI 聊过几句也可能一条学生档案都没有。
+ *
+ * 两处判断共用这一份清单，就不会出现"备份觉得有、检测觉得没有"这种自相矛盾：
+ *   · 自动备份的**空库守卫**（backupFlow.autoBackupFlow，批次六 · 8b）；
+ *   · 旧数据检测的**要不要出声**（recoveryFlow.scanForRecovery）。
+ * 前者怕的是拿一份空 payload 覆盖掉唯一的真数据，后者怕的是在最该救人的时候不出声。
+ */
+export const DATA_COLLECTIONS = BACKUP_COLLECTIONS.filter(
+  k => !['logs', 'conversations', 'drafts'].includes(k)
+)
+
+/**
+ * 这份数据里有没有用户真正录进去的东西。
+ *
+ * 入参是一份**数据对象**（store.getSnapshot() 或 buildBackupPayload 的产物），
+ * 不是 store 本身 —— 主进程将来的调用方、单元测试都能直接用它，不必造一个 store。
+ */
+export function hasAnyRows(data) {
+  if (!data || typeof data !== 'object') return false
+  return DATA_COLLECTIONS.some(k => Array.isArray(data[k]) && data[k].length > 0)
+}
+
 /* ─────────────────── 自动备份的状态（F5） ─────────────────── */
 
 /**

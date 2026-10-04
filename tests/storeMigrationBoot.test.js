@@ -119,3 +119,88 @@ describe('启动装载会跑数据结构迁移', () => {
     expect(stored().settings.schemaVersion).toBe(SCHEMA_VERSION)
   })
 })
+
+/**
+ * 批次六 · 8c：把迁移的**结论**留下来。
+ *
+ * 7c 只留了一句错误字符串，于是"没出错"这一格里挤着三件事：压根不用迁、
+ * 补了个版本号、真搬过字段。设置页要如实说出来，就得有 kind。
+ *
+ * 这里验的是"结果真的挂上去了"，不是"迁移函数算得对"（那是 dataMigration 的活）。
+ */
+describe('迁移结论会留在 store 上（批次六 · 8c）', () => {
+  it('真迁过 → kind=migrated，带上从哪到哪和走了哪几步', async () => {
+    globalThis.localStorage.setItem(KEY, JSON.stringify(seed(1)))
+    const store = useAppStore()
+    await store.initStore()
+
+    expect(store.migrationResult.kind).toBe('migrated')
+    expect(store.migrationResult.from).toBe(1)
+    expect(store.migrationResult.to).toBe(SCHEMA_VERSION)
+    expect(store.migrationResult.steps).toEqual(['v1→v2'])
+    expect(store.migrationResult.at).toBeGreaterThan(0)
+  })
+
+  it('结果里**不带 data** —— 那是一整份库，界面一个字段都用不上', async () => {
+    globalThis.localStorage.setItem(KEY, JSON.stringify(seed(1)))
+    const store = useAppStore()
+    await store.initStore()
+    expect(store.migrationResult.data).toBeUndefined()
+    // 而且它不该被塞进响应式状态又原样交出去
+    expect(Object.keys(store.migrationResult).sort())
+      .toEqual(['at', 'changed', 'error', 'from', 'kind', 'ok', 'steps', 'to'])
+  })
+
+  it('版本已经对齐 → kind=none（"检查过、什么也不用做"也是结论）', async () => {
+    globalThis.localStorage.setItem(KEY, JSON.stringify(seed(SCHEMA_VERSION)))
+    const store = useAppStore()
+    await store.initStore()
+
+    expect(store.migrationResult.kind).toBe('none')
+    expect(store.migrationResult.changed).toBe(false)
+  })
+
+  it('库比程序新 → kind=ahead，且 migrationError 与之同源', async () => {
+    globalThis.localStorage.setItem(KEY, JSON.stringify(seed(99)))
+    const store = useAppStore()
+    await store.initStore()
+
+    expect(store.migrationResult.kind).toBe('ahead')
+    expect(store.migrationResult.ok).toBe(false)
+    // 提示条读的那个字符串是**从结果派生**的，不是另写一份
+    expect(store.migrationError).toBe(store.migrationResult.error)
+    expect(store.migrationError).toMatch(/更新版本的程序/)
+  })
+
+  it('迁移失败时 error 一定是非空的 —— 派生出的 migrationError 不能是空的', async () => {
+    // 造一个"版本对得上但一步也走不了"的库做不到，于是直接验不变式：
+    // 只要结果是失败，字符串就必须说得出原因（空字符串会让提示条整个不弹）
+    globalThis.localStorage.setItem(KEY, JSON.stringify(seed(99)))
+    const store = useAppStore()
+    await store.initStore()
+    for (const r of [store.migrationResult]) {
+      if (r.ok === false) expect(r.error).toBeTruthy()
+    }
+  })
+
+  it('全新安装 → 没有结论可言，两个字段都不能乱说', async () => {
+    const store = useAppStore()
+    await store.initStore()
+
+    expect(store.migrationResult).toBeNull()
+    expect(store.migrationError).toBe('')
+  })
+
+  it('重试之后结论会被新的那次覆盖（不是留着上一次的）', async () => {
+    globalThis.localStorage.setItem(KEY, JSON.stringify(seed(99)))
+    const store = useAppStore()
+    await store.initStore()
+    expect(store.migrationResult.kind).toBe('ahead')
+
+    globalThis.localStorage.setItem(KEY, JSON.stringify(seed(1)))
+    await store.retryMigration()
+
+    expect(store.migrationResult.kind).toBe('migrated')
+    expect(store.migrationError).toBe('')
+  })
+})

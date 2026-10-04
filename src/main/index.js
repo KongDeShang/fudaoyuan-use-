@@ -6,6 +6,7 @@ const { registerAppIpc } = require('./appIpc')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
+const { prunePreUpdateBackups, createPreUpdateGuard } = require('./preUpdateBackup')
 const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
 const { createUpdateController } = require('./autoUpdater')
@@ -15,6 +16,16 @@ let mainWindow
 // 更新控制器（批次五 · 7d）：退出时摘掉定时器与 updater 上的监听，
 // 免得一个已经没人在看的定时器还在后台报警
 let updateController = null
+
+/**
+ * 「这一版做过更新前备份了吗」——更新前备份（backupIpc）与安装放行（autoUpdater）
+ * 共用的那一份凭据（批次六 · 8a）。
+ *
+ * 两件事**必须是同一个来源**：写备份的那一侧记，放行安装的那一侧读。
+ * 各自持有一份状态的话，会出现"备份写失败了但安装照样放行"这种
+ * 界面承诺与事实不符的组合，而且不会有任何报错。
+ */
+const preUpdateBackup = createPreUpdateGuard({ currentVersion: () => app.getVersion() })
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 
@@ -70,8 +81,25 @@ function registerIpc() {
     ipcMain,
     assertTrusted,
     getWindow: () => mainWindow,
-    userDataDir: () => app.getPath('userData')
+    userDataDir: () => app.getPath('userData'),
+    // 更新前备份的文件名与 7 天清理都要用它（批次六 · 8a）。见 backupIpc 的说明。
+    currentVersion: () => app.getVersion(),
+    // 备份成功写盘 → 在这里记一笔 → 更新控制器才肯放行安装（两个模块共享同一个凭据）
+    preUpdateBackup
   })
+
+  // 更新前备份的过期清理（批次六 · 8a）：清掉"版本确实换过、且已超过 7 天"的旧份。
+  // 放在启动时做，是因为只有这时才拿得到"现在跑的是哪一版"这个事实 ——
+  // 备份正是在更新**之前**写的，谁也没法在写的那一刻知道更新会不会成功。
+  // 失败只留日志：清理是后台维护动作，不该在启动路径上弹任何东西。
+  try {
+    const removed = prunePreUpdateBackups(app.getPath('userData'), {
+      currentVersion: app.getVersion()
+    })
+    if (removed.length) console.log(`[更新前备份] 已清理过期备份 ${removed.length} 份：${removed.join('、')}`)
+  } catch (error) {
+    console.warn('[更新前备份] 清理过期备份失败：', error && error.message ? error.message : error)
+  }
 
   // AI 报告页落盘（report:open）—— 实现见 main/reportIpc.js。
   // 为什么不放在渲染层用 Blob URL：打包后 blob: 被 setWindowOpenHandler 拦掉，
@@ -123,6 +151,8 @@ function registerIpc() {
     // 但那时 isPackaged=false，detectSource 会先一步说明"开发模式不更新"。
     resourcesPath: process.resourcesPath,
     isPackaged: app.isPackaged,
+    // 没有备份过就不放行安装（批次六 · 8a）。凭据与上面 backupIpc 拿到的是同一个。
+    preUpdateBackup,
     // 状态一律推给界面：更新是主进程单方面发生的，渲染层没法靠一问一答知道
     emit: (state) => pushState(state)
   })

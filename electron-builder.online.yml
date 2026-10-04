@@ -94,6 +94,19 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: 教育工作台
+  # ── 向导里的文字（批次六 · 8d）─────────────────────────────────────────
+  # 与离线包**逐字相同**的一段（两包共用同一份 build/installer.nsh，
+  # 这里不是第四处差异）。安装首页和卸载首页各说一遍"数据不在安装目录里、
+  # 卸载重装都不会动它"，兑现的就是下面那条 deleteAppDataOnUninstall: false。
+  # **installer.nsh 必须存成 UTF-8 with BOM**，理由写在它自己的文件头。
+  #
+  # 路径写死在这里、不靠自动发现：getResource 找不到文件时抛
+  # InvalidConfigurationError，构建当场失败 —— "向导悄悄退回默认样子"不会发生。
+  include: installer.nsh
+  # 向导只出中文（同上，与离线包同一行）。不写这一条时 langs = 全部内置语言、
+  # 由系统语言挑一个，英文 Windows 上整个向导会是英文，而那两页是中文。
+  installerLanguages:
+    - zh_CN
   # 装完直接启动（批次五 · 7a）。安装向导最后一步勾着"运行"，就会立刻打开应用，
   # 而不是让用户去桌面找图标 —— 首次启动那一步（建库、提示旧数据）本来就该在这里发生。
   runAfterFinish: true

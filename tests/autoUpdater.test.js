@@ -188,6 +188,42 @@ describe('auto 档：发现新版本就自动下好，用户只需点重启', ()
     expect(r.ok).toBe(false)
     expect(updater.installedWith).toBeNull()
   })
+
+  /**
+   * 批次六 · 8a 的两条：安装这条路必须**由用户点一次**触发，而且要有备份。
+   *
+   * 关掉 autoInstallOnAppQuit 不是配置偏好，是承诺的一部分：更新前那份备份只能由
+   * 渲染层写（数据在它手里），而退出流程里没有一个"等它写完"的可靠时机。
+   * 开着它，就会有一部分安装是没有备份的 —— 而界面上写着"更新前会自动留一份备份"。
+   */
+  it('接线时把 autoInstallOnAppQuit 关掉（别改回 true，理由见 autoUpdater.js）', () => {
+    const updater = fakeUpdater()
+    updater.autoInstallOnAppQuit = true   // 假件先摆成 electron-updater 的默认值
+    setup({ updater })
+    expect(updater.autoInstallOnAppQuit).toBe(false)
+  })
+
+  it('没有更新前备份就不放行安装（放行了，界面那句话就成了假的）', async () => {
+    const updater = fakeUpdater()
+    const guard = { ready: () => false, mark: () => {} }
+    const { controller } = setup({ updater, preUpdateBackup: guard })
+
+    await controller.check({ manual: true })
+    updater.fire('update-available', { version: '1.2.0' })
+    updater.fire('update-downloaded', { version: '1.2.0' })
+    expect(controller.getState().status).toBe('downloaded')
+
+    const blocked = controller.install()
+    expect(blocked.ok).toBe(false)
+    expect(blocked.reason).toBe('no-backup')
+    expect(blocked.error).toMatch(/备份/)
+    expect(updater.installedWith).toBeNull()   // 一个字节都没换
+
+    // 备份做完了（渲染层写盘成功 → guard.mark）：照旧放行
+    guard.ready = () => true
+    expect(controller.install().ok).toBe(true)
+    expect(updater.installedWith).toEqual([false, true])
+  })
 })
 
 describe('notify 档：只通知，下载要用户点头', () => {

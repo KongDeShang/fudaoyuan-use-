@@ -36,11 +36,19 @@
     </div>
 
     <!-- ── 下好了，等你重启 ──────────────────────────────────────── -->
+    <!-- 文案必须与真实行为一致：以前这里写着「下次正常退出应用时会自动完成安装」，
+         而那条路（electron-updater 的 autoInstallOnAppQuit）在批次六 · 8a 已经关掉了 ——
+         安装必须在应用完全活着的时候做，因为更新前那份备份只能由界面这侧写出来。 -->
     <div v-else-if="kind === 'ready'" class="upd2">
-      <p class="upd2__lead">v{{ available.version }} 已经下载好，重启后生效。</p>
+      <p class="upd2__lead">v{{ available.version }} 已经下载好，点「重启安装」后生效。</p>
       <p class="upd2__tip">
         点「重启安装」会立刻关闭并重新打开应用，正在填的内容请先保存。
-        点「稍后重启」的话，下次正常退出应用时会自动完成安装 —— 不用再回来点一次。
+        安装之前会先把当前数据备份一份（存在应用数据目录的 <code>backups</code> 里）——
+        万一新版本有问题，可以到「设置 → 数据管理 → 更新前备份」回滚回来。
+      </p>
+      <p class="upd2__tip">
+        关掉这个窗口不会安装，更新会一直留着等你点 —— 也可以点「稍后重启」，
+        下次打开应用时它还在。
       </p>
     </div>
 
@@ -87,13 +95,15 @@
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { formatBytes } from '../../utils/formatBytes'
+import { useAppStore } from '../../stores/appStore'
+import { installUpdateWithBackup } from '../../utils/preUpdateBackup'
 import {
   updateState,
   downloadUpdate,
-  installUpdate,
   skipUpdateVersion
 } from '../../utils/updaterClient'
 
+const store = useAppStore()
 const s = computed(() => updateState.data)
 const available = computed(() => s.value.available || { version: '', notes: '', releaseDate: '' })
 const progress = computed(() => s.value.progress || { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 })
@@ -161,12 +171,29 @@ async function startDownload() {
   }
 }
 
+/**
+ * 重启安装（批次六 · 8a）。
+ *
+ * 走 installUpdateWithBackup：它**先**把当前数据备份一份，写成功了才去调安装。
+ * 这一步不能省、也不能"先装再说" —— quitAndInstall 立刻结束进程，
+ * 进程没了就没有第二次机会做那份备份。
+ */
 async function restartNow() {
   busy.value = true
   try {
-    const r = await installUpdate()
+    const r = await installUpdateWithBackup(store)
     // 成功的话进程立刻退出，走不到这儿；能走到就是没起来
-    if (!r.ok) ElMessage.error(r.error || '安装没能启动')
+    if (!r.ok) {
+      if (r.reason === 'backup-failed') {
+        ElMessage.error({
+          message: `更新前备份没有成功，已取消安装：${r.error}。` +
+            '可以再点一次「重启安装」，或先用「设置 → 数据管理 → 导出全部数据」手动留一份。',
+          duration: 8000
+        })
+      } else {
+        ElMessage.error(r.error || '安装没能启动')
+      }
+    }
   } finally {
     busy.value = false
   }

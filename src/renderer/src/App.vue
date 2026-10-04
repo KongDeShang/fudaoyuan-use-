@@ -84,6 +84,13 @@
     结果"下好了"只有恰好停在设置页的人看得见。什么时候弹见组件头部。
   -->
   <UpdateDialog />
+
+  <!--
+    旧数据检测（批次六 · 8b）：数据装载完之后由下面的 onMounted 主动调 check()。
+    只在「库是空的、但磁盘上还有本应用的备份文件」时才会弹出内容 ——
+    库里有数据时连扫描都不发。文案与门槛见组件自身与 utils/recoveryFlow.js。
+  -->
+  <RecoveryPrompt ref="recoveryPrompt" :store="store" />
 </template>
 
 <script setup>
@@ -106,6 +113,7 @@ import AiDock from './components/ai/AiDock.vue'
 import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
 import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
 import UpdateDialog from './components/update/UpdateDialog.vue'
+import RecoveryPrompt from './components/RecoveryPrompt.vue'
 import { startUpdateWatch } from './utils/updaterClient'
 import { useFeature } from './features/useFeature'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
@@ -120,6 +128,8 @@ import { toDateStr } from './utils/dates'
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+/** 旧数据检测的弹窗（批次六 · 8b）：装载完之后由 onMounted 调它的 check() */
+const recoveryPrompt = ref(null)
 
 /**
  * 批次二 · 2C：选中文本问 AI 的开关（标准版+，降级策略 hide）。
@@ -293,6 +303,9 @@ onMounted(async () => {
     await store.initStore()
   }
   try { migratePhotoAssets(store) } catch (_) { /* 迁移失败不阻塞启动 */ }
+  // 旧数据检测（批次六 · 8b）：必须在 initStore **之后**、且不 await 它的结果 ——
+  // 它要判的就是"装载完的库里有没有东西"。库里有数据时它什么都不做（连扫描都不发）。
+  recoveryPrompt.value?.check()
   maybeAutoBackup()
   // P8：启动扫描一次通知（预警命中 / 数据体检），本次新增的弹桌面通知
   try {
@@ -383,6 +396,10 @@ async function maybeAutoBackup() {
       ElMessage.success(`已自动备份：${r.path}`)
       return
     }
+    // 空库跳过（批次六 · 8b）：没有东西可备份，写出去只会覆盖掉可能还救得回来的那一份。
+    // 这不是失败，不该报红字；也不能当成备份成功（lastBackupAt 保持原样，
+    // 于是数据真的来了之后这一次备份不会被"7 天内"挡住）。
+    if (r?.skipped) return
     if (r?.canceled) return
     if (lastNag && toDateStr(new Date(lastNag)) === toDateStr()) return
     ElMessage.warning({

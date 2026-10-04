@@ -12,21 +12,29 @@
 const path = require('path')
 const fs = require('fs')
 const { dialog } = require('electron')
-
-/** 轮转文件的前缀。清理时**只认这个名字**，见 rotateBackups。 */
-const BACKUP_PREFIX = '教育工作台-自动备份-'
-/** 固定入口（F2）：每次同时更新，永远指向最新那一份 */
-const LATEST_BACKUP_NAME = '最新备份.json'
-
-/**
- * 导入文件的体积上限。
- *
- * 导入是 `readFile` 全量读进来再 `JSON.parse` —— 一个被点错的大文件（视频、
- * 数据库备份、镜像）会先把内存吃满再抛一个栈里全是 JSON.parse 的异常，
- * 用户看到的是"导入卡住然后崩了"。本应用的真实备份量级在 MB 以内，64MB 之上
- * 一定不是本应用导出的东西，早点说清楚比让它跑到底强。
- */
-const MAX_IMPORT_BYTES = 64 * 1024 * 1024
+const {
+  writePreUpdateBackup,
+  listPreUpdateBackups,
+  parsePreUpdateName,
+  preUpdateDir,
+  KEEP_MAX: PRE_UPDATE_KEEP_MAX,
+  PRUNE_AFTER_DAYS
+} = require('./preUpdateBackup')
+// 文件命名 / 体积闸门 / 解析 / errno 翻人话都搬去了这个叶子模块（理由见它的文件头：
+// 8b 的旧数据检测要扫的正是同一批文件，两处各写一遍就会出现"导入时拒绝、
+// 恢复时当成宝贝推荐给你")。这里再导出一次，是为了不改变 backupIpc 的对外接口 ——
+// 测试与探针都还按老路子从 backupIpc 取这几个名字。
+const {
+  BACKUP_PREFIX,
+  LATEST_BACKUP_NAME,
+  MAX_IMPORT_BYTES,
+  readableFsError,
+  readBackupFile,
+  samePath
+} = require('./backupFiles')
+// 旧数据检测（批次六 · 8b）：扫两个目录、给出 token 化的候选、按 token 复读。
+// 只借用它的实现，IPC 通道仍在本文件注册 —— 备份这一片的面全在一处看得见。
+const { scanRecoverable, registerRecoverIpc } = require('./recoverScan')
 
 /**
  * 记录"用户亲手选过的备份目录"（**只由 chooseDir 写**）。
@@ -92,22 +100,6 @@ function rotateBackups(dir) {
   for (const old of files.slice(20)) fs.unlinkSync(old.p)
 }
 
-/** 把 fs 的报错翻译成用户看得懂的一句话（原始 message 只有 errno 和路径） */
-function readableFsError(error, dir) {
-  const code = error && error.code
-  if (code === 'EACCES' || code === 'EPERM') return `没有权限写入「${dir}」`
-  if (code === 'ENOENT') return `目录不存在且无法创建：「${dir}」`
-  if (code === 'ENOSPC') return `磁盘空间不足，写不进「${dir}」`
-  if (code === 'EROFS') return `「${dir}」是只读的（比如只读的 U 盘或光盘）`
-  return `${(error && error.message) || error}`
-}
-
-/** Windows 上路径不区分大小写、且可能混用两种分隔符，比对前先归一化 */
-function sameDir(a, b) {
-  const norm = (p) => path.resolve(String(p)).replace(/[\\/]+$/, '').toLowerCase()
-  return norm(a) === norm(b)
-}
-
 /** 读"用户亲手选过的备份目录"；没有就是空串（不是错误 —— 首次运行必然如此） */
 function readTrustedDir(userDataDir) {
   try {
@@ -154,8 +146,16 @@ function hasOurBackups(dir) {
  * @param {Object} [deps.dialogApi] 文件对话框，默认 electron 的 dialog。
  *   可注入是为了让探针能真的走一遍"选目录 → 记进清单 → 自动备份写进去"这条链，
  *   而不是把 handler 抄一份到测试里再验自己抄的那份。
+ * @param {() => string} [deps.currentVersion] 当前运行的应用版本（app.getVersion()）。
+ *   更新前备份的**文件名里要带它**、7 天清理也要靠它判断"版本换过没有"。
+ *   刻意由主进程给，而不是让渲染层传：这个值同时决定了"写进哪个名字"和
+ *   "什么时候该删"，两处必须是同一个来源，否则会出现"清理判定永远为假、
+ *   旧备份永远留着"这种无人察觉的漂移。
  */
-function registerBackupIpc({ ipcMain, assertTrusted, getWindow, userDataDir, dialogApi }) {
+function registerBackupIpc({
+  ipcMain, assertTrusted, getWindow, userDataDir, dialogApi, currentVersion = () => '',
+  preUpdateBackup = null
+}) {
   const resolveDir = (input) => resolveBackupDir(input, userDataDir())
   const dlg = dialogApi || dialog
 
@@ -181,32 +181,7 @@ function registerBackupIpc({ ipcMain, assertTrusted, getWindow, userDataDir, dia
       properties: ['openFile']
     })
     if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true }
-    const file = result.filePaths[0]
-
-    // 先看体积再读：readFile 会把整个文件吃进内存，点错一个大文件
-    // 就是先卡死再抛一个 JSON.parse 的异常，用户完全看不出发生了什么。
-    let size
-    try {
-      size = fs.statSync(file).size
-    } catch (error) {
-      return { ok: false, error: readableFsError(error, file) }
-    }
-    if (size > MAX_IMPORT_BYTES) {
-      return {
-        ok: false,
-        error: `文件过大（${(size / 1024 / 1024).toFixed(1)}MB，上限 ${MAX_IMPORT_BYTES / 1024 / 1024}MB）` +
-          '，这不像本应用导出的备份'
-      }
-    }
-
-    const content = await fs.promises.readFile(file, 'utf-8')
-    try {
-      return { ok: true, data: JSON.parse(content) }
-    } catch (_) {
-      // JSON.parse 的原始报错是 "Unexpected token < in JSON at position 0"，
-      // 对着这句话没人知道该怎么办。
-      return { ok: false, error: '这个文件不是有效的 JSON，可能选错了文件或文件已损坏' }
-    }
+    return readBackupFile(result.filePaths[0])
   })
 
   // 自动备份（静默）：写入备份目录，保留最近 20 份，不弹任何对话框。
@@ -225,7 +200,7 @@ function registerBackupIpc({ ipcMain, assertTrusted, getWindow, userDataDir, dia
     // 落点闸门：只往"用户亲手选过"的目录写（详见 TRUSTED_DIR_FILE 的注释）。
     // 空 dir = 默认 userData/backups，是应用自己算出来的，直接放行。
     const requested = String(options?.dir || '').trim()
-    if (requested && !sameDir(dir, readTrustedDir(root)) && !hasOurBackups(dir)) {
+    if (requested && !samePath(dir, readTrustedDir(root)) && !hasOurBackups(dir)) {
       return {
         ok: false,
         dir,
@@ -274,6 +249,96 @@ function registerBackupIpc({ ipcMain, assertTrusted, getWindow, userDataDir, dia
       return { ok: false, dir, error: readableFsError(error, dir) }
     }
   })
+
+  // ── 更新前备份（批次六 · 8a）────────────────────────────────────────
+  // 命名 / 轮转 / 7 天清理的实现在 main/preUpdateBackup.js，这里只做来源校验、
+  // 取目录、把 fs 报错翻成人话。目录**永远**是 userData/backups：
+  // 渲染层连一个目录参数都传不进来，也就没有"往任意目录写"这件事要防。
+
+  ipcMain.handle('backup:preUpdateWrite', (event, payload) => {
+    assertTrusted(event)
+    const version = currentVersion()
+    const result = writePreUpdateBackup({
+      userDataDir: userDataDir(),
+      payload,
+      version,
+      translateError: readableFsError
+    })
+    // 写成功了才给安装放行（见 preUpdateBackup.createPreUpdateGuard）。
+    // 失败时**必须什么都不做**：一个"试过就算数"的标记会让安装在没有备份的
+    // 情况下被放行 —— 那正是这个功能存在的理由被绕过。
+    if (result.ok && preUpdateBackup) preUpdateBackup.mark(version)
+    return result
+  })
+
+  ipcMain.handle('backup:listPreUpdate', (event) => {
+    assertTrusted(event)
+    // 保留规则（几份 / 几天）跟着清单一起回去：设置页那句话里的数字
+    // 直接从这两个常量来，不再在界面里写死一份 —— 改一处就够。
+    return {
+      ok: true,
+      dir: preUpdateDir(userDataDir()),
+      items: listPreUpdateBackups(userDataDir()),
+      keepMax: PRE_UPDATE_KEEP_MAX,
+      pruneAfterDays: PRUNE_AFTER_DAYS,
+      currentVersion: currentVersion()
+    }
+  })
+
+  /**
+   * 读某一份更新前备份的内容（回滚用）。
+   *
+   * 只认**文件名**，不认路径：渲染层能传进来的只有它从 backup:listPreUpdate 里
+   * 看到的那几个名字，任何一个路径分隔符、目录跳转、或者不符合命名规则的名字
+   * 一律拒绝。否则这就成了一个"让渲染层读本机任意文件"的原语 —— 而它读的东西
+   * 紧接着会被解析、会被展示在确认框里。
+   */
+  ipcMain.handle('backup:readPreUpdate', (event, name) => {
+    assertTrusted(event)
+    const raw = String(name == null ? '' : name)
+    const base = path.basename(raw)
+    if (base !== raw || !parsePreUpdateName(base)) {
+      return { ok: false, error: '这个文件名不是本应用的更新前备份，已拒绝读取' }
+    }
+    const file = path.join(preUpdateDir(userDataDir()), base)
+    const read = readBackupFile(file)
+    return read.ok ? { ok: true, name: base, data: read.data } : { ok: false, name: base, error: read.error }
+  })
+
+  // ── 旧数据检测（批次六 · 8b）────────────────────────────────────────
+  // 卸载重装不丢数据（7a），但换电脑、userData 被清理、IndexedDB 损坏这三种情况下，
+  // 应用会**空着启动**，而用户的数据其实还躺在上面那两个目录的备份文件里。
+  // 这一对通道让界面能把这些文件找出来并读回来。
+  //
+  // 「能扫哪些目录」由这里定死（默认备份目录 + 用户亲手选过的那个），
+  // 渲染层既传不进目录、也传不进路径 —— 只有一个主进程发出去的 token。
+  // 详见 recoverScan.js 的文件头（包含"为什么不是自动导入"）。
+  registerRecoverIpc({
+    ipcMain,
+    assertTrusted,
+    userDataDir,
+    dirs: () => recoverDirs(userDataDir()),
+    readFile: readBackupFile
+  })
+}
+
+/**
+ * 旧数据检测要看的目录，**只有两个，且都是本应用自己算出来的**：
+ *
+ *   ① `userData/backups` —— 自动备份与更新前备份的默认落点；
+ *   ② `backup-dir.json` 里记着的那个 —— 用户在设置页**亲手选过**的目录
+ *      （可以是 D 盘、U 盘），自动备份会写在那里。
+ *
+ * 刻意不接受渲染层传来的任何目录：那等于把"读任意路径"的能力交出去，
+ * 而这条通道读到的内容会被解析、会被展示成"可以从这里恢复"。
+ * 用户手动导出的文件仍在「导入数据」里选 —— 那条路有系统文件对话框，
+ * 是用户本人点的，与这里的自动扫描不是一回事。
+ */
+function recoverDirs(userDataDir) {
+  const dirs = [preUpdateDir(userDataDir)]
+  const trusted = readTrustedDir(userDataDir)
+  if (trusted && !samePath(trusted, dirs[0])) dirs.push(trusted)
+  return dirs
 }
 
 module.exports = {
@@ -284,6 +349,9 @@ module.exports = {
   readTrustedDir,
   writeTrustedDir,
   hasOurBackups,
+  readBackupFile,
+  recoverDirs,
+  scanRecoverable,
   BACKUP_PREFIX,
   LATEST_BACKUP_NAME,
   MAX_IMPORT_BYTES,

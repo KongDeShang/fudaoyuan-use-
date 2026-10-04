@@ -9,13 +9,14 @@
 
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import {
-  buildBackupPayload, applyBackup, analyzeBackup, labelOf,
-  withBackupFailure, withoutBackupFailure
+  buildBackupPayload, applyBackup, analyzeBackup, labelOf, hasAnyRows,
+  withBackupFailure, withoutBackupFailure, BACKUP_VERSION
 } from './backup'
 import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
 import { isElectron, exportBackupNative, importBackupNative, autoExportBackupNative } from './ebridge'
 import { toDateStr } from './dates'
 import { readableIpcError } from './ipcError'
+import { migrationBackupPayload, readMigrationBackup } from './migrationBackup'
 
 /** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
 const CANCELED = Symbol('canceled')
@@ -186,6 +187,56 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
 }
 
 /**
+ * 导出「迁移前留底」（批次六 · 8c）。
+ *
+ * 走的是与 `exportBackupFlow` **同一条**落盘链路（原生保存对话框，失败退浏览器下载），
+ * 只是内容换成了留底 —— 不另写一套，也就不会出现"导出全部数据能落盘、导出留底不能"。
+ *
+ * **不加加密选项**：留底本来就是"出问题时取证用的那一份"，再加一道口令，
+ * 用户在最慌的时候多一个可能忘掉的东西。要不要加密备份由「导出全部数据」那边负责。
+ *
+ * @returns {Promise<{ok:boolean, canceled?:boolean, error?:string}>}
+ */
+export async function exportMigrationBackupFlow() {
+  const b = readMigrationBackup()
+  if (!b.ok) {
+    // 三种"没有"分开说：坏的那份和不存在的那份，用户该做的事完全不同
+    if (b.reason === 'corrupt') {
+      ElMessage.error(`迁移前的留底读不出来（${b.error}），本机没有别的一份可导出`)
+    } else if (b.reason === 'unavailable') {
+      ElMessage.error(`读不到本机的留底：${b.error}`)
+    } else {
+      ElMessage.warning('这台机器上没有迁移前的留底')
+    }
+    return { ok: false, error: b.error || b.reason }
+  }
+
+  const payload = migrationBackupPayload(b, BACKUP_VERSION)
+  const filename = `教育工作台-迁移前留底-${toDateStr()}.json`
+
+  let ipcError = ''
+  if (isElectron()) {
+    try {
+      const result = await exportBackupNative(payload, { filename })
+      if (result?.canceled) return { ok: false, canceled: true }
+      if (result?.ok) {
+        ElMessage.success(`留底已保存到：${result.path}`)
+        return { ok: true, path: result.path }
+      }
+    } catch (e) {
+      ipcError = readableIpcError(e)
+    }
+  }
+
+  download(filename, JSON.stringify(payload, null, 2))
+  ElMessage.success(
+    '留底已导出' +
+    (ipcError ? `（原生保存对话框不可用：${ipcError}，已改为浏览器下载）` : '')
+  )
+  return { ok: true }
+}
+
+/**
  * 拼导入前的报告。
  *
  * 这一屏是 D9（整体替换 + 导入前明确报告）的落点：备份里**没有**的集合，
@@ -196,8 +247,12 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
  * 返回 HTML 字符串，配合 dangerouslyUseHTMLString 使用。
  * 内容全部由本模块拼出（中文栏目名 + 数组长度），不含任何来自文件的文本，
  * 因此没有注入面。
+ *
+ * `action` 只改**动作名**（"导入" / "回滚"）。表格里的栏目、计数、缺失判断
+ * 一个字都不变 —— 批次六的回滚也用这一份，正是为了不让"这份备份里有什么"
+ * 出现第二种算法。
  */
-function buildImportReport(store, data) {
+export function buildImportReport(store, data, { action = '导入' } = {}) {
   const info = analyzeBackup(data)
   const rows = Object.entries(info.stats)
     .filter(([, n]) => n > 0)
@@ -212,7 +267,7 @@ function buildImportReport(store, data) {
   if (missing.length) {
     parts.push(
       `<p class="import-report-warn">以下栏目在这份备份里<b>不存在</b>，` +
-      `导入后会被清空（当前数据不再保留）：</p>`
+      `${action}后会被清空（当前数据不再保留）：</p>`
     )
     parts.push(`<ul class="import-report-list import-report-warn">${
       missing.map(k => `<li>${labelOf(k)}</li>`).join('')
@@ -320,6 +375,19 @@ export async function importBackupFlow(store) {
  */
 export async function autoBackupFlow(store) {
   const payload = buildBackupPayload(store)
+
+  // 空库**不备份**（批次六 · 8b）。
+  //
+  // 自动备份的意义是"留一份能恢复的数据"。库是空的时候写出去的那一份什么也恢复不了，
+  // 却会**覆盖掉「最新备份.json」里唯一的一份真数据** —— 而这恰恰是三种真实情况下
+  // 会发生的事：首次启动、userData 被清理、IndexedDB 损坏读不出来。
+  // 后两种正是「旧数据检测」（8b）要去救人的场景，那个文件是它唯一能救的东西。
+  // 也就是说：不设这道守卫，"自动备份"会在用户最需要备份的那一刻亲手毁掉备份。
+  //
+  // 只挡**自动**这一条路。手动「立即备份一次」走的是 exportBackupFlow：
+  // 那是用户自己点的，他要一个空的文件就给他一个空的文件。
+  if (!hasAnyRows(payload)) return { ok: false, skipped: true, reason: 'empty' }
+
   const dir = store.settings?.backupDir || ''
   if (isElectron()) {
     let result

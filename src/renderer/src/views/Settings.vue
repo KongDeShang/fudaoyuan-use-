@@ -281,6 +281,68 @@
             </el-alert>
           </div>
 
+          <!-- 更新前备份与回滚（批次六 · 8a）：安装更新之前应用会自动留一份，
+               新版本有问题时可以一键回到更新之前。 -->
+          <div class="backup-block">
+            <div class="backup-block__head">
+              <span class="backup-block__title">更新前备份</span>
+              <div class="backup-block__actions">
+                <el-button size="small" :disabled="!isElectronMode || preUpdateBusy" @click="loadPreUpdateBackups">
+                  {{ preUpdateBusy ? '读取中…' : '刷新' }}
+                </el-button>
+              </div>
+            </div>
+
+            <div v-if="!isElectronMode" class="form-tip">
+              浏览器模式下没有这条通道 —— 自动更新和更新前备份都只在桌面端存在。
+            </div>
+            <div v-else-if="preUpdateError" class="storage-error">{{ preUpdateError }}</div>
+            <template v-else>
+              <!-- 三个分支都按"手上到底有什么"来判，而不是按"缺什么"：
+                   列表只在**真有这份数据**时渲染（写成 `v-else` 的否定式，空/null
+                   就会掉进渲染列表那一支，抛 reading 'items' of null）；
+                   "还没有"只在**查完了**（不是读取中）才敢说 —— 读取中显示它，
+                   等于替一个还没查过的结果下结论，刷新时会闪一下，像备份丢了。 -->
+              <div v-if="preUpdate && preUpdate.items.length" class="pre-update-list">
+                <div v-for="it in preUpdate.items" :key="it.name" class="backup-row">
+                  <span class="backup-row__label backup-row__label--stamp">{{ preUpdateDateText(it.date) }}</span>
+                  <span class="backup-row__value" :title="it.name">
+                    {{ preUpdateVersionText(it.version) }} · {{ formatBytes(it.bytes) }}
+                  </span>
+                  <el-button
+                    size="small"
+                    type="warning"
+                    plain
+                    :loading="rollingBack === it.name"
+                    :disabled="!!rollingBack"
+                    @click="rollbackTo(it)"
+                  >回滚到这份</el-button>
+                </div>
+              </div>
+              <div v-else-if="!preUpdateBusy" class="form-tip">
+                还没有更新前备份。每次在弹窗里点「重启安装」之前，应用会先把当前数据
+                存一份到这里；更新之后觉得哪里不对，可以在这里回到更新之前。
+              </div>
+
+              <!-- 位置那一行同样要有守卫：首次渲染时 preUpdate 还是 null
+                   （少了它，设置页一打开就抛 reading 'dir' of null）。 -->
+              <div v-if="preUpdate" class="backup-row">
+                <span class="backup-row__label">位置</span>
+                <span class="backup-row__value" :title="preUpdate.dir">{{ preUpdate.dir }}</span>
+              </div>
+              <div v-if="preUpdate && preUpdate.items.length" class="form-tip">
+                点「回滚到这份」会先列出这一份里各个栏目有多少条记录，确认后才替换当前数据；
+                回滚之前还会自动把<b>当前</b>数据另存一份，那一步没成功会再问你一次。
+              </div>
+              <div v-if="preUpdate" class="form-tip">
+                只保留最近 <b>{{ preUpdate.keepMax }}</b> 份；已经换过版本、且超过
+                {{ preUpdate.pruneAfterDays }} 天的会自动清理。
+                这个目录固定在应用数据目录下（<b>不受</b>上面「备份目录」设置的影响）——
+                更新前的那一份必须写在本机数据旁边，才谈得上"一定有"。
+              </div>
+            </template>
+          </div>
+
           <div class="data-stats">
             <div class="data-stat-item" v-for="(count, key) in dataStats" :key="key">
               <span class="data-stat-item__label">{{ key }}</span>
@@ -354,6 +416,101 @@
             不在安装目录内。卸载、重装、换新版本安装包都不会动它。
             真要清空数据，请用上面的「恢复出厂」（有二次确认）；清空前建议先「导出全部数据」留一份。
           </el-alert>
+        </el-card>
+
+        <!-- 数据迁移（批次六 · 8c）：7c 起每次启动都会检查数据结构版本，
+             但结论当时只留在内存里的一句错误字符串上 —— 只有"失败"才出声，
+             用户看不到这次启动究竟迁了没迁、现在是什么版本。
+             这一张卡把那句话说全，并且给「迁移前留底」开了一个出口：
+             它一直写在那儿，却谁也够不着。 -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🧬 数据迁移</span>
+              <span v-if="migrationBadge" class="card-badge" :class="migrationBadge.cls">{{ migrationBadge.text }}</span>
+            </div>
+          </template>
+
+          <div class="storage-row">
+            <!-- 标签列是固定的 60px（`.storage-row__label`），超过四个字就会折成两行 ——
+                 截图里"数据结构版本"就是这么被折的。精确的叫法放在下面那句话里说。 -->
+            <span class="storage-row__label">数据版本</span>
+            <span class="storage-row__value">
+              当前程序认到 <b>v{{ SCHEMA_VERSION }}</b>
+              <template v-if="dataVersionText"> · 本机数据 {{ dataVersionText }}</template>
+            </span>
+            <el-button size="small" plain :disabled="migrationChecking" @click="recheckMigration">
+              {{ migrationChecking ? '检查中…' : '重新检查' }}
+            </el-button>
+          </div>
+
+          <p class="form-tip" style="margin-top: 8px">{{ migrationSummary }}</p>
+
+          <!-- 只有"没迁成"才给操作。成了不给按钮 —— 没有可做的事，
+               摆一个「重试」在那里只会让人以为哪里还没弄好。 -->
+          <el-alert
+            v-if="migrationProblem"
+            class="storage-keep-tip"
+            type="warning"
+            :closable="false"
+            show-icon
+          >
+            <template #title>数据结构升级没完成：{{ migrationProblem }}</template>
+            您的数据没有被改动，仍按原来的结构在使用，可以正常查看和导出。
+            先点「导出全部数据」留一份，再点「重试迁移」；重试之前应用会先把内存里的
+            改动写盘，不会丢东西。
+            <div style="margin-top: 8px">
+              <el-button size="small" plain @click="exportData">导出全部数据</el-button>
+              <el-button size="small" :loading="migrationChecking" @click="recheckMigration">重试迁移</el-button>
+            </div>
+          </el-alert>
+
+          <div class="backup-block">
+            <div class="backup-block__head">
+              <span class="backup-block__title">迁移前留底</span>
+              <div class="backup-block__actions">
+                <el-button
+                  size="small"
+                  :disabled="!migrationBackup?.ok || backupExporting"
+                  @click="exportMigrationBackup"
+                >{{ backupExporting ? '导出中…' : '导出留底' }}</el-button>
+                <el-button
+                  size="small"
+                  plain
+                  :disabled="!migrationBackup?.ok"
+                  @click="clearMigrationBackupAsk"
+                >清除</el-button>
+              </div>
+            </div>
+
+            <!-- 三种"没有"必须分开说：坏掉的那一份和压根不存在的那一份，
+                 用户该做的事完全不同（一个是要去别处找原件，一个是本来就没有）。 -->
+            <template v-if="migrationBackup?.ok">
+              <div class="backup-row">
+                <span class="backup-row__label">留下时间</span>
+                <span class="backup-row__value">
+                  {{ relativeTime(migrationBackup.at) }} · {{ formatBytes(migrationBackup.bytes) }}
+                  · 共 {{ migrationBackup.rows }} 条记录
+                </span>
+              </div>
+              <div class="form-tip">
+                这是 v{{ migrationBackup.from }} → v{{ migrationBackup.to }} 那次升级之前，
+                应用原样存下来的一份旧数据。导出后可以直接用「导入数据」吃回去 ——
+                文件里标的就是它当时的旧版本号，导入时会照常走一遍升级。
+              </div>
+            </template>
+            <div v-else-if="migrationBackup?.reason === 'corrupt'" class="storage-error">
+              留底的内容读不出来（{{ migrationBackup.error }}）。磁盘上确实有这一份，
+              但它已经损坏 —— 本机没有别的一份可导出，请去别处找当时的导出文件。
+            </div>
+            <div v-else-if="migrationBackup?.reason === 'unavailable'" class="storage-error">
+              读不到本机存储：{{ migrationBackup.error }}
+            </div>
+            <div v-else class="form-tip">
+              这台机器上还没有迁移前的留底。只有真的需要升级数据结构时（装了新版本、
+              而本机数据还是旧结构）应用才会留一份，留的是升级<b>之前</b>的原样数据。
+            </div>
+          </div>
         </el-card>
 
         <!-- 帮助与反馈（批次四 · 4B / 4C） -->
@@ -585,8 +742,11 @@ import { useRoute } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
 import { GRADES } from '../utils/constants/dict'
 import { generateTemplate } from '../utils/importer'
-import { exportBackupFlow, importBackupFlow, autoBackupFlow } from '../utils/backupFlow'
-import { backupStateOf } from '../utils/backup'
+import { exportBackupFlow, importBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
+import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
+import { backupStateOf, SCHEMA_VERSION } from '../utils/backup'
+import { migrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
+import { readableIpcError } from '../utils/ipcError'
 import { relativeTime, TERM_OPTIONS } from '../utils/dates'
 import { APP_VERSION } from '../utils/version'
 import { DEFAULT_RULES, scanAlerts } from '../utils/alertRules'
@@ -871,6 +1031,11 @@ onMounted(async () => {
   // 比取一个字符串慢得多，不该拖住上面那行"路径已经显示出来"这件事。
   userDataPath.value = base || ''
   loadStorageInfo()
+  // 更新前备份列表（批次六 · 8a）。同样只在桌面端有这条通道，浏览器模式下函数自己会返回。
+  loadPreUpdateBackups()
+  // 迁移前留底（批次六 · 8c）。读的是 localStorage，没有 IPC，同步就有结果，
+  // 所以不 await、也不 busy —— 它不可能慢到需要转圈。
+  loadMigrationBackup()
 })
 
 function saveSettings() {
@@ -1053,6 +1218,180 @@ async function runBackupNow() {
     ElMessage.error(`备份失败：${e?.message || e}`)
   } finally {
     backupBusy.value = false
+  }
+}
+
+// ===== 数据迁移（批次六 · 8c）=====
+//
+// 7c 每次启动都会检查数据结构版本，但结论只以一句错误字符串的形式留在 store 里：
+// 成没成之外的东西全丢了，而"没出错"其实混着三种完全不同的事（压根不用迁 /
+// 补了个版本号 / 真搬过字段）。这里把 migrationResult 的 kind 原样翻成人话。
+//
+// 「迁移前留底」那一块是 7c 的另一半：写进 localStorage 之后就没有任何出口，
+// 用户既看不见也拿不走。现在能给出去。
+const migrationChecking = ref(false)
+const backupExporting = ref(false)
+const migrationBackup = ref(null)   // null = 还没读；其余见 migrationBackupInfo 的三种失败
+
+/** 本机数据的版本号，能说出来才说 —— 说不出来时宁可不显示，也不显示个猜的。
+ *  `from` 为 0 是"连版本都读不出来"（`unreadable` 那一支），不叫 v0。 */
+const dataVersionText = computed(() => {
+  const r = store.migrationResult
+  if (!r || !r.from) return ''
+  return `v${r.from}`
+})
+
+/**
+ * 迁移结论 → 一句话。
+ *
+ * `migrationResult` 为 null 有两种可能：全新安装（没有数据，压根没跑），
+ * 或者这个页面比 store 先渲染出来。两者都**不能**说成"已是最新版本" ——
+ * 那是替一个还没跑过的检查下结论。
+ */
+const migrationSummary = computed(() => {
+  const r = store.migrationResult
+  if (!r) {
+    // 数据库还没装载完就说"没有数据"是替一个没跑过的检查下结论 ——
+    // 深链接直接进设置页时就会这样（App.vue 的 initStore 还在途）。
+    if (!store.dbReady) return '正在检查数据结构版本…'
+    return '这台机器上还没有数据，启动时不需要检查数据结构版本。录入第一条数据后，这里会记录每次启动的检查结果。'
+  }
+  const at = relativeTime(r.at)
+  // 说「最近一次检查」而不是「上次启动」：这张卡上有一颗「重新检查」，
+  // 点过之后结论就不是"启动时那次"了 —— 一个会当场被自己拆穿的措辞。
+  if (r.kind === 'none') return `最近一次检查（${at}）：数据结构已经是 v${r.to}，不需要升级。`
+  if (r.kind === 'stamped') return `最近一次检查（${at}）给本机数据补上了版本号（v${r.to}）—— 这只是补个标记，数据本身一条都没动。`
+  if (r.kind === 'migrated') {
+    const steps = (r.steps || []).join('、')
+    return `最近一次检查（${at}）把数据从 v${r.from} 升级到了 v${r.to}${steps ? `（${steps}）` : ''}。`
+  }
+  if (r.kind === 'ahead') return `最近一次检查（${at}）发现本机数据是更新版本的程序写入的 —— 数据没有被改动。`
+  return `最近一次检查（${at}）的升级没有完成 —— 数据没有被改动。`
+})
+
+/** 没迁成的原因（空串 = 没出问题）。直接读 store 派生出来的那个，不另判一次。 */
+const migrationProblem = computed(() => store.migrationError || '')
+
+/** 卡片右上角的徽章。四种"没出问题"各有各的话，不合并成一个"正常"。 */
+const migrationBadge = computed(() => {
+  const r = store.migrationResult
+  if (!r) return null
+  if (r.kind === 'migrated') return { text: '已升级', cls: 'card-badge--warn' }
+  if (r.kind === 'stamped') return { text: '已补版本号', cls: 'card-badge--warn' }
+  if (r.kind === 'none') return { text: '不需要升级', cls: '' }
+  return { text: '未完成', cls: 'card-badge--danger' }
+})
+
+function loadMigrationBackup() {
+  migrationBackup.value = migrationBackupInfo()
+}
+
+/**
+ * 「重新检查 / 重试迁移」—— 同一条路：清掉在途 Promise，让 store 从磁盘重读一遍。
+ *
+ * **先把内存里的改动写下去**：这一步会整体覆盖内存里的所有集合，
+ * 没写下去的编辑会当场消失。写不下去就干脆不重来 —— 少一个版本号，
+ * 好过丢掉用户刚录入的东西。
+ */
+async function recheckMigration() {
+  migrationChecking.value = true
+  try {
+    try {
+      await store.flushNow()
+    } catch (e) {
+      ElMessage.error(`没能先保存当前改动（${readableIpcError(e)}），已取消重新检查 —— 现在重来会丢掉这些改动`)
+      return
+    }
+    await store.retryMigration()
+    loadMigrationBackup()
+    if (store.migrationError) ElMessage.error('迁移仍未完成，原因见上方提示')
+    else ElMessage.success('已重新检查，数据结构版本是最新的')
+  } finally {
+    migrationChecking.value = false
+  }
+}
+
+async function exportMigrationBackup() {
+  backupExporting.value = true
+  try {
+    await exportMigrationBackupFlow()
+  } finally {
+    backupExporting.value = false
+  }
+}
+
+/** 清除留底。不可撤销，所以要问一次，并且说清"清了就没了"。 */
+async function clearMigrationBackupAsk() {
+  try {
+    await ElMessageBox.confirm(
+      '清掉之后，这次升级之前的原样数据在本机就再也找不到了。'
+      + '如果只是想省点空间，建议先「导出留底」存成文件再清。确定清除吗？',
+      '清除迁移前留底',
+      { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
+  if (clearMigrationBackup()) {
+    loadMigrationBackup()
+    ElMessage.success('已清除迁移前的留底')
+  } else {
+    // 清不掉也要如实说 —— 否则用户以为清了，下次打开设置页它又在那儿
+    ElMessage.error('清除失败：本机存储用不了（可能是隐私模式或磁盘只读）')
+  }
+}
+
+// ===== 更新前备份与回滚（批次六 · 8a）=====
+//
+// 「更新前自动留一份 + 出问题能回到更新之前」。列表本身只有文件名、版本、日期、
+// 体积（主进程 stat 就有，不用读文件）；**里面到底有多少学生、多少条记录**
+// 要到点「回滚到这份」时才读出来 —— 那一刻的确认框里会列出全部栏目与条数
+// （复用导入前那份报告），那一屏才是真正让人看清楚"这一份是什么"的地方。
+const preUpdate = ref(null)        // null = 还没问过；{ ok, dir, items, keepMax, ... }
+const preUpdateBusy = ref(false)
+const preUpdateError = ref('')
+const rollingBack = ref('')        // 正在回滚的那一份文件名（按钮转圈用）
+
+async function loadPreUpdateBackups() {
+  if (!isElectronMode) return
+  preUpdateBusy.value = true
+  preUpdateError.value = ''
+  try {
+    const r = await listPreUpdateBackups()
+    if (r.ok) {
+      preUpdate.value = r
+    } else {
+      // 失败时清掉旧列表：留着上一轮的几份，用户会以为它们还在、可以回滚
+      preUpdate.value = null
+      preUpdateError.value = r.error || '读取更新前备份失败'
+    }
+  } finally {
+    preUpdateBusy.value = false
+  }
+}
+
+/** 20261005 → 2026-10-05。解不出来就原样显示，不猜一个日期出来。 */
+function preUpdateDateText(date) {
+  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(date || ''))
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : String(date || '')
+}
+
+/** 文件名里那个版本是**被替换掉的那一版**，所以读作"v1.2.0 更新之前" */
+function preUpdateVersionText(version) {
+  const v = String(version || '')
+  return !v || v === 'unknown' ? '版本未知' : `v${v} 更新之前`
+}
+
+async function rollbackTo(item) {
+  rollingBack.value = item.name
+  try {
+    const r = await rollbackFromPreUpdate(store, item.name)
+    // 取消不算失败，不必提示；成功的话回到更新前那份数据了，列表也要刷一次
+    // —— 回滚会整体换掉 settings，而列表里的可见性并不依赖它，真正要刷的是
+    // "回滚之后数据变了"这件事在页面上的其它数字（学生数等由 store 驱动，自动跟）。
+    if (r.ok) loadPreUpdateBackups()
+  } finally {
+    rollingBack.value = ''
   }
 }
 
@@ -1243,6 +1582,10 @@ function downloadTemplate() {
   background: var(--accent-soft, rgba(107,138,255,.1));
   border-radius: 99px; padding: 2px 10px;
 }
+/* 徽章只在"这次启动确实动过数据"或"没迁成"时才变脸。
+   默认那条中性底色就是"检查过、什么也不用做" —— 它不需要再换一种说法。 */
+.card-badge--warn { color: var(--warn-ink); background: var(--warn-soft); }
+.card-badge--danger { color: var(--danger-ink); background: var(--danger-soft); }
 
 /* ===== 身份信息概要条 ===== */
 .profile-brief {
@@ -1351,6 +1694,9 @@ function downloadTemplate() {
 
 .backup-row { display: flex; gap: 10px; align-items: baseline; padding: 5px 2px; font-size: 12.5px; }
 .backup-row__label { color: var(--text-3); flex-shrink: 0; width: 60px; }
+/* 日期那一列：「2026-10-05」比 60px 宽，被折断成"2026-10-"加"05"两行，看着像两个数。
+   日期是定宽的一整段，给它按内容撑开、且永不换行。 */
+.backup-row__label--stamp { width: auto; min-width: 60px; white-space: nowrap; }
 /* 明文提醒：它是"要读"的内容，不是装饰，所以给正常行高与和上面一致的间距 */
 .backup-pii-tip { margin-top: 10px; }
 .backup-pii-tip :deep(.el-alert__title) { font-size: 12.5px; }

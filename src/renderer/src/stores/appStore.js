@@ -3,6 +3,7 @@ import { ref, computed, toRaw } from 'vue'
 import { normalizeStudent } from '../utils/normalize'
 import { pruneLogs } from '../utils/operationLog'
 import { migrateLoadedData } from '../utils/dataMigration'
+import { PRE_MIGRATION_KEY } from '../utils/migrationBackup'
 
 /**
  * 全局应用状态
@@ -132,10 +133,25 @@ export const useAppStore = defineStore('app', () => {
   // 降级副本（localStorage）不可用，但主库（IndexedDB）正常。
   // 不是错误，但用户有权知道"那份备份其实已经停了"。
   const storageDegraded = ref('')
-  // 启动时的数据结构迁移没跑成（批次五 · 7c）。与 dbError 分开：
-  // dbError 是"数据没读出来"，这里是"读出来了、但没敢按新结构动它" ——
-  // 数据仍在、仍可用，只是必须先让用户导出留底或重试，不能假装无事发生。
-  const migrationError = ref('')
+  // 启动时的数据结构迁移**结果**（批次五 · 7c 起，批次六 · 8c 补齐）。
+  //
+  // 7c 只留了一个错误字符串，于是界面只知道"成没成"，不知道**发生了什么**：
+  // 是根本没迁（新版数据）、是补了个版本号、还是真搬过字段 —— 这三种在
+  // "有没有出错"这一个维度上全是"没出错"，但对用户是完全不同的三件事。
+  // 设置页要如实说出来，就得把 kind 一起留下。
+  //
+  // 存的是 `migrateLoadedData` 的返回值**去掉 data**：那里面是一整份库，
+  // 界面一个字段都用不上，留在响应式状态里只是白占内存。
+  const migrationResult = ref(null)
+  // 迁移没跑成时的原因。与 dbError 分开：dbError 是"数据没读出来"，
+  // 这里是"读出来了、但没敢按新结构动它" —— 数据仍在、仍可用，
+  // 只是必须先让用户导出留底或重试，不能假装无事发生。
+  //
+  // 由 migrationResult 派生、不再单独赋值：两处各写一份，迟早会出现
+  // "结果是失败、字符串却是空的"（提示条不弹，用户以为没事）。
+  const migrationError = computed(() =>
+    migrationResult.value && migrationResult.value.ok === false ? migrationResult.value.error || '' : ''
+  )
   const loading = ref(true)
 
   // 写入合并：脏标记集合
@@ -325,15 +341,20 @@ export const useAppStore = defineStore('app', () => {
         // 同时拿得到"磁盘上那份原样数据"和"还没有被界面碰过的 store"的位置。
         // 失败时不抛（抛出去只是没人接的 unhandledrejection），把原因交给界面。
         const r = await migrateLoadedData(data, { backup: snapshotBeforeMigration })
+        // `data` 只对迁移流程本身有用，不进响应式状态（见 migrationResult 的说明）
+        const result = { ...r }
+        delete result.data
+        migrationResult.value = { ...result, at: Date.now() }
         if (r.ok) {
           data = r.data
           migrated = r.changed
-          migrationError.value = ''
-        } else {
-          // r.data 为 null 的含义是"用你手里那份"，不是"数据没了"：
-          // 迁移全程在副本上做，磁盘与内存里的原数据都完好。
-          migrationError.value = r.error
         }
+        // 失败时 r.data 为 null，含义是"用你手里那份"，不是"数据没了"：
+        // 迁移全程在副本上做，磁盘与内存里的原数据都完好 —— 所以 `data` 保持不动。
+      } else {
+        // 全新安装：没有数据就没有"旧结构"可言。清掉上一次的结果，
+        // 免得"还没建库"时设置页显示的是上一次启动的结论。
+        migrationResult.value = null
       }
       if (data) {
         students.value = data.students || []
@@ -612,7 +633,7 @@ export const useAppStore = defineStore('app', () => {
     comp_awards: compAwards,
     comp_works: compWorks,
     // 状态
-    dbReady, dbError, saveError, storageDegraded, migrationError, loading,
+    dbReady, dbError, saveError, storageDegraded, migrationError, migrationResult, loading,
     dataRevision,
     profileRequest,
     profileSection,
@@ -724,14 +745,10 @@ export const useAppStore = defineStore('app', () => {
 // ===== 持久化层（三级降级：IndexedDB → localStorage → 内存） =====
 
 const STORAGE_KEY = 'edu-workbench:data'
-/**
- * 迁移前的原样快照（批次五 · 7c）。
- *
- * 键名带 `:pre-migration` 后缀而不是另起一个前缀：它和主数据是一对
- * （一个是被迁过的、一个是迁移前的），靠名字就能看出关系。
- * 只保留**最近一次**—— 每次真迁移前覆盖，不堆积（历史上迁过几次已由版本号回答）。
- */
-const PRE_MIGRATION_KEY = 'edu-workbench:data:pre-migration'
+// 迁移前的原样快照的键（批次五 · 7c 写，批次六 · 8c 加了读的那一头）。
+// 常量本身搬到了 utils/migrationBackup.js —— 设置页要读同一个键，
+// 两处各写一个字符串的话，改了一处另一处只会静默地变成"本机没有留底"。
+// 只保留**最近一次**：每次真迁移前覆盖，不堆积（历史上迁过几次已由版本号回答）。
 const IDB_NAME = 'edu-workbench-store'
 const IDB_STORE = 'data'
 
