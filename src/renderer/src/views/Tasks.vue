@@ -17,14 +17,10 @@
         </template>
         <template v-else>
           <el-select v-model="filterPriority" placeholder="优先级" aria-label="优先级" clearable size="small" style="width: 100px">
-            <el-option label="紧急" value="P0" />
-            <el-option label="常规" value="P1" />
-            <el-option label="长期" value="P2" />
+            <el-option v-for="p in PRIOS" :key="p.k" :label="p.n" :value="p.k" />
           </el-select>
           <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 100px">
-            <el-option label="待办" value="todo" />
-            <el-option label="进行中" value="doing" />
-            <el-option label="已完成" value="done" />
+            <el-option v-for="(label, value) in STATUS_TXT" :key="value" :label="label" :value="value" />
           </el-select>
           <el-button type="primary" @click="openAdd">
             <el-icon><Plus /></el-icon> 新建备忘录
@@ -247,7 +243,7 @@ import { today, uid } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { isTaskOverdue, taskOverview } from '../utils/taskStats'
 import { normalizeTask } from '../utils/normalize'
-import { PRIO_MAP } from '../utils/constants/status'
+import { PRIO_MAP, PRIOS, PRIO_OPTIONS, SOURCES, STATUS_TXT, TASK_STATUS_OPTIONS } from '../utils/constants/status'
 import { DUTIES } from '../utils/constants/duties'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -470,19 +466,11 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 const formFields = [
   { key: 'title', label: '标题', type: 'input', placeholder: '请输入备忘录标题' },
   { key: 'duty', label: '职责', type: 'select', options: DUTIES.map(d => ({ label: d.s, value: d.k })) },
-  { key: 'source', label: '来源', type: 'select', options: ['学校下发', '学院安排', '自主计划', '学生诉求'] },
+  { key: 'source', label: '来源', type: 'select', options: SOURCES },
   { key: 'classScope', label: '班级', type: 'input', placeholder: '适用班级' },
   { key: 'dueDate', label: '截止日期', type: 'date' },
-  { key: 'priority', label: '优先级', type: 'select', options: [
-    { label: '紧急 (P0)', value: 'P0' },
-    { label: '常规 (P1)', value: 'P1' },
-    { label: '长期 (P2)', value: 'P2' }
-  ]},
-  { key: 'status', label: '状态', type: 'select', options: [
-    { label: '待办', value: 'todo' },
-    { label: '进行中', value: 'doing' },
-    { label: '已完成', value: 'done' }
-  ]},
+  { key: 'priority', label: '优先级', type: 'select', options: PRIO_OPTIONS },
+  { key: 'status', label: '状态', type: 'select', options: TASK_STATUS_OPTIONS },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 

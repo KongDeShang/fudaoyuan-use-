@@ -133,7 +133,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today, TERM_OPTIONS } from '../utils/dates'
-import { WARNHELP_STATUS } from '../utils/constants/status'
+import { WARNHELP_STATUS, WARNHELP_TYPES } from '../utils/constants/status'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -171,7 +171,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit,
   messages: { added: '预警已添加', updated: '预警已更新' },
   confirmText: () => '确定删除此预警记录吗？',
   defaults: () => ({
-    studentName: '', semester: '', failCredits: '', date: today(), reason: '', measures: '', status: '预警中', notes: ''
+    studentName: '', semester: '', failCredits: '', warnType: '', course: '', date: today(), reason: '', measures: '', status: '预警中', notes: ''
   })
 })
 
@@ -195,6 +195,13 @@ const formFields = [
   // 旧记录里的「10学分」不会显示成空白 —— el-input-number 的 verifyValue
   // 内部就走 parseFloat，能读出 10（见 node_modules 里的 input-number 实现）。
   { key: 'failCredits', label: '不及格学分', type: 'number', min: 0, step: 0.5, placeholder: '一学期必修课不及格学分（≥5 黄色、≥10 红色）' },
+  // 预警类型与课程：档案抽屉（recordEditorFields 的 warnhelp.warnType / course）
+  // 和 AI 写入工具都能写，预警面板的文案也正是「学业预警中（成绩预警）」这一句，
+  // 唯独栏目页原先没有这两个输入框 —— 页面上录的预警，类型永远是空的，
+  // 面板上的括号里跟着空着，档案页的"课程"一行也永远是空的。
+  // 选项取 constants/status.js 的 WARNHELP_TYPES，与抽屉同一份。
+  { key: 'warnType', label: '预警类型', type: 'select', options: WARNHELP_TYPES },
+  { key: 'course', label: '课程', type: 'input', placeholder: '触发预警的课程（可留空）' },
   { key: 'date', label: '预警日期', type: 'date' },
   { key: 'reason', label: '预警原因', type: 'textarea', rows: 2 },
   { key: 'measures', label: '帮扶措施', type: 'textarea', rows: 2 },

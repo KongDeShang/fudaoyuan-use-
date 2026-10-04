@@ -14,6 +14,12 @@ import { toDateStr, today, termOfDate, TERM_RULES, TERM_OPTIONS } from './dates'
 import {
   SCHOOL_MAJORS, DEPT_SHORT, ORG_POSITIONS, SCHOLARSHIP_LEVELS, SINGLE_SCHOLARSHIP_TYPES
 } from './constants/school'
+// 演示数据写的每个枚举值，都必须是页面上选得出来的值 —— 否则"演示数据能显示、
+// 打开编辑框选不出当前值"。党团阶段这两份原先在本文件里另抄了一遍。
+import {
+  PARTY_STAGES, LEAGUE_STAGES, SAFETY_TYPES, SAFETY_LEVELS, SAFETY_STATUS, DORM_CHECK_LEVELS,
+  DISCIPLINE_TYPES, DISCIPLINE_STATUS, DISCIPLINE_REFLECTION, WARNHELP_TYPES
+} from './constants/status'
 
 const DEPT_MAJORS = Object.entries(SCHOOL_MAJORS)
 const CLASSES = ['1班', '2班']
@@ -54,8 +60,30 @@ const TALK_TOPICS = [
 
 const STREETS = ['建设路', '人民路', '文化路', '学府路', '朝阳街', '解放路', '中山路', '平安街', '幸福路', '青年路']
 
-function pick(arr) { return arr[Math.floor(Math.random() * arr.length)] }
-function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min }
+// ── 随机源：固定种子，而不是 Math.random ──────────────────────────
+// 演示数据原先有 46 处随机的取值。同一个安装包，每次点「载入示例数据」出来的
+// 东西都不一样，于是三件事都跟着漂：录屏/截图的画面每次不同，回归测试里
+// 「示例数据中应当有一位最近缺勤的学生」这类断言随机落空（tests/demo.test.js
+// 因此被标成"已知会偶发失败"）——偶发失败的测试很快就会被所有人无视。
+//
+// 换成一个固定种子的 PRNG：同一次构建永远生成同一份数据。
+// 想换一套演示数据，显式传 options.seed（或改 DEMO_SEED），不再听天由命。
+const DEMO_SEED = 20240901
+function mulberry32(seed) {
+  let a = seed >>> 0
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+// 每次 generateDemoData 开头重新播种，所以"生成两次"得到的是同一份数据
+let rand = mulberry32(DEMO_SEED)
+
+function pick(arr) { return arr[Math.floor(rand() * arr.length)] }
+function randInt(min, max) { return Math.floor(rand() * (max - min + 1)) + min }
 function randPhone() { return '1' + pick(['3', '5', '7', '8', '9']) + String(randInt(100000000, 999999999)) }
 function randDate(year = new Date().getFullYear()) {
   const m = randInt(1, 12)
@@ -108,7 +136,7 @@ function makeAvatar(name, gender) {
 
 // 政治面貌按真实比例分布
 function randPolitical() {
-  const r = Math.random()
+  const r = rand()
   if (r < 0.55) return '共青团员'
   if (r < 0.85) return '群众'
   if (r < 0.95) return '中共预备党员'
@@ -117,7 +145,7 @@ function randPolitical() {
 
 // 学籍状态：在读为主，少量休学/保留学籍让筛选有意义
 function randStatus() {
-  const r = Math.random()
+  const r = rand()
   if (r < 0.93) return '在读'
   if (r < 0.98) return '休学'
   return '保留学籍'
@@ -145,7 +173,7 @@ const usedNames = new Set()
  * 生成单个学生，所有业务字段全部填充
  */
 function generateStudent(combo) {
-  const gender = Math.random() > 0.5 ? '男' : '女'
+  const gender = rand() > 0.5 ? '男' : '女'
 
   // 名字全局去重：重了换名，最多尝试 60 次后换姓
   let name = ''
@@ -197,8 +225,8 @@ function generateStudent(combo) {
     }
   ]
   // 父母一方去世：该成员改为监护人
-  if (Math.random() < 0.07) {
-    const idx = Math.random() < 0.5 ? 0 : 1
+  if (rand() < 0.07) {
+    const idx = rand() < 0.5 ? 0 : 1
     members[idx] = {
       role: '监护人',
       name: `${pick(SURNAMES)}${pick(PARENT_GIVEN)}`,
@@ -209,7 +237,7 @@ function generateStudent(combo) {
     }
   }
   // 兄弟姐妹 0-2 个（约 65% 概率有）
-  if (Math.random() < 0.65) {
+  if (rand() < 0.65) {
     const roles = ['哥哥', '姐姐', '妹妹', '弟弟']
     const count = randInt(1, 2)
     for (let i = 0; i < count; i++) {
@@ -224,7 +252,7 @@ function generateStudent(combo) {
     }
   }
   // 祖辈 0-2 个（约 40% 概率）
-  if (Math.random() < 0.4) {
+  if (rand() < 0.4) {
     members.push({
       role: '爷爷',
       name: `${surname}${pick(PARENT_GIVEN)}`,
@@ -234,7 +262,7 @@ function generateStudent(combo) {
       note: pick(MEMBER_NOTES)
     })
   }
-  if (Math.random() < 0.3) {
+  if (rand() < 0.3) {
     members.push({
       role: '奶奶',
       name: `${pick(SURNAMES)}${pick(FEMALE_NAMES)}`,
@@ -328,7 +356,7 @@ function generateTalk(students) {
     content,
     assessment: pick(['情况良好，无需特别干预', '需要持续关注', '已基本稳定，继续观察']),
     measures: pick(['定期回访', '联系家长沟通', '转介学院心理老师', '安排学业帮扶', '']),
-    followUp: Math.random() > 0.7,
+    followUp: rand() > 0.7,
     followUpDate: '',
     followUpDone: false
   }
@@ -374,9 +402,11 @@ export const DEMO_COLLECTION_PARTITION = {
  * @param {Object} store - appStore 实例
  * @param {Object} options
  * @param {number} options.studentCount - 学生数量，默认 60
+ * @param {number} options.seed - 随机种子；不传则用 DEMO_SEED（每次都生成同一份数据）
  */
 export function generateDemoData(store, options = {}) {
-  const { studentCount = 240 } = options
+  const { studentCount = 240, seed = DEMO_SEED } = options
+  rand = mulberry32(seed)
   counter = 0
   usedNames.clear()
 
@@ -431,12 +461,13 @@ export function generateDemoData(store, options = {}) {
       // 卫生检查历史：1-3 次，档位 优/良/差，按日期升序
       const cleans = []
       for (let k = 0; k < randInt(1, 3); k++) {
-        cleans.push({ date: relativeDate(-randInt(8, 45)), level: pick(['优', '优', '优', '良', '良', '差']) })
+        // 档位池按 优3 : 良2 : 差1 加权，值取 DORM_CHECK_LEVELS（单字，不是"优秀/良好"）
+        cleans.push({ date: relativeDate(-randInt(8, 45)), level: pick([0, 0, 0, 1, 1, 2].map(i => DORM_CHECK_LEVELS[i])) })
       }
       cleans.sort((a, b) => String(a.date).localeCompare(String(b.date)))
       // 安全记录：违禁电器 / 舍友矛盾（均细化到涉及同学，可填备注）
       const safety = []
-      if (Math.random() < 0.3) {
+      if (rand() < 0.3) {
         safety.push({
           type: '违禁电器',
           studentName: pick(mates).name,
@@ -446,7 +477,7 @@ export function generateDemoData(store, options = {}) {
           status: pick(['已整改', '已整改', '处理中'])
         })
       }
-      if (Math.random() < 0.2) {
+      if (rand() < 0.2) {
         safety.push({
           type: '舍友矛盾',
           studentName: pick(mates).name,
@@ -457,7 +488,7 @@ export function generateDemoData(store, options = {}) {
         })
       }
       // 文明宿舍：约 20% 宿舍获得
-      const honor = Math.random() < 0.2
+      const honor = rand() < 0.2
         ? { title: '文明宿舍', date: relativeDate(-randInt(10, 120)) }
         : null
       dormRecords.push({
@@ -495,9 +526,9 @@ export function generateDemoData(store, options = {}) {
 
   // 假期动向：按假期分类，离校（去向/到家情况/交通工具/家庭地址）与留校（理由/时间）
   const holidays = ['国庆假期', '国庆假期', '国庆假期', '寒假', '暑假', '五一假期']
-  store.leave = students.filter(() => Math.random() < 0.45).map(s => {
+  store.leave = students.filter(() => rand() < 0.45).map(s => {
     const holiday = pick(holidays)
-    const stay = Math.random() < 0.2
+    const stay = rand() < 0.2
     if (stay) {
       return {
         id: `leave_${++counter}`,
@@ -514,7 +545,7 @@ export function generateDemoData(store, options = {}) {
         arriveTime: '',
         stayReason: pick(['备考研究生', '参加学科竞赛集训', '勤工俭学', '家远往返不便', '跟导师做项目', '准备补考']),
         stayPeriod: pick(['10.1-10.7', '10.1-10.3', '10.4-10.7', '假期全程']),
-        parentKnown: Math.random() > 0.15,
+        parentKnown: rand() > 0.15,
         notes: ''
       }
     }
@@ -533,13 +564,13 @@ export function generateDemoData(store, options = {}) {
       arriveTime: pick(['当天 18:30', '当天 20:00', '次日 09:00', '当天 14:20']),
       stayReason: '',
       stayPeriod: '',
-      parentKnown: Math.random() > 0.15,
+      parentKnown: rand() > 0.15,
       notes: ''
     }
   })
 
   // 家长联系
-  store.pcontact = students.filter(() => Math.random() < 0.3).map(s => ({
+  store.pcontact = students.filter(() => rand() < 0.3).map(s => ({
     id: `pct_${++counter}`,
     studentId: s.id,
     studentName: s.name,
@@ -562,11 +593,11 @@ export function generateDemoData(store, options = {}) {
     d.setDate(d.getDate() + n)
     return toDateStr(d)
   }
-  students.filter(() => Math.random() < 0.2).forEach(s => {
+  students.filter(() => rand() < 0.2).forEach(s => {
     const segs = randInt(1, 3)
     for (let i = 0; i < segs; i++) {
       const isLast = i === segs - 1
-      const ongoing = isLast && Math.random() < 0.55
+      const ongoing = isLast && rand() < 0.55
       // 段从旧到新：第 i 段外出日距今约 (220 - i*90) 天（越新的段越接近今天）
       const start = relativeDate(-(220 - i * 90) - randInt(0, 60))
       const dur = randInt(30, 90)
@@ -587,11 +618,15 @@ export function generateDemoData(store, options = {}) {
 
   // 记过处分：部分学生 1-2 条记录，含「改过报告」上交情况
   const discReasons = ['考试作弊', '打架斗殴', '旷课累计达 20 学时', '宿舍违规使用电器', '酗酒滋事', '学术不端']
+  // 处分类型的抽样池：下标 0（警告）出现两次 = 加权，其余各一次。
+  // 值一律取 DISCIPLINE_TYPES —— 演示数据里出现一个下拉选不出来的处分等级，
+  // 用户打开这条记录再保存就会被静默改成别的。
+  const DISC_POOL = [0, 0, 1, 2, 3, 4].map(i => DISCIPLINE_TYPES[i])
   store.discipline = []
-  students.filter(() => Math.random() < 0.08).forEach(s => {
+  students.filter(() => rand() < 0.08).forEach(s => {
     const n = randInt(1, 2)
     for (let i = 0; i < n; i++) {
-      const type = pick(['警告', '警告', '严重警告', '记过', '记大过', '留校察看'])
+      const type = pick(DISC_POOL)
       const reason = pick(discReasons)
       store.discipline.push({
         id: `disc_${++counter}`,
@@ -602,8 +637,10 @@ export function generateDemoData(store, options = {}) {
         reason,
         description: `${s.name} ${reason}，依据校规校纪给予${type}处理。`,
         measures: pick(['已谈话教育并责令改正', '通报批评并责令写出检查', '取消本学期评优资格', '通知家长到校沟通']),
-        status: pick(['生效中', '生效中', '已撤销', '已到期']),
-        reportStatus: pick(['不要求', '待上交', '已按时上交', '逾期未交', '已按时上交']),
+        // 两份都从常量里抽（下标重复 = 加权）。处分状态的「已到期」正是
+        // 档案抽屉原先漏掉的那一项：抽屉里选不出来，用户一保存就把它改没了。
+        status: pick([0, 0, 1, 2].map(i => DISCIPLINE_STATUS[i])),
+        reportStatus: pick([0, 1, 2, 3, 2].map(i => DISCIPLINE_REFLECTION[i])),
         notes: ''
       })
     }
@@ -655,7 +692,13 @@ export function generateDemoData(store, options = {}) {
       category,
       level: i < 2 ? 'L1' : pick(['L2', 'L3']),
       reason: reasonMap[category],
-      measure: i < 2 ? '每周谈话一次并记录反馈' : '每月跟进并联系家长',
+      // 键是 `measures`（复数）：栏目页表单、档案抽屉、AI 写的都是它。
+      // 这里原先写 `measure` —— 于是档案抽屉里"措施"一栏对演示数据永远是空的，
+      // 在档案里重新保存一次还会多出一个 measures 键，同一件事留下两个字段。
+      measures: i < 2 ? '每周谈话一次并记录反馈' : '每月跟进并联系家长',
+      // 关注日期：档案抽屉按 date 排序/显示，原先演示数据没有这个字段，
+      // 档案里的关注记录日期永远是空的（栏目页那时也没有这个输入框，两处一起补）
+      date: relativeDate(-randInt(3, 45)),
       tags: [category],
       notes: ''
     }
@@ -670,12 +713,12 @@ export function generateDemoData(store, options = {}) {
     const weekStart = new Date(weekCursor)
     weekStart.setDate(weekCursor.getDate() - 7 * w)
     students.forEach((s) => {
-      const r = Math.random()
+      const r = rand()
       const mood = r < 0.5 ? '晴' : (r < 0.75 ? '多云' : (r < 0.92 ? '阴' : '雨'))
       let riskLevel = '正常'
-      if (mood === '雨') riskLevel = Math.random() < 0.3 ? '高危' : '中危'
-      else if (mood === '阴') riskLevel = Math.random() < 0.3 ? '中危' : '低危'
-      else if (mood === '多云') riskLevel = Math.random() < 0.2 ? '低危' : '正常'
+      if (mood === '雨') riskLevel = rand() < 0.3 ? '高危' : '中危'
+      else if (mood === '阴') riskLevel = rand() < 0.3 ? '中危' : '低危'
+      else if (mood === '多云') riskLevel = rand() < 0.2 ? '低危' : '正常'
       const dayOffset = randInt(0, 6)
       const date = toDateStr(new Date(weekStart.getTime() + dayOffset * 86400000))
       store.psych.push({
@@ -709,7 +752,7 @@ export function generateDemoData(store, options = {}) {
   students.slice(5, 5 + warnCount).forEach((s, i) => {
     const n = randInt(1, 2)
     for (let j = 0; j < n; j++) {
-      const failCredits = Math.random() < 0.45 ? randInt(5, 9) : randInt(10, 16)
+      const failCredits = rand() < 0.45 ? randInt(5, 9) : randInt(10, 16)
       store.warnhelp.push({
         id: `warn_${++counter}`,
         studentId: s.id, studentName: s.name,
@@ -718,6 +761,10 @@ export function generateDemoData(store, options = {}) {
         failCredits,
         date: relativeDate(-randInt(5, 30) - j * 120),
         reason: `一学期必修课不及格 ${failCredits} 学分`,
+        // 预警类型：预警面板的文案是「XX 学业预警中（成绩预警）」这种，家长联系/档案
+        // 也按它分类。原先演示数据不填，于是面板上出现的是「学业预警中（）」——
+        // 括号里空着。它的可选项在 constants/status.js 的 WARNHELP_TYPES。
+        warnType: pick(WARNHELP_TYPES),
         measures: pick(['安排补考辅导', '约谈并制定学习计划', '联系家长共同督促', '安排学习帮扶小组']),
         status: i % 3 === 0 ? '预警中' : pick(['已帮扶', '已解除']),
         notes: ''
@@ -771,7 +818,7 @@ export function generateDemoData(store, options = {}) {
     for (const sem of SCORE_SEMS) {
       const d = SCORE_SEM_DATES[sem]
       for (const sub of SEM_COURSES[sem]) {
-        const firstScore = Math.random() > 0.08 ? randInt(60, 98) : randInt(40, 58)
+        const firstScore = rand() > 0.08 ? randInt(60, 98) : randInt(40, 58)
         const recs = [{
           id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
           type: sub.type, credit: sub.credit,
@@ -782,7 +829,7 @@ export function generateDemoData(store, options = {}) {
           const canMakeup = (sub.type === '必修' && firstScore >= 30) || sub.type === '限选'
           let cur = firstScore
           if (canMakeup) {
-            cur = Math.random() < 0.85 ? randInt(60, 92) : randInt(45, 58)
+            cur = rand() < 0.85 ? randInt(60, 92) : randInt(45, 58)
             recs.push({
               id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
               type: sub.type, credit: sub.credit,
@@ -793,7 +840,7 @@ export function generateDemoData(store, options = {}) {
           if (cur < 60) {
             // 仅一次重修机会：通过则记录成绩；仍未通过则直接标记「重修中」
             // （下轮学期继续，时间线保持 首考→补考→重修 三轮，避免同一门课记录堆积）
-            const pass = Math.random() < 0.8
+            const pass = rand() < 0.8
             cur = pass ? randInt(60, 92) : randInt(45, 58)
             recs.push({
               id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
@@ -803,7 +850,7 @@ export function generateDemoData(store, options = {}) {
               status: pass ? '已通过' : '重修中', date: d.retake
             })
           }
-        } else if (Math.random() < 0.02) {
+        } else if (rand() < 0.02) {
           // 已及格但对成绩不满意 → 刷分重修（极少数）
           const rs = randInt(85, 98)
           recs.push({
@@ -822,7 +869,7 @@ export function generateDemoData(store, options = {}) {
   const TERMS = TERM_OPTIONS.slice(0, 4)
   store.zongce = []
   for (const s of students) {
-    const termCount = Math.random() > 0.25 ? 3 : Math.random() > 0.5 ? 2 : 1
+    const termCount = rand() > 0.25 ? 3 : rand() > 0.5 ? 2 : 1
     for (let i = 0; i < termCount; i++) {
       const moral = randInt(13, 19)     // 思想品德 max 20
       const academic = randInt(24, 34)  // 学业水平 max 35
@@ -882,13 +929,13 @@ export function generateDemoData(store, options = {}) {
     迟到: ['路上堵车迟到', '睡过头迟到', '校外兼职回来晚了']
   }
   // 约 12% 学生有异常记录，每人 1-3 条，均关联本班真实课表课程
-  students.filter(() => Math.random() < 0.12).forEach((s) => {
+  students.filter(() => rand() < 0.12).forEach((s) => {
     const clsLessons = store.timetable.filter(t => t.className === s.class)
     if (!clsLessons.length) return
     const n = randInt(1, 3)
     for (let i = 0; i < n; i++) {
       const lesson = pick(clsLessons)
-      const type = Math.random() < 0.65 ? '请假' : (Math.random() < 0.5 ? '缺勤' : '迟到')
+      const type = rand() < 0.65 ? '请假' : (rand() < 0.5 ? '缺勤' : '迟到')
       const d = relativeDate(-randInt(2, 20))
       attendance.push({
         id: `att_${++counter}`,
@@ -942,7 +989,7 @@ export function generateDemoData(store, options = {}) {
       for (let i = 0; i < n; i++) {
         const s = pick(clsStudents)
         const lesson = pick(clsLessons)
-        const type = Math.random() < 0.7 ? '请假' : (Math.random() < 0.5 ? '缺勤' : '迟到')
+        const type = rand() < 0.7 ? '请假' : (rand() < 0.5 ? '缺勤' : '迟到')
         const date = WK[lesson.dayOfWeek - 1]
         attendance.push({
           id: `att_${++counter}`,
@@ -961,7 +1008,7 @@ export function generateDemoData(store, options = {}) {
       const lesson = pick(clsLessons)
       const date = WK[lesson.dayOfWeek - 1]
       const m = randInt(2, 3)
-      const pool = [...clsStudents].sort(() => Math.random() - 0.5).slice(0, m)
+      const pool = [...clsStudents].sort(() => rand() - 0.5).slice(0, m)
       pool.forEach((s) => {
         attendance.push({
           id: `att_${++counter}`,
@@ -982,8 +1029,6 @@ export function generateDemoData(store, options = {}) {
 
   // ===== 党团发展：党员发展 + 团员发展（每人一条完整阶段链，日期递进） =====
   store.party = []
-  const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
-  const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
   const cnt = { n: counter }
   // 发展链：从最早的阶段往今天推进，**最后一步仍留在过去**。
   //
@@ -1017,10 +1062,10 @@ export function generateDemoData(store, options = {}) {
     }
     return out
   }
-  students.filter(() => Math.random() < 0.12).forEach((s) => {
+  students.filter(() => rand() < 0.12).forEach((s) => {
     genPartyChain(s, '党员发展', PARTY_STAGES, [30, 400]).forEach(r => store.party.push(r))
   })
-  students.filter(() => Math.random() < 0.35).forEach((s) => {
+  students.filter(() => rand() < 0.35).forEach((s) => {
     genPartyChain(s, '团员发展', LEAGUE_STAGES, [30, 200]).forEach(r => store.party.push(r))
   })
   counter = cnt.n
@@ -1032,7 +1077,7 @@ export function generateDemoData(store, options = {}) {
     if (!members.length) return
     // 9 个职位挑 9 个不同的人，避免同人兼任冲突职位
     const picked = new Set()
-    const shuffled = [...members].sort(() => Math.random() - 0.5)
+    const shuffled = [...members].sort(() => rand() - 0.5)
     ORG_POSITIONS.forEach((pos) => {
       let s = null
       for (const m of shuffled) {
@@ -1094,7 +1139,7 @@ export function generateDemoData(store, options = {}) {
   const meetingCount = Math.max(40, Math.round(students.length * 0.6))
   for (let i = 0; i < meetingCount; i++) {
     const cls = pick(classNames)
-    const type = Math.random() < 0.55 ? '辅导员主题班会' : '团日活动'
+    const type = rand() < 0.55 ? '辅导员主题班会' : '团日活动'
     const title = pick(MEET_TITLES[type])
     store.meeting.push({
       id: `meet_${++counter}`,
@@ -1115,10 +1160,10 @@ export function generateDemoData(store, options = {}) {
   for (let i = 0; i < honorCount; i++) {
     const s = pick(students)
     // 国家奖学金稀有，一二等奖学金与单项奖学金较少，其余为常规荣誉
-    const r = Math.random()
+    const r = rand()
     const type = r < 0.04 ? '国家奖学金' : (r < 0.14 ? pick(['一等奖学金', '二等奖学金']) : (r < 0.24 ? '单项奖学金' : pick(['优秀团员', '优秀班干部', '三好学生', '最美大学生'])))
     const subtype = type === '单项奖学金' ? pick(SINGLE_SCHOLARSHIP_TYPES) : ''
-    const level = type === '国家奖学金' ? '国家级' : (type === '单项奖学金' ? '校级' : (type === '一等奖学金' || type === '二等奖学金') ? '校级' : (Math.random() < 0.45 ? '校级' : '院级'))
+    const level = type === '国家奖学金' ? '国家级' : (type === '单项奖学金' ? '校级' : (type === '一等奖学金' || type === '二等奖学金') ? '校级' : (rand() < 0.45 ? '校级' : '院级'))
     store.honor.push({
       id: `honor_${++counter}`,
       studentId: s.id,
@@ -1141,10 +1186,10 @@ export function generateDemoData(store, options = {}) {
   // 评议认定（其他致困情形，由班级评议小组评定等级）
   const REVIEW_BASIS = ['低收入家庭', '非贫困低收入户', '非持续稳定脱贫户', '突发变故致困']
   const povCount = Math.round(students.length * 0.25)
-  const povPool = [...students].sort(() => Math.random() - 0.5).slice(0, povCount)
+  const povPool = [...students].sort(() => rand() - 0.5).slice(0, povCount)
   povPool.forEach((s) => {
     // 约 30% 为特殊群体直接认定（A等），其余评议认定（B/C 等为主）
-    const direct = Math.random() < 0.3
+    const direct = rand() < 0.3
     const basis = direct ? pick(DIRECT_BASIS) : pick(REVIEW_BASIS)
     const level = direct ? 'A等' : pick(['C等', 'B等', 'C等', 'B等', 'A等'])
     store.finance.push({
@@ -1160,7 +1205,7 @@ export function generateDemoData(store, options = {}) {
       status: '已认定',
       notes: ''
     })
-    if (Math.random() < 0.75) {
+    if (rand() < 0.75) {
       const sch = pick(SCHOLARSHIP_LEVELS)
       store.finance.push({
         id: `fin_${++counter}`,
@@ -1225,7 +1270,7 @@ export function generateDemoData(store, options = {}) {
     const s = pick(students)
     const comp = pick(COMP_LIST)
     // 国家级奖项稀有，校级较多
-    const r = Math.random()
+    const r = rand()
     const awardLevel = r < 0.18 ? '国家级' : (r < 0.5 ? '省级' : '校级')
     const awardGrade = pick(['一等奖', '二等奖', '三等奖'])
     store.comp_awards.push({
@@ -1272,29 +1317,44 @@ export function generateDemoData(store, options = {}) {
   }
 
   // 安全事件：2 条，字段齐全
+  //
+  // 这两条原先把具体事件写进了 `type`（'宿舍矛盾' / '电信诈骗'），而页面上的
+  // `type` 是**类别**（人身安全/财产安全/…），`title` 才是事件名称。结果是：
+  // 列表标题栏（读 title）空着、类别栏显示成一个下拉里选不出来的值，
+  // 编辑一次就把它改掉。归位：title 放事件名，type 取类别里的一个。
+  // `handler`（处理人）也不是页面字段，页面用的是 `handling`（处理措施）。
+  //
+  // 挑人用 saStudent(i) 而不是 students[10]：studentCount 是公开选项，
+  // 写死下标的话 studentCount < 15 就会以一个"读不到 id"的 TypeError 崩掉
+  // （报错信息里看不出是数量太小）。
+  const saStudent = (i) => students[i % students.length] || {}
   store.safety = [
     {
       id: `safety_${++counter}`,
-      type: '宿舍矛盾',
-      level: '一般',
+      title: '宿舍作息差异引发口角',
+      type: SAFETY_TYPES[0],     // 人身安全
+      level: SAFETY_LEVELS[2],   // 一般
       date: relativeDate(-15),
-      studentId: students[10].id,
-      studentName: students[10].name,
+      studentId: saStudent(10).id,
+      studentName: saStudent(10).name,
       description: '宿舍同学之间因作息差异发生口角冲突，已调解。',
-      status: '处理中',
-      handler: '辅导员',
+      handling: '现场调解，双方达成一致并约定作息时间',
+      status: SAFETY_STATUS[0],  // 处理中
+      reported: false,
       notes: '一周后回访确认'
     },
     {
       id: `safety_${++counter}`,
-      type: '电信诈骗',
-      level: '一般',
+      title: '冒充客服电信诈骗（未转账）',
+      type: SAFETY_TYPES[1],     // 财产安全
+      level: SAFETY_LEVELS[2],   // 一般
       date: relativeDate(-8),
-      studentId: students[14].id,
-      studentName: students[14].name,
+      studentId: saStudent(14).id,
+      studentName: saStudent(14).name,
       description: '学生接到冒充客服的诈骗电话，未转账，已进行反诈教育。',
-      status: '已处理',
-      handler: '辅导员',
+      handling: '已进行反诈教育，安装国家反诈中心 App',
+      status: SAFETY_STATUS[1],  // 已处理
+      reported: false,
       notes: ''
     }
   ]
@@ -1305,7 +1365,7 @@ export function generateDemoData(store, options = {}) {
   const curTerm = currentTermRule()
   store.settings = {
     ...store.settings,
-    department: students[0].department || '信息科学与技术学院',
+    department: (students[0] || {}).department || '信息科学与技术学院',
     grade: '2024级',
     counselor: '示例老师',
     semesterLabel: curTerm.term,

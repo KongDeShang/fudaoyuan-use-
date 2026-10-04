@@ -221,6 +221,9 @@ import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import {
+  COMP_LEVELS, COMP_GRADES, COMP_CLASSES, COMP_WORK_TYPES, AUTHOR_ORDERS, COMP_STATUS
+} from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -321,11 +324,8 @@ const {
   defaults: { studentName: '', authorOrder: '', compName: '', awardLevel: '校级', awardGrade: '', date: today(), term: '', notes: '' }
 })
 
-const COMP_LEVELS = ['国家级', '省级', '校级']
-const COMP_GRADES = ['一等奖', '二等奖', '三等奖']
-const COMP_CLASSES = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3']
-const AUTHOR_ORDERS = ['第一作者', '第二作者', '第三作者', '第四作者', '第五作者', '其他']
-const WORK_TYPES = ['论文', '发明专利', '实用新型专利', '软著']
+// 科创的四组枚举原先就写在本地，档案抽屉里又各写了一份 —— 一份在页面、
+// 一份在抽屉，正是"栏目页选得到、档案里选不到"的老毛病。都搬进 constants/status.js。
 
 const compFormFields = [
   { key: 'name', label: '赛事名称', type: 'input', placeholder: '赛事名称' },
@@ -333,7 +333,7 @@ const compFormFields = [
   { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS },
   { key: 'organizer', label: '主办方', type: 'input', placeholder: '主办单位' },
   { key: 'date', label: '日期', type: 'date' },
-  { key: 'status', label: '状态', type: 'select', options: ['进行中', '已结束', '已取消'] },
+  { key: 'status', label: '状态', type: 'select', options: COMP_STATUS },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
@@ -362,7 +362,7 @@ const {
 
 const workFormFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'type', label: '成果类型', type: 'select', options: WORK_TYPES },
+  { key: 'type', label: '成果类型', type: 'select', options: COMP_WORK_TYPES },
   { key: 'title', label: '成果名称', type: 'input', placeholder: '论文/专利/软著名称' },
   { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS, hidden: (form) => form.type === '论文' },
   { key: 'date', label: '成果日期', type: 'date' },

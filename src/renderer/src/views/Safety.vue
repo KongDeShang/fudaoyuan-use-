@@ -4,9 +4,7 @@
       <h2 class="page-title">安全事件</h2>
       <div class="header-actions">
         <el-select v-model="filterLevel" placeholder="级别" aria-label="级别" clearable size="small" style="width: 120px">
-          <el-option label="重大" value="重大" />
-          <el-option label="较大" value="较大" />
-          <el-option label="一般" value="一般" />
+          <el-option v-for="lv in SAFETY_LEVELS" :key="lv" :label="lv" :value="lv" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增事件
@@ -48,6 +46,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { SAFETY_TYPES, SAFETY_LEVELS, SAFETY_STATUS } from '../utils/constants/status'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -70,12 +69,12 @@ const formFields = [
   // 安全事件原先没有任何学生字段，于是这类记录在结构上就进不了学生档案。
   // 非必填：宿舍消防、网络诈骗这类事件未必指向某一个学生。
   { key: 'studentName', label: '相关学生', type: 'student', idKey: 'studentId' },
-  { key: 'type', label: '事件类型', type: 'select', options: ['人身安全', '财产安全', '消防安全', '网络安全', '心理危机', '自然灾害', '其他'] },
-  { key: 'level', label: '级别', type: 'select', options: ['重大', '较大', '一般'] },
+  { key: 'type', label: '事件类型', type: 'select', options: SAFETY_TYPES },
+  { key: 'level', label: '级别', type: 'select', options: SAFETY_LEVELS },
   { key: 'date', label: '发生日期', type: 'date' },
   { key: 'description', label: '事件描述', type: 'textarea', rows: 3, placeholder: '详细描述' },
   { key: 'handling', label: '处理措施', type: 'textarea', rows: 2 },
-  { key: 'status', label: '状态', type: 'select', options: ['处理中', '已处理', '已上报', '已关闭'] },
+  { key: 'status', label: '状态', type: 'select', options: SAFETY_STATUS },
   { key: 'reported', label: '已上报学校', type: 'switch' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]

@@ -234,10 +234,24 @@ export const FILTER_SPECS = {
   // ── 只报条数的域（口径未登记）。日期字段按各自的真实字段名写 ──
   stay: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'startDate',
-    // 记录没有 status 字段时按 endDate 判当前状态：没截止日 = 正在校外住
+    // 校外住宿是**记录制**：状态由 endDate 推导，不是记录上的一个字段。
+    // 口径与 Stay.vue 的 stayStatusLabel 和 AI 写入工具（「endDate 留空 = 住宿中」）
+    // 完全一致：有返回日期且该日期已到 = 已回校，否则住宿中 —— 页面、AI 写入、
+    // 这里的筛选三处一条口径，谁也不会和谁打架。
+    //
+    // 旧记录里可能存过一个 status 字段（在校住宿/校外住宿/已搬回 —— 那份常量
+    // 已从 constants/status.js 删除），这些值仍然认：只在**没有** endDate 时
+    // 拿它兜底。有日期就以日期为准，否则会出现"页面按日期显示已返回、筛选
+    // 却按旧 status 说住宿中"这种自相矛盾。
     statusMatch: (r, v) => {
-      if (v === '校外住宿中') return r.status === '校外住宿中' || r.endDate === '' || r.endDate === undefined || r.endDate === null
-      if (v === '已回校') return r.status === '已回校' || (r.endDate && r.endDate !== '')
+      if (r.endDate) {
+        const back = String(r.endDate).slice(0, 10) <= toDateStr(new Date())
+        if (v === '已回校') return back
+        if (v === '校外住宿中') return !back
+        return r.status === v
+      }
+      if (v === '校外住宿中') return r.status !== '已搬回' && r.status !== '已回校'
+      if (v === '已回校') return r.status === '已搬回' || r.status === '已回校'
       return r.status === v
     }
   },
@@ -249,12 +263,11 @@ export const FILTER_SPECS = {
   discipline: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
     // '已上交'/'未上交' 走改过报告字段（reportStatus）；其余按处分类型 / 生效状态。
-    // reportStatus 的值历史上分裂成三套词表：
-    //   constants/status.js  DISCIPLINE_REFLECTION = ['已按时上交','未按时上交','未要求']
-    //   Discipline.vue 表单   = ['不要求','待上交','已按时上交','逾期未交']
-    //   这里问法用词        = ['已上交','未上交']
-    // 三套并存是"同一条记录在 A 处算未交、B 处不算"的根因，下面把两边都列全（并集），
-    // 漏掉的那个值（未按时上交）正是用户问"未交的报告"时被静默丢掉的那批。
+    // 改过报告的**可选项**已统一到 constants/status.js 的 DISCIPLINE_REFLECTION
+    // （不要求/待上交/已按时上交/逾期未交），但这里判的是**问法**：
+    // 用户嘴上说的是"未交/已交"，而库里存的是上面那四个值 —— 两种说法都得认。
+    // 那几个不在可选项里的写法（'已上交'/'未上交'/'未按时上交'）是历史数据，
+    // 保留是为了让老记录仍然数得进来。
     statusMatch: (r, v) => {
       const done = r.reportStatus === '已按时上交' || r.reportStatus === '已上交'
       const undone = r.reportStatus === '待上交' || r.reportStatus === '逾期未交'
@@ -347,7 +360,14 @@ const STATUS_WORDS = {
   // 校外住宿
   校外住宿中: '校外住宿中', 已回校: '已回校', 回校: '已回校',
   // 毕业去向
+  //
+  // 表单里能选的六个值是「已签约/待就业/升学/创业/灵活就业/未就业」（见
+  // constants/status.js 的 GRADUATE_STATUS）。这里进表的只有问句里说得出来的
+  // 那些：'待就业' 与 '未就业' 都归到"未落实"，'升学/灵活就业' 按字面筛。
+  // **'创业' 刻意不进表** —— "创业大赛获奖名单"里的"创业"是赛事名，
+  // 当状态筛条件会把科创域的问答筛成 0 条。
   已签约: '已签约', 未签约: '未签约', 已落实: '已落实', 未落实: '未落实',
+  待就业: '未落实', 升学: '升学', 灵活就业: '灵活就业', 未就业: '未就业',
   // 党团阶段
   入党积极分子: '入党积极分子', 发展对象: '发展对象', 预备党员: '预备党员', 正式党员: '正式党员',
   入党申请: '入党申请', 入团积极分子: '入团积极分子', 正式团员: '正式团员',

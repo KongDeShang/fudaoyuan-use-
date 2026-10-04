@@ -146,6 +146,8 @@ import { useViewState } from '../utils/useViewState'
 import { today, toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { psychLevelLabel, psychLevelVariant } from '../utils/psych'
+import { PSYCH_RISK_LEVELS, PSYCH_MOODS } from '../utils/constants/status'
+import { PSYCH_SCALES } from '../utils/constants/dict'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -164,20 +166,26 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'psych',
   defaults: () => ({
     studentName: '', mood: '晴', scale: '', score: 0, riskLevel: '正常',
-    date: today(), assessment: '', intervention: '', followUp: false, notes: ''
+    date: today(), assessment: '', intervention: '', followUp: false, relieved: false, notes: ''
   })
 })
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'mood', label: '心情', type: 'select', options: ['晴', '多云', '阴', '雨'] },
-  { key: 'scale', label: '量表', type: 'select', options: ['', 'SCL-90', 'SDS', 'SAS', 'PHQ-9', 'UPI', '其他'] },
+  { key: 'mood', label: '心情', type: 'select', options: PSYCH_MOODS },
+  // 空串在最前：量表可以不填（摸排不一定带量表），留空是合法值，不是"没选"
+  { key: 'scale', label: '量表', type: 'select', options: ['', ...PSYCH_SCALES] },
   { key: 'score', label: '得分', type: 'number' },
-  { key: 'riskLevel', label: '风险等级', type: 'select', options: ['高危', '中危', '低危', '正常'] },
+  { key: 'riskLevel', label: '风险等级', type: 'select', options: PSYCH_RISK_LEVELS },
   { key: 'date', label: '摸排日期', type: 'date' },
   { key: 'assessment', label: '评估', type: 'textarea', rows: 2, placeholder: '评估结果' },
   { key: 'intervention', label: '干预措施', type: 'textarea', rows: 2 },
   { key: 'followUp', label: '需跟进', type: 'switch' },
+  // 「已缓解」原先只有档案抽屉里有，栏目页没有 —— 而全项目的危机口径都按它算
+  // （utils/psych.js 的 isCrisis：relieved === true 就不再计入危机；档案页的
+  // 心理标签也据此加"已缓解"）。页面录入的摸排因此永远无法标记缓解，
+  // 一条已经稳定下来的高危记录会一直挂在危机人数里。
+  { key: 'relieved', label: '已缓解', type: 'switch' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 

@@ -103,7 +103,7 @@
       <el-form label-width="88px" size="small">
         <el-form-item label="假期">
           <el-select v-model="batchDraft.holiday" style="width: 100%">
-            <el-option v-for="h in ['国庆假期', '寒假', '暑假', '五一假期', '元旦假期', '其他']" :key="h" :label="h" :value="h" />
+            <el-option v-for="h in LEAVE_HOLIDAYS" :key="h" :label="h" :value="h" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
@@ -127,13 +127,13 @@
           <el-form-item label="去向"><el-input v-model="batchDraft.destination" placeholder="去向地点（批量共用）" /></el-form-item>
           <el-form-item label="交通工具">
             <el-select v-model="batchDraft.transport" clearable style="width: 100%">
-              <el-option v-for="t in ['高铁', '火车', '飞机', '汽车', '自驾', '其他']" :key="t" :label="t" :value="t" />
+              <el-option v-for="t in LEAVE_TRANSPORTS" :key="t" :label="t" :value="t" />
             </el-select>
           </el-form-item>
           <el-form-item label="家庭地址"><el-input v-model="batchDraft.homeAddress" placeholder="家庭地址（批量共用）" /></el-form-item>
           <el-form-item label="是否到家">
             <el-select v-model="batchDraft.arriveHome" style="width: 100%">
-              <el-option v-for="a in ['是', '否', '待定']" :key="a" :label="a" :value="a" />
+              <el-option v-for="a in LEAVE_ARRIVE" :key="a" :label="a" :value="a" />
             </el-select>
           </el-form-item>
           <el-form-item label="到家时间"><el-input v-model="batchDraft.arriveTime" placeholder="如：当天 18:30" /></el-form-item>
@@ -199,6 +199,7 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
+import { LEAVE_STATUS, LEAVE_HOLIDAYS, LEAVE_TRANSPORTS, LEAVE_ARRIVE } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -365,14 +366,14 @@ function returnAfterLeave(value, form) {
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
-  { key: 'holiday', label: '假期', type: 'select', options: ['国庆假期', '寒假', '暑假', '五一假期', '元旦假期', '其他'] },
-  { key: 'status', label: '状态', type: 'select', options: ['离校', '留校'] },
+  { key: 'holiday', label: '假期', type: 'select', options: LEAVE_HOLIDAYS },
+  { key: 'status', label: '状态', type: 'select', options: LEAVE_STATUS },
   { key: 'leaveDate', label: '离校日期', type: 'date', validator: leaveDateRequired },
   { key: 'returnDate', label: '返校日期', type: 'date', validator: returnAfterLeave },
   { key: 'destination', label: '去向', type: 'input', placeholder: '离校同学填写：去向地点' },
-  { key: 'transport', label: '交通工具', type: 'select', options: ['高铁', '火车', '飞机', '汽车', '自驾', '其他'] },
+  { key: 'transport', label: '交通工具', type: 'select', options: LEAVE_TRANSPORTS },
   { key: 'homeAddress', label: '家庭地址', type: 'input', placeholder: '离校同学填写：家庭地址' },
-  { key: 'arriveHome', label: '是否到家', type: 'select', options: ['是', '否', '待定'] },
+  { key: 'arriveHome', label: '是否到家', type: 'select', options: LEAVE_ARRIVE },
   { key: 'arriveTime', label: '到家时间', type: 'input', placeholder: '如：当天 18:30' },
   { key: 'stayReason', label: '留校理由', type: 'textarea', rows: 2, placeholder: '留校同学填写' },
   { key: 'stayPeriod', label: '留校时间', type: 'input', placeholder: '如：10.1-10.7' },

@@ -71,14 +71,20 @@ describe('档案抽屉的枚举与栏目页同源（B6）', () => {
     expect(pcontact).not.toMatch(/'已联系',\s*'已解决'/)
   })
 
-  it('每个 select 字段的值域都是非空字符串数组', () => {
+  it('每个 select 字段的选项都是"能直接渲染"的形状', () => {
+    // 两种形状都合法，EditorModal.resolveOptions 都认：
+    //   · 字符串/数字     —— value 与 label 同字面（如「警告」「L1」这类本身就是给人看的）
+    //   · {label, value} —— 存值和显示分开（如 focus.level 存 L1、显示"一级关注（最高）"）
+    // 关键是有 `value`：少了它，el-option 会渲染出一个选中后存 undefined 的空选项。
     for (const [domain, cfg] of Object.entries(RECORD_EDITOR_FIELDS)) {
       for (const f of cfg.fields) {
         if (f.type !== 'select' || typeof f.options === 'function') continue
         expect(Array.isArray(f.options), `${domain}.${f.key} 的 options 不是数组`).toBe(true)
         expect(f.options.length, `${domain}.${f.key} 的 options 是空的`).toBeGreaterThan(0)
         for (const o of f.options) {
-          expect(typeof o === 'string' || typeof o === 'number', `${domain}.${f.key} 的选项类型不对`).toBe(true)
+          const bare = typeof o === 'string' || typeof o === 'number'
+          const paired = !!o && typeof o === 'object' && o.value !== undefined
+          expect(bare || paired, `${domain}.${f.key} 的选项形状不对：${JSON.stringify(o)}`).toBe(true)
         }
       }
     }

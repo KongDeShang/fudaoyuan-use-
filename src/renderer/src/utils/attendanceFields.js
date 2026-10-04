@@ -42,9 +42,15 @@
  *     自己的文案选择 —— 比如 Attendance.vue 列表里没写类型就显示「请假」。
  *     所以那边保留 `attType(r) || '请假'`，兜底留在页面，语义留在本文件。
  */
+import { ATTENDANCE_TYPES } from './constants/status'
 
-/** 考勤类型枚举。与 Attendance.vue 的 ATT_TYPES、recordEditorFields 的选项一致 */
-export const ATT_TYPES = ['请假', '缺勤', '迟到']
+/**
+ * 考勤类型枚举。**值的出处是 constants/status.js 的 ATTENDANCE_TYPES** ——
+ * 这里只保留 `ATT_TYPES` 这个名字（Attendance.vue 与 AI 写工具的词表都按它引用），
+ * 不再自己写一份字面量：同一份列表在同一棵目录里存两遍，改一处忘一处，
+ * 就是本文件开头写的那种"某个页面认得、另一个不认得"。
+ */
+export const ATT_TYPES = ATTENDANCE_TYPES
 
 /**
  * 类型：新记录读 `type`，旧记录读 `status`。

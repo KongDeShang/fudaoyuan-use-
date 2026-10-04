@@ -202,6 +202,8 @@ import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
 import { focusLevelLabel } from '../utils/focusLevel'
+import { GENDER, POLITICS } from '../utils/constants/dict'
+import { ENROLL_STATUS, HUKOU_TYPES } from '../utils/constants/status'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -404,12 +406,12 @@ const formFields = [
   { key: 'photo', label: '学生照片', type: 'photo' },
   { key: 'studentNo', label: '学号', type: 'input', placeholder: '请输入学号', maxlength: 20, required: true, validator: studentNoUnique },
   { key: 'name', label: '姓名', type: 'input', placeholder: '请输入姓名', maxlength: 20, required: true },
-  { key: 'gender', label: '性别', type: 'select', options: ['男', '女'] },
+  { key: 'gender', label: '性别', type: 'select', options: GENDER },
   { key: 'birthday', label: '出生日期', type: 'input', placeholder: 'YYYY-MM-DD' },
   { key: 'nation', label: '民族', type: 'input', placeholder: '如：汉族' },
   { key: 'idCard', label: '身份证号', type: 'input', placeholder: '18 位身份证号', maxlength: 18 },
-  { key: 'politicalStatus', label: '政治面貌', type: 'select', options: ['群众', '共青团员', '中共预备党员', '中共党员', '民主党派'] },
-  { key: 'status', label: '学籍状态', type: 'select', options: ['在读', '休学', '毕业', '退学', '结业', '肄业', '转学', '开除', '保留学籍'] },
+  { key: 'politicalStatus', label: '政治面貌', type: 'select', options: POLITICS },
+  { key: 'status', label: '学籍状态', type: 'select', options: ENROLL_STATUS },
   { type: 'group', label: '学籍信息' },
   { key: 'class', label: '班级', type: 'input', placeholder: '请输入班级' },
   { key: 'major', label: '专业', type: 'input', placeholder: '请输入专业' },
@@ -424,7 +426,7 @@ const formFields = [
   { key: 'emergencyPhone', label: '紧急联系电话', type: 'input', placeholder: '请输入紧急联系电话' },
   { type: 'group', label: '家庭情况' },
   { key: 'hukouLocation', label: '户口所在地', type: 'input', placeholder: '如：河北省石家庄市长安区' },
-  { key: 'hukouType', label: '户口性质', type: 'select', options: ['农业户口', '非农业户口', '城镇户口', '居民户口', '其他'] },
+  { key: 'hukouType', label: '户口性质', type: 'select', options: HUKOU_TYPES },
   { key: 'hometown', label: '生源地', type: 'input', placeholder: '请输入生源地' },
   { key: 'homeAddr', label: '家庭住址', type: 'input', placeholder: '请输入家庭住址' },
   { key: 'family', label: '家庭成员', type: 'family' },

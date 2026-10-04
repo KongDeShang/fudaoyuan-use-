@@ -351,7 +351,10 @@ describe('writeTools.detectWriteIntent · 领域写工具', () => {
     const r = detectWriteIntent('把张伟列入重点关注，一级，心理', store)
     expect(r).not.toBeNull()
     expect(r.tool).toBe('createFocus')
-    expect(r.params.level).toBe('一级')
+    // 口语说"一级"，存的必须是数据层的 L1：筛选、统计、预警规则
+    // （alertRules 的 psych-l1）比的都是 L1/L2/L3。"一级"只是展示文案
+    // （focusLevelLabel），写进记录里会让这条关注对整套规则隐形。
+    expect(r.params.level).toBe('L1')
     expect(r.params.category).toBe('心理')
   })
 

@@ -5,8 +5,7 @@
       <div class="header-actions">
         <el-radio-group v-model="meetType" size="small" style="margin-right: 8px">
           <el-radio-button value="全部">全部</el-radio-button>
-          <el-radio-button value="辅导员主题班会">辅导员主题班会</el-radio-button>
-          <el-radio-button value="团日活动">团日活动</el-radio-button>
+          <el-radio-button v-for="t in MEETING_TYPES" :key="t" :value="t">{{ t }}</el-radio-button>
         </el-radio-group>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增班会
@@ -72,6 +71,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { MEETING_TYPES } from '../utils/constants/status'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -82,14 +82,14 @@ const store = useAppStore()
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'meeting',
   idPrefix: 'meet',
-  defaults: () => ({ title: '', date: today(), type: '辅导员主题班会', class: '', host: '', content: '', attend: '', notes: '' })
+  defaults: () => ({ title: '', date: today(), type: MEETING_TYPES[0], class: '', host: '', content: '', attend: '', notes: '' })
 })
 const formFields = [
   // 主题与日期必填：班级卡片按日期分组排序，日期为空的班会没有归属的月份，
   // 主题为空则在卡片上完全认不出是哪一次。
   { key: 'title', label: '主题', type: 'input', placeholder: '班会主题', required: true },
   { key: 'date', label: '日期', type: 'date', required: true },
-  { key: 'type', label: '类型', type: 'select', options: ['辅导员主题班会', '团日活动'] },
+  { key: 'type', label: '类型', type: 'select', options: MEETING_TYPES },
   { key: 'class', label: '班级', type: 'input', placeholder: '适用班级' },
   { key: 'host', label: '主持人', type: 'input', placeholder: '主持人姓名' },
   { key: 'content', label: '内容', type: 'textarea', rows: 3, placeholder: '班会内容摘要' },

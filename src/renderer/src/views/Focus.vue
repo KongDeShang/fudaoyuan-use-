@@ -38,7 +38,10 @@
         <div v-for="record in filteredRecords" :key="record.id" class="focus-item" :class="`focus-item--${record.level}`">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="focus-item__info">
-            <div class="focus-item__category">{{ record.category }} · {{ record.reason || '未填写原因' }}</div>
+            <div class="focus-item__category">
+              <span v-if="record.date" class="focus-item__date">{{ record.date }}</span>
+              {{ record.category }} · {{ record.reason || '未填写原因' }}
+            </div>
             <div v-if="record.measures" class="focus-item__measures">干预措施：{{ record.measures }}</div>
           </div>
           <StatusBadge :label="focusLevelLabel(record.level)" :variant="record.level === 'L1' ? 'danger' : record.level === 'L2' ? 'warning' : 'info'" />
@@ -62,6 +65,8 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { focusLevelLabel, FOCUS_LEVEL_OPTIONS } from '../utils/focusLevel'
+import { FOCUS_CATEGORIES } from '../utils/constants/dict'
+import { today } from '../utils/dates'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -75,11 +80,16 @@ const filterLevel = ref('')
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'focus',
   idPrefix: 'focus',
-  defaults: { studentName: '', category: '心理', level: 'L2', reason: '', measures: '', notes: '' }
+  // date 用函数求值：每次「新增」都取当天，而不是沿用上次打开表单时的日期
+  defaults: () => ({ studentName: '', date: today(), category: '心理', level: 'L2', reason: '', measures: '', notes: '' })
 })
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'category', label: '关注类别', type: 'select', options: ['心理', '学业', '经济', '身体', '行为', '情感', '安全'] },
+  // 关注日期：档案抽屉（recordEditorFields 的 focus.date）与档案页的排序都按它读，
+  // 而这里原先没有这个输入框 —— 于是栏目页录入的关注记录**没有日期**，
+  // 只有演示数据和档案抽屉写出来的才有。同一个字段，两个入口一个有、一个没有。
+  { key: 'date', label: '关注日期', type: 'date' },
+  { key: 'category', label: '关注类别', type: 'select', options: FOCUS_CATEGORIES },
   { key: 'level', label: '关注级别', type: 'select', options: FOCUS_LEVEL_OPTIONS },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2, placeholder: '关注原因' },
   { key: 'measures', label: '干预措施', type: 'textarea', rows: 2, placeholder: '已采取或计划采取的措施' },
@@ -120,6 +130,7 @@ if (filterClass.value) list = list.filter(f => store.classOf(f.studentName) === 
 .focus-item__info { flex: 1; min-width: 0; }
 .focus-item__name { font-size: 15px; font-weight: 600; color: var(--text-1); }
 .focus-item__category { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.focus-item__date { color: var(--text-mute); margin-right: 6px; font-variant-numeric: tabular-nums; }
 .focus-item__measures { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 .focus-item__actions { display: flex; gap: 4px; }
 </style>

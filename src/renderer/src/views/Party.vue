@@ -137,6 +137,7 @@ import { ref, computed, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -147,9 +148,9 @@ const store = useAppStore()
 const filterClass = ref('')
 const filterStage = ref('')
 
-// 党员发展 / 团员发展 两条流程
-const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
-const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
+// 党员发展 / 团员发展 两条流程。阶段词表来自 constants/status.js ——
+// 抽屉（recordEditorFields）与演示数据（demo.js）用的是同一份，
+// 页面上那个阶段筛选条也按它做"进行到第几阶段"的判断。
 const activeKind = ref('党员发展')
 const stages = computed(() => (activeKind.value === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES))
 
@@ -163,7 +164,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'kind', label: '类别', type: 'select', options: ['党员发展', '团员发展'] },
+  { key: 'kind', label: '类别', type: 'select', options: PARTY_KINDS },
   { key: 'stage', label: '阶段', type: 'select', options: (form) => (form.kind === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES) },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'note', label: '说明', type: 'textarea', rows: 2 },

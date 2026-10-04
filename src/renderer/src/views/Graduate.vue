@@ -68,6 +68,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { employmentStats } from '../utils/graduateStats'
+import { GRADUATE_STATUS } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -88,7 +89,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'status', label: '就业状态', type: 'select', options: ['已签约', '待就业', '升学', '创业', '灵活就业', '未就业'] },
+  { key: 'status', label: '就业状态', type: 'select', options: GRADUATE_STATUS },
   { key: 'company', label: '单位', type: 'input', placeholder: '签约单位' },
   { key: 'position', label: '岗位', type: 'input', placeholder: '岗位名称' },
   // min 0：以前录 -8000 照收，就业统计里会冒出负薪资

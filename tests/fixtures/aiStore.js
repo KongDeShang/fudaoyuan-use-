@@ -125,7 +125,10 @@ function makeStore(overrides = {}) {
       { id: 'pc1', studentName: '丁一', way: '电话', date: dayOffset(-3) }
     ],
     discipline: [
-      { id: 'di1', studentName: '李四', level: '警告', reason: '旷课' }
+      // 键名是 `type`：处分类型全项目（栏目页表单、档案抽屉、AI 明细行）都读它。
+      // 写 `level` 是旧抽屉的幽灵字段，没有任何读取方 —— 假数据照抄旧 schema 的话，
+      // "明细里能显示警告"这条断言测的是假的。
+      { id: 'di1', studentName: '李四', type: '警告', reason: '旷课' }
     ],
     honor: [
       { id: 'ho1', studentName: '王芳', title: '三好学生' }

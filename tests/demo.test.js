@@ -275,3 +275,48 @@ describe('示例数据 —— 学期口径与日期边界（B4 / B4b / B4c）', 
     expect(problems.some(p => p.includes('党团发展') && p.includes('未来'))).toBe(true)
   })
 })
+
+/**
+ * 演示数据必须是**可复现**的。
+ *
+ * 以前这里散着 46 处 Math.random()：同一个包每生成一次就换一批人，截图对不上、
+ * 录屏要重来，而"示例数据里应当有一位最近缺勤的学生"这条断言随机落空 ——
+ * 本案原先挂着"已知偶发失败"的标签。偶发失败的测试等于没有测试：
+ * 真出问题时所有人都会先怀疑是它又抖了。
+ */
+describe('generateDemoData —— 固定种子，可复现', () => {
+  const generate = (options) => {
+    const store = { markDirty: vi.fn() }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    generateDemoData(store, options)
+    return store
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it('同样的参数生成两次，数据逐字节相同', () => {
+    const a = generate({ studentCount: 40 })
+    const b = generate({ studentCount: 40 })
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a))
+  })
+
+  it('生成两次不串味：第二次不依赖第一次跑过的状态', () => {
+    // 中间夹一次别的生成，验证种子是"每次生成时重新播"而不是"接着上一次的序列往下走"
+    generate({ studentCount: 40, seed: 7 })
+    const a = generate({ studentCount: 40 })
+    const b = generate({ studentCount: 40 })
+    expect(JSON.stringify(b)).toBe(JSON.stringify(a))
+  })
+
+  it('换 seed 确实换一批数据（种子真的生效，而不是根本没随机）', () => {
+    const a = generate({ studentCount: 40, seed: 1 })
+    const b = generate({ studentCount: 40, seed: 2 })
+    expect(JSON.stringify(b)).not.toBe(JSON.stringify(a))
+  })
+
+  it('studentCount 是公开选项，小到几个人也不能崩', () => {
+    // 安全事件那两条写死过 students[10]/students[14]：一旦学生数少于 15，
+    // 生成演示数据会抛 TypeError（"读不到 id"），用户看到的却是一句无从下手的报错。
+    expect(() => generate({ studentCount: 3 })).not.toThrow()
+    expect(() => generate({ studentCount: 1 })).not.toThrow()
+  })
+})

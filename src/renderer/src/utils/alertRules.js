@@ -54,7 +54,9 @@ export const DEFAULT_RULES = [
     enabled: true,
     threshold: null,
     condition: (ctx) => ctx.warnStatus === '预警中',
-    message: (ctx) => `${ctx.name} 学业预警中（${ctx.warnType}）`,
+    // 预警类型是可选的（栏目页的记录可以不填），空的时候不能留一对空括号 ——
+    // 面板上会显示成"学业预警中（）"，看着像渲染坏了。
+    message: (ctx) => `${ctx.name} 学业预警中${ctx.warnType ? `（${ctx.warnType}）` : ''}`,
     suggestion: '安排学业帮扶，联系任课教师了解情况'
   },
   {

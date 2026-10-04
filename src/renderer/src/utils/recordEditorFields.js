@@ -13,29 +13,25 @@
  * number / switch。
  */
 
-const PARTY_STAGES = ['入党申请', '入党积极分子', '发展对象', '预备党员', '正式党员']
-const LEAGUE_STAGES = ['入团申请', '入团积极分子', '培养考察', '发展对象', '正式团员']
-const FOCUS_CATEGORY = ['心理', '学业', '经济', '行为']
-const FOCUS_LEVEL = ['L1', 'L2', 'L3']
-const PSYCH_RISK = ['高危', '中危', '一般']
-const WARN_LEVEL = ['红', '橙', '黄']
-const DISCIPLINE_LEVEL = ['警告', '严重警告', '记过', '留校察看', '开除学籍']
-const DISCIPLINE_STATUS = ['生效中', '已撤销']
-const GRADUATE_STATUS = ['已签约', '待就业', '未就业']
-const SAFETY_LEVEL = ['一般', '较重', '严重']
-const SAFETY_STATUS = ['处理中', '已处理', '已上报']
-const LEAVE_STATUS = ['离校', '返校', '留校', '延迟返校']
-const STAY_STATUS = ['在校住宿', '校外住宿', '已搬回']
-const ZONGCE_GRADE = ['优秀', '良好', '合格', '不合格']
-
+// 枚举值域一律从 constants/ 取，**不在这里另抄一份** —— 这曾经是本文件最大的
+// 一类缺陷：抽屉里存进去的值，栏目页的选择框里根本没有，于是"打开一条记录、
+// 什么都不改、点保存"就把值静默改掉了；反过来，演示数据里的值抽屉里也选不出来。
+// 底下这十几份列表原先全是本文件私有，现在一律 import。
+import {
+  TALK_WAYS, PCONTACT_WAYS, PCONTACT_RESULTS, WARNHELP_STATUS, WARNHELP_TYPES,
+  ATTENDANCE_TYPES, PSYCH_RISK_LEVELS, DISCIPLINE_TYPES, DISCIPLINE_REFLECTION,
+  DISCIPLINE_STATUS, SAFETY_TYPES, SAFETY_LEVELS, SAFETY_STATUS, GRADUATE_STATUS,
+  LEAVE_STATUS, ZONGCE_GRADES, ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX,
+  COMP_LEVELS, COMP_GRADES,
+  COMP_WORK_TYPES, AUTHOR_ORDERS, PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES
+} from './constants/status'
+// 关注类别是通用字典（学生标签也用），政治面貌同理。
+import { FOCUS_CATEGORIES } from './constants/dict'
 // 学校荣誉 / 班干部 / 贫困帮扶 枚举：统一来自 constants/school.js
 import {
   HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions, ORG_POSITIONS, FINANCE_TYPES, POVERTY_BASIS, financeLevelOptions, financeStatusOptions
 } from './constants/school'
-// 枚举值域一律从 constants/ 取，**不在这里另抄一份**：
-// 谈话方式、家长联系、预警状态这三组以前都是本文件私有，和栏目页各写各的，
-// 于是「档案里能选的值」与「栏目页能选的值」是两套（详见 constants/status.js 的注释）。
-import { TALK_WAYS, PCONTACT_WAYS, PCONTACT_RESULTS, WARNHELP_STATUS } from './constants/status'
+import { FOCUS_LEVEL_OPTIONS } from './focusLevel'
 import { TERM_OPTIONS } from './dates'
 
 function sel(key, label, options, extra = {}) {
@@ -72,7 +68,7 @@ export const RECORD_EDITOR_FIELDS = {
   attendance: {
     title: '考勤记录',
     fields: [
-      sel('type', '类型', ['请假', '缺勤', '迟到']),
+      sel('type', '类型', ATTENDANCE_TYPES),
       { key: 'startDate', label: '开始日期', type: 'date' },
       { key: 'endDate', label: '结束日期', type: 'date' },
       sel('startPeriod', '开始节次', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
@@ -85,11 +81,17 @@ export const RECORD_EDITOR_FIELDS = {
     title: '重点关注',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
-      sel('category', '类别', FOCUS_CATEGORY),
-      sel('level', '等级', FOCUS_LEVEL),
+      sel('category', '类别', FOCUS_CATEGORIES),
+      sel('level', '等级', FOCUS_LEVEL_OPTIONS),
       area('reason', '原因'),
       area('measures', '措施'),
-      input('tags', '标签', { placeholder: '逗号分隔' })
+      // 这里原先有一个「标签」文本框（placeholder 写着"逗号分隔"）。删掉是刻意的：
+      // `tags` 在整个项目里被当成**数组**用（档案页 Array.isArray(r.tags) 才显示、
+      // 预警规则取 tags[0] 作为类别的兜底、演示数据写的是 [category]），
+      // 而这个文本框存进去的是字符串 —— 在档案里填一次标签，档案上的"标签"一行
+      // 反而是空白（不是数组），预警规则拿到的则是那个字符串的第一个字。
+      // 类别字段已经表达了同一件事，不再留一个写坏数据类型的入口。
+      area('notes', '备注')
     ]
   },
   psych: {
@@ -98,7 +100,7 @@ export const RECORD_EDITOR_FIELDS = {
       { key: 'date', label: '日期', type: 'date' },
       input('scale', '量表'),
       num('score', '得分'),
-      sel('riskLevel', '风险等级', PSYCH_RISK),
+      sel('riskLevel', '风险等级', PSYCH_RISK_LEVELS),
       area('assessment', '评估'),
       area('intervention', '干预措施'),
       { key: 'relieved', label: '已缓解', type: 'switch' }
@@ -108,9 +110,11 @@ export const RECORD_EDITOR_FIELDS = {
     title: '学业预警',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
-      sel('warnType', '预警类型', ['成绩预警', '学分预警', '考勤预警']),
+      sel('warnType', '预警类型', WARNHELP_TYPES),
       input('course', '课程'),
-      sel('level', '等级', WARN_LEVEL),
+      // 这里原先还有一个「等级（红/橙/黄）」下拉。等级是按不及格学分推导出来的
+      // （见 constants/status.js 里 WARNHELP_LEVELS 的注释），不是人填的字段 ——
+      // 存进去的值没有任何地方读，页面自己算出的是「红色预警/黄色预警」。
       area('reason', '原因'),
       area('measures', '帮扶措施'),
       sel('status', '状态', WARNHELP_STATUS)
@@ -131,8 +135,12 @@ export const RECORD_EDITOR_FIELDS = {
     title: '处分记录',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
-      input('type', '处分类型'),
-      sel('level', '等级', DISCIPLINE_LEVEL),
+      // 原先这里是 `input('type','处分类型')` + `sel('level', 五个等级)`：
+      // 用户手打的类型自由文本，而栏目页、档案标题、AI 全都按 `type` 读那六档
+      // 标准处分 —— 抽屉里存进去的「警告」是自由文本，和下拉里的「警告」
+      // 看着一样、比着不一样。等级那栏则是一个谁都不读的幽灵字段。
+      sel('type', '处分类型', DISCIPLINE_TYPES),
+      sel('reportStatus', '改过报告', DISCIPLINE_REFLECTION),
       area('reason', '原因'),
       area('description', '描述'),
       area('measures', '教育措施'),
@@ -172,9 +180,9 @@ export const RECORD_EDITOR_FIELDS = {
       { key: 'date', label: '日期', type: 'date' },
       sel('term', '学期', TERM_OPTIONS),
       input('compName', '竞赛名称'),
-      sel('authorOrder', '作者次序', ['第一作者', '第二作者', '第三作者', '第四作者', '第五作者', '其他']),
-      sel('awardLevel', '获奖级别', ['国家级', '省级', '校级']),
-      sel('awardGrade', '获奖等级', ['一等奖', '二等奖', '三等奖']),
+      sel('authorOrder', '作者次序', AUTHOR_ORDERS),
+      sel('awardLevel', '获奖级别', COMP_LEVELS),
+      sel('awardGrade', '获奖等级', COMP_GRADES),
       area('notes', '备注')
     ]
   },
@@ -183,9 +191,9 @@ export const RECORD_EDITOR_FIELDS = {
     fields: [
       { key: 'date', label: '日期', type: 'date' },
       sel('term', '学期', TERM_OPTIONS),
-      sel('type', '成果类型', ['论文', '发明专利', '实用新型专利', '软著']),
+      sel('type', '成果类型', COMP_WORK_TYPES),
       input('title', '成果名称'),
-      { key: 'level', label: '级别', type: 'select', options: ['国家级', '省级', '校级'], hidden: (form) => form.type === '论文' },
+      { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS, hidden: (form) => form.type === '论文' },
       { key: 'notes', label: '备注', type: 'textarea', rows: 2, placeholder: '论文可填写分区（如 SCI 一区、中文核心），其余填写备注' }
     ]
   },
@@ -193,7 +201,7 @@ export const RECORD_EDITOR_FIELDS = {
     title: '党团发展',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
-      sel('kind', '类别', ['党员发展', '团员发展']),
+      sel('kind', '类别', PARTY_KINDS),
       sel('stage', '发展阶段', (form) => (form.kind === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES)),
       area('note', '说明'),
       area('notes', '备注')
@@ -206,7 +214,8 @@ export const RECORD_EDITOR_FIELDS = {
       { key: 'endDate', label: '结束日期', type: 'date' },
       sel('position', '职务', ORG_POSITIONS),
       input('org', '组织'),
-      area('note', '说明')
+      // 同 graduate：页面（Org.vue 的"备注"）与档案都读 `notes`，这里原先是 `note`
+      area('notes', '备注')
     ]
   },
   graduate: {
@@ -218,15 +227,21 @@ export const RECORD_EDITOR_FIELDS = {
       input('city', '城市'),
       num('salary', '月薪'),
       sel('status', '状态', GRADUATE_STATUS),
-      area('note', '说明')
+      // 键是 `notes`：栏目页（Graduate.vue 的"备注"）与档案抽屉读写的都是它，
+      // 原先这里写 `note` —— 在档案里填的"说明"存进一个没人读的键，页面上永远空白。
+      area('notes', '备注')
     ]
   },
   safety: {
     title: '安全事件',
     fields: [
       { key: 'date', label: '日期', type: 'date' },
-      input('title', '事件类型'),
-      sel('level', '级别', SAFETY_LEVEL),
+      // 原先写的是 `input('title','事件类型')`：标签写着"事件类型"、存的却是
+      // title 这个键（栏目页的 title 是**事件标题**）。于是抽屉里填的"类型"
+      // 跑到标题上，类型栏永远空着。
+      sel('type', '事件类型', SAFETY_TYPES),
+      input('title', '事件标题'),
+      sel('level', '级别', SAFETY_LEVELS),
       area('description', '描述'),
       area('handling', '处理情况'),
       sel('status', '状态', SAFETY_STATUS)
@@ -250,7 +265,12 @@ export const RECORD_EDITOR_FIELDS = {
       { key: 'endDate', label: '结束日期', type: 'date' },
       input('address', '住宿地址'),
       area('reason', '原因'),
-      sel('status', '状态', STAY_STATUS),
+      // 这里原先有一个「状态」下拉（在校住宿/校外住宿/已搬回）。删掉是**刻意的**：
+      // 校外住宿是记录制，状态由 endDate 推导（Stay.vue 的 stayStatusLabel：有返回
+      // 日期且已到 = 已返回，否则住宿中），页面、AI 写入工具（endDate 留空 = 住宿中）
+      // 都照这条口径。留一个能手动填的状态，只会产生"抽屉里选了已搬回、页面上还写着
+      // 住宿中"的记录 —— 与警告等级那个下拉同一类问题：看起来能填，其实没人按它显示。
+      // 旧记录里的 status 值仍然照常筛选（见 answer.js 的 stay.statusMatch）。
       input('emergencyContact', '紧急联系人'),
       input('emergencyPhone', '联系电话')
     ]
@@ -269,15 +289,10 @@ export const RECORD_EDITOR_FIELDS = {
     title: '综测成绩',
     fields: [
       input('term', '学期', { placeholder: '如：2025-2026学年第一学期' }),
-      num('total', '总分', { max: 150 }),
-      sel('grade', '等级', ZONGCE_GRADE),
+      num('total', '总分', { max: ZONGCE_TOTAL_MAX }),
+      sel('grade', '等级', ZONGCE_GRADES),
       num('rank', '排名'),
-      num('moral', '思想品德', { max: 30 }),
-      num('academic', '学业水平', { max: 50 }),
-      num('physical', '体育健康', { max: 20 }),
-      num('aesthetic', '美育素养', { max: 20 }),
-      num('labor', '劳动实践', { max: 20 }),
-      num('innovation', '创新实践', { max: 20 }),
+      ...ZONGCE_DIMENSIONS.map(d => num(d.key, d.label, { max: d.max })),
       area('notes', '备注')
     ]
   }

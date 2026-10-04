@@ -418,6 +418,7 @@ import { useCrud } from '../utils/useCrud'
 import { scoreToGpa, isRecordPassed, computeScoreStats, examOrder, isPassing, aggregateRates } from '../utils/scoreStats'
 import { exportCSV, exportXLS } from '../utils/exportSheets'
 import { buildScoreIndex, scoreRecsOf } from '../utils/scoreIndex'
+import { ZONGCE_GRADES, ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX } from '../utils/constants/status'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -999,23 +1000,20 @@ const scoreFormFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-// 综测各维度满分（含创新实践）合计恰为 100。
+// 综测各维度满分（含创新实践）合计恰为 100，上限与总分上限都来自
+// constants/status.js —— 档案抽屉里的那份曾把六项写成 30/50/20/20/20/20、
+// 总分写成 150，于是同一条记录在页面上录不进、在档案里能录进。
 // 以前 total 与各维度都只设了 max 没设 min，录出负数综测照收，排名与等级跟着错。
 const zongceFormFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'term', label: '学期', type: 'input', placeholder: '如：2025-2026学年第一学期', required: true },
-  { key: 'total', label: '总分', type: 'number', min: 0, max: 100 },
-  { key: 'grade', label: '等级', type: 'select', options: ['优秀', '良好', '合格', '不合格'] },
+  { key: 'total', label: '总分', type: 'number', min: 0, max: ZONGCE_TOTAL_MAX },
+  { key: 'grade', label: '等级', type: 'select', options: ZONGCE_GRADES },
   // 下界取 0 而不是 1：0 是现有数据里"还没排名"的哨兵值（defaults 就是 0），
   // 设成 1 的话每打开一条老记录 el-input-number 都会把 0 静默改成 1，
   // 一保存就凭空多出一个"第一名"。这里只负责挡住负数。
   { key: 'rank', label: '班级排名', type: 'number', min: 0 },
-  { key: 'moral', label: '思想品德', type: 'number', min: 0, max: 20 },
-  { key: 'academic', label: '学业水平', type: 'number', min: 0, max: 35 },
-  { key: 'physical', label: '体育健康', type: 'number', min: 0, max: 15 },
-  { key: 'aesthetic', label: '美育素养', type: 'number', min: 0, max: 10 },
-  { key: 'labor', label: '劳动实践', type: 'number', min: 0, max: 10 },
-  { key: 'innovation', label: '创新实践', type: 'number', min: 0, max: 10 },
+  ...ZONGCE_DIMENSIONS.map(d => ({ key: d.key, label: d.label, type: 'number', min: 0, max: d.max })),
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 

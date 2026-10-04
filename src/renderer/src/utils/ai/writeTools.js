@@ -26,6 +26,15 @@
 
 import { getRecordEditor } from '../recordEditorFields'
 import { today } from '../dates'
+// 写工具的可选值同样只有一处出处：写进库里的东西必须能在表单里选出来，
+// 否则"AI 记的一条重点关注，打开档案发现等级是选不出来的值"。
+import {
+  TALK_WAYS, ATTENDANCE_TYPES, DISCIPLINE_TYPES, DISCIPLINE_REFLECTION,
+  LEAVE_STATUS, LEAVE_ARRIVE, PCONTACT_WAYS, PCONTACT_RESULTS
+} from '../constants/status'
+import { FOCUS_CATEGORIES } from '../constants/dict'
+import { FOCUS_LEVEL_OPTIONS } from '../focusLevel'
+import { HONOR_LEVELS, FINANCE_TYPES, FINANCE_STATUS } from '../constants/school'
 
 /* ────────────────────────── 工具定义 ────────────────────────── */
 
@@ -40,8 +49,6 @@ import { today } from '../dates'
  *   build(store, params) —— 由提取出的参数拼出**要写入的记录**（纯数据）
  *   说明：build 只负责拼形状，合法性校验在 writeOps.validateWrite。
  */
-
-const TALK_WAYS = ['面谈', '电话', '微信', '线上', '其他']
 
 /** 学生档案允许 AI 修改的字段（宿舍拆成楼号/房号两个键） */
 const STUDENT_WRITE_FIELDS = [
@@ -113,7 +120,7 @@ export const WRITE_TOOLS = {
     summary: (params) => `${params.studentName} ${params.type}（${params.date}${params.course ? ` · ${params.course}` : ''}）`,
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
-      { key: 'type', label: '类型', type: 'select', options: ['请假', '缺勤', '迟到'] },
+      { key: 'type', label: '类型', type: 'select', options: ATTENDANCE_TYPES },
       { key: 'date', label: '日期', type: 'date' },
       { key: 'course', label: '课程', type: 'input' },
       { key: 'reason', label: '理由', type: 'textarea' }
@@ -156,7 +163,7 @@ export const WRITE_TOOLS = {
       { key: 'title', label: '荣誉奖项', type: 'input' },
       { key: 'type', label: '类型', type: 'input' },
       { key: 'subtype', label: '单项类别', type: 'input' },
-      { key: 'level', label: '级别', type: 'select', options: ['院级', '校级', '国家级'] },
+      { key: 'level', label: '级别', type: 'select', options: HONOR_LEVELS },
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'title'],
@@ -180,11 +187,11 @@ export const WRITE_TOOLS = {
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
-      { key: 'type', label: '处分类型', type: 'input' },
+      { key: 'type', label: '处分类型', type: 'select', options: DISCIPLINE_TYPES },
       { key: 'reason', label: '原因', type: 'textarea' },
       { key: 'description', label: '描述', type: 'textarea' },
       { key: 'measures', label: '教育措施', type: 'textarea' },
-      { key: 'reportStatus', label: '改过报告', type: 'select', options: ['不要求', '待上交', '已按时上交', '逾期未交'] },
+      { key: 'reportStatus', label: '改过报告', type: 'select', options: DISCIPLINE_REFLECTION },
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'type'],
@@ -209,11 +216,14 @@ export const WRITE_TOOLS = {
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
-      { key: 'type', label: '资助类型', type: 'select', options: ['贫困认定', '助学金', '勤工俭学', '困难补助', '学费减免', '贷款'] },
+      { key: 'type', label: '资助类型', type: 'select', options: FINANCE_TYPES },
+      // 等级的可选项随资助类型联动（贫困认定→A/B/C 等，助学金→各档助学金），
+      // 这里只能留自由输入：确认卡是按值渲染的，拿不到"正在选哪个类型"。
+      // 落到库里的值仍要能在栏目页的联动下拉里选出来，见 school.js 的 financeLevelOptions。
       { key: 'level', label: '等级', type: 'input' },
       { key: 'amount', label: '金额', type: 'number' },
       { key: 'reason', label: '原因', type: 'textarea' },
-      { key: 'status', label: '状态', type: 'select', options: ['待认定', '已认定', '未认定'] },
+      { key: 'status', label: '状态', type: 'select', options: FINANCE_STATUS },
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'level'],
@@ -238,13 +248,13 @@ export const WRITE_TOOLS = {
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'holiday', label: '假期', type: 'input' },
-      { key: 'status', label: '状态', type: 'select', options: ['离校', '留校'] },
+      { key: 'status', label: '状态', type: 'select', options: LEAVE_STATUS },
       { key: 'leaveDate', label: '离校日期', type: 'date' },
       { key: 'returnDate', label: '返校日期', type: 'date' },
       { key: 'destination', label: '去向', type: 'input' },
       { key: 'transport', label: '交通工具', type: 'input' },
       { key: 'homeAddress', label: '家庭地址', type: 'input' },
-      { key: 'arriveHome', label: '是否到家', type: 'select', options: ['是', '否', '待定'] },
+      { key: 'arriveHome', label: '是否到家', type: 'select', options: LEAVE_ARRIVE },
       { key: 'stayReason', label: '留校理由', type: 'textarea' },
       { key: 'stayPeriod', label: '留校时间', type: 'input' },
       { key: 'notes', label: '备注', type: 'textarea' }
@@ -302,11 +312,11 @@ export const WRITE_TOOLS = {
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
-      { key: 'way', label: '方式', type: 'select', options: ['电话', '微信', '家访', '家长会'] },
+      { key: 'way', label: '方式', type: 'select', options: PCONTACT_WAYS },
       { key: 'topic', label: '主题', type: 'input' },
       { key: 'content', label: '内容', type: 'textarea' },
       { key: 'feedback', label: '家长反馈', type: 'textarea' },
-      { key: 'result', label: '结果', type: 'select', options: ['已联系', '已解决', '待跟进'] },
+      { key: 'result', label: '结果', type: 'select', options: PCONTACT_RESULTS },
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
     required: ['studentName', 'content'],
@@ -330,8 +340,11 @@ export const WRITE_TOOLS = {
     fields: [
       { key: 'studentName', label: '学生', type: 'input' },
       { key: 'date', label: '日期', type: 'date' },
-      { key: 'level', label: '等级', type: 'select', options: ['一级', '二级', '三级'] },
-      { key: 'category', label: '类别', type: 'select', options: ['心理', '学业', '经济', '其他'] },
+      // 等级**存 L1/L2/L3**（页面的统计、预警规则、档案配色全按它判断）。
+      // 这里原先写的是「一级/二级/三级」——AI 记一条重点关注，等级那一栏
+      // 在页面上就永远是空的、L1 计数也永远不涨。label 给中文，value 保持 L1。
+      { key: 'level', label: '等级', type: 'select', options: FOCUS_LEVEL_OPTIONS },
+      { key: 'category', label: '类别', type: 'select', options: FOCUS_CATEGORIES },
       { key: 'reason', label: '原因', type: 'textarea' },
       { key: 'notes', label: '备注', type: 'textarea' }
     ],
@@ -342,7 +355,9 @@ export const WRITE_TOOLS = {
         category: params.category || '',
         reason: params.reason || '',
         measures: '',
-        tags: '',
+        // 不再写 `tags`：它是**数组**字段（演示数据写 [category]，档案页按数组
+        // 拼成"标签"一行显示），这里原先塞一个空字符串 —— 空串不是数组，
+        // 只是给读取方多一种要兼容的形状。
         date: params.date || today(),
         notes: params.notes || ''
       }
@@ -648,7 +663,9 @@ const FINANCE_LEVEL_WORDS = ['国家励志助学金', 'A类助学金', 'B类助�
 const LEAVE_TRANSPORT_WORDS = ['高铁', '火车', '飞机', '汽车', '自驾', '大巴']
 const LEAVE_HOLIDAY_WORDS = ['寒假', '暑假', '国庆假期', '五一假期', '清明节假期', '端午假期', '中秋假期', '元旦假期', '春节假期']
 const PCONTACT_WAY_WORDS = ['家访', '微信', '电话', '家长会']
-const FOCUS_CATEGORY_WORDS = ['心理', '学业', '经济']
+/** 关注类别的口语识别词。取的是常量里那几项的子集 —— 「身体/行为/情感/安全/其他」
+ *  这些词太普通（"安全"几乎每句都有），进了词表会把不相关的句子认成重点关注 */
+const FOCUS_CATEGORY_WORDS = FOCUS_CATEGORIES.filter(c => ['心理', '学业', '经济'].includes(c))
 
 /** 通用查询守卫：这些问法基本是"查"，不是"记" */
 function looksLikeQuery(q) {
@@ -804,10 +821,12 @@ function extractPcontact(q) {
 }
 
 function extractFocus(q) {
-  const lv = (q.match(/(一级|二级|三级)/) || [])[1] || (() => {
-    const m = q.match(/(L[1-3])/i)
-    return m ? ({ L1: '一级', L2: '二级', L3: '三级' })[m[1].toUpperCase()] : ''
-  })()
+  // 口头上说的是「一级/二级/三级」或「L2」，**存进去的必须是 L1/L2/L3** ——
+  // 早先这里把 L2 反着翻译成「二级」，于是说"给张伟标记二级关注"会写进一条
+  // 页面筛不出、看板数不到的记录。
+  const zh = (q.match(/(一级|二级|三级)/) || [])[1]
+  const en = (q.match(/(L[1-3])/i) || [])[1]
+  const lv = en ? en.toUpperCase() : ({ 一级: 'L1', 二级: 'L2', 三级: 'L3' }[zh] || '')
   if (!lv) return null
   const name = extractStudentName(q, storeStudentsRef())
   if (!name || typeof name !== 'string') return null

@@ -103,6 +103,7 @@ import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
 import { useGroupDrill } from '../utils/useGroupDrill'
+import { DISCIPLINE_TYPES, DISCIPLINE_REFLECTION, DISCIPLINE_STATUS } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -115,13 +116,13 @@ const ui = useViewState('discipline', { filterClass: '' })
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
-  { key: 'type', label: '处分类型', type: 'select', options: ['警告', '严重警告', '记过', '记大过', '留校察看', '开除学籍'] },
+  { key: 'type', label: '处分类型', type: 'select', options: DISCIPLINE_TYPES },
   { key: 'date', label: '处分日期', type: 'date' },
   { key: 'reason', label: '原因', type: 'input', placeholder: '违纪原因' },
   { key: 'description', label: '详细描述', type: 'textarea', rows: 3 },
   { key: 'measures', label: '处理措施', type: 'textarea', rows: 2 },
-  { key: 'reportStatus', label: '改过报告', type: 'select', options: ['不要求', '待上交', '已按时上交', '逾期未交'] },
-  { key: 'status', label: '状态', type: 'select', options: ['生效中', '已撤销', '已到期'] },
+  { key: 'reportStatus', label: '改过报告', type: 'select', options: DISCIPLINE_REFLECTION },
+  { key: 'status', label: '状态', type: 'select', options: DISCIPLINE_STATUS },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 

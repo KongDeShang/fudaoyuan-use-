@@ -1,0 +1,226 @@
+import { describe, it, expect, vi } from 'vitest'
+import { readFileSync, readdirSync } from 'node:fs'
+import { RECORD_EDITOR_FIELDS } from '../src/renderer/src/utils/recordEditorFields.js'
+import * as statusConsts from '../src/renderer/src/utils/constants/status.js'
+import * as dictConsts from '../src/renderer/src/utils/constants/dict.js'
+import * as schoolConsts from '../src/renderer/src/utils/constants/school.js'
+import * as focusLevel from '../src/renderer/src/utils/focusLevel.js'
+import * as dates from '../src/renderer/src/utils/dates.js'
+import { ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX } from '../src/renderer/src/utils/constants/status.js'
+import { generateDemoData } from '../src/renderer/src/utils/demo.js'
+
+/**
+ * 枚举口径的四道门。
+ *
+ * 前面那批漂移（见 constants/status.js 顶部的清单）单靠"改对一次"是不够的：
+ * 每一条都是**同一个字段在三个地方各有一份**才发生的 —— 栏目页表单、档案抽屉、
+ * 页面渲染/统计。这个文件把"只留一份"这件事变成可执行的断言：
+ *
+ *   ① 抽屉里每个下拉的选项数组，必须**就是** constants 里导出的那个数组（引用相等）
+ *   ② 同一个名字不许从两个 constants 模块各导出一次
+ *   ③ 综测各维度满分之和 = 总分上限（原先抽屉那份是 160 分制、页面是 100 分制）
+ *   ④ 演示数据里出现的每个值，抽屉的下拉一定选得出来
+ *      （这条最像"用户真会遇到的事"：打开一条记录、什么都不改、点保存，
+ *        不该把值改掉 —— ④ 一旦失败，那条记录就已经在变成另一种东西了）
+ */
+
+// 常量数组的"仓库"。抽屉里的 options 必须能在其中找到**同一个引用**。
+const POOLS = [
+  ['constants/status.js', statusConsts],
+  ['constants/dict.js', dictConsts],
+  ['constants/school.js', schoolConsts],
+  ['utils/focusLevel.js', focusLevel],
+  ['utils/dates.js', dates]
+]
+
+function sourceOf(arr) {
+  for (const [name, mod] of POOLS) {
+    for (const [key, value] of Object.entries(mod)) {
+      if (value === arr) return `${name} 的 ${key}`
+    }
+  }
+  return null
+}
+
+function viewSource(file) {
+  return readFileSync(new URL(`../src/renderer/src/views/${file}`, import.meta.url), 'utf8')
+}
+
+describe('① 抽屉的选项直接引用 constants（不是抄一份内容相同的）', () => {
+  it('每个 select 字段的 options 都能追到某个常量数组', () => {
+    const orphans = []
+    for (const [domain, cfg] of Object.entries(RECORD_EDITOR_FIELDS)) {
+      for (const f of cfg.fields) {
+        if (f.type !== 'select' || typeof f.options === 'function') continue
+        if (sourceOf(f.options)) continue
+        // 节次区间（考勤的 startPeriod/endPeriod）是**连续数字**，不是可漂移的枚举：
+        // 它由上课时间表决定，1..10 就是 1..10，写成常量只是多一层间接。
+        const contiguous = f.options.every((v, i) => v === i + 1)
+        if (contiguous) continue
+        orphans.push(`${domain}.${f.key} = ${JSON.stringify(f.options).slice(0, 80)}`)
+      }
+    }
+    expect(orphans, `这些选项不是 constants 里的数组，等于又抄了一份：\n${orphans.join('\n')}`).toEqual([])
+  })
+})
+
+describe('② 同一个常量名不许有两个出处', () => {
+  it('constants/status.js、dict.js、school.js 之间没有重名导出', () => {
+    const seen = new Map()
+    const dup = []
+    for (const [name, mod] of POOLS) {
+      if (!name.startsWith('constants/')) continue
+      for (const key of Object.keys(mod)) {
+        if (seen.has(key)) dup.push(`${key}：${seen.get(key)} 与 ${name}`)
+        else seen.set(key, name)
+      }
+    }
+    // 同名两份的代价：改了一份、另一份还在被某个页面引用着，
+    // 于是"改了却没生效" —— 上一版 HONOR_TYPES / FINANCE_TYPES / SCHOLARSHIP_LEVELS
+    // / POLITICS 都是这么分裂的（值还不一样）。
+    expect(dup, `重名导出：\n${dup.join('\n')}`).toEqual([])
+  })
+})
+
+describe('③ 综测：维度满分与总分上限一致', () => {
+  it('六个维度满分之和 = ZONGCE_TOTAL_MAX', () => {
+    const sum = ZONGCE_DIMENSIONS.reduce((a, d) => a + d.max, 0)
+    expect(sum).toBe(ZONGCE_TOTAL_MAX)
+  })
+
+  it('抽屉里每个维度的上限就是常量里的上限（原先抽屉是 30/50/20/20/20/20）', () => {
+    for (const d of ZONGCE_DIMENSIONS) {
+      const field = RECORD_EDITOR_FIELDS.zongce.fields.find(f => f.key === d.key)
+      expect(field, `抽屉里缺少维度 ${d.key}`).toBeTruthy()
+      expect(field.label).toBe(d.label)
+      expect(field.max).toBe(d.max)
+    }
+    const total = RECORD_EDITOR_FIELDS.zongce.fields.find(f => f.key === 'total')
+    expect(total.max).toBe(ZONGCE_TOTAL_MAX)
+  })
+})
+
+describe('④ 演示数据里的值，抽屉一定选得出来', () => {
+  // 报表模式：compAwards / compWorks 目前**不落盘**（科创的竞赛与成果还没有
+  // 持久化的集合，见交付报告里未修清单）。它们一旦开始落盘，把域名从这份
+  // 名单里删掉即可 —— 本用例会立刻开始检查它们；名单留着却已经不缺，用例会失败。
+  const NOT_PERSISTED = ['compAwards', 'compWorks']
+
+  it('每个 select 字段：数据里出现过的值都在可选项里', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = { markDirty: vi.fn() }
+    generateDemoData(store, { studentCount: 40 })
+    vi.restoreAllMocks()
+
+    const missing = new Set()
+    for (const [domain, cfg] of Object.entries(RECORD_EDITOR_FIELDS)) {
+      const list = store[domain]
+      if (!Array.isArray(list)) {
+        missing.add(`集合 ${domain} 不在 store 上（未落盘？）`)
+        continue
+      }
+      for (const f of cfg.fields) {
+        if (f.type !== 'select' || typeof f.options === 'function') continue
+        const allowed = f.options.map(o => (o && typeof o === 'object' ? o.value : o))
+        for (const r of list) {
+          const v = r[f.key]
+          if (v === undefined || v === null || v === '') continue
+          if (!allowed.includes(v)) missing.add(`${domain}.${f.key} = 「${v}」（可选：${allowed.join('/')}）`)
+        }
+      }
+    }
+    // 未落盘的集合单独报，别和"值选不出来"混在一起
+    const absent = [...missing].filter(m => m.startsWith('集合 '))
+    expect(
+      absent.filter(m => !NOT_PERSISTED.some(d => m.includes(` ${d} `))),
+      '这些集合在 store 上不存在，却也没有登记在 NOT_PERSISTED 里'
+    ).toEqual([])
+    expect([...missing].filter(m => !m.startsWith('集合 ')), '这些值在抽屉里选不出来').toEqual([])
+  })
+
+  it('未落盘的集合确实还没落盘（登记过期了就该把它从名单里删掉）', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = { markDirty: vi.fn() }
+    generateDemoData(store, { studentCount: 40 })
+    vi.restoreAllMocks()
+    for (const d of NOT_PERSISTED) {
+      expect(Array.isArray(store[d]), `${d} 已经落盘了，请从 NOT_PERSISTED 名单里删掉`).toBe(false)
+    }
+  })
+})
+
+describe('⑤ 栏目页不自抄枚举', () => {
+  // [文件, 必须引用的常量, 不许再出现的字面量片段]
+  const CASES = [
+    ['Safety.vue', ['SAFETY_TYPES', 'SAFETY_LEVELS', 'SAFETY_STATUS'], /'重大',\s*'较大'|'一般',\s*'较重'/],
+    ['Discipline.vue', ['DISCIPLINE_TYPES', 'DISCIPLINE_REFLECTION', 'DISCIPLINE_STATUS'], /'警告',\s*'严重警告'|'不要求',\s*'待上交'/],
+    ['Graduate.vue', ['GRADUATE_STATUS'], /'已签约',\s*'待就业'/],
+    ['Psych.vue', ['PSYCH_RISK_LEVELS'], /'高危',\s*'中危'/],
+    ['Dorm.vue', ['DORM_CHECK_LEVELS'], /'优',\s*'良',\s*'差'/],
+    ['Meeting.vue', ['MEETING_TYPES'], /'辅导员主题班会',\s*'团日活动'/],
+    ['Party.vue', ['PARTY_KINDS', 'PARTY_STAGES', 'LEAGUE_STAGES'], /'入党申请',\s*'入党积极分子'|'入团申请',\s*'入团积极分子'/],
+    ['Focus.vue', ['FOCUS_CATEGORIES', 'FOCUS_LEVEL_OPTIONS'], /'心理',\s*'学业',\s*'经济'/],
+    ['Leave.vue', ['LEAVE_STATUS', 'LEAVE_HOLIDAYS', 'LEAVE_TRANSPORTS', 'LEAVE_ARRIVE'], /'国庆假期',\s*'寒假'|'高铁',\s*'火车'/],
+    ['Warnhelp.vue', ['WARNHELP_STATUS', 'WARNHELP_TYPES'], /'预警中',\s*'已帮扶'/],
+    ['Students.vue', ['ENROLL_STATUS', 'HUKOU_TYPES', 'POLITICS'], /'农业户口',\s*'非农业户口'/],
+    ['Comp.vue', ['COMP_LEVELS', 'COMP_GRADES', 'COMP_WORK_TYPES', 'AUTHOR_ORDERS'], /'国家级',\s*'省级',\s*'校级'|'一等奖',\s*'二等奖'/],
+    ['Scores.vue', ['ZONGCE_GRADES', 'ZONGCE_DIMENSIONS', 'ZONGCE_TOTAL_MAX'], /'优秀',\s*'良好',\s*'合格'/],
+    ['Tasks.vue', ['TASK_STATUS_OPTIONS', 'PRIO_OPTIONS', 'SOURCES'], /'学校下发',\s*'学院安排'|'紧急',\s*'常规'|'待办',\s*'进行中'/]
+  ]
+
+  for (const [file, consts, forbidden] of CASES) {
+    it(`${file}：用 ${consts.join('/')}，不再就地写数组`, () => {
+      const src = viewSource(file)
+      for (const c of consts) expect(src, `${file} 没有引用 ${c}`).toContain(c)
+      expect(src, `${file} 里还留着一份抄本：${forbidden}`).not.toMatch(forbidden)
+    })
+  }
+})
+
+describe('⑥ 备注/措施类字段的键：单数形式只出现在已确认的语义上', () => {
+  // `note` 与 `notes` 在同一份记录里是**两个不同的字段**（说明 / 备注）才是合法的，
+  // 项目里目前只有这几处。除此之外一律用复数：单数 note 曾经造成"抽屉写 note、
+  // 页面读 notes"这种填了不显示的问题（org 与 graduate 两处就是这么错的，
+  // 已改为 notes）。这份名单是一道棘轮：新出现单数键就会失败，逼着写的人
+  // 先说明"这确实是另一个字段"，而不是顺手抄错。
+  const ALLOWED_DRAWER = ['party.note'] // 党团发展：说明（与备注 notes 并存，档案页也读它）
+  const ALLOWED_VIEWS = ['Dorm.vue:note', 'Party.vue:note'] // 宿舍安全/住宿信息说明、党团说明
+
+  it('抽屉里只有 party.note 一处单数', () => {
+    const found = []
+    for (const [domain, cfg] of Object.entries(RECORD_EDITOR_FIELDS)) {
+      for (const f of cfg.fields) {
+        if (['note', 'measure', 'tag'].includes(f.key)) found.push(`${domain}.${f.key}`)
+      }
+    }
+    expect(found.sort()).toEqual(ALLOWED_DRAWER)
+  })
+
+  it('栏目页里也只有这两处单数', () => {
+    const files = readdirSync(new URL('../src/renderer/src/views/', import.meta.url)).filter(f => f.endsWith('.vue'))
+    const found = new Set()
+    for (const file of files) {
+      const src = viewSource(file)
+      for (const m of src.matchAll(/(?:^|[{,\s])(note|measure|tag)\s*:/gm)) found.add(`${file}:${m[1]}`)
+    }
+    expect([...found].sort()).toEqual(ALLOWED_VIEWS)
+  })
+})
+
+describe('⑦ 模板里不再就地写一份下拉选项', () => {
+  // 表单字段里的抄本有 ⑤ 看着，模板里的 v-for 数组是另一半 ——
+  // Leave.vue 的批量弹窗里就藏着假期/交通工具/是否到家三份就地数组，
+  // 与表单里的那份各改各的。
+  const ALLOWED = ['Tasks.vue'] // ['一','二','三','四','五','六','日']：星期的固定写法，不是业务枚举
+
+  it('没有 v-for 直接遍历字面量数组', () => {
+    const files = readdirSync(new URL('../src/renderer/src/views/', import.meta.url)).filter(f => f.endsWith('.vue'))
+    const bad = []
+    for (const file of files) {
+      if (ALLOWED.includes(file)) continue
+      const src = viewSource(file)
+      for (const m of src.matchAll(/v-for="\w+ in \[[^\]]{4,}\]"/g)) bad.push(`${file}: ${m[0]}`)
+    }
+    expect(bad, `这些下拉的选项就地写在模板里，应改为 import constants：\n${bad.join('\n')}`).toEqual([])
+  })
+})

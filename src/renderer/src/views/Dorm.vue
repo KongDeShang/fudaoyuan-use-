@@ -68,9 +68,7 @@
              读屏在那个日期框上只会念"编辑框"。把可见文案原样给它当可访问名 -->
         <el-date-picker v-model="checkDate" type="date" value-format="YYYY-MM-DD" size="small" style="width: 150px" aria-label="检查日期" />
         <el-divider direction="vertical" />
-        <el-button size="small" @click="setAll('优')">全部优</el-button>
-        <el-button size="small" @click="setAll('良')">全部良</el-button>
-        <el-button size="small" @click="setAll('差')">全部差</el-button>
+        <el-button v-for="lv in DORM_CHECK_LEVELS" :key="lv" size="small" @click="setAll(lv)">全部{{ lv }}</el-button>
       </div>
       <div class="check-list">
         <div v-for="room in allRooms" :key="room.id" class="check-item">
@@ -82,10 +80,11 @@
           <div class="check-item__members">{{ shortMembers(room) }}</div>
           <!-- 绑本地 checkLevels（不是 room.checkLevel）：后者是 store 里的记录对象，
                直接 v-model 会把这个纯界面字段写进数据库，详见 script 里 openCheck 上方 -->
+          <!-- 单选值来自 constants/status.js 的 DORM_CHECK_LEVELS（**单字**优/良/差，
+               不是"优秀/良好/合格"）—— 演示数据与历史记录存的都是这三个字，
+               下面那三行 CSS 类名也按它写 -->
           <el-radio-group v-model="checkLevels[roomKey(room)]" size="small">
-            <el-radio-button value="优">优</el-radio-button>
-            <el-radio-button value="良">良</el-radio-button>
-            <el-radio-button value="差">差</el-radio-button>
+            <el-radio-button v-for="lv in DORM_CHECK_LEVELS" :key="lv" :value="lv">{{ lv }}</el-radio-button>
           </el-radio-group>
         </div>
       </div>
@@ -236,6 +235,7 @@ import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
+import { DORM_CHECK_LEVELS } from '../utils/constants/status'
 import { splitNames } from '../utils/nameList'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
