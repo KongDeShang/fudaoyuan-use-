@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
 import { normalizeStudent } from '../utils/normalize'
+import { pruneLogs } from '../utils/operationLog'
 
 /**
  * 全局应用状态
@@ -292,7 +293,12 @@ export const useAppStore = defineStore('app', () => {
         settings.value = data.settings || {}
         custom.value = data.custom || {}
         seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
-        logs.value = data.logs || []
+        // 装载时顺手裁一次（批次四 · 4A）：保留天数可能已经变小，
+        // 或者这份库是几个月前导进来的。只裁内存里的这份 —— 真正的落盘
+        // 要等下一次 markDirty('logs')，免得每次启动都写一次磁盘。
+        logs.value = pruneLogs(data.logs || [], {
+          retentionDays: (data.settings || {}).logsRetentionDays
+        })
         conversations.value = data.conversations || []
         drafts.value = data.drafts || []
       }
@@ -490,19 +496,23 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
-   * 添加操作日志
+   * 添加操作日志。
+   *
+   * 批次四 · 4A 起：`actor` 缺省时补上当前用户（设置页那个姓名），并按
+   * 保留天数裁一边。裁剪放在**写入这一处**，是因为它是唯一保证会经过的地方 ——
+   * 分散到"读的时候裁一次、导出的时候再裁一次"，迟早有一条路忘了裁。
    */
   function addLog(entry, options = {}) {
     const log = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       timestamp: new Date().toISOString(),
+      actor: settings.value?.userName || settings.value?.counselor || '本机用户',
       ...entry
     }
     logs.value.unshift(log)
-    // 保持最近 500 条
-    if (logs.value.length > 500) {
-      logs.value = logs.value.slice(0, 500)
-    }
+    logs.value = pruneLogs(logs.value, {
+      retentionDays: settings.value?.logsRetentionDays
+    })
     if (!options.silent) {
       markDirty('logs')
     }

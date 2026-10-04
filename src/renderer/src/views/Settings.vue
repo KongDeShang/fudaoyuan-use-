@@ -287,6 +287,59 @@
               <span class="data-stat-item__value">{{ count }}</span>
             </div>
           </div>
+
+          <!-- 操作日志保留天数（批次四 · 4A）：日志页会一直攒，得有个上限，
+               而且上限该由用户定 —— 有的人要"查半年"，有的人嫌占地方。 -->
+          <div class="log-retention">
+            <span class="log-retention__label">操作日志保留</span>
+            <el-select v-model="logsRetentionDays" size="small" style="width: 120px" aria-label="日志保留天数" @change="saveLogsRetention">
+              <el-option v-for="d in LOG_RETENTION_OPTIONS" :key="d" :label="`${d} 天`" :value="d" />
+            </el-select>
+            <span class="log-retention__hint">
+              超过 {{ logsRetentionDays }} 天的日志会自动清理（最多保留 {{ MAX_LOGS }} 条）。
+            </span>
+          </div>
+        </el-card>
+
+        <!-- 帮助与反馈（批次四 · 4B / 4C） -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">💬 帮助与反馈</span>
+            </div>
+          </template>
+          <div class="help-actions">
+            <el-button @click="openFeedback"><el-icon><ChatDotRound /></el-icon> 意见反馈</el-button>
+            <el-button :disabled="!isElectronMode || exportingPackage" @click="exportPackage">
+              <el-icon><FirstAidKit /></el-icon>
+              {{ exportingPackage ? '正在导出…' : '一键导出诊断包' }}
+            </el-button>
+          </div>
+          <ul class="data-legend">
+            <li>
+              <b>意见反馈</b>：遇到问题、或者有想加的功能，从这里写。
+              <span class="data-legend__use">两条发送方式：调起邮件 / 存成反馈包自己发</span>
+            </li>
+            <li>
+              <b>一键导出诊断包</b>：一个 zip，含运行环境、脱敏后的操作日志、报错记录、数据条数。
+              <span class="data-legend__use">不含学生姓名、学号、成绩，可安全发出去</span>
+            </li>
+          </ul>
+          <div class="feedback-email">
+            <span class="feedback-email__label">接收反馈的邮箱</span>
+            <el-input
+              v-model="feedbackEmail"
+              size="small"
+              style="width: 260px"
+              placeholder="填了才能用「邮件发送」"
+              aria-label="接收反馈的邮箱"
+              @change="saveFeedbackEmail"
+            />
+            <span class="feedback-email__hint">
+              这是<b>收件人</b>地址（开发者或你自己）。留空时反馈对话框里的「用邮件发送」
+              不可用，「保存反馈包」照常能用。
+            </span>
+          </div>
         </el-card>
 
         <!-- 应用信息 -->
@@ -297,12 +350,38 @@
             </div>
           </template>
           <div class="app-info">
-            <div class="info-row"><span class="info-label">版本</span><span class="info-value">v{{ appVersion }}</span></div>
+            <div class="info-row">
+              <span class="info-label">版本</span>
+              <span class="info-value">
+                <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">v{{ appVersion }}</span>
+                <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain" style="margin-left: 8px">
+                  高级入口已解锁
+                </el-tag>
+              </span>
+            </div>
             <div class="info-row"><span class="info-label">运行环境</span><span class="info-value">{{ isElectronMode ? 'Electron 桌面端' : '浏览器' }}</span></div>
             <div class="info-row"><span class="info-label">数据存储</span><span class="info-value">IndexedDB（localStorage 兜底）</span></div>
+            <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——
+                 解锁后它才存在，平时在页面上看不见。 -->
+            <div v-if="advancedUnlocked" class="info-row">
+              <span class="info-label">高级入口</span>
+              <span class="info-value">
+                <el-button link type="primary" size="small" @click="openFeedback">
+                  带诊断信息的反馈
+                </el-button>
+              </span>
+            </div>
           </div>
         </el-card>
       </div>
+
+    <!-- 意见反馈（批次四 · 4B）：正文拼装与校验都在 utils/feedback.js 里 -->
+    <FeedbackDialog
+      v-model:visible="feedbackVisible"
+      :app-info="feedbackAppInfo"
+      :email="feedbackEmail"
+      :on-save-package="saveFeedbackPackage"
+    />
   </div>
 </template>
 
@@ -322,6 +401,12 @@ import { backupStateOf } from '../utils/backup'
 import { relativeTime, TERM_OPTIONS } from '../utils/dates'
 import { APP_VERSION } from '../utils/version'
 import { DEFAULT_RULES, scanAlerts } from '../utils/alertRules'
+import { LOG_RETENTION_DEFAULT, MAX_LOGS, pruneLogs } from '../utils/operationLog'
+import { DEFAULT_FEEDBACK_EMAIL } from '../utils/feedback'
+import { dataStatsOf, buildDiagnosticsPayload } from '../utils/diagnosticsExport'
+import { exportDiagnosticPackage } from '../utils/ebridge'
+import { useTierStore } from '../features/tierStore'
+import FeedbackDialog from '../components/feedback/FeedbackDialog.vue'
 import { RULE_DESCRIPTIONS } from '../utils/ai/alertPanel'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 
@@ -330,34 +415,37 @@ const route = useRoute()
 
 const appVersion = ref(APP_VERSION)
 const isElectronMode = isElectron()
+const tierStore = useTierStore()
 // 深浅偏好与顶栏图标共用 utils/theme.js 的同一份 localStorage，两边天然同步
 const themePref = ref(readMirror())
 
-// 数据统计（原备份页迁入数据管理）
-const dataStats = computed(() => ({
-  '学生档案': store.students.length,
-  '工作任务': store.tasks.length,
-  '谈话记录': store.talks.length,
-  '考勤记录': store.attendance.length,
-  '宿舍管理': store.dorm.length,
-  '假期动向': store.leave.length,
-  '家长联系': store.pcontact.length,
-  '校外住宿': store.stay.length,
-  '记过处分': store.discipline.length,
-  '学业预警': store.warnhelp.length,
-  '成绩记录': store.scores.length,
-  '家庭困难': store.finance.length,
-  '评优榜样': store.honor.length,
-  '科创竞赛': store.comp.length,
-  '党团发展': store.party.length,
-  '班团组织': store.org.length,
-  '主题班会': store.meeting.length,
-  '重点学生': store.focus.length,
-  '心理摸排': store.psych.length,
-  '安全事件': store.safety.length,
-  '毕业生就业': store.graduate.length,
-  '日程表': store.node.length
-}))
+/**
+ * 数据统计（原备份页迁入数据管理）。
+ *
+ * 清单本体在 `utils/diagnosticsExport.js` 的 DATA_STAT_ITEMS —— 诊断包里的
+ * data-stats.json 用的是同一份。界面上显示 22 项、包里只有 18 项的话，
+ * 用户会以为导出漏了。
+ */
+const dataStats = computed(() => dataStatsOf(store))
+
+/**
+ * 操作日志保留天数（批次四 · 4A）。改完**立刻按新口径裁一遍**并把结果写回 ——
+ * 只改设置不裁，用户把 180 天调成 30 天之后，那 150 天的旧日志还会一直躺在库里，
+ * 界面上写着"超过 30 天自动清理"却什么都没发生。
+ */
+const LOG_RETENTION_OPTIONS = [30, 90, 180, 365, 3650]
+const logsRetentionDays = ref(LOG_RETENTION_DEFAULT)
+
+function saveLogsRetention(days) {
+  const merged = { ...store.settings, logsRetentionDays: Number(days) || LOG_RETENTION_DEFAULT }
+  store.settings = merged
+  const before = (store.logs || []).length
+  store.logs = pruneLogs(store.logs || [], { retentionDays: merged.logsRetentionDays })
+  store.markDirty('logs')
+  store.markDirty('settings')
+  const removed = before - store.logs.length
+  ElMessage.success(removed > 0 ? `保留天数已改为 ${merged.logsRetentionDays} 天，清理掉 ${removed} 条旧日志` : `保留天数已改为 ${merged.logsRetentionDays} 天`)
+}
 
 /**
  * 存储状态的一句话摘要（只给诊断报告用）。
@@ -497,6 +585,8 @@ onMounted(async () => {
       semesterStart: saved.semesterStart || '',
       psychPeriod: saved.psychPeriod || 'month'
     })
+    logsRetentionDays.value = Number(saved.logsRetentionDays) || LOG_RETENTION_DEFAULT
+    feedbackEmail.value = String(saved.feedbackEmail || DEFAULT_FEEDBACK_EMAIL)
   }
   appVersion.value = await getAppVersion()
   // 默认备份目录由主进程决定（userData/backups），要问一次才显示得出来。
@@ -651,6 +741,83 @@ async function exportDiagnosticsInfo() {
   } catch (e) {
     ElMessage.error(`导出失败：${e?.message || e}`)
   }
+}
+
+/* ── 帮助与反馈（批次四 · 4B / 4C） ─────────────────────────────── */
+
+const feedbackVisible = ref(false)
+const exportingPackage = ref(false)
+const feedbackEmail = ref(DEFAULT_FEEDBACK_EMAIL)
+
+/** 隐藏入口：连点版本号 5 次解锁。解锁状态只存在内存里（重开又藏起来） */
+const advancedUnlocked = ref(false)
+const TAPS_TO_UNLOCK = 5
+let versionTaps = 0
+
+function tapVersion() {
+  versionTaps += 1
+  if (versionTaps >= TAPS_TO_UNLOCK && !advancedUnlocked.value) {
+    advancedUnlocked.value = true
+    ElMessage.success('高级入口已解锁')
+  }
+}
+
+/** 反馈对话框里自动填的那一段环境信息（都是应用自己知道的，不让用户手打） */
+const feedbackAppInfo = computed(() => ({
+  应用版本: `v${appVersion.value}`,
+  档位: tierStore.tierLabel,
+  运行环境: isElectronMode ? 'Electron 桌面端' : '浏览器',
+  当前页面: route.path
+}))
+
+function openFeedback() {
+  feedbackVisible.value = true
+}
+
+function saveFeedbackEmail(v) {
+  const email = String(v || '').trim()
+  store.settings = { ...store.settings, feedbackEmail: email }
+  store.markDirty('settings')
+  ElMessage.success(email ? '接收邮箱已保存' : '已清空接收邮箱（只能用「保存反馈包」）')
+}
+
+/**
+ * 一键导出诊断包（4C）。与错误弹窗里那个按钮**走同一个 payload 构造函数**，
+ * 两边拼出来的包必须一模一样 —— 用户在哪个入口点的，不该决定里面有什么。
+ */
+async function exportPackage() {
+  exportingPackage.value = true
+  try {
+    const r = await exportDiagnosticPackage(buildDiagnosticsPayload({
+      store,
+      routePath: route.path,
+      tierLabel: tierStore.tierLabel,
+      activated: tierStore.activated
+    }))
+    if (!r?.ok) {
+      ElMessage.error(`导出失败：${r?.error || '非桌面端环境'}`)
+      return
+    }
+    await openPath(r.dir)
+    ElMessage.success(`诊断包已导出（${Math.round((r.bytes || 0) / 1024)} KB），已打开所在目录`)
+  } catch (e) {
+    ElMessage.error(`导出失败：${e?.message || e}`)
+  } finally {
+    exportingPackage.value = false
+  }
+}
+
+/** 反馈对话框的「保存反馈包」（4B 的备选通道）：反馈 + 截图 + 诊断信息一个 zip */
+async function saveFeedbackPackage({ text, screenshots, includeDiagnostics }) {
+  const r = await exportDiagnosticPackage(buildDiagnosticsPayload({
+    store,
+    routePath: route.path,
+    tierLabel: tierStore.tierLabel,
+    activated: tierStore.activated,
+    feedback: { text, screenshots, includeDiagnostics: includeDiagnostics !== false }
+  }))
+  if (r?.ok) await openPath(r.dir)
+  return r
 }
 
 async function factoryReset() {
@@ -860,6 +1027,24 @@ function downloadTemplate() {
   border: 1px solid var(--line);
   color: var(--text-1);
 }
+
+.log-retention { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.log-retention__label { font-size: 13px; color: var(--text-2); }
+.log-retention__hint { font-size: 12px; color: var(--text-mute); }
+
+/* 帮助与反馈（批次四 · 4B / 4C） */
+.help-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.feedback-email { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.feedback-email__label { font-size: 13px; color: var(--text-2); }
+.feedback-email__hint { font-size: 12px; color: var(--text-mute); flex: 1 1 100%; }
+
+/*
+  隐藏入口的落点：版本号看起来是普通文字，但键盘也能触发
+  （v-activate 补的 role/tabindex/keydown 就在这里起作用），
+  聚焦时给个可见的圈 —— 否则键盘用户 Tab 到一个"看不见的按钮"上。
+*/
+.version-tap { cursor: default; user-select: none; }
+.version-tap:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 3px; }
 
 .data-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
 .data-stat-item {

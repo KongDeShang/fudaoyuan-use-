@@ -113,7 +113,7 @@ describe('计数器本身', () => {
 })
 
 describe('真实写入路径会 +1', () => {
-  it('useCrud 新增一条记录', () => {
+  it('useCrud 新增一条记录（记录 + 自动日志 = 两个集合，所以是 +2）', () => {
     const store = useAppStore()
     const crud = useCrud(store, {
       collection: 'discipline',
@@ -123,7 +123,17 @@ describe('真实写入路径会 +1', () => {
     const before = store.dataRevision
     crud.onSubmit({ studentName: '张伟', type: '警告', reason: '旷课' })
     expect(store.discipline).toHaveLength(1)
-    expect(store.dataRevision).toBe(before + 1)
+    // 批次四（4A）把 useCrud 接到了操作日志上 —— 日志页那句「操作会自动记录」
+    // 从"UI 说了代码没做"变成了真的会记。于是一次 onSubmit 改了**两个**
+    // 持久化集合：discipline 和 logs。
+    //
+    // dataRevision 数的是"有几次改动要落盘"（见上面「addLog（非 silent）」
+    // 那条：写日志本来就会 +1），所以这里本来就是 +2，不是计数器多跳了一下。
+    // 反过来想就清楚了：这条日志必须走 markDirty('logs') 才会被落盘
+    // （logs 在 SAVE_SYNC_PARTS 里，markDirty 就是它的保存触发），
+    // 所以不存在"把它改成 silent 就回到 +1"的选项 —— 那等于日志不存盘。
+    expect(store.logs).toHaveLength(1)
+    expect(store.dataRevision).toBe(before + 2)
   })
 
   it('addLog（非 silent）', () => {

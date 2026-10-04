@@ -1,6 +1,7 @@
 import { ref, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { uid, today } from './dates'
+import { logChangeTo } from './operationLog'
 
 /**
  * 列表页的「增 / 改 / 删」样板。
@@ -95,6 +96,17 @@ export function useCrud(store, {
    * 各有语义，一刀切会动到不该动的地方。学生档案走 mapCreate →
    * normalizeStudent，那边本来就 trim，这里再过一遍是幂等的。
    */
+  /**
+   * 记一条操作日志。
+   *
+   * 为什么写在这里、而不是让 26 个视图各自调一次：日志页从上线起就写着
+   * 「操作会自动记录」，而**一个视图都没写过** —— 手动增删改一百条记录，
+   * 日志页一条都不显示。放在 useCrud 这一处，"自动记录"才真的自动。
+   */
+  function logChange({ action, before, after }) {
+    logChangeTo(store, { collection, action, before, after })
+  }
+
   function trimStrings(data) {
     const out = {}
     for (const [key, value] of Object.entries(data)) {
@@ -122,11 +134,17 @@ export function useCrud(store, {
       const prev = { ...record }
       const patch = touch ? { ...data, updatedAt: new Date().toISOString() } : data
       Object.assign(record, patch)
+      // after 在级联回调**之前**取：onAfterUpdate 会改 record（改名级联），
+      // 但那属于"这次编辑的连带效果"，日志要记的是用户在弹窗里改了什么。
+      const after = { ...record }
       onAfterUpdate?.(record, prev)
+      logChange({ action: '编辑', before: prev, after })
       ElMessage.success(messages.updated || '已更新')
     } else {
       const draft = { ...data, id: uid(idPrefix) }
-      store[collection].push(mapCreate ? mapCreate(draft) : { ...draft, createdAt: today() })
+      const created = mapCreate ? mapCreate(draft) : { ...draft, createdAt: today() }
+      store[collection].push(created)
+      logChange({ action: '添加', after: created })
       ElMessage.success(messages.added || '已添加')
     }
     store.markDirty(collection)
@@ -153,6 +171,7 @@ export function useCrud(store, {
       return
     }
     store[collection].splice(idx, 1)
+    logChange({ action: '删除', before: record })
     store.markDirty(collection)
     ElMessage.success(messages.deleted || '已删除')
     try {

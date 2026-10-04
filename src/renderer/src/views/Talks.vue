@@ -208,6 +208,7 @@ import { useGroupDrill } from '../utils/useGroupDrill'
 import { TALK_WAYS } from '../utils/constants/status'
 import { exportCSV } from '../utils/exportSheets'
 import { pinyinMatch } from '../utils/pinyin'
+import { logChangeTo } from '../utils/operationLog'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -402,6 +403,12 @@ function onBatchSubmit ({ names, values }) {
   for (const name of names) {
     store.talks.push(normalizeTalk({ ...values, studentName: name, id: uid('talk') }))
   }
+  // 批量登记记一条**汇总**日志，不是每人一条：一个班 40 人就是 40 条日志，
+  // 日志页立刻被同一件事刷满，真正要看的那条反而找不着。条数写在 count 里。
+  logChangeTo(store, {
+    collection: 'talks', action: '添加', before: null,
+    after: { ...values, studentName: names.join('、') }, count: names.length
+  })
   store.markDirty('talks')
   ElMessage.success(`已为 ${names.length} 名学生登记谈话`)
 }
@@ -409,10 +416,16 @@ function onBatchSubmit ({ names, values }) {
 function onSubmit(data) {
   if (editingId.value) {
     const idx = store.talks.findIndex(t => t.id === editingId.value)
-    if (idx >= 0) Object.assign(store.talks[idx], data, { updatedAt: new Date().toISOString() })
+    if (idx >= 0) {
+      const prev = { ...store.talks[idx] }
+      Object.assign(store.talks[idx], data, { updatedAt: new Date().toISOString() })
+      logChangeTo(store, { collection: 'talks', action: '编辑', before: prev, after: { ...store.talks[idx] } })
+    }
     ElMessage.success('谈话记录已更新')
   } else {
-    store.talks.push(normalizeTalk({ ...data, id: uid('talk') }))
+    const created = normalizeTalk({ ...data, id: uid('talk') })
+    store.talks.push(created)
+    logChangeTo(store, { collection: 'talks', action: '添加', after: created })
     ElMessage.success('谈话记录已添加')
   }
   store.markDirty('talks')
@@ -428,6 +441,7 @@ async function confirmDelete(talk) {
     const idx = store.talks.findIndex(t => t.id === talk.id)
     if (idx >= 0) {
       store.talks.splice(idx, 1)
+      logChangeTo(store, { collection: 'talks', action: '删除', before: talk })
       store.markDirty('talks')
       ElMessage.success('已删除')
     }

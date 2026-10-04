@@ -4,6 +4,7 @@ import os from 'os'
 import path from 'path'
 import { registerAppIpc, FACTORY_RESET_KEEP, diagnosticsDir } from '../src/main/appIpc.js'
 import { crashReportsDir } from '../src/main/crashGuard.js'
+import { readZip } from '../src/main/zip.js'
 
 /**
  * 应用级 IPC 的两件要紧事：
@@ -213,5 +214,58 @@ describe('app:diagnostics：写出一份报告，只含计数不含学生数据�
     expect(fs.existsSync(a.path)).toBe(true)
     expect(fs.existsSync(b.path)).toBe(true)
     expect(path.basename(a.path)).toMatch(/^diagnostics-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.txt$/)
+  })
+})
+
+describe('app:exportDiagnosticPackage：真落一个 zip，且里面没有学生数据', () => {
+  it('返回 ok 与路径，盘上确实是个能被 readZip 解开的包', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    const r = await c.call('app:exportDiagnosticPackage', {
+      tierLabel: '标准版',
+      activated: false,
+      rendererInfo: { version: '1.1.0', route: '/settings', counts: { 学生档案: 240 }, errors: [] },
+      settings: { userName: '王老师', licenseKey: 'SECRET-CODE' },
+      logs: [{
+        id: 'l1', timestamp: '2026-10-04T07:00:00.000Z', module: '重点学生', action: '编辑',
+        target: '张三', person: true, diff: [{ field: 'notes', label: '备注', old: '父亲患病', new: '' }]
+      }]
+    })
+
+    expect(r.ok).toBe(true)
+    expect(r.dir).toBe(diagnosticsDir(userData))
+    expect(path.basename(r.path)).toMatch(/^诊断包_教育工作台_v1\.1\.0_\d{8}_\d{6}\.zip$/)
+
+    const back = readZip(fs.readFileSync(r.path))
+    expect(back.map(e => e.name)).toContain('README.txt')
+    expect(back.map(e => e.name)).toContain('operation-logs.json')
+
+    const all = back.map(e => e.data.toString('utf8')).join('\n')
+    expect(all).not.toContain('张三')
+    expect(all).not.toContain('SECRET-CODE')
+    expect(all).not.toContain('父亲患病')
+    // 诊断要的东西还在
+    expect(all).toContain('标准版')
+    expect(all).toContain('重点学生')
+  })
+
+  it('payload 是垃圾（null / 字符串）时也能导，不炸', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    for (const v of [undefined, null, 'x', 42]) {
+      const r = await c.call('app:exportDiagnosticPackage', v)
+      expect(r.ok).toBe(true)
+    }
+  })
+
+  it('同一秒连点两次不覆盖：第二次带序号，两个文件都在', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    const a = await c.call('app:exportDiagnosticPackage', {})
+    const b = await c.call('app:exportDiagnosticPackage', {})
+    expect(a.path).not.toBe(b.path)
+    expect(fs.existsSync(a.path)).toBe(true)
+    expect(fs.existsSync(b.path)).toBe(true)
+    expect(path.basename(b.path)).toMatch(/-1\.zip$/)
   })
 })

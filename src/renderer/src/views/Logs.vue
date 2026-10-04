@@ -3,9 +3,6 @@
     <div class="page-header">
       <h2 class="page-title">操作日志</h2>
       <div class="header-actions">
-        <el-select v-model="filterAction" placeholder="操作类型" aria-label="操作类型" clearable size="small" style="width: 120px">
-          <el-option v-for="a in actionTypes" :key="a" :label="a" :value="a" />
-        </el-select>
         <el-button size="small" :disabled="!hasRollbackable" @click="undoLastAiWrite">
           <el-icon><RefreshLeft /></el-icon> 撤销最近一步 AI 写入
         </el-button>
@@ -15,15 +12,105 @@
       </div>
     </div>
 
-    <el-card shadow="hover">
+    <!-- 统计卡：给的是"最近发生了什么"的第一眼，不是重复列表 -->
+    <div class="log-stats">
+      <div v-for="s in stats" :key="s.label" class="log-stat">
+        <span class="log-stat__value">{{ s.value }}</span>
+        <span class="log-stat__label">{{ s.label }}</span>
+      </div>
+    </div>
+
+    <el-card shadow="hover" class="log-card">
+      <div class="log-filters">
+        <el-input
+          v-model="keyword"
+          placeholder="搜索学生、模块、改了什么"
+          aria-label="搜索日志"
+          clearable
+          size="small"
+          class="log-filters__search"
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <!-- 模块下拉的选项**由数据算出来**，不是写死的枚举：枚举一定会过期，
+             而过期的表现是"筛不到"。同理下面操作类型。 -->
+        <el-select v-model="filterModule" placeholder="模块" aria-label="按模块筛选" clearable size="small" class="log-filters__select">
+          <el-option v-for="m in moduleOptions" :key="m" :label="m" :value="m" />
+        </el-select>
+        <el-select v-model="filterAction" placeholder="操作类型" aria-label="按操作类型筛选" clearable size="small" class="log-filters__select">
+          <el-option v-for="a in actionOptions" :key="a" :label="a" :value="a" />
+        </el-select>
+        <el-select v-model="filterRange" aria-label="按时间筛选" size="small" class="log-filters__select">
+          <el-option v-for="r in RANGES" :key="r.value" :label="r.label" :value="r.value" />
+        </el-select>
+        <span v-if="filteredLogs.length !== logs.length" class="log-filters__count">
+          {{ filteredLogs.length }} / {{ logs.length }} 条
+        </span>
+      </div>
+
       <div v-if="filteredLogs.length" class="log-list">
         <div v-for="log in filteredLogs" :key="log.id" class="log-item">
-          <div class="log-item__time">{{ log.timestamp }}</div>
-          <StatusBadge :label="log.action" :variant="actionVariant(log.action)" />
-          <div class="log-item__detail">{{ log.detail || log.target || '' }}</div>
+          <div
+            class="log-item__row"
+            :class="{ 'log-item__row--flat': !canSeeDetail }"
+            v-activate
+            :aria-expanded="expandedId === log.id"
+            @click="canSeeDetail && toggle(log.id)"
+          >
+            <span class="log-item__time">{{ formatTime(log.timestamp) }}</span>
+            <StatusBadge :label="log.action" :variant="actionVariant(log.action)" />
+            <span class="log-item__module">{{ log.module || '—' }}</span>
+            <span class="log-item__detail">
+              {{ log.detail || log.target || '（无描述）' }}
+              <span v-if="log.count > 1" class="log-item__count">共 {{ log.count }} 条</span>
+            </span>
+            <span v-if="canSeeDetail" class="log-item__chevron" :class="{ 'is-open': expandedId === log.id }">
+              <el-icon><ArrowDown /></el-icon>
+            </span>
+          </div>
+
+          <div v-if="canSeeDetail && expandedId === log.id" class="log-detail">
+            <div class="log-detail__meta">
+              <span>操作者：{{ log.actor || '未记录' }}</span>
+              <span>来源：{{ SOURCE_LABELS[log.source] || log.source || '手动' }}</span>
+              <span>{{ formatFullTime(log.timestamp) }}</span>
+            </div>
+
+            <table v-if="log.diff && log.diff.length" class="log-diff">
+              <thead>
+                <tr><th>字段</th><th>改前</th><th>改后</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="d in log.diff" :key="d.field">
+                  <td class="log-diff__field">{{ d.label || d.field }}</td>
+                  <td class="log-diff__old">{{ display(d.old) }}</td>
+                  <td class="log-diff__new">{{ display(d.new) }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div v-else class="log-detail__note">这条日志没有字段级差异（新增或删除整条记录）。</div>
+          </div>
         </div>
       </div>
-      <EmptyState v-else icon="Notebook" title="暂无操作日志" description="操作会自动记录" />
+
+      <!-- 空态要分清"一条都没有"和"筛没了"：都显示"暂无操作日志"会让人以为记录丢了 -->
+      <EmptyState
+        v-else-if="!logs.length"
+        icon="Notebook"
+        title="暂无操作日志"
+        description="新增、修改、删除记录后会自动记在这里"
+      />
+      <EmptyState
+        v-else
+        icon="Search"
+        title="没有符合条件的日志"
+        :description="`共 ${logs.length} 条日志，换个筛选条件试试`"
+      />
+
+      <div class="log-footnote">
+        日志按设置的保留天数自动清理（当前 {{ retentionDays }} 天）。
+        <template v-if="!canSeeDetail">字段级明细是标准版功能。</template>
+      </div>
     </el-card>
   </div>
 </template>
@@ -32,34 +119,157 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { RefreshLeft, Delete, Search, ArrowDown } from '@element-plus/icons-vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import { AI_WRITE_ACTION } from '../utils/ai/writeOps'
 import { rollbackAiWrites } from '../utils/ai/writeConfirm'
+import { LOG_ACTIONS, LOG_RETENTION_DEFAULT } from '../utils/operationLog'
+import { useFeature } from '../features/useFeature'
 
 const store = useAppStore()
-const filterAction = ref('')
 
-// 这张表是"筛选项"，不是"白名单"—— 只列得出一部分，用户按别的类型筛就会
-// 把另一部分悄悄藏起来。所以新增一类日志（AI 写入、模型配置）要跟着补进来
-const actionTypes = ['添加', '编辑', '删除', AI_WRITE_ACTION, '配置', '导入', '导出', '登录', '备份', '恢复']
+/**
+ * 档位：`logs.audit` 基础版是 'basic'（只有"谁改了哪条"，没有字段级明细），
+ * 标准版起是 'full'。这里**只问一次**，明细面板与来源列按它显示或不显示 ——
+ * 判断本身在 features/featureFlags.js，不在这里再写一遍。
+ */
+const { level: auditLevel } = useFeature('logs.audit')
+const canSeeDetail = computed(() => auditLevel.value === 'full')
+
+const SOURCE_LABELS = {
+  manual: '手动',
+  'ai-write': 'AI 写入',
+  import: '导入',
+  system: '系统',
+  demo: '示例数据'
+}
+
+const RANGES = [
+  { value: 'all', label: '全部时间', days: null },
+  { value: 'today', label: '今天', days: 0 },
+  { value: '7d', label: '近 7 天', days: 7 },
+  { value: '30d', label: '近 30 天', days: 30 }
+]
+
+const keyword = ref('')
+const filterModule = ref('')
+const filterAction = ref('')
+const filterRange = ref('all')
+const expandedId = ref('')
+
+const logs = computed(() => (Array.isArray(store.logs) ? store.logs : []))
+const retentionDays = computed(() => Number(store.settings?.logsRetentionDays) || LOG_RETENTION_DEFAULT)
+
+/** 模式与筛选项按"新的在前"排（addLog 是这样存的，导入的旧数据不一定） */
+const sorted = computed(() =>
+  [...logs.value].sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)))
+)
+
+const moduleOptions = computed(() => unique(sorted.value.map(l => l.module).filter(Boolean)))
+const actionOptions = computed(() => {
+  const seen = unique(sorted.value.map(l => l.action).filter(Boolean))
+  // 动作词表里的常见项也列出来（哪怕最近没出现过），用户按"删除"筛时
+  // 不该因为"最近没人删过"而下拉里空空如也。
+  // AI_WRITE_ACTION 单列：它不在这张通用词表里（那张表在 operationLog.js，
+  // 不该反向依赖 AI 写入模块），但用户一样会想按它筛。
+  return unique([...LOG_ACTIONS, AI_WRITE_ACTION, ...seen])
+})
+
+function unique(arr) {
+  return [...new Set(arr)]
+}
+
+/** 时间范围的起点（本地零点）。'today' 用今天零点而不是"减去 0 天"，语义一样但更直白 */
+function rangeStart(value) {
+  const r = RANGES.find(x => x.value === value)
+  if (!r || r.days == null) return null
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - r.days)
+  return d.getTime()
+}
 
 const filteredLogs = computed(() => {
-  let list = [...store.logs]
-  if (filterAction.value) list = list.filter(l => l.action === filterAction.value)
-  return list.sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)))
+  const start = rangeStart(filterRange.value)
+  const kw = keyword.value.trim().toLowerCase()
+  return sorted.value.filter((l) => {
+    if (filterModule.value && l.module !== filterModule.value) return false
+    if (filterAction.value && l.action !== filterAction.value) return false
+    if (start != null) {
+      const t = new Date(l.timestamp).getTime()
+      // 时间戳坏掉的条目在按时间筛时**排除**（用户要的就是时间范围），
+      // 但在"全部时间"下照常显示 —— 与 pruneLogs 的保留策略相反，因为
+      // 那里删数据要保守，这里只是筛出来看。
+      if (Number.isNaN(t) || t < start) return false
+    }
+    if (!kw) return true
+    return searchText(l).includes(kw)
+  })
+})
+
+/** 一条日志的可搜文本：把 diff 的字段名与新旧值也带上，"找那次把班级改掉的"才搜得到 */
+function searchText(l) {
+  const parts = [l.module, l.action, l.target, l.detail, l.actor]
+  for (const d of (l.diff || [])) parts.push(d.label, d.field, String(d.old), String(d.new))
+  return parts.filter(Boolean).join(' ').toLowerCase()
+}
+
+const stats = computed(() => {
+  const dayStart = rangeStart('today')
+  const weekStart = rangeStart('7d')
+  let today = 0
+  let week = 0
+  for (const l of logs.value) {
+    const t = new Date(l.timestamp).getTime()
+    if (Number.isNaN(t)) continue
+    if (t >= dayStart) today += 1
+    if (t >= weekStart) week += 1
+  }
+  return [
+    { label: '今日操作', value: today },
+    { label: '近 7 天', value: week },
+    { label: '全部记录', value: logs.value.length }
+  ]
 })
 
 /** 还有没有"撤销得动"的 AI 写入：撤销按钮据此可用 */
 const hasRollbackable = computed(() =>
-  store.logs.some(l => l && l.origin === 'ai-write' && l.undo)
+  logs.value.some(l => l && l.origin === 'ai-write' && l.undo)
 )
 
+function toggle(id) {
+  expandedId.value = expandedId.value === id ? '' : id
+}
+
 function actionVariant(action) {
-  if (action === '删除') return 'danger'
+  if (action === '删除' || action === '批量删除') return 'danger'
   if (action === '添加') return 'success'
   if (action === '编辑') return 'warning'
   return 'info'
+}
+
+/** 列表里只要日期 + 时分；年份在跨年场景才有意义，而日志默认只留半年 */
+function formatTime(ts) {
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return String(ts || '')
+  const p = n => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+function formatFullTime(ts) {
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return String(ts || '')
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+/** 空值显示成「（空）」：留白会让人以为是漏了一行 */
+function display(v) {
+  if (v === '' || v === undefined || v === null) return '（空）'
+  if (v === true) return '是'
+  if (v === false) return '否'
+  return String(v)
 }
 
 /**
@@ -95,9 +305,53 @@ async function clearLogs() {
 
 <style scoped>
 .logs-view { max-width: 1200px; margin: 0 auto; }
-.log-list { display: flex; flex-direction: column; gap: 4px; }
-.log-item { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--r-xs, 6px); transition: background var(--dur-fast); }
-.log-item:hover { background: var(--card-2, #fafafa); }
-.log-item__time { font-size: 12px; color: var(--text-mute); min-width: 140px; font-family: monospace; }
-.log-item__detail { font-size: 13px; color: var(--text-2); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.log-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
+.log-stat {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 12px 16px; border-radius: var(--radius, 10px);
+  background: var(--card, #fff); border: 1px solid var(--line-soft, #f0efec);
+}
+.log-stat__value { font-size: 22px; font-weight: 600; color: var(--text-1, #1f2329); font-variant-numeric: tabular-nums; }
+.log-stat__label { font-size: 12px; color: var(--text-mute, #8a8f99); }
+
+.log-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.log-filters__search { width: 240px; }
+.log-filters__select { width: 128px; }
+.log-filters__count { font-size: 12px; color: var(--text-mute, #8a8f99); margin-left: auto; }
+
+.log-list { display: flex; flex-direction: column; gap: 2px; }
+.log-item { border-radius: var(--r-xs, 6px); }
+.log-item__row {
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  border-radius: var(--r-xs, 6px); cursor: pointer;
+  transition: background var(--dur-fast, 0.15s);
+}
+.log-item__row:hover { background: var(--card-2, #fafafa); }
+.log-item__row--flat { cursor: default; }
+.log-item__time { font-size: 12px; color: var(--text-mute, #8a8f99); min-width: 92px; font-family: monospace; }
+.log-item__module { font-size: 12px; color: var(--text-2, #4e5969); min-width: 72px; }
+.log-item__detail { font-size: 13px; color: var(--text-2, #4e5969); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-item__count { margin-left: 6px; color: var(--text-mute, #8a8f99); font-size: 12px; }
+.log-item__chevron { color: var(--text-mute, #8a8f99); transition: transform 0.15s ease; display: inline-flex; }
+.log-item__chevron.is-open { transform: rotate(180deg); }
+
+.log-detail {
+  margin: 0 12px 8px 104px; padding: 10px 12px;
+  border-radius: var(--r-xs, 6px); background: var(--card-2, #fafafa);
+  border: 1px solid var(--line-soft, #f0efec);
+}
+.log-detail__meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-mute, #8a8f99); margin-bottom: 8px; }
+.log-detail__note { font-size: 12px; color: var(--text-mute, #8a8f99); }
+.log-diff { width: 100%; border-collapse: collapse; font-size: 12px; }
+.log-diff th {
+  text-align: left; font-weight: 500; color: var(--text-mute, #8a8f99);
+  padding: 4px 8px; border-bottom: 1px solid var(--line-soft, #f0efec);
+}
+.log-diff td { padding: 4px 8px; vertical-align: top; color: var(--text-2, #4e5969); word-break: break-word; }
+.log-diff__field { color: var(--text-1, #1f2329); white-space: nowrap; }
+.log-diff__old { text-decoration: line-through; text-decoration-color: var(--line-3, #d8d8d8); opacity: 0.75; }
+.log-diff__new { color: var(--text-1, #1f2329); }
+
+.log-footnote { margin-top: 12px; font-size: 12px; color: var(--text-mute, #8a8f99); }
 </style>

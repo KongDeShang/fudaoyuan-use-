@@ -33,13 +33,14 @@ const withLogs = () => makeStore({
 })
 
 describe('buildLogs：时间线与范围', () => {
-  it('无 range → 最近 10 条并注明保留上限', () => {
+  it('无 range → 最近 10 条并注明保留口径', () => {
     const d = buildLogs(withLogs())
     const lines = d.lines.join('\n')
     expect(lines).toContain('操作日志 · 本机数据算出')
     expect(lines).toContain('最近 10 条共 3 条')
     expect(lines).toContain('AI写入 修改张伟的宿舍')
-    expect(lines).toContain('日志保留最近 500 条')
+    // 批次四起保留口径是「按天数自动清理」，不再是一个可能不对的固定条数
+    expect(lines).toContain('日志按保留天数自动清理')
   })
 
   it('有 range → 只留范围内的日志', () => {

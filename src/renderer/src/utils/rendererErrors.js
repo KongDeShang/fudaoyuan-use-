@@ -23,9 +23,34 @@ let errors = []
 const installed = new WeakSet()
 let clock = () => new Date()
 
+/**
+ * 订阅"刚刚记了一条错误"（批次四 · 4B）。
+ *
+ * 给反馈入口用的：出错时弹一次「要不要反馈 / 导出诊断信息」。
+ * 订阅者**不是**用来显示错误的 —— 这个模块的设计原则是"不弹窗、不打断"
+ * （见文件头），订阅者只在它自己判断值得打断时才动，而且"每次会话只打断
+ * 一次"这件事必须由订阅者自己负责（这个模块不替它记）。
+ */
+const listeners = new Set()
+
+export function subscribeErrors(cb) {
+  if (typeof cb !== 'function') return () => {}
+  listeners.add(cb)
+  return () => listeners.delete(cb)
+}
+
 function push(entry) {
   errors.push(entry)
   if (errors.length > MAX_ERRORS) errors = errors.slice(-MAX_ERRORS)
+  // 订阅者报错不能反过来影响记录本身：这里已经落进缓冲区了，
+  // 它是"事后能查"的唯一来源，不该被一个监听器的异常带走。
+  for (const cb of listeners) {
+    try {
+      cb(entry)
+    } catch (e) {
+      console.error('[错误订阅] 监听器抛错', e)
+    }
+  }
 }
 
 /** 归一化：任何值都可能被 throw（字符串、对象、undefined），报告里不该出现 "[object Object]" */

@@ -63,6 +63,19 @@ export async function exportDiagnostics(rendererInfo) {
   return await window.electronAPI.app.diagnostics(rendererInfo)
 }
 
+/**
+ * 一键导出诊断包（zip）。
+ *
+ * payload 里带的是**只有渲染层知道**的那几样：操作日志、设置、当前页、
+ * 界面报错、档位名。授权码 / 密钥不在里面，也不该在里面 —— 主进程那侧
+ * 还会按 key 名再拦一道（diagnosticPackage.js 的 SECRET_KEY_RE）。
+ * 脱敏**一律在主进程做**，调用方不需要（也不应该）先洗一遍。
+ */
+export async function exportDiagnosticPackage(payload) {
+  if (!window.electronAPI?.app?.exportDiagnosticPackage) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.app.exportDiagnosticPackage(payload)
+}
+
 // ===== 备份操作 =====
 
 /**

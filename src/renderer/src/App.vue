@@ -59,6 +59,12 @@
     :student-id="globalProfileStudentId"
     @edit="onGlobalEdit"
   />
+  <!--
+    批次四 · 4B：出错时的反馈入口。
+    只挂一次 —— 出错当下是唯一还记得"我刚才在点哪个按钮"的时刻。
+    "每次会话最多弹一次"与设置里的「不再提示」由组件自己管。
+  -->
+  <ErrorFeedbackPrompt />
 </template>
 
 <script setup>
@@ -79,6 +85,7 @@ import ShortcutHelp from './components/ShortcutHelp.vue'
 import StudentProfileDrawer from './components/student/StudentProfileDrawer.vue'
 import AiDock from './components/ai/AiDock.vue'
 import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
+import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
 import { useFeature } from './features/useFeature'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'

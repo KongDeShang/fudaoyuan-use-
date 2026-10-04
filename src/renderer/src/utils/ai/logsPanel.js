@@ -60,6 +60,6 @@ export function buildLogs (store, opts) {
     const detail = l.detail ? `（${l.detail}）` : ''
     lines.push(`${i + 1}. ${time} ${act}${title ? ` ${title}` : ''}${detail}`)
   })
-  if (!range) lines.push('（日志保留最近 500 条，可按「今天/本周/本月」筛）')
+  if (!range) lines.push('（日志按保留天数自动清理，可按「今天/本周/本月」筛）')
   return { lines, refs, narratable: true }
 }

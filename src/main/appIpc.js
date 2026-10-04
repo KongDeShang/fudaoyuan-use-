@@ -11,9 +11,11 @@
  */
 const defaultFs = require('fs')
 const defaultPath = require('path')
+const os = require('os')
 const { isInsideDir } = require('./trust')
 const { buildDiagnosticsReport, summarizeDir, diagnosticsFileName, tailLines } = require('./diagnostics')
 const { listCrashReports, crashReportsDir } = require('./crashGuard')
+const { buildDiagnosticPackage } = require('./diagnosticPackage')
 
 /**
  * 恢复出厂时**保留**的目录。
@@ -32,6 +34,84 @@ const FACTORY_RESET_KEEP = ['IndexedDB', 'Local Storage', 'Session Storage', 'mo
 /** 诊断报告落点 */
 function diagnosticsDir(userDataDir) {
   return defaultPath.join(userDataDir, 'diagnostics')
+}
+
+/**
+ * 采集主进程侧的信息（环境、路径、目录占用、模型清单、崩溃报告尾部）。
+ *
+ * 抽成函数而不是在两个 handler 里各写一遍：`app:diagnostics`（一份 txt）与
+ * `app:exportDiagnosticPackage`（一个 zip）要的是**同一份**环境画像，
+ * 抄第二遍的下场是两份报告里的目录占用、崩溃清单慢慢长得不一样，
+ * 而排查时正是拿这两份互相对照的。
+ */
+function collectMainInfo({ app, fs, path, userDataDir, now }) {
+  const modelsDir = path.join(userDataDir, 'models')
+  const reportsDir = crashReportsDir(userDataDir)
+
+  const models = []
+  try {
+    for (const ent of fs.readdirSync(modelsDir, { withFileTypes: true })) {
+      if (!ent.isFile()) continue
+      const st = fs.statSync(path.join(modelsDir, ent.name))
+      models.push({ name: ent.name, bytes: st.size })
+    }
+  } catch (_) {}
+
+  const crashes = listCrashReports({ dir: reportsDir, fs, path }).slice(0, 5).map((c) => {
+    let tail = ''
+    try {
+      tail = tailLines(fs.readFileSync(path.join(reportsDir, c.file), 'utf8'), 12)
+    } catch (_) {}
+    return { ...c, tail }
+  })
+
+  return {
+    mainInfo: {
+      runtime: {
+        version: app.getVersion(),
+        isPackaged: app.isPackaged,
+        electron: process.versions.electron,
+        node: process.versions.node,
+        chrome: process.versions.chrome,
+        platform: process.platform,
+        arch: process.arch,
+        locale: app.getLocale ? app.getLocale() : '',
+        uptimeSec: process.uptime(),
+        rssBytes: process.memoryUsage().rss
+      },
+      paths: { 数据目录: userDataDir, 诊断报告: diagnosticsDir(userDataDir), 模型目录: modelsDir },
+      usage: summarizeDir(userDataDir, { fs, path }),
+      models,
+      crashes
+    },
+    // 打包侧信息（档位、各运行时版本）与 mainInfo.runtime 同源，只是换了个用法：
+    // 报告里是给人读的一行字，json 里是给机器读的字段。
+    appInfo: {
+      isPackaged: app.isPackaged,
+      electron: process.versions.electron,
+      node: process.versions.node,
+      chrome: process.versions.chrome,
+      platform: process.platform,
+      arch: process.arch,
+      locale: app.getLocale ? app.getLocale() : ''
+    },
+    systemInfo: {
+      操作系统: `${process.platform} ${process.arch}`,
+      平台: process.getSystemVersion ? process.getSystemVersion() : '',
+      CPU: String(process.env.PROCESSOR_IDENTIFIER || '').trim(),
+      CPU核心数: os.cpus().length,
+      内存总量GB: Number((os.totalmem() / 1024 / 1024 / 1024).toFixed(1)),
+      空闲内存GB: Number((os.freemem() / 1024 / 1024 / 1024).toFixed(1)),
+      已运行分钟: Math.round(process.uptime() / 60),
+      进程内存MB: Number((process.memoryUsage().rss / 1024 / 1024).toFixed(1)),
+      数据目录: userDataDir,
+      数据目录占用MB: Number((summarizeDir(userDataDir, { fs, path }).totalBytes / 1024 / 1024).toFixed(1)),
+      导出时间: now.toISOString()
+    },
+    models,
+    modelsDir,
+    reportsDir
+  }
 }
 
 function registerAppIpc({
@@ -90,46 +170,11 @@ function registerAppIpc({
   ipcMain.handle('app:diagnostics', async (event, rendererInfo) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
-    const modelsDir = path.join(userData, 'models')
-    const reportsDir = crashReportsDir(userData)
-
-    const models = []
-    try {
-      for (const ent of fs.readdirSync(modelsDir, { withFileTypes: true })) {
-        if (!ent.isFile()) continue
-        const st = fs.statSync(path.join(modelsDir, ent.name))
-        models.push({ name: ent.name, bytes: st.size })
-      }
-    } catch (_) {}
-
-    const crashes = listCrashReports({ dir: reportsDir, fs, path }).slice(0, 5).map((c) => {
-      let tail = ''
-      try {
-        tail = tailLines(fs.readFileSync(path.join(reportsDir, c.file), 'utf8'), 12)
-      } catch (_) {}
-      return { ...c, tail }
-    })
+    const collected = collectMainInfo({ app, fs, path, userDataDir: userData, now: now() })
 
     const text = buildDiagnosticsReport({
       now: now(),
-      mainInfo: {
-        runtime: {
-          version: app.getVersion(),
-          isPackaged: app.isPackaged,
-          electron: process.versions.electron,
-          node: process.versions.node,
-          chrome: process.versions.chrome,
-          platform: process.platform,
-          arch: process.arch,
-          locale: app.getLocale ? app.getLocale() : '',
-          uptimeSec: process.uptime(),
-          rssBytes: process.memoryUsage().rss
-        },
-        paths: { 数据目录: userData, 诊断报告: diagnosticsDir(userData), 模型目录: modelsDir },
-        usage: summarizeDir(userData, { fs, path }),
-        models,
-        crashes
-      },
+      mainInfo: collected.mainInfo,
       rendererInfo: rendererInfo && typeof rendererInfo === 'object' ? rendererInfo : {}
     })
 
@@ -138,6 +183,51 @@ function registerAppIpc({
     const file = path.join(dir, diagnosticsFileName(now()))
     fs.writeFileSync(file, text, 'utf8')
     return { ok: true, path: file, dir }
+  })
+
+  /**
+   * 一键导出诊断包（批次四 · 4C）：一个 zip，落在 userData/diagnostics/。
+   *
+   * 与上面那个 txt 的关系写在 diagnosticPackage.js 的文件头：txt 适合贴进
+   * 聊天窗口，zip 适合整个发过来，两者并存不互相替代。
+   *
+   * 渲染层负责给"只有它知道"的那几样（操作日志、设置、当前页、界面报错、
+   * 档位），主进程负责环境与目录占用 —— 但**脱敏一律在主进程做**：
+   * 让渲染层自己洗一遍再交过来的话，"洗没洗干净"就取决于每个调用点记不记得，
+   * 而这是唯一一个"漏一处就等于把学生数据发出去"的地方。
+   *
+   * rendererInfo 里**不要**带授权码（见 Settings.vue 的调用点：只传档位名与
+   * 是否已激活两个值）。即便真的传进来，settings 那一侧也会被 SECRET_KEY_RE 拦掉。
+   */
+  ipcMain.handle('app:exportDiagnosticPackage', async (event, payload) => {
+    assertTrusted(event)
+    const userData = app.getPath('userData')
+    const p = payload && typeof payload === 'object' ? payload : {}
+    const collected = collectMainInfo({ app, fs, path, userDataDir: userData, now: now() })
+
+    const { fileName, buffer } = buildDiagnosticPackage({
+      now: now(),
+      version: app.getVersion(),
+      appInfo: { ...collected.appInfo, tierLabel: p.tierLabel, activated: p.activated === true },
+      systemInfo: collected.systemInfo,
+      mainInfo: collected.mainInfo,
+      rendererInfo: p.rendererInfo,
+      logs: Array.isArray(p.logs) ? p.logs : [],
+      settings: p.settings,
+      modelInfo: { ...(p.modelInfo || {}), 本地模型文件: collected.models },
+      // 带 feedback 时同一个包会改名成「反馈包」并在里面多一个 反馈.txt
+      // 与 截图/ 目录 —— 反馈的"备选通道"就是复用它，不再单开一条打包逻辑
+      feedback: p.feedback && typeof p.feedback === 'object' ? p.feedback : null
+    })
+
+    const dir = diagnosticsDir(userData)
+    fs.mkdirSync(dir, { recursive: true })
+    // 同一秒连点两次导出会同名：加序号而不是覆盖，让两次结果都在
+    let file = path.join(dir, fileName)
+    let i = 1
+    while (fs.existsSync(file)) file = path.join(dir, fileName.replace(/\.zip$/, `-${i++}.zip`))
+    fs.writeFileSync(file, buffer)
+    return { ok: true, path: file, dir, bytes: buffer.length }
   })
 }
 

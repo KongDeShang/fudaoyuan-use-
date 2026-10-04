@@ -536,6 +536,7 @@ import {
 } from '../../utils/studentProfile'
 import { isAbsent } from '../../utils/attendanceFields'
 import { getRecordEditor } from '../../utils/recordEditorFields'
+import { logChangeTo } from '../../utils/operationLog'
 import { uid, today, semesterWeekInfo } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
 import { isPassing, isExcellent } from '../../utils/scoreStats'
@@ -660,13 +661,26 @@ function submitRecord(data) {
   const payload = { ...data, studentId: student.value.id, studentName: student.value.name }
   if (editState.editingId) {
     const idx = (store[key] || []).findIndex(r => r.id === editState.editingId)
-    if (idx >= 0) Object.assign(store[key][idx], payload, { updatedAt: new Date().toISOString() })
+    if (idx >= 0) {
+      const prev = { ...store[key][idx] }
+      Object.assign(store[key][idx], payload, { updatedAt: new Date().toISOString() })
+      // 抽屉里这条保存路径不走 useCrud，日志要在这里单独补一条 ——
+      // 否则「从档案里改的记录」在操作日志里查不到，而那正是辅导员最常走的路。
+      logDraft({ action: '编辑', before: prev, after: { ...store[key][idx] } })
+    }
     ElMessage.success('已更新')
   } else {
-    store[key].push({ ...payload, id: uid(String(key).slice(0, 6)) })
+    const created = { ...payload, id: uid(String(key).slice(0, 6)) }
+    store[key].push(created)
+    logDraft({ action: '添加', after: created })
     ElMessage.success('已添加')
   }
   store.markDirty(key)
+}
+
+/** 记一条档案内的记录增删改（走统一入口，编辑没改动就不记） */
+function logDraft({ action, before, after }) {
+  logChangeTo(store, { collection: editState.collection, action, before, after })
 }
 
 async function deleteRecord(section, record) {
@@ -682,6 +696,7 @@ async function deleteRecord(section, record) {
     const idx = store[key].findIndex(r => r.id === record.id)
     if (idx >= 0) {
       store[key].splice(idx, 1)
+      logDraft({ action: '删除', before: record })
       store.markDirty(key)
       ElMessage.success('已删除')
     }

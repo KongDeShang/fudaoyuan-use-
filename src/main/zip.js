@@ -1,0 +1,185 @@
+/**
+ * 最小 ZIP 写入器（批次四 · 4C）。
+ *
+ * ── 为什么自己写，不引 jszip ─────────────────────────────────────
+ * 计划里写的是 JSZip。落地时改成了这个 120 行的实现，三条理由：
+ *   · **这是主进程的运行时依赖**。打包进安装包、跟着用户走，而它要干的活只有
+ *     "把几个内存里的字符串塞进一个压缩包"，ZIP 的 store/deflate 两种方式是
+ *     三十年没变过的公开格式，不是需要库来兜底的复杂地带。
+ *   · 这个项目反复踩过"依赖的行为与承诺不一致"（模型下载、CA、镜像），
+ *     一个能逐字节验的确定性输出，比一个要读文档才知道会不会带时间戳的库好验。
+ *   · 无依赖 = 单测里能直接解回来对着断言（见 tests/zip.test.js 的往返用例）。
+ *
+ * ── 只做需要的那部分 ─────────────────────────────────────────────
+ * 支持：store(0) 与 deflate(8) 两种方式、UTF-8 文件名（通用位标记 11）、
+ * 单卷、无加密、无 zip64（条目数与总大小都在 32 位范围内，诊断包远够）。
+ * **不**支持：目录条目之外的 zip64、加密、多卷 —— 需要时再说，不预先写一堆
+ * 没有调用方的分支。
+ */
+const zlib = require('zlib')
+
+const SIG_LOCAL = 0x04034b50
+const SIG_CENTRAL = 0x02014b50
+const SIG_EOCD = 0x06054b50
+
+/** UTF-8 文件名标记：没有这一位，解压出来是乱码（而中文文件名一定会用到） */
+const FLAG_UTF8 = 0x0800
+
+const CRC_TABLE = (() => {
+  const table = new Int32Array(256)
+  for (let n = 0; n < 256; n += 1) {
+    let c = n
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1)
+    table[n] = c
+  }
+  return table
+})()
+
+function crc32(buf) {
+  let c = 0xffffffff
+  for (let i = 0; i < buf.length; i += 1) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+
+/**
+ * 日期 → DOS 时间/日期两个 16 位字段。
+ *
+ * 注意 DOS 时间**从 1980 年起算**，且秒只有 2 秒精度。传入 1980 之前的日期时
+ * 钳到 1980 —— 不钳会得到一个负数被写进无符号字段，解压出来是 2107 年。
+ */
+function dosDateTime(date) {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date()
+  const year = Math.max(1980, d.getFullYear())
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)
+  const day = ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
+  return { time: time & 0xffff, date: day & 0xffff, year }
+}
+
+/**
+ * 打一个 zip 包。
+ *
+ * @param {Array<{name: string, data: string|Buffer}>} entries
+ * @param {{ now?: Date, level?: number }} [opts]
+ * @returns {Buffer}
+ */
+function makeZip(entries, opts = {}) {
+  const list = Array.isArray(entries) ? entries : []
+  const now = opts.now instanceof Date ? opts.now : new Date()
+  const dt = dosDateTime(now)
+  const level = Number.isInteger(opts.level) ? opts.level : 9
+
+  const locals = []
+  const centrals = []
+  let offset = 0
+
+  for (const entry of list) {
+    const name = String((entry && entry.name) || '')
+    if (!name) continue
+    const nameBuf = Buffer.from(name, 'utf8')
+    const raw = Buffer.isBuffer(entry.data)
+      ? entry.data
+      : Buffer.from(String(entry.data == null ? '' : entry.data), 'utf8')
+    const crc = crc32(raw)
+
+    // 压不小就按 store 存。小的 JSON 文本常常"压完更大"（deflate 头尾的开销
+    // 盖过收益），存原样至少不会让诊断包比内容还大。
+    let method = 8
+    let body = zlib.deflateRawSync(raw, { level })
+    if (body.length >= raw.length) {
+      method = 0
+      body = raw
+    }
+
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(SIG_LOCAL, 0)
+    local.writeUInt16LE(20, 4)            // 需要的版本
+    local.writeUInt16LE(FLAG_UTF8, 6)
+    local.writeUInt16LE(method, 8)
+    local.writeUInt16LE(dt.time, 10)
+    local.writeUInt16LE(dt.date, 12)
+    local.writeUInt32LE(crc, 14)
+    local.writeUInt32LE(body.length, 18)
+    local.writeUInt32LE(raw.length, 22)
+    local.writeUInt16LE(nameBuf.length, 26)
+    local.writeUInt16LE(0, 28)            // 扩展字段长度
+    locals.push(local, nameBuf, body)
+
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(SIG_CENTRAL, 0)
+    central.writeUInt16LE(20, 4)          // 制作版本
+    central.writeUInt16LE(20, 6)          // 需要的版本
+    central.writeUInt16LE(FLAG_UTF8, 8)
+    central.writeUInt16LE(method, 10)
+    central.writeUInt16LE(dt.time, 12)
+    central.writeUInt16LE(dt.date, 14)
+    central.writeUInt32LE(crc, 16)
+    central.writeUInt32LE(body.length, 20)
+    central.writeUInt32LE(raw.length, 24)
+    central.writeUInt16LE(nameBuf.length, 28)
+    central.writeUInt16LE(0, 30)          // 扩展字段
+    central.writeUInt16LE(0, 32)          // 注释
+    central.writeUInt16LE(0, 34)          // 起始磁盘号
+    central.writeUInt16LE(0, 36)          // 内部属性
+    central.writeUInt32LE(0, 38)          // 外部属性
+    central.writeUInt32LE(offset, 42)     // 本地头偏移
+    centrals.push(central, nameBuf)
+
+    offset += local.length + nameBuf.length + body.length
+  }
+
+  const centralBuf = Buffer.concat(centrals)
+  const eocd = Buffer.alloc(22)
+  const count = centrals.length / 2
+  eocd.writeUInt32LE(SIG_EOCD, 0)
+  eocd.writeUInt16LE(0, 4)                // 本磁盘号
+  eocd.writeUInt16LE(0, 6)                // 中央目录起始磁盘号
+  eocd.writeUInt16LE(count, 8)
+  eocd.writeUInt16LE(count, 10)
+  eocd.writeUInt32LE(centralBuf.length, 12)
+  eocd.writeUInt32LE(offset, 16)
+  eocd.writeUInt16LE(0, 20)               // 注释长度
+
+  return Buffer.concat([...locals, centralBuf, eocd])
+}
+
+/**
+ * 读回来（给单测与"导出的包到底装了什么"用）。
+ *
+ * 只按中央目录走一遍，返回 { name, data, method } —— 不追求做一个完整解压器，
+ * 但**足够把写出去的东西原样读回来**，这正是"往返验证"需要的全部。
+ */
+function readZip(buf) {
+  const out = []
+  // 从尾部找 EOCD（注释最长 65535，但我们从来不加注释，所以最后 22 字节就是它）
+  let eocdAt = -1
+  for (let i = buf.length - 22; i >= 0; i -= 1) {
+    if (buf.readUInt32LE(i) === SIG_EOCD) { eocdAt = i; break }
+  }
+  if (eocdAt < 0) return out
+  const count = buf.readUInt16LE(eocdAt + 10)
+  let p = buf.readUInt32LE(eocdAt + 16)
+  for (let i = 0; i < count; i += 1) {
+    if (buf.readUInt32LE(p) !== SIG_CENTRAL) break
+    const method = buf.readUInt16LE(p + 10)
+    const compSize = buf.readUInt32LE(p + 20)
+    const nameLen = buf.readUInt16LE(p + 28)
+    const extraLen = buf.readUInt16LE(p + 30)
+    const commentLen = buf.readUInt16LE(p + 32)
+    const localAt = buf.readUInt32LE(p + 42)
+    const name = buf.slice(p + 46, p + 46 + nameLen).toString('utf8')
+    const localNameLen = buf.readUInt16LE(localAt + 26)
+    const localExtraLen = buf.readUInt16LE(localAt + 28)
+    const dataAt = localAt + 30 + localNameLen + localExtraLen
+    const body = buf.slice(dataAt, dataAt + compSize)
+    out.push({
+      name,
+      method,
+      compSize,
+      data: method === 8 ? zlib.inflateRawSync(body) : Buffer.from(body)
+    })
+    p += 46 + nameLen + extraLen + commentLen
+  }
+  return out
+}
+
+module.exports = { makeZip, readZip, crc32, dosDateTime }
