@@ -208,7 +208,10 @@ export const DOMAINS = {
     label: '学习助手', route: '/learning', collection: null, askable: false, words: []
   },
   logs: {
-    label: '操作日志', route: '/logs', collection: 'logs', askable: false, words: []
+    // 操作日志：store.addLog 统一写入（AI写入/示例数据/模型管理等），
+    // 本域提供 AI 查询视图（模块 5）
+    label: '操作日志', route: '/logs', collection: 'logs', askable: true,
+    words: ['操作日志', '日志', '操作记录', '最近做了什么', '最近干了什么', '都做了什么']
   },
   settings: {
     label: '设置', route: '/settings', collection: null, askable: false, words: []

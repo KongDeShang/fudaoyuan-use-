@@ -48,6 +48,7 @@ import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
 import { buildDataHealth } from './dataHealth'
 import { buildAlertPanel } from './alertPanel'
+import { buildLogs } from './logsPanel'
 import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
@@ -272,6 +273,8 @@ export const FILTER_SPECS = {
     dims: ['class', 'range', 'status'], classField: 'class', dateField: 'date',
     statusMatch: (r, v) => r.type === v || r.kind === v
   },
+  // 操作日志（模块 5）：时间范围在 buildLogs 内按本地日期过滤（timestamp 是 ISO）
+  logs: { dims: ['range'] },
   alumni: { dims: [] },
   // ── 口径本来就是本月的两个 ──
   attendance: {
@@ -1441,6 +1444,8 @@ const INTENTS = [
   { id: 'safety', title: '安全事件', match: termsToRegex(DOMAINS.safety.words), build: makeCountBuilder('safety') },
   { id: 'comp', title: '科创竞赛', match: termsToRegex(DOMAINS.comp.words), build: makeCountBuilder('comp') },
   { id: 'meeting', title: '主题班会', match: termsToRegex(DOMAINS.meeting.words), build: makeCountBuilder('meeting') },
+  // 操作日志（模块 5）：查询 store.logs 的时间线视图
+  { id: 'logs', title: '操作日志', match: termsToRegex(DOMAINS.logs.words), build: buildLogs },
   // 数据体检（模块 3）：跨域检查数据缺口，derived 现算 —— 排在末尾，
   // 不跟任何具体域抢词（'数据健康' 里的 '健康' 不该把心理摸排截走）
   { id: 'datahealth', title: '数据体检', match: termsToRegex(DOMAINS.datahealth.words), build: buildDataHealth },
