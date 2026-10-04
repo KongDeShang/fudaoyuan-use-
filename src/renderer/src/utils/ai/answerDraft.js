@@ -1,0 +1,100 @@
+/**
+ * 教育工作台 - 确定性层的装配口与公共小工具
+ *
+ * 契约的**装配**（lines → text/plain/numbers）与几个公共小工具。
+  输出契约本身写在 answer.js 文件头，这里只放"谁来装配"这一件事。
+ *
+ * 本文件是第 5 批从 ai/answer.js（原 1575 行）拆出来的：**没有改一行逻辑**，
+ * 只是把一组内聚的函数搬到一个能单独读、单独测的地方。对外接口不变 ——
+ * 原先从 './ai/answer' 能拿到的东西，answer.js 仍然原样 re-export。
+ */
+
+import { extractNumbers } from './narrateValidators'
+
+export const ANSWER_CONTRACT_VERSION = 1
+
+/* ────────────────────────────── 公共小工具 ────────────────────────────── */
+
+/** 姓名脱敏：保留姓氏，其余打码。单字姓名不处理（打码后无法辨认）。 */
+export function maskName(name) {
+  const s = String(name || '')
+  if (s.length <= 1) return s
+  return s[0] + '*'.repeat(s.length - 1)
+}
+
+/** 拼一段人话：把非空项用「、」连起来 */
+function joinNames(list) {
+  return list.filter(Boolean).join('、')
+}
+
+/** 取前 n 个人名，多出来的用「等 N 人」收尾（隐私开关已删除，一律显示全名） */
+export function nameList(records, getName, opts, max = 5) {
+  const names = records.map(r => String(getName(r) || '')).filter(Boolean)
+  if (names.length <= max) return joinNames(names)
+  return `${joinNames(names.slice(0, max))} 等 ${names.length} 人`
+}
+
+/* ────────────────────────────── 契约装配 ────────────────────────────── */
+
+/**
+ * 由 lines 装配最终答案。text / plain / numbers 三者由同一组 lines 派生，
+ * 数字集合天然一致（见文件头说明）。
+ *
+ * 导出是给**同契约的其它产出方**用的（当前是 3.4 的本地模型查询）：它必须走
+ * 同一个装配口，才能让 text/plain/numbers 的派生、以及
+ * `narratable = 显式值 !== false && !containsNames` 这条闸门与规则层一字不差。
+ * 另起一份装配，就等于在"带姓名的结论不许进叙述层"这条铁律上开一个洞。
+ */
+export function assembleAnswer(id, title, draft) {
+  const lines = (draft.lines || []).map(s => String(s || '').trim().replace(/[。；;]+$/, '')).filter(Boolean)
+  const plain = lines.join('；')
+  const containsNames = !!draft.containsNames
+  return {
+    id,
+    // 「接下来可以问什么」的可点选项（当前只有兜底回答带）。放在答案上而不是让界面
+    // 自己猜：兜底那一句"我答不了"和"那你能答什么"必须来自同一处，否则界面给的按钮
+    // 与正文说的能力是两份各自演化的清单。
+    // 只在 lines 之外单独成一列 —— 它不进 text/plain，**不参与数字白名单**：
+    // 这些是问法不是结论，用户点下去之后才由 answerQuestion 现算。
+    suggest: pickSuggest(draft.suggest),
+    // 这句问法是"没头没尾"（"我该怎么办"）还是"跑题"（"今天天气"）。
+    // 界面据此换兜底块的引导语；两句话该说的话不一样，答案层比界面更清楚是哪一种。
+    clarify: !!draft.clarify,
+    // 命中的全部意图。合并作答时 `id` 只是第一个，光看它分不清"这一句答了几件事"——
+    // 评测集和"答了哪几个域"的展示都要这个。缺省时退回 [id]，保持单意图的老样子。
+    ids: Array.isArray(draft.ids) && draft.ids.length ? draft.ids : [id],
+    title,
+    text: lines.join('\n'),
+    plain,
+    numbers: extractNumbers(plain),
+    refs: draft.refs || [],
+    // 结构化卡片（3c-2）：与 lines 是**同一批数字的两种摆法**，不是第二份数据。
+    // 单意图最多一张；合并作答时按栏目顺序排开。放在这里而不是让界面从 text 里
+    // 反解数字 —— 反解会引入第二套解析规则，和图上的数就此分成两份。
+    cards: Array.isArray(draft.cards) ? draft.cards : [],
+    // 这一份是按哪种视角答的（'rank'|'group'|'trend'|'compare'），概览是 null。
+    // 界面据此把"换个视角"的按钮里**当前这个**去掉（3c-3）—— 不写在这里的话
+    // 界面只能从权威结论那段文字里猜，而猜错的表现是"按钮点了没反应"。
+    shapeMode: draft.shapeMode || null,
+    // 显式 false 优先；带了真实姓名的结论一律不送叙述层（理由见文件头）
+    narratable: draft.narratable !== false && !containsNames,
+    // 单独暴露"结论里有没有真实姓名"：界面要靠它决定回退文案该说
+    // "含姓名，不送本地模型" 还是干脆不吭声。narratable 为假有两种原因，
+    // 只给一个布尔值界面就分不清了。
+    containsNames,
+    isEmpty: !!draft.isEmpty
+  }
+}
+
+/**
+ * 兜底建议按钮的净化：只收 `{label, text}` 两个字符串字段。
+ *
+ * 这排按钮会出现在**用户眼前**，而它的来源可能是一张按页面拼出来的清单 ——
+ * 形状不对的条目宁可不显示，也不要渲染出一个点不动的空按钮。
+ */
+export function pickSuggest(list) {
+  const arr = Array.isArray(list) ? list : []
+  return arr
+    .filter(q => q && typeof q.label === 'string' && typeof q.text === 'string')
+    .map(q => ({ label: q.label, text: q.text }))
+}

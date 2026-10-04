@@ -678,7 +678,7 @@ export function studentLookup(storeLike) {
 
 /** 从原话里抽"状态/等级"条件（1b）。
  *
- * 词表是全域合并的一张表（answer.js 的 STATUS_WORDS）：同一句话只可能想要
+ * 词表是全域合并的一张表（answerFilters.js 的 STATUS_WORDS）：同一句话只可能想要
  * 一种状态，抽到哪个域由各域能力表（FILTER_SPECS.dims）裁 —— 域不认识就说
  * "没用上"，不会静默忽略。
  *
@@ -711,8 +711,8 @@ export function extractStatusFilter(question, words) {
  *
  * @param {Object} row 记录
  * @param {{class?:string, gender?:string, range?:Object}} filters **只应包含该域支持的维度**
- *   —— 哪些域支持哪些维度是"策略"，由调用方按能力表裁好再传进来（见 answer.js
- *   的 FILTER_SPECS）。这里只做"能不能匹配"的机械判断。
+ *   —— 哪些域支持哪些维度是"策略"，由调用方按能力表裁好再传进来（见
+ *   answerFilters.js 的 FILTER_SPECS）。这里只做"能不能匹配"的机械判断。
  * @param {{nameField?:string, classField?:string, dateField?:string}} spec 该域的字段位置
  * @param {(name:string)=>Object|null} lookup studentLookup 的结果
  *
@@ -746,7 +746,7 @@ export function rowMatches(row, filters, spec, lookup, ctx) {
     if (!inRange(r[sp.dateField], filters.range)) return false
   }
   if (filters.status) {
-    // 状态/等级匹配交给各域 statusMatch（answer.js FILTER_SPECS）：
+    // 状态/等级匹配交给各域 statusMatch（answerFilters.js FILTER_SPECS）：
     // 语义值由 STATUS_WORDS 词表给出，这里只做机械判断。ctx 传 now（逾期等相对今天的状态要用）
     const sm = sp.statusMatch
     if (!sm || !sm(r, filters.status.value, ctx)) return false

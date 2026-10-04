@@ -3,7 +3,8 @@
  *
  * 按姓名/姓氏直接取数的纯函数与常量 —— 不依赖 answer.js 的意图表、
  * opts 体系与统计辅助，所以单独成文件。buildStudentRecordsAnswer 等
- * 仍需 answer.js 内部辅助的 build 留在原处，只从这里 import 它用到的函数。
+ * 仍需统计辅助的 build（如 buildStudentRecordsAnswer）后来落到了 answerBuilders.js，
+ * 只从这里 import 它用到的函数。
  */
 /* ────────────────────────── 学生信息与记录查询（按姓名直接取数） ────────────────────────── */
 

@@ -404,8 +404,9 @@ const STUDENT_FIELD_WORDS = {
 
 /**
  * 从问句里提学生姓名（最长全名优先；找不到返回 null）。
- * 与 answer.js 的私有实现同逻辑 —— 写链路也要认学生，不能复用读侧的
- * 私有函数，所以这里带一份；语义保持一致（全名优先 + 模糊同姓）。
+ * 与读侧用的 studentQuery.extractStudentName 同逻辑 —— 写链路也要认学生，
+ * 但那是读侧的取数函数、签名与返回形态都不同，所以这里带一份；
+ * 语义保持一致（全名优先 + 模糊同姓）。
  */
 export function extractStudentName(question, students) {
   const q = String(question || '')

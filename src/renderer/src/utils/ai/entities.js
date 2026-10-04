@@ -126,7 +126,7 @@ export const DOMAINS = {
     words: ['人数', '班级', '学生', '班里']
   },
 
-  /* ── 已接入意图表：只报条数与涉及人数（口径未登记，见 answer.js makeCountBuilder）── */
+  /* ── 已接入意图表：只报条数与涉及人数（口径未登记，见 answerBuilders.js makeCountBuilder）── */
   stay: {
     label: '校外住宿', route: '/stay', collection: 'stay', askable: true,
     words: ['校外住宿', '外宿', '走读', '租房']

@@ -29,7 +29,7 @@ export function toNum(value) {
  * 这条记录自己写了满分吗（且是个正数）。
  *
  * 单独暴露是因为"没填满分"与"满分就是 100"在计算结果上一样、在**结论文案**
- * 上必须分开说 —— 见 ai/answer.js 的「其中 N 条未填满分，按 100 分制计」。
+ * 上必须分开说 —— 见 ai/answerBuilders.js 的「其中 N 条未填满分，按 100 分制计」。
  */
 export function hasFullScore(record) {
   const full = toNum(record?.fullScore ?? record?.full_score)
@@ -83,7 +83,7 @@ export function scoreRatio(record) {
  * 优秀线：得分率 85%。
  *
  * 与 PASS_RATIO 同理 —— 这个 0.85 原来在 `Scores.vue`（按绝对分判）和
- * `ai/answer.js`（按得分率判）各写了一遍，满分不是 100 的考试两边给出不同的优秀率。
+ * `ai/answerBuilders.js`（按得分率判）各写了一遍，满分不是 100 的考试两边给出不同的优秀率。
  */
 export const EXCELLENT_RATIO = 0.85
 

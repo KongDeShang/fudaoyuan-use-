@@ -7,7 +7,7 @@
  *     const employed = store.graduate.filter(g => g.status !== '待就业' && g.status !== '未就业').length
  *     return Math.round(employed / totalCount.value * 100)
  *
- *     // ai/answer.js buildGraduate（同一段，注释写着"口径同 Graduate.vue:95-102"）
+ *     // ai/answerBuilders.js buildGraduate（同一段，注释写着"口径同 Graduate.vue:95-102"）
  *     const employed = list.filter(g => g.status !== '待就业' && g.status !== '未就业').length
  *     const rate = Math.round(employed / list.length * 100)
  *

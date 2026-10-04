@@ -130,7 +130,7 @@ export const SAFETY_STATUS = ['处理中', '已处理', '已上报', '已关闭'
 /**
  * 就业状态。抽屉原先只有「已签约/待就业/未就业」，页面有 6 项 ——
  * 而在册学生里「升学/创业/灵活就业」是常见的去向，抽屉里选不出来。
- * 注：判断"未落实"要看 NOT_EMPLOYED 那组（见 utils/ai/answer.js），
+ * 注：判断"未落实"要看 NOT_EMPLOYED 那组（见 utils/ai/answerBuilders.js 的 buildGraduate），
  * 这里是**可选项**，两件事不要混。
  */
 export const GRADUATE_STATUS = ['已签约', '待就业', '升学', '创业', '灵活就业', '未就业']
@@ -210,4 +210,4 @@ export const DORM_CHECK_LEVELS = ['优', '良', '差']
 // （有返回日期且已到 = 已返回，否则住宿中；见 Stay.vue 的 stayStatusLabel）。
 // 这里原先有一份 STAY_STATUS = ['在校住宿','校外住宿','已搬回']，只有档案抽屉
 // 拿它当下拉渲染 —— 存进去的值页面不读，还会和推导出来的状态打架。
-// 旧记录里的值仍然认（answer.js 的 stay.statusMatch 保留了对它们的兼容）。
+// 旧记录里的值仍然认（answerFilters.js 的 stay.statusMatch 保留了对它们的兼容）。

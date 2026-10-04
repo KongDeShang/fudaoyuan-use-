@@ -270,7 +270,7 @@ export const RECORD_EDITOR_FIELDS = {
       // 日期且已到 = 已返回，否则住宿中），页面、AI 写入工具（endDate 留空 = 住宿中）
       // 都照这条口径。留一个能手动填的状态，只会产生"抽屉里选了已搬回、页面上还写着
       // 住宿中"的记录 —— 与警告等级那个下拉同一类问题：看起来能填，其实没人按它显示。
-      // 旧记录里的 status 值仍然照常筛选（见 answer.js 的 stay.statusMatch）。
+      // 旧记录里的 status 值仍然照常筛选（见 answerFilters.js 的 stay.statusMatch）。
       input('emergencyContact', '紧急联系人'),
       input('emergencyPhone', '联系电话')
     ]

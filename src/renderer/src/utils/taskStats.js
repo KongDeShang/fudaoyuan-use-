@@ -6,7 +6,7 @@
  *
  *   utils/useDashboard.js:68   isTaskOverdue(task)  → 字符串比大小   （首页在用）
  *   views/Tasks.vue:500        isTaskOverdue(t)     → 字符串比大小   （任务页在用，注释说自己抄的就是首页那份）
- *   utils/ai/answer.js:388     t.status !== 'done' && isOverdue(t.dueDate)
+ *   utils/ai/answerBuilders.js buildTasks   t.status !== 'done' && isOverdue(t.dueDate)
  *                                                   → **Date 比大小**（AI 在用）
  *
  * 前两个是刻意的重复（Tasks.vue 那段注释写清了为什么不复用 useDashboard 的），

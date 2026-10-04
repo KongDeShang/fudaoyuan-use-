@@ -365,7 +365,7 @@ export function buildContext(store) {
     // 同样只修字段名（`a.date` → attStartDate、`a.status === '缺勤'` → isAbsent）。
     // 以前 `(a.date || '').startsWith(thisMonth)` 对每条记录都算 `''`
     // → monthAttend 恒为空 → 出勤率恒为 -1（"无数据"）→ 「本月出勤率偏低」
-    // 也永不触发；同时 answer.js 的考勤问答会说"本月还没有考勤记录"。
+    // 也永不触发；同时 answerBuilders.js 的考勤问答会说"本月还没有考勤记录"。
     //
     // 注意分母：`monthAttend.length` 是"本月有记录的条数"，而**现在的写入方
     // 只登记异常**（请假/缺勤/迟到），不写「到校」。所以这个比值的含义是

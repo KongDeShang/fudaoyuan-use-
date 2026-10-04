@@ -380,12 +380,12 @@ export function describeCaliber(id) {
  * 同一个"及格率"，全量与某一个班是两个数，而且两个都"对" —— 所以
  * "哪个栏目能按什么筛"必须和公式一样有登记处。
  *
- * 这里**不重抄**那张表，直接引用 `answer.js` 的 `FILTER_SPECS`（同一个对象，
+ * 这里**不重抄**那张表，直接引用 `answerFilters.js` 的 `FILTER_SPECS`（同一个对象，
  * 测试用的是 `toBe` 而不是 `toEqual`）。理由与 COLLECTIONS 引用
  * `recordEditorFields` 的字段数组相同：抄一份必然漂移，而漂移的表现是
  * "某个栏目开始无视班级条件了"，屏幕上完全看不出来。
  */
-import { FILTER_SPECS } from './answer'
+import { FILTER_SPECS } from './answerFilters'
 
 export { FILTER_SPECS as FILTER_CAPABILITIES }
 
