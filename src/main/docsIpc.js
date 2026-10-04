@@ -21,8 +21,8 @@
  *   ④ `open` 同样走白名单：目录里若已有历史遗留的危险文件（或用户自己拷进去的），
  *      也不给它被 shell 打开的机会。
  *
- * 注：整个 docs 面在渲染层**目前没有调用方**（ebridge 里四个包装函数无人引用）。
- * 保留 + 收紧而不是删除，是因为"资料库"很可能还要接回来；真要删，见交付说明。
+ * 注：这个面此前在渲染层**一个调用方都没有**（ebridge 里四个包装函数无人引用）。
+ * 收紧之后接上了界面入口（views/Docs.vue），四个通道都有人用了。
  */
 const path = require('path')
 const fs = require('fs')
@@ -115,6 +115,11 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
     return { ok: true }
   })
 
+  // 列表里回传 `path` 是给界面点「打开 / 删除」用的 —— 不返回它，界面就只能拿
+  // name 自己拼路径，而它不知道 userData 在哪，于是只能传个 undefined 过来，
+  // 被 resolveInDocs 判成越界：**列表看得见、按钮点不动**，且失败原因还指向
+  // "路径越界"这种听着像 bug 的话。回传绝对路径没有扩大攻击面：open/delete
+  // 两侧都会拿它重新做一次落点复核，主进程不信任这个值。
   ipcMain.handle('docs:readAll', async (event) => {
     assertTrusted(event)
     const dir = docsDir()
@@ -124,7 +129,7 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
       const full = path.join(dir, name)
       const stat = fs.statSync(full)
       if (stat.isFile()) {
-        files.push({ name, size: stat.size, mtime: stat.mtime.toISOString() })
+        files.push({ name, size: stat.size, mtime: stat.mtime.toISOString(), path: full })
       }
     }
     return files

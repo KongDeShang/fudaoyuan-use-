@@ -15,6 +15,7 @@ import {
 import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
 import { isElectron, exportBackupNative, importBackupNative, autoExportBackupNative } from './ebridge'
 import { toDateStr } from './dates'
+import { readableIpcError } from './ipcError'
 
 /** 用户主动取消：与真正的失败区分开，避免弹出"导入失败: cancel" */
 const CANCELED = Symbol('canceled')
@@ -355,9 +356,3 @@ export async function autoBackupFlow(store) {
   return { ok: true, path: '下载目录', dir: '浏览器下载目录' }
 }
 
-/** IPC 抛出来的原始英文（"An object could not be cloned."）对用户没有意义，翻译一下 */
-function readableIpcError(e) {
-  const msg = String((e && e.message) || e || '')
-  if (/could not be cloned/i.test(msg)) return '数据无法传给后台进程（内部错误）'
-  return msg || '未知原因'
-}

@@ -1,0 +1,29 @@
+/**
+ * IPC 错误的可读文案。
+ *
+ * 主进程 `ipcMain.handle` 里 `throw new Error('不支持的文件类型：.exe')`，
+ * 渲染层 `invoke` 收到的是**被 Electron 包了一层壳**的错误：
+ *
+ *     Error invoking remote method 'docs:addFile': Error: 不支持的文件类型：.exe
+ *
+ * 那层壳是框架的实现细节（换个 Electron 版本可能就变了），而我们要给用户看的
+ * 只是主进程写的那半句。直接把整串摆到提示条上，用户不仅看不懂，还会以为是自己
+ * 点错了 —— 而真相往往是"这个类型本来就不收"。
+ *
+ * 另外，"An object could not be cloned." 这类英文也翻一下：它出现的原因是渲染层
+ * 把一个不能结构化克隆的东西（函数、Proxy…）递给了主进程，属于内部错误，
+ * 不该让用户对着英文猜。
+ *
+ * 放在这里而不是各写一份：备份与资料库两条链路都要显示主进程的拒绝原因，
+ * "剥壳"的正则一旦分家，两边对同一种错误就会给出不一样的文案。
+ */
+
+/** `Error invoking remote method 'docs:addFile': Error: 真正的意思` → 真正的意思 */
+const INVOKE_WRAP = /^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/
+
+export function readableIpcError(e) {
+  const raw = String((e && e.message) || e || '')
+  if (/could not be cloned/i.test(raw)) return '数据无法传给后台进程（内部错误）'
+  const msg = raw.replace(INVOKE_WRAP, '').trim()
+  return msg || '未知原因'
+}
