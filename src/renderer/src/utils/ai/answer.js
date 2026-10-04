@@ -49,6 +49,8 @@ import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
 import { buildDataHealth } from './dataHealth'
 import { buildAlertPanel } from './alertPanel'
 import { buildLogs } from './logsPanel'
+import { buildDrafts } from './draftsPanel'
+import { buildModuleExport, extractModuleId } from './moduleExport'
 import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
@@ -1446,6 +1448,14 @@ const INTENTS = [
   { id: 'meeting', title: '主题班会', match: termsToRegex(DOMAINS.meeting.words), build: makeCountBuilder('meeting') },
   // 操作日志（模块 5）：查询 store.logs 的时间线视图
   { id: 'logs', title: '操作日志', match: termsToRegex(DOMAINS.logs.words), build: buildLogs },
+  // 写入草稿（模块 6）：被取消/未通过的写提案暂存清单
+  { id: 'drafts', title: '写入草稿', match: termsToRegex(DOMAINS.drafts.words), build: buildDrafts },
+  // 模块级导出（模块 7）：按栏目导出 CSV，记录行带学生标识
+  {
+    id: 'moduleexport', title: '模块导出',
+    match: termsToRegex(DOMAINS.moduleexport.words),
+    build: (store, opts) => buildModuleExport(store, { ...(opts || {}), moduleId: extractModuleId((opts && opts.question) || '') })
+  },
   // 数据体检（模块 3）：跨域检查数据缺口，derived 现算 —— 排在末尾，
   // 不跟任何具体域抢词（'数据健康' 里的 '健康' 不该把心理摸排截走）
   { id: 'datahealth', title: '数据体检', match: termsToRegex(DOMAINS.datahealth.words), build: buildDataHealth },
@@ -1555,6 +1565,8 @@ export function answerQuestion(question, store, options = {}) {
     maskNames: false,
     suggest: null,
     ...options,
+    // 模块导出等意图需要读原文来识别目标模块
+    question: q,
     // 对比的两侧和筛条件抢同一个维度时，维度让给对比（见 reconcileFilters）
     filters: reconcileFilters(shape, filters0),
     shape,

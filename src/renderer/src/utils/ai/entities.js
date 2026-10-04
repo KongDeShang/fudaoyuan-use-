@@ -213,6 +213,18 @@ export const DOMAINS = {
     label: '操作日志', route: '/logs', collection: 'logs', askable: true,
     words: ['操作日志', '日志', '操作记录', '最近做了什么', '最近干了什么', '都做了什么']
   },
+  drafts: {
+    // 写入草稿：确认卡被取消/字段没填全时暂存的 AI 写提案（模块 6）。
+    // 无独立页面（derived 出口 = AI 查询视图），数据在 store.drafts
+    label: '写入草稿', route: null, collection: 'drafts', derived: true, askable: true,
+    words: ['草稿', '我的草稿', '还有草稿', '续填', '接着填']
+  },
+  moduleexport: {
+    // 模块级导出（模块 7）：按栏目单独导出 CSV，记录行带学生标识。
+    // 无独立页面（derived 出口 = AI 查询视图），数据现算。
+    label: '模块导出', route: null, collection: null, derived: true, askable: true,
+    words: ['导出', '导出一份', '下载数据', '模块数据']
+  },
   settings: {
     label: '设置', route: '/settings', collection: null, askable: false, words: []
   }

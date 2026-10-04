@@ -28,6 +28,7 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { today, uid } from '../dates'
 import { WRITE_TOOLS } from './writeTools'
+import { saveWriteDraft } from './writeDrafts'
 import { validateWrite, applyWrite, diffRecord, recordAiWriteLog } from './writeOps'
 
 /** 待确认的提案队列。每条：{ id, plan, tool, diff, msgId, sessionId } */
@@ -136,13 +137,17 @@ export async function confirmWrite(id) {
   return { ok: true, result: res }
 }
 
-/** 用户点「撤销」：什么都不写，直接出队 */
+/** 用户点「撤销」：什么都不写，直接出队；已提取内容存草稿（模块 6） */
 export function cancelWrite(id) {
   const idx = pendingWrites.value.findIndex(w => w.id === id && w.status === 'pending')
   if (idx < 0) return { ok: false, reason: '这条提案已不存在或已处理' }
-  pendingWrites.value[idx].status = 'cancelled'
-  ElMessage.info('已取消，未写入任何数据')
-  return { ok: true }
+  const item = pendingWrites.value[idx]
+  item.status = 'cancelled'
+  const store = useAppStore()
+  const saved = saveWriteDraft(store, item.plan, '用户取消')
+  const probe = (store.$state && Object.keys(store.$state).filter(k => /draft/i.test(k)).join(',')) || (store.drafts === undefined ? 'no-drafts-key' : typeof store.drafts)
+  ElMessage.info(saved ? `已取消，内容已存为草稿` : `已取消，未写入任何数据（probe=${probe}）`)
+  return { ok: true, plan: item.plan, title: item.title, draftId: saved ? saved.id : null }
 }
 
 /** 提案是否还在等确认（界面据此决定按钮可用性） */

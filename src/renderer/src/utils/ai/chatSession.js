@@ -562,13 +562,17 @@ export async function confirmWriteProposal(msg, wp) {
 }
 
 /**
- * 用户点了确认卡上的「取消」：不入队、不落库，仅标记 cancelled。
+ * 用户点了确认卡上的「取消」：不入队、不落库，仅标记 cancelled；
+ * 已提取的内容存为草稿（模块 6），用户可说「继续草稿」接着填。
  */
 export function cancelWriteProposal(msg, wp) {
   const prop = wp || (msg && msg.writeProposal)
   if (!prop || prop.status !== 'pending') return
   const r = cancelWrite(prop.id)
-  if (r.ok) prop.status = 'cancelled'
+  if (r.ok) {
+    prop.status = 'cancelled'
+    if (r.draftId) prop.draftId = r.draftId
+  }
   persistConversation()
   return r
 }

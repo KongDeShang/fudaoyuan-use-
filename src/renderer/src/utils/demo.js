@@ -355,7 +355,7 @@ const DEMO_GENERATED_COLLECTIONS = [
   'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety'
 ]
 const DEMO_CLEARED_COLLECTIONS = [
-  'alumni', 'graduate', 'policy', 'material', 'learning', 'logs', 'conversations'
+  'alumni', 'graduate', 'policy', 'material', 'learning', 'logs', 'conversations', 'drafts'
 ]
 const DEMO_GENERATED_OBJECTS = ['settings']
 const DEMO_CLEARED_OBJECTS = ['custom', 'seatPlan']

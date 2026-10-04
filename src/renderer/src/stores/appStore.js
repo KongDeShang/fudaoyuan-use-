@@ -99,6 +99,8 @@ export const useAppStore = defineStore('app', () => {
   const seatPlan = ref({ rows: 3, cols: 4, assignments: [] })
   const logs = ref([])
   const conversations = ref([])
+  // AI 写入草稿（模块 6）：确认卡被取消时暂存，用户可随时续填
+  const drafts = ref([])
   // 跨页打开学生档案的请求信号（{ id, at }，Students.vue watch 后消费）
   const profileRequest = ref(null)
   // 全局档案请求信号（App.vue 顶层 watch 后消费，打开全局全息档案抽屉）
@@ -260,6 +262,7 @@ export const useAppStore = defineStore('app', () => {
         seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
         logs.value = data.logs || []
         conversations.value = data.conversations || []
+        drafts.value = data.drafts || []
       }
       dbReady.value = true
     } catch (error) {
@@ -318,7 +321,8 @@ export const useAppStore = defineStore('app', () => {
       custom: toRaw(custom.value),
       seatPlan: toRaw(seatPlan.value),
       logs: toRaw(logs.value),
-      conversations: toRaw(conversations.value)
+      conversations: toRaw(conversations.value),
+      drafts: toRaw(drafts.value)
     }
   }
 
@@ -377,12 +381,13 @@ export const useAppStore = defineStore('app', () => {
     seatPlan.value = (data.seatPlan && typeof data.seatPlan === 'object') ? data.seatPlan : { rows: 3, cols: 4, assignments: [] }
     logs.value = ensureArray(data.logs)
     conversations.value = ensureArray(data.conversations)
+    drafts.value = ensureArray(data.drafts)
     // 全量标记脏并立即写入
     const allParts = [
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
       'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
-      'graduate', 'alumni', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations'
+      'graduate', 'alumni', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts'
     ]
     allParts.forEach(p => pendingParts.add(p))
     // strict：导入必须等到真的落盘。写不进去就抛，让上层如实报"导入失败"，
@@ -473,7 +478,7 @@ export const useAppStore = defineStore('app', () => {
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
     graduate, alumni, policy, material, learning,
-    settings, custom, seatPlan, logs, conversations,
+    settings, custom, seatPlan, logs, conversations, drafts,
     // 别名
     comp_awards: compAwards,
     comp_works: compWorks,
