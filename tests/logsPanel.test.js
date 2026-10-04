@@ -3,11 +3,32 @@ import { makeStore, emptyStore } from './fixtures/aiStore'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer'
 import { buildLogs } from '../src/renderer/src/utils/ai/logsPanel'
 
+/**
+ * 时间戳不能写死。`buildLogs` 里 timestamp 是 UTC、筛的却是**本地日期**，
+ * 所以一份写死 '2026-10-04T02:10Z' 的夹具既只在 2026-10-04 当天有效，
+ * 又只在"UTC 日期与本地日期恰好同一天"的时区里成立（东八区上午成立，西半球就不）。
+ * 全部从真实时钟推，跨午夜、换时区都还是同一天。
+ */
+function localIso (dayOffset, hour, minute) {
+  const d = new Date()
+  d.setDate(d.getDate() + dayOffset)
+  d.setHours(hour, minute, 0, 0)
+  return d.toISOString()
+}
+
+/** 本地日期 YYYY-MM-DD —— 与 buildLogs 内部 toLocalDate 同一套算法 */
+function localDate (dayOffset) {
+  const d = new Date()
+  d.setDate(d.getDate() + dayOffset)
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 const withLogs = () => makeStore({
   logs: [
-    { id: 'l1', timestamp: '2026-10-04T02:10:00.000Z', action: 'AI写入', title: '修改张伟的宿舍', detail: '已确认', studentName: '张伟' },
-    { id: 'l2', timestamp: '2026-10-04T02:08:00.000Z', action: '系统', title: '生成示例数据', detail: '240 人' },
-    { id: 'l3', timestamp: '2026-09-30T09:30:00.000Z', action: 'AI写入', title: '新增谈话记录', detail: '李四' }
+    { id: 'l1', timestamp: localIso(0, 10, 10), action: 'AI写入', title: '修改张伟的宿舍', detail: '已确认', studentName: '张伟' },
+    { id: 'l2', timestamp: localIso(0, 9, 8), action: '系统', title: '生成示例数据', detail: '240 人' },
+    { id: 'l3', timestamp: localIso(-6, 17, 30), action: 'AI写入', title: '新增谈话记录', detail: '李四' }
   ]
 })
 
@@ -22,14 +43,15 @@ describe('buildLogs：时间线与范围', () => {
   })
 
   it('有 range → 只留范围内的日志', () => {
-    const d = buildLogs(withLogs(), { filters: { range: { start: '2026-10-04', end: '2026-10-04', label: '今天' } } })
+    const d = buildLogs(withLogs(), { filters: { range: { start: localDate(0), end: localDate(0), label: '今天' } } })
     const lines = d.lines.join('\n')
     expect(lines).toContain('今天共 2 条')
     expect(lines).not.toContain('新增谈话记录')
   })
 
   it('范围内没有日志 → 如实说明', () => {
-    const d = buildLogs(withLogs(), { filters: { range: { start: '2026-01-01', end: '2026-01-01', label: '今天' } } })
+    // 固定挑一个远在过去的日子，别用"今年年初"—— 它每年 1 月 1 日会自己撞上今天
+    const d = buildLogs(withLogs(), { filters: { range: { start: '2000-01-01', end: '2000-01-01', label: '今天' } } })
     expect(d.lines[0]).toBe('今天没有任何操作日志')
   })
 
