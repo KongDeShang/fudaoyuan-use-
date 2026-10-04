@@ -107,8 +107,15 @@ export function validateQuery(query) {
   }
 
   if (query.limit !== undefined) {
-    if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 50) {
-      return { ok: false, reason: 'limit 必须是 1~50 的整数' }
+    // ⚠️ 上界**去掉了**（原来超过 50 就拒）。那个 50 和 answerShape 里"夹在 50"
+    // 是同一个数、同源：用户问「前100名」，确定性那条路现在如实给 100 条，
+    // 走模型查询这条路却被判成"参数不合法"直接答"答不了" —— 同一个问题在两条
+    // 路上两种结果，而这里的失败还顶着一句像模像样的参数错误，看不出是被自己
+    // 的规则挡住的。limit 唯一的去处是 `Q.topN(rows, …, limit, …)` 里的一次
+    // 切片，切片天然被数组长度截住，没有任何东西需要靠一个魔数来防（它既不是
+    // 循环次数，也不是分配大小）。真正限制行数的是**库里有多少条**。
+    if (!Number.isInteger(query.limit) || query.limit < 1) {
+      return { ok: false, reason: 'limit 必须是 ≥1 的整数' }
     }
   }
   if (query.dir !== undefined && query.dir !== 'asc' && query.dir !== 'desc') {
@@ -386,7 +393,8 @@ export function buildQueryPrompt(question, history = []) {
     const fs = def.fields.filter(f => !f.sensitive).map(f => `${f.key}:${f.type}`)
     lines.push(`- ${key}: ${fs.join(' ')}`)
   }
-  lines.push('规则：valueField 只能用 number 型；dateField 只能用 date 型；limit 是 1~50 的整数。')
+  lines.push('规则：valueField 只能用 number 型；dateField 只能用 date 型；'
+    + 'limit 是取前几条，**按用户说的数写**（他问「前100名」就写 100，别自己改小）。')
   // 多轮上下文：只放**用户自己打过的字**，不放任何回答。用途仅限看懂指代
   // （"那考勤呢"）—— 意图层是无状态的，接不住省略句，这一层才接得住。
   // 提示词里把它的地位压到最低，且明确禁止"据此另答前文"：

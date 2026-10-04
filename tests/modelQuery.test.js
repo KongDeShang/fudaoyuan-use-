@@ -94,11 +94,19 @@ describe('validateQuery：凡 schema 没登记的一律拒绝', () => {
 
   it('limit / buckets / unit 越界被拒', () => {
     expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', limit: 0 }).ok).toBe(false)
-    expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', limit: 999 }).ok).toBe(false)
     expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', limit: 3.5 }).ok).toBe(false)
     expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', dir: 'sideways' }).ok).toBe(false)
     expect(validateQuery({ op: 'trend', collection: 'talks', dateField: 'date', buckets: 0 }).ok).toBe(false)
     expect(validateQuery({ op: 'trend', collection: 'talks', dateField: 'date', unit: 'year' }).ok).toBe(false)
+  })
+
+  it('⚠️ limit 没有固定上界：用户要 999 条就按 999 条查，不能判成"参数不合法"', () => {
+    // 这里原来断言 `limit: 999 → 拒`，等于把"夹在 50"钉成了设计。同一个问题在
+    // 确定性那条路上现在如实给 100 条，在这里却被自己的规则挡回去、只答"答不了"——
+    // 而且理由是"参数不合法"，用户和我都会去怀疑模型，不会想到是阈值。
+    // 行数的天然上限是库里有多少条（topN 就是一次切片），不需要魔数代劳。
+    expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', limit: 100 }).ok).toBe(true)
+    expect(validateQuery({ op: 'topN', collection: 'scores', valueField: 'score', limit: 999 }).ok).toBe(true)
   })
 
   it('不是对象的一律拒', () => {
