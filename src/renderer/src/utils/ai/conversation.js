@@ -111,6 +111,34 @@ function sanitizeWriteProposal(raw) {
 }
 
 /**
+ * 结论下面的入口（refs）同样是磁盘上的数据，界面要拿它决定**点谁**。
+ *
+ * 批次一之后一条 ref 可能是"打开某个学生的档案"（带 studentId）或
+ * "看某个班全班"（带 className + query.class），而这两个值都会被直接喂给
+ * `openGlobalProfile` / 路由 query。带一个非字符串的 studentId 进去，
+ * 表现是抽屉打开一片"未找到该学生"，或者路由 query 里出现 `[object Object]`。
+ * 所以按白名单收字段，与 suggest / cards 同一套理由。
+ * 老数据（只有 label + route 的那种）照旧通过 —— 不认识的字段只是被丢掉。
+ */
+function sanitizeRefs(raw) {
+  if (!Array.isArray(raw)) return []
+  const str = v => (typeof v === 'string' ? v : '')
+  return raw
+    .filter(r => r && typeof r === 'object' && typeof r.route === 'string')
+    .map(r => {
+      const out = { label: str(r.label) || r.route, route: r.route }
+      if (str(r.studentId)) { out.studentId = r.studentId; out.studentName = str(r.studentName) }
+      if (str(r.className) && r.query && typeof r.query === 'object' && str(r.query.class)) {
+        out.className = r.className
+        out.query = { class: r.query.class }
+      }
+      if (str(r.section)) out.section = r.section
+      return out
+    })
+    .slice(0, 8)
+}
+
+/**
  * 卡片是**磁盘上的数据**（可能是旧版本写的，也可能被人手工改过），
  * 而界面要按它画柱子、算宽度 —— 所以形状不对的一律丢掉，不是"尽力渲染"。
  * 一半可信的卡片比没有卡片更坏：柱子高度来自 value，value 是字符串时
@@ -203,7 +231,7 @@ export function toStoredMessages(messages) {
       // 永久有效的事实（"当时数字校验没过"），不是临时态；不存的话，一条
       // 失败过的结论读回来与"压根没打算润色"长得一模一样。
       narrationLabel: out.narrationLabel || '',
-      refs: Array.isArray(out.refs) ? out.refs : [],
+      refs: sanitizeRefs(out.refs),
       // 建议按钮只留 {label, text} 两个字符串字段：这份数据会经磁盘往返
       // （还可能被手工改过），界面上渲染出点不动的空按钮是最难查的一类故障
       suggest: (Array.isArray(out.suggest) ? out.suggest : [])
@@ -262,6 +290,9 @@ export function loadMessages(saved) {
       // 而生成它的那一轮早在几天前就结束了。
       narration: m.narration === 'done' ? 'done' : 'none',
       narrationLabel: typeof m.narrationLabel === 'string' ? m.narrationLabel : '',
+      // 入口（批次一之后带 studentId / className）也过同一把筛子。**这条路才是
+      // 真正要筛的那条**：它读的是别人写过、或手工改过的 JSON，从没经过 toStoredMessages。
+      refs: sanitizeRefs(m.refs),
       streaming: false
     }))
     .slice(-MAX_MESSAGES)

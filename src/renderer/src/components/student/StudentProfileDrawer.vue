@@ -558,22 +558,31 @@ const photo = computed(() => getStudentPhoto(student.value))
 // 每次换人回到第一个页签，否则点开第二个学生会停在上一个看的那一页
 watch(() => props.studentId, () => { activeTab.value = 'overview' })
 
-// 模块 M：档案卡片点近期动态行 → 跳到对应栏目页签并短暂高亮目标记录。
-// 不直接 watch store.profileSection：它和 studentId 在同一 tick 写入，
-// 两个 pre-flush watch 谁先谁后不受声明顺序保证（实测 overview 会盖掉跳转）。
-// 改为在抽屉**打开**（modelValue → true）时经 nextTick 消费 —— 此时
-// studentId watch 已把 activeTab 重置为 overview，nextTick 里再跳到目标页签，
-// 顺序确定，不会再被覆盖。
+// 模块 M / 批次一 1C：跳到对应栏目页签并短暂高亮目标记录。
+// 不直接 watch store.profileSection 然后立刻改 activeTab：它和 studentId 在同一
+// tick 写入，两个 pre-flush watch 谁先谁后不受声明顺序保证（实测 overview 会盖掉跳转）。
+// 改为经 nextTick 消费 —— 此时 studentId watch 已把 activeTab 重置为 overview，
+// nextTick 里再跳到目标页签，顺序确定，不会再被覆盖。
+//
+// 触发的**两个来源**都要听：
+//   · 抽屉打开（modelValue → true）：从别处跳进来时是这条；
+//   · profileSection 本身变化：抽屉**已经开着**时点结论里的「成绩」链接是这条 ——
+//     只听 modelValue 的话，抽屉开着时点同一个人、别的页签，界面一动不动，
+//     而用户以为自己点坏了（这是批次一实测到的场景，AI 面板不关抽屉就能连点）。
 const flashSection = ref('')
 let flashTimer = null
 function tabNameOfSection(sec) {
   if (sec === 'scores' || sec === 'zongce') return 'scores'
+  // 两个固定页签的 key 和页签名同名，但**必须显式认**：走下面的 RECORD_SECTIONS
+  // 查不到（它不是"记录域"），会落到 overview —— 表现是"跳到基础信息"变成了
+  // "跳到概览"，而且不报错。批次一 1C 让 AI 回答直接落到这两个页签，才踩出来。
+  if (sec === 'overview' || sec === 'basics') return sec
   const s = RECORD_SECTIONS.find(x => x.key === sec)
   return s ? s.tab : 'overview'
 }
-watch(() => props.modelValue, (open) => {
+function consumeSection() {
   const sec = store.profileSection
-  if (!open || !sec) return
+  if (!sec) return
   store.profileSection = '' // 消费即清，避免下次打开档案还跳
   nextTick(() => {
     activeTab.value = tabNameOfSection(sec)
@@ -581,6 +590,9 @@ watch(() => props.modelValue, (open) => {
     if (flashTimer) clearTimeout(flashTimer)
     flashTimer = setTimeout(() => { flashSection.value = '' }, 1600)
   })
+}
+watch([() => props.modelValue, () => store.profileSection], ([open]) => {
+  if (open) consumeSection()
 })
 
 const statusVariant = computed(() => {

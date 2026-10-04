@@ -27,6 +27,7 @@ import {
 // 形态（排名/分组/趋势/对比）的渲染：每个 build 函数末尾用一行 withShape 换掉概览
 import { withShape } from './answerShape'
 import { resolveStudentMatches } from './studentQuery'
+import { studentProfileRefs, classRefs } from './studentRefs'
 
 // ── 同一次拆分里出去的兄弟模块 ─────────────────────────────
 import { nameList, pickSuggest } from './answerDraft'
@@ -579,7 +580,17 @@ export function buildStudentRecordsAnswer(question, studentMatch, store, options
   if (!domains.length) return null
 
   const lines = []
-  const refs = [{ label: '打开档案', route: '/students' }]
+  // 批次一 1A/1D：每个学生一条「打开 TA 的档案」，再加一条「看这个班全班」。
+  // 这一问问的是成绩时，班级入口指向成绩页的班级排名（"那我们班呢"更该看那个）
+  // 「张伟的记录」这种问法是查**全部**栏目，全集的 domains 里必然含 scores ——
+  // 那不是"在问成绩"，所以只有点名问成绩（!all）时才指向成绩页
+  const classKind = !all && domains.includes('scores') ? 'scores' : 'students'
+  // 批次一 1C：只问了一个栏目时（「张伟的谈话」），入口直接落到那个页签 ——
+  // 用户刚看完"3 条谈话"，点进去当然是想看那 3 条，不是从头翻抽屉。
+  // 问了好几个栏目（或问全部）时不指定：指到哪一个都是替用户做选择。
+  const section = !all && domains.length === 1 ? domains[0] : ''
+  const refs = [...studentProfileRefs(students, section), ...classRefs(students, classKind)]
+  const domainRefs = []
   const rowLimit = 8
   for (const s of students) {
     lines.push(`${s.name} · ${s.class || ''} · ${s.gender || ''}`)
@@ -596,10 +607,16 @@ export function buildStudentRecordsAnswer(question, studentMatch, store, options
         lines.push(`· ${renderRecordRow(key, r)}`)
       }
       if (rows.length > rowLimit) lines.push(`…等 ${rows.length} 条，可在「${title}」页查看`)
+      // 栏目入口：同一个栏目可能被多个学生各推一次，按 route 去重；
+      // 上限单算（3 条），不与上面的人/班入口抢额度 —— 否则问两个学生时，
+      // 栏目入口会被挤掉，反而少了"去看明细"的路
       const route = DOMAINS[key] && DOMAINS[key].route
-      if (route && refs.length < 3) refs.push({ label: title, route })
+      if (route && domainRefs.length < 3 && !domainRefs.some(r => r.route === route)) {
+        domainRefs.push({ label: title, route })
+      }
     }
   }
+  refs.push(...domainRefs)
   return { lines, refs, containsNames: true, narratable: false, isEmpty: false }
 }
 
@@ -612,13 +629,23 @@ export function mergeStudentDrafts(info, records) {
   const refs = []
   const seen = new Set()
   for (const r of [...(info.refs || []), ...(records.refs || [])]) {
-    if (!r || !r.route || seen.has(r.route)) continue
-    seen.add(r.route)
+    if (!r || !r.route) continue
+    // 去重键必须带上 studentId：两份草稿都对「张伟」给出 `{route:'/students'}`
+    // 时按 route 去重会留下一条，而那是**哪一位**张伟要看 ref 里的人 ——
+    // 不带 id 去重，两个学生的入口会互相顶掉，只剩一个看着像巧合。
+    //
+    // **不含 section**：一句问话同时问到字段和记录（「张伟的成绩和宿舍」）时，
+    // 两份草稿给同一个人各带一个页签，留着两条同名入口只会让人在两个几乎
+    // 一样的按钮之间猜。先到的（学生信息那份，落在「基础信息」）留下 ——
+    // 一句问了两件事时，落到这个人的基本信息是个说得过去的中性选择。
+    const k = `${r.route}|${r.studentId || ''}|${r.className || ''}`
+    if (seen.has(k)) continue
+    seen.add(k)
     refs.push(r)
   }
   return {
     lines: [...(info.lines || []), '', ...recLines],
-    refs: refs.slice(0, 3),
+    refs: refs.slice(0, 4),
     containsNames: true,
     narratable: false,
     isEmpty: false

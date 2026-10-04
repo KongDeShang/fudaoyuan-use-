@@ -206,7 +206,11 @@ function mergeDrafts(parts) {
     // **不去重**：两张卡片标题一样不代表数据一样，合掉会少画一个栏目。
     for (const c of draft.cards || []) cards.push(c)
     for (const r of draft.refs || []) {
-      const k = `${r && r.route}|${r && r.label}`
+      // 去重键含 studentId / className（批次一）：一个意图给「打开 张伟 的档案」、
+      // 另一个给「打开 李娜 的档案」，只按 route|label 去重时两者 label 不同不会撞，
+      // 但同一个学生被两个意图各推一次时该合 —— 而两个**不同**学生被合成一条，
+      // 就是把其中一个人的入口吃掉了。带上身份，两种情形都判得对。
+      const k = `${r && r.route}|${r && r.label}|${r && r.studentId}|${r && r.className}`
       if (seen.has(k)) continue
       seen.add(k)
       refs.push(r)

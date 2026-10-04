@@ -57,7 +57,25 @@
                 ⚠ 已按档案纠正 {{ msg.corrected }} 处
               </span>
             </div>
-            <div class="chat-msg__text">{{ msg.authority }}</div>
+            <!-- 批次一 1B：正文里的姓名是**可点的**，点了直接开那个学生的档案。
+                 只给「权威结论」这一段加链接，润色段（下面 msg.content）不加 ——
+                 润色是模型写的，模型会把名字写错、写串，拿它做链接等于把
+                 "点开看看是谁"变成一次赌博。
+                 用分段渲染而不是 v-html：结论里带的是学生姓名与备注这类用户数据，
+                 拼进 HTML 再解析回来，等于给自己开一条注入口子；分段渲染下
+                 每个字都是文本节点，怎么都注入不了。 -->
+            <div class="chat-msg__text">
+              <template v-for="(seg, si) in authSegments(msg)" :key="si">
+                <a
+                  v-if="seg.studentId"
+                  v-activate
+                  class="name-link"
+                  :title="`打开 ${seg.text} 的档案`"
+                  @click="goStudent(seg.studentId, seg.text)"
+                >{{ seg.text }}</a>
+                <template v-else>{{ seg.text }}</template>
+              </template>
+            </div>
 
             <!-- 结构化卡片（3c-2）：**同一批数字的另一种摆法**，所以留在权威结论块**里**，
                  不另起一块 —— 它和上面那段文字是同一份计算结果的两个视图。
@@ -174,16 +192,29 @@
 
           <!-- 这一条结论对应的页面入口。
                每一条意图都在算 refs，以前模板里 0 处使用 —— 用户看完数字想去看明细，
-               只能自己到侧边栏找。refs 由 answer.js 给出，指向的都是真实注册过的路由。 -->
-          <div v-if="msg.refs && msg.refs.length" class="ans-refs">
-            <router-link
-              v-for="r in msg.refs"
-              :key="r.route"
-              :to="r.route"
-              class="ans-refs__link"
-            >
-              <el-icon><Position /></el-icon>{{ r.label }}
-            </router-link>
+               只能自己到侧边栏找。refs 由 answer.js 给出，指向的都是真实注册过的路由。
+               批次一之后 refs 分三种，点法各不相同（见 goRef）：
+                 · 带 studentId 的 → 就地开那个学生的档案抽屉，**不跳页**；
+                 · 带 className 的 → 跳到目标页并让它按 query 展开这个班；
+                 · 其余（栏目入口）→ 照旧 router-link。 -->
+          <div v-if="panelRefs(msg).length" class="ans-refs">
+            <template v-for="r in panelRefs(msg)" :key="refKey(r)">
+              <a
+                v-if="r.studentId"
+                v-activate
+                class="ans-refs__link ans-refs__link--student"
+                @click="goRef(r)"
+              >
+                <el-icon><Position /></el-icon>{{ r.label }}
+              </a>
+              <router-link
+                v-else
+                :to="r.query ? { path: r.route, query: r.query } : r.route"
+                class="ans-refs__link"
+              >
+                <el-icon><Position /></el-icon>{{ r.label }}
+              </router-link>
+            </template>
           </div>
 
           <!-- AI 写提案确认卡（writeConfirm 链路）：
@@ -375,7 +406,10 @@
  * 本来就不属于某个视图 —— 用户不会认为"切到成绩页之后刚才的对话就是另一场"。
  */
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useAppStore } from '../../stores/appStore'
+import { useFeature } from '../../features/useFeature'
+import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession,
@@ -394,7 +428,70 @@ defineProps({
 })
 
 const route = useRoute()
+const router = useRouter()
+const store = useAppStore()
 const messagesRef = ref(null)
+
+/* ── 批次一：精准跳转 ────────────────────────────────────────────
+ * 结论里提到的学生和班级可以直接点开。开关是 `ai.precisionJump`（标准版+），
+ * 关掉时的降级策略是 **hide** —— 但"藏起来"藏的是**这一批新加的东西**，
+ * 不是那些本来就有的入口：批次一之前 refs 里那条笼统的「学生档案」必须还在，
+ * 否则用户升不升级都少了一个入口，那是把旧功能拿来当人质。见 panelRefs。
+ */
+const preciseJump = useFeature('ai.precisionJump')
+
+/** 姓名 → 学生。走 store.studentNames（长的在前）与 store.studentByName（一处真相） */
+const nameIndex = computed(() => buildNameIndex(store.studentNames, n => store.studentByName(n)))
+
+/**
+ * 权威结论按"普通文字 / 某个学生"切段（1B）。
+ * 拼起来逐字等于 msg.authority —— 这一点有 linkifyNames 的用例钉着。
+ */
+function authSegments(msg) {
+  const text = String((msg && msg.authority) || '')
+  if (!text) return []
+  const idx = nameIndex.value
+  if (!preciseJump.ok.value || !idx.names.length) return [{ text }]
+  return linkifyNames(text, idx).map(seg =>
+    seg.student && seg.student.id
+      ? { text: seg.text, studentId: String(seg.student.id), studentName: seg.text }
+      : { text: seg.text }
+  )
+}
+
+function goStudent(id) {
+  if (!id) return
+  store.openGlobalProfile(String(id))
+}
+
+/** 入口去重键：同一个 label 下可能挂着不同的学生/班级，按 route 去重会吃掉一个 */
+function refKey(r) {
+  return `${r.route}|${r.label}|${r.studentId || ''}|${r.className || ''}`
+}
+
+/**
+ * 开关关掉时要把 refs **降级**回批次一之前的样子，而不是滤掉。
+ * 学生入口 → 那条笼统的「学生档案」；班级入口 → 同一条（route 一样）去重后只剩一条。
+ */
+function panelRefs(msg) {
+  const list = Array.isArray(msg && msg.refs) ? msg.refs : []
+  if (preciseJump.ok.value) return list
+  const out = []
+  for (const r of list) {
+    if (!r.studentId && !r.className) { out.push(r); continue }
+    if (!out.some(x => x.route === r.route && !x.studentId && !x.className)) {
+      out.push({ label: '学生档案', route: r.route })
+    }
+  }
+  return out
+}
+
+/** 点一个入口：带学生身份的就地开抽屉（不跳页），带班级的让目标页按 query 展开 */
+function goRef(r) {
+  if (!r) return
+  if (r.studentId) { store.openGlobalProfile(String(r.studentId), r.section || ''); return }
+  if (r.route) router.push(r.query ? { path: r.route, query: r.query } : r.route)
+}
 
 /* ── 卡片柱子的长度（3c-2）──────────────────────────────────────
  * 一律**从 0 起算**，不做"从最小值起算"的放大：两个班 79.2 / 80 分画出来
@@ -835,6 +932,21 @@ async function openReport (msg) {
   text-decoration: none; transition: background 0.15s var(--ease);
 }
 .ans-refs__link:hover { background: var(--accent-line); }
+/* 学生入口做成 <a>（就地开抽屉，不跳页）—— 光标要给到"能点"的信号，
+   它没有 href，浏览器默认不会给手型 */
+.ans-refs__link--student { cursor: pointer; }
+
+/* 批次一 1B：正文里的姓名。**下划线要一直有**，不能只在 hover 时出现 ——
+   正文里混着"成绩""谈话"这些普通词，只在悬停时才显形的链接等于没有提示，
+   用户不会一边读一边扫鼠标。颜色用 accent，和结论正文区分开但不抢眼。 */
+.name-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.name-link:hover { text-decoration-style: solid; }
 
 /* AI 写提案确认卡：确认/取消只在这张卡上发生，样式突出"这一步还没落库"。
    底色用 accent-soft 而不是 card-2 —— 它是会话里唯一"等你点头"的东西，

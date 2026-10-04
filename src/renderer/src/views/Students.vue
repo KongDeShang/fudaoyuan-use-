@@ -296,6 +296,20 @@ watch(
   { immediate: true }
 )
 
+// 批次一 1D：AI 结论里的「看「X班」全班」跳到本页并带 ?class=X → 直接展开那个班。
+// 与 profile 那条同理：新挂载与 keep-alive 激活都要能消费（本页在 keep-alive 白名单里）。
+// 消费完 replace 掉 query，否则用户手动返回班级总览后再进本页，会被那条旧 query
+// 又拽进同一个班 —— 界面上表现为"我明明退出来了，又自己跳进去"。
+watch(
+  () => route.query.class,
+  (cls) => {
+    if (!cls) return
+    if (String(cls) !== activeClass.value) openClass(String(cls))
+    router.replace({ query: { ...route.query, class: undefined } })
+  },
+  { immediate: true }
+)
+
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'students',
   idPrefix: 'stu',

@@ -409,7 +409,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
@@ -435,6 +436,8 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 
 const store = useAppStore()
+const route = useRoute()
+const router = useRouter()
 
 // 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
 const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '', classZongceTerm: '' })
@@ -620,6 +623,21 @@ function openClass(tab, className) {
   classDrawerName.value = className
   view.value = 'class'
 }
+
+// 批次一 1D：`?class=X` 直接展开这个班的排名（AI 结论里「看「X班」全班成绩」的落点）。
+// 页签沿用当前那一个 —— 用户是在学业/综测/绩点哪一页点进来的，就该看哪一页的班级排名。
+// 位置必须在 ui / openClass 之后：immediate 会当场调用，而 ui 在它下面才声明（TDZ）。
+watch(
+  () => route.query.class,
+  (cls) => {
+    if (!cls) return
+    openClass(ui.activeTab || 'academic', String(cls))
+    // 消费即清（同 Students.vue）：留着的话，用户手动返回班级总览后再进本页
+    // 会被这条旧 query 又拽进同一个班
+    router.replace({ query: { ...route.query, class: undefined } })
+  },
+  { immediate: true }
+)
 
 // ===== 成绩明细抽屉 =====
 const scoreDetailOpen = ref(false)

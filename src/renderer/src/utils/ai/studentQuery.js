@@ -7,6 +7,7 @@
  * 只从这里 import 它用到的函数。
  */
 /* ────────────────────────── 学生信息与记录查询（按姓名直接取数） ────────────────────────── */
+import { studentProfileRefs } from './studentRefs'
 
 /** 学生档案字段 → 问题里的说法（同义词）。key 对应 student 对象字段。顺序即展示顺序。 */
 export const STUDENT_INFO_WORDS = {
@@ -175,7 +176,10 @@ export function buildStudentInfoAnswer(question, studentMatch, store, options = 
   if (!lines.length) return null
   return {
     lines,
-    refs: [{ label: '打开档案', route: '/students' }],
+    // 批次一 1A/1C：入口带学生身份、落到「基础信息」页签。以前是笼统一句
+    // 「打开档案」跳到列表页，用户还得自己在列表里再找一遍刚问的那个人，
+    // 点进去还得再找一遍刚才问的那个字段。
+    refs: studentProfileRefs(students, fields.length ? 'basics' : ''),
     containsNames: true,
     narratable: false,
     isEmpty: false

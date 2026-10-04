@@ -68,6 +68,17 @@ export const useAppStore = defineStore('app', () => {
     for (const s of students.value) if (s?.name && !map.has(s.name)) map.set(s.name, s)
     return map
   })
+  /**
+   * 全部姓名，**长的在前**（批次一：AI 结论正文里把姓名变成可点的链接要用它）。
+   *
+   * 从上面同一个索引派生，而不是另扫一遍名单 —— 两处各扫一遍的话，
+   * 「正文里能点的名字」和「studentByName 认识的姓名」迟早不是同一批。
+   * 长的在前是正确性要求，理由见 utils/ai/studentRefs.js 的 buildNameIndex。
+   * 单字姓名不进这里（链接错了比没有链接糟，同一处注释里有详情）。
+   */
+  const studentNames = computed(() =>
+    [...studentNameIndex.value.keys()].filter(n => n.length >= 2).sort((a, b) => b.length - a.length)
+  )
 
   /**
    * 全部班级名（去重、按名称排序）。
@@ -516,6 +527,7 @@ export const useAppStore = defineStore('app', () => {
     globalProfileId,
     // 派生
     classList,
+    studentNames,
     // 方法
     markDirty, flushNow, saveNow, initStore,
     getSnapshot, restoreFromSnapshot, addLog, destroyStorage,
@@ -563,8 +575,15 @@ export const useAppStore = defineStore('app', () => {
     /**
      * 全局档案请求：由 App.vue 顶层 watch 消费并打开全局全息档案抽屉。
      * 比 requestProfile 更稳——不依赖目标页组件是否已挂载/缓存的时序。
+     *
+     * @param {string} studentId
+     * @param {string} [section] 打开后直接定位到哪个栏目（批次一 1C）。
+     *   走的是既有的 `profileSection` 通路（"动态行点进去跳到那个页签"用的就是它），
+     *   这里不另立一个字段 —— 抽屉里两套"跳到某页签"的机制必然有一套先过时。
+     *   抽屉**已经开着**时同样有效：抽屉那边 watch 了 profileSection 本身，见其注释。
      */
-    openGlobalProfile(studentId) {
+    openGlobalProfile(studentId, section) {
+      if (section) profileSection.value = section
       globalProfileId.value = studentId
     },
 
