@@ -47,9 +47,13 @@ export function htmlToText(html) {
 // ============================================================
 
 /**
- * 用户可关闭"本地模型润色"（AI 助手头部的开关）。
+ * 用户可关闭"本地模型润色"。
  * 关闭后叙述层不再被调用，直接展示规则层原始结论 ——
  * 慢机器上避免等待感。持久化在 localStorage（仅界面偏好，不进备份）。
+ *
+ * 开关本体在**本地模型页**（ModelHub 的 hero 那一排），全项目只此一个 ——
+ * 同一件事在两处各摆一个开关，迟早会分叉。它还兼管"启动要不要预热模型"，
+ * 见 App.vue 的 warmUpLocalModel。
  */
 const NARRATION_KEY = 'edu-workbench:narration-enabled'
 
