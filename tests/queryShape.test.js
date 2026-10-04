@@ -54,9 +54,26 @@ describe('① 排名：必须带比较级或「前/后 N」', () => {
     expect(s.byGroup).toBe('class')
   })
 
-  it('N 被夹在 1–50：用户要"前 999 名"时不至于打印一整页', () => {
-    expect(parseShape('前999名').n).toBe(50)
+  it('「前 N 名」的 N 按用户说的给，**不夹到常数**', () => {
+    // 这里原来断言 `前999名 → 50`，即"夹在 1–50，免得打印一整页"。那个上限是
+    // 悄悄生效的：问「前100名」和「前150名」都只拿到 50 行，而首行照着 50 印
+    // 「取前 50 名」—— 改了用户的数、还不说，屏幕上没有任何一处能察觉。
+    // 现在用户要几名就给几名，唯一的天然上限是**库里能排出来的人**，
+    // 够不着时由 answerShape 在答案里明写（见 answerShape.test.js 的同名用例）。
+    expect(parseShape('前100名').n).toBe(100)
+    expect(parseShape('前150名').n).toBe(150)
+    expect(parseShape('前999名').n).toBe(999)
+    // 四位数不能再被截成「前100」：原来 numStr 正则是 `\d{1,3}`
+    expect(parseShape('前1000名').n).toBe(1000)
+    // `TOP` 原来用 `\d{1,2}`，于是 TOP100 被读成 TOP10 —— 悄悄少给 10 倍
+    expect(parseShape('TOP100 成绩').n).toBe(100)
+    // 「第1000名」原来连排名形态都进不去（`第` 后面只许 1–3 位再紧跟"名"），
+    // 会退化成一段概览，而不是一份榜
+    expect(parseShape('第1000名')).toMatchObject({ mode: 'rank', n: 1000 })
+    // 0 仍然夹到 1：一次都不列等于没答（且"前0名"多半是试探，给 1 条最好懂）
     expect(parseShape('前0名').n).toBe(1)
+    // 没写 N 才是默认 5
+    expect(parseShape('谁成绩最好').n).toBe(5)
   })
 
   it('「哪个班的成绩最好」是按**班级**排名，不是按学生排名', () => {

@@ -167,6 +167,30 @@ describe('② 排名：按人 / 按组切堆，按一个度量排序取前 N', (
     expect(r.draft.narratable).toBe(true)
   })
 
+  it('要的名次多于能排的人：**把缺口说出来**，不把"你要 10 名"悄悄改成"给你 4 名"', () => {
+    // 4 个学生，问前 10 名。首行那个 10 是**用户要的数**，所以必须紧跟一句
+    // "能排的只有 4 名" —— 不写就是"说了 10 名、只给了 4 行"，用户无从判断是
+    // 数据不够还是又被谁悄悄截断了（这行以前正是被 `Math.min(50, n)` 悄悄改掉的那个数，
+    // 而且首行还照着改后的 50 印，屏幕上零痕迹）。
+    const r = renderShape('scores', SCORES, shapeOf('成绩最好的前10名是谁'), opts)
+    expect(r.draft.lines[0]).toBe('按学生的加权平均分排名（取前 10 名，从高到低）：')
+    expect(r.draft.lines[1]).toBe('（能排的学生共 4 名，已全部列出）')
+    expect(r.draft.lines.filter(l => /^\d\./.test(l))).toHaveLength(4)
+  })
+
+  it('要的名次少于能排的人：不加那句缺口说明（够用的时候提它就是噪音）', () => {
+    const r = renderShape('scores', SCORES, shapeOf('成绩最好的前2名是谁'), opts)
+    expect(r.draft.lines.filter(l => /^\d\./.test(l))).toHaveLength(2)
+    expect(text(r)).not.toContain('已全部列出')
+  })
+
+  it('按组排名同样说缺口，量词是「个」不是「名」', () => {
+    // 2 个班，问前 5 个班。组不是人，写成"能排的班级共 2 名"就成了语病
+    const r = renderShape('scores', SCORES, { ...shapeOf('各班的成绩排名'), n: 5 }, opts)
+    expect(r.draft.lines[0]).toContain('取前 5 个班级')
+    expect(r.draft.lines[1]).toBe('（能排的班级共 2 个，已全部列出）')
+  })
+
   it('升序（挂科最少）：0 的学生**留在榜上**，因为答案正是这批人', () => {
     const r = renderShape('scores', SCORES, shapeOf('谁挂科最少'), opts)
     expect(r.draft.lines[0]).toContain('从少到多')

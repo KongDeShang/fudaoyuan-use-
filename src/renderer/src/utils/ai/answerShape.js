@@ -540,7 +540,21 @@ function renderRank(spec, rows, shape, ctx) {
   const top = topN(usable, 'value', shape.n, shape.dir)
 
   const hi = metric.unit === '%' || metric.unit === '分' ? ['从高到低', '从低到高'] : ['从多到少', '从少到多']
-  const lines = [`按${scope}的${metric.label}排名（取前 ${shape.n} 名，${shape.dir === 'asc' ? hi[1] : hi[0]}）：`]
+  // 量词跟着 scope 走：按人写「前 5 名」，按组写「前 5 个班级」。
+  // 组也写"名"的话，"按班级…取前 5 名"会被读成 5 个**学生** —— 而这一榜上
+  // 根本没有学生；下面的缺口说明又写"能排的班级共 2 **个**"，同一个答案里
+  // 两个量词对不上，读的人会先去怀疑数字。
+  const rankPhrase = scope === '学生' ? `前 ${shape.n} 名` : `前 ${shape.n} 个${scope}`
+  const lines = [`按${scope}的${metric.label}排名（取${rankPhrase}，${shape.dir === 'asc' ? hi[1] : hi[0]}）：`]
+  // 上面那句里的数字是**用户要的名次**，不是列出来的行数。要的比能排的多时必须写一句，
+  // 否则屏幕上就是"说好 1000 名、只给了 240 行" —— 用户无从判断是数据不够，
+  // 还是又被谁悄悄截断了（改之前正是被 `Math.min(50, n)` 悄悄截掉，还照着 50 印首行）。
+  // 这句只解释**缺口**：因"算不出/没有该指标"被排掉的，下面另有专门的说明，不在这里重复。
+  if (top.length && top.length < shape.n) {
+    lines.push(scope === '学生'
+      ? `（能排的学生共 ${usable.length} 名，已全部列出）`
+      : `（能排的${scope}共 ${usable.length} 个，已全部列出）`)
+  }
   if (!top.length) {
     lines.push('没有算得出这个指标的记录，排不了名')
   } else {
