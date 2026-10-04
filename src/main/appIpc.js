@@ -135,6 +135,46 @@ function registerAppIpc({
     return app.getPath('userData')
   })
 
+  /**
+   * 数据目录占用（批次五 · 7b）。
+   *
+   * 设置页要能回答一个很具体的问题：**我的数据到底在这台电脑的哪儿、占了多大**。
+   * 在这之前，界面只说一句"数据存储：IndexedDB"，用户既找不到它、也不知道它有多大，
+   * 于是"卸载重装会不会丢"这种问题只能靠猜 —— 而猜错的代价是重装一次、数据全没。
+   *
+   * 只读：读 userData 的直接子项与各自体积（递归到 summarizeDir 的上限）。
+   * 不读文件内容，也不往网络上去，符合本项目"诊断只数条数不取正文"的一贯口径。
+   *
+   * 与 `app:diagnostics` 里那份目录占用是同一个 `summarizeDir` —— 一份实现
+   * 两个出口（报告里那段文字、界面上这张卡片），免得两处各算一遍再对不上。
+   *
+   * 两处"0 也可能是谎"的地方单独标出来（readable / 目录不存在）：
+   * summarizeDir 读不动就返回 0，而**"读不动"和"真的是空的"在界面上长得一样**。
+   * 诊断报告里那段文字是将就着看的，卡片不是 —— 用户就是拿这张卡判断
+   * "要不要清一清"的，把"没权限看"说成"0 B"，他会以为里面没东西。
+   */
+  ipcMain.handle('app:storageInfo', (event) => {
+    assertTrusted(event)
+    const userData = app.getPath('userData')
+    if (!fs.existsSync(userData)) {
+      // 首次启动、还没落过盘：这不是错误，但也不能报成"占用 0 B"的一份明细
+      return { ok: false, error: '数据目录尚未创建（应用写入一次数据后才会生成）', userDataDir: userData }
+    }
+    const { totalBytes, entries } = summarizeDir(userData, { fs, path })
+    const list = entries.map((e) => {
+      let readable = true
+      try {
+        fs.statSync(path.join(userData, e.name))
+      } catch (_) {
+        readable = false
+      }
+      return { ...e, readable }
+    })
+    // 占地方的大头排前面：用户看这一列就是为了找"谁把盘吃满了"
+    list.sort((a, b) => b.bytes - a.bytes)
+    return { ok: true, userDataDir: userData, totalBytes, entries: list }
+  })
+
   ipcMain.handle('app:openPath', async (event, p) => {
     assertTrusted(event)
     const userData = path.resolve(app.getPath('userData'))

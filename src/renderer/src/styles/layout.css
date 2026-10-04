@@ -261,8 +261,13 @@
 }
 
 /* 存储状态提示条：常驻在内容区顶部，不参与路由过渡 */
-.storage-alert { margin-bottom: 16px; }
+.storage-alert-wrap { margin-bottom: 16px; }
 .storage-alert .el-alert__description { margin-top: 4px; }
+/* 迁移失败的两个出口（批次五 · 7c）：贴在提示条下沿，右对齐，看着是它的附属动作 */
+.storage-alert__actions {
+  display: flex; justify-content: flex-end; gap: 8px;
+  margin-top: -6px; padding: 6px 12px 0;
+}
 
 /* ===== 通用过渡 ===== */
 

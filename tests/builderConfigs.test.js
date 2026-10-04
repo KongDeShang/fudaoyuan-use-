@@ -79,3 +79,37 @@ describe('离线包 / 在线包两份配置', () => {
     expect(a.productName).toBe(b.productName)
   })
 })
+
+/**
+ * 批次五 · 7a：卸载不许删数据。
+ *
+ * 「卸载重装丢数据」是用户最在意的那类故障，而它的开关就一个键：
+ * NSIS 的 `deleteAppDataOnUninstall`。它的默认值是 false —— 也就是说
+ * 这一节测的**不是"值是 false"**（不写也是 false），而是"它被显式写下来了"。
+ * 默认值不会被任何人注意到，也就随时可能被某个升级、某个模板改动翻过去；
+ * 而写进配置、再有这条测试钉住，翻它就得先改一个叫这个名字的测试。
+ */
+describe('卸载不删用户数据（批次五 · 7a）', () => {
+  const CONFIGS = ['electron-builder.yml', 'electron-builder.online.yml']
+
+  it('两份配置都**显式**关掉了"卸载时删除应用数据"', () => {
+    for (const f of CONFIGS) {
+      const nsis = load(f).nsis || {}
+      expect(Object.prototype.hasOwnProperty.call(nsis, 'deleteAppDataOnUninstall'), `${f} 没有写这个键`).toBe(true)
+      expect(nsis.deleteAppDataOnUninstall, f).toBe(false)
+    }
+  })
+
+  it('装完直接启动：首次启动该做的事（建库、检测旧数据）在安装向导结束时就发生', () => {
+    for (const f of CONFIGS) expect(load(f).nsis.runAfterFinish, f).toBe(true)
+  })
+
+  it('装到用户目录（perMachine:false）且允许改路径 —— 数据与程序都不进 Program Files', () => {
+    for (const f of CONFIGS) {
+      const nsis = load(f).nsis
+      expect(nsis.oneClick, f).toBe(false)
+      expect(nsis.perMachine, f).toBe(false)
+      expect(nsis.allowToChangeInstallationDirectory, f).toBe(true)
+    }
+  })
+})

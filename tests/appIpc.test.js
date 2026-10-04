@@ -153,6 +153,108 @@ describe('app:factoryReset：删业务数据、留模型，且删不掉的要报
   })
 })
 
+/**
+ * 批次五 · 7b：数据目录占用。
+ *
+ * 这张卡片是给用户拿主意的（"要不要清一清"、"卸载会不会丢"），所以它有两个
+ * 必须钉住的性质：**数得准**（体积真的加起来）与**不撒谎**（读不动的条目要
+ * 标成"读不动"，不能报成 0 B）。
+ */
+describe('app:storageInfo：数据目录的路径与占用', () => {
+  it('返回路径、总体积，并把占地方的大头排前面', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'models'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'models', 'a.gguf'), Buffer.alloc(30 * 1024))
+    fs.mkdirSync(path.join(userData, 'backups', 'sub'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'backups', 'b.json'), Buffer.alloc(2 * 1024))
+    fs.writeFileSync(path.join(userData, 'backups', 'sub', 'c.json'), Buffer.alloc(1024))
+    fs.writeFileSync(path.join(userData, 'stray.txt'), Buffer.alloc(10))
+
+    const c = setup({ userData })
+    const r = await c.call('app:storageInfo')
+
+    expect(r.ok).toBe(true)
+    expect(r.userDataDir).toBe(userData)
+    // 3000 + 2048 + 1024 + 10 —— 子目录要递归进去，不是只看一层
+    expect(r.totalBytes).toBe(30 * 1024 + 2 * 1024 + 1024 + 10)
+    expect(r.entries.map(e => e.name)).toEqual(['models', 'backups', 'stray.txt'])
+    expect(r.entries[0].dir).toBe(true)
+    expect(r.entries[2].dir).toBe(false)
+    expect(r.entries.find(e => e.name === 'backups').bytes).toBe(3 * 1024)
+    expect(r.entries.every(e => e.readable === true)).toBe(true)
+  })
+
+  it('只读不动：统计完目录里的东西原样都在', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'IndexedDB'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'IndexedDB', 'x.leveldb'), 'x')
+    fs.writeFileSync(path.join(userData, 'model-pref.json'), '{}')
+
+    const c = setup({ userData })
+    await c.call('app:storageInfo')
+
+    expect(fs.existsSync(path.join(userData, 'IndexedDB', 'x.leveldb'))).toBe(true)
+    expect(fs.existsSync(path.join(userData, 'model-pref.json'))).toBe(true)
+  })
+
+  it('条目里只有 name/dir/bytes/readable —— 不许把磁盘路径或文件内容带出去', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'IndexedDB'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'IndexedDB', '000001.log'), '学生姓名不该出现在这里')
+
+    const c = setup({ userData })
+    const r = await c.call('app:storageInfo')
+
+    for (const e of r.entries) {
+      expect(Object.keys(e).sort()).toEqual(['bytes', 'dir', 'name', 'readable'])
+    }
+    expect(JSON.stringify(r)).not.toContain('学生姓名')
+    // entries 里给的是**直接子项**的名字，不是完整路径 ——
+    // 完整路径只有顶层 userDataDir 那一份，条目各带一份没有意义、还多一处要脱敏的地方
+    expect(JSON.stringify(r.entries)).not.toContain('IndexedDB' + path.sep)
+    expect(r.entries[0].name).toBe('IndexedDB')
+  })
+
+  it('读不动的条目标成 readable:false（0 B 与"没权限看"不是一回事）', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'locked'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'ok.txt'), 'x')
+
+    const c = setup({ userData })
+    const realStat = fs.statSync
+    fs.statSync = (p, ...rest) => {
+      if (String(p).endsWith('locked')) { const e = new Error('EACCES'); e.code = 'EACCES'; throw e }
+      return realStat(p, ...rest)
+    }
+    let r
+    try {
+      r = await c.call('app:storageInfo')
+    } finally {
+      fs.statSync = realStat
+    }
+
+    expect(r.ok).toBe(true)
+    expect(r.entries.find(e => e.name === 'locked').readable).toBe(false)
+    expect(r.entries.find(e => e.name === 'ok.txt').readable).toBe(true)
+  })
+
+  it('目录还不存在 → ok:false 并给出路径，而不是一份"0 B"的假明细', async () => {
+    const missing = path.join(tmpDir(), '还没建过')
+    const c = setup({ userData: missing })
+    const r = await c.call('app:storageInfo')
+    expect(r.ok).toBe(false)
+    expect(r.userDataDir).toBe(missing)
+    expect(r.error).toMatch(/尚未创建/)
+  })
+
+  it('空目录 → ok:true 且占用为 0（真的是空的，这时 0 是真话）', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    const r = await c.call('app:storageInfo')
+    expect(r).toMatchObject({ ok: true, totalBytes: 0, entries: [] })
+  })
+})
+
 describe('app:diagnostics：写出一份报告，只含计数不含学生数据正文', () => {
   it('落盘到 userData/diagnostics/ 并返回路径', async () => {
     const userData = tmpDir()

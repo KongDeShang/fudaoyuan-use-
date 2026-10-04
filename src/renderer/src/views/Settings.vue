@@ -301,6 +301,61 @@
           </div>
         </el-card>
 
+        <!-- 数据与存储（批次五 · 7b）：把"数据在哪、有多大、卸载会不会丢"说清楚。
+             在这之前，整页只有一句"数据存储：IndexedDB"，用户既找不到那个目录，
+             也不知道它占了多少 —— 于是"卸载重装会不会丢数据"只能靠猜。 -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">💽 数据与存储</span>
+              <span v-if="storageInfo" class="card-badge">共 {{ formatBytes(storageInfo.totalBytes) }}</span>
+            </div>
+          </template>
+
+          <div class="storage-row">
+            <span class="storage-row__label">数据位置</span>
+            <span class="storage-row__value" :title="storagePathText">{{ storagePathText }}</span>
+            <el-button
+              size="small"
+              :disabled="!isElectronMode || storageBusy || !storagePathText"
+              @click="openDataDir"
+            >打开文件夹</el-button>
+            <el-button size="small" plain :disabled="!isElectronMode || storageBusy" @click="loadStorageInfo">
+              {{ storageBusy ? '统计中…' : '重新统计' }}
+            </el-button>
+          </div>
+
+          <!-- 浏览器的 npm run dev 没有这条通道：如实说一句，而不是显示一份 0 B 明细 -->
+          <div v-if="!isElectronMode" class="form-tip">
+            浏览器模式下数据存在浏览器的 IndexedDB 里，没有可打开的文件夹。桌面端才看得到这里的明细。
+          </div>
+          <div v-else-if="storageError" class="storage-error">
+            {{ storageError }}
+          </div>
+
+          <div v-if="storageInfo" class="storage-breakdown">
+            <div v-for="e in storageInfo.entries" :key="e.name" class="storage-item">
+              <span class="storage-item__name" :title="e.name">{{ storageLabel(e.name) }}</span>
+              <span class="storage-item__size">{{ e.readable === false ? '—' : formatBytes(e.bytes) }}</span>
+            </div>
+            <div v-if="!storageInfo.entries.length" class="form-tip">
+              目录还是空的 —— 录入第一条数据后这里就会出现明细。
+            </div>
+          </div>
+
+          <div class="backup-row" style="margin-top: 12px">
+            <span class="backup-row__label">备份目录</span>
+            <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
+          </div>
+
+          <el-alert class="storage-keep-tip" type="info" :closable="false" show-icon>
+            <template #title>卸载软件<b>不会</b>删除数据</template>
+            学生档案、谈话记录、设置全部存在上面这个「数据位置」里，它是系统给每个用户分开的用户目录，
+            不在安装目录内。卸载、重装、换新版本安装包都不会动它。
+            真要清空数据，请用上面的「恢复出厂」（有二次确认）；清空前建议先「导出全部数据」留一份。
+          </el-alert>
+        </el-card>
+
         <!-- 帮助与反馈（批次四 · 4B / 4C） -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -340,6 +395,139 @@
               不可用，「保存反馈包」照常能用。
             </span>
           </div>
+        </el-card>
+
+        <!--
+          软件更新（批次五 · 7d）。
+          这块的重点不是"检查更新"这个按钮，而是**把更新通道的状态如实说出来**：
+          没有内置更新地址的安装包（离线交付的常态）必须在这里写明，
+          否则用户点一下"检查更新"没反应，或者永远显示"已是最新"，
+          会以为自己站在最新版上，而这条通道其实根本不存在。
+        -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🔄 软件更新</span>
+              <el-tag size="small" :type="updateStatusType(updateS)" effect="plain">
+                {{ updateStatusLabel }}
+              </el-tag>
+            </div>
+          </template>
+
+          <div class="app-info">
+            <div class="info-row">
+              <span class="info-label">当前版本</span>
+              <span class="info-value">v{{ updateS.currentVersion || appVersion }}</span>
+            </div>
+            <!-- 这一行叫「更新通道」（去哪儿查），下面那组单选叫「更新方式」（怎么查）——
+                 两个都叫"更新方式"的话，同一张卡上有两行同名、值却是两码事。 -->
+            <div class="info-row">
+              <span class="info-label">更新通道</span>
+              <span class="info-value">
+                <template v-if="!isElectronMode">浏览器模式没有自动更新</template>
+                <template v-else-if="updateS.source.ok">随安装包内置的更新地址</template>
+                <template v-else>没有内置更新地址</template>
+              </span>
+            </div>
+            <div v-if="updateS.available" class="info-row">
+              <span class="info-label">新版本</span>
+              <span class="info-value">
+                v{{ updateS.available.version }}
+                <span v-if="updateS.available.releaseDate" class="upd-date">（{{ updateS.available.releaseDate }}）</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- 没有更新源：原样引用主进程给的那句话（它已经写清楚了"怎么办"），
+               这里不再自己编一套说法，免得两处措辞分家。 -->
+          <el-alert
+            v-if="isElectronMode && !updateS.source.ok && updateS.source.detail"
+            class="upd-alert"
+            type="warning"
+            :closable="false"
+            show-icon
+          >
+            <template #title>不能自动更新</template>
+            {{ updateS.source.detail }}
+          </el-alert>
+
+          <el-alert
+            v-else-if="updateErrorText"
+            class="upd-alert"
+            type="error"
+            :closable="false"
+            show-icon
+          >
+            <template #title>{{ updateStatusLabel }}</template>
+            {{ updateErrorText }}
+          </el-alert>
+
+          <!-- 下载进度：只有真在下载时才出现，百分比与速度都来自主进程 -->
+          <div v-if="updateS.status === 'downloading' && updateS.progress" class="upd-progress">
+            <el-progress :percentage="Math.round(updateS.progress.percent || 0)" :stroke-width="10" />
+            <div class="upd-progress__meta">
+              <span>{{ formatBytes(updateS.progress.transferred) }} / {{ formatBytes(updateS.progress.total) }}</span>
+              <span v-if="updateS.progress.bytesPerSecond">{{ formatBytes(updateS.progress.bytesPerSecond) }}/s</span>
+            </div>
+          </div>
+
+          <div class="upd-actions">
+            <el-button
+              size="small"
+              :loading="updateBusy"
+              :disabled="!canCheck || updateBusy"
+              @click="checkUpdateNow"
+            >检查更新</el-button>
+            <el-button
+              v-if="updateS.status === 'available'"
+              size="small"
+              type="primary"
+              :loading="updateActionBusy"
+              @click="downloadUpdateNow"
+            >立即下载</el-button>
+            <el-button
+              v-if="updateS.status === 'downloaded'"
+              size="small"
+              type="primary"
+              :loading="updateActionBusy"
+              @click="installUpdateNow"
+            >重启安装</el-button>
+            <span v-if="updateS.checkedAt" class="upd-checked">上次检查：{{ relativeTime(updateS.checkedAt) }}</span>
+          </div>
+
+          <!-- 更新方式三档。改完立刻落到主进程（写 update-pref.json），不是等"保存"。 -->
+          <div class="upd-strategy">
+            <div class="upd-strategy__label">更新方式</div>
+            <el-radio-group
+              :model-value="updateS.strategy"
+              :disabled="!isElectronMode || strategyBusy"
+              @change="changeStrategy"
+            >
+              <el-radio-button v-for="opt in STRATEGY_LABELS" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </el-radio-button>
+            </el-radio-group>
+            <div class="upd-strategy__hint">{{ strategyHint }}</div>
+          </div>
+
+          <!-- 更新历史（最近 5 条）。空的时候说清楚"还没有记录"，而不是留一片空白。 -->
+          <div class="upd-history">
+            <div class="upd-history__label">更新记录</div>
+            <ul v-if="updateS.history.length" class="upd-history__list">
+              <li v-for="(h, i) in updateS.history" :key="h.at + i">
+                <span class="upd-history__time">{{ relativeTime(h.at) }}</span>
+                <span class="upd-history__action">{{ h.action }}</span>
+                <span v-if="h.version" class="upd-history__version">v{{ h.version }}</span>
+              </li>
+            </ul>
+            <div v-else class="upd-history__empty">还没有更新记录。</div>
+          </div>
+
+          <el-alert class="upd-alert" type="info" :closable="false" show-icon>
+            <template #title>更新只换程序本体，不动您的数据</template>
+            学生档案、谈话记录、设置都在用户目录里，升级不会碰它们。
+            AI 模型也不随更新走 —— 那是几个 GB 的文件，请在「本地模型」页单独下载和管理。
+          </el-alert>
         </el-card>
 
         <!-- 应用信息 -->
@@ -390,7 +578,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, readMirror } from '../utils/theme'
-import { isElectron, getAppVersion, getUserDataPath, chooseBackupDirNative, factoryResetElectron, exportDiagnostics, openPath } from '../utils/ebridge'
+import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, exportDiagnostics, openPath } from '../utils/ebridge'
+import { formatBytes } from '../utils/formatBytes'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
@@ -409,6 +598,17 @@ import { useTierStore } from '../features/tierStore'
 import FeedbackDialog from '../components/feedback/FeedbackDialog.vue'
 import { RULE_DESCRIPTIONS } from '../utils/ai/alertPanel'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
+import {
+  updateState,
+  updateStatusText,
+  updateStatusType,
+  canCheckNow,
+  checkForUpdate,
+  downloadUpdate,
+  installUpdate,
+  setUpdateStrategy,
+  STRATEGY_LABELS
+} from '../utils/updaterClient'
 
 const store = useAppStore()
 const route = useRoute()
@@ -416,6 +616,80 @@ const route = useRoute()
 const appVersion = ref(APP_VERSION)
 const isElectronMode = isElectron()
 const tierStore = useTierStore()
+
+// ===== 软件更新（批次五 · 7d）=====
+//
+// 状态本体在 utils/updaterClient.js（模块级单例，与全局更新弹窗共用同一份）。
+// 这一块只做两件事：把状态画出来、把用户动作转成调用 —— 不在这里再存一份状态，
+// 否则弹窗升完级、设置页还显示旧状态，两边各说各话。
+const updateS = computed(() => updateState.data)
+const updateStatusLabel = computed(() => updateStatusText(updateS.value))
+const canCheck = computed(() => canCheckNow(updateS.value))
+const strategyHint = computed(
+  () => (STRATEGY_LABELS.find(o => o.value === updateS.value.strategy) || {}).hint || ''
+)
+const updateBusy = ref(false)
+const updateActionBusy = ref(false)
+const strategyBusy = ref(false)
+// 桥层面的失败（没有 electronAPI、ipc 断了）：主进程那边根本没收到，所以不会有
+// state.error 可显示，只能在这儿接住。
+const updateError = ref('')
+const updateErrorText = computed(() => updateError.value || updateS.value.error)
+
+async function checkUpdateNow() {
+  updateBusy.value = true
+  updateError.value = ''
+  try {
+    const r = await checkForUpdate()
+    if (!r.ok) {
+      if (r.reason === 'no-electron') updateError.value = r.error || '更新通道不可用'
+      return
+    }
+    // 只有查到一个"结论"才弹提示。checkForUpdates 返回时事件可能还没派发完，
+    // 这时状态还停在 checking —— 那就不说话，让上面的标签自己变。
+    const st = updateState.data.status
+    if (st === 'up-to-date' || st === 'available') ElMessage.success(updateStatusText(updateState.data))
+  } finally {
+    updateBusy.value = false
+  }
+}
+
+async function downloadUpdateNow() {
+  updateActionBusy.value = true
+  try {
+    const r = await downloadUpdate()
+    if (!r.ok) ElMessage.error(r.error || '下载没能开始')
+  } finally {
+    updateActionBusy.value = false
+  }
+}
+
+async function installUpdateNow() {
+  updateActionBusy.value = true
+  try {
+    const r = await installUpdate()
+    // 成功的话这个进程马上就要退出了，通常走不到下一行；走到这儿基本就是没起来
+    if (!r.ok) ElMessage.error(r.error || '安装没能启动')
+  } finally {
+    updateActionBusy.value = false
+  }
+}
+
+/**
+ * 改更新方式。失败时按钮**自己会回到原值** —— radio-group 绑的是状态里的
+ * strategy，而状态没变（主进程拒绝了）。这就是不绑本地 ref 的理由。
+ */
+async function changeStrategy(value) {
+  strategyBusy.value = true
+  updateError.value = ''
+  try {
+    const r = await setUpdateStrategy(value)
+    if (!r.ok) ElMessage.error(r.error || '更新方式没改成')
+    else ElMessage.success('更新方式已改为「' + ((STRATEGY_LABELS.find(o => o.value === value) || {}).label || value) + '」')
+  } finally {
+    strategyBusy.value = false
+  }
+}
 // 深浅偏好与顶栏图标共用 utils/theme.js 的同一份 localStorage，两边天然同步
 const themePref = ref(readMirror())
 
@@ -593,6 +867,10 @@ onMounted(async () => {
   // 分隔符跟随主进程返回的路径本身，不写死 —— Windows 下显示成反斜杠才像用户认识的那个路径。
   const base = await getUserDataPath()
   if (base) defaultBackupDir.value = base + (base.includes('\\') ? '\\' : '/') + 'backups'
+  // 路径先拿到手（默认备份目录已经问过一次），明细另外问一次 —— 统计要递归走目录，
+  // 比取一个字符串慢得多，不该拖住上面那行"路径已经显示出来"这件事。
+  userDataPath.value = base || ''
+  loadStorageInfo()
 })
 
 function saveSettings() {
@@ -641,6 +919,69 @@ function exportEncryptedData() {
 
 function importData() {
   return importBackupFlow(store)
+}
+
+// ===== 数据与存储（批次五 · 7b）=====
+const storageInfo = ref(null)
+const storageBusy = ref(false)
+const storageError = ref('')
+/** userData 绝对路径。即使明细统计失败也要显示得出路径 —— 它是这张卡最要紧的一行。 */
+const userDataPath = ref('')
+
+const storagePathText = computed(() => storageInfo.value?.userDataDir || userDataPath.value || '')
+
+/**
+ * 目录名 → 人话。**认不出来就原样显示目录名**，不猜 ——
+ * 这些名字来自 Electron 自己的约定与本应用的落点，谁也不能保证下次升级不多出一个。
+ * 编一个像模像样的中文名比显示原名更糟：用户到时候按这个名字去资源管理器里找，找不到。
+ */
+const STORAGE_LABELS = {
+  IndexedDB: '业务数据（IndexedDB）',
+  'Local Storage': '本地存储',
+  'Session Storage': '会话存储',
+  models: '本地模型文件',
+  backups: '自动备份',
+  diagnostics: '诊断报告',
+  logs: '运行日志',
+  'Crashpad': '崩溃收集',
+  'blob_storage': '临时对象存储'
+}
+function storageLabel(name) {
+  return STORAGE_LABELS[name] || name
+}
+
+async function loadStorageInfo() {
+  if (!isElectronMode) return
+  storageBusy.value = true
+  storageError.value = ''
+  try {
+    const r = await getStorageInfo()
+    if (r && r.ok) {
+      storageInfo.value = r
+    } else {
+      // 失败时**清掉旧明细**：留着上一轮的体积数字，等于把过期数据当现在的显示
+      storageInfo.value = null
+      if (r && r.userDataDir) userDataPath.value = r.userDataDir
+      storageError.value = (r && r.error) || '读取数据目录失败'
+    }
+  } catch (e) {
+    storageInfo.value = null
+    storageError.value = `读取数据目录失败：${(e && e.message) || e}`
+  } finally {
+    storageBusy.value = false
+  }
+}
+
+/** 打开数据目录。主进程的 shell.openPath 失败时返回错误字符串（成功返回空串），要如实报出来。 */
+async function openDataDir() {
+  const dir = storagePathText.value
+  if (!dir) return
+  try {
+    const err = await openPath(dir)
+    if (err) ElMessage.error(`打开文件夹失败：${err}`)
+  } catch (e) {
+    ElMessage.error(`打开文件夹失败：${(e && e.message) || e}`)
+  }
 }
 
 // ===== 自动备份（F1 目录 / F2 固定入口 / F5 失败可见）=====
@@ -1031,6 +1372,62 @@ function downloadTemplate() {
 .log-retention { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 .log-retention__label { font-size: 13px; color: var(--text-2); }
 .log-retention__hint { font-size: 12px; color: var(--text-mute); }
+
+/* ===== 数据与存储（批次五 · 7b）===== */
+.storage-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.storage-row__label { color: var(--text-3); flex-shrink: 0; width: 60px; font-size: 12.5px; }
+.storage-row__value {
+  flex: 1 1 260px; min-width: 0;
+  /* 路径是这张卡的主角，用等宽体 + 可选中的文本 —— 用户要能把它复制出去 */
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+  font-size: 12.5px; color: var(--text-1);
+  overflow-wrap: anywhere;   /* 长路径必须能折行，否则把卡片撑破 */
+  user-select: text;
+}
+.storage-error { margin-top: 8px; font-size: 12.5px; color: var(--danger-ink, var(--danger)); }
+.storage-breakdown {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px; margin-top: 12px;
+}
+.storage-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 7px 10px; background: var(--card-2, #fafafa); border-radius: 8px;
+}
+.storage-item__name { font-size: 12px; color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
+.storage-item__size { font-size: 12.5px; font-weight: 700; color: var(--text-1); flex-shrink: 0; }
+.storage-keep-tip { margin-top: 12px; }
+.storage-keep-tip :deep(.el-alert__title) { font-size: 12.5px; }
+.storage-keep-tip :deep(.el-alert__content) { font-size: 12.5px; line-height: 1.65; }
+
+/* ===== 软件更新（批次五 · 7d）===== */
+.upd-date { font-size: 12px; color: var(--text-mute); }
+.upd-alert { margin-top: 12px; }
+.upd-alert :deep(.el-alert__title) { font-size: 12.5px; }
+.upd-alert :deep(.el-alert__content) { font-size: 12.5px; line-height: 1.65; }
+.upd-progress { margin-top: 12px; }
+.upd-progress__meta {
+  display: flex; justify-content: space-between; gap: 8px;
+  margin-top: 4px; font-size: 12px; color: var(--text-mute);
+}
+.upd-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.upd-checked { font-size: 12px; color: var(--text-mute); }
+.upd-strategy { margin-top: 14px; }
+.upd-strategy__label { font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
+/* 三档说明跟着选中的那一档走 —— 说明只有在它对得上的时候才有用 */
+.upd-strategy__hint { margin-top: 6px; font-size: 12px; color: var(--text-mute); }
+.upd-history { margin-top: 14px; }
+.upd-history__label { font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
+.upd-history__list { list-style: none; margin: 0; padding: 0; }
+.upd-history__list li {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 6px 0; border-bottom: 1px dashed var(--line-2, #f0f0f0);
+  font-size: 12.5px;
+}
+.upd-history__list li:last-child { border-bottom: none; }
+.upd-history__time { color: var(--text-mute); flex-shrink: 0; width: 68px; }
+.upd-history__action { color: var(--text-1); min-width: 0; overflow-wrap: anywhere; }
+.upd-history__version { margin-left: auto; color: var(--text-3); flex-shrink: 0; }
+.upd-history__empty { font-size: 12px; color: var(--text-mute); }
 
 /* 帮助与反馈（批次四 · 4B / 4C） */
 .help-actions { display: flex; gap: 10px; flex-wrap: wrap; }

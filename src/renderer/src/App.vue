@@ -14,15 +14,27 @@
           "用得挺好的"，直到重启发现数据没了。它们都不会自己恢复，
           所以不做成可关闭的浮层，就常驻在这里。
         -->
-        <el-alert
-          v-if="storageNotice"
-          class="storage-alert"
-          :type="storageNotice.type"
-          :title="storageNotice.title"
-          :description="storageNotice.detail"
-          show-icon
-          :closable="false"
-        />
+        <div v-if="storageNotice" class="storage-alert-wrap">
+          <el-alert
+            class="storage-alert"
+            :type="storageNotice.type"
+            :title="storageNotice.title"
+            :description="storageNotice.detail"
+            show-icon
+            :closable="false"
+          />
+          <!--
+            数据结构迁移没跑成时给两个出口（批次五 · 7c）。
+            只报警不给办法，用户能做的就只剩"继续用"和"去问人"，
+            而这两条路都会让这份数据在旧结构上越走越远。
+          -->
+          <div v-if="store.migrationError" class="storage-alert__actions">
+            <el-button size="small" :loading="migrationBusy" @click="retryMigration">重试迁移</el-button>
+            <el-button size="small" plain :disabled="migrationBusy" @click="exportDataForSafety">
+              导出数据留底
+            </el-button>
+          </div>
+        </div>
 
         <router-view v-slot="{ Component }">
           <transition name="page-fade" mode="out-in">
@@ -65,6 +77,13 @@
     "每次会话最多弹一次"与设置里的「不再提示」由组件自己管。
   -->
   <ErrorFeedbackPrompt />
+  <!--
+    批次五 · 7d：全局更新弹窗。
+    同样只挂一次、挂在最外层：更新的时机由主进程决定（启动检查、后台下载完成），
+    那时用户可能在任何一个页面上；挂在设置页就会随路由卸载，
+    结果"下好了"只有恰好停在设置页的人看得见。什么时候弹见组件头部。
+  -->
+  <UpdateDialog />
 </template>
 
 <script setup>
@@ -86,11 +105,13 @@ import StudentProfileDrawer from './components/student/StudentProfileDrawer.vue'
 import AiDock from './components/ai/AiDock.vue'
 import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
 import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
+import UpdateDialog from './components/update/UpdateDialog.vue'
+import { startUpdateWatch } from './utils/updaterClient'
 import { useFeature } from './features/useFeature'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
 import { ElMessage } from 'element-plus'
-import { autoBackupFlow } from './utils/backupFlow'
+import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'
 import { snapshotAlertTrend } from './utils/alertTrend'
 import { migratePhotoAssets } from './utils/photoStore'
@@ -112,7 +133,7 @@ const { ok: selectionAskOk } = useFeature('ai.selectionAsk')
 /**
  * 存储状态提示。
  *
- * 优先级：装载失败 > 保存失败 > 降级副本停用。
+ * 优先级：装载失败 > 迁移未完成 > 保存失败 > 降级副本停用。
  * 前两者意味着"数据可能只在内存里"，是 error；后者主库正常，只是那份
  * 备份没跟上，是 warning。
  */
@@ -122,6 +143,17 @@ const storageNotice = computed(() => {
       type: 'error',
       title: '本地数据装载失败',
       detail: `${store.dbError} —— 本次显示的可能是空数据，请勿在此状态下录入，并检查浏览器存储权限后重启应用。`
+    }
+  }
+  if (store.migrationError) {
+    return {
+      type: 'error',
+      title: '数据结构升级未完成',
+      // 三句话各对应一件用户此刻最需要知道的事：
+      // 数据没坏、为什么没升成、现在该干什么。
+      detail: `${store.migrationError} 您的数据没有被改动，仍按原来的结构在使用，可以正常查看和导出；`
+        + '但新版本的改动还没落到数据上，请不要在这个状态下大量录入。先点「导出数据留底」，再「重试迁移」；'
+        + '仍不行请联系技术支持。'
     }
   }
   if (store.saveError) {
@@ -140,6 +172,30 @@ const storageNotice = computed(() => {
   }
   return null
 })
+
+// ===== 迁移失败的两个出口（批次五 · 7c）=====
+const migrationBusy = ref(false)
+
+/**
+ * 重试迁移。`initStore` 内部吞掉异常（走 dbError / migrationError 两条通道），
+ * 所以这里不 try/catch 结果，而是**回去读状态**：迁移成功与否写在
+ * `store.migrationError` 上，界面与提示都以它为准，不另立一个判断。
+ */
+async function retryMigration() {
+  migrationBusy.value = true
+  try {
+    await store.retryMigration()
+    if (store.migrationError) ElMessage.error('迁移仍未完成，原因见上方提示条')
+    else ElMessage.success('数据已按新版本的结构升级完成')
+  } finally {
+    migrationBusy.value = false
+  }
+}
+
+/** 导出数据留底：复用设置页那条导出链路（含加密、落盘等待、失败提示） */
+function exportDataForSafety() {
+  return exportBackupFlow(store)
+}
 
 window.addEventListener('keydown', onGlobalKeydown)
 onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
@@ -228,6 +284,11 @@ function warmUpLocalModel() {
 
 onMounted(async () => {
   warmUpLocalModel()
+  // 自动更新（批次五 · 7d）：订阅状态 + 主动取一次全量。
+  // 放在**最前面**、且不 await 它的结果：主进程可能在界面起来之前就已经查过了，
+  // 而那段结果只存在于主进程那边的状态里 —— 晚问一秒，界面就多一秒显示"尚未检查"。
+  // 失败（浏览器模式等）不用管：函数内部会收敛，界面自然什么都不弹。
+  startUpdateWatch()
   if (!store.dbReady) {
     await store.initStore()
   }

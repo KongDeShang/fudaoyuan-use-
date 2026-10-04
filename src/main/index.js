@@ -8,8 +8,13 @@ const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
 const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
+const { createUpdateController } = require('./autoUpdater')
+const { registerUpdateIpc } = require('./updateIpc')
 
 let mainWindow
+// 更新控制器（批次五 · 7d）：退出时摘掉定时器与 updater 上的监听，
+// 免得一个已经没人在看的定时器还在后台报警
+let updateController = null
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 
@@ -92,6 +97,47 @@ function registerIpc() {
   // 模型分发。release 钩子必须接：llama.cpp 把 GGUF 内存映射在进程里，
   // 删除前不释放会话，Windows 上 rmSync 必然 EPERM。
   registerModelsIpc({ ipcMain, assertTrusted, release: releaseTierForRemoval })
+
+  // 自动更新（批次五 · 7d）—— 实现见 main/autoUpdater.js。
+  //
+  // electron-updater 用**延迟 require**：开发机没装、或者将来某次打包漏了它，
+  // 都不该让主进程在启动时就崩掉（那会是一个"装完打不开"的故障，
+  // 而它和更新功能一点关系都没有）。拿不到就传 null，控制器会如实报
+  // "更新组件不可用"。
+  let updater = null
+  try {
+    updater = require('electron-updater').autoUpdater
+  } catch (error) {
+    console.warn('[更新] electron-updater 不可用：', error && error.message ? error.message : error)
+  }
+
+  // 推送实现只有一个来源（updateIpc 里那份），这里用一个可变引用接上它：
+  // 控制器要先造出来才能交给 updateIpc，而它又需要 emit —— 顺序上只能这样绕一下，
+  // 好过在两个文件里各写一遍"窗口没了就跳过"的推送逻辑。
+  let pushState = () => {}
+  updateController = createUpdateController({
+    updater,
+    currentVersion: app.getVersion(),
+    userDataDir: app.getPath('userData'),
+    // process.resourcesPath 在开发模式下也存在（指向 electron 的目录），
+    // 但那时 isPackaged=false，detectSource 会先一步说明"开发模式不更新"。
+    resourcesPath: process.resourcesPath,
+    isPackaged: app.isPackaged,
+    // 状态一律推给界面：更新是主进程单方面发生的，渲染层没法靠一问一答知道
+    emit: (state) => pushState(state)
+  })
+  pushState = registerUpdateIpc({
+    ipcMain,
+    assertTrusted,
+    controller: updateController,
+    getWindow: () => mainWindow
+  }).push
+
+  // 启动检查（延迟 10 秒，策略为 off 时不排）。
+  // 放在 createWindow 之前也没关系：状态存在控制器里，窗口起来后一问就有；
+  // 而推送那一路在窗口还没建好时会被 emit 静默丢掉 —— 这是对的，
+  // 界面自己会 invoke 一次拿全量状态。
+  updateController.start()
 }
 
 function createWindow() {
@@ -210,4 +256,8 @@ app.on('before-quit', (event) => {
     }),
     timeout
   ]).finally(() => app.quit())
+})
+
+app.on('will-quit', () => {
+  if (updateController) updateController.dispose()
 })

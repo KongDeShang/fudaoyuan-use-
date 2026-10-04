@@ -24,6 +24,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   app: {
     version: () => ipcRenderer.invoke('app:version'),
     userDataPath: () => ipcRenderer.invoke('app:userDataPath'),
+    // 数据目录占用（批次五 · 7b）：设置页「数据与存储」显示路径与体积明细。
+    // 只读目录本身，不读文件内容。
+    storageInfo: () => ipcRenderer.invoke('app:storageInfo'),
     openPath: (p) => ipcRenderer.invoke('app:openPath', p),
     factoryReset: () => ipcRenderer.invoke('app:factoryReset'),
     // 导出诊断信息：渲染层只传"界面侧"的一点点信息（版本、当前页、集合条数、
@@ -33,6 +36,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // 一键导出诊断包（批次四 · 4C）：一个 zip，含环境 + 脱敏后的操作日志 +
     // 界面报错 + 条数统计 + 配置摘要。脱敏在主进程做（见 main/desensitize.js）。
     exportDiagnosticPackage: (payload) => ipcRenderer.invoke('app:exportDiagnosticPackage', payload)
+  },
+
+  // 自动更新（批次五 · 7d）。返回值一律形如 { ok, reason?, error?, state } ——
+  // "没有更新源"也是一种结果，界面靠它说人话，而不是点了没反应。
+  update: {
+    status: () => ipcRenderer.invoke('update:getState'),
+    check: () => ipcRenderer.invoke('update:check'),
+    download: () => ipcRenderer.invoke('update:download'),
+    install: () => ipcRenderer.invoke('update:install'),
+    setStrategy: (strategy) => ipcRenderer.invoke('update:setStrategy', strategy),
+    skipVersion: (version) => ipcRenderer.invoke('update:skipVersion', version),
+    // 状态是主进程单方面推的（启动检查、后台下载），渲染层一问一答问不出来
+    onStatus: (cb) => subscribe('update:status', cb)
   },
 
   // 数据备份与迁移

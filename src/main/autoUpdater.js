@@ -1,0 +1,463 @@
+/**
+ * 自动更新（批次五 · 7d）。
+ *
+ * ## 这个文件最要紧的一件事：**没有更新源时，必须说出来**
+ *
+ * 本项目是**离线交付**的：用户拿到的是安装包，学校那边没有服务器。所以
+ * "能不能更新"完全取决于这个安装包**打包时**有没有写进更新地址
+ * （electron-builder 的 `publish` → 安装目录下 `resources/app-update.yml`）。
+ *
+ * 没有那个文件时，最糟的做法是"检查更新"按钮点了没反应、或者永远显示
+ * "已是最新版本" —— 用户会以为自己在最新版上，而实际上这条通道根本不存在。
+ * 所以这里把它做成一个**明确的状态**（`no-source`），界面上照实说
+ * "这个安装包没有内置更新地址"，并给出"要更新就重新装一份新包"的办法。
+ *
+ * ## 依赖全部注入
+ *
+ * `updater`（electron-updater 的 autoUpdater）、`fs`、`path`、`resourcesPath`
+ * 都是参数。理由与 appIpc / backupIpc 相同：tests/autoUpdater.test.js 要能
+ * 用一个假 updater 把**真实的**状态机、三档策略、失败路径跑一遍 ——
+ * 真去连一个更新服务器是做不到的，而"断网时不崩、不假报成功"正是这里
+ * 最需要验的东西。
+ *
+ * ## 状态机（status）
+ *
+ *   disabled    策略是 off，主动不检查
+ *   idle        还没查过
+ *   no-source   安装包没有内置更新地址（见上）—— 不是错误，是事实
+ *   checking    正在查
+ *   up-to-date  查过了，没有新版本
+ *   available   有新版本，等用户决定（notify 档）
+ *   downloading 正在下载（percent 在 progress 里）
+ *   downloaded  下好了，等重启安装
+ *   error       出错了（断网、更新源 404、签名不对……），错误信息照原样带着
+ *
+ * `error` 与 `no-source` 分开：前者可能只是这次网络不好，重试有用；
+ * 后者重试一万次也一样，得换安装包。界面上的话术与按钮完全不同。
+ */
+const defaultFs = require('fs')
+const defaultPath = require('path')
+
+/** 三档策略。默认 auto：装了新版本就自动下好，只在安装那一刻需要用户点一下 */
+const STRATEGIES = ['auto', 'notify', 'off']
+const DEFAULT_STRATEGY = 'auto'
+
+/** 更新历史只留最近 5 条（计划里写死的要求，也是"看一眼最近装过什么"够用的量） */
+const HISTORY_MAX = 5
+
+/** 启动后多久检查（计划要求可配延迟；固定 10 秒够错开启动时的模型预热与数据装载） */
+const STARTUP_DELAY_MS = 10000
+
+/** 偏好文件（策略 + 跳过版本 + 历史）。放在 userData 下，与 model-pref.json 同类：机器偏好，不是业务数据 */
+const PREF_FILE = 'update-pref.json'
+
+/**
+ * 找出这个安装包**自带**的更新源。
+ *
+ * 只看 electron-builder 生成的那个文件在不在 —— 不猜、不读环境变量、不内置
+ * 任何默认地址（写死一个别人的服务器，等于把全校的安装包指向一个不受控的地址）。
+ */
+function detectSource({ fs = defaultFs, path = defaultPath, resourcesPath, isPackaged }) {
+  if (!isPackaged) {
+    return { ok: false, reason: 'dev', detail: '开发模式（未打包）不检查更新' }
+  }
+  if (!resourcesPath) {
+    return { ok: false, reason: 'no-source', detail: '拿不到程序资源目录，无法确认更新地址' }
+  }
+  const file = path.join(resourcesPath, 'app-update.yml')
+  let exists = false
+  try {
+    exists = fs.existsSync(file)
+  } catch (_) {
+    // 读不到就按"没有"处理 —— 与"文件不存在"同一个结论，不猜、不退回内置地址
+  }
+  if (!exists) {
+    return {
+      ok: false,
+      reason: 'no-source',
+      detail:
+        '这个安装包没有内置更新地址（resources/app-update.yml 不存在）。' +
+        '要使用自动更新，请让打包方在 electron-builder 配置里写明 publish 更新源后重新打包安装包。'
+    }
+  }
+  return { ok: true, file }
+}
+
+/**
+ * 更新说明归一成纯文本。
+ *
+ * electron-updater 的 `releaseNotes` 有三种形状：字符串、`[{version, note}]` 数组、
+ * 或者一段 HTML（electron-builder 默认把 GitHub Release 正文整个搬过来）。
+ * 一律 `String(...)` 的话，数组会变成 "[object Object]"，HTML 会在对话框里
+ * 显示成一片 `<h3>` 尖括号 —— 两者都是"看起来有内容、实际是垃圾"。
+ *
+ * 这里只做两件不撒谎的事：把数组拼起来、把标签去掉。去不干净也不假装，
+ * 界面上那一段本来就是等宽显示 + 可滚动，用户能看出它是什么。
+ */
+function toPlainNotes(raw) {
+  if (raw == null) return ''
+  if (Array.isArray(raw)) {
+    return raw
+      .map((r) => (typeof r === 'string' ? r : (r && (r.note || r.releaseNotes)) || ''))
+      .filter(Boolean)
+      .join('\n')
+  }
+  return String(raw).replace(/<[^>]*>/g, '').trim()
+}
+
+function readPref(file, fs) {
+  try {
+    const raw = fs.readFileSync(file, 'utf8')
+    const v = JSON.parse(raw)
+    return v && typeof v === 'object' ? v : {}
+  } catch (_) {
+    return {}
+  }
+}
+
+function writePref(file, pref, fs) {
+  try {
+    fs.writeFileSync(file, JSON.stringify(pref, null, 2), 'utf8')
+    return true
+  } catch (_) {
+    return false
+  }
+}
+
+/**
+ * 建一个更新控制器。
+ *
+ * @param {object}   o
+ * @param {object}   o.updater          electron-updater 的 autoUpdater（或测试里的假件）
+ * @param {string}   o.currentVersion   app.getVersion()
+ * @param {string}   o.userDataDir      偏好文件落点
+ * @param {Function} [o.emit]           状态变化回调（主进程拿它 webContents.send 给界面）
+ * @param {boolean}  [o.isPackaged]
+ * @param {string}   [o.resourcesPath]  process.resourcesPath
+ * @param {Function} [o.setTimeout]     注入定时器（测试里同步触发启动检查）
+ * @param {Function} [o.now]
+ */
+function createUpdateController({
+  updater = null,
+  currentVersion = '0.0.0',
+  userDataDir,
+  emit = () => {},
+  isPackaged = false,
+  resourcesPath = null,
+  fs = defaultFs,
+  path = defaultPath,
+  setTimeout: schedule = setTimeout,
+  clearTimeout: unschedule = clearTimeout,
+  now = () => new Date(),
+  log = () => {}
+} = {}) {
+  const prefFile = userDataDir ? path.join(userDataDir, PREF_FILE) : null
+  const pref = prefFile ? readPref(prefFile, fs) : {}
+
+  let strategy = STRATEGIES.includes(pref.strategy) ? pref.strategy : DEFAULT_STRATEGY
+  let skipVersion = typeof pref.skipVersion === 'string' ? pref.skipVersion : ''
+  let history = Array.isArray(pref.history) ? pref.history.slice(0, HISTORY_MAX) : []
+  let timer = null
+
+  const source = detectSource({ fs, path, resourcesPath, isPackaged })
+
+  const state = {
+    status: 'idle',
+    strategy,
+    currentVersion,
+    available: null,   // { version, notes, releaseDate }
+    progress: null,    // { percent, transferred, total, bytesPerSecond }
+    error: '',
+    checkedAt: '',
+    // 更新源这件事照实说：能更新就是 app-update.yml 的路径，不能就是原因
+    source: source.ok
+      ? { ok: true, file: source.file }
+      : { ok: false, reason: source.reason, detail: source.detail },
+    skipVersion
+  }
+
+  // 没有更新源 / 策略是 off —— 两种都停在"不可能有更新"的状态上，
+  // 但话说得不一样：一个是"没配"（source.reason / detail 里写着是开发模式还是
+  // 安装包缺 app-update.yml），一个是"你让我别查"。
+  if (!source.ok) state.status = 'no-source'
+  if (strategy === 'off') state.status = 'disabled'
+
+  function snapshot() {
+    // 送出去的必须是**结构化克隆得了**的普通对象（IPC 的硬要求，本项目在
+    // 诊断包那次已经踩过一回）。这里全是最底层值 + 数组，见 tests 的 structuredClone 用例。
+    return {
+      ...state,
+      available: state.available ? { ...state.available } : null,
+      progress: state.progress ? { ...state.progress } : null,
+      source: { ...state.source },
+      history: history.map(h => ({ ...h }))
+    }
+  }
+
+  function publish() {
+    try {
+      emit(snapshot())
+    } catch (e) {
+      log('[更新] 状态推送失败：', e)
+    }
+  }
+
+  function remember(action, version) {
+    // version 只在**这次动作真的关于某个版本**时才带上。以前统一回落成
+    // currentVersion，于是"策略改为 notify"这类条目后面也挂着一个 v1.0.0，
+    // 历史列表看着像是升过一次级。
+    const entry = { at: now().toISOString(), action }
+    if (version) entry.version = version
+    history = [entry, ...history].slice(0, HISTORY_MAX)
+    if (prefFile) writePref(prefFile, { strategy, skipVersion, history }, fs)
+  }
+
+  // ── updater 事件接线 ───────────────────────────────────────────────
+  // 用 on 而不是 once：同一个进程里可能查多次。
+  let wired = false
+  function wire() {
+    if (wired || !updater || typeof updater.on !== 'function') return
+    wired = true
+    updater.autoDownload = strategy === 'auto'
+    updater.autoInstallOnAppQuit = true
+
+    updater.on('checking-for-update', () => {
+      state.status = 'checking'
+      state.error = ''
+      publish()
+    })
+    updater.on('update-available', (info) => {
+      const version = String((info && info.version) || '')
+      state.available = {
+        version,
+        notes: toPlainNotes(info && info.releaseNotes),
+        releaseDate: String((info && info.releaseDate) || '')
+      }
+      state.checkedAt = now().toISOString()
+      // 用户点过"跳过这个版本"：照样如实告诉界面有新版本（不能假装没这回事），
+      // 只是不自动下载 —— 界面据此把提示压成一行，等用户自己动手。
+      if (skipVersion && version === skipVersion) {
+        state.status = 'available'
+        remember('跳过', version)
+        publish()
+        return
+      }
+      if (strategy === 'auto') {
+        state.status = 'downloading'
+        state.progress = { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 }
+        remember('发现新版本，开始下载', version)
+      } else {
+        state.status = 'available'
+        remember('发现新版本', version)
+      }
+      publish()
+    })
+    updater.on('update-not-available', () => {
+      state.status = 'up-to-date'
+      state.available = null
+      state.checkedAt = now().toISOString()
+      remember('检查：已是最新')
+      publish()
+    })
+    updater.on('download-progress', (p) => {
+      const percent = Number(p && p.percent) || 0
+      state.status = 'downloading'
+      state.progress = {
+        percent: Math.max(0, Math.min(100, percent)),
+        transferred: Number((p && p.transferred) || 0),
+        total: Number((p && p.total) || 0),
+        bytesPerSecond: Number((p && p.bytesPerSecond) || 0)
+      }
+      publish()
+    })
+    updater.on('update-downloaded', (info) => {
+      state.status = 'downloaded'
+      state.progress = state.progress ? { ...state.progress, percent: 100 } : null
+      const version = String((info && info.version) || (state.available && state.available.version) || '')
+      remember('下载完成，等待重启安装', version)
+      publish()
+    })
+    updater.on('error', (err) => {
+      state.status = 'error'
+      // 原样带着（去掉可能很长/带堆栈的部分）：断网是 ECONNRESET、源上没有
+      // 对应平台的包是 404，用户拿这句去问人或者自己判断都够用。
+      state.error = String((err && err.message) || err || '未知错误')
+      state.progress = null
+      publish()
+    })
+  }
+
+  function setStrategy(next) {
+    if (!STRATEGIES.includes(next)) return { ok: false, error: `不认识的更新策略：${next}` }
+    strategy = next
+    state.strategy = next
+    if (updater) updater.autoDownload = next === 'auto'
+    if (next === 'off') {
+      cancelTimer()
+      state.status = 'disabled'
+      state.progress = null
+    } else if (state.status === 'disabled') {
+      // 从"关"改回"开"：状态回到 idle，让用户按一次检查（不自动替他查，
+      // 免得他一改设置就弹出一个网络请求）。
+      //
+      // 没有更新源时不能留 'disabled' —— 那是"你让我别查"，而用户刚刚说的
+      // 恰恰相反（改回了自动/询问）。这时正确的状态是 no-source：同一个事实，
+      // 但话说得对，界面才不会显示"自动更新已关闭"。
+      state.status = source.ok ? 'idle' : 'no-source'
+    }
+    remember(`策略改为 ${next}`)
+    publish()
+    return { ok: true, state: snapshot() }
+  }
+
+  function setSkipVersion(version) {
+    skipVersion = String(version || '')
+    state.skipVersion = skipVersion
+    remember(skipVersion ? `跳过版本 ${skipVersion}` : '取消跳过版本', skipVersion)
+    publish()
+    return { ok: true, state: snapshot() }
+  }
+
+  /**
+   * 检查更新。
+   *
+   * @param {boolean} manual true = 用户点的。区别在**失败怎么办**：
+   *   用户点的必须当场告诉他为什么（否则"点了没反应"）；
+   *   启动时自动查的失败了只更新状态、不弹任何东西（断网是常态，不该一开机就报错）。
+   */
+  async function check({ manual = false } = {}) {
+    if (strategy === 'off') {
+      return { ok: false, reason: 'disabled', error: '自动更新已关闭（可在设置里打开）', state: snapshot() }
+    }
+    if (!source.ok) {
+      // 开发模式：不报错，安静地不动
+      if (source.reason === 'dev') return { ok: false, reason: 'dev', error: source.detail, state: snapshot() }
+      state.status = 'no-source'
+      publish()
+      return { ok: false, reason: 'no-source', error: source.detail, state: snapshot() }
+    }
+    if (!updater || typeof updater.checkForUpdates !== 'function') {
+      state.status = 'error'
+      state.error = '更新组件不可用（electron-updater 未随包提供）'
+      publish()
+      return { ok: false, reason: 'no-updater', error: state.error, state: snapshot() }
+    }
+
+    wire()
+    try {
+      await updater.checkForUpdates()
+      return { ok: true, state: snapshot() }
+    } catch (e) {
+      const message = String((e && e.message) || e)
+      state.status = 'error'
+      state.error = message
+      publish()
+      if (manual) return { ok: false, reason: 'error', error: message, state: snapshot() }
+      // 自动检查：只记日志。用户什么也没点，不该被一个弹窗打扰
+      log('[更新] 启动检查失败（已忽略）：', message)
+      return { ok: false, reason: 'error', error: message, state: snapshot() }
+    }
+  }
+
+  async function download() {
+    if (state.status === 'no-source' || !source.ok) {
+      return { ok: false, reason: source.ok ? 'no-source' : source.reason, error: state.source.detail, state: snapshot() }
+    }
+    if (!updater || typeof updater.downloadUpdate !== 'function') {
+      return { ok: false, reason: 'no-updater', error: '更新组件不可用', state: snapshot() }
+    }
+    wire()
+    try {
+      state.status = 'downloading'
+      state.progress = state.progress || { percent: 0, transferred: 0, total: 0, bytesPerSecond: 0 }
+      publish()
+      await updater.downloadUpdate()
+      return { ok: true, state: snapshot() }
+    } catch (e) {
+      const message = String((e && e.message) || e)
+      state.status = 'error'
+      state.error = message
+      publish()
+      return { ok: false, reason: 'error', error: message, state: snapshot() }
+    }
+  }
+
+  /**
+   * 重启并安装。
+   *
+   * `quitAndInstall` 会**立刻**退出应用，所以这里不做任何"之后再刷新界面"的动作，
+   * 也不 catch 之后报成功 —— 走到这一句要么进程没了，要么抛出（那就如实报错）。
+   */
+  function install() {
+    if (state.status !== 'downloaded') {
+      return { ok: false, error: '更新还没有下载完成，不能安装', state: snapshot() }
+    }
+    try {
+      updater.quitAndInstall(false, true)
+      return { ok: true, state: snapshot() }
+    } catch (e) {
+      const message = String((e && e.message) || e)
+      state.status = 'error'
+      state.error = message
+      publish()
+      return { ok: false, error: message, state: snapshot() }
+    }
+  }
+
+  /** 启动时的自动检查：延迟 10 秒，且**到点再判一次策略**（用户可能在这 10 秒里关掉了） */
+  function start() {
+    cancelTimer()
+    if (strategy === 'off') return
+    timer = schedule(() => {
+      timer = null
+      if (strategy === 'off') return
+      check({ manual: false })
+    }, STARTUP_DELAY_MS)
+    if (timer && typeof timer.unref === 'function') timer.unref()
+  }
+
+  function cancelTimer() {
+    if (timer) {
+      unschedule(timer)
+      timer = null
+    }
+  }
+
+  function dispose() {
+    cancelTimer()
+    if (updater && typeof updater.removeAllListeners === 'function') updater.removeAllListeners()
+    wired = false
+  }
+
+  // 构建时就把 updater 接上（而不是等到第一次 check）。
+  //
+  // 事件是**随时可能来**的：electron-updater 自己也会在做别的事时抛 error
+  // （下载中途断网是典型），一个"还没接线所以先丢掉"的事件会让界面永远停在
+  // 上一次的状态上 —— 这正是本项目最怕的那种静默。check() / download() 里
+  // 仍各留一次 wire() 调用，它们此时是空操作（wired 已置位），
+  // 但能保证 dispose() 之后再走一遍这两条路时接线会重新挂上。
+  wire()
+
+  return {
+    getState: snapshot,
+    getStrategy: () => strategy,
+    check,
+    download,
+    install,
+    setStrategy,
+    setSkipVersion,
+    start,
+    dispose
+  }
+}
+
+module.exports = {
+  createUpdateController,
+  detectSource,
+  toPlainNotes,
+  STRATEGIES,
+  DEFAULT_STRATEGY,
+  HISTORY_MAX,
+  STARTUP_DELAY_MS,
+  PREF_FILE
+}

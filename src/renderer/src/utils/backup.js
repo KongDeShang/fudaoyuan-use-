@@ -159,8 +159,13 @@ export function buildBackupPayload(store) {
  * 迁移只做"旧键名/旧结构搬新位置"这类**形状**调整，绝不替用户填数据。
  * 备份里没有的集合就是没有 —— 按 D9（整体替换 + 导入前明确报告）如实告诉用户
  * "导入后这一栏会被清空"，而不是偷偷补一个空数组装作无事发生。
+ *
+ * 导出是给 `utils/dataMigration.js` 用的（批次五 · 7c）：启动时迁移**库里**的
+ * 数据，用的是这同一张表、同一个 `SCHEMA_VERSION`。两份形状、两套版本号是本项目
+ * 反复踩过的坑，所以宁可把它 export 出去，也不在那边另写一张。
+ * 每个 up 必须**幂等**（见 dataMigration.js 的契约②）。
  */
-const SCHEMA_MIGRATIONS = {
+export const SCHEMA_MIGRATIONS = {
   1: (data) => {
     const next = { ...data }
     // 早期导出代码直接把 store 上的属性名写进了文件，于是这两个集合是驼峰

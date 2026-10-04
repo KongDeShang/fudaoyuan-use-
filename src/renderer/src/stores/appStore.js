@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
 import { normalizeStudent } from '../utils/normalize'
 import { pruneLogs } from '../utils/operationLog'
+import { migrateLoadedData } from '../utils/dataMigration'
 
 /**
  * 全局应用状态
@@ -131,6 +132,10 @@ export const useAppStore = defineStore('app', () => {
   // 降级副本（localStorage）不可用，但主库（IndexedDB）正常。
   // 不是错误，但用户有权知道"那份备份其实已经停了"。
   const storageDegraded = ref('')
+  // 启动时的数据结构迁移没跑成（批次五 · 7c）。与 dbError 分开：
+  // dbError 是"数据没读出来"，这里是"读出来了、但没敢按新结构动它" ——
+  // 数据仍在、仍可用，只是必须先让用户导出留底或重试，不能假装无事发生。
+  const migrationError = ref('')
   const loading = ref(true)
 
   // 写入合并：脏标记集合
@@ -205,9 +210,14 @@ export const useAppStore = defineStore('app', () => {
    * 都报成功（`saveToStorage` 内部吞掉错误、永不 reject），于是出现
    * 「导入成功，共恢复 N 名学生」→ 重启后数据全丢。
    *
+   * @param {Object}  [options]
+   * @param {object|null} [options.base] 合并底稿。默认由 saveToStorage 自己
+   *   在主库与降级副本之间挑；只有"刚整体改写过这份数据"的场景才从外面传进来
+   *   （见 persistMigratedData），那时调用方手里那份才是权威。
+   *
    * @returns {Promise<void>}
    */
-  function flushNow({ strict = false } = {}) {
+  function flushNow({ strict = false, base = null } = {}) {
     clearTimeout(flushTimer)
     clearTimeout(studentFlushTimer)
     flushTimer = null
@@ -217,7 +227,7 @@ export const useAppStore = defineStore('app', () => {
     const parts = [...pendingParts]
     pendingParts.clear()
 
-    return saveToStorage(parts).then(
+    return saveToStorage(parts, { base }).then(
       () => {
         saveError.value = ''
       },
@@ -255,10 +265,76 @@ export const useAppStore = defineStore('app', () => {
     return pending
   }
 
+  /**
+   * 迁移前的备份钩子（批次五 · 7c）。
+   *
+   * 落在 localStorage 的一个独立键上，**不是**备份目录里的文件：
+   * 迁移发生在装载途中，此刻 store 还是空的，而备份文件的字段集是从 store
+   * 上读的（buildBackupPayload）—— 为了写一份文件去临时造一个假 store，
+   * 风险和收益不成比例。备份目录那份由「更新前自动备份」负责（批次六 · 8a），
+   * 那里的时机才是对的（store 已就绪、用户在场）。
+   *
+   * **写不成就抛**：没有退路就不动数据（契约③）。配额满、隐私模式都可能写不进去。
+   * 这份快照是原样的旧数据，出问题时可以取证、可以人工恢复。
+   */
+  function snapshotBeforeMigration({ data, from, to, steps }) {
+    try {
+      localStorage.setItem(
+        PRE_MIGRATION_KEY,
+        JSON.stringify({ at: Date.now(), from, to, steps, data })
+      )
+    } catch (e) {
+      // cause 带上原始异常：配额满 / 隐私模式 / localStorage 被禁用都会抛，
+      // 而这三种的处理办法完全不同，报错时不能只剩一句"写不进去"
+      throw new Error(`备份写不进去（${(e && e.message) || e}）`, { cause: e })
+    }
+  }
+
+  /**
+   * 迁移成功后**整体回写**。
+   *
+   * 为什么不是"标脏改过的那几个集合"：迁移改的是**形状**，可能落在任何一个
+   * 集合上，而调用方拿不到"改了哪些"的答案（升级函数是黑盒）。所以直接往
+   * 唯一的写入漏斗里塞进全部键再冲刷一次 —— 走的仍是平时那条路
+   * （合并 → 未知键会被点名 → 两级都写失败会抛）。
+   *
+   * 不逐键调 markDirty：它在 SAVE_SYNC_PARTS 上会**立刻**冲刷，
+   * 那就把"一次整体写入"拆成了几十次单字段写入。
+   *
+   * @param {object} migratedRoot 迁移函数给出的**整份**数据（r.data）。
+   *   必须把它当合并底稿，而不是让 saveToStorage 去读库里的旧 blob：
+   *   升级函数**删掉**的根级键（v1 的 `compAwards`）不属于任何一个 part，
+   *   只靠"把 parts 合并进旧 blob"永远删不掉 —— 结果是库里同时躺着
+   *   `compAwards` 和 `comp_awards` 两份，一份是没迁完的残影。
+   *   迁移给出的是完整数据，用它当底稿才是"迁移结果即库内容"。
+   *   （探针先发现的：只改底稿挑选方式时，旧的驼峰键就留在库里了。）
+   */
+  function persistMigratedData(migratedRoot) {
+    for (const key of Object.keys(getSnapshot())) pendingParts.add(canonicalPart(key))
+    dataRevision.value++
+    return flushNow({ base: migratedRoot })
+  }
+
   async function doInitStore() {
     loading.value = true
     try {
-      const data = await loadFromStorage()
+      let data = await loadFromStorage()
+      let migrated = false
+      if (data) {
+        // 数据结构迁移：**在读出来之后、赋给 store 之前**跑，这里是唯一一处
+        // 同时拿得到"磁盘上那份原样数据"和"还没有被界面碰过的 store"的位置。
+        // 失败时不抛（抛出去只是没人接的 unhandledrejection），把原因交给界面。
+        const r = await migrateLoadedData(data, { backup: snapshotBeforeMigration })
+        if (r.ok) {
+          data = r.data
+          migrated = r.changed
+          migrationError.value = ''
+        } else {
+          // r.data 为 null 的含义是"用你手里那份"，不是"数据没了"：
+          // 迁移全程在副本上做，磁盘与内存里的原数据都完好。
+          migrationError.value = r.error
+        }
+      }
       if (data) {
         students.value = data.students || []
         attendance.value = data.attendance || []
@@ -303,6 +379,9 @@ export const useAppStore = defineStore('app', () => {
         drafts.value = data.drafts || []
       }
       dbReady.value = true
+      // 迁移结果必须当场落盘：版本号跟着 settings 一起写下去，下次启动才不会再跑一遍。
+      // 写失败由 saveError 那条通道如实报出来（"数据未能保存"），这里不吞也不重复报。
+      if (migrated) await persistMigratedData(data).catch(() => {})
     } catch (error) {
       dbError.value = error.message || String(error)
       // 抛给 initStore 的 catch 去处理（清缓存、允许重试）
@@ -466,6 +545,9 @@ export const useAppStore = defineStore('app', () => {
     flushTimer = null
     studentFlushTimer = null
     _saveLock = Promise.resolve()
+    // "已知最新的那份"随两级存储一起没了。不清零的话，恢复出厂后的第一次保存
+    // 会以为主库落后、去解析那份刚被清掉的副本。
+    _newestKnownAt = 0
 
     // 2. 关闭常开连接
     if (_idbInstance) {
@@ -530,7 +612,7 @@ export const useAppStore = defineStore('app', () => {
     comp_awards: compAwards,
     comp_works: compWorks,
     // 状态
-    dbReady, dbError, saveError, storageDegraded, loading,
+    dbReady, dbError, saveError, storageDegraded, migrationError, loading,
     dataRevision,
     profileRequest,
     profileSection,
@@ -598,6 +680,22 @@ export const useAppStore = defineStore('app', () => {
     },
 
     /**
+     * 重跑一次数据结构迁移（批次五 · 7c）。
+     *
+     * 用于失败后的「重试」：把在途 Promise 清掉，让 initStore 从磁盘重新读一遍
+     * 再迁一次。之所以敢重来，是因为失败的迁移**没有动过任何数据**（见
+     * utils/dataMigration.js 的契约①）—— 重试不是"再来一次碰运气"，
+     * 而是"条件变了（比如腾出了磁盘空间、插上了 U 盘）再走一遍同样的判定"。
+     *
+     * 注意它会重新装载整个 store：调用点（App.vue 的提示条）是在启动失败态下，
+     * 此时界面上没有可丢失的编辑。
+     */
+    retryMigration() {
+      _initPromise = null
+      return initStore()
+    },
+
+    /**
      * 毕业归档：把选定班级的学生档案从在校生移入往届毕业生（alumni），
      * 按届别标记（如 2026届）。关联数据（成绩/荣誉/宿舍等）按学生姓名
      * 自动关联，不随移动；alumni 中的学生仍可通过 studentByName 解析。
@@ -626,6 +724,14 @@ export const useAppStore = defineStore('app', () => {
 // ===== 持久化层（三级降级：IndexedDB → localStorage → 内存） =====
 
 const STORAGE_KEY = 'edu-workbench:data'
+/**
+ * 迁移前的原样快照（批次五 · 7c）。
+ *
+ * 键名带 `:pre-migration` 后缀而不是另起一个前缀：它和主数据是一对
+ * （一个是被迁过的、一个是迁移前的），靠名字就能看出关系。
+ * 只保留**最近一次**—— 每次真迁移前覆盖，不堆积（历史上迁过几次已由版本号回答）。
+ */
+const PRE_MIGRATION_KEY = 'edu-workbench:data:pre-migration'
 const IDB_NAME = 'edu-workbench-store'
 const IDB_STORE = 'data'
 
@@ -703,6 +809,17 @@ let _saveLock = Promise.resolve()
 let _generation = 0
 
 /**
+ * 本次运行里"已知最新的那份数据"的时间戳。
+ *
+ * 装载时记下选中的那份（见 loadFromStorage），每次成功写入后更新。
+ * 保存时需要它来判断**主库是不是落后了**：`idbLoad()` 有返回不代表它是最新的 ——
+ * 上一次写入可能只落进了降级副本（主库配额满、连接失效都是常态），
+ * 于是主库里躺着的是更早的一份。拿它当合并底稿，这次没标脏的集合就会被写回旧值，
+ * 用户看到的是"数据回退到某个更早的时间点"。
+ */
+let _newestKnownAt = 0
+
+/**
  * localStorage 的降级副本上限。
  *
  * 浏览器（含 Electron 渲染进程）的 localStorage 常见配额是 5MB。学生照片是
@@ -745,16 +862,21 @@ async function loadFromStorage() {
     console.warn('[持久化] localStorage 读取失败', error)
   }
 
-  if (!fromIdb) return fromLs
-  if (!fromLs) return fromIdb
+  const tIdb = Number(fromIdb && fromIdb._savedAt) || 0
+  const tLs = Number(fromLs && fromLs._savedAt) || 0
 
-  const tIdb = Number(fromIdb._savedAt) || 0
-  const tLs = Number(fromLs._savedAt) || 0
-  if (tLs > tIdb) {
+  let chosen
+  if (!fromIdb) chosen = fromLs
+  else if (!fromLs) chosen = fromIdb
+  else if (tLs > tIdb) {
     console.warn('[持久化] IndexedDB 落后于降级副本，改用较新的那一份')
-    return fromLs
-  }
-  return fromIdb
+    chosen = fromLs
+  } else chosen = fromIdb
+
+  // 记下这次装载认定的时间戳：保存那一侧要靠它判断主库有没有落后
+  // （见 _newestKnownAt）。口径与上面挑选用的一致 —— 没有时间戳的算 0。
+  _newestKnownAt = Number(chosen && chosen._savedAt) || 0
+  return chosen
 }
 
 /**
@@ -769,36 +891,66 @@ async function loadFromStorage() {
  *     会 `data = {}`，接着只写本次的脏字段 —— 结果是整库被替换成"只剩这几个
  *     集合"的对象，其它集合全清空。
  *
+ * @param {string[]} parts 这次要盖上去的集合名
+ * @param {object} [opts]
+ * @param {object|null} [opts.base] 直接指定合并底稿，跳过从两级存储里挑。
+ *   只有"刚整体改写过这份数据"的场景才这么用（见 persistMigratedData）：
+ *   迁移函数删掉的根级键不是任何 part，靠合并是删不掉的，只能用它的结果当底稿。
  * @returns {Promise<void>} 失败时 reject（含失败原因）
  */
-function saveToStorage(parts) {
+function saveToStorage(parts, { base = null } = {}) {
   const gen = _generation
 
   const run = async () => {
     // 期间发生过恢复出厂 → 这次写入必须放弃，否则会把刚删掉的数据写回去
     if (gen !== _generation) return
 
-    // 读取既有数据。区分"读失败"与"本来就没有"：
-    // idbLoad 返回 null 表示库里确实还没有数据，那 data = {} 是正确的；
-    // 抛异常表示读不出来，此时继续写就是拿部分数据覆盖全库。
-    let data = null
-    let readFailed = false
-    try {
-      data = await idbLoad()
-    } catch (error) {
-      console.warn('[持久化] IndexedDB 读取失败，尝试降级副本', error)
+    // 挑选合并底稿：**两份里取较新的那份**，与 loadFromStorage 同一口径。
+    //
+    // 以前这里只认主库：主库读得出来就用它、读不出来才退到副本。两个口子因此
+    // 都不准：
+    //   · 主库为空（被清空、被浏览器逐出）而降级副本里还躺着数据 ——
+    //     loadFromStorage 明确支持这种库（`!fromIdb` 时用副本），保存这一侧却
+    //     拿一个空对象当底稿，于是启动后**第一次部分写入**就把副本换成了
+    //     "只剩这次标脏的那几个集合"。探针里复现过：迁移失败提示恰好在场、
+    //     自动备份标脏了 settings，一次写入就把整库写成 {settings}，
+    //     学生档案清零而过程中没有任何报错。
+    //   · 主库不是空、但比副本旧（上一次写入只落进了副本）—— 拿它当底稿，
+    //     这次没标脏的集合会被写回旧值，等于"数据回退到某个更早的时间点"。
+    let fromIdb = null
+    if (!base) {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY)
-        data = raw ? JSON.parse(raw) : null
-      } catch (error2) {
-        console.warn('[持久化] 降级副本读取失败', error2)
-        readFailed = true
+        fromIdb = await idbLoad()
+      } catch (error) {
+        console.warn('[持久化] IndexedDB 读取失败，尝试降级副本', error)
       }
     }
-    if (readFailed) {
+
+    const idbAt = fromIdb ? (Number(fromIdb._savedAt) || 0) : -1
+    // 只在"主库没有、或主库已知落后"时才去解析副本：副本可能有 4MB，
+    // 每次落盘都 JSON.parse 一遍是白付的代价（普通编辑每几百毫秒就落一次）。
+    let fromLs = null
+    let lsReadFailed = false
+    if (!base && idbAt < _newestKnownAt) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY)
+        fromLs = raw ? JSON.parse(raw) : null
+      } catch (error) {
+        lsReadFailed = true
+        console.warn('[持久化] 降级副本读取失败', error)
+      }
+    }
+
+    if (!base && !fromIdb && lsReadFailed) {
+      // 两份都拿不到：既没有可合并的底稿，也就无从判断"库里本来有什么"。
+      // 此处的正确做法是**拒绝写入**，而不是拿空对象把全库覆盖掉。
+      // （调用方直接给了底稿时不存在这个问题 —— 它手里那份就是完整的库。）
       throw new Error('读取本地数据失败，已跳过本次保存以免覆盖其它数据')
     }
-    data = data || {}
+
+    const lsAt = fromLs ? (Number(fromLs._savedAt) || 0) : -1
+    let data = base || (lsAt > idbAt ? fromLs : (fromIdb || {}))
+    if (!base && data === fromLs) console.warn('[持久化] 主库落后于降级副本，合并底稿改用副本')
 
     // 合并变更的部分（直接从 store 读取最新值，不依赖快照）
     const store = useAppStore()
@@ -832,6 +984,9 @@ function saveToStorage(parts) {
 
     // 写入时间戳：loadFromStorage 靠它比较两份副本谁更新
     data._savedAt = Date.now()
+    // 记下这次的时间戳，供下一次保存判断"主库是不是落后了"（见 _newestKnownAt）。
+    // 位置在两次写入**之前**不要紧：两级都失败时下面会抛错，那时把它改回来。
+    _newestKnownAt = data._savedAt
 
     // 1. 写入 IndexedDB
     let idbError = null
@@ -859,6 +1014,9 @@ function saveToStorage(parts) {
 
     // 两级都失败 —— 数据此刻只活在内存里，必须让调用方知道
     if (idbError && lsError) {
+      // 磁盘上最新的仍然是原来那份，别让 _newestKnownAt 记着一个没落过盘的时间戳
+      // （那会让后面每一次保存都白解析一遍降级副本）
+      _newestKnownAt = idbAt >= 0 ? idbAt : 0
       throw new Error(`数据未能保存：${idbError.message || idbError}`)
     }
 

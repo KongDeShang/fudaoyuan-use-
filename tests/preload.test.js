@@ -67,8 +67,11 @@ function collectFns(obj, prefix = '') {
  * 不 require 主进程模块：那几个文件一加载就要 require('electron') 的原生部分。
  */
 function mainRegisteredChannels() {
+  // 往这个列表里加文件 = 声明"这个文件会注册 IPC 通道"。名单短、只有注册 IPC 的
+  // 文件才在上面，所以它是**能一眼看完**的：preload 暴露的每个方法背后，
+  // 都对应这里某一个文件里真实存在的 ipcMain.handle。
   const files = [
-    'appIpc.js', 'backupIpc.js', 'reportIpc.js', 'docsIpc.js',
+    'appIpc.js', 'backupIpc.js', 'reportIpc.js', 'docsIpc.js', 'updateIpc.js',
     'llm/llmEngine.js', 'llm/modelManager.js'
   ]
   const set = new Set()
@@ -127,7 +130,7 @@ describe('白名单形状', () => {
     for (const { fn } of collectFns(api)) {
       try { await fn({}, {}) } catch (_) {}
     }
-    expect([...subs].sort()).toEqual(['llm:done', 'llm:progress', 'models:progress'])
+    expect([...subs].sort()).toEqual(['llm:done', 'llm:progress', 'models:progress', 'update:status'])
     expect([...channels].filter((c) => subs.has(c))).toEqual([])
   })
 

@@ -95,9 +95,22 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: 教育工作台
+  # 装完直接启动（批次五 · 7a）。安装向导最后一步勾着"运行"，就会立刻打开应用，
+  # 而不是让用户去桌面找图标 —— 首次启动那一步（建库、提示旧数据）本来就该在这里发生。
+  runAfterFinish: true
+  # ⚠️ **这一条是"卸载重装丢数据"的根因开关，别动**（批次五 · 7a）。
+  # NSIS 的 `deleteAppDataOnUninstall` 默认就是 false，写出来是因为它决定的正是
+  # 用户最在意的那件事：卸载时删不删 %APPDATA%/教育工作台/（学生档案、谈话记录、
+  # 设置全在里面）。默认值这种东西，只要不写在这里，就有可能被某个升级、
+  # 某个模板改动悄悄翻过去 —— 而后果是用户重装一次、数据全没了。
+  # 真要让用户清数据，走设置页的「恢复出厂」，那里有二次确认；不在卸载器里做。
+  deleteAppDataOnUninstall: false
   # 差分包（.blockmap）只有配合 electron-updater + 更新服务器才有意义。
-  # 本项目没有更新通道，关掉以免产出一个暗示"能增量更新"却无人使用的文件。
-  # 日后接入自动更新时，这里改回 true 即可。
+  # 更新这套代码已经接好了（批次五 · 7d，见 src/main/autoUpdater.js），
+  # 但**还没有更新地址**：这里没有 `publish` 配置，electron-builder 也就不会生成
+  # app-update.yml —— 应用会如实地说"这个安装包没有内置更新地址"，而不是假装能更新。
+  # 所以差分包仍然关着：现在生成它只会多一个没人用的文件。
+  # 日后配上更新地址时，把这里改回 true，同时给 electron-updater 打上 publish。
   differentialPackage: false
 
 mac:

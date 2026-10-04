@@ -1,0 +1,407 @@
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
+import { createUpdateController, detectSource, toPlainNotes, HISTORY_MAX, STARTUP_DELAY_MS } from '../src/main/autoUpdater.js'
+
+/**
+ * 批次五 · 7d：自动更新的状态机与三档策略。
+ *
+ * 真去连一个更新服务器是做不到的（本项目是离线交付，也没有更新源），
+ * 所以这里用一个**假 updater** 把真实的状态机跑一遍。最要紧的三条：
+ *
+ *   ① **没有更新源时必须说出来**（no-source）。这是本批次最容易做错的一条 ——
+ *      "检查更新"点了没反应、或者永远显示"已是最新"，用户会以为自己是最新版，
+ *      而实际上这条通道根本不存在。
+ *   ② 断网（checkForUpdates 抛错）时不能崩、不能假装成功；手动查要报原因，
+ *      启动自动查只记日志（一开机就弹"更新失败"是骚扰）。
+ *   ③ 三档策略真的不一样：auto 自动下载、notify 等用户点、off 压根不查。
+ */
+
+const tmpDirs = []
+function tmpDir(label = 'upd') {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), `edu-${label}-`))
+  tmpDirs.push(d)
+  return d
+}
+afterEach(() => {
+  while (tmpDirs.length) {
+    try { fs.rmSync(tmpDirs.pop(), { recursive: true, force: true }) } catch (_) {}
+  }
+})
+
+/** 一个够用的假 updater：能 on / fire / 计数调用 */
+function fakeUpdater({ failCheck = null, failDownload = null } = {}) {
+  const handlers = new Map()
+  return {
+    autoDownload: true,
+    autoInstallOnAppQuit: false,
+    checkCalls: 0,
+    downloadCalls: 0,
+    installedWith: null,
+    on(ev, fn) { handlers.set(ev, [...(handlers.get(ev) || []), fn]) },
+    removeAllListeners() { handlers.clear() },
+    fire(ev, payload) { for (const fn of handlers.get(ev) || []) fn(payload) },
+    async checkForUpdates() {
+      this.checkCalls++
+      this.fire('checking-for-update')
+      if (failCheck) throw failCheck
+    },
+    async downloadUpdate() {
+      this.downloadCalls++
+      if (failDownload) throw failDownload
+    },
+    quitAndInstall() { this.installedWith = [false, true] }
+  }
+}
+
+/** 造一个"有更新源"的安装包目录（app-update.yml 在 resources 下） */
+function packagedDir() {
+  const resources = tmpDir('res')
+  fs.writeFileSync(path.join(resources, 'app-update.yml'), 'provider: generic\nurl: https://example.invalid/updates\n')
+  return resources
+}
+
+function setup({ updater = fakeUpdater(), resourcesPath = packagedDir(), isPackaged = true, userData = tmpDir('data'), strategy, ...rest } = {}) {
+  const states = []
+  const controller = createUpdateController({
+    updater,
+    currentVersion: '1.0.0',
+    userDataDir: userData,
+    resourcesPath,
+    isPackaged,
+    emit: (s) => states.push(s),
+    ...rest
+  })
+  if (strategy) controller.setStrategy(strategy)
+  return { controller, updater, states, userData }
+}
+
+describe('detectSource：更新源只看打包时写进去的那个文件', () => {
+  it('没有 app-update.yml → 说清楚"没内置更新地址"，并给出怎么办', () => {
+    const d = detectSource({ resourcesPath: tmpDir('empty'), isPackaged: true })
+    expect(d.ok).toBe(false)
+    expect(d.reason).toBe('no-source')
+    expect(d.detail).toMatch(/没有内置更新地址/)
+    expect(d.detail).toMatch(/publish/)
+  })
+
+  it('开发模式单独说（不是"没配"，是"这会儿不该查"）', () => {
+    const d = detectSource({ resourcesPath: packagedDir(), isPackaged: false })
+    expect(d).toMatchObject({ ok: false, reason: 'dev' })
+  })
+
+  it('有那个文件 → ok，并把路径交出来', () => {
+    const resources = packagedDir()
+    const d = detectSource({ resourcesPath: resources, isPackaged: true })
+    expect(d.ok).toBe(true)
+    expect(d.file).toBe(path.join(resources, 'app-update.yml'))
+  })
+})
+
+describe('更新说明归一成纯文本', () => {
+  it('三种形状都不许变成 "[object Object]" 或者一片尖括号', () => {
+    expect(toPlainNotes('修了三个问题')).toBe('修了三个问题')
+    expect(toPlainNotes([{ version: '1.2.0', note: '第一条' }, { version: '1.1.1', note: '第二条' }]))
+      .toBe('第一条\n第二条')
+    expect(toPlainNotes('<h3>本版更新</h3><ul><li>修复了导出</li></ul>')).toBe('本版更新修复了导出')
+  })
+
+  it('没有说明就是空串（界面据此说"这个版本没有附更新说明"，不留空白框）', () => {
+    expect(toPlainNotes(undefined)).toBe('')
+    expect(toPlainNotes(null)).toBe('')
+    expect(toPlainNotes([])).toBe('')
+  })
+})
+
+describe('没有更新源时：绝不让"检查更新"变成点了没反应', () => {
+  it('状态是 no-source，check 明确返回原因，且**不会**去调 updater', async () => {
+    const { controller, updater } = setup({ resourcesPath: tmpDir('empty') })
+    expect(controller.getState().status).toBe('no-source')
+
+    const r = await controller.check({ manual: true })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('no-source')
+    expect(r.error).toMatch(/没有内置更新地址/)
+    expect(updater.checkCalls).toBe(0)
+  })
+
+  it('开发模式不报错（不说"你配错了"），但也不假装能更新', async () => {
+    const { controller, updater } = setup({ isPackaged: false })
+    const r = await controller.check({ manual: true })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('dev')
+    expect(updater.checkCalls).toBe(0)
+  })
+
+  it('没有 electron-updater（拿不到组件）→ 说"更新组件不可用"，不是假装没新版本', async () => {
+    const { controller } = setup({ updater: null })
+    const r = await controller.check({ manual: true })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('no-updater')
+    expect(controller.getState().status).toBe('error')
+  })
+})
+
+describe('auto 档：发现新版本就自动下好，用户只需点重启', () => {
+  it('available → downloading → downloaded → 可以安装', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater })
+
+    await controller.check({ manual: true })
+    expect(controller.getState().status).toBe('checking')
+
+    updater.fire('update-available', { version: '1.2.0', releaseNotes: '修了三个问题', releaseDate: '2026-10-01' })
+    // auto 档：直接进下载，不用用户再点一次
+    expect(controller.getState().status).toBe('downloading')
+    expect(updater.autoDownload).toBe(true)
+
+    updater.fire('download-progress', { percent: 42.5, transferred: 42, total: 100, bytesPerSecond: 2048 })
+    expect(controller.getState().progress).toMatchObject({ percent: 42.5, bytesPerSecond: 2048 })
+
+    updater.fire('update-downloaded', { version: '1.2.0' })
+    const s = controller.getState()
+    expect(s.status).toBe('downloaded')
+    expect(s.progress.percent).toBe(100)
+    expect(s.available.version).toBe('1.2.0')
+
+    const r = controller.install()
+    expect(r.ok).toBe(true)
+    expect(updater.installedWith).toEqual([false, true])
+  })
+
+  it('没有新版本 → up-to-date（并且清掉上一轮留下的可用版本）', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater })
+    updater.fire('update-available', { version: '1.2.0' })
+    updater.fire('update-not-available')
+
+    const s = controller.getState()
+    expect(s.status).toBe('up-to-date')
+    expect(s.available).toBeNull()
+    expect(s.checkedAt).not.toBe('')
+  })
+
+  it('没下完不能装（不许出现"点了重启却没东西可装"）', async () => {
+    const { controller, updater } = setup()
+    const r = controller.install()
+    expect(r.ok).toBe(false)
+    expect(updater.installedWith).toBeNull()
+  })
+})
+
+describe('notify 档：只通知，下载要用户点头', () => {
+  it('发现新版本停在 available，不自动下载', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, strategy: 'notify' })
+
+    updater.fire('update-available', { version: '1.2.0', releaseNotes: '- 修了个 bug' })
+    expect(controller.getState().status).toBe('available')
+    expect(updater.downloadCalls).toBe(0)
+
+    const r = await controller.download()
+    expect(r.ok).toBe(true)
+    expect(updater.downloadCalls).toBe(1)
+    expect(controller.getState().status).toBe('downloading')
+  })
+
+  it('下载失败如实报错，不留一个假的"下载中"', async () => {
+    const updater = fakeUpdater({ failDownload: new Error('ENOSPC: 磁盘满了') })
+    const { controller } = setup({ updater, strategy: 'notify' })
+    const r = await controller.download()
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/磁盘满了/)
+    expect(controller.getState().status).toBe('error')
+  })
+})
+
+describe('off 档：压根不查', () => {
+  it('check 直接返回 disabled，不碰 updater', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, strategy: 'off' })
+    expect(controller.getState().status).toBe('disabled')
+
+    const r = await controller.check({ manual: true })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('disabled')
+    expect(updater.checkCalls).toBe(0)
+  })
+
+  it('off 档下 start() 不排定时器（关了就是关了）', async () => {
+    const calls = []
+    const { controller } = setup({
+      strategy: 'off',
+      setTimeout: (fn, ms) => { calls.push(ms); return { unref() {} } }
+    })
+    controller.start()
+    expect(calls).toEqual([])
+  })
+
+  it('从 off 改回 auto → 状态回到 idle，等用户点检查', async () => {
+    const { controller } = setup({ strategy: 'off' })
+    const r = controller.setStrategy('auto')
+    expect(r.ok).toBe(true)
+    expect(controller.getState().status).toBe('idle')
+  })
+
+  it('没有更新源时从 off 改回 auto：状态回到 no-source，不能停在"已关闭"', async () => {
+    const { controller } = setup({ strategy: 'off', resourcesPath: tmpDir('empty') })
+    expect(controller.getState().status).toBe('disabled')
+    controller.setStrategy('auto')
+    // 停在 disabled 的话，界面会显示"自动更新已关闭" —— 而用户刚说的是"要自动更新"
+    expect(controller.getState().status).toBe('no-source')
+  })
+
+  it('不认识的策略被拒（不静默改成默认值）', () => {
+    const { controller } = setup()
+    const r = controller.setStrategy('whatever')
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/不认识的更新策略/)
+    expect(controller.getStrategy()).toBe('auto')
+  })
+})
+
+describe('跳过某个版本', () => {
+  it('跳过之后照样把"有新版本"告诉界面（不假装没有），只是不自动下载', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, strategy: 'auto' })
+    controller.setSkipVersion('1.2.0')
+
+    updater.fire('update-available', { version: '1.2.0' })
+    const s = controller.getState()
+    expect(s.status).toBe('available')
+    expect(s.skipVersion).toBe('1.2.0')
+    expect(updater.downloadCalls).toBe(0)
+    expect(s.history[0].action).toMatch(/跳过/)
+  })
+
+  it('跳过的是某一个版本，别的版本照常自动下', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, strategy: 'auto' })
+    controller.setSkipVersion('1.2.0')
+
+    updater.fire('update-available', { version: '1.3.0' })
+    expect(controller.getState().status).toBe('downloading')
+  })
+})
+
+describe('失败路径：断网不崩、手动查如实报', () => {
+  it('手动检查失败 → ok:false 带原始错误（用户点了按钮，必须给他一个说法）', async () => {
+    const updater = fakeUpdater({ failCheck: new Error('net::ERR_CONNECTION_RESET') })
+    const { controller } = setup({ updater })
+    const r = await controller.check({ manual: true })
+    expect(r.ok).toBe(false)
+    expect(r.error).toMatch(/ERR_CONNECTION_RESET/)
+    expect(controller.getState().status).toBe('error')
+  })
+
+  it('启动自动检查失败 → 不抛、不弹窗，但状态记着（日志里有）', async () => {
+    const updater = fakeUpdater({ failCheck: new Error('ENOTFOUND') })
+    const log = vi.fn()
+    const { controller } = setup({ updater, log })
+    const r = await controller.check({ manual: false })
+    expect(r.ok).toBe(false)
+    expect(controller.getState().status).toBe('error')
+    expect(log).toHaveBeenCalled()
+  })
+
+  it('updater 报 error 事件（下载中途断网）→ 进度清掉、错误留下', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater })
+    updater.fire('update-available', { version: '1.2.0' })
+    updater.fire('download-progress', { percent: 30, transferred: 30, total: 100, bytesPerSecond: 10 })
+    updater.fire('error', new Error('连接被对端关闭'))
+
+    const s = controller.getState()
+    expect(s.status).toBe('error')
+    expect(s.error).toMatch(/连接被对端关闭/)
+    expect(s.progress).toBeNull()
+  })
+})
+
+describe('偏好持久化与历史', () => {
+  it('策略写进 update-pref.json，下次启动读得回来', () => {
+    const userData = tmpDir('data')
+    const a = setup({ userData })
+    a.controller.setStrategy('notify')
+
+    const b = setup({ userData })
+    expect(b.controller.getStrategy()).toBe('notify')
+    const file = JSON.parse(fs.readFileSync(path.join(userData, 'update-pref.json'), 'utf8'))
+    expect(file.strategy).toBe('notify')
+  })
+
+  it('跳过的版本也持久化（重启后不该忘）', () => {
+    const userData = tmpDir('data')
+    setup({ userData }).controller.setSkipVersion('1.5.0')
+    expect(setup({ userData }).controller.getState().skipVersion).toBe('1.5.0')
+  })
+
+  it(`历史最多留 ${HISTORY_MAX} 条，最近的在前`, () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater })
+    for (let i = 0; i < 8; i++) updater.fire('update-available', { version: `1.${i}.0` })
+    const h = controller.getState().history
+    expect(h).toHaveLength(HISTORY_MAX)
+    expect(h[0].version).toBe('1.7.0')
+  })
+
+  it('偏好文件写坏了也不影响启动（读不出来就用默认）', () => {
+    const userData = tmpDir('data')
+    fs.writeFileSync(path.join(userData, 'update-pref.json'), '{ 这不是 JSON')
+    const { controller } = setup({ userData })
+    expect(controller.getStrategy()).toBe('auto')
+    expect(controller.getState().history).toEqual([])
+  })
+})
+
+describe('启动检查与状态推送', () => {
+  it('start() 在 10 秒后查一次', async () => {
+    const fired = []
+    const updater = fakeUpdater()
+    const { controller } = setup({
+      updater,
+      setTimeout: (fn, ms) => { fired.push(ms); fn(); return { unref() {} } }
+    })
+    controller.start()
+    expect(fired).toEqual([STARTUP_DELAY_MS])
+    // fn 是同步调的，check 是 async —— 让微任务跑完
+    await Promise.resolve()
+    expect(updater.checkCalls).toBe(1)
+  })
+
+  it('状态变化会推给界面（不只是存在控制器里）', () => {
+    const updater = fakeUpdater()
+    const { states } = setup({ updater })
+    updater.fire('update-available', { version: '1.2.0' })
+    expect(states.length).toBeGreaterThan(0)
+    expect(states[states.length - 1].status).toBe('downloading')
+  })
+
+  it('推出去的状态是**结构化克隆得了**的普通对象（IPC 的硬要求）', async () => {
+    const updater = fakeUpdater()
+    const { states } = setup({ updater })
+    updater.fire('update-available', { version: '1.2.0', releaseNotes: 'x' })
+    updater.fire('download-progress', { percent: 10, transferred: 1, total: 10, bytesPerSecond: 1 })
+    for (const s of states) {
+      expect(() => structuredClone(s)).not.toThrow()
+    }
+    expect(Object.keys(states[0])).toContain('history')
+  })
+
+  it('dispose() 摘掉定时器与监听（退出时不该留一个还在报警的东西）', () => {
+    const updater = fakeUpdater()
+    const cleared = []
+    const { controller } = setup({
+      updater,
+      setTimeout: () => ({ unref() {} }),
+      clearTimeout: (t) => cleared.push(t)
+    })
+    controller.start()
+    controller.dispose()
+    expect(cleared).toHaveLength(1)
+    // 摘干净之后，updater 上的事件不会再改变状态
+    updater.fire('update-available', { version: '9.9.9' })
+    expect(controller.getState().available).toBeNull()
+  })
+})

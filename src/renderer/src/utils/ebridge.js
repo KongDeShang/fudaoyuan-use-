@@ -30,6 +30,18 @@ export async function getUserDataPath() {
 }
 
 /**
+ * 数据目录占用（批次五 · 7b）。
+ *
+ * 返回 { ok, userDataDir, totalBytes, entries:[{name,dir,bytes}] }。
+ * 浏览器环境没有这条通道，返回 ok:false —— 调用方要**如实说"只有桌面端能看"**，
+ * 而不是显示一个 0 B 让人以为数据是空的。
+ */
+export async function getStorageInfo() {
+  if (!window.electronAPI?.app?.storageInfo) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.app.storageInfo()
+}
+
+/**
  * 打开外部路径
  */
 export async function openPath(p) {
