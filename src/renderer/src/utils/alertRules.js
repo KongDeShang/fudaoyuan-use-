@@ -373,8 +373,12 @@ export function buildContext(store) {
     // 已单独记录待裁决 —— 这里刻意不做任何"顺手修正"，避免把口径改掉。
     const monthAttend = store.attendance.filter(a => a.studentId === sid && attStartDate(a).startsWith(thisMonth))
     const monthAbsent = monthAttend.filter(isAbsent).length
-    const monthAttendanceRate = monthAttend.length > 0
-      ? Math.round((1 - monthAbsent / monthAttend.length) * 100)
+    // 本月考勤**条数**（分母）。`monthAbsent` 与它一起导出：画像页的风险雷达要
+    // 按"本月缺勤几条"分档，而它必须和这里的 monthAttendanceRate 数的是同一批
+    // 记录 —— 让调用方自己再 filter 一遍，就多出一份会漂的拷贝。
+    const monthAttendCount = monthAttend.length
+    const monthAttendanceRate = monthAttendCount > 0
+      ? Math.round((1 - monthAbsent / monthAttendCount) * 100)
       : -1
 
     // 处分（同样要兼容只有 studentName 的记录，理由见上面 focus 那段）
@@ -450,6 +454,8 @@ export function buildContext(store) {
       hasTalk,
       consecutiveAbsent,
       monthAttendanceRate,
+      monthAbsent,
+      monthAttendCount,
       hasActiveDiscipline,
       hasUnresolvedSafety,
       hasPsychKeywords,

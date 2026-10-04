@@ -714,6 +714,10 @@ async function openReport (msg) {
     // （见 chatSession.materializeReportCards）。
     cards: materializeReportCards(msg.cards),
     refs: msg.refs,
+    // 引擎抽到的视角决定报告按哪种版式摆（排名/对比/分布/时间线）。
+    // 不传也不会画错（matchShape 返回 null 时走逐卡渲染），但用户点开报告
+    // 是想看"那次排名的样子"，而不只是一张没摆过的大图。
+    shapeMode: msg.shapeMode,
     time: msg.time
   })
 

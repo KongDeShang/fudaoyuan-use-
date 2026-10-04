@@ -70,6 +70,141 @@
       </div>
 
       <el-tabs v-model="activeTab" class="profile__tabs">
+        <!--
+          画像（批次三 · 3B）：默认页签，打开抽屉先看这个。
+          分数全部来自 utils/riskRadar.js 的纯函数，这一层只负责排版 ——
+          哪一维几分、为什么是这个分，都能在那边复算（tests/riskRadar.test.js）。
+        -->
+        <el-tab-pane label="画像" name="profile">
+          <!-- ① 身份 + 核心标签（复用 P14 的标签机制，与列表页是同一批标签） -->
+          <div class="pf-ident">
+            <div class="pf-ident__main">
+              <span class="pf-ident__name">{{ student.name }}</span>
+              <span class="pf-ident__meta">
+                {{ [student.studentNo, student.class, student.major].filter(Boolean).join(' · ') }}
+              </span>
+            </div>
+            <div class="pf-ident__tags">
+              <el-tag v-for="t in profileTags" :key="t.key" :type="t.type" size="small" effect="light">
+                {{ t.label }}
+              </el-tag>
+              <span v-if="!profileTags.length" class="pf-ident__notag">暂无自动标签</span>
+            </div>
+          </div>
+
+          <!-- ② 六宫格指标卡 -->
+          <div class="pf-grid">
+            <div
+              v-for="m in metrics"
+              :key="m.key"
+              class="pf-card"
+              :class="`is-${m.tone}`"
+            >
+              <div class="pf-card__label">{{ m.label }}</div>
+              <div class="pf-card__value">
+                {{ m.value }}<em v-if="m.unit" class="pf-card__unit">{{ m.unit }}</em>
+              </div>
+              <div class="pf-card__note">{{ m.note }}</div>
+            </div>
+          </div>
+
+          <!-- ③ 五维风险雷达 + 综合等级 + 逐维依据 -->
+          <h3 class="section-title">
+            风险雷达
+            <span class="section-title__count">1 分最低 · 5 分最高</span>
+          </h3>
+          <div class="pf-radar">
+            <svg
+              class="pf-radar__svg"
+              :viewBox="radarShape.viewBox"
+              :width="radarShape.width"
+              :height="radarShape.height"
+              role="img"
+              :aria-label="`五维风险雷达，综合等级 ${radar.overall.label}`"
+            >
+              <polygon
+                v-for="ring in radarShape.rings"
+                :key="`ring${ring.level}`"
+                class="pf-radar__ring"
+                :points="ring.points"
+              />
+              <line
+                v-for="(spoke, i) in radarShape.spokes"
+                :key="`spoke${i}`"
+                class="pf-radar__spoke"
+                :x1="spoke.x1" :y1="spoke.y1" :x2="spoke.x2" :y2="spoke.y2"
+              />
+              <polygon class="pf-radar__area" :points="radarShape.shape" />
+              <circle
+                v-for="axis in radarShape.axes"
+                :key="`dot${axis.key}`"
+                class="pf-radar__dot"
+                :class="{ 'is-unknown': !axis.known }"
+                :cx="axis.x" :cy="axis.y" r="3"
+              />
+              <text
+                v-for="axis in radarShape.axes"
+                :key="`lab${axis.key}`"
+                class="pf-radar__label"
+                :class="{ 'is-unknown': !axis.known }"
+                :x="axis.lx" :y="axis.ly"
+                :text-anchor="axis.anchor"
+                :dominant-baseline="axis.baseline"
+              >{{ axis.text }}</text>
+            </svg>
+
+            <div class="pf-radar__side">
+              <div class="pf-overall" :class="`is-${riskTone(radar.overall.score, radar.overall.score != null)}`">
+                <div class="pf-overall__label">综合等级</div>
+                <div class="pf-overall__value">
+                  {{ radar.overall.label }}<em v-if="radar.overall.score != null">{{ radar.overall.score }} 级</em>
+                </div>
+                <div class="pf-overall__reason">{{ radar.overall.reason }}</div>
+                <!-- 只在真算出等级时才说"覆盖面不全"。一个什么记录都没有的学生，
+                     score 是 null、上面已经写着"不下结论"，再补一句"等级只在有依据
+                     的维度上算"就成了自相矛盾：没有等级可算。 -->
+                <div
+                  v-if="radar.overall.score != null && radar.coverage.known < radar.coverage.total"
+                  class="pf-overall__coverage"
+                >
+                  仅 {{ radar.coverage.known }}/{{ radar.coverage.total }} 个维度有记录，等级只在有依据的维度上算
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pf-dims">
+            <div v-for="d in radar.dimensions" :key="d.key" class="pf-dim" :class="`is-${riskTone(d.score, d.known)}`">
+              <span class="pf-dim__label">{{ d.label }}</span>
+              <span class="pf-dim__bar"><i :style="{ width: (d.known ? d.score : 1) * 20 + '%' }"></i></span>
+              <span class="pf-dim__score">{{ d.known ? d.score : '—' }}</span>
+              <span class="pf-dim__reason" :title="d.hint">{{ d.reason }}</span>
+            </div>
+          </div>
+
+          <!-- ④ 近期动态：最近 10 条，点一行跳到它所在的页签（衔接批次一 1C 的跳转机制） -->
+          <h3 class="section-title">近期动态</h3>
+          <div v-if="profile.timeline.length" class="timeline">
+            <div
+              v-for="(item, i) in profile.timeline.slice(0, 10)"
+              :key="i"
+              v-activate
+              class="timeline__item timeline__item--jump"
+              :title="`跳到「${tabLabelOfSection(item.section)}」`"
+              @click="jumpToSection(item.section)"
+            >
+              <div class="timeline__date">{{ item.date }}</div>
+              <div class="timeline__body">
+                <span class="timeline__kind">{{ item.sectionLabel }}</span>
+                <span class="timeline__title">{{ item.title }}</span>
+                <span v-if="item.text" class="timeline__text">{{ item.text }}</span>
+              </div>
+              <span class="timeline__go">查看</span>
+            </div>
+          </div>
+          <EmptyState v-else icon="Clock" title="暂无带日期的记录" />
+        </el-tab-pane>
+
         <!-- 概览 -->
         <el-tab-pane label="概览" name="overview">
           <div class="stat-grid">
@@ -409,6 +544,11 @@ import { buildZongceRankMap, rankOf as zongceRankAt } from '../../utils/zongceRa
 // 总排名（学业 / 综测 × 班级 / 专业）：一次算完整张表，这里只查表
 import { buildValueMap, buildRankMap, rankOf as totalRankAt, rankTextOf } from '../../utils/studentRank'
 import { focusLevelLabel } from '../../utils/focusLevel'
+// 批次三 3B：画像页的确定性计算层（五维雷达 + 六宫格指标），纯函数，可单测
+import {
+  buildRiskContextIndex, buildRiskRadar, buildProfileMetrics, buildRadarShape, riskTone
+} from '../../utils/riskRadar'
+import { studentTags } from '../../utils/studentTags'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
 import EmptyState from '../feedback/EmptyState.vue'
@@ -424,7 +564,10 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'edit'])
 
 const store = useAppStore()
-const activeTab = ref('overview')
+// 批次三 3B：打开抽屉先落在「画像」页 —— 先看清这个人现在怎么样，
+// 再往下才是逐条的原始记录。跳转（store.profileSection / 画像页的时间线）
+// 会把它改走，这是有意的：用户点的是"那一条记录"，不是"画像"。
+const activeTab = ref('profile')
 
 // ===== 抽屉无遮罩：点击抽屉外部自动关闭 =====
 // 抽屉 modal=false（避免遮罩吞掉外部点击，比如点左侧导航要跳转时被挡住）。
@@ -555,8 +698,25 @@ const student = computed(() => (store.students || []).find(s => s.id === props.s
 const profile = computed(() => buildStudentProfile(student.value, store))
 const photo = computed(() => getStudentPhoto(student.value))
 
-// 每次换人回到第一个页签，否则点开第二个学生会停在上一个看的那一页
-watch(() => props.studentId, () => { activeTab.value = 'overview' })
+// ===== 批次三 3B：画像页 =====
+//
+// 上下文**建一次全体再查表**，不是每个维度各调一次：`buildContext` 是
+// O(学生数 × 记录数) 的一次全表扫描（它内部还按学生逐个 filter 考勤/谈话/
+// 成绩），每个 computed 现调一次就意味着开一次抽屉扫好几遍。
+// computed 是惰性的，抽屉没打开时（student 为 null）这一整段都不会执行。
+const riskCtxIndex = computed(() => buildRiskContextIndex(store))
+const riskCtx = computed(() => (student.value ? riskCtxIndex.value.get(student.value.id) || null : null))
+const radar = computed(() => buildRiskRadar(student.value, store, riskCtx.value))
+const radarShape = computed(() => buildRadarShape(radar.value.dimensions, { size: 220 }))
+// profile 与 ctx 都传进去，避免指标卡那条路把成绩和考勤再数一遍
+const metrics = computed(() => buildProfileMetrics(student.value, store, {
+  profile: profile.value, ctx: riskCtx.value, radar: radar.value
+}))
+// P14 的画像标签，与列表页卡片上的那几个是同一套（不是这里另打一份）
+const profileTags = computed(() => (student.value ? studentTags(store, student.value) : []))
+
+// 每次换人回到第一个页签（= 画像），否则点开第二个学生会停在上一个看的那一页
+watch(() => props.studentId, () => { activeTab.value = 'profile' })
 
 // 模块 M / 批次一 1C：跳到对应栏目页签并短暂高亮目标记录。
 // 不直接 watch store.profileSection 然后立刻改 activeTab：它和 studentId 在同一
@@ -580,16 +740,35 @@ function tabNameOfSection(sec) {
   const s = RECORD_SECTIONS.find(x => x.key === sec)
   return s ? s.tab : 'overview'
 }
+/**
+ * 跳到某个记录域所在的页签，并把它短暂点亮。
+ *
+ * 两个调用方：下面消费 `store.profileSection`（从别处跳进来），
+ * 以及画像页的「近期动态」里点某一行（抽屉已经开着，不走 store 那条路 ——
+ * 走它得先写一个全局状态再等下一 tick，凭空绕一圈，还多一次 watch）。
+ */
+function jumpToSection(sec) {
+  if (!sec) return
+  activeTab.value = tabNameOfSection(sec)
+  flashSection.value = sec
+  if (flashTimer) clearTimeout(flashTimer)
+  flashTimer = setTimeout(() => { flashSection.value = '' }, 1600)
+}
+
+/** 页签名（"跳到「关怀记录」"的提示文案用）。查不到就退回"对应页签"，不硬编一个。 */
+function tabLabelOfSection(sec) {
+  const name = tabNameOfSection(sec)
+  const tab = PROFILE_TABS.find(t => t.name === name)
+  return tab ? tab.label : '对应页签'
+}
+
 function consumeSection() {
   const sec = store.profileSection
   if (!sec) return
   store.profileSection = '' // 消费即清，避免下次打开档案还跳
-  nextTick(() => {
-    activeTab.value = tabNameOfSection(sec)
-    flashSection.value = sec
-    if (flashTimer) clearTimeout(flashTimer)
-    flashTimer = setTimeout(() => { flashSection.value = '' }, 1600)
-  })
+  // 经 nextTick 而不是当场跳：studentId 的 watch 会把 activeTab 重置成默认页，
+  // 两个 pre-flush watch 谁先谁后不受声明顺序保证（实测会被盖掉）。
+  nextTick(() => jumpToSection(sec))
 }
 watch([() => props.modelValue, () => store.profileSection], ([open]) => {
   if (open) consumeSection()
@@ -917,6 +1096,124 @@ function scoreClass(record) {
 
 .timeline__title { font-size: 13px; color: var(--text-1); font-weight: 500; }
 .timeline__text { font-size: 12px; color: var(--text-3); }
+
+/* 画像页里那几条可以点着跳页签（概览页的那份是只读的，所以用修饰类区分） */
+.timeline__item--jump {
+  cursor: pointer;
+  border-radius: var(--r-sm, 10px);
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.timeline__item--jump:hover,
+.timeline__item--jump:focus-visible { background: var(--card-2, #f7f8fa); outline: none; }
+.timeline__item--jump:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-soft, rgba(107,138,255,0.3)); }
+.timeline__go {
+  margin-left: auto;
+  align-self: center;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--accent, #6b8aff);
+  opacity: 0.55;
+}
+.timeline__item--jump:hover .timeline__go,
+.timeline__item--jump:focus-visible .timeline__go { opacity: 1; }
+
+/* ===== 画像页（批次三 3B） ===== */
+
+.pf-ident {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.pf-ident__name { font-size: 16px; font-weight: 700; color: var(--text-1); margin-right: 8px; }
+.pf-ident__meta { font-size: 12px; color: var(--text-3); }
+.pf-ident__tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.pf-ident__notag { font-size: 12px; color: var(--text-3); }
+
+.pf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.pf-card {
+  padding: 12px;
+  /* 左边那条色条是全卡唯一的"语气"：颜色不重复表达，正文一律用中性色 */
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-2);
+  border-radius: var(--r-sm, 10px);
+  background: var(--card, #fff);
+}
+.pf-card__label { font-size: 12px; color: var(--text-3); }
+.pf-card__value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-1);
+  line-height: 1.35;
+  word-break: break-all;
+}
+.pf-card__unit { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 2px; font-style: normal; }
+.pf-card__note { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.pf-card.is-ok { border-left-color: var(--success-ink, #0b7a51); }
+.pf-card.is-watch { border-left-color: var(--warn-ink, #8a5d0a); }
+.pf-card.is-risk { border-left-color: var(--danger-ink, #b33431); }
+.pf-card.is-risk .pf-card__value { color: var(--danger-ink, #b33431); }
+.pf-card.is-watch .pf-card__value { color: var(--warn-ink, #8a5d0a); }
+
+.pf-radar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+/* 宽高由打包里的 width/height 属性给（它比 size 大一圈，是为标签留的边），
+   CSS 这里不能再钉一个固定值 —— 钉住就会把留出来的那圈边又切掉。 */
+.pf-radar__svg { flex-shrink: 0; }
+.pf-radar__ring { fill: none; stroke: var(--line-2); stroke-width: 1; }
+.pf-radar__spoke { stroke: var(--line-2); stroke-width: 1; }
+.pf-radar__area {
+  fill: var(--accent-soft, rgba(107,138,255,0.18));
+  stroke: var(--accent, #6b8aff);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.pf-radar__dot { fill: var(--accent, #6b8aff); }
+.pf-radar__dot.is-unknown { fill: var(--text-3); }
+.pf-radar__label { font-size: 11px; fill: var(--text-2); }
+.pf-radar__label.is-unknown { fill: var(--text-3); }
+.pf-radar__side { flex: 1; min-width: 200px; }
+
+.pf-overall {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-2);
+  border-radius: var(--r-sm, 10px);
+  background: var(--card, #fff);
+}
+.pf-overall.is-ok { border-left-color: var(--success-ink, #0b7a51); }
+.pf-overall.is-watch { border-left-color: var(--warn-ink, #8a5d0a); }
+.pf-overall.is-risk { border-left-color: var(--danger-ink, #b33431); }
+.pf-overall__label { font-size: 12px; color: var(--text-3); }
+.pf-overall__value { font-size: 22px; font-weight: 700; color: var(--text-1); }
+.pf-overall__value em { font-size: 12px; font-weight: 500; color: var(--text-3); margin-left: 6px; font-style: normal; }
+.pf-overall__reason { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.6; }
+.pf-overall__coverage { font-size: 12px; color: var(--warn-ink, #8a5d0a); margin-top: 6px; }
+
+/* 逐维依据：雷达上每一轴为什么是这个分，摊开写在这里，不藏在提示气泡里 */
+.pf-dims { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 4px; }
+.pf-dim {
+  display: grid;
+  grid-template-columns: 40px 84px 24px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.pf-dim__label { color: var(--text-2); }
+.pf-dim__bar { height: 6px; border-radius: 999px; background: var(--card-2, #f0f0f0); overflow: hidden; }
+.pf-dim__bar i { display: block; height: 100%; border-radius: 999px; background: var(--text-3); }
+.pf-dim.is-ok .pf-dim__bar i { background: var(--success-ink, #0b7a51); }
+.pf-dim.is-watch .pf-dim__bar i { background: var(--warn-ink, #8a5d0a); }
+.pf-dim.is-risk .pf-dim__bar i { background: var(--danger-ink, #b33431); }
+.pf-dim__score { text-align: center; font-weight: 600; color: var(--text-1); }
+.pf-dim__reason { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 记录列表 */
 .rec-list { display: flex; flex-direction: column; gap: 8px; }

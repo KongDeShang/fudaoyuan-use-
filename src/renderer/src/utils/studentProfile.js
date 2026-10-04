@@ -379,8 +379,16 @@ export const RECORD_SECTIONS = [
   }
 ]
 
-/** 页签分组。按域分页签，不做「其他」这种垃圾抽屉。 */
+/**
+ * 页签分组。按域分页签，不做「其他」这种垃圾抽屉。
+ *
+ * `profile`（画像）排在第一位：打开抽屉先看到"这个人现在怎么样"，
+ * 再往下才是逐条的原始记录。它的内容（六宫格 + 五维雷达 + 可跳转的时间线）
+ * 是渲染在 `StudentProfileDrawer.vue` 里的固定页签，不由 RECORD_SECTIONS 驱动，
+ * 这里登记它是为了让这张表仍然是"抽屉里都有哪些页签"的唯一答案。
+ */
 export const PROFILE_TABS = [
+  { name: 'profile', label: '画像' },
   { name: 'overview', label: '概览' },
   { name: 'basics', label: '基础信息' },
   { name: 'scores', label: '成绩' },
