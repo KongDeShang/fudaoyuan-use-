@@ -150,9 +150,9 @@ describe('② 排名：按人 / 按组切堆，按一个度量排序取前 N', (
     const r = renderShape('scores', SCORES, shapeOf('成绩最好的前3名是谁'), opts)
     expect(r.ok).toBe(true)
     expect(r.draft.lines[0]).toBe('按学生的加权平均分排名（取前 3 名，从高到低）：')
-    expect(r.draft.lines[1]).toBe('1. 李四 90 分')
-    expect(r.draft.lines[2]).toBe('2. 王芳 90 分')
-    expect(r.draft.lines[3]).toBe('3. 张伟 80 分')
+    expect(r.draft.lines[1]).toBe('1. 李四（计算机2班） 90 分')
+    expect(r.draft.lines[2]).toBe('2. 王芳（计算机2班） 90 分')
+    expect(r.draft.lines[3]).toBe('3. 张伟（计算机1班） 80 分')
     // 姓名密集的文本过不了叙述层的清洗规则（见 answer.js 文件头），必须挡住
     expect(r.draft.containsNames).toBe(true)
     expect(r.draft.narratable).toBe(false)
@@ -172,12 +172,12 @@ describe('② 排名：按人 / 按组切堆，按一个度量排序取前 N', (
     expect(r.draft.lines[0]).toContain('从少到多')
     // 张伟/李四/王芳 各 0 门，丁一 1 门 —— 4 个人都得在
     expect(r.draft.lines.filter(l => /^\d\./.test(l))).toHaveLength(4)
-    expect(text(r)).toContain('张伟 0 门')
+    expect(text(r)).toContain('张伟（计算机1班） 0 门')
   })
 
   it('降序（挂科最多）：0 的排掉并写明排了几个 —— 否则榜上"0 门"像在说他也挂科', () => {
     const r = renderShape('scores', SCORES, shapeOf('谁挂科最多'), opts)
-    expect(r.draft.lines.filter(l => /^\d\./.test(l))).toEqual(['1. 丁一 1 门'])
+    expect(r.draft.lines.filter(l => /^\d\./.test(l))).toEqual(['1. 丁一（计算机1班） 1 门'])
     // 名词用 noneLabel（"不及格记录"），不是度量名（"不及格记录数"）：
     // 后者会写出"没有不及格记录数"这种把量名当物名的句子
     expect(text(r)).toContain('（另有 3 名学生没有不及格记录，未列入）')
@@ -193,6 +193,13 @@ describe('② 排名：按人 / 按组切堆，按一个度量排序取前 N', (
     // 王芳一次都没谈过，却不是"最少"的第一名 —— 不说明白就是误导
     expect(text(r)).toContain('只统计有记录的学生')
     expect(text(r)).not.toContain('王芳')
+  })
+
+
+  it('「第一名 / 冠军」只要第 1 名（n=1），不是前 5', () => {
+    const r = renderShape('scores', SCORES, shapeOf('谁成绩排第一'), opts)
+    expect(r.ok).toBe(true)
+    expect(r.draft.lines.filter(l => /^\d\./.test(l))).toEqual(['1. 李四（计算机2班） 90 分'])
   })
 
   it('一条都算不出来时如实说排不了名，不打印一张空榜', () => {
@@ -503,7 +510,7 @@ describe('⑥b 卡片：与正文是**同一批数字的两种摆法**', () => {
     const c = cardsOf(r)[0]
     expect(c.kind).toBe('bars')
     expect(c.unit).toBe('分')
-    expect(c.rows.map(x => x.label)).toEqual(['李四', '王芳', '张伟', '丁一'])
+    expect(c.rows.map(x => x.label)).toEqual(['李四（计算机2班）', '王芳（计算机2班）', '张伟（计算机1班）', '丁一（计算机1班）'])
     expect(c.rows[0]).toMatchObject({ value: 90, text: '90 分' })
   })
 

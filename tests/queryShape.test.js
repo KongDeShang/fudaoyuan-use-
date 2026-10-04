@@ -73,6 +73,17 @@ describe('① 排名：必须带比较级或「前/后 N」', () => {
     }
   })
 
+
+  it('「第一名 / 冠军 / 榜首 / Top3 / 垫底」也是排名触发词', () => {
+    expect(parseShape('谁成绩排第一')).toMatchObject({ mode: 'rank', n: 1, dir: 'desc' })
+    expect(parseShape('谈话次数第一名是谁')).toMatchObject({ mode: 'rank', n: 1, dir: 'desc' })
+    expect(parseShape('谁谈话最多拿冠军')).toMatchObject({ mode: 'rank', n: 1, dir: 'desc' })
+    expect(parseShape('谁荣誉最多是榜首')).toMatchObject({ mode: 'rank', n: 1, dir: 'desc' })
+    expect(parseShape('缺勤最多的 Top3 是谁')).toMatchObject({ mode: 'rank', n: 3, dir: 'desc' })
+    expect(parseShape('谁垫底')).toMatchObject({ mode: 'rank', dir: 'asc' })
+    expect(parseShape('谁倒数第一')).toMatchObject({ mode: 'rank', n: 1, dir: 'asc' })
+  })
+
   it('⚠️ 不认的反例：「谁/哪些」不是排名触发词', () => {
     // 「哪些学生需要重点关注」也带"学生"二字 —— 宽一点就会把它答成排行榜
     expect(parseShape('哪些学生需要重点关注')).toBeNull()

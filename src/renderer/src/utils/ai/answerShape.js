@@ -532,7 +532,17 @@ function renderRank(spec, rows, shape, ctx) {
     scope = '学生'
   }
 
-  const scored = sets.map(s => ({ label: s.label, value: metric.of(s.rows) }))
+  // 按人榜的名字要带班级（全局要求：凡出现学生姓名就带班级标识）。
+  // 记录自带 classField 的优先，否则经 lookup 去学生档案查；查不到就只写名字。
+  const labelOf = (s) => {
+    if (scope !== '学生') return s.label
+    const first = s.rows[0]
+    const cls = spec.classField && first && first[spec.classField]
+      ? String(first[spec.classField])
+      : (ctx.lookup(s.label) || {}).class || null
+    return cls ? `${s.label}（${cls}）` : s.label
+  }
+  const scored = sets.map(s => ({ label: labelOf(s), value: metric.of(s.rows) }))
   // 算不出的（该堆没有可用数据）一律不列 —— 排进去只能写"算不出"，占着名次反而误导。
   // 0 表示"没有"的度量在**降序**榜上同理要排掉（见 METRIC_LIBRARY 里 noneAtZero）；
   // 升序榜保留 —— 「谁挂科最少」要的正是这批人。
