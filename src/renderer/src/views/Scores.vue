@@ -415,9 +415,19 @@ import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
-import { scoreToGpa, isRecordPassed, computeScoreStats, examOrder, isPassing, aggregateRates } from '../utils/scoreStats'
+import { scoreToGpa, isRecordPassed, isPassing } from '../utils/scoreStats'
 import { exportCSV, exportXLS } from '../utils/exportSheets'
-import { buildScoreIndex, scoreRecsOf, buildZongceIndex, zongceRecsOf } from '../utils/scoreIndex'
+import { buildScoreIndex, scoreRecsOf, buildZongceIndex } from '../utils/scoreIndex'
+// 看板的取数（卡片 / 名次 / 明细分组）全部在 utils/scoreBoard.js，那里能被单测。
+// 本文件只做接线与排版：哪些数据跟着哪个筛选走、按钮点了干什么。
+import {
+  buildSemesterList, buildZongceTermList,
+  makeScoreMetrics, makeZongceMetrics,
+  buildAcademicStats, buildAcademicClassCards, buildClassAcademicStats,
+  buildGpaStats, buildGpaClassCards,
+  buildZongceCardStats, buildZongceClassCards, buildClassZongceStats,
+  buildRanks, buildCourseGroups, courseState, countFailedCourses, courseGpa, tlDotClass
+} from '../utils/scoreBoard'
 import { ZONGCE_GRADES, ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX } from '../utils/constants/status'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
@@ -444,82 +454,30 @@ const examEditorRef = ref(null)
 
 const majorList = computed(() => [...new Set(store.students.map(s => s.major).filter(Boolean))].sort())
 
-// ===== 学业成绩：学生平均得分率 / 平均分 / 不及格科目数（可限定学期） =====
-const semesterList = computed(() => {
-  const sems = new Set(store.scores.map(r => {
-    const m = (r.examName || '').match(/(20\d{2}-\d{4}学年第[一二]学期)/)
-    return m ? m[1] : ''
-  }).filter(Boolean))
-  return [...sems].sort().reverse()
-})
-
-// 按姓名建索引：原来这里每次全表过滤 5000 条，而下面每个统计函数都要调它，
+// ===== 取数层：索引 + 单人指标（算法都在 utils/scoreBoard.js） =====
+//
+// 索引按姓名建：原来这里每次全表过滤 5000 条，而下面每个统计函数都要调它，
 // 一个班级卡片就是"学生数 × 2"次全表扫描。索引只在成绩表本身变化时重建。
 const scoreIndex = computed(() => buildScoreIndex(store.scores))
+const metrics = computed(() => makeScoreMetrics(scoreIndex.value))
+const zongceIndex = computed(() => buildZongceIndex(store.zongce))
+const zongceMetrics = computed(() => makeZongceMetrics(zongceIndex.value))
 
-function scoreRecs(name, sem) {
-  return scoreRecsOf(scoreIndex.value, name, sem)
-}
-// 排名分（专业/班级排名用）：平均得分率，一位小数。
-//
-// 原来这里自己拼了一套 `parseFloat(score) || 0` + `parseFloat(fullScore) || 100` ——
-// 和 scoreStats 的 fullScoreOf 看着一样，但**没填分数的记录算成 0 分**参与平均，
-// 一条「重修中」就能把一个学生的排名分拽下来。现在整段走 aggregateRates
-// （只统计有分数的记录），与及格率、优秀率、AI 侧同一份口径。
-function academicPct(name, sem) {
-  const recs = scoreRecs(name, sem)
-  if (!recs.length) return null
-  const { avgRate } = aggregateRates(recs)
-  return avgRate === null ? null : Math.round(avgRate * 10) / 10
-}
-// 学分加权平均成绩 = Σ(最新已出成绩×学分)/Σ学分
-//
-// 「每科最新已出成绩」取自 utils/scoreStats.js 的 computeScoreStats —— 与档案
-// 抽屉、学业预警规则同一份实现。这里原来自己写了一遍"按 examOrder 排序取最后
-// 一个"，排法与学分缺省值的细节和那边不一样，同一个学生就会出现两个平均分。
-function academicAvg(name, sem) {
-  const recs = scoreRecs(name, sem)
-  if (!recs.length) return null
-  const avg = computeScoreStats(recs).avg
-  return avg === null ? null : Math.round(avg * 10) / 10
-}
-// 不及格科目数：按**得分率** < 60%，且只数有分数的记录。
-// 原来判的是绝对分 `score < 60` —— 满分 50 的考试考 30 分（=60%）会被算成不及格。
-function academicFailCount(name, sem) {
-  return scoreRecs(name, sem).filter(r => isPassing(r) === false).length
-}
+const semesterList = computed(() => buildSemesterList(store.scores))
+const zongceTermList = computed(() => buildZongceTermList(store.zongce))
 
-// 绩点换算与平均学分绩点都归 utils/scoreStats.js（与档案抽屉、成绩统计共用）。
-// 这里原来有一份手抄本：绩点档次是抄的，平均学分绩点自己算 —— 两处一旦改
-// 一处就会对不上。现在整段调 computeScoreStats，只保留"没成绩返回 null"。
-function gpaOf(name, sem) {
-  const recs = scoreRecs(name, sem)
-  if (!recs.length) return null
-  return computeScoreStats(recs).gpa
-}
+// 当前视角里的名单：班级排名与班级统计都从这两份来
+const classNames = computed(() => store.students.filter(s => s.class === classDrawerName.value).map(s => s.name))
+const namesOfMajor = (maj) => store.students.filter(s => s.major === maj).map(s => s.name)
 
-// 学业统计（按选中学期；全部 = 历年总均分）
+// ===== 学业统计（按选中学期；全部 = 历年总均分） =====
 //
-// 及格率/优秀率整段走 scoreStats.aggregateRates —— 与归档抽屉、AI 助手、
+// 及格率/优秀率整段走 scoreStats.aggregateRates —— 与档案抽屉、AI 助手、
 // 班级卡片同一份。这里原来自己写了一遍：按**绝对分** ≥60 / ≥85 判，
 // 分母是学期内**全部**记录（没填分数的按 `|| 0` 算成 0 分参与）。
 // 两处后果：满分不是 100 的考试（导入数据常见）两边及格率不同；
 // 一条「重修中」凭空多一个不及格。
-const academicStats = computed(() => {
-  const sem = ui.filterSemester
-  const recs = store.scores.filter(r => !sem || (r.examName || '').includes(sem))
-  const names = new Set(recs.map(r => r.studentName))
-  if (!recs.length || !names.size) return { count: 0, avgScore: '-', passRate: '-', excellentRate: '-' }
-  const avgs = [...names].map(n => academicAvg(n, sem)).filter(a => a != null)
-  const avg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : 0
-  const rates = aggregateRates(recs)
-  return {
-    count: names.size,
-    avgScore: Math.round(avg * 10) / 10,
-    passRate: rates.passRate === null ? '-' : rates.passRate,
-    excellentRate: rates.excellentRate === null ? '-' : rates.excellentRate
-  }
-})
+const academicStats = computed(() => buildAcademicStats(store.scores, metrics.value, ui.filterSemester))
 
 // P9：成绩页顶部可折叠分析面板的数据
 const panelKpis = computed(() => [
@@ -556,246 +514,88 @@ const panelBrief = computed(() => {
 })
 
 // 学业班级卡片（不及格人次 + 班级加权均分 + 班级及格率）
-const academicClassCards = computed(() => {
-  const sem = ui.filterSemester
-  const map = new Map()
-  store.students.forEach(s => {
-    if (!map.has(s.class)) map.set(s.class, { className: s.class, names: [] })
-    map.get(s.class).names.push(s.name)
-  })
-  return [...map.values()].map(g => {
-    // 班级的及格率是**把全班记录汇总后**算的一个比例，不是"各班及格率再平均"。
-    // 用 aggregateRates 汇总是同一个函数，但注意它的入参是记录数组而不是
-    // 每人一个率 —— 按人次算，与卡片上「不及格 N 人次」的措辞一致。
-    const all = []
-    let hasScore = 0
-    g.names.forEach(name => {
-      const recs = scoreRecs(name, sem)
-      if (!recs.length) return
-      hasScore++
-      all.push(...recs)
-    })
-    if (!hasScore) return null
-    const rates = aggregateRates(all)
-    const avgs = g.names.map(n => academicAvg(n, sem)).filter(a => a != null)
-    return {
-      className: g.className,
-      count: hasScore,
-      totalCount: g.names.length,
-      failTimes: rates.failed,
-      avgScore: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length * 10) / 10 : '-',
-      passRate: rates.passRate === null ? '-' : rates.passRate,
-      label: ui.filterSemester || '总成绩'
-    }
-  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
-})
+// 注意卡片上的及格率是"把全班记录汇总后"算的一个比例，不是"各班及格率再平均"。
+const academicClassCards = computed(() => buildAcademicClassCards(store.students, metrics.value, ui.filterSemester))
 
 // 学业班级统计（当前班：人次不及格 + 加权平均分 + 及格率）
-const classAcademicStats = computed(() => {
-  const cls = classDrawerName.value
-  const sem = ui.filterSemester
-  const names = store.students.filter(s => s.class === cls).map(s => s.name)
-  const all = []
-  let hasScore = 0
-  names.forEach(name => {
-    const recs = scoreRecs(name, sem)
-    if (!recs.length) return
-    hasScore++
-    all.push(...recs)
-  })
-  if (!hasScore) return { count: 0, failTimes: 0, avgScore: '-', passRate: '-' }
-  const rates = aggregateRates(all)
-  const avgs = names.map(n => academicAvg(n, sem)).filter(a => a != null)
-  return {
-    count: hasScore,
-    failTimes: rates.failed,
-    avgScore: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length * 10) / 10 : '-',
-    passRate: rates.passRate === null ? '-' : rates.passRate
-  }
-})
+const classAcademicStats = computed(() => buildClassAcademicStats(classNames.value, metrics.value, ui.filterSemester))
 
 // 学业班级排名
-const classAcademicRanks = computed(() => {
-  const cls = classDrawerName.value
-  const sem = ui.filterSemester
-  const names = store.students.filter(s => s.class === cls).map(s => s.name)
-  const rows = names.map(name => ({
-    name,
-    pct: academicPct(name, sem),
-    avg: academicAvg(name, sem),
-    failCount: academicFailCount(name, sem)
-  })).filter(r => r.avg != null).sort((a, b) => b.avg - a.avg)
-  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
-})
+const classAcademicRanks = computed(() => buildRanks(
+  classNames.value,
+  (n) => metrics.value.avg(n, ui.filterSemester),
+  (n) => ({
+    pct: metrics.value.pct(n, ui.filterSemester),
+    avg: metrics.value.avg(n, ui.filterSemester),
+    failCount: metrics.value.failCount(n, ui.filterSemester)
+  })
+))
 
 // 学业专业排名
 const academicMajorRows = computed(() => {
   const maj = academicMajor.value
-  const sem = ui.filterSemester
   if (!maj) return []
-  const names = store.students.filter(s => s.major === maj).map(s => s.name)
-  const rows = names.map(name => ({
-    name, cls: store.classOf(name), pct: academicPct(name, sem), avg: academicAvg(name, sem)
-  })).filter(r => r.avg != null).sort((a, b) => b.avg - a.avg)
-  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+  return buildRanks(
+    namesOfMajor(maj),
+    (n) => metrics.value.avg(n, ui.filterSemester),
+    (n) => ({
+      cls: store.classOf(n),
+      pct: metrics.value.pct(n, ui.filterSemester),
+      avg: metrics.value.avg(n, ui.filterSemester)
+    })
+  )
 })
 
 // ===== 绩点 GPA（满绩点 4.0） =====
-const gpaClassCards = computed(() => {
-  const sem = gpaSemester.value
-  const map = new Map()
-  store.students.forEach(s => {
-    if (!map.has(s.class)) map.set(s.class, { className: s.class, names: [] })
-    map.get(s.class).names.push(s.name)
-  })
-  return [...map.values()].map(g => {
-    const rows = g.names.map(name => ({ gpa: gpaOf(name, sem) })).filter(r => r.gpa != null)
-    if (!rows.length) return null
-    return {
-      className: g.className,
-      count: rows.length,
-      totalCount: g.names.length,
-      avgGpa: Math.round(rows.reduce((a, b) => a + b.gpa, 0) / rows.length * 100) / 100,
-      bestGpa: Math.max(...rows.map(r => r.gpa))
-    }
-  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
-})
+const gpaClassCards = computed(() => buildGpaClassCards(store.students, metrics.value, gpaSemester.value))
 
-const gpaStats = computed(() => {
-  const sem = gpaSemester.value
-  const names = new Set(store.scores.filter(r => !sem || (r.examName || '').includes(sem)).map(r => r.studentName))
-  const gpas = [...names].map(n => gpaOf(n, sem)).filter(g => g != null)
-  if (!gpas.length) return { count: 0, avg: '-', max: '-' }
-  const avg = gpas.reduce((a, b) => a + b, 0) / gpas.length
-  return {
-    count: names.size,
-    avg: Math.round(avg * 100) / 100,
-    max: Math.max(...gpas)
-  }
-})
+const gpaStats = computed(() => buildGpaStats(store.scores, metrics.value, gpaSemester.value))
 
-const classGpaRanks = computed(() => {
-  const cls = classDrawerName.value
-  const sem = gpaSemester.value
-  const names = store.students.filter(s => s.class === cls).map(s => s.name)
-  const rows = names.map(name => ({ name, gpa: gpaOf(name, sem) })).filter(r => r.gpa != null).sort((a, b) => b.gpa - a.gpa)
-  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
-})
+const classGpaRanks = computed(() => buildRanks(
+  classNames.value,
+  (n) => metrics.value.gpa(n, gpaSemester.value),
+  (n) => ({ gpa: metrics.value.gpa(n, gpaSemester.value) })
+))
 
 const gpaMajorRows = computed(() => {
   // 只认 gpaMajor：绩点页的专业下拉绑的是它。旧写法回退到 academicMajor，
   // 于是在学业页选过专业再切到绩点页，表格按学业专业算、下拉却显示空 —— 两处对不上。
   const maj = gpaMajor.value
-  const sem = gpaSemester.value
   if (!maj) return []
-  const names = store.students.filter(s => s.major === maj).map(s => s.name)
-  const rows = names.map(name => ({ name, cls: store.classOf(name), gpa: gpaOf(name, sem) })).filter(r => r.gpa != null).sort((a, b) => b.gpa - a.gpa)
-  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+  return buildRanks(
+    namesOfMajor(maj),
+    (n) => metrics.value.gpa(n, gpaSemester.value),
+    (n) => ({ cls: store.classOf(n), gpa: metrics.value.gpa(n, gpaSemester.value) })
+  )
 })
 
 // ===== 综测：总分排名 =====
-const zongceTermList = computed(() => {
-  const terms = new Set(store.zongce.map(z => z.term).filter(Boolean))
-  return [...terms].sort().reverse()
-})
-
-// 综测索引：学业成绩那边早就建了索引（见上面的 scoreIndex），综测这边一直
-// 是"每个学生 × 全表 filter"。下面的卡片/排名一屏就是 240 个学生各扫一遍
-// 500 多条，classZongceRanks 与 zongceMajorRows 每人还要扫两遍。
-const zongceIndex = computed(() => buildZongceIndex(store.zongce))
-
-// 每生历年综测平均总分（全部学期）
-function zongceAvgTotal(name) {
-  const recs = zongceRecsOf(zongceIndex.value, name)
-  if (!recs.length) return null
-  const avg = recs.reduce((a, z) => a + (parseFloat(z.total) || 0), 0) / recs.length
-  return Math.round(avg * 10) / 10
-}
-// 每生最新学期综测等级（全部学期）
-function zongceLatestGrade(name) {
-  const recs = zongceRecsOf(zongceIndex.value, name)
-  if (!recs.length) return ''
-  const sorted = [...recs].sort((a, b) => (a.term || '').localeCompare(b.term || ''))
-  return sorted[sorted.length - 1].grade || ''
-}
-
-function zongceTotalFor(name, term) {
-  if (term) {
-    // 原来这里是 `store.zongce.find(...)`：一条 term 条件下的查询要把整张表
-    // 从头扫一遍。走索引后先取这个人的几条，再在几条里找。
-    const rec = zongceRecsOf(zongceIndex.value, name, term)[0]
-    return rec ? parseFloat(rec.total) : null
-  }
-  return zongceAvgTotal(name)
-}
-function zongceGradeOf(name, term) {
-  if (term) {
-    const rec = zongceRecsOf(zongceIndex.value, name, term)[0]
-    return rec?.grade || ''
-  }
-  return zongceLatestGrade(name)
-}
+//
+// 综测索引 zongceIndex/zongceTermList 已经在上面的取数层建好：学业成绩那边
+// 早就建了索引，综测这边一直是"每个学生 × 全表 filter"，下面的卡片/排名
+// 一屏就是 240 个学生各扫一遍 500 多条。
 
 // 综测统计（按选中学期，满分 100）
-const zongceCardStats = computed(() => {
-  const term = zongceCardTerm.value || ''
-  const names = new Set(store.zongce.filter(z => !term || z.term === term).map(z => z.studentName))
-  const totals = [...names].map(n => zongceTotalFor(n, term)).filter(t => t != null)
-  if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-' }
-  return {
-    count: names.size,
-    avgTotal: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length * 10) / 10,
-    maxTotal: Math.max(...totals)
-  }
-})
+const zongceCardStats = computed(() => buildZongceCardStats(store.zongce, zongceMetrics.value, zongceCardTerm.value || ''))
 
 // 综测班级卡片
-const zongceClassCards = computed(() => {
-  const term = zongceCardTerm.value || ''
-  const map = new Map()
-  store.students.forEach(s => {
-    if (!map.has(s.class)) map.set(s.class, { className: s.class, names: [] })
-    map.get(s.class).names.push(s.name)
-  })
-  return [...map.values()].map(g => {
-    const rows = g.names.map(name => ({ total: zongceTotalFor(name, term) })).filter(r => r.total != null)
-    if (!rows.length) return null
-    return {
-      className: g.className,
-      count: rows.length,
-      totalCount: g.names.length,
-      avgTotal: Math.round(rows.reduce((a, b) => a + b.total, 0) / rows.length * 10) / 10,
-      bestTotal: Math.max(...rows.map(r => r.total))
-    }
-  }).filter(Boolean).sort((a, b) => a.className.localeCompare(b.className, 'zh'))
-})
+const zongceClassCards = computed(() => buildZongceClassCards(store.students, zongceMetrics.value, zongceCardTerm.value || ''))
 
 // 综测班级统计（当前班：平均分 + 最高分，随班级内学期选择联动）
-const classZongceStats = computed(() => {
-  const cls = classDrawerName.value
-  const term = ui.classZongceTerm || ''
-  const names = store.students.filter(s => s.class === cls).map(s => s.name)
-  const totals = names.map(n => zongceTotalFor(n, term)).filter(t => t != null)
-  if (!totals.length) return { count: 0, avgTotal: '-', maxTotal: '-' }
-  return {
-    count: totals.length,
-    avgTotal: Math.round(totals.reduce((a, b) => a + b, 0) / totals.length * 10) / 10,
-    maxTotal: Math.max(...totals)
-  }
-})
+const classZongceStats = computed(() => buildClassZongceStats(classNames.value, zongceMetrics.value, ui.classZongceTerm || ''))
 
 // 综测班级排名
 const classZongceRanks = computed(() => {
-  const cls = classDrawerName.value
   const term = ui.classZongceTerm || ''
-  const names = store.students.filter(s => s.class === cls).map(s => s.name)
-  const rows = names.map(name => ({
-    name,
-    total: zongceTotalFor(name, term),
-    grade: zongceGradeOf(name, term),
-    term: term || '总成绩（全部学期）'
-  })).filter(r => r.total != null).sort((a, b) => b.total - a.total)
-  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+  return buildRanks(
+    classNames.value,
+    (n) => zongceMetrics.value.totalFor(n, term),
+    (n) => ({
+      total: zongceMetrics.value.totalFor(n, term),
+      grade: zongceMetrics.value.gradeOf(n, term),
+      term: term || '总成绩（全部学期）'
+    })
+  )
 })
 
 // 综测专业排名
@@ -803,14 +603,16 @@ const zongceMajorRows = computed(() => {
   const maj = zongceMajor.value
   const term = zongceMajorTerm.value || ''
   if (!maj) return []
-  const names = store.students.filter(s => s.major === maj).map(s => s.name)
-  const rows = names.map(name => ({
-    name, cls: store.classOf(name),
-    total: zongceTotalFor(name, term),
-    grade: zongceGradeOf(name, term),
-    term: term || '总成绩（全部学期）'
-  })).filter(r => r.total != null).sort((a, b) => b.total - a.total)
-  return rows.map((r, i) => ({ ...r, rank: i + 1 }))
+  return buildRanks(
+    namesOfMajor(maj),
+    (n) => zongceMetrics.value.totalFor(n, term),
+    (n) => ({
+      cls: store.classOf(n),
+      total: zongceMetrics.value.totalFor(n, term),
+      grade: zongceMetrics.value.gradeOf(n, term),
+      term: term || '总成绩（全部学期）'
+    })
+  )
 })
 
 function openClass(tab, className) {
@@ -824,69 +626,21 @@ const scoreDetailOpen = ref(false)
 const scoreDetailName = ref('')
 const scoreDetailSubject = ref('')   // '' = 科目列表；非空 = 该科目历次成绩时间线
 
-// 按科目分组（时间线顺序：先学期、再 首考→补考→重修）。
-// examOrder 已归 utils/scoreStats.js —— "取最新成绩"那边也要用它，
-// 抄两份的话排序与取最新迟早会分叉。
-const scoreDetailGroups = computed(() => {
-  const recs = store.scores.filter(r => r.studentName === scoreDetailName.value)
-  const map = {}
-  recs.forEach(r => { (map[r.subject] ||= []).push(r) })
-  return Object.values(map)
-    .map(list => ({
-      subject: list[0].subject,
-      credit: list[0].credit,
-      recs: [...list].sort((a, b) => examOrder(a.examName) - examOrder(b.examName))
-    }))
-    .sort((a, b) => a.subject.localeCompare(b.subject, 'zh'))
-})
+// 按科目分组（时间线顺序：先学期、再 首考→补考→重修）。分组与排序都在
+// scoreBoard.js；取数走成绩索引，不再为一个人全表扫一遍。
+const scoreDetailGroups = computed(() =>
+  buildCourseGroups(scoreRecsOf(scoreIndex.value, scoreDetailName.value))
+)
 
 // 挂科门数（最新状态为不及格/补考不及格/重修中的科目数）
-const scoreDetailFailCount = computed(() => {
-  return scoreDetailGroups.value.filter(g => ['failed', 'makeupFail', 'retaking'].includes(courseState(g.recs).key)).length
-})
+const scoreDetailFailCount = computed(() => countFailedCourses(scoreDetailGroups.value))
 
 function scoreDetailRowsForSubject(subject) {
   return scoreDetailGroups.value.find(g => g.subject === subject)?.recs || []
 }
 
-/**
- * 科目当前状态。
- *
- * 通过判定走 scoreStats 的 isRecordPassed（优先 status、缺失时按得分率回退，
- * PASS_RATIO ≥ 60%）。以前这里只认 `status === '已通过'`，而手录成绩
- * （scoreFormFields 那张表只有 studentName/examName/subject/score/fullScore/notes）
- * 从来不写 status，于是自己录的每一科不论多少分一律显示「不及格」（95 分也一样），
- * 与旁边按分数算的平均分/及格率自相矛盾。判定收到 scoreStats 里，两边共用一套。
- */
-function courseState(recs) {
-  const last = recs[recs.length - 1]
-  const hasRetake = recs.some(r => r.examType === '重修')
-  const hasMakeup = recs.some(r => r.examType === '补考')
-  // 补考/重修两支持续依赖 examType（手录表单同样不写），现状是只有演示数据走得到，
-  // 这里顺带把它们的通过判定也走同一条回退，免得同一页两套标准
-  if (hasRetake) {
-    const rt = recs.filter(r => r.examType === '重修').pop()
-    return isRecordPassed(rt)
-      ? { key: 'retaken', label: '重修通过', type: 'success' }
-      : { key: 'retaking', label: '重修中', type: 'warning' }
-  }
-  if (hasMakeup) {
-    const mk = recs.filter(r => r.examType === '补考').pop()
-    return isRecordPassed(mk)
-      ? { key: 'passed', label: '补考通过', type: 'success' }
-      : { key: 'makeupFail', label: '补考不及格', type: 'danger' }
-  }
-  return isRecordPassed(last)
-    ? { key: 'passed', label: '及格', type: 'success' }
-    : { key: 'failed', label: '不及格', type: 'danger' }
-}
-
-// 科目当前绩点（最新已出成绩换算）
-function courseGpa(recs) {
-  const scored = [...recs].reverse().find(r => r.score !== '' && r.score != null && r.score !== undefined)
-  if (!scored) return '-'
-  return scoreToGpa(scored.score)
-}
+// 科目状态判定（courseState）与当前绩点（courseGpa）都在 scoreBoard.js ——
+// 「科目显示什么状态」与「挂科门数怎么数」用的是同一份判定，分在两处早晚会不同步。
 
 function scoreTypeTag(examType) {
   return examType === '首考' ? 'info' : examType === '补考' ? 'warning' : 'danger'
@@ -894,17 +648,8 @@ function scoreTypeTag(examType) {
 function scoreStatusTag(status) {
   return status === '已通过' ? 'success' : status === '不及格' ? 'danger' : 'warning'
 }
-// 时间线圆点：及格绿 / 不及格红 /** 未出成绩中性灰 **。
-// 旧写法把「没填分数」并进了通过那一支（`... || r.score === ''`）——
-// 空成绩显示成绿点是错的，等于把"还没考"说成了"考过了"。
-function tlDotClass(r) {
-  const pass = isPassing(r)
-  if (pass === null) return 'tl-dot--none'
-  return pass ? 'tl-dot--pass' : 'tl-dot--fail'
-}
-// 百分数文案：算不出来（一个班一条有分数的记录都没有）时显示「—」，
-// 不是 `-%`。aggregateRates 在这种情形返回 null 而不是 0，
-// 就是为了不把"算不出来"说成"及格率 0%"。
+// 时间线圆点（tlDotClass）：及格绿 / 不及格红 / 未出成绩中性灰 —— 在 scoreBoard.js。
+
 // P15：成绩导出（按当前学期筛选）
 function onExportScores () {
   const sem = ui.filterSemester
@@ -926,6 +671,9 @@ function onExportScores () {
   ElMessage.success('成绩已导出（CSV + Excel）')
 }
 
+// 百分数文案：算不出来（一个班一条有分数的记录都没有）时显示「—」，
+// 不是 `-%`。aggregateRates 在这种情形返回 null 而不是 0，
+// 就是为了不把"算不出来"说成"及格率 0%"。
 function pct(v) {
   return typeof v === 'number' ? `${v}%` : '—'
 }

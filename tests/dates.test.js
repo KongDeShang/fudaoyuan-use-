@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { relativeTime, toDateStr, toMonthStr, isOverdue, weekOfDate } from '../src/renderer/src/utils/dates.js'
+import { relativeTime, toDateStr, toMonthStr, isOverdue, weekOfDate, weekRangeOf, semesterWeekInfo } from '../src/renderer/src/utils/dates.js'
 
 /**
  * 日期工具。
@@ -96,5 +96,49 @@ describe('isOverdue / weekOfDate', () => {
     expect(weekOfDate('2026-03-09', '2026-03-02')).toBe(2)
     expect(weekOfDate('2026-02-01', '2026-03-02')).toBe(null)
     expect(weekOfDate('2026-03-02', '')).toBe(null)
+  })
+})
+
+describe('weekRangeOf / semesterWeekInfo', () => {
+  it('weekRangeOf 取周一 ~ 周日（周一为一周开始）', () => {
+    // 2026-03-02 是周一
+    expect(weekRangeOf('2026-03-02')).toEqual({ start: '2026-03-02', end: '2026-03-08' })
+    // 同一周里的周日 → 还是同一段
+    expect(weekRangeOf('2026-03-08')).toEqual({ start: '2026-03-02', end: '2026-03-08' })
+    // 跨到下一周的周一 → 换一段
+    expect(weekRangeOf('2026-03-09')).toEqual({ start: '2026-03-09', end: '2026-03-15' })
+    // 周日是一周最后一天：2026-03-08 是周日，2026-03-09 是周一
+    expect(weekRangeOf('2026-03-08').start).toBe('2026-03-02')
+  })
+
+  it('weekRangeOf 跨月跨年也算得对', () => {
+    expect(weekRangeOf('2025-12-31')).toEqual({ start: '2025-12-29', end: '2026-01-04' })
+  })
+
+  it('日期读不出来 → null（不是 Invalid Date 拼出来的字符串）', () => {
+    expect(weekRangeOf('')).toBe(null)
+    expect(weekRangeOf('不是日期')).toBe(null)
+  })
+
+  it('semesterWeekInfo 给学期标签 + 周次 + 本周范围', () => {
+    const info = semesterWeekInfo({ semesterLabel: '2025-2026学年第二学期', semesterStart: '2026-03-02' }, '2026-03-09')
+    expect(info).toEqual({
+      label: '2025-2026学年第二学期',
+      week: 2,
+      range: { start: '2026-03-09', end: '2026-03-15' }
+    })
+  })
+
+  it('开学前没有周次，也就没有"本周"范围（不伪装成第 1 周）', () => {
+    // 档案抽屉里那段老算法用 Math.max(1, …)，把"还没开学"显示成"第 1 周"，
+    // 还配上开学前那一周的日期范围 —— 两个数字都对不上。
+    expect(semesterWeekInfo({ semesterStart: '2026-03-02' }, '2026-02-25')).toEqual({
+      label: '', week: null, range: null
+    })
+  })
+
+  it('没设开学日期 / 没设设置项 → 空信息，不抛', () => {
+    expect(semesterWeekInfo({ semesterLabel: '某学期' }, '2026-03-09')).toEqual({ label: '某学期', week: null, range: null })
+    expect(semesterWeekInfo(null, '2026-03-09')).toEqual({ label: '', week: null, range: null })
   })
 })

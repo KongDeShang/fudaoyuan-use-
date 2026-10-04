@@ -187,30 +187,11 @@
 
           <template v-if="student.class">
             <h3 class="section-title">个人课表</h3>
-            <p v-if="semesterInfo.label" class="mini-schedule__meta">
-              {{ semesterInfo.label }}<template v-if="semesterInfo.week"> · 第 {{ semesterInfo.week }} 周</template><template v-if="semesterInfo.range">（{{ semesterInfo.range }}）</template>
-            </p>
-            <div v-if="classSchedule.length" class="mini-schedule">
-              <div class="mini-schedule__row mini-schedule__row--head">
-                <span class="mini-schedule__cell">节次</span>
-                <span v-for="d in MINI_DAYS" :key="d.value" class="mini-schedule__cell">{{ d.label }}</span>
-              </div>
-              <div v-for="p in MINI_PERIODS" :key="p" class="mini-schedule__row">
-                <span class="mini-schedule__cell mini-schedule__cell--period">{{ p }}</span>
-                <span
-                  v-for="d in MINI_DAYS"
-                  :key="`${p}-${d.value}`"
-                  class="mini-schedule__cell mini-schedule__cell--slot"
-                  :class="{ 'is-occupied': miniLesson(d.value, p) }"
-                  :title="miniLessonTitle(d.value, p)"
-                >
-                  <span v-if="miniLesson(d.value, p)" class="mini-schedule__course">{{ miniLesson(d.value, p).course }}</span>
-                </span>
-              </div>
-            </div>
-            <p v-else class="profile__empty-hint">
-              暂无课表，可到「学业与资助 → 课表管理」为{{ student.class }}排课，这里会自动同步。
-            </p>
+            <MiniSchedule
+              :lessons="classSchedule"
+              :semester="semesterInfo"
+              :class-name="student.class"
+            />
           </template>
 
           <template v-if="student.notes">
@@ -390,30 +371,11 @@
   </el-drawer>
 
   <!-- 课程历次成绩抽屉 -->
-  <el-drawer v-model="scoreSubjectDrawerOpen" size="480px">
-    <template #header>
-      <div class="subject-drawer-head">
-        <span class="subject-drawer-head__title">{{ scoreSubjectDetail }} · 历次成绩</span>
-      </div>
-    </template>
-    <div v-if="scoreSubjectRows.length" class="subject-timeline">
-      <div v-for="r in scoreSubjectRows" :key="r.id || `${r.examName}-${r.date}`" class="st-item">
-        <div class="st-head">
-          <el-tag size="small" :type="scoreTypeTag(r.examType)" effect="plain">{{ r.examType || '考试' }}</el-tag>
-          <span class="st-exam">{{ r.examName || '' }}</span>
-          <span class="st-date">{{ r.date || '' }}</span>
-          <span v-if="r.credit" class="st-credit">{{ r.type || '' }}课 · {{ r.credit }} 学分</span>
-        </div>
-        <div class="st-score">
-          <span v-if="r.score !== '' && r.score != null" class="st-score__num" :class="{ 'is-fail': isPassing(r) === false }">{{ r.score }}/{{ r.fullScore || 100 }}</span>
-          <span v-else class="st-score__num st-score__num--none">未出成绩</span>
-          <el-tag v-if="r.status" size="small" :type="statusTag(r.status)" effect="plain">{{ r.status }}</el-tag>
-          <span class="st-gpa">绩点 {{ gpaOfScore(r.score) }}</span>
-        </div>
-      </div>
-    </div>
-    <EmptyState v-else icon="DataLine" title="该科目暂无成绩记录" />
-  </el-drawer>
+  <ScoreSubjectDrawer
+    v-model="scoreSubjectDrawerOpen"
+    :subject="scoreSubjectDetail"
+    :scores="drawerScores"
+  />
 </template>
 
 <script setup>
@@ -439,16 +401,20 @@ import {
 } from '../../utils/studentProfile'
 import { isAbsent } from '../../utils/attendanceFields'
 import { getRecordEditor } from '../../utils/recordEditorFields'
-import { uid, today } from '../../utils/dates'
+import { uid, today, semesterWeekInfo } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
-import { scoreToGpa, computeScoreStats, isPassing, isExcellent } from '../../utils/scoreStats'
-import { buildScoreIndex, scoreRecsOf, buildZongceIndex, zongceRecsOf } from '../../utils/scoreIndex'
-import { buildZongceRankMap, rankOf } from '../../utils/zongceRank'
+import { isPassing, isExcellent } from '../../utils/scoreStats'
+import { buildScoreIndex, buildZongceIndex } from '../../utils/scoreIndex'
+import { buildZongceRankMap, rankOf as zongceRankAt } from '../../utils/zongceRank'
+// 总排名（学业 / 综测 × 班级 / 专业）：一次算完整张表，这里只查表
+import { buildValueMap, buildRankMap, rankOf as totalRankAt, rankTextOf } from '../../utils/studentRank'
 import { focusLevelLabel } from '../../utils/focusLevel'
 import AvatarChip from '../input/AvatarChip.vue'
 import StatusBadge from '../data-display/StatusBadge.vue'
 import EmptyState from '../feedback/EmptyState.vue'
 import EditorModal from '../modal/EditorModal.vue'
+import MiniSchedule from './MiniSchedule.vue'
+import ScoreSubjectDrawer from './ScoreSubjectDrawer.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -670,83 +636,39 @@ const gpaText = computed(() => {
 
 // ===== 排名：总学业（加权平均分）/ 总综测（历年平均总分），班级 / 专业 =====
 //
+// 算法搬去了 `utils/studentRank.js`：那边按「分组 × 口径」一次算完整张表，
+// 这里只做查表；而且它第一次能被单测（名次错一位不会报错，只会让某个学生
+// 显示成第 7 名而看到的人会当真）。
 // 用 computeScoreStats 而不是自己再取一遍「每科最新」——排名和上面的
 // 「加权平均分」是同一个概念，两份实现哪怕只在"取最新还是取最早"上差一点，
 // 就会出现"平均分 78 却排在全班倒数"这种自相矛盾的组合。
-// 两张表各建一份按姓名索引。这里原来是 `store.scores.filter(...)` /
-// `store.zongce.filter(...)`，而下面四个排名 computed 会对**等组里的每个人**
-// 各调一次 —— 一个 30 人的班就是 30 次全表扫描（成绩 5000 条），四个 computed
-// 再叠一遍。索引只在成绩表本身变化时重建。
+// 两张表各建一份按姓名索引，索引只在成绩表本身变化时重建。
 const scoreIndex = computed(() => buildScoreIndex(store.scores))
 const zongceIndex = computed(() => buildZongceIndex(store.zongce))
 
-function weightedAvgOf(name) {
-  const recs = scoreRecsOf(scoreIndex.value, name)
-  if (!recs.length) return null
-  return computeScoreStats(recs).avg
+const academicRankMap = computed(() =>
+  buildRankMap(store.students || [], buildValueMap(store.students || [], scoreIndex.value, 'score'), 'score')
+)
+const zongceTotalRankMap = computed(() =>
+  buildRankMap(store.students || [], buildValueMap(store.students || [], zongceIndex.value, 'zongce'), 'zongce')
+)
+function totalRankText(map, scope) {
+  return rankTextOf(totalRankAt(map, student.value, scope))
 }
-function zongceAvgOf(name) {
-  const recs = zongceRecsOf(zongceIndex.value, name)
-  if (!recs.length) return null
-  return recs.reduce((a, z) => a + (parseFloat(z.total) || 0), 0) / recs.length
-}
-function rankIn(names, scoreOf, name) {
-  const scored = names.map(n => ({ n, v: scoreOf(n) })).filter(x => x.v != null)
-  const sorted = [...scored].sort((a, b) => b.v - a.v)
-  const idx = sorted.findIndex(x => x.n === name)
-  return idx >= 0 ? idx + 1 : null
-}
-function rankText(rank) {
-  return rank ? `第 ${rank} 名` : '-'
-}
-const academicClassRankText = computed(() => {
-  const s = student.value
-  if (!s) return '-'
-  const peers = store.students.filter(p => p.class === s.class).map(p => p.name)
-  return rankText(rankIn(peers, weightedAvgOf, s.name))
-})
-const academicMajorRankText = computed(() => {
-  const s = student.value
-  if (!s) return '-'
-  const peers = store.students.filter(p => p.major === s.major).map(p => p.name)
-  return rankText(rankIn(peers, weightedAvgOf, s.name))
-})
-const zongceClassRankText = computed(() => {
-  const s = student.value
-  if (!s) return '-'
-  const peers = store.students.filter(p => p.class === s.class).map(p => p.name)
-  return rankText(rankIn(peers, zongceAvgOf, s.name))
-})
-const zongceMajorRankText = computed(() => {
-  const s = student.value
-  if (!s) return '-'
-  const peers = store.students.filter(p => p.major === s.major).map(p => p.name)
-  return rankText(rankIn(peers, zongceAvgOf, s.name))
-})
+const academicClassRankText = computed(() => totalRankText(academicRankMap.value, 'class'))
+const academicMajorRankText = computed(() => totalRankText(academicRankMap.value, 'major'))
+const zongceClassRankText = computed(() => totalRankText(zongceTotalRankMap.value, 'class'))
+const zongceMajorRankText = computed(() => totalRankText(zongceTotalRankMap.value, 'major'))
 
 // ===== 课程历次成绩时间线（抽屉） =====
+// 内容渲染在 ScoreSubjectDrawer.vue 里；这里只留"开哪个科目"这一个状态。
 const scoreSubjectDetail = ref('')
 const scoreSubjectDrawerOpen = ref(false)
-const scoreSubjectRows = computed(() => {
-  if (!scoreSubjectDetail.value) return []
-  return (profile.value.academics.scores || [])
-    .filter(s => (s.subject || s.course) === scoreSubjectDetail.value)
-    .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.examName || '').localeCompare(b.examName || ''))
-})
+const drawerScores = computed(() => (student.value ? profile.value.academics.scores : []))
 function openScoreSubject(subject) {
   if (!subject) return
   scoreSubjectDetail.value = subject
   scoreSubjectDrawerOpen.value = true
-}
-function scoreTypeTag(type) {
-  return type === '补考' ? 'warning' : type === '重修' ? 'danger' : 'info'
-}
-function statusTag(status) {
-  return status === '已通过' ? 'success' : status === '不及格' ? 'danger' : 'warning'
-}
-function gpaOfScore(score) {
-  if (score === '' || score === null || score === undefined) return '-'
-  return scoreToGpa(score)
 }
 
 // ===== 综测成绩 =====
@@ -763,7 +685,7 @@ const zongceRankMap = computed(() =>
 )
 
 function zongceRankOf(stu, term, scope) {
-  return rankOf(zongceRankMap.value, stu, term, scope)
+  return zongceRankAt(zongceRankMap.value, stu, term, scope)
 }
 
 /** 综测分项：只列有值的，避免一行空的"思想品德 —"。 */
@@ -787,53 +709,15 @@ const currentPositions = computed(() => {
 })
 
 // ===== 班级课表（基础信息页签的简化网格） =====
-const MINI_DAYS = [
-  { label: '一', value: 1 }, { label: '二', value: 2 }, { label: '三', value: 3 },
-  { label: '四', value: 4 }, { label: '五', value: 5 }, { label: '六', value: 6 }, { label: '日', value: 7 }
-]
-const MINI_PERIODS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-
-// 课表元信息：学期 + 当前教学周 + 本周日期范围（由设置里的开学日期推算）
-const semesterInfo = computed(() => {
-  const s = store.settings || {}
-  const label = s.semesterLabel || ''
-  const start = s.semesterStart || ''
-  let week = ''
-  let range = ''
-  const today = new Date()
-  if (start) {
-    const d0 = new Date(start)
-    if (!Number.isNaN(d0.getTime())) {
-      const diffDays = Math.floor((today - d0) / 86400000)
-      week = String(Math.max(1, Math.floor(diffDays / 7) + 1))
-      // 本周一 ~ 本周日（getDay() 0=周日，转成 0=周一）
-      const dow = (today.getDay() + 6) % 7
-      const monday = new Date(today)
-      monday.setDate(today.getDate() - dow)
-      const sunday = new Date(monday)
-      sunday.setDate(monday.getDate() + 6)
-      const fmt = d => `${d.getMonth() + 1}月${d.getDate()}日`
-      range = `${fmt(monday)} ~ ${fmt(sunday)}`
-    }
-  }
-  return { label, week, range }
-})
+// 网格本身在 MiniSchedule.vue 里（含它自己那套样式）；这里只负责把
+// "该班的课"筛出来 + 算学期周次。周次算法在 dates.js，与课表页/考勤页共用
+// 同一份 —— 原来这里内联写了一份，跨周边界的那几个小时会与课表页差一周。
+const semesterInfo = computed(() => semesterWeekInfo(store.settings))
 
 const classSchedule = computed(() => {
   if (!student.value?.class) return []
   return (store.timetable || []).filter(t => t.className === student.value.class)
 })
-
-function miniLesson(day, period) {
-  return classSchedule.value.find(t => t.dayOfWeek === day && t.period === period)
-}
-
-function miniLessonTitle(day, period) {
-  const l = miniLesson(day, period)
-  if (!l) return ''
-  const extra = [l.teacher, l.location, l.weeks && l.weeks !== '每周' ? l.weeks : ''].filter(Boolean).join(' ')
-  return extra ? `${l.course}（${extra}）` : l.course
-}
 
 // 概览页顶部的小计数条：只显示有内容的域，避免一排 "0"。
 // 成绩不在 RECORD_SECTIONS 里（它有自己的页签和统计口径），但 buildStudentProfile
@@ -1090,25 +974,6 @@ function scoreClass(record) {
 .score-row__value.is-danger { color: var(--danger-ink); }
 .score-row__value.is-good { color: var(--success-ink); }
 
-/* 课程历次成绩时间线 */
-.subject-drawer-head__title { font-size: 16px; font-weight: 700; color: var(--text-1); }
-.subject-timeline { position: relative; padding-left: 4px; display: flex; flex-direction: column; }
-.st-item { position: relative; padding: 0 0 18px 16px; border-left: 2px solid var(--line-2); margin-left: 6px; }
-.st-item:last-child { border-left-color: transparent; padding-bottom: 0; }
-.st-item::before {
-  content: ''; position: absolute; left: -5px; top: 4px;
-  width: 8px; height: 8px; border-radius: 999px; background: var(--accent, #6B8AFF); border: 2px solid #fff;
-}
-.st-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.st-exam { font-size: 13px; font-weight: 600; color: var(--text-1); }
-.st-date { font-size: 12px; color: var(--text-mute); }
-.st-credit { font-size: 11px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 1px 8px; border-radius: 999px; }
-.st-score { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
-.st-score__num { font-size: 15px; font-weight: 700; color: var(--text-1); }
-.st-score__num.is-fail { color: var(--danger-ink); }
-.st-score__num--none { color: var(--text-mute); font-weight: 400; }
-.st-gpa { font-size: 12px; color: var(--text-2); }
-
 .academic-extra {
   display: flex;
   gap: 20px;
@@ -1236,68 +1101,6 @@ function scoreClass(record) {
 @keyframes profile-tab-fade {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
-}
-
-/* 班级课表（档案内简化网格） */
-.mini-schedule__meta {
-  margin: 0 0 6px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-
-.mini-schedule {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow-x: auto;
-}
-
-.mini-schedule__row {
-  display: grid;
-  grid-template-columns: 40px repeat(7, minmax(56px, 1fr));
-  gap: 2px;
-}
-
-.mini-schedule__row--head .mini-schedule__cell {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-2);
-  background: var(--card-2, #f7f7f7);
-}
-
-.mini-schedule__cell {
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs, 4px);
-  min-height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  color: var(--text-3);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  box-sizing: border-box;
-}
-
-.mini-schedule__cell--period {
-  background: var(--card-2, #f7f7f7);
-  color: var(--text-2);
-  font-weight: 600;
-}
-
-.mini-schedule__cell--slot { background: var(--card, #fff); }
-
-.mini-schedule__cell--slot.is-occupied {
-  background: var(--accent-soft, rgba(107,138,255,0.1));
-  border-color: var(--accent-line, rgba(107,138,255,0.25));
-}
-
-.mini-schedule__course {
-  font-size: 11px;
-  color: var(--text-1);
-  font-weight: 500;
-  padding: 0 2px;
 }
 </style>
 

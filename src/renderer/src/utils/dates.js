@@ -112,6 +112,45 @@ export function weekOfDate(dateStr, startStr) {
 }
 
 /**
+ * dateStr 那一周的周一 ~ 周日（YYYY-MM-DD）。
+ *
+ * 周一为一周开始（`getDay()` 里周日是 0，先转成 0=周一）。
+ * Attendance.vue 的 `weekStartOf` 与档案抽屉里的"本周日期范围"算的是同一件事，
+ * 只留这一份。
+ *
+ * @param {string} dateStr YYYY-MM-DD
+ * @returns {{start:string, end:string}|null} 日期读不出来时返回 null
+ */
+export function weekRangeOf(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00`)
+  if (isNaN(d.getTime())) return null
+  const dow = (d.getDay() + 6) % 7
+  const monday = new Date(d)
+  monday.setDate(d.getDate() - dow)
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  return { start: toDateStr(monday), end: toDateStr(sunday) }
+}
+
+/**
+ * 学期元信息：标签 + 当前第几周 + 本周日期范围。
+ *
+ * 档案抽屉里"个人课表"上那行小字用它。原来那段是**在这里又写了一遍周次算法**
+ * （`Math.floor((new Date() - new Date(开学日)) / 86400000 / 7) + 1`），
+ * 与 `weekOfDate` 不是一个实现，差在时区偏移上：跨周边界的那几个小时里，
+ * 课表页说「第 2 周」而档案里还写着「第 1 周」。另外它用 `Math.max(1, …)`
+ * 把"还没开学"伪装成第 1 周 —— 这里如实返回 null，调用方不显示周次。
+ *
+ * @param {Object} settings store.settings（读 semesterLabel / semesterStart）
+ * @param {string} [dateStr] 默认今天
+ */
+export function semesterWeekInfo(settings, dateStr = today()) {
+  const s = settings || {}
+  const week = weekOfDate(dateStr, s.semesterStart)
+  return { label: s.semesterLabel || '', week, range: week ? weekRangeOf(dateStr) : null }
+}
+
+/**
  * 判断是否逾期
  */
 export function isOverdue(date) {
