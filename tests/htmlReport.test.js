@@ -69,6 +69,22 @@ describe('buildHtmlReport：一份完整的零依赖 HTML 文档', () => {
     expect(h).toContain('24安全1班 比 24材料1班 平均分高 1.2 分')
   })
 
+  it('卡片有多少行就画多少行 —— 报告页**不**沿用聊天框那条 12 条上限', () => {
+    // 报告页的存在理由就是"看全"（见本文件 wantsReport 那条用例与 htmlReport.js
+    // 文件头）。原来卡片在数据层被截到 12 条，于是这里画的也是 12 根柱子：
+    // 标题写着「取前 100 名」的图只有 12 根，页面上没有任何一处说明少了 88 条。
+    const rows = Array.from({ length: 100 }, (_, i) => ({
+      label: `学生${i + 1}`, value: 100 - i, text: `${100 - i} 分`
+    }))
+    const h = buildHtmlReport({
+      authority: '按学生的加权平均分排名（取前 100 名，从高到低）：',
+      cards: [{ kind: 'bars', title: '排名', unit: '分', rows }]
+    })
+    expect((h.match(/class="bar-row"/g) || [])).toHaveLength(100)
+    // 概览三项也是按全部行算的（原来按那 12 行算，"项数"会印成 12）
+    expect(h).toContain('<b>100</b><em>项</em>')
+  })
+
   it('trend 卡片走 SVG 折线面积图，标签只留认年月的部分', () => {
     const h = buildHtmlReport({
       authority: '近 6 个月的趋势\n2026-05：0 条',

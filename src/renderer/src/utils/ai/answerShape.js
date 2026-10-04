@@ -139,20 +139,49 @@ const countMetric = (label, unit) => ({ label, unit, isCount: true, of: (rows) =
  * ② **只两种形状**：`bars`（几个名字各带一个数：榜 / 分组 / 两侧）和
  *    `trend`（时间轴上的一排柱子）。不做第三种，也不引图表库 ——
  *    echarts 那 1.1 MB 的 chunk 不能进每一条气泡里。
- * ③ **卡片可以少画，不能多画**：行数超过 CARD_MAX_ROWS 时只画前几条，
- *    并在下面写明"完整数字见上面的文字"。这句里**不放任何数字** ——
- *    卡片是用户能看见的字，凡是用户能看见的数字都必须在 `plain` 里出现过
- *    （见 answer.js 文件头的输出契约）。
+ * ③ **卡片可以少画，不能多画**：卡片带的是**全部**行，谁画得少谁自己截 ——
+ *    聊天框一条气泡只画前 `CARD_ROWS_IN_BUBBLE` 条（气泡放不下，下面就着截断
+ *    写一句"完整数字见上面的文字"），**报告页全画**（那一页存在的理由就是"看全"）。
+ *
+ *    这里原来在**数据层**截到 12 条，两处视图拿到的是同一份 12 条：于是
+ *    报告页里那张标题写着「取前 100 名」的图也只画 12 根柱子 ——
+ *    页面自己承诺"看全"、却和气泡一样只看得到开头，**页面上没有任何一处能
+ *    让人察觉少了 88 条**。截多少根柱子是**视图**的事，不该由算数的人替它们决定。
+ *    那两句解释性的话里**不放任何数字** —— 卡片是用户能看见的字，凡是用户能
+ *    看见的数字都必须在 `plain` 里出现过（见 answer.js 文件头的输出契约）。
  */
-const CARD_MAX_ROWS = 12
+const CARD_ROWS_IN_BUBBLE = 12
 
-/** 把一批 {label, value} 截到 CARD_MAX_ROWS，并给出（不含数字的）说明 */
+/** 把一批 {label, value} 原样装进卡片 —— **不截**，截是视图的事（见上面约定 ③） */
 function cardRows(rows) {
-  const shown = rows.slice(0, CARD_MAX_ROWS)
-  return {
-    rows: shown,
-    note: rows.length > shown.length ? '图中只画了前面这些，完整数字见上面的文字' : ''
-  }
+  return { rows: rows.slice() }
+}
+
+/** 一张卡片有多少行（bars 看 rows、trend 看 points） */
+function cardRowCount(card) {
+  return card && card.kind === 'bars' ? (card.rows || []).length : (card.points || []).length
+}
+
+/** 聊天框里画哪几行：只画前 CARD_ROWS_IN_BUBBLE 条 */
+export function bubbleBars(card) {
+  return (card && card.rows ? card.rows : []).slice(0, CARD_ROWS_IN_BUBBLE)
+}
+
+/** 聊天框里画哪几根时间柱：同上 */
+export function bubblePoints(card) {
+  return (card && card.points ? card.points : []).slice(0, CARD_ROWS_IN_BUBBLE)
+}
+
+/**
+ * 气泡被截时下面那句说明（没截就是空串）。
+ *
+ * 由**视图**在画的时候现算，不再由数据层塞进卡片里 —— 同一张卡片在报告页是
+ * 全画的，那句"只画了前面这些"挂在报告页上就是一句假话。
+ */
+export function bubbleNote(card) {
+  return cardRowCount(card) > CARD_ROWS_IN_BUBBLE
+    ? '图中只画了前面这些，完整数字见上面的文字'
+    : ''
 }
 
 /** 卡片标题与正文第一行同源：去掉行尾那个冒号就是标题，不另写一句 */
@@ -582,7 +611,7 @@ function renderRank(spec, rows, shape, ctx) {
     draft: {
       lines,
       cards: bars.rows.length
-        ? [{ kind: 'bars', title: titleOf(lines[0]), unit: metric.unit, rows: bars.rows, note: bars.note }]
+        ? [{ kind: 'bars', title: titleOf(lines[0]), unit: metric.unit, rows: bars.rows }]
         : [],
       // 按人排名会带出真实姓名 → 不许送叙述层（见 answer.js 文件头：姓名密集文本
       // 过不了 normalizeNarrated 的清洗规则）。按班级排名没有姓名，可以送。
@@ -627,7 +656,7 @@ function renderGroup(spec, rows, shape, ctx) {
     draft: {
       lines,
       cards: bars.rows.length
-        ? [{ kind: 'bars', title: titleOf(lines[0]), unit: metric.unit, rows: bars.rows, note: bars.note }]
+        ? [{ kind: 'bars', title: titleOf(lines[0]), unit: metric.unit, rows: bars.rows }]
         : [],
       containsNames: false,
       narratable: true
@@ -670,13 +699,12 @@ function renderTrend(spec, rows, shape, ctx) {
       ? `${b.label}：${b.count} ${metric.unit}`
       : `${b.label}：${b.count} ${spec.rowUnit}，${metric.label} ${fmt(metric.of(b.items), metric.unit)}`)
   }
-  const cols = buckets.slice(0, CARD_MAX_ROWS)
   const trendCard = {
     kind: 'trend',
     title: titleOf(lines[0]),
     unit: rowUnit,
-    points: cols.map(b => ({ label: b.label, value: b.count, text: fmt(b.count, rowUnit) })),
-    note: buckets.length > cols.length ? '图中只画了前面这些，完整数字见上面的文字' : ''
+    // 全部桶都进卡片（截不截由视图定，见 §卡片 约定 ③）
+    points: buckets.map(b => ({ label: b.label, value: b.count, text: fmt(b.count, rowUnit) }))
   }
   return { ok: true, draft: { lines, cards: [trendCard], containsNames: false, narratable: true } }
 }

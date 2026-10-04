@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
-  SHAPE_SPECS, renderShape, shapeSupportOf, withShape, shapeNoteLines, reconcileFilters, shapeLenses
+  SHAPE_SPECS, renderShape, shapeSupportOf, withShape, shapeNoteLines, reconcileFilters, shapeLenses,
+  bubbleBars, bubbleNote
 } from '../src/renderer/src/utils/ai/answerShape.js'
+import { buildHtmlReport } from '../src/renderer/src/utils/ai/htmlReport.js'
 import { parseShape } from '../src/renderer/src/utils/ai/queryShape.js'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { makeStore } from './fixtures/aiStore.js'
@@ -588,14 +590,33 @@ describe('⑥b 卡片：与正文是**同一批数字的两种摆法**', () => {
     expect(c.rows.find(x => x.label === '男生').value).toBe(80)
   })
 
-  it('榜单很长时卡片只画前面几条，并写明完整数字在文字里（这句里不放数字）', () => {
+  it('榜单很长时卡片带**全部**行；截到 12 条是气泡的事，报告页全画', () => {
+    // 这里原来断言卡片自己被截到 12 条、note 里写"完整数字见上面的文字"。
+    // 那个截断在**数据层**，于是报告页（"看全"就是它存在的理由）拿到的是同一份
+    // 12 条：一张标题写着「取前 20 名」的图只画 12 根柱子，页面上没有任何一处
+    // 能让人察觉少了 8 条。截多少根柱子是视图的事 —— 卡片给全，谁画得少谁自己截。
     const many = Array.from({ length: 20 }, (_, i) => ({
       studentName: `学生${i}`, subject: '高数', score: 60 + i, fullScore: 100, credit: 4
     }))
     const c = renderShape('scores', many, shapeOf('成绩最好的前20名是谁'), opts).draft.cards[0]
-    expect(c.rows).toHaveLength(12)
-    expect(c.note).toContain('完整数字见上面的文字')
-    expect(c.note).not.toMatch(/\d/)
+    expect(c.rows).toHaveLength(20)
+    expect(c.note).toBeUndefined()
+    // 气泡只画前 12 条，并给一句不含数字的说明
+    expect(bubbleBars(c)).toHaveLength(12)
+    expect(bubbleNote(c)).toContain('完整数字见上面的文字')
+    expect(bubbleNote(c)).not.toMatch(/\d/)
+    // 报告页看到的是全部 20 条
+    const html = buildHtmlReport({ authority: 'x', cards: [c] })
+    expect((html.match(/class="bar-row"/g) || [])).toHaveLength(20)
+  })
+
+  it('短榜不截，气泡也不多嘴', () => {
+    const few = Array.from({ length: 3 }, (_, i) => ({
+      studentName: `学生${i}`, subject: '高数', score: 60 + i, fullScore: 100, credit: 4
+    }))
+    const c = renderShape('scores', few, shapeOf('成绩最好的前3名是谁'), opts).draft.cards[0]
+    expect(bubbleBars(c)).toHaveLength(3)
+    expect(bubbleNote(c)).toBe('')
   })
 
   it('形态答不了时不产生卡片（概览的卡片一张都不许漏到界面上）', () => {

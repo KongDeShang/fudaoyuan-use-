@@ -70,20 +70,20 @@
                 <div class="ans-card__title">{{ c.title }}</div>
 
                 <div v-if="c.kind === 'bars'" class="ans-card__bars">
-                  <div v-for="(r, ri) in c.rows" :key="ri" class="ans-card__row">
+                  <div v-for="(r, ri) in bubbleBars(c)" :key="ri" class="ans-card__row">
                     <span class="ans-card__name" :title="r.label">{{ r.label }}</span>
                     <span class="ans-card__track">
-                      <span class="ans-card__fill" :style="{ width: barWidth(c.rows, r.value) }" />
+                      <span class="ans-card__fill" :style="{ width: barWidth(bubbleBars(c), r.value) }" />
                     </span>
                     <span class="ans-card__num">{{ r.text }}</span>
                   </div>
                 </div>
 
                 <div v-else class="ans-card__cols">
-                  <div v-for="(p, pi) in c.points" :key="pi" class="ans-card__col">
+                  <div v-for="(p, pi) in bubblePoints(c)" :key="pi" class="ans-card__col">
                     <span
                       class="ans-card__colbar"
-                      :style="{ height: colHeight(c.points, p.value) }"
+                      :style="{ height: colHeight(bubblePoints(c), p.value) }"
                       :title="p.label + ' ' + p.text"
                     />
                     <span class="ans-card__collabel">{{ shortLabel(p.label) }}</span>
@@ -92,6 +92,7 @@
 
                 <div v-if="c.delta" class="ans-card__delta">{{ c.delta }}</div>
                 <div v-if="c.note" class="ans-card__note">{{ c.note }}</div>
+                <div v-if="bubbleNote(c)" class="ans-card__note">{{ bubbleNote(c) }}</div>
               </div>
             </div>
 
@@ -374,7 +375,7 @@ import {
 } from '../../utils/ai/chatSession'
 import { ElMessage } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
-import { shapeLenses } from '../../utils/ai/answerShape'
+import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
 
