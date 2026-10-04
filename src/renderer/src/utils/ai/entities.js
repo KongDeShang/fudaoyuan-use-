@@ -171,6 +171,11 @@ export const DOMAINS = {
     label: '主题班会', route: '/meeting', collection: 'meeting', askable: true,
     words: ['班会', '主题班会', '团日']
   },
+  datahealth: {
+    // 数据体检：不落在任何单集合上（体检的是全部数据），derived 由规则现算
+    label: '数据体检', route: null, collection: null, derived: true, askable: true,
+    words: ['数据体检', '数据健康', '数据检查', '数据完整', '数据质量', '缺什么数据']
+  },
   alumni: {
     // 已知重叠：「往届毕业生」同时含 alumni 的「往届」与 graduate 的「毕业」，
     // 所以这句话会同时命中两个域并合并作答（在校毕业生的落实率 + 往届生记录数）。

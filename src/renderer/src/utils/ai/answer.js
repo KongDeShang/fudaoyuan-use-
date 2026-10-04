@@ -46,6 +46,7 @@ import { buildContext, scanAlerts } from '../alertRules'
 import { isPsychCrisis, isPsychWatch } from '../psych'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
+import { buildDataHealth } from './dataHealth'
 import { toNum, isPassing, hasFullScore, aggregateRates } from '../scoreStats'
 import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
@@ -1436,6 +1437,9 @@ const INTENTS = [
   { id: 'safety', title: '安全事件', match: termsToRegex(DOMAINS.safety.words), build: makeCountBuilder('safety') },
   { id: 'comp', title: '科创竞赛', match: termsToRegex(DOMAINS.comp.words), build: makeCountBuilder('comp') },
   { id: 'meeting', title: '主题班会', match: termsToRegex(DOMAINS.meeting.words), build: makeCountBuilder('meeting') },
+  // 数据体检（模块 3）：跨域检查数据缺口，derived 现算 —— 排在末尾，
+  // 不跟任何具体域抢词（'数据健康' 里的 '健康' 不该把心理摸排截走）
+  { id: 'datahealth', title: '数据体检', match: termsToRegex(DOMAINS.datahealth.words), build: buildDataHealth },
   { id: 'alumni', title: '往届毕业生', match: termsToRegex(DOMAINS.alumni.words), build: makeCountBuilder('alumni') },
   { id: 'summary', title: '本月总结', match: termsToRegex(DOMAINS.summary.words), build: buildSummary, broad: true },
   { id: 'overview', title: '班级概况', match: termsToRegex(DOMAINS.overview.words), build: buildOverview, broad: true }
