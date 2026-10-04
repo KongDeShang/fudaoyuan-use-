@@ -42,6 +42,9 @@ npm run test:run
 
 # 随包模型自检（离线打包前会自动跑一次）
 npm run check:model
+
+# 安装包内容自检（打完包后会自动跑一次）
+npm run verify:package
 ```
 
 ### 打包之前：随包模型
@@ -64,6 +67,24 @@ npm run check:model
 `modelManager.js` 内置清单的 `sha256`（用户下载那个档位时校验的也是同一个值），
 `check:model` 不另抄一份 —— 抄一份的那天起两边就会不一致。
 
+### 打包之后：包里装的是新代码吗
+
+打包**成功**不等于包里是新代码：一条 `files` glob 写歪、或者 `vite build` 的产物没刷进去，
+产出的仍是旧包，而安装界面、启动、页面全都正常，只有对着某个刚改的功能才会发现它没变。
+这不是假设 —— 这个项目已经因此补做过两次重新打包。
+
+`npm run verify:package` 把安装目录下 `resources/app.asar` 整个解出来，与工作副本
+**逐字节比对**渲染层 `dist/`、`src/main/`、`src/preload/`，并查两个方向
+（包里有而本地没有、本地有而包里没有），另外核对"离线包必须带 `models/`、在线包必须不带"。
+两个 Windows 打包脚本已经把它串在末尾，用它们打包就不会漏：
+
+```bash
+npm run electron:build:win          # 离线包；结束前验 release/
+npm run electron:build:online:win   # 在线包；结束前验 release-online/
+```
+
+两个 release 目录都还没构建时会跳过，不会误报失败。
+
 ## 项目结构
 
 ```
@@ -85,10 +106,16 @@ edu-workbench/
 │           ├── styles/          # 设计令牌与主题
 │           └── utils/           # 工具模块
 ├── tests/                       # 单元测试（vitest）
+├── scripts/                     # 打包自检脚本（随包模型 / 安装包内容）
 ├── build/                       # 打包用图标等构建资源
-├── electron-builder.yml         # 打包配置（唯一配置源）
+├── electron-builder.yml         # 打包配置 · 离线包（含模型）
+├── electron-builder.online.yml  # 打包配置 · 在线包（不含模型）
 └── vite.config.mjs              # Vite + vitest 配置
 ```
+
+> 两份打包配置是**成对的两份独立文件**，故意不共用、也不 `extends` ——
+> `extraResources` 在 electron-builder 里是数组拼接而非覆盖，子配置无法"少写一项"
+> 来删掉父配置里的模型。改一处务必同步另一处，理由写在两份文件的顶部。
 
 新增一个功能页面的方式：在 `src/renderer/src/domains/<id>/domain.js` 里
 `registerDomain({ id, label, group, order, routes })`，并在 `main.js` 中

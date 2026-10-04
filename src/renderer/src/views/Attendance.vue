@@ -242,7 +242,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
-import { today, toDateStr, uid, weekOfDate } from '../utils/dates'
+import { today, toDateStr, uid, weekOfDate, weekRangeOf } from '../utils/dates'
 import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason } from '../utils/attendanceFields'
 import { useCrud } from '../utils/useCrud'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -326,7 +326,11 @@ const selectedStudent = computed(() => {
 })
 
 const WEEK_DAYS = computed(() => {
-  const start = weekStartOf(selectedDate.value)
+  // 周一的日期取自 dates.weekRangeOf（周一为一周开始），不再本地另写一份 ——
+  // 原来那份 weekStartOf 与它算法相同，改一处忘一处就会让考勤周视图与档案抽屉
+  // 的"本周范围"在跨周边界上错开一天。日期读不出来时返回空表，调用方全是遍历。
+  const start = weekRangeOf(selectedDate.value)?.start
+  if (!start) return []
   return [1, 2, 3, 4, 5, 6, 7].map((d, i) => ({ value: d, label: `周${'一二三四五六日'[i]}`, date: addDaysStr(start, i) }))
 })
 
@@ -349,12 +353,8 @@ const weekLabel = computed(() => {
 })
 
 // ---- 日期工具 ----
-function weekStartOf(dateStr) {
-  const d = new Date(`${dateStr}T00:00:00`)
-  const dow = (d.getDay() + 6) % 7 // 周一 = 0
-  d.setDate(d.getDate() - dow)
-  return toDateStr(d)
-}
+// 周一的求法已归到 utils/dates.js 的 weekRangeOf（见 WEEK_DAYS 处的说明）；
+// 这里只留"加 n 天"，它服务的是"周一到周日铺七天"这个网格，dates.js 里没有对应函数。
 function addDaysStr(dateStr, n) {
   const d = new Date(`${dateStr}T00:00:00`)
   d.setDate(d.getDate() + n)

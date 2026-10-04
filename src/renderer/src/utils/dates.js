@@ -115,8 +115,10 @@ export function weekOfDate(dateStr, startStr) {
  * dateStr 那一周的周一 ~ 周日（YYYY-MM-DD）。
  *
  * 周一为一周开始（`getDay()` 里周日是 0，先转成 0=周一）。
- * Attendance.vue 的 `weekStartOf` 与档案抽屉里的"本周日期范围"算的是同一件事，
- * 只留这一份。
+ *
+ * 这是"周日历从哪天开始"的唯一定义：考勤周视图（Attendance.vue 的 WEEK_DAYS）、
+ * 档案抽屉的"本周日期范围"、学期周次信息都取它。三处原先各有一份等价实现，
+ * 差一天也不会报错，只会让同一周在两个页面上写成不同日期。
  *
  * @param {string} dateStr YYYY-MM-DD
  * @returns {{start:string, end:string}|null} 日期读不出来时返回 null
