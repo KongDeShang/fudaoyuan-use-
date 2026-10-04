@@ -1,0 +1,155 @@
+/**
+ * 通知中心（P8）
+ *
+ * 本地纯算法的「铃铛」：应用内的重要变化不靠服务端推送，靠本机数据现算——
+ *   · 预警规则命中（复用 scanAlerts，同一条规则同一批人数只提示一次，人数变化再提示）
+ *   · 数据体检发现问题（复用 runDataHealth）
+ *
+ * 设计约束：
+ *   · 通知持久化在 localStorage，重启不丢；上限 60 条，超出丢最旧的。
+ *   · 同一条「签名」去重：数量不变只更新时间戳，不重复刷屏；数量变化视为新告警。
+ *   · 桌面通知走 Notification API：Electron 环境默认可用；浏览器 dev 里若未授权
+ *     静默跳过（不主动弹授权框，界面铃铛不受影响）。
+ *   · 纯本地，不上传任何数据。
+ */
+
+import { scanAlerts } from './alertRules'
+import { runDataHealth } from './ai/dataHealth'
+
+const KEY = 'wb:notifications'
+const CAP = 60
+
+let notifications = load()
+
+function load () {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (!raw) return []
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) ? arr : []
+  } catch (_) {
+    return []
+  }
+}
+
+function save () {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(notifications.slice(0, CAP)))
+  } catch (_) { /* 存储满或不可用时不阻塞主流程 */ }
+}
+
+/** 新增一条通知；同签名（sig）只更新时间戳，返回是否为新条目 */
+export function push ({ type = 'info', title, body = '', route = '', sig = '' }) {
+  const at = new Date().toISOString()
+  const found = sig ? notifications.find(n => n.sig === sig) : null
+  if (found) {
+    found.at = at
+    save()
+    return false
+  }
+  notifications.unshift({ id: `n${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, type, title, body, route, at, unread: true, sig })
+  if (notifications.length > CAP) notifications = notifications.slice(0, CAP)
+  save()
+  return true
+}
+
+export function ackAll () {
+  notifications.forEach(n => { n.unread = false })
+  save()
+}
+
+export function ackOne (id) {
+  const n = notifications.find(x => x.id === id)
+  if (n) { n.unread = false; save() }
+}
+
+export function listNotifications () {
+  return [...notifications].sort((a, b) => String(b.at).localeCompare(String(a.at)))
+}
+
+export function unreadCount () {
+  return notifications.filter(n => n.unread).length
+}
+
+/**
+ * 全量扫描本机数据，把当前该提醒的事生成/更新通知。
+ * 幂等：相同结果不重复提示。返回本次**新增**的通知列表（供桌面通知用）。
+ */
+export function scanNotifications (store) {
+  if (!store) return []
+  const fresh = []
+  const settings = store.settings || {}
+
+  // 1) 预警规则命中
+  try {
+    const alerts = scanAlerts(store, { settings })
+    const byRule = new Map()
+    for (const a of alerts) {
+      const list = byRule.get(a.ruleId) || []
+      list.push(a)
+      byRule.set(a.ruleId, list)
+    }
+    for (const [ruleId, hits] of byRule) {
+      const names = hits.slice(0, 3).map(h => h.studentName).join('、')
+      const more = hits.length > 3 ? ` 等 ${hits.length} 人` : ''
+      const title = `预警：${ruleLabel(ruleId)}`
+      const body = `${hits.length} 人命中 · ${names}${more}`
+      const isNew = push({
+        type: 'alert',
+        title,
+        body,
+        route: '/',
+        sig: `alert:${ruleId}:${hits.length}:${hits.map(h => h.studentId).sort().join(',')}`
+      })
+      if (isNew) fresh.push({ title, body })
+    }
+  } catch (_) { /* 扫描失败不阻塞界面 */ }
+
+  // 2) 数据体检
+  try {
+    const health = runDataHealth(store)
+    const studentIssues = (health.studentIssues || []).filter(i => i.count > 0)
+    const orphanIssues = health.orphanIssues || []
+    const totalIssues = studentIssues.length + orphanIssues.length
+    if (totalIssues) {
+      const kinds = [...studentIssues.map(i => i.label), ...orphanIssues.map(i => i.label)]
+      const title = `数据体检发现 ${totalIssues} 类缺口`
+      const body = kinds.slice(0, 4).join('、') + (kinds.length > 4 ? ` 等 ${kinds.length} 类` : '')
+      const isNew = push({
+        type: 'health',
+        title,
+        body,
+        route: '/health',
+        sig: `health:${totalIssues}:${kinds.join(',')}`
+      })
+      if (isNew) fresh.push({ title, body })
+    }
+  } catch (_) { /* 同上 */ }
+
+  return fresh
+}
+
+/** 桌面通知：Electron 下默认可用；浏览器 dev 未授权则静默 */
+export function desktopNotify (title, body = '') {
+  try {
+    if (typeof Notification === 'undefined') return
+    if (Notification.permission !== 'granted') return
+    const n = new Notification(title, { body })
+    setTimeout(() => { try { n.close() } catch (_) {} }, 8000)
+  } catch (_) { /* 静默 */ }
+}
+
+// —— 内部小工具 ——
+
+function ruleLabel (id) {
+  const map = {
+    'psych-l1': '一级心理关注', 'study-warning': '学业预警', 'gpa-low': '绩点过低',
+    'score-failing': '不及格科目', 'no-talk-l1': '一级超期未谈', 'no-talk-l2': '二级超期未谈',
+    'talk-follow-overdue': '谈话回访逾期', 'psych-keyword': '心理关键词',
+    'family-keyword': '家庭危机关键词', 'attendance-absent': '连续缺勤',
+    'attendance-low-rate': '出勤率偏低', 'discipline-active': '在处记录',
+    'safety-unresolved': '安全事件未结', 'no-activity-60': '超 60 天无动态',
+    'graduating-no-plan': '毕业班未登记就业'
+  }
+  return map[id] || id
+}

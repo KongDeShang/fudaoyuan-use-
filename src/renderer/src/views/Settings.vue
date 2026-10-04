@@ -94,6 +94,58 @@
           </el-form>
         </el-card>
 
+        <!-- 预警规则 -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🚨 预警规则</span>
+              <span class="card-badge">{{ rules.length }} 条规则 · {{ disabledCount }} 条已关</span>
+            </div>
+          </template>
+          <div class="alert-toolbar">
+            <span class="alert-toolbar__tip">开关规则、调整阈值后即时生效（首页预警卡片实时更新）</span>
+            <el-button size="small" @click="resetAlerts">
+              <el-icon><RefreshLeft /></el-icon> 恢复默认
+            </el-button>
+          </div>
+          <el-collapse class="alert-rules">
+            <el-collapse-item v-for="r in rules" :key="r.id">
+              <template #title>
+                <div class="rule-head">
+                  <StatusBadge :label="sevLabel(r.severity)" :variant="sevVariant(r.severity)" />
+                  <span class="rule-head__name">{{ r.name }}</span>
+                  <span class="rule-head__cat">{{ catLabel(r.category) }}</span>
+                  <span v-if="r.hits.length" class="rule-head__hits">命中 {{ r.hits.length }} 人</span>
+                  <el-switch
+                    :model-value="enabledOf(r)"
+                    size="small"
+                    class="rule-head__switch"
+                    @change="toggleRule(r, $event)"
+                  />
+                </div>
+              </template>
+              <div class="rule-body">
+                <p class="rule-body__line"><span class="rule-body__k">触发条件</span>{{ descOf(r) }}</p>
+                <p class="rule-body__line"><span class="rule-body__k">处理建议</span>{{ r.suggestion }}</p>
+                <p v-if="thresholdKeyOf(r)" class="rule-body__line">
+                  <span class="rule-body__k">阈值</span>
+                  <el-input-number
+                    :model-value="alertForm[thresholdKeyOf(r)]"
+                    :min="thresholdMinOf(r)"
+                    :max="thresholdMaxOf(r)"
+                    :step="thresholdStepOf(r)"
+                    size="small"
+                    @change="setThreshold(r, $event)"
+                  />
+                  <span v-if="r.hits.length" class="rule-head__hits" style="margin-left: 10px">
+                    当前配置下命中 {{ r.hits.length }} 人
+                  </span>
+                </p>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
+        </el-card>
+
         <!-- 显示模式 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -246,6 +298,9 @@ import { exportBackupFlow, importBackupFlow, autoBackupFlow } from '../utils/bac
 import { backupStateOf } from '../utils/backup'
 import { relativeTime, TERM_OPTIONS } from '../utils/dates'
 import { APP_VERSION } from '../utils/version'
+import { DEFAULT_RULES, scanAlerts } from '../utils/alertRules'
+import { RULE_DESCRIPTIONS } from '../utils/ai/alertPanel'
+import StatusBadge from '../components/data-display/StatusBadge.vue'
 
 const store = useAppStore()
 
@@ -305,6 +360,79 @@ const settingsForm = reactive({
   semesterStart: '',
   psychPeriod: 'month'
 })
+
+// ===== 预警规则（P2：开关 / 阈值 / 严重度 / 即时生效）=====
+// 阈值键与 alertRules.js 各 condition 里读的 settings.alertRules.xxx 一一对应，
+// 只列「可在设置里调」的 5 个（其余规则阈值是硬编码的既定制度口径）。
+const SEV_LABEL = { critical: '严重', warning: '警示', info: '提示' }
+const SEV_VARIANT = { critical: 'danger', warning: 'warning', info: 'info' }
+const CAT_LABEL = {
+  academic: '学业', psychology: '心理', talk: '谈话', family: '家庭',
+  attendance: '考勤', discipline: '处分', safety: '安全', activity: '活动', employment: '就业'
+}
+const THRESHOLD_KEYS = {
+  'gpa-low': { key: 'gpaThreshold', min: 0, max: 4, step: 0.1 },
+  'no-talk-l1': { key: 'l1TalkDays', min: 1, max: 90, step: 1 },
+  'no-talk-l2': { key: 'l2TalkDays', min: 1, max: 90, step: 1 },
+  'attendance-absent': { key: 'absentThreshold', min: 1, max: 30, step: 1 },
+  'attendance-low-rate': { key: 'attendanceRateThreshold', min: 1, max: 100, step: 1 }
+}
+const DEFAULT_THRESHOLDS = { gpaThreshold: 2.0, l1TalkDays: 7, l2TalkDays: 14, absentThreshold: 3, attendanceRateThreshold: 80 }
+
+const alertForm = reactive({ ...DEFAULT_THRESHOLDS, disabled: [] })
+function initAlertRules() {
+  const ar = store.settings?.alertRules || {}
+  for (const k of Object.keys(DEFAULT_THRESHOLDS)) alertForm[k] = ar[k] ?? DEFAULT_THRESHOLDS[k]
+  alertForm.disabled = Array.isArray(ar.disabled) ? [...ar.disabled] : []
+}
+initAlertRules()
+
+const currentAlerts = computed(() => scanAlerts(store))
+const hitsByRule = computed(() => {
+  const m = new Map()
+  for (const a of currentAlerts.value) {
+    const l = m.get(a.ruleId) || []
+    l.push(a)
+    m.set(a.ruleId, l)
+  }
+  return m
+})
+const rules = computed(() => DEFAULT_RULES.map(r => ({ ...r, hits: hitsByRule.value.get(r.id) || [] })))
+const disabledCount = computed(() => alertForm.disabled.length)
+
+function sevLabel(s) { return SEV_LABEL[s] || s }
+function sevVariant(s) { return SEV_VARIANT[s] || 'info' }
+function catLabel(c) { return CAT_LABEL[c] || c || '其他' }
+function descOf(r) { return RULE_DESCRIPTIONS[r.id] || '见规则定义' }
+function enabledOf(r) { return !alertForm.disabled.includes(r.id) }
+function toggleRule(r, on) {
+  alertForm.disabled = on
+    ? alertForm.disabled.filter(id => id !== r.id)
+    : [...alertForm.disabled, r.id]
+  saveAlerts(true)
+}
+function thresholdKeyOf(r) { return THRESHOLD_KEYS[r.id]?.key || '' }
+function thresholdMinOf(r) { return THRESHOLD_KEYS[r.id]?.min ?? 0 }
+function thresholdMaxOf(r) { return THRESHOLD_KEYS[r.id]?.max ?? 100 }
+function thresholdStepOf(r) { return THRESHOLD_KEYS[r.id]?.step ?? 1 }
+function setThreshold(r, v) {
+  const k = THRESHOLD_KEYS[r.id]?.key
+  if (!k) return
+  alertForm[k] = v
+  saveAlerts(true)
+}
+function saveAlerts(quiet = false) {
+  const thresholds = {}
+  for (const k of Object.keys(DEFAULT_THRESHOLDS)) thresholds[k] = alertForm[k]
+  store.settings = { ...store.settings, alertRules: { ...thresholds, disabled: [...alertForm.disabled] } }
+  store.markDirty('settings')
+  if (!quiet) ElMessage.success('预警规则已更新')
+}
+function resetAlerts() {
+  alertForm.disabled = []
+  for (const k of Object.keys(DEFAULT_THRESHOLDS)) alertForm[k] = DEFAULT_THRESHOLDS[k]
+  saveAlerts()
+}
 
 // 概要条展示
 const briefInitial = computed(() => (settingsForm.userName || '?').slice(0, 1))

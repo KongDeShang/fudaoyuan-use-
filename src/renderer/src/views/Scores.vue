@@ -10,6 +10,9 @@
           <el-radio-button value="classes">班级卡片</el-radio-button>
           <el-radio-button value="major">专业排名</el-radio-button>
         </el-radio-group>
+        <el-button v-if="activeTab === 'academic'" @click="onExportScores">
+          <el-icon><Download /></el-icon> 导出成绩
+        </el-button>
         <el-button v-if="activeTab === 'academic'" type="primary" @click="openAddScore">
           <el-icon><Plus /></el-icon> 录入成绩
         </el-button>
@@ -21,6 +24,16 @@
         </el-button>
       </div>
     </div>
+
+    <!-- P9：成绩数据分析面板（不依赖 AI，页面顶部直出） -->
+    <DataPanel
+      v-if="view === 'classes' && ui.activeTab === 'academic'"
+      title="成绩数据分析"
+      :brief="panelBrief"
+      :kpis="panelKpis"
+      :bars="panelBars"
+      bar-legend="班级对比：条长=及格率，数值=加权均分 / 及格率"
+    />
 
     <el-tabs v-model="ui.activeTab" class="score-tabs">
       <!-- 学业成绩 -->
@@ -403,8 +416,10 @@ import { today } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { scoreToGpa, isRecordPassed, computeScoreStats, examOrder, isPassing, aggregateRates } from '../utils/scoreStats'
+import { exportCSV, exportXLS } from '../utils/exportSheets'
 import { buildScoreIndex, scoreRecsOf } from '../utils/scoreIndex'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 
@@ -502,6 +517,40 @@ const academicStats = computed(() => {
     passRate: rates.passRate === null ? '-' : rates.passRate,
     excellentRate: rates.excellentRate === null ? '-' : rates.excellentRate
   }
+})
+
+// P9：成绩页顶部可折叠分析面板的数据
+const panelKpis = computed(() => [
+  {
+    label: '加权平均分',
+    value: academicStats.value.avgScore === '-' ? '—' : `${academicStats.value.avgScore} 分`,
+    hint: `覆盖 ${academicStats.value.count || 0} 名学生`
+  },
+  {
+    label: '及格率',
+    value: pct(academicStats.value.passRate),
+    hint: '全部成绩人次口径'
+  },
+  {
+    label: '不及格人次',
+    value: academicClassCards.value.reduce((a, g) => a + (g.failTimes || 0), 0),
+    hint: `共 ${academicClassCards.value.length} 个班有成绩`
+  }
+])
+
+const panelBars = computed(() =>
+  academicClassCards.value
+    .map(g => ({
+      label: g.className,
+      value: g.passRate === '-' ? 0 : (g.passRate || 0),
+      valueText: `${g.avgScore}分 / ${pct(g.passRate)}`
+    }))
+    .sort((a, b) => (b.value || 0) - (a.value || 0))
+)
+
+const panelBrief = computed(() => {
+  if (!academicClassCards.value.length) return ''
+  return `${academicClassCards.value.length} 个班 · 及格率 ${pct(academicStats.value.passRate)} · 不及格 ${academicClassCards.value.reduce((a, g) => a + (g.failTimes || 0), 0)} 人次`
 })
 
 // 学业班级卡片（不及格人次 + 班级加权均分 + 班级及格率）
@@ -845,6 +894,27 @@ function tlDotClass(r) {
 // 百分数文案：算不出来（一个班一条有分数的记录都没有）时显示「—」，
 // 不是 `-%`。aggregateRates 在这种情形返回 null 而不是 0，
 // 就是为了不把"算不出来"说成"及格率 0%"。
+// P15：成绩导出（按当前学期筛选）
+function onExportScores () {
+  const sem = ui.filterSemester
+  const recs = store.scores.filter(r => !sem || (r.examName || '').includes(sem))
+  const headers = ['学号', '姓名', '班级', '考试', '科目', '成绩', '学分', '绩点', '是否及格', '状态']
+  const rows = recs.map(r => {
+    const s = store.studentByName(r.studentName)
+    return [
+      s?.studentNo || '', r.studentName || '', s?.class || '', r.examName || '',
+      r.subject || r.course || '', r.score ?? '', r.credit ?? '',
+      r.score != null ? scoreToGpa(r.score) : '',
+      r.score != null ? (isRecordPassed(r) ? '及格' : '不及格') : '未出分',
+      /补考/.test(r.examName || '') ? '补考' : /重修/.test(r.examName || '') ? '重修' : '正考'
+    ]
+  })
+  const title = `学业成绩${sem ? '（' + sem + '）' : '（全部学期）'} · ${recs.length} 条`
+  exportCSV('学业成绩', headers, rows)
+  exportXLS('学业成绩', title, headers, rows, [title, '口径：绩点按满绩 4.0 十一档计算'])
+  ElMessage.success('成绩已导出（CSV + Excel）')
+}
+
 function pct(v) {
   return typeof v === 'number' ? `${v}%` : '—'
 }

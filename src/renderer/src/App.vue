@@ -39,7 +39,9 @@
   </el-container>
 
   <!-- 全局命令面板（Ctrl+K）：导航 + 学生检索，学生结果在这里打开全息档案 -->
-  <CommandPalette @open-student="openStudentProfile" />
+  <CommandPalette @open-student="openStudentProfile" @help="openShortcutHelp" />
+  <!-- P13：快捷键帮助（? / Ctrl+/ 呼出） -->
+  <ShortcutHelp v-model:visible="shortcutHelpVisible" />
   <!-- 全局 AI 助手（Ctrl+J / Alt+K）：悬浮球 + 右侧抽屉，与 /ai 页共用同一场会话 -->
   <AiDock />
   <!-- 全局全息档案抽屉：命令面板、各栏目跳转共用同一入口 -->
@@ -64,12 +66,16 @@ import { useAppStore } from './stores/appStore'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
 import CommandPalette from './components/CommandPalette.vue'
+import ShortcutHelp from './components/ShortcutHelp.vue'
 import StudentProfileDrawer from './components/student/StudentProfileDrawer.vue'
 import AiDock from './components/ai/AiDock.vue'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
 import { ElMessage } from 'element-plus'
 import { autoBackupFlow } from './utils/backupFlow'
+import { scanNotifications, desktopNotify } from './utils/notifyCenter'
+import { snapshotAlertTrend } from './utils/alertTrend'
+import { migratePhotoAssets } from './utils/photoStore'
 import { toDateStr } from './utils/dates'
 
 const store = useAppStore()
@@ -107,6 +113,9 @@ const storageNotice = computed(() => {
   }
   return null
 })
+
+window.addEventListener('keydown', onGlobalKeydown)
+onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
 
 // 全局全息档案抽屉：命令面板 / 各栏目都可打开，provider 让任意组件一键调用
 const globalProfileVisible = ref(false)
@@ -190,8 +199,53 @@ onMounted(async () => {
   if (!store.dbReady) {
     await store.initStore()
   }
+  try { migratePhotoAssets(store) } catch (_) { /* 迁移失败不阻塞启动 */ }
   maybeAutoBackup()
+  // P8：启动扫描一次通知（预警命中 / 数据体检），本次新增的弹桌面通知
+  try {
+    scanNotifications(store).forEach(n => desktopNotify(n.title, n.body))
+    snapshotAlertTrend(store)
+  } catch (_) { /* 通知扫描失败不阻塞启动 */ }
 })
+
+// P13：全局快捷键 —— ? 或 Ctrl+/ 打开快捷键帮助
+const shortcutHelpVisible = ref(false)
+function openShortcutHelp () {
+  shortcutHelpVisible.value = true
+}
+
+function onGlobalKeydown (e) {
+  if (e.key === '?' || ((e.ctrlKey || e.metaKey) && (e.key === '/'))) {
+    e.preventDefault()
+    shortcutHelpVisible.value = !shortcutHelpVisible.value
+    return
+  }
+  // Alt + 1..9：跳转常用页面（侧边栏前 8 项 + 通知设置）
+  if (e.altKey && e.key >= '1' && e.key <= '9') {
+    const routes = ['/home', '/students', '/tasks', '/talks', '/scores', '/attendance', '/dorm', '/notifications', '/health']
+    const target = routes[Number(e.key) - 1]
+    if (target && router.currentRoute.value.path !== target) {
+      e.preventDefault()
+      router.push(target)
+    }
+  }
+}
+
+// P8：业务数据变化后节流重扫通知（学生/谈话/成绩/预警等任一集合变更都会触发）
+let rescanTimer = null
+watch(
+  () => store.$state,
+  () => {
+    clearTimeout(rescanTimer)
+    rescanTimer = setTimeout(() => {
+      try {
+        scanNotifications(store).forEach(n => desktopNotify(n.title, n.body))
+        snapshotAlertTrend(store)
+      } catch (_) { /* 同上 */ }
+    }, 4000)
+  },
+  { deep: true }
+)
 
 // 自动备份：距上次成功备份超过 7 天则静默备份一次，防误删/库损坏后无备份可用。
 // 不弹对话框、不打扰；成功只出一条轻提示并更新首页「备份状态」。

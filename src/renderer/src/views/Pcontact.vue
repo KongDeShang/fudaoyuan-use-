@@ -16,6 +16,14 @@
       </div>
     </div>
 
+    <!-- P11：批量登记家长联系（多选学生 → 同一次沟通记录） -->
+    <BatchBar
+      :student-options="batchStudents"
+      :fields="batchFields"
+      title="批量登记家长联系"
+      @submit="onBatchSubmit"
+    />
+
     <!-- 班级卡片 -->
     <div v-if="classGroups.length" class="pcontact-groups">
       <div
@@ -107,7 +115,8 @@
 </template>
 
 <script setup>
-import {} from 'vue'
+import { computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
@@ -117,6 +126,8 @@ import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import BatchBar from '../components/batch/BatchBar.vue'
+import { uid } from '../utils/dates'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -145,6 +156,27 @@ function openAddFor(name) {
 // 方式 / 结果的选项从 constants/status.js 取 —— 学生档案抽屉里的编辑框用同一份
 // （以前各写一份，抽屉那份是「面谈/电话/线上」和「已联系/未接通/已反馈」，
 // 既选不到这里写的「已解决/待跟进」，存进去的值这里的颜色判定也不认识）
+// ---- P11 批量登记 ----
+const batchStudents = computed(() => store.students.map(s => ({ id: s.id, name: s.name, class: s.class || '', gender: s.gender || '' })))
+
+const batchFields = [
+  { key: 'date', label: '日期', type: 'date' },
+  { key: 'way', label: '方式', type: 'select', options: PCONTACT_WAYS },
+  { key: 'topic', label: '话题', type: 'input', placeholder: '沟通话题' },
+  { key: 'content', label: '内容', type: 'textarea', rows: 3, placeholder: '沟通内容（批量共用）' },
+  { key: 'feedback', label: '家长反馈', type: 'textarea', rows: 2 },
+  { key: 'result', label: '结果', type: 'select', options: PCONTACT_RESULTS },
+  { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
+]
+
+function onBatchSubmit ({ names, values }) {
+  for (const name of names) {
+    store.pcontact.push({ ...values, studentName: name, id: uid('pct'), createdAt: new Date().toISOString() })
+  }
+  store.markDirty('pcontact')
+  ElMessage.success(`已为 ${names.length} 名学生登记家长联系`)
+}
+
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
   { key: 'date', label: '日期', type: 'date' },

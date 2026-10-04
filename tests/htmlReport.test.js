@@ -69,7 +69,7 @@ describe('buildHtmlReport：一份完整的零依赖 HTML 文档', () => {
     expect(h).toContain('24安全1班 比 24材料1班 平均分高 1.2 分')
   })
 
-  it('trend 卡片走竖向柱，标签只留认年月的部分', () => {
+  it('trend 卡片走 SVG 折线面积图，标签只留认年月的部分', () => {
     const h = buildHtmlReport({
       authority: '近 6 个月的趋势\n2026-05：0 条',
       cards: [{ kind: 'trend', title: '谈话趋势', unit: '次', points: [
@@ -77,7 +77,8 @@ describe('buildHtmlReport：一份完整的零依赖 HTML 文档', () => {
         { label: '2026-10', value: 3, text: '3 次' }
       ] }]
     })
-    expect(h).toContain('class="col-bar"')
+    expect(h).toContain('class="trend-svg"')
+    expect(h).toContain('<linearGradient')
     expect(h).toContain('5月')
     expect(h).toContain('10月')
     expect(h).toContain('3 次')
@@ -90,9 +91,9 @@ describe('buildHtmlReport：一份完整的零依赖 HTML 文档', () => {
     expect(h).toContain('成绩管理')
   })
 
-  it('question 出现在页头与 h1，time 显示', () => {
+  it('question 出现在页头徽标与 h1，time 显示', () => {
     const h = buildHtmlReport(base)
-    expect(h).toContain('问：24安全1班 和 24材料1班 的成绩对比')
+    expect(h).toContain('权威结论 · 本机数据算出')
     expect(h).toContain('<h1 class="report-question">24安全1班 和 24材料1班 的成绩对比</h1>')
     expect(h).toContain('10:30')
   })

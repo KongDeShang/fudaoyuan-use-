@@ -7,6 +7,25 @@
     destroy-on-close
     @close="onClose"
   >
+    <!-- P10 常用模板：套用 / 存为模板（只在启用 templateKey 的弹窗出现） -->
+    <div v-if="templateKey" class="tmpl-bar">
+      <el-dropdown trigger="click" @command="applyTemplate">
+        <el-button size="small" type="primary" plain>
+          <el-icon><Collection /></el-icon> 套用模板
+        </el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="t in templates" :key="t.id" :command="t">{{ t.label }}</el-dropdown-item>
+            <el-dropdown-item v-if="!templates.length" disabled>暂无模板</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <el-button size="small" @click="saveAsTemplate">
+        <el-icon><Plus /></el-icon> 存为模板
+      </el-button>
+      <span class="tmpl-bar__hint">把常用话术/内容保存下来，下次一键套用</span>
+    </div>
+
     <el-form
       ref="formRef"
       :model="formData"
@@ -162,18 +181,23 @@
     </el-form>
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="onSubmit">
-        {{ submitText }}
-      </el-button>
+      <slot name="footer" :has-draft="hasDraft" :clear-draft="draftClear">
+        <el-button @click="visible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="onSubmit">
+          {{ submitText }}
+        </el-button>
+      </slot>
     </template>
   </el-dialog>
 </template>
 
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { uid } from '../../utils/dates'
 import { useAppStore } from '../../stores/appStore'
 import { splitNames, joinNames } from '../../utils/nameList'
+import { useFormDraft } from '../../utils/useFormDraft'
 import PhotoUpload from '../input/PhotoUpload.vue'
 import FamilyEditor from '../input/FamilyEditor.vue'
 
@@ -198,7 +222,13 @@ const props = defineProps({
   fields: { type: Array, required: true },
   modelValue: { type: Object, default: () => ({}) },
   rules: { type: Object, default: () => ({}) },
-  submitText: { type: String, default: '保存' }
+  submitText: { type: String, default: '保存' },
+  // P7 草稿：draftKey 传集合名（如 'talks'）即启用长文本字段草稿；
+  // isEdit 为 true 时不写入草稿（编辑既有记录不得覆盖新增草稿）
+  draftKey: { type: String, default: '' },
+  isEdit: { type: Boolean, default: false },
+  // P10 模板库：templateKey 传集合名（如 'talks'）即启用「套用模板 / 存为模板」
+  templateKey: { type: String, default: '' }
 })
 
 const emit = defineEmits(['update:modelValue', 'submit', 'close'])
@@ -207,6 +237,58 @@ const visible = ref(false)
 const saving = ref(false)
 const formRef = ref(null)
 const formData = reactive({})
+
+// P7 草稿：只存长文本字段；编辑态（isEdit）不写草稿
+const draftFields = computed(() => props.fields.filter(f => f.type === 'textarea').map(f => f.key))
+const { hasDraft, apply: applyDraft, clear: draftClear } = useFormDraft(
+  props.draftKey, formData, draftFields, () => !props.isEdit
+)
+
+// —— P10 常用模板 ——
+const templates = ref([])
+const TPL_KEY = computed(() => (props.templateKey ? `wb:templates:${props.templateKey}` : ''))
+
+function loadTemplates() {
+  if (!TPL_KEY.value) return
+  try {
+    templates.value = JSON.parse(localStorage.getItem(TPL_KEY.value) || '[]')
+  } catch (_) {
+    templates.value = []
+  }
+}
+
+function applyTemplate(t) {
+  if (!t || !t.data) return
+  Object.assign(formData, t.data)
+  ElMessage.success(`已套用「${t.label}」`)
+}
+
+function saveAsTemplate() {
+  if (!TPL_KEY.value) return
+  const pick = {}
+  for (const f of props.fields) {
+    if (['student', 'student-multi', 'photo', 'switch'].includes(f.type)) continue
+    const v = formData[f.key]
+    if (v !== undefined && v !== null && String(v).trim() !== '') pick[f.key] = v
+  }
+  if (!Object.keys(pick).length) {
+    ElMessage.warning('当前表单还没有可保存的内容')
+    return
+  }
+  ElMessageBox.prompt('给这个模板起个名字', '保存为常用模板', {
+    confirmButtonText: '保存',
+    cancelButtonText: '取消',
+    inputPlaceholder: '例如：违纪谈话话术 / 开学谈心模板'
+  }).then(({ value }) => {
+    const name = String(value || '').trim()
+    if (!name) return
+    const list = JSON.parse(localStorage.getItem(TPL_KEY.value) || '[]')
+    list.unshift({ id: uid(), label: name, data: pick, at: new Date().toISOString() })
+    localStorage.setItem(TPL_KEY.value, JSON.stringify(list.slice(0, 30)))
+    loadTemplates()
+    ElMessage.success(`已保存模板「${name}」`)
+  }).catch(() => { /* 取消 */ })
+}
 
 /**
  * 从 fields 自动生成验证规则，与外部 rules 合并。
@@ -290,7 +372,12 @@ function fieldHidden(field) {
 }
 
 function open(data) {
-  if (data) Object.assign(formData, data)
+  loadTemplates()
+  if (data) {
+    Object.assign(formData, data)
+  } else if (props.draftKey) {
+    applyDraft()
+  }
   visible.value = true
 }
 
@@ -331,6 +418,7 @@ async function onSubmit() {
     await formRef.value.validate()
     saving.value = true
     emit('submit', resolveIdKeys({ ...formData }))
+    draftClear()
     visible.value = false
   } catch (_) {
     // 校验失败
@@ -343,10 +431,21 @@ function onClose() {
   emit('close')
 }
 
-defineExpose({ open, close })
+defineExpose({ open, close, submit: onSubmit })
 </script>
 
 <style scoped>
+.tmpl-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 12px;
+}
+.tmpl-bar__hint {
+  font-size: 12px;
+  color: var(--text-3, #8a8a8a);
+}
+
 .student-option__meta {
   float: right;
   margin-left: 12px;

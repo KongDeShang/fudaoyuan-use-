@@ -22,6 +22,7 @@
  *    先转数字，否则平均分会变成 1.87e+98（见 utils/scoreStats.js 的说明）。
  */
 import { computeScoreStats, toNum } from './scoreStats'
+import { getPhoto as getPhotoFromBucket } from './photoStore'
 import { attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason } from './attendanceFields'
 
 /**
@@ -90,6 +91,11 @@ export function levelLabel(level) {
  */
 export function getStudentPhoto(student) {
   if (!student) return ''
+  // P16：照片与主数据分离 —— 优先读独立存储桶，兼容旧的内联数据
+  if (typeof __webpack_require__ === 'undefined' && getPhotoFromBucket) {
+    const p = getPhotoFromBucket(student.id)
+    if (p) return p
+  }
   if (student.photo) return student.photo
   const ids = Array.isArray(student.photoIds) ? student.photoIds : []
   const assets = student.photoAssets || {}

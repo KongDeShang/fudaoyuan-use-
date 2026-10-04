@@ -21,11 +21,31 @@
           style="width: 260px"
           aria-label="谈心日期区间"
         />
+        <el-button @click="onExportTalks">
+          <el-icon><Download /></el-icon> 导出记录
+        </el-button>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增谈话
         </el-button>
       </div>
     </div>
+
+    <!-- P9：谈话分析面板（默认折叠） -->
+    <DataPanel
+      title="谈话数据分析"
+      :brief="panelBrief"
+      :kpis="panelKpis"
+      :bars="panelBars"
+      bar-legend="班级对比：条长=谈话人次，数值=人次 / 覆盖学生数"
+    />
+
+    <!-- P11：批量登记谈话（多选学生 → 同一次谈话内容） -->
+    <BatchBar
+      :student-options="batchStudents"
+      :fields="batchFields"
+      title="批量登记谈话"
+      @submit="onBatchSubmit"
+    />
 
     <!-- 统计 -->
     <div class="talk-stats">
@@ -157,8 +177,23 @@
       :fields="formFields"
       :model-value="formData"
       width="600px"
+      draft-key="talks"
+      template-key="talks"
+      :is-edit="!!editingId"
       @submit="onSubmit"
-    />
+    >
+      <template #footer="{ hasDraft: fd, clearDraft: cd }">
+        <span v-if="fd && !editingId" class="draft-tip">
+          <el-icon><Notebook /></el-icon>
+          有未保存草稿
+          <el-button link size="small" @click="cd">清除</el-button>
+        </span>
+        <el-button @click="closeEditor">取消</el-button>
+        <el-button type="primary" @click="submitEditor">
+          {{ editingId ? '保存修改' : '保存' }}
+        </el-button>
+      </template>
+    </EditorModal>
   </div>
 </template>
 
@@ -171,11 +206,14 @@ import { useViewState } from '../utils/useViewState'
 import { uid, today, toDateStr } from '../utils/dates'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { TALK_WAYS } from '../utils/constants/status'
+import { exportCSV } from '../utils/exportSheets'
 import { pinyinMatch } from '../utils/pinyin'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import DataPanel from '../components/analysis/DataPanel.vue'
+import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -203,6 +241,33 @@ const formFields = [
   { key: 'followUp', label: '需回访', type: 'switch' },
   { key: 'followUpDate', label: '回访日期', type: 'date' }
 ]
+
+// ---- P9 分析面板 ----
+const panelKpis = computed(() => [
+  { label: '总记录', value: totalCount.value, hint: '全部谈话' },
+  { label: '本月', value: monthCount.value, hint: '自然月口径' },
+  { label: '回访逾期', value: overdueFollowUpCount.value, hint: '需回访未完成且已过日期' },
+  { label: '覆盖学生', value: uniqueStudentCount.value, hint: '去重后' }
+])
+
+const panelBars = computed(() => {
+  const map = new Map()
+  for (const t of store.talks || []) {
+    const cls = store.classOf(t.studentName) || '未分班'
+    if (!map.has(cls)) map.set(cls, { label: cls, count: 0, names: new Set() })
+    map.get(cls).count++
+    map.get(cls).names.add(t.studentName)
+  }
+  return [...map.values()]
+    .map(g => ({ label: g.label, value: g.count, valueText: `${g.count} / ${g.names.size}` }))
+    .sort((a, b) => (b.value || 0) - (a.value || 0))
+    .slice(0, 12)
+})
+
+const panelBrief = computed(() => {
+  if (!totalCount.value) return ''
+  return `${uniqueStudentCount.value} 名学生 · 人均 ${(totalCount.value / (uniqueStudentCount.value || 1)).toFixed(1)} 次`
+})
 
 // 统计
 const totalCount = computed(() => store.talks.length)
@@ -277,6 +342,21 @@ function markFollowUpDone(talk) {
   ElMessage.success('已标记回访完成')
 }
 
+// P15：谈话记录导出（CSV）
+function onExportTalks () {
+  const headers = ['日期', '学生', '班级', '方式', '主题', '内容', '研判', '措施', '需回访', '回访日期', '回访完成']
+  const rows = store.talks.map(t => {
+    const s = store.studentByName(t.studentName)
+    return [
+      t.date || '', t.studentName || '', s?.class || '', t.way || '', t.topic || '',
+      t.content || '', t.assessment || '', t.measures || '',
+      t.followUp ? '是' : '否', t.followUpDate || '', t.followUpDone ? '已完成' : '未完成'
+    ]
+  })
+  exportCSV('谈心谈话', headers, rows)
+  ElMessage.success('谈话记录已导出')
+}
+
 function openAdd() {
   editingId.value = null
   Object.assign(formData, {
@@ -306,6 +386,26 @@ function openEdit(talk) {
   editorRef.value?.open()
 }
 
+// ---- P11 批量登记 ----
+const batchStudents = computed(() => store.students.map(s => ({ id: s.id, name: s.name, class: s.class || '', gender: s.gender || '' })))
+
+const batchFields = [
+  { key: 'date', label: '日期', type: 'date' },
+  { key: 'way', label: '方式', type: 'select', options: TALK_WAYS },
+  { key: 'topic', label: '主题', type: 'input', placeholder: '谈话主题' },
+  { key: 'content', label: '内容', type: 'textarea', rows: 3, placeholder: '谈话内容（批量共用）' },
+  { key: 'assessment', label: '研判', type: 'textarea', rows: 2, placeholder: '研判分析（批量共用）' },
+  { key: 'measures', label: '措施', type: 'textarea', rows: 2, placeholder: '后续措施（批量共用）' }
+]
+
+function onBatchSubmit ({ names, values }) {
+  for (const name of names) {
+    store.talks.push(normalizeTalk({ ...values, studentName: name, id: uid('talk') }))
+  }
+  store.markDirty('talks')
+  ElMessage.success(`已为 ${names.length} 名学生登记谈话`)
+}
+
 function onSubmit(data) {
   if (editingId.value) {
     const idx = store.talks.findIndex(t => t.id === editingId.value)
@@ -317,6 +417,10 @@ function onSubmit(data) {
   }
   store.markDirty('talks')
 }
+
+// 草稿 footer 的取消/保存走 EditorModal 暴露的关闭与提交
+function closeEditor() { editorRef.value?.close() }
+function submitEditor() { editorRef.value?.submit?.() }
 
 async function confirmDelete(talk) {
   try {

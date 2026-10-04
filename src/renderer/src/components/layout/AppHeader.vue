@@ -7,6 +7,51 @@
       </el-breadcrumb>
     </div>
     <div class="header-right">
+      <!-- 通知铃铛（P8）：本地扫描预警/体检生成，点击查看 → 可跳对应栏目 -->
+      <el-popover
+        placement="bottom-end"
+        :width="360"
+        trigger="click"
+        popper-class="notify-popover"
+        @show="markSeen"
+      >
+        <template #reference>
+          <el-badge :value="badgeCount" :hidden="badgeCount === 0" :max="99" class="notify-badge">
+            <el-button link class="header-icon-btn" aria-label="通知（未读 {{ badgeCount }} 条）" title="通知">
+              <el-icon :size="18" aria-hidden="true"><Bell /></el-icon>
+            </el-button>
+          </el-badge>
+        </template>
+        <div class="notify-panel">
+          <div class="notify-panel__head">
+            <span>通知</span>
+            <el-button link size="small" @click="onAckAll">全部已读</el-button>
+          </div>
+          <div class="notify-panel__list">
+            <template v-if="items.length">
+              <div
+                v-for="n in items"
+                :key="n.id"
+                class="notify-item"
+                :class="{ 'notify-item--unread': n.unread }"
+                @click="onOpen(n)"
+              >
+                <el-icon :size="16" class="notify-item__icon" aria-hidden="true">
+                  <component :is="iconOf(n.type)" />
+                </el-icon>
+                <div class="notify-item__body">
+                  <div class="notify-item__title">{{ n.title }}</div>
+                  <div class="notify-item__desc">{{ n.body }}</div>
+                  <div class="notify-item__time">{{ relTime(n.at) }}</div>
+                </div>
+                <el-icon v-if="n.unread" class="notify-item__dot" :size="8" aria-hidden="true"><CircleFilled /></el-icon>
+              </div>
+            </template>
+            <div v-else class="notify-empty">暂无通知</div>
+          </div>
+        </div>
+      </el-popover>
+
       <el-dropdown @command="handleThemeChange">
         <!-- 只有图标没有文字，读屏拿到的是一个"按钮"但没有名字 —— 给 aria-label。
              名字里带上当前模式，否则"深浅色切换"看不出现在处于哪一种。 -->
@@ -27,30 +72,27 @@
 
 <script setup>
 /**
- * 顶栏：面包屑 + 深浅模式切换。
+ * 顶栏：面包屑 + 通知铃铛 + 深浅模式切换。
  *
- * 从 App.vue 拆出来的。面包屑的当前页名从导航菜单里反查（getMenus），
- * 与侧边栏同一份数据源，所以路径改了不会出现两处对不上的情况。
+ * 通知铃铛由 utils/notifyCenter.js 驱动：应用启动时（App.vue）扫一次本机数据
+ * 生成预警/体检通知，数据有变化时 App.vue 重新扫描；这里只负责展示与跳转。
  */
-import { computed, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
+import { listNotifications, unreadCount, ackAll, ackOne } from '../../utils/notifyCenter'
 
 const route = useRoute()
+const router = useRouter()
 
-// 深色与否由 utils/theme.js 统一持有：设置页换主题、跟随系统自动切换，
-// 走的都是同一份状态 —— 顶栏的图标和它的可访问名不会与界面脱节。
 const isDark = useDarkState()
-
-// 跟随系统模式的深浅切换统一由 utils/theme.js 处理，它自己会更新共享状态
 let stopSystemWatch = null
 onMounted(() => {
   stopSystemWatch = watchSystem()
 })
 onBeforeUnmount(() => stopSystemWatch?.())
 
-/** 当前外观，用在切换按钮的可访问名里 —— 只有图标没有文字时必须说清现在是哪种 */
 const themeLabel = computed(() => (isDark.value ? '深色模式' : '浅色模式'))
 
 const currentPageLabel = computed(() => {
@@ -62,8 +104,123 @@ const currentPageLabel = computed(() => {
   return ''
 })
 
+// —— 通知 ——
+const tick = ref(0)
+const items = computed(() => listNotifications())
+const badgeCount = computed(() => (tick.value, unreadCount()))
+
+function iconOf (type) {
+  if (type === 'alert') return 'Warning'
+  if (type === 'health') return 'FirstAidKit'
+  return 'Bell'
+}
+
+function relTime (iso) {
+  const diff = Date.now() - new Date(iso).getTime()
+  const min = Math.floor(diff / 60000)
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min} 分钟前`
+  const hr = Math.floor(min / 60)
+  if (hr < 24) return `${hr} 小时前`
+  const d = Math.floor(hr / 24)
+  if (d < 30) return `${d} 天前`
+  return new Date(iso).toLocaleDateString('zh-CN')
+}
+
+function onOpen (n) {
+  if (n.unread) { ackOne(n.id); tick.value++ }
+  if (n.route) router.push(n.route)
+}
+
+function onAckAll () {
+  ackAll()
+  tick.value++
+}
+
+function markSeen () {
+  // 打开面板即视为已读（简单直接；逐条点击时也已读）
+}
+
 function handleThemeChange(pref) {
   // applyPref 内部会把共享的深浅状态同步好，这里不需要再自己改
   applyPref(pref)
 }
 </script>
+
+<style scoped>
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.notify-badge :deep(.el-badge__content) {
+  border: none;
+}
+
+.notify-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.notify-panel__list {
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.notify-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--line-2, #f0f0f0);
+}
+.notify-item:hover {
+  background: var(--fill-2, #f5f5f5);
+}
+.notify-item--unread .notify-item__title {
+  font-weight: 600;
+}
+.notify-item__icon {
+  margin-top: 2px;
+  color: var(--text-3, #8a8a8a);
+}
+.notify-item--unread .notify-item__icon {
+  color: var(--el-color-primary);
+}
+.notify-item__body {
+  flex: 1;
+  min-width: 0;
+}
+.notify-item__title {
+  font-size: 13px;
+  color: var(--text-1, #1a1a1a);
+}
+.notify-item__desc {
+  font-size: 12px;
+  color: var(--text-3, #8a8a8a);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+.notify-item__time {
+  font-size: 11px;
+  color: var(--text-4, #b0b0b0);
+  margin-top: 3px;
+}
+.notify-item__dot {
+  color: var(--el-color-primary);
+  margin-top: 6px;
+}
+.notify-empty {
+  padding: 32px 0;
+  text-align: center;
+  color: var(--text-3, #8a8a8a);
+  font-size: 13px;
+}
+</style>

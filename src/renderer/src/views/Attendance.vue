@@ -37,6 +37,15 @@
       </div>
     </div>
 
+    <!-- P9：考勤数据分析面板（默认折叠，不占首屏） -->
+    <DataPanel
+      title="考勤数据分析"
+      :brief="panelBrief"
+      :kpis="panelKpis"
+      :bars="panelBars"
+      bar-legend="班级对比：条长=请假+缺勤人次，数值=请假 / 缺勤"
+    />
+
     <!-- 操作说明 -->
     <div class="attend-hint">
       <el-icon><Calendar /></el-icon>
@@ -239,6 +248,7 @@ import { useCrud } from '../utils/useCrud'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import DataPanel from '../components/analysis/DataPanel.vue'
 
 const store = useAppStore()
 
@@ -529,6 +539,42 @@ function openAddWith(overrides) {
   })
   editorRef.value?.open()
 }
+
+// ---- P9 分析面板 ----
+const panelKpis = computed(() => [
+  { label: '请假人次', value: statOf('请假'), hint: '含时间段请假与单节请假' },
+  { label: '缺勤人次', value: statOf('缺勤'), hint: '未请假未到课' },
+  {
+    label: '涉及学生',
+    value: new Set((store.attendance || []).map(a => a.studentId || a.studentName).filter(Boolean)).size,
+    hint: '去重后'
+  }
+])
+
+const panelBars = computed(() => {
+  const map = new Map()
+  for (const a of store.attendance || []) {
+    const cls = a.className || store.classOf(a.studentName) || '未分班'
+    if (!map.has(cls)) map.set(cls, { label: cls, leave: 0, absent: 0 })
+    const g = map.get(cls)
+    if (recType(a) === '缺勤') g.absent++
+    else g.leave++
+  }
+  return [...map.values()]
+    .map(g => ({
+      label: g.label,
+      value: g.leave + g.absent,
+      valueText: `${g.leave} / ${g.absent}`
+    }))
+    .sort((a, b) => (b.value || 0) - (a.value || 0))
+    .slice(0, 12)
+})
+
+const panelBrief = computed(() => {
+  const l = statOf('请假')
+  const ab = statOf('缺勤')
+  return `${l + ab} 人次异常 · 请假 ${l} · 缺勤 ${ab}`
+})
 
 // ---- 列表 ----
 const filteredRecords = computed(() => {

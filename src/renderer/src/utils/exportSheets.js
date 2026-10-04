@@ -1,0 +1,76 @@
+/**
+ * P15 导出多样化
+ *
+ * 零依赖（离线 Electron 可用）导出工具：
+ * · exportCSV   —— 逗号分隔（UTF-8 BOM，Excel 直接打开不乱码）
+ * · exportJSON  —— 完整结构化数据
+ * · exportXLS   —— HTML 表格存为 .xls（Excel 兼容，带表头样式）
+ * · exportHTML  —— 打印友好 HTML（Electron 里可另存为 PDF）
+ */
+import { toDateStr } from './dates'
+
+function blobDownload (content, filename, mime) {
+  const blob = new Blob([content], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+function esc (v) {
+  return String(v === undefined || v === null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+function csvEscape (v) {
+  const s = String(v === undefined || v === null ? '' : v)
+  if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"'
+  return s
+}
+
+/** CSV 导出（表头 + 行数组）。 */
+export function exportCSV (filename, headers, rows) {
+  const lines = [headers.map(csvEscape).join(',')]
+  for (const r of rows) lines.push(r.map(csvEscape).join(','))
+  const content = '\uFEFF' + lines.join('\r\n')
+  blobDownload(content, `${filename}-${toDateStr()}.csv`, 'text/csv;charset=utf-8')
+}
+
+/** JSON 导出。 */
+export function exportJSON (filename, data) {
+  blobDownload(JSON.stringify(data, null, 2), `${filename}-${toDateStr()}.json`, 'application/json')
+}
+
+/** .xls 导出（HTML 表格，Excel 可直接打开）。 */
+export function exportXLS (filename, title, headers, rows, footers) {
+  const headHtml = headers.map(h => `<th style="background:#eef3fb;font-weight:600;border:1px solid #ccc;padding:6px 10px;">${esc(h)}</th>`).join('')
+  const bodyHtml = rows.map(r => `<tr>${r.map(c => `<td style="border:1px solid #ddd;padding:5px 10px;">${esc(c)}</td>`).join('')}</tr>`).join('')
+  const footHtml = footers && footers.length
+    ? `<tr>${footers.map(f => `<td colspan="${headers.length}" style="border:1px solid #ddd;padding:5px 10px;color:#555;">${esc(f)}</td>`).join('</tr><tr>')}</tr>`
+    : ''
+  const html = `<html><head><meta charset="utf-8"></head><body>
+    <h3 style="margin:8px 0 12px;">${esc(title)}（${toDateStr()}）</h3>
+    <table style="border-collapse:collapse;font-size:13px;">${headHtml ? '<tr>' + headHtml + '</tr>' : ''}${bodyHtml}${footHtml}</table>
+  </body></html>`
+  blobDownload(html, `${filename}-${toDateStr()}.xls`, 'application/vnd.ms-excel')
+}
+
+/** 打印友好 HTML（Electron 打印/另存 PDF 用）。 */
+export function exportPrintHTML (filename, title, sections) {
+  const sectionsHtml = sections.map(s => `
+    <h3 style="margin:18px 0 8px;font-size:16px;">${esc(s.title)}</h3>
+    ${s.table ? `<table style="border-collapse:collapse;width:100%;font-size:13px;">
+      <tr>${s.headers.map(h => `<th style="background:#eef3fb;border:1px solid #ccc;padding:6px 8px;text-align:left;">${esc(h)}</th>`).join('')}</tr>
+      ${s.rows.map(r => `<tr>${r.map(c => `<td style="border:1px solid #ddd;padding:5px 8px;">${esc(c)}</td>`).join('')}</tr>`).join('')}
+    </table>` : (s.html || '')}
+  `).join('')
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+    <style>body{font-family:'PingFang SC','Microsoft YaHei',sans-serif;margin:24px;color:#1a1a1a;}
+    h1{font-size:20px;border-bottom:2px solid #9bbbf4;padding-bottom:8px;}
+    .meta{color:#666;font-size:12px;margin-bottom:16px;}</style></head>
+    <body><h1>${esc(title)}</h1><div class="meta">生成时间：${new Date().toLocaleString('zh-CN')}</div>${sectionsHtml}
+    </body></html>`
+  blobDownload(html, `${filename}-${toDateStr()}.html`, 'text/html;charset=utf-8')
+}

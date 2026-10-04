@@ -10,9 +10,20 @@
         <el-button @click="openImport">
           <el-icon><Upload /></el-icon> 导入
         </el-button>
-        <el-button @click="exportStudents">
-          <el-icon><Download /></el-icon> 导出
-        </el-button>
+        <el-dropdown trigger="click" @command="onExport">
+          <el-button>
+            <el-icon><Download /></el-icon> 导出
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="json">JSON（完整数据）</el-dropdown-item>
+              <el-dropdown-item command="csv">CSV（Excel 表格）</el-dropdown-item>
+              <el-dropdown-item command="xls">Excel（.xls 带样式）</el-dropdown-item>
+              <el-dropdown-item command="html">打印模板（可存 PDF）</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
 
@@ -81,6 +92,9 @@
             <el-option label="心理危机" value="crisis" />
             <el-option label="无关注" value="none" />
           </el-select>
+          <el-select v-model="filterTag" placeholder="画像标签" aria-label="画像标签" clearable size="small" style="width: 140px">
+            <el-option v-for="t in TAG_DEFS" :key="t.key" :label="t.label" :value="t.key" />
+          </el-select>
         </div>
       </div>
 
@@ -107,6 +121,11 @@
             </el-tag>
             <el-tag v-if="isCrisis(student)" type="danger" size="small" effect="dark">危机</el-tag>
             <StatusBadge :label="student.status" :variant="statusVariant(student.status)" />
+          </div>
+          <div class="student-card__tags student-card__tags--portrait">
+            <template v-for="t in tagsOf(student)" :key="t.key">
+              <el-tag :type="t.type" size="small" effect="light">{{ t.label }}</el-tag>
+            </template>
           </div>
         </div>
         <div class="student-card__info">
@@ -173,9 +192,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeStudent } from '../utils/normalize'
-import { toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
+import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
+import { exportCSV, exportJSON, exportXLS, exportPrintHTML } from '../utils/exportSheets'
 import { importFromFile } from '../utils/importer'
 import { mergeStudents } from '../utils/studentImport'
 import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
@@ -201,6 +221,7 @@ const searchQuery = ref('')
 const filterClass = ref('')
 const filterStatus = ref('')
 const filterFocus = ref('')
+const filterTag = ref('')
 
 // 视图：classes = 班级卡片总览；class = 某班学生卡片
 const view = ref('classes')
@@ -220,6 +241,10 @@ const classCards = computed(() => {
     .filter(g => !searchQuery.value.trim() || g.className.includes(searchQuery.value.trim()))
     .sort((a, b) => a.className.localeCompare(b.className, 'zh'))
 })
+// P14：画像标签（最多 4 个）
+function tagsOf (student) {
+  return studentTags(store, student).slice(0, 4)
+}
 function openClass(className) {
   activeClass.value = className
   filterClass.value = className
@@ -446,6 +471,9 @@ const filteredStudents = computed(() => {
     const focusNames = new Set(store.focus.filter(f => f.level && f.level !== 'L0').map(f => f.studentName || f.student_name))
     list = list.filter(s => !focusNames.has(s.name))
   }
+  if (filterTag.value) {
+    list = list.filter(s => studentHasTag(store, s, filterTag.value))
+  }
   if (searchQuery.value) {
     const q = searchQuery.value
     list = list.filter(s =>
@@ -593,15 +621,30 @@ async function runImport(file) {
   )
 }
 
-function exportStudents() {
-  const data = JSON.stringify(store.students, null, 2)
-  const blob = new Blob([data], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `学生档案-${toDateStr()}.json`
-  a.click()
-  URL.revokeObjectURL(url)
+// P15：导出多样化（JSON / CSV / Excel / 打印 HTML）
+function onExport (cmd) {
+  if (cmd === 'json') {
+    exportJSON('学生档案', store.students)
+    ElMessage.success('JSON 已导出')
+    return
+  }
+  const headers = ['学号', '姓名', '性别', '班级', '专业', '状态', '关注级别', '画像标签', '宿舍', '联系电话', '紧急联系人', '家庭住址']
+  const rows = store.students.map(s => [
+    s.studentNo || '', s.name || '', s.gender || '', s.class || '', s.major || '', s.status || '',
+    getFocusLevel(s) ? focusLevelLabel(getFocusLevel(s)) : '',
+    studentTags(store, s).map(t => t.label).join('、'),
+    s.dorm || '', s.phone || '', s.emergencyContact || '', s.homeAddress || ''
+  ])
+  if (cmd === 'csv') {
+    exportCSV('学生档案', headers, rows)
+  } else if (cmd === 'xls') {
+    exportXLS('学生档案', `学生档案（${store.students.length} 人）`, headers, rows,
+      [`共 ${store.students.length} 名学生 · ${store.classList.length} 个班级`])
+  } else if (cmd === 'html') {
+    exportPrintHTML('学生档案打印模板', `学生档案（${store.students.length} 人）`, [
+      { title: '学生名册', headers, rows }
+    ])
+  }
   ElMessage.success('导出成功')
 }
 </script>

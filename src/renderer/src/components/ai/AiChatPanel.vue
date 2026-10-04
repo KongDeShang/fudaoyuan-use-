@@ -89,6 +89,26 @@
                 <div v-if="c.note" class="ans-card__note">{{ c.note }}</div>
               </div>
             </div>
+
+            <!-- P5 数字口径说明：统计数字是"怎么算出来的"要在数字旁边讲清楚。
+                 权威结论由本机算法算出，口径与成绩页/制度一致；这里按结论中出现的
+                 关键词挂对应口径卡（hover/点击可看）。纯展示层，不改变任何数字。 -->
+            <div v-if="caliberNotes(msg).length" class="ans-caliber">
+              <span class="ans-caliber__label">数字口径</span>
+              <el-popover
+                v-for="n in caliberNotes(msg)"
+                :key="n.key"
+                placement="top"
+                :width="280"
+                trigger="hover"
+                popper-class="ans-caliber__popper"
+              >
+                <template #reference>
+                  <span class="ans-caliber__chip">ⓘ {{ n.key }}</span>
+                </template>
+                <div class="ans-caliber__body">{{ n.note }}</div>
+              </el-popover>
+            </div>
           </div>
 
           <!-- 换个视角（3c-3）：同一批数字还能怎么看，由能力表说了算。
@@ -357,6 +377,48 @@ function shortLabel (label) {
   m = /^(\d{4})-(\d{2})$/.exec(s)
   if (m) return `${Number(m[2])}月`
   return s.length > 6 ? s.slice(-6) : s
+}
+
+/* ── P5 数字口径说明 ──────────────────────────────────────────
+ * 统计数字旁要讲清楚"怎么算的"。口径与成绩页 scoreStats / 综测满分 100 /
+ * GPA 满绩 4.0 / 学业预警制度 全部一致（answer.js 注释里的同一套口径）。
+ * 纯展示层：按权威结论里出现的关键词挂对应说明卡，不改变任何数字。
+ */
+const CALIBER_DICT = [
+  {
+    key: '加权平均分',
+    keys: ['加权平均分'],
+    note: '加权平均分 = Σ(各科最新成绩 × 学分) ÷ Σ学分；同一科目取最近一次（正考/补考/重修后）的成绩计算，与成绩页一致。'
+  },
+  {
+    key: '及格率',
+    keys: ['及格率'],
+    note: '及格率 = 60 分及以上人次 ÷ 参与考试人次 × 100%；缺满分按百分制 100 计（与成绩页同一口径）。'
+  },
+  {
+    key: '优秀率',
+    keys: ['优秀率'],
+    note: '优秀率 = 85 分及以上人次 ÷ 参与考试人次 × 100%。'
+  },
+  {
+    key: '综测',
+    keys: ['综测'],
+    note: '综测为百分制，满分 100 分；平均分为各学期综测分的算术平均。'
+  },
+  {
+    key: 'GPA',
+    keys: ['绩点', 'GPA'],
+    note: 'GPA 满绩为 4.0，按成绩页 11 档绩点表换算（如 90 分以上为 4.0 档）。'
+  },
+  {
+    key: '不及格',
+    keys: ['不及格'],
+    note: '不及格按正考（首考）成绩低于 60 分计；补考/重修轮次另计，不及格门数与学业预警口径一致。'
+  }
+]
+function caliberNotes (msg) {
+  const a = String(msg?.authority || '')
+  return CALIBER_DICT.filter(d => d.keys.some(k => a.includes(k)))
 }
 
 /** 当前页面该给的问法。路由一变就换 —— 这就是"上下文感知"的全部实现。 */
@@ -652,6 +714,21 @@ function openReport (msg) {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px;
 }
 .ans-lenses__label { font-size: 12px; color: var(--text-3); }
+
+/* P5 数字口径说明：结论块底部一行小字卡，hover/点击看口径 */
+.ans-caliber {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-color);
+}
+.ans-caliber__label { font-size: 11px; color: var(--text-3); margin-right: 2px; }
+.ans-caliber__chip {
+  cursor: help; font-size: 11.5px; color: var(--text-2);
+  padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--border-color); background: var(--bg-mute, rgba(0,0,0,0.03));
+}
+.ans-caliber__chip:hover { color: var(--accent); border-color: var(--accent); }
+.ans-caliber__body { font-size: 12.5px; line-height: 1.6; color: var(--text-1); }
+
 
 /* 结论对应的页面入口 */
 .ans-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

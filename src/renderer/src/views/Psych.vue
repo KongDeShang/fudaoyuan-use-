@@ -17,6 +17,15 @@
       </div>
     </div>
 
+    <!-- P9：心理摸排分析面板（默认折叠） -->
+    <DataPanel
+      title="心理摸排分析"
+      :brief="panelBrief"
+      :kpis="panelKpis"
+      :bars="panelBars"
+      bar-legend="班级摸排覆盖率：已摸排人数 / 班级总人数"
+    />
+
     <!-- 一级卡片：按班级视图=班级卡片；按时间节点视图=节点卡片 -->
     <template v-if="!ui.level1">
       <div class="psych-period-bar">
@@ -140,6 +149,7 @@ import { psychLevelLabel, psychLevelVariant } from '../utils/psych'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -192,6 +202,42 @@ const screenedNames = computed(() => {
   return set
 })
 const screenedCount = computed(() => screenedNames.value.size)
+
+// ---- P9 分析面板 ----
+const l1PsychCount = computed(() => (store.students || []).filter(s => (s.focusLevel === 'L1' || s.attention === 'L1') && (s.focusCategory === '心理' || s.category === '心理')).length)
+
+const panelKpis = computed(() => [
+  { label: '本期已摸排', value: screenedCount.value, hint: `${currentPeriodLabel.value}` },
+  { label: '待摸排', value: pendingList.value.length, hint: '本期未填写晴雨表' },
+  { label: 'L1 心理关注', value: l1PsychCount.value, hint: '重点学生（心理类）' }
+])
+
+const panelBars = computed(() => {
+  const map = new Map()
+  for (const s of store.students || []) {
+    const cls = s.class || '未分班'
+    if (!map.has(cls)) map.set(cls, { label: cls, total: 0, done: 0 })
+    map.get(cls).total++
+  }
+  for (const r of store.psych || []) {
+    const s = store.studentByName(r.studentName)
+    const cls = s?.class || '未分班'
+    if (map.has(cls)) map.get(cls).done++
+  }
+  return [...map.values()]
+    .map(g => ({
+      label: g.label,
+      value: g.total ? Math.round(g.done / g.total * 100) : 0,
+      valueText: `${g.done}/${g.total}`
+    }))
+    .sort((a, b) => (b.value || 0) - (a.value || 0))
+    .slice(0, 12)
+})
+
+const panelBrief = computed(() => {
+  const pct = store.students.length ? Math.round(screenedCount.value / store.students.length * 100) : 0
+  return `本期摸排 ${screenedCount.value}/${store.students.length} 人（${pct}%）`
+})
 const pendingList = computed(() => store.students
   .filter(s => !screenedNames.value.has(s.name))
   .sort((a, b) => String(a.class || '').localeCompare(String(b.class || ''))))

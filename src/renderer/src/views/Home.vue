@@ -138,6 +138,25 @@
               </div>
             </div>
           </div>
+          <!-- P12：预警 14 日趋势 -->
+          <div v-if="trend.length" class="alert-trend">
+            <div class="alert-trend__title">近 {{ trend.length }} 日命中趋势</div>
+            <div class="alert-trend__bars">
+              <div
+                v-for="t in trend"
+                :key="t.date"
+                class="alert-trend__col"
+                :title="`${t.date}：${t.total} 条命中`"
+              >
+                <div
+                  class="alert-trend__bar"
+                  :class="{ 'is-today': t.isToday }"
+                  :style="{ height: trendHeight(t.total) + '%' }"
+                />
+                <span class="alert-trend__day" :class="{ 'is-today': t.isToday }">{{ t.short }}</span>
+              </div>
+            </div>
+          </div>
           <div class="alert-footer">
             <span class="tiny">规则引擎自动扫描（{{ ruleCount }} 类规则命中），仅供参考，请以辅导员实际了解为准。</span>
           </div>
@@ -274,13 +293,14 @@
  * 所有统计口径在 composables/useDashboard.js（可单测），
  * 环形图的 echarts 生命周期在 components/home/StudentDonut.vue。
  */
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { generateDemoData } from '../utils/demo'
 import StatCards from '../components/data-display/StatCards.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
+import { alertTrend } from '../utils/alertTrend'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import TrendChart from '../components/data-display/TrendChart.vue'
 import StudentDonut from '../components/home/StudentDonut.vue'
@@ -349,6 +369,21 @@ const {
   toggleTask
 } = useDashboard(store)
 
+// P12：预警趋势（14 日迷你柱）
+const trend = computed(() => {
+  const today = new Date().toISOString().slice(0, 10)
+  return alertTrend(14).map(e => ({
+    ...e,
+    short: e.date.slice(5),
+    isToday: e.date === today
+  }))
+})
+
+function trendHeight (v) {
+  const max = trend.value.reduce((a, x) => Math.max(a, x.total || 0), 0) || 1
+  return Math.max(6, Math.min(100, ((v || 0) / max) * 100))
+}
+
 // App.vue 的外壳已经在 onMounted 里初始化过一次，这里必须带同样的守卫。
 // 不带守卫时首页挂载会再发一次 initStore：两次并发读盘（IndexedDB + localStorage）
 // 各拿到一份快照，谁后返回谁赢，可能把已经开始的编辑覆盖掉。
@@ -358,6 +393,51 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.alert-trend {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line-2, #ececec);
+}
+.alert-trend__title {
+  font-size: 12px;
+  color: var(--text-2, #555);
+  margin-bottom: 8px;
+}
+.alert-trend__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 64px;
+}
+.alert-trend__col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  justify-content: flex-end;
+}
+.alert-trend__bar {
+  width: 100%;
+  max-width: 22px;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(180deg, rgba(234, 102, 104, .55), rgba(234, 102, 104, .85));
+  transition: height .3s ease;
+}
+.alert-trend__bar.is-today {
+  background: linear-gradient(180deg, #ea6668, #c74445);
+  box-shadow: 0 0 0 2px rgba(234, 102, 104, .2);
+}
+.alert-trend__day {
+  font-size: 10px;
+  color: var(--text-3, #8a8a8a);
+}
+.alert-trend__day.is-today {
+  color: var(--danger, #ea6668);
+  font-weight: 600;
+}
+
 .home-view {
   max-width: 1400px;
   margin: 0 auto;

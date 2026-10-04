@@ -23,7 +23,7 @@ const CATEGORY_LABEL = {
 }
 
 /** 每条规则的触发条件说明（静态文案，与 DEFAULT_RULES 一一对应） */
-const RULE_DESCRIPTIONS = {
+export const RULE_DESCRIPTIONS = {
   'psych-l1': '关注等级为一级（L1）且类别为心理',
   'study-warning': '学业预警记录状态为「预警中」',
   'gpa-low': '当前学期绩点低于警戒线（默认 2.0，可在设置调整）',
