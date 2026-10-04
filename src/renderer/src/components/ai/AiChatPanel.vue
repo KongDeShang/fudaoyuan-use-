@@ -218,6 +218,11 @@
               <el-button link size="small" @click="copyAnswer(msg)">
                 <el-icon><DocumentCopy /></el-icon> 复制结论
               </el-button>
+              <!-- HTML 报告页（模块 2）：内容多（正文 ≥6 行或带卡片）时给出口，
+                   点击用新窗口渲染一份完整报告 —— 不占聊天框，图也看得全 -->
+              <el-button v-if="wantsReport(msg)" link size="small" @click="openReport(msg)">
+                <el-icon><Document /></el-icon> 查看完整报告
+              </el-button>
               <el-button link size="small" @click="toTask(msg)">
                 <el-icon><List /></el-icon> 转成待办
               </el-button>
@@ -302,6 +307,7 @@ import {
 } from '../../utils/ai/chatSession'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
 import { shapeLenses } from '../../utils/ai/answerShape'
+import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 
 defineProps({
   /** 抽屉里的窄面板：气泡更宽、欢迎块更小、输入框一行 */
@@ -444,6 +450,33 @@ function rollbackProposal(msg, wp) {
 // 用 watch 而不是把容器交给 chatSession 去记：滚动只在"看得见的那一个面板"上有意义，
 // 交给 session 会让两处界面互相把滚动位置抢来抢去。
 watch(() => messages.value.length, scrollToBottom)
+
+/* ── HTML 报告页（模块 2）──────────────────────────────────────
+ * 把这条回答渲染成完整 HTML，用 Blob URL 在新窗口打开。
+ * Electron 可能拦截 window.open（返回 null）→ 退回隐式 <a target=_blank> 触发。
+ * Blob URL 延时回收：新窗口可能还在加载，立刻 revoke 会让它白屏。 */
+function openReport (msg) {
+  const html = buildHtmlReport({
+    question: msg.question || msg.content || '',
+    authority: msg.authority,
+    cards: msg.cards,
+    refs: msg.refs,
+    time: msg.time
+  })
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const w = window.open(url, '_blank')
+  if (!w) {
+    const a = document.createElement('a')
+    a.href = url
+    a.target = '_blank'
+    a.rel = 'noopener'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
+}
 </script>
 
 <style scoped>
