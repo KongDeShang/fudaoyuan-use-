@@ -58,11 +58,15 @@ describe('档位表（ModelRegistry.TIERS）', () => {
     })
   })
 
-  it('capabilities 只写已接线的能力：light 只有 narrate，plus/strong 另带 plan', () => {
+  it('capabilities 的档位归属：light 只有 narrate，plus/strong 另带 plan', () => {
     const light = TIERS.find(t => t.id === 'light')
     expect(light.capabilities).toEqual(['narrate'])
-    // plan 能力已由 utils/ai/planning.js 接线（提示词/解析/对账/校验/执行/确认卡），
-    // 3B/7B 上下文足够承载结构化规划，故如实声明；0.5B 只有 1024 上下文，不声明。
+    // plan 由 utils/ai/planning.js 接线（提示词/解析/对账/校验/执行/确认卡），
+    // 3B/7B 上下文足够承载结构化规划，故声明；0.5B 只有 1024 上下文，不声明。
+    //
+    // narrate 只是**档位归属**的正确性：叙述层今天在渲染层没有调用点
+    // （见 utils/ai/narrate.js 顶部），所以界面把它标为"（预留）"。
+    // 断言的是注册表怎么写，不是"这项已经在跑"。
     for (const t of TIERS) {
       if (t.id === 'light') continue
       expect(t.capabilities).toContain('narrate')

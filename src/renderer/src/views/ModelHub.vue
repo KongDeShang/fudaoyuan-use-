@@ -368,13 +368,15 @@ let unsubProgress = () => {}
 
 const CAP_LABELS = { narrate: '叙述', diagnose: '诊断', summarize: '摘要', reason: '推演', plan: '规划' }
 /**
- * 已真正接线的能力 —— 「叙述」由 utils/ai/narrate.js 提供；
- * 「规划」由 utils/ai/planning.js 提供（3B/7B 挡位：把问题拆成查询计划/写操作，
- * 数字仍由本机算出，写操作须经确认卡）。
- * 其余几个在 ModelRegistry 里声明了但全仓没有调用点，换更大的档位也不会让它们出现。
- * 角标一视同仁地写着"诊断"，读起来像"这档就能诊断"，与实现不符；预留项加后缀并弱化配色。
+ * 已真正接线的能力 —— 只有「规划」一项：由 utils/ai/planning.js 提供
+ * （3B/7B 挡位：把问题拆成查询计划/写操作，数字仍由本机算出，写操作须经确认卡）。
+ *
+ * 「叙述」**不在**这一集合里：`utils/ai/narrate.js` 的生成函数全项目零调用
+ * （现状见该文件顶部与本文件上半部分那段说明），所以它和 diagnose / summarize /
+ * reason 一样属于"注册表声明了、但没有调用点"——加后缀、弱化配色才是如实展示。
+ * 这里曾经把 narrate 算作"已接线"，与同一文件里的自述直接打架。
  */
-const ACTIVE_CAPS = new Set(['narrate', 'plan'])
+const ACTIVE_CAPS = new Set(['plan'])
 function capLabel(c) { return (CAP_LABELS[c] || c) + (ACTIVE_CAPS.has(c) ? '' : '（预留）') }
 
 const currentTier = computed(() => tiers.value.find(t => t.id === currentTierId.value) || null)
