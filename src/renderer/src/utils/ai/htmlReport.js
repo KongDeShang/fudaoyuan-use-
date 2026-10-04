@@ -18,6 +18,8 @@
  *   · 横向条：双色线性渐变 + 圆角轨道 + 最高项徽标
  *   · 趋势：SVG 折线 + 渐变面积填充 + 数值圆点 + 底部刻度（同一批 points 数据）
  *   · 多卡片：≥2 张自动两列网格（窄屏回单列），卡片微阴影、语义色板
+ *   · 整段文本卡片（模块导出的完整 CSV）：等宽 `<pre>` 原样全画，一个字不截 ——
+ *     气泡里只能给 6 行预览，剩下的行数是**这一页**在承诺
  *   · 正文段落、参考入口按钮化、打印样式
  *
  * 数据安全：正文里的学生姓名、班级名一律 HTML 转义后输出（本地数据也要转义，
@@ -148,9 +150,37 @@ function renderTrend (c, i) {
   </div>`
 }
 
-/** 一张卡片 → HTML。bars 用横向渐变条，其余（trend 等）用 SVG 折线面积图 */
+/**
+ * text：整段文本（模块导出的 CSV 走这条路）—— 原样放进 `<pre>`，一个字都不截。
+ *
+ * 报告页要能承载"正文里放不下的那份数据"：模块导出的回答只能在气泡里给
+ * 6 行预览，剩下几百行的承诺就是"在报告页里"。这里必须**真的画出来** ——
+ * 形状不认的卡片会被静默丢掉（见 renderCard 的兜底），而屏幕上什么都看不出来，
+ * 那正是"内容见报告页"这句话变成假话的方式。
+ */
+function renderText (c) {
+  const text = String(c.text || '')
+  if (!text) return ''
+  return `
+  <div class="card">
+    <div class="card-head">
+      <h3 class="card-title">${escHtml(c.title || '')}</h3>
+    </div>
+    <pre class="csv">${escHtml(text)}</pre>
+  </div>`
+}
+
+/**
+ * 一张卡片 → HTML。bars 用横向渐变条，trend 用 SVG 折线面积图，text 用 `<pre>`。
+ *
+ * **认不出的形状返回空串是有意为之**（不是"尽力画一点"）：卡片形状不对时
+ * 硬画会画出柱子高度来自 undefined 的空图，比不画更坏。代价是生成方与这里
+ * 一旦对不上，报告页会**悄悄**少一块 —— 所以每加一种卡片，两边都要有测试钉住
+ * （见 tests/htmlReport.test.js 与 tests/moduleExport.test.js）。
+ */
 function renderCard (c, i) {
   if (c.kind === 'bars') return renderBars(c, i)
+  if (c.kind === 'text') return renderText(c, i)
   return renderTrend(c, i)
 }
 
@@ -271,6 +301,17 @@ export function buildHtmlReport (o = {}) {
   .card-delta { margin-top: 2px; padding-top: 9px; border-top: 1px dashed var(--line); font-size: 13px; color: var(--ink); word-break: break-word; }
   .card-note { font-size: 12px; color: var(--ink-3); }
 
+  /* 整段文本（模块导出的完整 CSV）。**一个字都不截**：这一块就是"完整内容见
+     报告页"那句话的兑现处。等宽 + pre 保住列对齐，横向溢出交给滚动条，
+     纵向给一个高度上限免得几十万行把页面撑成一条。打印时放开这两个限制。 */
+  .csv {
+    margin: 0; max-height: 62vh; overflow: auto;
+    background: #fbfcfe; border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 14px; font-size: 12px; line-height: 1.65;
+    font-family: ui-monospace, Consolas, 'Courier New', monospace;
+    color: var(--ink); white-space: pre; tab-size: 4;
+  }
+
   /* 参考入口 */
   .refs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   .ref {
@@ -292,7 +333,11 @@ export function buildHtmlReport (o = {}) {
     section.body { padding: 14px 15px; }
     .offline-tag { margin-left: 0; }
   }
-  @media print { body { background: #fff; } .card, section.body { border-color: #d8dbe4; box-shadow: none; } }
+  @media print {
+    body { background: #fff; }
+    .card, section.body { border-color: #d8dbe4; box-shadow: none; }
+    .csv { max-height: none; overflow: visible; }
+  }
 </style>
 </head>
 <body>

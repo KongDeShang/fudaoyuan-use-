@@ -123,7 +123,7 @@ export function buildModuleCsv (store, id) {
 
 /**
  * AI 回答用：生成「模块导出」草稿。
- * 预览前 6 行 + 行数；完整 CSV 放进 cards 由 HTML 报告页展示。
+ * 预览前 6 行 + 行数；完整 CSV 由报告页展示（见下面 expandCsvCard）。
  */
 export function buildModuleExport (store, opts) {
   const id = opts && opts.moduleId
@@ -135,6 +135,49 @@ export function buildModuleExport (store, opts) {
   lines.push(`共 ${r.rows} 条记录，CSV 已生成：`)
   const preview = r.csv.split('\n').slice(0, 6).join('\n')
   lines.push('```csv\n' + preview + (r.rows > 5 ? `\n…（共 ${r.rows} 行，完整内容见「查看完整报告」）` : '') + '\n```')
-  lines.push('完整 CSV 已放进报告页，可整段复制到表格软件。')
-  return { lines, refs: [], cards: [{ text: r.csv }], narratable: true }
+  lines.push('完整 CSV 在「导出报告页」里（浏览器中可整段复制到表格软件）。')
+  return { lines, refs: [], cards: [csvCard(id, spec.title, r.rows)], narratable: true }
+}
+
+/**
+ * 模块导出的卡片：**只记"是哪个模块、本来有多少行"**，不装 CSV 正文。
+ *
+ * 这里原来装的是 `{ text: r.csv }` —— 一个报告页读不懂的形状（它只认 bars/trend），
+ * 于是那句"完整内容见「查看完整报告」"指向的报告页里**一个字节的 CSV 都没有**：
+ * 正文里只有预览那 6 行，卡片被静默丢掉，界面上没有任何一处说少了东西。
+ *
+ * 为什么不干脆把 CSV 装进卡片：那是**整库一起写盘**的（会话、备份都含它），
+ * 示例数据一次「导出成绩数据」就是 531 KB，20 个会话能把备份撑到几十 MB。
+ * 记下模块 id，等**真要那份报告时**再按当前数据现生成（见 expandCsvCard）。
+ */
+function csvCard (moduleId, title, rows) {
+  return { kind: 'csv', moduleId, title: `${title} · 完整 CSV`, rows }
+}
+
+/**
+ * 把一条 csv 卡片展开成报告页能画的文本卡片。
+ *
+ * 在**打开报告的那一刻**按当前数据现生成 —— 卡片刻意不存 CSV 正文（见 csvCard）。
+ * 因此这里有两件事必须说出来，不能让报告页悄悄少给：
+ *   · 模块读不出来了（数据被清空 / 卡片是旧版本写的）→ 写明是哪一步、为什么；
+ *   · 提问时的行数与现在的行数不一样 → 把两个数都摆出来。报告页上那段正文
+ *     是**提问当时**算的，CSV 是**现在**的，不说就成了一页自相矛盾的数字。
+ *
+ * @param {Object} store appStore
+ * @param {Object} card  `{ kind:'csv', moduleId, title, rows }`
+ * @returns {{kind:'text', title:string, text:string}} 报告页的 renderText 认这个形状
+ */
+export function expandCsvCard (store, card) {
+  const title = (card && card.title) || '模块导出'
+  const id = card && card.moduleId
+  const r = buildModuleCsv(store, id)
+  if (!r.ok) {
+    return { kind: 'text', title, text: `这份报告生成时读不到「${id || '该'}」模块的数据：${r.reason}` }
+  }
+  const asked = Number(card && card.rows)
+  const changed = Number.isFinite(asked) && asked !== r.rows
+  const head = changed
+    ? `（提问时是 ${asked} 行，生成这份报告时是 ${r.rows} 行 —— 两边之间数据变过）\n`
+    : ''
+  return { kind: 'text', title, text: head + r.csv }
 }

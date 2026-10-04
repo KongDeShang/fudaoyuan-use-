@@ -67,6 +67,16 @@ const STORED_FIELDS = [
 const SHAPE_MODES = ['rank', 'group', 'trend', 'compare']
 
 /**
+ * 认识的卡片形状。白名单的理由和视角表一样：形状不认识的卡片，界面按自己的
+ * 直觉去画只会画出空图（见 sanitizeCards 的说明），
+ * 而**报告页对认不出的形状是整块丢掉**（htmlReport.renderCard）——
+ * 所以这里放过一种形状之前，那两个地方必须都已经认识它。
+ *   bars / trend：column 图与时间柱（answerShape 产出）
+ *   csv：只记模块 id 与行数，报告页打开时现生成（moduleExport 产出）
+ */
+const CARD_KINDS = ['bars', 'trend', 'csv']
+
+/**
  * 写提案允许的状态。磁盘上可能是旧版本写的 —— 认不出的状态一律标 expired。
  * `rolledback`（写进去过、又撤回来了）与 `cancelled`（从没写过）必须分开：
  * 界面上两者都是一枚徽标，混成一个就再也看不出"这条到底动没动过数据"。
@@ -105,6 +115,10 @@ function sanitizeWriteProposal(raw) {
  * 而界面要按它画柱子、算宽度 —— 所以形状不对的一律丢掉，不是"尽力渲染"。
  * 一半可信的卡片比没有卡片更坏：柱子高度来自 value，value 是字符串时
  * 宽度会算成 NaN，画出来是一排零宽的空气。
+ *
+ * 「认哪些形状」以 **CARD_KINDS** 为准，别在这里另写一串字面量 ——
+ * 这一层丢掉一种卡片，屏幕上不会报错，只会**少一块**（报告页对认不出的形状
+ * 同样是整块丢），所以加形状时三处（这里、htmlReport、两个视图）要一起认。
  */
 function sanitizeCards(raw) {
   if (!Array.isArray(raw)) return []
@@ -127,19 +141,36 @@ function sanitizeCards(raw) {
     // 不是替用户决定看多少条。
     .slice(0, 2000)
   return raw
-    .filter(c => c && (c.kind === 'bars' || c.kind === 'trend'))
-    .map(c => ({
-      kind: c.kind,
-      title: typeof c.title === 'string' ? c.title : '',
-      unit: typeof c.unit === 'string' ? c.unit : '',
-      note: typeof c.note === 'string' ? c.note : '',
-      delta: typeof c.delta === 'string' ? c.delta : '',
-      // 只留这个类型**认的那一个**数组：bars 没有 points、trend 没有 rows。
-      // 两个都写上"更整齐"，但那样存下来/读回来的形状和内存里算出来的
-      // 就不是同一个了 —— 卡片是同一份数据的两种摆法，形状再分叉一次没好处
-      ...(c.kind === 'bars' ? { rows: rows(c.rows) } : { points: rows(c.points) })
-    }))
-    .filter(c => c.kind === 'bars' ? c.rows.length : c.points.length)
+    .filter(c => c && CARD_KINDS.includes(c.kind))
+    .map(c => {
+      const title = typeof c.title === 'string' ? c.title : ''
+      // csv 卡片是**指向数据的指针**（模块 id + 当时的行数），不含正文 ——
+      // 报告页打开时按当前数据现生成（见 moduleExport.expandCsvCard）。
+      // 它必须活过落盘：丢掉它，重新打开会话后那条回答就只剩"完整 CSV 在报告页"
+      // 的正文和一张空卡片，而报告页里一个字节都没有。
+      if (c.kind === 'csv') {
+        return {
+          kind: 'csv',
+          title,
+          moduleId: typeof c.moduleId === 'string' ? c.moduleId : '',
+          rows: num(c.rows)
+        }
+      }
+      return {
+        kind: c.kind,
+        title,
+        unit: typeof c.unit === 'string' ? c.unit : '',
+        note: typeof c.note === 'string' ? c.note : '',
+        delta: typeof c.delta === 'string' ? c.delta : '',
+        // 只留这个类型**认的那一个**数组：bars 没有 points、trend 没有 rows。
+        // 两个都写上"更整齐"，但那样存下来/读回来的形状和内存里算出来的
+        // 就不是同一个了 —— 卡片是同一份数据的两种摆法，形状再分叉一次没好处
+        ...(c.kind === 'bars' ? { rows: rows(c.rows) } : { points: rows(c.points) })
+      }
+    })
+    .filter(c => (c.kind === 'csv'
+      ? !!c.moduleId
+      : (c.kind === 'bars' ? c.rows.length : c.points.length)))
     .slice(0, 8)
 }
 

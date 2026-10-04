@@ -79,7 +79,7 @@
                   </div>
                 </div>
 
-                <div v-else class="ans-card__cols">
+                <div v-else-if="c.kind === 'trend'" class="ans-card__cols">
                   <div v-for="(p, pi) in bubblePoints(c)" :key="pi" class="ans-card__col">
                     <span
                       class="ans-card__colbar"
@@ -88,6 +88,14 @@
                     />
                     <span class="ans-card__collabel">{{ shortLabel(p.label) }}</span>
                   </div>
+                </div>
+
+                <!-- 模块导出的完整 CSV：正文里只有 6 行预览，剩下的几百行在报告页。
+                     气泡里**不画**那份 CSV（几十万字符会把消息区拖死），
+                     但要说清"去哪看、有多少行"—— 只留一张空卡片等于没说。 -->
+                <div v-else-if="c.kind === 'csv'" class="ans-card__csv">
+                  <span class="ans-card__csv-rows">完整 CSV · {{ c.rows }} 行</span>
+                  <span class="ans-card__csv-hint">点下面的「导出报告页」，在浏览器里整段复制到表格软件</span>
                 </div>
 
                 <div v-if="c.delta" class="ans-card__delta">{{ c.delta }}</div>
@@ -371,7 +379,8 @@ import { useRoute } from 'vue-router'
 import {
   messages, inputText, busy, noModel, activeTruncated,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession,
-  confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending
+  confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
+  materializeReportCards
 } from '../../utils/ai/chatSession'
 import { ElMessage } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS } from '../../utils/ai/pageContext'
@@ -580,7 +589,9 @@ async function openReport (msg) {
   const html = buildHtmlReport({
     question,
     authority: msg.authority,
-    cards: msg.cards,
+    // 模块导出的卡片只记了模块 id：CSV 正文在**这一刻**按当前数据现生成
+    // （见 chatSession.materializeReportCards）。
+    cards: materializeReportCards(msg.cards),
     refs: msg.refs,
     time: msg.time
   })
@@ -783,6 +794,13 @@ async function openReport (msg) {
   font-size: 12px; color: var(--text-2); overflow-wrap: break-word;
 }
 .ans-card__note { margin-top: 4px; font-size: 11px; color: var(--text-mute); }
+/* 模块导出的完整 CSV 在气泡里只留一行说明（正文里那份 CSV 一行都不进 DOM） */
+.ans-card__csv { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ans-card__csv-rows {
+  font-size: 12px; font-weight: 600; color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+.ans-card__csv-hint { font-size: 11px; color: var(--text-mute); }
 
 /* 换个视角（3c-3）。与下面的页面入口（.ans-refs）分开成两行：
    一行是"同一批数字换个看法"，一行是"去看明细"，混在一排会让用户以为
