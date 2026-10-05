@@ -97,6 +97,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     revealFile: (payload) => ipcRenderer.invoke('policy:revealFile', payload)
   },
 
+  // 竞赛条目的通知文件（批次七 · 7F）。与 policy 同一套形状、另一个目录
+  // （userData/comp-files）—— 两边各自按自己的清单判断"文件还在不在本机"，
+  // 共用一个目录会互相把对方的文件认成自己的。
+  comp: {
+    addFile: (payload) => ipcRenderer.invoke('comp:addFile', payload),
+    openFile: (payload) => ipcRenderer.invoke('comp:openFile', payload),
+    deleteFile: (payload) => ipcRenderer.invoke('comp:deleteFile', payload),
+    listFiles: () => ipcRenderer.invoke('comp:listFiles'),
+    readFile: (payload) => ipcRenderer.invoke('comp:readFile', payload),
+    revealFile: (payload) => ipcRenderer.invoke('comp:revealFile', payload)
+  },
+
   // 本地模型引擎
   llm: {
     status: () => ipcRenderer.invoke('llm:status'),

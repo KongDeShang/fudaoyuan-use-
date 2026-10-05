@@ -72,10 +72,10 @@ function mainRegisteredChannels() {
   // 都对应这里某一个文件里真实存在的 ipcMain.handle。
   const files = [
     'appIpc.js', 'backupIpc.js', 'reportIpc.js', 'docsIpc.js', 'updateIpc.js',
-    // 政策文件库的附件（批次七 · 7A）：policy:addFile / openFile / deleteFile /
-    // listFiles。与 docsIpc 分文件、分目录，但规矩（白名单、体积、落点复核）
-    // 是从 docsIpc require 过去的，所以这里也不能漏掉它。
-    'policyIpc.js',
+    // 政策文件库的附件（批次七 · 7A）/ 竞赛的通知文件（7F）：policy:addFile…
+    // 与 comp:addFile…。7F 起两者的实现都搬进了工厂 recordFilesIpc.js，
+    // 入口文件只传参数 —— 所以下面还要把工厂里那一批按前缀展开（见后）。
+    'policyIpc.js', 'compIpc.js',
     // recoverScan.js 注册的是 backup:scanRecoverable / backup:readRecoverable
     // （批次六 · 8b）。通道名仍归 backupIpc 那一片，实现在这里 ——
     // 扫哪些目录、token 怎么发，与扫描逻辑是一件事，分开放只会漂移。
@@ -83,9 +83,21 @@ function mainRegisteredChannels() {
     'llm/llmEngine.js', 'llm/modelManager.js'
   ]
   const set = new Set()
+  const read = (f) => readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')
   for (const f of files) {
-    const src = readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')
-    for (const m of src.matchAll(/ipcMain\.handle\(\s*['"]([^'"]+)['"]/g)) set.add(m[1])
+    for (const m of read(f).matchAll(/ipcMain\.handle\(\s*['"]([^'"]+)['"]/g)) set.add(m[1])
+  }
+
+  // 工厂里注册的是 `ipcMain.handle(ch('addFile'), …)`，通道名是拼出来的 ——
+  // 上面那个正则看不到。前缀由**入口文件自己申报**（`channelPrefix: 'policy'`），
+  // 这里照着展开，而不是把六个通道名再手抄一遍：手抄的那份迟早会和工厂漂移，
+  // 而这条测试的全部价值就是"preload 打的每个通道主进程真的注册过"。
+  const factory = read('recordFilesIpc.js')
+  const names = [...factory.matchAll(/ipcMain\.handle\(\s*ch\(\s*'([^']+)'\s*\)/g)].map((m) => m[1])
+  for (const entry of ['policyIpc.js', 'compIpc.js']) {
+    const m = read(entry).match(/channelPrefix:\s*'([^']+)'/)
+    expect(m, `${entry} 里找不到 channelPrefix，展开工厂通道的锚点失效了`).toBeTruthy()
+    for (const n of names) set.add(`${m[1]}:${n}`)
   }
   return set
 }

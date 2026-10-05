@@ -18,16 +18,38 @@
     <el-card v-if="viewTab === 'competitions'" shadow="hover">
       <div v-if="store.comp.length" class="comp-list">
         <div v-for="record in sortedComps" :key="record.id" class="comp-item">
+          <!-- 赛事名就是详情入口（7F）。整行可点看着更省事，但行里有「编辑」「删除」
+               两个按钮，把整行做成按钮会变成按钮套按钮 —— 键盘和读屏都读不清。
+               所以只把名字本身做成可达的入口，与政策库同一条口径。 -->
           <div class="comp-item__info">
             <div class="comp-item__name">
-              {{ record.name }}
-              <span v-if="record.compClass" class="comp-class-tag">{{ record.compClass }}</span>
+              <span
+                class="comp-item__open"
+                role="button"
+                tabindex="0"
+                :aria-label="`查看详情：${record.name}`"
+                v-activate
+                @click="openCompDetail(record)"
+              >{{ record.name }}</span>
+              <CompClassTag v-if="record.compClass" :code="record.compClass" />
             </div>
-            <div class="comp-item__meta">{{ record.level }} · {{ record.organizer || '未指定' }}</div>
+            <div class="comp-item__meta">
+              <span>{{ record.level }}</span>
+              <span>· {{ record.organizer || '未指定' }}</span>
+              <!-- 这两个只说**记录上填了没有**，不断言文件在不在本机 ——
+                   文件在不在要看 comp-files 的清单，那件事在详情抽屉里说。 -->
+              <span v-if="record.notice" class="comp-item__tag" title="这条记录挂了通知文件">
+                <el-icon><Paperclip /></el-icon>通知文件
+              </span>
+              <span v-if="record.url" class="comp-item__tag" title="这条记录填了官网链接">
+                <el-icon><Link /></el-icon>官网
+              </span>
+            </div>
             <div v-if="record.date" class="comp-item__date">{{ record.date }}</div>
           </div>
           <StatusBadge :label="record.status || '进行中'" :variant="record.status === '已结束' ? 'info' : 'warning'" />
           <div class="comp-item__actions">
+            <el-button link size="small" @click="openCompDetail(record)">详情</el-button>
             <el-button link size="small" @click="openEditComp(record)">编辑</el-button>
             <el-button link size="small" type="danger" @click="confirmDeleteComp(record)">删除</el-button>
           </div>
@@ -92,7 +114,7 @@
               <div class="comp-item__info">
                 <div class="comp-item__name">
                   {{ record.compName }}
-                  <span v-if="compClassOf(record.compName)" class="comp-class-tag">{{ compClassOf(record.compName) }}</span>
+                  <CompClassTag v-if="compClassOf(record.compName)" :code="compClassOf(record.compName)" />
                 </div>
                 <div class="comp-item__meta">{{ awardLabel(record) }}</div>
               </div>
@@ -197,7 +219,7 @@
             <div class="honor-tl-top">
               <span class="honor-tl-title">
                 {{ r.title }}
-                <span v-if="r.kind === '竞赛获奖' && compClassOf(r.title)" class="comp-class-tag">{{ compClassOf(r.title) }}</span>
+                <CompClassTag v-if="r.kind === '竞赛获奖' && compClassOf(r.title)" :code="compClassOf(r.title)" />
               </span>
               <StatusBadge :label="r.kind" :variant="r.kind === '竞赛获奖' ? 'success' : 'info'" />
             </div>
@@ -208,6 +230,11 @@
       </el-timeline>
       <EmptyState v-else icon="Trophy" title="暂无获奖或成果记录" description="该学生还没有科创获奖或成果记录" />
     </el-drawer>
+
+    <!-- 赛事详情（批次七 · 7F）：类别徽标 / 通知文件 / 官网链接 三样并列。
+         改的是 store.comp 里那条记录本身，列表上的徽标与两个小标会自动跟着变，
+         所以这里不需要再听什么事件。 -->
+    <CompDetailDrawer v-model="compDetailOpen" :record="compDetailRecord" />
 
     <EditorModal ref="compEditorRef" :title="editingCompId ? '编辑赛事' : '新增赛事'" :fields="compFormFields" :model-value="compFormData" @submit="onCompSubmit" />
     <EditorModal ref="awardEditorRef" :title="editingAwardId ? '编辑获奖' : '新增获奖'" :fields="awardFormFields" :model-value="awardFormData" @submit="onAwardSubmit" />
@@ -228,6 +255,8 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import CompClassTag from '../components/comp/CompClassTag.vue'
+import CompDetailDrawer from '../components/comp/CompDetailDrawer.vue'
 
 const store = useAppStore()
 
@@ -237,6 +266,16 @@ function compClassOf(compName) {
   return c?.compClass || ''
 }
 const viewTab = ref('competitions')
+
+// ===== 赛事详情（批次七 · 7F）=====
+// 抽屉拿到的就是 store.comp 里那条记录**本身**（不是副本）：上传/替换/移除通知文件
+// 都是直接改它，列表上的徽标和两个小标跟着响应式更新，不需要再同步一次。
+const compDetailOpen = ref(false)
+const compDetailRecord = ref(null)
+function openCompDetail(record) {
+  compDetailRecord.value = record
+  compDetailOpen.value = true
+}
 
 // 获奖双视图
 const viewMode = ref('class')
@@ -260,6 +299,7 @@ function switchTab() {
   worksFilterTerm.value = ''
   worksDetailTerm.value = ''
   timelineOpen.value = false
+  compDetailOpen.value = false
 }
 function switchView() {
   drillIn.value = ''
@@ -310,7 +350,13 @@ const {
   idPrefix: 'comp',
   messages: { added: '赛事已添加', updated: '赛事已更新' },
   confirmText: () => '确定删除此赛事吗？',
-  defaults: { name: '', compClass: '', level: '校级', organizer: '', date: '', status: '进行中', notes: '' }
+  defaults: {
+    name: '', compClass: '', level: '校级', organizer: '', date: '', status: '进行中',
+    // 7F：官网链接（自由文本，详情抽屉里只在是 http/https 时才做成链接）。
+    // `notice` 是通知文件，**不在这个表单里** —— 弹窗没有"文件"这一档字段，
+    // 上传入口在详情抽屉（与政策附件同一个位置）。
+    url: '', notice: null, notes: ''
+  }
 })
 
 const {
@@ -334,6 +380,10 @@ const compFormFields = [
   { key: 'organizer', label: '主办方', type: 'input', placeholder: '主办单位' },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'status', label: '状态', type: 'select', options: COMP_STATUS },
+  // 7F：官网链接。**不做格式校验、不拦保存** —— 这里只是一个记事本格子，
+  // 真正的判断在详情抽屉里（不是 http/https 就原样显示成文字，不放 href）。
+  // 在录入这一步拦下来，用户得先搞明白我们的规矩才能存下他手上的信息。
+  { key: 'url', label: '官网链接', type: 'input', placeholder: 'https://…（没有就留空）' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
@@ -525,18 +575,22 @@ const timelineTitle = computed(() => {
 .comp-item__term { display: block; font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .comp-item__actions { display: flex; gap: 4px; }
 
-/* 竞赛类别标签 / 作者次序标签 */
-.comp-class-tag {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 8px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #fff;
-  background: linear-gradient(135deg, #6B8AFF, #8BA3FF);
-  border-radius: 999px;
-  vertical-align: 2px;
+/* 赛事名就是详情入口（键盘走到这里要和鼠标悬停一样看得出来） */
+.comp-item__open { cursor: pointer; }
+.comp-item__open:hover { color: var(--accent); text-decoration: underline; }
+.comp-item__open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* 「挂了通知文件 / 填了官网」两个小标。**只说记录上填了没有**，
+   不断言文件在不在本机（那要看 comp-files 的清单，详情抽屉里说）。 */
+.comp-item__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  color: var(--text-3);
 }
+
+/* 竞赛类别徽标的样式在 components/comp/CompClassTag.vue 里（一处定义、四处使用） */
 .author-tag {
   display: inline-flex;
   align-items: center;

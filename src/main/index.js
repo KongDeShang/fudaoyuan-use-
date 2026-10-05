@@ -10,6 +10,7 @@ const { prunePreUpdateBackups, createPreUpdateGuard } = require('./preUpdateBack
 const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
 const { registerPolicyIpc } = require('./policyIpc')
+const { registerCompIpc } = require('./compIpc')
 const { createUpdateController } = require('./autoUpdater')
 const { registerUpdateIpc } = require('./updateIpc')
 
@@ -124,6 +125,15 @@ function registerIpc() {
   // （资料库的 readAll 会把政策附件列成"用户放进去的文件"）。
   // 白名单、体积上限、落点复核仍取自 docsIpc —— 规矩只有一份。
   registerPolicyIpc({
+    ipcMain,
+    assertTrusted,
+    userDataDir: () => app.getPath('userData')
+  })
+
+  // 竞赛条目的通知文件（批次七 · 7F）。与政策附件同一套实现、**另一个目录**
+  // （userData/comp-files）：两个功能各自按"这个名字在我这批里有没有"判断
+  // 附件还在不在本机，共用一个目录就会互相把对方的文件认成自己的。
+  registerCompIpc({
     ipcMain,
     assertTrusted,
     userDataDir: () => app.getPath('userData')

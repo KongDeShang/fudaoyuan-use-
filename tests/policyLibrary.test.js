@@ -329,9 +329,16 @@ describe('体积极限与主进程必须是同一个数', () => {
   })
 
   it('附件用的是 docsIpc 那份白名单，不是自己抄的一份', () => {
-    const src = mainSrc('policyIpc.js')
-    expect(src).toMatch(/require\('\.\/docsIpc'\)/)
-    expect(src).not.toMatch(/new Set\(\s*\[\s*'pdf'/)
+    // 7F 之后实现搬进了工厂（policyIpc → recordFilesIpc → docsIpc），
+    // 这一环转手不能把"规矩只有一份"转丢：白名单必须还是从 docsIpc 取的，
+    // 而且不许在任何一层再抄一份字面量表。
+    expect(mainSrc('policyIpc.js')).toMatch(/require\('\.\/recordFilesIpc'\)/)
+    const impl = mainSrc('recordFilesIpc.js')
+    expect(impl).toMatch(/require\('\.\/docsIpc'\)/)
+    expect(impl).toMatch(/isAllowedExt/)
+    for (const f of ['policyIpc.js', 'compIpc.js', 'recordFilesIpc.js']) {
+      expect(mainSrc(f), `${f} 里抄了一份扩展名表`).not.toMatch(/new Set\(\s*\[\s*'pdf'/)
+    }
   })
 })
 

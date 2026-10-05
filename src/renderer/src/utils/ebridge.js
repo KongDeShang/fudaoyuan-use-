@@ -260,6 +260,50 @@ export async function revealPolicyFile(payload) {
   return await window.electronAPI.policy.revealFile(payload)
 }
 
+// ===== 竞赛条目的通知文件（批次七 · 7F）=====
+// 与政策附件同一套契约、另一个目录（userData/comp-files）。写成显式的五个函数
+// （而不是一个带参数的通用包装）是为了能在源码里 grep 到"谁在调用哪里"，
+// 与 addPolicyFile 那一组的风格一致。
+
+/** 把通知文件落进 userData/comp-files，返回主进程生成的落盘名 storedName */
+export async function addCompNotice(payload) {
+  if (!window.electronAPI?.comp?.addFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.comp.addFile(payload)
+}
+
+/** 用系统默认程序打开通知文件。只传 storedName，主进程自己拼路径 */
+export async function openCompNotice(payload) {
+  if (!window.electronAPI?.comp?.openFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.comp.openFile(payload)
+}
+
+/** 删通知文件。返回 { ok, removed }；removed:false = 文件本来就不在（不是失败） */
+export async function deleteCompNotice(payload) {
+  if (!window.electronAPI?.comp?.deleteFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.comp.deleteFile(payload)
+}
+
+/** 本机现有的通知文件落盘名清单 —— 用来认出"记录说有通知文件、文件却不在"的条目 */
+export async function listCompNotices() {
+  if (!window.electronAPI?.comp?.listFiles) return []
+  return await window.electronAPI.comp.listFiles()
+}
+
+/**
+ * 读通知文件字节（详情抽屉里内嵌预览用）。
+ * 读不到时**抛错**（与 openCompNotice 一致），调用方按"文件不在本机"处理。
+ */
+export async function readCompNotice(payload) {
+  if (!window.electronAPI?.comp?.readFile) throw new Error('非 Electron 环境，读不了通知文件')
+  return await window.electronAPI.comp.readFile(payload)
+}
+
+/** 在资源管理器里选中这个通知文件 */
+export async function revealCompNotice(payload) {
+  if (!window.electronAPI?.comp?.revealFile) throw new Error('非 Electron 环境，打不开文件夹')
+  return await window.electronAPI.comp.revealFile(payload)
+}
+
 // ===== AI 报告页 =====
 
 /**
