@@ -99,10 +99,14 @@ export function archiveFeedItem(store, item, { sourceName = '' } = {}) {
     sourceUrl: String(item.url || ''),
     summary: '',
     content: '',
-    // 出处写在这里而不是另加一个 source 字段：notes 是库里**已经会显示**的字段，
-    // 而一个现在没人读的结构化字段只会等到没人记得它是什么意思。
-    // 10d 要拿它做出处时，再加那时真的会读到的东西。
-    notes: `来自信息采集「${sourceText(item, sourceName)}」，${day} 归档；正文尚未抓取。`,
+    // 出处写在这里而不是另加一个 source 字段：notes 是库里**已经会显示**的字段。
+    // （10d 另加了 `source:{site,url,fetchedAt}` —— 那是给 AI 出处读的，
+    //  与这句给人读的说明各司其职，不是同一件事写两遍。）
+    //
+    // 这一句**只记归档本身**（谁、什么时候）。以前这里还跟着「正文尚未抓取」，
+    // 10d 接上自动抓取之后，那句话在抓成功时就成了记录里的一句假话 ——
+    // 而备注是用户核对这条记录时会读的唯一一处。抓取结果由 enrich 接在后面。
+    notes: `来自信息采集「${sourceText(item, sourceName)}」，${day} 归档。`,
     id: uid('pol'),
     createdAt: day
   }

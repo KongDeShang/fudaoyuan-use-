@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import zlib from 'zlib'
 import {
-  registerFeedsIpc, fetchPage, detectCharset, decodeBody, isFetchableUrl,
-  MAX_REDIRECTS, TIMEOUT_MS
+  registerFeedsIpc, fetchPage, fetchBinary, detectCharset, decodeBody, isFetchableUrl,
+  MAX_REDIRECTS, TIMEOUT_MS, MAX_BINARY_BYTES
 } from '../src/main/feeds/fetcher.js'
 
 /**
@@ -268,5 +268,146 @@ describe('feeds:fetch 通道', () => {
     const r = await handlers['feeds:fetch'](undefined, undefined)
     expect(r.ok).toBe(false)
     expect(r.kind).toBe('protocol')
+  })
+})
+
+/* ────────────── 10d：取附件字节（feeds:fetchBinary）────────────── */
+
+/**
+ * 取文本那一路（fetchPage）与取字节这一路（fetchBinary）共用同一个协议循环，
+ * 差别只有两处：上限（4MB vs 64MB）与**超限之后怎么办**。
+ *
+ * 这里盯的就是那两处：
+ *   · 附件**绝不截断** —— 半份 PDF 是一个坏文件，不是"抓到一半"。超限必须是
+ *     一个失败（kind:'too-large'），而不是一份写着 truncated 的成功；
+ *   · 上传上限必须与主进程收文件的 MAX_BYTES **是同一个数**，否则会出现
+ *     "下载下来了但存不进库"，而用户看到的是"已归档"和一个空附件位。
+ */
+describe('fetchBinary：取字节', () => {
+  const PDF = Buffer.from('%PDF-1.4\n%âãÏÓ\n1 0 obj\n', 'binary')
+
+  it('拿到字节、真名（Content-Disposition）与类型', async () => {
+    const request = fakeRequest({
+      'https://a.example/dl': {
+        bytes: PDF,
+        headers: { 'content-disposition': 'attachment; filename="评选办法.pdf"', 'content-type': 'application/pdf' }
+      }
+    })
+    const r = await fetchBinary('https://a.example/dl', { request })
+    expect(r.ok).toBe(true)
+    expect(Buffer.compare(r.bytes, PDF)).toBe(0)
+    expect(r.filename).toBe('评选办法.pdf')
+    expect(r.contentType).toBe('application/pdf')
+  })
+
+  it('RFC 5987 的 filename*（百分号编码的 UTF-8）也解得出来', async () => {
+    const request = fakeRequest({
+      'https://a.example/dl': {
+        bytes: PDF,
+        headers: { 'content-disposition': "attachment; filename*=UTF-8''%E9%80%9A%E7%9F%A5%E6%96%87%E4%BB%B6.pdf" }
+      }
+    })
+    const r = await fetchBinary('https://a.example/dl', { request })
+    expect(r.filename).toBe('通知文件.pdf')
+  })
+
+  it('响应头没给名字就从地址取，并按键值类型补扩展名（/download?id=1 这种）', async () => {
+    const request = fakeRequest({
+      'https://a.example/download?id=1': { bytes: PDF, headers: { 'content-type': 'application/pdf' } }
+    })
+    const r = await fetchBinary('https://a.example/download?id=1', { request })
+    // 没有这一步，这类附件会因为"名字里没有扩展名"被白名单拒掉
+    expect(r.filename).toBe('download.pdf')
+  })
+
+  it('名字里的路径分隔符被剥掉 —— 文件名不许决定写到哪儿', async () => {
+    const request = fakeRequest({
+      'https://a.example/dl': {
+        bytes: PDF,
+        headers: { 'content-disposition': 'attachment; filename="../../evil.pdf"' }
+      }
+    })
+    const r = await fetchBinary('https://a.example/dl', { request })
+    expect(r.filename).toBe('evil.pdf')
+    expect(r.filename).toMatch(/^[^/\\]+$/)
+    // 反斜杠那一路是 Windows 的玩法，单独一条（上面那个正则两条都盖住了）
+    const win = await fetchBinary('https://a.example/dl', {
+      request: fakeRequest({
+        'https://a.example/dl': {
+          bytes: PDF,
+          headers: { 'content-disposition': 'attachment; filename="C:\\Windows\\evil.pdf"' }
+        }
+      })
+    })
+    expect(win.filename).toBe('evil.pdf')
+  })
+
+  it('超限是**失败**，不是一份截断的成功 —— 半份 PDF 是个坏文件', async () => {
+    const request = fakeRequest({
+      'https://a.example/big': { bytes: Buffer.from('%PDF'), headers: {}, truncated: true }
+    })
+    const r = await fetchBinary('https://a.example/big', { request })
+    expect(r.ok).toBe(false)
+    expect(r.kind).toBe('too-large')
+    // 用户能做的下一步（自己去原文页下载）只有在他知道"多大算大"时才成立
+    expect(r.error).toContain(`${MAX_BINARY_BYTES / 1024 / 1024}MB`)
+  })
+
+  it('抓不到时原样透传 fetchPage 的失败（kind 与那句话都不改）', async () => {
+    const request = fakeRequest({ 'https://a.example/x': { status: 404, html: 'not found' } })
+    const r = await fetchBinary('https://a.example/x', { request })
+    expect(r.ok).toBe(false)
+    expect(r.kind).toBe('http')
+    expect(r.status).toBe(404)
+  })
+
+  it('协议闸门一样管用（附件地址也不能跳进 file:）', async () => {
+    const request = fakeRequest({ 'https://a.example/redir': { status: 302, headers: { location: 'file:///C:/Windows/win.ini' } } })
+    const r = await fetchBinary('https://a.example/redir', { request })
+    expect(r.ok).toBe(false)
+    expect(r.kind).toBe('protocol')
+  })
+})
+
+describe('feeds:fetchBinary 通道', () => {
+  function setup(opts = {}) {
+    const handlers = {}
+    const trusted = []
+    registerFeedsIpc({
+      ipcMain: { handle: (ch, fn) => { handlers[ch] = fn } },
+      assertTrusted: (event, channel) => { trusted.push(channel) },
+      request: opts.request
+    })
+    return { handlers, trusted }
+  }
+
+  it('先过来源校验、通道名如实传下去，返回字节', async () => {
+    const bytes = Buffer.from('%PDF-1.4')
+    const { handlers, trusted } = setup({
+      request: fakeRequest({ 'https://a.example/f.pdf': { bytes, headers: { 'content-type': 'application/pdf' } } })
+    })
+    const r = await handlers['feeds:fetchBinary']({}, { url: 'https://a.example/f.pdf' })
+    expect(trusted).toEqual(['feeds:fetchBinary'])
+    expect(r.ok).toBe(true)
+    expect(r.filename).toBe('f.pdf')
+  })
+
+  it('payload 缺字段也不崩（当空地址处理，返回协议不符）', async () => {
+    const { handlers } = setup({ request: fakeRequest({}) })
+    const r = await handlers['feeds:fetchBinary'](undefined, undefined)
+    expect(r.ok).toBe(false)
+    expect(r.kind).toBe('protocol')
+  })
+})
+
+describe('上限必须与主进程收文件的那个数一致', () => {
+  const mainSrc = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'main', f), 'utf-8')
+
+  it('MAX_BINARY_BYTES === docsIpc.MAX_BYTES', () => {
+    // 两个数各写各的，就会出现"下载下来了但存不进库" —— 而那一路的表现是
+    // 用户看到"已归档"、附件位空着，没有任何地方说得出为什么
+    const m = mainSrc('docsIpc.js').match(/const MAX_BYTES = (\d+) \* 1024 \* 1024/)
+    expect(m, 'docsIpc.js 里没找到 MAX_BYTES 的定义，这个测试的锚点失效了').toBeTruthy()
+    expect(Number(m[1]) * 1024 * 1024).toBe(MAX_BINARY_BYTES)
   })
 })

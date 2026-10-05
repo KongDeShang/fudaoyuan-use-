@@ -10,6 +10,10 @@
  * 没有的状态，缺什么就是空什么，界面显示「未标注」。
  */
 import { splitTokens, joinTokens } from './nameList'
+// 「这个地址能不能放进链接」的判定只有一处（safeUrl），出处里给的原文地址
+// 与列表页上的外链必须是同一套口径 —— 两套的话，会出现"列表里点得开、
+// AI 的出处里点不开"这种没人查得出来的差别。
+import { safeUrl } from './safeUrl'
 // 扩展名的取法只有 docParser 那一份（它本来就是"认文件类型"的地方）。
 // 这里自己再写一个正则的话，"哪些扩展名算 PDF"迟早会有两种答案。
 import { extOf } from './docParser'
@@ -174,6 +178,44 @@ export function policyCitation(record, pageNo, extra = {}) {
   if (Number.isFinite(n) && n > 0) parts.push(`第 ${n} 页`)
   if (extra && extra.clause) parts.push(String(extra.clause))
   return parts.join(' · ')
+}
+
+/**
+ * 这条记录是**从哪儿来的**（批次八 · 10d）：`source.site` + 它的发布日期，
+ * 拼成「校教务处公告 2026-10-04」。AI 的出处里那句「来源：」用它在前面点名。
+ *
+ * 日期取 `record.date`（**这份文件自己的发布日期**），不取 `source.fetchedAt`
+ * （我们哪天去抓的）。用户核对一份文件时问的是"这是哪天的文件"，而不是
+ * "这个软件哪天替我下载的"；date 没有就只给 site —— 拿 fetchedAt 顶上去是
+ * 两个意思混成一个，而它俩在界面上看起来完全一样。
+ *
+ * 不是采集来的记录（手输、导入、竞赛转过来的）没有 source，返回空串，
+ * 出处里就少这一截，其余照旧。
+ *
+ * 没有站点名时**整句不成立**（返回空串），不留一个光秃秃的日期：日期在
+ * 「来源：」那一格里是排在**头的**，只有它的时候就变成了「来源：2026-10-04 · 《××》」
+ * —— 读起来像"这份文件来源于 2026-10-04"这个日子。而这一句存在的唯一理由是
+ * 回答"这谁说的"，答不出名字就该闭嘴。（站点名会是空的并不罕见：归档时采集源
+ * 已经被删掉，enrich 写下的就是 `{site: '', url, fetchedAt}`。）
+ */
+export function policySourceLabel(record) {
+  const src = record && record.source
+  if (!src || typeof src !== 'object') return ''
+  const site = String(src.site || '').trim()
+  if (!site) return ''
+  const day = String((record && record.date) || '').trim()
+  return day ? `${site} ${day}` : site
+}
+
+/**
+ * 这条记录的**原文地址**（能直接放进链接的那种）。没有、或者不是 http(s) 就返回空串。
+ *
+ * 读的是记录自己的 `sourceUrl`（详情里显示、用户能改的那个字段），而不是
+ * `source.url`：后者是"这条是从哪个地址采来的"的机器记录，用户把 sourceUrl
+ * 改成学校换了域名之后的新地址时，那一份不该跟着变 —— 采集历史是历史。
+ */
+export function policyOriginalUrl(record) {
+  return safeUrl(record && record.sourceUrl)
 }
 
 /* ────────────────── 条款切分（批次七 · 7D）──────────────────

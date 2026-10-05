@@ -215,6 +215,29 @@ describe('抽屉接线：会静默坏掉的那几条', () => {
   })
 
   /**
+   * 10d 之后多了一类很常见的记录：**有正文、没附件**（纯网页通知的正文是归档时
+   * 从原文页抓回来的）。它必须显示出来 —— 政策问答检索、引用的就是那一段，
+   * 少了这一支，用户点 AI 的出处进来看到的是"没有可预览的内容"，而 AI 刚引用了它。
+   *
+   * 下面两条钉的是"分开说"：有正文是一种，两样都没有是另一种，不许合成一句。
+   */
+  it('有正文、没附件的那一支必须在，并且复用正文渲染（含 AI 引用那条的高亮与滚动）', () => {
+    expect(src).toMatch(/v-if="!record\.file && pages\.length"/)
+    expect(src).toContain('归档时从原文页抓回来的')
+    // 复用同一份高亮渲染，而不是再写一段纯文本 —— 点 AI 的出处要能高亮到那一条
+    const at = src.indexOf('!record.file && pages.length')
+    const block = src.slice(at, src.indexOf('</template>', at))
+    expect(block).toContain('highlighted')
+    expect(block).toContain('pd-hit')
+    expect(block).toContain('textBodyRef')
+  })
+
+  it('两样都没有 → 点明"搜不到它、也引不到它"，不是一句"没有可预览的内容"', () => {
+    expect(src).toMatch(/v-else-if="!record\.file"[\s\S]{0,160}也没有正文/)
+    expect(src).toMatch(/搜不到它，政策问答也引不到它/)
+  })
+
+  /**
    * 截图看出来的两条（7c-4-missing.png），**都不是测试能自动发现的**：
    *   · 提示里让人去点「用系统程序打开」，而那两个按钮是 v-if="filePresent" ——
    *     附件不在本机的这一刻，屏幕上根本没有它们。指着一个不存在的按钮就是撒谎。

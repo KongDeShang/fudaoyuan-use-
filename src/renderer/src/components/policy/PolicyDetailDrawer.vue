@@ -52,7 +52,7 @@
       <!-- 附件本体的信息与操作 -->
       <div class="pd-section">
         <div class="pd-section__title">附件</div>
-        <div v-if="!record.file" class="pd-none">这条记录没有附件（正文是手打的或另行粘贴的）</div>
+        <div v-if="!record.file" class="pd-none">这条记录没有附件（正文是手打的、粘进来的，或归档时从原文页抓的）</div>
         <template v-else>
           <div class="pd-file">
             <el-icon><Paperclip /></el-icon>
@@ -83,7 +83,24 @@
           </span>
         </div>
 
-        <div v-if="!record.file" class="pd-none">这条记录没有附件，没有可预览的内容</div>
+        <!-- 没有附件、但有正文。这一支是批次八 · 10d 之后**必须**在的：
+             归档进来的通知很多就是纯网页通知（没有附件），正文是归档时从原文页
+             抓回来的。它正是政策问答检索与引用的那一份 —— 藏起来的话，用户点
+             AI 的出处进来会看到"没有可预览的内容"，而 AI 刚刚引用了它。
+             复用下面正文那一支的渲染（含 AI 引用那一条的高亮与滚动定位）。 -->
+        <template v-if="!record.file && pages.length">
+          <div class="pd-hint">
+            这段正文不是从附件里读的，是<b>归档时从原文页抓回来的</b>（或在编辑里粘进来的）—— 政策问答检索、引用的就是它。
+          </div>
+          <div ref="textBodyRef">
+            <div v-for="(p, i) in highlighted" :key="i" class="pd-page">
+              <div v-if="p.n != null" class="pd-page__no">第 {{ p.n }} 页</div>
+              <div class="pd-text"><span>{{ p.before }}</span><mark v-if="p.hit" class="pd-hit">{{ p.hit }}</mark><span>{{ p.after }}</span></div>
+            </div>
+          </div>
+        </template>
+        <!-- 两样都没有：这句话本身也是判据 —— 搜不到它，政策问答也引不到它 -->
+        <div v-else-if="!record.file" class="pd-none">这条记录没有附件，也没有正文（搜不到它，政策问答也引不到它）</div>
         <div v-else-if="loading" class="pd-none">正在读取附件……</div>
         <div v-else-if="loadError" class="pd-warn">{{ loadError }}</div>
         <!-- 附件不在本机时**这一支必须存在**：否则会落到下面画 canvas 的分支，
@@ -162,6 +179,10 @@ import {
  *   · 这一类文件本来就不内嵌预览（.zip / 老式 .doc）
  *   · 这一类能预览、但这份记录还没有正文（没提取过 / 扫描件）
  *   · 附件根本不在本机（备份恢复、换电脑、被手动删了）
+ *
+ * 10d 之后多了一种**有正文但没附件**的记录（归档进来的纯网页通知，正文是从
+ * 原文页抓的）。它必须显示出来：政策问答检索、引用的就是那一段，藏起来的话
+ * 用户点 AI 的出处进来会看到"没有可预览的内容" —— 而 AI 刚刚引用了它。
  */
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -489,6 +510,13 @@ async function extractNow() {
 .pd-section__title { font-size: 13px; font-weight: 600; color: var(--text-1); margin-bottom: 8px; }
 .pd-section__extra { font-weight: 400; color: var(--text-3); margin-left: 8px; }
 .pd-none { font-size: 13px; color: var(--text-3); line-height: 1.6; }
+/* 「这段正文是从哪来的」那句小字。它跟 .pd-none 不是一回事：那个是"这儿什么都没有"，
+   这个是"有东西，但来源跟你以为的不一样" —— 两者长得一样的话，用户会把有正文读成没正文 */
+.pd-hint {
+  font-size: 12px; color: var(--text-3); line-height: 1.6;
+  margin-bottom: 8px; padding: 6px 8px;
+  background: var(--el-fill-color-light, #f5f7fa); border-radius: 4px;
+}
 .pd-warn { font-size: 13px; color: var(--el-color-warning, #e6a23c); line-height: 1.6; }
 .pd-summary { font-size: 13px; color: var(--text-2); line-height: 1.6; }
 .pd-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }

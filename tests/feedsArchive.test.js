@@ -116,13 +116,17 @@ describe('归档：政策库里真的多了一条', () => {
     ].sort())
   })
 
-  it('备注里写清出处与「正文尚未抓取」—— 10d 之前用户该知道这条为什么搜不到正文', () => {
+  it('备注只写"归档"这件事本身：出处 + 日期', () => {
     const store = makeStore({ items: [item()] })
     archiveFeedItem(store, store.feedItems[0], { sourceName: '校教务处' })
     const notes = store.policy[0].notes
-    expect(notes).toContain('校教务处')
     expect(notes).toContain('信息采集')
-    expect(notes).toContain('正文尚未抓取')
+    expect(notes).toContain('校教务处')
+    expect(notes).toMatch(/\d{4}-\d{2}-\d{2} 归档/)
+    // 这里原先还跟着一句「正文尚未抓取」。10d 接上归档即抓正文之后，那句在
+    // 抓成功时就成了一句**假话** —— 而备注是用户核对这条记录时唯一会读的地方。
+    // 抓取结果现在由 enrich 接在后面（见 tests/feedsEnrich.test.js）。
+    expect(notes).not.toContain('正文尚未抓取')
   })
 
   it('来源名取不到时写「（来源已删除）」，与列表里那一列用的是同一个说法', () => {

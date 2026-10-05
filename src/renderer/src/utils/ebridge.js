@@ -321,6 +321,22 @@ export async function fetchFeedPage(payload) {
 }
 
 /**
+ * 把一个附件的**原始字节**抓回来（批次八 · 10d）。
+ *
+ * 与 fetchFeedPage 分成两条通道的理由见 main/feeds/fetcher.js：那条路交回的是
+ * 解码好的文本，PDF 过一遍 TextDecoder 就还原不回去了。
+ *
+ * 返回值 `{ ok:true, bytes, filename, contentType }` 或 `{ ok:false, kind, error }`，
+ * 其中 `kind:'too-large'` 单是一种 —— 附件超限是失败而不是"抓回来一半"。
+ */
+export async function fetchFeedBinary(payload) {
+  if (!window.electronAPI?.feeds?.fetchBinary) {
+    return { ok: false, kind: 'env', error: '当前不在桌面端，抓不了附件（请在应用里试用）' }
+  }
+  return await window.electronAPI.feeds.fetchBinary(payload)
+}
+
+/**
  * 武装 / 解除采集的**时钟**（批次八 · 10b）。
  *
  * 时钟摆在主进程，理由见 main/feeds/scheduler.js：渲染层的定时器一进后台就被

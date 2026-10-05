@@ -179,6 +179,101 @@ describe('政策库 · 答案里每一句都经得起核对', () => {
   })
 })
 
+/* ─────────── ③a 归档进来的那条：出处前面多一截（批次八 · 10d）─────────── */
+
+/**
+ * 从信息采集归档进来的记录，比手工导入的多带一层信息：**它是从哪个源的哪个页面来的**。
+ * 用户看到一句条文，第一个问题是"这谁说的" —— 对归档件来说，答案是
+ * 「校教务处公告 2026-10-04」，不是一个孤零零的文件名。
+ *
+ * 这一组要钉死的是两个**容易混掉的字段**：
+ *   · 出处里的日期取记录自己的 `date`（发布日期），**不是** `source.fetchedAt`
+ *     （我们什么时候去抓过这一页）。后者拿去核对原件，日期会对不上；
+ *   · 「原文」那一行取 `sourceUrl`（详情里显示、用户能改的那个字段），
+ *     **不是** `source.url`（采集历史）。学校换了域名、用户把 sourceUrl 改过之后，
+ *     引出来的必须是他改后的那个地址。
+ */
+describe('政策库 · 归档进来的那条：出处前面多一截', () => {
+  const archived = (o = {}) => ({
+    id: 'fa1',
+    title: '关于评选优秀学生干部的通知',
+    docNo: '校学〔2026〕33号',
+    date: '2026-10-04',
+    status: '现行',
+    // 用户能改的原文地址（学校换域名后他改的就是这里）
+    sourceUrl: 'https://xsc.example.edu.cn/info/1024/1001.htm',
+    source: {
+      site: '校教务处公告',
+      // 采集时用的**列表页**，不是这一条的详情页 —— 它不该出现在答案里
+      url: 'https://jwc.example.edu.cn/list/1024.htm',
+      fetchedAt: '2026-10-05T02:00:00.000Z'
+    },
+    parsed: { kind: 'pdf', pages: [
+      { n: 1, text: '第一条 优秀学生干部的评选对象为在校本科生，上一学年无违纪记录。' }
+    ] },
+    ...o
+  })
+  const ask = '优秀学生干部的评选条件是什么'
+
+  it('出处点名"从哪个源来的 + 哪一天发的"，后面才是文件名 · 文号 · 页码 · 条号', () => {
+    const ans = answerQuestion(ask, makeStore({ policy: [archived()] }))
+    expect(ans.id).toBe('policyLibrary')
+    expect(ans.text).toContain(
+      '来源：校教务处公告 2026-10-04 · 《关于评选优秀学生干部的通知（2026 年版）》 · 校学〔2026〕33号 · 第 1 页 · 第一条')
+  })
+
+  it('原文地址单起一行 —— 那一行是要被复制去核对原件的，不塞进书名号文号中间', () => {
+    const ans = answerQuestion(ask, makeStore({ policy: [archived()] }))
+    const lines = ans.text.split('\n')
+    expect(lines).toContain('原文：https://xsc.example.edu.cn/info/1024/1001.htm')
+    // 紧跟在对应那条「来源：」的下一行，不是堆在答案末尾
+    const i = lines.findIndex(l => l.startsWith('来源：校教务处公告'))
+    expect(lines[i + 1]).toBe('原文：https://xsc.example.edu.cn/info/1024/1001.htm')
+  })
+
+  it('出处里的日期是发布日期，不是我们抓取的时间', () => {
+    const ans = answerQuestion(ask, makeStore({ policy: [archived()] }))
+    expect(ans.text).toContain('2026-10-04')
+    // fetchedAt 是"我们什么时候去抓的"，出现在出处里就是报错了日期
+    expect(ans.text).not.toContain('2026-10-05')
+    expect(ans.text).not.toContain('T02:00:00')
+  })
+
+  it('不给采集用的列表页地址 —— source.url 是机器记的采集历史，不是原文', () => {
+    const ans = answerQuestion(ask, makeStore({ policy: [archived()] }))
+    expect(ans.text).not.toContain('jwc.example.edu.cn/list/1024.htm')
+  })
+
+  it('没有发布日期时只剩站点名，不留下一个孤零零的空格或「 · 」', () => {
+    const ans = answerQuestion(ask, makeStore({ policy: [archived({ date: '' })] }))
+    // 年份这一截照旧由 policyYear 从文号里认（校学〔2026〕33号）——与有没有 source 无关
+    expect(ans.text).toContain('来源：校教务处公告 · 《关于评选优秀学生干部的通知（2026 年版）》')
+    expect(ans.text).not.toContain('来源：校教务处公告  ')
+  })
+
+  it('source 里没有站点名（只记了 url）时不留个空的出处前缀', () => {
+    const ans = answerQuestion(ask, makeStore({
+      policy: [archived({ source: { url: 'https://x/1.htm', fetchedAt: '2026-10-05T02:00:00.000Z' } })]
+    }))
+    expect(ans.text).toContain('来源：《关于评选优秀学生干部的通知（2026 年版）》')
+    expect(ans.text).not.toContain('来源： · ')
+  })
+
+  it('手工导入的记录（没有 source）一字不变 —— 老记录的答案不许因为这批改动挪位', () => {
+    const ans = answerQuestion('保研的条件是什么', makeStore())
+    expect(ans.text).toContain('来源：《关于做好2026年推荐优秀应届本科毕业生免试攻读研究生工作的通知（2025 年版）》 · 校教〔2025〕48号 · 第 1 页 · 第一条')
+    expect(ans.text).not.toContain('来源： ·')
+    expect(ans.text).not.toContain('原文：')
+  })
+
+  it('sourceUrl 不是 http(s)（用户填错/粘贴了 javascript:）时不出现「原文」这一行', () => {
+    const ans = answerQuestion(ask, makeStore({ policy: [archived({ sourceUrl: 'javascript:alert(1)' })] }))
+    expect(ans.id).toBe('policyLibrary')       // 记录照旧能引，只是没有可点的原文
+    expect(ans.text).not.toContain('原文：')
+    expect(ans.text).not.toContain('javascript:')
+  })
+})
+
 /* ─────────────── ③b 只在标题上沾边的那几份 ─────────────── */
 
 /**

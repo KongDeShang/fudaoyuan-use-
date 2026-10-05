@@ -58,8 +58,16 @@
                  不出来（extract 的兜底链是 标题 → 行里第一个链接 → 整行的文字，
                  不存在标题为空的条目），所以这里没有"这条不能归档"那种分支。
                  真正的判据只有一处，在 archiveFeedItem 里；万一哪天它拒了，
-                 提示条会把原因说出来，而不是让用户对着一行少了按钮的界面猜。 -->
-            <el-button link size="small" type="primary" @click="archiveItem(it)">归档</el-button>
+                 提示条会把原因说出来，而不是让用户对着一行少了按钮的界面猜。
+                 loading 是 10d 才有的：归档现在要等网络（抓原文页 + 下附件），
+                 转一下是把"正在发生"告诉用户 —— 不然一个不动的按钮看上去就是没点上。 -->
+            <el-button
+              link
+              size="small"
+              type="primary"
+              :loading="archiving.has(it.id)"
+              @click="archiveItem(it)"
+            >归档</el-button>
           </template>
           <template v-else-if="it.status === 'archived'">
             <router-link
@@ -146,6 +154,7 @@ import { ITEM_STATUS_LABELS, describeCheck, isActioned } from '../utils/feeds/in
 import { scheduleSummary, FAIL_ALERT_STREAK } from '../utils/feeds/runCheck'
 import { hasAutoSources } from '../utils/feeds/autoCheck'
 import { archiveFeedItem, ignoreFeedItem, archivedPolicyOf, POLICY_UNCLASSIFIED_TO } from '../utils/feeds/archive'
+import { enrichPolicyRecord, enrichSummary } from '../utils/feeds/enrich'
 
 /**
  * 信息采集。
@@ -170,6 +179,15 @@ const store = useAppStore()
  */
 const feedAutoCheck = inject('feedAutoCheck', null)
 const checking = ref(false)
+/**
+ * 正在归档的那些条目 id（10d 起归档要等网络：抓原文页、下附件）。
+ *
+ * 是个集合而不是一个布尔：归档是**一行一行**的事，用布尔会把整页的归档按钮
+ * 一起转起来。它同时兼作重入锁 —— 同一条被点两次时第二次直接返回，不然
+ * 会白抓两遍网络（记录那一步 archiveFeedItem 自己挡得住重复，
+ * 但"点两下抓两遍原文页"是白花的带宽）。
+ */
+const archiving = ref(new Set())
 
 /**
  * 档位（批次八 · 10b）。同样**先解构再进模板**：`useFeature` 返回的是一组
@@ -359,14 +377,20 @@ async function checkNow() {
 }
 
 /**
- * 归档一条（批次八 · 10c）：在政策库里建一条记录。
+ * 归档一条（批次八 · 10c）：在政策库里建一条记录，再补抓正文与附件（10d）。
  *
  * 落点是**未分类**那一格（判据与理由见 utils/feeds/archive.js 的文件头）——
  * 提示里就不说"已归档"这种听着像完事了的说法，而是说清它落在哪儿、以及
  * 下一步要做什么（去归类）。用户点完看不到分类的话，下一次他会自己把
  * 未分类当成"归档没生效"。
+ *
+ * 两段是**分开**的，顺序也不能换（理由见 utils/feeds/enrich.js 的文件头）：
+ * 先落记录（同步、一定成功），再去原文页补正文与附件（异步、可能失败）。
+ * 补全失败不改结果 —— 提示条照旧说"已归档"，只是后面跟一句没抓到什么；
+ * 那句话同时也写进了记录的备注，用户过几天回来能在详情里看到。
  */
-function archiveItem(it) {
+async function archiveItem(it) {
+  if (archiving.value.has(it.id)) return // 同一条点了两次：第二次什么都不做，别再抓一遍
   const res = archiveFeedItem(store, it, { sourceName: it.sourceName })
   if (!res.ok) {
     ElMessage.warning(res.reason || '这条归档失败')
@@ -376,7 +400,15 @@ function archiveItem(it) {
     ElMessage.info('这条已经归档过了，点右边的「在政策库」能找到它')
     return
   }
-  ElMessage.success(`已归档到政策库的「未分类」：${it.title}`)
+  // 记录已经进库了，后面这一步只是"锦上添花"，所以先把它说出来 ——
+  // 万一补抓这一步卡住（学校站点慢），用户也不该觉得点下去什么都没发生。
+  archiving.value.add(it.id)
+  try {
+    const rich = await enrichPolicyRecord(store, res.record, it, { sourceName: it.sourceName })
+    ElMessage.success(`已归档到政策库的「未分类」：${it.title}${enrichSummary(rich)}`)
+  } finally {
+    archiving.value.delete(it.id)
+  }
 }
 
 /** 忽略一条：留在列表里，只是不再算「待处理」 */

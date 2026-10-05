@@ -5,6 +5,13 @@
  * 每一条要点后面都跟着一句出处（哪份文件 · 哪一年的版本 · 第几页 · 第×条），
  * 出处可以点开原件的对应页。
  *
+ * 10d 起，出处前面还会带上「这份是从哪儿来的」：采集归档进来的记录带着
+ * `source.site`（「校教务处公告」）与它自己的发布日期，于是那一行读作
+ * 「来源：校教务处公告 2026-10-04 · 《××通知》 · 第 2 页 · 第三条」，
+ * 再单起一行给出**原文地址**（记录里的 sourceUrl）。摘录的条文与学校官网上
+ * 那一条是不是一回事，用户点开原文就能核对 —— 这是这一层敢把条文摘出来
+ * 当依据的全部底气。
+ *
  * ── 三道排序：政策库 → 人工录入的制度条目 → 空态 ────────────────────
  *   · 政策库是**这所学校自己的原件**，能引出条文就用它答（带出处、可核对）；
  *   · 库里的七条制度条目（utils/ai/policy.js，人工录入）照旧在库没讲到的时候兜底。
@@ -27,7 +34,8 @@
  */
 
 import {
-  policyMetaText, normalizedTitle, policyCitation, clauseSegmentsOf
+  policyMetaText, normalizedTitle, policyCitation, clauseSegmentsOf,
+  policySourceLabel, policyOriginalUrl
 } from '../policy'
 // 「这句话是在问制度还是在查数据」的判据只有一份，见 ai/policy.js 的注释
 import { isQueryLike, ASK_THE_RULE_RE, scopedToCohort } from './policy'
@@ -244,7 +252,16 @@ export function buildPolicyLibraryAnswer(question, store, ctx = {}) {
   for (const p of points) {
     const { text, rest } = clipPoint(p.text)
     lines.push(`· ${text}`)
-    lines.push(`来源：${policyCitation(p.record, p.page, { year: true, clause: p.label })}`)
+    // 出处先点"这份是从哪儿来的"（采集归档进来的记录才有点名的那一截：
+    // 「校教务处公告 2026-10-04」），再是"这是哪一份、哪一页、第几条"。
+    // 顺序是有讲究的：用户看到一句条文，第一个问题是"这谁说的"，
+    // 第二个才是"文件里第几条"。
+    const from = policySourceLabel(p.record)
+    lines.push(`来源：${from ? `${from} · ` : ''}${policyCitation(p.record, p.page, { year: true, clause: p.label })}`)
+    // 原文地址**单独一行**，不塞进上面那句：出处那行已经够长了，而且这一段
+    // 是要被复制走的（用户拿去核对原件），混在书名号文号页码中间没法用。
+    const original = policyOriginalUrl(p.record)
+    if (original) lines.push(`原文：${original}`)
     if (rest) lines.push(`（这一条还有 ${rest} 字没显示，点下面的出处看原件）`)
   }
   // 截断、丢版本、引到废止件 —— 三件事都必须在答案里说出来，不能只体现在数字上

@@ -6,7 +6,7 @@ import {
   splitTags, joinTags, parseableExt, policyText, policyCitation, policyYear,
   normalizeClauseLabel, splitClauses, splitParagraphs, clauseSegmentsOf, findClauseRange,
   normalizePolicyRecord, normalizeAttachedFile, normalizeParsed,
-  hasSearchableText, sizeText,
+  hasSearchableText, sizeText, policySourceLabel, policyOriginalUrl,
   CATEGORY_ANY, CATEGORY_UNCLASSIFIED, STATUS_UNMARKED, VERSION_STATE,
   categoryStats, statusCounts, matchCategory, matchStatus, parseQuery,
   recordMatches, searchRecords, groupByTitle, versionSummary, versionWarning
@@ -140,6 +140,63 @@ describe('出处怎么拼', () => {
     it('没有条号就不写条号，没有年份就不写年份 —— 都不许编', () => {
       expect(policyCitation({ title: '某通知' }, 1, { year: true, clause: null }))
         .toBe('《某通知》 · 第 1 页')
+    })
+  })
+
+  /**
+   * 10d：归档进来的记录，出处前面还多一截「从哪个源来的 + 哪天发的」。
+   *
+   * 这一组盯的是**两个字段别串味**：日期是这份文件自己的发布日期（record.date），
+   * 原文地址是用户能改的那个（sourceUrl）。串了不会报错，只会让用户拿着一个
+   * 对不上的日期、或者一个我们采集时用的列表页地址，去核对原件。
+   */
+  describe('从哪个源来的（10d 归档件）', () => {
+    const feed = {
+      title: '关于评选优秀学生干部的通知',
+      date: '2026-10-04',
+      sourceUrl: 'https://xsc.example.edu.cn/info/1024/1001.htm',
+      source: {
+        site: '校教务处公告',
+        url: 'https://jwc.example.edu.cn/list/1024.htm',
+        fetchedAt: '2026-10-05T02:00:00.000Z'
+      }
+    }
+
+    it('站点名 + 发布日期', () => {
+      expect(policySourceLabel(feed)).toBe('校教务处公告 2026-10-04')
+    })
+
+    it('日期用的是文件自己的 date，不是 source.fetchedAt（后者是"我们哪天去抓的"）', () => {
+      const label = policySourceLabel(feed)
+      expect(label).not.toContain('2026-10-05')
+      expect(label).not.toContain('T02:00:00')
+    })
+
+    it('没有发布日期就只报站点名，不留一个尾随空格', () => {
+      expect(policySourceLabel({ ...feed, date: '' })).toBe('校教务处公告')
+    })
+
+    it('没有站点名时整句不成立 —— 光一个日期在「来源：」那一格读起来像"日期是来源"', () => {
+      expect(policySourceLabel({ ...feed, source: { url: 'https://x/1.htm', fetchedAt: '2026-10-05T02:00:00.000Z' } })).toBe('')
+      expect(policySourceLabel({ ...feed, source: { site: '   ' } })).toBe('')
+    })
+
+    it('没有 source（手输、导入、竞赛转过来的）→ 空串，出处里少这一截', () => {
+      expect(policySourceLabel({ title: '某通知', date: '2026-01-01' })).toBe('')
+      expect(policySourceLabel({ source: '校教务处' })).toBe('')   // 串不是对象
+      expect(policySourceLabel(null)).toBe('')
+    })
+
+    it('原文地址取 sourceUrl，不取 source.url（后者是采集历史）', () => {
+      expect(policyOriginalUrl(feed)).toBe('https://xsc.example.edu.cn/info/1024/1001.htm')
+      expect(policyOriginalUrl(feed)).not.toContain('list/1024.htm')
+    })
+
+    it('原文地址不是 http(s) 就返回空串（javascript: 之类的用户误填）', () => {
+      expect(policyOriginalUrl({ sourceUrl: 'javascript:alert(1)' })).toBe('')
+      expect(policyOriginalUrl({ sourceUrl: 'www.example.com' })).toBe('')
+      expect(policyOriginalUrl({ sourceUrl: '' })).toBe('')
+      expect(policyOriginalUrl(null)).toBe('')
     })
   })
 })

@@ -115,6 +115,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 抓不到是这类功能最常见的正常结果，界面每一条都要说得出是怎么回事。
   feeds: {
     fetch: (payload) => ipcRenderer.invoke('feeds:fetch', payload),
+    // 10d：附件的**原始字节**（取文本那条路会把 PDF 用 TextDecoder 过一遍，
+    // 那之后就再也还原不回去了）。超限是失败、不截断 —— 见 main/feeds/fetcher.js。
+    fetchBinary: (payload) => ipcRenderer.invoke('feeds:fetchBinary', payload),
     // 采集的时钟（批次八 · 10b）：渲染层武装 / 解除，主进程到点推一个时间戳。
     // 为什么钟摆主进程、为什么不"睡到下一个到期时刻"，见 main/feeds/scheduler.js。
     schedule: (payload) => ipcRenderer.invoke('feeds:schedule', payload),
