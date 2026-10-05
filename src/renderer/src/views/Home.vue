@@ -182,6 +182,9 @@
             <el-button class="quick-btn" @click="$router.push('/settings')">
               <el-icon><Download /></el-icon> 数据管理
             </el-button>
+            <el-button class="quick-btn" @click="workSummaryVisible = true">
+              <el-icon><Document /></el-icon> 生成工作总结
+            </el-button>
           </div>
         </el-card>
 
@@ -285,6 +288,9 @@
       <EmptyState v-else icon="ChatDotRound" title="暂无谈话记录" description="点击右上角按钮开始记录" />
     </el-card>
   </div>
+
+  <!-- 工作总结生成面板（1.3） -->
+  <WorkSummaryPanel v-model="workSummaryVisible" />
 </template>
 
 <script setup>
@@ -293,7 +299,7 @@
  * 所有统计口径在 composables/useDashboard.js（可单测），
  * 环形图的 echarts 生命周期在 components/home/StudentDonut.vue。
  */
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
@@ -305,9 +311,11 @@ import { alertTrend } from '../utils/alertTrend'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import TrendChart from '../components/data-display/TrendChart.vue'
 import StudentDonut from '../components/home/StudentDonut.vue'
+import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import { useDashboard } from '../utils/useDashboard'
 
 const store = useAppStore()
+const workSummaryVisible = ref(false)
 
 async function generateDemo() {
   try {

@@ -72,8 +72,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // AI 报告页：主进程写进 userData/reports 再交给系统浏览器打开。
   // 打包后 blob: 被 setWindowOpenHandler 拦掉，渲染层没有别的路能打开窗外页面。
+  // exportDoc（1.3 工作总结）：docx/md 落盘 userData/exports 后系统打开。
   report: {
-    open: (payload) => ipcRenderer.invoke('report:open', payload)
+    open: (payload) => ipcRenderer.invoke('report:open', payload),
+    exportDoc: (payload) => ipcRenderer.invoke('report:exportDoc', payload)
   },
 
   // 文档资料库

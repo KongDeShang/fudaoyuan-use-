@@ -374,3 +374,12 @@ export async function openReportNative(payload) {
   if (!window.electronAPI?.report?.open) return { ok: false, reason: 'no-electron' }
   return await window.electronAPI.report.open(payload)
 }
+
+/**
+ * 工作总结导出（1.3）：docx / md 由主进程生成落盘并打开。
+ * payload: { kind:'docx'|'md', name, doc:{title,blocks} }
+ */
+export async function exportSummaryNative(payload) {
+  if (!window.electronAPI?.report?.exportDoc) return { ok: false, reason: 'no-electron' }
+  return await window.electronAPI.report.exportDoc(payload)
+}

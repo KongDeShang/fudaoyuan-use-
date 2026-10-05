@@ -24,9 +24,12 @@
 const path = require('path')
 const fs = require('fs')
 const { shell } = require('electron')
+const { buildDocx } = require('./wordExport')
 
 /** 报告目录名（userData 下）。清理轮转只认这个目录里的 .html。 */
 const REPORTS_DIR = 'reports'
+/** 导出目录（工作总结 docx/md，1.3）。与报告分开：一类是"给人看的网页"，一类是"要交的文档"。 */
+const EXPORTS_DIR = 'exports'
 /** 单份报告上限 8MB。详单 + 分组卡片渲染到顶也就几百 KB 量级。 */
 const MAX_BYTES = 8 * 1024 * 1024
 /** 保留最近 50 份。报告是给人看的产物，不是数据，留太多只会把 userData 撑大。 */
@@ -81,6 +84,50 @@ function rotateReports(dir) {
   }
 }
 
+/** 只轮转 exports 目录里本模块写出的 docx / md（不碰其它任何文件） */
+function rotateExports(dir) {
+  let files
+  try {
+    files = fs.readdirSync(dir)
+      .filter(f => /\.(docx|md)$/i.test(f))
+      .map(f => ({ p: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
+  } catch (_) {
+    return
+  }
+  for (const old of files.sort((a, b) => b.t - a.t).slice(KEEP)) {
+    try { fs.unlinkSync(old.p) } catch (_) { /* 删不掉不影响导出 */ }
+  }
+}
+
+/** 结构校验：工作总结 doc 只认 {title: string, blocks: [{heading, items[]}]} */
+function isSummaryDoc(v) {
+  if (!v || typeof v !== 'object') return false
+  if (typeof v.title !== 'string' || !v.title.trim()) return false
+  if (!Array.isArray(v.blocks)) return false
+  for (const b of v.blocks) {
+    if (!b || typeof b !== 'object') return false
+    if (typeof b.heading !== 'string') return false
+    if (!Array.isArray(b.items)) return false
+    for (const it of b.items) if (typeof it !== 'string') return false
+  }
+  return true
+}
+
+/** docx/md 的文件名净化（与 safeReportName 同规则，后缀由主进程写死） */
+function safeExportName(input, ext) {
+  const raw = String(input || '').trim()
+  const cleaned = raw
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/[\u0000-\u001f]/g, '')
+    .replace(/^[.\s]+/g, '')
+    .replace(/[.\s]+$/g, '')
+    .replace(/\.(docx|md)$/i, '')
+    .slice(0, 40)
+    .trim()
+  const stem = cleaned || '工作总结'
+  return `${stem}-${stamp()}.${ext}`
+}
+
 /**
  * @param {Object} deps
  * @param {import('electron').IpcMain} deps.ipcMain
@@ -123,6 +170,56 @@ function registerReportIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
     if (err) return { ok: false, path: dest, error: `报告已保存，但打开失败：${err}` }
     return { ok: true, path: dest }
   })
+
+  // 工作总结导出（1.3）：docx / md 落盘到 userData/exports 并打开。
+  // payload: { kind:'docx'|'md', name, doc:{title,blocks} }
+  // docx 由主进程 wordExport.buildDocx 生成 —— 渲染层只能交结构化文本，
+  // 不允许拼 HTML/脚本来碰这里。
+  ipcMain.handle('report:exportDoc', async (event, payload) => {
+    assertTrusted(event)
+    const kind = payload && payload.kind === 'md' ? 'md' : 'docx'
+    const doc = payload && payload.doc
+    if (!isSummaryDoc(doc)) {
+      return { ok: false, error: '工作总结内容结构不正确，无法导出' }
+    }
+
+    let buf
+    if (kind === 'docx') {
+      buf = buildDocx({ title: doc.title, blocks: doc.blocks })
+    } else {
+      const lines = ['# ' + doc.title, '']
+      for (const b of doc.blocks) {
+        lines.push('## ' + b.heading)
+        for (const item of b.items) lines.push('- ' + item)
+        lines.push('')
+      }
+      buf = Buffer.from(lines.join('\n').trim(), 'utf8')
+    }
+    if (!buf || !buf.length) return { ok: false, error: '导出内容为空' }
+    if (buf.length > MAX_BYTES) {
+      return { ok: false, error: `导出内容过大（${Math.round(buf.length / 1024 / 1024)}MB），已放弃` }
+    }
+
+    const dir = path.join(userDataDir(), EXPORTS_DIR)
+    const dest = path.join(dir, safeExportName(doc.title, kind))
+    const root = path.resolve(dir)
+    if (!path.resolve(dest).startsWith(root + path.sep)) {
+      return { ok: false, error: '路径越界' }
+    }
+
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+      await fs.promises.writeFile(dest, buf)
+    } catch (error) {
+      return { ok: false, error: `写不进「${dir}」：${(error && error.message) || error}` }
+    }
+
+    rotateExports(dir)
+
+    const err = await open(dest)
+    if (err) return { ok: false, path: dest, error: `文件已保存，但打开失败：${err}` }
+    return { ok: true, path: dest }
+  })
 }
 
-module.exports = { registerReportIpc, safeReportName, REPORTS_DIR, MAX_BYTES, KEEP }
+module.exports = { registerReportIpc, safeReportName, REPORTS_DIR, EXPORTS_DIR, MAX_BYTES, KEEP, isSummaryDoc }

@@ -43,6 +43,9 @@ export const useAppStore = defineStore('app', () => {
   const talks = ref([])
   const node = ref([])
 
+  // ===== 工作总结历史（1.3）：生成过的月度/学期总结，可回看/复用/删除 =====
+  const workSummaries = ref([])
+
   /**
    * 学生姓名 → 档案 的索引（C2）。
    *
@@ -412,6 +415,7 @@ export const useAppStore = defineStore('app', () => {
         })
         conversations.value = data.conversations || []
         drafts.value = data.drafts || []
+        workSummaries.value = data.workSummaries || []
       }
       dbReady.value = true
       // 迁移结果必须当场落盘：版本号跟着 settings 一起写下去，下次启动才不会再跑一遍。
@@ -476,7 +480,8 @@ export const useAppStore = defineStore('app', () => {
       seatPlan: toRaw(seatPlan.value),
       logs: toRaw(logs.value),
       conversations: toRaw(conversations.value),
-      drafts: toRaw(drafts.value)
+      drafts: toRaw(drafts.value),
+      workSummaries: toRaw(workSummaries.value)
     }
   }
 
@@ -538,6 +543,7 @@ export const useAppStore = defineStore('app', () => {
     logs.value = ensureArray(data.logs)
     conversations.value = ensureArray(data.conversations)
     drafts.value = ensureArray(data.drafts)
+    workSummaries.value = ensureArray(data.workSummaries)
     // 全量标记脏并立即写入
     const allParts = [
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
@@ -646,7 +652,7 @@ export const useAppStore = defineStore('app', () => {
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
     graduate, alumni, policy, material, learning, feedSources, feedItems,
-    settings, custom, seatPlan, logs, conversations, drafts,
+    settings, custom, seatPlan, logs, conversations, drafts, workSummaries,
     // 别名
     comp_awards: compAwards,
     comp_works: compWorks,
