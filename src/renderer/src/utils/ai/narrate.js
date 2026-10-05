@@ -211,25 +211,28 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
  *
  * 返回空串表示**不必提示**：`browser` 是网页预览环境（本来就没有模型，
  * 用户在浏览器里跑 dev 时不需要每句话都被提醒一次），`empty-*` 是没什么可润色的。
- * 反过来 `failed` / `load-failed` / `idle` 必须说 —— 那是"本该有润色却没有"，
+ * 反过来 `failed` / `load-failed` / `idle` 必须说 —— 那是"本该有改写却没有"，
  * 沉默才是真正会消耗信任的那种失败。
+ *
+ * 文案统一说"本地改写/原始结论"，不出现"模型""校验"等实现层术语
+ * （2.8 P0-2 技术术语剥离）：用户只需要知道"这一条直接用了原始结论、为什么"。
  */
 export function narrateFallbackLabel(reason) {
   if (reason === 'narration-off') return '已关闭本地润色'
   // 带真实姓名的结论压根不送模型（answerDraft.js 那条闸门）。这不是"失败"，
-  // 是**隐私规则**，所以更要说出来：一屏上有的结论有润色块、有的没有，
+  // 是**数据规则**，所以更要说出来：一屏上有的结论有润色块、有的没有，
   // 不说清楚就只能被理解成"这几条答得不好"或者随机故障。
-  if (reason === 'contains-names') return '结论含学生姓名，不交给本地模型润色'
+  if (reason === 'contains-names') return '本条含学生姓名，直接展示原始结论'
   // 上一条还在生成（本地模型是单会话的，两条交错会互相打断）。这不是"失败"，
   // 是**这一次没轮到它** —— 但同样要说出来，否则用户看到的是"有的条目有润色、
   // 有的没有"，而没有任何线索解释为什么。
-  if (reason === 'busy') return '本地模型正忙，这一条没有润色'
+  if (reason === 'busy') return '上一条还在处理，本条直接展示结论'
   if (reason === 'browser') return ''
-  if (reason === 'number-mismatch') return '本地润色未通过数字校验，已改用内置结论'
-  if (String(reason || '').startsWith('shape-')) return '本地润色未通过内容校验，已改用内置结论'
-  if (reason === 'failed') return '本地模型未能加载，已改用内置结论'
-  if (reason === 'load-failed') return '本地模型加载失败，已改用内置结论'
-  if (reason === 'idle') return '本地模型尚未加载，已改用内置结论'
+  if (reason === 'number-mismatch') return '改写与原始数据核对不一致，已展示原始结论'
+  if (String(reason || '').startsWith('shape-')) return '改写与原始内容核对不一致，已展示原始结论'
+  if (reason === 'failed') return '本地改写暂不可用，已展示原始结论'
+  if (reason === 'load-failed') return '本地改写加载失败，已展示原始结论'
+  if (reason === 'idle') return '本地改写尚未就绪，已展示原始结论'
   if (reason === 'empty-output' || reason === 'empty-conclusion') return ''
   return ''
 }

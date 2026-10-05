@@ -164,16 +164,16 @@ describe('③ 用不上就说：不静默按全量答', () => {
     const a = answerQuestion('近30天的考勤怎么样', makeStore())
     expect(a.plain).toContain('本月有考勤记录的学生 2 名')
     expect(a.plain).toContain('⚠️')
-    expect(a.plain).toContain('没有栏目采用')
-    expect(a.plain).toContain('下面的数字仍是全量')
+    expect(a.plain).toContain('不在统计范围内')
+    expect(a.plain).toContain('下面的数字为全量统计')
   })
 
   it('一句话问到几个域时，点名说是哪几个没用上', () => {
     // 成绩能筛班级，规则告警不吃条件（告警由规则引擎现算）
     const a = answerQuestion('计算机1班的成绩和风险提醒', makeStore())
     expect(a.text.split('\n')[0]).toContain('筛选条件：班级 计算机1班')
-    expect(a.plain).toContain('「规则告警」里没有采用')
-    expect(a.plain).toContain('那里的数字仍是全量')
+    expect(a.plain).toContain('「规则告警」里不适用')
+    expect(a.plain).toContain('那里的数字为全量统计')
     // 能筛的那个确实筛了
     expect(a.plain).toContain('符合条件的有 2 条成绩')
   })
@@ -182,8 +182,8 @@ describe('③ 用不上就说：不静默按全量答', () => {
     const a = answerQuestion('计算机1班的待办任务', makeStore())
     // 唯一一个栏目都没吃下这条 → 不说"某某没用上"，直接说没有栏目采用，
     // 免得读者以为别的段落生效了
-    expect(a.plain).toContain('⚠️ 「班级 计算机1班」没有栏目采用')
-    expect(a.plain).toContain('下面的数字仍是全量')
+    expect(a.plain).toContain('⚠️ 「班级 计算机1班」不在统计范围内')
+    expect(a.plain).toContain('下面的数字为全量统计')
     // 时间那条要真能筛
     const store = makeStore({
       tasks: [
@@ -199,7 +199,7 @@ describe('③ 用不上就说：不静默按全量答', () => {
     const a = answerQuestion('张伟上个月的谈话记录', makeStore())
     expect(a.plain).toContain('张伟')
     expect(a.plain).toContain('⚠️')
-    expect(a.plain).toContain('没有栏目采用')
+    expect(a.plain).toContain('不在统计范围内')
   })
 })
 

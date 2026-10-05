@@ -24,8 +24,6 @@
  *     丢消息，是因为会话边界是用户看得见的边界（列表里少一行，比每条悄悄少一点强）。
  */
 
-import { redactStudentSensitive } from './studentQuery'
-
 /** 会话最多留多少条消息（保留最近的） */
 export const MAX_MESSAGES = 200
 /** 最多留多少个会话（保留最近用过的） */
@@ -234,15 +232,10 @@ export function toStoredMessages(messages) {
       ...out,
       id: Number(out.id) || 0,
       role: out.role === 'user' ? 'user' : 'assistant',
-      // 敏感字段只留指针（见 studentQuery.SENSITIVE_STUDENT_FIELDS）。
-      //
-      // **放在落盘口，而不是答案装配口**：答案那一侧本来也拦得住新消息，
-      // 但拦不住**已经躺在磁盘上的旧会话** —— 读回来、再聊一句、整段重写，
-      // 旧的那份身份证号会原样跟着再存二十年份备份。落盘口是唯一的必经之路，
-      // 新消息和旧消息在这里一起收干净。界面上的当次气泡读的是内存里的
-      // `m.authority`（原文），所以"你问张伟的电话"当场照样看得见完整号码。
-      content: redactStudentSensitive(out.content || ''),
-      authority: redactStudentSensitive(out.authority || ''),
+      // 学生敏感字段**全文落盘**（用户已确认：数据纯本机、不加密、所有信息可查，
+      // 隐私开关已删除）。历史上这里做过"只留指针"的治理，现已随产品决策移除。
+      content: out.content || '',
+      authority: out.authority || '',
       note: out.note || '',
       time: out.time || '',
       // 叙述层状态。**只落 'done'**：'running' 是模板临时态，正好在生成时关窗

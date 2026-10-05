@@ -41,50 +41,14 @@ export const STUDENT_FIELD_LABELS = {
 }
 
 /**
- * 落盘时必须只留指针的学生字段。
+ * 学生信息答案会全文输出的字段。
  *
- * 判据不是"涉不涉及隐私"四个字，而是**这份数据在档案之外还有没有存在的必要**：
- * 身份证号 / 联系电话 / 家庭住址 / 紧急联系人（含家长电话）/ 家庭成员，这几样
- * 一旦进了聊天记录，档案之外就多出一**第二份**副本 —— 档案里能改、能删，
- * 聊天记录里那份看不见、改不了，还会被整库快照带进 20 份明文备份；更要紧的是
- * **「删掉这个学生」删不掉它**（档案页把人删了，会话里那句还留在磁盘上）。
- * 而聊天记录本来只是"我问过什么、它答过什么"的台账，不是数据仓库。
- *
- * **不是** `ai/schema.js` 里那个 `sensitive`：那个管的是"能不能参与统计"
- * （身份证号求平均没有意义），两件事别合并 —— 并进来会让电话这类
- * 本来能用来分组的字段被一并挡在统计之外。
- *
- * 没把 学号 / 宿舍 / 政治面貌 列进来：它们是校内定位信息，会话里留着
- * （"张伟住哪个宿舍"回头再看一眼）比删掉更有用。
+ * 历史上一度在会话落盘时把这几样换成"见学生档案"指针，避免档案之外出现
+ * 第二份副本。用户已确认产品决策：数据纯本机、不加密、隐私开关已删除、
+ * 所有信息都能查 —— 会话里同样直接保留原文，答案当场输出完整值。
+ * 名单保留在此仅作语义登记（供测试穷尽性断言与字段标签核验使用）。
  */
 export const SENSITIVE_STUDENT_FIELDS = ['idCard', 'phone', 'homeAddr', 'emergency', 'family']
-
-/** 敏感字段落盘后留下的**指针**。原文仍在学生档案里，答案上的 refs 一点就到。 */
-export const REDACTED_VALUE = '见学生档案'
-
-/**
- * 把一段结论里的敏感字段行换成指针。**行级、按字段名匹配。**
- *
- * 按"字段名"而不是按"值"来替换是刻意的：按值替换要求 renderStudentField 的输出
- * 与这里逐字相同，哪天改一个格式（紧急联系人加个括号、家庭情况换个连接符）
- * 就会**静默漏掉**，而漏掉的表现是"磁盘上多了一份身份证号" —— 没有任何界面会告诉你。
- * 行首那个 `· 身份证号：` 用的是 STUDENT_FIELD_LABELS，与渲染同源。
- *
- * 幂等：已经是指针的行再跑一遍还是它（`见学生档案` 不是标签）。
- */
-export function redactStudentSensitive(text) {
-  const s = String(text || '')
-  if (!s) return s
-  const heads = SENSITIVE_STUDENT_FIELDS
-    .map(k => STUDENT_FIELD_LABELS[k])
-    .filter(Boolean)
-    .map(label => `· ${label}：`)
-  if (!heads.length) return s
-  return s.split('\n').map((line) => {
-    const hit = heads.find(h => line.startsWith(h))
-    return hit ? hit + REDACTED_VALUE : line
-  }).join('\n')
-}
 
 /** 由出生日期算周岁（格式 YYYY-MM-DD / YYYY-M-D），算不出返回 null */
 export function calcAge(birthday) {

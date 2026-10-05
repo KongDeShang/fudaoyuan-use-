@@ -143,15 +143,6 @@
             </div>
           </div>
 
-          <!-- 敏感字段只留了指针：说清"数据没丢，只是没在这儿留第二份"。
-               当次气泡里显示的是完整值（内存里的原文），重启后同一条气泡
-               变成「· 身份证号：见学生档案」—— 不解释的话，用户看到的是
-               "我的数据没了"。见 studentQuery.SENSITIVE_STUDENT_FIELDS。 -->
-          <div v-if="hasRedacted(msg)" class="chat-msg__note ans-redacted-note">
-            <el-icon><Lock /></el-icon>
-            <span>身份证号、电话、住址等敏感信息不保存在会话里，点上方「学生档案」看原文</span>
-          </div>
-
           <!-- 叙述层（本地模型润色）。三态由 msg.narration 驱动：
                  running → 只画一个转圈；done → 润色正文；none → 只剩下面那条原因。
                **running 期间不显示半截文本**：生成完还要过数字/形状/复读三道校验，
@@ -420,7 +411,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
-import { REDACTED_VALUE } from '../../utils/ai/studentQuery'
 import {
   messages, inputText, busy, noModel, activeTruncated,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession,
@@ -581,19 +571,6 @@ const CALIBER_DICT = [
 function caliberNotes (msg) {
   const a = String(msg?.authority || '')
   return CALIBER_DICT.filter(d => d.keys.some(k => a.includes(k)))
-}
-
-/**
- * 这条结论里有没有"落了盘、只留指针"的敏感字段（见 studentQuery 的
- * SENSITIVE_STUDENT_FIELDS）。有就补一句话。
- *
- * **必须说**：当次气泡里那行还是完整号码，重启之后同一条气泡变成
- * 「· 身份证号：见学生档案」—— 不解释的话，用户看到的是"我的数据没了"，
- * 而真相是"档案里那份还在，这里只是不留第二份"。两句话天差地别，
- * 而屏幕上没有任何别的地方能让人分辨出来。
- */
-function hasRedacted(msg) {
-  return String(msg?.authority || '').includes(REDACTED_VALUE)
 }
 
 /**
@@ -861,18 +838,21 @@ async function openReport (msg) {
    的块后面，默认那 6px 会撑出一段没来由的空白；中性色是对的 ——
    它说的是"这次没轮到润色"，不是这条答案有错。 */
 .chat-msg__note.ans-narration-note { margin-top: 2px; }
-/* 敏感字段只留指针那一句。紧跟结论块（它有 margin-bottom），所以压掉默认的 6px；
-   中性色 —— 这不是告警，是"数据在档案里，只是没在这儿留第二份"。 */
-.chat-msg__note.ans-redacted-note { margin-top: 2px; }
 .chat-msg__foot {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; margin-top: 4px;
 }
 .chat-msg__time { font-size: 11px; color: var(--text-mute); }
 .chat-msg--user .chat-msg__time { text-align: right; }
-/* 复制/转待办：平时淡一档，悬停才变清楚 —— 它们不是每条都要用的东西，
-   但需要的时候得在那儿（E6）。 */
-.chat-msg__tools { display: flex; align-items: center; gap: 2px; }
+/* 复制/转待办等操作按钮：平时隐藏，鼠标悬停消息或键盘聚焦到按钮上才显现 ——
+   它们不是每条都要用的东西，需要时就在那儿，不悬停时让正文保持干净。
+   focus-within 保证纯键盘用户 Tab 进来也能看见（不能只靠 hover）。 */
+.chat-msg__tools {
+  display: flex; align-items: center; gap: 2px;
+  opacity: 0; transition: opacity .18s ease;
+}
+.chat-msg:hover .chat-msg__tools,
+.chat-msg__tools:focus-within { opacity: 1; }
 .chat-msg__tools :deep(.el-button) { font-size: 12px; height: auto; padding: 2px 4px; color: var(--text-3); }
 .chat-msg__tools :deep(.el-button:hover) { color: var(--accent); }
 

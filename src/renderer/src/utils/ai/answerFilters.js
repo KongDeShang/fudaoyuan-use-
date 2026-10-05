@@ -407,8 +407,8 @@ function filterLinesFor(hits, opts) {
     // 全部栏目都没吃下这条时，不要说"某某没用上" —— 那会让读者以为别处生效了；
     // 反过来只有少数几个没用上时，必须**点名**是哪几个，不能笼统一句"部分条件未生效"
     tail.push(u.others.length === hits.length
-      ? `⚠️ 「${conditionText(u.k, f)}」没有栏目采用，下面的数字仍是全量`
-      : `⚠️ 「${conditionText(u.k, f)}」在${u.others.map(it => `「${it.title}」`).join('、')}里没有采用，那里的数字仍是全量`)
+      ? `⚠️ 「${conditionText(u.k, f)}」不在统计范围内，下面的数字为全量统计`
+      : `⚠️ 「${conditionText(u.k, f)}」在${u.others.map(it => `「${it.title}」`).join('、')}里不适用，那里的数字为全量统计`)
   }
   return { head, tail }
 }
