@@ -9,7 +9,7 @@
  * summary/content/notes。下面这些函数一律**只读不补**：不给旧记录安一个它本来
  * 没有的状态，缺什么就是空什么，界面显示「未标注」。
  */
-import { joinTokens } from './nameList'
+import { splitTokens, joinTokens } from './nameList'
 
 /**
  * 分类。原先写死在 views/Policy.vue 里，7B 的分类卡片视图要用同一份，
@@ -171,4 +171,253 @@ export function sizeText(bytes) {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
   return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
+/* ────────────────── 7B：检索、分类统计、同标题版本归组 ──────────────────
+ *
+ * 这一节全是纯函数。理由不是"好测试"，是这三件事的**口径必须只有一份**：
+ *   · 「搜得到」—— 列表页要搜，7D 的政策问答也要搜。两处各自实现，用户迟早会遇到
+ *     「列表里搜得到、问 AI 却说库里没有」，而且没有任何地方会报错；
+ *   · 「现行」—— 7D 的「现行优先」排序直接吃这里的结果，判错了就是把废止的文件
+ *     当依据答出去；
+ *   · 「同一份文件的多个版本」—— 归错组会把两份不相干的文件并成一份，或者
+ *     把一份拆成两份，两种都不会报错，只会静静显示错的东西。
+ */
+
+/** 状态筛选里多出来的那一档：**未标注**（7A 之前建的记录）。它不是「现行」。 */
+export const STATUS_UNMARKED = '__unmarked__'
+
+/**
+ * 分类筛选的两个哨兵。
+ *
+ * 「不筛选」和「没写分类的那些」**不能都用空串** —— 一个值干两件事，界面必然
+ * 分不清，而症状是「点「未分类」却显示了全部」（看着像点了没反应）。
+ * 这两个串只是内部的筛选值，不会写进任何记录：category 字段照旧存原文。
+ */
+export const CATEGORY_ANY = '*'
+export const CATEGORY_UNCLASSIFIED = '__unclassified__'
+
+/** 一条记录的分类（去空白；旧数据里可能是任意自由文本）。 */
+export function categoryValueOf(record) {
+  return String((record && record.category) || '').trim()
+}
+
+/** 分类筛选的**唯一**口径：列表页和将来的分类入口都走它。 */
+export function matchCategory(record, value) {
+  if (!value || value === CATEGORY_ANY) return true
+  const c = categoryValueOf(record)
+  return value === CATEGORY_UNCLASSIFIED ? !c : c === value
+}
+
+/**
+ * 状态筛选的**唯一**口径。
+ *
+ * 「未标注」不是第三种状态，是**除这两者之外的一切**（含空、含旧数据里可能出现的
+ * 意外写法）。用 `!status` 判的话，一个写错的「已废」会从三个筛选项里一起消失。
+ */
+export function matchStatus(record, value) {
+  if (!value) return true
+  const s = String((record && record.status) || '')
+  if (value === STATUS_UNMARKED) return !POLICY_STATUSES.includes(s)
+  return s === value
+}
+
+/**
+ * 标题归一，版本归组的键。
+ *
+ * 只收空白：公文标题里「（试行）」和「(试行)」是同一份，但把括号也归一就过了 ——
+ * 归一越多，两**份**不同的文件被并成一组的风险越大，而那种错误是静默的。
+ */
+export function normalizedTitle(title) {
+  return String(title == null ? '' : title).replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * 关键词切成词：多个词之间是「与」（见 recordMatches）。
+ *
+ * 用 `\s` 而不是写一串分隔符：JS 的 `\s` **本来就含全角空格 U+3000 与不换行空格
+ * U+00A0**，公文的标题里这两种很常见（从 Word 里粘出来就是）。手写 `[ ]` 只会写进
+ * 一个半角空格，用户搜「学生 资助」时全角那个词就切不开，表现是"看着搜了、没结果"。
+ */
+export function parseQuery(query) {
+  return String(query == null ? '' : query)
+    .split(/\s+/)
+    .map(s => s.toLowerCase())
+    .filter(Boolean)
+}
+
+/**
+ * 一条记录的**轻字段**：标题、文号、单位、分类、摘要、备注、标签。**不含正文**。
+ *
+ * 单独拆出来是为了让检索能先拿它挡一道 —— 正文可能有十几万字，命中概率却低得多，
+ * 每敲一个字把全库正文重拼一遍纯属浪费。
+ */
+export function policyMetaText(record) {
+  if (!record) return ''
+  const tags = Array.isArray(record.tags) ? record.tags.join('\n') : splitTokens(record.tags).join('\n')
+  return [
+    record.title, record.docNo, record.issuer, record.category,
+    record.summary, record.notes, tags
+  ].filter(s => typeof s === 'string' && s).join('\n')
+}
+
+/**
+ * 关键词命中：**多个词之间是「与」**（搜「资助 认定」要两个词都在）。
+ *
+ * 「或」看着更宽松，但搜两个词的人想要的是交集；用「或」的话，第二个词等于没输入。
+ * 轻字段先命中就不碰正文；剩下的词才去正文里找。
+ */
+export function recordMatches(record, terms) {
+  const list = Array.isArray(terms) ? terms : parseQuery(terms)
+  if (!list.length) return true
+  const meta = policyMetaText(record).toLowerCase()
+  const rest = list.filter(t => !meta.includes(t))
+  if (!rest.length) return true
+  const body = policyText(record).toLowerCase()
+  return rest.every(t => body.includes(t))
+}
+
+/**
+ * 检索。空关键词 = 原样返回（**不是**返回空 —— 「没输入」和「没匹配上」在界面上
+ * 必须分得开，前者显示全部，后者显示"没有匹配的"）。
+ */
+export function searchRecords(records, query) {
+  const terms = parseQuery(query)
+  if (!terms.length) return [...(records || [])]
+  return (records || []).filter(r => recordMatches(r, terms))
+}
+
+/** 日期倒序。日期字符串是 YYYY-MM-DD，字典序即时间序；相同则保持原顺序（sort 稳定）。 */
+function byDateDesc(a, b) {
+  return String((b && b.date) || '').localeCompare(String((a && a.date) || ''))
+}
+
+/**
+ * 分类统计：每一类的**份数**与其中标了「现行」的**份数**。
+ *
+ * 两条口径写死在这里：
+ *   · 「现行数」只数用户**标过**的。空状态不进这个数 —— 卡片上写「现行 3」而其中
+ *     两条是程序猜的，等于替用户盖了个他没收过的章，而 7D 会拿它去排序。
+ *   · **零份的分类不出卡片**。八个分类里七个是 0，会让整页第一屏全是空卡片；
+ *     分类本身在编辑弹窗的下拉里是完整可见的。
+ *
+ * category 字段是自由文本，所以除了已知分类，**出现过但不在表里的值也要出卡片** ——
+ * 不出的话，那些记录在分类视图里就凭空消失了（旧数据的 category 可能是任意写法）。
+ * 空分类排在最后，标签写「未分类」。
+ */
+export function categoryStats(records) {
+  const map = new Map()
+  const bucket = (raw) => {
+    const key = categoryValueOf({ category: raw })
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        value: key || CATEGORY_UNCLASSIFIED,
+        label: key || '未分类',
+        total: 0,
+        current: 0
+      })
+    }
+    return map.get(key)
+  }
+  for (const r of records || []) {
+    if (!r) continue
+    const s = bucket(r.category)
+    s.total++
+    if (r.status === '现行') s.current++
+  }
+  const known = POLICY_CATEGORIES.filter(c => map.has(c)).map(c => map.get(c))
+  const unknown = [...map.values()]
+    .filter(s => s.key && !POLICY_CATEGORIES.includes(s.key))
+    .sort((a, b) => String(a.label).localeCompare(String(b.label), 'zh'))
+  const unclassified = map.has('') ? [map.get('')] : []
+  return [...known, ...unknown, ...unclassified]
+}
+
+/** 份数 / 现行 / 已废止 / 未标注。列表页顶上那句「共 N 条」用它，别在组件里现数。 */
+export function statusCounts(records) {
+  const out = { total: 0, current: 0, repealed: 0, unmarked: 0 }
+  for (const r of records || []) {
+    if (!r) continue
+    out.total++
+    if (r.status === '现行') out.current++
+    else if (r.status === '已废止') out.repealed++
+    else out.unmarked++
+  }
+  return out
+}
+
+/** 一组版本的状态。**没有「猜一个现行」这一档**。 */
+export const VERSION_STATE = {
+  /** 只有一个版本，没什么可归的 */
+  SINGLE: 'single',
+  /** 多版本，有且仅有一条标着「现行」 */
+  OK: 'ok',
+  /** 多版本，一条都没标 —— 哪一版作数，程序不知道，也不许挑一条冒充 */
+  MISSING: 'missing',
+  /** 多版本，有 N 条都标着「现行」—— 数据本身矛盾，要摆出来 */
+  CONFLICT: 'conflict'
+}
+
+/**
+ * 同标题归组。
+ *
+ * 「现行」只认**显式标过**的那一条：一条都没标时 `currentId` 为 null，界面据此说
+ * 「这一组没标过现行」，而不是按日期挑最新的一条当现行 —— 后者在看板上和真的标过
+ * 长得一模一样，而用户从来没做过这个判断。
+ *
+ * 空标题的记录**各自成组**：把一堆「忘了写标题」的记录并成一组，等于替它们编出
+ * 一个「这是同一份文件的多个版本」的关系。
+ *
+ * @returns {Array<{key,title,titled,versions,primary,currentId,currentCount,
+ *                  supersededCount,state}>} 按 primary 的日期倒序
+ */
+export function groupByTitle(records) {
+  const map = new Map()
+  let untitled = 0
+  for (const r of records || []) {
+    if (!r) continue
+    const t = normalizedTitle(r.title)
+    const key = t || `#untitled:${r.id == null ? ++untitled : r.id}`
+    if (!map.has(key)) map.set(key, { key, title: t, titled: !!t, versions: [] })
+    map.get(key).versions.push(r)
+  }
+  const groups = []
+  for (const g of map.values()) {
+    g.versions.sort(byDateDesc)
+    const marked = g.versions.filter(v => v.status === '现行')
+    g.currentCount = marked.length
+    g.currentId = marked.length === 1 ? marked[0].id : null
+    g.supersededCount = g.versions.filter(v => v.status === '已废止').length
+    // 主行显示谁：标过现行就显示那一条；没标过就显示日期最新的那条，
+    // 但它只是一行记录，不是"这一组的现行版"（界面上那句话由 versionWarning 说）
+    g.primary = marked.length === 1 ? marked[0] : g.versions[0]
+    g.state = g.versions.length === 1
+      ? VERSION_STATE.SINGLE
+      : marked.length === 1
+        ? VERSION_STATE.OK
+        : marked.length === 0 ? VERSION_STATE.MISSING : VERSION_STATE.CONFLICT
+    groups.push(g)
+  }
+  groups.sort((a, b) =>
+    byDateDesc(a.primary, b.primary) || String(a.title).localeCompare(String(b.title), 'zh'))
+  return groups
+}
+
+/**
+ * 多版本组上那句**警告**。正常的多版本返回空串 —— 没问题就不吭声，
+ * 不然每一组都挂一条黄字，真正有问题的那一组就没人看了。
+ */
+export function versionWarning(group) {
+  if (!group || group.versions.length <= 1) return ''
+  if (group.currentCount === 0) return '这一组没有标过「现行」的版本，哪一版作数要你自己定'
+  if (group.currentCount > 1) return `这一组有 ${group.currentCount} 条都标着「现行」，同一份文件只该有一条`
+  return ''
+}
+
+/** 多版本组上那句**中性**说明（一直显示，包括正常的情况）。单版本返回空串。 */
+export function versionSummary(group) {
+  if (!group || group.versions.length <= 1) return ''
+  const tail = group.supersededCount ? `，其中 ${group.supersededCount} 条已废止` : ''
+  return `同一标题共 ${group.versions.length} 个版本${tail}`
 }

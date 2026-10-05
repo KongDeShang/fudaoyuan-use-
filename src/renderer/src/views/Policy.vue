@@ -3,9 +3,6 @@
     <div class="page-header">
       <h2 class="page-title">政策智库</h2>
       <div class="header-actions">
-        <el-select v-model="filterCategory" placeholder="分类" aria-label="分类" clearable size="small" style="width: 120px">
-          <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
-        </el-select>
         <el-button type="primary" @click="importRef?.open()">
           <el-icon><UploadFilled /></el-icon> 导入文件
         </el-button>
@@ -15,57 +12,146 @@
       </div>
     </div>
 
-    <el-card shadow="hover">
-      <div v-if="filteredRecords.length" class="policy-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="policy-item">
-          <div class="policy-item__info">
-            <div class="policy-item__title">{{ record.title }}</div>
-            <div class="policy-item__meta">
-              <span v-if="record.category">{{ record.category }}</span>
-              <span v-if="record.issuer">{{ record.issuer }}</span>
-              <span v-if="record.docNo">{{ record.docNo }}</span>
-              <span v-if="record.effectiveDate">生效 {{ record.effectiveDate }}</span>
-            </div>
-            <!-- 状态只在**用户标过**的时候出现。旧记录没有这个字段，
-                 给它补一个「现行」等于替用户下了一个他没下过的判断。 -->
-            <div v-if="record.status || tagListOf(record).length" class="policy-item__tags">
-              <el-tag v-if="record.status" size="small" :type="record.status === '已废止' ? 'info' : 'success'">
-                {{ record.status }}
-              </el-tag>
-              <el-tag v-for="t in tagListOf(record)" :key="t" size="small" effect="plain">{{ t }}</el-tag>
-            </div>
-            <div v-if="record.summary" class="policy-item__summary">{{ record.summary }}</div>
+    <!-- 分类卡片：既是统计也是筛选。
+         份数/现行数都是**全库**的数，不随口中的关键词变 —— 否则搜一个词之后，
+         卡片上写着「3 份」，看着像库里真的只有三份，而实际是匹配到三份。 -->
+    <div v-if="store.policy.length" class="policy-cards">
+      <div
+        v-for="c in cards"
+        :key="c.value"
+        class="policy-card"
+        :class="{ 'policy-card--on': ui.filterCategory === c.value }"
+        role="button"
+        tabindex="0"
+        :aria-pressed="ui.filterCategory === c.value"
+        :aria-label="`${c.label}：${c.total} 份，其中标为现行的 ${c.current} 份`"
+        v-activate
+        @click="toggleCategory(c.value)"
+      >
+        <div class="policy-card__name">{{ c.label }}</div>
+        <div class="policy-card__count">{{ c.total }} 份</div>
+        <div class="policy-card__current">现行 {{ c.current }}</div>
+      </div>
+    </div>
 
-            <!-- 附件：能打开就打开它；文件不在了要**说出来**，因为备份是纯 JSON、
-                 附件不在备份包里，换台电脑或恢复备份之后就会是这个样子。 -->
-            <div v-if="record.file" class="policy-item__file">
-              <template v-if="filePresent(record.file)">
-                <el-icon><Paperclip /></el-icon>
-                <el-button link size="small" @click="openAttach(record)">{{ record.file.name }}</el-button>
-                <span class="policy-item__file-size">{{ sizeText(record.file.size) }}</span>
-              </template>
-              <template v-else>
-                <el-icon><WarningFilled /></el-icon>
-                <span class="policy-item__file-missing">
-                  附件「{{ record.file.name }}」不在这台电脑上（附件不随备份导出）
-                </span>
-              </template>
-            </div>
+    <div v-if="store.policy.length" class="policy-tools">
+      <el-input
+        v-model="ui.term"
+        class="policy-tools__input"
+        placeholder="搜标题、文号、单位、标签、正文"
+        aria-label="关键词检索"
+        clearable
+      >
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <el-select v-model="ui.status" placeholder="状态" aria-label="状态" clearable size="default" style="width: 130px">
+        <el-option v-for="s in POLICY_STATUSES" :key="s" :label="s" :value="s" />
+        <el-option label="未标注" :value="STATUS_UNMARKED" />
+      </el-select>
+      <span class="policy-tools__count">
+        {{ hasFilter ? `筛选出 ${counts.total} 条` : `共 ${counts.total} 条` }}
+        <template v-if="counts.current">· 现行 {{ counts.current }}</template>
+        <template v-if="counts.repealed">· 已废止 {{ counts.repealed }}</template>
+        <!-- 「未标注」这一档必须露出来：7A 之前建的记录都是未标注的，
+             不说的话，用户看到「共 20 条 · 现行 12」，剩下 8 条去哪了只能靠猜 -->
+        <template v-if="counts.unmarked">· 未标注 {{ counts.unmarked }}</template>
+      </span>
+      <el-button v-if="hasFilter" link @click="clearFilters">清除筛选</el-button>
+    </div>
 
-            <!-- 有文件却没正文：说清楚为什么搜不到它，别让用户以为软件坏了 -->
-            <div v-if="record.file && !hasSearchableText(record)" class="policy-item__note">
-              {{ record.parsed?.note || '还没有提取到正文，政策问答引用不到这一条' }}
+    <el-card v-if="groups.length" shadow="hover">
+      <div class="policy-list">
+        <div v-for="g in groups" :key="g.key" class="policy-group">
+          <div class="policy-item">
+            <div class="policy-item__info">
+              <div class="policy-item__title">{{ g.primary.title }}</div>
+              <div class="policy-item__meta">
+                <span v-if="g.primary.category">{{ g.primary.category }}</span>
+                <span v-if="g.primary.issuer">{{ g.primary.issuer }}</span>
+                <span v-if="g.primary.docNo">{{ g.primary.docNo }}</span>
+                <span v-if="g.primary.effectiveDate">生效 {{ g.primary.effectiveDate }}</span>
+              </div>
+              <!-- 状态只在**用户标过**的时候出现。旧记录没有这个字段，
+                   给它补一个「现行」等于替用户下了一个他没下过的判断。 -->
+              <div v-if="g.primary.status || tagListOf(g.primary).length" class="policy-item__tags">
+                <el-tag v-if="g.primary.status" size="small" :type="g.primary.status === '已废止' ? 'info' : 'success'">
+                  {{ g.primary.status }}
+                </el-tag>
+                <el-tag v-for="t in tagListOf(g.primary)" :key="t" size="small" effect="plain">{{ t }}</el-tag>
+              </div>
+              <div v-if="g.primary.summary" class="policy-item__summary">{{ g.primary.summary }}</div>
+
+              <!-- 附件：能打开就打开它；文件不在了要**说出来**，因为备份是纯 JSON、
+                   附件不在备份包里，换台电脑或恢复备份之后就会是这个样子。 -->
+              <div v-if="g.primary.file" class="policy-item__file">
+                <template v-if="filePresent(g.primary.file)">
+                  <el-icon><Paperclip /></el-icon>
+                  <el-button link size="small" @click="openAttach(g.primary)">{{ g.primary.file.name }}</el-button>
+                  <span class="policy-item__file-size">{{ sizeText(g.primary.file.size) }}</span>
+                </template>
+                <template v-else>
+                  <el-icon><WarningFilled /></el-icon>
+                  <span class="policy-item__file-missing">
+                    附件「{{ g.primary.file.name }}」不在这台电脑上（附件不随备份导出）
+                  </span>
+                </template>
+              </div>
+
+              <!-- 有文件却没正文：说清楚为什么搜不到它，别让用户以为软件坏了 -->
+              <div v-if="g.primary.file && !hasSearchableText(g.primary)" class="policy-item__note">
+                {{ g.primary.parsed?.note || '还没有提取到正文，政策问答引用不到这一条' }}
+              </div>
+
+              <!-- 同标题多版本。**折叠不等于没有**：这一行必须把「还有别的版本」
+                   说出来，包括"没标过现行"这种状态 —— 静默折叠掉废止版本，
+                   用户会以为库里只有这一份。 -->
+              <div v-if="g.versions.length > 1" class="policy-item__versions">
+                <el-tag size="small" effect="plain">{{ versionSummary(g) }}</el-tag>
+                <el-button link size="small" @click="toggleGroup(g.key)">
+                  {{ isOpen(g.key) ? '收起历史版本' : `展开另外 ${g.versions.length - 1} 个版本` }}
+                </el-button>
+                <span v-if="versionWarning(g)" class="policy-item__warn">{{ versionWarning(g) }}</span>
+              </div>
+            </div>
+            <div class="policy-item__date">{{ g.primary.date }}</div>
+            <div class="policy-item__actions">
+              <el-button link size="small" @click="openEdit(g.primary)">编辑</el-button>
+              <el-button link size="small" type="danger" @click="confirmDelete(g.primary)">删除</el-button>
             </div>
           </div>
-          <div class="policy-item__date">{{ record.date }}</div>
-          <div class="policy-item__actions">
-            <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
+
+          <div v-if="g.versions.length > 1 && isOpen(g.key)" class="policy-versions">
+            <div v-for="v in othersOf(g)" :key="v.id" class="policy-version">
+              <span class="policy-version__date">{{ v.date || '未填日期' }}</span>
+              <el-tag v-if="v.status" size="small" :type="v.status === '已废止' ? 'info' : 'success'">{{ v.status }}</el-tag>
+              <span v-else class="policy-version__unmarked">未标注</span>
+              <span class="policy-version__docno">{{ v.docNo || '无文号' }}</span>
+              <el-button link size="small" @click="openEdit(v)">编辑</el-button>
+              <el-button link size="small" type="danger" @click="confirmDelete(v)">删除</el-button>
+            </div>
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="Document" title="暂无政策文件" description="把政策文件拖进来，自动提取正文并存进本机">
+    </el-card>
+
+    <!-- 两种"空"必须分开：库里一条都没有，和筛完之后一条都不剩。
+         都显示「暂无政策文件」的话，用户会以为自己的文件没了。 -->
+    <el-card v-if="!store.policy.length || !groups.length" shadow="hover">
+      <EmptyState
+        v-if="!store.policy.length"
+        icon="Document"
+        title="暂无政策文件"
+        description="把政策文件拖进来，自动提取正文并存进本机"
+      >
         <template #action><el-button type="primary" @click="importRef?.open()">导入政策文件</el-button></template>
+      </EmptyState>
+      <EmptyState
+        v-else
+        icon="Search"
+        title="没有匹配的政策"
+        :description="`库里共 ${store.policy.length} 条，当前条件（${filterDesc}）一条都没对上`"
+      >
+        <template #action><el-button @click="clearFilters">清除筛选</el-button></template>
       </EmptyState>
     </el-card>
 
@@ -85,6 +171,7 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { useViewState } from '../utils/useViewState'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import PolicyImportDialog from '../components/policy/PolicyImportDialog.vue'
@@ -92,14 +179,28 @@ import { readableIpcError } from '../utils/ipcError'
 import { openPolicyFile, deletePolicyFile, listPolicyFiles } from '../utils/ebridge'
 import {
   POLICY_CATEGORIES, POLICY_STATUSES, DEFAULT_POLICY_STATUS,
-  splitTags, hasSearchableText, sizeText
+  CATEGORY_ANY, STATUS_UNMARKED,
+  splitTags, hasSearchableText, sizeText,
+  categoryStats, statusCounts, matchCategory, matchStatus,
+  searchRecords, groupByTitle, versionSummary, versionWarning
 } from '../utils/policy'
 
 const store = useAppStore()
-const filterCategory = ref('')
 const importRef = ref(null)
 
 const categories = POLICY_CATEGORIES
+
+/**
+ * 筛选与展开状态放在页面之外（useViewState）—— 本页不在 keep-alive 名单里，
+ * 用局部 ref 的话，去别的页看一眼回来，搜索词、选中分类、展开的版本全丢。
+ * 检索/版本归组的逻辑本身在 utils/policy.js，这里只管渲染。
+ */
+const ui = useViewState('policy', {
+  filterCategory: CATEGORY_ANY,
+  term: '',
+  status: '',
+  expanded: []
+})
 
 /** 本机现有的附件落盘名。用来认出「记录说有附件、文件却不在」的那些记录。 */
 const presentFiles = ref(new Set())
@@ -196,11 +297,62 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-const filteredRecords = computed(() => {
-  let list = [...store.policy]
-  if (filterCategory.value) list = list.filter(p => p.category === filterCategory.value)
-  return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+/** 分类卡片。「全部」用 CATEGORY_ANY 而不是空串，见 utils/policy.js 的说明。 */
+const cards = computed(() => {
+  const all = store.policy || []
+  const s = statusCounts(all)
+  return [
+    { value: CATEGORY_ANY, label: '全部', total: s.total, current: s.current },
+    ...categoryStats(all)
+  ]
 })
+
+/** 先按关键词搜（含正文），再按分类、状态筛。三步的口径都在 utils/policy.js。 */
+const filtered = computed(() => {
+  const all = store.policy || []
+  return searchRecords(all, ui.term)
+    .filter(r => matchCategory(r, ui.filterCategory) && matchStatus(r, ui.status))
+})
+
+const counts = computed(() => statusCounts(filtered.value))
+const groups = computed(() => groupByTitle(filtered.value))
+
+const hasFilter = computed(() =>
+  ui.filterCategory !== CATEGORY_ANY || !!String(ui.term || '').trim() || !!ui.status)
+
+/** 空结果时告诉用户"是被什么条件筛掉的"，别只说"没有" */
+const filterDesc = computed(() => {
+  const parts = []
+  if (String(ui.term || '').trim()) parts.push(`关键词「${String(ui.term).trim()}」`)
+  if (ui.filterCategory !== CATEGORY_ANY) {
+    const c = cards.value.find(x => x.value === ui.filterCategory)
+    // 找不到对应卡片时（例如状态是上一次会话留下的），也要说得出人话
+    parts.push(`分类「${c ? c.label : ui.filterCategory}」`)
+  }
+  if (ui.status) parts.push(`状态「${ui.status === STATUS_UNMARKED ? '未标注' : ui.status}」`)
+  return parts.join(' + ') || '无'
+})
+
+function clearFilters() {
+  ui.term = ''
+  ui.status = ''
+  ui.filterCategory = CATEGORY_ANY
+}
+
+/** 再点一次已选中的卡片 = 取消该分类（不然只剩下拉菜单能清） */
+function toggleCategory(value) {
+  ui.filterCategory = ui.filterCategory === value ? CATEGORY_ANY : value
+}
+
+const isOpen = (key) => ui.expanded.includes(key)
+function toggleGroup(key) {
+  const i = ui.expanded.indexOf(key)
+  if (i >= 0) ui.expanded.splice(i, 1)
+  else ui.expanded.push(key)
+}
+
+/** 展开区里显示的是**除了主行以外**的版本，否则同一条会在屏幕上出现两次 */
+const othersOf = (g) => g.versions.filter(v => v !== g.primary)
 
 function onImported() {
   refreshFiles()
@@ -219,7 +371,45 @@ async function openAttach(record) {
 <style scoped>
 .policy-view { max-width: 1200px; margin: 0 auto; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
+
+/* 分类卡片 */
+.policy-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.policy-card {
+  background: var(--card, #fff);
+  border: 1px solid var(--line-soft, #f0efec);
+  border-radius: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+}
+.policy-card:hover {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .06);
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+/* 键盘走到这里时要和鼠标悬停一样看得出来（卡片是 div，靠 tabindex 进 tab 序列） */
+.policy-card:focus-visible {
+  outline: 2px solid var(--el-color-primary, #409eff);
+  outline-offset: 2px;
+}
+.policy-card--on { border-color: var(--accent); background: var(--card-2, #fafafa); }
+.policy-card__name { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.policy-card__count { font-size: 20px; font-weight: 700; color: var(--text-1); margin-top: 6px; }
+.policy-card__current { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+/* 检索条 */
+.policy-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.policy-tools__input { max-width: 360px; }
+.policy-tools__count { font-size: 12px; color: var(--text-3); }
+
+/* 记录列表 */
 .policy-list { display: flex; flex-direction: column; gap: 8px; }
+.policy-group { border-radius: var(--r-sm, 8px); }
 .policy-item { display: flex; align-items: flex-start; gap: 16px; padding: 12px; border-radius: var(--r-sm, 8px); }
 .policy-item:hover { background: var(--card-2, #fafafa); }
 .policy-item__info { flex: 1; min-width: 0; }
@@ -231,6 +421,22 @@ async function openAttach(record) {
 .policy-item__file-size { color: var(--text-3); }
 .policy-item__file-missing { color: var(--el-color-warning, #e6a23c); }
 .policy-item__note { font-size: 12px; color: var(--text-3); margin-top: 4px; line-height: 1.5; }
+.policy-item__versions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.policy-item__warn { font-size: 12px; color: var(--el-color-warning, #e6a23c); }
 .policy-item__date { font-size: 13px; color: var(--text-mute); min-width: 90px; }
 .policy-item__actions { display: flex; gap: 4px; }
+
+/* 历史版本 */
+.policy-versions {
+  margin: 0 12px 8px 12px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--line-soft, #f0efec);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.policy-version { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-2); }
+.policy-version__date { min-width: 90px; color: var(--text-3); }
+.policy-version__unmarked { color: var(--text-3); }
+.policy-version__docno { flex: 1; min-width: 0; color: var(--text-3); }
 </style>

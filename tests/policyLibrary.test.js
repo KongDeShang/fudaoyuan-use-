@@ -5,7 +5,10 @@ import {
   POLICY_CATEGORIES, POLICY_STATUSES, DEFAULT_POLICY_STATUS, MAX_ATTACH_MB,
   splitTags, joinTags, parseableExt, policyText, policyCitation,
   normalizePolicyRecord, normalizeAttachedFile, normalizeParsed,
-  hasSearchableText, sizeText
+  hasSearchableText, sizeText,
+  CATEGORY_ANY, CATEGORY_UNCLASSIFIED, STATUS_UNMARKED, VERSION_STATE,
+  categoryStats, statusCounts, matchCategory, matchStatus, parseQuery,
+  recordMatches, searchRecords, groupByTitle, versionSummary, versionWarning
 } from '../src/renderer/src/utils/policy'
 
 /**
@@ -216,5 +219,240 @@ describe('normalizePolicyRecord 只补空，不改用户填过的值', () => {
   it('传进来不是对象也不炸', () => {
     expect(normalizePolicyRecord(null).title).toBe('')
     expect(normalizePolicyRecord('x').title).toBe('')
+  })
+})
+
+/* ══════════════════ 7B：检索、分类统计、同标题版本归组 ══════════════════
+ *
+ * 这三件的共同点是**错了不会报错**：搜不到、把两份文件并成一组、把没标过的
+ * 当成现行 —— 界面上都长得像正常结果。所以这里把口径钉死。
+ */
+
+const rec = (o) => ({ id: '', title: '', category: '', status: '', date: '', tags: '', ...o })
+
+describe('检索：先轻字段，再正文', () => {
+  it('多个词之间是「与」—— 搜两个词的人要的是交集，用「或」等于第二个词没输入', () => {
+    const a = rec({ id: 'a', title: '学生资助管理办法', content: '家庭经济困难认定工作' })
+    const b = rec({ id: 'b', title: '学生资助管理办法', content: '与国家奖学金配套执行' })
+    expect(searchRecords([a, b], '资助 认定').map(r => r.id)).toEqual(['a'])
+  })
+
+  it('正文也算数（提取出来的原文优先于手打的正文）', () => {
+    const parsed = rec({
+      id: 'p', title: '通知',
+      parsed: { kind: 'pdf', pages: [{ n: 1, text: '第三章 认定程序' }] }
+    })
+    expect(searchRecords([parsed], '认定程序').map(r => r.id)).toEqual(['p'])
+    // 解析过的记录不再看 content —— 前面那个才是用户看到的那份文件
+    const conflict = rec({ id: 'c', title: '通知', content: '认定程序', parsed: { kind: 'pdf', pages: [] } })
+    expect(policyText(conflict)).toBe('认定程序')
+  })
+
+  it('轻字段命中就不去碰正文（正文可能十几万字）', () => {
+    const r = rec({ id: 'x', title: '学生资助管理办法' })
+    Object.defineProperty(r, 'content', { get() { throw new Error('不该读正文') } })
+    expect(recordMatches(r, parseQuery('资助'))).toBe(true)
+  })
+
+  it('词切得开全角空格和不换行空格 —— 从 Word 里粘出来的标题就是这两种', () => {
+    expect(parseQuery('学生\u3000资助')).toEqual(['学生', '资助'])
+    expect(parseQuery('学生\u00a0资助')).toEqual(['学生', '资助'])
+  })
+
+  it('大小写不敏感（文号里有字母）', () => {
+    const r = rec({ id: 'n', docNo: '教资助〔2024〕3号ABC' })
+    expect(recordMatches(r, parseQuery('abc'))).toBe(true)
+  })
+
+  it('空关键词返回全部，而且是一份副本（不是返回空）', () => {
+    const list = [rec({ id: '1' }), rec({ id: '2' })]
+    const out = searchRecords(list, '   ')
+    expect(out.map(r => r.id)).toEqual(['1', '2'])
+    expect(out).not.toBe(list)
+  })
+})
+
+describe('分类卡片：份数与现行数分开数', () => {
+  const list = [
+    rec({ id: '1', category: '学生管理', status: '现行' }),
+    rec({ id: '2', category: '学生管理' }),            // 没标过 → 不进"现行数"
+    rec({ id: '3', category: '资助政策', status: '已废止' }),
+    rec({ id: '4', category: '档案管理' }),            // 不在分类表里的写法
+    rec({ id: '5', category: '临时口径' }),
+    rec({ id: '6' })                                  // 没写分类
+  ]
+  const byKey = () => new Map(categoryStats(list).map(s => [s.key, s]))
+
+  it('「现行数」只数用户标过的，没标的不算', () => {
+    const s = byKey()
+    expect(s.get('学生管理')).toMatchObject({ total: 2, current: 1 })
+    expect(s.get('资助政策')).toMatchObject({ total: 1, current: 0 })
+  })
+
+  it('零份的分类不出卡片（八个分类七个是 0，第一屏就全是空卡片了）', () => {
+    const keys = categoryStats(list).map(s => s.key)
+    expect(keys).not.toContain('就业政策')
+    expect(keys).not.toContain('心理教育')
+    expect(keys).toEqual(['学生管理', '资助政策', '档案管理', '临时口径', ''])
+  })
+
+  it('不在分类表里的写法照样出卡片 —— 不出的话那些记录在分类视图里就凭空消失了', () => {
+    const s = byKey()
+    expect(s.get('档案管理').total).toBe(1)
+    expect(s.get('临时口径').total).toBe(1)
+  })
+
+  it('没写分类的归到「未分类」，筛选值用哨兵而不是空串', () => {
+    const s = byKey()
+    expect(s.get('')).toMatchObject({ label: '未分类', value: CATEGORY_UNCLASSIFIED, total: 1 })
+  })
+
+  it('未知分类按拼音排、未分类永远在最后', () => {
+    const keys = categoryStats(list).map(s => s.key)
+    expect(keys.indexOf('档案管理')).toBeLessThan(keys.indexOf('临时口径'))
+    expect(keys[keys.length - 1]).toBe('')
+  })
+
+  it('空库返回空数组，不返回"全部为 0 的一张表"', () => {
+    expect(categoryStats([])).toEqual([])
+    expect(categoryStats(undefined)).toEqual([])
+  })
+})
+
+describe('筛选口径：不筛选、未分类、未标注都不是空串', () => {
+  it('不筛选：CATEGORY_ANY 和空串都放行', () => {
+    expect(matchCategory({ category: '' }, CATEGORY_ANY)).toBe(true)
+    expect(matchCategory({ category: '学生管理' }, CATEGORY_ANY)).toBe(true)
+    // ⚠️ 空串在这里 = 「不筛选」，不是「未分类」—— 两者必须用不同的值
+    expect(matchCategory({ category: '学生管理' }, '')).toBe(true)
+  })
+
+  it('「未分类」只匹配没写分类的', () => {
+    expect(matchCategory({ category: '' }, CATEGORY_UNCLASSIFIED)).toBe(true)
+    expect(matchCategory({ category: '   ' }, CATEGORY_UNCLASSIFIED)).toBe(true)
+    expect(matchCategory({ category: '学生管理' }, CATEGORY_UNCLASSIFIED)).toBe(false)
+  })
+
+  it('旧数据分类两边带空白也能选中', () => {
+    expect(matchCategory({ category: ' 学生管理 ' }, '学生管理')).toBe(true)
+  })
+
+  it('状态「未标注」= 除现行/已废止之外的一切，写错的词也从三档里消失不了', () => {
+    expect(matchStatus({ status: '' }, STATUS_UNMARKED)).toBe(true)
+    expect(matchStatus({ status: '部分废止' }, STATUS_UNMARKED)).toBe(true)
+    expect(matchStatus({ status: '现行' }, STATUS_UNMARKED)).toBe(false)
+    expect(matchStatus({ status: '现行' }, '')).toBe(true)
+    expect(matchStatus({ status: '已废止' }, '现行')).toBe(false)
+  })
+})
+
+describe('同标题多版本归组', () => {
+  const v = (id, title, date, status = '') => rec({ id, title, date, status })
+
+  it('标题只差空白算同一份', () => {
+    const g = groupByTitle([v('1', '学生资助管理办法', '2024-01-01'), v('2', ' 学生资助管理办法 ', '2019-01-01')])
+    expect(g).toHaveLength(1)
+    expect(g[0].versions.map(r => r.id)).toEqual(['1', '2'])
+  })
+
+  it('没写标题的记录各自成组 —— 并成一组等于替它们编出"同一份文件的多个版本"', () => {
+    const g = groupByTitle([v('1', '', '2024-01-01'), v('2', '   ', '2023-01-01')])
+    expect(g).toHaveLength(2)
+    expect(g.every(x => x.titled === false)).toBe(true)
+  })
+
+  it('一条都没标现行：currentId 为 null，不许挑一条冒充', () => {
+    const g = groupByTitle([v('1', '通知', '2024-01-01'), v('2', '通知', '2019-01-01')])[0]
+    expect(g.state).toBe(VERSION_STATE.MISSING)
+    expect(g.currentId).toBeNull()
+    expect(g.currentCount).toBe(0)
+    // 主行只是"日期最新的一条"，不是"现行版"——界面上的话由 versionWarning 说
+    expect(g.primary.id).toBe('1')
+    expect(versionWarning(g)).toContain('没有标过')
+  })
+
+  it('两条都标现行：state=conflict，也把话说出来（数据本身矛盾）', () => {
+    const g = groupByTitle([
+      v('1', '通知', '2024-01-01', '现行'),
+      v('2', '通知', '2019-01-01', '现行')
+    ])[0]
+    expect(g.state).toBe(VERSION_STATE.CONFLICT)
+    expect(g.currentId).toBeNull()
+    expect(versionWarning(g)).toContain('2 条都标着')
+  })
+
+  it('恰好一条现行：主行显示它，哪怕它不是最新的一版', () => {
+    const g = groupByTitle([
+      v('1', '通知', '2019-01-01', '现行'),
+      v('2', '通知', '2024-01-01', '已废止')
+    ])[0]
+    expect(g.state).toBe(VERSION_STATE.OK)
+    expect(g.primary.id).toBe('1')
+    expect(g.currentId).toBe('1')
+    expect(g.supersededCount).toBe(1)
+    expect(versionWarning(g)).toBe('')
+    expect(versionSummary(g)).toBe('同一标题共 2 个版本，其中 1 条已废止')
+  })
+
+  it('只有一个版本时不算"版本管理"，warning / summary 都是空串', () => {
+    const g = groupByTitle([v('1', '通知', '2024-01-01', '现行')])[0]
+    expect(g.state).toBe(VERSION_STATE.SINGLE)
+    expect(versionWarning(g)).toBe('')
+    expect(versionSummary(g)).toBe('')
+  })
+
+  it('组内按日期倒序，没填日期的排最后', () => {
+    const g = groupByTitle([
+      v('1', '通知', ''), v('2', '通知', '2020-01-01'), v('3', '通知', '2024-01-01')
+    ])[0]
+    expect(g.versions.map(r => r.id)).toEqual(['3', '2', '1'])
+  })
+
+  it('组之间按主行日期倒序', () => {
+    const g = groupByTitle([
+      v('a', '甲文件', '2020-01-01'), v('b', '乙文件', '2024-01-01'), v('c', '甲文件', '2019-01-01')
+    ])
+    expect(g.map(x => x.title)).toEqual(['乙文件', '甲文件'])
+  })
+
+  it('空数组不炸', () => {
+    expect(groupByTitle([])).toEqual([])
+    expect(groupByTitle(undefined)).toEqual([])
+  })
+})
+
+describe('份数汇总：未标注那一档必须能露出来', () => {
+  it('现行 + 已废止 + 未标注 = 总数（写错的词也算未标注）', () => {
+    const c = statusCounts([
+      rec({ status: '现行' }), rec({}), rec({ status: '已废止' }), rec({ status: '部分废止' })
+    ])
+    expect(c).toEqual({ total: 4, current: 1, repealed: 1, unmarked: 2 })
+    expect(c.current + c.repealed + c.unmarked).toBe(c.total)
+  })
+
+  it('空库返回四个 0，不返回 undefined', () => {
+    expect(statusCounts([])).toEqual({ total: 0, current: 0, repealed: 0, unmarked: 0 })
+  })
+})
+
+describe('政策页用的是这套逻辑，不是自己又写一遍', () => {
+  const vue = fs.readFileSync(path.join(ROOT, 'src/renderer/src/views/Policy.vue'), 'utf-8')
+
+  it('筛选/检索/归组都从 utils/policy 引', () => {
+    for (const fn of ['matchCategory(', 'matchStatus(', 'searchRecords(', 'groupByTitle(']) {
+      expect(vue).toContain(fn)
+    }
+  })
+
+  it('「库里一条都没有」和「筛选后一条都不剩」是两句话', () => {
+    expect(vue).toContain('暂无政策文件')
+    expect(vue).toContain('没有匹配的政策')
+    // 后一种必须说得出是被什么条件筛掉的
+    expect(vue).toContain('filterDesc')
+  })
+
+  it('折叠版本时仍说出"还有别的版本"（折叠不许变成"没有"）', () => {
+    expect(vue).toContain('versionSummary(g)')
+    expect(vue).toContain('展开另外')
   })
 })
