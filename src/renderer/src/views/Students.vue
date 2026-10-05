@@ -473,9 +473,20 @@ const classList = computed(() => {
 })
 
 const activeCount = computed(() => store.students.filter(s => s.status === '在读').length)
-const focusStudents = computed(() => store.focus.filter(f => f.level && f.level !== 'L0'))
+// 重点关注 / 心理危机统计：与首页 useDashboard 同一口径——按**姓名去重**（一个人
+// 多条记录只算 1 人），且该学生仍在校名册中（studentByName 查得到）。
+const markedNames = (list, keep) => {
+  const names = new Set()
+  for (const r of list) {
+    if (!keep(r)) continue
+    const n = r.studentName || r.student_name
+    if (n && store.studentByName(n)) names.add(n)
+  }
+  return [...names]
+}
+const focusStudents = computed(() => markedNames(store.focus, f => f.level && f.level !== 'L0'))
 // 心理危机走共用口径（utils/psych.js）：表单写的是 riskLevel，判 level 恒为假
-const crisisStudents = computed(() => store.psych.filter(isPsychCrisis))
+const crisisStudents = computed(() => markedNames(store.psych, isPsychCrisis))
 
 // 卡片下方展示的近期动态（与档案抽屉「近期动态」同口径：带日期的各域记录，
 // 倒序取前 2 条）。用 map 按姓名缓存，避免每张卡片重复聚合。

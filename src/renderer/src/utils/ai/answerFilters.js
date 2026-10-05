@@ -177,6 +177,9 @@ export const FILTER_SPECS = {
     dims: ['class', 'gender'], nameField: 'studentName', scoped: 'month'
   },
   summary: { dims: [], scoped: 'month' },
+  // 工作总结 / 工作重点（P0-1）：与简报同构的多域时段聚合，按时间范围过滤。
+  // 默认口径本月，scoped 标注避免"本月工作总结"报假警告
+  worksummary: { dims: ['range'], scoped: 'month' },
   // 工作简报（任务 4）：多域合成，按时间范围过滤（班级/性别简报不拆，明说未采用）
   brief: { dims: ['range'] },
   // 告警由规则引擎现算，按班级筛要改规则层的取数，不在本次范围
@@ -260,7 +263,12 @@ export function activeFiltersFor(domainKey, opts) {
   const out = {}
   if (f.class && dims.includes('class')) out.class = f.class
   if (f.gender && dims.includes('gender')) out.gender = f.gender
-  if (f.range && dims.includes('range')) out.range = f.range
+  // scoped:'month' 的域（考勤/工作总结）"本月"是**口径本身**不是筛选条件：
+  // 用户说"本月工作总结"拿到的就是本月口径，不该在回答里回显一行"筛选条件：本月"
+  // （那是假信息 —— 他没筛任何东西）。其它时段（上月/本周…）才真正算筛选。
+  if (f.range && dims.includes('range') && !(spec.scoped === 'month' && isIntrinsicScope(spec, f.range, opts))) {
+    out.range = f.range
+  }
   if (f.student && dims.includes('student')) out.student = f.student
   if (f.status && dims.includes('status')) out.status = f.status
   if (f.negations) out.negations = f.negations

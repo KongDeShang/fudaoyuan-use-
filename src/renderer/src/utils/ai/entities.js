@@ -96,7 +96,9 @@ export const DOMAINS = {
     // 「盯」是单字词，也是这张表里唯一的单字词 —— 收它是因为辅导员确实这么说
     // （「哪些学生要盯一下」），而它只出现在"盯一下 / 盯着 / 盯防"里，
     // 没有别的域会用到。**加单字词要按这个标准想一遍**，别顺手收一堆。
-    words: ['重点', '关注', '一级', 'L1', '重点关注', '盯']
+    // 「重点」单字**不在词表**：它是 worksummary（工作总结）的词根 —— "工作重点"
+    // 不该被 focus 抢走。要问重点关注就整词「重点关注 / 重点学生」，够用了
+    words: ['重点关注', '重点学生', '关注', '一级', 'L1', '盯']
   },
   alerts: {
     // 规则告警没有独立页面，入口在首页；结果由 scanAlerts 现算
@@ -119,6 +121,12 @@ export const DOMAINS = {
   brief: {
     label: '工作简报', route: null, collection: null, askable: true, derived: true,
     words: ['工作简报', '简报', '周报', '月报', '工作汇报']
+  },
+  // 工作总结 / 工作重点：比 summary（本月总结）更具体 —— "工作总结"同时含 summary
+  // 的「总结」，但意图表里 worksummary 排前且非 broad，命中时 broad 不参与合并
+  worksummary: {
+    label: '工作总结', route: null, collection: null, askable: true, derived: true,
+    words: ['工作总结', '工作重点', '工作要点', '阶段总结', '述职', '本月工作', '本学期工作', '工作梳理', '工作小结', '下一步工作']
   },
   overview: {
     label: '班级概况', route: null, collection: 'students', askable: true, broad: true,

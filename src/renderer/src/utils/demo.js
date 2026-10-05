@@ -324,7 +324,10 @@ function generateTask() {
     title: pick(titles),
     duty: pick(['思想引领', '学风建设', '日常管理', '心理健康', '就业创业']),
     source: pick(['学校下发', '学院安排', '自主计划']),
-    dueDate: randDate(),
+    // 示例任务的截止日期一律相对"今天"：约 1/3 落在近 20 天内（已逾期/将逾期，
+    // 供首页预警卡片演示），其余落在今天起 30 天内（未来待办）。不再用 randDate()
+    // 随机到今年任意月份——那样生成的示例数据一过半就整屏"逾期 N 天"。
+    dueDate: rand() < 0.3 ? relativeDate(-randInt(1, 20)) : relativeDate(randInt(0, 30)),
     priority: pick(['P0', 'P1', 'P1', 'P2']),
     status: pick(['todo', 'todo', 'doing', 'done']),
     notes: ''

@@ -379,6 +379,46 @@ export function buildBrief(store, opts) {
   return { lines, refs, narratable: true }
 }
 
+/**
+ * 工作总结 / 工作重点：与 buildBrief 同构的时段多域聚合（考勤/谈话/预警/任务/班会），
+ * 但口径按"总结"来组织 —— 输出可直接进月度/学期总结正文，纯数字无姓名（可叙述）。
+ * 时段：优先取问句里的时段（本月/上周/本学期），否则本月。
+ */
+export function buildWorkSummary(store, opts) {
+  const students = store.students || []
+  const refs = [{ label: '工作任务', route: '/tasks' }, { label: '学生档案', route: '/students' }]
+  if (!students.length) {
+    return { lines: ['还没有学生档案数据，请先到「学生档案」录入或导入'], refs, isEmpty: true, narratable: false }
+  }
+  const range = (opts && opts.filters && opts.filters.range) || defaultMonthRange()
+  const rangeLabel = (range && range.label) || '本月'
+  const inR = (r) => inRange(recordDateStr(r), range)
+  const talks = (store.talks || []).filter(inR)
+  const talkStudents = new Set(talks.map(t => t.studentName).filter(Boolean))
+  const attendance = (store.attendance || []).filter(inR)
+    .filter(a => ['请假', '缺勤', '迟到'].includes(a.type || a.status))
+  const attTypeCount = (k) => attendance.filter(a => (a.type || a.status) === k).length
+  const tasks = store.tasks || []
+  const done = tasks.filter(t => t.status === 'done').length
+  const overdue = tasks.filter(isTaskOverdue)
+  const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
+  const meetings = (store.meeting || []).filter(inR)
+  const meetingsByKind = (kind) => meetings.filter(m => (m.kind || m.type || m.category) === kind).length
+
+  const lines = [
+    `${rangeLabel}工作总结：在册学生 ${students.length} 名`,
+    `谈心谈话 ${talks.length} 人次，覆盖 ${talkStudents.size} 名学生`,
+    `考勤异常 ${attendance.length} 人次（请假 ${attTypeCount('请假')}、缺勤 ${attTypeCount('缺勤')}、迟到 ${attTypeCount('迟到')}）`,
+    `工作任务 ${tasks.length} 项：已完成 ${done} 项，逾期 ${overdue.length} 项`,
+    `学业预警中 ${warnActive.length} 条，班会与团日 ${meetings.length} 次`
+  ]
+  const extra = []
+  const ps = meetingsByKind('团日活动') || meetingsByKind('团日')
+  if (ps) extra.push(`其中团日活动 ${ps} 次`)
+  if (extra.length) lines.push(extra.join('、'))
+  return { lines, refs, narratable: true }
+}
+
 /** 记录日期：date 优先，考勤兼容 startDate，截前 10 位后按字符串比大小 */
 function recordDateStr(r) {
   if (!r) return ''
@@ -741,25 +781,33 @@ export function buildHelp(suggest, clarify) {
     lines: [
       clarify
         ? '这个问题我暂时还答不了，你是想问哪方面？'
-        : '这个问题我暂时还答不了，目前我能直接回答：',
-      '学生信息：直接问「马娜的电话/身份证/宿舍/家庭情况/年龄/班级」，或「马娜的处分/谈话/成绩/记录」',
-      '成绩：平均得分率、及格率、优秀率',
-      '心理：高危或危机记录',
-      '考勤：本月出勤率、连续缺勤',
-      '谈话：共多少条、几条待回访逾期',
-      '重点学生：一级关注名单',
-      '待办：未完成与逾期',
-      '就业：签约人数与落实率',
-      '预警：预警中记录与规则告警',
-      '概况与总结：整体数字',
-      '其他登记类（宿舍、请假、处分、评优、困难、党团、安全、竞赛、班会等）：有多少条记录',
-      '可以一句话问好几件事，比如「成绩和考勤都怎么样」',
-      // 这行字原来指着"上面的快捷按钮"，而那几个按钮在欢迎块里、一开口就没了 ——
-      // 指的是一处**不存在**的地方。现在它们在输入区上方常驻（且本气泡自己也带一排），
-      // 所以改成"下面"。
-      '换个问法试试，或者点下面的快捷按钮'
+        : '这个问题我暂时还答不了。',
+      '我能直接答：学生信息（姓名/电话/宿舍/家庭情况）、成绩、考勤、心理、谈话、预警、待办、就业，以及各登记类（宿舍/请假/处分/评优/困难/党团/竞赛等）的记录条数',
+      '问具体些更好答：带上姓名或班级，比如「马娜的电话」「这周考勤怎么样」',
+      '也可以一句话问好几件事，比如「成绩和考勤都怎么样」',
+      '换个问法试试，或点下面的快捷按钮'
     ],
     refs: [],
     narratable: false
+  }
+}
+
+/**
+ * 指代不明的澄清：原句里有人称代词（他/她/这位…）但没落到任何学生。
+ * 不甩能力清单，直接把问题收窄到"你指的是谁" —— 这才是用户想要的下一步。
+ * @param {string} pronoun 原句里的指代词（如「他」）
+ * @param {Array<{label,text}>} [suggest] 可点问法（随页面）
+ */
+export function buildClarifyPerson(pronoun, suggest) {
+  return {
+    suggest: pickSuggest(suggest).length ? pickSuggest(suggest) : DEFAULT_QUICK_ASKS,
+    clarify: true,
+    lines: [
+      `你说的「${pronoun}」指哪位学生？`,
+      '说全名（如「张伟的电话」），或「班级+姓」（如「24安全1班的张同学」），我就能直接查'
+    ],
+    refs: [],
+    narratable: false,
+    containsNames: false
   }
 }

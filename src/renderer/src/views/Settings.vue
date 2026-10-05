@@ -8,7 +8,7 @@
     <div class="settings-stack">
       <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
         <el-card shadow="never" class="settings-card profile-card">
-          <div class="profile-brief profile-brief--clickable" role="button" tabindex="0" @click="toggleProfileForm" @keydown.enter="toggleProfileForm">
+          <div class="profile-brief profile-brief--clickable" role="button" tabindex="0" v-activate @click="toggleProfileForm" @keydown.enter="toggleProfileForm">
             <div class="profile-brief__avatar">{{ briefInitial }}</div>
             <div class="profile-brief__info">
               <div class="profile-brief__name">{{ settingsForm.userName || '未设置姓名' }}</div>

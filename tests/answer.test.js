@@ -34,7 +34,7 @@ const QUESTIONS = {
   warnhelp: '学业预警的学生有几个',
   focus: '哪些学生需要重点关注',
   alerts: '有什么风险提醒吗',
-  summary: '生成一份本月的工作总结',
+  summary: '生成本月的总结',
   overview: '一共有多少学生',
   // ── 只报条数/人数的域 ──
   stay: '校外住宿有多少人',
@@ -418,7 +418,7 @@ describe('answer.js · 口径', () => {
   })
 
   it('总结：把几大块数字并成一段，且不带任何姓名', () => {
-    const a = answerQuestion('生成一份本月的工作总结', makeStore())
+    const a = answerQuestion('生成本月的总结', makeStore())
     expect(a.plain).toContain('在册学生 4 名')
     expect(a.plain).toContain('本月完成谈话 2 人次，覆盖 2 名学生')
     expect(a.plain).toContain('学业预警中 1 条，一级重点关注 1 人，心理高危或危机 2 人')
@@ -429,7 +429,7 @@ describe('answer.js · 口径', () => {
   })
 
   it('总结：超过 30 天没谈话的学生会被点出来', () => {
-    const a = answerQuestion('生成一份本月的工作总结', makeStore())
+    const a = answerQuestion('生成本月的总结', makeStore())
     // s4 王芳没有任何谈话记录 → daysSinceLastTalk = 999
     expect(a.plain).toContain('超过 30 天没有谈话记录')
   })
@@ -544,7 +544,9 @@ describe('answer.js · 多意图合并', () => {
 
   it('没有具体意图命中时，宽泛意图才出场', () => {
     expect(answerQuestion('一共有多少学生', makeStore()).id).toBe('overview')
-    expect(answerQuestion('生成一份本月的工作总结', makeStore()).id).toBe('summary')
+    // '生成本月的总结' 只命中 broad 的 summary；'工作总结'是具体意图（worksummary）
+    expect(answerQuestion('生成本月的总结', makeStore()).id).toBe('summary')
+    expect(answerQuestion('生成一份工作总结', makeStore()).id).toBe('worksummary')
   })
 
   it('单个意图命中时行为与合并前一致（id/内容都不变）', () => {
@@ -798,7 +800,7 @@ describe('answer.js · 兜底的可点出口（E4 澄清式兜底）', () => {
 
     const offTopic = answerQuestion('今天天气怎么样', makeStore())
     expect(offTopic.clarify).toBe(false)
-    expect(offTopic.text).toContain('目前我能直接回答')
+    expect(offTopic.text).toContain('我能直接答')
     expect(offTopic.text).not.toContain('你是想问哪方面')
   })
 

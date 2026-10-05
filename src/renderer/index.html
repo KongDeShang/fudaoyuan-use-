@@ -19,9 +19,23 @@
     }
     .boot-splash__title { font-size: 18px; font-weight: 600; color: #111111; }
     .boot-splash__hint { font-size: 13px; color: #999999; margin-top: 8px; }
+    .boot-splash__bar {
+      width: 180px; height: 4px; border-radius: 99px;
+      background: #eeeeee; margin: 18px auto 0; overflow: hidden;
+    }
+    .boot-splash__bar i {
+      display: block; width: 42%; height: 100%; border-radius: 99px;
+      background: linear-gradient(90deg, #6B8AFF, #22D3EE);
+      animation: boot-slide 1.2s ease-in-out infinite;
+    }
+    @keyframes boot-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
+    .boot-splash__slow { font-size: 12.5px; color: #999999; margin-top: 10px; }
+    .boot-splash__slow a { color: #6B8AFF; text-decoration: none; }
+    .boot-splash__slow a:hover { text-decoration: underline; }
     html.dark .boot-splash { background: #0a0b14; color: #6B8AFF; }
     html.dark .boot-splash__title { color: #e8eefb; }
     html.dark .boot-splash__hint { color: #8899b4; }
+    html.dark .boot-splash__bar { background: #1c2340; }
   </style>
 </head>
 <body>
@@ -31,10 +45,30 @@
       <div style="text-align:center">
         <div style="font-size:48px;margin-bottom:16px">📚</div>
         <div class="boot-splash__title">教育工作台</div>
-        <div class="boot-splash__hint">正在加载…</div>
+        <div class="boot-splash__hint" id="splash-hint">正在加载数据…</div>
+        <div class="boot-splash__bar"><i aria-hidden="true"></i></div>
+        <div class="boot-splash__slow" id="splash-slow" style="display:none">
+          加载较慢？<a href="#" onclick="location.reload();return false;">点此重试</a>
+        </div>
       </div>
     </div>
   </div>
+  <script>
+    // 冷启动反馈：Vue 挂载会替换 #app（含本 splash）。若 15 秒仍未完成（如首次
+    // Vite 冷编译），显示慢提示与重试入口，避免用户对着静止画面以为卡死。
+    (function () {
+      try {
+        setTimeout(function () {
+          var slow = document.getElementById('splash-slow')
+          var hint = document.getElementById('splash-hint')
+          if (slow && hint && document.getElementById('splash-bar')) {
+            hint.textContent = '正在加载数据，请稍候…'
+            slow.style.display = 'block'
+          }
+        }, 15000)
+      } catch (e) { /* 闪屏脚本不参与业务，失败静默 */ }
+    })()
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

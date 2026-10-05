@@ -933,9 +933,10 @@ const countChips = computed(() => {
   const chips = RECORD_SECTIONS
     .map(section => ({ key: section.key, label: section.label, value: profile.value.counts[section.key] || 0 }))
   const scoreChip = { key: 'scores', label: '成绩', value: profile.value.academics.scores.length }
+  const zongceChip = { key: 'zongce', label: '综测', value: profile.value.academics.zongce.length }
   // 插在考勤之后：先"人"后"课"，与概览统计里的顺序一致
   const at = chips.findIndex(chip => chip.key === 'attendance') + 1
-  chips.splice(at, 0, scoreChip)
+  chips.splice(at, 0, scoreChip, zongceChip)
   return chips.filter(chip => chip.value > 0)
 })
 

@@ -68,8 +68,8 @@ import { STATUS_WORDS, withFilterLines } from './answerFilters'
 import {
   buildStudents, buildScores, buildPsych, buildAttendance, buildGraduate,
   buildTalks, buildTasks, buildWarnhelp, buildFocus, buildAlerts, buildBrief,
-  buildSummary, buildOverview, makeCountBuilder, buildHelp, isStudentFilterQuery,
-  mergeStudentDrafts, buildStudentRecordsAnswer, detectMissingStudent
+  buildWorkSummary, buildSummary, buildOverview, makeCountBuilder, buildHelp, buildClarifyPerson,
+  isStudentFilterQuery, mergeStudentDrafts, buildStudentRecordsAnswer, detectMissingStudent
 } from './answerBuilders'
 
 // 原来的导出面照旧可用：外部（含测试）继续从 './ai/answer' 取这些名字
@@ -163,6 +163,15 @@ const INTENTS = [
   // 预警规则面板（模块 4）：规则的"定义清单" —— 排在 warnhelp / alerts 之前，
   // 「预警规则」里的'预警'与'规则'分别会被那两域截走，面板必须先接
   { id: 'alertpanel', title: '预警规则面板', match: termsToRegex(DOMAINS.alertpanel.words), build: buildAlertPanel },
+  // 工作总结 / 工作重点（P0-1）：聚合考勤/谈话/预警/任务/班会，比 summary 更具体。
+  // 排在 focus 之前 —— "工作重点"里的'重点'会命中 focus 词表，两个意图同时命中时
+  // 由更具体的 worksummary 主导（primary 取第一个）。match 用函数排除「重点关注」的
+  // 学生语境（那是 focus 的问法），避免「重点关注的学生」被工作总结抢走
+  { id: 'worksummary', title: '工作总结', match: (q, students) => {
+    if (!termsToRegex(DOMAINS.worksummary.words).test(q)) return false
+    if (/重点(关注|学生|人群|名单)/.test(q)) return false
+    return true
+  }, build: buildWorkSummary },
   { id: 'focus', title: '重点学生', match: termsToRegex(DOMAINS.focus.words), build: buildFocus },
   { id: 'alerts', title: '规则告警', match: termsToRegex(DOMAINS.alerts.words), build: buildAlerts },
   // 工作简报（任务 4）：时段可选，多域汇总 —— 排在 summary 之前且非 broad，
@@ -404,6 +413,13 @@ export function answerQuestion(question, store, options = {}) {
   const hits = specific.length ? specific : broad
 
   if (!hits.length) {
+    // 指代不明（「他的家庭怎么样」「那位同学的宿舍」没带姓名）：
+    // 先反问"你说的他是谁"，不甩能力清单 —— 用户要的是"对上号"，
+    // 不是一份他能答什么的说明书。
+    const personMatch = q.match(/(他|她|它|这位|那位|这个人|这学生|那学生|那谁|这位同学|那位同学)/)
+    if (personMatch && !extractStudentName(q, s.students || [])) {
+      return assembleAnswer('help', '我能回答什么', buildClarifyPerson(personMatch[1], opts.suggest))
+    }
     return assembleAnswer('help', '我能回答什么', buildHelp(opts.suggest, looksVagueQuestion(q)))
   }
 

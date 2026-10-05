@@ -34,9 +34,9 @@ describe('brief 意图路由', () => {
     expect(ans.text).toContain('上个月')
   })
 
-  it('「工作总结」仍走 summary（不回归）', () => {
+  it('「工作总结」走 worksummary（P0-1 新增的具体意图，不再落入 broad 的 summary）', () => {
     const ans = brief(makeStore(), '工作总结')
-    expect(ans.id).toBe('summary')
+    expect(ans.id).toBe('worksummary')
   })
 
   it('没有学生档案时给空态', () => {
@@ -112,6 +112,34 @@ describe('brief 时段过滤', () => {
 
   it('简报是纯数字结论，可送叙述层', () => {
     const ans = brief(makeStore(), '工作简报')
+    expect(ans.narratable).toBe(true)
+    expect(ans.containsNames).toBe(false)
+  })
+})
+
+describe('worksummary 意图（P0-1 工作总结）', () => {
+  it('「本月工作总结」命中 worksummary 且时段为本月', () => {
+    const ans = brief(makeStore(), '本月工作总结')
+    expect(ans.id).toBe('worksummary')
+    expect(ans.text).toContain('本月')
+    expect(ans.text).toContain('工作总结')
+  })
+
+  it('「工作重点」命中 worksummary', () => {
+    expect(brief(makeStore(), '下一步工作重点有哪些').id).toBe('worksummary')
+  })
+
+  it('聚合数字与 fixture 一致（谈话/考勤/任务/预警/班会）', () => {
+    const ans = brief(makeStore(), '工作总结')
+    expect(ans.text).toContain('谈心谈话 2 人次')
+    expect(ans.text).toContain('考勤异常 3 人次')
+    expect(ans.text).toContain('缺勤 3')
+    expect(ans.text).toContain('工作任务 3 项')
+    expect(ans.text).toContain('学业预警中 1 条')
+  })
+
+  it('工作总结是纯数字结论，可送叙述层', () => {
+    const ans = brief(makeStore(), '工作总结')
     expect(ans.narratable).toBe(true)
     expect(ans.containsNames).toBe(false)
   })

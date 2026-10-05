@@ -43,7 +43,7 @@
       :brief="panelBrief"
       :kpis="panelKpis"
       :bars="panelBars"
-      bar-legend="班级对比：条长=请假+缺勤人次，数值=请假 / 缺勤"
+      bar-legend="班级对比：条长=异常人次（请假+缺勤+迟到），数值=请假 / 缺勤"
     />
 
     <!-- 操作说明 -->
@@ -573,7 +573,8 @@ const panelBars = computed(() => {
 const panelBrief = computed(() => {
   const l = statOf('请假')
   const ab = statOf('缺勤')
-  return `${l + ab} 人次异常 · 请假 ${l} · 缺勤 ${ab}`
+  const late = statOf('迟到')
+  return `${l + ab + late} 人次异常 · 请假 ${l} · 缺勤 ${ab} · 迟到 ${late}`
 })
 
 // ---- 列表 ----

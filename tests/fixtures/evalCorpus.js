@@ -92,8 +92,8 @@ export const CORPUS = [
   { q: '签约情况', ids: ['graduate'] },
 
   /* ───────────────────────── 概况 / 总结 ───────────────────────── */
-  { q: '生成一份本月的工作总结', ids: ['summary'] },
-  { q: '本月工作总结', ids: ['summary'] },
+  { q: '生成一份本月的工作总结', ids: ['worksummary'] },
+  { q: '本月工作总结', ids: ['worksummary'] },
   { q: '整体情况怎么样', ids: ['summary'] },
   { q: '一共多少学生', ids: ['overview'] },
   { q: '班级概况', ids: ['summary', 'overview'] },
