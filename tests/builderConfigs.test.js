@@ -169,9 +169,59 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     expect(macroBody('customWelcomePage')).not.toBeNull()
     expect(macroBody('customUnWelcomePage')).not.toBeNull()
     expect(macroBody('customFinishPage')).toBeNull()
-    // 这两个宏各自要把对应的 MUI 页面插进去，否则定义了就只是死代码
+    // 安装页用的还是 MUI 的欢迎页；卸载那边不是了（见下一条），所以这里不再断言它
     expect(macroBody('customWelcomePage')).toContain('!insertmacro MUI_PAGE_WELCOME')
-    expect(macroBody('customUnWelcomePage')).toContain('!insertmacro MUI_UNPAGE_WELCOME')
+  })
+
+  /**
+   * 卸载确认页是**手写**的，而且那几件承重的事都得在。
+   *
+   * 为什么手写：electron-builder 的卸载向导里根本没有确认页 —— 模板全文只有
+   * MUI_UNPAGE_WELCOME → PAGE_INSTALL_MODE → MUI_UNPAGE_INSTFILES → MUI_UNPAGE_FINISH，
+   * 而 MUI2 自己也没有 `MUI_UNPAGE_CONFIRM` 这个宏（Contrib/Modern UI 2/Pages.nsh
+   * 里 grep 不到）。所以「数据会留着 + 要不要连数据一起删」只能靠 `UninstPage custom`
+   * 自己写一页。原来这一页是 `!insertmacro MUI_UNPAGE_WELCOME`，只有一行问候语。
+   *
+   * 这里钉的四条**全是"错了不报错、只是静默坏掉"的**（实机验证见 .tmp-probe/probe-nsis.cjs，
+   * 它能编译、装上、跑卸载程序、拍图、按样式点按钮读勾选框状态）：
+   */
+  it('卸载确认页是手写的，四件承重的事都在', () => {
+    const unin = macroBody('customUnWelcomePage')
+    const del = macroBody('customUnInstall')
+
+    // 替掉了 MUI 的卸载欢迎页
+    expect(unin).not.toContain('!insertmacro MUI_UNPAGE_WELCOME')
+    expect(unin).toContain('UninstPage custom un.eduPurgePageCreate un.eduPurgePageLeave')
+
+    // ① 页面前面要有 MUI_UNPAGE_INIT：它负责设 `un.` 前缀与 MUI_INTERFACE。
+    //    少了它这一页照样编译、照样弹出来，只是标题文字与控件配色不对 —— 一个不报错的坏法。
+    const initAt = unin.indexOf('!insertmacro MUI_UNPAGE_INIT')
+    expect(initAt, '少了 MUI_UNPAGE_INIT').toBeGreaterThan(-1)
+    expect(initAt, 'MUI_UNPAGE_INIT 必须在 UninstPage 之前').toBeLessThan(unin.indexOf('UninstPage custom'))
+
+    // ② 变量**不能**叫 isDeleteAppData：electron-builder 在 uninstaller.nsh 的卸载 section
+    //    里 `Var /GLOBAL isDeleteAppData`，跟这里在同一个 uninstaller 编译单元里，重名是编译错误。
+    //    （这条好在是"报错"而不是"静默"，但改个名字的价值就在于别把编译错误留在那儿等人踩。）
+    expect(unin).toContain('Var /GLOBAL eduPurgeUserData')
+    expect(unin).not.toMatch(/Var\s+\/GLOBAL\s+isDeleteAppData/i)
+
+    // ③ 默认不勾。勾上才可能删数据，所以"默认未勾"是这页最承重的一个属性。
+    //    ⚠️ 这里**不能**对整个宏 toContain —— 离开页面的那个函数里还有一处写法一样的
+    //    ${NSD_SetState}（点「否」改主意时把勾退回去）。消融实测：删掉"默认不勾"那一行、
+    //    留着"退回去"那一行，整宏 toContain 照样通过 —— 而那一行正是必须钉住的那一行。
+    //    所以只扫**创建页面**的那个函数。
+    const createFn = unin.split('Function un.eduPurgePageLeave')[0]
+    expect(createFn, '创建页面时没有把勾选框置成未勾').toContain('${NSD_SetState} $eduPurgeCheck ${BST_UNCHECKED}')
+
+    // ④ 二次确认的默认按钮是「否」（MB_DEFBUTTON2）：勾了之后一路回车，落点是"不删"。
+    expect(unin).toContain('MB_DEFBUTTON2')
+
+    // 真正动手删的地方：只在"勾了框 + 二次确认里点了是"之后才进得去
+    expect(del, '没有 customUnInstall 就没人真的删').not.toBeNull()
+    expect(del).toContain('${If} $eduPurgeUserData == "1"')
+    // 删完要回头看一眼。**"显示删过了、其实还在硬盘上"是这里最坏的结果**：用户以为
+    // 数据没了，可能把机器转手、把备份也删了，而档案还摊在原地。
+    expect(del).toContain('IfFileExists')
   })
 
   it('两页都说清了"数据在哪、卸载重装不会动它"', () => {
@@ -213,10 +263,19 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'))
     // 与 Electron 取 app.getName() 同一条规则：productName 优先，其次 name
     const appName = pkg.productName || pkg.name
-    const body = (macroBody('customWelcomePage') || '') + (macroBody('customUnWelcomePage') || '')
-    const found = body.match(/\$APPDATA\\[^\s$"]+/g) || []
-    // 两个宏各指一次；一处都没匹配到说明这条断言恒真，先让它失败
-    expect(found.length, '两页里都没找到 $APPDATA 后面的目录名').toBeGreaterThanOrEqual(2)
+    const body = ['customWelcomePage', 'customUnWelcomePage', 'customUnInstall']
+      .map((n) => macroBody(n) || '').join('')
+    // 目录名取到**下一个路径分隔符**为止：删完回头查那一句写的是
+    // `"$APPDATA\edu-workbench\*.*"`，不收住就会把 `\*.*` 一起匹配进来。
+    // 收在这里是想要的语义：指到那个目录**里面**（或它的子路径）算对，指到别的目录才失败。
+    const found = body.match(/\$APPDATA\\[^\s$"\\]+/g) || []
+    // 动手删的那一句也必须钉住：实机验证（.tmp-probe/probe-nsis.cjs）是把**这个字面量**
+    // 换成沙盒路径再编译一份来跑的 —— 它一旦写岔，探针就改不动它，
+    // 于是"删的是哪条路"这件事在实机那条路上没人看着。
+    expect(macroBody('customUnInstall') || '').toContain(`$APPDATA\\${appName}`)
+    // 一处都没匹配到说明下面那个循环恒真 —— 先让这条失败（现在三个宏加起来 7 处，
+    // 门槛压在 2 上是故意的：将来有人把路径抽成一个变量、字面量只剩一处，这条不该平白失败）
+    expect(found.length, '几个宏里都没找到 $APPDATA 后面的目录名').toBeGreaterThanOrEqual(2)
     for (const dir of found) {
       expect(dir, `向导写的目录不是 app.getName()（=${appName}）`).toBe(`$APPDATA\\${appName}`)
     }

@@ -140,7 +140,13 @@ for (const dir of dirs) {
     //    注释行（行首 ;）不算 —— 只有真会被 makensis 编进去的行才算数。
     const nsh = readFileSync(join(root, 'build', 'installer.nsh'), 'utf-8')
       .split(/\r?\n/).filter(l => !/^\s*;/.test(l)).join('\n')
-    const named = [...nsh.matchAll(/\$APPDATA\\([^\s$"]+)/g)].map(m => m[1])
+    //    目录名取到**下一个路径分隔符**为止：删完回头查那一句写的是
+    //    `IfFileExists "$APPDATA\edu-workbench\*.*"`，不收住就会把 `\*.*` 也当成目录名，
+    //    报一条"向导写的是 edu-workbench、edu-workbench\*.*"的假失败（2026-10-05 这次）。
+    //    收在这里正是想要的语义：指到那个目录**里面**算对，指到别的目录才失败。
+    //    ⚠️ tests/builderConfigs.test.js 里那条同名判据是它的孪生兄弟（那条只扫宏体，
+    //    这条扫整份文件去掉注释行），改一条记得看另一条。
+    const named = [...nsh.matchAll(/\$APPDATA\\([^\s$"\\]+)/g)].map(m => m[1])
     const packed = JSON.parse(readFileSync(join(unpack, 'package.json'), 'utf-8'))
     const appName = packed.productName || packed.name
     if (!named.length) {
