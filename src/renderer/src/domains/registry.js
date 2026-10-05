@@ -22,7 +22,14 @@ const domains = []
  *   不填就是不出现，而不是出现一个点进去什么都没有的入口。
  */
 export function registerDomain(def) {
-  if (domains.some(d => d.id === def.id)) return // 防重复注册
+  if (domains.some(d => d.id === def.id)) {
+    // 防重复注册，但**要留痕**。静默 return 的代价是：两个模块文件不小心用了
+    // 同一个 id（复制粘贴改一半最典型），后注册的那个被整个丢掉 —— 菜单里少一项、
+    // 路由 404、页面上什么都没有，而控制台一个字都没有，只能靠人肉比对 id 找。
+    // 这里报出 id 与 label，至少能一眼看出是"哪个域没进去"。
+    console.warn(`[域注册] id「${def.id}」重复，已忽略后注册的「${def.label || '(无名称)'}」`)
+    return
+  }
   domains.push({
     order: 0,
     routes: [],

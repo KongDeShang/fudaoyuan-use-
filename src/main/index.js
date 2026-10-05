@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
-const { createAssertTrusted } = require('./trust')
+const { createAssertTrusted, DEV_ORIGIN } = require('./trust')
+const { createSingleInstanceGuard } = require('./singleInstance')
 const { registerCrashGuard } = require('./crashGuard')
 const { registerAppIpc } = require('./appIpc')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
@@ -46,6 +47,9 @@ const CSP_PROD = [
   "form-action 'none'"
 ].join('; ')
 
+// 开发地址取自 trust.js 的 DEV_ORIGIN，不在这里再写一遍字面量：CSP 的 connect-src、
+// loadURL、以及"这个来源可不可信"这三处必须指向**同一个**地址，分开写就会有一天
+// 只改了其中一处（表现是 dev 下 IPC 全被拒绝，或页面能开但请求全被 CSP 拦掉）。
 const CSP_DEV = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
@@ -53,7 +57,7 @@ const CSP_DEV = [
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "worker-src 'self'",
-  "connect-src 'self' ws: http://localhost:5173",
+  `connect-src 'self' ws: ${DEV_ORIGIN}`,
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'"
@@ -260,69 +264,84 @@ function createWindow() {
   if (app.isPackaged) {
     mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'))
   } else {
-    mainWindow.loadURL('http://localhost:5173')
+    mainWindow.loadURL(DEV_ORIGIN)
     mainWindow.webContents.openDevTools()
   }
 }
 
 /**
- * 崩溃与未捕获异常的兜底 —— 实现见 main/crashGuard.js。
+ * 单实例锁 —— 实现与"为什么非加不可"见 main/singleInstance.js。
  *
- * 注册点在 whenReady **之前**：启动阶段抛的错（模型目录、备份目录初始化）
- * 同样需要留下报告，而那正是最需要报告的一段 —— 打包后前端只有一个白窗口，
- * 没有报告就只能让用户口述"我点了一下它就没了"。
+ * 它必须在 whenReady **之前**跑：没拿到锁的那份进程要立刻退出，不能去注册 IPC、
+ * 不能去建窗口，更不能碰上 IndexedDB 与备份目录。
  */
-registerCrashGuard({
+const { gotLock: isPrimaryInstance } = createSingleInstanceGuard({
   app,
-  dialog,
-  userDataDir: () => app.getPath('userData')
+  getWindow: () => mainWindow
 })
 
-app.whenReady().then(() => {
-  registerIpc()
-  createWindow()
-
-  // 安装自检：EDU_LLM_VERIFY=1 时加载模型 + 生成一次，结果写 userData/llm-verify.json。
-  // 这也是验证"打包后 node-llama-cpp 原生二进制真的可用"的唯一手段 ——
-  // 开发机 node_modules 完整，永远复现不了打包缺失（asarUnpack 漏了就是线上才炸）。
-  if (process.env.EDU_LLM_VERIFY === '1') {
-    runSelfVerify().then((r) => {
-      console.log('[LLM-VERIFY]', JSON.stringify(r))
-      if (process.env.EDU_LLM_VERIFY_EXIT === '1') setTimeout(() => app.quit(), 500)
-    })
-  }
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+if (!isPrimaryInstance) {
+  // 第二个实例：已由 guard 调用 app.quit()，这里什么也不做（下面整段都不注册）。
+} else {
+  /**
+   * 崩溃与未捕获异常的兜底 —— 实现见 main/crashGuard.js。
+   *
+   * 注册点在 whenReady **之前**：启动阶段抛的错（模型目录、备份目录初始化）
+   * 同样需要留下报告，而那正是最需要报告的一段 —— 打包后前端只有一个白窗口，
+   * 没有报告就只能让用户口述"我点了一下它就没了"。
+   */
+  registerCrashGuard({
+    app,
+    dialog,
+    userDataDir: () => app.getPath('userData')
   })
-})
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
+  app.whenReady().then(() => {
+    registerIpc()
+    createWindow()
 
-/**
- * 退出前释放模型会话。
- *
- * ModelSession 一直写着"切档/退出前调用"，但如果只在 window-all-closed 直接 quit，
- * 退出路径从来没有人调用过它 —— 旧模型的 context 与 mmap 只能等进程结束由系统回收，
- * 而 Windows 上 mmap 未释放会拖住进程退出、也让事后清理文件报 EPERM。
- */
-let llmCleanedUp = false
-app.on('before-quit', (event) => {
-  if (llmCleanedUp) return
-  event.preventDefault()
-  llmCleanedUp = true
-  // 超时兜底：清理失败或卡住绝不能把"关不掉的窗口"留在屏幕上。
-  const timeout = new Promise((resolve) => setTimeout(resolve, 2500))
-  Promise.race([
-    disposeSession().catch((error) => {
-      console.warn('[模型] 退出时释放会话异常：', error && error.message ? error.message : error)
-    }),
-    timeout
-  ]).finally(() => app.quit())
-})
+    // 安装自检：EDU_LLM_VERIFY=1 时加载模型 + 生成一次，结果写 userData/llm-verify.json。
+    // 这也是验证"打包后 node-llama-cpp 原生二进制真的可用"的唯一手段 ——
+    // 开发机 node_modules 完整，永远复现不了打包缺失（asarUnpack 漏了就是线上才炸）。
+    if (process.env.EDU_LLM_VERIFY === '1') {
+      runSelfVerify().then((r) => {
+        console.log('[LLM-VERIFY]', JSON.stringify(r))
+        if (process.env.EDU_LLM_VERIFY_EXIT === '1') setTimeout(() => app.quit(), 500)
+      })
+    }
 
-app.on('will-quit', () => {
-  if (updateController) updateController.dispose()
-})
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+
+  /**
+   * 退出前释放模型会话。
+   *
+   * ModelSession 一直写着"切档/退出前调用"，但如果只在 window-all-closed 直接 quit，
+   * 退出路径从来没有人调用过它 —— 旧模型的 context 与 mmap 只能等进程结束由系统回收，
+   * 而 Windows 上 mmap 未释放会拖住进程退出、也让事后清理文件报 EPERM。
+   */
+  let llmCleanedUp = false
+  app.on('before-quit', (event) => {
+    if (llmCleanedUp) return
+    event.preventDefault()
+    llmCleanedUp = true
+    // 超时兜底：清理失败或卡住绝不能把"关不掉的窗口"留在屏幕上。
+    const timeout = new Promise((resolve) => setTimeout(resolve, 2500))
+    Promise.race([
+      disposeSession().catch((error) => {
+        console.warn('[模型] 退出时释放会话异常：', error && error.message ? error.message : error)
+      }),
+      timeout
+    ]).finally(() => app.quit())
+  })
+
+  app.on('will-quit', () => {
+    if (updateController) updateController.dispose()
+  })
+}

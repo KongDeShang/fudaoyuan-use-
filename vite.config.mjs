@@ -47,6 +47,17 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    /**
+     * **端口被占时必须报错退出，不许换一个口。**
+     *
+     * Vite 默认是"5173 被占就依次试 5174、5175…"，而 dev 下的 Electron 主进程
+     * 加载的是**写死的** `http://localhost:5173`（见 main/index.js createWindow）。
+     * 于是端口被占时：5173 上跑的可能是**别人的应用**（本机上就撞过一次，
+     * 是另一个项目），而主进程照样把它加载进来 —— 界面是另一个程序的样子，
+     * 但 `assertTrusted` 恰好信任这个端口，IPC 全部正常可用。
+     * 表现是"改了代码没生效"，而且看起来一切正常。
+     */
+    strictPort: true,
     watch: {
       ignored: [
         '**/.*.tmpdir/**',

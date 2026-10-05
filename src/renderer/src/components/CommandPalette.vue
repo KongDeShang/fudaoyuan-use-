@@ -77,7 +77,7 @@
  * 零输入状态直接给出常用操作；输入后按「操作 → 页面 → 学生 → 内容」分组展示，
  * activeIndex 跨组移动，回车执行。
  */
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { getMenus } from '../domains/registry'
@@ -290,7 +290,14 @@ function onKeydown(e) {
     visible.value = !visible.value
   }
 }
-window.addEventListener('keydown', onKeydown)
+
+// 挂 window 的监听必须在卸载时摘掉。现在这个组件在 App.vue 里只挂一次、
+// 整程都在，所以现实后果只是开发期热更新（HMR 换组件实例不换 window）留下
+// 一个指向旧实例的闭包 —— 每热更一次，Ctrl+K 的响应就多切一次 `visible`，
+// 表现是"快捷键时灵时不灵"。留着是为了别把这条当模板抄到别处去，
+// 那种地方（按路由挂载的页面）叠起来是真事故。
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 defineExpose({ open: () => { visible.value = true } })
 </script>
