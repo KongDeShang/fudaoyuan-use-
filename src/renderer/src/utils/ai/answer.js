@@ -58,6 +58,8 @@ import {
   extractStudentName, fuzzyStudentMatch,
   matchedStudentFields, buildStudentInfoAnswer
 } from './studentQuery'
+// 2.6：每条回答底部挂「可以再问我…」的延伸问法（纯函数，见文件头）
+import { followUpsFor, studentFollowUps } from './answerFollowups'
 
 // ── 拆出去的三块 ──────────────────────────────────────────
 // 装配口与公共小工具（assembleAnswer / maskName / nameList…）
@@ -382,10 +384,12 @@ export function answerQuestion(question, store, options = {}) {
     // 按姓名取数这条路不吃班级/时间条件（"张伟上个月的谈话"仍会列出全部谈话）。
     // 这一点**必须说出来** —— 否则用户看到"筛选条件没生效"无从判断是没筛还是筛完一样
     const wrap = (d) => withFilterLines(d, who, opts)
-    if (info && records) return assembleAnswer('studentMixed', '学生信息与记录', gate(wrap(mergeStudentDrafts(info, records))))
-    if (info) return assembleAnswer('studentInfo', '学生信息', gate(wrap(info)))
-    if (records) return assembleAnswer('studentRecords', '学生记录', gate(wrap(records)))
-    return assembleAnswer('studentInfo', '学生信息', wrap(buildStudentInfoAnswer(q, student, s, { force: true })))
+    // 2.6：学生类回答的追问围绕"这个人"展开（他的成绩/记录/宿舍）
+    const stuSuggest = studentFollowUps(student.name)
+    if (info && records) return assembleAnswer('studentMixed', '学生信息与记录', { ...gate(wrap(mergeStudentDrafts(info, records))), suggest: stuSuggest })
+    if (info) return assembleAnswer('studentInfo', '学生信息', { ...gate(wrap(info)), suggest: stuSuggest })
+    if (records) return assembleAnswer('studentRecords', '学生记录', { ...gate(wrap(records)), suggest: stuSuggest })
+    return assembleAnswer('studentInfo', '学生信息', { ...wrap(buildStudentInfoAnswer(q, student, s, { force: true })), suggest: stuSuggest })
   }
   const miss = detectMissingStudent(q, opts.filters)
   if (miss) return assembleAnswer('studentInfo', '学生信息', miss)
@@ -436,7 +440,9 @@ export function answerQuestion(question, store, options = {}) {
   }
   return assembleAnswer(primary.id, title, {
     ...gate(mergeTo(mergeDrafts(parts))),
-    ids: parts.map(p => p.intent.id)
+    ids: parts.map(p => p.intent.id),
+    // 2.6：按命中的域给 2~3 条延伸问法，让对话能继续而不是重新开一题
+    suggest: followUpsFor(parts.map(p => p.intent.id), q)
   })
 }
 

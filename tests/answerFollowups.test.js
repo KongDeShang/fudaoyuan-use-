@@ -1,0 +1,53 @@
+import { describe, it, expect } from 'vitest'
+import { followUpsFor, studentFollowUps } from '../src/renderer/src/utils/ai/answerFollowups'
+
+describe('answerFollowups：回答底部追问引导（2.6）', () => {
+  it('按命中意图给延伸问法：问考勤给缺勤/请假/出勤率', () => {
+    const f = followUpsFor(['attendance'], '这个月考勤怎么样')
+    expect(f.length).toBeGreaterThan(0)
+    expect(f.length).toBeLessThanOrEqual(3)
+    // 原问题里的「考勤」不再出现在问法里（点了等于重问一遍）
+    for (const q of f) expect(q.text).not.toContain('考勤')
+  })
+
+  it('重复问法会去掉：模板里的问法与原问题撞了就不给', () => {
+    const f = followUpsFor(['scores'], '各科平均分是多少')
+    const texts = f.map(q => q.text)
+    expect(texts).not.toContain('各科平均分是多少')
+  })
+
+  it('最多 3 条', () => {
+    const f = followUpsFor(['attendance', 'scores', 'talks', 'tasks'], '')
+    expect(f.length).toBeLessThanOrEqual(3)
+  })
+
+  it('没登记模板的域给通用延伸', () => {
+    const f = followUpsFor(['logs'], '')
+    expect(f.length).toBeGreaterThan(0)
+  })
+
+  it('每条都是可点的 {label, text}，text 是完整问句', () => {
+    for (const q of followUpsFor(['honor'], '')) {
+      expect(typeof q.label).toBe('string')
+      expect(typeof q.text).toBe('string')
+      expect(q.text.length).toBeGreaterThan(1)
+    }
+  })
+
+  it('学生类回答的追问围绕这个人展开', () => {
+    const f = studentFollowUps('张伟')
+    expect(f.length).toBe(3)
+    for (const q of f) expect(q.text).toContain('张伟')
+  })
+
+  it('学生名为空时退回通用模板', () => {
+    const f = studentFollowUps('')
+    expect(f.length).toBeGreaterThan(0)
+  })
+
+  it('学生信息类 id（studentInfo）不参与模板拼接', () => {
+    // 调用方应改用 studentFollowUps；即使误传也不产出空按钮
+    const f = followUpsFor(['studentInfo'], '张伟怎么样')
+    expect(f.length).toBeGreaterThan(0)
+  })
+})
