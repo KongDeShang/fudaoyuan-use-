@@ -11,6 +11,7 @@ const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
 const { registerPolicyIpc } = require('./policyIpc')
 const { registerCompIpc } = require('./compIpc')
+const { registerFeedsIpc } = require('./feeds/fetcher')
 const { createUpdateController } = require('./autoUpdater')
 const { registerUpdateIpc } = require('./updateIpc')
 
@@ -138,6 +139,12 @@ function registerIpc() {
     assertTrusted,
     userDataDir: () => app.getPath('userData')
   })
+
+  // 信息采集（批次八 · 10a）。这条通道**只负责把页面抓回来**，解析在选择器
+  // 那一侧（渲染层的 DOMParser）—— 为什么不在这里解析，见 feeds/fetcher.js 的文件头。
+  // 它是这个应用里少数几个会主动向**外部地址**发请求的面之一，所以来源校验
+  // 用的是共用那一份（trust.js），不另写。
+  registerFeedsIpc({ ipcMain, assertTrusted })
 
   // 本地模型引擎（node-llama-cpp，仅主进程）。
   // assertTrusted 由这里传入 —— 引擎内不再复制一份来源校验，避免同一段规则两处维护。

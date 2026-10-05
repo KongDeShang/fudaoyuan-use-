@@ -109,6 +109,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     revealFile: (payload) => ipcRenderer.invoke('comp:revealFile', payload)
   },
 
+  // 信息采集（批次八 · 10a）。**只有抓取这一件事**：把列表页的 HTML 取回来，
+  // 解析交给渲染层（那边有真的 DOMParser，主进程这边要 querySelector 就得引库）。
+  // 返回值一律形如 { ok, html, encoding, ... } 或 { ok:false, kind, error } ——
+  // 抓不到是这类功能最常见的正常结果，界面每一条都要说得出是怎么回事。
+  feeds: {
+    fetch: (payload) => ipcRenderer.invoke('feeds:fetch', payload)
+  },
+
   // 本地模型引擎
   llm: {
     status: () => ipcRenderer.invoke('llm:status'),

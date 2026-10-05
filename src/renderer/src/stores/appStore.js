@@ -106,6 +106,10 @@ export const useAppStore = defineStore('app', () => {
   const policy = ref([])
   const material = ref([])
   const learning = ref([])
+  // 信息采集源（批次八 · 10a）：用户自己配的规则（列表页地址 + 选择器 + 编码）。
+  // **默认一条都没有** —— 计划里那句"选择性安装：默认不装任何源"就是靠这个成立的：
+  // 不预置任何 URL，也就不会有一个"一装就失败"的内置源在列表里躺着。
+  const feedSources = ref([])
 
   // ===== 系统 =====
   const settings = ref({})
@@ -387,6 +391,7 @@ export const useAppStore = defineStore('app', () => {
         policy.value = data.policy || []
         material.value = data.material || []
         learning.value = data.learning || []
+        feedSources.value = data.feedSources || []
         settings.value = data.settings || {}
         custom.value = data.custom || {}
         seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
@@ -455,6 +460,7 @@ export const useAppStore = defineStore('app', () => {
       policy: toRaw(policy.value),
       material: toRaw(material.value),
       learning: toRaw(learning.value),
+      feedSources: toRaw(feedSources.value),
       settings: toRaw(settings.value),
       custom: toRaw(custom.value),
       seatPlan: toRaw(seatPlan.value),
@@ -514,6 +520,7 @@ export const useAppStore = defineStore('app', () => {
     policy.value = ensureArray(data.policy)
     material.value = ensureArray(data.material)
     learning.value = ensureArray(data.learning)
+    feedSources.value = ensureArray(data.feedSources)
     settings.value = ensureObj(data.settings)
     custom.value = ensureObj(data.custom)
     seatPlan.value = (data.seatPlan && typeof data.seatPlan === 'object') ? data.seatPlan : { rows: 3, cols: 4, assignments: [] }
@@ -525,7 +532,7 @@ export const useAppStore = defineStore('app', () => {
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
       'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
-      'graduate', 'alumni', 'policy', 'material', 'learning', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts'
+      'graduate', 'alumni', 'policy', 'material', 'learning', 'feedSources', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts'
     ]
     // 这里**不走 markDirty**：那会给 35 个 part 各排一个 flush 定时器、写 35 次库。
     // 代价是绕开了 markDirty 里那次 dataRevision++，所以要在这里补一次 ——
@@ -627,7 +634,7 @@ export const useAppStore = defineStore('app', () => {
     warnhelp, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
-    graduate, alumni, policy, material, learning,
+    graduate, alumni, policy, material, learning, feedSources,
     settings, custom, seatPlan, logs, conversations, drafts,
     // 别名
     comp_awards: compAwards,

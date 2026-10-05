@@ -304,6 +304,22 @@ export async function revealCompNotice(payload) {
   return await window.electronAPI.comp.revealFile(payload)
 }
 
+// ===== 信息采集（批次八 · 10a）=====
+
+/**
+ * 把一个列表页抓回来。**只抓不解析**（解析在选择器那一侧，见 utils/feeds/extract.js）。
+ *
+ * 这里对"非 Electron 环境"返回 { ok:false } 而不是抛：抓不到本来就是这个功能
+ * 最常见的正常结果（对方站点改了、断网、超时），调用方一律按 `ok` 分支处理。
+ * 若这里改抛，就多出第三条路 —— 而多出来的那条路一定是没人写分支的。
+ */
+export async function fetchFeedPage(payload) {
+  if (!window.electronAPI?.feeds?.fetch) {
+    return { ok: false, kind: 'env', error: '当前不在桌面端，抓不了网页（请在应用里试用）' }
+  }
+  return await window.electronAPI.feeds.fetch(payload)
+}
+
 // ===== AI 报告页 =====
 
 /**

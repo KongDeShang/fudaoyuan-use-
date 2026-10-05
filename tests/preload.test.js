@@ -80,6 +80,10 @@ function mainRegisteredChannels() {
     // （批次六 · 8b）。通道名仍归 backupIpc 那一片，实现在这里 ——
     // 扫哪些目录、token 怎么发，与扫描逻辑是一件事，分开放只会漂移。
     'recoverScan.js',
+    // 信息采集的抓取通道 feeds:fetch（批次八 · 10a）。抓取在主进程、解析在
+    // 渲染层（理由见该文件头）；它也是本应用少数几个会主动向**外部地址**发
+    // 请求的面之一，所以来源校验用的是 trust.js 那一份。
+    'feeds/fetcher.js',
     'llm/llmEngine.js', 'llm/modelManager.js'
   ]
   const set = new Set()

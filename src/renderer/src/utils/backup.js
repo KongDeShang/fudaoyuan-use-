@@ -42,7 +42,7 @@ export const COLLECTION_LABELS = {
   party: '党团发展', org: '班团组织', focus: '重点学生', psych: '心理摸排',
   meeting: '主题班会', safety: '安全事件', alumni: '往届毕业生', tasks: '工作任务',
   talks: '谈话记录', node: '日程表', graduate: '毕业生就业', policy: '政策文件',
-  material: '材料归档', learning: '学习资料', logs: '操作日志', conversations: 'AI 对话记录',
+  material: '材料归档', learning: '学习资料', feedSources: '信息采集源', logs: '操作日志', conversations: 'AI 对话记录',
   drafts: 'AI 写入草稿',
   settings: '系统设置', custom: '自定义字段', seatPlan: '座位表'
 }
@@ -58,7 +58,7 @@ export const BACKUP_COLLECTIONS = [
   'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
   'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
   'tasks', 'talks', 'node',
-  'graduate', 'policy', 'material', 'learning',
+  'graduate', 'policy', 'material', 'learning', 'feedSources',
   'logs', 'conversations', 'drafts'
 ]
 

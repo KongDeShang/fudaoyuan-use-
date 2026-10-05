@@ -39,6 +39,8 @@ import './domains/safety/domain'
 import './domains/graduate/domain'
 import './domains/alumni/domain'
 import './domains/policy/domain'
+// 信息采集（批次八）：与政策智库相邻 —— 采回来的条目最终就归档进政策库
+import './domains/feeds/domain'
 import './domains/material/domain'
 import './domains/docs/domain'
 import './domains/learning/domain'
