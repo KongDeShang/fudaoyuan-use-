@@ -6,15 +6,9 @@
     </div>
 
     <div class="settings-stack">
-      <!-- 身份信息 -->
-        <el-card shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">🪪 身份信息</span>
-              <span class="card-badge">基础</span>
-            </div>
-          </template>
-          <div class="profile-brief">
+      <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
+        <el-card shadow="never" class="settings-card profile-card">
+          <div class="profile-brief profile-brief--clickable" role="button" tabindex="0" @click="toggleProfileForm" @keydown.enter="toggleProfileForm">
             <div class="profile-brief__avatar">{{ briefInitial }}</div>
             <div class="profile-brief__info">
               <div class="profile-brief__name">{{ settingsForm.userName || '未设置姓名' }}</div>
@@ -25,37 +19,44 @@
                 管理：{{ gradeText || '—' }} {{ classesText || '—' }}
               </div>
             </div>
+            <span class="profile-brief__edit">{{ profileFormOpen.includes('form') ? '收起 ▴' : '编辑 ▸' }}</span>
           </div>
-          <el-form label-width="76px" size="default" class="settings-form">
-            <el-form-item label="学校">
-              <el-input v-model="settingsForm.school" placeholder="学校名称" />
-            </el-form-item>
-            <el-form-item label="学院">
-              <el-select v-model="settingsForm.department" filterable clearable placeholder="选择学院" style="width: 100%">
-                <el-option v-for="d in SCHOOL_DEPARTMENTS" :key="d" :label="d" :value="d" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="姓名">
-              <el-input v-model="settingsForm.userName" placeholder="您的姓名" />
-            </el-form-item>
-            <el-form-item label="管理年级">
-              <el-select v-model="settingsForm.grade" multiple filterable allow-create default-first-option placeholder="选择管理年级（可多选）" style="width: 100%">
-                <el-option v-for="g in GRADES" :key="g" :label="g" :value="g" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="管理班级">
-              <el-select v-model="settingsForm.classes" multiple filterable allow-create default-first-option placeholder="选择管理班级（可多选）" style="width: 100%">
-                <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-              </el-select>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="primary" class="save-btn" @click="saveSettings">
-                <el-icon><Check /></el-icon> 保存身份信息
-              </el-button>
-            </el-form-item>
-          </el-form>
+          <el-collapse v-model="profileFormOpen" class="profile-collapse">
+            <el-collapse-item name="form">
+              <el-form label-width="76px" size="default" class="settings-form">
+                <el-form-item label="学校">
+                  <el-input v-model="settingsForm.school" placeholder="学校名称" />
+                </el-form-item>
+                <el-form-item label="学院">
+                  <el-select v-model="settingsForm.department" filterable clearable placeholder="选择学院" style="width: 100%">
+                    <el-option v-for="d in SCHOOL_DEPARTMENTS" :key="d" :label="d" :value="d" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="姓名">
+                  <el-input v-model="settingsForm.userName" placeholder="您的姓名" />
+                </el-form-item>
+                <el-form-item label="管理年级">
+                  <el-select v-model="settingsForm.grade" multiple filterable allow-create default-first-option placeholder="选择管理年级（可多选）" style="width: 100%">
+                    <el-option v-for="g in GRADES" :key="g" :label="g" :value="g" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="管理班级">
+                  <el-select v-model="settingsForm.classes" multiple filterable allow-create default-first-option placeholder="选择管理班级（可多选）" style="width: 100%">
+                    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+                  </el-select>
+                </el-form-item>
+                <el-form-item>
+                  <el-button type="primary" class="save-btn" @click="saveSettings">
+                    <el-icon><Check /></el-icon> 保存身份信息
+                  </el-button>
+                </el-form-item>
+              </el-form>
+            </el-collapse-item>
+          </el-collapse>
         </el-card>
 
+        <el-tabs v-model="activeSettingsTab" class="settings-tabs">
+          <el-tab-pane label="⭐ 常用设置" name="common">
         <!-- 学期与摸排 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -166,7 +167,8 @@
           </el-radio-group>
           <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。</p>
         </el-card>
-
+          </el-tab-pane>
+          <el-tab-pane label="🛠 系统管理" name="sys">
         <!-- 毕业归档 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -183,7 +185,10 @@
             </el-form-item>
             <el-form-item label="选择班级">
               <el-collapse style="width: 100%" class="grad-collapse">
-                <el-collapse-item :title="`点击展开勾选毕业班级（共 ${store.classList.length} 个班）`" name="classes">
+                <el-collapse-item
+                  :title="graduateClasses.length ? `已选 ${graduateClasses.length} 个班（点击调整）` : `点击展开勾选毕业班级（共 ${store.classList.length} 个班）`"
+                  name="classes"
+                >
                   <el-checkbox-group v-model="graduateClasses" class="grad-classes">
                     <el-checkbox v-for="c in store.classList" :key="c" :label="c" :value="c" />
                   </el-checkbox-group>
@@ -718,6 +723,8 @@
             </div>
           </div>
         </el-card>
+          </el-tab-pane>
+        </el-tabs>
       </div>
 
     <!-- 意见反馈（批次四 · 4B）：正文拼装与校验都在 utils/feedback.js 里 -->
@@ -772,6 +779,14 @@ import {
 
 const store = useAppStore()
 const route = useRoute()
+
+// ===== 设置页两层结构（批次：UI 交互重构）=====
+// 常用设置 / 系统管理 两个 tab；身份信息摘要条常驻，编辑表单折叠展开。
+const activeSettingsTab = ref('common')
+const profileFormOpen = ref([])
+function toggleProfileForm() {
+  profileFormOpen.value = profileFormOpen.value.includes('form') ? [] : ['form']
+}
 
 const appVersion = ref(APP_VERSION)
 const isElectronMode = isElectron()
@@ -1557,6 +1572,19 @@ function downloadTemplate() {
 <style scoped>
 .settings-view { max-width: 920px; margin: 0 auto; }
 .settings-stack { display: flex; flex-direction: column; }
+
+/* ===== 两层结构（tabs + 身份摘要条）===== */
+.settings-tabs { margin-bottom: 6px; }
+.settings-tabs :deep(.el-tabs__header) { margin-bottom: 14px; }
+.settings-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; }
+.settings-tabs :deep(.el-tabs__item) { font-size: 14px; }
+.profile-card :deep(.el-collapse) { border: none; }
+.profile-card :deep(.el-collapse-item__wrap) { border: none; }
+.profile-collapse { margin-top: 14px; }
+.profile-brief--clickable { cursor: pointer; margin-bottom: 0; transition: box-shadow .2s, transform .15s; }
+.profile-brief--clickable:hover { box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+.profile-brief--clickable:active { transform: scale(.995); }
+.profile-brief__edit { margin-left: auto; font-size: 12.5px; color: var(--accent-ink); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
