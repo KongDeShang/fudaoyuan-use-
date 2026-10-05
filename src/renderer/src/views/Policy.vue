@@ -181,14 +181,17 @@
       v-model="detailOpen"
       :record="detailRecord"
       :file-present="detailFilePresent"
+      :focus-page="detailFocus.page"
+      :focus-clause="detailFocus.clause"
       @replaced="refreshFiles"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
@@ -266,13 +269,50 @@ const tagListOf = (record) => splitTags(record.tags)
  */
 const detailOpen = ref(false)
 const detailRecord = ref(null)
+/** AI 的出处说引自第几页/第几条（7D）。普通打开时是空的。 */
+const detailFocus = ref({ page: null, clause: '' })
 const detailFilePresent = computed(() =>
   detailRecord.value ? filePresent(detailRecord.value.file) : false)
 
-function openDetail(record) {
+function openDetail(record, opts = {}) {
   detailRecord.value = record || null
+  const n = Number(opts.page)
+  detailFocus.value = {
+    page: Number.isFinite(n) && n > 0 ? n : null,
+    clause: typeof opts.clause === 'string' ? opts.clause : ''
+  }
   detailOpen.value = !!record
 }
+
+const route = useRoute()
+const router = useRouter()
+
+/**
+ * AI 答案里的出处点进来（批次七 · 7D）：`?policy=<id>&policyPage=<n>&policyClause=<第×条>`。
+ *
+ * 走的是本仓库已有的那条路子（Students.vue 的 `?profile=` / `?class=`）：目标页在
+ * `watch(..., { immediate: true })` 里消费 query，**消费完立刻 replace 清掉**。
+ * 不清的话会出两种怪事：从抽屉里点开原文、切页再切回来又弹一次；按浏览器后退
+ * 会一直弹。query 里留着它，等于把"打开这一条"这件事记成了一条历史。
+ *
+ * 记录找不到（AI 答完之后被删了）时**要说出来**：静默什么都不发生，用户只会
+ * 以为那个链接坏了 —— 而它确实就是坏了，只是原因需要说清楚。
+ */
+watch(() => route.query.policy, (id) => {
+  if (!id) return
+  const record = (store.policy || []).find(r => String(r.id) === String(id))
+  if (record) {
+    openDetail(record, { page: route.query.policyPage, clause: route.query.policyClause })
+  } else {
+    ElMessage.warning('这条出处指向的政策记录已经不在库里了（可能已被删除）')
+  }
+  router.replace({
+    query: {
+      ...route.query,
+      policy: undefined, policyPage: undefined, policyClause: undefined
+    }
+  })
+}, { immediate: true })
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'policy',

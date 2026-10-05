@@ -111,13 +111,23 @@ function sanitizeWriteProposal(raw) {
 }
 
 /**
+ * 一条 ref 允许带的 query 键，**只有这几个** —— 它们会被直接塞进路由 query。
+ *
+ * 这张表是**必须的**：7D 的出处链接（`policy` / `policyPage` / `policyClause`，
+ * 点了带你到政策库并翻到 AI 引用的那一页）如果没在这里登记，症状是
+ * **只坏一半**：刚回答完那一下点得开，关掉应用再打开、翻到历史消息里再点，
+ * 就退化成一个只跳 /policy 的普通链接 —— 而屏幕上不会有任何提示说"这条链坏了"。
+ */
+const REF_QUERY_KEYS = ['class', 'policy', 'policyPage', 'policyClause']
+
+/**
  * 结论下面的入口（refs）同样是磁盘上的数据，界面要拿它决定**点谁**。
  *
  * 批次一之后一条 ref 可能是"打开某个学生的档案"（带 studentId）或
- * "看某个班全班"（带 className + query.class），而这两个值都会被直接喂给
- * `openGlobalProfile` / 路由 query。带一个非字符串的 studentId 进去，
- * 表现是抽屉打开一片"未找到该学生"，或者路由 query 里出现 `[object Object]`。
- * 所以按白名单收字段，与 suggest / cards 同一套理由。
+ * "看某个班全班"（带 className + query.class），7D 起还有"打开政策原文那一页"。
+ * 这些值都会被直接喂给 `openGlobalProfile` / 路由 query。带一个非字符串的
+ * studentId 进去，表现是抽屉打开一片"未找到该学生"，或者路由 query 里出现
+ * `[object Object]`。所以按白名单收字段，与 suggest / cards 同一套理由。
  * 老数据（只有 label + route 的那种）照旧通过 —— 不认识的字段只是被丢掉。
  */
 function sanitizeRefs(raw) {
@@ -128,9 +138,13 @@ function sanitizeRefs(raw) {
     .map(r => {
       const out = { label: str(r.label) || r.route, route: r.route }
       if (str(r.studentId)) { out.studentId = r.studentId; out.studentName = str(r.studentName) }
-      if (str(r.className) && r.query && typeof r.query === 'object' && str(r.query.class)) {
-        out.className = r.className
-        out.query = { class: r.query.class }
+      const q = r.query && typeof r.query === 'object' ? r.query : null
+      if (q) {
+        const kept = {}
+        for (const k of REF_QUERY_KEYS) if (str(q[k])) kept[k] = q[k]
+        // className 与 query.class 是一对：只有 class 真的在时才算"看某个班"
+        if (str(r.className) && kept.class) out.className = r.className
+        if (Object.keys(kept).length) out.query = kept
       }
       if (str(r.section)) out.section = r.section
       return out

@@ -202,8 +202,12 @@ describe('policy 接入 answerQuestion', () => {
     expect(ans.text).toContain('红色预警')
   })
 
-  it('问贫困认定 → 给出等级与直接认定情形', () => {
-    const store = makeStore()
+  it('问贫困认定 → 给出等级与直接认定情形（**政策库没讲到时**的人工录入兜底）', () => {
+    // 7D 起政策库排在最前：用户自己传进来的原件优先，那才是这所学校的原文。
+    // 这一条测的是**它没讲到**时的那条备用路径，所以把政策库清空来看 ——
+    // 空政策库必须照旧给出这份权威答案，而不是"没找到文件"。
+    // （库里有内容时走政策库，见 tests/aiPolicyLibrary.test.js）
+    const store = makeStore({ policy: [] })
     const ans = answerQuestion('贫困认定等级怎么分', store)
     expect(ans.id).toBe('policy-poverty')
     expect(ans.text).toContain('A等')

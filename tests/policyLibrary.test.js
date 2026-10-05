@@ -3,7 +3,8 @@ import fs from 'fs'
 import path from 'path'
 import {
   POLICY_CATEGORIES, POLICY_STATUSES, DEFAULT_POLICY_STATUS, MAX_ATTACH_MB,
-  splitTags, joinTags, parseableExt, policyText, policyCitation,
+  splitTags, joinTags, parseableExt, policyText, policyCitation, policyYear,
+  normalizeClauseLabel, splitClauses, splitParagraphs, clauseSegmentsOf, findClauseRange,
   normalizePolicyRecord, normalizeAttachedFile, normalizeParsed,
   hasSearchableText, sizeText,
   CATEGORY_ANY, CATEGORY_UNCLASSIFIED, STATUS_UNMARKED, VERSION_STATE,
@@ -101,23 +102,174 @@ describe('可检索正文', () => {
 describe('出处怎么拼', () => {
   const rec = { title: '关于做好学生资助工作的通知', docNo: '〔2024〕12号' }
 
-  it('标题 + 文号 + 页码', () => {
-    expect(policyCitation(rec, 3)).toBe('关于做好学生资助工作的通知 · 〔2024〕12号 · 第 3 页')
+  it('标题（书名号）+ 文号 + 页码', () => {
+    expect(policyCitation(rec, 3)).toBe('《关于做好学生资助工作的通知》 · 〔2024〕12号 · 第 3 页')
   })
 
   it('docx / txt 没有页，就不写页码（写「第 0 页」比不写更糟）', () => {
-    expect(policyCitation(rec)).toBe('关于做好学生资助工作的通知 · 〔2024〕12号')
+    expect(policyCitation(rec)).toBe('《关于做好学生资助工作的通知》 · 〔2024〕12号')
     expect(policyCitation(rec, null)).not.toContain('页')
     expect(policyCitation(rec, 0)).not.toContain('页')
   })
 
   it('没有文号时不留一个空的分隔号', () => {
-    expect(policyCitation({ title: '某通知' }, 2)).toBe('某通知 · 第 2 页')
+    expect(policyCitation({ title: '某通知' }, 2)).toBe('《某通知》 · 第 2 页')
   })
 
-  it('连标题都没有也说得出口', () => {
+  it('连标题都没有也说得出口（占位词不加书名号）', () => {
     expect(policyCitation({}, 1)).toBe('（无标题） · 第 1 页')
     expect(policyCitation(null)).toBe('')
+  })
+
+  /**
+   * 7D 的 AI 出处置「××文件（年份版）第×条」：同一份文件常常有多个版本，
+   * 年份是**唯一**能把"引的是哪一版"说清楚的东西。
+   */
+  describe('带年份与条号（7D 的 AI 出处）', () => {
+    it('年份跟在标题里，条号跟在最后', () => {
+      const r = { ...rec, date: '2026-09-13' }
+      expect(policyCitation(r, 2, { year: true, clause: '第十二条' }))
+        .toBe('《关于做好学生资助工作的通知（2026 年版）》 · 〔2024〕12号 · 第 2 页 · 第十二条')
+    })
+
+    it('不传 year 时输出逐字不变（老调用方不受影响）', () => {
+      expect(policyCitation({ ...rec, date: '2026-09-13' }, 3))
+        .toBe('《关于做好学生资助工作的通知》 · 〔2024〕12号 · 第 3 页')
+    })
+
+    it('没有条号就不写条号，没有年份就不写年份 —— 都不许编', () => {
+      expect(policyCitation({ title: '某通知' }, 1, { year: true, clause: null }))
+        .toBe('《某通知》 · 第 1 页')
+    })
+  })
+})
+
+describe('policyYear：年份只有一个来源，没有就空着', () => {
+  it('发布日期优先（记录自己的字段）', () => {
+    expect(policyYear({ date: '2026-09-13', docNo: '〔2024〕12号' })).toBe('2026')
+  })
+
+  it('没有发布日期时从文号里认（三种括号都认）', () => {
+    expect(policyYear({ docNo: '校教〔2024〕12号' })).toBe('2024')
+    expect(policyYear({ docNo: '校教[2023]8号' })).toBe('2023')
+    expect(policyYear({ docNo: '校教（2022）3号' })).toBe('2022')
+    expect(policyYear({ docNo: '2021 年校发 5 号' })).toBe('2021')
+  })
+
+  it('认出来的不是一个年份就空着（「第 12 号」不是年份）', () => {
+    expect(policyYear({ docNo: '校教发〔12号〕' })).toBe('')
+    expect(policyYear({ docNo: '教务处文件' })).toBe('')
+    expect(policyYear({})).toBe('')
+    expect(policyYear(null)).toBe('')
+  })
+})
+
+/**
+ * 条款切分与定位（批次七 · 7D）。
+ *
+ * 这一组是 AI 出处与抽屉高亮的**同一份口径**：AI 说"引自第十二条"，抽屉就得
+ * 在原文里找到第十二条；两处各写一个正则，迟早有一处认不出「第 12 条」中间
+ * 那个空格，表现是"说引自第十二条，点开什么都没高亮"。
+ */
+describe('条款切分：条号是原文里就有的字', () => {
+  it('按「第×条」切开，条号前的引言单独成一段（它不是第零条）', () => {
+    const cls = splitClauses('为做好推免工作，特制定本办法。\n第一条 坚持公开公平。\n第二条 申请者须无不及格课程。')
+    expect(cls.map(c => c.label)).toEqual(['', '第一条', '第二条'])
+    expect(cls[0].text).toContain('特制定本办法')
+    expect(cls[1].text).toBe('第一条 坚持公开公平。')
+    expect(cls[2].text).toContain('第二条')
+  })
+
+  it('中文数字、阿拉伯数字、中间的空格都认，条号归一', () => {
+    expect(splitClauses('第 3 条 内容').map(c => c.label)).toEqual(['第3条'])
+    expect(splitClauses('第十二条 内容').map(c => c.label)).toEqual(['第十二条'])
+    expect(normalizeClauseLabel('第 12 条')).toBe('第12条')
+    expect(normalizeClauseLabel('第十二条')).toBe('第十二条')
+    expect(normalizeClauseLabel('第十二章')).toBe('')
+  })
+
+  it('一个条号都没有 → 空数组（不许把整篇当成"一条"）', () => {
+    expect(splitClauses('这是一份没有分条的通知。第二行也是。')).toEqual([])
+    expect(splitClauses('')).toEqual([])
+    expect(splitClauses(null)).toEqual([])
+  })
+
+  it('按空行分段；没有空行就是一段', () => {
+    expect(splitParagraphs('第一段\n\n第二段')).toEqual(['第一段', '第二段'])
+    expect(splitParagraphs('一整段话')).toEqual(['一整段话'])
+  })
+
+  it('一条记录切成**带页码**的条款段', () => {
+    const rec = {
+      parsed: {
+        kind: 'pdf',
+        pages: [
+          { n: 1, text: '第一条 甲。' },
+          { n: 2, text: '第二条 乙。' }
+        ]
+      }
+    }
+    expect(clauseSegmentsOf(rec)).toEqual([
+      { page: 1, label: '第一条', text: '第一条 甲。' },
+      { page: 2, label: '第二条', text: '第二条 乙。' }
+    ])
+  })
+
+  it('没有条号的一页按段落切，label 为空（出处里就不写条号）', () => {
+    const rec = { content: '第一段话。\n\n第二段话。' }
+    expect(clauseSegmentsOf(rec)).toEqual([
+      { page: null, label: '', text: '第一段话。' },
+      { page: null, label: '', text: '第二段话。' }
+    ])
+  })
+
+  /**
+   * 这一条来自渲染层探针真的看到的一幕：一份 PDF 第 1 页只有大标题和一条不打紧的
+   * 条文，标题里恰好有「资助」两个字 —— AI 的要点里于是出现了
+   * 「· 资助管理办法 / 来源：《资助管理办法（2026 年版）》 · 第 1 页」：
+   * 用户问的是资助标准，收回来的却是这份文件自己的名字，占着要点名额，
+   * 点开还没有任何条款可高亮（标题不是条款）。
+   */
+  it('第一个条号之前的那段话不是条款 —— 标题不会被当成要点引出来', () => {
+    const rec = { parsed: { kind: 'pdf', pages: [{ n: 1, text: '资助管理办法\n第一条 本办法适用于全日制在校学生。' }] } }
+    const segs = clauseSegmentsOf(rec)
+    expect(segs.map(s => s.text)).toEqual(['第一条 本办法适用于全日制在校学生。'])
+    expect(segs.some(s => s.label === '')).toBe(false)
+  })
+})
+
+describe('findClauseRange：定位到那一条', () => {
+  const text = '第一条 甲。\n第二条 乙。\n第三条 丙。'
+
+  it('按条号定位，范围是**整条**（到下一个条号为止）', () => {
+    const r = findClauseRange(text, { label: '第二条' })
+    expect(text.slice(r.start, r.end)).toBe('第二条 乙。\n')
+  })
+
+  it('最后一条一直到结尾', () => {
+    const r = findClauseRange(text, { label: '第三条' })
+    expect(text.slice(r.start, r.end)).toBe('第三条 丙。')
+  })
+
+  /**
+   * AI 引用的条号**就是这里切出来的那个字符串**（`clauseSegmentsOf` → refs → 抽屉），
+   * 所以这一条钉的是"同一条记录上两者必然对得上"，包括原文写成「第 2 条」、
+   * 中间带空格这种写法 —— 对不上时的症状是"AI 说引自第 2 条，点开什么都没高亮"。
+   * 不做中文数字与阿拉伯数字的互转：条号是**原文里就有的字**，转一道就等于改了原文。
+   */
+  it('切分给的条号回头能定位到自己（跨形态不做互转，同一份原文必然一致）', () => {
+    const page = '第一条 甲。\n第 2 条 乙。'
+    const seg = splitClauses(page).find(c => c.text.includes('乙'))
+    expect(seg.label).toBe('第2条')
+    const r = findClauseRange(page, { label: seg.label })
+    expect(page.slice(r.start, r.end)).toBe('第 2 条 乙。')
+  })
+
+  it('条号找不到时按原文找；两样都找不到返回 null（宁可不高亮，不许乱高亮）', () => {
+    expect(findClauseRange(text, { find: '乙' })).toEqual({ start: 11, end: 12 })
+    expect(findClauseRange(text, { label: '第九条' })).toBeNull()
+    expect(findClauseRange(text, { label: '第九条', find: '没有这段' })).toBeNull()
+    expect(findClauseRange('', { label: '第一条' })).toBeNull()
   })
 })
 

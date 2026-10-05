@@ -159,6 +159,58 @@ function makeStore(overrides = {}) {
     alumni: [
       { id: 'al1', studentName: '往届甲', year: '2020' }
     ],
+    /**
+     * 政策库（批次七 · 7D 起进 AI 的检索范围）。
+     *
+     * **假数据里有内容**不是"顺手多写几条"：`quickAsks.test.js` 里有一条硬规矩 ——
+     * 快捷问法登记的依赖必须是**真的读了那份数据**（把登记的集合清空，答案得有变化）。
+     * `policy` 若在这里是空的，「清空之后没变化」就会被判成"依赖登记错了"，
+     * 而那其实是假数据没给内容。所以这几条既是 7D 用例的素材，也是那条规矩的前提。
+     *
+     * 内容**刻意不碰「学业预警 / 预警标准」**：那几个词由人工录入的制度条目
+     * （utils/ai/policy.js 的 STUDY_WARN_RULE）负责，正是"政策库空着时不许把
+     * 正确答案换成没找到"的样板。往假数据里塞一份讲预警的文件，就等于把那条
+     * 备用路径从测试里删掉了。
+     */
+    policy: [
+      {
+        id: 'pol1',
+        title: '关于做好2026年推荐优秀应届本科毕业生免试攻读研究生工作的通知',
+        category: '教学管理',
+        issuer: '教务处',
+        docNo: '校教〔2025〕48号',
+        date: '2025-09-01',
+        status: '现行',
+        parsed: { kind: 'pdf', pages: [
+          { n: 1, text: '第一条 申请推免的学生须拥护中国共产党的领导，品德良好，遵纪守法。\n第二条 申请推免的学生前三年必修课无不及格记录，平均学分绩点排名本专业前 30%。\n第三条 申请推免的学生须通过全国大学英语四级考试，成绩 425 分及以上。' },
+          { n: 2, text: '第四条 推免名额按各专业应届毕业生人数与学科建设需要分配，由学院推免工作小组集体研究确定。\n第五条 推免工作按学生申请、学院审核、学校推免工作领导小组审定的程序进行。' }
+        ] }
+      },
+      {
+        id: 'pol2',
+        title: '关于印发《本科生奖学金评定办法》的通知',
+        category: '学生管理',
+        issuer: '学生工作处',
+        docNo: '校学〔2024〕19号',
+        date: '2024-07-10',
+        status: '现行',
+        parsed: { kind: 'pdf', pages: [
+          { n: 1, text: '第一条 奖学金评定坚持公开、公平、公正的原则，每学年评定一次。\n第二条 申请奖学金的学生须当学年必修课无不及格记录，综合素质测评排名本专业前 40%。' }
+        ] }
+      },
+      {
+        id: 'pol3',
+        title: '关于开展2026年家庭经济困难学生认定工作的通知',
+        category: '资助政策',
+        issuer: '学生资助管理中心',
+        docNo: '校学〔2026〕12号',
+        date: '2026-09-05',
+        status: '现行',
+        parsed: { kind: 'docx', pages: [
+          { n: null, text: '第一条 家庭经济困难学生认定分三档：特别困难（A等）、困难（B等）、一般困难（C等）。\n第二条 认定以学生家庭经济状况为主要依据，结合在校日常消费情况综合评定。' }
+        ] }
+      }
+    ],
     settings: {},
     ...overrides
   }
@@ -168,7 +220,8 @@ function makeStore(overrides = {}) {
 function emptyStore() {
   return {
     students: [], scores: [], talks: [], tasks: [], warnhelp: [], focus: [],
-    psych: [], attendance: [], graduate: [], discipline: [], safety: [], settings: {}
+    psych: [], attendance: [], graduate: [], discipline: [], safety: [],
+    policy: [], settings: {}
   }
 }
 

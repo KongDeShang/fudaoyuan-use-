@@ -181,13 +181,17 @@ export function judgePoverty(desc) {
 
 /* ────────────────────────── 问句路由与答案 ────────────────────────── */
 
-/** 查询类问句守卫：问"有几个黄色预警"是统计，不是要制度条文 */
-function isQueryLike(q) {
+/**
+ * 查询类问句守卫：问"有几个黄色预警"是统计，不是要制度条文。
+ * 导出是给 7D 的政策库检索用的 —— 「这句话是在问制度还是在查数据」只能有一份判据，
+ * 否则会出现"同一句话在制度条目那儿算查数据、在政策库那儿算问制度"这种两头不着调。
+ */
+export function isQueryLike(q) {
   return /哪些|谁|多少|几个|名单|人数|统计|次数/.test(q)
 }
 
-/** 明确在问"制度本身"的说法 —— 有这些词就不许被统计意图抢走 */
-const ASK_THE_RULE_RE = /预警制度|制度|规定|怎么|如何|是什么|标准|流程|条件|要求|材料|资格|什么时候/
+/** 明确在问"制度本身"的说法 —— 有这些词就不许被统计意图抢走（同上，7D 也读它） */
+export const ASK_THE_RULE_RE = /预警制度|制度|规定|怎么|如何|是什么|标准|流程|条件|要求|材料|资格|什么时候/
 
 /**
  * 问句点了**具体范围**（某个班）时，问的是"我这批学生里谁符合"，不是"制度怎么规定"。
@@ -201,7 +205,7 @@ const ASK_THE_RULE_RE = /预警制度|制度|规定|怎么|如何|是什么|标�
  * 但「计算机2班的贫困认定流程是什么」仍是制度问句 —— 由一个班名挡不住「流程」二字，
  * 所以 ASK_THE_RULE_RE 在这里仍然是否决票。
  */
-function scopedToCohort(q, classTokens) {
+export function scopedToCohort(q, classTokens) {
   if (Array.isArray(classTokens) && classTokens.length) return true
   // 没传班级表或没抽到班名时的兜底：泛指"班里/我班"同样是范围
   return /班里|本班|我班|我们班/.test(q)

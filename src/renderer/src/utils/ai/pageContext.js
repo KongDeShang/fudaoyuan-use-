@@ -166,6 +166,21 @@ export const PAGE_ASKS = {
   ],
   '/alumni': [
     { label: '往届校友', text: '往届校友情况', requires: 'alumni' }
+  ],
+  /**
+   * 政策库（批次七 · 7D）。三条都只在**库里已经有文件**时出现（requires: 'policy'）——
+   * 空库时按它们问，答的是一句"库里还没有文件"，那是句废话，不该主动请人来问。
+   *
+   * 这三句不在评测集里（上面那条规矩说的是"取自评测集"）。原因不是懒得补：
+   * 评测集的期望 id 必须命中 DOMAINS（见 tests/eval.test.js 的校验），而政策问答
+   * 的 id（policyLibrary / policyLibraryMiss）和七条制度条目一样不在词典里；
+   * 往评测集塞它们要连带改命中率的基线数字，那是批次二那一摊的事。
+   * 它们的答案由 tests/aiPolicyLibrary.test.js 逐条钉着。
+   */
+  '/policy': [
+    { label: '保研条件', text: '保研的条件是什么', requires: 'policy' },
+    { label: '奖学金评定', text: '奖学金评定办法是怎么规定的', requires: 'policy' },
+    { label: '困难认定', text: '家庭经济困难学生的认定条件是什么', requires: 'policy' }
   ]
 }
 

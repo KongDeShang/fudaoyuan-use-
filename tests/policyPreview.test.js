@@ -272,6 +272,18 @@ describe('抽屉接线：会静默坏掉的那几条', () => {
     expect(src).toMatch(/watch\(\[\(\) => props\.modelValue, \(\) => props\.record/)
   })
 
+  /**
+   * AI 的出处是「跳到 /policy 并带上 ?policy=」——页面挂载时抽屉就已经是打开状态，
+   * watch 没有"从关到开"那次变化。少了 immediate，表现是**抽屉开着、抬头和附件都在、
+   * 预览框一片空白**（没有"正在读取"，也没有报错，只有一对点了没反应的翻页按钮）——
+   * 用户顺着 AI 给的出处点过来，落在第一个空框上。
+   */
+  it('挂载时抽屉就是开着的也要读（AI 的出处就是这么进来的）', () => {
+    const at = src.indexOf('watch([() => props.modelValue')
+    expect(at).toBeGreaterThan(-1)
+    expect(src.slice(at, at + 400)).toMatch(/immediate: true/)
+  })
+
   it('三个附件入口都在：用系统程序打开 / 打开文件夹 / 替换文件', () => {
     expect(src).toMatch(/openPolicyFile/)
     expect(src).toMatch(/revealPolicyFile/)

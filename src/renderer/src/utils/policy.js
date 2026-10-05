@@ -126,18 +126,171 @@ export function policyText(record) {
 }
 
 /**
+ * 这一份文件是哪一年的（7D 的 AI 出处置「××文件（年份版）第×条」）。
+ *
+ * 两个来源，按这个顺序取，**不做推算**：
+ *   ① `date`（发布日期，用户自己填的、也是记录自己的字段）；
+ *   ② 文号里的四位年份（〔2024〕/（2024）/ 2024 年）。
+ * 两个都没有就返回空串 —— 出处里少一句年份，比安一个猜出来的年份强：
+ * 「（2024 年版）」这句话是给用户拿去核对版本的，编一个等于把核对这件事废掉。
+ *
+ * 注意 docNo 是**自由文本**（旧记录里可能什么都没填、也可能是任意写法），
+ * 所以这个正则只认那三种最常见的括法，认不出就认不出。
+ */
+export function policyYear(record) {
+  if (!record) return ''
+  const fromDate = /^(\d{4})/.exec(String(record.date || '').trim())
+  if (fromDate) return fromDate[1]
+  const s = String(record.docNo || '')
+  const m = /[〔[(（]\s*(\d{4})\s*[〕\])）]/.exec(s) || /(\d{4})\s*年/.exec(s)
+  if (!m) return ''
+  // 年份得像个年份：1800~2999。文号里的「12 号」「第 3 号」不该被当成年份。
+  const y = Number(m[1])
+  return y >= 1800 && y <= 2999 ? m[1] : ''
+}
+
+/**
  * 出处标签：把「这是哪一条、第几页」拼成一句能给人看的话。
  *
  * 页码只在真的分页时才出现（docx / txt 没有页的概念，pages 里那一条 n 为 null），
  * 拼一个「第 0 页」出来比不写页码更糟。
+ *
+ * @param {object} record
+ * @param {number|null} pageNo
+ * @param {{ year?: boolean, clause?: string }} [extra] 7D 的 AI 回答要那两个：
+ *   `year` 把年份写进标题后面（同一份文件有多个版本时，这是区分版本的唯一线索），
+ *   `clause` 是「第×条」——**原文里就有的那几个字**，不是我们编的序号。
  */
-export function policyCitation(record, pageNo) {
+export function policyCitation(record, pageNo, extra = {}) {
   if (!record) return ''
-  const parts = [record.title || '（无标题）']
+  const year = extra && extra.year ? policyYear(record) : ''
+  const title = record.title
+    // 标题按公文习惯用《》。没标题时那个占位词不加书名号 —— 「《（无标题）》」不像话
+    ? (year ? `《${record.title}（${year} 年版）》` : `《${record.title}》`)
+    : '（无标题）'
+  const parts = [title]
   if (record.docNo) parts.push(record.docNo)
   const n = pageNo == null ? null : Number(pageNo)
   if (Number.isFinite(n) && n > 0) parts.push(`第 ${n} 页`)
+  if (extra && extra.clause) parts.push(String(extra.clause))
   return parts.join(' · ')
+}
+
+/* ────────────────── 条款切分（批次七 · 7D）──────────────────
+ *
+ * 7D 的出处要精确到「第×条」，抽屉要能把用户带到那一条并高亮它 —— 两件事读的
+ * 必须是**同一份切分**。所以它住在这里，和 policyPages / policyCitation 做邻居，
+ * 而不是各自在 AI 层和组件里各写一个正则（那两份迟早会有一份认不出「第 3 条」
+ * 中间那个空格，表现是"AI 说引自第三条，点开却什么都没高亮"）。
+ *
+ * 「第×条」**是原文里就有的那几个字**，我们只是把它找出来 —— 这一版不认
+ * 「第三章」「（一）」这类层级，也不给没有条号的段落编条号（那种段落只按页/按
+ * 段落文字定位，出处里就不写条号）。
+ */
+
+/** 条号标记：第一条 / 第十条 / 第 3 条 / 第二十条。「条」前面的数字认中文与阿拉伯数字。 */
+const CLAUSE_MARK = /第\s*([一二三四五六七八九十百零〇两]{1,6}|\d{1,4})\s*条/g
+
+/** 条号归一：去掉中间的空格，「第 3 条」与「第3条」认作同一条 */
+export function normalizeClauseLabel(label) {
+  const m = /^第\s*([一二三四五六七八九十百零〇两]{1,6}|\d{1,4})\s*条$/.exec(String(label || '').trim())
+  return m ? `第${m[1]}条` : ''
+}
+
+/** 扫出这段文字里所有的条号位置（start，以及到下一个条号为止的 end） */
+function clauseMarks(text) {
+  const s = String(text || '')
+  const marks = []
+  CLAUSE_MARK.lastIndex = 0
+  let m
+  while ((m = CLAUSE_MARK.exec(s))) marks.push({ at: m.index, label: `第${m[1]}条` })
+  for (let i = 0; i < marks.length; i++) {
+    marks[i].end = i + 1 < marks.length ? marks[i + 1].at : s.length
+  }
+  return marks
+}
+
+/**
+ * 把一段正文切成条款：[{ label, text }]。
+ *
+ * `label` 为空的只有一种情况：**第一个条号之前的那段话**（公文的标题/发文机关/引言）。
+ * 它不是"第零条"，所以出处里不写条号。这一段**切分时留着**（切分是忠实的，不该悄悄
+ * 吞掉一行字），但引用它的地方不要拿它当条款 —— 见 clauseSegmentsOf 里那段注释。
+ *
+ * 一个条号都没有时返回空数组（交给调用方按段落处理），**不是**把整段当成一条：
+ * 把五万字的通知当成"一条"，无论显示还是引用都是错的。
+ */
+export function splitClauses(text) {
+  const s = String(text || '')
+  const marks = clauseMarks(s)
+  if (!marks.length) return []
+  const out = []
+  const head = s.slice(0, marks[0].at).trim()
+  if (head) out.push({ label: '', text: head })
+  for (const mk of marks) {
+    const body = s.slice(mk.at, mk.end).trim()
+    if (body) out.push({ label: mk.label, text: body })
+  }
+  return out
+}
+
+/** 按空行分段。整段没有空行时就是一段（调用方会截断显示，见 7D 的要点上限）。 */
+export function splitParagraphs(text) {
+  return String(text || '')
+    .split(/\n\s*\n/)
+    .map(s => s.trim())
+    .filter(Boolean)
+}
+
+/**
+ * 一条记录切成**带页码的条款段**：[{ page, label, text }]。
+ *
+ * 逐页切（而不是先拼成一大段再切）是因为出处要写「第几页」：拼起来之后再想按页
+ * 拆回去就拆不回去了。有「第×条」就按条切，这一页没有条号就按段落切 ——
+ * 一条没有条号的通知同样值得被引用。
+ *
+ * **第一个条号之前的那段话不算条款**，这一页有条号时丢掉它。它按定义就是标题/发文
+ * 机关/「现将…印发给你们」那类引言，不是规定。留着出过一个现成的笑话：一份 PDF 的
+ * 第一页只有大标题和一条不打紧的条文，标题里恰好有「资助」两个字，于是 AI 的要点里
+ * 出现了一行「· 资助管理办法」，下面还端端正正跟着出处《资助管理办法》第 1 页 ——
+ * 用户问的是资助标准，收回来的却是这份文件自己的名字，占着要点名额，点开还什么都
+ * 高亮不了（标题不是条款）。**这一页一个条号都没有**时才按段落切，那种分法切出来的
+ * 本来就是正文，没有这个问题。
+ */
+export function clauseSegmentsOf(record) {
+  const out = []
+  for (const p of policyPages(record)) {
+    const clauses = splitClauses(p.text)
+    const parts = clauses.length
+      ? clauses.filter(c => c.label)
+      : splitParagraphs(p.text).map(t => ({ label: '', text: t }))
+    for (const c of parts) out.push({ page: p.n == null ? null : Number(p.n), label: c.label, text: c.text })
+  }
+  return out
+}
+
+/**
+ * 在这一段文字里定位某个条款，返回 `{ start, end }`（end 不含）。
+ *
+ * 两种定位方式，按顺序试：
+ *   ① `label`（「第十条」）—— 切分给的条号，命中时范围是这一条的**整条**；
+ *   ② `find`（原文里的一小段字）—— 没有条号的段落用这个，命中范围就是那段字。
+ * 找不到返回 null —— 调用方据此**什么都不高亮**，而不是随便高亮一段看起来像的东西。
+ */
+export function findClauseRange(text, target = {}) {
+  const s = String(text || '')
+  if (!s) return null
+  const label = normalizeClauseLabel(target.label)
+  if (label) {
+    const mk = clauseMarks(s).find(m => m.label === label)
+    if (mk) return { start: mk.at, end: mk.end }
+  }
+  const find = String(target.find || '')
+  if (find) {
+    const at = s.indexOf(find)
+    if (at >= 0) return { start: at, end: at + find.length }
+  }
+  return null
 }
 
 /**

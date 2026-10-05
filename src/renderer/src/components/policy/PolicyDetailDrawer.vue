@@ -108,11 +108,13 @@
             <img v-if="imageUrl" :src="imageUrl" class="pd-image" :alt="record.file.name" >
           </div>
 
-          <div v-else-if="kind === 'text'">
+          <div v-else-if="kind === 'text'" ref="textBodyRef">
             <template v-if="pages.length">
-              <div v-for="(p, i) in pages" :key="i" class="pd-page">
+              <!-- AI 引用的那一条会在这里被高亮（7D）：正文这一支能真的"翻到那一条"，
+                   PDF 那一支是画布上的像素，只能翻到那一页 —— 两种都如实做，不假装。 -->
+              <div v-for="(p, i) in highlighted" :key="i" class="pd-page">
                 <div v-if="p.n != null" class="pd-page__no">第 {{ p.n }} 页</div>
-                <div class="pd-text">{{ p.text }}</div>
+                <div class="pd-text"><span>{{ p.before }}</span><mark v-if="p.hit" class="pd-hit">{{ p.hit }}</mark><span>{{ p.after }}</span></div>
               </div>
             </template>
             <div v-else class="pd-none">
@@ -142,7 +144,7 @@ import { extOf, parseDocumentFile, unsupportedNote } from '../../utils/docParser
 import { openPdfPreview } from '../../utils/pdfView'
 import {
   splitTags, sizeText, previewKind, policyPages, parseableExt,
-  parsedFromResult, MAX_ATTACH_MB
+  parsedFromResult, findClauseRange, MAX_ATTACH_MB
 } from '../../utils/policy'
 import {
   addPolicyFile, deletePolicyFile, openPolicyFile, readPolicyFile, revealPolicyFile
@@ -165,7 +167,10 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   record: { type: Object, default: null },
   /** 附件在不在本机 —— 由列表页算好传进来（那边已经读过一次清单了） */
-  filePresent: { type: Boolean, default: false }
+  filePresent: { type: Boolean, default: false },
+  /** AI 答案的出处点进来时要说清"引的是第几页、第几条"（批次七 · 7D） */
+  focusPage: { type: Number, default: null },
+  focusClause: { type: String, default: '' }
 })
 const emit = defineEmits(['update:modelValue', 'replaced'])
 
@@ -179,10 +184,30 @@ const imageUrl = ref('')
 const replacing = ref(false)
 const extracting = ref(false)
 const canvasRef = ref(null)
+const textBodyRef = ref(null)
 const replaceInput = ref(null)
 
 const tagList = computed(() => splitTags(props.record && props.record.tags))
 const pages = computed(() => policyPages(props.record))
+
+/**
+ * 正文按「AI 引用的那一条」切开：命中的那一段包在 <mark> 里。
+ *
+ * 定位用的是 utils/policy.js 的 findClauseRange —— 与切条款、拼出处同一份口径。
+ * 找不到（比如记录换过附件，页码/条号已经对不上了）就**一个字都不高亮**：
+ * 随便高亮一段看起来像的东西，比不高亮更坏。
+ */
+const focusTarget = computed(() => (props.focusClause ? { label: props.focusClause } : null))
+const highlighted = computed(() => pages.value.map(p => {
+  const range = focusTarget.value ? findClauseRange(p.text, focusTarget.value) : null
+  if (!range) return { n: p.n, before: p.text, hit: '', after: '' }
+  return {
+    n: p.n,
+    before: p.text.slice(0, range.start),
+    hit: p.text.slice(range.start, range.end),
+    after: p.text.slice(range.end)
+  }
+}))
 const safeSourceUrl = computed(() => safeUrl(props.record && props.record.sourceUrl))
 /** 这份附件怎么预览（'pdf' | 'image' | 'text' | 'none'）—— 口径在 utils/policy.js */
 const kind = computed(() => previewKind(props.record && props.record.file && props.record.file.name))
@@ -249,6 +274,12 @@ async function load() {
     const bytes = new Uint8Array(res.data)
     if (kind.value === 'pdf') {
       pdf.value = await openPdfPreview(bytes)
+      // AI 的出处说引自第几页，就翻到第几页。**要夹在范围内**：记录被换过附件之后
+      // 那个页码可能已经越界，直接赋值会画到一个不存在的页上（pdfjs 抛错，
+      // 界面上是"这一页画不出来"）。
+      if (props.focusPage) {
+        page.value = Math.min(Math.max(1, Number(props.focusPage) || 1), pdf.value.numPages || 1)
+      }
     } else {
       // 类型给对，浏览器才会按图片解 —— 给错了就是一个坏图标
       imageUrl.value = URL.createObjectURL(new Blob([bytes], { type: imageMime(record.file.name) }))
@@ -264,6 +295,9 @@ async function load() {
   // renderCurrent 会一声不响地直接 return —— 留下一个永远空白的框。
   await nextTick()
   if (pdf.value && kind.value === 'pdf') await renderCurrent()
+  // 正文那一支：把高亮到的那一条滚进视野（不然用户得自己在几万字里找）
+  const hit = textBodyRef.value && textBodyRef.value.querySelector('.pd-hit')
+  if (hit && hit.scrollIntoView) hit.scrollIntoView({ block: 'center' })
 }
 
 /** 只列我们真的会内嵌预览的那几种（见 utils/policy.js 的 previewKind） */
@@ -277,10 +311,17 @@ function imageMime(name) {
 
 // 换一条记录（点另一行）也要重新读：id 是那个"另一条"的判据。
 // 抽屉是同一个实例复用的，只听 modelValue 会在"抽屉开着换记录"时留着上一份预览。
+//
+// **`immediate: true` 不是可有可无的**：AI 的出处是「跳到 /policy 并带上 ?policy=」，
+// 页面挂载时 `openDetail` 就已经把抽屉置成打开状态了 —— 这个 watch 建成时看到的
+// 第一个值就是 true，没有"从关到开"那次变化。少了 immediate，这里的表现是
+// **抽屉开着、抬头和附件都在、预览框一片空白**（没有"正在读取"，也没有报错，
+// 只有一对上一页/下一页按钮点着没反应）：用户顺着 AI 给的出处点过来，
+// 落在第一个空框上。空白框读起来就是"坏了"，而它离真相只差这一次 load()。
 watch([() => props.modelValue, () => props.record && props.record.id], ([open]) => {
   if (open) load()
   else teardown()
-})
+}, { immediate: true })
 
 function go(step) {
   const total = pdf.value?.numPages || 1
@@ -460,4 +501,6 @@ async function extractNow() {
 .pd-page { margin-bottom: 12px; }
 .pd-page__no { font-size: 12px; color: var(--text-3); margin-bottom: 4px; }
 .pd-text { font-size: 13px; color: var(--text-2); line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+/* AI 引用的那一条（7D）：底色要够显眼又不刺眼，正文照旧能读 */
+.pd-hit { background: var(--el-color-warning-light-7, #fdf6ec); color: inherit; border-radius: 2px; }
 </style>

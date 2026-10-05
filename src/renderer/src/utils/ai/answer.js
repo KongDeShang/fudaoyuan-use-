@@ -52,6 +52,8 @@ import { shapeNoteLines, reconcileFilters, reconcilePerCapitaFilters } from './a
 // 档位表（批次 0）。这里只读它的一句话，不自己编——开关一改，两处一起改
 import { featureOf } from '../../features/featureFlags'
 import { buildPolicyAnswer } from './policy'
+// 批次七 · 7D：政策库检索（要点逐字摘录 + 出处可点开原件）
+import { buildPolicyLibraryAnswer, buildPolicyMissAnswer } from './policyLibrary'
 import {
   extractStudentName, fuzzyStudentMatch,
   matchedStudentFields, buildStudentInfoAnswer
@@ -379,10 +381,20 @@ export function answerQuestion(question, store, options = {}) {
   const miss = detectMissingStudent(q, opts.filters)
   if (miss) return assembleAnswer('studentInfo', '学生信息', miss)
 
-  // ── ② 制度问答：学业预警 / 补考 / 重修 / 免修免听 / 贫困认定等 ──
-  //    排在统计意图之前：问"黄色预警的标准"要的是制度条文，不是成绩统计。
-  const policy = buildPolicyAnswer(q, s, { classTokens: classTok })
+  // ── ② 制度问答（批次七 · 7D 起分三层，顺序即优先级）──
+  //    ① 政策库：用户自己传进来的原件，引得出条文就带出处答（出处可点开原页）；
+  //    ② 人工录入的制度条目（ai/policy.js）：政策库没讲到的照旧兜底 ——
+  //       一个空政策库不能把「学业预警标准是什么」从正确答案变成"没找到文件"；
+  //    ③ 空态：明显在问政策、两边都答不了 → 说清"库里没有、去传一份"，
+  //       不再让「保研条件」掉进毕业去向统计（那张落实率表答的不是这个问题）。
+  //    三层都排在统计意图之前：问"黄色预警的标准"要的是制度条文，不是成绩统计。
+  const policyCtx = { classTokens: classTok }
+  const fromLibrary = buildPolicyLibraryAnswer(q, s, policyCtx)
+  if (fromLibrary) return assembleAnswer(fromLibrary.id, fromLibrary.title, fromLibrary.draft)
+  const policy = buildPolicyAnswer(q, s, policyCtx)
   if (policy) return assembleAnswer(policy.id, policy.title, policy.draft)
+  const policyMiss = buildPolicyMissAnswer(q, s, policyCtx)
+  if (policyMiss) return assembleAnswer(policyMiss.id, policyMiss.title, policyMiss.draft)
 
   const testMatch = (i, qq) => typeof i.match === 'function'
     ? i.match(qq, s.students || [])
