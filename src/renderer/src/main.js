@@ -1,5 +1,6 @@
-import { createApp } from 'vue'
+import { createApp, h } from 'vue'
 import { createPinia } from 'pinia'
+import { ElConfigProvider } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 // 样式层叠顺序：EP 默认色 < tokens.css 主题覆盖 < 业务组件内联样式
 import 'element-plus/dist/index.css'
@@ -56,7 +57,35 @@ import * as ElementPlusIcons from '@element-plus/icons-vue'
 import { installRendererErrorHandlers, recordVueError } from './utils/rendererErrors'
 import { vActivate } from './utils/a11y'
 
-const app = createApp(App)
+/**
+ * 界面语言（缺陷清单第 5 条）。
+ *
+ * 这里原先写的是 `app.config.globalProperties.$ELEMENT = { locale: zhCn }` ——
+ * 那是 Element **1.x** 的约定。EP 2.x 全树已经没有 $ELEMENT 这个概念
+ * （`element-plus/es/hooks/use-locale` 只认 provide 进来的 locale，认不到就回落到
+ * `en_default`），于是"设了语言包"这件事在代码里看得见、在界面上却从没发生过：
+ * 删除确认弹窗是 OK / Cancel，el-table 的空态是 "No Data"，日期选择器的月份是英文。
+ * 那句死配置已删，换成真正生效的这一层。
+ *
+ * 为什么必须是**最外层**、而不是包在某个视图或 App.vue 的模板里：
+ *   · 树内的组件（表格/选择器/日期）靠 provide 取 locale，包在哪一层就只影响
+ *     哪一层往下 —— 挂在视图里等于换一页就变回英文；
+ *   · ElMessage / ElMessageBox 这类**服务**是把 vnode 挂到 body 上的，它们在
+ *     组件树之外，取的是 EP 模块级的那份全局 config。而 ConfigProvider 在 setup
+ *     里调 provideGlobalConfig 时，只要那份全局 config 还是空的就会顺带写上它 ——
+ *     也就是说"第一个挂载的 ConfigProvider 就是全局的那一份"。摆在根上，这条
+ *     时序不用猜：它一定是最先挂载的那个。
+ *
+ * 没用 `app.use(ElementPlus, { locale })`：这是文档里的另一条路，但本项目的 EP
+ * 组件是按需引入的（unplugin-vue-components），那样做会把整套组件全局注册一遍
+ * 再打进包 —— 换个语言包的代价不该是几百 KB 用不上的代码。
+ */
+const Root = {
+  name: 'AppRoot',
+  render: () => h(ElConfigProvider, { locale: zhCn }, { default: () => h(App) })
+}
+
+const app = createApp(Root)
 
 // 运行期错误收集（诊断导出时带走）。装在 mount 之前 —— 挂载本身就会跑一遍
 // 所有组件的 setup 与模板，装晚了恰好错过最集中的一段报错。
@@ -92,6 +121,5 @@ app.use(router)
 // 全局注册而不是在每个组件里 import —— 五十多个文件要用它，逐个 import 只会
 // 让"哪几个文件支持键盘"变成一件要靠搜索才知道的事。
 app.directive('activate', vActivate)
-app.config.globalProperties.$ELEMENT = { locale: zhCn }
 
 app.mount('#app')
