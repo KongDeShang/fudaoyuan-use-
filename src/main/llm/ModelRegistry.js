@@ -128,13 +128,30 @@ function scanTiers(searchDirs) {
     for (const dir of searchDirs) {
       const filePath = path.join(dir, tier.id, tier.file)
       try {
-        if (fs.existsSync(filePath)) {
-          const stat = fs.statSync(filePath)
-          installed = true
-          installedPath = filePath
-          installedSize = stat.size
-          break
-        }
+        if (!fs.existsSync(filePath)) continue
+        const stat = fs.statSync(filePath)
+        /**
+         * **体积要对得上才算装好。**
+         *
+         * 只看"文件在不在"会把半截文件报成已安装：下载中断留下的残档、被
+         * 磁盘写满/杀软拦住的半个文件，都占着正确的路径与文件名。界面于是
+         * 显示"已就绪"、用户以为不用再下了，真去用的时候加载失败 ——
+         * 那一刻的报错离原因已经很远（"模型加载失败"），而且**没人会想到
+         * 要重新下载**。
+         *
+         * 用严格相等而不是"接近即可"：文件名是从档位表精确拼出来的，同一个
+         * 名字不可能对应另一种量化版本，所以体积不等只可能是文件不完整。
+         * 随包那份也走同一条判据 —— 构建前置检查
+         * （scripts/check-bundled-model.js）本来就要求逐字节相符，两处口径一致。
+         *
+         * 对不上时 `continue` 而不是 `break`：随包那份残了、而用户下载的那份
+         * 是好的，应该继续往后找，别把一个能用的档位报成未安装。
+         */
+        if (stat.size !== tier.sizeBytes) continue
+        installed = true
+        installedPath = filePath
+        installedSize = stat.size
+        break
       } catch { /* 文件系统错误静默跳过 */ }
     }
 

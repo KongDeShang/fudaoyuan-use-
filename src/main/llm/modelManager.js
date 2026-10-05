@@ -182,12 +182,45 @@ function httpRequest(url, { method = 'GET', headers = {}, timeoutMs = 30000 } = 
   })
 }
 
+/**
+ * 算出下一个跳转落点，顺带把明显不该跟的挡掉。
+ *
+ * 只看协议，不看主机 —— 这不是偷懒：HF / 魔搭都是 302 到各家 CDN 的临时域名，
+ * 主机会随发布变更，白名单式的校验只会变成一张迟早过期的表（而它一旦过期，
+ * 表现是"下载永远失败"，比不校验更糟）。文件内容的正确性另有 SHA-256 兜底。
+ *
+ * 但**协议**必须卡：
+ *   · `https:` → `http:` 是明文降级。跳转头是链路上任何人都能改的，降级之后
+ *     写在磁盘上的那 470MB 全程可被替换；而摘要只在**下载完之后**算一次，
+ *     中间没有任何人看。加上"清单里 sha256 为 null 时不校验"这条分支，
+ *     真被替换时可能连最后那道都过不去。
+ *   · 其它协议（`file:` / `data:` / `ftp:`）是解析异常，不该被当成普通下载跟。
+ */
+function resolveRedirectTarget(location, baseUrl) {
+  let next
+  try {
+    next = new URL(location, baseUrl)
+  } catch (err) {
+    throw new Error(`下载地址的跳转目标无法解析（${location}），已中止`, { cause: err })
+  }
+  if (next.protocol !== 'https:' && next.protocol !== 'http:') {
+    throw new Error(`下载地址跳转到了不支持的协议 ${next.protocol}，已中止`)
+  }
+  if (String(baseUrl).startsWith('https:') && next.protocol === 'http:') {
+    throw new Error(`下载地址从 https 跳到了 http（${next.host}），跳转可能在链路上被改过，已中止`)
+  }
+  return next.toString()
+}
+
 /** 跟随重定向（保留 Range），返回最终 2xx/4xx 响应 */
 async function resolveWithRedirects(url, headers, redirectsLeft) {
   const res = await httpRequest(url, { headers })
   if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirectsLeft > 0) {
     res.resume() // 丢弃中间跳转的 body
-    return resolveWithRedirects(new URL(res.headers.location, url).toString(), headers, redirectsLeft - 1)
+    // 先算落点再递归：落点不合规时这里抛出去，交给 downloadOne 的退避重试。
+    // （resume() 必须在抛之前调用，否则这条连接会一直挂着不释放。）
+    const next = resolveRedirectTarget(res.headers.location, url)
+    return resolveWithRedirects(next, headers, redirectsLeft - 1)
   }
   return res
 }
@@ -319,7 +352,18 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha })
           reject(new Error(`SHA-256 校验失败（期望 ${expectedSha}，实际 ${actualSha}），已删除残档，可重新下载`))
           return
         }
-        fs.renameSync(partFile, destFile)
+        // 改名必须包起来。它是同步调用，抛在 `out.end(...)` 这个**异步回调**里 ——
+        // 异常不会回到外面那个 PromiseExecutor，只会变成一个没人接的
+        // unhandledRejection，而这里的 resolve/reject 再也不会被调用：
+        // 下载器就此永久停在"正在下载 99%"，`currentDownload` 也一直占着，
+        // 之后每次点下载都回一句「已有模型正在下载，请稍候」—— 只能重启应用。
+        // 真机上 rename 会失败：杀软扫描中、目标文件被别的进程占着、磁盘满。
+        try {
+          fs.renameSync(partFile, destFile)
+        } catch (err) {
+          reject(new Error(`下载已完成但落盘失败（${err && err.message ? err.message : err}），请重试`, { cause: err }))
+          return
+        }
         resolve({ ok: true, sha256: actualSha, bytes: received, total })
       })
     })
@@ -648,5 +692,6 @@ module.exports = {
   registerModelsIpc,
   // 供测试注入
   _downloadOne: downloadOne,
+  _resolveRedirectTarget: resolveRedirectTarget,
   _FALLBACK_MANIFEST: FALLBACK_MANIFEST
 }

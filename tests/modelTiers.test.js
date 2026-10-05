@@ -1,4 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 
 /**
  * 模型档位表与内置清单的**结构性**约束。
@@ -19,7 +22,7 @@ vi.mock('electron', () => ({
   shell: { openPath: () => {} }
 }))
 
-const { TIERS, getTierMeta, lowestInstalledTier, resolveTier, meetsMemory } = await import('../src/main/llm/ModelRegistry.js')
+const { TIERS, getTierMeta, lowestInstalledTier, resolveTier, meetsMemory, scanTiers } = await import('../src/main/llm/ModelRegistry.js')
 const { _FALLBACK_MANIFEST: MANIFEST } = await import('../src/main/llm/modelManager.js')
 
 const entries = () => MANIFEST.models || []
@@ -162,5 +165,77 @@ describe('选档兜底（不再写死 light）', () => {
     expect(meetsMemory({ minMemoryGB: 8 }, 7.7)).toBe(true)
     expect(meetsMemory({ minMemoryGB: 8 }, 4)).toBe(false)
     expect(meetsMemory({ minMemoryGB: 0 }, 0)).toBe(true)
+  })
+})
+
+/**
+ * scanTiers 是"这个档位能不能用"的**唯一出口** —— llmEngine 的选档
+ * （`scanned.find(t => t.id === pref && t.installed)`）、切档校验、删档后重新选档
+ * 都读它。所以"文件在不在"不够，得是"文件是**完整的**那份"。
+ *
+ * 半截文件在真机上很常见：下载中断留下的残档、磁盘写满、杀软拦了一半。
+ * 只看存在的后果是界面报"已就绪"，用户以为不用再下了 —— 真去用时加载失败，
+ * 而那句报错里没有一个字提示"重新下载"。
+ *
+ * 正确体积靠 `truncateSync` 造（NTFS/APFS 上它是稀疏的，1ms 就到位，
+ * 不会真写 470MB）。
+ */
+describe('scanTiers：体积对不上就不算已安装', () => {
+  const tmpDirs = []
+  const tmpDir = () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'edu-tscan-'))
+    tmpDirs.push(d)
+    return d
+  }
+  afterEach(() => {
+    while (tmpDirs.length) {
+      try { fs.rmSync(tmpDirs.pop(), { recursive: true, force: true }) } catch (_) { /* 让系统自己清 */ }
+    }
+  })
+
+  /** 在 root/<tier.id>/<tier.file> 放一个指定体积的文件 */
+  const put = (root, tier, size) => {
+    const p = path.join(root, tier.id, tier.file)
+    fs.mkdirSync(path.dirname(p), { recursive: true })
+    fs.writeFileSync(p, 'x')
+    if (size !== 1) fs.truncateSync(p, size)
+    return p
+  }
+
+  it('半截文件（体积不符）不报 installed', () => {
+    const light = TIERS[0]
+    const root = tmpDir()
+    put(root, light, light.sizeBytes - 12345)
+    const since = scanTiers([root]).find(t => t.id === light.id)
+    expect(since.installed).toBe(false)
+    expect(since.installedPath).toBeNull()
+    expect(since.installedSize).toBe(0)
+  })
+
+  it('体积相符才算已安装，并带上实际体积', () => {
+    const light = TIERS[0]
+    const root = tmpDir()
+    const p = put(root, light, light.sizeBytes)
+    const since = scanTiers([root]).find(t => t.id === light.id)
+    expect(since.installed).toBe(true)
+    expect(since.installedPath).toBe(p)
+    expect(since.installedSize).toBe(light.sizeBytes)
+  })
+
+  it('前一个目录是残档时继续往后找，不把一个能用的档位报成未安装', () => {
+    const light = TIERS[0]
+    const bad = tmpDir()
+    const good = tmpDir()
+    put(bad, light, 1024)                        // 随包那份残了
+    const goodPath = put(good, light, light.sizeBytes)  // 用户下载的那份是好的
+    const since = scanTiers([bad, good]).find(t => t.id === light.id)
+    expect(since.installed).toBe(true)
+    expect(since.installedPath).toBe(goodPath)
+  })
+
+  it('一个文件都没有时全部报未安装（不是"列表为空"）', () => {
+    const scanned = scanTiers([tmpDir()])
+    expect(scanned).toHaveLength(TIERS.length)
+    expect(scanned.every(t => t.installed === false)).toBe(true)
   })
 })
