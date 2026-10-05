@@ -166,7 +166,7 @@ import { addPolicyFile } from '../../utils/ebridge'
 import { parseDocumentFile, unsupportedNote } from '../../utils/docParser'
 import {
   POLICY_CATEGORIES, POLICY_STATUSES, MAX_ATTACH_MB,
-  splitTags, joinTags, sizeText
+  splitTags, joinTags, sizeText, parsedFromResult
 } from '../../utils/policy'
 
 const emit = defineEmits(['saved', 'close'])
@@ -343,17 +343,8 @@ async function onSave() {
 
     // 提不出正文的文件也**留一份 parsed**（pages 为空）：这样"解析过、没有字"
     // 和"从没解析过"在库里是两件事，界面上一眼能分清，用户才知道该不该去要一份
-    // 电子版。kind 由解析器给，不给的话 normalizeParsed 会把它整个丢掉。
-    const parsed = parseResult.value
-      ? {
-          kind: parseResult.value.kind,
-          pages: parseResult.value.pages,
-          chars: parseResult.value.chars,
-          truncated: parseResult.value.truncated,
-          note: parseResult.value.note || parseError.value || '',
-          at: parseResult.value.at
-        }
-      : null
+    // 电子版。映射本身在 utils/policy.js（详情抽屉的「替换文件」「现在提取」共用同一份）。
+    const parsed = parsedFromResult(parseResult.value)
 
     const record = {
       id: uid('pol'),

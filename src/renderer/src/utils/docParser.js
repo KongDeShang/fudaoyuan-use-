@@ -119,30 +119,9 @@ export function cleanPageText(text) {
  */
 const defaultLoaders = {
   async parsePdf(buffer, { onProgress } = {}) {
-    const [lib, workerMod] = await Promise.all([
-      import('pdfjs-dist'),
-      import('pdfjs-dist/build/pdf.worker.min.mjs?url')
-    ])
-    // 一个 worker 反复用：worker 起来要几十毫秒，每次解析都新建纯属浪费。
-    //
-    // 这里**刻意不走 GlobalWorkerOptions.workerSrc**：pdfjs 会先做一次同源判断，
-    // 而 file:// 页面的源是 "null"，判断必然失败，于是它把 worker 包成一个 blob
-    // 再起 —— 那一手会被生产 CSP 的 `worker-src 'self'` 拦掉（blob: 不是 'self'）。
-    // 直接把起好的 worker 交给 workerPort，这段弯路就不存在了。
-    if (!pdfWorker) {
-      pdfWorker = new Worker(workerMod.default, { type: 'module' })
-    }
-    lib.GlobalWorkerOptions.workerPort = pdfWorker
-    const task = lib.getDocument({
-      data: new Uint8Array(buffer),
-      // 生产 CSP 是 `script-src 'self' 'wasm-unsafe-eval'`，没有 unsafe-eval，
-      // 让 pdfjs 走非 eval 路径，免得解析到一半抛 CSP 错。
-      isEvalSupported: false,
-      useWorkerFetch: false
-    })
-    const doc = await task.promise
-    // 先把页数记下来：收尾会把这份文档销毁，之后 numPages 就不该再读了
-    const totalPages = doc.numPages
+    // 拿文档这一段（worker、isEvalSupported、销毁方式）与详情抽屉里的预览
+    // 是**同一份实现** —— 见下面的 borrowPdfDocument。
+    const { doc, numPages: totalPages, release } = await borrowPdfDocument(buffer)
     const pages = []
     let chars = 0
     let truncated = false
@@ -163,7 +142,7 @@ const defaultLoaders = {
         if (chars >= MAX_TEXT_CHARS) { truncated = true; break }
       }
     } finally {
-      await releasePdfDocument(task, doc)
+      await release()
     }
     return { pages, truncated, totalPages }
   },
@@ -202,6 +181,47 @@ async function releasePdfDocument(task, doc) {
     else if (doc && typeof doc.cleanup === 'function') await doc.cleanup()
   } catch (err) {
     console.warn('[政策] PDF 资源清理失败（正文不受影响）', err)
+  }
+}
+
+/**
+ * 借一份 PDF 文档（7C：详情抽屉的预览要用同一套）。
+ *
+ * worker 的起法、`isEvalSupported`、以及"怎么收尾"只有这一份实现 ——
+ * 提正文和画页面是两条路，但"怎么把这个 PDF 打开"必须只有一种答案，
+ * 否则迟早有一处忘了 release，或者有一处用了在打包后会被 CSP 拦掉的起 worker 方式。
+ *
+ * 这里**刻意不走 GlobalWorkerOptions.workerSrc**：pdfjs 会先做一次同源判断，
+ * 而 file:// 页面的源是 "null"，判断必然失败，于是它把 worker 包成一个 blob
+ * 再起 —— 那一手会被生产 CSP 的 `worker-src 'self'` 拦掉（blob: 不是 'self'）。
+ * 直接把起好的 worker 交给 workerPort，这段弯路就不存在了。
+ * 一个 worker 反复用：worker 起来要几十毫秒，每份文件都新建纯属浪费。
+ *
+ * **调用方必须在 finally 里调 release()** —— 不释放的话，这份文档会一直留在
+ * worker 里（PDFDocumentProxy.cleanup() 并不把文档从 worker 里放掉）。
+ */
+export async function borrowPdfDocument(buffer) {
+  const [lib, workerMod] = await Promise.all([
+    import('pdfjs-dist'),
+    import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+  ])
+  if (!pdfWorker) {
+    pdfWorker = new Worker(workerMod.default, { type: 'module' })
+  }
+  lib.GlobalWorkerOptions.workerPort = pdfWorker
+  const task = lib.getDocument({
+    data: new Uint8Array(buffer),
+    // 生产 CSP 是 `script-src 'self' 'wasm-unsafe-eval'`，没有 unsafe-eval，
+    // 让 pdfjs 走非 eval 路径，免得解析到一半抛 CSP 错。
+    isEvalSupported: false,
+    useWorkerFetch: false
+  })
+  const doc = await task.promise
+  return {
+    doc,
+    // 先记下页数：release 之后就不该再读 doc 了
+    numPages: doc.numPages,
+    release: () => releasePdfDocument(task, doc)
   }
 }
 

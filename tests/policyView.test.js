@@ -161,8 +161,14 @@ describe('解析状态在界面上说得清', () => {
 
   it('截断与否用解析器给的布尔值判断，不是拿文案做正则', () => {
     const src = read(DIALOG)
-    expect(src).toMatch(/truncated: parseResult\.value\.truncated/)
+    // 映射现在只有一份（7C 起详情抽屉的「替换文件」「现在提取」共用它）：
+    // 弹窗把解析结果整份递给 parsedFromResult，不再自己拼
+    // `truncated: parseResult.value.truncated` 那样的字面量。
+    expect(src).toMatch(/parsedFromResult\(parseResult\.value\)/)
     expect(src, '不许拿给用户看的文案当判据').not.toMatch(/test\(parseNote/)
+    // 那条规则跟着映射搬到了 utils/policy.js —— 到这里接着钉住它
+    const pol = read('src/renderer/src/utils/policy.js')
+    expect(pol).toMatch(/truncated: !!result\.truncated/)
   })
 
   it('正文预览只是预览，不预填进「正文」字段（否则同一段文字存两份）', () => {

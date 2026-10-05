@@ -242,6 +242,24 @@ export async function listPolicyFiles() {
   return await window.electronAPI.policy.listFiles()
 }
 
+/**
+ * 读附件字节（7C 内嵌预览用）。
+ *
+ * 返回的 `data` 经结构化克隆过来是 **Uint8Array**（主进程那边是 Buffer）——
+ * pdfjs 要的正是 Uint8Array，图片直接塞进 Blob 也行。
+ * 读不到时**抛错**（与 openFile 一致），调用方按"附件不在本机"处理。
+ */
+export async function readPolicyFile(payload) {
+  if (!window.electronAPI?.policy?.readFile) throw new Error('非 Electron 环境，读不了附件')
+  return await window.electronAPI.policy.readFile(payload)
+}
+
+/** 在资源管理器里选中这个附件 */
+export async function revealPolicyFile(payload) {
+  if (!window.electronAPI?.policy?.revealFile) throw new Error('非 Electron 环境，打不开文件夹')
+  return await window.electronAPI.policy.revealFile(payload)
+}
+
 // ===== AI 报告页 =====
 
 /**

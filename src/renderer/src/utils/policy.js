@@ -10,6 +10,9 @@
  * 没有的状态，缺什么就是空什么，界面显示「未标注」。
  */
 import { splitTokens, joinTokens } from './nameList'
+// 扩展名的取法只有 docParser 那一份（它本来就是"认文件类型"的地方）。
+// 这里自己再写一个正则的话，"哪些扩展名算 PDF"迟早会有两种答案。
+import { extOf } from './docParser'
 
 /**
  * 分类。原先写死在 views/Policy.vue 里，7B 的分类卡片视图要用同一份，
@@ -51,8 +54,34 @@ export { splitTokens as splitTags, joinTokens as joinTags } from './nameList'
 export const PARSEABLE_EXT = ['pdf', 'docx', 'txt', 'md']
 
 export function parseableExt(name) {
-  const m = String(name || '').match(/\.([A-Za-z0-9]+)$/)
-  return m ? PARSEABLE_EXT.includes(m[1].toLowerCase()) : false
+  return PARSEABLE_EXT.includes(extOf(name))
+}
+
+/**
+ * 详情抽屉里怎么显示这份附件（批次七 · 7C）。**这是"预览能力"的唯一口径。**
+ *
+ *   'pdf'   用 pdfjs 画进 canvas
+ *   'image' 塞进 blob: 的 <img>（生产 CSP 的 img-src 本来就放行 blob:）
+ *   'text'  显示已提取出来的正文（docx/txt/md —— 提取过的记录才有）
+ *   'none'  这一版不内嵌预览（老式 Office 二进制、压缩包、以及**我们提不出正文、
+ *           浏览器也画不出来的那些**）
+ *
+ * 有两个地方是刻意不在里面的：
+ *   · **.tif/.tiff 不算 image** —— 它确实是图片，但 Chromium 画不出来。
+ *     归进 image 的话，用户会看到一个永远加载失败的空框，还以为是文件坏了。
+ *   · **.doc/.rtf/.csv 不算 text** —— 它们也是"能看到字"的类型，但这一版
+ *     没有提取它们的解析器（见 PARSEABLE_EXT）。归进 text 的话，抽屉里那个
+ *     「提取正文」按钮点下去必然失败 —— 一个只会报错的按钮比没有按钮更糟。
+ */
+const PREVIEW_IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp']
+const PREVIEW_TEXT_EXT = ['docx', 'txt', 'md']
+
+export function previewKind(name) {
+  const ext = extOf(name)
+  if (ext === 'pdf') return 'pdf'
+  if (PREVIEW_IMAGE_EXT.includes(ext)) return 'image'
+  if (PREVIEW_TEXT_EXT.includes(ext)) return 'text'
+  return 'none'
 }
 
 /**
@@ -63,18 +92,37 @@ export function parseableExt(name) {
 export const MAX_ATTACH_MB = 64
 
 /**
- * 一条政策记录里的**可检索正文**：优先用解析出来的原文，其次用手打的「正文」。
+ * 一条政策记录里的**分页正文**：[{n, text}]。解析出来的原文优先，其次手打的「正文」
+ * （手打的那份没有页的概念，n 为 null）。
  *
- * 两份都空时返回空串 —— 调用方要据此说「这份文件还没有可用正文」，
+ * 详情抽屉要按页显示、出处要写「第几页」，都得知道页边界 —— 所以取正文这件事
+ * 定义在**页**这一层，`policyText` 只是把它拼起来。反过来（先拼成一整段、
+ * 再想按页切开）就再也切不回去了。
+ *
+ * 「优先用解析出来的」有个前提：**解析结果里得真的有字**。扫描件 PDF 解析成功、
+ * 一个字都没有，那时用户手打的「正文」才是这条记录唯一的正文 —— 有字才算有原文，
+ * 空页不算。
+ */
+export function policyPages(record) {
+  if (!record) return []
+  const raw = record.parsed && Array.isArray(record.parsed.pages) ? record.parsed.pages : null
+  const pages = raw
+    ? raw.filter(p => p && typeof p.text === 'string' && p.text)
+      .map(p => ({ n: p.n == null ? null : Number(p.n), text: p.text }))
+    : []
+  if (pages.length) return pages
+  const content = typeof record.content === 'string' ? record.content : ''
+  return content ? [{ n: null, text: content }] : []
+}
+
+/**
+ * 一条政策记录里的**可检索正文**（各页拼起来）。
+ *
+ * 空串意味着「这份记录还没有可用正文」—— 调用方要据此说出来，
  * 而不是拿摘要顶上（摘要不是原文，链到它当出处就是假的）。
  */
 export function policyText(record) {
-  if (!record) return ''
-  const pages = record.parsed && Array.isArray(record.parsed.pages) ? record.parsed.pages : null
-  if (pages && pages.length) {
-    return pages.map(p => (p && p.text) || '').filter(Boolean).join('\n')
-  }
-  return typeof record.content === 'string' ? record.content : ''
+  return policyPages(record).map(p => p.text).join('\n')
 }
 
 /**
@@ -163,6 +211,33 @@ export function normalizeParsed(parsed) {
 /** 记录上有没有可检索正文 —— 列表页据此提示「这份还没入库正文」 */
 export function hasSearchableText(record) {
   return policyText(record).trim().length > 0
+}
+
+/**
+ * 解析器返回的结果 → 记录里的 `parsed` 字段。
+ *
+ * 导入弹窗、详情抽屉的「替换文件」与「现在提取」三处都走这里：那个字段有六个键、
+ * 还有"解析成功但没提出字也要留一份"这条规则（见 normalizeParsed），
+ * 三处各拼一遍，迟早有一处漏掉 `truncated` 或 `kind`。
+ *
+ * **解析失败一律返回 null**，不编一份记录出来：这一版的 `parsed.kind` 说的是
+ * "按哪种格式解析的"，失败时给不出真话，而 normalizeParsed 见到空 kind 会把
+ * 整条丢掉 —— 下次加载就没了，界面上还什么都不会变。与其存一份会被悄悄清掉的
+ * 东西，不如不存：记录就落在「有附件、没有正文」，这与事实相符，用户还能在详情里
+ * 点「现在提取」再试一次，那时失败原因原样报给他。
+ *
+ * @param {object|null} result parseDocumentFile 的返回值
+ */
+export function parsedFromResult(result) {
+  if (!result || result.ok !== true) return null
+  return {
+    kind: result.kind,
+    pages: result.pages,
+    chars: result.chars,
+    truncated: !!result.truncated,
+    note: result.note || '',
+    at: result.at
+  }
 }
 
 /** 显示用的文件体积 */

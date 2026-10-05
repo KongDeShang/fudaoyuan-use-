@@ -64,7 +64,19 @@
         <div v-for="g in groups" :key="g.key" class="policy-group">
           <div class="policy-item">
             <div class="policy-item__info">
-              <div class="policy-item__title">{{ g.primary.title }}</div>
+              <!-- 标题就是详情入口。整行可点看着更省事，但行里有「编辑」「删除」
+                   两个按钮，把整行做成按钮会变成按钮套按钮 —— 键盘和读屏都读不清。
+                   所以只把标题本身做成可达的入口。 -->
+              <div class="policy-item__title">
+                <span
+                  class="policy-item__open"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="`查看详情：${g.primary.title}`"
+                  v-activate
+                  @click="openDetail(g.primary)"
+                >{{ g.primary.title }}</span>
+              </div>
               <div class="policy-item__meta">
                 <span v-if="g.primary.category">{{ g.primary.category }}</span>
                 <span v-if="g.primary.issuer">{{ g.primary.issuer }}</span>
@@ -115,6 +127,7 @@
             </div>
             <div class="policy-item__date">{{ g.primary.date }}</div>
             <div class="policy-item__actions">
+              <el-button link size="small" @click="openDetail(g.primary)">详情</el-button>
               <el-button link size="small" @click="openEdit(g.primary)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(g.primary)">删除</el-button>
             </div>
@@ -126,6 +139,7 @@
               <el-tag v-if="v.status" size="small" :type="v.status === '已废止' ? 'info' : 'success'">{{ v.status }}</el-tag>
               <span v-else class="policy-version__unmarked">未标注</span>
               <span class="policy-version__docno">{{ v.docNo || '无文号' }}</span>
+              <el-button link size="small" @click="openDetail(v)">详情</el-button>
               <el-button link size="small" @click="openEdit(v)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(v)">删除</el-button>
             </div>
@@ -163,6 +177,12 @@
       @submit="onSubmit"
     />
     <PolicyImportDialog ref="importRef" @saved="onImported" />
+    <PolicyDetailDrawer
+      v-model="detailOpen"
+      :record="detailRecord"
+      :file-present="detailFilePresent"
+      @replaced="refreshFiles"
+    />
   </div>
 </template>
 
@@ -175,6 +195,7 @@ import { useViewState } from '../utils/useViewState'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import PolicyImportDialog from '../components/policy/PolicyImportDialog.vue'
+import PolicyDetailDrawer from '../components/policy/PolicyDetailDrawer.vue'
 import { readableIpcError } from '../utils/ipcError'
 import { openPolicyFile, deletePolicyFile, listPolicyFiles } from '../utils/ebridge'
 import {
@@ -235,6 +256,23 @@ function filePresent(file) {
 onMounted(refreshFiles)
 
 const tagListOf = (record) => splitTags(record.tags)
+
+/**
+ * 详情抽屉。
+ *
+ * `detailRecord` 存的是库里那条记录**本身**（不是副本）—— 抽屉里的「替换文件」
+ * 「现在提取」都是就地改记录 + markDirty，与列表里的编辑走的是同一条路；
+ * 存副本的话，改完要么丢了、要么要在两处之间同步。
+ */
+const detailOpen = ref(false)
+const detailRecord = ref(null)
+const detailFilePresent = computed(() =>
+  detailRecord.value ? filePresent(detailRecord.value.file) : false)
+
+function openDetail(record) {
+  detailRecord.value = record || null
+  detailOpen.value = !!record
+}
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'policy',
@@ -414,6 +452,10 @@ async function openAttach(record) {
 .policy-item:hover { background: var(--card-2, #fafafa); }
 .policy-item__info { flex: 1; min-width: 0; }
 .policy-item__title { font-size: 15px; font-weight: 600; color: var(--text-1); }
+/* 标题是详情入口：鼠标悬停要看得出可点，键盘走到要有框 */
+.policy-item__open { cursor: pointer; border-radius: 4px; }
+.policy-item__open:hover { color: var(--accent); text-decoration: underline; }
+.policy-item__open:focus-visible { outline: 2px solid var(--el-color-primary, #409eff); outline-offset: 2px; }
 .policy-item__meta { font-size: 12px; color: var(--text-3); margin-top: 4px; display: flex; gap: 12px; flex-wrap: wrap; }
 .policy-item__tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .policy-item__summary { font-size: 13px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }

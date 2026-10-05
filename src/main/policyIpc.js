@@ -1,5 +1,6 @@
 /**
- * 政策文件库的附件 IPC（批次七 · 7A）：addFile / openFile / deleteFile。
+ * 政策文件库的附件 IPC（批次七 · 7A）：addFile / openFile / deleteFile / listFiles
+ * 与 7C 补上的 readFile（内嵌预览取字节）/ revealFile（在资源管理器里定位）。
  *
  * ── 为什么不是复用 docsIpc ────────────────────────────────────────────
  * 资料库（userData/documents）是**用户自己放东西的地方**，政策附件是**记录的一部分**。
@@ -45,9 +46,11 @@ function safeBaseName(name) {
  * @param {(event: any) => void} deps.assertTrusted
  * @param {() => string} deps.userDataDir
  * @param {(p: string) => Promise<string>} [deps.openPath]
+ * @param {(p: string) => void} [deps.revealPath] 在资源管理器里定位文件，默认 shell.showItemInFolder
  */
-function registerPolicyIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
+function registerPolicyIpc({ ipcMain, assertTrusted, userDataDir, openPath, revealPath }) {
   const open = openPath || ((p) => shell.openPath(p))
+  const reveal = revealPath || ((p) => shell.showItemInFolder(p))
   const filesDir = () => path.join(userDataDir(), 'policy-files')
 
   /** 把渲染层递来的 storedName 解析到 policy-files 里；越界或名字不合法返回 null */
@@ -144,6 +147,65 @@ function registerPolicyIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
         return false
       }
     })
+  })
+
+  /**
+   * 把附件内容读给渲染层（批次七 · 7C：详情抽屉里的内嵌预览）。
+   *
+   * 为什么不走 file:// 或者自定义协议直接给渲染层一个地址：
+   *   · 生产 CSP 是 `object-src 'none'`，且没有 frame-src —— 只能落到
+   *     `default-src 'self'`，而 file:// 页面的 'self' 不认第二个 file:// 地址，
+   *     更不认 blob:。于是 <iframe>/<embed> 这条路在打包后必然被拦掉，
+   *     而开发环境（http://localhost，CSP_DEV）里是好的 —— 典型的"只有打包后才坏"。
+   *   · 页面本来就是靠 IPC 拿数据的（附件列表、打开、删除都是），
+   *     预览走同一条路，就不需要在 CSP 上开口子。
+   * PDF 交给 pdfjs 画进 canvas、图片进 blob: 的 <img>（CSP 里 img-src 本来就允许
+   * blob:），两者都不碰 CSP。
+   *
+   * 扩展名白名单与 openFile 同源：目录里若被塞进一个 .exe，也不把字节交给渲染层。
+   * 体积上限同样在**读之前**按文件大小拦一道 —— 上限本来是给"写入"定的，
+   * 但用户完全可以自己往目录里拷一个 2GB 的文件，那一下会把主进程内存吃光。
+   */
+  ipcMain.handle('policy:readFile', async (event, payload) => {
+    assertTrusted(event)
+    const target = resolveInStore(payload && payload.storedName)
+    if (!target) throw new Error('路径越界')
+    if (!isAllowedExt(target)) throw new Error('不支持的文件类型，已拒绝读取')
+    let stat
+    try {
+      stat = await fs.promises.stat(target)
+    } catch (error) {
+      // 只把 ENOENT 翻成人话，其余原样抛 —— 原因挂在 cause 上，
+      // 不然日志里就只剩一句"文件不在了"，查不出它到底是怎么没的。
+      if (error && error.code === 'ENOENT') {
+        throw new Error('文件已不在本机（可能被手动删除或清理过）', { cause: error })
+      }
+      throw error
+    }
+    if (!stat.isFile()) throw new Error('这不是一个文件')
+    if (stat.size > MAX_BYTES) {
+      throw new Error(`文件过大（${Math.round(stat.size / 1024 / 1024)}MB），这一版不内嵌预览超过 ${MAX_BYTES / 1024 / 1024}MB 的附件`)
+    }
+    const data = await fs.promises.readFile(target)
+    return { ok: true, data, size: stat.size, ext: extOf(target) }
+  })
+
+  /**
+   * 在资源管理器里定位这个附件（「打开文件夹」）。
+   *
+   * 比 "打开目录" 更有用的是 "选中它" —— policy-files 里堆着几十个
+   * `时间戳-随机码-原名.pdf`，只把目录打开，用户还得自己找。
+   *
+   * 文件不在时**抛和 openFile 同一句话**：界面已经在处理"附件不在本机"
+   * 这个状态了，两条路给两种说法只会让界面多一个分支。
+   */
+  ipcMain.handle('policy:revealFile', async (event, payload) => {
+    assertTrusted(event)
+    const target = resolveInStore(payload && payload.storedName)
+    if (!target) throw new Error('路径越界')
+    if (!fs.existsSync(target)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
+    reveal(target)
+    return { ok: true }
   })
 }
 

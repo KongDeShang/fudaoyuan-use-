@@ -3,6 +3,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { registerPolicyIpc, safeBaseName } from '../src/main/policyIpc.js'
+import { MAX_BYTES } from '../src/main/docsIpc.js'
 
 /**
  * 政策附件的落盘边界（批次七 · 7A）。
@@ -32,16 +33,22 @@ afterEach(() => {
   }
 })
 
-function setup({ userData = tmpDir(), openPath } = {}) {
+function setup({ userData = tmpDir(), openPath, revealPath } = {}) {
   const handlers = {}
   const opened = []
+  const revealed = []
   registerPolicyIpc({
     ipcMain: { handle: (ch, fn) => { handlers[ch] = fn } },
     assertTrusted: () => {},
     userDataDir: () => userData,
-    openPath: openPath || (async (p) => { opened.push(p); return '' })
+    openPath: openPath || (async (p) => { opened.push(p); return '' }),
+    // 默认不调 shell.showItemInFolder —— 单测里绝不能真的弹出资源管理器
+    revealPath: revealPath || ((p) => { revealed.push(p) })
   })
-  return { h: handlers, userData, opened, filesDir: path.join(userData, 'policy-files') }
+  return {
+    h: handlers, userData, opened, revealed,
+    filesDir: path.join(userData, 'policy-files')
+  }
 }
 
 /** 把 handler 的抛错变成返回值，方便断言"拒绝了" */
@@ -224,6 +231,101 @@ describe('policy:listFiles', () => {
     const after = (await call(h, 'policy:listFiles')).value
     expect(after).toEqual([a.value.storedName])
     expect(after).not.toContain(b.value.storedName)
+  })
+})
+
+describe('policy:readFile（7C：详情抽屉的内嵌预览）', () => {
+  it('把字节读出来，并回传体积与扩展名', async () => {
+    const { h } = setup()
+    const a = await call(h, 'policy:addFile', { name: '通知.pdf', buffer: Buffer.from('PDF内容') })
+    const r = await call(h, 'policy:readFile', { storedName: a.value.storedName })
+    expect(r.ok).toBe(true)
+    expect(Buffer.from(r.value.data).toString()).toBe('PDF内容')
+    expect(r.value.size).toBe(Buffer.byteLength('PDF内容'))
+    expect(r.value.ext).toBe('pdf')
+  })
+
+  it('越界一律拒绝', async () => {
+    const { h } = setup()
+    for (const storedName of ['../外面.pdf', '..\\..\\windows\\win.ini', '', null]) {
+      const r = await call(h, 'policy:readFile', { storedName })
+      expect(r.ok, String(storedName)).toBe(false)
+      expect(r.error, String(storedName)).toContain('路径越界')
+    }
+  })
+
+  it('目录里被塞进的可执行文件不给读 —— 白名单与打开同源', async () => {
+    const { h, filesDir } = setup()
+    fs.mkdirSync(filesDir, { recursive: true })
+    fs.writeFileSync(path.join(filesDir, '埋的.exe'), 'MZ')
+    const r = await call(h, 'policy:readFile', { storedName: '埋的.exe' })
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('不支持的文件类型')
+    // 一个字都不能交出去
+    expect(r.value).toBeUndefined()
+  })
+
+  it('文件不在了 → 明说"已不在本机"，不是一个读不出来的空 buffer', async () => {
+    const { h } = setup()
+    const r = await call(h, 'policy:readFile', { storedName: '早就没了.pdf' })
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('已不在本机')
+  })
+
+  it('名字像文件、其实是目录 → 说清"这不是一个文件"', async () => {
+    const { h, filesDir } = setup()
+    fs.mkdirSync(path.join(filesDir, '看着像文件.pdf'), { recursive: true })
+    const r = await call(h, 'policy:readFile', { storedName: '看着像文件.pdf' })
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('这不是一个文件')
+  })
+
+  /**
+   * 上限本来是给**写入**定的，但用户完全可以自己往 policy-files 里拷一个
+   * 2GB 的文件 —— 读之前先按 stat 拦一道，否则主进程的内存先被吃光，
+   * 而界面上只会是一个永远转圈、最后崩掉的预览。
+   *
+   * 用 truncateSync 撑出一个稀疏的大文件：真的写 64MB 字节进临时目录，
+   * 会让这条用例比整个测试文件加起来还慢。
+   */
+  it('超过上限的文件拒绝读进来（按文件大小先拦，别把内存吃光）', async () => {
+    const { h, filesDir } = setup()
+    fs.mkdirSync(filesDir, { recursive: true })
+    const big = path.join(filesDir, '巨大.pdf')
+    fs.writeFileSync(big, '')
+    fs.truncateSync(big, MAX_BYTES + 1)
+    const r = await call(h, 'policy:readFile', { storedName: '巨大.pdf' })
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('文件过大')
+    // 提示里要带上这个文件的真实大小，用户才知道自己面对的是什么
+    expect(r.error).toContain('64')
+  })
+})
+
+describe('policy:revealFile（在资源管理器里定位，7C）', () => {
+  it('定位的是 policy-files 里的那个文件', async () => {
+    const { h, revealed, filesDir } = setup()
+    const a = await call(h, 'policy:addFile', { name: '通知.pdf', buffer: Buffer.from('x') })
+    const r = await call(h, 'policy:revealFile', { storedName: a.value.storedName })
+    expect(r.ok).toBe(true)
+    expect(revealed).toHaveLength(1)
+    expect(path.resolve(revealed[0])).toBe(path.resolve(path.join(filesDir, a.value.storedName)))
+  })
+
+  it('越界拒绝，而且**不弹**资源管理器', async () => {
+    const { h, revealed } = setup()
+    const r = await call(h, 'policy:revealFile', { storedName: '../别处.pdf' })
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('路径越界')
+    expect(revealed).toEqual([])
+  })
+
+  it('文件不在了 → 说不出来就不要弹一个空目录出去', async () => {
+    const { h, revealed } = setup()
+    const r = await call(h, 'policy:revealFile', { storedName: '早就没了.pdf' })
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('已不在本机')
+    expect(revealed).toEqual([])
   })
 })
 

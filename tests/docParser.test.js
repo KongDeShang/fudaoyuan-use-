@@ -388,12 +388,31 @@ describe('源码绑定：worker / eval / 护栏', () => {
     expect(code()).toMatch(/typeof task\.destroy === 'function'/)
   })
 
+  /**
+   * 页数必须在**收尾之前**读下来：`release()` 一调，这份 PDFDocumentProxy 就没了，
+   * 再去读 `doc.numPages` 读不到 —— 而那个数正是后面每一条提示（"原文件共 N 页"）
+   * 与详情抽屉分页器的依据。
+   *
+   * 7C 起这一段搬进了 borrowPdfDocument（提正文与抽屉预览共用同一份"怎么打开"），
+   * 所以断言也跟着搬家：页数是在**把 release 交出去之前**就记进返回值的，
+   * 调用方拿到手的就是一个数，不是一个还要回头去问 doc 的 getter。
+   */
   it('页数在收尾**之前**记下来（销毁之后再读 numPages 就读不到了）', () => {
-    const s = source()
-    const cap = s.indexOf('const totalPages = doc.numPages')
-    const rel = s.indexOf('await releasePdfDocument(task, doc)')
-    expect(cap).toBeGreaterThan(-1)
+    const s = code()
+    const at = s.indexOf('export async function borrowPdfDocument')
+    expect(at).toBeGreaterThan(-1)
+    const fn = s.slice(at, s.indexOf('\n}', at))
+    const cap = fn.indexOf('numPages: doc.numPages')
+    const rel = fn.indexOf('release: () =>')
+    expect(cap, '页数要在返回对象里就写好').toBeGreaterThan(-1)
+    expect(rel, 'release 也要在返回对象里').toBeGreaterThan(-1)
     expect(rel).toBeGreaterThan(cap)
+
+    // 提正文那一支：页数是从 borrow 解构来的，release 只在 finally 里出现
+    const p = s.indexOf('async parsePdf(')
+    const total = s.indexOf('numPages: totalPages', p)
+    expect(total).toBeGreaterThan(p)
+    expect(s.indexOf('await release()', p)).toBeGreaterThan(total)
   })
 
   it('清理失败不许把成功的解析拖成失败：兜在自己的 try/catch 里', () => {
