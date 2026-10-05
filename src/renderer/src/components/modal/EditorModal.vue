@@ -223,6 +223,7 @@ import { uid } from '../../utils/dates'
 import { useAppStore } from '../../stores/appStore'
 import { splitNames, joinNames, splitTokens, joinTokens } from '../../utils/nameList'
 import { useFormDraft } from '../../utils/useFormDraft'
+import { resetFormTo } from '../../utils/formReset'
 import PhotoUpload from '../input/PhotoUpload.vue'
 import FamilyEditor from '../input/FamilyEditor.vue'
 
@@ -407,12 +408,31 @@ function fieldHidden(field) {
   return !!field.hidden
 }
 
+/**
+ * 打开弹窗。
+ *
+ * 不带 data 的那条路（所有「新增」都走它）**必须在打开这一刻跟外部表单对齐一次**，
+ * 光靠上面那个 `watch(props.modelValue)` 是不够的 —— 实测：
+ *
+ *   点「新增」→ 保存 → 再点「新增」，弹窗把**刚才那条记录原样带出来**。
+ *
+ * 原因是保存并不改写外部表单：`useCrud.onSubmit` 只读 `formData`，从不写回，
+ * 而弹窗里的输入只写本组件自己的副本。所以第二次 `openAdd()` 里那句
+ * `Object.assign(formData, makeDefaults())` 赋进去的还是原来那批默认值，
+ * 一个字段都没变 —— 响应式不触发、watch 不跑，上一条记录的内容就留在了副本里。
+ * 用户只改个标题就保存，单位、文号、日期、摘要会一起复制过去，而界面上
+ * 没有任何地方提示这件事。24 个列表页共用本组件，所以每一页都中了这一条。
+ *
+ * 用 resetFormTo（先清后写）而不是 Object.assign：后者清不掉 defaults 里
+ * 没有的键，上一次的 studentId 会跟着进下一条新记录（详见该函数的注）。
+ */
 function open(data) {
   loadTemplates()
   if (data) {
     Object.assign(formData, data)
-  } else if (props.draftKey) {
-    applyDraft()
+  } else {
+    resetFormTo(formData, props.modelValue)
+    if (props.draftKey) applyDraft()
   }
   visible.value = true
 }
