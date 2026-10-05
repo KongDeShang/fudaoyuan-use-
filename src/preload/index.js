@@ -114,7 +114,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 返回值一律形如 { ok, html, encoding, ... } 或 { ok:false, kind, error } ——
   // 抓不到是这类功能最常见的正常结果，界面每一条都要说得出是怎么回事。
   feeds: {
-    fetch: (payload) => ipcRenderer.invoke('feeds:fetch', payload)
+    fetch: (payload) => ipcRenderer.invoke('feeds:fetch', payload),
+    // 采集的时钟（批次八 · 10b）：渲染层武装 / 解除，主进程到点推一个时间戳。
+    // 为什么钟摆主进程、为什么不"睡到下一个到期时刻"，见 main/feeds/scheduler.js。
+    schedule: (payload) => ipcRenderer.invoke('feeds:schedule', payload),
+    onTick: (cb) => subscribe('feeds:tick', cb)
   },
 
   // 本地模型引擎

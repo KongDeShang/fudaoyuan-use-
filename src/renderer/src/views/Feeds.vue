@@ -3,6 +3,10 @@
     <div class="page-header">
       <h2 class="page-title">信息采集</h2>
       <div class="header-actions">
+        <!-- 「立即检查」（批次八 · 10b）：不看档位、不等定时，点了就现在跑一轮。
+             它出现的理由与 10a 的「测试抓取」一样 —— 一个只在后台悄悄跑的
+             功能，用户没有任何办法确认它还活着。 -->
+        <el-button :loading="checking" @click="checkNow">立即检查</el-button>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增采集源
         </el-button>
@@ -14,6 +18,44 @@
         这里配的是「去哪个页面、按什么规则把通知抓下来」。默认一条源都没有 ——
         不预置任何学校的地址，因为预置的地址一旦过期就是一条注定失败的源。
         你自己填本校的列表页地址、用「测试抓取」验一遍规则，抓得对才保存。
+      </div>
+
+      <!-- 自动检查现在到底有没有在跑（批次八 · 10b）。
+           这一行不是装饰：定时抓取是一个**看不见**的功能，没有它的话
+           "在跑"和"早就停了"在界面上完全一样。 -->
+      <div class="feeds-auto" :class="{ 'feeds-auto--off': !autoOn }">
+        <el-icon class="feeds-auto__icon"><AlarmClock /></el-icon>
+        <span class="feeds-auto__text">{{ autoStatus }}</span>
+      </div>
+    </el-card>
+
+    <!-- 采集到的新条目（批次八 · 10b）。
+         「新增条目才提醒」在这里落地：没有新条目时这一整块不出现，
+         而不是留一个空列表天天告诉用户"没有新的"。 -->
+    <el-card v-if="items.length" shadow="hover" class="feeds-items-card">
+      <div class="feeds-sec-title">
+        采集到的新条目
+        <span class="feeds-sec-title__count">{{ items.length }} 条</span>
+        <span v-if="pendingCount" class="feeds-sec-title__pending">其中 {{ pendingCount }} 条还没处理</span>
+      </div>
+      <div class="feeds-notices">
+        <div v-for="it in shownItems" :key="it.id" class="feeds-notice">
+          <el-tag size="small" :type="STATUS_TAG[it.status] || 'info'" effect="plain" class="feeds-notice__tag">
+            {{ ITEM_STATUS_LABELS[it.status] || '待处理' }}
+          </el-tag>
+          <span class="feeds-notice__date">{{ it.date || '无日期' }}</span>
+          <span class="feeds-notice__title" :title="it.title">{{ it.title }}</span>
+          <span class="feeds-notice__from">{{ it.sourceName || '（来源已删除）' }}</span>
+          <a v-if="safeUrl(it.url)" class="feeds-notice__link" :href="safeUrl(it.url)" target="_blank" rel="noopener">只看原文</a>
+          <span v-else class="feeds-notice__nourl">没有链接</span>
+        </div>
+      </div>
+      <div v-if="items.length > shownItems.length" class="feeds-more">
+        这里只列了最近 {{ shownItems.length }} 条，下面还有 {{ items.length - shownItems.length }} 条。
+      </div>
+      <div class="feeds-notice-note">
+        同一条通知只会在第一次见到它时出现在这里；之后再检查同一页，即使页面有改动，
+        已经列过的也不会重复出现。「待处理」表示你还没有对它做过任何处置。
       </div>
     </el-card>
 
@@ -32,6 +74,12 @@
               <span v-else class="feeds-item__url-plain" :title="record.listUrl || ''">{{ record.listUrl || '（没填地址）' }}</span>
             </div>
             <div class="feeds-item__rule">{{ ruleSummary(record) }}</div>
+            <div class="feeds-item__sched">
+              <el-tag size="small" :type="record.enabled ? 'success' : 'info'" effect="plain">
+                {{ record.enabled ? '自动检查' : '仅手动' }}
+              </el-tag>
+              <span class="feeds-item__sched-text">{{ schedText(record) }}</span>
+            </div>
           </div>
           <div class="feeds-item__actions">
             <el-button link size="small" @click="testSource(record)">测试抓取</el-button>
@@ -60,24 +108,53 @@
 </template>
 
 <script setup>
-import { computed, nextTick } from 'vue'
+import { computed, inject, nextTick, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { safeUrl } from '../utils/safeUrl'
 import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import FeedSourceEditor from '../components/feeds/FeedSourceEditor.vue'
+import { useFeature } from '../features/useFeature'
+import { ITEM_STATUS_LABELS, describeCheck } from '../utils/feeds/increment'
+import { scheduleSummary, FAIL_ALERT_STREAK } from '../utils/feeds/runCheck'
+import { hasAutoSources } from '../utils/feeds/autoCheck'
 
 /**
- * 信息采集（批次八 · 10a）。
+ * 信息采集。
  *
- * 这一版只做两件事：**配规则**（地址 + 选择器 + 编码）与**验规则**（测试抓取）。
- * 定时抓取、增量检测、通知提醒分别在 10b / 10c，这里刻意一点都不做 ——
- * 界面上一旦出现"开了就会自动跑"的开关，用户就会以为它已经在跑。
+ * 10a 做的是**配规则**（地址 + 选择器 + 编码）与**验规则**（测试抓取）；
+ * 10b 补上**自动检查**（定时抓取 + 增量检测）以及抓回来之后**看得到**：
+ * 新条目列表、每条源的检查状态、一个不看档位也能用的「立即检查」。
  *
  * 「默认不装任何源」是计划里写死的取舍，落到这里就是：新库里 feedSources
  * 是空数组，列表首屏是空状态而不是一份示例源。理由见空状态的说明文案。
  */
 const store = useAppStore()
+
+/**
+ * 心跳的持有者在 App.vue（批次八 · 10b）—— 它必须在**别的页也开着**的时候走，
+ * 挂在这么个页面组件上等于"用户离开采集页就停止检查"。这里注入同一份实例，
+ * 「立即检查」走的就是那条路（同一份重入守卫、同一份写库逻辑），
+ * 而不是在页面里再走一遍 runDueChecks。
+ *
+ * 注入不到时**不抛**：这个页面在单测与故事页里会被单独挂载。注入不到就
+ * 退化成"点了没反应"是不能接受的，所以 checkNow 里会对 null 明说一句。
+ */
+const feedAutoCheck = inject('feedAutoCheck', null)
+const checking = ref(false)
+
+/**
+ * 档位（批次八 · 10b）。同样**先解构再进模板**：`useFeature` 返回的是一组
+ * computed ref，模板只自动解包顶层的 —— 写成 `autoFetch.level` 永远是那个对象，
+ * 等于门控没写。判定看 `level === 'full'`，不看 `ok`：基础版的 `ok` 仍是 true
+ * （手动检查可用），按 ok 判会显示成"自动检查已开启"而其实没有钟在走。
+ */
+const { level: autoFetchLevel, upgradeHint: autoFetchHint } = useFeature('policy.autoFetch')
+const canAuto = computed(() => autoFetchLevel.value === 'full')
+
+/** 条目列表上那个状态标签的颜色。四个状态都在，缺的退回 info */
+const STATUS_TAG = { new: 'primary', notified: 'warning', archived: 'success', ignored: 'info' }
 
 const TYPE_META = {
   policy: { label: '政策文件', tagType: 'primary' },
@@ -96,6 +173,12 @@ function pickSource(record) {
     encoding: record.encoding || 'auto',
     dateFormat: record.dateFormat || 'auto',
     pageSize: Number(sel.pageSize) || 0,
+    // 自动检查那几栏（10b）。lastChecked 是**只读**的，带进表单只为了在弹窗里
+    // 显示"上次什么时候检查的" —— 提交时不会回写（见编辑器的 plainPayload），
+    // 否则用户一保存就会把它们刷成表单打开那一刻的旧值。
+    enabled: record.enabled === true,
+    intervalDays: record.intervalDays,
+    lastChecked: Number(record.lastChecked) || 0,
     selectors: {
       row: sel.row || '',
       title: sel.title || '',
@@ -128,6 +211,122 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 const sources = computed(() =>
   [...(store.feedSources || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh'))
 )
+
+/** 新条目：最近发现的排前面。**不过滤状态** —— 还没处理过的和已经归过档的都列出来，
+ *  用户才不会觉得"我明明归档过的东西怎么还在这儿"（归档后它仍在，只是标着已归档）。 */
+const items = computed(() =>
+  [...(store.feedItems || [])].sort((a, b) => Number(b.firstSeen || 0) - Number(a.firstSeen || 0))
+)
+
+/** 列表最多显示这么多条。再多就把页面撑成一面墙，而这里本来就是个速览 */
+const ITEM_LIMIT = 50
+const shownItems = computed(() => items.value.slice(0, ITEM_LIMIT))
+const pendingCount = computed(() => items.value.filter((i) => (i.status || 'new') === 'new').length)
+
+/** 有自动检查在跑的源有几条 */
+const autoCount = computed(() => (store.feedSources || []).filter((s) => s.enabled).length)
+
+/**
+ * 自动检查现在到底有没有在跑。**三种状态三句话** ——
+ * "档位不够"、"开了但没有源"、"在跑"，在界面上是三种完全不同的处置：
+ * 升级、去开一条、什么都不用做。说成同一句"自动检查"就全都说不清了。
+ */
+const autoOn = computed(() => canAuto.value && hasAutoSources(store.feedSources))
+
+const autoStatus = computed(() => {
+  if (!canAuto.value) {
+    return `${autoFetchHint.value || '当前版本不提供自动检查'}。现在可以随时点右上角「立即检查」手动跑一轮。`
+  }
+  if (!hasAutoSources(store.feedSources)) {
+    return '自动检查已开启，但还没有哪条源打开了它 —— 到下面的「编辑规则」里把「自动检查」打开。'
+  }
+  const next = nextDueText.value
+  return `自动检查已开启：${autoCount.value} 条源按各自频率检查${next}。`
+})
+
+/** 最近的一条"下一次什么时候"。没有到期的就什么都不说 */
+const nextDueText = computed(() => {
+  const list = (store.feedSources || []).filter((s) => s.enabled)
+  if (!list.length) return ''
+  const soonest = list.reduce((best, s) => {
+    const t = Number(s.lastChecked) || 0
+    if (!t) return best // 从没检查过的会立刻跑，不用等
+    const due = t + Number(s.intervalDays || 1) * 86400000
+    return best == null || due < best ? due : best
+  }, null)
+  if (soonest == null) return '（刚配好，马上会跑一次）'
+  const mins = Math.round((soonest - Date.now()) / 60000)
+  if (mins <= 0) return '（有源已到期，马上会跑）'
+  if (mins < 60) return `，约 ${mins} 分钟后下一次`
+  const hours = Math.round(mins / 60)
+  return hours < 48 ? `，约 ${hours} 小时后下一次` : `，约 ${Math.round(hours / 24)} 天后下一次`
+})
+
+/**
+ * 一条源现在的检查状态。**失败要说出来** ——
+ * 一条连续抓不到的源在列表上必须看得出来，否则"规则过期了"和"一切正常"
+ * 长得一模一样，而用户会一直以为通知还在进来。
+ */
+function schedText(record) {
+  const streak = Number(record.failStreak) || 0
+  if (record.enabled && streak >= FAIL_ALERT_STREAK) {
+    return `已连续 ${streak} 次抓不到，请重新测试规则`
+  }
+  if (!record.enabled) {
+    return record.lastChecked
+      ? `只手动检查 · 上次 ${new Date(record.lastChecked).toLocaleString('zh-CN')}`
+      : '只手动检查 · 还没检查过'
+  }
+  return scheduleSummary(record)
+}
+
+/**
+ * 「立即检查」：现在就去把每一条配好的源抓一遍。
+ *
+ * **不看间隔、不看「自动检查」那个开关** —— 按钮上写着"立即"，回一句
+ * "还没到期"是说不通的。`enabled:false` 那一档在界面上写的是「仅手动」，
+ * 也就是"只在你点名的时候抓"，所以它也该被抓。定时那一侧才克制（见
+ * runCheck.js 的 isDue / checkableSources 两个名单）。
+ *
+ * 结果当场说出来：四种结果在界面上是四种不同的话（见 increment.js 的
+ * describeCheck），说成一句"检查完成"就又把"没抓到"和"没有新的"混成一件事了。
+ */
+async function checkNow() {
+  if (!feedAutoCheck) {
+    // 注入不到只可能是这个页面被单独挂载（测试/演示）。**明说**，不静默 ——
+    // 静默的话按钮看起来能用，点了什么都不发生。
+    ElMessage.warning('检查器没接上，请从首页打开应用后再试')
+    return
+  }
+  checking.value = true
+  try {
+    const summary = await feedAutoCheck.checkNow()
+    if (!summary || !summary.ran) {
+      ElMessage.info(
+        (store.feedSources || []).length
+          ? '这些源都还没填完整（要么缺地址，要么缺「条目行」），先去补上。'
+          : '还没有配置采集源，先新增一条。'
+      )
+      return
+    }
+    if (summary.added > 0) {
+      ElMessage.success(describeCheck('added', { count: summary.added }))
+    }
+    for (const f of summary.failed || []) {
+      ElMessage.warning(`${f.name || '采集源'}：${describeCheck('failed', { error: f.error })}`)
+    }
+    // 跑了但一条新的都没有：把"页面没变"和"变了但没有新的"分开说。
+    // 这两句都必须说出来 —— 用户点了按钮，总得知道刚才那一下换回了什么。
+    if (!summary.added && !(summary.failed || []).length) {
+      const kinds = [...new Set((summary.results || []).map((r) => r.outcome))]
+      ElMessage.info(kinds.map((k) => describeCheck(k)).join('；') || '检查完成')
+    }
+  } catch (err) {
+    ElMessage.error('检查出错：' + ((err && err.message) || '未知原因'))
+  } finally {
+    checking.value = false
+  }
+}
 
 function hostOf(url) {
   try {
@@ -170,6 +369,55 @@ function testSource(record) {
 .feeds-intro { margin-bottom: 12px; }
 .feeds-intro__text { font-size: 13px; color: var(--text-2); line-height: 1.7; }
 
+/* 自动检查的状态行。关着的时候整体压暗一点 —— 颜色是"它在不在跑"最快的读法 */
+.feeds-auto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-2, #f0f0f0);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.feeds-auto--off { color: var(--text-3); }
+.feeds-auto__icon { flex: none; font-size: 15px; }
+.feeds-auto__text { line-height: 1.6; }
+
+.feeds-items-card { margin-bottom: 12px; }
+.feeds-sec-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+  margin-bottom: 10px;
+}
+.feeds-sec-title__count { font-size: 13px; font-weight: 400; color: var(--text-3); }
+.feeds-sec-title__pending { font-size: 12px; font-weight: 400; color: var(--el-color-primary, #409eff); }
+
+.feeds-notices { display: flex; flex-direction: column; gap: 2px; }
+.feeds-notice {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--r-sm, 8px);
+  font-size: 13px;
+}
+.feeds-notice:hover { background: var(--card-2, #fafafa); }
+.feeds-notice__tag { flex: none; }
+/* 日期定宽，列才看得齐；比来源定宽更值得，因为按日期竖着扫是最常用的读法 */
+.feeds-notice__date { flex: none; width: 96px; font-size: 12px; color: var(--text-3); }
+.feeds-notice__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); }
+.feeds-notice__from { flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-3); }
+.feeds-notice__link { flex: none; font-size: 12px; color: var(--accent); text-decoration: none; }
+.feeds-notice__link:hover { text-decoration: underline; }
+.feeds-notice__nourl { flex: none; font-size: 12px; color: var(--text-3); }
+.feeds-more { font-size: 12px; color: var(--text-3); margin-top: 8px; }
+.feeds-notice-note { font-size: 12px; color: var(--text-3); line-height: 1.6; margin-top: 10px; }
+
 .feeds-list { display: flex; flex-direction: column; gap: 8px; }
 .feeds-item {
   display: flex;
@@ -189,5 +437,7 @@ function testSource(record) {
 /* 认不出的地址显示成普通文字（而不是一个点了没反应的链接），与学习助手同一口径 */
 .feeds-item__url-plain { color: var(--text-3); cursor: help; word-break: break-all; }
 .feeds-item__rule { font-size: 12px; color: var(--text-3); margin-top: 4px; word-break: break-all; }
+.feeds-item__sched { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.feeds-item__sched-text { font-size: 12px; color: var(--text-3); }
 .feeds-item__actions { display: flex; gap: 4px; flex: none; }
 </style>

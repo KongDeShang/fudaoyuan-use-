@@ -110,6 +110,14 @@ export const useAppStore = defineStore('app', () => {
   // **默认一条都没有** —— 计划里那句"选择性安装：默认不装任何源"就是靠这个成立的：
   // 不预置任何 URL，也就不会有一个"一装就失败"的内置源在列表里躺着。
   const feedSources = ref([])
+  // 采集到的新条目（批次八 · 10b）。一条 = 某次检查里**第一次**见到的标题+日期，
+  // 以及用户对它做过什么（status）。已经见过的条目不在这里重复出现 ——
+  // 「同一页面重复抓取不产生重复提醒」就落在这里，而不是靠界面去过滤。
+  //
+  // 与 feedSources 分两张表：源是**配置**（用户手写、条数少、永远留着），
+  // 条目是**流水**（自动产生、会堆积、用户可以归档/忽略）。合成一张的话，
+  // "删掉这条源"与"这条源曾抓到过哪些通知"就没法各管各的了。
+  const feedItems = ref([])
 
   // ===== 系统 =====
   const settings = ref({})
@@ -392,6 +400,7 @@ export const useAppStore = defineStore('app', () => {
         material.value = data.material || []
         learning.value = data.learning || []
         feedSources.value = data.feedSources || []
+        feedItems.value = data.feedItems || []
         settings.value = data.settings || {}
         custom.value = data.custom || {}
         seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
@@ -461,6 +470,7 @@ export const useAppStore = defineStore('app', () => {
       material: toRaw(material.value),
       learning: toRaw(learning.value),
       feedSources: toRaw(feedSources.value),
+      feedItems: toRaw(feedItems.value),
       settings: toRaw(settings.value),
       custom: toRaw(custom.value),
       seatPlan: toRaw(seatPlan.value),
@@ -521,6 +531,7 @@ export const useAppStore = defineStore('app', () => {
     material.value = ensureArray(data.material)
     learning.value = ensureArray(data.learning)
     feedSources.value = ensureArray(data.feedSources)
+    feedItems.value = ensureArray(data.feedItems)
     settings.value = ensureObj(data.settings)
     custom.value = ensureObj(data.custom)
     seatPlan.value = (data.seatPlan && typeof data.seatPlan === 'object') ? data.seatPlan : { rows: 3, cols: 4, assignments: [] }
@@ -532,9 +543,9 @@ export const useAppStore = defineStore('app', () => {
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
       'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
-      'graduate', 'alumni', 'policy', 'material', 'learning', 'feedSources', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts'
+      'graduate', 'alumni', 'policy', 'material', 'learning', 'feedSources', 'feedItems', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts'
     ]
-    // 这里**不走 markDirty**：那会给 35 个 part 各排一个 flush 定时器、写 35 次库。
+    // 这里**不走 markDirty**：那会给上面每一个 part 各排一个 flush 定时器、各写一次库。
     // 代价是绕开了 markDirty 里那次 dataRevision++，所以要在这里补一次 ——
     // 导入备份是"所有数据都换了"，恰恰是最该触发通知重扫的一次改动。
     // 漏掉它，导入之后预警/待办通知要等到下一次任意写操作才刷新。
@@ -634,7 +645,7 @@ export const useAppStore = defineStore('app', () => {
     warnhelp, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
-    graduate, alumni, policy, material, learning, feedSources,
+    graduate, alumni, policy, material, learning, feedSources, feedItems,
     settings, custom, seatPlan, logs, conversations, drafts,
     // 别名
     comp_awards: compAwards,

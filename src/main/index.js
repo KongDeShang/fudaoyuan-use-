@@ -12,6 +12,7 @@ const { registerDocsIpc } = require('./docsIpc')
 const { registerPolicyIpc } = require('./policyIpc')
 const { registerCompIpc } = require('./compIpc')
 const { registerFeedsIpc } = require('./feeds/fetcher')
+const { registerFeedsSchedule } = require('./feeds/scheduler')
 const { createUpdateController } = require('./autoUpdater')
 const { registerUpdateIpc } = require('./updateIpc')
 
@@ -145,6 +146,12 @@ function registerIpc() {
   // 它是这个应用里少数几个会主动向**外部地址**发请求的面之一，所以来源校验
   // 用的是共用那一份（trust.js），不另写。
   registerFeedsIpc({ ipcMain, assertTrusted })
+
+  // 采集的**时钟**（批次八 · 10b）。钟摆放主进程是因为渲染层的定时器会被
+  // Chromium 节流（窗口在后台时一分钟一次，久了更慢）—— 而"每天检查一次"
+  // 正好全发生在窗口不在前台的时候。这里只发"到点了"，抓取与解析仍在渲染层，
+  // 理由见 feeds/scheduler.js 的文件头。
+  registerFeedsSchedule({ ipcMain, assertTrusted, getWindow: () => mainWindow })
 
   // 本地模型引擎（node-llama-cpp，仅主进程）。
   // assertTrusted 由这里传入 —— 引擎内不再复制一份来源校验，避免同一段规则两处维护。

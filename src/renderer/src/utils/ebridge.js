@@ -320,6 +320,32 @@ export async function fetchFeedPage(payload) {
   return await window.electronAPI.feeds.fetch(payload)
 }
 
+/**
+ * 武装 / 解除采集的**时钟**（批次八 · 10b）。
+ *
+ * 时钟摆在主进程，理由见 main/feeds/scheduler.js：渲染层的定时器一进后台就被
+ * 节流，而"每天检查一次"全发生在窗口不在前台的时候。这里只递一个布尔。
+ *
+ * 非 Electron 环境（npm run dev 的 web 模式）返回 armed:false 而不是抛：
+ * 没有钟不代表功能坏了，界面据此说"网页版里不会自动检查"，而不是点了没反应。
+ */
+export async function scheduleFeeds(payload) {
+  if (!window.electronAPI?.feeds?.schedule) return { ok: false, armed: false, reason: 'no-electron' }
+  return await window.electronAPI.feeds.schedule(payload)
+}
+
+/**
+ * 订阅主进程的采集心跳。返回退订函数（没有原生能力时是一个空函数）。
+ *
+ * 心跳本身只是"到点了"，**不代表该抓**：哪个源到期了由渲染层照着
+ * lastChecked / intervalDays 自己算（见 utils/feeds/runCheck.js 的 isDue）。
+ * 主进程不持有源配置，也读不到它 —— 这是 10a 那条分工的延续。
+ */
+export function onFeedTick(cb) {
+  if (!window.electronAPI?.feeds?.onTick) return () => {}
+  return window.electronAPI.feeds.onTick(cb)
+}
+
 // ===== AI 报告页 =====
 
 /**

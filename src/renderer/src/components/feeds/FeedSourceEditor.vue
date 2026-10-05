@@ -110,12 +110,42 @@
         </div>
       </div>
 
-      <!-- 这里的「启用 / 间隔天数」两栏刻意**先不放**：定时抓取还没接上，
-           摆一个开关出来它就只能是个摆设 —— 用户拨了它，什么都不会发生，
-           而"拨了没反应"和"这个功能坏了"长得一样。等 10b 把调度器接上，
-           这两栏与源模型里的 enabled / intervalDays / lastChecked 一起出现。
-           记录里也不预写这两个字段：为一个不存在的开关存一个用户没选过的值，
-           比缺字段更糟。 -->
+      <!-- 自动检查（批次八 · 10b）。
+           10a 特意没放这两栏：那时定时抓取还没接上，摆一个开关出来它就只能是个
+           摆设 —— 用户拨了它什么都不会发生，而"拨了没反应"和"这个功能坏了"长得一样。
+           现在钟有了，这两栏与源上的 enabled / intervalDays / lastChecked 一起出现。 -->
+      <div class="fs-sec">
+        自动检查
+        <!-- 这句跟着开关一起出现。基础版没有开关，"关闭时"就没有指代对象了 ——
+             同一件事不能一处说不存在、一处又当它存在。 -->
+        <span v-if="canAuto" class="fs-sec__hint">关闭时这条源只在「信息采集」页手动点检查</span>
+      </div>
+
+      <template v-if="canAuto">
+        <el-form-item label="自动检查">
+          <el-switch v-model="form.enabled" />
+          <span class="fs-help fs-inline">开启后按下面的频率自己去那个页面看有没有新通知</span>
+        </el-form-item>
+        <el-form-item label="检查频率">
+          <el-select v-model="form.intervalDays" style="width: 200px">
+            <el-option v-for="o in INTERVAL_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+          </el-select>
+        </el-form-item>
+        <div class="fs-help fs-help--row" :style="{ marginLeft: LABEL_W }">
+          {{ intervalHint }}
+        </div>
+      </template>
+      <!-- 基础版：自动那一半没给（level 是 'manual'，`ok` 仍为 true —— 手动检查确实可用）。
+           这里说清楚为什么没有自动检查、以及现在能做什么，
+           而不是摆一个拨不动的开关。 -->
+      <el-alert
+        v-else
+        class="fs-result"
+        type="info"
+        :closable="false"
+        show-icon
+        :title="autoFetchHint || '当前版本只支持手动检查'"
+      />
     </el-form>
 
     <!-- ③ 测试抓取 -->
@@ -180,6 +210,10 @@ import { ref, reactive, computed, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { fetchFeedPage } from '../../utils/ebridge'
 import { validateRule, extractItems, DATE_FORMATS } from '../../utils/feeds/extract'
+import {
+  INTERVAL_OPTIONS, DEFAULT_INTERVAL_DAYS, clampIntervalDays, scheduleSummary
+} from '../../utils/feeds/runCheck'
+import { useFeature } from '../../features/useFeature'
 
 /**
  * 采集源编辑器（批次八 · 10a）。
@@ -239,6 +273,21 @@ const TEST_LIMIT = 20
  */
 const LABEL_W = '112px'
 
+/**
+ * 自动检查的档位（批次八 · 10b）。
+ *
+ * 这里必须**先解构出来**再进模板：`useFeature` 返回的是一组 computed ref，
+ * 而模板只会自动解包**顶层**的 ref —— 写成 `autoFetch.level` 取到的是那个
+ * ComputedRef 对象本身，永远是真，门控等于没写。这个坑在 App.vue 里
+ * 已经踩过一次，注释还在那儿。
+ *
+ * 判定用 `level === 'full'` 而不是 `ok`：基础版的降级策略是 `manual`，
+ * `ok` **仍然是 true**（手动检查确实可用），按 ok 判会让基础版也露出
+ * 一栏"自动检查"开关 —— 拨了它没有任何东西会动。
+ */
+const { level: autoFetchLevel, upgradeHint: autoFetchHint } = useFeature('policy.autoFetch')
+const canAuto = computed(() => autoFetchLevel.value === 'full')
+
 const visible = ref(false)
 const saving = ref(false)
 const formRef = ref(null)
@@ -252,7 +301,36 @@ const form = reactive({
   encoding: 'auto',
   dateFormat: 'auto',
   pageSize: 0,
+  // 自动检查（10b）。新源默认**不开**：定时抓取是会对别人的服务器产生实际
+  // 请求的行为，默认打开等于"用户什么都没做就对外发请求了"。
+  // 但默认值要给个正常的频率，免得用户拨开开关时下拉是空的。
+  enabled: false,
+  intervalDays: DEFAULT_INTERVAL_DAYS,
+  /** 只读，用来在弹窗里显示"上次什么时候检查的"。不参与提交 */
+  lastChecked: 0,
   selectors: { row: '', title: '', link: '', date: '' }
+})
+
+/**
+ * 频率那一栏下面的说明。
+ *
+ * 三件事按用户此刻最想知道的顺序排：这一档多久看一次、上次是什么时候看的、
+ * 没开自动检查时会发生什么。**不能只说"每天"** —— 用户最常问的是
+ * "它到底跑没跑过"，那个问题只有上次检查时间能回答。
+ */
+const intervalHint = computed(() => {
+  const days = clampIntervalDays(form.intervalDays)
+  const opt = INTERVAL_OPTIONS.find((o) => o.value === days)
+  const per = opt ? opt.label : `每 ${days} 天`
+  if (!form.enabled) {
+    return `已关闭自动检查：这条源不会被定时访问，只在你手动点「立即检查」时抓一次。`
+  }
+  const last = Number(form.lastChecked)
+  if (!last) return `开启后${per}去那个页面看一次；保存后它会立刻先看一次。`
+  return `${per}看一次。上次检查：${new Date(last).toLocaleString('zh-CN')}（${scheduleSummary({
+    lastChecked: last,
+    intervalDays: days
+  })}）`
 })
 
 const rules = {
@@ -285,6 +363,12 @@ watch(() => props.modelValue, (val) => {
     encoding: v.encoding || 'auto',
     dateFormat: v.dateFormat || 'auto',
     pageSize: Number(v.pageSize) || 0,
+    // 编辑一条**旧记录**时这两个字段是 undefined（10a 时期存下的源）——
+    // 落到下面的或值上就是"没开自动检查 + 每天"，与 10a 时的行为一致：
+    // 那时它本来就只会在手动点的时候抓一次。
+    enabled: v.enabled === true,
+    intervalDays: clampIntervalDays(v.intervalDays),
+    lastChecked: Number(v.lastChecked) || 0,
     selectors: {
       row: (v.selectors && v.selectors.row) || '',
       title: (v.selectors && v.selectors.title) || '',
@@ -307,7 +391,7 @@ function plainSelectors() {
 }
 
 function plainPayload() {
-  return {
+  const payload = {
     name: String(form.name || '').trim(),
     type: form.type,
     listUrl: String(form.listUrl || '').trim(),
@@ -315,6 +399,14 @@ function plainPayload() {
     dateFormat: form.dateFormat,
     selectors: plainSelectors()
   }
+  // 档位不够时**连字段都不提交**：一方面界面本来就没画那个开关（拨不到），
+  // 另一方面即使有人从别处调这个组件，也不会把 enabled:true 写进库里 ——
+  // 那样会存下一条"看起来开了自动检查、实际没有钟"的源，是假承诺。
+  if (canAuto.value) {
+    payload.enabled = form.enabled === true
+    payload.intervalDays = clampIntervalDays(form.intervalDays)
+  }
+  return payload
 }
 
 function applyExample() {
@@ -505,6 +597,8 @@ defineExpose({ open, runTest })
 .fs-sec__hint { font-weight: 400; color: var(--text-3); }
 
 .fs-help { font-size: 12px; color: var(--text-3); line-height: 1.6; }
+/* 跟在开关后面的说明：同一行、与开关留一点距离 */
+.fs-inline { margin-left: 10px; }
 /* 左边缩进由 LABEL_W 通过内联 marginLeft 给（与 label-width 同一个常量） */
 .fs-help--row { margin: -12px 0 6px 0; }
 

@@ -121,6 +121,8 @@ import { isNarrationEnabled } from './utils/ai/narrate'
 import { ElMessage } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'
+import { createFeedAutoCheck } from './utils/feeds/autoCheck'
+import { FAIL_ALERT_STREAK } from './utils/feeds/runCheck'
 import { snapshotAlertTrend } from './utils/alertTrend'
 import { migratePhotoAssets } from './utils/photoStore'
 import { toDateStr } from './utils/dates'
@@ -139,6 +141,65 @@ const recoveryPrompt = ref(null)
  * 这个对象本身 —— 永远是真，门控等于没写，而且是"看着有、实际不生效"的那种错。
  */
 const { ok: selectionAskOk } = useFeature('ai.selectionAsk')
+
+/**
+ * 自动采集的心跳（批次八 · 10b）。
+ *
+ * ── 为什么按 level 判，不按 ok 判 ─────────────────────────────────────
+ * `policy.autoFetch` 在基础版的降级策略是 `manual`：`ok` **仍然是 true**
+ * （手动检查确实可用），只有 `level` 才说得出"自动这一半没给你"。
+ * 按 ok 判的话，基础版也会把主进程的钟武装起来，然后每 60 秒推一次心跳 ——
+ * 界面上一片正常，学校公告却悄悄不再被检查。这正是这个功能最坏的一种坏法。
+ *
+ * ── 为什么在这里，不在「信息采集」页 ────────────────────────────────
+ * 因为这个钟必须在**别的页也开着**的时候走。挂在 Feeds.vue 上等于
+ * "用户离开采集页就停止检查"，而"每天检查一次"的用户根本不会开着那一页。
+ */
+const { level: autoFetchLevel } = useFeature('policy.autoFetch')
+
+const feedAutoCheck = createFeedAutoCheck({
+  store,
+  canAutoFetch: () => autoFetchLevel.value === 'full',
+  /**
+   * 自动跑完那一轮的收尾。
+   *
+   * 手动点的那次（reason==='manual'）直接返回：信息采集页当场就把结果显示出来了，
+   * 这里再弹一条等于同一件事说两遍。
+   *
+   * 人**已经站在**「信息采集」页上时也返回（刚保存完一条源就是这种情况，会自动
+   * 先跑一轮）。那条提示写的是"可到「信息采集」页查看"，而人就在这一页 ——
+   * 条目列表就在他眼前更新了。同理，连续失败也交给页面说：源那一行自己会写
+   * 「已连续 N 次抓不到，请重新测试规则」，这一页上什么事都不缺。
+   *
+   * 没有新条目时**什么都不说**：这正是计划里那句「新增条目才提醒」。
+   * 每 6 小时弹一条"检查完成，没有新条目"会把提示变成背景噪音，
+   * 用户很快就会条件反射地关掉它。反之抓失败必须出声 —— 但只在**连续**失败
+   * 到阈值时才出声（单次失败太常见），连续失败说明规则多半已经过期了。
+   */
+  onSummary(summary, reason) {
+    if (reason === 'manual') return
+    if (route.path === '/feeds') return
+    if (summary.added > 0) {
+      ElMessage.success(`信息采集：发现 ${summary.added} 条新条目，可到「信息采集」页查看`)
+    }
+    const worst = (summary.failed || []).filter(f => (f.streak || 1) >= FAIL_ALERT_STREAK)[0]
+    if (worst) {
+      ElMessage.warning({
+        message: `信息采集：${worst.name || '采集源'} 已连续 ${worst.streak} 次抓不到（${worst.error}）。` +
+          '多半是对方的页面改版了，请到「信息采集」页重新测试一下规则。',
+        duration: 8000
+      })
+    }
+  },
+  onError(err) {
+    // 走到这里说明是 runDueChecks 之外的错。不吞：吞掉的话"自动检查再也没跑过"
+    // 就是一个没有任何痕迹的事实，而用户以为它每天在查。
+    console.warn('[信息采集] 自动检查异常：', err)
+  }
+})
+// 给「信息采集」页用：那儿的「立即检查」要调同一条路（同一份重入守卫、同一份写库逻辑），
+// 而不是在页面里再走一遍 runDueChecks —— 两份实现迟早会给出两个不同的答案。
+provide('feedAutoCheck', feedAutoCheck)
 
 /**
  * 存储状态提示。
@@ -307,6 +368,9 @@ onMounted(async () => {
   // 它要判的就是"装载完的库里有没有东西"。库里有数据时它什么都不做（连扫描都不发）。
   recoveryPrompt.value?.check()
   maybeAutoBackup()
+  // 自动采集（批次八 · 10b）：必须在 initStore **之后** —— 至少要先知道
+  // 有没有开着自动检查的源，才知道该不该把主进程那个钟武装起来。
+  feedAutoCheck.start()
   // P8：启动扫描一次通知（预警命中 / 数据体检），本次新增的弹桌面通知
   try {
     scanNotifications(store).forEach(n => desktopNotify(n.title, n.body))
@@ -424,7 +488,29 @@ document.addEventListener('visibilitychange', onVisibilityChange)
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  // 采集的心跳也要退订（批次八 · 10b）。不退的话重新挂载一次会订阅第二遍，
+  // 于是一个心跳下来跑两轮检查 —— 表现是"偶尔对同一个地址连发两次请求"，
+  // 而它只在热更新/反复挂载时才出现，最难查。
+  feedAutoCheck.stop()
 })
+
+/**
+ * 源一变就重新算该不该有钟（批次八 · 10b）：新增 / 删除 / 拨开关 / 改频率 /
+ * 改地址或选择器（最后两项会让一条"规则不完整"的源变成可跑的）。
+ *
+ * 签名字符串里带上 listUrl 与选择器，是因为 validateRule 会读它们 ——
+ * 只盯 id/enabled/interval 的话，用户把一条开着但地址填错的源修好之后，
+ * 钟不会武装，而界面看起来一切正常。
+ *
+ * 不用 deep watch 整个 feedSources：refresh() 是幂等的，签名不变就不会有事，
+ * 而 deep watch 会在每次 lastChecked 写回时也触发一遍（见 autoCheck 的说明）。
+ */
+watch(
+  () => (store.feedSources || [])
+    .map(s => `${s.id}|${s.enabled ? 1 : 0}|${s.intervalDays}|${s.listUrl}|${JSON.stringify(s.selectors || {})}`)
+    .join('~'),
+  () => { feedAutoCheck.refresh() }
+)
 </script>
 
 <!--

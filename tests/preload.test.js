@@ -84,6 +84,9 @@ function mainRegisteredChannels() {
     // 渲染层（理由见该文件头）；它也是本应用少数几个会主动向**外部地址**发
     // 请求的面之一，所以来源校验用的是 trust.js 那一份。
     'feeds/fetcher.js',
+    // 采集的**时钟**（批次八 · 10b）注册 feeds:schedule。它只发"到点了"，
+    // 哪个源到期、页面怎么解析仍在渲染层 —— 见 main/feeds/scheduler.js 的文件头。
+    'feeds/scheduler.js',
     'llm/llmEngine.js', 'llm/modelManager.js'
   ]
   const set = new Set()
@@ -154,7 +157,9 @@ describe('白名单形状', () => {
     for (const { fn } of collectFns(api)) {
       try { await fn({}, {}) } catch (_) {}
     }
-    expect([...subs].sort()).toEqual(['llm:done', 'llm:progress', 'models:progress', 'update:status'])
+    // feeds:tick 是采集心跳（批次八 · 10b）：主进程每分钟推一个时间戳，
+    // 渲染层照着源的 lastChecked / intervalDays 自己判哪个到期了。
+    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'models:progress', 'update:status'])
     expect([...channels].filter((c) => subs.has(c))).toEqual([])
   })
 
