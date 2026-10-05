@@ -136,6 +136,9 @@ describe('卸载不删用户数据（批次五 · 7a）', () => {
  *   ③ 向导语言与文案的一致性。那两页文字是写死的中文；若 installerLanguages
  *      不包含 zh_CN，英文 Windows 上会出现"中文首页 + 英文其它页"的混搭。
  *
+ *   ④ 那两页里指给用户看的**数据目录**，必须等于 Electron 的 app.getName()。
+ *      这一条是补的，因为这里刚刚真的漏过一次（详见下面那条用例）。
+ *
  * 注：这些测试**不能**代替一次真正的打包 —— 宏能不能被 !ifmacrodef 认出来、
  * MUI 会不会拒绝页面顺序，只有 makensis 说了算（本轮已用 makensis 单独验过一次）。
  */
@@ -184,6 +187,39 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     // 卸载首页：那是用户真正按"卸载"的那一刻，必须明说数据留着
     expect(unin).toContain('数据')
     expect(unin).toContain('恢复出厂')
+  })
+
+  /**
+   * 向导里的数据目录必须等于 Electron 的 `app.getName()`。
+   *
+   * 这条是**补**的 —— 上面那条只断言了"写了 $APPDATA"，没断言后面跟的是哪个名字，
+   * 于是这里真的漏过一次：早先两页写的是 `$APPDATA\教育工作台`（照着 exe 名字写的），
+   * 而打包出来的 `app.asar/package.json` 是 `{"name":"edu-workbench"}`、**没有**
+   * productName —— `app.getName()` 读的正是这个文件。所以用户的数据实际在
+   * `%APPDATA%\edu-workbench\`（本机实测：backups/、reports/、llm-verify.json、
+   * IndexedDB/ 都在那儿；`%APPDATA%\教育工作台\` 从来没被创建过）。
+   * 向导把一个**不存在的文件夹**指给用户看：他打开找不到，轻则以为卸载已经删掉了
+   * 数据，重则自己把别的东西当数据清了。全程没有任何报错。
+   *
+   * 判据必须是 **package.json**，不是两份 yml：yml 里的 `productName: 教育工作台`
+   * 只管安装包与 exe 起名，不参与 getName。反过来说 —— 哪天有人给 package.json
+   * 补上 productName 想"统一成中文名"，这条会失败，而**那正是必须失败的时刻**：
+   * 老用户的数据不会跟着搬，那是一次数据迁移。
+   *
+   * 注：宏体之外的注释里也会出现 `$APPDATA`（比如 build/installer.nsh 顶部的说明），
+   * 所以只扫宏体。
+   */
+  it('向导里的数据目录 = Electron 的 app.getName()（要改 app 名得先搬数据）', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'))
+    // 与 Electron 取 app.getName() 同一条规则：productName 优先，其次 name
+    const appName = pkg.productName || pkg.name
+    const body = (macroBody('customWelcomePage') || '') + (macroBody('customUnWelcomePage') || '')
+    const found = body.match(/\$APPDATA\\[^\s$"]+/g) || []
+    // 两个宏各指一次；一处都没匹配到说明这条断言恒真，先让它失败
+    expect(found.length, '两页里都没找到 $APPDATA 后面的目录名').toBeGreaterThanOrEqual(2)
+    for (const dir of found) {
+      expect(dir, `向导写的目录不是 app.getName()（=${appName}）`).toBe(`$APPDATA\\${appName}`)
+    }
   })
 
   it('文案是中文，向导语言就必须含 zh_CN（否则会出现中英混搭）', () => {

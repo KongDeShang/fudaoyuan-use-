@@ -127,11 +127,60 @@ for (const dir of dirs) {
     // 3) 演示数据不该出现在发行包里（它只在测试与"生成示例数据"里用）
     const leaked = inPack.filter(p => /^dist\/.*demo/i.test(p))
     if (leaked.length) console.log(`  ! 可疑：${leaked.join('、')}`)
+
+    // 4) 向导里指给用户看的数据目录，必须等于**包里这份** package.json 的 app 名。
+    //
+    //    Electron 的 userData 是 `%APPDATA%\<app.getName()>`，而 app.getName() 读的
+    //    正是包里那个 package.json 的 `productName || name`。build/installer.nsh 的
+    //    两页欢迎文字把这个目录写给用户看（让他按那儿去备份、去放心），所以两者
+    //    必须对得上。2026-10-05 发现真漏过：那两页写的是 exe 的名字（教育工作台），
+    //    包里的 name 却是 edu-workbench（没有 productName）—— 向导把一个**不存在
+    //    的文件夹**指给用户，而他打开找不到，只会以为卸载已经删掉了数据。
+    //    单元测试钉的是源码、构建日志对此一声不吭，所以要在真产物上再钉一遍。
+    //    注释行（行首 ;）不算 —— 只有真会被 makensis 编进去的行才算数。
+    const nsh = readFileSync(join(root, 'build', 'installer.nsh'), 'utf-8')
+      .split(/\r?\n/).filter(l => !/^\s*;/.test(l)).join('\n')
+    const named = [...nsh.matchAll(/\$APPDATA\\([^\s$"]+)/g)].map(m => m[1])
+    const packed = JSON.parse(readFileSync(join(unpack, 'package.json'), 'utf-8'))
+    const appName = packed.productName || packed.name
+    if (!named.length) {
+      console.log('  ✗ 向导里没找到 $APPDATA 后面的目录名 —— 判据失效，不能当成通过'); failed++
+    } else if (named.some(n => n !== appName)) {
+      console.log(`  ✗ 向导写的数据目录与包里的 app 名不一致：向导写的是 ${[...new Set(named)].join('、')}，包里是 ${appName}`)
+      console.log('      用户会被指到一个不存在的文件夹去找自己的数据。要么改 build/installer.nsh，')
+      console.log('      要么（真要改 app 名）先给 package.json 加 productName，再把老数据搬过去。')
+      failed++
+    } else {
+      console.log(`  ✓ 向导写的数据目录 = 包里的 app 名（${appName}）`)
+    }
   } finally {
     rmSync(unpack, { recursive: true, force: true })
   }
 
-  // 4) 模型目录：离线包必须带、在线包必须不带
+  // 5) 向导文字改过之后，包必须是**改完再打的**。
+  //
+  //    build/ 不在这份脚本比对的范围内（它比的是 dist/、src/main、src/preload，
+  //    而 installer.nsh 不随包进 asar），所以"改了向导文字没重打包"这里本来一声不吭
+  //    —— 交付的安装包仍会把旧话讲给用户听。判据用 mtime：electron-builder 每次
+  //    都会重写 setup.exe，所以 setup.exe 比 installer.nsh 旧就一定是漏打了。
+  //    （git checkout 把 mtime 刷新的情况会误报一次，代价是重打一遍包 —— 宁可误报。）
+  const setup = (existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : [])
+    .filter(f => /setup\.exe$/i.test(f) && !/uninstaller/i.test(f))
+  if (!setup.length) {
+    console.log(`  - 向导文字新旧：${dir} 下没有 setup.exe（只验了 win-unpacked？跳过）`)
+  } else {
+    const nshTime = statSync(join(root, 'build', 'installer.nsh')).mtimeMs
+    const exeTime = Math.max(...setup.map(f => statSync(join(root, dir, f)).mtimeMs))
+    if (nshTime > exeTime) {
+      console.log(`  ✗ 向导文字（build/installer.nsh）比安装包还新 —— 包是改文字之前打的，要重新打包`)
+      console.log(`      nsh ${new Date(nshTime).toISOString()} > ${setup.join('、')} ${new Date(exeTime).toISOString()}`)
+      failed++
+    } else {
+      console.log(`  ✓ 向导文字早于安装包（${setup.join('、')} 是改完之后打的）`)
+    }
+  }
+
+  // 6) 模型目录：离线包必须带、在线包必须不带
   const modelsDir = join(root, dir, 'win-unpacked', 'resources', 'models')
   const hasModels = existsSync(modelsDir)
   const expectModels = modelsFlag !== null ? modelsFlag : dir === 'release'
