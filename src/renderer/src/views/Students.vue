@@ -135,7 +135,9 @@
             <span v-if="student.gender" class="student-card__gender">{{ student.gender }}</span>
           </div>
           <div class="student-card__meta">{{ student.studentNo || '（未填学号）' }}</div>
-          <div class="student-card__meta">{{ [student.class, student.major].filter(Boolean).join(' · ') || '（未填班级）' }}</div>
+          <!-- P1-9：班级上下文由顶部班级 tab 提供，卡片里的班级·专业弱化
+              为更轻的一行（信息保留，只是不再抢视线） -->
+          <div class="student-card__meta student-card__meta--class">{{ [student.class, student.major].filter(Boolean).join(' · ') || '（未填班级）' }}</div>
           <div class="student-card__talk">
             <template v-if="recentDynamics(student).length">
               <div
@@ -839,6 +841,10 @@ function onExport (cmd) {
   font-size: 13px;
   color: var(--text-3);
   margin-top: 2px;
+}
+.student-card__meta--class {
+  font-size: 11px;
+  color: var(--text-mute);
 }
 
 .student-card__talk {

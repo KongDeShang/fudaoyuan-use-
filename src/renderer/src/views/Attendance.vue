@@ -767,5 +767,12 @@ function onStudentChange() {
 .att-record__course { font-size: 14px; font-weight: 600; color: var(--text-1); }
 .att-record__meta { font-size: 12px; color: var(--text-2); margin-top: 2px; }
 .att-record__reason { font-size: 12px; color: var(--text-3); margin-top: 4px; }
-.att-record__actions { display: flex; gap: 4px; }
+/* 行操作（编辑/删除）hover 显现：记录行是高频浏览对象，操作按钮常显会
+   分散注意力（P1 列表行操作收敛）。hover 行或键盘聚焦到按钮上时显现。 */
+.att-record__actions {
+  display: flex; gap: 4px; flex-shrink: 0;
+  opacity: 0; transition: opacity .15s ease;
+}
+.att-record:hover .att-record__actions,
+.att-record__actions:focus-within { opacity: 1; }
 </style>

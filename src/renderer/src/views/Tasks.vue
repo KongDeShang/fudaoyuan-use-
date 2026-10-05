@@ -64,16 +64,18 @@
               <div class="calendar-date" :class="{ 'calendar-date--today': cell.isToday }">{{ cell.day }}</div>
               <span v-if="cell.isToday" class="calendar-today-tag">今天</span>
             </div>
-            <div
-              v-for="evt in cell.events.slice(0, 3)"
-              :key="evt.key"
-              class="calendar-event"
-              :class="evt.kind === 'memo'
-                ? ['calendar-event--memo', `calendar-event--memo-${(evt.priority || 'p1').toLowerCase()}`, { 'calendar-event--memo-done': evt.done }]
-                : `calendar-event--${eventType(evt)}`"
-              :title="evt.kind === 'memo' ? `备忘：${evt.title}（${evt.dueDate} 截止）` : `${evt.title}（${dateRangeLabel(evt)}）`"
-            >{{ evt.kind === 'memo' ? `备忘 ${evt.title}` : evt.title }}</div>
-            <div v-if="cell.events.length > 3" class="calendar-more">+{{ cell.events.length - 3 }}</div>
+            <div class="calendar-events">
+              <div
+                v-for="evt in cell.events.slice(0, 3)"
+                :key="evt.key"
+                class="calendar-event"
+                :class="evt.kind === 'memo'
+                  ? ['calendar-event--memo', `calendar-event--memo-${(evt.priority || 'p1').toLowerCase()}`, { 'calendar-event--memo-done': evt.done }]
+                  : `calendar-event--${eventType(evt)}`"
+                :title="evt.kind === 'memo' ? `备忘：${evt.title}（${evt.dueDate} 截止）` : `${evt.title}（${dateRangeLabel(evt)}）`"
+              >{{ evt.kind === 'memo' ? `备忘 ${evt.title}` : evt.title }}</div>
+              <div v-if="cell.events.length > 3" class="calendar-more">+{{ cell.events.length - 3 }}</div>
+            </div>
           </div>
         </div>
       </el-card>
@@ -538,8 +540,12 @@ function toggleTask(task) {
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; background: transparent; border-radius: 14px; }
 .calendar-day-header { padding: 8px 0 4px; text-align: center; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .calendar-day-header--weekend { color: var(--danger-ink, #b33431); }
-.calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
+.calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); display: flex; flex-direction: column; overflow: hidden; }
 .calendar-cell:hover { box-shadow: 0 2px 8px rgba(0,0,0,.06); transform: translateY(-1px); }
+/* P1-8：事件区固定收在格子内 —— 事件再多也只显示前 3 条 +「+N」，
+   超出的部分裁掉而不是把整行格子撑高（参差错位）。长标题由
+   .calendar-event 的 nowrap + ellipsis 兜底，hover 有 title 提示全文。 */
+.calendar-events { flex: 1; min-height: 0; overflow: hidden; }
 .calendar-cell--weekend { background: var(--card-2, #fafaf8); }
 .calendar-cell--today {
   border-color: #6B8AFF;
@@ -594,7 +600,12 @@ function toggleTask(task) {
 .schedule-item__title { font-size: 15px; font-weight: 600; color: var(--text-1); }
 .schedule-item__meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .schedule-item__notes { font-size: 12px; color: var(--text-3); margin-top: 4px; }
-.schedule-item__actions { display: flex; gap: 4px; flex-shrink: 0; }
+.schedule-item__actions {
+  display: flex; gap: 4px; flex-shrink: 0;
+  opacity: 0; transition: opacity .15s ease;
+}
+.schedule-item:hover .schedule-item__actions,
+.schedule-item__actions:focus-within { opacity: 1; }
 .schedule-state { font-size: 11px; padding: 1px 6px; border-radius: 10px; }
 .schedule-state--ongoing { color: #409eff; background: rgba(64,158,255,0.1); }
 .schedule-state--upcoming { color: #e6a23c; background: rgba(230,162,60,0.1); }

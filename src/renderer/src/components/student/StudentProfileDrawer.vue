@@ -113,6 +113,8 @@
             风险雷达
             <span class="section-title__count">1 分最低 · 5 分最高</span>
           </h3>
+          <!-- P1：轴的「—」要有图例，否则"为什么这根轴没数"只能靠猜 -->
+          <div class="pf-radar__legend">— 表示该维度无记录，不参与综合等级</div>
           <div class="pf-radar">
             <svg
               class="pf-radar__svg"
@@ -385,8 +387,14 @@
               <span class="score-row__subject">{{ s.subject || s.course || '未知科目' }}</span>
               <el-tag v-if="s.examType === '补考'" size="small" type="warning" effect="plain">补考</el-tag>
               <el-tag v-if="s.examType === '重修'" size="small" type="danger" effect="plain">重修</el-tag>
+              <span class="score-row__credit" v-if="s.credit">{{ s.credit }} 学分</span>
               <span class="score-row__exam">{{ s.examName || '' }}</span>
               <span class="score-row__date">{{ s.date || '' }}</span>
+              <span
+                v-if="rowCourseState(s)"
+                class="score-row__state"
+                :class="`is-${rowCourseState(s).type}`"
+              >{{ rowCourseState(s).label }}</span>
               <span class="score-row__value" :class="scoreClass(s)">{{ scoreText(s) }}</span>
               <span class="score-row__actions">
                 <el-button link size="small" @click.stop="openEditRecord({ key: 'scores' }, s)">编辑</el-button>
@@ -544,6 +552,8 @@ import { buildScoreIndex, buildZongceIndex } from '../../utils/scoreIndex'
 import { buildZongceRankMap, rankOf as zongceRankAt } from '../../utils/zongceRank'
 // 总排名（学业 / 综测 × 班级 / 专业）：一次算完整张表，这里只查表
 import { buildValueMap, buildRankMap, rankOf as totalRankAt, rankTextOf } from '../../utils/studentRank'
+// P1-7：课程行学分与科目状态徽标 —— 与成绩页同源判定（scoreBoard.courseState）
+import { buildCourseGroups, courseState } from '../../utils/scoreBoard'
 import { focusLevelLabel } from '../../utils/focusLevel'
 // 批次三 3B：画像页的确定性计算层（五维雷达 + 六宫格指标），纯函数，可单测
 import {
@@ -962,6 +972,22 @@ function scoreText(record) {
   return `${score} / ${full}`
 }
 
+// P1-7：科目最新状态（及格/不及格/补考通过/补考不及格/重修中/重修通过）。
+// 按科目分组取 courseState，只在**最新轮次记录行**上显示 —— 同一科目多次
+// 考试时，旧轮次行不重复挂"重修中"，避免一行一个状态让人读晕。
+const courseMeta = computed(() => {
+  const meta = {}
+  for (const g of buildCourseGroups(profile.value.academics.scores)) {
+    meta[g.subject] = { state: courseState(g.recs), latestRec: g.recs[g.recs.length - 1] }
+  }
+  return meta
+})
+function rowCourseState(s) {
+  const m = courseMeta.value[s.subject || s.course]
+  if (!m || m.latestRec !== s) return null
+  return m.state
+}
+
 // 及格/优秀判定一律走 scoreStats 的同一套得分率阈值，
 // 不在这里另写一套 0.6 / 0.85（满分不是 100 的考试两套阈值会分叉）。
 function scoreClass(record) {
@@ -1076,8 +1102,10 @@ function scoreClass(record) {
   padding: 0 8px;
 }
 
-/* 档案内编辑的操作按钮 */
-.rec__actions { display: inline-flex; gap: 2px; margin-left: auto; }
+/* 档案内编辑的操作按钮（P1 行操作收敛：hover 行或键盘聚焦时才显现） */
+.rec__actions { display: inline-flex; gap: 2px; margin-left: auto; opacity: 0; transition: opacity .15s ease; }
+.rec:hover .rec__actions,
+.rec:focus-within .rec__actions { opacity: 1; }
 .scores-head {
   display: flex;
   align-items: flex-start;
@@ -1086,7 +1114,9 @@ function scoreClass(record) {
   margin-bottom: 8px;
 }
 .scores-head .stat-grid { flex: 1; margin-bottom: 0; }
-.score-row__actions { display: inline-flex; gap: 2px; flex-shrink: 0; }
+.score-row__actions { display: inline-flex; gap: 2px; flex-shrink: 0; opacity: 0; transition: opacity .15s ease; }
+.score-row:hover .score-row__actions,
+.score-row:focus-within .score-row__actions { opacity: 1; }
 
 /* 时间线 */
 .timeline { display: flex; flex-direction: column; }
@@ -1180,6 +1210,9 @@ function scoreClass(record) {
 .pf-card.is-watch .pf-card__value { color: var(--warn-ink, #8a5d0a); }
 
 .pf-radar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.pf-radar__legend {
+  margin: -2px 0 8px; font-size: 12px; color: var(--text-3);
+}
 /* 宽高由打包里的 width/height 属性给（它比 size 大一圈，是为标签留的边），
    CSS 这里不能再钉一个固定值 —— 钉住就会把留出来的那圈边又切掉。 */
 .pf-radar__svg { flex-shrink: 0; }
@@ -1291,8 +1324,14 @@ function scoreClass(record) {
 .score-row:hover { background: rgba(107,138,255,.04); }
 
 .score-row__subject { font-weight: 500; color: var(--text-1); width: 110px; flex-shrink: 0; }
+.score-row__credit { font-size: 11px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 1px 8px; border-radius: 999px; flex-shrink: 0; }
 .score-row__exam { color: var(--text-3); flex: 1; font-size: 12px; }
 .score-row__date { color: var(--text-mute); font-size: 12px; width: 88px; }
+/* P1-7 科目状态徽标：色块 + 文字双通道（不只看颜色） */
+.score-row__state { font-size: 11px; padding: 1px 8px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; }
+.score-row__state.is-success { color: #389e0d; background: rgba(82,196,26,.12); }
+.score-row__state.is-danger { color: var(--danger-ink, #b33431); background: rgba(248,113,113,.12); }
+.score-row__state.is-warning { color: #b45309; background: rgba(250,173,20,.14); }
 .score-row__value { font-weight: 600; color: var(--text-1); width: 90px; text-align: right; }
 /* 不及格要一眼看得出来：列表里 48/100 和 93/100 长得一样的话，
    "不及格 1" 这个统计数字指向哪一行就得自己去数 */
@@ -1331,7 +1370,9 @@ function scoreClass(record) {
 .zongce-row__total { font-size: 15px; font-weight: 700; color: var(--accent, #4f6ef7); }
 .zongce-row__total em { font-style: normal; font-size: 11px; font-weight: 400; color: var(--text-mute); margin-left: 2px; }
 .zongce-row__rank { font-size: 12px; color: var(--text-3); }
-.zongce-row__actions { display: inline-flex; gap: 2px; margin-left: auto; }
+.zongce-row__actions { display: inline-flex; gap: 2px; margin-left: auto; opacity: 0; transition: opacity .15s ease; }
+.zongce-row:hover .zongce-row__actions,
+.zongce-row:focus-within .zongce-row__actions { opacity: 1; }
 
 .zongce-row__dims {
   display: flex;

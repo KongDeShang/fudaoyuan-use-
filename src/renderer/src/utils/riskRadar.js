@@ -37,11 +37,11 @@ import { buildContext } from './alertRules'
 // 所以这张表同时是"渲染顺序"和"数据顺序"，只此一处。
 
 export const RISK_DIMENSIONS = [
-  { key: 'academic', label: '学业', hint: '不及格门数为主，绩点过低加权' },
-  { key: 'attendance', label: '出勤', hint: '本月缺勤条数，连续缺勤加权' },
-  { key: 'psych', label: '心理', hint: '心理摸排等级与心理关注记录' },
-  { key: 'discipline', label: '纪律', hint: '生效中的处分级别' },
-  { key: 'finance', label: '经济', hint: '困难认定等级（A等=特别困难）' }
+  { key: 'academic', label: '学业风险', hint: '不及格门数为主，绩点过低加权' },
+  { key: 'attendance', label: '出勤风险', hint: '本月缺勤条数，连续缺勤加权' },
+  { key: 'psych', label: '心理风险', hint: '心理摸排等级与心理关注记录' },
+  { key: 'discipline', label: '纪律风险', hint: '生效中的处分级别' },
+  { key: 'finance', label: '经济风险', hint: '困难认定等级（A等=特别困难）' }
 ]
 
 const DIM_BY_KEY = {}
