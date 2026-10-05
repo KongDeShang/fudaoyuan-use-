@@ -46,6 +46,30 @@
           <span class="feeds-notice__date">{{ it.date || '无日期' }}</span>
           <span class="feeds-notice__title" :title="it.title">{{ it.title }}</span>
           <span class="feeds-notice__from">{{ it.sourceName || '（来源已删除）' }}</span>
+
+          <!-- 三个动作（批次八 · 10c）。只在**待处理**的行上出现：
+               下面那句注解说「待处理」就是还没有对它做过任何处置，给已经处理过的行
+               留两个按钮，用户会以为自己没点成功。
+               归档走的是「分类留空 + 一条直达未分类那一格的链接」，所以处理完的行
+               给的是「在政策库」。 -->
+          <template v-if="!isActioned(it)">
+            <el-button link size="small" @click="ignoreItem(it)">忽略</el-button>
+            <!-- 归档不挂条件：「没有标题的条目不能归档」这件事，采集侧根本产生
+                 不出来（extract 的兜底链是 标题 → 行里第一个链接 → 整行的文字，
+                 不存在标题为空的条目），所以这里没有"这条不能归档"那种分支。
+                 真正的判据只有一处，在 archiveFeedItem 里；万一哪天它拒了，
+                 提示条会把原因说出来，而不是让用户对着一行少了按钮的界面猜。 -->
+            <el-button link size="small" type="primary" @click="archiveItem(it)">归档</el-button>
+          </template>
+          <template v-else-if="it.status === 'archived'">
+            <router-link
+              v-if="policyHref(it)"
+              class="feeds-notice__link"
+              :to="policyHref(it)"
+            >在政策库</router-link>
+            <span v-else class="feeds-notice__nohint">归档的记录已从政策库删除</span>
+          </template>
+
           <a v-if="safeUrl(it.url)" class="feeds-notice__link" :href="safeUrl(it.url)" target="_blank" rel="noopener">只看原文</a>
           <span v-else class="feeds-notice__nourl">没有链接</span>
         </div>
@@ -55,7 +79,9 @@
       </div>
       <div class="feeds-notice-note">
         同一条通知只会在第一次见到它时出现在这里；之后再检查同一页，即使页面有改动，
-        已经列过的也不会重复出现。「待处理」表示你还没有对它做过任何处置。
+        已经列过的也不会重复出现。「待处理」表示你还没有对它做过任何处置 ——
+        「归档」把它送进政策库（分类留空，点「在政策库」去归到某一类），
+        「忽略」只是留在这一页标一下。
       </div>
     </el-card>
 
@@ -116,9 +142,10 @@ import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import FeedSourceEditor from '../components/feeds/FeedSourceEditor.vue'
 import { useFeature } from '../features/useFeature'
-import { ITEM_STATUS_LABELS, describeCheck } from '../utils/feeds/increment'
+import { ITEM_STATUS_LABELS, describeCheck, isActioned } from '../utils/feeds/increment'
 import { scheduleSummary, FAIL_ALERT_STREAK } from '../utils/feeds/runCheck'
 import { hasAutoSources } from '../utils/feeds/autoCheck'
+import { archiveFeedItem, ignoreFeedItem, archivedPolicyOf, POLICY_UNCLASSIFIED_TO } from '../utils/feeds/archive'
 
 /**
  * 信息采集。
@@ -221,7 +248,10 @@ const items = computed(() =>
 /** 列表最多显示这么多条。再多就把页面撑成一面墙，而这里本来就是个速览 */
 const ITEM_LIMIT = 50
 const shownItems = computed(() => items.value.slice(0, ITEM_LIMIT))
-const pendingCount = computed(() => items.value.filter((i) => (i.status || 'new') === 'new').length)
+// 「还没处理」的口径只有一处：increment.js 的 isActioned（已归档/已忽略＝处理过了）。
+// 这里原先写的是 `status === 'new'`，与那一处**是同一个意思的两种写法** ——
+// 多一个状态（比如 10c 之后的"已提醒"）就会有一处跟着错。
+const pendingCount = computed(() => items.value.filter((i) => !isActioned(i)).length)
 
 /** 有自动检查在跑的源有几条 */
 const autoCount = computed(() => (store.feedSources || []).filter((s) => s.enabled).length)
@@ -328,6 +358,45 @@ async function checkNow() {
   }
 }
 
+/**
+ * 归档一条（批次八 · 10c）：在政策库里建一条记录。
+ *
+ * 落点是**未分类**那一格（判据与理由见 utils/feeds/archive.js 的文件头）——
+ * 提示里就不说"已归档"这种听着像完事了的说法，而是说清它落在哪儿、以及
+ * 下一步要做什么（去归类）。用户点完看不到分类的话，下一次他会自己把
+ * 未分类当成"归档没生效"。
+ */
+function archiveItem(it) {
+  const res = archiveFeedItem(store, it, { sourceName: it.sourceName })
+  if (!res.ok) {
+    ElMessage.warning(res.reason || '这条归档失败')
+    return
+  }
+  if (res.already) {
+    ElMessage.info('这条已经归档过了，点右边的「在政策库」能找到它')
+    return
+  }
+  ElMessage.success(`已归档到政策库的「未分类」：${it.title}`)
+}
+
+/** 忽略一条：留在列表里，只是不再算「待处理」 */
+function ignoreItem(it) {
+  ignoreFeedItem(store, it)
+  ElMessage.success('已忽略：不会再提醒，也不再算待处理')
+}
+
+/**
+ * 「在政策库」那条链接该指向哪 —— 只在库里那条记录还在时才给。
+ *
+ * 用户完全可能在政策库里把归档进来的那条删掉（比如发现重复了、或者不想要）。
+ * 那时候条目上还留着「已归档」，链接照给的话点过去落在「未分类」那一格，
+ * 那儿什么都没有 —— 一个点了没用的按钮，和"归档没生效"长得一样。
+ * 所以记录没了就不给链接，照实说这条已经不在库里了。
+ */
+function policyHref(it) {
+  return archivedPolicyOf(store, it) ? POLICY_UNCLASSIFIED_TO : null
+}
+
 function hostOf(url) {
   try {
     return new URL(String(url)).host
@@ -415,6 +484,10 @@ function testSource(record) {
 .feeds-notice__link { flex: none; font-size: 12px; color: var(--accent); text-decoration: none; }
 .feeds-notice__link:hover { text-decoration: underline; }
 .feeds-notice__nourl { flex: none; font-size: 12px; color: var(--text-3); }
+/* 顶替按钮位置的那句说明（「归档的记录已从政策库删除」）。
+   它占的是「在政策库」那条链接的位置，所以尺寸、外边距都跟着链接走 ——
+   不然已归档的行和没归档的行在右侧会差开几个像素，看着像没对齐 */
+.feeds-notice__nohint { flex: none; font-size: 12px; color: var(--text-3); }
 .feeds-more { font-size: 12px; color: var(--text-3); margin-top: 8px; }
 .feeds-notice-note { font-size: 12px; color: var(--text-3); line-height: 1.6; margin-top: 10px; }
 

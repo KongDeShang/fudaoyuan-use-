@@ -123,6 +123,7 @@ import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'
 import { createFeedAutoCheck } from './utils/feeds/autoCheck'
 import { FAIL_ALERT_STREAK } from './utils/feeds/runCheck'
+import { pushFeedNotice } from './utils/feeds/notice'
 import { snapshotAlertTrend } from './utils/alertTrend'
 import { migratePhotoAssets } from './utils/photoStore'
 import { toDateStr } from './utils/dates'
@@ -164,7 +165,9 @@ const feedAutoCheck = createFeedAutoCheck({
    * 自动跑完那一轮的收尾。
    *
    * 手动点的那次（reason==='manual'）直接返回：信息采集页当场就把结果显示出来了，
-   * 这里再弹一条等于同一件事说两遍。
+   * 这里再弹一条等于同一件事说两遍。**铃铛那条也一起跳过** —— 铃铛是给"没人看着时
+   * 发生的事"用的；人自己按的那一下，结果就在他眼前（提示条 + 列表当场变），
+   * 再往铃铛里堆一条只是把刚才那件事重讲一遍，还会把真正要紧的那条挤下去。
    *
    * 人**已经站在**「信息采集」页上时也返回（刚保存完一条源就是这种情况，会自动
    * 先跑一轮）。那条提示写的是"可到「信息采集」页查看"，而人就在这一页 ——
@@ -178,6 +181,14 @@ const feedAutoCheck = createFeedAutoCheck({
    */
   onSummary(summary, reason) {
     if (reason === 'manual') return
+
+    // 铃铛里记一条（批次八 · 10c）。这一条**与"人现在在哪一页"无关**：
+    // 它是一份日志，用户十分钟后回到首页才需要知道刚才发生了什么，
+    // 而下面那两句提示是"当场"说的话。两者判据不同，所以不写在同一个 if 里。
+    if (summary.added > 0) {
+      pushFeedNotice((summary.results || []).flatMap(r => r.added || []))
+    }
+
     if (route.path === '/feeds') return
     if (summary.added > 0) {
       ElMessage.success(`信息采集：发现 ${summary.added} 条新条目，可到「信息采集」页查看`)

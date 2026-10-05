@@ -125,6 +125,9 @@ onBeforeUnmount(() => stopNotifyWatch?.())
 function iconOf (type) {
   if (type === 'alert') return 'Warning'
   if (type === 'health') return 'FirstAidKit'
+  // 采集到的新条目（批次八 · 10c）。用 Download 而不是 Bell：它与侧边栏里
+  // 「信息采集」那个图标是同一个，用户扫一眼就知道这条通知说的是哪件事。
+  if (type === 'feeds') return 'Download'
   return 'Bell'
 }
 
