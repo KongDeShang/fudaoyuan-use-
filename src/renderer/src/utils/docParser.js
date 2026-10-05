@@ -1,0 +1,304 @@
+/**
+ * 从文件里提正文（批次七 · 7A）。
+ *
+ * 放在渲染层，不是主进程 —— 证据不是"渲染层更方便"，是量出来的：
+ *   · pdfjs-dist / mammoth 现在是 devDependencies，而 electron-builder 的
+ *     files 匹配器（fileMatcher.js）**只认 `!` 开头的负模式**，devDependencies
+ *     永不进包。主进程 require 它们，开发时能跑、打包后必然 "Cannot find module"。
+ *   · pdfjs v6 的标准版要用 `Uint8Array.prototype.toHex`；本机 Node 24 里没有
+ *     （实测 `hashOriginal.toHex is not a function`），而 Electron 44 的
+ *     Chromium 里有（探针实测 `typeof === 'function'`）。
+ *   · pdfjs 必须有 worker，而生产环境是 loadFile 的 file:// 页面。探针实测
+ *     `new Worker(new URL('./echo.mjs', import.meta.url), {type:'module'})`
+ *     在 file:// 下能建起来、能收发消息；CSP 里本来就有 `worker-src 'self'`。
+ *
+ * 三件事都在本机验过才这么定的。到这里是「能不能」，不是「猜大概可以」。
+ *
+ * 解析能力与附件能力是两件事：**任何白名单内的文件都能附到政策记录上**，
+ * 但只有 pdf / docx / txt / md 提得出正文。提不出就如实说提不出 ——
+ * 尤其是扫描件 PDF：解析"成功"了、字数 0，那必须能和"没解析过"分开，
+ * 所以调用方拿到的是 ok:true + chars:0，而不是一个失败。
+ */
+
+/** 单份文件入库正文的上限。localStorage 总量就几 MB，一份 300 页的红头文件能把库撑爆。 */
+export const MAX_TEXT_CHARS = 120000
+/** 最多读多少页。护栏，不是能力上限 —— 撞上它会明说被截断。 */
+export const MAX_PAGES = 300
+
+const KIND_BY_EXT = { pdf: 'pdf', docx: 'docx', txt: 'text', md: 'text' }
+
+export function extOf(name) {
+  const m = String(name || '').match(/\.([A-Za-z0-9]+)$/)
+  return m ? m[1].toLowerCase() : ''
+}
+
+/** 这份文件能不能提正文：'pdf' | 'docx' | 'text' | 'unsupported' */
+export function detectDocKind(name) {
+  return KIND_BY_EXT[extOf(name)] || 'unsupported'
+}
+
+/** 提不出正文的类型的说明文案（弹窗直接用，别在组件里再写一遍） */
+export function unsupportedNote(name) {
+  const ext = extOf(name)
+  return `${ext ? '.' + ext : '这个类型'} 的文件可以附在政策记录上，但这一版提不出正文` +
+    `（能提的是 PDF / Word(.docx) / 纯文本）`
+}
+
+/**
+ * 正文截断。返回截断后的文本与是否截断过 —— 两个值一起给，
+ * 因为调用方要能把"截断了"这件事说给用户听，而不是悄悄只存一半。
+ */
+export function truncateText(text, max = MAX_TEXT_CHARS) {
+  const s = String(text == null ? '' : text)
+  if (s.length <= max) return { text: s, truncated: false }
+  return { text: s.slice(0, max), truncated: true }
+}
+
+/**
+ * pdfjs 的一页 → 一行行文本。
+ *
+ * 不能简单 `items.map(i => i.str).join('')`：一行结束的标志在 item.hasEOL 上，
+ * 全拼起来会让行尾和下一行行首黏成一个词，检索时就再也搜不到了。
+ */
+export function pageTextFromItems(items) {
+  let out = ''
+  for (const it of items || []) {
+    if (!it) continue
+    if (typeof it.str === 'string') out += it.str
+    if (it.hasEOL) out += '\n'
+  }
+  return out
+}
+
+/**
+ * 康熙部首 / CJK 兼容汉字：**屏幕上一样，码位不一样**。
+ *
+ * 由 Word、Chrome 导出的 PDF 很常见地这样存字：「生」写成 U+2F63（康熙部首 生）、
+ * 「一」写成 U+2F00。看着与「生」「一」完全相同，但不做归一的话，用户搜
+ * 「第一条」永远搜不到「第⼀条」，而且看不出哪里不对。
+ *
+ * 这不是推测：探针拿 Chrome 印出来的真 PDF 量到，一份《关于做好学生资助工作的通知》
+ * 提出来是《关于做好学⽣资助⼯作的通知》，六个字全是部首码位。
+ *
+ * **只对这些码位做 NFKC，不整段 normalize**：全量 NFKC 会把「①」变成「1」、
+ * 「㈠」变成「(一)」、「㎡」变成「m2」—— 那些在公文里是内容，不是噪音。
+ */
+const COMPAT_IDEOGRAPH = /[\u2E80-\u2FDF\uF900-\uFAFF]/
+const COMPAT_IDEOGRAPH_ALL = /[\u2E80-\u2FDF\uF900-\uFAFF]/g
+
+export function unifyCompatIdeographs(text) {
+  const s = String(text == null ? '' : text)
+  if (!COMPAT_IDEOGRAPH.test(s)) return s
+  return s.replace(COMPAT_IDEOGRAPH_ALL, ch => ch.normalize('NFKC'))
+}
+
+/**
+ * 页正文清洗：行首行尾空白收掉，三个以上连续换行压成两个（保留分段）。
+ *
+ * 顺便把三种「看着像空格」的字符收成普通空格：不换行空格（U+00A0）、
+ * 全角空格（U+3000）、制表符。中文公文里这三种都常见，留着它们以后，
+ * 用户搜「第一条」会搜不到「第一条」，而且看不出差别 —— 断行是从 PDF 里
+ * 抄来的，抄进来的空白就该按普通空白处理。
+ *
+ * 再顺手把康熙部首那类「同形不同码」的字归一（见上）—— 同一类坑，收在一处。
+ */
+export function cleanPageText(text) {
+  return unifyCompatIdeographs(String(text || ''))
+    .split('\n')
+    .map(line => line.replace(/[ \t\u00a0\u3000]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/**
+ * 默认的两种解析器。**用动态 import**，不是为了懒加载好看 ——
+ * vitest 跑在 node 环境里，一旦这里写成顶层 import，测试文件 import 本模块
+ * 就会把 pdfjs 与它的 worker 一起拉进来，测试直接挂。
+ * 动态 import 也让这条路径可以被替换（见 loaders 参数）。
+ */
+const defaultLoaders = {
+  async parsePdf(buffer, { onProgress } = {}) {
+    const [lib, workerMod] = await Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+    ])
+    // 一个 worker 反复用：worker 起来要几十毫秒，每次解析都新建纯属浪费。
+    //
+    // 这里**刻意不走 GlobalWorkerOptions.workerSrc**：pdfjs 会先做一次同源判断，
+    // 而 file:// 页面的源是 "null"，判断必然失败，于是它把 worker 包成一个 blob
+    // 再起 —— 那一手会被生产 CSP 的 `worker-src 'self'` 拦掉（blob: 不是 'self'）。
+    // 直接把起好的 worker 交给 workerPort，这段弯路就不存在了。
+    if (!pdfWorker) {
+      pdfWorker = new Worker(workerMod.default, { type: 'module' })
+    }
+    lib.GlobalWorkerOptions.workerPort = pdfWorker
+    const task = lib.getDocument({
+      data: new Uint8Array(buffer),
+      // 生产 CSP 是 `script-src 'self' 'wasm-unsafe-eval'`，没有 unsafe-eval，
+      // 让 pdfjs 走非 eval 路径，免得解析到一半抛 CSP 错。
+      isEvalSupported: false,
+      useWorkerFetch: false
+    })
+    const doc = await task.promise
+    // 先把页数记下来：收尾会把这份文档销毁，之后 numPages 就不该再读了
+    const totalPages = doc.numPages
+    const pages = []
+    let chars = 0
+    let truncated = false
+    try {
+      for (let n = 1; n <= totalPages; n++) {
+        if (n > MAX_PAGES || chars >= MAX_TEXT_CHARS) { truncated = true; break }
+        const page = await doc.getPage(n)
+        const content = await page.getTextContent()
+        const text = cleanPageText(pageTextFromItems(content.items))
+        pages.push({ n, text })
+        chars += text.length
+        // 放掉这一页的算符表：300 页的文件不至于把 worker 的内存撑大
+        page.cleanup()
+        if (typeof onProgress === 'function') {
+          onProgress(Math.round((n / Math.min(totalPages, MAX_PAGES)) * 100), `已读 ${n}/${totalPages} 页`)
+        }
+        // 单页也要能提前停：一页 20 万字的情况不是没有
+        if (chars >= MAX_TEXT_CHARS) { truncated = true; break }
+      }
+    } finally {
+      await releasePdfDocument(task, doc)
+    }
+    return { pages, truncated, totalPages }
+  },
+
+  async parseDocx(buffer) {
+    const mammoth = await import('mammoth')
+    // 浏览器构建（package.json 的 browser 字段）认 arrayBuffer，不认 Node 的 path
+    const result = await mammoth.extractRawText({ arrayBuffer: buffer })
+    const text = String(result.value || '')
+    // docx 没有页的概念，所以 n 为 null —— 出处里据此不写"第几页"
+    return { pages: [{ n: null, text }], truncated: false, messages: result.messages || [] }
+  }
+}
+
+/** 复用同一个 worker（模块级单例）。浏览器关掉进程就没了，不需要清理。 */
+let pdfWorker = null
+
+/**
+ * 收尾：把这一份文档从 worker 里放掉。
+ *
+ * **pdfjs v6 里只有 PDFDocumentLoadingTask 有 destroy()，PDFDocumentProxy 没有**
+ * —— 上一版这里写的是 `doc.destroy()`，在 v6 里必然抛
+ * `doc.destroy is not a function`。阴险的不是这个错，是它抛的位置：
+ * 走到这一行时正文**已经全部提完了**，于是异常被外层 catch 接住，
+ * 一份成功的解析被报成「解析PDF时出错」，提好的正文整份丢掉，
+ * 用户看到的是"文件导进来了、一个字都没有"。
+ *
+ * 终端的单测看不见它 —— 那边注入的是假解析器，根本没有 destroy 这回事；
+ * 是打包后的真应用探针跑出来的（见 tests/docParser.test.js 的说明）。
+ *
+ * 清理失败**不许**影响已经取到的正文：那是资源问题，不是数据问题。
+ */
+async function releasePdfDocument(task, doc) {
+  try {
+    if (task && typeof task.destroy === 'function') await task.destroy()
+    else if (doc && typeof doc.cleanup === 'function') await doc.cleanup()
+  } catch (err) {
+    console.warn('[政策] PDF 资源清理失败（正文不受影响）', err)
+  }
+}
+
+const KIND_LABEL = { pdf: 'PDF', docx: 'Word 文档', text: '文本' }
+
+/**
+ * 解析一个文件。
+ *
+ * @param {File|Blob} file          带 name 的 File（或至少带 name）
+ * @param {object}   [opts]
+ * @param {Function} [opts.onProgress]  (percent, label) => void
+ * @param {object}   [opts.loaders]     测试注入用，默认走 defaultLoaders
+ * @returns {Promise<{ok:true,kind,pages,chars,truncated,note,at} |
+ *                   {ok:false,reason,error}>}
+ *          reason: 'unsupported' 提不出正文的类型
+ *                  'empty'       文件是空的
+ *                  'failed'      解析器抛了（带 error 原文）
+ */
+export async function parseDocumentFile(file, { onProgress, loaders = defaultLoaders } = {}) {
+  const name = (file && file.name) || ''
+  const kind = detectDocKind(name)
+  if (kind === 'unsupported') {
+    return { ok: false, reason: 'unsupported', error: unsupportedNote(name) }
+  }
+  if (!file || file.size === 0) {
+    return { ok: false, reason: 'empty', error: '这个文件是空的（0 字节）' }
+  }
+
+  try {
+    const buffer = await file.arrayBuffer()
+    let raw
+    if (kind === 'pdf') raw = await loaders.parsePdf(buffer, { onProgress })
+    else if (kind === 'docx') raw = await loaders.parseDocx(buffer)
+    else {
+      const text = cleanPageText(new TextDecoder('utf-8').decode(buffer))
+      raw = { pages: [{ n: null, text }], truncated: false }
+    }
+
+    // 逐页收进上限，然后把"总共多少、入了多少"一并说清
+    const pages = []
+    let chars = 0
+    for (const p of raw.pages || []) {
+      const text = p && typeof p.text === 'string' ? p.text : ''
+      if (chars >= MAX_TEXT_CHARS) { raw.truncated = true; break }
+      const room = MAX_TEXT_CHARS - chars
+      if (text.length > room) { raw.truncated = true }
+      pages.push({ n: p.n == null ? null : Number(p.n), text: text.slice(0, room) })
+      chars += Math.min(text.length, room)
+    }
+
+    const warnings = []
+    if (raw.truncated) {
+      warnings.push(`正文较长，只入库了前 ${MAX_TEXT_CHARS / 10000} 万字` +
+        (raw.totalPages ? `（原文件共 ${raw.totalPages} 页）` : ''))
+    }
+    if (!chars) {
+      // 解析成功、一个字都没提出来：扫描件 PDF 就是这样。**这不是失败**，
+      // 但必须说出来 —— 不说的话，用户在检索里找不到这份文件，只能猜到"软件坏了"。
+      //
+      // 「多半是扫描件」这个猜测只在**确实读到了页、而页里没有文字**时成立。
+      // 一页都没读到是另一回事（文件结构不对、或本来就没有内容），
+      // 那种情况说"扫描件"就是在替解析器编一个它没给出的解释。
+      warnings.push(kind === 'pdf' && pages.length
+        ? '这份 PDF 里没有可复制的文字（多半是扫描件），这一版还没接图片识别，暂时搜不到它'
+        : '没有提取到文字')
+    }
+    const msgCount = (raw.messages || []).length
+    if (msgCount) warnings.push(`解析器报了 ${msgCount} 条提醒（不影响正文）`)
+
+    return {
+      ok: true,
+      kind,
+      pages,
+      chars,
+      truncated: !!raw.truncated,
+      note: warnings.join('；'),
+      at: new Date().toISOString()
+    }
+  } catch (error) {
+    return { ok: false, reason: 'failed', error: readableParseError(error, kind) }
+  }
+}
+
+/** 把解析器的异常翻成用户能懂的话；翻不出来就原样带上原文，别吞 */
+export function readableParseError(error, kind) {
+  const name = (error && error.name) || ''
+  const msg = (error && error.message) || String(error || '')
+  if (name === 'PasswordException') return '这份 PDF 有密码，需要先解密才能入库'
+  if (name === 'InvalidPDFException') return '这不是一份能打开的 PDF（文件可能已损坏）'
+  if (kind === 'docx' && /zip|end of central directory/i.test(msg)) {
+    return '这不是一份 .docx（老式 .doc 存不了文字，请另存为 .docx 或 PDF）'
+  }
+  const label = KIND_LABEL[kind] || '文件'
+  return `解析${label}时出错：${msg || '未知原因'}`
+}
+
+/** 只在测试里用来把单例 worker 复位 */
+export function __resetPdfWorker() {
+  pdfWorker = null
+}

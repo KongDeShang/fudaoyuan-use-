@@ -84,6 +84,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     readAll: () => ipcRenderer.invoke('docs:readAll')
   },
 
+  // 政策文件库的附件（批次七 · 7A）。只认 storedName（主进程生成的那个落盘名），
+  // 不认路径 —— openFile 是被 shell.openPath 打开的，路径得由主进程自己拼。
+  policy: {
+    addFile: (payload) => ipcRenderer.invoke('policy:addFile', payload),
+    openFile: (payload) => ipcRenderer.invoke('policy:openFile', payload),
+    deleteFile: (payload) => ipcRenderer.invoke('policy:deleteFile', payload),
+    listFiles: () => ipcRenderer.invoke('policy:listFiles')
+  },
+
   // 本地模型引擎
   llm: {
     status: () => ipcRenderer.invoke('llm:status'),

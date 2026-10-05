@@ -214,6 +214,34 @@ export async function readAllDocs() {
   return await window.electronAPI.docs.readAll()
 }
 
+// ===== 政策文件库的附件（批次七 · 7A）=====
+// 一律在非 Electron 环境返回 { ok:false, error } 而不是抛：
+// 浏览器里跑 vite dev 时这些调用是"做不到"，界面要能如实说做不到。
+
+/** 把附件落进 userData/policy-files，返回主进程生成的落盘名 storedName */
+export async function addPolicyFile(payload) {
+  if (!window.electronAPI?.policy?.addFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.policy.addFile(payload)
+}
+
+/** 用系统默认程序打开附件。只传 storedName，主进程自己拼路径 */
+export async function openPolicyFile(payload) {
+  if (!window.electronAPI?.policy?.openFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.policy.openFile(payload)
+}
+
+/** 删附件。返回 { ok, removed }；removed:false = 文件本来就不在（不是失败） */
+export async function deletePolicyFile(payload) {
+  if (!window.electronAPI?.policy?.deleteFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.policy.deleteFile(payload)
+}
+
+/** 本机现有的附件落盘名清单 —— 用来认出"记录说有附件、文件却不在"的那种记录 */
+export async function listPolicyFiles() {
+  if (!window.electronAPI?.policy?.listFiles) return []
+  return await window.electronAPI.policy.listFiles()
+}
+
 // ===== AI 报告页 =====
 
 /**

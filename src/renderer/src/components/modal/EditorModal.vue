@@ -116,6 +116,24 @@
           v-model="formData[field.key]"
         />
 
+        <!-- 标签：一串词，存成一个「、」分隔的字符串（与姓名列表同一套读写，
+             只是**不把空白当分隔符** —— 标签里的空格是内容的一部分）。
+             选项来自 field.options：既可以从已有的词里挑，也可以现打一个。 -->
+        <el-select
+          v-else-if="field.type === 'tags'"
+          :model-value="splitTokens(formData[field.key])"
+          :placeholder="field.placeholder || '敲一个词回车就是一个标签'"
+          multiple
+          filterable
+          allow-create
+          default-first-option
+          clearable
+          style="width: 100%"
+          @update:model-value="(val) => { formData[field.key] = joinTokens(val) }"
+        >
+          <el-option v-for="opt in resolveOptions(field)" :key="opt" :label="opt" :value="opt" />
+        </el-select>
+
         <!-- 下拉选择：`allowCreate` 的字段可以"选不到就自己写"（年级/民族这类
              字典一定会过期的）—— 可手输就必须能搜索，所以 filterable 跟着它一起开；
              `normalize` 则把刚写下的值立刻归一，让人当场看见它变成了什么，
@@ -203,7 +221,7 @@ import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { uid } from '../../utils/dates'
 import { useAppStore } from '../../stores/appStore'
-import { splitNames, joinNames } from '../../utils/nameList'
+import { splitNames, joinNames, splitTokens, joinTokens } from '../../utils/nameList'
 import { useFormDraft } from '../../utils/useFormDraft'
 import PhotoUpload from '../input/PhotoUpload.vue'
 import FamilyEditor from '../input/FamilyEditor.vue'

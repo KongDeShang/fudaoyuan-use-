@@ -9,6 +9,7 @@ const { registerBackupIpc } = require('./backupIpc')
 const { prunePreUpdateBackups, createPreUpdateGuard } = require('./preUpdateBackup')
 const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
+const { registerPolicyIpc } = require('./policyIpc')
 const { createUpdateController } = require('./autoUpdater')
 const { registerUpdateIpc } = require('./updateIpc')
 
@@ -113,6 +114,16 @@ function registerIpc() {
   // 文档资料库 —— 实现见 main/docsIpc.js（扩展名白名单 + 体积上限 + 落点复核）。
   // 拆出去的理由与 backupIpc 相同：探针要注册**同一份实现**才有意义。
   registerDocsIpc({
+    ipcMain,
+    assertTrusted,
+    userDataDir: () => app.getPath('userData')
+  })
+
+  // 政策文件库的附件（批次七 · 7A）。与资料库**刻意分目录**：
+  // 附件是某一条记录的一部分，混进 documents 会让两个功能互相删掉对方的文件
+  // （资料库的 readAll 会把政策附件列成"用户放进去的文件"）。
+  // 白名单、体积上限、落点复核仍取自 docsIpc —— 规矩只有一份。
+  registerPolicyIpc({
     ipcMain,
     assertTrusted,
     userDataDir: () => app.getPath('userData')
