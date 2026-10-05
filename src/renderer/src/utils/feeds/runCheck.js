@@ -46,6 +46,42 @@ export const MAX_INTERVAL_DAYS = 30
  */
 export const FAIL_ALERT_STREAK = 3
 
+/**
+ * 连续抓不到时**该给的建议**（批次八 · 10e）。
+ *
+ * 为什么非得分档：以前不管什么原因，那一行都写着「请重新测试规则」。可
+ * "对方把人机验证挂在了前面"与"我们的规则过期了"要做的事完全不同 ——
+ * 前一种情况用户改半天规则也没用，因为规则本来就没写错，是我们**不绕过**反爬。
+ * 给错建议比不给建议更糟：它让用户去改一个没错的东西，改坏了才是真出事。
+ *
+ * 判据只有这一处：源列表那一行与心跳的提示条说的是同一句话（10e 之前它们
+ * 各写各的，两处迟早会不一致）。
+ *
+ * `kind` 是抓取那一侧给的分类（主进程 fetcher.js 的 protocol/timeout/http/
+ * redirect/network/blocked/too-large，加上这一层的 'parse'）。认不出的名字
+ * 一律按"连不上"给建议 —— 那些名字是 Node 的网络错误码（ENOTFOUND /
+ * ECONNREFUSED / ECONNRESET），本来就是这一类。
+ */
+export function failAdvice(kind) {
+  switch (String(kind || '')) {
+    case 'blocked':
+      return '对方把人机验证挂在了前面，这个应用不会绕过它 —— 请手动打开这个地址看看，或者换一个源'
+    case 'rate-limit':
+      return '对方在限制访问的频率，这个应用不会反复重试 —— 请把这条源的「检查间隔」调长一些，或者换一个源'
+    case 'protocol':
+    case 'redirect':
+      return '这个地址不是一个能直接打开的公开页面，请检查地址填得对不对'
+    case 'parse':
+      return '多半是对方的页面改版了，请重新测试规则'
+    case 'http':
+      return '对方返回的不是正常页面（地址可能已经失效），请重新测试规则'
+    case 'too-large':
+      return '对方那一页太大了，这个应用没有下载它 —— 请手动打开这个地址'
+    default:
+      return '对方站点一时连不上，可以先等等；一直这样再检查一下地址'
+  }
+}
+
 /** 间隔落到合法区间里。认不出的值（空、负数、文字）一律回默认值 */
 export function clampIntervalDays(v) {
   const n = Number(v)
@@ -119,8 +155,13 @@ export function nextDueAt(sources, now) {
  * 跑一个源。
  *
  * 返回值一律是**说得出的结果**，不抛：
- *   { outcome:'added'|'changed-no-new'|'unchanged'|'failed', added, error }
+ *   { outcome:'added'|'changed-no-new'|'unchanged'|'failed', added, error, kind }
  * 一条源抓失败不该让这一轮别的源也不跑，所以调用方按颗处理。
+ *
+ * `kind` 只在失败时有：它是"这一颗是怎么坏掉的"，一路传到源列表那一行与
+ * 心跳的提示条上，好让那里的建议**按类给**（10e，见 failAdvice）。
+ * 抓取失败用它自己的分类（fetcher 的 protocol/timeout/http/redirect/
+ * network/blocked/too-large）；解析失败在这里归成 'parse'。
  *
  * @param {object} store
  * @param {object} source
@@ -132,7 +173,12 @@ export async function runCheck(store, source, now = Date.now()) {
 
   const res = await fetchFeedPage({ url: s.listUrl, encoding: s.encoding || 'auto' })
   if (!res || res.ok === false) {
-    return { outcome: 'failed', added: [], error: (res && res.error) || '抓取失败' }
+    return {
+      outcome: 'failed',
+      added: [],
+      error: (res && res.error) || '抓取失败',
+      kind: (res && res.kind) || 'network'
+    }
   }
 
   const ex = extractItems(
@@ -143,7 +189,7 @@ export async function runCheck(store, source, now = Date.now()) {
   if (!ex.ok) {
     // 解析失败也是**说得出的一类失败**：可能是规则过期了（对方改版），
     // 也可能是这页今天返回了别的东西。原文要带给用户看。
-    return { outcome: 'failed', added: [], error: ex.error }
+    return { outcome: 'failed', added: [], error: ex.error, kind: 'parse' }
   }
 
   const hash = contentHash(ex.items)
@@ -181,8 +227,24 @@ export function applyCheckResult(store, source, result, now = Date.now()) {
   // 连续失败计数：10e 那条「适配器失效（解析 0 条连续 N 次）→ 提醒用户手动更新规则」。
   // 单次失败太常见（学校断网、临时维护、那天服务器重启），一次失败就报警会把
   // 提醒本身变成噪音，用户很快就会条件反射地忽略它 —— 于是真正需要看的那次也一起被忽略。
-  if (result && result.outcome === 'failed') row.failStreak = (Number(row.failStreak) || 0) + 1
-  else row.failStreak = 0
+  if (result && result.outcome === 'failed') {
+    row.failStreak = (Number(row.failStreak) || 0) + 1
+    // 这一颗是**怎么**坏的（10e）。存下来有两个理由：
+    //   ① 界面上的建议要按类给 —— 「对方要求人机验证」时叫用户"重新测试规则"
+    //      是错的建议，他会去改一个本来没写错的规则；
+    //   ② 要能穿过一次重启。只放在内存里的话，"连续 3 次抓不到"这条提醒
+    //      在重启之后就只剩一个数字，说不清是什么坏了 —— 而它恰恰是用户
+    //      几周后才回来看的那一句。写在源这一行里、与 failStreak 同路，
+    //      序列化与备份都不用另加一处。
+    row.lastError = String((result && result.error) || '')
+    row.lastFailKind = String((result && result.kind) || '')
+  } else {
+    row.failStreak = 0
+    // 成功就把上一次的失败痕迹擦掉：留着它，界面上会挂着一条**过期**的失败原因，
+    // 而用户没有任何办法判断它还在不在发生 —— 「这行字到底在说现在还是上次」。
+    row.lastError = ''
+    row.lastFailKind = ''
+  }
   if (result) result.streak = row.failStreak
   store.markDirty('feedSources')
   return row.failStreak
@@ -204,7 +266,9 @@ async function runChecks(store, list, now) {
     summary.ran += 1
     summary.added += r.added.length
     if (r.outcome === 'failed') {
-      summary.failed.push({ name: s.name, error: r.error, streak: r.streak || 1 })
+      // kind 一起带上：提示条那边要按类给建议（10e，见 failAdvice），
+      // 只带一句 error 的话它只能自己再去猜是哪一类
+      summary.failed.push({ name: s.name, error: r.error, streak: r.streak || 1, kind: r.kind || '' })
     }
     summary.results.push({ source: s.name, ...r })
   }

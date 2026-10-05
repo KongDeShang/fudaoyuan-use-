@@ -122,7 +122,7 @@ import { ElMessage } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'
 import { createFeedAutoCheck } from './utils/feeds/autoCheck'
-import { FAIL_ALERT_STREAK } from './utils/feeds/runCheck'
+import { FAIL_ALERT_STREAK, failAdvice } from './utils/feeds/runCheck'
 import { pushFeedNotice } from './utils/feeds/notice'
 import { snapshotAlertTrend } from './utils/alertTrend'
 import { migratePhotoAssets } from './utils/photoStore'
@@ -195,9 +195,11 @@ const feedAutoCheck = createFeedAutoCheck({
     }
     const worst = (summary.failed || []).filter(f => (f.streak || 1) >= FAIL_ALERT_STREAK)[0]
     if (worst) {
+      // 建议按类给（10e）：这里以前写死"多半是对方的页面改版了"，而被反爬
+      // 挡下来的源改规则一点用都没有。判据只有一处（failAdvice）。
       ElMessage.warning({
         message: `信息采集：${worst.name || '采集源'} 已连续 ${worst.streak} 次抓不到（${worst.error}）。` +
-          '多半是对方的页面改版了，请到「信息采集」页重新测试一下规则。',
+          `${failAdvice(worst.kind)}。`,
         duration: 8000
       })
     }

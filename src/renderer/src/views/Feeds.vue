@@ -112,7 +112,13 @@
               <el-tag size="small" :type="record.enabled ? 'success' : 'info'" effect="plain">
                 {{ record.enabled ? '自动检查' : '仅手动' }}
               </el-tag>
-              <span class="feeds-item__sched-text">{{ schedText(record) }}</span>
+              <!-- title 上是**原始那句**（对方返回 403 / 超时…），行里留的是
+                   能做的动作（10e）—— 建议按类给，理由见 schedText 与 failAdvice -->
+              <span
+                class="feeds-item__sched-text"
+                :class="{ 'is-fail': isFailing(record) }"
+                :title="record.lastError || ''"
+              >{{ schedText(record) }}</span>
             </div>
           </div>
           <div class="feeds-item__actions">
@@ -151,7 +157,7 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import FeedSourceEditor from '../components/feeds/FeedSourceEditor.vue'
 import { useFeature } from '../features/useFeature'
 import { ITEM_STATUS_LABELS, describeCheck, isActioned } from '../utils/feeds/increment'
-import { scheduleSummary, FAIL_ALERT_STREAK } from '../utils/feeds/runCheck'
+import { scheduleSummary, FAIL_ALERT_STREAK, failAdvice } from '../utils/feeds/runCheck'
 import { hasAutoSources } from '../utils/feeds/autoCheck'
 import { archiveFeedItem, ignoreFeedItem, archivedPolicyOf, POLICY_UNCLASSIFIED_TO } from '../utils/feeds/archive'
 import { enrichPolicyRecord, enrichSummary } from '../utils/feeds/enrich'
@@ -311,14 +317,28 @@ const nextDueText = computed(() => {
 })
 
 /**
+ * 这条源是不是"连续抓不到"了（阈值见 runCheck.js 的 FAIL_ALERT_STREAK）。
+ *
+ * 单独一个函数，是因为**同一件事**有两个用处：那句话说什么（schedText）、
+ * 以及那行字要不要变成警告色。判据写在两处的话，迟早会出现"说的是警告、
+ * 颜色却还是灰的"，而那种不一致没人会去查。
+ */
+function isFailing(record) {
+  return !!record.enabled && (Number(record.failStreak) || 0) >= FAIL_ALERT_STREAK
+}
+
+/**
  * 一条源现在的检查状态。**失败要说出来** ——
  * 一条连续抓不到的源在列表上必须看得出来，否则"规则过期了"和"一切正常"
  * 长得一模一样，而用户会一直以为通知还在进来。
+ *
+ * 说什么由 failAdvice 决定（10e）：以前这里写死一句「请重新测试规则」，
+ * 而被反爬挡下来的源改规则是没有用的 —— 规则本来就没写错。原始那句
+ * `lastError` 挂在 title 上给想知道细节的人看，行里留的是**能做的动作**。
  */
 function schedText(record) {
-  const streak = Number(record.failStreak) || 0
-  if (record.enabled && streak >= FAIL_ALERT_STREAK) {
-    return `已连续 ${streak} 次抓不到，请重新测试规则`
+  if (isFailing(record)) {
+    return `已连续 ${Number(record.failStreak) || 0} 次抓不到 · ${failAdvice(record.lastFailKind)}`
   }
   if (!record.enabled) {
     return record.lastChecked
@@ -544,5 +564,9 @@ function testSource(record) {
 .feeds-item__rule { font-size: 12px; color: var(--text-3); margin-top: 4px; word-break: break-all; }
 .feeds-item__sched { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .feeds-item__sched-text { font-size: 12px; color: var(--text-3); }
+/* 连续抓不到的那句要在这一行里**跳出来**：它左边是浅绿的「自动检查」标签，
+   同字号同灰度并排的话，"这条源坏了"会被当成一句普通的排期说明读过去。
+   颜色只加这一层 —— 措辞仍然只由 schedText / failAdvice 决定。 */
+.feeds-item__sched-text.is-fail { color: var(--el-color-warning, #e6a23c); }
 .feeds-item__actions { display: flex; gap: 4px; flex: none; }
 </style>

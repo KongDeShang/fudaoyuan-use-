@@ -32,6 +32,25 @@
  * 而协议闸门 / 超时 / 跳转上限 / 逐跳复核协议那段循环**只有一份**（`fetchRaw`）。
  * 附件那条路多一条规矩：**超限算失败，不截断** —— 一份读到一半的 PDF 是坏文件，
  * 存下去比不存更糟（点开报错，用户以为是原件的问题）。
+ *
+ * ── 10e 补的一条：合规克制 ────────────────────────────────────────────
+ * 这条通道做的是"替用户打开他自己填的那个网址"，所以边界也是照着这句话划的：
+ *   · 只读**公开**页面，地址由用户自己给
+ *   · **不携带任何登录态**（见 requestHeaders —— 连 Cookie 罐都没接进来）
+ *   · 被挡住就停下来说出来（kind:'blocked'），**不绕过**
+ *
+ * "不绕过"是具体的三件事：不换一个 UA 再试一次、不执行对方那段 JS 挑战、
+ * 不开无头浏览器去把验证做掉。这三样都叫绕过，而这条通道的全部合法性来自
+ * "看得见就看，看不见就说看不见"。
+ *
+ * 为什么这里**没有** robots.txt 解析：这条通道不爬站 —— 它只打开用户自己填的
+ * 那一个列表页，以及归档时那一篇详情页挂着的附件；不跟站内链接、不发现新地址、
+ * 不并发、间隔下限 6 小时。robots.txt 管的是沿链接遍历整个站的爬虫，
+ * 与"用户点名要看的那一页"不是一回事（浏览器也不查它）。而一个只做七成的
+ * 解析器（`*` 通配符、Allow 与 Disallow 的优先级、Crawl-delay、按 UA 分组）
+ * 最大的风险不是漏放，是**错误地拦住一条本来能用的源** —— 那是把一个能用的
+ * 功能改成不能用的，而且用户看不出为什么。真要加，加在 fetchRaw 之前，
+ * 并且一次做全。
  */
 const http = require('http')
 const https = require('https')
@@ -57,6 +76,30 @@ const MAX_BINARY_BYTES = 64 * 1024 * 1024
 const TIMEOUT_MS = 15000
 /** 跳转上限。每一跳都会重新过一遍协议闸门（http → file 之类必须在这里断掉） */
 const MAX_REDIRECTS = 5
+
+/**
+ * 反爬拦截页长什么样（批次八 · 10e）。
+ *
+ * 认的是**页面自己写的那几句话**，不是猜，所以名单必须够具体 ——
+ * 「验证码」三个字本身**不在**名单里：一份讲教务系统短信验证码的通知里也有它，
+ * 而把一份正常通知说成"人机验证页"的代价是把一条能用的源判成坏了，用户照着
+ * 界面上的建议怎么改都改不好。名单里留的是几乎只出现在验证页上的说法。
+ */
+const BLOCK_MARKERS = [
+  // 中文
+  '人机验证', '滑块验证', '滑动验证', '拖动滑块', '请输入验证码', '访问过于频繁',
+  // 英文 / 常见云防护（这几家的拦截页长得都一样）
+  'captcha', 'cf-chl', 'checking your browser', 'just a moment',
+  'enable javascript and cookies to continue', 'verifying you are human',
+  'attention required', 'unusual traffic', 'ddos-guard'
+]
+
+/**
+ * 只在这个长度以内才认拦截页。一份几千字的通知里出现上面那些字是正常的，
+ * 而一个人机验证页通常连 20KB 都不到。这条是名单之外的**第二道闸**：
+ * 两道都过才敢说"被挡住了"。
+ */
+const MAX_INTERSTITIAL_CHARS = 40000
 
 /** 认得的编码。白名单而不是透传用户输入：`new TextDecoder(x)` 对未知名字会抛，
  *  而抛在解码这一步会让"页面抓回来了但没解码"变成一个说不清的失败。 */
@@ -155,6 +198,52 @@ function readBody(res, maxBytes = MAX_HTML_BYTES) {
 }
 
 /**
+ * 这一份响应是不是"被挡住了"（批次八 · 10e）。是就回一句能给人看的话，否则回空串。
+ *
+ * 为什么非认出来不可：一个验证页也是 **200 + 一页正常的 HTML**。不认它，
+ * 它会一路走到解析那一步，出来的是"0 条" —— 而"0 条"在界面上与"这一页今天
+ * 没更新"长得一模一样。用户会以为一切正常，通知却再也不进来了。
+ * 这正是这个项目最当回事的那种塌陷：**坏了不许变成没有**。
+ *
+ * 分两种，而且它们**不是同一件事**（提示里给的动作也不一样）：
+ *   · 429 限流 —— 状态码自己就说清楚了，看正文反而多余。要做的动作是"调长间隔"，
+ *     所以它有自己的 kind（rate-limit），不塞进"验证页"那一档里。
+ *   · 页面上的验证标记 —— 正文里出现名单里的说法**且**页面够短（见
+ *     MAX_INTERSTITIAL_CHARS），两道都过才算。宁可漏认 —— 漏认的下场是
+ *     回到"0 条"，虽不好但不会把一条能用的源判死。
+ *
+ * @returns {{kind:string, error:string}|null}
+ */
+function blockedReason(status, bytes, headers) {
+  if (status === 429) {
+    return {
+      kind: 'rate-limit',
+      error: '对方在限制访问的频率（HTTP 429），这个应用不会反复重试它 —— 请把这条源的「检查间隔」调长一些，或者换一个源'
+    }
+  }
+  let text
+  try {
+    // 正文要先解压再按它自己的编码解 —— 学校站点的验证页也有 GBK 的，
+    // 拿 utf-8 硬解出来是乱码，名单一个都对不上（这条有单测钉着）
+    text = decodeBody(uncompress(bytes, headers), headers, 'auto').text
+  } catch (_) {
+    return null // 认不出来就当没看见：这一条不是"必须报的失败"，多一层猜不如少一层
+  }
+  if (!text || text.length > MAX_INTERSTITIAL_CHARS) return null
+  const low = text.toLowerCase()
+  if (!BLOCK_MARKERS.some((m) => low.includes(m))) return null
+
+  // 话说的是"我们看到的是什么"，不是"对方一定在防我们"：状态码非 200 时说清
+  // 是带着状态码被拦的，200 时说清"这一页不是你要的那一页"。
+  return {
+    kind: 'blocked',
+    error: status === 200
+      ? '对方返回的是一个人机验证页（不是你要的通知页）—— 这个应用不会绕过它，请手动打开这个地址看看，或者换一个源'
+      : `对方拦下了这次访问（HTTP ${status}），给的是一个验证页 —— 这个应用不会绕过它，请手动打开这个地址看看，或者换一个源`
+  }
+}
+
+/**
  * 抓一个地址，跟着跳转，把**字节**交回来（不解码、不解压）。
  *
  * 这一层只管"把东西取回来"：协议闸门、超时、跳转上限、逐跳复核协议都在这里，
@@ -197,6 +286,12 @@ async function fetchRaw(rawUrl, { userAgent, request, maxBytes } = {}) {
       }
       continue
     }
+
+    // 10e：被挡住了要说得出是"被挡住了"。放在状态码判断**之前** ——
+    // 429、以及"403 后面跟着一张验证页"，都该归到自己那一档，而不是笼统的
+    // "对方返回 403"（那句话给不出任何能做的动作）。
+    const blocked = blockedReason(status, res.bytes, res.headers)
+    if (blocked) return { ok: false, kind: blocked.kind, status, error: blocked.error }
 
     if (status !== 200) {
       return { ok: false, kind: 'http', status, error: `对方返回 ${status}（不是 200）` }
@@ -334,6 +429,31 @@ async function fetchBinary(rawUrl, { userAgent, request, maxBytes = MAX_BINARY_B
   }
 }
 
+/**
+ * 这条通道发出去的**全部**请求头（批次八 · 10e）。
+ *
+ * 「不携带登录态」就落在这里：只有这四个，没有 Cookie、没有 Authorization、
+ * 也没有 Referer。而且它不是"记得没带"—— 这个文件走的是 Node 的 http/https，
+ * 不是 Electron 的 net/session，所以**这台机器上的 Cookie 罐根本没有被接进来**，
+ * 想带也带不上。对一条只读公开页面的通道来说，这比"记得不带"硬得多。
+ *
+ * User-Agent 如实写着自己是谁，不冒充浏览器：一个自称 Chrome、却不会执行 JS、
+ * 也过不了验证码的客户端，只会在对方的日志里留下一条更难看懂的记录 ——
+ * 那既没帮上忙，也把"我们是谁"这件事变模糊了。
+ * Accept / Accept-Language 是内容协商不是伪装：学校站点的老服务端会按它们
+ * 决定回 GBK 还是 UTF-8、回哪一版页面（10a 的编码嗅探就是为这些站点写的）。
+ * Accept-Encoding 明说 identity：Node 的 http 不会自动解压，不说清楚就可能
+ * 收到 gzip 字节（uncompress 会兜住，但能少绕一圈就少绕）。
+ */
+function requestHeaders(userAgent) {
+  return {
+    'Accept-Encoding': 'identity',
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+    'User-Agent': userAgent || 'EduWorkbench'
+  }
+}
+
 /** 真的去发这个请求。单测里被换掉，所以它单独一个函数 */
 function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
   return new Promise((resolve, reject) => {
@@ -341,14 +461,7 @@ function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
     const mod = u.protocol === 'http:' ? http : https
     const req = mod.request(u, {
       method: 'GET',
-      headers: {
-        // 明说不要压缩：Node 的 http 不会自动解压，不说清楚就可能收到 gzip
-        // 字节（uncompress 会兜住，但能少绕一圈就少绕）
-        'Accept-Encoding': 'identity',
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        'User-Agent': userAgent || 'EduWorkbench'
-      }
+      headers: requestHeaders(userAgent)
     }, (res) => {
       readBody(res, maxBytes).then(({ bytes, truncated }) => {
         resolve({ status: res.statusCode, headers: res.headers, bytes, truncated })
@@ -401,6 +514,11 @@ module.exports = {
   isFetchableUrl,
   filenameFromHeaders,
   withMimeExt,
+  // 10e：这一份头是"不携带登录态"那句话的实体，所以它自己也要被钉住 ——
+  // 名字单列出来，测的才是应用真的在用的那一个对象
+  requestHeaders,
+  BLOCK_MARKERS,
+  MAX_INTERSTITIAL_CHARS,
   MAX_HTML_BYTES,
   MAX_BINARY_BYTES,
   MAX_REDIRECTS,

@@ -35,7 +35,7 @@ const { contentHash, planNewItems, isActioned, ITEM_STATUS_LABELS, describeCheck
   await import('../src/renderer/src/utils/feeds/increment.js')
 const {
   INTERVAL_OPTIONS, DEFAULT_INTERVAL_DAYS, MIN_INTERVAL_DAYS, MAX_INTERVAL_DAYS, FAIL_ALERT_STREAK,
-  clampIntervalDays, isDue, dueSources, checkableSources, nextDueAt, scheduleSummary,
+  clampIntervalDays, isDue, dueSources, checkableSources, nextDueAt, scheduleSummary, failAdvice,
   runCheck, runDueChecks, runAllChecks, applyCheckResult
 } = await import('../src/renderer/src/utils/feeds/runCheck.js')
 const { itemKey } = await import('../src/renderer/src/utils/feeds/extract.js')
@@ -317,6 +317,65 @@ describe('applyCheckResult', () => {
     const store = makeStore([])
     expect(applyCheckResult(store, src(), { outcome: 'failed' }, T0)).toBe(0)
   })
+
+  it('失败时把"是哪一类、原话是什么"一起记在源上（10e：界面上的建议要按类给）', () => {
+    const store = makeStore([src()])
+    const row = store.feedSources[0]
+    applyCheckResult(store, row, {
+      outcome: 'failed',
+      kind: 'blocked',
+      error: '对方返回的是一个人机验证页（不是你要的通知页）—— 这个应用不会绕过它，请手动打开这个地址看看，或者换一个源'
+    }, T0)
+    expect(row.lastFailKind).toBe('blocked')
+    expect(row.lastError).toContain('人机验证')
+  })
+
+  it('再成功一次就把失败痕迹擦掉 —— 界面不许挂一句过期的原因', () => {
+    const store = makeStore([src()])
+    const row = store.feedSources[0]
+    applyCheckResult(store, row, { outcome: 'failed', kind: 'blocked', error: '被挡住了' }, T0)
+    applyCheckResult(store, row, { outcome: 'unchanged', hash: 'h' }, T0 + HOUR)
+    expect(row.failStreak).toBe(0)
+    // 留着它的话，一条其实正常的源旁边会一直挂着一句"被挡住了"，
+    // 而用户没有任何办法判断它还在不在发生
+    expect(row.lastError).toBe('')
+    expect(row.lastFailKind).toBe('')
+  })
+})
+
+/* ─────────────────── 连续失败时给什么建议（10e）─────────────────── */
+
+describe('failAdvice：建议要按"怎么坏的"给', () => {
+  it('被反爬挡下来时**不叫用户改规则** —— 规则本来就没写错', () => {
+    const a = failAdvice('blocked')
+    expect(a).toContain('不会绕过')
+    expect(a).not.toContain('测试规则')
+  })
+
+  it('限流是另一档建议：调长间隔（有回头路），不是"换个源"', () => {
+    const a = failAdvice('rate-limit')
+    expect(a).toContain('间隔')
+    expect(a).not.toContain('不会绕过')
+    expect(a).not.toBe(failAdvice('blocked'))
+  })
+
+  it('解析不出来才叫用户重新测试规则', () => {
+    expect(failAdvice('parse')).toContain('重新测试规则')
+  })
+
+  it('地址不对与连不上是两种建议（一个要改地址，一个先等等）', () => {
+    expect(failAdvice('protocol')).toContain('地址')
+    expect(failAdvice('timeout')).toContain('等等')
+    expect(failAdvice('ENOTFOUND')).toBe(failAdvice('timeout')) // Node 的网络错误码归这一类
+    expect(failAdvice('')).toBe(failAdvice('timeout'))
+  })
+
+  it('每一种都说得出一句能做的话（不出现空串或 undefined）', () => {
+    for (const k of ['blocked', 'rate-limit', 'protocol', 'redirect', 'parse', 'http', 'too-large', 'timeout', 'network', '']) {
+      expect(failAdvice(k), k).toBeTruthy()
+      expect(failAdvice(k)).not.toMatch(/undefined/)
+    }
+  })
 })
 
 /* ─────────────────── 整条链：抓 → 解析 → 比对 → 入库 ─────────────────── */
@@ -406,6 +465,20 @@ describe('runCheck / runDueChecks', () => {
     expect(store.feedItems).toHaveLength(0)
   })
 
+  it('失败的那一类要一路传出去（10e）—— 提示条只能靠它给对建议', async () => {
+    vi.mocked(fetchFeedPage).mockResolvedValue({
+      ok: false, kind: 'blocked', status: 403, error: '对方拦下了这次访问（HTTP 403），给的是一个验证页 —— ……'
+    })
+    const store = makeStore([src()])
+    const r = await runCheck(store, store.feedSources[0], T0)
+    expect(r.kind).toBe('blocked')
+    expect(failAdvice(r.kind)).toContain('不会绕过')
+
+    // 一路到"跑一轮"的那份小结里也要有 —— App.vue 的提示条读的是那个
+    const summary = await runDueChecks(store, T0)
+    expect(summary.failed[0].kind).toBe('blocked')
+  })
+
   it('解析失败也是 failed —— "抓到了但一条都没匹配上"不能被当成"没有新条目"', async () => {
     vi.mocked(fetchFeedPage).mockResolvedValue(OK_PAGE)
     vi.mocked(extractItems).mockReturnValue({ ok: false, kind: 'empty', error: '页面里没找到 .item', items: [], stats: {} })
@@ -413,6 +486,8 @@ describe('runCheck / runDueChecks', () => {
     const r = await runCheck(store, store.feedSources[0], T0)
     expect(r.outcome).toBe('failed')
     expect(r.error).toContain('.item')
+    // 规则过期这一类与"被挡住了"要分得开：两者的建议完全相反
+    expect(r.kind).toBe('parse')
   })
 
   it('runDueChecks 只跑到期的源，并按颗兜住失败', async () => {

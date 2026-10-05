@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import zlib from 'zlib'
 import {
   registerFeedsIpc, fetchPage, fetchBinary, detectCharset, decodeBody, isFetchableUrl,
+  requestHeaders, BLOCK_MARKERS, MAX_INTERSTITIAL_CHARS,
   MAX_REDIRECTS, TIMEOUT_MS, MAX_BINARY_BYTES
 } from '../src/main/feeds/fetcher.js'
 
@@ -366,6 +367,132 @@ describe('fetchBinary：取字节', () => {
     const r = await fetchBinary('https://a.example/redir', { request })
     expect(r.ok).toBe(false)
     expect(r.kind).toBe('protocol')
+  })
+})
+
+/* ────────────── 10e：不携带登录态、被挡住就放弃 ────────────── */
+
+/**
+ * 这一组钉的是 10e 那半条「合规克制」里**能被离线验的部分**。
+ *
+ * 「不携带登录态」是一句关于**发出去的东西**的承诺，所以它的判据只能是
+ * 那一份请求头本身 —— 而它恰好是纯的，没有理由不钉住。
+ *
+ * 「不绕过反爬」里最要紧的不是"认出验证页"（那是手段），是**认出之后放弃**：
+ * 不换 UA 再试、不重试、不把验证页当空页面。前面两条靠的是这里压根没有那些
+ * 代码（所以只钉"没有"），后一条靠 kind:'blocked' 把它与"这一页今天没更新"
+ * 分开 —— 这正是本项目最当回事的那种区分。
+ */
+describe('这一条通道不携带登录态（10e）', () => {
+  it('发出去的请求头就这四个：没有 Cookie、没有 Authorization、没有 Referer', () => {
+    const h = requestHeaders('EduWorkbench')
+    expect(Object.keys(h).sort()).toEqual(['Accept', 'Accept-Encoding', 'Accept-Language', 'User-Agent'])
+    for (const k of Object.keys(h)) expect(k.toLowerCase()).not.toMatch(/cookie|authorization|referer|origin/)
+  })
+
+  it('User-Agent 如实写着自己是谁，不冒充浏览器', () => {
+    // 一个自称 Chrome、却不会执行 JS、也过不了验证码的客户端，只会在对方的
+    // 日志里留下一条更难懂的记录 —— 那既不帮忙，也把"我们是谁"弄模糊了
+    expect(requestHeaders()['User-Agent']).toBe('EduWorkbench')
+    expect(requestHeaders()['User-Agent']).not.toMatch(/mozilla|chrome|safari|edge|firefox/i)
+    expect(requestHeaders('某校园号')['User-Agent']).toBe('某校园号')
+  })
+
+  it('默认请求真的用的是这一份（不另写一套头）', () => {
+    const src = require('fs').readFileSync(
+      require('path').join(__dirname, '..', 'src', 'main', 'feeds', 'fetcher.js'), 'utf-8'
+    )
+    // 判据本身可以被测，但只有应用真的在用它时才作数
+    expect(src).toContain('headers: requestHeaders(userAgent)')
+  })
+})
+
+describe('反爬拦截页：认出来，然后放弃（10e）', () => {
+  const CAPTCHA_CN = '<html><head><title>安全验证</title></head><body>' +
+    '<h1>请完成人机验证</h1><p>拖动滑块完成验证后继续访问</p></body></html>'
+
+  it('200 + 人机验证页 → blocked，话说得出"不会绕过"', async () => {
+    // 不认它的话，这一页会一路走到解析，出来的是"0 条" —— 与"这一页今天
+    // 没更新"在界面上一模一样，而通知再也不进来了
+    const r = await fetchPage('https://a.example/list', {
+      request: fakeRequest({ 'https://a.example/list': { html: CAPTCHA_CN } })
+    })
+    expect(r.ok).toBe(false)
+    expect(r.kind).toBe('blocked')
+    expect(r.error).toContain('人机验证')
+    expect(r.error).toContain('不会绕过')
+    // 得给一条能做的下一步
+    expect(r.error).toContain('手动打开')
+  })
+
+  it('403 后面跟着一张验证页 → blocked，而不是笼统的"对方返回 403"', async () => {
+    const r = await fetchPage('https://a.example/x', {
+      request: fakeRequest({ 'https://a.example/x': { status: 403, html: CAPTCHA_CN } })
+    })
+    expect(r.kind).toBe('blocked')
+    expect(r.status).toBe(403)
+    expect(r.error).toContain('403')
+  })
+
+  it('429 是**另一档**（rate-limit），因为要做的动作不一样：调长间隔，不是去绕', async () => {
+    const r = await fetchPage('https://a.example/x', {
+      request: fakeRequest({ 'https://a.example/x': { status: 429, html: 'too many requests' } })
+    })
+    expect(r.kind).toBe('rate-limit')
+    expect(r.error).toContain('429')
+    expect(r.error).toContain('检查间隔')
+    // 限流是有回头路的，别说成"被反爬挡住了"（那一档的建议是"换个源"）
+    expect(r.error).not.toContain('不会绕过')
+  })
+
+  it('GBK 的验证页也认得出来（名单只认 UTF-8 的话，老站点一个都认不出）', async () => {
+    // 「人机验证」的 GBK 字节。写死字节而不是转码得到 —— 这一条要验的正是
+    // "同一串字节按不同编码解出不同结果"，用 Node 编出来的就失去意义了
+    const gbk = Buffer.concat([
+      Buffer.from('<html><body>', 'latin1'),
+      Buffer.from([0xc8, 0xcb, 0xbb, 0xfa, 0xd1, 0xe9, 0xd6, 0xa4]), // 人机验证
+      Buffer.from('</body></html>', 'latin1')
+    ])
+    const r = await fetchPage('https://a.example/x', {
+      request: fakeRequest({ 'https://a.example/x': { bytes: gbk, headers: { 'content-type': 'text/html; charset=gbk' } } })
+    })
+    expect(r.kind).toBe('blocked')
+  })
+
+  it('一份讲"短信验证码"的正常通知不算验证页 —— 判错会把一条能用的源判死', async () => {
+    // 「验证码」三个字本身不在名单里（见 BLOCK_MARKERS 的注释）：一份教务系统
+    // 启用的通知里也有它。说成"被反爬挡住了"，用户怎么改规则都没用
+    const notice = '<html><body><p>关于教务系统启用短信验证码登录的通知</p>' +
+      '<p>请各位老师重新登录一次以绑定手机号。</p></body></html>'
+    const r = await fetchPage('https://a.example/list', {
+      request: fakeRequest({ 'https://a.example/list': { html: notice } })
+    })
+    expect(r.kind).not.toBe('blocked')
+    expect(BLOCK_MARKERS).not.toContain('验证码')
+  })
+
+  it('**长页面**上的那几个字不算 —— 名单之外还有一道长度闸', async () => {
+    // 一份几千字的通知里出现"人机验证"是正常的（比如在讲怎么防诈骗）
+    const long = '<html><body>' + '关于防范网络诈骗的提醒：遇到人机验证要警惕。'.repeat(2000) + '</body></html>'
+    expect(long.length).toBeGreaterThan(MAX_INTERSTITIAL_CHARS)
+    const r = await fetchPage('https://a.example/list', {
+      request: fakeRequest({ 'https://a.example/list': { html: long } })
+    })
+    expect(r.kind).not.toBe('blocked')
+  })
+
+  it('没有验证痕迹的 404 照旧是 http —— 不是所有非 200 都叫反爬', async () => {
+    const r = await fetchPage('https://a.example/x', {
+      request: fakeRequest({ 'https://a.example/x': { status: 404, html: 'not found' } })
+    })
+    expect(r.kind).toBe('http')
+  })
+
+  it('附件那条路同样会被挡住（用的是同一段循环，不是各写一份）', async () => {
+    const r = await fetchBinary('https://a.example/f.pdf', {
+      request: fakeRequest({ 'https://a.example/f.pdf': { status: 403, html: CAPTCHA_CN } })
+    })
+    expect(r.kind).toBe('blocked')
   })
 })
 
