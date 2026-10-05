@@ -11,8 +11,8 @@ import { MAX_BYTES } from '../src/main/docsIpc.js'
  * 而这几条要钉的都是"源码里有没有出现某个东西""两个值的先后顺序"。
  *
  * 钉的是四件**能静默坏掉**的事：
- *   ① knownTags 必须定义在 formFields 之前。写反了就是一个 TDZ 的
- *      ReferenceError，整页打不开，而报错信息看着像语法问题（这版真踩过一次）。
+ *   ① 「标签」的候选项是**实时**从库里读的（写成普通数组或裸传 computed，
+ *      要么候选永远停在打开这一页时的那几个，要么整页/整个弹窗打不开）。
  *   ② 附件清单没读到过时，不许把"不确定"说成"文件丢了" —— 那会让整屏记录
  *      都亮起"附件不在这台电脑上"，而真相只是某一问失败了。
  *   ③ 删记录要连附件一起删，而且**在用户按下确认之前**就把这件事说清楚。
@@ -64,14 +64,23 @@ describe('政策页真的有入口了', () => {
   })
 })
 
-describe('① knownTags 必须先于 formFields 定义', () => {
-  it('TDZ 陷阱：formFields 的标签选项实时读它，定义在后面就整页打不开', () => {
+describe('① 标签候选项来自库里，而且是「实时读」的', () => {
+  it('knownTags 是从库里算出来的', () => {
+    expect(read(VIEW), '找不到 knownTags 的定义').toContain('const knownTags =')
+  })
+
+  it('formFields 的标签选项写成**函数形式**，不裸传那个 computed', () => {
+    // 这里以前是 `options: knownTags`，踩了两个坑：
+    //   · formFields 是普通数组、setup 里只求值一次 —— 打开这一页时库里有多少标签，
+    //     候选就永远是那几个，新加的标签选不出来；
+    //   · 反过来说它必须定义在 formFields 之前，写反就是 TDZ 的 ReferenceError，
+    //     整页打不开（这一条最早就是为它钉的）。
+    // 改成箭头之后求值推迟到渲染时：TDZ 没了、候选也跟着库走。
+    // 但**必须带 .value** —— 少写这一截，resolveOptions 拿到的就是我们自己算出来的
+    // computed 对象，Element Plus 会拿它去序列化键，抛「Converting circular structure
+    // to JSON」，打开「手动新增」就弹崩溃提示（真发生过）。
     const src = read(VIEW)
-    const defAt = src.indexOf('const knownTags =')
-    const useAt = src.indexOf('options: knownTags')
-    expect(defAt, '找不到 knownTags 的定义').toBeGreaterThan(-1)
-    expect(useAt, 'formFields 里没把 knownTags 当选项，标签就没候选了').toBeGreaterThan(-1)
-    expect(defAt, `knownTags 定义在第 ${defAt} 个字符，却被第 ${useAt} 个字符处读到了`).toBeLessThan(useAt)
+    expect(src, '标签选项不再是函数形式了').toContain('options: () => knownTags.value')
   })
 
   it('标签字段走的是 EditorModal 的 tags 类型，而不是一个免费的 input', () => {

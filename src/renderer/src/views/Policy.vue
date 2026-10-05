@@ -368,7 +368,14 @@ const formFields = [
   { key: 'docNo', label: '文号', type: 'input', placeholder: '文件编号' },
   { key: 'date', label: '发布日期', type: 'date', required: true },
   { key: 'effectiveDate', label: '生效日期', type: 'date', placeholder: '与发布日期不同时才填' },
-  { key: 'tags', label: '标签', type: 'tags', options: knownTags },
+  // options 要传**数组**，不是那个 computed 本身。写成 knownTags 的话，
+  // resolveOptions 拿到的是个 ComputedRef 对象，v-for 会去枚举它的内部字段
+  // （Vue 3.5 的 ref 上有 dep/subs），Element Plus 拿去做键时抛
+  // 「Converting circular structure to JSON」，紧接着弹崩溃提示 ——
+  // 打开「手动新增」就中，而且报错离现场很远，看着像 Element Plus 的毛病。
+  // 这里用函数形式而不是 knownTags.value：formFields 是个普通数组，只在
+  // setup 里求值一次，写 .value 会永远停在"库里还没有标签"的那一份空列表上。
+  { key: 'tags', label: '标签', type: 'tags', options: () => knownTags.value },
   { key: 'sourceUrl', label: '来源链接', type: 'input', placeholder: '原文出处网址（可空）' },
   { key: 'summary', label: '摘要', type: 'textarea', rows: 2, placeholder: '政策摘要' },
   { key: 'content', label: '正文', type: 'textarea', rows: 4, placeholder: '手动摘录的正文（导入文件时会自动提取，这里不必再贴一遍）' },
