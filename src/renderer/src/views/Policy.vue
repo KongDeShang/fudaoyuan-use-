@@ -314,6 +314,26 @@ watch(() => route.query.policy, (id) => {
   })
 }, { immediate: true })
 
+/**
+ * 模块页顶部的「政策依据」点进来（批次七 · 7E）：`?category=<分类>`。
+ *
+ * 落成这一页的分类筛选 —— 分类卡片会亮起来、列表按标题归组，同一份文件的多个版本
+ * 里标着「现行」的那一条就是主行，这就是计划里说的「高亮现行版」。
+ *
+ * **分类不做校验**：记录里的分类是自由文本（7A 之前建的记录可能是任意写法），
+ * 一个手改过的分类值照样应该能筛。真筛不出东西时，这一页本来就会说实话
+ * （「库里共 N 条，当前条件（分类：X）一条都没对上」＋清除筛选），
+ * 而模块页那边的入口只在这一类下真有文件时才出现（见 utils/policyRefs.js）。
+ *
+ * 同样消费即清：留着的话，用户之后从侧边栏再进政策库，会被这条旧 query 又按
+ * 同一个分类筛一遍 —— 而这一次不是他点的。
+ */
+watch(() => route.query.category, (c) => {
+  if (!c) return
+  ui.filterCategory = String(c)
+  router.replace({ query: { ...route.query, category: undefined } })
+}, { immediate: true })
+
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'policy',
   idPrefix: 'pol',

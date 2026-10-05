@@ -5,6 +5,8 @@
         <el-breadcrumb-item :to="{ path: '/home' }">首页</el-breadcrumb-item>
         <el-breadcrumb-item v-if="currentPageLabel">{{ currentPageLabel }}</el-breadcrumb-item>
       </el-breadcrumb>
+      <!-- 批次七 7E：这一页的模块在政策库里有对应分类时，才出现这个入口 -->
+      <PolicyRefLink />
     </div>
     <div class="header-right">
       <!-- 通知铃铛（P8）：本地扫描预警/体检生成，点击查看 → 可跳对应栏目 -->
@@ -84,6 +86,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
 import { listNotifications, unreadCount, ackAll, ackOne, onNotifyChange } from '../../utils/notifyCenter'
+import PolicyRefLink from '../policy/PolicyRefLink.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -158,6 +161,14 @@ function handleThemeChange(pref) {
 </script>
 
 <style scoped>
+/* 面包屑和「政策依据」入口排在一行：el-breadcrumb 自己是块级，
+   不加 flex 的话入口会被挤到下一行去 */
+.header-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .header-right {
   display: flex;
   align-items: center;

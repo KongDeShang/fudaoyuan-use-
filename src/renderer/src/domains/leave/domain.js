@@ -5,6 +5,7 @@ registerDomain({
   label: '假期动向',
   icon: 'Position',
   group: '学生事务',
+  policyCategory: '学生管理',
   routes: [
     {
       path: '/leave',

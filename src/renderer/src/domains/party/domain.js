@@ -5,6 +5,7 @@ registerDomain({
   label: '党团发展',
   icon: 'Flag',
   group: '党团与关怀',
+  policyCategory: '党团建设',
   routes: [
     {
       path: '/party',

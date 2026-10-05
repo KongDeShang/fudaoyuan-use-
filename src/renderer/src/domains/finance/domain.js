@@ -5,6 +5,7 @@ registerDomain({
   label: '家庭困难',
   icon: 'Coin',
   group: '学业与资助',
+  policyCategory: '资助政策',
   routes: [
     {
       path: '/finance',

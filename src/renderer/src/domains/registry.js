@@ -15,6 +15,11 @@ const domains = []
  * @param {number} [def.order=0] - 排序权重
  * @param {Object[]} [def.routes] - 路由定义
  * @param {Function} [def.badge] - 角标计算函数
+ * @param {string} [def.policyCategory] - 这个模块对应的政策库分类（批次七 · 7E）。
+ *   填了才在顶栏出现「政策依据」入口，取 POLICY_CATEGORIES 里的一个值 ——
+ *   写一个库里不存在的分类，入口点过去就是"筛选出 0 条"，看着像库空了。
+ *   **只在真有这个模块的规矩时才填**：谈心谈话、家长联系这类没有成文规定可依的，
+ *   不填就是不出现，而不是出现一个点进去什么都没有的入口。
  */
 export function registerDomain(def) {
   if (domains.some(d => d.id === def.id)) return // 防重复注册
@@ -55,6 +60,17 @@ export function getMenus() {
     })
   }
   return [...groups.values()]
+}
+
+/**
+ * 按路径找这个域（批次七 · 7E 顶栏的「政策依据」要问"我现在在哪一页"）。
+ *
+ * 认的是 `/${id}`，与 getMenus 给的菜单 path 是同一个口径 —— 两处各算一遍，
+ * 迟早有一处会认不出某个域的入口。
+ */
+export function domainAt(path) {
+  const p = String(path || '')
+  return getDomains().find(d => `/${d.id}` === p) || null
 }
 
 /**
