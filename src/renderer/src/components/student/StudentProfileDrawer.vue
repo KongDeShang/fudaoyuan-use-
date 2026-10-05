@@ -36,10 +36,13 @@
 
         <div class="profile__tags">
           <StatusBadge :label="student.status" :variant="statusVariant" />
-          <el-tag v-if="focusLevel" :type="focusVariant" size="small" effect="plain">
-            {{ focusLevelLabel(focusLevel) }}
+          <!-- P2：重点 / 危机标签图标化 —— 扫一眼识别状态，不靠读字 -->
+          <el-tag v-if="focusLevel" :type="focusVariant" size="small" effect="plain" class="profile__tag-icon">
+            <el-icon :size="12" aria-hidden="true"><Warning /></el-icon>{{ focusLevelLabel(focusLevel) }}
           </el-tag>
-          <el-tag v-if="isCrisis" type="danger" size="small" effect="dark">心理危机</el-tag>
+          <el-tag v-if="isCrisis" type="danger" size="small" effect="dark" class="profile__tag-icon">
+            <el-icon :size="12" aria-hidden="true"><FirstAidKit /></el-icon>心理危机
+          </el-tag>
         </div>
 
         <div class="profile__actions">
@@ -1028,6 +1031,7 @@ function scoreClass(record) {
 .profile__meta { font-size: 13px; color: var(--text-3); margin-top: 4px; }
 
 .profile__tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.profile__tag-icon .el-icon { margin-right: 3px; vertical-align: -2px; }
 
 .profile__actions { display: flex; align-items: center; gap: 8px; }
 

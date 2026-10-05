@@ -154,7 +154,8 @@ function onAckAll () {
 }
 
 function markSeen () {
-  // 打开面板即视为已读（简单直接；逐条点击时也已读）
+  // 打开面板即视为已读：角标清零（P2）。逐条点击时也已读（onOpen 里 ackOne）。
+  if (unreadCount() > 0) { ackAll(); tick.value++ }
 }
 
 function handleThemeChange(pref) {

@@ -188,13 +188,13 @@ export const DEFAULT_RULES = [
   // ===== 安全/处分 =====
   {
     id: 'discipline-active',
-    name: '在处处分',
+    name: '在校处分',
     severity: 'info',
     category: 'discipline',
     enabled: true,
     threshold: null,
     condition: (ctx) => ctx.hasActiveDiscipline,
-    message: (ctx) => `${ctx.name} 当前有在处处分`,
+    message: (ctx) => `${ctx.name} 当前有在校处分`,
     suggestion: '关注改正情况，定期谈话'
   },
   {
