@@ -293,7 +293,14 @@ export function detachStudent(store, student, { cascade = false } = {}) {
       let dirty = false
       for (const rec of list) {
         if (pickKey(rec, c.idKeys) && String(pickKey(rec, c.idKeys)) === String(student.id)) {
-          rec[c.idKeys[0]] = ''
+          // 两个 id 键都要清。`idKeys` 之所以是数组，就是因为历史上
+          // `studentId` 与 `student_id` 两种写法并存、不同入口录进来的记录
+          // 用哪个不确定。只清第一个会留下另一半：记录看着"已摘除"（按
+          // idKeys[0] 读是空的），可删除学生后再导入一份同名档案、或某个
+          // 还认 idKeys[1] 的路径一比对，它就又认回这个学生了。级联分支用的
+          // pickKey 本来就两个都看，保留分支必须对齐，否则同一个函数在两种
+          // 模式下语义不同。
+          for (const k of c.idKeys) rec[k] = ''
           affected++
           dirty = true
         }

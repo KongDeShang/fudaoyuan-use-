@@ -50,8 +50,12 @@ function fakeLocalStorage(initial = null) {
  * @param {object} [opts]
  * @param {*}      [opts.blob]     库里已有的那条记录（undefined = 库里没有数据）
  * @param {boolean}[opts.failPut]  让写入失败（模拟主库配额满 / 连接失效）
+ * @param {number} [opts.getDelay] 读取回调延迟多少毫秒。用来把"读取"这一拍拉长，
+ *   好让用例在**写入途中**插进别的动作（恢复出厂就是这类动作：它的危险窗口
+ *   正是"已经进了 saveToStorage、还卡在 await idbLoad 里"那一段）。真机上
+ *   这一段是几十到几百毫秒。
  */
-function fakeIndexedDB({ blob, failPut = false } = {}) {
+function fakeIndexedDB({ blob, failPut = false, getDelay = 0 } = {}) {
   // 进出都**深拷贝**：真的 IndexedDB 走结构化克隆，取出来的和存进去的不是同一个
   // 对象。图省事直接返回同一个引用，appStore 对它的原地改动就会"看起来写成功了"，
   // 连 `put` 失败都验不出来 —— 这个假件的第一版就是这么把一条用例放过的。
@@ -67,7 +71,7 @@ function fakeIndexedDB({ blob, failPut = false } = {}) {
           return {
             get() {
               const req = {}
-              setTimeout(() => { req.result = copy(state.blob); req.onsuccess?.() }, 0)
+              setTimeout(() => { req.result = copy(state.blob); req.onsuccess?.() }, getDelay)
               return req
             },
             put(value) {
@@ -284,5 +288,50 @@ describe('合并底稿：主库落后于副本时以副本为准', () => {
     expect(idb.state.blob.talks).toHaveLength(1)
     expect(idb.state.blob.settings.lastBackupAt).toBe('刚刚')
     expect(store.saveError).toBe('')
+  })
+})
+
+describe('恢复出厂的写入代际：卡在读取途中的保存在删除之后必须放弃', () => {
+  /**
+   * `destroyStorage` 第 0 步自增 `_generation`，注释里把它称作"删不掉数据的
+   * 真正关键"—— 它能拦住的只有**还没进 saveToStorage** 的写入。可是一个已经
+   * 进去、正卡在 `await idbLoad()` 里的写入，代际检查在函数开头就跑过了：
+   * 等它拿到那份读取结果（那时库里已经空了），顺手把内存里这份数据写回去，
+   * 恢复出厂就"做了但没生效"，而且**没有任何报错** —— 重启后数据全回来了。
+   *
+   * 这里把读取这一拍拉长到 150ms（真机上这段是几十到几百毫秒），在窗口中间
+   * 调 destroyStorage，然后等那个被延迟的回调彻底跑完，看有没有人偷偷写盘。
+   */
+  it('在途写入不会把刚删掉的数据写回主库或副本', async () => {
+    const seedData = {
+      students: [{ id: 's1', name: '张三' }],
+      settings: { userName: '王老师', schemaVersion: 2 },
+      _savedAt: 111
+    }
+    const ls = fakeLocalStorage(seedData)
+    globalThis.localStorage = ls
+    const idb = fakeIndexedDB({ blob: seedData, getDelay: 150 })
+    globalThis.indexedDB = idb.api
+
+    const store = await freshStore()
+    store.settings = { userName: '王老师', schemaVersion: 2, lastBackupAt: '刚刚' }
+    // settings 属于 SAVE_SYNC_PARTS：markDirty 会**同步**冲进 saveToStorage，
+    // 停在 `await idbLoad()` 上 —— 这就是那条"在途写入"，不需要等定时器
+    store.markDirty('settings')
+
+    // 必须放一拍再恢复出厂 —— 否则这个用例什么都没验到：
+    // `saveToStorage` 的 `run` 挂在 `_saveLock.then(...)` 上，是一次微任务，
+    // 而 `destroyStorage` 的 `_generation++` 是**同步**的。紧接着调用的话，
+    // `run` 开跑时代际早就变了，撞的是函数开头那次检查（那一次本来就在）。
+    // 要探的是"已经进了 saveToStorage、卡在 await idbLoad 里"那条路。
+    await new Promise(r => setTimeout(r, 0))
+
+    await store.destroyStorage({ clearAll: true })
+
+    // 等那份被延迟的读取回调跑完（连同它后面本该发生的写入）
+    await new Promise(r => setTimeout(r, 400))
+
+    expect(idb.state.blob, '主库被重建了').toBeUndefined()
+    expect(ls.blob, '降级副本被写回了').toBeNull()
   })
 })

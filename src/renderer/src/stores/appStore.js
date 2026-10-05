@@ -983,6 +983,16 @@ function saveToStorage(parts, { base = null } = {}) {
       throw new Error('读取本地数据失败，已跳过本次保存以免覆盖其它数据')
     }
 
+    // 恢复出厂代际守卫**再来一次**，这次在 await 之后。
+    //
+    // 开头那次检查在第一个 await 之前，只挡得住"调用时已经恢复过出厂"。
+    // 挡不住真正危险的那种：`idbLoad()` 读着读着（几十上百毫秒），用户点了
+    // 恢复出厂 —— `destroyStorage()` 把两级存储清空、`_generation++`，然后
+    // 这次写入带着代际变动前读到的底稿把刚删掉的数据**原样写回去**：
+    // 出厂恢复看起来做了、重启后数据全回来了。await 是唯一能让代际在函数
+    // 中途变掉的窗口，所以必须在所有 await 之后、任何写入之前再比对一次。
+    if (gen !== _generation) return
+
     const lsAt = fromLs ? (Number(fromLs._savedAt) || 0) : -1
     let data = base || (lsAt > idbAt ? fromLs : (fromIdb || {}))
     if (!base && data === fromLs) console.warn('[持久化] 主库落后于降级副本，合并底稿改用副本')

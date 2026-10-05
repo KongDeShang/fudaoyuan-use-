@@ -227,6 +227,29 @@ describe('detachStudent', () => {
     // 无 id 的记录不动（attendance）
   })
 
+  /**
+   * 两种 id 键写法（camelCase / 下划线）是历史遗留，不同入口录进来的记录用哪
+   * 种不确定。摘除时**两个都要清** —— 只清第一个的话，按 idKeys[0] 读是空的
+   * （看着已摘除），可记录里那半个 id 还在，哪天又按 idKeys[1] 读回去，它就
+   * 认回这个学生了。级联分支用的 pickKey 本来就两个都看，保留分支不许不一样。
+   */
+  it('cascade=false 时两种 id 键都清掉（下划线那份不许留下）', () => {
+    const store = makeStore({
+      students: [{ id: 's1', name: '张三' }],
+      talks: [
+        { id: 't1', studentId: 's1', studentName: '张三' },
+        { id: 't2', student_id: 's1', studentName: '张三' },
+        { id: 't3', studentId: 's1', student_id: 's1', studentName: '张三' }
+      ]
+    })
+    const { affected } = detachStudent(store, { id: 's1', name: '张三' }, { cascade: false })
+    expect(affected).toBe(3)
+    for (const t of store.talks) {
+      expect(t.studentId, `${t.id} 的 studentId 没清`).toBe('')
+      expect(t.student_id, `${t.id} 的 student_id 没清`).toBe('')
+    }
+  })
+
   it('cascade=true 级联删除关联记录', () => {
     const store = makeStore({
       students: [{ id: 's1', name: '张三' }],
