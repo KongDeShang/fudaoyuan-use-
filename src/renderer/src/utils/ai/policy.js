@@ -18,6 +18,7 @@
  */
 
 import { creditOf, isPassing } from '../scoreStats'
+import { WARN_YELLOW, WARN_RED } from '../constants/status'
 
 /* ────────────────────────── 制度条目 ────────────────────────── */
 
@@ -155,9 +156,9 @@ export function judgeStudyWarning(records, opts = {}) {
   return { level, failingCredits: Math.round(failingCredits * 100) / 100, note }
 }
 
-/** 预警等级的中文名 */
+/** 预警等级的中文名（字面量与 Warnhelp.vue 同一份，见 constants/status.js） */
 export function studyWarnLevelName(level) {
-  return level === 'red' ? '红色预警' : level === 'yellow' ? '黄色预警' : null
+  return level === 'red' ? WARN_RED : level === 'yellow' ? WARN_YELLOW : null
 }
 
 /**

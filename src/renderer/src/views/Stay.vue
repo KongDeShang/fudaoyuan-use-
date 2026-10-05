@@ -7,8 +7,8 @@
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
-          <el-option label="住宿中" value="住宿中" />
-          <el-option label="已返回宿舍" value="已返回" />
+          <!-- value 必须是 stayStatusLabel() 的返回值（下面按它筛），label 是给人看的 -->
+          <el-option v-for="o in STAY_STATUS_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增记录
@@ -49,7 +49,7 @@
         <div class="stay-timeline">
           <div v-for="(seg, i) in detailSegments" :key="seg.id" class="stay-tl-item">
             <div class="stay-tl-item__rail">
-              <span class="stay-tl-item__dot" :class="{ 'is-live': stayStatusLabel(seg) === '住宿中' }"></span>
+              <span class="stay-tl-item__dot" :class="{ 'is-live': stayStatusLabel(seg) === STAY_LIVING }"></span>
               <span v-if="i < detailSegments.length - 1" class="stay-tl-item__line"></span>
             </div>
             <div class="stay-tl-item__body">
@@ -112,17 +112,29 @@ const formFields = [
 // 状态由日期推导：有返回日期（且已到）→ 已返回；否则住宿中。
 // 旧版本审批式的「已取消」记录已废弃：校外住宿是记录制，不存在申请取消，
 // 这类残留记录直接过滤（视为从未发生的住宿段，不展示）。
+//
+// 这两个字面量**必须只有一份**：筛选栏按 stayStatusLabel() 的返回值筛
+// （见下面 filteredRecords），时间线圆点也比它 —— 就地各写一份时，
+// 改了一处就会变成"筛选什么结果都没有"，不报错、不提示。
+// label 比 value 长（下拉开合时给人看的是「已返回宿舍」）所以两者分开写。
+const STAY_LIVING = '住宿中'
+const STAY_RETURNED = '已返回'
+const STAY_STATUS_OPTIONS = [
+  { value: STAY_LIVING, label: '住宿中' },
+  { value: STAY_RETURNED, label: '已返回宿舍' }
+]
+
 function todayStr() {
   const d = new Date()
   const p = n => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 function stayStatusLabel(r) {
-  if (r.endDate && r.endDate <= todayStr()) return '已返回'
-  return '住宿中'
+  if (r.endDate && r.endDate <= todayStr()) return STAY_RETURNED
+  return STAY_LIVING
 }
 function stayStatusVariant(r) {
-  return stayStatusLabel(r) === '住宿中' ? 'warning' : 'success'
+  return stayStatusLabel(r) === STAY_LIVING ? 'warning' : 'success'
 }
 
 const filteredRecords = computed(() => {

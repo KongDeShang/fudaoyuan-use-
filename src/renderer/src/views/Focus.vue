@@ -6,10 +6,12 @@
   <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
   </el-select>
-        <el-select v-model="filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 120px">
-          <el-option label="一级 (L1)" value="L1" />
-          <el-option label="二级 (L2)" value="L2" />
-          <el-option label="三级 (L3)" value="L3" />
+        <el-select v-model="filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 170px">
+          <!-- 原先这里写死了三行「一级 (L1)」这样的标签：值是对的，但把内部代号
+               露给了用户 —— 而 focusLevel.js 存在的**全部理由**就是"数据层存 L1/L2/L3，
+               给用户看的地方一律换成中文"。档案抽屉与表单早就是中文了，只剩这个筛选栏。
+               改成遍历 FOCUS_LEVEL_OPTIONS，值与标签都只有一份。 -->
+          <el-option v-for="o in FOCUS_LEVEL_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增关注

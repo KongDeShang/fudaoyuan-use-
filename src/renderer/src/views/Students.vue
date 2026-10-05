@@ -82,10 +82,11 @@
       <div class="view-tabs">
         <div class="view-filters">
           <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
-            <el-option label="在读" value="在读" />
-            <el-option label="休学" value="休学" />
-            <el-option label="毕业" value="毕业" />
-            <el-option label="退学" value="退学" />
+            <!-- 原先只列了 4 档，而表单/导入用的是 ENROLL_STATUS 的 9 档 ——
+                按学籍筛「结业/肄业/转学/开除/保留学籍」的学生，在这里选不出来。
+                筛选比的是 s.status === filterStatus（见 filteredStudents），
+                所以值域必须与那个常量同源。 -->
+            <el-option v-for="s in ENROLL_STATUS" :key="s" :label="s" :value="s" />
           </el-select>
           <el-select v-model="filterFocus" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 130px">
             <el-option label="重点关注" value="any" />

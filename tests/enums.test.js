@@ -6,7 +6,8 @@ import * as dictConsts from '../src/renderer/src/utils/constants/dict.js'
 import * as schoolConsts from '../src/renderer/src/utils/constants/school.js'
 import * as focusLevel from '../src/renderer/src/utils/focusLevel.js'
 import * as dates from '../src/renderer/src/utils/dates.js'
-import { ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX } from '../src/renderer/src/utils/constants/status.js'
+import { ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX, WARN_YELLOW, WARN_RED, WARN_LEVELS } from '../src/renderer/src/utils/constants/status.js'
+import { studyWarnLevelName } from '../src/renderer/src/utils/ai/policy.js'
 import { generateDemoData } from '../src/renderer/src/utils/demo.js'
 
 /**
@@ -44,6 +45,22 @@ function sourceOf(arr) {
 
 function viewSource(file) {
   return readFileSync(new URL(`../src/renderer/src/views/${file}`, import.meta.url), 'utf8')
+}
+
+/** 渲染层所有 .vue（视图 + 组件，含子目录），返回 [相对名, 源码]。 */
+function vueFiles() {
+  const out = []
+  const walk = (rel) => {
+    const dir = new URL('../src/renderer/src/' + rel, import.meta.url)
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const child = rel + e.name
+      if (e.isDirectory()) walk(child + '/')
+      else if (e.name.endsWith('.vue')) out.push([child, readFileSync(new URL(child, new URL('../src/renderer/src/', import.meta.url)), 'utf8')])
+    }
+  }
+  walk('views/')
+  walk('components/')
+  return out
 }
 
 describe('① 抽屉的选项直接引用 constants（不是抄一份内容相同的）', () => {
@@ -224,6 +241,50 @@ describe('⑦ 模板里不再就地写一份下拉选项', () => {
       for (const m of src.matchAll(/v-for="\w+ in \[[^\]]{4,}\]"/g)) bad.push(`${file}: ${m[0]}`)
     }
     expect(bad, `这些下拉的选项就地写在模板里，应改为 import constants：\n${bad.join('\n')}`).toEqual([])
+  })
+})
+
+describe('⑨ 模板里不再就地写一份 el-option 列表', () => {
+  // ⑤ 是一张**手工维护的文件白名单**，所以它只看得见名单里那 16 个文件；
+  // 筛选栏里的就地列表（既不是 formFields，也不走 v-for）它一处都看不见 ——
+  // 实际漏掉的那些：Graduate 的就业状态只抄了 5 档（GRADUATE_STATUS 是 6 档，
+  // 少了「未就业」）、Students 的学籍只抄了 4 档（ENROLL_STATUS 是 9 档）、
+  // Focus 的级别把内部代号 `L1` 当标签显示（而 focusLevel.js 存在的理由
+  // 恰恰是"别把 L1 给用户看"）、Warnhelp / Stay 把推导出来的状态字面量
+  // 各写了两三遍。
+  //
+  // 判据不看文件名单，只看形状：**标签是中文、值也是中文**的字面量选项，
+  // 就是一份"业务枚举的抄本"。两条豁免都不需要白名单：
+  //   · `:value="常量"` —— 值来自某处定义，本来就该那样写；
+  //   · `value="any"` —— 英文短码是**筛选伪值**（在 filteredStudents 里映射成谓词），
+  //     不是枚举值，中文 label 只是给人看的。
+  const CN = '[\\u4e00-\\u9fa5]'
+  const re = new RegExp(
+    `<el-option[^>]*(?:\\s)label="${CN}[^"]*"[^>]*(?:\\s)value="${CN}[^"]*"`
+    + `|<el-option[^>]*(?:\\s)value="${CN}[^"]*"[^>]*(?:\\s)label="${CN}[^"]*"`,
+    'g'
+  )
+
+  it('没有"中文 label + 中文 value"的字面量选项（属性两种顺序都查）', () => {
+    const bad = []
+    for (const [name, src] of vueFiles()) {
+      for (const m of src.matchAll(re)) bad.push(`${name}: ${m[0].trim()}`)
+    }
+    expect(bad, `这些下拉的选项就地写死在模板里，应改为 import constants 后 v-for：\n${bad.join('\n')}`).toEqual([])
+  })
+})
+
+describe('⑩ 预警等级的字面量：界面与 AI 取同一份', () => {
+  it('WARN_LEVELS 就是这两个字面量，且 AI 的 levelName 返回它们', () => {
+    // 这两处原先各写了一份「黄色预警/红色预警」：Warnhelp.vue 的筛选栏按自己那份筛、
+    // 统计卡与卡片比较又各写一遍，utils/ai/policy.js 按自己那份回答 ——
+    // 改了一处也不会报错，只是"筛选什么结果都没有"/"AI 的说法和界面对不上"。
+    expect(WARN_LEVELS).toEqual([WARN_YELLOW, WARN_RED])
+    expect(studyWarnLevelName('red')).toBe(WARN_RED)
+    expect(studyWarnLevelName('yellow')).toBe(WARN_YELLOW)
+    expect(studyWarnLevelName('purple')).toBe(null)
+    // 传中文名（而不是等级码）时给 null，不硬猜 —— 免得"红色预警"被当成一种新等级
+    expect(studyWarnLevelName(WARN_RED)).toBe(null)
   })
 })
 

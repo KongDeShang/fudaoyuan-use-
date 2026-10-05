@@ -10,8 +10,7 @@
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="ui.filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
-          <el-option label="离校" value="离校" />
-          <el-option label="留校" value="留校" />
+          <el-option v-for="s in LEAVE_STATUS" :key="s" :label="s" :value="s" />
         </el-select>
         <el-button type="primary" plain @click="openBatchAdd">
           <el-icon><Collection /></el-icon> 批量设置

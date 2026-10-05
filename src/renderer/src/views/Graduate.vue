@@ -7,11 +7,9 @@
     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
   </el-select>
         <el-select v-model="filterStatus" placeholder="就业状态" aria-label="就业状态" clearable size="small" style="width: 140px">
-          <el-option label="已签约" value="已签约" />
-          <el-option label="待就业" value="待就业" />
-          <el-option label="升学" value="升学" />
-          <el-option label="创业" value="创业" />
-          <el-option label="灵活就业" value="灵活就业" />
+          <!-- 原先就地抄了 5 档，而 GRADUATE_STATUS 是 6 档 —— 漏了「未就业」，
+               于是表单/导入/AI 写进去的「未就业」记录在这个筛选里选不出来。 -->
+          <el-option v-for="s in GRADUATE_STATUS" :key="s" :label="s" :value="s" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增记录

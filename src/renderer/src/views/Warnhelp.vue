@@ -7,8 +7,9 @@
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="filterLevel" placeholder="预警等级" aria-label="预警等级" clearable size="small" style="width: 130px">
-          <el-option label="黄色预警" value="黄色预警" />
-          <el-option label="红色预警" value="红色预警" />
+          <!-- 筛选的值必须是 levelLabel() 的返回值（下面的 filterGroups 就是这么比的）。
+               就地写两份字面量的代价：改名一处，筛选立刻"什么都筛不出来"，且不报错 -->
+          <el-option v-for="l in WARN_LEVELS" :key="l" :label="l" :value="l" />
         </el-select>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增预警
@@ -32,11 +33,11 @@
       </div>
       <div class="warn-stat warn-stat--yellow">
         <span class="warn-stat__value">{{ yellowCount }}</span>
-        <span class="warn-stat__label">黄色预警</span>
+        <span class="warn-stat__label">{{ WARN_YELLOW }}</span>
       </div>
       <div class="warn-stat warn-stat--red">
         <span class="warn-stat__value">{{ redCount }}</span>
-        <span class="warn-stat__label">红色预警</span>
+        <span class="warn-stat__label">{{ WARN_RED }}</span>
       </div>
     </div>
 
@@ -104,9 +105,9 @@
             :timestamp="r.date"
             placement="top"
           >
-            <div class="tl-card" :class="{ 'tl-card--red': levelLabel(r) === '红色预警' }">
+            <div class="tl-card" :class="{ 'tl-card--red': levelLabel(r) === WARN_RED }">
               <div class="tl-card__head">
-                <span class="tl-card__level" :class="{ 'is-red': levelLabel(r) === '红色预警' }">{{ levelLabel(r) }}</span>
+                <span class="tl-card__level" :class="{ 'is-red': levelLabel(r) === WARN_RED }">{{ levelLabel(r) }}</span>
                 <span class="tl-card__semester">{{ r.semester || '未标注学期' }}</span>
                 <StatusBadge :label="r.status || '预警中'" :variant="statusVariant(r.status)" />
               </div>
@@ -133,7 +134,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today, TERM_OPTIONS } from '../utils/dates'
-import { WARNHELP_STATUS, WARNHELP_TYPES } from '../utils/constants/status'
+import { WARNHELP_STATUS, WARNHELP_TYPES, WARN_YELLOW, WARN_RED, WARN_LEVELS } from '../utils/constants/status'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -161,7 +162,7 @@ const filterLevel = ref('')
  */
 function levelLabel(r) {
   const c = parseFloat(r.failCredits)
-  return !Number.isNaN(c) && c >= 10 ? '红色预警' : '黄色预警'
+  return !Number.isNaN(c) && c >= 10 ? WARN_RED : WARN_YELLOW
 }
 
 const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit, confirmDelete } = useCrud(store, {
@@ -221,8 +222,8 @@ function statusVariant(s) {
 const activeCount = computed(() => store.warnhelp.filter(w => w.status === '预警中').length)
 const helpedCount = computed(() => store.warnhelp.filter(w => w.status === '已帮扶').length)
 const resolvedCount = computed(() => store.warnhelp.filter(w => w.status === '已解除').length)
-const yellowCount = computed(() => store.warnhelp.filter(w => levelLabel(w) === '黄色预警').length)
-const redCount = computed(() => store.warnhelp.filter(w => levelLabel(w) === '红色预警').length)
+const yellowCount = computed(() => store.warnhelp.filter(w => levelLabel(w) === WARN_YELLOW).length)
+const redCount = computed(() => store.warnhelp.filter(w => levelLabel(w) === WARN_RED).length)
 
 // 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里
 const {
@@ -233,7 +234,7 @@ const {
   // 卡片右上角那个红点、以及两个黄/红计数条，原本是在分组循环里边遍历边加的；
   // 这里挪到分组已经建好之后按记录算，结果一致
   groupExtra: (records) => {
-    const red = records.filter(r => levelLabel(r) === '红色预警').length
+    const red = records.filter(r => levelLabel(r) === WARN_RED).length
     return { red, yellow: records.length - red }
   },
   filterGroups: (g) => {
