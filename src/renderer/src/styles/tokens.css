@@ -123,6 +123,12 @@
   /* 浮层（抽屉/弹窗/下拉/气泡）的底色。与 --card 分开是因为深色下二者必须不同，
      见 :root.dark 里的说明 */
   --surface-overlay: #ffffff;
+  /* 线的三档（细 → 粗）：--line-2 比 --line 更淡，--line-strong 更重。
+     这里曾经有四个**幽灵名字**：--line-soft / --line-3 / --border / --border-color
+     被 40 多处写着 `var(--line-soft, #f0efec)` 这样的内联兜底，而全仓没有一处
+     定义过它们 —— 浅色下兜底的颜色看着没问题，深色下就露出浅色边框/浅色底。
+     兜底值本身还漂移成三套（#f0efec / #f0efeb / #ecebe7）。
+     现在这些名字全部换回下面这三档，兜底一并删掉（见 tests/themeTokens.test.js）。 */
   --line: #e8e8e8;
   --line-2: #f0f0f0;
   --line-strong: #d0d0d0;
@@ -146,6 +152,14 @@
   --warn-ink: #8a6520;
   --danger-ink: #b91c1c;
   --info-ink: #3b5998;
+  /* 「主色当文字用」的那一档（与上面几个 -ink 同一族）。原来的写法是 9 处
+     `var(--accent-ink, #4c6fff)` 之类的内联兜底，同样没有定义 —— 而深色下
+     兜底给的是亮蓝，压在深色底上虽然勉强能看，浅色下又各不相同
+     （#3d5f9c / #4c6fff / #4b6ae8 / #4a5fd4 四种）。
+     取 #3d5f9c 是因为它本来就是多数派，且在浅色底上的对比度最好（11–13px 的小字）。
+     不能接 --accent：浅色方案的 --accent 是中性的 #333，那是正文色；
+     深色方案的 --accent 是 #6B8AFF，它的"墨"要再亮一档才压得住深底。 */
+  --accent-ink: #3d5f9c;
 
   --sh: 0 1px 3px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
   --sh-lg: 0 4px 12px rgba(0,0,0,.08), 0 16px 40px rgba(0,0,0,.06);
@@ -199,6 +213,8 @@
   --warn-ink: #e8b64f;
   --danger-ink: #ec7d7b;
   --info-ink: #8BA3FF;
+  /* 与侧边栏选中文字同一个值：深色主色的"墨" */
+  --accent-ink: #8BA3FF;
 
   --sh: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.2);
   --sh-lg: 0 4px 12px rgba(0,0,0,.3), 0 16px 40px rgba(0,0,0,.25);

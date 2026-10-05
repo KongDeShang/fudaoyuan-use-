@@ -90,7 +90,7 @@ const coverLabel = computed(() => {
   justify-content: flex-end;
   padding: 8px;
   border: none;
-  border-radius: var(--radius, 10px);
+  border-radius: var(--r-sm);
   background: transparent;
   cursor: pointer;
 }

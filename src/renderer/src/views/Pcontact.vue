@@ -244,7 +244,7 @@ const {
 .pcontact-timeline { padding: 4px 2px; }
 .tl-card { background: var(--card-2, #f8f7f5); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-sm, 10px); padding: 10px 12px; }
 .tl-card__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.tl-tag { font-size: 11px; color: var(--accent-ink, #4a5fd4); background: rgba(107,138,255,.1); padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.tl-tag { font-size: 11px; color: var(--accent-ink); background: rgba(107,138,255,.1); padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
 .tl-card__topic { font-size: 13px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
 .tl-card__actions { display: flex; gap: 2px; }
 .tl-card__content { font-size: 13px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }

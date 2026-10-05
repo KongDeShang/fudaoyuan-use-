@@ -149,7 +149,7 @@ const detailRecords = computed(() => {
 }
 .org-student-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 16px;
   cursor: pointer;
@@ -178,7 +178,7 @@ const detailRecords = computed(() => {
 }
 .org-group-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 16px;
   cursor: pointer;

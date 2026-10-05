@@ -504,7 +504,7 @@ onMounted(() => {
   flex-wrap: wrap;
   padding: 14px 20px; margin-bottom: 16px;
   background: linear-gradient(135deg, var(--accent-soft, rgba(107,138,255,0.12)), rgba(34,211,238,0.08));
-  border: 1px solid var(--accent-soft-border, rgba(107,138,255,0.35));
+  border: 1px solid var(--accent-line);
   border-radius: var(--r-sm, 10px);
 }
 .onboard-title { font-size: 15px; font-weight: 600; color: var(--text-1); }

@@ -1376,7 +1376,7 @@ function scoreClass(record) {
 .profile__family-role {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent-ink, #3d5f9c);
+  color: var(--accent-ink);
   background: var(--accent-soft, rgba(107,138,255,0.12));
   border: 1px solid var(--accent-line, rgba(107,138,255,0.25));
   border-radius: var(--r-pill, 999px);
@@ -1410,7 +1410,7 @@ function scoreClass(record) {
 .profile__position-tag {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent-ink, #3d5f9c);
+  color: var(--accent-ink);
   background: var(--accent-soft, rgba(107,138,255,0.12));
   border: 1px solid var(--accent-line, rgba(107,138,255,0.25));
   border-radius: var(--r-pill, 999px);

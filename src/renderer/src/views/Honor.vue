@@ -249,7 +249,7 @@ const timelineTitle = computed(() => {
 }
 .honor-group-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 16px;
   cursor: pointer;
@@ -285,7 +285,7 @@ const timelineTitle = computed(() => {
 
 /* 荣誉时间线 */
 .honor-tl-card {
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 10px;
   padding: 10px 12px;
   background: var(--card, #fff);

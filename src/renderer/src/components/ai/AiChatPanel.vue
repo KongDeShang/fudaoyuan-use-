@@ -938,13 +938,13 @@ async function openReport (msg) {
 /* P5 数字口径说明：结论块底部一行小字卡，hover/点击看口径 */
 .ans-caliber {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-color);
+  margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line);
 }
 .ans-caliber__label { font-size: 11px; color: var(--text-3); margin-right: 2px; }
 .ans-caliber__chip {
   cursor: help; font-size: 11.5px; color: var(--text-2);
   padding: 1px 8px; border-radius: 999px;
-  border: 1px solid var(--border-color); background: var(--bg-mute, rgba(0,0,0,0.03));
+  border: 1px solid var(--line); background: var(--card-2);
 }
 .ans-caliber__chip:hover { color: var(--accent); border-color: var(--accent); }
 .ans-caliber__body { font-size: 12.5px; line-height: 1.6; color: var(--text-1); }
@@ -1001,7 +1001,7 @@ async function openReport (msg) {
   font-size: 11px; font-weight: 500; color: var(--accent);
   background: var(--accent-line);
 }
-.write-card--done .write-card__badge { color: var(--ok-ink, #389e0d); background: var(--ok-soft, #f6ffed); }
+.write-card--done .write-card__badge { color: var(--success-ink); background: var(--ok-soft, #f6ffed); }
 .write-card--cancelled .write-card__badge,
 .write-card--expired .write-card__badge { color: var(--text-mute); background: var(--line, #eee); }
 .write-card__rows { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }

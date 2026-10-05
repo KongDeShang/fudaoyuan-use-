@@ -512,10 +512,10 @@ function statusVariant(s) {
 .holiday-dur-preview--empty { color: var(--text-3); font-size: 12px; }
 .leave-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
 .leave-card { background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); padding: 14px 16px; cursor: pointer; transition: box-shadow .2s, transform .15s; }
-.leave-card:hover { box-shadow: var(--shadow-sm, 0 2px 10px rgba(0,0,0,.08)); transform: translateY(-2px); }
+.leave-card:hover { box-shadow: var(--sh-sm); transform: translateY(-2px); }
 .leave-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .leave-card__class { font-size: 16px; font-weight: 700; color: var(--text-1); }
-.leave-card__holiday { font-size: 12px; color: var(--accent-ink, #4b6ae8); background: rgba(107,138,255,.12); border-radius: 999px; padding: 2px 10px; }
+.leave-card__holiday { font-size: 12px; color: var(--accent-ink); background: rgba(107,138,255,.12); border-radius: 999px; padding: 2px 10px; }
 .leave-card__stats { display: flex; gap: 10px; margin: 10px 0; }
 .leave-card__stat { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); border-radius: 6px; padding: 2px 8px; }
 .leave-card__stat--away { color: #b25a00; background: rgba(230,162,60,.15); }

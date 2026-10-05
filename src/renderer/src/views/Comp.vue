@@ -542,7 +542,7 @@ const timelineTitle = computed(() => {
 }
 .comp-group-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 16px;
   cursor: pointer;
@@ -598,14 +598,14 @@ const timelineTitle = computed(() => {
   font-size: 12px;
   color: var(--text-2);
   background: var(--card-2, #fafafa);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 999px;
   white-space: nowrap;
 }
 
 /* 时间线抽屉 */
 .honor-tl-card {
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 10px;
   padding: 10px 12px;
   background: var(--card, #fff);

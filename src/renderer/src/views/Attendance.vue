@@ -708,11 +708,11 @@ function onStudentChange() {
   background: var(--accent-soft, rgba(107,138,255,0.05));
   cursor: pointer;
 }
-.schedule-cell--occupied:hover { background: var(--accent-soft2, rgba(107,138,255,0.12)); }
+.schedule-cell--occupied:hover { background: var(--accent-soft); }
 .schedule-cell--has-record { border-color: var(--danger-line, rgba(179,52,49,0.4)); }
 .schedule-cell--selected {
   border-color: var(--accent);
-  background: var(--accent-soft2, rgba(107,138,255,0.14));
+  background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
@@ -724,7 +724,7 @@ function onStudentChange() {
   border: 1px solid var(--accent-line, rgba(107,138,255,0.25));
   border-radius: var(--r-sm, 8px);
 }
-.bulk-bar__count { font-size: 13px; font-weight: 700; color: var(--accent-ink, #3d5f9c); }
+.bulk-bar__count { font-size: 13px; font-weight: 700; color: var(--accent-ink); }
 .bulk-bar__courses { font-size: 12px; color: var(--text-2); }
 .bulk-bar__actions { margin-left: auto; display: flex; gap: 8px; }
 

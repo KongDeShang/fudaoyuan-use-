@@ -1578,7 +1578,7 @@ function downloadTemplate() {
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* .card-title 同样由全局提供（本页此前把字重写成了 700，与全局的 600 不一致）。 */
 .card-badge {
-  font-size: 11px; color: var(--accent-ink, #4c6fff);
+  font-size: 11px; color: var(--accent-ink);
   background: var(--accent-soft, rgba(107,138,255,.1));
   border-radius: 99px; padding: 2px 10px;
 }
@@ -1593,7 +1593,7 @@ function downloadTemplate() {
   padding: 14px 16px; margin-bottom: 16px;
   border-radius: 12px;
   background: linear-gradient(135deg, var(--accent-soft, rgba(107,138,255,.1)), rgba(34,211,238,.06));
-  border: 1px solid var(--accent-soft-border, rgba(107,138,255,.25));
+  border: 1px solid var(--accent-line);
 }
 .profile-brief__avatar {
   width: 48px; height: 48px; flex-shrink: 0;
@@ -1605,7 +1605,7 @@ function downloadTemplate() {
 .profile-brief__info { min-width: 0; }
 .profile-brief__name { font-size: 16px; font-weight: 700; color: var(--text-1); }
 .profile-brief__meta { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
-.profile-brief__scope { font-size: 12px; color: var(--accent-ink, #4c6fff); margin-top: 3px; }
+.profile-brief__scope { font-size: 12px; color: var(--accent-ink); margin-top: 3px; }
 
 /* ===== 表单 ===== */
 .settings-form :deep(.el-form-item) { margin-bottom: 16px; }
@@ -1656,7 +1656,7 @@ function downloadTemplate() {
    也分不清"导入模板"其实不是备份。 */
 .data-legend { margin: 0 0 16px; padding-left: 18px; font-size: 12.5px; color: var(--text-3); line-height: 1.9; }
 .data-legend b { color: var(--text-2); font-weight: 600; }
-.data-legend__use { color: var(--accent-ink, #4c6fff); }
+.data-legend__use { color: var(--accent-ink); }
 
 /* ===== 自动备份 ===== */
 .backup-block {

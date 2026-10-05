@@ -856,13 +856,13 @@ function onExamSubmit(data) {
 .detail-fail-badge { font-size: 12px; color: var(--danger-ink, #c0392b); background: rgba(217,48,48,.08); padding: 3px 10px; border-radius: 999px; }
 .detail-back { margin-left: auto; }
 .course-list { display: flex; flex-direction: column; gap: 10px; }
-.course-item { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--border, #e4e3dd); border-radius: 12px; cursor: pointer; transition: all .15s; }
+.course-item { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: all .15s; }
 .course-item:hover { border-color: var(--accent, #6B8AFF); background: rgba(107,138,255,.04); }
 .course-item__main { display: flex; align-items: center; gap: 10px; }
 .course-item__subject { font-size: 14px; font-weight: 600; color: var(--text-1); }
 .course-item__meta { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--text-2); }
 .course-timeline { position: relative; padding-left: 20px; display: flex; flex-direction: column; gap: 0; }
-.tl-item { position: relative; padding-bottom: 20px; border-left: 2px solid var(--border, #e4e3dd); padding-left: 18px; margin-left: 4px; }
+.tl-item { position: relative; padding-bottom: 20px; border-left: 2px solid var(--line); padding-left: 18px; margin-left: 4px; }
 .tl-item:last-child { border-left-color: transparent; padding-bottom: 0; }
 .tl-dot { position: absolute; left: -6px; top: 2px; width: 10px; height: 10px; border-radius: 999px; border: 2px solid #fff; }
 .tl-dot--pass { background: var(--success-ink, #0b7a51); }

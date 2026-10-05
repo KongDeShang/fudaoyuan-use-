@@ -75,7 +75,7 @@ function pct (v) {
 .data-panel {
   border: 1px solid var(--line-2, #ececec);
   border-radius: 12px;
-  background: var(--fill-1, #ffffff);
+  background: var(--card);
   margin-bottom: 14px;
 }
 
@@ -175,7 +175,7 @@ function pct (v) {
   flex: 1;
   height: 14px;
   border-radius: 7px;
-  background: var(--fill-2, #f3f3f3);
+  background: var(--card-2);
   overflow: hidden;
 }
 

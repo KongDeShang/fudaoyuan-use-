@@ -538,7 +538,7 @@ function toggleTask(task) {
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; background: transparent; border-radius: 14px; }
 .calendar-day-header { padding: 8px 0 4px; text-align: center; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .calendar-day-header--weekend { color: var(--danger-ink, #b33431); }
-.calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-soft, #f0efec); border-radius: 10px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
+.calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
 .calendar-cell:hover { box-shadow: 0 2px 8px rgba(0,0,0,.06); transform: translateY(-1px); }
 .calendar-cell--weekend { background: var(--card-2, #fafaf8); }
 .calendar-cell--today {
@@ -585,7 +585,7 @@ function toggleTask(task) {
 /* .card-title 由全局提供；.card-title-row / .card-title__hint 是本页自己的布局，留着。 */
 .card-title__hint { font-size: 12px; color: var(--text-3); }
 .schedule-list { display: flex; flex-direction: column; gap: 10px; }
-.schedule-item { display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; border-radius: 12px; background: var(--card, #fff); border: 1px solid var(--line-soft, #f0efec); border-left: 3px solid var(--accent); transition: box-shadow var(--dur-fast); }
+.schedule-item { display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; border-radius: 12px; background: var(--card, #fff); border: 1px solid var(--line-2); border-left: 3px solid var(--accent); transition: box-shadow var(--dur-fast); }
 .schedule-item:hover { box-shadow: 0 2px 10px rgba(0,0,0,.05); }
 .schedule-item__date-badge { min-width: 48px; text-align: center; background: var(--accent-soft, rgba(107,138,255,0.1)); border-radius: 10px; padding: 8px; }
 .schedule-item__day { font-size: 20px; font-weight: 700; color: var(--accent); }

@@ -206,7 +206,7 @@ function handleThemeChange(pref) {
   border-bottom: 1px solid var(--line-2, #f0f0f0);
 }
 .notify-item:hover {
-  background: var(--fill-2, #f5f5f5);
+  background: var(--card-2);
 }
 .notify-item--unread .notify-item__title {
   font-weight: 600;
@@ -234,7 +234,7 @@ function handleThemeChange(pref) {
 }
 .notify-item__time {
   font-size: 11px;
-  color: var(--text-4, #b0b0b0);
+  color: var(--text-mute);
   margin-top: 3px;
 }
 .notify-item__dot {

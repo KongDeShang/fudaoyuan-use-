@@ -111,7 +111,7 @@ function openProfile(s) {
 }
 .alumni-group-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 16px;
   cursor: pointer;
@@ -147,7 +147,7 @@ function openProfile(s) {
 }
 .alumni-student-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 14px;
   cursor: pointer;

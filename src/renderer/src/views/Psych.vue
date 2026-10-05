@@ -382,7 +382,7 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
   gap: 12px;
   flex-wrap: wrap;
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 12px;
   padding: 10px 14px;
   margin-bottom: 12px;
@@ -411,7 +411,7 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 }
 .psych-group-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 16px;
   cursor: pointer;
@@ -441,7 +441,7 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 }
 .psych-student-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 14px;
   cursor: pointer;
@@ -477,7 +477,7 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 /* 学生时间线 */
 .psych-tl-list { display: flex; flex-direction: column; gap: 10px; }
 .psych-tl-card {
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 12px;
   padding: 12px 14px;
   background: var(--card, #fff);

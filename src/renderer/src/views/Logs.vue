@@ -309,8 +309,8 @@ async function clearLogs() {
 .log-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }
 .log-stat {
   display: flex; flex-direction: column; gap: 2px;
-  padding: 12px 16px; border-radius: var(--radius, 10px);
-  background: var(--card, #fff); border: 1px solid var(--line-soft, #f0efec);
+  padding: 12px 16px; border-radius: var(--r-sm);
+  background: var(--card, #fff); border: 1px solid var(--line-2);
 }
 .log-stat__value { font-size: 22px; font-weight: 600; color: var(--text-1, #1f2329); font-variant-numeric: tabular-nums; }
 .log-stat__label { font-size: 12px; color: var(--text-mute, #8a8f99); }
@@ -339,18 +339,18 @@ async function clearLogs() {
 .log-detail {
   margin: 0 12px 8px 104px; padding: 10px 12px;
   border-radius: var(--r-xs, 6px); background: var(--card-2, #fafafa);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
 }
 .log-detail__meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-mute, #8a8f99); margin-bottom: 8px; }
 .log-detail__note { font-size: 12px; color: var(--text-mute, #8a8f99); }
 .log-diff { width: 100%; border-collapse: collapse; font-size: 12px; }
 .log-diff th {
   text-align: left; font-weight: 500; color: var(--text-mute, #8a8f99);
-  padding: 4px 8px; border-bottom: 1px solid var(--line-soft, #f0efec);
+  padding: 4px 8px; border-bottom: 1px solid var(--line-2);
 }
 .log-diff td { padding: 4px 8px; vertical-align: top; color: var(--text-2, #4e5969); word-break: break-word; }
 .log-diff__field { color: var(--text-1, #1f2329); white-space: nowrap; }
-.log-diff__old { text-decoration: line-through; text-decoration-color: var(--line-3, #d8d8d8); opacity: 0.75; }
+.log-diff__old { text-decoration: line-through; text-decoration-color: var(--line-strong); opacity: 0.75; }
 .log-diff__new { color: var(--text-1, #1f2329); }
 
 .log-footnote { margin-top: 12px; font-size: 12px; color: var(--text-mute, #8a8f99); }

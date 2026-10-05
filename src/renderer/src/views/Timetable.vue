@@ -300,7 +300,7 @@ async function onSubmit(data) {
 .lesson__meta { font-size: 11px; color: var(--text-3); }
 .lesson__weeks {
   font-size: 10px;
-  color: var(--accent-ink, #3d5f9c);
+  color: var(--accent-ink);
   background: var(--accent-soft, rgba(107,138,255,0.12));
   border-radius: var(--r-pill, 999px);
   padding: 0 6px;

@@ -486,7 +486,7 @@ async function openAttach(record) {
 }
 .policy-card {
   background: var(--card, #fff);
-  border: 1px solid var(--line-soft, #f0efec);
+  border: 1px solid var(--line-2);
   border-radius: 14px;
   padding: 14px 16px;
   cursor: pointer;
@@ -539,7 +539,7 @@ async function openAttach(record) {
 .policy-versions {
   margin: 0 12px 8px 12px;
   padding: 8px 12px;
-  border-left: 2px solid var(--line-soft, #f0efec);
+  border-left: 2px solid var(--line-2);
   display: flex;
   flex-direction: column;
   gap: 6px;

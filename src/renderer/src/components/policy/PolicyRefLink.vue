@@ -41,7 +41,7 @@ const entry = computed(() => modulePolicyRef(domainAt(route.path), store.policy)
   font-size: 12px;
   color: var(--text-2, #606266);
   text-decoration: none;
-  background: var(--fill-2, #f5f5f5);
+  background: var(--card-2);
   border: 1px solid var(--line-2, #ebeef5);
 }
 
