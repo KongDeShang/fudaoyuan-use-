@@ -488,3 +488,71 @@ describe('写提案卡：状态白名单与往返', () => {
     expect(loadMessages([{ messages: [msg({ writeProposal: null })] }]).messages[0].writeProposal).toBe(null)
   })
 })
+
+describe('敏感字段落盘只留指针', () => {
+  const INFO = [
+    '张伟 · 计算机1班 · 男',
+    '· 学号：2023001',
+    '· 电话：13812345678',
+    '· 身份证号：110101199001011234',
+    '· 宿舍：1号楼101',
+    '· 家庭住址：某省某市某区某路 1 号',
+    '· 紧急联系人：张父（父亲）13900000000',
+    '· 家庭情况：3 口人：父 张父（务农）；母 李母'
+  ].join('\n')
+
+  it('五类敏感行换成指针，其余原样留着', () => {
+    const [stored] = toStoredMessages([msg({ role: 'assistant', authority: INFO })])
+    expect(stored.authority).toBe([
+      '张伟 · 计算机1班 · 男',
+      '· 学号：2023001',
+      '· 电话：见学生档案',
+      '· 身份证号：见学生档案',
+      '· 宿舍：1号楼101',
+      '· 家庭住址：见学生档案',
+      '· 紧急联系人：见学生档案',
+      '· 家庭情况：见学生档案'
+    ].join('\n'))
+  })
+
+  it('号码在磁盘上一个都不剩（防止只改了行首标签）', () => {
+    const [stored] = toStoredMessages([msg({ role: 'assistant', authority: INFO })])
+    for (const secret of ['13812345678', '110101199001011234', '13900000000', '某路 1 号', '李母']) {
+      expect(stored.authority).not.toContain(secret)
+    }
+  })
+
+  it('**旧数据**重写一遍也收干净（这是放在落盘口而不是装配口的理由）', () => {
+    // 模拟磁盘上已经躺着一条带原文的老消息：读回来、再落盘
+    const legacy = [{ messages: [msg({ role: 'assistant', authority: INFO })] }]
+    const { messages } = loadMessages(legacy)
+    const [again] = toStoredMessages(messages)
+    expect(again.authority).toContain('· 身份证号：见学生档案')
+    expect(again.authority).not.toContain('110101199001011234')
+  })
+
+  it('润色文本（content）同样过一遍，模型那层不是逃逸通道', () => {
+    const [stored] = toStoredMessages([msg({ role: 'assistant', content: '· 电话：13812345678', authority: '' })])
+    expect(stored.content).toBe('· 电话：见学生档案')
+  })
+
+  it('不动内存里的那条消息（当次气泡照旧显示完整号码）', () => {
+    const live = msg({ role: 'assistant', authority: INFO })
+    toStoredMessages([live])
+    expect(live.authority).toBe(INFO)
+  })
+
+  it('幂等：已经是"见学生档案"的行再落一次盘还是它', () => {
+    const once = toStoredMessages([msg({ role: 'assistant', authority: INFO })])[0]
+    const twice = toStoredMessages([once])[0]
+    expect(twice.authority).toBe(once.authority)
+  })
+
+  it('行首没有 `· 字段名：` 形状的普通句子不受影响', () => {
+    const [stored] = toStoredMessages([msg({
+      role: 'assistant',
+      authority: '电话是两个学生都留了，但家庭住址这一列空着'
+    })])
+    expect(stored.authority).toBe('电话是两个学生都留了，但家庭住址这一列空着')
+  })
+})
