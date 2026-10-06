@@ -98,9 +98,9 @@
  */
 import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useAppStore } from '../stores/appStore'
-import { collectWorkData, buildSummary, monthRange, semesterRange, summaryToMarkdown } from '../utils/workSummary'
-import { exportSummaryNative } from '../utils/ebridge'
+import { useAppStore } from '../../stores/appStore'
+import { collectWorkData, buildSummary, monthRange, semesterRange, summaryToMarkdown } from '../../utils/workSummary'
+import { exportSummaryNative } from '../../utils/ebridge'
 
 defineProps({ modelValue: Boolean })
 defineEmits(['update:modelValue'])

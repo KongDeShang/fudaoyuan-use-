@@ -30,7 +30,7 @@
 <script setup>
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
-import { useTierStore } from '../features/tierStore'
+import { useTierStore } from '../../features/tierStore'
 
 const tierStore = useTierStore()
 const router = useRouter()
