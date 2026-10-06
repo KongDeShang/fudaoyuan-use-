@@ -42,9 +42,10 @@ import './domains/alumni/domain'
 import './domains/policy/domain'
 // 信息采集（批次八）：与政策智库相邻 —— 采回来的条目最终就归档进政策库
 import './domains/feeds/domain'
-import './domains/material/domain'
+// 2026-10-06 用户要求：撤掉「工作素材」「学习助手」，这两个模块的域注册一并删除
+// （domain.js 与视图都没了）。资料库（docs）保留 —— 它是文件柜，与政策附件、
+// 竞赛通知文件共用主进程通道，不是同类东西。
 import './domains/docs/domain'
-import './domains/learning/domain'
 import './domains/settings/domain'
 import './domains/health/domain'
 import './domains/ai/domain'

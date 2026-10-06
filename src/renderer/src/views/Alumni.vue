@@ -3,6 +3,11 @@
     <div class="page-header">
       <h2 class="page-title">往届毕业生</h2>
       <div class="header-actions">
+        <!-- 归档入口就在这一页：设置页里那张卡 2026-10-06 整卡搬到了这里
+             （GraduateArchiveDialog），归档与看归档结果不再隔着一个页面。 -->
+        <el-button type="primary" size="small" @click="archiveVisible = true">
+          <el-icon><FolderOpened /></el-icon> 毕业归档
+        </el-button>
         <el-select v-model="filterBatch" placeholder="全部届别" aria-label="全部届别" clearable size="small" style="width: 140px">
           <el-option v-for="b in batchList" :key="b" :label="b" :value="b" />
         </el-select>
@@ -28,17 +33,17 @@
           <div class="alumni-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
         </div>
         <!-- 两种"空"分开说：库里一条都没有（去归档）与"筛掉了"（清筛选）。
-             原来两种都写「暂无往届毕业生 + 去设置」，筛一个不存在的届别就会
-             把人指到设置页去重新归档 —— 而档案明明都在。 -->
+             归档入口 2026-10-06 从设置页搬到了本页顶部，所以两个按钮一个开弹窗、
+             一个清筛选，都不再跳页。 -->
         <EmptyState
           v-if="!groups.length"
           icon="FolderOpened"
           :title="hasFilter ? '没有符合筛选条件的毕业生' : '暂无往届毕业生'"
-          :description="hasFilter ? '换个届别，或清空搜索词看看' : '在「设置 → 毕业归档」中选择班级完成毕业归档'"
+          :description="hasFilter ? '换个届别，或清空搜索词看看' : '点上方「毕业归档」，勾选毕业班级即可完成归档'"
         >
           <template #action>
             <el-button v-if="hasFilter" @click="clearFilters">清除筛选</el-button>
-            <el-button v-else type="primary" @click="$router.push('/settings')">去设置</el-button>
+            <el-button v-else type="primary" @click="archiveVisible = true">毕业归档</el-button>
           </template>
         </EmptyState>
       </div>
@@ -70,7 +75,7 @@
           v-if="!detailRecords.length"
           icon="FolderOpened"
           :title="searching ? '该班级没有匹配的学生' : '该班级暂无毕业生'"
-          :description="searching ? '清空搜索词看看这个班的全部毕业生' : '可在设置中调整毕业归档范围'"
+          :description="searching ? '清空搜索词看看这个班的全部毕业生' : '可在「毕业归档」中调整归档范围'"
         >
           <template #action>
             <el-button v-if="searching" @click="search = ''">清空搜索</el-button>
@@ -78,6 +83,11 @@
         </EmptyState>
       </div>
     </template>
+
+    <!-- 毕业归档弹窗。**必须待在根 .alumni-view 里面** —— 挂在外面就成多根组件，
+         路由出口的 <transition mode="out-in"> 离开动画永不结束，切页后内容区
+         会剩一片空白（2026-10-06 首页刚踩过这个坑，见 tests/singleRootViews.test.js）。 -->
+    <GraduateArchiveDialog v-model="archiveVisible" />
   </div>
 </template>
 
@@ -86,9 +96,11 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import GraduateArchiveDialog from '../components/student/GraduateArchiveDialog.vue'
 
 const store = useAppStore()
 
+const archiveVisible = ref(false)
 const filterBatch = ref('')
 const search = ref('')
 const drillIn = ref('')

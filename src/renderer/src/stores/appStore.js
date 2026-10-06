@@ -108,8 +108,6 @@ export const useAppStore = defineStore('app', () => {
   // 往届毕业生档案（毕业归档：从 students 移入，按届别组织）
   const alumni = ref([])
   const policy = ref([])
-  const material = ref([])
-  const learning = ref([])
   // 信息采集源（批次八 · 10a）：用户自己配的规则（列表页地址 + 选择器 + 编码）。
   // **默认一条都没有** —— 计划里那句"选择性安装：默认不装任何源"就是靠这个成立的：
   // 不预置任何 URL，也就不会有一个"一装就失败"的内置源在列表里躺着。
@@ -401,8 +399,6 @@ export const useAppStore = defineStore('app', () => {
         graduate.value = data.graduate || []
         alumni.value = data.alumni || []
         policy.value = data.policy || []
-        material.value = data.material || []
-        learning.value = data.learning || []
         feedSources.value = data.feedSources || []
         feedItems.value = data.feedItems || []
         settings.value = data.settings || {}
@@ -472,8 +468,6 @@ export const useAppStore = defineStore('app', () => {
       graduate: toRaw(graduate.value),
       alumni: toRaw(alumni.value),
       policy: toRaw(policy.value),
-      material: toRaw(material.value),
-      learning: toRaw(learning.value),
       feedSources: toRaw(feedSources.value),
       feedItems: toRaw(feedItems.value),
       settings: toRaw(settings.value),
@@ -534,8 +528,6 @@ export const useAppStore = defineStore('app', () => {
     graduate.value = ensureArray(data.graduate)
     alumni.value = ensureArray(data.alumni)
     policy.value = ensureArray(data.policy)
-    material.value = ensureArray(data.material)
-    learning.value = ensureArray(data.learning)
     feedSources.value = ensureArray(data.feedSources)
     feedItems.value = ensureArray(data.feedItems)
     settings.value = ensureObj(data.settings)
@@ -550,7 +542,7 @@ export const useAppStore = defineStore('app', () => {
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
       'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards', 'comp_works',
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
-      'graduate', 'alumni', 'policy', 'material', 'learning', 'feedSources', 'feedItems', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts', 'workSummaries'
+      'graduate', 'alumni', 'policy', 'feedSources', 'feedItems', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts', 'workSummaries'
     ]
     // 这里**不走 markDirty**：那会给上面每一个 part 各排一个 flush 定时器、各写一次库。
     // 代价是绕开了 markDirty 里那次 dataRevision++，所以要在这里补一次 ——
@@ -637,7 +629,7 @@ export const useAppStore = defineStore('app', () => {
     scores, zongce, timetable, finance, honor, comp,
     comp_awards: compAwards, comp_works: compWorks,
     party, org, focus, psych, meeting, safety, tasks, talks, node,
-    graduate, alumni, policy, material, learning, feedSources, feedItems, custom,
+    graduate, alumni, policy, feedSources, feedItems, custom,
     // 下面四个不是"业务集合"，但仍然出现在快照里、也确实有删除入口
     // （历史总结在首页面板里能删）。列进来是为了让"快照里凡是数组的都在
     // 这张表里"这条不变量成立 —— 有了这条不变量，测试才敢写成
@@ -774,7 +766,7 @@ export const useAppStore = defineStore('app', () => {
     warnhelp, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
-    graduate, alumni, policy, material, learning, feedSources, feedItems,
+    graduate, alumni, policy, feedSources, feedItems,
     settings, custom, seatPlan, logs, conversations, drafts, workSummaries,
     // 别名
     comp_awards: compAwards,

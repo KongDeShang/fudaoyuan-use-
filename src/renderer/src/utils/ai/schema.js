@@ -103,7 +103,7 @@ for (const [key, def] of Object.entries(RECORD_EDITOR_FIELDS)) {
   COLLECTIONS[key] = { label: def.title || key, route: null, editorFields, fields, viaEditor: true }
 }
 // 这些域在 store 上有集合、但没有登记字段（也没接编辑器）—— 明确标出来
-for (const key of ['timetable', 'meeting', 'comp', 'node', 'alumni', 'policy', 'material', 'learning']) {
+for (const key of ['timetable', 'meeting', 'comp', 'node', 'alumni', 'policy']) {
   if (!COLLECTIONS[key]) COLLECTIONS[key] = { label: key, route: null, fields: null }
 }
 

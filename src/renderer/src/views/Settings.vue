@@ -2,7 +2,7 @@
   <div class="settings-view">
     <div class="page-header">
       <h2 class="page-title">⚙️ 设置</h2>
-      <p class="page-sub">身份信息、学期锚点、毕业归档与数据管理</p>
+      <p class="page-sub">身份信息、学期锚点与数据管理</p>
     </div>
 
     <div class="settings-stack">
@@ -244,40 +244,9 @@
           </el-dialog>
         </el-card>
 
-        <!-- 毕业归档 -->
-        <el-card shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">🎓 毕业归档</span>
-              <span class="card-badge">按届归档</span>
-            </div>
-          </template>
-          <el-form label-width="76px" size="default" class="settings-form">
-            <el-form-item label="毕业届别">
-              <el-input v-model="graduateBatch" placeholder="如：2026届">
-                <template #prepend>🏷️</template>
-              </el-input>
-            </el-form-item>
-            <el-form-item label="选择班级">
-              <el-collapse style="width: 100%" class="grad-collapse">
-                <el-collapse-item
-                  :title="graduateClasses.length ? `已选 ${graduateClasses.length} 个班（点击调整）` : `点击展开勾选毕业班级（共 ${store.classList.length} 个班）`"
-                  name="classes"
-                >
-                  <el-checkbox-group v-model="graduateClasses" class="grad-classes">
-                    <el-checkbox v-for="c in store.classList" :key="c" :label="c" :value="c" />
-                  </el-checkbox-group>
-                </el-collapse-item>
-              </el-collapse>
-            </el-form-item>
-            <el-form-item>
-              <el-button type="danger" class="save-btn" @click="confirmGraduate">
-                <el-icon><FolderOpened /></el-icon> 确认毕业并归档
-              </el-button>
-              <div class="form-tip" style="width: 100%">毕业后所选班级学生档案移入「往届毕业生」侧边栏，在校生各模块不再显示；数据仍按学生姓名与成绩、荣誉、宿舍等关联保留。</div>
-            </el-form-item>
-          </el-form>
-        </el-card>
+        <!-- 毕业归档卡 2026-10-06 整卡搬去「往届毕业生」页（见
+             components/student/GraduateArchiveDialog.vue）——归档与看归档结果
+             本来就该在同一页，设置页不再保留入口。 -->
 
         <!-- 数据管理 -->
         <el-card shadow="never" class="settings-card">
@@ -1207,25 +1176,8 @@ function saveSettings() {
   ElMessage.success('设置已保存')
 }
 
-// ===== 毕业归档 =====
-const graduateBatch = ref('')
-const graduateClasses = ref([])
-function confirmGraduate() {
-  if (!graduateClasses.value.length) {
-    ElMessage.warning('请先选择要毕业的班级')
-    return
-  }
-  const n = graduateClasses.value.reduce((sum, c) => sum + store.students.filter(s => s.class === c).length, 0)
-  ElMessageBox.confirm(
-    `将 ${n} 名学生按「${graduateBatch.value || '往届'}」归档并移入往届毕业生，此后在校生模块不再显示。确认毕业？`,
-    '毕业归档',
-    { type: 'warning', confirmButtonText: '确认毕业' }
-  ).then(() => {
-    const moved = store.graduateStudents(graduateClasses.value, graduateBatch.value)
-    graduateClasses.value = []
-    ElMessage.success(`已归档 ${moved} 名学生到往届毕业生`)
-  }).catch(() => {})
-}
+// 毕业归档的逻辑 2026-10-06 搬到了 components/student/GraduateArchiveDialog.vue
+// （入口在「往届毕业生」页）。
 
 function handlePrefChange(pref) {
   // 不弹提示：整屏配色立刻变就是反馈本身
@@ -1828,16 +1780,6 @@ function downloadTemplate() {
   color: #fff;
 }
 .pref-desc { font-size: 12.5px; color: var(--text-3); margin: 12px 0 0; line-height: 1.6; }
-
-/* ===== 毕业归档 ===== */
-.grad-collapse :deep(.el-collapse-item__header) {
-  height: auto; line-height: 1.5; padding: 10px 12px;
-  border-radius: 8px; background: var(--card-2, #fafafa);
-  border: none; font-size: 13px; color: var(--text-1);
-}
-.grad-collapse :deep(.el-collapse-item__wrap) { border: none; }
-.grad-classes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 4px 4px; }
-.grad-classes :deep(.el-checkbox) { margin-right: 0; }
 
 /* ===== 数据管理 ===== */
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; }

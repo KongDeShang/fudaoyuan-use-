@@ -4,8 +4,11 @@ registerDomain({
   id: 'alumni',
   label: '往届毕业生',
   icon: 'FolderOpened',
-  group: '学生事务',
-  order: 12,
+  // 2026-10-06：从「学生事务」组挪下来。归档这条线（谁毕业了、毕业后去哪）
+  // 跟毕业生就业、资料库是一件事，放在一起找得着；它原先在「学生事务」
+  // 组排最后，与同组的考勤/宿舍/处分并不是一回事。
+  group: '就业与资料',
+  order: 1,
   routes: [
     {
       path: '/alumni',

@@ -382,7 +382,7 @@ function generateTalk(students) {
  * 那 26 个集合 —— 其余原样留着。其中 `alumni` 最坑：旧往届生留在库里，
  * `store.studentByName` 先查在读再查往届，于是**跨模块的姓名解析会被这份残留命中**
  * （考勤、成绩、宿舍、档案抽屉都按姓名找人），生成完示例数据看到的是两批人的混合结果。
- * 另外几项（政策文件 / 材料归档 / 学习资料 / 操作日志 / AI 对话 / 自定义字段 / 座位表 /
+ * 另外几项（政策文件 / 信息采集 / 操作日志 / AI 对话 / 自定义字段 / 座位表 /
  * 毕业生就业）属于"列表看着是空壳、点进去还有旧内容"。
  *
  * 两张表是 `backup.js` 的全量集合定义（BACKUP_COLLECTIONS + BACKUP_OBJECTS）的一个**划分**，
@@ -396,7 +396,7 @@ const DEMO_GENERATED_COLLECTIONS = [
   'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety'
 ]
 const DEMO_CLEARED_COLLECTIONS = [
-  'alumni', 'graduate', 'policy', 'material', 'learning', 'feedSources', 'feedItems',
+  'alumni', 'graduate', 'policy', 'feedSources', 'feedItems',
   'logs', 'conversations', 'drafts', 'workSummaries'
 ]
 const DEMO_GENERATED_OBJECTS = ['settings']

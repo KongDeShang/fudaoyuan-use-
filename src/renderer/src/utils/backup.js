@@ -24,8 +24,10 @@ export const BACKUP_VERSION = '1.0.0'
  *
  * v1 → v2：补 timetable / comp_works / alumni 三个集合，
  *          并把两个驼峰键名搬回下划线（见 SCHEMA_MIGRATIONS[1]）。
+ * v2 → v3：删掉已撤栏目的 material / learning 两个集合
+ *          （见 SCHEMA_MIGRATIONS[2]）。
  */
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -42,7 +44,7 @@ export const COLLECTION_LABELS = {
   party: '党团发展', org: '班团组织', focus: '重点学生', psych: '心理摸排',
   meeting: '主题班会', safety: '安全事件', alumni: '往届毕业生', tasks: '工作任务',
   talks: '谈话记录', node: '日程表', graduate: '毕业生就业', policy: '政策文件',
-  material: '材料归档', learning: '学习资料', feedSources: '信息采集源', feedItems: '采集到的新条目', logs: '操作日志', conversations: 'AI 对话记录',
+  feedSources: '信息采集源', feedItems: '采集到的新条目', logs: '操作日志', conversations: 'AI 对话记录',
   drafts: 'AI 写入草稿', workSummaries: '工作总结',
   settings: '系统设置', custom: '自定义字段', seatPlan: '座位表'
 }
@@ -58,7 +60,7 @@ export const BACKUP_COLLECTIONS = [
   'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
   'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
   'tasks', 'talks', 'node',
-  'graduate', 'policy', 'material', 'learning', 'feedSources', 'feedItems',
+  'graduate', 'policy', 'feedSources', 'feedItems',
   'logs', 'conversations', 'drafts', 'workSummaries'
 ]
 
@@ -202,6 +204,16 @@ export const SCHEMA_MIGRATIONS = {
       if (next[to] === undefined && Array.isArray(next[from])) next[to] = next[from]
       delete next[from]
     }
+    return next
+  },
+  2: (data) => {
+    // 「工作素材」「学习助手」两个栏目撤了（2026-10-06），集合一并删除。
+    // 这里**只删键、不搬数据**：栏目都没了，留着两份没人能打开的数据只会让
+    // 老用户在"数据统计"里看到两个永远为空的栏目名。删除是幂等的 ——
+    // 键不在时 delete 也不报错，重复跑迁移结果一致（dataMigration.js 契约②）。
+    const next = { ...data }
+    delete next.material
+    delete next.learning
     return next
   }
 }

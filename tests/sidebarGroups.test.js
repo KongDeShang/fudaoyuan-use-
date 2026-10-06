@@ -31,9 +31,7 @@ import '../src/renderer/src/domains/graduate/domain'
 import '../src/renderer/src/domains/alumni/domain'
 import '../src/renderer/src/domains/policy/domain'
 import '../src/renderer/src/domains/feeds/domain'
-import '../src/renderer/src/domains/material/domain'
 import '../src/renderer/src/domains/docs/domain'
-import '../src/renderer/src/domains/learning/domain'
 import '../src/renderer/src/domains/settings/domain'
 import '../src/renderer/src/domains/health/domain'
 import '../src/renderer/src/domains/ai/domain'
@@ -72,7 +70,29 @@ describe('D4 · 政策与信息 独立成组', () => {
     expect(labels).not.toContain('信息采集')
     // 就业与资料这一栏还在，里面是就业与班务资料
     expect(labels).toContain('毕业生就业')
-    expect(labels).toContain('工作素材')
+    expect(labels).toContain('资料库')
+  })
+
+  it('「就业与资料」的顺序是 毕业生就业 → 往届毕业生 → 资料库', () => {
+    // 2026-10-06：往届毕业生从「学生事务」挪到这里，要求紧跟毕业生就业。
+    // 顺序靠显式 order（graduate 默认 0 / alumni 1 / docs 2）——
+    // 若谁把 order 去掉，就只剩 main.js 的注册顺序在兜底，那不是能靠读代码看出来的东西。
+    const labels = groupNamed('就业与资料').items.map(i => i.label)
+    expect(labels).toEqual(['毕业生就业', '往届毕业生', '资料库'])
+  })
+
+  it('撤掉的两个栏目不在任何一组里', () => {
+    // 「工作素材」「学习助手」连同域、视图、数据集合一起删了（2026-10-06）。
+    // 侧边栏是遍历域注册生成的，所以这里断言的是"注册表里真的没有了"。
+    const all = getMenus().flatMap(g => g.items.map(i => i.label))
+    expect(all).not.toContain('工作素材')
+    expect(all).not.toContain('学习助手')
+    expect(getDomains().map(d => d.id)).not.toContain('material')
+    expect(getDomains().map(d => d.id)).not.toContain('learning')
+  })
+
+  it('往届毕业生离开了「学生事务」组', () => {
+    expect(groupNamed('学生事务').items.map(i => i.label)).not.toContain('往届毕业生')
   })
 
   it('排序：政策与信息排在就业与资料之后、系统之前', () => {

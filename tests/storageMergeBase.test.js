@@ -1,5 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+// 这些用例里的库都是"当前版本"，跟着 SCHEMA_VERSION 走 —— 写死数字的话，
+// 每次升版本它们都会悄悄变成"旧库"，于是多跑一次迁移，测的就不是合并底稿了。
+import { SCHEMA_VERSION } from '../src/renderer/src/utils/backup.js'
 
 /**
  * 落盘时的**合并底稿**怎么挑（批次五 · 7c 的探针把它揪出来的）。
@@ -201,7 +204,7 @@ describe('迁移回写：库内容以迁移结果为准', () => {
     await store.initStore()
 
     expect(store.compAwards).toHaveLength(1)         // 数据搬过去了
-    expect(store.settings.schemaVersion).toBe(2)     // 版本号盖上了
+    expect(store.settings.schemaVersion).toBe(SCHEMA_VERSION)  // 版本号盖上了（v1 → 当前）
     expect(store.migrationError).toBe('')
 
     // 两份副本都要是"迁移结果"，而不是"旧库 + 新键"
@@ -217,13 +220,13 @@ describe('合并底稿：主库落后于副本时以副本为准', () => {
   it('装载时用了副本，之后没标脏的集合不会被主库的旧值写回去', async () => {
     // 主库那份更旧：上一次写入只落进了副本（主库写失败过），两边的 talks 不一样
     const idb = fakeIndexedDB({
-      blob: { students: [], talks: [], settings: { userName: '王老师', schemaVersion: 2 }, _savedAt: 111 }
+      blob: { students: [], talks: [], settings: { userName: '王老师', schemaVersion: SCHEMA_VERSION }, _savedAt: 111 }
     })
     globalThis.indexedDB = idb.api
     const ls = fakeLocalStorage({
       students: [{ id: 's1', name: '张三' }],
       talks: [{ id: 't1' }],
-      settings: { userName: '王老师', schemaVersion: 2 },
+      settings: { userName: '王老师', schemaVersion: SCHEMA_VERSION },
       _savedAt: 222
     })
     globalThis.localStorage = ls
@@ -243,9 +246,9 @@ describe('合并底稿：主库落后于副本时以副本为准', () => {
 
   it('主库是最新的那份时不去读副本（每次落盘都 parse 4MB 是白付的代价）', async () => {
     globalThis.indexedDB = fakeIndexedDB({
-      blob: { students: [{ id: 's1' }], settings: { userName: '王老师', schemaVersion: 2 }, _savedAt: 222 }
+      blob: { students: [{ id: 's1' }], settings: { userName: '王老师', schemaVersion: SCHEMA_VERSION }, _savedAt: 222 }
     }).api
-    const ls = fakeLocalStorage({ students: [], settings: { userName: '王老师', schemaVersion: 2 }, _savedAt: 111 })
+    const ls = fakeLocalStorage({ students: [], settings: { userName: '王老师', schemaVersion: SCHEMA_VERSION }, _savedAt: 111 })
     globalThis.localStorage = ls
 
     const store = await freshStore()
@@ -261,10 +264,10 @@ describe('合并底稿：主库落后于副本时以副本为准', () => {
 
   it('只有副本写成功的那一次改动，会在下一次保存时补进主库（不静默回退）', async () => {
     const idb = fakeIndexedDB({
-      blob: { talks: [], settings: { userName: '王老师', schemaVersion: 2 }, _savedAt: 111 }
+      blob: { talks: [], settings: { userName: '王老师', schemaVersion: SCHEMA_VERSION }, _savedAt: 111 }
     })
     globalThis.indexedDB = idb.api
-    const ls = fakeLocalStorage({ talks: [], settings: { userName: '王老师', schemaVersion: 2 }, _savedAt: 111 })
+    const ls = fakeLocalStorage({ talks: [], settings: { userName: '王老师', schemaVersion: SCHEMA_VERSION }, _savedAt: 111 })
     globalThis.localStorage = ls
 
     const store = await freshStore()
@@ -272,7 +275,7 @@ describe('合并底稿：主库落后于副本时以副本为准', () => {
 
     // 第一次：主库写不进去，只有副本落到盘上
     idb.state.failPut = true
-    store.settings = { userName: '王老师', schemaVersion: 2, lastBackupAt: '刚刚' }
+    store.settings = { userName: '王老师', schemaVersion: SCHEMA_VERSION, lastBackupAt: '刚刚' }
     store.markDirty('settings')
     await settle()
     expect(ls.blob.settings.lastBackupAt).toBe('刚刚')
@@ -305,7 +308,7 @@ describe('恢复出厂的写入代际：卡在读取途中的保存在删除之�
   it('在途写入不会把刚删掉的数据写回主库或副本', async () => {
     const seedData = {
       students: [{ id: 's1', name: '张三' }],
-      settings: { userName: '王老师', schemaVersion: 2 },
+      settings: { userName: '王老师', schemaVersion: SCHEMA_VERSION },
       _savedAt: 111
     }
     const ls = fakeLocalStorage(seedData)
@@ -314,7 +317,7 @@ describe('恢复出厂的写入代际：卡在读取途中的保存在删除之�
     globalThis.indexedDB = idb.api
 
     const store = await freshStore()
-    store.settings = { userName: '王老师', schemaVersion: 2, lastBackupAt: '刚刚' }
+    store.settings = { userName: '王老师', schemaVersion: SCHEMA_VERSION, lastBackupAt: '刚刚' }
     // settings 属于 SAVE_SYNC_PARTS：markDirty 会**同步**冲进 saveToStorage，
     // 停在 `await idbLoad()` 上 —— 这就是那条"在途写入"，不需要等定时器
     store.markDirty('settings')

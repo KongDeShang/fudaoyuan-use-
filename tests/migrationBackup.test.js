@@ -166,7 +166,7 @@ describe('migrationBackupPayload：导出的那份要能直接导入回去', () 
     // 导入时走的是这条路（backup.js 的 migrateBackup）
     const { data, fromVersion, steps } = migrateBackup(p)
     expect(fromVersion).toBe(1)
-    expect(steps).toEqual(['v1→v2'])
+    expect(steps).toEqual(['v1→v2', 'v2→v3'])
     expect(data.comp_awards).toEqual([{ id: 'a1' }])
     expect(data.comp_works).toEqual([{ id: 'w1' }])
     expect(data.compAwards).toBeUndefined()

@@ -208,13 +208,6 @@ export const DOMAINS = {
     label: '政策智库', route: '/policy', collection: 'policy', askable: false,
     words: ['政策', '文件', '制度']
   },
-  material: {
-    label: '工作素材', route: '/material', collection: 'material', askable: false,
-    words: ['素材', '模板']
-  },
-  learning: {
-    label: '学习助手', route: '/learning', collection: null, askable: false, words: []
-  },
   logs: {
     // 操作日志：store.addLog 统一写入（AI写入/示例数据/模型管理等），
     // 本域提供 AI 查询视图（模块 5）

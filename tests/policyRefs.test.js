@@ -138,8 +138,8 @@ describe('模块声明：每个 policyCategory 都必须落在一个真实存在
     // 那会把入口变成 33 个里 19 个点进去是空的。
     const byId = new Map(declared.map(d => [d.id, d.category]))
     const SHOULD_NOT = [
-      'talks', 'pcontact', 'alumni', 'students', 'learning',
-      'comp', 'docs', 'material', 'focus', 'meeting', 'org',
+      'talks', 'pcontact', 'alumni', 'students',
+      'comp', 'docs', 'focus', 'meeting', 'org',
       'home', 'settings', 'policy', 'models', 'logs', 'health', 'tasks', 'ai'
     ]
     for (const id of SHOULD_NOT) {

@@ -221,7 +221,7 @@ describe('评测集 · 兜底层能覆盖什么（把可达面也测出来）', 
   })
 
   it('字段没登记的域，模型写了也会被 schema 拒（不是"查出一堆 0"）', () => {
-    for (const key of ['timetable', 'learning', 'material']) {
+    for (const key of ['timetable']) {
       expect(COLLECTIONS[key].fields, `${key} 的字段未登记这一事实变了`).toBeNull()
       const r = runModelQuery(JSON.stringify({ op: 'count', collection: key }), store)
       expect(r.ok).toBe(false)

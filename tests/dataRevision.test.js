@@ -187,7 +187,7 @@ describe('源码守卫：markDirty 是数据写入的唯一漏斗', () => {
     'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp',
     'compAwards', 'compWorks', 'comp_awards', 'comp_works',
     'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
-    'graduate', 'alumni', 'policy', 'material', 'learning',
+    'graduate', 'alumni', 'policy',
     'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts'
   ])
 

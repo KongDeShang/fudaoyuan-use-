@@ -12,8 +12,8 @@ import { readFileSync } from 'node:fs'
 const read = (p) => readFileSync(new URL(`../src/renderer/src/${p}`, import.meta.url), 'utf8')
 
 const party = read('views/Party.vue')
-const material = read('views/Material.vue')
 const alumni = read('views/Alumni.vue')
+const settings = read('views/Settings.vue')
 
 describe('Party · 历史记录要能改', () => {
   // 列表 `latestOf` 只留每名学生的最新一条（当前阶段），所以"录错的那条"
@@ -49,31 +49,16 @@ describe('Party · 历史记录要能改', () => {
   })
 })
 
-describe('Material · 空态分两种', () => {
-  it('筛空了的说法与"一条都没有"不同，且带上筛的那个分类', () => {
-    expect(material).toMatch(/hasFilter \? `没有「\$\{filterCategory\}」分类的素材` : '暂无工作素材'/)
-    expect(material).toContain('换个分类看看')
-  })
-
-  it('筛空时给的是"清除筛选"，不是把人赶去新增', () => {
-    const empty = material.slice(material.indexOf('<EmptyState'), material.indexOf('</EmptyState>'))
-    expect(empty).toMatch(/v-if="hasFilter" @click="filterCategory = ''"/)
-    expect(empty).toContain('清除筛选')
-    // 新增按钮两种情形都留着（想新增也说得通），但不再是唯一出口
-    expect(empty).toContain('@click="openAdd"')
-  })
-
-  it('判据只看那一个筛选项（材料页只有分类）', () => {
-    expect(material).toContain('const hasFilter = computed(() => !!filterCategory.value)')
-  })
-})
+// Material 的空态断言随栏目一起删了（2026-10-06 撤掉「工作素材」「学习助手」）。
 
 describe('Alumni · 两级空态都要分得开', () => {
-  it('卡片层：筛空了 = 清筛选，而不是"去设置归档"', () => {
+  it('卡片层：筛空了 = 清筛选；库里空 = 就地开归档弹窗，不跳去设置页', () => {
     const block = alumni.slice(alumni.indexOf('alumni-groups'), alumni.indexOf('<!-- 学生卡片 -->'))
     expect(block).toMatch(/hasFilter \? '没有符合筛选条件的毕业生' : '暂无往届毕业生'/)
     expect(block).toContain('@click="clearFilters"')
-    expect(block).toContain("$router.push('/settings')")
+    // 归档入口 2026-10-06 从设置页搬进本页：空态按钮开的是弹窗，不再是路由跳转
+    expect(block).not.toContain("$router.push('/settings')")
+    expect(block).toContain('@click="archiveVisible = true"')
   })
 
   it('钻取层：搜索词把人都筛掉时，不能写成"该班级暂无毕业生"', () => {
@@ -87,5 +72,41 @@ describe('Alumni · 两级空态都要分得开', () => {
     const fn = alumni.slice(alumni.indexOf('function clearFilters'), alumni.indexOf('const groups'))
     expect(fn).toContain("filterBatch.value = ''")
     expect(fn).toContain("search.value = ''")
+  })
+})
+
+describe('毕业归档 · 入口在往届毕业生页，设置页不再有', () => {
+  it('顶部有归档按钮，弹窗挂在根 div 里', () => {
+    expect(alumni).toContain('archiveVisible = true')
+    expect(alumni).toContain('<GraduateArchiveDialog v-model="archiveVisible" />')
+    // 弹窗必须紧挨着根 .alumni-view 的收尾（即**在根节点内部**）：挂到根外面就是
+    // 多根视图，<transition mode="out-in"> 的离开动画永不结束，切页后内容区只剩
+    // 空白 —— 首页 2026-10-06 刚踩过。tests/singleRootViews.test.js 也守这条。
+    expect(alumni).toMatch(/<GraduateArchiveDialog v-model="archiveVisible" \/>\s*<\/div>\s*<\/template>/)
+  })
+
+  it('归档弹窗持有那套表单与唯一的写入口，不再各写一份', () => {
+    const dialog = read('components/student/GraduateArchiveDialog.vue')
+    expect(dialog).toContain('store.graduateStudents(')
+    expect(dialog).toContain('毕业届别')
+    expect(dialog).toContain('确认毕业并归档')
+  })
+
+  it('归档成功就收起来，关掉时清空上一次的勾选', () => {
+    // 这两条是"从常驻的卡变成弹窗"才有的新要求：卡一直摆在页面上，
+    // 表单里的勾选是可见的；弹窗默认收起折叠面板，上一次的勾选看不见，
+    // 留着它下次点确认会连上一轮挑的班一起归掉。
+    const dialog = read('components/student/GraduateArchiveDialog.vue')
+    expect(dialog).toMatch(/ElMessage\.success[\s\S]{0,120}emit\('update:modelValue', false\)/)
+    expect(dialog).toMatch(/@close="reset"/)
+    expect(dialog).toMatch(/function reset\(\) \{\s*classes\.value = \[\]\s*batch\.value = ''/)
+  })
+
+  it('设置页那张卡与它的脚本都删干净了（否则会有两个入口、两处文案）', () => {
+    // 只断言"接线"没了 —— 页面上留着一条指路注释是好事，不该被这条挡住。
+    expect(settings).not.toContain('confirmGraduate')
+    expect(settings).not.toContain('graduateClasses')
+    expect(settings).not.toContain('graduateBatch')
+    expect(settings).not.toContain('🎓 毕业归档')
   })
 })

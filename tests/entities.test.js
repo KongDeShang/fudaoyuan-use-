@@ -41,10 +41,10 @@ describe('termsToRegex：唯一的编译方式', () => {
   })
 })
 
-describe('DOMAINS：32 个业务域的登记', () => {
+describe('DOMAINS：业务域的登记', () => {
   it('每项都有 label，且 words 是数组', () => {
     const keys = Object.keys(DOMAINS)
-    expect(keys.length).toBeGreaterThanOrEqual(30) // 31 个页面 + 派生/留白项
+    expect(keys.length).toBeGreaterThanOrEqual(30) // 页面 + 派生/留白项
     for (const k of keys) {
       expect(typeof DOMAINS[k].label, `${k} 缺 label`).toBe('string')
       expect(DOMAINS[k].label.length, `${k} label 为空`).toBeGreaterThan(0)
@@ -67,7 +67,7 @@ describe('DOMAINS：32 个业务域的登记', () => {
   })
 
   it('留白的域如实标 askable:false —— 凑数的"共 N 条"不如不答', () => {
-    for (const id of ['settings', 'timetable', 'learning']) {
+    for (const id of ['settings', 'timetable']) {
       expect(DOMAINS[id].askable, `${id} 不该标可问`).toBe(false)
     }
   })
