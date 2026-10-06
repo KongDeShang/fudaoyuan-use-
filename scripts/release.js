@@ -31,7 +31,9 @@ const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null
 
 function run(cmd, args, opts = {}) {
   console.log(`\n> ${cmd} ${args.join(' ')}`)
-  const r = spawnSync(cmd, args, { stdio: 'inherit', cwd: root, ...opts })
+  // Windows 下 npx / npm 是 .cmd 包装，必须 shell 执行才能找到；
+  // 其它平台 shell:true 同样安全（spawnSync 会正确转义参数）。
+  const r = spawnSync(cmd, args, { stdio: 'inherit', cwd: root, shell: process.platform === 'win32', ...opts })
   if (r.status !== 0) {
     console.error(`\n✗ ${cmd} 失败（exit ${r.status}）`)
     process.exit(r.status || 1)
