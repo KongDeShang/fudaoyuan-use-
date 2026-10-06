@@ -244,15 +244,24 @@ export function buildTalks(store, opts) {
   }
   const talks = filterRows(raw, 'talks', opts)
   if (!talks.length) return noMatchDraft('谈心谈话', opts, refs)
-  const thisMonth = toDateStr().slice(0, 7)
+  const today = toDateStr()
+  const thisMonth = today.slice(0, 7)
   const month = talks.filter(t => (t.date || '').startsWith(thisMonth)).length
   const pending = talks.filter(t => t.followUp && !t.followUpDone)
-  const overdue = pending.filter(t => t.followUpDate && t.followUpDate < toDateStr())
+  const overdue = pending.filter(t => t.followUpDate && t.followUpDate < today)
   const unique = new Set(talks.map(t => t.studentName).filter(Boolean)).size
   const lines = [
-    `共 ${talks.length} 条谈话记录，覆盖 ${unique} 名学生`,
-    `本月完成 ${month} 人次`
+    `共 ${talks.length} 条谈话记录，覆盖 ${unique} 名学生`
   ]
+  // 「本月完成 N 人次」是**当前自然月**的口径，而上面那行是筛后那批的条数。
+  // 问句把时段挪走之后（「2025年的谈话」），筛后这批里一条都不落在本月 ——
+  // 于是这行变成「本月完成 0 人次」，与上一行的「共 5 条谈话记录」当面打架，
+  // 用户只能以为自己看错了月份。
+  // 时段条件生效且**不含今天**时，这一行没有真话可说：说本月是假的，
+  // 重述上一行的条数又是废话 —— 直接不输出。时段含今天（含"最近 7 天"跨界）时照常。
+  const activeRange = (activeFiltersFor('talks', opts) || {}).range
+  const windowHasToday = !activeRange || (activeRange.start <= today && today <= activeRange.end)
+  if (windowHasToday) lines.push(`本月完成 ${month} 人次`)
   if (pending.length) {
     lines.push(`待回访 ${pending.length} 条，其中已逾回访日期 ${overdue.length} 条`)
   } else {

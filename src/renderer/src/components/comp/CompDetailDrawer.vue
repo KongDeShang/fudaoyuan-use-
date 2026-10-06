@@ -102,6 +102,7 @@ import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { logChangeTo } from '../../utils/operationLog'
+import { confirmDanger } from '../../utils/confirmDanger'
 import { readableIpcError } from '../../utils/ipcError'
 import { safeUrl } from '../../utils/safeUrl'
 import { sizeText, MAX_ATTACH_MB } from '../../utils/policy'
@@ -287,6 +288,13 @@ async function removeNotice() {
   const record = props.record
   const n = record && record.notice
   if (!n) return
+  // 「移除」在界面上就紧挨着「替换文件」，两个都是小号按钮 —— 点错一下
+  // 通知文件就没了，而文件删除**不进回收站**，重新拿到只能回原处重下。
+  // 所以这里先问一句，并把文件名写进标题里（同一屏上可能开着好几条记录）。
+  if (!await confirmDanger(
+    `将把「${n.name || n.storedName}」从这条赛事记录上移除，本机的那份文件也会一起删掉，`
+    + '删除后无法恢复（不进回收站，操作日志也撤不回来）。',
+    '确认移除通知文件')) return
   busy.value = true
   try {
     record.notice = null

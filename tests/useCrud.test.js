@@ -39,6 +39,7 @@ describe('useCrud —— 标准型（写 updatedAt、提示语按业务命名）
       idPrefix: 'disc',
       touch: true,
       messages: { added: '处分已添加', updated: '处分已更新' },
+      subject: '处分记录',
       defaults: DEFAULTS,
       confirmText: () => '确定删除此处分记录吗？'
     })
@@ -93,8 +94,14 @@ describe('useCrud —— 标准型（写 updatedAt、提示语按业务命名）
     const { store, crud } = setup([{ id: 'disc_1' }, { id: 'disc_2' }])
     await crud.confirmDelete(store.discipline[0])
     expect(store.discipline.map(r => r.id)).toEqual(['disc_2'])
-    expect(ElMessageBox.confirm).toHaveBeenCalledWith('确定删除此处分记录吗？', '确认删除',
-      expect.objectContaining({ type: 'warning' }))
+    // B9 起：各页自写的那句原样保留，后面补一句"怎么撤销"；
+    // 标题也从光秃秃的「确认删除」变成带对象名的「确认删除处分记录」。
+    // 文案的完整断言在 tests/restoreDeleted.test.js，这里只确认两件事没串味。
+    const [text, title, opts] = ElMessageBox.confirm.mock.calls[0]
+    expect(text).toContain('确定删除此处分记录吗？')
+    expect(text).toContain('操作日志')
+    expect(title).toBe('确认删除处分记录')
+    expect(opts).toMatchObject({ type: 'warning' })
 
     ElMessageBox.confirm.mockRejectedValueOnce('cancel')
     ElMessage.success.mockClear()   // 清掉上一次成功删除留下的调用，否则断言会误判
@@ -187,12 +194,29 @@ describe('useCrud —— 紧凑型（不写 updatedAt，通用提示语）', () 
     expect(ElMessage.success).toHaveBeenCalledWith('已更新')
   })
 
-  it('无 confirmText 时用默认文案', async () => {
+  it('无 confirmText 时用默认文案（B9：点名对象 + 说清影响 + 给出撤销去处）', async () => {
+    const store = makeStore('focus', [{ id: 'focus_1', studentName: '张伟' }])
+    const crud = useCrud(store, {
+      collection: 'focus', idPrefix: 'focus', subject: '关注记录', defaults: { a: '' }
+    })
+    await crud.confirmDelete(store.focus[0])
+    const [text, title, opts] = ElMessageBox.confirm.mock.calls[0]
+    // 旧文案是「确定删除吗？」—— 不说删的是谁、不说会怎样、不说能不能恢复
+    expect(text).not.toBe('确定删除吗？')
+    expect(text).toContain('关注记录「张伟」')      // 对象名（没配 describe 也会取人名）
+    expect(text).toContain('从列表与各项统计里一起消失')
+    expect(text).toContain('操作日志')
+    expect(title).toBe('确认删除关注记录')
+    expect(opts).toMatchObject({ type: 'warning' })
+  })
+
+  it('subject 缺省时退化成「记录」，但仍然是完整的一句话', async () => {
     const store = makeStore('focus', [{ id: 'focus_1' }])
     const crud = useCrud(store, { collection: 'focus', idPrefix: 'focus', defaults: { a: '' } })
     await crud.confirmDelete(store.focus[0])
-    expect(ElMessageBox.confirm).toHaveBeenCalledWith('确定删除吗？', '确认删除',
-      expect.objectContaining({ type: 'warning' }))
+    const [text, title] = ElMessageBox.confirm.mock.calls[0]
+    expect(title).toBe('确认删除记录')
+    expect(text).toContain('操作日志')
   })
 
   it('defaults 传函数时每次新增都重新求值（日期不会陈旧）', () => {
@@ -236,6 +260,7 @@ describe('useCrud —— 特殊型（学生档案：下划线兼容 + normalize 
       collection: 'students',
       idPrefix: 'stu',
       touch: true,
+      subject: '学生',
       defaults: { studentNo: '', name: '', homeAddr: '', dormRoom: '' },
       pick,
       mapCreate: (draft) => ({ ...draft, normalized: true }),
@@ -263,11 +288,11 @@ describe('useCrud —— 特殊型（学生档案：下划线兼容 + normalize 
   it('确认文案带学生姓名，按钮文案透传', async () => {
     const { store, crud } = setup()
     await crud.confirmDelete({ id: 'stu_1', name: '张伟' })
-    expect(ElMessageBox.confirm).toHaveBeenCalledWith(
-      '确定删除学生「张伟」吗？相关谈话、考勤等记录不会删除。',
-      '确认删除',
-      expect.objectContaining({ type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
-    )
+    const [text, title, opts] = ElMessageBox.confirm.mock.calls[0]
+    expect(text).toContain('确定删除学生「张伟」吗？相关谈话、考勤等记录不会删除。')
+    expect(text).toContain('操作日志')    // B9：补上"删错了怎么找回来"
+    expect(title).toBe('确认删除学生')
+    expect(opts).toMatchObject({ type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
     expect(store.students).toHaveLength(0)
   })
 })

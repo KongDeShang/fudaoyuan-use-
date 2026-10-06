@@ -73,6 +73,12 @@
                 <span class="log-item__detail">
                   {{ log.detail || log.target || '（无描述）' }}
                   <span v-if="log.count > 1" class="log-item__count">共 {{ log.count }} 条</span>
+                  <!-- 删除这一行上挂着一个快照时标出来：不然"哪条能撤"要一行行点开看 -->
+                  <span
+                    v-if="log.undoDelete"
+                    class="log-item__undo"
+                    :class="{ 'log-item__undo--done': log.restoredAt }"
+                  >{{ log.restoredAt ? '已撤销' : '可撤销' }}</span>
                 </span>
                 <span v-if="canSeeDetail" class="log-item__chevron" :class="{ 'is-open': expandedId === log.id }">
                   <el-icon><ArrowDown /></el-icon>
@@ -99,6 +105,19 @@
                   </tbody>
                 </table>
                 <div v-else class="log-detail__note">这条日志没有字段级差异（新增或删除整条记录）。</div>
+
+                <!-- 撤销删除（B9）：删除时留下的快照，把记录原样放回原来的位置 -->
+                <div v-if="log.undoDelete" class="log-undo">
+                  <span v-if="log.restoredAt" class="log-undo__done">
+                    已撤销：这条记录已经放回原处（{{ formatFullTime(log.restoredAt) }}）。
+                  </span>
+                  <template v-else>
+                    <span class="log-undo__text">
+                      这条删除留了快照，可以把「{{ log.target || '这条记录' }}」连同当时的全部字段原样放回去。
+                    </span>
+                    <el-button size="small" type="primary" plain @click.stop="undoDelete(log)">撤销删除</el-button>
+                  </template>
+                </div>
               </div>
             </div>
           </template>
@@ -263,6 +282,26 @@ function toggle(id, index) {
   }
 }
 
+/**
+ * 撤销一条删除（B9）。
+ *
+ * useCrud 删除时会把记录快照随日志一起存下来（`undoDelete`），这里把它放回去 ——
+ * 位置也尽量还原（`restoreDeleted` 按删除时的下标插回）。**不需要二次确认**：
+ * 撤销本身是非破坏性的，最多是"又回到列表里，再删一次就行"。
+ *
+ * 不加确认框的另一个理由：这条路径失败的方式是"记录已经不在了/集合名认不出来"，
+ * 那是要**如实报出来**的原因（`restoreDeleted` 的 reason），不是让用户在
+ * 一个说了等于没说的"确定要撤销吗"上再点一次。
+ */
+function undoDelete(log) {
+  const r = store.restoreDeleted(log.id)
+  if (!r || !r.ok) {
+    ElMessage.warning((r && r.reason) || '撤销失败')
+    return
+  }
+  ElMessage.success(`已恢复「${log.target || '记录'}」`)
+}
+
 function actionVariant(action) {
   if (action === '删除' || action === '批量删除') return 'danger'
   if (action === '添加') return 'success'
@@ -359,6 +398,14 @@ async function clearLogs() {
 .log-item__module { font-size: 12px; color: var(--text-2, #4e5969); min-width: 72px; }
 .log-item__detail { font-size: 13px; color: var(--text-2, #4e5969); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-item__count { margin-left: 6px; color: var(--text-mute, #8a8f99); font-size: 12px; }
+/* 「可撤销」标记：给用户一个"这条能救回来"的线索，不用逐行点开找。
+   已撤销的用灰色，避免和可撤的抢注意力。 */
+.log-item__undo {
+  margin-left: 6px; padding: 0 6px; font-size: 11px; line-height: 16px;
+  border-radius: 8px; color: var(--accent, #2f6fed);
+  background: color-mix(in srgb, var(--accent, #2f6fed) 10%, transparent);
+}
+.log-item__undo--done { color: var(--text-mute, #8a8f99); background: rgba(0, 0, 0, 0.05); }
 .log-item__chevron { color: var(--text-mute, #8a8f99); transition: transform 0.15s ease; display: inline-flex; }
 .log-item__chevron.is-open { transform: rotate(180deg); }
 
@@ -369,6 +416,12 @@ async function clearLogs() {
 }
 .log-detail__meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-mute, #8a8f99); margin-bottom: 8px; }
 .log-detail__note { font-size: 12px; color: var(--text-mute, #8a8f99); }
+.log-undo {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line-2);
+}
+.log-undo__text { font-size: 12px; color: var(--text-2, #4e5969); }
+.log-undo__done { font-size: 12px; color: var(--text-mute, #8a8f99); }
 .log-diff { width: 100%; border-collapse: collapse; font-size: 12px; }
 .log-diff th {
   text-align: left; font-weight: 500; color: var(--text-mute, #8a8f99);

@@ -51,6 +51,24 @@ describe('parseTimeRange：月份与年份', () => {
     expect(range('前年的记录')).toMatchObject({ start: '2024-01-01', end: '2024-12-31' })
   })
 
+  it('回归：「去年12月」是那一个月，不是去年全年', () => {
+    // 整年分支的正则先匹配到"去年"就把整句吃掉了，月份信息再也找不回来 ——
+    // 于是"去年12月挂科的"被答成"去年全年"，数字全对、口径却是另一个。
+    expect(range('去年12月的成绩')).toMatchObject({ start: '2025-12-01', end: '2025-12-31' })
+    expect(range('去年 12 月份的成绩')).toMatchObject({ start: '2025-12-01', end: '2025-12-31' })
+    // 阿拉伯与中文写法等价
+    expect(range('去年十二月的成绩')).toMatchObject({ start: '2025-12-01', end: '2025-12-31' })
+    expect(range('今年3月的谈话')).toMatchObject({ start: '2026-03-01', end: '2026-03-31' })
+    expect(range('前年9月的记录')).toMatchObject({ start: '2024-09-01', end: '2024-09-30' })
+    // 越界月份不认：退回整年理解，而不是编一个 13 月出来
+    expect(range('去年13月的成绩')).toMatchObject({ start: '2025-01-01', end: '2025-12-31' })
+  })
+
+  it('回归：整年说法本身没被这条新分支抢走', () => {
+    expect(range('去年的成绩')).toMatchObject({ start: '2025-01-01', end: '2025-12-31' })
+    expect(range('去年的12个班')).toMatchObject({ start: '2025-01-01', end: '2025-12-31' })
+  })
+
   it('光说月份：已过去取今年，还没到取去年（"最近的那个该月"）', () => {
     // 现在 10 月 → "九月"指刚过去的九月
     expect(range('九月份的谈话')).toMatchObject({ start: '2026-09-01', end: '2026-09-30' })

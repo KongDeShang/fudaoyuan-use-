@@ -55,6 +55,8 @@ const categories = ['讲话稿', '模板', '通知', '总结', '方案', '案例
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'material',
   idPrefix: 'mat',
+  subject: '资料',
+  describe: (r) => r.title,
   defaults: () => ({ title: '', category: '模板', date: today(), content: '', tags: '', notes: '' })
 })
 const formFields = [

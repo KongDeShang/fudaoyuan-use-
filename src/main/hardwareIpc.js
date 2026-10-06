@@ -11,7 +11,7 @@ const { collectHardware, computeRecommendation } = require('./hardware')
  */
 function registerHardwareIpc({ ipcMain, assertTrusted }) {
   ipcMain.handle('hardware:scan', async (event) => {
-    assertTrusted(event.sender)
+    assertTrusted(event)
     const hw = await collectHardware()
     const recommendation = computeRecommendation(hw)
     return { hw, recommendation }

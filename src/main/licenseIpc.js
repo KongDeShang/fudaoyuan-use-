@@ -9,7 +9,7 @@
  */
 
 const { activateLicense, licenseStatus } = require('./license')
-const { deviceFingerprint } = require('./deviceId')
+const { deviceIdentity, sameDevice } = require('./deviceId')
 
 function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
   ipcMain.handle('license:status', (event) => {
@@ -35,11 +35,18 @@ function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
     }
   })
 
-  ipcMain.handle('license:device', (event) => {
+  ipcMain.handle('license:device', (event, anchorParts) => {
     assertTrusted(event)
     try {
-      // 现场采集设备指纹（不落盘）：试用记录用它防换机继承
-      return deviceFingerprint()
+      // 现场采集设备指纹（不落盘）：试用记录用它防换机继承。
+      // 回 { ok, fingerprint, parts } —— 渲染层读的是 d.fingerprint，
+      // 之前这里回的是**裸字符串**，d.ok 恒为 undefined，
+      // 于是真指纹一次都没进过试用记录（永远是占位 'local-browser'），
+      // 防换机继承形同虚设。
+      // anchorParts（试用记录里存的分量摘要）给了就顺手判"是不是同一台"，
+      // 判据只在 deviceId.js 里写一份，渲染层只负责采纳结论与文案。
+      const id = deviceIdentity()
+      return { ok: true, ...id, match: sameDevice(anchorParts, id.parts) }
     } catch (error) {
       return { ok: false, reason: `设备指纹采集失败：${(error && error.message) || error}` }
     }

@@ -28,16 +28,16 @@ function fullStore() {
       { date: '2026-03-17', kind: '团日活动', title: '学雷锋' }
     ],
     psych: [
-      { studentName: '张伟', date: '2026-03-05', level: '良好' },
-      { studentName: '李四', date: '2026-03-05', level: '危机预警' }
+      { studentName: '张伟', date: '2026-03-05', mood: '晴', riskLevel: '正常' },
+      { studentName: '李四', date: '2026-03-05', mood: '阴', riskLevel: '高危' }
     ],
     finance: [
       { studentName: '张伟', date: '2026-03-02', status: '已认定', type: '国家助学金' },
       { studentName: '李四', date: '2026-03-02', status: '已认定' }
     ],
     warnhelp: [
-      { studentName: '张伟', date: '2026-03-04', level: '黄色预警', status: '预警中' },
-      { studentName: '李四', date: '2026-03-04', level: '红色预警', status: '预警中' }
+      { studentName: '张伟', date: '2026-03-04', failCredits: 6, status: '预警中' },
+      { studentName: '李四', date: '2026-03-04', failCredits: 12, status: '预警中' }
     ],
     dorm: [{ room: '301', date: '2026-03-11', hygieneLevel: '优' }],
     safety: [{ studentName: '张伟', date: '2026-03-12', type: '违禁电器' }],
@@ -102,7 +102,7 @@ describe('workSummary · 聚合口径', () => {
     expect(d.meetings.leagueActivity).toBe(1)
   })
 
-  it('心理危机判定只看等级词', () => {
+  it('心理危机按 riskLevel 高危判定', () => {
     expect(d.psych.count).toBe(2)
     expect(d.psych.crisis).toBe(1)
   })
@@ -167,5 +167,57 @@ describe('workSummary · 加权平均', () => {
   it('无成绩为 null，缺学分按 1', () => {
     expect(weightedAvg([])).toBe(null)
     expect(weightedAvg([{ score: 80 }, { score: 60 }])).toBe(70)
+  })
+})
+
+// 回归：这三处原先各自写了一份条件、且都读错了字段，导致导出的 Word 里
+// 「学业预警 / 心理危机 / 不及格」三类内容结构性恒空或被反转。
+describe('workSummary · 回归：口径与领域判定同源', () => {
+  const store = (over) => ({ students: [], ...over })
+
+  it('学业预警：黄/红由 failCredits 推导，不再读幽灵字段 level', () => {
+    const d = collectWorkData(store({ warnhelp: [
+      { date: '2026-03-04', failCredits: 5, status: '预警中' },
+      { date: '2026-03-04', failCredits: 10, status: '预警中' },
+      { date: '2026-03-04', failCredits: 3, status: '预警中' },
+      { date: '2026-03-04', failCredits: '', status: '预警中' }
+    ] }), R).dims
+    expect(d.warnhelp.yellow).toBe(3) // 5 / 3 / 空 → 黄
+    expect(d.warnhelp.red).toBe(1)    // 10 → 红
+  })
+
+  it('学业预警：有数据时「七、学业预警」不再输出"暂无"', () => {
+    const s = buildSummary(collectWorkData(store({ warnhelp: [
+      { date: '2026-03-04', failCredits: 12, status: '预警中' }
+    ] }), R), 'month')
+    const text = summaryToText(s)
+    expect(text).toContain('红色预警 1 人次')
+    expect(text).not.toContain('暂无学业预警记录')
+  })
+
+  it('心理：relieved 的高危不计入危机，中危计入关注', () => {
+    const d = collectWorkData(store({ psych: [
+      { date: '2026-03-05', riskLevel: '高危' },
+      { date: '2026-03-05', riskLevel: '高危', relieved: true },
+      { date: '2026-03-05', riskLevel: '中危' }
+    ] }), R).dims
+    expect(d.psych.crisis).toBe(1)
+    expect(d.psych.watch).toBe(1)
+  })
+
+  it('心理：有高危时「五、心理健康」列出危机句', () => {
+    const s = buildSummary(collectWorkData(store({ psych: [
+      { date: '2026-03-05', riskLevel: '高危' }
+    ] }), R), 'month')
+    expect(summaryToText(s)).toContain('存在危机信号 1 人次')
+  })
+
+  it('成绩：status「不及格」被算作挂科（旧实现 includes("及格") 判反了）', () => {
+    const d = collectWorkData(store({ scores: [
+      { date: '2026-03-10', score: 55, fullScore: 100, status: '不及格' },
+      { date: '2026-03-10', score: 90, fullScore: 100, status: '已通过' },
+      { date: '2026-03-10', score: 60, fullScore: 100 } // 手录无 status，按得分率
+    ] }), R).dims
+    expect(d.scores.failCount).toBe(1)
   })
 })

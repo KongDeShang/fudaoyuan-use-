@@ -29,7 +29,7 @@ function freshStore(seed, electronAPI) {
 }
 
 /** 造一个指定到期天数的试用记录 JSON */
-function seedTrial({ endInDays, deviceId = 'dev-A', maxSeen = null, startAt = null }) {
+function seedTrial({ endInDays, deviceId = 'dev-A', maxSeen = null, startAt = null, parts }) {
   const now = Date.now()
   return {
     'edu-workbench:trial': JSON.stringify({
@@ -38,7 +38,8 @@ function seedTrial({ endInDays, deviceId = 'dev-A', maxSeen = null, startAt = nu
       used: true,
       everStartedAt: new Date(now).toISOString(),
       maxSeenTime: maxSeen == null ? now : maxSeen,
-      deviceId
+      deviceId,
+      ...(parts ? { deviceParts: parts } : {})
     })
   }
 }
@@ -77,6 +78,9 @@ describe('试用钩子（1.2）', () => {
     expect(s.trialInfo.expired).toBe(true)
     // 再次启动仍然是过期态，不会因为换机拿到新 30 天
     expect(s.trialDaysLeft).toBe(0)
+    // 作废要留下可解释的原因，而不是只剩一个 expired 布尔值
+    expect(s.trialInfo.expiredReason).toBe('device-changed')
+    expect(s.trialInfo.expiredNotice).toBeTruthy()
   })
 
   it('到期回落：档位回基础版、标 expired、数据零触碰', () => {
@@ -163,6 +167,81 @@ describe('试用钩子（1.2）', () => {
     expect(s.trial).toBe(false)
     expect(s.trialInfo.expired).toBe(true) // 转正后剩余天数作废，历史 used 保留
     expect(s.tier).toBe('pro')
+  })
+
+  it('换机作废后 checkTrialNow 给出 device-changed 与解释文案', () => {
+    const s = freshStore(seedTrial({ endInDays: 20, deviceId: 'dev-A' }))
+    s.ensureTrial('dev-B')
+    const r = s.checkTrialNow()
+    expect(r.notice).toBe('device-changed')
+    expect(r.noticeText).toBeTruthy()
+  })
+
+  it('换机判定的容错：插拔网卡（整串指纹变了）不判换机，锚点也不跟着漂', () => {
+    const anchor = { mac: 'mac-a', cpu: 'cpu-a', host: 'host-a' }
+    const s = freshStore(seedTrial({ endInDays: 20, deviceId: 'fp-A', parts: anchor }))
+    // 插了一块网卡：整串指纹变了、mac 分量也变了，但 cpu + 主机名没变
+    const now = { mac: 'mac-b', cpu: 'cpu-a', host: 'host-a' }
+    s.ensureTrial('fp-B', now, { same: true, matched: ['cpu', 'host'], changed: ['mac'], text: '网卡变了（已按同一台机器处理）' })
+    expect(s.trial).toBe(true)
+    expect(s.trialDaysLeft).toBe(20)
+    // 锚点不动：跟着漂几次就能漂到另一台机器上去了
+    expect(s.trialInfo.deviceParts).toEqual(anchor)
+    expect(s.trialInfo.deviceId).toBe('fp-A')
+    expect(s.trialInfo.deviceDrift).toEqual(['mac'])
+  })
+
+  it('判为换机时用主进程给的文案，而不是一句"已过期"', () => {
+    const s = freshStore(seedTrial({ endInDays: 20, deviceId: 'fp-A', parts: { mac: 'm', cpu: 'c', host: 'h' } }))
+    s.ensureTrial('fp-B', { mac: 'm2', cpu: 'c2', host: 'h2' }, { same: false, matched: [], changed: ['cpu', 'host'], text: 'CPU、主机名与试用开始时不一致' })
+    expect(s.trial).toBe(false)
+    expect(s.trialInfo.expiredNotice).toBe('CPU、主机名与试用开始时不一致')
+  })
+
+  it('两侧都有分量摘要但主进程没回结论 → 不判换机（不用没跑过的比较掐人）', () => {
+    const s = freshStore(seedTrial({ endInDays: 20, deviceId: 'fp-A', parts: { mac: 'm', cpu: 'c', host: 'h' } }))
+    s.ensureTrial('fp-B', { mac: 'm2', cpu: 'c2', host: 'h2' }, null)
+    expect(s.trial).toBe(true)
+  })
+
+  it('老记录（只有整串指纹）升级：整串对得上就补上分量摘要', () => {
+    const s = freshStore(seedTrial({ endInDays: 20, deviceId: 'fp-A' }))
+    const parts = { mac: 'm', cpu: 'c', host: 'h' }
+    s.ensureTrial('fp-A', parts, { same: true, matched: ['mac', 'cpu', 'host'], changed: [], text: '' })
+    expect(s.trialInfo.deviceParts).toEqual(parts)
+    expect(s.trial).toBe(true)
+  })
+
+  it('refreshLicense 把锚点摘要交给主进程，并采纳它回的 match', async () => {
+    let seenAnchor = 'not-called'
+    const api = {
+      license: {
+        status: vi.fn().mockResolvedValue({ activated: false, tier: 'standard' }),
+        device: vi.fn((anchor) => {
+          seenAnchor = anchor
+          return Promise.resolve({
+            ok: true,
+            fingerprint: 'fp-B',
+            parts: { mac: 'm2', cpu: 'c', host: 'h' },
+            match: { same: true, matched: ['cpu', 'host'], changed: ['mac'], text: '网卡变了' }
+          })
+        })
+      }
+    }
+    const anchor = { mac: 'm1', cpu: 'c', host: 'h' }
+    const s = freshStore(seedTrial({ endInDays: 20, deviceId: 'fp-A', parts: anchor }), api)
+    await s.refreshLicense()
+    expect(seenAnchor).toEqual(anchor)
+    expect(s.trial).toBe(true)
+    expect(s.trialInfo.deviceId).toBe('fp-A') // 锚点仍是原来的整串指纹
+  })
+
+  it('主进程回裸指纹（旧版本）也不崩，只是没法做容错', async () => {
+    const api = { license: { status: vi.fn().mockResolvedValue({ activated: false, tier: 'basic' }), device: vi.fn().mockResolvedValue('fp-A') } }
+    const s = freshStore(seedTrial({ endInDays: 20, deviceId: 'fp-A' }), api)
+    await s.refreshLicense()
+    expect(s.trial).toBe(true)
+    expect(s.trialInfo.deviceId).toBe('fp-A')
   })
 
   it('已激活（isPaid）状态下再检查：不再进入到期判定', () => {

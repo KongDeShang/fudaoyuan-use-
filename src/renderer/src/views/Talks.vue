@@ -182,14 +182,14 @@
       :is-edit="!!editingId"
       @submit="onSubmit"
     >
-      <template #footer="{ hasDraft: fd, clearDraft: cd }">
+      <template #footer="{ hasDraft: fd, clearDraft: cd, saving: sv }">
         <span v-if="fd && !editingId" class="draft-tip">
           <el-icon><Notebook /></el-icon>
           有未保存草稿
           <el-button link size="small" @click="cd">清除</el-button>
         </span>
-        <el-button @click="closeEditor">取消</el-button>
-        <el-button type="primary" @click="submitEditor">
+        <el-button :disabled="sv" @click="closeEditor">取消</el-button>
+        <el-button type="primary" :loading="sv" @click="submitEditor">
           {{ editingId ? '保存修改' : '保存' }}
         </el-button>
       </template>

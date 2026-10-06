@@ -155,6 +155,21 @@ describe('真实写入路径会 +1', () => {
     expect(store.dataRevision).toBe(before + 1)
     expect(store.students).toHaveLength(1)
   })
+
+  it('allParts 覆盖 getSnapshot 的每一个键（否则导入备份会静默丢集合）', () => {
+    // 回归：allParts 曾漏了 comp_works 与 workSummaries —— restoreFromSnapshot
+    // 明明赋了值，却没把它们排进待写入队列，重启后这两块静默回退成旧值。
+    const store = useAppStore()
+    const alias = { compAwards: 'comp_awards', compWorks: 'comp_works' }
+    const expected = Object.keys(store.getSnapshot()).map(k => alias[k] || k)
+    const src = readFileSync(join(RENDERER_SRC, 'stores/appStore.js'), 'utf8')
+    const m = src.match(/const allParts = \[([\s\S]*?)\]/)
+    expect(m).toBeTruthy()
+    const parts = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1])
+    for (const k of expected) {
+      expect(parts, `allParts 应包含 ${k}`).toContain(k)
+    }
+  })
 })
 
 /**

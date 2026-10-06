@@ -147,8 +147,19 @@ export const WRITE_TOOLS = {
     required: ['studentName'],
     build(store, params) {
       if (params.dorm) {
-        return { dormBuilding: params.dorm.dormBuilding, dormRoom: params.dorm.dormRoom }
+        // 用户只说了一半（「把张伟的宿舍改成 202」）时，**只写这一半**，另一半保持原样。
+        // 原实现无条件返回两个键，没提到的那半是空串，于是改房号会顺手把楼号清空；
+        // 而确认卡恰好跳过空值不显示它 —— 用户看到的是"只改房号"，
+        // 实际发生的是"楼号也没了"，且无从察觉。
+        const patch = {}
+        if (params.dorm.dormBuilding) patch.dormBuilding = params.dorm.dormBuilding
+        if (params.dorm.dormRoom) patch.dormRoom = params.dorm.dormRoom
+        return patch
       }
+      // 没有 field（解析失败 / 只给了宿舍）时返回空 patch，而不是
+      // `{ [undefined]: value }` —— 那会在学生记录上挂一个名为 "undefined"
+      // 的字段，既落盘又出现在详情里。
+      if (!params.field) return {}
       return { [params.field]: params.value }
     }
   },
@@ -383,7 +394,12 @@ const ATT_TYPE_WORDS = [
 export function parseDormText(text) {
   const s = String(text || '').trim()
   if (!s) return null
-  const m = s.match(/([\u4e00-\u9fa5]*\d+号楼?)?\s*(\d{2,4})?/)
+  // 楼号必须带「号楼 / 楼」才算楼号（光一串数字是房号 → 整串归房号、楼号留空，
+  // 由 build 跳过空值保持原样）。原写法里房号部分是 `(\d{2,4})?` 且**没锚定**：
+  //   · 房号超过 4 位会被截断（`10301` → `1030`）
+  //   · 房号后面的字被丢掉（`5号楼202室` → 房号只剩 `202`）
+  // 改成「楼号之后剩下的全部都是房号」，两种情况都保住。
+  const m = s.match(/^([\u4e00-\u9fa5]*\d+\s*号楼?)\s*(.+)?$/)
   if (!m) return { dormBuilding: '', dormRoom: s }
   return {
     dormBuilding: m[1] ? m[1] : '',
@@ -449,7 +465,7 @@ export function detectWriteIntent(question, store) {
   //    交给规则层答数字，绝不抢答成一条考勤记录。
   const attHit = ATT_TYPE_WORDS.find(w => q.includes(w.word))
   if (attHit) {
-    if (/多少|几个|几次|几门|几天|几周|几月|有谁|谁请假|谁缺勤|统计|人数|人次|请假率|缺勤率|吗\b|呢\b|？|\?/.test(q)) return null
+    if (/多少|几个|几次|几门|几天|几周|几月|有谁|谁请假|谁缺勤|统计|人数|人次|请假率|缺勤率|吗|呢|？|\?/.test(q)) return null
     // 「张伟旷课被记过」是处分不是考勤 —— 旷课/逃课是描述性动词，
     // 出现处分词时把记录权让给领域写规则（任务 2 别名不抢处分）
     const disciplineCtx = attHit.type === '缺勤' && /记过|通报批评|留校察看|严重警告|警告处分|处分/.test(q)
@@ -477,7 +493,7 @@ export function detectWriteIntent(question, store) {
   const hasChangeVerb = ['改成', '改为', '改成是', '修改', '更新'].some(v => q.includes(v))
   if (fieldHit && hasChangeVerb) {
     // 「宿舍是几号楼」是查询 —— 有疑问词/查询词时不触发写
-    if (/多少|几号楼|几号房|是什么|在哪|哪里|吗\b|呢\b|？|\?/.test(q)) return null
+    if (/多少|几号楼|几号房|是什么|在哪|哪里|吗|呢|？|\?/.test(q)) return null
     const name = extractStudentName(q, students)
     if (name && typeof name === 'string') {
       const value = extractChangedValue(q, fieldHit)
@@ -667,7 +683,7 @@ const FOCUS_CATEGORY_WORDS = FOCUS_CATEGORIES.filter(c => ['心理', '学业', '
 
 /** 通用查询守卫：这些问法基本是"查"，不是"记" */
 function looksLikeQuery(q) {
-  return /哪些|谁|多少|什么|几次|几个|名单|人数|统计|人次|比例|吗\b|呢\b|？|\?/.test(q)
+  return /哪些|谁|多少|什么|几次|几个|名单|人数|统计|人次|比例|吗|呢|？|\?/.test(q)
 }
 
 /** 从问句里取"因为X/理由是X"的原因 */

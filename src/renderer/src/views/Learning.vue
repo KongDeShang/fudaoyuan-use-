@@ -63,6 +63,8 @@ const categories = ['政策文件', '业务培训', '心理辅导', '就业指�
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'learning',
   idPrefix: 'lrn',
+  subject: '学习记录',
+  describe: (r) => r.title,
   defaults: () => ({ title: '', category: '业务培训', date: today(), content: '', url: '', notes: '' })
 })
 const formFields = [

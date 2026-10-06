@@ -63,8 +63,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   license: {
     status: () => ipcRenderer.invoke('license:status'),
     activate: (code) => ipcRenderer.invoke('license:activate', code),
-    // 1.2 试用防换机：现场采集设备指纹（不落盘、不缓存）
-    device: () => ipcRenderer.invoke('license:device')
+    // 1.2 试用防换机：现场采集设备指纹（不落盘、不缓存）。
+    // anchorParts = 试用记录里存的分量摘要（首启没有）。传过去让主进程
+    // 顺手把"是不是同一台机器"判了 —— 判据只有 deviceId.js 一份，
+    // 渲染层不重写一遍（写两份迟早分叉，而分叉时两边都"看着对"）。
+    device: (anchorParts) => ipcRenderer.invoke('license:device', anchorParts)
   },
 
   // 数据备份与迁移

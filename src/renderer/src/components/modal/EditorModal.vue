@@ -4,6 +4,7 @@
     :title="title"
     :width="width"
     :close-on-click-modal="false"
+    :before-close="handleBeforeClose"
     destroy-on-close
     @close="onClose"
   >
@@ -206,8 +207,8 @@
     </el-form>
 
     <template #footer>
-      <slot name="footer" :has-draft="hasDraft" :clear-draft="draftClear">
-        <el-button @click="visible = false">取消</el-button>
+      <slot name="footer" :has-draft="hasDraft" :clear-draft="draftClear" :saving="saving">
+        <el-button :disabled="saving" @click="close">取消</el-button>
         <el-button type="primary" :loading="saving" @click="onSubmit">
           {{ submitText }}
         </el-button>
@@ -263,6 +264,9 @@ const visible = ref(false)
 const saving = ref(false)
 const formRef = ref(null)
 const formData = reactive({})
+
+/** 打开那一刻的表单指纹；null = 还没打开过（见 isDirty） */
+let baseline = null
 
 // P7 草稿：只存长文本字段；编辑态（isEdit）不写草稿
 const draftFields = computed(() => props.fields.filter(f => f.type === 'textarea').map(f => f.key))
@@ -434,11 +438,61 @@ function open(data) {
     resetFormTo(formData, props.modelValue)
     if (props.draftKey) applyDraft()
   }
+  // 基准要在**自动套用草稿之后**取：新增时草稿已经填进去了，那不是"用户改的"，
+  // 打开就关不该弹确认（草稿本来就还留在 localStorage 里，关掉并没弄丢什么）
+  baseline = formSignature()
   visible.value = true
 }
 
+/**
+ * 表单内容的"指纹"，用来判断用户改过没有。
+ *
+ * 用排序后的键值 JSON 而不是引用比较：改任何一个输入框，`formData` 对象引用
+ * 都没变（reactive 就地改），引用比较恒判"没改过"；而逐字段赋值再比对象也
+ * 说不清嵌套的家庭成员数组。字符串化只认内容差异，键序还被排序消掉了。
+ */
+function formSignature() {
+  return JSON.stringify(
+    Object.keys(formData).sort().map(k => [k, formData[k] === undefined ? null : formData[k]])
+  )
+}
+
+/** 打开之后有没有改过内容（没打开过就是 false） */
+function isDirty() {
+  return baseline !== null && formSignature() !== baseline
+}
+
+/**
+ * 关闭前的拦截：改过就确认一次。
+ *
+ * 拦截点在**关之前**——`el-dialog` 的 before-close（右上角 × / ESC）和
+ * 「取消」按钮都走这里。原先「取消」是直接 `visible = false`、× 也没有钩子，
+ * 于是刚填的一屏内容一键蒸发，没有任何提示；而用户往往是在**填了很久之后**
+ * 才意识到填错了地方，那一下损失最大。
+ *
+ * 表单**没改过**时不打扰（绝大多数关闭都是"点开看一眼就关"）。
+ */
+async function guardClose() {
+  if (!isDirty()) return true
+  try {
+    await ElMessageBox.confirm('关闭后本次填写的内容不会保存。', '放弃未保存的修改', {
+      confirmButtonText: '放弃修改',
+      cancelButtonText: '继续编辑',
+      type: 'warning'
+    })
+    return true
+  } catch (_) {
+    return false   // 选了"继续编辑"：留在弹窗里
+  }
+}
+
+/** el-dialog 的 before-close：不调 done() 就是不关 */
+function handleBeforeClose(done) {
+  guardClose().then(ok => { if (ok) done() })
+}
+
 function close() {
-  visible.value = false
+  guardClose().then(ok => { if (ok) visible.value = false })
 }
 
 /**
@@ -469,16 +523,25 @@ function resolveIdKeys(payload) {
 }
 
 async function onSubmit() {
+  // 防连点。置位必须在校验**之前**：`validate()` 是异步的，若先校验再置位，
+  // 一次快速双击能在置位前挤进两次 emit —— 父级 useCrud.onSubmit 每次都
+  // 新建一条记录（`uid(idPrefix)`），结果是同一条数据存了两遍、日志两条。
+  if (saving.value) return
   if (!formRef.value) return
+  saving.value = true
   try {
     await formRef.value.validate()
-    saving.value = true
+  } catch (_) {
+    saving.value = false   // 校验失败：弹窗不关，让用户改
+    return
+  }
+  try {
     emit('submit', resolveIdKeys({ ...formData }))
     draftClear()
     visible.value = false
-  } catch (_) {
-    // 校验失败
   } finally {
+    // 置位期间按钮显示 loading —— 这在父级保存较慢（导出/写文件）时是唯一
+    // 的"正在保存"反馈；此前 saving 只在 emit 前后一瞬为 true，界面根本来不及画。
     saving.value = false
   }
 }

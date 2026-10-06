@@ -80,13 +80,15 @@ const filterStatus = ref('')
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'graduate',
   idPrefix: 'grad',
+  subject: '就业记录',
+  describe: (r) => [r.studentName, r.company || r.status].filter(Boolean).join(' · '),
   defaults: {
     studentName: '', status: '已签约', company: '', position: '', salary: 0, city: '', signDate: '', notes: ''
   }
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'status', label: '就业状态', type: 'select', options: GRADUATE_STATUS },
   { key: 'company', label: '单位', type: 'input', placeholder: '签约单位' },
   { key: 'position', label: '岗位', type: 'input', placeholder: '岗位名称' },

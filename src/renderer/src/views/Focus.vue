@@ -82,11 +82,13 @@ const filterLevel = ref('')
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'focus',
   idPrefix: 'focus',
+  subject: '关注记录',
+  describe: (r) => [r.studentName, r.category].filter(Boolean).join(' · '),
   // date 用函数求值：每次「新增」都取当天，而不是沿用上次打开表单时的日期
   defaults: () => ({ studentName: '', date: today(), category: '心理', level: 'L2', reason: '', measures: '', notes: '' })
 })
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   // 关注日期：档案抽屉（recordEditorFields 的 focus.date）与档案页的排序都按它读，
   // 而这里原先没有这个输入框 —— 于是栏目页录入的关注记录**没有日期**，
   // 只有演示数据和档案抽屉写出来的才有。同一个字段，两个入口一个有、一个没有。

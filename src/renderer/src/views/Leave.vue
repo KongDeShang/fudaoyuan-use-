@@ -205,6 +205,7 @@ import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { confirmDanger } from '../utils/confirmDanger'
 import { useViewState } from '../utils/useViewState'
 import { LEAVE_STATUS, LEAVE_HOLIDAYS, LEAVE_TRANSPORTS, LEAVE_ARRIVE } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -274,9 +275,23 @@ function saveHoliday() {
   holidayDialog.value = false
   ElMessage.success('假期已添加')
 }
-function removeHoliday(i) {
-  store.settings.customHolidays.splice(i, 1)
+async function removeHoliday(i) {
+  const list = store.settings.customHolidays || []
+  const h = list[i]
+  if (!h) return
+  // 删假期不只是删一行设置：已经挂在这个假期名下的动向记录会变成"没有起止日期"，
+  // 在时间轴上只剩一个孤零零的节点。记录不会被删，但会**失去日期范围** ——
+  // 这件事必须在按确认之前说，顺带告诉用户受影响的条数。
+  const used = (store.leave || []).filter(r => r.holiday === h.name).length
+  const tail = used
+    ? `已有 ${used} 条动向记录挂在它上面，删掉后这些记录会失去日期范围（记录本身不删）。`
+    : ''
+  if (!await confirmDanger(
+    `将删除自定义假期「${h.name}」。${tail}这条设置无法从操作日志里撤销。`,
+    '确认删除假期')) return
+  list.splice(i, 1)
   store.markDirty('settings')
+  ElMessage.success('假期已删除')
 }
 // 当前年月日（用于时间线"现在"定位与未来荧光）
 function currentYMD() {
@@ -344,7 +359,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'leave',
   touch: true,
   messages: { added: '动向已添加', updated: '动向已更新' },
-  confirmText: () => '确定删除此记录吗？',
+  subject: '动向记录',
+  describe: (r) => [r.studentName, r.holiday].filter(Boolean).join(' · '),
   defaults: {
     studentName: '', holiday: '国庆假期', status: '离校', leaveDate: '', returnDate: '',
     destination: '', transport: '', homeAddress: '', arriveHome: '待定', arriveTime: '',

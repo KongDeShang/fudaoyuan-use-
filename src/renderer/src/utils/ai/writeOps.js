@@ -137,25 +137,25 @@ export function diffRecord(store, plan) {
     return out
   }
 
-  // 修改类：学生档案，逐个字段比对旧值
+  // 修改类：学生档案，逐个字段比对旧值。
+  // 比对哪些字段**以 tool.build 为准** —— 「要改什么」只有一处定义。
+  // 原先这里自己维护了一份字段列表（`if (params.dorm)` 分支），与 build 的
+  // 返回集并不一致：build 无条件返回楼号+房号两个键（没提到的补空串 → 清空），
+  // 而这里又跳过空值不显示 → 出现"卡上只写改房号、保存却把楼号也清了"。
+  // 现在两边共用 build 的输出，字段集不可能再走偏。
   const target = store.students.find(s => String(s.name) === params.studentName)
   if (!target) return []
+  const patch = tool.build(store, params)
   const out = []
-  if (params.dorm) {
-    for (const k of ['dormBuilding', 'dormRoom']) {
-      const nv = params.dorm[k]
-      if (nv) {
-        const label = k === 'dormBuilding' ? '宿舍楼' : '宿舍房号'
-        out.push({ field: k, label, old: String(target[k] || ''), new: nv })
-      }
-    }
-  } else if (params.field) {
-    const fd = tool.fields.find(f => f.key === params.field)
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined || v === null) continue
+    const fd = tool.fields.find(f => f.key === k)
+    const fallback = k === 'dormBuilding' ? '宿舍楼' : k === 'dormRoom' ? '宿舍房号' : (params.fieldLabel || k)
     out.push({
-      field: params.field,
-      label: fd ? fd.label : params.fieldLabel || params.field,
-      old: String(target[params.field] || ''),
-      new: String(params.value)
+      field: k,
+      label: fd ? fd.label : fallback,
+      old: String(target[k] || ''),
+      new: String(v)
     })
   }
   return out

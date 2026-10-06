@@ -92,14 +92,15 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'stay',
   touch: true,
   messages: { added: '记录已添加', updated: '记录已更新' },
-  confirmText: () => '确定删除这段住宿记录吗？',
+  subject: '住宿记录',
+  describe: (r) => [r.studentName, r.address].filter(Boolean).join(' · '),
   defaults: {
     studentName: '', address: '', emergencyContact: '', emergencyPhone: '', startDate: '', endDate: '', reason: '', notes: ''
   }
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'address', label: '校外住址', type: 'input', placeholder: '详细住址' },
   { key: 'startDate', label: '开始住宿日期', type: 'date' },
   { key: 'endDate', label: '返回宿舍日期（住宿中可留空）', type: 'date' },

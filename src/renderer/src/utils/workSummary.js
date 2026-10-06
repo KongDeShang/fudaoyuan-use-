@@ -12,6 +12,17 @@
  * （见 chatSession.narrateMessage 的接线），本模块只出**权威数字与结论句**。
  */
 
+// 口径一律引用各领域的唯一判定，不在这里另写一份：
+//   · 心理危机/关注 → utils/psych.js（认 riskLevel/高危 与旧备份的 level）；
+//   · 学业预警红黄 → utils/warnhelp.js（由 failCredits 推导）；
+//   · 成绩是否及格 → utils/scoreStats.js（status 优先，否则得分率）。
+// 以前这三处各写了一份条件，且都读错字段，导致「学业预警/心理危机/不及格」
+// 三类内容在导出的 Word 里结构性恒空或被反转。
+import { isPsychCrisis, isPsychWatch } from './psych.js'
+import { warnLevelLabel } from './warnhelp.js'
+import { WARN_RED, WARN_YELLOW } from './constants/status.js'
+import { isRecordPassed } from './scoreStats.js'
+
 /** 记录日期：date 优先，考勤兼容 startDate，截前 10 位后按字符串比大小 */
 function recordDateStr(r) {
   if (!r) return ''
@@ -87,16 +98,8 @@ export function collectWorkData(store, range) {
 
   // ── 心理：晴雨表记录 / 危机 / 关注
   const psych = (s.psych || []).filter(inR)
-  const isCrisis = (p) => {
-    const lv = String(p.level || p.status || '').toLowerCase()
-    return lv.includes('危机') || lv.includes('crisis') || lv === '高危'
-  }
-  const isWatch = (p) => {
-    const lv = String(p.level || p.status || '').toLowerCase()
-    return lv.includes('关注') || lv.includes('watch')
-  }
-  const crisis = psych.filter(isCrisis)
-  const watch = psych.filter(isWatch)
+  const crisis = psych.filter(isPsychCrisis)
+  const watch = psych.filter(isPsychWatch)
 
   // ── 资助：困难认定（认定状态）/ 助学金发放
   const finance = (s.finance || []).filter(inR)
@@ -105,16 +108,10 @@ export function collectWorkData(store, range) {
   const aids = finance.filter(f =>
     String(f.type || f.category || f.name || '').includes('助学'))
 
-  // ── 学业预警：黄 / 红（status 或 level 判定，与 warnhelp 页一致）
+  // ── 学业预警：黄 / 红（由 failCredits 推导，与 warnhelp 页一致）
   const warnhelp = (s.warnhelp || []).filter(inR)
-  const warnLevel = (w) => {
-    const t = `${w.level || ''}${w.status || ''}`
-    if (t.includes('红')) return 'red'
-    if (t.includes('黄')) return 'yellow'
-    return null
-  }
-  const yellow = warnhelp.filter(w => warnLevel(w) === 'yellow')
-  const red = warnhelp.filter(w => warnLevel(w) === 'red')
+  const yellow = warnhelp.filter(w => warnLevelLabel(w) === WARN_YELLOW)
+  const red = warnhelp.filter(w => warnLevelLabel(w) === WARN_RED)
 
   // ── 宿舍：卫生检查次数 / 安全记录（含个人化备注的违禁/矛盾）
   const dorm = (s.dorm || []).filter(inR)
@@ -145,14 +142,12 @@ export function collectWorkData(store, range) {
   }
 }
 
-/** 单条成绩是否算"及格"（status 优先，否则得分率 ≥60%，与 scoreStats.isRecordPassed 同口径） */
-function isPassedRecord(rec) {
-  if (rec.status) return String(rec.status).includes('及格') || String(rec.status).includes('通过') || String(rec.status).includes('优')
-  const full = Number(rec.fullScore) || 100
-  const score = Number(rec.score)
-  if (!Number.isFinite(score)) return true // 没分的不算挂科（如缓考）
-  return score / full >= 0.6
-}
+/**
+ * 单条成绩是否算"及格" —— 直接引用 scoreStats.isRecordPassed（一处定义）。
+ * 旧实现在这里写 `String(rec.status).includes('及格')`，而 '不及格'.includes('及格')
+ * 为真，于是挂科被当成及格、不及格门次少算。
+ */
+const isPassedRecord = isRecordPassed
 
 /** 加权平均分：Σ(分×学分)/Σ学分；无学分信息按 1 学分算（与 scoreStats.creditOf 同缺省） */
 export function weightedAvg(recs) {

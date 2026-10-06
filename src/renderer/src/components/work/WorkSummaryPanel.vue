@@ -101,6 +101,8 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { collectWorkData, buildSummary, monthRange, semesterRange, summaryToMarkdown } from '../../utils/workSummary'
 import { exportSummaryNative } from '../../utils/ebridge'
+import { confirmDanger } from '../../utils/confirmDanger'
+import { logChangeTo } from '../../utils/operationLog'
 
 defineProps({ modelValue: Boolean })
 defineEmits(['update:modelValue'])
@@ -170,9 +172,32 @@ function loadHistory(h) {
   ElMessage.success('已载入')
 }
 
-function removeHistory(h) {
-  store.workSummaries = (store.workSummaries || []).filter(x => x.id !== h.id)
+async function removeHistory(h) {
+  // 以前这里是"点了就没"，连问都不问 —— 而旁边就是一个「载入」按钮，
+  // 手一滑点到右边的删除，一份写好的总结当场消失，没有任何提示。
+  const when = h.range ? `${h.range.start} ~ ${h.range.end}` : (h.createdAt || '')
+  if (!await confirmDanger(
+    `将删除历史总结「${h.title || '未命名'}」${when ? `（${when}）` : ''}。`
+    + '误删可以在「操作日志」里撤销。',
+    '确认删除历史总结')) return
+  const list = store.workSummaries || []
+  const idx = list.findIndex(x => x.id === h.id)
+  let snapshot = null
+  try {
+    snapshot = JSON.parse(JSON.stringify(h))
+  } catch (_) { /* 循环引用之类没法序列化：不留快照，也不因此挡住删除 */ }
+  store.workSummaries = list.filter(x => x.id !== h.id)
+  // 与 useCrud 的删除同规矩：留一份快照进日志，日志页那个「撤销删除」才找得回来。
+  logChangeTo(store, {
+    collection: 'workSummaries',
+    action: '删除',
+    before: h,
+    extra: snapshot
+      ? { undoDelete: { collection: 'workSummaries', record: snapshot, index: idx } }
+      : undefined
+  })
   store.markDirty?.()
+  ElMessage.success(`已删除「${h.title || '未命名'}」，可在「操作日志」里撤销`)
 }
 
 async function exportAs(kind) {

@@ -83,6 +83,11 @@ export function parseTimeRange(question, now = new Date()) {
 
   const mk = (key, label, start, end, raw) => ({ key, label, start, end, raw })
 
+  /** 年份词 → 相对今年的偏移。整年分支与「年 + 月」分支共用，免得两处各写一份再走偏 */
+  const yearDelta = (w) => (w === '今年' || w === '本年' ? 0
+    : w === '去年' || w === '上一年' ? -1
+      : w === '前年' ? -2 : 1)
+
   /* ── 本/上/下 个月 ── */
   let m = q.match(/(上|本|这|下)个?月/)
   if (m) {
@@ -94,12 +99,24 @@ export function parseTimeRange(question, now = new Date()) {
     return mk(`month:${y}-${pad(mm)}`, `${name}（${r.start} ~ ${r.end}）`, r.start, r.end, m[0])
   }
 
+  /* ── 去年 12 月 / 今年 3 月：必须排在整年分支之前 ──
+     整年那条正则匹配的是「去年」，它会先一步吃掉「去年12月」里的"去年"，
+     于是"去年12月挂科情况"被答成"去年全年"。月份信息在整年分支里是不可恢复的，
+     所以先把「年 + 月」这种更具体、更长的说法摘出来。 */
+  m = q.match(/(今年|本年|去年|上一年|明年|下一年|前年)\s*(\d{1,2}|[一二三四五六七八九十]{1,3})\s*月份?/)
+  if (m) {
+    const mm = /^\d+$/.test(m[2]) ? Number(m[2]) : cnNum(m[2])
+    if (mm && mm >= 1 && mm <= 12) {
+      const y = Y + yearDelta(m[1])
+      const r = monthRange(y, mm)
+      return mk(`month:${y}-${pad(mm)}`, `${y} 年 ${mm} 月（${r.start} ~ ${r.end}）`, r.start, r.end, m[0])
+    }
+  }
+
   /* ── 今年 / 去年 / 明年 / 前年 ── */
   m = q.match(/(今年|本年|去年|上一年|明年|下一年|前年)/)
   if (m) {
-    const delta = m[1] === '今年' || m[1] === '本年' ? 0
-      : m[1] === '去年' || m[1] === '上一年' ? -1
-        : m[1] === '前年' ? -2 : 1
+    const delta = yearDelta(m[1])
     const y = Y + delta
     return mk(`year:${y}`, `${y} 年（${y}-01-01 ~ ${y}-12-31）`, ymd(y, 1, 1), ymd(y, 12, 31), m[0])
   }

@@ -243,6 +243,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   collection: 'feedSources',
   idPrefix: 'feed',
   pick: pickSource,
+  subject: '采集源',
+  describe: (r) => r.name,
   defaults: () => ({
     name: '',
     type: 'notice',
@@ -254,7 +256,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   messages: {
     added: '采集源已添加',
     updated: '采集源已更新',
-    deleted: '采集源已删除',
+    // deleted 不写：让它走 useCrud 的默认提示（带采集源名字 + 撤销入口）。
+    // 「采集源已删除」不说是哪一条，列表里连着删两条时看不出刚删的是谁。
     confirm: '删除这条采集源？已经采过的内容不受影响，只是不再按它抓取。'
   }
 })

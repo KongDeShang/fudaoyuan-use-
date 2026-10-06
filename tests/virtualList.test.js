@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
 import { buildOffsets, rangeAt } from '../src/renderer/src/utils/virtualList'
 
 describe('virtualList 虚拟滚动计算', () => {
@@ -57,5 +60,39 @@ describe('virtualList 虚拟滚动计算', () => {
     const r = rangeAt(o, 6, 144, 240, 0) // 行3顶=144，可见区 144-384
     expect(r.start).toBe(3)
     expect(r.end).toBe(4) // 行4（384）恰在底边，行5不可见
+  })
+})
+
+/**
+ * 源码守卫：高度表必须是响应式的。
+ *
+ * 组件里 `offsets` 是从 `heights` 算出来的 computed。若 heights 是普通 Map，
+ * `heights.set(i, h)` 不会触发依赖 —— 动态行高模式下「测量后写回高度表」
+ * 这一步等于没写，列表永远按估算行高排。症状是展开详情后下方内容重叠或露白，
+ * 而纯函数测试（上面那些）全绿：它们直接调 buildOffsets，绕过了响应式这一层。
+ *
+ * 没有装 jsdom / @vue/test-utils，所以这条只能在源码上守 —— 它守的是
+ * 「heights 被 reactive 包住」这个形状，而不是真实重渲染行为。
+ */
+describe('VirtualList.vue 源码守卫', () => {
+  const src = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../src/renderer/src/components/data-display/VirtualList.vue'),
+    'utf8'
+  )
+
+  it('heights 用 reactive(new Map()) 声明', () => {
+    const m = src.match(/const\s+heights\s*=\s*([^\n]+)/)
+    expect(m, '没找到 heights 的声明，守卫已失效').toBeTruthy()
+    expect(m[1]).toContain('reactive(')
+  })
+
+  it('从 vue 里真的 import 了 reactive', () => {
+    const m = src.match(/import\s*\{([^}]+)\}\s*from\s*'vue'/)
+    expect(m).toBeTruthy()
+    expect(m[1]).toContain('reactive')
+  })
+
+  it('offsets 确实依赖 heights（守卫的前提还在）', () => {
+    expect(src).toMatch(/buildOffsets\(\s*heights/)
   })
 })

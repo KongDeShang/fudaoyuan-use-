@@ -78,6 +78,13 @@ describe('writeTools.detectWriteIntent', () => {
   it('parseDormText 拆宿舍', () => {
     expect(parseDormText('5号楼202')).toEqual({ dormBuilding: '5号楼', dormRoom: '202' })
     expect(parseDormText('202')).toEqual({ dormBuilding: '', dormRoom: '202' })
+    // 房号信息一律不能丢：超 4 位、带后缀、带空格都要原样进 dormRoom
+    expect(parseDormText('5号楼10301')).toEqual({ dormBuilding: '5号楼', dormRoom: '10301' })
+    expect(parseDormText('5号楼202室')).toEqual({ dormBuilding: '5号楼', dormRoom: '202室' })
+    expect(parseDormText('5号楼 202')).toEqual({ dormBuilding: '5号楼', dormRoom: '202' })
+    expect(parseDormText('东区12号楼305')).toEqual({ dormBuilding: '东区12号楼', dormRoom: '305' })
+    // 不是"号楼"写法的，整串归房号，楼号留空（由 build 跳过、保持原值）
+    expect(parseDormText('3-412')).toEqual({ dormBuilding: '', dormRoom: '3-412' })
   })
 })
 
@@ -213,6 +220,45 @@ describe('writeOps.applyWrite', () => {
     const target = store.students.find(s => s.name === '张伟')
     expect(target.dormBuilding).toBe('5号楼')
     expect(target.dormRoom).toBe('202')
+  })
+
+  it('回归：只改一半宿舍时，另一半保持原样（不被清空）', () => {
+    // 原实现无条件返回 {dormBuilding, dormRoom} 两个键，没提到的那半是空串
+    // → 「把宿舍改成 202」会顺手把楼号清空。而确认卡跳过空值不显示它，
+    // 用户看到"只改房号"、实际发生"楼号也没了"。
+    const store = freshStore()
+    const before = store.students.find(s => s.name === '张伟')
+    expect(before.dormBuilding).toBe('2号楼') // 前置：这个学生本来住 2 号楼
+
+    const plan = {
+      tool: 'updateStudentField',
+      params: { studentName: '张伟', field: null, fieldLabel: '宿舍', value: '', dorm: { dormBuilding: '', dormRoom: '202' } }
+    }
+    expect(applyWrite(store, plan).ok).toBe(true)
+    const target = store.students.find(s => s.name === '张伟')
+    expect(target.dormRoom).toBe('202')
+    expect(target.dormBuilding).toBe(before.dormBuilding) // 没动
+  })
+
+  it('回归：确认卡显示的字段集 = 实际落库的字段集', () => {
+    // 两者各维护一份字段列表时必然走偏：diff 里跳过空值、build 里却写空值。
+    // 现在两边共用 tool.build 的输出，这条断言钉的就是"同一份字段集"。
+    const store = freshStore()
+    const params = { studentName: '张伟', field: null, fieldLabel: '宿舍', value: '', dorm: { dormBuilding: '', dormRoom: '202' } }
+    const shown = diffRecord(store, { tool: 'updateStudentField', params }).map(d => d.field)
+    expect(shown).toEqual(['dormRoom'])
+
+    const r = applyWrite(store, { tool: 'updateStudentField', params })
+    expect(Object.keys(r.undo.patch)).toEqual(shown)
+  })
+
+  it('没有可写字段时落库 / 确认卡都是空的（不会挂 undefined 字段）', () => {
+    const store = freshStore()
+    const plan = { tool: 'updateStudentField', params: { studentName: '张伟' } }
+    expect(diffRecord(store, plan)).toEqual([])
+    const r = applyWrite(store, plan)
+    expect(r.ok).toBe(true)
+    expect(store.students.find(s => s.name === '张伟')).not.toHaveProperty('undefined')
   })
 
   it('学生不存在时落库失败', () => {

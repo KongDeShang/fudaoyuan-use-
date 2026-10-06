@@ -135,23 +135,20 @@ const store = useAppStore()
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('pcontact', { filterClass: '', searchName: '' })
 
-// date 默认取当天，所以用函数形式，每次「新增」重新求值
-const BASE_DEFAULTS = { studentName: '', date: today(), way: '电话', topic: '', content: '', feedback: '', result: '已联系', notes: '' }
-const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+// date 默认取当天 —— **必须是函数、每次调用现算**。写成模块级常量时，`today()`
+// 只在 import 那次求值，软件开着不关，隔天新增出的记录日期仍停在"开机那天"。
+const baseDefaults = () => ({ studentName: '', date: today(), way: '电话', topic: '', content: '', feedback: '', result: '已联系', notes: '' })
+const { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'pcontact',
   idPrefix: 'pct',
   touch: true,
   messages: { added: '记录已添加', updated: '记录已更新' },
-  confirmText: () => '确定删除此记录吗？',
-  defaults: () => ({ ...BASE_DEFAULTS })
+  subject: '家校联系记录',
+  describe: (r) => [r.studentName, r.way].filter(Boolean).join(' · '),
+  defaults: () => baseDefaults()
 })
 
-// 预填学生新增
-function openAddFor(name) {
-  editingId.value = null
-  Object.assign(formData, { ...BASE_DEFAULTS, studentName: name })
-  editorRef.value?.open()
-}
+// 预填学生新增统一走 useCrud 的 openAddFor（按 defaults 重置后再覆盖姓名）。
 
 // 方式 / 结果的选项从 constants/status.js 取 —— 学生档案抽屉里的编辑框用同一份
 // （以前各写一份，抽屉那份是「面谈/电话/线上」和「已联系/未接通/已反馈」，

@@ -38,6 +38,9 @@
       <div class="sub-back">
         <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
         <span class="sub-back__title">{{ ui.drillIn }} · 任职记录</span>
+        <!-- 钻进某个职务之后班级筛选还在生效（detailRecords 走的是收窄过的
+             scopedRecords），但那个下拉只在分组页画 —— 标出来才能清掉 -->
+        <ActiveFilterTag label="班级" :value="ui.drillIn ? ui.filterClass : ''" @clear="ui.filterClass = ''" />
       </div>
       <el-card shadow="hover">
         <div v-if="detailRecords.length" class="org-student-grid">
@@ -80,6 +83,7 @@ import { ORG_POSITIONS } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -98,6 +102,8 @@ function goProfile(record) {
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'org',
   idPrefix: 'org',
+  subject: '任职记录',
+  describe: (r) => [r.studentName, r.position].filter(Boolean).join(' · '),
   defaults: { studentName: '', position: '', org: '', startDate: '', endDate: '', notes: '' }
 })
 const formFields = [
@@ -114,7 +120,13 @@ const formFields = [
 watch(() => ui.viewMode, () => { ui.drillIn = ''; ui.filterClass = '' })
 const scopedRecords = computed(() => {
   let list = [...store.org]
-  if (ui.filterClass) list = list.filter(r => store.classOf(r.studentName) === ui.filterClass)
+  // 班级筛选只在「按职务」视图里适用：在「按班级」视图里这就是分组维度本身，
+  // 再筛一次只会剩一张卡片。所以这里按视图判定，不只看值有没有 ——
+  // 光靠 watch 清空还不够，值一旦以别的路径留下（比如旧状态恢复），
+  // 就会变成"卡片少了一半，但页面上没有任何筛选控件"。
+  if (ui.filterClass && ui.viewMode === 'position') {
+    list = list.filter(r => store.classOf(r.studentName) === ui.filterClass)
+  }
   return list
 })
 function groupKey(r) {

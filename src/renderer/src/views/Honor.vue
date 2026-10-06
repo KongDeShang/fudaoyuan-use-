@@ -40,6 +40,10 @@
       <div class="sub-back">
         <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ ui.viewMode === 'class' ? '班级列表' : '奖项列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
+        <!-- 分组页那个学期筛选钻进来了还在生效（scopedHonor 先被它收窄，
+             组内列表再被 detailTerm 收窄），而它的下拉只在分组页画。
+             不标出来的话，用户只看到"组里有 3 条"，而实际有 8 条。 -->
+        <ActiveFilterTag label="学期" :value="ui.drillIn ? ui.filterTerm : ''" @clear="ui.filterTerm = ''" />
         <el-select v-model="ui.detailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
@@ -114,6 +118,7 @@ import { HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions } from '../uti
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -157,7 +162,9 @@ const scopedHonor = computed(() => {
   return list
 })
 
-// 切换视图时清空钻取状态
+// 切换视图时清空钻取状态与「组内学期」。
+// filterTerm 不动：它是分组**之前**的筛选，两种视图（按班级/按奖项）下都成立，
+// 换了视图也还是同一批记录，清掉只会让分组数字突然变化却不知为何。
 function switchView() {
   ui.drillIn = ''
   ui.detailTerm = ''
@@ -173,6 +180,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'honor',
   touch: true,
   messages: { added: '荣誉已添加', updated: '荣誉已更新' },
+  subject: '荣誉记录',
+  describe: (r) => [store.studentLabel(r.studentName), r.title || r.subtype || r.type].filter(Boolean).join(' · '),
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的「${record.title || record.subtype || record.type}」吗？`,
   defaults: {
     studentName: '', title: '', type: '优秀团员', subtype: '', level: '', date: today(), term: '', issuer: '', notes: ''

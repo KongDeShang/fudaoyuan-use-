@@ -115,7 +115,7 @@ const store = useAppStore()
 const ui = useViewState('discipline', { filterClass: '' })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'type', label: '处分类型', type: 'select', options: DISCIPLINE_TYPES },
   { key: 'date', label: '处分日期', type: 'date' },
   { key: 'reason', label: '原因', type: 'input', placeholder: '违纪原因' },
@@ -131,10 +131,11 @@ const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit,
   idPrefix: 'disc',
   touch: true,
   messages: { added: '处分已添加', updated: '处分已更新' },
+  subject: '处分记录',
+  describe: (r) => [r.studentName, r.type].filter(Boolean).join(' · '),
   defaults: {
     studentName: '', type: '警告', date: '', reason: '', description: '', measures: '', reportStatus: '不要求', status: '生效中', notes: ''
-  },
-  confirmText: () => '确定删除此处分记录吗？'
+  }
 })
 
 function statusVariant(s) {

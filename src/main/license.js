@@ -113,33 +113,69 @@ function licensePath(userDataDir) {
   return path.join(userDataDir, LICENSE_FILE)
 }
 
-/** 读本地授权。文件不存在/损坏 → {activated:false, reason:'no-license'} */
-function loadLicense(userDataDir, fsImpl = fs) {
+/**
+ * 读本地授权。
+ *
+ * **每次都重新验签**，而不是相信文件里写的 value。理由：
+ * `license.json` 就在用户的 userData 目录里，用记事本就能改。原先 loadLicense
+ * 只检查 `activated === true` 就把 `data.tier` 原样交出去，于是：
+ *   · 把 tier 改成 "pro" → 白拿最高档（档位/席位全在主进程算，没有第二道关）
+ *   · exp 过期后什么都不用做 → 授权**永不失效**（exp 只在激活那一刻被看过一次）
+ * 现在文件里存的是**原始激活码**（那份带签名的凭据），档位与有效期一律由
+ * `verifyLicense` 当场重算 —— 改文件里任何一个字段都不会生效。
+ *
+ * 因此 `tier` / `licenseInfo` 不再读文件里的那份：它们只是给人看的副本，
+ * 唯一权威是签名。
+ *
+ * @param {object} [deps] { fsImpl, pubPem, nowIso } —— 测试注入用，与 activateLicense 同一套
+ */
+function loadLicense(userDataDir, deps = {}) {
+  const fsImpl = deps.fsImpl || fs
   const p = licensePath(userDataDir)
+  let data
   try {
-    const raw = fsImpl.readFileSync(p, 'utf8')
-    const data = JSON.parse(raw)
-    if (data && data.schemaVersion === 1 && data.activated && data.licenseInfo) {
-      return {
-        activated: true,
-        tier: data.tier,
-        licenseInfo: data.licenseInfo,
-        filePath: p
-      }
-    }
-    return { activated: false, reason: '授权文件无效', filePath: p }
+    data = JSON.parse(fsImpl.readFileSync(p, 'utf8'))
   } catch (_) {
     return { activated: false, reason: 'no-license', filePath: p }
   }
+  if (!data || data.schemaVersion !== 1 || !data.activated || !data.licenseInfo) {
+    return { activated: false, reason: '授权文件无效', filePath: p }
+  }
+  // 没有激活码就没法验签 —— 这种文件（本版之前写下的）一律不算已激活。
+  // 放行的话，把 code 字段删掉就成了绕过验签的万能开关。
+  if (typeof data.code !== 'string' || !data.code) {
+    return {
+      activated: false,
+      reason: '授权文件缺少激活码，请重新激活',
+      needsReactivation: true,
+      filePath: p
+    }
+  }
+  const v = verifyLicense(data.code, deps)
+  if (!v.ok) {
+    // 到期就是到期（按自然日重算），改文件里的 exp 也改不了这个结论
+    return { activated: false, reason: v.reason, needsReactivation: true, filePath: p }
+  }
+  return {
+    activated: true,
+    tier: v.tier,                 // ← 来自签名，不是来自文件
+    licenseInfo: v.licenseInfo,
+    filePath: p
+  }
 }
 
-function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs) {
+/**
+ * 落盘授权。
+ * @param {string} code 原始激活码 —— 必须存下来，否则下次开机无从复验签名
+ */
+function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '') {
   const p = licensePath(userDataDir)
   const data = {
     schemaVersion: 1,
     activated: true,
     tier,
     licenseInfo,
+    code: normalizeCode(code),
     activatedAt: new Date().toISOString()
   }
   fsImpl.mkdirSync(userDataDir, { recursive: true })
@@ -154,14 +190,20 @@ function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs) {
 function activateLicense(userDataDir, code, deps = {}) {
   const v = verifyLicense(code, deps)
   if (!v.ok) return { ok: false, reason: v.reason }
-  return saveLicense(userDataDir, v.tier, v.licenseInfo, deps.fsImpl || fs)
+  return saveLicense(userDataDir, v.tier, v.licenseInfo, deps.fsImpl || fs, code)
 }
 
 /** 状态查询（启动/渲染层每次刷新用） */
-function licenseStatus(userDataDir, fsImpl = fs) {
-  const st = loadLicense(userDataDir, fsImpl)
+function licenseStatus(userDataDir, deps = {}) {
+  const st = loadLicense(userDataDir, deps)
   if (!st.activated) {
-    return { activated: false, tier: 'basic', reason: st.reason, filePath: st.filePath }
+    return {
+      activated: false,
+      tier: 'basic',
+      reason: st.reason,
+      needsReactivation: !!st.needsReactivation,
+      filePath: st.filePath
+    }
   }
   return {
     activated: true,

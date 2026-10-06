@@ -547,9 +547,9 @@ export const useAppStore = defineStore('app', () => {
     // 全量标记脏并立即写入
     const allParts = [
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
-      'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
+      'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards', 'comp_works',
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
-      'graduate', 'alumni', 'policy', 'material', 'learning', 'feedSources', 'feedItems', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts'
+      'graduate', 'alumni', 'policy', 'material', 'learning', 'feedSources', 'feedItems', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts', 'workSummaries'
     ]
     // 这里**不走 markDirty**：那会给上面每一个 part 各排一个 flush 定时器、各写一次库。
     // 代价是绕开了 markDirty 里那次 dataRevision++，所以要在这里补一次 ——
@@ -623,6 +623,79 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
+   * 集合名 → 该集合的 ref（撤销删除时要把记录放回原处）。
+   *
+   * 单独列一张表而不是从 `getSnapshot()` 推：快照给的是**值**不是 ref，
+   * 改不回去。所以这里必须手写一遍 —— 而手写的清单迟早会漏掉新集合
+   * （本项目已经栽过一次：`allParts` 漏了 `comp_works`，恢复备份后静默回退）。
+   * 防漏的办法是 `tests/restoreDeleted.test.js` 里那条断言：
+   * 快照里凡是数组的集合，这张表里都必须有。加了新集合忘了补这里，测试就红。
+   */
+  const DATA_REFS = {
+    students, attendance, dorm, leave, pcontact, stay, discipline, warnhelp,
+    scores, zongce, timetable, finance, honor, comp,
+    comp_awards: compAwards, comp_works: compWorks,
+    party, org, focus, psych, meeting, safety, tasks, talks, node,
+    graduate, alumni, policy, material, learning, feedSources, feedItems, custom,
+    // 下面四个不是"业务集合"，但仍然出现在快照里、也确实有删除入口
+    // （历史总结在首页面板里能删）。列进来是为了让"快照里凡是数组的都在
+    // 这张表里"这条不变量成立 —— 有了这条不变量，测试才敢写成
+    // "遍历快照"而不是一份手抄的例外名单。
+    logs, conversations, drafts, workSummaries
+  }
+
+  /**
+   * 撤销一次删除（B9）：把日志里存着的那条记录原样放回去。
+   *
+   * 之前删就是真删：`confirmDelete` 从数组里 splice 掉就没了，日志里只留
+   * 一句"删了张伟的处分"—— 没有任何地方能把它拿回来。误删一条录了一学期的
+   * 记录，只能靠备份，而备份是"最近一次"，中间的手动改动跟着一起回退。
+   *
+   * 现在删除时会把记录快照随日志一起存下来（见 useCrud 的 undoDelete），
+   * 这里负责放回去：**优先插回原来的位置**（列表顺序对用户是有意义的），
+   * 位置越界（中间又删了别的）就追加到末尾。
+   *
+   * 恢复本身也记一条日志，动作词是「恢复」—— 不然"删了又撤销"在日志里
+   * 看不出发生过什么。
+   *
+   * @param {string} logId 那条删除日志的 id
+   * @returns {{ok:boolean, reason?:string}}
+   */
+  function restoreDeleted(logId) {
+    const log = logs.value.find(l => l && l.id === logId)
+    const u = log && log.undoDelete
+    if (!u || !u.collection || !u.record) {
+      return { ok: false, reason: '这条日志里没有可恢复的记录' }
+    }
+    const target = DATA_REFS[canonicalPart(u.collection)]
+    if (!target || !Array.isArray(target.value)) {
+      return { ok: false, reason: `找不到数据集合 ${u.collection}，无法恢复` }
+    }
+    // 同 id 已在列表里 → 多半已经恢复过一次，别放两份进去
+    if (u.record.id && target.value.some(r => r && r.id === u.record.id)) {
+      return { ok: false, reason: '这条记录已经在列表里了' }
+    }
+    const at = Number.isInteger(u.index)
+      ? Math.min(Math.max(u.index, 0), target.value.length)
+      : target.value.length
+    target.value.splice(at, 0, u.record)
+    markDirty(canonicalPart(u.collection))
+    // 在这条删除日志上盖个戳：日志页据此把「撤销删除」换成「已撤销」。
+    // 不盖的话按钮会一直在，再点一次只会得到一句"这条记录已经在列表里了" ——
+    // 明明成功了却看起来像没成功。
+    log.restoredAt = new Date().toISOString()
+    markDirty('logs')
+    addLog({
+      module: log.module,
+      action: '恢复',
+      target: log.target,
+      detail: `恢复 ${log.module || ''} · ${log.target || ''}`.trim(),
+      source: 'manual'
+    })
+    return { ok: true }
+  }
+
+  /**
    * 添加操作日志。
    *
    * 批次四 · 4A 起：`actor` 缺省时补上当前用户（设置页那个姓名），并按
@@ -667,7 +740,7 @@ export const useAppStore = defineStore('app', () => {
     studentNames,
     // 方法
     markDirty, flushNow, saveNow, initStore,
-    getSnapshot, restoreFromSnapshot, addLog, destroyStorage,
+    getSnapshot, restoreFromSnapshot, addLog, restoreDeleted, destroyStorage,
 
     /**
      * 学生姓名统一标识：姓名 · 班级 · 性别（查不到学生时只显示原名）

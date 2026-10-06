@@ -1386,6 +1386,18 @@ export function generateDemoData(store, options = {}) {
   for (const key of DEMO_CLEARED_COLLECTIONS) store[key] = []
   for (const key of DEMO_CLEARED_OBJECTS) store[key] = {}
 
+  // 给这一轮生成的每条记录打上 `source:'demo'`。
+  // 这是「清除示例数据」唯一能靠得住的东西 —— 在此之前那个按钮走的是
+  // `destroyStorage({ clearAll: true })`，把**用户自己录入的记录一起抹掉**，
+  // 而按钮和确认框都只说"清除示例数据"。用户先点一次生成、再用几天录一批真数据，
+  // 回头想清理示例数据时，损失的是全部工作。
+  // 打标放在最末：上面各处是直接赋值生成的，逐条改工厂函数既啰嗦又容易漏一个域。
+  for (const key of DEMO_GENERATED_COLLECTIONS) {
+    for (const r of store[key] || []) {
+      if (r && typeof r === 'object' && !Array.isArray(r)) r.source = 'demo'
+    }
+  }
+
   // 标记脏数据（生成过的 + 清空过的，一个都不能漏，否则那份数据不会落盘）
   ;[...DEMO_GENERATED_COLLECTIONS, ...DEMO_CLEARED_COLLECTIONS].forEach(p => store.markDirty(p))
   ;[...DEMO_GENERATED_OBJECTS, ...DEMO_CLEARED_OBJECTS].forEach(p => store.markDirty(p))
@@ -1419,6 +1431,47 @@ export function generateDemoData(store, options = {}) {
   }
 }
 
+
+/** 记录是不是示例数据（「生成示例数据」给每条记录打的那个标记） */
+export function isDemoRecord(r) {
+  return !!r && typeof r === 'object' && r.source === 'demo'
+}
+
+/** 库里现在还有没有示例数据 —— 首页的那条常驻提示按它显示 */
+export function hasDemoData(store) {
+  for (const key of [...DEMO_GENERATED_COLLECTIONS, ...DEMO_CLEARED_COLLECTIONS]) {
+    const arr = store[key]
+    if (Array.isArray(arr) && arr.some(isDemoRecord)) return true
+  }
+  return false
+}
+
+/**
+ * 只清除示例数据：删掉带 `source:'demo'` 的记录，其余原样保留。
+ *
+ * 与 generateDemoData 是**同一张清单**（DEMO_GENERATED_COLLECTIONS /
+ * DEMO_CLEARED_COLLECTIONS）—— 生成的域和清理的域必须一致，否则清完还会
+ * 剩下某几个域的数据，而首页会说"已清除"。清单错了由 tests/demo.test.js
+ * 那张划分断言兜住。
+ *
+ * @returns {{total:number, removed:Object}} 各集合删掉的条数（0 的不列出）
+ */
+export function clearDemoData(store) {
+  const removed = {}
+  let total = 0
+  for (const key of [...DEMO_GENERATED_COLLECTIONS, ...DEMO_CLEARED_COLLECTIONS]) {
+    const arr = store[key]
+    if (!Array.isArray(arr)) continue
+    const keep = arr.filter(r => !isDemoRecord(r))
+    const n = arr.length - keep.length
+    if (!n) continue
+    store[key] = keep
+    store.markDirty(key)
+    removed[key] = n
+    total += n
+  }
+  return { total, removed }
+}
 
 /**
  * 示例数据自检：generateDemoData 生成后立即运行，防止数据逻辑回归。

@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest'
+import * as XLSX from 'xlsx'
 import {
   matchColumn,
   parseCsv,
+  parseExcel,
+  decodeBytes,
   importFromFile,
   generateTemplate,
   exportStudentsCsv
@@ -290,5 +293,70 @@ describe('importFromFile', () => {
   it('扩展名大小写不敏感', async () => {
     const rows = await importFromFile(fakeFile('名单.CSV', '学号,姓名\n2024001,张三'))
     expect(rows).toHaveLength(1)
+  })
+
+  // 真实 File 对象有 arrayBuffer()，走字节嗅探；测试替身没有则退回 text()
+  it('.csv 用字节嗅探：UTF-8 BOM 正常解', async () => {
+    const buf = new TextEncoder().encode('﻿学号,姓名\n2024001,张三').buffer
+    const rows = await importFromFile({ name: 'a.csv', arrayBuffer: async () => buf })
+    expect(rows).toEqual([{ studentNo: '2024001', name: '张三' }])
+  })
+
+  it('回归：GBK 编码的中文 CSV 不再整列读空', async () => {
+    // 「学号,姓名\n2024001,张三」的 GB2312/GBK 字节
+    const gbk = new Uint8Array([
+      0xD1, 0xA7, 0xBA, 0xC5, 0x2C, 0xD0, 0xD5, 0xC3, 0xFB, 0x0A,
+      0x32, 0x30, 0x32, 0x34, 0x30, 0x30, 0x31, 0x2C, 0xD5, 0xC5, 0xC8, 0xFD
+    ])
+    const rows = await importFromFile({ name: '名单.csv', arrayBuffer: async () => gbk.buffer })
+    expect(rows).toEqual([{ studentNo: '2024001', name: '张三' }])
+  })
+})
+
+describe('文本编码嗅探 decodeBytes', () => {
+  it('UTF-8 原样、ASCII 原样', () => {
+    expect(decodeBytes(new TextEncoder().encode('学号'))).toBe('学号')
+    expect(decodeBytes(new TextEncoder().encode('abc,123'))).toBe('abc,123')
+  })
+
+  it('非法 UTF-8 字节序列回退 GB18030，不留替换字符', () => {
+    // 0xBA 0xC5 是「号」的 GBK 字节，作为 UTF-8 起始字节非法
+    const out = decodeBytes(new Uint8Array([0xBA, 0xC5]))
+    expect(out.includes('�')).toBe(false)
+    expect(out).toBe('号')
+  })
+})
+
+describe('Excel 日期单元格', () => {
+  const sheetOf = (rows) => {
+    const ws = XLSX.utils.aoa_to_sheet(rows)
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'S1')
+    return ws
+  }
+
+  it('回归：日期单元格不再读成序列号（38732 → 2006-01-15）', async () => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['学号', '姓名', '出生日期'],
+      ['2024001', '张三', 38732]
+    ])
+    ws.C2.z = 'yyyy-mm-dd' // 数字 + 日期格式 = Excel 里日期单元格的常见形态
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'S1')
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
+    const rows = await parseExcel(buf)
+    expect(rows[0].birthday).toBe('2006-01-15')
+  })
+
+  it('Date 对象单元格也归一成 YYYY-MM-DD', async () => {
+    const ws = sheetOf([
+      ['学号', '姓名', '出生日期'],
+      ['2024001', '张三', new Date(2006, 0, 15)]
+    ])
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'S1')
+    const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
+    const rows = await parseExcel(buf)
+    expect(rows[0].birthday).toBe('2006-01-15')
   })
 })

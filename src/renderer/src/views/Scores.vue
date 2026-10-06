@@ -729,6 +729,12 @@ const {
   idPrefix: 'score',
   touch: true,
   messages: { added: '成绩已录入', updated: '成绩已更新' },
+  subject: '成绩',
+  describe: (r) => `${store.studentLabel(r.studentName)} ${r.subject || ''}`.trim(),
+  // 注：这一页**没有解构 confirmDelete** —— 下面这句文案目前没有调用点。
+  // 成绩明细抽屉（scoreDetailRowsForSubject）只展示、不给删，录错一条成绩
+  // 现在没有入口能删掉它。文案先留着并在 useCrud 侧备好了撤销快照，
+  // 等补上删除入口时直接用；已记在修复计划里（B9 追加项）。
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的 ${record.subject} 成绩吗？`,
   defaults: () => ({
     studentName: '', examName: ui.filterExam || '', subject: '', score: 0, fullScore: 100, notes: ''
@@ -743,6 +749,9 @@ const {
   idPrefix: 'zc',
   touch: true,
   messages: { added: '综测成绩已录入', updated: '综测成绩已更新' },
+  subject: '综测成绩',
+  describe: (r) => `${store.studentLabel(r.studentName)} ${r.term || ''}`.trim(),
+  // 同上面那条：综测也没有删除入口（理由与处理方式见 scores 那段注释）。
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的 ${record.term || ''} 综测成绩吗？`,
   defaults: () => ({
     studentName: '', term: '', total: 0, grade: '', rank: 0,

@@ -45,3 +45,24 @@ describe('computeRecommendation（2.4 档位推荐）', () => {
     expect(typeof r.score).toBe('number')
   })
 })
+
+describe('hardware:scan 的 IPC 信任校验', () => {
+  it('assertTrusted 收到的是 event 本身，不是 event.sender', async () => {
+    // 回归：这里原写作 assertTrusted(event.sender)。trust.js 读的是
+    // event.senderFrame.url / event.sender.getURL()，而 WebContents 两者都没有
+    // → url 取到 '' → 恒判不可信 → 硬件检测 100% 抛「拒绝来自不可信来源」。
+    const { registerHardwareIpc } = await import('../src/main/hardwareIpc.js')
+    let seen
+    const handlers = {}
+    registerHardwareIpc({
+      ipcMain: { handle: (ch, fn) => { handlers[ch] = fn } },
+      // 记录参数后抛错，避免真的去跑 powershell/wmic 采集
+      assertTrusted: (arg) => { seen = arg; throw new Error('stop') }
+    })
+    const event = { sender: { id: 1 }, senderFrame: { url: 'file:///app/index.html' } }
+    await expect(handlers['hardware:scan'](event)).rejects.toThrow('stop')
+    expect(seen).toBe(event)
+    // 必须是"带来源信息的 event"，否则 trust 判定永远拿不到 url
+    expect(seen.senderFrame && seen.senderFrame.url).toBeTruthy()
+  })
+})

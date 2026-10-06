@@ -346,7 +346,9 @@ export function trend(collection, dateKey, opts = {}) {
   }
   const step = (d, k) => {
     const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
-    if (unit === 'month') x.setMonth(x.getMonth() + k)
+    // 按月加减一律从「1 号」起算：从 31 号做 setMonth 会溢出到下下个月
+    // （3-31 减 1 月 = 3-03），导致分桶缺月、重复月、落在那两个月的记录被丢。
+    if (unit === 'month') { x.setDate(1); x.setMonth(x.getMonth() + k) }
     else if (unit === 'week') x.setDate(x.getDate() + k * 7)
     else x.setDate(x.getDate() + k)
     return x

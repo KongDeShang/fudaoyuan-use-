@@ -22,7 +22,7 @@
     </div>
 
     <!-- 批量表单弹窗：所选学生共填一份字段，提交后回调页面 -->
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px">
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px" :close-on-click-modal="false">
       <el-form :model="form" label-width="90px" label-position="right">
         <el-form-item v-for="f in fields" :key="f.key" :label="f.label">
           <el-select v-if="f.type === 'select'" v-model="form[f.key]" :multiple="f.multiple" filterable :allow-create="f.allowCreate" clearable style="width: 100%">
@@ -61,6 +61,7 @@
  * 假期动向的批量设置弹窗保留原样（已验证），本组件供谈话 / 家长联系等页面复用。
  */
 import { ref, computed, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const props = defineProps({
   studentOptions: { type: Array, default: () => [] }, // [{ id, name, class, gender }]
@@ -81,14 +82,14 @@ const dialogTitle = computed(() =>
   `${props.title}（${selectedNames.value.length} 人）`
 )
 
+// 打开时清空表单；**关闭时不清 selectedIds** —— 以前点一下遮罩（或取消）就把
+// 已勾选的几十个学生一起清掉，用户得从头再选一遍。选中名单只在"提交成功后"清除。
 watch(dialogVisible, (v) => {
   if (v) {
     form.value = {}
     for (const f of props.fields) {
       form.value[f.key] = f.type === 'switch' ? false : ''
     }
-  } else {
-    selectedIds.value = []
   }
 })
 
@@ -97,11 +98,32 @@ function openDialog () {
   dialogVisible.value = true
 }
 
-function submit () {
+const isEmptyValue = (v) => v === '' || v == null || (Array.isArray(v) && !v.length)
+
+async function submit () {
+  const missing = props.fields.filter(f => f.required && isEmptyValue(form.value[f.key]))
+  if (missing.length) {
+    ElMessage.warning(`请先填写：${missing.map(f => f.label).join('、')}`)
+    return
+  }
+  if (props.fields.every(f => isEmptyValue(form.value[f.key]))) {
+    ElMessage.warning('请至少填写一项后再批量设置')
+    return
+  }
   const names = [...selectedNames.value]
+  try {
+    await ElMessageBox.confirm(
+      `将为 ${names.length} 名学生各生成 1 条记录，确认继续？`,
+      '批量设置',
+      { confirmButtonText: '确认设置', cancelButtonText: '再想想', type: 'warning' }
+    )
+  } catch (_) {
+    return // 用户取消，保留勾选与表单
+  }
   const values = { ...form.value }
   emit('submit', { names, values })
   dialogVisible.value = false
+  selectedIds.value = [] // 提交成功才清空勾选
 }
 </script>
 

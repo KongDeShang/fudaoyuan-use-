@@ -96,6 +96,9 @@
         <div class="sub-back">
           <el-button link @click="drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ viewMode === 'class' ? '班级列表' : '赛事列表' }}</el-button>
           <span class="sub-back__title">{{ drillTitle }}</span>
+          <!-- 分组页的学期筛选钻进来了仍在生效（scopedAwards 先被它收窄），
+               而它的下拉只在分组页画 —— 这里必须标出来，否则名单会莫名少一半 -->
+          <ActiveFilterTag label="学期" :value="drillIn ? filterTerm : ''" @clear="filterTerm = ''" />
           <el-select v-model="detailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
             <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
           </el-select>
@@ -171,6 +174,8 @@
         <div class="sub-back">
           <el-button link @click="worksDrillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ worksViewMode === 'class' ? '班级列表' : '类型列表' }}</el-button>
           <span class="sub-back__title">{{ worksDrillTitle }}</span>
+          <!-- 同上：成果页那份学期筛选钻进来了也还在生效 -->
+          <ActiveFilterTag label="学期" :value="worksDrillIn ? worksFilterTerm : ''" @clear="worksFilterTerm = ''" />
           <el-select v-model="worksDetailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
             <el-option v-for="t in worksTermOptions" :key="t" :label="t" :value="t" />
           </el-select>
@@ -254,6 +259,7 @@ import {
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import CompClassTag from '../components/comp/CompClassTag.vue'
 import CompDetailDrawer from '../components/comp/CompDetailDrawer.vue'
@@ -349,7 +355,7 @@ const {
   collection: 'comp',
   idPrefix: 'comp',
   messages: { added: '赛事已添加', updated: '赛事已更新' },
-  confirmText: () => '确定删除此赛事吗？',
+  subject: '赛事',
   defaults: {
     name: '', compClass: '', level: '校级', organizer: '', date: '', status: '进行中',
     // 7F：官网链接（自由文本，详情抽屉里只在是 http/https 时才做成链接）。
@@ -366,7 +372,8 @@ const {
   collection: 'comp_awards',
   idPrefix: 'caw',
   messages: { added: '获奖已添加', updated: '获奖已更新' },
-  confirmText: () => '确定删除此获奖记录吗？',
+  subject: '获奖记录',
+  describe: (r) => [r.studentName, r.compName].filter(Boolean).join(' · '),
   defaults: { studentName: '', authorOrder: '', compName: '', awardLevel: '校级', awardGrade: '', date: today(), term: '', notes: '' }
 })
 
@@ -406,7 +413,8 @@ const {
   collection: 'comp_works',
   idPrefix: 'cwk',
   messages: { added: '成果已添加', updated: '成果已更新' },
-  confirmText: () => '确定删除此成果记录吗？',
+  subject: '成果记录',
+  describe: (r) => [r.studentName, r.title].filter(Boolean).join(' · '),
   defaults: { studentName: '', type: '论文', title: '', level: '校级', date: today(), term: '', notes: '' }
 })
 

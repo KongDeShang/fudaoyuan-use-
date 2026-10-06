@@ -337,6 +337,8 @@ watch(() => route.query.category, (c) => {
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'policy',
   idPrefix: 'pol',
+  subject: '政策文件',
+  describe: (r) => r.title,
   defaults: {
     title: '', category: '学生管理', issuer: '', docNo: '', date: '',
     effectiveDate: '', status: DEFAULT_POLICY_STATUS, tags: '', sourceUrl: '',
@@ -359,9 +361,15 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   },
   // 附件会被一起删掉这件事必须在**按下确认之前**说清楚。
   // （弹窗里换行不会渲染成一个空行，所以写成一句话，不写 \n。）
+  //
+  // 「不可恢复」这句现在要拆成两半说：**记录**能从操作日志里撤回来
+  // （删除时留了快照），但**附件文件**是真的没了 —— 把它混在一句
+  // "此操作不可恢复"里，用户会以为记录也找不回来，反而不敢删。
   confirmText: (record) => {
-    const base = `确定删除「${record.title}」？此操作不可恢复。`
-    return record?.file ? `${base}它的附件「${record.file.name}」会一起删掉。` : base
+    const base = `确定删除「${record.title}」？记录可从「操作日志」撤销。`
+    return record?.file
+      ? `${base}它的附件「${record.file.name}」会连文件一起删掉，附件删了就找不回来了。`
+      : base
   }
 })
 

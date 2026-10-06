@@ -135,6 +135,7 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today, TERM_OPTIONS } from '../utils/dates'
 import { WARNHELP_STATUS, WARNHELP_TYPES, WARN_YELLOW, WARN_RED, WARN_LEVELS } from '../utils/constants/status'
+import { warnLevelLabel } from '../utils/warnhelp'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -148,21 +149,11 @@ const filterClass = ref('')
 const filterLevel = ref('')
 
 /**
- * 等级由制度推导：黄色 = 一学期必修课不及格 5~10 学分；红色 = ≥10 学分。
- *
- * 旧实现用 `Number(r.failCredits)`，两个真实的坑：
- *   · 「10学分」这种带单位的写法 → NaN → 落进兜底判成**黄色**（该红的判黄了）；
- *   · 留空时 `'' != null` 为真 → `Number('')` = 0 → 也是黄色。
- * 两处都错，且都错成了"看起来合理"的黄色，没人会察觉。改用 parseFloat
- * 能读出「10学分」里的 10；读不出来的仍然算黄色，与旧行为一致。
- *
- * 兜底那行原来的 `r.level === '红'` 是**幽灵字段**：全项目没有任何地方
- * 写过 warnhelp 的 level，它恒为假，也就是兜底永远走 else。删掉它，
- * 直接返回黄色 —— 行为一模一样，只是不再假装读过什么。
+ * 等级判定统一走 utils/warnhelp.js 的 warnLevelLabel（一处定义）。
+ * 这里保留一个同名壳，函数体内的推导已搬走 —— 工作总结、预警面板从此同源。
  */
 function levelLabel(r) {
-  const c = parseFloat(r.failCredits)
-  return !Number.isNaN(c) && c >= 10 ? WARN_RED : WARN_YELLOW
+  return warnLevelLabel(r)
 }
 
 const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit, confirmDelete } = useCrud(store, {
@@ -170,7 +161,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit,
   idPrefix: 'warn',
   touch: true,
   messages: { added: '预警已添加', updated: '预警已更新' },
-  confirmText: () => '确定删除此预警记录吗？',
+  subject: '预警记录',
+  describe: (r) => [r.studentName, r.warnType].filter(Boolean).join(' · '),
   defaults: () => ({
     studentName: '', semester: '', failCredits: '', warnType: '', course: '', date: today(), reason: '', measures: '', status: '预警中', notes: ''
   })
@@ -189,7 +181,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit,
 // 学期推断算法本身也叫不出这两个名字）。旧记录里的值仍照常显示与保存。
 const SEMESTER_OPTIONS = [...TERM_OPTIONS]
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'semester', label: '预警学期', type: 'select', options: SEMESTER_OPTIONS },
   // 学分是个阈值，不该是自由文本框：以前这里能填「10学分」「待定」，
   // 阈值判定就跟着变成 NaN。换 number 之后 min 0 把负数也挡在门外。

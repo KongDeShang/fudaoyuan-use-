@@ -157,7 +157,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'fin',
   touch: true,
   messages: { added: '记录已添加', updated: '记录已更新' },
-  confirmText: () => '确定删除此记录吗？',
+  subject: '奖助记录',
+  describe: (r) => [r.studentName, r.type].filter(Boolean).join(' · '),
   defaults: () => ({
     studentName: '', type: '贫困认定', level: '', basis: '', amount: 0, date: today(), term: '', reason: '', status: '已认定', notes: ''
   })

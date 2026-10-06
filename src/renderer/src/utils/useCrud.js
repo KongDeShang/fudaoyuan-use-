@@ -1,7 +1,8 @@
 import { ref, reactive } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { uid, today } from './dates'
-import { logChangeTo } from './operationLog'
+import { logChangeTo, describeTarget } from './operationLog'
+import { confirmDanger } from './confirmDanger'
 
 /**
  * 列表页的「增 / 改 / 删」样板。
@@ -25,7 +26,11 @@ import { logChangeTo } from './operationLog'
  * @param {boolean} [options.touch]    保存时是否写 updatedAt，默认 false
  * @param {Function} [options.pick]    (record) => 表单值；默认按 defaults 的键逐个取
  * @param {Function} [options.mapCreate] (draft) => 记录；默认补 id 与 createdAt
- * @param {Function} [options.confirmText] (record) => 删除确认文案
+ * @param {string}  [options.subject]  这条记录叫什么（「宿舍」「请假动向」…）。用在
+ *   删除确认的标题与默认文案里 —— 缺省是「记录」，那句话读起来等于没说。
+ * @param {Function} [options.describe] (record) => 这条记录的名字（「3号楼 202」）。
+ *   默认按日志那套 describeTarget 推，推不出来就不带名字。
+ * @param {Function} [options.confirmText] (record) => 删除确认文案（整句覆盖）
  * @param {object} [options.confirmOptions] 追加给 ElMessageBox.confirm 的选项
  * @param {Function} [options.onAfterUpdate] (record, prev) => 更新落库后回调（用于改名级联等）
  * @param {Function} [options.onAfterDelete] (record) => 删除落库后回调（用于关联记录级联等）
@@ -38,6 +43,8 @@ export function useCrud(store, {
   touch = false,
   pick,
   mapCreate,
+  subject = '记录',
+  describe,
   confirmText,
   confirmOptions = {},
   onAfterUpdate,
@@ -103,8 +110,8 @@ export function useCrud(store, {
    * 「操作会自动记录」，而**一个视图都没写过** —— 手动增删改一百条记录，
    * 日志页一条都不显示。放在 useCrud 这一处，"自动记录"才真的自动。
    */
-  function logChange({ action, before, after }) {
-    logChangeTo(store, { collection, action, before, after })
+  function logChange({ action, before, after, extra }) {
+    logChangeTo(store, { collection, action, before, after, extra })
   }
 
   function trimStrings(data) {
@@ -150,30 +157,85 @@ export function useCrud(store, {
     store.markDirty(collection)
   }
 
+  /** 这条记录在确认框里叫什么（「3号楼 202」）。推不出来就返回空串，不编。 */
+  function nameOf(record) {
+    if (typeof describe === 'function') {
+      const v = describe(record)
+      if (v) return String(v)
+    }
+    return describeTarget(record).text
+  }
+
+  /**
+   * 「还能找回来」这句话。
+   *
+   * 每一个删除确认都要带上它，包括各页自己写的那句 —— 文案可以各家不同，
+   * 但"删错了怎么办"这件事不该有的页面说、有的页面不说。
+   */
+  const UNDO_HINT = '误删可以在「操作日志」里撤销（日志按保留天数保存）。'
+
+  /** 补上撤销提示；已经有（自己写全了）就不重复加。 */
+  function withUndoHint(text) {
+    const t = String(text == null ? '' : text)
+    if (!t) return t
+    return t.includes('操作日志') ? t : `${t}${/。$/.test(t) ? '' : '。'}${UNDO_HINT}`
+  }
+
+  /**
+   * 删除确认的默认文案。
+   *
+   * 说三件事：**哪一条**、**会失去什么**、**还能不能找回来**。
+   * 原先缺省是「确定删除吗？」—— 不说删的是谁（同一个列表里点错行根本看不出来），
+   * 不说删了会怎样，也不说能不能恢复。
+   *
+   * 写成**一整句**、不带换行：确认框的内容是按 HTML 渲染的，`\n` 只会塌成
+   * 一个空格（Policy.vue 那边早先就踩过这个坑，注释里写着）。
+   */
+  function defaultConfirmText(record) {
+    const name = nameOf(record)
+    const who = name ? `${subject}「${name}」` : `这条${subject}`
+    return `将删除${who}。删除后它会从列表与各项统计里一起消失；${UNDO_HINT}`
+  }
+
   async function confirmDelete(record) {
     // 只有"等用户点确认"这一段该被 catch 住。
     // 以前删库、级联回调、成功提示全包在同一个 try 里，于是
     //   ① onAfterDelete 抛错会被当成"用户取消"静默吞掉 —— 记录已经删了，
     //      成功提示却没弹，用户以为没删掉，再点一次（这次是真的删除失败）；
     //   ② idx < 0（记录已在别处被删）既不提示成功也不提示失败，完全静默。
-    try {
-      const text = confirmText
-        ? confirmText(record)
-        : (messages.confirm || '确定删除吗？')
-      await ElMessageBox.confirm(text, '确认删除', { type: 'warning', ...confirmOptions })
-    } catch (_) {
-      return // 用户取消/关闭：正常路径，不提示
-    }
+    //
+    // 现在改成布尔返回的 confirmDanger：try/catch 收在确认框那一个函数里，
+    // 这里连 catch 都不需要，"包太大"这类错写不出来了。
+    const custom = confirmText ? confirmText(record) : messages.confirm
+    // 标题也带对象名：确认框一多，光看「确认删除」分不出点的是哪一行。
+    const text = custom ? withUndoHint(custom) : defaultConfirmText(record)
+    if (!await confirmDanger(text, `确认删除${subject}`, confirmOptions)) return
 
     const idx = list().findIndex(r => r.id === record.id)
     if (idx < 0) {
       ElMessage.warning('这条记录已不存在，可能已在别处被删除')
       return
     }
+    // 删除前留一份快照进日志：这是"撤销删除"唯一的凭据。
+    // 深拷贝而不是存引用 —— splice 之后 record 这个对象还被调用方（列表渲染、
+    // 级联回调）握着，存引用等于日志跟着一起变。
+    const snapshot = (() => {
+      try {
+        return JSON.parse(JSON.stringify(record))
+      } catch (_) {
+        return null // 有循环引用这类没法序列化的记录：不留快照，也不因此挡住删除
+      }
+    })()
+    const who = nameOf(record)
     store[collection].splice(idx, 1)
-    logChange({ action: '删除', before: record })
+    logChange({
+      action: '删除',
+      before: record,
+      extra: snapshot ? { undoDelete: { collection, record: snapshot, index: idx } } : undefined
+    })
     store.markDirty(collection)
-    ElMessage.success(messages.deleted || '已删除')
+    // 提示里带上名字：连删几条时，光看「已删除」不知道刚删掉的是哪一条。
+    ElMessage.success(messages.deleted || `已删除${who ? `「${who}」` : ''}，可在「操作日志」里撤销`)
     try {
       onAfterDelete?.(record)
     } catch (error) {

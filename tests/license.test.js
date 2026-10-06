@@ -5,7 +5,8 @@ import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { verifyLicense, activateLicense, licenseStatus, normalizeCode } from '../src/main/license.js'
-import { deviceFingerprint, collectDeviceSignals } from '../src/main/deviceId.js'
+import { registerLicenseIpc } from '../src/main/licenseIpc.js'
+import { deviceFingerprint, collectDeviceSignals, deviceParts, deviceIdentity, sameDevice } from '../src/main/deviceId.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -105,15 +106,66 @@ describe('license · 验签', () => {
 describe('license · 激活与状态落盘', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-'))
 
+  /** status 现在每次都复验签名，所以要带上测试密钥 + 固定的"今天" */
+  const deps = { pubPem: publicKey, nowIso: () => NOW }
+
   it('激活成功 → license.json 落盘 → status 读回档位', () => {
-    const r = activateLicense(tmp, makeCode(goodPayload), { pubPem: publicKey, nowIso: () => NOW })
+    const r = activateLicense(tmp, makeCode(goodPayload), deps)
     expect(r.ok).toBe(true)
     expect(r.tier).toBe('standard')
-    const st = licenseStatus(tmp)
+    const st = licenseStatus(tmp, deps)
     expect(st.activated).toBe(true)
     expect(st.tier).toBe('standard')
     expect(st.licenseInfo.exp).toBe('2027-10-05')
     expect(st.filePath).toContain('license.json')
+  })
+
+  it('落盘的那份文件里存着原始激活码（否则下次开机无从复验）', () => {
+    const raw = JSON.parse(fs.readFileSync(path.join(tmp, 'license.json'), 'utf8'))
+    expect(typeof raw.code).toBe('string')
+    expect(raw.code.length).toBeGreaterThan(10)
+  })
+
+  it('回归：手改 license.json 把 tier 改成 pro → 不生效', () => {
+    // 原先 loadLicense 只看到 activated === true 就把 data.tier 原样交出去，
+    // 而这个文件在用户的 userData 目录里、记事本就能改 —— 等于最高档白送。
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-tamper-'))
+    activateLicense(dir, makeCode(goodPayload), deps)
+    const p = path.join(dir, 'license.json')
+    const raw = JSON.parse(fs.readFileSync(p, 'utf8'))
+    raw.tier = 'pro'
+    raw.licenseInfo = { ...raw.licenseInfo, exp: '2099-01-01' }
+    fs.writeFileSync(p, JSON.stringify(raw), 'utf8')
+
+    const st = licenseStatus(dir, deps)
+    expect(st.activated).toBe(true)
+    expect(st.tier).toBe('standard')          // 仍是签名里的档位
+    expect(st.licenseInfo.exp).toBe('2027-10-05')
+  })
+
+  it('回归：过期后自动降级（exp 只在激活那一刻看过一次，之后永不失效）', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-exp-'))
+    activateLicense(dir, makeCode({ ...goodPayload, exp: '2026-10-01' }), { pubPem: publicKey, nowIso: () => '2026-09-30' })
+    // 到期日当天仍然有效（exp 是"有效期至"含当天，见 verifyLicense 的 exp < today 判定）
+    expect(licenseStatus(dir, { pubPem: publicKey, nowIso: () => '2026-10-01' }).activated).toBe(true)
+    // 第二天起失效 → 降级到 basic，并说明原因
+    const st = licenseStatus(dir, { pubPem: publicKey, nowIso: () => '2026-10-02' })
+    expect(st.activated).toBe(false)
+    expect(st.tier).toBe('basic')
+    expect(st.reason).toMatch(/过期/)
+  })
+
+  it('回归：删掉 code 字段不能变成"跳过验签"的开关', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-nocode-'))
+    activateLicense(dir, makeCode(goodPayload), deps)
+    const p = path.join(dir, 'license.json')
+    const raw = JSON.parse(fs.readFileSync(p, 'utf8'))
+    delete raw.code
+    fs.writeFileSync(p, JSON.stringify(raw), 'utf8')
+
+    const st = licenseStatus(dir, deps)
+    expect(st.activated).toBe(false)
+    expect(st.needsReactivation).toBe(true)
   })
 
   it('未激活 → status 返回 basic + 原因', () => {
@@ -153,5 +205,117 @@ describe('deviceId · 设备指纹', () => {
     expect(Array.isArray(s.macs)).toBe(true)
     expect(typeof s.cpuModel).toBe('string')
     expect(typeof s.hostname).toBe('string')
+  })
+})
+
+describe('deviceId · 换机判定的容错', () => {
+  const base = { macs: ['aa:bb:cc:dd:ee:ff'], cpuModel: 'Test CPU', hostname: 'host-a' }
+
+  it('整串指纹对不上 ≠ 换了机器：插拔网卡仍判同一台', () => {
+    // 这就是原缺陷：整串指纹是三者合一，换个网卡整串全变，
+    // 旧实现直接判换机 → 静默掐掉剩余试用天数
+    const plugged = { macs: ['aa:bb:cc:dd:ee:ff', '11:22:33:44:55:66'], cpuModel: 'Test CPU', hostname: 'host-a' }
+    expect(deviceFingerprint(plugged)).not.toBe(deviceFingerprint(base))
+    const r = sameDevice(deviceParts(base), deviceParts(plugged))
+    expect(r.same).toBe(true)
+    expect(r.changed).toEqual(['mac'])
+    expect(r.text).toContain('网卡')
+  })
+
+  it('改机器名仍判同一台（网卡 + CPU 对得上）', () => {
+    const r = sameDevice(deviceParts(base), deviceParts({ ...base, hostname: 'host-renamed' }))
+    expect(r.same).toBe(true)
+    expect(r.changed).toEqual(['host'])
+  })
+
+  it('CPU 与主机名同时变了 → 判换机，并说清是哪几项对不上', () => {
+    const r = sameDevice(deviceParts(base), deviceParts({ ...base, cpuModel: 'Other CPU', hostname: 'other-host' }))
+    expect(r.same).toBe(false)
+    expect(r.changed.sort()).toEqual(['cpu', 'host'])
+    expect(r.text).toContain('CPU')
+    expect(r.text).toContain('主机名')
+    // 文案不是"已过期"这种什么都没说的句子
+    expect(r.text).not.toMatch(/^过期$/)
+  })
+
+  it('只有网卡一项可比且对不上 → 判换机（够不着容错门槛）', () => {
+    const r = sameDevice(
+      { mac: 'aaa' },
+      { mac: 'bbb' }
+    )
+    expect(r.same).toBe(false)
+  })
+
+  it('没有网卡的机器（全是虚拟网卡）：只剩 CPU + 主机名，两者都得对上才算同一台', () => {
+    const noMac = { macs: [], cpuModel: 'Test CPU', hostname: 'host-a' }
+    const parts = deviceParts(noMac)
+    // 网卡集合为空时不产生 mac 分量 —— 否则"两台都没网卡"会凭空多出一个命中项，
+    // 让"网卡对上了"变成恒真，1-of-3 的容错门槛就缩成了"主机名对上就行"
+    expect(parts.mac).toBeUndefined()
+    // 关键：这里**不能**因为"少了网卡"就放宽。校园里同一型号 CPU、机器名各异
+    // 的机器一抓一把，只剩一个分量对上不足以说明是同一台。
+    expect(sameDevice(parts, deviceParts({ macs: [], cpuModel: 'Test CPU', hostname: 'host-b' })).same).toBe(false)
+    expect(sameDevice(parts, deviceParts({ macs: [], cpuModel: 'Test CPU', hostname: 'host-a' })).same).toBe(true)
+  })
+
+  it('任一侧没有分量摘要（老记录/采集失败）→ 无从判定，按同一台处理', () => {
+    expect(sameDevice(null, deviceParts(base)).same).toBe(true)
+    expect(sameDevice(deviceParts(base), null).same).toBe(true)
+    expect(sameDevice({}, {}).same).toBe(true)
+    expect(sameDevice(deviceParts(base), deviceParts(base)).text).toBe('')
+  })
+
+  it('分量摘要是摘要，不是原值', () => {
+    const parts = deviceParts(base)
+    expect(parts.host).toMatch(/^[0-9a-f]{64}$/)
+    expect(JSON.stringify(parts)).not.toContain('host-a')
+  })
+
+  it('deviceIdentity 一次给整串 + 分量', () => {
+    const id = deviceIdentity(base)
+    expect(id.fingerprint).toBe(deviceFingerprint(base))
+    expect(id.parts).toEqual(deviceParts(base))
+  })
+})
+
+describe('license:device IPC · 回给渲染层的形状', () => {
+  function collector() {
+    const handlers = new Map()
+    return {
+      ipcMain: { handle: (c, fn) => handlers.set(c, fn) },
+      call: (c, ...a) => handlers.get(c)({ senderFrame: { url: 'http://localhost:5173/#/' } }, ...a)
+    }
+  }
+  function setup() {
+    const c = collector()
+    registerLicenseIpc({
+      ipcMain: c.ipcMain,
+      assertTrusted: () => {},
+      userDataDir: () => fs.mkdtempSync(path.join(os.tmpdir(), 'ew-licipc-')),
+      nowIso: () => NOW
+    })
+    return c
+  }
+
+  it('回归：回的是 { ok, fingerprint, parts }，不是裸字符串', () => {
+    // 渲染层读的是 d.fingerprint + d.ok。之前回裸字符串 → d.ok 恒为 undefined，
+    // 真指纹一次都没进过试用记录（永远是 'local-browser'），防换机继承形同虚设。
+    const r = setup().call('license:device')
+    expect(r.ok).toBe(true)
+    expect(typeof r.fingerprint).toBe('string')
+    expect(r.fingerprint).toMatch(/^[0-9a-f]{64}$/)
+    expect(r.parts).toBeTruthy()
+  })
+
+  it('带上锚点摘要 → 顺手回一个 match 结论', () => {
+    const r = setup().call('license:device', { mac: 'deadbeef', cpu: 'c0ffee', host: 'f00d' })
+    expect(r.match).toBeTruthy()
+    expect(r.match.same).toBe(false)
+    expect(r.match.changed.sort()).toEqual(['cpu', 'host', 'mac'])
+  })
+
+  it('不给锚点（首启）→ match 判为同一台，不是换机', () => {
+    const r = setup().call('license:device')
+    expect(r.match.same).toBe(true)
   })
 })

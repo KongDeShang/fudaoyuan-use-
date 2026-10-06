@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { generateDemoData, validateDemoData, DEMO_COLLECTION_PARTITION } from '../src/renderer/src/utils/demo.js'
+import { generateDemoData, validateDemoData, DEMO_COLLECTION_PARTITION,
+  clearDemoData, hasDemoData } from '../src/renderer/src/utils/demo.js'
+import fs from 'fs'
+import path from 'path'
 import { BACKUP_COLLECTIONS, BACKUP_OBJECTS } from '../src/renderer/src/utils/backup.js'
 import { buildContext } from '../src/renderer/src/utils/alertRules.js'
 import { attStartDate, isAbsent } from '../src/renderer/src/utils/attendanceFields.js'
@@ -13,6 +16,9 @@ import { today, termOfDate, weekOfDate, TERM_RULES, TERM_OPTIONS } from '../src/
  * 剩下的原样留着 —— 其中 `alumni` 会污染 `studentByName`（先查在读再查往届），
  * 于是考勤/成绩/宿舍/档案抽屉按姓名找学生时会命中上一批的残留数据。
  */
+const ROOT = path.resolve(__dirname, '..')
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
+
 describe('generateDemoData —— 生成前先清干净', () => {
   afterEach(() => vi.restoreAllMocks())
 
@@ -318,5 +324,85 @@ describe('generateDemoData —— 固定种子，可复现', () => {
     // 生成演示数据会抛 TypeError（"读不到 id"），用户看到的却是一句无从下手的报错。
     expect(() => generate({ studentCount: 3 })).not.toThrow()
     expect(() => generate({ studentCount: 1 })).not.toThrow()
+  })
+})
+
+/**
+ * 示例数据的**标记与清除**（B2）。
+ *
+ * 老问题：首页那个「清除示例数据」按钮走的是
+ * `store.destroyStorage({ clearAll: true })` —— 名字和确认框都说"示例数据"，
+ * 实际把整个库清空。用户生成示例数据、用它录了几天真实记录之后再去清理，
+ * 丢的是全部工作，而且事后无从分辨。
+ *
+ * 修法：生成时给每条记录打 `source:'demo'`，清除时按这个标记逐条删。
+ * 打标与清除共用同一张集合清单（DEMO_GENERATED_COLLECTIONS），
+ * 所以下面第一条测的是"生成过的地方都带了标记"，而不是抽查一个域。
+ */
+describe('示例数据的标记与清除', () => {
+  /** 与文件前面同样用纯对象当 store（不靠 Pinia） */
+  const freshStore = () => ({ markDirty: vi.fn() })
+
+  it('生成后，生成过的每个集合里的记录都带 source:demo', () => {
+    const store = freshStore()
+    generateDemoData(store, { studentCount: 12 })
+    const missing = []
+    for (const key of DEMO_COLLECTION_PARTITION.generatedCollections) {
+      for (const r of store[key] || []) {
+        if (!r || r.source !== 'demo') missing.push(`${key}:${r && r.id}`)
+      }
+    }
+    expect(missing.slice(0, 5)).toEqual([])
+    expect(hasDemoData(store)).toBe(true)
+  })
+
+  it('清除只删示例记录：用户自己录的那条必须留下', () => {
+    const store = freshStore()
+    generateDemoData(store, { studentCount: 12 })
+    expect(store.students.length).toBeGreaterThan(1)
+    store.students.push({ id: 'mine-1', name: '我自己录的', class: '我的班' })
+
+    const { total } = clearDemoData(store)
+    expect(total).toBeGreaterThan(0)
+    expect(store.students).toHaveLength(1)
+    expect(store.students[0].id).toBe('mine-1')
+    expect(hasDemoData(store)).toBe(false)   // 清完就不再挂着那条提示
+  })
+
+  it('清除后每个生成过的集合都不再留示例记录（不漏域）', () => {
+    const store = freshStore()
+    generateDemoData(store, { studentCount: 12 })
+    clearDemoData(store)
+    for (const key of DEMO_COLLECTION_PARTITION.generatedCollections) {
+      const left = (store[key] || []).filter(r => r && r.source === 'demo')
+      expect(left, `${key} 里还留着示例记录`).toEqual([])
+    }
+  })
+
+  it('没有示例数据时清一次是空操作（不动真实记录）', () => {
+    const store = freshStore()
+    store.students = [{ id: 'a', name: '张三' }]
+    store.tasks = [{ id: 't', title: '待办' }]
+    const { total } = clearDemoData(store)
+    expect(total).toBe(0)
+    expect(store.students).toHaveLength(1)
+    expect(store.tasks).toHaveLength(1)
+  })
+
+  it('首页入口：清除按钮与常驻提示都挂在 demoActive 上，不再走整库清空', () => {
+    const src = read('src/renderer/src/views/Home.vue')
+    // 断言前先剥掉注释：上面那两段注释里正引用了旧写法，不剥的话
+    // “不许出现 destroyStorage” 这条会被注释本身判成通过（恒真的守卫比没有更坏）
+    const NL = String.fromCharCode(10)
+    const code = src.split(NL).filter(l => {
+      const s = l.trim()
+      return !s.startsWith('//') && !s.startsWith('*') && !s.startsWith('/*') && !s.startsWith('<!--')
+    }).join(NL)
+    expect(code).toMatch(/v-if="demoActive"/)
+    expect(code).toContain('hasDemoData(store)')
+    expect(code).toContain('clearDemoData(store)')
+    expect(code).not.toContain('destroyStorage({ clearAll: true })')
+    // 守卫本身不能退化成空跑
+    expect(code).toContain('async function clearDemo')
   })
 })

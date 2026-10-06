@@ -45,6 +45,28 @@ describe('任务2：考勤口语别名', () => {
   })
 })
 
+describe('回归：中文疑问词「吗/呢」不再被当作写意图', () => {
+  // 守卫原先写的是 `吗\b|呢\b`。JS 的 \b 是 ASCII 词边界，汉字属 \W，
+  // 「吗」后面无论跟汉字还是句尾都不构成边界 → 恒不匹配 → 「张伟今天请假了吗」
+  // 这种最常见的问法会被抽成一条考勤写提案。
+  it('「张伟今天请假了吗」是提问，不产生考勤提案', () => {
+    expect(detectWriteIntent('张伟今天请假了吗', store)).toBeNull()
+  })
+  it('「李四今天缺勤了吗」同上', () => {
+    expect(detectWriteIntent('李四今天缺勤了吗', store)).toBeNull()
+  })
+  it('「张伟旷课了吗」同上', () => {
+    expect(detectWriteIntent('张伟旷课了吗', store)).toBeNull()
+  })
+  it('「张伟是不是迟到了呢」同上', () => {
+    expect(detectWriteIntent('张伟是不是迟到了呢', store)).toBeNull()
+  })
+  it('对照：不带疑问词时仍能正常生成提案', () => {
+    const p = detectWriteIntent('张伟今天请假', store)
+    expect(p && p.tool).toBe('createAttendance')
+  })
+})
+
 describe('任务2：空字段不误报', () => {
   it('谈话缺方式（没提到方式词）→ 正常生成提案，不报「方式」非法', () => {
     const p = detectWriteIntent('记一下：张伟今天谈了30分钟，状态不错', store)

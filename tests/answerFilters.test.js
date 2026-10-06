@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { extractNumbers } from '../src/renderer/src/utils/ai/narrateValidators.js'
-import { makeStore, MONTH } from './fixtures/aiStore.js'
+import { makeStore, MONTH, dayOffset } from './fixtures/aiStore.js'
 
 /**
  * 第 3 刀 · 3a：**筛选参数提取**在回答里的落地。
@@ -62,6 +62,37 @@ describe('① 筛：条件真的作用到数字上', () => {
     // 假数据里 t1/t2 落在本月，t3 是 40 天前（必不在本月，月初月末都一样）
     expect(a.plain).toContain('共 2 条谈话记录')
     expect(a.plain).toContain('本月完成 2 人次')
+  })
+
+  it('回归：时段挪到别的年份后，不再冒出一句「本月完成 0 人次」', () => {
+    // 「本月完成 N 人次」数的是**当前自然月**，而它上一行是筛后那批的条数。
+    // 问句把时段挪到去年以后，筛后这批一条都不落在本月 → 旧写法输出
+    // "共 2 条谈话记录" + "本月完成 0 人次"：两个数字当面打架，
+    // 用户只能以为自己看错了月份（或以为数据丢了）。
+    const y = new Date().getFullYear() - 1
+    const store = makeStore({
+      talks: [
+        { id: 'o1', studentName: '张伟', date: `${y}-03-05`, followUp: false },
+        { id: 'o2', studentName: '丁一', date: `${y}-04-11`, followUp: false },
+        { id: 't1', studentName: '李四', date: `${MONTH}-05`, followUp: false }
+      ]
+    })
+    const a = answerQuestion('去年的谈话情况', store)
+    expect(a.plain).toContain('共 2 条谈话记录')
+    expect(a.plain).not.toContain('本月完成')
+  })
+
+  it('时段含本月时，「本月完成」照常给（跨月窗口里它是本月的那个子集）', () => {
+    const store = makeStore({
+      talks: [
+        { id: 'a', studentName: '张伟', date: `${MONTH}-01`, followUp: false },   // 本月
+        { id: 'b', studentName: '丁一', date: dayOffset(-45), followUp: false }   // 更早，但落在"最近 60 天"里
+      ]
+    })
+    const a = answerQuestion('最近60天的谈话情况', store)
+    expect(a.plain).toContain('共 2 条谈话记录')
+    // 窗口盖住了今天 → 这行照常，且数是窗口内的本月部分（不是窗口总数）
+    expect(a.plain).toContain('本月完成 1 人次')
   })
 
   it('时间范围也筛心理摸排：只留范围内的那一条', () => {

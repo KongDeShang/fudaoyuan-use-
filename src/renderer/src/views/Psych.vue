@@ -8,7 +8,10 @@
           <el-radio-button value="period">按时间节点</el-radio-button>
         </el-radio-group>
         <el-tag v-if="!ui.level1" size="small" effect="plain" style="margin-right: 8px">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
-        <el-select v-if="ui.viewMode === 'class' && !ui.level1" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <!-- 班级筛选在两种视图下都生效（先按班级收窄、再按时间/班级分组），
+             所以两种视图都得能看见它。原先只在「按班级」视图里画这个下拉，
+             切到「按时间节点」后筛选仍在 `scopedRecords` 里生效却看不见了。 -->
+        <el-select v-if="!ui.level1" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-button type="primary" @click="openAdd">
@@ -44,7 +47,7 @@
             v-for="s in pendingList"
             :key="s.id"
             class="psych-student-card psych-student-card--pending"
-            v-activate @click="addFor(s.name)"
+            v-activate @click="openAddFor(s.name)"
           >
             <AvatarChip :name="s.name" />
             <span class="pending-badge">待摸排</span>
@@ -73,6 +76,7 @@
       <div class="sub-back">
         <el-button link @click="ui.level1 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
         <span class="sub-back__title">{{ level1Title }}</span>
+        <ActiveFilterTag label="班级" :value="ui.level1 ? ui.filterClass : ''" @clear="ui.filterClass = ''" />
       </div>
       <div class="psych-groups">
         <div
@@ -94,6 +98,7 @@
       <div class="sub-back">
         <el-button link @click="ui.level2 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
         <span class="sub-back__title">{{ level2Title }}</span>
+        <ActiveFilterTag label="班级" :value="ui.filterClass" @clear="ui.filterClass = ''" />
       </div>
       <div class="psych-student-grid">
         <div
@@ -151,6 +156,7 @@ import { PSYCH_SCALES } from '../utils/constants/dict'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
@@ -161,9 +167,11 @@ const store = useAppStore()
 const ui = useViewState('psych', { viewMode: 'class', filterClass: '', level1: '', level2: '', studentFocus: null })
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
-const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+const { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'psych',
   idPrefix: 'psych',
+  subject: '心理记录',
+  describe: (r) => r.studentName,
   defaults: () => ({
     studentName: '', mood: '晴', scale: '', score: 0, riskLevel: '正常',
     date: today(), assessment: '', intervention: '', followUp: false, relieved: false, notes: ''
@@ -171,7 +179,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 })
 
 const formFields = [
-  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
+  { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
   { key: 'mood', label: '心情', type: 'select', options: PSYCH_MOODS },
   // 空串在最前：量表可以不填（摸排不一定带量表），留空是合法值，不是"没选"
   { key: 'scale', label: '量表', type: 'select', options: ['', ...PSYCH_SCALES] },
@@ -250,15 +258,14 @@ const pendingList = computed(() => store.students
   .filter(s => !screenedNames.value.has(s.name))
   .sort((a, b) => String(a.class || '').localeCompare(String(b.class || ''))))
 
-function addFor(name) {
-  editingId.value = null
-  Object.assign(formData, {
-    studentName: name, mood: '晴', scale: '', score: 0, riskLevel: '正常',
-    date: today(), assessment: '', intervention: '', followUp: false, notes: ''
-  })
-  editorRef.value?.open()
-}
+// 预填新增统一走 useCrud 的 openAddFor（它按 defaults 重置、再覆盖姓名）。
+// 原先这里手写了一份 Object.assign 副本，漏掉了 relieved —— 上一条编辑留下的
+// 「已缓解」会残留到新记录上，而全项目按 relieved 排除危机，于是新摸排被静默
+// 排除、首页危机人数少算。删掉副本，从根上不再有"漏一个字段"的机会。
 
+// 切视图只重置「视角」（钻到哪一层），不动 filterClass：
+// 班级筛选在两种视图下都成立（先收窄再分组），换了视图它还是有意义的条件，
+// 清掉反而会让用户以为自己没筛过。它在下拉里一直看得见（见页头）。
 watch(() => ui.viewMode, () => { ui.level1 = ''; ui.level2 = ''; ui.studentFocus = null })
 
 function periodOf(date, g) {

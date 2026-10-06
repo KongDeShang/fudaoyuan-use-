@@ -58,6 +58,8 @@ const filterLevel = ref('')
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'safety',
   idPrefix: 'safe',
+  subject: '安全事件',
+  describe: (r) => r.title,
   defaults: () => ({
     title: '', type: '人身安全', level: '一般', date: today(),
     studentName: '', description: '', handling: '', status: '处理中', reported: false, notes: ''

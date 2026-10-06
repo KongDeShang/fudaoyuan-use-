@@ -29,7 +29,7 @@
  * 动态测量：每行渲染后记录真实高度；高度变化（如展开详情）时
  * 通过 expose() 的 invalidate(index) 让该行被重新测量。
  */
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { buildOffsets, rangeAt } from '../../utils/virtualList'
 
 const props = defineProps({
@@ -43,7 +43,13 @@ const props = defineProps({
 const viewport = ref(null)
 const scrollTop = ref(0)
 const viewportH = ref(0)
-const heights = new Map()
+/**
+ * 实测行高表。**必须是响应式的** —— `offsets` 是由它算出来的 computed，
+ * 而 plain Map 的 set/delete 不会触发依赖更新：于是动态行高模式下
+ * 「测量 → 写进高度表」这一步完全没用上，列表永远按 itemHeight 估算排布，
+ * 展开详情后下方的行会叠在一起/露出空白。日志页的展开正是靠这条路径。
+ */
+const heights = reactive(new Map())
 const rowEls = new Map()
 
 const offsets = computed(() => buildOffsets(heights, props.items.length, props.itemHeight))

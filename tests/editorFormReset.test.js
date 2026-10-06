@@ -175,3 +175,43 @@ describe('下拉选项：一律传数组或函数，不能把 ref/computed 本�
     expect(src).toMatch(/key: 'tags'[\s\S]{0,200}options: \(\) => knownTags\.value/)
   })
 })
+
+/**
+ * 弹窗的第三条老账：**改了一半点取消，内容无声消失**。
+ * 另有两条同源的交互缺口一起收在这里（没有 DOM，只能用源码守卫钉住形状）：
+ *   · 防连点：保存按钮能连点两次 → 同一条记录存两遍
+ *   · loading：saving 只在 emit 前后一瞬为 true，界面根本来不及画出"正在保存"
+ */
+describe('EditorModal：关闭前拦截 / 防连点 / loading 交给页面', () => {
+  const MODALSRC = read('src/renderer/src/components/modal/EditorModal.vue')
+
+  it('对话框挂了 before-close（× 和 ESC 走它），取消按钮走同一道关', () => {
+    expect(MODALSRC).toMatch(/:before-close="handleBeforeClose"/)
+    // 「取消」原先是 @click="visible = false" —— 直接赋值绕开 before-close 这道关，
+    // 于是改了内容照样静默丢弃
+    expect(MODALSRC).not.toMatch(/@click="visible = false"/)
+    expect(MODALSRC).toMatch(/@click="close"/)
+  })
+
+  it('基准取在 open() 里，且在草稿套用之后（草稿不算"用户改的"）', () => {
+    const openFn = MODALSRC.match(/function open\(data\)\s*\{[\s\S]*?\n\}/)
+    expect(openFn).not.toBe(null)
+    const at = openFn[0].indexOf('baseline = formSignature()')
+    expect(at, 'open() 里没取基准').toBeGreaterThan(-1)
+    expect(at, '基准取得比草稿还早，一打开就会被当成"改过"').toBeGreaterThan(openFn[0].indexOf('applyDraft()'))
+  })
+
+  it('防连点：saving 的置位在校验之前（否则双击能挤进两次 emit）', () => {
+    const fn = MODALSRC.match(/async function onSubmit\(\)\s*\{[\s\S]*?\n\}/)
+    expect(fn).not.toBe(null)
+    const guard = fn[0].indexOf('if (saving.value) return')
+    const set = fn[0].indexOf('saving.value = true')
+    const validate = fn[0].indexOf('await formRef.value.validate()')
+    expect(guard).toBeGreaterThan(-1)
+    expect(set).toBeLessThan(validate)
+  })
+
+  it('footer 插槽把 saving 递给页面（Talks 自带的保存按钮要用它做 loading）', () => {
+    expect(MODALSRC).toMatch(/:saving="saving"/)
+  })
+})

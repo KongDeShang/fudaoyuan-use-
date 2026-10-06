@@ -388,6 +388,19 @@ function markTrialNotice(key) {
 function trialNotify(r) {
   if (!r || typeof r !== 'object' || !r.notice) return
   const today = toDateStr(new Date())
+  if (r.notice === 'device-changed') {
+    // 换机作废只解释**一次**，不带日期：这不是每天都会变的状态，
+    // 天天弹同一句"这不是原来那台机器"只会变成噪音（而且用户什么也做不了）
+    if (trialNoticeToday() === 'device-changed') return
+    markTrialNotice('device-changed')
+    ElMessageBox.alert(
+      `${r.noticeText || '这与试用开始时不是同一台设备'}。30 天试用不随设备迁移，`
+      + '本机不继承剩余的试用天数；已录入的数据全部保留，输入激活码即可恢复对应档位。',
+      '试用不在此设备',
+      { confirmButtonText: '知道了', type: 'warning' }
+    ).catch(() => {})
+    return
+  }
   if (r.notice === 'expired-today') {
     if (trialNoticeToday() === 'expired-today:' + today) return
     markTrialNotice('expired-today:' + today)

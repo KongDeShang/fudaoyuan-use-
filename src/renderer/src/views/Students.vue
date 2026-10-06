@@ -352,7 +352,20 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'stu',
   touch: true,
   messages: { added: '学生已添加', updated: '学生信息已更新' },
-  confirmText: (s) => `确定删除学生「${s.name}」吗？相关谈话、考勤等记录不会删除。`,
+  subject: '学生',
+  describe: (s) => s.name,
+  // 影响说全三件：记录留着（不连坐删除）、但会和这个学生**脱钩**、
+  // 宿舍床位会被摘掉。以前只写了第一句，用户以为删完一切照旧 ——
+  // 而实际发生的是"记录变无主 + 床位空出来"，两件都不是"没影响"。
+  //
+  // 撤销这件事也得说清是**半个**：日志里存的是学生这条记录，放得回来的只有
+  // 学生本人；被 detachStudent 摘掉的关联（记录上的 studentId、宿舍成员里
+  // 那个名字）不在快照里，不会自己长回来。所以这里自己把话说全，
+  // 而不是让 useCrud 补那句通用的"可以在操作日志里撤销"。
+  confirmText: (s) => `确定删除学生「${s.name}」吗？他的谈话、考勤、成绩等记录会保留，`
+    + '但会与该学生脱钩（不再出现在他的档案里）；如果住宿舍，床位也会空出来。'
+    + '在「操作日志」里可以撤销这次删除，但只能把学生本人放回来，'
+    + '已经脱钩的记录不会自动重新挂上。',
   confirmOptions: { confirmButtonText: '删除', cancelButtonText: '取消' },
   mapCreate: (draft) => normalizeStudent(draft),
   // 改名级联：学生姓名变了，所有挂在他名下的记录 studentName 一起同步

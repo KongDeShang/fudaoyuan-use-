@@ -16,10 +16,7 @@
           placeholder="搜索页面 / 学生 / 谈话 / 任务 / 科目 / 政策，或输入操作命令…"
           clearable
           @input="resetIndex"
-          @keydown.up.prevent="move(-1)"
-          @keydown.down.prevent="move(1)"
-          @keydown.enter.prevent="activate"
-          @keydown.esc.prevent="close"
+          @keydown="onInputKeydown"
         />
       </div>
 
@@ -226,7 +223,13 @@ const flatResults = computed(() => [
   ...studentResults.value.map(x => ({ ...x, _idx: -1, type: 'student', icon: 'User' })),
   ...contentResults.value.map(x => ({ ...x, _idx: -1 }))
 ])
-const totalCount = computed(() => flatResults.value.length)
+// 键盘导航的目标集合：空查询时模板渲染的是 commandItems（见 v-if="!query"），
+// 键盘也必须走这一份 —— 否则 totalCount 恒为 0，move/activate 双双提前返回，
+// 「第一项高亮着却按不动」。
+const selectable = computed(() =>
+  query.value.trim() ? flatResults.value : commandItems.value
+)
+const totalCount = computed(() => selectable.value.length)
 
 const groups = computed(() => {
   const out = []
@@ -260,7 +263,15 @@ function move(dir) {
 }
 function activate() {
   if (!totalCount.value) return
-  runItem(flatResults.value[activeIndex.value])
+  runItem(selectable.value[activeIndex.value])
+}
+/** 输入框按键：中文输入法组合中的回车/方向键交给输入法，不当作面板操作 */
+function onInputKeydown(e) {
+  if (e.isComposing || e.keyCode === 229) return
+  if (e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); move(1) }
+  else if (e.key === 'Enter') { e.preventDefault(); activate() }
+  else if (e.key === 'Escape') { e.preventDefault(); close() }
 }
 function runItem(item) {
   if (item.type === 'student') {

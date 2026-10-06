@@ -224,6 +224,21 @@ function parseCsvLine(line) {
 }
 
 /**
+ * 单元格值归一成字符串：日期单元格（cellDates 还原出的 Date）统一成 YYYY-MM-DD，
+ * 其余原样返回（空则空串）。日期用本地字段拼 —— 本应用面向国内（UTC+8），
+ * SheetJS 还原的日期在本地时区下日期位正确。
+ */
+function cellValue(v) {
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    const y = v.getFullYear()
+    const m = String(v.getMonth() + 1).padStart(2, '0')
+    const d = String(v.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}`
+  }
+  return v ?? ''
+}
+
+/**
  * 解析 Excel 文件（需要 xlsx 库）
  * @param {ArrayBuffer} buffer - 文件内容
  * @returns {Object[]}
@@ -231,7 +246,9 @@ function parseCsvLine(line) {
 export async function parseExcel(buffer) {
   try {
     const XLSX = await import('xlsx')
-    const workbook = XLSX.read(buffer, { type: 'array' })
+    // cellDates：把日期单元格还原成 Date，否则读出来是序列号（2006-01-15 → 38732），
+    // 而 normalizeStudent 原样入库 → 学生生日/入学日期变成五位数。
+    const workbook = XLSX.read(buffer, { type: 'array', cellDates: true })
     const sheet = workbook.Sheets[workbook.SheetNames[0]]
     const data = XLSX.utils.sheet_to_json(sheet, { header: 1 })
     if (data.length < 2) return []
@@ -242,7 +259,7 @@ export async function parseExcel(buffer) {
       const row = {}
       headers.forEach((h, idx) => {
         const field = matchColumn(String(h || ''))
-        if (field) row[field] = data[i][idx] ?? ''
+        if (field) row[field] = cellValue(data[i][idx])
       })
       if (Object.keys(row).length > 0) rows.push(row)
     }
@@ -253,6 +270,34 @@ export async function parseExcel(buffer) {
 }
 
 /**
+ * 按 BOM / 试解码猜文本编码，再解成字符串。
+ *
+ * `file.text()` 是**强制 UTF-8**：教务/学工系统导出的 CSV 大多是 GBK，
+ * 用它读出来中文表头全是 U+FFFD 替换字符 → 一个字段都匹配不上 → 报「没有
+ * 读出数据」，而文件本身完全正常，用户无从下手。这里按 BOM 优先，其余先按
+ * UTF-8 试解、见到替换字符就回退 GB18030（兼容 GBK/GB2312）。
+ */
+export function decodeBytes(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || [])
+  if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) return new TextDecoder('utf-8').decode(b)
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b)
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b)
+  const utf8 = new TextDecoder('utf-8').decode(b)
+  if (utf8.includes('�')) {
+    try { return new TextDecoder('gb18030').decode(b) } catch (_) { return utf8 }
+  }
+  return utf8
+}
+
+/** 读文件为文本：真实 File 走字节嗅探，测试替身/旧调用方没有 arrayBuffer 时退回 text() */
+async function readText(file) {
+  if (typeof file.arrayBuffer === 'function') {
+    return decodeBytes(new Uint8Array(await file.arrayBuffer()))
+  }
+  return file.text()
+}
+
+/**
  * 从文件导入
  * @param {File} file - 文件对象
  * @returns {Object[]}
@@ -260,16 +305,14 @@ export async function parseExcel(buffer) {
 export async function importFromFile(file) {
   const ext = file.name.split('.').pop().toLowerCase()
   if (ext === 'csv') {
-    const text = await file.text()
-    return parseCsv(text)
+    return parseCsv(await readText(file))
   }
   if (ext === 'xlsx' || ext === 'xls') {
     const buffer = await file.arrayBuffer()
     return parseExcel(buffer)
   }
   if (ext === 'json') {
-    const text = await file.text()
-    const data = JSON.parse(text)
+    const data = JSON.parse(await readText(file))
     return Array.isArray(data) ? data : data.students || data.data || []
   }
   throw new Error('不支持的文件格式，请使用 CSV、Excel 或 JSON 文件')

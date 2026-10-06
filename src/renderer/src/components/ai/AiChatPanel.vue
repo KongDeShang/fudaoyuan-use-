@@ -643,6 +643,9 @@ function lens(msg, l) {
 }
 
 function handleKeydown(e) {
+  // 中文输入法候选框里按回车是「选词」，不是「发送」：组合中一律不处理，
+  // 否则用户打「张」的拼音挑字时会带着半确定的字把消息直接发出去。
+  if (e.isComposing || e.keyCode === 229) return
   // 回车直接发送；Shift+Enter 换行
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault()

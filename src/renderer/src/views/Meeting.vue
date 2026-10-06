@@ -82,6 +82,8 @@ const store = useAppStore()
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'meeting',
   idPrefix: 'meet',
+  subject: '班会记录',
+  describe: (r) => r.title,
   defaults: () => ({ title: '', date: today(), type: MEETING_TYPES[0], class: '', host: '', content: '', attend: '', notes: '' })
 })
 const formFields = [

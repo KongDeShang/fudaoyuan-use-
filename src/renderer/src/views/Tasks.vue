@@ -457,6 +457,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'task',
   touch: true,
   messages: { added: '备忘录已创建', updated: '备忘录已更新' },
+  subject: '备忘录',
+  describe: (t) => t.title,
   confirmText: (t) => `确定删除备忘录「${t.title}」吗？`,
   mapCreate: (draft) => normalizeTask(draft),
   defaults: {

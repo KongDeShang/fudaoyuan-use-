@@ -134,12 +134,17 @@ export const useTierStore = defineStore('tier', () => {
 
   /**
    * 确保试用记录存在（1.2）。无记录 → 创建 30 天试用；
-   * 有记录但设备指纹不一致（换机）→ 不继承（used 保留、trialInfo 置 expired 语义）。
+   * 有记录但设备判为换了机器 → 不继承（used 保留、trialInfo 置 expired 语义）。
+   *
    * @param {string|null} deviceId 主进程现场采集的指纹；无主进程时用占位指纹
+   * @param {object|null} [deviceParts] 本次采集的分量摘要（{mac?,cpu?,host?}）
+   * @param {object|null} [match] 主进程给的判定结论 {same, matched, changed, text}
+   *   判定不在渲染层重算：判据只在 deviceId.js 一份（见那里 sameDevice 的注释）。
    */
-  function ensureTrial(deviceId) {
+  function ensureTrial(deviceId, deviceParts, match) {
     const now = Date.now()
     const fp = deviceId || NO_ELECTRON_DEVICE
+    const parts = deviceParts && typeof deviceParts === 'object' ? deviceParts : null
     // 内存 ref 是当前会话权威（endTrial/checkTrialNow 都只改内存+尽力落盘）；
     // localStorage 只在内存没有时才读（首启）。否则"写不进 localStorage"的
     // 环境（如测试）会在 setTrial(true) 时误判为从未试用而重新发一个。
@@ -151,22 +156,70 @@ export const useTierStore = defineStore('tier', () => {
         used: true,
         everStartedAt: new Date(now).toISOString(),
         maxSeenTime: now,
-        deviceId: fp
+        deviceId: fp,
+        deviceParts: parts || undefined
       }
       writeTrialInfo(trialInfo.value)
       return trialInfo.value
     }
     // 占位指纹（浏览器调试先启动）允许被主进程真指纹接管：同一台机第一次识别，
     // 不算换机。真指纹之间不一致才判换机。
-    if (t.deviceId && t.deviceId !== fp && t.deviceId !== NO_ELECTRON_DEVICE) {
-      // 换机：不继承试用，也不重新发
-      trialInfo.value = { ...t, expired: true }
+    if (t.deviceId === NO_ELECTRON_DEVICE && fp !== NO_ELECTRON_DEVICE) {
+      // 占位 → 真指纹接管：更新指纹，其他字段（起止时间）原样保留
+      trialInfo.value = { ...t, deviceId: fp, deviceParts: parts || t.deviceParts }
       writeTrialInfo(trialInfo.value)
       return trialInfo.value
     }
-    if (t.deviceId === NO_ELECTRON_DEVICE && fp !== NO_ELECTRON_DEVICE) {
-      // 占位 → 真指纹接管：更新指纹，其他字段（起止时间）原样保留
-      trialInfo.value = { ...t, deviceId: fp }
+    // 换机判定。优先用主进程给的分量容错结论（插拔网卡/改机器名不算换机）；
+    // 没有分量摘要可比（老记录，本版之前只存整串指纹）时才退回整串严格比对 ——
+    // 那一路没有容错余地，属于历史遗留，下次写入就会补上分量摘要。
+    const anchorParts = t.deviceParts && typeof t.deviceParts === 'object' ? t.deviceParts : null
+    if (fp === NO_ELECTRON_DEVICE) {
+      // 浏览器调试模式：没有可比的真指纹，原样沿用
+      trialInfo.value = t
+      return t
+    }
+    const expireAsChanged = (text) => {
+      trialInfo.value = {
+        ...t,
+        expired: true,
+        expiredReason: 'device-changed',
+        // 可解释文案：以前只标 expired、界面上一句解释都没有，
+        // 用户看到的是"试用突然没了"，连是不是自己换了机器都判断不了
+        expiredNotice: text || '这与试用开始时不是同一台设备'
+      }
+      writeTrialInfo(trialInfo.value)
+      return trialInfo.value
+    }
+    if (anchorParts && parts) {
+      // 两侧都有分量摘要：以主进程的容错结论为准
+      if (!match) {
+        // 没拿到结论（主进程没回 match）→ 不判换机。宁可少拦一次，
+        // 也不要用一次没跑过的比较去掐掉真用户的试用。
+        trialInfo.value = t
+        return t
+      }
+      if (!match.same) return expireAsChanged(match.text)
+      // 同一台但信号漂了（换了网卡/改了机器名）：**锚点不动**，只记下漂移。
+      // 锚点跟着漂，漂几次就能漂到另一台机器上去。
+      const drift = match.changed || []
+      const prev = (t.deviceDrift || []).join(',')
+      if (drift.join(',') !== prev) {
+        trialInfo.value = { ...t, deviceDrift: drift }
+        writeTrialInfo(trialInfo.value)
+        return trialInfo.value
+      }
+      trialInfo.value = t
+      return t
+    }
+    if (t.deviceId && t.deviceId !== fp) {
+      // 没有分量摘要可比（本版之前的老记录只存整串指纹）→ 退回整串严格比对，
+      // 这一路没有容错余地；下次写入会把分量摘要补上
+      return expireAsChanged('这与试用开始时不是同一台设备')
+    }
+    if (parts && !anchorParts) {
+      // 整串对得上：补上分量摘要（老记录升级路径），下次判定就有容错余地了
+      trialInfo.value = { ...t, deviceParts: parts }
       writeTrialInfo(trialInfo.value)
       return trialInfo.value
     }
@@ -183,6 +236,16 @@ export const useTierStore = defineStore('tier', () => {
   function checkTrialNow() {
     const t = trialInfo.value
     if (!t || t.expired || activated.value) {
+      // 换机导致的作废要**说清楚**：不然界面只会告诉你"已回落基础版"，
+      // 用户无从判断是自己换了机器、还是软件出问题了
+      if (t && t.expired && t.expiredReason === 'device-changed' && !activated.value) {
+        return {
+          expired: true,
+          daysLeft: 0,
+          notice: 'device-changed',
+          noticeText: t.expiredNotice || '这与试用开始时不是同一台设备'
+        }
+      }
       return { expired: !!(t && t.expired), daysLeft: 0, notice: null }
     }
     const now = Date.now()
@@ -275,13 +338,24 @@ export const useTierStore = defineStore('tier', () => {
     }
     try {
       let deviceId = null
+      let deviceParts = null
+      let match = null
       if (api.device) {
         try {
-          const d = await api.device()
-          if (d && d.ok) deviceId = d.fingerprint
+          // 把记录里存的锚点摘要带过去：主进程顺手把"是不是同一台"判了
+          const anchor = trialInfo.value && trialInfo.value.deviceParts
+          const d = await api.device(anchor || undefined)
+          if (d && d.ok) {
+            deviceId = d.fingerprint
+            deviceParts = d.parts || null
+            match = d.match || null
+          } else if (typeof d === 'string' && d) {
+            // 兼容只回裸指纹的旧主进程
+            deviceId = d
+          }
         } catch (_) { /* 指纹失败不影响授权主流程 */ }
       }
-      ensureTrial(deviceId)
+      ensureTrial(deviceId, deviceParts, match)
       const status = await api.status()
       applyLicenseStatus(status)
       return checkTrialNow()

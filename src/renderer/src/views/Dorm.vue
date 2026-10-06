@@ -235,6 +235,7 @@ import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
+import { confirmDanger } from '../utils/confirmDanger'
 import { DORM_CHECK_LEVELS } from '../utils/constants/status'
 import { splitNames } from '../utils/nameList'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -252,7 +253,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   idPrefix: 'dorm',
   touch: true,
   messages: { added: '宿舍已添加', updated: '宿舍已更新' },
-  confirmText: () => '确定删除此宿舍吗？',
+  subject: '宿舍',
+  describe: (r) => [r.building, r.room].filter(Boolean).join(' '),
   defaults: () => ({
     building: '', room: '', capacity: 4, members: '', date: today(), issues: '', status: '正常'
   })
@@ -504,9 +506,18 @@ function saveSafety() {
   safetyDialog.value = false
   ElMessage.success('安全记录已保存')
 }
-function removeSafety(i) {
+async function removeSafety(i) {
   const room = currentRoom.value
   if (!room) return
+  const rec = (room.safety || [])[i]
+  // 这条安全记录**嵌在宿舍记录里**（room.safety[]），不是顶层集合 ——
+  // 操作日志的撤销快照只覆盖顶层集合，所以这里必须直说"撤不回来"，
+  // 不能顺手抄一句"可在操作日志里撤销"。
+  const what = rec ? `［${[rec.date, rec.desc].filter(Boolean).join(' · ')}］` : '这条'
+  const roomName = [room.building, room.room].filter(Boolean).join(' ') || '这个宿舍'
+  if (!await confirmDanger(
+    `将删除 ${roomName} 的${what}安全记录，删除后无法恢复（它不随宿舍记录进操作日志）。`,
+    '确认删除安全记录')) return
   room.safety.splice(i, 1)
   store.markDirty('dorm')
   ElMessage.success('安全记录已删除')

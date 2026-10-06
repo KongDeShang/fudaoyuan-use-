@@ -279,7 +279,9 @@ const { editorRef, editingId, formData, openEdit, onSubmit, confirmDelete } = us
     startPeriod: 1, endPeriod: 1, course: '', reason: ''
   }),
   messages: { added: '考勤记录已登记', updated: '考勤记录已更新' },
-  confirmText: (r) => `确定删除「${r.studentName}」${recType(r)}记录吗？`
+  subject: '考勤记录',
+  describe: (r) => `${r.studentName || ''} ${recType(r)}`.trim(),
+  confirmText: (r) => `确定删除「${r.studentName}」的${recType(r)}记录吗？`
 })
 
 /** 结束日期不能早于开始日期（两者都是 YYYY-MM-DD，直接比字符串即可） */

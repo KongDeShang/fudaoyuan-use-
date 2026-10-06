@@ -160,6 +160,8 @@ watch(activeKind, () => { filterStage.value = '' })
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'party',
   idPrefix: 'party',
+  subject: '党团记录',
+  describe: (r) => [r.studentName, r.stage].filter(Boolean).join(' · '),
   defaults: () => ({ studentName: '', kind: activeKind.value, stage: stages.value[0], date: today(), note: '', notes: '' })
 })
 const formFields = [

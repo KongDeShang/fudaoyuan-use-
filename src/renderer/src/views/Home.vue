@@ -24,11 +24,31 @@
         <el-button size="small" round @click="generateDemo">
           <el-icon><MagicStick /></el-icon> 生成示例数据
         </el-button>
-        <el-button size="small" round plain @click="clearDemo">
+        <!-- 「清除示例数据」只在库里**真的有**示例数据时才出现。
+             以前它常驻，点一下走的是整库清空（clearAll）——
+             一个叫"清除示例数据"的按钮把全部数据抹掉，而用户可能已经录了好几天。 -->
+        <el-button v-if="demoActive" size="small" round plain @click="clearDemo">
           <el-icon><Delete /></el-icon> 清除示例数据
         </el-button>
       </div>
     </div>
+
+    <!-- 演示数据常驻标识：提醒"屏幕上的数字里有一部分是编的"。
+         没有它的话，录完真数据之后隔几天再看首页，谁也分不清哪些是示例。 -->
+    <el-alert
+      v-if="demoActive"
+      class="demo-banner"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="当前包含示例数据"
+    >
+      <span class="demo-banner__text">
+        生成示例数据时写入的记录都带 <code>source: demo</code> 标记，它们会和你的真实记录混在一起统计。
+        清理只删除这些示例记录，你自己录入的不受影响。
+      </span>
+      <el-button link type="primary" size="small" @click="clearDemo">立即清除示例数据</el-button>
+    </el-alert>
 
     <!-- 首次使用引导：还没有学生档案时的上手入口 -->
     <div v-if="store.students.length === 0" class="onboard-banner">
@@ -303,7 +323,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
-import { generateDemoData } from '../utils/demo'
+import { generateDemoData, clearDemoData, hasDemoData } from '../utils/demo'
 import StatCards from '../components/data-display/StatCards.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -316,6 +336,9 @@ import { useDashboard } from '../utils/useDashboard'
 
 const store = useAppStore()
 const workSummaryVisible = ref(false)
+
+/** 库里还有示例数据 → 显示常驻标识与「清除示例数据」入口（见 utils/demo.js 的标记约定） */
+const demoActive = computed(() => hasDemoData(store))
 
 async function generateDemo() {
   try {
@@ -336,16 +359,28 @@ async function generateDemo() {
   } catch (_) {}
 }
 
+/**
+ * 清除示例数据 —— **只删示例数据**。
+ *
+ * 旧实现是 `store.destroyStorage({ clearAll: true })`：一个叫"清除示例数据"的
+ * 按钮把整个库清空。用户生成示例数据、用几天录了自己的记录，再点它，
+ * 丢的是全部工作，而确认框写的还是"删除全部示例数据"。
+ * 现在按 `source:'demo'` 标记逐条删（标记由 generateDemoData 打，
+ * 见 utils/demo.js），用户自己的记录一条都不动。
+ */
 async function clearDemo() {
   try {
     await ElMessageBox.confirm(
-      '一键清除将删除全部示例数据（学生档案及所有关联记录），且不可恢复。确定继续吗？',
+      '将删除所有标记为「示例」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
       '清除示例数据',
-      { type: 'error', confirmButtonText: '确定清除', cancelButtonText: '取消' }
+      { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
-    await store.destroyStorage({ clearAll: true })
-    sessionStorage.clear()
-    location.reload()
+    const { total } = clearDemoData(store)
+    if (!total) {
+      ElMessage.info('没有找到示例数据（可能已经清理过了）')
+      return
+    }
+    ElMessage.success(`已清除 ${total} 条示例记录`)
   } catch (_) {}
 }
 
@@ -414,6 +449,12 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.demo-banner {
+  margin: 12px 0 0;
+}
+.demo-banner__text {
+  margin-right: 8px;
+}
 .alert-trend {
   margin-top: 10px;
   padding-top: 10px;

@@ -15,9 +15,17 @@
 
 const zlib = require('zlib')
 
-/** XML 转义：用户数据（标题/正文）可能含 < > & " ' */
+/**
+ * XML 转义：用户数据（标题/正文）可能含 < > & " '。
+ *
+ * XML 1.0 还禁止一批**控制字符**（0x00-0x08、0x0B、0x0C、0x0E-0x1F，含 \v \f）
+ * 直接出现在文档里，哪怕是转义过的实体也不行 —— 从 PDF/OCR 抽出来粘进正文的
+ * 文本常带它们，Word 打开会直接报「文件已损坏」。这里先剔除（保留 \t \n \r，
+ * 它们在 XML 里合法且是正常排版字符），再走实体转义。
+ */
 function esc(s) {
   return String(s == null ? '' : s)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
