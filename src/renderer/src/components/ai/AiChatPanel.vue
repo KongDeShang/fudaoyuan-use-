@@ -163,7 +163,7 @@
           >
             <div class="ans-label">
               <el-icon><MagicStick /></el-icon>
-              <span>本地模型润色 · 仅供参考</span>
+              <span>AI 润色 · 仅供参考</span>
             </div>
             <div class="chat-msg__text">{{ msg.content }}</div>
           </div>

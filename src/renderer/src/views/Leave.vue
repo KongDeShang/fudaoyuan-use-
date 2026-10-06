@@ -12,7 +12,7 @@
         <el-select v-model="ui.filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
           <el-option v-for="s in LEAVE_STATUS" :key="s" :label="s" :value="s" />
         </el-select>
-        <el-button type="primary" plain @click="openBatchAdd">
+        <el-button plain @click="openBatchAdd">
           <el-icon><Collection /></el-icon> 批量设置
         </el-button>
         <el-button type="primary" @click="openAdd">

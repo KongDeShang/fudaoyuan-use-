@@ -374,7 +374,7 @@
             </div>
 
             <div v-if="!isElectronMode" class="form-tip">
-              浏览器模式下没有这条通道 —— 自动更新和更新前备份都只在桌面端存在。
+              自动更新与更新前备份在安装版中提供，网页预览版不包含。
             </div>
             <div v-else-if="preUpdateError" class="storage-error">{{ preUpdateError }}</div>
             <template v-else>
@@ -467,9 +467,9 @@
             </el-button>
           </div>
 
-          <!-- 浏览器的 npm run dev 没有这条通道：如实说一句，而不是显示一份 0 B 明细 -->
+          <!-- 网页预览版没有本地文件夹通道：如实说一句，而不是显示一份 0 B 明细 -->
           <div v-if="!isElectronMode" class="form-tip">
-            浏览器模式下数据存在浏览器的 IndexedDB 里，没有可打开的文件夹。桌面端才看得到这里的明细。
+            网页预览版的数据保存在浏览器本地，暂不显示文件明细；安装版可查看。
           </div>
           <div v-else-if="storageError" class="storage-error">
             {{ storageError }}
@@ -514,9 +514,9 @@
           <div class="storage-row">
             <!-- 标签列是固定的 60px（`.storage-row__label`），超过四个字就会折成两行 ——
                  截图里"数据结构版本"就是这么被折的。精确的叫法放在下面那句话里说。 -->
-            <span class="storage-row__label">数据版本</span>
+            <span class="storage-row__label">数据格式</span>
             <span class="storage-row__value">
-              当前程序认到 <b>v{{ SCHEMA_VERSION }}</b>
+              按当前程序格式读取
               <template v-if="dataVersionText"> · 本机数据 {{ dataVersionText }}</template>
             </span>
             <el-button size="small" plain :disabled="migrationChecking" @click="recheckMigration">
@@ -661,7 +661,7 @@
             <div class="info-row">
               <span class="info-label">更新通道</span>
               <span class="info-value">
-                <template v-if="!isElectronMode">浏览器模式没有自动更新</template>
+                <template v-if="!isElectronMode">网页预览版不提供自动更新</template>
                 <template v-else-if="updateS.source.ok">随安装包内置的更新地址</template>
                 <template v-else>没有内置更新地址</template>
               </span>
@@ -826,7 +826,7 @@ import { GRADES } from '../utils/constants/dict'
 import { generateTemplate } from '../utils/importer'
 import { exportBackupFlow, importBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
 import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
-import { backupStateOf, SCHEMA_VERSION } from '../utils/backup'
+import { backupStateOf } from '../utils/backup'
 import { migrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
 import { readableIpcError } from '../utils/ipcError'
 import { relativeTime, TERM_OPTIONS } from '../utils/dates'

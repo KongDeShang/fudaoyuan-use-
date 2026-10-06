@@ -672,7 +672,7 @@ const statusLabel = computed(() => ({
   loading: '加载中',
   generating: '生成中',
   failed: '加载失败',
-  unavailable: '浏览器模式',
+  unavailable: '网页预览版',
   idle: '待加载'
 }[status.value.state] || status.value.state))
 
@@ -691,7 +691,7 @@ const statusDesc = computed(() => {
   if (s === 'loading') return '正在加载本地模型，首次约 4–6 秒（视机器而定），请稍候……'
   if (s === 'generating') return '模型正在生成中……'
   if (s === 'failed') return `模型加载失败：${status.value.error || '未知原因'}。可以点右侧「加载模型」重试。`
-  if (s === 'unavailable') return '当前为浏览器模式，没有本地模型引擎；桌面版打开即自动加载。'
+  if (s === 'unavailable') return '当前为网页预览版，暂不加载本地模型；安装桌面版后自动启用。'
   return '模型待加载：提问时自动加载，也可点右侧「加载模型」立即加载。'
 })
 

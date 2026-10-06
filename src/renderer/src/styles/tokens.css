@@ -387,3 +387,19 @@ button:focus-visible,
 @media (min-width: 769px) {
   .hide-desktop { display: none !important; }
 }
+
+/* ===== 抽屉/弹窗过渡统一（2.8.2 全局交互打磨）=====
+   Element Plus 默认过渡用 --el-transition-duration（300ms 匀速），滑入滑出发木。
+   换成项目自己的 --ease 曲线 + 分层时长：遮罩快（--dur）、面板慢（--dur-slow），
+   打开时有「先淡后滑」的层次，关闭时「先滑后淡」，全局所有抽屉/弹窗自动生效。 */
+.el-drawer-fade-enter-active,
+.el-drawer-fade-leave-active { transition: all var(--dur-slow) var(--ease) !important; }
+
+.el-overlay-dialog { transition: opacity var(--dur) var(--ease); }
+.el-dialog-fade-enter-active,
+.el-dialog-fade-leave-active { transition: all var(--dur) var(--ease) !important; }
+
+/* 弹层（popover/dropdown/tooltip）统一时长与曲线 */
+.el-popper,
+.el-dropdown__popper,
+.el-popover { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
