@@ -30,6 +30,7 @@ import { today, uid } from '../dates'
 import { WRITE_TOOLS } from './writeTools'
 import { saveWriteDraft } from './writeDrafts'
 import { validateWrite, applyWrite, diffRecord, recordAiWriteLog } from './writeOps'
+import { useTierStore } from '../../features/tierStore'
 
 /** 待确认的提案队列。每条：{ id, plan, tool, diff, msgId, sessionId } */
 export const pendingWrites = ref([])
@@ -110,6 +111,21 @@ export async function confirmWrite(id) {
 
   const item = pendingWrites.value[idx]
   const store = useAppStore()
+
+  // 执行前**从主进程二次确认授权**（1.1）：写改是 pro 档能力，确认与执行之间
+  // 授权可能已变化（试用到期、激活码被撤），不能拿提案时的判断当真。
+  // license.json 在主进程手里，assertFeature 先 refresh 再按最新档位判定。
+  let guard
+  try {
+    guard = await useTierStore().assertFeature('ai.nlWrite')
+  } catch (_) {
+    // 无 Pinia 环境（测试/异常）：不静默放行，按不可用处理
+    guard = null
+  }
+  if (!guard || !guard.ok) {
+    pendingWrites.value[idx].status = 'failed'
+    return { ok: false, reason: (guard && guard.upgradeHint) || '当前档位不支持自然语言改数据' }
+  }
 
   // 执行前**重新校验**（提案与确认之间数据可能已变）
   const check = validateWrite(store, item.plan)

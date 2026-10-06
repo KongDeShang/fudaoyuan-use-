@@ -104,6 +104,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/appStore'
+import { useTierStore } from './features/tierStore'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
 import CommandPalette from './components/CommandPalette.vue'
@@ -129,6 +130,7 @@ import { migratePhotoAssets } from './utils/photoStore'
 import { toDateStr } from './utils/dates'
 
 const store = useAppStore()
+const tierStore = useTierStore()
 const route = useRoute()
 const router = useRouter()
 /** 旧数据检测的弹窗（批次六 · 8b）：装载完之后由 onMounted 调它的 check() */
@@ -368,6 +370,9 @@ function warmUpLocalModel() {
 
 onMounted(async () => {
   warmUpLocalModel()
+  // 授权状态（1.1）：主进程验签结果刷新 tierStore —— 放在最前面、不 await。
+  // 未打包/浏览器模式返回 no-electron，函数内部收敛，不影响启动。
+  try { tierStore.refreshLicense() } catch (_) { /* 授权刷新失败不阻塞启动 */ }
   // 自动更新（批次五 · 7d）：订阅状态 + 主动取一次全量。
   // 放在**最前面**、且不 await 它的结果：主进程可能在界面起来之前就已经查过了，
   // 而那段结果只存在于主进程那边的状态里 —— 晚问一秒，界面就多一秒显示"尚未检查"。

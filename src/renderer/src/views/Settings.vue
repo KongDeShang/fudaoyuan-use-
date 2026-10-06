@@ -169,6 +169,68 @@
         </el-card>
           </el-tab-pane>
           <el-tab-pane label="🛠 系统管理" name="sys">
+        <!-- 账户与授权（1.1）：激活码离线验签，主进程唯一权威 -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🔑 账户与授权</span>
+              <span class="card-badge" :class="licenseBadgeClass">{{ licenseBadgeText }}</span>
+            </div>
+          </template>
+
+          <div class="license-status">
+            <div class="license-status__main">
+              <span class="license-status__label">当前档位</span>
+              <span class="license-status__tier">{{ tierLabel }}</span>
+            </div>
+            <div v-if="tierStore.activated" class="license-status__meta">
+              <div>授权编号：{{ tierStore.licenseInfo?.lic }}</div>
+              <div>有效期至：{{ tierStore.licenseInfo?.exp }}</div>
+              <div>设备数：{{ tierStore.licenseInfo?.seat }}</div>
+            </div>
+            <div v-else class="license-status__meta">
+              <div>基础版 = 完整运维工具，不含 AI 助手与数据查询能力</div>
+              <div>输入激活码可升级档位（离线验签，无需联网）</div>
+            </div>
+          </div>
+
+          <el-button type="primary" class="license-activate-btn" @click="licenseDialogVisible = true">
+            <el-icon><Key /></el-icon> 输入激活码
+          </el-button>
+
+          <el-collapse class="license-compare">
+            <el-collapse-item title="查看档位能力对比" name="compare">
+              <div class="license-compare__grid">
+                <div v-for="row in licenseMatrix" :key="row.key" class="license-compare__row">
+                  <span class="license-compare__name">{{ row.name }}</span>
+                  <span v-for="t in tierIds" :key="t" class="license-compare__cell" :class="{ on: row[t] }">
+                    {{ row[t] ? '✓' : '—' }}
+                  </span>
+                </div>
+                <div class="license-compare__legend">
+                  <span v-for="t in tierIds" :key="t" class="license-compare__legend-item">{{ tierNameOf(t) }}</span>
+                </div>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
+
+          <el-dialog v-model="licenseDialogVisible" title="激活授权" width="460px" append-to-body>
+            <p class="license-dialog__tip">粘贴激活码（可含空格与换行，自动清理）。激活码离线验签，不会上传任何数据。</p>
+            <el-input
+              v-model="licenseCode"
+              type="textarea"
+              :rows="5"
+              placeholder="粘贴激活码…"
+              @input="licenseCode = licenseCode.replace(/\s+/g, '')"
+            />
+            <div v-if="licenseError" class="license-dialog__error">{{ licenseError }}</div>
+            <template #footer>
+              <el-button @click="licenseDialogVisible = false">暂时不激活，使用基础版</el-button>
+              <el-button type="primary" :loading="licenseActivating" @click="submitLicense">激活</el-button>
+            </template>
+          </el-dialog>
+        </el-card>
+
         <!-- 毕业归档 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -791,6 +853,52 @@ function toggleProfileForm() {
 const appVersion = ref(APP_VERSION)
 const isElectronMode = isElectron()
 const tierStore = useTierStore()
+
+// ===== 账户与授权（1.1）=====
+const licenseDialogVisible = ref(false)
+const licenseCode = ref('')
+const licenseError = ref('')
+const licenseActivating = ref(false)
+const tierIds = ['basic', 'standard', 'pro', 'team']
+
+const tierLabel = computed(() => tierStore.tierLabel)
+const licenseBadgeText = computed(() => {
+  if (tierStore.activated) return `已激活 · ${tierStore.licenseInfo?.tier || ''}`
+  return tierStore.trial ? '试用中' : '基础版'
+})
+const licenseBadgeClass = computed(() => (tierStore.activated ? 'badge-ok' : ''))
+
+const licenseMatrix = computed(() => [
+  { key: 'ai', name: 'AI 助手', basic: false, standard: true, pro: true, team: true },
+  { key: 'ai_plan', name: 'AI 规划（3B/7B）', basic: false, standard: false, pro: true, team: true },
+  { key: 'nl_write', name: '自然语言改数据', basic: false, standard: false, pro: true, team: true },
+  { key: 'multi_dev', name: '多端同步（局域网直连）', basic: false, standard: false, pro: false, team: true },
+  { key: 'student_client', name: '班干部客户端', basic: false, standard: false, pro: false, team: true }
+])
+function tierNameOf(t) {
+  return { basic: '基础版', standard: '标准版', pro: '专业版', team: '协作版' }[t] || t
+}
+
+async function submitLicense() {
+  const code = (licenseCode.value || '').replace(/\s+/g, '')
+  if (!code) { licenseError.value = '请先粘贴激活码'; return }
+  licenseActivating.value = true
+  licenseError.value = ''
+  try {
+    const r = await tierStore.activate(code)
+    if (r && r.ok) {
+      ElMessage.success(`激活成功：${tierStore.tierLabel}`)
+      licenseDialogVisible.value = false
+      licenseCode.value = ''
+    } else {
+      licenseError.value = (r && r.reason) || '激活失败，请检查激活码'
+    }
+  } catch (e) {
+    licenseError.value = (e && e.message) || '激活失败'
+  } finally {
+    licenseActivating.value = false
+  }
+}
 
 // ===== 软件更新（批次五 · 7d）=====
 //
@@ -1589,6 +1697,25 @@ function downloadTemplate() {
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
+
+/* ===== 账户与授权（1.1）===== */
+.badge-ok { color: var(--ok) !important; }
+.license-status { padding: 4px 0 12px; }
+.license-status__main { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.license-status__label { font-size: 13px; color: var(--text-3); }
+.license-status__tier { font-size: 18px; font-weight: 600; color: var(--text-1, #1a1b1c); }
+.license-status__meta { font-size: 12px; color: var(--text-2, #606266); line-height: 1.8; }
+.license-activate-btn { margin-bottom: 10px; }
+.license-compare { margin-top: 4px; }
+.license-compare__grid { font-size: 12px; }
+.license-compare__row { display: flex; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line-2, #f0f0f0); }
+.license-compare__name { flex: 1; color: var(--text-1, #1a1b1c); }
+.license-compare__cell { width: 64px; text-align: center; color: var(--text-3, #999); }
+.license-compare__cell.on { color: var(--ok); font-weight: 600; }
+.license-compare__legend { display: flex; gap: 24px; padding: 8px 0 0; color: var(--text-3, #999); }
+.license-compare__legend-item { width: 64px; text-align: center; }
+.license-dialog__tip { font-size: 12px; color: var(--text-3); margin-bottom: 10px; }
+.license-dialog__error { font-size: 12px; color: var(--danger, #ea6668); margin-top: 8px; }
 
 .settings-card {
   margin-bottom: 16px;

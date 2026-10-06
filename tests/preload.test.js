@@ -87,7 +87,9 @@ function mainRegisteredChannels() {
     // 采集的**时钟**（批次八 · 10b）注册 feeds:schedule。它只发"到点了"，
     // 哪个源到期、页面怎么解析仍在渲染层 —— 见 main/feeds/scheduler.js 的文件头。
     'feeds/scheduler.js',
-    'llm/llmEngine.js', 'llm/modelManager.js'
+    'llm/llmEngine.js', 'llm/modelManager.js',
+    // 离线激活码（1.1）：license:status / license:activate（RSA 验签在主进程）。
+    'licenseIpc.js'
   ]
   const set = new Set()
   const read = (f) => readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')

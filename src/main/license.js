@@ -1,0 +1,178 @@
+/**
+ * 教育工作台 - 离线激活码验证（1.1）
+ *
+ * 主进程唯一权威：验签、写授权、查状态都在这里。
+ * 渲染层只从 IPC 问结果 —— 它拿到的"已激活/档位/到期"是主进程算完的结论，
+ * 不是一个可以被手改的字符串。localStorage 里那份档位偏好（tierStore）
+ * 只是**界面记忆**，真正生效以这里为准。
+ *
+ * 验签流程（纯函数，node 可测）：
+ *   1. 去除空格/连字符，按 "." 拆 payload 与签名
+ *   2. base64url → JSON → 结构校验（lic/tier/exp/seat/iss/iat/ver）
+ *   3. crypto.verify('RSA-SHA256') 验签（内置公钥 license-public.pem）
+ *   4. 业务校验：tier 合法 / exp 未过（按自然日）/ seat ≥1
+ *
+ * 授权落盘：userData/license.json —— 不进 IndexedDB（不随备份走），
+ * 卸载重装（NSIS deleteAppDataOnUninstall:false）授权保留。
+ */
+
+const fs = require('fs')
+const path = require('path')
+const crypto = require('crypto')
+
+const LICENSE_FILE = 'license.json'
+const VALID_TIERS = ['basic', 'standard', 'pro', 'team']
+
+/** 内置公钥。genkeys 生成一次后提交（scripts/license-keys/private.pem 永不入库） */
+let PUBLIC_PEM = null
+function publicKey() {
+  if (PUBLIC_PEM) return PUBLIC_PEM
+  PUBLIC_PEM = fs.readFileSync(path.join(__dirname, 'license-public.pem'), 'utf8')
+  return PUBLIC_PEM
+}
+
+/* ────────────────────────── base64url ────────────────────────── */
+
+function fromBase64Url(s) {
+  const b64 = String(s).replace(/-/g, '+').replace(/_/g, '/')
+  const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4))
+  return Buffer.from(b64 + pad, 'base64')
+}
+
+/**
+ * 净化激活码：只去掉空白（空格/换行/制表）。
+ * 注意**不能**删连字符 —— base64url 字符集里 '-' 是合法字符（代替 '+'），
+ * 删了它签名会解码错位。分段展示用空格，粘贴后这里合并回一整串。
+ */
+function normalizeCode(code) {
+  return String(code || '').replace(/\s+/g, '')
+}
+
+/* ────────────────────────── 验签（纯函数） ────────────────────────── */
+
+/**
+ * 解析 + 验签 + 业务校验。任何一步失败都返回 {ok:false, reason}，不抛异常。
+ * @param {string} code 原始激活码（可带空格/连字符）
+ * @param {object} [deps] { pubPem, nowIso } —— 测试可注入；缺省用内置公钥与今天
+ */
+function verifyLicense(code, deps = {}) {
+  const pubPem = deps.pubPem || (() => { try { return publicKey() } catch (_) { return null } })()
+  if (!pubPem) return { ok: false, reason: '公钥缺失（安装不完整）' }
+
+  const clean = normalizeCode(code)
+  if (!clean) return { ok: false, reason: '激活码为空' }
+  const dot = clean.indexOf('.')
+  if (dot <= 0 || dot >= clean.length - 1) return { ok: false, reason: '激活码格式不正确' }
+
+  const payloadB64 = clean.slice(0, dot)
+  const sigB64 = clean.slice(dot + 1)
+  if (!payloadB64 || !sigB64) return { ok: false, reason: '激活码格式不正确' }
+
+  let payload
+  let payloadBytes
+  try {
+    payloadBytes = fromBase64Url(payloadB64)
+    payload = JSON.parse(payloadBytes.toString('utf8'))
+  } catch (_) {
+    return { ok: false, reason: '激活码内容无法解析（可能已损坏）' }
+  }
+
+  // 结构校验：缺字段/类型错的直接拒，不给后续步骤机会
+  if (!payload || typeof payload !== 'object') return { ok: false, reason: '激活码内容不完整' }
+  const { lic, tier, exp, seat, iss, iat, ver } = payload
+  if (typeof lic !== 'string' || !lic) return { ok: false, reason: '激活码缺少授权编号' }
+  if (typeof exp !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(exp)) return { ok: false, reason: '激活码缺少有效期' }
+  if (!Number.isInteger(seat) || seat < 1) return { ok: false, reason: '激活码设备数非法' }
+
+  // 签名校验：载荷一个字节都不能改。
+  // 注意 update 的是**解码后的原始载荷字节**（生成器签名时签的就是它），
+  // 不是 base64url 文本 —— 否则同一份载荷会因编码形式不同而验签失败。
+  let valid
+  try {
+    valid = crypto.verify('RSA-SHA256', payloadBytes, pubPem, fromBase64Url(sigB64))
+  } catch (_) {
+    return { ok: false, reason: '签名校验失败' }
+  }
+  if (!valid) return { ok: false, reason: '激活码无效（签名不匹配）' }
+
+  // 业务校验
+  if (!VALID_TIERS.includes(tier)) return { ok: false, reason: `档位非法（${tier}）` }
+  const today = deps.nowIso ? deps.nowIso() : new Date().toISOString().slice(0, 10)
+  if (exp < today) return { ok: false, reason: `激活码已过期（${exp}）` }
+
+  return {
+    ok: true,
+    tier,
+    licenseInfo: { lic, exp, seat, iss, iat, ver }
+  }
+}
+
+/* ────────────────────────── 落盘与状态 ────────────────────────── */
+
+function licensePath(userDataDir) {
+  return path.join(userDataDir, LICENSE_FILE)
+}
+
+/** 读本地授权。文件不存在/损坏 → {activated:false, reason:'no-license'} */
+function loadLicense(userDataDir, fsImpl = fs) {
+  const p = licensePath(userDataDir)
+  try {
+    const raw = fsImpl.readFileSync(p, 'utf8')
+    const data = JSON.parse(raw)
+    if (data && data.schemaVersion === 1 && data.activated && data.licenseInfo) {
+      return {
+        activated: true,
+        tier: data.tier,
+        licenseInfo: data.licenseInfo,
+        filePath: p
+      }
+    }
+    return { activated: false, reason: '授权文件无效', filePath: p }
+  } catch (_) {
+    return { activated: false, reason: 'no-license', filePath: p }
+  }
+}
+
+function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs) {
+  const p = licensePath(userDataDir)
+  const data = {
+    schemaVersion: 1,
+    activated: true,
+    tier,
+    licenseInfo,
+    activatedAt: new Date().toISOString()
+  }
+  fsImpl.mkdirSync(userDataDir, { recursive: true })
+  fsImpl.writeFileSync(p, JSON.stringify(data, null, 2), 'utf8')
+  return { ok: true, ...data, filePath: p }
+}
+
+/**
+ * 激活入口：验签通过 → 落盘 → 返回结果。
+ * @returns {{ok:boolean, tier?:string, licenseInfo?:object, filePath?:string, reason?:string}}
+ */
+function activateLicense(userDataDir, code, deps = {}) {
+  const v = verifyLicense(code, deps)
+  if (!v.ok) return { ok: false, reason: v.reason }
+  return saveLicense(userDataDir, v.tier, v.licenseInfo, deps.fsImpl || fs)
+}
+
+/** 状态查询（启动/渲染层每次刷新用） */
+function licenseStatus(userDataDir, fsImpl = fs) {
+  const st = loadLicense(userDataDir, fsImpl)
+  if (!st.activated) {
+    return { activated: false, tier: 'basic', reason: st.reason, filePath: st.filePath }
+  }
+  return {
+    activated: true,
+    tier: st.tier,
+    licenseInfo: st.licenseInfo,
+    expiresAt: st.licenseInfo.exp,
+    filePath: st.filePath
+  }
+}
+
+module.exports = {
+  verifyLicense, normalizeCode, activateLicense, licenseStatus, loadLicense, saveLicense,
+  licensePath, VALID_TIERS, LICENSE_FILE
+}

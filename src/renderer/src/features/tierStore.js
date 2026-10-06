@@ -68,6 +68,16 @@ export const useTierStore = defineStore('tier', () => {
     return checkFeature(effectiveTier.value, key).level
   }
 
+  /**
+   * 关键操作（如 NL 写改）提交前的**授权二次确认**（1.1）：
+   * 先从主进程刷新一次授权状态（license.json 是权威，renderer 改不了），
+   * 再按刷新后的档位判定该功能是否可用。返回完整 checkFeature 结果。
+   */
+  async function assertFeature(key) {
+    await refreshLicense()
+    return checkFeature(effectiveTier.value, key)
+  }
+
   function setTier(id) {
     if (!isTierId(id)) return false
     tier.value = id
@@ -87,9 +97,56 @@ export const useTierStore = defineStore('tier', () => {
     if (info && isTierId(info.tier)) setTier(info.tier)
   }
 
+  /**
+   * 启动/激活后从主进程刷新授权状态（1.1）。
+   * status 形如 { activated, tier, licenseInfo?, expiresAt?, reason? }。
+   * 主进程是唯一权威：这里只采纳它算好的结论，不自己判断。
+   */
+  function applyLicenseStatus(status) {
+    if (!status) return false
+    if (status.activated) {
+      licenseInfo.value = status.licenseInfo || null
+      activated.value = true
+      if (isTierId(status.tier)) setTier(status.tier)
+      return true
+    }
+    // 未激活：清掉旧授权信息，回到基础版（试用可能仍在，见 trial）
+    activated.value = false
+    licenseInfo.value = null
+    if (isTierId(status.tier)) setTier(status.tier)
+    return false
+  }
+
+  /** 从主进程拉一次授权状态并应用（App 启动、Settings 授权区刷新用） */
+  async function refreshLicense() {
+    const api = window.electronAPI?.license
+    if (!api || !api.status) return { ok: false, reason: 'no-electron' }
+    try {
+      const status = await api.status()
+      applyLicenseStatus(status)
+      return status
+    } catch (e) {
+      return { ok: false, reason: (e && e.message) || String(e) }
+    }
+  }
+
+  /** 提交激活码（主进程验签落盘），成功后刷新本 store 状态 */
+  async function activate(code) {
+    const api = window.electronAPI?.license
+    if (!api || !api.activate) return { ok: false, reason: 'no-electron' }
+    try {
+      const r = await api.activate(code)
+      if (r && r.ok) applyLicenseStatus(r)
+      return r
+    } catch (e) {
+      return { ok: false, reason: (e && e.message) || String(e) }
+    }
+  }
+
   return {
     tier, trial, activated, licenseInfo,
     effectiveTier, tierLabel,
-    check, can, levelOf, setTier, setTrial, setLicense
+    check, can, levelOf, setTier, setTrial, setLicense,
+    applyLicenseStatus, refreshLicense, activate, assertFeature
   }
 })

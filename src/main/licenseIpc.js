@@ -1,0 +1,37 @@
+/**
+ * 教育工作台 - 授权 IPC（1.1）
+ *
+ *   license:status   → { activated, tier, licenseInfo?, expiresAt?, reason? }
+ *   license:activate → 输入激活码（可带空格/连字符）→ 验签 → 落盘 → 结果
+ *
+ * 依赖注入（userDataDir / nowIso），与 appIpc / reportIpc 同风格：
+ * 探针能注册**同一份实现**去验真实的验签与落盘。
+ */
+
+const { activateLicense, licenseStatus } = require('./license')
+
+function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
+  ipcMain.handle('license:status', (event) => {
+    assertTrusted(event)
+    try {
+      return licenseStatus(userDataDir())
+    } catch (error) {
+      return { activated: false, tier: 'basic', reason: `授权状态读取失败：${(error && error.message) || error}` }
+    }
+  })
+
+  ipcMain.handle('license:activate', (event, code) => {
+    assertTrusted(event)
+    // 激活码可能来自粘贴框，允许带任意空白/连字符；长度上限防超大载荷拖慢验签
+    const clean = String(code || '').replace(/[\s-]+/g, '')
+    if (!clean) return { ok: false, reason: '激活码为空' }
+    if (clean.length > 4096) return { ok: false, reason: '激活码过长，请检查粘贴内容' }
+    try {
+      return activateLicense(userDataDir(), clean, { nowIso })
+    } catch (error) {
+      return { ok: false, reason: `激活失败：${(error && error.message) || error}` }
+    }
+  })
+}
+
+module.exports = { registerLicenseIpc }

@@ -16,6 +16,7 @@ const { registerFeedsIpc } = require('./feeds/fetcher')
 const { registerFeedsSchedule } = require('./feeds/scheduler')
 const { createUpdateController } = require('./autoUpdater')
 const { registerUpdateIpc } = require('./updateIpc')
+const { registerLicenseIpc } = require('./licenseIpc')
 
 let mainWindow
 // 更新控制器（批次五 · 7d）：退出时摘掉定时器与 updater 上的监听，
@@ -116,6 +117,16 @@ function registerIpc() {
     ipcMain,
     assertTrusted,
     userDataDir: () => app.getPath('userData')
+  })
+
+  // 离线激活码（1.1）：验签与授权状态。唯一权威在主进程（license.js），
+  // 渲染层的档位偏好只是界面记忆。注册顺序无关紧要，但要先于窗口 ready
+  // （窗口加载完会立刻问一次 license:status）。
+  registerLicenseIpc({
+    ipcMain,
+    assertTrusted,
+    userDataDir: () => app.getPath('userData'),
+    nowIso: () => new Date().toISOString().slice(0, 10)
   })
 
   // 文档资料库 —— 实现见 main/docsIpc.js（扩展名白名单 + 体积上限 + 落点复核）。

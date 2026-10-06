@@ -51,6 +51,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onStatus: (cb) => subscribe('update:status', cb)
   },
 
+  // 离线激活码（1.1）。status 启动即查；activate 传激活码（可带空格/连字符）。
+  // 主进程验签并落盘 userData/license.json，这里不缓存任何凭据。
+  license: {
+    status: () => ipcRenderer.invoke('license:status'),
+    activate: (code) => ipcRenderer.invoke('license:activate', code)
+  },
+
   // 数据备份与迁移
   backup: {
     export: (payload, options) => ipcRenderer.invoke('backup:export', payload, options),

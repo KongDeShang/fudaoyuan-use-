@@ -23,6 +23,13 @@ vi.mock('../src/renderer/src/stores/appStore', () => ({
   useAppStore: () => globalThis.__mockStore
 }))
 
+/** 授权二次确认（1.1）：测试环境没有主进程，按可用处理 */
+vi.mock('../src/renderer/src/features/tierStore', () => ({
+  useTierStore: () => ({
+    assertFeature: async () => ({ ok: true, level: 'full', upgradeHint: '' })
+  })
+}))
+
 /** ElMessage 需要 document（node 测试环境没有）—— 静默 mock */
 vi.mock('element-plus', () => ({
   ElMessage: { success: () => {}, info: () => {} }
