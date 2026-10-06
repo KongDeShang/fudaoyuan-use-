@@ -391,7 +391,7 @@ const DEMO_GENERATED_COLLECTIONS = [
 ]
 const DEMO_CLEARED_COLLECTIONS = [
   'alumni', 'graduate', 'policy', 'material', 'learning', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts'
+  'logs', 'conversations', 'drafts', 'workSummaries'
 ]
 const DEMO_GENERATED_OBJECTS = ['settings']
 const DEMO_CLEARED_OBJECTS = ['custom', 'seatPlan']

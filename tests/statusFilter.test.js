@@ -287,8 +287,8 @@ describe('⑩ 组合与回显契约', () => {
   it('域吃不下这条状态时点名说明（宿舍没有状态维度）', () => {
     const store = makeStore()
     const a = answerQuestion('未完成的宿舍记录', store)
-    // 宿舍域 dims 没有 status → 点名说明"没有采用"，数字仍是全量
-    expect(a.plain).toContain('没有采用')
+    // 宿舍域 dims 没有 status → 点名说明"不适用"，数字仍是全量
+    expect(a.plain).toContain('不适用')
   })
 
   it('用上了但筛完是空的 → "筛完没有记录"（含条件回显）', () => {

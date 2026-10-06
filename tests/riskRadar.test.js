@@ -427,7 +427,7 @@ describe('综合等级', () => {
       students: [student()], scores: failing(3)
     }))
     expect(r.overall.score).toBe(4)
-    expect(r.overall.reason).toContain('学业 4 分')
+    expect(r.overall.reason).toContain('学业风险 4 分')
     expect(r.overall.boosted).toBe(false)
   })
 

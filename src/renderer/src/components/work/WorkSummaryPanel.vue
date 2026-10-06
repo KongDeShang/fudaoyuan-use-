@@ -208,14 +208,14 @@ async function exportAs(kind) {
 <style scoped>
 .ws-panel { display: flex; flex-direction: column; gap: 14px; }
 .ws-toolbar { display: flex; align-items: center; gap: 10px; }
-.ws-body { border: 1px solid var(--border-color, #e5e7eb); border-radius: 10px; padding: 14px; }
+.ws-body { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
 .ws-title { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
 .ws-block { margin-bottom: 12px; }
 .ws-block__head { margin-bottom: 6px; }
 .ws-block__item { margin-bottom: 6px; }
 .ws-actions { display: flex; gap: 8px; margin-top: 10px; }
 .ws-hint { font-size: 12px; color: var(--text-3, #909399); margin-top: 6px; }
-.ws-history { border-top: 1px dashed var(--border-color, #e5e7eb); padding-top: 10px; }
+.ws-history { border-top: 1px dashed var(--line); padding-top: 10px; }
 .ws-history__title { font-size: 13px; color: var(--text-2, #606266); margin-bottom: 8px; }
 .ws-history__empty { font-size: 12px; color: var(--text-3, #909399); }
 .ws-history__row { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px; border-bottom: 1px solid #f2f3f5; }
