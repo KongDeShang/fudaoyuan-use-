@@ -12,6 +12,11 @@ const router = createRouter({
       component: () => import('../views/TrialPreview.vue')
     },
     {
+      // 1.4 升级页：档位对比 + 价格 + 激活码 + 购买外链
+      path: '/upgrade',
+      component: () => import('../views/Upgrade.vue')
+    },
+    {
       path: '/',
       redirect: '/home'
     },

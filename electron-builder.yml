@@ -129,6 +129,13 @@ nsis:
   # 日后配上更新地址时，把这里改回 true，同时给 electron-updater 打上 publish。
   differentialPackage: false
 
+# 更新源（1.4）：发布前把下面这段解注释并填入真实地址（GitHub Releases / OSS / 自建静态目录三选一）。
+# 填上后 electron-builder 会在构建时生成 app-update.yml，与 scripts/release.js 生成的
+# latest.yml 配合完成在线更新。离线包与在线包各自独立填这份配置。
+# publish:
+#   provider: generic
+#   url: https://your-update-host.example.com/edu-workbench/
+
 mac:
   target:
     - dmg

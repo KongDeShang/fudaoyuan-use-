@@ -205,6 +205,7 @@
               <el-icon><Key /></el-icon> 输入激活码
             </el-button>
             <el-button v-if="tierStore.trial" plain @click="confirmEndTrial">提前结束试用</el-button>
+            <el-button plain @click="goUpgrade">升级档位</el-button>
             <el-button link @click="goTrialPreview">查看专业版能力</el-button>
           </div>
 
@@ -223,6 +224,8 @@
               </div>
             </el-collapse-item>
           </el-collapse>
+
+          <div class="license-about">教育工作台 v{{ APP_VERSION }} · 离线优先 · 数据本地存储（不加密）</div>
 
           <el-dialog v-model="licenseDialogVisible" title="激活授权" width="460px" append-to-body>
             <p class="license-dialog__tip">粘贴激活码（可含空格与换行，自动清理）。激活码离线验签，不会上传任何数据。</p>
@@ -906,6 +909,11 @@ function confirmEndTrial() {
 /** 1.2：专业版能力预览页 */
 function goTrialPreview() {
   router.push('/trial-preview')
+}
+
+/** 1.4：升级页（档位对比/价格/激活码/购买） */
+function goUpgrade() {
+  router.push('/upgrade')
 }
 
 async function submitLicense() {

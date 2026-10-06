@@ -1,6 +1,6 @@
 {
   "name": "edu-workbench",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "教育工作台 - 融合辅导员/班主任工作精华的 Vue 3 全功能平台",
   "main": "src/main/index.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "check:model": "node scripts/check-bundled-model.js",
     "verify:package": "node scripts/verify-package.mjs",
+      "release": "node scripts/release.js",
     "electron:build": "npm run check:model && vite build && electron-builder --config electron-builder.yml",
     "electron:build:win": "npm run check:model && vite build && electron-builder --config electron-builder.yml --win && npm run verify:package -- release --models",
     "electron:build:mac": "npm run check:model && vite build && electron-builder --config electron-builder.yml --mac",
