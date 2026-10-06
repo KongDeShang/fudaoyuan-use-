@@ -440,6 +440,11 @@ function fetchErrorText(res) {
       return `抓取失败：${base}。这个地址可能要登录、或者不允许直接访问 —— 换一个公开的列表页试试。`
     case 'protocol':
       return `抓取失败：${base}`
+    case 'network':
+      // 断流（C3）：主进程那句正文已经说清"不完整、没当成成功"，这里只补下一步。
+      // 其余新 kind（host / too-large / blocked / rate-limit）的正文本身就是
+      // 一整句带动作的话，落到下面的 default 原样显示即可，不叠第二句。
+      return `抓取失败：${base}。稍后再试；如果反复如此，这个地址可能对校外或非浏览器访问不稳定。`
     case 'redirect':
       return `抓取失败：${base}。作者链接可能是个需要脚本跳转的中间页，直接填最终那个列表页地址。`
     case 'env':

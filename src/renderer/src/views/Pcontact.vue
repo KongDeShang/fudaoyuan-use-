@@ -128,6 +128,7 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import { uid } from '../utils/dates'
+import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -154,7 +155,7 @@ const { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit,
 // （以前各写一份，抽屉那份是「面谈/电话/线上」和「已联系/未接通/已反馈」，
 // 既选不到这里写的「已解决/待跟进」，存进去的值这里的颜色判定也不认识）
 // ---- P11 批量登记 ----
-const batchStudents = computed(() => store.students.map(s => ({ id: s.id, name: s.name, class: s.class || '', gender: s.gender || '' })))
+const batchStudents = computed(() => batchStudentOptions(store))
 
 const batchFields = [
   { key: 'date', label: '日期', type: 'date' },
@@ -167,11 +168,13 @@ const batchFields = [
 ]
 
 function onBatchSubmit ({ names, values }) {
-  for (const name of names) {
-    store.pcontact.push({ ...values, studentName: name, id: uid('pct'), createdAt: new Date().toISOString() })
-  }
-  store.markDirty('pcontact')
-  ElMessage.success(`已为 ${names.length} 名学生登记家长联系`)
+  const created = applyBatchEntry(store, {
+    collection: 'pcontact',
+    names,
+    values,
+    make: (v) => ({ ...v, id: uid('pct'), createdAt: new Date().toISOString() })
+  })
+  ElMessage.success(`已为 ${created.length} 名学生登记家长联系`)
 }
 
 const formFields = [

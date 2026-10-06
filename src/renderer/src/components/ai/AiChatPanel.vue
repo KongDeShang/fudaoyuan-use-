@@ -154,6 +154,9 @@
             <div class="ans-label">
               <el-icon class="ans-spin"><Loading /></el-icon>
               <span>正在用本地模型润色…</span>
+              <!-- 就地把这一条停掉：润色要数秒，而结论在上一条块里已经能用了，
+                   用户不必为此等完（停止后这里会换成一句"已停止本地改写"）。 -->
+              <el-button link size="small" class="ans-stop" @click="onStop">停止</el-button>
             </div>
           </div>
 
@@ -384,6 +387,13 @@
       />
       <div class="chat-input__actions">
         <div class="chat-input__buttons">
+          <!-- 停止：只在真的有东西在生成时出现（模型规划 / 结论上屏 / 本地改写）。
+               它不等于"取消这一问" —— 结论通常已经算好，停止是让它立刻整段显示，
+               并把还在跑的本地改写真的中止掉。没有它之前，用户唯一的办法是
+               盯着一个禁用的发送按钮等完，慢机器上一等就是十几秒。 -->
+          <el-button v-if="generating" @click="onStop">
+            <el-icon><VideoPause /></el-icon> 停止
+          </el-button>
           <el-button
             type="primary"
             :disabled="!inputText.trim() || busy"
@@ -411,10 +421,10 @@ import { useAppStore } from '../../stores/appStore'
 import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
-  messages, inputText, busy, noModel, activeTruncated,
+  messages, inputText, busy, noModel, activeTruncated, generating,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
-  materializeReportCards
+  stopGenerating, materializeReportCards
 } from '../../utils/ai/chatSession'
 import { ElMessage } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
@@ -623,6 +633,19 @@ function send() {
   return sendMessage(inputText.value, ctx())
 }
 
+/**
+ * 停止生成。
+ *
+ * 停到什么程度由 chatSession 决定（模型侧真中止、上屏侧整段显示），这里只做一件
+ * 界面的事：**什么都没停到时说一句**。不说的话，用户点了停止看见一切照旧，
+ * 只能理解成"这个按钮是坏的"——比没有按钮更伤信任。
+ * 停到了就不提示：效果本身看得见（字整段出来、润色块换成"已停止本地改写"）。
+ */
+async function onStop() {
+  const r = await stopGenerating()
+  if (!r.typing && !r.cancelled) ElMessage.info('当前没有正在进行的生成')
+}
+
 function ask(text) {
   return quickAsk(text, ctx())
 }
@@ -819,6 +842,8 @@ async function openReport (msg) {
   color: var(--text-2, #555);
 }
 .ans-block--narration .ans-label { color: var(--text-3); }
+/* 润色那一行里的「停止」：跟着标签的字号走，别用按钮的默认尺寸把这行撑高 */
+.ans-stop { margin-left: auto; font-size: 11px; height: auto; padding: 0; }
 /* 转圈：图标自带 svg，用 CSS 转它就行，不必引 el-loading 那套整页遮罩 */
 .ans-spin { animation: ans-spin 1s linear infinite; }
 @keyframes ans-spin { to { transform: rotate(360deg); } }

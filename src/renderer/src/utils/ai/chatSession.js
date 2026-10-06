@@ -25,7 +25,7 @@
 import { ref, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
-import { llmAvailable, llmStatus, llmListModels, llmGenerate } from '../llmClient'
+import { llmAvailable, llmStatus, llmListModels, llmGenerate, llmCancel } from '../llmClient'
 import { answerQuestion, assembleAnswer } from './answer'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
@@ -80,6 +80,63 @@ export async function refreshStatus() {
 let msgCounter = 0
 /** 轮次序号。每次提问自增；异步兜底（模型写查询）回来时靠它认出"我已经不是最新的了"。 */
 let turnSeq = 0
+
+/* ───────────────────────── 停止生成（面板上那一个按钮） ─────────────────────────
+ *
+ * 一次提问会先后经过**三种**"用户要等"的环节，而它们的中止方式**不一样**，
+ * 所以不能只做一件事就管这个按钮叫「停止」：
+ *
+ *   ① 模型规划/查询（模型层，秒级）：主进程真在跑 llama —— 只能 `llmCancel()`
+ *      去中止它。取消后这一层返回 null，**规则层那份答案本来就已算好**，
+ *      于是降级展示内置结论，不会出现"停了就什么都没有"。
+ *   ② 打字机上屏（约 2 秒）：结论**已经算完了**，中止的唯一含义是"别一个字一个字
+ *      敲了，整段拿出来"。所以这里给的是 AbortSignal —— typewriter 收到 abort 会把
+ *      剩下的内容一次填完（见 typewriter.js 的 flushRest），**不是丢掉这段结论**。
+ *      点了停止之后，后面每一个字立刻出现；从用户视角这就是"停止"该有的样子。
+ *   ③ 本地润色（叙述层，秒级）：与 ① 同一个引擎，同样靠 `llmCancel()` 中止；
+ *      回退原因由 narrate 给成 `aborted`，气泡里如实写一句"已停止本地改写"，
+ *      而不是继续转圈或者假装润色完成。
+ *
+ * ①②共用一个控制器：控制器在提问**一开始**就建好（不是等打字机才建），
+ * 这样"模型还在想的时候就点停止"也能被记住 —— 那份答案回到界面时按 signal.aborted
+ * 直接整段上屏，不再演一遍打字机。
+ */
+let typingAbort = null
+
+/**
+ * 现在有没有"正在生成"的东西。面板据此决定要不要画那个「停止」按钮：
+ * 提问从头到尾（含模型规划、打字机上屏）算生成，本地润色也算 —— 后者虽然不挡
+ * 输入框，但用户在气泡里看着"正在用本地模型润色…"，理应能把它停掉。
+ *
+ * 润色那一半直接扫消息列表（`narration === 'running'` 就是界面上那个转圈的
+ * 判据），不另存一份"谁在润色"—— 两份状态迟早分家，而分家的样子是
+ * "转圈还在、停止按钮没了"。
+ */
+export const generating = computed(() =>
+  busy.value || messages.value.some(m => m && m.narration === 'running')
+)
+
+/**
+ * 用户按了「停止」。**尽力而为，且如实回报**：
+ *
+ * @returns {Promise<{typing:boolean, cancelled:boolean}>}
+ *   `typing`    —— 中止了这一轮的结论上屏（剩下的字会直接整段显示）
+ *   `cancelled` —— 主进程那边**确实**中止了一次进行中的生成
+ *   两个都是 false 表示这一下没停到任何东西（界面据此说一句，而不是假装停了）。
+ */
+export async function stopGenerating() {
+  // ① 打字机/上屏：先做，它是同步的、看得见的 —— 点下去字就该全部出来
+  const typing = !!typingAbort
+  if (typingAbort) {
+    try { typingAbort.abort() } catch (_) { /* 已经中止过也不算错 */ }
+  }
+  // ② 模型侧：规划/查询与本地润色共用同一个引擎。llmCancel 会等这一轮真的退栈
+  //    再回话（见主进程 abortActiveGeneration），所以"停止后立刻再问"不会撞上并发守卫。
+  //    返回值可信：只有在途真有一轮生成时它才是 true（已结束的生成不算取消）。
+  let cancelled
+  try { cancelled = await llmCancel() } catch (_) { cancelled = false }
+  return { typing, cancelled: !!cancelled }
+}
 
 /* ────────────────────────────── 初始化 ────────────────────────────── */
 
@@ -685,6 +742,12 @@ export async function sendMessage(text, opts = {}) {
   opts.scrollToBottom?.()
   busy.value = true
 
+  // 这一轮的中止信号：提问一开始就建好，覆盖"模型在想"到"字打完"整段。
+  // 用户在**任何**一刻点停止都记在这个信号上（面板右上那个按钮，见 stopGenerating）：
+  // 模型还在跑 → 由 llmCancel 中止；已经进到打字机 → 由 typewriter 收尾成整段显示。
+  const ctrl = new AbortController()
+  typingAbort = ctrl
+
   // ① 写意图**先于**规则层：用户是**想让我办事**（记谈话/建待办/记考勤/改档案），
   //    不是查数。规则层只认查询，会把「记一下：李伟谈了30分钟」误判成查学生档案 ——
   //    所以写意图要在规则层前面拦截；提不出合法提案（没学生/缺内容）再退回规则层。
@@ -906,8 +969,11 @@ export async function sendMessage(text, opts = {}) {
       get content() { return msg.authority },
       set content(v) { msg.authority = v }
     }, answer.text, {
-      charDelay: 14,
+      // 用户在模型还在想的时候就按过停止了（信号已中止）：不再演一遍打字机，
+      // 结论整段上屏 —— 那一句"停止"要一直算数到这一轮的结尾。
+      charDelay: ctrl.signal.aborted ? 0 : 14,
       maxTypedChars: 160,
+      signal: ctrl.signal,
       scrollToBottom: opts.scrollToBottom
     })
   } catch (err) {
@@ -915,6 +981,9 @@ export async function sendMessage(text, opts = {}) {
     msg.authority = answer.text
   } finally {
     busy.value = false
+    // 这一轮的信号到此为止：不清掉的话，下一次点「停止」会去 abort 一个早就
+    // 结束的信号（abort 一个已结束的信号不报错，但 `typing` 会谎报成 true）。
+    if (typingAbort === ctrl) typingAbort = null
     persistConversation()
     opts.scrollToBottom?.()
   }

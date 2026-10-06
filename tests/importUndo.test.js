@@ -1,0 +1,256 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import fs from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
+import { createPinia, setActivePinia } from 'pinia'
+
+/**
+ * D2 · 导入的"一键撤销"
+ *
+ * 导入学生名单本来只有半个安全网：导入前有 dry-run 确认框（"新增 12 条、
+ * 更新 3 条，确定吗"），可一旦按下去就没退路了 —— 选错文件、表头串了列、
+ * 拿了别的学期的名单，只能靠备份回退，而备份是"最近一次"，中间手动录的
+ * 东西会跟着一起退。
+ *
+ * 三层护栏，与 B9 的删除撤销对齐：
+ *   A. `mergeStudents({journal:true})` 真的留下台账（哪些是新加的 id、
+ *      哪些记录被覆盖过、覆盖前是什么样），而且是**深拷贝**
+ *   B. `undoImportMerge` 把一次导入整体回退干净 —— 字段级地还原，
+ *      连"导入新填上的键"都删掉（留一个导入前不存在的空字段也算没撤干净）
+ *   C. `store.restoreImport` 从日志上拿台账，回退 + 盖"已撤销"的戳
+ *   D. 源码级：学生页导入后落一条带 `undoImport` 的日志并挂出撤销提示条，
+ *      日志页也接着同一个 store 入口
+ *
+ * 组件挂不了（仓库只有 node 环境，没有 jsdom），所以 D 是源码级的。
+ */
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
+
+vi.mock('element-plus', () => ({
+  ElMessage: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() },
+  ElMessageBox: { confirm: vi.fn() }
+}))
+
+const { mergeStudents, undoImportMerge } = await import('../src/renderer/src/utils/studentImport.js')
+const { useAppStore } = await import('../src/renderer/src/stores/appStore.js')
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.clearAllMocks()
+})
+
+// ─────────────────────── A · 导入时留下的台账 ───────────────────────
+
+describe('A · mergeStudents({journal:true}) 留下可回退的台账', () => {
+  it('新增的记 id、覆盖的记"导入前的样子"，跳过的两边都不记', () => {
+    const students = [{ id: 's1', name: '张三', studentNo: '2024001', phone: '13800000000' }]
+    const rows = [
+      { studentNo: '2024001', name: '张三', phone: '13911111111' }, // 更新
+      { studentNo: '2024002', name: '李四' },                        // 新增
+      { name: '' }                                                   // 跳过（没姓名没学号）
+    ]
+
+    const stat = mergeStudents(students, rows, { journal: true })
+
+    expect(stat).toMatchObject({ added: 1, updated: 1, skipped: 1 })
+    expect(stat.undo.addedIds).toEqual([students[1].id])
+    expect(stat.undo.updated).toHaveLength(1)
+    expect(stat.undo.updated[0].id).toBe('s1')
+    expect(stat.undo.updated[0].before).toEqual({
+      id: 's1', name: '张三', studentNo: '2024001', phone: '13800000000'
+    })
+  })
+
+  it('台账里是深拷贝：导入后再改那条记录，台账不受影响', () => {
+    const students = [{ id: 's1', name: '张三', studentNo: '2024001', class: '计算机1班' }]
+    const stat = mergeStudents(students, [{ studentNo: '2024001', name: '张三', class: '计算机2班' }], { journal: true })
+
+    expect(stat.undo.updated[0].before.class).toBe('计算机1班')
+    // 存引用的话，下面这一改会把台账一起改掉，撤销就回不到导入前
+    students[0].class = '又改了一次'
+    expect(stat.undo.updated[0].before.class).toBe('计算机1班')
+  })
+
+  it('不要台账时返回值里没有 undo 这个键（老形状不变）', () => {
+    const stat = mergeStudents([], [{ studentNo: '1', name: '甲' }])
+    expect(stat).toEqual({ added: 1, updated: 0, skipped: 0 })
+    expect('undo' in stat).toBe(false)
+  })
+
+  it('dryRun 不发台账（试跑在副本上，记了也没有对应的落库）', () => {
+    const students = [{ id: 's1', name: '张三', studentNo: '2024001' }]
+    const stat = mergeStudents(students, [{ studentNo: '2024001', name: '张三' }], { dryRun: true, journal: true })
+    expect(stat.undo).toBeUndefined()
+  })
+})
+
+// ─────────────────────── B · 回退本身的正确性 ───────────────────────
+
+describe('B · undoImportMerge：把一次导入整体抹掉', () => {
+  it('新增的删掉、覆盖的还原（连导入新填上的字段也撤掉）', () => {
+    // 导入前：张三没有班级、没有手机号
+    const students = [{ id: 's1', name: '张三', studentNo: '2024001' }]
+    const rows = [
+      { studentNo: '2024001', name: '张三', class: '计算机1班', phone: '13911111111' },
+      { studentNo: '2024002', name: '李四', class: '计算机1班' }
+    ]
+    const stat = mergeStudents(students, rows, { journal: true })
+    expect(students).toHaveLength(2)
+    expect(students[0].class).toBe('计算机1班')
+
+    const r = undoImportMerge(students, stat.undo)
+
+    expect(r).toEqual({ removed: 1, restored: 1, missing: 0 })
+    expect(students).toHaveLength(1)
+    expect(students[0]).toEqual({ id: 's1', name: '张三', studentNo: '2024001' })
+    // 撤干净了：class / phone 这两个键在导入前根本不存在，不该留成 ''
+    expect('class' in students[0]).toBe(false)
+    expect('phone' in students[0]).toBe(false)
+  })
+
+  it('没被这次导入碰过的记录，一个字段都不动', () => {
+    const students = [
+      { id: 's1', name: '张三', studentNo: '2024001', class: '计算机1班' },
+      { id: 's2', name: '老王', studentNo: '2023009', class: '计算机2班', phone: '13900000000' }
+    ]
+    const stat = mergeStudents(students, [{ studentNo: '2024001', name: '张三', phone: '13800000000' }], { journal: true })
+
+    undoImportMerge(students, stat.undo)
+
+    expect(students[1]).toEqual({ id: 's2', name: '老王', studentNo: '2023009', class: '计算机2班', phone: '13900000000' })
+  })
+
+  it('导入后又被人手动删掉的记录计入 missing，其余照常回退', () => {
+    const students = []
+    const stat = mergeStudents(students, [
+      { studentNo: '2024001', name: '甲' },
+      { studentNo: '2024002', name: '乙' }
+    ], { journal: true })
+    // 用户导入之后自己删掉了其中一个
+    students.splice(students.findIndex(s => s.name === '乙'), 1)
+
+    const r = undoImportMerge(students, stat.undo)
+
+    expect(r.removed).toBe(1)
+    expect(r.missing).toBe(1)
+    expect(students).toHaveLength(0)
+  })
+
+  it('台账缺失/形状不对时安静返回零，不抛也不乱删', () => {
+    const students = [{ id: 's1', name: '张三' }]
+    for (const bad of [null, undefined, {}, { addedIds: null, updated: null }]) {
+      expect(undoImportMerge(students, bad)).toEqual({ removed: 0, restored: 0, missing: 0 })
+    }
+    expect(undoImportMerge(null, { addedIds: ['s1'] })).toEqual({ removed: 0, restored: 0, missing: 0 })
+    expect(students).toHaveLength(1)
+  })
+
+  it('两次导入各撤各的：后一次的台账不动前一次留下来的记录', () => {
+    const students = []
+    const first = mergeStudents(students, [{ studentNo: '2024001', name: '甲' }], { journal: true })
+    const second = mergeStudents(students, [{ studentNo: '2024002', name: '乙' }], { journal: true })
+
+    undoImportMerge(students, second.undo)
+
+    expect(students.map(s => s.name)).toEqual(['甲'])
+    undoImportMerge(students, first.undo)
+    expect(students).toHaveLength(0)
+  })
+})
+
+// ───────────────────── C · 从日志上撤销（store.restoreImport） ─────────────────────
+
+describe('C · store.restoreImport：日志页那条路', () => {
+  /** 造一条"导入日志"，形状与 Students.vue 现在写进去的一致 */
+  function seedImportLog(store, journal, collection = 'students') {
+    store.addLog({
+      module: '学生档案',
+      action: '导入',
+      detail: '学生名单导入：新增 1 条，更新 1 条',
+      source: 'import',
+      undoImport: { collection, journal }
+    })
+    return store.logs[0].id
+  }
+
+  it('照台账回退，并在这条日志上盖"已撤销"的戳', () => {
+    const store = useAppStore()
+    store.students = [{ id: 's1', name: '张三', studentNo: '2024001' }]
+    const stat = mergeStudents(store.students, [
+      { studentNo: '2024001', name: '张三', class: '计算机1班' },
+      { studentNo: '2024002', name: '李四' }
+    ], { journal: true })
+    const logId = seedImportLog(store, stat.undo)
+
+    const r = store.restoreImport(logId)
+
+    expect(r.ok).toBe(true)
+    expect(r.removed).toBe(1)
+    expect(r.restored).toBe(1)
+    expect(store.students).toEqual([{ id: 's1', name: '张三', studentNo: '2024001' }])
+    expect(store.logs.find(l => l.id === logId).restoredAt).toBeTruthy()
+    // 回退本身也留下一笔"恢复"，不然"导了又撤"在日志里看不出发生过什么
+    expect(store.logs[0].action).toBe('恢复')
+    expect(store.logs[0].detail).toContain('撤销导入')
+  })
+
+  it('认不出的集合 / 没有台账的日志要说清原因，不当成成功', () => {
+    const store = useAppStore()
+    store.addLog({ module: 'X', action: '导入' })
+    const noJournal = store.restoreImport(store.logs[0].id)
+    expect(noJournal.ok).toBe(false)
+    expect(noJournal.reason).toContain('台账')
+
+    const logId = seedImportLog(store, { addedIds: [], updated: [] }, '不存在的集合')
+    const unknown = store.restoreImport(logId)
+    expect(unknown.ok).toBe(false)
+    expect(unknown.reason).toContain('找不到数据集合')
+
+    expect(store.restoreImport('没有这条日志').ok).toBe(false)
+  })
+
+  it('记录已经不在（用户先自己删了）→ 如实说"已经不在了"，不静默成功', () => {
+    const store = useAppStore()
+    const stat = mergeStudents(store.students, [{ studentNo: '2024001', name: '甲' }], { journal: true })
+    const logId = seedImportLog(store, stat.undo)
+    store.students = []   // 用户把导入进来的那条又删了
+
+    const r = store.restoreImport(logId)
+
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('已经不在了')
+    expect(store.logs.find(l => l.id === logId).restoredAt).toBeFalsy()
+  })
+})
+
+// ───────────────────── D · 界面接线（源码级） ─────────────────────
+
+describe('D · 页面接线', () => {
+  const students = read('src/renderer/src/views/Students.vue')
+  const logs = read('src/renderer/src/views/Logs.vue')
+
+  it('学生页导入走 journal:true，并把台账挂到一条「导入」日志上', () => {
+    expect(students).toMatch(/mergeStudents\(store\.students, rows, \{ journal: true \}\)/)
+    expect(students).toMatch(/action: '导入'/)
+    expect(students).toMatch(/source: 'import'/)
+    expect(students).toMatch(/extra: stat\.undo \? \{ undoImport: \{ collection: 'students', journal: stat\.undo \} \}/)
+  })
+
+  it('导入后挂出提示条，撤销走 store.restoreImport（不是在这里自己改数组）', () => {
+    expect(students).toMatch(/lastImport\.value = log && stat\.undo/)
+    expect(students).toMatch(/v-if="lastImport"/)
+    expect(students).toMatch(/撤销这次导入/)
+    expect(students).toMatch(/const r = store\.restoreImport\(cur\.logId\)/)
+    expect(students, '页面自己改数组 = 两条路两套逻辑').not.toMatch(/undoImportMerge/)
+  })
+
+  it('日志页两个撤销入口都在，且各接自己的 store 方法', () => {
+    expect(logs).toMatch(/v-if="log\.undoDelete"/)
+    expect(logs).toMatch(/v-else-if="log\.undoImport"/)
+    expect(logs).toMatch(/@click\.stop="undoImport\(log\)"/)
+    expect(logs).toMatch(/const r = store\.restoreImport\(log\.id\)/)
+    // 行首那个"可撤销"小标签要认两种台账，否则导入那条看起来不能撤
+    expect(logs).toMatch(/v-if="log\.undoDelete \|\| log\.undoImport"/)
+  })
+})

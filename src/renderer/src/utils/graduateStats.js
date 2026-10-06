@@ -40,8 +40,12 @@ export function isEmployed(status) {
 }
 
 /**
- * 就业统计。`list` 是 store.graduate（也可以是筛过的子集 —— 页面上的筛选
- * 作用于列表，不作用于顶部统计，所以那里传的是全量）。
+ * 就业统计。`list` 传哪个范围进来就算哪个范围：
+ *   · Graduate.vue 传的是**筛选后**的列表 —— 筛到某个班、某个状态，顶部那四个数
+ *     就是这批人的（审查 C6 之前传的是全量，于是列表只剩 3 个人、上面还写着
+ *     全年级的就业率，同一屏两个口径）；
+ *   · AI 的 buildGraduate 传全量 —— 问的是"全年级落实情况"，与页面筛选无关。
+ * 两处范围不同，但公式只有这一份。
  *
  * @returns {{total:number, signed:number, pending:number, employed:number, rate:number}}
  *   rate 是**整数百分数**；total 为 0 时返回 0（不是 NaN）——

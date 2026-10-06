@@ -135,7 +135,13 @@ describe('worksummary 意图（P0-1 工作总结）', () => {
     expect(ans.text).toContain('考勤异常 3 人次')
     expect(ans.text).toContain('缺勤 3')
     expect(ans.text).toContain('工作任务 3 项')
-    expect(ans.text).toContain('学业预警中 1 条')
+    // 预警那行以前是「学业预警中 1 条」（按 status 数）—— 与首页面板的
+    // 「黄色预警 I 人次、红色预警 J 人次」（按 failCredits 推）是两套口径，
+    // 已统一到面板那一套（审查 D5）。数字级的一致由
+    // tests/workSummarySync.test.js 对着两条产物核，这里只管这一行还在、
+    // 且不再是"处理状态"那套说法。
+    expect(ans.text).toContain('学业预警：')
+    expect(ans.text).not.toContain('学业预警中')
   })
 
   it('工作总结是纯数字结论，可送叙述层', () => {

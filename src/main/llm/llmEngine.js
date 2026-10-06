@@ -81,7 +81,27 @@ function resolveModelFile(tier) {
   return null
 }
 
-let activeController = null
+/**
+ * 当前正在跑的那一次生成。
+ *
+ * **为什么从"一个 controller 变量"换成"一个 run 对象"**：本地模型是单会话的
+ * （一个 ModelSession、一份 context sequence），两条生成同时跑会互相踩 ——
+ * 而原来的 `let activeController = null` 是个单槽：第二次调用直接把它覆盖，
+ * 于是 `cancel()` 只能命中后注册的那一条，**前一条再也停不下来**（它的信号没人
+ * 拿着），用户点「停止生成」得到的是一次空操作加一句"已取消"，而屏幕上的字还在
+ * 一个字一个字往外蹦。实测里它还能伪装成正常运行，因为最后 `llm:done` 照样发。
+ *
+ * 现在有两件东西要一起成立：
+ *   1. `activeRun` 非空即"忙"—— 并发的第二次生成在入口就被挡下并如实说明；
+ *   2. `settled` 在**这次生成彻底收尾之后**才 resolve（含 abort 之后的回滚），
+ *      `cancel()` 等它 —— 否则渲染端"停止 → 立刻重发"会撞上并发守卫，
+ *      用户看到的是一句莫名其妙的"上一条还没结束"。
+ *
+ * 用标志位而不是"activeController 非空"当忙闲判据，也是因为 cancel() 会先把
+ * controller 摘掉（不摘的话第二次 cancel 会谎报成功，见 cancel 注释），
+ * 而那时这次生成其实还在收尾。
+ */
+let activeRun = null // { controller, settled }
 
 let state = 'idle' // idle | loading | ready | generating | failed
 let loadError = ''
@@ -214,26 +234,58 @@ async function generate(prompt, onChunk, signal) {
   }
 }
 
+/** 并发生成被挡下时给用户看的原话（渲染端直接显示，别在两处各写一句） */
+const BUSY_MESSAGE = '本地模型一次只能处理一条生成，上一条还没结束。请稍等，或点「停止生成」后再试。'
+
 /**
- * 取消当前生成。
- * @returns {boolean} 是否**确实中止了一次进行中的生成**
+ * 是否有生成正在进行（含"已 abort、正在回滚状态"的那段尾巴）。
+ * 供 IPC 层与档位切换共同判断，别各自去看 activeRun 的字段。
+ */
+function isGenerating() {
+  return !!activeRun
+}
+
+/**
+ * 等这次生成彻底收尾的上限。
+ *
+ * abort 之后 node-llama-cpp 一般几十毫秒内就会把 generateCompletion 拒掉，
+ * 但这个"一般"不该变成"必然后果"：真遇上一个不理会中断的实现，
+ * `cancel()` 会把 IPC 一直挂着，界面上的「停止生成」变成永久转圈 ——
+ * 比原来的毛病更难查。到点就如实返回"已请求取消"，不装成已经收干净。
+ */
+const CANCEL_WAIT_MS = 3000
+
+/**
+ * 中止当前生成，并等它真的收尾。
+ *
+ * @returns {Promise<boolean>} 是否**确实中止了一次进行中的生成**
  *
  * 返回值必须可信：界面拿它决定报不报"已取消"。
- * 原先只要 `activeController` 非空就返回 true，而它只在 cancel() 里被清空 ——
+ * 原先只要 controller 非空就返回 true，而它只在 cancel() 里被清空 ——
  * 一次生成正常跑完之后它仍然挂着，于是用户再点一下"停止"（或者点的是上一次
  * 请求的按钮）会得到一个 abort 在已结束信号上的空操作，却照样回报"已取消"。
- * 现在生成结束即撤下 controller（见 llm:generate），这里再按 `signal.aborted`
+ * 现在生成结束即撤下 run（见 llm:generate），这里再按 `signal.aborted`
  * 兜一层：信号已经中止过，就说明这一轮早已结束，不算取消。
  */
-function cancel() {
-  const controller = activeController
-  if (!controller || controller.signal.aborted) {
-    activeController = null
-    return false
-  }
-  try { controller.abort() } catch { /* 忽略：abort 本身失败也不该抛给 IPC */ }
-  activeController = null
+async function abortActiveGeneration() {
+  const run = activeRun
+  if (!run || run.controller.signal.aborted) return false
+  try { run.controller.abort() } catch { /* 忽略：abort 本身失败也不该抛给 IPC */ }
+  // 等它真的从 generating 里退出来再回话。不等的话，渲染端"停止→立刻重发"
+  // 会撞上并发守卫：用户按了停止、又马上问了下一句，得到的却是一句
+  // "上一条还没结束"，而他明明刚停过。
+  let timer = null
+  await Promise.race([
+    run.settled,
+    new Promise(resolve => { timer = setTimeout(resolve, CANCEL_WAIT_MS); timer.unref?.() })
+  ])
+  if (timer) clearTimeout(timer)
   return true
+}
+
+/** 取消当前生成（IPC 出口，语义见 abortActiveGeneration） */
+async function cancel() {
+  return abortActiveGeneration()
 }
 
 /**
@@ -266,6 +318,28 @@ function listModels() {
 async function switchModel(id) {
   const tier = getTierMeta(id)
   if (!tier) return { ok: false, error: `未知档位：${id}` }
+
+  /**
+   * 生成中不许切档。
+   *
+   * 原实现会在下面 `session.dispose()` 掉**正在被这次生成使用的**完成对象：
+   * 生成要么当场抛错（用户看到"模型加载失败"，而真正的原因是刚才切了档），
+   * 要么在旧会话上继续吐字、然后 `state` 被切换流程改成 loading/ready ——
+   * 而 generate 的 finally 又把 state 写回 ready，两个状态机互相覆盖，
+   * 界面显示的档位与实际在跑的那个不是同一个。
+   * 这里不排队、不自动取消：用户点「切换」时想的是"换成另一个档"，
+   * 悄悄把他正在看的那段生成掐掉才是更坏的选择。如实说一句，让他自己决定。
+   */
+  if (isGenerating()) {
+    return {
+      ok: false,
+      error: '模型正在生成内容，请先点「停止生成」或等它结束，再切换档位（当前档位未改动）',
+      info: modelInfo,
+      state,
+      current: currentTierId,
+      switched: false
+    }
+  }
 
   if (id === currentTierId && (state === 'ready' || state === 'generating')) {
     return { ok: true, info: modelInfo, state, current: currentTierId, switched: false }
@@ -367,8 +441,24 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
 
     const requestId = payload && typeof payload === 'object' ? String(payload.requestId || '') : ''
 
+    /**
+     * 并发守卫（放在 ensureLoaded 之前，连"懒加载那几秒"也算在忙里）。
+     *
+     * 上面那段 requestId 的注释提到"两次生成交错时增量会串到对方的气泡里" ——
+     * 那是渲染端乐观的假设。主进程这一侧从来没有拒绝过并发：单会话的 llama
+     * 上下文被两条 generateCompletion 轮流用，输出的字混成一段，而
+     * `cancel()` 手里只有后一条的信号，前一条既停不下来也不会有人等它。
+     * 现在第二次调用直接如实拒绝，理由写清楚；`busy: true` 让渲染端能区分
+     * "模型坏了"和"你手快了点两下"。
+     */
+    if (activeRun) {
+      return { ok: false, error: BUSY_MESSAGE, busy: true, aborted: false }
+    }
+
     const controller = new AbortController()
-    activeController = controller
+    let settle
+    const settled = new Promise(resolve => { settle = resolve })
+    activeRun = { controller, settled }
 
     const send = (chunk) => {
       if (!event.sender.isDestroyed()) {
@@ -379,9 +469,12 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     try {
       r = await generate(prompt, send, controller.signal)
     } finally {
-      // 生成一结束（正常跑完／报错／被取消）就把 controller 撤下来。
-      // 留着它，之后任何一次 cancel() 都会命中一个已经结束的生成并谎报"已取消"。
-      if (activeController === controller) activeController = null
+      // 生成一结束（正常跑完／报错／被取消）就把 run 撤下来。
+      // 留着它，之后任何一次 cancel() 都会命中一个已经结束的生成并谎报"已取消"；
+      // 而"忙"这个标志也必须同时清掉，否则引擎就永远接不了下一条生成了。
+      // settle() 放在最后：cancel() 等的正是"连状态回滚都做完"的那一刻。
+      if (activeRun && activeRun.controller === controller) activeRun = null
+      settle()
     }
     if (!event.sender.isDestroyed()) {
       event.sender.send('llm:done', { ...r, requestId })
@@ -389,7 +482,9 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     return r
   })
 
-  ipcMain.handle('llm:cancel', (event) => { assertTrusted(event); return { ok: cancel() } })
+  // 注意是 async：cancel 要等这次生成真的收尾（见 abortActiveGeneration），
+  // 渲染端 await 完这一条就能立刻重发，不会撞上并发守卫。
+  ipcMain.handle('llm:cancel', async (event) => { assertTrusted(event); return { ok: await cancel() } })
 
   ipcMain.handle('llm:listModels', (event) => { assertTrusted(event); return listModels() })
 
@@ -522,6 +617,9 @@ function dedupeLoop(text) {
  */
 async function disposeSession() {
   if (!session.loaded) return { ok: true, errors: [] }
+  // 退出路径也先掐掉进行中的生成：dispose() 会拆掉它正在用的完成对象，
+  // 让它在退出过程中抛一个无主的错（走到这里进程都要结束了，没人接得住）。
+  await abortActiveGeneration()
   const r = await session.dispose()
   state = 'idle'
   modelInfo = null
@@ -552,6 +650,17 @@ async function releaseTierForRemoval(id, { willRemain = false } = {}) {
   let released = false
   let ok = true
 
+  /**
+   * 删档位之前先把进行中的生成掐掉。
+   *
+   * 不掐的话，下面的 session.dispose() 会拆掉这次生成正在用的完成对象：
+   * generate 抛出的错会以"模型加载失败"的样子回到界面，而真正的原因是
+   * "我删掉了它正在用的那个模型" —— 与切档被拦下是同一个坑的两个入口，
+   * 只是这里不能拒绝（文件必须被解除映射才能删），只能先中止再释放。
+   * abortActiveGeneration 是有上限的等待，不会把删除流程挂死。
+   */
+  const aborted = await abortActiveGeneration()
+
   // 加载中的会话如果就是这一档，它映射的正是即将被删的那个文件 —— 必须先卸载。
   if (session.loaded && session.tierId === id) {
     const r = await session.dispose()
@@ -567,7 +676,7 @@ async function releaseTierForRemoval(id, { willRemain = false } = {}) {
   }
 
   // 随包副本还在 → 档位没有消失，指针原地不动，下次生成会自动从只读那份重新加载。
-  if (willRemain) return { released, ok, current: currentTierId, wasCurrent }
+  if (willRemain) return { released, ok, aborted, current: currentTierId, wasCurrent }
 
   let current = currentTierId
   if (wasCurrent) {
@@ -585,7 +694,7 @@ async function releaseTierForRemoval(id, { willRemain = false } = {}) {
     // 直接去加载一个已经不存在的档位。
     writePref()
   }
-  return { released, ok, current, wasCurrent }
+  return { released, ok, aborted, current, wasCurrent }
 }
 
 module.exports = {

@@ -17,8 +17,10 @@
       </div>
     </div>
 
-    <!-- 统计 -->
+    <!-- 统计：与下面的记录列表同一份数据（都读 filteredRecords）——筛到某个班 /
+         某个状态，这几个数就是**这批人**的；生效中的条件由 StatScopeTag 写在脸上 -->
     <div class="grad-stats">
+      <StatScopeTag :filters="scopeFilters" @clear="clearFilters" />
       <div class="grad-stat">
         <span class="grad-stat__value">{{ totalCount }}</span>
         <span class="grad-stat__label">总人数</span>
@@ -69,6 +71,7 @@ import { employmentStats } from '../utils/graduateStats'
 import { GRADUATE_STATUS } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
+import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
@@ -99,20 +102,37 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-// 顶部这四个数与 AI 的「落实情况」共用一处口径（utils/graduateStats.js）。
-// 以前这四个 computed 各自 filter 一遍，AI 那边又照抄了同一段公式。
-const stats = computed(() => employmentStats(store.graduate))
-const totalCount = computed(() => stats.value.total)
-const signedCount = computed(() => stats.value.signed)
-const pendingCount = computed(() => stats.value.pending)
-const employmentRate = computed(() => stats.value.rate)
-
+// 筛选：下面列表与顶部统计的唯一数据源
 const filteredRecords = computed(() => {
   let list = [...store.graduate]
   if (filterStatus.value) list = list.filter(g => g.status === filterStatus.value)
 if (filterClass.value) list = list.filter(g => store.classOf(g.studentName) === filterClass.value)
   return list.sort((a, b) => String(a.studentName).localeCompare(String(b.studentName)))
 })
+
+// 生效中的筛选项（给 StatScopeTag）：说明上面那几个数是按什么算的，点 ✕ 一次清空
+const scopeFilters = computed(() => [
+  { label: '班级', value: filterClass.value },
+  { label: '就业状态', value: filterStatus.value }
+])
+function clearFilters() {
+  filterClass.value = ''
+  filterStatus.value = ''
+}
+
+// 顶部这四个数与 AI 的「落实情况」共用一处口径（utils/graduateStats.js）。
+// 以前这四个 computed 各自 filter 一遍，AI 那边又照抄了同一段公式。
+//
+// 传进去的是**筛选后**的那份：原先传的是全量 store.graduate，于是筛到某个班、
+// 列表只剩 3 个人，上面还写着全年级的总人数与就业率（审查 C6）。
+// 注意 AI 问答那边传的仍是全量（utils/ai/answerBuilders 的 buildGraduate）——
+// 那是"问一句全年级的落实情况"，与页面上的筛选无关，两处各有各的范围，
+// 但**公式只有这一份**。
+const stats = computed(() => employmentStats(filteredRecords.value))
+const totalCount = computed(() => stats.value.total)
+const signedCount = computed(() => stats.value.signed)
+const pendingCount = computed(() => stats.value.pending)
+const employmentRate = computed(() => stats.value.rate)
 
 function statusVariant(s) {
   if (s === '已签约') return 'success'
@@ -125,7 +145,7 @@ function statusVariant(s) {
 
 <style scoped>
 .graduate-view { max-width: 1200px; margin: 0 auto; }
-.grad-stats { display: flex; gap: 24px; margin-bottom: 16px; }
+.grad-stats { display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; align-items: baseline; }
 .grad-stat { display: flex; align-items: baseline; gap: 6px; }
 .grad-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }
 .grad-stat__label { font-size: 13px; color: var(--text-3); }

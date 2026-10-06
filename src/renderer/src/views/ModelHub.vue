@@ -743,6 +743,12 @@ async function runTrial() {
       }
       return
     }
+    // 并发守卫挡下的（比如 AI 助手那边正在润色），不是故障：如实提醒即可，
+    // 别让"手快点了两下"显示成红色的"生成失败"。
+    if (r.busy) {
+      ElMessage.warning(r.error || '本地模型一次只能处理一条生成，请稍后再试')
+      return
+    }
     if (!r.ok || !r.text || !r.text.trim()) {
       trialOutput.value = ''
       ElMessage.error('生成失败：' + (r.error || '模型无输出'))

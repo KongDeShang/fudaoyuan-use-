@@ -72,6 +72,14 @@
         </el-radio-group>
       </div>
 
+      <!-- C5：批量登记获奖（多选学生 → 同一场比赛的同一档次） -->
+      <BatchBar
+        :student-options="batchStudents"
+        :fields="batchAwardFields"
+        title="批量登记获奖"
+        @submit="onBatchAwardSubmit"
+      />
+
       <!-- 分组卡片 -->
       <div v-if="!drillIn" class="comp-groups">
         <div
@@ -149,6 +157,14 @@
           <el-radio-button value="type">按成果类型</el-radio-button>
         </el-radio-group>
       </div>
+
+      <!-- C5：批量登记成果（多选学生 → 同一类成果） -->
+      <BatchBar
+        :student-options="batchStudents"
+        :fields="batchWorkFields"
+        title="批量登记成果"
+        @submit="onBatchWorkSubmit"
+      />
 
       <!-- 分组卡片 -->
       <div v-if="!worksDrillIn" class="comp-groups">
@@ -249,10 +265,12 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
-import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
+import { uid, today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import {
   COMP_LEVELS, COMP_GRADES, COMP_CLASSES, COMP_WORK_TYPES, AUTHOR_ORDERS, COMP_STATUS
 } from '../utils/constants/status'
@@ -260,6 +278,7 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
+import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import CompClassTag from '../components/comp/CompClassTag.vue'
 import CompDetailDrawer from '../components/comp/CompDetailDrawer.vue'
@@ -427,6 +446,42 @@ const workFormFields = [
   { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2, placeholder: '论文可填写分区（如 SCI 一区、中文核心），其余填写备注' }
 ]
+
+// ---- C5 批量登记获奖 / 成果 ----
+// 字段取编辑弹窗那一份（去掉「学生」）。只把**分组维度**标成必填 ——
+// 获奖是「赛事」、成果是「成果类型」：它们在分组页上是卡片名字，漏填会让
+// 这一批全落到「其他」里去，而那一页上看不出是哪一批出的问题。
+// 其余字段一律不强制：「同一场比赛各人的等级不同」「各人有各自的论文题目」
+// 都是常态，硬性要求公共值反而逼着用户去填一个假值。
+const batchStudents = computed(() => batchStudentOptions(store))
+
+const batchAwardFields = awardFormFields
+  .filter(f => f.key !== 'studentName')
+  .map(f => (f.key === 'compName' ? { ...f, required: true } : f))
+
+const batchWorkFields = workFormFields
+  .filter(f => f.key !== 'studentName')
+  .map(f => (f.key === 'type' ? { ...f, required: true } : f))
+
+function onBatchAwardSubmit({ names, values }) {
+  const created = applyBatchEntry(store, {
+    collection: 'comp_awards',
+    names,
+    values,
+    make: (v) => ({ ...v, id: uid('caw'), createdAt: today() })
+  })
+  ElMessage.success(`已为 ${created.length} 名学生登记获奖`)
+}
+
+function onBatchWorkSubmit({ names, values }) {
+  const created = applyBatchEntry(store, {
+    collection: 'comp_works',
+    names,
+    values,
+    make: (v) => ({ ...v, id: uid('cwk'), createdAt: today() })
+  })
+  ElMessage.success(`已为 ${created.length} 名学生登记成果`)
+}
 
 const sortedComps = computed(() => {
   let list = [...store.comp]

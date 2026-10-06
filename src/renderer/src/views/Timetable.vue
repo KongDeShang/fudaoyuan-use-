@@ -16,7 +16,7 @@
       <div class="schedule-bar">
         <span class="schedule-bar__class">{{ selectedStudent ? `${selectedStudent} · ` : '' }}{{ selectedClass }} · {{ semesterLabel }} · {{ currentWeekLabel }}</span>
         <span class="schedule-bar__count">共 {{ classSchedule.length }} 节课</span>
-        <span class="schedule-bar__hint">点击任意格子新增 / 编辑课程</span>
+        <span class="schedule-bar__hint">点击空格子新增、点已有课程的格子编辑；删课程用格子右上角的 ✕</span>
       </div>
 
       <el-card shadow="hover" class="schedule-card">
@@ -48,6 +48,16 @@
                     {{ lesson(day.value, p.value).weeks }}
                   </span>
                 </div>
+                <!-- 删课：悬停这一格才显出来（70 个格子常驻一排 ✕ 太吵）；
+                     键盘 Tab 到它时靠 :focus-visible 显形。.stop 是必须的 ——
+                     否则会连着触发格子的「编辑」。 -->
+                <button
+                  type="button"
+                  class="lesson__del"
+                  :title="`删除「${lesson(day.value, p.value).course}」（${slotLabel(day.value, p.value)}）`"
+                  :aria-label="`删除${slotLabel(day.value, p.value)}的课程：${lesson(day.value, p.value).course}`"
+                  @click.stop="confirmDeleteLesson(lesson(day.value, p.value))"
+                >✕</button>
               </template>
               <span v-else class="schedule-cell__empty">+</span>
             </div>
@@ -75,22 +85,10 @@ import { ref, computed, reactive, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { uid, today, weekOfDate, termOfDate } from '../utils/dates'
+import { DAYS, PERIODS, DAY_OPTIONS, PERIOD_OPTIONS, slotLabel } from '../utils/schedule'
+import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
-
-const DAYS = [
-  { label: '周一', value: 1 }, { label: '周二', value: 2 }, { label: '周三', value: 3 },
-  { label: '周四', value: 4 }, { label: '周五', value: 5 }, { label: '周六', value: 6 },
-  { label: '周日', value: 7 }
-]
-
-const PERIODS = [
-  { value: 1, time: '08:00-08:45' }, { value: 2, time: '08:55-09:40' },
-  { value: 3, time: '10:00-10:45' }, { value: 4, time: '10:55-11:40' },
-  { value: 5, time: '14:00-14:45' }, { value: 6, time: '14:55-15:40' },
-  { value: 7, time: '16:00-16:45' }, { value: 8, time: '16:55-17:40' },
-  { value: 9, time: '19:00-19:45' }, { value: 10, time: '19:55-20:40' }
-]
 
 const store = useAppStore()
 const selectedClass = ref('')
@@ -103,18 +101,37 @@ const formData = reactive({
   teacher: '', location: '', weeks: '每周', notes: ''
 })
 
+// 星期 / 节次的下拉给的是**中文标签**（周一、第3节 10:00-10:45），值仍是 1~7 / 1~10。
+// 原先 options 是 `DAYS.map(d => d.value)` —— 弹窗里只有裸数字，而格子表头
+// 明明写着「周一」「第 3 节 10:00-10:45」，同一个值两种叫法（审查 C8）。
+// 这张表只在 utils/schedule.js 里有一份，出勤页与档案小课表用的是同一份。
 const lessonFields = [
   { key: 'course', label: '课程名称', type: 'input', placeholder: '如：高等数学', required: true },
   { key: 'teacher', label: '任课教师', type: 'input', placeholder: '如：张老师' },
   { key: 'location', label: '上课地点', type: 'input', placeholder: '如：数学楼A101' },
-  {
-    key: 'dayOfWeek', label: '星期', type: 'select', options: DAYS.map(d => d.value), required: true,
-    placeholder: '选择星期'
-  },
-  { key: 'period', label: '节次', type: 'select', options: PERIODS.map(p => p.value), required: true },
+  { key: 'dayOfWeek', label: '星期', type: 'select', options: DAY_OPTIONS, required: true, placeholder: '选择星期' },
+  { key: 'period', label: '节次', type: 'select', options: PERIOD_OPTIONS, required: true, placeholder: '选择节次' },
   { key: 'weeks', label: '周次', type: 'select', options: ['每周', '单周', '双周'] },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
+
+/**
+ * 删除课程。
+ *
+ * 以前课表**没有**删除入口：录错一格只能改成别的课名，或者去设置里恢复备份。
+ * 这一件事由 useCrud 提供 —— B9 之后全应用的删除都长这一个样子：
+ * 确认框点名是哪一节、说清"从列表与统计里一起消失"、并告诉用户
+ * 误删可以去「操作日志」撤销（日志里留了 undoDelete 快照），成功提示带课程名。
+ *
+ * 增 / 改仍走本页自己的流程（按格子定位、"同格覆盖"的语义与列表页不同），
+ * 所以这里只取 confirmDelete 一个。
+ */
+const { confirmDelete: confirmDeleteLesson } = useCrud(store, {
+  collection: 'timetable',
+  idPrefix: 'tt',
+  subject: '课程',
+  describe: (r) => `${r.course || '课程'}（${slotLabel(r.dayOfWeek, r.period)}）`
+})
 
 const classList = computed(() => {
   const classes = new Set(store.students.map(s => s.class).filter(Boolean))
@@ -275,6 +292,7 @@ async function onSubmit(data) {
 .schedule-cell__period-time { font-size: 11px; color: var(--text-mute); }
 
 .schedule-cell--slot {
+  position: relative;   /* 删课的 ✕ 贴在格子右上角 */
   cursor: pointer;
   background: var(--card, #fff);
   transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
@@ -304,5 +322,39 @@ async function onSubmit(data) {
   background: var(--accent-soft, rgba(107,138,255,0.12));
   border-radius: var(--r-pill, 999px);
   padding: 0 6px;
+}
+
+/* 删课按钮：平时透明**且不吃点击**（pointer-events:none）—— 一格本来整块
+   都是"点开编辑"，右上角留一个看不见却能点中的按钮，等于给误删挖坑。
+   鼠标悬到格子上、或键盘 Tab 到它时（:focus-visible）才显形。 */
+.lesson__del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  border: none;
+  border-radius: var(--r-xs, 4px);
+  background: transparent;
+  color: var(--text-mute);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast), color var(--dur-fast), background var(--dur-fast);
+}
+.schedule-cell--occupied:hover .lesson__del,
+.lesson__del:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.lesson__del:hover {
+  color: var(--danger-ink, #b33431);
+  background: rgba(217, 48, 48, .12);
 }
 </style>

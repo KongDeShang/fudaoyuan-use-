@@ -3,6 +3,7 @@ import { ref, computed, toRaw } from 'vue'
 import { normalizeStudent } from '../utils/normalize'
 import { pruneLogs } from '../utils/operationLog'
 import { migrateLoadedData } from '../utils/dataMigration'
+import { undoImportMerge } from '../utils/studentImport'
 import { PRE_MIGRATION_KEY } from '../utils/migrationBackup'
 
 /**
@@ -696,6 +697,53 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
+   * 撤销一次导入（D2）：把这次导入新增的删掉、被覆盖的还原成导入前的样子。
+   *
+   * 与 `restoreDeleted` 是两件事：那条是"放回一条被删的记录"，这条是"整体回退
+   * 一次批量写入"。导错文件（表头串了列、选错学期的名单）以前无路可退 ——
+   * 备份是"最近一次"，中间的手动改动会跟着一起退。现在导入时把台账
+   * （`undoImport`，见 studentImport.js）随日志一起存下来，这里照它回退。
+   *
+   * 真正的回退逻辑在 `undoImportMerge`（纯函数、有单测）；这里只负责
+   * 找到日志、拿到集合、落盘、记一笔「恢复」。导入页上那个"撤销这次导入"
+   * 的按钮走的是**同一个** `undoImportMerge`，不是一个入口一套逻辑。
+   *
+   * @param {string} logId 那次「导入」日志的 id
+   * @returns {{ok:boolean, reason?:string, removed?:number, restored?:number}}
+   */
+  function restoreImport(logId) {
+    const log = logs.value.find(l => l && l.id === logId)
+    const u = log && log.undoImport
+    if (!u || !u.collection) {
+      return { ok: false, reason: '这条日志里没有可回退的导入台账' }
+    }
+    const target = DATA_REFS[canonicalPart(u.collection)]
+    if (!target || !Array.isArray(target.value)) {
+      return { ok: false, reason: `找不到数据集合 ${u.collection}，无法回退` }
+    }
+    const r = undoImportMerge(target.value, u.journal)
+    if (!r.removed && !r.restored) {
+      return {
+        ok: false,
+        reason: r.missing ? '这次导入的记录已经不在了（可能已被删除或改动过）' : '没有可回退的内容'
+      }
+    }
+    markDirty(canonicalPart(u.collection))
+    // 同 restoreDeleted：盖戳 → 日志页把按钮换成「已撤销」，不然再点一次只会
+    // 得到一句"已经不在了"，明明成功了却看起来像没成功。
+    log.restoredAt = new Date().toISOString()
+    markDirty('logs')
+    addLog({
+      module: log.module,
+      action: '恢复',
+      detail: `撤销导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条` +
+        (r.missing ? `，另有 ${r.missing} 条已找不到` : ''),
+      source: 'manual'
+    })
+    return { ok: true, removed: r.removed, restored: r.restored }
+  }
+
+  /**
    * 添加操作日志。
    *
    * 批次四 · 4A 起：`actor` 缺省时补上当前用户（设置页那个姓名），并按
@@ -716,6 +764,8 @@ export const useAppStore = defineStore('app', () => {
     if (!options.silent) {
       markDirty('logs')
     }
+    // 返回这条日志：调用方拿到 id 才能把"撤销这次导入"这类台账再挂回来
+    return log
   }
 
   return {
@@ -740,7 +790,7 @@ export const useAppStore = defineStore('app', () => {
     studentNames,
     // 方法
     markDirty, flushNow, saveNow, initStore,
-    getSnapshot, restoreFromSnapshot, addLog, restoreDeleted, destroyStorage,
+    getSnapshot, restoreFromSnapshot, addLog, restoreDeleted, restoreImport, destroyStorage,
 
     /**
      * 学生姓名统一标识：姓名 · 班级 · 性别（查不到学生时只显示原名）

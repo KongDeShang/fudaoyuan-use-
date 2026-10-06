@@ -1,0 +1,109 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { getMenus, getDomains } from '../src/renderer/src/domains/registry.js'
+
+// 域注册是 side-effect import（与 main.js 里那一串同构）。测试里也要自己引一遍，
+// 否则 registry 的 domains 是空的，getMenus() 返回 []，下面的断言全部"因为没数据"
+// 而失败 —— 那种红是假红，看不出分组到底对不对。
+import '../src/renderer/src/domains/home/domain'
+import '../src/renderer/src/domains/tasks/domain'
+import '../src/renderer/src/domains/students/domain'
+import '../src/renderer/src/domains/talks/domain'
+import '../src/renderer/src/domains/attendance/domain'
+import '../src/renderer/src/domains/dorm/domain'
+import '../src/renderer/src/domains/leave/domain'
+import '../src/renderer/src/domains/pcontact/domain'
+import '../src/renderer/src/domains/stay/domain'
+import '../src/renderer/src/domains/discipline/domain'
+import '../src/renderer/src/domains/warnhelp/domain'
+import '../src/renderer/src/domains/scores/domain'
+import '../src/renderer/src/domains/timetable/domain'
+import '../src/renderer/src/domains/finance/domain'
+import '../src/renderer/src/domains/honor/domain'
+import '../src/renderer/src/domains/comp/domain'
+import '../src/renderer/src/domains/party/domain'
+import '../src/renderer/src/domains/org/domain'
+import '../src/renderer/src/domains/meeting/domain'
+import '../src/renderer/src/domains/focus/domain'
+import '../src/renderer/src/domains/psych/domain'
+import '../src/renderer/src/domains/safety/domain'
+import '../src/renderer/src/domains/graduate/domain'
+import '../src/renderer/src/domains/alumni/domain'
+import '../src/renderer/src/domains/policy/domain'
+import '../src/renderer/src/domains/feeds/domain'
+import '../src/renderer/src/domains/material/domain'
+import '../src/renderer/src/domains/docs/domain'
+import '../src/renderer/src/domains/learning/domain'
+import '../src/renderer/src/domains/settings/domain'
+import '../src/renderer/src/domains/health/domain'
+import '../src/renderer/src/domains/ai/domain'
+import '../src/renderer/src/domains/logs/domain'
+import '../src/renderer/src/domains/models/domain'
+
+/**
+ * 侧边栏分组（审查 D4）。
+ *
+ * 改之前「政策与信息」这两个入口（政策智库、信息采集）挂在「就业与资料」下：
+ * 一边是"查依据"、一边是"把外部信息取回来"，都跟就业、跟班务资料不是一回事 ——
+ * 要找政策不会想到去"就业"那一栏里翻。
+ *
+ * 分组这件事有两处会**静默**出错，所以在这里钉住：
+ *   ① 域里写的 `group` 与 registry 排序表里那个键必须一字不差 —— 差一个字不报错，
+ *      只会在 `?? 99` 上掉到侧边栏最后；这一栏以前就不在表里；
+ *   ② main.js 里 import 的域与真正注册上的域必须一致 —— 漏一个文件，
+ *      菜单里就少一整项，而控制台一个字都没有。
+ */
+
+describe('D4 · 政策与信息 独立成组', () => {
+  const menus = getMenus()
+  const groupNamed = (name) => menus.find(g => g.name === name)
+
+  it('政策智库与信息采集在「政策与信息」里，且相邻', () => {
+    const group = groupNamed('政策与信息')
+    expect(group, '没有「政策与信息」这一组').toBeTruthy()
+    expect(group.items.map(i => i.label)).toEqual(['政策智库', '信息采集'])
+  })
+
+  it('它们不再挂在「就业与资料」下', () => {
+    const group = groupNamed('就业与资料')
+    expect(group).toBeTruthy()
+    const labels = group.items.map(i => i.label)
+    expect(labels).not.toContain('政策智库')
+    expect(labels).not.toContain('信息采集')
+    // 就业与资料这一栏还在，里面是就业与班务资料
+    expect(labels).toContain('毕业生就业')
+    expect(labels).toContain('工作素材')
+  })
+
+  it('排序：政策与信息排在就业与资料之后、系统之前', () => {
+    const names = menus.map(g => g.name)
+    expect(names.indexOf('政策与信息')).toBeGreaterThan(names.indexOf('就业与资料'))
+    expect(names.indexOf('政策与信息')).toBeLessThan(names.indexOf('系统'))
+  })
+
+  it('排序表没有漏掉任何一个分组（漏了会静默掉到末尾）', () => {
+    // getGroupOrder 认不出来就给 99，而「系统」是最后一名。
+    // 谁排在「系统」后面，就说明它的组名没写进那张表。
+    const names = menus.map(g => g.name)
+    const sysAt = names.indexOf('系统')
+    const strays = names.filter((n, i) => i > sysAt)
+    expect(strays, `这些分组不在排序表里：${strays.join('、')}`).toEqual([])
+  })
+
+  it('每个分组下至少有一个入口（空组会渲染出一个只有标题的栏）', () => {
+    for (const g of menus) {
+      expect(g.items.length, `「${g.name}」是空组`).toBeGreaterThan(0)
+    }
+  })
+
+  it('main.js 引的域与注册上的域一一对应（漏一个 = 菜单少一项，且不报错）', () => {
+    const main = readFileSync(
+      new URL('../src/renderer/src/main.js', import.meta.url),
+      'utf8'
+    )
+    const declared = [...main.matchAll(/import '\.\/domains\/([\w-]+)\/domain'/g)].map(m => m[1])
+    expect(declared.length).toBeGreaterThan(20)
+    const registered = getDomains().map(d => d.id)
+    expect([...registered].sort()).toEqual([...declared].sort())
+  })
+})

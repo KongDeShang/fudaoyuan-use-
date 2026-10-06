@@ -9,18 +9,18 @@
   <div v-if="lessons.length" class="mini-schedule">
     <div class="mini-schedule__row mini-schedule__row--head">
       <span class="mini-schedule__cell">节次</span>
-      <span v-for="d in DAYS" :key="d.value" class="mini-schedule__cell">{{ d.label }}</span>
+      <span v-for="d in DAYS" :key="d.value" class="mini-schedule__cell">{{ d.short }}</span>
     </div>
-    <div v-for="p in PERIODS" :key="p" class="mini-schedule__row">
-      <span class="mini-schedule__cell mini-schedule__cell--period">{{ p }}</span>
+    <div v-for="p in PERIODS" :key="p.value" class="mini-schedule__row">
+      <span class="mini-schedule__cell mini-schedule__cell--period">{{ p.value }}</span>
       <span
         v-for="d in DAYS"
-        :key="`${p}-${d.value}`"
+        :key="`${p.value}-${d.value}`"
         class="mini-schedule__cell mini-schedule__cell--slot"
-        :class="{ 'is-occupied': lesson(d.value, p) }"
-        :title="lessonTitle(d.value, p)"
+        :class="{ 'is-occupied': lesson(d.value, p.value) }"
+        :title="lessonTitle(d.value, p.value)"
       >
-        <span v-if="lesson(d.value, p)" class="mini-schedule__course">{{ lesson(d.value, p).course }}</span>
+        <span v-if="lesson(d.value, p.value)" class="mini-schedule__course">{{ lesson(d.value, p.value).course }}</span>
       </span>
     </div>
   </div>
@@ -42,6 +42,7 @@
  * 留在抽屉里会把"这个档案有什么、怎么编辑"的主线冲淡。
  */
 import { computed } from 'vue'
+import { DAYS, PERIODS } from '../../utils/schedule'
 
 const props = defineProps({
   /** 该班的课表记录（已按 className 过滤好的） */
@@ -52,11 +53,8 @@ const props = defineProps({
   className: { type: String, default: '' }
 })
 
-const DAYS = [
-  { label: '一', value: 1 }, { label: '二', value: 2 }, { label: '三', value: 3 },
-  { label: '四', value: 4 }, { label: '五', value: 5 }, { label: '六', value: 6 }, { label: '日', value: 7 }
-]
-const PERIODS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+// 七天 / 十节的表在 utils/schedule.js（与课表管理、出勤同一份）。
+// 这一格的列宽只有 40~56px，「周一」放不下，所以用 DAYS 的短写法（一 / 二 / …）。
 
 /** "3月2日 ~ 3月8日" —— dates.js 那边给的是 YYYY-MM-DD */
 const rangeText = computed(() => {

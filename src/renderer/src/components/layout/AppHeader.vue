@@ -17,7 +17,7 @@
         :width="360"
         trigger="click"
         popper-class="notify-popover"
-        @show="markSeen"
+        @show="onPanelOpen"
       >
         <template #reference>
           <el-badge :value="badgeCount" :hidden="badgeCount === 0" :max="99" class="notify-badge">
@@ -30,7 +30,7 @@
         </template>
         <div class="notify-panel">
           <div class="notify-panel__head">
-            <span>通知</span>
+            <span>通知<template v-if="newCount"> · <span class="notify-panel__new">{{ newCount }} 条新</span></template></span>
             <el-button link size="small" @click="onAckAll">全部已读</el-button>
           </div>
           <div class="notify-panel__list">
@@ -39,7 +39,7 @@
                 v-for="n in items"
                 :key="n.id"
                 class="notify-item"
-                :class="{ 'notify-item--unread': n.unread }"
+                :class="{ 'notify-item--unread': isNew(n) }"
                 v-activate @click="onOpen(n)"
               >
                 <el-icon :size="16" class="notify-item__icon" aria-hidden="true">
@@ -50,7 +50,7 @@
                   <div class="notify-item__desc">{{ n.body }}</div>
                   <div class="notify-item__time">{{ relTime(n.at) }}</div>
                 </div>
-                <el-icon v-if="n.unread" class="notify-item__dot" :size="8" aria-hidden="true"><CircleFilled /></el-icon>
+                <el-icon v-if="isNew(n)" class="notify-item__dot" :size="8" aria-hidden="true"><CircleFilled /></el-icon>
               </div>
             </template>
             <div v-else class="notify-empty">暂无通知</div>
@@ -87,7 +87,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
-import { listNotifications, unreadCount, ackAll, ackOne, onNotifyChange } from '../../utils/notifyCenter'
+import { listNotifications, unreadCount, ackAll, ackOne, markAllSeen, onNotifyChange } from '../../utils/notifyCenter'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
 import TrialBadge from './TrialBadge.vue'
 
@@ -125,6 +125,20 @@ let stopNotifyWatch = null
 onMounted(() => { stopNotifyWatch = onNotifyChange(() => { tick.value++ }) })
 onBeforeUnmount(() => stopNotifyWatch?.())
 
+/**
+ * 本次打开面板时"还是新的"的那几条（打开那一刻未读的 id）。
+ *
+ * 面板打开会 ackAll 清角标，清完 unread 全是 false —— 只靠 n.unread 的话
+ * 列表一渲染就不分新旧。这里把 open 时的未读 id 记住，让粗体与圆点在
+ * 本次打开期间继续标着（审查 D1）。点掉某条 / 点"全部已读"就把它移出。
+ * 不订阅 notifyCenter 的话，这个数组在下次打开前不会自己更新。
+ */
+const newlyIds = ref([])
+function isNew (n) {
+  return n.unread || newlyIds.value.includes(n.id)
+}
+const newCount = computed(() => newlyIds.value.length)
+
 function iconOf (type) {
   if (type === 'alert') return 'Warning'
   if (type === 'health') return 'FirstAidKit'
@@ -148,17 +162,33 @@ function relTime (iso) {
 
 function onOpen (n) {
   if (n.unread) { ackOne(n.id); tick.value++ }
+  // 点过的那条不再是"新的"：圆点随点击消失
+  if (newlyIds.value.includes(n.id)) {
+    newlyIds.value = newlyIds.value.filter(id => id !== n.id)
+  }
   if (n.route) router.push(n.route)
 }
 
 function onAckAll () {
   ackAll()
+  newlyIds.value = []
   tick.value++
 }
 
-function markSeen () {
-  // 打开面板即视为已读：角标清零（P2）。逐条点击时也已读（onOpen 里 ackOne）。
-  if (unreadCount() > 0) { ackAll(); tick.value++ }
+/**
+ * 打开面板即视为已读：角标清零（P2），逐条点击时也已读（onOpen 里 ackOne）。
+ *
+ * 但"清零"不该顺手把列表里的新旧差别也抹掉：ackAll 之后每条都 unread=false，
+ * 首次渲染时粗体与圆点一个都不剩，看不出哪条是刚冒出来的（审查 D1）。
+ * 所以把**清零前**的未读 id 留下来，本次打开期间继续标它们。
+ */
+function onPanelOpen () {
+  if (unreadCount() > 0) {
+    newlyIds.value = markAllSeen()
+    tick.value++
+  } else {
+    newlyIds.value = []
+  }
 }
 
 function handleThemeChange(pref) {
@@ -198,6 +228,14 @@ function handleThemeChange(pref) {
 .notify-panel__list {
   max-height: 380px;
   overflow-y: auto;
+}
+
+/* 「· 3 条新」：角标已经清了，这里用一句小字说清"本次打开期间标出来的是哪几条"，
+   字号与字重比标题轻，不再抢眼 */
+.notify-panel__new {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--el-color-primary);
 }
 
 .notify-item {

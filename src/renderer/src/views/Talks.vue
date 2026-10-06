@@ -21,8 +21,10 @@
           style="width: 260px"
           aria-label="谈心日期区间"
         />
+        <!-- 按钮就说它将要做什么：有筛选时导的是筛过的那批（全库口径由提示里的
+             "全部 N 条"补齐），免得用户以为"导出记录"=把整库端出来 -->
         <el-button @click="onExportTalks">
-          <el-icon><Download /></el-icon> 导出记录
+          <el-icon><Download /></el-icon> {{ hasFilter ? '导出筛选结果' : '导出记录' }}
         </el-button>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增谈话
@@ -47,26 +49,28 @@
       @submit="onBatchSubmit"
     />
 
-    <!-- 统计 -->
+    <!-- 统计：口径与下面的班级卡片、钻取完全一致（都读 filteredTalks），
+         所以筛选一变这几个数就跟着变；生效中的条件由 StatScopeTag 写在脸上 -->
     <div class="talk-stats">
+      <StatScopeTag :filters="scopeFilters" @clear="clearFilters" />
       <div class="talk-stat">
-        <span class="talk-stat__value">{{ totalCount }}</span>
+        <span class="talk-stat__value">{{ stat.total }}</span>
         <span class="talk-stat__label">总记录</span>
       </div>
       <div class="talk-stat">
-        <span class="talk-stat__value">{{ monthCount }}</span>
+        <span class="talk-stat__value">{{ stat.month }}</span>
         <span class="talk-stat__label">本月</span>
       </div>
       <div class="talk-stat">
-        <span class="talk-stat__value text-warn">{{ followUpCount }}</span>
+        <span class="talk-stat__value text-warn">{{ stat.followUp }}</span>
         <span class="talk-stat__label">待回访</span>
       </div>
       <div class="talk-stat">
-        <span class="talk-stat__value text-danger">{{ overdueFollowUpCount }}</span>
+        <span class="talk-stat__value text-danger">{{ stat.overdue }}</span>
         <span class="talk-stat__label">回访逾期</span>
       </div>
       <div class="talk-stat">
-        <span class="talk-stat__value">{{ uniqueStudentCount }}</span>
+        <span class="talk-stat__value">{{ stat.students }}</span>
         <span class="talk-stat__label">覆盖学生</span>
       </div>
     </div>
@@ -89,8 +93,17 @@
         <div class="talk-card__last">最近谈话 {{ g.lastDate }}</div>
       </div>
     </div>
-    <EmptyState v-else icon="ChatDotRound" title="暂无谈话记录" description="点击上方按钮新增谈话记录">
+    <!-- 两种"空"分开说：一条都没有，与"筛掉了"。上面那排统计与 StatScopeTag 也
+         都归零了，三个信号说的是同一件事，文案不能反而说成"暂无谈话记录"——
+         那会让人以为记录没了（或者又去新增一条重复的）。 -->
+    <EmptyState
+      v-else
+      icon="ChatDotRound"
+      :title="hasFilter ? '没有符合筛选条件的谈话记录' : '暂无谈话记录'"
+      :description="hasFilter ? '清掉筛选条件，或换个日期区间看看' : '点击上方按钮新增谈话记录'"
+    >
       <template #action>
+        <el-button v-if="hasFilter" @click="clearFilters">清除筛选</el-button>
         <el-button type="primary" @click="openAdd">新增谈话</el-button>
       </template>
     </EmptyState>
@@ -207,8 +220,12 @@ import { uid, today, toDateStr } from '../utils/dates'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { TALK_WAYS } from '../utils/constants/status'
 import { exportCSV } from '../utils/exportSheets'
+import { buildTalkExport, talkExportSummary } from '../utils/talksExport'
 import { pinyinMatch } from '../utils/pinyin'
 import { logChangeTo } from '../utils/operationLog'
+import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
+import { talkStats, isFollowUpOverdue, followUpOverdueDays } from '../utils/talksStats'
+import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import SearchBox from '../components/input/SearchBox.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -243,12 +260,37 @@ const formFields = [
   { key: 'followUpDate', label: '回访日期', type: 'date' }
 ]
 
+// 生效中的筛选项：既说明上面那几个数是按什么算的，也是"看不见的条件"的清单，
+// 点 StatScopeTag 的 ✕ 一次清空（与筛选控件上的 clearable 同一个效果）
+const dateRangeText = computed(() => {
+  const [from, to] = dateRange.value || []
+  return from && to ? `${from}~${to}` : ''
+})
+const scopeFilters = computed(() => [
+  { label: '班级', value: ui.filterClass },
+  { label: '方式', value: ui.filterWay },
+  { label: '关键词', value: ui.searchQuery.trim() },
+  { label: '日期', value: dateRangeText.value }
+])
+function clearFilters() {
+  ui.filterClass = ''
+  ui.filterWay = ''
+  ui.searchQuery = ''
+  dateRange.value = null
+}
+/** 有没有生效中的筛选项 —— 空态文案用它把"一条都没有"与"筛掉了"分开 */
+const hasFilter = computed(() => scopeFilters.value.some(f => f.value))
+
 // ---- P9 分析面板 ----
+// 面板是**有意**读全量的：它的条形图是跨班对比（筛到一个班就没得比了），
+// 四个 KPI 的 hint 也写着「全部谈话 / 自然月口径」。所以这里显式传 store.talks，
+// 与上面那份"跟着筛选走"的统计分开取 —— 别一时手快把两处改成同一个来源。
+const panelStats = computed(() => talkStats(store.talks))
 const panelKpis = computed(() => [
-  { label: '总记录', value: totalCount.value, hint: '全部谈话' },
-  { label: '本月', value: monthCount.value, hint: '自然月口径' },
-  { label: '回访逾期', value: overdueFollowUpCount.value, hint: '需回访未完成且已过日期' },
-  { label: '覆盖学生', value: uniqueStudentCount.value, hint: '去重后' }
+  { label: '总记录', value: panelStats.value.total, hint: '全部谈话' },
+  { label: '本月', value: panelStats.value.month, hint: '自然月口径' },
+  { label: '回访逾期', value: panelStats.value.overdue, hint: '需回访未完成且已过日期' },
+  { label: '覆盖学生', value: panelStats.value.students, hint: '去重后' }
 ])
 
 const panelBars = computed(() => {
@@ -266,21 +308,12 @@ const panelBars = computed(() => {
 })
 
 const panelBrief = computed(() => {
-  if (!totalCount.value) return ''
-  return `${uniqueStudentCount.value} 名学生 · 人均 ${(totalCount.value / (uniqueStudentCount.value || 1)).toFixed(1)} 次`
+  const s = panelStats.value
+  if (!s.total) return ''
+  return `${s.students} 名学生 · 人均 ${(s.total / (s.students || 1)).toFixed(1)} 次`
 })
 
-// 统计
-const totalCount = computed(() => store.talks.length)
-const followUpCount = computed(() => store.talks.filter(t => t.followUp && !t.followUpDone).length)
-const overdueFollowUpCount = computed(() => store.talks.filter(t => isFollowUpOverdue(t)).length)
-const monthCount = computed(() => {
-  const thisMonth = toDateStr().slice(0, 7)
-  return store.talks.filter(t => (t.date || '').startsWith(thisMonth)).length
-})
-const uniqueStudentCount = computed(() => new Set(store.talks.map(t => t.studentName).filter(Boolean)).size)
-
-// 筛选
+// 筛选：下面所有东西（统计、班级卡片、钻取）的唯一数据源
 const filteredTalks = computed(() => {
   let list = [...store.talks]
   if (dateRange.value?.[0] && dateRange.value?.[1]) {
@@ -300,6 +333,12 @@ const filteredTalks = computed(() => {
   }
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+
+// 顶部统计：和下面的班级卡片、班级抽屉、学生时间线读**同一份** filteredTalks。
+// 以前这五个数各写一遍 filter、读的也是 store.talks —— 筛到一个班，下面只剩一个班，
+// 上面还写着全年级的数，同一屏上两个口径（审查 C6）。五个数的算式现在只有
+// 一份（utils/talksStats.js），传哪个范围进来就算哪个范围。
+const stat = computed(() => talkStats(filteredTalks.value))
 
 // 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里。
 // 本页的分组基于**已筛选的结果**（班级 / 方式 / 日期区间 / 搜索词都算），
@@ -325,17 +364,7 @@ function tlType(talk) {
   return 'primary'
 }
 
-// 回访逾期判断
-function isFollowUpOverdue(talk) {
-  if (!talk.followUp || talk.followUpDone || !talk.followUpDate) return false
-  return talk.followUpDate < toDateStr()
-}
-
-function followUpOverdueDays(talk) {
-  if (!talk.followUpDate) return 0
-  return Math.floor((Date.now() - new Date(talk.followUpDate).getTime()) / 86400000)
-}
-
+// 回访逾期判断在 utils/talksStats.js（顶部统计的「回访逾期」也是同一个判定）
 function markFollowUpDone(talk) {
   talk.followUpDone = true
   talk.followUpDoneDate = toDateStr()
@@ -343,19 +372,14 @@ function markFollowUpDone(talk) {
   ElMessage.success('已标记回访完成')
 }
 
-// P15：谈话记录导出（CSV）
+// P15：谈话记录导出（CSV）。导的是**当前筛选结果**（=屏幕上这份）——
+// 原先这里读写的是 store.talks（全库），页面筛到一个班、导出的却是全部，
+// 且没有任何提示（审查 D6）。范围、装配、提示三件事都收进 utils/talksExport.js。
 function onExportTalks () {
-  const headers = ['日期', '学生', '班级', '方式', '主题', '内容', '研判', '措施', '需回访', '回访日期', '回访完成']
-  const rows = store.talks.map(t => {
-    const s = store.studentByName(t.studentName)
-    return [
-      t.date || '', t.studentName || '', s?.class || '', t.way || '', t.topic || '',
-      t.content || '', t.assessment || '', t.measures || '',
-      t.followUp ? '是' : '否', t.followUpDate || '', t.followUpDone ? '已完成' : '未完成'
-    ]
-  })
+  const list = filteredTalks.value
+  const { headers, rows } = buildTalkExport(store, list)
   exportCSV('谈心谈话', headers, rows)
-  ElMessage.success('谈话记录已导出')
+  ElMessage.success(`谈话记录已导出：${talkExportSummary(list.length, store.talks.length)}`)
 }
 
 function openAdd() {
@@ -388,7 +412,7 @@ function openEdit(talk) {
 }
 
 // ---- P11 批量登记 ----
-const batchStudents = computed(() => store.students.map(s => ({ id: s.id, name: s.name, class: s.class || '', gender: s.gender || '' })))
+const batchStudents = computed(() => batchStudentOptions(store))
 
 const batchFields = [
   { key: 'date', label: '日期', type: 'date' },
@@ -400,17 +424,15 @@ const batchFields = [
 ]
 
 function onBatchSubmit ({ names, values }) {
-  for (const name of names) {
-    store.talks.push(normalizeTalk({ ...values, studentName: name, id: uid('talk') }))
-  }
-  // 批量登记记一条**汇总**日志，不是每人一条：一个班 40 人就是 40 条日志，
-  // 日志页立刻被同一件事刷满，真正要看的那条反而找不着。条数写在 count 里。
-  logChangeTo(store, {
-    collection: 'talks', action: '添加', before: null,
-    after: { ...values, studentName: names.join('、') }, count: names.length
+  // 落地那一步统一走 applyBatchEntry：每人一条各自带姓名、id 互不相同、
+  // 日志记一条汇总（带 count）—— 这三件事六个批量页面是同一份实现
+  const created = applyBatchEntry(store, {
+    collection: 'talks',
+    names,
+    values,
+    make: (v) => normalizeTalk({ ...v, id: uid('talk') })
   })
-  store.markDirty('talks')
-  ElMessage.success(`已为 ${names.length} 名学生登记谈话`)
+  ElMessage.success(`已为 ${created.length} 名学生登记谈话`)
 }
 
 function onSubmit(data) {

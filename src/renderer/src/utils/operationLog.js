@@ -300,15 +300,16 @@ export function buildLogEntry({
  *   · 写日志失败 → 只报控制台，**不能让已经落库的保存看起来像失败**
  *   · store 上没有 addLog（单测里的假 store）→ 安静跳过
  *
- * @returns {boolean} 是否真的记了一条
+ * @returns {false|Object|true} 没记成 → `false`；记成了 → 那条日志（`addLog`
+ *   没返回东西时退回 `true`）。**凡是当布尔用都成立**；需要日志 id 的调用方
+ *   （如"撤销这次导入"要把台账挂在日志上）才读它的 `id`。
  */
 export function logChangeTo(store, { collection, action, before, after, count, source, extra } = {}) {
   if (!store || typeof store.addLog !== 'function') return false
   const entry = buildLogEntry({ collection, action, before, after, count, source, extra })
   if (action === '编辑' && !(entry.diff && entry.diff.length)) return false
   try {
-    store.addLog(entry)
-    return true
+    return store.addLog(entry) || true
   } catch (error) {
     console.error('[操作日志] 写入失败', error)
     return false

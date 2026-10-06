@@ -26,6 +26,7 @@
  */
 const nodePath = require('path')
 const nodeFs = require('fs')
+const { writeJsonAtomic } = require('./atomicWrite')
 
 /** 只认自己写出来的文件。清理**只**按这个前缀 + 后缀筛，用户放同目录的别的东西一概不动 */
 const PRE_UPDATE_PREFIX = 'pre-update-'
@@ -206,7 +207,9 @@ function writePreUpdateBackup({
   const file = nodePath.join(dir, name)
   try {
     fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(file, JSON.stringify(payload, null, 2), 'utf-8')
+    // 与 autoExport 同一支原子写（审查 C2）：更新前备份是"装新版本之前那次救命的机会"，
+    // 留下半截 JSON 等于没备份。fs 壳照样透传，注入的测试替身行为不变。
+    writeJsonAtomic(file, payload, { fs })
   } catch (error) {
     return { ok: false, dir, name, error: translateError(error, dir) }
   }

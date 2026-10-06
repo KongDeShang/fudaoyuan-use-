@@ -29,8 +29,18 @@
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="Files" title="暂无工作素材" description="点击上方按钮新增素材">
-        <template #action><el-button type="primary" @click="openAdd">新增素材</el-button></template>
+      <!-- 两种"空"必须分开说：一条都没有，与"筛掉了"。混成一句「暂无工作素材」时，
+           用户会以为素材丢了（或者跑去新增一条，于是库里的分类又多一层）。 -->
+      <EmptyState
+        v-else
+        icon="Files"
+        :title="hasFilter ? `没有「${filterCategory}」分类的素材` : '暂无工作素材'"
+        :description="hasFilter ? '换个分类看看，或先清掉筛选' : '点击上方按钮新增素材'"
+      >
+        <template #action>
+          <el-button v-if="hasFilter" @click="filterCategory = ''">清除筛选</el-button>
+          <el-button type="primary" @click="openAdd">新增素材</el-button>
+        </template>
       </EmptyState>
     </el-card>
 
@@ -75,6 +85,9 @@ const filteredRecords = computed(() => {
   if (filterCategory.value) list = list.filter(m => m.category === filterCategory.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+
+/** 有没有生效中的筛选项 —— 空态文案据此分成"一条都没有"和"筛掉了"两种 */
+const hasFilter = computed(() => !!filterCategory.value)
 
 </script>
 

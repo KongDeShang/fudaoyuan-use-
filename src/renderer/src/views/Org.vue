@@ -16,6 +16,14 @@
       </div>
     </div>
 
+    <!-- C5：批量登记任职（多选学生 → 同一批班委/团干） -->
+    <BatchBar
+      :student-options="batchStudents"
+      :fields="batchFields"
+      title="批量登记任职"
+      @submit="onBatchSubmit"
+    />
+
     <!-- 分组卡片 -->
     <div v-if="!ui.drillIn" class="org-groups">
       <div
@@ -74,16 +82,20 @@
 
 <script setup>
 import { computed, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
+import { uid, today } from '../utils/dates'
+import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { ORG_POSITIONS } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
+import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -114,6 +126,24 @@ const formFields = [
   { key: 'endDate', label: '结束日期', type: 'date' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
+
+// ---- C5 批量登记任职 ----
+// 字段取编辑弹窗那一份（去掉「学生」）。「职务」必填：本页就是按职务分组的，
+// 批量漏填会让这一批全落到「未分类」里去，而分组页上看不出是哪一批。
+const batchStudents = computed(() => batchStudentOptions(store))
+const batchFields = formFields
+  .filter(f => f.key !== 'studentName')
+  .map(f => (f.key === 'position' ? { ...f, required: true } : f))
+
+function onBatchSubmit({ names, values }) {
+  const created = applyBatchEntry(store, {
+    collection: 'org',
+    names,
+    values,
+    make: (v) => ({ ...v, id: uid('org'), createdAt: today() })
+  })
+  ElMessage.success(`已为 ${created.length} 名学生登记任职`)
+}
 
 // 双视图：按班级 / 按同一职务
 // 切换视图时清空钻取与班级筛选，保证两视图数据同步

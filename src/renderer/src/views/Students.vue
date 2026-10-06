@@ -60,6 +60,17 @@
       </div>
     </div>
 
+    <!-- 刚导入的那一份名单可以整体撤销（D2）。只在导入后出现，点掉或撤销后消失；
+         更久之后仍想回退，去「操作日志」找那次导入，那一条上也挂着同一个撤销。 -->
+    <div v-if="lastImport" class="import-undo">
+      <span class="import-undo__text">
+        刚刚导入了 {{ lastImport.total }} 条（新增 {{ lastImport.added }}、更新 {{ lastImport.updated }}）。
+        如果选错了文件或表头串了列，可以整体撤销。
+      </span>
+      <el-button size="small" type="primary" plain @click="undoLastImport">撤销这次导入</el-button>
+      <el-button size="small" link @click="lastImport = null">知道了</el-button>
+    </div>
+
     <!-- 班级卡片视图：以班级分类总览 -->
     <div v-if="view === 'classes'" class="class-grid">
       <div v-for="g in classCards" :key="g.className" class="class-card" v-activate @click="openClass(g.className)">
@@ -218,6 +229,7 @@ import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
 import { exportCSV, exportJSON, exportXLS, exportPrintHTML } from '../utils/exportSheets'
 import { importFromFile } from '../utils/importer'
 import { mergeStudents } from '../utils/studentImport'
+import { logChangeTo } from '../utils/operationLog'
 import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
@@ -244,6 +256,10 @@ const filterClass = ref('')
 const filterStatus = ref('')
 const filterFocus = ref('')
 const filterTag = ref('')
+
+// 刚完成的那次导入（D2）：{ logId, total, added, updated }，用于页面顶部的
+// "撤销这次导入"提示条。null = 没有可撤的导入。
+const lastImport = ref(null)
 
 // 视图：classes = 班级卡片总览；class = 某班学生卡片
 const view = ref('classes')
@@ -704,11 +720,51 @@ async function runImport(file) {
     return // 用户取消，不是错误
   }
 
-  const stat = mergeStudents(store.students, rows)
+  // journal:true → 这次导入的台账（新增了哪些 id、覆盖了哪些记录的原样），
+  // 撤销要靠它。没它就只能"再导一份对的"—— 新增的那些还留在库里。
+  const stat = mergeStudents(store.students, rows, { journal: true })
   store.markDirty('students')
-  ElMessage.success(
-    `导入完成：新增 ${stat.added} 条，更新 ${stat.updated} 条` +
+  const summary = `新增 ${stat.added} 条，更新 ${stat.updated} 条` +
     (stat.skipped ? `，跳过 ${stat.skipped} 行` : '')
+  ElMessage.success(`导入完成：${summary}`)
+
+  // 记一条日志，把台账挂在上面（D2）。挂在日志上而不是只放在这个页面的内存里，
+  // 是因为"导错了"往往当场看不出来 —— 用户翻完名单才发觉，那时页面早关了。
+  // 台账随日志落盘，之后在「操作日志」里仍能整体回退。
+  const log = logChangeTo(store, {
+    collection: 'students',
+    action: '导入',
+    count: stat.added + stat.updated,
+    source: 'import',
+    detail: `学生名单导入：${summary}`,
+    extra: stat.undo ? { undoImport: { collection: 'students', journal: stat.undo } } : undefined
+  })
+  lastImport.value = log && stat.undo
+    ? { logId: log.id, total: stat.added + stat.updated, added: stat.added, updated: stat.updated }
+    : null
+}
+
+/**
+ * 撤销刚做的这次导入。
+ *
+ * 走 `store.restoreImport` 而不是在这里直接改数组：同一条日志上还挂着一个
+ * 「撤销导入」入口（操作日志页），两条路必须是同一套回退逻辑，而且回退完
+ * 都要在那条日志上盖"已撤销"的戳 —— 不然日志页那个按钮会一直点得动，
+ * 再点一次只会得到一句"已经不在了"。
+ */
+function undoLastImport() {
+  const cur = lastImport.value
+  if (!cur) return
+  const r = store.restoreImport(cur.logId)
+  if (!r.ok) {
+    ElMessage.warning(r.reason || '撤销失败')
+    // 失败也从这条提示上撤掉：用户已经知道结果了，留着一个按不动的按钮只会让人再点
+    lastImport.value = null
+    return
+  }
+  lastImport.value = null
+  ElMessage.success(
+    `已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`
   )
 }
 
@@ -748,6 +804,23 @@ function onExport (cmd) {
 
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
+/* 导入后的撤销提示条（D2）：贴在统计条下面，用警示色是因为它是一条
+   "还可以反悔"的限时提醒，跟普通信息不同 */
+.import-undo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin: -8px 0 16px;   /* 上边距收掉，贴着统计条 */
+  background: var(--warn-soft, #fff8e6);
+  border: 1px solid var(--warn-line, #f0d79a);
+  border-radius: var(--r-sm, 8px);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.import-undo__text { flex: 1; min-width: 240px; }
+
 /* 统计条 */
 .stat-bar {
   display: flex;

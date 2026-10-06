@@ -184,7 +184,19 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
 
   const r = await llmGenerate(buildNarratePrompt(plain), { onChunk })
   if (!r.ok || !r.text || !r.text.trim()) {
-    return { mode: 'fallback', reason: r.error || 'empty-output' }
+    /**
+     * `busy` 是主进程的并发守卫（llm:generate 一次只放一条进来），它有自己的一句
+     * 文案（`narrateFallbackLabel('busy')` —— "上一条还在处理，本条直接展示结论"）。
+     * 别把主进程那句写给用户的完整错误原文当 reason 往下传：那不是这张表认识的键，
+     * label 会退化成空串，于是这一条既没润色、也没解释 —— 回到"有的条目有润色、
+     * 有的没有，而没有任何线索"那个老毛病上。
+     *
+     * `aborted` 单列一个 reason：那是**用户自己按了停止**（面板上那个「停止」），
+     * 不是故障。混进 `r.error`（"…aborted…"那句实现层原文）会落进上面同一个坑：
+     * 界面上一句解释都没有，看起来像是"点了停止，然后什么都没有发生"。
+     */
+    if (r.aborted) return { mode: 'fallback', reason: 'aborted' }
+    return { mode: 'fallback', reason: r.busy ? 'busy' : (r.error || 'empty-output'), error: r.error }
   }
 
   const out = normalizeNarrated(r.text)
@@ -227,6 +239,9 @@ export function narrateFallbackLabel(reason) {
   // 是**这一次没轮到它** —— 但同样要说出来，否则用户看到的是"有的条目有润色、
   // 有的没有"，而没有任何线索解释为什么。
   if (reason === 'busy') return '上一条还在处理，本条直接展示结论'
+  // 用户自己点的那一下「停止」。这不是失败，也不该沉默 —— 沉默的话，"停止"
+  // 看起来就像没生效（结论原样在，润色本来就没出来）。说清楚它停的是什么。
+  if (reason === 'aborted') return '已停止本地改写，已展示原始结论'
   if (reason === 'browser') return ''
   if (reason === 'number-mismatch') return '改写与原始数据核对不一致，已展示原始结论'
   if (String(reason || '').startsWith('shape-')) return '改写与原始内容核对不一致，已展示原始结论'

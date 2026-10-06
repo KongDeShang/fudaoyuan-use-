@@ -27,8 +27,19 @@
           <div class="alumni-group-card__count">{{ g.count }} 人</div>
           <div class="alumni-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
         </div>
-        <EmptyState v-if="!groups.length" icon="FolderOpened" title="暂无往届毕业生" description="在「设置 → 毕业归档」中选择班级完成毕业归档">
-          <template #action><el-button type="primary" @click="$router.push('/settings')">去设置</el-button></template>
+        <!-- 两种"空"分开说：库里一条都没有（去归档）与"筛掉了"（清筛选）。
+             原来两种都写「暂无往届毕业生 + 去设置」，筛一个不存在的届别就会
+             把人指到设置页去重新归档 —— 而档案明明都在。 -->
+        <EmptyState
+          v-if="!groups.length"
+          icon="FolderOpened"
+          :title="hasFilter ? '没有符合筛选条件的毕业生' : '暂无往届毕业生'"
+          :description="hasFilter ? '换个届别，或清空搜索词看看' : '在「设置 → 毕业归档」中选择班级完成毕业归档'"
+        >
+          <template #action>
+            <el-button v-if="hasFilter" @click="clearFilters">清除筛选</el-button>
+            <el-button v-else type="primary" @click="$router.push('/settings')">去设置</el-button>
+          </template>
         </EmptyState>
       </div>
     </template>
@@ -53,7 +64,18 @@
           </div>
           <div class="alumni-student-card__arrow"><el-icon><ArrowRight /></el-icon></div>
         </div>
-        <EmptyState v-if="!detailRecords.length" icon="FolderOpened" title="该班级暂无毕业生" description="可在设置中调整毕业归档范围" />
+        <!-- 班级里"一个人都没有"与"搜索词把人都筛掉了"也是两件事：这个班明明有
+             毕业生，只是没匹配上那个词，说成「该班级暂无毕业生」就是错的。 -->
+        <EmptyState
+          v-if="!detailRecords.length"
+          icon="FolderOpened"
+          :title="searching ? '该班级没有匹配的学生' : '该班级暂无毕业生'"
+          :description="searching ? '清空搜索词看看这个班的全部毕业生' : '可在设置中调整毕业归档范围'"
+        >
+          <template #action>
+            <el-button v-if="searching" @click="search = ''">清空搜索</el-button>
+          </template>
+        </EmptyState>
       </div>
     </template>
   </div>
@@ -78,6 +100,14 @@ const filtered = computed(() => store.alumni.filter(s =>
   (!filterBatch.value || s.graduateBatch === filterBatch.value)
   && (!search.value || String(s.name).includes(search.value))
 ))
+
+/** 生效中的筛选项。空态文案靠它把"一条都没有"与"筛掉了"分开说（两种都要能清掉）。 */
+const searching = computed(() => !!search.value.trim())
+const hasFilter = computed(() => !!filterBatch.value || searching.value)
+function clearFilters() {
+  filterBatch.value = ''
+  search.value = ''
+}
 
 const groups = computed(() => {
   const map = {}

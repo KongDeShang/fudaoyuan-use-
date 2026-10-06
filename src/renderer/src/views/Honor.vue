@@ -16,6 +16,14 @@
       </div>
     </div>
 
+    <!-- C5：批量登记荣誉（多选学生 → 同一批奖项） -->
+    <BatchBar
+      :student-options="batchStudents"
+      :fields="batchFields"
+      title="批量登记荣誉"
+      @submit="onBatchSubmit"
+    />
+
     <!-- 分组卡片 -->
     <div v-if="!ui.drillIn" class="honor-groups">
       <div
@@ -109,16 +117,19 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
-import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
+import { uid, today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
+import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -199,6 +210,26 @@ const formFields = [
   { key: 'issuer', label: '颁发单位', type: 'input', placeholder: '颁发单位' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
+
+// ---- C5 批量登记荣誉 ----
+// 字段就取编辑弹窗那一份（去掉「学生」）—— 同一份声明，以后加字段不会只加到一边。
+// 「荣誉类型」必填：它是分组维度，批量时漏填会让这一批全落到「其他」里去。
+const batchStudents = computed(() => batchStudentOptions(store))
+const batchFields = formFields
+  .filter(f => f.key !== 'studentName')
+  .map(f => (f.key === 'type' ? { ...f, required: true } : f))
+
+function onBatchSubmit({ names, values }) {
+  // 记录的形状与 useCrud 新增出来的那条一致（id + createdAt），
+  // 这样批量加的和手动加的在后端、导出、统计里是同一种东西
+  const created = applyBatchEntry(store, {
+    collection: 'honor',
+    names,
+    values,
+    make: (v) => ({ ...v, id: uid('honor'), createdAt: today() })
+  })
+  ElMessage.success(`已为 ${created.length} 名学生登记荣誉`)
+}
 
 // ===== 按班级分组 =====
 const classGroups = computed(() => groupCount(scopedHonor.value, (r) => store.classOf(r.studentName) || '未分班'))

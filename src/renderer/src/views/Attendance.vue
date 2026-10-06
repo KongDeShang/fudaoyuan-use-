@@ -244,6 +244,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today, toDateStr, uid, weekOfDate, weekRangeOf } from '../utils/dates'
 import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason } from '../utils/attendanceFields'
+import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { useCrud } from '../utils/useCrud'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -256,15 +257,8 @@ const filterClass = ref('')
 
 // （类型枚举 ATT_TYPES 已挪到 utils/attendanceFields.js，与预警规则、记录编辑器共用一份）
 
-// 节次时间（与课表管理一致）
-const PERIODS = [
-  { value: 1, time: '08:00-08:45' }, { value: 2, time: '08:55-09:40' },
-  { value: 3, time: '10:00-10:45' }, { value: 4, time: '10:55-11:40' },
-  { value: 5, time: '14:00-14:45' }, { value: 6, time: '14:55-15:40' },
-  { value: 7, time: '16:00-16:45' }, { value: 8, time: '16:55-17:40' },
-  { value: 9, time: '19:00-19:45' }, { value: 10, time: '19:55-20:40' }
-]
-const PERIOD_OPTIONS = PERIODS.map(p => ({ value: p.value, label: `第${p.value}节 ${p.time}` }))
+// 节次时间表在 utils/schedule.js ——「与课表管理一致」以前是靠手抄一致的，
+// 两处各改一遍是必然要漏的（审查 C8 把这张表收成了一份）
 
 const selectedStudentId = ref('')
 const selectedDate = ref(today())

@@ -116,6 +116,83 @@ function isFetchableUrl(raw) {
 }
 
 /**
+ * 指向**本机**的地址一律不抓（审查 C3 的 SSRF 那一半）。
+ *
+ * 这一条挡的不是"用户自己填错了"，是**跳转**与**页面上的链接**：
+ *   采集源地址由用户自己填，但 302 的地点是对方给的，附件地址是对方页面上写的 ——
+ *   也就是说这个"替用户打开某个网址"的通道，可以被一个被篡改/恶意的源指向
+ *   `http://127.0.0.1:任意端口/`。本机跑着什么我们并不知道（同机可能有一个
+ *   本地服务、一个管理面板、一个代理），而这个通道会把它 GET 下来、解成文本、
+ *   落进归档。它不需要把响应内容传回给谁 —— 有些本机面板的**状态改变就在 GET 上**。
+ *   169.254.169.254 是云主机上的元数据地址，同一条规矩。
+ *
+ * **只挡本机，不挡内网。** 10./192.168./172.16-31 这些段是真实用例：
+ * 校内教务、后勤通知常常就挂在校园内网的某台机器上，而这个应用正是装在
+ * 校园网里的办公机上的。一刀切禁掉内网，换来的安全性极其有限（能访问内网的
+ * 是这台机器本身），代价却是把一条**能用的源**改成不能用的，而且用户看不出
+ * 为什么 —— 这正是这个文件一直在避免的那种改动。真正值得挡的是"本机上的
+ * 服务"与"云元数据"，它们既不是"学校网站上的公开页面"，也从来不是采集对象。
+ *
+ * 说得出边界在哪：**这里不做 DNS 解析**，所以 `evil.example.com` 解析到
+ * 127.0.0.1（DNS rebinding）挡不住 —— 要挡它得在连接那一刻按实际 IP 判，
+ * 而先解析再判也拦不住两问两答的 rebinding。这条边界写在明处，不假装它已经解决。
+ *
+ * @returns {string} 拒绝理由；空串表示可以抓
+ */
+
+/** 只挡本机/链路本地，不挡内网 —— 理由见 hostBlockReason */
+const LOCAL_HOST_MESSAGE = '这个地址指向本机（127.0.0.1 / localhost），采集通道不访问本机上的服务 —— 请填学校网站上的公开页面地址'
+const LINK_LOCAL_MESSAGE = '这个地址是链路本地地址（169.254.x.x），既不是学校网站的公开页面，也和本机上的服务是同一类目标 —— 采集通道不抓它'
+
+function hostBlockReason(raw) {
+  let host
+  try {
+    host = new URL(String(raw)).hostname
+  } catch (_) {
+    return '' // 解析不了的交给协议闸门去拒，两处各说一遍只会打架
+  }
+  // WHATWG 的 hostname 对 IPv6 带方括号；末尾的点（FQDN 写法 localhost.）不影响归属
+  const h = host.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+  if (!h) return ''
+
+  if (h === 'localhost' || h.endsWith('.localhost')) return LOCAL_HOST_MESSAGE
+
+  const v4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(h) ? h.split('.').map(Number) : null
+  if (v4 && v4.every((n) => n <= 255)) {
+    if (v4[0] === 127) return LOCAL_HOST_MESSAGE
+    // 0.0.0.0/8 在某些系统上就是"本机"；它本来也不是一个可访问的目的地址
+    if (v4[0] === 0) return LOCAL_HOST_MESSAGE
+    if (v4[0] === 169 && v4[1] === 254) return LINK_LOCAL_MESSAGE
+    return ''
+  }
+
+  // IPv4-mapped IPv6：URL 会把 ::ffff:127.0.0.1 规范化成 ::ffff:7f00:1，
+  // 上面那条 IPv4 正则就看不见它了 —— 不补这一步，这个闸门绕过方法只要一行。
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(h)
+  if (mapped) {
+    const hi = parseInt(mapped[1], 16)
+    const lo = parseInt(mapped[2], 16)
+    return hostBlockReason(`http://${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}/`)
+  }
+
+  if (h === '::1' || h === '::') return LOCAL_HOST_MESSAGE
+  if (/^fe[89ab]/.test(h)) return LINK_LOCAL_MESSAGE // fe80::/10
+  return ''
+}
+
+/**
+ * 逐跳复核用的闸门：协议 + 主机，合起来判一次。
+ * 这两条**必须成对出现在同一个函数里** —— 复核散成两句之后，以后加第三条限制
+ * 就会只加在其中一个入口上（fetchRaw 的唯一一次调用点也是唯一的复核点）。
+ */
+function fetchGateReason(raw) {
+  if (!isFetchableUrl(raw)) {
+    return `只支持 http/https 地址（现在这个：${String(raw).slice(0, 120)}）`
+  }
+  return hostBlockReason(raw)
+}
+
+/**
  * 猜这堆字节是什么编码。**纯函数**，所以它能被单测钉住 —— 而它多半是整条
  * 采集链上最容易"默默解出乱码"的一步（乱码之后选择器还照样能匹配，
  * 于是界面上出现一堆"锟斤拷"标题，看着像学校网站坏了）。
@@ -138,22 +215,50 @@ function detectCharset(headers, bytes) {
   return 'utf-8'
 }
 
-/** 服务端就算被要求 identity 也可能压着发（有的 CDN 就是这么干）。
- *  不认这个头的话，gzip 的字节会被当成 utf-8 解出一屏乱码。 */
-function uncompress(bytes, headers) {
+/**
+ * 服务端就算被要求 identity 也可能压着发（有的 CDN 就是这么干）。
+ * 不认这个头的话，gzip 的字节会被当成 utf-8 解出一屏乱码。
+ *
+ * **解压后的体积必须有闸门**（审查 C3）：输入那一侧的 4MB 上限治不了这一层 ——
+ * 4MB 的 gzip 解出几个 GB 只需要构造一串高度重复的内容（"压缩炸弹"），
+ * 而 `zlib.gunzipSync` 默认不限量，于是主进程的内存直接跟着走。
+ * `maxOutputLength` 是 zlib 自己的闸：超了抛 ERR_BUFFER_TOO_LARGE，
+ * 而且**在分配之前就抛**，不是先撑爆再告诉你。
+ *
+ * @returns {{bytes: Buffer|null, tooLarge?: boolean}} tooLarge 时 bytes 为 null ——
+ *   调用方必须把它当成一次**说得出的失败**，不许当成"抓到了但内容怪"
+ */
+function uncompress(bytes, headers, maxBytes = 0) {
   const enc = String((headers && (headers['content-encoding'] || headers['Content-Encoding'])) || '').toLowerCase().trim()
-  if (!enc || enc === 'identity') return bytes
+  if (!enc || enc === 'identity') return { bytes }
+  const opts = maxBytes > 0 ? { maxOutputLength: maxBytes } : undefined
   try {
-    if (enc === 'gzip') return zlib.gunzipSync(bytes)
-    if (enc === 'deflate') return zlib.inflateSync(bytes)
-    if (enc === 'br') return zlib.brotliDecompressSync(bytes)
-  } catch (_) {
-    // 解压失败就把原始字节交出去：解码那一步会得到乱码，但至少
-    // 「抓到了页面、页面是乱的」好过「抓取失败」这个错误的归因
-    return bytes
+    if (enc === 'gzip') return { bytes: zlib.gunzipSync(bytes, opts) }
+    if (enc === 'deflate') return { bytes: zlib.inflateSync(bytes, opts) }
+    if (enc === 'br') return { bytes: zlib.brotliDecompressSync(bytes, opts) }
+  } catch (error) {
+    // 超限与"这不是 gzip"是两件事，不能都退回原始字节：
+    // 前者是**必须报的失败**（把一个几 GB 的展开体当页面读没有意义），
+    // 后者退回原始字节更好 —— 「抓到页面、页面是乱的」比「抓取失败」的归因更准
+    if (error && error.code === 'ERR_BUFFER_TOO_LARGE') return { bytes: null, tooLarge: true }
+    return { bytes }
   }
-  return bytes
+  return { bytes }
 }
+
+/**
+ * 解压后的体积上限：页面按**实体的 8 倍**（正常网页 5~8 倍是常见压缩比）。
+ * 不是"够大就行"—— 这个数只是"正常页面不会被误伤"的下限，
+ * 真正的意义是"炸弹在这里就断了"。
+ */
+const UNCOMPRESS_MAX_HTML = MAX_HTML_BYTES * 8
+/**
+ * 附件按 64MB 本身封顶：解压出来比 64MB 还大，调用方下一步也会按"过大"拒掉
+ * （见 fetchBinary / docsIpc 的上限），那就在这一步就说清楚。
+ */
+const UNCOMPRESS_MAX_BINARY = MAX_BINARY_BYTES
+/** 认拦截页只扫前面这一点点内容，解压闸门跟着它走 —— 一个"够短才可能是验证页"的判断 */
+const UNCOMPRESS_MAX_INTERSTITIAL = 2 * 1024 * 1024
 
 /** 把响应头 + 字节解成文本。编码认不出来时退回 utf-8，不抛 */
 function decodeBody(bytes, headers, requested) {
@@ -173,27 +278,56 @@ function decodeBody(bytes, headers, requested) {
  *
  * `truncated` 是**如实上报**，不是失败 —— 由调用方决定它算不算事：
  * 页面读到一半照样可能用（列表在靠前的位置），附件读到一半则是一份坏文件。
+ *
+ * **`aborted` 则是失败，而且必须与 truncated 分开**（审查 C3）：
+ * 原来 `res.on('error')` 是 `resolve({bytes, truncated})` —— 也就是"连接被对方
+ * 掐断"与"完整读完"返回的是同一个形状，调用方看到的是一份**看着正常、其实是
+ * 半截**的页面。它照样能解析（解析出 0 条），于是界面上显示"今天没有新通知"，
+ * 而真相是"这次根本没抓全"。这正是这个文件反复说的那种塌陷：坏了不许变成没有。
+ * 所以 `truncated`（我们自己到量了）保留原语义，`aborted`（对方断了/网络出错）
+ * 单独带原因浮上来，由 fetchRaw 翻成一条说得出的失败。
  */
 function readBody(res, maxBytes = MAX_HTML_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0
     let truncated = false
+    // 已经 settle 过（自己到量断开）之后，destroy() 引发的 error/close 不该再改写结论
+    let done = false
+    const finish = (extra) => {
+      if (done) return
+      done = true
+      resolve({ bytes: Buffer.concat(chunks), truncated, ...extra })
+    }
     res.on('data', (c) => {
-      if (truncated) return
+      if (done) return
       size += c.length
       if (size >= maxBytes) {
         truncated = true
         chunks.push(c.slice(0, Math.max(0, c.length - (size - maxBytes))))
         // 主动断开：剩下的字节我们不要了，继续读只是白占带宽
         res.destroy()
-        resolve({ bytes: Buffer.concat(chunks), truncated })
+        finish()
         return
       }
       chunks.push(c)
     })
-    res.on('end', () => resolve({ bytes: Buffer.concat(chunks), truncated }))
-    res.on('error', () => resolve({ bytes: Buffer.concat(chunks), truncated }))
+    res.on('end', () => {
+      // 对方"干净地"只发了一半也算断流：声明了 Content-Length 却先到 end，
+      // 拿到的是半截页面，而它看起来和一份正常的短页面没有区别。
+      const declared = Number(res.headers && res.headers['content-length'])
+      if (!truncated && Number.isFinite(declared) && declared > 0 && size < declared) {
+        finish({ aborted: true, abortReason: `对方只发来 ${size} 字节（声明 ${declared} 字节）` })
+        return
+      }
+      finish()
+    })
+    res.on('error', (error) => finish({
+      aborted: true,
+      abortReason: (error && error.message) || '连接中断'
+    }))
+    // 老版本的 close 语义（部分 Node 上只有 aborted 没有 error）：同样按断流处理
+    res.on('aborted', () => finish({ aborted: true, abortReason: '连接被对方中断' }))
   })
 }
 
@@ -225,7 +359,11 @@ function blockedReason(status, bytes, headers) {
   try {
     // 正文要先解压再按它自己的编码解 —— 学校站点的验证页也有 GBK 的，
     // 拿 utf-8 硬解出来是乱码，名单一个都对不上（这条有单测钉着）
-    text = decodeBody(uncompress(bytes, headers), headers, 'auto').text
+    const un = uncompress(bytes, headers, UNCOMPRESS_MAX_INTERSTITIAL)
+    // 解压后大到 2MB 的，按定义就**不是**"又短又像验证页"那种页面，
+    // 也就轮不到这一档去认它（见 MAX_INTERSTITIAL_CHARS 那道闸）
+    if (un.tooLarge) return null
+    text = decodeBody(un.bytes, headers, 'auto').text
   } catch (_) {
     return null // 认不出来就当没看见：这一条不是"必须报的失败"，多一层猜不如少一层
   }
@@ -257,8 +395,10 @@ async function fetchRaw(rawUrl, { userAgent, request, maxBytes } = {}) {
   let hops = 0
 
   for (;;) {
-    if (!isFetchableUrl(url)) {
-      return { ok: false, kind: 'protocol', error: `只支持 http/https 地址（现在这个：${url.slice(0, 120)}）` }
+    // 协议 + 主机，**每一跳都复核**：location 是对方给的，第一跳合法不代表第二跳合法
+    const gate = fetchGateReason(url)
+    if (gate) {
+      return { ok: false, kind: isFetchableUrl(url) ? 'host' : 'protocol', error: gate }
     }
     let res
     try {
@@ -271,6 +411,18 @@ async function fetchRaw(rawUrl, { userAgent, request, maxBytes } = {}) {
         error: kind === 'timeout'
           ? `等回应超过 ${Math.round(TIMEOUT_MS / 1000)} 秒（对方站点可能很慢或不通）`
           : `连不上：${(err && err.message) || '未知原因'}`
+      }
+    }
+
+    // 断流（对方中途掐断 / 只发了一半）一律算失败，**不许当成"抓到了"** ——
+    // 半截页面能解析、结果是 0 条，界面上与"今天没更新"长得一模一样。
+    // 与 truncated 分开：那个是我们自己到量了，页面靠前的部分照样能用。
+    if (res.aborted) {
+      return {
+        ok: false,
+        kind: 'network',
+        status: res.status,
+        error: `连接在读完之前断了（${res.abortReason || '原因不明'}），这一页不完整，没有当成抓取成功`
       }
     }
 
@@ -311,7 +463,17 @@ async function fetchRaw(rawUrl, { userAgent, request, maxBytes } = {}) {
 async function fetchPage(rawUrl, { encoding = 'auto', userAgent, request, maxBytes } = {}) {
   const res = await fetchRaw(rawUrl, { userAgent, request, maxBytes })
   if (!res.ok) return res
-  const body = uncompress(res.bytes, res.headers)
+  const un = uncompress(res.bytes, res.headers, UNCOMPRESS_MAX_HTML)
+  if (un.tooLarge) {
+    return {
+      ok: false,
+      kind: 'too-large',
+      url: res.url,
+      status: res.status,
+      error: `这一页解压后超过 ${Math.round(UNCOMPRESS_MAX_HTML / 1024 / 1024)}MB（压缩包里是一份展开后极大的内容），没有当成页面读`
+    }
+  }
+  const body = un.bytes
   const { text, encoding: used } = decodeBody(body, res.headers, encoding)
   return {
     ok: true,
@@ -417,7 +579,15 @@ async function fetchBinary(rawUrl, { userAgent, request, maxBytes = MAX_BINARY_B
       error: `这个附件超过 ${Math.round(MAX_BINARY_BYTES / 1024 / 1024)}MB，没有下载（读了会占满内存，而且下载完也存不进政策库）`
     }
   }
-  const body = uncompress(res.bytes, res.headers)
+  const un = uncompress(res.bytes, res.headers, UNCOMPRESS_MAX_BINARY)
+  if (un.tooLarge) {
+    return {
+      ok: false,
+      kind: 'too-large',
+      error: `这个附件解压后超过 ${Math.round(UNCOMPRESS_MAX_BINARY / 1024 / 1024)}MB，没有下载（存不进政策库，也没有必要占这份内存）`
+    }
+  }
+  const body = un.bytes
   const name = withMimeExt(filenameFromHeaders(res.headers, res.url), res.headers)
   return {
     ok: true,
@@ -463,8 +633,8 @@ function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
       method: 'GET',
       headers: requestHeaders(userAgent)
     }, (res) => {
-      readBody(res, maxBytes).then(({ bytes, truncated }) => {
-        resolve({ status: res.statusCode, headers: res.headers, bytes, truncated })
+      readBody(res, maxBytes).then(({ bytes, truncated, aborted, abortReason }) => {
+        resolve({ status: res.statusCode, headers: res.headers, bytes, truncated, aborted, abortReason })
       }).catch(reject)
     })
     req.setTimeout(timeoutMs, () => {
@@ -512,6 +682,14 @@ module.exports = {
   detectCharset,
   decodeBody,
   isFetchableUrl,
+  // C3：主机闸门与解压闸门都是**判规则**的那一类，没有理由不钉住
+  hostBlockReason,
+  uncompress,
+  // 断流那一半全在 readBody 里（truncated 与 aborted 的分岔点），
+  // 它只吃一个 EventEmitter 形状的响应对象，所以可以真喂给它一串事件
+  readBody,
+  UNCOMPRESS_MAX_HTML,
+  UNCOMPRESS_MAX_BINARY,
   filenameFromHeaders,
   withMimeExt,
   // 10e：这一份头是"不携带登录态"那句话的实体，所以它自己也要被钉住 ——

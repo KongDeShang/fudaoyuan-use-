@@ -12,6 +12,9 @@
 import { DOMAINS } from './entities'
 import { toDateStr } from '../dates'
 import { isTaskOverdue, taskOverview } from '../taskStats'
+// 工作总结的八维聚合（考勤/谈话/预警/班会/心理/资助/宿舍/成绩）—— 与首页
+// 「工作总结」面板、导出的 Word 是同一份实现，不能另算一套（审查 D5）
+import { collectWorkData } from '../workSummary'
 import { buildContext, scanAlerts } from '../alertRules'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
@@ -392,6 +395,15 @@ export function buildBrief(store, opts) {
  * 工作总结 / 工作重点：与 buildBrief 同构的时段多域聚合（考勤/谈话/预警/任务/班会），
  * 但口径按"总结"来组织 —— 输出可直接进月度/学期总结正文，纯数字无姓名（可叙述）。
  * 时段：优先取问句里的时段（本月/上周/本学期），否则本月。
+ *
+ * **数字一律取自 `workSummary.collectWorkData`**（审查 D5）。以前这里另写了一套
+ * 判定，于是同一个学生、同一个月、同一个「学业预警」标题下，首页「工作总结」
+ * 面板按制度口径报「黄色预警 I 人次」，答 AI 时却按处理状态报「学业预警中 N 条」——
+ * 用户对着面板问一句，会得到另一个数。现在这里只做"把聚合结果说成人话"，
+ * 判定一个不留；面板与 AI 同源，改一处两边一起改。
+ *
+ * 比面板短是有意的：面板是完整八维正文，AI 回答只给提到的那几行。
+ * 短不等于另一套数 —— 同一维度的数字必须一模一样。
  */
 export function buildWorkSummary(store, opts) {
   const students = store.students || []
@@ -401,31 +413,35 @@ export function buildWorkSummary(store, opts) {
   }
   const range = (opts && opts.filters && opts.filters.range) || defaultMonthRange()
   const rangeLabel = (range && range.label) || '本月'
-  const inR = (r) => inRange(recordDateStr(r), range)
-  const talks = (store.talks || []).filter(inR)
-  const talkStudents = new Set(talks.map(t => t.studentName).filter(Boolean))
-  const attendance = (store.attendance || []).filter(inR)
-    .filter(a => ['请假', '缺勤', '迟到'].includes(a.type || a.status))
-  const attTypeCount = (k) => attendance.filter(a => (a.type || a.status) === k).length
+  const d = collectWorkData(store, range).dims
+
+  // 任务不属"本期八维"（它是当前在办的事，不看日期），所以由这里自己数，
+  // 但仍与任务页/首页同一口径（isTaskOverdue）。
   const tasks = store.tasks || []
   const done = tasks.filter(t => t.status === 'done').length
   const overdue = tasks.filter(isTaskOverdue)
-  const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
-  const meetings = (store.meeting || []).filter(inR)
-  const meetingsByKind = (kind) => meetings.filter(m => (m.kind || m.type || m.category) === kind).length
 
   const lines = [
     `${rangeLabel}工作总结：在册学生 ${students.length} 名`,
-    `谈心谈话 ${talks.length} 人次，覆盖 ${talkStudents.size} 名学生`,
-    `考勤异常 ${attendance.length} 人次（请假 ${attTypeCount('请假')}、缺勤 ${attTypeCount('缺勤')}、迟到 ${attTypeCount('迟到')}）`,
+    `谈心谈话 ${d.talks.count} 人次，覆盖 ${d.talks.students} 名学生`,
+    `考勤异常 ${d.attendance.total} 人次（请假 ${d.attendance.leave}、缺勤 ${d.attendance.absence}、迟到 ${d.attendance.late}）`,
     `工作任务 ${tasks.length} 项：已完成 ${done} 项，逾期 ${overdue.length} 项`,
-    `学业预警中 ${warnActive.length} 条，班会与团日 ${meetings.length} 次`
+    `学业预警：${warnPhrase(d.warnhelp)}`,
+    `班级活动 ${d.meetings.count} 次（主题班会 ${d.meetings.classMeeting}、团日 ${d.meetings.leagueActivity}）`
   ]
-  const extra = []
-  const ps = meetingsByKind('团日活动') || meetingsByKind('团日')
-  if (ps) extra.push(`其中团日活动 ${ps} 次`)
-  if (extra.length) lines.push(extra.join('、'))
   return { lines, refs, narratable: true }
+}
+
+/**
+ * 预警那句：与面板第七节同一个口径（黄/红由 failCredits 推）。
+ * 无记录时不留一个光秃秃的「学业预警：」—— 说"暂无记录"就够，时段已由第一行
+ * 那句中带日期的标题交代过了，这里再抄一遍只会变成「本月（2026-10-01 ~ …）」。
+ */
+function warnPhrase(w) {
+  const parts = []
+  if (w && w.yellow) parts.push(`黄色预警 ${w.yellow} 人次`)
+  if (w && w.red) parts.push(`红色预警 ${w.red} 人次`)
+  return parts.length ? parts.join('、') : '暂无记录'
 }
 
 /** 记录日期：date 优先，考勤兼容 startDate，截前 10 位后按字符串比大小 */

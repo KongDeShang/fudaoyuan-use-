@@ -73,9 +73,10 @@
                 <span class="log-item__detail">
                   {{ log.detail || log.target || '（无描述）' }}
                   <span v-if="log.count > 1" class="log-item__count">共 {{ log.count }} 条</span>
-                  <!-- 删除这一行上挂着一个快照时标出来：不然"哪条能撤"要一行行点开看 -->
+                  <!-- 这一行上挂着快照（删除）或台账（导入）时标出来：
+                       不然"哪条能撤"要一行行点开看 -->
                   <span
-                    v-if="log.undoDelete"
+                    v-if="log.undoDelete || log.undoImport"
                     class="log-item__undo"
                     :class="{ 'log-item__undo--done': log.restoredAt }"
                   >{{ log.restoredAt ? '已撤销' : '可撤销' }}</span>
@@ -116,6 +117,20 @@
                       这条删除留了快照，可以把「{{ log.target || '这条记录' }}」连同当时的全部字段原样放回去。
                     </span>
                     <el-button size="small" type="primary" plain @click.stop="undoDelete(log)">撤销删除</el-button>
+                  </template>
+                </div>
+
+                <!-- 撤销导入（D2）：导入时留下了台账，把这一批新增的删掉、被覆盖的还原 -->
+                <div v-else-if="log.undoImport" class="log-undo">
+                  <span v-if="log.restoredAt" class="log-undo__done">
+                    已撤销：这次导入的新增与覆盖都已回退（{{ formatFullTime(log.restoredAt) }}）。
+                  </span>
+                  <template v-else>
+                    <span class="log-undo__text">
+                      这次导入留了台账，可以整体回退 —— 新加的那些记录删掉，
+                      被这份名单覆盖过的字段还原成导入前的样子。
+                    </span>
+                    <el-button size="small" type="primary" plain @click.stop="undoImport(log)">撤销导入</el-button>
                   </template>
                 </div>
               </div>
@@ -300,6 +315,22 @@ function undoDelete(log) {
     return
   }
   ElMessage.success(`已恢复「${log.target || '记录'}」`)
+}
+
+/**
+ * 撤销一次导入（D2）。
+ *
+ * 同样是"不需要二次确认"：回退本身是非破坏性的（真按错了，再导一次就是），
+ * 而失败的原因（记录已经被删掉/改过）是要如实报出来的，不是让用户在
+ * "确定要撤销吗"上再点一次。回退细节都在 `store.restoreImport`。
+ */
+function undoImport(log) {
+  const r = store.restoreImport(log.id)
+  if (!r || !r.ok) {
+    ElMessage.warning((r && r.reason) || '撤销失败')
+    return
+  }
+  ElMessage.success(`已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`)
 }
 
 function actionVariant(action) {

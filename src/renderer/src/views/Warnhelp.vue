@@ -7,7 +7,7 @@
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="filterLevel" placeholder="预警等级" aria-label="预警等级" clearable size="small" style="width: 130px">
-          <!-- 筛选的值必须是 levelLabel() 的返回值（下面的 filterGroups 就是这么比的）。
+          <!-- 筛选的值必须是 levelLabel() 的返回值（下面的 scopedRecords 就是这么比的）。
                就地写两份字面量的代价：改名一处，筛选立刻"什么都筛不出来"，且不报错 -->
           <el-option v-for="l in WARN_LEVELS" :key="l" :label="l" :value="l" />
         </el-select>
@@ -17,8 +17,10 @@
       </div>
     </div>
 
-    <!-- 统计 -->
+    <!-- 统计：与下面的班级卡片同口径（都读 scopedRecords），筛选一变就跟着变；
+         生效中的条件由 StatScopeTag 写在脸上 -->
     <div class="warn-stats">
+      <StatScopeTag :filters="scopeFilters" @clear="clearFilters" />
       <div class="warn-stat warn-stat--active">
         <span class="warn-stat__value">{{ activeCount }}</span>
         <span class="warn-stat__label">预警中</span>
@@ -140,6 +142,7 @@ import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
+import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
@@ -211,11 +214,39 @@ function statusVariant(s) {
   return 'danger'
 }
 
-const activeCount = computed(() => store.warnhelp.filter(w => w.status === '预警中').length)
-const helpedCount = computed(() => store.warnhelp.filter(w => w.status === '已帮扶').length)
-const resolvedCount = computed(() => store.warnhelp.filter(w => w.status === '已解除').length)
-const yellowCount = computed(() => store.warnhelp.filter(w => levelLabel(w) === WARN_YELLOW).length)
-const redCount = computed(() => store.warnhelp.filter(w => levelLabel(w) === WARN_RED).length)
+/**
+ * 筛选落在**记录**上，然后下面所有东西（顶部五个数、班级卡片、卡片上的黄/红
+ * 计数、班级抽屉）都从这一份取。
+ *
+ * 原先班级筛选是分组级的（在 `filterGroups` 里比 className），等级筛选是
+ * 「挑出有该等级的班级」而不是"只看该等级的记录"，而顶上那五个数读的是
+ * 未经筛选的 store.warnhelp —— 筛到「红色预警」，卡片只剩一半，
+ * 「预警中 37」一动不动（审查 C6）。同一屏上两个口径，用户只能猜。
+ * 现在统计与卡片同源，不可能对不上；等级筛选也就是它的字面意思了。
+ */
+const scopedRecords = computed(() => {
+  let list = store.warnhelp || []
+  if (filterClass.value) list = list.filter(w => store.classOf(w.studentName) === filterClass.value)
+  if (filterLevel.value) list = list.filter(w => levelLabel(w) === filterLevel.value)
+  return list
+})
+
+// 生效中的筛选项（给 StatScopeTag）：说明上面那几个数是按什么算的，点 ✕ 一次清空
+const scopeFilters = computed(() => [
+  { label: '班级', value: filterClass.value },
+  { label: '等级', value: filterLevel.value }
+])
+function clearFilters() {
+  filterClass.value = ''
+  filterLevel.value = ''
+}
+
+// 顶部五个数：与卡片同一份 scopedRecords（原先各自 filter 未经筛选的 store.warnhelp）
+const activeCount = computed(() => scopedRecords.value.filter(w => w.status === '预警中').length)
+const helpedCount = computed(() => scopedRecords.value.filter(w => w.status === '已帮扶').length)
+const resolvedCount = computed(() => scopedRecords.value.filter(w => w.status === '已解除').length)
+const yellowCount = computed(() => scopedRecords.value.filter(w => levelLabel(w) === WARN_YELLOW).length)
+const redCount = computed(() => scopedRecords.value.filter(w => levelLabel(w) === WARN_RED).length)
 
 // 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里
 const {
@@ -223,18 +254,18 @@ const {
   studentDrawer, studentDrawerName, studentRecords, openStudent
 } = useGroupDrill(store, {
   collection: 'warnhelp',
+  // 卡片与统计同源：筛选已经在 scopedRecords 里落到记录上了，
+  // 分组这一层不再需要 filterGroups（原先那两条班级/等级判断就搬到了上面）
+  source: () => scopedRecords.value,
   // 卡片右上角那个红点、以及两个黄/红计数条，原本是在分组循环里边遍历边加的；
   // 这里挪到分组已经建好之后按记录算，结果一致
   groupExtra: (records) => {
     const red = records.filter(r => levelLabel(r) === WARN_RED).length
     return { red, yellow: records.length - red }
   },
-  filterGroups: (g) => {
-    if (filterClass.value && g.className !== filterClass.value) return false
-    if (filterLevel.value) return g.records.some(r => levelLabel(r) === filterLevel.value)
-    return true
-  },
   studentExtra: (desc) => ({ lastLevel: levelLabel(desc[0]) })
+  // classStudentsSource 保持默认：传了 source 之后，抽屉里那份名单取的是
+  // scopedRecords 中属于该班的记录 —— 与 'group' 模式的结果相同
 })
 </script>
 

@@ -38,14 +38,24 @@ import { uid } from './dates'
  * @param {Object[]} rows - importer.js 的解析结果
  * @param {Object} [options]
  * @param {boolean} [options.dryRun] - 只统计不落库，用于导入前的确认框
- * @returns {{added: number, updated: number, skipped: number}}
+ * @param {boolean} [options.journal] - 额外返回 `undo` 台账（见下），供"撤销这次导入"用
+ * @returns {{added: number, updated: number, skipped: number, undo?: Object}}
  *
  * dryRun 与真跑共用同一段逻辑：确认框里数出来的数字，就是接下来真正会发生的事。
  * 拆成"先数一遍、再跑一遍"两份代码，迟早会数得和跑得不一样。
+ *
+ * `journal: true` 时返回 `stat.undo = { addedIds, updated: [{id, before}] }`：
+ * 导错一份名单（选错文件、表头串了列）以前只能靠备份回退，而备份是"最近一次"，
+ * 中间的手动改动会一起退掉。台账记下"哪些是这次新加的 id、哪些是被覆盖过的记录
+ * 的原样"，`undoImportMerge` 就能把这次导入整体抹掉（审查 D2）。
+ * 台账里存的是**深拷贝**，和 useCrud 的删除快照同一条理由：存引用的话，
+ * 之后对记录的每一次编辑都会跟着改台账，撤销就回不到导入前了。
  */
 export function mergeStudents(students, rows, options = {}) {
-  const { dryRun = false } = options
+  const { dryRun = false, journal = false } = options
   const stat = { added: 0, updated: 0, skipped: 0 }
+  // 只在真跑且要求台账时才记 —— dryRun 是"试跑在副本上"，记了也没有对应的落库
+  const undo = journal && !dryRun ? { addedIds: [], updated: [] } : null
 
   // dryRun 在副本上试跑，避开"统计一次、真跑一次"两套实现
   const target = dryRun ? students.map(s => ({ ...s })) : students
@@ -78,6 +88,8 @@ export function mergeStudents(students, rows, options = {}) {
         // id / createdAt 单独处理，不让它们进这一轮
         if (key !== 'id' && key !== 'createdAt' && key in incoming) patch[key] = incoming[key]
       }
+      // 台账要在覆盖**之前**记：这一份就是导入前的样子
+      if (undo) undo.updated.push({ id: existing.id, before: snapshot(existing) })
       Object.assign(existing, patch, {
         // id 必须保住：所有关联记录都按 studentId 挂在这条学生上
         id: existing.id,
@@ -93,11 +105,61 @@ export function mergeStudents(students, rows, options = {}) {
       // 第二条变成改不动也删不掉的幽灵学生。
       if (target.some(s => s.id === incoming.id)) incoming.id = uid('stu')
       target.push(incoming)
+      if (undo) undo.addedIds.push(incoming.id)
       stat.added++
     }
   }
 
+  if (undo) stat.undo = undo
   return stat
+}
+
+/**
+ * 撤销一次导入：把新增的删掉、把被覆盖的还原成导入前的样子。
+ *
+ * 与 `mergeStudents` 拆开，是为了让"导入"和"撤销导入"各自都是纯函数 ——
+ * 撤销这件事最怕的是"看起来回去了、其实留着一点痕迹"（半份的名单比不撤销更难查）。
+ * 所以下面两位都要还原到**字段级**：导入新填上的键要删掉，不然会留下一个
+ * 导入前不存在的空字段。
+ *
+ * @param {Object[]} students - store.students（原地修改）
+ * @param {{addedIds: string[], updated: {id: string, before: Object}[]}} journal - mergeStudents 的 stat.undo
+ * @returns {{removed: number, restored: number, missing: number}}
+ *   missing = 台账里有、现在却找不到的记录（用户导入后又自己删了/改了 id）；
+ *   不因此整体失败 —— 能撤多少撤多少，把数量如实报给用户。
+ */
+export function undoImportMerge(students, journal) {
+  const out = { removed: 0, restored: 0, missing: 0 }
+  if (!Array.isArray(students) || !journal) return out
+
+  for (const u of journal.updated || []) {
+    const cur = students.find(s => s && s.id === u.id)
+    if (!cur || !u.before || typeof u.before !== 'object') { out.missing++; continue }
+    // 导入给这条记录新加的字段（before 里没有的键）要一并撤掉
+    for (const key of Object.keys(cur)) {
+      if (!(key in u.before)) delete cur[key]
+    }
+    Object.assign(cur, u.before)
+    out.restored++
+  }
+
+  for (const id of journal.addedIds || []) {
+    const idx = students.findIndex(s => s && s.id === id)
+    if (idx < 0) { out.missing++; continue }
+    students.splice(idx, 1)
+    out.removed++
+  }
+
+  return out
+}
+
+/** 台账里的快照：深拷贝（同 useCrud 的删除快照），序列化不了就退回浅拷贝 */
+function snapshot(record) {
+  try {
+    return JSON.parse(JSON.stringify(record))
+  } catch (_) {
+    return { ...record }
+  }
 }
 
 /**

@@ -81,6 +81,23 @@ export function ackAll () {
   save()
 }
 
+/**
+ * 「打开通知面板」：清角标，但把**清之前**还标着未读的 id 交回去。
+ *
+ * 面板一打开就 ackAll（P2：看过就不该再催），可这样列表首次渲染时所有条目
+ * 都已 unread=false，粗体/蓝点/未读圆点一个都不会出现 —— 用户根本看不出
+ * 「这三条是刚冒出来的、那两条是老消息」（审查 D1）。光靠 unread 这一位
+ * 表达不了"角标清零了、但本轮打开期间仍要标出哪几条是新的"。
+ *
+ * 所以由调用方拿返回的 id 自己在本次打开期间继续高亮；下次打开时它们
+ * 已经不在表里，自然恢复正常显示（那时确实不再是新消息了）。
+ */
+export function markAllSeen () {
+  const ids = notifications.filter(n => n.unread).map(n => n.id)
+  ackAll()
+  return ids
+}
+
 export function ackOne (id) {
   const n = notifications.find(x => x.id === id)
   if (n) { n.unread = false; save() }

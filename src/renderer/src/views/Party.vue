@@ -15,6 +15,14 @@
       </div>
     </div>
 
+    <!-- C5：批量登记党团阶段（多选学生 → 同一次发展的同一阶段） -->
+    <BatchBar
+      :student-options="batchStudents"
+      :fields="batchFields"
+      title="批量登记党团记录"
+      @submit="onBatchSubmit"
+    />
+
     <!-- 党员 / 团员 切换 -->
     <el-tabs v-model="activeKind" class="party-tabs">
       <el-tab-pane label="党员发展" name="党员发展" />
@@ -120,6 +128,13 @@
               <div class="honor-tl-top">
                 <span class="honor-tl-title">{{ r.stage }}</span>
                 <StatusBadge :label="r.stage" :variant="stageVariant(r.stage)" />
+                <!-- 列表上只显示每名学生的**最新**一条（当前阶段），历史记录只有
+                     这个抽屉里看得到 —— 所以抽屉里必须能改能删，否则录错了日期
+                     或选错了阶段就永远改不掉：页面上找不到那一条。 -->
+                <div class="honor-tl-actions">
+                  <el-button link size="small" @click="openEdit(r)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
+                </div>
               </div>
               <div class="honor-tl-line">{{ r.date }}</div>
               <div v-if="r.note" class="honor-tl-notes">{{ r.note }}</div>
@@ -134,13 +149,16 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
-import { today } from '../utils/dates'
+import { uid, today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()
@@ -172,6 +190,27 @@ const formFields = [
   { key: 'note', label: '说明', type: 'textarea', rows: 2 },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
+
+// ---- C5 批量登记党团记录 ----
+// 字段取编辑弹窗那一份（去掉「学生」）。**类别与阶段都必填**，这是本页独有的
+// 一步：`stage` 的候选项跟着 `kind` 变（团员与党员是两套阶段词），
+// 而批量的表单是空着打开的 —— 类别留空时下拉里显示的是党员那套阶段，
+// 在团员 tab 上照着选一个就会存出「团员发展 + 入党积极分子」这种没人能解释的记录。
+// 不给默认值、也不替用户猜：这两个字段是这条记录的全部含义。
+const batchStudents = computed(() => batchStudentOptions(store))
+const batchFields = formFields
+  .filter(f => f.key !== 'studentName')
+  .map(f => (f.key === 'kind' || f.key === 'stage' ? { ...f, required: true } : f))
+
+function onBatchSubmit({ names, values }) {
+  const created = applyBatchEntry(store, {
+    collection: 'party',
+    names,
+    values,
+    make: (v) => ({ ...v, id: uid('party'), createdAt: today() })
+  })
+  ElMessage.success(`已为 ${created.length} 名学生登记${values.kind}`)
+}
 
 const filteredRecords = computed(() => {
   let list = latestList.value
@@ -310,6 +349,8 @@ function stageVariant(s) {
 }
 .honor-tl-top { display: flex; align-items: center; gap: 8px; }
 .honor-tl-title { font-size: 14px; font-weight: 600; color: var(--text-1); }
+/* 历史记录的编辑/删除：贴在这一行的右端（第 3 个元素，不需要占位符） */
+.honor-tl-actions { margin-left: auto; display: flex; gap: 2px; }
 .honor-tl-line { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 .honor-tl-notes { font-size: 12px; color: var(--text-2); margin-top: 4px; }
 

@@ -35,6 +35,9 @@ const {
 // 旧数据检测（批次六 · 8b）：扫两个目录、给出 token 化的候选、按 token 复读。
 // 只借用它的实现，IPC 通道仍在本文件注册 —— 备份这一片的面全在一处看得见。
 const { scanRecoverable, registerRecoverIpc } = require('./recoverScan')
+// 原子写（临时文件 → fsync → rename）：备份是"出事之后唯一能救回来的东西"，
+// 不能出现"名字对、内容半截"的中间态。见该文件头。
+const { writeJsonAtomic } = require('./atomicWrite')
 
 /**
  * 记录"用户亲手选过的备份目录"（**只由 chooseDir 写**）。
@@ -79,8 +82,16 @@ function resolveBackupDir(input, defaultRoot) {
   return { ok: true, dir: raw }
 }
 
+/**
+ * 备份文件全部走原子写（审查 C2）。
+ *
+ * 原来这里是一句 `fs.writeFileSync` —— 写到一半被杀掉/断电，留下的是一份
+ * 名字正确、内容半截的「最新备份.json」，而它正是恢复流程的第一候选：
+ * 用户点恢复，拿到 `Unexpected end of JSON input`，于是合理地认为备份全坏了。
+ * 详见 atomicWrite.js 的说明。
+ */
 function writeJson(file, payload) {
-  fs.writeFileSync(file, JSON.stringify(payload, null, 2), 'utf-8')
+  writeJsonAtomic(file, payload)
 }
 
 /**
@@ -115,10 +126,9 @@ function readTrustedDir(userDataDir) {
 function writeTrustedDir(userDataDir, dir) {
   try {
     fs.mkdirSync(userDataDir, { recursive: true })
-    fs.writeFileSync(
+    writeJsonAtomic(
       path.join(userDataDir, TRUSTED_DIR_FILE),
-      JSON.stringify({ dir, chosenAt: new Date().toISOString() }, null, 2),
-      'utf-8'
+      { dir, chosenAt: new Date().toISOString() }
     )
   } catch (_) {
     // 记不下清单不该让"选目录"这个动作失败：目录仍然可用，
@@ -169,7 +179,10 @@ function registerBackupIpc({
       filters: [{ name: 'JSON', extensions: ['json'] }]
     })
     if (result.canceled || !result.filePath) return { ok: false, canceled: true }
-    await fs.promises.writeFile(result.filePath, JSON.stringify(payload, null, 2), 'utf-8')
+    // 导出到用户挑的位置同样走原子写：写到一半失败时，留在那儿的是一个
+    // **看起来能恢复、其实截断**的 JSON —— 用户会把它当成备份带去别的机器。
+    // 失败就直接报错（外面没有 catch，异常会回到渲染层），不留半截文件。
+    writeJsonAtomic(result.filePath, payload)
     return { ok: true, path: result.filePath }
   })
 

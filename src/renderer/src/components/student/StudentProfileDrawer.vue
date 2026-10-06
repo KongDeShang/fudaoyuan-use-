@@ -588,6 +588,7 @@ import {
 import { isAbsent } from '../../utils/attendanceFields'
 import { getRecordEditor } from '../../utils/recordEditorFields'
 import { logChangeTo } from '../../utils/operationLog'
+import { isFloatingLayer } from '../../utils/floatingLayer'
 import { uid, today, semesterWeekInfo } from '../../utils/dates'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
 import { isPassing, isExcellent } from '../../utils/scoreStats'
@@ -630,19 +631,19 @@ const activeTab = ref('profile')
 // 抽屉 modal=false（避免遮罩吞掉外部点击，比如点左侧导航要跳转时被挡住）。
 // 这里补一个 document 级监听：点在抽屉元素外 → 关闭抽屉；
 // 外部元素（导航/按钮）自身仍能正常收到点击，一次点击 = 跳转 + 关闭。
+// 判定用 pointerdown 而不是 click：按下那一刻就判定，不等整个点击走完。
 const drawerRef = ref(null)
-// 用 pointerdown 判定「点击外部」而不是 click：
 function onPointerDown(e) {
   if (!props.modelValue) return
   // 用 DOM 查询抽屉根容器（组件 ref 的 $el 在不同环境下指向不稳定），
   // 点在抽屉容器外才视为外部点击。
   const drawerEl = document.querySelector('.el-drawer.profile-drawer')
   if (drawerEl && !drawerEl.contains(e.target)) {
-    // 点在子抽屉（课程历次成绩等）的遮罩或内容上：交给子抽屉自己处理，
-    // 只关子抽屉，不关闭档案抽屉。
-    if (e.target.closest && (e.target.closest('.el-overlay') || e.target.closest('.el-drawer'))) {
-      return
-    }
+    // 点在浮层里：子抽屉（课程历次成绩等）、对话框、以及**自己家的下拉菜单与
+    // 日期面板**（导出档案那个下拉就在这一类里）—— 交给它们自己处理，
+    // 不关档案抽屉。这些浮层全被传送到 body 下，所以必须显式放行，
+    // 判断见 utils/floatingLayer.js。
+    if (isFloatingLayer(e.target)) return
     emit('update:modelValue', false)
     // 遮罩层已 pointer-events:none，点击应能穿透到下层；但不同环境对
     // fixed 遮罩的穿透行为不一致，这里用 elementFromPoint 找按下处的

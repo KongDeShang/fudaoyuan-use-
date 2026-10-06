@@ -24,12 +24,12 @@
     <!-- 批量表单弹窗：所选学生共填一份字段，提交后回调页面 -->
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px" :close-on-click-modal="false">
       <el-form :model="form" label-width="90px" label-position="right">
-        <el-form-item v-for="f in fields" :key="f.key" :label="f.label">
+        <el-form-item v-for="f in visibleFields" :key="f.key" :label="f.label">
           <el-select v-if="f.type === 'select'" v-model="form[f.key]" :multiple="f.multiple" filterable :allow-create="f.allowCreate" clearable style="width: 100%">
-            <el-option v-for="o in f.options || []" :key="o" :label="o" :value="o" />
+            <el-option v-for="o in optionsOf(f)" :key="o" :label="o" :value="o" />
           </el-select>
           <el-radio-group v-else-if="f.type === 'radio'" v-model="form[f.key]">
-            <el-radio v-for="o in f.options || []" :key="o" :value="o">{{ o }}</el-radio>
+            <el-radio v-for="o in optionsOf(f)" :key="o" :value="o">{{ o }}</el-radio>
           </el-radio-group>
           <el-date-picker v-else-if="f.type === 'date'" v-model="form[f.key]" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
           <el-input v-else-if="f.type === 'textarea'" v-model="form[f.key]" type="textarea" :rows="f.rows || 3" :placeholder="f.placeholder" />
@@ -56,9 +56,12 @@
  *
  * 通用「多选学生 → 统一填一份字段 → 批量提交」：
  *   · studentOptions：[{ id, name, class, gender }]
- *   · fields：复用与 EditorModal 一致的字段声明（input/select/radio/date/textarea/switch）
- *   · 提交时 emit('submit', { names, values })，由页面自行生成 N 条记录
- * 假期动向的批量设置弹窗保留原样（已验证），本组件供谈话 / 家长联系等页面复用。
+ *   · fields：复用与 EditorModal 一致的字段声明（input/select/radio/date/textarea/switch，
+ *     `options` 既可以是数组也可以是 `(form) => [...]`）
+ *   · 提交时 emit('submit', { names, values })，由页面自行生成 N 条记录 ——
+ *     落地那一步统一走 utils/batchEntry.js 的 applyBatchEntry
+ * 假期动向的批量设置弹窗保留原样（已验证）。谈话 / 家长联系 / 荣誉 / 竞赛获奖 /
+ * 班团任职 / 党团发展 六个页面共用本组件（审查 C5 补齐了后四个）。
  */
 import { ref, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -76,6 +79,26 @@ const form = ref({})
 
 const selectedNames = computed(() =>
   props.studentOptions.filter(s => selectedIds.value.includes(s.id)).map(s => s.name)
+)
+
+/**
+ * 下拉/单选的候选项：静态数组，或按当前表单值求值的函数 —— 与 EditorModal 的
+ * `field.options` 同一份契约。有了它，栏目页可以直接把编辑弹窗那份字段声明
+ * 拿来给批量用（去掉「学生」那一项），不必再抄一份只有一半选项的副本；
+ * 而"两份字段声明必然漂移"正是这个项目反复吃过亏的地方。
+ */
+function optionsOf(f) {
+  const raw = f.options
+  return typeof raw === 'function' ? (raw(form.value) || []) : (raw || [])
+}
+
+/**
+ * 要画出来的字段：`hidden` 同样与 EditorModal 一个意思（按当前表单值判定，
+ * 例如成果的「级别」在「类型 = 论文」时不适用）。不认它的话，
+ * 批量表单会比编辑弹窗多出几个本不该出现的格子。
+ */
+const visibleFields = computed(() =>
+  props.fields.filter(f => !(typeof f.hidden === 'function' ? f.hidden(form.value) : f.hidden))
 )
 
 const dialogTitle = computed(() =>
