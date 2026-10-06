@@ -21,6 +21,7 @@ const { spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
+const { changesFor, hasChanges } = require('./release-changes.js')
 
 const root = path.resolve(__dirname, '..')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -108,6 +109,12 @@ if (only !== 'offline') {
   }
 }
 
+// 「本次变更」按版本号从 scripts/release-changes.js 取 —— 写死的列表会随着
+// 版本号升上去而悄悄过期（2026-10-06 实测：包已是 2.0.0，说明里还是 1.1–1.4 的功能）。
+if (!hasChanges(VERSION)) {
+  console.warn(`⚠️ scripts/release-changes.js 里没有 ${VERSION} 的「本次变更」——` +
+    '发布说明会写成"待填写"，别就这么发出去。')
+}
 const notes = [
   `# 教育工作台 v${VERSION} 发布说明`,
   '',
@@ -119,9 +126,7 @@ const notes = [
     `- ${k === 'offline' ? '离线包（含内置 0.5B 模型）' : '在线包（不含模型，体积小）'}：${v.exe.join(', ')}`),
   '',
   '## 本次变更',
-  '- 离线激活码授权体系（1.1）：RSA 验签、档位控制、关键操作二次确认',
-  '- 30 天标准版全功能试用（1.2）：设备指纹防换机、时间防护、到期回落数据保留',
-  '- 工作总结生成与导出（1.3）、发布页与升级页（1.4）',
+  ...changesFor(VERSION).map((line) => `- ${line}`),
   '',
   '## 更新源',
   'latest.yml 已生成。将对应目录整体上传到更新服务器（GitHub Releases / OSS / 自建静态目录），',
