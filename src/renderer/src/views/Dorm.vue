@@ -519,7 +519,19 @@ function removeSafety(i) {
 .dorm-card { padding: 14px 16px; border: 1px solid var(--line, #ecebe7); border-radius: 12px; background: var(--card, #fff); cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
 .dorm-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
 .dorm-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dorm-card__room { font-size: 16px; font-weight: 600; color: var(--text-1); display: flex; align-items: center; gap: 6px; }
+.dorm-card__room {
+  font-size: 15px; font-weight: 700; color: var(--text-1);
+  display: flex; align-items: center; gap: 6px;
+  /* v2.9 门牌感：房间号用等宽字体，像宿舍门牌编号 */
+  font-family: var(--font-mono);
+  letter-spacing: 0.5px;
+}
+.dorm-card__room::before {
+  content: '';
+  width: 3px; height: 14px; border-radius: 2px;
+  background: var(--accent);
+  flex-shrink: 0;
+}
 .dorm-gender-tag { font-size: 11px; border-radius: 4px; padding: 1px 6px; }
 .dorm-gender-tag--male { color: #1d39c4; background: rgba(70,120,255,.12); }
 .dorm-gender-tag--female { color: #c41d7f; background: rgba(255,100,160,.14); }

@@ -52,6 +52,17 @@ function trendClass(trend) {
   border-radius: var(--r, 16px);
   border: 1px solid var(--line, #e5e5e5);
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  /* v2.9 C3：进入时错峰编排（80ms 阶梯），打开页面有一个"序列感"瞬间 */
+  animation: stat-in 0.5s cubic-bezier(.22,1,.36,1) both;
+}
+.stat-card:nth-child(1) { animation-delay: 0.05s; }
+.stat-card:nth-child(2) { animation-delay: 0.13s; }
+.stat-card:nth-child(3) { animation-delay: 0.21s; }
+.stat-card:nth-child(4) { animation-delay: 0.29s; }
+.stat-card:nth-child(5) { animation-delay: 0.37s; }
+@keyframes stat-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 .stat-card--clickable { cursor: pointer; }
 .stat-card--clickable:hover {

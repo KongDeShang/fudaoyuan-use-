@@ -105,11 +105,13 @@
    :root 的默认值。侧边栏是浅灰底黑字，与内容区同处白色系。
    ============================================================ */
 :root {
-  --accent: #333333;
-  --accent-hover: #1a1a1a;
-  --accent-active: #000000;
-  --accent-soft: rgba(51,51,51,0.08);
-  --accent-line: rgba(51,51,51,0.2);
+  /* 品牌主色：深靛蓝。v2.9 起浅色方案从"中性灰"升级为有身份感的主色，
+     只作用于选中态/主按钮/强调数字；正文仍用下方 --text-* 中性色。 */
+  --accent: #3B5BDB;
+  --accent-hover: #4A6AE6;
+  --accent-active: #2E4AC4;
+  --accent-soft: rgba(59,91,219,0.08);
+  --accent-line: rgba(59,91,219,0.22);
   --accent-contrast: #ffffff;
 
   --signal: #666666;
@@ -120,6 +122,11 @@
   --bg-sunken: #f8f8f8;
   --card: #ffffff;
   --card-2: #fafafa;
+  /* 卡片纸张感：极浅纵向渐变 + 顶部内高光，打破纯白平面（见 .el-card 全局） */
+  --card-grad: linear-gradient(180deg, #ffffff 0%, #fafafa 100%);
+  /* v2.9 毛玻璃材质：顶栏 / 抽屉头部等悬浮层 */
+  --glass-bg: rgba(255,255,255,0.66);
+  --glass-blur: blur(20px) saturate(180%);
   /* 浮层（抽屉/弹窗/下拉/气泡）的底色。与 --card 分开是因为深色下二者必须不同，
      见 :root.dark 里的说明 */
   --surface-overlay: #ffffff;
@@ -138,9 +145,9 @@
   --sidebar-text-2: #444444;
   --sidebar-text-3: #777777;
   --sidebar-hover: rgba(0,0,0,.04);
-  --sidebar-active: rgba(51,51,51,.1);
+  --sidebar-active: rgba(59,91,219,.1);
   --sidebar-active-text: #111111;
-  --sidebar-active-bar: #333333;
+  --sidebar-active-bar: #3B5BDB;
 
   --text-1: #111111;
   --text-2: #444444;
@@ -159,7 +166,7 @@
      取 #3d5f9c 是因为它本来就是多数派，且在浅色底上的对比度最好（11–13px 的小字）。
      不能接 --accent：浅色方案的 --accent 是中性的 #333，那是正文色；
      深色方案的 --accent 是 #6B8AFF，它的"墨"要再亮一档才压得住深底。 */
-  --accent-ink: #3d5f9c;
+  --accent-ink: #2E4AC4;
 
   --sh: 0 1px 3px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
   --sh-lg: 0 4px 12px rgba(0,0,0,.08), 0 16px 40px rgba(0,0,0,.06);
@@ -185,6 +192,10 @@
   --bg-sunken: #060710;
   --card: rgba(255,255,255,0.04);
   --card-2: rgba(255,255,255,0.06);
+  /* 深色卡片保持半透明叠底，不套浅色渐变 */
+  --card-grad: var(--card);
+  --card-hi: rgba(255,255,255,0.05);
+  --glass-bg: rgba(18,20,32,0.72);
   /* 浮层**必须不透明**。`--card` 在深色下是 rgba(255,255,255,.04)，那是给
      "贴在深色底上的卡片"用的，靠半透明与背景叠出层次；而抽屉/弹窗/下拉是浮在
      页面之上的独立表面，沿用同一个值就等于没背景 —— 实测学生档案抽屉会直接把
@@ -334,7 +345,13 @@ button:focus-visible,
 .el-main { scroll-behavior: smooth; }
 
 /* ===== el-card 全局增强 ===== */
-.el-card { transition: box-shadow 0.2s, border-color 0.2s; }
+.el-card {
+  transition: box-shadow 0.2s, border-color 0.2s;
+  /* v2.9 纸张感：浅色下极浅纵向渐变 + 顶部内高光，打破纯白平面；
+     深色下 --card-grad 已回落为半透明卡底，inset 高光取 --card-hi */
+  background: var(--card-grad, var(--card));
+  box-shadow: inset 0 1px 0 var(--card-hi, rgba(255,255,255,.5));
+}
 .el-card[shadow="hover"]:hover {
   box-shadow: var(--sh);
   border-color: var(--accent-line, var(--line));
@@ -403,3 +420,51 @@ button:focus-visible,
 .el-popper,
 .el-dropdown__popper,
 .el-popover { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+
+/* ============================================================
+   v2.9 高级化微交互
+   ------------------------------------------------------------
+   ① 按下即反馈：press 即响应，不等 release（Apple §Response）
+   ② 数字对齐：tabular-nums（成绩/统计列）
+   ③ 浮层阴影：抽屉/弹层启用 --sh-xl，拉开层级
+   ④ overscroll contain：抽屉/弹层内滚动不穿透背景
+   ⑤ 标题防孤字：text-wrap balance
+   ⑥ 深色滚动条/输入控件：color-scheme
+   ============================================================ */
+
+/* ① 按下反馈 —— 按钮与可点卡片 pointer-down 即缩放 */
+.el-button:not(.is-disabled):active {
+  transform: scale(0.97);
+  transition: transform 100ms ease-out;
+}
+.app-main .el-card:active,
+.app-main [class$="-card"]:active,
+.app-main [class*="__card"]:active {
+  transform: translateY(0) scale(0.98);
+  transition: transform 100ms ease-out, box-shadow 100ms ease, border-color 100ms ease;
+}
+
+/* ② 数字对齐 */
+.tabular-nums,
+.stat-card__value,
+.el-table { font-variant-numeric: tabular-nums; }
+
+/* ③ 浮层阴影层级 */
+.el-drawer { box-shadow: var(--sh-xl); }
+.el-dialog,
+.el-message-box { box-shadow: var(--sh-xl) !important; }
+.el-popper,
+.el-dropdown__popper,
+.el-popover { box-shadow: var(--sh-lg); }
+
+/* ④ 滚动不穿透 */
+.el-drawer,
+.el-dialog,
+.el-message-box,
+.el-popover { overscroll-behavior: contain; }
+
+/* ⑤ 标题防孤字 */
+.page-title { text-wrap: balance; }
+
+/* ⑥ 深色滚动条/输入控件原生适配 */
+:root.dark { color-scheme: dark; }

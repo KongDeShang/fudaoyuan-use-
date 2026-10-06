@@ -15,6 +15,10 @@
     </div>
 
     <div v-else class="profile">
+      <!-- v2.9 E3：跟手拖拽关闭。抓手在抽屉顶部，往右拖 = 关闭 -->
+      <div class="profile-drawer__grip" @pointerdown="startDrag" aria-hidden="true">
+        <span class="profile-drawer__grip-bar"></span>
+      </div>
       <!-- 头部：照片 + 身份 + 标签 -->
       <header class="profile__head">
         <AvatarChip
@@ -43,6 +47,20 @@
           <el-tag v-if="isCrisis" type="danger" size="small" effect="dark" class="profile__tag-icon">
             <el-icon :size="12" aria-hidden="true"><FirstAidKit /></el-icon>心理危机
           </el-tag>
+        </div>
+
+        <!-- v2.9 E1：上一条/下一条 —— 按班连续浏览档案不必反复开关抽屉 -->
+        <div class="profile__nav" role="group" aria-label="切换学生">
+          <el-tooltip :content="navSiblings.prev ? ('上一条：' + navSiblings.prev.name) : '已是第一位'" placement="bottom">
+            <el-button size="small" :disabled="!navSiblings.prev" @click="goAdjacent(-1)" aria-label="上一条">
+              <el-icon><ArrowLeft /></el-icon>
+            </el-button>
+          </el-tooltip>
+          <el-tooltip :content="navSiblings.next ? ('下一条：' + navSiblings.next.name) : '已是最后一位'" placement="bottom">
+            <el-button size="small" :disabled="!navSiblings.next" @click="goAdjacent(1)" aria-label="下一条">
+              <el-icon><ArrowRight /></el-icon>
+            </el-button>
+          </el-tooltip>
         </div>
 
         <div class="profile__actions">
@@ -745,9 +763,68 @@ async function deleteRecord(section, record) {
 const RECORD_TAB_NAMES = ['care', 'awards', 'growth', 'life']
 const recordTabs = PROFILE_TABS.filter(t => RECORD_TAB_NAMES.includes(t.name))
 
-const student = computed(() => (store.students || []).find(s => s.id === props.studentId)
-  || (store.alumni || []).find(s => s.id === props.studentId)
-  || null)
+// v2.9 E1 上下条导航：抽屉内自管当前学生（父组件保持单向 student-id 输入）。
+// 在抽屉里点「上一条/下一条」直接切换，不打扰外部列表的选中态。
+const activeStudentId = ref(props.studentId)
+watch(() => props.studentId, (v) => { if (v) activeStudentId.value = v })
+const student = computed(() => (store.students || []).find(s => s.id === activeStudentId.value)
+  || (store.alumni || []).find(s => s.id === activeStudentId.value))
+// 相邻学生：同班级优先（辅导员按班连续浏览档案），班级内不足两个再退回全表
+const navSiblings = computed(() => {
+  const cur = student.value
+  if (!cur) return { prev: null, next: null }
+  const pool = (store.students || []).filter(s => s.status !== '归档')
+  const sameClass = pool.filter(s => s.class === cur.class)
+  const base = sameClass.length > 1 ? sameClass : pool
+  const idx = base.findIndex(s => s.id === cur.id)
+  if (idx < 0) return { prev: null, next: null }
+  return { prev: base[idx - 1] || null, next: base[idx + 1] || null }
+})
+function goAdjacent(dir) {
+  const target = dir < 0 ? navSiblings.value.prev : navSiblings.value.next
+  if (target) activeStudentId.value = target.id
+}
+
+// ===== v2.9 E3：抽屉跟手拖拽关闭（Apple 1:1 tracking 的桌面近似） =====
+// rtl 抽屉：往右拖 = 关闭。拖拽中禁掉 EP 过渡动画，改由手动 transform 跟手；
+// 松手超 30% 宽度 → 手动滑出后关闭；未超 → 回弹。
+let dragX = 0
+let dragStartX = 0
+function startDrag(e) {
+  if (e.button !== undefined && e.button !== 0) return
+  const el = document.querySelector('.el-drawer.profile-drawer')
+  if (!el) return
+  el.classList.add('profile-drawer--dragging')
+  dragX = 0
+  dragStartX = e.clientX
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', endDrag)
+}
+function onDragMove(e) {
+  const el = document.querySelector('.el-drawer.profile-drawer')
+  if (!el) return
+  dragX = Math.max(0, e.clientX - dragStartX)
+  el.style.transform = `translateX(${dragX}px)`
+}
+function endDrag() {
+  window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerup', endDrag)
+  const el = document.querySelector('.el-drawer.profile-drawer')
+  if (!el) return
+  const width = el.offsetWidth || 1
+  if (dragX > width * 0.3) {
+    el.style.transition = 'transform 0.3s cubic-bezier(.32,.72,0,1)'
+    el.style.transform = 'translateX(100%)'
+    setTimeout(() => {
+      el.classList.remove('profile-drawer--dragging')
+      emit('update:modelValue', false)
+    }, 300)
+  } else {
+    el.style.transition = 'transform 0.3s cubic-bezier(.32,.72,0,1)'
+    el.style.transform = ''
+    el.classList.remove('profile-drawer--dragging')
+  }
+}
 const profile = computed(() => buildStudentProfile(student.value, store))
 
 // 2.2：画像页「近期动态 / 完整轨迹」切换；轨迹聚合全部域事件
@@ -1034,14 +1111,21 @@ function scoreClass(record) {
 
 .profile { padding: 0 4px 24px; }
 
-/* 头部 */
+/* 头部 —— v2.9 毛玻璃悬浮：滚动时头部钉在抽屉顶部，内容从玻璃下透出 */
 .profile__head {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding-bottom: 16px;
+  padding: 14px 4px 16px;
   border-bottom: 1px solid var(--line-2);
   flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0 -4px;
+  background: var(--glass-bg, rgba(255,255,255,0.66));
+  backdrop-filter: var(--glass-blur, blur(20px) saturate(180%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(20px) saturate(180%));
 }
 
 .profile__ident { flex: 1; min-width: 180px; }
@@ -1063,6 +1147,30 @@ function scoreClass(record) {
 .profile__tag-icon .el-icon { margin-right: 3px; vertical-align: -2px; }
 
 .profile__actions { display: flex; align-items: center; gap: 8px; }
+
+/* v2.9 E1 上下条导航 */
+.profile__nav { display: flex; align-items: center; gap: 4px; }
+
+/* v2.9 E3 拖拽手柄 */
+.profile-drawer__grip {
+  height: 16px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: grab; margin: 0 0 4px; user-select: none;
+  touch-action: none;
+}
+.profile-drawer__grip-bar {
+  width: 40px; height: 4px; border-radius: 2px;
+  background: var(--line-strong);
+  transition: background var(--dur-fast);
+}
+.profile-drawer__grip:hover .profile-drawer__grip-bar { background: var(--text-mute); }
+.profile-drawer--dragging .profile-drawer__grip { cursor: grabbing; }
+/* 拖拽期间禁掉 EP 进入/离开过渡，全程由手动 transform 控制 */
+.el-drawer.profile-drawer--dragging,
+.el-drawer.profile-drawer--dragging .el-drawer__body {
+  transition: none !important;
+  animation: none !important;
+}
 
 /* 计数条 */
 .profile__counts {

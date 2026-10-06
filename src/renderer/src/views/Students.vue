@@ -114,7 +114,7 @@
         v-for="student in visibleStudents"
         :key="student.id"
         class="student-card"
-        :class="{ 'student-card--picked': compareSel.includes(student.id) }"
+        :class="{ 'student-card--picked': compareSel.includes(student.id), 'student-card--male': student.gender === '男', 'student-card--female': student.gender === '女' }"
         shadow="hover"
         @click="compareMode ? toggleComparePick(student.id) : openProfile(student)"
       >
@@ -824,8 +824,20 @@ function onExport (cmd) {
 .student-card {
   cursor: pointer;
   position: relative;
-  transition: all var(--dur-fast);
+  transition: box-shadow var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
+  overflow: hidden;
 }
+/* v2.9 档案袋记忆点：左侧性别色条，扫一眼识别性别 */
+.student-card::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 4px;
+  background: var(--accent);
+  opacity: 0.9;
+}
+.student-card--female::before { background: #E07A9E; }
+.student-card--male::before { background: var(--accent); }
 .student-card:hover {
   border-color: var(--accent);
   box-shadow: var(--sh);
@@ -863,9 +875,11 @@ function onExport (cmd) {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--text-1);
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
 }
 
 .student-card__gender {
