@@ -32,7 +32,11 @@
           </div>
         </div>
       </div>
-      <EmptyState v-else icon="Shield" title="暂无安全事件" description="点击上方按钮新增事件记录">
+      <!-- icon 传的是**字符串**名字（EmptyState 里 <component :is="icon">），
+           名字写错时不会报错、只是图标那一块空着 —— 原先写的 Shield 在
+           @element-plus/icons-vue 里并不存在（那是另一套图标库的名字）。
+           tests/iconNames.test.js 现在会把这种名字一个个对过去。 -->
+      <EmptyState v-else icon="Warning" title="暂无安全事件" description="点击上方按钮新增事件记录">
         <template #action><el-button type="primary" @click="openAdd">新增事件</el-button></template>
       </EmptyState>
     </el-card>

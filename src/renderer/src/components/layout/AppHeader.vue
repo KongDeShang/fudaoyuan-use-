@@ -50,7 +50,14 @@
                   <div class="notify-item__desc">{{ n.body }}</div>
                   <div class="notify-item__time">{{ relTime(n.at) }}</div>
                 </div>
-                <el-icon v-if="isNew(n)" class="notify-item__dot" :size="8" aria-hidden="true"><CircleFilled /></el-icon>
+                <!-- 「这一条是这次打开才变新的」那枚圆点。
+                     这里原来写的是 `<el-icon><CircleFilled /></el-icon>` —— 而
+                     @element-plus/icons-vue 里**没有**叫 CircleFilled 的图标（只有
+                     CircleCheckFilled / CircleCloseFilled 这些带内容的），于是整枚
+                     el-icon 什么都没画出来，还不报错、只在控制台留一句
+                     "Failed to resolve component"。用一个自己画的点，就不必再赌
+                     图标名存在：任何名字写错都只会在控制台悄悄消失。 -->
+                <span v-if="isNew(n)" class="notify-item__dot" aria-hidden="true" />
               </div>
             </template>
             <div v-else class="notify-empty">暂无通知</div>
@@ -280,7 +287,11 @@ function handleThemeChange(pref) {
   margin-top: 3px;
 }
 .notify-item__dot {
-  color: var(--el-color-primary);
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--el-color-primary);
   margin-top: 6px;
 }
 .notify-empty {
