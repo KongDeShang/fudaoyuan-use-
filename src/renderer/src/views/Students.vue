@@ -10,6 +10,15 @@
         <el-button @click="openImport">
           <el-icon><Upload /></el-icon> 导入
         </el-button>
+        <el-button :type="compareMode ? 'primary' : 'default'" @click="toggleCompareMode">
+          <el-icon><DataAnalysis /></el-icon> 对比
+          <el-badge v-if="compareSel.length" :value="compareSel.length" class="cv-badge" />
+        </el-button>
+        <el-button
+          v-if="compareSel.length"
+          type="success"
+          @click="goCompare"
+        >对比所选（{{ compareSel.length }}）</el-button>
         <el-dropdown trigger="click" @command="onExport">
           <el-button>
             <el-icon><Download /></el-icon> 导出
@@ -105,9 +114,17 @@
         v-for="student in visibleStudents"
         :key="student.id"
         class="student-card"
+        :class="{ 'student-card--picked': compareSel.includes(student.id) }"
         shadow="hover"
-        @click="openProfile(student)"
+        @click="compareMode ? toggleComparePick(student.id) : openProfile(student)"
       >
+        <div v-if="compareMode" class="student-card__pick" @click.stop>
+          <el-checkbox
+            :model-value="compareSel.includes(student.id)"
+            @change="toggleComparePick(student.id)"
+            :aria-label="`对比勾选 ${student.name}`"
+          >对比</el-checkbox>
+        </div>
         <div class="student-card__header">
           <AvatarChip
             :name="student.name"
@@ -264,6 +281,23 @@ function backToClasses() {
 // 全息档案抽屉
 const profileOpen = ref(false)
 const profileStudentId = ref('')
+
+// 2.5 学生对比：对比模式 + 勾选集合 + 跳转 /compare
+const compareMode = ref(false)
+const compareSel = ref([])
+function toggleCompareMode() {
+  compareMode.value = !compareMode.value
+  if (!compareMode.value) compareSel.value = []
+}
+function toggleComparePick(id) {
+  const i = compareSel.value.indexOf(id)
+  if (i >= 0) compareSel.value.splice(i, 1)
+  else compareSel.value.push(id)
+}
+function goCompare() {
+  if (!compareSel.value.length) return
+  router.push({ path: '/compare', query: { ids: compareSel.value.join(',') } })
+}
 
 function openProfile(student) {
   profileStudentId.value = student.id
@@ -784,6 +818,9 @@ function onExport (cmd) {
   gap: 16px;
 }
 
+.cv-badge { margin-left: 4px; transform: translateY(-1px); }
+.student-card--picked { border-color: var(--accent-line) !important; box-shadow: 0 0 0 1px var(--accent-line); }
+.student-card__pick { position: absolute; top: 8px; right: 8px; z-index: 2; }
 .student-card {
   cursor: pointer;
   position: relative;

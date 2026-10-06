@@ -12,6 +12,11 @@ const router = createRouter({
       component: () => import('../views/TrialPreview.vue')
     },
     {
+      // 2.5 学生对比：从「学生档案」勾选进入（?ids= 逗号分隔）
+      path: '/compare',
+      component: () => import('../views/CompareView.vue')
+    },
+    {
       // 1.4 升级页：档位对比 + 价格 + 激活码 + 购买外链
       path: '/upgrade',
       component: () => import('../views/Upgrade.vue')
