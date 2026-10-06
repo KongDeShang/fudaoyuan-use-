@@ -48,27 +48,17 @@
         <div class="boot-splash__hint" id="splash-hint">正在加载数据…</div>
         <div class="boot-splash__bar"><i aria-hidden="true"></i></div>
         <div class="boot-splash__slow" id="splash-slow" style="display:none">
-          加载较慢？<a href="#" onclick="location.reload();return false;">点此重试</a>
+          加载较慢？<a href="#" id="splash-retry">点此重试</a>
         </div>
       </div>
     </div>
   </div>
-  <script>
-    // 冷启动反馈：Vue 挂载会替换 #app（含本 splash）。若 15 秒仍未完成（如首次
-    // Vite 冷编译），显示慢提示与重试入口，避免用户对着静止画面以为卡死。
-    (function () {
-      try {
-        setTimeout(function () {
-          var slow = document.getElementById('splash-slow')
-          var hint = document.getElementById('splash-hint')
-          if (slow && hint && document.getElementById('splash-bar')) {
-            hint.textContent = '正在加载数据，请稍候…'
-            slow.style.display = 'block'
-          }
-        }, 15000)
-      } catch (e) { /* 闪屏脚本不参与业务，失败静默 */ }
-    })()
-  </script>
+  <!-- 冷启动反馈（15 秒还没挂上就提示 + 重试）走这个同源脚本，**不内联**：
+       正式包的 CSP 是 script-src 'self'，内联脚本整段被拦掉，而且只在打包产物上
+       才看得见（dev 的 CSP 带 'unsafe-inline'）。逻辑与来龙去脉写在
+       public/splash-hint.js 里；tests/indexHtmlCsp.test.js 守着本文件不再出现
+       内联脚本与 on* 属性。 -->
+  <script src="/splash-hint.js"></script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
