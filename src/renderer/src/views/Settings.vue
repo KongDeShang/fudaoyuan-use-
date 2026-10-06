@@ -753,6 +753,7 @@
                 </el-tag>
               </span>
             </div>
+            <div class="info-row"><span class="info-label">运行方式</span><span class="info-value">离线运行 · 数据在本机</span></div>
             <div class="info-row"><span class="info-label">运行环境</span><span class="info-value">{{ isElectronMode ? 'Electron 桌面端' : '浏览器' }}</span></div>
             <div class="info-row"><span class="info-label">数据存储</span><span class="info-value">IndexedDB（localStorage 兜底）</span></div>
             <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——

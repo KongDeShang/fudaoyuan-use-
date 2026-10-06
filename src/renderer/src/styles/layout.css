@@ -4,8 +4,8 @@
  * 这是**全局**样式，不是 scoped，而且不能改成 scoped。原因有三：
  *   1. `.nav-group-items` 是 TransitionExpand（渲染函数组件）在运行时创建的，
  *      它拿不到 AppSidebar 的 scope id，scoped 规则会直接失效；
- *   2. `.collapsed .nav-item` / `.collapsed .logo` 这类后代选择器跨越组件边界
- *      （`.collapsed` 在外壳上，`.logo` 在子组件里），scoped 会把两边都改写；
+ *   2. `.collapsed .nav-item` / `.collapsed .aside-footer` 这类后代选择器跨越组件边界
+ *      （`.collapsed` 在外壳上，被选中的元素在子组件里），scoped 会把两边都改写；
  *   3. `.page-fade-*` / `.slide-fade-*` / `.tooltip-*` 这些过渡类由 Vue 的
  *      <transition> 在运行时加在**子组件根元素**上，同样跨边界。
  *
@@ -40,34 +40,29 @@
 }
 .app-aside > * { position: relative; z-index: 1; }
 
-/* ===== Logo ===== */
-.logo {
-  display: flex; align-items: center; gap: 12px;
-  padding: 18px 16px; cursor: pointer; flex-shrink: 0;
-  transition: padding 0.35s cubic-bezier(.32,.72,0,1);
-}
-.collapsed .logo { padding: 18px 0; justify-content: center; }
+/* 这里原先是一块「📚 教育工作台 / 离线运行 · 数据在本机」的 logo
+   （.logo / .logo-mark / .logo-text / .logo-sub / .collapsed .logo 五条规则）。
+   程序名对天天用它的人没有任何信息量，却占着左上角最好的一块位置 —— 整块删掉，
+   名字与那句话挪进设置页「应用信息」。删掉不会断路：回首页从来不靠它，
+   侧边栏第一组「工作台 → 今日概览」一直都在。 */
 
-.logo-mark {
-  font-size: 28px; line-height: 1;
-  transition: transform 0.25s var(--ease, cubic-bezier(.32,.72,0,1));
-}
-.logo:hover .logo-mark { transform: scale(1.1); }
-
-.logo-text-wrap { overflow: hidden; white-space: nowrap; }
-.logo-text { font-size: 16px; font-weight: 700; color: var(--sidebar-text, var(--text-1)); }
-.logo-sub  { font-size: 11px; color: var(--sidebar-text-3, var(--text-3)); margin-top: 2px; }
-
-/* ===== 使用者信息 ===== */
+/* ===== 使用者信息（侧边栏第一块，点它进设置改信息） ===== */
 .user-brief {
-  display: flex; align-items: center; gap: 10px;
-  margin: 0 12px 8px; padding: 10px 12px;
+  margin: 14px 12px 8px;
   background: rgba(255,255,255,.07);
   border: 1px solid rgba(255,255,255,.08);
   border-radius: var(--r-sm, 10px);
   flex-shrink: 0;
   overflow: hidden;
 }
+.user-brief__main {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; cursor: pointer;
+  transition: background 0.2s var(--ease, cubic-bezier(.32,.72,0,1));
+}
+/* 用 --sidebar-hover 而不是写死的白色透明：浅色主题下侧边栏底色本来就是浅的，
+   叠一层白等于什么都没发生（hover 完全看不见）。这个令牌两套主题各有一份值。 */
+.user-brief__main:hover { background: var(--sidebar-hover, rgba(0,0,0,.04)); }
 .user-brief__avatar {
   width: 34px; height: 34px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
@@ -79,8 +74,8 @@
 .user-brief__name { font-size: 13.5px; font-weight: 600; color: var(--sidebar-text, var(--text-1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-brief__meta { font-size: 11px; color: var(--sidebar-text-3, var(--text-3)); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-brief__classes { font-size: 11px; color: var(--sidebar-text-3, var(--text-3)); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.user-brief--mini { justify-content: center; padding: 8px 0; margin: 0 8px 6px; }
-.user-brief--mini .user-brief__avatar { width: 32px; height: 32px; font-size: 14px; }
+.user-brief--mini { display: flex; justify-content: center; padding: 8px 0; margin: 14px 8px 6px; }
+.user-brief--mini .user-brief__avatar { width: 32px; height: 32px; font-size: 14px; cursor: pointer; }
 
 /* ===== 搜索框 ===== */
 .nav-search { padding: 4px 12px 8px; flex-shrink: 0; position: relative; }

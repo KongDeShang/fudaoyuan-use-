@@ -1,33 +1,33 @@
 <template>
   <el-aside :width="sidebarCollapsed ? '68px' : '240px'" class="app-aside" :class="{ collapsed: sidebarCollapsed }">
-    <!-- Logo -->
-    <div
-      class="logo"
-      role="link"
-      aria-label="回到今日概览"
-      v-activate
-      @click="router.push('/home')"
-    >
-      <div class="logo-mark">📚</div>
-      <transition name="slide-fade">
-        <div v-show="!sidebarCollapsed" class="logo-text-wrap">
-          <div class="logo-text">教育工作台</div>
-          <div class="logo-sub">离线运行 · 数据在本机</div>
-        </div>
-      </transition>
-    </div>
-
-    <!-- 使用者信息 -->
+    <!-- 使用者信息（侧边栏第一块；点它进设置改自己的信息）
+         这里原先是一块程序名 logo，已整块删掉——完整理由见 styles/layout.css 里那段注释。
+         回首页不用单独补按钮：侧边栏第一组「工作台」里就有「今日概览」。 -->
     <div v-show="!sidebarCollapsed" class="user-brief">
-      <div class="user-brief__avatar">{{ userNameInitial }}</div>
-      <div class="user-brief__info">
-        <div class="user-brief__name">{{ userName || '未设置姓名' }}</div>
-        <div class="user-brief__meta">{{ [school, department].filter(Boolean).join(' · ') || '未设置学校/学院' }}</div>
-        <div class="user-brief__classes">管理：{{ manageSummary || '未设置' }}</div>
+      <div
+        class="user-brief__main"
+        role="link"
+        aria-label="我的信息（在设置里修改）"
+        title="在设置里修改我的信息"
+        v-activate
+        @click="router.push('/settings')"
+      >
+        <div class="user-brief__avatar">{{ userNameInitial }}</div>
+        <div class="user-brief__info">
+          <div class="user-brief__name">{{ userName || '未设置姓名' }}</div>
+          <div class="user-brief__meta">{{ [school, department].filter(Boolean).join(' · ') || '未设置学校/学院' }}</div>
+          <div class="user-brief__classes">管理：{{ manageSummary || '未设置' }}</div>
+        </div>
       </div>
     </div>
     <div v-show="sidebarCollapsed" class="user-brief user-brief--mini" :title="userName || '未设置姓名'">
-      <div class="user-brief__avatar">{{ userNameInitial }}</div>
+      <div
+        class="user-brief__avatar"
+        role="link"
+        aria-label="我的信息（在设置里修改）"
+        v-activate
+        @click="router.push('/settings')"
+      >{{ userNameInitial }}</div>
     </div>
 
     <!-- 导航搜索 -->
@@ -120,7 +120,7 @@
 
 <script setup>
 /**
- * 侧边栏：Logo、功能搜索、分组导航、折叠按钮。
+ * 侧边栏：使用者信息、功能搜索、分组导航、折叠按钮。
  *
  * 从 App.vue 拆出来的。折叠态、搜索词、分组展开这些状态此前和顶栏主题、
  * 路由视图混在一个组件里，看不出谁归谁；现在侧边栏的状态全在这里，
@@ -191,7 +191,7 @@ function toggleCollapse() {
   sidebarCollapsed.value = !sidebarCollapsed.value
 }
 
-// 键盘可达性（C3 起，第 5 批改为统一走全局指令）：Logo、分组标题、导航项
+// 键盘可达性（C3 起，第 5 批改为统一走全局指令）：使用者信息、分组标题、导航项
 // 都是 `<div @click>`，键盘够不着。原先这里有一个局部的 `activateOnKey`，
 // 现在全项目五十多个可点元素共用 `v-activate`（utils/a11y.js）——
 // 元素自己保留 `role="link"` 这类语义属性，指令只负责 tabindex 与 Enter/Space。
