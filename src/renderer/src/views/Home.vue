@@ -307,10 +307,20 @@
       </div>
       <EmptyState v-else icon="ChatDotRound" title="暂无谈话记录" description="点击右上角按钮开始记录" />
     </el-card>
-  </div>
 
-  <!-- 工作总结生成面板（1.3） -->
-  <WorkSummaryPanel v-model="workSummaryVisible" />
+    <!-- 工作总结生成面板（1.3）。
+         它必须待在上面这个 .home-view **里面** —— 模板里有两个顶层节点时，
+         这个组件就成了"多根组件"，而 App.vue 的路由出口是
+         `<transition name="page-fade" mode="out-in">`：Transition 只能驱动
+         **单根**组件。多根时 Vue 只画一句 warning（"renders non-element root
+         node that cannot be animated"），行为却是**离开动画永不结束** ——
+         从首页切到任何一页、再切回来，内容区都只剩一个空占位注释，
+         屏幕上就是"只有侧边栏、右边一片空白"（2026-10-06 用户报的）。
+         （这段文字里不要写 HTML 注释的字面量 —— Vue 模板里它是嵌套注释，编译不过。）
+         放里面不影响任何东西：它是 el-dialog，自己 teleport 到 body。
+         tests/singleRootViews.test.js 守着所有路由视图都保持单根。 -->
+    <WorkSummaryPanel v-model="workSummaryVisible" />
+  </div>
 </template>
 
 <script setup>
