@@ -49,48 +49,60 @@
       </div>
 
       <div v-if="filteredLogs.length" class="log-list">
-        <div v-for="log in filteredLogs" :key="log.id" class="log-item">
-          <div
-            class="log-item__row"
-            :class="{ 'log-item__row--flat': !canSeeDetail }"
-            v-activate
-            :aria-expanded="expandedId === log.id"
-            @click="canSeeDetail && toggle(log.id)"
-          >
-            <span class="log-item__time">{{ formatTime(log.timestamp) }}</span>
-            <StatusBadge :label="log.action" :variant="actionVariant(log.action)" />
-            <span class="log-item__module">{{ log.module || '—' }}</span>
-            <span class="log-item__detail">
-              {{ log.detail || log.target || '（无描述）' }}
-              <span v-if="log.count > 1" class="log-item__count">共 {{ log.count }} 条</span>
-            </span>
-            <span v-if="canSeeDetail" class="log-item__chevron" :class="{ 'is-open': expandedId === log.id }">
-              <el-icon><ArrowDown /></el-icon>
-            </span>
-          </div>
+        <!-- 2.1 虚拟滚动：日志可上万条，只渲染可视行（动态行高，展开详情后自动重测） -->
+        <VirtualList
+          ref="vlistRef"
+          :items="filteredLogs"
+          :key-of="keyOf"
+          :item-height="46"
+          :fixed-height="false"
+          :overscan="8"
+        >
+          <template #default="{ item: log, index }">
+            <div class="log-item">
+              <div
+                class="log-item__row"
+                :class="{ 'log-item__row--flat': !canSeeDetail }"
+                v-activate
+                :aria-expanded="expandedId === log.id"
+                @click="canSeeDetail && toggle(log.id, index)"
+              >
+                <span class="log-item__time">{{ formatTime(log.timestamp) }}</span>
+                <StatusBadge :label="log.action" :variant="actionVariant(log.action)" />
+                <span class="log-item__module">{{ log.module || '—' }}</span>
+                <span class="log-item__detail">
+                  {{ log.detail || log.target || '（无描述）' }}
+                  <span v-if="log.count > 1" class="log-item__count">共 {{ log.count }} 条</span>
+                </span>
+                <span v-if="canSeeDetail" class="log-item__chevron" :class="{ 'is-open': expandedId === log.id }">
+                  <el-icon><ArrowDown /></el-icon>
+                </span>
+              </div>
 
-          <div v-if="canSeeDetail && expandedId === log.id" class="log-detail">
-            <div class="log-detail__meta">
-              <span>操作者：{{ log.actor || '未记录' }}</span>
-              <span>来源：{{ SOURCE_LABELS[log.source] || log.source || '手动' }}</span>
-              <span>{{ formatFullTime(log.timestamp) }}</span>
+              <div v-if="canSeeDetail && expandedId === log.id" class="log-detail">
+                <div class="log-detail__meta">
+                  <span>操作者：{{ log.actor || '未记录' }}</span>
+                  <span>来源：{{ SOURCE_LABELS[log.source] || log.source || '手动' }}</span>
+                  <span>{{ formatFullTime(log.timestamp) }}</span>
+                </div>
+
+                <table v-if="log.diff && log.diff.length" class="log-diff">
+                  <thead>
+                    <tr><th>字段</th><th>改前</th><th>改后</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="d in log.diff" :key="d.field">
+                      <td class="log-diff__field">{{ d.label || d.field }}</td>
+                      <td class="log-diff__old">{{ display(d.old) }}</td>
+                      <td class="log-diff__new">{{ display(d.new) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div v-else class="log-detail__note">这条日志没有字段级差异（新增或删除整条记录）。</div>
+              </div>
             </div>
-
-            <table v-if="log.diff && log.diff.length" class="log-diff">
-              <thead>
-                <tr><th>字段</th><th>改前</th><th>改后</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="d in log.diff" :key="d.field">
-                  <td class="log-diff__field">{{ d.label || d.field }}</td>
-                  <td class="log-diff__old">{{ display(d.old) }}</td>
-                  <td class="log-diff__new">{{ display(d.new) }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <div v-else class="log-detail__note">这条日志没有字段级差异（新增或删除整条记录）。</div>
-          </div>
-        </div>
+          </template>
+        </VirtualList>
       </div>
 
       <!-- 空态要分清"一条都没有"和"筛没了"：都显示"暂无操作日志"会让人以为记录丢了 -->
@@ -122,6 +134,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshLeft, Delete, Search, ArrowDown } from '@element-plus/icons-vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import VirtualList from '../components/data-display/VirtualList.vue'
 import { AI_WRITE_ACTION } from '../utils/ai/writeOps'
 import { rollbackAiWrites } from '../utils/ai/writeConfirm'
 import { LOG_ACTIONS, LOG_RETENTION_DEFAULT } from '../utils/operationLog'
@@ -157,6 +170,10 @@ const filterModule = ref('')
 const filterAction = ref('')
 const filterRange = ref('all')
 const expandedId = ref('')
+
+/** 2.1 虚拟滚动：列表实例与行 key */
+const vlistRef = ref(null)
+const keyOf = (log) => log.id
 
 const logs = computed(() => (Array.isArray(store.logs) ? store.logs : []))
 const retentionDays = computed(() => Number(store.settings?.logsRetentionDays) || LOG_RETENTION_DEFAULT)
@@ -238,8 +255,12 @@ const hasRollbackable = computed(() =>
   logs.value.some(l => l && l.origin === 'ai-write' && l.undo)
 )
 
-function toggle(id) {
+function toggle(id, index) {
   expandedId.value = expandedId.value === id ? '' : id
+  // 展开/折叠改变行高：通知虚拟列表重测该行（动态行高模式）
+  if (index !== undefined && index >= 0) {
+    requestAnimationFrame(() => vlistRef.value?.invalidate(index))
+  }
 }
 
 function actionVariant(action) {
@@ -320,7 +341,12 @@ async function clearLogs() {
 .log-filters__select { width: 128px; }
 .log-filters__count { font-size: 12px; color: var(--text-mute, #8a8f99); margin-left: auto; }
 
-.log-list { display: flex; flex-direction: column; gap: 2px; }
+.log-list {
+  /* 2.1 虚拟滚动：容器需要有确定可视高度（内部 .vl-viewport 接管滚动） */
+  height: calc(100vh - 300px);
+  min-height: 320px;
+  overflow: hidden;
+}
 .log-item { border-radius: var(--r-xs, 6px); }
 .log-item__row {
   display: flex; align-items: center; gap: 12px; padding: 8px 12px;
