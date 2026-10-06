@@ -23,7 +23,7 @@
       <el-icon class="drop-zone__icon"><UploadFilled /></el-icon>
       <div class="drop-zone__title">把政策文件拖进来，或点这里选择</div>
       <div class="drop-zone__hint">
-        PDF / Word(.docx) / 纯文本 能自动提取正文；其它类型（图片、压缩包…）也能附在记录上，只是提不出文字
+        PDF / Word(.docx) / 纯文本 / 图片(jpg,png,webp) 能自动提取正文（扫描件 PDF 自动图片识别）；其它类型也能附在记录上，只是提不出文字
       </div>
       <input ref="fileInput" type="file" class="drop-zone__input" @change="onPicked" />
     </div>

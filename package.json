@@ -11,7 +11,7 @@
     "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "check:model": "node scripts/check-bundled-model.js",
     "verify:package": "node scripts/verify-package.mjs",
-      "release": "node scripts/release.js",
+    "release": "node scripts/release.js",
     "electron:build": "npm run check:model && vite build && electron-builder --config electron-builder.yml",
     "electron:build:win": "npm run check:model && vite build && electron-builder --config electron-builder.yml --win && npm run verify:package -- release --models",
     "electron:build:mac": "npm run check:model && vite build && electron-builder --config electron-builder.yml --mac",
@@ -38,8 +38,11 @@
     "npm": ">=10"
   },
   "dependencies": {
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "electron-updater": "^6.8.9",
-    "node-llama-cpp": "^3.21.0"
+    "node-llama-cpp": "^3.21.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@element-plus/icons-vue": "^2.3.2",

@@ -25,7 +25,11 @@ export const MAX_TEXT_CHARS = 120000
 /** 最多读多少页。护栏，不是能力上限 —— 撞上它会明说被截断。 */
 export const MAX_PAGES = 300
 
-const KIND_BY_EXT = { pdf: 'pdf', docx: 'docx', txt: 'text', md: 'text' }
+const KIND_BY_EXT = {
+  pdf: 'pdf', docx: 'docx', txt: 'text', md: 'text',
+  // 2.3 OCR：图片直接走图片文字识别（jpg/png/webp/bmp）
+  jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', bmp: 'image'
+}
 
 export function extOf(name) {
   const m = String(name || '').match(/\.([A-Za-z0-9]+)$/)
@@ -41,7 +45,7 @@ export function detectDocKind(name) {
 export function unsupportedNote(name) {
   const ext = extOf(name)
   return `${ext ? '.' + ext : '这个类型'} 的文件可以附在政策记录上，但这一版提不出正文` +
-    `（能提的是 PDF / Word(.docx) / 纯文本）`
+    `（能提的是 PDF / Word(.docx) / 纯文本 / 图片(jpg,png,webp)）`
 }
 
 /**
@@ -154,6 +158,12 @@ const defaultLoaders = {
     const text = String(result.value || '')
     // docx 没有页的概念，所以 n 为 null —— 出处里据此不写"第几页"
     return { pages: [{ n: null, text }], truncated: false, messages: result.messages || [] }
+  },
+
+  // 2.3 OCR：图片直接识别文字
+  async parseImage(file, { onProgress } = {}) {
+    const { text } = await extractFromImage(file, { onProgress })
+    return { pages: [{ n: null, text }], truncated: false }
   }
 }
 
@@ -225,7 +235,98 @@ export async function borrowPdfDocument(buffer) {
   }
 }
 
-const KIND_LABEL = { pdf: 'PDF', docx: 'Word 文档', text: '文本' }
+// ===== 2.3 OCR 图片文字识别 =====
+
+/**
+ * OCR 资源路径（2.3）。
+ *
+ * 打包时 extraResources 把 resources/ocr/（语言包 + worker + core）放进
+ * <resourcesPath>/ocr。生产模式（window.electronAPI.resourcesPath 存在）指向本地，
+ * 保证断网也能识别；开发模式（vite dev，无该通道）返回 null，tesseract.js 走默认 CDN。
+ *
+ * 返回 null 或 { langPath, workerPath, corePath }。
+ */
+export function ocrLocalPaths() {
+  const rp =
+    typeof window !== 'undefined' &&
+    window.electronAPI &&
+    window.electronAPI.resourcesPath
+  if (!rp) return null
+  const base = rp + '/ocr'
+  return { langPath: base, workerPath: base + '/worker.min.js', corePath: base + '/core' }
+}
+
+let ocrWorker = null
+
+/** 借/建一个 tesseract worker（模块级单例，中文+英文）。 */
+async function borrowOcrWorker({ onProgress } = {}) {
+  if (ocrWorker) return ocrWorker
+  const Tesseract = (await import('tesseract.js')).default
+  ocrWorker = await Tesseract.createWorker('chi_sim+eng', 1, {
+    ...(ocrLocalPaths() || {}),
+    logger: (m) => {
+      if (m && m.status === 'recognizing text' && typeof onProgress === 'function') {
+        onProgress(Math.round((m.progress || 0) * 100), '识别文字…')
+      }
+    }
+  })
+  return ocrWorker
+}
+
+/**
+ * 图片 → 文字（2.3）。返回 { text, confidence }；失败抛 readable 错误。
+ * @param {File|Blob} file 图片文件
+ * @param {object} [opts]
+ * @param {(percent:number,label:string)=>void} [opts.onProgress]
+ */
+export async function extractFromImage(file, { onProgress } = {}) {
+  const worker = await borrowOcrWorker({ onProgress })
+  const { data } = await worker.recognize(file)
+  return { text: cleanPageText(data.text), confidence: data.confidence }
+}
+
+/** 释放 OCR worker（测试收尾用；运行期复用到进程结束即可） */
+export async function __resetOcrWorker() {
+  if (ocrWorker) {
+    try { await ocrWorker.terminate() } catch (_) { /* 忽略 */ }
+    ocrWorker = null
+  }
+}
+
+/**
+ * 扫描件 PDF 逐页图片识别（2.3）：pdfjs 渲染每页到 canvas，再交给 tesseract。
+ * 返回 { pages: [{n, text}], truncated: false }；OCR 不可用或全失败时返回 null。
+ */
+export async function ocrPdfScan(buffer, { onProgress } = {}) {
+  const { doc, numPages, release } = await borrowPdfDocument(buffer)
+  try {
+    const worker = await borrowOcrWorker({ onProgress })
+    const pages = []
+    for (let n = 1; n <= numPages; n++) {
+      const page = await doc.getPage(n)
+      const viewport = page.getViewport({ scale: 2 })
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.min(viewport.width, 4096)
+      canvas.height = Math.min(viewport.height, 4096)
+      const ctx = canvas.getContext('2d')
+      await page.render({ canvasContext: ctx, viewport }).promise
+      const { data } = await worker.recognize(canvas)
+      pages.push({ n, text: cleanPageText(data.text) })
+      if (typeof onProgress === 'function') {
+        onProgress(Math.round((n / numPages) * 100), `扫描件识别 ${n}/${numPages} 页`)
+      }
+    }
+    return { pages, truncated: false }
+  } catch (err) {
+    console.warn('[政策] 扫描件 OCR 失败（可手动补文字）', err)
+    return null
+  } finally {
+    release()
+  }
+}
+
+const KIND_LABEL = { pdf: 'PDF', docx: 'Word 文档', text: '文本', image: '图片' }
+
 
 /**
  * 解析一个文件。
@@ -255,6 +356,7 @@ export async function parseDocumentFile(file, { onProgress, loaders = defaultLoa
     let raw
     if (kind === 'pdf') raw = await loaders.parsePdf(buffer, { onProgress })
     else if (kind === 'docx') raw = await loaders.parseDocx(buffer)
+    else if (kind === 'image') raw = await loaders.parseImage(file, { onProgress })
     else {
       const text = cleanPageText(new TextDecoder('utf-8').decode(buffer))
       raw = { pages: [{ n: null, text }], truncated: false }
@@ -278,15 +380,31 @@ export async function parseDocumentFile(file, { onProgress, loaders = defaultLoa
         (raw.totalPages ? `（原文件共 ${raw.totalPages} 页）` : ''))
     }
     if (!chars) {
-      // 解析成功、一个字都没提出来：扫描件 PDF 就是这样。**这不是失败**，
+      // 解析成功、一个字都没提出来：扫描件 PDF / 空白图片就是这样。**这不是失败**，
       // 但必须说出来 —— 不说的话，用户在检索里找不到这份文件，只能猜到"软件坏了"。
       //
-      // 「多半是扫描件」这个猜测只在**确实读到了页、而页里没有文字**时成立。
-      // 一页都没读到是另一回事（文件结构不对、或本来就没有内容），
-      // 那种情况说"扫描件"就是在替解析器编一个它没给出的解释。
-      warnings.push(kind === 'pdf' && pages.length
-        ? '这份 PDF 里没有可复制的文字（多半是扫描件），这一版还没接图片识别，暂时搜不到它'
-        : '没有提取到文字')
+      // 2.3：PDF 有页但没文字 → 自动走逐页图片识别（OCR）。OCR 成功则接管正文，
+      // 失败/没字则明确告知"可手动补充"，不再说"这一版还没接图片识别"。
+      if (kind === 'pdf' && pages.length) {
+        const ocr = await (loaders.scanOcr
+          ? loaders.scanOcr(buffer, { onProgress })
+          : ocrPdfScan(buffer, { onProgress })).catch(() => null)
+        if (ocr && ocr.pages.some(p => (p.text || '').trim())) {
+          pages.splice(0, pages.length, ...ocr.pages.map(p => ({
+            n: p.n == null ? null : Number(p.n),
+            text: p.text.slice(0, MAX_TEXT_CHARS)
+          })))
+          chars = pages.reduce((a, p) => a + p.text.length, 0)
+          if (chars > MAX_TEXT_CHARS) { raw.truncated = true; chars = MAX_TEXT_CHARS }
+          warnings.push('扫描件已自动图片识别（识别文字可能有误，可在详情页手动核对补充）')
+        } else {
+          warnings.push('这份 PDF 里没有可复制的文字，自动图片识别也未提取到内容，可在详情页手动补充')
+        }
+      } else if (kind === 'image') {
+        warnings.push('图片识别未提取到文字（可手动补充正文）')
+      } else {
+        warnings.push('没有提取到文字')
+      }
     }
     const msgCount = (raw.messages || []).length
     if (msgCount) warnings.push(`解析器报了 ${msgCount} 条提醒（不影响正文）`)

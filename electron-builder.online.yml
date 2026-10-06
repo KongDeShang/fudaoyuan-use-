@@ -74,9 +74,17 @@ electronFuses:
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
 
-# 差异 ②：**没有** extraResources。离线包在这里把 resources/models（约 470MB）
+# 差异 ②：**没有** models 的 extraResources。离线包在这里把 resources/models（约 470MB）
 # 拷进安装目录的 resources/models，在线包刻意不拷。
-# 少写这一段就是"不带模型"的**全部**含义，不要在这里补任何占位。
+# 少写 models 段就是"不带模型"的**全部**含义，不要在这里补任何占位。
+# 但 OCR 语言包不是模型（约 32MB，功能必备），在线包照常携带。
+extraResources:
+  - from: resources/ocr
+    to: ocr
+    filter:
+      - '**/*.gz'
+      - 'worker.min.js'
+      - 'core/**'
 
 win:
   icon: build/icon.ico

@@ -42,8 +42,13 @@ describe('离线包 / 在线包两份配置', () => {
     expect(diffs.sort()).toEqual([...ALLOWED_DIFFS].sort())
   })
 
-  it('在线包确实不带模型（extraResources 的缺失就是它的全部含义）', () => {
-    expect(load('electron-builder.online.yml').extraResources).toBeUndefined()
+  it('在线包确实不带模型（models 的缺失就是它的全部含义；OCR 语言包不是模型，两份都带）', () => {
+    const on = load('electron-builder.online.yml').extraResources || []
+    expect(JSON.stringify(on)).not.toContain('models')
+    // 2.3：OCR 语言包（约 32MB）两份都带，是功能不是模型
+    for (const f of ['electron-builder.yml', 'electron-builder.online.yml']) {
+      expect(JSON.stringify(load(f).extraResources), f).toContain('resources/ocr')
+    }
     const off = load('electron-builder.yml').extraResources
     expect(JSON.stringify(off)).toContain('models')
   })

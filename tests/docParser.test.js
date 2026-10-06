@@ -69,14 +69,20 @@ function spyLoaders(overrides = {}) {
 }
 
 describe('认类型', () => {
-  it('四种能提的 + 其它一律 unsupported', () => {
+  it('能提的类型（2.3 起含图片）+ 其它一律 unsupported', () => {
     expect(detectDocKind('通知.pdf')).toBe('pdf')
     expect(detectDocKind('通知.PDF')).toBe('pdf')
     expect(detectDocKind('通知.docx')).toBe('docx')
     expect(detectDocKind('通知.txt')).toBe('text')
     expect(detectDocKind('通知.md')).toBe('text')
     expect(detectDocKind('通知.doc')).toBe('unsupported')
-    expect(detectDocKind('照片.jpg')).toBe('unsupported')
+    // 2.3 OCR：图片直接识别文字
+    expect(detectDocKind('照片.jpg')).toBe('image')
+    expect(detectDocKind('照片.jpeg')).toBe('image')
+    expect(detectDocKind('照片.png')).toBe('image')
+    expect(detectDocKind('照片.webp')).toBe('image')
+    expect(detectDocKind('照片.bmp')).toBe('image')
+    expect(detectDocKind('照片.heic')).toBe('unsupported')
     expect(detectDocKind('')).toBe('unsupported')
     expect(detectDocKind(undefined)).toBe('unsupported')
   })
@@ -231,13 +237,23 @@ describe('parseDocumentFile：成功的那条路', () => {
 })
 
 describe('提不出字：这不是失败，但必须说出来', () => {
-  it('扫描件 PDF（解析成功、一个字没有）→ ok:true 且说清原因', async () => {
+  it('扫描件 PDF：自动图片识别接管正文（2.3）', async () => {
     const { loaders } = spyLoaders({ pdf: () => ({ pages: [{ n: 1, text: '' }], truncated: false }) })
+    loaders.scanOcr = async () => ({ pages: [{ n: 1, text: '这是扫描件里识别出的正文' }], truncated: false })
+    const r = await parseDocumentFile(fakeFile('扫描件.pdf', 'x'), { loaders })
+    expect(r.ok).toBe(true)
+    expect(r.chars).toBeGreaterThan(0)
+    expect(r.pages[0].text).toContain('识别出的正文')
+    expect(r.note).toContain('自动图片识别')
+  })
+
+  it('扫描件 PDF：OCR 没识别出内容 → ok:true 且说清"可手动补充"', async () => {
+    const { loaders } = spyLoaders({ pdf: () => ({ pages: [{ n: 1, text: '' }], truncated: false }) })
+    loaders.scanOcr = async () => null
     const r = await parseDocumentFile(fakeFile('扫描件.pdf', 'x'), { loaders })
     expect(r.ok).toBe(true)
     expect(r.chars).toBe(0)
-    expect(r.note).toContain('扫描件')
-    expect(r.note).toContain('图片识别')
+    expect(r.note).toContain('自动图片识别也未提取到内容')
   })
 
   it('非 PDF 提不出字时不说"扫描件"（那是 PDF 才有的说法）', async () => {
@@ -293,7 +309,7 @@ describe('超长：截断要说清截到哪儿了', () => {
 describe('失败的那几条路：原因要分开，不能并成一个「失败」', () => {
   it('提不出正文的类型：不报"失败"，报"这个类型提不出"', async () => {
     const { loaders, calls } = spyLoaders()
-    const r = await parseDocumentFile(fakeFile('照片.jpg', 'x'), { loaders })
+    const r = await parseDocumentFile(fakeFile('照片.heic', 'x'), { loaders })
     expect(r.ok).toBe(false)
     expect(r.reason).toBe('unsupported')
     expect(r.error).toContain('提不出正文')

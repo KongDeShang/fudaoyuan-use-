@@ -14,7 +14,10 @@ export default [
       'release/**',
       'release-online/**',
       'node_modules/**',
-      '.tmp-*/**'
+      '.tmp-*/**',
+      // 2.3 OCR：resources/ocr 下是第三方压缩产物（tesseract worker/core/语言包），
+      // 从 node_modules 拷进来做离线资源，不是本仓库代码，跳过 lint
+      'resources/ocr/**'
       // 这里原先还忽略了 src/renderer/public/**。那个理由站不住：
       // public 下只有 favicon.svg 和 theme-init.js，后者是**手写的、会被原样
       // 打包进产物**的真实代码（首屏深浅模式），是整个仓库里最该被 lint 看过的一类。

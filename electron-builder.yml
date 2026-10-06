@@ -80,6 +80,14 @@ extraResources:
     filter:
       - '**/*.gguf'
 
+  # 2.3 OCR：离线图片识别资源（chi_sim/eng 语言包 + tesseract worker + core）
+  - from: resources/ocr
+    to: ocr
+    filter:
+      - '**/*.gz'
+      - 'worker.min.js'
+      - 'core/**'
+
 win:
   icon: build/icon.ico
   target:
