@@ -50,16 +50,25 @@
             <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgScore }}</span><span class="score-stat__label">{{ ui.filterSemester ? '学期加权均分' : '总成绩加权均分' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ pct(academicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
           </div>
-          <div v-if="academicClassCards.length" class="score-class-grid">
-            <div v-for="g in academicClassCards" :key="g.className" class="score-class-card" v-activate @click="openClass('academic', g.className)">
-              <div class="score-class-card__name">{{ g.className }}</div>
-              <div class="score-class-card__nums">
-                <span class="score-class-card__num score-class-card__num--fail">{{ g.failTimes }} 人次不及格</span>
-                <span class="score-class-card__num">加权均分 {{ g.avgScore }}</span>
-                <span class="score-class-card__num">及格率 {{ pct(g.passRate) }}</span>
-              </div>
-            </div>
-          </div>
+          <ClassGrid v-if="academicClassCards.length">
+            <ClassCard
+              v-for="g in academicClassCards"
+              :key="g.className"
+              v-activate
+              :name="g.className"
+              :count="statsOf(g.className).total"
+              :male="statsOf(g.className).male"
+              :female="statsOf(g.className).female"
+              :focus="statsOf(g.className).focus"
+              :extra-chips="[
+                { text: `${g.failTimes} 人次不及格`, tone: g.failTimes ? 'danger' : 'ok' },
+                { text: `加权均分 ${g.avgScore}` },
+                { text: `及格率 ${pct(g.passRate)}` }
+              ]"
+              :head-teacher="headTeacherOf(g.className)"
+              @click="openClass('academic', g.className)"
+            />
+          </ClassGrid>
           <EmptyState v-else icon="DataLine" title="暂无学业成绩" description="点击「录入成绩」或「新建考试」开始">
             <template #action><el-button type="primary" @click="openAddScore">录入成绩</el-button></template>
           </EmptyState>
@@ -151,15 +160,24 @@
             <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.avgTotal }}</span><span class="score-stat__label">平均总分</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.maxTotal }}</span><span class="score-stat__label">最高总分</span></div>
           </div>
-          <div v-if="zongceClassCards.length" class="score-class-grid">
-            <div v-for="g in zongceClassCards" :key="g.className" class="score-class-card" v-activate @click="openClass('zongce', g.className)">
-              <div class="score-class-card__name">{{ g.className }}</div>
-              <div class="score-class-card__nums">
-                <span class="score-class-card__num">平均分 {{ g.avgTotal }}</span>
-                <span class="score-class-card__num">最高分 {{ g.bestTotal }}</span>
-              </div>
-            </div>
-          </div>
+          <ClassGrid v-if="zongceClassCards.length">
+            <ClassCard
+              v-for="g in zongceClassCards"
+              :key="g.className"
+              v-activate
+              :name="g.className"
+              :count="statsOf(g.className).total"
+              :male="statsOf(g.className).male"
+              :female="statsOf(g.className).female"
+              :focus="statsOf(g.className).focus"
+              :extra-chips="[
+                { text: `平均分 ${g.avgTotal}` },
+                { text: `最高分 ${g.bestTotal}` }
+              ]"
+              :head-teacher="headTeacherOf(g.className)"
+              @click="openClass('zongce', g.className)"
+            />
+          </ClassGrid>
           <EmptyState v-else icon="DataLine" title="暂无综测成绩" description="点击「录入综测」开始">
             <template #action><el-button type="primary" @click="openAddZongce">录入综测</el-button></template>
           </EmptyState>
@@ -246,15 +264,24 @@
             <div class="score-stat"><span class="score-stat__value">{{ gpaStats.avg }}</span><span class="score-stat__label">{{ gpaSemester ? '学期平均绩点' : '总成绩平均绩点' }}</span></div>
             <div class="score-stat"><span class="score-stat__value">{{ gpaStats.max }}</span><span class="score-stat__label">最高绩点</span></div>
           </div>
-          <div v-if="gpaClassCards.length" class="score-class-grid">
-            <div v-for="g in gpaClassCards" :key="g.className" class="score-class-card" v-activate @click="openClass('gpa', g.className)">
-              <div class="score-class-card__name">{{ g.className }}</div>
-              <div class="score-class-card__nums">
-                <span class="score-class-card__num">平均绩点 {{ g.avgGpa }}</span>
-                <span class="score-class-card__num">最高绩点 {{ g.bestGpa }}</span>
-              </div>
-            </div>
-          </div>
+          <ClassGrid v-if="gpaClassCards.length">
+            <ClassCard
+              v-for="g in gpaClassCards"
+              :key="g.className"
+              v-activate
+              :name="g.className"
+              :count="statsOf(g.className).total"
+              :male="statsOf(g.className).male"
+              :female="statsOf(g.className).female"
+              :focus="statsOf(g.className).focus"
+              :extra-chips="[
+                { text: `平均绩点 ${g.avgGpa}` },
+                { text: `最高绩点 ${g.bestGpa}` }
+              ]"
+              :head-teacher="headTeacherOf(g.className)"
+              @click="openClass('gpa', g.className)"
+            />
+          </ClassGrid>
           <EmptyState v-else icon="DataLine" title="暂无绩点数据" description="由各学期成绩自动换算（满绩点 4.0）" />
         </template>
 
@@ -434,10 +461,20 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+
+// 班级卡片上的班级级数字（人数 / 男女 / 重点关注）：来自学生表，与成绩无关 ——
+// 卡片上那三个成绩数（不及格 / 均分 / 及格率）才是本页自己的。
+// 三个页签共用这一份，所以只算一次。
+const classStatsMap = computed(() => classStats(store))
+function statsOf(className) { return classStatsMap.value.get(className) || EMPTY_STATS }
+function headTeacherOf(className) { return classInfoOf(store, className).headTeacher || '' }
 
 // 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
 const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '', classZongceTerm: '' })
@@ -845,14 +882,9 @@ function onExamSubmit(data) {
 .score-stat__label { font-size: 13px; color: var(--text-3); }
 .filter-row { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 
-.score-class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.score-class-card { padding: 16px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); cursor: pointer; transition: all .15s; }
-.score-class-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.07); border-color: var(--accent, #6B8AFF); }
-.score-class-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
-.score-class-card__stat { font-size: 12px; color: var(--text-2); margin-top: 8px; }
-.score-class-card__nums { display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
-.score-class-card__num { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 3px 10px; border-radius: 999px; }
-.score-class-card__last { margin-top: 10px; font-size: 12px; color: var(--text-mute); }
+/* .score-class-grid / .score-class-card 于 2026-10-06 删除 —— 三个页签
+   （成绩 / 综测 / 绩点）此前共用这一份，现在共用 ClassGrid + ClassCard，
+   本页只传每张卡片自己的几个数。 */
 
 .back-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
 .back-bar__title { font-size: 16px; font-weight: 700; color: var(--text-1); }

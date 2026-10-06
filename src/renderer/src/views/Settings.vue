@@ -41,9 +41,15 @@
                   </el-select>
                 </el-form-item>
                 <el-form-item label="管理班级">
-                  <el-select v-model="settingsForm.classes" multiple filterable allow-create default-first-option placeholder="选择管理班级（可多选）" style="width: 100%">
-                    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-                  </el-select>
+                  <!-- 这里原先是一个多选下拉（选项来自 store.classList，即"学生表里
+                       出现过的班名"）—— 那个下拉**只能选已经存在的班**，新建的班
+                       根本选不出来，allow-create 存进去之后也没有任何地方能改它。
+                       改成只读一行 + 指向下面的「班级清单」：新建、改名、登记班主任
+                       都归那一张卡管，一处编辑。 -->
+                  <span class="form-readonly">
+                    {{ classesText || '还没有登记班级' }}
+                    <el-button link type="primary" size="small" @click="focusClassCard">去班级清单 ▸</el-button>
+                  </span>
                 </el-form-item>
                 <el-form-item>
                   <el-button type="primary" class="save-btn" @click="saveSettings">
@@ -57,6 +63,92 @@
 
         <el-tabs v-model="activeSettingsTab" class="settings-tabs">
           <el-tab-pane label="⭐ 常用设置" name="common">
+        <!-- 班级清单与班级档案 -->
+        <el-card ref="classCardEl" shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🏫 班级清单</span>
+              <span class="card-badge">{{ classRows.length }} 个班</span>
+            </div>
+          </template>
+
+          <p class="card-hint">
+            这里登记的班级会出现在首页「我的班级」和全站的班级筛选里。
+            导入学生名单时带进来的班名会自动出现在这里（标「未登记」），
+            认领一下就能补班主任和备注。
+          </p>
+
+          <div class="class-rows">
+            <div v-for="c in classRows" :key="c.className" class="class-row">
+              <div class="class-row__main">
+                <span class="class-row__name">{{ c.className }}</span>
+                <span v-if="!c.registered" class="class-row__tag">未登记</span>
+                <span v-if="c.headTeacher" class="class-row__meta">班主任 {{ c.headTeacher }}</span>
+              </div>
+              <span class="class-row__count">{{ c.total }} 人</span>
+              <div class="class-row__ops">
+                <el-button link type="primary" size="small" @click="openClassInfo(c)">
+                  {{ c.registered ? '档案' : '登记' }}
+                </el-button>
+                <el-button
+                  v-if="c.registered"
+                  link
+                  type="info"
+                  size="small"
+                  @click="unregisterClass(c.className)"
+                >取消登记</el-button>
+              </div>
+            </div>
+            <div v-if="!classRows.length" class="class-rows__empty">
+              还没有班级。在下面输入班名添加，或者直接导入学生名单。
+            </div>
+          </div>
+
+          <div class="class-add">
+            <el-input
+              v-model="newClassName"
+              placeholder="班名，如 2024级计算机1班"
+              maxlength="40"
+              class="class-add__input"
+              @keyup.enter="addClass"
+            />
+            <el-button type="primary" @click="addClass">
+              <el-icon><Plus /></el-icon> 添加班级
+            </el-button>
+          </div>
+
+          <!-- 班级档案：班主任 / 备注 / 标签。成员**不在**这里维护 ——
+               班级成员永远从学生实时算（见 utils/classList.js 顶部），
+               落一份到档案里就会出现两份真相。 -->
+          <el-dialog v-model="classInfoOpen" :title="classInfoForm.className + ' · 班级档案'" width="440px">
+            <el-form label-width="70px" size="default" class="settings-form">
+              <el-form-item label="班主任">
+                <el-input v-model="classInfoForm.headTeacher" placeholder="班主任姓名（可留空）" />
+              </el-form-item>
+              <el-form-item label="标签">
+                <el-select
+                  v-model="classInfoForm.tags"
+                  multiple
+                  filterable
+                  allow-create
+                  default-first-option
+                  placeholder="如：重点班 / 校企合作"
+                  style="width: 100%"
+                >
+                  <el-option v-for="t in classTagOptions" :key="t" :label="t" :value="t" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="备注">
+                <el-input v-model="classInfoForm.notes" type="textarea" :rows="3" placeholder="班级情况、需要长期盯的事（可留空）" />
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="classInfoOpen = false">取消</el-button>
+              <el-button type="primary" @click="saveClassInfo">保存</el-button>
+            </template>
+          </el-dialog>
+        </el-card>
+
         <!-- 学期与摸排 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -809,6 +901,7 @@ import { exportDiagnosticPackage } from '../utils/ebridge'
 import { useTierStore } from '../features/tierStore'
 import FeedbackDialog from '../components/feedback/FeedbackDialog.vue'
 import { RULE_DESCRIPTIONS } from '../utils/ai/alertPanel'
+import { managedClasses, classInfoOf, classInfoPatch, toClassNameList } from '../utils/classList'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import {
   updateState,
@@ -1044,12 +1137,14 @@ function toArr(v) {
 // 下拉本身是 multiple + allow-create：字典一定会过期（明年就有新年级），
 // 而辅导员管的年级本来就可能不止字典里那几个。
 
+// classes 于 2026-10-06 从这里移出：班级清单改由下面的「班级清单」卡直接读写
+// `store.settings.classes`。留在这里的话会出现两份真相 —— 用户在班级卡里加了
+// 一个班，再点「保存身份信息」，这个表单里那份旧数组会把新班覆盖掉。
 const settingsForm = reactive({
   school: '',
   department: '',
   userName: '',
   grade: [],
-  classes: [],
   semesterLabel: '',
   semesterStart: '',
   psychPeriod: 'month'
@@ -1131,10 +1226,125 @@ function resetAlerts() {
 // 概要条展示
 const briefInitial = computed(() => (settingsForm.userName || '?').slice(0, 1))
 const gradeText = computed(() => toArr(settingsForm.grade).join('、'))
+// 读 store.settings 而不是 settingsForm：班级清单那张卡直接写 store，
+// 这份摘要要跟着它走（上面那条注释解释了为什么不能有两份）。
 const classesText = computed(() => {
-  const c = toArr(settingsForm.classes)
+  const c = toClassNameList(store.settings?.classes)
   return c.length ? `${c.length} 个班` : ''
 })
+
+// ===== 班级清单与班级档案（2026-10-06）=====
+//
+// 班级从一个"学生身上的字符串"升成一件可以登记、备注、看人数的事。
+// 三件事都落在一个地方：
+//   · `settings.classes`  —— 登记清单（原来只在身份表单里，全站只被侧边栏
+//     那行摘要读过，既不能新建也不能删）
+//   · `settings.classInfo` —— 每班的班主任 / 备注 / 标签
+//   · 班级成员              —— **不落库**，永远从学生表实时算（同 utils/classList.js）
+//
+// 不新增持久化集合的原因见计划 D1：新增集合要同步 18 处清单 + 一次
+// SCHEMA_VERSION 迁移，而班级档案本质是配置、不是记录。
+
+const classCardEl = ref(null)
+const newClassName = ref('')
+
+/** 班级行：登记清单 ∪ 学生里出现过的班名，带人数与班主任 */
+const classRows = computed(() => managedClasses(store).map(c => ({
+  ...c,
+  headTeacher: classInfoOf(store, c.className).headTeacher || ''
+})))
+
+/** 标签的可选值：所有班级已经用过的标签 —— 同一件事别让人手打两遍 */
+const classTagOptions = computed(() => {
+  const all = store.settings?.classInfo || {}
+  return [...new Set(Object.values(all).flatMap(i => i?.tags || []))].sort()
+})
+
+/** 直接写 store.settings（不走 settingsForm，也不点保存按钮）——
+ *  加一个班、补一个班主任都是**当下就生效**的小事，没有"填一半先别存"的语义。 */
+function writeSettings(patch) {
+  store.settings = { ...store.settings, ...patch }
+  store.markDirty('settings')
+}
+
+function addClass() {
+  const name = newClassName.value.trim()
+  if (!name) return
+  const list = toClassNameList(store.settings?.classes)
+  if (list.includes(name)) {
+    ElMessage.info(`「${name}」已经在清单里了`)
+    return
+  }
+  writeSettings({ classes: [...list, name] })
+  newClassName.value = ''
+  ElMessage.success(`已添加「${name}」`)
+}
+
+/**
+ * 取消登记 —— **不是删班**。
+ *
+ * 学生还在、记录还在，只是它不再算"我在名单里登记的班"。如果这个班还有学生，
+ * 它照旧会以「未登记」的样子留在清单里（学生是真相），这也是为什么这个按钮
+ * 不叫「删除」：一个叫删除的按钮把班删了、学生却还在，是最说不清的状态。
+ */
+async function unregisterClass(className) {
+  try {
+    await ElMessageBox.confirm(
+      `「${className}」将不再算作你登记的班级。学生和记录都不会删，` +
+      '如果这个班里还有学生，它会以「未登记」的样子继续留在清单里。',
+      '取消登记',
+      { type: 'warning', confirmButtonText: '取消登记', cancelButtonText: '保持登记' }
+    )
+  } catch (_) {
+    return
+  }
+  const list = toClassNameList(store.settings?.classes).filter(c => c !== className)
+  const info = { ...(store.settings?.classInfo || {}) }
+  delete info[className]
+  writeSettings({ classes: list, classInfo: info })
+  ElMessage.success('已取消登记')
+}
+
+// 班级档案对话框
+const classInfoOpen = ref(false)
+// 键用 `notes` 不是 `note`：这里就是一条备注（与 Party 那个"说明 note 并存 notes"
+// 的语义无关），单数 note 已被 enums.test.js ⑥ 那道棘轮禁掉——当初 org/graduate
+// 就是因为写了 note 而读的时候读 notes，填了不显示。
+const classInfoForm = reactive({ className: '', headTeacher: '', notes: '', tags: [] })
+
+function openClassInfo(row) {
+  const info = classInfoOf(store, row.className)
+  Object.assign(classInfoForm, {
+    className: row.className,
+    headTeacher: info.headTeacher || '',
+    notes: info.notes || '',
+    tags: Array.isArray(info.tags) ? [...info.tags] : []
+  })
+  classInfoOpen.value = true
+}
+
+function saveClassInfo() {
+  const name = classInfoForm.className
+  if (!name) return
+  const next = classInfoPatch(store, name, {
+    headTeacher: classInfoForm.headTeacher.trim(),
+    notes: classInfoForm.notes.trim(),
+    tags: classInfoForm.tags
+  })
+  // 顺手把"还没登记但填了档案"的班登记进来 —— 用户在这个框里填了班主任，
+  // 意思显然是他管这个班，不该还要他再去点一次「添加班级」。
+  const list = toClassNameList(next.classes)
+  const classes = list.includes(name) ? list : [...list, name]
+  writeSettings({ classes, classInfo: next.classInfo })
+  classInfoOpen.value = false
+  ElMessage.success('班级档案已保存')
+}
+
+/** 身份表单那一行「去班级清单 ▸」：滚到这张卡 */
+function focusClassCard() {
+  const el = classCardEl.value?.$el || classCardEl.value
+  if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 onMounted(async () => {
   const saved = store.settings
@@ -1144,7 +1354,6 @@ onMounted(async () => {
       department: saved.department || '',
       userName: saved.userName || saved.counselor || '',
       grade: toArr(saved.grade),
-      classes: toArr(saved.classes),
       semesterLabel: saved.semesterLabel || '',
       semesterStart: saved.semesterStart || '',
       psychPeriod: saved.psychPeriod || 'month'
@@ -1679,6 +1888,11 @@ function downloadTemplate() {
 .profile-card :deep(.el-collapse) { border: none; }
 .profile-card :deep(.el-collapse-item__wrap) { border: none; }
 .profile-collapse { margin-top: 14px; }
+/* 折起来的那一行不给标题 —— 上面那条摘要本身就是开关（右端写着「编辑 ▸ / 收起 ▴」）。
+   但 Element Plus 折叠项**默认永远画一条 header**，没标题就只剩一个孤零零的箭头，
+   还会占出一条空荡荡的横条（截图里就是一块莫名的留白）。整条藏掉，动画照旧由
+   el-collapse 的 v-model 驱动。 */
+.profile-collapse :deep(.el-collapse-item__header) { display: none; }
 .profile-brief--clickable { cursor: pointer; margin-bottom: 0; transition: box-shadow .2s, transform .15s; }
 .profile-brief--clickable:hover { box-shadow: 0 2px 10px rgba(0,0,0,.05); }
 .profile-brief--clickable:active { transform: scale(.995); }
@@ -1751,6 +1965,38 @@ function downloadTemplate() {
 .profile-brief__name { font-size: 16px; font-weight: 700; color: var(--text-1); }
 .profile-brief__meta { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
 .profile-brief__scope { font-size: 12px; color: var(--accent-ink); margin-top: 3px; }
+
+/* ===== 班级清单 ===== */
+.card-hint {
+  font-size: 12.5px; color: var(--text-3); line-height: 1.7;
+  margin: -4px 0 14px;
+}
+.class-rows { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
+.class-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; border-radius: var(--r-sm, 10px);
+  background: var(--card-2, #fafafa);
+}
+.class-row__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.class-row__name { font-size: 14px; font-weight: 600; color: var(--text-1); }
+/* 「未登记」= 学生表里冒出来的班名，还没被认领。用警示色而不是灰：
+   它是"要不要把它算成我的班"这个问题本身，不是一条说明。 */
+.class-row__tag {
+  font-size: 11px; padding: 1px 8px; border-radius: 99px;
+  color: var(--warn-ink); background: var(--warn-soft);
+}
+.class-row__meta { font-size: 12px; color: var(--text-3); }
+.class-row__count { font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+.class-row__ops { display: flex; align-items: center; gap: 2px; }
+.class-rows__empty { font-size: 12.5px; color: var(--text-mute); padding: 10px 2px; }
+.class-add { display: flex; gap: 8px; }
+.class-add__input { max-width: 320px; }
+
+/* 身份表单里那条只读的「管理班级」（编辑入口在班级清单卡） */
+.form-readonly {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--text-2);
+}
 
 /* ===== 表单 ===== */
 .settings-form :deep(.el-form-item) { margin-bottom: 16px; }

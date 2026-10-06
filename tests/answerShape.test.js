@@ -507,8 +507,20 @@ describe('⑥ 没抽到形态 / 答不了形态 → 概览一个字节都不改'
     const w = answerQuestion('预警帮扶近半年趋势', store, { now: NOW })
     expect(w.shapeMode).toBe('trend')
     expect(w.plain).toContain('共 2 条')
-    // 「这个月」会把没记录的月份筛空 → 诚实报"筛完没有记录"而不是硬画空趋势
-    const s = answerQuestion('预警帮扶这个月趋势', store, { now: NOW })
+    // 「这个月」会把没记录的月份筛空 → 诚实报"筛完没有记录"而不是硬画空趋势。
+    //
+    // 这一条**必须自己钉死日期**：fixture 里的 dayOffset 是相对**真实今天**算的
+    // （riskRadar / workSummarySync 那些用例要靠它才是"本月记录"），而这里的 NOW
+    // 钉死在 2026-10-15。平时两者月份相同、看不出问题；一到 2026-10-07，
+    // dayOffset(-6) 就滑进十月，本月不再是空的 —— 这条断言会随日历自己翻红。
+    // 用一份日期在九月的预警，把"这个月"与"近半年"分开。
+    const sept = makeStore({
+      warnhelp: [
+        { id: 'w1', studentName: '丁一', warnType: '成绩预警', status: '预警中', date: '2026-09-25' },
+        { id: 'w2', studentName: '李四', warnType: '学分预警', status: '已帮扶', date: '2026-09-10' }
+      ]
+    })
+    const s = answerQuestion('预警帮扶这个月趋势', sept, { now: NOW })
     expect(s.shapeMode).toBeNull()
     expect(s.plain).toContain('筛完没有记录')
   })

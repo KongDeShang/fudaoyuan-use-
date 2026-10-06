@@ -5,6 +5,9 @@ import { pruneLogs } from '../utils/operationLog'
 import { migrateLoadedData } from '../utils/dataMigration'
 import { undoImportMerge } from '../utils/studentImport'
 import { PRE_MIGRATION_KEY } from '../utils/migrationBackup'
+// 班级清单的自然序（classList 用的那一条）。classList.js 不认识 store ——
+// 它的函数都收 store 当参数，所以这里引它不会形成循环依赖。
+import { sortClasses } from '../utils/classList'
 
 /**
  * 全局应用状态
@@ -98,9 +101,13 @@ export const useAppStore = defineStore('app', () => {
    *
    * 只取在读生（与各处原实现一致）：往届生的班级不进筛选项，
    * 否则毕业归档之后筛选下拉里会冒出一批点进去没有记录的班级。
+   *
+   * 2026-10-06 换成 sortClasses（自然序）：原来是裸 `.sort()` —— **字符串排序**，
+   * 于是「计算机10班」排在「计算机2班」前面。这个下拉出现在十几个筛选区里，
+   * 每次找班级都要在错位的顺序里翻。
    */
   const classList = computed(() =>
-    [...new Set(students.value.map(s => s.class).filter(Boolean))].sort()
+    sortClasses([...new Set(students.value.map(s => s.class).filter(Boolean))])
   )
 
   // ===== 就业资料 =====
@@ -137,6 +144,15 @@ export const useAppStore = defineStore('app', () => {
   const profileSection = ref('')
   // 全局档案请求信号（App.vue 顶层 watch 后消费，打开全局全息档案抽屉）
   const globalProfileId = ref('')
+  // 跨页「按这个班看学生」的信号（{ className, at }，Students.vue watch 后消费）。
+  // 首页「我的班级」那张卡片点了就该落到这个班的学生上 —— 只 push('/students')
+  // 会落到"全校学生"上，用户还得自己再筛一次，等于那张卡片没接任何东西。
+  //
+  // 与 profileRequest 同一个套路（transient 信号，不落库、不进快照）：
+  // 值是 null 表示没有待处理的请求，消费方处理完置回 null。
+  // Students.vue 那边的筛选状态是自己的 ref（不是 useViewState），
+  // 所以只能靠信号对接，不能靠共享状态直接改。
+  const classFocus = ref(null)
 
   // ===== 持久化相关 =====
   const dbReady = ref(false)
@@ -777,6 +793,7 @@ export const useAppStore = defineStore('app', () => {
     profileRequest,
     profileSection,
     globalProfileId,
+    classFocus,
     // 派生
     classList,
     studentNames,
@@ -823,6 +840,16 @@ export const useAppStore = defineStore('app', () => {
      */
     requestProfile(studentId) {
       profileRequest.value = { id: studentId, at: Date.now() }
+    },
+    /**
+     * 跨页请求「看这个班的学生」（首页「我的班级」卡片）。
+     *
+     * 发完信号自己 push('/students') 是调用方的事 —— store 不认识路由。
+     * `at` 不是给消费方用的，是让**同一个班连点两次**也能触发 watch
+     * （对象换了引用），否则第二次点等于没反应。
+     */
+    requestClassFocus(className) {
+      classFocus.value = className ? { className, at: Date.now() } : null
     },
     /**
      * 全局档案请求：由 App.vue 顶层 watch 消费并打开全局全息档案抽屉。

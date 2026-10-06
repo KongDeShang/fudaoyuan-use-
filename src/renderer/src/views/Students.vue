@@ -71,23 +71,28 @@
       <el-button size="small" link @click="lastImport = null">知道了</el-button>
     </div>
 
-    <!-- 班级卡片视图：以班级分类总览 -->
-    <div v-if="view === 'classes'" class="class-grid">
-      <div v-for="g in classCards" :key="g.className" class="class-card" v-activate @click="openClass(g.className)">
-        <div class="class-card__head">
-          <span class="class-card__name">{{ g.className }}</span>
-          <span v-if="g.focus" class="class-card__focus">重点 {{ g.focus }} 人</span>
-        </div>
-        <div class="class-card__stats">
-          <span class="class-card__stat">学生 {{ g.students.length }} 人</span>
-          <span v-if="g.male" class="class-card__stat">男 {{ g.male }}</span>
-          <span v-if="g.female" class="class-card__stat">女 {{ g.female }}</span>
-        </div>
-      </div>
+    <!-- 班级卡片视图：以班级分类总览。卡片与栅格都是共享组件
+         （components/class/），本页只提供数据 —— 这也是全站第一次
+         把「10 个班」而不是「300 个学生」摆在第一屏上。 -->
+    <ClassGrid v-if="view === 'classes'">
+      <ClassCard
+        v-for="g in classCards"
+        :key="g.className"
+        v-activate
+        :name="g.className"
+        :count="g.students.length"
+        :male="g.male"
+        :female="g.female"
+        :focus="g.focus"
+        :clue="g.clue"
+        ok-text="一切正常"
+        :head-teacher="g.headTeacher"
+        @click="openClass(g.className)"
+      />
       <div v-if="!classCards.length" style="grid-column: 1/-1; padding: 40px 0">
         <EmptyState icon="User" title="暂无班级数据" />
       </div>
-    </div>
+    </ClassGrid>
 
     <!-- 班级视图：返回 + 筛选 + 该班学生卡片 -->
     <template v-else>
@@ -242,6 +247,9 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { naturalCompare, warnClue, classInfoOf } from '../utils/classList'
 
 // keep-alive 的 include 按组件名匹配。`<script setup>` 虽然能从文件名推断出
 // "Students"，显式写死一份更稳 —— 改名或换目录时不会静默失效。
@@ -277,7 +285,16 @@ const classCards = computed(() => {
   })
   return [...map.values()]
     .filter(g => !searchQuery.value.trim() || g.className.includes(searchQuery.value.trim()))
-    .sort((a, b) => a.className.localeCompare(b.className, 'zh'))
+    // sortClasses 而不是 localeCompare：字符串排序会把「计算机10班」排在
+    // 「计算机2班」前面（'1' < '2'）。
+    .sort((a, b) => naturalCompare(a.className, b.className))
+    // 线索与班主任在**分组之后**一次算好，不在模板里逐张卡片查 —— 模板里
+    // 调 warnClue 会在每次重渲染时把 warnhelp 全表过滤十遍。
+    .map(g => ({
+      ...g,
+      clue: warnClue(store, g.className),
+      headTeacher: classInfoOf(store, g.className).headTeacher || ''
+    }))
 })
 // P14：画像标签（最多 4 个）
 function tagsOf (student) {
@@ -293,6 +310,18 @@ function backToClasses() {
   filterClass.value = ''
   view.value = 'classes'
 }
+
+// 首页「我的班级」那张卡片点进来的落点：直接打开那个班的学生列表。
+//
+// 为什么是 watch 而不是 onActivated：本页在 keep-alive 里，从首页 push 过来时
+// 组件**可能已经挂载着**（只是被缓存），那时 onActivated 跑在信号到达之前；
+// 也可能是第一次挂载，那时 watch 的 immediate 这一下就是唯一的机会。
+// 两种时序都接得住，所以用 immediate: true 的 watch。
+watch(() => store.classFocus, (v) => {
+  if (!v) return
+  openClass(v.className)
+  store.classFocus = null   // 消费掉：不然从别的页切回来会被再弹一次
+}, { immediate: true })
 
 // 全息档案抽屉
 const profileOpen = ref(false)
@@ -869,30 +898,8 @@ function onExport (cmd) {
   flex-wrap: wrap;
 }
 
-/* 班级卡片视图 */
-.class-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 14px;
-}
-.class-card {
-  padding: 16px;
-  background: var(--card, #fff);
-  border: 1px solid var(--line, #e5e3de);
-  border-radius: var(--r-lg, 12px);
-  cursor: pointer;
-  transition: all .15s;
-}
-.class-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0,0,0,.07);
-  border-color: var(--accent, #6B8AFF);
-}
-.class-card__head { display: flex; align-items: center; justify-content: space-between; }
-.class-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
-.class-card__focus { font-size: 12px; color: var(--danger-ink, #b33431); background: rgba(217, 48, 48, .08); padding: 2px 8px; border-radius: 999px; }
-.class-card__stats { display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
-.class-card__stat { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 3px 10px; border-radius: 999px; }
+/* 班级卡片视图的栅格与卡片样式于 2026-10-06 删除 —— 换成共享的 ClassGrid +
+   ClassCard（components/class/），本页此前那一份与另外三个页面逐字相同。 */
 
 .class-view-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
 .class-view-title { font-size: 15px; font-weight: 600; color: var(--text-1); }

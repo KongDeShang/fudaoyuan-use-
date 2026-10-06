@@ -43,21 +43,26 @@
       </div>
     </div>
 
-    <!-- 班级卡片 -->
-    <div v-if="classGroups.length" class="warn-class-grid">
-      <div v-for="g in classGroups" :key="g.className" class="warn-class-card" v-activate @click="openClass(g.className)">
-        <div class="warn-class-card__head">
-          <span class="warn-class-card__name">{{ g.className }}</span>
-          <span v-if="g.red" class="warn-class-card__red">红 {{ g.red }}</span>
-        </div>
-        <div class="warn-class-card__stats">
-          <span class="warn-class-card__stat">预警 {{ g.records.length }} 人</span>
-          <span v-if="g.yellow" class="warn-class-card__stat warn-class-card__stat--yellow">黄 {{ g.yellow }}</span>
-          <span v-if="g.red" class="warn-class-card__stat warn-class-card__stat--red">红 {{ g.red }}</span>
-        </div>
-        <div class="warn-class-card__last">最近预警 {{ g.lastDate }}</div>
-      </div>
-    </div>
+    <!-- 班级卡片：卡片与栅格都是共享组件，本页只声明自己的几个数
+         （预警条数、黄/红分布、最近一次）。大数字是**班上共多少人** ——
+         原来那个位置写的是"有预警记录的人数"，会让人以为这个班只有 5 个人。 -->
+    <ClassGrid v-if="classGroups.length">
+      <ClassCard
+        v-for="g in classCards"
+        :key="g.className"
+        v-activate
+        :name="g.className"
+        :count="g.total"
+        :male="g.male"
+        :female="g.female"
+        :focus="g.focus"
+        :badge="g.red ? `红 ${g.red}` : ''"
+        :extra-chips="warnChips(g)"
+        :clue="g.lastDate ? `最近预警 ${g.lastDate}` : ''"
+        :head-teacher="g.headTeacher"
+        @click="openClass(g.className)"
+      />
+    </ClassGrid>
     <EmptyState v-else icon="Warning" title="暂无学业预警" description="点击上方按钮新增预警记录">
       <template #action><el-button type="primary" @click="openAdd">新增预警</el-button></template>
     </EmptyState>
@@ -145,6 +150,9 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -267,6 +275,27 @@ const {
   // classStudentsSource 保持默认：传了 source 之后，抽屉里那份名单取的是
   // scopedRecords 中属于该班的记录 —— 与 'group' 模式的结果相同
 })
+
+// 卡片上的班级级数字（人数 / 男女 / 重点关注）来自学生表；预警相关的几个数
+// 来自记录（当前筛选后的 scopedRecords）。两者分开取，是因为它们本来就是
+// 两件事 —— 见上面 scopedRecords 的注释。
+const classStatsMap = computed(() => classStats(store))
+const classCards = computed(() => classGroups.value.map(g => ({
+  ...(classStatsMap.value.get(g.className) || EMPTY_STATS),
+  ...g,
+  headTeacher: classInfoOf(store, g.className).headTeacher || ''
+})))
+
+/**
+ * 卡片上「预警 N 人 / 黄 N」两条。**红色不在这里** —— 它在右上角那个胶囊里
+ * （badge），因为红预警是这张卡片上唯一需要立刻行动的数，值得占最显眼的位置。
+ * 上一版把红同时写成胶囊和一条 chip，同一个数在一张卡片上出现两遍。
+ */
+function warnChips(g) {
+  const chips = [{ text: `预警 ${g.records.length} 人` }]
+  if (g.yellow) chips.push({ text: `黄 ${g.yellow}`, tone: 'warn' })
+  return chips
+}
 </script>
 
 <style scoped>
@@ -281,17 +310,9 @@ const {
 .warn-stat--yellow .warn-stat__value { color: var(--warn-ink, #8a5d0a); }
 .warn-stat--red .warn-stat__value { color: var(--danger-ink, #b33431); }
 
-.warn-class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.warn-class-card { padding: 16px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); cursor: pointer; transition: all .15s; }
-.warn-class-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.07); border-color: var(--accent, #6B8AFF); }
-.warn-class-card__head { display: flex; align-items: center; justify-content: space-between; }
-.warn-class-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
-.warn-class-card__red { font-size: 12px; color: var(--danger-ink, #b33431); background: rgba(217, 48, 48, .08); padding: 2px 8px; border-radius: 999px; }
-.warn-class-card__stats { display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
-.warn-class-card__stat { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 3px 10px; border-radius: 999px; }
-.warn-class-card__stat--yellow { color: var(--warn-ink, #8a5d0a); }
-.warn-class-card__stat--red { color: var(--danger-ink, #b33431); }
-.warn-class-card__last { margin-top: 10px; font-size: 12px; color: var(--text-mute); }
+/* .warn-class-grid / .warn-class-card 于 2026-10-06 删除：换成共享的
+   ClassGrid + ClassCard。本栏目独有的「预警条数 + 黄/红分布 + 最近一次」
+   现在走 extra-chips / badge / clue。 */
 
 .drawer-toolbar { margin-bottom: 12px; }
 .warn-student-list { display: flex; flex-direction: column; gap: 8px; }

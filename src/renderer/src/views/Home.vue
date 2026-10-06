@@ -66,6 +66,47 @@
       </div>
     </div>
 
+    <!-- 我的班级：首页第一眼看到的应该是「我管的 10 个班」，不是 300 个学生。
+         带 10 个班的人每天是"从班往下看"的，而首页此前一个班级维度都没有
+         （905 行里全是学生总数、待办、预警这些与班无关的数）。
+         卡片本身是共享组件（components/class/），这里只决定"点它去哪" ——
+         去学生页并直接落到那个班（走 store.requestClassFocus 信号）。 -->
+    <el-card v-if="myClasses.length" class="section-card class-section" shadow="hover">
+      <template #header>
+        <div class="card-header">
+          <div class="card-header__left">
+            <span class="card-title">🏫 我的班级</span>
+            <span class="card-subtitle">{{ myClasses.length }} 个班 · {{ store.students.length }} 名学生</span>
+          </div>
+          <div class="card-header__right">
+            <el-button link type="primary" size="small" @click="$router.push('/settings')">
+              管理班级 ▸
+            </el-button>
+          </div>
+        </div>
+      </template>
+      <!-- 卡片上不给 badge：重点人数只由 chips 行说一次（组件内部的「关注 N」）。
+           原先这里挂过一个「重点 N 人」的红胶囊，与那个 chip 是同一个数 ——
+           一排十张卡看过去就是噪音；处分/成绩/预警那些页也都只用 chip 说这个数。 -->
+      <ClassGrid>
+        <ClassCard
+          v-for="c in myClasses"
+          :key="c.className"
+          v-activate
+          :name="c.className"
+          :count="c.total"
+          :male="c.male"
+          :female="c.female"
+          :focus="c.focus"
+          :clue="c.clue"
+          ok-text="一切正常"
+          :head-teacher="c.headTeacher"
+          :registered="c.registered"
+          @click="openClass(c.className)"
+        />
+      </ClassGrid>
+    </el-card>
+
     <!-- 今日待办 + 预警提醒 -->
     <el-row :gutter="16" class="top-row">
       <el-col :span="16">
@@ -343,12 +384,34 @@ import TrendChart from '../components/data-display/TrendChart.vue'
 import StudentDonut from '../components/home/StudentDonut.vue'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import { useDashboard } from '../utils/useDashboard'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { managedClasses, warnClue, classInfoOf } from '../utils/classList'
 
 const store = useAppStore()
 const workSummaryVisible = ref(false)
 
 /** 库里还有示例数据 → 显示常驻标识与「清除示例数据」入口（见 utils/demo.js 的标记约定） */
 const demoActive = computed(() => hasDemoData(store))
+
+/**
+ * 我的班级：设置里登记的 ∪ 学生表里出现过的（见 utils/classList.js）。
+ *
+ * 用差集而不是"从学生分组"：**刚在设置里建好、还没导名单的班**也要出现
+ * （显示 0 人），否则辅导员建完班回到首页会以为没保存。
+ * 空库时整块不渲染 —— 上面那条「还没有学生档案」的引导才是那时的入口。
+ */
+const myClasses = computed(() => managedClasses(store).map(c => ({
+  ...c,
+  clue: warnClue(store, c.className),
+  headTeacher: classInfoOf(store, c.className).headTeacher || ''
+})))
+
+/** 点班级卡片 → 去学生页并直接落到这个班（Students.vue 消费 classFocus 信号） */
+function openClass(className) {
+  store.requestClassFocus(className)
+  router.push('/students')
+}
 
 async function generateDemo() {
   try {
@@ -662,6 +725,14 @@ onMounted(() => {
   color: var(--danger, #F87171) !important;
   font-weight: 500;
 }
+
+/* ===== 我的班级 =====
+   这一块在 .top-row 那两栏**之外**（整宽），所以自己带下边距 —— 上面
+   那些卡片都由 el-row 的 :gutter 负责间距，不在这套里。 */
+.class-section { margin-bottom: 16px; }
+/* 卡片在栅格里的最小高度对齐：有的班有「关注 3」这条 chip、有的没有，
+   不锁高度的话同一行两张卡片会差一行、下面一行的卡片跟着错位。 */
+.class-section :deep(.class-card) { min-height: 108px; }
 
 /* ===== 预警列表 ===== */
 .alert-card :deep(.el-card__header) {

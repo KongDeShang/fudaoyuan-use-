@@ -12,17 +12,24 @@
       </div>
     </div>
 
-    <!-- 班级卡片 -->
-    <div v-if="classGroups.length" class="disc-class-grid">
-      <div v-for="g in classGroups" :key="g.className" class="disc-class-card" v-activate @click="openClass(g.className)">
-        <div class="disc-class-card__name">{{ g.className }}</div>
-        <div class="disc-class-card__stats">
-          <span class="disc-class-card__stat">处分 {{ g.records.length }} 条</span>
-          <span class="disc-class-card__stat">学生 {{ g.students.length }} 人</span>
-        </div>
-        <div class="disc-class-card__last">最近处分 {{ g.lastDate }}</div>
-      </div>
-    </div>
+    <!-- 班级卡片：卡片与栅格都是共享组件（components/class/），
+         本页只声明"这个栏目多给哪几个数"（处分条数 + 最近一次） -->
+    <ClassGrid v-if="classGroups.length">
+      <ClassCard
+        v-for="g in classCards"
+        :key="g.className"
+        v-activate
+        :name="g.className"
+        :count="g.total"
+        :male="g.male"
+        :female="g.female"
+        :focus="g.focus"
+        :extra-chips="[{ text: `处分 ${g.records.length} 条` }]"
+        :clue="g.lastDate ? `最近处分 ${g.lastDate}` : ''"
+        :head-teacher="g.headTeacher"
+        @click="openClass(g.className)"
+      />
+    </ClassGrid>
     <EmptyState v-else icon="Warning" title="暂无处分记录" description="点击上方按钮新增处分记录">
       <template #action><el-button type="primary" @click="openAdd">新增处分</el-button></template>
     </EmptyState>
@@ -98,7 +105,7 @@
 </template>
 
 <script setup>
-import {} from 'vue'
+import { computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
@@ -108,6 +115,9 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -160,17 +170,24 @@ const {
   filterGroups: (g) => !ui.filterClass || g.className === ui.filterClass,
   studentExtra: (desc) => ({ lastType: desc[0].type })
 })
+
+// 卡片上的班级级数字（人数 / 男女 / 重点关注）来自学生表，**不是**来自处分记录 ——
+// 原来卡片上那个「学生 N 人」数是"有处分记录的学生数"，与"班上共多少人"
+// 是两个意思，摆在人数位置上会让人以为这个班只有 5 个人。
+const classStatsMap = computed(() => classStats(store))
+const classCards = computed(() => classGroups.value.map(g => ({
+  ...(classStatsMap.value.get(g.className) || EMPTY_STATS),
+  ...g,
+  headTeacher: classInfoOf(store, g.className).headTeacher || ''
+})))
 </script>
 
 <style scoped>
 .discipline-view { max-width: 1200px; margin: 0 auto; }
-.disc-class-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
-.disc-class-card { padding: 16px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); cursor: pointer; transition: all .15s; }
-.disc-class-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.07); border-color: var(--accent, #6B8AFF); }
-.disc-class-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
-.disc-class-card__stats { display: flex; gap: 12px; margin-top: 10px; }
-.disc-class-card__stat { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 3px 10px; border-radius: 999px; }
-.disc-class-card__last { margin-top: 10px; font-size: 12px; color: var(--text-mute); }
+/* .disc-class-grid / .disc-class-card 于 2026-10-06 删除：换成共享的
+   ClassGrid + ClassCard（本页此前那份与其他三页逐字相同，只是圆角与列宽
+   各写各的）。本栏目真正独有的部分只有"处分条数 + 最近一次"两个数，
+   现在传进 ClassCard 的 extra-chips / clue。 */
 
 .drawer-toolbar { margin-bottom: 12px; }
 .disc-student-list { display: flex; flex-direction: column; gap: 8px; }
