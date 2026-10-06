@@ -27,7 +27,7 @@ export const DEFAULT_TIER = 'basic'
  * B3 落地试用钩子时若要收成"30 天标准版"，改这一个常量即可 ——
  * 这也是为什么它单独在这里、而不是散在 store 里。
  */
-export const TRIAL_TIER = 'flagship'
+export const TRIAL_TIER = 'standard'
 
 export function isTierId(x) {
   return Object.prototype.hasOwnProperty.call(TIER_RANK, x)

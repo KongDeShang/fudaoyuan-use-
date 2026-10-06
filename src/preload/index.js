@@ -55,7 +55,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 主进程验签并落盘 userData/license.json，这里不缓存任何凭据。
   license: {
     status: () => ipcRenderer.invoke('license:status'),
-    activate: (code) => ipcRenderer.invoke('license:activate', code)
+    activate: (code) => ipcRenderer.invoke('license:activate', code),
+    // 1.2 试用防换机：现场采集设备指纹（不落盘、不缓存）
+    device: () => ipcRenderer.invoke('license:device')
   },
 
   // 数据备份与迁移

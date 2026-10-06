@@ -7,6 +7,11 @@ const router = createRouter({
   routes: [
     ...getRoutes(),
     {
+      // 1.2 专业版能力预览页（不挂侧边栏菜单，设置页「查看专业版能力」进入）
+      path: '/trial-preview',
+      component: () => import('../views/TrialPreview.vue')
+    },
+    {
       path: '/',
       redirect: '/home'
     },

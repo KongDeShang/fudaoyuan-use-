@@ -18,9 +18,9 @@ describe('档位序', () => {
     expect(TIER_RANK).toEqual({ basic: 0, standard: 1, pro: 2, team: 3, flagship: 4 })
   })
 
-  it('没有授权时算基础版；试用期给全开（批次 0 不许改变任何功能行为）', () => {
+  it('没有授权时算基础版；试用期给标准版全功能（1.2 关键修正：30 天标准版试用）', () => {
     expect(DEFAULT_TIER).toBe('basic')
-    expect(TRIAL_TIER).toBe('flagship')
+    expect(TRIAL_TIER).toBe('standard')
   })
 
   it('认不出的档位 id 不当成合法值（否则会算出一个"什么都没有"的幽灵档位）', () => {

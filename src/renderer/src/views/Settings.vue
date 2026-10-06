@@ -189,14 +189,24 @@
               <div>设备数：{{ tierStore.licenseInfo?.seat }}</div>
             </div>
             <div v-else class="license-status__meta">
-              <div>基础版 = 完整运维工具，不含 AI 助手与数据查询能力</div>
-              <div>输入激活码可升级档位（离线验签，无需联网）</div>
+              <template v-if="tierStore.trial">
+                <div>试用中 · 标准版全功能 · 剩 {{ tierStore.trialDaysLeft }} 天</div>
+                <div>试用期录入的数据永久保留；到期回落基础版（不含 AI），随时可输入激活码转正</div>
+              </template>
+              <template v-else>
+                <div>基础版 = 完整运维工具，不含 AI 助手与数据查询能力</div>
+                <div>输入激活码可升级档位（离线验签，无需联网）</div>
+              </template>
             </div>
           </div>
 
-          <el-button type="primary" class="license-activate-btn" @click="licenseDialogVisible = true">
-            <el-icon><Key /></el-icon> 输入激活码
-          </el-button>
+          <div class="license-actions">
+            <el-button type="primary" class="license-activate-btn" @click="licenseDialogVisible = true">
+              <el-icon><Key /></el-icon> 输入激活码
+            </el-button>
+            <el-button v-if="tierStore.trial" plain @click="confirmEndTrial">提前结束试用</el-button>
+            <el-button link @click="goTrialPreview">查看专业版能力</el-button>
+          </div>
 
           <el-collapse class="license-compare">
             <el-collapse-item title="查看档位能力对比" name="compare">
@@ -807,7 +817,7 @@ import { applyPref, readMirror } from '../utils/theme'
 import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, exportDiagnostics, openPath } from '../utils/ebridge'
 import { formatBytes } from '../utils/formatBytes'
 import { getRuntimeErrors } from '../utils/rendererErrors'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
 import { GRADES } from '../utils/constants/dict'
 import { generateTemplate } from '../utils/importer'
@@ -841,6 +851,7 @@ import {
 
 const store = useAppStore()
 const route = useRoute()
+const router = useRouter()
 
 // ===== 设置页两层结构（批次：UI 交互重构）=====
 // 常用设置 / 系统管理 两个 tab；身份信息摘要条常驻，编辑表单折叠展开。
@@ -864,7 +875,8 @@ const tierIds = ['basic', 'standard', 'pro', 'team']
 const tierLabel = computed(() => tierStore.tierLabel)
 const licenseBadgeText = computed(() => {
   if (tierStore.activated) return `已激活 · ${tierStore.licenseInfo?.tier || ''}`
-  return tierStore.trial ? '试用中' : '基础版'
+  if (tierStore.trial) return `试用中 · 剩 ${tierStore.trialDaysLeft} 天`
+  return '基础版'
 })
 const licenseBadgeClass = computed(() => (tierStore.activated ? 'badge-ok' : ''))
 
@@ -877,6 +889,23 @@ const licenseMatrix = computed(() => [
 ])
 function tierNameOf(t) {
   return { basic: '基础版', standard: '标准版', pro: '专业版', team: '协作版' }[t] || t
+}
+
+/** 1.2：提前结束试用（二次确认）；结束 = 回落基础版，数据保留 */
+function confirmEndTrial() {
+  ElMessageBox.confirm(
+    '结束试用后立即回落到基础版（数据全部保留，仍可随时输入激活码转正）。确认结束？',
+    '提前结束试用',
+    { confirmButtonText: '结束试用', cancelButtonText: '继续试用', type: 'warning' }
+  ).then(() => {
+    tierStore.endTrial()
+    ElMessage.info('已结束试用，当前为基础版')
+  }).catch(() => { /* 用户取消 */ })
+}
+
+/** 1.2：专业版能力预览页 */
+function goTrialPreview() {
+  router.push('/trial-preview')
 }
 
 async function submitLicense() {

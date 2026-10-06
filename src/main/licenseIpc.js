@@ -9,6 +9,7 @@
  */
 
 const { activateLicense, licenseStatus } = require('./license')
+const { deviceFingerprint } = require('./deviceId')
 
 function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
   ipcMain.handle('license:status', (event) => {
@@ -22,14 +23,25 @@ function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
 
   ipcMain.handle('license:activate', (event, code) => {
     assertTrusted(event)
-    // 激活码可能来自粘贴框，允许带任意空白/连字符；长度上限防超大载荷拖慢验签
-    const clean = String(code || '').replace(/[\s-]+/g, '')
+    // 激活码来自粘贴框：只去空白（base64url 的 '-' 是载荷合法字符，不能删），
+    // 长度上限防超大载荷拖慢验签
+    const clean = String(code || '').replace(/\s+/g, '')
     if (!clean) return { ok: false, reason: '激活码为空' }
     if (clean.length > 4096) return { ok: false, reason: '激活码过长，请检查粘贴内容' }
     try {
       return activateLicense(userDataDir(), clean, { nowIso })
     } catch (error) {
       return { ok: false, reason: `激活失败：${(error && error.message) || error}` }
+    }
+  })
+
+  ipcMain.handle('license:device', (event) => {
+    assertTrusted(event)
+    try {
+      // 现场采集设备指纹（不落盘）：试用记录用它防换机继承
+      return deviceFingerprint()
+    } catch (error) {
+      return { ok: false, reason: `设备指纹采集失败：${(error && error.message) || error}` }
     }
   })
 }

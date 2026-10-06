@@ -42,13 +42,15 @@ beforeEach(() => {
 })
 
 describe('档位状态', () => {
-  it('默认全开：试用期按旗舰版走，批次 0 不许让任何功能消失', () => {
+  it('试用期给标准版全功能（1.2 关键修正：30 天标准版试用）', () => {
     const store = useTierStore()
     expect(store.trial).toBe(true)
-    expect(store.effectiveTier).toBe('flagship')
+    expect(store.effectiveTier).toBe('standard')
     expect(store.can('ai.precisionJump')).toBe(true)
-    expect(store.can('sync.lan')).toBe(true)
-    expect(store.check('ai.precisionJump').level).toBe('full')
+    expect(store.can('ai.advancedQuery')).toBe(true)
+    // 局域网同步是团队版能力，不在标准版试用范围内
+    expect(store.can('sync.lan')).toBe(false)
+    expect(store.check('ai.advancedQuery').ok).toBe(true)
   })
 
   it('关掉试用 = 落回已购档位（不是把 tier 改掉再改回来）', () => {
@@ -60,9 +62,9 @@ describe('档位状态', () => {
     // 基础版仍然是个完整工具
     expect(store.can('logs.audit')).toBe(true)
     expect(store.levelOf('logs.audit')).toBe('basic')
-    // 再开回来，档位原样还在
+    // 提前结束后不可再开试用（1.2 防刷：endTrial 标 expired，不复活）
     store.setTrial(true)
-    expect(store.effectiveTier).toBe('flagship')
+    expect(store.effectiveTier).toBe('basic')
   })
 
   it('setTier 认得出合法档位、挡得住乱写的，并落盘', () => {
@@ -98,9 +100,9 @@ describe('路由守卫', () => {
     expect(featureGuardDecision({}, check).allow).toBe(true)
   })
 
-  it('试用期里挂了开关也放行', () => {
+  it('试用期里挂了标准版开关也放行', () => {
     const store = useTierStore()
-    const d = featureGuardDecision({ meta: { featureFlag: 'sync.lan' } }, k => store.check(k))
+    const d = featureGuardDecision({ meta: { featureFlag: 'ai.htmlReport' } }, k => store.check(k))
     expect(d.allow).toBe(true)
   })
 

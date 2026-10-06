@@ -119,7 +119,7 @@ import { startUpdateWatch } from './utils/updaterClient'
 import { useFeature } from './features/useFeature'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'
 import { createFeedAutoCheck } from './utils/feeds/autoCheck'
@@ -368,11 +368,64 @@ function warmUpLocalModel() {
   }, 800)
 }
 
+
+/**
+ * 1.2 试用：到期/节点通知与前台检查。
+ * refreshLicense 内部已做 ensureTrial + checkTrialNow，这里只消费返回值：
+ *   · 剩 7/3/1 天 → 弹一次提醒（每天一次，localStorage 记键）
+ *   · 到期当天 → 弹窗（一天一次），含「输入激活码立即恢复」
+ * 另外挂 window focus + 每 10 分钟一次前台检查，时间快进/回拨都能及时落档。
+ */
+const TRIAL_NOTICE_KEY = 'edu-workbench:trial-notice'
+function trialNoticeToday() {
+  if (typeof localStorage === 'undefined') return ''
+  try { return localStorage.getItem(TRIAL_NOTICE_KEY) || '' } catch (_) { return '' }
+}
+function markTrialNotice(key) {
+  if (typeof localStorage === 'undefined') return
+  try { localStorage.setItem(TRIAL_NOTICE_KEY, key) } catch (_) { /* 隐私模式：当天可能重复提醒 */ }
+}
+function trialNotify(r) {
+  if (!r || typeof r !== 'object' || !r.notice) return
+  const today = toDateStr(new Date())
+  if (r.notice === 'expired-today') {
+    if (trialNoticeToday() === 'expired-today:' + today) return
+    markTrialNotice('expired-today:' + today)
+    ElMessageBox.confirm(
+      '30 天标准版试用已到期，功能已回落到基础版（你的数据全部保留）。输入激活码可立即恢复对应档位。',
+      '试用到期',
+      { confirmButtonText: '输入激活码', cancelButtonText: '知道了', type: 'warning' }
+    ).then(() => router.push({ path: '/settings', query: { tab: 'sys' } })).catch(() => {})
+    return
+  }
+  const map = { 'left-7': '还剩 7 天', 'left-3': '还剩 3 天', 'left-1': '明天到期' }
+  const label = map[r.notice]
+  if (!label) return
+  if (trialNoticeToday() === r.notice + ':' + today) return
+  markTrialNotice(r.notice + ':' + today)
+  ElMessage.info('试用 ' + label + '：到期后回落基础版，数据保留；可输入激活码转正')
+}
+let trialWatchTimer = null
+function startTrialWatch() {
+  window.addEventListener('focus', onTrialFocus)
+  trialWatchTimer = setInterval(() => {
+    try { trialNotify(tierStore.checkTrialNow()) } catch (_) { /* 检查失败不影响使用 */ }
+  }, 10 * 60 * 1000)
+}
+function onTrialFocus() {
+  try { trialNotify(tierStore.checkTrialNow()) } catch (_) { /* 检查失败不影响使用 */ }
+}
+function stopTrialWatch() {
+  window.removeEventListener('focus', onTrialFocus)
+  if (trialWatchTimer) { clearInterval(trialWatchTimer); trialWatchTimer = null }
+}
+
 onMounted(async () => {
   warmUpLocalModel()
-  // 授权状态（1.1）：主进程验签结果刷新 tierStore —— 放在最前面、不 await。
-  // 未打包/浏览器模式返回 no-electron，函数内部收敛，不影响启动。
-  try { tierStore.refreshLicense() } catch (_) { /* 授权刷新失败不阻塞启动 */ }
+  // 授权状态（1.1+1.2）：主进程验签结果刷新 tierStore + 试用记录/到期检查 ——
+  // 放在最前面、不 await。未打包/浏览器模式返回 no-electron，函数内部收敛。
+  try { const r = await tierStore.refreshLicense(); trialNotify(r) } catch (_) { /* 授权刷新失败不阻塞启动 */ }
+  startTrialWatch()
   // 自动更新（批次五 · 7d）：订阅状态 + 主动取一次全量。
   // 放在**最前面**、且不 await 它的结果：主进程可能在界面起来之前就已经查过了，
   // 而那段结果只存在于主进程那边的状态里 —— 晚问一秒，界面就多一秒显示"尚未检查"。
@@ -504,6 +557,7 @@ const onVisibilityChange = () => {
 window.addEventListener('beforeunload', onBeforeUnload)
 document.addEventListener('visibilitychange', onVisibilityChange)
 onBeforeUnmount(() => {
+  stopTrialWatch()
   window.removeEventListener('beforeunload', onBeforeUnload)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   // 采集的心跳也要退订（批次八 · 10b）。不退的话重新挂载一次会订阅第二遍，

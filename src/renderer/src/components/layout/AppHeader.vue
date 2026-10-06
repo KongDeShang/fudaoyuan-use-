@@ -9,6 +9,8 @@
       <PolicyRefLink />
     </div>
     <div class="header-right">
+      <!-- 试用徽标（1.2）：试用中显示剩余天数，点击可转正/提前结束 -->
+      <TrialBadge />
       <!-- 通知铃铛（P8）：本地扫描预警/体检生成，点击查看 → 可跳对应栏目 -->
       <el-popover
         placement="bottom-end"
@@ -87,6 +89,7 @@ import { getMenus } from '../../domains/registry'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
 import { listNotifications, unreadCount, ackAll, ackOne, onNotifyChange } from '../../utils/notifyCenter'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
+import TrialBadge from './TrialBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
