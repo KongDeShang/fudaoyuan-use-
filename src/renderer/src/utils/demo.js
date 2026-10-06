@@ -69,6 +69,12 @@ const STREETS = ['建设路', '人民路', '文化路', '学府路', '朝阳街'
 // 换成一个固定种子的 PRNG：同一次构建永远生成同一份数据。
 // 想换一套演示数据，显式传 options.seed（或改 DEMO_SEED），不再听天由命。
 const DEMO_SEED = 20240901
+
+/**
+ * 一间宿舍几张床。生成与自检共用这一个数：改床位数只要改这里
+ * （自检按记录里的 `capacity` 反推"最多能满几间"，两边写岔了它会红）。
+ */
+const DORM_CAPACITY = 4
 function mulberry32(seed) {
   let a = seed >>> 0
   return function () {
@@ -510,24 +516,24 @@ export function generateDemoData(store, options = {}) {
         cleans,
         safety,
         honor,
-        capacity: 4,
+        capacity: DORM_CAPACITY,
         date: cleans.length ? cleans[cleans.length - 1].date : relativeDate(-1),
         issues: '',
         status: '正常'
       })
     }
-    // 同班 4 人一间；余 1-3 人进混宿池
+    // 同班 DORM_CAPACITY 人一间；余数进混宿池
     for (const cls of Object.keys(byClass)) {
       const group = byClass[cls]
-      for (let i = 0; i < group.length; i += 4) {
-        const mates = group.slice(i, i + 4)
-        if (mates.length === 4) makeRoom(mates)
+      for (let i = 0; i < group.length; i += DORM_CAPACITY) {
+        const mates = group.slice(i, i + DORM_CAPACITY)
+        if (mates.length === DORM_CAPACITY) makeRoom(mates)
         else mixedPool.push(...mates)
       }
     }
-    // 混宿池凑 4 人（少量跨班宿舍）
-    for (let i = 0; i < mixedPool.length; i += 4) {
-      makeRoom(mixedPool.slice(i, i + 4))
+    // 混宿池凑 DORM_CAPACITY 人（少量跨班宿舍）
+    for (let i = 0; i < mixedPool.length; i += DORM_CAPACITY) {
+      makeRoom(mixedPool.slice(i, i + DORM_CAPACITY))
     }
   }
   store.dorm = dormRecords
@@ -1515,14 +1521,42 @@ export function validateDemoData(store) {
 
   // 2) 宿舍：满员率与混宿数
   const dorms = store.dorm || []
-  const fullCount = dorms.filter(d => (d.members || '').split('、').filter(Boolean).length >= (d.capacity || 4)).length
+  const capOf = d => d.capacity || DORM_CAPACITY
+  const sizeOf = d => (d.members || '').split('、').filter(Boolean).length
+  const fullCount = dorms.filter(d => sizeOf(d) >= capOf(d)).length
   const mixedCount = dorms.filter(d => {
     const names = (d.members || '').split('、').filter(Boolean)
     const classes = names.map(n => store.students.find(s => s.name === n)?.class).filter(Boolean)
     return new Set(classes).size > 1
   }).length
-  if (dorms.length && fullCount / dorms.length < 0.9) {
-    problems.push(`宿舍异常：满员率仅 ${Math.round(fullCount / dorms.length * 100)}%（应 ≥90%，否则示例数据过于零散）`)
+
+  // 满员率**不能写死阈值**：有些空床是分组方式决定的、算法上逃不掉的。
+  // 生成器的口径是"同班 DORM_CAPACITY 人一间，余数进混宿池，且宿舍不跨性别"
+  // （见上面的 makeRoom 循环）—— 于是某个性别的人数不是床位数整数倍时，
+  // 最后一间必然不满，而**这一间当分母**：人数越少，它占比越大。
+  // 60 人按性别大致对半 → 男 30 女 30 → 各 7 满间 / 8 间 = 满员率 87.5%，
+  // 写死 90% 就恒报"宿舍异常：满员率仅 88%"，而数据其实一点问题都没有。
+  // 所以判据改成：实际满员数 = 该分组下能做到的上限（同性别、同床位数内 4 人成间）。
+  // 它同时还能抓住真的退化（比如把同班的余数整组丢进混宿池不再凑间）。
+  const groups = new Map() // `${性别}|${床位}` → { n, cap }
+  for (const d of dorms) {
+    const cap = capOf(d)
+    const k = `${d.gender}|${cap}`
+    const g = groups.get(k) || { n: 0, cap }
+    g.n += sizeOf(d)
+    groups.set(k, g)
+  }
+  let bestFull = 0
+  let bestRooms = 0
+  for (const { n, cap } of groups.values()) {
+    bestFull += Math.floor(n / cap)
+    bestRooms += Math.ceil(n / cap)
+  }
+  if (dorms.length && (fullCount !== bestFull || dorms.length !== bestRooms)) {
+    problems.push(
+      `宿舍异常：${fullCount} 满间 / 共 ${dorms.length} 间，` +
+      `同性别、按核定床位成间最多能有 ${bestFull} 满间 / ${bestRooms} 间`
+    )
   }
 
   // 3) 关联记录孤儿检查

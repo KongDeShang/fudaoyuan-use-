@@ -283,6 +283,82 @@ describe('示例数据 —— 学期口径与日期边界（B4 / B4b / B4c）', 
 })
 
 /**
+ * 宿舍满员率的判据（2026-10-06）。
+ *
+ * 老判据写死 `满员率 ≥ 90%`，60 人时必报「宿舍异常：满员率仅 88%（应 ≥90%）」——
+ * 可那 88% 是**算法上就满不了**的：同班 4 人一间、余数进混宿池、宿舍不跨性别，
+ * 于是某个性别的人数不是 4 的整数倍时最后一间必然不满，而人数越少这间占分母越大。
+ * 60 人大致对半 → 男 30 女 30 → 各 7 满间 / 8 间 = 87.5%，数据本身毫无问题。
+ *
+ * 现在判据是"实际满员数 = 同性别内 4 人成间能达到的上限"，下面既测它不再误报，
+ * 也测它**还抓得住真退化**（把余数整组丢进混宿池、或整间空着不凑）。
+ */
+describe('示例数据自检 —— 宿舍满员率不写死阈值', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  const makeStore = (studentCount, seed) => {
+    const store = { markDirty: vi.fn(), settings: {} }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    generateDemoData(store, { studentCount, seed })
+    return store
+  }
+  const dormProblems = (store) => validateDemoData(store).problems.filter(p => p.includes('宿舍异常'))
+
+  it('各种人数都不再误报（含 60 人这个原先必红的规模）', () => {
+    for (const n of [60, 61, 63, 120, 137, 240]) {
+      const store = makeStore(n)
+      expect(store.dorm.length, `${n} 人没生成宿舍`).toBeGreaterThan(0)
+      expect(dormProblems(store), `${n} 人时报了宿舍异常`).toEqual([])
+    }
+  })
+
+  it('示例数据的房间数就是"同性别 4 人成间"的最少间数，满员数也是上限', () => {
+    for (const n of [60, 137, 240]) {
+      const store = makeStore(n)
+      const beds = new Map() // 性别 → 人数
+      let full = 0
+      for (const d of store.dorm) {
+        const size = (d.members || '').split('、').filter(Boolean).length
+        beds.set(d.gender, (beds.get(d.gender) || 0) + size)
+        if (size >= d.capacity) full++
+      }
+      let bestFull = 0
+      let bestRooms = 0
+      for (const total of beds.values()) {
+        bestFull += Math.floor(total / 4)
+        bestRooms += Math.ceil(total / 4)
+      }
+      // 60 人那组是 87.5%：这条同时说明"低满员率"在新判据下是合法的
+      expect(full, `${n} 人的满员间数不是上限`).toBe(bestFull)
+      expect(store.dorm.length, `${n} 人的间数不是最少间数`).toBe(bestRooms)
+    }
+  })
+
+  it('护栏本身有效：把一间拆成两间（真退化）必须报出来', () => {
+    const store = makeStore(240)
+    const victim = store.dorm.find(d => d.capacity === 4)
+    const names = victim.members.split('、')
+    // 拆成 3 + 1，间数 +1、满间 -1 —— 正是"数据零散"，且与人数无关
+    victim.members = names.slice(0, 3).join('、')
+    victim.beds = ['1号床', '2号床', '3号床']
+    store.dorm.push({ ...victim, id: 'dorm_split_probe', members: names.slice(3).join('、'), beds: ['1号床'] })
+    expect(dormProblems(store).length).toBe(1)
+    expect(dormProblems(store)[0]).toContain('最多能有')
+  })
+
+  it('床位表与住的人一一对应，且不超过核定床位', () => {
+    // beds 是"住人的床位标签"，不是"这间有几张床"：不满的那间只列出已占的床位
+    // （写这条时我以为 beds.length 应当等于 capacity，是错的 —— 测试帮我改了口径）。
+    const store = makeStore(60)
+    for (const d of store.dorm) {
+      const members = (d.members || '').split('、').filter(Boolean)
+      expect(d.beds.length, `${d.building}${d.room} 的床位表与人不一致`).toBe(members.length)
+      expect(members.length, `${d.building}${d.room} 住超了`).toBeLessThanOrEqual(d.capacity)
+    }
+  })
+})
+
+/**
  * 演示数据必须是**可复现**的。
  *
  * 以前这里散着 46 处 Math.random()：同一个包每生成一次就换一批人，截图对不上、
