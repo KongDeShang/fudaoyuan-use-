@@ -89,7 +89,9 @@ function mainRegisteredChannels() {
     'feeds/scheduler.js',
     'llm/llmEngine.js', 'llm/modelManager.js',
     // 离线激活码（1.1）：license:status / license:activate（RSA 验签在主进程）。
-    'licenseIpc.js'
+    'licenseIpc.js',
+    // 硬件检测（2.4）：hardware:scan —— 模型中心与试用预览页共用。
+    'hardwareIpc.js'
   ]
   const set = new Set()
   const read = (f) => readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')

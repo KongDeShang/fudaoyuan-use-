@@ -221,8 +221,26 @@ function lowestInstalledTier(scannedTiers) {
  * @param {Object[]} scannedTiers scanTiers 的返回结果
  * @returns {string} 推荐档位 id
  */
-function autoSelectTier(scannedTiers) {
+/**
+ * 「该加载哪一档」的自动选择（2.4 起支持硬件推荐优先）。
+ *
+ * 优先级：
+ *   1) opts.recommendedTierId（2.4 硬件多维评分推荐）—— 已安装且内存达标 → 用它；
+ *   2) 已安装且内存达标里的最高档；
+ *   3) 已安装档里最低的一档；
+ *   4) 名义最低档（加载时会如实报"模型文件不存在"）。
+ *
+ * @param {Object[]} scannedTiers scanTiers 的结果
+ * @param {object}   [opts]
+ * @param {string}   [opts.recommendedTierId] 硬件推荐档（hardware.computeRecommendation 产出）
+ * @returns {string|null}
+ */
+function autoSelectTier(scannedTiers, opts = {}) {
   const totalGB = totalMemoryGB()
+  if (opts && opts.recommendedTierId) {
+    const rec = scannedTiers.find(t => t.id === opts.recommendedTierId)
+    if (rec && rec.installed && meetsMemory(rec, totalGB)) return rec.id
+  }
   // 从高到低尝试：内存足够且已安装的最高档位
   for (const tier of [...scannedTiers].reverse()) {
     if (meetsMemory(tier, totalGB) && tier.installed) {

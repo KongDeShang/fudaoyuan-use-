@@ -18,6 +18,10 @@ const subscribe = (channel, cb) => {
 
 contextBridge.exposeInMainWorld('electronAPI', {
   platform: process.platform,
+  // 2.4 硬件检测：模型中心「检测我的电脑」与首次引导共用
+  hardware: {
+    scan: () => ipcRenderer.invoke('hardware:scan')
+  },
   // 2.3 OCR：生产模式把 <resourcesPath>/ocr（语言包+worker+core）暴露给渲染层，
   // 让 tesseract.js 断网也能识别（开发模式走默认 CDN，不依赖该字段）
   resourcesPath: process.resourcesPath,

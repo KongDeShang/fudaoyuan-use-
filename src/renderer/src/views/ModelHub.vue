@@ -107,6 +107,35 @@
           @click="startDownload(upgradeTarget)"
         >下载 {{ upgradeTarget.name }}</el-button>
       </div>
+      <!-- 本机硬件概览 + 推荐档位（2.4）：硬件检测结果与「检测我的电脑」同一份采集 -->
+      <div v-if="hwScan" class="hw-card">
+        <div class="hw-card__head">
+          <span class="hw-card__title"><el-icon><Cpu /></el-icon> 本机硬件</span>
+          <el-button link size="small" :loading="hwLoading" @click="scanHardware">重新检测</el-button>
+        </div>
+        <div class="hw-card__grid">
+          <div class="hw-item"><div class="hw-item__k">CPU</div><div class="hw-item__v" :title="hwScan.hw.cpuModel">{{ hwScan.hw.cpuModel }}</div></div>
+          <div class="hw-item"><div class="hw-item__k">线程</div><div class="hw-item__v">{{ hwScan.hw.cores }}</div></div>
+          <div class="hw-item"><div class="hw-item__k">内存</div><div class="hw-item__v">{{ hwScan.hw.totalMemGB }}GB</div></div>
+          <div class="hw-item"><div class="hw-item__k">磁盘可用</div><div class="hw-item__v">{{ Math.round(hwScan.hw.freeDiskGB) }}GB</div></div>
+          <div class="hw-item">
+            <div class="hw-item__k">显卡</div>
+            <div class="hw-item__v">{{ hwScan.hw.gpuAccel ? (hwScan.hw.gpus || []).join(' / ') : '未检测到独立 GPU（CPU 推理）' }}</div>
+          </div>
+        </div>
+        <div v-if="recommendedTier" class="hw-card__rec">
+          <el-tag type="warning" effect="light">推荐 {{ recommendedTier.displayName }}</el-tag>
+          <span class="hw-card__why">依据：{{ hwScan.recommendation.reasons.join(' · ') }}</span>
+          <el-button
+            v-if="recommendedTier.id !== currentTierId"
+            size="small"
+            type="primary"
+            :loading="switching === recommendedTier.id || downloading"
+            @click="applyRecommendation"
+          >{{ recommendedTier.installed ? '切换到该档' : '下载该档' }}</el-button>
+          <span v-else class="hw-card__current"><el-icon><CircleCheck /></el-icon> 已在用推荐档</span>
+        </div>
+      </div>
       <div class="tier-grid" :class="{ 'tier-grid--empty': !tiers.length }">
         <!-- 空列表必须说出来原因。什么都不画的话，这一张卡在浏览器预览里就是"标题下面一片白"，
              看起来像功能坏了，而不是像"这里本来就没有东西"。 -->
@@ -395,6 +424,37 @@ const memoryGBText = computed(() => (memoryGB.value ? `${Math.round(memoryGB.val
 const currentIsLowest = computed(() =>
   !!currentTier.value && tiers.value.length > 1 && currentTier.value.id === tiers.value[0].id
 )
+
+// ---------- 硬件检测与推荐档位（2.4） ----------
+/** 硬件扫描结果 { hw, recommendation }；浏览器预览读不到 → null */
+const hwScan = ref(null)
+const hwLoading = ref(false)
+async function scanHardware() {
+  if (!window.electronAPI || !window.electronAPI.hardware) {
+    hwScan.value = null
+    return
+  }
+  hwLoading.value = true
+  try {
+    hwScan.value = await window.electronAPI.hardware.scan()
+  } catch (e) {
+    ElMessage.warning('硬件检测失败：' + (e && e.message ? e.message : e))
+  } finally {
+    hwLoading.value = false
+  }
+}
+/** 推荐档位（与档位清单合并，拿到 displayName/installed） */
+const recommendedTier = computed(() => {
+  if (!hwScan.value || !hwScan.value.recommendation) return null
+  return tiers.value.find(t => t.id === hwScan.value.recommendation.tierId) || null
+})
+/** 一键按推荐行动：已装 → 切档；未装 → 下载 */
+async function applyRecommendation() {
+  const t = recommendedTier.value
+  if (!t) return
+  if (t.installed) await switchTo(t.id)
+  else await startDownload(t)
+}
 
 /** 更高档位里，值得推荐用户去下的那一档：能下、还没装、且本机内存够。 */
 const upgradeTarget = computed(() => {
@@ -749,6 +809,7 @@ function onToggleNarration(val) {
 onMounted(async () => {
   await refresh()
   await listTiers()
+  scanHardware() // 2.4：进页面即给出本机配置与推荐档位（不阻塞其它加载）
   unsubProgress = onModelsProgress((p) => {
     // 失败态不再接进度：主进程那条下载可能还在收尾，迟到的进度事件会把
     // 「下载失败」的提示顶掉，让用户以为又正常了
@@ -793,6 +854,22 @@ onBeforeUnmount(() => unsubProgress())
 /* ---------- 卡片通用 ---------- */
 .card-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .card-header > span { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--weight-md); color: var(--text-1); }
+
+/* ---------- 硬件卡（2.4） ---------- */
+.hw-card {
+  padding: var(--sp-4); border-radius: var(--r-md);
+  background: var(--card); border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: var(--sp-3);
+}
+.hw-card__head { display: flex; align-items: center; justify-content: space-between; }
+.hw-card__title { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--weight-md); color: var(--text-1); }
+.hw-card__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-2); }
+.hw-item { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--card-2); border: 1px solid var(--line); }
+.hw-item__k { font-size: var(--fs-xs); color: var(--text-3); margin-bottom: 2px; }
+.hw-item__v { font-size: var(--fs-sm); color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-card__rec { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding-top: var(--sp-2); border-top: 1px dashed var(--line); }
+.hw-card__why { font-size: var(--fs-xs); color: var(--text-2); flex: 1 1 180px; }
+.hw-card__current { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--success-ink); }
 
 /* ---------- 链路图 ---------- */
 .pipeline { display: flex; align-items: stretch; gap: var(--sp-2); }

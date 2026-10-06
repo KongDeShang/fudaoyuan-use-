@@ -41,7 +41,7 @@
         </div>
       </div>
       <div class="tp-detect">
-        <el-button type="primary" plain @click="onDetect">检测我的电脑</el-button>
+        <el-button type="primary" plain :loading="detecting" @click="onDetect">检测我的电脑</el-button>
         <span class="tp-detect__hint">自动评估硬件，推荐适合本地部署的模型档位</span>
       </div>
     </el-card>
@@ -87,10 +87,42 @@
 </template>
 
 <script setup>
-import { ElMessage } from 'element-plus'
+import { ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
-function onDetect() {
-  ElMessage.info('专业版将内置硬件检测助手：一键评估 CPU/内存/显存，推荐适合本地部署的模型档位。')
+// 2.4：硬件检测接通（与模型中心「本机硬件」卡共用同一份采集）
+const detecting = ref(false)
+async function onDetect() {
+  if (!window.electronAPI || !window.electronAPI.hardware) {
+    ElMessage.info('浏览器预览读不到本机硬件；在桌面端运行即可一键检测并推荐档位。')
+    return
+  }
+  detecting.value = true
+  try {
+    const { hw, recommendation } = await window.electronAPI.hardware.scan()
+    const r = recommendation
+    const gpuText = hw.gpuAccel
+      ? (hw.gpus || []).join(' / ')
+      : '未检测到独立 GPU（默认 CPU 推理）'
+    await ElMessageBox.alert(
+      '<div style="font-size:13px;line-height:1.9">' +
+        '<p style="margin:0">CPU：' + hw.cpuModel + '（' + hw.cores + ' 线程）</p>' +
+        '<p style="margin:0">内存：' + hw.totalMemGB + 'GB ｜ 磁盘可用：' + Math.round(hw.freeDiskGB) + 'GB</p>' +
+        '<p style="margin:0">显卡：' + gpuText + '</p>' +
+        '<p style="margin:6px 0 0;padding-top:8px;border-top:1px dashed #e4e3dd">' +
+          '<b style="color:#B8820F">推荐档位：' + (r.tierId === 'strong' ? '强力档 Qwen2.5-7B' : r.tierId === 'plus' ? '增强档 Qwen2.5-3B' : '轻量档 Qwen2.5-0.5B') + '</b>' +
+        '</p>' +
+        '<p style="margin:4px 0 0;color:#6b7280">依据：' + r.reasons.join(' · ') + '</p>' +
+        '<p style="margin:6px 0 0;color:#6b7280">可在「模型中心」一键下载/切换到推荐档位。</p>' +
+      '</div>',
+      '硬件检测结果',
+      { dangerouslyUseHTMLString: true, confirmButtonText: '知道了', customStyle: { maxWidth: '520px' } }
+    )
+  } catch (e) {
+    ElMessage.warning('硬件检测失败：' + (e && e.message ? e.message : e))
+  } finally {
+    detecting.value = false
+  }
 }
 </script>
 
