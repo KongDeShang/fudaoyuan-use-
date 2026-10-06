@@ -187,27 +187,49 @@
             </div>
           </div>
 
-          <!-- ④ 近期动态：最近 10 条，点一行跳到它所在的页签（衔接批次一 1C 的跳转机制） -->
-          <h3 class="section-title">近期动态</h3>
-          <div v-if="profile.timeline.length" class="timeline">
-            <div
-              v-for="(item, i) in profile.timeline.slice(0, 10)"
-              :key="i"
-              v-activate
-              class="timeline__item timeline__item--jump"
-              :title="`跳到「${tabLabelOfSection(item.section)}」`"
-              @click="jumpToSection(item.section)"
-            >
-              <div class="timeline__date">{{ item.date }}</div>
-              <div class="timeline__body">
-                <span class="timeline__kind">{{ item.sectionLabel }}</span>
-                <span class="timeline__title">{{ item.title }}</span>
-                <span v-if="item.text" class="timeline__text">{{ item.text }}</span>
-              </div>
-              <span class="timeline__go">查看</span>
-            </div>
+          <!-- ④ 近期动态：最近 10 条，点一行跳到它所在的页签（衔接批次一 1C 的跳转机制）。
+               2.2：上方加「近期动态 / 完整轨迹」切换，完整轨迹 = 全部域事件按学年分组。 -->
+          <div class="profile-view-switch">
+            <button
+              type="button"
+              class="pv-chip"
+              :class="{ 'pv-chip--on': profileView === 'recent' }"
+              @click="profileView = 'recent'"
+            >近期动态</button>
+            <button
+              type="button"
+              class="pv-chip"
+              :class="{ 'pv-chip--on': profileView === 'trace' }"
+              @click="profileView = 'trace'"
+            >完整轨迹</button>
           </div>
-          <EmptyState v-else icon="Clock" title="暂无带日期的记录" />
+
+          <template v-if="profileView === 'recent'">
+            <h3 class="section-title">近期动态</h3>
+            <div v-if="profile.timeline.length" class="timeline">
+              <div
+                v-for="(item, i) in profile.timeline.slice(0, 10)"
+                :key="i"
+                v-activate
+                class="timeline__item timeline__item--jump"
+                :title="`跳到「${tabLabelOfSection(item.section)}」`"
+                @click="jumpToSection(item.section)"
+              >
+                <div class="timeline__date">{{ item.date }}</div>
+                <div class="timeline__body">
+                  <span class="timeline__kind">{{ item.sectionLabel }}</span>
+                  <span class="timeline__title">{{ item.title }}</span>
+                  <span v-if="item.text" class="timeline__text">{{ item.text }}</span>
+                </div>
+                <span class="timeline__go">查看</span>
+              </div>
+            </div>
+            <EmptyState v-else icon="Clock" title="暂无带日期的记录" />
+          </template>
+
+          <template v-else>
+            <TimelineView :events="trajectoryEvents" @jump="jumpToSection" />
+          </template>
         </el-tab-pane>
 
         <!-- 概览 -->
@@ -558,6 +580,9 @@ import { buildValueMap, buildRankMap, rankOf as totalRankAt, rankTextOf } from '
 // P1-7：课程行学分与科目状态徽标 —— 与成绩页同源判定（scoreBoard.courseState）
 import { buildCourseGroups, courseState } from '../../utils/scoreBoard'
 import { focusLevelLabel } from '../../utils/focusLevel'
+// 2.2：完整轨迹聚合 + 时间线组件
+import { buildStudentTimeline } from '../../utils/timelineAgg'
+import TimelineView from './TimelineView.vue'
 // 批次三 3B：画像页的确定性计算层（五维雷达 + 六宫格指标），纯函数，可单测
 import {
   buildRiskContextIndex, buildRiskRadar, buildProfileMetrics, buildRadarShape, riskTone
@@ -724,6 +749,10 @@ const student = computed(() => (store.students || []).find(s => s.id === props.s
   || (store.alumni || []).find(s => s.id === props.studentId)
   || null)
 const profile = computed(() => buildStudentProfile(student.value, store))
+
+// 2.2：画像页「近期动态 / 完整轨迹」切换；轨迹聚合全部域事件
+const profileView = ref('recent')
+const trajectoryEvents = computed(() => buildStudentTimeline(student.value, store))
 const photo = computed(() => getStudentPhoto(student.value))
 
 // ===== 批次三 3B：画像页 =====
@@ -744,7 +773,7 @@ const metrics = computed(() => buildProfileMetrics(student.value, store, {
 const profileTags = computed(() => (student.value ? studentTags(store, student.value) : []))
 
 // 每次换人回到第一个页签（= 画像），否则点开第二个学生会停在上一个看的那一页
-watch(() => props.studentId, () => { activeTab.value = 'profile' })
+watch(() => props.studentId, () => { activeTab.value = 'profile'; profileView.value = 'recent' })
 
 // 模块 M / 批次一 1C：跳到对应栏目页签并短暂高亮目标记录。
 // 不直接 watch store.profileSection 然后立刻改 activeTab：它和 studentId 在同一
@@ -1471,6 +1500,34 @@ function scoreClass(record) {
 @keyframes profile-tab-fade {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
+}
+
+/* 2.2：画像页「近期动态 / 完整轨迹」切换 */
+.profile-view-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 14px;
+  background: var(--card-2, #fafafa);
+  border: 1px solid var(--line, #e8e8e8);
+  border-radius: 999px;
+}
+.pv-chip {
+  border: none;
+  background: transparent;
+  color: var(--text-3, #777);
+  font-size: 12px;
+  padding: 5px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all .18s;
+}
+.pv-chip:hover { color: var(--text-1, #111); }
+.pv-chip--on {
+  background: var(--card, #fff);
+  color: var(--text-1, #111);
+  font-weight: 600;
+  box-shadow: var(--sh-xs, 0 1px 2px rgba(0,0,0,.06));
 }
 </style>
 
