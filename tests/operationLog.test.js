@@ -180,6 +180,30 @@ describe('logChangeTo：三条必须处处一致的规矩', () => {
     expect(logChangeTo(null, { collection: 'focus', action: '添加' })).toBe(false)
   })
 
+  it('调用方给的 detail 真的会落到日志上（曾漏转发，静默退回」模块名」）', () => {
+    const store = makeStore()
+    logChangeTo(store, {
+      collection: 'scores', action: '导入', count: 300,
+      detail: '成绩导入（成绩.csv）：新增 300 条'
+    })
+    const entry = store.addLog.mock.calls[0][0]
+    expect(entry.detail).toBe('成绩导入（成绩.csv）：新增 300 条')
+    expect(entry.count).toBe(300)
+    // 没传 detail 时仍旧兜底成「模块 · 目标」，不是空字符串
+    const store2 = makeStore()
+    logChangeTo(store2, { collection: 'scores', action: '导入', after: { studentName: '张伟' } })
+    expect(store2.addLog.mock.calls[0][0].detail).toBe('成绩管理 · 张伟')
+  })
+
+  it('detail 走 extra 的老写法继续有效（六个调用点都是这么写的）', () => {
+    const store = makeStore()
+    logChangeTo(store, {
+      collection: 'comp', action: '替换附件', after: { title: 'X' },
+      extra: { detail: '通知文件：旧.pdf → 新.pdf' }
+    })
+    expect(store.addLog.mock.calls[0][0].detail).toBe('通知文件：旧.pdf → 新.pdf')
+  })
+
   it('写日志抛错 → 只报控制台，不让"已经存上的保存"看起来像失败', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const store = { addLog: () => { throw new Error('磁盘满了') } }

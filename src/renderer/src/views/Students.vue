@@ -60,17 +60,6 @@
       </div>
     </div>
 
-    <!-- 刚导入的那一份名单可以整体撤销（D2）。只在导入后出现，点掉或撤销后消失；
-         更久之后仍想回退，去「操作日志」找那次导入，那一条上也挂着同一个撤销。 -->
-    <div v-if="lastImport" class="import-undo">
-      <span class="import-undo__text">
-        刚刚导入了 {{ lastImport.total }} 条（新增 {{ lastImport.added }}、更新 {{ lastImport.updated }}）。
-        如果选错了文件或表头串了列，可以整体撤销。
-      </span>
-      <el-button size="small" type="primary" plain @click="undoLastImport">撤销这次导入</el-button>
-      <el-button size="small" link @click="lastImport = null">知道了</el-button>
-    </div>
-
     <!-- 班级卡片视图：以班级分类总览。卡片与栅格都是共享组件
          （components/class/），本页只提供数据 —— 这也是全站第一次
          把「10 个班」而不是「300 个学生」摆在第一屏上。 -->
@@ -219,6 +208,11 @@
       :student-id="profileStudentId"
       @edit="openEdit"
     />
+
+    <!-- 导入：选文件 → 对列 → 预演 → 落入。落库与撤销都在对话框里
+         （utils/importRows 认人、store.restoreImport 回退），本页只管"打开它"。
+         导入完成后学生列表是实时从 store 重算的，不需要在这里再刷新一次。 -->
+    <ImportDialog v-model="importOpen" collection="students" />
   </div>
 </template>
 
@@ -226,15 +220,12 @@
 import { ref, computed, watch, onMounted, onActivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { normalizeStudent, normalizeGrade, normalizeNation, optionsWith } from '../utils/normalize'
 import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
 import { exportCSV, exportJSON, exportXLS, exportPrintHTML } from '../utils/exportSheets'
-import { importFromFile } from '../utils/importer'
-import { mergeStudents } from '../utils/studentImport'
-import { logChangeTo } from '../utils/operationLog'
 import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
@@ -249,6 +240,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
 import { naturalCompare, warnClue, classInfoOf } from '../utils/classList'
 
 // keep-alive 的 include 按组件名匹配。`<script setup>` 虽然能从文件名推断出
@@ -265,9 +257,10 @@ const filterStatus = ref('')
 const filterFocus = ref('')
 const filterTag = ref('')
 
-// 刚完成的那次导入（D2）：{ logId, total, added, updated }，用于页面顶部的
-// "撤销这次导入"提示条。null = 没有可撤的导入。
-const lastImport = ref(null)
+// 导入对话框（通用组件，批次 2）：学生这一份不再单独写解析/预演/撤销那一套 ——
+// 成绩、课表、心理要的是同一套，写在页面里就得抄四遍。撤销入口在对话框的结果页，
+// 以及「操作日志」里那条导入记录上（两个入口走的是同一个 store.restoreImport）。
+const importOpen = ref(false)
 
 // 视图：classes = 班级卡片总览；class = 某班学生卡片
 const view = ref('classes')
@@ -321,6 +314,19 @@ watch(() => store.classFocus, (v) => {
   if (!v) return
   openClass(v.className)
   store.classFocus = null   // 消费掉：不然从别的页切回来会被再弹一次
+}, { immediate: true })
+
+// 首页空库引导条那条「③ 导入名单」按下来，落点是 `/students?import=1`。
+//
+// 用 query 而不是再加一个 store 信号：这是一次性的页面参数（刷新、从历史前进
+// 后退也都讲得通），而 store 信号得记得手动清空，忘了就会反复弹。打开后立刻把
+// 它从地址里抹掉，同一件事只发生一次。
+watch(() => route.query.import, (v) => {
+  if (v !== '1') return
+  importOpen.value = true
+  const q = { ...route.query }
+  delete q.import
+  router.replace({ path: route.path, query: q })
 }, { immediate: true })
 
 // 全息档案抽屉
@@ -692,109 +698,17 @@ function recentDynamics(student) {
 }
 
 // ===== 操作 =====
+/**
+ * 打开导入对话框。
+ *
+ * 解析、对列、预演、落库、撤销这一整套都在 components/import/ImportDialog.vue 里
+ * （数据的可用范围由 utils/dataSheets.js 的一份声明定），本页只负责"打开它"。
+ * 从前这段写在页面里（`split('\n')` 手写解析 → 空白学生、Object.assign 换掉 id、
+ * 稀疏名单清空字段…… 三件事各栽过一次，详见 utils/importRows.js 的文件头），
+ * 而成绩/课表/心理压根没有人替它们写第二遍 —— 于是那些表只能一条一条手输。
+ */
 function openImport() {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = '.csv,.xlsx,.xls,.json'
-  input.onchange = async (e) => {
-    const file = e.target.files?.[0]
-    if (file) await runImport(file)
-  }
-  input.click()
-}
-
-/**
- * 导入学生名单。
- *
- * 解析交给 importer.js（表头同义词映射 + 引号感知的 CSV 切分 + Excel），
- * 落库交给 studentImport.js（去重、跳过无效行、保住原 id）。这里只负责
- * "报给用户"这一段。
- *
- * 以前这里是自己写的 `split('\n')` + `split(',')`，且直接拿表头原名当字段名，
- * 而 normalizeStudent 只认 studentNo / name 这类英文键 —— 于是用应用自己下发的
- * 中文表头模板导入，每一条都变成空白学生，界面却报"成功导入"。已实测复现。
- */
-async function runImport(file) {
-  let rows
-  try {
-    rows = await importFromFile(file)
-  } catch (err) {
-    ElMessage.error(err.message || '导入失败：文件格式错误')
-    return
-  }
-
-  if (!rows.length) {
-    ElMessage.error('没有读出行数据，请确认文件表头与"下载导入模板"一致')
-    return
-  }
-
-  // 先试跑一次，把"会发生什么"原样报给用户，再由他决定
-  const preview = mergeStudents(store.students, rows, { dryRun: true })
-  if (!preview.added && !preview.updated) {
-    ElMessage.error(
-      `读了 ${rows.length} 行，但没有一行认得出姓名或学号。` +
-      '请对照"设置 → 下载导入模板"的表头（学号、姓名、手机号…）整理后再导入。'
-    )
-    return
-  }
-
-  const skippedText = preview.skipped ? `，跳过 ${preview.skipped} 行（缺姓名和学号）` : ''
-  try {
-    await ElMessageBox.confirm(
-      `新增 ${preview.added} 条，更新 ${preview.updated} 条${skippedText}。确定导入吗？`,
-      '导入确认',
-      { type: 'info', confirmButtonText: '导入', cancelButtonText: '取消' }
-    )
-  } catch (_) {
-    return // 用户取消，不是错误
-  }
-
-  // journal:true → 这次导入的台账（新增了哪些 id、覆盖了哪些记录的原样），
-  // 撤销要靠它。没它就只能"再导一份对的"—— 新增的那些还留在库里。
-  const stat = mergeStudents(store.students, rows, { journal: true })
-  store.markDirty('students')
-  const summary = `新增 ${stat.added} 条，更新 ${stat.updated} 条` +
-    (stat.skipped ? `，跳过 ${stat.skipped} 行` : '')
-  ElMessage.success(`导入完成：${summary}`)
-
-  // 记一条日志，把台账挂在上面（D2）。挂在日志上而不是只放在这个页面的内存里，
-  // 是因为"导错了"往往当场看不出来 —— 用户翻完名单才发觉，那时页面早关了。
-  // 台账随日志落盘，之后在「操作日志」里仍能整体回退。
-  const log = logChangeTo(store, {
-    collection: 'students',
-    action: '导入',
-    count: stat.added + stat.updated,
-    source: 'import',
-    detail: `学生名单导入：${summary}`,
-    extra: stat.undo ? { undoImport: { collection: 'students', journal: stat.undo } } : undefined
-  })
-  lastImport.value = log && stat.undo
-    ? { logId: log.id, total: stat.added + stat.updated, added: stat.added, updated: stat.updated }
-    : null
-}
-
-/**
- * 撤销刚做的这次导入。
- *
- * 走 `store.restoreImport` 而不是在这里直接改数组：同一条日志上还挂着一个
- * 「撤销导入」入口（操作日志页），两条路必须是同一套回退逻辑，而且回退完
- * 都要在那条日志上盖"已撤销"的戳 —— 不然日志页那个按钮会一直点得动，
- * 再点一次只会得到一句"已经不在了"。
- */
-function undoLastImport() {
-  const cur = lastImport.value
-  if (!cur) return
-  const r = store.restoreImport(cur.logId)
-  if (!r.ok) {
-    ElMessage.warning(r.reason || '撤销失败')
-    // 失败也从这条提示上撤掉：用户已经知道结果了，留着一个按不动的按钮只会让人再点
-    lastImport.value = null
-    return
-  }
-  lastImport.value = null
-  ElMessage.success(
-    `已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`
-  )
+  importOpen.value = true
 }
 
 // P15：导出多样化（JSON / CSV / Excel / 打印 HTML）
@@ -833,23 +747,6 @@ function onExport (cmd) {
 
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
-/* 导入后的撤销提示条（D2）：贴在统计条下面，用警示色是因为它是一条
-   "还可以反悔"的限时提醒，跟普通信息不同 */
-.import-undo {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 10px 14px;
-  margin: -8px 0 16px;   /* 上边距收掉，贴着统计条 */
-  background: var(--warn-soft, #fff8e6);
-  border: 1px solid var(--warn-line, #f0d79a);
-  border-radius: var(--r-sm, 8px);
-  font-size: 13px;
-  color: var(--text-2);
-}
-.import-undo__text { flex: 1; min-width: 240px; }
-
 /* 统计条 */
 .stat-bar {
   display: flex;

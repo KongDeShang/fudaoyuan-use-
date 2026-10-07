@@ -16,6 +16,13 @@
         <el-button v-if="ui.activeTab === 'academic'" type="primary" @click="openAddScore">
           <el-icon><Plus /></el-icon> 录入成绩
         </el-button>
+        <!-- 一门课 300 条成绩，一条一条录是不现实的（这一页以前也只能这么录） -->
+        <el-button v-if="ui.activeTab === 'academic'" @click="openImport">
+          <el-icon><Upload /></el-icon> 导入成绩
+        </el-button>
+        <el-button v-if="ui.activeTab === 'academic'" link type="primary" @click="downloadScoreTemplate">
+          下载模板
+        </el-button>
         <el-button v-if="ui.activeTab === 'academic'" @click="openAddExam">
           <el-icon><DocumentAdd /></el-icon> 新建考试
         </el-button>
@@ -432,6 +439,10 @@
     <EditorModal ref="examEditorRef" title="新建考试" :fields="examFormFields" :model-value="examFormData" @submit="onExamSubmit" />
     <!-- 综测成绩录入弹窗 -->
     <EditorModal ref="zongceEditorRef" :title="zongceEditingId ? '编辑综测成绩' : '录入综测成绩'" :fields="zongceFormFields" :model-value="zongceFormData" width="640px" @submit="onZongceSubmit" />
+
+    <!-- 批量导入成绩：与「学生名单」用的是同一个对话框，只是换了一份声明
+         （谁 + 哪一科 + 哪次考试 三个一起才认作一条成绩，见 utils/dataSheets.js） -->
+    <ImportDialog v-model="importOpen" collection="scores" />
   </div>
 </template>
 
@@ -463,6 +474,9 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
@@ -704,6 +718,16 @@ function scoreStatusTag(status) {
   return status === '已通过' ? 'success' : status === '不及格' ? 'danger' : 'warning'
 }
 // 时间线圆点（tlDotClass）：及格绿 / 不及格红 / 未出成绩中性灰 —— 在 scoreBoard.js。
+
+// 批量导入成绩（批次 2）。录一学期的成绩是"300 人 × 若干科"，手输不现实；
+// 表头对列、预演、失败行明细、一键撤销都在共用对话框里。
+const importOpen = ref(false)
+function openImport() {
+  importOpen.value = true
+}
+function downloadScoreTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.scores)) ElMessage.success('模板已下载')
+}
 
 // P15：成绩导出（按当前学期筛选）
 function onExportScores () {

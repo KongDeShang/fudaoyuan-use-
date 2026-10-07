@@ -50,18 +50,27 @@
       <el-button link type="primary" size="small" @click="clearDemo">立即清除示例数据</el-button>
     </el-alert>
 
-    <!-- 首次使用引导：还没有学生档案时的上手入口 -->
+    <!-- 首次使用引导：还没有学生档案时的上手入口。
+         原先这里是两个按钮（"一键填充演示数据" / "去添加学生"），按"一个人"设计。
+         带 10 个班的人是**一次搬 300 条**进来的，顺序也是固定的：先有班级、
+         再按模板把表填了、最后一次性导入。所以改成这三步，演示数据那条路留在
+         上面的欢迎卡里（不冲突），手动添加入口在学生名单页自己身上。 -->
     <div v-if="store.students.length === 0" class="onboard-banner">
       <div class="onboard-text">
-        <div class="onboard-title">还没有学生档案，从一个开始 👋</div>
-        <div class="onboard-desc">可以手动添加学生，或一键生成演示数据，先把全部功能跑一遍。</div>
+        <div class="onboard-title">还没有学生档案，三步把名单搬进来 👋</div>
+        <div class="onboard-desc">
+          先把学校与班级填好，下载模板照着填，再一次性导入 —— 几百人也不用一条一条敲。
+        </div>
       </div>
       <div class="onboard-actions">
-        <el-button type="primary" @click="generateDemo">
-          <el-icon><MagicStick /></el-icon> 一键填充演示数据
+        <el-button @click="$router.push('/settings')">
+          <el-icon><Setting /></el-icon> ① 填学校与班级
         </el-button>
-        <el-button @click="$router.push('/students')">
-          <el-icon><Plus /></el-icon> 去添加学生
+        <el-button @click="downloadStudentTemplate">
+          <el-icon><Download /></el-icon> ② 下载模板
+        </el-button>
+        <el-button type="primary" @click="openImportGuide">
+          <el-icon><Upload /></el-icon> ③ 导入名单
         </el-button>
       </div>
     </div>
@@ -387,6 +396,8 @@ import { useDashboard } from '../utils/useDashboard'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import { managedClasses, warnClue, classInfoOf } from '../utils/classList'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
 const workSummaryVisible = ref(false)
@@ -411,6 +422,21 @@ const myClasses = computed(() => managedClasses(store).map(c => ({
 function openClass(className) {
   store.requestClassFocus(className)
   router.push('/students')
+}
+
+/**
+ * 空库引导第 ② 步：把学生名单模板存到下载目录。
+ *
+ * 与学生名单页那个对话框里的「下载导入模板」调的是同一个函数 —— 两处文案可以
+ * 不同，模板必须只有一份（表头变了这儿不改，用户填完就导不进来）。
+ */
+function downloadStudentTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.students)) ElMessage.success('模板已下载，照表头填好后再回来导入')
+}
+
+/** 空库引导第 ③ 步：去学生名单页并把导入对话框直接打开（那边消费 ?import=1） */
+function openImportGuide() {
+  router.push({ path: '/students', query: { import: '1' } })
 }
 
 async function generateDemo() {
@@ -631,7 +657,8 @@ onMounted(() => {
 }
 .onboard-title { font-size: 15px; font-weight: 600; color: var(--text-1); }
 .onboard-desc { font-size: 13px; color: var(--text-3); margin-top: 4px; }
-.onboard-actions { display: flex; gap: 8px; }
+/* 三步按钮：窄窗口下允许换行，别把最后一步挤出可视区 */
+.onboard-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .welcome-stat {
   text-align: center;

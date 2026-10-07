@@ -1,0 +1,356 @@
+/**
+ * 「一张表」的声明：哪些列、怎么认、模板长什么样、导出长什么样。
+ *
+ * 动因是导入这件事在项目里只做过一次（学生名单），而辅导员每学期要批量更新的
+ * 至少还有成绩、课表、心理摸排三样 —— 它们此前**只能一条一条手输**。再写三套
+ * 「解析 + 表头映射 + 模板生成 + 导出」等于把 studentImport.js 顶部注释里记着的
+ * 那三类事故（表头对不上、覆盖没提供的列、静默产生空白记录）各复制三份。
+ *
+ * 所以这里是**唯一的一份声明**，其余全部由它推出来：
+ *   · 下载模板的表头        buildTemplate(sheet)
+ *   · 导出的表头            buildExport(sheet, records)
+ *   · 导入时的列映射        sheetAliases(sheet) → importer.matchIn
+ *   · 导入后怎么认同一条    sheet.key / keyAlt / keyAll（见 utils/importRows.js）
+ *
+ * ── 两条不变量（tests/dataSheets.test.js 钉住）──
+ * ① **模板表头 ⊆ 导出表头 ⊆ 可识别的列**。前一半是"能导进来的东西一定拿得回去"，
+ *    后一半是"导出的文件自己能导回来"—— 备注列当年就是坏在后一半上：导出一定会
+ *    写它，导入侧却没有任何字段认它，于是"导出 → 导入"静默丢掉所有备注。
+ * ② 字段（`fields`）**引用** RECORD_EDITOR_FIELDS，不复制。那个文件是全站字段
+ *    的唯一来源，编辑抽屉 / AI schema / 操作日志都读它；这里再抄一份，就又回到
+ *    "改一处忘一处"的老路上 —— 而这次的后果是"抽屉里能填、导入进来落到了别的键"。
+ */
+import { RECORD_EDITOR_FIELDS } from './recordEditorFields'
+import { normalizeStudent } from './normalize'
+import { uid, today } from './dates'
+
+/**
+ * 列名同义词映射（学生名单）。
+ *
+ * 原先住 importer.js，为了不出现 `importer ↔ dataSheets` 的循环依赖搬到这里：
+ * 现在依赖只有一个方向 —— importer 引 dataSheets 拿声明，反向没有。
+ */
+export const SYNONYMS = {
+  // 基本信息
+  studentNo: ['学号', '编号', '学号编号', '学生编号', '学生学号', 'no', 'id', 'student_no', 'student_number'],
+  name: ['姓名', '学生姓名', '名字', '全名', 'name', 'full_name'],
+  gender: ['性别', 'sex', 'gender'],
+  birthday: ['出生日期', '生日', '出生年月', '出生年月日', 'birthday', 'birth_date'],
+  nation: ['民族', '民族类别', 'ethnicity', 'nation'],
+  idCard: ['身份证号', '身份证', '证件号码', '证件号', 'id_card', 'idcard'],
+  phone: ['手机号', '电话', '联系电话', '手机', '移动电话', 'phone', 'tel', 'mobile'],
+  email: ['邮箱', '电子邮箱', '电子邮件', 'email'],
+  qq: ['QQ', 'qq号', 'QQ号'],
+
+  // 学籍信息
+  class: ['班级', '班', '所在班级', '班级名称', 'class', 'class_name'],
+  major: ['专业', '专业名称', '所在专业', 'major', 'major_name'],
+  department: ['院系', '学院', '系', '所在学院', '学院名称', 'department', 'dept', 'college', 'college_name'],
+  grade: ['年级', '入学年份', '入学年级', 'grade', 'enroll_year'],
+  level: ['培养层次', '学生类别', '层次', 'level', 'student_type'],
+  eduYears: ['学制', '修业年限', 'edu_years'],
+  enrollDate: ['入学日期', '入学时间', '注册日期', 'enroll_date', 'enrollment_date'],
+  graduationDate: ['毕业日期', '毕业时间', 'graduation_date'],
+  status: ['状态', '在籍状态', '学籍状态', 'status', 'enrollment_status'],
+  counselorName: ['辅导员', '辅导员姓名', 'counselor', 'counselor_name'],
+
+  // 地址信息
+  // 「户籍」原先挂在 hometown 上。它字面上指户口所在地，而 normalizeStudent
+  // 里恰好有 hukouLocation 这个位置 —— 同一个词挂在两个字段上会让 matchColumn
+  // 靠长度打平的规则变得不确定，所以把它移过来，生源地保留另外三个同义词。
+  hometown: ['生源地', '籍贯', '家乡', 'hometown', 'origin', 'birthplace'],
+  homeAddr: ['家庭住址', '家庭地址', '通讯地址', '地址', 'home_addr', 'address'],
+
+  // 户籍信息
+  hukouLocation: ['户口所在地', '户籍所在地', '户籍地址', '户口地址', '户籍', 'hukou_location', 'household_location', 'hukou'],
+  hukouType: ['户口性质', '户籍性质', '户口类型', '户籍类型', 'hukou_type', 'household_type'],
+
+  // 宿舍信息
+  dormBuilding: ['宿舍楼', '楼栋', '宿舍楼号', 'dorm_building'],
+  dormRoom: ['宿舍号', '寝室', '寝室号', '宿舍', 'dorm', 'dorm_room'],
+
+  // 家庭信息
+  parentName: ['家长姓名', '父亲姓名', '母亲姓名', '家长', 'parent_name'],
+  parentPhone: ['家长电话', '家长手机号', '家长联系电话', 'parent_phone'],
+  emergencyContact: ['紧急联系人', '应急联系人', 'emergency_contact'],
+  emergencyPhone: ['紧急联系电话', '紧急电话', 'emergency_phone'],
+
+  // 政治面貌
+  politicalStatus: ['政治面貌', '政治', 'politics', 'political_status'],
+  joinDate: ['入党日期', '入团日期', 'join_date'],
+
+  // 学业信息
+  academicScore: ['学业成绩', '成绩', '绩点', 'GPA', 'gpa', 'academic_score'],
+  credits: ['学分', '已修学分', 'credits'],
+  classRank: ['班级排名', '排名', 'class_rank'],
+
+  // 其他。
+  // notes 是 exportStudentsCsv 一定会导出的那一列（表头就是"备注"），
+  // 导入侧以前没有任何字段认它，于是"导出 → 导入"会静默丢掉所有备注。
+  notes: ['备注', '备注说明', '说明', 'notes', 'remark']
+}
+
+/** 学生名单的下载模板（`includeSensitive: true` 时追加 sensitive 那三条） */
+const STUDENT_TEMPLATE = [
+  { key: 'studentNo', label: '学号', example: '2024001' },
+  { key: 'name', label: '姓名', example: '张三' },
+  { key: 'gender', label: '性别', example: '男' },
+  { key: 'class', label: '班级', example: '计算机1班' },
+  { key: 'major', label: '专业', example: '计算机科学与技术' },
+  { key: 'department', label: '院系', example: '信息学院' },
+  { key: 'phone', label: '手机号', example: '13800138000' },
+  { key: 'status', label: '学籍状态', example: '在读' },
+  { key: 'hukouLocation', label: '户口所在地', example: '河北省石家庄市长安区' },
+  { key: 'hukouType', label: '户口性质', example: '居民户口' }
+]
+const STUDENT_TEMPLATE_SENSITIVE = [
+  { key: 'idCard', label: '身份证号【敏感】', example: '130102200001010011' },
+  { key: 'homeAddr', label: '家庭住址【敏感】', example: '河北省石家庄市' },
+  { key: 'parentPhone', label: '家长电话【敏感】', example: '13900139000' }
+]
+
+/**
+ * 学生名单的导出列。
+ *
+ * **与模板不是同一份**（只共享 key，不共享表头文案）：模板是"导入用的空表"，
+ * 列越少越不容易填错；导出是"给人看的台账"，要多带邮箱、生源地、宿舍、备注。
+ * 两者都必须落在可识别的列里 —— 否则导出的文件自己导不回来。
+ */
+const STUDENT_EXPORT = [
+  { key: 'studentNo', label: '学号' },
+  { key: 'name', label: '姓名' },
+  { key: 'gender', label: '性别' },
+  { key: 'class', label: '班级' },
+  { key: 'major', label: '专业' },
+  { key: 'department', label: '院系' },
+  { key: 'phone', label: '手机号' },
+  { key: 'email', label: '邮箱' },
+  { key: 'status', label: '学籍状态' },
+  { key: 'hometown', label: '生源地' },
+  { key: 'hukouLocation', label: '户口所在地' },
+  { key: 'hukouType', label: '户口性质' },
+  { key: 'dormRoom', label: '宿舍' },
+  { key: 'notes', label: '备注' }
+]
+const STUDENT_EXPORT_SENSITIVE = [
+  { key: 'idCard', label: '身份证号' },
+  { key: 'homeAddr', label: '家庭住址' },
+  { key: 'parentName', label: '家长姓名' },
+  { key: 'parentPhone', label: '家长电话' },
+  { key: 'emergencyContact', label: '紧急联系人' },
+  { key: 'emergencyPhone', label: '紧急联系电话' }
+]
+
+/** 成绩：科目 / 分数 / 满分 / 考试名称 / 日期都取自编辑抽屉的那份字段定义 */
+const SCORE_ALIASES = {
+  // 认人字段：成绩记录挂在学生身上，导入时必须先说清是"谁的成绩"
+  studentNo: ['学号', '编号', '学生学号'],
+  studentName: ['姓名', '学生姓名', '学生'],
+  subject: ['科目', '课程', '学科', 'subject', 'course'],
+  score: ['分数', '成绩', '得分', 'score'],
+  fullScore: ['满分', '总分', 'full_score', 'fullscore'],
+  examName: ['考试名称', '考试', 'exam', 'exam_name'],
+  date: ['日期', '考试日期', 'date'],
+  credit: ['学分', '学分数', 'credit'],
+  notes: ['备注', '说明', 'notes']
+}
+
+/**
+ * 成绩记录的归一。
+ *
+ * 分数/满分/学分在表格里一律是**字符串**（CSV 里没有数字这种类型），而全站是按
+ * 数字用的：`scoreToGpa(score)`、及格率、班级平均分都要做算术。不转的话，
+ * 成绩页会显示得像导进去了，一算平均分就变成字符串相加（'86' + '90' = '8690'）。
+ *
+ * 转不动（'优秀'、'缺考'）就**原样留在字符串里**，再由 validate 把整行拦下来 ——
+ * 静默转成 0 分是这类导入最伤人的一种"成功"。
+ */
+function normalizeScore(raw) {
+  const out = {}
+  for (const [k, v] of Object.entries(raw || {})) {
+    out[k] = typeof v === 'string' ? v.trim() : v
+  }
+  for (const k of ['score', 'fullScore', 'credit']) {
+    if (!(k in out)) continue
+    const v = out[k]
+    if (v === '' || v == null) { out[k] = ''; continue }
+    out[k] = /^-?\d+(\.\d+)?$/.test(String(v)) ? Number(v) : v
+  }
+  out.id = out.id || uid('score')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+/** 成绩这一行是不是能用：分数必须有且是数字（满分/学分可以不填） */
+function validateScore(rec) {
+  if (rec.score === '' || rec.score == null) return '没有分数'
+  if (typeof rec.score !== 'number') return `分数「${rec.score}」不是数字`
+  for (const [k, label] of [['fullScore', '满分'], ['credit', '学分']]) {
+    const v = rec[k]
+    if (v === '' || v == null) continue
+    if (typeof v !== 'number') return `${label}「${v}」不是数字`
+  }
+  return null
+}
+
+export const DATA_SHEETS = {
+  students: {
+    collection: 'students',
+    label: '学生名单',
+    /** 导入用的列 → 字段。学生的同义词表就是全站那一份（40+ 字段） */
+    aliases: SYNONYMS,
+    /**
+     * 认同一条记录：
+     *   · 主键 = 学号（有学号就按学号认，学号是唯一不会变的东西）
+     *   · 学号为空时退回「姓名 + 班级」（见 importRows.js 顶部那段解释）
+     * 判据是"**至少**有一个主键字段非空"（默认 keyAny 语义）。
+     */
+    key: ['studentNo'],
+    keyAlt: ['name', 'class'],
+    /** 学生对象的唯一构造口（启动读备份 / 导入 / 表单新增都走它），这里复用，不另写一套 */
+    normalize: normalizeStudent,
+    idPrefix: 'stu',
+    template: STUDENT_TEMPLATE,
+    templateSensitive: STUDENT_TEMPLATE_SENSITIVE,
+    export: STUDENT_EXPORT,
+    exportSensitive: STUDENT_EXPORT_SENSITIVE,
+    /** 字段定义：学生不是 RECORD_EDITOR_FIELDS 的域（它不是"挂在学生上的记录"） */
+    fields: null
+  },
+
+  scores: {
+    collection: 'scores',
+    label: '成绩',
+    // 引用，不复制：编辑抽屉、AI schema、操作日志读的都是这一份
+    fields: RECORD_EDITOR_FIELDS.scores.fields,
+    aliases: SCORE_ALIASES,
+    /**
+     * 成绩挂在学生身上：导入时 **学号 或 姓名** 至少要有一个，且必须能在学生
+     * 名单里找到（找不到就跳过并说明原因，不留下一条没有主人的成绩）。
+     */
+    student: true,
+    /**
+     * 一条成绩的唯一身份 = 谁 + 哪一科 + 哪次考试。三个都要有：
+     * 只按"姓名 + 科目"认，期中期末两次成绩会互相覆盖；
+     * 只按"姓名 + 考试"认，一次考试里几科会互相覆盖。
+     * keyAll: true → 三个字段**都**非空才算一行（缺一个就不是一条完整成绩）。
+     */
+    key: ['studentName', 'subject', 'examName'],
+    keyAll: true,
+    normalize: normalizeScore,
+    validate: validateScore,
+    idPrefix: 'score',
+    template: [
+      { key: 'studentNo', label: '学号', example: '2024001', required: true },
+      { key: 'studentName', label: '姓名', example: '张三' },
+      { key: 'examName', label: '考试名称', example: '2024-2025学年第一学期期末考试', required: true },
+      { key: 'subject', label: '科目', example: '高等数学（一）', required: true },
+      { key: 'score', label: '分数', example: '86', required: true },
+      { key: 'fullScore', label: '满分', example: '100' },
+      { key: 'credit', label: '学分', example: '4' },
+      { key: 'date', label: '日期', example: '2025-01-10' }
+    ],
+    templateSensitive: [],
+    export: [
+      { key: 'studentNo', label: '学号' },
+      { key: 'studentName', label: '姓名' },
+      { key: 'examName', label: '考试名称' },
+      { key: 'subject', label: '科目' },
+      { key: 'score', label: '分数' },
+      { key: 'fullScore', label: '满分' },
+      { key: 'credit', label: '学分' },
+      { key: 'date', label: '日期' },
+      { key: 'notes', label: '备注' }
+    ],
+    exportSensitive: []
+  }
+}
+
+/** 按集合名取声明；没有声明返回 null（调用方据此说"这个栏目还不支持导入"） */
+export function getSheet(collection) {
+  return Object.values(DATA_SHEETS).find(s => s.collection === collection) || null
+}
+
+/**
+ * 一张表最终生效的列名映射。
+ *
+ * 两条来源，后者补充前者：
+ *   ① 声明自己的 aliases（学生那张就是全站的 SYNONYMS）；
+ *   ② 每个字段在 `fields` / `template` / `export` 里的 label（「科目」「满分」…）。
+ *
+ * ② 是"模板表头一定认得出来"的保证：模板是我们自己生成的，它的表头必须能被
+ * 自己的导入认出来，否则用户"下载模板 → 填好 → 导入"会一行都认不出。
+ * （学生名单当年就吃过这个亏 —— 导出一定会写「备注」，导入侧却没有任何字段认它。）
+ *
+ * **不把学生那 40 个同义词无差别灌给每张表**：成绩表认了「学分」，学生的
+ * `credits` 同义词里也有「学分」；两张表混在一起时，一条成绩的学分列会同时
+ * 命中 `credit` 与 `credits`，取哪个就取决于字典的书写顺序了 —— 那正是
+ * matchIn 用"最长同义词"想避免的那类不确定。
+ */
+export function sheetAliases(sheet) {
+  const out = {}
+  for (const [k, list] of Object.entries(sheet.aliases || {})) out[k] = [...list]
+
+  const add = (key, label) => {
+    if (!key || !label) return
+    out[key] = [...new Set([...(out[key] || []), stripMark(label)])]
+  }
+  for (const f of sheet.fields || []) add(f.key, f.label)
+  for (const f of [...(sheet.template || []), ...(sheet.export || [])]) add(f.key, f.label)
+  return out
+}
+
+/**
+ * 这张表能落到哪些字段上（给导入对话框的"这一列其实是……"下拉用）。
+ *
+ * 带中文名的排前面 —— 用户认得的是「户口所在地」，不是 `hukouLocation`。
+ * 同义词表里那些没在模板/导出里露过面的键（`qq`、`nation`…）也要留着：
+ * 教务系统导出的名单里确实会带「民族」，认不出来的话只能整列丢掉。
+ */
+export function sheetFieldOptions(sheet) {
+  const labels = {}
+  const put = (key, label) => { if (key && !labels[key]) labels[key] = stripMark(label || key) }
+  for (const f of sheet.fields || []) put(f.key, f.label)
+  for (const f of sheet.template || []) put(f.key, f.label)
+  for (const f of sheet.export || []) put(f.key, f.label)
+  for (const key of Object.keys(sheet.aliases || {})) put(key, key)
+
+  return Object.entries(labels)
+    .map(([key, label]) => ({ key, label, named: label !== key }))
+    .sort((a, b) => (a.named === b.named ? 0 : a.named ? -1 : 1))
+    .map(({ key, label }) => ({ key, label }))
+}
+
+/** 「身份证号【敏感】」→「身份证号」：表头里的方括号是给我们自己看的提示，不是列名的一部分 */
+function stripMark(label) {
+  return String(label).replace(/【[^】]*】/g, '').trim()
+}
+
+/**
+ * 生成导入模板 CSV。
+ *
+ * 输出的字节必须与旧版 `importer.generateTemplate` 完全一致（表头顺序、示例值、
+ * 开头的 BOM），因为它是用户手上已有的那份模板；tests/importer.test.js 里
+ * 「模板能被自己解析」那条就是拿生成结果再导一遍。
+ */
+export function buildTemplate(sheet, includeSensitive = false) {
+  const extra = includeSensitive ? (sheet.templateSensitive || []) : []
+  const fields = [...(sheet.template || []), ...extra]
+  const header = fields.map(f => f.label).join(',')
+  const example = fields.map(f => f.example ?? '').join(',')
+  return '﻿' + header + '\n' + example
+}
+
+/** 导出为 CSV。引号规则与原 exportStudentsCsv 一致：含逗号/引号/换行才加引号 */
+export function buildExport(sheet, records, includeSensitive = false) {
+  const extra = includeSensitive ? (sheet.exportSensitive || []) : []
+  const fields = [...(sheet.export || []), ...extra]
+  const header = fields.map(f => f.label).join(',')
+  const rows = (records || []).map(r =>
+    fields.map(f => {
+      const v = String(r[f.key] ?? '').replace(/"/g, '""')
+      return v.includes(',') || v.includes('"') || v.includes('\n') ? `"${v}"` : v
+    }).join(',')
+  )
+  return '﻿' + header + '\n' + rows.join('\n')
+}

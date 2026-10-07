@@ -885,7 +885,8 @@ import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute, useRouter } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
 import { GRADES } from '../utils/constants/dict'
-import { generateTemplate } from '../utils/importer'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { exportBackupFlow, importBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
 import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
 import { backupStateOf } from '../utils/backup'
@@ -1864,15 +1865,9 @@ async function factoryReset() {
 }
 
 function downloadTemplate() {
-  const csv = generateTemplate()
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = '学生导入模板.csv'
-  a.click()
-  URL.revokeObjectURL(url)
-  ElMessage.success('模板已下载')
+  // 与首页引导条、学生名单页对话框里的「下载导入模板」调同一个函数：
+  // 三处各写一份 blob 下载，改一处忘一处时用户拿到的就是两种表头。
+  if (downloadSheetTemplate(DATA_SHEETS.students)) ElMessage.success('模板已下载')
 }
 </script>
 

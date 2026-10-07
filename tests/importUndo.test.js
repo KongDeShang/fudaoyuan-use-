@@ -18,7 +18,7 @@ import { createPinia, setActivePinia } from 'pinia'
  *   B. `undoImportMerge` 把一次导入整体回退干净 —— 字段级地还原，
  *      连"导入新填上的键"都删掉（留一个导入前不存在的空字段也算没撤干净）
  *   C. `store.restoreImport` 从日志上拿台账，回退 + 盖"已撤销"的戳
- *   D. 源码级：学生页导入后落一条带 `undoImport` 的日志并挂出撤销提示条，
+ *   D. 源码级：导入对话框落一条带 `undoImport` 的日志、结果页挂出撤销入口，
  *      日志页也接着同一个 store 入口
  *
  * 组件挂不了（仓库只有 node 环境，没有 jsdom），所以 D 是源码级的。
@@ -225,24 +225,45 @@ describe('C · store.restoreImport：日志页那条路', () => {
 })
 
 // ───────────────────── D · 界面接线（源码级） ─────────────────────
+//
+// 这一段原来钉的是 Students.vue —— 解析、预演、落库、撤销整条约 100 行都写在
+// 那一个页面里。批次 2 把它搬进了共用的 components/import/ImportDialog.vue
+// （成绩页要用同一套，不搬就得再抄一遍），所以下述断言**跟着代码走**，挪到
+// 对话框上。守的是同一件事，一条都没少：
+//   · 落库走 journal:true（真的留下台账）
+//   · 台账挂在一条「导入」日志上（关掉页面之后还撤得动）
+//   · 撤销只走 store.restoreImport（页面/对话框自己不许改数组）
+//   · 两个入口页只是挂载这个对话框
 
 describe('D · 页面接线', () => {
-  const students = read('src/renderer/src/views/Students.vue')
+  const dialog = read('src/renderer/src/components/import/ImportDialog.vue')
   const logs = read('src/renderer/src/views/Logs.vue')
 
-  it('学生页导入走 journal:true，并把台账挂到一条「导入」日志上', () => {
-    expect(students).toMatch(/mergeStudents\(store\.students, rows, \{ journal: true \}\)/)
-    expect(students).toMatch(/action: '导入'/)
-    expect(students).toMatch(/source: 'import'/)
-    expect(students).toMatch(/extra: stat\.undo \? \{ undoImport: \{ collection: 'students', journal: stat\.undo \} \}/)
+  it('导入走 journal:true，并把台账挂到一条「导入」日志上', () => {
+    expect(dialog).toMatch(/mergeRows\(target\(\), rows, \{\s*sheet: sheet\.value, students: store\.students, journal: true, detail: true, lines\s*\}\)/)
+    expect(dialog).toMatch(/action: '导入'/)
+    expect(dialog).toMatch(/source: 'import'/)
+    expect(dialog).toMatch(/extra: stat\.undo \? \{ undoImport: \{ collection: props\.collection, journal: stat\.undo \} \} : undefined/)
   })
 
-  it('导入后挂出提示条，撤销走 store.restoreImport（不是在这里自己改数组）', () => {
-    expect(students).toMatch(/lastImport\.value = log && stat\.undo/)
-    expect(students).toMatch(/v-if="lastImport"/)
-    expect(students).toMatch(/撤销这次导入/)
-    expect(students).toMatch(/const r = store\.restoreImport\(cur\.logId\)/)
-    expect(students, '页面自己改数组 = 两条路两套逻辑').not.toMatch(/undoImportMerge/)
+  it('落库后标脏，撤销走 store.restoreImport（不是在这里自己改数组）', () => {
+    expect(dialog).toMatch(/store\.markDirty\(props\.collection\)/)
+    expect(dialog).toMatch(/const r = store\.restoreImport\(logId\.value\)/)
+    expect(dialog, '自己改数组 = 两条路两套逻辑').not.toMatch(/undoImportMerge/)
+    // 撤销入口就在结果那一步上，用户不必先关对话框再去日志页翻
+    expect(dialog).toMatch(/撤销这次导入/)
+  })
+
+  it('预演与真跑调的是同一个 mergeRows（否则确认框里的数字会骗人）', () => {
+    expect(dialog).toMatch(/mergeRows\(target\(\), rows, \{\s*sheet: sheet\.value, students: store\.students, dryRun: true, detail: true, lines\s*\}\)/)
+  })
+
+  it('学生页与成绩页挂的是同一个对话框，页面自己不再做导入', () => {
+    for (const [view, collection] of [['Students', 'students'], ['Scores', 'scores']]) {
+      const src = read(`src/renderer/src/views/${view}.vue`)
+      expect(src, `${view}.vue 应当挂载共用的 ImportDialog`).toMatch(new RegExp(`<ImportDialog v-model="importOpen" collection="${collection}" />`))
+      expect(src, `${view}.vue 不该自己解析/落库/撤销`).not.toMatch(/mergeStudents\(store\.students|undoImportMerge|importFromFile/)
+    }
   })
 
   it('日志页两个撤销入口都在，且各接自己的 store 方法', () => {

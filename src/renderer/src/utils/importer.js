@@ -1,82 +1,36 @@
 /**
  * Excel/CSV 导入工具
- * 参考辅导员平台 importer.js
  * 支持列名同义词匹配 + 括号提取 + 包含匹配
  *
- * 用法（2026-09）：
- *   - generateTemplate  —— 设置页"下载导入模板"
+ * 用法（2026-10）：
+ *   - readTable / mapTable / mapRows / matchIn
+ *                                   —— 通用导入对话框（components/import/ImportDialog.vue）
+ *                                      用的就是这几个；成绩导入也走同一条路
  *   - importFromFile / matchColumn / parseCsv / parseExcel
- *                       —— 学生页"导入"按钮（Students.vue runImport）
- *   - exportStudentsCsv —— 仍无调用方（学生页的"导出"走的是 JSON）
+ *                                   —— 学生名单那条**老**入口的签名与输出，现在只剩
+ *                                      tests/importer.test.js 在守（见下面那段注释）
+ *   - generateTemplate / exportStudentsCsv
+ *                                   —— 已改由 utils/dataSheets.js 的声明驱动
+ *                                      （表头硬编码一份就够，见那边的文件头注释）。
+ *                                      生产代码不再直接调它们，留着是因为
+ *                                      tests/importer.test.js 拿它们当"应用下发给
+ *                                      用户的那份表"的回归基线。
  *
  * 曾经这里只有 generateTemplate 被用到，解析那半边没有调用方；但当时学生页其实
  * 另有一套手写的 CSV 解析（`split('\n')` + `split(',')`，还把表头原名当字段名），
  * 而 normalizeStudent 只认英文键 —— 用应用自己下发的中文表头模板导入，每一条都
- * 变成空白学生。现已改为统一走这里的 importFromFile。
+ * 变成空白学生。现已改为统一走这里的 importFromFile / readTable。
+ *
+ * ── 2026-10 的第二次整理：把"表"与"哪张表"分开 ──
+ * 原先这里的每一步都写死了学生名单：SYNONYMS 是学生字段、mapColumn 认的是学生，
+ * 于是成绩/课表/心理想导入就得把这一整套再抄一遍。现在分两层：
+ *   · **表无关的核**（本文件）：读文件 → `{ headers, rows }`（readTable），
+ *     表头 → 字段（matchIn/mapTable）。
+ *   · **表本身**（utils/dataSheets.js）：这张表认哪些列、怎么认人、模板长什么样。
+ * 学生名单那套对外签名与输出**逐字未变**（tests/importer.test.js 是守门），
+ * 它现在只是"用学生声明调一次核"。
  */
-
-/**
- * 列名同义词映射（40+ 字段）
- */
-const SYNONYMS = {
-  // 基本信息
-  studentNo: ['学号', '编号', '学号编号', '学生编号', '学生学号', 'no', 'id', 'student_no', 'student_number'],
-  name: ['姓名', '学生姓名', '名字', '全名', 'name', 'full_name'],
-  gender: ['性别', 'sex', 'gender'],
-  birthday: ['出生日期', '生日', '出生年月', '出生年月日', 'birthday', 'birth_date'],
-  nation: ['民族', '民族类别', 'ethnicity', 'nation'],
-  idCard: ['身份证号', '身份证', '证件号码', '证件号', 'id_card', 'idcard'],
-  phone: ['手机号', '电话', '联系电话', '手机', '移动电话', 'phone', 'tel', 'mobile'],
-  email: ['邮箱', '电子邮箱', '电子邮件', 'email'],
-  qq: ['QQ', 'qq号', 'QQ号'],
-
-  // 学籍信息
-  class: ['班级', '班', '所在班级', '班级名称', 'class', 'class_name'],
-  major: ['专业', '专业名称', '所在专业', 'major', 'major_name'],
-  department: ['院系', '学院', '系', '所在学院', '学院名称', 'department', 'dept', 'college', 'college_name'],
-  grade: ['年级', '入学年份', '入学年级', 'grade', 'enroll_year'],
-  level: ['培养层次', '学生类别', '层次', 'level', 'student_type'],
-  eduYears: ['学制', '修业年限', 'edu_years'],
-  enrollDate: ['入学日期', '入学时间', '注册日期', 'enroll_date', 'enrollment_date'],
-  graduationDate: ['毕业日期', '毕业时间', 'graduation_date'],
-  status: ['状态', '在籍状态', '学籍状态', 'status', 'enrollment_status'],
-  counselorName: ['辅导员', '辅导员姓名', 'counselor', 'counselor_name'],
-
-  // 地址信息
-  // 「户籍」原先挂在 hometown 上。它字面上指户口所在地，而 normalizeStudent
-  // 里恰好有 hukouLocation 这个位置 —— 同一个词挂在两个字段上会让 matchColumn
-  // 靠长度打平的规则变得不确定，所以把它移过来，生源地保留另外三个同义词。
-  hometown: ['生源地', '籍贯', '家乡', 'hometown', 'origin', 'birthplace'],
-  homeAddr: ['家庭住址', '家庭地址', '通讯地址', '地址', 'home_addr', 'address'],
-
-  // 户籍信息
-  hukouLocation: ['户口所在地', '户籍所在地', '户籍地址', '户口地址', '户籍', 'hukou_location', 'household_location', 'hukou'],
-  hukouType: ['户口性质', '户籍性质', '户口类型', '户籍类型', 'hukou_type', 'household_type'],
-
-  // 宿舍信息
-  dormBuilding: ['宿舍楼', '楼栋', '宿舍楼号', 'dorm_building'],
-  dormRoom: ['宿舍号', '寝室', '寝室号', '宿舍', 'dorm', 'dorm_room'],
-
-  // 家庭信息
-  parentName: ['家长姓名', '父亲姓名', '母亲姓名', '家长', 'parent_name'],
-  parentPhone: ['家长电话', '家长手机号', '家长联系电话', 'parent_phone'],
-  emergencyContact: ['紧急联系人', '应急联系人', 'emergency_contact'],
-  emergencyPhone: ['紧急联系电话', '紧急电话', 'emergency_phone'],
-
-  // 政治面貌
-  politicalStatus: ['政治面貌', '政治', 'politics', 'political_status'],
-  joinDate: ['入党日期', '入团日期', 'join_date'],
-
-  // 学业信息
-  academicScore: ['学业成绩', '成绩', '绩点', 'GPA', 'gpa', 'academic_score'],
-  credits: ['学分', '已修学分', 'credits'],
-  classRank: ['班级排名', '排名', 'class_rank'],
-
-  // 其他。
-  // notes 是 exportStudentsCsv 一定会导出的那一列（表头就是"备注"），
-  // 导入侧以前没有任何字段认它，于是"导出 → 导入"会静默丢掉所有备注。
-  notes: ['备注', '备注说明', '说明', 'notes', 'remark']
-}
+import { SYNONYMS, DATA_SHEETS, buildTemplate, buildExport } from './dataSheets'
 
 /**
  * ASCII 同义词参与"包含匹配"的最小长度。
@@ -89,7 +43,9 @@ const SYNONYMS = {
 const MIN_ASCII_CONTAIN = 3
 
 /**
- * 匹配列名到字段
+ * 匹配列名的通用实现：拿一份"字段 → 同义词"的表，认一个表头。
+ *
+ * @param {Object<string, string[]>} synonyms - 同义词表
  * @param {string} header - 原始列名
  * @returns {string|null} 匹配到的字段名
  *
@@ -97,7 +53,7 @@ const MIN_ASCII_CONTAIN = 3
  *   1. 完全相等优先 —— 命中即返回；
  *   2. 否则取「最长的被包含同义词」—— 同义词越长越具体。
  *
- * **为什么必须按长度比，而不是按 SYNONYMS 的书写顺序命中第一个**（这里是修过的
+ * **为什么必须按长度比，而不是按书写顺序命中第一个**（这里是修过的
  * 一个数据错位缺陷）：按书写顺序时，短同义词总能抢走长同义词的列。
  * phone（'电话'）排在 parentPhone（'家长电话'）前面，于是「家长电话」被当成
  * 学生本人手机号；name（'姓名'）排在 parentName（'家长姓名'）前面，于是
@@ -108,7 +64,7 @@ const MIN_ASCII_CONTAIN = 3
  * 同义词表里还混着大小写（'QQ'、'GPA'），必须和表头一样先归一化：
  * 以前只对表头调了 toLowerCase，表头写 'QQ' 会返回 null。
  */
-export function matchColumn(header) {
+export function matchIn(synonyms, header) {
   const h = String(header ?? '').trim().toLowerCase()
   if (!h) return null
 
@@ -119,8 +75,8 @@ export function matchColumn(header) {
   let best = null
   let bestLen = 0
 
-  for (const [field, synonyms] of Object.entries(SYNONYMS)) {
-    for (const raw of synonyms) {
+  for (const [field, list] of Object.entries(synonyms || {})) {
+    for (const raw of list) {
       const s = String(raw).toLowerCase()
       if (!s) continue
 
@@ -136,6 +92,15 @@ export function matchColumn(header) {
     }
   }
   return best
+}
+
+/**
+ * 匹配列名到学生字段（历史入口，等价于 matchIn(SYNONYMS, header)）。
+ * @param {string} header - 原始列名
+ * @returns {string|null} 匹配到的字段名
+ */
+export function matchColumn(header) {
+  return matchIn(SYNONYMS, header)
 }
 
 /**
@@ -171,31 +136,6 @@ function splitCsvRows(text) {
 }
 
 /**
- * 解析 CSV 文本
- * @param {string} text - CSV 文本
- * @returns {Object[]} 行数组
- */
-export function parseCsv(text) {
-  const lines = splitCsvRows(String(text ?? '')).filter(l => l.trim())
-  if (lines.length < 2) return []
-
-  const headers = parseCsvLine(lines[0])
-  const rows = []
-
-  for (let i = 1; i < lines.length; i++) {
-    const values = parseCsvLine(lines[i])
-    const row = {}
-    headers.forEach((h, idx) => {
-      const field = matchColumn(h)
-      if (field) row[field] = values[idx] || ''
-    })
-    if (Object.keys(row).length > 0) rows.push(row)
-  }
-
-  return rows
-}
-
-/**
  * 解析 CSV 行（处理引号）
  */
 function parseCsvLine(line) {
@@ -224,6 +164,93 @@ function parseCsvLine(line) {
 }
 
 /**
+ * CSV 文本 → 原始表格 `{ headers, rows, lines }`（一行一格，没做任何列名映射）。
+ *
+ * 分成这一步是为了导入对话框：它要**先把原始表头摆给用户看**（"这一列我们认为是
+ * 手机号，不对？你自己改"），而不是先映射完再反推原始列名 —— 反推不出来。
+ *
+ * `lines[i]` 是 rows[i] 在**原文件里的行号**（表头是第 1 行）。空行被跳过了，
+ * 所以行号不能按数组下标算 —— 而"第 3 行那个学号错了"正是用户要照着回文件改的
+ * 那句话，报一个错位的行号比不报还糟。
+ */
+export function parseCsvTable(text) {
+  const kept = []
+  splitCsvRows(String(text ?? '')).forEach((line, i) => {
+    if (line.trim()) kept.push({ text: line, no: i + 1 })
+  })
+  if (kept.length < 2) return { headers: [], rows: [], lines: [] }
+
+  const headers = parseCsvLine(kept[0].text)
+  const rows = []
+  const lines = []
+  for (let i = 1; i < kept.length; i++) {
+    rows.push(parseCsvLine(kept[i].text))
+    lines.push(kept[i].no)
+  }
+  return { headers, rows, lines }
+}
+
+/**
+ * 按一份**已经定好的**"第 n 列是哪个字段"清单，把表格切成行。
+ *
+ * 与 mapTable 分开，是因为导入对话框允许用户手改列映射：那时字段不是猜出来的，
+ * 是用户选出来的。切行这件事只能有一份实现 —— 两份的下场是"预览里数出来 300 行、
+ * 真导进去 297 行"。
+ *
+ * @param {(string|null)[]} fields - 与 table.headers 一一对应；null = 这一列不导入
+ * @param {{rows: any[][], lines?: number[]}} table
+ * @returns {{rows: Object[], lines: number[]}}
+ *   rows 只保留至少有一列的行（一列都没有的行走不进业务层，那不是"多了几条空记录"）
+ */
+export function mapRows(fields, table) {
+  const rows = []
+  const lines = []
+  ;(table.rows || []).forEach((values, i) => {
+    const row = {}
+    fields.forEach((field, idx) => {
+      if (field) row[field] = values[idx] ?? ''
+    })
+    if (Object.keys(row).length > 0) {
+      rows.push(row)
+      lines.push(table.lines?.[i] ?? i + 2)
+    }
+  })
+  return { rows, lines }
+}
+
+/**
+ * 把原始表格映射成"字段 → 值"的行。
+ *
+ * @param {Object<string, string[]>} aliases - 字段 → 同义词
+ * @param {{headers: string[], rows: any[][]}} table - readTable 的产物
+ * @returns {{rows: Object[], fields: (string|null)[], matched: Object, unmatched: string[]}}
+ *   fields/matched/unmatched 供对话框显示"这一列认成了什么 / 哪几列没认出来"。
+ */
+export function mapTable(aliases, table) {
+  const headers = table.headers || []
+  const fields = headers.map(h => matchIn(aliases, h))
+  const { rows, lines } = mapRows(fields, table)
+
+  const matched = {}
+  const unmatched = []
+  fields.forEach((field, idx) => {
+    if (!field) { unmatched.push(String(headers[idx] ?? '')); return }
+    if (!(field in matched)) matched[field] = String(headers[idx] ?? '')
+  })
+
+  return { rows, fields, matched, unmatched, lines }
+}
+
+/**
+ * 解析 CSV 文本
+ * @param {string} text - CSV 文本
+ * @returns {Object[]} 行数组
+ */
+export function parseCsv(text) {
+  return mapTable(SYNONYMS, parseCsvTable(text)).rows
+}
+
+/**
  * 单元格值归一成字符串：日期单元格（cellDates 还原出的 Date）统一成 YYYY-MM-DD，
  * 其余原样返回（空则空串）。日期用本地字段拼 —— 本应用面向国内（UTC+8），
  * SheetJS 还原的日期在本地时区下日期位正确。
@@ -239,11 +266,11 @@ function cellValue(v) {
 }
 
 /**
- * 解析 Excel 文件（需要 xlsx 库）
+ * Excel 文件 → 原始表格（第一个工作表）。
  * @param {ArrayBuffer} buffer - 文件内容
- * @returns {Object[]}
+ * @returns {Promise<{headers: string[], rows: any[][], lines: number[]}>}
  */
-export async function parseExcel(buffer) {
+export async function parseExcelTable(buffer) {
   try {
     const XLSX = await import('xlsx')
     // cellDates：把日期单元格还原成 Date，否则读出来是序列号（2006-01-15 → 38732），
@@ -251,22 +278,28 @@ export async function parseExcel(buffer) {
     const workbook = XLSX.read(buffer, { type: 'array', cellDates: true })
     const sheet = workbook.Sheets[workbook.SheetNames[0]]
     const data = XLSX.utils.sheet_to_json(sheet, { header: 1 })
-    if (data.length < 2) return []
+    if (data.length < 2) return { headers: [], rows: [], lines: [] }
 
-    const headers = data[0]
+    const headers = data[0].map(h => String(h ?? ''))
     const rows = []
+    const lines = []
     for (let i = 1; i < data.length; i++) {
-      const row = {}
-      headers.forEach((h, idx) => {
-        const field = matchColumn(String(h || ''))
-        if (field) row[field] = cellValue(data[i][idx])
-      })
-      if (Object.keys(row).length > 0) rows.push(row)
+      rows.push((data[i] || []).map(cellValue))
+      lines.push(i + 1) // 表格里的第几行（表头是第 1 行）
     }
-    return rows
+    return { headers, rows, lines }
   } catch (_) {
-    return []
+    return { headers: [], rows: [], lines: [] }
   }
+}
+
+/**
+ * 解析 Excel 文件（需要 xlsx 库）
+ * @param {ArrayBuffer} buffer - 文件内容
+ * @returns {Object[]}
+ */
+export async function parseExcel(buffer) {
+  return mapTable(SYNONYMS, await parseExcelTable(buffer)).rows
 }
 
 /**
@@ -298,68 +331,44 @@ async function readText(file) {
 }
 
 /**
- * 从文件导入
- * @param {File} file - 文件对象
- * @returns {Object[]}
+ * 从文件读出原始表格。
+ *
+ * CSV / Excel 走表格；**JSON 是"已经是记录数组"**（导出留底的那种），
+ * 没有表头可映射，所以放进 `objects` 而不是 `rows` —— 调用方据此分流。
+ *
+ * @param {File} file
+ * @returns {Promise<{headers: string[], rows: any[][], objects?: Object[]}>}
  */
-export async function importFromFile(file) {
-  const ext = file.name.split('.').pop().toLowerCase()
-  if (ext === 'csv') {
-    return parseCsv(await readText(file))
-  }
-  if (ext === 'xlsx' || ext === 'xls') {
-    const buffer = await file.arrayBuffer()
-    return parseExcel(buffer)
-  }
+export async function readTable(file) {
+  const ext = String(file.name || '').split('.').pop().toLowerCase()
+  if (ext === 'csv') return parseCsvTable(await readText(file))
+  if (ext === 'xlsx' || ext === 'xls') return parseExcelTable(await file.arrayBuffer())
   if (ext === 'json') {
     const data = JSON.parse(await readText(file))
-    return Array.isArray(data) ? data : data.students || data.data || []
+    const list = Array.isArray(data) ? data : data.students || data.data || []
+    return { headers: [], rows: [], objects: list }
   }
   throw new Error('不支持的文件格式，请使用 CSV、Excel 或 JSON 文件')
 }
 
 /**
- * 生成导入模板 CSV
+ * 从文件导入（学生名单那条路，键已映射成 studentNo / name 这类字段名）
+ * @param {File} file - 文件对象
+ * @returns {Object[]}
+ */
+export async function importFromFile(file) {
+  const table = await readTable(file)
+  if (table.objects) return table.objects
+  return mapTable(SYNONYMS, table).rows
+}
+
+/**
+ * 生成导入模板 CSV（学生名单）
  * @param {boolean} includeSensitive - 是否包含敏感字段
  * @returns {string} CSV 文本
  */
 export function generateTemplate(includeSensitive = false) {
-  const basicFields = [
-    { key: 'studentNo', label: '学号' },
-    { key: 'name', label: '姓名' },
-    { key: 'gender', label: '性别' },
-    { key: 'class', label: '班级' },
-    { key: 'major', label: '专业' },
-    { key: 'department', label: '院系' },
-    { key: 'phone', label: '手机号' },
-    { key: 'status', label: '学籍状态' },
-    { key: 'hukouLocation', label: '户口所在地' },
-    { key: 'hukouType', label: '户口性质' }
-  ]
-  const sensitiveFields = [
-    { key: 'idCard', label: '身份证号【敏感】' },
-    { key: 'homeAddr', label: '家庭住址【敏感】' },
-    { key: 'parentPhone', label: '家长电话【敏感】' }
-  ]
-  const fields = includeSensitive ? [...basicFields, ...sensitiveFields] : basicFields
-  const header = fields.map(f => f.label).join(',')
-  const example = fields.map(f => {
-    if (f.key === 'studentNo') return '2024001'
-    if (f.key === 'name') return '张三'
-    if (f.key === 'gender') return '男'
-    if (f.key === 'class') return '计算机1班'
-    if (f.key === 'major') return '计算机科学与技术'
-    if (f.key === 'department') return '信息学院'
-    if (f.key === 'phone') return '13800138000'
-    if (f.key === 'status') return '在读'
-    if (f.key === 'hukouLocation') return '河北省石家庄市长安区'
-    if (f.key === 'hukouType') return '居民户口'
-    if (f.key === 'idCard') return '130102200001010011'
-    if (f.key === 'homeAddr') return '河北省石家庄市'
-    if (f.key === 'parentPhone') return '13900139000'
-    return ''
-  }).join(',')
-  return '﻿' + header + '\n' + example
+  return buildTemplate(DATA_SHEETS.students, includeSensitive)
 }
 
 /**
@@ -369,38 +378,5 @@ export function generateTemplate(includeSensitive = false) {
  * @returns {string} CSV 文本
  */
 export function exportStudentsCsv(students, includeSensitive = false) {
-  const fields = [
-    { key: 'studentNo', label: '学号' },
-    { key: 'name', label: '姓名' },
-    { key: 'gender', label: '性别' },
-    { key: 'class', label: '班级' },
-    { key: 'major', label: '专业' },
-    { key: 'department', label: '院系' },
-    { key: 'phone', label: '手机号' },
-    { key: 'email', label: '邮箱' },
-    { key: 'status', label: '学籍状态' },
-    { key: 'hometown', label: '生源地' },
-    { key: 'hukouLocation', label: '户口所在地' },
-    { key: 'hukouType', label: '户口性质' },
-    { key: 'dormRoom', label: '宿舍' },
-    { key: 'notes', label: '备注' }
-  ]
-  if (includeSensitive) {
-    fields.push(
-      { key: 'idCard', label: '身份证号' },
-      { key: 'homeAddr', label: '家庭住址' },
-      { key: 'parentName', label: '家长姓名' },
-      { key: 'parentPhone', label: '家长电话' },
-      { key: 'emergencyContact', label: '紧急联系人' },
-      { key: 'emergencyPhone', label: '紧急联系电话' }
-    )
-  }
-  const header = fields.map(f => f.label).join(',')
-  const rows = students.map(s =>
-    fields.map(f => {
-      const v = String(s[f.key] || '').replace(/"/g, '""')
-      return v.includes(',') || v.includes('"') || v.includes('\n') ? `"${v}"` : v
-    }).join(',')
-  )
-  return '﻿' + header + '\n' + rows.join('\n')
+  return buildExport(DATA_SHEETS.students, students, includeSensitive)
 }

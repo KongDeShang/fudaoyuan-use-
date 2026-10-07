@@ -300,13 +300,21 @@ export function buildLogEntry({
  *   · 写日志失败 → 只报控制台，**不能让已经落库的保存看起来像失败**
  *   · store 上没有 addLog（单测里的假 store）→ 安静跳过
  *
+ * `detail` 是**这一行给人看的话**（日志列表直接显示它）。它必须在这张参数表里
+ * 被显式转发：`buildLogEntry` 一直收这个参数，而 `logChangeTo` 曾漏了它 ——
+ * 于是调用方写 `detail: '成绩导入（成绩.csv）：新增 300 条'`，落到日志页的却是
+ * 兜底那句「成绩管理」。**它不报错、不抛异常，只是把话说丢了**，所以只有把日志
+ * 页点开才看得出来（2026-10-07 在打包前的实测里撞上）。此前几个调用点是把
+ * detail 塞进 `extra` 绕过去的（`extra` 会被 Object.assign 合并进去），
+ * 那条路继续有效：两处都传时以 `extra` 为准。
+ *
  * @returns {false|Object|true} 没记成 → `false`；记成了 → 那条日志（`addLog`
  *   没返回东西时退回 `true`）。**凡是当布尔用都成立**；需要日志 id 的调用方
  *   （如"撤销这次导入"要把台账挂在日志上）才读它的 `id`。
  */
-export function logChangeTo(store, { collection, action, before, after, count, source, extra } = {}) {
+export function logChangeTo(store, { collection, action, before, after, count, source, detail, extra } = {}) {
   if (!store || typeof store.addLog !== 'function') return false
-  const entry = buildLogEntry({ collection, action, before, after, count, source, extra })
+  const entry = buildLogEntry({ collection, action, before, after, count, source, detail, extra })
   if (action === '编辑' && !(entry.diff && entry.diff.length)) return false
   try {
     return store.addLog(entry) || true
