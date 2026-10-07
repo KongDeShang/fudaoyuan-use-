@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
+  TASK_OVERDUE,
   isTaskOverdue,
+  matchesTaskFilter,
+  memoOnDay,
   taskOverview,
   overdueDays,
   TASK_DONE
@@ -97,5 +100,116 @@ describe('逾期用的是字符串比大小，不是 Date 比大小', () => {
     expect(isTaskOverdue(task({ dueDate: `${y}/1/1` }))).toBe(false)
     expect(isTaskOverdue(task({ dueDate: `${y}-01-01` }))).toBe(true)
     expect(isTaskOverdue(task({ dueDate: '2999-12-31' }))).toBe(false)
+  })
+})
+
+/**
+ * 「这条备忘录上不上这一天」。
+ *
+ * 原先日历上写的是 `t.dueDate === dateStr`：一条备忘录**只在截止日那天**
+ * 露一次面，那天没翻开日历就再也见不到它 —— 逾期之后反而不出现，
+ * 而那正是最该被看见的时候。
+ *
+ * 这里用**固定日期**（不跟今天走）而不是上面的 day(n)：口径是
+ * "截止日 → 今天"这一段，跟"今天是几号"要能分开测。
+ */
+describe('备忘录在日历上的那一天（memoOnDay）', () => {
+  const TODAY = '2026-10-08'
+  const memo = (o) => task({ dueDate: '2026-10-05', ...o })
+
+  it('截止日当天：出现', () => {
+    expect(memoOnDay(memo(), '2026-10-05', TODAY)).toBe(true)
+  })
+
+  it('逾期未完成：从截止日一直挂到今天', () => {
+    for (const d of ['2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08']) {
+      expect(memoOnDay(memo(), d, TODAY), d).toBe(true)
+    }
+  })
+
+  it('不往将来铺：明天及以后不再挂着它', () => {
+    // 字面上 `dueDate <= 当天` 也包含将来的每一天，那样月底每格里都堆着月初这几条
+    expect(memoOnDay(memo(), '2026-10-09', TODAY)).toBe(false)
+    expect(memoOnDay(memo(), '2026-10-31', TODAY)).toBe(false)
+  })
+
+  it('还没到截止日：不出现', () => {
+    expect(memoOnDay(memo(), '2026-10-04', TODAY)).toBe(false)
+  })
+
+  it('将来的截止日只在自己那一天出现', () => {
+    const later = memo({ dueDate: '2026-10-20' })
+    expect(memoOnDay(later, '2026-10-08', TODAY)).toBe(false)
+    expect(memoOnDay(later, '2026-10-20', TODAY)).toBe(true)
+  })
+
+  it('做完的就不再挂了，哪怕截止日早过了', () => {
+    expect(memoOnDay(memo({ status: TASK_DONE }), '2026-10-05', TODAY)).toBe(false)
+    expect(memoOnDay(memo({ status: TASK_DONE }), '2026-10-08', TODAY)).toBe(false)
+  })
+
+  it('没有截止日 / 空日期 / 非对象 → 不上日历，也不抛', () => {
+    expect(memoOnDay(memo({ dueDate: '' }), '2026-10-08', TODAY)).toBe(false)
+    expect(memoOnDay(memo(), '', TODAY)).toBe(false)
+    expect(memoOnDay(null, '2026-10-08', TODAY)).toBe(false)
+    expect(memoOnDay(undefined, '2026-10-08', TODAY)).toBe(false)
+  })
+
+  it('今天就是截止日：只有这一天（不再是"往后每天都出现"）', () => {
+    const due = memo({ dueDate: TODAY })
+    expect(memoOnDay(due, TODAY, TODAY)).toBe(true)
+    expect(memoOnDay(due, '2026-10-09', TODAY)).toBe(false)
+  })
+})
+
+/**
+ * 四张统计卡（待办 / 进行中 / 已完成 / 逾期）点下去筛出来的那一条。
+ *
+ * 逾期**不是第四个状态**：它是"未完成 + 过了日子"，与 status 是两个维度。
+ * 所以 `overdue` 不是 `status === 'overdue'` 能筛出来的。
+ */
+describe('统计卡筛选（matchesTaskFilter）', () => {
+  it('空 key = 不筛，全部通过', () => {
+    expect(matchesTaskFilter(task(), '')).toBe(true)
+    expect(matchesTaskFilter(task(), null)).toBe(true)
+    expect(matchesTaskFilter(task(), undefined)).toBe(true)
+  })
+
+  it('状态键直接比字段值', () => {
+    expect(matchesTaskFilter(task({ status: 'todo' }), 'todo')).toBe(true)
+    expect(matchesTaskFilter(task({ status: 'done' }), 'todo')).toBe(false)
+  })
+
+  it('逾期键走 isTaskOverdue —— 与卡片上的数字同源', () => {
+    // 卡上写「逾期 3」、点进去只筛出 2 条，用户会先怀疑数据坏了
+    const overdue = task({ status: 'todo', dueDate: '2020-01-01' })
+    expect(matchesTaskFilter(overdue, TASK_OVERDUE)).toBe(true)
+    expect(matchesTaskFilter(task({ status: 'done', dueDate: '2020-01-01' }), TASK_OVERDUE)).toBe(false)
+    expect(matchesTaskFilter(task({ dueDate: '2999-01-01' }), TASK_OVERDUE)).toBe(false)
+  })
+
+  it('「逾期」与「待办」可以同时命中一条（两个维度的筛，不是互斥的四个状态）', () => {
+    const t = task({ status: 'todo', dueDate: '2020-01-01' })
+    expect(matchesTaskFilter(t, 'todo')).toBe(true)
+    expect(matchesTaskFilter(t, TASK_OVERDUE)).toBe(true)
+  })
+
+  it('不是对象 → 不通过（除空 key 外）', () => {
+    expect(matchesTaskFilter(null, 'todo')).toBe(false)
+    expect(matchesTaskFilter(undefined, TASK_OVERDUE)).toBe(false)
+  })
+
+  it('筛出来的条数与卡片上的数字对得上（同一批数据）', () => {
+    const list = [
+      task({ status: 'todo', dueDate: day(-1) }),
+      task({ status: 'todo', dueDate: day(3) }),
+      task({ status: 'doing', dueDate: day(-5) }),
+      task({ status: 'done', dueDate: day(-9) })
+    ]
+    const o = taskOverview(list)
+    expect(list.filter(t => matchesTaskFilter(t, TASK_OVERDUE))).toHaveLength(o.overdue)
+    expect(list.filter(t => matchesTaskFilter(t, 'todo'))).toHaveLength(o.todo)
+    expect(list.filter(t => matchesTaskFilter(t, 'doing'))).toHaveLength(o.doing)
+    expect(list.filter(t => matchesTaskFilter(t, 'done'))).toHaveLength(o.done)
   })
 })

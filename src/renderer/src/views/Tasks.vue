@@ -19,8 +19,10 @@
           <el-select v-model="filterPriority" placeholder="优先级" aria-label="优先级" clearable size="small" style="width: 100px">
             <el-option v-for="p in PRIOS" :key="p.k" :label="p.n" :value="p.k" />
           </el-select>
-          <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 100px">
-            <el-option v-for="(label, value) in STATUS_TXT" :key="value" :label="label" :value="value" />
+          <!-- 这个下拉与上面四张统计卡是**同一个**筛选变量：点卡片和在这里选，
+               筛的是同一件事，界面上不会出现"卡上写着逾期 3、下拉却空着" -->
+          <el-select v-model="taskFilter" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
+            <el-option v-for="o in STAT_CARDS" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
           <el-button type="primary" @click="openAdd">
             <el-icon><Plus /></el-icon> 新建备忘录
@@ -31,19 +33,27 @@
 
     <!-- ============ 日程表 ============ -->
     <template v-if="tab === 'schedule'">
-      <!-- 月历 -->
+      <!-- 日历（周视图 / 月视图，格子结构与事件来源只有一份，见 utils/calendarGrid.js） -->
       <el-card shadow="hover" class="schedule-calendar-card">
         <div class="calendar-header">
           <div class="calendar-header__nav">
-            <el-button link aria-label="上一个月" title="上一个月" @click="prevMonth"><el-icon aria-hidden="true"><ArrowLeft /></el-icon></el-button>
-            <span class="calendar-title">{{ currentYear }}年 {{ currentMonth + 1 }}月</span>
-            <el-button link aria-label="下一个月" title="下一个月" @click="nextMonth"><el-icon aria-hidden="true"><ArrowRight /></el-icon></el-button>
+            <el-button link :aria-label="`上一${viewUnit}`" :title="`上一${viewUnit}`" @click="stepRange(-1)"><el-icon aria-hidden="true"><ArrowLeft /></el-icon></el-button>
+            <span class="calendar-title">{{ calendarTitle }}</span>
+            <el-button link :aria-label="`下一${viewUnit}`" :title="`下一${viewUnit}`" @click="stepRange(1)"><el-icon aria-hidden="true"><ArrowRight /></el-icon></el-button>
           </div>
-          <el-button size="small" @click="goToday">回到今天</el-button>
+          <div class="calendar-header__tools">
+            <!-- 默认周视图：辅导员是按周工作的（周一的班会、本周要交的材料），
+                 42 格的月历在「10 个班 × 每天好几件事」的密度下一格只能画 3 条 -->
+            <el-radio-group v-model="viewMode" size="small" aria-label="日历视图">
+              <el-radio-button value="week">周</el-radio-button>
+              <el-radio-button value="month">月</el-radio-button>
+            </el-radio-group>
+            <el-button size="small" @click="goToday">回到今天</el-button>
+          </div>
         </div>
-        <div class="calendar-grid">
+        <div class="calendar-grid" :class="{ 'calendar-grid--week': isWeekView }">
           <div
-            v-for="day in ['一','二','三','四','五','六','日']"
+            v-for="day in WEEKDAY_LABELS"
             :key="day"
             class="calendar-day-header"
             :class="{ 'calendar-day-header--weekend': day === '六' || day === '日' }"
@@ -66,15 +76,15 @@
             </div>
             <div class="calendar-events">
               <div
-                v-for="evt in cell.events.slice(0, 3)"
+                v-for="evt in cell.events.slice(0, cellLimit)"
                 :key="evt.key"
                 class="calendar-event"
                 :class="evt.kind === 'memo'
                   ? ['calendar-event--memo', `calendar-event--memo-${(evt.priority || 'p1').toLowerCase()}`, { 'calendar-event--memo-done': evt.done }]
                   : `calendar-event--${eventType(evt)}`"
-                :title="evt.kind === 'memo' ? `备忘：${evt.title}（${evt.dueDate} 截止）` : `${evt.title}（${dateRangeLabel(evt)}）`"
+                :title="evt.kind === 'memo' ? `备忘：${evt.title}（${evt.dueDate} 截止）` : `${evt.title}（${nodeRangeLabel(evt)}）`"
               >{{ evt.kind === 'memo' ? `备忘 ${evt.title}` : evt.title }}</div>
-              <div v-if="cell.events.length > 3" class="calendar-more">+{{ cell.events.length - 3 }}</div>
+              <div v-if="cell.events.length > cellLimit" class="calendar-more">+{{ cell.events.length - cellLimit }}</div>
             </div>
           </div>
         </div>
@@ -87,7 +97,7 @@
           <span class="card-title__hint">点击日历某天可查看当日安排</span>
         </div>
         <div v-if="filteredSchedule.length" class="schedule-list">
-          <div v-for="record in filteredSchedule" :key="record.id" class="schedule-item" :class="`schedule-item--${scheduleState(record)}`">
+          <div v-for="record in filteredSchedule" :key="record.id" class="schedule-item" :class="`schedule-item--${nodeState(record)}`">
             <div class="schedule-item__date-badge">
               <div class="schedule-item__day">{{ nodeStart(record).slice(8, 10) || '--' }}</div>
               <div class="schedule-item__month">{{ nodeStart(record).slice(5, 7) || '--' }}月</div>
@@ -96,10 +106,10 @@
               <div class="schedule-item__title">{{ record.title }}</div>
               <div class="schedule-item__meta">
                 <StatusBadge :label="record.category" :variant="categoryVariant(record.category)" />
-                <span>{{ dateRangeLabel(record) }}</span>
-                <span v-if="scheduleState(record) === 'ongoing'" class="schedule-state schedule-state--ongoing">进行中</span>
-                <span v-else-if="scheduleState(record) === 'upcoming'" class="schedule-state schedule-state--upcoming">未开始</span>
-                <span v-else class="schedule-state schedule-state--done">已结束</span>
+                <span>{{ nodeRangeLabel(record) }}</span>
+                <!-- 四种状态共用一处声明（utils/scheduleNode.js）。原先这里写死三条
+                     if/else，最后那个 else 把「没有日期」的记录也说成「已结束」 -->
+                <span class="schedule-state" :class="`schedule-state--${nodeState(record)}`">{{ NODE_STATE_LABELS[nodeState(record)] }}</span>
               </div>
               <div v-if="record.notes" class="schedule-item__notes">{{ record.notes }}</div>
             </div>
@@ -113,27 +123,60 @@
           <template #action><el-button type="primary" @click="openScheduleAdd">新建日程</el-button></template>
         </EmptyState>
       </el-card>
+
+      <!-- 例行清单：每学期都要做的事，一键排进日历 -->
+      <el-card shadow="hover" class="routine-card">
+        <div class="card-title-row">
+          <span class="card-title">例行清单</span>
+          <span class="card-title__hint">{{ routineHint }}</span>
+          <div class="routine-actions">
+            <el-button size="small" @click="openRoutineAdd"><el-icon><Plus /></el-icon> 新增一环</el-button>
+            <el-button size="small" type="primary" :disabled="!routineWindowInfo.ok" @click="generateRoutines">生成本学期日程</el-button>
+          </div>
+        </div>
+        <div v-if="routineRows.length" class="routine-list">
+          <div v-for="r in routineRows" :key="r.id" class="routine-item" :class="{ 'routine-item--outside': !r.inTerm }">
+            <span class="routine-item__date">{{ routineDateText(r) }}</span>
+            <div class="routine-item__body">
+              <div class="routine-item__title">{{ r.title }}</div>
+              <div class="routine-item__meta">
+                <StatusBadge :label="r.category" :variant="categoryVariant(r.category)" />
+                <span v-if="!r.inTerm" class="routine-item__tag">不在本学期</span>
+                <span v-if="r.notes" class="routine-item__notes">{{ r.notes }}</span>
+              </div>
+            </div>
+            <div class="routine-item__actions">
+              <el-button link size="small" @click="openRoutineEdit(r)">编辑</el-button>
+              <el-button link size="small" type="danger" @click="confirmRoutineRemove(r)">移除</el-button>
+            </div>
+          </div>
+        </div>
+        <EmptyState v-else icon="List" title="例行清单是空的" description="「恢复默认清单」可以拿回一份常见的学期事项" />
+        <div v-if="routineCustomized" class="routine-footer">
+          <el-button link size="small" @click="restoreRoutines">恢复默认清单</el-button>
+          <span class="routine-footer__hint">只改这份清单，已经生成到日历里的日程不受影响</span>
+        </div>
+      </el-card>
     </template>
 
     <!-- ============ 备忘录 ============ -->
     <template v-else>
+      <!-- 四张卡都是按钮：点一下就只看这一类。数字与筛出来的条数同出一处
+           （utils/taskStats.js），不会出现"卡上写 3、点进去 2 条" -->
       <div class="task-stats">
-        <div class="task-stat">
-          <span class="task-stat__value">{{ todoCount }}</span>
-          <span class="task-stat__label">待办</span>
-        </div>
-        <div class="task-stat">
-          <span class="task-stat__value">{{ doingCount }}</span>
-          <span class="task-stat__label">进行中</span>
-        </div>
-        <div class="task-stat">
-          <span class="task-stat__value">{{ doneCount }}</span>
-          <span class="task-stat__label">已完成</span>
-        </div>
-        <div class="task-stat">
-          <span class="task-stat__value">{{ overdueCount }}</span>
-          <span class="task-stat__label">逾期</span>
-        </div>
+        <button
+          v-for="card in STAT_CARDS"
+          :key="card.value"
+          type="button"
+          class="task-stat"
+          :class="{ 'task-stat--active': taskFilter === card.value, 'task-stat--alert': card.value === TASK_OVERDUE && overview.overdue > 0 }"
+          :aria-pressed="taskFilter === card.value ? 'true' : 'false'"
+          :aria-label="`只看${card.label}（${overview[card.value]} 条）`"
+          @click="toggleStatFilter(card.value)"
+        >
+          <span class="task-stat__value">{{ overview[card.value] }}</span>
+          <span class="task-stat__label">{{ card.label }}</span>
+        </button>
       </div>
 
       <el-card shadow="hover">
@@ -180,11 +223,14 @@
             </div>
           </div>
         </div>
+        <!-- 「一条都没有」和「筛完没有」是两件事：说成前者会让用户以为记录丢了 -->
+        <EmptyState v-else-if="store.tasks.length" icon="Search" title="没有符合条件的备忘录" :description="filterHint">
+          <template #action><el-button @click="clearTaskFilters">清除筛选</el-button></template>
+        </EmptyState>
         <EmptyState v-else icon="List" title="暂无备忘录" description="点击上方按钮新建备忘录任务">
           <template #action><el-button type="primary" @click="openAdd">新建备忘录</el-button></template>
         </EmptyState>
       </el-card>
-
     </template>
 
     <!-- 日程编辑弹窗 -->
@@ -194,14 +240,25 @@
       :fields="scheduleFields"
       :model-value="scheduleForm"
       @submit="onScheduleSubmit"
+      @close="resetScheduleEdit"
     />
     <!-- 备忘录编辑弹窗 -->
     <EditorModal
-      ref="editorRef"
-      :title="editingId ? '编辑备忘录' : '新建备忘录'"
+      ref="memoEditorRef"
+      :title="memoEditingId ? '编辑备忘录' : '新建备忘录'"
       :fields="formFields"
-      :model-value="formData"
-      @submit="onSubmit"
+      :model-value="memoForm"
+      @submit="onMemoSubmit"
+      @close="resetMemoEdit"
+    />
+    <!-- 例行事项编辑弹窗 -->
+    <EditorModal
+      ref="routineEditorRef"
+      :title="routineEditingId ? '编辑例行事项' : '新增例行事项'"
+      :fields="routineFields"
+      :model-value="routineForm"
+      @submit="onRoutineSubmit"
+      @close="closeRoutineEditor"
     />
 
     <!-- 当日安排 -->
@@ -212,17 +269,23 @@
           <StatusBadge :label="evt.category" :variant="categoryVariant(evt.category)" />
           <div class="day-item__body">
             <div class="day-item__title">{{ evt.title }}</div>
-            <div class="day-item__meta">{{ dateRangeLabel(evt) }}</div>
+            <div class="day-item__meta">{{ nodeRangeLabel(evt) }}</div>
           </div>
         </div>
       </div>
       <div v-if="dayMemos.length" class="day-section">
-        <div class="day-section__title">当天到期备忘录</div>
+        <!-- 标题原先写「当天到期备忘录」，而日历上现在还挂着**逾期没做完**的
+             （见 utils/taskStats.js 的 memoOnDay）。改口说清楚，否则用户会以为
+             自己看错了日期：明明 10 月 1 号就该交的事，怎么在 8 号这天列着 -->
+        <div class="day-section__title">当天到期或逾期未完成的备忘录</div>
         <div v-for="m in dayMemos" :key="m.id" class="day-item">
           <StatusBadge :label="prioLabel(m.priority)" :variant="prioVariant(m.priority)" />
           <div class="day-item__body">
             <div class="day-item__title">{{ m.title }}</div>
-            <div class="day-item__meta">{{ m.status === 'done' ? '已完成' : (m.status === 'doing' ? '进行中' : '待办') }}</div>
+            <div class="day-item__meta">
+              <span>{{ m.dueDate }} 截止</span>
+              <span v-if="isTaskOverdue(m)" class="text-danger">已逾期</span>
+            </div>
           </div>
         </div>
       </div>
@@ -241,11 +304,21 @@
 import { ref, reactive, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { today, uid } from '../utils/dates'
+import { addDays, today, toDateStr, weekOfDate } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
-import { isTaskOverdue, taskOverview } from '../utils/taskStats'
-import { normalizeTask } from '../utils/normalize'
-import { PRIO_MAP, PRIOS, PRIO_OPTIONS, SOURCES, STATUS_TXT, TASK_STATUS_OPTIONS } from '../utils/constants/status'
+import { TASK_OVERDUE, isTaskOverdue, matchesTaskFilter, memoOnDay, taskOverview } from '../utils/taskStats'
+import { normalizeSchedule, normalizeTask } from '../utils/normalize'
+import {
+  NODE_STATE_LABELS, nodeEnd, nodeRangeLabel, nodeStart, nodeState, nodeWithinRange
+} from '../utils/scheduleNode'
+import {
+  MONTH_CELL_LIMIT, WEEKDAY_LABELS, WEEK_CELL_LIMIT, dayText, monthCells, monthTitle, weekCells, weekTitle
+} from '../utils/calendarGrid'
+import {
+  addRoutine, generateRoutineNodes, removeRoutine, routinesCustomized, routinesOf,
+  routineDate, routineDateText, termWindow, updateRoutine
+} from '../utils/taskRoutines'
+import { PRIO_MAP, PRIOS, PRIO_OPTIONS, SOURCES, TASK_STATUS_OPTIONS } from '../utils/constants/status'
 import { DUTIES } from '../utils/constants/duties'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -254,41 +327,75 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 const tab = ref('schedule')
 
+/** 「状态」下拉与四张统计卡共用的一份选项：三个状态 + 逾期 */
+const STAT_CARDS = [...TASK_STATUS_OPTIONS, { label: '逾期', value: TASK_OVERDUE }]
+
 // ---------------- 日程表 ----------------
 const scheduleCategories = ['学校活动', '节假日', '考试', '放假', '班会', '评优', '缴费', '其他']
 const scheduleFilter = ref('')
 
-const now = new Date()
-const currentYear = ref(now.getFullYear())
-const currentMonth = ref(now.getMonth())
-
-// 旧数据只有 date，新数据用 startDate/endDate，统一兼容
-function nodeStart(n) { return n.startDate || n.date || '' }
-function nodeEnd(n) { return n.endDate || n.date || '' }
-function dateRangeLabel(n) {
-  const s = nodeStart(n)
-  const e = nodeEnd(n)
-  if (!s) return ''
-  return s === e ? s : `${s} ~ ${e}`
-}
-function withinRange(n, dateStr) {
-  const s = nodeStart(n)
-  const e = nodeEnd(n)
-  if (!s) return false
-  return s <= dateStr && dateStr <= (e || s)
-}
-
-const scheduleEditorRef = ref(null)
-const scheduleEditingId = ref('')
-const scheduleForm = reactive({ title: '', category: '学校活动', startDate: '', endDate: '', notes: '' })
+/**
+ * 日历的"光标"和视图模式。
+ *
+ * 光标是一个**日期**而不是年月：月视图看它落在哪个月、周视图看它落在哪一周，
+ * 切换视图时不会突然跳到别处（原先只有 year/month 两个数字，加周视图就得再维护
+ * 一套"这一周从哪天开始"，两套状态迟早对不上）。
+ * 默认周视图：辅导员按周工作，42 格的月历只是"这个月大概长什么样"。
+ */
+const viewMode = ref('week')
+const cursor = ref(today())
+const isWeekView = computed(() => viewMode.value === 'week')
+const viewUnit = computed(() => (isWeekView.value ? '周' : '月'))
+const cellLimit = computed(() => (isWeekView.value ? WEEK_CELL_LIMIT : MONTH_CELL_LIMIT))
 
 /**
- * 日程的先后校验必须写成字段规则，不能放在 onScheduleSubmit。
+ * 日程的增改删走 useCrud（与备忘录同一条路）。
  *
- * EditorModal 的顺序是「validate → emit → 关弹窗」，页面的 onScheduleSubmit
- * 拿到 emit 时弹窗已经关了 —— 以前这段黄条就浮在空荡荡的页面上，
- * 用户填到一半的一屏内容全丢，得重开重填。
- * 挂成字段规则后校验发生在关闭之前，红字直接标在「结束日期」下面。
+ * 原先这段是手写的，两个后果在界面上都能碰到：
+ *   ① **删除没有撤销**。备忘录删错了能在「操作日志」里找回来（useCrud 删除时
+ *      会把快照一起记进日志），日程删了就是没了 —— 同一页上两个删除按钮，
+ *      一个能救一个不能救，用户没有任何办法知道自己按的是哪一个。
+ *   ② **新增与编辑走两条路**：新增补 id，编辑原地 `Object.assign`，规范化只挂在
+ *      新增那条路上。老记录（只有 `date`）编辑一次就同时带着 date/startDate/endDate，
+ *      导出备份里看着像三份不同的信息。
+ * 现在 `mapCreate` 与 `mapUpdate` 都是 normalizeSchedule，"增改同一条路"。
+ */
+const {
+  editorRef: scheduleEditorRef,
+  editingId: scheduleEditingId,
+  formData: scheduleForm,
+  openAdd: openScheduleAdd,
+  openEdit: openScheduleEdit,
+  onSubmit: onScheduleSubmit,
+  confirmDelete: confirmScheduleDelete,
+  resetEdit: resetScheduleEdit
+} = useCrud(store, {
+  collection: 'node',
+  idPrefix: 'node',
+  touch: true,
+  subject: '日程',
+  describe: (n) => n.title,
+  messages: { added: '日程已创建', updated: '日程已更新' },
+  defaults: () => ({ title: '', category: '学校活动', startDate: today(), endDate: today(), notes: '' }),
+  // 老数据只有 date：进表单时按 startDate || date 回落，存回去时落定成 startDate
+  pick: (n) => ({
+    title: n.title || '',
+    category: n.category || '其他',
+    startDate: nodeStart(n),
+    endDate: nodeEnd(n),
+    notes: n.notes || ''
+  }),
+  mapCreate: (draft) => normalizeSchedule(draft),
+  mapUpdate: (data) => normalizeSchedule(data)
+})
+
+/**
+ * 日程的先后校验必须写成字段规则，不能放在提交通道里。
+ *
+ * EditorModal 的顺序是「validate → emit → 关弹窗」，页面的提交回调拿到 emit 时
+ * 弹窗已经关了 —— 校验写成黄条提示的话，它就浮在空荡荡的页面上，用户填到一半的
+ * 一屏内容全丢，得重开重填。挂成字段规则后校验发生在关闭之前，红字直接标在
+ * 「结束日期」下面。
  */
 function scheduleEndAfterStart(value, form) {
   const start = form.startDate
@@ -304,67 +411,11 @@ const scheduleFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-function openScheduleAdd(prefill = {}) {
-  scheduleEditingId.value = ''
-  Object.assign(scheduleForm, {
-    title: '', category: '学校活动', startDate: today(), endDate: today(), notes: ''
-  }, prefill)
-  scheduleEditorRef.value?.open()
-}
-function openScheduleEdit(record) {
-  scheduleEditingId.value = record.id
-  Object.assign(scheduleForm, {
-    title: record.title || '',
-    category: record.category || '其他',
-    startDate: nodeStart(record),
-    endDate: nodeEnd(record),
-    notes: record.notes || ''
-  })
-  scheduleEditorRef.value?.open()
-}
-function onScheduleSubmit(payload) {
-  // 弹窗内修改的数据以 submit payload 为准（EditorModal 内部维护独立表单副本，
-  // 不会写回本组件的 scheduleForm）
-  //
-  // 「名称必填」「结束不能早于开始」两条校验已经移进 scheduleFields，
-  // 由 EditorModal 在关闭弹窗前执行；能走到这里就说明都通过了，
-  // 不再重复判一遍（重复的守卫会让人以为那里才是真正的关口）。
-  const data = payload && payload.title !== undefined ? payload : { ...scheduleForm }
-  if (scheduleEditingId.value) {
-    const target = store.node.find(n => n.id === scheduleEditingId.value)
-    if (target) Object.assign(target, data)
-    ElMessage.success('日程已更新')
-  } else {
-    store.node.push({ id: uid('node'), ...data })
-    ElMessage.success('日程已创建')
-  }
-  store.markDirty('node')
-  scheduleEditingId.value = ''
-}
-async function confirmScheduleDelete(record) {
-  try {
-    await ElMessageBox.confirm(`确定删除日程「${record.title}」吗？`, '删除日程', { type: 'warning' })
-    store.node = store.node.filter(n => n.id !== record.id)
-    store.markDirty('node')
-    ElMessage.success('日程已删除')
-  } catch (_) {}
-}
-
 const filteredSchedule = computed(() => {
   let list = [...store.node]
   if (scheduleFilter.value) list = list.filter(n => n.category === scheduleFilter.value)
   return list.sort((a, b) => String(nodeStart(a)).localeCompare(String(nodeStart(b))))
 })
-
-function scheduleState(n) {
-  const t = today()
-  const s = nodeStart(n)
-  const e = nodeEnd(n)
-  if (!s) return 'done'
-  if (e && e < t) return 'done'
-  if (s > t) return 'upcoming'
-  return 'ongoing'
-}
 
 function categoryVariant(c) {
   if (c === '节假日' || c === '放假') return 'danger'
@@ -381,58 +432,46 @@ function eventType(n) {
   return 'other'
 }
 
-// 日历（日程 + 当天到期的备忘录任务共享视图）
+// 日历格子（日程 + 备忘录共享视图；排布逻辑全在 utils/calendarGrid.js，是纯函数、有单测）
 const calendarCells = computed(() => {
-  const cells = []
-  const firstDay = new Date(currentYear.value, currentMonth.value, 1)
-  const lastDay = new Date(currentYear.value, currentMonth.value + 1, 0)
-  const startWeekday = (firstDay.getDay() + 6) % 7 // 周一=0
-  const todayStr = today()
-
-  const prevMonthLast = new Date(currentYear.value, currentMonth.value, 0)
-  for (let i = startWeekday - 1; i >= 0; i--) {
-    const d = prevMonthLast.getDate() - i
-    cells.push({ key: `p${d}`, day: d, isCurrentMonth: false, isToday: false, isWeekend: false, dateStr: '', events: [] })
-  }
-  for (let d = 1; d <= lastDay.getDate(); d++) {
-    const dateStr = `${currentYear.value}-${String(currentMonth.value + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    const date = new Date(`${dateStr}T00:00:00`)
-    const isWeekend = date.getDay() === 0 || date.getDay() === 6
-    const scheduleEvents = store.node.filter(n => withinRange(n, dateStr)).map(n => ({ ...n, kind: 'schedule', key: n.id }))
-    const memoEvents = store.tasks
-      .filter(t => t.dueDate === dateStr)
-      .map(t => ({
-        kind: 'memo',
-        key: `memo_${t.id}`,
-        title: t.title,
-        priority: t.priority,
-        done: t.status === 'done',
-        dueDate: t.dueDate
-      }))
-    const events = [...scheduleEvents, ...memoEvents]
-    cells.push({ key: dateStr, day: d, isCurrentMonth: true, isToday: dateStr === todayStr, isWeekend, dateStr, events })
-  }
-  const remaining = 42 - cells.length
-  for (let d = 1; d <= remaining; d++) {
-    cells.push({ key: `n${d}`, day: d, isCurrentMonth: false, isToday: false, isWeekend: false, dateStr: '', events: [] })
-  }
-  return cells
+  const opts = { nodes: store.node, tasks: store.tasks }
+  if (isWeekView.value) return weekCells(cursor.value, opts)
+  const year = Number(cursor.value.slice(0, 4))
+  const month = Number(cursor.value.slice(5, 7)) - 1
+  return monthCells(year, month, opts)
 })
 
-function prevMonth() { if (currentMonth.value === 0) { currentMonth.value = 11; currentYear.value-- } else { currentMonth.value-- } }
-function nextMonth() { if (currentMonth.value === 11) { currentMonth.value = 0; currentYear.value++ } else { currentMonth.value++ } }
+const calendarTitle = computed(() => {
+  if (!isWeekView.value) {
+    return monthTitle(Number(cursor.value.slice(0, 4)), Number(cursor.value.slice(5, 7)) - 1)
+  }
+  // 周视图顺带说出"学期第几周"——填了开学日才有这个数（没填就不编）
+  const week = weekOfDate(cursor.value, store.settings?.semesterStart)
+  const base = weekTitle(cursor.value)
+  return week ? `${base} · 第 ${week} 周` : base
+})
+
+/** 前/后一屏（周视图一周，月视图一个月） */
+function stepRange(delta) {
+  if (isWeekView.value) {
+    cursor.value = addDays(cursor.value, delta * 7)
+    return
+  }
+  const y = Number(cursor.value.slice(0, 4))
+  const m = Number(cursor.value.slice(5, 7)) - 1
+  cursor.value = toDateStr(new Date(y, m + delta, 1))
+}
+
 function goToday() {
-  const t = new Date()
-  currentYear.value = t.getFullYear()
-  currentMonth.value = t.getMonth()
+  cursor.value = today()
 }
 
 // 当日安排
 const dayDialogVisible = ref(false)
 const dayDialogDate = ref('')
 const dayDialogTitle = computed(() => dayDialogDate.value ? `${dayDialogDate.value.slice(5)} 的安排` : '当日安排')
-const dayEvents = computed(() => store.node.filter(n => withinRange(n, dayDialogDate.value)))
-const dayMemos = computed(() => store.tasks.filter(t => t.dueDate === dayDialogDate.value))
+const dayEvents = computed(() => store.node.filter(n => nodeWithinRange(n, dayDialogDate.value)))
+const dayMemos = computed(() => store.tasks.filter(t => memoOnDay(t, dayDialogDate.value)))
 
 function openDay(dateStr) {
   dayDialogDate.value = dateStr
@@ -440,19 +479,176 @@ function openDay(dateStr) {
 }
 function createOnDay() {
   dayDialogVisible.value = false
-  openScheduleAdd({ startDate: dayDialogDate.value, endDate: dayDialogDate.value })
+  openScheduleAdd()
+  // openAdd 已经把表单重置成默认值（开始/结束日都是今天），这里再覆盖成点中的那天。
+  // 弹窗内的副本靠 watch(props.modelValue) 同步，所以改完就在界面上（与
+  // createMemoOnDay 一个路子）。
+  Object.assign(scheduleForm, { startDate: dayDialogDate.value, endDate: dayDialogDate.value })
 }
 function createMemoOnDay() {
   dayDialogVisible.value = false
   openAdd()
-  formData.dueDate = dayDialogDate.value
+  memoForm.dueDate = dayDialogDate.value
+}
+
+// ---------------- 例行清单 ----------------
+const routines = computed(() => routinesOf(store.settings))
+const routineCustomized = computed(() => routinesCustomized(store.settings))
+const routineWindowInfo = computed(() => termWindow(store.settings, today()))
+
+/** 清单 + "这一条落在本学期哪天"（日历上的日期由学期区间现算，清单里只写月/日） */
+const routineRows = computed(() => {
+  const win = routineWindowInfo.value
+  const rows = routines.value.map(r => {
+    const date = routineDate(r, win)
+    return { ...r, date, inTerm: !!date }
+  })
+  return rows.sort((a, b) => {
+    if (a.inTerm !== b.inTerm) return a.inTerm ? -1 : 1
+    if (a.date && b.date) return a.date.localeCompare(b.date)
+    return (Number(a.month) || 0) - (Number(b.month) || 0) || (Number(a.day) || 0) - (Number(b.day) || 0)
+  })
+})
+
+const routineHint = computed(() => {
+  const n = routines.value.length
+  const win = routineWindowInfo.value
+  if (!win.ok) {
+    return `共 ${n} 条 · 先在「设置」里选本学期、或填本学期开始日期，就能一键排期`
+  }
+  const inTerm = routineRows.value.filter(r => r.inTerm).length
+  return `${win.term || '本学期'} ${dayText(win.start)} – ${dayText(win.end)} · 共 ${n} 条，落在本学期 ${inTerm} 条`
+})
+
+const routineEditorRef = ref(null)
+const routineEditingId = ref('')
+const routineForm = reactive({ title: '', category: '班会', month: 9, day: 1, notes: '' })
+
+/** 这个月有没有这一天（2 月按闰年算，宽松一些；真到某一年没有 2/29 时不会生成） */
+function routineDayExists(value, form) {
+  const m = Number(form.month)
+  const d = Number(value)
+  if (!m || !d) return true
+  return d <= new Date(2024, m, 0).getDate() || `这个月没有 ${d} 日`
+}
+
+const routineFields = [
+  { key: 'title', label: '事项名称', type: 'input', placeholder: '如：奖助学金评定', required: true },
+  { key: 'category', label: '分类', type: 'select', options: scheduleCategories },
+  { key: 'month', label: '月份', type: 'number', min: 1, max: 12, step: 1, required: true },
+  { key: 'day', label: '日期', type: 'number', min: 1, max: 31, step: 1, required: true, validator: routineDayExists },
+  { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
+]
+
+/** 清单是 settings 里的一个数组，只有这一条写入路径 */
+function writeRoutines(list) {
+  store.settings = { ...store.settings, taskRoutines: list }
+  store.markDirty('settings')
+}
+
+function openRoutineAdd() {
+  routineEditingId.value = ''
+  Object.assign(routineForm, { title: '', category: '班会', month: 9, day: 1, notes: '' })
+  routineEditorRef.value?.open()
+}
+function openRoutineEdit(r) {
+  routineEditingId.value = r.id
+  Object.assign(routineForm, {
+    title: r.title || '', category: r.category || '其他',
+    month: Number(r.month) || 1, day: Number(r.day) || 1, notes: r.notes || ''
+  })
+  routineEditorRef.value?.open()
+}
+function closeRoutineEditor() {
+  routineEditingId.value = ''
+}
+function onRoutineSubmit(payload) {
+  const draft = {
+    title: String(payload.title || '').trim(),
+    category: payload.category || '其他',
+    month: Number(payload.month) || 1,
+    day: Number(payload.day) || 1,
+    notes: String(payload.notes || '').trim()
+  }
+  if (routineEditingId.value) {
+    writeRoutines(updateRoutine(routines.value, routineEditingId.value, draft))
+    ElMessage.success('例行事项已更新')
+  } else {
+    writeRoutines(addRoutine(routines.value, draft))
+    ElMessage.success('已加进例行清单')
+  }
+  closeRoutineEditor()
+}
+
+async function confirmRoutineRemove(r) {
+  const text = `将从例行清单里移除「${r.title}」。已经生成到日历里的日程不受影响；想让这份清单回到最初的样子，可以用「恢复默认清单」。`
+  try {
+    await ElMessageBox.confirm(text, '移除例行事项', { type: 'warning' })
+  } catch (_) {
+    return
+  }
+  writeRoutines(removeRoutine(routines.value, r.id))
+  ElMessage.success('已从例行清单移除')
+}
+
+/**
+ * 「恢复默认清单」。
+ *
+ * `routinesOf` 的判据是"settings 里有没有这个数组"，所以要回到默认清单就得把这个
+ * 键**去掉**（写成空数组只会得到一份空清单）。改一份新对象再赋回去：
+ * `store.settings` 本身还被别处引着，就地 delete 会让读它的地方在"标脏"之前
+ * 就看见改动。
+ */
+function restoreRoutines() {
+  const next = { ...store.settings }
+  delete next.taskRoutines
+  store.settings = next
+  store.markDirty('settings')
+  ElMessage.success('已恢复默认清单')
+}
+
+/**
+ * 「生成本学期日程」。
+ *
+ * 已经在日历里的（同名同一天）跳过 —— 用户可能早就手动建过一条，或者上月点过
+ * 一次这个按钮。两次点击不该变成两条一样的日程，所以结果里要把跳过的条数说出来，
+ * 不然用户看到"已生成 0 条"会以为坏了。
+ */
+function generateRoutines() {
+  const win = routineWindowInfo.value
+  if (!win.ok) {
+    ElMessage.warning('先在「设置」里选本学期、或填本学期开始日期')
+    return
+  }
+  const { nodes, skipped } = generateRoutineNodes(routines.value, win, store.node)
+  if (!nodes.length) {
+    ElMessage.info(skipped
+      ? `本学期的例行日程都已经在日历里了（${skipped} 条）`
+      : '清单里没有落在本学期的事项')
+    return
+  }
+  store.node.push(...nodes)
+  store.markDirty('node')
+  ElMessage.success(skipped
+    ? `已生成 ${nodes.length} 条日程，另有 ${skipped} 条已存在`
+    : `已生成 ${nodes.length} 条日程`)
 }
 
 // ---------------- 备忘录 ----------------
 const filterPriority = ref('')
-const filterStatus = ref('')
+/** 状态 + 逾期共用一个筛选键（四张卡与「状态」下拉都是它） */
+const taskFilter = ref('')
 
-const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
+const {
+  editorRef: memoEditorRef,
+  editingId: memoEditingId,
+  formData: memoForm,
+  openAdd,
+  openEdit,
+  onSubmit: onMemoSubmit,
+  confirmDelete,
+  resetEdit: resetMemoEdit
+} = useCrud(store, {
   collection: 'tasks',
   idPrefix: 'task',
   touch: true,
@@ -478,19 +674,24 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-// 顶部四个数与首页「今日待办」的逾期高亮、AI 的「待办与逾期」共用一处判定
+// 四个数与首页「今日待办」的逾期高亮、AI 的「待办与逾期」共用一处判定
 // （utils/taskStats.js）。本页历史上自持过一份，注释里写清了为什么不能改回
 // `dates.js` 的 isOverdue —— 那段理由连同"三处各写一遍"的经过都搬进 taskStats.js 了。
 const overview = computed(() => taskOverview(store.tasks))
-const todoCount = computed(() => overview.value.todo)
-const doingCount = computed(() => overview.value.doing)
-const doneCount = computed(() => overview.value.done)
-const overdueCount = computed(() => overview.value.overdue)
+
+/** 点卡片 = 切到那一类，再点一次取消（不然"点过之后怎么回去"就只能靠下拉的清除） */
+function toggleStatFilter(key) {
+  taskFilter.value = taskFilter.value === key ? '' : key
+}
+
+function clearTaskFilters() {
+  taskFilter.value = ''
+  filterPriority.value = ''
+}
 
 const filteredTasks = computed(() => {
-  let list = [...store.tasks]
+  let list = store.tasks.filter(t => matchesTaskFilter(t, taskFilter.value))
   if (filterPriority.value) list = list.filter(t => t.priority === filterPriority.value)
-  if (filterStatus.value) list = list.filter(t => t.status === filterStatus.value)
   list.sort((a, b) => {
     const pa = { P0: 0, P1: 1, P2: 2 }[a.priority] ?? 1
     const pb = { P0: 0, P1: 1, P2: 2 }[b.priority] ?? 1
@@ -498,6 +699,17 @@ const filteredTasks = computed(() => {
     return String(a.dueDate || 'z').localeCompare(String(b.dueDate || 'z'))
   })
   return list
+})
+
+/** 「一条都没有」与「筛完没有」是两件事，空态里要把当前筛的条件说清楚 */
+const filterHint = computed(() => {
+  const parts = []
+  if (taskFilter.value) {
+    parts.push(`状态 ${STAT_CARDS.find(o => o.value === taskFilter.value)?.label || taskFilter.value}`)
+  }
+  if (filterPriority.value) parts.push(`优先级 ${prioLabel(filterPriority.value)}`)
+  if (!parts.length) return `全部 ${store.tasks.length} 条`
+  return `当前筛选：${parts.join(' · ')}（全部 ${store.tasks.length} 条）`
 })
 
 function prioLabel(p) { return PRIO_MAP[p]?.n || p }
@@ -538,13 +750,16 @@ function toggleTask(task) {
 .schedule-calendar-card { margin-bottom: 16px; }
 .calendar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .calendar-header__nav { display: flex; align-items: center; gap: 4px; }
+.calendar-header__tools { display: flex; align-items: center; gap: 10px; }
 .calendar-title { font-size: 17px; font-weight: 700; color: var(--text-1); letter-spacing: 0.5px; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; background: transparent; border-radius: 14px; }
 .calendar-day-header { padding: 8px 0 4px; text-align: center; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .calendar-day-header--weekend { color: var(--danger-ink, #b33431); }
 .calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); display: flex; flex-direction: column; overflow: hidden; }
 .calendar-cell:hover { box-shadow: 0 2px 8px rgba(0,0,0,.06); transform: translateY(-1px); }
-/* P1-8：事件区固定收在格子内 —— 事件再多也只显示前 3 条 +「+N」，
+/* 周视图只有 7 格，纵向给足：一格能排 6 条，才看得出"这周有几件事" */
+.calendar-grid--week .calendar-cell { min-height: 240px; }
+/* P1-8：事件区固定收在格子内 —— 事件再多也只显示前几条 +「+N」，
    超出的部分裁掉而不是把整行格子撑高（参差错位）。长标题由
    .calendar-event 的 nowrap + ellipsis 兜底，hover 有 title 提示全文。 */
 .calendar-events { flex: 1; min-height: 0; overflow: hidden; }
@@ -580,7 +795,7 @@ function toggleTask(task) {
 .calendar-event--exam { background: #e6a23c; }
 .calendar-event--activity { background: #409eff; }
 .calendar-event--other { background: #8bc8ea; }
-/* 备忘录任务（当天到期）以卡片样式共享显示 */
+/* 备忘录任务（截止日当天、以及到期未完成的）以卡片样式共享显示 */
 .calendar-event--memo { background: var(--card, #fff); color: var(--text-1); border: 1px solid var(--line); border-left: 3px solid #909399; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .calendar-event--memo-p0 { border-left-color: #ea6668; }
 .calendar-event--memo-p1 { border-left-color: #e6a23c; }
@@ -595,6 +810,7 @@ function toggleTask(task) {
 .schedule-list { display: flex; flex-direction: column; gap: 10px; }
 .schedule-item { display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; border-radius: 12px; background: var(--card, #fff); border: 1px solid var(--line-2); border-left: 3px solid var(--accent); transition: box-shadow var(--dur-fast); }
 .schedule-item:hover { box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+.schedule-item--unscheduled { border-left-color: #c9c9c9; }
 .schedule-item__date-badge { min-width: 48px; text-align: center; background: var(--accent-soft, rgba(107,138,255,0.1)); border-radius: 10px; padding: 8px; }
 .schedule-item__day { font-size: 20px; font-weight: 700; color: var(--accent); }
 .schedule-item__month { font-size: 11px; color: var(--text-3); }
@@ -612,6 +828,27 @@ function toggleTask(task) {
 .schedule-state--ongoing { color: #409eff; background: rgba(64,158,255,0.1); }
 .schedule-state--upcoming { color: #e6a23c; background: rgba(230,162,60,0.1); }
 .schedule-state--done { color: var(--text-mute); background: var(--card-2, #fafafa); }
+/* 没有日期的日程：既不是"进行中"也不是"已结束"，灰一点、别抢眼 */
+.schedule-state--unscheduled { color: var(--text-3); background: rgba(144,147,153,0.14); }
+
+/* 例行清单 */
+.routine-card { margin-top: 16px; }
+.routine-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.routine-list { display: flex; flex-direction: column; gap: 6px; }
+.routine-item { display: flex; align-items: flex-start; gap: 12px; padding: 8px 10px; border-radius: 10px; transition: background var(--dur-fast); }
+.routine-item:hover { background: var(--card-2, #fafafa); }
+.routine-item--outside { opacity: 0.5; }
+.routine-item__date { min-width: 66px; font-size: 13px; font-weight: 600; color: var(--text-2); padding-top: 2px; }
+.routine-item__body { flex: 1; min-width: 0; }
+.routine-item__title { font-size: 14px; font-weight: 500; color: var(--text-1); }
+.routine-item__meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.routine-item__tag { font-size: 11px; padding: 1px 6px; border-radius: 10px; color: var(--text-3); background: var(--card-2, #fafafa); }
+.routine-item__notes { color: var(--text-3); }
+.routine-item__actions { display: flex; gap: 4px; flex-shrink: 0; opacity: 0; transition: opacity var(--dur-fast); }
+.routine-item:hover .routine-item__actions,
+.routine-item__actions:focus-within { opacity: 1; }
+.routine-footer { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.routine-footer__hint { font-size: 12px; color: var(--text-3); }
 
 /* 当日安排 */
 .day-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -620,11 +857,22 @@ function toggleTask(task) {
 .day-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--card-2, #fafafa); margin-bottom: 6px; }
 .day-item__body { flex: 1; min-width: 0; }
 .day-item__title { font-size: 14px; font-weight: 500; color: var(--text-1); }
-.day-item__meta { font-size: 12px; color: var(--text-3); margin-top: 1px; }
+.day-item__meta { font-size: 12px; color: var(--text-3); margin-top: 1px; display: flex; gap: 8px; }
 
 /* 备忘录 */
-.task-stats { display: flex; gap: 24px; margin-bottom: 16px; }
-.task-stat { display: flex; align-items: baseline; gap: 6px; }
+.task-stats { display: flex; gap: 8px; margin-bottom: 16px; }
+/* 统计卡是**按钮**：能点就得能聚焦、能被读屏认出来（原先只是四个 div，
+   看着像可点、其实点不动）。外观仍是一行数字 + 标签，去掉了按钮的默认底色边框 */
+.task-stat {
+  display: flex; align-items: baseline; gap: 6px;
+  padding: 6px 12px; border: 1px solid transparent; border-radius: 10px;
+  background: transparent; cursor: pointer; font: inherit; text-align: left;
+  transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+.task-stat:hover { background: var(--card-2, #fafafa); }
+.task-stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.task-stat--active { background: var(--accent-soft, rgba(107,138,255,0.1)); border-color: var(--accent); }
+.task-stat--alert .task-stat__value { color: var(--danger-ink, #b33431); }
 .task-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }
 .task-stat__label { font-size: 13px; color: var(--text-3); }
 .task-list { display: flex; flex-direction: column; gap: 6px; }

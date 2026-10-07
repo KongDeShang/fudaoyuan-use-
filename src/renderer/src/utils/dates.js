@@ -135,6 +135,24 @@ export function weekRangeOf(dateStr) {
 }
 
 /**
+ * dateStr 加减若干天（YYYY-MM-DD → YYYY-MM-DD）。
+ *
+ * 加的是**天数**不是毫秒：`setDate` 会自己处理跨月、跨年与夏令时，
+ * 而 `+ n*86400000` 在有夏令时的时区里会错一小时，落到日界线上就差一天。
+ * 读不出来的日期返回空串（不编一个日期出来 —— 调用方自己决定怎么兜底）。
+ *
+ * @param {string} dateStr YYYY-MM-DD
+ * @param {number} n 可为负
+ * @returns {string} 结果日期，或 ''
+ */
+export function addDays(dateStr, n) {
+  const d = new Date(`${dateStr}T00:00:00`)
+  if (isNaN(d.getTime())) return ''
+  d.setDate(d.getDate() + Number(n || 0))
+  return toDateStr(d)
+}
+
+/**
  * 学期元信息：标签 + 当前第几周 + 本周日期范围。
  *
  * 档案抽屉里"个人课表"上那行小字用它。原来那段是**在这里又写了一遍周次算法**

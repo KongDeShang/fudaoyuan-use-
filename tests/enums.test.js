@@ -230,7 +230,12 @@ describe('⑦ 模板里不再就地写一份下拉选项', () => {
   // 表单字段里的抄本有 ⑤ 看着，模板里的 v-for 数组是另一半 ——
   // Leave.vue 的批量弹窗里就藏着假期/交通工具/是否到家三份就地数组，
   // 与表单里的那份各改各的。
-  const ALLOWED = ['Tasks.vue'] // ['一','二','三','四','五','六','日']：星期的固定写法，不是业务枚举
+  // 白名单曾经是 ['Tasks.vue'] —— 那张星期表 ['一','二','三','四','五','六','日'] 是
+  // 普通的工作日写法、不是业务枚举。2026-10 那次改动静把它挪进了
+  // `utils/calendarGrid.js`（`WEEKDAY_LABELS`，与周视图的排布放在一起），
+  // 页面里不再有字面量数组，所以这条豁免删掉 —— 留着一个不再需要的白名单，
+  // 只会让下一个人以为这一页"允许就地写选项"。
+  const ALLOWED = []
 
   it('没有 v-for 直接遍历字面量数组', () => {
     const files = readdirSync(new URL('../src/renderer/src/views/', import.meta.url)).filter(f => f.endsWith('.vue'))

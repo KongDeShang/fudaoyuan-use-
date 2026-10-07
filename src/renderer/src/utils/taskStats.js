@@ -77,6 +77,59 @@ export function overdueDays(task) {
 }
 
 /**
+ * 「逾期」这个**筛选项**的键。
+ *
+ * ⚠️ 它不是一种状态值：记录里只有 `todo / doing / done`，`overdue` 是算出来的
+ * 统计指标（未完成 + 截止日已过），**不能**写进记录、也不能当成第四种状态。
+ * 它出现在这里，是因为任务页顶部四个统计卡是"点一下筛一类"：三个状态卡与
+ * 逾期卡得共用同一个筛选变量。分成两个变量（filterStatus + filterOverdue）
+ * 会立刻打架 —— 点了「逾期」再点「待办」，两个条件叠加，而界面上只有一个
+ * 下拉能显示当前筛的是什么（见 Tasks.vue 里那段注释）。
+ */
+export const TASK_OVERDUE = 'overdue'
+
+/**
+ * 这条任务算不算命中了某个筛选项。`key` 为空 = 不筛（全部通过）。
+ *
+ * 逾期走 `isTaskOverdue`（与统计卡上的数字同源），状态直接比字段值 ——
+ * 关键在于**两个数不能各自算**：卡片上写「逾期 3」、点进去只筛出 2 条，
+ * 用户会先怀疑数据坏了，而不是怀疑这里。
+ */
+export function matchesTaskFilter(task, key) {
+  if (!key) return true
+  if (!task) return false
+  if (key === TASK_OVERDUE) return isTaskOverdue(task)
+  return task.status === key
+}
+
+/**
+ * 这条备忘录该不该出现在日历的**这一天**。
+ *
+ * 原先日历写的是 `t.dueDate === dateStr` —— 一条备忘录只在截止日那天露一次面，
+ * 那天没翻开日历就再也见不到它（逾期之后反而不出现，而那正是最该被看见的时候）。
+ *
+ * 现在的口径：从**截止日**起一直挂到**今天**为止，做完就不挂。于是有三种格子：
+ *   · 还没到截止日       → 不出现（等它到）
+ *   · 截止日当天         → 出现
+ *   · 截止日已过、未完成 → 一直出现到今天（连成一条"我还欠着"）
+ * **不往将来铺**：`dueDate <= 当天` 字面上也包含将来的每一天，那样月底每个格子
+ * 里都堆着月初那几条，日历就废了。将来的日子只在它自己的截止日上出现。
+ *
+ * @param {object} task
+ * @param {string} dateStr  格子是哪一天（YYYY-MM-DD）
+ * @param {string} [todayStr] 今天（注入是为了能测，别在这里 new Date）
+ */
+export function memoOnDay(task, dateStr, todayStr = today()) {
+  if (!task || !task.dueDate || !dateStr) return false
+  if (task.status === TASK_DONE) return false
+  const due = String(task.dueDate)
+  const day = String(dateStr)
+  if (due > day) return false    // 还没到
+  if (due === day) return true   // 当天
+  return day <= String(todayStr) // 逾期：挂到今天为止，不铺向将来
+}
+
+/**
  * 任务总览。`list` 传 store.tasks。
  *
  * `overdueHigh` 是逾期里 P0/P1 的条数 —— 目前只有 AI 的答句用它

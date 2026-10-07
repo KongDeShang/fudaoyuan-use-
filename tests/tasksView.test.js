@@ -1,0 +1,175 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { ROUTINE_SEED } from '../src/renderer/src/utils/taskRoutines.js'
+
+/**
+ * 工作任务页的**源码守卫**。
+ *
+ * 这一页本批改的是四个"看得见但不容易再撞上"的 bug + 周视图 + 可点即筛 +
+ * 例行清单。node 环境里没有 jsdom，`.vue` 跑不起来，所以这里钉的是"那段写法
+ * 还在不在"—— 钉的是**会复发的那一种错**：把 `memoOnDay` 换回 `dueDate ===`、
+ * 把「缺日期」再判成「已结束」、把某个弹窗的 `@close` 复位摘掉。
+ * 行为本身由 calendarGrid / taskRoutines / taskStats / normalizeSchedule 的
+ * 单测盯着，这里只管接线。
+ */
+const SRC = readFileSync(new URL('../src/renderer/src/views/Tasks.vue', import.meta.url), 'utf8')
+
+/** 某个字符串出现了几次（数接线用，比如"两个 useCrud 都要有 subject"） */
+const count = (needle) => SRC.split(needle).length - 1
+
+describe('日程与备忘录的增删改都走 useCrud', () => {
+  it('两个集合各一个 useCrud 实例，各带自己的 subject', () => {
+    expect(count('useCrud(store')).toBe(2)
+    // 缺 subject 时删除确认会读成「确认删除记录」，等于没说
+    expect(count("subject: '")).toBe(2)
+    expect(SRC).toContain("subject: '日程'")
+    expect(SRC).toContain("subject: '备忘录'")
+  })
+
+  it('日程：新增与编辑都过 normalizeSchedule（原先只有新增那条路过了规范化）', () => {
+    expect(SRC).toContain('mapCreate: (draft) => normalizeSchedule(draft)')
+    expect(SRC).toContain('mapUpdate: (data) => normalizeSchedule(data)')
+  })
+
+  it('日程：删除走 useCrud 的 confirmDelete —— 撤销与操作日志是它带来的', () => {
+    // 原先自己写 ElMessageBox + filter：删错了没有任何地方能找回来，
+    // 而同一页的备忘录删除却能（useCrud 会把快照记进操作日志）
+    expect(SRC).toContain('confirmDelete: confirmScheduleDelete')
+    expect(SRC).toContain('@click="confirmScheduleDelete(record)"')
+  })
+
+  it('三个弹窗都在关掉时复位编辑态（bug：取消后 editingId 还停在上一条）', () => {
+    expect(count('@close=')).toBe(3)
+    expect(SRC).toContain('@close="resetScheduleEdit"')
+    expect(SRC).toContain('@close="resetMemoEdit"')
+    expect(SRC).toContain('@close="closeRoutineEditor"')
+  })
+})
+
+describe('日历：备忘录不再只在截止日当天露面', () => {
+  it('用 memoOnDay，不用 dueDate === 当天', () => {
+    expect(SRC).toContain('memoOnDay')
+    expect(SRC).not.toMatch(/dueDate === /)
+  })
+
+  it('当日安排弹窗的口径与日历一致，标题也如实说', () => {
+    expect(SRC).toContain('store.tasks.filter(t => memoOnDay(t, dayDialogDate.value))')
+    expect(SRC).toContain('当天到期或逾期未完成的备忘录')
+  })
+
+  it('日历格子来自 utils/calendarGrid.js，页面里不再自己排', () => {
+    expect(SRC).toContain('weekCells(cursor.value, opts)')
+    expect(SRC).toContain('monthCells(year, month, opts)')
+  })
+})
+
+describe('日程状态：缺日期的不是「已结束」', () => {
+  it('状态从 scheduleNode 来，四种状态共用一处声明', () => {
+    expect(SRC).toContain('NODE_STATE_LABELS[nodeState(record)]')
+    expect(SRC).toContain('nodeState(record)')
+  })
+
+  it('没有 `if (!s) return \'done\'` 那种把"没排期"说成"已过去"的写法', () => {
+    expect(SRC).not.toMatch(/if \(!s\) return 'done'/)
+    expect(SRC).toContain('schedule-state--unscheduled')
+  })
+
+  it('日期区间的读法只有一份（页面里不再自己写 nodeStart/withinRange）', () => {
+    expect(SRC).not.toContain('function nodeStart')
+    expect(SRC).not.toContain('function withinRange')
+    expect(SRC).toContain("from '../utils/scheduleNode'")
+  })
+})
+
+describe('周视图（默认）与月视图', () => {
+  it('默认周视图，可切月', () => {
+    expect(SRC).toContain("const viewMode = ref('week')")
+    expect(SRC).toContain('<el-radio-button value="week">周</el-radio-button>')
+    expect(SRC).toContain('<el-radio-button value="month">月</el-radio-button>')
+  })
+
+  it('光标是一个日期：切视图时不会跳到别处', () => {
+    expect(SRC).toContain('const cursor = ref(today())')
+    // 前后翻页按视图走（周 ±7 天、月 ±1 月）
+    expect(SRC).toContain('addDays(cursor.value, delta * 7)')
+  })
+
+  it('标题带上学期第几周（填了开学日才有）', () => {
+    expect(SRC).toContain('weekOfDate(cursor.value, store.settings?.semesterStart)')
+  })
+
+  it('周视图一格的容量比月视图大', () => {
+    expect(SRC).toContain('WEEK_CELL_LIMIT : MONTH_CELL_LIMIT')
+  })
+})
+
+describe('四张统计卡可点即筛', () => {
+  it('卡片是按钮，点了切换筛选，再点一次取消', () => {
+    expect(SRC).toContain('type="button"')
+    expect(SRC).toContain('class="task-stat"')
+    expect(SRC).toContain('@click="toggleStatFilter(card.value)"')
+    expect(SRC).toContain('taskFilter.value === key ? \'\' : key')
+  })
+
+  it('卡片上的数字与被筛出来的条数同源（一份 overlaps 定义）', () => {
+    expect(SRC).toContain('STAT_CARDS')
+    expect(SRC).toContain('overview[card.value]')
+    expect(SRC).toContain('matchesTaskFilter(t, taskFilter.value)')
+    expect(SRC).toContain('TASK_OVERDUE')
+  })
+
+  it('「一条都没有」与「筛完没有」是两个空态', () => {
+    expect(SRC).toContain('没有符合条件的备忘录')
+    expect(SRC).toContain('暂无备忘录')
+    expect(SRC).toContain('clearTaskFilters')
+  })
+})
+
+describe('例行清单', () => {
+  it('一键生成：写进 store.node 并标脏', () => {
+    expect(SRC).toContain('@click="generateRoutines"')
+    expect(SRC).toContain('generateRoutineNodes(routines.value, win, store.node)')
+    expect(SRC).toContain('store.node.push(...nodes)')
+    expect(SRC).toContain("store.markDirty('node')")
+  })
+
+  it('取不到学期时按钮是禁用的（不生成一份日期错误的日程）', () => {
+    expect(SRC).toContain(':disabled="!routineWindowInfo.ok"')
+  })
+
+  it('清单只有一条写入路径：改 settings.taskRoutines 都跟着标脏', () => {
+    expect(count('store.settings = ')).toBe(2)   // writeRoutines + restoreRoutines
+    expect(count("store.markDirty('settings')")).toBe(2)
+    expect(SRC).toContain('taskRoutines: list')
+  })
+
+  it('清单的增改删走后端纯函数，页面里不就地 push/splice', () => {
+    expect(SRC).toContain('addRoutine(routines.value, draft)')
+    expect(SRC).toContain('updateRoutine(routines.value, routineEditingId.value, draft)')
+    expect(SRC).toContain('removeRoutine(routines.value, r.id)')
+    expect(SRC).not.toMatch(/taskRoutines[^\n]*\.(push|splice)\(/)
+  })
+
+  it('例行事项的分类都在编辑器的下拉里（否则编辑时下拉是空的）', () => {
+    const m = SRC.match(/const scheduleCategories = \[([^\]]*)\]/)
+    expect(m, '页面里没有找到 scheduleCategories').toBeTruthy()
+    const options = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1])
+    for (const r of ROUTINE_SEED) {
+      expect(options, `${r.title} 的分类「${r.category}」不在下拉选项里`).toContain(r.category)
+    }
+  })
+
+  it('删掉一条例行事项时说明"已生成的日程不受影响"', () => {
+    expect(SRC).toContain('已经生成到日历里的日程不受影响')
+    expect(SRC).toContain('restoreRoutines')
+  })
+})
+
+describe('日程的日期先后校验挂在字段上', () => {
+  it('endDate 有 validator，而不是在提交通道里弹黄条', () => {
+    // EditorModal 是「validate → emit → 关弹窗」：写在提交通道里的校验
+    // 会让弹窗先关掉，用户填的一屏内容全丢
+    expect(SRC).toContain("validator: scheduleEndAfterStart")
+    expect(SRC).toContain('结束日期不能早于开始日期')
+  })
+})

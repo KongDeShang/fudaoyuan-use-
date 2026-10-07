@@ -296,3 +296,129 @@ describe('useCrud —— 特殊型（学生档案：下划线兼容 + normalize 
     expect(store.students).toHaveLength(0)
   })
 })
+
+/**
+ * `mapUpdate` 与 `resetEdit`（工作任务页的日程是这两个的第一位用户）。
+ *
+ * `mapCreate` 只管"新增"，编辑那条路一直是 `Object.assign(record, data)` ——
+ * 于是**同一份数据在两条路上形状不同**：新记录过了规范化、老记录没有。
+ * 日程页踩的就是这个（老记录编辑完同时带着 date / startDate / endDate）。
+ */
+describe('useCrud —— mapUpdate（编辑也过一遍页面的规范化）', () => {
+  const setup = (initial = []) => {
+    const store = makeStore('node', initial)
+    const crud = useCrud(store, {
+      collection: 'node',
+      idPrefix: 'node',
+      touch: true,
+      subject: '日程',
+      defaults: { title: '', startDate: '', endDate: '' },
+      mapCreate: (draft) => ({ ...draft, shaped: 'create' }),
+      mapUpdate: (data) => ({ ...data, shaped: 'update' })
+    })
+    return { store, crud }
+  }
+  const REC = { id: 'node_1', title: '国庆假期', startDate: '2026-10-01', endDate: '2026-10-07', notes: '', keepMe: '原样保留' }
+
+  it('编辑走的是 mapUpdate 的返回值', () => {
+    const { store, crud } = setup([REC])
+    crud.openEdit(store.node[0])
+    crud.onSubmit({ title: '国庆假期（改）', startDate: '2026-10-01', endDate: '2026-10-07' })
+    expect(store.node[0].shaped).toBe('update')
+    expect(store.node[0].title).toBe('国庆假期（改）')
+  })
+
+  it('是**补丁**不是整份替换：补丁里没有的键原样留着', () => {
+    const { store, crud } = setup([REC])
+    crud.openEdit(store.node[0])
+    crud.onSubmit({ title: 'x', startDate: '2026-10-01', endDate: '' })
+    expect(store.node[0].keepMe).toBe('原样保留')
+  })
+
+  it('id 不在表单里，编辑后记录 id 不变（mapUpdate 里绝不能重新生成一个）', () => {
+    const { store, crud } = setup([REC])
+    crud.openEdit(store.node[0])
+    crud.onSubmit({ title: 'x' })
+    expect(store.node[0].id).toBe('node_1')
+    expect(store.node).toHaveLength(1)
+  })
+
+  it('mapUpdate 拿到第二个参数（那一条原记录），可以做"保留 id 再规范化"', () => {
+    const store = makeStore('node', [REC])
+    const crud = useCrud(store, {
+      collection: 'node', idPrefix: 'node', touch: true,
+      defaults: { title: '' },
+      mapUpdate: (data, record) => ({ ...data, id: record.id, createdAt: record.createdAt || '2026-01-01' })
+    })
+    crud.openEdit(store.node[0])
+    crud.onSubmit({ title: 'y' })
+    expect(store.node[0]).toMatchObject({ id: 'node_1', createdAt: '2026-01-01', title: 'y' })
+  })
+
+  it('mapUpdate 在写 updatedAt **之前**跑：它砍不掉这次编辑的时间戳', () => {
+    const store = makeStore('node', [REC])
+    const crud = useCrud(store, {
+      collection: 'node', idPrefix: 'node', touch: true,
+      defaults: { title: '' },
+      // 故意在规范化里把这个键写空（页面的规范化函数只认自己的字段表，
+      // 不认识 updatedAt —— 顺序反了的话每次编辑都会把它抹掉）
+      mapUpdate: (data) => ({ ...data, updatedAt: '' })
+    })
+    crud.openEdit(store.node[0])
+    crud.onSubmit({ title: 'z' })
+    expect(store.node[0].title).toBe('z')
+    expect(store.node[0].updatedAt).toBeTruthy()
+  })
+
+  it('不传 mapUpdate 时，与以前逐字节相同（只改表单里的键 + updatedAt）', () => {
+    const store = makeStore('discipline', [{ id: 'd1', studentName: '张伟', type: '警告', keep: 1 }])
+    const crud = useCrud(store, {
+      collection: 'discipline', idPrefix: 'disc', touch: true,
+      defaults: { studentName: '', type: '' }
+    })
+    crud.openEdit(store.discipline[0])
+    crud.onSubmit({ studentName: '张伟', type: '严重警告' })
+    expect(store.discipline[0]).toMatchObject({ id: 'd1', studentName: '张伟', type: '严重警告', keep: 1 })
+    expect(store.discipline[0].updatedAt).toBeTruthy()
+  })
+})
+
+describe('useCrud —— resetEdit（关掉弹窗时复位"正在编辑哪一条"）', () => {
+  const setup = (initial = []) => {
+    const store = makeStore('tasks', initial)
+    const crud = useCrud(store, {
+      collection: 'tasks', idPrefix: 'task',
+      subject: '备忘录',
+      defaults: { title: '' },
+      messages: { added: '已添加', updated: '已更新' }
+    })
+    return { store, crud }
+  }
+
+  it('openEdit 之后 resetEdit → 再提交是**新增**，不是改上一条', async () => {
+    const { store, crud } = setup([{ id: 'task_1', title: '原有' }])
+    crud.openEdit(store.tasks[0])
+    crud.resetEdit()
+    crud.onSubmit({ title: '新的一条' })
+    expect(store.tasks).toHaveLength(2)
+    expect(store.tasks[0].title).toBe('原有')
+    expect(store.tasks[1].title).toBe('新的一条')
+  })
+
+  it('resetEdit 本身不写数据、也不弹提示', () => {
+    const { store, crud } = setup([{ id: 'task_1', title: '原有' }])
+    crud.openEdit(store.tasks[0])
+    crud.resetEdit()
+    expect(store.tasks).toHaveLength(1)
+    expect(store.markDirty).not.toHaveBeenCalled()
+    expect(ElMessage.success).not.toHaveBeenCalled()
+  })
+
+  it('resetEdit 可以反复调（关窗钩子会走好几次）', () => {
+    const { crud } = setup()
+    crud.openEdit({ id: 'task_9', title: 'x' })
+    crud.resetEdit()
+    crud.resetEdit()
+    expect(crud.editingId.value).toBeNull()
+  })
+})

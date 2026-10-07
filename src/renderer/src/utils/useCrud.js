@@ -26,6 +26,11 @@ import { confirmDanger } from './confirmDanger'
  * @param {boolean} [options.touch]    保存时是否写 updatedAt，默认 false
  * @param {Function} [options.pick]    (record) => 表单值；默认按 defaults 的键逐个取
  * @param {Function} [options.mapCreate] (draft) => 记录；默认补 id 与 createdAt
+ * @param {Function} [options.mapUpdate] (data, record) => 补丁；默认原样写回。
+ *   `mapCreate` 只管"新增"，编辑这条路一直是 `Object.assign(record, data)` ——
+ *   于是**同一份数据在两条路上形状不同**：新记录过了规范化、老记录没有。
+ *   需要"增改同一条路"的页面（工作任务页的日程就踩过：老记录编辑完同时带着
+ *   `date` 与 `startDate`）传这个。不传时行为与以前逐字节相同。
  * @param {string}  [options.subject]  这条记录叫什么（「宿舍」「请假动向」…）。用在
  *   删除确认的标题与默认文案里 —— 缺省是「记录」，那句话读起来等于没说。
  * @param {Function} [options.describe] (record) => 这条记录的名字（「3号楼 202」）。
@@ -43,6 +48,7 @@ export function useCrud(store, {
   touch = false,
   pick,
   mapCreate,
+  mapUpdate,
   subject = '记录',
   describe,
   confirmText,
@@ -94,6 +100,18 @@ export function useCrud(store, {
   }
 
   /**
+   * 复位「正在编辑哪一条」。
+   *
+   * 两个打开入口本来就会覆盖它，所以这个函数是为**关掉弹窗**那一刻准备的：
+   * 取消（或右上角 ×）之后 `editingId` 还停在上一条上，下次弹窗标题、提交往哪
+   * 条上写，就取决于那一刻有没有人记得清它。页面把它挂在 EditorModal 的
+   * `@close` 上 —— 保存、取消、× 三条路都会触发。
+   */
+  function resetEdit() {
+    editingId.value = null
+  }
+
+  /**
    * 顶层字符串值去空白。
    *
    * 「标题：三个空格」以前能原样存进去 —— 列表里看着是空的，记录却非空，
@@ -139,7 +157,10 @@ export function useCrud(store, {
       }
       const record = store[collection][idx]
       const prev = { ...record }
-      const patch = touch ? { ...data, updatedAt: new Date().toISOString() } : data
+      // mapUpdate 在 touch 之前：updatedAt 属于"这次编辑"，不该被页面的
+      // 规范化函数按它自己的字段表砍掉（砍掉的话编辑就再也不写 updatedAt 了）。
+      const shaped = mapUpdate ? mapUpdate({ ...data }, record) : data
+      const patch = touch ? { ...shaped, updatedAt: new Date().toISOString() } : shaped
       Object.assign(record, patch)
       // after 在级联回调**之前**取：onAfterUpdate 会改 record（改名级联），
       // 但那属于"这次编辑的连带效果"，日志要记的是用户在弹窗里改了什么。
@@ -245,5 +266,5 @@ export function useCrud(store, {
     }
   }
 
-  return { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit, confirmDelete }
+  return { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit, confirmDelete, resetEdit }
 }
