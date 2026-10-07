@@ -15,6 +15,9 @@
  *   ④ **范围**（`inScope`）：课表这类"一次只覆盖一个班的一个学期"的表，
  *      范围外的老记录不参与认人 —— 同一格的课每个学期都有，碰上就是互相覆盖。
  *      详见 utils/importScope.js。
+ *   ⑤ **空行**（`sheet.isBlank`）：名单类回收表里"这一行什么都没填"是常态
+ *      （发下去 300 行、收回 40 条），不是错误。它单独计进 `stat.blank`，
+ *      既不进 skipped、也不进明细 —— 否则"跳过 260 行"会让人以为文件坏了。
  *
  * 归属规则（`sheet.key` / `keyAlt` / `keyAll`）在这个文件里只写一次：
  *   · `keyAll: true` —— 主键字段**全部**非空才算一条完整记录（成绩：谁 + 哪一科
@@ -142,7 +145,8 @@ function prepareRow(raw, sheet, students) {
  * @param {(record: Object) => boolean} [options.inScope] - 只让"落在本次范围内"的
  *   已有记录参与认人（课表按班级+学期整块覆盖，见 utils/importScope.js）。
  *   新增照旧进 target：范围管的是"能覆盖谁"，不是"能写去哪"。
- * @returns {{added:number, updated:number, skipped:number, undo?:Object, skippedRows?:Object[]}}
+ * @returns {{added:number, updated:number, skipped:number, blank?:number, undo?:Object, skippedRows?:Object[]}}
+ *   `blank` 只有声明了 `sheet.isBlank` 的表才有
  *
  * dryRun 与真跑共用同一段逻辑，绝不写两份 —— 两份迟早会数得不一样，
  * 而确认框里那个数字用户是会当真的。
@@ -150,6 +154,8 @@ function prepareRow(raw, sheet, students) {
 export function mergeRows(target, rows, options = {}) {
   const { sheet, students = null, dryRun = false, journal = false, detail = false, lines = [], inScope = null } = options
   const stat = { added: 0, updated: 0, skipped: 0 }
+  // 只有声明了 isBlank 的表（名单类回收表）才有这个数：老的返回形状一个键都不多
+  if (typeof sheet?.isBlank === 'function') stat.blank = 0
   const skippedRows = []
   // 只在真跑且要求台账时才记 —— dryRun 是"试跑在副本上"，记了也没有对应的落库
   const undo = journal && !dryRun ? { addedIds: [], updated: [] } : null
@@ -171,6 +177,17 @@ export function mergeRows(target, rows, options = {}) {
 
   rows.forEach((raw, i) => {
     const line = lines[i] ?? i + 2
+
+    // 名单类文件（心理摸排的待摸排名单）里"这一行什么都没填"是**常态**：
+    // 发下去 300 行、收回 40 条，剩下 260 行不是错误，是"这个人这期没摸排"。
+    // 把它们数进"跳过 N 行"会让用户以为文件坏了（而且明细里躺着 260 条
+    // 一模一样的理由）。声明的 `isBlank` 认这类行，单独计一个数 ——
+    // 判据是"要人填的那几列一列都没填"，预填的学号/姓名/班级/日期不算。
+    if (typeof sheet?.isBlank === 'function' && sheet.isBlank(raw)) {
+      stat.blank++
+      return
+    }
+
     const { record: incoming, error } = prepareRow(raw, sheet, students)
     if (error) {
       stat.skipped++

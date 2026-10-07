@@ -26,6 +26,30 @@
 const text = (v) => String(v ?? '').trim()
 
 /**
+ * 一个范围值**印给人看**的写法。
+ *
+ * 范围里存的是机器用的值（课表的班级名、心理的期次键 '2026-10'），
+ * 印出来给人看的可能是另一套（「2026年10月」）—— 两者由声明的 `format` 接上，
+ * 三处显示（下拉选项、范围那句话、冲突提示）共用同一个转换，
+ * 免得"下拉里写着 2026年10月、报错时却说 2026-10"。
+ * 没写 `format` 的表（课表）原样返回，行为与以前逐字相同。
+ */
+function display (field, v, store) {
+  return typeof field?.format === 'function' ? text(field.format(v, store)) : text(v)
+}
+
+/**
+ * 范围值的**显示名** —— 给下拉的选项用（另两处显示在 `scopeSummary` 与
+ * `applyScope` 的冲突提示里，共用上面同一个 `display`）。
+ *
+ * 不导出这个的话，下拉里排着 `2026-10`、旁边那句话却写着「2026年10月」，
+ * 同一个东西两种写法 —— 用户会以为它们不是一回事。
+ */
+export function scopeLabel (field, value, store) {
+  return display(field, value, store)
+}
+
+/**
  * 一条记录在这一栏上的值：自己写了就用自己写的，没写就看声明的回落。
  *
  * @param {{key: string, effective?: Function}} field 范围字段声明
@@ -48,9 +72,9 @@ export function scopeMissing (scope, values) {
 }
 
 /** 给人看的范围描述：「计算机1班 · 2025-2026学年第一学期」 */
-export function scopeSummary (scope, values) {
+export function scopeSummary (scope, values, store) {
   return (scope || [])
-    .map(f => text(values?.[f.key]) || `（未选${f.label || f.key}）`)
+    .map(f => (text(values?.[f.key]) ? display(f, values[f.key], store) : `（未选${f.label || f.key}）`))
     .join(' · ')
 }
 
@@ -86,9 +110,10 @@ export function countInScope (records, scope, values, store) {
  * @param {number[]} lines 与 rows 一一对应的文件行号
  * @param {{key: string, label?: string}[]} scope 范围声明
  * @param {Object} values 本次选的值
+ * @param {Object} [store] 数据仓库（`field.format` 要用 settings 才转得出显示名）
  * @returns {{rows: Object[], lines: number[], errors: {line: number, reason: string}[]}}
  */
-export function applyScope (rows, lines, scope, values) {
+export function applyScope (rows, lines, scope, values, store) {
   const out = { rows: [], lines: [], errors: [] }
   const pairs = (scope || []).map(f => [f, text(values?.[f.key])])
 
@@ -100,7 +125,8 @@ export function applyScope (rows, lines, scope, values) {
       if (own && v && own !== v) {
         out.errors.push({
           line,
-          reason: `文件里这一行的「${f.label || f.key}」是「${own}」，与本次选的「${v}」不一致`
+          reason: `文件里这一行的「${f.label || f.key}」是「${display(f, own, store)}」，`
+            + `与本次选的「${display(f, v, store)}」不一致`
         })
         return
       }

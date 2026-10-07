@@ -13,25 +13,34 @@
       @closed="reset"
     >
       <!-- ⓪ 先把范围选好：课表这类表的文件里没有「哪个班、哪一学期」，
-           得由导入的人先定下来（见 utils/importScope.js） -->
+           得由导入的人先定下来（见 utils/importScope.js）。
+           这两句话由**声明**给（sheet.scopeLead / scopeTail）—— 原先写死在这里，
+           每句都是"课表"的措辞，心理摸排接进来就看着不对。 -->
       <div v-if="step === 'scope'" class="imp-step">
-        <p class="imp-lead">
-          先定下这次导的是哪一块：{{ sheet ? sheet.label : '' }}的文件里没有「哪个班、哪一学期」，
-          它们由你在这里选 —— 这次导入只会动到这一块里的老记录。
-        </p>
+        <p class="imp-lead">{{ scopeLeadText }}</p>
         <div class="imp-scope">
           <div v-for="f in scopeFields" :key="f.key" class="imp-scope__row">
             <span class="imp-scope__label">{{ f.label }}</span>
             <el-select v-model="scopeValues[f.key]" filterable size="small" class="imp-scope__sel" :placeholder="`选择${f.label}`">
-              <el-option v-for="v in scopeOptionsOf(f)" :key="v" :label="v" :value="v" />
+              <!-- 值是机器用的（课表的学期、心理的期次键 '2026-10'），
+                   印出来的名由声明的 format 转（与旁边那句话、冲突提示同一份转换） -->
+              <el-option v-for="v in scopeOptionsOf(f)" :key="v" :label="scopeLabelOf(f, v)" :value="v" />
             </el-select>
           </div>
         </div>
         <p v-if="scopeReady" class="imp-hint">
-          覆盖范围：{{ scopeSummaryText }}。这里现在有 {{ scopeCount }} 条 ——
-          对得上的会被这次导入替换（导错了可以整体撤销），空着的格子不会删掉它们。
+          覆盖范围：{{ scopeSummaryText }}。这里现在有 {{ scopeCount }} 条 —— {{ scopeTailText }}
         </p>
         <p v-else class="imp-warn">把上面{{ scopeMissingText.join('、') }}选好才能继续。</p>
+
+        <!-- 「待摸排名单」这类**预填好的回收表**：不是空模板，先从导入对话框里
+             发出去，填完再从这儿导回来 —— 一条闭环的两个口子开在同一屏上 -->
+        <template v-if="rosterReady">
+          <p class="imp-hint">{{ sheet.rosterNote }}</p>
+          <div class="imp-file-row">
+            <el-button link type="primary" @click="downloadRoster">下载{{ sheet.roster.name }}</el-button>
+          </div>
+        </template>
       </div>
 
       <!-- ① 选文件 -->
@@ -88,6 +97,12 @@
           </div>
         </div>
 
+        <!-- 名单类回收表里"发下去 300 行、收回 40 条"是常态：那 260 行不是错误，
+             单独说一句，免得用户以为文件坏了（见 utils/importRows.js 的 sheet.isBlank） -->
+        <p v-if="preview.blank" class="imp-hint">
+          另 {{ preview.blank }} 行什么都没填（空行）—— 不算错，也不会导入。
+        </p>
+
         <p v-if="!canImport" class="imp-warn">{{ emptyHintText }}</p>
         <p v-else class="imp-lead">{{ coverageText }}</p>
 
@@ -119,6 +134,9 @@
         <p v-if="result.skipped && result.skippedRows" class="imp-warn">
           跳过的 {{ result.skipped }} 行没有入库。按「上一步」能看到每一行的原因，
           关掉对话框后也可以在操作日志里找到这次导入。
+        </p>
+        <p v-if="result.blank" class="imp-hint">
+          另 {{ result.blank }} 行空行没有导入（什么都没填）。
         </p>
         <p v-if="logId" class="imp-lead">
           选错文件、表头串了列？可以整体撤销 —— 新增的会被删掉，覆盖过的会还原成导入前的样子。
@@ -180,10 +198,10 @@ import { getSheet, sheetAliases, sheetFieldOptions } from '../../utils/dataSheet
 import { readTable, mapRows, mapTable } from '../../utils/importer'
 import { mergeRows } from '../../utils/importRows'
 import { logChangeTo } from '../../utils/operationLog'
-import { downloadSheetTemplate } from '../../utils/sheetDownload'
+import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
 import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
 import {
-  applyScope, countInScope, scopeMatcher, scopeMissing, scopeOptions, scopeSummary
+  applyScope, countInScope, scopeLabel, scopeMatcher, scopeMissing, scopeOptions, scopeSummary
 } from '../../utils/importScope'
 
 const props = defineProps({
@@ -214,7 +232,18 @@ const scopeValues = reactive({})
 const optionsByKey = computed(() => scopeOptions(scopeFields.value, store))
 const scopeMissingText = computed(() => scopeMissing(scopeFields.value, scopeValues))
 const scopeReady = computed(() => scopeFields.value.length > 0 && !scopeMissingText.value.length)
-const scopeSummaryText = computed(() => scopeSummary(scopeFields.value, scopeValues))
+const scopeSummaryText = computed(() => scopeSummary(scopeFields.value, scopeValues, store))
+/** 范围那一步的两句话：跟着表走（课表与心理摸排的措辞不一样），见声明里的 scopeLead / scopeTail */
+const scopeLeadText = computed(() => sheet.value?.scopeLead
+  || `先定下这次导的是哪一块：${sheet.value ? sheet.value.label : ''}的文件里没有这几列，它们由你在这里选。`)
+const scopeTailText = computed(() => sheet.value?.scopeTail
+  || '对得上的会被这次导入替换（导错了可以整体撤销）。')
+/** 下拉里印出来的名：值与显示分开（课表的学期同名，心理的 '2026-10' → 「2026年10月」） */
+function scopeLabelOf(f, v) {
+  return scopeLabel(f, v, store)
+}
+/** 「待摸排名单」那条支路：要有名单声明、且这一期已经选好了（名单按期算） */
+const rosterReady = computed(() => !!sheet.value?.roster && scopeReady.value)
 /** 允许动到的老记录：课表靠它把"别班、别学期"的课挡在本次导入之外 */
 const inScope = computed(() => (scopeFields.value.length
   ? scopeMatcher(scopeFields.value, scopeValues, store)
@@ -282,7 +311,7 @@ const parsed = computed(() => {
  */
 const mapped = computed(() => {
   const { rows, lines, errors } = parsed.value
-  const scoped = applyScope(rows, lines, scopeFields.value, scopeValues)
+  const scoped = applyScope(rows, lines, scopeFields.value, scopeValues, store)
   return { rows: scoped.rows, lines: scoped.lines, errors: [...(errors || []), ...scoped.errors] }
 })
 const totalRows = computed(() => mapped.value.rows.length)
@@ -298,9 +327,11 @@ const coverageText = computed(() => {
   const willWrite = preview.value.added + preview.value.updated
   const tail = '确认后会记一条「导入」日志，导错了可以在操作日志里整体撤销。'
   if (!scopeFields.value.length) return `共 ${totalRows.value} 行。${tail}`
-  return `将导入 ${sheet.value.label}的 ${willWrite} 条：${scopeSummaryText.value} 现在有 `
-    + `${scopeCount.value} 条，其中 ${preview.value.updated} 条会被替换、${preview.value.added} 条是新增；`
-    + `空着的格子不会导入，也不会删掉已有的课。${tail}`
+  // 末句不再写死「空着的格子不会导入，也不会删掉已有的课」—— 那是课表的说法。
+  // 范围管的是"能覆盖谁"：范围外的记录根本不参与认人，对每张有范围的表都成立。
+  return `将导入${sheet.value.label}的 ${willWrite} 条：${scopeSummaryText.value} 现在有 `
+    + `${scopeCount.value} 条，其中 ${preview.value.updated} 条会被替换、${preview.value.added} 条是新增，`
+    + `其余的记录不受影响。${tail}`
 })
 
 /** 日志里那句「导的是哪一块」（只有有范围的表才有）：不写的话操作日志里
@@ -349,6 +380,17 @@ function chooseFile() {
 
 function downloadTemplate() {
   if (downloadSheetTemplate(sheet.value)) ElMessage.success('模板已下载')
+}
+
+/**
+ * 下载「待摸排名单」：这一期**还没交**的学生，学号/姓名/班级/日期预填好。
+ * 名单是现算的（声明的 roster.payload），所以要把这次选的期次一并交给它 ——
+ * 不传的话算出来的是"键为空"的那一期，一个人都没有。
+ */
+function downloadRoster() {
+  if (downloadSheetRoster(sheet.value, store, { ...scopeValues })) {
+    ElMessage.success(`${sheet.value.roster.name}已下载`)
+  }
 }
 
 async function onFile(e) {

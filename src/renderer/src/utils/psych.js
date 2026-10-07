@@ -53,6 +53,28 @@ export function psychLevelLabel(p) {
 }
 
 /**
+ * 这条心理记录是怎么进来的。
+ *
+ * 两种来源，别的不认：
+ *   · `本人录入` —— 辅导员在页面上一条一条录的（批次 4c 起表单会写明）
+ *   · `导入回收` —— 待摸排名单发下去、班干部填完再导回来的（见 utils/dataSheets.js
+ *     的 psych 声明）
+ * 「这分数是学生自己填的、还是我记的」在事后复盘时是要紧的：一份回收表上
+ * 写着"高危"，与辅导员谈完话记的"高危"，分量不一样。
+ *
+ * **回落**：批次 4c 之前录的、以及从旧备份导进来的记录没有 `source` 这一栏，
+ * 一律按「本人录入」算 —— 它们本来就只可能是手录的。这里不做数据迁移
+ * （与 `utils/term.js` 读时回落是同一条纪律）。
+ */
+export const PSYCH_SOURCE_SELF = '本人录入'
+export const PSYCH_SOURCE_IMPORT = '导入回收'
+
+/** 一条心理记录的来源；认不出就当本人录入 */
+export function psychSourceOf(p) {
+  return (p && p.source) || PSYCH_SOURCE_SELF
+}
+
+/**
  * 标签对应的色档（StatusBadge 的 variant）。
  *
  * 和 psychLevelLabel 用**同一套**判定，放在一起是为了不让"印什么字"和

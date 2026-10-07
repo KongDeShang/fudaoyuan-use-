@@ -26,6 +26,11 @@ import { uid, today } from './dates'
 import { dayValue, periodValue } from './schedule'
 import { buildScheduleGrid } from './scheduleGrid'
 import { termOptions, termsInUse } from './term'
+import {
+  currentPeriod, periodKeys, periodKeyOf, periodLabel, periodStartDate,
+  pendingStudentsOf, psychGranularity
+} from './psychPeriod'
+import { PSYCH_SOURCE_IMPORT, PSYCH_SOURCE_SELF } from './psych'
 
 /**
  * 列名同义词映射（学生名单）。
@@ -255,6 +260,131 @@ function validateLesson(rec) {
   return null
 }
 
+/** 心理摸排：导入能认出来的列 */
+const PSYCH_ALIASES = {
+  studentNo: ['学号', '学生学号'],
+  studentName: ['姓名', '学生姓名'],
+  // 「班级」只出现在名单里给人看（同班的人挨着，发下去正好像一张班级花名册）：
+  // 心理记录上**没有**班级这一栏 —— 班级永远从学生名单实时算，
+  // 存一份副本就是存一份会过期的东西（学生转班之后，记录还说他在原来的班）。
+  // 所以它只进同义词表，不进制式表头；normalizePsych 会把它丢掉。
+  class: ['班级', '所属班级', '所在班级'],
+  date: ['摸排日期', '日期'],
+  mood: ['心情', '心情晴雨表'],
+  scale: ['量表'],
+  score: ['得分', '分数'],
+  riskLevel: ['风险等级'],
+  assessment: ['评估', '评估结果'],
+  intervention: ['干预措施', '干预'],
+  notes: ['备注', '说明'],
+  source: ['来源', '录入方式']
+}
+
+/**
+ * 心理摸排的列。模板、导出、待摸排名单三处共用这一份口径：
+ * 「名单发下去 → 填好 → 导回来」是一条闭环，表头三处对不上就断在中间。
+ *
+ * **名单里不出的**那两列（干预措施、来源）：回收表是给班干部填的，不该让他们填
+ * 「干预措施」（那是辅导员谈完话写的），也不该让他们看见「来源」（系统自己记的）。
+ * 所以 roster.columns 是单独一份列清单，而不是"把模板列抄一遍"。
+ */
+const PSYCH_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001' },
+  { key: 'studentName', label: '姓名', example: '张三' },
+  { key: 'date', label: '摸排日期', example: '2026-10-20' },
+  { key: 'mood', label: '心情', example: '晴' },
+  { key: 'scale', label: '量表', example: '' },
+  { key: 'score', label: '得分', example: '' },
+  { key: 'riskLevel', label: '风险等级', example: '正常' },
+  { key: 'assessment', label: '评估', example: '' },
+  { key: 'intervention', label: '干预措施', example: '' },
+  { key: 'notes', label: '备注', example: '' },
+  { key: 'source', label: '来源', example: PSYCH_SOURCE_SELF }
+]
+
+/**
+ * 待摸排名单 —— **不是空模板**，是一份按学生名单预填好的回收表。
+ *
+ * 心理摸排与别的表不一样的地方：数据是**班干部收上来的**。让辅导员（或班干部）
+ * 对着一份空模板抄 300 个学号，既费力又必然抄错；预填好之后，
+ * 要填的只剩"这一期谁怎么样"。
+ *
+ * `content` 那几列是**要人填的**：只有它们能说明"这一行到底摸排了没有"。
+ * 预填的学号/姓名/班级/日期都不算 —— 否则一份 300 人的空名单会导成 300 条假摸排。
+ * `tests/psychRoster.test.js` 钉住这一点，也钉住"名单里只出这几列"。
+ */
+const PSYCH_ROSTER = {
+  name: '待摸排名单',
+  columns: [
+    { key: 'studentNo', label: '学号' },
+    { key: 'studentName', label: '姓名' },
+    { key: 'class', label: '班级' },
+    { key: 'date', label: '摸排日期' },
+    { key: 'mood', label: '心情' },
+    { key: 'scale', label: '量表' },
+    { key: 'score', label: '得分' },
+    { key: 'riskLevel', label: '风险等级' },
+    { key: 'assessment', label: '评估' },
+    { key: 'notes', label: '备注' }
+  ],
+  /** 预填：这几列按学生名单填好（字段名 → 学生对象上的属性） */
+  fromStudent: { studentNo: 'studentNo', studentName: 'name', class: 'class' },
+  /** 日期那一列预填成这一期的第一天 */
+  dateKey: 'date',
+  /** 哪几列算"填了内容"（见上面那段注释） */
+  content: ['mood', 'scale', 'score', 'riskLevel', 'assessment', 'notes'],
+  /**
+   * 这份名单里是谁、日期预填成哪天、文件名后缀是什么 —— 一处给全，都由**本次选的
+   * 期次**决定。放在声明里而不是页面里，是因为页头那个按钮与导入对话框里那个按钮
+   * 出的必须是同一份文件（两处各算一份，迟早"导出的名单"和"要导入的名单"不是一份）。
+   */
+  payload: (store, values) => {
+    const g = psychGranularity(store?.settings)
+    const key = String(values?.period ?? '').trim()
+    return {
+      students: pendingStudentsOf(store?.students, store?.psych, key, g),
+      dateValue: periodStartDate(key),
+      label: periodLabel(key, g)
+    }
+  }
+}
+
+/**
+ * 心理记录的归一。
+ *
+ * 两处"看起来该留着、其实必须丢掉"的列，都在这里处理：
+ *   · `class` —— 只在名单里给人看（见 PSYCH_ALIASES 那段）
+ *   · `period` —— 是**导入范围**注进来的（见下面 scope），记录上没有这一栏。
+ *     它唯一的用处是给"文件里没写日期"的行定一个日期：这一期的第一天。
+ *     有自己日期的行以文件为准 —— 那是辅导员/班干部真写下来的信息。
+ */
+function normalizePsych(raw) {
+  const out = {}
+  for (const [k, v] of Object.entries(raw || {})) {
+    out[k] = typeof v === 'string' ? v.trim() : v
+  }
+  delete out.class
+  if (out.period) {
+    out.date = out.date || periodStartDate(out.period)
+    delete out.period
+  }
+  out.date = out.date || today()
+  // 从导入这条线进来的都算「导入回收」（页面上手录的那条在表单里写「本人录入」）。
+  // 合并到已有记录时这一栏**不会**被覆盖：mergeRows 只覆盖"文件里真正提供了的列"，
+  // 而回收表里没有「来源」这一列。
+  out.source = out.source || PSYCH_SOURCE_IMPORT
+  out.id = out.id || uid('psych')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+/** 这一行能不能落库。只挑一处：得分得是个数（回收表上写「85分」是常事） */
+function validatePsych(rec) {
+  const s = String(rec.score ?? '').trim()
+  if (s && Number.isNaN(Number(s))) return `得分「${s}」不是数字（写 85 就行）`
+  return null
+}
+
 export const DATA_SHEETS = {
   students: {
     collection: 'students',
@@ -394,7 +524,85 @@ export const DATA_SHEETS = {
         // 页面上算作哪一学期，这里就按哪一学期圈进范围。
         effective: (record, store, values) => store.settings?.semesterLabel || values?.term || ''
       }
-    ]
+    ],
+    /**
+     * 范围那一步的两句话。**放在声明里而不是对话框里**：这两句原本写死在
+     * ImportDialog 的模板里，句句都是"课表"的措辞（「空着的格子」），
+     * 心理摸排一接进来就会看着不对。话是跟着表走的，就跟列一样。
+     *
+     * 都不写 Markdown 记号：模板原样输出（见 psych 那两行同样的提醒）。
+     */
+    scopeLead: '先定下这次导的是哪一块：课表的文件里没有「哪个班、哪一学期」，'
+      + '它们由你在这里选 —— 这次导入只会动到这一块里的老记录。',
+    scopeTail: '对得上的会被这次导入替换（导错了可以整体撤销），'
+      + '空着的格子不会删掉已经录好的课。'
+  },
+
+  psych: {
+    collection: 'psych',
+    label: '心理摸排',
+    // 引用，不复制：编辑抽屉 / AI schema / 操作日志读的都是这一份
+    fields: RECORD_EDITOR_FIELDS.psych.fields,
+    aliases: PSYCH_ALIASES,
+    /**
+     * 一条心理记录的身份 = **谁**（姓名）。
+     *
+     * 为什么不带期次：记录上根本没有这一栏（批次 4 的纪律 —— 加字段靠读时回落，
+     * 不另造"批次"概念）。带上期次，同一批老记录（没有 period）与新记录就会
+     * 认成两条，导一次名单，每个铺过底的学生都多出一条。
+     * 那么"别期的记录不能被这次覆盖"由什么保证？由**范围**（`inScope`）保证：
+     * 参与认人的老记录只有"本次选的那一期"，别的期的记录根本不在视野里。
+     * 与课表的学期是同一个手法（见上面 timetable 的 key 那段）。
+     */
+    key: ['studentName'],
+    /** 行里的"谁"必须在学生名单里对得上人；对不上整行跳过并说明原因 */
+    student: true,
+    normalize: normalizePsych,
+    validate: validatePsych,
+    idPrefix: 'psych',
+    template: PSYCH_COLUMNS,
+    templateSensitive: [],
+    export: PSYCH_COLUMNS,
+    exportSensitive: [],
+    roster: PSYCH_ROSTER,
+    /**
+     * 名单类文件里"这一行什么都没填"是**常态**（发下去 300 行、收回 40 条），
+     * 那不是错误 —— 数进"跳过 N 行"会让用户以为文件坏了（见 utils/importRows.js）。
+     * 判据只看要人填的那几列：预填的学号/姓名/班级/日期不算内容。
+     */
+    isBlank: (raw) => PSYCH_ROSTER.content.every(k => !String(raw?.[k] ?? '').trim()),
+    emptyHint: '这份名单里一行摸排内容都没填（名单上预填的学号/姓名/班级/日期不算）。'
+      + '一份都没收上来的话就不用导入了 —— 名单随时可以再导一份。',
+    /**
+     * 这次导入覆盖哪一期。**必填** —— 心理记录的身份里没有期次（见上面 key），
+     * 全靠它把范围圈住，否则一份回收表会把上个月的摸排覆盖掉。
+     */
+    scope: [
+      {
+        key: 'period',
+        label: '摸排期次',
+        required: true,
+        // 值是期次的**键**（'2026-10'），显示时转成名（「2026年10月」）：
+        // 与课表的学期同一个路子（值机器用、显示转一道），
+        // 转的那一下由 `format` 声明，三处（下拉、范围那句话、冲突提示）共用。
+        options: (store) => periodKeys(store.settings, (store.psych || []).map(r => r.date)),
+        // 默认值必须是**键**（与 options 里的值同一套），显示才走 format：
+        // 这里要是给显示名，「2026年10月」在下拉里根本不是一个选项，默认等于没选。
+        default: (store) => currentPeriod(store.settings),
+        // 老记录没有期次这一栏：由**摸排日期**算出来，与页面上显示的逐字一致
+        // （utils/psychPeriod.js 的 periodKeyOf）—— 返回的是键，不是显示名，
+        // 否则 scopeMatcher 拿显示名去比键，一条老记录都圈不进来。
+        effective: (record, store) => periodKeyOf(record, store?.settings),
+        format: (v, store) => periodLabel(v, psychGranularity(store?.settings))
+      }
+    ],
+    // 这两句是**给用户看的话**，会原样印在对话框里：不要写 Markdown 记号
+    // （模板不做 Markdown 渲染，`**` 会原样显示出来）。
+    scopeLead: '先定下这次收的是哪一期的表：回收上来的名单只会动到这一期里已有的记录 ——'
+      + '别的期的摸排记录不受影响。',
+    scopeTail: '名单里没填内容的行（发下去时的空行）不会导入，已经录好的记录也不会被删掉。',
+    rosterNote: '这份名单里已经填好学号、姓名、班级和摸排日期，把表发下去，谁填了就在谁的后面'
+      + '那几列里写；一行都没填的同学留空就行 —— 空行不会被当成摸排。'
   }
 }
 
@@ -482,11 +690,40 @@ export function buildExport(sheet, records, includeSensitive = false) {
   const extra = includeSensitive ? (sheet.exportSensitive || []) : []
   const fields = [...(sheet.export || []), ...extra]
   const header = fields.map(f => f.label).join(',')
-  const rows = (records || []).map(r =>
-    fields.map(f => {
-      const v = String(r[f.key] ?? '').replace(/"/g, '""')
-      return v.includes(',') || v.includes('"') || v.includes('\n') ? `"${v}"` : v
-    }).join(',')
-  )
+  const rows = (records || []).map(r => fields.map(f => csvCell(r[f.key])).join(','))
   return '﻿' + header + '\n' + rows.join('\n')
+}
+
+/**
+ * 「待摸排名单」——**不是空模板**，是一份按学生名单预填好的回收表。
+ *
+ * 与 `buildTemplate` 的两点不同都是刻意的：
+ *   · **没有示例行**（示例行在这份表上毫无意义：它是人手一份填回来的）
+ *   · **预填**学号/姓名/班级（班干部不用抄 300 个学号，也就不会抄错），
+ *     日期预填成这一期的第一天 —— 期次那一栏是导入时选的，表里不出现
+ *
+ * 隐私上的硬约束（`tests/psychRoster.test.js` 钉住）：这张表**只出 roster.columns
+ * 那几列**，不带任何其它敏感列 —— 电话、身份证号、家庭情况一概不出现。
+ * 一份会发到学生手上的表，多一列就是把学生的隐私多交出去一份。
+ *
+ * @param {Object} sheet 声明（必须有 `roster`）
+ * @param {Object[]} students 预填的那批学生
+ * @param {{dateValue?: string}} [options] 日期列预填的值（这一期的第一天）
+ */
+export function buildRoster(sheet, students, { dateValue = '' } = {}) {
+  const roster = sheet?.roster
+  if (!roster) return ''
+  const header = roster.columns.map(c => csvCell(c.label)).join(',')
+  const rows = (students || []).map(s => roster.columns.map(c => {
+    const prop = roster.fromStudent?.[c.key]
+    const value = prop ? s?.[prop] : (c.key === roster.dateKey ? dateValue : '')
+    return csvCell(value)
+  }).join(','))
+  return '﻿' + header + '\n' + rows.join('\n')
+}
+
+/** 一个单元格：含逗号/引号/换行才加引号。模板、导出、名单三处共用这一份 */
+function csvCell(v) {
+  const s = String(v ?? '').replace(/"/g, '""')
+  return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s}"` : s
 }

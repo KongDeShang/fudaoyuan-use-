@@ -39,6 +39,9 @@
           <el-icon><ArrowDown v-if="!showPending" /><ArrowUp v-else /></el-icon>
         </el-button>
         <el-button link type="primary" @click="openAdd">＋ 补录本期摸排</el-button>
+        <!-- 一次摸排的完整闭环：把本期待摸排的名单发出去 → 填完导回来 -->
+        <el-button link type="primary" @click="exportRoster">导出待摸排名单</el-button>
+        <el-button link type="primary" @click="importOpen = true">导入回收</el-button>
       </div>
       <div v-if="showPending && pendingList.length" class="psych-pending">
         <div class="psych-pending__tip">以下学生本期尚未摸排，点击卡片直接补录：</div>
@@ -123,6 +126,9 @@
           <div v-if="r.assessment" class="psych-tl-notes">{{ r.assessment }}</div>
           <div v-if="r.intervention" class="psych-tl-notes">{{ r.intervention }}</div>
           <div class="psych-tl-actions">
+            <!-- 「这分数是学生自己填的、还是我记的」在复盘时是要紧的：
+                 回收表上写着"高危"与谈完话记的"高危"，分量不一样 -->
+            <span class="psych-tl-source">{{ psychSourceOf(r) }}</span>
             <el-button link size="small" @click="openEdit(r)">编辑</el-button>
             <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
           </div>
@@ -134,25 +140,36 @@
     </el-drawer>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑摸排' : '新增摸排'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
+
+    <!-- 导入回收：走的是全站那一个对话框（认列 → 预演 → 落库 → 可撤销），
+         范围那一步先选「哪一期」，圈进来的只有这一期的老记录 -->
+    <ImportDialog v-model="importOpen" collection="psych" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
-import { today, toDateStr } from '../utils/dates'
+import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
-import { psychLevelLabel, psychLevelVariant } from '../utils/psych'
+import { psychLevelLabel, psychLevelVariant, psychSourceOf, PSYCH_SOURCE_SELF } from '../utils/psych'
 import { PSYCH_RISK_LEVELS, PSYCH_MOODS } from '../utils/constants/status'
 import { PSYCH_SCALES } from '../utils/constants/dict'
+import {
+  currentPeriod, periodLabel, periodOf, pendingStudentsOf, psychGranularity, screenedNamesOf
+} from '../utils/psychPeriod'
+import { getSheet } from '../utils/dataSheets'
+import { downloadSheetRoster } from '../utils/sheetDownload'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import { classStats, classInfoOf, EMPTY_STATS, classNameOf, classGroupSort } from '../utils/classList'
@@ -171,7 +188,12 @@ const { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit,
   describe: (r) => r.studentName,
   defaults: () => ({
     studentName: '', mood: '晴', scale: '', score: 0, riskLevel: '正常',
-    date: today(), assessment: '', intervention: '', followUp: false, relieved: false, notes: ''
+    date: today(), assessment: '', intervention: '', followUp: false, relieved: false, notes: '',
+    // 这一页上录的算「本人录入」（导入回收的那条由 utils/dataSheets.js 的
+    // normalizePsych 写成「导入回收」）。编辑一条回收来的记录时，defaults 里
+    // 有这一栏，useCrud 才会把它**原样带回去** —— 表单里没有它，但
+    // EditorModal 提交的是整份 formData，所以来源不会被编辑动作悄悄改掉。
+    source: PSYCH_SOURCE_SELF
   })
 })
 
@@ -195,25 +217,19 @@ const formFields = [
 ]
 
 // 双视图 + 四级钻取；摸排周期为全局设置（设置页设置，按月/按周）
-const granularity = computed(() => (store.settings.psychPeriod === 'week' ? 'week' : 'month'))
+//
+// 「哪一期」「这一期谁摸过了」的算法**不在这页里**：批次 4c 给这一页加了
+// 「导出待摸排名单 / 导入回收」，而导入那边圈范围用的是同一套口径。原先页内的
+// `periodOf` / `periodLabel` 是一份私有副本，导入再抄一份的话，页面上算作本期、
+// 导入时算作别期 —— 同一份数据两个答案。现在统一走 utils/psychPeriod.js。
+const granularity = computed(() => psychGranularity(store.settings))
 const drawerOpen = ref(false)
 // 本期摸排进度（按设置的周期）
 const showPending = ref(false)
-const currentPeriodKey = computed(() => {
-  if (granularity.value === 'month') return today().slice(0, 7)
-  const d = new Date()
-  const day = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - day)
-  return toDateStr(d)
-})
+const importOpen = ref(false)
+const currentPeriodKey = computed(() => currentPeriod(store.settings))
 const currentPeriodLabel = computed(() => periodLabel(currentPeriodKey.value, granularity.value))
-const screenedNames = computed(() => {
-  const set = new Set()
-  for (const r of store.psych) {
-    if (periodOf(r.date, granularity.value) === currentPeriodKey.value) set.add(r.studentName)
-  }
-  return set
-})
+const screenedNames = computed(() => screenedNamesOf(store.psych, currentPeriodKey.value, granularity.value))
 const screenedCount = computed(() => screenedNames.value.size)
 
 // ---- P9 分析面板 ----
@@ -251,9 +267,11 @@ const panelBrief = computed(() => {
   const pct = store.students.length ? Math.round(screenedCount.value / store.students.length * 100) : 0
   return `本期摸排 ${screenedCount.value}/${store.students.length} 人（${pct}%）`
 })
-const pendingList = computed(() => store.students
-  .filter(s => !screenedNames.value.has(s.name))
-  .sort((a, b) => String(a.class || '').localeCompare(String(b.class || ''))))
+// 待摸排名单：与「导出待摸排名单」导出的那份**同一个人群**（都走 psychPeriod.js
+// 的 pendingStudentsOf）—— 页头写 40 人、导出来 41 行这种事不发生。
+const pendingList = computed(() => pendingStudentsOf(
+  store.students, store.psych, currentPeriodKey.value, granularity.value
+))
 
 // 预填新增统一走 useCrud 的 openAddFor（它按 defaults 重置、再覆盖姓名）。
 // 原先这里手写了一份 Object.assign 副本，漏掉了 relieved —— 上一条编辑留下的
@@ -265,22 +283,23 @@ const pendingList = computed(() => store.students
 // 清掉反而会让用户以为自己没筛过。它在下拉里一直看得见（见页头）。
 watch(() => ui.viewMode, () => { ui.level1 = ''; ui.level2 = ''; ui.studentFocus = null })
 
-function periodOf(date, g) {
-  if (!date) return ''
-  if (g === 'month') return date.slice(0, 7)
-  const d = new Date(`${date}T00:00:00`)
-  const day = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - day)
-  return toDateStr(d)
-}
-function periodLabel(p, g) {
-  if (g === 'month') {
-    const [y, m] = p.split('-')
-    return `${y}年${Number(m)}月`
+/**
+ * 「导出待摸排名单」：本期还没交的学生，学号/姓名/班级/日期预填好，
+ * 发下去给班干部填 —— 填完再从「导入回收」导回来。
+ *
+ * 名单怎么算是**声明的活**（dataSheets 里的 roster.payload），这里只把"本期"
+ * 递进去。页头那个「待摸排 N 人」与这份名单因此必然是同一批人。
+ */
+const rosterSheet = computed(() => getSheet('psych'))
+
+function exportRoster() {
+  if (!pendingList.value.length) {
+    ElMessage.info('本期学生都摸排过了，没有要发出去的名单')
+    return
   }
-  const end = new Date(`${p}T00:00:00`)
-  end.setDate(end.getDate() + 6)
-  return `${p.slice(5)} ~ ${toDateStr(end).slice(5)}`
+  if (downloadSheetRoster(rosterSheet.value, store, { period: currentPeriodKey.value })) {
+    ElMessage.success(`已导出待摸排名单（${pendingList.value.length} 人）`)
+  }
 }
 
 const scopedRecords = computed(() => {
@@ -495,5 +514,7 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 .psych-tl-date { margin-left: auto; font-size: 12px; color: var(--text-mute); }
 .psych-tl-scale { font-size: 13px; color: var(--text-2); margin-top: 6px; }
 .psych-tl-notes { font-size: 12px; color: var(--text-3); margin-top: 3px; }
-.psych-tl-actions { display: flex; gap: 4px; margin-top: 6px; }
+.psych-tl-actions { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
+/* 来源推到最左，编辑/删除两个按钮留在右边：一行里先看清"这条是怎么来的" */
+.psych-tl-source { margin-right: auto; font-size: 12px; color: var(--text-mute); }
 </style>

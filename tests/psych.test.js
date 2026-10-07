@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  isPsychCrisis, isPsychWatch, psychLevelLabel, psychLevelVariant
+  isPsychCrisis, isPsychWatch, psychLevelLabel, psychLevelVariant,
+  psychSourceOf, PSYCH_SOURCE_IMPORT, PSYCH_SOURCE_SELF
 } from '../src/renderer/src/utils/psych.js'
 
 /**
@@ -100,5 +101,36 @@ describe('psychLevelLabel / psychLevelVariant', () => {
   it('relieved 不改标签（标签是展示，不代表"当前是否危机"）', () => {
     expect(psychLevelLabel({ riskLevel: '高危', relieved: true })).toBe('高危')
     expect(psychLevelVariant({ riskLevel: '高危', relieved: true })).toBe('danger')
+  })
+})
+
+/**
+ * 这条记录是怎么来的。
+ *
+ * 批次 4c 起心理摸排有两个入口：辅导员在页面上一条一条录（「本人录入」），
+ * 以及待摸排名单发下去、填完导回来（「导入回收」）。「这分数是学生自己填的、
+ * 还是我记的」在复盘时是要紧的 —— 一份回收表上写着"高危"，与谈完话记的
+ * "高危"，分量不一样。
+ *
+ * **回落**：批次 4c 之前录的、以及从旧备份导进来的记录都没有 `source` 这一栏，
+ * 一律按「本人录入」算（它们本来就只可能是手录的）。加字段不做数据迁移，
+ * 与 utils/term.js 的「读时回落」是同一条纪律。
+ */
+describe('psychSourceOf', () => {
+  it('两种来源认得出', () => {
+    expect(psychSourceOf({ source: PSYCH_SOURCE_SELF })).toBe('本人录入')
+    expect(psychSourceOf({ source: PSYCH_SOURCE_IMPORT })).toBe('导入回收')
+  })
+
+  it('没有这一栏（老记录 / 旧备份导进来的）回落成「本人录入」，不显示 undefined', () => {
+    expect(psychSourceOf({})).toBe('本人录入')
+    expect(psychSourceOf({ studentName: '张三' })).toBe('本人录入')
+    expect(psychSourceOf(null)).toBe('本人录入')
+    expect(psychSourceOf(undefined)).toBe('本人录入')
+  })
+
+  it('两个常量就是页面上印的那两个字（改文案不用翻三个文件）', () => {
+    expect(PSYCH_SOURCE_SELF).toBe('本人录入')
+    expect(PSYCH_SOURCE_IMPORT).toBe('导入回收')
   })
 })

@@ -153,3 +153,56 @@ describe('F · 通用导入对话框', () => {
     expect(foreign).toEqual([])
   })
 })
+
+/**
+ * G · 名单类回收表（批次 4c 的心理摸排）
+ *
+ * 这一张表与课表/成绩都不同：文件不是"导出的"，而是**我们先发出去的** ——
+ * 「导出待摸排名单」把学号/姓名/班级/日期预填好，班干部填完再导回来。
+ * 于是这个对话框多了三件必须钉住的事：
+ *
+ *   ① **名单那个口子开在范围那一步**。名单是按**期次**算的，期次没选就没法算
+ *      （人数会是 0）。所以按钮只在 scopeReady 之后出现，不是随手摆一个。
+ *   ② **范围那两句文案跟着表走**。它们原先写死在模板里，句句都是"课表"的措辞
+ *      （「空着的格子」），心理摸排一接进来就看着不对 —— 现在由声明的
+ *      `scopeLead` / `scopeTail` 给。
+ *   ③ **空行要单独报**。发下去 300 行收回 40 条是常态，那 260 行是"这一期还没
+ *      摸排"而不是错误（`stat.blank`）。不报出来，用户看着"跳过 260 行"以为文件坏了。
+ */
+describe('G · 名单类回收表', () => {
+  it('范围那一步给「下载名单」的口子，且只在期次选好之后出现', () => {
+    expect(SRC).toMatch(/downloadSheetRoster/)
+    expect(SRC).toMatch(/import \{ downloadSheetRoster, downloadSheetTemplate \}/)
+    // 名单按**期次**算：期次没选，roster.payload 算出的人数是 0
+    expect(SRC).toMatch(/const rosterReady = computed\(\(\) => !!sheet\.value\?\.roster && scopeReady\.value\)/)
+    expect(SRC).toMatch(/v-if="rosterReady"/)
+    expect(SRC).toMatch(/下载\{\{ sheet\.roster\.name \}\}/)
+    // 名单怎么填那句提醒也来自声明，不在模板里另写一份
+    expect(SRC).toMatch(/sheet\.rosterNote/)
+  })
+
+  it('名单是按"这一期还没交的人"现算的 —— 期次值一路递到 payload', () => {
+    expect(SRC).toMatch(/downloadSheetRoster\(sheet\.value, store, \{ \.\.\.scopeValues \}\)/)
+  })
+
+  it('范围那两句文案来自声明，模板里不再写死课表的措辞', () => {
+    expect(SRC).toMatch(/sheet\.value\?\.scopeLead/)
+    expect(SRC).toMatch(/sheet\.value\?\.scopeTail/)
+    expect(SRC).not.toMatch(/空着的格子不会删掉它们/)
+    // 提示的那句话仍要留在屏幕上（探针与用户都按它认这一步）
+    expect(SRC).toMatch(/覆盖范围：\{\{ scopeSummaryText \}\}。这里现在有 \{\{ scopeCount \}\} 条/)
+  })
+
+  it('下拉里的选项值 ≠ 显示名：值机器用（2026-10），名给人看（「2026年10月」）', () => {
+    expect(SRC).toMatch(/:label="scopeLabelOf\(f, v\)" :value="v"/)
+    expect(SRC).toMatch(/scopeLabel\(f, v, store\)/)
+  })
+
+  it('空行单独报一个数，且说清"不算错"（发 300 收 40 是常态）', () => {
+    expect(SRC).toMatch(/preview\.blank/)
+    expect(SRC).toMatch(/result\.blank/)
+    // 混进「跳过」里报，用户会以为文件坏了；这两句话得把"没填 ≠ 填错了"说出来
+    expect(SRC).toMatch(/行什么都没填（空行）—— 不算错，也不会导入/)
+    expect(SRC).toMatch(/行空行没有导入（什么都没填）/)
+  })
+})

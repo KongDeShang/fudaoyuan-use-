@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  scopeMissing, scopeSummary, scopeMatcher, countInScope, applyScope, scopeOptions
+  scopeMissing, scopeSummary, scopeMatcher, countInScope, applyScope, scopeLabel, scopeOptions
 } from '../src/renderer/src/utils/importScope.js'
 import { mergeRows } from '../src/renderer/src/utils/importRows.js'
 import { DATA_SHEETS } from '../src/renderer/src/utils/dataSheets.js'
@@ -211,5 +211,87 @@ describe('⑥ 与 mergeRows 合起来：范围管的是"能覆盖谁"', () => {
     expect(back).toMatchObject({ removed: 1, restored: 1, missing: 0 })
     expect(s.timetable).toHaveLength(1)
     expect(s.timetable[0].course).toBe('旧课')
+  })
+})
+
+/**
+ * ⑦ 心理摸排的范围：**期次**。
+ *
+ * 与课表的学期是同一个套路，但多一层：课表的学期是一个**字面值**（选了「2025-2026
+ * 学年第一学期」，比的就是这几个字），而心理的期次是**算出来的** —— 记录上没有
+ * 「期次」这一栏，它由摸排日期推（见 utils/psychPeriod.js）。
+ *
+ * 于是有一个只能在这里测出来的坑：期次有**两套写法**。机器用的键是 '2026-10'，
+ * 印给人看的是「2026年10月」。范围里存的、比对的必须是**键**；显示时才转名
+ * （`format`）。两套混用一次，`scopeMatcher` 就再也圈不中老记录 ——
+ * 导一份回收表，每个铺过底的学生都凭空多出一条。下面 ③ 那条就是钉这个的。
+ */
+describe('⑦ 心理摸排：范围是「期次」', () => {
+  const psych = DATA_SHEETS.psych
+  const pscope = psych.scope
+
+  const ps = (psychRecords = [], period = 'month') => ({
+    settings: { psychPeriod: period, semesterLabel: '' },
+    students: [],
+    psych: psychRecords,
+    classList: []
+  })
+
+  it('① 只有一栏「摸排期次」，而且必填（身份里没有期次，全靠它圈住）', () => {
+    expect(pscope.map(f => f.key)).toEqual(['period'])
+    expect(pscope[0].required).toBe(true)
+    expect(pscope[0].label).toBe('摸排期次')
+  })
+
+  it('② 老记录没有期次这一栏 → 由**摸排日期**算出来（读时回落，不做数据迁移）', () => {
+    const hit = scopeMatcher(pscope, { period: '2026-10' }, ps())
+    expect(hit({ date: '2026-10-08' }), '十月的记录算在十月这一期').toBe(true)
+    expect(hit({ date: '2026-09-30' }), '九月的记录不该被十月这一次动到').toBe(false)
+    expect(hit({ date: '' }), '没有日期的记录不属于任何一期').toBe(false)
+  })
+
+  it('③ 比对的是**键**不是显示名（混用的话一条老记录都圈不进来）', () => {
+    const recs = [{ date: '2026-10-08' }, { date: '2026-09-30' }]
+    // 传键 → 圈中一条
+    expect(countInScope(recs, pscope, { period: '2026-10' }, ps(recs))).toBe(1)
+    // 传显示名 → 一条都圈不中（这正是实现里写错时的样子：看着像功能没生效，
+    // 其实是每个学生都被当成"这一期还没摸过"，导一次多一条）
+    expect(countInScope(recs, pscope, { period: '2026年10月' }, ps(recs))).toBe(0)
+  })
+
+  it('④ 按周时同样成立（换一个粒度，回落的算法跟着换）', () => {
+    const hit = scopeMatcher(pscope, { period: '2026-10-05' }, ps([], 'week'))
+    expect(hit({ date: '2026-10-08' })).toBe(true)
+    expect(hit({ date: '2026-10-12' })).toBe(false)
+  })
+
+  it('⑤ 给人看的时候转成名，三处显示共用同一个 format', () => {
+    const s = ps()
+    expect(scopeSummary(pscope, { period: '2026-10' }, s)).toBe('2026年10月')
+    expect(scopeLabel(pscope[0], '2026-10', s), '下拉里的选项也要印这个名').toBe('2026年10月')
+  })
+
+  it('⑥ 没写 format 的表（课表）原样返回 —— 行为与以前逐字相同', () => {
+    expect(scopeLabel(scope[1], T1, store(T1))).toBe(T1)
+    expect(scopeLabel(scope[1], '', store(T1))).toBe('')
+  })
+
+  it('⑦ 注值：期次键注进每一行（记录上不留这一栏，由 normalize 消费掉）', () => {
+    const out = applyScope(
+      [{ studentName: '张三' }, { studentName: '李四' }], [2, 3],
+      pscope, { period: '2026-10' }, ps()
+    )
+    expect(out.errors).toEqual([])
+    expect(out.rows.every(r => r.period === '2026-10')).toBe(true)
+  })
+
+  it('⑧ 选项按 store 现算：本期排最前，其余是数据里出现过的期次（从近到远）', () => {
+    const opts = scopeOptions(pscope, ps([{ date: '2026-09-01' }, { date: '2026-08-20' }]))
+    // 不写死"今天是哪一期"：本期永远在第 0 位，后面跟着数据里的那几期
+    expect(opts.period[0]).toMatch(/^\d{4}-\d{2}$/)
+    expect(opts.period).toContain('2026-09')
+    expect(opts.period).toContain('2026-08')
+    expect(opts.period.indexOf('2026-09')).toBeLessThan(opts.period.indexOf('2026-08'))
+    expect(opts.period.every(k => k)).toBe(true)
   })
 })
