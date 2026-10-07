@@ -6,33 +6,74 @@
         <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
+        <!-- 两态（D4）：卡片回答"哪个班有处分"，表格回答"哪几条记错了、要一起改"。
+             300 人规模下要改的往往是具体几条，卡片要翻三层抽屉才够得着。 -->
+        <el-radio-group v-model="ui.viewMode" size="small" class="view-switch">
+          <el-radio-button value="class">按班级</el-radio-button>
+          <el-radio-button value="all">全部记录</el-radio-button>
+        </el-radio-group>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增处分
         </el-button>
       </div>
     </div>
 
-    <!-- 班级卡片：卡片与栅格都是共享组件（components/class/），
-         本页只声明"这个栏目多给哪几个数"（处分条数 + 最近一次） -->
-    <ClassGrid v-if="classGroups.length">
-      <ClassCard
-        v-for="g in classCards"
-        :key="g.className"
-        v-activate
-        :name="g.className"
-        :count="g.total"
-        :male="g.male"
-        :female="g.female"
-        :focus="g.focus"
-        :extra-chips="[{ text: `处分 ${g.records.length} 条` }]"
-        :clue="g.lastDate ? `最近处分 ${g.lastDate}` : ''"
-        :head-teacher="g.headTeacher"
-        @click="openClass(g.className)"
+    <!-- 态一：班级卡片。卡片与栅格都是共享组件（components/class/），
+         本页只声明"这个栏目多给哪几个数"（处分条数 + 最近一次）。
+         判据写成 `!== 'all'`：viewMode 万一还没落到这个域上，落在卡片态
+         （默认态）比落在一张空表格上安全。 -->
+    <template v-if="ui.viewMode !== 'all'">
+      <ClassGrid v-if="classGroups.length">
+        <ClassCard
+          v-for="g in classCards"
+          :key="g.className"
+          v-activate
+          :name="g.className"
+          :count="g.total"
+          :male="g.male"
+          :female="g.female"
+          :focus="g.focus"
+          :extra-chips="[{ text: `处分 ${g.records.length} 条` }]"
+          :clue="g.lastDate ? `最近处分 ${g.lastDate}` : ''"
+          :head-teacher="g.headTeacher"
+          @click="openClass(g.className)"
+        />
+      </ClassGrid>
+      <EmptyState v-else icon="Warning" title="暂无处分记录" description="点击上方按钮新增处分记录">
+        <template #action><el-button type="primary" @click="openAdd">新增处分</el-button></template>
+      </EmptyState>
+    </template>
+
+    <!-- 态二：全部记录（表格 + 多选批量改）。筛选（上面那个班级下拉）两态
+         共用 —— 切到表格时它就成了"只看这个班"的筛选条件。 -->
+    <template v-else>
+      <BatchUpdateBar
+        :count="selectedIds.length"
+        :fields="batchFields"
+        label="处分记录"
+        @submit="onBatchSubmit"
+        @clear="recordTableRef?.clear()"
       />
-    </ClassGrid>
-    <EmptyState v-else icon="Warning" title="暂无处分记录" description="点击上方按钮新增处分记录">
-      <template #action><el-button type="primary" @click="openAdd">新增处分</el-button></template>
-    </EmptyState>
+      <RecordTable
+        ref="recordTableRef"
+        v-model:selected="selectedIds"
+        :records="allRecords"
+        :columns="tableColumns"
+        empty-text="没有符合条件的处分记录"
+      >
+        <template #col:studentName="{ row }">
+          <AvatarChip :name="row.studentName" :gender="store.genderOf(row.studentName)" size="small" />
+        </template>
+        <template #col:className="{ row }">{{ row.className || store.classOf(row.studentName) || '—' }}</template>
+        <template #col:status="{ row }">
+          <StatusBadge :label="row.status || '生效中'" :variant="statusVariant(row.status)" />
+        </template>
+        <template #col:actions="{ row }">
+          <el-button link size="small" @click="openEdit(row)">编辑</el-button>
+          <el-button link size="small" type="danger" @click="confirmDelete(row)">删除</el-button>
+        </template>
+      </RecordTable>
+    </template>
 
     <!-- 班级抽屉：学生列表 -->
     <el-drawer v-model="classDrawer" :title="classDrawerName" size="420px">
@@ -105,24 +146,28 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useAppStore } from '../stores/appStore'
+import { ElMessage } from 'element-plus'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { DISCIPLINE_TYPES, DISCIPLINE_REFLECTION, DISCIPLINE_STATUS } from '../utils/constants/status'
+import { applyBatchUpdate } from '../utils/batchUpdate'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import RecordTable from '../components/table/RecordTable.vue'
+import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
-const ui = useViewState('discipline', { filterClass: '' })
+const ui = useViewState('discipline', { filterClass: '', viewMode: 'class' })
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
@@ -180,6 +225,71 @@ const classCards = computed(() => classGroups.value.map(g => ({
   ...g,
   headTeacher: classInfoOf(store, g.className).headTeacher || ''
 })))
+
+// ===== 态二：全部记录（表格 + 批量改）=====
+// 只声明"表格里显示哪几列"，多选 / 排序 / 清空都在 RecordTable 里。
+// 单元格要画标签、徽章、按钮的走 `#col:<key>` 插槽，其余按原值显示。
+const tableColumns = [
+  { key: 'studentName', label: '学生', minWidth: 140 },
+  { key: 'className', label: '班级', width: 130 },
+  { key: 'type', label: '处分类型', width: 120, sortable: true },
+  { key: 'date', label: '处分日期', width: 120, sortable: true },
+  { key: 'status', label: '状态', width: 110 },
+  { key: 'reason', label: '原因', minWidth: 180 },
+  { key: 'actions', label: '操作', width: 110, align: 'right' }
+]
+
+/**
+ * 全部记录（按日期倒序）。
+ *
+ * 班级筛选用的是与卡片态**同一个** `ui.filterClass` —— 切态时不用重选条件，
+ * 而"只看这个班"在表格态同样成立（否则统计口径两态不一致，同一屏上两个数对不上）。
+ * 班名优先用记录上的 `className`，老记录没有这一栏就回落到学生档案里那个。
+ */
+const allRecords = computed(() => {
+  const cls = ui.filterClass
+  return (store.discipline || [])
+    .filter(r => !cls || (r.className || store.classOf(r.studentName)) === cls)
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+})
+
+const recordTableRef = ref(null)
+const selectedIds = ref([])
+
+/**
+ * 批量改的字段 = 编辑弹窗那份字段声明去掉「学生」。
+ *
+ * 不另抄一份：编辑弹窗加了字段、批量那份没有，是这个项目反复出现的缺陷形状
+ * （见 tests/batchEntryViews.test.js 顶上那段）。姓名由勾选的行决定，
+ * 不是公共字段，所以必须去掉。
+ */
+const batchFields = formFields.filter(f => f.key !== 'studentName')
+
+const fieldLabelOf = (key) => (formFields.find(f => f.key === key) || {}).label || key
+
+function onBatchSubmit({ patch }) {
+  let r
+  try {
+    r = applyBatchUpdate(store, {
+      collection: 'discipline', ids: selectedIds.value, patch,
+      label: '处分', fieldLabel: fieldLabelOf
+    })
+  } catch (e) {
+    ElMessage.error(e.message || '批量修改失败')
+    return
+  }
+  if (!r.changed) {
+    // 「成功」这两个字在这里是最坏的一种反馈：用户以为改上了，其实一条都没动
+    ElMessage.warning('勾选的记录里没有需要改的（要改的值和现在一样）')
+    return
+  }
+  ElMessage.success(
+    `已修改 ${r.updated} 条处分记录` +
+    (r.missing ? `，另有 ${r.missing} 条已不存在` : '') +
+    '，可在「操作日志」里整体撤销'
+  )
+  recordTableRef.value?.clear()
+}
 </script>
 
 <style scoped>
@@ -188,6 +298,9 @@ const classCards = computed(() => classGroups.value.map(g => ({
    ClassGrid + ClassCard（本页此前那份与其他三页逐字相同，只是圆角与列宽
    各写各的）。本栏目真正独有的部分只有"处分条数 + 最近一次"两个数，
    现在传进 ClassCard 的 extra-chips / clue。 */
+
+/* 两态切换：页头右侧那一排控件里，它紧挨着「新增处分」 */
+.view-switch { flex-shrink: 0; }
 
 .drawer-toolbar { margin-bottom: 12px; }
 .disc-student-list { display: flex; flex-direction: column; gap: 8px; }

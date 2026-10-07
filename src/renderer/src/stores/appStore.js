@@ -722,6 +722,10 @@ export const useAppStore = defineStore('app', () => {
   function restoreImport(logId) {
     const log = logs.value.find(l => l && l.id === logId)
     const u = log && log.undoImport
+    // 「批量修改」留的也是这个形状的台账（见 utils/batchUpdate.js），只是
+    // 没有新增、只还原被覆盖的字段。文案要跟着它对上，别把一次批量改动
+    // 说成"导入" —— 用户没导入过任何东西。
+    const isBatch = !!(u && u.kind === 'batch')
     if (!u || !u.collection) {
       return { ok: false, reason: '这条日志里没有可回退的导入台账' }
     }
@@ -733,7 +737,9 @@ export const useAppStore = defineStore('app', () => {
     if (!r.removed && !r.restored) {
       return {
         ok: false,
-        reason: r.missing ? '这次导入的记录已经不在了（可能已被删除或改动过）' : '没有可回退的内容'
+        reason: r.missing
+          ? (isBatch ? '这批记录已经不在了（可能已被删除或改动过）' : '这次导入的记录已经不在了（可能已被删除或改动过）')
+          : '没有可回退的内容'
       }
     }
     markDirty(canonicalPart(u.collection))
@@ -744,8 +750,11 @@ export const useAppStore = defineStore('app', () => {
     addLog({
       module: log.module,
       action: '恢复',
-      detail: `撤销导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条` +
-        (r.missing ? `，另有 ${r.missing} 条已找不到` : ''),
+      detail: isBatch
+        ? `撤销批量修改：${r.restored} 条已还原成改前的样子` +
+          (r.missing ? `，另有 ${r.missing} 条已找不到` : '')
+        : `撤销导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条` +
+          (r.missing ? `，另有 ${r.missing} 条已找不到` : ''),
       source: 'manual'
     })
     return { ok: true, removed: r.removed, restored: r.restored }

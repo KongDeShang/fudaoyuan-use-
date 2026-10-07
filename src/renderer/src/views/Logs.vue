@@ -120,11 +120,20 @@
                   </template>
                 </div>
 
-                <!-- 撤销导入（D2）：导入时留下了台账，把这一批新增的删掉、被覆盖的还原 -->
+                <!-- 撤销导入（D2）/ 撤销批量修改（批次 3）：同一个台账形状，两种说法 -->
                 <div v-else-if="log.undoImport" class="log-undo">
                   <span v-if="log.restoredAt" class="log-undo__done">
-                    已撤销：这次导入的新增与覆盖都已回退（{{ formatFullTime(log.restoredAt) }}）。
+                    {{ isBatchUndo(log)
+                      ? `已撤销：这批记录都还原成修改前的样子（${formatFullTime(log.restoredAt)}）。`
+                      : `已撤销：这次导入的新增与覆盖都已回退（${formatFullTime(log.restoredAt)}）。` }}
                   </span>
+                  <template v-else-if="isBatchUndo(log)">
+                    <span class="log-undo__text">
+                      这次批量修改留了台账，可以整体撤销 —— 被改过的那 {{ log.count || 0 }} 条
+                      会逐条还原成修改前的样子。
+                    </span>
+                    <el-button size="small" type="primary" plain @click.stop="undoImport(log)">撤销这次修改</el-button>
+                  </template>
                   <template v-else>
                     <span class="log-undo__text">
                       这次导入留了台账，可以整体回退 —— 新加的那些记录删掉，
@@ -318,9 +327,14 @@ function undoDelete(log) {
 }
 
 /**
- * 撤销一次导入（D2）。
+ * 撤销一次导入（D2）**或一次批量修改**。
  *
- * 同样是"不需要二次确认"：回退本身是非破坏性的（真按错了，再导一次就是），
+ * 两者的台账形状是同一个（`{ addedIds, updated: [{ id, before }] }`，见
+ * `utils/batchUpdate.js` 的文件头），所以回退的代码只有一条路：批量修改
+ * 把 `addedIds` 留空，`undoImportMerge` 就只做"还原被覆盖的字段"那一半。
+ * 这里只负责把话说对 —— 一次批量改动不该被说成"导入"，用户没导入任何东西。
+ *
+ * 同样是"不需要二次确认"：回退本身是非破坏性的（真按错了，再改一次就是），
  * 而失败的原因（记录已经被删掉/改过）是要如实报出来的，不是让用户在
  * "确定要撤销吗"上再点一次。回退细节都在 `store.restoreImport`。
  */
@@ -330,7 +344,14 @@ function undoImport(log) {
     ElMessage.warning((r && r.reason) || '撤销失败')
     return
   }
-  ElMessage.success(`已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`)
+  ElMessage.success(isBatchUndo(log)
+    ? `已撤销这次批量修改：${r.restored} 条已还原成改前的样子`
+    : `已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`)
+}
+
+/** 这条台账是"批量修改"留下的，还是"导入"留下的 */
+function isBatchUndo(log) {
+  return !!(log && log.undoImport && log.undoImport.kind === 'batch')
 }
 
 function actionVariant(action) {

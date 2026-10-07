@@ -397,6 +397,13 @@
                 <span class="tl-exam">{{ r.examName }}</span>
                 <span class="tl-date">{{ r.date }}</span>
                 <span v-if="r.type" class="tl-type">{{ r.type }}课 · {{ r.credit }} 学分</span>
+                <!-- 这一条时间线是成绩**唯一**能看到单条记录的地方（表格都是聚合
+                     后的排名/均分，没有行对应一条原始成绩）。所以录错一条成绩，
+                     以前在这里只能干看着 —— 页面上没有任何入口能改或删它。 -->
+                <div class="tl-actions">
+                  <el-button link size="small" @click="openEditScore(r)">编辑</el-button>
+                  <el-button link size="small" type="danger" @click="confirmDeleteScore(r)">删除</el-button>
+                </div>
               </div>
               <div class="tl-score">
                 <template v-if="r.score !== '' && r.score != null">
@@ -428,6 +435,12 @@
         <el-table-column label="分项" min-width="260">
           <template #default="{ row }">
             <span class="zongce-dims">{{ zongceDimsText(row) || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="110" align="right">
+          <template #default="{ row }">
+            <el-button link size="small" @click="openEditZongce(row)">编辑</el-button>
+            <el-button link size="small" type="danger" @click="confirmDeleteZongce(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -784,7 +797,8 @@ function zongceDimsText(row) {
 // ===== 录入（沿用原 CRUD） =====
 const {
   editorRef: scoreEditorRef, editingId: editingScoreId, formData: scoreFormData,
-  openAdd: openAddScore, onSubmit: onScoreSubmit
+  openAdd: openAddScore, openEdit: openEditScore, confirmDelete: confirmDeleteScore,
+  onSubmit: onScoreSubmit
 } = useCrud(store, {
   collection: 'scores',
   idPrefix: 'score',
@@ -792,10 +806,8 @@ const {
   messages: { added: '成绩已录入', updated: '成绩已更新' },
   subject: '成绩',
   describe: (r) => `${store.studentLabel(r.studentName)} ${r.subject || ''}`.trim(),
-  // 注：这一页**没有解构 confirmDelete** —— 下面这句文案目前没有调用点。
-  // 成绩明细抽屉（scoreDetailRowsForSubject）只展示、不给删，录错一条成绩
-  // 现在没有入口能删掉它。文案先留着并在 useCrud 侧备好了撤销快照，
-  // 等补上删除入口时直接用；已记在修复计划里（B9 追加项）。
+  // 批次 3 之前这句文案**没有调用点**：明细抽屉只展示、不给删，录错一条成绩
+  // 没有任何入口能改掉它。现在时间线每行有「编辑 / 删除」，两个入口都在。
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的 ${record.subject} 成绩吗？`,
   defaults: () => ({
     studentName: '', examName: ui.filterExam || '', subject: '', score: 0, fullScore: 100, notes: ''
@@ -804,7 +816,8 @@ const {
 
 const {
   editorRef: zongceEditorRef, editingId: zongceEditingId, formData: zongceFormData,
-  openAdd: openAddZongce, onSubmit: onZongceSubmit
+  openAdd: openAddZongce, openEdit: openEditZongce, confirmDelete: confirmDeleteZongce,
+  onSubmit: onZongceSubmit
 } = useCrud(store, {
   collection: 'zongce',
   idPrefix: 'zc',
@@ -812,7 +825,7 @@ const {
   messages: { added: '综测成绩已录入', updated: '综测成绩已更新' },
   subject: '综测成绩',
   describe: (r) => `${store.studentLabel(r.studentName)} ${r.term || ''}`.trim(),
-  // 同上面那条：综测也没有删除入口（理由与处理方式见 scores 那段注释）。
+  // 同上面那条：综测明细表的「操作」列是批次 3 补的（理由见 scores 那段注释）。
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的 ${record.term || ''} 综测成绩吗？`,
   defaults: () => ({
     studentName: '', term: '', total: 0, grade: '', rank: 0,
@@ -942,6 +955,8 @@ function onExamSubmit(data) {
 .tl-score__num--none { color: var(--text-2); font-weight: 400; }
 .tl-full { font-size: 11px; font-weight: 400; color: var(--text-2); }
 .tl-gpa { font-size: 12px; color: var(--text-2); }
+/* 操作靠右：与 Party/Psych 时间线抽屉里的 .honor-tl-actions 同一手法 */
+.tl-actions { margin-left: auto; display: flex; gap: 2px; }
 .gpa-max-tip { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 4px 10px; border-radius: 999px; }
 .gpa-high { color: var(--success-ink, #0b7a51); }
 .gpa-max { font-size: 11px; color: var(--text-2); font-weight: 400; }

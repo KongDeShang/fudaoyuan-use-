@@ -105,7 +105,13 @@ const formData = reactive({
 // 原先 options 是 `DAYS.map(d => d.value)` —— 弹窗里只有裸数字，而格子表头
 // 明明写着「周一」「第 3 节 10:00-10:45」，同一个值两种叫法（审查 C8）。
 // 这张表只在 utils/schedule.js 里有一份，出勤页与档案小课表用的是同一份。
+//
+// 「所属班级」是批次 3 补上的：以前这一栏**不在表单里**，onSubmit 又硬把
+// `className` 写成当前选中的班级，于是"这一节其实是 2 班的课"只能删掉重录，
+// 而且录的时候人必须先在页头切到那个班 —— 录错班的高发路径。现在它是表单
+// 里的一个必填下拉，录完若落到别的班会在提示里说清落在哪个班。
 const lessonFields = [
+  { key: 'className', label: '所属班级', type: 'select', options: () => classList.value, required: true, placeholder: '选择班级' },
   { key: 'course', label: '课程名称', type: 'input', placeholder: '如：高等数学', required: true },
   { key: 'teacher', label: '任课教师', type: 'input', placeholder: '如：张老师' },
   { key: 'location', label: '上课地点', type: 'input', placeholder: '如：数学楼A101' },
@@ -211,11 +217,16 @@ function openEdit(lesson) {
 }
 
 async function onSubmit(data) {
-  const payload = { ...data, className: selectedClass.value, dayOfWeek: Number(data.dayOfWeek), period: Number(data.period) }
+  // 班级以**表单里选的那个**为准（以前硬写成 selectedClass，等于锁死）。
+  // 缺省仍回落到页头选中的班，保证"点空格子新增"这条主干道的行为一点没变。
+  const target = String(data.className || selectedClass.value || '').trim()
+  const payload = { ...data, className: target, dayOfWeek: Number(data.dayOfWeek), period: Number(data.period) }
+  // 保存到别的班时说清落在哪 —— 否则录完这一格还是空的，看着像没保存上
+  const elsewhere = target && target !== selectedClass.value ? `（已保存到「${target}」的课表）` : ''
   if (editingId.value) {
     const idx = store.timetable.findIndex(t => t.id === editingId.value)
     if (idx >= 0) Object.assign(store.timetable[idx], payload, { updatedAt: new Date().toISOString() })
-    ElMessage.success('课程已更新')
+    ElMessage.success(`课程已更新${elsewhere}`)
   } else {
     // 同一班级同一格已有课程时，覆盖而非重复插入
     const dup = store.timetable.find(t =>
@@ -226,7 +237,7 @@ async function onSubmit(data) {
     } else {
       store.timetable.push({ ...payload, id: uid('tt') })
     }
-    ElMessage.success('课程已添加')
+    ElMessage.success(`课程已添加${elsewhere}`)
   }
   store.markDirty('timetable')
 }
