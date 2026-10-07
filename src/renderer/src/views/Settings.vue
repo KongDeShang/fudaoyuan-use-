@@ -893,6 +893,7 @@ import { backupStateOf } from '../utils/backup'
 import { migrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
 import { readableIpcError } from '../utils/ipcError'
 import { relativeTime, TERM_OPTIONS } from '../utils/dates'
+import { termOptions } from '../utils/term'
 import { APP_VERSION } from '../utils/version'
 import { DEFAULT_RULES, scanAlerts } from '../utils/alertRules'
 import { LOG_RETENTION_DEFAULT, MAX_LOGS, pruneLogs } from '../utils/operationLog'
@@ -1119,12 +1120,17 @@ const storageStatus = computed(() => {
   return parts.join('；')
 })
 
-// 当前学期选项：统一取自 dates.js 的 TERM_OPTIONS（`第一/第二学期`）。
+// 当前学期选项：统一取自 utils/term.js（`2025-2026学年第一学期`）。
 //
 // 这里以前按"当前年份 ±2 × 秋/春"自己造名字 —— 这是第四套学期命名，
 // 而且造出来的值和 app 其它地方（成绩、预警、学期推断）全都对不上。
-// 学期表只该有一个出处：dates.js。它覆盖到 2027；将来要扩年份改那里一处。
-const semesterOptions = [...TERM_OPTIONS]
+//
+// 现在按「今年」现算，而不是抄 dates.js 那份写死的表：那张表止于 2027-08-29，
+// 之后**老师连"当前学期"都选不了** —— 而课表周次、成绩按学期筛、学期推断
+// 全读这个值。表里那六个学期仍作为历史值并进来（老库里的值不该从下拉消失）。
+const semesterOptions = computed(() => termOptions({
+  extra: [...TERM_OPTIONS, store.settings?.semesterLabel]
+}))
 
 // 兼容旧版逗号字符串与新版数组
 function toArr(v) {

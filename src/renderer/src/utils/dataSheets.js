@@ -150,6 +150,10 @@ const SCORE_ALIASES = {
   score: ['分数', '成绩', '得分', 'score'],
   fullScore: ['满分', '总分', 'full_score', 'fullscore'],
   examName: ['考试名称', '考试', 'exam', 'exam_name'],
+  // 学期：**可以留空**。留空的成绩按「考试名称里的学期 → 考试日期 → 空」推断
+  // （见 utils/term.js），所以这张表里它不是必填列；但收集来的表格里常常有它，
+  // 认不出来的话导入会把它当成多余的一列而丢掉。
+  term: ['学期', '所属学期', 'term'],
   date: ['日期', '考试日期', 'date'],
   credit: ['学分', '学分数', 'credit'],
   notes: ['备注', '说明', 'notes']
@@ -244,6 +248,7 @@ export const DATA_SHEETS = {
       { key: 'studentNo', label: '学号', example: '2024001', required: true },
       { key: 'studentName', label: '姓名', example: '张三' },
       { key: 'examName', label: '考试名称', example: '2024-2025学年第一学期期末考试', required: true },
+      { key: 'term', label: '学期', example: '2024-2025学年第一学期' },
       { key: 'subject', label: '科目', example: '高等数学（一）', required: true },
       { key: 'score', label: '分数', example: '86', required: true },
       { key: 'fullScore', label: '满分', example: '100' },
@@ -255,6 +260,7 @@ export const DATA_SHEETS = {
       { key: 'studentNo', label: '学号' },
       { key: 'studentName', label: '姓名' },
       { key: 'examName', label: '考试名称' },
+      { key: 'term', label: '学期' },
       { key: 'subject', label: '科目' },
       { key: 'score', label: '分数' },
       { key: 'fullScore', label: '满分' },

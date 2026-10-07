@@ -33,6 +33,8 @@ import {
 } from './constants/school'
 import { FOCUS_LEVEL_OPTIONS } from './focusLevel'
 import { TERM_OPTIONS } from './dates'
+// 学期选项按「今年」现算，不读上面那张会过期的表（见 utils/term.js 顶部）
+import { termOptions } from './term'
 
 function sel(key, label, options, extra = {}) {
   return { key, label, type: 'select', options, ...extra }
@@ -282,7 +284,13 @@ export const RECORD_EDITOR_FIELDS = {
       input('subject', '科目'),
       num('score', '分数'),
       num('fullScore', '满分', { max: 100 }),
-      input('examName', '考试名称')
+      input('examName', '考试名称'),
+      // 学期：老成绩**没有**这个字段（学期藏在考试名称里，例如
+      // 「2024-2025学年第一学期期末考试」），所以留空是常态 —— 读取一律走
+      // utils/term.js 的 termOf（考试名称 → 日期 → 空），这里只在用户明确
+      // 选了的时候把值固化下来。选项**不能用 dates.js 的 TERM_OPTIONS**：
+      // 那张写死的表覆盖到 2027-08-29 就没了，之后老师选不到本学期。
+      sel('term', '学期', () => termOptions(), { placeholder: '留空按考试名称 / 日期推断' })
     ]
   },
   zongce: {

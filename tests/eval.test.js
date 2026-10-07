@@ -173,14 +173,19 @@ describe('评测集 · 与其它层的接口不变量', () => {
     }
   })
 
-  it('带学生姓名的回答一律不可叙述，且默认脱敏', () => {
+  // 这条守的是**硬约束**：回答里一旦带上了学生姓名，就不得交给模型叙述
+  // （`narratable === false` ⇒ 不进提示词、不被润色，那几行是本地按规则拼出来的）。
+  // 标题原先还写着「且默认脱敏」—— 隐私开关整条链路 2026-10 已删除（数据纯本机，
+  // 姓名一律显示全名），留着那半句会让后来的人以为还有个"开着但没生效"的开关。
+  // 下面那条括号断言留着：顺带钉住姓名不会被塞进「（张三）」这种残形里。
+  it('带学生姓名的回答一律不可叙述（姓名不做脱敏，但不会退回脱敏残形）', () => {
     const names = ['张伟', '丁一', '李四', '王芳']
     for (const c of CORPUS) {
       const a = ACTUAL.get(c.q)
       if (!a.containsNames) continue
       expect(a.narratable, `${c.q} 含姓名却是可叙述的`).toBe(false)
       for (const n of names) {
-        expect(a.text.includes(`（${n}）`), `${c.q} 的全名没脱敏`).toBe(false)
+        expect(a.text.includes(`（${n}）`), `${c.q} 里出现了「（姓名）」这种残形`).toBe(false)
       }
     }
   })

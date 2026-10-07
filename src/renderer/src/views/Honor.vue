@@ -116,7 +116,8 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
-import { uid, today, termOfDate, TERM_OPTIONS } from '../utils/dates'
+import { uid, today } from '../utils/dates'
+import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { HONOR_TYPES, SINGLE_SCHOLARSHIP_TYPES, honorLevelOptions } from '../utils/constants/school'
@@ -153,18 +154,11 @@ function honorTypeLine(record) {
   return record.type
 }
 
-// 记录所属学期：优先用记录自带 term，否则按日期自动推断
-function termOf(record) {
-  return record.term || termOfDate(record.date)
-}
-const termOptions = computed(() => {
-  const set = new Set()
-  for (const r of store.honor) {
-    const t = termOf(r)
-    if (t) set.add(t)
-  }
-  return [...set].sort((a, b) => a.localeCompare(b))
-})
+// 记录所属学期：优先用记录自带 term，否则按日期自动推断 —— 口径在 utils/term.js。
+// 集合名在这里绑一次，页面里各处就不必各写一遍（写错一处 = 多出一个学期）。
+const termOf = (record) => termOfAny('honor', record)
+// 学期下拉 = 数据里出现过的 ∪ 按「今年」现算的（后者保证本学期一定选得到）
+const termOptions = computed(() => termOptionList({ extra: termsInUse('honor', store.honor) }))
 const scopedHonor = computed(() => {
   let list = store.honor
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
@@ -204,7 +198,7 @@ const formFields = [
   { key: 'level', label: '级别', type: 'select', options: (form) => honorLevelOptions(form.type) },
   { key: 'title', label: '荣誉名称', type: 'input', placeholder: '如：国家奖学金 / 精神文明奖学金' },
   { key: 'date', label: '获奖日期', type: 'date' },
-  { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
+  { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
   { key: 'issuer', label: '颁发单位', type: 'input', placeholder: '颁发单位' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]

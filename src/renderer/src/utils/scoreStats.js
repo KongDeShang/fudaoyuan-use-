@@ -14,6 +14,7 @@
  * 让及格率、优秀率、不及格科目这些派生口径共用同一套转换 —— 它们目前
  * 靠除法自动转数字侥幸是对的，但同一条数据用两套隐式规则迟早会分叉。
  */
+import { matchTerm, termRank } from './term'
 
 /**
  * 把可能是字符串的分数转成数字。
@@ -184,13 +185,17 @@ export function scoreToGpa(score) {
 
 /* ─────────────────── 考试的先后次序 / 「哪一条更新」 ─────────────────── */
 
-const SEMESTER_RE = /(20\d{2})-\d{4}学年第([一二])学期/
-
-/** 学期序号（越大学期越晚）；examName 里认不出学期时返回 null。 */
+/**
+ * 学期序号（越大学期越晚）；examName 里认不出学期时返回 null。
+ *
+ * 原先这里有一份私有的 `SEMESTER_RE` —— 与 `scoreBoard.js` 抠下拉时用的那份
+ * 是同一条正则的两个副本（还有成绩页筛选用过第三份）。正则本身不复杂，但
+ * "哪个学期的写法算数"这种事一旦有两份，就会出现"下拉里有、排序认不出"。
+ * 现在统一走 `utils/term.js` 的 `matchTerm` / `termRank`。
+ */
 function semesterOrder(examName) {
-  const m = String(examName ?? '').match(SEMESTER_RE)
-  if (!m) return null
-  return parseInt(m[1], 10) * 2 + (m[2] === '二' ? 1 : 0)
+  const rank = termRank(matchTerm(examName))
+  return rank < 0 ? null : rank
 }
 
 /** 同一学期内的轮次：首考 0 ＜ 补考 1 ＜ 重修 2。 */

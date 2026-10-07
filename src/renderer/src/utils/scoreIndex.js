@@ -15,6 +15,7 @@
  *   · 姓名为空的记录**不建索引**——原筛选条件是 `studentName === name`，
  *     而 name 恒为非空字符串，空名记录永远匹配不上。
  */
+import { termOf } from './term'
 
 /**
  * 通用的"按某个姓名字段分组"索引。
@@ -56,14 +57,20 @@ export function buildZongceIndex(zongce) {
 /**
  * 取某人的成绩记录，可再按学期限定。
  *
- * sem 用的是**子串匹配**（`examName.includes(sem)`），与原来的写法一致：
- * 学期名来自 `Scores.vue` 用正则从 examName 里抠出来的那批字符串，
- * 但保留子串匹配 = 调用方以后传别的片段也不会突然筛不出东西。
+ * sem 仍是**子串匹配**，且仍然认 `examName` 里那段子串 —— 学期的筛选项来自
+ * `buildSemesterList`，而调用方（以及历史测试）还会传「第二学期」这种片段，
+ * 改成精确相等会让它们突然筛不出东西。**注意口径不能与 `zongceRecsOf` 顺手统一**：
+ * 综测那边一直是精确相等、且 `term` 就是学期本名，两者差异见下面那段注释。
+ *
+ * 补的一路是 `termOf('scores', r)`：老成绩的学期藏在 examName 里，但**新记录**
+ * 学期可能来自 `term` 字段或按考试日期推断 —— 只比 examName 的话，这些记录在
+ * 学期下拉里选得到、筛出来却是空的（下拉由 termOf 生成，筛选只看 examName，
+ * 两套口径对不上时页面上没有任何报错，只是数字变少）。
  */
 export function scoreRecsOf(index, name, sem) {
   const list = recsOf(index, name)
   if (!sem) return list
-  return list.filter(r => (r.examName || '').includes(sem))
+  return list.filter(r => (r.examName || '').includes(sem) || termOf('scores', r).includes(sem))
 }
 
 /**

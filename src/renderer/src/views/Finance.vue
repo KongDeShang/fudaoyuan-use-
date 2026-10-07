@@ -104,7 +104,8 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
-import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
+import { today } from '../utils/dates'
+import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '../utils/term'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
@@ -131,18 +132,10 @@ function switchView() {
 }
 
 
-// 记录所属学期：优先用记录自带 term，否则按日期自动推断
-function termOf(record) {
-  return record.term || termOfDate(record.date)
-}
-const termOptions = computed(() => {
-  const set = new Set()
-  for (const r of store.finance) {
-    const t = termOf(r)
-    if (t) set.add(t)
-  }
-  return [...set].sort((a, b) => a.localeCompare(b))
-})
+// 记录所属学期：优先用记录自带 term，否则按日期自动推断 —— 口径在 utils/term.js
+const termOf = (record) => termOfAny('finance', record)
+// 学期下拉 = 数据里出现过的 ∪ 按「今年」现算的（后者保证本学期一定选得到）
+const termOptions = computed(() => termOptionList({ extra: termsInUse('finance', store.finance) }))
 // 按学期过滤后的记录（分组与详情都基于它）
 const scopedFinance = computed(() => {
   let list = store.finance
@@ -171,7 +164,7 @@ const formFields = [
   // min 0：以前录 -5000 也照收，学生档案的时间线会显示「¥-5,000」
   { key: 'amount', label: '金额', type: 'number', min: 0, step: 100 },
   { key: 'date', label: '日期', type: 'date' },
-  { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
+  { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2 },
   { key: 'status', label: '状态', type: 'select', options: (form) => financeStatusOptions(form.type) },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }

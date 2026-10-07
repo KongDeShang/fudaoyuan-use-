@@ -140,7 +140,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { today, TERM_OPTIONS } from '../utils/dates'
+import { today } from '../utils/dates'
+import { termOptions as termOptionList } from '../utils/term'
 import { WARNHELP_STATUS, WARNHELP_TYPES, WARN_YELLOW, WARN_RED, WARN_LEVELS } from '../utils/constants/status'
 import { warnLevelLabel } from '../utils/warnhelp'
 import { useCrud } from '../utils/useCrud'
@@ -179,7 +180,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit,
   })
 })
 
-// 学期名只有一套出处：dates.js 的 TERM_OPTIONS（`第一/第二学期`）。
+// 学期名只有一套出处：utils/term.js（`2025-2026学年第一学期`）。
 //
 // 这里以前自己维护一份 `秋季/春季学期` 列表，于是同一个学期在**同一份数据里**
 // 有两个名字：学业预警叫「2025-2026学年春季学期」，成绩叫「2025-2026学年第二
@@ -187,13 +188,13 @@ const { editorRef, editingId, formData, openAdd, openEdit, openAddFor, onSubmit,
 // 「学期」输入框的 placeholder 早就写着「如：2025-2026学年第一学期」，
 // 也就是说页面上一半在教用户用一套、另一半自己用另一套。
 //
-// 顺带修掉陈旧：原列表停在 2025-2026 春季，而 dates.js 已覆盖到 2027。
-// 代价：不再提供 2022-2023 / 2023-2024 两个学年（dates.js 覆盖范围之外，
-// 学期推断算法本身也叫不出这两个名字）。旧记录里的值仍照常显示与保存。
-const SEMESTER_OPTIONS = [...TERM_OPTIONS]
+// 列表按「今年」现算而不是抄 dates.js 那张写死的表（`TERM_OPTIONS` 只到
+// 2027-08-29，之后老师新建预警时选不到自己所在的学期，而页面不会有任何提示）。
+// 代价：不提供 2022-2023 / 2023-2024（那两年已经过去，新生也用不到）；
+// 旧记录里的值仍照常显示与保存。
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
-  { key: 'semester', label: '预警学期', type: 'select', options: SEMESTER_OPTIONS },
+  { key: 'semester', label: '预警学期', type: 'select', options: () => termOptionList() },
   // 学分是个阈值，不该是自由文本框：以前这里能填「10学分」「待定」，
   // 阈值判定就跟着变成 NaN。换 number 之后 min 0 把负数也挡在门外。
   // 旧记录里的「10学分」不会显示成空白 —— el-input-number 的 verifyValue

@@ -19,25 +19,29 @@
  */
 import { computeScoreStats, examOrder, isPassing, isRecordPassed, aggregateRates, scoreToGpa } from './scoreStats'
 import { scoreRecsOf, zongceRecsOf } from './scoreIndex'
+import { termsInUse } from './term'
 
 const round1 = (n) => Math.round(n * 10) / 10
 const round2 = (n) => Math.round(n * 100) / 100
 
 /* ─────────────────────── 下拉选项 ─────────────────────── */
 
-/** 学业学期下拉：从 examName 里抠「2024-2025学年第一学期」这类名字，新的在前 */
+/**
+ * 学业学期下拉，新的在前。
+ *
+ * 原先这里从 `examName` 里正则抠学期名 —— 只认得"学期写在考试名称里"的成绩。
+ * 而成绩的学期现在有 `term` 字段（老数据仍旧没有），也可能是按考试日期推断的，
+ * 所以改走 `termOf`：**凡是能被筛出来的学期，都在下拉里**。反过来，只从
+ * examName 抠的那一版会漏掉"考试名称没写学期"的那批，用户在页面上选不到它们
+ * 所属的学期（那些成绩就永远只能混在「全部」里看）。
+ */
 export function buildSemesterList(scores) {
-  const sems = new Set((scores || []).map(r => {
-    const m = (r.examName || '').match(/(20\d{2}-\d{4}学年第[一二]学期)/)
-    return m ? m[1] : ''
-  }).filter(Boolean))
-  return [...sems].sort().reverse()
+  return termsInUse('scores', scores)
 }
 
-/** 综测学期下拉（综测的 term 就是学期本名，不用抠） */
+/** 综测学期下拉（综测的 term 就是学期本名，不用推断） */
 export function buildZongceTermList(zongce) {
-  const terms = new Set((zongce || []).map(z => z.term).filter(Boolean))
-  return [...terms].sort().reverse()
+  return termsInUse('zongce', zongce)
 }
 
 /* ─────────────────────── 单人取数 ─────────────────────── */

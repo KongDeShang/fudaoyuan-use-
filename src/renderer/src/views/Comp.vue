@@ -258,7 +258,8 @@ import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
-import { uid, today, termOfDate, TERM_OPTIONS } from '../utils/dates'
+import { uid, today } from '../utils/dates'
+import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import {
@@ -336,18 +337,10 @@ function openWorksGroup(key) {
   worksDetailTerm.value = ''
 }
 
-// 记录所属学期
-function termOf(record) {
-  return record.term || termOfDate(record.date)
-}
-const termOptions = computed(() => {
-  const set = new Set()
-  for (const r of store.comp_awards) {
-    const t = termOf(r)
-    if (t) set.add(t)
-  }
-  return [...set].sort((a, b) => a.localeCompare(b))
-})
+// 记录所属学期：口径在 utils/term.js（同一个页面里竞赛与成果各绑一次集合名）
+const termOf = (record) => termOfAny('compAwards', record)
+// 学期下拉 = 数据里出现过的 ∪ 按「今年」现算的（后者保证本学期一定选得到）
+const termOptions = computed(() => termOptionList({ extra: termsInUse('compAwards', store.comp_awards) }))
 const scopedAwards = computed(() => {
   let list = store.comp_awards
   if (filterTerm.value) list = list.filter(r => termOf(r) === filterTerm.value)
@@ -413,7 +406,7 @@ const awardFormFields = [
   { key: 'awardLevel', label: '获奖级别', type: 'select', options: COMP_LEVELS },
   { key: 'awardGrade', label: '获奖等级', type: 'select', options: COMP_GRADES },
   { key: 'date', label: '获奖日期', type: 'date' },
-  { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
+  { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
@@ -436,7 +429,7 @@ const workFormFields = [
   { key: 'title', label: '成果名称', type: 'input', placeholder: '论文/专利/软著名称' },
   { key: 'level', label: '级别', type: 'select', options: COMP_LEVELS, hidden: (form) => form.type === '论文' },
   { key: 'date', label: '成果日期', type: 'date' },
-  { key: 'term', label: '学期', type: 'select', options: TERM_OPTIONS, placeholder: '留空按日期自动推断' },
+  { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2, placeholder: '论文可填写分区（如 SCI 一区、中文核心），其余填写备注' }
 ]
 
@@ -529,17 +522,8 @@ const drillTitle = computed(() => {
 })
 
 // ===== 成果：学期推断与分组 =====
-function worksTermOf(record) {
-  return record.term || termOfDate(record.date)
-}
-const worksTermOptions = computed(() => {
-  const set = new Set()
-  for (const r of store.comp_works) {
-    const t = worksTermOf(r)
-    if (t) set.add(t)
-  }
-  return [...set].sort((a, b) => a.localeCompare(b))
-})
+const worksTermOf = (record) => termOfAny('compWorks', record)
+const worksTermOptions = computed(() => termOptionList({ extra: termsInUse('compWorks', store.comp_works) }))
 const scopedWorks = computed(() => {
   let list = store.comp_works
   if (worksFilterTerm.value) list = list.filter(r => worksTermOf(r) === worksFilterTerm.value)
@@ -579,7 +563,7 @@ const timelineRecords = computed(() => {
   const awards = store.comp_awards.filter(r => r.studentName === s).map(r => ({
     id: `a_${r.id}`,
     date: r.date,
-    term: r.term || termOfDate(r.date),
+    term: termOfAny('compAwards', r),
     kind: '竞赛获奖',
     title: r.compName,
     detail: [r.authorOrder, awardLabel(r)].filter(Boolean).join(' · '),
@@ -588,7 +572,7 @@ const timelineRecords = computed(() => {
   const works = store.comp_works.filter(r => r.studentName === s).map(r => ({
     id: `w_${r.id}`,
     date: r.date,
-    term: r.term || termOfDate(r.date),
+    term: termOfAny('compWorks', r),
     kind: r.type,
     title: r.title,
     detail: workLabel(r),
