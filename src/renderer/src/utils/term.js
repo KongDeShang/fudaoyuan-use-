@@ -156,3 +156,22 @@ export function termsInUse (collection, records) {
   }
   return [...out].sort((a, b) => termRank(b) - termRank(a))
 }
+
+/**
+ * "现在是哪个学期"——给「本班课表」这类只该显示一份的地方用。
+ *
+ * 为什么不能只读 `settings.semesterLabel`：课表按学期分开存之后，「设置里没填
+ * 当前学期」的机器上档案抽屉与出勤页的课表会**整个空掉**（那些地方不提供学期
+ * 下拉，'选不到'就等于'没有课表'）。所以设置没填时取**数据里最新的一学期**；
+ * 数据里连学期都没有（全是老记录）时返回 '' —— 那正好是老记录回落的那个值，
+ * 两边对得上，老课表照常显示。
+ *
+ * @param {string} collection 集合名
+ * @param {Object[]} records 该集合的记录（**只管这一个班的也没关系**）
+ * @param {string} [label] 设置里填的当前学期，优先
+ */
+export function currentTermOf (collection, records, label = '') {
+  const own = String(label || '').trim()
+  if (own) return own
+  return termsInUse(collection, records)[0] || ''
+}

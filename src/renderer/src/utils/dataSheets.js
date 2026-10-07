@@ -23,6 +23,9 @@
 import { RECORD_EDITOR_FIELDS } from './recordEditorFields'
 import { normalizeStudent } from './normalize'
 import { uid, today } from './dates'
+import { dayValue, periodValue } from './schedule'
+import { buildScheduleGrid } from './scheduleGrid'
+import { termOptions, termsInUse } from './term'
 
 /**
  * 列名同义词映射（学生名单）。
@@ -197,6 +200,61 @@ function validateScore(rec) {
   return null
 }
 
+/** 课表：长表那 9 列（网格那条路见下面的 `gridTemplate`） */
+const LESSON_ALIASES = {
+  className: ['班级', '所属班级', '班', '所在班级'],
+  term: ['学期', '所属学期'],
+  dayOfWeek: ['星期', '星期几', '周几', '上课星期'],
+  period: ['节次', '第几节', '上课节次'],
+  course: ['课程', '课程名称', '课程名', '科目'],
+  teacher: ['任课教师', '授课教师', '教师', '老师'],
+  location: ['上课地点', '上课教室', '地点', '教室'],
+  weeks: ['周次', '上课周次', '起止周'],
+  notes: ['备注', '说明']
+}
+
+const LESSON_COLUMNS = [
+  { key: 'className', label: '班级', example: '计算机1班', required: true },
+  { key: 'term', label: '学期', example: '2025-2026学年第一学期', required: true },
+  { key: 'dayOfWeek', label: '星期', example: '周一', required: true },
+  { key: 'period', label: '节次', example: '第1节', required: true },
+  { key: 'course', label: '课程名称', example: '高等数学', required: true },
+  { key: 'teacher', label: '任课教师', example: '张老师' },
+  { key: 'location', label: '上课地点', example: '数学楼A101' },
+  { key: 'weeks', label: '周次', example: '每周' },
+  { key: 'notes', label: '备注', example: '' }
+]
+
+/**
+ * 课表记录的归一。
+ *
+ * 星期与节次在长表里是**文字**（「周一」「第3节」），在网格里已经是数字：
+ * 两种都归一成值（`utils/schedule.js` 的 `dayValue` / `periodValue`），
+ * 认不出的留着原样、由 validate 拦下来 —— 静默落到第 1 节是这类导入最伤人的一种。
+ */
+function normalizeLesson(raw) {
+  const out = {}
+  for (const [k, v] of Object.entries(raw || {})) {
+    out[k] = typeof v === 'string' ? v.trim() : v
+  }
+  if ('dayOfWeek' in out) out.dayOfWeek = dayValue(out.dayOfWeek) || out.dayOfWeek
+  if ('period' in out) out.period = periodValue(out.period) || out.period
+  // 新格子默认「每周」。**只对新记录生效**：mergeRows 的覆盖只看行里真正提供了的列，
+  // 行里没写 weeks 的那一格不会把已有的「单周」抹掉。
+  out.weeks = out.weeks || '每周'
+  out.id = out.id || uid('tt')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+/** 这一行能不能排进课表：课程名 + 说得清的星期与节次 */
+function validateLesson(rec) {
+  if (!String(rec.course ?? '').trim()) return '没有课程名称'
+  if (!dayValue(rec.dayOfWeek)) return `星期「${rec.dayOfWeek}」认不出来（写「周一」或 1~7）`
+  if (!periodValue(rec.period)) return `节次「${rec.period}」认不出来（写「第3节」或 1~10）`
+  return null
+}
+
 export const DATA_SHEETS = {
   students: {
     collection: 'students',
@@ -269,6 +327,74 @@ export const DATA_SHEETS = {
       { key: 'notes', label: '备注' }
     ],
     exportSensitive: []
+  },
+
+  timetable: {
+    collection: 'timetable',
+    label: '课表',
+    // 课表不是 RECORD_EDITOR_FIELDS 的域（它的表单在课表页自己手里，见 Timetable.vue）：
+    // 字段的中文名由下面那 9 列给出，`sheetAliases` / `sheetFieldOptions` 都读它。
+    fields: null,
+    aliases: LESSON_ALIASES,
+    /**
+     * 一格课表的身份 = **哪个班的哪一节**。
+     *
+     * `term` **故意不在身份里**：批次 4 之前录的课表没有这个字段（老数据的学期
+     * 靠 `utils/term.js` 读时回落，设置里填了什么就算什么）。身份里带上 term，
+     * 同一格的老记录与新记录就会**认成两条** —— 导一次课表，班里凭空多出一倍课。
+     * 那么"别学期的课不能被这次覆盖"由什么保证？由**范围**（`inScope`，见
+     * utils/importScope.js）保证：参与认人的老记录只有"本班 + 本次选的那个学期"，
+     * 别学期的课根本不在这场导入的视野里。
+     */
+    key: ['className', 'dayOfWeek', 'period'],
+    keyAll: true,
+    normalize: normalizeLesson,
+    validate: validateLesson,
+    idPrefix: 'tt',
+    /**
+     * 下载模板 = **7 列 × 第 1~10 节的整块网格**（`utils/scheduleGrid.js`）。
+     * 课表本来就是网格：教务系统导出的是网格、班干部抄的是网格，
+     * 让人先手工拆成 50 行长表再导入，等于把最易错的一步留给用户。
+     */
+    gridTemplate: buildScheduleGrid,
+    gridNote: '模板是一张 7 列（周一~周日）× 第 1~10 节的网格：把课一格一格填进去（每格「课程名」，'
+      + '或「课程名|教师|地点|周次」）。空着的格子不会导入，也不会删掉已有的课。',
+    emptyHint: '这份文件里没有一个格子填了课。照着「下载导入模板」的那张网格把课填进去，再导一次。',
+    /**
+     * 长表那 9 列（导出的也是这一份，见下面 export）。网格里没有班级与学期，
+     * 它们由对话框**先选**好再注进每一行（`scope`）。
+     */
+    template: LESSON_COLUMNS,
+    templateSensitive: [],
+    export: LESSON_COLUMNS,
+    exportSensitive: [],
+    /**
+     * 这次导入覆盖哪一块：哪个班 + 哪个学期。两个都必填 ——
+     * 一格课表的"身份"里没有学期（见上面 `key` 那段），全靠它把范围圈住。
+     */
+    scope: [
+      {
+        key: 'className',
+        label: '班级',
+        required: true,
+        options: (store) => store.classList || []
+      },
+      {
+        key: 'term',
+        label: '学期',
+        required: true,
+        options: (store) => termOptions({
+          extra: [...termsInUse('timetable', store.timetable), store.settings?.semesterLabel]
+        }),
+        // 打开对话框先填上设置里的当前学期：覆盖范围那句话就摆在旁边，选错了看得见；
+        // 不预填的话，每导一次都要在下拉里翻一遍"本学期是哪一个"。
+        default: (store) => store.settings?.semesterLabel || '',
+        // 老课表没有 term：设置里填了当前学期就跟着它，没填就跟着这次选的那学期走。
+        // 口径与页面上显示的一致（utils/term.js 的 currentTermOf）——
+        // 页面上算作哪一学期，这里就按哪一学期圈进范围。
+        effective: (record, store, values) => store.settings?.semesterLabel || values?.term || ''
+      }
+    ]
   }
 }
 
@@ -338,8 +464,12 @@ function stripMark(label) {
  * 输出的字节必须与旧版 `importer.generateTemplate` 完全一致（表头顺序、示例值、
  * 开头的 BOM），因为它是用户手上已有的那份模板；tests/importer.test.js 里
  * 「模板能被自己解析」那条就是拿生成结果再导一遍。
+ *
+ * 课表那张是例外：它的模板是**整块网格**（`gridTemplate`，见 utils/scheduleGrid.js），
+ * 由那个模块自己生成 —— 这里只认这个函数引用，不在两处各拼一遍表头。
  */
 export function buildTemplate(sheet, includeSensitive = false) {
+  if (typeof sheet.gridTemplate === 'function') return sheet.gridTemplate()
   const extra = includeSensitive ? (sheet.templateSensitive || []) : []
   const fields = [...(sheet.template || []), ...extra]
   const header = fields.map(f => f.label).join(',')

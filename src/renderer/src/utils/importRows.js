@@ -12,6 +12,9 @@
  *   ③ **认不出的行报出来，不静默产生空白记录**。数字上仍只给 skipped 一个计数，
  *      但 `detail: true` 时每一条都带**它在文件里的行号 + 说不清的原因**，
  *      好让用户回去改那一行 —— "跳过 12 行"本身不解决问题。
+ *   ④ **范围**（`inScope`）：课表这类"一次只覆盖一个班的一个学期"的表，
+ *      范围外的老记录不参与认人 —— 同一格的课每个学期都有，碰上就是互相覆盖。
+ *      详见 utils/importScope.js。
  *
  * 归属规则（`sheet.key` / `keyAlt` / `keyAll`）在这个文件里只写一次：
  *   · `keyAll: true` —— 主键字段**全部**非空才算一条完整记录（成绩：谁 + 哪一科
@@ -136,13 +139,16 @@ function prepareRow(raw, sheet, students) {
  * @param {boolean} [options.journal] - 额外返回 `undo` 台账，供"撤销这次导入"
  * @param {boolean} [options.detail] - 额外返回 `skippedRows`（每条带行号与原因）
  * @param {number[]} [options.lines] - 与 rows 一一对应的文件行号
+ * @param {(record: Object) => boolean} [options.inScope] - 只让"落在本次范围内"的
+ *   已有记录参与认人（课表按班级+学期整块覆盖，见 utils/importScope.js）。
+ *   新增照旧进 target：范围管的是"能覆盖谁"，不是"能写去哪"。
  * @returns {{added:number, updated:number, skipped:number, undo?:Object, skippedRows?:Object[]}}
  *
  * dryRun 与真跑共用同一段逻辑，绝不写两份 —— 两份迟早会数得不一样，
  * 而确认框里那个数字用户是会当真的。
  */
 export function mergeRows(target, rows, options = {}) {
-  const { sheet, students = null, dryRun = false, journal = false, detail = false, lines = [] } = options
+  const { sheet, students = null, dryRun = false, journal = false, detail = false, lines = [], inScope = null } = options
   const stat = { added: 0, updated: 0, skipped: 0 }
   const skippedRows = []
   // 只在真跑且要求台账时才记 —— dryRun 是"试跑在副本上"，记了也没有对应的落库
@@ -153,8 +159,12 @@ export function mergeRows(target, rows, options = {}) {
 
   // 已有记录的身份索引。同一条身份出现多次时**只留第一条**（与旧的 findIndex 一致）——
   // 库里已经有的重复记录不该因为导入而变得更乱。
+  //
+  // `inScope` 在**建索引**这一步过滤，而不是在"认到之后"再判断：范围外的记录
+  // 与本次的行根本不该碰面（课表里"同一格的课"每个学期都有，碰上就是互相覆盖）。
   const index = new Map()
   for (const rec of work) {
+    if (inScope && !inScope(rec)) continue
     const sig = signature(rec, sheet)
     if (sig && !index.has(sig)) index.set(sig, rec)
   }

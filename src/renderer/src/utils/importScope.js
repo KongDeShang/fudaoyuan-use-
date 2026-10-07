@@ -1,0 +1,129 @@
+/**
+ * 「这次导入覆盖哪一块」——范围（scope）。
+ *
+ * 成绩是按「谁 + 哪一科 + 哪次考试」认人的，一份文件里可以混着好几个班、好几个
+ * 学期，所以它不需要范围。课表不一样：**课表的文件里没有班级和学期**
+ * （网格里只有星期与节次），而"这一格里那节课属于哪个班、哪个学期"是**导入者
+ * 选的**，不是文件里写着的。于是有了这里：先在对话框里选好班级与学期，
+ * 再把这两个值注进每一行。
+ *
+ * 三件事只在这里各写一遍：
+ *   ① **注值**（`applyScope`）—— 每一行都带上本次选的班级/学期；文件里自己
+ *      写了这两列、却和本次选的不一致的行**报出来并丢掉**，不硬改也不静默并。
+ *   ② **圈范围**（`scopeMatcher`）—— 本次导入允许动到的老记录。课表按学期存
+ *      之后，别班、别学期的课**不能参与认人**：同一格的课在不同学期都有，
+ *      让它们碰上就会互相覆盖。
+ *   ③ **数范围**（`countInScope`）—— 「该学期已有 318 条」那个数，与 ② 用的是
+ *      同一套判据（两份判据的下场是预览里说 318、真跑时覆盖了 320）。
+ *
+ * ── 老记录怎么算 ──
+ * 老课表没有 `term` 字段（批次 4 之前根本没有这个概念，见 utils/term.js 的
+ * 文件头「读时回落」）。它们的学期靠 `field.effective` 回落 ——
+ * 「设置里填的当前学期」优先，设置没填就跟着本次选的那个学期走。**回落的写法
+ * 与页面上显示的一致**：页面上算作哪一学期，这里就按哪一学期算。
+ */
+/** 一行的值：一律按字符串比（表格里 1 与 '1' 是同一回事） */
+const text = (v) => String(v ?? '').trim()
+
+/**
+ * 一条记录在这一栏上的值：自己写了就用自己写的，没写就看声明的回落。
+ *
+ * @param {{key: string, effective?: Function}} field 范围字段声明
+ * @param {Object} record 记录
+ * @param {Object} store 数据仓库（回落函数要用 settings）
+ * @param {Object} values 本次选的值（回落函数也可能用它）
+ */
+function valueOf (field, record, store, values) {
+  const own = text(record?.[field.key])
+  if (own) return own
+  if (typeof field.effective !== 'function') return ''
+  return text(field.effective(record, store, values))
+}
+
+/** 必填的范围栏还没选的行数（返回没选的那几个的 label） */
+export function scopeMissing (scope, values) {
+  return (scope || [])
+    .filter(f => f.required && !text(values?.[f.key]))
+    .map(f => f.label || f.key)
+}
+
+/** 给人看的范围描述：「计算机1班 · 2025-2026学年第一学期」 */
+export function scopeSummary (scope, values) {
+  return (scope || [])
+    .map(f => text(values?.[f.key]) || `（未选${f.label || f.key}）`)
+    .join(' · ')
+}
+
+/**
+ * 本次导入允许动到的老记录 —— 给 mergeRows 的 `inScope` 用。
+ *
+ * 范围没选全时返回 `() => false`：一条老记录都不参与认人。这样最坏的结果是
+ * "新记录多了一条"（用户删得掉），而不是"把别班的课覆盖了"（用户看不出来）。
+ * 对话框本会在范围没选全时挡住下一步，这里是第二道。
+ */
+export function scopeMatcher (scope, values, store) {
+  const pairs = (scope || []).map(f => [f, text(values?.[f.key])])
+  if (!pairs.length || pairs.some(([, v]) => !v)) return () => false
+  return (record) => pairs.every(([f, v]) => valueOf(f, record, store, values) === v)
+}
+
+/** 范围内已有的条数 —— 预览里「该学期已有 N 条」那个数 */
+export function countInScope (records, scope, values, store) {
+  const hit = scopeMatcher(scope, values, store)
+  return (records || []).filter(r => hit(r)).length
+}
+
+/**
+ * 把本次选的范围注进每一行。
+ *
+ * 文件里自己带了这一栏、而且和本次选的不一致时，**丢掉这一行并说明原因**。
+ * 理由：课表的长表导出里确实有「班级」「学期」两列，一份文件里混着几个班；
+ * 若让文件里的值说了算，"选了 A 班"就会变成"悄悄把 3 个班的课都写了"；
+ * 若让选择说了算，"混着几个班的文件"会被整份算成 A 班 —— 两种都是静默改数据。
+ * 只有把不一致的行点出来，用户才知道该拆成几份文件、还是一份一份导。
+ *
+ * @param {Object[]} rows 已映射成字段名的行
+ * @param {number[]} lines 与 rows 一一对应的文件行号
+ * @param {{key: string, label?: string}[]} scope 范围声明
+ * @param {Object} values 本次选的值
+ * @returns {{rows: Object[], lines: number[], errors: {line: number, reason: string}[]}}
+ */
+export function applyScope (rows, lines, scope, values) {
+  const out = { rows: [], lines: [], errors: [] }
+  const pairs = (scope || []).map(f => [f, text(values?.[f.key])])
+
+  ;(rows || []).forEach((row, i) => {
+    const line = lines?.[i] ?? i + 2
+    const next = { ...row }
+    for (const [f, v] of pairs) {
+      const own = text(row?.[f.key])
+      if (own && v && own !== v) {
+        out.errors.push({
+          line,
+          reason: `文件里这一行的「${f.label || f.key}」是「${own}」，与本次选的「${v}」不一致`
+        })
+        return
+      }
+      if (v) next[f.key] = v
+    }
+    out.rows.push(next)
+    out.lines.push(line)
+  })
+
+  return out
+}
+
+/**
+ * 范围的候选项。
+ *
+ * 选项由**声明**给（`field.options(store)`），不在这里现编：
+ * 「哪些班级算我的班」与「哪些学期选得出来」各有自己的口径，
+ * 抄第二份的下场是导入的范围与页面上的下拉不是同一批值。
+ */
+export function scopeOptions (scope, store) {
+  const out = {}
+  for (const f of scope || []) {
+    out[f.key] = typeof f.options === 'function' ? f.options(store) || [] : []
+  }
+  return out
+}

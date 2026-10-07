@@ -3,12 +3,22 @@
     <div class="page-header">
       <h2 class="page-title">课表管理</h2>
       <div class="header-actions">
+        <!-- 学期放在班级左边：它是外一层的范围（「这一学期、这个班的那张表」）。
+             课表按学期分开存之后，不在页头先选学期，同一个班的课会跨学期混在一格里。 -->
+        <el-select v-model="selectedTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 200px">
+          <el-option v-for="t in termChoices" :key="t" :label="t" :value="t" />
+        </el-select>
         <el-select v-model="selectedClass" placeholder="选择班级" aria-label="选择班级" size="small" style="width: 220px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="selectedStudent" placeholder="选择学生" aria-label="选择学生" size="small" style="width: 180px" clearable>
           <el-option v-for="n in studentOptions" :key="n" :label="n" :value="n" />
         </el-select>
+        <!-- 一个班的课表 50 来格，每学期都要重导一遍；手输不现实 -->
+        <el-button size="small" @click="openImport">
+          <el-icon><Upload /></el-icon> 导入课表
+        </el-button>
+        <el-button size="small" link type="primary" @click="downloadTemplate">下载模板</el-button>
       </div>
     </div>
 
@@ -77,6 +87,11 @@
       width="520px"
       @submit="onSubmit"
     />
+
+    <!-- 批量导入课表：与成绩/学生名单同一个对话框，只是换了一份声明。
+         课表的文件里没有班级与学期（网格里只有星期与节次），所以这个对话框
+         会**先让你选班级和学期**，再明说这次要替换掉该学期已有的多少条。 -->
+    <ImportDialog v-model="importOpen" collection="timetable" @done="onImported" />
   </div>
 </template>
 
@@ -84,11 +99,15 @@
 import { ref, computed, reactive, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
-import { uid, today, weekOfDate, termOfDate } from '../utils/dates'
+import { uid, today, weekOfDate } from '../utils/dates'
 import { DAYS, PERIODS, DAY_OPTIONS, PERIOD_OPTIONS, slotLabel } from '../utils/schedule'
+import { termOf, termForDate, termOptions as termOptionList, termsInUse, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
 
 const store = useAppStore()
 const selectedClass = ref('')
@@ -97,8 +116,42 @@ const editorRef = ref(null)
 const editingId = ref(null)
 
 const formData = reactive({
-  className: '', dayOfWeek: 1, period: 1, course: '',
+  className: '', term: '', dayOfWeek: 1, period: 1, course: '',
   teacher: '', location: '', weeks: '每周', notes: ''
+})
+
+/**
+ * 学期（批次 4b）。
+ *
+ * 课表按学期分开存之后，这一页的**每一处**都要落在某一学期里：下拉、格子、
+ * 新增/编辑、同格覆盖。所以学期是这个页面的第一层范围，放在班级左边。
+ *
+ * 缺省值有三层回落：设置里填的当前学期 → 数据里最新的那个学期 → 按今天现算
+ * （`termForDate`，任何年份都给得出来）。最后那层是给"新装的机器、还没填设置、
+ * 也还没有任何课"用的：让新增的第一节课就落在本学期里，而不是永远没有学期。
+ *
+ * 老课表没有 `term` 字段，它们算哪一学期由 `legacyTerm` 决定 ——
+ * **和页面上算的一样**（见 utils/term.js 的「读时回落」）。
+ */
+function defaultTerm () {
+  return currentTermOf('timetable', store.timetable, store.settings?.semesterLabel) || termForDate(today())
+}
+const selectedTerm = ref(defaultTerm())
+
+// 选项 = 按今天现算的几个学期 ∪ 数据里已经出现过的学期。
+// 不照抄写死的 TERM_OPTIONS：那张表用完就没了，过期之后用户选不到本学期。
+const termChoices = computed(() => termOptionList({
+  extra: [...termsInUse('timetable', store.timetable), store.settings?.semesterLabel]
+}))
+
+// 老课表（没有 term 字段的）算在哪个学期：设置里填的那个；设置没填就跟着
+// 页面上选的那个走。`termOf` 与这里用同一个回落，格子与统计才对得上。
+const legacyTerm = computed(() => store.settings?.semesterLabel || selectedTerm.value)
+
+// 选着的那个学期从选项里消失时（数据被清空/换库）回到缺省，避免下拉里
+// 显示一个列表中没有的值 —— 那会让表格空着而没人知道为什么。
+watch(termChoices, (list) => {
+  if (list.length && !list.includes(selectedTerm.value)) selectedTerm.value = defaultTerm()
 })
 
 // 星期 / 节次的下拉给的是**中文标签**（周一、第3节 10:00-10:45），值仍是 1~7 / 1~10。
@@ -112,6 +165,9 @@ const formData = reactive({
 // 里的一个必填下拉，录完若落到别的班会在提示里说清落在哪个班。
 const lessonFields = [
   { key: 'className', label: '所属班级', type: 'select', options: () => classList.value, required: true, placeholder: '选择班级' },
+  // 学期与班级是一对：同一格在不同学期是两节课。选填 —— 留空就跟着页头选的学期，
+  // 于是主干道（点空格子新增）仍然是"填空当"。
+  { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按页头选中的学期' },
   { key: 'course', label: '课程名称', type: 'input', placeholder: '如：高等数学', required: true },
   { key: 'teacher', label: '任课教师', type: 'input', placeholder: '如：张老师' },
   { key: 'location', label: '上课地点', type: 'input', placeholder: '如：数学楼A101' },
@@ -139,10 +195,11 @@ const { confirmDelete: confirmDeleteLesson } = useCrud(store, {
   describe: (r) => `${r.course || '课程'}（${slotLabel(r.dayOfWeek, r.period)}）`
 })
 
-const classList = computed(() => {
-  const classes = new Set(store.students.map(s => s.class).filter(Boolean))
-  return [...classes].sort()
-})
+// 班级清单：改从 store 取（批次 1 起「哪些班算我的班」只有一个来源，且是自然序）。
+// 原先这里自己 `Set + sort()` —— 字符串排序会把「计算机10班」排到「计算机2班」前面，
+// 而且这份清单与导入对话框里那个「班级」下拉必须是同一批值，否则会出现
+// "页面上有的班，导入时选不到"。
+const classList = computed(() => store.classList || [])
 
 // 学生筛选：选项跟随当前班级；选学生自动联动班级
 const studentOptions = computed(() => {
@@ -163,18 +220,21 @@ watch(selectedStudent, name => {
   if (s && s.class && s.class !== selectedClass.value) selectedClass.value = s.class
 })
 
+// 这个班的这张表 = 本班 + **本学期的**课。
+// 学期这一维必须走 `termOf`（读时回落）：老课表没有 term 字段，直接读
+// `t.term === selectedTerm` 会让升级上来的用户整页课表都不见了。
 const classSchedule = computed(() =>
-  (store.timetable || []).filter(t => t.className === selectedClass.value)
+  (store.timetable || [])
+    .filter(t => t.className === selectedClass.value)
+    .filter(t => termOf('timetable', t, legacyTerm.value) === selectedTerm.value)
 )
 
-// 当前学期与周次（依据设置）
+// 页头那句话里的学期：就是页面上选的那个（周次仍依据设置）。
 //
 // 兜底以前写死 `'2025-2026学年'` —— 第三套学期命名（既不是 dates.js 的
-// `第一/第二学期`，也不是旧的 `秋季/春季学期`）。改成按日期推断当前学期，
-// 与设置页、成绩、预警、周次用的是同一套。
-const semesterLabel = computed(
-  () => store.settings?.semesterLabel || termOfDate(today()) || '本学期'
-)
+// `第一/第二学期`，也不是旧的 `秋季/春季学期`）。后来改成按日期推断，
+// 现在直接读页面选的学期 —— 否则会出现"表格是 A 学期的课、标题写着 B 学期"。
+const semesterLabel = computed(() => selectedTerm.value || '本学期')
 const currentWeekLabel = computed(() => {
   const wk = weekOfDate(today(), store.settings?.semesterStart)
   return wk ? `第 ${wk} 周` : '周次未设置'
@@ -201,6 +261,7 @@ function openAdd(day, period) {
   editingId.value = null
   Object.assign(formData, {
     className: selectedClass.value, dayOfWeek: day, period,
+    term: selectedTerm.value,
     course: '', teacher: '', location: '', weeks: '每周', notes: ''
   })
   editorRef.value?.open()
@@ -210,6 +271,9 @@ function openEdit(lesson) {
   editingId.value = lesson.id
   Object.assign(formData, {
     className: lesson.className, dayOfWeek: lesson.dayOfWeek, period: lesson.period,
+    // 老课表没有 term：显示它**现在算**的那一学期（与格子里看到的一致）。
+    // 保存时这个值会被固化下来 —— 这正是 D2「只有编辑或导入才把值写死」。
+    term: termOf('timetable', lesson, legacyTerm.value),
     course: lesson.course, teacher: lesson.teacher, location: lesson.location,
     weeks: lesson.weeks || '每周', notes: lesson.notes || ''
   })
@@ -220,26 +284,49 @@ async function onSubmit(data) {
   // 班级以**表单里选的那个**为准（以前硬写成 selectedClass，等于锁死）。
   // 缺省仍回落到页头选中的班，保证"点空格子新增"这条主干道的行为一点没变。
   const target = String(data.className || selectedClass.value || '').trim()
-  const payload = { ...data, className: target, dayOfWeek: Number(data.dayOfWeek), period: Number(data.period) }
-  // 保存到别的班时说清落在哪 —— 否则录完这一格还是空的，看着像没保存上
-  const elsewhere = target && target !== selectedClass.value ? `（已保存到「${target}」的课表）` : ''
+  // 学期同一条规矩：表单里选了就用它，留空跟着页头选中的学期
+  const term = String(data.term || selectedTerm.value || '').trim()
+  const payload = { ...data, className: target, term, dayOfWeek: Number(data.dayOfWeek), period: Number(data.period) }
+  // 保存到别的班/别的学期时说清落在哪 —— 否则录完这一格还是空的，看着像没保存上
+  const elsewhere = target && target !== selectedClass.value
+    ? `（已保存到「${target}」的课表）`
+    : (term && term !== selectedTerm.value ? `（已保存到 ${term} 的课表）` : '')
+  // 同一班级、同一学期、同一格已有课程 → 覆盖而非重复插入（只有"新增"这一支用得上）。
+  // 学期这一维同样走 termOf：老课表没有 term 字段，算哪一学期由 legacyTerm 决定 ——
+  // 不这么写的话，编辑一节老课会认不出那一格，在同一格里多出一节来。
+  const dup = editingId.value ? null : store.timetable.find(t =>
+    t.className === payload.className && t.dayOfWeek === payload.dayOfWeek && t.period === payload.period &&
+    termOf('timetable', t, legacyTerm.value) === term
+  )
   if (editingId.value) {
     const idx = store.timetable.findIndex(t => t.id === editingId.value)
     if (idx >= 0) Object.assign(store.timetable[idx], payload, { updatedAt: new Date().toISOString() })
     ElMessage.success(`课程已更新${elsewhere}`)
   } else {
-    // 同一班级同一格已有课程时，覆盖而非重复插入
-    const dup = store.timetable.find(t =>
-      t.className === payload.className && t.dayOfWeek === payload.dayOfWeek && t.period === payload.period
-    )
-    if (dup) {
-      Object.assign(dup, payload)
-    } else {
-      store.timetable.push({ ...payload, id: uid('tt') })
-    }
+    if (dup) Object.assign(dup, payload)
+    else store.timetable.push({ ...payload, id: uid('tt') })
     ElMessage.success(`课程已添加${elsewhere}`)
   }
   store.markDirty('timetable')
+}
+
+// 批量导入课表（批次 4b）。一个班一个学期就是 50 来格，每学期都要重导一遍，
+// 手输不现实；表头对列、预演、失败行明细、一键撤销都在共用对话框里。
+// 课表的文件里没有班级与学期（见 utils/scheduleGrid.js），所以对话框会先让用户
+// 选这两样，并明说这次要替换掉该学期已有的多少条。
+const importOpen = ref(false)
+function openImport() {
+  importOpen.value = true
+}
+function downloadTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.timetable)) ElMessage.success('模板已下载')
+}
+
+// 导完把页面切到**这次导的那一块**：否则用户还停在 A 班的旧学期上，
+// 只看到"导入成功"的提示，却一节课都没多出来。
+function onImported({ scope } = {}) {
+  if (scope?.className) selectedClass.value = scope.className
+  if (scope?.term) selectedTerm.value = scope.term
 }
 </script>
 

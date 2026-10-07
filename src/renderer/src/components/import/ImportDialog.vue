@@ -12,8 +12,30 @@
       @update:model-value="v => emit('update:modelValue', v)"
       @closed="reset"
     >
+      <!-- ⓪ 先把范围选好：课表这类表的文件里没有「哪个班、哪一学期」，
+           得由导入的人先定下来（见 utils/importScope.js） -->
+      <div v-if="step === 'scope'" class="imp-step">
+        <p class="imp-lead">
+          先定下这次导的是哪一块：{{ sheet ? sheet.label : '' }}的文件里没有「哪个班、哪一学期」，
+          它们由你在这里选 —— 这次导入只会动到这一块里的老记录。
+        </p>
+        <div class="imp-scope">
+          <div v-for="f in scopeFields" :key="f.key" class="imp-scope__row">
+            <span class="imp-scope__label">{{ f.label }}</span>
+            <el-select v-model="scopeValues[f.key]" filterable size="small" class="imp-scope__sel" :placeholder="`选择${f.label}`">
+              <el-option v-for="v in scopeOptionsOf(f)" :key="v" :label="v" :value="v" />
+            </el-select>
+          </div>
+        </div>
+        <p v-if="scopeReady" class="imp-hint">
+          覆盖范围：{{ scopeSummaryText }}。这里现在有 {{ scopeCount }} 条 ——
+          对得上的会被这次导入替换（导错了可以整体撤销），空着的格子不会删掉它们。
+        </p>
+        <p v-else class="imp-warn">把上面{{ scopeMissingText.join('、') }}选好才能继续。</p>
+      </div>
+
       <!-- ① 选文件 -->
-      <div v-if="step === 'pick'" class="imp-step">
+      <div v-else-if="step === 'pick'" class="imp-step">
         <p class="imp-lead">
           选一份 CSV / Excel（.xlsx、.xls）文件。表头写「学号」「姓名」「科目」这类常见叫法就认得出来，
           认不准的下一步可以自己改。数据只在本机处理。
@@ -23,7 +45,8 @@
           <el-button link type="primary" @click="downloadTemplate">下载导入模板</el-button>
           <input ref="fileInput" class="imp-file" type="file" :accept="accept" @change="onFile">
         </div>
-        <p v-if="sheet" class="imp-hint">
+        <p v-if="gridNote" class="imp-hint">{{ gridNote }}</p>
+        <p v-else-if="sheet" class="imp-hint">
           模板里一共有这些列：{{ templateColumns }}。
         </p>
       </div>
@@ -65,13 +88,8 @@
           </div>
         </div>
 
-        <p v-if="!canImport" class="imp-warn">
-          这份文件里没有一行能归档。请对照「下载导入模板」的表头整理后再来 ——
-          至少要有{{ keyHint }}。
-        </p>
-        <p v-else class="imp-lead">
-          共 {{ totalRows }} 行。确认后会记一条「导入」日志，导错了可以在操作日志里整体撤销。
-        </p>
+        <p v-if="!canImport" class="imp-warn">{{ emptyHintText }}</p>
+        <p v-else class="imp-lead">{{ coverageText }}</p>
 
         <el-collapse v-if="preview.skippedRows && preview.skippedRows.length" class="imp-skip">
           <el-collapse-item :title="`查看跳过的 ${preview.skippedRows.length} 行（照着行号回文件里改）`" name="skip">
@@ -109,9 +127,15 @@
       </div>
 
       <template #footer>
-        <el-button v-if="step === 'pick' || step === 'result'" @click="close">
-          {{ step === 'result' ? '完成' : '取消' }}
-        </el-button>
+        <template v-if="step === 'scope'">
+          <el-button @click="close">取消</el-button>
+          <el-button type="primary" :disabled="!scopeReady" @click="step = 'pick'">下一步：选文件</el-button>
+        </template>
+        <template v-else-if="step === 'pick' || step === 'result'">
+          <!-- 有范围那一步时，「选文件」不是第一步：退得回去才改得动选错的班级/学期 -->
+          <el-button v-if="step === 'pick' && scopeFields.length" @click="back">上一步</el-button>
+          <el-button @click="close">{{ step === 'result' ? '完成' : '取消' }}</el-button>
+        </template>
         <template v-else>
           <el-button @click="back">上一步</el-button>
           <el-button v-if="step === 'map'" type="primary" @click="goPreview">下一步</el-button>
@@ -139,6 +163,13 @@
  * 一份教务系统导出的成绩表，列名可能叫「课程名称」「成绩」「学号」——猜错一列，
  * 300 条数据就会静静地落到错误的字段里。所以猜的结果必须**先亮出来给人看**。
  *
+ * ── 两条批次 4 加进来的支路 ──
+ * · **范围**（`sheet.scope`）：课表的文件里没有班级与学期，必须**先选**再导
+ *   （见 utils/importScope.js）。有范围的表多一步，且这一步在最前面 ——
+ *   范围一旦选错，后面每一步都白算。
+ * · **网格**（`sheet.gridTemplate`）：课表的模板是 7 列 × 10 节的整块网格，
+ *   没有列可对，读完直接进预演（utils/scheduleGrid.js）。
+ *
  * 撤销走 `store.restoreImport(logId)`：与操作日志页那个入口是**同一条**回退逻辑
  * （台账挂在日志上，落了盘），这样关掉这个页面之后仍然撤得回来。
  */
@@ -150,6 +181,10 @@ import { readTable, mapRows, mapTable } from '../../utils/importer'
 import { mergeRows } from '../../utils/importRows'
 import { logChangeTo } from '../../utils/operationLog'
 import { downloadSheetTemplate } from '../../utils/sheetDownload'
+import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
+import {
+  applyScope, countInScope, scopeMatcher, scopeMissing, scopeOptions, scopeSummary
+} from '../../utils/importScope'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -170,18 +205,50 @@ const templateColumns = computed(() => {
 })
 /** 这张表里"敏感"的那几列（声明里就是单独一份，不用另抄） */
 const sensitiveKeys = computed(() => new Set((sheet.value?.exportSensitive || []).map(f => f.key)))
+/** 网格模板那张表的填法说明（课表用；没有网格的表是空的） */
+const gridNote = computed(() => sheet.value?.gridNote || '')
 
-const step = ref('pick')
+/** 这次导入覆盖哪一块（只有声明了 scope 的表才有，见 utils/importScope.js） */
+const scopeFields = computed(() => sheet.value?.scope || [])
+const scopeValues = reactive({})
+const optionsByKey = computed(() => scopeOptions(scopeFields.value, store))
+const scopeMissingText = computed(() => scopeMissing(scopeFields.value, scopeValues))
+const scopeReady = computed(() => scopeFields.value.length > 0 && !scopeMissingText.value.length)
+const scopeSummaryText = computed(() => scopeSummary(scopeFields.value, scopeValues))
+/** 允许动到的老记录：课表靠它把"别班、别学期"的课挡在本次导入之外 */
+const inScope = computed(() => (scopeFields.value.length
+  ? scopeMatcher(scopeFields.value, scopeValues, store)
+  : null))
+const scopeCount = computed(() => countInScope(target(), scopeFields.value, scopeValues, store))
+
+const step = ref(scopeFields.value.length ? 'scope' : 'pick')
 const fileName = ref('')
 const fileInput = ref(null)
 const table = ref({ headers: [], rows: [], lines: [] })
 const objects = ref(null)          // JSON 那条路：本身就是记录数组，没有表头可对
+const grid = ref(null)             // 网格那条路：7 列 × 10 节的整块课表（课表模板的形状）
 const columns = reactive([])       // [{ idx, header, field }]
 const preview = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
 const result = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
 const logId = ref('')
 
-const rawCount = computed(() => objects.value ? objects.value.length : table.value.rows.length)
+function scopeOptionsOf(f) {
+  return optionsByKey.value[f.key] || []
+}
+
+/** 范围里那些"有默认值"的栏（学期的默认是设置里的当前学期）：没选过就填上 */
+function fillScopeDefaults() {
+  for (const f of scopeFields.value) {
+    if (String(scopeValues[f.key] ?? '').trim()) continue
+    scopeValues[f.key] = typeof f.default === 'function' ? (f.default(store) || '') : ''
+  }
+}
+
+const rawCount = computed(() => {
+  if (objects.value) return objects.value.length
+  if (grid.value) return (grid.value.rows || []).length
+  return table.value.rows.length
+})
 const unmatched = computed(() => columns.filter(c => !c.field).map(c => c.header))
 const keyHint = computed(() => {
   const s = sheet.value
@@ -196,36 +263,84 @@ const sensitiveUsed = computed(() => {
   return fieldOptions.value.filter(f => used.has(f.key) && sensitiveKeys.value.has(f.key)).map(f => f.label)
 })
 
-/** 当前列映射切出来的行（对列那一步改一列，这里跟着变） */
+/**
+ * 一份文件切出来的行：三条路各切各的，出口是同一个形状 `{ rows, lines, errors }`。
+ *   · JSON —— 本身就是记录数组（导出留底那种）
+ *   · 网格 —— 课表模板的形状（utils/scheduleGrid.js），顺带把它报的错带出来
+ *   · 长表 —— 按列映射切（对列那一步改一列，这里跟着变）
+ */
+const parsed = computed(() => {
+  if (objects.value) return { rows: objects.value, lines: [], errors: [] }
+  if (grid.value) return parseScheduleGrid(grid.value, scopeValues)
+  return { ...mapRows(columns.map(c => c.field), table.value), errors: [] }
+})
+
+/**
+ * 再把「本次导入的范围」注进每一行（课表靠它才有班级与学期）。
+ * 文件里自己写了这两列、却与本次选的不一致的行，在这里被报出来并丢掉 —— 见
+ * utils/importScope.js 里那段"为什么不让任何一方说了算"。
+ */
 const mapped = computed(() => {
-  if (objects.value) return { rows: objects.value, lines: [] }
-  return mapRows(columns.map(c => c.field), table.value)
+  const { rows, lines, errors } = parsed.value
+  const scoped = applyScope(rows, lines, scopeFields.value, scopeValues)
+  return { rows: scoped.rows, lines: scoped.lines, errors: [...(errors || []), ...scoped.errors] }
 })
 const totalRows = computed(() => mapped.value.rows.length)
 const canImport = computed(() => !!sheet.value && (preview.value.added > 0 || preview.value.updated > 0))
 
+/** 一行都归档不了时说什么：网格那张表有自己的一句话（模板里本来就没有数据行） */
+const emptyHintText = computed(() => sheet.value?.emptyHint
+  || '这份文件里没有一行能归档。请对照「下载导入模板」的表头整理后再来 —— '
+    + `至少要有${keyHint.value}。`)
+
+/** 预演那句"会发生什么"：有范围的表要说清覆盖的是哪一块 */
+const coverageText = computed(() => {
+  const willWrite = preview.value.added + preview.value.updated
+  const tail = '确认后会记一条「导入」日志，导错了可以在操作日志里整体撤销。'
+  if (!scopeFields.value.length) return `共 ${totalRows.value} 行。${tail}`
+  return `将导入 ${sheet.value.label}的 ${willWrite} 条：${scopeSummaryText.value} 现在有 `
+    + `${scopeCount.value} 条，其中 ${preview.value.updated} 条会被替换、${preview.value.added} 条是新增；`
+    + `空着的格子不会导入，也不会删掉已有的课。${tail}`
+})
+
+/** 日志里那句「导的是哪一块」（只有有范围的表才有）：不写的话操作日志里
+    只有"课表导入（课表.csv）"，一周后没人知道那一次动的是哪个班哪个学期 */
+const scopeSuffix = computed(() => (scopeFields.value.length ? `（${scopeSummaryText.value}）` : ''))
+
 function reset() {
-  step.value = 'pick'
+  step.value = scopeFields.value.length ? 'scope' : 'pick'
   fileName.value = ''
   table.value = { headers: [], rows: [], lines: [] }
   objects.value = null
+  grid.value = null
   columns.splice(0, columns.length)
   preview.value = { added: 0, updated: 0, skipped: 0, skippedRows: [] }
   result.value = { added: 0, updated: 0, skipped: 0, skippedRows: [] }
   logId.value = ''
+  for (const k of Object.keys(scopeValues)) delete scopeValues[k]
+  fillScopeDefaults()
   if (fileInput.value) fileInput.value.value = ''
 }
 
 /** 关对话框时清干净：下一次打开不该看到上一次的文件名与统计 */
 watch(() => props.modelValue, v => { if (v === false) reset() })
 
+/**
+ * 打开时也走一遍 reset —— 清干净之后"第一步"才有意义（有范围的表第一步是选范围），
+ * 顺带把范围里能预填的栏填上（设置里填了当前学期，就不必再选一遍）。
+ * 与上面那条拆开写：那条是"关闭时别把上一次的文件名留在屏幕上"，两件事各管各的。
+ */
+watch(() => props.modelValue, v => { if (v === true) reset() })
+
 function close() {
   emit('update:modelValue', false)
 }
 
 function back() {
-  if (step.value === 'preview') step.value = objects.value ? 'pick' : 'map'
+  if (step.value === 'preview') step.value = (objects.value || grid.value) ? 'pick' : 'map'
   else if (step.value === 'map') step.value = 'pick'
+  // 回到"选文件"再往前退一步，就是选范围那一步（只有声明了范围的表有）
+  else if (step.value === 'pick' && scopeFields.value.length) step.value = 'scope'
 }
 
 function chooseFile() {
@@ -249,13 +364,24 @@ async function onFile(e) {
     return
   }
 
+  // 网格只对声明了网格模板的表认（课表），认不出就照旧走列映射 —— 课表也有长表那种导法
+  const shape = (t.objects || !sheet.value?.gridTemplate) ? null : asScheduleGrid(t)
+
   if (t.objects) {
     // JSON 是"已经是记录数组"（导出留底那种），没有表头可对，直接进预演
     objects.value = t.objects
+    grid.value = null
+    table.value = { headers: [], rows: [], lines: [] }
+    columns.splice(0, columns.length)
+  } else if (shape) {
+    // 网格：7 列 × 10 节，没有列可对，直接进预演
+    objects.value = null
+    grid.value = shape
     table.value = { headers: [], rows: [], lines: [] }
     columns.splice(0, columns.length)
   } else {
     objects.value = null
+    grid.value = null
     table.value = t
     const { fields } = mapTable(sheetAliases(sheet.value), t)
     columns.splice(0, columns.length)
@@ -267,7 +393,7 @@ async function onFile(e) {
     reset()
     return
   }
-  if (objects.value) goPreview()
+  if (objects.value || grid.value) goPreview()
   else if (!columns.some(c => c.field)) {
     // 一列都没认出来：把"对列"这步交给用户自己选，而不是直接把他挡在门外
     step.value = 'map'
@@ -275,12 +401,24 @@ async function onFile(e) {
   } else step.value = 'map'
 }
 
+/**
+ * 切行阶段就废掉的那些行（网格里认不出节次的行、认不出星期的列、
+ * 文件里的班级/学期与本次选的不一致的行）也要进"跳过"这个数。
+ * 只算在别处、不报在这里，用户看到的数字就与真正入库的条数对不上。
+ */
+function addParseErrors(stat, errors) {
+  if (!errors || !errors.length) return
+  stat.skipped += errors.length
+  stat.skippedRows = [...errors, ...(stat.skippedRows || [])]
+}
+
 /** 预演：真的跑一遍 dry-run，不是另算一套数字 */
 function goPreview() {
-  const { rows, lines } = mapped.value
+  const { rows, lines, errors } = mapped.value
   preview.value = mergeRows(target(), rows, {
-    sheet: sheet.value, students: store.students, dryRun: true, detail: true, lines
+    sheet: sheet.value, students: store.students, dryRun: true, detail: true, lines, inScope: inScope.value
   })
+  addParseErrors(preview.value, errors)
   step.value = 'preview'
 }
 
@@ -289,12 +427,13 @@ function target() {
 }
 
 function doImport() {
-  const { rows, lines } = mapped.value
+  const { rows, lines, errors } = mapped.value
   // journal:true → 这次导入的台账（新增了哪些 id、覆盖了哪些记录的原样）。撤销靠它；
   // 没它就只能"再导一份对的"，新增的那些还留在库里。
   const stat = mergeRows(target(), rows, {
-    sheet: sheet.value, students: store.students, journal: true, detail: true, lines
+    sheet: sheet.value, students: store.students, journal: true, detail: true, lines, inScope: inScope.value
   })
+  addParseErrors(stat, errors)
   store.markDirty(props.collection)
 
   const summary = `新增 ${stat.added} 条，更新 ${stat.updated} 条` + (stat.skipped ? `，跳过 ${stat.skipped} 行` : '')
@@ -305,14 +444,16 @@ function doImport() {
     action: '导入',
     count: stat.added + stat.updated,
     source: 'import',
-    detail: `${sheet.value.label}导入（${fileName.value}）：${summary}`,
+    detail: `${sheet.value.label}导入（${fileName.value}）${scopeSuffix.value}：${summary}`,
     extra: stat.undo ? { undoImport: { collection: props.collection, journal: stat.undo } } : undefined
   })
 
   result.value = stat
   logId.value = (log && log.id) || ''
   step.value = 'result'
-  emit('done', { stat, logId: logId.value, fileName: fileName.value })
+  // 范围一并交给宿主页：课表页收到之后直接把视角切到刚导的那一块，
+  // 否则"导入完成"关掉对话框，页面还在看别的班，看着像没导进去
+  emit('done', { stat, logId: logId.value, fileName: fileName.value, scope: { ...scopeValues } })
 }
 
 function undo() {
@@ -358,6 +499,28 @@ function undo() {
 
 .imp-file-row { display: flex; align-items: center; gap: var(--sp-2); }
 .imp-file { display: none; }
+
+/* 范围：先选班级与学期（课表这类文件里没有这两列的，全靠这一步） */
+.imp-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+.imp-scope__row {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.imp-scope__label {
+  font-size: var(--fs-xs);
+  font-weight: var(--weight-sb);
+  color: var(--text-2);
+}
+.imp-scope__sel { width: 100%; }
 
 /* 对列：左边原始表头、右边字段下拉 */
 .imp-map {

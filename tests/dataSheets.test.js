@@ -5,6 +5,7 @@ import {
 } from '../src/renderer/src/utils/dataSheets.js'
 import { RECORD_EDITOR_FIELDS } from '../src/renderer/src/utils/recordEditorFields.js'
 import { parseCsvTable, mapTable, matchIn } from '../src/renderer/src/utils/importer.js'
+import { scopeOptions } from '../src/renderer/src/utils/importScope.js'
 
 /**
  * 「一份声明」的守门。
@@ -97,8 +98,25 @@ describe('声明的自洽：三份表头同源', () => {
 })
 
 describe('模板 → 解析 → 字段 的往返', () => {
+  // 课表的模板是**整块网格**（7 列 × 第 1~10 节），不走"一行示例"那条路：
+  // 网格里没有示例课程，也不该有（见 tests/scheduleGrid.test.js 第 ② 条）。
+  it('网格模板的往返另走一条：认得出形状、且空模板导不出任何一行', async () => {
+    const { asScheduleGrid, parseScheduleGrid } = await import('../src/renderer/src/utils/scheduleGrid.js')
+    for (const sheet of SHEETS) {
+      if (typeof sheet.gridTemplate !== 'function') continue
+      const table = parseCsvTable(buildTemplate(sheet))
+      const grid = asScheduleGrid(table)
+      expect(grid, `${sheet.label} 的模板没被认成网格`).toBeTruthy()
+      expect(grid.headers[0]).toBe('节次')
+      const { rows, errors } = parseScheduleGrid(grid, { className: '计算机1班', term: '2025-2026学年第一学期' })
+      expect(rows, `${sheet.label} 的空模板不该导出任何一行`).toEqual([])
+      expect(errors, `${sheet.label} 的空模板不该报错`).toEqual([])
+    }
+  })
+
   it('自己下发的模板，自己解析得回来', () => {
     for (const sheet of SHEETS) {
+      if (typeof sheet.gridTemplate === 'function') continue
       for (const sensitive of [false, true]) {
         const table = parseCsvTable(buildTemplate(sheet, sensitive))
         expect(table.headers.length, `${sheet.label} 的模板没有表头`).toBeGreaterThan(0)
@@ -128,6 +146,31 @@ describe('模板 → 解析 → 字段 的往返', () => {
       studentName: '张三', examName: '期末考试', subject: '高等数学（一）',
       score: '86', fullScore: '100', credit: '4', notes: '含,逗号'
     })
+  })
+})
+
+describe('范围（scope）声明', () => {
+  it('课表的范围是班级 + 学期，两个都必填（它的文件里没有这两列）', () => {
+    const s = DATA_SHEETS.timetable
+    expect(s.scope.map(f => f.key)).toEqual(['className', 'term'])
+    for (const f of s.scope) {
+      expect(f.required, `${f.key} 得是必填 —— 不选就不知道这次要动哪一块`).toBe(true)
+      expect(typeof f.options).toBe('function')
+      expect(typeof f.label).toBe('string')
+    }
+  })
+
+  it('学期**不在**课表的主键里（老记录没有 term 字段，放进去会认成两条）', () => {
+    expect(DATA_SHEETS.timetable.key).not.toContain('term')
+    expect(DATA_SHEETS.timetable.keyAll).toBe(true)
+  })
+
+  it('两个栏都能取到选项：班级来自 store、学期来自 utils/term（不就地写一张死表）', async () => {
+    const { useAppStore } = await import('../src/renderer/src/stores/appStore.js')
+    const store = useAppStore()
+    const opts = scopeOptions(DATA_SHEETS.timetable.scope, store)
+    expect(opts.className).toEqual(store.classList)
+    expect(opts.term.length).toBeGreaterThan(3)
   })
 })
 

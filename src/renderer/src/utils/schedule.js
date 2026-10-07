@@ -15,6 +15,8 @@
  *   · 课表管理     —— DAYS / PERIODS（格子）+ DAY_OPTIONS / PERIOD_OPTIONS（弹窗）
  *   · 出勤         —— PERIODS（格子与"开始/结束节次"下拉）
  *   · 档案小课表   —— DAYS.short（列宽只有 40px，放不下「周一」）
+ *   · 课表导入     —— dayValue / periodValue（表格里的「周一」「第3节」→ 值），
+ *                     与 dayLabel / periodLabel 是一对反向换算，同样只此一份
  * 有意**不含**作息时间以外的猜测：一节课多少分钟、上下课铃声之类都不在这里。
  */
 
@@ -67,4 +69,35 @@ export function slotLabel(dayOfWeek, period) {
   const d = dayLabel(dayOfWeek)
   const p = PERIODS.find(x => x.value === Number(period))
   return [d, p ? `第${p.value}节` : ''].filter(Boolean).join(' ')
+}
+
+/**
+ * 星期/节次的**反向**换算：表格里的一个词 → 值。
+ *
+ * 导入要用（`utils/scheduleGrid.js`）：教务系统导出、老师手填的表里，
+ * 星期写的是「周一」也可能是「星期一」，节次写的是「第3节」也可能只是「3」。
+ * 认不出来返回 ''（不编一个出来）—— 调用方拿空值去报"这一行认不出是哪一节"，
+ * 而不是悄悄落到第 1 节。
+ */
+export function dayValue (text) {
+  const s = String(text ?? '').trim()
+  if (!s) return ''
+  const num = /^(?:星期|周)?\s*([1-7])$/.exec(s)
+  if (num) return Number(num[1])
+  const hit = DAYS.find(d => s === d.label || s === d.short || s === `星期${d.short}`)
+  return hit ? hit.value : ''
+}
+
+/** 一到十的中文写法（只会用到这一档，不写通用转换） */
+const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+
+/** 节次同上：「第3节」「第三节」「3」都认，认不出返回 '' */
+export function periodValue (text) {
+  const s = String(text ?? '').trim()
+  if (!s) return ''
+  // 「第3节」「3」「第 3」「3节」「第三节」都认
+  const m = /^第?\s*([0-9]{1,2}|[一二三四五六七八九十]{1,3})\s*节?$/.exec(s)
+  if (!m) return ''
+  const n = /^\d+$/.test(m[1]) ? Number(m[1]) : CN_NUM.indexOf(m[1]) + 1
+  return n >= 1 && n <= PERIODS.length ? n : ''
 }

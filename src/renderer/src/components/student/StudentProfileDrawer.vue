@@ -590,6 +590,7 @@ import { getRecordEditor } from '../../utils/recordEditorFields'
 import { logChangeTo } from '../../utils/operationLog'
 import { isFloatingLayer } from '../../utils/floatingLayer'
 import { uid, today, semesterWeekInfo } from '../../utils/dates'
+import { termOf, currentTermOf } from '../../utils/term'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
 import { isPassing, isExcellent } from '../../utils/scoreStats'
 import { buildScoreIndex, buildZongceIndex } from '../../utils/scoreIndex'
@@ -1040,9 +1041,15 @@ const currentPositions = computed(() => {
 // 同一份 —— 原来这里内联写了一份，跨周边界的那几个小时会与课表页差一周。
 const semesterInfo = computed(() => semesterWeekInfo(store.settings))
 
+// 课表按学期分开存（批次 4b），而这个抽屉只有一份小网格 —— 显示**当前学期**
+// 那一份（`currentTermOf`：设置里填的 → 数据里最新的 → ''）。
+// 老课表没有 term 字段，回落成 '' 时照常显示：升级上来的机器不会看到空课表。
 const classSchedule = computed(() => {
   if (!student.value?.class) return []
-  return (store.timetable || []).filter(t => t.className === student.value.class)
+  const term = currentTermOf('timetable', store.timetable, store.settings?.semesterLabel)
+  return (store.timetable || [])
+    .filter(t => t.className === student.value.class)
+    .filter(t => termOf('timetable', t, term) === term)
 })
 
 // 概览页顶部的小计数条：只显示有内容的域，避免一排 "0"。

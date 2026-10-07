@@ -248,6 +248,7 @@ import { ElMessage } from 'element-plus'
 import { today, toDateStr, uid, weekOfDate, weekRangeOf } from '../utils/dates'
 import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason } from '../utils/attendanceFields'
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
+import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -361,9 +362,20 @@ function addDaysStr(dateStr, n) {
 }
 
 // ---- 课表 ----
+//
+// 课表按学期分开存（批次 4b），而这一页只有一张按周排的网格：它上面不能同时
+// 趴着上学期和本学期的课（同一格会打架）。所以先收出**当前学期**那一份，
+// 下面的个人网格与班级考勤网格都从它筛 —— 与课表页看到的是同一份。
+//
+// 回落规则走 currentTermOf（utils/term.js）：设置里填的当前学期 → 数据里最新的
+// 那一学期 → ''。老课表没有 term 字段，回落成 '' 时照常显示，升级上来不会空。
+const currentLessons = computed(() => {
+  const term = currentTermOf('timetable', store.timetable, store.settings?.semesterLabel)
+  return (store.timetable || []).filter(t => termOf('timetable', t, term) === term)
+})
 const classLessons = computed(() => {
   if (!selectedStudent.value) return []
-  return (store.timetable || []).filter(t => t.className === selectedStudent.value.class)
+  return currentLessons.value.filter(t => t.className === selectedStudent.value.class)
 })
 function lessonOf(day, period) {
   return classLessons.value.find(t => t.dayOfWeek === day && t.period === period) || null
@@ -383,7 +395,7 @@ function recordOf(dateStr, period) {
 const classGrid = computed(() => {
   const cls = filterClass.value
   if (!cls) return null
-  const lessons = (store.timetable || []).filter(t => t.className === cls)
+  const lessons = currentLessons.value.filter(t => t.className === cls)
   const days = WEEK_DAYS.value
   const daySet = days.map(d => d.date)
   const weekRecs = (store.attendance || []).filter(a => {
