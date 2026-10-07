@@ -25,21 +25,18 @@
     />
 
     <!-- 分组卡片 -->
-    <div v-if="!ui.drillIn" class="org-groups">
-      <div
+    <ClassGrid v-if="!ui.drillIn" class="org-groups">
+      <ClassCard
         v-for="g in groups"
         :key="g.key"
-        class="org-group-card"
-        v-activate @click="ui.drillIn = g.key"
-      >
-        <div class="org-group-card__name">{{ g.label }}</div>
-        <div class="org-group-card__count">{{ g.count }} 人</div>
-        <div class="org-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
-      </div>
+        v-activate
+        v-bind="cardProps(g, ui.viewMode === 'class')"
+        @click="ui.drillIn = g.key"
+      />
       <EmptyState v-if="!groups.length" icon="UserFilled" title="暂无班团任职" description="点击右上角按钮新增任职记录">
         <template #action><el-button type="primary" @click="openAdd">新增任职</el-button></template>
       </EmptyState>
-    </div>
+    </ClassGrid>
 
     <!-- 钻取详情 -->
     <template v-else>
@@ -85,7 +82,7 @@ import { computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
-import { groupCount } from '../utils/group'
+import { groupCount, byLabel } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { uid, today } from '../utils/dates'
@@ -97,6 +94,9 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -160,15 +160,39 @@ const scopedRecords = computed(() => {
   return list
 })
 function groupKey(r) {
-  return ui.viewMode === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.position || '未分类')
+  return ui.viewMode === 'class' ? classNameOf(store, r.studentName) : (r.position || '未分类')
 }
-const groups = computed(() => groupCount(scopedRecords.value, (r) => groupKey(r)))
+const groups = computed(() => groupCount(scopedRecords.value, groupKey, {
+  // 按班分组时用班名自然序（「未分班」垫底）；按职务分组沿用按名升序
+  sort: ui.viewMode === 'class' ? classGroupSort : byLabel
+}))
 const detailRecords = computed(() => {
   if (!ui.drillIn) return []
   return scopedRecords.value
     .filter(r => groupKey(r) === ui.drillIn)
     .sort((a, b) => (a.endDate || 'z').localeCompare(b.endDate || 'z'))
 })
+
+/**
+ * 卡片的入参：按班级分的那一层给足班级级数字（人数 / 男女 / 关注来自学生
+ * 档案），按职务分的那一层只有「有几人」。画法统一在 ClassCard（本页此前
+ * 那份 `.org-group-card` 与另外七页逐字相同）。
+ */
+const classStatsMap = computed(() => classStats(store))
+function cardProps(g, isClass) {
+  if (!isClass) return { name: g.label, count: g.count, countLabel: '人' }
+  const st = classStatsMap.value.get(g.key) || EMPTY_STATS
+  return {
+    name: g.key,
+    count: st.total,
+    countLabel: '人',
+    male: st.male,
+    female: st.female,
+    focus: st.focus,
+    extraChips: [{ text: `任职 ${g.count} 条` }],
+    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+  }
+}
 
 </script>
 
@@ -212,31 +236,8 @@ const detailRecords = computed(() => {
 .org-student-card__term { font-size: 12px; color: var(--text-2); }
 .org-student-card__actions { display: flex; gap: 4px; margin-top: 4px; }
 
-/* 分组卡片 */
-.org-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-.org-group-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
-}
-.org-group-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
-  border-color: var(--accent);
-}
-.org-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
-.org-group-card__count { font-size: 12px; color: var(--text-3); }
-.org-group-card__arrow { color: var(--text-mute); }
+/* .org-groups / .org-group-card 于 2026-10-07 删除：换成共享的
+   ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。 */
 
 /* 返回条 */
 .sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

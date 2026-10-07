@@ -43,7 +43,27 @@ function gridClasses (src) {
   return out
 }
 
-/** 每个 <EmptyState> 的直接父元素 class 列表（靠开标签栈求，注释先剥掉） */
+/**
+ * 共享容器组件：标签名 → 它根元素上的栅格类（2026-10-07）。
+ *
+ * 八个栏目页的「分组卡片网格」原先各写一份 `display: grid`，所以"这个容器
+ * 是网格"在页面自己的 <style> 里就能看出来。统一到 `<ClassGrid>` 之后，
+ * 栅格声明搬进了组件文件，页面上只剩 `<ClassGrid class="xxx-groups">` ——
+ * 而**页面源码里那个 class 属性是 `xxx-groups`**（组件的 class 由运行时合并
+ * 进去，源码上看不出来），所以按类名匹配会让这些现场凭空消失：测试还在，
+ * 只是再也看不见它们了。这里按**标签**认这些容器。
+ */
+const SHARED_GRIDS = new Map([
+  ['ClassGrid', 'components/class/ClassGrid.vue']
+])
+
+function sharedGridClasses (tag) {
+  const rel = SHARED_GRIDS.get(tag)
+  if (!rel) return []
+  return [...gridClasses(readFileSync(new URL(`../src/renderer/src/${rel}`, import.meta.url), 'utf8'))]
+}
+
+/** 每个 <EmptyState> 的直接父元素（标签名 + class 列表，靠开标签栈求，注释先剥掉） */
 function emptyStateParents (src) {
   const tplMatch = /<template[^>]*>([\s\S]*)<\/template>/.exec(src)
   if (!tplMatch) return []
@@ -66,7 +86,8 @@ function emptyStateParents (src) {
       continue
     }
     if (name === 'EmptyState') {
-      found.push(stack.length ? stack[stack.length - 1].classes : [])
+      const top = stack[stack.length - 1]
+      found.push(top ? { tag: top.name, classes: top.classes } : { tag: '', classes: [] })
     }
     if (selfClose || VOID.has(name)) continue
     stack.push({ name, classes: classOf(attrs) })
@@ -79,11 +100,13 @@ function emptyStateInGrid () {
   const hits = []
   for (const file of vueFiles(ROOT)) {
     const src = readFileSync(file, 'utf8')
-    const grids = gridClasses(src)
-    if (!grids.size) continue
     const rel = file.slice(ROOT.length)
-    for (const parentClasses of emptyStateParents(src)) {
-      const via = parentClasses.filter((c) => grids.has(c))
+    for (const parent of emptyStateParents(src)) {
+      // ① 父元素是组件，而那个组件的根是网格（如 <ClassGrid>）
+      const via = sharedGridClasses(parent.tag)
+      // ② 父元素自己的 class 里有一个在本文件里声明成 display: grid 的
+      const grids = gridClasses(src)
+      for (const c of parent.classes) if (grids.has(c)) via.push(c)
       if (via.length) hits.push(`${rel} 的 .${via.join('/.')}`)
     }
   }

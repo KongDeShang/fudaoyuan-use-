@@ -81,23 +81,18 @@
       />
 
       <!-- 分组卡片 -->
-      <div v-if="!drillIn" class="comp-groups">
-        <div
+      <ClassGrid v-if="!drillIn" class="comp-groups">
+        <ClassCard
           v-for="g in groups"
           :key="g.key"
-          class="comp-group-card"
-          v-activate @click="openGroup(g.key)"
-        >
-          <div class="comp-group-card__name">{{ g.label }}</div>
-          <div class="comp-group-card__count">{{ g.count }} 人次</div>
-          <div class="comp-group-card__arrow">
-            <el-icon><ArrowRight /></el-icon>
-          </div>
-        </div>
+          v-activate
+          v-bind="cardProps(g, viewMode === 'class', '获奖')"
+          @click="openGroup(g.key)"
+        />
         <EmptyState v-if="!groups.length" icon="Trophy" title="暂无获奖记录" description="点击右上角按钮新增获奖">
           <template #action><el-button type="primary" @click="openAddAward">新增获奖</el-button></template>
         </EmptyState>
-      </div>
+      </ClassGrid>
 
       <!-- 组内记录 -->
       <template v-else>
@@ -167,23 +162,18 @@
       />
 
       <!-- 分组卡片 -->
-      <div v-if="!worksDrillIn" class="comp-groups">
-        <div
+      <ClassGrid v-if="!worksDrillIn" class="comp-groups">
+        <ClassCard
           v-for="g in worksGroups"
           :key="g.key"
-          class="comp-group-card"
-          v-activate @click="openWorksGroup(g.key)"
-        >
-          <div class="comp-group-card__name">{{ g.label }}</div>
-          <div class="comp-group-card__count">{{ g.count }} 人次</div>
-          <div class="comp-group-card__arrow">
-            <el-icon><ArrowRight /></el-icon>
-          </div>
-        </div>
+          v-activate
+          v-bind="cardProps(g, worksViewMode === 'class', '成果', '项')"
+          @click="openWorksGroup(g.key)"
+        />
         <EmptyState v-if="!worksGroups.length" icon="Document" title="暂无科创成果" description="点击右上角按钮新增成果">
           <template #action><el-button type="primary" @click="openAddWork">新增成果</el-button></template>
         </EmptyState>
-      </div>
+      </ClassGrid>
 
       <!-- 组内记录 -->
       <template v-else>
@@ -282,6 +272,9 @@ import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import CompClassTag from '../components/comp/CompClassTag.vue'
 import CompDetailDrawer from '../components/comp/CompDetailDrawer.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -490,7 +483,9 @@ const sortedComps = computed(() => {
 })
 
 // ===== 获奖按班级分组 =====
-const classGroups = computed(() => groupCount(scopedAwards.value, (r) => store.classOf(r.studentName) || '未分班'))
+// 班级那条口径走 classList 那一份（「未分班」垫底、班号自然序）
+function classKey(r) { return classNameOf(store, r.studentName) }
+const classGroups = computed(() => groupCount(scopedAwards.value, classKey, { sort: classGroupSort }))
 
 // ===== 获奖按赛事分组 =====
 const compGroups = computed(() => groupCount(scopedAwards.value, (r) => r.compName || '未注明赛事'))
@@ -499,13 +494,34 @@ const groups = computed(() => viewMode.value === 'class' ? classGroups.value : c
 
 const activeRecords = computed(() => {
   if (!drillIn.value) return []
-  let list = scopedAwards.value.filter(r => {
-    const key = viewMode.value === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.compName || '未注明赛事')
-    return key === drillIn.value
-  })
+  const keyOf = viewMode.value === 'class' ? classKey : (r) => r.compName || '未注明赛事'
+  let list = scopedAwards.value.filter(r => keyOf(r) === drillIn.value)
   if (detailTerm.value) list = list.filter(r => termOf(r) === detailTerm.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+
+/**
+ * 卡片的入参：按班级分的那一层给足班级级数字（人数 / 男女 / 关注来自学生
+ * 档案），按赛事 / 类型分的那一层只有「有几条」。画法统一在 ClassCard
+ * （本页此前那份 `.comp-group-card` 与另外七页逐字相同）。
+ *
+ * `word` / `unit` 由调用方给：获奖是「N 人次」，成果是「N 项」。
+ */
+const classStatsMap = computed(() => classStats(store))
+function cardProps(g, isClass, word, unit = '人次') {
+  if (!isClass) return { name: g.label, count: g.count, countLabel: unit }
+  const st = classStatsMap.value.get(g.key) || EMPTY_STATS
+  return {
+    name: g.key,
+    count: st.total,
+    countLabel: '人',
+    male: st.male,
+    female: st.female,
+    focus: st.focus,
+    extraChips: [{ text: `${word} ${g.count} ${unit}` }],
+    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+  }
+}
 
 const drillTitle = computed(() => {
   if (!drillIn.value) return ''
@@ -529,15 +545,13 @@ const scopedWorks = computed(() => {
   if (worksFilterTerm.value) list = list.filter(r => worksTermOf(r) === worksFilterTerm.value)
   return list
 })
-const worksClassGroups = computed(() => groupCount(scopedWorks.value, (r) => store.classOf(r.studentName) || '未分班'))
+const worksClassGroups = computed(() => groupCount(scopedWorks.value, classKey, { sort: classGroupSort }))
 const worksTypeGroups = computed(() => groupCount(scopedWorks.value, (r) => r.type || '未分类'))
 const worksGroups = computed(() => worksViewMode.value === 'class' ? worksClassGroups.value : worksTypeGroups.value)
 const activeWorks = computed(() => {
   if (!worksDrillIn.value) return []
-  let list = scopedWorks.value.filter(r => {
-    const key = worksViewMode.value === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.type || '未分类')
-    return key === worksDrillIn.value
-  })
+  const keyOf = worksViewMode.value === 'class' ? classKey : (r) => r.type || '未分类'
+  let list = scopedWorks.value.filter(r => keyOf(r) === worksDrillIn.value)
   if (worksDetailTerm.value) list = list.filter(r => worksTermOf(r) === worksDetailTerm.value)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
@@ -597,31 +611,10 @@ const timelineTitle = computed(() => {
 
 .award-toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 
-/* 分组卡片 */
-.comp-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-.comp-group-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
-}
-.comp-group-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
-  border-color: var(--accent);
-}
-.comp-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
-.comp-group-card__count { font-size: 12px; color: var(--text-3); }
-.comp-group-card__arrow { color: var(--text-mute); }
+/* .comp-groups / .comp-group-card 于 2026-10-07 删除：换成共享的
+   ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。 */
+/* .comp-groups / .comp-group-card 于 2026-10-07 删除：换成共享的
+   ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。 */
 
 /* 返回条 */
 .sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

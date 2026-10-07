@@ -17,23 +17,18 @@
     </div>
 
     <!-- 分组卡片 -->
-    <div v-if="!ui.drillIn" class="finance-groups">
-      <div
+    <ClassGrid v-if="!ui.drillIn" class="finance-groups">
+      <ClassCard
         v-for="g in groups"
         :key="g.key"
-        class="finance-group-card"
-        v-activate @click="ui.drillIn = g.key"
-      >
-        <div class="finance-group-card__name">{{ g.label }}</div>
-        <div class="finance-group-card__count">{{ g.count }} 条记录</div>
-        <div class="finance-group-card__arrow">
-          <el-icon><ArrowRight /></el-icon>
-        </div>
-      </div>
+        v-activate
+        v-bind="cardProps(g, ui.viewMode === 'class')"
+        @click="ui.drillIn = g.key"
+      />
       <EmptyState v-if="!groups.length" icon="Money" title="暂无家庭困难记录" description="点击右上角按钮新增记录">
         <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
       </EmptyState>
-    </div>
+    </ClassGrid>
 
     <!-- 组内记录 -->
     <template v-else>
@@ -112,7 +107,10 @@ import { groupCount } from '../utils/group'
 import { today, termOfDate, TERM_OPTIONS } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
+import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 import { FINANCE_TYPES, POVERTY_LEVEL_LABELS, POVERTY_BASIS, financeLevelOptions, financeStatusOptions } from '../utils/constants/school'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -188,22 +186,47 @@ function levelLabel(record) {
 }
 
 // ===== 按班级分组 =====
-const classGroups = computed(() => groupCount(scopedFinance.value, (r) => store.classOf(r.studentName) || '未分班'))
+// 分组键与排序都走 classList 那一份（班级口径只有一处：「未分班」垫底、
+// 班号自然序 —— 以前是 `localeCompare`，「计算机10班」会排到「计算机2班」前面）
+const classGroups = computed(() => groupCount(scopedFinance.value, classKey, { sort: classGroupSort }))
 
 // ===== 按评定等级分组 =====
-const levelGroups = computed(() => groupCount(scopedFinance.value, (r) => `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`))
+const levelGroups = computed(() => groupCount(scopedFinance.value, levelKey))
 
 const groups = computed(() => ui.viewMode === 'class' ? classGroups.value : levelGroups.value)
 
+/** 这一页的「按班分组」有两条分支：分组、钻取，都指着同一个键 */
+function classKey(r) { return classNameOf(store, r.studentName) }
+function levelKey(r) { return `${r.type || '其他'} · ${levelLabel(r) || '未定级'}` }
+
 const activeRecords = computed(() => {
   if (!ui.drillIn) return []
-  return scopedFinance.value.filter(r => {
-    const key = ui.viewMode === 'class'
-      ? store.classOf(r.studentName) || '未分班'
-      : `${r.type || '其他'} · ${levelLabel(r) || '未定级'}`
-    return key === ui.drillIn
-  })
+  const keyOf = ui.viewMode === 'class' ? classKey : levelKey
+  return scopedFinance.value.filter(r => keyOf(r) === ui.drillIn)
 })
+
+/**
+ * 卡片的入参：按班级分的那一层给足班级级数字（人数 / 男女 / 关注来自学生
+ * 档案），按评定等级分的那一层只有「有几条记录」。
+ *
+ * 卡片本身的画法统一在 ClassCard（本页此前那份 `.finance-group-card` 与
+ * 另外七页逐字相同，只有圆角与列宽各写各的）。
+ */
+const classStatsMap = computed(() => classStats(store))
+function cardProps(g, isClass) {
+  if (!isClass) return { name: g.label, count: g.count, countLabel: '条记录' }
+  const st = classStatsMap.value.get(g.key) || EMPTY_STATS
+  return {
+    name: g.key,
+    count: st.total,
+    countLabel: '人',
+    male: st.male,
+    female: st.female,
+    focus: st.focus,
+    extraChips: [{ text: `困难记录 ${g.count} 条` }],
+    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+  }
+}
 
 const drillTitle = computed(() => {
   if (!ui.drillIn) return ''
@@ -237,31 +260,8 @@ const timelineTitle = computed(() => {
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 
-/* 分组卡片 */
-.finance-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-.finance-group-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
-}
-.finance-group-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
-  border-color: var(--accent);
-}
-.finance-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
-.finance-group-card__count { font-size: 12px; color: var(--text-3); }
-.finance-group-card__arrow { color: var(--text-mute); }
+/* .finance-groups / .finance-group-card 于 2026-10-07 删除：换成共享的
+   ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。 */
 
 /* 返回条 */
 .sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

@@ -14,21 +14,18 @@
     </div>
 
     <!-- 班级分类卡片 -->
-    <div v-if="!drillIn" class="meet-groups">
-      <div
+    <ClassGrid v-if="!drillIn" class="meet-groups">
+      <ClassCard
         v-for="g in groups"
-        :key="g.key"
-        class="meet-group-card"
-        v-activate @click="drillIn = g.key"
-      >
-        <div class="meet-group-card__name">{{ g.label }}</div>
-        <div class="meet-group-card__count">{{ g.count }} 次</div>
-        <div class="meet-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
-      </div>
+        :key="g.className"
+        v-activate
+        v-bind="cardProps(g)"
+        @click="drillIn = g.className"
+      />
       <EmptyState v-if="!groups.length" icon="Notebook" title="暂无班会记录" description="点击右上角按钮新增班会记录">
         <template #action><el-button type="primary" @click="openAdd">新增班会</el-button></template>
       </EmptyState>
-    </div>
+    </ClassGrid>
 
     <!-- 班内时间线 -->
     <template v-else>
@@ -71,10 +68,14 @@ import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { useGroupDrill } from '../utils/useGroupDrill'
 import { MEETING_TYPES } from '../utils/constants/status'
+import { sortClasses, UNKNOWN_CLASS, classInfoOf } from '../utils/classList'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
 
 const store = useAppStore()
 
@@ -107,23 +108,50 @@ const scopedRecords = computed(() => {
   if (meetType.value !== '全部') list = list.filter(r => (r.type || '辅导员主题班会') === meetType.value)
   return list
 })
-const groups = computed(() => {
-  const map = {}
-  for (const r of scopedRecords.value) {
-    const k = r.class || '未分班'
-    map[k] = (map[k] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
-const detailRecords = computed(() => {
-  if (!drillIn.value) return []
-  return scopedRecords.value
-    .filter(r => (r.class || '未分班') === drillIn.value)
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+
+/**
+ * 分组骨架走 useGroupDrill —— 与其他分组页同一份实现。
+ *
+ * 本页只声明"按什么分组"：班会没有学生（它是一场开给某个班的活动），
+ * 所以外键是记录自己的 `class` 字段，不是从学生档案反查班名。
+ *
+ * 排序换成 `sortClasses`：以前是 `localeCompare`，于是「计算机10班」排在
+ * 「计算机2班」前面，而「未分班」按拼音插在十个真班中间 —— 后者不是一个班，
+ * 是"记录里的班名没填"的兜底分组，它应该在最后。
+ */
+const { classGroups } = useGroupDrill(store, {
+  collection: 'meeting',
+  source: () => scopedRecords.value,
+  keyOf: (r) => r.class || UNKNOWN_CLASS
 })
 
+const groups = computed(() => {
+  const byName = new Map(classGroups.value.map(g => [g.className, g]))
+  return sortClasses([...byName.keys()]).map(n => byName.get(n))
+})
+
+const detailRecords = computed(() => {
+  const g = classGroups.value.find(x => x.className === drillIn.value)
+  return [...(g?.records || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+})
+
+/**
+ * 卡片的入参。
+ *
+ * 与另外七个栏目有一点不同：这里大数字是**班会的次数**，不是班级人数。
+ * 班名在本页是手填的（表单里是个输入框，占位是「适用班级」），不一定对得上
+ * 花名册 —— 拿它去查学生档案，查不到就会在卡片上写一个「0 人」，那比不写更糟。
+ * 班主任照旧能显示：班名若正好是设置里登记过的班，就把班主任挂上；不是就留空。
+ */
+function cardProps(g) {
+  return {
+    name: g.className,
+    count: g.records.length,
+    countLabel: '次',
+    extraChips: g.lastDate ? [{ text: `最近 ${g.lastDate}` }] : [],
+    headTeacher: classInfoOf(store, g.className).headTeacher || ''
+  }
+}
 </script>
 
 <style scoped>
@@ -141,31 +169,8 @@ const detailRecords = computed(() => {
 .meeting-item__attend { font-size: 12px; color: var(--text-mute); margin-top: 6px; }
 .meeting-item__actions { display: flex; gap: 4px; flex-shrink: 0; }
 
-/* 班级分类卡片 */
-.meet-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-.meet-group-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
-}
-.meet-group-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
-  border-color: var(--accent);
-}
-.meet-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
-.meet-group-card__count { font-size: 12px; color: var(--text-3); }
-.meet-group-card__arrow { color: var(--text-mute); }
+/* .meet-groups / .meet-group-card 于 2026-10-07 删除：换成共享的
+   ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。 */
 
 /* 返回条 */
 .sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

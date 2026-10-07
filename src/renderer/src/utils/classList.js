@@ -78,12 +78,41 @@ export function naturalCompare(a, b) {
  * 插在中间（'未' 在 '计' 前面还是后面要看数据），混在十个真班中间很难看。
  */
 export function sortClasses(list) {
-  return [...list].filter(Boolean).sort((a, b) => {
-    const au = a === UNKNOWN_CLASS
-    const bu = b === UNKNOWN_CLASS
-    if (au !== bu) return au ? 1 : -1
-    return naturalCompare(a, b)
-  })
+  return [...list].filter(Boolean).sort(classCompare)
+}
+
+/**
+ * 两个**班名**的先后：自然序，「未分班」垫底。上面 `sortClasses` 用的就是它。
+ */
+export function classCompare(a, b) {
+  const au = a === UNKNOWN_CLASS
+  const bu = b === UNKNOWN_CLASS
+  if (au !== bu) return au ? 1 : -1
+  return naturalCompare(a, b)
+}
+
+/**
+ * `groupCount` 的 `sort` 选项：按班名自然序、「未分班」垫底。
+ *
+ * 类卡片的分组排序此前一律是 `a.label.localeCompare(b.label)`，于是
+ * 「计算机10班」排在「计算机2班」前面，而「未分班」按拼音插在十个真班中间。
+ * 分组对象是 `{ key, label, count }`，按班名比 —— 取 key 优先（它是分组键，
+ * label 只是显示文字）。
+ */
+export function classGroupSort(a, b) {
+  return classCompare(a?.key ?? a?.label, b?.key ?? b?.label)
+}
+
+/**
+ * 一名学生归到哪个班：**从姓名回查学生档案**，查不到才归「未分班」。
+ *
+ * 这段 `store.classOf(name) || '未分班'` 此前在九个页面里各写一遍，于是
+ * 同一份数据在不同页面上可能落进不同的组（有的页面还顺手拿记录自带的
+ * `className` 兜底，有的不拿）。口径只有一处：学生此刻归哪个班。
+ * 与 `useGroupDrill` 的默认 `keyOf`、`warnClue` 的分班方式是同一个。
+ */
+export function classNameOf(store, studentName) {
+  return store?.classOf?.(studentName) || UNKNOWN_CLASS
 }
 
 /**

@@ -270,3 +270,50 @@ describe('班级卡片不再各页一份', () => {
     expect(home).toContain('managedClasses(store)')
   })
 })
+
+/**
+ * B 族（2026-10-07）。批次 1 只换了 A 族四页，另外八页的卡片当时仍是各写一份：
+ * 圆角 14px、列宽 220/230px 两种、hover 又一套，与 A 族刚统一的卡片并排看就是
+ * 两种货。这一批随 useGroupDrill 铺开时一并换掉。
+ */
+describe('B 族八个分组页也用同一张卡片', () => {
+  const PAGES = ['Psych', 'Finance', 'Honor', 'Comp', 'Org', 'Meeting', 'Party', 'Alumni']
+
+  it('八个页面都 import 了共享的 ClassGrid + ClassCard', () => {
+    for (const p of PAGES) {
+      const src = read(`views/${p}.vue`)
+      expect(src, `${p}.vue 应当 import ClassCard`).toContain("import ClassCard from '../components/class/ClassCard.vue'")
+      expect(src, `${p}.vue 应当 import ClassGrid`).toContain("import ClassGrid from '../components/class/ClassGrid.vue'")
+      expect(src, `${p}.vue 应当用 <ClassCard`).toContain('<ClassCard')
+    }
+  })
+
+  it('各写一份的 .xxx-group-card 样式规则都删干净了', () => {
+    // 只认"行首的选择器"：注释里提到旧名字是在说明删了什么，不是死规则。
+    for (const p of PAGES) {
+      const src = read(`views/${p}.vue`)
+      expect(src, `${p}.vue 里还留着 .xxx-group-card 规则`)
+        .not.toMatch(/^\s*\.\w+-group-card[\w-]*\s*[,{]/m)
+    }
+  })
+
+  it('按班级分的那一层：大数字是花名册人数，本栏目自己的数挂成一条 chip', () => {
+    // 这六页的班名来自学生档案，查得到人数；Meeting/Alumni 的班名是记录里
+    // 手填/归档时的字面量，查不到也不能瞎写一个「0 人」（见各自 cardProps 的注释）。
+    for (const p of ['Psych', 'Finance', 'Honor', 'Comp', 'Org']) {
+      const src = read(`views/${p}.vue`)
+      expect(src, `${p}.vue 应当用 classStats 取班级人数`).toContain('classStats(store)')
+      expect(src, `${p}.vue 的卡片应当把本栏目的数挂成 chip`)
+        .toMatch(/extraChips: \[\{ text: `[^`]*\$\{g\.count\}/)
+    }
+    // 党团这一页的分组来自 useGroupDrill，组上没有 count 字段 —— 那条
+    // 「每名学生只留最新一条」的流程让 records.length 本身就是团员人数。
+    const party = read('views/Party.vue')
+    expect(party).toContain('classStats(store)')
+    expect(party).toMatch(/extraChips: \[\{ text: `[^`]*\$\{g\.records\.length\}/)
+    for (const p of ['Meeting', 'Alumni']) {
+      const src = read(`views/${p}.vue`)
+      expect(src, `${p}.vue 不该去查花名册人数`).not.toContain('classStats(store)')
+    }
+  })
+})

@@ -71,23 +71,18 @@
     <!-- 团员发展：按班级分类卡片视图 -->
     <template v-else>
       <!-- 班级卡片 -->
-      <div v-if="!leagueDrillIn" class="party-groups">
-        <div
+      <ClassGrid v-if="!leagueDrillIn" class="party-groups">
+        <ClassCard
           v-for="g in leagueGroups"
-          :key="g.key"
-          class="party-group-card"
-          v-activate @click="leagueDrillIn = g.key"
-        >
-          <div class="party-group-card__name">{{ g.label }}</div>
-          <div class="party-group-card__count">{{ g.count }} 人</div>
-          <div class="party-group-card__arrow">
-            <el-icon><ArrowRight /></el-icon>
-          </div>
-        </div>
+          :key="g.className"
+          v-activate
+          v-bind="cardProps(g)"
+          @click="leagueDrillIn = g.className"
+        />
         <EmptyState v-if="!leagueGroups.length" icon="Flag" title="暂无团员发展记录" description="点击右上角按钮新增记录">
           <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
         </EmptyState>
-      </div>
+      </ClassGrid>
 
       <!-- 班内记录 -->
       <template v-else>
@@ -153,6 +148,8 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { uid, today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { useGroupDrill } from '../utils/useGroupDrill'
+import { sortClasses, classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -160,6 +157,8 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
 
 const store = useAppStore()
 
@@ -245,22 +244,45 @@ const leagueScoped = computed(() => {
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
   return list
 })
+/**
+ * 分组骨架走 useGroupDrill —— 与本栏目其他分组页同一份实现（此前这里又是
+ * 手写的一张 map）。分组键用**默认的** `store.classOf(studentName) || '未分班'`：
+ * 这条流程按"这个学生现在归哪个班"分，正是默认口径。
+ *
+ * 排序换成 `sortClasses`：以前是 `localeCompare`，于是「计算机10班」排在
+ * 「计算机2班」前面，而「未分班」按拼音插在十个真班中间。
+ */
+const { classGroups: leagueClassGroups } = useGroupDrill(store, {
+  collection: 'party',
+  source: () => leagueScoped.value
+})
 const leagueGroups = computed(() => {
-  const map = {}
-  for (const r of leagueScoped.value) {
-    const c = store.classOf(r.studentName) || '未分班'
-    map[c] = (map[c] || 0) + 1
-  }
-  return Object.entries(map)
-    .map(([key, count]) => ({ key, label: key, count }))
-    .sort((a, b) => a.label.localeCompare(b.label))
+  const byName = new Map(leagueClassGroups.value.map(g => [g.className, g]))
+  return sortClasses([...byName.keys()]).map(n => byName.get(n))
 })
 const leagueRecords = computed(() => {
-  if (!leagueDrillIn.value) return []
-  return leagueScoped.value
-    .filter(r => (store.classOf(r.studentName) || '未分班') === leagueDrillIn.value)
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  const g = leagueClassGroups.value.find(x => x.className === leagueDrillIn.value)
+  return [...(g?.records || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+
+/**
+ * 卡片的入参：大数字是**班级人数**（花名册口径，与另外七页一致），
+ * 本栏目自己的那个数（这班有几名团员在发展）挂成一条 chip。
+ */
+const classStatsMap = computed(() => classStats(store))
+function cardProps(g) {
+  const st = classStatsMap.value.get(g.className) || EMPTY_STATS
+  return {
+    name: g.className,
+    count: st.total,
+    countLabel: '人',
+    male: st.male,
+    female: st.female,
+    focus: st.focus,
+    extraChips: [{ text: `团员 ${g.records.length} 人` }],
+    headTeacher: classInfoOf(store, g.className).headTeacher || ''
+  }
+}
 
 // ===== 学生阶段时间线抽屉 =====
 const timelineOpen = ref(false)
@@ -354,31 +376,8 @@ function stageVariant(s) {
 .honor-tl-line { font-size: 12px; color: var(--text-3); margin-top: 4px; }
 .honor-tl-notes { font-size: 12px; color: var(--text-2); margin-top: 4px; }
 
-/* 团员发展：班级分组卡片 */
-.party-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-.party-group-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
-}
-.party-group-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
-  border-color: var(--accent);
-}
-.party-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
-.party-group-card__count { font-size: 12px; color: var(--text-3); }
-.party-group-card__arrow { color: var(--text-mute); }
+/* .party-groups / .party-group-card 于 2026-10-07 删除：换成共享的
+   ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。 */
 
 /* 返回条 */
 .sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

@@ -25,23 +25,18 @@
     />
 
     <!-- 分组卡片 -->
-    <div v-if="!ui.drillIn" class="honor-groups">
-      <div
+    <ClassGrid v-if="!ui.drillIn" class="honor-groups">
+      <ClassCard
         v-for="g in groups"
         :key="g.key"
-        class="honor-group-card"
-        v-activate @click="openGroup(g.key)"
-      >
-        <div class="honor-group-card__name">{{ g.label }}</div>
-        <div class="honor-group-card__count">{{ g.count }} 人次</div>
-        <div class="honor-group-card__arrow">
-          <el-icon><ArrowRight /></el-icon>
-        </div>
-      </div>
+        v-activate
+        v-bind="cardProps(g, ui.viewMode === 'class')"
+        @click="openGroup(g.key)"
+      />
       <EmptyState v-if="!groups.length" icon="Trophy" title="暂无荣誉记录" description="点击右上角按钮新增荣誉">
         <template #action><el-button type="primary" @click="openAdd">新增荣誉</el-button></template>
       </EmptyState>
-    </div>
+    </ClassGrid>
 
     <!-- 组内记录 -->
     <template v-else>
@@ -131,6 +126,9 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -231,23 +229,46 @@ function onBatchSubmit({ names, values }) {
   ElMessage.success(`已为 ${created.length} 名学生登记荣誉`)
 }
 
+// ===== 分组键：两条分支各一份，分组与钻取都指着同一个键 =====
+// 班级那条走 classList（「未分班」垫底、班号自然序）；奖项那条按类型展开子类
+function classKey(r) { return classNameOf(store, r.studentName) }
+function typeKey(r) { return r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他') }
+
 // ===== 按班级分组 =====
-const classGroups = computed(() => groupCount(scopedHonor.value, (r) => store.classOf(r.studentName) || '未分班'))
+const classGroups = computed(() => groupCount(scopedHonor.value, classKey, { sort: classGroupSort }))
 
 // ===== 按荣誉奖项分组（单项奖学金按子类展开） =====
-const typeGroups = computed(() => groupCount(scopedHonor.value, (r) => r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他')))
+const typeGroups = computed(() => groupCount(scopedHonor.value, typeKey))
 
 const groups = computed(() => ui.viewMode === 'class' ? classGroups.value : typeGroups.value)
 
 const activeRecords = computed(() => {
   if (!ui.drillIn) return []
-  let list = scopedHonor.value.filter(r => {
-    const key = ui.viewMode === 'class' ? (store.classOf(r.studentName) || '未分班') : (r.type === '单项奖学金' ? (r.subtype || '单项奖学金') : (r.type || '其他'))
-    return key === ui.drillIn
-  })
+  const keyOf = ui.viewMode === 'class' ? classKey : typeKey
+  let list = scopedHonor.value.filter(r => keyOf(r) === ui.drillIn)
   if (ui.detailTerm) list = list.filter(r => termOf(r) === ui.detailTerm)
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+
+/**
+ * 卡片的入参：按班级分的那一层给足班级级数字（人数 / 男女 / 关注来自学生
+ * 档案），按奖项分的那一层只有「有几人次」。画法统一在 ClassCard。
+ */
+const classStatsMap = computed(() => classStats(store))
+function cardProps(g, isClass) {
+  if (!isClass) return { name: g.label, count: g.count, countLabel: '人次' }
+  const st = classStatsMap.value.get(g.key) || EMPTY_STATS
+  return {
+    name: g.key,
+    count: st.total,
+    countLabel: '人',
+    male: st.male,
+    female: st.female,
+    focus: st.focus,
+    extraChips: [{ text: `荣誉 ${g.count} 人次` }],
+    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+  }
+}
 
 const drillTitle = computed(() => {
   if (!ui.drillIn) return ''
@@ -281,31 +302,8 @@ const timelineTitle = computed(() => {
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 
-/* 分组卡片 */
-.honor-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-.honor-group-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
-}
-.honor-group-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
-  border-color: var(--accent);
-}
-.honor-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
-.honor-group-card__count { font-size: 12px; color: var(--text-3); }
-.honor-group-card__arrow { color: var(--text-mute); }
+/* .honor-groups / .honor-group-card 于 2026-10-07 删除：换成共享的
+   ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。 */
 
 /* 返回条 */
 .sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }

@@ -1,7 +1,5 @@
 import { ref, computed } from 'vue'
-
-/** 查不到班级的记录归到这一组（四个栏目原来都写死这个串） */
-const UNKNOWN_CLASS = '未分班'
+import { UNKNOWN_CLASS, classNameOf } from './classList'
 
 /**
  * 「班级卡片 → 班级抽屉（学生列表）→ 学生抽屉（时间线）」这套钻取。
@@ -44,7 +42,7 @@ export function useGroupDrill(store, {
   source,
   nameOf = (r) => r.studentName,
   dateOf = (r) => r.date,
-  keyOf = (r) => store.classOf(nameOf(r)) || UNKNOWN_CLASS,
+  keyOf = (r) => classNameOf(store, nameOf(r)),
   filterGroups = null,
   groupSort = (a, b) => String(b.lastDate).localeCompare(String(a.lastDate)),
   groupExtra = null,

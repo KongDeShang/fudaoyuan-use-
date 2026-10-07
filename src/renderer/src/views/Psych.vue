@@ -54,21 +54,18 @@
           </div>
         </div>
       </div>
-      <div class="psych-groups">
-        <div
+      <ClassGrid class="psych-groups">
+        <ClassCard
           v-for="g in groups"
           :key="g.key"
-          class="psych-group-card"
-          v-activate @click="ui.level1 = g.key"
-        >
-          <div class="psych-group-card__name">{{ g.label }}</div>
-          <div class="psych-group-card__count">{{ g.count }} 人次</div>
-          <div class="psych-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
-        </div>
+          v-activate
+          v-bind="cardProps(g, ui.viewMode === 'class')"
+          @click="ui.level1 = g.key"
+        />
         <EmptyState v-if="!groups.length" icon="FirstAidKit" title="暂无心理摸排记录" description="点击右上角按钮新增摸排记录">
           <template #action><el-button type="primary" @click="openAdd">新增摸排</el-button></template>
         </EmptyState>
-      </div>
+      </ClassGrid>
     </template>
 
     <!-- 二级卡片：按班级视图=班内时间节点；按时间节点视图=节点下班级 -->
@@ -78,19 +75,16 @@
         <span class="sub-back__title">{{ level1Title }}</span>
         <ActiveFilterTag label="班级" :value="ui.level1 ? ui.filterClass : ''" @clear="ui.filterClass = ''" />
       </div>
-      <div class="psych-groups">
-        <div
+      <ClassGrid class="psych-groups">
+        <ClassCard
           v-for="g in groups2"
           :key="g.key"
-          class="psych-group-card"
-          v-activate @click="ui.level2 = g.key"
-        >
-          <div class="psych-group-card__name">{{ g.label }}</div>
-          <div class="psych-group-card__count">{{ g.count }} 人次</div>
-          <div class="psych-group-card__arrow"><el-icon><ArrowRight /></el-icon></div>
-        </div>
+          v-activate
+          v-bind="cardProps(g, ui.viewMode === 'period')"
+          @click="ui.level2 = g.key"
+        />
         <EmptyState v-if="!groups2.length" icon="FirstAidKit" title="暂无摸排记录" description="该分组暂无心理摸排记录" />
-      </div>
+      </ClassGrid>
     </template>
 
     <!-- 学生列表 -->
@@ -159,6 +153,9 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
+import { classStats, classInfoOf, EMPTY_STATS, classNameOf, classGroupSort } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -297,12 +294,12 @@ const groups = computed(() => {
   const byClass = ui.viewMode === 'class'
   return groupCount(
     scopedRecords.value,
-    byClass ? (r) => store.classOf(r.studentName) || '未分班' : (r) => periodOf(r.date, granularity.value),
+    byClass ? (r) => classNameOf(store, r.studentName) : (r) => periodOf(r.date, granularity.value),
     {
       labelOf: (key) => (byClass ? key : periodLabel(key, granularity.value)),
-      // 按班级：班级名升序；按时间：节点从近到远
+      // 按班级：班名自然序（「未分班」垫底）；按时间：节点从近到远
       sort: byClass
-        ? (a, b) => String(a.label).localeCompare(String(b.label))
+        ? classGroupSort
         : (a, b) => String(b.key).localeCompare(String(a.key)),
       // 没有日期的记录进不了任何时间节点
       skipEmptyKey: true
@@ -322,7 +319,7 @@ const groups2 = computed(() => {
   if (!ui.level1) return []
   if (ui.viewMode === 'class') {
     // 选中的班级下，再按时间节点分
-    const records = scopedRecords.value.filter(r => (store.classOf(r.studentName) || '未分班') === ui.level1)
+    const records = scopedRecords.value.filter(r => classNameOf(store, r.studentName) === ui.level1)
     return groupCount(records, (r) => periodOf(r.date, granularity.value), {
       labelOf: (key) => periodLabel(key, granularity.value),
       sort: (a, b) => String(b.key).localeCompare(String(a.key)),
@@ -331,8 +328,35 @@ const groups2 = computed(() => {
   }
   // 选中的时间节点下，再按班级分
   const records = scopedRecords.value.filter(r => periodOf(r.date, granularity.value) === ui.level1)
-  return groupCount(records, (r) => store.classOf(r.studentName) || '未分班')
+  return groupCount(records, (r) => classNameOf(store, r.studentName), { sort: classGroupSort })
 })
+
+/**
+ * 卡片的入参。
+ *
+ * 「这一层是按班级分的吗」由调用方判断（一级看 viewMode，二级正好相反），
+ * 因为分组键是班名时才有班级级的数字可言：人数 / 男女 / 重点关注来自学生
+ * 档案（`classStats`），而这一层自己的数（摸排 N 人次）走 chips。
+ * 按时间节点分的那一层只是一张「有几个数」的小卡片，硬塞班级数字是错的。
+ *
+ * 这些卡片原先每页各画一份（`.psych-group-card` 等八个页面八份样式），
+ * 统一到 ClassCard 之后，圆角 / 列宽 / hover 只有一个来源。
+ */
+const classStatsMap = computed(() => classStats(store))
+function cardProps(g, isClass) {
+  if (!isClass) return { name: g.label, count: g.count, countLabel: '人次' }
+  const st = classStatsMap.value.get(g.key) || EMPTY_STATS
+  return {
+    name: g.key,
+    count: st.total,
+    countLabel: '人',
+    male: st.male,
+    female: st.female,
+    focus: st.focus,
+    extraChips: [{ text: `摸排 ${g.count} 人次` }],
+    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+  }
+}
 
 const level2Title = computed(() => {
   if (!ui.level1 || !ui.level2) return ''
@@ -347,11 +371,11 @@ const studentList = computed(() => {
   if (!ui.level1 || !ui.level2) return []
   let list = scopedRecords.value
   if (ui.viewMode === 'class') {
-    list = list.filter(r => (store.classOf(r.studentName) || '未分班') === ui.level1
+    list = list.filter(r => classNameOf(store, r.studentName) === ui.level1
       && periodOf(r.date, granularity.value) === ui.level2)
   } else {
     list = list.filter(r => periodOf(r.date, granularity.value) === ui.level1
-      && (store.classOf(r.studentName) || '未分班') === ui.level2)
+      && classNameOf(store, r.studentName) === ui.level2)
   }
   return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
@@ -410,31 +434,9 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
   white-space: nowrap;
 }
 
-/* 分组卡片 */
-.psych-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-.psych-group-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
-}
-.psych-group-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
-  border-color: var(--accent);
-}
-.psych-group-card__name { font-size: 15px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
-.psych-group-card__count { font-size: 12px; color: var(--text-3); }
-.psych-group-card__arrow { color: var(--text-mute); }
+/* .psych-groups（分组卡片栅格）与 .psych-group-card 于 2026-10-07 删除：
+   换成共享的 ClassGrid + ClassCard（本页此前那份与其他七页逐字相同）。
+   `class="psych-groups"` 仍留在 <ClassGrid> 上，只是给这一层一个可寻址的名字。 */
 
 /* 返回条 */
 .sub-back { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
