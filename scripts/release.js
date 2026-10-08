@@ -143,6 +143,17 @@ if (!exe.length) {
   fs.writeFileSync(path.join(outDir, 'latest.yml'), latestYmlFor(exe, outDir))
   fs.writeFileSync(path.join(outDir, 'SHA256SUMS.txt'), exe.map(f =>
     `${crypto.createHash('sha256').update(fs.readFileSync(path.join(outDir, f))).digest('hex')}  ${f}`).join('\n') + '\n')
+  // ── 额外产出一份"固定名"安装包，供网页"始终下载最新" ─────────────────────
+  // artifactName 里的 ${version} 是差分更新的锚点，不能去掉；于是这里再复制一份
+  // 不带版本号的副本（仅 win），让推广页链接永远指向最新版：
+  //   https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe
+  // 版本化名用于自动更新（latest.yml 指向它）；固定名副本只服务落地页，互不干扰。
+  if (exe.length) {
+    const STABLE = 'edu-workbench-setup.exe'
+    const src = path.join(outDir, exe[0])
+    const dst = path.join(outDir, STABLE)
+    if (src !== dst) { fs.copyFileSync(src, dst); console.log(`已生成固定名副本 ${STABLE}（供网页"始终下载最新"）`) }
+  }
   console.log(`${OUT}/latest.yml 与 SHA256SUMS.txt 已生成`)
 }
 
@@ -217,7 +228,11 @@ const notes = [
   '',
   '- 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；',
   '- 缺 .blockmap → 差分下载静默退化成全量下载（215MB，用户白下）；',
-  '- **不要删除旧版本的 Release** —— 旧 blockmap 是差分下载的另一半。'
+  '- **不要删除旧版本的 Release** —— 旧 blockmap 是差分下载的另一半。',
+  '',
+  '## 网页下载链接',
+  `- 推广页固定指向 \`releases/latest/download/edu-workbench-setup.exe\`（本脚本生成的那份固定名副本）—— 永远是最新版。`,
+  `- 自动更新仍走版本化安装包（\`latest.yml\` 指向），两者互不干扰。`
 ].join('\n')
 fs.writeFileSync(path.join(root, 'RELEASE_NOTES.md'), notes + '\n')
 console.log('RELEASE_NOTES.md 已生成')
