@@ -104,7 +104,12 @@ win:
   # ⚠️ 别手改这里的命名规则：electron-updater 找**上一个版本**的 blockmap 的办法是把
   # 安装包 URL 里的版本号替换成旧版本号（见下面 differentialPackage 的说明），
   # 产物名里的 ${version} 正是那条替换的锚点。
-  artifactName: "${productName}-${version}-setup.${ext}"
+  #
+  # 前缀必须是 ASCII（edu-workbench 取自 package.json 的 name），不能用 ${productName}
+  # （教育工作台）：2026-10-09 实测 gh release upload 在本机把非 ASCII 文件名截成
+  # `-2.1.0-setup.exe`，而 latest.yml 指向中文原名，客户端更新会 404。ASCII 后三者一致，
+  # 自动更新（含差分）才成立。安装后应用名仍是「教育工作台」，不受影响。
+  artifactName: "edu-workbench-${version}-setup.${ext}"
 
 nsis:
   oneClick: false
