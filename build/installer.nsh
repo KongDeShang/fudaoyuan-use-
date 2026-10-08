@@ -21,19 +21,19 @@
 ;
 ; ② **不要定义 customFinishPage**。assistedInstaller.nsh 里那是 if/else：
 ;    一旦检测到 customFinishPage，它自带的 StartApp + MUI_FINISHPAGE_RUN
-;    （也就是两份 yml 里 runAfterFinish: true 那个「运行 教育工作台」勾选框）
-;    就整段被跳过。在完成页上多写一句话的代价，是装完不再自动启动 ——
-;    那条承诺写在两份 electron-builder*.yml 里，比这值钱。
+;    （也就是 electron-builder.yml 里 runAfterFinish: true 那个「运行 教育工作台」
+;    勾选框）就整段被跳过。在完成页上多写一句话的代价，是装完不再自动启动 ——
+;    那条承诺写在配置里，比这值钱。
 ;
-; ③ 文案**不区分离线包 / 在线包**。两份配置共用这一个文件，是
-;    「两包之间只有三处差异（output / extraResources / artifactName）」那条约定的一部分；
-;    这里一旦分叉，那条约定的账就再也算不清了。（离线包 470MB 模型带来的
-;    "装得慢、占地方"这类话，属于发布说明，不属于向导。）
+; ③ 文案**只描述一种发行形态**。曾经有"离线包 / 在线包"两份，向导共用这一个文件
+;    以免两份文案分叉；现在只有一份（理由见 electron-builder.yml 文件头），
+;    所以这里更不该出现"带不带模型""装得慢、占地方"这类话 ——
+;    那属于发布说明，不属于向导。
 ;
 ; ④ **数据目录是 `edu-workbench`，不是「教育工作台」—— 别按 exe 名字去改。**
 ;    Electron 的 userData 是 `%APPDATA%\<app.getName()>`，而 `app.getName()` 读的是
 ;    **asar 里那份 package.json** 的 `productName || name`。打包出来那份实测是
-;    `{"name":"edu-workbench"}`，**没有** productName —— 两份 yml 里的
+;    `{"name":"edu-workbench"}`，**没有** productName —— electron-builder.yml 里的
 ;    `productName: 教育工作台` 只管安装包和 exe 起名，不参与 getName。
 ;    所以真实数据在 `%APPDATA%\edu-workbench\`。本机实测：backups/、reports/、
 ;    llm-verify.json、IndexedDB/ 全在那儿，而 `%APPDATA%\教育工作台\` **从来没被

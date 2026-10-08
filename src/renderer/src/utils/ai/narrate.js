@@ -196,7 +196,22 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
      * 界面上一句解释都没有，看起来像是"点了停止，然后什么都没有发生"。
      */
     if (r.aborted) return { mode: 'fallback', reason: 'aborted' }
-    return { mode: 'fallback', reason: r.busy ? 'busy' : (r.error || 'empty-output'), error: r.error }
+    /**
+     * ⚠️ 这里**不能**把 `r.error` 当 reason 往下传。
+     *
+     * 上面那段说明早就把这件事讲明白了，但代码一直没照做：`r.error` 是主进程写的
+     * 一整句实现层错误原文，它不是这张表认识的键，于是 `narrateFallbackLabel` 一路
+     * 落到最后的 `return ''` —— **这一条既没润色、也没解释**，正好回到上面说的那个
+     * "有的条目有润色、有的没有，而没有任何线索"的老毛病。
+     *
+     * 现在分三种，各有各的出路：
+     *   · busy     → 主进程的并发守卫，有自己的那句文案；
+     *   · 有 error → 'failed'（"本地改写暂不可用"），原始错误留在 `error` 里给日志用；
+     *   · 空输出   → 'empty-output'（确实没什么可说的，**故意不提示**）。
+     */
+    if (r.busy) return { mode: 'fallback', reason: 'busy' }
+    if (r.error) return { mode: 'fallback', reason: 'failed', error: r.error }
+    return { mode: 'fallback', reason: 'empty-output' }
   }
 
   const out = normalizeNarrated(r.text)
@@ -249,5 +264,14 @@ export function narrateFallbackLabel(reason) {
   if (reason === 'load-failed') return '本地改写加载失败，已展示原始结论'
   if (reason === 'idle') return '本地改写尚未就绪，已展示原始结论'
   if (reason === 'empty-output' || reason === 'empty-conclusion') return ''
-  return ''
+  /**
+   * 认不出的 reason **不许再沉默**。
+   *
+   * 这里原来是 `return ''` —— 于是任何"加了新 reason 却忘了补文案"的改动，表现都是
+   * **润色块静默消失**，而那正是这个文件反复在修的那类缺陷（见上面那段说明：
+   * 沉默才是真正会消耗信任的失败）。给一句通用的话，至少让"这次没改成"看得见。
+   *
+   * 新增 reason 时记得在**上面**补一条专用文案；这条只是兜底。
+   */
+  return '本地改写未完成，已展示原始结论'
 }

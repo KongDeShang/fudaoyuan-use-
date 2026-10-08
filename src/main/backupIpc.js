@@ -4,7 +4,7 @@
  * 从 index.js 里拆出来，理由与 registerLlmIpc / registerModelsIpc 一样：
  * 主进程文件已经几百行、混着窗口、CSP、生命周期；备份这一段有明确的输入输出，
  * 拆开之后**探针可以注册同一份实现**去验真实的落盘与轮转行为
- * （见 .tmp-probe/backup.js）—— 否则探针只能验一份自己抄的副本，等于没验。
+ * （当时用的是临时探针，不入库）—— 否则探针只能验一份自己抄的副本，等于没验。
  *
  * 所有 handler 都假定调用方已做来源校验（assertTrusted 由 index.js 传入），
  * 与 llm/modelManager 的约定一致，避免同一段规则多处维护。

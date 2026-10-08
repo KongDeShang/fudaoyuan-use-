@@ -156,7 +156,7 @@ function computeRecommendation(hw = {}) {
  * @param {string} tierId
  */
 function tierLabelOf(tierId) {
-  return ({ light: '轻量档 Qwen2.5-0.5B（随包内置）', plus: '增强档 Qwen2.5-3B', strong: '强力档 Qwen2.5-7B' })[tierId] || '轻量档'
+  return ({ light: '轻量档 Qwen2.5-0.5B', plus: '增强档 Qwen2.5-3B', strong: '强力档 Qwen2.5-7B' })[tierId] || '轻量档'
 }
 
 module.exports = {

@@ -32,7 +32,8 @@ vi.mock('../src/renderer/src/utils/llmClient', () => ({
   llmGenerate: async () => ({ ok: false, error: '这一组用例只测规则层那一刻的接线' }),
   llmLoad: async () => ({ ok: false }),
   llmCancel: async () => false,
-  llmListModels: async () => ({ ok: true, models: [], current: 'light' })
+  // 字段名是 tiers，不是 models —— 详见 tests/llmPlanGate.test.js 里记的那次漂移
+  llmListModels: async () => ({ ok: true, tiers: [], current: 'light' })
 }))
 
 import {

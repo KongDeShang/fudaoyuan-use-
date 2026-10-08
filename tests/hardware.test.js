@@ -15,7 +15,7 @@ describe('computeRecommendation（2.4 档位推荐）', () => {
     expect(r.reasons.some(x => x.includes('内存 8GB'))).toBe(true)
   })
 
-  it('4GB 内存、磁盘 10GB、2 线程 → 轻量档（0.5B 随包内置）', () => {
+  it('4GB 内存、磁盘 10GB、2 线程 → 轻量档（0.5B）', () => {
     const r = computeRecommendation({ totalMemGB: 4, freeDiskGB: 10, cores: 2, gpuAccel: false })
     // 4 + 3 + 1 = 8 < 16
     expect(r.tierId).toBe('light')

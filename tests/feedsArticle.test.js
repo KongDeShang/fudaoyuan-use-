@@ -10,8 +10,8 @@ import {
  * ── extractArticle 的三种判据为什么不在这里 ──────────────────────────
  * 它要真的 `DOMParser`，而 vitest 的 environment 是 `node`（vite.config.mjs），
  * 仓库里也没有 jsdom —— 与 tests/feedsExtract.test.js 记的是同一件事。所以
- * 「容器 / 密度 / 认不出来」这三条路是由真应用里的探针（.tmp-probe/probe-8d.cjs）
- * 拿真页面跑的，那里是 Chromium 的 DOMParser。
+ * 「容器 / 密度 / 认不出来」这三条路是由真应用里的临时探针拿真页面跑的
+ * （探针不入库），那里是 Chromium 的 DOMParser。
  *
  * 留在这里的部分**不靠 DOMParser**：`elementText`、`findAttachments` 只用到
  * nodeType / tagName / childNodes / getAttribute 这几样，所以下面自己搭一棵

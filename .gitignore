@@ -5,15 +5,20 @@ node_modules/
 # Build output
 dist/
 release/
+# 遗留：不再有"离线包/在线包"两种形态（理由见 electron-builder.yml 文件头）。
+# 下面两行只为拦住旧流程留下的目录 —— 那里面有 900MB 的产物，若出现在
+# `git status` 里，`git add -A` 就会把它们提进仓库。**删掉那两个目录之后，
+# 把这两行也删掉。**
 release-online/
-# `release/win-unpacked` 长期被别的东西锁住（见交付报告 §八.4），离线包改用
-# `-c.directories.output=release-rebuild` 构建再把安装包拷回去 —— 这两个临时
-# 输出目录同样是构建产物，别让 600MB 的它们出现在 `git status` 里。
-release-rebuild/
 release-online-rebuild/
+# `release/win-unpacked` 长期被别的东西锁住（见交付报告 §八.4），改用
+# `-c.directories.output=release-rebuild` 构建再把安装包拷回去 —— 这个（仍可能
+# 用得上的）临时输出目录同样是构建产物，别让 600MB 的它出现在 `git status` 里。
+release-rebuild/
 
-# 随包内置的模型权重（470MB 的 GGUF，不进 git）。
-# 离线包把它打进安装目录；在线包不含它，改为运行时下载到 userData/models。
+# 本地模型权重（0.5GB~4.7GB 的 GGUF，不进 git）。
+# 打包时**不**随包（见 electron-builder.yml 的 extraResources 注释）；
+# 开发时放在这里可以省掉一次下载 —— 主进程会扫 resources/models。
 # 文件名、体积与 SHA-256 见 src/main/llm/ModelRegistry.js 的 TIERS。
 resources/models/
 
@@ -45,6 +50,23 @@ edu-workbench-audit/.tmp-*
 # IDE 的 HTML 分享包。每个包都把整个报告目录打了一遍，五份内容完全相同 ——
 # 它是**从 HTML 生成的产物**而不是源文件，进 git 只是让仓库里多几百 KB 重复二进制。
 .trae-html-share-packages/
+
+# 授权密钥（1.1）。私钥**绝不能入库**：它能签出任意档位的激活码，而离线验签
+# 没有吊销手段，泄漏后唯一的补救是轮换密钥（让已发出的码全部作废）。
+# 这里原先一条规则都没有，于是 scripts/license-keys/private.pem 被提交进了仓库
+# （commit 44b72de）—— 而 license.js 与 license-gen.mjs 的注释都写着"永不入库"。
+#
+# 公钥正好相反：它必须随包内置（主进程用它验签），所以要显式放行。
+# 写成 license-public*.pem 是为了将来加备用公钥（k2/k3）时不必再改这里。
+scripts/license-keys/
+*.pem
+!src/main/license-public*.pem
+
+# 授权台账（tools/license-console/ledger/）：里面是**客户名、订单与金额**，
+# 绝不能进源码仓 —— 那是别人的生意信息。它应当是一个**独立的私有仓**：
+#   cd tools/license-console/ledger && git init && git remote add origin <私有台账仓>
+# 台账靠 Git 历史当审计轨迹，所以它必须进版本控制，但**只进那一个仓**。
+tools/license-console/ledger/
 
 # Environment
 .env

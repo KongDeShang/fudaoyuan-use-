@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeStore } from './fixtures/aiStore'
 import { pendingWrites, proposeWrite, confirmWrite, cancelWrite, rollbackAiWrites, rollbackWriteByProposal, expireOrphanWrites, isPending } from '../src/renderer/src/utils/ai/writeConfirm'
+import { ElMessage } from 'element-plus'
+import { getRuntimeErrors, clearRuntimeErrors } from '../src/renderer/src/utils/rendererErrors'
 
 /** 可用的假 store：带 markDirty / addLog / logs（appStore 行为的最小集） */
 function freshStore() {
@@ -30,9 +32,10 @@ vi.mock('../src/renderer/src/features/tierStore', () => ({
   })
 }))
 
-/** ElMessage 需要 document（node 测试环境没有）—— 静默 mock */
+/** ElMessage 需要 document（node 测试环境没有）—— 静默 mock。
+ *  用 vi.fn 而不是空函数：下面有两条用例要断言"提示里不许出现开发者调试串"。 */
 vi.mock('element-plus', () => ({
-  ElMessage: { success: () => {}, info: () => {} }
+  ElMessage: { success: vi.fn(), info: vi.fn() }
 }))
 
 beforeEach(() => {
@@ -99,6 +102,42 @@ describe('writeConfirm.cancelWrite', () => {
     expect(r.ok).toBe(true)
     expect(globalThis.__mockStore.tasks.length).toBe(before)
     expect(item.status).toBe('cancelled')
+  })
+
+  /**
+   * 面向老师的提示里**不许**出现开发者调试串。
+   *
+   * 这是一次真实泄漏的回归：草稿没存上时，提示原本是
+   * `已取消，未写入任何数据（probe=no-drafts-key）` —— 老师会看到一个只有
+   * 开发者看得懂的 key（而且是"store 里为什么没有 drafts"这种内部 schema 问题，
+   * 老师根本无从处理）。现在用户侧只说什么都没写，诊断信息走 recordError
+   * 进「界面运行期错误」，导出诊断包时一并带走。
+   */
+  const toastText = () => ElMessage.info.mock.calls.map(c => String(c[0])).join(' | ')
+  /** 调试串的样子：probe / no-drafts-key / 直接打印 store 内部键 */
+  const DEBUG_RE = /probe|no-drafts-key|\$state|draftsIsArray/
+
+  it('草稿存下时提示干净（走"已存为草稿"那条路）', () => {
+    const s = globalThis.__mockStore
+    const item = proposeWrite({ tool: 'createTask', params: { title: 'x' } })
+    s.drafts = []                    // 假 store 默认没有 drafts，这里补上
+    ElMessage.info.mockClear()
+    cancelWrite(item.id)
+    expect(toastText()).toContain('已存为草稿')
+    expect(toastText()).not.toMatch(DEBUG_RE)
+  })
+
+  it('草稿存不下时提示仍干净，且异常进了诊断缓冲', () => {
+    const s = globalThis.__mockStore
+    const item = proposeWrite({ tool: 'createTask', params: { title: 'x' } })
+    s.drafts = null                  // 模拟 schema 漂移：drafts 不是数组
+    ElMessage.info.mockClear()
+    clearRuntimeErrors()
+    cancelWrite(item.id)
+    expect(toastText()).toContain('未写入任何数据')
+    expect(toastText()).not.toMatch(DEBUG_RE)
+    // 信息没丢：进了 rendererErrors 的环形缓冲
+    expect(getRuntimeErrors().some(e => e.source === 'ai-write-draft')).toBe(true)
   })
 })
 

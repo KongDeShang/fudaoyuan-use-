@@ -12,6 +12,8 @@ export default [
     ignores: [
       'dist/**',
       'release/**',
+      // 遗留：不再有"离线包"这种形态（理由见 electron-builder.yml 文件头）。
+      // 这个目录是旧流程留下的产物目录，删掉目录之后这一行也可以删。
       'release-online/**',
       'node_modules/**',
       '.tmp-*/**',
@@ -73,9 +75,9 @@ export default [
 
   // 这里原先还有一块 `files: ['scripts/**/*.mjs', 'vite.config.mjs', 'eslint.config.mjs']`
   // 的配置。它是在 `scripts/` 还不存在的时候写的（注释当时说"这个目录根本不存在"），
-  // 现在 scripts/check-bundled-model.js 已经进来了，而且和 vite.config.mjs /
-  // eslint.config.mjs 一样，本来就落在上面那条 `**/*.{js,mjs,cjs,vue}` 里
-  // （同样 sourceType: 'module'），所以仍然不需要单独一块 —— 删掉。
+  // 现在 scripts/ 下那几个 .mjs/.js 和 vite.config.mjs / eslint.config.mjs 一样，
+  // 本来就落在上面那条 `**/*.{js,mjs,cjs,vue}` 里（同样 sourceType: 'module'），
+  // 所以仍然不需要单独一块 —— 删掉。
 
   {
     files: ['src/renderer/src/views/**/*.vue'],

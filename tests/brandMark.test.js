@@ -89,9 +89,8 @@ describe('程序身份没被顺手改掉', () => {
     expect(pkg.name).toBe('edu-workbench')
   })
 
-  it('两份发行配置的 productName 仍是「教育工作台」', () => {
+  it('发行配置的 productName 仍是「教育工作台」', () => {
     expect(readRoot('electron-builder.yml')).toMatch(/^productName: 教育工作台$/m)
-    expect(readRoot('electron-builder.online.yml')).toMatch(/^productName: 教育工作台$/m)
   })
 
   it('图标还在（这次只删界面上的显示，不动品牌资产）', () => {

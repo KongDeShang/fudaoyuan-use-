@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  *      那一步没成功时要再问一次，而不是默默把当前数据换成旧的。
  *
  * ebridge / store / 导入链都被 mock 成受控的替身：真机上的文件与 IPC 行为由
- * .tmp-probe 的探针跑真的（真实 preload + 真实主进程 handler）。
+ * 临时探针跑过真的（真实 preload + 真实主进程 handler；探针不入库）。
  */
 
 vi.mock('element-plus', () => ({

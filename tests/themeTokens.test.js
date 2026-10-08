@@ -24,8 +24,7 @@ import path from 'path'
  *      就是幽灵令牌的深层形态。
  *
  * 行为那一半（深色下界面的边框到底是不是浅色的）由真实渲染层探针在打包产物上
- * 量计算样式，见 `.tmp-probe/probe-dark-tokens.cjs`；单测这边只做静态的、能
- * 穷尽扫描的检查。
+ * 量过计算样式（探针不入库）；单测这边只做静态的、能穷尽扫描的检查。
  */
 
 const ROOT = path.resolve(__dirname, '..')

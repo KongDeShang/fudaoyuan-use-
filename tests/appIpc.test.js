@@ -118,6 +118,47 @@ describe('app:factoryReset：删业务数据、留模型，且删不掉的要报
     expect(fs.existsSync(path.join(userData, 'stray.txt'))).toBe(false)
   })
 
+  /**
+   * 上面那条循环是**跟着 FACTORY_RESET_KEEP 走的** —— 谁把某一项从名单里删掉，
+   * 那条断言就跟着少一条，测试照样绿。所以"保留备份"这件事必须单独钉一次：
+   * 它防的是一条真正的数据全丢路径（数据没了、本机仅存的救援副本也没了）。
+   */
+  it('backups 里的救援副本必须留下 —— 恢复出厂不该连备份一起删', async () => {
+    const userData = tmpDir()
+    // 真实布局：userData/backups/ 下既有自动备份，也有更新前备份
+    fs.mkdirSync(path.join(userData, 'backups'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'backups', '最新备份.json'), '{}')
+    fs.writeFileSync(path.join(userData, 'backups', 'pre-update-2.0.0-20260101.bak'), '{}')
+
+    const c = setup({ userData })
+    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+
+    expect(fs.existsSync(path.join(userData, 'backups', '最新备份.json')), '自动备份不该被删').toBe(true)
+    expect(fs.existsSync(path.join(userData, 'backups', 'pre-update-2.0.0-20260101.bak')), '更新前备份不该被删').toBe(true)
+  })
+
+  /**
+   * license.json 也必须单独钉一次，两个原因：
+   *   ① 与上一条同理 —— 跟着常量走的循环钉不住"某一项被删掉"；
+   *   ② 它是**文件**，而那条循环给每个保留项建的是**目录**
+   *      （`mkdirSync(userData/<name>)`）。也就是说循环里的 license.json 是一个
+   *      同名目录，根本没覆盖真实情况。
+   * 它防的是：用户（或客服让他）点一次「恢复出厂」排查故障，**授权就没了**。
+   */
+  it('license.json 必须留下 —— 恢复出厂不该把用户买来的授权删掉', async () => {
+    const userData = tmpDir()
+    const license = { schemaVersion: 1, activated: true, tier: 'standard', licenseInfo: {}, code: 'x.y', activatedAt: '2026-01-01T00:00:00.000Z' }
+    fs.writeFileSync(path.join(userData, 'license.json'), JSON.stringify(license))
+
+    const c = setup({ userData })
+    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+
+    const p = path.join(userData, 'license.json')
+    expect(fs.existsSync(p), '授权文件被删了 —— 用户得重新输激活码').toBe(true)
+    // 内容也要原样：删了再补一份空的等于没保留
+    expect(JSON.parse(fs.readFileSync(p, 'utf8')).tier).toBe('standard')
+  })
+
   it('删不掉的进 failed 并返回 ok:false（以前是空 catch，静默算成功）', async () => {
     const userData = tmpDir()
     const locked = path.join(userData, 'locked')

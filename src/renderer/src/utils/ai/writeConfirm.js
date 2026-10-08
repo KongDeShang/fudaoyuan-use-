@@ -31,6 +31,7 @@ import { WRITE_TOOLS } from './writeTools'
 import { saveWriteDraft } from './writeDrafts'
 import { validateWrite, applyWrite, diffRecord, recordAiWriteLog } from './writeOps'
 import { useTierStore } from '../../features/tierStore'
+import { recordError } from '../rendererErrors'
 
 /** 待确认的提案队列。每条：{ id, plan, tool, diff, msgId, sessionId } */
 export const pendingWrites = ref([])
@@ -161,8 +162,25 @@ export function cancelWrite(id) {
   item.status = 'cancelled'
   const store = useAppStore()
   const saved = saveWriteDraft(store, item.plan, '用户取消')
-  const probe = (store.$state && Object.keys(store.$state).filter(k => /draft/i.test(k)).join(',')) || (store.drafts === undefined ? 'no-drafts-key' : typeof store.drafts)
-  ElMessage.info(saved ? `已取消，内容已存为草稿` : `已取消，未写入任何数据（probe=${probe}）`)
+  if (saved) {
+    ElMessage.info('已取消，内容已存为草稿')
+  } else {
+    /**
+     * 草稿没存上只有两种可能：`plan` 残缺，或 `store.drafts` 不是数组
+     * （后者就是 `allParts` 漏集合那一类 schema 漂移 —— 见 appStore 里记的那条教训）。
+     * 这是**内部异常**，老师处理不了，所以提示里只说"什么都没写"。
+     *
+     * ⚠️ 这里原先印的是 `已取消，未写入任何数据（probe=no-drafts-key）` ——
+     * 一个纯给开发者看的串泄漏到了面向老师的提示里。现在它走 recordError，
+     * 落进诊断包的「界面运行期错误」，排障时从那里看，而不是印给用户。
+     */
+    ElMessage.info('已取消，未写入任何数据')
+    recordError(
+      'ai-write-draft',
+      new Error('取消 AI 写入时草稿未能保存'),
+      `tool=${(item.plan && item.plan.tool) || '（无）'} draftsIsArray=${Array.isArray(store.drafts)}`
+    )
+  }
   return { ok: true, plan: item.plan, title: item.title, draftId: saved ? saved.id : null }
 }
 

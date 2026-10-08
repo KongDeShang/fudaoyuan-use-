@@ -18,7 +18,7 @@ const { listCrashReports, crashReportsDir } = require('./crashGuard')
 const { buildDiagnosticPackage } = require('./diagnosticPackage')
 
 /**
- * 恢复出厂时**保留**的目录。
+ * 恢复出厂时**保留**的目录 / 文件。
  *
  * models 刻意保留：恢复出厂清的是**业务数据**，而模型是可执行资源、不是数据。
  * 用户点这个按钮的意图是清空学生数据，不是删掉自己下的那份 1.1GB 模型 ——
@@ -28,8 +28,25 @@ const { buildDiagnosticPackage } = require('./diagnosticPackage')
  *
  * diagnostics 也保留：它是刚生成的诊断报告，清掉只会让用户失去刚导出的东西；
  * 它本来就在 userData 下，用户想删自己删。
+ *
+ * ⚠️ backups 必须保留 —— 这是在修一条**真正的数据全丢路径**，不是顺手加的。
+ * 这个列表原先没有 backups，而下面的循环会删掉 userData 下所有不在列表里的东西，
+ * 于是 userData/backups/（最新备份 + 自动备份轮转 20 份 + 全部 pre-update-*.bak）
+ * 会与业务数据在**同一次点击**里一起消失：用户手里的数据没了，本机仅存的
+ * 救援副本也没了。而确认框只说"清除所有数据"，不会告诉他还删了备份。
+ *
+ * 语义上这是自洽的：「恢复出厂 = 清空业务数据（IndexedDB / 本地存储）」，
+ * 而**备份是救援副本、模型是可执行资源、授权是用户买来的凭据**，三者都不属于"业务数据"。
+ * 真要连备份一起清，用户可以在备份卡里逐份删，或直接删 userData 目录 ——
+ * 那是两个各自独立、说得清后果的动作，不该藏在一个按钮里。
+ *
+ * ⚠️ license.json 同样必须保留。它原先不在列表里，于是「恢复出厂」会**顺手把授权删掉**：
+ * 用户（或客服指导他）点一次，已购买的档位就没了，得重新输入激活码。
+ * 而"恢复出厂"在故障排查里是**常用建议**（数据坏了先重置一次）——
+ * 让一个排障动作产生"授权丢失"这种新工单，是最不划算的。
+ * 授权落盘的位置与"每次读都重新验签"见 license.js；它不是学生数据，也没有"清掉"的语义。
  */
-const FACTORY_RESET_KEEP = ['IndexedDB', 'Local Storage', 'Session Storage', 'models', 'diagnostics']
+const FACTORY_RESET_KEEP = ['IndexedDB', 'Local Storage', 'Session Storage', 'models', 'diagnostics', 'backups', 'license.json']
 
 /** 诊断报告落点 */
 function diagnosticsDir(userDataDir) {

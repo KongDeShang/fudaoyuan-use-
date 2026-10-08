@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  *   2. 失败真的落到 settings（F5）—— 只返回 { ok:false } 而不记录，设置页就永远是"正常"；
  *   3. 成功真的把失败痕迹清掉 —— 否则"上次失败"会永远挂在那儿。
  *
- * ebridge 被 mock 成"受控的 IPC"：真机上的备份行为由 .tmp-probe 探针验证，
+ * ebridge 被 mock 成"受控的 IPC"：真机上的备份行为由临时探针验证过（不入库），
  * 这里要的是分支接线，不是文件系统。
  */
 

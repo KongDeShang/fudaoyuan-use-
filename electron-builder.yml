@@ -1,15 +1,22 @@
 # ============================================================================
-# 离线包（内置 0.5B 模型，约 570MB）
+# 教育工作台 · 打包配置（**只有这一份**）
 #
-# ⚠️ 本文件与 electron-builder.online.yml 是**成对的两份独立配置**，
-#    刻意不共用、也不 extends —— electron-builder 只加载 --config 指定的那一个文件
-#    （app-builder-lib/out/util/config/config.js:getConfig 走单个 configPath），
-#    而两份配置要给出不同的 output 目录以免互相覆盖，各自的产物必须一眼可读。
-#    代价是内容大量重复：**改一处务必同步改另一处**。
-#    两份之间只该有三处差异：directories.output、extraResources（models）、artifactName。
+# 不含模型权重（安装包约 250MB）：模型在「本地模型」页下载到 userData/models。
+# 内置过的 0.5B（light 档）**不再随包**，与其他档位一样走下载。
 #
-#    两份的 appId / productName 相同 —— 它们是"二选一"的两个发行形态，
-#    不是两个可以并存的软件；同机装两个会落到同一个安装目录与同一个 userData。
+# ── 为什么不再有"离线包" ────────────────────────────────────────────────
+# 曾经有第二份配置把 resources/models 里那个 469MB 的 Qwen2.5-0.5B 打进安装目录，
+# 产物约 672MB。删掉它的理由是那个模型买到的能力比看起来少得多：
+#   · 规则层 answerQuestion() 是同步纯函数，**没有模型也能答**（utils/ai/answer.js）；
+#   · 而 0.5B 声明的能力只有 narrate（叙述润色）—— 扩大"能回答什么问题"需要 3B+，
+#     那两个档位**两种包本来都要另外下载**；
+#   · 所以 469MB 换到的只是"答案下面多一块润色文字"，代价却是第二条更新链：
+#     两份包各要发一个 latest.yml，同名文件在同一个 Release 里互相覆盖，
+#     于是必须有第二个仓库、第二次上传、第二轮产物校验。
+#
+# 断网部署并没有因此做不到：把安装包与 .gguf 一起拷过去，模型放进
+# %APPDATA%\edu-workbench\models\light\ 即可。注意那个目录名是 package.json 的
+# `name`（edu-workbench），**不是** productName —— 这一点由 tests/builderConfigs.test.js 钉着。
 # ============================================================================
 
 appId: com.edu.workbench
@@ -34,6 +41,7 @@ files:
   # 剪掉的是平台不对的预编译二进制（node-llama-cpp 会把全套都装下来），
   # 留着白白多出几百 MB，还会被杀软逐个扫描拖慢安装。
   # win-x64-vulkan **不能剪**：实测它就是本机走的那条推理后端（退回 CPU 慢约 32 倍）。
+  # 这三个是平台不对的预编译包，只有 win-x64 用得上。
   - '!node_modules/@node-llama-cpp/win-arm64/**'
   - '!node_modules/@node-llama-cpp/win-x64-cuda/**'
   - '!node_modules/@node-llama-cpp/win-x64-cuda-ext/**'
@@ -42,6 +50,9 @@ asar: true
 # 原生二进制必须保持**文件**形态：.node 从 asar 里 require 不出来；
 # node-llama-cpp 还会在运行时按相对路径去找同目录的 llama/ggml 那几个 .dll，
 # 所以整包解出来，而不是只解 .node。
+# 注意：**推理引擎随包，模型权重不随包** —— 这是刻意的分工。
+# 引擎随包才能保证"下载完就能用"，而不是在无网/内网机器上再去 npm 拉一次；
+# 权重（0.5GB 到 4.7GB）按需下载，用户只为真正要用的档位付流量。
 asarUnpack:
   - node_modules/node-llama-cpp/**/*
   - node_modules/@node-llama-cpp/**/*
@@ -70,17 +81,12 @@ electronFuses:
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
 
-# 随包内置的模型（**离线包独有的一段**，约 470MB）。
-# 主进程按 <resourcesPath>/models/<tier.id>/<file> 找它，与 userData/models
-# （用户自己下载的那份）是两个独立来源，见 src/main/llm/ModelRegistry.js。
-# 只收 .gguf：将来往这个目录里放 README 或校验文件时，它们不会被塞进安装包。
+# ⚠️ **不要在这里补 models 段。** 少写它就是"不随包带模型"的全部含义；
+# 补上会让安装包凭空多出几百 MB，而那个模型买到的东西很少（见文件头）。
+# OCR 语言包不是模型（约 32MB，扫描识别的功能必备），照常携带。
+# 注意 resources/ocr 是**唯一**一项 extraResources —— 再加一项之前先想清楚
+# 它是不是又一个"几百 MB 换一点点能力"。
 extraResources:
-  - from: resources/models
-    to: models
-    filter:
-      - '**/*.gguf'
-
-  # 2.3 OCR：离线图片识别资源（chi_sim/eng 语言包 + tesseract worker + core）
   - from: resources/ocr
     to: ocr
     filter:
@@ -94,6 +100,10 @@ win:
     - target: nsis
       arch:
         - x64
+  # 产物名不含任何"包形态"字样：现在只有一个形态。
+  # ⚠️ 别手改这里的命名规则：electron-updater 找**上一个版本**的 blockmap 的办法是把
+  # 安装包 URL 里的版本号替换成旧版本号（见下面 differentialPackage 的说明），
+  # 产物名里的 ${version} 正是那条替换的锚点。
   artifactName: "${productName}-${version}-setup.${ext}"
 
 nsis:
@@ -105,18 +115,14 @@ nsis:
   shortcutName: 教育工作台
   # ── 向导里的文字（批次六 · 8d）─────────────────────────────────────────
   # 安装首页和卸载首页各说一遍"数据不在安装目录里、卸载重装都不会动它"，
-  # 兑现的就是下面那条 deleteAppDataOnUninstall: false。两段话写在
-  # build/installer.nsh 里 —— **那个文件必须存成 UTF-8 with BOM**，
-  # 理由写在它自己的文件头，别在编辑器里"顺手转成无 BOM"。
+  # 兑现的就是下面那条 deleteAppDataOnUninstall: false。
+  # **installer.nsh 必须存成 UTF-8 with BOM**，理由写在它自己的文件头。
   #
-  # 路径写死在这里、不靠 electron-builder 的自动发现：getResource
-  # （platformPackager.js）找不到文件时抛 InvalidConfigurationError，
-  # 构建当场失败 —— 文件万一被删掉，"向导悄悄退回默认样子"不会发生。
+  # 路径写死在这里、不靠自动发现：getResource 找不到文件时抛
+  # InvalidConfigurationError，构建当场失败 —— "向导悄悄退回默认样子"不会发生。
   include: installer.nsh
-  # 向导只出中文。本应用没有英文界面（连快捷键名都是中文），
-  # 不写这一条时 langs = 全部内置语言、由系统语言挑一个：在英文 Windows 上
-  # 整个向导会是英文，而上面那两页是中文。两份配置写的是**同一行**，
-  # 不算"两包之间那三处差异"里的第四处。
+  # 向导只出中文。不写这一条时 langs = 全部内置语言、由系统语言挑一个，
+  # 英文 Windows 上整个向导会是英文，而那两页是中文。
   installerLanguages:
     - zh_CN
   # 装完直接启动（批次五 · 7a）。安装向导最后一步勾着"运行"，就会立刻打开应用，
@@ -129,20 +135,29 @@ nsis:
   # 某个模板改动悄悄翻过去 —— 而后果是用户重装一次、数据全没了。
   # 真要让用户清数据，走设置页的「恢复出厂」，那里有二次确认；不在卸载器里做。
   deleteAppDataOnUninstall: false
-  # 差分包（.blockmap）只有配合 electron-updater + 更新服务器才有意义。
-  # 更新这套代码已经接好了（批次五 · 7d，见 src/main/autoUpdater.js），
-  # 但**还没有更新地址**：这里没有 `publish` 配置，electron-builder 也就不会生成
-  # app-update.yml —— 应用会如实地说"这个安装包没有内置更新地址"，而不是假装能更新。
-  # 所以差分包仍然关着：现在生成它只会多一个没人用的文件。
-  # 日后配上更新地址时，把这里改回 true，同时给 electron-updater 打上 publish。
-  differentialPackage: false
+  # 差分更新（.blockmap）。开着是**必须**的：安装包 250MB 量级，而每次发版真正变的
+  # 只有程序本体那几十 MB —— 开了差分客户端只下变化的块。
+  #
+  # 它靠两样东西工作，缺一不可：
+  #   ① 产物旁边那个 `<安装包名>.blockmap`（由本开关生成）**必须随安装包一起上传**；
+  #   ② **上一个版本的 Release 必须留着** —— electron-updater 找旧 blockmap 的办法是把
+  #      安装包 URL 里的版本号替换成旧版本号
+  #      （electron-updater/out/Provider.js 的 getBlockMapFiles）。删掉旧 Release
+  #      不会报错，只会静默退化成全量下载，而日志里看不出任何异常。
+  differentialPackage: true
 
-# 更新源（1.4）：发布前把下面这段解注释并填入真实地址（GitHub Releases / OSS / 自建静态目录三选一）。
-# 填上后 electron-builder 会在构建时生成 app-update.yml，与 scripts/release.js 生成的
-# latest.yml 配合完成在线更新。离线包与在线包各自独立填这份配置。
-# publish:
-#   provider: generic
-#   url: https://your-update-host.example.com/edu-workbench/
+# 更新源（1.4）：GitHub Releases。
+# 填上后 electron-builder 会在构建时生成 resources/app-update.yml，客户端据此拉
+# latest.yml 完成在线更新。scripts/verify-package.mjs 会在打包后核对这份文件
+# 在不在、指的还是不是这个仓库 —— 缺了它，包装上去就永远收不到更新。
+#
+# ⚠️ 这个仓库必须**公开**：客户端里不能放 token（放了等于把仓库写权限发给每个用户），
+#    私有仓库的 Release 拉不到 —— 而那时用户端只会把状态置成 error，界面什么都不说，
+#    看起来就和"没有新版本"一模一样。所以源码仓保持私有，发布走只放安装包的公开仓。
+publish:
+  provider: github
+  owner: KongDeShang
+  repo: fudaoyuan-releases
 
 mac:
   target:

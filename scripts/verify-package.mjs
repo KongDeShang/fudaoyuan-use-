@@ -1,18 +1,14 @@
 /**
- * 安装包内容校验：把两个安装目录下 `win-unpacked/resources/app.asar` 里的文件
- * 与工作副本逐字节比对。
+ * 安装包内容校验：把安装目录下 `win-unpacked/resources/app.asar` 里的文件
+ * 与工作副本逐字节比对，并核对这个包将来还能不能自我更新。
  *
  * 为什么要这一步：`electron-builder` 打包成功不代表包里是新代码 ——
  * `files` 写错一条 glob、或者 `vite build` 的产物没刷进去，出来的仍是旧包，
- * 而安装界面一切正常。2026-10-03 那次重打包就是因为"两个 release 目录都
- * 落后于 HEAD"才补做的（见问题清单 §0h）。之后再改代码，这两件事又会悄悄
- * 分家，所以用脚本钉住。
+ * 而安装界面一切正常。2026-10-03 那次重打包就是因为"release 目录落后于 HEAD"
+ * 才补做的（见问题清单 §0h）。之后再改代码，这两件事又会悄悄分家，所以用脚本钉住。
  *
- * 用法：node scripts/verify-package.mjs [目录…] [--models|--no-models]
- *   目录省略时默认验 release-online 与 release。
- *   `--models` / `--no-models` 明确说明"该目录**应不应该**带随包模型"。
- *   不传时按目录名猜（只有 release 算离线包）—— 把包构建到别的目录时
- *   一定要传，否则离线包会被判成"不该有模型"而误报失败。
+ * 用法：node scripts/verify-package.mjs [目录…]
+ *   目录省略时默认验 release。
  *
  * 注意（踩过的坑）：
  *   · 不要用 `npx asar` —— 那条路会**静默失败**（不报错也不输出），
@@ -27,6 +23,11 @@ import { readFileSync, existsSync, readdirSync, statSync, mkdtempSync, rmSync } 
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve, relative, sep } from 'node:path'
 import { tmpdir } from 'node:os'
+// 授权公钥配对（第 5 项检查）用：走的是与客户端完全相同的那条签名/验签路径
+import { createPrivateKey, sign, verify } from 'node:crypto'
+// 第 7 项检查：把 electron-builder.yml 的 publish 与包里的 app-update.yml 对照。
+// js-yaml 是 devDependency —— 本脚本只在打包/校验时跑，不进发行包。
+import yaml from 'js-yaml'
 
 const require = createRequire(import.meta.url)
 
@@ -46,11 +47,8 @@ try {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const argv = process.argv.slice(2)
-const modelsFlag = argv.includes('--models') ? true
-  : argv.includes('--no-models') ? false
-    : null
 const dirs = argv.filter(a => !a.startsWith('--'))
-if (!dirs.length) dirs.push('release-online', 'release')
+if (!dirs.length) dirs.push('release')
 
 /**
  * 目录下所有文件，路径**相对仓库根**（正斜杠）。
@@ -159,11 +157,48 @@ for (const dir of dirs) {
     } else {
       console.log(`  ✓ 向导写的数据目录 = 包里的 app 名（${appName}）`)
     }
+
+    // 5) 授权公钥：**包里内置的那份**必须与本机私钥配对。
+    //
+    //    验签是离线的：公钥在包里、私钥在卖方手上。轮换密钥时如果**先构建、后轮换**，
+    //    包里留下的是旧公钥，而之后用新私钥签发的激活码在用户那里**一律验签失败** ——
+    //    构建、安装、启动、界面全都正常，只有输了码才发现。
+    //    这一条在打包后验，正好盖住"包里的公钥与当前密钥不一致"这半件事；
+    //    工作区里那一对的配对由 scripts/check-license-keys.js 验（两道合起来才盖全）。
+    //
+    //    没有私钥时**跳过而不是失败**：构建不需要私钥（它在 .gitignore 里，
+    //    干净 clone 上就没有），那种"验不了"不该拦住打包。
+    const pubInPack = join(unpack, 'src', 'main', 'license-public.pem')
+    const privLocal = join(root, 'scripts', 'license-keys', 'private.pem')
+    if (!existsSync(pubInPack)) {
+      console.log('  ✗ 包里没有 src/main/license-public.pem —— 主进程无法验签，任何激活码都激活不了')
+      failed++
+    } else if (!existsSync(privLocal)) {
+      console.log('  - 授权公钥：本地没有私钥，无法比对配对（构建不需要私钥，跳过）')
+    } else {
+      let paired = false
+      try {
+        const priv = createPrivateKey(readFileSync(privLocal, 'utf8'))
+        // 走的是与客户端**完全相同**的那条路径（license.js 用的是 crypto.verify('RSA-SHA256')）
+        const sig = sign('RSA-SHA256', Buffer.from('license-pairing-self-check', 'utf8'), priv)
+        paired = verify('RSA-SHA256', Buffer.from('license-pairing-self-check', 'utf8'), readFileSync(pubInPack, 'utf8'), sig)
+      } catch (_) {
+        paired = false
+      }
+      if (paired) {
+        console.log('  ✓ 包里的授权公钥与本机私钥配对（本机签发的码在这个包里能验过）')
+      } else {
+        console.log('  ✗ 包里内置的授权公钥与本机私钥**不配对**')
+        console.log('      这个包装上去之后，用本机私钥签发的激活码会一律提示"无效"，而安装启动全都正常。')
+        console.log('      多半是"先构建、后轮换密钥"—— 重新构建一次即可（包里的旧公钥换不掉）。')
+        failed++
+      }
+    }
   } finally {
     rmSync(unpack, { recursive: true, force: true })
   }
 
-  // 5) 向导文字改过之后，包必须是**改完再打的**。
+  // 6) 向导文字改过之后，包必须是**改完再打的**。
   //
   //    build/ 不在这份脚本比对的范围内（它比的是 dist/、src/main、src/preload，
   //    而 installer.nsh 不随包进 asar），所以"改了向导文字没重打包"这里本来一声不吭
@@ -186,14 +221,36 @@ for (const dir of dirs) {
     }
   }
 
-  // 6) 模型目录：离线包必须带、在线包必须不带
-  const modelsDir = join(root, dir, 'win-unpacked', 'resources', 'models')
-  const hasModels = existsSync(modelsDir)
-  const expectModels = modelsFlag !== null ? modelsFlag : dir === 'release'
-  const basis = modelsFlag !== null ? '由 --models/--no-models 指定' : '按目录名推断'
-  const modelNote = `随包 models/ ${hasModels ? '在' : '不在'}（该${expectModels ? '在' : '不在'}，${basis}）`
-  if (hasModels !== expectModels) { console.log(`  ✗ ${modelNote}`); failed++ }
-  else console.log(`  ✓ ${modelNote}`)
+  // 7) 更新源：resources/app-update.yml 必须在，而且指向配置里那个仓库。
+  //
+  //    这份文件由 electron-builder 从 publish 段生成，不在 asar 里（就在 resources/ 下）。
+  //    它缺失说明 publish 又被注释掉了 —— 那样的包**装上去也永远更新不了**：客户端把状态
+  //    置成 no-source，界面显示"没有内置更新地址"，用户从此收不到任何新版本，而全程没有报错。
+  //    上面几项比的都是"包里的代码对不对"，这一项比的是"这个包将来还能不能更新" ——
+  //    是另一类失败，必须单独拦。
+  //
+  //    和配置比对而不是只看存在：repo 写错同样拉不到元数据，而那种包连
+  //    "没有内置更新地址"都不会说，只会一直报 error。
+  const updPath = join(root, dir, 'win-unpacked', 'resources', 'app-update.yml')
+  const cfgPath = join(root, 'electron-builder.yml')
+  if (!existsSync(updPath)) {
+    console.log('  ✗ 缺 resources/app-update.yml —— 这个包没有内置更新地址，装上去永远不会自动更新')
+    console.log('      检查 electron-builder.yml 的 publish 段是否还在（它被注释掉过一次，就是这个后果）')
+    failed++
+  } else {
+    const want = (yaml.load(readFileSync(cfgPath, 'utf-8')) || {}).publish || {}
+    const got = yaml.load(readFileSync(updPath, 'utf-8')) || {}
+    const bad = []
+    if (got.provider !== want.provider) bad.push(`provider 包里是 ${got.provider}、配置里是 ${want.provider}`)
+    if (got.owner !== want.owner) bad.push(`owner 包里是 ${got.owner}、配置里是 ${want.owner}`)
+    if (got.repo !== want.repo) bad.push(`repo 包里是 ${got.repo}、配置里是 ${want.repo}`)
+    if (bad.length) {
+      console.log(`  ✗ 更新源与 electron-builder.yml 的 publish 不一致：${bad.join('；')}`)
+      failed++
+    } else {
+      console.log(`  ✓ 更新源 = ${got.provider} ${got.owner}/${got.repo}（与 electron-builder.yml 一致）`)
+    }
+  }
 }
 
 function report(title, bad) {

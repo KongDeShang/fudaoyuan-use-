@@ -53,7 +53,10 @@ function bundledModelsDir() {
 }
 
 function modelRoots() {
-  // 双源：resources/models（随包只读，离线包）+ userData/models（用户下载）。
+  // 双源：resources/models（应用目录旁，只读 —— 手动放的模型放这儿也行）
+  //      + userData/models（应用内下载落在这里）。
+  // 打包**不**往 resources/models 放东西（安装包不带模型），那个目录通常不存在，
+  // 留着它是为了让"手动拷一份模型"这条路可用（见 README 的断网部署说明）。
   // 这是全仓"模型在哪"的唯一定义，llmEngine 也委托到这里。
   return [bundledModelsDir(), userModelsDir()]
 }
@@ -102,8 +105,8 @@ function installDetailFor(tier) {
  * 两个分片（`-00001-of-00002`），现有下载器**只支持单文件**，实测官方 7B 直链 404。
  * 各条 URL 后面的"实测"是 2026-10-03 在本机的 HEAD 结果，**勿更换**。
  *
- * ⚠️ `light` 必须留在清单里：在线包（electron-builder.online.yml）刻意不带
- * resources/models，在线安装的用户手上一个模型都没有，这一条是唯一的获取途径。
+ * ⚠️ `light` 必须留在清单里：安装包**不随包带任何模型**（见 electron-builder.yml 的
+ * extraResources 注释），装完的用户手上一个模型都没有，这一条是唯一的获取途径。
  */
 const FALLBACK_MANIFEST = {
   version: '1.1.0',
@@ -333,8 +336,8 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha })
          * （flags:'a'）其实是完整的 —— 于是摘要必然与清单里的整文件 SHA 不符
          * → 残档被删 → 从 0 重下。
          *
-         * 净效果：下载承受不了任何一次网络中断，断一次就丢光进度。在线包不带
-         * resources/models、下载是唯一途径，因此在弱网下基本拿不到模型。
+         * 净效果：下载承受不了任何一次网络中断，断一次就丢光进度。而安装包不带
+         * resources/models、下载是获取模型的唯一途径，因此在弱网下基本拿不到模型。
          * （进度上报那行一直用 received = start，是认得 start 的；摘要这条路径漏了同一件事。）
          *
          * 改为整体计算后，续传与"多源共享 .part"（见 downloadModel）天然正确，

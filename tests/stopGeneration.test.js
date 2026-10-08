@@ -37,7 +37,10 @@ vi.mock('../src/renderer/src/utils/llmClient', () => ({
   llmGenerate: (...args) => globalThis.__llm.generate(...args),
   llmLoad: async () => ({ ok: false, error: '测试不加载模型' }),
   llmCancel: () => globalThis.__llm.cancel(),
-  llmListModels: async () => ({ ok: true, models: [], current: 'light' })
+  // 字段名是 tiers（见 llmEngine 的 listModels）。这里原来写的是 `models: []` ——
+  // 那是**错的形状**，正好把 chatSession 里"读成 list.models 导致规划层恒不执行"的
+  // 漂移盖住了。mock 必须照着真实形状写，否则它掩盖的正是它该暴露的。
+  llmListModels: async () => ({ ok: true, tiers: [], current: 'light' })
 }))
 
 import {

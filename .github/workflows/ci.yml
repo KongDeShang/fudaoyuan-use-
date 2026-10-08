@@ -19,6 +19,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 授权私钥绝不能进仓库：scripts/license-keys/private.pem 曾经被提交过
+      # （commit 44b72de），而用它能签出任意档位的激活码（已实测）。
+      # 这条是事后的闸门 —— .gitignore 只拦得住"还没被跟踪"的文件，
+      # 拦不住 `git add -f`，也拦不住别人在自己的分支上提交。
+      # 放在最前面：这一步几乎不耗时，失败得越早越好。
+      #
+      # 必须排除 .github：下面这条命令的文本本身就含那个关键字，不排除的话
+      # 它会匹配到自己所在的这个文件，于是**永远失败**。（写成正则绕开同样可行，
+      # 但那要读者自己去推"为什么这里不能直写"——排除目录是看得懂的做法。）
+      - name: 禁止私钥入库
+        run: |
+          if git grep -n "BEGIN PRIVATE KEY" -- . ':!.github'; then
+            echo "::error::仓库里出现了私钥。请从索引移除，并轮换密钥（离线验签无法吊销）。"
+            exit 1
+          fi
+          echo "✓ 未发现入库的私钥"
+
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'

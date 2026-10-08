@@ -49,7 +49,7 @@ export const messages = ref([])
 export const inputText = ref('')
 /** 一次提问从"算"到"上屏"的全过程是否还在进行（期间禁用输入） */
 export const busy = ref(false)
-/** 一个档位都没装（在线包首启的常态）：界面上把"有些复杂问题为什么答不了"直接说出来 */
+/** 一个档位都没装（首启的常态 —— 安装包不随包带模型）：界面上把"有些复杂问题为什么答不了"直接说出来 */
 export const noModel = ref(false)
 
 /**
@@ -593,13 +593,25 @@ const MODEL_PLAN_NOTE = '模型生成了行动计划，查询数字与写入校�
  * 从 listModels 的 capabilities 如实读取 —— 挡位表怎么声明，这里就怎么用；
  * 0.5B（light）只有 narrate，不会走到规划层。
  */
-async function currentTierHasPlan() {
+export async function currentTierHasPlan() {
   try {
     const st = await llmStatus()
     if (!st || !st.currentTierId) return false
     const list = await llmListModels()
-    if (!list || !list.ok || !Array.isArray(list.models)) return false
-    const tier = list.models.find(m => m.id === st.currentTierId)
+    /**
+     * ⚠️ 字段名是 **`tiers`**，不是 `models`（见 llmEngine 的 listModels）。
+     *
+     * 这里原来写的是 `list.models` —— `Array.isArray(undefined)` 恒假，于是本函数
+     * **永远返回 false**，`tryModelPlan` 在它后面直接 return null：
+     * **3B/7B 的规划能力一次都没有执行过**。而档位卡还在宣称这两个档位
+     * "能自行把问题拆成查询计划或写操作"，用户为此下了 1.9GB 的模型。
+     *
+     * 同一个文件 168 行读的正是 `.tiers`，所以这是一次纯粹的键名漂移；
+     * 而两处测试的 mock 又都写成 `{ok:true, models: []}`，正好把这个错盖住了
+     * （那两处 mock 已一并改成真实形状）。
+     */
+    if (!list || !list.ok || !Array.isArray(list.tiers)) return false
+    const tier = list.tiers.find(m => m.id === st.currentTierId)
     return !!(tier && Array.isArray(tier.capabilities) && tier.capabilities.includes('plan'))
   } catch (_) {
     return false

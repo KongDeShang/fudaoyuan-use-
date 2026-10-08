@@ -126,9 +126,9 @@ describe('内置清单（FALLBACK_MANIFEST）', () => {
     }
   })
 
-  it('0.5B 必须留在清单里 —— 在线包不带模型，这是唯一的获取途径', () => {
-    // electron-builder.online.yml 刻意没有 extraResources，在线装的用户手上一个模型都没有。
-    // 把 light 从清单里删掉，等于让在线装的用户永远只能用"文件不存在"的报错。
+  it('0.5B 必须留在清单里 —— 模型不随包，下载是唯一的获取途径', () => {
+    // electron-builder.yml 刻意没有 models 的 extraResources，装完手上一个模型都没有。
+    // 把 light 从清单里删掉，等于让用户永远只能用"文件不存在"的报错。
     expect(entries().map(m => m.tier)).toContain('light')
   })
 })

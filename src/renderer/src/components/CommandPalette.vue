@@ -79,7 +79,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { getMenus } from '../domains/registry'
 import { pinyinMatch } from '../utils/pinyin'
-import { generateDemoData } from '../utils/demo'
+import { generateDemoData, clearDemoData } from '../utils/demo'
 import { exportBackupFlow } from '../utils/backupFlow'
 import { ElMessageBox, ElMessage } from 'element-plus'
 
@@ -124,17 +124,35 @@ async function genDemo() {
   } catch (_) {}
 }
 
+/**
+ * 清除示例数据 —— **只删示例数据**。
+ *
+ * 这里原先与 Home.vue 是同一份错误实现：`store.destroyStorage({ clearAll: true })`。
+ * 一个叫"清除示例数据"的命令把**整个库**清空，而确认框写的是"删除全部示例数据"。
+ * Home.vue 当时改成了按 `source:'demo'` 标记逐条删，命令面板这条**漏改了** ——
+ * 同名的功能有两个入口、只修了一个，是这个项目反复出现的那类缺陷。
+ *
+ * 另外 `clearAll: true` 会执行 `localStorage.clear()`，而**试用记录
+ * （edu-workbench:trial）就存在 localStorage 里** —— 所以旧实现顺带把试用期
+ * 也重置了。改用 clearDemoData 后这个副作用一并消失（试用记录属于授权状态，
+ * 不该被"清示例数据"碰到）。
+ *
+ * 标记由 generateDemoData 打，见 utils/demo.js 的 clearDemoData。
+ */
 async function clearDemo() {
   try {
     await ElMessageBox.confirm(
-      '一键清除将删除全部示例数据（学生档案及所有关联记录），且不可恢复。确定继续吗？',
+      '将删除所有标记为「示例」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
       '清除示例数据',
-      { type: 'error', confirmButtonText: '确定清除', cancelButtonText: '取消' }
+      { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
     close()
-    await store.destroyStorage({ clearAll: true })
-    sessionStorage.clear()
-    location.reload()
+    const { total } = clearDemoData(store)
+    if (!total) {
+      ElMessage.info('没有找到示例数据（可能已经清理过了）')
+      return
+    }
+    ElMessage.success(`已清除 ${total} 条示例记录`)
   } catch (_) {}
 }
 

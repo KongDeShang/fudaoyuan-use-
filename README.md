@@ -30,42 +30,36 @@ npm run electron:dev
 # 构建生产版本（仅前端产物到 dist/）
 npm run build
 
-# 打包 Windows 安装包到 release/（离线包，内置模型）
+# 打包 Windows 安装包到 release/（不含模型，约 250MB）
 npm run electron:build:win
-
-# 打包在线包（不含模型，装完在「本地模型」页下载）
-npm run electron:build:online:win
 
 # 校验与测试
 npm run lint
 npm run test:run
 
-# 随包模型自检（离线打包前会自动跑一次）
-npm run check:model
-
 # 安装包内容自检（打完包后会自动跑一次）
 npm run verify:package
 ```
 
-### 打包之前：随包模型
+### 打包：模型不随包
 
-**离线包**（`electron:build*`）会把 `resources/models/` 打进安装目录，而那个目录在
-`.gitignore` 里 —— 470MB 的 GGUF 不进 git。于是刚 clone 下来的仓库里**没有模型**，
-此时直接打包会产出一个"名字叫离线包、里面没有模型"的安装包：安装、启动都正常，
-只有到「本地模型」页才发现一个档位都用不了，而离线环境连下载都没得下。
+安装包**不含模型权重**（也没得选：只有这一种形态）。装完在「本地模型」页下载，
+三档都要下 —— 0.5B / 3B / 7B 分别约 469MB / 1.93GB / 4.68GB。
 
-`npm run check:model` 就是拦这件事的：它按档位表与内置清单核对每个 `.gguf` 的
-**文件名、字节数、SHA-256**，任一项不对就以退出码 1 结束，并打印该把哪个文件放到哪里。
-三个离线构建 script 已经把它串在最前面，用 `npm run electron:build:win` 就不会漏。
-只打在线包时用 `electron:build:online:win` —— 那条路刻意不需要模型。
+> 这里曾经有过第二种形态：把 0.5B 打进安装目录的"离线包"（约 672MB）。
+> 删掉它的理由是那个模型买到的能力比看起来少得多：规则层 `answerQuestion()` 是
+> 同步纯函数，**没有模型也能答**；而 0.5B 声明的能力只有叙述润色 —— 扩大"能回答
+> 什么问题"需要 3B+，那两档两种包本来都要另外下载。所以 469MB 换到的只是
+> "答案下面多一块润色文字"，代价却是第二条更新链（两份包各要发一个 `latest.yml`，
+> 同名文件在同一个 Release 里互相覆盖，于是必须第二个仓库、第二次上传、第二轮校验）。
 
-放模型：把 `qwen2.5-0.5b-instruct-q4_k_m.gguf`（约 469MB）放到
-`resources/models/light/`；或者启动一次**在线包**在「本地模型」页下载，再从
-`%APPDATA%/教育工作台/models/light/` 拷过去。
+**断网机器怎么用**：把安装包与 `.gguf` 一起拷过去，模型放进
+`%APPDATA%\edu-workbench\models\<档位>\`。注意目录名是 `package.json` 的 `name`
+（`edu-workbench`），**不是**"教育工作台" —— 这一点由 `tests/builderConfigs.test.js` 钉着。
+也可以从能联网的机器上下好，再拷同一个路径过去。
 
 期望值的唯一真相是 `src/main/llm/ModelRegistry.js` 的 `TIERS`（文件名、字节数）与
-`modelManager.js` 内置清单的 `sha256`（用户下载那个档位时校验的也是同一个值），
-`check:model` 不另抄一份 —— 抄一份的那天起两边就会不一致。
+`modelManager.js` 内置清单的 `sha256`（用户下载那个档位时校验的正是这个值）。
 
 ### 打包之后：包里装的是新代码吗
 
@@ -75,15 +69,14 @@ npm run verify:package
 
 `npm run verify:package` 把安装目录下 `resources/app.asar` 整个解出来，与工作副本
 **逐字节比对**渲染层 `dist/`、`src/main/`、`src/preload/`，并查两个方向
-（包里有而本地没有、本地有而包里没有），另外核对"离线包必须带 `models/`、在线包必须不带"。
-两个 Windows 打包脚本已经把它串在末尾，用它们打包就不会漏：
+（包里有而本地没有、本地有而包里没有）。它还会核一件容易被忽略的事：
+**这个包将来还能不能自动更新** —— `resources/app-update.yml` 在不在、指的仓库
+是不是 `electron-builder.yml` 里那个。缺了它，包能装能跑，却永远收不到新版本，
+而界面上只会说"没有内置更新地址"（没有报错）。Windows 打包脚本已经把它串在末尾：
 
 ```bash
-npm run electron:build:win          # 离线包；结束前验 release/
-npm run electron:build:online:win   # 在线包；结束前验 release-online/
+npm run electron:build:win          # 结束前验 release/
 ```
-
-两个 release 目录都还没构建时会跳过，不会误报失败。
 
 ## 项目结构
 
@@ -106,16 +99,11 @@ edu-workbench/
 │           ├── styles/          # 设计令牌与主题
 │           └── utils/           # 工具模块
 ├── tests/                       # 单元测试（vitest）
-├── scripts/                     # 打包自检脚本（随包模型 / 安装包内容）
-├── build/                       # 打包用图标等构建资源
-├── electron-builder.yml         # 打包配置 · 离线包（含模型）
-├── electron-builder.online.yml  # 打包配置 · 在线包（不含模型）
+├── scripts/                     # 发布与打包自检脚本（release / verify-package）
+├── build/                       # 打包用图标与安装向导文字
+├── electron-builder.yml         # 唯一的打包配置（不含模型）
 └── vite.config.mjs              # Vite + vitest 配置
 ```
-
-> 两份打包配置是**成对的两份独立文件**，故意不共用、也不 `extends` ——
-> `extraResources` 在 electron-builder 里是数组拼接而非覆盖，子配置无法"少写一项"
-> 来删掉父配置里的模型。改一处务必同步另一处，理由写在两份文件的顶部。
 
 新增一个功能页面的方式：在 `src/renderer/src/domains/<id>/domain.js` 里
 `registerDomain({ id, label, group, order, routes })`，并在 `main.js` 中

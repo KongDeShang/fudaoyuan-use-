@@ -3,7 +3,7 @@
  *
  * 手写最小 .docx（OOXML + ZIP）生成器，零第三方依赖：
  *   · 项目是离线单机应用，electron-builder 打包不带 docx 库，引一个
- *     html-to-docx / docx 会让离线包变大且需要处理打包透传；
+ *     html-to-docx / docx 会让安装包变大且需要处理打包透传；
  *   · 工作总结是**结构化正文**（标题 + 分节 + 条目），OOXML 手写完全够，
  *     还能保持文件极小、中文正常、Word/WPS 都能开；
  *   · ZIP 容器用 Node 内置 zlib.deflateRaw + 手写 Local/Central/EOCD，

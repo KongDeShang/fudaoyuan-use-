@@ -9,9 +9,13 @@
  * 字段、靠手工对齐，加到第三档时漏改一处即不一致 —— 现在结构上不可能不一致。
  *
  * 档位表（Q4_K_M 量化；**书写顺序即由低到高，勿打乱** —— 「兜底取最低档」依赖它）：
- *   light   — Qwen2.5-0.5B  约 469MB  任意内存  **随包内置**，离线包的开箱兜底
+ *   light   — Qwen2.5-0.5B  约 469MB  任意内存  下载，开箱兜底档
  *   plus    — Qwen2.5-3B    约 1.93GB ≥8GB      下载，推荐档
  *   strong  — Qwen2.5-7B    约 4.68GB ≥16GB     下载，强力档
+ *
+ * 三档**都不随包**（安装包约 250MB）。曾经 light 是随包内置的，那份"离线包"已删：
+ * 469MB 只换来叙述润色这一项能力，却要额外的第二条更新链，理由写在
+ * electron-builder.yml 文件头。断网机器改走"手动放模型"（见 README）。
  *
  * 原 `standard` 档（Qwen2.5-1.5B）已删除：3B 在内存门槛不变的前提下全面取代它，
  * 多留一档只多一次选错的机会。
@@ -38,7 +42,7 @@ const TIERS = [
   {
     id: 'light',
     name: '轻量档',
-    displayName: 'Qwen2.5-0.5B-Instruct（随包内置）',
+    displayName: 'Qwen2.5-0.5B-Instruct',
     file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
     sizeBytes: 491400032,
     minMemoryGB: 0,
@@ -141,11 +145,12 @@ function scanTiers(searchDirs) {
          *
          * 用严格相等而不是"接近即可"：文件名是从档位表精确拼出来的，同一个
          * 名字不可能对应另一种量化版本，所以体积不等只可能是文件不完整。
-         * 随包那份也走同一条判据 —— 构建前置检查
-         * （scripts/check-bundled-model.js）本来就要求逐字节相符，两处口径一致。
+         * 下载时校验的 sha256（modelManager 的内置清单）比这一条更严 ——
+         * 这里管"扫目录时别把残档报成已安装"，那里管"下下来的就是我们要的那份"。
          *
-         * 对不上时 `continue` 而不是 `break`：随包那份残了、而用户下载的那份
-         * 是好的，应该继续往后找，别把一个能用的档位报成未安装。
+         * 对不上时 `continue` 而不是 `break`：用户在 userData 里那份残了、
+         * 而 resources 目录下手动放的那份是好的，应该继续往后找，
+         * 别把一个能用的档位报成未安装。
          */
         if (stat.size !== tier.sizeBytes) continue
         installed = true

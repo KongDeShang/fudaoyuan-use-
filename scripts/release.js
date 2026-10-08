@@ -2,26 +2,33 @@
 /**
  * 发布脚本（1.4）
  *
- *   npm run release            → 门禁 + 构建离线包 + 构建在线包 + 产物校验 + latest.yml + 说明
- *   npm run release -- --only offline   → 只构建离线包
- *   npm run release -- --only online    → 只构建在线包
- *   npm run release -- --notes-only     → 只按现有产物重出 RELEASE_NOTES.md（不跑门禁、不构建、不校验）
+ *   npm run release                  → 门禁 + 构建 + 产物校验 + latest.yml + 说明
+ *   npm run release -- --notes-only  → 只按现有产物重出 RELEASE_NOTES.md（不跑门禁、不构建、不校验）
  *
  * 流程（每步失败即中止）：
  *   1. 质量门禁：eslint . + vitest run（全量）
- *   2. 构建：离线包（含模型，electron-builder.yml）与在线包（不含模型，electron-builder.online.yml）
- *   3. 产物校验：复用 scripts/verify-package.mjs
- *   4. 生成发布物：latest.yml（版本号/sha512/文件信息）+ RELEASE_NOTES.md
+ *   2. 构建 + 产物校验：`npm run electron:build:win`
+ *      —— 校验（scripts/verify-package.mjs）串在那条脚本末尾，所以这里不再单独跑一遍
+ *      （这一版之前的两包流程把校验跑了两遍：electron:build:win 里一遍、本脚本又一遍）。
+ *      verify 会逐字节比对 asar，并核对这个包**将来还能不能自动更新**（app-update.yml）。
+ *   3. 生成发布物：latest.yml（version / sha512 / size）+ SHA256SUMS.txt + RELEASE_NOTES.md
+ *
+ * ── 为什么这里只剩下一个包 ──────────────────────────────────────────────
+ * 这里曾经构建两个包：一个把 469MB 的 0.5B 模型打进安装目录（约 672MB），
+ * 一个不带（约 215MB）。删掉前者的完整理由写在 electron-builder.yml 的文件头，
+ * 一句话是：那个模型只买到"叙述润色"，却要求第二条更新链 —— 两份包各要发一个
+ * latest.yml，同名文件在同一个 Release 里互相覆盖，于是必须第二个仓库、
+ * 第二次上传、第二轮产物校验。断网部署改走"安装包 + 手动放模型"，README 有说明。
  *
  * `--notes-only` 是为一个具体的事故加的：`release-changes.js` 是在**进程启动时**
  * require 进来的，所以「构建跑完了才想起去改本次变更列表」时，改了也进不了这一版的
  * 说明（2026-10-07 实测：包已经是新的，RELEASE_NOTES.md 里少了两条）。以前只能整个
  * 再跑一遍十五分钟，或者手工编辑一份**由脚本生成**的文件（下次生成又被覆盖）。
  *
- * 更新源（electron-updater 的 publish）发布前最终定：
- *   GitHub Releases / OSS / 自建静态目录三选一，把 electron-builder.yml 与
- *   electron-builder.online.yml 里的 `publish` 段解注释并填入真实 URL 后，
- *   构建会自动生成 app-update.yml；latest.yml 始终由本脚本生成，二者配合即完成在线更新。
+ * 更新源（electron-updater 的 publish）：
+ *   publish 段写在 electron-builder.yml 里（provider: github）→ 构建时生成
+ *   resources/app-update.yml；latest.yml 由本脚本生成。两者配合完成在线更新。
+ *   上传时**必须带上 .blockmap**（差分的另一半），且**旧版本的 Release 不能删**。
  */
 const { spawnSync } = require('node:child_process')
 const fs = require('node:fs')
@@ -33,8 +40,10 @@ const root = path.resolve(__dirname, '..')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const VERSION = pkg.version
 
+/** 产物目录，与 electron-builder.yml 的 directories.output 一致 */
+const OUT = 'release'
+
 const argv = process.argv.slice(2)
-const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : null
 const notesOnly = argv.includes('--notes-only')
 
 function run(cmd, args, opts = {}) {
@@ -52,6 +61,13 @@ function sha512Base64(file) {
   return crypto.createHash('sha512').update(fs.readFileSync(file)).digest('base64')
 }
 
+/**
+ * latest.yml：electron-updater 拉的就是它。
+ *
+ * sha512 用 **base64**（electron-updater 的约定），别写成 hex ——
+ * 写成 hex 不会在构建期报错，只会在用户机器上表现为"校验失败"，那时已经太远了。
+ * （SHA256SUMS.txt 那份是给人核对用的，用 hex，两者格式不同是有意的。）
+ */
 function latestYmlFor(files, dir) {
   const main = files.find(f => f.endsWith('-setup.exe')) || files[0]
   const stat = fs.statSync(path.join(dir, main))
@@ -69,61 +85,65 @@ function latestYmlFor(files, dir) {
   ].join('\n') + '\n'
 }
 
-// ── 1. 质量门禁 ─────────────────────────────────────────────
+// ── 1~2. 质量门禁 + 构建 + 产物校验 ─────────────────────────
 if (notesOnly) {
   console.log('══ 只重出发布说明（--notes-only）：跳过门禁、构建与产物校验 ══')
 } else {
-  console.log('══ 1/5 质量门禁（eslint + 全量单测）══')
+  console.log('══ 1/3 质量门禁（eslint + 全量单测 + 授权密钥配对）══')
   run('npx', ['eslint', '.'])
   run('npx', ['vitest', 'run'])
+  // 放在构建**之前**：密钥不配对属于"包发出去就是废的"那类错
+  // （用新私钥签的码在旧公钥的包里一律验签失败），没必要等四分钟构建完才发现。
+  run('node', ['scripts/check-license-keys.js'])
 
-  // ── 2. 构建 ─────────────────────────────────────────────
-  console.log('══ 2/5 构建安装包 ══')
-  if (only !== 'online') {
-    console.log('── 离线包（含内置模型）──')
-    run('npm', ['run', 'electron:build:win'])
-  }
-  if (only !== 'offline') {
-    console.log('── 在线包（不含模型，体积小）──')
-    run('npm', ['run', 'electron:build:online:win'])
-  }
-
-  // ── 3. 产物校验 ─────────────────────────────────────────────
-  console.log('══ 3/5 产物校验 ══')
-  if (only !== 'online') run('npm', ['run', 'verify:package', '--', 'release', '--models'])
-  if (only !== 'offline') run('npm', ['run', 'verify:package', '--', 'release-online', '--no-models'])
+  console.log('══ 2/3 构建安装包 + 产物校验 ══')
+  console.log('── 不含模型，模型在「本地模型」页下载 ──')
+  run('npm', ['run', 'electron:build:win'])
 }
 
-// ── 4. latest.yml + 校验和 ─────────────────────────────
-console.log(notesOnly ? '══ 按现有产物重出 RELEASE_NOTES.md ══' : '══ 4/5 生成 latest.yml / SHA256 / RELEASE_NOTES ══')
-const releases = {}
-if (only !== 'online') {
-  const dir = path.join(root, 'release')
-  const exe = fs.readdirSync(dir).filter(f => f.endsWith('.exe') && !f.includes('uninstaller'))
-  if (exe.length) {
-    // --notes-only 只读这些目录：latest.yml 里的 releaseDate/sha512 是跟着**产物**走的，
-    // 重出说明不该顺手把它们的时间戳改掉（那份文件对应的是已经构建好的包）。
-    if (!notesOnly) {
-      fs.writeFileSync(path.join(dir, 'latest.yml'), latestYmlFor(exe, dir))
-      fs.writeFileSync(path.join(dir, 'SHA256SUMS.txt'), exe.map(f =>
-        `${crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex')}  ${f}`).join('\n') + '\n')
-      console.log('release/latest.yml 与 SHA256SUMS.txt 已生成')
-    }
-    releases.offline = { exe, version: VERSION }
-  }
+// ── 3. latest.yml + 校验和 ─────────────────────────────
+console.log(notesOnly ? '══ 按现有产物重出 RELEASE_NOTES.md ══' : '══ 3/3 生成 latest.yml / SHA256 / RELEASE_NOTES ══')
+const outDir = path.join(root, OUT)
+const exeAll = (fs.existsSync(outDir) ? fs.readdirSync(outDir) : [])
+  .filter(f => f.endsWith('.exe') && !f.includes('uninstaller'))
+/**
+ * 只认**产物名里带当前版本号**的那些。
+ *
+ * 产物名是 `${productName}-${version}-setup.exe`（见 electron-builder.yml 的 artifactName）。
+ * 之所以要按版本号筛一遍：**改了 version 却忘了重新构建**时，release/ 里躺着的是上一个
+ * 版本的安装包 —— 而发布说明里那条上传命令用的是 `release/*.exe`，会把旧包一起传上去；
+ * latest.yml 也会照旧包生成（版本号与内容对不上，客户端要么收不到更新、要么拉到错位的文件）。
+ * 2026-02 从 2.0.0 升到 2.1.0 时就正好是这个状态，所以在脚本里拦住。
+ */
+const exe = exeAll.filter(f => f.includes(VERSION))
+const foreign = exeAll.filter(f => !f.includes(VERSION))
+
+if (foreign.length) {
+  console.warn(`⚠️ ${OUT}/ 里有不属于 v${VERSION} 的安装包：${foreign.join('、')}`)
+  console.warn(`   上传命令用的是 ${OUT}/*.exe —— 不删掉的话，Release 里会混进上一个版本。`)
 }
-if (only !== 'offline') {
-  const dir = path.join(root, 'release-online')
-  const exe = fs.readdirSync(dir).filter(f => f.endsWith('.exe') && !f.includes('uninstaller'))
-  if (exe.length) {
-    if (!notesOnly) {
-      fs.writeFileSync(path.join(dir, 'latest.yml'), latestYmlFor(exe, dir))
-      fs.writeFileSync(path.join(dir, 'SHA256SUMS.txt'), exe.map(f =>
-        `${crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex')}  ${f}`).join('\n') + '\n')
-      console.log('release-online/latest.yml 与 SHA256SUMS.txt 已生成')
-    }
-    releases.online = { exe, version: VERSION }
-  }
+
+/**
+ * 体积从产物**实算**，不写死。
+ *
+ * 写死一个"约 XXXMB"的后果是它每次加功能都会悄悄过期，而说明里的数字没人会去核对
+ * （最初写的"约 215MB"，加了两个批次之后真实值已经是 248MB）。
+ */
+const exeBytes = exe.reduce((n, f) => n + fs.statSync(path.join(outDir, f)).size, 0)
+const exeLine = exe.length
+  ? `${exe.join(', ')}（约 ${Math.round(exeBytes / 1024 / 1024)}MB）`
+  : '（未找到）'
+
+if (!exe.length) {
+  console.warn(`⚠️ ${OUT}/ 里没有 v${VERSION} 的安装包 —— 发布物不完整（latest.yml 不会生成）`)
+  if (foreign.length) console.warn(`   先重新构建（npm run electron:build:win），或删掉那些旧产物。`)
+} else if (!notesOnly) {
+  // --notes-only 只读这些产物：latest.yml 里的 releaseDate/sha512 是跟着**产物**走的，
+  // 重出说明不该顺手把它们的时间戳改掉（那份文件对应的是已经构建好的包）。
+  fs.writeFileSync(path.join(outDir, 'latest.yml'), latestYmlFor(exe, outDir))
+  fs.writeFileSync(path.join(outDir, 'SHA256SUMS.txt'), exe.map(f =>
+    `${crypto.createHash('sha256').update(fs.readFileSync(path.join(outDir, f))).digest('hex')}  ${f}`).join('\n') + '\n')
+  console.log(`${OUT}/latest.yml 与 SHA256SUMS.txt 已生成`)
 }
 
 // 「本次变更」按版本号从 scripts/release-changes.js 取 —— 写死的列表会随着
@@ -132,11 +152,12 @@ if (!hasChanges(VERSION)) {
   console.warn(`⚠️ scripts/release-changes.js 里没有 ${VERSION} 的「本次变更」——` +
     '发布说明会写成"待填写"，别就这么发出去。')
 }
+
 /**
  * 「构建时间」说的是**这些包是什么时候构建出来的**，不是这份说明什么时候生成。
  *
  * 正常发布时两者本来就隔几分钟，写当前时间够用；`--notes-only` 时两者可以差很远
- * —— 重出一次说明就把它改成现在，等于把一份半小时前构建的包说成刚出炉的
+ * —— 重出一次说明就把它改成现在，等于把一份半小时前构建的包说成刚出炉
  * （2026-10-07 实测：包是 23:12 的，说明改成 23:23）。所以这一档沿用已有的那
  * 一行；读不到就退回产物本身的 mtime，那是这个时间唯一真实的来源。
  */
@@ -147,12 +168,30 @@ function buildTimeLabel () {
       const prev = fs.readFileSync(notesPath, 'utf8').match(/^- 构建时间：(.*)$/m)
       if (prev && prev[1].trim()) return prev[1].trim()
     } catch (_) { /* 还没有说明文件，退回产物时间 */ }
-    const stamps = Object.keys(releases).flatMap(k =>
-      releases[k].exe.map(f => fs.statSync(path.join(root, k === 'offline' ? 'release' : 'release-online', f)).mtimeMs))
+    const stamps = exe.map(f => fs.statSync(path.join(outDir, f)).mtimeMs)
     if (stamps.length) return new Date(Math.max(...stamps)).toLocaleString('zh-CN')
   }
   return new Date().toLocaleString('zh-CN')
 }
+
+/**
+ * 从 builder 配置里读「这个包该发到哪个 GitHub 仓库」。
+ *
+ * 不在这里再抄一份 owner/repo：那会变成第二份真相，而它的错法很隐蔽 ——
+ * 发布说明里写着 A 仓、真正生成 app-update.yml 的是 B 仓，用户拉的还是 B。
+ */
+function publishRepoOf(cfgFile) {
+  try {
+    const yaml = require('js-yaml')
+    const cfg = yaml.load(fs.readFileSync(path.join(root, cfgFile), 'utf8')) || {}
+    const p = cfg.publish || {}
+    return (p.owner && p.repo) ? `${p.owner}/${p.repo}` : null
+  } catch (_) {
+    return null
+  }
+}
+
+const repo = publishRepoOf('electron-builder.yml')
 
 const notes = [
   `# 教育工作台 v${VERSION} 发布说明`,
@@ -161,21 +200,29 @@ const notes = [
   `- 构建时间：${buildTimeLabel()}`,
   '',
   '## 安装包',
-  ...Object.entries(releases).map(([k, v]) =>
-    `- ${k === 'offline' ? '离线包（含内置 0.5B 模型）' : '在线包（不含模型，体积小）'}：${v.exe.join(', ')}`),
+  `- 不含模型：${exeLine}`,
+  '- 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到',
+  '  `%APPDATA%\\edu-workbench\\models\\<档位>\\` 手动安装（目录名是 package.json 的 name）。',
   '',
   '## 本次变更',
   ...changesFor(VERSION).map((line) => `- ${line}`),
   '',
-  '## 更新源',
-  'latest.yml 已生成。将对应目录整体上传到更新服务器（GitHub Releases / OSS / 自建静态目录），',
-  '并同步在 electron-builder*.yml 的 publish 段填入真实地址（发布前完成）。'
+  '## 更新源（GitHub Releases）',
+  `把 **安装包 + latest.yml + .blockmap** 三样一起上传到 ${repo || '（electron-builder.yml 里没读到 publish.repo）'} 的 Release：`,
+  '',
+  '```',
+  `gh release create v${VERSION} --repo ${repo || '<owner>/<repo>'} --notes-file RELEASE_NOTES.md \\`,
+  `  ${OUT}/*.exe ${OUT}/latest.yml ${OUT}/*.exe.blockmap`,
+  '```',
+  '',
+  '- 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；',
+  '- 缺 .blockmap → 差分下载静默退化成全量下载（215MB，用户白下）；',
+  '- **不要删除旧版本的 Release** —— 旧 blockmap 是差分下载的另一半。'
 ].join('\n')
 fs.writeFileSync(path.join(root, 'RELEASE_NOTES.md'), notes + '\n')
 console.log('RELEASE_NOTES.md 已生成')
 
-console.log(notesOnly ? '══ 完成（只重出了发布说明）══' : '══ 5/5 完成 ══')
+console.log(notesOnly ? '══ 完成（只重出了发布说明）══' : '══ 完成 ══')
 console.log('发布物：')
-if (releases.offline) console.log(`  - release/（离线包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
-if (releases.online) console.log(`  - release-online/（在线包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
+console.log(`  - ${OUT}/（安装包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
 console.log('  - RELEASE_NOTES.md')

@@ -24,7 +24,7 @@
 import { generateKeyPairSync, createSign, randomBytes } from 'node:crypto'
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(__dirname, '..')
@@ -39,6 +39,8 @@ const PUBLIC_KEY = join(ROOT, 'src', 'main', 'license-public.pem')
  * 三处口径由 `tests/tierDoc.test.js` 按源码文本比对钉住。
  */
 const VALID_TIERS = ['basic', 'standard', 'pro', 'team', 'flagship']
+
+export { VALID_TIERS }
 
 function base64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -110,8 +112,25 @@ function gen(argv) {
 }
 
 const [cmd, ...rest] = process.argv.slice(2)
-if (cmd === 'genkeys') generateKeys()
-else if (cmd === 'gen') gen(rest)
-else {
-  console.log('用法：\n  node scripts/license-gen.mjs genkeys\n  node scripts/license-gen.mjs gen --tier standard --exp 2027-10-05 --seat 1 --count 5')
+
+/**
+ * **只有被直接执行时才跑 CLI。**
+ *
+ * `tools/license-console` 会 import 这个文件来复用 makeCode —— 没有这道闸门，
+ * 一次 import 就会连带执行下面的命令行逻辑：打印用法、甚至在参数巧合时**生成密钥**。
+ * 判据用 `import.meta.url === pathToFileURL(argv[1])`，是 ESM 里判断"是否为主模块"
+ * 的标准写法（CJS 的 `require.main === module` 在 ESM 下没有对应物）。
+ */
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
+
+if (isDirectRun) {
+  if (cmd === 'genkeys') generateKeys()
+  else if (cmd === 'gen') gen(rest)
+  else {
+    console.log('用法：\n  node scripts/license-gen.mjs genkeys\n  node scripts/license-gen.mjs gen --tier standard --exp 2027-10-05 --seat 1 --count 5')
+  }
 }
+
+// 供 tools/license-console 复用：签发逻辑**只此一份**，控制台不再抄第二份
+// （抄一份的那天起，档位清单就从三处变四处，tests/tierDoc.test.js 也钉不住它）。
+export { makeCode, generateKeys, segment, base64url, gen }

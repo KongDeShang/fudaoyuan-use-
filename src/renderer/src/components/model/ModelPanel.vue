@@ -92,20 +92,22 @@
           <span class="tier-hint">切换即自动加载；换档会释放旧模型内存</span>
         </div>
       </template>
-      <!-- 跑在最低档（随包内置的轻量档）时的升级提示。
+      <!-- 跑在最低档（轻量档）时的升级提示。
            先把"功能可用"说在前面：轻量档**不缺功能**，只是措辞不如大档通顺 ——
-           否则这句提示读起来像"你现在这个是残废版"。 -->
+           否则这句提示读起来像"你现在这个是残废版"。
+           注意别写成"内置"：模型三档都不随包（见 electron-builder.yml 文件头），
+           用户看到"内置"会以为装完就有、不用下载。 -->
       <div v-if="currentIsLowest" class="tier-advice">
         <el-icon class="tier-advice__icon"><InfoFilled /></el-icon>
         <span class="tier-advice__text">
           <template v-if="upgradeTarget">
-            当前为内置轻量模型，功能可用；部署{{ upgradeTarget.name }}（{{ upgradeTarget.displayName }}）可获得更通顺的回答。
+            当前使用的是轻量档模型，功能可用；部署{{ upgradeTarget.name }}（{{ upgradeTarget.displayName }}）可获得更通顺的回答。
           </template>
           <template v-else-if="upgradeBlockedText">
-            当前为内置轻量模型，功能可用。{{ upgradeBlockedText }}。
+            当前使用的是轻量档模型，功能可用。{{ upgradeBlockedText }}。
           </template>
           <template v-else>
-            当前为内置轻量模型，功能可用。
+            当前使用的是轻量档模型，功能可用。
           </template>
         </span>
         <el-button
@@ -377,7 +379,7 @@
               </div>
               <div class="spec-item">
                 <div class="spec-label">一次能读多长</div>
-                <div class="spec-value">{{ currentTier ? '约 ' + currentTier.contextSize + ' 字' : '—' }}</div>
+                <div class="spec-value">{{ currentTier ? contextSizeText(currentTier.contextSize) : '—' }}</div>
               </div>
               <div class="spec-item">
                 <div class="spec-label">启动准备时间</div>
@@ -456,6 +458,23 @@ const ACTIVE_CAPS = new Set(['plan'])
 function capLabel(c) { return (CAP_LABELS[c] || c) + (ACTIVE_CAPS.has(c) ? '' : '（预留）') }
 
 const currentTier = computed(() => tiers.value.find(t => t.id === currentTierId.value) || null)
+
+/**
+ * 「一次能读多长」的显示口径。
+ *
+ * ⚠️ `contextSize` 的单位是**词元（token），不是汉字**。这里原来直接写成
+ * `约 1024 字`，把词元当成了字 —— 而 1 个词元大约只装得下 0.6~1 个汉字，
+ * 于是界面把上限说大了 1.5~2 倍。用户按这个数字去估"我这段话它读得下吗"，
+ * 得到的结论就是错的。
+ *
+ * 给的是**区间**而不是一个数：不同文本的词元密度差得多（一串英文数字比一段
+ * 中文形容词密得多），写死一个换算系数又是一次猜。下界取 0.6 是保守的一侧。
+ */
+function contextSizeText(n) {
+  const t = Number(n) || 0
+  if (!t) return '—'
+  return `约 ${t} 词元（${Math.round(t * 0.6)}–${t} 个汉字）`
+}
 
 // ---------- 升级提示（体验层，不改任何算法） ----------
 /** 本机总内存（GB），由主进程随档位清单一并给出；0 = 拿不到。 */
@@ -881,7 +900,7 @@ onMounted(async () => {
     downloadState.value = { ...downloadState.value, pct: p.pct || 0, received: p.received || 0, total: p.total || downloadState.value.total }
   })
   // 刻意**不**在进页面时自动加载模型：这一页的存在意义是管理模型，
-  // 而在线包首启时一个档位都没装，自动加载会先吃满一次 6 秒的失败加载。
+  // 而首启时一个档位都没装（安装包不随包带模型），自动加载会先吃满一次 6 秒的失败加载。
   // 该加载的地方是 App.vue 的启动预热、上面的开关，以及提问走模型查询/规划时
   // 的按需加载（llm:load 里的 ensureLoaded）。
   // 以前这里写的是"提问时见 utils/ai/narrate.js 的 idle 分支"——那个分支属于

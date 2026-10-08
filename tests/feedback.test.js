@@ -109,8 +109,22 @@ describe('mailto 链接', () => {
     expect(decodeURIComponent(url.split('&body=')[1])).toBe('短正文')
   })
 
-  it('默认接收邮箱是空的 —— 编一个不存在的地址比空着更糟', () => {
-    expect(DEFAULT_FEEDBACK_EMAIL).toBe('')
+  /**
+   * 这条原先断言"默认接收邮箱是空的"。
+   *
+   * 那个设定的初衷没错（**编一个收不到的地址比空着更糟**），但它漏算了另一半：
+   * 空值的直接后果是「发送邮件」按钮对**所有用户**都是禁用的，而用户根本不知道
+   * 卖方的邮箱 —— 于是这条主通道等于不存在，反馈只能靠用户自己找路发出去。
+   * 作为产品分发，默认必须填卖方收件箱。
+   *
+   * 所以这里改钉"它必须是个看起来真能收信的地址"，而不是钉某一次的具体取值：
+   * 换邮箱不该让测试变红，但**填成空值或占位域名**必须变红 ——
+   * 后者和空着一样收不到信，却更难被发现（按钮是亮的，信进了黑洞）。
+   */
+  it('默认接收邮箱必须是真的收件箱 —— 空值或占位域名都会让反馈进黑洞', () => {
+    expect(DEFAULT_FEEDBACK_EMAIL).not.toBe('')
+    expect(DEFAULT_FEEDBACK_EMAIL).toMatch(/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i)
+    expect(DEFAULT_FEEDBACK_EMAIL).not.toMatch(/example\.(com|org|net)|your-?email|xxx|todo|待填/i)
   })
 })
 

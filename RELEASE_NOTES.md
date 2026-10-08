@@ -1,11 +1,12 @@
 # 教育工作台 v2.0.0 发布说明
 
 - 版本：2.0.0
-- 构建时间：2026/10/8 16:17:50
+- 构建时间：2026/10/8 22:42:04
 
 ## 安装包
-- 离线包（含内置 0.5B 模型）：教育工作台-2.0.0-setup.exe
-- 在线包（不含模型，体积小）：教育工作台-2.0.0-online-setup.exe
+- 不含模型：教育工作台-2.0.0-setup.exe（约 248MB）
+- 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
+  `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
 - 离线激活码授权体系：RSA 验签、档位控制、关键操作二次确认
@@ -77,6 +78,14 @@
 - 两个会动数据的地方补了二次确认：「恢复默认备份目录」先说清已有备份文件仍留在原处、不会被删；「一键回填无主记录」先说清按姓名接回、重名的会自动跳过
 - 「这个安装包没有内置更新地址」那句话改成对辅导员说（要换新版本，请联系给你安装包的人），不再让老师去读 app-update.yml、publish 这类打包方才看得懂的话；机制名在代码与日志里照旧
 
-## 更新源
-latest.yml 已生成。将对应目录整体上传到更新服务器（GitHub Releases / OSS / 自建静态目录），
-并同步在 electron-builder*.yml 的 publish 段填入真实地址（发布前完成）。
+## 更新源（GitHub Releases）
+把 **安装包 + latest.yml + .blockmap** 三样一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
+
+```
+gh release create v2.0.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/*.exe release/latest.yml release/*.exe.blockmap
+```
+
+- 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；
+- 缺 .blockmap → 差分下载静默退化成全量下载（215MB，用户白下）；
+- **不要删除旧版本的 Release** —— 旧 blockmap 是差分下载的另一半。

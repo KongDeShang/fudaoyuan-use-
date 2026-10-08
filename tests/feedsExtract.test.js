@@ -10,8 +10,8 @@ import {
  * 它要 `DOMParser`，而 vitest 的 environment 是 `node`（vite.config.mjs:69），
  * 仓库里也没有 jsdom / linkedom 之类的替代品 —— 这个应用是离线优先的，
  * 为一个测试再引一个 HTML 解析器进来，等于为了"测一遍"而多背一份运行时依赖。
- * 真正该走的路是**用真的解析器测**：extractItems 由真实应用里的探针
- * （.tmp-probe/probe-8a.cjs）拿真 HTML 跑，那里是 Chromium 的 DOMParser。
+ * 真正该走的路是**用真的解析器测**：extractItems 由真实应用里的临时探针
+ * 拿真 HTML 跑（探针不入库），那里是 Chromium 的 DOMParser。
  *
  * 留在这里的这几条都是纯函数，而它们恰好是"判错不会报错"的那几处：
  * 日期猜错会让同一条通知两次抓取算出两个 key（去重失效）、链接没归一

@@ -103,7 +103,7 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     // 而外层那个 flex 容器本来就是 920（= 卡片宽），所以**只量容器会量不出来**。
     // 并成四栏后栏更少、每段更长，不等宽只会更明显。
     // node 环境量不到真实宽度，这里只能保证那两条规则没被顺手删掉；
-    // 真正的几何由 `.tmp-probe/b9.cjs` 在打包后的 exe 上量（四段合计 = 卡片宽）。
+    // 真正的几何由临时探针在打包后的 exe 上量过（四段合计 = 卡片宽；探针不入库）。
     const group = settings.slice(settings.indexOf('.settings-nav__group'))
     const block = group.slice(0, group.indexOf('.settings-pane'))
     expect(block).toMatch(/:deep\(\.el-radio-button\)\s*\{[^}]*flex:\s*1/)

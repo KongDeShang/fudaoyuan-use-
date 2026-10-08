@@ -4,84 +4,84 @@ import path from 'path'
 import yaml from 'js-yaml'
 
 /**
- * 两份打包配置必须"只差三处"。
+ * 打包配置的不变量。
  *
- * electron-builder.yml（离线，带 470MB 模型）与 electron-builder.online.yml（在线）
- * 是**刻意的两份独立配置**，不能 extends（extraResources 合并走数组拼接，"少写"
- * 等于"没删"，详见文件顶部注释）。代价就是内容大量重复，而"改一处忘了另一处"
- * 造成的偏差往往不是构建报错，而是**悄悄生效的差异**：在线包莫名带上了模型、
- * 或者离线包少了某条 node_modules 剪枝。
+ * 这里原本测的是"离线包与在线包两份配置只差三处"（外加后来那处 publish.repo）。
+ * 两份包已合成一份（理由见 electron-builder.yml 文件头），那条"逐键比对两份 YAML"
+ * 的测试也就没有对象了 —— 删掉它，留下的是**单份配置里那些"错了不报错、
+ * 只是静默坏掉"的约定**：
  *
- * 所以把这条约定变成测试：解析两份 YAML，逐键比对，只允许 directories.output、
- * extraResources、win.artifactName 三处不同。将来有人往其中一份里加了新键，
- * 这条测试会失败并直接告诉他"另一份也得加"。
+ *   · publish 写错或留成占位 → 客户端只会一直 error，界面上和"没有新版本"一模一样；
+ *   · extraResources 里补上 models → 安装包凭空多几百 MB，换来一点点能力；
+ *   · 卸载不删数据、装到用户目录、引擎随包、保险丝关掉那三条。
  */
 
 const ROOT = path.resolve(__dirname, '..')
-const load = (f) => yaml.load(fs.readFileSync(path.join(ROOT, f), 'utf-8'))
+const CONFIG = 'electron-builder.yml'
+const load = (f = CONFIG) => yaml.load(fs.readFileSync(path.join(ROOT, f), 'utf-8'))
 
-/** 拍平成 "a.b.c" → 值，便于逐键比对（并给出指得出位置的差异） */
-function flatten(obj, prefix = '') {
-  const out = {}
-  for (const [k, v] of Object.entries(obj || {})) {
-    const key = prefix ? `${prefix}.${k}` : k
-    if (v && typeof v === 'object' && !Array.isArray(v)) Object.assign(out, flatten(v, key))
-    else out[key] = v
-  }
-  return out
-}
-
-const ALLOWED_DIFFS = new Set(['directories.output', 'extraResources', 'win.artifactName'])
-
-describe('离线包 / 在线包两份配置', () => {
-  it('差异**只有**约定的三处（output / extraResources / artifactName）', () => {
-    const a = flatten(load('electron-builder.yml'))
-    const b = flatten(load('electron-builder.online.yml'))
-    const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-    const diffs = [...keys].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
-    expect(diffs.sort()).toEqual([...ALLOWED_DIFFS].sort())
+describe('打包配置', () => {
+  /**
+   * 更新源。
+   *
+   * 这条防的是"静默坏掉"：仓库名写错或留成占位，客户端拉不到元数据，状态只会变成
+   * error —— 而界面上这和"没有新版本"一模一样，用户永远停在旧版，没人会发现。
+   * provider 必须是 github：scripts/release.js 与 scripts/verify-package.mjs 都按
+   * 它发布的资产名 latest.yml 理解更新源。
+   */
+  it('更新源：GitHub 仓库写全了，且不是占位值', () => {
+    const p = load().publish
+    expect(p, '没有 publish 配置 —— 那样打出来的包永远收不到更新').toBeTruthy()
+    expect(p.provider).toBe('github')
+    expect(String(p.owner || '')).not.toBe('')
+    expect(String(p.repo || '')).not.toBe('')
+    expect(`${p.owner}/${p.repo}`).not.toMatch(/your-|example|placeholder|xxx|todo|change-?me/i)
   })
 
-  it('在线包确实不带模型（models 的缺失就是它的全部含义；OCR 语言包不是模型，两份都带）', () => {
-    const on = load('electron-builder.online.yml').extraResources || []
-    expect(JSON.stringify(on)).not.toContain('models')
-    // 2.3：OCR 语言包（约 32MB）两份都带，是功能不是模型
-    for (const f of ['electron-builder.yml', 'electron-builder.online.yml']) {
-      expect(JSON.stringify(load(f).extraResources), f).toContain('resources/ocr')
-    }
-    const off = load('electron-builder.yml').extraResources
-    expect(JSON.stringify(off)).toContain('models')
+  it('extraResources 只有 OCR —— **不随包带模型**', () => {
+    const on = load().extraResources || []
+    expect(JSON.stringify(on), 'extraResources 里出现了 models').not.toContain('models')
+    // OCR 语言包（约 32MB）是功能不是模型，必须带
+    expect(JSON.stringify(on)).toContain('resources/ocr')
   })
 
-  it('两份都不打包 devDependencies 之外的意外内容，且引擎随包（在线包也要有 node-llama-cpp）', () => {
-    for (const f of ['electron-builder.yml', 'electron-builder.online.yml']) {
-      const cfg = load(f)
-      expect(cfg.asar, f).toBe(true)
-      // 原生二进制必须解出来，否则 require 不到 .node
-      expect(JSON.stringify(cfg.asarUnpack), f).toContain('node-llama-cpp')
-      // 平台不对的预编译二进制要剪掉（体积与杀软扫描）
-      expect(JSON.stringify(cfg.files), f).toContain('!node_modules/@node-llama-cpp/win-arm64/**')
-      // win-x64-vulkan 不能剪：它就是本机实际走的推理后端
-      expect(JSON.stringify(cfg.files), f).not.toContain('win-x64-vulkan')
-    }
+  /**
+   * 产物名必须带 ${version}，且不再含"包形态"字样。
+   *
+   * ${version} 不是装饰：electron-updater 找**上一个版本**的 blockmap 的办法是把
+   * 安装包 URL 里的版本号替换成旧版本号（Provider.js 的 getBlockMapFiles）。
+   * 产物名里没有版本号，差分就会静默退化成全量下载。
+   */
+  it('产物名带 ${version}，且不含"包形态"字样（只有一个形态）', () => {
+    const name = load().win.artifactName
+    expect(name).toContain('${version}')
+    expect(name).not.toMatch(/online|offline|离线|在线/)
   })
 
-  it('保险丝两份都关掉那三条"本机可被利用"的开关', () => {
-    for (const f of ['electron-builder.yml', 'electron-builder.online.yml']) {
-      const fuses = load(f).electronFuses
-      expect(fuses, f).toMatchObject({
-        runAsNode: false,
-        enableNodeOptionsEnvironmentVariable: false,
-        enableNodeCliInspectArguments: false
-      })
-    }
+  it('引擎随包（node-llama-cpp），且剪掉平台不对的预编译二进制', () => {
+    const cfg = load()
+    expect(cfg.asar).toBe(true)
+    // 原生二进制必须解出来，否则 require 不到 .node
+    expect(JSON.stringify(cfg.asarUnpack)).toContain('node-llama-cpp')
+    // 平台不对的预编译二进制要剪掉（体积与杀软扫描）
+    expect(JSON.stringify(cfg.files)).toContain('!node_modules/@node-llama-cpp/win-arm64/**')
+    // win-x64-vulkan 不能剪：它就是本机实际走的推理后端
+    expect(JSON.stringify(cfg.files)).not.toContain('win-x64-vulkan')
   })
 
-  it('appId / productName 相同 —— 它们是二选一的两个形态，不是两个能并存的软件', () => {
-    const a = load('electron-builder.yml')
-    const b = load('electron-builder.online.yml')
-    expect(a.appId).toBe(b.appId)
-    expect(a.productName).toBe(b.productName)
+  it('保险丝关掉那三条"本机可被利用"的开关', () => {
+    const fuses = load().electronFuses
+    expect(fuses).toMatchObject({
+      runAsNode: false,
+      enableNodeOptionsEnvironmentVariable: false,
+      enableNodeCliInspectArguments: false
+    })
+  })
+
+  it('appId / productName：它们是安装器身份，改动等于换一个软件', () => {
+    const cfg = load()
+    expect(cfg.appId).toBe('com.edu.workbench')
+    expect(cfg.productName).toBe('教育工作台')
   })
 })
 
@@ -95,27 +95,21 @@ describe('离线包 / 在线包两份配置', () => {
  * 而写进配置、再有这条测试钉住，翻它就得先改一个叫这个名字的测试。
  */
 describe('卸载不删用户数据（批次五 · 7a）', () => {
-  const CONFIGS = ['electron-builder.yml', 'electron-builder.online.yml']
-
-  it('两份配置都**显式**关掉了"卸载时删除应用数据"', () => {
-    for (const f of CONFIGS) {
-      const nsis = load(f).nsis || {}
-      expect(Object.prototype.hasOwnProperty.call(nsis, 'deleteAppDataOnUninstall'), `${f} 没有写这个键`).toBe(true)
-      expect(nsis.deleteAppDataOnUninstall, f).toBe(false)
-    }
+  it('**显式**关掉了"卸载时删除应用数据"', () => {
+    const nsis = load().nsis || {}
+    expect(Object.prototype.hasOwnProperty.call(nsis, 'deleteAppDataOnUninstall'), '配置里没有写这个键').toBe(true)
+    expect(nsis.deleteAppDataOnUninstall).toBe(false)
   })
 
   it('装完直接启动：首次启动该做的事（建库、检测旧数据）在安装向导结束时就发生', () => {
-    for (const f of CONFIGS) expect(load(f).nsis.runAfterFinish, f).toBe(true)
+    expect(load().nsis.runAfterFinish).toBe(true)
   })
 
   it('装到用户目录（perMachine:false）且允许改路径 —— 数据与程序都不进 Program Files', () => {
-    for (const f of CONFIGS) {
-      const nsis = load(f).nsis
-      expect(nsis.oneClick, f).toBe(false)
-      expect(nsis.perMachine, f).toBe(false)
-      expect(nsis.allowToChangeInstallationDirectory, f).toBe(true)
-    }
+    const nsis = load().nsis
+    expect(nsis.oneClick).toBe(false)
+    expect(nsis.perMachine).toBe(false)
+    expect(nsis.allowToChangeInstallationDirectory).toBe(true)
   })
 })
 
@@ -148,7 +142,6 @@ describe('卸载不删用户数据（批次五 · 7a）', () => {
  * MUI 会不会拒绝页面顺序，只有 makensis 说了算（本轮已用 makensis 单独验过一次）。
  */
 describe('安装/卸载向导的文字（批次六 · 8d）', () => {
-  const CONFIGS = ['electron-builder.yml', 'electron-builder.online.yml']
   const NSH = path.join(ROOT, 'build', 'installer.nsh')
   const raw = () => fs.readFileSync(NSH)
   const src = () => raw().toString('utf-8')
@@ -158,8 +151,8 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     return m ? m[1] : null
   }
 
-  it('两份配置指向同一份向导文字，而且那个文件真的在', () => {
-    for (const f of CONFIGS) expect(load(f).nsis.include, f).toBe('installer.nsh')
+  it('配置指向那份向导文字，而且那个文件真的在', () => {
+    expect(load().nsis.include).toBe('installer.nsh')
     expect(fs.existsSync(NSH)).toBe(true)
   })
 
@@ -187,8 +180,8 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
    * 里 grep 不到）。所以「数据会留着 + 要不要连数据一起删」只能靠 `UninstPage custom`
    * 自己写一页。原来这一页是 `!insertmacro MUI_UNPAGE_WELCOME`，只有一行问候语。
    *
-   * 这里钉的四条**全是"错了不报错、只是静默坏掉"的**（实机验证见 .tmp-probe/probe-nsis.cjs，
-   * 它能编译、装上、跑卸载程序、拍图、按样式点按钮读勾选框状态）：
+   * 这里钉的四条**全是"错了不报错、只是静默坏掉"的**（用临时探针在打包后的 exe 上
+   * 实机验过：能编译、装上、跑卸载程序、拍图、按样式点按钮读勾选框状态；探针不入库）：
    */
   it('卸载确认页是手写的，四件承重的事都在', () => {
     const unin = macroBody('customUnWelcomePage')
@@ -256,7 +249,7 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
    * 向导把一个**不存在的文件夹**指给用户看：他打开找不到，轻则以为卸载已经删掉了
    * 数据，重则自己把别的东西当数据清了。全程没有任何报错。
    *
-   * 判据必须是 **package.json**，不是两份 yml：yml 里的 `productName: 教育工作台`
+   * 判据必须是 **package.json**，不是 builder 配置：配置里的 `productName: 教育工作台`
    * 只管安装包与 exe 起名，不参与 getName。反过来说 —— 哪天有人给 package.json
    * 补上 productName 想"统一成中文名"，这条会失败，而**那正是必须失败的时刻**：
    * 老用户的数据不会跟着搬，那是一次数据迁移。
@@ -274,7 +267,7 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     // `"$APPDATA\edu-workbench\*.*"`，不收住就会把 `\*.*` 一起匹配进来。
     // 收在这里是想要的语义：指到那个目录**里面**（或它的子路径）算对，指到别的目录才失败。
     const found = body.match(/\$APPDATA\\[^\s$"\\]+/g) || []
-    // 动手删的那一句也必须钉住：实机验证（.tmp-probe/probe-nsis.cjs）是把**这个字面量**
+    // 动手删的那一句也必须钉住：那次实机验证（临时探针，不入库）是把**这个字面量**
     // 换成沙盒路径再编译一份来跑的 —— 它一旦写岔，探针就改不动它，
     // 于是"删的是哪条路"这件事在实机那条路上没人看着。
     expect(macroBody('customUnInstall') || '').toContain(`$APPDATA\\${appName}`)
@@ -288,9 +281,7 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
 
   it('文案是中文，向导语言就必须含 zh_CN（否则会出现中英混搭）', () => {
     const hasCJK = /[一-龥]/.test(src())
-    const langs = load('electron-builder.yml').nsis.installerLanguages
     expect(hasCJK).toBe(true)
-    expect(langs).toEqual(['zh_CN'])
-    for (const f of CONFIGS) expect(load(f).nsis.installerLanguages, f).toEqual(['zh_CN'])
+    expect(load().nsis.installerLanguages).toEqual(['zh_CN'])
   })
 })
