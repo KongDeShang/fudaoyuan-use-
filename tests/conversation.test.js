@@ -147,6 +147,40 @@ describe('toStoredMessages：只放白名单字段', () => {
   })
 })
 
+/**
+ * 兜底气泡上的两个布尔值（2026-10-08）。
+ *
+ * 这两个都不是"内部状态"，而是**界面要读的**：`clarify` 换那句引导语
+ * （"你是想问哪方面？点一个试试" / "可以再问我"），`tierGap` 决定下面挂不挂
+ * 「看档位对比」。它们此前都不在白名单里，表现是**重开会话后**同一句话变了个说法、
+ * 同一颗按钮不见了 —— 而正文里"当前档位回复不了"那句还在，读起来就是"说了原因不给出口"。
+ */
+describe('兜底气泡：泛问/跑题 与 档位缺口都要落盘往返', () => {
+  it('clarify 往返（不在白名单里时，重开后引导语会退化成另一句）', () => {
+    const out = toStoredMessages([msg({ isHelp: true, clarify: true })])
+    expect(out[0].clarify).toBe(true)
+    const { messages } = loadMessages([{ messages: toStoredMessages([msg({ isHelp: true, clarify: true })]) }])
+    expect(messages[0].clarify).toBe(true)
+  })
+
+  it('tierGap 往返（丢了它，正文说"当前档位回复不了"、按钮却没了）', () => {
+    const out = toStoredMessages([msg({ isHelp: true, tierGap: true, clarify: false })])
+    expect(out[0].tierGap).toBe(true)
+    const { messages } = loadMessages([{ messages: toStoredMessages([msg({ isHelp: true, tierGap: true })]) }])
+    expect(messages[0].tierGap).toBe(true)
+  })
+
+  it('两个都落成布尔值，不留 undefined（模板拿它们做 v-if / 三元）', () => {
+    const out = toStoredMessages([msg()])
+    expect(out[0].clarify).toBe(false)
+    expect(out[0].tierGap).toBe(false)
+    // 磁盘上被人塞了脏值 → 读回来仍是布尔
+    const { messages } = loadMessages([{ messages: [{ ...msg(), clarify: 'yes', tierGap: 1 }] }])
+    expect(typeof messages[0].clarify).toBe('boolean')
+    expect(typeof messages[0].tierGap).toBe('boolean')
+  })
+})
+
 describe('loadMessages：把磁盘上的东西当不可信输入', () => {
   it('正常往返：存的能原样读回来，并回到不再流式的状态', () => {
     const stored = toStoredMessages([

@@ -82,6 +82,12 @@ export function assembleAnswer(id, title, draft) {
     // "含姓名，不送本地模型" 还是干脆不吭声。narratable 为假有两种原因，
     // 只给一个布尔值界面就分不清了。
     containsNames,
+    // 这一句是**"我答不了"的兜底**，界面据此决定要不要把原因指向档位
+    // （气泡下面挂「看档位对比」，见 answerBuilders 的 tierGapLines）。
+    // 由产出方显式置上，装配口只负责透传：**不能**用 `id === 'help'` 代替 ——
+    // 那个 id 同时被三种东西用着（兜底 / "你说的是哪位学生"的反问 /
+    // 写操作参数不全），后两种该说的是别的话。
+    tierGap: !!draft.tierGap,
     isEmpty: !!draft.isEmpty
   }
 }

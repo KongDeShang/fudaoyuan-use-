@@ -1,0 +1,136 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { makeStore } from './fixtures/aiStore.js'
+
+/**
+ * 「答不上来时把原因指向档位」这条链的**接线**（2026-10-08 · 用户口径）。
+ *
+ * 上游两段各自有测试（tierGap.test.js 守话术本身、aiLayout/chatAuthority 守界面），
+ * 但**中间那一步才是最容易断的**：话术写好了、界面按钮也挂好了，
+ * 而 chatSession 里那一句拼接没接上 —— 表现就是"说了没用"，两边都绿。
+ *
+ * 这里钉的是**真的走一遍 sendMessage**之后气泡上有什么：
+ *   · 模型好好的还是答不了 → 追加"太复杂的问题，当前档位（基础版）回复不了" + 旗子；
+ *   · 网页预览（没有本地模型这回事）→ **一个字都不加**，也不给按钮；
+ *   · 正常答得出来的问法 → 不许带旗子（别把"答案"也挂上"我答不了"的出口）。
+ *
+ * 只换掉 llmClient 这一个边界（真碰硬件的那一层），其余全用真货：
+ * 规则层、装配口、拼接、落盘白名单都在被测范围内。
+ */
+
+vi.mock('../src/renderer/src/stores/appStore', () => ({
+  useAppStore: () => globalThis.__mockStore
+}))
+
+vi.mock('element-plus', () => ({
+  ElMessage: { success: () => {}, warning: () => {}, info: () => {}, error: () => {} },
+  ElMessageBox: { confirm: () => Promise.resolve(), prompt: () => Promise.resolve({ value: '' }) }
+}))
+
+vi.mock('../src/renderer/src/utils/llmClient', () => ({
+  llmAvailable: () => globalThis.__llm.available,
+  llmStatus: async () => ({ state: globalThis.__llm.state, currentTierId: 'light' }),
+  llmGenerate: async () => ({ ok: false, error: '这一组用例只测规则层那一刻的接线' }),
+  llmLoad: async () => ({ ok: false }),
+  llmCancel: async () => false,
+  llmListModels: async () => ({ ok: true, models: [], current: 'light' })
+}))
+
+import {
+  messages, busy, noModel, llmState, sendMessage
+} from '../src/renderer/src/utils/ai/chatSession'
+
+beforeEach(() => {
+  const store = makeStore()
+  store.conversations = []
+  store.markDirty = () => {}
+  globalThis.__mockStore = store
+  // 默认：网页预览（没有本地模型这回事）—— 每一条用例自己往上调
+  globalThis.__llm = { available: false, state: 'unavailable' }
+  messages.value = []
+  busy.value = false
+  noModel.value = false
+  llmState.value = 'unavailable'
+})
+
+/** 问一句，等这一轮走完，取最后一条助手消息 */
+async function ask (q, opts = {}) {
+  await sendMessage(q, opts)
+  const list = messages.value.filter(m => m.role === 'assistant')
+  return list[list.length - 1]
+}
+
+const BASIC = { tierId: 'basic', tierLabel: '基础版' }
+
+describe('答不了时：档位话术真的落到气泡上', () => {
+  it('模型就绪、问题太难 → 正文两句 + tierGap 旗子（界面据此挂「看档位对比」）', async () => {
+    globalThis.__llm = { available: true, state: 'ready' }
+    const msg = await ask('今天天气怎么样', BASIC)
+    expect(msg.authority).toContain('还答不了')
+    expect(msg.authority).toContain('太复杂的问题，当前档位（基础版）回复不了')
+    expect(msg.authority).toContain('升级到标准版')
+    expect(msg.tierGap).toBe(true)
+  })
+
+  it('没装模型（noModel）→ 说"还没就绪"，仍给出口（这条现在就能修好）', async () => {
+    globalThis.__llm = { available: true, state: 'idle' }
+    noModel.value = true
+    const msg = await ask('今天天气怎么样', BASIC)
+    expect(msg.authority).toContain('本地模型还没就绪')
+    expect(msg.authority).toContain('本地模型')
+    expect(msg.tierGap).toBe(true)
+  })
+
+  it('模型还在加载 → 只说"等一下"，**不给档位入口**（说档位不够是指错路）', async () => {
+    globalThis.__llm = { available: true, state: 'loading' }
+    const msg = await ask('今天天气怎么样', BASIC)
+    expect(msg.authority).toContain('还在加载')
+    expect(msg.tierGap).toBe(false)
+  })
+
+  it('网页预览（unavailable）→ 一个字都不加，也不给按钮', async () => {
+    const msg = await ask('今天天气怎么样', BASIC)
+    expect(msg.authority).toContain('还答不了')   // 兜底那句老话照旧
+    expect(msg.authority).not.toContain('档位')
+    expect(msg.tierGap).toBe(false)
+  })
+
+  it('搭不出档位名时也不崩（不传 opts 的老调用点）', async () => {
+    globalThis.__llm = { available: true, state: 'ready' }
+    const msg = await ask('今天天气怎么样', {})
+    expect(msg.authority).toContain('当前档位回复不了')
+    expect(msg.authority).not.toContain('undefined')
+    expect(msg.tierGap).toBe(true)
+  })
+
+  it('答得出来的问法**不带**旗子（别把答案也挂上"我答不了"的出口）', async () => {
+    globalThis.__llm = { available: true, state: 'ready' }
+    const msg = await ask('这个月考勤怎么样', BASIC)
+    expect(msg.tierGap).toBe(false)
+    expect(msg.authority).not.toContain('当前档位')
+  })
+
+  it('"你说的是哪位学生"的反问也不带旗子（该说的是说全名，不是介绍档位）', async () => {
+    globalThis.__llm = { available: true, state: 'ready' }
+    globalThis.__mockStore.students = [
+      { id: 'a', name: '杨杰', class: '24机械1班', gender: '男' },
+      { id: 'b', name: '杨彬', class: '24机械2班', gender: '男' }
+    ]
+    const msg = await ask('杨同学最近怎么样', BASIC)
+    // 候选人只在**可点的问法**里（正文那句是"你是想问哪方面"，不带名字）
+    expect((msg.suggest || []).map(q => q.text)).toContain('杨杰的情况怎么样')
+    expect(msg.clarify).toBe(true)
+    expect(msg.tierGap).toBe(false)
+    expect(msg.authority).not.toContain('档位')
+  })
+})
+
+describe('追加的话术不许带数字（兜底回答那条既存判据是从 plain 上验的）', () => {
+  it('拼进 authority 的那两行里没有阿拉伯数字', async () => {
+    globalThis.__llm = { available: true, state: 'ready' }
+    const msg = await ask('今天天气怎么样', BASIC)
+    // 只数**追加的那两行**（老文案里本来就有别的字，整体断言会误伤）
+    const added = msg.authority.split('\n').filter(l => l.includes('档位') || l.includes('升级'))
+    expect(added.length).toBeGreaterThan(0)
+    for (const line of added) expect(line).not.toMatch(/\d/)
+  })
+})

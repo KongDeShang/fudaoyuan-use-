@@ -1,7 +1,24 @@
 <template>
   <div class="ai-panel" :class="{ 'ai-panel--compact': compact }">
-    <!-- 消息列表 -->
-    <div class="chat-messages" ref="messagesRef">
+    <!-- 内容列：整个面板铺满内容区，但**正文**限到 1080px 居中。
+         包一层而不是给 .chat-messages / .chat-quick / .chat-input 各写一遍 max-width：
+         分三处写时，.chat-quick 那条 border-top（输入区上方唯一的分隔线）只跨 1080，
+         与它下面的输入区之间会冒出一条"断头线"，滚动条也会从面板右缘跳到 1080 处。 -->
+    <div class="chat-inner">
+      <!-- 「回答由本机数据算出」这句**整页只说一次**，就这里。
+           它以前印在**每一条**回答的头上（.ans-label 里那行字），翻十轮就读十遍，
+           而这件事是"这个助手整体的性质"，不是单条答案的信息。
+           放面板里而不是 Ai.vue 的页头：同一个面板还会以 `<AiChatPanel compact />`
+           出现在右下角抽屉里（440px），放页头的话抽屉那边就成了"每条标识都删了、
+           却一句解释也没有"。也**常驻**（不跟欢迎块 `v-if="!messages.length"` 走）——
+           重开的会话没有欢迎块，那句说明就没了。 -->
+      <div class="chat-authority-note">
+        <el-icon><Lock /></el-icon>
+        <span>回答都由本机数据算出，不联网、不上传</span>
+      </div>
+
+      <!-- 消息列表 -->
+      <div class="chat-messages" ref="messagesRef">
       <!-- 这条会话丢过字（聊满 200 条后最早的被丢掉了）。**必须写在界面上**：
            不写的话，"我明明问过这句"只能靠用户自己怀疑记忆，而这是唯一能解释
            "为什么往上翻不到"的地方。放在列表**顶部**而不是底部 —— 丢的是上面那段。 -->
@@ -14,17 +31,21 @@
         <div class="chat-welcome__icon">🤖</div>
         <div class="chat-welcome__title">AI 助手</div>
         <div class="chat-welcome__desc">
-          直接问，秒回。答案由本机数据算出，不联网、不上传。
-          <br />可以问学生信息（「马娜的电话/宿舍/成绩」），也可以问统计数据（「这个月考勤怎么样」）。
+          直接问，秒回。可以问学生信息（「马娜的电话/宿舍/成绩」），
+          <br />也可以问统计数据（「这个月考勤怎么样」）。
         </div>
         <div v-if="noModel" class="chat-welcome__notice">
           <el-icon><InfoFilled /></el-icon>
-          未检测到本地模型，复杂问法可能答不了。
+          未检测到本地模型，复杂问法可能答不了 —— 也可以升级档位用更大的模型。
           <!-- 批次六：本地模型从侧边栏搬进了设置页第 4 栏，这里就是它的兜底指路 ——
                迁移前这句话指的是「本地模型」独立页，现在指到设置里那一栏。 -->
           <router-link :to="{ path: '/settings', query: { tab: 'models' } }">
             去设置里「本地模型」下载或启用
           </router-link>
+          <!-- 两个出口并列：一个是"现在就能修好的"（装模型），一个是"要不要换个档位"。
+               后者与答不上来时那条气泡走同一个入口，措辞也同一套（见 utils/ai/answerBuilders.js
+               的 tierGapLines）。 -->
+          <el-button link size="small" @click="showTierDoc">看档位对比</el-button>
         </div>
       </div>
 
@@ -45,9 +66,15 @@
              一律只取 authority（见 narrate.js 顶部那两条取舍）。 -->
         <div v-if="msg.role === 'assistant'" class="chat-msg__content">
           <div v-if="msg.authority" class="ans-block ans-block--authority">
-            <div class="ans-label">
-              <el-icon><Lock /></el-icon>
-              <span>权威结论 · 本机数据算出</span>
+            <!-- 这一行现在**只在有徽标时才画**。原来这里还有一行固定的
+                 「🔒 权威结论 · 本机数据算出」—— 同一句话在每条回答头上印一遍，
+                 翻十轮就读十遍（现在整页只说一次，见面板顶部那条常驻细条）。
+                 徽标是另一回事：它们说的是**这一条**为什么特殊（模型规划 / 被档案
+                 纠正过几处），所以留着；没有徽标时整行不渲染 —— 空 div 仍会吃掉
+                 margin-bottom: 4px，一列气泡就会各自多出一点没来由的缝。
+                 ⚠️ 这个 v-if 只加在这里：`.ans-label` 在下面的润色块被复用两处
+                 （正在润色 / 已润色），那两处的内容是常驻的，不能跟着一起没。 -->
+            <div v-if="msg.engine || msg.corrected > 0" class="ans-label">
               <!-- AI 比对徽标（模块 A）：模型只负责「查什么/做什么」，
                    数字与校验全部由本机算法完成 —— 用徽标把这个分工摆到明面上。
                    规则层回答不设 engine，不挂徽标（保持原样）。 -->
@@ -321,6 +348,17 @@
             </div>
           </div>
 
+          <!-- 答不上来时指向档位：话术由 answerBuilders 的 tierGapLines 给
+               （「太复杂的问题，当前档位回复不了」），这里只给出口。
+               判据用 msg.tierGap 而**不是** msg.isHelp：`answer.id === 'help'`
+               是过载的 —— 写操作参数不全时（chatSession 里那条「这条记录提不出完整
+               信息」）也是 'help'，那种气泡该说的是"把这句话说全"，不是介绍档位。
+               ⚠️ 点它会用**系统浏览器**打开一份档位对比 HTML（openTierDoc →
+               report:open 落盘 + shell.openPath）。自动化探针里不要点它。 -->
+          <div v-if="msg.tierGap" class="ans-tier-hint">
+            <el-button link size="small" @click="showTierDoc">看档位对比 →</el-button>
+          </div>
+
           <!-- 回退/停止的如实说明。空串表示不必提示（浏览器预览、没什么可润色）。 -->
           <div v-if="msg.note" class="chat-msg__note">
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
@@ -408,6 +446,7 @@
         </div>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
@@ -435,6 +474,8 @@ import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
+import { openTierDoc } from '../../utils/tierDoc'
+import { useTierStore } from '../../features/tierStore'
 
 defineProps({
   /** 抽屉里的窄面板：气泡更宽、欢迎块更小、输入框一行 */
@@ -445,6 +486,14 @@ const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
 const messagesRef = ref(null)
+/**
+ * 当前档位（基础版/标准版/…）。**只在这里读**，读出来随每次提问交给 chatSession ——
+ * 那一层刻意不认识任何 store（它的文件头写着"不认识任何业务口径"），而且
+ * tests/stopGeneration.test.js 只 mock 了 appStore、没 setActivePinia，
+ * 一旦 chatSession 里调 useTierStore() 就会抛 "getActivePinia was called with no
+ * active Pinia"，把一整片用例带红。界面这一层读 store 是安全的。
+ */
+const tier = useTierStore()
 
 /* ── 批次一：精准跳转 ────────────────────────────────────────────
  * 结论里提到的学生和班级可以直接点开。开关是 `ai.precisionJump`（标准版+），
@@ -628,9 +677,27 @@ onMounted(async () => {
   scrollToBottom()
 })
 
-/** 提问 = 带上当前页面的问法（兜底时界面要用）+ 本面板的滚动容器 */
+/**
+ * 提问 = 带上当前页面的问法（兜底时界面要用）+ 本面板的滚动容器 + 当前档位。
+ * `tierId` 和 `tierLabel` 一起给：话术里"升级到**哪一档**"是按 id 在档位表里推的
+ * （见 answerBuilders 的 modelUpgradeSentence），而正文里那句"当前档位（标准版）"
+ * 用的是中文名 —— 两个都要，且都从界面这一层传，chatSession 不去碰 store。
+ */
 function ctx() {
-  return { suggest: asks.value, scrollToBottom }
+  return { suggest: asks.value, scrollToBottom, tierId: tier.effectiveTier, tierLabel: tier.tierLabel }
+}
+
+/**
+ * 打开档位对比页（系统浏览器）。答不上来时那条气泡和 noModel 提示都走这里。
+ * 失败**要说出来**：点了没反应是最差的结果（与设置页 goUpgrade 同一套处理）。
+ * ⚠️ 自动化探针里不要点 —— 它真的会在用户桌面上开一个浏览器标签页。
+ */
+async function showTierDoc() {
+  try {
+    await openTierDoc()
+  } catch (e) {
+    ElMessage.error(`打不开档位对比页：${(e && e.message) || e}`)
+  }
 }
 
 function send() {
@@ -780,6 +847,24 @@ async function openReport (msg) {
 
 <style scoped>
 .ai-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+/* 内容列：面板铺满整个内容区，**正文**限到 1080px 居中 ——
+   宽屏上一行文字拉满会读串行，而聊天页本身没有别的宽度约束了（Ai.vue 那边已去掉 900px）。
+   flex:1 + min-height:0 不能省：少了它们，里面那个 overflow-y:auto 的消息区
+   会把整列顶出去，滚动条跑到面板外面。 */
+.chat-inner {
+  flex: 1; min-height: 0; width: 100%; max-width: 1080px; margin-inline: auto;
+  display: flex; flex-direction: column;
+}
+
+/* 「回答由本机数据算出，不联网、不上传」——整页一次（见模板顶部那段）。
+   刻意做得很轻：它是背景说明，不是提示条，不该跟内容抢注意力。
+   抽屉里（compact）只收字号与内边距，**不另写一句文案**。 */
+.chat-authority-note {
+  display: flex; align-items: center; gap: 5px;
+  padding: 8px 16px 0; font-size: 12px; color: var(--text-mute);
+}
+.ai-panel--compact .chat-authority-note { padding: 6px 12px 0; font-size: 11px; }
 
 .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .ai-panel--compact .chat-messages { padding: 12px; }
@@ -1054,6 +1139,10 @@ async function openReport (msg) {
 .ans-suggest { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2, #fafafa); }
 .ans-suggest__label { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
 .ans-suggest__btns { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 答不上来时那条「看档位对比 →」。只有一个动作，所以不套 .ans-suggest 的底色，
+   免得看起来像第二排按钮组；它跟在建议按钮后面，上面留一点缝就够。 */
+.ans-tier-hint { margin-top: 6px; }
 
 /* 输入区上方的常驻快捷入口 */
 .chat-quick {

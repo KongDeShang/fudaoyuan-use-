@@ -1,11 +1,11 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
   FEATURE_FLAGS, TIER_IDS, TIER_NAMES
 } from '../src/renderer/src/features/featureFlags'
 import { hasFeature, levelOf } from '../src/renderer/src/features/tierService'
 import {
-  LEVEL_LABELS, buildTierDocHtml, tierCellOn, tierCellText
+  LEVEL_LABELS, buildTierDocHtml, tierCellOn, tierCellText, openTierDoc
 } from '../src/renderer/src/utils/tierDoc'
 
 /**
@@ -149,6 +149,56 @@ describe('档位对比页 —— 能过 IPC 闸门、能离线看', () => {
 
   it('不印价格 —— 价格没拍板，印一个数字就是骗人', () => {
     expect(HTML).not.toMatch(/¥\s?\d/)
+  })
+})
+
+/**
+ * 打开这一页的**接线**（2026-10-08 补：`buildTierDocHtml` 早就有测试，
+ * 但"点下去到底交给了谁"没人守）。
+ *
+ * 三条路各错一次、表现都不一样：打包后走了 Blob 分支 → 用户点完什么也不发生
+ * （没有系统浏览器，因为那是页内弹窗，而打包后连 popup 都可能被拦）；
+ * 有 IPC 却不给 name → reports 目录里多出一份名字不可辨认的 HTML；
+ * 两条都失败还报 ok → 用户看到"点了没反应"，而日志里什么都没有。
+ */
+describe('档位对比页 —— 打开它走的是哪条路', () => {
+  const realWindow = globalThis.window
+  afterEach(() => {
+    if (realWindow === undefined) delete globalThis.window
+    else globalThis.window = realWindow
+  })
+
+  it('有 electronAPI 时：交给主进程（落盘 + 系统浏览器），不碰 window.open', async () => {
+    const calls = []
+    let popups = 0
+    globalThis.window = {
+      electronAPI: { report: { open: p => { calls.push(p); return { ok: true, path: 'reports/x.html' } } } },
+      open: () => { popups++; return {} }
+    }
+    const r = await openTierDoc()
+    expect(r.ok).toBe(true)
+    expect(calls.length).toBe(1)
+    expect(calls[0].name).toContain('档位对比')
+    expect(calls[0].html).toContain('<style>')
+    // IPC 序列化闸门：载荷必须可结构化克隆（带函数的对象会在主进程侧报 Script failed）
+    expect(() => structuredClone(calls[0])).not.toThrow()
+    expect(popups, '有 IPC 还去开页内弹窗，等于打包后点了没反应').toBe(0)
+  })
+
+  it('网页预览（没有 electronAPI）：退回 Blob + window.open', async () => {
+    let openedUrl = ''
+    globalThis.window = { open: (u) => { openedUrl = String(u); return {} } }
+    const r = await openTierDoc()
+    expect(r.ok).toBe(true)
+    expect(r.via).toBe('blob')
+    expect(openedUrl.startsWith('blob:')).toBe(true)
+  })
+
+  it('弹窗被浏览器拦住时**不当成功**（点了没反应是最差的结果）', async () => {
+    globalThis.window = { open: () => null }
+    const r = await openTierDoc()
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('弹出窗口')
   })
 })
 

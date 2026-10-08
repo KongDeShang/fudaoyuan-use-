@@ -27,6 +27,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { llmAvailable, llmStatus, llmListModels, llmGenerate, llmCancel } from '../llmClient'
 import { answerQuestion, assembleAnswer } from './answer'
+import { tierGapKind, tierGapLines } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
 import { typewriterHTML } from '../typewriter'
@@ -843,6 +844,8 @@ export async function sendMessage(text, opts = {}) {
   let viaModel = false
   let planUsed = false
   let engineCorrections = 0
+  /** 这一条兜底是不是"答不了、原因在档位"（决定气泡下面挂不挂「看档位对比」） */
+  let tierGap = false
   if (answer.id === 'help' && !msgWrite) {
     // 多轮上下文（模块 J）：不只送用户打的字，而是带回答的**近三轮摘要**。
     // 模型要理解"那他的成绩呢"这种指代，必须看到上一轮"谁"、以及本机答了什么。
@@ -882,6 +885,33 @@ export async function sendMessage(text, opts = {}) {
         answer = qa
         viaModel = true
       }
+    }
+  }
+
+  // ③ 兜不了的那一句，把原因指向**档位**（2026-10-08 · 用户口径）。
+  //
+  //    只在 `answer.tierGap` 上动手，那面旗子**只有规则层的兜底**会置
+  //    （answer.js 里那条 `buildHelp` 的 return）—— 其余的 help（"你说的是哪位
+  //    学生"的反问、写操作参数不全）都不置，它们该说的是别的话。
+  //    走到这里 answer 还挂着这面旗子，说明模型那两条兜底也没接住，那才是真的"答不了"。
+  //
+  //    ⚠️ **必须在这里读模型状态**，不能提前到上面那个 `if (answer.id === 'help')` 之前：
+  //    两个模型兜底函数内部会 `await refreshStatus()`，它们返回 null 之后 `llmState`
+  //    才刚被刷成当前值，在那之前读到的是上一轮/挂载时的旧快照（"模型还在加载"）。
+  //    也不能为了读它在这里补一次 `await refreshStatus()`：多一个 IPC 往返，而且
+  //    拿到的还是预热中间态。`noModel` 那一支不刷新（两个函数开头就短路了），
+  //    所以它以 noModel 为准 —— 它在 doInit 里按"装没装模型"设定，是可靠的。
+  if (answer.tierGap) {
+    const mState = noModel.value ? 'noModel' : llmState.value
+    const kind = tierGapKind(mState)
+    const gapLines = tierGapLines({ tierId: opts.tierId, tierLabel: opts.tierLabel, modelState: mState })
+    if (gapLines.length) {
+      answer.text = `${answer.text}\n${gapLines.join('\n')}`
+      answer.plain = answer.plain ? `${answer.plain}；${gapLines.join('；')}` : gapLines.join('；')
+      // 按钮只在话术真的把原因指向档位时给：'wait'（还在加载）那一条说的是
+      // "等一下再问"，这时摆一个「看档位对比」是答非所问。分类与文案同源
+      // （tierGapKind 在 answerBuilders 里），不在这儿再判一遍 state。
+      tierGap = kind !== '' && kind !== 'wait'
     }
   }
 
@@ -929,6 +959,12 @@ export async function sendMessage(text, opts = {}) {
     suggest: answer.id === 'help' ? (answer.suggest || []).slice() : [],
     /** 泛问还是跑题 —— 兜底块那句引导语按它换（见 answer.js 的 looksVagueQuestion）。 */
     clarify: !!answer.clarify,
+    /**
+     * 这条兜底把原因指向了档位（上面 ③ 那一段算出来的），所以气泡下面挂
+     * 「看档位对比」。**不落盘的话**重开会话按钮就消失 —— 而那一句"当前档位
+     * 回复不了"还在正文里，读起来就是"说了原因却不给出路"。白名单里有它。
+     */
+    tierGap,
     // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
     note: viaModel ? (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE) : '',
     // AI 比对徽标（模块 A）：这条是哪种引擎答的 + 模型提议被档案纠正了几处。

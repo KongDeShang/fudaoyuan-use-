@@ -424,7 +424,14 @@ export function answerQuestion(question, store, options = {}) {
     if (personMatch && !extractStudentName(q, s.students || [])) {
       return assembleAnswer('help', '我能回答什么', buildClarifyPerson(personMatch[1], opts.suggest))
     }
-    return assembleAnswer('help', '我能回答什么', buildHelp(opts.suggest, looksVagueQuestion(q)))
+    // tierGap 显式置在这里（**只有这一条路**）：它是"这套意图表答不了"的那一句，
+    // 也就是唯一该把原因指向档位、并给一个「看档位对比」出口的兜底。
+    // 上面那两处 help（指代不明 / 同姓多人）问的是"你说的是谁"，与档位无关，不置。
+    // 写操作参数不全那条 help 造在 chatSession 里，同样不置。
+    return assembleAnswer('help', '我能回答什么', {
+      ...buildHelp(opts.suggest, looksVagueQuestion(q)),
+      tierGap: true
+    })
   }
 
   const parts = hits.map(intent => ({ intent, draft: runIntent(intent, s, opts) }))

@@ -35,6 +35,14 @@ const TITLE_MAX = 24
 const STORED_FIELDS = [
   'id', 'role', 'content', 'authority', 'note', 'time',
   'narration', 'narrationLabel', 'refs', 'isHelp', 'question',
+  // 兜底那两件事：这句是**泛问还是跑题**（`clarify`），以及**原因在不在档位上**
+  // （`tierGap`）。两条都必须在白名单里，漏掉哪一条，正文与按钮就各少一半：
+  //   · 少了 clarify，"你是想问哪方面？点一个试试"在**重开会话后**退化成
+  //     "可以再问我"（界面只能按 isHelp 走另一支）—— 这是个既有的隐性 bug，
+  //     2026-10-08 一并修掉；
+  //   · 少了 tierGap，正文里"当前档位回复不了"那句还在，下面那个
+  //     「看档位对比」却没了 —— 说了原因不给出口，正是这一轮要修的那个东西。
+  'clarify', 'tierGap',
   // AI 比对徽标（模块 A）：这条是模型规划 / 模型查询答的 + 实体被档案纠正几处。
   // 存下来，历史气泡读回后仍显示「模型提议 · 算法核验」，不会退化成"无徽标的旧气泡"。
   'engine', 'corrected',
@@ -260,6 +268,11 @@ export function toStoredMessages(messages) {
       ids: (Array.isArray(out.ids) ? out.ids : []).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(out.shapeMode) ? out.shapeMode : null,
       isHelp: !!out.isHelp,
+      // 两个布尔值都要**显式落成布尔**：模板拿它们做 v-if（`msg.tierGap`）和
+      // 三元（`msg.clarify ? … : …`），而这份数据要经磁盘往返、还可能被手工改过 ——
+      // 留一个 undefined 进去，读回来就是"按钮时有时无"。
+      clarify: !!out.clarify,
+      tierGap: !!out.tierGap,
       question: out.question || '',
       writeProposal: sanitizeWriteProposal(out.writeProposal),
       writeProposals: (Array.isArray(out.writeProposals) ? out.writeProposals : [])
@@ -309,6 +322,12 @@ export function loadMessages(saved) {
       // 入口（批次一之后带 studentId / className）也过同一把筛子。**这条路才是
       // 真正要筛的那条**：它读的是别人写过、或手工改过的 JSON，从没经过 toStoredMessages。
       refs: sanitizeRefs(m.refs),
+      // 模板拿这两个做三元与 v-if（"你是想问哪方面"那句、以及「看档位对比」按钮）。
+      // 真值与假值本身够用，但**形状要与出口那条路一致**：同一个字段在内存里是布尔、
+      // 从磁盘读回来是 'yes' / 1，下一次谁拿它做 `=== true` 就又是一处只有
+      // "手工改过的那个文件"才会复现的故障。
+      clarify: !!m.clarify,
+      tierGap: !!m.tierGap,
       streaming: false
     }))
     .slice(-MAX_MESSAGES)

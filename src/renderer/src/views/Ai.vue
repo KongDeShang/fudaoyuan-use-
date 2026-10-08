@@ -46,7 +46,11 @@ onMounted(initSession)
 </script>
 
 <style scoped>
-.ai-view { max-width: 900px; margin: 0 auto; }
+/* 这一页要**铺满整个内容区**（只留侧边栏），所以不再限宽 —— 原来是 900px，
+   比设置页那 920 还窄，宽屏上左右各空一大片。正文也不会长到读不下去：
+   消息列自己限到 1080px 并居中，见 AiChatPanel 的 .chat-inner。
+   这里只保留 .app-main 那 24px 内边距（全站一致）。 */
+.ai-view { width: 100%; }
 
 /* el-card / el-input / 禁用按钮的底色取自 Element Plus 的 --el-fill-color-*（默认纯白）。
    这里把聊天卡片用到的三个变量显式接回项目令牌，让输入区和气泡在浅色下是 #fafafa
