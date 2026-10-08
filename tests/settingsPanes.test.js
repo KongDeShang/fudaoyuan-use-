@@ -209,15 +209,19 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(code).toContain('buildDiagnosticsPayload')
   })
 
-  it('接收反馈的邮箱搬进了反馈对话框：设置页只剩"存"', () => {
-    // 对话框那边有输入框、有 update:email
+  it('反馈对话框已极简化：邮箱与 SMTP 配置都回到设置页', () => {
+    // 1.4 起反馈由应用自己 SMTP 直发，对话框只留"描述 + 附带诊断包 + 直发按钮"，
+    // 不再画邮箱输入框 —— 接收邮箱与发件 SMTP 都移到设置页一次配好。
     const dlg = read('components/feedback/FeedbackDialog.vue')
-    expect(dlg).toContain("@change=\"$emit('update:email', emailDraft)\"")
-    expect(dlg).toContain('接收反馈的邮箱')
-    // 设置页把事件接上了，但自己不再画那个框（.feedback-email 的样式一并撤掉）
-    expect(code).toContain('@update:email="saveFeedbackEmail"')
-    expect(code).not.toContain('class="feedback-email"')
-    expect(code).not.toContain('.feedback-email__label')
+    expect(dlg).not.toContain('接收反馈的邮箱')
+    expect(dlg).not.toContain("$emit('update:email'")
+    expect(dlg).toContain('includeDiagnostics')
+    expect(dlg).toContain('连接网络并发送')
+    // 设置页承载接收邮箱 + SMTP 发送配置
+    expect(code).toContain('saveFeedbackEmailDirect')
+    expect(code).toContain('saveSmtpConfig')
+    expect(code).toContain('SMTP 服务器')
+    expect(code).toContain('授权码')
   })
 
   it('「提前结束试用」两个入口都没了（一年点不到一次的事不占卡面）', () => {

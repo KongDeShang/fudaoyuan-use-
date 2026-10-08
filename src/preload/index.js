@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron')
+﻿const { contextBridge, ipcRenderer } = require('electron')
 
 /**
  * 渲染进程唯一可用的原生能力入口。
@@ -42,7 +42,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     diagnostics: (rendererInfo) => ipcRenderer.invoke('app:diagnostics', rendererInfo),
     // 一键导出诊断包（批次四 · 4C）：一个 zip，含环境 + 脱敏后的操作日志 +
     // 界面报错 + 条数统计 + 配置摘要。脱敏在主进程做（见 main/desensitize.js）。
-    exportDiagnosticPackage: (payload) => ipcRenderer.invoke('app:exportDiagnosticPackage', payload)
+    exportDiagnosticPackage: (payload) => ipcRenderer.invoke('app:exportDiagnosticPackage', payload),
+    // 意见反馈 SMTP 直发（1.4）：把 { to, subject, body, smtp } 交给主进程发出。
+    // smtp 来自设置页、只短暂经过内存，不落盘。
+    feedbackSend: (payload) => ipcRenderer.invoke('feedback:send', payload)
   },
 
   // 自动更新（批次五 · 7d）。返回值一律形如 { ok, reason?, error?, state } ——

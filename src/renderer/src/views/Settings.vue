@@ -747,9 +747,48 @@
             <el-button @click="openFeedback"><el-icon><ChatDotRound /></el-icon> 意见反馈</el-button>
           </div>
           <p class="card-hint">
-            遇到问题、或者有想加的功能，从这里写。两条路都能真的送到开发者手里：
-            调起邮件发送，或者存成一个反馈包自己发。接收反馈的邮箱在对话框里填。
+            遇到问题、或者有想加的功能，从这里写。点「发送」会通过 SMTP 直发到下面的接收邮箱；
+            发不出去时，也可以存成一个反馈包自己传。
           </p>
+
+          <!-- 反馈收件与发送（1.4：反馈由应用自己 SMTP 直发，发件凭据在这里配一次）。
+               接收邮箱默认是开发者的；SMTP 用的是发件邮箱的授权码，只在发信时短暂经过内存。 -->
+          <el-divider class="fb-divider" />
+          <div class="feedback-config">
+            <div class="config-title">反馈收件与发送</div>
+            <el-form label-position="top" class="config-form">
+              <el-form-item label="接收反馈邮箱">
+                <el-input
+                  v-model="feedbackEmail"
+                  placeholder="反馈发到这个邮箱"
+                  aria-label="接收反馈邮箱"
+                  @change="saveFeedbackEmailDirect"
+                />
+              </el-form-item>
+              <div class="config-row">
+                <el-form-item label="SMTP 服务器">
+                  <el-input v-model="smtpForm.host" placeholder="smtp.qq.com" aria-label="SMTP 服务器" />
+                </el-form-item>
+                <el-form-item label="端口">
+                  <el-input v-model="smtpForm.port" placeholder="465" aria-label="SMTP 端口" />
+                </el-form-item>
+              </div>
+              <el-form-item label="发送邮箱（账号）">
+                <el-input v-model="smtpForm.user" placeholder="用于发信的邮箱" aria-label="发送邮箱" />
+              </el-form-item>
+              <el-form-item label="授权码 / 密码">
+                <el-input
+                  v-model="smtpForm.pass" type="password" show-password
+                  placeholder="邮箱设置里生成的 SMTP 授权码"
+                  aria-label="SMTP 授权码"
+                />
+              </el-form-item>
+              <el-form-item label="发件人显示名（可选）">
+                <el-input v-model="smtpForm.from" placeholder="教育工作台" aria-label="发件人显示名" />
+              </el-form-item>
+            </el-form>
+            <el-button type="primary" @click="saveSmtpConfig">保存发送配置</el-button>
+          </div>
         </el-card>
 
         <!--
@@ -1396,6 +1435,9 @@ onMounted(async () => {
     })
     logsRetentionDays.value = Number(saved.logsRetentionDays) || LOG_RETENTION_DEFAULT
     feedbackEmail.value = String(saved.feedbackEmail || DEFAULT_FEEDBACK_EMAIL)
+    if (saved.smtp && typeof saved.smtp === 'object') {
+      Object.assign(smtpForm, { ...SMTP_DEFAULTS, ...saved.smtp })
+    }
   }
   appVersion.value = await getAppVersion()
   // 默认备份目录由主进程决定（userData/backups），要问一次才显示得出来。
@@ -1840,6 +1882,33 @@ async function exportDiagnosticsInfo() {
 const feedbackVisible = ref(false)
 const feedbackEmail = ref(DEFAULT_FEEDBACK_EMAIL)
 
+/** SMTP 发送配置（1.4）：反馈由应用自己直发，这里配发件邮箱。默认指到 QQ，凭据留空待填 */
+const SMTP_DEFAULTS = { host: 'smtp.qq.com', port: 465, secure: true, user: '', pass: '', from: '' }
+const smtpForm = reactive({ ...SMTP_DEFAULTS })
+
+function saveFeedbackEmailDirect() {
+  const email = String(feedbackEmail.value || '').trim()
+  feedbackEmail.value = email
+  store.settings = { ...store.settings, feedbackEmail: email }
+  store.markDirty('settings')
+  ElMessage.success(email ? '接收邮箱已保存' : '已清空接收邮箱（反馈无法直发）')
+}
+
+function saveSmtpConfig() {
+  const port = Number(String(smtpForm.port || '').trim()) || 465
+  const cfg = {
+    host: String(smtpForm.host || '').trim(),
+    port,
+    secure: port === 465, // QQ 465 为隐式 TLS，587 走 STARTTLS
+    user: String(smtpForm.user || '').trim(),
+    pass: String(smtpForm.pass || '').trim(),
+    from: String(smtpForm.from || '').trim()
+  }
+  store.settings = { ...store.settings, smtp: cfg }
+  store.markDirty('settings')
+  ElMessage.success(cfg.host && cfg.user && cfg.pass ? '发送配置已保存' : '已保存（授权码为空，需补填才能发信）')
+}
+
 /** 隐藏入口：连点版本号 5 次解锁。解锁状态只存在内存里（重开又藏起来） */
 const advancedUnlocked = ref(false)
 const TAPS_TO_UNLOCK = 5
@@ -2065,6 +2134,13 @@ function downloadTemplate() {
   font-size: 12.5px; color: var(--text-3); line-height: 1.7;
   margin: -4px 0 14px;
 }
+/* ===== 反馈收件与发送（1.4） ===== */
+.fb-divider { margin: 14px 0; }
+.feedback-config .config-title { font-size: 13px; font-weight: 600; color: var(--text-1); margin-bottom: 12px; }
+.feedback-config .config-form { max-width: 520px; }
+.feedback-config .config-form :deep(.el-form-item) { margin-bottom: 14px; }
+.feedback-config .config-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.feedback-config .config-row .el-form-item { width: 100%; }
 .class-rows { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
 .class-row {
   display: flex; align-items: center; gap: 10px;

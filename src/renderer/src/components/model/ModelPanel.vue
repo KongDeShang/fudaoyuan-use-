@@ -309,28 +309,36 @@
       <el-card shadow="never" class="trial-card">
         <template #header>
           <div class="card-header">
-            <span><el-icon><ChatDotRound /></el-icon> 现场试玩：让本地模型说人话</span>
-            <el-button link size="small" @click="fillSample">填入示例结论</el-button>
+            <span><el-icon><ChatDotRound /></el-icon> 现场试玩：测测本地模型的智能</span>
           </div>
         </template>
         <div class="trial-body">
+          <p class="trial-guide">
+            模型就绪后，输入任意问题点发送即可测试它的智能与可用性（全程离线）。
+            也可以点下面的预设问题，快速体验不同能力。
+          </p>
           <el-input
             v-model="trialText"
             type="textarea"
             :rows="3"
-            placeholder="粘贴一段统计结论，例如：得分率、出勤率、谈话人次、逾期任务数……"
-            aria-label="待改写的统计结论"
+            placeholder="直接输入你的问题，例如：我们班出勤率下降了，帮我分析原因"
+            aria-label="测试问题"
           />
+          <div class="trial-presets">
+            <button
+              v-for="p in presets"
+              :key="p.label"
+              class="trial-preset"
+              @click="trialText = p.text; trialOutput = ''"
+            >{{ p.label }}</button>
+          </div>
           <div class="trial-actions">
             <el-button
               type="primary"
               :loading="trialRunning"
               :disabled="status.state !== 'ready'"
               @click="runTrial"
-            ><el-icon><MagicStick /></el-icon> 让本地模型改写</el-button>
-            <!-- 生成要逐字吐几十个字，没有停止入口只能等它跑完。
-                 取消链路（llmCancel → llm:cancel → llmEngine.cancel）本来就通，
-                 缺的只是这个按钮。 -->
+            ><el-icon><MagicStick /></el-icon> 让本地模型回答</el-button>
             <el-button v-if="trialRunning" type="warning" plain @click="stopTrial">
               <el-icon><CircleClose /></el-icon> 停止生成
             </el-button>
@@ -341,11 +349,7 @@
             <div class="trial-output__text">{{ trialOutput }}</div>
             <div v-if="trialStopped" class="trial-check trial-check--stop">
               <el-icon><WarningFilled /></el-icon>
-              已停止生成，上面的片段<strong>没有经过数字核对</strong>，仅供参考，不要据此下结论
-            </div>
-            <div v-else-if="trialCheck" class="trial-check" :class="trialCheck.ok ? 'trial-check--ok' : 'trial-check--fail'">
-              <el-icon><CircleCheck v-if="trialCheck.ok" /><WarningFilled v-else /></el-icon>
-              数字核对{{ trialCheck.ok ? '通过 —— 输出里每个数字都来自上面的结论' : `没过 —— 出现了结论里没有的数字：${trialCheck.violated.join('、')}` }}
+              已停止生成，以上是部分回答，仅供参考
             </div>
           </div>
         </div>
@@ -419,8 +423,7 @@ import {
 } from '../../utils/llmClient'
 import { modelsList, modelsDownload, modelsDelete, modelsOpenDir, onModelsProgress } from '../../utils/modelsClient'
 import { ensureNet } from '../../utils/netAccess'
-import { buildNarratePrompt, isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
-import { extractNumbers, normalizeNarrated } from '../../utils/ai/narrateValidators'
+import { isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
 
 const store = useAppStore()
 
@@ -763,7 +766,7 @@ const statusTagType = computed(() => ({
 
 const statusDesc = computed(() => {
   const s = status.value.state
-  if (s === 'ready') return '模型已就绪：AI 会把算好的结论改写成通顺中文，全程离线，数据不出这台电脑。'
+  if (s === 'ready') return '模型已就绪：可以直接测试它的智能，全程离线，数据不出这台电脑。'
   if (s === 'loading') return '正在加载本地模型，首次约 4–6 秒（视机器而定），请稍候……'
   if (s === 'generating') return '模型正在生成中……'
   if (s === 'failed') return `模型加载失败：${status.value.error || '未知原因'}。可以点右侧「加载模型」重试。`
@@ -772,17 +775,34 @@ const statusDesc = computed(() => {
 })
 
 // ---------- 试玩区 ----------
-const trialText = ref('【计算机1班】共 42 人，重点关注 6 人（一级 2 人、二级 4 人），本月谈话 15 人次，逾期任务 3 项，上学期平均得分率 76.4%，及格率 88%。')
+/** 预设问题（指引）：点一下就填入输入框，快速测不同能力 */
+const presets = [
+  {
+    label: '改写统计结论',
+    text: '【计算机1班】共 42 人，重点关注 6 人（一级 2 人、二级 4 人），本月谈话 15 人次，逾期任务 3 项，上学期平均得分率 76.4%，及格率 88%。请把这组数据改写成一段通顺的工作汇报。'
+  },
+  {
+    label: '分析工作重点',
+    text: '我们班 42 人，重点关注 6 人，本月谈话 15 人次，逾期任务 3 项，平均得分率 76.4%。请帮我分析一下目前的工作重点，并给三条建议。'
+  },
+  {
+    label: '解释概念',
+    text: '用大白话解释一下什么是学分绩点，它和平均分有什么区别？'
+  },
+  {
+    label: '给工作建议',
+    text: '作为辅导员，面对 4 名学业预警的学生，我应该先做哪几步？为什么？'
+  }
+]
+
+const trialText = ref('')
 const trialOutput = ref('')
 const trialRunning = ref(false)
-const trialCheck = ref(null)
 const trialStopped = ref(false)
 
-function fillSample() {
-  trialText.value = '【软件工程2班】共 38 人，本月完成谈话 9 人次，出勤率 96%，学业预警中 4 人，就业落实率 71.1%。'
-  trialOutput.value = ''
-  trialCheck.value = null
-  trialStopped.value = false
+/** 测试用系统提示：把模型当辅导员助手，让它直接回答用户的问题 */
+function buildTestPrompt(question) {
+  return '你是教育工作台的 AI 辅导员助手，擅长学生管理、数据分析与文案写作。请直接、清楚、有条理地回答下面的问题：\n\n' + question
 }
 
 async function stopTrial() {
@@ -792,22 +812,18 @@ async function stopTrial() {
 
 async function runTrial() {
   const text = trialText.value.trim()
-  if (!text) { ElMessage.warning('请先输入一段结论'); return }
+  if (!text) { ElMessage.warning('请先输入一个问题'); return }
   if (status.value.state !== 'ready') { ElMessage.warning('模型未就绪，请等待加载完成后再试'); return }
   trialRunning.value = true
   trialOutput.value = ''
-  trialCheck.value = null
   trialStopped.value = false
   try {
-    const r = await llmGenerate(buildNarratePrompt(text), {
+    const r = await llmGenerate(buildTestPrompt(text), {
       onChunk: (t) => { trialOutput.value += t }
     })
     /**
      * 用户主动停止：引擎把中断当正常收尾（状态回 ready），返回 { ok:false, aborted:true }。
      * 这不是故障，不走下面的失败分支报红 —— 已经流出来的片段留着（用户按停止就是想"够了"）。
-     *
-     * 但这里要**明说它没校验过**：数字不变量是这套架构的核心承诺，
-     * 半截句子的校验没有意义，所以只能靠一句话把边界讲清楚，不能默不作声地展示。
      */
     if (r.aborted) {
       trialOutput.value = trialOutput.value.trim()
@@ -819,7 +835,7 @@ async function runTrial() {
       }
       return
     }
-    // 并发守卫挡下的（比如 AI 助手那边正在润色），不是故障：如实提醒即可，
+    // 并发守卫挡下的（比如 AI 助手那边正在生成），不是故障：如实提醒即可，
     // 别让"手快点了两下"显示成红色的"生成失败"。
     if (r.busy) {
       ElMessage.warning(r.error || '本地模型一次只能处理一条生成，请稍后再试')
@@ -830,14 +846,7 @@ async function runTrial() {
       ElMessage.error('生成失败：' + (r.error || '模型无输出'))
       return
     }
-    trialOutput.value = normalizeNarrated(r.text) || r.text.trim()
-    const src = extractNumbers(text)
-    const gen = extractNumbers(trialOutput.value)
-    const violated = gen.filter(n => !src.includes(n))
-    trialCheck.value = { ok: violated.length === 0, violated }
-    if (violated.length) {
-      log('配置', `本地模型试玩未通过数字校验，发现未授权数字：${violated.join('、')}`)
-    }
+    trialOutput.value = r.text.trim()
   } catch (err) {
     trialOutput.value = ''
     ElMessage.error('生成异常：' + (err && err.message || err))
@@ -1026,6 +1035,23 @@ onBeforeUnmount(() => unsubProgress())
 .trial-body { display: flex; flex-direction: column; gap: var(--sp-3); }
 .trial-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .trial-hint { font-size: var(--fs-xs); color: var(--text-3); }
+.trial-guide { font-size: var(--fs-sm); color: var(--text-3); line-height: 1.6; margin: 0; }
+.trial-presets { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.trial-preset {
+  padding: 5px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--card);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  transition: all var(--dur-fast);
+}
+.trial-preset:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
 .trial-output { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--card-2); }
 .trial-output__label { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); }
 .trial-output__text { font-size: var(--fs-body); color: var(--text-1); line-height: 1.7; white-space: pre-wrap; }

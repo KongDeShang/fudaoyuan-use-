@@ -92,6 +92,8 @@ function mainRegisteredChannels() {
     'licenseIpc.js',
     // 硬件检测（2.4）：hardware:scan —— 模型中心与试用预览页共用。
     'hardwareIpc.js',
+    // 意见反馈 SMTP 直发（1.4）：feedback:send —— 主进程用 nodemailer 发信。
+    'feedbackIpc.js',
     // 「连接外部网络」开关（批次八 · 8A）：net:getState / net:setEnabled /
     // net:grantOnce，外加推送 net:changed。开关的状态在主进程（渲染层的设置
     // 存在 IndexedDB 里，主进程读不到），而四条出网的路全在主进程。

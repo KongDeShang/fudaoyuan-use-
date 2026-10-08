@@ -41,6 +41,7 @@
     "@tesseract.js-data/eng": "^1.0.0",
     "electron-updater": "^6.8.9",
     "node-llama-cpp": "^3.21.0",
+    "nodemailer": "^10.0.16",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {

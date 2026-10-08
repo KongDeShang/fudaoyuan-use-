@@ -19,6 +19,7 @@ const { registerUpdateIpc } = require('./updateIpc')
 const { createNetGuard } = require('./netGuard')
 const { registerNetIpc } = require('./netIpc')
 const { registerLicenseIpc } = require('./licenseIpc')
+const { registerFeedbackIpc } = require('./feedbackIpc')
 const { registerHardwareIpc } = require('./hardwareIpc')
 
 let mainWindow
@@ -233,6 +234,9 @@ function registerIpc() {
 
   // 硬件检测（2.4）：模型中心/试用预览页共用同一份采集与档位推荐
   registerHardwareIpc({ ipcMain, assertTrusted })
+
+  // 意见反馈 SMTP 直发（1.4）：主进程发信，凭据由渲染层设置传来、不落盘
+  registerFeedbackIpc({ ipcMain, assertTrusted })
 
   // 文档资料库 —— 实现见 main/docsIpc.js（扩展名白名单 + 体积上限 + 落点复核）。
   // 拆出去的理由与 backupIpc 相同：探针要注册**同一份实现**才有意义。
