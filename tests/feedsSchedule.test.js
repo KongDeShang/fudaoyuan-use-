@@ -22,14 +22,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('../src/renderer/src/utils/ebridge.js', () => ({
   fetchFeedPage: vi.fn(),
   scheduleFeeds: vi.fn(async (p) => ({ ok: true, armed: !!p.enabled })),
-  onFeedTick: vi.fn(() => () => {})
+  onFeedTick: vi.fn(() => () => {}),
+  // 「连接外部网络」开关（批次八 · 8B）：autoCheck 在 start() 里靠它
+  // 订阅"开关被打开了"，好把欠下的那一轮补上
+  onNetChanged: vi.fn(() => () => {})
 }))
 vi.mock('../src/renderer/src/utils/feeds/extract.js', async (importOriginal) => ({
   ...(await importOriginal()),
   extractItems: vi.fn()
 }))
 
-const { fetchFeedPage, scheduleFeeds, onFeedTick } = await import('../src/renderer/src/utils/ebridge.js')
+const { fetchFeedPage, scheduleFeeds, onFeedTick, onNetChanged } = await import('../src/renderer/src/utils/ebridge.js')
 const { extractItems } = await import('../src/renderer/src/utils/feeds/extract.js')
 const { contentHash, planNewItems, isActioned, ITEM_STATUS_LABELS, describeCheck, CHECK_OUTCOMES } =
   await import('../src/renderer/src/utils/feeds/increment.js')
@@ -53,6 +56,8 @@ beforeEach(() => {
   vi.mocked(scheduleFeeds).mockImplementation(async (p) => ({ ok: true, armed: !!p.enabled }))
   vi.mocked(onFeedTick).mockReset()
   vi.mocked(onFeedTick).mockImplementation(() => () => {})
+  vi.mocked(onNetChanged).mockReset()
+  vi.mocked(onNetChanged).mockImplementation(() => () => {})
 })
 
 /** 一个够用的假 store：只带 runCheck 会碰的那几个面 */
@@ -620,6 +625,12 @@ describe('createFeedAutoCheck', () => {
     const second = await ctl.checkNow() // 叠上来的那一次直接返回 null
     expect(second).toBe(null)
 
+    // 批次八起 run() 里的第一个 await 是"先问网络开关"，所以要多放行几个
+    // 微任务才轮得到那次抓取。守卫本身（`running`）仍然是同步置上的 ——
+    // 上面那个 second 为 null 已经证明了这一点。
+    for (let i = 0; i < 5 && typeof release !== 'function'; i++) await Promise.resolve()
+    expect(typeof release).toBe('function')
+
     release({ ...OK_PAGE })
     await first
     expect(vi.mocked(fetchFeedPage)).toHaveBeenCalledTimes(1)
@@ -655,5 +666,160 @@ describe('createFeedAutoCheck', () => {
     await ctl.refresh() // 先武装上
     await tick()
     expect(vi.mocked(fetchFeedPage)).toHaveBeenCalled()
+  })
+})
+
+/* ─────────────────── 「连接外部网络」关着时（批次八 · 8B） ─────────────────── */
+
+describe('createFeedAutoCheck · 外部网络关着', () => {
+  /** 攒下来的退订函数，用来验 stop() 真的退了订 */
+  let offs
+  function makeChecker({ canAuto = true, sources = [src()], net = true, ...rest } = {}) {
+    offs = []
+    vi.mocked(onFeedTick).mockImplementation(() => {
+      const off = vi.fn()
+      offs.push(off)
+      return off
+    })
+    page([item('通知一', '2026-07-01')])
+    const store = makeStore(sources)
+    const ensureNet = vi.fn(async () => net)
+    const ctl = createFeedAutoCheck({
+      store,
+      canAutoFetch: () => canAuto,
+      netEnabled: () => net,
+      ensureNet,
+      ...rest
+    })
+    return { store, ctl, ensureNet }
+  }
+
+  it('心跳（后台）关着就**跳过**，而且一次请求都不发', async () => {
+    const { ctl } = makeChecker({ net: false, runOnArm: false })
+    await ctl.run('tick')
+    expect(vi.mocked(fetchFeedPage)).not.toHaveBeenCalled()
+  })
+
+  it('后台跳过时**不弹窗**（没人看着的定时器弹模态框是最糟的打扰）', async () => {
+    const { ctl, ensureNet } = makeChecker({ net: false, runOnArm: false })
+    await ctl.run('tick')
+    await ctl.run('arm')
+    // 这是整条功能最关键的一条纪律：后台那条路永远不许调 ensureNet
+    expect(ensureNet).not.toHaveBeenCalled()
+  })
+
+  it('跳过时**不写 lastChecked** ⇒ 开关一打开就把欠下的补上', async () => {
+    const { store, ctl } = makeChecker({ net: false, runOnArm: false })
+    // 配成"刚查过"，本来不该到期
+    store.feedSources[0].lastChecked = Date.now() - 60000
+    const before = store.feedSources[0].lastChecked
+    await ctl.run('tick')
+    expect(store.feedSources[0].lastChecked).toBe(before)
+    expect(ctl.lastSkipAt()).toBeGreaterThan(0)
+  })
+
+  it('「立即检查」关着时会问一次；用户同意「只这一次」就照跑', async () => {
+    vi.mocked(onFeedTick).mockImplementation(() => () => {})
+    page([item('通知一', '2026-07-01')])
+    const store = makeStore([src()])
+    const ensureNet = vi.fn(async () => true)
+    const ctl = createFeedAutoCheck({
+      store,
+      canAutoFetch: () => true,
+      netEnabled: () => false,
+      ensureNet,
+      runOnArm: false
+    })
+    await ctl.run('manual')
+    expect(ensureNet).toHaveBeenCalledWith('feed')
+    expect(vi.mocked(fetchFeedPage)).toHaveBeenCalledTimes(1)
+    // 手动那一轮**不看间隔**：源是刚配好的，跑它是对的
+    expect(ctl.lastSkipAt()).toBe(0)
+  })
+
+  it('弹窗挂着的当口再点一次「立即检查」：只跑一轮（守卫必须在 await 之前）', async () => {
+    // 这条是**真抓到过的 bug**：把"先问网络开关"那一步放在 `running = true`
+    // 之前，守卫就漏了 —— 第一下停在弹窗上、第二下看到 running 仍是 false，
+    // 于是同一个地址被同时请求两次，同一批新条目也可能被算两遍。
+    vi.mocked(onFeedTick).mockImplementation(() => () => {})
+    page([item('通知一', '2026-07-01')])
+    const store = makeStore([src()])
+    let releaseNet
+    const ensureNet = vi.fn(() => new Promise((res) => { releaseNet = res }))
+    const ctl = createFeedAutoCheck({
+      store,
+      canAutoFetch: () => true,
+      netEnabled: () => false,
+      ensureNet,
+      runOnArm: false
+    })
+    vi.mocked(extractItems).mockReturnValue({ ok: true, items: [], stats: {} })
+
+    const first = ctl.run('manual')          // 停在"问开关"那一步
+    const second = await ctl.run('manual')   // 叠上来的这一次必须被守卫挡住
+    expect(second).toBe(null)
+    expect(ensureNet).toHaveBeenCalledTimes(1)
+
+    releaseNet(true)
+    await first
+    expect(vi.mocked(fetchFeedPage)).toHaveBeenCalledTimes(1)
+  })
+
+  it('「立即检查」用户点了取消 → 一轮都不跑', async () => {
+    vi.mocked(onFeedTick).mockImplementation(() => () => {})
+    page([item('通知一', '2026-07-01')])
+    const store = makeStore([src()])
+    const ctl = createFeedAutoCheck({
+      store,
+      canAutoFetch: () => true,
+      netEnabled: () => false,
+      ensureNet: async () => false
+    })
+    await ctl.run('manual')
+    expect(vi.mocked(fetchFeedPage)).not.toHaveBeenCalled()
+  })
+
+  it('开关一打开就补跑一轮（start 里订了 net:changed）', async () => {
+    let net = false
+    vi.mocked(onFeedTick).mockImplementation(() => () => {})
+    page([item('通知一', '2026-07-01')])
+    const store = makeStore([src()])
+    const ctl = createFeedAutoCheck({
+      store,
+      canAutoFetch: () => true,
+      netEnabled: () => net,
+      ensureNet: async () => true,
+      runOnArm: false
+    })
+    ctl.start()
+    const changed = vi.mocked(onNetChanged).mock.calls[0][0]
+    // 还没开：这一轮什么都不做
+    await changed()
+    expect(vi.mocked(fetchFeedPage)).not.toHaveBeenCalled()
+    // 打开之后：回调补跑
+    net = true
+    await changed()
+    expect(vi.mocked(fetchFeedPage)).toHaveBeenCalledTimes(1)
+  })
+
+  it('stop() 把 net:changed 也退掉（不退的话一个事件处理两回）', async () => {
+    let netOn = true
+    const offNet = vi.fn()
+    vi.mocked(onFeedTick).mockImplementation(() => () => {})
+    vi.mocked(onNetChanged).mockImplementation(() => offNet)
+    page([item('通知一', '2026-07-01')])
+    const store = makeStore([src()])
+    const ctl = createFeedAutoCheck({
+      store,
+      canAutoFetch: () => true,
+      netEnabled: () => netOn,
+      ensureNet: async () => true,
+      runOnArm: false
+    })
+    ctl.start()
+    expect(vi.mocked(onNetChanged)).toHaveBeenCalledTimes(1)
+    netOn = false
+    ctl.stop()
+    expect(offNet).toHaveBeenCalledTimes(1)
   })
 })

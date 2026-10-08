@@ -50,9 +50,9 @@ const DECLARED_KEYS = [...TABS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[
 /** 模板里每个 `v-show="activeSettingsTab === 'x'"` 的 section（按出现顺序） */
 const SECTION_KEYS = [...template.matchAll(/v-show="activeSettingsTab === '([\w-]+)'"/g)].map(m => m[1])
 
-describe('设置页 6 栏 · 栏与 section 一一对应', () => {
-  it('声明了 6 栏，键互不重复', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'class', 'display', 'models', 'data', 'tier'])
+describe('设置页 7 栏 · 栏与 section 一一对应', () => {
+  it('声明了 7 栏，键互不重复', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'class', 'display', 'models', 'net', 'data', 'tier'])
     expect(new Set(DECLARED_KEYS).size).toBe(DECLARED_KEYS.length)
   })
 
@@ -61,14 +61,15 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
   })
 
   it('每栏都有中文名与图标（导航条是渲染这一份，不是模板里手写死的）', () => {
-    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(6)
-    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(6)
+    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(7)
+    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(7)
+    expect(TABS_BLOCK).toContain("label: '网络'")
     expect(TABS_BLOCK).toContain("label: '数据与备份'")
     expect(TABS_BLOCK).toContain("label: '授权与帮助'")
   })
 
   it('切栏用 v-show 而不是 v-if（v-if 会把填了一半的表单当场销毁）', () => {
-    expect(SECTION_KEYS).toHaveLength(6)
+    expect(SECTION_KEYS).toHaveLength(7)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
 

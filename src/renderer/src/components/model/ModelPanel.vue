@@ -373,6 +373,7 @@ import {
   llmListModels, llmSwitchModel
 } from '../../utils/llmClient'
 import { modelsList, modelsDownload, modelsDelete, modelsOpenDir, onModelsProgress } from '../../utils/modelsClient'
+import { ensureNet } from '../../utils/netAccess'
 import { buildNarratePrompt, isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
 import { extractNumbers, normalizeNarrated } from '../../utils/ai/narrateValidators'
 
@@ -575,9 +576,19 @@ async function switchTo(id) {
  */
 async function startDownload(t) {
   const label = t.displayName || t.name
+  // 「连接外部网络」关着时先问一句（批次八 · 8B）。选「只这一次」会在主进程
+  // 留下一份单次放行，紧接着这次 models:download 正好把它消费掉。
+  // 「取消」就什么都不做 —— 连 downloadState 都不设，界面停在原样。
+  if (!(await ensureNet('model'))) return
   downloadState.value = { id: t.id, pct: 0, received: 0, total: t.sizeBytes || 0, error: '' }
   try {
-    const r = await modelsDownload(t.id)
+    let r = await modelsDownload(t.id)
+    // 放行了但请求仍被拒：只可能是那份一次性放行已经过期（弹窗开着一分多钟
+    // 才点）。再问一次 —— 只补这一次，不写成循环，免得某种情况下反复弹窗。
+    if (r && !r.ok && r.reason === 'net-off') {
+      if (!(await ensureNet('model'))) { downloadState.value = null; return }
+      r = await modelsDownload(t.id)
+    }
     if (r && r.ok) {
       const verified = r.sha256 ? '《SHA-256 校验通过》' : '（清单未提供校验值，未校验）'
       ElMessage.success(`${label} 下载完成`)

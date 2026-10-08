@@ -161,6 +161,18 @@ const countMetric = (label, unit) => ({ label, unit, isCount: true, additive: tr
  *    让人察觉少了 88 条**。截多少根柱子是**视图**的事，不该由算数的人替它们决定。
  *    那两句解释性的话里**不放任何数字** —— 卡片是用户能看见的字，凡是用户能
  *    看见的数字都必须在 `plain` 里出现过（见 answer.js 文件头的输出契约）。
+ * ④ **卡片要把那一行的每一样都带全**（可选字段 `rank` / `meta` / `metric`）。
+ *    正文一行里除了度量值，还可能有三样：名次（`1. 李四 90 分` 的 `1.`）、
+ *    样本量（`数据结构：2 条，加权平均分 90 分` 里的 `2 条`）、度量名（同一个
+ *    例子里那个「加权平均分」）。卡片只画度量值的话，`answerLayout.displayLines`
+ *    **不敢**把那一行从正文里去掉 —— 去掉等于让那样东西在屏幕上消失，而
+ *    "少一条的榜单"和"本来就只有四条"长得一模一样，谁看都看不出异常。
+ *    于是一段答案被印两遍，正是用户抱怨的那件事。
+ *    所以：排名卡片每行带 `rank: i + 1`；分组/对比卡片在**非条数类**度量上带
+ *    `meta: 'N 条'`（条数类度量的 `text` 本身就是"2 条"，不必再来一份）；
+ *    同理带上 `metric`（度量名，分组卡尤其需要 —— 它的标题里没有）。
+ *    **视图负责把这三个字段画出来**；画不出来，就别指望正文能少印一遍。
+ *    （这一条与约定的 ③ 是同一件事的两面：卡片能少画，正文就不能替它省。）
  */
 const CARD_ROWS_IN_BUBBLE = 12
 
@@ -169,8 +181,11 @@ function cardRows(rows) {
   return { rows: rows.slice() }
 }
 
-/** 一张卡片有多少行（bars 看 rows、trend 看 points） */
-function cardRowCount(card) {
+/** 一张卡片有多少行（bars 看 rows、trend 看 points）。
+ *  导出是因为 answerLayout.js 要拿它和"气泡真画了几行"比对，判断这张卡是不是
+ *  被截断了 —— 被截断的卡片不许参与正文去重（`bubbleNote()` 那句「完整数字见
+ *  上面的文字」就靠这些文字成立）。这个数字只有一处口径，不要各算各的。 */
+export function cardRowCount(card) {
   return card && card.kind === 'bars' ? (card.rows || []).length : (card.points || []).length
 }
 
@@ -660,8 +675,10 @@ function renderRank(spec, rows, shape, ctx) {
   if (scope === '学生' && metric.isCount && shape.dir === 'asc') {
     lines.push('（只统计有记录的学生；一次记录都没有的学生不在其中，这里的「最少」是这批人里的最少）')
   }
-  const bars = cardRows(top.map(r => ({
-    label: r.item.label, value: r.value, text: fmt(r.value, metric.unit)
+  const bars = cardRows(top.map((r, i) => ({
+    // `rank` 就是正文那一行的行首序号（`${i + 1}. `）。卡片画出来之后，
+    // 正文里那几行才有可能被安全地去掉（见 §卡片 约定 ④）。
+    label: r.item.label, value: r.value, text: fmt(r.value, metric.unit), rank: i + 1
   })))
   return {
     ok: true,
@@ -762,10 +779,16 @@ function renderGroup(spec, rows, shape, ctx) {
   for (const s of shown) {
     const name = labelMap ? (labelMap[s.label] || s.label) : s.label
     const v = metric.of(s.rows)
-    pairs.push({ label: name, value: v, text: fmt(v, metric.unit) })
+    const count = `${s.rows.length} ${spec.rowUnit}`
+    // `meta` 是**样本量**那一截。它不是装饰：`大学英语（二）：1 条，平均分 52 分`
+    // 里那个"1 条"决定了那个 52 值不值得看 —— 卡片只画 52 而不说只有一条记录，
+    // 就是在拿一个不可信的均值当结论。条数类度量的 text 本身就是这个数，不重复带。
+    pairs.push(metric.isCount
+      ? { label: name, value: v, text: fmt(v, metric.unit) }
+      : { label: name, value: v, text: fmt(v, metric.unit), meta: count })
     lines.push(metric.isCount
       ? `${name}：${s.rows.length} ${metric.unit}`
-      : `${name}：${s.rows.length} ${spec.rowUnit}，${metric.label} ${fmt(v, metric.unit)}`)
+      : `${name}：${count}，${metric.label} ${fmt(v, metric.unit)}`)
   }
   if (sets.length > shown.length) {
     lines.push(`…等 ${sets.length} 组，完整分布请到对应栏目页查看`)
@@ -776,7 +799,13 @@ function renderGroup(spec, rows, shape, ctx) {
     draft: {
       lines,
       cards: bars.rows.length
-        ? [{ kind: 'bars', title: titleOf(lines[0]), unit: metric.unit, rows: bars.rows }]
+        ? [{
+            kind: 'bars', title: titleOf(lines[0]), unit: metric.unit, rows: bars.rows,
+            // 标题（= 首行）里只有「按什么分组」，没有说柱子上的数是**什么**。
+            // 正文那几行里写着「加权平均分 90 分」，卡片一旦把正文顶掉，
+            // 一根只写「78.5 分」的柱子就没人知道是什么了 —— 所以度量名要跟着卡片走。
+            ...(metric.isCount ? {} : { metric: metric.label })
+          }]
         : [],
       containsNames: false,
       narratable: true
@@ -905,12 +934,18 @@ function renderCompare(spec, rows, shape, ctx) {
         kind: 'bars',
         title: titleOf(lines[0]),
         unit: metric.unit,
+        // 标题里虽然已经写了「对比（加权平均分）」，但**单张卡片时标题会被藏起来**
+        // （它与首行逐字相同，见 answerLayout 的 cardTitleRedundant）——
+        // 那时屏幕上就只剩首行那个「加权平均分」，柱子本身没有说明。带上不亏。
+        ...(metric.isCount ? {} : { metric: metric.label }),
         rows: pair.map(p => ({
           label: p.label,
           value: p.value,
           // 与上面那一行文字逐字相同（条数类写"2 条"，其余写度量值）——
           // 卡片与正文从同一个语句里取字符串，就不存在"两处各格式化一次"的分叉
-          text: metric.isCount ? `${p.rows.length} ${metric.unit}` : fmt(p.value, metric.unit)
+          text: metric.isCount ? `${p.rows.length} ${metric.unit}` : fmt(p.value, metric.unit),
+          // 非条数类度量时，正文那一行还有一个样本量（见 §卡片 约定 ④）
+          ...(metric.isCount ? {} : { meta: `${p.rows.length} ${spec.rowUnit}` })
         })),
         note: '',
         delta: lines[lines.length - 1]

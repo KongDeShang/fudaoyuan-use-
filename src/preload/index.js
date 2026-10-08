@@ -168,5 +168,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     deleteModel: (payload) => ipcRenderer.invoke('models:delete', payload),
     openDir: () => ipcRenderer.invoke('models:openDir'),
     onProgress: (cb) => subscribe('models:progress', cb)
+  },
+
+  // 「连接外部网络」开关（批次八 · 8A）。**只有一个地方说话**：状态在主进程，
+  // 界面问、界面改，另外还有一条主进程自己推的 `net:changed` —— 因为主进程
+  // 会自己给外链弹原生对话框（选「打开并继续」就等于替用户把开关打开了），
+  // 那时渲染层不经手，只能等这条推送。
+  // grantOnce 是弹窗里「只这一次」的落点：单次、单动作、六十秒失效、不落盘。
+  net: {
+    getState: () => ipcRenderer.invoke('net:getState'),
+    setEnabled: (payload) => ipcRenderer.invoke('net:setEnabled', payload),
+    grantOnce: (kind) => ipcRenderer.invoke('net:grantOnce', kind),
+    onChanged: (cb) => subscribe('net:changed', cb)
   }
 })

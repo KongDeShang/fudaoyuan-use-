@@ -159,6 +159,7 @@ import { useFeature } from '../features/useFeature'
 import { ITEM_STATUS_LABELS, describeCheck, isActioned } from '../utils/feeds/increment'
 import { scheduleSummary, FAIL_ALERT_STREAK, failAdvice } from '../utils/feeds/runCheck'
 import { hasAutoSources } from '../utils/feeds/autoCheck'
+import { netEnabled } from '../utils/netAccess'
 import { archiveFeedItem, ignoreFeedItem, archivedPolicyOf, POLICY_UNCLASSIFIED_TO } from '../utils/feeds/archive'
 import { enrichPolicyRecord, enrichSummary } from '../utils/feeds/enrich'
 
@@ -284,11 +285,16 @@ const pendingCount = computed(() => items.value.filter((i) => !isActioned(i)).le
 const autoCount = computed(() => (store.feedSources || []).filter((s) => s.enabled).length)
 
 /**
- * 自动检查现在到底有没有在跑。**三种状态三句话** ——
- * "档位不够"、"开了但没有源"、"在跑"，在界面上是三种完全不同的处置：
- * 升级、去开一条、什么都不用做。说成同一句"自动检查"就全都说不清了。
+ * 自动检查现在到底有没有在跑。**四种状态四句话** ——
+ * "档位不够"、"开了但没有源"、"外部网络关着"、"在跑"，在界面上是四种完全
+ * 不同的处置：升级、去开一条、去设置里打开开关、什么都不用做。
+ * 说成同一句"自动检查"就全都说不清了。
+ *
+ * 第四种（外部网络关着）是批次八加进来的：开关关着时后台检查会停下来
+ * （见 utils/feeds/autoCheck.js 的 run），而那件事**用户从界面上看不出来**
+ * —— 不写这一句，他看到的就是"自动检查开着一整天没抓过任何东西"。
  */
-const autoOn = computed(() => canAuto.value && hasAutoSources(store.feedSources))
+const autoOn = computed(() => canAuto.value && hasAutoSources(store.feedSources) && netEnabled())
 
 const autoStatus = computed(() => {
   if (!canAuto.value) {
@@ -296,6 +302,9 @@ const autoStatus = computed(() => {
   }
   if (!hasAutoSources(store.feedSources)) {
     return '自动检查已开启，但还没有哪条源打开了它 —— 到下面的「编辑规则」里把「自动检查」打开。'
+  }
+  if (!netEnabled()) {
+    return '自动检查已开启，但设置里的「连接外部网络」是关闭的，还没有真正抓过 —— 到「设置 → 网络」打开开关，或点右上角「立即检查」单独放行这一次。'
   }
   const next = nextDueText.value
   return `自动检查已开启：${autoCount.value} 条源按各自频率检查${next}。`

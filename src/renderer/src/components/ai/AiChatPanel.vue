@@ -11,10 +11,15 @@
            放面板里而不是 Ai.vue 的页头：同一个面板还会以 `<AiChatPanel compact />`
            出现在右下角抽屉里（440px），放页头的话抽屉那边就成了"每条标识都删了、
            却一句解释也没有"。也**常驻**（不跟欢迎块 `v-if="!messages.length"` 走）——
-           重开的会话没有欢迎块，那句说明就没了。 -->
+           重开的会话没有欢迎块，那句说明就没了。
+           批次八加了「连接外部网络」开关之后加了"默认"两个字：问答本身确实
+           一次网都不发（这是「本机数据算出」的含义，也是下面这些开关管不着的地方），
+           但"这个程序绝不联网"从今往后不再是**无条件**为真 —— 下载模型那四件事
+           可以联网，只是默认关着。**不要给它加 v-if**：它就是那句"整页只说一次"的
+           常驻说明，条件渲染会让重开的会话里这句话消失。 -->
       <div class="chat-authority-note">
         <el-icon><Lock /></el-icon>
-        <span>回答都由本机数据算出，不联网、不上传</span>
+        <span>回答都由本机数据算出，默认不联网、不上传</span>
       </div>
 
       <!-- 消息列表 -->
@@ -65,7 +70,7 @@
              所以润色块的标签上写着"仅供参考"，而复制结论 / 转待办 / 报告页
              一律只取 authority（见 narrate.js 顶部那两条取舍）。 -->
         <div v-if="msg.role === 'assistant'" class="chat-msg__content">
-          <div v-if="msg.authority" class="ans-block ans-block--authority">
+          <div v-if="msg.shown" class="ans-block ans-block--authority">
             <!-- 这一行现在**只在有徽标时才画**。原来这里还有一行固定的
                  「🔒 权威结论 · 本机数据算出」—— 同一句话在每条回答头上印一遍，
                  翻十轮就读十遍（现在整页只说一次，见面板顶部那条常驻细条）。
@@ -88,24 +93,41 @@
                 ⚠ 已按档案纠正 {{ msg.corrected }} 处
               </span>
             </div>
-            <!-- 批次一 1B：正文里的姓名是**可点的**，点了直接开那个学生的档案。
-                 只给「权威结论」这一段加链接，润色段（下面 msg.content）不加 ——
-                 润色是模型写的，模型会把名字写错、写串，拿它做链接等于把
-                 "点开看看是谁"变成一次赌博。
+            <!-- 正文（批次八重排）。三层意思，都在这一小块里：
+                 ① **逐行渲染**：`shownLines` 给的是 `msg.shown`（`answerLayout`
+                    排版之后的那一份，卡片已经画过的重复行不在里面），第 0 行当提要
+                    单独排版（15px/字重 500/最深的字色），其余行是明细（14px/次一档）。
+                    以前是一个 `white-space: pre-wrap` 的大块，于是标题、数字、
+                    说明全是同一个 14px —— 这正是用户说的"重点不突出"。
+                 ② **数字强调**：`richSegments` 把行内**独立的**数字挑出来套
+                    `<em class="ans-num">`。「独立」由 `answerLayout.splitNumbers` 判
+                    （`90 分` 算、`计算机2班` 里那个 2 不算），判据写在那里。
+                 ③ 批次一 1B：正文里的姓名**可点**，点了直接开那个学生的档案。
+                    只给「权威结论」这一段加链接，润色段（下面 msg.content）不加 ——
+                    润色是模型写的，模型会把名字写错、写串，拿它做链接等于把
+                    "点开看看是谁"变成一次赌博。
                  用分段渲染而不是 v-html：结论里带的是学生姓名与备注这类用户数据，
                  拼进 HTML 再解析回来，等于给自己开一条注入口子；分段渲染下
-                 每个字都是文本节点，怎么都注入不了。 -->
+                 每个字都是文本节点，怎么都注入不了（`tests/aiLayout.test.js`
+                 里有一条"面板不许出现 v-html"的守卫钉着这件事）。 -->
             <div class="chat-msg__text">
-              <template v-for="(seg, si) in authSegments(msg)" :key="si">
-                <a
-                  v-if="seg.studentId"
-                  v-activate
-                  class="name-link"
-                  :title="`打开 ${seg.text} 的档案`"
-                  @click="goStudent(seg.studentId, seg.text)"
-                >{{ seg.text }}</a>
-                <template v-else>{{ seg.text }}</template>
-              </template>
+              <div
+                v-for="(line, li) in shownLines(msg)"
+                :key="li"
+                :class="li === 0 ? 'ans-lead' : 'ans-line'"
+              >
+                <template v-for="(seg, si) in richSegments(line)" :key="si">
+                  <a
+                    v-if="seg.studentId"
+                    v-activate
+                    class="name-link"
+                    :title="`打开 ${seg.text} 的档案`"
+                    @click="goStudent(seg.studentId, seg.text)"
+                  >{{ seg.text }}</a>
+                  <em v-else-if="seg.num" class="ans-num">{{ seg.text }}</em>
+                  <template v-else>{{ seg.text }}</template>
+                </template>
+              </div>
             </div>
 
             <!-- 结构化卡片（3c-2）：**同一批数字的另一种摆法**，所以留在权威结论块**里**，
@@ -115,12 +137,31 @@
                  柱子上的数字直接打印后端给的 text，界面**不自己格式化** ——
                  图和字必须是同一个数（见 answerShape.js 的卡片约定 ①）。 -->
             <div v-if="msg.cards && msg.cards.length" class="ans-cards">
+              <!-- 「明细」：给卡片这一组起个名字。以前卡片直接跟在正文后面，
+                   没有任何标记说"这以下是同一批数字的图"。只在真有柱子或时间点
+                   （`hasDetail`）时印 —— 纯 CSV 卡没有明细可叫，它自己写着行数。 -->
+              <div v-if="hasDetail(msg.cards)" class="ans-sec">明细</div>
               <div v-for="(c, ci) in msg.cards" :key="ci" class="ans-card">
-                <div class="ans-card__title">{{ c.title }}</div>
+                <div class="ans-card__head">
+                  <!-- 标题与提要同一句话、且整段只有这一张卡时藏起来
+                       （`cardTitleRedundant`）—— 那时它纯粹是把上一行又印一遍。
+                       `metric`（「平均分」这类度量名）**不跟着藏**：正文里那几行
+                       允许被抑制，前提就是卡片把它画出来了（见 answerLayout）。 -->
+                  <div v-if="showCardTitle(msg)" class="ans-card__title">{{ c.title }}</div>
+                  <span v-if="c.metric" class="ans-card__metric">{{ c.metric }}</span>
+                </div>
 
-                <div v-if="c.kind === 'bars'" class="ans-card__bars">
+                <div v-if="c.kind === 'bars'" class="ans-card__bars" :class="barClass(c)">
                   <div v-for="(r, ri) in bubbleBars(c)" :key="ri" class="ans-card__row">
-                    <span class="ans-card__name" :title="r.label">{{ r.label }}</span>
+                    <!-- 名次列。排名卡片才画（`renderRank` 逐行带了 `rank`）；
+                        `answerLayout` 正是靠"卡片画了名次"才敢把正文里那个
+                        `1. ` 一起省掉 —— 少画一列，屏幕上就会少一个名次。 -->
+                    <span v-if="r.rank != null" class="ans-card__rank">{{ r.rank }}</span>
+                    <span class="ans-card__label" :title="r.label">
+                      <span class="ans-card__name">{{ r.label }}</span>
+                      <!-- 样本量（「3 个班」）。同样是抑制正文那一行的前提条件之一。 -->
+                      <span v-if="r.meta" class="ans-card__meta">{{ r.meta }}</span>
+                    </span>
                     <span class="ans-card__track">
                       <span class="ans-card__fill" :style="{ width: barWidth(bubbleBars(c), r.value) }" />
                     </span>
@@ -232,6 +273,9 @@
                  · 带 className 的 → 跳到目标页并让它按 query 展开这个班；
                  · 其余（栏目入口）→ 照旧 router-link。 -->
           <div v-if="panelRefs(msg).length" class="ans-refs">
+            <!-- 这一排入口以前一颗标签都没有，孤零零挂在消息末尾（批次八的截图里
+                 看得很清楚）—— 补一个小标题说清"这是一排去处，不是结论的一部分"。 -->
+            <span class="ans-sec ans-refs__label">相关页面</span>
             <template v-for="r in panelRefs(msg)" :key="refKey(r)">
               <a
                 v-if="r.studentId"
@@ -472,6 +516,7 @@ import {
 import { ElMessage } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
+import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
 import { openTierDoc } from '../../utils/tierDoc'
@@ -514,19 +559,60 @@ const smartRecommend = useFeature('ai.smartRecommend')
 const nameIndex = computed(() => buildNameIndex(store.studentNames, n => store.studentByName(n)))
 
 /**
- * 权威结论按"普通文字 / 某个学生"切段（1B）。
- * 拼起来逐字等于 msg.authority —— 这一点有 linkifyNames 的用例钉着。
+ * 一段文字按"普通片段 / 某个学生"切段（1B）。拼起来逐字等于入参 ——
+ * 这一点有 linkifyNames 的用例钉着。**取哪一段文字由调用方给**：
+ * 以前这里写死读 `msg.authority`，现在正文是逐行渲染的（批次八），
+ * 每一行各自过一遍。
  */
-function authSegments(msg) {
-  const text = String((msg && msg.authority) || '')
-  if (!text) return []
+function linkSegments(text) {
+  const s = String(text == null ? '' : text)
+  if (!s) return []
   const idx = nameIndex.value
-  if (!preciseJump.ok.value || !idx.names.length) return [{ text }]
-  return linkifyNames(text, idx).map(seg =>
+  if (!preciseJump.ok.value || !idx.names.length) return [{ text: s }]
+  return linkifyNames(s, idx).map(seg =>
     seg.student && seg.student.id
       ? { text: seg.text, studentId: String(seg.student.id), studentName: seg.text }
       : { text: seg.text }
   )
+}
+
+/**
+ * 一行文字切成三种片段：姓名（可点） / 强调的数字 / 普通文字。拼起来逐字等于入参。
+ *
+ * 两把尺子叠着用，**顺序有讲究**：先切姓名，再在"非姓名"的片段里切数字。
+ * 反过来的话，名字里的数字会被拆开 —— `24机械1班` 会被切成 `24` + `机械1班`，
+ * 一个链接变成两半（数字那半没有 studentId，点不动）。
+ */
+function richSegments(text) {
+  const out = []
+  for (const seg of linkSegments(text)) {
+    if (seg.studentId) {
+      out.push({ text: seg.text, num: false, studentId: seg.studentId })
+      continue
+    }
+    for (const p of splitNumbers(seg.text)) out.push({ text: p.text, num: p.num, studentId: '' })
+  }
+  return out
+}
+
+/**
+ * 结论块里**要打出来的**那几行。第 0 行是提要，其余是明细（排版规则见
+ * `answerLayout.displayText` —— 卡片已经画过的重复行不在 `msg.shown` 里）。
+ *
+ * 读的是 `msg.shown` 而**不是** `msg.authority`：后者是全文，给复制/报告/转待办用。
+ * 打字机打的也是 `shown`，所以不存在"打完字再塌一下"。
+ */
+function shownLines(msg) {
+  return String((msg && msg.shown) || '').split('\n')
+}
+
+/**
+ * 卡片标题该不该画。`cardTitleRedundant` 只在"整段只有一张卡片、且标题就是提要"
+ * 时为真 —— 那是唯一一种"标题纯属把上一行又印一遍"的情形，此时才藏。
+ * 所以这个判断与是哪一张卡片无关（多卡片时它恒为假），模板里直接传 `msg`。
+ */
+function showCardTitle(msg) {
+  return !cardTitleRedundant((msg && msg.shown) || '', (msg && msg.cards) || [])
 }
 
 function goStudent(id) {
@@ -583,6 +669,17 @@ function colHeight (points, value) {
   if (!max || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '0%'
   return Math.max(4, Math.min(100, Math.round(value / max * 100))) + '%'
 }
+/**
+ * 柱状行的列模板（批次八）。**名次列是整列加出来的**，只有排名卡片有，
+ * 所以只能写在容器上、按卡片定，不能按行判 —— `display: contents` 下
+ * 同一张卡的每一行共用同一套列，一行带名次一行不带就会错位。
+ * 判据取第一行：`renderRank` 要么逐行都带 `rank`，要么一行都不带。
+ */
+function barClass (c) {
+  const rows = bubbleBars(c)
+  return rows.length && rows[0].rank != null ? 'ans-card__bars--rank' : ''
+}
+
 /** 轴上只留够认年月的部分：2026-10 → 10 月，2026-10-03 → 10-03，别把一列挤成一团 */
 function shortLabel (label) {
   const s = String(label || '')
@@ -912,6 +1009,39 @@ async function openReport (msg) {
 .chat-msg--user .chat-msg__text { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
 .chat-msg--assistant .chat-msg__text { background: var(--card-2, #fafafa); color: var(--text-1); }
 
+/* —— 结论正文的三档（批次八）——
+   改之前整段是一个 `white-space: pre-wrap` 的大块：标题、数字、说明、括注
+   全是同一个 14px/同一个字色，用户说的"重点不突出、逻辑不清晰"就是这个。
+   现在按行分档：
+     · .ans-lead  第 0 行，这一段的标题 —— 15px / 字重 500 / 最深的字色
+     · .ans-line  其余明细行 —— 14px / 次一档的字色
+     · .ans-num   行内**独立**的数字 —— 600 重、强调色、等宽数位
+   字号只用 15/14 两档（不再往上堆），层级靠**字重 + 字色 + 数字强调**拉出来：
+   一屏里有五六个不同字号时，人只会觉得乱。
+   紧凑模式（右下角抽屉）整体降一档，跟着 .chat-msg__text 的 13px 走。 */
+.ans-lead { font-size: 15px; font-weight: 500; color: var(--text-1); }
+.ans-line { font-size: 14px; color: var(--text-2); }
+.ans-lead + .ans-line { margin-top: 6px; }
+.ans-line + .ans-line { margin-top: 3px; }
+/* 强调数字而不是整句话变重：一句里变重的字一多，就等于没有重点 */
+.ans-num {
+  font-style: normal; font-weight: 600; color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ai-panel--compact .ans-lead { font-size: 14px; }
+.ai-panel--compact .ans-line { font-size: 13px; }
+
+/* —— 分组小标题（批次八）——
+   「明细」「相关页面」这类**分组名**。11px + 第三档字色 + 一点点字距：
+   它要能一眼看出"以下是一组"，又不能比正文响 —— 它是路牌，不是内容。
+   上下留白一律交给所在容器（.ans-cards 的 gap / .ans-refs 的 align-self），
+   自己不写 margin —— 同一枚标签在纵向排与横向排里各写一遍 margin，
+   就是两处迟早对不上的样式。 */
+.ans-sec {
+  font-size: 11px; font-weight: 500; color: var(--text-3);
+  letter-spacing: 0.04em;
+}
+
 /* —— 回答块：权威结论带一条实心左边线，一眼就知道"这份算数" —— */
 .ans-block { margin-bottom: 8px; }
 .ans-block--authority .chat-msg__text { border-bottom-left-radius: 4px; border-left: 3px solid var(--accent); }
@@ -980,42 +1110,79 @@ async function openReport (msg) {
   padding: 8px 10px; border-radius: 10px;
   background: var(--card-2, #fafafa); border: 1px solid var(--line, #eee);
 }
+/* 卡片头一行：标题 + 度量名。用 flex 而不是各自成行 —— 度量名是个短词
+   （「加权平均分」），独占一行会让每张卡高出十几像素，一屏少看一条回答。 */
+.ans-card__head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px;
+  margin-bottom: 6px;
+}
 .ans-card__title {
-  margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-2);
+  font-size: 12px; font-weight: 600; color: var(--text-2);
   overflow-wrap: break-word;
+}
+/* 度量名（「加权平均分」「本月出勤率」）。**它不跟着标题一起藏** ——
+   正文里那几行之所以允许被抑制，前提就是卡片把度量名也画出来了
+   （见 answerLayout 的 coveredByRow），藏掉它就是让界面对不上自己的话。
+   多意图时三张卡标题逐字相同，这一枚小字是唯一分得开它们的东西。 */
+.ans-card__metric {
+  padding: 0 6px; border-radius: 999px; font-size: 10px; line-height: 16px;
+  color: var(--text-3); background: var(--bg-sunken, rgba(0,0,0,.03));
+  border: 1px solid var(--line, #eee);
 }
 /* 榜 / 分组 / 两侧：名字 + 横条 + 数。
    用 grid 而不是"每行各自 flex"：三列的宽度由容器**一次算定**，于是每一行的
    轨道一样长。每行各自 flex 时名字列取自身宽度，轨道长度就跟着名字长短变 ——
    探针量到的实况是同一张卡里轨道从 220px 到 160px，
    于是"78.4 分"（220 的 98%）的柱子比"80.2 分"（172 的 100%）还长。
-   数字全对，图在说谎。 */
+   数字全对，图在说谎。
+   名次列（--rank）由 `barClass` 按卡片加上：只有排名卡片有这一列，
+   它占的是最左边那个窄格，加上之后名字列相应收窄。 */
 .ans-card__bars {
   display: grid; grid-template-columns: minmax(0, 34%) minmax(40px, 1fr) auto;
   gap: 4px 8px; align-items: center;
 }
-/* 行容器本身不产生盒子，三个 span 直接当 grid 的三个格子 */
+.ans-card__bars--rank {
+  grid-template-columns: auto minmax(0, 28%) minmax(40px, 1fr) auto;
+}
+/* 行容器本身不产生盒子，几个 span 直接当 grid 的格子 */
 .ans-card__row { display: contents; }
+/* 名次列：「1」「2」这类序号。它**必须画出来** —— 正文里那个行首序号
+   （`1. 张伟 88.5 分`）正是靠它才敢省掉（见 answerLayout 的 coveredByRow）。 */
+.ans-card__rank {
+  justify-self: end; font-size: 11px; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+/* 名字格：主行是姓名，底下可以再挂一行样本量。两行同属一格，
+   于是 grid 里它仍只是一列 —— 轨道不会因为多了一行而变位置。 */
+.ans-card__label { display: flex; flex-direction: column; min-width: 0; }
 .ans-card__name {
-  font-size: 12px; color: var(--text-1); min-width: 0;
+  font-size: 12px; color: var(--text-2); min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* 样本量（「3 个班」「2 条」）。比名字再淡一档：它是"这个数是怎么算出来的"
+   里的分母，读者第二眼才需要它。同样不许藏 —— 正文那一行的抑制依据里有它。 */
+.ans-card__meta { font-size: 10px; color: var(--text-mute); white-space: nowrap; }
 /* 轨道用 --line-strong：它要说明的是"满格到这里"，看不见就白画 ——
    第一版用的 --line-2 量出来是 #f0f0f0 铺在 #fafafa 的卡上（深色下
    0.05 铺在 0.06 上），两个主题里轨道和卡面几乎同色，
-   于是"30 条 / 42 条"只剩两根悬空的线，看不出满格在哪 */
+   于是"30 条 / 42 条"只剩两根悬空的线，看不出满格在哪。
+   高度 8px → 6px（批次八）：柱子的**数**才是要看的，轨道只是刻度尺；
+   8px 的实心条在 12px 的名字旁边太抢眼，卡里最响的应该是数字。 */
 .ans-card__track {
-  flex: 1 1 auto; height: 8px; min-width: 40px;
-  background: var(--line-strong); border-radius: 4px; overflow: hidden;
+  flex: 1 1 auto; height: 6px; min-width: 40px;
+  background: var(--line-strong); border-radius: 3px; overflow: hidden;
 }
 .ans-card__fill {
-  display: block; height: 100%; border-radius: 4px;
+  display: block; height: 100%; border-radius: 3px;
   background: var(--accent); transition: width 0.25s var(--ease, ease);
 }
 /* 数字列取最宽那串的宽度并右对齐：数字串长短不一也会让轨道差几个像素
-   （tabular-nums 只保证数字等宽，"80 分"仍比"78.4 分"短两个字符） */
+   （tabular-nums 只保证数字等宽，"80 分"仍比"78.4 分"短两个字符）。
+   **这是卡片里最重的一档**（14px / 700 / --text-1）：柱子画的正是它，
+   之前它 12px 且用的是 --text-2，比旁边的姓名还淡 —— 用户说的
+   "重点不突出"，在卡片里就是这一处。 */
 .ans-card__num {
-  justify-self: end; font-size: 12px; color: var(--text-2);
+  justify-self: end; font-size: 14px; font-weight: 700; color: var(--text-1);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 /* 趋势：一排竖柱 + 底下的轴标签。柱子高度按各自的值算，空桶就是 0 高 */
@@ -1073,7 +1240,10 @@ async function openReport (msg) {
 
 
 /* 结论对应的页面入口 */
-.ans-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ans-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+/* 「相关页面」这一排的标签。这一排以前一颗标签都没有，孤零零挂在消息末尾 ——
+   align-self 交给 flex 的 center，不与胶囊按钮对不齐 */
+.ans-refs__label { align-self: center; margin-right: 2px; }
 .ans-refs__link {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 10px; border-radius: 999px; font-size: 12px;
@@ -1140,9 +1310,16 @@ async function openReport (msg) {
 .ans-suggest__label { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
 .ans-suggest__btns { display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* 答不上来时那条「看档位对比 →」。只有一个动作，所以不套 .ans-suggest 的底色，
-   免得看起来像第二排按钮组；它跟在建议按钮后面，上面留一点缝就够。 */
-.ans-tier-hint { margin-top: 6px; }
+/* 答不上来时那条「看档位对比 →」。以前它只有一个裸按钮飘在结论框外面
+   （批次八的截图里看得很清楚），所以给它一个**说明为什么在这儿**的底：
+   虚线边框 + 主色浅底，与上面 .ans-suggest 的实线灰底、与下面 .ans-refs
+   的实线胶囊都不同款 —— 一眼能看出这是"一条出路"，不是"第二排按钮组"。 */
+.ans-tier-hint {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 8px; padding: 4px 10px;
+  border-radius: var(--r-sm); background: var(--accent-soft);
+  border: 1px dashed var(--accent-line);
+}
 
 /* 输入区上方的常驻快捷入口 */
 .chat-quick {

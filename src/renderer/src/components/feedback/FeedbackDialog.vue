@@ -128,6 +128,7 @@ import {
   validateFeedback, buildFeedbackSubject, buildFeedbackBody, buildMailtoUrl,
   canAddScreenshot, dataUrlToBase64
 } from '../../utils/feedback'
+import { ensureNet } from '../../utils/netAccess'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -226,12 +227,18 @@ function bodyText() {
  * `setWindowOpenHandler` 本来就只放行 http/https/mailto 并转给
  * `shell.openExternal`，其余一律 deny —— 这条现成的闸门比新加一条
  * "渲染层要求主进程打开任意 URL"的 IPC 安全得多。
+ *
+ * 「连接外部网络」关着时**这里**先问一句（批次八 · 8B），而不是让主进程那个
+ * 原生框去问：用户此刻正站在反馈窗口前面，弹窗该是这一页的一部分，而且
+ * 这里能顺带把「取消的话内容还在」说清楚 —— 主进程那边看不到这个窗口。
+ * 选「只这一次」留下的单次放行，正好被紧接着的 window.open 消费掉。
  */
-function sendMail() {
+async function sendMail() {
   if (!check()) return
   const email = String(emailDraft.value || '').trim()
   if (email !== String(props.email || '').trim()) emit('update:email', email)
   if (!email) { ElMessage.warning(emailHint.value); return }
+  if (!(await ensureNet('mailto'))) return
   const url = buildMailtoUrl({
     email,
     subject: buildFeedbackSubject({ type: form.type, version: props.appInfo['应用版本'] }),

@@ -557,6 +557,36 @@ describe('⑥b 卡片：与正文是**同一批数字的两种摆法**', () => {
     }
   })
 
+  it('卡片新带的 rank / meta / metric 也都能在正文里找到（约定 ④ 的另一半）', () => {
+    // `answerLayout.displayLines` 靠这三样来判断"正文那一行可以去掉"：
+    // 卡片把那一行的每一样都画出来了，去掉才不丢东西。所以它们必须**来自正文**，
+    // 不能是卡片自己编的 —— 编一个数出来，正文那边就会照着它把那行删掉。
+    const cases = [
+      renderShape('scores', SCORES, shapeOf('成绩最好的前5名是谁'), opts),
+      renderShape('scores', SCORES, shapeOf('各科成绩怎么样'), opts),
+      renderShape('scores', SCORES, shapeOf('男生和女生的成绩哪个好'), opts)
+    ]
+    for (const r of cases) {
+      const lines = r.draft.lines
+      for (const c of cardsOf(r)) {
+        for (const row of c.kind === 'bars' ? c.rows : c.points) {
+          const owner = lines.find(l => l.includes(row.label) && l.includes(row.text))
+          expect(owner, `${c.title} / ${row.label}`).toBeTruthy()
+          if (row.rank != null) expect(owner.startsWith(`${row.rank}. `), `${row.label} 的名次 ${row.rank}`).toBe(true)
+          if (row.meta) expect(owner, `${row.label} 的样本量 ${row.meta}`).toContain(row.meta)
+        }
+        if (c.metric) expect(lines.some(l => l.includes(c.metric)), c.metric).toBe(true)
+      }
+    }
+    // 条数类度量的 text 本身就是"2 条"，不必再挂一份 meta
+    const countCase = renderShape('talks', [
+      { studentName: '张伟', date: '2026-10-05' }
+    ], shapeOf('按班级分组', { now: NOW }), opts)
+    for (const c of cardsOf(countCase)) {
+      for (const row of c.rows || []) expect(row.meta).toBeUndefined()
+    }
+  })
+
   it('排名：柱子取的是榜上那几个人，值就是榜上那个值', () => {
     const r = renderShape('scores', SCORES, shapeOf('成绩最好的前5名是谁'), opts)
     const c = cardsOf(r)[0]

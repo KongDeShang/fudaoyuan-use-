@@ -136,6 +136,8 @@ function writePref(file, pref, fs) {
  * @param {string}   [o.resourcesPath]  process.resourcesPath
  * @param {Function} [o.setTimeout]     注入定时器（测试里同步触发启动检查）
  * @param {Function} [o.now]
+ * @param {object}   [o.netGuard]       「连接外部网络」开关（批次八 · 8B）。
+ *   不传就是不管（没有闸门），这样既有的单测与探针不受影响。
  */
 function createUpdateController({
   updater = null,
@@ -145,6 +147,7 @@ function createUpdateController({
   isPackaged = false,
   resourcesPath = null,
   preUpdateBackup = null,
+  netGuard = null,
   fs = defaultFs,
   path = defaultPath,
   setTimeout: schedule = setTimeout,
@@ -349,6 +352,13 @@ function createUpdateController({
       publish()
       return { ok: false, reason: 'no-source', error: source.detail, state: snapshot() }
     }
+    // 「连接外部网络」关着就不发请求（批次八 · 8B）。
+    // 位置在 source.ok **之后**：一个根本没配更新地址的包该报 no-source，
+    // 报 net-off 会让人以为"打开开关就有更新了"。
+    if (netGuard) {
+      const refusal = netGuard.refuseIfOff('update')
+      if (refusal) return { ...refusal, state: snapshot() }
+    }
     if (!updater || typeof updater.checkForUpdates !== 'function') {
       state.status = 'error'
       state.error = '更新组件不可用（electron-updater 未随包提供）'
@@ -375,6 +385,11 @@ function createUpdateController({
   async function download() {
     if (state.status === 'no-source' || !source.ok) {
       return { ok: false, reason: source.ok ? 'no-source' : source.reason, error: state.source.detail, state: snapshot() }
+    }
+    // 与 check() 同一道闸门、同一个位置理由（批次八 · 8B）
+    if (netGuard) {
+      const refusal = netGuard.refuseIfOff('update')
+      if (refusal) return { ...refusal, state: snapshot() }
     }
     if (!updater || typeof updater.downloadUpdate !== 'function') {
       return { ok: false, reason: 'no-updater', error: '更新组件不可用', state: snapshot() }

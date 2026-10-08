@@ -656,10 +656,24 @@ function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
  * 两条通道、两个名字，而不是给 fetch 加一个 `binary: true` 开关：
  * 返回值形状完全不同（`html` vs `bytes`），一个布尔量会让调用方那边
  * 凭一个字段猜自己拿到的是什么。分开发，类型就是名字里写着的那个。
+ *
+ * @param {object} [netGuard] 「连接外部网络」开关（批次八 · 8B）。闸门放在
+ *        **这两个 handler 里、不放 fetchRaw**：`fetchRaw` 是单测直接喂假
+ *        response 的地方（readBody 的断流分岔点就在那儿），把开关塞进去
+ *        会让那些用例全都要先造一个开关。
  */
-function registerFeedsIpc({ ipcMain, assertTrusted, userAgent, request }) {
+function registerFeedsIpc({ ipcMain, assertTrusted, userAgent, request, netGuard = null }) {
+  /** 关着就拒。形状沿用 fetcher 自己的 `{ok:false, kind, error}`（见 fetchRaw 的返回） */
+  function refuse() {
+    if (!netGuard) return null
+    const r = netGuard.refuseIfOff('feed')
+    return r ? { ok: false, kind: 'net-off', error: r.error } : null
+  }
+
   ipcMain.handle('feeds:fetch', async (event, payload) => {
     assertTrusted(event, 'feeds:fetch')
+    const blocked = refuse()
+    if (blocked) return blocked
     const p = payload || {}
     const encoding = ENCODINGS.has(String(p.encoding)) ? String(p.encoding) : 'auto'
     return fetchPage(p.url, { encoding, userAgent, request })
@@ -667,6 +681,8 @@ function registerFeedsIpc({ ipcMain, assertTrusted, userAgent, request }) {
 
   ipcMain.handle('feeds:fetchBinary', async (event, payload) => {
     assertTrusted(event, 'feeds:fetchBinary')
+    const blocked = refuse()
+    if (blocked) return blocked
     const p = payload || {}
     return fetchBinary(p.url, { userAgent, request })
   })

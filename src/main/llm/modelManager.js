@@ -436,6 +436,19 @@ async function listModels() {
 /** 下载模型档位到 userData/models/<tier>/；同一时间只允许一个下载 */
 let currentDownload = null
 
+/**
+ * 现在有没有下载在跑（批次八 · 8B）。
+ *
+ * 存在的唯一理由是**顺序**：`models:download` 必须先问这句、再问网络开关。
+ * 反过来的话，用户在下载进行中再点一次「下载」，这一次会被网络闸门当成
+ * 一次真实的请求 —— 弹窗里的「只这一次」放行被烧掉，然后才轮到
+ * `downloadModel` 报「已有模型正在下载」。结果是：用户点了一下、看了弹窗、
+ * 点了允许，什么也没发生，而下一次真的想下载时又得重来一遍。
+ */
+function isDownloading() {
+  return currentDownload !== null
+}
+
 async function downloadModel(id, { onProgress } = {}) {
   // 文件名/落点取自档位表，不取自清单 —— 清单只负责"从哪下"（见 FALLBACK_MANIFEST 注释）。
   const tier = getTierMeta(id)
@@ -608,8 +621,10 @@ async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
  *
  * @param {Function} release 删除前的会话释放钩子（index.js 传 llmEngine.releaseTierForRemoval）。
  *        不传也能跑，但删除正在使用的档位会因文件被映射而失败 —— 缺了它这个功能就是坏的。
+ * @param {object} [netGuard] 「连接外部网络」开关（批次八 · 8B）。不传就是不管，
+ *        既有的单测与探针不受影响；`models:download` 是唯一会用到它的地方。
  */
-function registerModelsIpc({ ipcMain, assertTrusted, release }) {
+function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null }) {
   /**
    * 入参 id 的归一化：兼容 `{ id }` 与裸字符串 `'plus'` 两种形状。
    *
@@ -637,6 +652,12 @@ function registerModelsIpc({ ipcMain, assertTrusted, release }) {
     assertTrusted(event)
     const id = pickId(payload)
     if (!id) return { ok: false, error: '缺少模型 id' }
+    // 顺序要紧：先看"是不是本来就不会下"，再看网络开关（理由见 isDownloading）。
+    if (isDownloading()) return { ok: false, error: '已有模型正在下载，请稍候' }
+    if (netGuard) {
+      const refusal = netGuard.refuseIfOff('model')
+      if (refusal) return refusal
+    }
     const sender = event.sender
     try {
       return await downloadModel(id, {
@@ -689,6 +710,7 @@ module.exports = {
   listModels,
   downloadModel,
   deleteModel,
+  isDownloading,
   registerModelsIpc,
   // 供测试注入
   _downloadOne: downloadOne,

@@ -31,6 +31,7 @@ import { tierGapKind, tierGapLines } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
 import { typewriterHTML } from '../typewriter'
+import { displayText } from './answerLayout'
 import {
   toStoredMessages, loadMessages, loadSessions, upsertStoredSession,
   filterSessions, sessionMeta, sessionTitle, MAX_MESSAGES
@@ -819,10 +820,15 @@ export async function sendMessage(text, opts = {}) {
       answer = answerQuestion(opts.ask || q, store, { suggest: opts.suggest, shape: opts.shape })
     } catch (err) {
       // 出错也是"内置这一层"在说话，所以照样落在气泡里，不新造一种形态
+      const broken = `抱歉，统计出错了：${err.message}`
       messages.value.push({
         id: ++msgCounter,
         role: 'assistant',
-        authority: `抱歉，统计出错了：${err.message}`,
+        authority: broken,
+        // ⚠️ 这一条**也要给 shown**：界面读的是 shown 而不是 authority（那是全文，
+        // 给复制/报告页用的）。漏了这一处，报错那句话就一个字都画不出来 ——
+        // 而"出错时的兜底话"恰恰是最不该消失的一句。
+        shown: broken,
         time: getTimeStr(),
         note: ''
       })
@@ -921,8 +927,20 @@ export async function sendMessage(text, opts = {}) {
   const msg = reactive({
     id: ++msgCounter,
     role: 'assistant',
-    /** 权威结论：本机算出来的那一份，打字机上屏。**只被写一次，此后永不改动。** */
-    authority: '',
+    /**
+     * 权威结论的**全文**：本机算出来的那一份，一个字不去掉。**只被写一次，此后永不改动。**
+     *
+     * 注意它**不再**是屏幕上打出来的那一段 —— 排版（把卡片已经画过的重复行去掉）
+     * 之后要显示的文字在 `shown` 里。复制结论 / 报告页 / 转待办一律取这一份全文：
+     * 那些是导出物，去掉的行在那边没有卡片替它作证。
+     */
+    authority: answer.text,
+    /**
+     * 界面上**打出来**的那几行（打字机写它）。与 `authority` 的差别只有一处：
+     * `answerLayout.displayLines` 判定"卡片已经画过、不必印第二遍"的那些行不在里面。
+     * 派生自 authority + cards，所以落盘/读回时现算一份（见 conversation.js）。
+     */
+    shown: '',
     /**
      * 叙述层（本地模型润色）的状态：`none` | `running` | `done`。
      * 与 `content`（润色文本）**只由 narrateMessage 写**，且**永不覆盖 authority** ——
@@ -999,12 +1017,19 @@ export async function sendMessage(text, opts = {}) {
 
   try {
     // 规则层先上屏（打字机）。用户在这里就已经拿到正确答案了。
-    // typewriterHTML 只认 `.content` 这一个字段，所以给它一个只写 authority 的替身 ——
+    //
+    // 打的是 `shown`（给界面看的那一份，卡片已经画过的重复行不在这里），
+    // **不是** `authority`。`authority` 在构造 msg 那一刻就已经是全文了 ——
+    // 所以别处（复制、报告、转待办）随时取它都是完整的，不必等打字机打完；
+    // 而先写全文、打完再过滤成 shown 的做法会让整段在收尾时"塌一下"重排。
+    //
+    // typewriterHTML 只认 `.content` 这一个字段，所以给它一个只写 shown 的替身 ——
     // 这样打字机的实现不用为了字段名改一行。
+    const shownText = displayText(answer.text, answer.cards)
     await typewriterHTML({
-      get content() { return msg.authority },
-      set content(v) { msg.authority = v }
-    }, answer.text, {
+      get content() { return msg.shown },
+      set content(v) { msg.shown = v }
+    }, shownText, {
       // 用户在模型还在想的时候就按过停止了（信号已中止）：不再演一遍打字机，
       // 结论整段上屏 —— 那一句"停止"要一直算数到这一轮的结尾。
       charDelay: ctrl.signal.aborted ? 0 : 14,
@@ -1014,7 +1039,7 @@ export async function sendMessage(text, opts = {}) {
     })
   } catch (err) {
     // 打字机任何意外都不能让用户失去答案 —— 直接整段上屏
-    msg.authority = answer.text
+    msg.shown = displayText(answer.text, answer.cards)
   } finally {
     busy.value = false
     // 这一轮的信号到此为止：不清掉的话，下一次点「停止」会去 abort 一个早就

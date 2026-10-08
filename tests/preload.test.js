@@ -91,7 +91,11 @@ function mainRegisteredChannels() {
     // 离线激活码（1.1）：license:status / license:activate（RSA 验签在主进程）。
     'licenseIpc.js',
     // 硬件检测（2.4）：hardware:scan —— 模型中心与试用预览页共用。
-    'hardwareIpc.js'
+    'hardwareIpc.js',
+    // 「连接外部网络」开关（批次八 · 8A）：net:getState / net:setEnabled /
+    // net:grantOnce，外加推送 net:changed。开关的状态在主进程（渲染层的设置
+    // 存在 IndexedDB 里，主进程读不到），而四条出网的路全在主进程。
+    'netIpc.js'
   ]
   const set = new Set()
   const read = (f) => readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')
@@ -163,7 +167,9 @@ describe('白名单形状', () => {
     }
     // feeds:tick 是采集心跳（批次八 · 10b）：主进程每分钟推一个时间戳，
     // 渲染层照着源的 lastChecked / intervalDays 自己判哪个到期了。
-    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'models:progress', 'update:status'])
+    // net:changed（批次八 · 8A）：开关可能被**主进程自己**改（外链弹窗里
+    // 选「打开并继续」），那时渲染层只有靠这条推送才知道状态变了。
+    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'models:progress', 'net:changed', 'update:status'])
     expect([...channels].filter((c) => subs.has(c))).toEqual([])
   })
 

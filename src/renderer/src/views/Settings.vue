@@ -248,7 +248,15 @@
         <ModelPanel />
       </section>
 
-      <!-- ── 5 数据与备份 ── -->
+      <!-- ── 5 网络 ── -->
+      <section v-show="activeSettingsTab === 'net'" class="settings-pane">
+        <!-- 「连接外部网络」开关（批次八 · 8A）。开关本身的状态在主进程
+             （渲染层的设置存在 IndexedDB 里，主进程读不到），这一栏只是
+             它的一个操作面 —— 见 utils/netAccess.js。 -->
+        <NetPanel />
+      </section>
+
+      <!-- ── 6 数据与备份 ── -->
       <section v-show="activeSettingsTab === 'data'" class="settings-pane">
         <!-- 账户与授权（批次六压缩成一行）搬去了第 6 栏「授权与帮助」，见文末那张卡；
              这一栏从「换机与备份」开始。 -->
@@ -618,7 +626,7 @@
 
       </section>
 
-      <!-- ── 6 授权与帮助 ── -->
+      <!-- ── 7 授权与帮助 ── -->
       <section v-show="activeSettingsTab === 'tier'" class="settings-pane">
         <!-- 授权与升级（批次六压缩）。
              原先卡面是：状态块三行 + 四个按钮（含"提前结束试用"与"查看专业版能力"）
@@ -898,6 +906,8 @@ import { managedClasses, classInfoOf, classInfoPatch, toClassNameList } from '..
 // 搬的是**同一份组件**，不是复制一份内容 —— 单独那一页（/models、/health）
 // 也还在（隐藏了侧边栏入口），两处渲染同一个东西，不会各自长歪。
 import ModelPanel from '../components/model/ModelPanel.vue'
+import NetPanel from '../components/settings/NetPanel.vue'
+import { ensureNet } from '../utils/netAccess'
 import DataCheckPanel from '../components/settings/DataCheckPanel.vue'
 import {
   updateState,
@@ -918,13 +928,16 @@ const router = useRouter()
 // ===== 设置页结构（批次六：上部导航栏 · 6 栏）=====
 // 原先是一个 el-tabs（常用设置 / 系统管理），内容按"是哪一批加进来的"堆在
 // 两个 pane 里 —— 结果"系统管理"那一屏塞了十来张卡，想找"备份"得先猜它在哪一屏。
-// 现在按"用户想干什么"分 6 栏，导航条固定在页面上部（手机上的分段控件样式）。
+// 现在按"用户想干什么"分 7 栏，导航条固定在页面上部（手机上的分段控件样式）。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
   { key: 'profile', icon: '👤', label: '个人信息' },
   { key: 'class', icon: '🎓', label: '班级与学期' },
   { key: 'display', icon: '🌗', label: '显示' },
   { key: 'models', icon: '🤖', label: '本地模型' },
+  // 「网络」紧挨着「本地模型」（批次八 · 8A）：四件要联网的事里最常被点的
+  // 就是"下载模型"，用户多半是在那一栏撞上"要不要联网"这个问题才想到要找开关。
+  { key: 'net', icon: '🌐', label: '网络' },
   { key: 'data', icon: '💾', label: '数据与备份' },
   { key: 'tier', icon: '🔑', label: '授权与帮助' }
 ]
@@ -1043,6 +1056,9 @@ const updateError = ref('')
 const updateErrorText = computed(() => updateError.value || updateS.value.error)
 
 async function checkUpdateNow() {
+  // 「连接外部网络」关着时先问一句（批次八 · 8B）。问在 checkForUpdate **之前**，
+  // 不留 `updateBusy` 挂着一秒钟的空转。
+  if (!(await ensureNet('update'))) return
   updateBusy.value = true
   updateError.value = ''
   try {
@@ -1061,6 +1077,8 @@ async function checkUpdateNow() {
 }
 
 async function downloadUpdateNow() {
+  // 同上：查出来有更新之后用户可能顺手把开关关了，这条下载同样要过闸门。
+  if (!(await ensureNet('update'))) return
   updateActionBusy.value = true
   try {
     const r = await downloadUpdate()

@@ -10,7 +10,7 @@
  * "基础版不武装钟"只能靠打开界面看，而它恰恰是那种**看不太出来**的错 ——
  * 基础版的用户会看到界面上一切正常，只是学校公告悄悄不再被检查了。
  */
-import { scheduleFeeds, onFeedTick } from '../ebridge'
+import { scheduleFeeds, onFeedTick, onNetChanged } from '../ebridge'
 import { runDueChecks, runAllChecks } from './runCheck'
 import { validateRule } from './extract'
 
@@ -37,12 +37,34 @@ export function hasAutoSources(sources) {
  *                                    这时再弹一条提示等于同一件事说两遍。
  * @param {Function} [o.onError]      出错回调（不该发生，真发生了要看得见）
  * @param {number} [o.runOnArm]        武装时立刻先跑一轮（默认 true）。见下面说明。
+ * @param {Function} [o.netEnabled]   「连接外部网络」现在开着吗（批次八 · 8B）。
+ *                                    默认恒真 = 不管，没接开关的调用方行为不变。
+ * @param {Function} [o.ensureNet]    用户刚点了「立即检查」时先问一次开关。
+ *                                    默认恒真。**后台路径绝不许调它**（见 run）。
  */
-export function createFeedAutoCheck({ store, canAutoFetch, onSummary, onError, runOnArm = true }) {
+export function createFeedAutoCheck({
+  store,
+  canAutoFetch,
+  onSummary,
+  onError,
+  runOnArm = true,
+  netEnabled = () => true,
+  ensureNet = async () => true
+}) {
   let unsubscribe = () => {}
   let running = false
   let armed = false
   let started = false
+  /**
+   * 最近一次"因为外部网络关着而跳过"的时刻（0 = 没跳过）。
+   *
+   * 存在的理由是**资讯页那句说明**：开关关着时自动检查会停下来，如果界面
+   * 什么都不说，用户看到的就是"自动检查开着，但永远不抓"——一个没有任何
+   * 解释的不工作。有这个标记，页面就能说清"是外部网络关着，去打开就好"。
+   */
+  let lastSkip = 0
+  /** 退订 net:changed（开关一打开就补跑一轮，见 start） */
+  let offNet = () => {}
 
   /** 现在该不该有钟在走 */
   function shouldArm() {
@@ -63,8 +85,28 @@ export function createFeedAutoCheck({ store, canAutoFetch, onSummary, onError, r
    */
   async function run(reason = 'tick') {
     if (running) return null
+    // ⚠️ `running = true` 必须在**任何 await 之前**。
+    // 「连接外部网络」那一步要 `await ensureNet()`（弹窗、IPC），只要它在
+    // `running = true` 前面，守卫就漏了：用户连点两下「立即检查」，第一下
+    // 停在弹窗上、第二下看到 running 仍是 false，于是对同一个地址同时发两次
+    // 请求，还可能把同一批新条目算两遍。下面那个 finally 覆盖所有提前返回。
     running = true
     try {
+      // 「连接外部网络」关着时的两条岔路（批次八 · 8B）。
+      //
+      // 判据是 **reason**，不是"谁调的"：手动那一次是用户当场按的按钮，
+      // 问一句、允许「只这一次」都合情合理；后台那两次（心跳、刚武装）没有人
+      // 在旁边看着，弹出模态框既打扰又可能一直挂着，所以一律**跳过**。
+      //
+      // 跳过时**不写 lastChecked** —— 于是开关一打开，那些源仍然是"到期"的，
+      // 下一轮就全部补上。写进去的话它们会平白等一个检查间隔。
+      if (reason === 'manual') {
+        if (!(await ensureNet('feed'))) return null
+      } else if (!netEnabled()) {
+        lastSkip = Date.now()
+        return null
+      }
+      lastSkip = 0
       const summary = reason === 'manual'
         ? await runAllChecks(store, Date.now())
         : await runDueChecks(store, Date.now())
@@ -103,6 +145,12 @@ export function createFeedAutoCheck({ store, canAutoFetch, onSummary, onError, r
     if (started) return
     started = true
     unsubscribe = onFeedTick(() => { run('tick') })
+    // 开关一打开就补跑一轮（批次八 · 8B）：关着的那段时间里心跳一直在跳过，
+    // 而 `lastChecked` 没被动过 —— 所以这一轮会把欠下的检查一次性补上，
+    // 而不是让用户白等一个检查间隔。
+    offNet = onNetChanged(() => {
+      if (netEnabled()) run('tick')
+    })
     refresh()
   }
 
@@ -111,6 +159,8 @@ export function createFeedAutoCheck({ store, canAutoFetch, onSummary, onError, r
     started = false
     unsubscribe()
     unsubscribe = () => {}
+    offNet()
+    offNet = () => {}
     if (armed) {
       armed = false
       scheduleFeeds({ enabled: false }).catch(() => {})
@@ -122,5 +172,15 @@ export function createFeedAutoCheck({ store, canAutoFetch, onSummary, onError, r
     return run('manual')
   }
 
-  return { start, stop, refresh, checkNow, run, isArmed: () => armed, isRunning: () => running }
+  return {
+    start,
+    stop,
+    refresh,
+    checkNow,
+    run,
+    isArmed: () => armed,
+    isRunning: () => running,
+    /** 最近一次因为外部网络关着而跳过的时刻（0 = 没跳过）。资讯页那句说明用它。 */
+    lastSkipAt: () => lastSkip
+  }
 }

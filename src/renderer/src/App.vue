@@ -123,6 +123,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'
 import { createFeedAutoCheck } from './utils/feeds/autoCheck'
+import { refreshNetState, startNetWatch, netEnabled, ensureNet } from './utils/netAccess'
 import { FAIL_ALERT_STREAK, failAdvice } from './utils/feeds/runCheck'
 import { pushFeedNotice } from './utils/feeds/notice'
 import { snapshotAlertTrend } from './utils/alertTrend'
@@ -163,6 +164,12 @@ const { level: autoFetchLevel } = useFeature('policy.autoFetch')
 const feedAutoCheck = createFeedAutoCheck({
   store,
   canAutoFetch: () => autoFetchLevel.value === 'full',
+  // 「连接外部网络」开关（批次八 · 8B）。两条路必须分开：
+  //   · 后台（心跳 / 刚武装）只读 netEnabled()，关着就**跳过、不弹窗、不消费放行**
+  //     —— 一个没人看着的定时器弹出模态框是最糟的一种打扰；
+  //   · 用户点「立即检查」走 ensureNet('feed')，该问就问。
+  netEnabled,
+  ensureNet,
   /**
    * 自动跑完那一轮的收尾。
    *
@@ -215,6 +222,14 @@ const feedAutoCheck = createFeedAutoCheck({
 // 给「信息采集」页用：那儿的「立即检查」要调同一条路（同一份重入守卫、同一份写库逻辑），
 // 而不是在页面里再走一遍 runDueChecks —— 两份实现迟早会给出两个不同的答案。
 provide('feedAutoCheck', feedAutoCheck)
+
+/**
+ * 网络开关的订阅退订函数（批次八 · 8A）。
+ *
+ * 先在模块作用域放一个空函数再在 onMounted 里换上真的：`onBeforeUnmount`
+ * 里要调它，而组件可能在挂载完成之前就被卸载（热更新），那时它还没被赋值过。
+ */
+let stopNetWatch = () => {}
 
 /**
  * 存储状态提示。
@@ -453,6 +468,11 @@ onMounted(async () => {
   // 它要判的就是"装载完的库里有没有东西"。库里有数据时它什么都不做（连扫描都不发）。
   recoveryPrompt.value?.check()
   maybeAutoBackup()
+  // 连接外部网络的开关（批次八 · 8A）：先取一次真实状态 —— 它决定资讯页那句
+  // 说明、以及下面自动采集要不要真的抓。**要 await**：不等的话自动采集会在
+  // "还没问到开关"时就先跑一轮，而那时的默认值不是主进程的真实值。
+  await refreshNetState()
+  stopNetWatch = startNetWatch()
   // 自动采集（批次八 · 10b）：必须在 initStore **之后** —— 至少要先知道
   // 有没有开着自动检查的源，才知道该不该把主进程那个钟武装起来。
   feedAutoCheck.start()
@@ -578,6 +598,9 @@ onBeforeUnmount(() => {
   // 于是一个心跳下来跑两轮检查 —— 表现是"偶尔对同一个地址连发两次请求"，
   // 而它只在热更新/反复挂载时才出现，最难查。
   feedAutoCheck.stop()
+  // 订阅本身也要退。与上面那条同理：不退的话重新挂载会订阅第二遍，
+  // 一个 net:changed 下来处理两回。
+  stopNetWatch()
 })
 
 /**

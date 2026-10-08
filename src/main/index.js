@@ -16,6 +16,8 @@ const { registerFeedsIpc } = require('./feeds/fetcher')
 const { registerFeedsSchedule } = require('./feeds/scheduler')
 const { createUpdateController } = require('./autoUpdater')
 const { registerUpdateIpc } = require('./updateIpc')
+const { createNetGuard } = require('./netGuard')
+const { registerNetIpc } = require('./netIpc')
 const { registerLicenseIpc } = require('./licenseIpc')
 const { registerHardwareIpc } = require('./hardwareIpc')
 
@@ -23,6 +25,24 @@ let mainWindow
 // 更新控制器（批次五 · 7d）：退出时摘掉定时器与 updater 上的监听，
 // 免得一个已经没人在看的定时器还在后台报警
 let updateController = null
+
+/**
+ * 「连接外部网络」开关（批次八 · 8A）。
+ *
+ * 放在模块级是因为它有**两个**使用时机：`registerIpc()` 里要把它交给
+ * 模型下载 / 资讯抓取 / 自动更新三处做闸门，而 `createWindow()` 之后
+ * 外链的原生弹窗还要用它 —— 后者在函数执行完之后才发生。
+ */
+let netGuard = null
+
+/**
+ * 推「开关变了」给界面。
+ *
+ * 与 `pushState` 同一个来由、同一个写法：真正实现只有一份（netIpc 里那个
+ * `push`），但 netIpc 要等 guard 造好才能注册，所以中间用这个可变引用接一下。
+ * 目前只有一个额外调用点：外链原生的「打开并继续」——那条路渲染层完全不经手。
+ */
+let pushNet = () => {}
 
 /**
  * 「这一版做过更新前备份了吗」——更新前备份（backupIpc）与安装放行（autoUpdater）
@@ -35,6 +55,87 @@ let updateController = null
 const preUpdateBackup = createPreUpdateGuard({ currentVersion: () => app.getVersion() })
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
+
+/**
+ * 开关被打开之后要补跑的事（批次八 · 8A）。
+ *
+ * 两条路上的开关都可能被打开：设置页第 7 栏（走 netIpc 的 `onEnabledChange`），
+ * 以及外链原生弹窗里的「打开并继续」。共用这一个函数，免得只补跑一路。
+ *
+ * 不在这里判更新策略：`updateController.start()` 自己在 `strategy === 'off'`
+ * 时第一步就返回了 —— 那条规则只该写在一个地方（autoUpdater.js:439）。
+ */
+function onNetEnabled(enabled) {
+  if (!enabled) return
+  if (updateController) updateController.start()
+}
+
+/**
+ * 用系统浏览器（或系统邮件）打开一个外部地址，开关关着就先问一句。
+ *
+ * ## 为什么用原生 dialog 而不是渲染层的 ElMessageBox
+ *
+ * 这个函数的两个调用点（`will-navigate` 与 `setWindowOpenHandler`）都在主进程
+ * 触发，渲染层根本不知道有人点了链接 —— 它没有机会弹自己的框。设置页那个
+ * 开关按钮走的是另一条路（`netAccess.js` 的 ensureNet），因为那时是渲染层
+ * 自己在发起动作，它知道该弹。
+ *
+ * ## 「只这一次」在这里**不** grantOnce
+ *
+ * 别处的「只这一次」是 grantOnce + 立刻发起请求，因为决策与动作隔着一次 IPC。
+ * 这里不用绕：这个弹窗就在动作本身的正上方，用户点完立刻 openExternal。
+ * 反过来 grantOnce 会留下一个六十秒的放行，那段时间里**别的**链接会静默打开
+ * —— 那就成了"每分钟问一次"，与"每次都问"的承诺不符。
+ */
+async function openExternalGuarded(win, url) {
+  const kind = externalKindOf(url)
+  if (!kind) return
+  if (!netGuard || !netGuard.refuseIfOff(kind)) {
+    shell.openExternal(url)
+    return
+  }
+
+  const response = await askExternal(kind, win)
+  if (response === 1) {
+    // 「打开并继续」= 不只是放行这一次，而是把开关**永久**打开（落盘 + 推送）。
+    netGuard.setEnabled(true)
+    pushNet()
+    onNetEnabled(true)
+  } else if (response !== 0) {
+    return
+  }
+  shell.openExternal(url)
+}
+
+/** `mailto:` 之外的 http/https 都算 link；不是 URL 就返回空串（调用方据此放弃）。 */
+function externalKindOf(url) {
+  try {
+    return new URL(url).protocol === 'mailto:' ? 'mailto' : 'link'
+  } catch (_) {
+    return ''
+  }
+}
+
+/** 原生三按钮弹窗。返回 0=只这一次 / 1=打开并继续 / 2=取消（弹不出来也按取消办）。 */
+async function askExternal(kind, win) {
+  const opts = {
+    type: 'warning',
+    title: '需要连接外部网络',
+    message: kind === 'mailto' ? '要用系统邮件打开它吗？' : '要用系统浏览器打开这个链接吗？',
+    detail: '设置里的「连接外部网络」现在是关闭的。'
+      + (kind === 'mailto' ? '取消的话，你写好的内容还留在反馈窗口里。' : ''),
+    buttons: ['只这一次', '打开并继续（一直开着）', '取消'],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true
+  }
+  try {
+    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    return r && typeof r.response === 'number' ? r.response : 2
+  } catch (_) {
+    return 2
+  }
+}
 
 const CSP_PROD = [
   "default-src 'self'",
@@ -160,11 +261,19 @@ function registerIpc() {
     userDataDir: () => app.getPath('userData')
   })
 
+  // 「连接外部网络」开关（批次八 · 8A）。**先造它**：下面三条会出网的通道
+  // （资讯抓取、模型下载、检查更新）都要拿它当闸门。默认关闭，
+  // 用户没点过之前这个程序一条外部请求都不发。
+  netGuard = createNetGuard({
+    userDataDir: app.getPath('userData'),
+    log: (...a) => console.warn(...a)
+  })
+
   // 信息采集（批次八 · 10a）。这条通道**只负责把页面抓回来**，解析在选择器
   // 那一侧（渲染层的 DOMParser）—— 为什么不在这里解析，见 feeds/fetcher.js 的文件头。
   // 它是这个应用里少数几个会主动向**外部地址**发请求的面之一，所以来源校验
   // 用的是共用那一份（trust.js），不另写。
-  registerFeedsIpc({ ipcMain, assertTrusted })
+  registerFeedsIpc({ ipcMain, assertTrusted, netGuard })
 
   // 采集的**时钟**（批次八 · 10b）。钟摆放主进程是因为渲染层的定时器会被
   // Chromium 节流（窗口在后台时一分钟一次，久了更慢）—— 而"每天检查一次"
@@ -178,7 +287,17 @@ function registerIpc() {
 
   // 模型分发。release 钩子必须接：llama.cpp 把 GGUF 内存映射在进程里，
   // 删除前不释放会话，Windows 上 rmSync 必然 EPERM。
-  registerModelsIpc({ ipcMain, assertTrusted, release: releaseTierForRemoval })
+  registerModelsIpc({ ipcMain, assertTrusted, release: releaseTierForRemoval, netGuard })
+
+  // 开关本身的三条通道（问答 + 推送）。放在这里是因为它上面那三处闸门
+  // 都已经拿到 netGuard 了；`onEnabledChange` 补的是"开了开关就该发生的事"。
+  pushNet = registerNetIpc({
+    ipcMain,
+    assertTrusted,
+    guard: netGuard,
+    getWindow: () => mainWindow,
+    onEnabledChange: onNetEnabled
+  }).push
 
   // 自动更新（批次五 · 7d）—— 实现见 main/autoUpdater.js。
   //
@@ -207,6 +326,8 @@ function registerIpc() {
     isPackaged: app.isPackaged,
     // 没有备份过就不放行安装（批次六 · 8a）。凭据与上面 backupIpc 拿到的是同一个。
     preUpdateBackup,
+    // 开关关着就不检查、不下载（批次八 · 8B）。
+    netGuard,
     // 状态一律推给界面：更新是主进程单方面发生的，渲染层没法靠一问一答知道
     emit: (state) => pushState(state)
   })
@@ -253,23 +374,27 @@ function createWindow() {
 
   // 应用内不允许任何跳转（hash 路由的 URL 变化不触发 will-navigate），
   // 外链一律交给系统浏览器，防止被导航到任意页面。
+  //
+  // 「交给系统浏览器」也是**一次对外的动作**，所以走 openExternalGuarded：
+  // 开关关着时先弹一个原生框问一次（批次八 · 8B）。
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const current = mainWindow.webContents.getURL()
     if (url.split('#')[0] !== current.split('#')[0]) {
       event.preventDefault()
       try {
         const u = new URL(url)
-        if (EXTERNAL_PROTOCOLS.has(u.protocol)) shell.openExternal(url)
+        if (EXTERNAL_PROTOCOLS.has(u.protocol)) openExternalGuarded(mainWindow, url)
       } catch (_) {}
     }
   })
 
-  // 外部链接用系统浏览器打开
+  // 外部链接用系统浏览器打开（含反馈的 mailto：渲染层走 window.open，
+  // 落到这里来 —— 见 FeedbackDialog.vue）。
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     try {
       const u = new URL(url)
       if (EXTERNAL_PROTOCOLS.has(u.protocol)) {
-        shell.openExternal(url)
+        openExternalGuarded(mainWindow, url)
         return { action: 'deny' }
       }
     } catch (_) {}

@@ -23,6 +23,7 @@
  *   · 最多 MAX_SESSIONS 个会话 —— 超了丢**最久没用过的**。丢整个会话而不是继续
  *     丢消息，是因为会话边界是用户看得见的边界（列表里少一行，比每条悄悄少一点强）。
  */
+import { displayText } from './answerLayout'
 
 /** 会话最多留多少条消息（保留最近的） */
 export const MAX_MESSAGES = 200
@@ -34,6 +35,10 @@ const TITLE_MAX = 24
 /** 每条消息落盘的字段 —— 白名单，见文件头 */
 const STORED_FIELDS = [
   'id', 'role', 'content', 'authority', 'note', 'time',
+  // 界面上打出来的那几行（`answerLayout` 排版后的正文）。**存它，但读回来时
+  // 一律现算覆盖**（见 withShown）：磁盘上这份只能是"写盘那一刻打字机的进度"，
+  // 恰好在那时关窗就是半句话。
+  'shown',
   'narration', 'narrationLabel', 'refs', 'isHelp', 'question',
   // 兜底那两件事：这句是**泛问还是跑题**（`clarify`），以及**原因在不在档位上**
   // （`tierGap`）。两条都必须在白名单里，漏掉哪一条，正文与按钮就各少一半：
@@ -175,14 +180,26 @@ function sanitizeCards(raw) {
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
   const rows = (arr) => (Array.isArray(arr) ? arr : [])
     .filter(r => r && typeof r.label === 'string' && r.label)
-    .map(r => ({
-      label: r.label,
-      value: num(r.value),
-      // text 是**给界面直接打印的字符串**。缺了就退回空串（界面据此显示成
-      // 只有柱子没有数），而不是让界面拿 value 自己拼一句 —— 那正是
-      // 卡片约定 ① 要避免的第二套格式化
-      text: typeof r.text === 'string' ? r.text : ''
-    }))
+    .map(r => {
+      const out = {
+        label: r.label,
+        value: num(r.value),
+        // text 是**给界面直接打印的字符串**。缺了就退回空串（界面据此显示成
+        // 只有柱子没有数），而不是让界面拿 value 自己拼一句 —— 那正是
+        // 卡片约定 ① 要避免的第二套格式化
+        text: typeof r.text === 'string' ? r.text : ''
+      }
+      // 名次与样本量（批次八）**不是装饰，是排版的算据**：正文里那一行该不该
+      // 省掉，就看卡片有没有把这两样画出来（见 answerLayout.coveredByRow）。
+      // 丢掉它们的后果不是"少画一列"，而是**同一条回答在有/无磁盘往返时排版不同**：
+      // 刚答完是提要 + 卡片，重开会话后突然又全长回来了 —— 两边都"看起来正常"，
+      // 只有把两次截图摆在一起才看得出。所以它们必须活过落盘。
+      // 没有就不写这个键（本文件的惯例，见 sanitizeRefs 的 out.section）：
+      // 两千行每条都挂一个 `"rank":null` 是白占几十 KB。
+      if (num(r.rank) != null) out.rank = num(r.rank)
+      if (typeof r.meta === 'string' && r.meta) out.meta = r.meta
+      return out
+    })
     // 行数上限从 50 提到 2000。原来那个 50 是"防整库写盘变大"，但它同时把
     // **报告页**也一起截了：问「前100名」再重新打开这条会话，报告页那张标题写着
     // 「取前 100 名」的图只剩 50 根柱子 —— 和 12 那个上限是同一类错（见
@@ -212,6 +229,11 @@ function sanitizeCards(raw) {
         unit: typeof c.unit === 'string' ? c.unit : '',
         note: typeof c.note === 'string' ? c.note : '',
         delta: typeof c.delta === 'string' ? c.delta : '',
+        // 度量名（「加权平均分」）。和行上的 rank / meta 是同一种东西：
+        // 正文里那一行允许被省掉，依据就是卡片画了它（answerLayout 的
+        // coveredByRow 会把这个词从正文行里抠掉）。丢了它，同一条回答在有/无
+        // 磁盘往返时排版不同 —— 界面上还挂着「明细」，看起来完全正常。
+        ...(typeof c.metric === 'string' && c.metric ? { metric: c.metric } : {}),
         // 只留这个类型**认的那一个**数组：bars 没有 points、trend 没有 rows。
         // 两个都写上"更整齐"，但那样存下来/读回来的形状和内存里算出来的
         // 就不是同一个了 —— 卡片是同一份数据的两种摆法，形状再分叉一次没好处
@@ -225,6 +247,22 @@ function sanitizeCards(raw) {
 }
 
 /**
+ * 补上 `shown` —— 界面上要打出来的那几行（提要 + 明细，卡片已经画过的重复行
+ * 不在其中，规则见 answerLayout.js）。
+ *
+ * **一律现算，绝不读 `m.shown`。** 两条理由，任一条都够：
+ *   · 写盘那一刻打字机可能还没打完 —— 磁盘上那份是"半句话"，读回来就是一条
+ *     永远只显示一半的历史气泡（而且看起来完全像是排版坏了）；
+ *   · `shown` 本来就是 `authority` + `cards` 的**纯函数**。存它只是为了让磁盘
+ *     上的消息形状与内存里一致；真值永远在这里重算。顺带的好处是：哪天排版
+ *     规则改了，旧会话按新规则重排一遍，而不是永久留着当年的排版。
+ *
+ * 所以这是个**派生字段**，谁都不该把它当输入读。落盘那条路（toStoredMessages）
+ * 与读回那条路（loadMessages）都从这里过，两条路的 shown 才不可能对不上。
+ */
+const withShown = (msg) => ({ ...msg, shown: displayText(msg.authority, msg.cards) })
+
+/**
  * 把内存里的消息列表转成可落盘的纯数据。
  * @param {Array} messages
  * @returns {Array} 新数组（调用方可直接交给 store，不会有 Proxy 残留）
@@ -236,7 +274,7 @@ export function toStoredMessages(messages) {
     for (const k of STORED_FIELDS) out[k] = m ? m[k] : undefined
     // 缺省值补齐：读回来时模板直接读这些字段，undefined 会让 v-if 判断和
     // 字符串拼接出现 `undefined` 字样
-    return {
+    return withShown({
       ...out,
       id: Number(out.id) || 0,
       role: out.role === 'user' ? 'user' : 'assistant',
@@ -279,7 +317,7 @@ export function toStoredMessages(messages) {
         .map(sanitizeWriteProposal)
         .filter(Boolean)
         .slice(0, 12)
-    }
+    })
   })
   // 截断保留最近的：JSON 往返一次，确保交出去的是纯数据（没有 reactive 引用）
   const kept = plain.length > MAX_MESSAGES ? plain.slice(-MAX_MESSAGES) : plain
@@ -303,7 +341,7 @@ export function loadMessages(saved) {
     // cards / ids / shapeMode 也过一遍同一把筛子：读回来这条路的数据
     // **从没经过 toStoredMessages**（旧版本写的、或手工改过的），
     // 只挑字段不挑形状等于没挑
-    .map(m => ({
+    .map(m => withShown({
       ...m,
       cards: sanitizeCards(m.cards),
       ids: (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string').slice(0, 8),

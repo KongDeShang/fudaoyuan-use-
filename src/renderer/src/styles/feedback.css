@@ -32,3 +32,33 @@
    看见"我要丢什么"的机会，不能和上面的统计数字长得一样。 */
 .import-report-box .import-report-warn { color: var(--el-color-danger); }
 .import-report-box ul.import-report-warn { font-weight: 600; }
+
+/* ===== 「连接外部网络」弹窗（批次八 · 8A，utils/netAccess.js） ===== */
+
+/* 这个框的主体由 netAccess.js 直接调 ElMessageBox 渲染 —— 没有对应的
+   .vue 组件，所以拿不到 scoped 样式，只能挂全局（同上面那段）。 */
+
+/* 「打开并继续（一直开着）」那颗内联按钮。
+   走内联按钮而不是 ElMessageBox 的第三颗按钮，理由见 netAccess.js：
+   EP 没有三按钮 API。这里只负责让它看起来像"第二颗按钮"，
+   而不是一段可以点的文字 —— 它会把开关**永久**打开，不该长得比
+   「只这一次」更不起眼。 */
+.net-guard-box .net-guard__always {
+  margin-top: 14px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--el-color-primary);
+  background: transparent;
+  border: 1px solid var(--el-color-primary);
+  border-radius: var(--r-sm, 6px);
+  cursor: pointer;
+  transition: background 0.15s var(--el-transition-function-ease-in-out-bezier, ease);
+}
+.net-guard-box .net-guard__always:hover {
+  background: var(--el-color-primary-light-9);
+}
+.net-guard-box .net-guard__body {
+  margin: 0;
+  line-height: 1.7;
+}

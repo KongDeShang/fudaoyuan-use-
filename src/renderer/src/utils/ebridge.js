@@ -362,6 +362,42 @@ export function onFeedTick(cb) {
   return window.electronAPI.feeds.onTick(cb)
 }
 
+// ===== 连接外部网络（批次八 · 8A）=====
+
+/**
+ * 读开关状态。**非 Electron 环境一律报"开着"**。
+ *
+ * 这不是偷懒：web 预览（npm run dev）里没有主进程，没有任何一处能真的拦住
+ * 请求，报"关着"只会让界面显示一个拦不住任何东西的开关。见 utils/netAccess.js
+ * 的文件头，那里把这条取舍写全了。
+ */
+export async function getNetState() {
+  if (!window.electronAPI?.net?.getState) return { ok: true, state: { enabled: true, pending: [] } }
+  return await window.electronAPI.net.getState()
+}
+
+export async function setNetEnabled(on) {
+  if (!window.electronAPI?.net?.setEnabled) return { ok: true, enabled: !!on, state: { enabled: !!on, pending: [] } }
+  return await window.electronAPI.net.setEnabled(on)
+}
+
+/** 弹窗里「只这一次」的落点：单次、单动作、六十秒失效、不落盘 */
+export async function grantNetOnce(kind) {
+  if (!window.electronAPI?.net?.grantOnce) return { ok: true, kind }
+  return await window.electronAPI.net.grantOnce(kind)
+}
+
+/**
+ * 订阅开关变化。返回退订函数。
+ *
+ * 必须有这条推送：开关会被**主进程自己**改 —— 外链的原生弹窗里选了
+ * 「打开并继续」，渲染层那时候什么都还不知道。
+ */
+export function onNetChanged(cb) {
+  if (!window.electronAPI?.net?.onChanged) return () => {}
+  return window.electronAPI.net.onChanged(cb)
+}
+
 // ===== AI 报告页 =====
 
 /**
