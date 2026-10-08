@@ -33,6 +33,7 @@ async function sendMail(cfg, msg, _deps = {}) {
       subject: msg.subject,
       text: msg.body
     }
+    if (msg.replyTo) mail.replyTo = msg.replyTo
     if (Array.isArray(msg.attachments) && msg.attachments.length) {
       mail.attachments = msg.attachments.map((a) => ({
         path: a.path,

@@ -751,11 +751,11 @@
             发不出去时，也可以存成一个反馈包自己传。
           </p>
 
-          <!-- 反馈收件与发送（1.4：反馈由应用自己 SMTP 直发，发件凭据在这里配一次）。
-               接收邮箱默认是开发者的；SMTP 用的是发件邮箱的授权码，只在发信时短暂经过内存。 -->
+          <!-- 反馈发送（1.4 · 用户用自己的邮箱发）：收件邮箱在这里填（默认开发者的 QQ）。
+               发件邮箱与授权码在反馈对话框里填，按邮箱域名自动识别 SMTP，首次发送后记住。 -->
           <el-divider class="fb-divider" />
           <div class="feedback-config">
-            <div class="config-title">反馈收件与发送</div>
+            <div class="config-title">反馈收件邮箱</div>
             <el-form label-position="top" class="config-form">
               <el-form-item label="接收反馈邮箱">
                 <el-input
@@ -765,29 +765,11 @@
                   @change="saveFeedbackEmailDirect"
                 />
               </el-form-item>
-              <div class="config-row">
-                <el-form-item label="SMTP 服务器">
-                  <el-input v-model="smtpForm.host" placeholder="smtp-mail.outlook.com" aria-label="SMTP 服务器" />
-                </el-form-item>
-                <el-form-item label="端口">
-                  <el-input v-model="smtpForm.port" placeholder="587" aria-label="SMTP 端口" />
-                </el-form-item>
-              </div>
-              <el-form-item label="发送邮箱（账号）">
-                <el-input v-model="smtpForm.user" placeholder="用于发信的邮箱" aria-label="发送邮箱" />
-              </el-form-item>
-              <el-form-item label="授权码 / 密码">
-                <el-input
-                  v-model="smtpForm.pass" type="password" show-password
-                  placeholder="邮箱设置里生成的 SMTP 授权码"
-                  aria-label="SMTP 授权码"
-                />
-              </el-form-item>
-              <el-form-item label="发件人显示名（可选）">
-                <el-input v-model="smtpForm.from" placeholder="教育工作台" aria-label="发件人显示名" />
-              </el-form-item>
             </el-form>
-            <el-button type="primary" @click="saveSmtpConfig">保存发送配置</el-button>
+            <p class="card-hint" style="margin:10px 0 0">
+              发信用应用内置的中继，你只需在「意见反馈」里填自己的邮箱、收一封验证码
+              验证即可发送，无需懂 SMTP。
+            </p>
           </div>
         </el-card>
 
@@ -1435,9 +1417,6 @@ onMounted(async () => {
     })
     logsRetentionDays.value = Number(saved.logsRetentionDays) || LOG_RETENTION_DEFAULT
     feedbackEmail.value = String(saved.feedbackEmail || DEFAULT_FEEDBACK_EMAIL)
-    if (saved.smtp && typeof saved.smtp === 'object') {
-      Object.assign(smtpForm, { ...SMTP_DEFAULTS, ...saved.smtp })
-    }
   }
   appVersion.value = await getAppVersion()
   // 默认备份目录由主进程决定（userData/backups），要问一次才显示得出来。
@@ -1882,31 +1861,12 @@ async function exportDiagnosticsInfo() {
 const feedbackVisible = ref(false)
 const feedbackEmail = ref(DEFAULT_FEEDBACK_EMAIL)
 
-/** SMTP 发送配置（1.4）：反馈由应用自己直发，这里配发件邮箱。默认 Outlook 账号，授权码留空待填 */
-const SMTP_DEFAULTS = { host: 'smtp-mail.outlook.com', port: 587, secure: false, user: 'kds18808748782@outlook.com', pass: '', from: 'kds18808748782@outlook.com' }
-const smtpForm = reactive({ ...SMTP_DEFAULTS })
-
 function saveFeedbackEmailDirect() {
   const email = String(feedbackEmail.value || '').trim()
   feedbackEmail.value = email
   store.settings = { ...store.settings, feedbackEmail: email }
   store.markDirty('settings')
   ElMessage.success(email ? '接收邮箱已保存' : '已清空接收邮箱（反馈无法直发）')
-}
-
-function saveSmtpConfig() {
-  const port = Number(String(smtpForm.port || '').trim()) || 465
-  const cfg = {
-    host: String(smtpForm.host || '').trim(),
-    port,
-    secure: port === 465, // QQ 465 为隐式 TLS，587 走 STARTTLS
-    user: String(smtpForm.user || '').trim(),
-    pass: String(smtpForm.pass || '').trim(),
-    from: String(smtpForm.from || '').trim()
-  }
-  store.settings = { ...store.settings, smtp: cfg }
-  store.markDirty('settings')
-  ElMessage.success(cfg.host && cfg.user && cfg.pass ? '发送配置已保存' : '已保存（授权码为空，需补填才能发信）')
 }
 
 /** 隐藏入口：连点版本号 5 次解锁。解锁状态只存在内存里（重开又藏起来） */

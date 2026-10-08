@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     exportDiagnosticPackage: (payload) => ipcRenderer.invoke('app:exportDiagnosticPackage', payload),
     // 意见反馈 SMTP 直发（1.4）：把 { to, subject, body, smtp } 交给主进程发出。
     // smtp 来自设置页、只短暂经过内存，不落盘。
+    feedbackSendCode: (payload) => ipcRenderer.invoke('feedback:sendCode', payload),
+    feedbackVerifyCode: (payload) => ipcRenderer.invoke('feedback:verifyCode', payload),
     feedbackSend: (payload) => ipcRenderer.invoke('feedback:send', payload)
   },
 

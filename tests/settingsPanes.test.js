@@ -210,18 +210,22 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
   })
 
   it('反馈对话框已极简化：邮箱与 SMTP 配置都回到设置页', () => {
-    // 1.4 起反馈由应用自己 SMTP 直发，对话框只留"描述 + 附带诊断包 + 直发按钮"，
-    // 不再画邮箱输入框 —— 接收邮箱与发件 SMTP 都移到设置页一次配好。
+    // 1.4 起反馈由应用内置中继直发，用户在对话框里填邮箱 + 收验证码验证，
+    // 不再画 SMTP 授权码输入框 —— 接收邮箱在设置页配（默认开发者 QQ）。
     const dlg = read('components/feedback/FeedbackDialog.vue')
     expect(dlg).not.toContain('接收反馈的邮箱')
     expect(dlg).not.toContain("$emit('update:email'")
+    expect(dlg).not.toContain('授权码')
+    expect(dlg).toContain('发送验证码')
+    expect(dlg).toContain('feedbackSendCode')
+    expect(dlg).toContain('feedbackVerifyCode')
     expect(dlg).toContain('includeDiagnostics')
     expect(dlg).toContain('连接网络并发送')
-    // 设置页承载接收邮箱 + SMTP 发送配置
+    // 设置页承载接收邮箱；SMTP 发件配置已收进主进程中继，不再暴露字段
     expect(code).toContain('saveFeedbackEmailDirect')
-    expect(code).toContain('saveSmtpConfig')
-    expect(code).toContain('SMTP 服务器')
-    expect(code).toContain('授权码')
+    expect(code).not.toContain('saveSmtpConfig')
+    expect(code).not.toContain('SMTP 服务器')
+    expect(code).not.toContain('授权码')
   })
 
   it('「提前结束试用」两个入口都没了（一年点不到一次的事不占卡面）', () => {

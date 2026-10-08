@@ -8,22 +8,59 @@
   >
     <div class="fb">
       <p class="fb__lead">
-        把问题写下来，点「发送」会直接发到接收邮箱；也可以存成一个反馈包自己传。
+        用你自己的邮箱发反馈，直发到开发者邮箱。先验证邮箱，再发送，不用懂 SMTP。
       </p>
 
       <el-form label-position="top" @submit.prevent>
+        <div class="fb__row">
+          <el-form-item label="你的联系邮箱" :error="errors.email" class="fb__col--grow">
+            <div class="fb__emailline">
+              <el-input
+                v-model="form.email"
+                placeholder="填你的邮箱，用来收验证码，也方便开发者回访"
+                aria-label="联系邮箱"
+                :disabled="verified"
+                @input="onEmailEdit"
+              />
+              <el-button
+                v-if="!verified"
+                :disabled="!canSendCode || sendingCode"
+                @click="sendCode"
+              >
+                {{ sendingCode ? '发送中…' : (countdown > 0 ? `${countdown}s 后可重发` : '发送验证码') }}
+              </el-button>
+            </div>
+          </el-form-item>
+        </div>
+
+        <el-form-item v-if="codeState !== 'idle' && !verified" label="邮箱验证码" :error="errors.code">
+          <div class="fb__emailline">
+            <el-input
+              v-model="form.code"
+              placeholder="打开邮箱，把 6 位验证码填进来"
+              aria-label="邮箱验证码"
+              maxlength="6"
+              @keyup.enter="verifyCode"
+            />
+            <el-button :disabled="verifying || !form.code" @click="verifyCode">
+              {{ verifying ? '验证中…' : '验证' }}
+            </el-button>
+          </div>
+          <div class="fb__hint">验证码 10 分钟内有效；没收到就再点一次「发送验证码」。</div>
+        </el-form-item>
+
+        <div v-if="verified" class="fb__ok">✓ 邮箱已验证：{{ form.email }}</div>
+
         <el-form-item label="问题描述" :error="errors.description">
           <el-input
             v-model="form.description"
             type="textarea"
-            :rows="6"
+            :rows="5"
             maxlength="1000"
             show-word-limit
             placeholder="什么时候、在哪个页面、点了什么、出现了什么。越具体越好查。"
           />
-          <div class="fb__hint">
-            请不要在这里填写学生的真实姓名、学号等信息 —— 这段文字会原样发出去。
-          </div>
+          <div class="fb__hint">请不要填写学生的真实姓名、学号等信息 —— 这段文字会原样发出去。</div>
         </el-form-item>
 
         <el-form-item>
@@ -31,8 +68,7 @@
             附带诊断包（应用版本、脱敏后的操作日志、报错记录）
           </el-checkbox>
           <div class="fb__hint">
-            诊断包里<b>不含</b>学生姓名、学号、成绩，也不含谈话与心理记录正文；
-            日志里的姓名、学号、电话都做过打码。不勾选也能发反馈。
+            诊断包里<b>不含</b>学生姓名、学号、成绩；日志里的姓名、学号、电话都做过打码。
           </div>
         </el-form-item>
 
@@ -53,7 +89,11 @@
           <el-button :disabled="saving" @click="savePackage">
             {{ saving ? '正在打包…' : '保存反馈包' }}
           </el-button>
-          <el-button type="primary" :disabled="sending" @click="sendMail">
+          <el-button
+            type="primary"
+            :disabled="sending || !verified"
+            @click="sendMail"
+          >
             {{ sending ? '正在发送…' : '连接网络并发送' }}
           </el-button>
         </div>
@@ -64,21 +104,19 @@
 
 <script setup>
 /**
- * 意见反馈（批次四 · 4B；1.4 改为 SMTP 直发）。
+ * 意见反馈（1.4 · 邮箱验证 + 中继直发）。
  *
- * 1.4 之前的反馈是"两条通道"：调起系统邮件（mailto）+ 存反馈包 —— 两条都要求
- * 用户自己再发一次。1.4 改成**应用自己发**：主进程用 nodemailer 通过 SMTP 把
- * 反馈直发到接收邮箱（默认是开发者的 3081554731@qq.com），界面只剩一件事——
- * 填问题、点发送。存反馈包仍保留作离线/未配置 SMTP 时的兜底。
+ * 用户只填"自己邮箱"并收一封验证码邮件，验证通过后即可发送。真正发信用开发者
+ * QQ 邮箱中继（feedbackRelay.js，主进程持有，渲染层不接触发件凭据），收件人默认
+ * 开发者 QQ，回信地址 = 用户已验证的邮箱。
  *
- * 正文怎么拼、校验规则，仍全在 `utils/feedback.js` 里（单测过的纯函数）。
- * SMTP 配置与接收邮箱来自设置页（store.settings），由开发者配一次即可。
+ * 通道：feedback:sendCode / feedback:verifyCode / feedback:send（preload）。
+ * 发件凭据只在主进程（feedbackRelay.js），渲染层不接触。
  */
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
-  validateFeedback, buildFeedbackSubject, buildFeedbackBody,
-  DEFAULT_FEEDBACK_EMAIL
+  validateFeedback, buildFeedbackSubject, buildFeedbackBody, DEFAULT_FEEDBACK_EMAIL
 } from '../../utils/feedback'
 import { ensureNet } from '../../utils/netAccess'
 import { isElectron } from '../../utils/ebridge'
@@ -86,91 +124,133 @@ import { useAppStore } from '../../stores/appStore'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
-  /** 打开对话框时随表单预填的最近一条错误（来自 rendererErrors） */
   errorText: { type: String, default: '' },
-  /** 环境摘要：{ 应用版本, 档位, 系统, … }，由调用方给（它才知道这些） */
   appInfo: { type: Object, default: () => ({}) },
-  /** 接收邮箱（默认已在 utils/feedback 给出，设置页可改） */
   email: { type: String, default: '' },
   title: { type: String, default: '意见反馈' },
-  /** 调用方去打包并落盘；收到返回的 { ok, path, error } */
   onSavePackage: { type: Function, default: null }
 })
-const emit = defineEmits(['update:visible', 'update:email', 'sent'])
+const emit = defineEmits(['update:visible', 'sent'])
 
 const store = useAppStore()
-const form = reactive({ type: '其它', description: '', includeDiagnostics: true, errorText: '' })
-const errors = reactive({ description: '' })
+const form = reactive({
+  email: '', code: '', description: '', includeDiagnostics: true, errorText: ''
+})
+const errors = reactive({ email: '', code: '', description: '' })
+const codeState = ref('idle') // idle | sent | verified
+const sendingCode = ref(false)
+const verifying = ref(false)
 const sending = ref(false)
 const saving = ref(false)
+const countdown = ref(0)
+let timer = null
 
-/** 接收邮箱：设置页优先，其次调用方传的，最后出厂默认 */
 const toEmail = computed(() =>
   String(store.settings?.feedbackEmail || props.email || DEFAULT_FEEDBACK_EMAIL).trim()
 )
-/** SMTP 发送配置：来自设置页 store.settings.smtp */
-const smtp = computed(() => store.settings?.smtp || {})
-const smtpReady = computed(() => Boolean(smtp.value.host && smtp.value.user && smtp.value.pass))
+const verified = computed(() => codeState.value === 'verified')
+const canSendCode = computed(() => {
+  const e = String(form.email || '').trim()
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && countdown.value === 0 && !sendingCode.value
+})
 
 const emailHint = computed(() => {
   if (!isElectron()) return '浏览器预览不能直接发邮件，请用「保存反馈包」。'
-  if (!smtpReady.value) return '尚未配置发送邮箱：请先在设置 → 帮助与反馈里填 SMTP 授权码。'
-  return `发送至：${toEmail.value}`
+  if (!String(form.email || '').trim()) return '先填你的联系邮箱，点「发送验证码」。'
+  if (verified.value) return `邮箱已验证，将发送至：${toEmail.value}`
+  if (codeState.value === 'sent') return '请输入邮件里的 6 位验证码并点「验证」。'
+  return '填邮箱并点「发送验证码」，打开邮箱验证。'
 })
 
-// 每次打开都从调用方给的那条错误重新填一次：用户上一次删掉的内容不该在
-// 再次打开时又冒出来。
 watch(() => props.visible, (v) => {
   if (!v) return
+  form.email = String(store.settings?.feedbackSenderEmail || props.email || '').trim()
+  form.code = ''
   form.errorText = String(props.errorText || '')
   form.description = ''
-  errors.description = ''
+  codeState.value = 'idle'
+  errors.email = errors.code = errors.description = ''
 })
 
-function clearErrors() {
-  errors.description = ''
-}
+onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
+function onEmailEdit() {
+  if (codeState.value !== 'idle') { codeState.value = 'idle'; form.code = '' }
+}
+function clearErrors() { errors.email = errors.code = errors.description = '' }
 function check() {
   clearErrors()
-  const r = validateFeedback({ type: form.type, description: form.description })
-  Object.assign(errors, r.errors)
-  return r.ok
+  const e = String(form.email || '').trim()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) errors.email = '请填一个有效的邮箱'
+  const r = validateFeedback({ type: '其它', description: form.description })
+  errors.description = r.errors.description || ''
+  return !errors.email && !errors.description
 }
 
-/** 附带诊断包：调主进程生成脱敏诊断 txt，作为邮件附件（失败不阻塞发送） */
+async function sendCode() {
+  if (!canSendCode.value) return
+  if (!(await ensureNet('feedback'))) return
+  sendingCode.value = true
+  try {
+    const r = await window.api.feedbackSendCode({ email: String(form.email || '').trim() })
+    if (!r || !r.ok) { ElMessage.error(r?.reason || '发送验证码失败'); return }
+    codeState.value = 'sent'
+    ElMessage.success('验证码已发送，请去邮箱查看')
+    countdown.value = 60
+    timer = setInterval(() => {
+      countdown.value -= 1
+      if (countdown.value <= 0) { countdown.value = 0; clearInterval(timer); timer = null }
+    }, 1000)
+  } catch (e) {
+    ElMessage.error(`发送验证码失败：${e?.message || e}`)
+  } finally {
+    sendingCode.value = false
+  }
+}
+
+async function verifyCode() {
+  if (!String(form.code || '').trim()) { errors.code = '请输入验证码'; return }
+  errors.code = ''
+  verifying.value = true
+  try {
+    const r = await window.api.feedbackVerifyCode({
+      email: String(form.email || '').trim(),
+      code: String(form.code || '').trim()
+    })
+    if (!r || !r.ok) { errors.code = r?.reason || '验证失败'; return }
+    codeState.value = 'verified'
+    ElMessage.success('邮箱验证通过')
+  } catch (e) {
+    errors.code = `验证失败：${e?.message || e}`
+  } finally {
+    verifying.value = false
+  }
+}
+
 async function collectDiagnosticsAttachment() {
   try {
     const r = await window.api?.diagnostics({ 版本: props.appInfo?.['应用版本'], 页面: props.appInfo?.['当前页面'] })
     if (r && r.ok && r.path) return { path: r.path, filename: '诊断信息.txt' }
-  } catch (_) { /* 诊断拿不到就不附，不因此挡住反馈本身 */ }
+  } catch (_) { /* 诊断拿不到就不附，不因此挡住反馈 */ }
   return null
 }
 
-/** 反馈正文（邮件正文与反馈.txt 用的是同一份文本） */
 function bodyText() {
   return buildFeedbackBody({
-    type: form.type,
+    type: '其它',
     description: form.description,
-    contact: '',
+    contact: String(form.email || '').trim(), // 已验证邮箱即回访联系方式
     appInfo: props.appInfo,
     errorText: form.errorText.trim(),
     hasDiagnostics: form.includeDiagnostics
   })
 }
 
-/**
- * 主通道（1.4）：应用自己用 SMTP 直发到接收邮箱。
- *
- * 先过"连接网络"闸门（ensureNet）—— 纯本地应用，出网动作都要用户点头。
- * 凭据只短暂传进主进程（feedback:send 的参数），不落盘。
- */
 async function sendMail() {
   if (!check()) return
+  if (!verified.value) { ElMessage.warning('请先验证邮箱'); return }
   if (!isElectron()) { ElMessage.warning('浏览器预览不能直接发邮件，请用「保存反馈包」'); return }
-  if (!smtpReady.value) { ElMessage.warning(emailHint.value); return }
   if (!(await ensureNet('feedback'))) return
-  if (!toEmail.value) { ElMessage.warning('接收邮箱为空，请先在设置里填写'); return }
 
   sending.value = true
   try {
@@ -179,17 +259,18 @@ async function sendMail() {
       const att = await collectDiagnosticsAttachment()
       if (att) attachments.push(att)
     }
+    const email = String(form.email || '').trim()
     const r = await window.api.feedbackSend({
       to: toEmail.value,
-      subject: buildFeedbackSubject({ type: form.type, version: props.appInfo?.['应用版本'] }),
+      subject: buildFeedbackSubject({ type: '其它', version: props.appInfo?.['应用版本'] }),
       body: bodyText(),
-      smtp: { ...smtp.value },
+      replyTo: email,
       attachments
     })
-    if (!r || !r.ok) {
-      ElMessage.error(r?.reason || '发送失败')
-      return
-    }
+    if (!r || !r.ok) { ElMessage.error(r?.reason || '发送失败'); return }
+    // 记住联系邮箱，下次免填
+    store.settings = { ...store.settings, feedbackSenderEmail: email }
+    store.markDirty('settings')
     emit('sent', { via: 'smtp', to: toEmail.value })
     ElMessage.success('反馈已发送，感谢反馈')
     emit('update:visible', false)
@@ -200,24 +281,17 @@ async function sendMail() {
   }
 }
 
-/** 兜底通道：打包落盘（离线 / 未配置 SMTP 时用） */
 async function savePackage() {
   if (!check()) return
-  if (typeof props.onSavePackage !== 'function') {
-    ElMessage.error('当前环境不支持保存反馈包')
-    return
-  }
+  if (typeof props.onSavePackage !== 'function') { ElMessage.error('当前环境不支持保存反馈包'); return }
   saving.value = true
   try {
     const r = await props.onSavePackage({
       text: bodyText(),
       includeDiagnostics: form.includeDiagnostics,
-      meta: { type: form.type }
+      meta: { type: '其它' }
     })
-    if (!r || !r.ok) {
-      ElMessage.error(`保存失败：${r?.error || '未知原因'}`)
-      return
-    }
+    if (!r || !r.ok) { ElMessage.error(`保存失败：${r?.error || '未知原因'}`); return }
     emit('sent', { via: 'file', path: r.path })
     emit('update:visible', false)
   } catch (e) {
@@ -230,27 +304,17 @@ async function savePackage() {
 
 <style scoped>
 .fb__lead {
-  margin: 0 0 12px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-light);
-  border-radius: 6px;
-  padding: 8px 12px;
+  margin: 0 0 12px; font-size: 13px; line-height: 1.7; color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light); border-radius: 6px; padding: 8px 12px;
 }
-.fb__hint {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--el-text-color-secondary);
-  margin-top: 4px;
-}
-.fb__error {
-  width: 100%; padding: 8px 10px;
-  border: 1px solid var(--el-border-color); border-radius: 6px;
-  background: var(--el-fill-color-lighter);
-}
+.fb__hint { font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); margin-top: 4px; }
+.fb__emailline { display: flex; gap: 8px; width: 100%; }
+.fb__emailline .el-input { flex: 1; }
+.fb__ok { font-size: 13px; color: var(--el-color-success); padding: 8px 12px; background: var(--el-color-success-light-9); border-radius: 6px; margin-bottom: 14px; }
+.fb__error { width: 100%; padding: 8px 10px; border: 1px solid var(--el-border-color); border-radius: 6px; background: var(--el-fill-color-lighter); }
 .fb__error-title { font-size: 12px; color: var(--el-text-color-secondary); margin-bottom: 6px; }
 .fb__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fb__email-hint { font-size: 12px; color: var(--el-color-warning); text-align: left; line-height: 1.5; }
 .fb__footer-btns { flex: none; display: flex; gap: 8px; }
+@media (max-width:480px){ .fb__emailline { flex-direction: column; } }
 </style>
