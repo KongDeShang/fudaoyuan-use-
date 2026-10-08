@@ -767,10 +767,10 @@
               </el-form-item>
               <div class="config-row">
                 <el-form-item label="SMTP 服务器">
-                  <el-input v-model="smtpForm.host" placeholder="smtp.qq.com" aria-label="SMTP 服务器" />
+                  <el-input v-model="smtpForm.host" placeholder="smtp-mail.outlook.com" aria-label="SMTP 服务器" />
                 </el-form-item>
                 <el-form-item label="端口">
-                  <el-input v-model="smtpForm.port" placeholder="465" aria-label="SMTP 端口" />
+                  <el-input v-model="smtpForm.port" placeholder="587" aria-label="SMTP 端口" />
                 </el-form-item>
               </div>
               <el-form-item label="发送邮箱（账号）">
@@ -1882,8 +1882,8 @@ async function exportDiagnosticsInfo() {
 const feedbackVisible = ref(false)
 const feedbackEmail = ref(DEFAULT_FEEDBACK_EMAIL)
 
-/** SMTP 发送配置（1.4）：反馈由应用自己直发，这里配发件邮箱。默认指到 QQ，凭据留空待填 */
-const SMTP_DEFAULTS = { host: 'smtp.qq.com', port: 465, secure: true, user: '', pass: '', from: '' }
+/** SMTP 发送配置（1.4）：反馈由应用自己直发，这里配发件邮箱。默认 Outlook 账号，授权码留空待填 */
+const SMTP_DEFAULTS = { host: 'smtp-mail.outlook.com', port: 587, secure: false, user: 'kds18808748782@outlook.com', pass: '', from: 'kds18808748782@outlook.com' }
 const smtpForm = reactive({ ...SMTP_DEFAULTS })
 
 function saveFeedbackEmailDirect() {
