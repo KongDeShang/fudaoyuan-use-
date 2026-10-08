@@ -190,6 +190,52 @@ describe('license · 激活与状态落盘', () => {
   })
 })
 
+describe('license · 设备绑定（加固）', () => {
+  const deps = { pubPem: publicKey, nowIso: () => NOW }
+  // 两台不同的"机器"（测试注入，绕过真实硬件采集）
+  const devA = { fingerprint: 'f'.repeat(64), parts: { mac: 'mac-A', cpu: 'cpu-A', host: 'host-A' } }
+  const devB = { fingerprint: 'e'.repeat(64), parts: { mac: 'mac-B', cpu: 'cpu-B', host: 'host-B' } }
+
+  it('激活记录设备指纹 → 同一台设备读回状态正常', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-bind-'))
+    const r = activateLicense(dir, makeCode(goodPayload), { ...deps, device: devA })
+    expect(r.ok).toBe(true)
+    const raw = JSON.parse(fs.readFileSync(path.join(dir, 'license.json'), 'utf8'))
+    expect(raw.deviceId).toBe(devA.fingerprint)
+    expect(raw.deviceParts).toEqual(devA.parts)
+    expect(licenseStatus(dir, { ...deps, device: devA }).activated).toBe(true)
+  })
+
+  it('拷目录换机：授权绑定 A，在 B 上 → 判未激活、需重新激活', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-bind-copy-'))
+    activateLicense(dir, makeCode(goodPayload), { ...deps, device: devA })
+    const st = licenseStatus(dir, { ...deps, device: devB })
+    expect(st.activated).toBe(false)
+    expect(st.tier).toBe('basic')
+    expect(st.needsReactivation).toBe(true)
+    expect(st.reason).toMatch(/设备/)
+  })
+
+  it('回归：老授权（无 deviceId）不因新校验失效，仍可激活', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-bind-legacy-'))
+    activateLicense(dir, makeCode(goodPayload), { ...deps, device: devA })
+    const p = path.join(dir, 'license.json')
+    const raw = JSON.parse(fs.readFileSync(p, 'utf8'))
+    delete raw.deviceId
+    delete raw.deviceParts
+    fs.writeFileSync(p, JSON.stringify(raw), 'utf8')
+    // 即使在"另一台"机器上，老授权没有绑定信息 → 依然有效（向后兼容）
+    expect(licenseStatus(dir, { ...deps, device: devB }).activated).toBe(true)
+  })
+
+  it('回归：设备分量轻微变化（改主机名）不误杀', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-bind-renamed-'))
+    activateLicense(dir, makeCode(goodPayload), { ...deps, device: devA })
+    const renamed = { fingerprint: 'x'.repeat(64), parts: { ...devA.parts, host: 'renamed-host' } }
+    expect(licenseStatus(dir, { ...deps, device: renamed }).activated).toBe(true)
+  })
+})
+
 describe('deviceId · 设备指纹', () => {
   it('同一份信号 → 同一指纹；信号变化 → 指纹变化', () => {
     const signals = { macs: ['aa:bb:cc:dd:ee:ff'], cpuModel: 'Test CPU', hostname: 'host-a' }

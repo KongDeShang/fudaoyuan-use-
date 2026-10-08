@@ -14,11 +14,17 @@
  *
  * 授权落盘：userData/license.json —— 不进 IndexedDB（不随备份走），
  * 卸载重装（NSIS deleteAppDataOnUninstall:false）授权保留。
+ *
+ * 设备绑定（1.2 加固）：激活时把本机设备指纹与分量摘要写进 license.json；
+ * 之后每次查状态都校验"是否仍是当初激活的那台机器"，不一致即按未激活处理，
+ * 堵住"把已激活的 userData 目录拷到别的电脑直接生效"这条路。判定走 deviceId.js
+ * 的 sameDevice（宽松容错，避免换网卡/改主机名这类"没换机"被误杀）。
  */
 
 const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
+const { deviceIdentity, sameDevice } = require('./deviceId')
 
 const LICENSE_FILE = 'license.json'
 /**
@@ -165,6 +171,23 @@ function loadLicense(userDataDir, deps = {}) {
     // 到期就是到期（按自然日重算），改文件里的 exp 也改不了这个结论
     return { activated: false, reason: v.reason, needsReactivation: true, filePath: p }
   }
+  // 设备绑定：新授权激活时记录了本机设备指纹。若这份授权已绑定"其他机器"，
+  // 则视为未激活 —— 防"把已激活的 userData 目录拷到别的电脑直接生效"。
+  // 老授权（文件里没有 deviceId）不受影响，仍按已激活处理（向后兼容）。
+  if (data.deviceId) {
+    const dev = deps.device || deviceIdentity()
+    const bound = (data.deviceParts && dev.parts)
+      ? sameDevice(data.deviceParts, dev.parts).same
+      : (data.deviceId === dev.fingerprint)
+    if (!bound) {
+      return {
+        activated: false,
+        reason: '此激活码已绑定其他设备，请在原激活设备上使用',
+        needsReactivation: true,
+        filePath: p
+      }
+    }
+  }
   return {
     activated: true,
     tier: v.tier,                 // ← 来自签名，不是来自文件
@@ -176,8 +199,10 @@ function loadLicense(userDataDir, deps = {}) {
 /**
  * 落盘授权。
  * @param {string} code 原始激活码 —— 必须存下来，否则下次开机无从复验签名
+ * @param {object} [device] 激活时本机设备身份 { fingerprint, parts }；存进文件用于
+ *                          后续"是不是同一台机器"的判定。缺省（老调用/测试）则不写。
  */
-function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '') {
+function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '', device = null) {
   const p = licensePath(userDataDir)
   const data = {
     schemaVersion: 1,
@@ -187,19 +212,26 @@ function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '') {
     code: normalizeCode(code),
     activatedAt: new Date().toISOString()
   }
+  if (device && device.fingerprint) {
+    data.deviceId = device.fingerprint
+    if (device.parts) data.deviceParts = device.parts
+  }
   fsImpl.mkdirSync(userDataDir, { recursive: true })
   fsImpl.writeFileSync(p, JSON.stringify(data, null, 2), 'utf8')
   return { ok: true, ...data, filePath: p }
 }
 
 /**
- * 激活入口：验签通过 → 落盘 → 返回结果。
+ * 激活入口：验签通过 → 落盘（含本机设备绑定） → 返回结果。
+ * @param {object} [deps] { fsImpl, pubPem, nowIso, device } —— device 测试可注入；
+ *                         缺省则现场采集本机设备身份
  * @returns {{ok:boolean, tier?:string, licenseInfo?:object, filePath?:string, reason?:string}}
  */
 function activateLicense(userDataDir, code, deps = {}) {
   const v = verifyLicense(code, deps)
   if (!v.ok) return { ok: false, reason: v.reason }
-  return saveLicense(userDataDir, v.tier, v.licenseInfo, deps.fsImpl || fs, code)
+  const device = deps.device || deviceIdentity()
+  return saveLicense(userDataDir, v.tier, v.licenseInfo, deps.fsImpl || fs, code, device)
 }
 
 /** 状态查询（启动/渲染层每次刷新用） */
