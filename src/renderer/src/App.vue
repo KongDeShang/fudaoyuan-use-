@@ -573,7 +573,7 @@ async function maybeAutoBackup() {
     if (lastNag && toDateStr(new Date(lastNag)) === toDateStr()) return
     ElMessage.warning({
       message: `自动备份失败：${r?.error || '未知原因'}。数据仍在，但没有新的备份文件。` +
-        '可到「设置 → 数据管理」换一个备份目录。',
+        '可到「设置 → 数据与备份」换一个备份目录。',
       duration: 8000
     })
   } catch (e) {

@@ -5,7 +5,7 @@
       <div class="hero__main">
         <div class="hero__title">
           <el-icon :size="20"><Cpu /></el-icon>
-          <span>本地模型引擎</span>
+          <span>本地模型</span>
           <el-tag :type="statusTagType" effect="dark" size="small">{{ statusLabel }}</el-tag>
         </div>
         <div class="hero__sub">{{ statusDesc }}</div>
@@ -47,31 +47,41 @@
     <el-card shadow="never" class="pipe-card">
       <template #header>
         <div class="card-header">
-          <span><el-icon><Share /></el-icon> 可审计 AI 链路（数据全在本机）</span>
+          <span><el-icon><Share /></el-icon> AI 只把你的数字改写成通顺的话</span>
         </div>
       </template>
-      <div class="pipeline">
-        <div class="pipe-step">
-          <div class="pipe-step__head">
-            <div class="pipe-icon pipe-icon--1"><el-icon :size="16"><DataAnalysis /></el-icon></div>
-            <div class="pipe-title">规则引擎</div>
+      <!-- 批次九：链路图和那段校验说明是"想深究时才看"的东西，折进详情。
+           卡片标题从「可审计 AI 链路（数据全在本机）」换成一句人话 ——
+           老师要的是"这句话谁说的、算得对不对"，不是"链路"这个词。 -->
+      <el-collapse class="fold">
+        <el-collapse-item name="pipe">
+          <template #title>
+            <span class="fold__title">这两步分别做了什么（技术说明）</span>
+          </template>
+          <div class="pipeline">
+            <div class="pipe-step">
+              <div class="pipe-step__head">
+                <div class="pipe-icon pipe-icon--1"><el-icon :size="16"><DataAnalysis /></el-icon></div>
+                <div class="pipe-title">① 先算数</div>
+              </div>
+              <div class="pipe-desc">算数字：成绩得分率 · 出勤率 · 谈话人次 · 逾期任务 · 预警计数</div>
+            </div>
+            <div class="pipe-arrow"><span>→</span></div>
+            <div class="pipe-step pipe-step--hot">
+              <div class="pipe-step__head">
+                <div class="pipe-icon pipe-icon--2"><el-icon :size="16"><Cpu /></el-icon></div>
+                <div class="pipe-title">② 再说成人话</div>
+              </div>
+              <div class="pipe-desc">把已核实的结论说成人话（逐字校验数字与姓名）</div>
+            </div>
           </div>
-          <div class="pipe-desc">算数字：成绩得分率 · 出勤率 · 谈话人次 · 逾期任务 · 预警计数</div>
-        </div>
-        <div class="pipe-arrow"><span>→</span></div>
-        <div class="pipe-step pipe-step--hot">
-          <div class="pipe-step__head">
-            <div class="pipe-icon pipe-icon--2"><el-icon :size="16"><Cpu /></el-icon></div>
-            <div class="pipe-title">本地模型叙述</div>
+          <div class="pipe-note">
+            <el-icon><InfoFilled /></el-icon>
+            模型只能改写，不能凭空添数字：它看到的每个数字都来自左边这一步，写完还会再核对一遍，多出数字就退回原始结论 —— 想编都编不出来。
+            <strong>带学生姓名的结论不送进模型</strong>，直接展示原样算出来的结论。
           </div>
-          <div class="pipe-desc">把已核实的结论说成人话（逐字校验数字与姓名）</div>
-        </div>
-      </div>
-      <div class="pipe-note">
-        <el-icon><InfoFilled /></el-icon>
-        模型只做叙述层：它看到的每个数字都来自左边这一步，输出后做数字不变量校验，新增数字即回退——想编都编不出来。
-        <strong>带学生姓名的结论不送进模型</strong>，直接展示规则层原文。
-      </div>
+        </el-collapse-item>
+      </el-collapse>
     </el-card>
 
     <!-- ============ 模型档位 ============ -->
@@ -110,19 +120,13 @@
       <!-- 本机硬件概览 + 推荐档位（2.4）：硬件检测结果与「检测我的电脑」同一份采集 -->
       <div v-if="hwScan" class="hw-card">
         <div class="hw-card__head">
-          <span class="hw-card__title"><el-icon><Cpu /></el-icon> 本机硬件</span>
+          <span class="hw-card__title"><el-icon><Cpu /></el-icon> 这台电脑</span>
           <el-button link size="small" :loading="hwLoading" @click="scanHardware">重新检测</el-button>
         </div>
-        <div class="hw-card__grid">
-          <div class="hw-item"><div class="hw-item__k">CPU</div><div class="hw-item__v" :title="hwScan.hw.cpuModel">{{ hwScan.hw.cpuModel }}</div></div>
-          <div class="hw-item"><div class="hw-item__k">线程</div><div class="hw-item__v">{{ hwScan.hw.cores }}</div></div>
-          <div class="hw-item"><div class="hw-item__k">内存</div><div class="hw-item__v">{{ hwScan.hw.totalMemGB }}GB</div></div>
-          <div class="hw-item"><div class="hw-item__k">磁盘可用</div><div class="hw-item__v">{{ Math.round(hwScan.hw.freeDiskGB) }}GB</div></div>
-          <div class="hw-item">
-            <div class="hw-item__k">显卡</div>
-            <div class="hw-item__v">{{ hwScan.hw.gpuAccel ? (hwScan.hw.gpus || []).join(' / ') : '未检测到独立 GPU（CPU 推理）' }}</div>
-          </div>
-        </div>
+        <!-- 批次九：**推荐档位那一行留在明面**，五个原始数值折进详情 ——
+             推荐结论旁边就是"切换到该档/下载该档"那颗按钮，折起来等于把动作藏了；
+             而 CPU 型号、线程数、显卡名这类东西是"想核对时才看"的。
+             两者拆开之后，卡面上剩下的正好是"结论 + 能做什么"。 -->
         <div v-if="recommendedTier" class="hw-card__rec">
           <el-tag type="warning" effect="light">推荐 {{ recommendedTier.displayName }}</el-tag>
           <span class="hw-card__why">依据：{{ hwScan.recommendation.reasons.join(' · ') }}</span>
@@ -135,6 +139,23 @@
           >{{ recommendedTier.installed ? '切换到该档' : '下载该档' }}</el-button>
           <span v-else class="hw-card__current"><el-icon><CircleCheck /></el-icon> 已在用推荐档</span>
         </div>
+        <el-collapse class="fold">
+          <el-collapse-item name="hw">
+            <template #title>
+              <span class="fold__title">这台电脑的配置（技术信息）</span>
+            </template>
+            <div class="hw-card__grid">
+              <div class="hw-item"><div class="hw-item__k">CPU</div><div class="hw-item__v" :title="hwScan.hw.cpuModel">{{ hwScan.hw.cpuModel }}</div></div>
+              <div class="hw-item"><div class="hw-item__k">线程</div><div class="hw-item__v">{{ hwScan.hw.cores }}</div></div>
+              <div class="hw-item"><div class="hw-item__k">内存</div><div class="hw-item__v">{{ hwScan.hw.totalMemGB }}GB</div></div>
+              <div class="hw-item"><div class="hw-item__k">磁盘可用</div><div class="hw-item__v">{{ Math.round(hwScan.hw.freeDiskGB) }}GB</div></div>
+              <div class="hw-item">
+                <div class="hw-item__k">显卡</div>
+                <div class="hw-item__v">{{ hwScan.hw.gpuAccel ? (hwScan.hw.gpus || []).join(' / ') : '没有独立显卡（用 CPU 算）' }}</div>
+              </div>
+            </div>
+          </el-collapse-item>
+        </el-collapse>
       </div>
       <div class="tier-grid" :class="{ 'tier-grid--empty': !tiers.length }">
         <!-- 空列表必须说出来原因。什么都不画的话，这一张卡在浏览器预览里就是"标题下面一片白"，
@@ -145,7 +166,7 @@
             当前是浏览器预览，读不到模型档位清单；在桌面端运行才会显示。
           </span>
           <span v-else>
-            没能读到模型档位清单（模型分发引擎未返回数据）。下面的「下载模型存放位置」同样不可用。
+            没能读到模型清单（读不到分发引擎返回的数据）。下面的「模型文件放在哪儿」同样不可用。
           </span>
         </div>
         <div
@@ -220,12 +241,12 @@
                 @click="removeModel(t)"
               >删除</el-button>
               <span v-else class="tier-readonly">
-                <el-icon><Lock /></el-icon>{{ t.bundled ? '随包内置·只读' : '只读' }}
+                <el-icon><Lock /></el-icon>{{ t.bundled ? '随程序安装·只读' : '只读' }}
                 <el-tooltip
                   placement="top"
                   :content="t.bundled
-                    ? '这是随程序安装的只读副本，位于安装目录 resources/models 下，不会被删除；卸载程序时一并移除。'
-                    : '当前拿不到下载目录的信息（模型分发引擎不可用），为避免误删暂不提供删除操作。'"
+                    ? '这是随程序装上的只读副本，不会被删；卸载程序时一并移除。'
+                    : '拿不到下载目录的信息（读不到模型目录），为避免误删暂不提供删除操作。'"
                 >
                   <el-icon class="tier-readonly__help"><QuestionFilled /></el-icon>
                 </el-tooltip>
@@ -258,17 +279,27 @@
         </div>
       </div>
       <!-- 下载模型的存放位置：用户下过 1GB 模型后必须能找到它。
-           位置与程序**装在哪个盘无关**，卸载程序也不会删它 —— 这一行就是把这件事说出来。 -->
-      <div class="tier-dirs">
-        <el-icon><FolderOpened /></el-icon>
-        <span class="tier-dirs__label">下载模型存放位置</span>
-        <span class="tier-dirs__path">{{ modelsDir || '（未获取到，模型分发引擎不可用）' }}</span>
-        <el-button v-if="modelsDir" link size="small" @click="openModelsDir">打开目录</el-button>
-      </div>
-      <div class="tier-dir-note">
-        随程序安装的模型在<strong>安装目录</strong>的 resources/models 下，只读、随卸载移除；
-        这里下载的模型固定放在<strong>用户数据目录</strong>（上面这个路径），与程序装在哪个盘无关，卸载也不会删除。
-      </div>
+           位置与程序**装在哪个盘无关**，卸载程序也不会删它 —— 这一行就是把这件事说出来。
+           批次九：路径与那两段解释一起折进「模型文件放在哪儿」——
+           它们是"核实时才看"的技术信息，而且在卡面上紧挨着一排档位按钮时
+           最容易被当成操作区的一部分。 -->
+      <el-collapse class="fold">
+        <el-collapse-item name="dirs">
+          <template #title>
+            <span class="fold__title">模型文件放在哪儿</span>
+          </template>
+          <div class="tier-dirs">
+            <el-icon><FolderOpened /></el-icon>
+            <span class="tier-dirs__label">下载模型存放位置</span>
+            <span class="tier-dirs__path">{{ modelsDir || '（还没读到模型目录）' }}</span>
+            <el-button v-if="modelsDir" link size="small" @click="openModelsDir">打开目录</el-button>
+          </div>
+          <div class="tier-dir-note">
+            随程序安装的那一份（<strong>不可删除</strong>，卸载程序时一并移除）就在安装目录里；
+            这里下载的模型固定放在<strong>用户数据目录</strong>（上面这个路径），与程序装在哪个盘无关，卸载也不会删除。
+          </div>
+        </el-collapse-item>
+      </el-collapse>
     </el-card>
 
     <div class="hub-grid">
@@ -285,8 +316,8 @@
             v-model="trialText"
             type="textarea"
             :rows="3"
-            placeholder="粘贴一段规则引擎结论，例如：得分率、出勤率、谈话人次、逾期任务数……"
-            aria-label="待润色的规则引擎结论"
+            placeholder="粘贴一段统计结论，例如：得分率、出勤率、谈话人次、逾期任务数……"
+            aria-label="待改写的统计结论"
           />
           <div class="trial-actions">
             <el-button
@@ -308,11 +339,11 @@
             <div class="trial-output__text">{{ trialOutput }}</div>
             <div v-if="trialStopped" class="trial-check trial-check--stop">
               <el-icon><WarningFilled /></el-icon>
-              已停止生成，上面的片段<strong>没有经过数字校验</strong>，仅供参考，不要据此下结论
+              已停止生成，上面的片段<strong>没有经过数字核对</strong>，仅供参考，不要据此下结论
             </div>
             <div v-else-if="trialCheck" class="trial-check" :class="trialCheck.ok ? 'trial-check--ok' : 'trial-check--fail'">
               <el-icon><CircleCheck v-if="trialCheck.ok" /><WarningFilled v-else /></el-icon>
-              数字不变量校验：{{ trialCheck.ok ? 'PASS —— 输出中的每个数字都来自原结论' : `FAIL —— 发现未授权数字：${trialCheck.violated.join('、')}` }}
+              数字核对{{ trialCheck.ok ? '通过 —— 输出里每个数字都来自上面的结论' : `没过 —— 出现了结论里没有的数字：${trialCheck.violated.join('、')}` }}
             </div>
           </div>
         </div>
@@ -325,37 +356,49 @@
             <span><el-icon><Odometer /></el-icon> 模型规格与能力</span>
           </div>
         </template>
-        <div class="spec-grid">
-          <div class="spec-item">
-            <div class="spec-label">当前模型</div>
-            <div class="spec-value">{{ status.info ? status.info.name : '（未加载）' }}</div>
-          </div>
-          <div class="spec-item">
-            <div class="spec-label">量化格式</div>
-            <div class="spec-value">Q4_K_M</div>
-          </div>
-          <div class="spec-item">
-            <div class="spec-label">上下文</div>
-            <div class="spec-value">{{ currentTier ? currentTier.contextSize + ' tokens' : '—' }}</div>
-          </div>
-          <div class="spec-item">
-            <div class="spec-label">加载耗时</div>
-            <!-- 实测首次加载 5–6.5 s（视推理后端而定），且换机差异大 ——
-                 所以这里显示实测值，不写死一个看起来很准的常量。 -->
-            <div class="spec-value">{{ status.info && status.info.loadMs ? (status.info.loadMs / 1000).toFixed(1) + ' s' : '—' }}</div>
-          </div>
-          <div class="spec-item">
-            <div class="spec-label">模型体积</div>
-            <div class="spec-value">{{ status.info ? formatSize(status.info.size) : '—' }}</div>
-          </div>
-          <div class="spec-item">
-            <div class="spec-label">运行环境</div>
-            <div class="spec-value">纯本机 CPU，无需显卡或联网</div>
-          </div>
-        </div>
-        <div v-if="status.info && status.info.path" class="spec-path">
-          模型位置：{{ status.info.path }}
-        </div>
+        <!-- 批次九：整块折起来。这些是"跑起来之后才有的读数"，
+             卡面平时只需要知道"模型在不在、什么档位"（hero 上已经有了）。
+             要说人话的几处：`Q4_K_M` 这个量化代号对老师没有任何意义，
+             换成"回答更通顺、但更慢"这种可感知的说法；`4096 tokens`
+             换成"一次能读多长"；`加载耗时` 换成"启动准备时间"。 -->
+        <el-collapse class="fold">
+          <el-collapse-item name="spec">
+            <template #title>
+              <span class="fold__title">这台电脑上的模型规格</span>
+            </template>
+            <div class="spec-grid">
+              <div class="spec-item">
+                <div class="spec-label">当前模型</div>
+                <div class="spec-value">{{ status.info ? status.info.name : '（未加载）' }}</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">文件格式</div>
+                <div class="spec-value">已压缩（省内存、跑得快）</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">一次能读多长</div>
+                <div class="spec-value">{{ currentTier ? '约 ' + currentTier.contextSize + ' 字' : '—' }}</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">启动准备时间</div>
+                <!-- 实测首次加载 5–6.5 s（视推理后端而定），且换机差异大 ——
+                     所以这里显示实测值，不写死一个看起来很准的常量。 -->
+                <div class="spec-value">{{ status.info && status.info.loadMs ? (status.info.loadMs / 1000).toFixed(1) + ' 秒' : '—' }}</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">模型体积</div>
+                <div class="spec-value">{{ status.info ? formatSize(status.info.size) : '—' }}</div>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">运行环境</div>
+                <div class="spec-value">只用自己的电脑算，不用显卡、也不用联网</div>
+              </div>
+            </div>
+            <div v-if="status.info && status.info.path" class="spec-path">
+              模型位置：{{ status.info.path }}
+            </div>
+          </el-collapse-item>
+        </el-collapse>
       </el-card>
     </div>
   </div>
@@ -701,7 +744,7 @@ const statusTagType = computed(() => ({
 
 const statusDesc = computed(() => {
   const s = status.value.state
-  if (s === 'ready') return '模型已就绪：AI 会把规则引擎算出的结论改写成通顺中文，全程离线，数据不出本机。'
+  if (s === 'ready') return '模型已就绪：AI 会把算好的结论改写成通顺中文，全程离线，数据不出这台电脑。'
   if (s === 'loading') return '正在加载本地模型，首次约 4–6 秒（视机器而定），请稍候……'
   if (s === 'generating') return '模型正在生成中……'
   if (s === 'failed') return `模型加载失败：${status.value.error || '未知原因'}。可以点右侧「加载模型」重试。`
@@ -875,6 +918,13 @@ onBeforeUnmount(() => unsubProgress())
 .card-header { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .card-header > span { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--weight-md); color: var(--text-1); }
 
+/* ---------- 详情折叠（批次九）----------
+   技术说明的入口。标题统一用 .fold__title，与 Settings.vue 里 .details-title 同一套
+   （插槽内容带父组件的 scoped 属性，不需要 :deep）。
+   .fold 出现在 pipe-card / hw-card / tier-card / spec-card 四处，不缩进卡面留白。 */
+.fold { margin-top: var(--sp-3); }
+.fold__title { font-size: var(--fs-sm); color: var(--text-2); font-weight: var(--weight-md); }
+
 /* ---------- 硬件卡（2.4） ---------- */
 .hw-card {
   padding: var(--sp-4); border-radius: var(--r-md);
@@ -947,7 +997,7 @@ onBeforeUnmount(() => unsubProgress())
 .tier-actions { display: flex; align-items: center; gap: var(--sp-2); margin-top: auto; flex-wrap: wrap; }
 .tier-current-tip, .tier-readonly, .tier-pending { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); }
 .tier-readonly__help { cursor: help; color: var(--text-mute); }
-.tier-dirs { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-3); flex-wrap: wrap; }
+.tier-dirs { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-3); flex-wrap: wrap; }
 .tier-dirs__path { font-family: var(--font-mono); color: var(--text-2); word-break: break-all; }
 .tier-dir-note { margin-top: var(--sp-2); font-size: var(--fs-2xs); color: var(--text-mute); line-height: 1.7; }
 

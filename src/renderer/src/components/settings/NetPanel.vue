@@ -18,7 +18,9 @@
         @change="toggle"
       />
       <span class="net-row__hint">
-        {{ on ? '需要联网的功能会直接执行，不再逐次询问。' : '需要联网的功能会在执行前先问你一次，你可以只放行这一次。' }}
+        {{ on
+          ? '需要联网的功能会直接执行，不再逐次询问。本机功能不受影响。'
+          : '需要联网的功能会在执行前先问你一次，你可以只放行这一次。' }}
       </span>
     </div>
 
@@ -28,26 +30,42 @@
       这台机器上没能把这项设置存下来，所以本次运行结束后它会回到「已关闭」，需要再打开一次。
     </div>
 
-    <div class="net-sec">
-      <div class="net-sec__label">会用到网络的功能</div>
-      <ul class="net-list">
-        <li v-for="it in USES" :key="it.k">
-          <span class="net-list__k">{{ it.k }}</span>
-          <span class="net-list__v">{{ it.v }}</span>
-        </li>
-      </ul>
-    </div>
+    <!--
+      批次九：卡面只留"一个开关 + 一句话"（原先这一张卡配了两百多字说明，
+      开关反而被埋在里面）。多出来的两段折进「详情」，默认收起 ——
+      类名与文案**原样保留**（批次八探针按类名与文字断言，改类名会白白弄红），
+      只是位置挪到了折叠里。
+      `net-details` 是这一张卡自己的类名：**不要**复用 `data-details`
+      （设置页那边有几条守卫断言是按 `indexOf('data-details')` 截片段的）。
+    -->
+    <el-collapse class="net-details">
+      <el-collapse-item name="uses">
+        <template #title>
+          <span class="net-details__title">哪些功能会用到网络、关掉后会怎样</span>
+        </template>
 
-    <div class="net-sec">
-      <div class="net-sec__label">关闭后会怎样</div>
-      <p class="net-note">
-        上面四件事都不会自动发生；信息采集的「自动检查」也会暂停，开关一打开就立刻把欠下的检查补上。
-        手动点「立即检查」「下载」这类按钮时，会先弹一次框问你要不要只放行这一次。
-      </p>
-      <p class="net-note net-note--calm">
-        AI 问答、成绩计算、备份与恢复都在本机完成，不需要联网，不受这个开关影响。
-      </p>
-    </div>
+        <div class="net-sec">
+          <div class="net-sec__label">会用到网络的功能</div>
+          <ul class="net-list">
+            <li v-for="it in USES" :key="it.k">
+              <span class="net-list__k">{{ it.k }}</span>
+              <span class="net-list__v">{{ it.v }}</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="net-sec">
+          <div class="net-sec__label">关闭后会怎样</div>
+          <p class="net-note">
+            上面那几件事都不会自动发生；信息采集的「自动检查」也会暂停，开关一打开就立刻把欠下的检查补上。
+            手动点「立即检查」「下载」这类按钮时，会先弹一次框问你要不要只放行这一次。
+          </p>
+          <p class="net-note net-note--calm">
+            AI 问答、成绩计算、备份与恢复都在本机完成，不需要联网，不受这个开关影响。
+          </p>
+        </div>
+      </el-collapse-item>
+    </el-collapse>
   </el-card>
 </template>
 
@@ -57,9 +75,9 @@ import { ElMessage } from 'element-plus'
 import { netEnabled, refreshNetState, netState, setNetEnabled } from '../../utils/netAccess'
 
 /**
- * 设置页第 7 栏「网络」（批次八 · 8A）。
+ * 设置页「模型与联网」栏里的第一张卡（批次八 · 8A 立，批次九并栏后搬到这里）。
  *
- * 单独一个组件而不是塞进 Settings.vue（那已经近两千行）：这一栏要自己
+ * 单独一个组件而不是塞进 Settings.vue（那已经两千多行）：这张卡要自己
  * 读开关状态、自己处理写失败，与别的栏目没有任何共享状态。
  *
  * 状态的**唯一来源**是主进程（main/netGuard.js）。这里的 `netEnabled()`
@@ -123,7 +141,21 @@ async function toggle(next) {
   border-radius: var(--r-sm);
 }
 
+.net-details {
+  margin-top: 14px;
+}
+/* 与 Settings.vue 里 `.details-title` 同一套写法（插槽内容带父组件的 scoped 属性，
+   不需要 :deep） */
+.net-details__title {
+  font-size: 13px;
+  color: var(--text-2);
+  font-weight: var(--weight-md);
+}
+
 .net-sec {
+  margin-top: 4px;
+}
+.net-sec + .net-sec {
   margin-top: 20px;
 }
 .net-sec__label {

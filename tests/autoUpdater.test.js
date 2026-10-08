@@ -83,7 +83,12 @@ describe('detectSource：更新源只看打包时写进去的那个文件', () =
     expect(d.ok).toBe(false)
     expect(d.reason).toBe('no-source')
     expect(d.detail).toMatch(/没有内置更新地址/)
-    expect(d.detail).toMatch(/publish/)
+    // 批次九把这句话改成了对**辅导员**说话："要换新版本，请联系给你安装包的人。"
+    // 原来那句在跟打包方说话（`resources/app-update.yml` 不存在、请在
+    // electron-builder 配置里写明 publish 更新源后重新打包）—— 读它的人是老师，
+    // 不是打包的人。机制名（app-update.yml / publish）在代码与注释里照旧，
+    // 只从**这句给用户看的话**里去掉。
+    expect(d.detail).toMatch(/请联系/)
   })
 
   it('开发模式单独说（不是"没配"，是"这会儿不该查"）', () => {

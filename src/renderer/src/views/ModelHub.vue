@@ -6,7 +6,7 @@
 /**
  * `/models` 路由的外壳（批次六 · 设置页重排）。
  *
- * 内容本体在 `components/model/ModelPanel.vue` —— 设置页第 4 栏渲染的是同一个
+ * 内容本体在 `components/model/ModelPanel.vue` —— 设置页第 2 栏渲染的是同一个
  * 组件，一份实现两处用（不复制第二份界面，也就不会出现"设置里改好了、
  * 单独那一页还是老样子"）。
  *

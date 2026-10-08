@@ -75,9 +75,15 @@ function detectSource({ fs = defaultFs, path = defaultPath, resourcesPath, isPac
     return {
       ok: false,
       reason: 'no-source',
+      // 这句话是**读给辅导员听**的（设置页那一栏与更新弹窗都原样显示它）。
+      // 批次九之前它写的是「resources/app-update.yml 不存在…请让打包方在
+      // electron-builder 配置里写明 publish 更新源后重新打包」—— 那是说给打包方的话，
+      // 而站在这个界面前面的人既不知道 yml 是什么，也不是打包的人。
+      // 机制名（app-update.yml / publish）在下面代码与本文件其它注释里照旧，
+      // UI 上说人话、代码里说准话。
       detail:
-        '这个安装包没有内置更新地址（resources/app-update.yml 不存在）。' +
-        '要使用自动更新，请让打包方在 electron-builder 配置里写明 publish 更新源后重新打包安装包。'
+        '这个安装包没有内置更新地址，暂时不能自动更新。' +
+        '要换新版本，请联系给你安装包的人。'
     }
   }
   return { ok: true, file }

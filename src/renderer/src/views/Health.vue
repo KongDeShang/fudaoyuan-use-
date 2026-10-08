@@ -6,7 +6,7 @@
 /**
  * `/health` 路由的外壳（批次六 · 设置页重排）。
  *
- * 内容本体在 `components/settings/DataCheckPanel.vue` —— 设置页第 5 栏
+ * 内容本体在 `components/settings/DataCheckPanel.vue` —— 设置页第 3 栏
  * （「数据与备份」）渲染的是同一个组件，一份实现两处用。
  *
  * 这个路由**必须继续可达**，三条入口都指着它：

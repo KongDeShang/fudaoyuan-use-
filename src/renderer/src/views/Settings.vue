@@ -2,12 +2,16 @@
   <div class="settings-view">
     <div class="page-header">
       <h2 class="page-title">⚙️ 设置</h2>
-      <p class="page-sub">身份信息、学期锚点与数据管理</p>
+      <!-- 副标题不再罗列栏目名（导航条就在下面、四栏一目了然）：
+           罗列一半会让人问"那另一半呢"。这里说的是这一页**管什么**。 -->
+      <p class="page-sub">你是谁、用哪个模型、数据放在哪儿、现在是什么档位</p>
     </div>
 
     <div class="settings-stack">
-      <!-- 上部导航栏（批次六）：把原来的两个页签（常用设置 / 系统管理，
-           后者一个 pane 里塞了 7 张卡）改成按类分 6 栏。
+      <!-- 上部导航栏（批次六立、批次九并成 4 栏）：把原来的两个页签（常用设置 / 系统管理）
+           改成按类分栏。批次六分了 7 栏，结果是"一个控件也占一整栏"——
+           显示（一个三选一）、网络（一个开关）各占一页九成留白，
+           而「数据与备份」一栏塞了四块内容。批次九按"用户想干什么"并成 4 栏。
            用 el-radio-group + el-radio-button 拉成等宽分段控件 —— 与下面
            「显示模式」那个分段控件是同一个范式，比另造一套页签样式更贴本页。
            每栏一个 <section v-show>：切换不重建 DOM（表单里填了一半的东西不会丢）。 -->
@@ -19,7 +23,7 @@
         </el-radio-group>
       </nav>
 
-      <!-- ── 1 个人信息 ── -->
+      <!-- ── 1 基本信息（批次九：原「个人信息」+「班级与学期」+「显示」）── -->
       <section v-show="activeSettingsTab === 'profile'" class="settings-pane">
       <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
         <el-card shadow="never" class="settings-card profile-card">
@@ -75,11 +79,9 @@
             </el-collapse-item>
           </el-collapse>
         </el-card>
-      </section>
-
-      <!-- ── 2 班级与学期：班级清单与班级档案（批次 1）+ 学期与摸排 ── -->
-      <section v-show="activeSettingsTab === 'class'" class="settings-pane">
-        <!-- 班级清单与班级档案 -->
+        <!-- ── 班级清单与班级档案（批次 1）──
+             批次九：原「班级与学期」栏并进「基本信息」——
+             这几张卡合起来才是"改自己的名字、认领自己的班"，分成两栏要点两次。 -->
         <el-card ref="classCardEl" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
@@ -88,10 +90,10 @@
             </div>
           </template>
 
+          <!-- 批次九：三行压成一句。原先那三行里，「未登记」「认领」这两个词
+               在下面那份班级清单的按钮上本来就会写，卡面先说一遍等于让人先学一遍术语。 -->
           <p class="card-hint">
-            这里登记的班级会出现在首页「我的班级」和全站的班级筛选里。
-            导入学生名单时带进来的班名会自动出现在这里（标「未登记」），
-            认领一下就能补班主任和备注。
+            这里登记的班级会出现在首页和全站的班级筛选里；从学生名单带进来的班名会自动出现在这里。
           </p>
 
           <div class="class-rows">
@@ -202,10 +204,8 @@
             </el-form-item>
           </el-form>
         </el-card>
-      </section>
-
-      <!-- ── 3 显示 ── -->
-      <section v-show="activeSettingsTab === 'display'" class="settings-pane">
+        <!-- ── 显示（批次九：原独立一栏，并进「基本信息」）──
+             它只有一个三选一，占一整栏九成是留白。 -->
         <!--
           🚨 预警规则卡在批次六**整卡撤掉**（原模板 :190-240、逻辑 :1160-1231）。
           它不是"太啰嗦"，是**那些开关根本不生效**：
@@ -239,8 +239,18 @@
         </el-card>
       </section>
 
-      <!-- ── 4 本地模型（批次六：从侧边栏搬来）── -->
+      <!-- ── 2 模型与联网（批次九：原「本地模型」+ 原「网络」）── -->
       <section v-show="activeSettingsTab === 'models'" class="settings-pane">
+        <!-- 「连接外部网络」开关（批次八 · 8A）放在**最上面**：开关本身的状态在主进程
+             （渲染层的设置存在浏览器数据库里，主进程读不到），这一面只是它的操作面
+             —— 见 utils/netAccess.js。
+
+             为什么在模型之前：点「下载」时 ModelPanel 本来就会先问一次要不要出网
+             （`await ensureNet('model')`），所以这个开关是"要不要每次都被问"的偏好，
+             而偏好的第一性要求是**一眼找得到** —— 它压缩后只有一行开关那么高，
+             埋在整张档位卡下面就得滚过一整屏，那正是批次八这条功能最容易被"找不到"打败的地方。 -->
+        <NetPanel />
+
         <!-- 内容本体与 `/models` 那一页是**同一个组件**（components/model/ModelPanel.vue）
              —— 一份实现两处用，不会出现"设置里改好了、单独那一页还是老样子"。
              侧边栏那一行撤了（domains/models/domain.js 标了 hidden），
@@ -248,17 +258,9 @@
         <ModelPanel />
       </section>
 
-      <!-- ── 5 网络 ── -->
-      <section v-show="activeSettingsTab === 'net'" class="settings-pane">
-        <!-- 「连接外部网络」开关（批次八 · 8A）。开关本身的状态在主进程
-             （渲染层的设置存在 IndexedDB 里，主进程读不到），这一栏只是
-             它的一个操作面 —— 见 utils/netAccess.js。 -->
-        <NetPanel />
-      </section>
-
-      <!-- ── 6 数据与备份 ── -->
+      <!-- ── 3 数据与备份 ── -->
       <section v-show="activeSettingsTab === 'data'" class="settings-pane">
-        <!-- 账户与授权（批次六压缩成一行）搬去了第 6 栏「授权与帮助」，见文末那张卡；
+        <!-- 账户与授权（批次六压缩成一行）搬去了第 4 栏「授权与帮助」，见文末那张卡；
              这一栏从「换机与备份」开始。 -->
         <!-- 毕业归档卡 2026-10-06 整卡搬去「往届毕业生」页（见
              components/student/GraduateArchiveDialog.vue）——归档与看归档结果
@@ -348,16 +350,26 @@
             </template>
           </div>
 
+          <!-- 批次九：原先一个「详情与更多操作」里塞了 8 个按钮 + 5 行图例 +
+               自动备份块 + 22 项统计 + 日志保留 + 恢复出厂，展开了也不知道从哪看起。
+               拆成三个**有名字**的折叠（导出 / 自动备份 / 维护与高级）。
+               为什么仍是**一个**折叠里三个 item：`tests/settingsPanes.test.js`
+               那两条守卫断言是按"从这一栏折叠的起点到它自己的结束标签"截片段来的
+               （写法见测试），换成三个并列的折叠会让「立即备份一次在折叠里」
+               这类断言莫名变红。三个 name 必须互不相同（都写同一个会被 EP
+               当成一个开关，点一个三块一起弹），也不加 accordion（三块要能同时
+               开着看）。三个 item 里**不许**再嵌折叠：会提前结束上面那个片段。 -->
           <el-collapse class="data-details">
-            <el-collapse-item name="more">
+            <!-- ① 导出与模板：三个"把数据拿出去"的按钮 + 逐条解释它们的图例 -->
+            <el-collapse-item name="export">
               <template #title>
-                <span class="details-title">详情与更多操作</span>
+                <span class="details-title">导出与模板</span>
               </template>
 
               <div class="data-actions data-actions--grid">
                 <el-button @click="exportEncryptedData"><el-icon><Lock /></el-icon> 导出加密备份</el-button>
                 <el-button @click="downloadTemplate"><el-icon><Document /></el-icon> 下载导入模板</el-button>
-                <el-button :disabled="!isElectronMode" @click="exportDiagnosticsInfo"><el-icon><FirstAidKit /></el-icon> 导出诊断信息</el-button>
+                <el-button :disabled="!isElectronMode" @click="exportDiagnosticsInfo"><el-icon><FirstAidKit /></el-icon> 导出运行报告</el-button>
               </div>
 
               <!-- F3：这几个按钮以前只有一句"备份与迁移功能已整合于此"，
@@ -368,8 +380,16 @@
                 <li><b>导出加密备份</b>：口令加密后的 JSON，可放 U 盘/网盘。<span class="data-legend__use">口令丢失无法恢复</span></li>
                 <li><b>从文件恢复</b>：从上面两种文件恢复，<span class="data-legend__use">整体替换</span>当前数据（导入前会列出将被清空的栏目）</li>
                 <li><b>下载导入模板</b>：批量录入学生用的 <b>CSV 空表</b>，不是备份，不能用来恢复</li>
-                <li><b>导出诊断信息</b>：出问题时用。生成一份 <b>txt</b> 记录版本、数据目录占用、崩溃与界面报错，<span class="data-legend__use">只有计数、没有学生数据，可安全发出去</span></li>
+                <li><b>导出运行报告</b>：出问题时给开发者看。生成一份 <b>txt</b>，只记版本、占用和报错，<span class="data-legend__use">没有任何学生信息，可以放心发出去</span></li>
               </ul>
+            </el-collapse-item>
+
+            <!-- ② 自动备份与目录：三个按钮 + 目录 + 固定入口 + 两段说明 + 明文告警，
+                 全都围绕"备份副本写去哪儿"这一个话题 -->
+            <el-collapse-item name="autobackup">
+              <template #title>
+                <span class="details-title">自动备份与目录</span>
+              </template>
 
               <!-- 自动备份：F1 目录可配置 + F2 固定入口 + F5 失败可见 -->
               <div class="backup-block">
@@ -389,16 +409,16 @@
                   <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
                 </div>
                 <div class="backup-row">
-                  <span class="backup-row__label">固定入口</span>
+                  <span class="backup-row__label">最新的一份</span>
                   <span class="backup-row__value">
-                    <code>最新备份.json</code> —— 就在上面这个目录里，永远指向最新一份，不用去认时间戳
+                    这个文件夹里有个固定名字的文件（<code>最新备份.json</code>），永远指向刚备份好的那一份，不用去认时间
                   </span>
                 </div>
 
                 <div class="form-tip">
-                  每 7 天自动备份一次，目录内最多保留 <b>20 份</b>历史文件（只清理本应用写出的
-                  <code>教育工作台-自动备份-*.json</code>，目录里你自己的文件不会被删）。
-                  数据本身仍存在应用数据目录里，改这里只是决定"备份副本放哪儿"。
+                  每 7 天自动备份一次，最多留 <b>20 份</b>。只会清理本应用自己写出的备份文件
+                  （<code>教育工作台-自动备份-*.json</code>），这个文件夹里你自己的文件不会动。
+                  数据本体仍存在应用数据目录里 —— 这里改的只是"备份副本放在哪儿"。
                 </div>
 
                 <!--
@@ -419,6 +439,14 @@
                   它带口令，口令丢失则无法恢复。
                 </el-alert>
               </div>
+            </el-collapse-item>
+
+            <!-- ③ 维护与高级：平时不看、要看时找得到的那一类
+                 （各类记录条数 / 操作记录保留多久 / 恢复出厂） -->
+            <el-collapse-item name="maintenance">
+              <template #title>
+                <span class="details-title">维护与高级</span>
+              </template>
 
               <div class="data-stats">
                 <div class="data-stat-item" v-for="(count, key) in dataStats" :key="key">
@@ -430,12 +458,12 @@
               <!-- 操作日志保留天数（批次四 · 4A）：日志页会一直攒，得有个上限，
                    而且上限该由用户定 —— 有的人要"查半年"，有的人嫌占地方。 -->
               <div class="log-retention">
-                <span class="log-retention__label">操作日志保留</span>
+                <span class="log-retention__label">操作记录保留多久</span>
                 <el-select v-model="logsRetentionDays" size="small" style="width: 120px" aria-label="日志保留天数" @change="saveLogsRetention">
                   <el-option v-for="d in LOG_RETENTION_OPTIONS" :key="d" :label="`${d} 天`" :value="d" />
                 </el-select>
                 <span class="log-retention__hint">
-                  超过 {{ logsRetentionDays }} 天的日志会自动清理（最多保留 {{ MAX_LOGS }} 条）。
+                  超过 {{ logsRetentionDays }} 天的操作记录会自动清掉（最多留 {{ MAX_LOGS }} 条）。
                 </span>
               </div>
 
@@ -483,12 +511,12 @@
           <el-collapse class="data-details">
             <el-collapse-item name="storage">
               <template #title>
-                <span class="details-title">目录明细与占用</span>
+                <span class="details-title">各文件夹占多大</span>
               </template>
 
               <div class="storage-row">
                 <span class="storage-row__label">统计</span>
-                <span class="storage-row__value">明细按子目录列出（模型文件通常占绝大多数）</span>
+                <span class="storage-row__value">按文件夹分开算（模型文件一般占得最多）</span>
                 <el-button size="small" plain :disabled="!isElectronMode || storageBusy" @click="loadStorageInfo">
                   {{ storageBusy ? '统计中…' : '重新统计' }}
                 </el-button>
@@ -513,18 +541,20 @@
                 <template #title>卸载软件<b>不会</b>删除数据</template>
                 学生档案、谈话记录、设置全部存在上面这个「数据位置」里，它是系统给每个用户分开的用户目录，
                 不在安装目录内。卸载、重装、换新版本安装包都不会动它。
-                真要清空数据，请用上一张卡「详情与更多操作」里的「恢复出厂」（有二次确认）；
+                真要清空数据，请用上一张卡「维护与高级」里的「恢复出厂」（有二次确认）；
                 清空前建议先「备份到文件」留一份。
               </el-alert>
             </el-collapse-item>
           </el-collapse>
         </el-card>
 
-        <!-- 数据体检（批次六：从侧边栏搬来，第 5 栏）。
+        <!-- 数据体检（批次六：从侧边栏搬来，第 3 栏）。
              与 /health 那一页是同一个组件（components/settings/DataCheckPanel.vue）——
              一条 Alt+9 之外的入口。三条既有入口（Alt+9、通知中心的跳转、AI 问答的
-             体检意图）都还指着 /health 那条路由，所以这里嵌一份，而不是把路由挪过来。 -->
-        <DataCheckPanel />
+             体检意图）都还指着 /health 那条路由，所以这里嵌一份，而不是把路由挪过来。
+             批次九：设置页这一份传 `collapsed`（收成一行摘要，点开才画圆环），
+             `/health` 那一页不传 ⇒ 保持完整展开 —— 默认值 false 就是这条边界。 -->
+        <DataCheckPanel collapsed />
 
         <!-- 数据迁移（批次六 · 8c）：7c 起每次启动都会检查数据结构版本，
              但结论当时只留在内存里的一句错误字符串上 —— 只有"失败"才出声，
@@ -626,7 +656,7 @@
 
       </section>
 
-      <!-- ── 7 授权与帮助 ── -->
+      <!-- ── 4 授权与帮助 ── -->
       <section v-show="activeSettingsTab === 'tier'" class="settings-pane">
         <!-- 授权与升级（批次六压缩）。
              原先卡面是：状态块三行 + 四个按钮（含"提前结束试用"与"查看专业版能力"）
@@ -678,13 +708,18 @@
           <!-- 关于（原「应用信息」卡并进来的一行）。
                版本号仍可连点 5 次解锁高级入口（隐藏入口，不改）。
                批次 0 把左上角那句"教育工作台 v… · 离线优先"摘掉之后，
-               它落在这一行 —— 想找版本号时，人本来就会来设置里找。 -->
+               它落在这一行 —— 想找版本号时，人本来就会来设置里找。
+               批次九：尾巴上原来挂的是**存储后端的技术名**（`Electron 桌面端
+               （IndexedDB + 用户目录）`）—— 那两个词对老师没有意义，而且
+               前半句「数据在本机」已经说过一次位置了，再说一遍就重了。
+               现在桌面端只说品牌那句；只有**网页预览**才补一句，因为那种
+               模式下"数据在本机"并不成立，得说清这一份存在浏览器里。 -->
           <div class="about-line">
             <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">
               教育工作台 v{{ appVersion }}
             </span>
-            · 离线运行 · 数据在本机 ·
-            {{ isElectronMode ? 'Electron 桌面端（IndexedDB + 用户目录）' : '浏览器（IndexedDB / localStorage 兜底）' }}
+            · 离线运行 · 数据在本机
+            <span v-if="!isElectronMode">（网页预览：数据存在浏览器里）</span>
             <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain">高级入口已解锁</el-tag>
           </div>
           <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——
@@ -809,7 +844,7 @@
           <el-collapse class="data-details">
             <el-collapse-item name="upd">
               <template #title>
-                <span class="details-title">更新通道、更新方式与更新记录</span>
+                <span class="details-title">去哪查更新 / 怎么查 / 更新记录</span>
               </template>
 
               <!-- 这一行叫「更新通道」（去哪儿查），下面那组单选叫「更新方式」（怎么查）——
@@ -854,7 +889,7 @@
               <el-alert class="upd-alert" type="info" :closable="false" show-icon>
                 <template #title>更新只换程序本体，不动您的数据</template>
                 学生档案、谈话记录、设置都在用户目录里，升级不会碰它们。
-                AI 模型也不随更新走 —— 那是几个 GB 的文件，请在设置页「本地模型」里单独下载和管理。
+                AI 模型也不随更新走 —— 那是几个 GB 的文件，请在设置页「模型与联网」里单独下载和管理。
               </el-alert>
             </el-collapse-item>
           </el-collapse>
@@ -902,7 +937,8 @@ import { openTierDoc } from '../utils/tierDoc'
 import { useTierStore } from '../features/tierStore'
 import FeedbackDialog from '../components/feedback/FeedbackDialog.vue'
 import { managedClasses, classInfoOf, classInfoPatch, toClassNameList } from '../utils/classList'
-// 批次六：「本地模型」「数据体检」从侧边栏搬进设置页的两栏。
+// 批次六：「本地模型」「数据体检」从侧边栏搬进设置页（批次九并栏后分别在
+// 第 2 栏「模型与联网」与第 3 栏「数据与备份」）。
 // 搬的是**同一份组件**，不是复制一份内容 —— 单独那一页（/models、/health）
 // 也还在（隐藏了侧边栏入口），两处渲染同一个东西，不会各自长歪。
 import ModelPanel from '../components/model/ModelPanel.vue'
@@ -925,30 +961,41 @@ const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
 
-// ===== 设置页结构（批次六：上部导航栏 · 6 栏）=====
+// ===== 设置页结构（批次六立 · 批次九并成 4 栏）=====
 // 原先是一个 el-tabs（常用设置 / 系统管理），内容按"是哪一批加进来的"堆在
 // 两个 pane 里 —— 结果"系统管理"那一屏塞了十来张卡，想找"备份"得先猜它在哪一屏。
-// 现在按"用户想干什么"分 7 栏，导航条固定在页面上部（手机上的分段控件样式）。
+// 批次六按类分了 7 栏，可栏分得太细：显示（一个三选一）、网络（一个开关）
+// 这种**一控件的栏**各占一整页九成留白，而「数据与备份」一栏塞了四块内容。
+// 找"改深色"要点进「显示」、找"改名字"要点进「个人信息」—— 用户得先猜栏名。
+// 批次九按"用户想干什么"并成 4 栏，导航条固定在页面上部（分段控件样式）。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
-  { key: 'profile', icon: '👤', label: '个人信息' },
-  { key: 'class', icon: '🎓', label: '班级与学期' },
-  { key: 'display', icon: '🌗', label: '显示' },
-  { key: 'models', icon: '🤖', label: '本地模型' },
-  // 「网络」紧挨着「本地模型」（批次八 · 8A）：四件要联网的事里最常被点的
-  // 就是"下载模型"，用户多半是在那一栏撞上"要不要联网"这个问题才想到要找开关。
-  { key: 'net', icon: '🌐', label: '网络' },
+  // 身份 + 班级与学期 + 显示：合起来才是"改自己的名字、认领自己的班、换个配色"
+  { key: 'profile', icon: '👤', label: '基本信息' },
+  // 联网开关 + 本地模型：四件要联网的事里最常被点的就是"下载模型"，
+  // 用户多半是在这一栏撞上"要不要联网"这个问题才想到要找开关，两件事本来就是一回事。
+  { key: 'models', icon: '🤖', label: '模型与联网' },
   { key: 'data', icon: '💾', label: '数据与备份' },
   { key: 'tier', icon: '🔑', label: '授权与帮助' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
 // 支持 /settings?tab=models 这种直达：AI 面板的空态指路、试用徽章的「去设置」、
-// 试用到期的提示都往这儿跳。老的两栏名字留作别名 ——
-//   common 当年是第一屏（身份 + 显示 + 数据…），落到「班级与学期」最接近人找的东西；
+// 试用到期的提示都往这儿跳。老的栏目名留作别名 ——
+//   class / display / common 都并进了第一栏「基本信息」，靠下面那条
+//     "认不出来就回第一栏"的兜底本来也能落对，写出来是为了让读代码的人看得见；
+//   **net → models 是唯一"功能性"的一条**：漏了它会静默把「网络」变成一个
+//     不存在的东西（?tab=net 落到「基本信息」，而联网开关在「模型与联网」），
+//     控制台一个字都不会报 —— 已经发出去的地址、资讯页那句指路、批次八的探针全靠它；
 //   sys 是系统管理，实质就是授权与更新那几张卡，落在「授权与帮助」。
 // 认不出来的值一律回第一栏，而不是把页面留在一片空白上。
-const LEGACY_TAB_ALIAS = { common: 'class', sys: 'tier' }
+const LEGACY_TAB_ALIAS = {
+  common: 'profile',
+  class: 'profile',
+  display: 'profile',
+  net: 'models',
+  sys: 'tier'
+}
 function normalizeTab(raw) {
   const t = LEGACY_TAB_ALIAS[raw] || raw
   return SETTINGS_TAB_KEYS.includes(t) ? t : 'profile'
@@ -1319,15 +1366,17 @@ function saveClassInfo() {
   ElMessage.success('班级档案已保存')
 }
 
-/** 身份表单那一行「去班级清单 ▸」：滚到这张卡 */
 /**
- * 身份卡上的「去班级清单 ▸」：先切到第 2 栏，再滚过去。
- * 班级那张卡现在住在 v-show 的 section 里 —— 切栏之前它是 display:none，
- * 对隐藏元素 scrollIntoView 什么也不会做，人只会觉得按钮点了没反应。
- * 切栏走路由（同一份状态），顺便让地址栏跟得上、刷新后还在这一栏。
+ * 身份卡上的「去班级清单 ▸」：滚到班级那张卡。
+ *
+ * 批次九之前这两张卡分属两栏，所以"先切栏"是**必须**的一步（班级卡当时在另一个
+ * v-show 的 section 里，display:none 的元素 scrollIntoView 什么也不会做）。
+ * 现在两栏并成了「基本信息」的同一屏，这一步从"必须"变成"保证"：地址栏跟着
+ * 走到 tab=profile、刷新后仍停在这一栏。
+ * `nextTick` 不能省 —— 爬完路由才轮到滚，`scrollIntoView` 必须排在它之后。
  */
 async function focusClassCard() {
-  await router.replace({ query: { ...route.query, tab: 'class' } })
+  await router.replace({ query: { ...route.query, tab: 'profile' } })
   await nextTick()
   const el = classCardEl.value?.$el || classCardEl.value
   if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -1410,15 +1459,15 @@ const storagePathText = computed(() => storageInfo.value?.userDataDir || userDat
  * 编一个像模像样的中文名比显示原名更糟：用户到时候按这个名字去资源管理器里找，找不到。
  */
 const STORAGE_LABELS = {
-  IndexedDB: '业务数据（IndexedDB）',
-  'Local Storage': '本地存储',
+  IndexedDB: '业务数据',
+  'Local Storage': '浏览器本地存储',
   'Session Storage': '会话存储',
   models: '本地模型文件',
   backups: '自动备份',
-  diagnostics: '诊断报告',
-  logs: '运行日志',
+  diagnostics: '运行报告',
+  logs: '操作记录',
   'Crashpad': '崩溃收集',
-  'blob_storage': '临时对象存储'
+  'blob_storage': '临时文件'
 }
 function storageLabel(name) {
   return STORAGE_LABELS[name] || name
@@ -1503,7 +1552,25 @@ async function chooseBackupDir() {
   ElMessage.success(`备份目录已改为：${r.dir}`)
 }
 
-function resetBackupDir() {
+/**
+ * 恢复默认备份目录。
+ *
+ * 补二次确认（批次九）：它就在「选择目录」旁边，误点一下备份位置就换了，
+ * 而用户看不出发生了什么（提示只有一行 toast）。
+ * 说明里必须写清**已有的备份文件不会动** —— 不写的话，看到"恢复默认"
+ * 很容易理解成"清掉现在这个目录里的东西"。
+ */
+async function resetBackupDir() {
+  try {
+    await ElMessageBox.confirm(
+      '备份目录会回到默认位置。已经备份好的文件仍留在原来的文件夹里，不会被删除；' +
+      '以后新的自动备份会写到默认位置。',
+      '恢复默认备份目录',
+      { type: 'warning', confirmButtonText: '恢复默认', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return // 取消：什么都不做
+  }
   const next = { ...store.settings }
   delete next.backupDir
   store.settings = next
@@ -1891,9 +1958,10 @@ function downloadTemplate() {
   background: var(--bg);
 }
 .settings-nav__group { display: flex; flex-wrap: wrap; }
-/* 六栏平分整条宽度。el-radio-button 默认按**内容宽度**排，于是「显示」只有 86px、
+/* 每栏平分整条宽度。el-radio-button 默认按**内容宽度**排，于是「显示」只有 86px、
    「班级与学期」131px，整条控件的右端比下面那张卡片短一截 —— 截图里就是"导航条
    没跟卡片对齐"，而卡片之间是齐的（量过：920/920，六段却是 116/131/86/116/131/131）。
+   批次九并成 4 栏之后这条规则更要紧（栏少了、每段更长，不等宽会更明显）。
    给每段 flex: 1 之后每栏等宽、右端与卡片齐平（窄窗口下先压缩、压不住再换行）。 */
 .settings-nav__group :deep(.el-radio-button) { flex: 1 1 0; min-width: 0; }
 .settings-nav__group :deep(.el-radio-button__inner) { width: 100%; white-space: nowrap; }
@@ -1902,6 +1970,11 @@ function downloadTemplate() {
 /* 每栏是一段 v-show 的 section，**不是 v-if** —— 切栏不重建 DOM：
    班级档案填了一半、顺手去数据那栏看一眼再回来，填的东西还在。 */
 .settings-pane { display: flex; flex-direction: column; }
+/* 本地模型那一块自带 `max-width: 1200px; margin: 0 auto`（那是给 /models 整页居中用的）。
+   在设置页里它是 `.settings-pane` 这个**纵向 flex** 的子项 —— 交叉轴上的 auto 外边距
+   会让它不再拉伸、按内容宽度缩到 725px，比旁边的联网卡窄 195px（截图 + 量 rect 一起看出来的：
+   net 920 / hub 725 / margin 左右各 97.5）。这里把它按普通子项铺满。 */
+.settings-pane :deep(.model-hub) { max-width: none; margin: 0; }
 .profile-card :deep(.el-collapse) { border: none; }
 .profile-card :deep(.el-collapse-item__wrap) { border: none; }
 .profile-collapse { margin-top: 14px; }

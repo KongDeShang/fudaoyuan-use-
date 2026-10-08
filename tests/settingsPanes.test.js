@@ -4,11 +4,19 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * 批次六 · 设置页重排（上部导航栏 · 6 栏）。
+ * 批次六 · 设置页重排（上部导航栏）；批次九 · 7 栏并成 4 栏。
  *
  * node 环境没有 DOM，`.vue` 只能按源码核 —— 所以核的是**接线**：
  * 栏与 section 对不对得上、链接指向的栏名是不是真有这一栏、撤掉的东西有没有
  * 悄悄回来。每条断言都对着界面上一种具体样子。
+ *
+ * **为什么从 7 栏并成 4 栏**（批次九）：原七栏里三栏各自只有一个控件
+ * （个人信息＝一个姓名、显示＝一个三选一、网络＝一个开关），各占一整页九成留白，
+ * 而「数据与备份」一栏四块内容、七百来字。用户找「改深色」要点进「显示」、
+ * 找「改名字」要点进「个人信息」—— 得先猜栏名。并栏只**减栏、不减功能**：
+ * key 一个不新造也一个不删（`profile`/`models`/`data`/`tier` 原样），
+ * 被并掉的那三个键进 `LEGACY_TAB_ALIAS`，所以已经发出去的旧地址照旧可用。
+ * 下面这些断言的数目字跟着 7 → 4 一起改，是"接线"事实变了，不是放宽。
  *
  * 这一页此前是一个 el-tabs（常用设置 / 系统管理），内容按"是哪一批加进来的"
  * 分屏，于是"系统管理"那一屏堆了十来张卡。重排之后最容易出的错有三种，
@@ -50,9 +58,9 @@ const DECLARED_KEYS = [...TABS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[
 /** 模板里每个 `v-show="activeSettingsTab === 'x'"` 的 section（按出现顺序） */
 const SECTION_KEYS = [...template.matchAll(/v-show="activeSettingsTab === '([\w-]+)'"/g)].map(m => m[1])
 
-describe('设置页 7 栏 · 栏与 section 一一对应', () => {
-  it('声明了 7 栏，键互不重复', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'class', 'display', 'models', 'net', 'data', 'tier'])
+describe('设置页 4 栏 · 栏与 section 一一对应', () => {
+  it('声明了 4 栏，键互不重复', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'models', 'data', 'tier'])
     expect(new Set(DECLARED_KEYS).size).toBe(DECLARED_KEYS.length)
   })
 
@@ -61,15 +69,15 @@ describe('设置页 7 栏 · 栏与 section 一一对应', () => {
   })
 
   it('每栏都有中文名与图标（导航条是渲染这一份，不是模板里手写死的）', () => {
-    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(7)
-    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(7)
-    expect(TABS_BLOCK).toContain("label: '网络'")
+    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(4)
+    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(4)
+    expect(TABS_BLOCK).toContain("label: '模型与联网'")
     expect(TABS_BLOCK).toContain("label: '数据与备份'")
     expect(TABS_BLOCK).toContain("label: '授权与帮助'")
   })
 
   it('切栏用 v-show 而不是 v-if（v-if 会把填了一半的表单当场销毁）', () => {
-    expect(SECTION_KEYS).toHaveLength(7)
+    expect(SECTION_KEYS).toHaveLength(4)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
 
@@ -89,12 +97,13 @@ describe('设置页 7 栏 · 栏与 section 一一对应', () => {
     for (const k of SECTION_KEYS) expect(DECLARED_KEYS).toContain(k)
   })
 
-  it('导航条六栏等宽，右端与下面的卡片齐平（靠 CSS 撑着，测试只能核规则在不在）', () => {
+  it('导航条四栏等宽，右端与下面的卡片齐平（靠 CSS 撑着，测试只能核规则在不在）', () => {
     // 这条守卫是看图看出来的：el-radio-button 默认按内容宽排，
-    // 六段实测 116/131/86/116/131/131 —— 控件右端比卡片短 209px，
+    // 当年七段实测 116/131/86/116/131/131 —— 控件右端比卡片短 209px，
     // 而外层那个 flex 容器本来就是 920（= 卡片宽），所以**只量容器会量不出来**。
+    // 并成四栏后栏更少、每段更长，不等宽只会更明显。
     // node 环境量不到真实宽度，这里只能保证那两条规则没被顺手删掉；
-    // 真正的几何由 `.tmp-probe/b6probe.cjs` 在打包后的 exe 上量（六段合计 = 卡片宽）。
+    // 真正的几何由 `.tmp-probe/b9.cjs` 在打包后的 exe 上量（四段合计 = 卡片宽）。
     const group = settings.slice(settings.indexOf('.settings-nav__group'))
     const block = group.slice(0, group.indexOf('.settings-pane'))
     expect(block).toMatch(/:deep\(\.el-radio-button\)\s*\{[^}]*flex:\s*1/)
@@ -104,9 +113,27 @@ describe('设置页 7 栏 · 栏与 section 一一对应', () => {
   })
 })
 
-describe('设置页 6 栏 · 别的页面跳进来的 ?tab= 必须真的存在', () => {
-  it('别名表把老的两个 tab 名接住，认不出来的回第一栏而不是留白', () => {
-    expect(settings).toMatch(/const LEGACY_TAB_ALIAS = \{ common: 'class', sys: 'tier' \}/)
+describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在', () => {
+  it('别名表把老的几个 tab 名接住，认不出来的回第一栏而不是留白', () => {
+    // 不逐字钉整张表（下次改个空格就白红一次），改成"抓表 + 逐条断言"。
+    const at = settings.indexOf('const LEGACY_TAB_ALIAS = {')
+    expect(at, '别名表不见了').toBeGreaterThan(-1)
+    const aliasBlock = settings.slice(at, settings.indexOf('}', at) + 1)
+
+    // **只有 net 这条是功能性的**：class / display / common 就算不写别名，
+    // normalizeTab 也会因为"认不出来"回落到第一栏 profile —— 结果一模一样，
+    // 漏了察觉不到。唯独 net 漏掉，`?tab=net` 会静默落到「基本信息」，
+    // 而「网络」这一栏已经不存在了：Feeds.vue 的指路、批次八探针整段
+    // 会全部落在错的地方，控制台一个字都没有。
+    expect(aliasBlock).toMatch(/net:\s*'models'/)
+    expect(aliasBlock).toMatch(/class:\s*'profile'/)
+    expect(aliasBlock).toMatch(/display:\s*'profile'/)
+    expect(aliasBlock).toMatch(/common:\s*'profile'/)
+    expect(aliasBlock).toMatch(/sys:\s*'tier'/)
+    // 别名指向的必须是真栏目（写错成 'modles' 会静默回落到第一栏）
+    for (const m of aliasBlock.matchAll(/'([\w-]+)'/g)) {
+      expect(DECLARED_KEYS, `别名指向的 '${m[1]}' 不是一栏`).toContain(m[1])
+    }
     expect(settings).toMatch(/return SETTINGS_TAB_KEYS\.includes\(t\) \? t : 'profile'/)
   })
 
@@ -134,9 +161,9 @@ describe('设置页 6 栏 · 别的页面跳进来的 ?tab= 必须真的存在',
     expect(found).toBeGreaterThanOrEqual(2)
   })
 
-  it('身份卡上的「去班级清单」先切栏再滚动（班级卡那时还是 display:none）', () => {
+  it('身份卡上的「去班级清单」先切栏再滚动（并栏后这一步改为"保证地址栏与刷新后仍在这一栏"）', () => {
     const fn = settings.slice(settings.indexOf('async function focusClassCard'), settings.indexOf('onMounted('))
-    expect(fn).toContain("await router.replace({ query: { ...route.query, tab: 'class' } })")
+    expect(fn).toContain("await router.replace({ query: { ...route.query, tab: 'profile' } })")
     expect(fn).toContain('await nextTick()')
     expect(fn.indexOf('nextTick')).toBeLessThan(fn.indexOf('scrollIntoView'))
   })
@@ -204,7 +231,9 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(models).toContain('<ModelPanel />')
     expect(health).toContain('<DataCheckPanel />')
     expect(settings).toContain('<ModelPanel />')
-    expect(settings).toContain('<DataCheckPanel />')
+    // 设置页这边带 `collapsed`（批次九把数据体检收成一行），所以按正则匹配开标签；
+    // 上面 health 那一条逐字钉住 `<DataCheckPanel />` 恰好是"`/health` 没被收起"的反向证据。
+    expect(settings).toMatch(/<DataCheckPanel\b[^>]*\/>/)
     // 面板本体确实存在（不是只写了标签没建文件）
     expect(existsSync(abs('components/model/ModelPanel.vue'))).toBe(true)
     expect(existsSync(abs('components/settings/DataCheckPanel.vue'))).toBe(true)

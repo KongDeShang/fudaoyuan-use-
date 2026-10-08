@@ -59,7 +59,7 @@ const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 /**
  * 开关被打开之后要补跑的事（批次八 · 8A）。
  *
- * 两条路上的开关都可能被打开：设置页第 7 栏（走 netIpc 的 `onEnabledChange`），
+ * 两条路上的开关都可能被打开：设置页「模型与联网」栏（走 netIpc 的 `onEnabledChange`），
  * 以及外链原生弹窗里的「打开并继续」。共用这一个函数，免得只补跑一路。
  *
  * 不在这里判更新策略：`updateController.start()` 自己在 `strategy === 'off'`

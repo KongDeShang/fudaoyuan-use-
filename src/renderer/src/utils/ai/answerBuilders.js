@@ -888,7 +888,7 @@ export function tierGapLines(ctx) {
   if (kind === 'missing') {
     return [
       '本地模型还没就绪，这类问法暂时还答不了。',
-      `${up}；也可以先去设置里「本地模型」下载或启用。`
+      `${up}；也可以先去设置里「模型与联网」下载或启用。`
     ]
   }
   const who = c.tierLabel ? `当前档位（${c.tierLabel}）` : '当前档位'

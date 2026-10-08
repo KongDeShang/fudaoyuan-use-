@@ -217,7 +217,7 @@ function registerBackupIpc({
       return {
         ok: false,
         dir,
-        error: `「${dir}」不是本应用记录过的备份目录，已拒绝写入。请到「设置 → 数据备份」重新选择一次备份目录`
+        error: `「${dir}」不是本应用记录过的备份目录，已拒绝写入。请到「设置 → 数据与备份」重新选择一次备份目录`
       }
     }
 

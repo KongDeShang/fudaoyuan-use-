@@ -88,7 +88,7 @@
             <span class="card-subtitle">{{ myClasses.length }} 个班 · {{ store.students.length }} 名学生</span>
           </div>
           <div class="card-header__right">
-            <el-button link type="primary" size="small" @click="$router.push('/settings')">
+            <el-button link type="primary" size="small" @click="$router.push({ path: '/settings', query: { tab: 'profile' } })">
               管理班级 ▸
             </el-button>
           </div>
@@ -249,8 +249,8 @@
             <el-button class="quick-btn" @click="$router.push('/students')">
               <el-icon><User /></el-icon> 新增学生
             </el-button>
-            <el-button class="quick-btn" @click="$router.push('/settings')">
-              <el-icon><Download /></el-icon> 数据管理
+            <el-button class="quick-btn" @click="$router.push({ path: '/settings', query: { tab: 'data' } })">
+              <el-icon><Download /></el-icon> 数据与备份
             </el-button>
             <el-button class="quick-btn" @click="workSummaryVisible = true">
               <el-icon><Document /></el-icon> 生成工作总结
@@ -264,7 +264,7 @@
             <span class="card-title">📊 工作流状态</span>
           </template>
           <div class="workflow-grid">
-            <div class="workflow-item" v-activate @click="$router.push('/settings')">
+            <div class="workflow-item" v-activate @click="$router.push({ path: '/settings', query: { tab: 'data' } })">
               <div class="workflow-value">{{ backupStatus }}</div>
               <div class="workflow-label">备份状态</div>
             </div>
