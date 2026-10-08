@@ -6,20 +6,14 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     ...getRoutes(),
-    {
-      // 1.2 专业版能力预览页（不挂侧边栏菜单，设置页「查看专业版能力」进入）
-      path: '/trial-preview',
-      component: () => import('../views/TrialPreview.vue')
-    },
+    // 1.2 的 /trial-preview 与 1.4 的 /upgrade 在批次六撤掉：那两页各自手写了一份
+    // "哪一档有什么"（一份 3 档价格卡、一份能力样例卡），与代码里的档位定义各说各话，
+    // 也正是"设置页太啰嗦"的一部分。现在「升级档位」让系统浏览器打开一份**由定义现算**
+    // 的对比页（utils/tierDoc.js），激活码入口本来就在设置页的「授权与升级」里。
     {
       // 2.5 学生对比：从「学生档案」勾选进入（?ids= 逗号分隔）
       path: '/compare',
       component: () => import('../views/CompareView.vue')
-    },
-    {
-      // 1.4 升级页：档位对比 + 价格 + 激活码 + 购买外链
-      path: '/upgrade',
-      component: () => import('../views/Upgrade.vue')
     },
     {
       path: '/',

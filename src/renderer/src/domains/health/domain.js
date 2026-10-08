@@ -1,11 +1,21 @@
 import { registerDomain } from '../registry'
 
+/**
+ * 数据体检 —— 入口在**设置页第 5 栏**（「数据与备份」里的数据体检面板），
+ * 这里保留路由与域本身。
+ *
+ * `hidden` 只表示"不占侧边栏那一行"，三条既有入口因此**一个都不用改**：
+ *   · Alt+9（App.vue 的快捷键表末位 '/health'）
+ *   · 通知中心「数据体检发现 N 类缺口」点进来（notifyCenter → AppHeader 的 router.push）
+ *   · AI 问答里的「数据体检」意图（出文字报告，不跳页）
+ */
 registerDomain({
   id: 'health',
   label: '数据体检',
   icon: 'FirstAidKit',
   group: '系统',
   order: 2,
+  hidden: true,
   routes: [
     {
       path: '/health',

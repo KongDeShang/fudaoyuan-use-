@@ -20,7 +20,11 @@
         <div v-if="noModel" class="chat-welcome__notice">
           <el-icon><InfoFilled /></el-icon>
           未检测到本地模型，复杂问法可能答不了。
-          <router-link to="/models">去「本地模型」页下载或启用</router-link>
+          <!-- 批次六：本地模型从侧边栏搬进了设置页第 4 栏，这里就是它的兜底指路 ——
+               迁移前这句话指的是「本地模型」独立页，现在指到设置里那一栏。 -->
+          <router-link :to="{ path: '/settings', query: { tab: 'models' } }">
+            去设置里「本地模型」下载或启用
+          </router-link>
         </div>
       </div>
 

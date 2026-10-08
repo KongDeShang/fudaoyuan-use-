@@ -37,6 +37,23 @@
           <el-input v-model="form.contact" placeholder="微信 / 邮箱 / 电话，方便回访" />
         </el-form-item>
 
+        <!-- 接收反馈的邮箱（批次六从设置页搬来）：它只影响「用邮件发送」这一个按钮，
+             摆在它旁边才说得通 —— 原先它在设置页的「帮助与反馈」卡里，离这个按钮
+             隔着一次页面跳转，用户看到"尚未设置接收邮箱"时根本不知道去哪儿填。
+             改完立刻写回设置（update:email），下次打开还在。 -->
+        <el-form-item label="接收反馈的邮箱">
+          <el-input
+            v-model="emailDraft"
+            placeholder="填了才能用「邮件发送」"
+            aria-label="接收反馈的邮箱"
+            @change="$emit('update:email', emailDraft)"
+          />
+          <div class="fb__hint">
+            这是<b>收件人</b>地址（开发者或你自己）。留空时「用邮件发送」不可用，
+            「保存反馈包」照常能用。
+          </div>
+        </el-form-item>
+
         <el-form-item :label="`截图（选填，最多 ${MAX_SCREENSHOTS} 张）`">
           <div class="fb__shots">
             <div v-for="(s, i) in shots" :key="i" class="fb__shot">
@@ -100,6 +117,9 @@
  * 组件本身只管两件事：收集表单、把两条通道各自需要的东西交给调用方。
  * 正文怎么拼、校验规则、mailto 怎么编码，全在 `utils/feedback.js` 里 ——
  * 那些是能单测的纯函数，不该藏在 SFC 里。
+ *
+ * 批次六：「接收反馈的邮箱」从设置页搬了进来（它只影响本对话框的「用邮件发送」），
+ * 改完通过 `update:email` 写回设置 —— 设置页那边只负责存，不再画这个框。
  */
 import { ref, reactive, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -121,12 +141,14 @@ const props = defineProps({
   /** 调用方去打包并落盘；收到返回的 { ok, path, error } */
   onSavePackage: { type: Function, default: null }
 })
-const emit = defineEmits(['update:visible', 'sent'])
+const emit = defineEmits(['update:visible', 'update:email', 'sent'])
 
 const form = reactive({ type: '', description: '', contact: '', errorText: '', includeDiagnostics: true })
 const errors = reactive({ type: '', description: '', contact: '' })
 const shots = ref([])       // [{ url, base64, ext }]
 const saving = ref(false)
+/** 接收邮箱的草稿（批次六搬进本对话框）。改完 @change 时写回设置。 */
+const emailDraft = ref(String(props.email || ''))
 
 // 每次打开都从调用方给的那条错误重新填一次：用户上一次删掉的内容不该在
 // 再次打开时又冒出来（"我明明删了它怎么还在"是最烦人的那种状态）。
@@ -134,11 +156,12 @@ watch(() => props.visible, (v) => {
   if (!v) return
   form.errorText = String(props.errorText || '')
   errors.type = errors.description = errors.contact = ''
+  emailDraft.value = String(props.email || '')
 })
 
 const emailHint = computed(() => {
-  const e = String(props.email || '').trim()
-  return e ? '' : '尚未设置接收邮箱：请在设置页「帮助与反馈」里填写，或改用「保存反馈包」。'
+  const e = String(emailDraft.value || '').trim()
+  return e ? '' : '尚未设置接收邮箱：在上面那一栏填写，或改用「保存反馈包」。'
 })
 
 function clearErrors() {
@@ -206,7 +229,8 @@ function bodyText() {
  */
 function sendMail() {
   if (!check()) return
-  const email = String(props.email || '').trim()
+  const email = String(emailDraft.value || '').trim()
+  if (email !== String(props.email || '').trim()) emit('update:email', email)
   if (!email) { ElMessage.warning(emailHint.value); return }
   const url = buildMailtoUrl({
     email,

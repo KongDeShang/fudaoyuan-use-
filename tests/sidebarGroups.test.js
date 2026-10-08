@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { getMenus, getDomains } from '../src/renderer/src/domains/registry.js'
+import { getMenus, getDomains, getRoutes } from '../src/renderer/src/domains/registry.js'
 
 // 域注册是 side-effect import（与 main.js 里那一串同构）。测试里也要自己引一遍，
 // 否则 registry 的 domains 是空的，getMenus() 返回 []，下面的断言全部"因为没数据"
@@ -125,5 +125,43 @@ describe('D4 · 政策与信息 独立成组', () => {
     expect(declared.length).toBeGreaterThan(20)
     const registered = getDomains().map(d => d.id)
     expect([...registered].sort()).toEqual([...declared].sort())
+  })
+})
+
+/**
+ * 批次六 · 设置页重排：「本地模型」「数据体检」搬进设置页，侧边栏那一行撤掉。
+ *
+ * 撤的只是**菜单那一行**（registry 的 `hidden: true`），域本身照旧注册 ——
+ * 那样 `/models`、`/health` 两条路由还在，Alt+9、通知中心的跳转、AI 问答里的
+ * 体检意图都还能落到同一个页面上。
+ *
+ * 「撤掉但域还在」这种状态最容易出的错是两半都做了一半：
+ *   · 只删菜单、顺手把域也删了 → 三条既有入口全 404，而这在界面上是"点了没反应"；
+ *   · 或者只把视图挪走、域留着指向一个空文件 → 路由还在，页面白屏。
+ * 所以这里两头都钉：菜单里没有，路由里有。
+ */
+describe('批次六 · 两个域隐去侧边栏入口（不是删域）', () => {
+  const allPaths = getMenus().flatMap(g => g.items.map(i => i.path))
+  const routePaths = getRoutes().map(r => r.path)
+
+  it('「本地模型」「数据体检」不再占侧边栏的一行', () => {
+    expect(allPaths).not.toContain('/models')
+    expect(allPaths).not.toContain('/health')
+  })
+
+  it('域本身还在，两条路由照样注册（Alt+9 / 通知中心 / AI 意图都指着它们）', () => {
+    const ids = getDomains().map(d => d.id)
+    expect(ids).toContain('models')
+    expect(ids).toContain('health')
+    expect(routePaths).toContain('/models')
+    expect(routePaths).toContain('/health')
+  })
+
+  it('「系统」这一组还剩 AI 助手 / 操作日志 / 设置，没有因为撤两行变成空组', () => {
+    const sys = getMenus().find(g => g.name === '系统')
+    expect(sys, '没有「系统」这一组').toBeTruthy()
+    const labels = sys.items.map(i => i.label)
+    expect(labels).toContain('设置')
+    expect(labels.length).toBeGreaterThanOrEqual(2)
   })
 })

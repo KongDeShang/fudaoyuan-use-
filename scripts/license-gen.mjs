@@ -32,7 +32,13 @@ const KEYS_DIR = join(ROOT, 'scripts', 'license-keys')
 const PRIVATE_KEY = join(KEYS_DIR, 'private.pem')
 const PUBLIC_KEY = join(ROOT, 'src', 'main', 'license-public.pem')
 
-const VALID_TIERS = ['basic', 'standard', 'pro', 'team']
+/**
+ * 合法档位。与 `src/main/license.js` 的 `VALID_TIERS`、渲染层
+ * `features/featureFlags.js` 的 `TIER_IDS` **必须是同一份**：
+ * 生成端少一档 → 那一档的激活码根本造不出来；验签端少一档 → 造出来了也激活不了。
+ * 三处口径由 `tests/tierDoc.test.js` 按源码文本比对钉住。
+ */
+const VALID_TIERS = ['basic', 'standard', 'pro', 'team', 'flagship']
 
 function base64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')

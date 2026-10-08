@@ -21,7 +21,16 @@ const path = require('path')
 const crypto = require('crypto')
 
 const LICENSE_FILE = 'license.json'
-const VALID_TIERS = ['basic', 'standard', 'pro', 'team']
+/**
+ * 合法档位。**必须与渲染层 `features/featureFlags.js` 的 `TIER_IDS` 逐字相同**：
+ * 这里管"激活码里允许出现哪个档位"，那边管"界面上有哪些档位" —— 两处一分家，
+ * 就会出现"界面里卖着旗舰版、验签说档位非法"这种谁也说不通的状态。
+ *
+ * 主进程是 CJS（package.json 的 type=commonjs），import 不了渲染层的 ESM 模块，
+ * 这份清单只能手抄 —— 由 `tests/tierDoc.test.js` 按源码文本比对兜住。
+ * 原先这里少一个 `flagship`（4 档 vs 5 档），就是那次比对逮出来的。
+ */
+const VALID_TIERS = ['basic', 'standard', 'pro', 'team', 'flagship']
 
 /** 内置公钥。genkeys 生成一次后提交（scripts/license-keys/private.pem 永不入库） */
 let PUBLIC_PEM = null

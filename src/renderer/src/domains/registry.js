@@ -15,6 +15,11 @@ const domains = []
  * @param {number} [def.order=0] - 排序权重
  * @param {Object[]} [def.routes] - 路由定义
  * @param {Function} [def.badge] - 角标计算函数
+ * @param {boolean} [def.hidden=false] - **不进侧边栏菜单，但照常有路由**
+ *   （批次六：本地模型、数据体检搬进设置页之后留下的那个入口）。
+ *   与"把视图从 domain 摘出去、手写进 router/index.js"的区别：那样做这个域
+ *   就不再算一个域了（`domainAt()`、政策分类、快捷键表都找不到它），
+ *   而这里只是不占侧边栏那一行 —— 路由、Alt+9、通知中心跳转全都照旧。
  * @param {string} [def.policyCategory] - 这个模块对应的政策库分类（批次七 · 7E）。
  *   填了才在顶栏出现「政策依据」入口，取 POLICY_CATEGORIES 里的一个值 ——
  *   写一个库里不存在的分类，入口点过去就是"筛选出 0 条"，看着像库空了。
@@ -55,6 +60,10 @@ export function getDomains() {
 export function getMenus() {
   const groups = new Map()
   for (const d of getDomains()) {
+    // hidden 的域不出现在侧边栏（设置页里已经有一份同样的入口，占两行只会让人
+    // 以为侧边栏那个和设置里那个不是一回事）。注意**不能**顺手把空组滤掉：
+    // 空组会渲染成一个只有标题的栏，那是配置错误，由测试盯着，不该在这里吞掉。
+    if (d.hidden) continue
     if (!groups.has(d.group)) {
       groups.set(d.group, { name: d.group, items: [] })
     }

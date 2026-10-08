@@ -20,15 +20,16 @@
         <div class="trial-popover__tip">试用期录入的数据永久保留；到期后功能回落基础版，数据不丢。</div>
       </div>
       <div class="trial-popover__actions">
+        <!-- 批次六起这里不再提供「提前结束试用」—— 那件事一年也点不到一次，
+             摆在最显眼的位置只会让人误点（点了就掉档）。真要结束，等它到期即可；
+             `tierStore.endTrial()` 本身保留（试用记录里的 expired 语义与测试都还依赖它）。 -->
         <el-button size="small" type="primary" @click="goUpgrade">输入激活码转正</el-button>
-        <el-button size="small" @click="confirmEndTrial">提前结束试用</el-button>
       </div>
     </div>
   </el-popover>
 </template>
 
 <script setup>
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { useTierStore } from '../../features/tierStore'
 
@@ -42,20 +43,15 @@ function fmtDate(iso) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** 跳设置页授权区输入激活码 */
+/**
+ * 跳设置页「授权与升级」那一栏输入激活码。
+ *
+ * `tab` 这个查询参数以前是**死链**：设置页从不读 `route.query.tab`（全文件无
+ * `route.query`），所以点过来永远落在第一栏。批次六把设置页改成上部导航栏时
+ * 顺手接上了它 —— 见 Settings.vue 的 tabFromQuery / 对 route.query.tab 的 watch。
+ */
 function goUpgrade() {
-  router.push({ path: '/settings', query: { tab: 'sys' } })
-}
-
-function confirmEndTrial() {
-  ElMessageBox.confirm(
-    '结束试用后立即回落到基础版（数据全部保留，仍可随时输入激活码转正）。确认结束？',
-    '提前结束试用',
-    { confirmButtonText: '结束试用', cancelButtonText: '继续试用', type: 'warning' }
-  ).then(() => {
-    tierStore.endTrial()
-    ElMessage.info('已结束试用，当前为基础版')
-  }).catch(() => { /* 用户取消 */ })
+  router.push({ path: '/settings', query: { tab: 'tier' } })
 }
 </script>
 

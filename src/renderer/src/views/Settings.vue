@@ -6,6 +6,21 @@
     </div>
 
     <div class="settings-stack">
+      <!-- 上部导航栏（批次六）：把原来的两个页签（常用设置 / 系统管理，
+           后者一个 pane 里塞了 7 张卡）改成按类分 6 栏。
+           用 el-radio-group + el-radio-button 拉成等宽分段控件 —— 与下面
+           「显示模式」那个分段控件是同一个范式，比另造一套页签样式更贴本页。
+           每栏一个 <section v-show>：切换不重建 DOM（表单里填了一半的东西不会丢）。 -->
+      <nav class="settings-nav" aria-label="设置分类">
+        <el-radio-group v-model="activeSettingsTab" class="settings-nav__group">
+          <el-radio-button v-for="t in SETTINGS_TABS" :key="t.key" :value="t.key">
+            <span class="settings-nav__ico">{{ t.icon }}</span>{{ t.label }}
+          </el-radio-button>
+        </el-radio-group>
+      </nav>
+
+      <!-- ── 1 个人信息 ── -->
+      <section v-show="activeSettingsTab === 'profile'" class="settings-pane">
       <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
         <el-card shadow="never" class="settings-card profile-card">
           <div class="profile-brief profile-brief--clickable" role="button" tabindex="0" v-activate @click="toggleProfileForm" @keydown.enter="toggleProfileForm">
@@ -60,9 +75,10 @@
             </el-collapse-item>
           </el-collapse>
         </el-card>
+      </section>
 
-        <el-tabs v-model="activeSettingsTab" class="settings-tabs">
-          <el-tab-pane label="⭐ 常用设置" name="common">
+      <!-- ── 2 班级与学期：班级清单与班级档案（批次 1）+ 学期与摸排 ── -->
+      <section v-show="activeSettingsTab === 'class'" class="settings-pane">
         <!-- 班级清单与班级档案 -->
         <el-card ref="classCardEl" shadow="never" class="settings-card">
           <template #header>
@@ -186,59 +202,21 @@
             </el-form-item>
           </el-form>
         </el-card>
+      </section>
 
-        <!-- 预警规则 -->
-        <el-card shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">🚨 预警规则</span>
-              <span class="card-badge">{{ rules.length }} 条规则 · {{ disabledCount }} 条已关</span>
-            </div>
-          </template>
-          <div class="alert-toolbar">
-            <span class="alert-toolbar__tip">开关规则、调整阈值后即时生效（首页预警卡片实时更新）</span>
-            <el-button size="small" @click="resetAlerts">
-              <el-icon><RefreshLeft /></el-icon> 恢复默认
-            </el-button>
-          </div>
-          <el-collapse class="alert-rules">
-            <el-collapse-item v-for="r in rules" :key="r.id">
-              <template #title>
-                <div class="rule-head">
-                  <StatusBadge :label="sevLabel(r.severity)" :variant="sevVariant(r.severity)" />
-                  <span class="rule-head__name">{{ r.name }}</span>
-                  <span class="rule-head__cat">{{ catLabel(r.category) }}</span>
-                  <span v-if="r.hits.length" class="rule-head__hits">命中 {{ r.hits.length }} 人</span>
-                  <el-switch
-                    :model-value="enabledOf(r)"
-                    size="small"
-                    class="rule-head__switch"
-                    @change="toggleRule(r, $event)"
-                  />
-                </div>
-              </template>
-              <div class="rule-body">
-                <p class="rule-body__line"><span class="rule-body__k">触发条件</span>{{ descOf(r) }}</p>
-                <p class="rule-body__line"><span class="rule-body__k">处理建议</span>{{ r.suggestion }}</p>
-                <p v-if="thresholdKeyOf(r)" class="rule-body__line">
-                  <span class="rule-body__k">阈值</span>
-                  <el-input-number
-                    :model-value="alertForm[thresholdKeyOf(r)]"
-                    :min="thresholdMinOf(r)"
-                    :max="thresholdMaxOf(r)"
-                    :step="thresholdStepOf(r)"
-                    size="small"
-                    @change="setThreshold(r, $event)"
-                  />
-                  <span v-if="r.hits.length" class="rule-head__hits" style="margin-left: 10px">
-                    当前配置下命中 {{ r.hits.length }} 人
-                  </span>
-                </p>
-              </div>
-            </el-collapse-item>
-          </el-collapse>
-        </el-card>
-
+      <!-- ── 3 显示 ── -->
+      <section v-show="activeSettingsTab === 'display'" class="settings-pane">
+        <!--
+          🚨 预警规则卡在批次六**整卡撤掉**（原模板 :190-240、逻辑 :1160-1231）。
+          它不是"太啰嗦"，是**那些开关根本不生效**：
+            · 写入的 `settings.alertRules.disabled` 全项目没有一个读者
+              —— scanAlerts 只认规则定义里的 `rule.enabled`（utils/alertRules.js）；
+            · 阈值改完看着"即时生效"，可那 5 个键的默认值本来就写在各 condition
+              里（`?? 2.0 / 7 / 14 / 3 / 80`，riskRadar 里同理），页面上那份是
+              第二次抄写。一个改不动的开关比一句啰嗦的话更伤信任。
+          老用户库里已存的 `settings.alertRules` 仍然被读取（阈值照旧生效），
+          这里只是不再提供"改"的界面：不迁移、不清理、不写 SCHEMA_VERSION。
+        -->
         <!-- 显示模式 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -259,192 +237,70 @@
           </el-radio-group>
           <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。</p>
         </el-card>
-          </el-tab-pane>
-          <el-tab-pane label="🛠 系统管理" name="sys">
-        <!-- 账户与授权（1.1）：激活码离线验签，主进程唯一权威 -->
-        <el-card shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">🔑 账户与授权</span>
-              <span class="card-badge" :class="licenseBadgeClass">{{ licenseBadgeText }}</span>
-            </div>
-          </template>
+      </section>
 
-          <div class="license-status">
-            <div class="license-status__main">
-              <span class="license-status__label">当前档位</span>
-              <span class="license-status__tier">{{ tierLabel }}</span>
-            </div>
-            <div v-if="tierStore.activated" class="license-status__meta">
-              <div>授权编号：{{ tierStore.licenseInfo?.lic }}</div>
-              <div>有效期至：{{ tierStore.licenseInfo?.exp }}</div>
-              <div>设备数：{{ tierStore.licenseInfo?.seat }}</div>
-            </div>
-            <div v-else class="license-status__meta">
-              <template v-if="tierStore.trial">
-                <div>试用中 · 标准版全功能 · 剩 {{ tierStore.trialDaysLeft }} 天</div>
-                <div>试用期录入的数据永久保留；到期回落基础版（不含 AI），随时可输入激活码转正</div>
-              </template>
-              <template v-else>
-                <div>基础版 = 完整运维工具，不含 AI 助手与数据查询能力</div>
-                <div>输入激活码可升级档位（离线验签，无需联网）</div>
-              </template>
-            </div>
-          </div>
+      <!-- ── 4 本地模型（批次六：从侧边栏搬来）── -->
+      <section v-show="activeSettingsTab === 'models'" class="settings-pane">
+        <!-- 内容本体与 `/models` 那一页是**同一个组件**（components/model/ModelPanel.vue）
+             —— 一份实现两处用，不会出现"设置里改好了、单独那一页还是老样子"。
+             侧边栏那一行撤了（domains/models/domain.js 标了 hidden），
+             AI 面板空态里那句指路改指到这一栏。 -->
+        <ModelPanel />
+      </section>
 
-          <div class="license-actions">
-            <el-button type="primary" class="license-activate-btn" @click="licenseDialogVisible = true">
-              <el-icon><Key /></el-icon> 输入激活码
-            </el-button>
-            <el-button v-if="tierStore.trial" plain @click="confirmEndTrial">提前结束试用</el-button>
-            <el-button plain @click="goUpgrade">升级档位</el-button>
-            <el-button link @click="goTrialPreview">查看专业版能力</el-button>
-          </div>
-
-          <el-collapse class="license-compare">
-            <el-collapse-item title="查看档位能力对比" name="compare">
-              <div class="license-compare__grid">
-                <div v-for="row in licenseMatrix" :key="row.key" class="license-compare__row">
-                  <span class="license-compare__name">{{ row.name }}</span>
-                  <span v-for="t in tierIds" :key="t" class="license-compare__cell" :class="{ on: row[t] }">
-                    {{ row[t] ? '✓' : '—' }}
-                  </span>
-                </div>
-                <div class="license-compare__legend">
-                  <span v-for="t in tierIds" :key="t" class="license-compare__legend-item">{{ tierNameOf(t) }}</span>
-                </div>
-              </div>
-            </el-collapse-item>
-          </el-collapse>
-
-          <div class="license-about">教育工作台 v{{ APP_VERSION }} · 离线优先 · 数据本地存储（不加密）</div>
-
-          <el-dialog v-model="licenseDialogVisible" title="激活授权" width="460px" append-to-body>
-            <p class="license-dialog__tip">粘贴激活码（可含空格与换行，自动清理）。激活码离线验签，不会上传任何数据。</p>
-            <el-input
-              v-model="licenseCode"
-              type="textarea"
-              :rows="5"
-              placeholder="粘贴激活码…"
-              @input="licenseCode = licenseCode.replace(/\s+/g, '')"
-            />
-            <div v-if="licenseError" class="license-dialog__error">{{ licenseError }}</div>
-            <template #footer>
-              <el-button @click="licenseDialogVisible = false">暂时不激活，使用基础版</el-button>
-              <el-button type="primary" :loading="licenseActivating" @click="submitLicense">激活</el-button>
-            </template>
-          </el-dialog>
-        </el-card>
-
+      <!-- ── 5 数据与备份 ── -->
+      <section v-show="activeSettingsTab === 'data'" class="settings-pane">
+        <!-- 账户与授权（批次六压缩成一行）搬去了第 6 栏「授权与帮助」，见文末那张卡；
+             这一栏从「换机与备份」开始。 -->
         <!-- 毕业归档卡 2026-10-06 整卡搬去「往届毕业生」页（见
              components/student/GraduateArchiveDialog.vue）——归档与看归档结果
              本来就该在同一页，设置页不再保留入口。 -->
 
-        <!-- 数据管理 -->
+        <!-- 换机与备份（批次六：由「数据管理」改名并压缩）。
+             用户的原话是"很多地方没法修改信息、无法批量导入"，而这张卡原先六个
+             平级按钮 + 一段五行图例 + 两个备份区块 + 22 项统计 + 一行日志保留 ——
+             真正日常要用的只有「备份到文件 / 从文件恢复」两个。
+             现在：卡面两个动词 + 一行备份状态；其余收进「详情与更多操作」。
+             「更新前备份」例外：它的「回滚到这份」是更新出问题时唯一的救命入口，
+             所以卡面留一行可点的"有 N 份更新前备份"，展开才是列表。 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">💾 数据管理</span>
+              <span class="card-title">💾 换机与备份</span>
               <span class="card-badge">{{ store.students.length }} 名学生</span>
             </div>
           </template>
-          <div class="data-actions data-actions--grid">
-            <el-button @click="exportData"><el-icon><Download /></el-icon> 导出全部数据</el-button>
-            <el-button @click="importData"><el-icon><Upload /></el-icon> 导入数据</el-button>
-            <el-button @click="exportEncryptedData"><el-icon><Lock /></el-icon> 导出加密备份</el-button>
-            <el-button @click="downloadTemplate"><el-icon><Document /></el-icon> 下载导入模板</el-button>
-            <el-button :disabled="!isElectronMode" @click="exportDiagnosticsInfo"><el-icon><FirstAidKit /></el-icon> 导出诊断信息</el-button>
-            <el-button type="danger" @click="factoryReset"><el-icon><Delete /></el-icon> 恢复出厂</el-button>
+
+          <div class="data-actions data-actions--primary">
+            <el-button type="primary" @click="exportData"><el-icon><Download /></el-icon> 备份到文件</el-button>
+            <el-button @click="importData"><el-icon><Upload /></el-icon> 从文件恢复</el-button>
           </div>
 
-          <!-- F3：这五个按钮以前只有一句"备份与迁移功能已整合于此"，
-               用户分不清"导出全部数据"和"导出加密备份"有什么区别、
-               更不知道"导入模板"根本不是备份（拿它去恢复只会得到一张空表）。 -->
-          <ul class="data-legend">
-            <li><b>导出全部数据</b>：明文 JSON，含全部记录。<span class="data-legend__use">换机、留档</span></li>
-            <li><b>导出加密备份</b>：口令加密后的 JSON，可放 U 盘/网盘。<span class="data-legend__use">口令丢失无法恢复</span></li>
-            <li><b>导入数据</b>：从上面两种文件恢复，<span class="data-legend__use">整体替换</span>当前数据（导入前会列出将被清空的栏目）</li>
-            <li><b>下载导入模板</b>：批量录入学生用的 <b>CSV 空表</b>，不是备份，不能用来恢复</li>
-            <li><b>导出诊断信息</b>：出问题时用。生成一份 <b>txt</b> 记录版本、数据目录占用、崩溃与界面报错，<span class="data-legend__use">只有计数、没有学生数据，可安全发出去</span></li>
-          </ul>
-
-          <!-- 自动备份：F1 目录可配置 + F2 固定入口 + F5 失败可见 -->
-          <div class="backup-block">
-            <div class="backup-block__head">
-              <span class="backup-block__title">自动备份</span>
-              <div class="backup-block__actions">
-                <el-button size="small" :disabled="backupBusy" @click="runBackupNow">立即备份一次</el-button>
-                <el-button size="small" :disabled="!isElectronMode || backupBusy" @click="chooseBackupDir">选择目录</el-button>
-                <el-button size="small" plain :disabled="!hasCustomBackupDir || backupBusy" @click="resetBackupDir">
-                  恢复默认目录
-                </el-button>
-              </div>
-            </div>
-
-            <div class="backup-status" :class="`backup-status--${backupState.tone}`">
-              <span class="backup-status__dot" aria-hidden="true"></span>
-              <span class="backup-status__text">{{ backupState.text }}</span>
-            </div>
-
-            <div class="backup-row">
-              <span class="backup-row__label">备份目录</span>
-              <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
-            </div>
-            <div class="backup-row">
-              <span class="backup-row__label">固定入口</span>
-              <span class="backup-row__value">
-                <code>最新备份.json</code> —— 就在上面这个目录里，永远指向最新一份，不用去认时间戳
-              </span>
-            </div>
-
-            <div class="form-tip">
-              每 7 天自动备份一次，目录内最多保留 <b>20 份</b>历史文件（只清理本应用写出的
-              <code>教育工作台-自动备份-*.json</code>，目录里你自己的文件不会被删）。
-              数据本身仍存在应用数据目录里，改这里只是决定"备份副本放哪儿"。
-            </div>
-
-            <!--
-              自动备份刻意**不加密**，这里必须说清为什么、以及该怎么办。
-              加密得有个密钥：自动备份是静默的、没人能当场输口令，只能把密钥交给
-              系统凭据服务（DPAPI）存在本机 —— 那等于把备份绑死在"这台电脑的这个
-              Windows 账户"上，换机、重装、重建账户都解不开。而"电脑坏了，把备份
-              拿到新机器上恢复"恰恰是备份存在的首要理由；为了防泄露把这件首要的事
-              做废，是拿用户真正需要的东西去换他未必遇到的场景。
-              于是取舍定为：本地自动备份保持明文（**可恢复性优先**），
-              往外带的需求交给带口令的「导出加密备份」—— 那里用户在场、能输口令，
-              密钥来自他的记忆，而不是这台机器。
-            -->
-            <el-alert class="backup-pii-tip" type="warning" :closable="false" show-icon>
-              <template #title>自动备份是<b>明文</b>文件</template>
-              里面含学号、身份证号、心理摸排等学生信息，请指向本机磁盘或只有你能看到的位置。
-              要放进 U 盘 / 网盘或发给别人，请改用上面的<b>「导出加密备份」</b>——
-              它带口令，口令丢失则无法恢复。
-            </el-alert>
+          <div class="backup-status" :class="`backup-status--${backupState.tone}`">
+            <span class="backup-status__dot" aria-hidden="true"></span>
+            <span class="backup-status__text">{{ backupState.text }}</span>
           </div>
 
-          <!-- 更新前备份与回滚（批次六 · 8a）：安装更新之前应用会自动留一份，
+          <!-- 更新前备份（批次六 · 8a）：安装更新之前应用会自动留一份，
                新版本有问题时可以一键回到更新之前。 -->
-          <div class="backup-block">
-            <div class="backup-block__head">
-              <span class="backup-block__title">更新前备份</span>
-              <div class="backup-block__actions">
-                <el-button size="small" :disabled="!isElectronMode || preUpdateBusy" @click="loadPreUpdateBackups">
-                  {{ preUpdateBusy ? '读取中…' : '刷新' }}
-                </el-button>
-              </div>
-            </div>
+          <div v-if="isElectronMode" class="pre-update-line">
+            <el-button link type="primary" class="pre-update-line__btn" @click="togglePreUpdate">
+              {{ preUpdateLabel }}
+            </el-button>
+            <el-button size="small" plain :disabled="preUpdateBusy" @click="loadPreUpdateBackups">
+              {{ preUpdateBusy ? '读取中…' : '刷新' }}
+            </el-button>
+          </div>
 
-            <div v-if="!isElectronMode" class="form-tip">
-              自动更新与更新前备份在安装版中提供，网页预览版不包含。
-            </div>
-            <div v-else-if="preUpdateError" class="storage-error">{{ preUpdateError }}</div>
+          <div v-if="isElectronMode && preUpdateOpen" class="pre-update-list">
+            <div v-if="preUpdateError" class="storage-error">{{ preUpdateError }}</div>
             <template v-else>
               <!-- 三个分支都按"手上到底有什么"来判，而不是按"缺什么"：
                    列表只在**真有这份数据**时渲染（写成 `v-else` 的否定式，空/null
                    就会掉进渲染列表那一支，抛 reading 'items' of null）；
                    "还没有"只在**查完了**（不是读取中）才敢说 —— 读取中显示它，
                    等于替一个还没查过的结果下结论，刷新时会闪一下，像备份丢了。 -->
-              <div v-if="preUpdate && preUpdate.items.length" class="pre-update-list">
+              <div v-if="preUpdate && preUpdate.items.length">
                 <div v-for="it in preUpdate.items" :key="it.name" class="backup-row">
                   <span class="backup-row__label backup-row__label--stamp">{{ preUpdateDateText(it.date) }}</span>
                   <span class="backup-row__value" :title="it.name">
@@ -478,35 +334,118 @@
               <div v-if="preUpdate" class="form-tip">
                 只保留最近 <b>{{ preUpdate.keepMax }}</b> 份；已经换过版本、且超过
                 {{ preUpdate.pruneAfterDays }} 天的会自动清理。
-                这个目录固定在应用数据目录下（<b>不受</b>上面「备份目录」设置的影响）——
+                这个目录固定在应用数据目录下（<b>不受</b>下面「备份目录」设置的影响）——
                 更新前的那一份必须写在本机数据旁边，才谈得上"一定有"。
               </div>
             </template>
           </div>
 
-          <div class="data-stats">
-            <div class="data-stat-item" v-for="(count, key) in dataStats" :key="key">
-              <span class="data-stat-item__label">{{ key }}</span>
-              <span class="data-stat-item__value">{{ count }}</span>
-            </div>
-          </div>
+          <el-collapse class="data-details">
+            <el-collapse-item name="more">
+              <template #title>
+                <span class="details-title">详情与更多操作</span>
+              </template>
 
-          <!-- 操作日志保留天数（批次四 · 4A）：日志页会一直攒，得有个上限，
-               而且上限该由用户定 —— 有的人要"查半年"，有的人嫌占地方。 -->
-          <div class="log-retention">
-            <span class="log-retention__label">操作日志保留</span>
-            <el-select v-model="logsRetentionDays" size="small" style="width: 120px" aria-label="日志保留天数" @change="saveLogsRetention">
-              <el-option v-for="d in LOG_RETENTION_OPTIONS" :key="d" :label="`${d} 天`" :value="d" />
-            </el-select>
-            <span class="log-retention__hint">
-              超过 {{ logsRetentionDays }} 天的日志会自动清理（最多保留 {{ MAX_LOGS }} 条）。
-            </span>
-          </div>
+              <div class="data-actions data-actions--grid">
+                <el-button @click="exportEncryptedData"><el-icon><Lock /></el-icon> 导出加密备份</el-button>
+                <el-button @click="downloadTemplate"><el-icon><Document /></el-icon> 下载导入模板</el-button>
+                <el-button :disabled="!isElectronMode" @click="exportDiagnosticsInfo"><el-icon><FirstAidKit /></el-icon> 导出诊断信息</el-button>
+              </div>
+
+              <!-- F3：这几个按钮以前只有一句"备份与迁移功能已整合于此"，
+                   用户分不清"导出全部数据"和"导出加密备份"有什么区别、
+                   更不知道"导入模板"根本不是备份（拿它去恢复只会得到一张空表）。 -->
+              <ul class="data-legend">
+                <li><b>备份到文件</b>：明文 JSON，含全部记录。<span class="data-legend__use">换机、留档</span></li>
+                <li><b>导出加密备份</b>：口令加密后的 JSON，可放 U 盘/网盘。<span class="data-legend__use">口令丢失无法恢复</span></li>
+                <li><b>从文件恢复</b>：从上面两种文件恢复，<span class="data-legend__use">整体替换</span>当前数据（导入前会列出将被清空的栏目）</li>
+                <li><b>下载导入模板</b>：批量录入学生用的 <b>CSV 空表</b>，不是备份，不能用来恢复</li>
+                <li><b>导出诊断信息</b>：出问题时用。生成一份 <b>txt</b> 记录版本、数据目录占用、崩溃与界面报错，<span class="data-legend__use">只有计数、没有学生数据，可安全发出去</span></li>
+              </ul>
+
+              <!-- 自动备份：F1 目录可配置 + F2 固定入口 + F5 失败可见 -->
+              <div class="backup-block">
+                <div class="backup-block__head">
+                  <span class="backup-block__title">自动备份</span>
+                  <div class="backup-block__actions">
+                    <el-button size="small" :disabled="backupBusy" @click="runBackupNow">立即备份一次</el-button>
+                    <el-button size="small" :disabled="!isElectronMode || backupBusy" @click="chooseBackupDir">选择目录</el-button>
+                    <el-button size="small" plain :disabled="!hasCustomBackupDir || backupBusy" @click="resetBackupDir">
+                      恢复默认目录
+                    </el-button>
+                  </div>
+                </div>
+
+                <div class="backup-row">
+                  <span class="backup-row__label">备份目录</span>
+                  <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
+                </div>
+                <div class="backup-row">
+                  <span class="backup-row__label">固定入口</span>
+                  <span class="backup-row__value">
+                    <code>最新备份.json</code> —— 就在上面这个目录里，永远指向最新一份，不用去认时间戳
+                  </span>
+                </div>
+
+                <div class="form-tip">
+                  每 7 天自动备份一次，目录内最多保留 <b>20 份</b>历史文件（只清理本应用写出的
+                  <code>教育工作台-自动备份-*.json</code>，目录里你自己的文件不会被删）。
+                  数据本身仍存在应用数据目录里，改这里只是决定"备份副本放哪儿"。
+                </div>
+
+                <!--
+                  自动备份刻意**不加密**，这里必须说清为什么、以及该怎么办。
+                  加密得有个密钥：自动备份是静默的、没人能当场输口令，只能把密钥交给
+                  系统凭据服务（DPAPI）存在本机 —— 那等于把备份绑死在"这台电脑的这个
+                  Windows 账户"上，换机、重装、重建账户都解不开。而"电脑坏了，把备份
+                  拿到新机器上恢复"恰恰是备份存在的首要理由；为了防泄露把这件首要的事
+                  做废，是拿用户真正需要的东西去换他未必遇到的场景。
+                  于是取舍定为：本地自动备份保持明文（**可恢复性优先**），
+                  往外带的需求交给带口令的「导出加密备份」—— 那里用户在场、能输口令，
+                  密钥来自他的记忆，而不是这台机器。
+                -->
+                <el-alert class="backup-pii-tip" type="warning" :closable="false" show-icon>
+                  <template #title>自动备份是<b>明文</b>文件</template>
+                  里面含学号、身份证号、心理摸排等学生信息，请指向本机磁盘或只有你能看到的位置。
+                  要放进 U 盘 / 网盘或发给别人，请改用上面的<b>「导出加密备份」</b>——
+                  它带口令，口令丢失则无法恢复。
+                </el-alert>
+              </div>
+
+              <div class="data-stats">
+                <div class="data-stat-item" v-for="(count, key) in dataStats" :key="key">
+                  <span class="data-stat-item__label">{{ key }}</span>
+                  <span class="data-stat-item__value">{{ count }}</span>
+                </div>
+              </div>
+
+              <!-- 操作日志保留天数（批次四 · 4A）：日志页会一直攒，得有个上限，
+                   而且上限该由用户定 —— 有的人要"查半年"，有的人嫌占地方。 -->
+              <div class="log-retention">
+                <span class="log-retention__label">操作日志保留</span>
+                <el-select v-model="logsRetentionDays" size="small" style="width: 120px" aria-label="日志保留天数" @change="saveLogsRetention">
+                  <el-option v-for="d in LOG_RETENTION_OPTIONS" :key="d" :label="`${d} 天`" :value="d" />
+                </el-select>
+                <span class="log-retention__hint">
+                  超过 {{ logsRetentionDays }} 天的日志会自动清理（最多保留 {{ MAX_LOGS }} 条）。
+                </span>
+              </div>
+
+              <!-- 破坏性操作单独放在最底下，不跟"备份到文件"并排 ——
+                   恢复厂离备份按钮一个手滑的距离，是最不该发生的误触。 -->
+              <div class="danger-block">
+                <el-button type="danger" plain @click="factoryReset"><el-icon><Delete /></el-icon> 恢复出厂</el-button>
+                <span class="danger-block__tip">清空所有学生与记录，不可撤销。清空前请先「备份到文件」留一份。</span>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
         </el-card>
 
-        <!-- 数据与存储（批次五 · 7b）：把"数据在哪、有多大、卸载会不会丢"说清楚。
-             在这之前，整页只有一句"数据存储：IndexedDB"，用户既找不到那个目录，
-             也不知道它占了多少 —— 于是"卸载重装会不会丢数据"只能靠猜。 -->
+        <!-- 数据与存储（批次五 · 7b / 批次六压缩）。
+             它要回答的只有两个问题："数据在哪、有多大"和"卸载会不会丢" ——
+             原先一块卡面把这两句 + 一份子目录明细全摊开，现在压成一行 + 详情。
+             块本身保留：这是全页唯一的**只读**块（app:storageInfo 不写任何数据，
+             与备份、与迁移都无关）。 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
@@ -517,15 +456,12 @@
 
           <div class="storage-row">
             <span class="storage-row__label">数据位置</span>
-            <span class="storage-row__value" :title="storagePathText">{{ storagePathText }}</span>
+            <span class="storage-row__value" :title="storagePathText">{{ storagePathText || '读取中…' }}</span>
             <el-button
               size="small"
               :disabled="!isElectronMode || storageBusy || !storagePathText"
               @click="openDataDir"
             >打开文件夹</el-button>
-            <el-button size="small" plain :disabled="!isElectronMode || storageBusy" @click="loadStorageInfo">
-              {{ storageBusy ? '统计中…' : '重新统计' }}
-            </el-button>
           </div>
 
           <!-- 网页预览版没有本地文件夹通道：如实说一句，而不是显示一份 0 B 明细 -->
@@ -536,35 +472,61 @@
             {{ storageError }}
           </div>
 
-          <div v-if="storageInfo" class="storage-breakdown">
-            <div v-for="e in storageInfo.entries" :key="e.name" class="storage-item">
-              <span class="storage-item__name" :title="e.name">{{ storageLabel(e.name) }}</span>
-              <span class="storage-item__size">{{ e.readable === false ? '—' : formatBytes(e.bytes) }}</span>
-            </div>
-            <div v-if="!storageInfo.entries.length" class="form-tip">
-              目录还是空的 —— 录入第一条数据后这里就会出现明细。
-            </div>
-          </div>
+          <el-collapse class="data-details">
+            <el-collapse-item name="storage">
+              <template #title>
+                <span class="details-title">目录明细与占用</span>
+              </template>
 
-          <div class="backup-row" style="margin-top: 12px">
-            <span class="backup-row__label">备份目录</span>
-            <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
-          </div>
+              <div class="storage-row">
+                <span class="storage-row__label">统计</span>
+                <span class="storage-row__value">明细按子目录列出（模型文件通常占绝大多数）</span>
+                <el-button size="small" plain :disabled="!isElectronMode || storageBusy" @click="loadStorageInfo">
+                  {{ storageBusy ? '统计中…' : '重新统计' }}
+                </el-button>
+              </div>
 
-          <el-alert class="storage-keep-tip" type="info" :closable="false" show-icon>
-            <template #title>卸载软件<b>不会</b>删除数据</template>
-            学生档案、谈话记录、设置全部存在上面这个「数据位置」里，它是系统给每个用户分开的用户目录，
-            不在安装目录内。卸载、重装、换新版本安装包都不会动它。
-            真要清空数据，请用上面的「恢复出厂」（有二次确认）；清空前建议先「导出全部数据」留一份。
-          </el-alert>
+              <div v-if="storageInfo" class="storage-breakdown">
+                <div v-for="e in storageInfo.entries" :key="e.name" class="storage-item">
+                  <span class="storage-item__name" :title="e.name">{{ storageLabel(e.name) }}</span>
+                  <span class="storage-item__size">{{ e.readable === false ? '—' : formatBytes(e.bytes) }}</span>
+                </div>
+                <div v-if="!storageInfo.entries.length" class="form-tip">
+                  目录还是空的 —— 录入第一条数据后这里就会出现明细。
+                </div>
+              </div>
+
+              <div class="backup-row" style="margin-top: 12px">
+                <span class="backup-row__label">备份目录</span>
+                <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
+              </div>
+
+              <el-alert class="storage-keep-tip" type="info" :closable="false" show-icon>
+                <template #title>卸载软件<b>不会</b>删除数据</template>
+                学生档案、谈话记录、设置全部存在上面这个「数据位置」里，它是系统给每个用户分开的用户目录，
+                不在安装目录内。卸载、重装、换新版本安装包都不会动它。
+                真要清空数据，请用上一张卡「详情与更多操作」里的「恢复出厂」（有二次确认）；
+                清空前建议先「备份到文件」留一份。
+              </el-alert>
+            </el-collapse-item>
+          </el-collapse>
         </el-card>
+
+        <!-- 数据体检（批次六：从侧边栏搬来，第 5 栏）。
+             与 /health 那一页是同一个组件（components/settings/DataCheckPanel.vue）——
+             一条 Alt+9 之外的入口。三条既有入口（Alt+9、通知中心的跳转、AI 问答的
+             体检意图）都还指着 /health 那条路由，所以这里嵌一份，而不是把路由挪过来。 -->
+        <DataCheckPanel />
 
         <!-- 数据迁移（批次六 · 8c）：7c 起每次启动都会检查数据结构版本，
              但结论当时只留在内存里的一句错误字符串上 —— 只有"失败"才出声，
              用户看不到这次启动究竟迁了没迁、现在是什么版本。
              这一张卡把那句话说全，并且给「迁移前留底」开了一个出口：
-             它一直写在那儿，却谁也够不着。 -->
-        <el-card shadow="never" class="settings-card">
+             它一直写在那儿，却谁也够不着。
+             批次六又加一道条件：**没有留底、也没有出错时整张卡不出现**。
+             这台机器上从没迁过（绝大多数人），卡面就只剩一句"还没有留底" ——
+             那不是信息，是噪音；真发生时它自己会冒出来。 -->
+        <el-card v-if="showMigrationCard" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🧬 数据迁移</span>
@@ -654,7 +616,84 @@
           </div>
         </el-card>
 
-        <!-- 帮助与反馈（批次四 · 4B / 4C） -->
+      </section>
+
+      <!-- ── 6 授权与帮助 ── -->
+      <section v-show="activeSettingsTab === 'tier'" class="settings-pane">
+        <!-- 授权与升级（批次六压缩）。
+             原先卡面是：状态块三行 + 四个按钮（含"提前结束试用"与"查看专业版能力"）
+             + 一个折叠的档位矩阵 + 一行版本号。现在压成"一行状态 + 两个按钮"：
+               · 「提前结束试用」删掉（那件事一年点不到一次，两个入口都删，见 TrialBadge）；
+               · 「查看专业版能力」删掉，档位矩阵也删掉 —— 它们与「升级档位」说的是
+                 同一件事，而"哪一档有什么"的唯一正确来源是代码里的档位定义，
+                 由 utils/tierDoc.js 现算一份给浏览器看（那是唯一不会手抄错的做法）；
+               · 版本号那一行并进卡底（原「应用信息」卡整卡撤掉）。
+             激活码的输入框与验签流程原样保留：它是这一卡真正要干的事。 -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🔑 授权与升级</span>
+              <span class="card-badge" :class="licenseBadgeClass">{{ licenseBadgeText }}</span>
+            </div>
+          </template>
+
+          <div class="license-line">
+            <span class="license-line__tier">{{ tierLabel }}</span>
+            <span class="license-line__meta">{{ licenseLineMeta }}</span>
+          </div>
+
+          <div class="license-actions">
+            <el-button type="primary" class="license-activate-btn" @click="licenseDialogVisible = true">
+              <el-icon><Key /></el-icon> 输入激活码
+            </el-button>
+            <el-button plain @click="goUpgrade">升级档位</el-button>
+          </div>
+
+          <p class="card-hint">{{ licenseHint }}</p>
+
+          <el-dialog v-model="licenseDialogVisible" title="激活授权" width="460px" append-to-body>
+            <p class="license-dialog__tip">粘贴激活码（可含空格与换行，自动清理）。激活码离线验签，不会上传任何数据。</p>
+            <el-input
+              v-model="licenseCode"
+              type="textarea"
+              :rows="5"
+              placeholder="粘贴激活码…"
+              @input="licenseCode = licenseCode.replace(/\s+/g, '')"
+            />
+            <div v-if="licenseError" class="license-dialog__error">{{ licenseError }}</div>
+            <template #footer>
+              <el-button @click="licenseDialogVisible = false">暂时不激活，使用基础版</el-button>
+              <el-button type="primary" :loading="licenseActivating" @click="submitLicense">激活</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 关于（原「应用信息」卡并进来的一行）。
+               版本号仍可连点 5 次解锁高级入口（隐藏入口，不改）。
+               批次 0 把左上角那句"教育工作台 v… · 离线优先"摘掉之后，
+               它落在这一行 —— 想找版本号时，人本来就会来设置里找。 -->
+          <div class="about-line">
+            <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">
+              教育工作台 v{{ appVersion }}
+            </span>
+            · 离线运行 · 数据在本机 ·
+            {{ isElectronMode ? 'Electron 桌面端（IndexedDB + 用户目录）' : '浏览器（IndexedDB / localStorage 兜底）' }}
+            <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain">高级入口已解锁</el-tag>
+          </div>
+          <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——
+               解锁后它才存在，平时在页面上看不见。 -->
+          <div v-if="advancedUnlocked" class="about-line about-line--adv">
+            <el-button link type="primary" size="small" @click="openFeedback">
+              带诊断信息的反馈
+            </el-button>
+          </div>
+        </el-card>
+
+        <!-- 帮助与反馈（批次四 · 4B / 4C；批次六只留「意见反馈」）：
+             原先这里还有一个「一键导出诊断包」，它与反馈对话框里的「附带诊断信息」
+             勾选是同一件事，又与「导出诊断信息(txt)」是第三处 —— 三处都在做"把
+             环境信息打包发出去"。留下用户真正会点的那一个。
+             「接收反馈的邮箱」搬进了反馈对话框：它只影响那个「用邮件发送」按钮，
+             摆在按钮旁边才说得通（设置页这边只负责存）。 -->
         <el-card shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
@@ -663,44 +702,20 @@
           </template>
           <div class="help-actions">
             <el-button @click="openFeedback"><el-icon><ChatDotRound /></el-icon> 意见反馈</el-button>
-            <el-button :disabled="!isElectronMode || exportingPackage" @click="exportPackage">
-              <el-icon><FirstAidKit /></el-icon>
-              {{ exportingPackage ? '正在导出…' : '一键导出诊断包' }}
-            </el-button>
           </div>
-          <ul class="data-legend">
-            <li>
-              <b>意见反馈</b>：遇到问题、或者有想加的功能，从这里写。
-              <span class="data-legend__use">两条发送方式：调起邮件 / 存成反馈包自己发</span>
-            </li>
-            <li>
-              <b>一键导出诊断包</b>：一个 zip，含运行环境、脱敏后的操作日志、报错记录、数据条数。
-              <span class="data-legend__use">不含学生姓名、学号、成绩，可安全发出去</span>
-            </li>
-          </ul>
-          <div class="feedback-email">
-            <span class="feedback-email__label">接收反馈的邮箱</span>
-            <el-input
-              v-model="feedbackEmail"
-              size="small"
-              style="width: 260px"
-              placeholder="填了才能用「邮件发送」"
-              aria-label="接收反馈的邮箱"
-              @change="saveFeedbackEmail"
-            />
-            <span class="feedback-email__hint">
-              这是<b>收件人</b>地址（开发者或你自己）。留空时反馈对话框里的「用邮件发送」
-              不可用，「保存反馈包」照常能用。
-            </span>
-          </div>
+          <p class="card-hint">
+            遇到问题、或者有想加的功能，从这里写。两条路都能真的送到开发者手里：
+            调起邮件发送，或者存成一个反馈包自己发。接收反馈的邮箱在对话框里填。
+          </p>
         </el-card>
 
         <!--
-          软件更新（批次五 · 7d）。
-          这块的重点不是"检查更新"这个按钮，而是**把更新通道的状态如实说出来**：
-          没有内置更新地址的安装包（离线交付的常态）必须在这里写明，
-          否则用户点一下"检查更新"没反应，或者永远显示"已是最新"，
-          会以为自己站在最新版上，而这条通道其实根本不存在。
+          软件更新（批次五 · 7d；批次六精简）。
+          卡面只留"当前版本 + 有新版时才出现的按钮" —— 其余（更新通道状态、更新方式、
+          更新记录、那句"更新不动数据"）收进详情。
+          但**「不能自动更新」那句提醒留在卡面**：没有内置更新地址的安装包（离线交付
+          的常态）必须当面说清，否则用户点一下"检查更新"没反应、或者永远显示"已是最新"，
+          会以为自己站在最新版上。
         -->
         <el-card shadow="never" class="settings-card">
           <template #header>
@@ -716,16 +731,6 @@
             <div class="info-row">
               <span class="info-label">当前版本</span>
               <span class="info-value">v{{ updateS.currentVersion || appVersion }}</span>
-            </div>
-            <!-- 这一行叫「更新通道」（去哪儿查），下面那组单选叫「更新方式」（怎么查）——
-                 两个都叫"更新方式"的话，同一张卡上有两行同名、值却是两码事。 -->
-            <div class="info-row">
-              <span class="info-label">更新通道</span>
-              <span class="info-value">
-                <template v-if="!isElectronMode">网页预览版不提供自动更新</template>
-                <template v-else-if="updateS.source.ok">随安装包内置的更新地址</template>
-                <template v-else>没有内置更新地址</template>
-              </span>
             </div>
             <div v-if="updateS.available" class="info-row">
               <span class="info-label">新版本</span>
@@ -793,76 +798,61 @@
             <span v-if="updateS.checkedAt" class="upd-checked">上次检查：{{ relativeTime(updateS.checkedAt) }}</span>
           </div>
 
-          <!-- 更新方式三档。改完立刻落到主进程（写 update-pref.json），不是等"保存"。 -->
-          <div class="upd-strategy">
-            <div class="upd-strategy__label">更新方式</div>
-            <el-radio-group
-              :model-value="updateS.strategy"
-              :disabled="!isElectronMode || strategyBusy"
-              @change="changeStrategy"
-            >
-              <el-radio-button v-for="opt in STRATEGY_LABELS" :key="opt.value" :value="opt.value">
-                {{ opt.label }}
-              </el-radio-button>
-            </el-radio-group>
-            <div class="upd-strategy__hint">{{ strategyHint }}</div>
-          </div>
+          <el-collapse class="data-details">
+            <el-collapse-item name="upd">
+              <template #title>
+                <span class="details-title">更新通道、更新方式与更新记录</span>
+              </template>
 
-          <!-- 更新历史（最近 5 条）。空的时候说清楚"还没有记录"，而不是留一片空白。 -->
-          <div class="upd-history">
-            <div class="upd-history__label">更新记录</div>
-            <ul v-if="updateS.history.length" class="upd-history__list">
-              <li v-for="(h, i) in updateS.history" :key="h.at + i">
-                <span class="upd-history__time">{{ relativeTime(h.at) }}</span>
-                <span class="upd-history__action">{{ h.action }}</span>
-                <span v-if="h.version" class="upd-history__version">v{{ h.version }}</span>
-              </li>
-            </ul>
-            <div v-else class="upd-history__empty">还没有更新记录。</div>
-          </div>
+              <!-- 这一行叫「更新通道」（去哪儿查），下面那组单选叫「更新方式」（怎么查）——
+                   两个都叫"更新方式"的话，同一张卡上有两行同名、值却是两码事。 -->
+              <div class="info-row">
+                <span class="info-label">更新通道</span>
+                <span class="info-value">
+                  <template v-if="!isElectronMode">网页预览版不提供自动更新</template>
+                  <template v-else-if="updateS.source.ok">随安装包内置的更新地址</template>
+                  <template v-else>没有内置更新地址</template>
+                </span>
+              </div>
 
-          <el-alert class="upd-alert" type="info" :closable="false" show-icon>
-            <template #title>更新只换程序本体，不动您的数据</template>
-            学生档案、谈话记录、设置都在用户目录里，升级不会碰它们。
-            AI 模型也不随更新走 —— 那是几个 GB 的文件，请在「本地模型」页单独下载和管理。
-          </el-alert>
+              <!-- 更新方式三档。改完立刻落到主进程（写 update-pref.json），不是等"保存"。 -->
+              <div class="upd-strategy">
+                <div class="upd-strategy__label">更新方式</div>
+                <el-radio-group
+                  :model-value="updateS.strategy"
+                  :disabled="!isElectronMode || strategyBusy"
+                  @change="changeStrategy"
+                >
+                  <el-radio-button v-for="opt in STRATEGY_LABELS" :key="opt.value" :value="opt.value">
+                    {{ opt.label }}
+                  </el-radio-button>
+                </el-radio-group>
+                <div class="upd-strategy__hint">{{ strategyHint }}</div>
+              </div>
+
+              <!-- 更新历史（最近 5 条）。空的时候说清楚"还没有记录"，而不是留一片空白。 -->
+              <div class="upd-history">
+                <div class="upd-history__label">更新记录</div>
+                <ul v-if="updateS.history.length" class="upd-history__list">
+                  <li v-for="(h, i) in updateS.history" :key="h.at + i">
+                    <span class="upd-history__time">{{ relativeTime(h.at) }}</span>
+                    <span class="upd-history__action">{{ h.action }}</span>
+                    <span v-if="h.version" class="upd-history__version">v{{ h.version }}</span>
+                  </li>
+                </ul>
+                <div v-else class="upd-history__empty">还没有更新记录。</div>
+              </div>
+
+              <el-alert class="upd-alert" type="info" :closable="false" show-icon>
+                <template #title>更新只换程序本体，不动您的数据</template>
+                学生档案、谈话记录、设置都在用户目录里，升级不会碰它们。
+                AI 模型也不随更新走 —— 那是几个 GB 的文件，请在设置页「本地模型」里单独下载和管理。
+              </el-alert>
+            </el-collapse-item>
+          </el-collapse>
         </el-card>
-
-        <!-- 应用信息 -->
-        <el-card shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">ℹ️ 应用信息</span>
-            </div>
-          </template>
-          <div class="app-info">
-            <div class="info-row">
-              <span class="info-label">版本</span>
-              <span class="info-value">
-                <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">v{{ appVersion }}</span>
-                <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain" style="margin-left: 8px">
-                  高级入口已解锁
-                </el-tag>
-              </span>
-            </div>
-            <div class="info-row"><span class="info-label">运行方式</span><span class="info-value">离线运行 · 数据在本机</span></div>
-            <div class="info-row"><span class="info-label">运行环境</span><span class="info-value">{{ isElectronMode ? 'Electron 桌面端' : '浏览器' }}</span></div>
-            <div class="info-row"><span class="info-label">数据存储</span><span class="info-value">IndexedDB（localStorage 兜底）</span></div>
-            <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——
-                 解锁后它才存在，平时在页面上看不见。 -->
-            <div v-if="advancedUnlocked" class="info-row">
-              <span class="info-label">高级入口</span>
-              <span class="info-value">
-                <el-button link type="primary" size="small" @click="openFeedback">
-                  带诊断信息的反馈
-                </el-button>
-              </span>
-            </div>
-          </div>
-        </el-card>
-          </el-tab-pane>
-        </el-tabs>
-      </div>
+      </section>
+    </div>
 
     <!-- 意见反馈（批次四 · 4B）：正文拼装与校验都在 utils/feedback.js 里 -->
     <FeedbackDialog
@@ -870,12 +860,13 @@
       :app-info="feedbackAppInfo"
       :email="feedbackEmail"
       :on-save-package="saveFeedbackPackage"
+      @update:email="saveFeedbackEmail"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, readMirror } from '../utils/theme'
@@ -895,16 +886,19 @@ import { readableIpcError } from '../utils/ipcError'
 import { relativeTime, TERM_OPTIONS } from '../utils/dates'
 import { termOptions } from '../utils/term'
 import { APP_VERSION } from '../utils/version'
-import { DEFAULT_RULES, scanAlerts } from '../utils/alertRules'
 import { LOG_RETENTION_DEFAULT, MAX_LOGS, pruneLogs } from '../utils/operationLog'
 import { DEFAULT_FEEDBACK_EMAIL } from '../utils/feedback'
 import { dataStatsOf, buildDiagnosticsPayload } from '../utils/diagnosticsExport'
 import { exportDiagnosticPackage } from '../utils/ebridge'
+import { openTierDoc } from '../utils/tierDoc'
 import { useTierStore } from '../features/tierStore'
 import FeedbackDialog from '../components/feedback/FeedbackDialog.vue'
-import { RULE_DESCRIPTIONS } from '../utils/ai/alertPanel'
 import { managedClasses, classInfoOf, classInfoPatch, toClassNameList } from '../utils/classList'
-import StatusBadge from '../components/data-display/StatusBadge.vue'
+// 批次六：「本地模型」「数据体检」从侧边栏搬进设置页的两栏。
+// 搬的是**同一份组件**，不是复制一份内容 —— 单独那一页（/models、/health）
+// 也还在（隐藏了侧边栏入口），两处渲染同一个东西，不会各自长歪。
+import ModelPanel from '../components/model/ModelPanel.vue'
+import DataCheckPanel from '../components/settings/DataCheckPanel.vue'
 import {
   updateState,
   updateStatusText,
@@ -921,9 +915,37 @@ const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
 
-// ===== 设置页两层结构（批次：UI 交互重构）=====
-// 常用设置 / 系统管理 两个 tab；身份信息摘要条常驻，编辑表单折叠展开。
-const activeSettingsTab = ref('common')
+// ===== 设置页结构（批次六：上部导航栏 · 6 栏）=====
+// 原先是一个 el-tabs（常用设置 / 系统管理），内容按"是哪一批加进来的"堆在
+// 两个 pane 里 —— 结果"系统管理"那一屏塞了十来张卡，想找"备份"得先猜它在哪一屏。
+// 现在按"用户想干什么"分 6 栏，导航条固定在页面上部（手机上的分段控件样式）。
+// 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
+const SETTINGS_TABS = [
+  { key: 'profile', icon: '👤', label: '个人信息' },
+  { key: 'class', icon: '🎓', label: '班级与学期' },
+  { key: 'display', icon: '🌗', label: '显示' },
+  { key: 'models', icon: '🤖', label: '本地模型' },
+  { key: 'data', icon: '💾', label: '数据与备份' },
+  { key: 'tier', icon: '🔑', label: '授权与帮助' }
+]
+const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
+
+// 支持 /settings?tab=models 这种直达：AI 面板的空态指路、试用徽章的「去设置」、
+// 试用到期的提示都往这儿跳。老的两栏名字留作别名 ——
+//   common 当年是第一屏（身份 + 显示 + 数据…），落到「班级与学期」最接近人找的东西；
+//   sys 是系统管理，实质就是授权与更新那几张卡，落在「授权与帮助」。
+// 认不出来的值一律回第一栏，而不是把页面留在一片空白上。
+const LEGACY_TAB_ALIAS = { common: 'class', sys: 'tier' }
+function normalizeTab(raw) {
+  const t = LEGACY_TAB_ALIAS[raw] || raw
+  return SETTINGS_TAB_KEYS.includes(t) ? t : 'profile'
+}
+
+const activeSettingsTab = ref(normalizeTab(route.query.tab))
+// 地址栏里的 tab 变了（含页内自己 push）就跟着切。
+// 导航条与页面用的是同一份状态：改 ref 就是改高亮，两边不需要各自同步。
+watch(() => route.query.tab, (t) => { activeSettingsTab.value = normalizeTab(t) })
+
 const profileFormOpen = ref([])
 function toggleProfileForm() {
   profileFormOpen.value = profileFormOpen.value.includes('form') ? [] : ['form']
@@ -933,12 +955,11 @@ const appVersion = ref(APP_VERSION)
 const isElectronMode = isElectron()
 const tierStore = useTierStore()
 
-// ===== 账户与授权（1.1）=====
+// ===== 授权与升级（1.1；批次六压缩）=====
 const licenseDialogVisible = ref(false)
 const licenseCode = ref('')
 const licenseError = ref('')
 const licenseActivating = ref(false)
-const tierIds = ['basic', 'standard', 'pro', 'team']
 
 const tierLabel = computed(() => tierStore.tierLabel)
 const licenseBadgeText = computed(() => {
@@ -948,37 +969,37 @@ const licenseBadgeText = computed(() => {
 })
 const licenseBadgeClass = computed(() => (tierStore.activated ? 'badge-ok' : ''))
 
-const licenseMatrix = computed(() => [
-  { key: 'ai', name: 'AI 助手', basic: false, standard: true, pro: true, team: true },
-  { key: 'ai_plan', name: 'AI 规划（3B/7B）', basic: false, standard: false, pro: true, team: true },
-  { key: 'nl_write', name: '自然语言改数据', basic: false, standard: false, pro: true, team: true },
-  { key: 'multi_dev', name: '多端同步（局域网直连）', basic: false, standard: false, pro: false, team: true },
-  { key: 'student_client', name: '班干部客户端', basic: false, standard: false, pro: false, team: true }
-])
-function tierNameOf(t) {
-  return { basic: '基础版', standard: '标准版', pro: '专业版', team: '协作版' }[t] || t
-}
+// 卡面那一行小字。激活后是"编号 + 有效期"（主进程验签结果里的 lic / exp），
+// 试用中是"还剩几天"，都没有时明说基础版差在哪 —— 留一片空白只会让人以为没读到。
+const licenseLineMeta = computed(() => {
+  if (tierStore.activated) {
+    const info = tierStore.licenseInfo || {}
+    const parts = []
+    if (info.lic) parts.push(`编号 ${info.lic}`)
+    if (info.exp) parts.push(`有效期至 ${String(info.exp).slice(0, 10)}`)
+    return parts.length ? parts.join(' · ') : '已激活'
+  }
+  if (tierStore.trial) return `全功能可用 · 还剩 ${tierStore.trialDaysLeft} 天`
+  return '基础版：完整的班级运维工具，不含 AI 助手'
+})
+const licenseHint = computed(() => (
+  tierStore.trial
+    ? '试用期录入的数据永久保留；到期回落基础版（不含 AI），随时可输入激活码转正。'
+    : '激活码离线验签，不联网、不上传任何数据。'
+))
 
-/** 1.2：提前结束试用（二次确认）；结束 = 回落基础版，数据保留 */
-function confirmEndTrial() {
-  ElMessageBox.confirm(
-    '结束试用后立即回落到基础版（数据全部保留，仍可随时输入激活码转正）。确认结束？',
-    '提前结束试用',
-    { confirmButtonText: '结束试用', cancelButtonText: '继续试用', type: 'warning' }
-  ).then(() => {
-    tierStore.endTrial()
-    ElMessage.info('已结束试用，当前为基础版')
-  }).catch(() => { /* 用户取消 */ })
-}
-
-/** 1.2：专业版能力预览页 */
-function goTrialPreview() {
-  router.push('/trial-preview')
-}
-
-/** 1.4：升级页（档位对比/价格/激活码/购买） */
-function goUpgrade() {
-  router.push('/upgrade')
+/**
+ * 1.4：升级档位。
+ * 对比表不再在应用里再抄一份 —— "哪一档有什么"的唯一来源是代码里的档位定义，
+ * utils/tierDoc.js 拿它现算一份 HTML 交给浏览器打开。应用里那份矩阵与
+ * Upgrade.vue 的 planIds 就是同一份定义的两次手抄，早就开始分叉了。
+ */
+async function goUpgrade() {
+  try {
+    await openTierDoc()
+  } catch (e) {
+    ElMessage.error(`打不开档位对比页：${(e && e.message) || e}`)
+  }
 }
 
 async function submitLicense() {
@@ -1157,78 +1178,11 @@ const settingsForm = reactive({
   psychPeriod: 'month'
 })
 
-// ===== 预警规则（P2：开关 / 阈值 / 严重度 / 即时生效）=====
-// 阈值键与 alertRules.js 各 condition 里读的 settings.alertRules.xxx 一一对应，
-// 只列「可在设置里调」的 5 个（其余规则阈值是硬编码的既定制度口径）。
-const SEV_LABEL = { critical: '严重', warning: '警示', info: '提示' }
-const SEV_VARIANT = { critical: 'danger', warning: 'warning', info: 'info' }
-const CAT_LABEL = {
-  academic: '学业', psychology: '心理', talk: '谈话', family: '家庭',
-  attendance: '考勤', discipline: '处分', safety: '安全', activity: '活动', employment: '就业'
-}
-const THRESHOLD_KEYS = {
-  'gpa-low': { key: 'gpaThreshold', min: 0, max: 4, step: 0.1 },
-  'no-talk-l1': { key: 'l1TalkDays', min: 1, max: 90, step: 1 },
-  'no-talk-l2': { key: 'l2TalkDays', min: 1, max: 90, step: 1 },
-  'attendance-absent': { key: 'absentThreshold', min: 1, max: 30, step: 1 },
-  'attendance-low-rate': { key: 'attendanceRateThreshold', min: 1, max: 100, step: 1 }
-}
-const DEFAULT_THRESHOLDS = { gpaThreshold: 2.0, l1TalkDays: 7, l2TalkDays: 14, absentThreshold: 3, attendanceRateThreshold: 80 }
-
-const alertForm = reactive({ ...DEFAULT_THRESHOLDS, disabled: [] })
-function initAlertRules() {
-  const ar = store.settings?.alertRules || {}
-  for (const k of Object.keys(DEFAULT_THRESHOLDS)) alertForm[k] = ar[k] ?? DEFAULT_THRESHOLDS[k]
-  alertForm.disabled = Array.isArray(ar.disabled) ? [...ar.disabled] : []
-}
-initAlertRules()
-
-const currentAlerts = computed(() => scanAlerts(store))
-const hitsByRule = computed(() => {
-  const m = new Map()
-  for (const a of currentAlerts.value) {
-    const l = m.get(a.ruleId) || []
-    l.push(a)
-    m.set(a.ruleId, l)
-  }
-  return m
-})
-const rules = computed(() => DEFAULT_RULES.map(r => ({ ...r, hits: hitsByRule.value.get(r.id) || [] })))
-const disabledCount = computed(() => alertForm.disabled.length)
-
-function sevLabel(s) { return SEV_LABEL[s] || s }
-function sevVariant(s) { return SEV_VARIANT[s] || 'info' }
-function catLabel(c) { return CAT_LABEL[c] || c || '其他' }
-function descOf(r) { return RULE_DESCRIPTIONS[r.id] || '见规则定义' }
-function enabledOf(r) { return !alertForm.disabled.includes(r.id) }
-function toggleRule(r, on) {
-  alertForm.disabled = on
-    ? alertForm.disabled.filter(id => id !== r.id)
-    : [...alertForm.disabled, r.id]
-  saveAlerts(true)
-}
-function thresholdKeyOf(r) { return THRESHOLD_KEYS[r.id]?.key || '' }
-function thresholdMinOf(r) { return THRESHOLD_KEYS[r.id]?.min ?? 0 }
-function thresholdMaxOf(r) { return THRESHOLD_KEYS[r.id]?.max ?? 100 }
-function thresholdStepOf(r) { return THRESHOLD_KEYS[r.id]?.step ?? 1 }
-function setThreshold(r, v) {
-  const k = THRESHOLD_KEYS[r.id]?.key
-  if (!k) return
-  alertForm[k] = v
-  saveAlerts(true)
-}
-function saveAlerts(quiet = false) {
-  const thresholds = {}
-  for (const k of Object.keys(DEFAULT_THRESHOLDS)) thresholds[k] = alertForm[k]
-  store.settings = { ...store.settings, alertRules: { ...thresholds, disabled: [...alertForm.disabled] } }
-  store.markDirty('settings')
-  if (!quiet) ElMessage.success('预警规则已更新')
-}
-function resetAlerts() {
-  alertForm.disabled = []
-  for (const k of Object.keys(DEFAULT_THRESHOLDS)) alertForm[k] = DEFAULT_THRESHOLDS[k]
-  saveAlerts()
-}
+// ===== 预警规则：整块逻辑已随卡片一起撤掉（批次六）=====
+// 卡片为什么撤，模板「显示」那一栏的注释写了完整理由（那些开关写进的
+// settings.alertRules.disabled 全项目没有一个读者）。这里不再留半套代码：
+// 留着 scanAlerts / DEFAULT_RULES 的引用只会让人以为界面上还能调。
+// 老用户库里已存的 alertRules 仍被 utils/alertRules.js 读取，阈值照旧生效。
 
 // 概要条展示
 const briefInitial = computed(() => (settingsForm.userName || '?').slice(0, 1))
@@ -1348,7 +1302,15 @@ function saveClassInfo() {
 }
 
 /** 身份表单那一行「去班级清单 ▸」：滚到这张卡 */
-function focusClassCard() {
+/**
+ * 身份卡上的「去班级清单 ▸」：先切到第 2 栏，再滚过去。
+ * 班级那张卡现在住在 v-show 的 section 里 —— 切栏之前它是 display:none，
+ * 对隐藏元素 scrollIntoView 什么也不会做，人只会觉得按钮点了没反应。
+ * 切栏走路由（同一份状态），顺便让地址栏跟得上、刷新后还在这一栏。
+ */
+async function focusClassCard() {
+  await router.replace({ query: { ...route.query, tab: 'class' } })
+  await nextTick()
   const el = classCardEl.value?.$el || classCardEl.value
   if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
@@ -1503,7 +1465,10 @@ const backupState = computed(() => {
     return { tone: 'fail', text: `上次自动备份：失败 ❌ ${s.error || '未知原因'}（${base}）` }
   }
   if (!s.everSucceeded) {
-    return { tone: 'idle', text: '上次自动备份：还没备份过 —— 距上次成功超过 7 天会自动备份，也可以点上面的「立即备份一次」' }
+    // 指向的按钮得是**卡面上真看得见**的那一个：批次六把原先那排平铺的按钮收进
+    // 「详情与更多操作」之后，这句话还在说"点上面的「立即备份一次」"—— 那个按钮
+    // 已经折起来了，人照着点只会找不到（截图复查抓到的）。
+    return { tone: 'idle', text: '上次自动备份：还没备份过 —— 距上次成功超过 7 天会自动备份；想现在留一份，点上面的「备份到文件」' }
   }
   return { tone: 'ok', text: `上次自动备份：${relativeTime(s.lastBackupAt)} ✅` }
 })
@@ -1560,7 +1525,10 @@ async function runBackupNow() {
 // 用户既看不见也拿不走。现在能给出去。
 const migrationChecking = ref(false)
 const backupExporting = ref(false)
-const migrationBackup = ref(null)   // null = 还没读；其余见 migrationBackupInfo 的三种失败
+// **同步读一次**（不是 null 等 onMounted）：整张卡出不出现就取决于它，
+// 留到挂载后再读，会先画出一张卡、再把它抹掉 —— 那一闪比不显示更让人犯嘀咕。
+// 读的是 localStorage，本来就不需要等任何异步通道。
+const migrationBackup = ref(migrationBackupInfo())   // 形状见 migrationBackupInfo 的三种失败
 
 /** 本机数据的版本号，能说出来才说 —— 说不出来时宁可不显示，也不显示个猜的。
  *  `from` 为 0 是"连版本都读不出来"（`unreadable` 那一支），不叫 v0。 */
@@ -1600,6 +1568,19 @@ const migrationSummary = computed(() => {
 
 /** 没迁成的原因（空串 = 没出问题）。直接读 store 派生出来的那个，不另判一次。 */
 const migrationProblem = computed(() => store.migrationError || '')
+
+/**
+ * 「数据迁移」这张卡要不要出现。
+ *
+ * 出场条件只有三个：迁出过问题、留底还在、或者留底读不出来（corrupt/unavailable）。
+ * 都没有就整张卡不渲染 —— 从没迁过的机器（绝大多数）看到的只会是
+ * "这台机器上还没有迁移前的留底"，那不是信息，是噪音。
+ * `corrupt`/`unavailable` 必须算"要出现"：那是"磁盘上确实有一份、只是打不开"，
+ * 跟"从来没留过"完全是两回事，不能因为 ok===false 就一起藏了。
+ */
+const showMigrationCard = computed(() => (
+  !!migrationProblem.value || (!!migrationBackup.value && migrationBackup.value.reason !== 'none')
+))
 
 /** 卡片右上角的徽章。四种"没出问题"各有各的话，不合并成一个"正常"。 */
 const migrationBadge = computed(() => {
@@ -1680,6 +1661,23 @@ const preUpdate = ref(null)        // null = 还没问过；{ ok, dir, items, ke
 const preUpdateBusy = ref(false)
 const preUpdateError = ref('')
 const rollingBack = ref('')        // 正在回滚的那一份文件名（按钮转圈用）
+// 批次六：列表默认收起。卡面留一行"有 N 份更新前备份 ▸"，因为它才是
+// "更新出问题后能不能回到从前"这件事在页面上的唯一提示 ——
+// 折进详情里就等于告诉用户"这台机器上没有后路"。
+const preUpdateOpen = ref(false)
+
+const preUpdateLabel = computed(() => {
+  // 还不知道有几份时用中性说法，别先说"还没有"再改成"有 3 份"
+  // —— 那一下闪烁读起来像"刚才那份备份丢了"。
+  if (preUpdateBusy.value && !preUpdate.value) return '更新前备份：读取中…'
+  const n = preUpdate.value?.items?.length || 0
+  if (!n) return '更新前备份：还没有'
+  return `更新前备份：有 ${n} 份 ${preUpdateOpen.value ? '▴' : '▾'}`
+})
+
+function togglePreUpdate() {
+  preUpdateOpen.value = !preUpdateOpen.value
+}
 
 async function loadPreUpdateBackups() {
   if (!isElectronMode) return
@@ -1755,7 +1753,6 @@ async function exportDiagnosticsInfo() {
 /* ── 帮助与反馈（批次四 · 4B / 4C） ─────────────────────────────── */
 
 const feedbackVisible = ref(false)
-const exportingPackage = ref(false)
 const feedbackEmail = ref(DEFAULT_FEEDBACK_EMAIL)
 
 /** 隐藏入口：连点版本号 5 次解锁。解锁状态只存在内存里（重开又藏起来） */
@@ -1783,38 +1780,21 @@ function openFeedback() {
   feedbackVisible.value = true
 }
 
+/**
+ * 反馈对话框里的邮箱改完写回设置（批次六：输入框从设置页搬进了对话框）。
+ * 这里同时更新本地的 feedbackEmail —— 它既是对话框 :email 的来源，
+ * 也是"值没变就别吭声"的比较对象；只写 store 的话，下次打开对话框
+ * 会拿旧 prop 把用户刚填的地址覆盖回去。
+ */
 function saveFeedbackEmail(v) {
   const email = String(v || '').trim()
+  if (email === feedbackEmail.value) return
+  feedbackEmail.value = email
   store.settings = { ...store.settings, feedbackEmail: email }
   store.markDirty('settings')
   ElMessage.success(email ? '接收邮箱已保存' : '已清空接收邮箱（只能用「保存反馈包」）')
 }
 
-/**
- * 一键导出诊断包（4C）。与错误弹窗里那个按钮**走同一个 payload 构造函数**，
- * 两边拼出来的包必须一模一样 —— 用户在哪个入口点的，不该决定里面有什么。
- */
-async function exportPackage() {
-  exportingPackage.value = true
-  try {
-    const r = await exportDiagnosticPackage(buildDiagnosticsPayload({
-      store,
-      routePath: route.path,
-      tierLabel: tierStore.tierLabel,
-      activated: tierStore.activated
-    }))
-    if (!r?.ok) {
-      ElMessage.error(`导出失败：${r?.error || '非桌面端环境'}`)
-      return
-    }
-    await openPath(r.dir)
-    ElMessage.success(`诊断包已导出（${Math.round((r.bytes || 0) / 1024)} KB），已打开所在目录`)
-  } catch (e) {
-    ElMessage.error(`导出失败：${e?.message || e}`)
-  } finally {
-    exportingPackage.value = false
-  }
-}
 
 /** 反馈对话框的「保存反馈包」（4B 的备选通道）：反馈 + 截图 + 诊断信息一个 zip */
 async function saveFeedbackPackage({ text, screenshots, includeDiagnostics }) {
@@ -1881,11 +1861,29 @@ function downloadTemplate() {
 .settings-view { max-width: 920px; margin: 0 auto; }
 .settings-stack { display: flex; flex-direction: column; }
 
-/* ===== 两层结构（tabs + 身份摘要条）===== */
-.settings-tabs { margin-bottom: 6px; }
-.settings-tabs :deep(.el-tabs__header) { margin-bottom: 14px; }
-.settings-tabs :deep(.el-tabs__nav-wrap::after) { height: 1px; }
-.settings-tabs :deep(.el-tabs__item) { font-size: 14px; }
+/* ===== 上部导航栏 + 6 个栏目（批次六）=====
+   原先是一个 el-tabs（常用设置 / 系统管理）—— 按"是哪一批加进来的"分屏，
+   于是"系统管理"那一屏堆了十来张卡，想找备份得先猜它在哪一屏。
+   现在按"用户想干什么"分栏，导航条画成一条分段控件。
+   控件本体用 el-radio-group + el-radio-button（不是一堆自己写的 button）：
+   选中态、键盘左右键切换、aria 语义都由 Element Plus 给，不用自己补。 */
+.settings-nav {
+  position: sticky; top: 0; z-index: var(--z-sticky);
+  margin-bottom: 14px; padding: 8px 0;
+  background: var(--bg);
+}
+.settings-nav__group { display: flex; flex-wrap: wrap; }
+/* 六栏平分整条宽度。el-radio-button 默认按**内容宽度**排，于是「显示」只有 86px、
+   「班级与学期」131px，整条控件的右端比下面那张卡片短一截 —— 截图里就是"导航条
+   没跟卡片对齐"，而卡片之间是齐的（量过：920/920，六段却是 116/131/86/116/131/131）。
+   给每段 flex: 1 之后每栏等宽、右端与卡片齐平（窄窗口下先压缩、压不住再换行）。 */
+.settings-nav__group :deep(.el-radio-button) { flex: 1 1 0; min-width: 0; }
+.settings-nav__group :deep(.el-radio-button__inner) { width: 100%; white-space: nowrap; }
+.settings-nav__ico { margin-right: 5px; }
+
+/* 每栏是一段 v-show 的 section，**不是 v-if** —— 切栏不重建 DOM：
+   班级档案填了一半、顺手去数据那栏看一眼再回来，填的东西还在。 */
+.settings-pane { display: flex; flex-direction: column; }
 .profile-card :deep(.el-collapse) { border: none; }
 .profile-card :deep(.el-collapse-item__wrap) { border: none; }
 .profile-collapse { margin-top: 14px; }
@@ -1903,24 +1901,28 @@ function downloadTemplate() {
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
 
-/* ===== 账户与授权（1.1）===== */
+/* ===== 授权与升级（1.1；批次六压缩成一行）===== */
 .badge-ok { color: var(--ok) !important; }
-.license-status { padding: 4px 0 12px; }
-.license-status__main { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-.license-status__label { font-size: 13px; color: var(--text-3); }
-.license-status__tier { font-size: 18px; font-weight: 600; color: var(--text-1, #1a1b1c); }
-.license-status__meta { font-size: 12px; color: var(--text-2, #606266); line-height: 1.8; }
-.license-activate-btn { margin-bottom: 10px; }
-.license-compare { margin-top: 4px; }
-.license-compare__grid { font-size: 12px; }
-.license-compare__row { display: flex; align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--line-2, #f0f0f0); }
-.license-compare__name { flex: 1; color: var(--text-1, #1a1b1c); }
-.license-compare__cell { width: 64px; text-align: center; color: var(--text-3, #999); }
-.license-compare__cell.on { color: var(--ok); font-weight: 600; }
-.license-compare__legend { display: flex; gap: 24px; padding: 8px 0 0; color: var(--text-3, #999); }
-.license-compare__legend-item { width: 64px; text-align: center; }
+/* 一行状态：档位名大一点，后面跟着编号/有效期/剩余天数。
+   基线对齐 —— 两个字号不同的词并排时，只有对齐基线才像同一行字。 */
+.license-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 12px; }
+.license-line__tier { font-size: 17px; font-weight: var(--weight-sb); color: var(--text-1); }
+.license-line__meta { font-size: 12.5px; color: var(--text-2); }
+.license-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.license-activate-btn { margin-bottom: 0; }
 .license-dialog__tip { font-size: 12px; color: var(--text-3); margin-bottom: 10px; }
 .license-dialog__error { font-size: 12px; color: var(--danger, #ea6668); margin-top: 8px; }
+
+/* 卡底那一行「关于」：版本号 + 运行环境 + 数据在哪。
+   批次 0 把左上角那句品牌语摘掉之后，它就落在这里 —— 想找版本号的人
+   本来就会来设置里找，不必为它单开一张卡（原「应用信息」卡已撤）。 */
+.about-line {
+  margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid var(--line-2);
+  font-size: 12px; color: var(--text-3); line-height: 1.8;
+}
+.about-line--adv { margin-top: 4px; padding-top: 0; border-top: none; }
+.version-tap { cursor: default; user-select: none; }
 
 .settings-card {
   margin-bottom: 16px;
@@ -2029,10 +2031,40 @@ function downloadTemplate() {
 }
 .pref-desc { font-size: 12.5px; color: var(--text-3); margin: 12px 0 0; line-height: 1.6; }
 
-/* ===== 数据管理 ===== */
+/* ===== 换机与备份（原「数据管理」）===== */
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* 卡面那两个动词（备份到文件 / 从文件恢复）：并排等宽、按钮本身大一号 ——
+   这是这一栏唯一"闭着眼点也不会错"的两个动作，不该和别的按钮长得一样。 */
+.data-actions--primary { margin-bottom: 12px; }
+.data-actions--primary :deep(.el-button) { flex: 1 1 160px; margin: 0; }
 .data-actions--grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
 .data-actions--grid :deep(.el-button) { margin: 0; width: 100%; }
+
+/* 详情折叠：卡面上只留最常用的，其余收进来。
+   用 el-collapse 而不是自己写开合：键盘可达、有过渡、和页面其它折叠是同一个手感。 */
+.data-details { margin-top: 12px; }
+.details-title { font-size: 13px; color: var(--text-2); font-weight: var(--weight-md); }
+
+/* 更新前备份那一行：一句可点的话 + 一个刷新。 */
+.pre-update-line { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.pre-update-line__btn { margin: 0; padding: 0; height: auto; }
+.pre-update-list {
+  margin-top: 8px; padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--bg-sunken);
+}
+
+/* 破坏性操作：底色与边框都换成危险色，和上面那排"备份"拉开距离 ——
+   「恢复出厂」离「备份到文件」一个手滑的距离，是最不该发生的误触。 */
+.danger-block {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 18px; padding: 12px 14px;
+  border: 1px solid var(--danger-line);
+  border-radius: 10px;
+  background: var(--danger-soft);
+}
+.danger-block__tip { font-size: 12px; color: var(--text-3); line-height: 1.6; }
 
 /* F3：五个按钮各是干什么的。以前只有一句笼统的话，用户分不清"加密备份"与"全部数据"、
    也分不清"导入模板"其实不是备份。 */
@@ -2159,14 +2191,11 @@ function downloadTemplate() {
 
 /* 帮助与反馈（批次四 · 4B / 4C） */
 .help-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.feedback-email { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-.feedback-email__label { font-size: 13px; color: var(--text-2); }
-.feedback-email__hint { font-size: 12px; color: var(--text-mute); flex: 1 1 100%; }
-
 /*
   隐藏入口的落点：版本号看起来是普通文字，但键盘也能触发
   （v-activate 补的 role/tabindex/keydown 就在这里起作用），
   聚焦时给个可见的圈 —— 否则键盘用户 Tab 到一个"看不见的按钮"上。
+  光标刻意用 default：连点 5 次这种事不该被指出来（那就是它"隐藏"的意思）。
 */
 .version-tap { cursor: default; user-select: none; }
 .version-tap:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 3px; }
