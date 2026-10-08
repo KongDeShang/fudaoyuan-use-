@@ -98,13 +98,15 @@ class ModelSession {
    * @param {string} prompt 已组装的模型输入（含 chat 模板）
    * @param {(text: string) => void} onChunk
    * @param {AbortSignal} signal
+   * @param {{ maxTokens?: number }} [opts] maxTokens 覆盖档位默认值
+   *        （自由问答想多给输出额度时传，缺省仍用档位值）
    * @returns {Promise<{ok: true, text: string, tierId: string}>}
    */
-  async generate(prompt, onChunk, signal) {
+  async generate(prompt, onChunk, signal, opts = {}) {
     if (!this.loaded) return { ok: false, error: '模型未加载' }
     const tier = this.tier || {}
     const res = await this.completion.generateCompletion(prompt, {
-      maxTokens: tier.maxTokens || 128,
+      maxTokens: opts.maxTokens || tier.maxTokens || 128,
       temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
       topP: 0.9,
       customStopTriggers: [STOP_TRIGGER],

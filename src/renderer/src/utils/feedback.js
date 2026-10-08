@@ -41,6 +41,30 @@ export const FEEDBACK_TYPES = ['功能异常', '数据问题', '界面显示', '
  */
 export const DEFAULT_FEEDBACK_EMAIL = '3081554731@qq.com'
 
+/**
+ * 按邮箱域名自动匹配常见 SMTP 服务器（发件用用户自己的邮箱，尽量少填）。
+ * 认不出的域名返回空 host，由用户手动填。
+ * @param {string} email
+ * @returns {{ host:string, port:number, secure:boolean }}
+ */
+export function smtpForEmail(email) {
+  const e = String(email || '').toLowerCase().trim()
+  const domain = (e.split('@')[1] || '').toLowerCase()
+  const MAP = {
+    'qq.com': { host: 'smtp.qq.com', port: 465, secure: true },
+    '163.com': { host: 'smtp.163.com', port: 465, secure: true },
+    '126.com': { host: 'smtp.126.com', port: 465, secure: true },
+    'yeah.net': { host: 'smtp.yeah.net', port: 465, secure: true },
+    'sina.com': { host: 'smtp.sina.com', port: 465, secure: true },
+    'outlook.com': { host: 'smtp-mail.outlook.com', port: 587, secure: false },
+    'hotmail.com': { host: 'smtp-mail.outlook.com', port: 587, secure: false },
+    'gmail.com': { host: 'smtp.gmail.com', port: 587, secure: false },
+    'foxmail.com': { host: 'smtp.qq.com', port: 465, secure: true }
+  }
+  const hit = Object.keys(MAP).find((k) => domain === k || domain.endsWith('.' + k))
+  return hit ? { ...MAP[hit] } : { host: '', port: 465, secure: true }
+}
+
 /** mailto 正文的软上限。超了不是错误，但要把话写清楚（见 buildMailtoUrl） */
 export const MAILTO_BODY_LIMIT = 1800
 

@@ -819,6 +819,7 @@ async function runTrial() {
   trialStopped.value = false
   try {
     const r = await llmGenerate(buildTestPrompt(text), {
+      mode: 'qa',
       onChunk: (t) => { trialOutput.value += t }
     })
     /**

@@ -949,12 +949,11 @@ import { migrationBackupInfo, clearMigrationBackup } from '../utils/migrationBac
 import { readableIpcError } from '../utils/ipcError'
 import { relativeTime, TERM_OPTIONS } from '../utils/dates'
 import { termOptions } from '../utils/term'
-import { APP_VERSION } from '../utils/version'
+import { APP_VERSION, LANDING_URL } from '../utils/version'
 import { LOG_RETENTION_DEFAULT, MAX_LOGS, pruneLogs } from '../utils/operationLog'
 import { DEFAULT_FEEDBACK_EMAIL } from '../utils/feedback'
 import { dataStatsOf, buildDiagnosticsPayload } from '../utils/diagnosticsExport'
 import { exportDiagnosticPackage } from '../utils/ebridge'
-import { openTierDoc } from '../utils/tierDoc'
 import { useTierStore } from '../features/tierStore'
 import FeedbackDialog from '../components/feedback/FeedbackDialog.vue'
 import { managedClasses, classInfoOf, classInfoPatch, toClassNameList } from '../utils/classList'
@@ -1071,15 +1070,16 @@ const licenseHint = computed(() => (
 
 /**
  * 1.4：升级档位。
- * 对比表不再在应用里再抄一份 —— "哪一档有什么"的唯一来源是代码里的档位定义，
- * utils/tierDoc.js 拿它现算一份 HTML 交给浏览器打开。应用里那份矩阵与
- * Upgrade.vue 的 planIds 就是同一份定义的两次手抄，早就开始分叉了。
+ * 点击后用系统浏览器打开产品推广页（GitHub Pages 上的 landing），内含档位对比、
+ * 下载与升级引导。走 `window.open` 交给主进程的 openExternalGuarded ——
+ * 「连接外部网络」关着时会先弹窗问一次（与其它外链同一套闸门）。
+ * 应用内那份离线档位表（utils/tierDoc.js）保留给 AI 面板的「看档位对比」用。
  */
 async function goUpgrade() {
   try {
-    await openTierDoc()
+    window.open(LANDING_URL, '_blank', 'noopener')
   } catch (e) {
-    ElMessage.error(`打不开档位对比页：${(e && e.message) || e}`)
+    ElMessage.error(`打不开升级页：${(e && e.message) || e}`)
   }
 }
 

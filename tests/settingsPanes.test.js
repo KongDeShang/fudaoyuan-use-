@@ -182,13 +182,17 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(code).not.toContain("from '../utils/ai/alertPanel'")
   })
 
-  it('档位矩阵不再手抄一份（唯一来源是 featureFlags，对比页由 utils/tierDoc.js 现算）', () => {
+  it('档位矩阵不再手抄一份（唯一来源 featureFlags；离线对比表保留给 AI 面板，升级入口开推广页）', () => {
     expect(code).not.toContain('licenseMatrix')
     // 协作版已经是 team 的旧名（名字单一多数派：见 tests/tierDoc.test.js）
     expect(code).not.toContain('协作版')
     expect(code).not.toContain('multi_dev')
-    // 升级入口走浏览器，不再 router.push('/upgrade')
-    expect(code).toContain('await openTierDoc()')
+    // 「升级档位」走 GitHub Pages 上的推广页（含档位对比/下载/升级引导），
+    // 经 window.open 交给主进程的 openExternalGuarded（遵守联网闸门）；
+    // 离线档位表（utils/tierDoc.js）不再从这里调，保留给 AI 面板「看档位对比」。
+    expect(code).toContain('window.open(LANDING_URL')
+    expect(code).toContain("import { APP_VERSION, LANDING_URL } from '../utils/version'")
+    expect(code).not.toContain('await openTierDoc()')
     expect(code).not.toContain("router.push('/upgrade')")
     expect(code).not.toContain("router.push('/trial-preview')")
   })

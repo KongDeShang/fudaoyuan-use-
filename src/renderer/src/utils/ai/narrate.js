@@ -182,7 +182,7 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
     return { mode: 'local', text: cached, cached: true }
   }
 
-  const r = await llmGenerate(buildNarratePrompt(plain), { onChunk })
+  const r = await llmGenerate(buildNarratePrompt(plain), { onChunk, mode: 'narrate' })
   if (!r.ok || !r.text || !r.text.trim()) {
     /**
      * `busy` 是主进程的并发守卫（llm:generate 一次只放一条进来），它有自己的一句

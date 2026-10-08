@@ -57,10 +57,12 @@ let requestSeq = 0
  * 但两次生成交错时（用户连点）增量会串到对方的气泡里，加上它成本为零。
  *
  * @param {string} prompt
- * @param {{ onChunk?: (text:string)=>void }} [opts]
+ * @param {{ onChunk?: (text:string)=>void, mode?: 'narrate'|'structured'|'qa' }} [opts]
+ *        mode 决定主进程用哪套系统提示（缺省 narrate）：自由问答传 'qa'，
+ *        查询/规划传 'structured'，叙述润色用缺省 'narrate'。
  * @returns {Promise<{ok:boolean, text?:string, error?:string, aborted?:boolean}>}
  */
-export async function llmGenerate(prompt, { onChunk } = {}) {
+export async function llmGenerate(prompt, { onChunk, mode } = {}) {
   if (!llmAvailable()) return { ok: false, error: '浏览器模式无本地模型引擎', aborted: false }
 
   const requestId = `r${++requestSeq}`
@@ -74,7 +76,7 @@ export async function llmGenerate(prompt, { onChunk } = {}) {
   try {
     // 注意：不在 llm:done 上挂常驻订阅 —— invoke 的返回值已经带了完整结果，
     // 那个订阅只是把回调注册进去再也不触发，是纯噪音。
-    return await window.electronAPI.llm.generate({ prompt, requestId })
+    return await window.electronAPI.llm.generate({ prompt, requestId, mode })
   } catch (err) {
     return { ok: false, error: (err && err.message) || String(err), aborted: false }
   } finally {

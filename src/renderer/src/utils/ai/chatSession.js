@@ -571,7 +571,7 @@ export async function tryModelQuery(question, history = []) {
 
   let raw
   try {
-    const r = await llmGenerate(buildQueryPrompt(question, history))
+    const r = await llmGenerate(buildQueryPrompt(question, history), { mode: 'structured' })
     if (!r || !r.ok || !r.text) return null
     raw = r.text
   } catch (_) {
@@ -641,7 +641,7 @@ export async function tryModelPlan(question, history = [], opts = {}) {
 
   let raw
   try {
-    const r = await llmGenerate(buildPlanPrompt(question, history))
+    const r = await llmGenerate(buildPlanPrompt(question, history), { mode: 'structured' })
     if (!r || !r.ok || !r.text) return null
     raw = r.text
   } catch (_) {

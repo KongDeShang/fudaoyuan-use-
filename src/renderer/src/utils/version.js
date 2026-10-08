@@ -8,3 +8,10 @@
  */
 export const APP_VERSION =
   typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0-dev'
+
+/**
+ * 产品推广页（GitHub Pages 托管）。设置页「升级档位」按钮用系统浏览器打开它；
+ * 它内含档位对比、下载与升级引导，是比本地离线档位表更完整的对外版本。
+ * 与 electron-builder.yml 的 update 源、scripts/release.js 的固定名安装包配套维护。
+ */
+export const LANDING_URL = 'https://kongdeshang.github.io/fudaoyuan-landing/'

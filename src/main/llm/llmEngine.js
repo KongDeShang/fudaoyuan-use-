@@ -128,12 +128,46 @@ const SYSTEM_PROMPT = [
 ].join('\n')
 
 /**
- * 组装 Qwen2.5 chat 模板（手动构造，规避 wrapper 的 eogToken 空输出问题）
- * @param {string} userPrompt 渲染端已生成的"润色指令 + 结论"
+ * 自由问答专用系统提示（mode='qa'）。
+ *
+ * 为什么要有它：曾经**所有**生成都套上面那条叙述提示 —— 用户问"解释一下什么是学分绩点"，
+ * 模型收到的系统指令却是"你的唯一任务是把结论改写成通顺中文、禁止新增事实、只输出改写文字"，
+ * 与问题本身正面冲突。3B/7B 被这条提示压着，只能吐几句像"改写"的东西，于是显得
+ * "没有真正接入模型能力"。这一档把模型放回"直接回答问题的助手"身份。
  */
-function buildChatPrompt(userPrompt) {
+const QA_SYSTEM_PROMPT = [
+  '你是教育工作台内置的本地 AI 助手，面向高校辅导员，擅长学生管理、数据分析、政策检索与文案写作。',
+  '请直接、清楚、有条理地回答用户的问题，用中文。',
+  '要求：',
+  '1. 能结合你的常识与训练知识回答问题；',
+  '2. 涉及具体学生数据、班级数据时，明确说明这些要交给工作台本机的规则引擎去查证，你不要编造具体数字、姓名、班级；',
+  '3. 回答要完整，不要为了简短而掐掉关键步骤或理由。'
+].join('\n')
+
+/**
+ * 结构化任务专用系统提示（mode='structured'，查询 / 规划）。
+ *
+ * 这些任务的指令完全写在 user prompt 里（"把问题转成一条 JSON 查询，只输出 JSON"、
+ * "输出行动计划"），系统提示只需要"照做"，绝不能像叙述提示那样反过来压住它。
+ */
+const STRUCTURED_SYSTEM_PROMPT =
+  '你是教育工作台的内置本地助手。请严格按照用户给出的指令输出，不要额外发挥，不要重复指令本身。'
+
+/** 生成模式 → 系统提示。'narrate' 是历史默认，未显式指定的调用方沿用旧行为。 */
+const MODE_SYSTEM_PROMPTS = {
+  narrate: SYSTEM_PROMPT,
+  structured: STRUCTURED_SYSTEM_PROMPT,
+  qa: QA_SYSTEM_PROMPT
+}
+
+/**
+ * 组装 Qwen2.5 chat 模板（手动构造，规避 wrapper 的 eogToken 空输出问题）
+ * @param {string} userPrompt 渲染端已生成的内容（润色指令+结论 / 查询指令 / 问答）
+ * @param {string} [systemPrompt] 该模式的系统提示，缺省用叙述提示
+ */
+function buildChatPrompt(userPrompt, systemPrompt = SYSTEM_PROMPT) {
   return [
-    '<|im_start|>system\n' + SYSTEM_PROMPT + '<|im_end|>\n',
+    '<|im_start|>system\n' + systemPrompt + '<|im_end|>\n',
     '<|im_start|>user\n' + userPrompt + '<|im_end|>\n',
     '<|im_start|>assistant\n'
   ].join('')
@@ -206,16 +240,22 @@ async function ensureLoaded() {
  * @param {string} prompt
  * @param {(text: string) => void} onChunk
  * @param {AbortSignal} signal
+ * @param {'narrate'|'structured'|'qa'} [mode] 决定用哪套系统提示；缺省 narrate（历史行为）
  */
-async function generate(prompt, onChunk, signal) {
+async function generate(prompt, onChunk, signal, mode = 'narrate') {
   const loaded = await ensureLoaded()
   if (!loaded.ok) return { ok: false, error: loaded.error }
 
   state = 'generating'
   const started = Date.now()
   try {
-    const built = buildChatPrompt(prompt)
-    const res = await session.generate(built, onChunk, signal)
+    const systemPrompt = MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT
+    const built = buildChatPrompt(prompt, systemPrompt)
+    // 自由问答要多给一些输出额度：128/384/512 对"解释概念+给建议"太短，答到一半就被截断。
+    // 以档位上限为基数放宽，并封顶到 1536，避免单次生成拖垮整轮会话。
+    const base = (session.tier && session.tier.maxTokens) || 128
+    const maxTokens = mode === 'qa' ? Math.min(base * 2, 1536) : undefined
+    const res = await session.generate(built, onChunk, signal, { maxTokens })
     const result = {
       ok: res.ok,
       text: res.text || '',
@@ -440,6 +480,8 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     if (!prompt) return { ok: false, error: '提示词为空' }
 
     const requestId = payload && typeof payload === 'object' ? String(payload.requestId || '') : ''
+    // 生成模式（narrate / structured / qa）由渲染端显式指定；未传沿用 narrate（历史行为）。
+    const mode = payload && typeof payload === 'object' ? String(payload.mode || 'narrate') : 'narrate'
 
     /**
      * 并发守卫（放在 ensureLoaded 之前，连"懒加载那几秒"也算在忙里）。
@@ -467,7 +509,7 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     }
     let r
     try {
-      r = await generate(prompt, send, controller.signal)
+      r = await generate(prompt, send, controller.signal, mode)
     } finally {
       // 生成一结束（正常跑完／报错／被取消）就把 run 撤下来。
       // 留着它，之后任何一次 cancel() 都会命中一个已经结束的生成并谎报"已取消"；
