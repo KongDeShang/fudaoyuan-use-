@@ -44,7 +44,7 @@ npm run check:license-keys
 ```
 - 会重新生成 `scripts/license-keys/private.pem`（本机私钥，已 gitignore）和 `src/main/license-public.pem`（打包进应用的新公钥）。
 - 换公钥后，旧激活码全部失效——这是轮换的目的。
-- **旧私钥先备份到仓库外**（如 `D:\...\_key-backup-<日期>\`），且绝不要提交进仓库。
+- **旧私钥先备份到仓库外**（备份统一放在 `D:\_edu-workbench-keys-backup\`），且绝不要提交进仓库。
 
 ---
 
