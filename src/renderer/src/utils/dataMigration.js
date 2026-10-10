@@ -122,6 +122,23 @@ export async function migrateLoadedData(data, { backup = null, migrations = SCHE
 
   const steps = planMigration(from, to, migrations)
 
+  // 升级链断档（评审 0.5）：planMigration 缺函数就停下（**不跳过**），所以 steps 可能
+  // 只排到一半。这时绝不能按目标版本盖章 —— 那等于宣布「已经升到 v<to>」，此后每次
+  // 启动都走「版本已对齐」那条捷径，被跳过的那一段永远不再执行，而数据其实还是旧结构。
+  // 缺函数只可能是「改了 SCHEMA_VERSION 却忘了补升级函数」，是个必须当场暴露的开发
+  // 错误：这里如实失败，数据一个字节都不动（契约①）。
+  if (from + steps.length < to) {
+    const missing = from + steps.length
+    return {
+      ...base,
+      ok: false,
+      kind: 'failed',
+      from,
+      steps: steps.map(s => `v${s.from}→v${s.to}`),
+      error: `升级链断了：缺少 v${missing}→v${missing + 1} 的升级函数，已跳过迁移（数据未改动）`
+    }
+  }
+
   if (!steps.length) {
     // 能走到这里 = 版本已经对齐，或者升级函数表里缺这一步（见 planMigration 注释）
     const expected = from

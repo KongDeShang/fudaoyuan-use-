@@ -38,8 +38,16 @@
  * 进 node 环境的单测，也能被任何一个主进程模块 require 而不引起循环依赖。
  */
 
-/** 五种出网动作。`link`/`mailto` 沿着 index.js 里 EXTERNAL_PROTOCOLS 的拆分走。 */
-const NET_KINDS = ['model', 'update', 'feed', 'link', 'mailto']
+/**
+ * 六种出网动作。`link`/`mailto` 沿着 index.js 里 EXTERNAL_PROTOCOLS 的拆分走。
+ *
+ * `feedback` 是 SMTP 直发（feedbackIpc → mailSender），与 `mailto` 不是一回事：
+ * mailto 是把系统邮件客户端调起来（用户自己点发送），feedback 是主进程拿着内置
+ * 中继凭据直接投递。渲染层早就在调 `ensureNet('feedback')`，而这张表里没有这个名字 ——
+ * 于是那条路一直落到 refuseIfOff 的"不认识的动作"分支：弹窗文案兜底成 link 那条，
+ * 「只这一次」的放行也永远登记不上，等于反馈发信完全没有闸门（2026-10 评审发现）。
+ */
+const NET_KINDS = ['model', 'update', 'feed', 'link', 'mailto', 'feedback']
 
 /** 偏好文件。机器偏好，不是业务数据。 */
 const PREF_FILE = 'net-pref.json'

@@ -150,10 +150,10 @@ describe('ensureNet 的三条出口', () => {
     h.choice.value = 'confirm'
     const api = fakeApi()
     const m = await load(api)
-    for (const k of ['model', 'update', 'feed', 'link', 'mailto']) {
+    for (const k of ['model', 'update', 'feed', 'link', 'mailto', 'feedback']) {
       await m.ensureNet(k)
     }
-    for (const k of ['model', 'update', 'feed', 'link', 'mailto']) {
+    for (const k of ['model', 'update', 'feed', 'link', 'mailto', 'feedback']) {
       expect(api.calls, k).toContain(`grantOnce:${k}`)
     }
   })
@@ -198,20 +198,20 @@ describe('弹窗正文的形状：必须交 VNode，不能交渲染函数', () =
 })
 
 describe('文案', () => {
-  it('五种动作都有话说，且都不是兜底那条', async () => {
+  it('六种动作都有话说，且都不是兜底那条', async () => {
     const m = await load(fakeApi())
-    const texts = ['model', 'update', 'feed', 'link', 'mailto'].map((k) => m.netKindText(k))
+    const texts = ['model', 'update', 'feed', 'link', 'mailto', 'feedback'].map((k) => m.netKindText(k))
     for (const t of texts) {
       expect(t.body.length).toBeGreaterThan(10)
       expect(t.title).toContain('外部网络')
     }
-    // 五条各不相同（复制粘贴漏改一个字，五条会一样长一样的内容）
-    expect(new Set(texts.map((t) => t.body)).size).toBe(5)
+    // 六条各不相同（复制粘贴漏改一个字，六条会一样长一样的内容）
+    expect(new Set(texts.map((t) => t.body)).size).toBe(6)
   })
 
   it('都不含阿拉伯数字（全仓的兜底话术都守着这条）', async () => {
     const m = await load(fakeApi())
-    for (const k of ['model', 'update', 'feed', 'link', 'mailto']) {
+    for (const k of ['model', 'update', 'feed', 'link', 'mailto', 'feedback']) {
       expect(m.netKindText(k).body, k).not.toMatch(/\d/)
     }
   })

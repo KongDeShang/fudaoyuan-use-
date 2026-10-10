@@ -106,14 +106,16 @@ describe('每一个出网点都真的有闸门', () => {
     const m = src.match(/const NET_KINDS = \[([^\]]*)\]/)
     expect(m).toBeTruthy()
     const kinds = m[1].split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean)
-    expect(kinds.sort()).toEqual(['feed', 'link', 'mailto', 'model', 'update'])
+    expect(kinds.sort()).toEqual(['feed', 'feedback', 'link', 'mailto', 'model', 'update'])
 
     // 四个闸门用的 kind 必须都在名单里 —— 写错一个字母的表现是"这条请求
     // 永远出不去"，而 netGuard 会把那当成"不认识的动作"而拒绝。
     const gateKinds = [
       ['src/main/llm/modelManager.js', 'model'],
       ['src/main/autoUpdater.js', 'update'],
-      ['src/main/feeds/fetcher.js', 'feed']
+      ['src/main/feeds/fetcher.js', 'feed'],
+      // 反馈 SMTP 直发：少了这道闸门，开关关着也能把信发出去（评审 0.1）
+      ['src/main/feedbackIpc.js', 'feedback']
     ]
     for (const [file, k] of gateKinds) {
       const body = read(file)

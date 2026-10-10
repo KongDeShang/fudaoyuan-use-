@@ -65,6 +65,21 @@ describe('dataVersionOf / planMigration', () => {
     const steps = planMigration(1, SCHEMA_VERSION, SCHEMA_MIGRATIONS)
     expect(steps).toHaveLength(SCHEMA_VERSION - 1)
   })
+
+    it('升级链断档时 migrateLoadedData 必须失败，且不许盖上目标版本号', async () => {
+      // 只登记 v1 的函数、目标却是 v3：步骤只能排到 1->2。
+      // 改动前这里是「跑完 1->2 再盖 v3」—— 数据被标成 v3 之后，此后每次启动都走
+      // 「版本已对齐」的捷径，被跳过的 2->3 永远不再执行（评审 0.5）。
+      const data = seed(1)
+      const r = await migrateLoadedData(data, { migrations: { 1: FAKE_MIGRATIONS[1] }, to: 3 })
+      expect(r.ok).toBe(false)
+      expect(r.kind).toBe('failed')
+      expect(r.error).toContain('升级链断了')
+      expect(r.data).toBe(null)
+      // 契约①：原数据一个字节没动
+      expect(dataVersionOf(data)).toBe(1)
+      expect(data.痕迹).toBeUndefined()
+    })
 })
 
 describe('migrateLoadedData：正常迁移', () => {

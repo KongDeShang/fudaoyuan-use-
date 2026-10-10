@@ -19,6 +19,8 @@
  * 现在导出/导入/校验/落盘全部走这里，两个页面只负责选文件与提示。
  */
 
+import { exportPhotoBucket } from './photoStore'
+
 export const BACKUP_VERSION = '1.0.0'
 
 /**
@@ -52,7 +54,7 @@ export const COLLECTION_LABELS = {
   talks: '谈话记录', node: '日程表', graduate: '毕业生就业', policy: '政策文件',
   feedSources: '信息采集源', feedItems: '采集到的新条目', logs: '操作日志', conversations: 'AI 对话记录',
   drafts: 'AI 写入草稿', workSummaries: '工作总结',
-  settings: '系统设置', custom: '自定义字段', seatPlan: '座位表'
+  settings: '系统设置', custom: '自定义字段', seatPlan: '座位表', photos: '学生照片'
 }
 
 /** 取中文名，表里没有就退回键名 */
@@ -184,6 +186,10 @@ export function buildBackupPayload(store) {
   for (const key of BACKUP_OBJECTS) {
     payload[key] = store[key] ?? {}
   }
+  // 照片不在 store 里，而在独立桶 wb:photos（见 utils/photoStore.js）。
+  // 不带上它，导出的备份换台机器就只剩一堆没有头像的档案，而导入报告也不会提
+  // （评审 0.3）。代价是备份会变大（每张约 15~25KB），这是「不丢照片」的必要成本。
+  payload.photos = exportPhotoBucket()
   return JSON.parse(JSON.stringify(payload))
 }
 
@@ -289,6 +295,11 @@ export function analyzeBackup(data) {
     // "设置项缺了"，但报告要的是一份完整名单 —— 拼接放在这里做，
     // 免得散在界面层，哪天加了一类新字段就漏报。
     missing: [...missingCollections, ...missingObjects],
+    // 照片是对象型字段，且不在 store 上（见 photoStore），所以单列一个计数：
+    // 导入报告要据此说清「这份备份带没带照片」，而不是让用户导入完才发现头像没了。
+    photoCount: Object.keys(
+      (d.photos && typeof d.photos === 'object' && !Array.isArray(d.photos)) ? d.photos : {}
+    ).length,
     fromVersion,
     futureVersion: fromVersion > SCHEMA_VERSION
   }

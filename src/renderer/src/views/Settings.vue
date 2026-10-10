@@ -962,7 +962,8 @@ import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { exportBackupFlow, importBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
 import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
 import { backupStateOf } from '../utils/backup'
-import { migrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
+import { migrationBackupInfo, peekMigrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
+import { runFactoryResetSteps } from '../utils/factoryReset'
 import { readableIpcError } from '../utils/ipcError'
 import { relativeTime, TERM_OPTIONS } from '../utils/dates'
 import { termOptions } from '../utils/term'
@@ -1448,9 +1449,9 @@ onMounted(async () => {
   loadStorageInfo()
   // 更新前备份列表（批次六 · 8a）。同样只在桌面端有这条通道，浏览器模式下函数自己会返回。
   loadPreUpdateBackups()
-  // 迁移前留底（批次六 · 8c）。读的是 localStorage，没有 IPC，同步就有结果，
-  // 所以不 await、也不 busy —— 它不可能慢到需要转圈。
-  loadMigrationBackup()
+  // 迁移前留底（批次六 · 8c）。落点在评审 0.4 换成了 IndexedDB，已经是异步读；
+  // 启动时 prime 过一次，这里补读一次只是为了覆盖「缓存还没就绪」的窗口。
+  await loadMigrationBackup()
 })
 
 function saveSettings() {
@@ -1662,10 +1663,11 @@ async function runBackupNow() {
 // 用户既看不见也拿不走。现在能给出去。
 const migrationChecking = ref(false)
 const backupExporting = ref(false)
-// **同步读一次**（不是 null 等 onMounted）：整张卡出不出现就取决于它，
-// 留到挂载后再读，会先画出一张卡、再把它抹掉 —— 那一闪比不显示更让人犯嘀咕。
-// 读的是 localStorage，本来就不需要等任何异步通道。
-const migrationBackup = ref(migrationBackupInfo())   // 形状见 migrationBackupInfo 的三种失败
+// 先用**模块缓存**同步取一次（启动时 primeMigrationBackup 已经读过）：整张卡出
+// 不出现就取决于它，留到挂载后再读会先画出一张卡、再把它抹掉 —— 那一闪比不显示
+// 更让人犯嘀咕。缓存还没就绪时是 null，onMounted 里会补读一次。
+// 落点在评审 0.4 从 localStorage 换成了 IndexedDB（见 utils/migrationBackup.js）。
+const migrationBackup = ref(peekMigrationBackupInfo())   // 形状见 migrationBackupInfo 的三种失败
 
 /** 本机数据的版本号，能说出来才说 —— 说不出来时宁可不显示，也不显示个猜的。
  *  `from` 为 0 是"连版本都读不出来"（`unreadable` 那一支），不叫 v0。 */
@@ -1729,8 +1731,8 @@ const migrationBadge = computed(() => {
   return { text: '未完成', cls: 'card-badge--danger' }
 })
 
-function loadMigrationBackup() {
-  migrationBackup.value = migrationBackupInfo()
+async function loadMigrationBackup() {
+  migrationBackup.value = await migrationBackupInfo()
 }
 
 /**
@@ -1779,7 +1781,7 @@ async function clearMigrationBackupAsk() {
   } catch (_) {
     return
   }
-  if (clearMigrationBackup()) {
+  if (await clearMigrationBackup()) {
     loadMigrationBackup()
     ElMessage.success('已清除迁移前的留底')
   } else {
@@ -1955,44 +1957,44 @@ async function saveFeedbackPackage({ text, screenshots, includeDiagnostics }) {
 }
 
 async function factoryReset() {
+  // 只有「确认框」该被 catch 吞掉：用户点「取消」时 EP 会 reject，那是正常路径。
   try {
     await ElMessageBox.confirm('恢复出厂将清除所有数据，此操作不可撤销！确定继续吗？', '恢复出厂', {
       type: 'error',
       confirmButtonText: '确定恢复',
       cancelButtonText: '取消'
     })
+  } catch (_) {
+    return
+  }
 
-    // Electron 桌面端：通过 IPC 清除用户数据目录下的文件。
-    // 以前这里是 `try { await ... } catch (_) {}` 且不看返回值 —— 主进程那边
-    // 删不掉的文件是空 catch 静默跳过的，两边一起把失败藏了起来：
-    // 用户看到"已恢复出厂"，实际有一部分文件还在。现在把删不掉的如实报出来。
-    let failed = []
-    if (isElectronMode) {
-      const r = await factoryResetElectron()
-      if (r?.ok === false) failed = r.failed || []
-      else if (r?.error) failed.push({ name: r.error })
-    }
+  // 三步的实际编排在 utils/factoryReset.js —— 抽出去是为了能单测「失败被如实收集」。
+  // 这一段原先整个包在 try/catch 里，任何一步抛错都被吞掉：用户做的是不可逆操作，
+  // 却什么都看不到（评审 0.2）。现在任何一项没做完都会弹出来。
+  //
+  // 清除浏览器存储必须走 store.destroyStorage()：它会先取消挂起的写入、关闭常开连接，
+  // 再删除**正确的**库名（'edu-workbench-store'）。此前直接 deleteDatabase('edu-workbench')
+  // —— 删错了库，且真实数据仍在，刷新后被 loadFromStorage 重新读回。
+  const { failures } = await runFactoryResetSteps({
+    isElectron: isElectronMode,
+    resetElectron: factoryResetElectron,
+    destroyStorage: () => store.destroyStorage({ clearAll: true }),
+    clearSession: () => sessionStorage.clear()
+  })
 
-    // 清除浏览器存储。必须走 store.destroyStorage()：
-    // 它会先取消挂起的写入、关闭常开连接，再删除**正确的**库名（'edu-workbench-store'）。
-    // 此前直接 deleteDatabase('edu-workbench') —— 删错了库，且真实数据仍在，
-    // 刷新后被 loadFromStorage 重新读回，表现为"恢复出厂删不掉数据"。
-    await store.destroyStorage({ clearAll: true })
-    sessionStorage.clear()
+  if (failures.length) {
+    // 不 reload：先让用户看见这份清单（reload 会把提示一起冲掉）。
+    // 删不掉的通常是正被占用的文件，关掉应用再试一次多半就好了。
+    await ElMessageBox.alert(
+      '恢复出厂没有完全成功，以下 ' + failures.length + ' 项未完成：\n' + failures.join('\n') + '\n\n' +
+        '可能有文件正被占用。关闭程序后重试一次通常就好了。',
+      '恢复出厂未完全成功',
+      { type: 'error', confirmButtonText: '知道了' }
+    ).catch(() => {})
+    return
+  }
 
-    if (failed.length) {
-      // 不 reload：先让用户看见这份清单（reload 会把提示一起冲掉）。
-      // 删不掉的通常是正被占用的文件，关掉应用再试一次多半就好了。
-      await ElMessageBox.alert(
-        `以下 ${failed.length} 项未能删除，可能需要关闭程序后重试：\n${failed.map(f => f.name).join('\n')}`,
-        '恢复出厂未完全成功',
-        { type: 'warning', confirmButtonText: '知道了' }
-      )
-      return
-    }
-
-    location.reload()
-  } catch (_) {}
+  location.reload()
 }
 
 function downloadTemplate() {

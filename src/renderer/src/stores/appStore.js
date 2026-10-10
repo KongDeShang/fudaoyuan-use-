@@ -10,10 +10,11 @@ import { normalizeStudent } from '../utils/normalize'
 import { pruneLogs } from '../utils/operationLog'
 import { migrateLoadedData } from '../utils/dataMigration'
 import { undoImportMerge } from '../utils/studentImport'
-import { PRE_MIGRATION_KEY } from '../utils/migrationBackup'
+import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBackup'
 // 班级清单的自然序（classList 用的那一条）。classList.js 不认识 store ——
 // 它的函数都收 store 当参数，所以这里引它不会形成循环依赖。
 import { sortClasses } from '../utils/classList'
+import { importPhotoBucket } from '../utils/photoStore'
 
 /**
  * 全局应用状态
@@ -318,28 +319,18 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
-   * 迁移前的备份钩子（批次五 · 7c）。
+   * 迁移前的备份钩子（批次五 · 7c；落点在评审 0.4 换过）。
    *
-   * 落在 localStorage 的一个独立键上，**不是**备份目录里的文件：
-   * 迁移发生在装载途中，此刻 store 还是空的，而备份文件的字段集是从 store
-   * 上读的（buildBackupPayload）—— 为了写一份文件去临时造一个假 store，
-   * 风险和收益不成比例。备份目录那份由「更新前自动备份」负责（批次六 · 8a），
-   * 那里的时机才是对的（store 已就绪、用户在场）。
+   * 落点由 utils/migrationBackup.js 决定：**首选 IndexedDB**，写不进去才退回
+   * localStorage。原先只写 localStorage 的一个键，而那个键的配额只有约 5MB ——
+   * 留底是一整份库（几百名学生，照片还是 base64）根本装不下，于是
+   * 「写留底失败 → 按契约③中止迁移」成了一条死路：用户永远升不了级。
    *
-   * **写不成就抛**：没有退路就不动数据（契约③）。配额满、隐私模式都可能写不进去。
-   * 这份快照是原样的旧数据，出问题时可以取证、可以人工恢复。
+   * **写不成就抛**：没有退路就不动数据（契约③）。这份快照是原样的旧数据，
+   * 出问题时可以取证、可以人工恢复。
    */
-  function snapshotBeforeMigration({ data, from, to, steps }) {
-    try {
-      localStorage.setItem(
-        PRE_MIGRATION_KEY,
-        JSON.stringify({ at: Date.now(), from, to, steps, data })
-      )
-    } catch (e) {
-      // cause 带上原始异常：配额满 / 隐私模式 / localStorage 被禁用都会抛，
-      // 而这三种的处理办法完全不同，报错时不能只剩一句"写不进去"
-      throw new Error(`备份写不进去（${(e && e.message) || e}）`, { cause: e })
-    }
+  async function snapshotBeforeMigration({ data, from, to, steps }) {
+    await writeMigrationBackup({ data, from, to, steps })
   }
 
   /**
@@ -392,6 +383,11 @@ export const useAppStore = defineStore('app', () => {
         // 免得"还没建库"时设置页显示的是上一次启动的结论。
         migrationResult.value = null
       }
+
+      // 留底概况先读进模块缓存（**异步**，但设置页用同步 getter 取它）：
+      // 不先读的话，设置页那张卡会因为「还不知道有没有留底」而晚一拍才出现。
+      // 读失败不影响启动 —— 设置页自己还会再读一次。
+      try { await primeMigrationBackup() } catch (_) { /* 缓存读不到就交给设置页 */ }
       if (data) {
         students.value = data.students || []
         attendance.value = data.attendance || []
@@ -508,6 +504,16 @@ export const useAppStore = defineStore('app', () => {
    */
   function restoreFromSnapshot(snapshot) {
     const data = snapshot || {}
+    // 照片不在 store 里，而在独立桶 wb:photos（见 utils/photoStore.js）。
+    // **先落桶、再动主数据**：写不进去（配额满）就在这里抛，导入整体中止 ——
+    // 不会出现「数据都导进来了、照片没进来」这种半截状态。
+    // 备份里一张照片都没有时 importPhotoBucket 会跳过，本机现有照片不动。
+    if (data.photos) {
+      const pr = importPhotoBucket(data.photos)
+      if (pr && pr.ok === false) {
+        throw new Error('导入失败：学生照片写入本机失败（' + (pr.error || '未知原因') + '）')
+      }
+    }
     // 基础校验：确保数组字段确实是数组
     const ensureArray = (v) => Array.isArray(v) ? v : []
     const ensureObj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}

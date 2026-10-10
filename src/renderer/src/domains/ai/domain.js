@@ -11,6 +11,9 @@ registerDomain({
   label: 'AI 助手',
   icon: 'MagicStick',
   group: '系统',
+  // 侧边栏不挂 AI 入口：首页工作台已有大面板、全局右下角有悬浮球，
+  // 再在菜单里放一项只是多占一行。路由保留 —— 命令面板「打开 AI 助手」仍直达 /ai。
+  hidden: true,
   routes: [
     {
       path: '/ai',

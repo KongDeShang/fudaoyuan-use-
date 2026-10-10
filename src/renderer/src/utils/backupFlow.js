@@ -204,7 +204,7 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
  * @returns {Promise<{ok:boolean, canceled?:boolean, error?:string}>}
  */
 export async function exportMigrationBackupFlow() {
-  const b = readMigrationBackup()
+  const b = await readMigrationBackup()
   if (!b.ok) {
     // 三种"没有"分开说：坏的那份和不存在的那份，用户该做的事完全不同
     if (b.reason === 'corrupt') {
@@ -291,6 +291,15 @@ export function buildImportReport(store, data, { action = '导入' } = {}) {
     `<p>当前数据：学生 <b>${store.students?.length ?? 0}</b> 名，` +
     `全部记录将被这份备份<b>整体替换</b>，且无法撤销。</p>`
   )
+  if (info.photoCount) {
+    parts.push('<p>这份备份还带了 <b>' + info.photoCount + '</b> 张学生照片，会一并恢复。</p>')
+  } else {
+    parts.push(
+      '<p class="import-report-warn">这份备份<b>不含学生照片</b>（旧版本导出，或导出时本机就没有照片）；' +
+      '本机现有的照片不会被改动。</p>'
+    )
+  }
+
   parts.push('<p>确定继续吗？</p>')
   return parts.join('')
 }

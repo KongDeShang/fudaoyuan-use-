@@ -1,38 +1,99 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
-  PRE_MIGRATION_KEY, readMigrationBackup, migrationBackupInfo,
+  PRE_MIGRATION_KEY, MIGRATION_KEY, MIGRATION_STORE, MIGRATION_DB,
+  readMigrationBackup, migrationBackupInfo, writeMigrationBackup,
   clearMigrationBackup, migrationBackupPayload
 } from '../src/renderer/src/utils/migrationBackup.js'
 import { migrateBackup, SCHEMA_VERSION, BACKUP_VERSION } from '../src/renderer/src/utils/backup.js'
 
 /**
- * 迁移前留底（批次六 · 8c）。
+ * 迁移前留底（批次六 · 8c；落点在评审 0.4 换成 IndexedDB）。
  *
- * 7c 写这份东西的时候只写了"写"这一半：它躺在 localStorage 里，
- * 界面上既看不见也拿不走。这一组测的就是后加的另一半。
+ * 两组要紧的判据：
+ *   · 读的时候**「坏了」不能并进「没有」** —— 前者本机确实有一份、后者压根没留过，
+ *     用户该做的事完全不同；
+ *   · 导出的那份**必须能被导入吃回去、并按它自己的旧版本号升级** —— 盖一个当前
+ *     版本号上去会让 v1→v2 的键名搬迁整个跳过。
  *
- * 最要紧的两条不是"能读出来"，而是：
- *   · **"坏了"不能并进"没有"** —— 前者磁盘上确实有一份、后者压根没留过，
- *     用户该做的事完全不同（去别处找原件 / 本来就没事）。
- *   · 导出的那份**必须能被导入吃回去，并且按它自己的旧版本号升级** ——
- *     盖一个当前的版本号上去会让 v1→v2 的键名搬迁整个跳过，
- *     用户看到的是"导进来了、但科创那两个栏目空了"。
+ * 0.4 之后还得钉住**落点本身**：首选 IndexedDB（localStorage 的 5MB 配额装不下
+ * 一整份库），写不进去时退回 localStorage —— 那条退路是 node / 受限环境下唯一
+ * 能让迁移继续跑的东西，绝不能只剩 IDB 一条路。
  *
- * vitest 是 node 环境，没有 localStorage，所以每一例都自己搭一个内存版。
+ * vitest 是 node 环境，没有 localStorage 也没有 indexedDB，所以两样都自己搭。
  */
 
-function fakeLocalStorage({ throwOnGet = false, throwOnRemove = false } = {}) {
+function fakeLocalStorage({ throwOnGet = false, throwOnRemove = false, throwOnSet = false } = {}) {
   const mem = new Map()
   return {
     getItem: (k) => { if (throwOnGet) throw new Error('存储被禁用'); return mem.has(k) ? mem.get(k) : null },
-    setItem: (k, v) => mem.set(k, String(v)),
+    setItem: (k, v) => { if (throwOnSet) throw new Error('配额已满'); mem.set(k, String(v)) },
     removeItem: (k) => { if (throwOnRemove) throw new Error('只读'); mem.delete(k) },
     clear: () => mem.clear(),
     _mem: mem
   }
 }
 
-/** 一份留底的原样形状（与 appStore.snapshotBeforeMigration 写的一致） */
+/** 够用的假 IndexedDB：只实现留底真正用到的那几个方法（open/transaction/get/put/delete）。 */
+function fakeIndexedDB({ failOpen = false, failGet = false, failPut = false, failDelete = false } = {}) {
+  const mem = new Map()
+  const db = {
+    objectStoreNames: { contains: () => true },
+    createObjectStore() {},
+    close() {},
+    transaction() {
+      return {
+        objectStore() {
+          return {
+            get(key) {
+              const req = {}
+              setTimeout(() => {
+                if (failGet) { req.error = new Error('读失败'); req.onerror?.(); return }
+                req.result = mem.has(key) ? mem.get(key) : undefined
+                req.onsuccess?.()
+              }, 0)
+              return req
+            },
+            put(value, key) {
+              const req = {}
+              setTimeout(() => {
+                if (failPut) { req.error = new Error('写失败'); req.onerror?.(); return }
+                mem.set(key, value)
+                req.onsuccess?.()
+              }, 0)
+              return req
+            },
+            delete(key) {
+              const req = {}
+              setTimeout(() => {
+                if (failDelete) { req.error = new Error('删失败'); req.onerror?.(); return }
+                mem.delete(key)
+                req.onsuccess?.()
+              }, 0)
+              return req
+            }
+          }
+        }
+      }
+    }
+  }
+  return {
+    mem,
+    api: {
+      open() {
+        const req = { result: db, error: null }
+        setTimeout(() => {
+          if (failOpen) { req.error = new Error('打不开'); req.onerror?.(); return }
+          req.onupgradeneeded?.()
+          req.onsuccess?.()
+        }, 0)
+        return req
+      },
+      deleteDatabase() { const req = {}; setTimeout(() => { mem.clear(); req.onsuccess?.() }, 0); return req }
+    }
+  }
+}
+
+/** 一份留底的原样形状（与 migrationBackup.writeMigrationBackup 写的一致） */
 const snapshot = (over = {}) => ({
   at: 1_700_000_000_000,
   from: 1,
@@ -42,40 +103,80 @@ const snapshot = (over = {}) => ({
   ...over
 })
 
-const put = (obj) => globalThis.localStorage.setItem(PRE_MIGRATION_KEY, JSON.stringify(obj))
+const putLegacy = (obj) => globalThis.localStorage.setItem(PRE_MIGRATION_KEY, JSON.stringify(obj))
 
-beforeEach(() => { globalThis.localStorage = fakeLocalStorage() })
-afterEach(() => { delete globalThis.localStorage; vi.restoreAllMocks() })
+beforeEach(() => {
+  globalThis.localStorage = fakeLocalStorage()
+  // 默认**没有 indexedDB**：老用例走的正是那条退路，也让「没有可用的留底库」
+  // 这一支始终被覆盖着（node 环境本来就是这样）
+  delete globalThis.indexedDB
+})
+afterEach(() => {
+  delete globalThis.localStorage
+  delete globalThis.indexedDB
+  vi.restoreAllMocks()
+})
 
-describe('readMigrationBackup：三种"没有"必须分开', () => {
-  it('没留过底 → none（不是错误，是正常的）', () => {
-    expect(readMigrationBackup()).toEqual({ ok: false, reason: 'none' })
+describe('落点：先 IndexedDB，写不进去才退回 localStorage', () => {
+  it('IDB 可用时写进 IDB，并清掉旧版留在 localStorage 的那一份', async () => {
+    const idb = fakeIndexedDB()
+    globalThis.indexedDB = idb.api
+    putLegacy(snapshot({ from: 9 }))   // 旧版留下的那一份
+    const r = await writeMigrationBackup(snapshot())
+    expect(r).toEqual({ ok: true, at: expect.any(Number), where: 'idb' })
+    expect(idb.mem.has(MIGRATION_KEY)).toBe(true)
+    expect(globalThis.localStorage.getItem(PRE_MIGRATION_KEY)).toBeNull()
   })
 
-  it('键在、内容是坏 JSON → corrupt，并带上是哪儿坏了', () => {
+  it('IDB 写不进去 → 退回 localStorage，并在结果里说清落在哪', async () => {
+    globalThis.indexedDB = fakeIndexedDB({ failPut: true }).api
+    const r = await writeMigrationBackup(snapshot())
+    expect(r.where).toBe('localStorage')
+    expect(globalThis.localStorage.getItem(PRE_MIGRATION_KEY)).toBeTruthy()
+  })
+
+  it('没有 indexedDB 的环境照样写得进去（这正是那条退路的意义）', async () => {
+    const r = await writeMigrationBackup(snapshot())
+    expect(r.where).toBe('localStorage')
+    expect(globalThis.localStorage.getItem(PRE_MIGRATION_KEY)).toBeTruthy()
+  })
+
+  it('两处都写不进去 → 抛（契约③：没有退路就不动用户的数据）', async () => {
+    globalThis.indexedDB = fakeIndexedDB({ failPut: true }).api
+    globalThis.localStorage = fakeLocalStorage({ throwOnSet: true })
+    await expect(writeMigrationBackup(snapshot())).rejects.toThrow('留底写不进去')
+  })
+})
+
+describe('readMigrationBackup：三种「没有」必须分开', () => {
+  it('没留过底 → none（不是错误，是正常的）', async () => {
+    expect(await readMigrationBackup()).toEqual({ ok: false, reason: 'none' })
+  })
+
+  it('键在、内容是坏 JSON → corrupt，并带上是哪儿坏了', async () => {
     globalThis.localStorage.setItem(PRE_MIGRATION_KEY, '{ 这不是 JSON')
-    const r = readMigrationBackup()
+    const r = await readMigrationBackup()
     expect(r.ok).toBe(false)
     expect(r.reason).toBe('corrupt')
     expect(r.error).toBeTruthy()
   })
 
-  it('键在、JSON 也解析得动，但不是一份留底（缺 data）→ 同样算 corrupt', () => {
-    put({ at: 123, from: 1 })
-    expect(readMigrationBackup()).toMatchObject({ ok: false, reason: 'corrupt' })
+  it('键在、JSON 也解析得动，但不是一份留底（缺 data）→ 同样算 corrupt', async () => {
+    putLegacy({ at: 123, from: 1 })
+    expect(await readMigrationBackup()).toMatchObject({ ok: false, reason: 'corrupt' })
   })
 
-  it('localStorage 整个用不了 → unavailable，而不是"没有留底"', () => {
+  it('localStorage 整个用不了 → unavailable，而不是「没有留底」', async () => {
     globalThis.localStorage = fakeLocalStorage({ throwOnGet: true })
-    const r = readMigrationBackup()
+    const r = await readMigrationBackup()
     expect(r.ok).toBe(false)
     expect(r.reason).toBe('unavailable')
     expect(r.error).toMatch(/禁用/)
   })
 
-  it('正常的一份 → 原样交回，且带上写进去的那串原文', () => {
-    put(snapshot())
-    const r = readMigrationBackup()
+  it('正常的一份（旧落点）→ 原样交回，且带上写进去的那串原文', async () => {
+    putLegacy(snapshot())
+    const r = await readMigrationBackup()
     expect(r.ok).toBe(true)
     expect(r.from).toBe(1)
     expect(r.to).toBe(2)
@@ -83,11 +184,22 @@ describe('readMigrationBackup：三种"没有"必须分开', () => {
     expect(r.data.students).toHaveLength(1)
     expect(JSON.parse(r.raw).at).toBe(1_700_000_000_000)
   })
+
+  it('新落点（IDB）里的留底也读得出来，且优先于旧落点', async () => {
+    const idb = fakeIndexedDB()
+    globalThis.indexedDB = idb.api
+    idb.mem.set(MIGRATION_KEY, JSON.stringify(snapshot({ from: 2, data: { students: [{ id: 'new' }] } })))
+    putLegacy(snapshot({ from: 1 }))   // 旧的那份还在，但应当让位给 IDB
+    const r = await readMigrationBackup()
+    expect(r.ok).toBe(true)
+    expect(r.from).toBe(2)
+    expect(r.data.students[0].id).toBe('new')
+  })
 })
 
 describe('migrationBackupInfo：给界面看的那份概况', () => {
-  it('条数只数"真数据"——留底里躺着的日志和 AI 对话不算', () => {
-    put(snapshot({
+  it('条数只数「真数据」——留底里躺着的日志和 AI 对话不算', async () => {
+    putLegacy(snapshot({
       data: {
         students: [{ id: 's1' }, { id: 's2' }],
         talks: [{ id: 't1' }],
@@ -96,51 +208,73 @@ describe('migrationBackupInfo：给界面看的那份概况', () => {
         drafts: [{ id: 'd1' }]
       }
     }))
-    expect(migrationBackupInfo().rows).toBe(3)
+    expect((await migrationBackupInfo()).rows).toBe(3)
   })
 
-  it('字节数算的是真正写进去的那串（UTF-8），不是重新序列化一遍的长度', () => {
-    put(snapshot())
-    const info = migrationBackupInfo()
+  it('字节数算的是真正写进去的那串（UTF-8），不是重新序列化一遍的长度', async () => {
+    putLegacy(snapshot())
+    const info = await migrationBackupInfo()
     const raw = globalThis.localStorage.getItem(PRE_MIGRATION_KEY)
-    // 含中文 → 字节数必然大于字符数；若实现里拿 String.length 当字节数，
-    // 这里就会相等（那是"这个键占了多少"的一个假数字）
+    // 含中文 → 字节数必然大于字符数；若实现里拿 String.length 当字节数，这里就会相等
     expect(info.bytes).toBeGreaterThan(raw.length)
   })
 
-  it('纯 ASCII 时两者相等（说明上一条的"大于"确实来自多字节字符）', () => {
-    // steps 里那支箭头 `→` 也是多字节的 —— 想造一份真正全是 ASCII 的留底，
-    // 它也得一起清掉（第一版就是这么被自己的用例抓到的）
+  it('纯 ASCII 时两者相等（说明上一条的「大于」确实来自多字节字符）', async () => {
     globalThis.localStorage.setItem(PRE_MIGRATION_KEY, JSON.stringify(snapshot({
       steps: [],
       data: { students: [{ id: 'a' }] }
     })))
     const raw = globalThis.localStorage.getItem(PRE_MIGRATION_KEY)
-    expect(migrationBackupInfo().bytes).toBe(raw.length)
+    expect((await migrationBackupInfo()).bytes).toBe(raw.length)
   })
 
-  it('概况里**不带 data** —— 界面一个字段都用不上，递出去只会被复制来复制去', () => {
-    put(snapshot())
-    expect(migrationBackupInfo().data).toBeUndefined()
+  it('概况里**不带 data** —— 界面一个字段都用不上，递出去只会被复制来复制去', async () => {
+    putLegacy(snapshot())
+    expect((await migrationBackupInfo()).data).toBeUndefined()
   })
 
-  it('三种"没有"原样透传，不在这里被抹平成一个 null', () => {
-    expect(migrationBackupInfo()).toEqual({ ok: false, reason: 'none' })
+  it('三种「没有」原样透传，不在这里被抹平成一个 null', async () => {
+    expect(await migrationBackupInfo()).toEqual({ ok: false, reason: 'none' })
     globalThis.localStorage.setItem(PRE_MIGRATION_KEY, 'x')
-    expect(migrationBackupInfo().reason).toBe('corrupt')
+    expect((await migrationBackupInfo()).reason).toBe('corrupt')
+  })
+})
+
+describe('缓存：设置页那张卡要能同步拿到概况', () => {
+  it('prime 之前 peek 是 null，prime 之后同步就有值', async () => {
+    // 用一份全新的模块实例，避免别的用例已经写过缓存
+    vi.resetModules()
+    const mod = await import('../src/renderer/src/utils/migrationBackup.js')
+    expect(mod.peekMigrationBackupInfo()).toBeNull()
+    putLegacy(snapshot())
+    const info = await mod.primeMigrationBackup()
+    expect(info.ok).toBe(true)
+    expect(mod.peekMigrationBackupInfo()).toBe(info)
+    // 概况里不带 data（上面那条的缓存版本）
+    expect(mod.peekMigrationBackupInfo().data).toBeUndefined()
   })
 })
 
 describe('clearMigrationBackup', () => {
-  it('清掉之后就是真的没有（再读是 none，不是 corrupt）', () => {
-    put(snapshot())
-    expect(clearMigrationBackup()).toBe(true)
-    expect(readMigrationBackup()).toEqual({ ok: false, reason: 'none' })
+  it('清掉之后就是真的没有（再读是 none，不是 corrupt）', async () => {
+    putLegacy(snapshot())
+    expect(await clearMigrationBackup()).toBe(true)
+    expect(await readMigrationBackup()).toEqual({ ok: false, reason: 'none' })
   })
 
-  it('清不掉时返回 false —— 不能默默报成功，否则用户以为清了、下次它还在', () => {
+  it('IDB 里那份也要一起清掉', async () => {
+    const idb = fakeIndexedDB()
+    globalThis.indexedDB = idb.api
+    await writeMigrationBackup(snapshot())
+    expect(idb.mem.has(MIGRATION_KEY)).toBe(true)
+    expect(await clearMigrationBackup()).toBe(true)
+    expect(idb.mem.has(MIGRATION_KEY)).toBe(false)
+    expect(await readMigrationBackup()).toEqual({ ok: false, reason: 'none' })
+  })
+
+  it('清不掉时返回 false —— 不能默默报成功，否则用户以为清了、下次它还在', async () => {
     globalThis.localStorage = fakeLocalStorage({ throwOnRemove: true })
-    expect(clearMigrationBackup()).toBe(false)
+    expect(await clearMigrationBackup()).toBe(false)
   })
 })
 
@@ -152,7 +286,7 @@ describe('migrationBackupPayload：导出的那份要能直接导入回去', () 
     expect(p.exportedAt).toBeTruthy()
   })
 
-  it('from 缺失/是垃圾时退到 1（与 migrateBackup 的"缺失按 v1"同一口径）', () => {
+  it('from 缺失/是垃圾时退到 1（与 migrateBackup 的「缺失按 v1」同一口径）', () => {
     expect(migrationBackupPayload(snapshot({ from: 0 }), BACKUP_VERSION).schemaVersion).toBe(1)
     expect(migrationBackupPayload(snapshot({ from: undefined }), BACKUP_VERSION).schemaVersion).toBe(1)
   })
@@ -162,8 +296,6 @@ describe('migrationBackupPayload：导出的那份要能直接导入回去', () 
       from: 1,
       data: { students: [{ id: 's1' }], compAwards: [{ id: 'a1' }], compWorks: [{ id: 'w1' }] }
     }), BACKUP_VERSION)
-
-    // 导入时走的是这条路（backup.js 的 migrateBackup）
     const { data, fromVersion, steps } = migrateBackup(p)
     expect(fromVersion).toBe(1)
     expect(steps).toEqual(['v1→v2', 'v2→v3'])
@@ -197,5 +329,14 @@ describe('migrationBackupPayload：导出的那份要能直接导入回去', () 
     const { data, steps } = migrateBackup(p)
     expect(steps).toEqual([])
     expect(data.comp_awards).toEqual([{ id: 'a1' }])
+  })
+})
+
+describe('常量：落点名字只在一处定义', () => {
+  it('库名/仓库名/键名都导出且非空（写读两侧靠它们对齐）', () => {
+    for (const v of [MIGRATION_DB, MIGRATION_STORE, MIGRATION_KEY, PRE_MIGRATION_KEY]) {
+      expect(typeof v).toBe('string')
+      expect(v.length).toBeGreaterThan(0)
+    }
   })
 })

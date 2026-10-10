@@ -73,7 +73,6 @@
             <el-icon><MagicStick /></el-icon>
             <span>AI 助手</span>
           </div>
-          <span class="ws-chat__sub">直接问：学生信息、统计数据、工作建议 —— 全程本机计算，数据不出电脑</span>
         </div>
         <div class="ws-chat__panel">
           <AiChatPanel />
@@ -304,7 +303,6 @@ onMounted(() => {
   position: relative;
   display: flex;
   gap: 18px;
-  min-height: 560px;
   margin-bottom: 20px;
   padding: 22px;
   border-radius: var(--r-lg, 22px);
@@ -358,13 +356,8 @@ onMounted(() => {
   padding: 5px 12px;
   border-radius: 999px;
 }
-.ws-chat__sub {
-  font-size: 12.5px;
-  color: var(--text-3);
-}
 .ws-chat__panel {
-  flex: 1;
-  min-height: 420px;
+  height: 440px;
   display: flex;
   flex-direction: column;
   border-radius: 16px;

@@ -246,8 +246,15 @@ function registerIpc() {
   // 硬件检测（2.4）：模型中心/试用预览页共用同一份采集与档位推荐
   registerHardwareIpc({ ipcMain, assertTrusted })
 
-  // 意见反馈 SMTP 直发（1.4）：主进程发信，凭据由渲染层设置传来、不落盘
-  registerFeedbackIpc({ ipcMain, assertTrusted })
+  // 意见反馈 SMTP 直发（1.4）：主进程发信，凭据来自 feedbackRelay（随包分发，见该文件取舍）。
+  // userDataDir 用于把附件限定在应用数据目录里；getNetGuard 是**取值函数** ——
+  // netGuard 在下面（模型/更新/采集那一段）才造出来，这里注册时它还是 null。
+  registerFeedbackIpc({
+    ipcMain,
+    assertTrusted,
+    userDataDir: () => app.getPath('userData'),
+    getNetGuard: () => netGuard
+  })
 
   // 阶段D · 界面锁（PIN 校验 + 首次引导标记）—— 见 main/startup/lockStore.js
   registerLockIpc({ ipcMain, userDataDir: () => app.getPath('userData') })

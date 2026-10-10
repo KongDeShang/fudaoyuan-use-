@@ -472,7 +472,12 @@ onMounted(async () => {
   if (!store.dbReady) {
     await store.initStore()
   }
-  try { migratePhotoAssets(store) } catch (_) { /* 迁移失败不阻塞启动 */ }
+  try {
+    // 写不进桶时（配额满）**不清主记录里的照片**，但这件事必须说出来 ——
+    // 否则用户看到的是「照片某天自己没了」（评审 0.3）。
+    const pr = migratePhotoAssets(store)
+    if (pr && pr.ok === false) ElMessage.warning(pr.error || '照片整理失败，照片仍留在档案里')
+  } catch (_) { /* 迁移失败不阻塞启动；写不进去的情况已由上面那条提示覆盖 */ }
   // 旧数据检测（批次六 · 8b）：必须在 initStore **之后**、且不 await 它的结果 ——
   // 它要判的就是"装载完的库里有没有东西"。库里有数据时它什么都不做（连扫描都不发）。
   recoveryPrompt.value?.check()

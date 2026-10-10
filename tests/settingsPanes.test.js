@@ -259,8 +259,9 @@ describe('批次六 · 两处"出场条件"必须说得出理由', () => {
     // 三种出场：迁出问题 / 有留底 / 留底读不出来（corrupt、unavailable）
     expect(c).toContain('migrationProblem.value')
     expect(c).toContain("migrationBackup.value.reason !== 'none'")
-    // 同步读一次，别等 onMounted —— 否则会先画出来再抹掉
-    expect(settings).toMatch(/const migrationBackup = ref\(migrationBackupInfo\(\)\)/)
+    // 先用模块缓存同步取一次，别等 onMounted —— 否则会先画出来再抹掉
+    // （落点 0.4 换成 IndexedDB 之后，只有缓存能同步给值）
+    expect(settings).toMatch(/const migrationBackup = ref\(peekMigrationBackupInfo\(\)\)/)
   })
 
   it('换机与备份卡：卡面留两个动词 + 更新前备份那一行（后路不能被折进详情）', () => {
