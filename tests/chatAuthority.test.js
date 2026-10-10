@@ -92,11 +92,11 @@ describe('答不上来时：「看档位对比」出口', () => {
     expect(TPL.match(/msg\.isHelp/g) || []).toEqual([])
   })
 
-  it('点它是 await showTierDoc()，成功失败都有交代（点了没反应是最差的结果）', () => {
-    expect(PANEL_SRC).toContain("import { openTierDoc } from '../../utils/tierDoc'")
+  it('点它是 window.open(LANDING_URL)（新推广页，与设置页同一入口），成功失败都有交代（点了没反应是最差的结果）', () => {
+    expect(PANEL_SRC).toContain("import { LANDING_URL } from '../../utils/version'")
     const fn = /async function showTierDoc\s*\(\)\s*\{([\s\S]*?)\n\}/.exec(PANEL_SRC)
     expect(fn, 'showTierDoc 没了？').toBeTruthy()
-    expect(fn[1]).toContain('await openTierDoc()')
+    expect(fn[1]).toContain('window.open(LANDING_URL')
     expect(fn[1]).toContain('ElMessage.error')
   })
 

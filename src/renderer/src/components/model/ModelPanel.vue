@@ -424,6 +424,7 @@ import {
 import { modelsList, modelsDownload, modelsDelete, modelsOpenDir, onModelsProgress } from '../../utils/modelsClient'
 import { ensureNet } from '../../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
+import { refreshModelPresence } from '../../utils/ai/chatSession'
 
 const store = useAppStore()
 
@@ -449,15 +450,15 @@ let unsubProgress = () => {}
 
 const CAP_LABELS = { narrate: '叙述', diagnose: '诊断', summarize: '摘要', reason: '推演', plan: '规划' }
 /**
- * 已真正接线的能力 —— 只有「规划」一项：由 utils/ai/planning.js 提供
- * （3B/7B 挡位：把问题拆成查询计划/写操作，数字仍由本机算出，写操作须经确认卡）。
- *
- * 「叙述」**不在**这一集合里：`utils/ai/narrate.js` 的生成函数全项目零调用
- * （现状见该文件顶部与本文件上半部分那段说明），所以它和 diagnose / summarize /
- * reason 一样属于"注册表声明了、但没有调用点"——加后缀、弱化配色才是如实展示。
- * 这里曾经把 narrate 算作"已接线"，与同一文件里的自述直接打架。
+ * 已真正接线的能力：**叙述 + 规划**。
+ *   · 叙述（narrate）—— utils/ai/narrate.js 的 narrateConclusion 已被
+ *     chatSession 调用（权威结论上屏后异步润色），AI 助手每一轮都在用；
+ *   · 规划（plan）—— utils/ai/planning.js 提供（3B/7B 挡位：把问题拆成
+ *     查询计划/写操作，数字仍由本机算出，写操作须经确认卡）。
+ * 其余（diagnose / summarize / reason）仍是注册表声明但无调用点，
+ * 加后缀、弱化配色才是如实展示。
  */
-const ACTIVE_CAPS = new Set(['plan'])
+const ACTIVE_CAPS = new Set(['narrate', 'plan'])
 function capLabel(c) { return (CAP_LABELS[c] || c) + (ACTIVE_CAPS.has(c) ? '' : '（预留）') }
 
 const currentTier = computed(() => tiers.value.find(t => t.id === currentTierId.value) || null)
@@ -671,6 +672,8 @@ async function startDownload(t) {
   } finally {
     await refresh()
     await listTiers()
+    // 下载完成（或失败）后重算"有没有装模型"：AI 助手那边不用等重启就能识别到。
+    await refreshModelPresence()
   }
 }
 
@@ -738,6 +741,8 @@ async function removeModel(t) {
   }
   await refresh()
   await listTiers()
+  // 删除档位后重算 noModel，AI 助手及时反映"现在还有没有可用的本地模型"。
+  await refreshModelPresence()
 }
 
 /** 档位 id → 界面名（结果文案里说"切到了哪一档"用） */

@@ -79,6 +79,20 @@ export async function refreshStatus() {
   } catch (_) { /* 浏览器模式等场景，保持 unavailable 即可 */ }
 }
 
+/**
+ * 重算"到底有没有装模型"（noModel）。**不挂在 refreshStatus 里**：状态刷新会走
+ * 热路径（每次提问都来一遍），而 llmListModels 的档位扫描开销再小也不该跟着刷；
+ * 更关键的是会污染"模型就绪但该轮按 noModel 短路"的判定（tests/tierGapWiring）。
+ * 只在模型列表可能变化的地方显式调：模型面板下载完成/删除、AI 助手面板挂载。
+ */
+export async function refreshModelPresence() {
+  if (!llmAvailable()) return
+  try {
+    const lm = await llmListModels()
+    noModel.value = !(lm && lm.ok && (lm.tiers || []).some(t => t.installed))
+  } catch (_) { noModel.value = false }
+}
+
 let msgCounter = 0
 /** 轮次序号。每次提问自增；异步兜底（模型写查询）回来时靠它认出"我已经不是最新的了"。 */
 let turnSeq = 0
@@ -162,12 +176,7 @@ async function doInit() {
   await refreshStatus()
   // 预热由 App.vue 负责（启动后 800ms）。这里只查一下"到底有没有装模型"，
   // 好在界面上把"有些复杂问题为什么答不了"直接说出来，而不是让用户自己猜。
-  if (llmAvailable()) {
-    try {
-      const lm = await llmListModels()
-      noModel.value = !(lm && lm.ok && (lm.tiers || []).some(t => t.installed))
-    } catch (_) { noModel.value = false }
-  }
+  await refreshModelPresence()
 }
 
 /* ───────────────── 会话落盘（E2）─────────────────────────

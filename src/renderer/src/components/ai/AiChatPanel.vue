@@ -397,8 +397,8 @@
                判据用 msg.tierGap 而**不是** msg.isHelp：`answer.id === 'help'`
                是过载的 —— 写操作参数不全时（chatSession 里那条「这条记录提不出完整
                信息」）也是 'help'，那种气泡该说的是"把这句话说全"，不是介绍档位。
-               ⚠️ 点它会用**系统浏览器**打开一份档位对比 HTML（openTierDoc →
-               report:open 落盘 + shell.openPath）。自动化探针里不要点它。 -->
+               ⚠️ 点它会用**系统浏览器**打开产品推广页（landing，GitHub Pages）。
+               自动化探针里不要点它。 -->
           <div v-if="msg.tierGap" class="ans-tier-hint">
             <el-button link size="small" @click="showTierDoc">看档位对比 →</el-button>
           </div>
@@ -509,7 +509,7 @@ import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating,
-  sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession,
+  sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards
 } from '../../utils/ai/chatSession'
@@ -519,7 +519,7 @@ import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/a
 import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
-import { openTierDoc } from '../../utils/tierDoc'
+import { LANDING_URL } from '../../utils/version'
 import { useTierStore } from '../../features/tierStore'
 
 defineProps({
@@ -771,6 +771,9 @@ function scrollToBottom() {
 // 挂载时滚到底：读回来的历史会话要停在最新一条，而不是开头
 onMounted(async () => {
   await initSession()
+  // 每次进 AI 助手都重算"有没有装模型"：在模型页下载/删除了档位，
+  // 切回来这里要能及时识别到，而不是一直显示"没检测到本地模型"。
+  await refreshModelPresence()
   scrollToBottom()
 })
 
@@ -786,12 +789,15 @@ function ctx() {
 
 /**
  * 打开档位对比页（系统浏览器）。答不上来时那条气泡和 noModel 提示都走这里。
- * 失败**要说出来**：点了没反应是最差的结果（与设置页 goUpgrade 同一套处理）。
+ * 与设置页「升级档位」同一入口：打开产品推广页（GitHub Pages 上的 landing），
+ * 内含档位对比、下载与升级引导。走 window.open 交给主进程 openExternalGuarded，
+ * 「连接外部网络」关着时会先弹窗问一次。
+ * 失败**要说出来**：点了没反应是最差的结果。
  * ⚠️ 自动化探针里不要点 —— 它真的会在用户桌面上开一个浏览器标签页。
  */
 async function showTierDoc() {
   try {
-    await openTierDoc()
+    window.open(LANDING_URL, '_blank', 'noopener')
   } catch (e) {
     ElMessage.error(`打不开档位对比页：${(e && e.message) || e}`)
   }
