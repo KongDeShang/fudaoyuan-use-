@@ -110,9 +110,9 @@ describe('D5 · 面板与 AI 的同一个数字必须相同', () => {
     const store = makeStore()
     const ans = answerQuestion('上月工作总结', store)
     expect(ans.text).toContain('上个月')
-    // 本月那两条谈话（fixture 里 `${MONTH}-05/08`）不该被算进来
+    // 本月那两条谈话（fixture 里 `${MONTH}-05/08`）不该被算进来；fixture 上月固定 1 条
     expect(ans.text).not.toContain('谈心谈话 2 人次')
-    expect(ans.text).toContain('谈心谈话 0 人次')
+    expect(ans.text).toContain('谈心谈话 1 人次')
   })
 })
 

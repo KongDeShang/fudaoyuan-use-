@@ -8,7 +8,7 @@ import { registerDomain } from '../registry'
 
 registerDomain({
   id: 'home',
-  label: '今日概览',
+  label: '工作台',
   icon: 'HomeFilled',
   group: '工作台',
   order: 1,

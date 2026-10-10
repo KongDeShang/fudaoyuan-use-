@@ -66,7 +66,8 @@ describe('brief 时段过滤', () => {
     )
     const ans = brief(store, '上月工作简报')
     expect(ans.text).toContain('上个月')
-    expect(ans.text).toContain('谈话 2 人次')
+    // fixture 固定有 1 条上月谈话（t3）+ 本用例补的 2 条 = 3
+    expect(ans.text).toContain('谈话 3 人次')
   })
 
   it('考勤异常按时段计数（fixture 本月缺勤 3 条）', () => {

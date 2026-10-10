@@ -6,10 +6,11 @@
 
 <template>
   <div class="home-view">
-    <!-- 顶部精简栏：问候 + 日期 + 演示数据（不再堆大数字） -->
+    <!-- 顶部：问候 + 大标题「工作台」+ 日期 + 示例数据入口 -->
     <div class="home-top">
       <div class="home-top__text">
-        <h1 class="home-title">{{ greeting }}，教育工作台</h1>
+        <p class="home-greet">{{ greeting }}</p>
+        <h1 class="home-title">工作台</h1>
         <p class="home-date">{{ todayDateStr }}</p>
       </div>
       <div class="home-top__actions">
@@ -22,7 +23,7 @@
       </div>
     </div>
 
-    <!-- 演示数据常驻标识：提醒"屏幕上的数字里有一部分是编的"。 -->
+    <!-- 演示数据常驻标识：提醒"屏幕上的信息里有一部分是编的"。 -->
     <el-alert
       v-if="demoActive"
       class="demo-banner"
@@ -59,151 +60,67 @@
       </div>
     </div>
 
-    <!-- AI 助手：首页主视觉，凸显这是一个 AI 项目。 -->
-    <section class="ai-hero">
-      <div class="ai-hero__head">
-        <div class="ai-hero__badge">
-          <el-icon><MagicStick /></el-icon>
-          <span>AI 助手</span>
+    <!-- 工作台主视觉（概念A：玻璃拟态 AI 中枢）：
+         左侧 AI 对话是绝对主角；右侧一条极简「今日状态」栏，信息以状态词呈现，不堆数字。 -->
+    <section class="ws-hero">
+      <div class="ws-hero__bg">
+        <span class="wg wg1"></span><span class="wg wg2"></span><div class="wgrid"></div>
+      </div>
+
+      <div class="ws-chat">
+        <div class="ws-chat__head">
+          <div class="ws-chat__badge">
+            <el-icon><MagicStick /></el-icon>
+            <span>AI 助手</span>
+          </div>
+          <span class="ws-chat__sub">直接问：学生信息、统计数据、工作建议 —— 全程本机计算，数据不出电脑</span>
         </div>
-        <span class="ai-hero__sub">直接问：学生信息、统计数据、工作建议 —— 全程本机计算，数据不出电脑</span>
+        <div class="ws-chat__panel">
+          <AiChatPanel />
+        </div>
       </div>
-      <div class="ai-hero__panel">
-        <AiChatPanel />
-      </div>
-    </section>
 
-    <!-- 今日概览：精简工作模块（简约，不堆大数字） -->
-    <section class="overview">
-      <el-row :gutter="16">
-        <el-col :xs="24" :sm="24" :md="16">
-          <!-- 今日待办 -->
-          <el-card class="overview-card" shadow="never">
-            <template #header>
-              <div class="card-header">
-                <div class="card-header__left">
-                  <span class="card-title">今日待办</span>
-                  <span class="card-subtitle">{{ todayDateStr }}</span>
-                </div>
-                <div class="card-header__right">
-                  <el-tag v-if="overdueCount > 0" type="danger" size="small" effect="dark">逾期 {{ overdueCount }}</el-tag>
-                  <el-tag v-else type="success" size="small" effect="plain">无逾期</el-tag>
-                  <el-tag type="info" size="small" effect="plain">待处理 {{ todayTasks.length }}</el-tag>
-                  <el-button link size="small" @click="$router.push('/tasks')">查看全部</el-button>
-                </div>
-              </div>
-            </template>
-            <div v-if="todayTasks.length" class="task-list">
-              <div
-                v-for="task in todayTasks.slice(0, 5)"
-                :key="task.id"
-                class="task-item"
-                :class="{ 'task-item--done': task.status === 'done', 'task-item--overdue': isTaskOverdue(task) }"
-              >
-                <el-checkbox
-                  :model-value="task.status === 'done'"
-                  :aria-label="task.title"
-                  @change="toggleTask(task)"
-                />
-                <div class="task-info">
-                  <div class="task-title">{{ task.title }}</div>
-                  <div class="task-meta">
-                    <StatusBadge
-                      :label="prioLabel(task.priority)"
-                      :variant="prioVariant(task.priority)"
-                      size="small"
-                    />
-                    <span v-if="task.dueDate" class="task-date" :class="{ 'text-danger': isTaskOverdue(task) }">
-                      {{ task.dueDate }}<template v-if="isTaskOverdue(task)">（逾期 {{ overdueDays(task) }} 天）</template>
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <EmptyState v-else icon="CircleCheck" title="今天没有到期事项，状态不错" description="">
-              <el-button type="primary" size="small" @click="$router.push('/tasks')">
-                <el-icon><Plus /></el-icon> 新建任务
-              </el-button>
-            </EmptyState>
-          </el-card>
+      <aside class="ws-rail">
+        <div class="ws-rail__title">今日状态</div>
+        <button class="ws-cap" @click="$router.push('/tasks')">
+          <span class="ws-cap__icon"><el-icon><List /></el-icon></span>
+          <span class="ws-cap__body">
+            <span class="ws-cap__label">今日待办</span>
+            <span class="ws-cap__sub">{{ todoText }}</span>
+          </span>
+        </button>
+        <button class="ws-cap" @click="$router.push('/warnhelp')">
+          <span class="ws-cap__icon"><el-icon><Warning /></el-icon></span>
+          <span class="ws-cap__body">
+            <span class="ws-cap__label">AI 预警</span>
+            <span class="ws-cap__sub">{{ alertText }}</span>
+          </span>
+        </button>
+        <button class="ws-cap" @click="$router.push('/students')">
+          <span class="ws-cap__icon"><el-icon><User /></el-icon></span>
+          <span class="ws-cap__body">
+            <span class="ws-cap__label">我的班级</span>
+            <span class="ws-cap__sub">{{ classText }}</span>
+          </span>
+        </button>
 
-          <!-- AI 预警（精简：只留列表，去掉 14 日趋势图） -->
-          <el-card v-if="alerts.length" class="overview-card alert-card" shadow="never">
-            <template #header>
-              <div class="card-header">
-                <div class="card-header__left">
-                  <span class="card-title">AI 预警</span>
-                  <span class="card-subtitle">高 {{ criticalCount }} · 中 {{ warningCount }} · 共 {{ alerts.length }}</span>
-                </div>
-                <el-button link size="small" @click="$router.push('/warnhelp')">查看全部</el-button>
-              </div>
-            </template>
-            <div class="alert-list">
-              <div
-                v-for="alert in displayedAlerts"
-                :key="alert.id"
-                class="alert-item"
-                :class="`alert-item--${alert.severity}`"
-              >
-                <div class="alert-icon">
-                  <el-icon v-if="alert.severity === 'critical'" color="var(--danger)"><Warning /></el-icon>
-                  <el-icon v-else-if="alert.severity === 'warning'" color="var(--warn)"><Warning /></el-icon>
-                  <el-icon v-else color="var(--info)"><InfoFilled /></el-icon>
-                </div>
-                <div class="alert-content">
-                  <div class="alert-title">{{ alert.message }}</div>
-                  <div v-if="alert.suggestion" class="alert-suggestion">{{ alert.suggestion }}</div>
-                </div>
-              </div>
-            </div>
-            <div class="alert-footer">
-              <span class="tiny">规则引擎自动扫描（{{ ruleCount }} 类规则命中），仅供参考，请以辅导员实际了解为准。</span>
-            </div>
-          </el-card>
-        </el-col>
-
-        <el-col :xs="24" :sm="24" :md="8">
-          <!-- 我的班级（精简成入口 chips） -->
-          <el-card v-if="myClasses.length" class="overview-card" shadow="never">
-            <template #header>
-              <div class="card-header">
-                <div class="card-header__left">
-                  <span class="card-title">我的班级</span>
-                  <span class="card-subtitle">{{ myClasses.length }} 个班</span>
-                </div>
-                <el-button link type="primary" size="small" @click="$router.push('/students')">去学生 ▸</el-button>
-              </div>
-            </template>
-            <div class="class-chips">
-              <button v-for="c in myClasses" :key="c.className" class="class-chip" @click="openClass(c.className)">
-                <span class="class-chip__name">{{ c.className }}</span>
-                <span class="class-chip__count">{{ c.total }}</span>
-              </button>
-            </div>
-          </el-card>
-
-          <!-- 快速记录 -->
-          <el-card class="overview-card" shadow="never">
-            <template #header>
-              <span class="card-title">快速记录</span>
-            </template>
-            <div class="quick-grid">
-              <el-button class="quick-btn" @click="$router.push('/tasks')">
-                <el-icon><List /></el-icon> 新建任务
-              </el-button>
-              <el-button class="quick-btn" @click="$router.push('/talks')">
-                <el-icon><ChatDotRound /></el-icon> 记一次谈话
-              </el-button>
-              <el-button class="quick-btn" @click="$router.push('/students')">
-                <el-icon><User /></el-icon> 新增学生
-              </el-button>
-              <el-button class="quick-btn" @click="workSummaryVisible = true">
-                <el-icon><Document /></el-icon> 生成工作总结
-              </el-button>
-            </div>
-          </el-card>
-        </el-col>
-      </el-row>
+        <div class="ws-rail__divider"></div>
+        <div class="ws-rail__title">快速记录</div>
+        <div class="ws-quick">
+          <button class="ws-quick__btn" @click="$router.push('/tasks')">
+            <el-icon><List /></el-icon>新建任务
+          </button>
+          <button class="ws-quick__btn" @click="$router.push('/talks')">
+            <el-icon><ChatDotRound /></el-icon>记谈话
+          </button>
+          <button class="ws-quick__btn" @click="$router.push('/students')">
+            <el-icon><User /></el-icon>新增学生
+          </button>
+          <button class="ws-quick__btn" @click="workSummaryVisible = true">
+            <el-icon><Document /></el-icon>工作总结
+          </button>
+        </div>
+      </aside>
     </section>
 
     <!-- 工作总结生成面板（1.3）：必须待在这个 .home-view **里面** ——
@@ -214,13 +131,12 @@
 
 <script setup>
 /**
- * 首页 —— AI 主视觉的简约数据大屏。
+ * 工作台 —— AI 主视觉的简约数据大屏（概念 A：玻璃拟态 AI 中枢）。
  *
- * 本轮重构（1.4）：
- *   · 移除：学生分布环形图、工作趋势折线、数据洞察、顶部 KPI 大数字、预警 14 日趋势
- *   · 主视觉：把 AI 助手对话（AiChatPanel）提到首页正中，凸显"这是 AI 项目"
- *   · 下方只留精简工作模块：我的班级 / 今日待办 / AI 预警 / 快速记录
- * 所有统计口径仍在 composables/useDashboard.js（可单测），本组件只负责摆卡片。
+ * 设计口径（用户拍板）：
+ *   · 不再用卡片墙 + 数字标签；信息全部以"状态词"呈现，数字只作为短句的一部分。
+ *   · 左侧 AI 对话是绝对主角，右侧一条极简「今日状态」栏（待办/预警/班级）＋快速记录。
+ * 所有统计口径仍在 composables/useDashboard.js（可单测），本组件只负责摆版面。
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -231,8 +147,6 @@ import { useDashboard } from '../utils/useDashboard'
 import { managedClasses } from '../utils/classList'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
-import StatusBadge from '../components/data-display/StatusBadge.vue'
-import EmptyState from '../components/feedback/EmptyState.vue'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiChatPanel from '../components/ai/AiChatPanel.vue'
 
@@ -243,16 +157,8 @@ const workSummaryVisible = ref(false)
 /** 库里还有示例数据 → 显示常驻标识与「清除示例数据」入口（见 utils/demo.js 的标记约定） */
 const demoActive = computed(() => hasDemoData(store))
 
-/**
- * 我的班级（精简成入口 chips）：设置里登记的 ∪ 学生表里出现过的（见 utils/classList.js）。
- */
+/** 我的班级：设置里登记的 ∪ 学生表里出现过的（见 utils/classList.js） */
 const myClasses = computed(() => managedClasses(store).map(c => ({ className: c.className, total: c.total })))
-
-/** 点班级 chip → 去学生页并直接落到这个班（Students.vue 消费 classFocus 信号） */
-function openClass(className) {
-  store.requestClassFocus(className)
-  router.push('/students')
-}
 
 /** 空库引导第 ② 步：把学生名单模板存到下载目录。 */
 function downloadStudentTemplate() {
@@ -303,18 +209,31 @@ const {
   greeting,
   todayDateStr,
   alerts,
-  ruleCount,
   criticalCount,
-  warningCount,
-  displayedAlerts,
-  todayTasks,
-  isTaskOverdue,
   overdueCount,
-  overdueDays,
-  prioLabel,
-  prioVariant,
-  toggleTask
+  todayTasks
 } = useDashboard(store)
+
+/** 今日待办的状态词：无待办 / N 项逾期 / N 项·无逾期 */
+const todoText = computed(() => {
+  if (!todayTasks.value.length) return '今日无待办'
+  return overdueCount.value > 0
+    ? `${overdueCount.value} 项逾期需处理`
+    : `${todayTasks.value.length} 项 · 无逾期`
+})
+
+/** AI 预警的状态词：暂无 / N 条·高 M 条 */
+const alertText = computed(() => {
+  if (!alerts.value.length) return '暂无预警'
+  return criticalCount.value > 0
+    ? `${alerts.value.length} 条 · 高 ${criticalCount.value}`
+    : `${alerts.value.length} 条`
+})
+
+/** 班级的状态词 */
+const classText = computed(() => (
+  myClasses.value.length ? `${myClasses.value.length} 个班` : '尚未登记班级'
+))
 
 // App.vue 的外壳已经在 onMounted 里初始化过一次，这里必须带同样的守卫。
 onMounted(() => {
@@ -328,7 +247,7 @@ onMounted(() => {
   margin: 0 auto;
 }
 
-/* ===== 顶部精简栏 ===== */
+/* ===== 顶部 ===== */
 .home-top {
   display: flex;
   align-items: flex-end;
@@ -337,12 +256,22 @@ onMounted(() => {
   gap: 12px;
   margin-bottom: 18px;
 }
+.home-greet {
+  font-size: 13px;
+  color: var(--text-3);
+  margin: 0 0 2px;
+}
 .home-title {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 1px;
   margin: 0 0 4px;
   color: var(--text-1);
-  letter-spacing: .5px;
+  background: linear-gradient(120deg, var(--accent, #6B8AFF), #38bdf8);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  width: fit-content;
 }
 .home-date {
   font-size: 13px;
@@ -370,167 +299,176 @@ onMounted(() => {
 .onboard-desc { font-size: 13px; color: var(--text-3); margin-top: 4px; }
 .onboard-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* ===== AI 助手主视觉 ===== */
-.ai-hero {
+/* ===== 主视觉：玻璃拟态 AI 中枢（概念 A） ===== */
+.ws-hero {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  min-height: 560px;
   margin-bottom: 20px;
-  padding: 18px 18px 16px;
-  border-radius: var(--r-lg, 18px);
-  border: 1px solid var(--line-2, #ececec);
-  background: linear-gradient(160deg, rgba(107,138,255,0.06), rgba(34,211,238,0.04) 60%, rgba(255,255,255,0));
+  padding: 22px;
+  border-radius: var(--r-lg, 22px);
+  overflow: hidden;
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--accent-soft) 55%, var(--bg)),
+    var(--bg) 82%
+  );
+  border: 1px solid color-mix(in srgb, var(--line-2) 80%, transparent);
+  box-shadow: 0 18px 50px rgba(16, 88, 180, 0.10);
 }
-.ai-hero__head {
+.ws-hero__bg { position: absolute; inset: 0; pointer-events: none; }
+.wg { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .45; }
+.wg1 { width: 420px; height: 420px; left: -6%; top: -12%; background: radial-gradient(circle, rgba(56,189,248,.5), transparent 70%); }
+.wg2 { width: 500px; height: 500px; right: -4%; bottom: -18%; background: radial-gradient(circle, rgba(22,119,255,.4), transparent 70%); }
+.wgrid {
+  position: absolute; inset: 0; opacity: .5;
+  background-image:
+    linear-gradient(rgba(22,119,255,.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22,119,255,.06) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(75% 70% at 50% 40%, #000, transparent 86%);
+  mask-image: radial-gradient(75% 70% at 50% 40%, #000, transparent 86%);
+}
+
+/* 左侧：AI 对话主视觉 */
+.ws-chat {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ws-chat__head {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
   flex-wrap: wrap;
 }
-.ai-hero__badge {
+.ws-chat__badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--accent, #6B8AFF);
+  background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
+  padding: 5px 12px;
+  border-radius: 999px;
 }
-.ai-hero__sub {
-  font-size: 13px;
+.ws-chat__sub {
+  font-size: 12.5px;
   color: var(--text-3);
 }
-.ai-hero__panel {
-  height: 520px;
+.ws-chat__panel {
+  flex: 1;
+  min-height: 420px;
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
+  border-radius: 16px;
   overflow: hidden;
-  background: var(--card);
-  box-shadow: 0 4px 24px rgba(31, 45, 99, 0.06);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, var(--line-2) 70%, transparent);
+  box-shadow: 0 16px 44px rgba(16, 88, 180, 0.14);
 }
-.ai-hero__panel :deep(.ai-panel) {
+.ws-chat__panel :deep(.ai-panel) {
   height: 100%;
 }
 
-/* ===== 今日概览：精简模块 ===== */
-.overview {
-  margin-bottom: 20px;
-}
-.overview-card {
-  margin-bottom: 16px;
-}
-.overview-card :deep(.el-card__header) {
-  padding: 12px 16px;
-}
-.overview-card :deep(.el-card__body) {
-  padding: 12px 16px;
-}
-.card-header {
+/* 右侧：今日状态栏 */
+.ws-rail {
+  position: relative;
+  z-index: 1;
+  width: 250px;
+  flex-shrink: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.card-header__left {
-  display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 10px;
 }
-.card-header__right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.card-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-1);
-}
-.card-subtitle {
+.ws-rail__title {
   font-size: 12px;
-  color: var(--text-3);
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--text-mute, #9ca3af);
+  padding: 2px 4px;
 }
-
-/* ===== 任务列表 ===== */
-.task-list { display: flex; flex-direction: column; gap: 6px; }
-.task-item {
+.ws-cap {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 12px;
-  border-radius: var(--r-sm, 8px);
-  background: var(--card-2, #fafafa);
-  transition: background var(--dur-fast);
-}
-.task-item:hover { background: var(--accent-soft, rgba(107,138,255,0.05)); }
-.task-item--done .task-title { text-decoration: line-through; color: var(--text-mute); }
-.task-item--overdue { border-left: 3px solid var(--danger, #F87171); }
-.task-title { font-size: 14px; color: var(--text-1); }
-.task-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-.task-date { font-size: 12px; color: var(--text-3); }
-.text-danger { color: var(--danger, #F87171) !important; font-weight: 500; }
-
-/* ===== 预警列表 ===== */
-.alert-card :deep(.el-card__header) { background: rgba(248,113,113,0.03); }
-.alert-list { display: flex; flex-direction: column; gap: 8px; }
-.alert-item {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding: 10px 12px; border-radius: var(--r-sm, 8px); font-size: 13px;
-}
-.alert-item--critical { background: rgba(248,113,113,0.06); border-left: 3px solid var(--danger, #F87171); }
-.alert-item--warning { background: rgba(251,191,36,0.06); border-left: 3px solid var(--warn, #FBBF24); }
-.alert-item--info { background: rgba(107,138,255,0.06); border-left: 3px solid var(--info, #6B8AFF); }
-.alert-icon { flex-shrink: 0; margin-top: 2px; }
-.alert-content { flex: 1; }
-.alert-title { color: var(--text-1); font-weight: 500; }
-.alert-suggestion { color: var(--text-3); font-size: 12px; margin-top: 2px; }
-.alert-footer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-2); }
-.tiny { font-size: 11px; color: var(--text-mute); }
-
-/* ===== 我的班级 chips ===== */
-.class-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.class-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid var(--line-2);
-  border-radius: 999px;
-  background: var(--card);
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card) 86%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line-2) 75%, transparent);
+  backdrop-filter: blur(12px);
   cursor: pointer;
-  font-size: var(--fs-sm);
-  color: var(--text-1);
-  transition: all var(--dur-fast);
+  text-align: left;
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
 }
-.class-chip:hover {
-  border-color: var(--accent, #6B8AFF);
-  color: var(--accent, #6B8AFF);
-  background: var(--accent-soft, rgba(107,138,255,0.06));
+.ws-cap:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-line, rgba(107,138,255,.5));
+  box-shadow: 0 12px 28px rgba(16, 88, 180, 0.14);
 }
-.class-chip__count {
-  font-size: 11px;
-  color: var(--text-3);
-  background: var(--card-2, #f2f3f5);
-  border-radius: 999px;
-  padding: 1px 6px;
-}
-
-/* ===== 快速记录 ===== */
-.quick-grid {
+.ws-cap__icon {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-soft) 65%, transparent);
+  color: var(--accent, #6B8AFF);
+  font-size: 18px;
+  flex-shrink: 0;
 }
-.quick-btn {
+.ws-cap__body {
   display: flex;
   flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ws-cap__label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+.ws-cap__sub {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.ws-rail__divider {
+  height: 1px;
+  background: color-mix(in srgb, var(--line-2) 70%, transparent);
+  margin: 4px 0;
+}
+
+/* 快速记录 */
+.ws-quick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ws-quick__btn {
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 14px 8px;
-  height: auto;
-  border-radius: var(--r-sm, 8px);
-  font-size: 13px;
+  padding: 10px 6px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--card-2) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line-2) 70%, transparent);
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: color .16s ease, border-color .16s ease, background .16s ease;
+}
+.ws-quick__btn:hover {
+  color: var(--accent, #6B8AFF);
+  border-color: var(--accent-line, rgba(107,138,255,.5));
+  background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
 }
 </style>

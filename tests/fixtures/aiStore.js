@@ -26,6 +26,15 @@ function dayOffset(n) {
 const MONTH = toDateStr().slice(0, 7)
 
 /**
+ * 上个月的 "YYYY-MM"：显式算出来（setMonth 会自己处理跨年）。
+ * 不能用 `dayOffset(-N)` 反推——"今天往前 40 天"在每月 1-10 号会落到上上个月。
+ */
+const _prevD = new Date()
+_prevD.setDate(1)
+_prevD.setMonth(_prevD.getMonth() - 1)
+const PREV_MONTH = `${_prevD.getFullYear()}-${String(_prevD.getMonth() + 1).padStart(2, '0')}`
+
+/**
  * 一份"什么都有"的假 store。
  * 注意 focus / warnhelp / discipline / safety 只写 studentName —— 这是全项目既有约定
  * （useCrud 写出来的记录没有 studentId），buildContext 与各视图都按姓名匹配。
@@ -81,8 +90,9 @@ function makeStore(overrides = {}) {
     talks: [
       { id: 't1', studentId: 's1', studentName: '张伟', date: `${MONTH}-05`, followUp: true, followUpDone: false, followUpDate: dayOffset(2) },
       { id: 't2', studentId: 's2', studentName: '丁一', date: `${MONTH}-08`, followUp: true, followUpDone: false, followUpDate: dayOffset(-2) },
-      // 40 天前必然落在上个月，可以安全用 offset
-      { id: 't3', studentId: 's3', studentName: '李四', date: dayOffset(-40), followUp: false }
+      // 上个月的记录：显式构造。"今天-40天"在每月 1-10 号会漂到上上个月，
+      // 那不是"必然在上月"—— 不能用 offset 造这个日期（见 brief 时段过滤用例）
+      { id: 't3', studentId: 's3', studentName: '李四', date: `${PREV_MONTH}-10`, followUp: false }
     ],
     tasks: [
       { id: 'k1', title: '完成学籍核对', status: 'todo', priority: 'P0', dueDate: dayOffset(-4) },

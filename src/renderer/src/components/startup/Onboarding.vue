@@ -122,7 +122,7 @@ export default {
 
     const steps = [
       {
-        title: '今日概览 · AI 数据大屏',
+        title: '工作台 · AI 数据大屏',
         desc: '打开就看到的这张屏，把待办、预警、班级情况汇总成一张极简数据大屏；右上角常驻 AI 助手，直接打字问数据、问建议。',
         art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="20" y="16" width="160" height="98" rx="14" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="32" y="30" width="40" height="22" rx="6" fill="url(#o1)"/><rect x="80" y="30" width="40" height="22" rx="6" fill="rgba(22,119,255,.14)"/><rect x="128" y="30" width="40" height="22" rx="6" fill="rgba(22,119,255,.14)"/><rect x="32" y="60" width="136" height="30" rx="9" fill="rgba(238,244,255,.9)"/><rect x="40" y="72" width="60" height="8" rx="4" fill="rgba(22,119,255,.35)"/><rect x="116" y="72" width="36" height="8" rx="4" fill="rgba(22,119,255,.25)"/><circle cx="40" cy="104" r="7" fill="url(#o1)"/><rect x="52" y="100" width="96" height="8" rx="4" fill="rgba(22,119,255,.3)"/><defs><linearGradient id="o1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
       },

@@ -65,10 +65,10 @@ describe('侧边栏左上角不再有程序名与图标', () => {
 })
 
 describe('删掉 logo 之后，回首页的路还在', () => {
-  it('侧边栏第一组「工作台」里有「今日概览」', () => {
+  it('侧边栏第一组「工作台」里有「工作台」', () => {
     const item = getMenus().flatMap(g => g.items).find(i => i.path === '/home')
     expect(item).toBeTruthy()
-    expect(item.label).toBe('今日概览')
+    expect(item.label).toBe('工作台')
   })
 
   it('这个域在 main.js 里真的注册了（否则真实应用里侧边栏没有它）', () => {

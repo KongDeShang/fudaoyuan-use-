@@ -266,8 +266,8 @@ describe('班级卡片不再各页一份', () => {
   it('首页有「我的班级」区', () => {
     const home = read('views/Home.vue')
     expect(home).toContain('我的班级')
-    // 1.4 起首页班级区精简成入口 chips（点击进学生页并聚焦该班），不再铺整张 ClassGrid
-    expect(home).toContain('class-chip')
+    // 概念 A 起首页班级区收敛成右侧「今日状态」栏里的一个入口胶囊（点击进学生页），不再铺整张 ClassGrid
+    expect(home).toContain('ws-cap')
     expect(home).toContain('managedClasses(store)')
   })
 })
