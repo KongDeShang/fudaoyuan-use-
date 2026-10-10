@@ -99,6 +99,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
+import { visibleByTier } from '../../features/useFeature'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
 import { listNotifications, unreadCount, ackAll, ackOne, markAllSeen, onNotifyChange } from '../../utils/notifyCenter'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
@@ -117,7 +118,7 @@ onBeforeUnmount(() => stopSystemWatch?.())
 const themeLabel = computed(() => (isDark.value ? '深色模式' : '浅色模式'))
 
 const currentPageLabel = computed(() => {
-  for (const group of getMenus()) {
+  for (const group of getMenus({ allow: visibleByTier })) {
     for (const item of group.items) {
       if (item.path === route.path) return item.label
     }

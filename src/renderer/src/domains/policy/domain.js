@@ -18,6 +18,9 @@ registerDomain({
   label: '政策智库',
   icon: 'Document',
   group: '政策与信息',
+  // 评审 0.8：政策智库属于标准版起（开关表 policy.library）。守卫会拦路由，
+  // 侧边栏也会在档位不够时不列出这个入口。
+  featureFlag: 'policy.library',
   routes: [
     {
       path: '/policy',

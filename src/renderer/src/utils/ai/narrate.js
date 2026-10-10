@@ -35,8 +35,10 @@
  */
 import { llmAvailable, llmStatus, llmGenerate, llmLoad } from '../llmClient'
 import {
-  verifyNumbersSubset, verifyNarrationShape, verifyNotPromptEcho, normalizeNarrated
+  verifyNarrationShape, verifyNotPromptEcho, normalizeNarrated
 } from './narrateValidators'
+import { buildAuthority, applyPlaceholders } from './verifier'
+import { guardNarration } from './answerGuard'
 
 /** HTML 转纯文本（去掉标签与空白压缩），供 prompt 使用 */
 export function htmlToText(html) {
@@ -151,7 +153,7 @@ export async function narrateConclusion(text, opts = {}) {
  * @param {string} text 结论纯文本
  * @param {{ maxChars?: number, onChunk?: (t:string)=>void }} opts
  */
-export async function narrateConclusionStream(text, { maxChars = 1200, onChunk } = {}) {
+export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, entities = [], knownEntities = [] } = {}) {
   if (!isNarrationEnabled()) return { mode: 'fallback', reason: 'narration-off' }
   if (!llmAvailable()) return { mode: 'fallback', reason: 'browser' }
 
@@ -221,22 +223,36 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk }
   }
 
   const out = normalizeNarrated(r.text)
-  // 数字不变量兜底：模型新造的数字一律丢弃叙述，回退主答案（序号化输出已被清洗）
-  const check = verifyNumbersSubset(plain, out)
-  if (!check.ok) {
-    return { mode: 'fallback', reason: 'number-mismatch', violated: check.violated }
-  }
-  const shape = verifyNarrationShape(out)
+  const authority = buildAuthority(plain, { entities })
+  // 占位符回填（第 1 期）：模型写 {{n1}} 就把结论里第 1 个数字的**原值**填回去。
+  // 回填出来的数字不可能错；模型照抄数字的老路也照走 —— 两条都留着，见 applyPlaceholders。
+  const filled = applyPlaceholders(out, authority)
+  const candidate = filled.text
+  // 形状与复读判的不是数字：一个判「这段是不是在复述结论」，一个判「是不是把指令吐回来了」
+  const shape = verifyNarrationShape(candidate)
   if (!shape.ok) {
     return { mode: 'fallback', reason: shape.reason, hit: shape.hit }
   }
-  // 指令复读：数字校验与形状校验都拦不住的一类（实测漏网过一次），见该函数注释
-  const echo = verifyNotPromptEcho(out)
+  const echo = verifyNotPromptEcho(candidate)
   if (!echo.ok) {
     return { mode: 'fallback', reason: echo.reason, hit: echo.hit }
   }
-  cacheSet(plain, out)
-  return { mode: 'local', text: out }
+  // 双轨核对（第 1 期）替代原先的 verifyNumbersSubset。强在三处：
+  //   ① 按**值**比而不是按字符串比（权威写 15、模型写 15.0 不再误判成新数字）；
+  //   ② 比**单位**（15% 写成 15 人：数字对、事实错）；
+  //   ③ 比**方向**（下降写成上升：只比数字集合永远拦不住）。
+  // 另加实体与不变量两类。判定与处置在 answerGuard —— 策略可换，核对的事实只有一份。
+  const guard = guardNarration({ text: candidate, authority, knownEntities })
+  if (guard.level === 'rollback') {
+    const entity = guard.reasons.includes('entity-violation')
+    return {
+      mode: 'fallback',
+      reason: entity ? 'entity-mismatch' : 'number-mismatch',
+      violations: guard.reasons
+    }
+  }
+  cacheSet(plain, candidate)
+  return { mode: 'local', text: candidate, placeholders: filled.used }
 }
 
 /**
@@ -264,6 +280,8 @@ export function narrateFallbackLabel(reason) {
   // 看起来就像没生效（结论原样在，润色本来就没出来）。说清楚它停的是什么。
   if (reason === 'aborted') return '已停止本地改写，已展示原始结论'
   if (reason === 'browser') return ''
+  // 提到了本次事实之外的人：与「数字对不上」是两回事，分开说（用户该查的东西不同）
+  if (reason === 'entity-mismatch') return '改写里出现了本次没有提及的人，已展示原始结论'
   if (reason === 'number-mismatch') return '改写与原始数据核对不一致，已展示原始结论'
   if (String(reason || '').startsWith('shape-')) return '改写与原始内容核对不一致，已展示原始结论'
   if (reason === 'failed') return '本地改写暂不可用，已展示原始结论'

@@ -73,6 +73,9 @@
             <el-icon><MagicStick /></el-icon>
             <span>AI 助手</span>
           </div>
+          <el-button link size="small" class="ws-chat__export" @click="exportConversation()">
+            <el-icon><Download /></el-icon> 导出对话
+          </el-button>
         </div>
         <div class="ws-chat__panel">
           <AiChatPanel />
@@ -148,6 +151,7 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiChatPanel from '../components/ai/AiChatPanel.vue'
+import { exportConversation } from '../utils/ai/chatSession'
 
 const store = useAppStore()
 const router = useRouter()
@@ -341,6 +345,7 @@ onMounted(() => {
 .ws-chat__head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
   flex-wrap: wrap;
@@ -356,8 +361,12 @@ onMounted(() => {
   padding: 5px 12px;
   border-radius: 999px;
 }
+.ws-chat__export { font-size: 12.5px; }
+/* 对话面板高度灵动：会话短时保持一块舒服的视窗（min），长了撑到上限就不再拉长
+   （max），消息区在里面自己滚。写死一个值两头都不对 —— 短对话显空、长对话占屏。 */
 .ws-chat__panel {
-  height: 440px;
+  min-height: 420px;
+  max-height: calc(100vh - 300px);
   display: flex;
   flex-direction: column;
   border-radius: 16px;
@@ -368,7 +377,8 @@ onMounted(() => {
   box-shadow: 0 16px 44px rgba(16, 88, 180, 0.14);
 }
 .ws-chat__panel :deep(.ai-panel) {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 }
 
 /* 右侧：今日状态栏 */

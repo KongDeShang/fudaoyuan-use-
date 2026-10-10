@@ -102,7 +102,7 @@
           分数全部来自 utils/riskRadar.js 的纯函数，这一层只负责排版 ——
           哪一维几分、为什么是这个分，都能在那边复算（tests/riskRadar.test.js）。
         -->
-        <el-tab-pane label="画像" name="profile">
+        <el-tab-pane v-if="profileFeatureOk" label="画像" name="profile">
           <!-- ① 身份 + 核心标签（复用 P14 的标签机制，与列表页是同一批标签） -->
           <div class="pf-ident">
             <div class="pf-ident__main">
@@ -582,6 +582,7 @@
 import { ref, computed, watch, reactive, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useAppStore } from '../../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useFeature } from '../../features/useFeature'
 import {
   buildStudentProfile,
   sectionsOfTab,
@@ -629,10 +630,27 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'edit'])
 
 const store = useAppStore()
+
+/**
+ * 「画像」页属于标准版起（开关表 student.profile，评审 0.8）。
+ *
+ * 不够档位时：页签本身不画，**默认页签落到「概览」** —— 否则抽屉一打开就停在
+ * 一个不存在的页签上，看到的是一片空白，比直接少了这个功能更像坏了。
+ * 必须先解构再进模板：useFeature 返回的是一组 computed ref，嵌在对象里
+ * 模板不会自动解包（Feeds.vue 那边踩过同一个坑）。
+ */
+const { ok: profileFeatureOk } = useFeature('student.profile')
+
 // 批次三 3B：打开抽屉先落在「画像」页 —— 先看清这个人现在怎么样，
 // 再往下才是逐条的原始记录。跳转（store.profileSection / 画像页的时间线）
 // 会把它改走，这是有意的：用户点的是"那一条记录"，不是"画像"。
-const activeTab = ref('profile')
+const activeTab = ref(profileFeatureOk.value ? 'profile' : 'overview')
+
+// 任何入口把它设成 profile（默认值、换人重置、profileSection 跳转）都过这一道：
+// 档位不够时拉回概览。用一个 watch 兜住全部入口，好过在每个 setter 上各写一遍。
+watch(activeTab, (t) => {
+  if (t === 'profile' && !profileFeatureOk.value) activeTab.value = 'overview'
+})
 
 // ===== 抽屉无遮罩：点击抽屉外部自动关闭 =====
 // 抽屉 modal=false（避免遮罩吞掉外部点击，比如点左侧导航要跳转时被挡住）。

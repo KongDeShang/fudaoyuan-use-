@@ -26,6 +26,11 @@ const domains = []
  *   与"把视图从 domain 摘出去、手写进 router/index.js"的区别：那样做这个域
  *   就不再算一个域了（`domainAt()`、政策分类、快捷键表都找不到它），
  *   而这里只是不占侧边栏那一行 —— 路由、Alt+9、通知中心跳转全都照旧。
+ * @param {string} [def.featureFlag] - 这个模块整页属于哪一档（评审 0.8）。填了之后：
+ *   ① 它下面的路由自动带上 `meta.featureFlag`，路由守卫据此拦截；
+ *   ② 侧边栏/命令面板在当前档位不够时**不列出**这个入口（点了又被弹回来更困惑）。
+ *   key 必须是 features/featureFlags.js 登记过的 —— 写错等于「永远没有」（checkFeature
+ *   对认不出的 key 返回 ok:false），所以有测试盯着每一个 featureFlag 都是真 key。
  * @param {string} [def.policyCategory] - 这个模块对应的政策库分类（批次七 · 7E）。
  *   填了才在顶栏出现「政策依据」入口，取 POLICY_CATEGORIES 里的一个值 ——
  *   写一个库里不存在的分类，入口点过去就是"筛选出 0 条"，看着像库空了。
@@ -63,13 +68,23 @@ export function getDomains() {
 /**
  * 获取分组菜单（供 App.vue 侧边栏使用）
  */
-export function getMenus() {
+/**
+ * 获取分组菜单（供侧边栏 / 命令面板 / 顶栏标题使用）。
+ *
+ * @param {object}   [opts]
+ * @param {Function} [opts.allow] 当前档位下这个 featureFlag 可不可见。不传 = 全部可见
+ *   （registry 不认识档位 store：判定只有 tierStore 一处，界面把它注进来）。
+ */
+export function getMenus({ allow } = {}) {
   const groups = new Map()
+  const canSee = typeof allow === 'function' ? allow : () => true
   for (const d of getDomains()) {
     // hidden 的域不出现在侧边栏（设置页里已经有一份同样的入口，占两行只会让人
-    // 以为侧边栏那个和设置里那个不是一回事）。注意**不能**顺手把空组滤掉：
-    // 空组会渲染成一个只有标题的栏，那是配置错误，由测试盯着，不该在这里吞掉。
+    // 以为侧边栏那个和设置里那个不是一回事）。
     if (d.hidden) continue
+    // 档位不够的入口不列出来（评审 0.8）：路由那边有守卫会拦，但「点得进去又被打回来」
+    // 比一开始就不出现在菜单里更让人困惑。
+    if (d.featureFlag && !canSee(d.featureFlag)) continue
     if (!groups.has(d.group)) {
       groups.set(d.group, { name: d.group, items: [] })
     }
@@ -78,10 +93,13 @@ export function getMenus() {
       label: d.label,
       icon: d.icon,
       badge: d.badge ? d.badge() : null,
-      pin: false
+      pin: false,
+      featureFlag: d.featureFlag || null
     })
   }
-  return [...groups.values()]
+  // 因档位被滤空的组不能留：那会渲染成一个只有标题的栏。
+  // 不传 allow 时不可能出现空组（每个非 hidden 域都会加一项），所以这一步是无副作用的。
+  return [...groups.values()].filter(g => g.items.length > 0)
 }
 
 /**
@@ -99,7 +117,12 @@ export function domainAt(path) {
  * 获取所有路由（供 Router 使用）
  */
 export function getRoutes() {
-  return domains.flatMap(d => d.routes || [])
+  return domains.flatMap(d => (d.routes || []).map(r => {
+    // 域上声明了 featureFlag 的，路由自动带上 meta —— 守卫按它拦（评审 0.8）。
+    // 路由自己写的 meta 优先：同一个域里个别路由要单独网开一面时用得上。
+    if (!d.featureFlag) return r
+    return { ...r, meta: { featureFlag: d.featureFlag, ...(r.meta || {}) } }
+  }))
 }
 
 /**

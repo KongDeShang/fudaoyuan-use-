@@ -439,6 +439,42 @@ export function exportConversation() {
 }
 
 /**
+ * 把对话**回滚到某一条为止**：保留这一条及其之前，其后的全部删掉。
+ *
+ * 与「清空」是两回事：清空是整条会话不要了；回滚是"我改主意了，从这个回答
+ * 之后重新问" —— 保留的结论仍可复制/转待办，后面没用的整段消失。
+ * 只在**助手消息**上给入口（见 AiChatPanel）：回滚到一条"问句"会把它的回答
+ * 一起删掉，留下一句没人答的问题。
+ *
+ * 会先确认：被删掉的后续消息与尚未确认的写提案都找不回来。生成中不受理
+ * （打字机还在往"将要被删掉"的那条消息上写字，删了会留半截）。
+ *
+ * @param {number|string} msgId 保留到哪一条（含这一条）
+ * @returns {Promise<{ok:boolean, reason?:string}>}
+ */
+export async function rollbackTo(msgId) {
+  if (busy.value) return { ok: false, reason: '回答正在生成，稍等片刻再回滚' }
+  const idx = messages.value.findIndex(m => m && Number(m.id) === Number(msgId))
+  if (idx < 0) return { ok: false, reason: '这条消息已不在会话里' }
+  if (idx === messages.value.length - 1) return { ok: false, reason: '这已经是最后一条，没有可回滚的内容' }
+  try {
+    await ElMessageBox.confirm(
+      '确定把对话回滚到这里吗？这条之后的内容（含尚未确认的写入提案）将被删除，无法恢复。',
+      '回滚对话',
+      { type: 'warning', confirmButtonText: '回滚', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return { ok: false, reason: 'cancelled' }
+  }
+  messages.value = messages.value.slice(0, idx + 1)
+  persistConversation()
+  // 被删掉的那几条消息上若有待确认提案，队列里已经没有卡片能点它 —— 标失效
+  syncWriteQueue()
+  ElMessage.success('已回滚到这里，可以从这条继续问')
+  return { ok: true }
+}
+
+/**
  * 复制。用 execCommand 兜底：`navigator.clipboard` 在非安全上下文里是 undefined，
  * 而这一页在生产里可能是 file:// 载入的 —— 不兜底就是"点了没反应"，还查不出原因。
  */

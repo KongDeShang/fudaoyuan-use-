@@ -84,6 +84,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { getMenus } from '../domains/registry'
+import { visibleByTier } from '../features/useFeature'
 import { pinyinMatch } from '../utils/pinyin'
 import { generateDemoData, clearDemoData } from '../utils/demo'
 import { exportBackupFlow } from '../utils/backupFlow'
@@ -170,7 +171,7 @@ async function doExport() {
 // ===== 页面 =====
 const allPages = computed(() => {
   const out = []
-  for (const group of getMenus()) {
+  for (const group of getMenus({ allow: visibleByTier })) {
     for (const item of group.items || []) {
       out.push({ ...item, group: group.name })
     }

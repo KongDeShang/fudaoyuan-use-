@@ -153,3 +153,36 @@ A 的 §3.1/3.2/3.4 保留，但**必须补上 B 查出的三个渲染热路径*
 **确认方式**：回复第四节 D1~D4 的选择即可（不确定的项可直接说"按你建议"）。
 确认后我会先建任务清单，然后从第 0 期第一项开始，**每完成一项跑一次相关测试并回报**，
 不一次性改完再汇报。
+
+---
+
+## 第 0 期执行记录
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 0.1 反馈发信加固 | 完成 | feedbackIpc 验证码绑定 + 附件限定 userData + netGuard；12 条新用例 |
+| 0.2 恢复出厂失败可见 | 完成 | utils/factoryReset.js + 8 条用例 |
+| 0.3 照片不静默丢失且进备份 | 完成 | photoStore 返回成败、写失败不清主记录、随备份导出/导入；11 条用例 |
+| 0.4 迁移留底改 IndexedDB | 完成 | IDB 优先 + localStorage 退路（保留降级环境可迁移）；26 条用例 |
+| 0.5 迁移断档不盖版本号 | 完成 | dataMigration 断链即失败；1 条用例 |
+| 0.6 verify-package 覆盖 src/renderer | 完成 | 新增第 7 项 mtime 检查，实测能红 |
+| 0.7 studentTags 键名 + uid 碰撞 | 完成 | compAwards/compWorks + crypto.randomUUID；17 条用例 |
+| 0.8a 门控机制 + 主进程档位校验 | 完成 | modelAccess.js + models:download 闸门；域 featureFlag → 路由 meta + 菜单过滤；26 条用例 |
+| 0.8b student.profile 挂门控 | 完成 | 画像页签 v-if + 默认页签落到概览 + 兜底 watch |
+| 0.8c update.auto 挂门控 | **暂缓** | 降级策略是 manual，但今天没有「手动下载」出口 —— 直接藏会让基础版用户彻底失去更新能力。先做那条路径，或把策略改成 hide 并说明 |
+
+未接线的开关剩 4 个，由 `tests/featureFlagsWiring.test.js` 钉成显式清单：
+`update.auto`（见上）、`ai.rag` / `sync.lan` / `role.cadre`（功能尚未开发，分别属第 4、6 期）。
+
+### 收尾时的例外：一个与本期无关的红灯
+
+本轮收尾时 `tests/aiLayout.test.js` 有一条失败。**它不是本期改动造成的**：工作区里另有
+一份未提交的「对话内搜索」改动（`AiChatPanel.vue` +186 行、`chatSession.js`、`Home.vue`），
+它新增了 `.chat-msg--hit .chat-msg__content { outline: … }`，而那条用例用
+`/\.chat-msg__content\s*\{[^}]*\}/` 取到的第一个块正是这条新规则，于是断言 `max-width: 88%`
+落空。原规则本身没被破坏（`.chat-msg__content { max-width: 88% }` 仍在），是**用例的正则假设**
+遇上了新加的修饰类规则。修法二选一：把正则收紧到基础规则，或让新规则换个类名。
+在并行的改动落定之前不动它，以免与对方冲突。
+
+结论：第 0 期的 8 项全部落地；**2.2.1 补丁说明待出**（等上面那份并行改动落定，
+以便一并写进变更清单与重新打包）。

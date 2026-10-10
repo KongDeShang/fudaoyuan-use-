@@ -138,6 +138,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
+import { visibleByTier } from '../../features/useFeature'
 import { getAppVersion } from '../../utils/ebridge'
 import { APP_VERSION } from '../../utils/version'
 import { useAppStore } from '../../stores/appStore'
@@ -176,7 +177,9 @@ const manageSummary = computed(() => {
   return [g, c].filter(Boolean).join(' · ') || ''
 })
 
-const allGroups = computed(() => getMenus())
+// 档位不够的入口不出现在导航里（评审 0.8）：守卫会拦路由，但「点了又被弹回来」更困惑。
+// 判定注入进来，registry 保持不认识档位 store。
+const allGroups = computed(() => getMenus({ allow: visibleByTier }))
 
 const visibleGroups = computed(() => {
   if (!navQuery.value) return allGroups.value

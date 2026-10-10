@@ -28,6 +28,16 @@ import { promptUpgrade } from './upgradeGuide'
  *   upgrade: () => Promise<boolean>
  * }}
  */
+/**
+ * 菜单 / 命令面板用：这个开关在当前档位下要不要出现在导航里。
+ * 判定只有 tierStore 一处 —— 界面把这份判定注进 registry 的 getMenus，
+ * 而不是让 registry 自己去认档位（它是纯注册表，不认识 Pinia）。
+ */
+export function visibleByTier(flag) {
+  if (!flag) return true
+  return useTierStore().can(flag)
+}
+
 export function useFeature(key) {
   const tier = useTierStore()
   const c = computed(() => tier.check(key))

@@ -25,6 +25,7 @@ const { registerUpdateIpc } = require('./updateIpc')
 const { createNetGuard } = require('./netGuard')
 const { registerNetIpc } = require('./netIpc')
 const { registerLicenseIpc } = require('./licenseIpc')
+const { licenseStatus } = require('./license')
 const { registerFeedbackIpc } = require('./feedbackIpc')
 const { registerHardwareIpc } = require('./hardwareIpc')
 const { registerLockIpc } = require('./startup/lockStore')
@@ -312,7 +313,15 @@ function registerIpc() {
 
   // 模型分发。release 钩子必须接：llama.cpp 把 GGUF 内存映射在进程里，
   // 删除前不释放会话，Windows 上 rmSync 必然 EPERM。
-  registerModelsIpc({ ipcMain, assertTrusted, release: releaseTierForRemoval, netGuard })
+  // getLicenseStatus：模型下载的档位闸门（评审 0.8）。判据是主进程这份验过签的
+  // license.json —— 渲染层改 localStorage 改不到它。
+  registerModelsIpc({
+    ipcMain,
+    assertTrusted,
+    release: releaseTierForRemoval,
+    netGuard,
+    getLicenseStatus: () => licenseStatus(app.getPath('userData'))
+  })
 
   // 开关本身的三条通道（问答 + 推送）。放在这里是因为它上面那三处闸门
   // 都已经拿到 netGuard 了；`onEnabledChange` 补的是"开了开关就该发生的事"。

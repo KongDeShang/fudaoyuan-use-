@@ -37,6 +37,7 @@ const https = require('https')
 const crypto = require('crypto')
 const { app, shell } = require('electron')
 const { TIERS, scanTiers, locateTier, tierDirNames, getTierMeta } = require('./ModelRegistry')
+const { checkModelAccess } = require('./modelAccess')
 
 // ---------------------------------------------------------------------------
 // 目录
@@ -632,8 +633,11 @@ async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
  *        不传也能跑，但删除正在使用的档位会因文件被映射而失败 —— 缺了它这个功能就是坏的。
  * @param {object} [netGuard] 「连接外部网络」开关（批次八 · 8B）。不传就是不管，
  *        既有的单测与探针不受影响；`models:download` 是唯一会用到它的地方。
+ * @param {Function} [getLicenseStatus] 取主进程的授权状态（`() => licenseStatus(userDataDir)`，
+ *        见 main/license.js）。评审 0.8：档位闸门必须落在主进程 —— 渲染层的档位
+ *        是 localStorage 里的偏好值，devtools 改一下就能下 7B。不传就是不管。
  */
-function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null }) {
+function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, getLicenseStatus = null }) {
   /**
    * 入参 id 的归一化：兼容 `{ id }` 与裸字符串 `'plus'` 两种形状。
    *
@@ -663,6 +667,18 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null })
     if (!id) return { ok: false, error: '缺少模型 id' }
     // 顺序要紧：先看"是不是本来就不会下"，再看网络开关（理由见 isDownloading）。
     if (isDownloading()) return { ok: false, error: '已有模型正在下载，请稍候' }
+    // 档位闸门（评审 0.8）。顺序与上面同理：**「本来就不该下」要先于「要不要问用户联网」**
+    // —— 一个基础版用户点 7B，该听到的是「需要专业版」，而不是先被问一句要不要联网。
+    // 判据只看主进程里验过签的 license.json；拿不到状态（未注入/读取失败）时按未激活算，
+    // 也就是给到试用额度、仍不给 pro 以上。
+    if (typeof getLicenseStatus === 'function') {
+      let license
+      try { license = getLicenseStatus() } catch (_) { /* 读不到就按未激活算（见下面 license || {}） */ }
+      const access = checkModelAccess(id, license || {})
+      if (!access.ok) {
+        return { ok: false, reason: 'tier', requires: access.requires, error: access.error }
+      }
+    }
     if (netGuard) {
       const refusal = netGuard.refuseIfOff('model')
       if (refusal) return refusal

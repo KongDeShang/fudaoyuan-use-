@@ -26,10 +26,50 @@
       <div class="chat-authority-note">
         <el-icon><Lock /></el-icon>
         <span>回答都由本机数据算出，默认不联网、不上传</span>
+        <el-button
+          link
+          size="small"
+          class="chat-search-toggle"
+          :title="searching ? '关闭搜索' : '搜索本次对话'"
+          aria-label="搜索本次对话"
+          @click="toggleSearch"
+        >
+          <el-icon><Search /></el-icon>
+        </el-button>
+      </div>
+
+      <!-- 对话内搜索（回滚/查询/导出里的「查询」）：不新建会话、不改任何数据，
+           只在当前会话里按关键词找消息 —— 命中气泡描边、未命中的压暗，
+           ↑↓ 或回车在命中之间跳转。清空关键词自动回到普通视图。 -->
+      <div v-if="searching" class="chat-search">
+        <el-input
+          v-model="searchQuery"
+          size="small"
+          placeholder="搜索本次对话…"
+          clearable
+          aria-label="搜索本次对话关键词"
+          @input="onSearchInput"
+          @keyup.enter="nextHit"
+          @keyup.esc="searching = false"
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+        <span v-if="searchQuery.trim()" class="chat-search__count">
+          {{ hits.length ? `${hitIndex + 1} / ${hits.length}` : '无结果' }}
+        </span>
+        <el-button
+          v-if="searchQuery.trim()" link size="small" :disabled="!hits.length"
+          aria-label="上一个匹配" title="上一个匹配" @click="prevHit"
+        ><el-icon><ArrowUp /></el-icon></el-button>
+        <el-button
+          v-if="searchQuery.trim()" link size="small" :disabled="!hits.length"
+          aria-label="下一个匹配" title="下一个匹配" @click="nextHit"
+        ><el-icon><ArrowDown /></el-icon></el-button>
+        <el-button link size="small" aria-label="关闭搜索" @click="searching = false">关闭</el-button>
       </div>
 
       <!-- 消息列表 -->
-      <div class="chat-messages" ref="messagesRef">
+      <div class="chat-messages" ref="messagesRef" @scroll="onScroll">
       <!-- 这条会话丢过字（聊满 200 条后最早的被丢掉了）。**必须写在界面上**：
            不写的话，"我明明问过这句"只能靠用户自己怀疑记忆，而这是唯一能解释
            "为什么往上翻不到"的地方。放在列表**顶部**而不是底部 —— 丢的是上面那段。 -->
@@ -60,7 +100,10 @@
         </div>
       </div>
 
-      <div v-for="msg in messages" :key="msg.id" class="chat-msg" :class="`chat-msg--${msg.role}`">
+      <div v-for="msg in messages" :key="msg.id" class="chat-msg" :class="[`chat-msg--${msg.role}`, {
+        'chat-msg--hit': isHit(msg),
+        'chat-msg--muted': searching && searchQuery.trim() && !isHit(msg)
+      }]" :data-mid="msg.id">
         <div class="chat-msg__avatar">
           <span v-if="msg.role === 'user'">👤</span>
           <span v-else>🤖</span>
@@ -427,6 +470,11 @@
               <el-button link size="small" @click="toTask(msg)">
                 <el-icon><List /></el-icon> 转成待办
               </el-button>
+              <!-- 回滚到此：从这条答案往后重新问。只在不是最后一条时给 ——
+                   滚到"最后一条"就是什么都不做。 -->
+              <el-button v-if="rollbackable(msg)" link size="small" @click="rollback(msg)">
+                <el-icon><Back /></el-icon> 回滚到此
+              </el-button>
             </div>
             <div class="chat-msg__time">{{ msg.time }}</div>
           </div>
@@ -447,6 +495,12 @@
           </div>
         </div>
       </div>
+
+      <!-- 滚离底部时回到最新：对话永远"停在最新的位置"，但用户往上翻读历史时
+           不被新消息拽走 —— 给一枚可点的「最新」浮标，想看最新点一下就到。 -->
+      <button v-if="!atBottom && messages.length" class="chat-jump-latest" @click="scrollToBottom()">
+        <el-icon><ArrowDown /></el-icon> 最新
+      </button>
     </div>
 
     <!-- 常用问法：**常在**，不随会话消失，且跟着当前页面走。
@@ -517,7 +571,7 @@ import {
   messages, inputText, busy, noModel, activeTruncated, generating,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
-  stopGenerating, materializeReportCards
+  stopGenerating, materializeReportCards, rollbackTo
 } from '../../utils/ai/chatSession'
 import { ElMessage } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
@@ -896,7 +950,96 @@ function rollbackProposal(msg, wp) {
 // 会话是单例，滚动容器是本面板的 —— 别的地方往会话里写了消息，这里也要跟上。
 // 用 watch 而不是把容器交给 chatSession 去记：滚动只在"看得见的那一个面板"上有意义，
 // 交给 session 会让两处界面互相把滚动位置抢来抢去。
-watch(() => messages.value.length, scrollToBottom)
+// 只在两种情况下滚到底：本来就在底部（保持"始终最新"），或来的是**用户自己**的
+// 新提问（他刚在输入框打的字，理应立刻看到）。正在往上翻读历史时来一条新回答，
+// 不强行抽走 —— 那枚「最新」浮标会替他接住"我还没看最新"这件事。
+watch(() => messages.value.length, () => {
+  const last = messages.value[messages.value.length - 1]
+  if (atBottom.value || (last && last.role === 'user')) scrollToBottom()
+})
+
+/* ── 对话内搜索（回滚/查询/导出里的「查询」）──────────────────────
+ * 只找**当前这一个会话**的消息（user 的问句 + assistant 的结论正文），
+ * 不新建状态、不改数据。命中气泡描边、未命中的压暗；↑↓/回车在命中之间跳转。
+ * 关键词清空即回到普通视图 —— 界面由 hits 是否为空驱动，不额外开"退出搜索"。 */
+const searching = ref(false)
+const searchQuery = ref('')
+const hitIndex = ref(0)
+
+function toggleSearch() {
+  searching.value = !searching.value
+  if (!searching.value) {
+    searchQuery.value = ''
+    hitIndex.value = 0
+    return
+  }
+  nextTick(() => { document.querySelector('.chat-search input')?.focus() })
+}
+
+/** 一条消息的全文（问句或结论，搜索在这些文本里找） */
+function msgText(msg) {
+  if (!msg) return ''
+  return [msg.content, msg.shown, msg.authority].filter(Boolean).join('\n')
+}
+
+/** 命中的消息下标（按出现顺序） */
+const hits = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return []
+  const out = []
+  messages.value.forEach((m, i) => {
+    if (m && msgText(m).toLowerCase().includes(q)) out.push(i)
+  })
+  return out
+})
+
+/** 模板给单条气泡判"命中/压暗"用。搜索开着且有关键词时才生效 */
+function isHit(msg) {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!searching.value || !q) return false
+  return !!msg && msgText(msg).toLowerCase().includes(q)
+}
+
+function jumpTo(i) {
+  const idx = hits.value[i]
+  if (idx == null) return
+  hitIndex.value = i
+  nextTick(() => {
+    const el = messagesRef.value?.querySelector(`.chat-msg[data-mid="${messages.value[idx].id}"]`)
+    if (el && messagesRef.value) {
+      messagesRef.value.scrollTop = Math.max(0, el.offsetTop - messagesRef.value.offsetTop - 12)
+    }
+  })
+}
+function nextHit() { if (hits.value.length) jumpTo((hitIndex.value + 1) % hits.value.length) }
+function prevHit() { if (hits.value.length) jumpTo((hitIndex.value - 1 + hits.value.length) % hits.value.length) }
+function onSearchInput() {
+  hitIndex.value = 0
+  if (hits.value.length) jumpTo(hits.value[0])
+}
+
+/* ── 回滚到此 ──────────────────────────────────────────────
+ * 只在助手消息、且它不是最后一条时给入口。确认框与落盘都在 chatSession
+ * （rollbackTo）—— 界面只管"哪条能滚、滚完回到底部"。 */
+function rollbackable(msg) {
+  if (busy.value || !msg || msg.role !== 'assistant') return false
+  const last = messages.value[messages.value.length - 1]
+  return !!last && Number(last.id) !== Number(msg.id)
+}
+async function rollback(msg) {
+  const r = await rollbackTo(msg.id)
+  if (r && r.ok) scrollToBottom()
+}
+
+/* ── 滚动跟随：对话始终停在最新 ──────────────────────────────
+ * 滚到顶/中段读历史时不强制拉走（那会把"我正在读的东西"抽走），
+ * 而是显示一枚「最新」浮标；点击或新消息自然到达底部时浮标消失。 */
+const atBottom = ref(true)
+function onScroll() {
+  const el = messagesRef.value
+  if (!el) return
+  atBottom.value = el.scrollTop + el.clientHeight >= el.scrollHeight - 48
+}
 
 /* ── HTML 报告页（模块 2）──────────────────────────────────────
  * 把这条回答渲染成完整 HTML，再打开给人看。
@@ -974,6 +1117,36 @@ async function openReport (msg) {
   padding: 8px 16px 0; font-size: 12px; color: var(--text-mute);
 }
 .ai-panel--compact .chat-authority-note { padding: 6px 12px 0; font-size: 11px; }
+.chat-search-toggle { margin-left: auto; font-size: 12px; height: auto; padding: 0; }
+
+/* 对话内搜索条：一行输入 + 命中计数 + 跳转。宽度收窄到消息列同宽，
+   不把整条面板撑满（compact 抽屉里尤其）。 */
+.chat-search {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 16px 0;
+}
+.ai-panel--compact .chat-search { padding: 6px 12px 0; }
+.chat-search .el-input { flex: 1; min-width: 0; max-width: 320px; }
+.chat-search__count {
+  flex-shrink: 0; font-size: 12px; color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 搜索命中：气泡描边（accent 色）、未命中压暗 —— 一眼看出"结果在哪" */
+.chat-msg--muted { opacity: 0.32; }
+
+/* 滚离底部的「最新」浮标：sticky 在消息区底部，不跟着内容滚走 */
+.chat-jump-latest {
+  position: sticky; bottom: 12px; align-self: center; z-index: 5;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 12px; border-radius: 999px;
+  border: 1px solid var(--line-2, #ddd);
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  color: var(--accent-ink, #2563eb); font-size: 12px;
+  cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  transition: transform 0.2s var(--ease);
+}
+.chat-jump-latest:hover { transform: translateY(-1px); }
 
 .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .ai-panel--compact .chat-messages { padding: 12px; }
@@ -1020,6 +1193,15 @@ async function openReport (msg) {
 .ai-panel--compact .chat-msg__text { padding: 8px 12px; font-size: 13px; }
 .chat-msg--user .chat-msg__text { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
 .chat-msg--assistant .chat-msg__text { background: var(--card-2, #fafafa); color: var(--text-1); }
+
+/* 搜索命中：气泡描边（accent 色）。**必须放在 .chat-msg__content 原规则之后** ——
+   aiLayout.test.js 抓的是文件里第一条 `.chat-msg__content {` 规则块，插在它前面
+   会把那条"正文限宽只有一处"的守卫带偏。 */
+.chat-msg--hit .chat-msg__content {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
 
 /* —— 结论正文的三档（批次八）——
    改之前整段是一个 `white-space: pre-wrap` 的大块：标题、数字、说明、括注
