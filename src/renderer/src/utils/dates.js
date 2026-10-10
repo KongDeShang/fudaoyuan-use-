@@ -203,9 +203,13 @@ export function thisMonth() {
  * 生成唯一 ID
  */
 export function uid(prefix = '') {
-  const ts = Date.now().toString(36)
-  const rand = Math.random().toString(36).slice(2, 6)
-  return prefix ? `${prefix}_${ts}${rand}` : `${ts}${rand}`
+  // 用密码学随机源（评审 0.7）。原来取的是「毫秒 + 4 位 base36」（36^4 ≈ 168 万），
+  // 同毫秒批量建记录时会碰撞：一次导入 1000 条，按生日问题约有四分之一概率至少
+  // 撞一对。id 是 useCrud 的 findIndex 与各处去重键，撞了就是「改这条动了那条」。
+  const id = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+    ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+  return prefix ? prefix + '_' + id : id
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { relativeTime, toDateStr, toMonthStr, isOverdue, weekOfDate, weekRangeOf, semesterWeekInfo } from '../src/renderer/src/utils/dates.js'
+import { relativeTime, toDateStr, toMonthStr, isOverdue, weekOfDate, weekRangeOf, semesterWeekInfo, uid } from '../src/renderer/src/utils/dates.js'
 
 /**
  * 日期工具。
@@ -154,5 +154,33 @@ describe('weekRangeOf / semesterWeekInfo', () => {
   it('没设开学日期 / 没设设置项 → 空信息，不抛', () => {
     expect(semesterWeekInfo({ semesterLabel: '某学期' }, '2026-03-09')).toEqual({ label: '某学期', week: null, range: null })
     expect(semesterWeekInfo(null, '2026-03-09')).toEqual({ label: '', week: null, range: null })
+  })
+})
+
+describe('uid：同毫秒批量生成也不能撞（评审 0.7）', () => {
+  it('一次生成 2000 个都是唯一的', () => {
+    // 原来取的是「毫秒 + 4 位 base36」（36^4 ≈ 168 万）：同一毫秒里连续建记录时
+    // 按生日问题会碰撞。2000 条只是一次普通导入的量级。
+    const ids = new Set()
+    for (let i = 0; i < 2000; i++) ids.add(uid())
+    expect(ids.size).toBe(2000)
+  })
+
+  it('前缀会带上，且前缀不影响唯一性', () => {
+    const a = uid('s')
+    expect(a.startsWith('s_')).toBe(true)
+    expect(a.length).toBeGreaterThan(3)
+    expect(new Set(Array.from({ length: 500 }, () => uid('x'))).size).toBe(500)
+  })
+
+  it('没有 crypto.randomUUID 时退回旧形状，但仍然唯一', () => {
+    try {
+      vi.stubGlobal('crypto', { randomUUID: undefined })
+      const ids = new Set(Array.from({ length: 500 }, () => uid()))
+      expect(ids.size).toBe(500)
+      for (const id of ids) expect(typeof id).toBe('string')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

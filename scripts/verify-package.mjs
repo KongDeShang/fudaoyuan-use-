@@ -72,6 +72,20 @@ function walk(dir, base = dir) {
 
 let failed = 0
 
+function newestMtime(dir) {
+  let newest = 0
+  const rec = (d) => {
+    for (const name of readdirSync(d)) {
+      const p = join(d, name)
+      const st = statSync(p)
+      if (st.isDirectory()) rec(p)
+      else if (st.mtimeMs > newest) newest = st.mtimeMs
+    }
+  }
+  if (existsSync(dir)) rec(dir)
+  return newest
+}
+
 for (const dir of dirs) {
   const asarPath = join(root, dir, 'win-unpacked', 'resources', 'app.asar')
   if (!existsSync(asarPath)) {
@@ -221,7 +235,30 @@ for (const dir of dirs) {
     }
   }
 
-  // 7) 更新源：resources/app-update.yml 必须在，而且指向配置里那个仓库。
+  // 7) 渲染层源码改过之后，dist 必须是**改完再 build 的**。
+  //
+  //    第 1 项比的是「包内 dist ↔ 本地 dist」—— 两边可以完全一致却**都是旧的**。
+  //    「改了 .vue 忘了 vite build」正是这种假绿灯：自检全过，包里跑的是旧界面，
+  //    而安装、启动、页面全都正常，只有对着某个刚改的功能才发现它没变。
+  //    判据用 mtime：src/renderer 下只要有文件比 dist/index.html 新，这份 dist
+  //    就不是当前源码的产物（vite build 每次都会重写 dist/index.html）。
+  //    git checkout 刷新 mtime 只会误报一次，代价是重 build 一遍 —— 宁可误报。
+  const distIndex = join(root, 'dist', 'index.html')
+  if (!existsSync(distIndex)) {
+    console.log('  ✗ 找不到 dist/index.html —— 还没构建，先 npm run build')
+    failed++
+  } else {
+    const distTime = statSync(distIndex).mtimeMs
+    const srcTime = newestMtime(join(root, 'src', 'renderer'))
+    if (srcTime > distTime) {
+      console.log('  ✗ 渲染层源码比 dist 新 —— dist 是改代码之前构建的，要重新 npm run build')
+      console.log('      源码最新 ' + new Date(srcTime).toISOString() + ' > dist/index.html ' + new Date(distTime).toISOString())
+      failed++
+    } else {
+      console.log('  ✓ 渲染层源码早于 dist（dist 是改完之后构建的）')
+    }
+  }
+  // 8) 更新源：resources/app-update.yml 必须在，而且指向配置里那个仓库。
   //
   //    这份文件由 electron-builder 从 publish 段生成，不在 asar 里（就在 resources/ 下）。
   //    它缺失说明 publish 又被注释掉了 —— 那样的包**装上去也永远更新不了**：客户端把状态

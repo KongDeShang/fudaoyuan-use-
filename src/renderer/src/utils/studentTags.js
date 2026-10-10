@@ -67,12 +67,17 @@ export function studentTags (store, student) {
     if ((store.finance || []).some(f => f.studentName === name && f.level && f.level !== '无' && f.level !== '未认定')) hit.add('poor')
   } catch (_) {}
 
-  // 4) 获奖（荣誉/奖学金/科创）
+  // 4) 获奖（荣誉 / 科创获奖 / 科创成果）
+  //
+  // 这里原先读的是 store.scholarship 与 store.competition —— 两个**store 上根本
+  // 不存在**的键（见 stores/appStore.js 导出的集合表）。因为每一步都写了 `|| []`
+  // 兜底，它既不报错也不抛，只是「获奖」这个标签**永远数不到科创那两类记录**
+  // （评审 0.7）。真实集合名是 compAwards / compWorks。
   try {
     const h = (store.honor || []).some(x => x.studentName === name)
-    const s = (store.scholarship || []).some(x => x.studentName === name)
-    const c = (store.competition || []).some(x => x.studentName === name)
-    if (h || s || c) hit.add('honor')
+    const a = (store.compAwards || []).some(x => x.studentName === name)
+    const w = (store.compWorks || []).some(x => x.studentName === name)
+    if (h || a || w) hit.add('honor')
   } catch (_) {}
 
   // 5) 班干部 / 宿舍长
