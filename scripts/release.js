@@ -196,7 +196,14 @@ function publishRepoOf(cfgFile) {
     const yaml = require('js-yaml')
     const cfg = yaml.load(fs.readFileSync(path.join(root, cfgFile), 'utf8')) || {}
     const p = cfg.publish || {}
-    return (p.owner && p.repo) ? `${p.owner}/${p.repo}` : null
+    if (p.owner && p.repo) return `${p.owner}/${p.repo}`
+    // generic 源（国内加速镜像）：owner/repo 不在 publish 段里，从 url 的镜像前缀解析，
+    // url 形如 https://gh-proxy.com/https://github.com/<owner>/<repo>/releases/latest/download/
+    if (typeof p.url === 'string') {
+      const m = p.url.match(/github\.com\/([^/]+)\/([^/]+)\/releases/)
+      if (m) return `${m[1]}/${m[2]}`
+    }
+    return null
   } catch (_) {
     return null
   }

@@ -151,18 +151,21 @@ nsis:
   #      不会报错，只会静默退化成全量下载，而日志里看不出任何异常。
   differentialPackage: true
 
-# 更新源（1.4）：GitHub Releases。
-# 填上后 electron-builder 会在构建时生成 resources/app-update.yml，客户端据此拉
-# latest.yml 完成在线更新。scripts/verify-package.mjs 会在打包后核对这份文件
-# 在不在、指的还是不是这个仓库 —— 缺了它，包装上去就永远收不到更新。
+# 更新源（1.4 → 2.2.1）：GitHub Releases，经国内加速镜像代理。
+# 背景：provider 直连 github（owner KongDeShang / repo fudaoyuan-releases）时，客户端
+# 去请求 github.com:443 —— 大陆网络经常连不上（502 / 找不到可成功连接的IP），辅导员
+# 根本拉不到更新。这里改用 generic 源，url 走 GitHub 加速镜像前缀，代理到
+# releases/latest/download/，latest.yml、安装包与 blockmap 都能取到。
+# 代价：base 永远是 latest，跨版本差分更新退化成整包下载（约 248MB）——临时方案，
+# 长期换成国内自建静态源（阿里云 OSS / 腾讯 COS / 服务器），见 RELEASE_GUIDE。
+# 换镜像只改下面这一个 url：gh-proxy.com 失效就换 ghfast.top / ghproxy.net 这类。
 #
-# ⚠️ 这个仓库必须**公开**：客户端里不能放 token（放了等于把仓库写权限发给每个用户），
+# ⚠️ 发布仓必须**公开**：客户端里不能放 token（放了等于把仓库写权限发给每个用户），
 #    私有仓库的 Release 拉不到 —— 而那时用户端只会把状态置成 error，界面什么都不说，
-#    看起来就和"没有新版本"一模一样。所以源码仓保持私有，发布走只放安装包的公开仓。
+#    看起来就和“没有新版本”一模一样。所以源码仓保持私有，发布走只放安装包的公开仓。
 publish:
-  provider: github
-  owner: KongDeShang
-  repo: fudaoyuan-releases
+  provider: generic
+  url: https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/
 
 mac:
   target:

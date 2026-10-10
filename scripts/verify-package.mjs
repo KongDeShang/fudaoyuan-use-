@@ -248,7 +248,10 @@ for (const dir of dirs) {
       console.log(`  ✗ 更新源与 electron-builder.yml 的 publish 不一致：${bad.join('；')}`)
       failed++
     } else {
-      console.log(`  ✓ 更新源 = ${got.provider} ${got.owner}/${got.repo}（与 electron-builder.yml 一致）`)
+      const src = got.provider === 'generic'
+        ? `${got.provider} ${got.url}`
+        : `${got.provider} ${got.owner}/${got.repo}`
+      console.log(`  ✓ 更新源 = ${src}（与 electron-builder.yml 一致）`)
     }
   }
 }

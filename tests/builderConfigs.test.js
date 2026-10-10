@@ -24,18 +24,21 @@ describe('打包配置', () => {
   /**
    * 更新源。
    *
-   * 这条防的是"静默坏掉"：仓库名写错或留成占位，客户端拉不到元数据，状态只会变成
+   * 这条防的是"静默坏掉"：更新源 url 写错或留成占位，客户端拉不到元数据，状态只会变成
    * error —— 而界面上这和"没有新版本"一模一样，用户永远停在旧版，没人会发现。
-   * provider 必须是 github：scripts/release.js 与 scripts/verify-package.mjs 都按
-   * 它发布的资产名 latest.yml 理解更新源。
+   * provider 是 generic：url 走国内加速镜像，代理到 GitHub Releases 的 latest/download/。
+   * scripts/release.js 从 url 里的 github.com/<owner>/<repo> 解析发布仓，
+   * scripts/verify-package.mjs 按 publish 段与包里的 app-update.yml 对照。
    */
-  it('更新源：GitHub 仓库写全了，且不是占位值', () => {
+  it('更新源：generic 走国内加速镜像，URL 写全且不是占位值', () => {
     const p = load().publish
     expect(p, '没有 publish 配置 —— 那样打出来的包永远收不到更新').toBeTruthy()
-    expect(p.provider).toBe('github')
-    expect(String(p.owner || '')).not.toBe('')
-    expect(String(p.repo || '')).not.toBe('')
-    expect(`${p.owner}/${p.repo}`).not.toMatch(/your-|example|placeholder|xxx|todo|change-?me/i)
+    expect(p.provider).toBe('generic')
+    const url = String(p.url || '')
+    expect(url, 'generic 源必须有 url').not.toBe('')
+    expect(url).not.toMatch(/your-|example|placeholder|xxx|todo|change-?me/i)
+    // 镜像前缀里必须带着真实发布仓，防止镜像串到别的仓库、或拿占位 repo 拼 url
+    expect(url).toContain('github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/')
   })
 
   it('extraResources 只有 OCR —— **不随包带模型**', () => {
