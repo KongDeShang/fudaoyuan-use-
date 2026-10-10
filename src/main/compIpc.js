@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 /**
  * 竞赛条目的通知文件 IPC（批次七 · 7F）：addFile / openFile / deleteFile /
  * listFiles / readFile / revealFile，落在 userData/comp-files。

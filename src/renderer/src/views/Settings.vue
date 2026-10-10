@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 <template>
   <div class="settings-view">
     <div class="page-header">
@@ -235,7 +241,11 @@
               <div class="theme-opt"><span class="theme-opt__icon">🖥️</span><span>跟随系统</span></div>
             </el-radio-button>
           </el-radio-group>
-          <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。</p>
+          <div class="pref-row">
+            <span class="pref-row__label">启动动画（开机过场 + 界面锁）</span>
+            <el-switch v-model="startupAnim" @change="onStartupAnimChange" />
+          </div>
+          <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。关掉启动动画后，启动与托盘还原直接进界面锁。</p>
         </el-card>
       </section>
 
@@ -722,6 +732,12 @@
             <span v-if="!isElectronMode">（网页预览：数据存在浏览器里）</span>
             <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain">高级入口已解锁</el-tag>
           </div>
+          <!-- 开发者信息与版权（产品详情）：作者单位 + 版权声明。 -->
+          <div class="about-line">
+            <span>开发者：石家庄铁道大学 · 机械工程学院 · 孔德尚</span>
+            <span> · </span>
+            <span>Copyright © 2026 保留所有权利</span>
+          </div>
           <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——
                解锁后它才存在，平时在页面上看不见。 -->
           <div v-if="advancedUnlocked" class="about-line about-line--adv">
@@ -752,7 +768,8 @@
           </p>
 
           <!-- 反馈发送（1.4 · 用户用自己的邮箱发）：收件邮箱在这里填（默认开发者的 QQ）。
-               发件邮箱与授权码在反馈对话框里填，按邮箱域名自动识别 SMTP，首次发送后记住。 -->
+               发信走应用内置的中继（开发者 QQ SMTP），用户只需在反馈对话框填自己邮箱收
+               一封验证码、验证后即可发送 —— 无需配置任何发件邮箱或授权码。 -->
           <el-divider class="fb-divider" />
           <div class="feedback-config">
             <div class="config-title">反馈收件邮箱</div>
@@ -1045,6 +1062,8 @@ const tierLabel = computed(() => tierStore.tierLabel)
 const licenseBadgeText = computed(() => {
   if (tierStore.activated) return `已激活 · ${tierStore.licenseInfo?.tier || ''}`
   if (tierStore.trial) return `试用中 · 剩 ${tierStore.trialDaysLeft} 天`
+  // 降级提示：授权被吊销 / 已过期 / 绑定其他设备 都要说人话，而不是笼统的"基础版"
+  if (tierStore.licenseNotice) return `已降级 · ${tierStore.licenseNotice}`
   return '基础版'
 })
 const licenseBadgeClass = computed(() => (tierStore.activated ? 'badge-ok' : ''))
@@ -1449,6 +1468,18 @@ function saveSettings() {
 function handlePrefChange(pref) {
   // 不弹提示：整屏配色立刻变就是反馈本身
   applyPref(pref)
+}
+
+// 启动动画开关（阶段 D）：偏好存 localStorage，StartupGate 冷启动/托盘还原都会读它。
+const STARTUP_ANIM_KEY = 'edu-workbench:startupAnim'
+function readStartupAnim() {
+  try { return localStorage.getItem(STARTUP_ANIM_KEY) !== 'off' } catch (_) { return true }
+}
+const startupAnim = ref(readStartupAnim())
+function onStartupAnimChange(v) {
+  try {
+    localStorage.setItem(STARTUP_ANIM_KEY, v ? 'on' : 'off')
+  } catch (_) { /* 隐私模式写不进：当次会话仍生效 */ }
 }
 
 // 导出/导入流程统一在 utils/backupFlow.js（含加密、口令、落盘等待），
@@ -2157,6 +2188,8 @@ function downloadTemplate() {
   color: #fff;
 }
 .pref-desc { font-size: 12.5px; color: var(--text-3); margin: 12px 0 0; line-height: 1.6; }
+.pref-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.pref-row__label { font-size: 13.5px; color: var(--text-2); }
 
 /* ===== 换机与备份（原「数据管理」）===== */
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; }

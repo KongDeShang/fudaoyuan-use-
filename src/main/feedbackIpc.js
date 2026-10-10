@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 /**
  * 教育工作台 - 意见反馈 IPC（1.4）。
  *
@@ -22,7 +28,7 @@ function validate(payload = {}) {
   const to = String(payload.to || '').trim()
   const subject = String(payload.subject || '').trim()
   const body = String(payload.body || '').trim()
-  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, reason: '收件邮箱无效' }
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { ok: false, reason: '收件邮箱格式不正确，示例：name@example.com' }
   if (!subject) return { ok: false, reason: '邮件主题为空' }
   if (body.length < 5) return { ok: false, reason: '反馈内容太短' }
   return { ok: true, to, subject, body }
@@ -36,8 +42,8 @@ function registerFeedbackIpc({ ipcMain, assertTrusted }) {
   /* 给用户邮箱发验证码 */
   ipcMain.handle('feedback:sendCode', async (event, payload = {}) => {
     assertTrusted(event)
-    const email = String(payload.email || '').trim()
-    if (!isEmail(email)) return { ok: false, reason: '邮箱地址无效' }
+    const email = String(payload.email || '').trim().toLowerCase()
+    if (!isEmail(email)) return { ok: false, reason: '邮箱格式不正确，示例：name@example.com' }
 
     const now = Date.now()
     const last = cooldownAt.get(email)
@@ -54,7 +60,7 @@ function registerFeedbackIpc({ ipcMain, assertTrusted }) {
         `你在教育工作台里填的邮箱验证码是：${code}\n\n` +
         '10 分钟内有效。如果不是你本人操作，请忽略此邮件。'
     })
-    if (!r.ok) return { ok: false, reason: `验证码邮件发送失败：${r.error || '未知错误'}` }
+    if (!r.ok) return { ok: false, reason: `验证码邮件发送失败：${r.error || '未知错误'}（请确认该邮箱能正常收信，或稍后重试）` }
 
     pendingCodes.set(email, { code, expiresAt: now + CODE_TTL })
     cooldownAt.set(email, now)

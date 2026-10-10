@@ -1,4 +1,10 @@
-﻿const { contextBridge, ipcRenderer } = require('electron')
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
+const { contextBridge, ipcRenderer } = require('electron')
 
 /**
  * 渲染进程唯一可用的原生能力入口。
@@ -185,5 +191,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setEnabled: (payload) => ipcRenderer.invoke('net:setEnabled', payload),
     grantOnce: (kind) => ipcRenderer.invoke('net:grantOnce', kind),
     onChanged: (cb) => subscribe('net:changed', cb)
+  },
+
+  // 阶段D · 界面锁（PIN 校验 + 首次引导标记）。哈希只在主进程算，渲染层只见布尔。
+  lock: {
+    get: () => ipcRenderer.invoke('lock:get'),
+    setPin: (pin) => ipcRenderer.invoke('lock:setPin', { pin }),
+    verify: (pin) => ipcRenderer.invoke('lock:verify', { pin }),
+    clearPin: () => ipcRenderer.invoke('lock:clearPin'),
+    setOnboarded: () => ipcRenderer.invoke('lock:setOnboarded')
+  },
+
+  // 阶段D · 主进程还原窗口（托盘/第二实例）时推送，渲染层据此重播开机动画→界面锁。
+  startup: {
+    onRestored: (cb) => subscribe('startup:restored', cb)
   }
 })

@@ -1,0 +1,45 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
+/**
+ * 吊销名单（授权防破解 · 阶段 D 补丁）。
+ *
+ * 离线签名有一个硬限制：激活码一旦签发就无法"远程作废"，只能等 `exp` 到期。
+ * 本模块给一条可操作的收口办法 —— **吊销名单**：
+ *
+ *   捆绑默认名单 `src/main/revoked.json`（打进 asar，随应用版本下发 ——
+ *   你每发一版，把要吊销的 `lic` 编号加进去，用户升级后该码立刻失效）；
+ *   另读 `userData/revoked.json`（开发者可临时丢一份实现"不发版也吊销"）。
+ *
+ * 判据：激活码载荷里的 `lic`（授权编号，形如 EW-XXXXXX）命中名单即视为被吊销，
+ * 在 `loadLicense` 里按"未激活 + 明确原因"处理，渲染层据此如实提示。
+ *
+ * 注意：这份名单只记**授权编号**，不含学生数据、不含客户信息 —— 可随包公开。
+ */
+
+const fs = require('fs')
+const path = require('path')
+
+function readIds(file) {
+  try {
+    const obj = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (Array.isArray(obj && obj.lic)) return obj.lic.filter((x) => typeof x === 'string' && x)
+  } catch (_) { /* 缺失 / 半截 / 格式坏 → 当空名单，不能因此拦掉正常授权 */ }
+  return []
+}
+
+/**
+ * 合并出"本机当前生效"的吊销编号集合：捆绑默认 + userData 覆盖。
+ * @param {string} userDataDir
+ * @returns {Set<string>}
+ */
+function loadRevokedIds(userDataDir) {
+  const bundled = readIds(path.join(__dirname, '..', 'revoked.json'))
+  const override = userDataDir ? readIds(path.join(userDataDir, 'revoked.json')) : []
+  return new Set([...bundled, ...override])
+}
+
+module.exports = { loadRevokedIds, readIds }

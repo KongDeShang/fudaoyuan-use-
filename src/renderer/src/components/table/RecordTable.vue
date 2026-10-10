@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 <template>
   <!-- 单根：宿主视图会因为多根而变成多根组件（见 tests/singleRootViews.test.js） -->
   <div class="record-table">

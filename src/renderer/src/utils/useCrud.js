@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 import { ref, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import { uid, today } from './dates'

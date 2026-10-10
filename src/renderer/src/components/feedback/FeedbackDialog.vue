@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 <template>
   <el-dialog
     :model-value="visible"
@@ -180,8 +186,10 @@ function onEmailEdit() {
 function clearErrors() { errors.email = errors.code = errors.description = '' }
 function check() {
   clearErrors()
-  const e = String(form.email || '').trim()
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) errors.email = '请填一个有效的邮箱'
+  // 邮箱规范化：去首尾空格 + 统一小写（避免大小写/空白导致的"识别不了"类误报）
+  form.email = String(form.email || '').trim().toLowerCase()
+  const e = form.email
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) errors.email = '邮箱格式不正确，示例：name@example.com'
   const r = validateFeedback({ type: '其它', description: form.description })
   errors.description = r.errors.description || ''
   return !errors.email && !errors.description

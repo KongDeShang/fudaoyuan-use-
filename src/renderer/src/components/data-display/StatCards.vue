@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 <template>
   <div class="stat-cards" :class="`stat-cards--${cols}`">
     <!-- v-activate 的值直接给 item.onClick：没有点击动作的卡片不该进 tab 序列 -->

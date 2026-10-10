@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 /**
  * 单实例锁。
  *
@@ -21,9 +27,10 @@
  * @param {Object}   options
  * @param {Object}   options.app        Electron 的 app（只用到 quit / requestSingleInstanceLock / on）
  * @param {Function} options.getWindow  返回主窗口（可能还没建出来，或已经销毁）
+ * @param {Function} [options.onFocused] 窗口已被带到前台后回调（阶段D：重播开机动画→界面锁）
  * @returns {{gotLock: boolean}} gotLock 为 false 时调用方**不应**再注册任何东西
  */
-function createSingleInstanceGuard({ app, getWindow }) {
+function createSingleInstanceGuard({ app, getWindow, onFocused }) {
   const gotLock = app.requestSingleInstanceLock()
 
   if (!gotLock) {
@@ -42,6 +49,7 @@ function createSingleInstanceGuard({ app, getWindow }) {
     if (typeof win.isMinimized === 'function' && win.isMinimized()) win.restore()
     win.show()
     win.focus()
+    if (typeof onFocused === 'function') onFocused(win)
   })
 
   return { gotLock: true }

@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 /**
  * 档位状态（批次 0 · P-02 + 1.2 试用钩子）
  *
@@ -65,6 +71,8 @@ export const useTierStore = defineStore('tier', () => {
   const activated = ref(false)
   /** 授权信息（档位、到期时间、设备指纹…） */
   const licenseInfo = ref(null)
+  /** 未激活时的原因（降级提示）：过期 / 被吊销 / 绑定其他设备… 供界面如实展示 */
+  const licenseNotice = ref(null)
 
   /**
    * 试用中（布尔，兼容旧调用方）。三件事同时成立才算：
@@ -309,6 +317,7 @@ export const useTierStore = defineStore('tier', () => {
     if (!status) return false
     if (status.activated) {
       licenseInfo.value = status.licenseInfo || null
+      licenseNotice.value = null
       activated.value = true
       if (isTierId(status.tier)) setTier(status.tier)
       // 转正：关试用
@@ -318,9 +327,10 @@ export const useTierStore = defineStore('tier', () => {
       }
       return true
     }
-    // 未激活：清掉旧授权信息（试用可能仍在，见 trial）
+    // 未激活：清掉旧授权信息（试用可能仍在，见 trial），并保留"为什么没激活"给界面
     activated.value = false
     licenseInfo.value = null
+    licenseNotice.value = status.reason || null
     if (isTierId(status.tier)) setTier(status.tier)
     return false
   }
@@ -382,7 +392,7 @@ export const useTierStore = defineStore('tier', () => {
   if (!readTrialInfo()) ensureTrial(null)
 
   return {
-    tier, trial, trialInfo, trialDaysLeft, isPaid, activated, licenseInfo,
+    tier, trial, trialInfo, trialDaysLeft, isPaid, activated, licenseInfo, licenseNotice,
     effectiveTier, tierLabel,
     check, can, levelOf, setTier, setTrial, setLicense,
     applyLicenseStatus, refreshLicense, activate, assertFeature,

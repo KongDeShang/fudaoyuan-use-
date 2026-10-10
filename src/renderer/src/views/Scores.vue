@@ -1,4 +1,10 @@
-﻿<template>
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
+<template>
   <div class="scores-view">
     <div class="page-header">
       <h2 class="page-title">成绩管理</h2>

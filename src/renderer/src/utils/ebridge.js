@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 /**
  * Electron 桥接层
  * 封装所有 Electron IPC 调用，浏览器环境下优雅降级
@@ -419,3 +425,46 @@ export async function exportSummaryNative(payload) {
   if (!window.electronAPI?.report?.exportDoc) return { ok: false, reason: 'no-electron' }
   return await window.electronAPI.report.exportDoc(payload)
 }
+
+// ===== 阶段D · 界面锁 / 首次引导 / 后台还原 =====
+// 哈希只在主进程算，渲染层只见布尔与"提交待校验 PIN"。浏览器环境一律放行。
+
+/** 读锁状态：{ pinSet, onboarded } */
+export async function getLockState() {
+  if (!window.electronAPI?.lock?.get) return { pinSet: false, onboarded: false }
+  return await window.electronAPI.lock.get()
+}
+
+/** 设置 / 更换 4 位 PIN。返回 { ok, pinSet } */
+export async function setLockPin(pin) {
+  if (!window.electronAPI?.lock?.setPin) return { ok: false, pinSet: false }
+  return await window.electronAPI.lock.setPin(pin)
+}
+
+/** 校验 PIN。返回 { ok:boolean } */
+export async function verifyLockPin(pin) {
+  if (!window.electronAPI?.lock?.verify) return { ok: true }
+  return await window.electronAPI.lock.verify(pin)
+}
+
+/** 清除 PIN（关闭界面锁）。返回 { ok, pinSet:false } */
+export async function clearLockPin() {
+  if (!window.electronAPI?.lock?.clearPin) return { ok: false, pinSet: false }
+  return await window.electronAPI.lock.clearPin()
+}
+
+/** 标记首次引导已看完。返回 { ok, onboarded:true } */
+export async function markOnboarded() {
+  if (!window.electronAPI?.lock?.setOnboarded) return { ok: true, onboarded: true }
+  return await window.electronAPI.lock.setOnboarded()
+}
+
+/**
+ * 订阅"后台还原窗口"（托盘 / 第二实例唤起）。返回退订函数。
+ * 收到后重播开机动画 → 界面锁。
+ */
+export function onStartupRestored(cb) {
+  if (!window.electronAPI?.startup?.onRestored) return () => {}
+  return window.electronAPI.startup.onRestored(cb)
+}
+

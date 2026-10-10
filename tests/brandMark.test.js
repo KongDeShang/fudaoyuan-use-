@@ -23,6 +23,9 @@ const read = (p) => readFileSync(new URL(`../src/renderer/src/${p}`, import.meta
 const readRoot = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
 const sidebar = read('components/layout/AppSidebar.vue')
+// 版权头是代码注释、不是界面内容。剥离头部的 `/* … */` 再断言界面文本，
+// 否则「教育工作台」出现在版权头里会被误判为侧边栏 UI 里的程序名。
+const sidebarUi = sidebar.replace(/^\/\*[\s\S]*?\*\//, '').trim()
 const layout = read('styles/layout.css')
 const settings = read('views/Settings.vue')
 const main = read('main.js')
@@ -32,9 +35,9 @@ describe('侧边栏左上角不再有程序名与图标', () => {
     expect(sidebar).not.toContain('logo-mark')
     expect(sidebar).not.toContain('logo-text')
     expect(sidebar).not.toContain('logo-sub')
-    // 程序名与那句隐私承诺都不该再出现在侧边栏里
-    expect(sidebar).not.toContain('教育工作台')
-    expect(sidebar).not.toContain('离线运行')
+    // 程序名与那句隐私承诺都不该再出现在侧边栏里（对界面内容断言，不含版权头注释）
+    expect(sidebarUi).not.toContain('教育工作台')
+    expect(sidebarUi).not.toContain('离线运行')
   })
 
   it('它的样式也删干净了，没留下死规则', () => {

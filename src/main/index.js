@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
 const { createAssertTrusted, DEV_ORIGIN } = require('./trust')
@@ -21,8 +27,13 @@ const { registerNetIpc } = require('./netIpc')
 const { registerLicenseIpc } = require('./licenseIpc')
 const { registerFeedbackIpc } = require('./feedbackIpc')
 const { registerHardwareIpc } = require('./hardwareIpc')
+const { registerLockIpc } = require('./startup/lockStore')
+const { createAppTray } = require('./startup/tray')
 
 let mainWindow
+// 阶段D · 界面锁 / 托盘后台驻留：isQuitting 区分"关到托盘"与"真退出"。
+let isQuitting = false
+let appTray = null
 // 更新控制器（批次五 · 7d）：退出时摘掉定时器与 updater 上的监听，
 // 免得一个已经没人在看的定时器还在后台报警
 let updateController = null
@@ -238,6 +249,9 @@ function registerIpc() {
   // 意见反馈 SMTP 直发（1.4）：主进程发信，凭据由渲染层设置传来、不落盘
   registerFeedbackIpc({ ipcMain, assertTrusted })
 
+  // 阶段D · 界面锁（PIN 校验 + 首次引导标记）—— 见 main/startup/lockStore.js
+  registerLockIpc({ ipcMain, userDataDir: () => app.getPath('userData') })
+
   // 文档资料库 —— 实现见 main/docsIpc.js（扩展名白名单 + 体积上限 + 落点复核）。
   // 拆出去的理由与 backupIpc 相同：探针要注册**同一份实现**才有意义。
   registerDocsIpc({
@@ -349,6 +363,30 @@ function registerIpc() {
   updateController.start()
 }
 
+/**
+ * 阶段D · 还原主窗口（托盘 / 单实例二次唤起共用）：从托盘或最小化态还原到前台，
+ * 并通知渲染层重播开机动画 → 界面锁（StartupGate 收 `startup:restored` 后回到 boot 阶段）。
+ */
+function restoreMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow()
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+  try {
+    mainWindow.webContents.send('startup:restored')
+  } catch (_) { /* 页面还没就绪：它会自己走首启的动画，不必重复推 */ }
+}
+
+/** 阶段D · 托盘「退出」真退出：destroy 窗口后再 quit，走 before-quit 的模型释放。 */
+function quitFromTray() {
+  isQuitting = true
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy()
+  app.quit()
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -405,6 +443,16 @@ function createWindow() {
     return { action: 'deny' }
   })
 
+  // 阶段D · 后台驻留：点了关闭按钮不是退出，而是隐藏到托盘。进程继续跑
+  // （本地模型常驻、采集心跳照走），托盘「打开」再还原并重播开机动画。
+  // 真退出只走托盘菜单「退出」或系统关机（before-quit 置 isQuitting）。
+  mainWindow.on('close', (event) => {
+    if (appTray && !isQuitting) {
+      event.preventDefault()
+      mainWindow.hide()
+    }
+  })
+
   if (app.isPackaged) {
     mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'))
   } else {
@@ -421,7 +469,13 @@ function createWindow() {
  */
 const { gotLock: isPrimaryInstance } = createSingleInstanceGuard({
   app,
-  getWindow: () => mainWindow
+  getWindow: () => mainWindow,
+  // 阶段D：第二个实例唤起 → 还原并重播开机动画→界面锁。
+  onFocused: () => {
+    try {
+      mainWindow.webContents.send('startup:restored')
+    } catch (_) { /* 页面未就绪时首启动画自会覆盖 */ }
+  }
 })
 
 if (!isPrimaryInstance) {
@@ -444,6 +498,13 @@ if (!isPrimaryInstance) {
     registerIpc()
     createWindow()
 
+    // 阶段D · 托盘后台驻留：只有托盘建好后才允许"关到后台"（见 createWindow 的 close 拦截）。
+    appTray = createAppTray({
+      getWindow: () => mainWindow,
+      onOpen: restoreMainWindow,
+      onQuit: quitFromTray
+    })
+
     // 安装自检：EDU_LLM_VERIFY=1 时加载模型 + 生成一次，结果写 userData/llm-verify.json。
     // 这也是验证"打包后 node-llama-cpp 原生二进制真的可用"的唯一手段 ——
     // 开发机 node_modules 完整，永远复现不了打包缺失（asarUnpack 漏了就是线上才炸）。
@@ -456,6 +517,7 @@ if (!isPrimaryInstance) {
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      else restoreMainWindow()
     })
   })
 
@@ -472,6 +534,9 @@ if (!isPrimaryInstance) {
    */
   let llmCleanedUp = false
   app.on('before-quit', (event) => {
+    // 阶段D：托盘「退出」已置 isQuitting；系统关机/正常退出路径也在这里统一置位，
+    // 保证 close 拦截不会把"真的在退出"又藏回托盘。
+    isQuitting = true
     if (llmCleanedUp) return
     event.preventDefault()
     llmCleanedUp = true

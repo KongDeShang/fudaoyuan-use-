@@ -97,7 +97,10 @@ function mainRegisteredChannels() {
     // 「连接外部网络」开关（批次八 · 8A）：net:getState / net:setEnabled /
     // net:grantOnce，外加推送 net:changed。开关的状态在主进程（渲染层的设置
     // 存在 IndexedDB 里，主进程读不到），而四条出网的路全在主进程。
-    'netIpc.js'
+    'netIpc.js',
+    // 启动链路（阶段 D）：界面锁 lock:get/setPin/verify/clearPin/setOnboarded ——
+    // 注册在 src/main/startup/lockStore.js。
+    'startup/lockStore.js'
   ]
   const set = new Set()
   const read = (f) => readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')
@@ -171,7 +174,7 @@ describe('白名单形状', () => {
     // 渲染层照着源的 lastChecked / intervalDays 自己判哪个到期了。
     // net:changed（批次八 · 8A）：开关可能被**主进程自己**改（外链弹窗里
     // 选「打开并继续」），那时渲染层只有靠这条推送才知道状态变了。
-    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'models:progress', 'net:changed', 'update:status'])
+    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'models:progress', 'net:changed', 'startup:restored', 'update:status'])
     expect([...channels].filter((c) => subs.has(c))).toEqual([])
   })
 

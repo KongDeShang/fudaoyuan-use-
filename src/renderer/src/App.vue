@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 <template>
   <el-container class="app-container">
     <AppSidebar />
@@ -91,6 +97,8 @@
     库里有数据时连扫描都不发。文案与门槛见组件自身与 utils/recoveryFlow.js。
   -->
   <RecoveryPrompt ref="recoveryPrompt" :store="store" />
+  <!-- 阶段D · 启动门控：开机动画 → 界面锁 → 首次引导，最高层遮罩 -->
+  <StartupGate />
 </template>
 
 <script setup>
@@ -115,6 +123,7 @@ import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
 import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
 import UpdateDialog from './components/update/UpdateDialog.vue'
 import RecoveryPrompt from './components/RecoveryPrompt.vue'
+import StartupGate from './components/startup/StartupGate.vue'
 import { startUpdateWatch } from './utils/updaterClient'
 import { useFeature } from './features/useFeature'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'

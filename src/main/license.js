@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 /**
  * 教育工作台 - 离线激活码验证（1.1）
  *
@@ -25,6 +31,7 @@ const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
 const { deviceIdentity, sameDevice } = require('./deviceId')
+const { loadRevokedIds } = require('./startup/revoked')
 
 const LICENSE_FILE = 'license.json'
 /**
@@ -186,6 +193,17 @@ function loadLicense(userDataDir, deps = {}) {
         needsReactivation: true,
         filePath: p
       }
+    }
+  }
+  // 吊销名单（授权防破解）：捆绑默认名单随版本下发，命中即视为被吊销。
+  // deps.revoked 测试可注入；缺省读本机生效名单（bundled + userData 覆盖）。
+  const revoked = deps.revoked || loadRevokedIds(userDataDir)
+  if (revoked.has(v.licenseInfo.lic)) {
+    return {
+      activated: false,
+      reason: '此激活码已被吊销，请联系开发者',
+      needsReactivation: true,
+      filePath: p
     }
   }
   return {

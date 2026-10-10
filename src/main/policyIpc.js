@@ -1,3 +1,9 @@
+/* ==================================================
+ * 教育工作台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
 /**
  * 政策文件库的附件 IPC（批次七 · 7A）：addFile / openFile / deleteFile / listFiles
  * 与 7C 补上的 readFile（内嵌预览取字节）/ revealFile（在资源管理器里定位）。

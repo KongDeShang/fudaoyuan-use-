@@ -29,7 +29,8 @@
                      "offline",
                      "ai"
                  ],
-    "author":  "孔德尚（石家庄铁道大学）",
+    "author":  "孔德尚（石家庄铁道大学 机械工程学院）",
+    "copyright":  "Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚 · 保留所有权利",
     "license":  "UNLICENSED",
     "type":  "commonjs",
     "engines":  {
