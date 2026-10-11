@@ -476,6 +476,9 @@ export function answerQuestion(question, store, options = {}) {
   }
   return assembleAnswer(primary.id, title, {
     ...gate(mergeTo(mergeDrafts(parts))),
+    // 真实足迹（第 1 期）：合并作答时把各栏目的足迹按顺序拼起来 ——
+    // "想了哪几步"要能看出这一句其实答了好几件事。只有一个栏目时就是它自己那串。
+    steps: parts.flatMap(p => (Array.isArray(p.draft.steps) ? p.draft.steps : [])),
     ids: parts.map(p => p.intent.id),
     // 2.6：按命中的域给 2~3 条延伸问法，让对话能继续而不是重新开一题
     suggest: followUpsFor(parts.map(p => p.intent.id), q)

@@ -32,6 +32,17 @@ function clip(text, max) {
  * @returns {Array<{kind:string,label:string,text:string,ok?:boolean}>}
  *   kind: thought（模型的想法）| action（调了哪个工具）| observation（工具返回）| notice（不合契约的提醒）
  */
+/**
+ * 一条过程记录。**agentLoop 的 transcript 与规则层的"真实足迹"用的是同一个形状** ——
+ * 面板因此零改动复用（第 1 期 · 去假）。
+ *
+ * 写成共享 typedef 而不是各处内联：构造足迹的地方有好几个（8 个构建器 + 装配口），
+ * 内联一次就会各自漂移；而且异构数组字面量会被推成"第一个元素的形状"，
+ * 后面 push 一个 observation 就报缺 thought/toolId（本次就撞上了）。
+ *
+ * @typedef {{role:'action'|'observation'|'notice', thought?:string, toolId?:string,
+ *   args?:Record<string, any>, text?:string, ok?:boolean}} TraceStep
+ */
 export function formatAgentTrace(transcript, { maxItems = DEFAULT_MAX_ITEMS, maxChars = DEFAULT_MAX_CHARS } = {}) {
   const items = []
   for (const t of Array.isArray(transcript) ? transcript : []) {

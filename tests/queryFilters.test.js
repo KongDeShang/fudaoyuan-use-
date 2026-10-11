@@ -113,6 +113,20 @@ describe('parseTimeRange：天 / 周 / 半年 / 学期', () => {
     expect(range('最近2周的谈话')).toMatchObject({ start: '2026-09-20', end: '2026-10-03' })
   })
 
+  it('回归：中文数字也要认（「近三个月」曾经一个条件都抽不出来）', () => {
+    // 这条是阶段 3 的**复杂问题判定器顺手撞出来的**：数"筛条件"时发现
+    // 「计算机1班男生近三个月缺勤」只抽出 2 个条件（班级 + 性别），时间没了。
+    // 查下去是 `(?:最近|近)\s*(\d+)` 只认阿拉伯数字 —— 而中文用户的自然写法是
+    // 「近三个月」。后果不只是少一个条件：**没有任何条件被识别**，
+    // 于是回答会静默按本月口径给出，连"条件用不上"的提示都不会有。
+    expect(range('近三个月的考勤')).toMatchObject({ key: 'last:3m', start: '2026-08-01', end: '2026-10-03' })
+    expect(range('最近三周的谈话')).toMatchObject({ key: 'last:3w', start: '2026-09-13', end: '2026-10-03' })
+    expect(range('近三天的记录')).toMatchObject({ key: 'last:3d', start: '2026-10-01', end: '2026-10-03' })
+    expect(range('最近两周')).toMatchObject({ key: 'last:2w' })
+    // 阿拉伯数字那条老路不能因此坏掉
+    expect(range('最近7天的谈话')).toMatchObject({ key: 'last:7d' })
+  })
+
   it('本周从周一起算（2026-10-03 是周六）', () => {
     expect(range('这周谈话了几个人')).toMatchObject({ start: '2026-09-28', end: '2026-10-04' })
     expect(range('本周的任务')).toMatchObject({ start: '2026-09-28', end: '2026-10-04' })

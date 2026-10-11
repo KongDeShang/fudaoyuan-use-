@@ -114,3 +114,29 @@ describe('AgentTracePanel', () => {
   })
 })
 
+
+describe('AgentTracePanel 来源标签（阶段 2 · 参与度透明）', () => {
+  const withSrc = (source) => mount(AgentTracePanel, {
+    props: { trace: [action('attendance.context', null, '按本月汇总出勤率')], source }
+  })
+
+  it('默认（规则层）标「本机规则」', () => {
+    const w = mount(AgentTracePanel, { props: { trace: [action('attendance.context', null, '算')] } })
+    expect(w.find('.agent-trace__source').text()).toBe('本机规则')
+    expect(w.find('.agent-trace__source').classes()).toContain('agent-trace__source--rule')
+  })
+
+  it('Agent 的多步 transcript 标「本地模型」', () => {
+    const w = withSrc('model')
+    expect(w.find('.agent-trace__source').text()).toBe('本地模型')
+    expect(w.find('.agent-trace__source').classes()).toContain('agent-trace__source--model')
+  })
+
+  it('来源标签不是装饰：同一条过程，来源不同，标签就必须不同', () => {
+    // 规则层的足迹与 Agent 的 transcript **形状一样**，读起来也像 ——
+    // 标错来源就等于让用户以为"模型一步步想了"，而实际是本机算法跑的。
+    const rule = mount(AgentTracePanel, { props: { trace: [obs('本月有考勤记录的学生 2 名', true)], source: 'rule' } })
+    const model = mount(AgentTracePanel, { props: { trace: [obs('本月有考勤记录的学生 2 名', true)], source: 'model' } })
+    expect(rule.find('.agent-trace__source').text()).not.toBe(model.find('.agent-trace__source').text())
+  })
+})

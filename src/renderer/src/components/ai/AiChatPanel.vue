@@ -122,26 +122,35 @@
           <!-- 思考过程在结论**上面**（2.3.1.2）：先看到"它怎么算的"，再看结论。
                时序上打字机等思考过程渐显完才开打，位置上同样先思考后结论 ——
                两条都指向同一个阅读顺序，不能一个说先一个说后。 -->
-          <AgentTracePanel v-if="msg.trace && msg.trace.length" :trace="displayTrace(msg)" />
+          <AgentTracePanel
+              v-if="msg.trace && msg.trace.length"
+              :trace="displayTrace(msg)"
+              :source="msg.traceSource || 'rule'"
+            />
 
           <div v-if="msg.shown" class="ans-block ans-block--authority">
-            <!-- 这一行现在**只在有徽标时才画**。原来这里还有一行固定的
-                 「🔒 权威结论 · 本机数据算出」—— 同一句话在每条回答头上印一遍，
-                 翻十轮就读十遍（现在整页只说一次，见面板顶部那条常驻细条）。
-                 徽标是另一回事：它们说的是**这一条**为什么特殊（模型规划 / 被档案
-                 纠正过几处），所以留着；没有徽标时整行不渲染 —— 空 div 仍会吃掉
-                 margin-bottom: 4px，一列气泡就会各自多出一点没来由的缝。
-                 ⚠️ 这个 v-if 只加在这里：`.ans-label` 在下面的润色块被复用两处
-                 （正在润色 / 已润色），那两处的内容是常驻的，不能跟着一起没。 -->
-            <div v-if="msg.engine || msg.corrected > 0" class="ans-label">
+            <!-- 来源徽标（阶段 2 · 参与度透明）：**每一条回答都有**，四选一 ——
+                 本机规则引擎 / 模型查询 / 模型规划 / 本地模型思考（Agent）。
+                 用户从此一眼可辨"这一条是谁想的"。
+                 ⚠️ 这一行的渲染条件**变了**：原来是"没有徽标就不画"（理由是空 div 会吃掉
+                 margin-bottom 4px）。现在每条都必然有一个来源徽标，所以整行常驻；
+                 那句"谁付出得多"的道理也随之改了 —— 现在是"每条都要交代来源"，
+                 而不是"只有特殊的才挂标"。仍只加在这一处：`.ans-label` 在下面的
+                 润色块被复用两处（正在润色 / 已润色），那两处不能跟着常驻。 -->
+            <div class="ans-label">
               <!-- AI 比对徽标（模块 A）：模型只负责「查什么/做什么」，
-                   数字与校验全部由本机算法完成 —— 用徽标把这个分工摆到明面上。
-                   规则层回答不设 engine，不挂徽标（保持原样）。 -->
-              <span v-if="msg.engine === 'plan'" class="ans-badge ans-badge--plan">
+                   数字与校验全部由本机算法完成 —— 用徽标把这个分工摆到明面上。 -->
+              <span v-if="msg.engine === 'agent'" class="ans-badge ans-badge--agent">
+                本地模型思考 · 多步工具
+              </span>
+              <span v-else-if="msg.engine === 'plan'" class="ans-badge ans-badge--plan">
                 模型规划 · 算法核验 ✓
               </span>
               <span v-else-if="msg.engine === 'query'" class="ans-badge ans-badge--query">
                 模型查询 · 算法核验 ✓
+              </span>
+              <span v-else class="ans-badge ans-badge--rule">
+                本机规则引擎 · 秒回
               </span>
               <span v-if="msg.corrected > 0" class="ans-badge ans-badge--fixed">
                 ⚠ 已按档案纠正 {{ msg.corrected }} 处
@@ -1332,6 +1341,10 @@ async function openReport (msg) {
 }
 .ans-badge--plan { color: #fff; background: #2563eb; }
 .ans-badge--query { color: #2563eb; background: rgba(37, 99, 235, 0.12); }
+/* Agent：多步工具，紫色与「模型查询/规划」的蓝区分开 */
+.ans-badge--agent { color: #fff; background: #7c3aed; }
+/* 规则层：最低调的一档 —— 它是绝大多数回答的来源，不该抢视觉 */
+.ans-badge--rule { color: #64748b; background: rgba(100, 116, 139, 0.12); }
 .ans-badge--fixed { color: #b45309; background: rgba(245, 158, 11, 0.16); }
 
 .chat-msg__note {

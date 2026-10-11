@@ -245,14 +245,33 @@ export function findTool(id) {
 /**
  * 两级路由的第一级：按关键词选出**最多 max 个**候选工具。
  * 一个都命中不了时给默认的一小撮（READ_TOOLS 的前 max 个），而不是全表。
+ *
+ * ── 复杂问题的路由（阶段 3 · 比较 / 趋势）────────────────────────
+ * `complex: true` 时**给全部候选**（顺序仍是关键词命中多的在前）。
+ * 为什么需要这一档：这些工具都是**按班级**查的（`className` 必填），所以一句
+ * 「男生和女生的考勤对比」在关键词上只命中 `class.attendance` 一个 —— 模型拿到
+ * 单一工具时，另一侧（另一个班 / 另一个域）没有可用的手，只能反复失败或干脆编。
+ * 把其余工具一并摆出来，它才有"换一把"的余地；顺序不变，所以简单问题那档
+ * 的行为一个字没变（top-max 仍是同一批、同一个次序）。
+ *
+ * @param {string} question
+ * @param {{max?:number, complex?:boolean}} [o]
  */
-export function candidatesFor(question, { max = 5 } = {}) {
+export function candidatesFor(question, { max = 5, complex = false } = {}) {
   const q = String(question || '')
   const hit = READ_TOOLS
     .map(t => ({ t, n: t.keywords.filter(k => q.includes(k)).length }))
     .filter(x => x.n > 0)
     .sort((a, b) => b.n - a.n)
     .map(x => x.t)
+  // 复杂档：命中多的在前，**其余依次跟上**（一次给全）。
+  //
+  // ⚠️ 别只把上限抬高就完事 —— 上限管的是"最多给几个"，而命中的往往就那么一两个，
+  // slice 之后一个都没多。这一版第一稿就是这么写的，用例当场逮住（`expected 1 to be greater than 1`）。
+  if (complex) {
+    const rest = READ_TOOLS.filter(t => !hit.includes(t))
+    return [...hit, ...rest]
+  }
   const limit = Number.isFinite(max) && max > 0 ? Math.floor(max) : 5
   return (hit.length ? hit : READ_TOOLS).slice(0, limit)
 }

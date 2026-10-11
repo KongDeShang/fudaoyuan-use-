@@ -254,6 +254,17 @@
             <span class="pref-row__label">演示模式（导出的档案打码）</span>
             <el-switch v-model="demoMode" />
           </div>
+          <!--
+            AI 思考（阶段 3 · 复杂问题 Agent 优先）：规则层答得出、但问题被判为"复杂"
+            （跨域 / 比较 / 趋势 / 多条件）时，先让本地模型分多步真查一遍。
+            **默认开**；关掉即完全回到"规则保底"的老行为，便于对比实测 ——
+            门后还有档位（只有 7B 尝试）与引擎就绪两道门，模型没就绪时这条开关不起作用。
+          -->
+          <div class="pref-row">
+            <span class="pref-row__label">AI 思考（复杂问题先让本地模型多想一遍）</span>
+            <el-switch v-model="agentFirst" />
+          </div>
+          <p class="pref-desc">开着时，一句话里问了好几件事、要对比、要看趋势这类问题，会先让本地模型分多步查一遍（推理过程会显示在回答上方）；规则算出的答案始终是底线，模型跑不出来或与规则答案对不上时，直接用它。模型档位低于 7B 时这条开关不起作用。</p>
           <p class="pref-desc">打开后，导出的档案（Markdown / JSON）里的姓名、学号、电话、身份证、住址会打码，文件末尾附一句说明。界面上的数据不受影响 —— 录屏演示时用，讲完记得关掉。</p>
         </el-card>
       </section>
@@ -1541,6 +1552,21 @@ const demoMode = computed({
   get: () => demoModeOn(store.settings),
   set: (v) => {
     store.settings = { ...store.settings, demoMode: !!v }
+    store.markDirty('settings')
+  }
+})
+
+/**
+ * AI 思考（阶段 3）：复杂问题先让本地模型多想一遍，**默认开**。
+ *
+ * 读法与 chatSession.agentPriorityEnabled 一字不差（`!== false`）—— 老用户库里没有这个键，
+ * 缺省必须是"开"：写成 `!!settings.aiAgentPriority` 会让所有老用户默认关着，
+ * 那这个功能就等于没上线。
+ */
+const agentFirst = computed({
+  get: () => store.settings?.aiAgentPriority !== false,
+  set: (v) => {
+    store.settings = { ...store.settings, aiAgentPriority: !!v }
     store.markDirty('settings')
   }
 })

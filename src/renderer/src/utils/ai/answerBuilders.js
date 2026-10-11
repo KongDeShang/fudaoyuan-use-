@@ -50,26 +50,65 @@ import {
   FILTER_SPECS, STATUS_WORDS, activeFiltersFor, filterRows, isFiltered, noMatchDraft
 } from './answerFilters'
 
+/**
+ * 套形态 + 给足迹补"换过视角"那句（构建器共用，别抄八遍）。
+ *
+ * 形态生效时结论行会换成排名/分组/趋势，而足迹里那些数字**仍然为真**
+ * （同一批人、同一次筛选）—— 但不能不吭声：否则读者对不上
+ * 「结论写的是排名，过程却在说平均」。
+ *
+ * @param {string} domainKey
+ * @param {Array} rows
+ * @param {Object} opts
+ * @param {Record<string, any>} draft 构建器自己的草稿（lines / refs / narratable / steps…）
+ */
+function withShapeAndSteps(domainKey, rows, opts, draft) {
+  const shaped = withShape(domainKey, rows, opts, draft)
+  if (!shaped || !shaped.shapeMode) return shaped
+  const base = Array.isArray(draft.steps) ? draft.steps : []
+  return { ...shaped, steps: [...base, { role: 'notice', text: `已按「${shaped.shapeMode}」视角重排这批数据` }] }
+}
+
 export function buildScores(store, opts) {
   const refs = [{ label: '成绩管理', route: '/scores' }]
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取成绩记录，先看整体', toolId: 'scores.load' }]
   const all = store.scores || []
   if (!all.length) {
-    return { lines: ['暂无成绩数据，请先到「成绩管理」录入成绩'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '成绩表里一条记录都没有', ok: false })
+    return { lines: ['暂无成绩数据，请先到「成绩管理」录入成绩'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `读到 ${all.length} 条成绩记录`, ok: true })
   // 筛条件在**最前面**生效：下面每一句（总条数、得分率、不及格名单）说的都是筛后的这批。
   // 旧行为是"条件抽出来了但不理它"，一句"三班的成绩"答出全年级的数
   const scores = filterRows(all, 'scores', opts)
-  if (!scores.length) return noMatchDraft('成绩', opts, refs)
+  if (!scores.length) {
+    steps.push({ role: 'observation', text: `按条件筛完一个都不剩（原有 ${all.length} 条）`, ok: false })
+    return { ...noMatchDraft('成绩', opts, refs), steps }
+  }
+  if (isFiltered('scores', opts)) {
+    steps.push({ role: 'action', thought: '按班级/科目等条件筛这批记录', toolId: 'scores.filter' })
+    steps.push({
+      role: 'observation',
+      text: `筛出 ${scores.length} 条（筛掉 ${all.length - scores.length} 条）`,
+      ok: true
+    })
+  }
   // 样本 = 有分数的记录。**没填分数**的（「重修中」、缺考）不进分母：
   // 旧写法用 `s.score || 0` 把它们当 0 分算，等于凭空制造不及格。
   const scored = scores.filter(s => Number.isFinite(toNum(s?.score)))
   if (!scored.length) {
+    steps.push({ role: 'observation', text: `${scores.length} 条记录都没有填分数，算不出得分率`, ok: false })
     return {
       lines: [`已录入 ${scores.length} 条成绩，但都没有填写分数，算不出得分率`, '到「成绩管理」补上分数即可'],
       refs,
-      narratable: false
+      narratable: false,
+      steps
     }
   }
+  // 没填分数的记录不进分母 —— 这一步要出现在足迹里，否则"4 条记录算出的率"
+  // 与"按 3 条算"对不上，读者只能猜
+  steps.push({ role: 'observation', text: `${scored.length} 条有分数（${scores.length - scored.length} 条空着，不进分母）`, ok: true })
   const missingFull = scored.filter(s => !hasFullScore(s)).length
   // 三个率（平均得分率 / 及格率 / 优秀率）一律取自 scoreStats.aggregateRates，
   // 与成绩页同源。旧写法在这里内联了一遍：优秀线硬编码 `scoreRatio(s) >= 0.85`，
@@ -104,9 +143,17 @@ export function buildScores(store, opts) {
   } else {
     lines.push('没有不及格记录')
   }
+  // 三个率与不及格名单都进足迹：它们就是结论里的那几个数，同一次 aggregateRates 出来的
+  steps.push({ role: 'observation', text: `平均得分率 ${avgRate.toFixed(1)}%`, ok: true })
+  steps.push({ role: 'observation', text: `及格率 ${passRate}%，优秀率 ${excellentRate}%`, ok: true })
+  steps.push({
+    role: 'observation',
+    text: failedCount ? `不及格 ${failedCount} 条，涉及 ${failedNames.size} 名学生` : '没有不及格记录',
+    ok: true
+  })
   // 问句里说了排名/分组/趋势/对比就用那一种视角，否则原样返回上面的概览。
   // 用的是**筛过的** scores（不是 all）—— 形态是"换个视角看同一批数据"
-  return withShape('scores', scores, opts, { lines, refs, narratable: true })
+  return withShapeAndSteps('scores', scores, opts, { lines, refs, narratable: true, steps })
 }
 
 /**
@@ -123,11 +170,22 @@ export function buildScores(store, opts) {
 export function buildPsych(store, opts) {
   const raw = store.psych || []
   const refs = [{ label: '心理摸排', route: '/psych' }]
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取心理摸排记录', toolId: 'psych.load' }]
   if (!raw.length) {
-    return { lines: ['暂无心理摸排记录，请先到「心理摸排」录入'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '心理摸排记录一条都没有', ok: false })
+    return { lines: ['暂无心理摸排记录，请先到「心理摸排」录入'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `读到 ${raw.length} 条记录`, ok: true })
   const all = filterRows(raw, 'psych', opts)
-  if (!all.length) return noMatchDraft('心理摸排', opts, refs)
+  if (!all.length) {
+    steps.push({ role: 'observation', text: `按条件筛完一条都不剩（原有 ${raw.length} 条）`, ok: false })
+    return { ...noMatchDraft('心理摸排', opts, refs), steps }
+  }
+  if (isFiltered('psych', opts)) {
+    steps.push({ role: 'action', thought: '按等级/类别条件筛这批记录', toolId: 'psych.filter' })
+    steps.push({ role: 'observation', text: `筛出 ${all.length} 条（筛掉 ${raw.length - all.length} 条）`, ok: true })
+  }
   const crisis = all.filter(isPsychCrisis)
   const watch = all.filter(isPsychWatch)
   const lines = [`心理摸排共 ${all.length} 条记录`]
@@ -137,13 +195,22 @@ export function buildPsych(store, opts) {
   } else {
     lines.push('当前没有处于高危或危机状态的记录')
   }
-  if (watch.length) lines.push(`另有 ${watch.length} 条需要持续观察`)
-  return withShape('psych', all, opts, {
+  steps.push({
+    role: 'observation',
+    text: crisis.length ? `其中 ${crisis.length} 条处于高危或危机状态` : '当前没有处于高危或危机状态的记录',
+    ok: true
+  })
+  if (watch.length) {
+    lines.push(`另有 ${watch.length} 条需要持续观察`)
+    steps.push({ role: 'observation', text: `另有 ${watch.length} 条需要持续观察`, ok: true })
+  }
+  return withShapeAndSteps('psych', all, opts, {
     lines,
     refs,
     // 隐私开关已删除：心理记录同样显示全名（数据纯本机，不脱敏不加密）
     containsNames: crisis.length > 0,
-    narratable: false
+    narratable: false,
+    steps
   })
 }
 
@@ -155,15 +222,24 @@ export function buildPsych(store, opts) {
 export function buildAttendance(store, opts) {
   const allCtxs = buildContext(store)
   const refs = [{ label: '考勤管理', route: '/attendance' }]
+  // ── 真实执行足迹（第 1 期 · 去假）──────────────────────────────
+  // 与 agentLoop 的 transcript **同构**（action / observation / notice），
+  // 所以思考过程面板零改动就能渲染。规则：**只写这次真做过的事**，
+  // 且每个数字都必须与下面的结论逐字一致 —— 改一个词就是编数字。
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '按本月汇总每名学生的出勤率', toolId: 'attendance.context' }]
   const trackedAll = allCtxs.filter(c => c.monthAttendanceRate >= 0)
   if (!trackedAll.length) {
-    return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '本月一条考勤记录都没有', ok: false })
+    return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `本月有考勤记录的学生 ${trackedAll.length} 名`, ok: true })
   // buildContext 算的是**每个学生**的本月出勤率，所以按班级/性别筛它，
   // 是"把已经算好的结果按人挑一遍"，不会动到任何口径（不是重算一遍出勤率）。
   // 但时间维度筛不了：这个意图的口径天生就是"本月"（见 FILTER_SPECS.scoped），
   // 用户说"上个月的考勤"时不会静默按本月答，会走"条件用不上"的明说路径。
   const active = activeFiltersFor('attendance', opts)
+  if (active) steps.push({ role: 'action', thought: '按班级/性别条件筛这批人', toolId: 'attendance.filter' })
   const ctxs = active
     // 第 5 个参数 ctx 原先**漏传了**（rowMatches 收 5 个）。考勤这一域的维度是
     // 班级/性别、没有 statusMatch，所以现场没出过事 —— 但那是运气：
@@ -173,10 +249,22 @@ export function buildAttendance(store, opts) {
     : allCtxs
   // 两个"空"要分开：筛完一个学生都不剩（说清是条件筛掉的），
   // 和筛剩下的这批人**本月一条考勤都没有**（那才是"本月还没有考勤记录"）
-  if (!ctxs.length) return noMatchDraft('考勤', opts, refs)
+  if (!ctxs.length) {
+    steps.push({ role: 'observation', text: `按条件筛完一个都不剩（原有 ${trackedAll.length} 名）`, ok: false })
+    return { ...noMatchDraft('考勤', opts, refs), steps }
+  }
+  if (active) {
+    const dropped = trackedAll.length - ctxs.length
+    steps.push({
+      role: 'observation',
+      text: dropped ? `筛出 ${ctxs.length} 名（筛掉 ${dropped} 名）` : `筛出 ${ctxs.length} 名（条件没有筛掉人）`,
+      ok: true
+    })
+  }
   const tracked = ctxs.filter(c => c.monthAttendanceRate >= 0)
   if (!tracked.length) {
-    return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '筛剩下的这批人本月一条考勤都没有', ok: false })
+    return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false, steps }
   }
   const avg = Math.round(tracked.reduce((acc, c) => acc + c.monthAttendanceRate, 0) / tracked.length)
   const absent3 = ctxs.filter(c => c.consecutiveAbsent >= 3)
@@ -191,9 +279,17 @@ export function buildAttendance(store, opts) {
   } else {
     lines.push('没有连续缺勤 3 次及以上的学生')
   }
+  steps.push({ role: 'observation', text: `平均出勤率 = ${avg}%`, ok: true })
+  steps.push({
+    role: 'observation',
+    text: `低于 80% 的 ${low.length} 名；连续缺勤 3 次及以上的 ${absent3.length} 名`,
+    ok: true
+  })
   // 形态吃的是 ctxs（每个学生一条），不是考勤记录 —— 出勤率这个口径在
   // buildContext 里，这里只按班级/性别/排名把已经算好的结果重排一遍
-  return withShape('attendance', ctxs, opts, { lines, refs, containsNames: absent3.length > 0, narratable: false })
+  return withShapeAndSteps('attendance', ctxs, opts, {
+    lines, refs, containsNames: absent3.length > 0, narratable: false, steps
+  })
 }
 
 /**
@@ -210,19 +306,32 @@ export function buildAttendance(store, opts) {
 export function buildGraduate(store, opts) {
   const raw = store.graduate || []
   const refs = [{ label: '毕业生就业', route: '/graduate' }]
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取就业去向记录', toolId: 'graduate.load' }]
   if (!raw.length) {
-    return { lines: ['暂无毕业生就业数据'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '就业去向一条记录都没有', ok: false })
+    return { lines: ['暂无毕业生就业数据'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `读到 ${raw.length} 条就业去向记录`, ok: true })
   const list = filterRows(raw, 'graduate', opts)
-  if (!list.length) return noMatchDraft('就业去向', opts, refs)
+  if (!list.length) {
+    steps.push({ role: 'observation', text: `按条件筛完一条都不剩（原有 ${raw.length} 条）`, ok: false })
+    return { ...noMatchDraft('就业去向', opts, refs), steps }
+  }
+  if (isFiltered('graduate', opts)) {
+    steps.push({ role: 'action', thought: '按条件筛这批记录', toolId: 'graduate.filter' })
+    steps.push({ role: 'observation', text: `筛出 ${list.length} 条（筛掉 ${raw.length - list.length} 条）`, ok: true })
+  }
   const { total, signed, pending, employed, rate } = employmentStats(list)
   const lines = [
     `就业去向共登记 ${total} 人`,
     `已签约 ${signed} 人，落实去向 ${employed} 人，落实率 ${rate}%`,
     `待就业 ${pending} 人`
   ]
+  steps.push({ role: 'observation', text: `已签约 ${signed} 人，落实去向 ${employed} 人，落实率 ${rate}%`, ok: true })
+  steps.push({ role: 'observation', text: `待就业 ${pending} 人`, ok: true })
   if (pending) lines.push('建议对待就业的学生逐个摸排意向')
-  return withShape('graduate', list, opts, { lines, refs, narratable: true })
+  return withShapeAndSteps('graduate', list, opts, { lines, refs, narratable: true, steps })
 }
 
 /**
@@ -237,12 +346,23 @@ export function buildGraduate(store, opts) {
 export function buildTasks(store, opts) {
   const raw = store.tasks || []
   const refs = [{ label: '工作任务', route: '/tasks' }]
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取工作任务', toolId: 'tasks.load' }]
   if (!raw.length) {
-    return { lines: ['暂无工作任务'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '任务表里一项都没有', ok: false })
+    return { lines: ['暂无工作任务'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `读到 ${raw.length} 项任务`, ok: true })
   // 只支持按时间筛（任务不挂学生）。筛的是 dueDate ——「这周到期的任务」是这么读的
   const tasks = filterRows(raw, 'tasks', opts)
-  if (!tasks.length) return noMatchDraft('工作任务', opts, refs)
+  if (!tasks.length) {
+    steps.push({ role: 'observation', text: `按时间条件筛完一项都不剩（原有 ${raw.length} 项）`, ok: false })
+    return { ...noMatchDraft('工作任务', opts, refs), steps }
+  }
+  if (isFiltered('tasks', opts)) {
+    steps.push({ role: 'action', thought: '按到期时间筛这批任务', toolId: 'tasks.filter' })
+    steps.push({ role: 'observation', text: `筛出 ${tasks.length} 项（筛掉 ${raw.length - tasks.length} 项）`, ok: true })
+  }
   const { total, todo, doing, done, overdue, overdueHigh } = taskOverview(tasks)
   const lines = [
     `工作任务共 ${total} 项`,
@@ -253,25 +373,43 @@ export function buildTasks(store, opts) {
   } else {
     lines.push('没有逾期任务')
   }
+  steps.push({ role: 'observation', text: `待办 ${todo} 项，进行中 ${doing} 项，已完成 ${done} 项`, ok: true })
+  steps.push({
+    role: 'observation',
+    text: overdue ? `已逾期 ${overdue} 项，其中高优先级 ${overdueHigh} 项` : '没有逾期任务',
+    ok: true
+  })
   // 刻意不带任务标题：标题里常常写着学生姓名，一带就等于把名单送进了叙述层
-  return withShape('tasks', tasks, opts, { lines, refs, narratable: true })
+  return withShapeAndSteps('tasks', tasks, opts, { lines, refs, narratable: true, steps })
 }
 
 /** 谈话与回访：口径同 Talks.vue:149-156 */
 export function buildTalks(store, opts) {
   const raw = store.talks || []
   const refs = [{ label: '谈心谈话', route: '/talks' }]
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取谈心谈话记录', toolId: 'talks.load' }]
   if (!raw.length) {
-    return { lines: ['暂无谈话记录，请先到「谈心谈话」录入'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '谈话记录一条都没有', ok: false })
+    return { lines: ['暂无谈话记录，请先到「谈心谈话」录入'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `读到 ${raw.length} 条谈话记录`, ok: true })
   const talks = filterRows(raw, 'talks', opts)
-  if (!talks.length) return noMatchDraft('谈心谈话', opts, refs)
+  if (!talks.length) {
+    steps.push({ role: 'observation', text: `按时段条件筛完一条都不剩（原有 ${raw.length} 条）`, ok: false })
+    return { ...noMatchDraft('谈心谈话', opts, refs), steps }
+  }
+  if (isFiltered('talks', opts)) {
+    steps.push({ role: 'action', thought: '按时段/学生条件筛这批记录', toolId: 'talks.filter' })
+    steps.push({ role: 'observation', text: `筛出 ${talks.length} 条（筛掉 ${raw.length - talks.length} 条）`, ok: true })
+  }
   const today = toDateStr()
   const thisMonth = today.slice(0, 7)
   const month = talks.filter(t => (t.date || '').startsWith(thisMonth)).length
   const pending = talks.filter(t => t.followUp && !t.followUpDone)
   const overdue = pending.filter(t => t.followUpDate && t.followUpDate < today)
   const unique = new Set(talks.map(t => t.studentName).filter(Boolean)).size
+  steps.push({ role: 'observation', text: `覆盖 ${unique} 名学生`, ok: true })
   const lines = [
     `共 ${talks.length} 条谈话记录，覆盖 ${unique} 名学生`
   ]
@@ -289,7 +427,15 @@ export function buildTalks(store, opts) {
   } else {
     lines.push('没有待回访的记录')
   }
-  return withShape('talks', talks, opts, { lines, refs, narratable: true })
+  // 足迹与代码走**同一条闸**：时段条件不含今天时「本月完成」那行本来就不输出，
+  // 足迹也不能说 —— 否则过程里会出现一个结论里没有的数。
+  if (windowHasToday) steps.push({ role: 'observation', text: `本月完成 ${month} 人次`, ok: true })
+  steps.push({
+    role: 'observation',
+    text: pending.length ? `待回访 ${pending.length} 条，其中已逾回访日期 ${overdue.length} 条` : '没有待回访的记录',
+    ok: true
+  })
+  return withShapeAndSteps('talks', talks, opts, { lines, refs, narratable: true, steps })
 }
 
 /**
@@ -300,30 +446,55 @@ export function buildTalks(store, opts) {
 export function buildFocus(store, opts) {
   const raw = store.focus || []
   const refs = [{ label: '重点学生', route: '/focus' }, { label: '学生档案', route: '/students' }]
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取重点关注名单', toolId: 'focus.load' }]
   if (!raw.length) {
-    return { lines: ['当前没有重点关注的记录'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '重点名单里一条都没有', ok: false })
+    return { lines: ['当前没有重点关注的记录'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `读到 ${raw.length} 人`, ok: true })
   const all = filterRows(raw, 'focus', opts)
-  if (!all.length) return noMatchDraft('重点关注', opts, refs)
+  if (!all.length) {
+    steps.push({ role: 'observation', text: `按条件筛完一个都不剩（原有 ${raw.length} 人）`, ok: false })
+    return { ...noMatchDraft('重点关注', opts, refs), steps }
+  }
+  if (isFiltered('focus', opts)) {
+    steps.push({ role: 'action', thought: '按级别/类别条件筛这批人', toolId: 'focus.filter' })
+    steps.push({ role: 'observation', text: `筛出 ${all.length} 人（筛掉 ${raw.length - all.length} 人）`, ok: true })
+  }
   const byLevel = lv => all.filter(f => f.level === lv)
   const l1 = byLevel('L1'), l2 = byLevel('L2'), l3 = byLevel('L3')
   const lines = [`重点关注共 ${all.length} 人：一级 ${l1.length} 人，二级 ${l2.length} 人，三级 ${l3.length} 人`]
+  steps.push({ role: 'observation', text: `一级 ${l1.length} 人，二级 ${l2.length} 人，三级 ${l3.length} 人`, ok: true })
   if (l1.length) {
     lines.push(`一级关注：${nameList(l1, f => f.studentName, opts, 8)}`)
     lines.push('建议及时安排谈话')
+    // 一级名单进了结论、也要进过程：结论里出现的名字，过程里必须能看出它从哪来
+    steps.push({ role: 'observation', text: `一级关注 ${l1.length} 人，已在结论里列名`, ok: true })
   }
-  return withShape('focus', all, opts, { lines, refs, containsNames: l1.length > 0, narratable: false })
+  return withShapeAndSteps('focus', all, opts, { lines, refs, containsNames: l1.length > 0, narratable: false, steps })
 }
 
 /** 学业预警：口径同 Warnhelp.vue:96-98，姓名跟随隐私开关 */
 export function buildWarnhelp(store, opts) {
   const raw = store.warnhelp || []
   const refs = [{ label: '学业预警', route: '/warnhelp' }]
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取学业预警记录', toolId: 'warnhelp.load' }]
   if (!raw.length) {
-    return { lines: ['暂无学业预警记录'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '学业预警记录一条都没有', ok: false })
+    return { lines: ['暂无学业预警记录'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `读到 ${raw.length} 条预警记录`, ok: true })
   const all = filterRows(raw, 'warnhelp', opts)
-  if (!all.length) return noMatchDraft('学业预警', opts, refs)
+  if (!all.length) {
+    steps.push({ role: 'observation', text: `按条件筛完一条都不剩（原有 ${raw.length} 条）`, ok: false })
+    return { ...noMatchDraft('学业预警', opts, refs), steps }
+  }
+  if (isFiltered('warnhelp', opts)) {
+    steps.push({ role: 'action', thought: '按状态/类型条件筛这批记录', toolId: 'warnhelp.filter' })
+    steps.push({ role: 'observation', text: `筛出 ${all.length} 条（筛掉 ${raw.length - all.length} 条）`, ok: true })
+  }
   const active = all.filter(w => w.status === '预警中')
   const helped = all.filter(w => w.status === '已帮扶').length
   const resolved = all.filter(w => w.status === '已解除').length
@@ -331,10 +502,12 @@ export function buildWarnhelp(store, opts) {
     `学业预警共 ${all.length} 条`,
     `预警中 ${active.length} 条，已帮扶 ${helped} 条，已解除 ${resolved} 条`
   ]
+  steps.push({ role: 'observation', text: `预警中 ${active.length} 条，已帮扶 ${helped} 条，已解除 ${resolved} 条`, ok: true })
   if (active.length) {
     lines.push(`预警中学生：${nameList(active, w => w.studentName, opts, 8)}`)
+    steps.push({ role: 'observation', text: `预警中 ${active.length} 名学生，已在结论里列名`, ok: true })
   }
-  return withShape('warnhelp', all, opts, { lines, refs, containsNames: active.length > 0, narratable: false })
+  return withShapeAndSteps('warnhelp', all, opts, { lines, refs, containsNames: active.length > 0, narratable: false, steps })
 }
 
 /**
@@ -342,21 +515,32 @@ export function buildWarnhelp(store, opts) {
  * （规则原文由告警面板负责展示；这里复述会立刻和那边的措辞分叉）。
  */
 export function buildAlerts(store) {
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '按预警规则扫一遍各栏目数据', toolId: 'alerts.scan' }]
   const alerts = scanAlerts(store)
   const refs = [{ label: '学生档案', route: '/students' }]
   if (!alerts.length) {
-    return { lines: ['当前没有触发任何预警规则'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '所有规则都没有触发', ok: false })
+    return { lines: ['当前没有触发任何预警规则'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `共触发 ${alerts.length} 条`, ok: true })
   const bySev = sev => alerts.filter(a => a.severity === sev)
   const critical = bySev('critical'), warning = bySev('warning'), info = bySev('info')
   const lines = [
     `预警规则共触发 ${alerts.length} 条：严重 ${critical.length} 条，警告 ${warning.length} 条，提示 ${info.length} 条`
   ]
+  steps.push({
+    role: 'observation',
+    text: `严重 ${critical.length} 条，警告 ${warning.length} 条，提示 ${info.length} 条`,
+    ok: true
+  })
   if (critical.length) {
-    lines.push(`严重级别涉及 ${new Set(critical.map(a => a.studentName).filter(Boolean)).size} 名学生`)
+    const criticalStudents = new Set(critical.map(a => a.studentName).filter(Boolean)).size
+    lines.push(`严重级别涉及 ${criticalStudents} 名学生`)
     lines.push(`规则：${[...new Set(critical.map(a => a.ruleName))].join('、')}`)
+    steps.push({ role: 'observation', text: `严重级别涉及 ${criticalStudents} 名学生`, ok: true })
   }
-  return { lines, refs, narratable: true }
+  return { lines, refs, narratable: true, steps }
 }
 
 /**
@@ -507,18 +691,32 @@ export function buildSummary(store) {
 export function buildOverview(store) {
   const students = store.students || []
   const refs = [{ label: '学生档案', route: '/students' }]
+  // 概况的每一步都是"真去数了"：学生档案、重点名单、待办、谈话四个来源
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取学生档案与各栏目计数', toolId: 'overview.load' }]
   if (!students.length) {
-    return { lines: ['还没有学生档案数据，请先到「学生档案」录入或导入'], refs, isEmpty: true, narratable: false }
+    steps.push({ role: 'observation', text: '还没有学生档案数据', ok: false })
+    return { lines: ['还没有学生档案数据，请先到「学生档案」录入或导入'], refs, isEmpty: true, narratable: false, steps }
   }
+  steps.push({ role: 'observation', text: `在册学生 ${students.length} 名`, ok: true })
   const classes = new Set(students.map(s => s.class).filter(Boolean))
   const focus = (store.focus || []).filter(f => f.level && f.level !== 'L0')
   const pending = (store.tasks || []).filter(t => t.status !== 'done')
   const lines = [
     `当前在册学生 ${students.length} 名，分布在 ${classes.size} 个班级`
   ]
-  if (focus.length) lines.push(`重点关注 ${focus.length} 人`)
+  steps.push({ role: 'observation', text: `分布在 ${classes.size} 个班级`, ok: true })
+  if (focus.length) {
+    lines.push(`重点关注 ${focus.length} 人`)
+    steps.push({ role: 'observation', text: `重点关注 ${focus.length} 人`, ok: true })
+  }
   lines.push(`待办工作任务 ${pending.length} 项，谈话记录 ${(store.talks || []).length} 条`)
-  return { lines, refs, narratable: true }
+  steps.push({
+    role: 'observation',
+    text: `待办工作任务 ${pending.length} 项，谈话记录 ${(store.talks || []).length} 条`,
+    ok: true
+  })
+  return { lines, refs, narratable: true, steps }
 }
 
 /**

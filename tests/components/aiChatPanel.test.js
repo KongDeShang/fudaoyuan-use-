@@ -129,3 +129,41 @@ describe('演示模式：气泡里的显示投影（第 6 期）', () => {
     expect(msg.authority).toBe('张伟挂科 2 门')   // 不变式：权威全文只被写一次
   })
 })
+describe('AiChatPanel：来源徽标（阶段 2 · 参与度透明）', () => {
+  const ANSWER = { ...MSG }
+  const badgeOf = (extra) => {
+    messages.value = [{ ...ANSWER, ...extra }]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    return w.find('.ans-label').text()
+  }
+
+  it('规则层（没有 engine）：挂「本机规则引擎 · 秒回」', () => {
+    expect(badgeOf({})).toContain('本机规则引擎 · 秒回')
+  })
+
+  it('Agent：挂「本地模型思考 · 多步工具」', () => {
+    expect(badgeOf({ engine: 'agent' })).toContain('本地模型思考 · 多步工具')
+  })
+
+  it('模型查询 / 模型规划：仍是原来那两句（没被新分支挤掉）', () => {
+    expect(badgeOf({ engine: 'query' })).toContain('模型查询 · 算法核验')
+    expect(badgeOf({ engine: 'plan' })).toContain('模型规划 · 算法核验')
+  })
+
+  it('四条路**互斥**：一条回答只挂一个来源徽标', () => {
+    // 原来的写法是 v-if plan / v-else-if query —— 规则层不设 engine 于是整行不画。
+    // 现在补了 agent 与 rule 两支，仍必须只出一支（否则会同时印两句来源，自相矛盾）
+    const rule = badgeOf({})
+    expect(rule).not.toContain('模型查询')
+    expect(rule).not.toContain('模型规划')
+    expect(rule).not.toContain('本地模型思考')
+    const agent = badgeOf({ engine: 'agent' })
+    expect(agent).not.toContain('本机规则引擎')
+  })
+
+  it('纠正徽标与来源徽标并存（两件事，各说各的）', () => {
+    const text = badgeOf({ engine: 'query', corrected: 2 })
+    expect(text).toContain('模型查询 · 算法核验')
+    expect(text).toContain('已按档案纠正 2 处')
+  })
+})

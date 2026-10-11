@@ -38,8 +38,26 @@ import { answerQuestion, assembleAnswer } from './answer'
 import { tierGapKind, tierGapLines } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
-import { runAgentAnswer } from './agentBridge'
-import { agentAutoTier } from './agentRunner'
+import { runAgentAnswer, reconcileWithRuleAnswer } from './agentBridge'
+import { agentAutoTier, withDeadline } from './agentRunner'
+// 复杂问题判定（阶段 3）："值不值得让模型真想一遍"的闸门 + 第二份底稿的核对
+import { detectComplexity } from './complexity'
+import { extractQueryFilters } from './queryFilters'
+import { candidatesFor } from './readTools'
+
+// （曾经这里有个 COMPLEX_MAX_STEPS = 4：复查发现它会把 7B 的 8 步砍成 4，已删。）
+
+/**
+ * 复杂问题那条 Agent 路的**墙钟期限**（阶段 3 复查补上）。
+ *
+ * 计划 §6.2 承诺"Agent 失败 / **超时** → 原样回退规则答案"，而原先没有任何 deadline：
+ * 模型卡住时这条分支会一直等，规则答案也一直不上屏（它是等这条走完才组装的）。
+ *
+ * 30 秒是**保守的第一稿**：四步里每一步的生成都是流式的、迟早会返回，
+ * 这个数管的是"卡住"而不是"慢"。真实阈值得在装了 7B 的机器上量一次再定 ——
+ * 量之前宁可偏大（多等 20 秒好过把一次正常的思考掐掉），所以没有取更小的值。
+ */
+const AGENT_PRIORITY_DEADLINE_MS = 30000
 import { traceForAnswer, formatAgentTrace, TRACE_STEP_MS } from './agentTrace'
 // 长期记忆与前情摘要（第 4 期 4c）：记忆是用户自己说过的事，摘要是更早轮次的问句
 import { readMemory, writeMemory, memoryLines } from './memory'
@@ -574,6 +592,15 @@ export function getTimeStr() {
 const MODEL_QUERY_NOTE = '模型写了查询语句，数字仍由本机算出'
 
 /**
+ * Agent（多步工具）那条路的说明（阶段 2 复查补上）。
+ *
+ * 原先它**借用**的是上面那句 MODEL_QUERY_NOTE —— 徽标写着「本地模型思考 · 多步工具」，
+ * 底下却写"模型写了查询语句"，两句话说的不是一回事（那条路根本没有"写查询语句"这一步）。
+ * 同一屏里两个说法打架，用户只能猜哪个是真的。
+ */
+const MODEL_AGENT_NOTE = '模型分多步查了本机数据，数字仍由本机算出'
+
+/**
  * 意图表答不出来时的兜底：让本地模型把问题写成一条结构化查询。
  *
  * **只在这一种情况下走** —— 调用方只在 answerQuestion 落回 help 之后才调它。
@@ -714,6 +741,36 @@ export async function currentModelTierId() {
 }
 
 /**
+ * 交给模型的**多轮上下文**：近三轮摘要 + 长期记忆 + 前情摘要。
+ *
+ * 抽成一个函数是因为有**两条路**要用它 —— 兜底那条（②b：规则答不了）与阶段的
+ * Agent 优先（②c：规则答得出、但值得多想一遍）。同一段上下文抄两份，迟早分叉，
+ * 而且分叉的表现是"两条路里模型看到的东西不一样"，最难查。
+ */
+function buildModelHistory() {
+  const store = useAppStore()
+  // 长期记忆（第 4 期 4c）：用户自己说过的事（常问班级/关注学生/常问主题…），
+  // 行数与字数都有硬上限 —— 记忆会进**每一轮** prompt，无界等于每轮都在烧上下文。
+  const memoryBlock = memoryLines(readMemory(store.settings))
+  // 前情摘要（第 4 期 4c）：更早的轮次已经掉出上下文窗口，把它们的**问句**压成一行。
+  // 只摘要问句、不摘要答句 —— 答句里的数字一旦被压缩就脱离口径
+  // （模型会把孤立数字当成独立事实接着推理），见 sessionSummary 的文件头。
+  const digest = buildEarlierDigest(messages.value)
+  return [digest, ...memoryBlock, ...buildTurnHistory(messages.value)].filter(Boolean)
+}
+
+/**
+ * 阶段 3 的灰度开关：设置页「Agent 优先 · 仅复杂问题」，**默认开**。
+ *
+ * 关掉即完全回到"规则保底"的老行为（复杂问题也直接秒回规则答案），
+ * 便于和开了之后对比实测 —— 一个新路径要能一键关掉，否则出问题时只能回滚版本。
+ */
+function agentPriorityEnabled() {
+  const store = useAppStore()
+  return !!store.settings && store.settings.aiAgentPriority !== false
+}
+
+/**
  * Agent 兜底（第 3 期）：让模型分几步调用读工具，再据观察给出答案。
  *
  * 三道刹车在 agentLoop（步数 / 重复动作 / 观察预算），答案过双轨核对器（agentBridge），
@@ -723,7 +780,16 @@ export async function currentModelTierId() {
  * **引擎状态**（没就绪就别空转）。任一环节不过都返回 null，调用方接着往下走，
  * 与 tryModelPlan / tryModelQuery 的契约一致。
  */
-export async function tryAgent(question, history = []) {
+/**
+ * @param {string} question
+ * @param {Array} [history] 多轮上下文（见 buildModelHistory）
+ * @param {{complex?:boolean}} [opts] complex 表示这是被判定器挑出来的复杂问题（阶段 3）：
+ *   候选工具给全（比较/趋势要跨两个对象或跨时段，单域候选往往走不到）。
+ *   **步数与观察预算都不动**：步数归 agentRunner 的 TIER_STEPS 管（7B 本来就是 8 步，
+ *   这里若按计划写死 4 反而是砍半）；观察预算 2000 字同理 —— 宽的是"能多换一把工具"，
+ *   不是"能多塞数据"，上下文成本那一头不能跟着涨。
+ */
+export async function tryAgent(question, history = [], { complex = false } = {}) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
   await refreshStatus()
@@ -736,7 +802,15 @@ export async function tryAgent(question, history = []) {
     store,
     tier: tierId,
     // 数据里**全部**名字：用来抓「模型提到了工具没查过的人」
-    knownEntities: (store.students || []).map(s => s && s.name).filter(Boolean)
+    knownEntities: (store.students || []).map(s => s && s.name).filter(Boolean),
+    // 复杂问题（阶段 3）**只放宽候选工具**；简单问题一个参数都不传，行为与之前逐字相同。
+    //
+    // ⚠️ 步数不动 —— 这是复查逮到的自己的 bug：计划 §6.3 写的"步数上限对复杂问题放宽至 4"
+    // 是按"默认 3 步"写的，而 agentRunner 的 `TIER_STEPS` 是 `{ plus: 3, strong: 8 }`：
+    // 能自动跑 Agent 的只有 7B（strong），它的默认步数**本来就是 8**。
+    // 照计划写 `maxSteps: 4` 等于把 7B 的思考预算**砍掉一半**，方向正好反。
+    // 要调步数就调 TIER_STEPS 那一处（一个数与档位放在一起，不是散在调用点）。
+    ...(complex ? { candidates: candidatesFor(question, { complex: true }) } : {})
   })
   if (!r || !r.ok || !Array.isArray(r.lines) || !r.lines.length) return null
 
@@ -995,6 +1069,7 @@ export async function sendMessage(text, opts = {}) {
     }
   }
 
+
   // 写提案被确认/取消时回调界面：更新消息上的 status 徽标
   // （writeProposal 状态由 writeConfirm 队列驱动，这里只负责把消息状态同步回来）
 
@@ -1006,24 +1081,69 @@ export async function sendMessage(text, opts = {}) {
   let viaModel = false
   /** Agent 的推理过程（第 3 期）：只有 Agent 那一支会填，其余是 null */
   let agentTrace = null
+  /** 这一条是不是 **Agent（多步工具）** 答的（阶段 2：界面据此挂「本地模型思考 · 多步工具」） */
+  let agentUsed = false
   let planUsed = false
   let engineCorrections = 0
   /** 这一条兜底是不是"答不了、原因在档位"（决定气泡下面挂不挂「看档位对比」） */
   let tierGap = false
+
+  // ②c 阶段 3：规则**命中**了、但这个问题判定为复杂 → 先让本地模型真思考一遍（Agent ReAct）。
+  //     方向与下面那条 ②b 相反：②b 是"规则答不了，请模型兜底"；这条是"规则答得出，
+  //     但一句话问了好几件事/要比、要看趋势，值得多想一遍"。
+  //     三道保险：
+  //       ① 判定器说复杂只是**入场券** —— 门后还有档位（只有 7B 尝试）与引擎就绪两道门（tryAgent 内）；
+  //       ② 它跑不出来（返回 null）就原样用**已经算好的规则答案**，秒回底线不破；
+  //       ③ 结论还要过**第二份底稿**：与规则答案对账，对不上仍用规则答案
+  //          （见 agentBridge.reconcileWithRuleAnswer —— 那条路的策略是"以规则答案为准"）。
+  // ⚠️ 条件里的 `!msgWrite` 不能省（复查时逮到的自己的 bug）：
+  //    规则层先识别**写意图**，那时 answer 是 id='writeProposal' 的确认卡文案，`answer.ids` 为空 ——
+  //    但它照样满足"不是 help"。若这一条问句又被判成复杂（比如带了三四个条件），
+  //    Agent 就会把**写确认卡的那段话**顶掉，而卡片还挂在消息上（msgWrite 仍为真）——
+  //    用户看到的是"模型的一段闲聊"配一张"确认写入"的卡，两边说的不是一件事。
+  //    写操作本来就该走它自己那条路（确认卡 + 算法层 schema 校验），不许被 Agent 抢。
+  if (answer.id !== 'help' && answer.id !== 'writeProposal' && !msgWrite && agentPriorityEnabled()) {
+    const appStore = useAppStore()
+    const question = opts.ask || q
+    const cx = detectComplexity(question, {
+      ids: answer.ids,
+      filters: extractQueryFilters(question, { students: appStore.students || [] })
+    })
+    if (cx.complex) {
+      const knownNames = (appStore.students || []).map(s => s && s.name).filter(Boolean)
+      // complex: true —— 这是判定器挑出来的复杂问题，放宽步数与候选（见 tryAgent 的注释）
+      // 超时/异常都收敛成 null（= 跑不出来），下面原样用规则答案；
+      // onTimeout 里真去掐断在途生成，否则用户已经看到答案、模型还在后台烧 CPU。
+      const agent = await withDeadline(
+        tryAgent(q, buildModelHistory(), { complex: true }),
+        AGENT_PRIORITY_DEADLINE_MS,
+        () => llmCancel()
+      )
+      if (agent && agent.answer) {
+        const rule = reconcileWithRuleAnswer(agent.answer.text, answer.text, knownNames)
+        if (rule.ok) {
+          // 接管 Agent 的答案，但**留下规则答案的 refs**（"打开考勤管理"这类页面链接）：
+          // Agent 的工具层只回事实、不回链接，直接替换会让这一条从"可点进去"变成"只能看"。
+          const ruleRefs = Array.isArray(answer.refs) ? answer.refs : []
+          answer = ruleRefs.length ? { ...agent.answer, refs: ruleRefs } : agent.answer
+          agentTrace = agent.trace || null
+          agentUsed = true
+          viaModel = true
+        }
+        // 对账不过就**什么都不做**：answer 仍是规则答案，只是白想了一遍。
+        // 过程也**不硬塞**给这条消息 —— 显示一段"模型想过但没被采用"的过程，
+        // 会让用户以为结论是模型给的。宁可这条消息的过程仍由规则层交代。
+      }
+    }
+  }
+
   if (answer.id === 'help' && !msgWrite) {
     // 多轮上下文（模块 J）：不只送用户打的字，而是带回答的**近三轮摘要**。
     // 模型要理解"那他的成绩呢"这种指代，必须看到上一轮"谁"、以及本机答了什么。
     // 回答正文截断到 120 字 —— 目的是"记得这轮聊了什么"，不是把整篇答案喂给模型。
     // 不含刚 push 进去的这一条。
-    const store = useAppStore()
-    // 长期记忆（第 4 期 4c）：用户自己说过的事（常问班级/关注学生/常问主题…），
-    // 行数与字数都有硬上限 —— 记忆会进**每一轮** prompt，无界等于每轮都在烧上下文。
-    const memoryBlock = memoryLines(readMemory(store.settings))
-    // 前情摘要（第 4 期 4c）：更早的轮次已经掉出上下文窗口，把它们的**问句**压成一行。
-    // 只摘要问句、不摘要答句 —— 答句里的数字一旦被压缩就脱离口径
-    // （模型会把孤立数字当成独立事实接着推理），见 sessionSummary 的文件头。
-    const digest = buildEarlierDigest(messages.value)
-    const history = [digest, ...memoryBlock, ...buildTurnHistory(messages.value)].filter(Boolean)
+    // 多轮上下文交给 buildModelHistory（与 ②c 那条路同一份，见它的注释）
+    const history = buildModelHistory()
 
     // Agent 在最前面（第 3 期）：它能分多步，但每步都要一次生成 —— 所以只在 7B 自动尝试，
     // 而它跑不出来（档位不够 / 引擎没就绪 / 循环没给出答案）时**原样往下走**，
@@ -1033,6 +1153,7 @@ export async function sendMessage(text, opts = {}) {
     if (agent && agent.answer) {
       answer = agent.answer
       agentTrace = agent.trace || null
+      agentUsed = true
       viaModel = true
     } else if (planned && (planned.answer || planned.writeItem)) {
       if (planned.writeItem && !planned.answer) {
@@ -1123,7 +1244,16 @@ export async function sendMessage(text, opts = {}) {
      * 视角都从 answer 里来）—— 保证每条回答都带思考过程，且步骤随问题而变，
      * 不是千篇一律的模板。
      */
-    trace: agentTrace || traceForAnswer(opts.ask || q, answer),
+    // 优先级（第 1 期 · 去假）：
+    //   ① agentTrace —— Agent 那条路的**真实** ReAct transcript（想→调→看→再想）
+    //   ② answer.steps —— 规则层构建器手写的**真实**执行足迹
+    //   ③ traceForAnswer —— 还没改造的构建器，按答案事后还原（保底，不空着）
+    trace: agentTrace || answer.steps || traceForAnswer(opts.ask || q, answer),
+    // 这段过程是**谁产的**（阶段 2）：面板据此在头部标「本地模型」或「本机规则」。
+    // 注意只有 agentTrace 算"模型产的" —— 模型查询/规划那两条路的**过程**仍然是
+    // 规则层按结论还原的（数值也全由本机算），标成"模型"会让读者以为模型真走了那几步。
+    // 那两条路"模型参与了"这件事由上面 engine 的徽标负责说，两者不重复、也不互相冒名。
+    traceSource: agentTrace ? 'model' : 'rule',
     /**
      * 界面上**打出来**的那几行（打字机写它）。与 `authority` 的差别只有一处：
      * `answerLayout.displayLines` 判定"卡片已经画过、不必印第二遍"的那些行不在里面。
@@ -1173,10 +1303,12 @@ export async function sendMessage(text, opts = {}) {
      */
     tierGap,
     // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
-    note: viaModel ? (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE) : '',
+    note: viaModel ? (agentUsed ? MODEL_AGENT_NOTE : (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE)) : '',
     // AI 比对徽标（模块 A）：这条是哪种引擎答的 + 模型提议被档案纠正了几处。
     // 规则层不设 engine —— 界面据此只给模型路径挂「模型提议 · 算法核验」徽标。
-    engine: viaModel ? (planUsed ? 'plan' : 'query') : '',
+    //   'agent' 是第 3 期的多步工具路径（阶段 2 新增这一态）；规则层仍是空串，
+    //   界面据此挂「本机规则引擎 · 秒回」——"是谁想的"这条信息一条都不许缺。
+    engine: viaModel ? (agentUsed ? 'agent' : (planUsed ? 'plan' : 'query')) : '',
     corrected: viaModel ? engineCorrections : 0,
     // AI 写提案卡（msgWrite 存在才挂）：确认/取消按钮由界面按它渲染。
     // 状态（pending/done/cancelled/...）由 writeConfirm 队列驱动，落盘时净化。

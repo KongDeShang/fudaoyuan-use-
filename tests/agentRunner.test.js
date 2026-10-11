@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { withDeadline } from '../src/renderer/src/utils/ai/agentRunner.js'
 
 /**
  * Agent 接线（第 3 期）。
@@ -118,5 +119,35 @@ describe('createModelStep：真失败要抛，不装成"再试一次"', () => {
     expect(r.ok).toBe(false)
     expect(r.reason).toBe('step-failed')
     expect(r.error).toContain('模型挂了')
+  })
+})
+
+describe('withDeadline：给 Agent 那条路一个墙钟期限（阶段 3 复查补上）', () => {
+  it('期限内返回 → 原样交回结果', async () => {
+    await expect(withDeadline(Promise.resolve('答案'), 50)).resolves.toBe('答案')
+  })
+
+  it('超时 → 交回 null（与"跑不出来"同一个出口，调用方只需判 null）', async () => {
+    const never = new Promise(() => {})
+    await expect(withDeadline(never, 10)).resolves.toBe(null)
+  })
+
+  it('超时会去**真掐断**在途生成（否则用户看到答案了模型还在烧 CPU）', async () => {
+    const cancel = vi.fn()
+    await withDeadline(new Promise(() => {}), 10, cancel)
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('生成自己失败 → 也是 null，不往外抛（这条路不该让整条回复炸掉）', async () => {
+    await expect(withDeadline(Promise.reject(new Error('模型进程挂了')), 50)).resolves.toBe(null)
+  })
+
+  it('掐不断也不算错：onTimeout 抛异常时仍然返回 null', async () => {
+    await expect(withDeadline(new Promise(() => {}), 10, () => { throw new Error('取消失败') })).resolves.toBe(null)
+  })
+
+  it('期限非法/为 0 → 直接透传（不设期限），不吞掉结果也不吞掉错误', async () => {
+    await expect(withDeadline(Promise.resolve(1), 0)).resolves.toBe(1)
+    await expect(withDeadline(Promise.resolve(2), NaN)).resolves.toBe(2)
   })
 })

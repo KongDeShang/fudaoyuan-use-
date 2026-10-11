@@ -57,6 +57,15 @@ export function assembleAnswer(id, title, draft) {
   const lines = (draft.lines || []).map(s => String(s || '').trim().replace(/[。；;]+$/, '')).filter(Boolean)
   const plain = lines.join('；')
   const containsNames = !!draft.containsNames
+  const cards = Array.isArray(draft.cards) ? draft.cards : []
+  // 真实执行足迹（第 1 期 · 去假）：构建器自己 push 的步骤原样带出去，
+  // 与 agentLoop 的 transcript **同构** —— 面板零改动就能渲染。
+  // 没有足迹的构建器给 null（不是空数组）：chatSession 据此退到"按答案还原"那条老路。
+  let steps = Array.isArray(draft.steps) && draft.steps.length ? draft.steps.slice() : null
+  if (steps && cards.length) {
+    // 收尾那句统一在这里补：每张卡都是这次真算出来的，数量也照实说
+    steps.push({ role: 'notice', text: `已整理成 ${cards.length} 张数据卡片` })
+  }
   return {
     id,
     // 「接下来可以问什么」的可点选项（当前只有兜底回答带）。放在答案上而不是让界面
@@ -79,7 +88,9 @@ export function assembleAnswer(id, title, draft) {
     // 结构化卡片（3c-2）：与 lines 是**同一批数字的两种摆法**，不是第二份数据。
     // 单意图最多一张；合并作答时按栏目顺序排开。放在这里而不是让界面从 text 里
     // 反解数字 —— 反解会引入第二套解析规则，和图上的数就此分成两份。
-    cards: Array.isArray(draft.cards) ? draft.cards : [],
+    cards,
+    // 真实足迹（见上）：null = 这一条没有手写足迹，由 chatSession 兜底还原
+    steps,
     // 这一份是按哪种视角答的（'rank'|'group'|'trend'|'compare'），概览是 null。
     // 界面据此把"换个视角"的按钮里**当前这个**去掉（3c-3）—— 不写在这里的话
     // 界面只能从权威结论那段文字里猜，而猜错的表现是"按钮点了没反应"。

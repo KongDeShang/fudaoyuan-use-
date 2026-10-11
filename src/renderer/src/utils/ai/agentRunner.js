@@ -30,6 +30,43 @@ import { llmAvailable, llmStatus, llmGenerate } from '../llmClient'
 import { runAgentLoop, DEFAULT_MAX_STEPS } from './agentLoop'
 
 /** 结构化的那一档系统提示（见 llmEngine 的 MODE_SYSTEM_PROMPTS） */
+/**
+ * 给一个 Promise 套**墙钟期限**（阶段 3 复查补上）。
+ *
+ * 为什么需要它：计划 §6.2 写的是"Agent 失败 / **超时** → 原样回退已算好的规则答案"，
+ * 但代码里原先一个 deadline 都没有 —— 模型卡住（或本地推理慢到离谱）时，
+ * 复杂问题会一直等下去，而**规则答案要等这条分支走完才上屏**，用户看到的是一动不动。
+ * 单次生成本来是流式的、迟早会返回，但"迟早"在四步循环里会累加。
+ *
+ * 超时不算错误：返回 null（与"Agent 跑不出来"同一条路），调用方原样用规则答案。
+ * `onTimeout` 用来**真正掐断**在途的生成（chatSession 传 llmCancel），
+ * 否则模型还在后台烧 CPU，而用户已经看到答案了。
+ *
+ * @template T
+ * @param {Promise<T>} p
+ * @param {number} ms
+ * @param {() => void} [onTimeout]
+ * @returns {Promise<T|null>}
+ */
+export function withDeadline(p, ms, onTimeout) {
+  const limit = Number(ms)
+  if (!Number.isFinite(limit) || limit <= 0) return Promise.resolve(p)
+  return new Promise((resolve) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      try { onTimeout && onTimeout() } catch (_) { /* 掐不断也不算错：至少不再等它 */ }
+      resolve(null)
+    }, limit)
+    Promise.resolve(p).then(
+      (v) => { if (!settled) { settled = true; clearTimeout(timer); resolve(v) } },
+      // 失败也走"没有答案"这条路：与超时同一个出口，调用方只需判 null
+      () => { if (!settled) { settled = true; clearTimeout(timer); resolve(null) } }
+    )
+  })
+}
+
 export const AGENT_MODE = 'structured'
 
 const TIER_STEPS = { plus: DEFAULT_MAX_STEPS, strong: 8 }

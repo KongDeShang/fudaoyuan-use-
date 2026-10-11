@@ -72,17 +72,30 @@ describe('每条回答头上的徽标：一个都没少', () => {
     expect(TPL).not.toContain('权威结论 · 本机数据算出')
   })
 
-  it('权威块那一行是**有徽标才画**（空 div 会吃掉 margin-bottom，气泡之间多出没来由的缝）', () => {
-    expect((PANEL_SRC.match(/v-if="msg\.engine \|\| msg\.corrected > 0"/g) || []).length).toBe(1)
+  it('权威块那一行**不再条件渲染**：每条回答都必须有来源徽标（阶段 2 的行为变更）', () => {
+    // 旧行为是"有徽标才画"，理由是空 div 会吃掉 margin-bottom 4px、气泡之间多出没来由的缝。
+    // 阶段 2 要求"任意一条回答一眼可辨是谁想的"，于是这一行改为无条件渲染 ——
+    // 四条来源（agent/plan/query/rule）里必然命中一条，**永远不会是空 div**，
+    // 那条理由也就不成立了。这条断言把"不再有 v-if"钉住，防止有人按旧注释把它加回去。
+    expect((PANEL_SRC.match(/v-if="msg\.engine \|\| msg\.corrected > 0"/g) || []).length).toBe(0)
+    expect((PANEL_SRC.match(/<div v-if="msg\.engine \|\| msg\.corrected > 0" class="ans-label">/g) || []).length).toBe(0)
+    expect((PANEL_SRC.match(/<div class="ans-label">/g) || []).length).toBe(3)
   })
 
-  it('⚠️ 这个 v-if **只加在权威块**：润色块那两处 .ans-label 的内容是常驻的', () => {
-    // 精确到"这一行 div 是怎么开的"：权威块那一处带 v-if，润色块那两处是光板。
-    // 不用"往前看 N 字有没有 v-if"那种启发式 —— 润色块的**父 div**
-    // （`v-if="msg.narration === 'running'"`）就贴在它前面一行，一眼看去全是 v-if。
-    expect((PANEL_SRC.match(/<div v-if="msg\.engine \|\| msg\.corrected > 0" class="ans-label">/g) || []).length).toBe(1)
-    expect((PANEL_SRC.match(/<div class="ans-label">/g) || []).length).toBe(2)
+  it('⚠️ 三个 .ans-label 都是光板了：润色块那两处本来就常驻，权威块现在也是', () => {
+    // 精确到"这一行 div 是怎么开的"，不用"往前看 N 字有没有 v-if"那种启发式 ——
+    // 润色块的**父 div**（`v-if="msg.narration === 'running'"`）就贴在它前面一行。
     expect((PANEL_SRC.match(/class="ans-label"/g) || []).length).toBe(3)
+    expect((PANEL_SRC.match(/<div class="ans-label">/g) || []).length).toBe(3)
+  })
+
+  it('四条来源徽标各一支、且互斥（agent / plan / query 用 v-if…v-else-if，规则层兜底 v-else）', () => {
+    expect(PANEL_SRC).toContain("msg.engine === 'agent'")
+    expect(PANEL_SRC).toContain("msg.engine === 'plan'")
+    expect(PANEL_SRC).toContain("msg.engine === 'query'")
+    expect((PANEL_SRC.match(/<span v-else class="ans-badge ans-badge--rule">/g) || []).length).toBe(1)
+    expect(PANEL_SRC).toContain('本机规则引擎 · 秒回')
+    expect(PANEL_SRC).toContain('本地模型思考 · 多步工具')
   })
 })
 

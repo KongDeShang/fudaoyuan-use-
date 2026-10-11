@@ -163,6 +163,24 @@ describe('两级路由：把工具表裁到 3B 放得下', () => {
     expect(candidatesFor('成绩 考勤 谈话 学生', { max: 1 })).toHaveLength(1)
     expect(candidatesFor('随便', { max: 3 })).toHaveLength(3)
   })
+
+  it('复杂问题：给**全部**候选（比较 / 趋势要跨两个对象或跨时段）', () => {
+    // 「男生和女生的考勤对比」在关键词上只命中考勤一个 —— 而工具都是按**班级**查的，
+    // 模型拿到单一工具时，另一侧没有可用的手，只能反复失败或干脆编。
+    const q = '男生和女生的考勤对比'
+    const simple = candidatesFor(q)
+    const complex = candidatesFor(q, { complex: true })
+    expect(complex.length).toBeGreaterThan(simple.length)
+    expect(complex).toHaveLength(READ_TOOLS.length)
+    // 顺序不变：命中多的仍在前面（放宽的是"有没有别的手"，不是"谁排第一"）
+    expect(complex[0].id).toBe('class.attendance')
+    expect(complex.slice(0, simple.length).map(t => t.id)).toEqual(simple.map(t => t.id))
+  })
+
+  it('复杂档不改变简单档的行为（同一个问句、同一个上限 → 同一个结果）', () => {
+    expect(candidatesFor('这个班考勤怎么样', { max: 5 })).toEqual(candidatesFor('这个班考勤怎么样'))
+    expect(candidatesFor('随便', { max: 3, complex: false })).toHaveLength(3)
+  })
 })
 
 describe('alert.scan / task.summary', () => {

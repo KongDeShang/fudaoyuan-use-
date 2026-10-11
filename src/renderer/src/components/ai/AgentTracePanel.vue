@@ -7,6 +7,11 @@
   <details v-if="items.length" open class="agent-trace">
     <summary class="agent-trace__head">
       <span class="agent-trace__badge">思考过程</span>
+      <!-- 这段过程是**谁产的**（阶段 2）：Agent 的 transcript 是本地模型一步步想的；
+           规则层那些足迹是本机算法跑的。两者读起来像、来源完全不同，必须标出来。 -->
+      <span class="agent-trace__source" :class="`agent-trace__source--${source}`">
+        {{ source === 'model' ? '本地模型' : '本机规则' }}
+      </span>
       <span class="agent-trace__count">{{ items.length }} 步</span>
       <span class="agent-trace__arrow" />
     </summary>
@@ -52,8 +57,10 @@ import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { formatAgentTrace, TRACE_STEP_MS } from '../../utils/ai/agentTrace'
 
 const props = defineProps({
-  /** agentLoop 留下的过程记录（见 agentLoop.js 的 transcript） */
-  trace: { type: Array, default: () => [] }
+  /** 过程记录：Agent 的 transcript，或规则层构建器写的真实足迹（两者同构） */
+  trace: { type: Array, default: () => [] },
+  /** 这段过程是谁产的：'model' = 本地模型多步思考，'rule' = 本机规则引擎（默认） */
+  source: { type: String, default: 'rule' }
 })
 
 const items = computed(() => formatAgentTrace(props.trace))
@@ -112,6 +119,19 @@ onUnmounted(() => {
 }
 .agent-trace__head::-webkit-details-marker {
   display: none;
+}
+/* 来源标签：比「思考过程」更低调一档 —— 它是定语，不是标题。
+   模型那一支给一点紫色，和规则那一支一眼分得开。 */
+.agent-trace__source {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.12);
+}
+.agent-trace__source--model {
+  color: #7c3aed;
+  background: rgba(124, 58, 237, 0.12);
 }
 .agent-trace__badge {
   font-size: 11px;
