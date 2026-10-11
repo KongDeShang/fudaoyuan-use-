@@ -1,7 +1,9 @@
 <template>
-  <!-- 推理过程（第 3 期收尾 + 本轮升级）：Agent 的答案是多步得来的，
+  <!-- 推理过程（第 3 期收尾 + 2.3.1）：Agent 的答案是多步得来的，
        「它到底查了什么」决定这段话可不可信。默认展开时间线 ——
-       用户要的是「看到思考过程」，不是找半天才找到一行折叠文字。 -->
+       用户要的是「看到思考过程」，不是找半天才找到一行折叠文字。
+       2.3.1：步骤**逐条渐显**（revealed 递增驱动），打字机写答案的同时
+       思考过程一条条冒出来 —— 观感是"它真的在一步步想"，而不是整块一次性出现。 -->
   <details v-if="items.length" open class="agent-trace">
     <summary class="agent-trace__head">
       <span class="agent-trace__badge">思考过程</span>
@@ -13,7 +15,11 @@
         v-for="(it, i) in items"
         :key="i"
         class="agent-trace__item"
-        :class="[`agent-trace__item--${it.kind}`, { 'is-fail': it.kind === 'observation' && it.ok === false }]"
+        :class="[
+          `agent-trace__item--${it.kind}`,
+          { 'is-fail': it.kind === 'observation' && it.ok === false },
+          { 'is-revealed': i < revealed }
+        ]"
       >
         <span class="agent-trace__node">
           <el-icon v-if="it.kind === 'thought'"><MagicStick /></el-icon>
@@ -32,14 +38,17 @@
 
 <script setup>
 /**
- * 推理过程面板（第 3 期收尾）。
+ * 推理过程面板（第 3 期收尾 + 2.3.1 渐显）。
  *
  * 单独抽成一个组件而不是写在 AiChatPanel 里，有两个实打实的好处：
  *   · 它只认一个 prop（transcript），可以**不带任何 mock** 挂起来测 ——
  *     而 AiChatPanel 要拖进路由、store、element-plus 一大串；
  *   · 整形只在这个实例里算一次（computed），不必在父组件里为模板的两次渲染做缓存。
+ *
+ * 渐显节奏：每步 STEP_GAP 毫秒揭示一条（面板随打字机一起"长出来"）。
+ * 系统开了"减少动态效果"时全部立即显示 —— 动画是可读性的点缀，不是内容本身。
  */
-import { computed } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { formatAgentTrace } from '../../utils/ai/agentTrace'
 
 const props = defineProps({
@@ -48,6 +57,37 @@ const props = defineProps({
 })
 
 const items = computed(() => formatAgentTrace(props.trace))
+
+/** 已经"揭示"到第几条（0 = 一条都还没出现） */
+const revealed = ref(0)
+const STEP_GAP = 320
+let timer = null
+
+onMounted(() => {
+  const total = items.value.length
+  if (!total) return
+  // 立即显示第一步 —— 思考过程从"第一条"就开始，不是等半天才冒出来
+  revealed.value = 1
+  // 减少动态效果：全部一次性给出，尊重系统设置
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    revealed.value = total
+    return
+  }
+  timer = setInterval(() => {
+    revealed.value += 1
+    if (revealed.value >= total) {
+      clearInterval(timer)
+      timer = null
+    }
+  }, STEP_GAP)
+})
+
+onUnmounted(() => {
+  if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+})
 </script>
 
 <style scoped>
@@ -122,6 +162,24 @@ const items = computed(() => formatAgentTrace(props.trace))
   gap: 10px;
   line-height: 1.5;
   padding-left: 2px;
+}
+/* 渐显（2.3.1）：新步骤从半透明 + 轻微下沉里浮上来 ——
+   时间线是一条"正在长出来"的链路，不是渲染完的一块 */
+.agent-trace__item {
+  opacity: 0;
+  transform: translateY(5px);
+  transition: opacity 0.28s var(--ease, ease), transform 0.28s var(--ease, ease);
+}
+.agent-trace__item.is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-trace__item {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }
 .agent-trace__node {
   position: relative;

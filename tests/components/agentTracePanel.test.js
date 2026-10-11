@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import AgentTracePanel from '../../src/renderer/src/components/ai/AgentTracePanel.vue'
 
@@ -9,6 +9,10 @@ import AgentTracePanel from '../../src/renderer/src/components/ai/AgentTracePane
  * 它能成为第一个不是偶然：这个组件只认一个 prop（transcript），
  * 不用拖路由、store、element-plus 那一大串 —— 而它要保证的事又很实在：
  * 过程**如实**摆出来（包括失败的那一步），而不是被美化成一句「已完成分析」。
+ *
+ * 2.3.1 渐显：步骤不是整块冒出来，而是逐条揭示（revealed 递增驱动）。
+ * jsdom 里没有 matchMedia，组件里那句 `window.matchMedia && …` 会安全短路，
+ * 于是走 setInterval 路径 —— 正好让用例用假时钟控制渐显节奏。
  */
 
 const action = (toolId, args, thought) => ({ role: 'action', toolId, args, thought })
@@ -17,6 +21,10 @@ const obs = (text, ok) => ({ role: 'observation', toolId: 'x', text, ok })
 const mountWith = (trace) => mount(AgentTracePanel, { props: { trace } })
 
 describe('AgentTracePanel', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('没有过程就**不画**（不摆一个空壳让人以为有内容）', () => {
     expect(mountWith([]).find('details').exists()).toBe(false)
     expect(mountWith([]).text()).toBe('')
@@ -61,4 +69,47 @@ describe('AgentTracePanel', () => {
     expect(w.find('.agent-trace__text').text().endsWith('…')).toBe(true)
     expect(w.find('.agent-trace__text').text().length).toBeLessThan(long.length)
   })
+
+  describe('步骤渐显（2.3.1）', () => {
+    it('挂载后**第一步立即出现**，其余还在等揭示（不是整块冒出来）', async () => {
+      vi.useFakeTimers()
+      const w = mountWith([
+        action('class.score', { className: '计算机1班' }, '先看成绩'),
+        obs('参与统计 2 科次', true)
+      ])
+      await w.vm.$nextTick()  // onMounted 里 revealed=1，等 DOM 刷新
+      const items = w.findAll('.agent-trace__item')
+      expect(items).toHaveLength(3)  // 全部在 DOM 里（占位稳定）
+      expect(items[0].classes()).toContain('is-revealed')
+      expect(items[1].classes()).not.toContain('is-revealed')
+      expect(items[2].classes()).not.toContain('is-revealed')
+    })
+
+    it('每过一个渐显间隔多揭示一条，最后一步也亮起来', async () => {
+      vi.useFakeTimers()
+      const w = mountWith([
+        action('a.one', {}, '第一步'),
+        action('b.two', {}, '第二步'),
+        obs('完成', true)
+      ])
+      await w.vm.$nextTick()
+      // 两个 action 各拆成 思路+调用 两行，加一个观察 = 5 个条目
+      const items = () => w.findAll('.agent-trace__item')
+      expect(items()).toHaveLength(5)
+      expect(items()[0].classes()).toContain('is-revealed')
+      // 逐个间隔推进：每 320ms 多一条亮起来
+      for (let i = 1; i < 5; i += 1) {
+        vi.advanceTimersByTime(320)
+        await w.vm.$nextTick()
+        expect(items()[i].classes()).toContain('is-revealed')
+        if (i < 4) expect(items()[i + 1].classes()).not.toContain('is-revealed')
+      }
+      // 全部揭示后定时器停下，不再多跑（推进再多时间也不变）
+      const before = items().map(x => x.classes().join(' '))
+      vi.advanceTimersByTime(5000)
+      await w.vm.$nextTick()
+      expect(items().map(x => x.classes().join(' '))).toEqual(before)
+    })
+  })
 })
+

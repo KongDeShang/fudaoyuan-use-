@@ -40,7 +40,7 @@ import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
 import { runAgentAnswer } from './agentBridge'
 import { agentAutoTier } from './agentRunner'
-import { minimalTraceFor } from './agentTrace'
+import { traceForAnswer } from './agentTrace'
 // 长期记忆与前情摘要（第 4 期 4c）：记忆是用户自己说过的事，摘要是更早轮次的问句
 import { readMemory, writeMemory, memoryLines } from './memory'
 import { absorbTurn } from './memoryExtract'
@@ -1113,13 +1113,15 @@ export async function sendMessage(text, opts = {}) {
      */
     authority: answer.text,
     /**
-     * Agent 的推理过程（第 3 期收尾）：想 → 调工具 → 看结果。
+     * Agent 的推理过程（第 3 期收尾 + 2.3.1）。
      * 用户看到的是最后那段话，而「它到底查了什么」决定这段话可不可信 ——
      * 摆出来是**信任**的一部分，不只是调试信息。不落盘：它是过程，不是结论。
      * 非 Agent 路径（离线规则 / 单条查询 / 写提案）没有 agentLoop 的过程记录，
-     * 用 minimalTraceFor 兜一条如实的短过程 —— 保证**每条回答都带思考过程**。
+     * 用 traceForAnswer 按**这次的真实回答**兜一条过程（意图 id、数据域、卡片、
+     * 视角都从 answer 里来）—— 保证每条回答都带思考过程，且步骤随问题而变，
+     * 不是千篇一律的模板。
      */
-    trace: agentTrace || minimalTraceFor(answer),
+    trace: agentTrace || traceForAnswer(opts.ask || q, answer),
     /**
      * 界面上**打出来**的那几行（打字机写它）。与 `authority` 的差别只有一处：
      * `answerLayout.displayLines` 判定"卡片已经画过、不必印第二遍"的那些行不在里面。

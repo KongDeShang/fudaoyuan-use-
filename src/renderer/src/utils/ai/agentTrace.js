@@ -7,7 +7,7 @@
 
 
 /**
- * 推理过程面板的数据整形（第 3 期收尾）。
+ * 推理过程面板的数据整形（第 3 期收尾 + 2.3.1 动态化）。
  *
  * Agent 的回答是**多步**得来的：想 → 调工具 → 看结果 → 再想。用户看到的是最后那段话，
  * 而「它到底查了什么、拿到什么」决定了这段话可不可信。把过程摆出来是**信任**的一部分，
@@ -52,39 +52,175 @@ export function formatAgentTrace(transcript, { maxItems = DEFAULT_MAX_ITEMS, max
   return items.length > limit ? items.slice(items.length - limit) : items
 }
 
+/* ────────────────────────────── 动态兜底 trace ────────────────────────────── */
+
 /**
- * 兜底推理过程：非 Agent 路径（离线规则 / 本地模型单条查询 / 写提案）没有
- * agentLoop 的 transcript，但用户同样要看到"它是怎么得到这个答案的"——
- * 构造一条最短的如实过程（查了哪类数据、生成了什么），字段形态与
- * formatAgentTrace 完全兼容。
+ * 意图 → 展示名 / 数据域（2.3.1）。
  *
- * 原则：**只说自己做过的事**，不编造"深度思考"细节。refs 与 cards 是
- * 答案里的真实字段，数量如实写。
- * @param {Object} [answer] 成型后的 answer（含 refs / cards / shapeMode）
+ * 与 answer.js 的 INTENTS 一一对应（id 相同），但**不 import** 那张表：
+ * agentTrace 只是把 id 翻成一句话，把整个 answer 拖进来会带上全部规则与词表。
+ * 两边 id 若漂移，兜底分支会写成"本机数据"，不会报错 —— 这里宁可少说，
+ * 也不能说错。
+ */
+const INTENT_META = {
+  students: { title: '学生档案筛选', domain: '学生档案' },
+  scores: { title: '成绩分布', domain: '成绩记录' },
+  psych: { title: '心理摸排', domain: '心理摸排记录' },
+  attendance: { title: '考勤情况', domain: '考勤记录' },
+  graduate: { title: '毕业去向', domain: '毕业去向记录' },
+  talks: { title: '谈话与回访', domain: '谈心谈话记录' },
+  tasks: { title: '待办任务', domain: '待办任务' },
+  warnhelp: { title: '学业预警', domain: '学业预警记录' },
+  alertpanel: { title: '预警规则面板', domain: '预警规则' },
+  worksummary: { title: '工作总结', domain: '各栏目工作记录' },
+  focus: { title: '重点学生', domain: '重点学生档案' },
+  alerts: { title: '规则告警', domain: '预警记录' },
+  brief: { title: '工作简报', domain: '各栏目工作记录' },
+  stay: { title: '校外住宿', domain: '校外住宿记录' },
+  dorm: { title: '宿舍管理', domain: '宿舍记录' },
+  leave: { title: '假期动向', domain: '假期动向记录' },
+  pcontact: { title: '家长联系', domain: '家长联系记录' },
+  discipline: { title: '记过处分', domain: '记过处分记录' },
+  honor: { title: '评优榜样', domain: '评优记录' },
+  finance: { title: '家庭困难', domain: '家庭困难记录' },
+  party: { title: '党团发展', domain: '党团发展记录' },
+  org: { title: '班团组织', domain: '班团组织记录' },
+  safety: { title: '安全事件', domain: '安全事件记录' },
+  comp: { title: '科创竞赛', domain: '科创竞赛记录' },
+  meeting: { title: '主题班会', domain: '班会记录' },
+  logs: { title: '操作日志', domain: '操作日志' },
+  drafts: { title: '写入草稿', domain: '写入草稿' },
+  moduleexport: { title: '模块导出', domain: '模块数据' },
+  datahealth: { title: '数据体检', domain: '全库数据' },
+  alumni: { title: '往届毕业生', domain: '往届毕业生数据' },
+  summary: { title: '本月总结', domain: '各栏目工作记录' },
+  overview: { title: '班级概况', domain: '学生档案' },
+  studentInfo: { title: '学生信息', domain: '学生档案' },
+  studentRecords: { title: '学生记录', domain: '关联记录' },
+  studentMixed: { title: '学生信息与记录', domain: '学生档案与关联记录' },
+  policy: { title: '制度问答', domain: '制度政策库' },
+  modelQuery: { title: '本地模型查询', domain: '本机数据' },
+  modelPlan: { title: '本地模型规划', domain: '本机数据' },
+  modelAgent: { title: '本地模型 Agent', domain: '本机数据' }
+}
+
+/** 视角 id → 一句话（与 answerShape 的 shapeLenses 同名同义） */
+const SHAPE_LABEL = {
+  rank: '按名次排名',
+  group: '按分组对比',
+  trend: '近几期趋势',
+  compare: '两两对比'
+}
+
+/** 问题原文在思考过程里最多露几个字（过程是概要，不是复读机） */
+const QUESTION_CLIP = 24
+
+/**
+ * 兜底思考过程（2.3.1 动态化）：非 Agent 路径（离线规则 / 本地模型单条查询 /
+ * 写提案）没有 agentLoop 的 transcript，但用户同样要看到"它是怎么得到这个答案的"。
+ *
+ * 为什么不是固定模板：上一版是"解析意图 → 检索本机数据 → 完成统计"三步，**每个问题
+ * 长得一模一样** —— 用户一眼就看出来这是假的。现在每一步都从**这次的真实回答**里来：
+ * 意图 id → 是什么问题；ids → 查了哪几类数据；cards → 整理出几张什么卡片；
+ * shapeMode → 按哪种视角汇总。于是问考勤、问成绩、问谈话，过程天然不一样。
+ *
+ * 原则：**只说自己做过的事**，不编造"深度思考"细节。规则层没查过的数据不写"已检索"；
+ * 没接住的 help 就如实说"未命中内置规则、已尝试模型兜底"，不假装统计完成。
+ *
+ * @param {string} [question] 用户原话（意图识别步引用，截断展示）
+ * @param {Object} [answer] 成型后的 answer（含 id / ids / cards / shapeMode）
  * @returns {Array} 可直接落进消息 trace 字段的过程记录
  */
-export function minimalTraceFor(answer = {}) {
-  const refs = Array.isArray(answer.refs) ? answer.refs : []
-  const cards = Array.isArray(answer.cards) ? answer.cards : []
+export function traceForAnswer(question = '', answer = {}) {
+  const q = clip(String(question == null ? '' : question).trim(), QUESTION_CLIP)
+  const cards = Array.isArray(answer.cards) ? answer.cards.filter(Boolean) : []
+  const ids = Array.isArray(answer.ids) && answer.ids.length ? answer.ids : (answer.id ? [answer.id] : [])
+  const metas = ids.map(id => INTENT_META[id]).filter(Boolean)
+  const shape = answer.shapeMode
+  const id = ids[0] || answer.id || ''
   const steps = []
-  steps.push({
-    role: 'action',
-    thought: '解析问题意图，定位要查的本机数据',
-    toolId: 'planner'
-  })
-  steps.push({
-    role: 'observation',
-    text: refs.length
-      ? `已检索本机数据 ${refs.length} 处并完成统计`
-      : '已在本机数据中完成检索与统计',
-    ok: true
-  })
-  if (cards.length) {
+
+  // ── 写操作 / 兜底：没有"检索统计"这回事，过程照实走 ──
+  if (id === 'writeProposal' || id === 'writeBatch') {
+    steps.push({
+      role: 'action',
+      thought: q ? `把「${q}」识别为写操作请求` : '识别到写操作请求',
+      toolId: 'write.propose'
+    })
     steps.push({
       role: 'observation',
-      text: `整理出 ${cards.length} 张数据卡片`,
+      text: '已生成写入确认卡：确认后才真正落库，未确认不修改任何数据',
       ok: true
     })
+    return steps
+  }
+  if (id === 'help' || (metas.length === 0 && !answer.isEmpty)) {
+    steps.push({
+      role: 'action',
+      thought: q ? `未在内置规则表中命中「${q}」` : '未在内置规则表中命中',
+      toolId: 'planner'
+    })
+    steps.push({
+      role: 'observation',
+      text: '已尝试调用本地模型兜底，未得到可核验的答案',
+      ok: false
+    })
+    return steps
+  }
+
+  // ── 规则层 / 模型层：按这次真实命中展开 ──
+  const primary = metas[0]
+  steps.push({
+    role: 'action',
+    thought: primary && q
+      ? `把「${q}」识别为「${primary.title}」`
+      : (primary ? `解析为「${primary.title}」` : '解析问题意图'),
+    toolId: 'planner'
+  })
+  if (metas.length > 1) {
+    const domains = metas.map(m => m.domain).join('、')
+    steps.push({
+      role: 'action',
+      thought: `同时读取本机${domains}，按提问条件筛选`,
+      toolId: `${ids.join('+')}.query`
+    })
+  } else if (primary) {
+    steps.push({
+      role: 'action',
+      thought: `读取本机${primary.domain}，按提问条件筛选统计`,
+      toolId: `${id}.query`
+    })
+  } else {
+    steps.push({
+      role: 'action',
+      thought: '读取本机数据，按提问条件筛选统计',
+      toolId: 'data.query'
+    })
+  }
+  // 结果步：卡片数量与标题如实（规则层真的产出了这几张卡）
+  const cardText = cards.length
+    ? `统计完成，整理出 ${cards.length} 张数据卡片${cardNames(cards)}`
+    : '统计完成'
+  steps.push({ role: 'observation', text: cardText, ok: true })
+  // 视角步：换了哪种视角也是这次回答的真实信息
+  if (shape && SHAPE_LABEL[shape]) {
+    steps.push({ role: 'notice', text: `已按「${SHAPE_LABEL[shape]}」视角汇总同一批数据` })
   }
   return steps
+}
+
+/** 卡片标题摘要：最多列两张，多了用「等 N」收尾 —— 有标题才有话，没有就不说 */
+function cardNames(cards) {
+  const titles = cards.map(c => (c && c.title) || '').filter(Boolean)
+  if (!titles.length) return ''
+  const head = titles.slice(0, 2).join('、')
+  return titles.length > 2 ? `（${head} 等 ${titles.length} 张）` : `（${head}）`
+}
+
+/**
+ * @deprecated 2.3.1 起请用 traceForAnswer —— 它按真实答案生成，步骤不再千篇一律。
+ * 保留导出名仅为兼容旧引用（本项目内已全部切换）。
+ */
+export function minimalTraceFor(answer = {}) {
+  return traceForAnswer('', answer)
 }

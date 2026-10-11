@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { formatAgentTrace, minimalTraceFor } from '../src/renderer/src/utils/ai/agentTrace.js'
+import { formatAgentTrace, traceForAnswer, minimalTraceFor } from '../src/renderer/src/utils/ai/agentTrace.js'
 
 /**
- * 推理过程面板的整形（第 3 期收尾）。
+ * 推理过程面板的整形（第 3 期收尾 + 2.3.1 动态化）。
  *
  * 这一层决定的只是"界面上看到什么"，但它守着一件事：**把过程如实摆出来**。
  * 所以用例里没有过滤、没有美化 —— 失败的结果也照原样出现在面板里。
@@ -51,9 +51,9 @@ describe('formatAgentTrace', () => {
   })
 })
 
-describe('minimalTraceFor（兜底思考过程）', () => {
-  it('空答案也给出最短如实过程（面板永远不会因缺 trace 而空白）', () => {
-    const steps = minimalTraceFor({})
+describe('traceForAnswer（动态兜底思考过程）', () => {
+  it('空 answer 也给出最短如实过程，且不抛（面板永不因缺 trace 而空白）', () => {
+    const steps = traceForAnswer('', {})
     expect(steps.length).toBeGreaterThanOrEqual(2)
     expect(steps[0].role).toBe('action')
     expect(steps[1].role).toBe('observation')
@@ -63,12 +63,75 @@ describe('minimalTraceFor（兜底思考过程）', () => {
     expect(items.map(i => i.kind)).toContain('thought')
     expect(items.map(i => i.kind)).toContain('observation')
   })
-  it('refs/cards 数量如实写入过程，不编造', () => {
-    const steps = minimalTraceFor({ refs: ['A', 'B'], cards: [{ title: 'x' }] })
+
+  it('步骤随问题走：考勤问题引用原话、点出「考勤情况」、工具名带 attendance', () => {
+    const steps = traceForAnswer('这个月考勤怎么样', { id: 'attendance', ids: ['attendance'] })
+    const texts = steps.map(s => `${s.role}|${s.thought || ''}|${s.toolId || ''}|${s.text || ''}`).join('\n')
+    expect(texts).toContain('这个月考勤怎么样')
+    expect(texts).toContain('考勤情况')
+    expect(texts).toContain('attendance.query')
+    expect(texts).toContain('考勤记录')
+  })
+
+  it('两个不同问题给出的过程**不一样**（不是千篇一律的模板）', () => {
+    const attendance = traceForAnswer('这个月考勤怎么样', { id: 'attendance', ids: ['attendance'] })
+    const scores = traceForAnswer('全班成绩排名', { id: 'scores', ids: ['scores'] })
+    const a = JSON.stringify(attendance)
+    const s = JSON.stringify(scores)
+    expect(a).not.toBe(s)
+    expect(s).toContain('成绩分布')
+    expect(s).toContain('scores.query')
+  })
+
+  it('多意图（一句话问几件事）如实列出查了哪几类数据', () => {
+    const steps = traceForAnswer('成绩和考勤怎么样', { id: 'scores', ids: ['scores', 'attendance'] })
+    const texts = steps.map(s => (s.thought || s.text || '')).join('\n')
+    expect(texts).toContain('成绩记录')
+    expect(texts).toContain('考勤记录')
+    expect(steps.some(s => s.toolId && s.toolId.includes('scores+attendance'))).toBe(true)
+  })
+
+  it('卡片数量与标题如实写入过程，不编造', () => {
+    const steps = traceForAnswer('本月考勤', {
+      id: 'attendance', ids: ['attendance'],
+      cards: [{ title: '本月考勤' }, { title: '异常分布' }]
+    })
     const texts = steps.map(s => s.text || '')
-    expect(texts.some(t => t.includes('2 处'))).toBe(true)
-    expect(texts.some(t => t.includes('1 张数据卡片'))).toBe(true)
-    const noRefs = minimalTraceFor({ cards: [] })
-    expect(noRefs.some(s => (s.text || '').includes('0 处'))).toBe(false)
+    expect(texts.some(t => t.includes('2 张数据卡片'))).toBe(true)
+    expect(texts.some(t => t.includes('本月考勤'))).toBe(true)
+    const noCards = traceForAnswer('本月考勤', { id: 'attendance', ids: ['attendance'], cards: [] })
+    expect(noCards.some(s => (s.text || '').includes('0 张'))).toBe(false)
+  })
+
+  it('按视角汇总时多一步「提醒」，并写明是哪种视角', () => {
+    const steps = traceForAnswer('成绩按班级分组', { id: 'scores', ids: ['scores'], shapeMode: 'group' })
+    const last = steps[steps.length - 1]
+    expect(last.role).toBe('notice')
+    expect(last.text).toContain('按分组对比')
+  })
+
+  it('写提案：不假装检索统计，如实说「等确认才落库」', () => {
+    const steps = traceForAnswer('记一下：李伟谈了30分钟', { id: 'writeProposal' })
+    const texts = steps.map(s => `${s.role}|${s.thought || ''}|${s.text || ''}`).join('\n')
+    expect(texts).not.toContain('统计完成')
+    expect(texts).toContain('写操作')
+    expect(texts).toContain('确认')
+  })
+
+  it('答不了的 help：如实说「未命中、已尝试模型兜底」，不假装查过数据', () => {
+    const steps = traceForAnswer('今天天气怎么样', { id: 'help', ids: ['help'] })
+    const texts = steps.map(s => `${s.thought || ''}|${s.text || ''}`).join('\n')
+    expect(texts).toContain('未在内置规则表中命中')
+    expect(texts).toContain('模型')
+    // 失败的一步要带上 ok:false —— 面板把它标红，而不是当成功渲染
+    expect(steps.some(s => s.ok === false)).toBe(true)
+  })
+})
+
+describe('minimalTraceFor（兼容旧引用）', () => {
+  it('仍可调用，等价于不带问题的 traceForAnswer', () => {
+    expect(minimalTraceFor({ id: 'attendance', ids: ['attendance'], cards: [{ title: '本月考勤' }] })).toEqual(
+      traceForAnswer('', { id: 'attendance', ids: ['attendance'], cards: [{ title: '本月考勤' }] })
+    )
   })
 })
