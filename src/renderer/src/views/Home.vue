@@ -124,11 +124,11 @@
           </div>
         </template>
 
-        <!-- 概览态：今日状态 + 快速记录 + AI 入口（紧凑，不堆数字） -->
+        <!-- 概览态：数据大屏（状态卡 + 图表网格 + 快速记录） -->
         <template v-else>
           <div class="ws-overview">
             <div class="ws-overview__head">
-              <span class="ws-overview__title">今日状态</span>
+              <span class="ws-overview__title">工作台</span>
               <button class="ws-ai-entry" @click="openChat()">
                 <el-icon><MagicStick /></el-icon> AI 助手
               </button>
@@ -157,6 +157,17 @@
                 </span>
               </button>
             </div>
+
+            <BigScreenGrid
+              :trend="trend"
+              :rose="rose"
+              :rose-focus-total="roseFocusTotal"
+              :alert-dist="alertDist"
+              :alert-total="alertTotal"
+              :alert-critical-total="alertCriticalTotal"
+              :closure="closure"
+              :has-any-data="hasAnyData"
+            />
 
             <div class="ws-quick-row">
               <button class="ws-quick__btn" @click="$router.push('/tasks')">
@@ -200,11 +211,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { generateDemoData, clearDemoData, hasDemoData } from '../utils/demo'
 import { useDashboard } from '../utils/useDashboard'
+import { useBigScreen } from '../utils/useBigScreen'
 import { managedClasses } from '../utils/classList'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiChatPanel from '../components/ai/AiChatPanel.vue'
+import BigScreenGrid from '../components/home/BigScreenGrid.vue'
 import { exportConversation } from '../utils/ai/chatSession'
 import {
   sessionList, activeSessionId, newSession, openSession, deleteSession,
@@ -279,6 +292,18 @@ const {
   overdueCount,
   todayTasks
 } = useDashboard(store)
+
+/** 数据大屏图表数据（趋势/玫瑰/预警来源/闭环三环，口径见 utils/useBigScreen） */
+const {
+  trend,
+  rose,
+  roseFocusTotal,
+  alertDist,
+  alertTotal,
+  alertCriticalTotal,
+  closure,
+  hasAnyData
+} = useBigScreen(store)
 
 /** 今日待办的状态词：无待办 / N 项逾期 / N 项·无逾期 */
 const todoText = computed(() => {
@@ -645,18 +670,21 @@ onMounted(() => {
   min-height: 0;
 }
 
-/* 概览态 */
+/* 概览态（数据大屏） */
 .ws-overview {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   height: 100%;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 .ws-overview__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-shrink: 0;
 }
 .ws-overview__title {
   font-size: 15px;
@@ -688,24 +716,29 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
+  flex-shrink: 0;
 }
 .ws-cap {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 16px 14px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--card) 86%, transparent);
-  border: 1px solid color-mix(in srgb, var(--line-2) 75%, transparent);
+  /* 渐变描边：双背景，border-box 画蓝青渐变边框 */
+  border: 1px solid transparent;
+  background:
+    linear-gradient(160deg, rgba(255,255,255,.92), rgba(240,249,255,.86)) padding-box,
+    linear-gradient(135deg, rgba(79,140,255,.55), rgba(34,211,238,.4)) border-box;
   backdrop-filter: blur(12px);
   cursor: pointer;
   text-align: left;
-  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
 }
 .ws-cap:hover {
   transform: translateY(-2px);
-  border-color: var(--accent-line, rgba(107,138,255,.5));
-  box-shadow: 0 12px 28px rgba(16, 88, 180, 0.14);
+  filter: brightness(1.02);
+  box-shadow: 0 14px 30px -8px rgba(37, 99, 235, 0.32);
 }
 .ws-cap__icon {
   display: grid;
@@ -713,10 +746,15 @@ onMounted(() => {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--accent-soft) 65%, transparent);
-  color: var(--accent, #6B8AFF);
+  background: linear-gradient(150deg, rgba(79,140,255,.16), rgba(34,211,238,.14));
+  color: var(--accent, #4F8CFF);
   font-size: 18px;
   flex-shrink: 0;
+  transition: transform .22s ease, box-shadow .22s ease;
+}
+.ws-cap:hover .ws-cap__icon {
+  transform: scale(1.14) rotate(-4deg);
+  box-shadow: 0 0 16px rgba(79, 140, 255, 0.35);
 }
 .ws-cap__body {
   display: flex;
@@ -739,6 +777,7 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
+  flex-shrink: 0;
 }
 .ws-quick__btn {
   display: flex;
