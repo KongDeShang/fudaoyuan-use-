@@ -1,4 +1,4 @@
-# 教育工作台 · 发版指南（RELEASE_GUIDE）
+# 辅导员工作平台 · 发版指南（RELEASE_GUIDE）
 
 > 本项目主入口：**`D:\edu-workbench`**（纯 ASCII 路径，**不要迁回中文路径**）。
 > 发一个版本，核心就是：**改版本号 → `npm run release` → 提交源码 → `gh release create`**。
@@ -11,7 +11,7 @@
 | 源码仓 | `KongDeShang/fudaoyuan-use-` | **私有** |
 | 发布仓 | `KongDeShang/fudaoyuan-releases` | **公开**（客户端靠它拉更新） |
 | 安装包产物名 | `edu-workbench-${version}-setup.exe` | 必须 ASCII，见 `electron-builder.yml` `win.artifactName` |
-| 应用名 | `教育工作台`（productName） | 安装后显示名，不受产物名影响 |
+| 应用名 | `辅导员工作平台`（productName） | 安装后显示名，不受产物名影响 |
 | 数据目录 | `%APPDATA%\edu-workbench\` | 不在安装目录里，卸载不删 |
 | 差分更新 | `differentialPackage: true` | 开启；**永远别删旧 Release** |
 
@@ -111,6 +111,6 @@ gh release create v<版本> --repo KongDeShang/fudaoyuan-releases \
 ## 8. 历史经验（踩过的坑，别重蹈）
 
 1. **中文路径会让构建在 NSIS 卸载器那步静默失败**（`setup.exe process failed 2`，无日志、无杀软拦截）。已通过迁到 `D:\edu-workbench` 解决。
-2. **GitHub 上传会截断非 ASCII 资产名**：`教育工作台-2.1.0-setup.exe` 会被传成 `-2.1.0-setup.exe`，与 `latest.yml` 不一致导致更新 404。已通过 ASCII 产物名解决。
+2. **GitHub 上传会截断非 ASCII 资产名**：`辅导员工作平台-2.1.0-setup.exe` 会被传成 `-2.1.0-setup.exe`，与 `latest.yml` 不一致导致更新 404。已通过 ASCII 产物名解决。
 3. **旧私钥曾误提交进公开源码仓历史**：已用 `git filter-branch` 清除并强制推送干净历史、仓库转私有、密钥轮换。今后私钥只留在 `D:\edu-workbench\scripts\license-keys\`，绝不入库。
 4. 发布仓创建后首次 `gh release create` 会报 `Repository is empty`——先在发布仓推一个初始提交（README）即可。

@@ -233,7 +233,7 @@ function publishRepoOf(cfgFile) {
 const repo = publishRepoOf('electron-builder.yml')
 
 const notes = [
-  `# 教育工作台 v${VERSION} 发布说明`,
+  `# 辅导员工作平台 v${VERSION} 发布说明`,
   '',
   `- 版本：${VERSION}`,
   `- 构建时间：${buildTimeLabel()}`,
