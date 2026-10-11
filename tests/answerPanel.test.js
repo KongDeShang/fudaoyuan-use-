@@ -75,8 +75,8 @@ describe('① 面板：正文逐行分档，读的是 shown', () => {
 
   it('三档字号真的落在样式里（提要最重、明细次之、数字强调）', () => {
     const lead = rule(PANEL_SRC, '.ans-lead')
-    expect(lead).toContain('font-size: 15px')
-    expect(lead).toContain('font-weight: 500')
+    expect(lead).toContain('font-size: 16px')
+    expect(lead).toContain('font-weight: 600')
     expect(lead).toContain('color: var(--text-1)')
 
     const line = rule(PANEL_SRC, '.ans-line')
@@ -84,13 +84,13 @@ describe('① 面板：正文逐行分档，读的是 shown', () => {
 
     const num = rule(PANEL_SRC, '.ans-num')
     expect(num, '<em> 的默认斜体必须按掉，否则好端端一句话会歪着').toContain('font-style: normal')
-    expect(num).toContain('font-weight: 600')
+    expect(num).toContain('font-weight: 700')
     expect(num).toContain('color: var(--accent-ink)')
     expect(num).toContain('font-variant-numeric: tabular-nums')
   })
 
-  it('紧凑模式（右下角抽屉）整体降一档 —— 抽屉里沿用 15px 会折成更多行', () => {
-    expect(rule(PANEL_SRC, '.ai-panel--compact .ans-lead')).toContain('font-size: 14px')
+  it('紧凑模式（右下角抽屉）整体降一档 —— 抽屉里沿用 16px 会折成更多行', () => {
+    expect(rule(PANEL_SRC, '.ai-panel--compact .ans-lead')).toContain('font-size: 15px')
     expect(rule(PANEL_SRC, '.ai-panel--compact .ans-line')).toContain('font-size: 13px')
   })
 

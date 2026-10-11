@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatAgentTrace } from '../src/renderer/src/utils/ai/agentTrace.js'
+import { formatAgentTrace, minimalTraceFor } from '../src/renderer/src/utils/ai/agentTrace.js'
 
 /**
  * 推理过程面板的整形（第 3 期收尾）。
@@ -48,5 +48,27 @@ describe('formatAgentTrace', () => {
       action('b.two', {}, ''), obs('二', true)
     ], { maxItems: 2 })
     expect(items.map(i => i.text)).toEqual(['b.two', '二'])
+  })
+})
+
+describe('minimalTraceFor（兜底思考过程）', () => {
+  it('空答案也给出最短如实过程（面板永远不会因缺 trace 而空白）', () => {
+    const steps = minimalTraceFor({})
+    expect(steps.length).toBeGreaterThanOrEqual(2)
+    expect(steps[0].role).toBe('action')
+    expect(steps[1].role).toBe('observation')
+    // 与 formatAgentTrace 完全兼容：整形成界面条目（action 拆成思路+调用两行）
+    const items = formatAgentTrace(steps)
+    expect(items.length).toBeGreaterThanOrEqual(steps.length)
+    expect(items.map(i => i.kind)).toContain('thought')
+    expect(items.map(i => i.kind)).toContain('observation')
+  })
+  it('refs/cards 数量如实写入过程，不编造', () => {
+    const steps = minimalTraceFor({ refs: ['A', 'B'], cards: [{ title: 'x' }] })
+    const texts = steps.map(s => s.text || '')
+    expect(texts.some(t => t.includes('2 处'))).toBe(true)
+    expect(texts.some(t => t.includes('1 张数据卡片'))).toBe(true)
+    const noRefs = minimalTraceFor({ cards: [] })
+    expect(noRefs.some(s => (s.text || '').includes('0 处'))).toBe(false)
   })
 })

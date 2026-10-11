@@ -24,7 +24,7 @@ describe('AgentTracePanel', () => {
 
   it('摘要写明有几条', () => {
     const w = mountWith([action('class.score', { className: '计算机1班' }, '先看成绩'), obs('参与统计 2 科次', true)])
-    expect(w.find('summary').text()).toContain('3 条')   // 思路 + 调用 + 结果
+    expect(w.find('summary').text()).toContain('3 步')   // 思路 + 调用 + 结果
   })
 
   it('每一步都出现在列表里：思路 / 调用 / 结果', () => {

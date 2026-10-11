@@ -1244,16 +1244,42 @@ async function openReport (msg) {
    字号只用 15/14 两档（不再往上堆），层级靠**字重 + 字色 + 数字强调**拉出来：
    一屏里有五六个不同字号时，人只会觉得乱。
    紧凑模式（右下角抽屉）整体降一档，跟着 .chat-msg__text 的 13px 走。 */
-.ans-lead { font-size: 15px; font-weight: 500; color: var(--text-1); }
-.ans-line { font-size: 14px; color: var(--text-2); }
-.ans-lead + .ans-line { margin-top: 6px; }
-.ans-line + .ans-line { margin-top: 3px; }
+/* —— 正文层级（本轮强化：结论 → 依据，视觉上分两档）——
+   结论（第 0 行）：16px/600，配一条渐变强调边，一眼是"这句话是答案"。
+   依据（其余行）：14px，左侧细竖线串成列表 —— 多行依据不再是一坨平铺文字，
+   每一条都看得见边界。字号只用 16/14 两档，层级靠字重、字色、竖线与数字拉。 */
+.ans-lead {
+  font-size: 16px; font-weight: 600; color: var(--text-1);
+  line-height: 1.65;
+}
+.ans-line {
+  font-size: 14px; color: var(--text-2); line-height: 1.7;
+}
+.ans-lead + .ans-line { margin-top: 8px; }
+.ans-line + .ans-line { margin-top: 5px; }
+/* 依据行的"列表感"：左侧细竖线（只挂在权威结论块里 —— 润色块本身有虚线边线，
+   再叠一根竖线就乱了）。 */
+.ans-block--authority .chat-msg__text .ans-line {
+  position: relative;
+  padding-left: 11px;
+}
+.ans-block--authority .chat-msg__text .ans-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(79, 140, 255, 0.38), rgba(34, 211, 238, 0.16));
+}
 /* 强调数字而不是整句话变重：一句里变重的字一多，就等于没有重点 */
 .ans-num {
-  font-style: normal; font-weight: 600; color: var(--accent-ink);
+  font-style: normal; font-weight: 700; color: var(--accent-ink);
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 10px rgba(79, 140, 255, 0.22);
 }
-.ai-panel--compact .ans-lead { font-size: 14px; }
+.ai-panel--compact .ans-lead { font-size: 15px; }
 .ai-panel--compact .ans-line { font-size: 13px; }
 
 /* —— 分组小标题（批次八）——
@@ -1269,7 +1295,11 @@ async function openReport (msg) {
 
 /* —— 回答块：权威结论带一条实心左边线，一眼就知道"这份算数" —— */
 .ans-block { margin-bottom: 8px; }
-.ans-block--authority .chat-msg__text { border-bottom-left-radius: 4px; border-left: 3px solid var(--accent); }
+.ans-block--authority .chat-msg__text {
+  border-bottom-left-radius: 4px;
+  border-left: 3px solid var(--accent);
+  padding-left: 6px;
+}
 .ans-label {
   display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
   font-size: 11px; font-weight: 600; color: var(--text-3);
@@ -1331,9 +1361,15 @@ async function openReport (msg) {
    配色沿用 --accent / --card-2 一套，不引入新色：卡片不是新的一层信息，
    是同一批数字的另一个视图，长得像"另一种数据源"反而是误导。 */
 .ans-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+/* 数据卡片：玻璃拟态 + 渐变描边（与工作台大屏同一套视觉语言） */
 .ans-card {
-  padding: 8px 10px; border-radius: 10px;
-  background: var(--card-2, #fafafa); border: 1px solid var(--line, #eee);
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(160deg, rgba(239, 246, 255, 0.75), rgba(255, 255, 255, 0.6)) padding-box,
+    linear-gradient(135deg, rgba(79, 140, 255, 0.3), rgba(34, 211, 238, 0.2)) border-box;
+  box-shadow: 0 6px 18px -10px rgba(37, 99, 235, 0.22);
 }
 /* 卡片头一行：标题 + 度量名。用 flex 而不是各自成行 —— 度量名是个短词
    （「加权平均分」），独占一行会让每张卡高出十几像素，一屏少看一条回答。 */

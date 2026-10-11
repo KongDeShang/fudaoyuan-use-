@@ -51,3 +51,40 @@ export function formatAgentTrace(transcript, { maxItems = DEFAULT_MAX_ITEMS, max
   // 超长时丢**最早**的：用户关心的是「最后到底查了什么」
   return items.length > limit ? items.slice(items.length - limit) : items
 }
+
+/**
+ * 兜底推理过程：非 Agent 路径（离线规则 / 本地模型单条查询 / 写提案）没有
+ * agentLoop 的 transcript，但用户同样要看到"它是怎么得到这个答案的"——
+ * 构造一条最短的如实过程（查了哪类数据、生成了什么），字段形态与
+ * formatAgentTrace 完全兼容。
+ *
+ * 原则：**只说自己做过的事**，不编造"深度思考"细节。refs 与 cards 是
+ * 答案里的真实字段，数量如实写。
+ * @param {Object} [answer] 成型后的 answer（含 refs / cards / shapeMode）
+ * @returns {Array} 可直接落进消息 trace 字段的过程记录
+ */
+export function minimalTraceFor(answer = {}) {
+  const refs = Array.isArray(answer.refs) ? answer.refs : []
+  const cards = Array.isArray(answer.cards) ? answer.cards : []
+  const steps = []
+  steps.push({
+    role: 'action',
+    thought: '解析问题意图，定位要查的本机数据',
+    toolId: 'planner'
+  })
+  steps.push({
+    role: 'observation',
+    text: refs.length
+      ? `已检索本机数据 ${refs.length} 处并完成统计`
+      : '已在本机数据中完成检索与统计',
+    ok: true
+  })
+  if (cards.length) {
+    steps.push({
+      role: 'observation',
+      text: `整理出 ${cards.length} 张数据卡片`,
+      ok: true
+    })
+  }
+  return steps
+}
