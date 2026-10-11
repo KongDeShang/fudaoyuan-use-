@@ -2,11 +2,13 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | v0.1（草案，待确认后开工） |
-| 日期 | 2026-10-12 |
-| 状态 | 待拍板（文末待确认项） |
+| 版本 | v1.0（三阶段已全部实施并提交，见下） |
+| 日期 | 2026-10-12（初稿）；2026-10-12（实施完成） |
+| 状态 | ✅ 阶段 1 / 2 / 3 全部完成，门禁全绿；唯一未做：真机验收（需本机装 7B，见 §6.6） |
+| 提交 | `b402faf`「AI 思考链路优化：规则真实足迹 + 四态徽标 + 复杂问题 Agent 优先」 |
 | 范围 | 本地模型「真思考」路径建设 + 思考过程去假 + 参与度透明化 |
-| 相关版本 | 当前 package.json = 2.3.0（未发布，积累中） |
+| 相关版本 | package.json = 2.3.0（未发布，积累中） |
+| 文档结构 | 第一章～第八章为**原始计划**（实施前的设计与拍板项）；第九章起为**执行记录**（每批改动 + 决策理由 + 顺手修的真 bug）；附录行号已按实施后代码重新核对 |
 
 ---
 
@@ -20,6 +22,8 @@
 ---
 
 ## 二、现状盘点（代码事实）
+
+> 本章为**实施前基线**（2026-10-12 初稿时）；改造后的对应状态见第九章执行记录与附录 A。
 
 | 项 | 现状 |
 |---|---|
@@ -186,45 +190,62 @@ draft.steps → answerQuestion 返回的 answer.steps
 
 ## 七、建议节奏
 
-| 轮次 | 内容 | 预计工作量 |
+| 轮次 | 内容 | 实际 |
 |---|---|---|
-| 本轮 | 阶段 1 + 阶段 2 | 0.5～1 天 |
-| 下一轮 | 阶段 3（先只开放复杂问题） | 1～2 天 |
+| 本轮 | 阶段 1 + 阶段 2 | ✅ 已实施（第三批） |
+| 下一轮 | 阶段 3（先只开放复杂问题） | ✅ 已实施（第四～六批 + 复查） |
+
+> 实际执行时阶段 3 与阶段 1/2 合并为同一轮完成（用户拍板：一起做），节奏章节保留为历史记录。
 
 ---
 
-## 八、待拍板事项
+## 八、待拍板事项 → 已决记录
 
-1. **阶段 1 首批改造清单**：8 个高频构建器（考勤/成绩/谈话/任务/重点关注/预警/概况/心理）是否足够？是否需要加 `buildGraduate`、`buildWarnhelp`？
-2. **阶段 2 徽标文案**：规则引擎条目是否用「本机规则引擎 · 秒回」？
-3. **阶段 3 节奏**：本轮一起做，还是单独一轮（建议：单独一轮，先验收阶段 1+2 的"真过程"效果）？
+| # | 原待拍板 | 实际决策 |
+|---|---|---|
+| 1 | 首批改造清单 8 个是否够，是否加 `buildGraduate` / `buildWarnhelp` | **两个都做了**，最终 10 个高频构建器全部有真实足迹 |
+| 2 | 徽标文案是否用「本机规则引擎 · 秒回」 | ✅ 采用，四态互斥（规则灰 / 查询蓝 / 规划蓝 / Agent 紫） |
+| 3 | 阶段 3 本轮一起做还是单独一轮 | 用户拍板**一起做**，已完成 |
 
 ---
 
-## 附录 A：相关代码位置速查
+## 附录 A：相关代码位置速查（实施后，2026-10-12 核对）
 
 | 位置 | 说明 |
 |---|---|
 | `answer.js:321` `answerQuestion` | 规则层入口，调度全部构建器 |
-| `answerBuilders.js:53-949` | 30+ 构建器（签名 `(store, opts) → draft`） |
-| `answerBuilders.js:155` `buildAttendance` | 考勤构建器（足迹首批改造范本） |
-| `answerDraft.js:56` `assembleAnswer` | draft → answer 装配口（新增 `steps` 字段处） |
-| `chatSession.js:1013` | 模型兜底入口（阶段 3 流程改造点） |
-| `chatSession.js:1124` | trace 落盘处（`agentTrace \|\| traceForAnswer(...)`） |
-| `agentLoop.js` | ReAct 循环（想→做→看→再想，maxSteps=3，三道刹车） |
-| `readTools.js` | Agent 工具层（`READ_TOOLS` / `candidatesFor` / `runTool`） |
-| `AiChatPanel.vue:131-144` | 徽标渲染区 |
-| `AgentTracePanel.vue` | 思考过程面板（步骤渐显 400ms/步，默认展开） |
+| `answerBuilders.js:72-949` | 30+ 构建器（签名 `(store, opts) → draft`） |
+| `answerBuilders.js:222` `buildAttendance` | 考勤构建器（足迹首批改造范本） |
+| `answerBuilders.js:65` `withShapeAndSteps` | 构建器共用：套形态 + 统一补"已按「xx」视角重排"notice |
+| `answerBuilders.js:306` `buildGraduate` | 就业去向（拍板 #1 追加，已带足迹） |
+| `answerBuilders.js:479` `buildWarnhelp` | 学业预警帮扶（拍板 #1 追加，已带足迹） |
+| `answerDraft.js:56` `assembleAnswer` | draft → answer 装配口（`steps` 透传 + 卡片收尾 notice） |
+| `chatSession.js:750` `buildModelHistory` | 多轮上下文（②b 与 ②c 共用，避免两处分叉） |
+| `chatSession.js:770` | `aiAgentPriority` 读法（`!== false`，老用户默认开） |
+| `chatSession.js:792` `tryAgent(q, history, {complex})` | Agent 入口（复杂档放宽候选） |
+| `chatSession.js:1108-1123` | ②c 接线：判定复杂 → tryAgent → `reconcileWithRuleAnswer` 第二份底稿 |
+| `chatSession.js:1248-1256` | trace 落盘（`agentTrace \|\| answer.steps \|\| traceForAnswer`）+ `traceSource` |
+| `complexity.js` | 复杂问题判定器（跨域/比较/趋势/多条件，纯函数可复算） |
+| `agentBridge.js` `reconcileWithRuleAnswer` | 第二份底稿：Agent 结论 vs **规则答案**，不一致 rollback 回规则 |
+| `agentRunner.js` `TIER_STEPS` | 步数档位：plus=3 / strong=8（**7B 本就是 8，不要写死 4**） |
+| `agentRunner.js` `withDeadline` | 30s 超时收敛 null + `llmCancel` 真掐断（复查补的缺口） |
+| `readTools.js` `candidatesFor(q, {complex})` | 复杂档给全部候选（命中在前、其余跟上） |
+| `AiChatPanel.vue:133-153` | 四态徽标渲染区（agent/plan/query/rule 互斥） |
+| `AgentTracePanel.vue:62-63` | `source` prop（'model' \| 'rule'，默认 rule） |
+| `Settings.vue:258-264 / 1560-1569` | 「AI 思考」灰度开关（默认开） |
 
 ## 附录 B：术语
 
 | 术语 | 含义 |
 |---|---|
 | 规则引擎 | 本机算法直接回答（考勤/成绩/预警等 30+ 意图），秒回、离线、不上传 |
-| Agent（ReAct） | 模型多步思考：想 → 调工具 → 看结果 → 再想，最多 N 步 |
-| 双轨核对 | Agent 答案与规则答案对账，数字不一致以规则答案为准 |
-| 足迹（steps） | 规则层真实执行步骤记录，与 agentLoop transcript 同构 |
-| 还原 trace | 旧机制：回答完成后按答案反推过程（阶段 1 将废弃） |
+| Agent（ReAct） | 模型多步思考：想 → 调工具 → 看结果 → 再想（7B = 8 步，见 `TIER_STEPS`） |
+| 双轨核对 | Agent 答案与工具观察 / 规则答案对账，数字不一致以规则答案为准 |
+| 第二份底稿（`reconcileWithRuleAnswer`） | 复杂问题 Agent 结论 vs **规则答案**，不一致即 rollback 回规则答案 |
+| 足迹（steps） | 规则层真实执行步骤记录，与 agentLoop transcript 同构（`action`/`observation`/`notice`） |
+| 还原 trace | 第三级兜底：未改造构建器的回答按结论反推过程（保留，非废弃） |
+| 四态徽标 | 本机规则引擎·秒回 / 模型查询 / 模型规划 / 本地模型思考·多步工具（互斥） |
+| 复杂判定（`complexity.js`） | 跨域 / 比较 / 趋势 / 多条件四选一，纯函数可复算 |
 
 ---
 
