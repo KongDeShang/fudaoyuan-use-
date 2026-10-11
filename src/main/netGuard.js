@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 「连接外部网络」开关 —— 主进程这一侧的**唯一**一份状态（批次八 · 8A）。
@@ -81,13 +83,13 @@ function writePref(file, pref, fs) {
 /**
  * 建一个网络开关。
  *
- * @param {object}   o
- * @param {string}   o.userDataDir  偏好文件落点（app.getPath('userData')）
- * @param {object}   [o.fs]         注入 fs（单测里用假件验写失败）
- * @param {object}   [o.path]
- * @param {Function} [o.now]        注入时钟（验 TTL 过期）
- * @param {number}   [o.ttlMs]
- * @param {Function} [o.log]
+ * 一条参数只写一条 `@param`（这几种写法混着写会互相覆盖，见 appStore 那次的教训）。
+ * fs / path / now / log 都是注入的 Node 模块或替身，类型给 `any` ——
+ * 这里编一份精确形状只会限制单测塞假件，而它们本来就不是"这份代码的形状"。
+ *
+ * @param {{userDataDir?:string, fs?:any, path?:any, now?:Function, ttlMs?:number, log?:Function}} [o]
+ *   userDataDir：偏好文件落点（app.getPath('userData')）。可缺省 ——
+ *   不给就是"没有落点"，不写偏好文件。
  */
 function createNetGuard({
   userDataDir,

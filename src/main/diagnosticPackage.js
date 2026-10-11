@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 一键导出诊断包（批次四 · 4C）。
@@ -36,7 +39,7 @@ const PACKAGE_SCHEMA_VERSION = 1
 /** 包里最多装多少条操作日志 —— 报告是用来查问题的，不是用来搬家的 */
 const MAX_LOGS_IN_PACKAGE = 500
 
-const APP_NAME = '教育工作台'
+const APP_NAME = '辅导员工作平台'
 
 /** 设置项里出现这些词就**整个不导出**（连值带键都不写） */
 const SECRET_KEY_RE = /(license|secret|token|password|passwd|credential|key$|授权|激活|密钥|密码|口令|注册码)/i
@@ -49,7 +52,8 @@ function stampFor(now) {
     + `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`
 }
 
-/** 诊断包文件名：诊断包_教育工作台_v1.1.0_20261004_120000.zip */
+/** 诊断包文件名：诊断包_辅导员工作平台_v1.1.0_20261004_120000.zip */
+/** @param {{version?:string, now?:Date}} [o] */
 function packageFileName({ version, now = new Date() } = {}) {
   const v = String(version || '0.0.0').replace(/^v/i, '')
   return `诊断包_${APP_NAME}_v${v}_${stampFor(now)}.zip`
@@ -62,6 +66,7 @@ function packageFileName({ version, now = new Date() } = {}) {
  * 用户手里会同时有这两种包，都叫"诊断包"的话，发给技术支持时他自己都分不清
  * 哪个带了截图。
  */
+/** @param {{version?:string, now?:Date}} [o] */
 function feedbackPackageFileName({ version, now = new Date() } = {}) {
   const v = String(version || '0.0.0').replace(/^v/i, '')
   return `反馈包_${APP_NAME}_v${v}_${stampFor(now)}.zip`
@@ -107,6 +112,10 @@ function summarizeSettings(settings) {
 
 /* ────────────────────────────── README ────────────────────────────── */
 
+/**
+ * @param {{version?:string, tierLabel?:string, now?:Date, counts?:Record<string, any>,
+ *   withFeedback?:boolean, screenshotCount?:number}} o
+ */
 function buildReadme({ version, tierLabel, now, counts, withFeedback = false, screenshotCount = 0 }) {
   const L = []
   L.push(`${APP_NAME} · 诊断包`)
@@ -167,16 +176,18 @@ function buildReadme({ version, tierLabel, now, counts, withFeedback = false, sc
  * 这样单测能对着同一个输入断言输出，也让"包里到底装了什么"是读一遍
  * 这个函数就能回答的问题。
  *
- * @param {object} p
- * @param {Date}   p.now
- * @param {string} p.version      应用版本
- * @param {object} p.appInfo      应用侧信息（档位、运行时版本…）
- * @param {object} p.systemInfo   机器侧信息（系统、CPU、内存）
- * @param {object} p.mainInfo     交给 buildDiagnosticsReport 的主进程侧信息
- * @param {object} p.rendererInfo 界面侧信息（当前页、存储状态、报错）
- * @param {Array}  p.logs         操作日志（**未脱敏的原件**，在这里脱敏）
- * @param {object} p.settings     原始设置对象
- * @param {object} p.modelInfo    模型清单
+ * 选项写成**一条内联形状**，字段全可选（签名是 `= {}`），几处"xxInfo"是**数据袋**：
+ * 它们的内容由各自的采集方决定，写 `{object}` 会让 `appInfo.activated` 这类取值全报错。
+ *
+ * @param {{now?:Date, version?:string, appInfo?:Record<string, any>,
+ *   systemInfo?:Record<string, any>, mainInfo?:Record<string, any>,
+ *   rendererInfo?:Record<string, any>, logs?:Array, settings?:object,
+ *   modelInfo?:object, feedback?:Record<string, any>|null}} [p]
+ *   version 是应用版本；appInfo 是应用侧信息（档位、运行时版本…）；
+ *   systemInfo 是机器侧信息（系统、CPU、内存）；mainInfo 交给 buildDiagnosticsReport；
+ *   rendererInfo 是界面侧信息（当前页、存储状态、报错）；
+ *   logs 是操作日志（**未脱敏的原件**，在这里脱敏）；settings 是原始设置对象；
+ *   modelInfo 是模型清单。
  * @returns {Array<{name:string, data:string}>}
  */
 function buildPackageEntries({
@@ -332,7 +343,10 @@ function json(value) {
 /**
  * 打成一整个诊断包。
  *
- * @returns {{ fileName:string, entries:Array, buffer:Buffer }}
+ * `withFeedback` 是**实现一直在返回、类型原先漏了**的（带了反馈内容 → 文件名与 README 都要变）。
+ *
+ * @param {Record<string, any>} [opts] 与 buildPackageEntries 收的是同一袋（多了 now/version/feedback）
+ * @returns {{ fileName:string, entries:Array, buffer:Buffer, withFeedback:boolean }}
  */
 function buildDiagnosticPackage(opts = {}) {
   const now = opts.now instanceof Date ? opts.now : new Date()

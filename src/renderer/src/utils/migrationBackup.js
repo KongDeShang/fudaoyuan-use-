@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 迁移前留底 —— 7c 写，批次六 · 8c 给出口。
@@ -140,8 +142,14 @@ export async function writeMigrationBackup({ data, from, to, steps }) {
 /**
  * 读留底。**异步**（评审 0.4）。顺序：先 IndexedDB，再退到旧版写在 localStorage 的那一份。
  *
- * @returns {Promise<{ok:true, at:number, from:number, to:number, steps:string[], data:object, raw:string}
- *          | {ok:false, reason:'none'|'corrupt'|'unavailable', error?:string}>}
+ * 返回写成带可选字段的**单一形状**（理由同 photoStore.saveAll：这一版 TS 不对
+ * JSDoc 联合做收窄，写成联合会让 `r.data` / `r.error` 处处报错）。
+ * 契约靠 ok 区分：true 时 data/raw/steps 都在，false 时 reason 在。
+ *
+ * @returns {Promise<{ok:boolean, at?:number, from?:number, to?:number, steps?:string[],
+ *   data?:object, raw?:string, reason?:string, error?:string}>}
+ *   reason 只会是 none / corrupt / unavailable 三个之一（写在这里而不是类型里：
+ *   构造处的值来自变量，TS 会推成 string，为它到处加字面量断言不值当）。
  *   none        这台机器上没有留底（从没迁过，或者早就被清掉了）
  *   corrupt     有，但读不出来 —— 如实说，不要并进 none
  *   unavailable localStorage 本身用不了（隐私模式/被禁用）

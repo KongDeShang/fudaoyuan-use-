@@ -1,11 +1,15 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
+
 
 /**
- * 教育工作台 - 本地模型引擎（node-llama-cpp 封装）
+ * 辅导员工作平台 - 本地模型引擎（node-llama-cpp 封装）
  *
  * 职责：在主进程加载本地 GGUF 模型，向渲染端提供流式生成能力。
  * 设计立场（与"可审计 AI"叙事一致）：
@@ -124,7 +128,7 @@ let modelInfo = null
  * 且数字校验、形状校验全过。prompt 层拦不住全部，但这是成本最低的一道。
  */
 const SYSTEM_PROMPT = [
-  '你是教育工作台内置的本地叙述助手。',
+  '你是辅导员工作平台内置的本地叙述助手。',
   '你的唯一任务：把用户给出的已经核实的结论，改写成 2-4 句通顺的中文，给高校辅导员看。',
   '硬性要求：',
   '1. 禁止新增任何数字、姓名、班级、日期、百分比或结论之外的事实；',
@@ -142,7 +146,7 @@ const SYSTEM_PROMPT = [
  * "没有真正接入模型能力"。这一档把模型放回"直接回答问题的助手"身份。
  */
 const QA_SYSTEM_PROMPT = [
-  '你是教育工作台内置的本地 AI 助手，面向高校辅导员，擅长学生管理、数据分析、政策检索与文案写作。',
+  '你是辅导员工作平台内置的本地 AI 助手，面向高校辅导员，擅长学生管理、数据分析、政策检索与文案写作。',
   '请直接、清楚、有条理地回答用户的问题，用中文。',
   '要求：',
   '1. 能结合你的常识与训练知识回答问题；',
@@ -157,7 +161,7 @@ const QA_SYSTEM_PROMPT = [
  * "输出行动计划"），系统提示只需要"照做"，绝不能像叙述提示那样反过来压住它。
  */
 const STRUCTURED_SYSTEM_PROMPT =
-  '你是教育工作台的内置本地助手。请严格按照用户给出的指令输出，不要额外发挥，不要重复指令本身。'
+  '你是辅导员工作平台的内置本地助手。请严格按照用户给出的指令输出，不要额外发挥，不要重复指令本身。'
 
 /** 生成模式 → 系统提示。'narrate' 是历史默认，未显式指定的调用方沿用旧行为。 */
 const MODE_SYSTEM_PROMPTS = {
@@ -259,7 +263,10 @@ async function generate(prompt, onChunk, signal, mode = 'narrate') {
     const built = buildChatPrompt(prompt, systemPrompt)
     // 自由问答要多给一些输出额度：128/384/512 对"解释概念+给建议"太短，答到一半就被截断。
     // 以档位上限为基数放宽，并封顶到 1536，避免单次生成拖垮整轮会话。
-    const base = (session.tier && session.tier.maxTokens) || 128
+    // tier 的形状由 ModelSession 决定（那边没有选进类型检查），这里只取值：
+    // `{object}` 上取 `maxTokens` 会报错，所以标注一下而不是把形状抄一遍（抄了会过期）。
+    const tier = /** @type {any} */ (session).tier
+    const base = (tier && tier.maxTokens) || 128
     const maxTokens = mode === 'qa' ? Math.min(base * 2, 1536) : undefined
     const res = await session.generate(built, onChunk, signal, { maxTokens })
     const result = {
@@ -515,7 +522,10 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     }
     let r
     try {
-      r = await generate(prompt, send, controller.signal, mode)
+      // mode 是 IPC 载荷里来的字符串；`generate` 声明的是三个字面量的联合。
+      // 引擎对认不出的值本来就容错（`MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT`），
+      // 所以这里标注一下类型，不额外加校验分支。
+      r = await generate(prompt, send, controller.signal, /** @type {any} */ (mode))
     } finally {
       // 生成一结束（正常跑完／报错／被取消）就把 run 撤下来。
       // 留着它，之后任何一次 cancel() 都会命中一个已经结束的生成并谎报"已取消"；
@@ -621,7 +631,7 @@ async function runSelfVerify() {
 
 function buildNarrateTestPrompt(conclusion) {
   return [
-    '你是教育工作台的数据叙述助理。请把下面这段已经核实的结论，逐条复述要点，改写成几句通顺的中文说明，给高校辅导员看。',
+    '你是辅导员工作平台的数据叙述助理。请把下面这段已经核实的结论，逐条复述要点，改写成几句通顺的中文说明，给高校辅导员看。',
     '要求：只润色表达、逐条复述，禁止新增、删减或改写任何数字、姓名、班级、日期、比例等事实；原结论中的数字与姓名必须原样保留。',
     '重要：不要使用任何序号、编号或项目符号（如 加括号的编号、第一、其一），直接按要点自然连成通顺的话。',
     '重要：不要提到原结论中没有的任何学生、班级或数值。',
@@ -691,7 +701,9 @@ async function disposeSession() {
  * @param {string} id 即将被删除下载副本的档位
  * @param {{willRemain?: boolean}} opts willRemain=true 表示删掉这份副本后该档位**依然可用**
  *        （随包里还有一份只读副本）——此时只需卸载，指针不用动。
- * @returns {Promise<{released:boolean, ok:boolean, current:string|null, wasCurrent:boolean}>}
+ * @returns {Promise<{released:boolean, ok:boolean, current:string|null, wasCurrent:boolean,
+ *   aborted?:boolean}>}
+ *   aborted 表示这次释放撞上了正在进行的生成而被中止（实现一直在返回，类型原先漏了）。
  */
 async function releaseTierForRemoval(id, { willRemain = false } = {}) {
   const wasCurrent = currentTierId === id

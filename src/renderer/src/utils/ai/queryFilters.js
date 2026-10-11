@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 从问句里抽取**筛选条件**（班级 / 性别 / 时间范围）。
@@ -356,7 +358,11 @@ export function ambiguousClassToken(question, students = []) {
  * 顺序不能反过来（先正则截 `1班` 再判唯一）：那样「安全1班」会被截成 `1班`，
  * 判成不唯一 —— 明明说清楚了，反而答不出。
  *
- * @returns {{value:string,raw:string}|{ambiguous:string[],raw:string}|null}
+ * 返回写成带可选字段的**单一形状**（这一版 TS 不对 JSDoc 联合做收窄，
+ * 调用方 `cls.value` 会报「另一支没有 value」）：
+ * 认出来了给 value、有歧义给 ambiguous，两者必有其一（都没有就返回 null）。
+ *
+ * @returns {{value?:string, ambiguous?:string[], raw?:string}|null}
  */
 export function extractClassFilter(question, students = []) {
   const tokens = classTokens(question, students)
@@ -744,10 +750,13 @@ export function extractStatusFilter(question, words) {
  * 一条记录是否满足筛条件.
  *
  * @param {Object} row 记录
- * @param {{class?:string, gender?:string, range?:Object}} filters **只应包含该域支持的维度**
+ * @param {{class?:string, gender?:string, range?:Object, status?:{value?:string},
+ *   negations?:Record<string, boolean>}} filters **只应包含该域支持的维度**
  *   —— 哪些域支持哪些维度是"策略"，由调用方按能力表裁好再传进来（见
  *   answerFilters.js 的 FILTER_SPECS）。这里只做"能不能匹配"的机械判断。
- * @param {{nameField?:string, classField?:string, dateField?:string}} spec 该域的字段位置
+ * @param {{nameField?:string, classField?:string, dateField?:string,
+ *   statusMatch?:Function}} spec 该域的字段位置。statusMatch 是各域自己的状态/等级判定
+ *   （answerFilters.js 的 FILTER_SPECS 里给），语义值由 STATUS_WORDS 词表给出。
  * @param {(name:string)=>Object|null} lookup studentLookup 的结果
  *
  * ── 判不出来的记录一律**不匹配** ──

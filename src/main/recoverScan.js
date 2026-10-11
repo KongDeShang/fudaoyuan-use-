@@ -1,8 +1,12 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
+
 
 /**
  * 旧数据检测 —— 空库启动时，把"还能救回来的那份数据"找出来（批次六 · 8b）。
@@ -55,7 +59,7 @@ const { PRE_UPDATE_PREFIX, PRE_UPDATE_EXT, parsePreUpdateName } = require('./pre
 
 /** 三类认得的文件。刻意只认这三种 —— 都是本应用自己写出来的名字 */
 const KIND_LATEST = 'latest'        // 最新备份.json：固定入口，每次自动备份都更新
-const KIND_ROTATED = 'rotated'      // 教育工作台-自动备份-*.json：轮转历史
+const KIND_ROTATED = 'rotated'      // 辅导员工作平台-自动备份-*.json：轮转历史
 const KIND_PRE_UPDATE = 'pre-update' // pre-update-*.bak：更新前那一份
 
 /**
@@ -144,11 +148,10 @@ function listRecoverableFiles(dir, { fs = nodeFs } = {}) {
  * 同一个文件可能同时出现在两个目录里（默认目录与用户选的目录指向同一处）——
  * 按归一化后的路径去重，免得界面里同一份数据出现两行。
  *
- * @param {object} o
- * @param {string[]} o.dirs   要看的目录（由 backupIpc.recoverDirs 给定）
- * @param {object}  [o.fs]    注入是为了让测试能用临时目录跑真实的名字筛选
- * @param {Function}[o.readFile] 读一份备份 → {ok,data} / {ok:false,error}
- * @param {number}  [o.limit]
+ * @param {{dirs?:string[], fs?:any, readFile?:Function, limit?:number}} o
+ *   dirs 是要看的目录（由 backupIpc.recoverDirs 给定）；
+ *   fs 可注入（测试用临时目录跑真实的名字筛选）；
+ *   readFile 读一份备份（返回 {ok,data} 或 {ok:false,error}）。
  */
 function scanRecoverable({ dirs = [], fs = nodeFs, readFile = readBackupFile, limit = MAX_CANDIDATES } = {}) {
   const seen = new Set()
@@ -240,6 +243,14 @@ function readRecoverableByToken(tokens, token, { dirs = [], readFile = readBacku
  * 扫描 + 读取的绑定体（一次扫描发出的 token 只对这次扫描有效）。
  *
  * `dirs` 允许传函数：用户在设置页改过备份目录之后，下一次扫描就该看新目录了。
+ *
+ * ⚠️ 类型里必须写 `string[] | (() => string[])`：只写数组时，函数体里那句
+ * `typeof dirs === 'function'` 会把 dirs 收窄成 **never**，`dirs()` 变成"不可调用"。
+ *
+ * @param {{dirs?:string[]|(() => string[]), fs?:any,
+ *   readFile?:(file:string, o?:{fs?:any}) => {ok:boolean, data?:any, error?:string},
+ *   limit?:number}} o
+ *   readFile 要写成具体签名：它会被原样传给同样收这个签名的下层函数，写 `Function` 匹配不上。
  */
 function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFile, limit = MAX_CANDIDATES } = {}) {
   const tokens = createRecoveryTokens()
@@ -265,6 +276,16 @@ function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFile,
  *
  * 与 backupIpc 里其它 handler 一样的约定：调用方已做来源校验（assertTrusted），
  * 目录由调用方给定（主进程自己算出来的，不是渲染层传的）。
+ *
+ * @param {{ipcMain?:{handle:(channel:string, fn:Function)=>void}, assertTrusted?:Function,
+ *   dirs?:()=>string[]|string[], readFile?:(file:string, o?:{fs?:any}) => {ok:boolean, data?:any, error?:string},
+ *   fs?:typeof import('fs'), limit?:number, userDataDir?:any}} o
+ *   （ipcMain / assertTrusted / dirs 在这里标成可选，是因为签名带 `= {}` —— 与签名对齐；
+ *   真调用时 backupIpc 三个都会给。）
+ *   userDataDir 是 backupIpc 顺手一起传过来的（调用方共享同一个依赖袋），
+ *   这一层**用不到它** —— 声明它是为了让"多传一个"合法，而不是把它删掉。
+ *   ipcMain 只声明用得到的 handle；dirs 可以是数组也可以是取值函数。
+ *   （这一层原先没有参数注释 —— backupIpc 传进来的 ipcMain 就成了"不存在的属性"。）
  */
 function registerRecoverIpc({ ipcMain, assertTrusted, dirs, readFile = readBackupFile, fs = nodeFs, limit } = {}) {
   const scanner = createRecoveryScan({ dirs, readFile, fs, limit })

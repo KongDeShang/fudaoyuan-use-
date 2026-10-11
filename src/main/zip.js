@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 最小 ZIP 写入器（批次四 · 4C）。
@@ -90,7 +92,10 @@ function makeZip(entries, opts = {}) {
     // 压不小就按 store 存。小的 JSON 文本常常"压完更大"（deflate 头尾的开销
     // 盖过收益），存原样至少不会让诊断包比内容还大。
     let method = 8
-    let body = zlib.deflateRawSync(raw, { level })
+    // TS 7 + @types/node 24 下 `deflateRawSync` 给的是 `Buffer<ArrayBufferLike>`，
+    // 而 raw 是 `NonSharedBuffer`（`Buffer<ArrayBuffer>`）—— 下面 `body = raw` 因此不匹配。
+    // 运行时都是普通 Buffer，标注一下类型，不改行为（与 crypto 的 iv、LlmSession 同类）。
+    let body = /** @type {any} */ (zlib.deflateRawSync(raw, { level }))
     if (body.length >= raw.length) {
       method = 0
       body = raw

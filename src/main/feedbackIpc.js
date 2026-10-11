@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 意见反馈 IPC（1.4）。
+ * 辅导员工作平台 - 意见反馈 IPC（1.4）。
  *
  * 反馈由应用用开发者 QQ 邮箱中继直发，用户侧走「填邮箱 → 收验证码 → 验证 → 发送」：
  *   feedback:sendCode   → 中继给用户邮箱发一封 6 位验证码（10 分钟有效，60 秒冷却）
@@ -66,7 +68,9 @@ function isEmail(v) {
 
 /**
  * @param {object}   o
- * @param {object}   o.ipcMain
+ * @param {{handle:(channel:string, fn:Function)=>void}} o.ipcMain
+ *   只需要 `handle` 这一个方法 —— 类型收窄到用得到的那点，
+ *   写 `{object}` 会让每一次 `ipcMain.handle(...)` 都报错（在 object 上取方法）。
  * @param {Function} o.assertTrusted   来源校验（trust.js）
  * @param {Function} [o.userDataDir]   应用数据目录；附件必须落在它里面
  * @param {Function} [o.getNetGuard]   取主进程网络开关（**延迟取**：它在 registerIpc 里
@@ -145,9 +149,9 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
     const code = String(crypto.randomInt(100000, 999999))
     const r = await sendMail(FEEDBACK_RELAY, {
       to: email,
-      subject: '【教育工作台】邮箱验证码',
+      subject: '【辅导员工作平台】邮箱验证码',
       body:
-        '你在教育工作台里填的邮箱验证码是：' + code + '\n\n' +
+        '你在辅导员工作平台里填的邮箱验证码是：' + code + '\n\n' +
         '10 分钟内有效。如果不是你本人操作，请忽略此邮件。'
     })
     if (!r.ok) return { ok: false, reason: '验证码邮件发送失败：' + (r.error || '未知错误') + '（请确认该邮箱能正常收信，或稍后重试）' }

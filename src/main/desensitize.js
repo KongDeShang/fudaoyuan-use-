@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 导出诊断包时的脱敏（批次四 · 4C）。
@@ -108,6 +110,10 @@ function maskText(text) {
  * 按**字段 key** 归类。全部用精确匹配（`^...$`）而不是"包含"：
  * `className`（班级名）包含 `name`，用包含式判断会把班级名按人名打成"计*机"。
  */
+// ⚠️ 必须标成 `Array<[string, RegExp]>`：不标时 TS 把 `['name', /…/]` 这种数组字面量
+// 推成**异构数组** `(string | RegExp)[][]`，于是下面 `re.test(...)` 报
+// 「string | RegExp 上没有 test」。与 importScope 那次是同一个坑。
+/** @type {Array<[string, RegExp]>} */
 const KEY_RULES = [
   ['idcard', /^(idcard|idcardno|idnumber|idno|id_no|cardno|passport)$/i],
   ['phone', /^(phone|mobile|tel|telephone|contactphone|parentphone|guardianphone|emergencyphone)$/i],
@@ -119,6 +125,7 @@ const KEY_RULES = [
 ]
 
 /** 按**中文标签**归类。日志里的 diff 带着 recordEditorFields 给的 label。 */
+/** @type {Array<[string, RegExp]>} */
 const LABEL_RULES = [
   ['idcard', /身份证|证件号|护照/],
   ['phone', /电话|手机|联系方式|联系电话/],

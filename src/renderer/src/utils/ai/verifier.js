@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 双轨核对器（第 1 期 · 幻觉防御的核心）。
@@ -57,10 +59,12 @@ function sameValue(a, b) {
 /**
  * 核对。
  *
- * @param {object} o
- * @param {string} o.text 模型生成的文本
- * @param {object} o.authority buildAuthority() 的产出
- * @param {string[]} [o.knownEntities] 数据里**全部**名字（用来发现「提到了不在本次事实里的人」）
+ * 参数写成「可缺省」是与实现对上的：签名里是 `= {}`，空调用会得到一份空结果，
+ * 不会抛。类型上照实说，就能让 TS 去管**属性名写错**这类真问题（下面 authority.numbers 就是它抓的）。
+ *
+ * @param {{text?:string, authority?:{text?:string, numbers?:Array, entities?:string[]}, knownEntities?:string[]}} [o]
+ *   text 模型生成的文本；authority 是 buildAuthority() 的产出；
+ *   knownEntities 是数据里**全部**名字（用来发现「提到了不在本次事实里的人」）
  * @returns {{issues:Array, assertions:Array}}
  */
 export function verifyNarration({ text, authority, knownEntities = [] } = {}) {

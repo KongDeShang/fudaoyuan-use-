@@ -11,7 +11,7 @@ const ROOT = fileURLToPath(new URL('../src', import.meta.url))
 const MARK = '石家庄铁道大学 机械工程学院 孔德尚'
 
 const BANNER = `/* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */`

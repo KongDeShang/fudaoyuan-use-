@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 通用导入：把解析好的行并进某个集合。
@@ -141,16 +143,17 @@ function prepareRow(raw, sheet, students) {
  *
  * @param {Object[]} target - store 上的集合（原地修改，dryRun 时不动）
  * @param {Object[]} rows - 映射后的行
- * @param {Object} options
- * @param {Object} options.sheet - dataSheets.js 里的声明
- * @param {Object[]} [options.students] - 学生名单，`sheet.student` 时用来认人
- * @param {boolean} [options.dryRun] - 只统计不落库（确认框里数出来的就是接下来会发生的事）
- * @param {boolean} [options.journal] - 额外返回 `undo` 台账，供"撤销这次导入"
- * @param {boolean} [options.detail] - 额外返回 `skippedRows`（每条带行号与原因）
- * @param {number[]} [options.lines] - 与 rows 一一对应的文件行号
- * @param {(record: Object) => boolean} [options.inScope] - 只让"落在本次范围内"的
- *   已有记录参与认人（课表按班级+学期整块覆盖，见 utils/importScope.js）。
- *   新增照旧进 target：范围管的是"能覆盖谁"，不是"能写去哪"。
+ * 选项写成**一条内联形状**（不写 `{Object} options` + `options.x` 那一串属性式）：
+ * 属性式在签名是 `options = {}` 时会报「少 sheet」—— 而 sheet 本来就只该在真导入时才有。
+ *
+ * @param {{sheet?:Object, students?:Object[], dryRun?:boolean, journal?:boolean, detail?:boolean,
+ *   lines?:number[], inScope?:(record: Object) => boolean}} [options]
+ *   sheet 是 dataSheets.js 里的声明；students 是学生名单（`sheet.student` 时用来认人）；
+ *   dryRun 只统计不落库（确认框里数出来的就是接下来会发生的事）；
+ *   journal 额外返回 `undo` 台账，供"撤销这次导入"；detail 额外返回 `skippedRows`（每条带行号与原因）；
+ *   lines 是与 rows 一一对应的文件行号；
+ *   inScope 只让"落在本次范围内"的已有记录参与认人（课表按班级+学期整块覆盖，
+ *   见 utils/importScope.js）。新增照旧进 target：范围管的是"能覆盖谁"，不是"能写去哪"。
  * @returns {{added:number, updated:number, skipped:number, blank?:number, undo?:Object, skippedRows?:Object[]}}
  *   `blank` 只有声明了 `sheet.isBlank` 的表才有
  *

@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 意见反馈（批次四 · 4B）。
@@ -87,6 +89,10 @@ export const MIN_DESCRIPTION = 5
  * 联系方式**不是必填**：要求留联系方式会让一部分人直接放弃反馈，
  * 而"这条反馈没有回访途径"是可以接受的损失，"没有反馈"不是。
  */
+/**
+ * @param {{type?:string, description?:string, contact?:string}} [draft]
+ * @returns {{ok:boolean, errors:Record<string, string>}} errors 是按字段名给的、能直接显示的一句话
+ */
 export function validateFeedback({ type, description, contact } = {}) {
   const errors = {}
   if (!FEEDBACK_TYPES.includes(type)) errors.type = '请选择一个反馈类型'
@@ -99,22 +105,22 @@ export function validateFeedback({ type, description, contact } = {}) {
 }
 
 /** 邮件主题：类型 + 版本，收件箱里一眼能分类 */
+/**
+ * @param {{type?:string, version?:string}} [o]
+ * @returns {string}
+ */
 export function buildFeedbackSubject({ type, version = APP_VERSION } = {}) {
-  return `【教育工作台反馈】${type || '未分类'} - v${String(version || '').replace(/^v/i, '')}`
+  return `【辅导员工作平台反馈】${type || '未分类'} - v${String(version || '').replace(/^v/i, '')}`
 }
 
 /**
  * 反馈正文（邮件正文与反馈.txt 用的是同一份文本 —— 两处措辞不一致，
  * 用户对着邮件和文件看就会发现"怎么不一样"）。
  *
- * @param {object} p
- * @param {string} p.type
- * @param {string} p.description
- * @param {string} p.contact
- * @param {object} [p.appInfo]    环境摘要（版本、档位、系统）
- * @param {string} [p.errorText]  随表单一起带上的最近一条错误
- * @param {boolean} [p.hasDiagnostics] 是否另附了诊断包
- * @param {number} [p.screenshotCount]
+ * @param {{type?:string, description?:string, contact?:string, appInfo?:object,
+ *   errorText?:string, hasDiagnostics?:boolean, screenshotCount?:number}} [p]
+ *   type/description/contact 是表单三件套；appInfo 是环境摘要（版本、档位、系统）；
+ *   errorText 是随表单带上来的最近一条错误；hasDiagnostics 表示另附了诊断包。
  */
 export function buildFeedbackBody({
   type, description, contact, appInfo = {}, errorText = '', hasDiagnostics = false, screenshotCount = 0
@@ -159,6 +165,10 @@ export function buildFeedbackBody({
  * 写明截断到多少字、完整内容在哪** —— 用户收到一封被截断的邮件、而且不知道
  * 被截断了，比收到一句"内容过长，请改用保存反馈包"更糟。
  */
+/**
+ * @param {{email?:string, subject?:string, body?:string, limit?:number}} [o]
+ * @returns {string}
+ */
 export function buildMailtoUrl({ email, subject, body, limit = MAILTO_BODY_LIMIT } = {}) {
   const to = String(email == null ? '' : email).trim()
   const text = String(body || '')
@@ -173,12 +183,12 @@ export function buildMailtoUrl({ email, subject, body, limit = MAILTO_BODY_LIMIT
     + `&body=${encodeURIComponent(clipped + note)}`
 }
 
-/** 反馈文件 / 反馈包的名字：反馈_教育工作台_v1.1.0_20261005_120000 */
+/** 反馈文件 / 反馈包的名字：反馈_辅导员工作平台_v1.1.0_20261005_120000 */
 export function feedbackFileName({ version = APP_VERSION, now = new Date(), ext = 'txt' } = {}) {
   const p = (n) => String(n).padStart(2, '0')
   const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date()
   const v = String(version || '').replace(/^v/i, '')
-  return `反馈_教育工作台_v${v}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_`
+  return `反馈_辅导员工作平台_v${v}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_`
     + `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`
 }
 

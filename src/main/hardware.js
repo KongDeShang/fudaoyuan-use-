@@ -1,11 +1,14 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
- * 教育工作台 - 硬件检测与模型档位推荐（2.4）
+ * 辅导员工作平台 - 硬件检测与模型档位推荐（2.4）
  *
  * 主进程采集：CPU 型号/核数、总内存、磁盘可用空间、GPU。
  * 纯函数 computeRecommendation 依据多维评分推荐 0.5B/3B/7B 档位，
@@ -59,7 +62,11 @@ function runCommand(file, args, { timeout = CMD_TIMEOUT_MS } = {}) {
  * 磁盘与 GPU 是**互不相干的两件事**，所以并发发出去（`Promise.all`）：
  * 串行的话最坏情况把两条命令的等待时间加在一起，而它们谁都不需要等谁。
  *
- * @param {object} [deps] { run } —— 单测注入假的命令执行器；不传就真的跑子进程
+ * @param {{run?:(file:string, args:string[], opts?:{timeout?:number}) => Promise<any>,
+ *   platform?:string}} [deps]
+ *   run 要写成**具体签名**而不是 `Function` —— 它被赋给一个已声明签名的形参，
+ *   泛指的函数匹配不上（本期第四次踩这个坑）。
+ *   run：单测注入假的命令执行器（不传就真的跑子进程）；platform 可注入（默认 process.platform）
  * @returns {Promise<object>}
  */
 async function collectHardware({ run = runCommand, platform = process.platform } = {}) {
@@ -138,7 +145,7 @@ async function queryGpus({ run = runCommand } = {}) {
  *   16~39 → plus（3B）
  *   ≥ 40  → strong（7B）
  *
- * @param {object} hw collectHardware() 的结果
+ * @param {Record<string, any>} hw collectHardware() 的结果（字段随采集项增删）
  * @returns {{tierId:string, score:number, reasons:string[]}}
  */
 function computeRecommendation(hw = {}) {

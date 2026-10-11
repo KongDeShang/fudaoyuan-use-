@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 渲染端本地模型客户端
+ * 辅导员工作平台 - 渲染端本地模型客户端
  *
  * 统一封装 preload 的 llm 桥（唯一的调用出口）：
  *   · Electron 模式：走 window.electronAPI.llm（主进程 node-llama-cpp）
@@ -66,7 +68,10 @@ let requestSeq = 0
  * @param {{ onChunk?: (text:string)=>void, mode?: 'narrate'|'structured'|'qa' }} [opts]
  *        mode 决定主进程用哪套系统提示（缺省 narrate）：自由问答传 'qa'，
  *        查询/规划传 'structured'，叙述润色用缺省 'narrate'。
- * @returns {Promise<{ok:boolean, text?:string, error?:string, aborted?:boolean}>}
+ * `busy` 是主进程并发守卫的答复（上一次还没生成完），调用方要单独认它 ——
+ * narrate 那条路会把它翻成「本地改写正忙」，而不是并进"失败"里。
+ *
+ * @returns {Promise<{ok:boolean, text?:string, error?:string, aborted?:boolean, busy?:boolean}>}
  */
 export async function llmGenerate(prompt, { onChunk, mode } = {}) {
   if (!llmAvailable()) return { ok: false, error: '浏览器模式无本地模型引擎', aborted: false }

@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 下载某张表的导入模板 / 待摸排名单。
@@ -22,6 +24,8 @@
  */
 import { buildRoster, buildTemplate } from './dataSheets'
 import { downloadFile } from './studentExport'
+// 演示模式脱敏（第 6 期）：名单是要发下去、要打印的 —— 与导出档案走同一份打码
+import { demoModeOn, maskDeepForDemo } from './demoMask'
 
 export function downloadSheetTemplate(sheet, { includeSensitive = false } = {}) {
   if (!sheet) return false
@@ -41,10 +45,22 @@ export function downloadSheetTemplate(sheet, { includeSensitive = false } = {}) 
  * @param {Object} [values] 本次选的范围值（心理用 `{ period: '2026-10' }`）
  * @returns {boolean} 是否真的下载了
  */
+/**
+ * 名单里的那些行 —— 演示模式下先打码，其余情况原样返回。
+ *
+ * 单独抽出来是为了**能被断言**：downloadSheetRoster 会真的触发下载（要 DOM），
+ * 而「打不打码」本身是纯逻辑，两件事没理由绑在一起测。
+ */
+export function rosterRowsFor (students, settings) {
+  const rows = Array.isArray(students) ? students : []
+  return demoModeOn(settings) ? maskDeepForDemo(rows) : rows
+}
+
 export function downloadSheetRoster(sheet, store, values = {}) {
   if (!sheet?.roster) return false
   const { students = [], dateValue = '' } = sheet.roster.payload?.(store, values) || {}
+  const rows = rosterRowsFor(students, store && store.settings)
   const name = `${sheet.label}${sheet.roster.name || '名单'}.csv`
-  downloadFile(name, buildRoster(sheet, students, { dateValue }), 'text/csv')
+  downloadFile(name, buildRoster(sheet, rows, { dateValue }), 'text/csv')
   return true
 }

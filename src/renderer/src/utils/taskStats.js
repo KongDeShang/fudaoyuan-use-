@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 工作任务统计。
@@ -121,7 +123,7 @@ export function matchesTaskFilter(task, key) {
  * **不往将来铺**：`dueDate <= 当天` 字面上也包含将来的每一天，那样月底每个格子
  * 里都堆着月初那几条，日历就废了。将来的日子只在它自己的截止日上出现。
  *
- * @param {object} task
+ * @param {{dueDate?:string, status?:string}} task
  * @param {string} dateStr  格子是哪一天（YYYY-MM-DD）
  * @param {string} [todayStr] 今天（注入是为了能测，别在这里 new Date）
  */

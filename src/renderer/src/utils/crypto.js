@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 备份加密 —— AES-256-GCM + PBKDF2-SHA256，全部走 WebCrypto，无第三方依赖、可离线运行。
@@ -104,6 +106,12 @@ export function isEncryptedBackup(data) {
  * @returns {{ok: true, iterations: number, salt: Uint8Array, iv: Uint8Array}
  *          | {ok: false, error: string}}
  */
+/**
+ * 信封参数闸门。返回写成带可选字段的**单一形状** —— 写成 ok 联合时，
+ * 调用方 `checked.error` / `checked.iv` 都会因为「另一支没有这个字段」报错
+ * （本项目的第三条类型化定式，理由见 modelQuery.validateQuery）。
+ * @returns {{ok:boolean, error?:string, iterations?:number, salt?:any, iv?:any}}
+ */
 export function validateEnvelope(envelope) {
   if (!isEncryptedBackup(envelope)) return { ok: false, error: '不是加密备份文件' }
   const { kdf, cipher, ciphertext } = envelope
@@ -199,7 +207,10 @@ export async function decryptBackup(envelope, password) {
   let plain
   try {
     plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
+      // `iv` 是 Uint8Array；TS 7 的 typed-array 泛型把它标成 `Uint8Array<ArrayBufferLike>`，
+      // 而 WebCrypto 的入参要 `BufferSource`（buffer 必须是 ArrayBuffer 而非 SharedArrayBuffer）。
+      // 运行时它就是普通 Uint8Array，这里照实转一下，不改行为。
+      { name: 'AES-GCM', iv: /** @type {any} */ (iv) },
       key,
       fromBase64(ciphertext)
     )

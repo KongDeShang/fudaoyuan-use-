@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * AI 会话：**一份状态，两处界面**。
@@ -36,6 +38,14 @@ import { answerQuestion, assembleAnswer } from './answer'
 import { tierGapKind, tierGapLines } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
+import { runAgentAnswer } from './agentBridge'
+import { agentAutoTier } from './agentRunner'
+// 长期记忆与前情摘要（第 4 期 4c）：记忆是用户自己说过的事，摘要是更早轮次的问句
+import { readMemory, writeMemory, memoryLines } from './memory'
+import { absorbTurn } from './memoryExtract'
+import { buildEarlierDigest } from './sessionSummary'
+// 演示模式脱敏（第 6 期）：复制结论是「离开界面」的一条路，也要走同一份打码
+import { demoNamesOf, maskTextForDemo } from '../demoMask'
 import { typewriterHTML } from '../typewriter'
 import { displayText } from './answerLayout'
 import {
@@ -501,7 +511,12 @@ export async function copyText(text) {
 }
 
 export async function copyAnswer(msg) {
-  const ok = await copyText(msg.authority || '')
+  // 演示模式（第 6 期）：复制按钮本身就是一个出口 —— 屏幕上打了码、剪贴板里是明文，
+  // 那这个开关等于没做。这里复制**打码后的那份**。
+  const store = useAppStore()
+  const demoNames = demoNamesOf(store)
+  const text = demoNames.length ? maskTextForDemo(msg.authority || '', demoNames) : (msg.authority || '')
+  const ok = await copyText(text)
   if (ok) ElMessage.success('已复制权威结论')
   else ElMessage.warning('复制失败，请手动选中复制')
 }
@@ -599,6 +614,24 @@ function summarizeAnswer(msg) {
  * 返回形如 `问：xxx` / `答：yyy` 的字符串数组，一问一答配成一轮，
  * 最多取最近 3 轮（6 条）；不含当前正要回答的那条问题。
  */
+/**
+ * 把这一轮吸收进长期记忆（第 4 期 4c）。
+ *
+ * 只在**真的有新东西**时写 settings：settings 是立即落盘的集合（见 appStore 的
+ * SAVE_SYNC_PARTS），每轮都写一次纯属浪费。
+ *
+ * @returns {boolean} 是否写入了
+ */
+function absorbIntoMemory(question, shape, page) {
+  const store = useAppStore()
+  const before = readMemory(store.settings)
+  const after = absorbTurn(before, { question, store, shape, page }, Date.now())
+  if (JSON.stringify(after.items) === JSON.stringify(before.items)) return false
+  store.settings = writeMemory(store.settings, after)
+  store.markDirty('settings')
+  return true
+}
+
 export function buildTurnHistory(messages) {
   const list = Array.isArray(messages) ? messages : []
   const turnLines = []
@@ -669,6 +702,57 @@ export async function currentTierHasPlan() {
   }
 }
 
+/** 当前**模型**档位 id（light / plus / strong）；问不到就是空串 */
+export async function currentModelTierId() {
+  try {
+    const st = await llmStatus()
+    return (st && st.currentTierId) || ''
+  } catch (_) {
+    return ''
+  }
+}
+
+/**
+ * Agent 兜底（第 3 期）：让模型分几步调用读工具，再据观察给出答案。
+ *
+ * 三道刹车在 agentLoop（步数 / 重复动作 / 观察预算），答案过双轨核对器（agentBridge），
+ * 核对不过就交出**工具观察原文** —— 不会拿模型编的话糊弄人。
+ *
+ * 两层门都过了才跑：**档位**（只有 7B 自动尝试，3B 保持原来那条快路）与
+ * **引擎状态**（没就绪就别空转）。任一环节不过都返回 null，调用方接着往下走，
+ * 与 tryModelPlan / tryModelQuery 的契约一致。
+ */
+export async function tryAgent(question, history = []) {
+  const store = useAppStore()
+  if (!llmAvailable() || noModel.value) return null
+  await refreshStatus()
+  if (llmState.value !== 'ready' && llmState.value !== 'generating') return null
+  const tierId = await currentModelTierId()
+  if (!agentAutoTier(tierId)) return null
+
+  const r = await runAgentAnswer({
+    question,
+    store,
+    tier: tierId,
+    // 数据里**全部**名字：用来抓「模型提到了工具没查过的人」
+    knownEntities: (store.students || []).map(s => s && s.name).filter(Boolean)
+  })
+  if (!r || !r.ok || !Array.isArray(r.lines) || !r.lines.length) return null
+
+  const lines = r.fallback
+    ? ['（Agent 的总结与工具数据核对不一致，下面是工具查到的事实）', ...r.lines]
+    : r.lines
+  const answer = assembleAnswer('modelAgent', '本地模型 Agent', {
+    lines,
+    refs: [],
+    containsNames: r.entities.length > 0,
+    // 已经是模型写的散文，不需要再过一次叙述层（再过一遍只会多一次出错机会）
+    narratable: false
+  })
+  // trace 给「推理过程面板」用：它是**过程**不是结论，不落盘（见 conversation.js 白名单）
+  return { answer, steps: r.steps, fallback: r.fallback, level: r.level, trace: r.trace }
+}
+
 /**
  * 规划层兜底：让模型把问题翻成**行动计划**（查询链 / 写操作），再本机逐条执行。
  *
@@ -681,7 +765,10 @@ export async function currentTierHasPlan() {
  *
  * 任一环节不过就返回 null —— 调用方接着走 tryModelQuery / 内置 help，不硬答。
  *
- * @returns {Promise<{answer:Object|null, writeItem:Object|null, lines:string[]}|null>}
+ * @returns {Promise<{answer:Object|null, writeItem:Object|null, lines:string[],
+ *   corrected?:number}|null>}
+ *   corrected 是模型写的实体名被档案纠正过的次数（AI 比对徽标用）；
+ *   它一直在被返回，只是原先漏在类型外（同 answerBuilders 那批的老毛病）。
  */
 export async function tryModelPlan(question, history = [], opts = {}) {
   const store = useAppStore()
@@ -795,6 +882,9 @@ export function writePending(id) {
  * @param {string} [opts.ask] 送去算的**原话**。与 text 不同只在"换个视角"这条路：
  *   气泡上要显示"我换个视角看了什么"，而算的时候得用**原来那句**，
  *   否则「按科目分组」这几个字会被当成新的筛条件/新的问句去解析一遍。
+ * @param {string} [opts.tierId] 当前档位 id（气泡上要标「基础版/标准版…」）
+ * @param {string} [opts.tierLabel] 档位显示名；与 tierId 一起由调用方给（界面的话术归界面）
+ * @param {string} [opts.page] 当前页面域（路由 meta.domain），用于前情与建议问法
  */
 export async function sendMessage(text, opts = {}) {
   const q = String(text == null ? inputText.value : text).trim()
@@ -911,6 +1001,8 @@ export async function sendMessage(text, opts = {}) {
   //    规划层（plan）优先于单条查询：带 plan 能力的挡位可以一次给出"查+写"计划，
   //    执行链全程有算法层护栏（实体对账 / schema 校验 / 确认卡）。
   let viaModel = false
+  /** Agent 的推理过程（第 3 期）：只有 Agent 那一支会填，其余是 null */
+  let agentTrace = null
   let planUsed = false
   let engineCorrections = 0
   /** 这一条兜底是不是"答不了、原因在档位"（决定气泡下面挂不挂「看档位对比」） */
@@ -920,10 +1012,26 @@ export async function sendMessage(text, opts = {}) {
     // 模型要理解"那他的成绩呢"这种指代，必须看到上一轮"谁"、以及本机答了什么。
     // 回答正文截断到 120 字 —— 目的是"记得这轮聊了什么"，不是把整篇答案喂给模型。
     // 不含刚 push 进去的这一条。
-    const history = buildTurnHistory(messages.value)
+    const store = useAppStore()
+    // 长期记忆（第 4 期 4c）：用户自己说过的事（常问班级/关注学生/常问主题…），
+    // 行数与字数都有硬上限 —— 记忆会进**每一轮** prompt，无界等于每轮都在烧上下文。
+    const memoryBlock = memoryLines(readMemory(store.settings))
+    // 前情摘要（第 4 期 4c）：更早的轮次已经掉出上下文窗口，把它们的**问句**压成一行。
+    // 只摘要问句、不摘要答句 —— 答句里的数字一旦被压缩就脱离口径
+    // （模型会把孤立数字当成独立事实接着推理），见 sessionSummary 的文件头。
+    const digest = buildEarlierDigest(messages.value)
+    const history = [digest, ...memoryBlock, ...buildTurnHistory(messages.value)].filter(Boolean)
 
-    const planned = await tryModelPlan(q, history, { msgId: msgCounter + 1 })
-    if (planned && (planned.answer || planned.writeItem)) {
+    // Agent 在最前面（第 3 期）：它能分多步，但每步都要一次生成 —— 所以只在 7B 自动尝试，
+    // 而它跑不出来（档位不够 / 引擎没就绪 / 循环没给出答案）时**原样往下走**，
+    // 后续的规划与单条查询一个字都没变。
+    const agent = await tryAgent(q, history)
+    const planned = (agent && agent.answer) ? null : await tryModelPlan(q, history, { msgId: msgCounter + 1 })
+    if (agent && agent.answer) {
+      answer = agent.answer
+      agentTrace = agent.trace || null
+      viaModel = true
+    } else if (planned && (planned.answer || planned.writeItem)) {
       if (planned.writeItem && !planned.answer) {
         // 只有写操作：组装写提案消息（确认卡由界面按 writeProposal 渲染）
         const item = planned.writeItem
@@ -984,6 +1092,11 @@ export async function sendMessage(text, opts = {}) {
     }
   }
 
+  // 这一轮吸收进长期记忆（第 4 期 4c）：抽的是**用户说过的**班级/学生/主题，
+  // 而班级与学生必须在名册里真实存在才会被记下（见 memoryExtract 的文件头）。
+  // 放在这里是因为此时的 answer 已经定型（含档位话术），shape 也才可靠。
+  absorbIntoMemory(q, answer.shapeMode, opts.page)
+
   // **必须 reactive()**：push 进 ref 数组的是原始对象，而本地这个 msg 变量一直指着那份原始对象 ——
   // 直接改它不触发更新，只会在别的 ref（busy）恰好同轮变化时"顺带"重渲染出来，
   // 看着能用，其实是碰运气。包成响应式后，本地变量就是模板 v-for 读到的那一个代理。
@@ -998,6 +1111,12 @@ export async function sendMessage(text, opts = {}) {
      * 那些是导出物，去掉的行在那边没有卡片替它作证。
      */
     authority: answer.text,
+    /**
+     * Agent 的推理过程（第 3 期收尾）：想 → 调工具 → 看结果。
+     * 用户看到的是最后那段话，而「它到底查了什么」决定这段话可不可信 ——
+     * 摆出来是**信任**的一部分，不只是调试信息。不落盘：它是过程，不是结论。
+     */
+    trace: agentTrace,
     /**
      * 界面上**打出来**的那几行（打字机写它）。与 `authority` 的差别只有一处：
      * `answerLayout.displayLines` 判定"卡片已经画过、不必印第二遍"的那些行不在里面。

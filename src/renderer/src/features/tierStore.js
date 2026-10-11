@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 档位状态（批次 0 · P-02 + 1.2 试用钩子）
@@ -146,7 +148,9 @@ export const useTierStore = defineStore('tier', () => {
    *
    * @param {string|null} deviceId 主进程现场采集的指纹；无主进程时用占位指纹
    * @param {object|null} [deviceParts] 本次采集的分量摘要（{mac?,cpu?,host?}）
-   * @param {object|null} [match] 主进程给的判定结论 {same, matched, changed, text}
+   * @param {{same?:boolean, matched?:string[], changed?:string[], text?:string}|null} [match]
+ *   主进程给的判定结论：same 是否同一台；matched/changed 是命中的与漂移的分量；
+ *   text 是给用户看的一句话。形状原来只写在说明里，于是 `match.same` 取不到。
    *   判定不在渲染层重算：判据只在 deviceId.js 一份（见那里 sameDevice 的注释）。
    */
   function ensureTrial(deviceId, deviceParts, match) {
@@ -238,7 +242,8 @@ export const useTierStore = defineStore('tier', () => {
   /**
    * 试用到期/时间防护检查（1.2）。启动、前台焦点、定时器上调用。
    * 判过期用 max(now, maxSeenTime)：时间回拨不能续命；快进超 endAt+30d 直接回落。
-   * @returns {{ expired: boolean, daysLeft: number, notice: string|null }}
+   * @returns {{ expired: boolean, daysLeft: number, notice: string|null, noticeText?: string }}
+ *   noticeText 是「换机」那条路的可解释文案（实现在返回、类型原先漏了）。
    *   notice 给 UI 用：'expired-today'（到期当天）/ 'left-7' / 'left-3' / 'left-1' / null
    */
   function checkTrialNow() {

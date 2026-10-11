@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 启动时的**数据结构迁移**（批次五 · 7c）。
@@ -80,16 +82,21 @@ export function withDataVersion(data, version) {
 /**
  * 迁移一份**刚从持久化层读出来**的数据。
  *
- * @param {object|null} data   库里的原始数据（null = 全新安装，无数据）
+ * @param {{settings?:Record<string, any>}|null} data  库里的原始数据（null = 全新安装，无数据）。
+ *   这一层只碰 settings 里的版本号字段，其余原样搬运，所以形状只声明到 settings。
  * @param {object}   [opts]
  * @param {Function} [opts.backup]  迁移前的备份钩子：`async ({data,from,to,steps}) => void`，
  *                                  抛错即中止迁移。只有在**真要跑迁移步骤**时才调用。
- * @param {object}   [opts.migrations] 升级函数表（默认就是 backup.js 那份）
+ * @param {any} [opts.migrations] 升级函数表（默认就是 backup.js 那份）。
+ *   类型给 `any` 是**故意的**：表里有哪些键由 backup.js 那份对象字面量决定，
+ *   而它被推成 `{1:fn, 2:fn}` 这种精确形状 —— 写成 `Record<number, Function>`
+ *   反而因为「少 1、少 2」不匹配。这里只是**透传**，不该重复声明那张表。
  * @param {number}   [opts.to]      目标版本（默认 SCHEMA_VERSION，测试里会传小数字）
  * @returns {Promise<{
  *   ok: boolean, kind: 'none'|'stamped'|'migrated'|'ahead'|'backup-failed'|'failed'|'unreadable',
  *   data: object|null,   // ok 时为可用的数据；失败时为 null（调用方继续用自己手里那份）
- *   from: number, to: number, steps: string[], changed: boolean, error: string
+ *   from: number, to: number, steps: string[], changed: boolean, error: string,
+ *   failedAt?: number  // kind='failed' 时卡在哪个版本上（「升级到 v<failedAt> 时失败」）
  * }>}
  *
  * `data: null` 配合 `ok:false` 的含义是"**用你原来那份**"，

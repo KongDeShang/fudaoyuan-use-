@@ -1,5 +1,5 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
@@ -13,7 +13,7 @@
 
     <div class="lock-card">
       <BrandMark size="md" class="lock-logo" />
-      <h1 class="lock-title">教育工作台</h1>
+      <h1 class="lock-title">辅导员工作平台</h1>
       <p class="lock-sub" v-if="mode === 'enter'">输入 PIN 进入工作台</p>
       <p class="lock-sub" v-else-if="mode === 'setup1'">设置 4-6 位 PIN（可选）</p>
       <p class="lock-sub" v-else-if="mode === 'setup2'">再输一次确认 PIN</p>

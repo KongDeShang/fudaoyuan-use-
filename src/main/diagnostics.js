@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 诊断信息导出。
@@ -79,8 +82,14 @@ function tailLines(text, n = 20) {
 /**
  * 拼出报告正文。纯函数：传入两个 section 对象，返回字符串。
  *
- * @param {object} mainInfo 主进程侧（环境、路径、规模、崩溃报告、模型）
- * @param {object} rendererInfo 渲染层侧（版本、集合条数、存储状态、运行期错误）
+ * 参数是**一个对象**（三个字段），不是三个位置参数 —— 原先的注释写成两条 `@param`，
+ * TS 报「没有名为 rendererInfo 的参数」，`mainInfo` / `now` 也一并取不到。
+ *
+ * @param {{mainInfo?:Record<string, any>, rendererInfo?:Record<string, any>, now?:Date}} [o]
+ *   （两个 section 都是**数据袋**：内容由各自的采集方拼好，这里只负责排版 ——
+ *   写 `object` 会让 `mainInfo.runtime` / `rendererInfo.version` 这类取值全报错。）
+ *   mainInfo 主进程侧（环境、路径、规模、崩溃报告、模型）；
+ *   rendererInfo 渲染层侧（版本、集合条数、存储状态、运行期错误）。
  */
 function buildDiagnosticsReport({ mainInfo = {}, rendererInfo = {}, now = new Date() } = {}) {
   const L = []
@@ -90,7 +99,7 @@ function buildDiagnosticsReport({ mainInfo = {}, rendererInfo = {}, now = new Da
     line(`━━━━ ${title} ━━━━`)
   }
 
-  line('教育工作台 · 诊断信息')
+  line('辅导员工作平台 · 诊断信息')
   line(`生成时间：${iso(now)}`)
   line('说明：本文件只含环境与计数信息，不含任何学生数据的正文。可安全发送给开发者。')
 

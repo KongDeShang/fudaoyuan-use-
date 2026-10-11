@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 成绩统计。
@@ -115,12 +117,13 @@ export function isExcellent(record) {
  * 优秀按 EXCELLENT_RATIO（都是得分率）。没填分数的条数单独回传，
  * 由调用方在界面上写明「另有 N 条未出成绩未计入」，而不是静默吞掉。
  *
- * @returns {{
- *   total: number,      参与计算的记录数（有分数的）
- *   unscored: number,   被排除的条数（没填分数）
- *   passed: number, excellent: number, failed: number,
- *   avgRate: number|null, passRate: number|null, excellentRate: number|null
- * }} 一条有分数的都没有时三个率均为 null（**不是 0** —— 0 会被界面显示成
+ * ⚠️ 类型字面量里**不能夹中文说明** —— TS 解析不出来，只会退回其中一部分
+ * （这里曾经因此在调用方被当成只有 `{total}`，取 `.passRate` 就报错）。
+ * 说明一律写到 `@returns` 的类型**之后**那几行里。
+ *
+ * @returns {{total:number, unscored:number, passed:number, excellent:number, failed:number, avgRate:number|null, passRate:number|null, excellentRate:number|null}}
+ *   total 是参与计算的记录数（有分数的），unscored 是被排除的条数（没填分数）。
+ *   一条有分数的都没有时三个率均为 null（**不是 0** —— 0 会被界面显示成
  *   「及格率 0%」，而事实是"算不出来"）
  */
 export function aggregateRates(list) {

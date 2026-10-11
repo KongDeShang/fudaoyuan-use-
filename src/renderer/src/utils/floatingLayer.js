@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * Element Plus 的浮层都是 **teleport 到 body** 的：下拉菜单、日期面板、
@@ -32,5 +34,8 @@ export const FLOATING_SELECTOR = '.el-popper, .el-overlay, .el-drawer'
  * @returns {boolean}
  */
 export function isFloatingLayer(target) {
-  return !!(target && typeof target.closest === 'function' && target.closest(FLOATING_SELECTOR))
+  // `closest` 在 Element 上；event.target 的类型是 EventTarget（文本节点等也在其列），
+  // 所以这里先按函数判一次再调（运行时本来就是这么防的），取值处标注一下类型。
+  const el = /** @type {any} */ (target)
+  return !!(target && typeof el.closest === 'function' && el.closest(FLOATING_SELECTOR))
 }

@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 import { ref, watch, onBeforeUnmount } from 'vue'
 
@@ -21,7 +23,12 @@ import { ref, watch, onBeforeUnmount } from 'vue'
  *
  * @param {string} collection 集合名（也是 markDirty 的键，天然唯一）
  * @param {object} formData   reactive 表单对象（v-model 源）
- * @param {string[]} fields   要参与草稿的长文本字段
+ * @param {any} fields 要参与草稿的长文本字段。**允许传 computed ref**（EditorModal 就是传
+ *   computed 的），下面统一解包成普通数组。
+ *   类型给 `any` 是**试过之后的选择**：写 `string[]` 会让 `fields.value` 报 never（已被收窄
+ *   成数组）；写 `string[]|{value:string[]}` 又会让后面每一处都吃到这个联合 ——
+ *   因为那句 `fields = fields.value || []` 是**重新赋值**，TS 不会因此收窄后续用法。
+ *   真要做精确，得把解包结果放进一个新变量并改掉后面每一处引用；这里不值得。
  * @param {Function} [shouldSave] 每次保存前询问（返回 false 则跳过），
  *                               例如编辑已有记录时不想覆盖草稿
  */

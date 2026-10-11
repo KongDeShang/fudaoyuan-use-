@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * P16 照片与主数据分离
@@ -25,23 +27,69 @@
  */
 const KEY = 'wb:photos'
 
-function loadAll () {
+/**
+ * 桶的内存缓存（评审 2.2）。
+ *
+ * 不加它，`getPhoto` 每调用一次就要把**整桶** JSON.parse 一遍，而学生列表是逐卡调用它的
+ * （`Students.vue` 的 `v-for` 里 `getStudentPhoto(student)`）：500 张照片的桶约 10MB，
+ * 一次渲染就是 500 次全量解析。缓存之后每个会话只解析一次，写入时顺手更新（write-through）。
+ *
+ * 有效性没有第二份判据：**所有写入都经过 saveAll**，所以缓存不会与 localStorage 分叉。
+ * null = 还没读过。
+ */
+let cache = null
+/** 缓存跟着哪个 storage 对象来的：换了 storage（测试替身、页面重载）就作废 */
+let cacheOwner = null
+
+/**
+ * 安全取 localStorage。node 环境里它**根本不存在**（不是 null，是没有这个名字），
+ * 直接引用会抛 ReferenceError；隐私模式下的访问也可能抛。
+ *
+ * ⚠️ 这个函数不能省：缓存那条判断在 try 之外，而 buildBackupPayload 会经
+exportPhotoBucket 走到这里 —— 少了它整套备份测试会在 node 下全红（踩过一次）。
+ */
+function storage () {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) || '{}')
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {}
+    return typeof localStorage === 'undefined' ? null : localStorage
+  } catch (_) {
+    return null
+  }
+}
+
+function loadAll () {
+  const ls = storage()
+  // 用**对象身份**而不是脏标记来作废：生产环境里 localStorage 始终是同一个对象，
+  // 缓存一直有效；而单测每次换一个替身对象，缓存自动失效 —— 不需要给测试开后门。
+  if (cache && cacheOwner === ls) return cache
+  let v = {}
+  try {
+    const parsed = JSON.parse((ls && ls.getItem(KEY)) || '{}')
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) v = parsed
   } catch (_) {
     // 桶本身坏了（半截 JSON）也当空桶：照片丢了是事实，但不该拖垮启动
-    return {}
+    v = {}
   }
+  cache = v
+  cacheOwner = ls
+  return cache
 }
 
 /**
  * 写桶。**返回成败，不吞异常** —— 调用方必须知道这次到底写进去没有。
- * @returns {{ok:true}|{ok:false, error:string}}
+ * 返回写成带可选字段的**单一形状**，不写「真/假两个形状的联合」——
+ * 这一版 TS 不对 JSDoc 声明的联合做判别收窄，调用方 `r.error` 会报
+ * 「{ok:true} 上没有 error」。契约不变：ok=true 时 error 一定没有。
+ * @returns {{ok:boolean, error?:string}}
  */
 function saveAll (map) {
+  const ls = storage()
   try {
-    localStorage.setItem(KEY, JSON.stringify(map))
+    if (!ls) throw new Error('本机存储不可用')
+    ls.setItem(KEY, JSON.stringify(map))
+    // 只有真写进去了才更新缓存：写失败时缓存必须保持「最后一次已知落盘的样子」。
+    // **owner 也要一起写**，否则下一次读会认为缓存不是这个 storage 的，白读一遍。
+    cache = map
+    cacheOwner = ls
     return { ok: true }
   } catch (e) {
     const name = e && e.name

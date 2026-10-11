@@ -1,5 +1,5 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
@@ -246,6 +246,15 @@
             <el-switch v-model="startupAnim" @change="onStartupAnimChange" />
           </div>
           <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。关掉启动动画后，启动与托盘还原直接进界面锁。</p>
+          <!--
+            演示模式（第 6 期）：录屏演示时点一下「导出」就会把学生姓名带出去 ——
+            这个开关管的是**凡是离开界面的东西**都走同一份脱敏（见 utils/demoMask.js）。
+          -->
+          <div class="pref-row">
+            <span class="pref-row__label">演示模式（导出的档案打码）</span>
+            <el-switch v-model="demoMode" />
+          </div>
+          <p class="pref-desc">打开后，导出的档案（Markdown / JSON）里的姓名、学号、电话、身份证、住址会打码，文件末尾附一句说明。界面上的数据不受影响 —— 录屏演示时用，讲完记得关掉。</p>
         </el-card>
       </section>
 
@@ -427,7 +436,7 @@
 
                 <div class="form-tip">
                   每 7 天自动备份一次，最多留 <b>20 份</b>。只会清理本应用自己写出的备份文件
-                  （<code>教育工作台-自动备份-*.json</code>），这个文件夹里你自己的文件不会动。
+                  （<code>辅导员工作平台-自动备份-*.json</code>），这个文件夹里你自己的文件不会动。
                   数据本体仍存在应用数据目录里 —— 这里改的只是"备份副本放在哪儿"。
                 </div>
 
@@ -485,6 +494,45 @@
               </div>
             </el-collapse-item>
           </el-collapse>
+        </el-card>
+
+        <!--
+          AI 记忆（第 4 期 4c）。它回答的是「这助手到底记了我什么」——
+          记了东西却看不到、删不掉，用户只能猜；而记忆会进每一轮的提示词，猜错就一直在错。
+          这里只读/删记忆本身，不碰任何学生数据。
+        -->
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🧠 AI 记忆</span>
+              <span v-if="memoryCount" class="card-badge">{{ memoryCount }} 条</span>
+            </div>
+          </template>
+
+          <p v-if="!memoryCount" class="pref-desc">
+            还没有记下什么。问几句之后，常问的班级、关注的学生会出现在这里。
+          </p>
+          <template v-else>
+            <div v-for="g in memoryGroups" :key="g.kind" class="pref-row">
+              <span class="pref-row__label">{{ g.label }}</span>
+              <span>
+                <el-tag
+                  v-for="it in g.items"
+                  :key="g.kind + it.value"
+                  closable
+                  size="small"
+                  type="info"
+                  class="memory-tag"
+                  @close="forgetMemoryItem(g.kind, it.value)"
+                >{{ it.value }}<span v-if="it.count > 1"> ×{{ it.count }}</span></el-tag>
+              </span>
+            </div>
+            <div class="pref-row">
+              <span class="pref-row__label"></span>
+              <el-button size="small" @click="clearAllMemory">清空全部记忆</el-button>
+            </div>
+            <p class="pref-desc">记忆只存在这台电脑上，跟着数据一起备份；清空它不会动任何学生数据。</p>
+          </template>
         </el-card>
 
         <!-- 数据与存储（批次五 · 7b / 批次六压缩）。
@@ -717,7 +765,7 @@
 
           <!-- 关于（原「应用信息」卡并进来的一行）。
                版本号仍可连点 5 次解锁高级入口（隐藏入口，不改）。
-               批次 0 把左上角那句"教育工作台 v… · 离线优先"摘掉之后，
+               批次 0 把左上角那句"辅导员工作平台 v… · 离线优先"摘掉之后，
                它落在这一行 —— 想找版本号时，人本来就会来设置里找。
                批次九：尾巴上原来挂的是**存储后端的技术名**（`Electron 桌面端
                （IndexedDB + 用户目录）`）—— 那两个词对老师没有意义，而且
@@ -726,7 +774,7 @@
                模式下"数据在本机"并不成立，得说清这一份存在浏览器里。 -->
           <div class="about-line">
             <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">
-              教育工作台 v{{ appVersion }}
+              辅导员工作平台 v{{ appVersion }}
             </span>
             · 离线运行 · 数据在本机
             <span v-if="!isElectronMode">（网页预览：数据存在浏览器里）</span>
@@ -953,6 +1001,10 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, readMirror } from '../utils/theme'
 import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, exportDiagnostics, openPath } from '../utils/ebridge'
 import { formatBytes } from '../utils/formatBytes'
+// 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
+import { demoModeOn } from '../utils/demoMask'
+// AI 记忆（第 4 期 4c）：设置页看得到、删得掉 —— 记了什么不该是个谜
+import { readMemory, writeMemory, forget, clearMemory, groupMemory } from '../utils/ai/memory'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute, useRouter } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
@@ -1476,6 +1528,59 @@ const STARTUP_ANIM_KEY = 'edu-workbench:startupAnim'
 function readStartupAnim() {
   try { return localStorage.getItem(STARTUP_ANIM_KEY) !== 'off' } catch (_) { return true }
 }
+/**
+ * 演示模式（第 6 期）。
+ *
+ * 用**带 setter 的 computed** 而不是 ref + change 处理器：开关的真实来源只有
+ * `settings.demoMode` 一处，界面只是它的一个投影 —— 两处状态迟早会不一致。
+ *
+ * 存在 settings 而不是 localStorage：它是「这份数据怎么被展示」的一部分，
+ * 跟着备份一起走；也让每个导出点读同一个源，而不是各自去读一个 localStorage 键。
+ */
+const demoMode = computed({
+  get: () => demoModeOn(store.settings),
+  set: (v) => {
+    store.settings = { ...store.settings, demoMode: !!v }
+    store.markDirty('settings')
+  }
+})
+
+/**
+ * AI 记忆（第 4 期 4c）：查看 / 单条删除 / 清空。
+ *
+ * 分组与排序的**口径**在 utils/ai/memory.js 的 groupMemory 里（有测试）——
+ * 写在组件里就成了第二份口径。这里只负责把它接上界面与 store。
+ *
+ * 写入一律走 store.settings + markDirty('settings')：memory 是「这份数据的一部分」，
+ * 跟着备份一起走，不能直接改进 localStorage。
+ */
+const aiMemory = computed(() => readMemory(store.settings))
+const memoryGroups = computed(() => groupMemory(aiMemory.value))
+const memoryCount = computed(() => aiMemory.value.items.length)
+
+function writeMemoryBack (next) {
+  store.settings = writeMemory(store.settings, next)
+  store.markDirty('settings')
+}
+
+function forgetMemoryItem (kind, value) {
+  writeMemoryBack(forget(aiMemory.value, kind, value))
+}
+
+async function clearAllMemory () {
+  try {
+    await ElMessageBox.confirm(
+      '清空之后，助手不再记得你常问的班级与关注的学生（这不会动任何学生数据）。',
+      '清空 AI 记忆',
+      { type: 'warning' }
+    )
+  } catch (_) {
+    return
+  }
+  writeMemoryBack(clearMemory())
+  ElMessage.success('已清空 AI 记忆')
+}
+
 const startupAnim = ref(readStartupAnim())
 function onStartupAnimChange(v) {
   try {

@@ -1,11 +1,14 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
- * 教育工作台 - 工作总结 Word 导出（1.3）
+ * 辅导员工作平台 - 工作总结 Word 导出（1.3）
  *
  * 手写最小 .docx（OOXML + ZIP）生成器，零第三方依赖：
  *   · 项目是离线单机应用，electron-builder 打包不带 docx 库，引一个

@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 归档之后，把这条记录**补全**（批次八 · 10d）。
@@ -74,9 +76,12 @@ export function enrichSummary(result) {
 /**
  * 把归档后的记录补全。
  *
- * @param {object} store
- * @param {object} record  archiveFeedItem 刚推进 store.policy 的那一条（**会被就地改**）
- * @param {object} item    采集条目（要它的 url 与来源名）
+ * 三个参数都是**数据袋**（来自 store 与采集结果），字段随采集器版本增删 ——
+ * 按事实写成 Record 而不是编一份会过期的形状。
+ *
+ * @param {Record<string, any>} store
+ * @param {Record<string, any>} record  archiveFeedItem 刚推进 store.policy 的那一条（**会被就地改**）
+ * @param {Record<string, any>} item    采集条目（要它的 url 与来源名）
  * @param {{ sourceName?: string, deps?: object }} [opts]
  * @returns {Promise<{ok:boolean, notes:Array<string>, failed:Array<string>,
  *                    chars:number, attachment:object|null}>}

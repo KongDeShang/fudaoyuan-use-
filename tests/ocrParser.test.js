@@ -41,11 +41,11 @@ afterEach(async () => {
 
 describe('2.3 OCR 图片文字识别', () => {
   it('生产模式（有 resourcesPath）返回本地 ocr 目录', () => {
-    window.electronAPI = { resourcesPath: 'C:/Program Files/教育工作台/resources' }
+    window.electronAPI = { resourcesPath: 'C:/Program Files/辅导员工作平台/resources' }
     expect(ocrLocalPaths()).toEqual({
-      langPath: 'C:/Program Files/教育工作台/resources/ocr',
-      workerPath: 'C:/Program Files/教育工作台/resources/ocr/worker.min.js',
-      corePath: 'C:/Program Files/教育工作台/resources/ocr/core'
+      langPath: 'C:/Program Files/辅导员工作平台/resources/ocr',
+      workerPath: 'C:/Program Files/辅导员工作平台/resources/ocr/worker.min.js',
+      corePath: 'C:/Program Files/辅导员工作平台/resources/ocr/core'
     })
   })
 

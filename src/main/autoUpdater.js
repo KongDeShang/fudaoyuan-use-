@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 自动更新（批次五 · 7d）。
@@ -43,6 +46,8 @@
  */
 const defaultFs = require('fs')
 const defaultPath = require('path')
+// 自建更新源（第 6 期 · 修正 6）：默认什么都不做，只有部署的人显式写下地址才生效
+const { readUpdateSourceOverride } = require('./updateSource')
 
 /** 三档策略。默认 auto：装了新版本就自动下好，只在安装那一刻需要用户点一下 */
 const STRATEGIES = ['auto', 'notify', 'off']
@@ -139,17 +144,32 @@ function writePref(file, pref, fs) {
 /**
  * 建一个更新控制器。
  *
- * @param {object}   o
- * @param {object}   o.updater          electron-updater 的 autoUpdater（或测试里的假件）
- * @param {string}   o.currentVersion   app.getVersion()
- * @param {string}   o.userDataDir      偏好文件落点
- * @param {Function} [o.emit]           状态变化回调（主进程拿它 webContents.send 给界面）
- * @param {boolean}  [o.isPackaged]
- * @param {string}   [o.resourcesPath]  process.resourcesPath
- * @param {Function} [o.setTimeout]     注入定时器（测试里同步触发启动检查）
- * @param {Function} [o.now]
- * @param {object}   [o.netGuard]       「连接外部网络」开关（批次八 · 8B）。
- *   不传就是不管（没有闸门），这样既有的单测与探针不受影响。
+ * 依赖写成**一条内联形状**。几处说明：
+ *
+ * - `updater` 给 `Record<string, any>`：它要么是 electron-updater 的 autoUpdater、
+ *   要么是测试里的**假件** —— 把 API 逐个列出来会让每个假件都缺方法。
+ * - `preUpdateBackup` 要写清四个方法名：写成 `Function` 会说那个对象「缺 apply/call/bind」。
+ * - `netGuard` 只需 `refuseIfOff`（联网闸门）。
+ *
+ * ⚠️ `netGuard` 那条说明**不以「开头**：带方括号的参数名之后紧跟全角左括号会报
+ * TS1127（本期第四次遇到这条规则）。
+ *
+ * @param {{updater?:Record<string, any>, currentVersion?:string, userDataDir?:string,
+ *   emit?:Function, isPackaged?:boolean,
+ *   preUpdateBackup?:{mark:(version:string) => void, ready:() => boolean, state:() => any,
+ *     reset:() => void}|null,
+ *   resourcesPath?:string, setTimeout?:Function, clearTimeout?:Function, now?:Function,
+ *   log?:Function, fs?:typeof import('fs'), path?:typeof import('path'),
+ *   netGuard?:{refuseIfOff:(kind:string) => any}|null, env?:Record<string, any>}} [o]
+ *   updater 是 electron-updater 的 autoUpdater（或测试里的假件）；currentVersion 是 app.getVersion()；
+ *   userDataDir 是偏好文件落点；emit 是状态变化回调（主进程拿它 webContents.send 给界面）；
+ *   preUpdateBackup 是更新前备份的守卫（批次六 · 8a，没有备份过就不放行安装）；
+ *   setTimeout/clearTimeout/now/log/fs/path 都是可注入的替身（测试用）——
+ *   fs/path 的类型写成 `typeof import(…)`：它们会被原样传给同样收这个类型的底层调用，
+ *   写成 `Record<string, any>` 反而在传递处报「缺 Stats / normalize…」；
+ *   netGuard 是联网开关（批次八 · 8B），不传就是不管，单测与探针不受影响；
+ *   env 是环境变量（只读 EDU_UPDATE_URL，第 6 期 · 修正 6）—— **默认空对象**，
+ *   不传就拿不到宿主环境里那个变量（刻意如此）；index.js 会显式传 process.env。
  */
 function createUpdateController({
   updater = null,
@@ -162,6 +182,8 @@ function createUpdateController({
   netGuard = null,
   fs = defaultFs,
   path = defaultPath,
+  /** 环境变量（只有 EDU_UPDATE_URL 会被读；**默认空对象**，测试与探针不受宿主环境干扰） */
+  env = {},
   setTimeout: schedule = setTimeout,
   clearTimeout: unschedule = clearTimeout,
   now = () => new Date(),
@@ -175,7 +197,28 @@ function createUpdateController({
   let history = Array.isArray(pref.history) ? pref.history.slice(0, HISTORY_MAX) : []
   let timer = null
 
-  const source = detectSource({ fs, path, resourcesPath, isPackaged })
+  /**
+   * 自建更新源（第 6 期）。
+   *
+   * 优先级：环境变量 / userData 下的配置文件（见 updateSource.js）> 安装包内置的
+   * app-update.yml。**没配就完全走原来那条**，一个字都不变 ——
+   * 这条纪律来自 detectSource 的注释：不内置任何默认地址。
+   */
+  const override = readUpdateSourceOverride({ fs, path, userDataDir, env })
+  const builtinSource = detectSource({ fs, path, resourcesPath, isPackaged })
+  const source = override.ok
+    ? { ok: true, file: builtinSource.file, url: override.url, origin: override.origin }
+    : builtinSource
+
+  // 配了自建源就告诉 electron-updater 换地址。放在建控制器时做一次：
+  // setFeedURL 对进程内后续的 check/download 都生效，不必每次检查重设。
+  if (override.ok && updater && typeof updater.setFeedURL === 'function') {
+    try {
+      updater.setFeedURL({ provider: 'generic', url: override.url })
+    } catch (e) {
+      log('[更新] 设置自建更新源失败（仍按内置源走）：', (e && e.message) || e)
+    }
+  }
 
   const state = {
     status: 'idle',
@@ -185,9 +228,17 @@ function createUpdateController({
     progress: null,    // { percent, transferred, total, bytesPerSecond }
     error: '',
     checkedAt: '',
-    // 更新源这件事照实说：能更新就是 app-update.yml 的路径，不能就是原因
+    // 更新源这件事照实说：能更新就是 app-update.yml 的路径，不能就是原因。
+    // 配了自建源时额外带上 url 与「这个地址是谁给的」，以及 http 的加密提醒 ——
+    // 用户有权知道这份包是从哪台服务器上更新下来的。
     source: source.ok
-      ? { ok: true, file: source.file }
+      ? {
+          ok: true,
+          file: source.file || null,
+          origin: override.ok ? override.origin : 'builtin',
+          url: override.ok ? override.url : '',
+          warning: override.ok ? (override.warning || '') : ''
+        }
       : { ok: false, reason: source.reason, detail: source.detail },
     skipVersion
   }
@@ -349,9 +400,10 @@ function createUpdateController({
   /**
    * 检查更新。
    *
-   * @param {boolean} manual true = 用户点的。区别在**失败怎么办**：
+   * @param {{manual?:boolean}} [o] manual=true 表示用户点的。区别在**失败怎么办**：
    *   用户点的必须当场告诉他为什么（否则"点了没反应"）；
    *   启动时自动查的失败了只更新状态、不弹任何东西（断网是常态，不该一开机就报错）。
+   *   （原先写成 `@param {boolean} manual` —— 位置参数式，而签名是解构，于是报
    */
   async function check({ manual = false } = {}) {
     if (strategy === 'off') {

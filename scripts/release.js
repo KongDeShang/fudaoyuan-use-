@@ -35,6 +35,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const crypto = require('node:crypto')
 const { changesFor, hasChanges } = require('./release-changes.js')
+// 产物判定与 latest.yml 复核（第 5 期 · 补工程化缺口）：纯逻辑在那边，这里只管接
+const { classifyArtifacts, verifyLatestYml, dirIo } = require('./release-artifacts.js')
 
 const root = path.resolve(__dirname, '..')
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -115,8 +117,17 @@ const exeAll = (fs.existsSync(outDir) ? fs.readdirSync(outDir) : [])
  * latest.yml 也会照旧包生成（版本号与内容对不上，客户端要么收不到更新、要么拉到错位的文件）。
  * 2026-02 从 2.0.0 升到 2.1.0 时就正好是这个状态，所以在脚本里拦住。
  */
-const exe = exeAll.filter(f => f.includes(VERSION))
-const foreign = exeAll.filter(f => !f.includes(VERSION))
+// ⚠️ 这里原来判「是不是本版本的包」用的是 `名字.includes(版本号)` —— 子串匹配。
+// 版本 2.2.0 时，一个叫 edu-workbench-12.2.0-setup.exe 的**旧包**里也含 2.2.0，
+// 于是被当成当前产物：latest.yml 照着旧包生成，版本号与内容对不上，
+// 而这件事只有在**用户那边**更新失败时才看得出来。改成整名精确匹配。
+// 顺带修掉一个假警告：脚本自己生成的固定名副本里没有版本号，原来下一次跑就会被
+// 报成「不属于本版本的安装包」。
+const { current: exe, stable, foreign } = classifyArtifacts(exeAll, VERSION)
+
+if (stable.length) {
+  console.log(`（固定名副本 ${stable.join('、')} 不算外来产物 —— 它由本脚本生成，供落地页使用）`)
+}
 
 if (foreign.length) {
   console.warn(`⚠️ ${OUT}/ 里有不属于 v${VERSION} 的安装包：${foreign.join('、')}`)
@@ -140,7 +151,17 @@ if (!exe.length) {
 } else if (!notesOnly) {
   // --notes-only 只读这些产物：latest.yml 里的 releaseDate/sha512 是跟着**产物**走的，
   // 重出说明不该顺手把它们的时间戳改掉（那份文件对应的是已经构建好的包）。
-  fs.writeFileSync(path.join(outDir, 'latest.yml'), latestYmlFor(exe, outDir))
+  // ⚠️ 写完不复核等于没写：指的文件在不在、size/sha512 对不对、差分的另一半
+  //（.blockmap）有没有生成 —— 这三样缺一样**自动更新就断了**，而且断在用户那边。
+  // 复核不过直接中止：发一个坏 latest.yml 比不发更糟（客户端会拉到错位的文件）。
+  const ymlText = latestYmlFor(exe, outDir)
+  const check = verifyLatestYml({ text: ymlText, version: VERSION, io: dirIo(outDir) })
+  if (!check.ok) {
+    console.error('\n✗ latest.yml 复核没过 —— 自动更新会断在用户那边：')
+    for (const p of check.problems) console.error('   · ' + p)
+    process.exit(1)
+  }
+  fs.writeFileSync(path.join(outDir, 'latest.yml'), ymlText)
   fs.writeFileSync(path.join(outDir, 'SHA256SUMS.txt'), exe.map(f =>
     `${crypto.createHash('sha256').update(fs.readFileSync(path.join(outDir, f))).digest('hex')}  ${f}`).join('\n') + '\n')
   // ── 额外产出一份"固定名"安装包，供网页"始终下载最新" ─────────────────────

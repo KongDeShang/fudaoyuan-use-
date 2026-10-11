@@ -1,5 +1,5 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
@@ -599,6 +599,8 @@ import { isFloatingLayer } from '../../utils/floatingLayer'
 import { uid, today, semesterWeekInfo } from '../../utils/dates'
 import { termOf, currentTermOf } from '../../utils/term'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
+// 演示模式脱敏（第 6 期）：导出是「离开界面」的路径之一，必须与屏幕上同一套打码
+import { demoModeOn, maskNameForDemo } from '../../utils/demoMask'
 import { isPassing, isExcellent } from '../../utils/scoreStats'
 import { buildScoreIndex, buildZongceIndex } from '../../utils/scoreIndex'
 import { buildZongceRankMap, rankOf as zongceRankAt } from '../../utils/zongceRank'
@@ -717,11 +719,16 @@ function openEditRecord(section, record) {
 // ===== 单学生档案导出 =====
 function onExportCommand(cmd) {
   if (!student.value) return
-  // 姓名里的 / \ : * ? " < > | 会让下载失败或被静默改名，先洗一遍
-  const name = safeFilename(student.value.name || student.value.studentNo)
-  if (cmd === 'md') downloadFile(`${name}-档案.md`, buildStudentMarkdown(student.value, profile.value), 'text/markdown')
-  else if (cmd === 'json') downloadFile(`${name}-档案.json`, buildStudentJson(student.value, profile.value), 'application/json')
-  else exportStudentArchive(student.value, profile.value)
+  // 演示模式（第 6 期）：导出物必须和屏幕上一样打码 —— 录屏时点一下「导出」
+  // 就把学生姓名带出去，是这个开关存在的**唯一**理由。
+  const demo = demoModeOn(store.settings)
+  // 姓名里的 / \ : * ? " < > | 会让下载失败或被静默改名，先洗一遍。
+  // 演示模式下**文件名也要打码**：它会留在下载记录与屏幕共享的标题栏里。
+  const raw = demo ? maskNameForDemo(student.value.name) : (student.value.name || student.value.studentNo)
+  const name = safeFilename(raw)
+  if (cmd === 'md') downloadFile(`${name}-档案.md`, buildStudentMarkdown(student.value, profile.value, { demo }), 'text/markdown')
+  else if (cmd === 'json') downloadFile(`${name}-档案.json`, buildStudentJson(student.value, profile.value, { demo }), 'application/json')
+  else exportStudentArchive(student.value, profile.value, { demo })
   ElMessage.success('档案已导出')
 }
 

@@ -1,5 +1,5 @@
 # ============================================================================
-# 教育工作台 · 打包配置（**只有这一份**）
+# 辅导员工作平台 · 打包配置（**只有这一份**）
 #
 # 不含模型权重（安装包约 250MB）：模型在「本地模型」页下载到 userData/models。
 # 内置过的 0.5B（light 档）**不再随包**，与其他档位一样走下载。
@@ -20,7 +20,7 @@
 # ============================================================================
 
 appId: com.edu.workbench
-productName: 教育工作台
+productName: 辅导员工作平台
 copyright: Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚 · 保留所有权利
 
 directories:
@@ -63,7 +63,7 @@ asarUnpack:
 # electron-builder 直接内置 @electron/fuses（无需新增依赖），在打包时改写
 # electron.exe 里那几个熔丝位。下面三条都只是**关掉本应用用不到的能力**，
 # 对功能零影响，但对"本机上的其他程序能不能借这个 exe 干别的事"影响很大：
-#   runAsNode        默认**开着** —— `set ELECTRON_RUN_AS_NODE=1 && 教育工作台.exe script.js`
+#   runAsNode        默认**开着** —— `set ELECTRON_RUN_AS_NODE=1 && 辅导员工作平台.exe script.js`
 #                    就等于在本机得到一个通用 node 解释器（能读文件、能起网络）；
 #   nodeOptions     默认**开着** —— NODE_OPTIONS=--require evil.js 可以直接往主进程注入代码；
 #   cliInspect      默认**开着** —— 加一个 --inspect 就能挂调试器读进程内存（含学生数据）。
@@ -106,9 +106,9 @@ win:
   # 产物名里的 ${version} 正是那条替换的锚点。
   #
   # 前缀必须是 ASCII（edu-workbench 取自 package.json 的 name），不能用 ${productName}
-  # （教育工作台）：2026-10-09 实测 gh release upload 在本机把非 ASCII 文件名截成
+  # （辅导员工作平台）：2026-10-09 实测 gh release upload 在本机把非 ASCII 文件名截成
   # `-2.1.0-setup.exe`，而 latest.yml 指向中文原名，客户端更新会 404。ASCII 后三者一致，
-  # 自动更新（含差分）才成立。安装后应用名仍是「教育工作台」，不受影响。
+  # 自动更新（含差分）才成立。安装后应用名仍是「辅导员工作平台」，不受影响。
   artifactName: "edu-workbench-${version}-setup.${ext}"
 
 nsis:
@@ -117,7 +117,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: 教育工作台
+  shortcutName: 辅导员工作平台
   # ── 向导里的文字（批次六 · 8d）─────────────────────────────────────────
   # 安装首页和卸载首页各说一遍"数据不在安装目录里、卸载重装都不会动它"，
   # 兑现的就是下面那条 deleteAppDataOnUninstall: false。
@@ -135,7 +135,7 @@ nsis:
   runAfterFinish: true
   # ⚠️ **这一条是"卸载重装丢数据"的根因开关，别动**（批次五 · 7a）。
   # NSIS 的 `deleteAppDataOnUninstall` 默认就是 false，写出来是因为它决定的正是
-  # 用户最在意的那件事：卸载时删不删 %APPDATA%/教育工作台/（学生档案、谈话记录、
+  # 用户最在意的那件事：卸载时删不删 %APPDATA%/辅导员工作平台/（学生档案、谈话记录、
   # 设置全在里面）。默认值这种东西，只要不写在这里，就有可能被某个升级、
   # 某个模板改动悄悄翻过去 —— 而后果是用户重装一次、数据全没了。
   # 真要让用户清数据，走设置页的「恢复出厂」，那里有二次确认；不在卸载器里做。

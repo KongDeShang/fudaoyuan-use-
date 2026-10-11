@@ -29,8 +29,8 @@ const baseOpts = (over = {}) => ({
 })
 
 describe('文件名', () => {
-  it('诊断包_教育工作台_v1.1.0_20261004_120000.zip', () => {
-    expect(packageFileName({ version: '1.1.0', now: NOW })).toBe('诊断包_教育工作台_v1.1.0_20261004_120000.zip')
+  it('诊断包_辅导员工作平台_v1.1.0_20261004_120000.zip', () => {
+    expect(packageFileName({ version: '1.1.0', now: NOW })).toBe('诊断包_辅导员工作平台_v1.1.0_20261004_120000.zip')
   })
 
   it('版本号前面已经带 v 时不出现 vv', () => {
@@ -167,7 +167,7 @@ describe('整包：拿最坏情况的输入去打', () => {
 
   it('打出来的是真 zip，且文件名与包内容对得上', () => {
     const { buffer, fileName, entries } = buildDiagnosticPackage(worst)
-    expect(fileName).toMatch(/^诊断包_教育工作台_v1\.1\.0_\d{8}_\d{6}\.zip$/)
+    expect(fileName).toMatch(/^诊断包_辅导员工作平台_v1\.1\.0_\d{8}_\d{6}\.zip$/)
     const back = readZip(buffer)
     expect(back.map(e => e.name)).toEqual(entries.map(e => e.name))
   })
@@ -192,7 +192,7 @@ describe('反馈的备选通道：同一个包 + 反馈.txt + 截图/', () => {
   })
 
   it('文件名换成「反馈包」—— 两种包同时在手里时得分得清', () => {
-    expect(buildDiagnosticPackage(withFeedback).fileName).toMatch(/^反馈包_教育工作台_v1\.1\.0_/)
+    expect(buildDiagnosticPackage(withFeedback).fileName).toMatch(/^反馈包_辅导员工作平台_v1\.1\.0_/)
     expect(buildDiagnosticPackage(baseOpts()).fileName).toMatch(/^诊断包_/)
   })
 

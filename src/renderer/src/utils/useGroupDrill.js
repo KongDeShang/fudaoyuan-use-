@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 import { ref, computed } from 'vue'
 import { UNKNOWN_CLASS, classNameOf } from './classList'
@@ -22,19 +24,23 @@ import { UNKNOWN_CLASS, classNameOf } from './classList'
  *
  * @param {object} store               Pinia store
  * @param {object} options
- * @param {string} options.collection  集合名，如 'discipline'（取 store[collection] 作数据源）
+ * @param {string} [options.collection] 集合名，如 'discipline'（取 store[collection] 作数据源）。
+ *   写成可选是与签名对上：函数第二参数有 `= {}` 默认值，`{}` 调用是允许的
+ *   （那时 allRecords 取到 undefined，下面的 `|| []` 兜住）。
  * @param {Function} [options.source]  () => 记录数组，用来覆盖 collection；
  *                                     页面自己的筛选（学期 / 等级 / 搜索词）在这里做
  * @param {Function} [options.nameOf]  (记录) => 学生姓名，默认 r.studentName
  * @param {Function} [options.dateOf]  (记录) => 日期，默认 r.date
  * @param {Function} [options.keyOf]   (记录) => 分组名，默认按学生班级分组
- * @param {Function} [options.filterGroups] (分组) => 是否保留；页面自己的分组级筛选
- * @param {Function} [options.groupSort]    (a, b) => number，默认按最近日期倒序
+ * @param {(g:any) => boolean} [options.filterGroups] (分组) => 是否保留；页面自己的分组级筛选。
+ *   说明返回值是 boolean：写成 `Function` 会在 `.filter(filterGroups)` 处报「没有匹配的重载」。
+ * @param {(a:any, b:any) => number} [options.groupSort] 默认按最近日期倒序。
+ *   写成 `Function` 会让 `list.sort(groupSort)` 报错（sort 要的是比较函数这个具体签名）。
  * @param {Function} [options.groupExtra]   (记录数组) => 追加到分组上的字段
  *                                          （如预警的黄 / 红条数）
  * @param {Function} [options.studentExtra] (记录数组，已按日期倒序, 学生姓名) =>
  *                                          追加到学生行上的字段（如「最近一次的类型」）
- * @param {Function} [options.studentSort]  (a, b) => number，默认按最近日期倒序
+ * @param {(a:any, b:any) => number} [options.studentSort] 默认按最近日期倒序（同上）。
  * @param {'collection'|'group'} [options.classStudentsSource]
  *        打开班级抽屉后，学生名单从哪取：
  *          'collection' —— 从未经筛选的原始记录里按班级现取（记过处分 / 学业预警）

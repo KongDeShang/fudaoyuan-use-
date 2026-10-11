@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { studentTags, studentHasTag, TAG_DEFS } from '../src/renderer/src/utils/studentTags.js'
+import { studentTags, studentHasTag, buildTagIndex, TAG_DEFS } from '../src/renderer/src/utils/studentTags.js'
 
 /**
  * 学生画像标签（评审 0.7）。
@@ -102,5 +102,60 @@ describe('形状与健壮性', () => {
 
   it('集合缺失（字段没登记）也不抛 —— 每条判定各自兜底', () => {
     expect(() => studentTags({ students: [STUDENT] }, STUDENT)).not.toThrow()
+  })
+})
+
+describe('索引与缓存（评审 2.3）：渲染路径上不能再逐卡扫全表', () => {
+  it('同一个 revision 内不再扫集合 —— 把集合删了也照样给结果', () => {
+    // 这条是"没有重复扫描"的**可判定**证明：命中缓存时那些集合根本不会被读。
+    const store = { students: [STUDENT], discipline: [{ id: 'd1', studentName: '张伟' }], dataRevision: 7001 }
+    const first = studentTags(store, STUDENT)
+    expect(first.map(t => t.key)).toContain('discipline')
+    delete store.discipline
+    const second = studentTags(store, STUDENT)
+    expect(second).toBe(first)
+  })
+
+  it('revision 一变立刻重建（改了数据马上反映，不会停在旧值）', () => {
+    const store = { students: [STUDENT], discipline: [{ id: 'd1', studentName: '张伟' }], dataRevision: 7002 }
+    expect(studentTags(store, STUDENT).map(t => t.key)).toContain('discipline')
+    store.discipline = []
+    store.dataRevision = 7003   // appStore 的唯一写入漏斗会做这件事
+    expect(studentTags(store, STUDENT).map(t => t.key)).not.toContain('discipline')
+  })
+
+  it('没有 dataRevision 的普通对象不缓存（两个 store 不会串味）', () => {
+    const withDiscipline = { students: [STUDENT], discipline: [{ id: 'd1', studentName: '张伟' }] }
+    const without = { students: [STUDENT] }
+    expect(studentTags(withDiscipline, STUDENT).map(t => t.key)).toContain('discipline')
+    expect(studentTags(without, STUDENT).map(t => t.key)).not.toContain('discipline')
+    // 回头再问第一个：结果不能被第二个覆盖掉
+    expect(studentTags(withDiscipline, STUDENT).map(t => t.key)).toContain('discipline')
+  })
+
+  it('buildTagIndex 只为出现过的名字建条目（学生表里的人没数据就不占位）', () => {
+    const idx = buildTagIndex({ students: [STUDENT], discipline: [{ id: 'd1', studentName: '李四' }] })
+    expect(idx.has('李四')).toBe(true)
+    expect(idx.has('张伟')).toBe(false)
+    expect(idx.get('李四').map(t => t.key)).toEqual(['discipline'])
+  })
+
+  it('索引结果与逐个学生单独算完全一致（换实现不许换口径）', () => {
+    const store = {
+      scores: [
+        { id: 'x1', studentName: '张伟', subject: '高等数学', score: 40, date: '2026-01-10' },
+        { id: 'x2', studentName: '李四', subject: '高等数学', score: 90, date: '2026-01-10' }
+      ],
+      psych: [{ id: 'p1', student_name: '张伟', riskLevel: '危机' }],
+      compAwards: [{ id: 'a1', studentName: '李四' }],
+      dorm: [{ id: 'm1', head: '李四' }],
+      talks: [{ id: 't1', studentName: '张伟', followUp: true, followUpDone: false, followUpDate: '2000-01-01' }]
+    }
+    const idx = buildTagIndex(store)
+    for (const name of ['张伟', '李四', '王五']) {
+      const viaIndex = idx.get(name) || []
+      const direct = studentTags({ ...store, dataRevision: undefined }, { name })
+      expect(viaIndex.map(t => t.key), name).toEqual(direct.map(t => t.key))
+    }
   })
 })

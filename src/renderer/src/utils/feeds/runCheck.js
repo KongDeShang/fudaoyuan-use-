@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 跑一次采集检查（批次八 · 10b）。
@@ -169,8 +171,10 @@ export function nextDueAt(sources, now) {
  * 抓取失败用它自己的分类（fetcher 的 protocol/timeout/http/redirect/
  * network/blocked/too-large）；解析失败在这里归成 'parse'。
  *
- * @param {object} store
- * @param {object} source
+ * 两个参数都是数据袋：store 是 appStore，source 是一条采集源设置（字段随版本增删）。
+ *
+ * @param {Record<string, any>} store
+ * @param {Record<string, any>} source
  * @param {number} now
  */
 export async function runCheck(store, source, now = Date.now()) {
@@ -284,7 +288,8 @@ async function runChecks(store, list, now) {
 /**
  * 跑所有**到期**的源（心跳来的那条路）。
  *
- * @returns {{ ran: number, added: number, failed: Array, results: Array }}
+ * async 函数必须写 `Promise<…>`（少写报 TS1064）。
+ * @returns {Promise<{ ran: number, added: number, failed: Array, results: Array }>}
  */
 export async function runDueChecks(store, now = Date.now()) {
   await store.ensureInit?.()

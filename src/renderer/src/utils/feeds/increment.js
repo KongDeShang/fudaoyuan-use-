@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 增量检测（批次八 · 10b）：一页抓回来之后，哪些是**新的**。
@@ -47,9 +49,11 @@ export function contentHash(items) {
  *
  * @param {Array} found   这一轮抓到的条目（extractItems 的输出）
  * @param {Array} existing 已经入库的条目（**全局**的，不只这个源）
- * @param {object} o
- * @param {string} o.sourceId
- * @param {number} o.now  当前时间戳
+ * @param {{sourceId?:string, now?:number}} o
+ *   sourceId 是这一轮的采集源、now 是当前时间戳；**两者都可缺省**（签名是 `= {}`）。
+ *   写成可选是与签名对上：不加方括号的话，`planNewItems(found, existing)` 会被报「少 sourceId」。
+ *   （我第一版在这里又补了一套 `@param`，与上面原有的重复 —— 同一个参数两套标签，
+ *   TS 直接报「没有名为 o 的参数」。**一条参数只写一条 `@param`**，要改就改原来那条。）
  * @returns {{ added: Array, known: number }}
  *
  * 去重是**全局**的（按 itemKey 比对所有已有条目），不只在这个源内：

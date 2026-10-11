@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 信息采集：把页面**抓回来**（批次八 · 10a）。
@@ -393,6 +396,11 @@ function blockedReason(status, bytes, headers) {
  * 这一层只管"把东西取回来"：协议闸门、超时、跳转上限、逐跳复核协议都在这里，
  * 而且是**唯一一份** —— 列表页（要文本）和附件（要字节）都从它出发，
  * 差别只是拿到手之后怎么处理。抄第二份的代价是以后加一条限制只加了一半。
+ *
+ * @param {any} rawUrl
+ * @param {{userAgent?:string, request?:Function, maxBytes?:number}} [o]
+ *   request 可注入（单测直接喂假 response）；maxBytes 覆盖上限。
+ *   （写成 `= {}` 却不声明形状时，TS 会把解构出来的属性当成"不在 {} 上"。）
  */
 async function fetchRaw(rawUrl, { userAgent, request, maxBytes } = {}) {
   const ask = request || defaultRequest
@@ -465,6 +473,10 @@ async function fetchRaw(rawUrl, { userAgent, request, maxBytes } = {}) {
  * 失败一律以 `{ ok:false, kind, error }` 返回，**不抛**：
  * 抓不到是这类功能最常见的正常结果（对方站点改了、断网、超时），
  * 界面每一条都得说得出是怎么回事。抛出去就只剩一句笼统的"失败了"。
+ *
+ * @param {any} rawUrl
+ * @param {{encoding?:string, userAgent?:string, request?:Function, maxBytes?:number}} [o]
+ * @returns {Promise<Record<string, any>>}
  */
 async function fetchPage(rawUrl, { encoding = 'auto', userAgent, request, maxBytes } = {}) {
   const res = await fetchRaw(rawUrl, { userAgent, request, maxBytes })
@@ -572,6 +584,10 @@ function withMimeExt(name, headers) {
  * 失败与 fetchPage 同一套形状（`{ ok:false, kind, error }`），另外多一种：
  * `kind:'too-large'` —— 超过上限，我们主动断了连接。这一条必须说得出具体数字，
  * 因为用户能做的下一步（自己去原文页下载）只有在他知道"多大算大"时才成立。
+ *
+ * @param {any} rawUrl
+ * @param {{userAgent?:string, request?:Function, maxBytes?:number}} [o]
+ * @returns {Promise<Record<string, any>>}
  */
 async function fetchBinary(rawUrl, { userAgent, request, maxBytes = MAX_BINARY_BYTES } = {}) {
   // 走 fetchRaw 而不是 fetchPage：后者交回的是**解码好的文本**，字节与响应头
@@ -644,7 +660,7 @@ function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
       }).catch(reject)
     })
     req.setTimeout(timeoutMs, () => {
-      const e = new Error('请求超时')
+      const e = /** @type {any} */ (new Error('请求超时'))
       e.code = 'TIMEOUT'
       req.destroy(e)
     })
@@ -663,10 +679,15 @@ function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
  * 返回值形状完全不同（`html` vs `bytes`），一个布尔量会让调用方那边
  * 凭一个字段猜自己拿到的是什么。分开发，类型就是名字里写着的那个。
  *
- * @param {object} [netGuard] 「连接外部网络」开关（批次八 · 8B）。闸门放在
- *        **这两个 handler 里、不放 fetchRaw**：`fetchRaw` 是单测直接喂假
- *        response 的地方（readBody 的断流分岔点就在那儿），把开关塞进去
- *        会让那些用例全都要先造一个开关。
+ * 依赖写成**一条内联形状**：原先只写了一条 `@param {object} [netGuard]`，而函数收的是
+ * 一个对象 —— TS 报「解构参数不能标可选」（TS2463），`ipcMain` 也成了"不存在的属性"。
+ * 另外说明**不要以「开头**：带方括号的参数名之后紧跟全角左括号会报 TS1127。
+ *
+ * @param {{ipcMain:{handle:(channel:string, fn:Function)=>void}, assertTrusted:Function,
+ *   userAgent?:string, request?:Function, netGuard?:any}} o
+ *   netGuard 是联网开关（批次八 · 8B）。闸门放在**这两个 handler 里、不放 fetchRaw**：
+ *   fetchRaw 是单测直接喂假 response 的地方（readBody 的断流分岔点就在那儿），
+ *   把开关塞进去会让那些用例全都要先造一个开关。
  */
 function registerFeedsIpc({ ipcMain, assertTrusted, userAgent, request, netGuard = null }) {
   /** 关着就拒。形状沿用 fetcher 自己的 `{ok:false, kind, error}`（见 fetchRaw 的返回） */

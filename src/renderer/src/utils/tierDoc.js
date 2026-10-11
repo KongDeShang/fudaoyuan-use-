@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 档位对比页（批次六 · 设置页「升级档位」）。
@@ -156,13 +158,13 @@ export function buildTierDocHtml(now = new Date()) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>教育工作台 · 档位能力对比</title>
+<title>辅导员工作平台 · 档位能力对比</title>
 <style>${STYLE}</style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>教育工作台 · 档位能力对比</h1>
+    <h1>辅导员工作平台 · 档位能力对比</h1>
     <div class="meta">v${escHtml(APP_VERSION)} · 生成于 ${escHtml(when)} · 本页由本机生成，不需要联网</div>
   </header>
 
@@ -193,7 +195,7 @@ export function buildTierDocHtml(now = new Date()) {
  */
 export async function openTierDoc() {
   const html = buildTierDocHtml()
-  const name = '教育工作台-档位对比'
+  const name = '辅导员工作平台-档位对比'
   const r = await openReportNative({ html, name })
   if (r && r.ok) return r
   try {

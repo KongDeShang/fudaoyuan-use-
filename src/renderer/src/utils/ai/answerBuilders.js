@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 确定性层的各域统计函数
+ * 辅导员工作平台 - 确定性层的各域统计函数
  *
  * 每个意图的 builder：从 store 算出该域的数字与要点行。
   它们只依赖筛过的行与 opts，彼此不互相调用（组合在 answer.js 的意图表里做）。
@@ -163,7 +165,11 @@ export function buildAttendance(store, opts) {
   // 用户说"上个月的考勤"时不会静默按本月答，会走"条件用不上"的明说路径。
   const active = activeFiltersFor('attendance', opts)
   const ctxs = active
-    ? allCtxs.filter(c => rowMatches({ studentName: c.name }, active, FILTER_SPECS.attendance, opts && opts.lookup))
+    // 第 5 个参数 ctx 原先**漏传了**（rowMatches 收 5 个）。考勤这一域的维度是
+    // 班级/性别、没有 statusMatch，所以现场没出过事 —— 但那是运气：
+    // 别的域的 statusMatch 会读 `ctx.now`（逾期这类相对今天的状态），
+    // 漏传就是拿 undefined 去判。类型检查（参数个数）把这一处指了出来。
+    ? allCtxs.filter(c => rowMatches({ studentName: c.name }, active, FILTER_SPECS.attendance, opts && opts.lookup, opts))
     : allCtxs
   // 两个"空"要分开：筛完一个学生都不剩（说清是条件筛掉的），
   // 和筛剩下的这批人**本月一条考勤都没有**（那才是"本月还没有考勤记录"）

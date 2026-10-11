@@ -1,5 +1,5 @@
 /**
- * 教育工作台 - ESLint 配置（扁平配置，ESLint 10）
+ * 辅导员工作平台 - ESLint 配置（扁平配置，ESLint 10）
  *
  * 定位：只拦真错，不管风格。
  */
@@ -12,6 +12,11 @@ export default [
     ignores: [
       'dist/**',
       'release/**',
+      // `release-rebuild/` 是"打到别处"的第二份产物（见 electron-builder.rebuild.yml）。
+      // 里面是源码的**拷贝**，不忽略就会让 `npm run lint` 一次报几百条 ——
+      // 本次就是这么发现的：打了一份新包之后 lint 突然 360 errors。
+      // 新增任何产物目录时，记得同时加到 .gitignore 和这里（两处都得有）。
+      'release-rebuild/**',
       // 遗留：不再有"离线包"这种形态（理由见 electron-builder.yml 文件头）。
       // 这个目录是旧流程留下的产物目录，删掉目录之后这一行也可以删。
       'release-online/**',

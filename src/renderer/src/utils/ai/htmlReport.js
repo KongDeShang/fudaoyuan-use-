@@ -1,8 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+// 演示模式脱敏（第 6 期）：报告页是**要打印、要发出去**的东西，
+// 演示模式下必须和导出的档案走同一份打码（见 utils/demoMask.js）。
+import { maskTextForDemo, maskStringsForDemo, DEMO_NOTE } from '../../utils/demoMask'
 
 /**
  * HTML 报告页（模块 2）—— P4 视觉升级
@@ -506,7 +511,7 @@ function renderCards (cards, shape) {
 function renderCard (c, i) {
   if (!c) return ''
   if (c.kind === 'bars') return renderBars(c, i)
-  if (c.kind === 'text') return renderText(c, i)
+  if (c.kind === 'text') return renderText(c)
   if (c.kind === 'trend') return renderTrend(c, i)
   return `
   <div class="card card--empty">
@@ -526,18 +531,33 @@ function renderCard (c, i) {
  * @param {string} [o.time]   消息时间（显示在页头）
  * @param {string} [o.question] 用户原问（显示在页头，便于报告归档）
  * @param {string} [o.shapeMode] 引擎抽到的视角（answer.shapeMode）—— 决定按哪种版式摆
+ * @param {string[]} [o.demoNames] 演示模式（第 6 期）：名册里的姓名。给了就把正文、标题、
+ *   原问与卡片里所有字符串过一遍打码，并在页尾补一句演示说明（见 utils/demoMask.js）
  * @returns {string} 完整 HTML 文档
  */
 export function buildHtmlReport (o = {}) {
-  const authority = String(o.authority || '')
-  const title = String(o.title || authority.split('\n').find(l => l.trim()) || 'AI 查询报告').slice(0, 60)
+  /**
+   * 演示模式（第 6 期）：调用方把名册里的姓名传进来，这里把正文、标题、原问、
+   * 以及**卡片里所有的字符串**过一遍姓名打码。
+   *
+   * 为什么报告页要单独收一份名单：按字段名打码解决不了「姓名被拼进一句话里」
+   * ——「张伟挂科 2 门」这句话里没有叫 name 的字段。
+   */
+  const demoNames = Array.isArray(o.demoNames) ? o.demoNames : []
+  const maskText = (s) => (demoNames.length ? maskTextForDemo(s, demoNames) : String(s == null ? '' : s))
+  const maskedCards = demoNames.length ? maskStringsForDemo(o.cards, demoNames) : o.cards
+  const authority = maskText(o.authority || '')
+  const question = maskText(o.question || '')
+  /** 打了码就在页面上说明 —— 报告是要发出去的，收件人得知道这不是原件 */
+  const demoNote = demoNames.length ? `<p class="demo-note">${escHtml(DEMO_NOTE)}</p>` : ''
+  const title = maskText(String(o.title || authority.split('\n').find(l => l.trim()) || 'AI 查询报告')).slice(0, 60)
   const lines = authority.split('\n')
     .map(l => l.trim())
     .filter(l => l.length)
     .map(l => `<p>${escHtml(l)}</p>`)
     .join('\n')
   const shape = matchShape({ shapeMode: o.shapeMode })
-  const cards = renderCards(o.cards, shape)
+  const cards = renderCards(maskedCards, shape)
   const refs = Array.isArray(o.refs) && o.refs.length
     ? `<div class="refs">${o.refs.map(r => `<a href="${escHtml(r.route)}" class="ref">${escHtml(r.label)}</a>`).join('')}</div>`
     : ''
@@ -733,6 +753,7 @@ export function buildHtmlReport (o = {}) {
 
   /* 参考入口 */
   .refs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .demo-note { margin-top: 14px; font-size: 13px; color: #b45309; }
   .ref {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 550; text-decoration: none;
@@ -778,12 +799,13 @@ export function buildHtmlReport (o = {}) {
     <span class="offline-tag">离线计算 · 不上传</span>
     ${o.time ? `<span class="report-time">${escHtml(o.time)}</span>` : ''}
   </header>
-  ${o.question ? `<h1 class="report-question">${escHtml(o.question)}</h1>` : ''}
+  ${question ? `<h1 class="report-question">${escHtml(question)}</h1>` : ''}
   <section class="body">
     ${lines}
   </section>
   ${cards ? `<div class="cards">${cards}</div>` : ''}
   ${refs}
+  ${demoNote}
   <footer>本报告由本机数据实时算出，不联网、不上传。数字与聊天中的结论一致，可在任意浏览器打印或存档。</footer>
 </main>
 </body>

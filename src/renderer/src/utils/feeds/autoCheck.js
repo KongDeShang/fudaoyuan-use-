@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 自动检查的**开关与节流**（批次八 · 10b）。
@@ -34,7 +36,7 @@ export function hasAutoSources(sources) {
  * 造一个自动检查器。
  *
  * @param {object} o
- * @param {object} o.store            应用 store（读 feedSources，写 feedItems）
+ * @param {Record<string, any>} o.store appStore（要读 feedSources）            应用 store（读 feedSources，写 feedItems）
  * @param {Function} o.canAutoFetch   档位够不够（标准版+ 才 true）。基础版是
  *                                    `level:'manual'`：定时器不武装，「立即检查」照旧可用
  * @param {Function} [o.onSummary]    一轮跑完的回调，收 (summary, reason) ——
@@ -42,8 +44,12 @@ export function hasAutoSources(sources) {
  *                                    **手动点的**那一次界面当场就把结果显示出来了，
  *                                    这时再弹一条提示等于同一件事说两遍。
  * @param {Function} [o.onError]      出错回调（不该发生，真发生了要看得见）
- * @param {number} [o.runOnArm]        武装时立刻先跑一轮（默认 true）。见下面说明。
- * @param {Function} [o.netEnabled]   「连接外部网络」现在开着吗（批次八 · 8B）。
+ * @param {boolean} [o.runOnArm]       武装时立刻先跑一轮（默认 true）。见下面说明。
+ *   （这里原先写的是 `{number}` —— 类型与默认值 `true` 对不上，是类型检查指出来的。）
+ * @param {Function} [o.netEnabled]   现在是「连接外部网络」开着吗（批次八 · 8B）。
+ *   ⚠️ 说明**不能紧跟着以「开头**：TS 7 的 JSDoc 扫描器在「带方括号的参数名」之后
+ *   遇到全角左括号会报 `TS1127 Invalid character`（字节是干净的 UTF-8，纯粹是它的扫描规则）。
+ *   前面那行空出来的字数不是排版，就是为了绕开它。
  *                                    默认恒真 = 不管，没接开关的调用方行为不变。
  * @param {Function} [o.ensureNet]    用户刚点了「立即检查」时先问一次开关。
  *                                    默认恒真。**后台路径绝不许调它**（见 run）。

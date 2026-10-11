@@ -1,5 +1,5 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
@@ -82,7 +82,10 @@
           </div>
         </div>
         <p v-if="unmatched.length" class="imp-warn">
-          还没认出来的列：{{ unmatched.join('、') }} —— 它们不会被导入。
+          还没认出来的列 —— 它们不会被导入：
+          <span v-for="(h, i) in unmatchedHints" :key="i">
+            {{ describeSuggestions(h) }}<span v-if="i < unmatchedHints.length - 1">、</span>
+          </span>
         </p>
       </div>
 
@@ -206,6 +209,8 @@ import { mergeRows } from '../../utils/importRows'
 import { logChangeTo } from '../../utils/operationLog'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
 import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
+// 认不出来的列名「猜一猜」（第 6 期）：只提示，不自动改映射 —— 猜错会静默写错数据
+import { suggestForHeaders, describeSuggestions } from '../../utils/importMapping'
 import {
   applyScope, countInScope, scopeLabel, scopeMatcher, scopeMissing, scopeOptions, scopeSummary
 } from '../../utils/importScope'
@@ -285,6 +290,17 @@ const rawCount = computed(() => {
   return table.value.rows.length
 })
 const unmatched = computed(() => columns.filter(c => !c.field).map(c => c.header))
+/**
+ * 没认出来的列各自带一份「大概是哪个字段」的建议（第 6 期）。
+ *
+ * 只说结果（「这些列不会被导入」）用户还得回 Excel 改表头重导；
+ * 说一句「大概是「学号」？」他就能在下拉里直接选对。
+ * 已经认掉的字段传进 exclude：同一个字段被建议两次只会让人犯嘀咕。
+ */
+const unmatchedHints = computed(() => suggestForHeaders(unmatched.value, {
+  synonyms: sheetAliases(sheet.value),
+  exclude: columns.map(c => c.field).filter(Boolean)
+}))
 const keyHint = computed(() => {
   const s = sheet.value
   if (!s) return '学号或姓名'

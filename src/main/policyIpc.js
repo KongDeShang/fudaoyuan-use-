@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 政策文件库的附件 IPC（批次七 · 7A）：addFile / openFile / deleteFile / listFiles
@@ -26,6 +29,13 @@
  */
 const { registerRecordFilesIpc, safeBaseName } = require('./recordFilesIpc')
 
+/**
+ * @param {{ipcMain:any, assertTrusted:(event:any) => void, userDataDir:() => string,
+ *   openPath?:(p:string) => Promise<string>, revealPath?:(p:string) => void}} deps
+ *   （函数参数一律写**签名**：写成 `Function` 会在透传处报「匹配不上那个签名」—— 本期第 N 次。）
+ *   openPath / revealPath 是**可选**的（recordFilesIpc 那边就是这么声明的，缺省用 shell 默认实现）——
+ *   不写 JSDoc 时它们从解构里被推成必填，调用方（index.js）就报「少 openPath / revealPath」。
+ */
 function registerPolicyIpc({ ipcMain, assertTrusted, userDataDir, openPath, revealPath }) {
   return registerRecordFilesIpc({
     ipcMain,

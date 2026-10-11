@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 「连接外部网络」开关的 IPC 通道（批次八 · 8A）。
@@ -14,6 +16,12 @@
  *
  * 实现细节都在 netGuard.js，这里是薄薄一层，只做三件事：来源校验、把
  * 载荷归一（见过太多"界面传字符串、实现收对象"的契约漂移）、以及推送。
+ */
+/**
+ * 依赖全部注入。类型写在**整个参数**上 —— 放在解构属性上的那行类型注解不生效
+ * 默认值 `= () => {}` 的零参签名会赢，于是 `onEnabledChange(r.enabled)` 报「多传了一个参数」。
+ * @param {{ipcMain:{handle:Function}, assertTrusted:Function, guard:Record<string, any>,
+ *   getWindow?:() => any, onEnabledChange?: (enabled:boolean) => void}} o
  */
 function registerNetIpc({
   ipcMain,

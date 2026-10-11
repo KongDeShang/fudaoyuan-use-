@@ -129,3 +129,57 @@ describe('照片随备份走', () => {
     expect(labelOf('photos')).toBe('学生照片')
   })
 })
+
+describe('桶的内存缓存（评审 2.2）：学生列表逐卡读照片不能再全量解析', () => {
+  it('反复 getPhoto 只读一次 localStorage', () => {
+    const storage = fakeStorage()
+    let reads = 0
+    const realGet = storage.getItem
+    storage.getItem = (k) => { reads++; return realGet(k) }
+    globalThis.localStorage = storage
+    importPhotoBucket({ s1: PHOTO, s2: 'data:2' })
+    reads = 0   // 清掉导入那一次的读
+    for (let i = 0; i < 100; i++) getPhoto('s1')
+    expect(reads).toBe(0)   // 已经在缓存里了
+  })
+
+  it('写入之后缓存跟着更新（write-through，不会读到旧值）', () => {
+    const r1 = importPhotoBucket({ s1: 'data:old' })
+    expect(r1.ok).toBe(true)
+    expect(getPhoto('s1')).toBe('data:old')
+    importPhotoBucket({ s1: 'data:new' })
+    expect(getPhoto('s1')).toBe('data:new')
+  })
+
+  it('写失败时缓存保持最后一次落盘的样子（不能假装写进去了）', () => {
+    importPhotoBucket({ s1: 'data:kept' })
+    // 注意要在**同一个** storage 对象上让写入失败：换一个对象等于换了一份磁盘，
+    // 那时缓存本来就该作废（下一条用例测的正是这件事）。
+    globalThis.localStorage.setItem = () => {
+      const e = new Error('quota exceeded')
+      e.name = 'QuotaExceededError'
+      throw e
+    }
+    const r = importPhotoBucket({ s2: 'data:lost' })
+    expect(r.ok).toBe(false)
+    expect(getPhoto('s1')).toBe('data:kept')
+    expect(getPhoto('s2')).toBe('')
+  })
+
+it('node 环境（**根本没有 localStorage**）不抛 —— buildBackupPayload 会走到这里', () => {
+    // 这条钉的是一个真发生过的回归：缓存那句判断写在 try 之外，直接引用未声明的
+    // localStorage 会抛 ReferenceError，于是整个「导出备份」在 node 下全红。
+    delete globalThis.localStorage
+    expect(exportPhotoBucket()).toEqual({})
+    expect(photoBucketCount()).toBe(0)
+    expect(getPhoto('s1')).toBe('')
+  })
+
+  it('换了 storage 对象缓存自动作废（否则测试之间会串味，页面重载也会读到旧桶）', () => {
+    importPhotoBucket({ s1: PHOTO })
+    expect(photoBucketCount()).toBe(1)
+    globalThis.localStorage = fakeStorage()   // 全新的空桶
+    expect(photoBucketCount()).toBe(0)
+  })
+
+})

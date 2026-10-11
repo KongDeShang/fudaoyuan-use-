@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 从原文页里认出**正文**和**附件**（批次八 · 10d）。
@@ -305,7 +307,11 @@ export function findAttachments(doc, baseUrl) {
 /**
  * 从抓回来的 HTML 里认正文、找附件。
  *
- * @returns {{ok:boolean, kind:'container'|'density'|'none', text:string, chars:number,
+ * `kind` 写成 `string` 而不是三个字面量的联合：它是**算出来的**（识别函数给），
+ * 写联合只会让函数体里每条 return 都对不上（TS 把 `'none'` 拓宽成 string）。
+ * 取值就是那三个：container（页面自己声明）/ density（密度算法认出来）/ none（没认出来）。
+ *
+ * @returns {{ok:boolean, kind:string, text:string, chars:number,
  *            truncated:boolean, attachments:Array, reason:string, container:string}}
  *   `kind` 是**怎么认出来的**（已知容器 / 密度算法 / 没认出来），它会写进记录的
  *   备注 —— 用户有权知道这段正文是页面自己声明的，还是我们猜的。

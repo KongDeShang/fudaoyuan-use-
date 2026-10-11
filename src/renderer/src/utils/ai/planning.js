@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 大模型规划层（任务 3：3B/7B 挡位赋予规划能力）
+ * 辅导员工作平台 - 大模型规划层（任务 3：3B/7B 挡位赋予规划能力）
  *
  * 意图表覆盖不到、且当前挡位带 `plan` 能力（plus 3B / strong 7B）时，
  * 让模型把问题翻成一份**行动计划**，再由本模块逐条执行：
@@ -48,7 +50,7 @@ import { proposeWrite } from './writeConfirm'
  */
 export function buildPlanPrompt(question, history = []) {
   const lines = []
-  lines.push('你是教育工作台的规划助手。把用户问题拆成一份可执行的行动计划，只输出 JSON，不要解释。')
+  lines.push('你是辅导员工作平台的规划助手。把用户问题拆成一份可执行的行动计划，只输出 JSON，不要解释。')
   lines.push('输出格式：{"plan":{"queries":[...],"write":null}}')
   lines.push('queries 的每个元素是查询对象；write 是写对象，没有写需求就写 null。')
   lines.push('查询可用操作与参数：')
@@ -131,9 +133,12 @@ export function parsePlan(raw) {
  * 优先级：精确 → 唯一包含/被包含 → 同姓唯一候选 → 失败。
  * 解析成功的**返回档案里的真实姓名**（模型写的可能缺字/错字，执行时以档案为准）。
  *
+ * 返回写成带可选字段的**单一形状**（理由同 modelQuery.validateQuery：这一版 TS 不对
+ * JSDoc 声明的联合做收窄）。`candidates` 是「没认出来、但有几个像的」时的候选名单。
+ *
  * @param {string} name 模型写的名字
  * @param {Array} students 学生档案
- * @returns {{ ok: true, name: string } | { ok: false, reason: string, candidates?: string[] }}
+ * @returns {{ok:boolean, name?:string, reason?:string, candidates?:string[]}}
  */
 export function resolveStudentName(name, students) {
   const list = Array.isArray(students) ? students : []
@@ -168,8 +173,9 @@ export function resolveStudentName(name, students) {
  * 现在对账的实体是写操作的 studentName（查询对象不含实体值）。
  * 任何一条对不上 → { ok:false, reason }（上层整体回退，不让"部分成功"造成半真答案）。
  *
- * @returns {{ ok: true, plan: Object, corrected: number }} corrected =
- *   模型写的实体名被按档案修正的次数（精确命中不算，补全/换名才算）
+ * @returns {{ok:boolean, plan?:Object, corrected?:number, reason?:string, stage?:string}}
+ *   corrected = 模型写的实体名被按档案修正的次数（精确命中不算，补全/换名才算）。
+ *   失败那支（ok:false + reason）原先**没写进类型**，而实现一直在返回它。
  */
 export function reconcileEntities(plan, store) {
   const students = (store && store.students) || []
@@ -233,8 +239,8 @@ export function validatePlan(plan, store) {
  * @param {Object} plan 对账后的计划
  * @param {Object} store
  * @param {Object} [opts] { msgId } 写提案挂载的消息 id
- * @returns {{ ok:true, lines:string[], refs:Array, containsNames:boolean,
- *             writeItem?:Object } | { ok:false, reason:string, stage:string }}
+ * @returns {{ok:boolean, lines?:string[], refs?:Array, containsNames?:boolean,
+ *   narratable?:boolean, writeItem?:Object, reason?:string, stage?:string}}
  */
 export function executePlan(plan, store, opts = {}) {
   const queries = Array.isArray(plan.queries) ? plan.queries : []

@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * IPC 的两道闸门：**来源是否可信**、**路径是否在允许的目录里**。
@@ -22,6 +25,11 @@ const DEV_ORIGIN = 'http://localhost:5173'
  * 不用 `startsWith` 比对整串：`http://localhost:5173@evil.com/` 恰好以它开头，
  * 而它真实的 origin 是 http://evil.com —— 一行"看起来对"的前缀比较就是一个绕过口子。
  * 解析出 origin 再比，等价且没有这个缝。
+ *
+ * @param {any} rawUrl
+ * @param {{isPackaged?:boolean, devOrigin?:string}} [o]
+ *   isPackaged 是打包后只认 `file:` 的开关；devOrigin 可注入（测试用）。
+ * @returns {boolean}
  */
 function isTrustedUrl(rawUrl, { isPackaged, devOrigin = DEV_ORIGIN } = {}) {
   if (!rawUrl) return false
@@ -47,6 +55,9 @@ function isTrustedUrl(rawUrl, { isPackaged, devOrigin = DEV_ORIGIN } = {}) {
  * 打包后只认 file:（渲染层就是从本地文件加载的），开发模式只认 vite 的 origin。
  * 不通过就抛错 —— 抛错而不是静默返回，是因为静默失败会让"IPC 被拒"变成
  * 一个查不出来的空结果。
+ *
+ * @param {{isPackaged?:boolean, devOrigin?:string}} [o]
+ * @returns {(event:any, channel?:string) => void} 不通过就抛
  */
 function createAssertTrusted({ isPackaged, devOrigin = DEV_ORIGIN } = {}) {
   return function assertTrusted(event, channel) {

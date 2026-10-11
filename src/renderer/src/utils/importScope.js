@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 「这次导入覆盖哪一块」——范围（scope）。
@@ -92,7 +94,15 @@ export function scopeSummary (scope, values, store) {
  * 对话框本会在范围没选全时挡住下一步，这里是第二道。
  */
 export function scopeMatcher (scope, values, store) {
-  const pairs = (scope || []).map(f => [f, text(values?.[f.key])])
+  // scope 的元素可能是**字符串**（只给字段名）也可能是 `{key,label}`（带中文名）——
+  // 统一归一成对象再往下用，免得后面每处都判一次（那正是类型检查报出来的形状问题）。
+  // 外面那层类型标注是必须的：`[spec, text(…)]` 这种数组字面量会被推成**异构数组**
+  // `Array<{key}|string>`，于是下面解构出来的 `f` 又变回联合 —— 白归一了。
+  /** @type {Array<[{key:string, label?:string}, string]>} */
+  const pairs = (scope || []).map(f => {
+    const spec = typeof f === 'string' ? { key: f } : f
+    return [spec, text(values?.[spec.key])]
+  })
   if (!pairs.length || pairs.some(([, v]) => !v)) return () => false
   return (record) => pairs.every(([f, v]) => valueOf(f, record, store, values) === v)
 }
@@ -121,7 +131,15 @@ export function countInScope (records, scope, values, store) {
  */
 export function applyScope (rows, lines, scope, values, store) {
   const out = { rows: [], lines: [], errors: [] }
-  const pairs = (scope || []).map(f => [f, text(values?.[f.key])])
+  // scope 的元素可能是**字符串**（只给字段名）也可能是 `{key,label}`（带中文名）——
+  // 统一归一成对象再往下用，免得后面每处都判一次（那正是类型检查报出来的形状问题）。
+  // 外面那层类型标注是必须的：`[spec, text(…)]` 这种数组字面量会被推成**异构数组**
+  // `Array<{key}|string>`，于是下面解构出来的 `f` 又变回联合 —— 白归一了。
+  /** @type {Array<[{key:string, label?:string}, string]>} */
+  const pairs = (scope || []).map(f => {
+    const spec = typeof f === 'string' ? { key: f } : f
+    return [spec, text(values?.[spec.key])]
+  })
 
   ;(rows || []).forEach((row, i) => {
     const line = lines?.[i] ?? i + 2

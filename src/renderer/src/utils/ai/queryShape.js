@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 从问句里抽取**输出形态**：排名 / 分组 / 趋势 / 对比。
@@ -138,13 +140,20 @@ const DEFAULT_TOP_N = 5
  * 而不是"分组"或"排名"二选一。
  *
  * @param {string} question
+ * ⚠️ 类型字面量里**不能夹中文说明** —— 之前 `raw: string,  触发原话（…）` 这种写法
+ * 让 TS 直接报语法错（TS1131），连带下面 n/dir/sides 全部「不存在」。
+ * 说明一律写到类型**之后**的行里（scoreStats 那次是同一个坑）。
+ *
  * @returns {null|{
  *   mode: 'rank'|'group'|'trend'|'compare'|'percapita',
- *   raw: string,                  触发原话（回显与警告用）
+ *   raw: string,
  *   n?: number, dir?: 'desc'|'asc', byGroup?: string|null, metric?: string|null,
  *   key?: string|null, unit?: 'month'|'week'|'day', buckets?: number,
- *   sides?: Array<{kind:string, value:string}|{kind:'range', from:Object, to:Object}>|null
+ *   sides?: Array<{kind:string, value:string}|{kind:'range', from:Object, to:Object}>|null,
+ *   rangeCompare?: any, rangeWhy?: any
  * }}
+ *   raw 是触发原话（回显与警告用）；rangeCompare 是「两个时间段比」那条路的附加信息，
+ *   形状由调用方决定（这里只透传）。
  */
 export function parseShape(question, ctx = {}) {
   const q = String(question || '')

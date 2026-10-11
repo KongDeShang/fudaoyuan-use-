@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 学生全息档案的聚合层。
@@ -98,7 +100,10 @@ export function levelLabel(level) {
 export function getStudentPhoto(student) {
   if (!student) return ''
   // P16：照片与主数据分离 —— 优先读独立存储桶，兼容旧的内联数据
-  if (typeof __webpack_require__ === 'undefined' && getPhotoFromBucket) {
+  // 这个判断是给**webpack 打包的那条构建**留的（Vite 下它永远 undefined，于是照常读桶）。
+  // 写成 globalThis 取而不是裸标识符：裸名字 TS 解析不了（Cannot find name），
+  // 而 `let/var` 声明一个又会让 `typeof` 落进 TDZ、真的抛出来 —— 语义一个字不改。
+  if (typeof (/** @type {any} */ (globalThis).__webpack_require__) === 'undefined' && getPhotoFromBucket) {
     const p = getPhotoFromBucket(student.id)
     if (p) return p
   }

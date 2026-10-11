@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * AI 会话的落盘形状。
@@ -246,9 +248,13 @@ function sanitizeCards(raw) {
         ...(c.kind === 'bars' ? { rows: rows(c.rows) } : { points: rows(c.points) })
       }
     })
-    .filter(c => (c.kind === 'csv'
-      ? !!c.moduleId
-      : (c.kind === 'bars' ? c.rows.length : c.points.length)))
+    // 卡片是上面用 `...c` 拼出来的，TS 收窄不了这个判别式（它推出来的联合没有真正的判别字段），
+    // 于是这里显式取值并单独判——顺带挡住"卡片形状不对"这种数据问题（不是靠运气不崩）。
+    .filter((/** @type {any} */ c) => {
+      if (c.kind === 'csv') return !!c.moduleId
+      const list = c.kind === 'bars' ? c.rows : c.points
+      return Array.isArray(list) && list.length > 0
+    })
     .slice(0, 8)
 }
 

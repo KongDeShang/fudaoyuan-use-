@@ -1,0 +1,6 @@
+# 临时配置：只为"打一份新包到别的目录"，跑完即删（不提交）。
+# 存在的理由：仓库 .gitignore 里写的 `-c.directories.output=release-rebuild`
+# 在 electron-builder 26 上不再有效 —— 它会把整串当成**配置文件路径**去读。
+extends: ./electron-builder.yml
+directories:
+  output: release-rebuild

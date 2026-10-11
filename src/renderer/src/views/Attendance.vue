@@ -1,5 +1,5 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
@@ -252,7 +252,7 @@ import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today, toDateStr, uid, weekOfDate, weekRangeOf } from '../utils/dates'
-import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason } from '../utils/attendanceFields'
+import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason, attCovers, attRecordsOf } from '../utils/attendanceFields'
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
@@ -388,13 +388,13 @@ function lessonOf(day, period) {
 }
 
 // ---- 格子上的既有记录 ----
+//
+// 先按学生预筛一次（评审 2.3）：原先这里每次调用都对**全表** attendance 做 find，
+// 而模板里每个格子要调它三次（class 绑定一次、显示记录类型两次），
+// 一屏 7×N 个格子就是数百次全表扫描。现在只扫这个学生自己的那几十条。
+const myRecords = computed(() => attRecordsOf(store.attendance, selectedStudentId.value))
 function recordOf(dateStr, period) {
-  if (!selectedStudentId.value) return null
-  return (store.attendance || []).find(a =>
-    a.studentId === selectedStudentId.value &&
-    attStartDate(a) <= dateStr && dateStr <= attEndDate(a) &&
-    (attStartPeriod(a) ?? -1) <= period && period <= (attEndPeriod(a) ?? 999)
-  ) || null
+  return myRecords.value.find(a => attCovers(a, dateStr, period)) || null
 }
 
 // ---- 班级考勤课表：每节课统计该班请假/缺勤/迟到人数 ----

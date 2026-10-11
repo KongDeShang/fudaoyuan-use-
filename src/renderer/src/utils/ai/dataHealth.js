@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 数据体检中心（模块 3）
@@ -48,8 +50,12 @@ const NAME_RE = /\S/
  *   studentIssues: Array<{label,count,names,rest}>,
  *   orphanIssues:  Array<{label,count}>,
  *   totalStudents: number, totalOrphans: number,
- *   ok: boolean, grade: string
+ *   ok: boolean, grade: string,
+ *   issueKinds: number, scopeCount: number, ambiguousCount: number
  * }}
+ *   后三个是**实现一直在返回、文档漏了**的（类型检查逮到的）：
+ *   issueKinds 是问题类别数（界面那句「共发现 N 类问题」用的就是它），
+ *   scopeCount 是查了几类记录，ambiguousCount 是重名数。
  */
 export function runDataHealth (store) {
   const students = store.students || []

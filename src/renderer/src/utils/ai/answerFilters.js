@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 确定性层的筛条件：能力表 + 应用 + 回显
+ * 辅导员工作平台 - 确定性层的筛条件：能力表 + 应用 + 回显
  *
  * FILTER_SPECS（每个意图能筛哪些维度、维度落在哪个字段）与它的一整套应用/回显逻辑。
   「问了三班却拿到全年级」这类静默失真的防线都在这里。
@@ -306,14 +308,23 @@ function isIntrinsicScope(spec, range, opts) {
  * 而前者会让用户以为那就是筛选后的结果 —— 例如他问"三班不及格的有几个"，
  * 拿到的是全年级的数字，比他真正想知道的多好几倍，他却看不出来。
  *
+ * @param {string} intentId
+ * @param {{filters?:Record<string, any>}} [opts] filters 是解析出来的那袋筛选条件，
+ *   字段随域而变（class/gender/status/range/ambiguousClass…），这里只读不补
  * @returns {{applied:Array, ignored:Array}} 每项是 {kind, text}
  */
 function filterNotesFor(intentId, opts) {
+  // 标上类型是必要的：`(opts && opts.filters) || {}` 会被推成
+  // `Record<string, any> | {}`，而 `{}` 那一支**没有任何属性** ——
+  // 于是 f.class 照样报错（联合里只要有 {}，取属性就不成立）。
+  /** @type {Record<string, any>} */
   const f = (opts && opts.filters) || {}
   const spec = FILTER_SPECS[intentId]
   // "用上了没有"只在 activeFiltersFor 里判一次，这里照抄它的结论 ——
   // 判两遍的话，将来给某个域加了维度而这里忘了改，就会出现
   // "数字筛过了、话里却说没筛"的不一致
+  // 同一个理由：`|| {}` 会让类型变成 `… | {}`，而取 `active.class` 就不成立了
+  /** @type {Record<string, any>} */
   const active = activeFiltersFor(intentId, opts) || {}
   const applied = []
   const ignored = []
@@ -375,6 +386,10 @@ function conditionText(kind, f) {
  * 后者用户没法知道该信哪一段。
  */
 function filterLinesFor(hits, opts) {
+  // 标上类型是必要的：`(opts && opts.filters) || {}` 会被推成
+  // `Record<string, any> | {}`，而 `{}` 那一支**没有任何属性** ——
+  // 于是 f.class 照样报错（联合里只要有 {}，取属性就不成立）。
+  /** @type {Record<string, any>} */
   const f = (opts && opts.filters) || {}
   const kinds = []
   if (f.class) kinds.push('class')

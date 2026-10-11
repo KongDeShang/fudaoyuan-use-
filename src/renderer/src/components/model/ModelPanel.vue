@@ -1,5 +1,5 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
@@ -813,7 +813,7 @@ const trialStopped = ref(false)
 
 /** 测试用系统提示：把模型当辅导员助手，让它直接回答用户的问题 */
 function buildTestPrompt(question) {
-  return '你是教育工作台的 AI 辅导员助手，擅长学生管理、数据分析与文案写作。请直接、清楚、有条理地回答下面的问题：\n\n' + question
+  return '你是辅导员工作平台的 AI 辅导员助手，擅长学生管理、数据分析与文案写作。请直接、清楚、有条理地回答下面的问题：\n\n' + question
 }
 
 async function stopTrial() {

@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 日程（`store.node`）的写入规范化。
@@ -45,7 +47,8 @@ function text(value) {
 }
 
 /**
- * @param {object} raw 表单出来的那份（或一条老记录）
+ * @param {Record<string, any>} raw 表单出来的那份（或一条老记录）—— 字段随版本增删，
+ *   归一函数本身就是来兼容各式写法的，不适合钉一份精确形状
  * @returns {object} 只有日程该有的那几个键
  */
 export function normalizeSchedule(raw) {

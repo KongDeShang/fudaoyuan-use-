@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 确定性层（规则引擎算数字）
+ * 辅导员工作平台 - 确定性层（规则引擎算数字）
  *
  * 这一层是两层架构里的**第一层**，也是整个 AI 助手的地基：
  * 它只做本机数据的统计，不猜、不编、不联网。模型的活儿是把这里算出来的
@@ -304,10 +306,17 @@ function runIntent(intent, store, opts) {
  * @param {Object} [options]
  * @param {Date} [options.now] 注入"现在"，让涉及日期口径的结论可测（默认取系统时间）
  * @param {Object} [options.filters] 预抽好的筛条件（不传则从 question 里抽），测试用
+ * @param {{advancedQuery?:boolean}} [options.features] 档位放开的能力（见下面 advancedOff）：
+ *   不传 = 全都放开（单测与评测集走的正是这一条）
+ * @param {Object} [options.shape] 引擎抽到的视角（一般由本函数自己抽，测试里可直接给）
+ * @param {Function} [options.lookup] 记录→班级/性别的查表函数（不传则按 store 建一份）
+ * @param {any} [options.roster] 人均形态的分母对照（不传则按在册名册算）
  * @param {Array<{label:string,text:string}>} [options.suggest] 落回兜底时给的可点问法，
  *   由调用方按**当前页面**给出（见 utils/ai/pageContext.js）。传空就用通用清单。
  *   这一层不认识路由，也不该认识 —— 路由是界面的事，这里只负责把给它的东西放上去。
- * @returns {ReturnType<typeof assemble>}
+ * @returns {ReturnType<typeof assembleAnswer>}
+ *   （原来这里写的是 `assemble` —— 那是改名前的旧名字，函数早就叫 assembleAnswer 了。
+ *   类型检查把它当成一个不存在的标识符报了出来：**JSDoc 里的名字也会过时**。）
  */
 export function answerQuestion(question, store, options = {}) {
   const q = String(question || '')
@@ -364,6 +373,10 @@ export function answerQuestion(question, store, options = {}) {
   }
 
   // ── ① 学生信息 / 关联记录查询：按姓名直接取数，优先级最高 ──
+  // 两种形状都是**有意**的：string（全名）与 `{fuzzy, names}`（「张*」，names 是候选）。
+  // 后者照样往下传 —— resolveStudentMatches 认它，`tests/answer.test.js` 里
+  // 「模糊写法「张*」也能匹配到学生」钉的就是这条路。
+  // （我一度想把它归一成「只有字符串才算抽到名」，那条用例当场红了 —— 幸好跑了全量。）
   let student = extractStudentName(q, s.students || [])
   // 模块 D：不写全名的问法（「杨同学最近怎么样」）。全名/`马*` 已由上面命中，
   // 到这里还没命中说明原句没有全名 —— 再按姓氏自动找一找。
@@ -390,8 +403,18 @@ export function answerQuestion(question, store, options = {}) {
     // 按姓名取数这条路不吃班级/时间条件（"张伟上个月的谈话"仍会列出全部谈话）。
     // 这一点**必须说出来** —— 否则用户看到"筛选条件没生效"无从判断是没筛还是筛完一样
     const wrap = (d) => withFilterLines(d, who, opts)
-    // 2.6：学生类回答的追问围绕"这个人"展开（他的成绩/记录/宿舍）
-    const stuSuggest = studentFollowUps(student.name)
+    // 2.6：学生类回答的追问围绕「这个人」展开（他的成绩/记录/宿舍）
+    //
+    // ⚠️ 这里原先是 `studentFollowUps(student.name)` —— 而 student 的两种形状
+    // （string / {fuzzy,names}）**都没有** `.name`，所以传进去的一直是 undefined：
+    // 追问清单常年是空的，且不报任何错。类型检查把这一行逼了出来。
+    // 按形状各取所需：全名直接用；模糊且**只有一位候选**就用那一位
+    // （与上面「同姓只有一位当全名用」同一个口径）；多候选不猜 ——
+    // 追问要围绕「某个人」才有意义。
+    const stuName = typeof student === 'string'
+      ? student
+      : (student.names && student.names.length === 1 ? student.names[0] : '')
+    const stuSuggest = studentFollowUps(stuName)
     if (info && records) return assembleAnswer('studentMixed', '学生信息与记录', { ...gate(wrap(mergeStudentDrafts(info, records))), suggest: stuSuggest })
     if (info) return assembleAnswer('studentInfo', '学生信息', { ...gate(wrap(info)), suggest: stuSuggest })
     if (records) return assembleAnswer('studentRecords', '学生记录', { ...gate(wrap(records)), suggest: stuSuggest })

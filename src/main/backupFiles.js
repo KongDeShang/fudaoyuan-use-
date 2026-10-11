@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 备份文件本身：叫什么名字、怎么读、读不出来怎么说话（批次六 · 8a/8b）。
@@ -25,7 +28,7 @@ const nodePath = require('path')
 const nodeFs = require('fs')
 
 /** 轮转文件的前缀。清理时**只认这个名字**，见 backupIpc.rotateBackups。 */
-const BACKUP_PREFIX = '教育工作台-自动备份-'
+const BACKUP_PREFIX = '辅导员工作平台-自动备份-'
 /** 固定入口（F2）：每次同时更新，永远指向最新那一份 */
 const LATEST_BACKUP_NAME = '最新备份.json'
 
@@ -62,7 +65,12 @@ function readableFsError(error, dir) {
  * 先看体积再读：readFile 会把整个文件吃进内存，点错一个大文件就是先卡死
  * 再抛一个 JSON.parse 的异常，用户完全看不出发生了什么。
  *
- * @returns {{ok:true, data:any} | {ok:false, error:string}}
+ * 返回写成带可选字段的**单一形状**（本项目定式）：写成 ok 联合时，
+ * 调用方 `read.data` / `read.error` 都会因「另一支没有这个字段」报错。
+ *
+ * @param {string} file
+ * @param {{fs?:Record<string, any>}} [o]
+ * @returns {{ok:boolean, data?:any, error?:string}}
  */
 function readBackupFile(file, { fs = nodeFs } = {}) {
   let size

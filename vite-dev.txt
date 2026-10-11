@@ -1,0 +1,12 @@
+﻿
+> edu-workbench@2.2.0 dev
+> vite
+
+13:35:01 [vite] (client) Re-optimizing dependencies because lockfile has changed
+
+  VITE v8.3.1  ready in 355 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+13:35:13 [vite] (client) dependency optimized: element-plus/es
+13:35:13 [vite] (client) optimized dependencies changed. reloading

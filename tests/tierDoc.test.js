@@ -124,7 +124,7 @@ describe('档位对比页 —— 每一格的字都对得上定义', () => {
 
 describe('档位对比页 —— 能过 IPC 闸门、能离线看', () => {
   it('交给主进程的载荷是可结构化克隆的（IPC 序列化闸门）', () => {
-    const payload = { html: HTML, name: '教育工作台-档位对比' }
+    const payload = { html: HTML, name: '辅导员工作平台-档位对比' }
     const copy = structuredClone(payload)
     expect(copy.html).toBe(HTML)
     expect(copy.name).toBe(payload.name)

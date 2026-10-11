@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 演示数据生成器
@@ -420,9 +422,9 @@ export const DEMO_COLLECTION_PARTITION = {
  * 生成完整演示数据（增强版）
  * 生成逼真的数据，让仪表盘和预警引擎产生有趣的结果
  * @param {Object} store - appStore 实例
- * @param {Object} options
- * @param {number} options.studentCount - 学生数量，默认 60
- * @param {number} options.seed - 随机种子；不传则用 DEMO_SEED（每次都生成同一份数据）
+ * @param {{studentCount?:number, seed?:number}} [options]
+ *   studentCount：学生数量（默认 240）；
+ *   seed：随机种子，不传就用 DEMO_SEED（每次都生成同一份数据）
  */
 export function generateDemoData(store, options = {}) {
   const { studentCount = 240, seed = DEMO_SEED } = options
@@ -915,6 +917,10 @@ export function generateDemoData(store, options = {}) {
   // 课表：为每个班级生成一张示例课表（档案基础信息与课表管理页共用）
   const classNames = [...new Set(students.map(s => s.class))]
   const TTEACHERS = ['张建国', '李慧敏', '王卫东', '刘春生', '陈志强', '杨文军', '赵淑芬', '孙国华']
+  // 写成**元组**：[星期, 节次, 课程, 地点] —— 星/节是数字，后两项是文字。
+  // 不写时它被推成 `Array<Array<string|number>>`，下面 `day * 7 + period` 就会报
+  // 「算术运算的操作数不能是 string|number」（运行期其实一直是数字，是类型太宽）。
+  /** @type {Array<[number, number, string, string]>} */
   const TTEMPLATE = [
     [1, 1, '高等数学', '数学楼A101'], [1, 3, '程序设计', '实验楼C201'],
     [2, 1, '大学英语', '外语楼B302'], [2, 5, '线性代数', '数学楼A102'],
@@ -1347,6 +1353,7 @@ export function generateDemoData(store, options = {}) {
   // 挑人用 saStudent(i) 而不是 students[10]：studentCount 是公开选项，
   // 写死下标的话 studentCount < 15 就会以一个"读不到 id"的 TypeError 崩掉
   // （报错信息里看不出是数量太小）。
+  /** @param {number} i @returns {Record<string, any>} */
   const saStudent = (i) => students[i % students.length] || {}
   store.safety = [
     {

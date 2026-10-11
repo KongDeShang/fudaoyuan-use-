@@ -39,6 +39,8 @@ function fakeUpdater({ failCheck = null, failDownload = null } = {}) {
     checkCalls: 0,
     downloadCalls: 0,
     installedWith: null,
+    feedUrl: null,
+    setFeedURL(u) { this.feedUrl = u },
     on(ev, fn) { handlers.set(ev, [...(handlers.get(ev) || []), fn]) },
     removeAllListeners() { handlers.clear() },
     fire(ev, payload) { for (const fn of handlers.get(ev) || []) fn(payload) },
@@ -444,5 +446,56 @@ describe('启动检查与状态推送', () => {
     // 摘干净之后，updater 上的事件不会再改变状态
     updater.fire('update-available', { version: '9.9.9' })
     expect(controller.getState().available).toBeNull()
+  })
+})
+
+describe('自建更新源（第 6 期 · 修正 6）', () => {
+  it('环境变量给了地址：没有 app-update.yml 也不算 no-source，并且换了 feed', () => {
+    const updater = fakeUpdater()
+    const c = createUpdateController({
+      updater, currentVersion: '2.2.0', userDataDir: tmpDir(),
+      // 故意给一个**没有 app-update.yml** 的资源目录：自建源不该被它挡住
+      isPackaged: true, resourcesPath: tmpDir('res'),
+      env: { EDU_UPDATE_URL: 'https://school.example.edu/up' }
+    })
+    expect(updater.feedUrl).toEqual({ provider: 'generic', url: 'https://school.example.edu/up/' })
+    expect(c.getState().source.origin).toBe('env')
+    expect(c.getState().source.url).toBe('https://school.example.edu/up/')
+    expect(c.getState().status).not.toBe('no-source')
+  })
+
+  it('userData 下的配置文件也认（部署时放一次，长期生效）', () => {
+    const dir = tmpDir()
+    fs.writeFileSync(path.join(dir, 'update-source.json'), JSON.stringify({ url: 'https://mirror.example.edu/u' }))
+    const updater = fakeUpdater()
+    const c = createUpdateController({
+      updater, currentVersion: '2.2.0', userDataDir: dir,
+      isPackaged: true, resourcesPath: tmpDir('res'), env: {}
+    })
+    expect(c.getState().source.origin).toBe('file')
+    expect(updater.feedUrl.url).toBe('https://mirror.example.edu/u/')
+  })
+
+  it('**没配就一个字不变**：照旧 no-source，也不去碰 setFeedURL', () => {
+    const updater = fakeUpdater()
+    const c = createUpdateController({
+      updater, currentVersion: '2.2.0', userDataDir: tmpDir(),
+      isPackaged: true, resourcesPath: tmpDir('res'), env: {}
+    })
+    expect(c.getState().status).toBe('no-source')
+    expect(updater.feedUrl).toBe(null)
+    expect(c.getState().source.origin).toBe(undefined)
+  })
+
+  it('地址写错了：不悄悄退回内置源 —— 状态里带着原因', () => {
+    const updater = fakeUpdater()
+    const c = createUpdateController({
+      updater, currentVersion: '2.2.0', userDataDir: tmpDir(),
+      isPackaged: true, resourcesPath: tmpDir('res'),
+      env: { EDU_UPDATE_URL: '这不是网址' }
+    })
+    // 写错了就等于没有可用源：照旧 no-source（而不是拿着一个坏地址去连）
+    expect(c.getState().status).toBe('no-source')
+    expect(updater.feedUrl).toBe(null)
   })
 })

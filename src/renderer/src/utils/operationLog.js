@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 操作日志的结构（批次四 · 4A）
@@ -189,7 +191,8 @@ function clipValue(v) {
  *
  * @param {object} before 改前的记录（可以是空对象）
  * @param {object} after  改后的记录（**整条**，不是只有被改的字段）
- * @param {object} [opts] { collection } —— 用来取字段中文名
+ * @param {{collection?:string}} [opts] collection 用来取字段中文名
+ *   （写成内联形状而不是 `{object}` + 花括号说明：后者 TS 取不到 `.collection`）
  * @returns {Array<{field:string,label:string,old:any,new:any}>}
  */
 export function diffObjects(before, after, opts = {}) {
@@ -252,18 +255,13 @@ export function describeTarget(record) {
 /**
  * 组装一条日志（不含 id / timestamp —— 那两个由 store.addLog 统一发）。
  *
- * @param {object} p
- * @param {string} p.collection 集合名（同时用来算模块名）
- * @param {string} p.action     动作词（见 LOG_ACTIONS）
- * @param {string} [p.actor]    操作者
- * @param {object} [p.before]   改前（编辑才有；新增没有）
- * @param {object} [p.after]    改后
- * @param {string} [p.target]   目标描述；不给就从 after/before 里推
- * @param {boolean} [p.person]  目标是不是人名（不给时按推出来的来源判断）
- * @param {number} [p.count]    批量条数
- * @param {string} [p.source]   manual / ai-write / import / system
- * @param {string} [p.detail]   覆盖默认的那句话
- * @param {object} [p.extra]    追加字段（如 AI 写入的 origin / undo）
+ * @param {{collection?:string, action?:string, actor?:string, before?:object, after?:object,
+ *   target?:string, person?:boolean, count?:number, source?:string, detail?:string, extra?:object}} [p]
+ *   collection 集合名（同时用来算模块名）；action 动作词（见 LOG_ACTIONS）；actor 操作者；
+ *   before 改前（编辑才有；新增没有）、after 改后；target 目标描述（不给就从 after/before 里推）；
+ *   person 目标是不是人名（不给时按推出来的来源判断）；count 批量条数；
+ *   source = manual / ai-write / import / system；detail 覆盖默认的那句话；
+ *   extra 追加字段（如 AI 写入的 origin / undo）。
  */
 export function buildLogEntry({
   collection, action, actor, before, after, target, person, count, source = 'manual', detail, extra
@@ -313,6 +311,13 @@ export function buildLogEntry({
  * 页点开才看得出来（2026-10-07 在打包前的实测里撞上）。此前几个调用点是把
  * detail 塞进 `extra` 绕过去的（`extra` 会被 Object.assign 合并进去），
  * 那条路继续有效：两处都传时以 `extra` 为准。
+ *
+ * @param {{addLog?:Function}} store
+ *   只需要 `addLog` 这一个方法（下面那句 `typeof store.addLog !== 'function'` 是真会走到的分支：
+ *   单测里的假 store 就没有它）。写成 `{object}` 会让这两处取值都报错。
+ * @param {{collection?:string, action?:string, before?:object, after?:object, count?:number,
+ *   source?:string, detail?:string, extra?:object}} [options]
+ *   参数与 buildLogEntry 同一套；**`detail` 必须在这里被显式转发**（见上面那段）。
  *
  * @returns {false|Object|true} 没记成 → `false`；记成了 → 那条日志（`addLog`
  *   没返回东西时退回 `true`）。**凡是当布尔用都成立**；需要日志 id 的调用方

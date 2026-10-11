@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 单学生档案导出。
@@ -15,6 +17,21 @@
  */
 
 import { RECORD_SECTIONS } from './studentProfile'
+// 演示模式脱敏（第 6 期）：导出物是**离开这台机器**的东西之一，演示模式下必须打码。
+// 规则收在 demoMask 一处，打印与 AI 正文也调它 —— 一处漏掉就等于没做。
+import { maskDeepForDemo, withDemoNote, maskNameForDemo } from './demoMask'
+
+/**
+ * 导出这一层读到的两个形状（只列它真正会读的字段）。
+ * @typedef {{name?:string, studentNo?:string, class?:string, major?:string, gender?:string,
+ *   status?:string, phone?:string, idCard?:string, homeAddr?:string, notes?:string}} ExportStudent
+ * @typedef {{basics?:Array, household?:Array, contact?:Array,
+ *   family?:{count?:string, members?:Array},
+ *   academics?:{summary?:{avg?:number|null, passRate?:number, gpa?:number|null, failingCount?:number},
+ *     scores?:Array, zongce?:Array},
+ *   records?:Object, counts?:Object}} StudentProfileExport
+ * @typedef {{demo?:boolean}} ExportOpts demo=true 时先整棵打码（演示模式）
+ */
 
 const RECORD_LABELS = {}
 for (const s of RECORD_SECTIONS) RECORD_LABELS[s.key] = s.label
@@ -52,8 +69,21 @@ export function downloadFile(filename, content, mime = 'text/plain') {
   URL.revokeObjectURL(url)
 }
 
-/** 把档案对象渲染成 Markdown 文本。 */
-export function buildStudentMarkdown(student, profile) {
+/**
+ * 把档案对象渲染成 Markdown 文本。
+ *
+ * ⚠️ 三个参数就写三条 `@param`：只写一条时 TS 会把它当成**第一个**参数的说明，
+ * 于是 `opts` 报「没有这个参数」（报错看着像 opts 写错，其实是少了一行）。
+ *
+ * @param {ExportStudent} student
+ * @param {StudentProfileExport} profile buildStudentProfile 的产物
+ * @param {ExportOpts} [opts]
+ */
+export function buildStudentMarkdown(student, profile, { demo = false } = {}) {
+  if (demo) {
+    student = maskDeepForDemo(student)
+    profile = maskDeepForDemo(profile)
+  }
   const lines = []
   const section = (title) => { lines.push('', `## ${title}`, '') }
 
@@ -134,11 +164,15 @@ export function buildStudentMarkdown(student, profile) {
     lines.push('')
   }
 
-  return lines.join('\n')
+  return demo ? withDemoNote(lines.join('\n')) : lines.join('\n')
 }
 
-/** 结构化全量 JSON。 */
-export function buildStudentJson(student, profile) {
+/** 结构化全量 JSON（demo=true 时整棵打码）。 */
+export function buildStudentJson(student, profile, { demo = false } = {}) {
+  if (demo) {
+    student = maskDeepForDemo(student)
+    profile = maskDeepForDemo(profile)
+  }
   return JSON.stringify({
     type: 'student-profile',
     exportedAt: new Date().toISOString(),
@@ -154,10 +188,14 @@ export function buildStudentJson(student, profile) {
 }
 
 /** 一次性导出该学生（Markdown + JSON 两个文件）。 */
-export function exportStudentArchive(student, profile) {
+export function exportStudentArchive(student, profile, { demo = false } = {}) {
   // 姓名可能含 / \ : * ? " < > | 或换行，洗一遍再拼文件名，否则下载失败或被
   // 静默替换成别的名字。学生编号兜底，再不行用 student。
-  const name = safeFilename(student.name || student.studentNo)
-  downloadFile(`${name}-档案.md`, buildStudentMarkdown(student, profile), 'text/markdown')
-  downloadFile(`${name}-档案.json`, buildStudentJson(student, profile), 'application/json')
+  //
+  // 演示模式下**文件名也要打码** —— 文件名本身就是一条姓名信息，
+  // 而且它会留在下载记录与屏幕共享的标题栏里。
+  const raw = demo ? maskNameForDemo(student.name) : (student.name || student.studentNo)
+  const name = safeFilename(raw)
+  downloadFile(`${name}-档案.md`, buildStudentMarkdown(student, profile, { demo }), 'text/markdown')
+  downloadFile(`${name}-档案.json`, buildStudentJson(student, profile, { demo }), 'application/json')
 }

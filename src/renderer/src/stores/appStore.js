@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
@@ -136,7 +138,14 @@ export const useAppStore = defineStore('app', () => {
   const feedItems = ref([])
 
   // ===== 系统 =====
-  const settings = ref({})
+  /**
+ * 应用设置。它来自 localStorage 里的一段 JSON，字段随版本增删 ——
+ * 与其现在编一份「完整」形状（明天加一个开关就得改），不如照实说是「任意字段的记录」：
+ * `ref({})` 推出来的 `Ref<{}>` 会让**任何**取值都报错（`settings.value.userName` 也不行），
+ * 那比不检查更糟。
+ * @type {import('vue').Ref<Record<string, any>>}
+ */
+const settings = ref({})
   const custom = ref({})
   const seatPlan = ref({ rows: 3, cols: 4, assignments: [] })
   const logs = ref([])
@@ -214,8 +223,15 @@ export const useAppStore = defineStore('app', () => {
    */
   const dataRevision = ref(0)
 
-  // 不需要走写入合并的部分（立即写入）
-  const SAVE_SYNC_PARTS = new Set(['settings', 'logs'])
+  /**
+   * 立即写入的集合（不参与写入合并）。**只有 settings**。
+   *
+   * logs 原先也在这里（评审 2.4 移出）：操作日志是高频写入 —— 一次导入可能连着记
+   * 十几条，每条都立刻走一次完整落盘（净化 + 写 IDB + 写降级副本）。移出之后它们由
+   * 同一个 0ms 防抖合并成一次写入。**审计语义不变**：flushNow 仍是下一个 tick 就跑，
+   * 不是"攒一会儿再写"。
+   */
+  const SAVE_SYNC_PARTS = new Set(['settings'])
 
   /**
    * 脏标记的键必须与 `getSnapshot()` 的键**同源**，否则 `saveToStorage` 里
@@ -253,19 +269,20 @@ export const useAppStore = defineStore('app', () => {
   /**
    * 立即冲刷所有脏数据到持久化层
    *
-   * @param {Object}  [options]
-   * @param {boolean} [options.strict=false] 写入失败时是否把错误抛给调用方。
+   * ⚠️ 选项**只写一条 `@param`**。原先这里写了两条（一条 `{Object} [options]`
+   * 加一条 `{boolean} [options.strict]`，后来又补了一条内联形状），
+   * 结果 TS 采用前一条、只认到 `strict`，`base` 就成了"不存在的属性"。
+   * 这条规矩与其它文件里踩过的那几次是同一个：**一个参数只对应一条 `@param`**。
    *
-   * 默认不抛：`markDirty` 的防抖回调、`beforeunload` 的 `saveNow` 都是
-   * "发射即忘"，没人接这个 Promise，抛出去只会变成 unhandledrejection。
-   *
-   * 但导入备份 / 恢复出厂必须抛 —— 它们要向用户报"成功"，而以前无论写没写进去
-   * 都报成功（`saveToStorage` 内部吞掉错误、永不 reject），于是出现
-   * 「导入成功，共恢复 N 名学生」→ 重启后数据全丢。
-   *
-   * @param {Object}  [options]
-   * @param {object|null} [options.base] 合并底稿。默认由 saveToStorage 自己
-   *   在主库与降级副本之间挑；只有"刚整体改写过这份数据"的场景才从外面传进来
+   * @param {{strict?:boolean, base?:object|null}} [options]
+   *   strict：写入失败时是否把错误抛给调用方。默认不抛 ——
+   *   `markDirty` 的防抖回调、`beforeunload` 的 `saveNow` 都是"发射即忘"，
+   *   没人接这个 Promise，抛出去只会变成 unhandledrejection；
+   *   但导入备份 / 恢复出厂必须抛：它们要向用户报"成功"，而以前无论写没写进去
+   *   都报成功（`saveToStorage` 内部吞掉错误、永不 reject），于是出现
+   *   「导入成功，共恢复 N 名学生」→ 重启后数据全丢。
+   *   base：合并底稿。默认由 saveToStorage 自己在主库与降级副本之间挑；
+   *   只有「刚整体改写过这份数据」的场景才从外面传进来
    *   （见 persistMigratedData），那时调用方手里那份才是权威。
    *
    * @returns {Promise<void>}
@@ -623,7 +640,10 @@ export const useAppStore = defineStore('app', () => {
     _idbOpening = null
 
     // 3. 删除正确的库
-    await new Promise((resolve) => {
+    // `/** @type {Promise<void>} */` 不是装饰：不给的话 TS 从 `new Promise` 推出来的是
+    // `Promise<unknown>`，于是 `resolve()`（不带值）被判成「少一个参数」。
+    // 这里全是「做完就算」的场景，标清楚比每处 resolve 塞一个 undefined 干净。
+    await /** @type {Promise<void>} */ (new Promise((resolve) => {
       let req
       try {
         req = indexedDB.deleteDatabase(IDB_NAME)
@@ -634,7 +654,7 @@ export const useAppStore = defineStore('app', () => {
       req.onsuccess = () => resolve()
       req.onerror = () => resolve()
       req.onblocked = () => resolve() // 仍被占用时不阻塞流程，下面 reload 会重试
-    })
+    }))
 
     // 4. 清除降级副本
     try {
@@ -982,6 +1002,12 @@ async function idbLoad() {
   })
 }
 
+/**
+ * 往 IDB 里写一份。返回类型写出来，上下文类型才会带进 `new Promise` ——
+ * 否则 `resolve()` 同样会被判成少一个参数（理由见上面清库那段）。
+ * @param {any} data
+ * @returns {Promise<void>}
+ */
 async function idbSave(data) {
   const idb = await idbOpen()
   return new Promise((resolve, reject) => {
@@ -1173,22 +1199,27 @@ function saveToStorage(parts, { base = null } = {}) {
     // getSnapshot 的 toRaw 下仍是 Proxy，IndexedDB 的 structuredClone 会抛
     // DataCloneError 导致整批写入失败、数据退化为 localStorage —— 这里先
     // JSON 往返成纯数据，保证可克隆（数据本身都是可 JSON 化的普通对象）。
+    // 只净化**这次要写的**集合（评审 2.4）。原来把 snapshot 里全部集合都 JSON 往返
+    // 一遍，而普通一次编辑只脏一个集合 —— 等于每次保存都在做整库序列化。
+    // 没被写到的集合本来就是从存储里读出来的纯 JSON（见上面挑底稿那一段），
+    // 不需要再净化。
+    //
+    // 为什么是 JSON 往返而不是 structuredClone：嵌套进 reactive 的值（如
+    // settings.customHolidays 数组）在 toRaw 之后**仍是 Proxy**，structuredClone
+    // 会抛 DataCloneError —— 原注释记的就是这个坑。
     const clean = {}
-    for (const key of Object.keys(snapshot)) {
-      try {
-        clean[key] = JSON.parse(JSON.stringify(snapshot[key]))
-      } catch (_) {
-        clean[key] = snapshot[key]
-      }
-    }
-
     const unknown = []
     for (const part of parts) {
-      if (!Object.prototype.hasOwnProperty.call(clean, part)) {
+      if (!Object.prototype.hasOwnProperty.call(snapshot, part)) {
         // 集合名写错。以前这里会静默写入 undefined，改动看起来"保存成功"，
         // 实际什么都没存进去，且要到重启后才发现。这里明确报出来。
         unknown.push(part)
         continue
+      }
+      try {
+        clean[part] = JSON.parse(JSON.stringify(snapshot[part]))
+      } catch (_) {
+        clean[part] = snapshot[part]
       }
       data[part] = clean[part]
     }

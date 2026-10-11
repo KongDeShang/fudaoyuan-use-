@@ -1,0 +1,272 @@
+/* ==================================================
+ * 辅导员工作平台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
+/**
+ * 读工具注册表（第 3 期 · ReAct 的工具层）。
+ *
+ * ## 为什么是「包一层」而不是重写
+ *
+ * 这些能力**全都已经存在**：成绩统计在 scoreStats、谈话汇总在 talksStats、
+ * 考勤字段口径在 attendanceFields、预警扫描在 alertRules。工具层的职责只是
+ * 「把模型给的结构化参数翻译成对这些函数的调用，再把结果装进统一信封」——
+ * 一旦这里开始自己算平均分、自己判「缺勤」，就会出现第二份口径，
+ * 而那正是这个项目反复踩过的坑（成绩口径曾经在三个文件里各写一遍）。
+ *
+ * ## 两级路由（3B 的上下文预算）
+ *
+ * 15+ 个工具的定义本身就要吃掉几百 token，而 3B 只有 2048。所以不把整张表塞给模型：
+ * candidatesFor(question) 先用关键词选出**最多 5 个**候选工具，只把那几个的定义进 prompt。
+ * 一个都选不出来时给默认的一小撮，而不是全部。
+ *
+ * ## 只读
+ *
+ * 这里**只有读工具**。写操作（新增/修改/删除）一律走既有的 writeConfirm 确认卡机制，
+ * 不进这张表 —— 模型只能「提议写」，用户点了才算。
+ */
+import { ok, fail } from './toolResult'
+import { latestOf, aggregateRates } from '../scoreStats'
+import { talkStats } from '../talksStats'
+import { attType } from '../attendanceFields'
+import { scanAlerts } from '../alertRules'
+import { taskOverview } from '../taskStats'
+
+/** 数字给人看的写法：算不出来时是「—」，不是 0（0 会被当成「真的是 0」） */
+function fmt(n, digits = 1) {
+  if (!Number.isFinite(Number(n))) return '—'
+  const v = Number(n)
+  return Number.isInteger(v) ? String(v) : v.toFixed(digits)
+}
+
+function studentsOfClass(store, className) {
+  const name = String(className || '').trim()
+  if (!name) return []
+  return (store && store.students ? store.students : []).filter(s => s && s.class === name)
+}
+
+/** 这个班的学生姓名集合（考勤/谈话/成绩都按姓名关联） */
+function namesOfClass(store, className) {
+  return new Set(studentsOfClass(store, className).map(s => s && s.name).filter(Boolean))
+}
+
+export const READ_TOOLS = [
+  {
+    id: 'student.lookup',
+    label: '查学生',
+    desc: '按完整姓名查一个学生的基本信息（班级、性别、在校状态）',
+    params: [{ name: 'name', type: 'string', required: true, desc: '学生完整姓名' }],
+    keywords: ['学生', '同学', '档案', '这个人', '是谁'],
+    /** @param {ToolStore} store @param {{name?:string}} [args] 模型给的结构化参数 */
+    run(store, { name } = {}) {
+      const n = String(name || '').trim()
+      if (!n) return fail('student.lookup', '缺少学生姓名')
+      const s = (store && store.students ? store.students : []).find(x => x && x.name === n)
+      if (!s) return fail('student.lookup', '名册里没有「' + n + '」', { hint: '确认姓名是否写全，或改用班级查询' })
+      const bits = [s.class || '未填班级', s.gender || '未填性别', s.status || '']
+      return ok('student.lookup', {
+        text: s.name + '：' + bits.filter(Boolean).join('，'),
+        entities: [s.name, s.class].filter(Boolean),
+        meta: { id: s.id }
+      })
+    }
+  },
+  {
+    id: 'class.score',
+    label: '班级成绩',
+    desc: '某个班的成绩概览：有成绩科目数、平均分、及格率、不及格科次',
+    params: [{ name: 'className', type: 'string', required: true, desc: '班级名，与名册一致' }],
+    keywords: ['成绩', '分数', '挂科', '及格', '平均分', '绩点', '考试', '补考'],
+    /** @param {ToolStore} store @param {{className?:string}} [args] 模型给的结构化参数 */
+    run(store, { className } = {}) {
+      const cls = String(className || '').trim()
+      if (!cls) return fail('class.score', '缺少班级名')
+      const names = namesOfClass(store, cls)
+      if (!names.size) return fail('class.score', '名册里没有「' + cls + '」的学生', { hint: '班级名要和名册里一致' })
+      const recs = (store.scores || []).filter(r => r && names.has(r.studentName))
+      if (!recs.length) return ok('class.score', { text: cls + '还没有成绩记录', entities: [cls] })
+      // 口径：**每个学生每科取最新一条**再聚合。不能直接把这些记录丢给
+      // computeScoreStats —— 那个函数是按**科目**分组的（它服务于单个学生的
+      // 首考/补考），跨学生混在一起会把不同人的同一科并成一条。
+      const byKey = new Map()
+      for (const r of recs) {
+        const k = (r.studentName || '') + '|' + (r.subject || r.course || '未知')
+        const list = byKey.get(k)
+        if (list) list.push(r)
+        else byKey.set(k, [r])
+      }
+      const latest = [...byKey.values()].map(latestOf).filter(Boolean)
+      const st = aggregateRates(latest)
+      return ok('class.score', {
+        text: cls + '：参与统计 ' + st.total + ' 科次，平均得分率 ' + fmt(st.avgRate, 1) + '%，及格率 ' + fmt(st.passRate, 0) + '%，不及格 ' + st.failed + ' 科次',
+        numbers: [
+          { value: st.total, unit: '科次', label: '参与统计' },
+          { value: st.avgRate, unit: '%', label: '平均得分率' },
+          { value: st.passRate, unit: '%', label: '及格率' },
+          { value: st.failed, unit: '科次', label: '不及格' }
+        ],
+        entities: [cls]
+      })
+    }
+  },
+  {
+    id: 'class.attendance',
+    label: '班级考勤',
+    desc: '某个班的考勤异常汇总（缺勤/迟到/请假各多少人次）',
+    params: [{ name: 'className', type: 'string', required: true, desc: '班级名，与名册一致' }],
+    keywords: ['考勤', '缺勤', '迟到', '请假', '出勤', '旷课'],
+    /** @param {ToolStore} store @param {{className?:string}} [args] 模型给的结构化参数 */
+    run(store, { className } = {}) {
+      const cls = String(className || '').trim()
+      if (!cls) return fail('class.attendance', '缺少班级名')
+      const ids = new Set(studentsOfClass(store, cls).map(s => s && s.id).filter(Boolean))
+      if (!ids.size) return fail('class.attendance', '名册里没有「' + cls + '」的学生', { hint: '班级名要和名册里一致' })
+      const recs = (store.attendance || []).filter(a => a && ids.has(a.studentId))
+      if (!recs.length) return ok('class.attendance', { text: cls + '没有考勤异常记录', entities: [cls] })
+      const byType = new Map()
+      for (const r of recs) {
+        const t = attType(r) || '其他'
+        byType.set(t, (byType.get(t) || 0) + 1)
+      }
+      const parts = [...byType.entries()].map(([t, n]) => t + ' ' + n + ' 人次')
+      return ok('class.attendance', {
+        text: cls + '共 ' + recs.length + ' 条考勤异常：' + parts.join('，'),
+        numbers: [
+          { value: recs.length, unit: '人次', label: '考勤异常总数' },
+          ...[...byType.entries()].map(([t, n]) => ({ value: n, unit: '人次', label: t }))
+        ],
+        entities: [cls]
+      })
+    }
+  },
+  {
+    id: 'class.talks',
+    label: '班级谈话',
+    desc: '某个班的谈心谈话汇总：总数、本月数、待回访、逾期回访、涉及学生数',
+    params: [{ name: 'className', type: 'string', required: true, desc: '班级名，与名册一致' }],
+    keywords: ['谈话', '谈心', '回访', '约谈'],
+    /** @param {ToolStore} store @param {{className?:string}} [args] 模型给的结构化参数 */
+    run(store, { className } = {}) {
+      const cls = String(className || '').trim()
+      if (!cls) return fail('class.talks', '缺少班级名')
+      const names = namesOfClass(store, cls)
+      if (!names.size) return fail('class.talks', '名册里没有「' + cls + '」的学生', { hint: '班级名要和名册里一致' })
+      const recs = (store.talks || []).filter(t => t && names.has(t.studentName))
+      const st = talkStats(recs)
+      return ok('class.talks', {
+        text: cls + '：谈话共 ' + st.total + ' 次，本月 ' + st.month + ' 次，待回访 ' + st.followUp + ' 次，逾期 ' + st.overdue + ' 次，涉及 ' + st.students + ' 人',
+        numbers: [
+          { value: st.total, unit: '次', label: '谈话总数' },
+          { value: st.month, unit: '次', label: '本月谈话' },
+          { value: st.followUp, unit: '次', label: '待回访' },
+          { value: st.overdue, unit: '次', label: '逾期回访' },
+          { value: st.students, unit: '人', label: '涉及学生' }
+        ],
+        entities: [cls]
+      })
+    }
+  },
+  {
+    id: 'alert.scan',
+    label: '预警扫描',
+    desc: '扫描预警（可按班）：按严重度汇总条数，并举出前几条',
+    params: [{ name: 'className', type: 'string', required: false, desc: '只看这个班；不填=全校' }],
+    keywords: ['预警', '风险', '异常', '重点关注', '需要关注', '警示'],
+    /** @param {ToolStore} store @param {{className?:string}} [args] 模型给的结构化参数 */
+    run(store, { className } = {}) {
+      const cls = String(className || '').trim()
+      let alerts = scanAlerts(store || {}, {})
+      if (cls) {
+        const names = namesOfClass(store, cls)
+        if (!names.size) return fail('alert.scan', '名册里没有「' + cls + '」的学生', { hint: '班级名要和名册里一致' })
+        alerts = alerts.filter(a => a && names.has(a.studentName))
+      }
+      const scope = cls || '全校'
+      if (!alerts.length) return ok('alert.scan', { text: scope + '当前没有预警', entities: cls ? [cls] : [] })
+      const bySeverity = new Map()
+      for (const a of alerts) {
+        const k = a.severity || '一般'
+        bySeverity.set(k, (bySeverity.get(k) || 0) + 1)
+      }
+      const head = alerts.slice(0, 3).map(a => (a.studentName || '') + '：' + (a.message || a.ruleName || '')).join('；')
+      return ok('alert.scan', {
+        text: scope + '共 ' + alerts.length + ' 条预警（' + [...bySeverity.entries()].map(([k, v]) => k + ' ' + v).join('，') + '）。例如：' + head,
+        numbers: [
+          { value: alerts.length, unit: '条', label: '预警总数' },
+          ...[...bySeverity.entries()].map(([k, v]) => ({ value: v, unit: '条', label: k }))
+        ],
+        entities: [cls, ...alerts.slice(0, 3).map(a => a.studentName)].filter(Boolean)
+      })
+    }
+  },
+  {
+    id: 'task.summary',
+    label: '任务总览',
+    desc: '工作任务总览：总数、待办、进行中、已完成、完成率、逾期（含高优先级逾期）',
+    params: [],
+    keywords: ['任务', '待办', '事项', '逾期', '完成率'],
+    run(store) {
+      const o = taskOverview((store && store.tasks) || [])
+      const rate = o.total ? Math.round(o.done / o.total * 100) : null
+      return ok('task.summary', {
+        text: '任务共 ' + o.total + ' 项：待办 ' + o.todo + '，进行中 ' + o.doing + '，已完成 ' + o.done
+          + (rate === null ? '' : '（完成率 ' + rate + '%）')
+          + '，逾期 ' + o.overdue + '（其中高优先级 ' + o.overdueHigh + '）',
+        numbers: [
+          { value: o.total, unit: '项', label: '任务总数' },
+          { value: o.todo, unit: '项', label: '待办' },
+          { value: o.doing, unit: '项', label: '进行中' },
+          { value: o.done, unit: '项', label: '已完成' },
+          { value: rate, unit: '%', label: '完成率' },
+          { value: o.overdue, unit: '项', label: '逾期' },
+          { value: o.overdueHigh, unit: '项', label: '高优先级逾期' }
+        ]
+      })
+    }
+  }
+]
+
+/**
+ * 读工具能看到的 store 切面 —— 只列这一层真正会读的集合，不是整个 appStore。
+ * 写窄一点有好处：哪天某个工具偷偷去读 `store.domestic`，类型检查会当场拦下。
+ * @typedef {{students?:Array, scores?:Array, attendance?:Array, talks?:Array, tasks?:Array}} ToolStore
+ */
+
+const BY_ID = new Map(READ_TOOLS.map(t => [t.id, t]))
+
+/** 按 id 取工具；不认识的返回 null（调用方必须处理，不许静默当成没有） */
+export function findTool(id) {
+  return BY_ID.get(String(id || '')) || null
+}
+
+/**
+ * 两级路由的第一级：按关键词选出**最多 max 个**候选工具。
+ * 一个都命中不了时给默认的一小撮（READ_TOOLS 的前 max 个），而不是全表。
+ */
+export function candidatesFor(question, { max = 5 } = {}) {
+  const q = String(question || '')
+  const hit = READ_TOOLS
+    .map(t => ({ t, n: t.keywords.filter(k => q.includes(k)).length }))
+    .filter(x => x.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .map(x => x.t)
+  const limit = Number.isFinite(max) && max > 0 ? Math.floor(max) : 5
+  return (hit.length ? hit : READ_TOOLS).slice(0, limit)
+}
+
+/**
+ * 统一执行入口。**永不抛**：不认识的工具与工具内部异常都变成 fail 结果，
+ * 交回循环当 Observation（模型看到「这条路走不通」，可以换一条）。
+ */
+export function runTool(id, store, args) {
+  const tool = findTool(id)
+  if (!tool) return fail(String(id || ''), '没有这个工具', { hint: '只能用候选清单里的工具' })
+  try {
+    return tool.run(store, args || {})
+  } catch (e) {
+    return fail(tool.id, (e && e.message) || String(e), { hint: '换个参数或换个工具再试' })
+  }
+}

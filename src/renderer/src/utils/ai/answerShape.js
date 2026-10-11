@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 输出形态的**能力表 + 渲染**：把同一批记录答成排名 / 分组 / 趋势 / 对比。
@@ -183,6 +186,15 @@ const countMetric = (label, unit) => ({ label, unit, isCount: true, additive: tr
 const CARD_ROWS_IN_BUBBLE = 12
 
 /** 把一批 {label, value} 原样装进卡片 —— **不截**，截是视图的事（见上面约定 ③） */
+/**
+ * 形态渲染的结果：**要么**给一份草稿，**要么**说清这个域为什么答不了这个视角。
+ *
+ * 显式声明它是这一批类型化最要紧的一步：不写出来时，各条 return 被 TS 合成
+ * `{ok: boolean, …}`（`true` 被拓宽成 `boolean`），于是每处 return 都对不上
+ * `{ok:true, draft} | {ok:false, why}` —— 一处根因、四处报错。
+ * @typedef {{ok:true, draft:Object} | {ok:false, why:string}} ShapeRenderResult
+ */
+
 function cardRows(rows) {
   return { rows: rows.slice() }
 }
@@ -415,7 +427,13 @@ SHAPE_SPECS.meeting = {
  * （`shapeNoteLines`）和真正渲染（`renderShape`）读的是同一个结论，
  * 不会出现"数字按排名答了、末尾却说排名做不了"。
  *
- * @returns {{ok:true} | {ok:false, why:string}} why 是写给用户看的一句话
+ * 返回 `{ok:boolean, why?:string}` 而**不是**「真/假两个形状的联合」：
+ * 这一版的 TS 不对 JSDoc 声明的联合做判别收窄（`if (!r.ok) r.why` 会报
+ * 「{ok:true} 上没有 why」），于是三处调用点都得手写兜底。
+ * 写成带可选字段的单一形状，取值处就只需处理"没有 why"这一种情况 ——
+ * 而那种情况本来就该有兜底文案，不该把 undefined 印到界面上。
+ *
+ * @returns {{ok:boolean, why?:string}} why 是写给用户看的一句话
  */
 export function shapeSupportOf(domainKey, shape) {
   const spec = SHAPE_SPECS[domainKey]
@@ -612,6 +630,7 @@ function byCountDesc(a, b) {
 }
 
 /** 排名 ── 按人（或按组）切堆，按度量排序取前 N */
+/** @returns {ShapeRenderResult} */
 function renderRank(spec, rows, shape, ctx) {
   const metric = pickMetric(spec, shape)
   let sets
@@ -720,6 +739,7 @@ function renderRank(spec, rows, shape, ctx) {
  * 刻意**不画卡片**：这里的主语是一个标量（人均），不是一批可以排排坐的行；
  * 要给分布就直接问「谁挂科最多」，那才是排名形态该答的问题。
  */
+/** @returns {ShapeRenderResult} */
 function renderPerCapita(spec, rows, shape, ctx) {
   const metric = perCapitaMetricOf(spec, shape)
   if (!metric) return { ok: false, why: '这类数据没有可以摊到人头上的量' }
@@ -765,6 +785,7 @@ function renderPerCapita(spec, rows, shape, ctx) {
 }
 
 /** 分组 ── 按字段切堆，逐堆报条数与度量 */
+/** @returns {ShapeRenderResult} */
 function renderGroup(spec, rows, shape, ctx) {
   const keys = spec.groupKeys || []
   if (!keys.length) return { ok: false, why: '这类数据没有可用的分组维度' }
@@ -820,6 +841,7 @@ function renderGroup(spec, rows, shape, ctx) {
 }
 
 /** 趋势 ── 按时间切堆。桶由 query.trend 生成，**空桶保留**（"这个月 0 次"必须看得见） */
+/** @returns {ShapeRenderResult} */
 function renderTrend(spec, rows, shape, ctx) {
   if (!spec.dateField) return { ok: false, why: '这类数据没有日期字段，画不出趋势' }
   const unit = shape.unit || 'month'
@@ -878,10 +900,15 @@ function sideRows(side, rows, spec, lookup) {
 }
 
 /** 对比 ── 切成两堆，报两边度量与差值 */
+/** @returns {ShapeRenderResult} */
 function renderCompare(spec, rows, shape, ctx) {
   const sides = shape.sides || []
   if (sides.length < 2) {
-    return { ok: false, why: shapeSupportOf('scores', shape).why }
+    // 联合类型上不能直接取 .why（{ok:true} 那一支没有这个字段），先收窄。
+    // 兜一句固定文案：走到这里一定是要说"为什么不行"，`why` 不能是 undefined，
+    // 否则界面上会原样打出一个 undefined。
+    const support = shapeSupportOf('scores', shape)
+    return { ok: false, why: support.why || '对比需要两侧的数据' }
   }
   const metric = pickMetric(spec, shape)
   // 空侧的取值：**条数类度量是 0，其余是 null**。
@@ -970,11 +997,11 @@ function renderCompare(spec, rows, shape, ctx) {
  *   绝不能在这里重新取全量（那会把 3a 的筛选效果抹掉）
  * @param {Object} shape queryShape.parseShape 的结果
  * @param {Object} opts 需要 lookup / now
- * @returns {{ok:true, draft:Object} | {ok:false, why:string}}
+ * @returns {ShapeRenderResult}
  */
 export function renderShape(domainKey, rows, shape, opts = {}) {
   const support = shapeSupportOf(domainKey, shape)
-  if (!support.ok) return support
+  if (!support.ok) return { ok: false, why: support.why || '这个视角在这里用不了' }
   const spec = SHAPE_SPECS[domainKey]
   const ctx = {
     lookup: opts.lookup || (() => null),
@@ -1034,7 +1061,7 @@ export function shapeNoteLines(hits, opts) {
   const notes = []
   for (const it of hits) {
     const s = shapeSupportOf(it.id, shape)
-    if (!s.ok) notes.push({ title: it.title, why: s.why })
+    if (!s.ok) notes.push({ title: it.title, why: s.why || '这个视角在这里用不了' })
   }
   if (!notes.length) return []
   // 所有栏目都说同样的话时合并成一句：这种情形的根因在**问题本身**

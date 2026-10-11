@@ -1,5 +1,5 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
@@ -189,8 +189,8 @@
               <!-- 「明细」：给卡片这一组起个名字。以前卡片直接跟在正文后面，
                    没有任何标记说"这以下是同一批数字的图"。只在真有柱子或时间点
                    （`hasDetail`）时印 —— 纯 CSV 卡没有明细可叫，它自己写着行数。 -->
-              <div v-if="hasDetail(msg.cards)" class="ans-sec">明细</div>
-              <div v-for="(c, ci) in msg.cards" :key="ci" class="ans-card">
+              <div v-if="hasDetail(displayCards(msg))" class="ans-sec">明细</div>
+              <div v-for="(c, ci) in displayCards(msg)" :key="ci" class="ans-card">
                 <div class="ans-card__head">
                   <!-- 标题与提要同一句话、且整段只有这一张卡时藏起来
                        （`cardTitleRedundant`）—— 那时它纯粹是把上一行又印一遍。
@@ -289,7 +289,7 @@
               <el-icon><MagicStick /></el-icon>
               <span>AI 润色 · 仅供参考</span>
             </div>
-            <div class="chat-msg__text">{{ msg.content }}</div>
+            <div class="chat-msg__text">{{ displayText(msg.content) }}</div>
           </div>
 
           <div v-if="msg.narrationLabel" class="chat-msg__note ans-narration-note">
@@ -457,6 +457,8 @@
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
           </div>
 
+          <AgentTracePanel v-if="msg.trace && msg.trace.length" :trace="displayTrace(msg)" />
+
           <div class="chat-msg__foot">
             <div class="chat-msg__tools">
               <el-button link size="small" @click="copyAnswer(msg)">
@@ -482,7 +484,7 @@
 
         <!-- 用户消息：还是原来那个单气泡 -->
         <div v-else class="chat-msg__content">
-          <div class="chat-msg__text">{{ msg.content }}</div>
+          <div class="chat-msg__text">{{ displayText(msg.content) }}</div>
           <div class="chat-msg__time">{{ msg.time }}</div>
         </div>
       </div>
@@ -563,6 +565,7 @@
  * 本来就不属于某个视图 —— 用户不会认为"切到成绩页之后刚才的对话就是另一场"。
  */
 import { ref, computed, watch, onMounted, nextTick } from 'vue'
+
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { useFeature } from '../../features/useFeature'
@@ -581,6 +584,12 @@ import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
 import { LANDING_URL } from '../../utils/version'
 import { useTierStore } from '../../features/tierStore'
+// 推理过程面板（第 3 期收尾）：已抽成独立组件 —— 它只认一个 prop，
+// 于是能**不带任何 mock** 挂起来测（AiChatPanel 自己要拖进路由/store/element-plus 一大串）
+import AgentTracePanel from './AgentTracePanel.vue'
+// 演示模式脱敏（第 6 期）：报告页是「离开界面」的出口之一
+import { demoNamesOf, maskTextForDemo, maskStringsForDemo } from '../../utils/demoMask'
+
 
 defineProps({
   /** 抽屉里的窄面板：气泡更宽、欢迎块更小、输入框一行 */
@@ -662,8 +671,26 @@ function richSegments(text) {
  * 读的是 `msg.shown` 而**不是** `msg.authority`：后者是全文，给复制/报告/转待办用。
  * 打字机打的也是 `shown`，所以不存在"打完字再塌一下"。
  */
+/**
+ * 演示模式的**显示投影**（第 6 期）。
+ *
+ * 刻意放在渲染这一层、而不是构造消息时：`msg.authority`（权威结论全文）
+ * **一个字都不动** —— 它只被写一次，报告页与导出各自按需打码，这条不变式不能破。
+ *
+ * 为什么是一个投影，而不是「在渲染文字那里加一行」：气泡里的姓名不止在正文里 ——
+ * 卡片标签、润色段、推理过程、复制按钮，五条路都会带出去。
+ * **只堵一条比不堵更危险**：它看起来受保护了，实际还在漏。
+ */
+const demoNames = computed(() => demoNamesOf(store))
+function displayText (s) { return demoNames.value.length ? maskTextForDemo(s, demoNames.value) : s }
+function displayValue (v) { return demoNames.value.length ? maskStringsForDemo(v, demoNames.value) : v }
+/** 卡片整棵打码：标题、度量名、标签、提要都在里面（柱子高度那些数字不受影响） */
+function displayCards (msg) { return displayValue((msg && msg.cards) || []) }
+function displayTrace (msg) { return displayValue((msg && msg.trace) || []) }
+
 function shownLines(msg) {
-  return String((msg && msg.shown) || '').split('\n')
+  // 打码在切段之前：于是被打了码的姓名不会变成可点链接（点开会是真实学生）
+  return String((msg && msg.shown) || '').split('\n').map(displayText)
 }
 
 /**
@@ -672,7 +699,7 @@ function shownLines(msg) {
  * 所以这个判断与是哪一张卡片无关（多卡片时它恒为假），模板里直接传 `msg`。
  */
 function showCardTitle(msg) {
-  return !cardTitleRedundant((msg && msg.shown) || '', (msg && msg.cards) || [])
+  return !cardTitleRedundant(displayText((msg && msg.shown) || ''), displayCards(msg))
 }
 
 function goStudent(id) {
@@ -1055,7 +1082,11 @@ function onScroll() {
  *      Blob URL 延时回收：新窗口可能还在加载，立刻 revoke 会让它白屏。 */
 async function openReport (msg) {
   const question = msg.question || msg.content || ''
+  // 演示模式（第 6 期）：把名册里的姓名交给报告页，让它把正文与卡片里的姓名打掉。
+  // 报告是要打印/存档/发出去的东西 —— 录屏时点「查看完整报告」就带出明文，
+  // 是这个开关存在的理由之一。
   const html = buildHtmlReport({
+    demoNames: demoNamesOf(store),
     question,
     authority: msg.authority,
     // 模块导出的卡片只记了模块 id：CSV 正文在**这一刻**按当前数据现生成

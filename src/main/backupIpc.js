@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 备份相关的 IPC（导出 / 导入 / 自动备份 / 选目录）。
@@ -103,7 +106,7 @@ function writeJson(file, payload) {
 /**
  * 只保留最近的 20 份。
  *
- * **只删自己写出来的文件**（前缀 `教育工作台-自动备份-`）——目录可配置之后，
+ * **只删自己写出来的文件**（前缀 `辅导员工作平台-自动备份-`）——目录可配置之后，
  * 用户完全可能把备份目录指到一个**本来就有别的东西**的文件夹（D 盘的一个数据目录、
  * U 盘的根目录）。以前这里筛的是 `f.endsWith('.json')`，在旧行为下没问题
  * （目录是应用自己建的，只有自己写的东西），目录一可配置就变成了"删用户的文件"。
@@ -160,6 +163,9 @@ function hasOurBackups(dir) {
  * @param {() => import('electron').BrowserWindow|undefined} deps.getWindow 对话框父窗口
  * @param {() => string} deps.userDataDir 取 userData 目录（探针可指向临时目录）
  * @param {Object} [deps.dialogApi] 文件对话框，默认 electron 的 dialog。
+ * @param {{mark:(version:string)=>void}|null} [deps.preUpdateBackup] 更新前备份的守卫
+ *   （`mark` 用来给安装放行；不传就没有这条通道）。
+ *   必须在注释里声明：不写的话 `deps.preUpdateBackup` 会被当成"不存在的属性"。
  *   可注入是为了让探针能真的走一遍"选目录 → 记进清单 → 自动备份写进去"这条链，
  *   而不是把 handler 抄一份到测试里再验自己抄的那份。
  * @param {() => string} [deps.currentVersion] 当前运行的应用版本（app.getVersion()）。
@@ -181,7 +187,7 @@ function registerBackupIpc({
     const suggested = path.basename(String(options?.filename || '')).trim()
     const result = await dlg.showSaveDialog(getWindow(), {
       title: '导出备份',
-      defaultPath: suggested || `教育工作台-备份-${todayStr()}.json`,
+      defaultPath: suggested || `辅导员工作平台-备份-${todayStr()}.json`,
       filters: [{ name: 'JSON', extensions: ['json'] }]
     })
     if (result.canceled || !result.filePath) return { ok: false, canceled: true }

@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 本地模型叙述层
+ * 辅导员工作平台 - 本地模型叙述层
  *
  * 把规则层已经核实的结论（纯文本）交给本地模型改写成"人话"。
  * 铁律（与"可审计 AI"叙事一致）：
@@ -114,7 +116,7 @@ export function buildNarratePrompt(conclusionText) {
   const text = String(conclusionText || '').trim()
   if (!text) return ''
   return [
-    '你是教育工作台的数据叙述助理。请把下面这段已经核实的统计结论，逐条复述要点，改写成几句通顺的中文说明，给高校辅导员看。',
+    '你是辅导员工作平台的数据叙述助理。请把下面这段已经核实的统计结论，逐条复述要点，改写成几句通顺的中文说明，给高校辅导员看。',
     '要求：只润色表达、逐条复述，禁止新增、删减或改写任何数字、姓名、班级、日期、比例等事实；原结论中的数字与姓名必须原样保留。',
     '重要：不要使用任何序号、编号或项目符号（如 加括号的编号、第一、其一），直接按要点自然连成通顺的话。',
     '重要：不要提到原结论中没有的任何学生、班级或数值。',
@@ -131,7 +133,16 @@ export function buildNarratePrompt(conclusionText) {
  * 把已经显示出去的字再收回来，那是"假装成功"的另一种写法。
  *
  * @param {string} text 结论纯文本
- * @returns {Promise<{mode:'local'|'fallback', text?:string, reason?:string}>}
+ * 返回形状照实写全 —— 失败时这里还会带 `error`（实现层原文，只给日志），
+ * 缓存命中带 `cached`；`hit` / `violations` / `placeholders` 三个都是**校验器原样带回的**
+ * 东西，形状由那边决定（`hit` 是判据名、`placeholders` 有时是条数有时是清单），
+ * 这一层只转发、不解释，所以按事实写成 any，不硬套一个形状（我前两版都猜错了）。
+ * `mode` 写成 `string` 而不是 `'local'|'fallback'`：它的值由上面那些分支算出来，
+ * TS 推成 string，为它到处加字面量断言不值当（取值范围见下面那行说明）。
+ *
+ * @returns {Promise<{mode:string, text?:string, reason?:string, error?:string, cached?:boolean,
+ *   hit?:any, violations?:any, placeholders?:any}>}
+ *   mode 只会是 local / fallback 两个之一。
  */
 export async function narrateConclusion(text, opts = {}) {
   return narrateConclusionStream(text, opts)
@@ -151,7 +162,8 @@ export async function narrateConclusion(text, opts = {}) {
  * 不是这里 —— 守卫顺序与具名 reason 一个字都不用动。
  *
  * @param {string} text 结论纯文本
- * @param {{ maxChars?: number, onChunk?: (t:string)=>void }} opts
+ * @param {{ maxChars?: number, onChunk?: (t:string)=>void, entities?: string[],
+ *   knownEntities?: string[] }} opts
  */
 export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, entities = [], knownEntities = [] } = {}) {
   if (!isNarrationEnabled()) return { mode: 'fallback', reason: 'narration-off' }

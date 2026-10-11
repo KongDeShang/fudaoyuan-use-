@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 考勤记录的字段读取 —— 全项目**唯一**一处。
@@ -98,6 +100,29 @@ export function attEndPeriod(r) {
   if (!r) return null
   const v = r.endPeriod ?? r.startPeriod ?? r.period
   return v == null || v === '' ? null : Number(v)
+}
+
+/**
+ * 这条考勤记录是否覆盖 (dateStr, period) 这个格子 —— **判定只有这一处**。
+ *
+ * 从 Attendance.vue 的 recordOf 里抽出来（评审 2.3）：那段原先在模板里逐格调用，
+ * 每次对**全表** attendance 做 find，一屏 7×N 个格子就是数百次全表扫描。
+ * 抽成纯函数之后，区间闭合与「缺省节次」这两个最容易写错的边界能被单测钉住。
+ */
+export function attCovers(r, dateStr, period) {
+  if (!r) return false
+  return attStartDate(r) <= dateStr && dateStr <= attEndDate(r) &&
+    (attStartPeriod(r) ?? -1) <= period && period <= (attEndPeriod(r) ?? 999)
+}
+
+/**
+ * 预筛：这个学生的考勤记录。渲染路径上先筛一次、再在结果里 find，
+ * 把每个格子的代价从「全表」降到「这个人的记录数」。
+ * studentId 为空时返回空数组（没选中学生就没有格子记录可显示）。
+ */
+export function attRecordsOf(records, studentId) {
+  if (!studentId) return []
+  return (Array.isArray(records) ? records : []).filter(a => a && a.studentId === studentId)
 }
 
 /** 说明：新记录 `reason`，旧记录 `notes` */

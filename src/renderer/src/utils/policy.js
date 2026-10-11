@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 政策文件库的**字段与口径**（批次七 · 7A）。
@@ -15,11 +17,22 @@
  * summary/content/notes。下面这些函数一律**只读不补**：不给旧记录安一个它本来
  * 没有的状态，缺什么就是空什么，界面显示「未标注」。
  */
+/**
+ * 一条政策记录的字段形状（这一层只读不补：缺什么就是空什么，界面上显示「未标注」）。
+ * 列全之后，`record.title` 这类取值才不再被当成「在 object 上乱取属性」。
+ * @typedef {{id?:string, title?:string, docNo?:string, issuer?:string, category?:string,
+ *   status?:string, date?:string, summary?:string, notes?:string, tags?:string,
+ *   content?:string, parsed?:object, attachments?:Array}} PolicyRecord
+ */
+
 import { splitTokens, joinTokens } from './nameList'
 // 「这个地址能不能放进链接」的判定只有一处（safeUrl），出处里给的原文地址
 // 与列表页上的外链必须是同一套口径 —— 两套的话，会出现"列表里点得开、
 // AI 的出处里点不开"这种没人查得出来的差别。
 import { safeUrl } from './safeUrl'
+// 同义词/概念展开（第 4 期）：把「挂科」这类口语词接到官方写法上。
+// 数据与展开规则都在 policySynonyms，避免检索口径在这一层又长出一份。
+import { expandPolicyQuery } from './policySynonyms'
 // 扩展名的取法只有 docParser 那一份（它本来就是"认文件类型"的地方）。
 // 这里自己再写一个正则的话，"哪些扩展名算 PDF"迟早会有两种答案。
 import { extOf } from './docParser'
@@ -165,9 +178,9 @@ export function policyYear(record) {
  * 页码只在真的分页时才出现（docx / txt 没有页的概念，pages 里那一条 n 为 null），
  * 拼一个「第 0 页」出来比不写页码更糟。
  *
- * @param {object} record
+ * @param {PolicyRecord} record
  * @param {number|null} pageNo
- * @param {{ year?: boolean, clause?: string }} [extra] 7D 的 AI 回答要那两个：
+ * @param {{ year?: boolean, clause?: string }} [extra] 政策问答（第 7 批 · D）要那两个：
  *   `year` 把年份写进标题后面（同一份文件有多个版本时，这是区分版本的唯一线索），
  *   `clause` 是「第×条」——**原文里就有的那几个字**，不是我们编的序号。
  */
@@ -427,7 +440,8 @@ export function hasSearchableText(record) {
  * 东西，不如不存：记录就落在「有附件、没有正文」，这与事实相符，用户还能在详情里
  * 点「现在提取」再试一次，那时失败原因原样报给他。
  *
- * @param {object|null} result parseDocumentFile 的返回值
+ * @param {{ok?:boolean, kind?:string, pages?:Array, chars?:number, truncated?:boolean,
+ *   note?:string, at?:string}|null} result parseDocumentFile 的返回值
  */
 export function parsedFromResult(result) {
   if (!result || result.ok !== true) return null
@@ -542,15 +556,33 @@ export function policyMetaText(record) {
  *
  * 「或」看着更宽松，但搜两个词的人想要的是交集；用「或」的话，第二个词等于没输入。
  * 轻字段先命中就不碰正文；剩下的词才去正文里找。
+ *
+ * ── 第 4 期：同义词展开 ──
+ * 在「与」的基础上加了一层：一个词若命中同义词组，**组内算「或」**（搜「挂科」
+ * 也能命中写「学业预警」的文件）；而组间仍是「与」。中文查询常常不带空格，
+ * 所以整句里出现过的组同样算数 —— 否则「学生挂科怎么办」切出来是一整句，
+ * 字面匹配必然落空。展开规则与词表都在 policySynonyms.js。
  */
 export function recordMatches(record, terms) {
-  const list = Array.isArray(terms) ? terms : parseQuery(terms)
-  if (!list.length) return true
+  const q = expandPolicyQuery(terms)
+  if (!q.required.length && !q.concepts.length) return true
   const meta = policyMetaText(record).toLowerCase()
-  const rest = list.filter(t => !meta.includes(t))
-  if (!rest.length) return true
-  const body = policyText(record).toLowerCase()
-  return rest.every(t => body.includes(t))
+  // 正文懒取：轻字段就能满足时一个字都不读（有的正文十几万字，见上面注释）
+  let body = null
+  const bodyOf = () => (body === null ? (body = policyText(record).toLowerCase()) : body)
+  // 概念：组内**任意一个**命中即可（「资助」也认「助学金」）
+  for (const group of q.concepts) {
+    if (group.some(w => meta.includes(w))) continue
+    if (group.some(w => bodyOf().includes(w))) continue
+    return false
+  }
+  // 剩下的词仍按字面「与」
+  for (const t of q.required) {
+    if (meta.includes(t)) continue
+    if (bodyOf().includes(t)) continue
+    return false
+  }
+  return true
 }
 
 /**

@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 本地模型的档位闸门（评审 0.8）。
@@ -65,7 +67,10 @@ function effectiveTier(license) {
  *
  * @param {string} modelId 模型档位 id（light / plus / strong）
  * @param {{activated?:boolean, tier?:string}} license
- * @returns {{ok:true}|{ok:false, tier:string, requires:string, error:string}}
+ * 返回写成带可选字段的**单一形状**（本项目定式：这一版 TS 不对 JSDoc 联合做收窄，
+ * 写成联合时调用方 `access.requires` 会报"另一支没有这个字段"）。
+ *
+ * @returns {{ok:boolean, tier?:string, requires?:string, error?:string}}
  *   认不出的 id 一律放行 —— 那不是这条闸门该管的事（下载那一侧会如实报「未知档位」）。
  */
 function checkModelAccess(modelId, license) {

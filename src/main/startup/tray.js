@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 托盘 + 后台驻留（v2.3 阶段 D）。
@@ -11,7 +14,7 @@
  * 而"退出后台运行"这件事，在原来 `window-all-closed → app.quit()` 的写法下
  * 根本不成立——点关闭窗口就直接退出了。所以这里先补"最小化到托盘后台驻留"：
  *   · 点窗口关闭按钮 → 不退出，`hide()` 到托盘，进程继续跑（模型常驻、采集心跳照走）；
- *   · 点托盘图标 / 托盘菜单「打开教育工作台」→ 还原窗口 + 发 `startup:restored`，
+ *   · 点托盘图标 / 托盘菜单「打开辅导员工作平台」→ 还原窗口 + 发 `startup:restored`，
  *     渲染层的 StartupGate 据此重播开机动画与界面锁；
  *   · 托盘菜单「退出」→ 真正退出（destroy 窗口后 app.quit，走 before-quit 的模型释放）。
  *
@@ -45,11 +48,11 @@ function createAppTray({ getWindow, onOpen, onQuit }) {
   }
 
   const tray = new Tray(icon)
-  tray.setToolTip('教育工作台 · 已驻留后台，点击打开')
+  tray.setToolTip('辅导员工作平台 · 已驻留后台，点击打开')
 
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: '打开教育工作台', click: () => onOpen() },
+      { label: '打开辅导员工作平台', click: () => onOpen() },
       { type: 'separator' },
       { label: '退出', click: () => onQuit() }
     ])

@@ -72,14 +72,42 @@ function walk(dir, base = dir) {
 
 let failed = 0
 
+/**
+ * 遍历时要跳过的目录名。
+ *
+ * ⚠️ 这几项**必须跳过**，否则这个门禁会变成"狼来了"：
+ * 跑一次测试就会在 `src/renderer/node_modules/.vite/vitest/` 下写一个 results.json，
+ * 它比 dist 新 —— 于是**源码一个字没动**，检查也会报「渲染层源码比 dist 新」。
+ * 一个需要人肉忽略的门禁等于没有门禁（这条是跑完测试再验证时当场发现的）。
+ */
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.vite', '.cache'])
+
+/**
+ * 遍历时要跳过的**文件**：工具生成的东西，不进 bundle，也就与「dist 是不是当前源码的产物」无关。
+ *
+ * ⚠️ 同样是「必须有，否则变狼来了」：
+ * unplugin-auto-import / unplugin-vue-components 会在 `src/renderer/` 根下生成
+ * `auto-imports.d.ts` 与 `components.d.ts`，而它们是在**开发服务器或测试跑起来时**写的 ——
+ * 于是 `npm run verify`（构建在最后一步）之后只要再跑一次冒烟，这两个文件就比 dist 新，
+ * 检查又会报「渲染层源码比 dist 新」。
+ *
+ * 判据按**类型**给（`.d.ts` 一概不看）而不是按文件名：这样以后再加生成器也不会再踩一次。
+ * 这个检查真正关心的是「打进 bundle 的东西有没有变」，而 `.d.ts` 一个字节都不会进 bundle。
+ */
+function isGeneratedFile(name) {
+  return name.endsWith('.d.ts')
+}
+
 function newestMtime(dir) {
   let newest = 0
   const rec = (d) => {
     for (const name of readdirSync(d)) {
+      // 点开头的（.vite/.cache/.DS_Store…）一律不看：它们是工具产物，不是渲染层源码
+      if (SKIP_DIRS.has(name) || name.startsWith('.')) continue
       const p = join(d, name)
       const st = statSync(p)
       if (st.isDirectory()) rec(p)
-      else if (st.mtimeMs > newest) newest = st.mtimeMs
+      else if (!isGeneratedFile(name) && st.mtimeMs > newest) newest = st.mtimeMs
     }
   }
   if (existsSync(dir)) rec(dir)
@@ -145,7 +173,7 @@ for (const dir of dirs) {
     //    Electron 的 userData 是 `%APPDATA%\<app.getName()>`，而 app.getName() 读的
     //    正是包里那个 package.json 的 `productName || name`。build/installer.nsh 的
     //    两页欢迎文字把这个目录写给用户看（让他按那儿去备份、去放心），所以两者
-    //    必须对得上。2026-10-05 发现真漏过：那两页写的是 exe 的名字（教育工作台），
+    //    必须对得上。2026-10-05 发现真漏过：那两页写的是 exe 的名字（辅导员工作平台），
     //    包里的 name 却是 edu-workbench（没有 productName）—— 向导把一个**不存在
     //    的文件夹**指给用户，而他打开找不到，只会以为卸载已经删掉了数据。
     //    单元测试钉的是源码、构建日志对此一声不吭，所以要在真产物上再钉一遍。

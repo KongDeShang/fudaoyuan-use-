@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 备份交互流程 —— 导出/导入的对话框、口令、文件选择与提示的唯一实现。
@@ -148,7 +150,7 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
   const payload = buildBackupPayload(store)
   const date = toDateStr()
   let outgoing = payload
-  let filename = `教育工作台-备份-${date}.json`
+  let filename = `辅导员工作平台-备份-${date}.json`
 
   if (encrypted) {
     const password = await askNewPassword()
@@ -162,7 +164,7 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
     } finally {
       loading.close()
     }
-    filename = `教育工作台-加密备份-${date}.json`
+    filename = `辅导员工作平台-加密备份-${date}.json`
   }
 
   // IPC 抛异常时**不要**让它冒出去：这个函数的返回值以前没人接，
@@ -201,7 +203,8 @@ export async function exportBackupFlow(store, { encrypted = false } = {}) {
  * **不加加密选项**：留底本来就是"出问题时取证用的那一份"，再加一道口令，
  * 用户在最慌的时候多一个可能忘掉的东西。要不要加密备份由「导出全部数据」那边负责。
  *
- * @returns {Promise<{ok:boolean, canceled?:boolean, error?:string}>}
+ * @returns {Promise<{ok:boolean, path?:string, canceled?:boolean, error?:string}>}
+ *   path：主进程返回的落盘路径（成功时才在）。
  */
 export async function exportMigrationBackupFlow() {
   const b = await readMigrationBackup()
@@ -218,7 +221,7 @@ export async function exportMigrationBackupFlow() {
   }
 
   const payload = migrationBackupPayload(b, BACKUP_VERSION)
-  const filename = `教育工作台-迁移前留底-${toDateStr()}.json`
+  const filename = `辅导员工作平台-迁移前留底-${toDateStr()}.json`
 
   let ipcError = ''
   if (isElectron()) {
@@ -386,7 +389,10 @@ export async function importBackupFlow(store) {
  * 失败时把**原因**写进 settings（F5）并返回给调用方 —— 以前这里只回一个
  * `{ ok: false }`，调用方的 catch 又是空的，于是"自动备份早就停了"没有任何痕迹。
  *
- * @returns {{ ok: boolean, path?: string, dir?: string, error?: string }}
+ * ⚠️ 这是个 async 函数，`@returns` 必须写成 `Promise<…>`（少写会报 TS1064）。
+ *
+ * @returns {Promise<{ ok: boolean, path?: string, dir?: string, skipped?: boolean,
+ *   reason?: string, canceled?: boolean, error?: string }>}
  */
 export async function autoBackupFlow(store) {
   const payload = buildBackupPayload(store)
@@ -432,7 +438,7 @@ export async function autoBackupFlow(store) {
   }
   // 浏览器降级：直接触发下载
   const date = toDateStr()
-  download(`教育工作台-自动备份-${date}.json`, JSON.stringify(payload, null, 2))
+  download(`辅导员工作平台-自动备份-${date}.json`, JSON.stringify(payload, null, 2))
   recordExport(store, { encrypted: false })
   store.settings = withoutBackupFailure(store.settings)
   store.markDirty('settings')

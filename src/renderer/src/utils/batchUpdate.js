@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 批量改**已有记录**的那一步。
@@ -50,13 +52,21 @@ export function batchUpdateDetail({ label, count, patch, fieldLabel }) {
 /**
  * 把一份 patch 应用到选中的记录上。
  *
- * @param {object}   store                Pinia store
- * @param {string}   o.collection         集合名（同时用作 markDirty 的键）
- * @param {string[]} o.ids                选中的记录 id
- * @param {object}   o.patch              要一起改成的字段（只认这里给出的键）
- * @param {string}   [o.label]            这类记录叫什么（「考勤」），只用在日志文案里
- * @param {Function} [o.fieldLabel]       (key) => 中文名；不给就原样用 key
- * @param {string}   [o.detail]           覆盖日志那一行的话
+ * @param {Record<string, any>} store     Pinia store（按集合名取数组，并调 markDirty）
+ * 选项写成**一条内联形状**：属性式（`o.collection` 那些）在签名是 `= {}` 时，
+ * TS 会报「少 collection/ids/patch」—— 而那些字段本来就只在真调用时才有。
+ *
+ * @param {{collection?:string, ids?:string[], patch?:object, label?:string,
+ *   fieldLabel?:Function, detail?:string}} [o]
+ *   collection 是集合名（同时用作 markDirty 的键）；ids 是选中的记录 id；
+ *   patch 是要一起改成的字段（只认这里给出的键）；label 是这类记录叫什么（「考勤」），
+ *   只用在日志文案里；fieldLabel 是 (key) => 中文名，不给就原样用 key；
+ *   detail 覆盖日志那一行的话。
+ * ⚠️ 第二参数必须在类型上有一行 `@param {object} o` ——
+ * 只有 `o.collection` / `o.ids` 这种限定名时，TS 报的是
+ * 「Qualified name 'o.ids' is not allowed without a leading '@param {object} o'」，
+ * 而且第一个 `o.x` 会被错配到第一个参数（store）上。
+ *
  * @returns {{updated:number, records:object[], missing:number, changed:boolean}}
  *   `missing` = 选中的 id 里有几条已经不在库里（在别处被删了）。
  *   `updated` = 真正发生了变化的条数（值本来就一样的那些不算）。

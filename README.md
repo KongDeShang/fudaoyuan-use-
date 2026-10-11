@@ -1,4 +1,4 @@
-# 教育工作台 (Edu Workbench)
+# 辅导员工作平台 (Edu Workbench)
 
 面向高校辅导员的离线学生工作平台。Vue 3 单页应用 + 可选 Electron 桌面端，
 数据只存本机，不依赖任何后端服务。
@@ -55,7 +55,7 @@ npm run verify:package
 
 **断网机器怎么用**：把安装包与 `.gguf` 一起拷过去，模型放进
 `%APPDATA%\edu-workbench\models\<档位>\`。注意目录名是 `package.json` 的 `name`
-（`edu-workbench`），**不是**"教育工作台" —— 这一点由 `tests/builderConfigs.test.js` 钉着。
+（`edu-workbench`），**不是**"辅导员工作平台" —— 这一点由 `tests/builderConfigs.test.js` 钉着。
 也可以从能联网的机器上下好，再拷同一个路径过去。
 
 期望值的唯一真相是 `src/main/llm/ModelRegistry.js` 的 `TIERS`（文件名、字节数）与

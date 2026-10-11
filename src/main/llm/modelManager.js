@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * modelManager.js —— 模型分发管理
@@ -237,7 +240,12 @@ async function resolveWithRedirects(url, headers, redirectsLeft) {
 
 /**
  * 下载单个文件到 destFile（.part 续传）。
- * @returns {{ok:true, sha256:string, bytes:number, total:number}}
+ *
+ * @param {string} sourceUrl @param {string} destFile
+ * @param {{onProgress?:Function, expectedSha?:string, retries?:number}} [o]
+ * @returns {Promise<{ok:boolean, sha256?:string, bytes?:number, total?:number}>}
+ *   （async 函数的 `@returns` 必须写 `Promise<…>`，少写报 TS1064；
+ *   选项里的 onProgress / expectedSha 也要声明，否则 `{ retries }` 那个形状取不到它们。）
  */
 async function downloadOne(sourceUrl, destFile, { onProgress, expectedSha, retries = 3 } = {}) {
   let lastErr = null
@@ -299,7 +307,9 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha })
    * 就是全长，不加 start（这一支与改动前完全一致，不在本次修复范围内）。
    */
   const rangeTotal = isRange
-    ? parseInt(String(res.headers['content-range'] || '').split('/')[1] || 0, 10)
+    // `|| '0'`（而不是 `|| 0`）：parseInt 收字符串，写成 0 会让这个表达式的类型
+    // 变成 `string | 0`，传给 parseInt 时报"number 不能赋给 string"。
+    ? parseInt(String(res.headers['content-range'] || '').split('/')[1] || '0', 10)
     : 0
   const total = rangeTotal > 0
     ? rangeTotal
@@ -459,6 +469,12 @@ function isDownloading() {
   return currentDownload !== null
 }
 
+/**
+ * @param {string} id 档位 id
+ * @param {{onProgress?:Function}} [o] 进度回调（渲染层用）
+ * @returns {Promise<{ok:boolean, bytes?:number, total?:number, sha256?:string,
+ *   canceled?:boolean, error?:string}|*>}
+ */
 async function downloadModel(id, { onProgress } = {}) {
   // 文件名/落点取自档位表，不取自清单 —— 清单只负责"从哪下"（见 FALLBACK_MANIFEST 注释）。
   const tier = getTierMeta(id)
@@ -629,13 +645,16 @@ async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
 /**
  * 注册 IPC（models:*），来源校验复用 index.js 的 assertTrusted
  *
- * @param {Function} release 删除前的会话释放钩子（index.js 传 llmEngine.releaseTierForRemoval）。
- *        不传也能跑，但删除正在使用的档位会因文件被映射而失败 —— 缺了它这个功能就是坏的。
- * @param {object} [netGuard] 「连接外部网络」开关（批次八 · 8B）。不传就是不管，
- *        既有的单测与探针不受影响；`models:download` 是唯一会用到它的地方。
- * @param {Function} [getLicenseStatus] 取主进程的授权状态（`() => licenseStatus(userDataDir)`，
- *        见 main/license.js）。评审 0.8：档位闸门必须落在主进程 —— 渲染层的档位
- *        是 localStorage 里的偏好值，devtools 改一下就能下 7B。不传就是不管。
+ * 依赖写成**一条内联形状**：原先按位置参数写了几条 `@param`，而函数只收**一个**对象，
+ * 于是 TS 报「没有名为 netGuard / getLicenseStatus 的参数」，`release` 还被错配成整个对象。
+ *
+ * @param {{ipcMain?:{handle:(channel:string, fn:Function)=>void}, assertTrusted?:Function,
+ *   release?:Function, netGuard?:any, getLicenseStatus?:Function}} o
+ *   release 是删除前的会话释放钩子（index.js 传 llmEngine.releaseTierForRemoval）——
+ *   不传也能跑，但删除正在使用的档位会因文件被映射而失败，功能就是坏的；
+ *   netGuard 是联网开关（批次八 · 8B），不传就是不管，`models:download` 是唯一用到它的地方；
+ *   getLicenseStatus 取主进程授权状态（评审 0.8：档位闸门必须落在主进程 —— 渲染层的档位
+ *   是 localStorage 里的偏好值，devtools 改一下就能下 7B），不传就是不管。
  */
 function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, getLicenseStatus = null }) {
   /**

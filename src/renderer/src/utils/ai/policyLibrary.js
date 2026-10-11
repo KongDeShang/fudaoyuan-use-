@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * AI 检索政策库、答案带出处（批次七 · 7D）。
@@ -45,6 +47,10 @@ import {
 } from '../policy'
 // 「这句话是在问制度还是在查数据」的判据只有一份，见 ai/policy.js 的注释
 import { isQueryLike, ASK_THE_RULE_RE, scopedToCohort } from './policy'
+// 同义词层（第 4 期 4b）：主题词表与用户说的话往往不是同一个词 ——
+// 用户说「挂科」，而 warn 那一组的词是「学业预警 / 预警标准 / …」，
+// 没有这一层，「挂科了怎么办」根本不会被认成在问学业预警的规定。
+import { synonymsOf, detectSynonymsOf } from '../policySynonyms'
 
 /** 一条要点最多显示多少字。与日志 diff 的 300 同一个量级：再长没人读，
  *  但截了必须说出来（补一句还差多少字），不能让人以为这就是全文。 */
@@ -108,13 +114,55 @@ function hasRuleShape(s) {
   return /怎么(?!样)|如何(?!样)/.test(s)
 }
 
-/** 命中哪些政策主题（问句里出现了哪几组词） */
+/**
+ * 一个词的**全部写法**：它自己 + 同义词组里的其它说法（第 4 期 4b）。
+ * 不在表里就返回它自己 —— 表只做加法，不改动原有的命中面。
+ *
+ * 检索用这个（宽）；判定主题用 detectForms（窄，见下）。
+ */
+function wordForms(word) {
+  const group = synonymsOf(word)
+  if (!group) return [word]
+  const out = [word]
+  for (const w of group) if (w !== word) out.push(w)
+  return out
+}
+
+/**
+ * 判定主题用的写法：只认「确实能互相顶替」的组。
+ *
+ * 就业/考研/保研这类被标了 detect: false 的组不会参与 —— 否则问「就业政策」
+ * 会因为「就业」与「保研」同组而被认成在问推免（这条是跑测试时炸出来的）。
+ */
+function detectForms(word) {
+  const group = detectSynonymsOf(word)
+  if (!group) return [word]
+  const out = [word]
+  for (const w of group) if (w !== word) out.push(w)
+  return out
+}
+
+/**
+ * 命中哪些政策主题（问句里出现了哪几组词）。
+ *
+ * 命中判据是「问句里出现了这一组某个词的**任意同义写法**」：搜的仍是那一组词，
+ * 只是把用户的口语说法也算进来（挂科 → 学业预警）。`matched` 里**只放这一组自己的词**，
+ * 不放同义词 —— 它是给用户看「命中了哪几个主题词」的，不该出现用户没说过的词。
+ */
 export function detectPolicyTopics(question) {
   const s = String(question || '')
   const out = []
   for (const g of TOPIC_GROUPS) {
-    const matched = g.words.filter(w => s.includes(w))
-    if (matched.length) out.push({ id: g.id, label: g.label, matched })
+    const matched = []
+    const viaSynonym = []
+    for (const w of g.words) {
+      if (s.includes(w)) { matched.push(w); continue }
+      const hit = detectForms(w).find(form => form !== w && s.includes(form))
+      if (!hit) continue
+      matched.push(w)
+      viaSynonym.push(hit)
+    }
+    if (matched.length) out.push({ id: g.id, label: g.label, matched, viaSynonym })
   }
   return out
 }
@@ -134,11 +182,22 @@ export function extractPolicyAsk(question, ctx = {}) {
   if (!hasRuleShape(s)) return null
   if (isQueryLike(s) && !ASK_THE_RULE_RE.test(s)) return null
   if (scopedToCohort(s, ctx.classTokens) && !ASK_THE_RULE_RE.test(s)) return null
-  // 检索用的词 = 命中那一组的**全部同义词**（保研/推免/推荐免试说的是一件事）
+  // 检索用的词 = 命中那一组的**全部同义词**（保研/推免/推荐免试说的是一件事），
+  // 再加上每个词的**同义写法**（第 4 期 4b）：用户问「挂科」，库里那份文件写的是
+  // 《学业预警管理办法》—— 只拿组内原词去检索，这份文件一条要点都引不出来。
   const words = []
   for (const t of topics) {
     const g = TOPIC_GROUPS.find(x => x.id === t.id)
     for (const w of g.words) if (!words.includes(w)) words.push(w)
+  }
+  // 用户用的是**口语说法**（问句里没有组内原词、是通过同义写法命中的）时，
+  // 只补这一条的整组写法。刻意**不**对整组做无差别扩张：那会把别的主题的检索词
+  // 也带进来（问「学业预警标准」时混进「免修/缓考」，而无关文件恰好写着这些词，
+  // 结果从权威制度条目变成引一份无关文件）。
+  for (const t of topics) {
+    for (const v of (t.viaSynonym || [])) {
+      for (const form of wordForms(v)) if (!words.includes(form)) words.push(form)
+    }
   }
   return { topics, words }
 }

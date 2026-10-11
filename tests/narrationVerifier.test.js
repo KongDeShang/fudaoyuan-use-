@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildAuthority, verifyNarration } from '../src/renderer/src/utils/ai/verifier.js'
+import { buildAuthority, verifyNarration, applyPlaceholders } from '../src/renderer/src/utils/ai/verifier.js'
 import { guardNarration, guardLabel, SEVERITY, ACTION } from '../src/renderer/src/utils/ai/answerGuard.js'
 import { checkInvariants } from '../src/renderer/src/utils/ai/invariants.js'
 
@@ -153,5 +153,29 @@ describe('核对器本身：拿结论自校对必须是干净的', () => {
   it('把权威原文原样送去核对 → 无任何 issue（否则正常结论会被自己判死）', () => {
     const { issues } = verifyNarration({ text: CONCLUSION, authority: AUTHORITY, knownEntities: KNOWN })
     expect(issues).toEqual([])
+  })
+})
+
+describe('applyPlaceholders：模型只写槽位，数字由我们填', () => {
+  const auth = buildAuthority('挂科 3 人，缺勤率 12%。')
+
+  it('{{n1}} / {{n2}} 按结论里数字出现的顺序回填原值+单位', () => {
+    const r = applyPlaceholders('挂科 {{n1}}，缺勤率 {{n2}}。', auth)
+    expect(r.text).toBe('挂科 3人，缺勤率 12%。')
+    expect(r.used).toBe(2)
+  })
+
+  it('大小写都认（{{N1}} 也一样）', () => {
+    expect(applyPlaceholders('{{N1}}', auth).text).toBe('3人')
+  })
+
+  it('越界的占位符原样留着 —— 它里面的数字会被判成 unknown-number', () => {
+    const r = applyPlaceholders('{{n9}}', auth)
+    expect(r.text).toBe('{{n9}}')
+    expect(r.used).toBe(0)
+  })
+
+  it('没有占位符时一个字都不动', () => {
+    expect(applyPlaceholders('挂科 3 人。', auth)).toEqual({ text: '挂科 3 人。', used: 0 })
   })
 })

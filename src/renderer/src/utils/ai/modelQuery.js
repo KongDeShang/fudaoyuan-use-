@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 本地模型写查询（第 3 批 3.4）
+ * 辅导员工作平台 - 本地模型写查询（第 3 批 3.4）
  *
  * 意图表覆盖不到的问法，让本地模型把问题翻成一条**结构化查询**，再由本模块执行。
  * 模型**不接触数据、不产生数字** —— 它只输出一个 JSON，数字全部由 query.js 算。
@@ -72,7 +74,14 @@ function fieldDef(collection, field) {
 
 /**
  * 校验一条查询是否合法。
- * @returns {{ ok: true } | { ok: false, reason: string }}
+ *
+ * 返回写成**带可选字段的单一形状**，不写 ok 联合：这一版 TS 不对 JSDoc 声明的联合
+ * 做收窄，调用方 `if (!v.ok) v.reason` 会报错。契约照旧：ok=true 时 reason 一定没有。
+ *
+ * （这一段上次是在原注释**旁边**新加了一块，于是同一个函数有了两个 `@returns` ——
+ * 和 planning.js 那次一样是自己造的重复，这轮合并掉。）
+ *
+ * @returns {{ok:boolean, reason?:string}}
  */
 export function validateQuery(query) {
   if (!query || typeof query !== 'object' || Array.isArray(query)) {
@@ -172,7 +181,7 @@ function saneNumber(v) {
 
 /**
  * 结构自检：不变量被破坏说明算错了（或数据被改了），宁可说"算不出来"。
- * @returns {{ ok: true } | { ok: false, reason: string }}
+ * @returns {{ok:boolean, reason?:string}} 单一形状，理由同上
  */
 export function selfCheck(query, result) {
   const rows = result.rows
@@ -234,8 +243,8 @@ function refsOf(collection) {
  * （分组之和是否等于记录总数、计数有没有超过记录数）。少了它自检就没法做，
  * 而"没有自检的查询"正是这一层要防的东西。
  *
- * @returns {{ ok:true, rows:Array, lines:string[], refs:Array, narratable:boolean,
- *             containsNames:boolean, isEmpty:boolean } | { ok:false, reason:string }}
+ * @returns {{ok:boolean, rows?:Array, lines?:string[], refs?:Array, narratable?:boolean,
+ *   containsNames?:boolean, isEmpty?:boolean, reason?:string}}
  */
 export function executeQuery(query, store, opts = {}) {
   const rows = (store || {})[query.collection] || []
@@ -356,6 +365,12 @@ function execBody(query, rows, opts = {}) {
  * 全流程：解析 → 校验 → 执行 → 自检。
  * 任何一步不过都返回 { ok:false, reason } —— 调用方据此如实告诉用户
  * "这个我查不了 / 查不到"，而不是硬凑一句话。
+ */
+/**
+ * 返回形状一次写全（理由同 validateQuery）：成功时给 rows/lines/refs 等，
+ * 失败时给 reason + stage。写成单一形状后，调用方不必靠收窄就能安全取值。
+ * @returns {{ok:boolean, stage?:string, reason?:string, rows?:any[], lines?:string[],
+ *   refs?:any[], narratable?:boolean, containsNames?:boolean, isEmpty?:boolean, query?:any}}
  */
 export function runModelQuery(raw, store, opts = {}) {
   const parsed = parseQuery(raw)

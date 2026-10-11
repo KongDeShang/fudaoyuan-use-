@@ -1,11 +1,14 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
- * 教育工作台 - 离线激活码验证（1.1）
+ * 辅导员工作平台 - 离线激活码验证（1.1）
  *
  * 主进程唯一权威：验签、写授权、查状态都在这里。
  * 渲染层只从 IPC 问结果 —— 它拿到的"已激活/档位/到期"是主进程算完的结论，
@@ -75,7 +78,9 @@ function normalizeCode(code) {
 /**
  * 解析 + 验签 + 业务校验。任何一步失败都返回 {ok:false, reason}，不抛异常。
  * @param {string} code 原始激活码（可带空格/连字符）
- * @param {object} [deps] { pubPem, nowIso } —— 测试可注入；缺省用内置公钥与今天
+ * @param {{pubPem?:string, nowIso?:() => string}} [deps] 测试可注入；缺省用内置公钥与今天。
+ *   （`nowIso` 是**函数**：写成 `string` 会让 `nowIso()` 报「String 没有调用签名」。）
+ *   （形状要写在类型里而不是说明里 —— 只写 `{object}` 时 `deps.pubPem` 取不到。）
  */
 function verifyLicense(code, deps = {}) {
   const pubPem = deps.pubPem || (() => { try { return publicKey() } catch (_) { return null } })()
@@ -149,7 +154,9 @@ function licensePath(userDataDir) {
  * 因此 `tier` / `licenseInfo` 不再读文件里的那份：它们只是给人看的副本，
  * 唯一权威是签名。
  *
- * @param {object} [deps] { fsImpl, pubPem, nowIso } —— 测试注入用，与 activateLicense 同一套
+ * @param {{fsImpl?:any, pubPem?:string, nowIso?:() => string, revoked?:any,
+ *   device?:any}} [deps]
+ *   测试注入用，与 activateLicense 同一套
  */
 function loadLicense(userDataDir, deps = {}) {
   const fsImpl = deps.fsImpl || fs
@@ -217,7 +224,7 @@ function loadLicense(userDataDir, deps = {}) {
 /**
  * 落盘授权。
  * @param {string} code 原始激活码 —— 必须存下来，否则下次开机无从复验签名
- * @param {object} [device] 激活时本机设备身份 { fingerprint, parts }；存进文件用于
+ * @param {{fingerprint?:string, parts?:any}|null} [device] 激活时本机设备身份；存进文件用于
  *                          后续"是不是同一台机器"的判定。缺省（老调用/测试）则不写。
  */
 function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '', device = null) {
@@ -241,7 +248,7 @@ function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '', dev
 
 /**
  * 激活入口：验签通过 → 落盘（含本机设备绑定） → 返回结果。
- * @param {object} [deps] { fsImpl, pubPem, nowIso, device } —— device 测试可注入；
+ * @param {{fsImpl?:any, pubPem?:string, nowIso?:() => string, device?:any}} [deps] device 测试可注入；
  *                         缺省则现场采集本机设备身份
  * @returns {{ok:boolean, tier?:string, licenseInfo?:object, filePath?:string, reason?:string}}
  */

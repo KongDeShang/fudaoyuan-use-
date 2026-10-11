@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 写操作执行链（纯函数核心，全部可单测）
+ * 辅导员工作平台 - 写操作执行链（纯函数核心，全部可单测）
  *
  * 承接 writeTools 的提案，完成「校验 → 变更表 → 落库 → 日志」四步。
  * 这条链是 AI 写操作的**唯一执行出口**：确认卡点了确认之后，数据
@@ -36,7 +38,9 @@ import { WRITE_TOOLS, WRITE_FIELD_WHITELIST, collectionWritable } from './writeT
  * 校验一份写入提案。
  * @param {Object} store appStore
  * @param {Object} plan  { tool, params } —— writeTools.detectWriteIntent 的产物
- * @returns {{ ok: true } | { ok: false, reason: string, field?: string }}
+ * 返回写成**带可选字段的单一形状**（理由见 modelQuery.validateQuery：这一版 TS
+ * 不对 JSDoc 声明的联合做收窄，调用方 `if (!c.ok) c.reason` 会报错）。
+ * @returns {{ok:boolean, reason?:string, field?:string}}
  */
 export function validateWrite(store, plan) {
   if (!plan || !plan.tool) return { ok: false, reason: '没有指定写操作' }
@@ -171,7 +175,9 @@ export function diffRecord(store, plan) {
 
 /**
  * 执行写入。确认后调用；返回 undo 信息供回滚。
- * @returns {{ ok: true, recordId: string, undo: Object, summary: string } | { ok: false, reason: string }}
+ * 返回写成带可选字段的单一形状（理由同 validateWrite：这一版 TS 不做联合收窄），
+ * undo 是回滚信息（修改类给旧值补丁、新增类给 recordId）。
+ * @returns {{ok:boolean, recordId?:string, undo?:Object, summary?:string, reason?:string}}
  */
 export function applyWrite(store, plan) {
   const tool = WRITE_TOOLS[plan.tool]

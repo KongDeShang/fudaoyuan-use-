@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 界面锁（v2.3 阶段 D）：PIN 的存储、校验与持久化，外加"首次引导完成"标记。
@@ -77,7 +80,8 @@ function safeEqual(a, b) {
 
 /**
  * 注册界面锁相关的全部 IPC。
- * @param {{ ipcMain:object, userDataDir:()=>string }} options
+ * @param {{ ipcMain:{handle:(channel:string, fn:Function)=>void}, userDataDir:()=>string }} options
+ *   ipcMain 只声明用得到的 handle（理由同 feedbackIpc：`{object}` 会让每次调用都报错）
  */
 function registerLockIpc({ ipcMain, userDataDir }) {
   // 状态查询：渲染层只知道两个布尔。

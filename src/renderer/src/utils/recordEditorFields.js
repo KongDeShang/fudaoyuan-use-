@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 档案内编辑的字段配置。
@@ -178,7 +180,10 @@ export const RECORD_EDITOR_FIELDS = {
       sel('basis', '认定依据', POVERTY_BASIS),
       num('amount', '金额'),
       area('reason', '原因'),
-      sel('status', '状态', (form) => financeStatusOptions(form.type)),
+      // 状态不随类型变：financeStatusOptions() 本来就**不接参数**（所有资助类型共用
+      // 待认定/已认定/未认定，见 constants/school.js 的说明）。原先这里传 form.type，
+      // 那是会让人以为「状态与类型有关」的噪音。
+      sel('status', '状态', () => financeStatusOptions()),
       area('notes', '备注')
     ]
   },

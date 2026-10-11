@@ -21,7 +21,7 @@
 ;
 ; ② **不要定义 customFinishPage**。assistedInstaller.nsh 里那是 if/else：
 ;    一旦检测到 customFinishPage，它自带的 StartApp + MUI_FINISHPAGE_RUN
-;    （也就是 electron-builder.yml 里 runAfterFinish: true 那个「运行 教育工作台」
+;    （也就是 electron-builder.yml 里 runAfterFinish: true 那个「运行 辅导员工作平台」
 ;    勾选框）就整段被跳过。在完成页上多写一句话的代价，是装完不再自动启动 ——
 ;    那条承诺写在配置里，比这值钱。
 ;
@@ -30,13 +30,13 @@
 ;    所以这里更不该出现"带不带模型""装得慢、占地方"这类话 ——
 ;    那属于发布说明，不属于向导。
 ;
-; ④ **数据目录是 `edu-workbench`，不是「教育工作台」—— 别按 exe 名字去改。**
+; ④ **数据目录是 `edu-workbench`，不是「辅导员工作平台」—— 别按 exe 名字去改。**
 ;    Electron 的 userData 是 `%APPDATA%\<app.getName()>`，而 `app.getName()` 读的是
 ;    **asar 里那份 package.json** 的 `productName || name`。打包出来那份实测是
 ;    `{"name":"edu-workbench"}`，**没有** productName —— electron-builder.yml 里的
-;    `productName: 教育工作台` 只管安装包和 exe 起名，不参与 getName。
+;    `productName: 辅导员工作平台` 只管安装包和 exe 起名，不参与 getName。
 ;    所以真实数据在 `%APPDATA%\edu-workbench\`。本机实测：backups/、reports/、
-;    llm-verify.json、IndexedDB/ 全在那儿，而 `%APPDATA%\教育工作台\` **从来没被
+;    llm-verify.json、IndexedDB/ 全在那儿，而 `%APPDATA%\辅导员工作平台\` **从来没被
 ;    创建过**。本文件下面两处早先写的都是后者 —— 向导于是指着一个不存在的文件夹
 ;    让用户去备份、去放心：他打开一看没有，轻则以为数据已经被卸载删了，重则
 ;    自己把别的东西当数据清了。两处已改成实际目录。
@@ -78,8 +78,8 @@
 !include "LogicLib.nsh"
 
 !macro customWelcomePage
-  !define MUI_WELCOMEPAGE_TITLE "安装 教育工作台"
-  !define MUI_WELCOMEPAGE_TEXT  "本向导会把「教育工作台」装到这台电脑上。安装位置可以自己选。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）存在这个文件夹里：$\r$\n$\r$\n    $APPDATA\edu-workbench$\r$\n$\r$\n它不在安装目录里 —— 卸载、重装、换一个安装位置都不会动它。$\r$\n真要清空数据，请打开应用，在「设置 → 恢复出厂」里操作。"
+  !define MUI_WELCOMEPAGE_TITLE "安装 辅导员工作平台"
+  !define MUI_WELCOMEPAGE_TEXT  "本向导会把「辅导员工作平台」装到这台电脑上。安装位置可以自己选。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）存在这个文件夹里：$\r$\n$\r$\n    $APPDATA\edu-workbench$\r$\n$\r$\n它不在安装目录里 —— 卸载、重装、换一个安装位置都不会动它。$\r$\n真要清空数据，请打开应用，在「设置 → 恢复出厂」里操作。"
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 
@@ -103,7 +103,7 @@
   UninstPage custom un.eduPurgePageCreate un.eduPurgePageLeave
 
   Function un.eduPurgePageCreate
-    !insertmacro MUI_HEADER_TEXT "卸载 教育工作台" "只删程序，你的数据留着"
+    !insertmacro MUI_HEADER_TEXT "卸载 辅导员工作平台" "只删程序，你的数据留着"
 
     ; 1018 是这套安装程序里其余自定义页（安装模式页）用的同一块画布，300×160 单位左右
     nsDialogs::Create 1018
@@ -155,7 +155,7 @@
     ; 删干净了没有？没干净就**说出来**，别一声不吭地当删过了
     IfFileExists "$APPDATA\edu-workbench\*.*" un_eduPurgeStuck un_eduPurgeDone
     un_eduPurgeStuck:
-      MessageBox MB_ICONEXCLAMATION "数据没有删干净。$\r$\n$\r$\n可能是「教育工作台」还在运行，或者里面的文件被别的程序占着。$\r$\n请关掉它，再手动删除这个文件夹：$\r$\n$\r$\n    $APPDATA\edu-workbench"
+      MessageBox MB_ICONEXCLAMATION "数据没有删干净。$\r$\n$\r$\n可能是「辅导员工作平台」还在运行，或者里面的文件被别的程序占着。$\r$\n请关掉它，再手动删除这个文件夹：$\r$\n$\r$\n    $APPDATA\edu-workbench"
     un_eduPurgeDone:
   ${EndIf}
 !macroend

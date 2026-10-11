@@ -12,8 +12,13 @@ release/
 release-online/
 release-online-rebuild/
 # `release/win-unpacked` 长期被别的东西锁住（见交付报告 §八.4），改用
-# `-c.directories.output=release-rebuild` 构建再把安装包拷回去 —— 这个（仍可能
-# 用得上的）临时输出目录同样是构建产物，别让 600MB 的它出现在 `git status` 里。
+# `npm run electron:build:alt`（= `electron-builder --config electron-builder.rebuild.yml`）
+# 打到 release-rebuild，再把安装包拷回去 —— 这个（仍可能用得上的）临时输出目录
+# 同样是构建产物，别让 600MB 的它出现在 `git status` 里。
+#
+# ⚠️ 原先这里写的是 `-c.directories.output=release-rebuild`：**在 electron-builder 26 上已失效** ——
+# 它会把整串当成配置文件路径去读，报 ENOENT `...\.directories.output=release-rebuild`。
+# 改用上面那份 `electron-builder.rebuild.yml`（只做一件事：extends 主配置 + 改 output）。
 release-rebuild/
 
 # 本地模型权重（0.5GB~4.7GB 的 GGUF，不进 git）。
@@ -98,3 +103,8 @@ docs-archive/
 edu-workbench-audit/
 _拆解/
 矿山智工-网站版·DuMate一次性复刻提示词.md
+# Landing Pages ????????? landing.html + ?? landing ??
+/index.html
+# vite ???????????? build ???????
+src/renderer/auto-imports.d.ts
+src/renderer/components.d.ts

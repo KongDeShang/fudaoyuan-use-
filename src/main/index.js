@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
@@ -131,6 +134,9 @@ function externalKindOf(url) {
 
 /** 原生三按钮弹窗。返回 0=只这一次 / 1=打开并继续 / 2=取消（弹不出来也按取消办）。 */
 async function askExternal(kind, win) {
+  // 标上 MessageBoxOptions：`type: 'warning'` 在无上下文的字面量里会被拓宽成 string，
+  // 而 dialog.showMessageBox 要的是那五个字面量的联合。
+  /** @type {import('electron').MessageBoxOptions} */
   const opts = {
     type: 'warning',
     title: '需要连接外部网络',
@@ -349,6 +355,8 @@ function registerIpc() {
   // 推送实现只有一个来源（updateIpc 里那份），这里用一个可变引用接上它：
   // 控制器要先造出来才能交给 updateIpc，而它又需要 emit —— 顺序上只能这样绕一下，
   // 好过在两个文件里各写一遍"窗口没了就跳过"的推送逻辑。
+  // 标注签名：`= () => {}` 的**零参**签名会赢，下面 `pushState(state)` 就报「多传了一个参数」
+  /** @type {(state:any) => void} */
   let pushState = () => {}
   updateController = createUpdateController({
     updater,
@@ -362,6 +370,10 @@ function registerIpc() {
     preUpdateBackup,
     // 开关关着就不检查、不下载（批次八 · 8B）。
     netGuard,
+    // 自建更新源（第 6 期 · 修正 6）：环境变量 / userData 下的配置文件里写了地址就用它，
+    // 没写就照旧用安装包内置的 app-update.yml。**显式传 process.env** ——
+    // 控制器里默认是空对象，这样单测与探针不会被宿主环境里的变量影响。
+    env: process.env,
     // 状态一律推给界面：更新是主进程单方面发生的，渲染层没法靠一问一答知道
     emit: (state) => pushState(state)
   })
@@ -409,7 +421,7 @@ function createWindow() {
     height: 900,
     minWidth: 768,
     minHeight: 600,
-    title: '教育工作台',
+    title: '辅导员工作平台',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
       contextIsolation: true,
@@ -524,6 +536,17 @@ if (!isPrimaryInstance) {
     // 安装自检：EDU_LLM_VERIFY=1 时加载模型 + 生成一次，结果写 userData/llm-verify.json。
     // 这也是验证"打包后 node-llama-cpp 原生二进制真的可用"的唯一手段 ——
     // 开发机 node_modules 完整，永远复现不了打包缺失（asarUnpack 漏了就是线上才炸）。
+    // 安装冒烟自检（第 5 期 · E2E 第一步）：EDU_SMOKE=1/2 时启动后跑一遍，结果写 userData/smoke.json。
+    // 它验的是单元测试**够不到**的那一段：真的启动起来、渲染出来、关掉再开数据还在。
+    // 与下面的 EDU_LLM_VERIFY 一样，跑完就退出（由脚本依次启动两次）。
+    if (process.env.EDU_SMOKE === '1' || process.env.EDU_SMOKE === '2') {
+      const { runSmoke } = require('./smoke')
+      runSmoke({ app, getWindow: () => mainWindow, userDataDir: () => app.getPath('userData') }).then((r) => {
+        console.log('[SMOKE]', JSON.stringify(r))
+        setTimeout(() => app.quit(), 300)
+      })
+    }
+
     if (process.env.EDU_LLM_VERIFY === '1') {
       runSelfVerify().then((r) => {
         console.log('[LLM-VERIFY]', JSON.stringify(r))

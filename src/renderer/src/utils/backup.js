@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 备份与恢复 —— 单一数据源
@@ -269,7 +271,9 @@ export function migrateBackup(data) {
  * 所以必须在动手前逐项点名，而不是等导完了他自己去发现。
  *
  * @returns {{stats: Object, total: number, missingCollections: string[],
- *            missingObjects: string[], fromVersion: number, futureVersion: boolean}}
+ *            missingObjects: string[], missing: string[],
+ *            photoCount?: number, fromVersion: number, futureVersion: boolean}}
+ *   missing 是上面两份拼起来的完整名单（界面要的是「一份名单」，拼接只在这一处做）。
  */
 export function analyzeBackup(data) {
   const d = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {}

@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 从文件里提正文（批次七 · 7A）。
@@ -128,6 +130,7 @@ export function cleanPageText(text) {
  * 动态 import 也让这条路径可以被替换（见 loaders 参数）。
  */
 const defaultLoaders = {
+  /** @param {any} buffer @param {{onProgress?:Function}} [opts] */
   async parsePdf(buffer, { onProgress } = {}) {
     // 拿文档这一段（worker、isEvalSupported、销毁方式）与详情抽屉里的预览
     // 是**同一份实现** —— 见下面的 borrowPdfDocument。
@@ -167,6 +170,7 @@ const defaultLoaders = {
   },
 
   // 2.3 OCR：图片直接识别文字
+  /** @param {any} file @param {{onProgress?:Function}} [opts] */
   async parseImage(file, { onProgress } = {}) {
     const { text } = await extractFromImage(file, { onProgress })
     return { pages: [{ n: null, text }], truncated: false }
@@ -225,13 +229,15 @@ export async function borrowPdfDocument(buffer) {
     pdfWorker = new Worker(workerMod.default, { type: 'module' })
   }
   lib.GlobalWorkerOptions.workerPort = pdfWorker
-  const task = lib.getDocument({
+  const task = lib.getDocument(/** @type {any} */ ({
     data: new Uint8Array(buffer),
     // 生产 CSP 是 `script-src 'self' 'wasm-unsafe-eval'`，没有 unsafe-eval，
     // 让 pdfjs 走非 eval 路径，免得解析到一半抛 CSP 错。
     isEvalSupported: false,
     useWorkerFetch: false
-  })
+    // pdfjs 的 DocumentInitParameters 类型里没有 isEvalSupported（实现里有）；
+    // 这一项是**刻意**传的（生产 CSP 没有 unsafe-eval），所以标注而不是删掉。
+  }))
   const doc = await task.promise
   return {
     doc,
@@ -265,6 +271,7 @@ export function ocrLocalPaths() {
 let ocrWorker = null
 
 /** 借/建一个 tesseract worker（模块级单例，中文+英文）。 */
+/** @param {{onProgress?:Function}} [opts] */
 async function borrowOcrWorker({ onProgress } = {}) {
   if (ocrWorker) return ocrWorker
   const Tesseract = (await import('tesseract.js')).default
@@ -285,6 +292,14 @@ async function borrowOcrWorker({ onProgress } = {}) {
  * @param {object} [opts]
  * @param {(percent:number,label:string)=>void} [opts.onProgress]
  */
+/**
+ * @param {any} file
+ * @param {{onProgress?:Function}} [opts]
+ * 返回的是**识别出来的那一段文本**（不是解析结果对象）：
+ * OCR 这一层只负责"图 → 字"，入不入库、怎么截断由 parseDocumentFile 管。
+ * （我第一版按其它解析器那样猜成 `{ok, pages…}`，类型检查当场说明它其实是 `{text, confidence}`。）
+ * @returns {Promise<{text:string, confidence?:number}>}
+ */
 export async function extractFromImage(file, { onProgress } = {}) {
   const worker = await borrowOcrWorker({ onProgress })
   const { data } = await worker.recognize(file)
@@ -303,6 +318,11 @@ export async function __resetOcrWorker() {
  * 扫描件 PDF 逐页图片识别（2.3）：pdfjs 渲染每页到 canvas，再交给 tesseract。
  * 返回 { pages: [{n, text}], truncated: false }；OCR 不可用或全失败时返回 null。
  */
+/**
+ * @param {any} buffer
+ * @param {{onProgress?:Function}} [opts]
+ * @returns {Promise<{pages:Array, truncated:boolean}|null>}
+ */
 export async function ocrPdfScan(buffer, { onProgress } = {}) {
   const { doc, numPages, release } = await borrowPdfDocument(buffer)
   try {
@@ -315,7 +335,9 @@ export async function ocrPdfScan(buffer, { onProgress } = {}) {
       canvas.width = Math.min(viewport.width, 4096)
       canvas.height = Math.min(viewport.height, 4096)
       const ctx = canvas.getContext('2d')
-      await page.render({ canvasContext: ctx, viewport }).promise
+      // 这一版 pdfjs 的类型要求 RenderParameters 带 canvas（v5 起 canvas 变必填），
+      // 而运行时只给 canvasContext 照旧可用 —— 标注，不改调用方式。
+      await page.render(/** @type {any} */ ({ canvasContext: ctx, viewport })).promise
       const { data } = await worker.recognize(canvas)
       pages.push({ n, text: cleanPageText(data.text) })
       if (typeof onProgress === 'function') {
@@ -340,7 +362,9 @@ const KIND_LABEL = { pdf: 'PDF', docx: 'Word 文档', text: '文本', image: '�
  * @param {File|Blob} file          带 name 的 File（或至少带 name）
  * @param {object}   [opts]
  * @param {Function} [opts.onProgress]  (percent, label) => void
- * @param {object}   [opts.loaders]     测试注入用，默认走 defaultLoaders
+ * @param {{parsePdf?:Function, parseDocx?:Function, parseImage?:Function,
+ *   scanOcr?:Function}} [opts.loaders] 测试注入用，默认走 defaultLoaders。
+ *   写成 Function 而不是逐个签名：这一层只负责**调**它们，形状由各解析器自己定
  * @returns {Promise<{ok:true,kind,pages,chars,truncated,note,at} |
  *                   {ok:false,reason,error}>}
  *          reason: 'unsupported' 提不出正文的类型
@@ -348,7 +372,8 @@ const KIND_LABEL = { pdf: 'PDF', docx: 'Word 文档', text: '文本', image: '�
  *                  'failed'      解析器抛了（带 error 原文）
  */
 export async function parseDocumentFile(file, { onProgress, loaders = defaultLoaders } = {}) {
-  const name = (file && file.name) || ''
+  // File 有 name、Blob 没有（类型是 Blob|File 联合），取的时候按可选处理
+  const name = String((file && /** @type {any} */ (file).name) || '')
   const kind = detectDocKind(name)
   if (kind === 'unsupported') {
     return { ok: false, reason: 'unsupported', error: unsupportedNote(name) }

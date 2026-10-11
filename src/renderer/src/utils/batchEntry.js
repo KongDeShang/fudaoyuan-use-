@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 批量录入的**落地那一步**（审查 C5）。
@@ -36,7 +38,8 @@ export function batchStudentOptions(store) {
 /**
  * 把一份公共字段应用给选中的学生，每人一条记录。
  *
- * @param {object}   store             Pinia store
+ * @param {Record<string, any>} store  Pinia store（按集合名取数组，并调 markDirty）
+ * @param {object}   o                 下面这几个字段（这一行不能省，理由见 batchUpdate）
  * @param {string}   o.collection      集合名，如 'honor'（同时用作 markDirty 的键）
  * @param {string[]} o.names           选中的学生姓名（BatchBar 从多选框给的）
  * @param {object}   o.values          公共字段（不含 studentName）

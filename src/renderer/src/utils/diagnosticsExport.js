@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 诊断包 / 反馈包的**打包口径**（批次四 · 4C + 4B）。
@@ -81,13 +83,11 @@ export function storageStatusOf(store) {
  * 出现在用户发给别人的文件里。主进程那侧还有一道按 key 名的拦截，
  * 但那道网是为"有人手滑"准备的，不是这里可以不设防的理由。
  *
- * @param {object} p
- * @param {object} p.store       appStore
- * @param {string} p.routePath   当前页面
- * @param {string} [p.tierLabel] 档位名（如「标准版」）
- * @param {boolean} [p.activated] 是否已激活（布尔值，不是授权码）
- * @param {object} [p.modelInfo] 模型相关的少量信息
- * @param {object} [p.feedback]  反馈内容（带它 → 主进程打成「反馈包」）
+ * @param {{store?:Record<string, any>, routePath?:string, tierLabel?:string,
+ *   activated?:boolean, modelInfo?:object, feedback?:object}} [p]
+ *   store 是 appStore（读 logs / settings 与存储状态）；routePath 是当前页面；
+ *   tierLabel 是档位名（如「标准版」）；activated 是是否已激活（布尔值，不是授权码）；
+ *   modelInfo 是模型相关的少量信息；feedback 是反馈内容（带上它 → 主进程打成「反馈包」）。
  */
 export function buildDiagnosticsPayload({
   store, routePath = '', tierLabel = '', activated = false, modelInfo = {}, feedback = null

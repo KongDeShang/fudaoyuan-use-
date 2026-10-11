@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 教育工作台 - 离线激活码生成器（1.1）
+ * 辅导员工作平台 - 离线激活码生成器（1.1）
  *
  * 用法：
  *   node scripts/license-gen.mjs genkeys              # 生成密钥对

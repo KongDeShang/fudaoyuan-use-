@@ -24,7 +24,7 @@ const readRoot = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'
 
 const sidebar = read('components/layout/AppSidebar.vue')
 // 版权头是代码注释、不是界面内容。剥离头部的 `/* … */` 再断言界面文本，
-// 否则「教育工作台」出现在版权头里会被误判为侧边栏 UI 里的程序名。
+// 否则「辅导员工作平台」出现在版权头里会被误判为侧边栏 UI 里的程序名。
 const sidebarUi = sidebar.replace(/^\/\*[\s\S]*?\*\//, '').trim()
 const layout = read('styles/layout.css')
 const settings = read('views/Settings.vue')
@@ -36,7 +36,7 @@ describe('侧边栏左上角不再有程序名与图标', () => {
     expect(sidebar).not.toContain('logo-text')
     expect(sidebar).not.toContain('logo-sub')
     // 程序名与那句隐私承诺都不该再出现在侧边栏里（对界面内容断言，不含版权头注释）
-    expect(sidebarUi).not.toContain('教育工作台')
+    expect(sidebarUi).not.toContain('辅导员工作平台')
     expect(sidebarUi).not.toContain('离线运行')
   })
 
@@ -92,8 +92,8 @@ describe('程序身份没被顺手改掉', () => {
     expect(pkg.name).toBe('edu-workbench')
   })
 
-  it('发行配置的 productName 仍是「教育工作台」', () => {
-    expect(readRoot('electron-builder.yml')).toMatch(/^productName: 教育工作台$/m)
+  it('发行配置的 productName 仍是「辅导员工作平台」', () => {
+    expect(readRoot('electron-builder.yml')).toMatch(/^productName: 辅导员工作平台$/m)
   })
 
   it('图标还在（这次只删界面上的显示，不动品牌资产）', () => {

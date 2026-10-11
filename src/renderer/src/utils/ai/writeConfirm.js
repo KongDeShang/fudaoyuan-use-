@@ -1,11 +1,13 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
- * 教育工作台 - 写操作确认队列与回滚
+ * 辅导员工作平台 - 写操作确认队列与回滚
  *
  * AI 写操作**必须**先经用户确认才能落库（铁律一）。确认的过程不散在
  * 界面里，而是集中在这一层：
@@ -110,7 +112,8 @@ export function expireOrphanWrites(isAlive) {
 /**
  * 用户点「确认」。
  * @param {string} id 提案 id
- * @returns {{ ok: true, result: Object } | { ok: false, reason: string }}
+ * @returns {Promise<{ok:boolean, result?:Object, reason?:string}>}
+ *   async 函数必须写成 `Promise<…>`（少写报 TS1064）；返回用单一形状（理由同 modelQuery）
  */
 export async function confirmWrite(id) {
   const idx = pendingWrites.value.findIndex(w => w.id === id && w.status === 'pending')
@@ -205,7 +208,7 @@ export function isPending(id) {
  *   · undo.patch 为 null（新增类）→ 按 recordId 移除记录
  *
  * @param {number} n 撤销步数（默认 1）
- * @returns {{ ok: true, rolledBack: number, skipped: string[] } | { ok: false, reason: string }}
+ * @returns {{ok:boolean, rolledBack?:number, skipped?:string[], reason?:string}}
  */
 export function rollbackAiWrites(n = 1) {
   const store = useAppStore()

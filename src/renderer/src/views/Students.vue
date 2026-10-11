@@ -1,5 +1,5 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
@@ -235,6 +235,7 @@ import { exportCSV, exportJSON, exportXLS, exportPrintHTML } from '../utils/expo
 import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
+import { buildFirstMatchIndex, buildFlagIndex } from '../utils/studentIndex'
 import { focusLevelLabel } from '../utils/focusLevel'
 import { GENDER, POLITICS, GRADES, ETHNICITIES } from '../utils/constants/dict'
 import { ENROLL_STATUS, HUKOU_TYPES } from '../utils/constants/status'
@@ -682,13 +683,22 @@ function statusVariant(status) {
   return 'default'
 }
 
+// 关注等级 / 心理危机：卡片逐张问、每帧重问。索引建一次（评审 2.3c），
+// 语义与原来的 find / some **逐字等价** —— 见 utils/studentIndex.js 的文件头。
+const focusIndex = computed(() => buildFirstMatchIndex(store.focus, {
+  idOf: r => r.studentId, nameOf: r => r.studentName
+}))
+const crisisIndex = computed(() => buildFlagIndex(store.psych, {
+  idOf: r => r.studentId, nameOf: r => r.studentName, where: isPsychCrisis
+}))
+
 function getFocusLevel(student) {
-  const f = store.focus.find(f => f.studentId === student.id || f.studentName === student.name)
+  const f = focusIndex.value.lookup(student)
   return f?.level || ''
 }
 
 function isCrisis(student) {
-  return store.psych.some(p => (p.studentId === student.id || p.studentName === student.name) && isPsychCrisis(p))
+  return crisisIndex.value.has(student)
 }
 
 function focusTagType(student) {

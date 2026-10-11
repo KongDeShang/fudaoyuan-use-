@@ -46,7 +46,7 @@ describe('表单校验', () => {
 describe('邮件主题与正文', () => {
   it('主题里带类型与版本，收件箱里能直接分类', () => {
     expect(buildFeedbackSubject({ type: '功能异常', version: '1.1.0' }))
-      .toBe('【教育工作台反馈】功能异常 - v1.1.0')
+      .toBe('【辅导员工作平台反馈】功能异常 - v1.1.0')
   })
 
   it('正文把五项都写出来，缺的写"未填写"而不是留空', () => {
@@ -131,7 +131,7 @@ describe('mailto 链接', () => {
 describe('文件名与截图', () => {
   it('反馈文件名带版本与时间戳', () => {
     expect(feedbackFileName({ version: '1.1.0', now: new Date(2026, 9, 5, 12, 0, 0) }))
-      .toBe('反馈_教育工作台_v1.1.0_20261005_120000.txt')
+      .toBe('反馈_辅导员工作平台_v1.1.0_20261005_120000.txt')
     expect(feedbackFileName({ version: 'v1.1.0', now: new Date(2026, 9, 5, 12, 0, 0), ext: 'zip' }))
       .toContain('.zip')
   })

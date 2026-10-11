@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 输出守卫（第 1 期 · 幻觉防御的处置层）。
@@ -33,13 +35,10 @@ export const SEVERITY = {
 export const ACTION = { pass: 'show', suspect: 'annotate', rollback: 'fallback' }
 
 /**
- * @param {object} o
- * @param {string} o.text
- * @param {object} o.authority
- * @param {string[]} [o.knownEntities]
- * @param {object} [o.policy]
- * @param {'rollback'|'suspect'} [o.policy.unknownNumber='rollback']
- *   新造数字的处置。默认回退（叙述路径的口径）；Agent 路径可放宽成待核实。
+ * @param {{text?:string, authority?:object, knownEntities?:string[], policy?:{unknownNumber?:'rollback'|'suspect'}}} [o]
+ *   authority 是 buildAuthority() 的产出（见 verifier.js）；
+ *   policy.unknownNumber 是新造数字的处置，默认回退（叙述路径的口径），
+ *   Agent 路径可放宽成待核实。
  * @returns {{level:'pass'|'suspect'|'rollback', action:string, reasons:string[], issues:Array}}
  */
 export function guardNarration({ text, authority, knownEntities = [], policy } = {}) {

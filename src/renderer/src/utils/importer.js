@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * Excel/CSV 导入工具
@@ -229,7 +231,8 @@ export function mapRows(fields, table) {
  *
  * @param {Object<string, string[]>} aliases - 字段 → 同义词
  * @param {{headers: string[], rows: any[][]}} table - readTable 的产物
- * @returns {{rows: Object[], fields: (string|null)[], matched: Object, unmatched: string[]}}
+ * @returns {{rows: Object[], fields: (string|null)[], matched: Object, unmatched: string[],
+ *   lines: number[]}} lines 是每行在原文件里的行号（报错时要照着回文件改）
  *   fields/matched/unmatched 供对话框显示"这一列认成了什么 / 哪几列没认出来"。
  */
 export function mapTable(aliases, table) {
@@ -302,7 +305,7 @@ export async function parseExcelTable(buffer) {
 /**
  * 解析 Excel 文件（需要 xlsx 库）
  * @param {ArrayBuffer} buffer - 文件内容
- * @returns {Object[]}
+ * @returns {Promise<Object[]>} async 函数必须写 `Promise<…>`（少写报 TS1064）
  */
 export async function parseExcel(buffer) {
   return mapTable(SYNONYMS, await parseExcelTable(buffer)).rows
@@ -360,7 +363,7 @@ export async function readTable(file) {
 /**
  * 从文件导入（学生名单那条路，键已映射成 studentNo / name 这类字段名）
  * @param {File} file - 文件对象
- * @returns {Object[]}
+ * @returns {Promise<Object[]>}
  */
 export async function importFromFile(file) {
   const table = await readTable(file)

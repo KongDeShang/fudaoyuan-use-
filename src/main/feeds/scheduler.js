@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 采集的**时钟**（批次八 · 10b）。
@@ -40,7 +42,7 @@ const TICK_MS = 60000
  * （基础版是"手动"档，不该有钟在走）。主进程这边只存一个布尔。
  *
  * @param {object} o
- * @param {object} o.ipcMain
+ * @param {{handle:(channel:string, fn:Function)=>void}} o.ipcMain 只需要 handle（理由同 feedbackIpc）
  * @param {Function} o.assertTrusted 来源校验（与其它通道共用那一份）
  * @param {Function} [o.getWindow] 取要推送的窗口；返回空则这一拍不发
  * @param {number} [o.tickMs] 测试用：把心跳间隔调小

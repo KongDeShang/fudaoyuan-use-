@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 把 PDF 的一页画进 canvas（批次七 · 7C：详情抽屉里的内嵌预览）。
@@ -67,13 +69,15 @@ export async function openPdfPreview(buffer) {
         canvas.style.width = `${width}px`
         canvas.style.height = `${height}px`
 
-        const task = page.render({
+        // 与 docParser 同一处：这一版 pdfjs 的类型把 canvas 变必填，
+        // 而运行时给 canvasContext 照旧可用（背景/变换那几项都照传）。
+        const task = page.render(/** @type {any} */ ({
           canvasContext: canvas.getContext('2d'),
           viewport,
           // 纸是白的。不写死的话画出来是透明的，深色主题下正文糊在背景里。
           background: '#ffffff',
           transform: dpr === 1 ? null : [dpr, 0, 0, dpr, 0, 0]
-        })
+        }))
         await task.promise
         return { width, height }
       } finally {

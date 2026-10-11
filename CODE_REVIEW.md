@@ -1,4 +1,4 @@
-# 教育工作台 (edu-workbench) · 代码评审与优化升级建议
+# 辅导员工作平台 (edu-workbench) · 代码评审与优化升级建议
 
 > 评审对象：`D:\edu-workbench` v2.2.0（Electron 44 + Vue 3.5 + Pinia + Vite 8，约 8 万行 / 202 个测试文件）。
 > 方式：主进程、preload、渲染层核心（store/router/domains/features/utils）、视图与组件、工程化配置四条线并行精读，

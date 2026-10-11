@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 import { ref, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -23,12 +25,14 @@ import { confirmDanger } from './confirmDanger'
  *   3. 特殊型 —— 学生档案要兼容下划线字段名、创建时过一遍 normalize
  * 第 2 点尤其重要：不能一律补 updatedAt，那会悄悄改掉 11 个页面存下来的数据。
  *
- * @param {object} store       Pinia store
+ * @param {Record<string, any>} store  Pinia store（按集合名取数组，并调 markDirty）
  * @param {object} options
  * @param {string} options.collection  集合名，同时用作 markDirty 的键，如 'discipline'
  * @param {string} options.idPrefix    新建记录的 id 前缀，如 'disc'
  * @param {object|Function} options.defaults  表单默认值；传函数则每次「新增」重新求值
- * @param {object} [options.messages]  { added, updated, deleted, confirm }
+ * @param {{added?:string, updated?:string, deleted?:string, confirm?:string}} [options.messages]
+ *   提示语覆盖（记过处分这类业务话术由页面给；不给就用通用的「已更新 / 已添加」）。
+ *   写成 `{object}` 会让 `messages.updated` 取不到（`{object}` 等于"任何属性都没有"）。
  * @param {boolean} [options.touch]    保存时是否写 updatedAt，默认 false
  * @param {Function} [options.pick]    (record) => 表单值；默认按 defaults 的键逐个取
  * @param {Function} [options.mapCreate] (draft) => 记录；默认补 id 与 createdAt
@@ -133,6 +137,14 @@ export function useCrud(store, {
    * 为什么写在这里、而不是让 26 个视图各自调一次：日志页从上线起就写着
    * 「操作会自动记录」，而**一个视图都没写过** —— 手动增删改一百条记录，
    * 日志页一条都不显示。放在 useCrud 这一处，"自动记录"才真的自动。
+   */
+  /**
+   * ⚠️ 参数形状必须写成**可选**：不写 JSDoc 时 TS 把这四个都当成必填，
+   * 于是 `logChange({ action, after })` 这种只给一半的调用会报
+   * 「缺少 before / extra」—— 而它们在"新增"与"删除"两条路上本来就各缺一些。
+   * @param {{action?:string, before?:object, after?:object, extra?:object}} entry
+   *   （不能写成 `[entry]`：**解构参数在函数声明里不能是可选的**（TS2463）。
+   *   属性都是可选的，那才是这条注释要解决的问题。）
    */
   function logChange({ action, before, after, extra }) {
     logChangeTo(store, { collection, action, before, after, extra })

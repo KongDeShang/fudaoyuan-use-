@@ -1,8 +1,10 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
 
 /**
  * 按分组键把记录数成 `[{ key, label, count }]`。
@@ -31,7 +33,9 @@
  *                                 没有日期的记录不进任何时间节点）
  * @param {object} [options]
  * @param {Function} [options.labelOf] (键) => 显示文字，默认原样
- * @param {Function} [options.sort]    (a, b) => number；不传则按 label 升序
+ * @param {(a:any, b:any) => number} [options.sort] (a, b) => number；不传则按 label 升序。
+ *   写成 `Function` 会让 `list.sort(sort)` 报错 —— sort 要的是**比较函数**这个具体签名，
+ *   而不是泛指的函数（compare 默认的那个 byLabel 就是这个签名）。
  * @param {boolean} [options.skipEmptyKey] 键为空时是否跳过，默认 false
  */
 export function groupCount(records, keyOf, { labelOf = (k) => k, sort, skipEmptyKey = false } = {}) {

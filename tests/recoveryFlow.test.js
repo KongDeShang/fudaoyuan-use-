@@ -137,7 +137,7 @@ describe('什么时候出声：库里有数据就一次扫描都不发', () => {
 describe('忽略：按文件记，文件内容变了要重新问', () => {
   it('忽略过的那一份不再列出来，但要如实报出"被你忽略了 N 份"', async () => {
     scanRecoverableNative.mockResolvedValue({
-      ok: true, dirs: [], items: [candidate({ token: 'r1' }), candidate({ token: 'r2', name: '教育工作台-自动备份-2026-10-01-09-30.json' })], total: 2
+      ok: true, dirs: [], items: [candidate({ token: 'r1' }), candidate({ token: 'r2', name: '辅导员工作平台-自动备份-2026-10-01-09-30.json' })], total: 2
     })
     dismissCandidate(candidate({ token: 'r1' }))
 

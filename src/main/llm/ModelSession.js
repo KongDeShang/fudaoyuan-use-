@@ -1,11 +1,14 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
- * 教育工作台 - 模型会话管理
+ * 辅导员工作平台 - 模型会话管理
  *
  * 职责：管理"当前档位"模型的完整生命周期——加载（懒）、生成、释放。
  *   - 换档时先释放旧会话，再加载新档（内存不被两份模型占用）；
@@ -67,7 +70,9 @@ class ModelSession {
 
   /**
    * 加载指定档位（幂等：同档位已加载则直接返回；换档先释放旧会话）。
-   * @param {object} tier 档位元数据（含 file/contextSize）
+   * @param {{id?:string, file?:string, contextSize?:number, maxTokens?:number,
+   *   temperature?:number}} tier 档位元数据（id/file/contextSize/maxTokens/temperature）
+   *   形状写在类型里而不是说明里：只写 `{object}` 时 `tier.id` / `tier.file` 全都取不到。
    * @param {string} filePath GGUF 绝对路径
    * @returns {Promise<{ok: true, tierId: string}>}
    */
@@ -106,7 +111,10 @@ class ModelSession {
    * @param {AbortSignal} signal
    * @param {{ maxTokens?: number }} [opts] maxTokens 覆盖档位默认值
    *        （自由问答想多给输出额度时传，缺省仍用档位值）
-   * @returns {Promise<{ok: true, text: string, tierId: string}>}
+   * 返回写成带可选字段的**单一形状**：实现里有"模型未加载"那条失败返回，
+   * 而原先只声明了成功那一支，于是那条 return 报「false 不能赋给 true」。
+   *
+   * @returns {Promise<{ok:boolean, text?:string, tierId?:string, error?:string}>}
    */
   async generate(prompt, onChunk, signal, opts = {}) {
     if (!this.loaded) return { ok: false, error: '模型未加载' }
@@ -166,6 +174,9 @@ class ModelSession {
   }
 }
 
+// 两个附属项挂在类上、再整体导出：`module.exports = X` 与 `module.exports.y = …` 混用，
+// TS 报 TS2309（"导出赋值不能与其它导出元素同时使用"）。挂在类上运行时完全等价
+// —— 调用方 `require('./ModelSession').trimStopResidue` 照旧拿得到。
+ModelSession.trimStopResidue = trimStopResidue
+ModelSession.STOP_TRIGGER = STOP_TRIGGER
 module.exports = ModelSession
-module.exports.trimStopResidue = trimStopResidue
-module.exports.STOP_TRIGGER = STOP_TRIGGER

@@ -403,3 +403,31 @@ describe('3A · 四种版式各出一份样例报告，且都不带未解析的�
     }
   })
 })
+
+describe('演示模式：报告页必须与导出一致地打码（第 6 期）', () => {
+  const base = {
+    authority: '张伟挂科 2 门，李四全部通过。',
+    question: '张伟的成绩怎么样',
+    cards: [{ kind: 'bars', points: [{ label: '张伟', value: 40 }, { label: '李四', value: 90 }] }]
+  }
+
+  it('不传名单时一个字都不动（默认路径不能有副作用）', () => {
+    const html = buildHtmlReport(base)
+    expect(html).toContain('张伟挂科 2 门')
+    // 断言用**说明正文**而不是「演示模式」四个字：后者可能出现在样式类名等地方
+    expect(html).not.toContain('已打码')
+  })
+
+  it('传了名单：正文 / 原问 / 卡片里的姓名全打掉，数字不动', () => {
+    const html = buildHtmlReport({ ...base, demoNames: ['张伟', '李四'] })
+    expect(html).not.toContain('张伟')
+    expect(html).not.toContain('李四')
+    expect(html).toContain('张*挂科 2 门')
+    expect(html).toContain('40')   // 打码只动字符串
+  })
+
+  it('打了码就在页面上说明（报告是发出去的，收件人得知道这不是原件）', () => {
+    const html = buildHtmlReport({ ...base, demoNames: ['张伟'] })
+    expect(html).toContain('已打码')
+  })
+})

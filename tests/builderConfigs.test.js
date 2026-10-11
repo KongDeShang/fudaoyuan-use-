@@ -84,7 +84,7 @@ describe('打包配置', () => {
   it('appId / productName：它们是安装器身份，改动等于换一个软件', () => {
     const cfg = load()
     expect(cfg.appId).toBe('com.edu.workbench')
-    expect(cfg.productName).toBe('教育工作台')
+    expect(cfg.productName).toBe('辅导员工作平台')
   })
 })
 
@@ -130,7 +130,7 @@ describe('卸载不删用户数据（批次五 · 7a）', () => {
  *      build/installer.nsh 走的就是 include 这条路，所以这三字节是承重的。
  *
  *   ② customFinishPage 这个坑。assistedInstaller.nsh 里它是个 if/else：
- *      一旦定义了它，electron-builder 自带的「运行 教育工作台」勾选框
+ *      一旦定义了它，electron-builder 自带的「运行 辅导员工作平台」勾选框
  *      （StartApp + MUI_FINISHPAGE_RUN，即上面钉过的 runAfterFinish: true）
  *      就整段被跳过。在完成页上补一句话，代价是装完不再自动启动 —— 而
  *      这件事没有任何报错，只是行为变了。
@@ -163,7 +163,7 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     const b = raw()
     expect([b[0], b[1], b[2]]).toEqual([0xef, 0xbb, 0xbf])
     // 顺带确认它确实是 UTF-8：BOM 摘掉之后解不出错，且看得出是中文
-    expect(b.slice(3).toString('utf-8')).toContain('教育工作台')
+    expect(b.slice(3).toString('utf-8')).toContain('辅导员工作平台')
   })
 
   it('两个宏都在，且**没有** customFinishPage（那会让装完不再自动启动）', () => {
@@ -244,15 +244,15 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
    * 向导里的数据目录必须等于 Electron 的 `app.getName()`。
    *
    * 这条是**补**的 —— 上面那条只断言了"写了 $APPDATA"，没断言后面跟的是哪个名字，
-   * 于是这里真的漏过一次：早先两页写的是 `$APPDATA\教育工作台`（照着 exe 名字写的），
+   * 于是这里真的漏过一次：早先两页写的是 `$APPDATA\辅导员工作平台`（照着 exe 名字写的），
    * 而打包出来的 `app.asar/package.json` 是 `{"name":"edu-workbench"}`、**没有**
    * productName —— `app.getName()` 读的正是这个文件。所以用户的数据实际在
    * `%APPDATA%\edu-workbench\`（本机实测：backups/、reports/、llm-verify.json、
-   * IndexedDB/ 都在那儿；`%APPDATA%\教育工作台\` 从来没被创建过）。
+   * IndexedDB/ 都在那儿；`%APPDATA%\辅导员工作平台\` 从来没被创建过）。
    * 向导把一个**不存在的文件夹**指给用户看：他打开找不到，轻则以为卸载已经删掉了
    * 数据，重则自己把别的东西当数据清了。全程没有任何报错。
    *
-   * 判据必须是 **package.json**，不是 builder 配置：配置里的 `productName: 教育工作台`
+   * 判据必须是 **package.json**，不是 builder 配置：配置里的 `productName: 辅导员工作平台`
    * 只管安装包与 exe 起名，不参与 getName。反过来说 —— 哪天有人给 package.json
    * 补上 productName 想"统一成中文名"，这条会失败，而**那正是必须失败的时刻**：
    * 老用户的数据不会跟着搬，那是一次数据迁移。

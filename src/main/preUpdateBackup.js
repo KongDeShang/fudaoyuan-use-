@@ -1,8 +1,11 @@
 /* ==================================================
- * 教育工作台 edu-workbench
+ * 辅导员工作平台 edu-workbench
  * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
  * 版权所有 · All rights reserved
  * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+
 
 /**
  * 更新前自动备份（批次六 · 8a）。
@@ -165,6 +168,13 @@ function rotatePreUpdateBackups(userDataDir, { fs = nodeFs, keep = KEEP_MAX } = 
  * 版本比较用 sanitize 过的那份：文件名里存的就是 sanitize 的结果，
  * 拿原始 version 去比会因一个字符之差判定成"没换过版本"，永远不清理。
  */
+/**
+ * @param {string} userDataDir
+ * @param {{fs?:typeof import('fs'), currentVersion?:string, now?:Date, days?:number}} [o]
+ *   （fs 的类型写成 `typeof import('fs')`：它会被原样传给同样收这个类型的下层函数，
+ *   写成 `Record<string, any>` 反而在传递处报"缺 Stats/Dirent…"。）
+ *   currentVersion 用来跳过"当前这一版"留下的那份（版本换过才清理）。
+ */
 function prunePreUpdateBackups(
   userDataDir,
   { fs = nodeFs, currentVersion, now = new Date(), days = PRUNE_AFTER_DAYS } = {}
@@ -192,13 +202,14 @@ function prunePreUpdateBackups(
  * 所以这里**不做任何结构校验** —— 校验在渲染层那一条链上（analyzeBackup /
  * validateBackup），主进程再抄一份判断就是第二个定义。
  *
- * @param {object}   o
- * @param {string}   o.userDataDir
- * @param {object}   o.payload        完整备份数据（JSON 可序列化）
- * @param {string}   o.version        当前（即将被替换掉的）应用版本
- * @param {Date}     [o.now]
- * @param {Function} [o.translateError] fs 报错 → 用户看得懂的一句话（由 backupIpc 传入，
- *   避免这里再写一份 errno 对照表；不传就用原始 message）
+ * 选项写成**一条内联形状**（属性式在 `= {}` 签名下会报"少 userDataDir/payload/version"，
+ * 而那几个字段本来就只在真调用时才有）。
+ *
+ * @param {{userDataDir?:string, payload?:object, version?:string, now?:Date,
+ *   fs?:typeof import('fs'), translateError?:Function}} [o]
+ *   payload 是完整备份数据（JSON 可序列化）；version 是当前（即将被替换掉的）应用版本；
+ *   fs 可注入（测试）；translateError 把 fs 报错翻成用户看得懂的一句话
+ *   （由 backupIpc 传入，避免这里再写一份 errno 对照表；不传就用原始 message）。
  */
 function writePreUpdateBackup({
   userDataDir,
@@ -235,6 +246,11 @@ function writePreUpdateBackup({
  * 版本一起记下来是因为"备份过"必须是"为**即将被替换掉的这一版**备份过"：
  * 万一将来出现"备份之后应用被别的方式更新了、进程却没退"的路子，
  * 光看时间戳会把它当成做过备份。
+ */
+/**
+ * @param {{currentVersion?:() => string}} [o]
+ *   currentVersion 要写成**返回 string 的函数**：不写时默认值的 `() => ''` 会让它的
+ *   返回类型被推成字面量 `""`，于是调用方传 `() => app.getVersion()` 报「string 不能赋给 ""」。
  */
 function createPreUpdateGuard({ currentVersion = () => '' } = {}) {
   let forVersion = ''

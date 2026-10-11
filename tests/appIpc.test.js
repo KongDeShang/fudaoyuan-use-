@@ -377,7 +377,7 @@ describe('app:exportDiagnosticPackage：真落一个 zip，且里面没有学生
 
     expect(r.ok).toBe(true)
     expect(r.dir).toBe(diagnosticsDir(userData))
-    expect(path.basename(r.path)).toMatch(/^诊断包_教育工作台_v1\.1\.0_\d{8}_\d{6}\.zip$/)
+    expect(path.basename(r.path)).toMatch(/^诊断包_辅导员工作平台_v1\.1\.0_\d{8}_\d{6}\.zip$/)
 
     const back = readZip(fs.readFileSync(r.path))
     expect(back.map(e => e.name)).toContain('README.txt')

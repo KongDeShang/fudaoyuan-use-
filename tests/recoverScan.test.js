@@ -64,7 +64,7 @@ function write(dir, name, data, { mtimeMs } = {}) {
 describe('只认本应用写出来的三种名字', () => {
   it('三种都认得出来，并且说清是哪一类', () => {
     expect(classifyRecoverableName('最新备份.json')).toEqual({ kind: 'latest' })
-    expect(classifyRecoverableName('教育工作台-自动备份-2026-10-01-09-30.json'))
+    expect(classifyRecoverableName('辅导员工作平台-自动备份-2026-10-01-09-30.json'))
       .toMatchObject({ kind: 'rotated', stamp: '2026-10-01-09-30' })
     expect(classifyRecoverableName('pre-update-1.2.3-20261001.bak'))
       .toMatchObject({ kind: 'pre-update', version: '1.2.3', date: '20261001' })
@@ -72,7 +72,7 @@ describe('只认本应用写出来的三种名字', () => {
 
   it('别人的文件一概不认（扫描目录里可能有用户自己放的东西）', () => {
     for (const name of [
-      '教育工作台-备份-2026-10-01.json',   // 手动导出的名字，没有"自动"两个字
+      '辅导员工作平台-备份-2026-10-01.json',   // 手动导出的名字，没有"自动"两个字
       '最新备份.json.bak',
       'pre-update-1.2.3.bak',              // 缺日期，反解不出来
       'backup.json', 'data.xlsx', '教育', 'thumbs.db'
@@ -112,14 +112,14 @@ describe('列文件：只列认得的、只列文件', () => {
   it('目录里混着别的东西也不受影响；子目录不会被当成文件', () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 1 }))
-    write(dir, '教育工作台-自动备份-2026-10-01-09-30.json', payload({ students: 2 }))
+    write(dir, '辅导员工作平台-自动备份-2026-10-01-09-30.json', payload({ students: 2 }))
     write(dir, '用户自己的.json', { hello: 1 })
     fs.mkdirSync(path.join(dir, 'pre-update-1.0.0-20261001.bak'))  // 名字对但是个目录
     const items = listRecoverableFiles(dir)
-    // 用 Set 比：sort() 对中文是按 locale 排的，"最新备份"排在"教育工作台"之后，
+    // 用 Set 比：sort() 对中文是按 locale 排的，"最新备份"排在"辅导员工作平台"之后，
     // 这里要钉的是"列了哪两份"，不是排序（排序另有用例按 mtime 钉）
     expect(new Set(items.map(i => i.name))).toEqual(new Set([
-      '最新备份.json', '教育工作台-自动备份-2026-10-01-09-30.json'
+      '最新备份.json', '辅导员工作平台-自动备份-2026-10-01-09-30.json'
     ]))
   })
 
@@ -132,7 +132,7 @@ describe('扫描：新到旧、去重、坏了也留着', () => {
   it('按写入时间从新到旧，并且把每份里到底有什么读出来', () => {
     const dir = tmpDir()
     const old = write(dir, '最新备份.json', payload({ students: 300 }), { mtimeMs: 1e12 })
-    const fresh = write(dir, '教育工作台-自动备份-2026-10-04-09-30.json', payload({ students: 12, talks: 3 }), { mtimeMs: 2e12 })
+    const fresh = write(dir, '辅导员工作平台-自动备份-2026-10-04-09-30.json', payload({ students: 12, talks: 3 }), { mtimeMs: 2e12 })
     const r = scanRecoverable({ dirs: [dir] })
 
     expect(r.items.map(i => i.name)).toEqual([path.basename(fresh), path.basename(old)])
@@ -165,7 +165,7 @@ describe('扫描：新到旧、去重、坏了也留着', () => {
   it('超过上限就截断，但 total 如实报出总数（界面据此说"还有 N 份没列出来"）', () => {
     const dir = tmpDir()
     for (let i = 0; i < MAX_CANDIDATES + 3; i++) {
-      write(dir, `教育工作台-自动备份-2026-10-${String(i + 1).padStart(2, '0')}-09-30.json`, payload({ students: i }), { mtimeMs: 1e12 + i * 1000 })
+      write(dir, `辅导员工作平台-自动备份-2026-10-${String(i + 1).padStart(2, '0')}-09-30.json`, payload({ students: i }), { mtimeMs: 1e12 + i * 1000 })
     }
     const r = scanRecoverable({ dirs: [dir] })
     expect(r.items).toHaveLength(MAX_CANDIDATES)
