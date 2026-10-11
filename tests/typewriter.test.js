@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { tokenizeHTML, typewriterHTML } from '../src/renderer/src/utils/typewriter.js'
 
 /**
@@ -11,6 +11,9 @@ import { tokenizeHTML, typewriterHTML } from '../src/renderer/src/utils/typewrit
  * 而不是它剩下的那截。无标签的长结论是**一个**大 text token，字符数一到上限
  * 就会拼成"前 160 字 + 全文"，用户看到内容重复了一倍。
  * 真实触发场景就是内置的那段 help 文案（226 字 > Ai.vue 的 maxTypedChars 160）。
+ *
+ * 2.3.1 时序：先思考、后结论 —— `startDelay` 让打字机等思考过程展开完再开打；
+ * 换行 / 句末标点后的 `paragraphPause` 让结论一段一段长出来。这两处都用假时钟钉住。
  */
 
 const flush = async (html, opts) => {
@@ -80,5 +83,50 @@ describe('typewriterHTML：打完的内容与原文逐字相等', () => {
     const msg = { content: '' }
     await typewriterHTML(msg, text, { charDelay: 0 })
     expect(msg.content).toBe(text)
+  })
+})
+
+describe('2.3.1 时序：先思考、后结论（startDelay / paragraphPause）', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('startDelay 期间一个字都不出，到点后才开始逐字', async () => {
+    vi.useFakeTimers()
+    const msg = { content: '' }
+    typewriterHTML(msg, '结论如下', { charDelay: 1, startDelay: 1200 })
+    expect(msg.content).toBe('')           // 思考过程还在展开，结论按兵不动
+    vi.advanceTimersByTime(1199)           // 还差 1ms
+    expect(msg.content).toBe('')           // 依然不动
+    vi.advanceTimersByTime(1)              // 到点：startDelay 回调触发，第一字打出
+    expect(msg.content).toBe('结')
+    vi.advanceTimersByTime(30)             // 打完剩余字符
+    expect(msg.content).toBe('结论如下')    // 打完仍是逐字相等
+  })
+
+  it('startDelay 等待期间被取消 → 立即补完全文，不干等', async () => {
+    vi.useFakeTimers()
+    const ctrl = new AbortController()
+    const msg = { content: '' }
+    const p = typewriterHTML(msg, '完整结论', { charDelay: 1, startDelay: 5000, signal: ctrl.signal })
+    ctrl.abort()
+    await p
+    expect(msg.content).toBe('完整结论')
+  })
+
+  it('段落停顿：句末标点后停得更久，结论一段一段长出来', async () => {
+    vi.useFakeTimers()
+    const msg = { content: '' }
+    typewriterHTML(msg, '第一句。第二句。', { charDelay: 1, paragraphPause: 500 })
+    vi.advanceTimersByTime(2)              // t=0,1,2：打「第一句」
+    expect(msg.content).toBe('第一句')
+    vi.advanceTimersByTime(1)              // t=3：句号，之后进入 500ms 停顿
+    expect(msg.content).toBe('第一句。')
+    vi.advanceTimersByTime(400)            // 还差 100ms 才够停顿 500
+    expect(msg.content).toBe('第一句。')    // 段落在这里停住
+    vi.advanceTimersByTime(200)            // 停顿结束，第二句开始（t=503 起逐字）
+    expect(msg.content).toBe('第一句。第二句。')  // 4 个字 1ms/字，全在 704 前打出
+    vi.advanceTimersByTime(600)            // 句号后再停 500ms，收尾
+    expect(msg.content).toBe('第一句。第二句。')
   })
 })

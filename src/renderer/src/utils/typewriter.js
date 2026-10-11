@@ -59,11 +59,17 @@ export function tokenizeHTML(html) {
 /**
  * 逐字将内容写入 reactive 对象的 content 属性
  *
+ * 时序（2.3.1）：先 `startDelay`（默认 0，给"思考过程逐条展开"留出时间，
+ * 展开完才开始打字），再逐字输出；遇到换行或句末标点（。！？；）时按
+ * `paragraphPause` 停顿一拍 —— 结论是"逐字逐段"长出来的，不是匀速吐字。
+ *
  * @param {{ content: string }} msg - Vue reactive 对象
  * @param {string} html - 完整内容
  * @param {object} opts
  * @param {number} [opts.charDelay=18] - 每个字符间隔（ms），0 表示无延迟（无障碍模式）
  * @param {number} [opts.maxTypedChars=200] - 逐字打字的字符数上限，超出部分一次性填入
+ * @param {number} [opts.startDelay=0] - 开始打字前的等待（ms），等待期间可被取消
+ * @param {number} [opts.paragraphPause=160] - 换行 / 句末标点后的停顿（ms）
  * @param {function} [opts.scrollToBottom] - 每次内容更新后调用
  * @param {AbortSignal} [opts.signal] - 可选的取消信号
  * @returns {Promise<void>}
@@ -73,7 +79,9 @@ export function typewriterHTML(msg, html, opts = {}) {
     charDelay = 18,
     maxTypedChars = 200,
     scrollToBottom,
-    signal
+    signal,
+    startDelay = 0,
+    paragraphPause = 160
   } = opts
 
   // charDelay 为 0 或系统设置了"减少动态效果"时直接填入
@@ -90,9 +98,17 @@ export function typewriterHTML(msg, html, opts = {}) {
     let charIdx = 0
     let typedChars = 0
     let cancelled = false
+    /** startDelay 等待是否已结束（等待期间被取消要立刻收尾，不能干等） */
+    let started = false
 
     if (signal) {
-      signal.addEventListener('abort', () => { cancelled = true }, { once: true })
+      signal.addEventListener('abort', () => {
+        cancelled = true
+        if (!started) {
+          flushRest()
+          resolve()
+        }
+      }, { once: true })
     }
 
     /**
@@ -155,11 +171,27 @@ export function typewriterHTML(msg, html, opts = {}) {
           charIdx = 0
         }
 
-        setTimeout(tick, charDelay)
+        // 换行 / 句末标点后多停一拍，让结论"一段一段"出现（而不是匀速吐字）
+        const ch = token.content[charIdx - 1] || ''
+        const atSentenceEnd = ch === '\n' || '。！？；'.includes(ch)
+        setTimeout(tick, atSentenceEnd ? paragraphPause : charDelay)
       }
     }
 
-    tick()
+    if (startDelay > 0) {
+      setTimeout(() => {
+        started = true
+        if (cancelled) {
+          flushRest()
+          resolve()
+          return
+        }
+        tick()
+      }, startDelay)
+    } else {
+      started = true
+      tick()
+    }
   })
 }
 

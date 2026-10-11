@@ -53,9 +53,11 @@ beforeEach(() => {
   llmState.value = 'unavailable'
 })
 
-/** 问一句，等这一轮走完，取最后一条助手消息 */
+/** 问一句，等这一轮走完，取最后一条助手消息。
+ *  这类用例等的是"气泡上有什么"，不是打字节奏 —— 结论整段上屏
+ *  （charDelay 0），避免思考过程渐显把 await sendMessage 拖到超时边缘。 */
 async function ask (q, opts = {}) {
-  await sendMessage(q, opts)
+  await sendMessage(q, { ...opts, typewriter: { charDelay: 0 } })
   const list = messages.value.filter(m => m.role === 'assistant')
   return list[list.length - 1]
 }

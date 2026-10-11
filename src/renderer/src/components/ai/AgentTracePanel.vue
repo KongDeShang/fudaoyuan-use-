@@ -49,7 +49,7 @@
  * 系统开了"减少动态效果"时全部立即显示 —— 动画是可读性的点缀，不是内容本身。
  */
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { formatAgentTrace } from '../../utils/ai/agentTrace'
+import { formatAgentTrace, TRACE_STEP_MS } from '../../utils/ai/agentTrace'
 
 const props = defineProps({
   /** agentLoop 留下的过程记录（见 agentLoop.js 的 transcript） */
@@ -60,7 +60,8 @@ const items = computed(() => formatAgentTrace(props.trace))
 
 /** 已经"揭示"到第几条（0 = 一条都还没出现） */
 const revealed = ref(0)
-const STEP_GAP = 320
+/** 渐显间隔与数据层共享（TRACE_STEP_MS）：打字机按同一节奏等思考过程出完才开打 */
+const STEP_GAP = TRACE_STEP_MS
 let timer = null
 
 onMounted(() => {

@@ -40,7 +40,7 @@ import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
 import { runAgentAnswer } from './agentBridge'
 import { agentAutoTier } from './agentRunner'
-import { traceForAnswer } from './agentTrace'
+import { traceForAnswer, formatAgentTrace, TRACE_STEP_MS } from './agentTrace'
 // 长期记忆与前情摘要（第 4 期 4c）：记忆是用户自己说过的事，摘要是更早轮次的问句
 import { readMemory, writeMemory, memoryLines } from './memory'
 import { absorbTurn } from './memoryExtract'
@@ -886,6 +886,8 @@ export function writePending(id) {
  * @param {string} [opts.tierId] 当前档位 id（气泡上要标「基础版/标准版…」）
  * @param {string} [opts.tierLabel] 档位显示名；与 tierId 一起由调用方给（界面的话术归界面）
  * @param {string} [opts.page] 当前页面域（路由 meta.domain），用于前情与建议问法
+ * @param {Object} [opts.typewriter] 打字机参数覆盖（测试/无障碍路径用）：
+ *   `{ charDelay?: number, maxTypedChars?: number, startDelay?: number, paragraphPause?: number }`
  */
 export async function sendMessage(text, opts = {}) {
   const q = String(text == null ? inputText.value : text).trim()
@@ -1213,14 +1215,25 @@ export async function sendMessage(text, opts = {}) {
     // typewriterHTML 只认 `.content` 这一个字段，所以给它一个只写 shown 的替身 ——
     // 这样打字机的实现不用为了字段名改一行。
     const shownText = displayText(answer.text, answer.cards)
+    // 2.3.1 时序：先思考、后结论。思考过程逐条渐显（每 TRACE_STEP_MS 一条），
+    // 结论的打字机等它全部展开完才开始 —— 用 formatAgentTrace 数出面板实际
+    // 渲染的条目数（action 拆成 思路+调用 两行），第一条立即亮，所以等待 =
+    // 步距 × (条数 - 1)。没有思考过程的回答不等待，直接开打。
+    const thinkSteps = formatAgentTrace(msg.trace).length
+    // 打字机参数允许调用方（测试 / 无障碍路径）覆盖：charDelay 0 = 整段直接上屏
+    const tw = opts.typewriter || {}
     await typewriterHTML({
       get content() { return msg.shown },
       set content(v) { msg.shown = v }
     }, shownText, {
       // 用户在模型还在想的时候就按过停止了（信号已中止）：不再演一遍打字机，
       // 结论整段上屏 —— 那一句"停止"要一直算数到这一轮的结尾。
-      charDelay: ctrl.signal.aborted ? 0 : 14,
-      maxTypedChars: 160,
+      charDelay: tw.charDelay ?? (ctrl.signal.aborted ? 0 : 14),
+      maxTypedChars: tw.maxTypedChars ?? 160,
+      // 思考过程先出完（稍慢一拍），结论才开始
+      startDelay: tw.startDelay ?? (thinkSteps > 1 ? TRACE_STEP_MS * (thinkSteps - 1) : 0),
+      // 结论逐字逐段：换行 / 句末标点后停一拍，一段一段长出来
+      paragraphPause: tw.paragraphPause ?? 200,
       signal: ctrl.signal,
       scrollToBottom: opts.scrollToBottom
     })

@@ -55,6 +55,13 @@ export function formatAgentTrace(transcript, { maxItems = DEFAULT_MAX_ITEMS, max
 /* ────────────────────────────── 动态兜底 trace ────────────────────────────── */
 
 /**
+ * 思考过程渐显节奏（2.3.1）：面板每 TRACE_STEP_MS 揭示一条步骤。
+ * 与打字机串行 —— 结论的 startDelay 会按"步骤数 × 步距"算出（chatSession）,
+ * 所以这个常量要放在**数据层**而不是组件里，两边才不会漂移。
+ */
+export const TRACE_STEP_MS = 400
+
+/**
  * 意图 → 展示名 / 数据域（2.3.1）。
  *
  * 与 answer.js 的 INTENTS 一一对应（id 相同），但**不 import** 那张表：

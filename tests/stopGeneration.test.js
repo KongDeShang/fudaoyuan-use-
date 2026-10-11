@@ -149,7 +149,9 @@ describe('B · 停止到底停掉了什么', () => {
 
     // 跑完一轮之后再点：信号已经被收干净，不能再说"停到了上屏"
     globalThis.__llm.cancel = async () => false
-    const p = sendMessage('本月工作总结', {})
+    // 这轮等的是"结束后的状态"，不是打字节奏 —— 结论整段直接上屏，别让
+    // 思考过程渐显（startDelay）把 await p 拖到超时边缘
+    const p = sendMessage('本月工作总结', { typewriter: { charDelay: 0 } })
     await p
     const after = await stopGenerating()
     expect(after.typing).toBe(false)

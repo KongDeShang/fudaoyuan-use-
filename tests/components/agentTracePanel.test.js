@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import AgentTracePanel from '../../src/renderer/src/components/ai/AgentTracePanel.vue'
+import { TRACE_STEP_MS } from '../../src/renderer/src/utils/ai/agentTrace.js'
 
 /**
  * 推理过程面板 —— 第 5 期组件测试基建的**第一个**用例。
@@ -97,9 +98,9 @@ describe('AgentTracePanel', () => {
       const items = () => w.findAll('.agent-trace__item')
       expect(items()).toHaveLength(5)
       expect(items()[0].classes()).toContain('is-revealed')
-      // 逐个间隔推进：每 320ms 多一条亮起来
+      // 逐个间隔推进：每 TRACE_STEP_MS 多一条亮起来
       for (let i = 1; i < 5; i += 1) {
-        vi.advanceTimersByTime(320)
+        vi.advanceTimersByTime(TRACE_STEP_MS)
         await w.vm.$nextTick()
         expect(items()[i].classes()).toContain('is-revealed')
         if (i < 4) expect(items()[i + 1].classes()).not.toContain('is-revealed')
