@@ -60,69 +60,121 @@
       </div>
     </div>
 
-    <!-- 工作台主视觉（概念A：玻璃拟态 AI 中枢）：
-         左侧 AI 对话是绝对主角；右侧一条极简「今日状态」栏，信息以状态词呈现，不堆数字。 -->
-    <section class="ws-hero">
-      <div class="ws-hero__bg">
-        <span class="wg wg1"></span><span class="wg wg2"></span><div class="wgrid"></div>
-      </div>
+    <!-- 豆包式双栏工作台：
+         左栏 = 会话列表（条状常驻，新对话 / 搜索 / 切换 / 删除）；
+         右栏 = 两态：默认「今日状态」概览（紧凑），点会话或 AI 入口才切到大聊天窗。 -->
+    <section class="ws-body">
+      <!-- 左栏：会话列表（豆包式条状） -->
+      <aside class="conv-rail">
+        <button class="conv-new" @click="openChat()">
+          <el-icon><Plus /></el-icon>
+          <span>新对话</span>
+        </button>
 
-      <div class="ws-chat">
-        <div class="ws-chat__head">
-          <div class="ws-chat__badge">
-            <el-icon><MagicStick /></el-icon>
-            <span>AI 助手</span>
+        <el-input
+          v-model="sessionQuery"
+          class="conv-search"
+          size="small"
+          placeholder="搜索会话…"
+          clearable
+        >
+          <template #prefix><el-icon><Search /></el-icon></template>
+        </el-input>
+
+        <div class="conv-list">
+          <button
+            v-for="c in convItems"
+            :key="c.id"
+            class="conv-item"
+            :class="{ 'is-active': c.id === activeSessionId }"
+            @click="openChat(c.id)"
+          >
+            <span class="conv-item__title">{{ c.title }}</span>
+            <span class="conv-item__preview">{{ c.preview }}</span>
+            <span class="conv-item__meta">
+              <span class="conv-item__time">{{ fmtTime(c.updatedAt) }}</span>
+              <span v-if="c.count" class="conv-item__count">{{ c.count }} 条</span>
+            </span>
+            <span class="conv-item__del" v-activate @click.stop="confirmDelete(c)">
+              <el-icon><Delete /></el-icon>
+            </span>
+          </button>
+
+          <div v-if="!convItems.length" class="conv-empty">
+            {{ sessionQuery.trim() ? '没有匹配的会话' : '还没有对话，点「新对话」开始' }}
           </div>
-          <el-button link size="small" class="ws-chat__export" @click="exportConversation()">
-            <el-icon><Download /></el-icon> 导出对话
-          </el-button>
-        </div>
-        <div class="ws-chat__panel">
-          <AiChatPanel />
-        </div>
-      </div>
-
-      <aside class="ws-rail">
-        <div class="ws-rail__title">今日状态</div>
-        <button class="ws-cap" @click="$router.push('/tasks')">
-          <span class="ws-cap__icon"><el-icon><List /></el-icon></span>
-          <span class="ws-cap__body">
-            <span class="ws-cap__label">今日待办</span>
-            <span class="ws-cap__sub">{{ todoText }}</span>
-          </span>
-        </button>
-        <button class="ws-cap" @click="$router.push('/warnhelp')">
-          <span class="ws-cap__icon"><el-icon><Warning /></el-icon></span>
-          <span class="ws-cap__body">
-            <span class="ws-cap__label">AI 预警</span>
-            <span class="ws-cap__sub">{{ alertText }}</span>
-          </span>
-        </button>
-        <button class="ws-cap" @click="$router.push('/students')">
-          <span class="ws-cap__icon"><el-icon><User /></el-icon></span>
-          <span class="ws-cap__body">
-            <span class="ws-cap__label">我的班级</span>
-            <span class="ws-cap__sub">{{ classText }}</span>
-          </span>
-        </button>
-
-        <div class="ws-rail__divider"></div>
-        <div class="ws-rail__title">快速记录</div>
-        <div class="ws-quick">
-          <button class="ws-quick__btn" @click="$router.push('/tasks')">
-            <el-icon><List /></el-icon>新建任务
-          </button>
-          <button class="ws-quick__btn" @click="$router.push('/talks')">
-            <el-icon><ChatDotRound /></el-icon>记谈话
-          </button>
-          <button class="ws-quick__btn" @click="$router.push('/students')">
-            <el-icon><User /></el-icon>新增学生
-          </button>
-          <button class="ws-quick__btn" @click="workSummaryVisible = true">
-            <el-icon><Document /></el-icon>工作总结
-          </button>
         </div>
       </aside>
+
+      <!-- 右栏：概览态 / 聊天态 -->
+      <div class="ws-main">
+        <!-- 聊天态：豆包式聊天窗撑满右栏 -->
+        <template v-if="chatOpen">
+          <div class="ws-chat-top">
+            <button class="ws-back" @click="chatOpen = false">
+              <el-icon><ArrowLeft /></el-icon> 工作台
+            </button>
+            <span class="ws-chat-title">{{ activeTitle }}</span>
+            <button class="ws-export" @click="exportConversation()">
+              <el-icon><Download /></el-icon> 导出对话
+            </button>
+          </div>
+          <div class="ws-chat-panel">
+            <AiChatPanel />
+          </div>
+        </template>
+
+        <!-- 概览态：今日状态 + 快速记录 + AI 入口（紧凑，不堆数字） -->
+        <template v-else>
+          <div class="ws-overview">
+            <div class="ws-overview__head">
+              <span class="ws-overview__title">今日状态</span>
+              <button class="ws-ai-entry" @click="openChat()">
+                <el-icon><MagicStick /></el-icon> AI 助手
+              </button>
+            </div>
+
+            <div class="ws-cards">
+              <button class="ws-cap" @click="$router.push('/tasks')">
+                <span class="ws-cap__icon"><el-icon><List /></el-icon></span>
+                <span class="ws-cap__body">
+                  <span class="ws-cap__label">今日待办</span>
+                  <span class="ws-cap__sub">{{ todoText }}</span>
+                </span>
+              </button>
+              <button class="ws-cap" @click="$router.push('/warnhelp')">
+                <span class="ws-cap__icon"><el-icon><Warning /></el-icon></span>
+                <span class="ws-cap__body">
+                  <span class="ws-cap__label">AI 预警</span>
+                  <span class="ws-cap__sub">{{ alertText }}</span>
+                </span>
+              </button>
+              <button class="ws-cap" @click="$router.push('/students')">
+                <span class="ws-cap__icon"><el-icon><User /></el-icon></span>
+                <span class="ws-cap__body">
+                  <span class="ws-cap__label">我的班级</span>
+                  <span class="ws-cap__sub">{{ classText }}</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="ws-quick-row">
+              <button class="ws-quick__btn" @click="$router.push('/tasks')">
+                <el-icon><List /></el-icon>新建任务
+              </button>
+              <button class="ws-quick__btn" @click="$router.push('/talks')">
+                <el-icon><ChatDotRound /></el-icon>记谈话
+              </button>
+              <button class="ws-quick__btn" @click="$router.push('/students')">
+                <el-icon><User /></el-icon>新增学生
+              </button>
+              <button class="ws-quick__btn" @click="workSummaryVisible = true">
+                <el-icon><Document /></el-icon>工作总结
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
     </section>
 
     <!-- 工作总结生成面板（1.3）：必须待在这个 .home-view **里面** ——
@@ -133,11 +185,13 @@
 
 <script setup>
 /**
- * 工作台 —— AI 主视觉的简约数据大屏（概念 A：玻璃拟态 AI 中枢）。
+ * 工作台 —— 豆包式双栏首页（用户拍板方向）。
  *
- * 设计口径（用户拍板）：
- *   · 不再用卡片墙 + 数字标签；信息全部以"状态词"呈现，数字只作为短句的一部分。
- *   · 左侧 AI 对话是绝对主角，右侧一条极简「今日状态」栏（待办/预警/班级）＋快速记录。
+ * 设计口径：
+ *   · 左栏 = 会话列表（条状常驻）：新对话 / 搜索 / 切换 / 删除，数据来自 chatSession
+ *     （sessionList 排序口径与聊天页一致，不会出现"列表和点进去对不上"）。
+ *   · 右栏两态：默认「今日状态」概览（紧凑三卡 + 快速记录，信息以状态词呈现）；
+ *     点会话 / 「AI 助手」入口才切到大聊天窗（聊天或查看历史记录时才变大）。
  * 所有统计口径仍在 composables/useDashboard.js（可单测），本组件只负责摆版面。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -152,10 +206,19 @@ import { downloadSheetTemplate } from '../utils/sheetDownload'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiChatPanel from '../components/ai/AiChatPanel.vue'
 import { exportConversation } from '../utils/ai/chatSession'
+import {
+  sessionList, activeSessionId, newSession, openSession, deleteSession,
+  searchSessions, activeTitle
+} from '../utils/ai/chatSession'
 
 const store = useAppStore()
 const router = useRouter()
 const workSummaryVisible = ref(false)
+
+/** 右栏形态：false = 今日状态概览；true = 大聊天窗 */
+const chatOpen = ref(false)
+/** 左栏会话搜索关键词 */
+const sessionQuery = ref('')
 
 /** 库里还有示例数据 → 显示常驻标识与「清除示例数据」入口（见 utils/demo.js 的标记约定） */
 const demoActive = computed(() => hasDemoData(store))
@@ -238,6 +301,64 @@ const classText = computed(() => (
   myClasses.value.length ? `${myClasses.value.length} 个班` : '尚未登记班级'
 ))
 
+/** 摘要截断（列表第二行，不读全文） */
+function clipPreview(text, max = 30) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim()
+  return t.length > max ? `${t.slice(0, max)}…` : t
+}
+
+/** 条状列表：会话元信息（排序口径与 sessionList 一致）+ 最后一条**用户**消息摘要
+    （AI 回答常是结构化对象，不适合当摘要；取最后一条 user 消息最像豆包的列表行） */
+const convItems = computed(() => {
+  const list = sessionQuery.value.trim()
+    ? searchSessions(sessionQuery.value.trim())
+    : sessionList.value
+  const raw = Array.isArray(store.conversations) ? store.conversations : []
+  return list.map(m => {
+    const s = raw.find(x => x && String(x.id) === String(m.id))
+    const msgs = s && Array.isArray(s.messages) ? s.messages : []
+    const lastUser = [...msgs].reverse().find(x => x && x.role === 'user')
+    const lastText = lastUser && typeof lastUser.content === 'string' ? lastUser.content : ''
+    return {
+      ...m,
+      preview: lastText.trim() ? `问 ${clipPreview(lastText)}` : '新对话，说点什么开始'
+    }
+  })
+})
+
+/** 时间：今天显示时分，昨天显示「昨天」，更早显示日期 */
+function fmtTime(t) {
+  if (!t) return ''
+  const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return ''
+  const now = new Date()
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  if (d.toDateString() === now.toDateString()) return hm
+  const y = new Date(now); y.setDate(now.getDate() - 1)
+  if (d.toDateString() === y.toDateString()) return '昨天'
+  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日`
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+}
+
+/** 进入聊天态：无 id = 新建会话；有 id = 打开历史会话（查看聊天记录） */
+function openChat(id) {
+  chatOpen.value = true
+  if (!id) newSession()
+  else openSession(id)
+}
+
+/** 删除会话（含二次确认） */
+async function confirmDelete(c) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除对话「${c.title}」吗？删除后不可恢复。`,
+      '删除对话',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+    deleteSession(c.id)
+  } catch (_) {}
+}
+
 // App.vue 的外壳已经在 onMounted 里初始化过一次，这里必须带同样的守卫。
 onMounted(() => {
   if (!store.dbReady) store.initStore()
@@ -302,71 +423,214 @@ onMounted(() => {
 .onboard-desc { font-size: 13px; color: var(--text-3); margin-top: 4px; }
 .onboard-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* ===== 主视觉：玻璃拟态 AI 中枢（概念 A） ===== */
-.ws-hero {
-  position: relative;
+/* ===== 豆包式双栏 ===== */
+.ws-body {
   display: flex;
-  gap: 18px;
-  margin-bottom: 20px;
-  padding: 22px;
-  border-radius: var(--r-lg, 22px);
-  overflow: hidden;
-  background: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--accent-soft) 55%, var(--bg)),
-    var(--bg) 82%
-  );
-  border: 1px solid color-mix(in srgb, var(--line-2) 80%, transparent);
-  box-shadow: 0 18px 50px rgba(16, 88, 180, 0.10);
-}
-.ws-hero__bg { position: absolute; inset: 0; pointer-events: none; }
-.wg { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .45; }
-.wg1 { width: 420px; height: 420px; left: -6%; top: -12%; background: radial-gradient(circle, rgba(56,189,248,.5), transparent 70%); }
-.wg2 { width: 500px; height: 500px; right: -4%; bottom: -18%; background: radial-gradient(circle, rgba(22,119,255,.4), transparent 70%); }
-.wgrid {
-  position: absolute; inset: 0; opacity: .5;
-  background-image:
-    linear-gradient(rgba(22,119,255,.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(22,119,255,.06) 1px, transparent 1px);
-  background-size: 46px 46px;
-  -webkit-mask-image: radial-gradient(75% 70% at 50% 40%, #000, transparent 86%);
-  mask-image: radial-gradient(75% 70% at 50% 40%, #000, transparent 86%);
+  gap: 16px;
+  min-height: calc(100vh - 300px);
+  align-items: stretch;
 }
 
-/* 左侧：AI 对话主视觉 */
-.ws-chat {
+/* ---- 左栏：会话列表 ---- */
+.conv-rail {
+  width: 258px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-lg, 20px);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line-2) 75%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 40px rgba(16, 88, 180, 0.08);
+}
+.conv-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(120deg, var(--accent, #6B8AFF), #38bdf8);
+  box-shadow: 0 8px 20px rgba(22, 119, 255, 0.28);
+  transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+.conv-new:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 10px 24px rgba(22, 119, 255, 0.34);
+}
+.conv-search :deep(.el-input__wrapper) {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--line-2) 70%, transparent) inset;
+}
+.conv-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 2px;
+}
+.conv-item {
   position: relative;
-  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.conv-item:hover {
+  background: color-mix(in srgb, var(--accent-soft) 40%, transparent);
+}
+.conv-item.is-active {
+  background: color-mix(in srgb, var(--accent-soft) 62%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent, #6B8AFF);
+}
+.conv-item__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 18px;
+}
+.conv-item__preview {
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conv-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.conv-item__time {
+  font-size: 11px;
+  color: var(--text-mute, #9ca3af);
+}
+.conv-item__count {
+  font-size: 11px;
+  color: var(--text-mute, #9ca3af);
+}
+.conv-item__del {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity .15s ease, background .15s ease, color .15s ease;
+}
+.conv-item:hover .conv-item__del { opacity: 1; }
+.conv-item__del:hover {
+  background: color-mix(in srgb, #f56c6c 16%, transparent);
+  color: #f56c6c;
+}
+.conv-empty {
+  padding: 26px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-3);
+  line-height: 1.7;
+}
+
+/* ---- 右栏 ---- */
+.ws-main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  border-radius: var(--r-lg, 20px);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--accent-soft) 40%, var(--bg)),
+    var(--bg) 82%
+  );
+  border: 1px solid color-mix(in srgb, var(--line-2) 80%, transparent);
+  box-shadow: 0 18px 50px rgba(16, 88, 180, 0.10);
+  padding: 20px;
 }
-.ws-chat__head {
+
+/* 聊天态 */
+.ws-chat-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
-  flex-wrap: wrap;
 }
-.ws-chat__badge {
+.ws-export {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--line-2) 75%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease;
+}
+.ws-export:hover {
+  color: var(--accent, #6B8AFF);
+  border-color: var(--accent-line, rgba(107,138,255,.5));
+}
+.ws-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--line-2) 75%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease;
+}
+.ws-back:hover {
+  color: var(--accent, #6B8AFF);
+  border-color: var(--accent-line, rgba(107,138,255,.5));
+}
+.ws-chat-title {
   font-size: 14px;
   font-weight: 700;
-  color: var(--accent, #6B8AFF);
-  background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
-  padding: 5px 12px;
-  border-radius: 999px;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
-.ws-chat__export { font-size: 12.5px; }
-/* 对话面板高度灵动：会话短时保持一块舒服的视窗（min），长了撑到上限就不再拉长
-   （max），消息区在里面自己滚。写死一个值两头都不对 —— 短对话显空、长对话占屏。 */
-.ws-chat__panel {
-  min-height: 420px;
-  max-height: calc(100vh - 300px);
+.ws-chat-panel {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border-radius: 16px;
@@ -376,34 +640,60 @@ onMounted(() => {
   border: 1px solid color-mix(in srgb, var(--line-2) 70%, transparent);
   box-shadow: 0 16px 44px rgba(16, 88, 180, 0.14);
 }
-.ws-chat__panel :deep(.ai-panel) {
+.ws-chat-panel :deep(.ai-panel) {
   flex: 1;
   min-height: 0;
 }
 
-/* 右侧：今日状态栏 */
-.ws-rail {
-  position: relative;
-  z-index: 1;
-  width: 250px;
-  flex-shrink: 0;
+/* 概览态 */
+.ws-overview {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
+  height: 100%;
 }
-.ws-rail__title {
-  font-size: 12px;
+.ws-overview__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ws-overview__title {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .5px;
+  color: var(--text-1);
+}
+.ws-ai-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 1px;
-  color: var(--text-mute, #9ca3af);
-  padding: 2px 4px;
+  color: var(--accent, #6B8AFF);
+  background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
+  border: 1px solid var(--accent-line, rgba(107,138,255,.4));
+  transition: transform .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+.ws-ai-entry:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+  box-shadow: 0 10px 22px rgba(22, 119, 255, 0.20);
+}
+.ws-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
 }
 .ws-cap {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
-  padding: 14px;
+  padding: 16px 14px;
   border-radius: 14px;
   background: color-mix(in srgb, var(--card) 86%, transparent);
   border: 1px solid color-mix(in srgb, var(--line-2) 75%, transparent);
@@ -443,25 +733,20 @@ onMounted(() => {
   font-size: 12px;
   color: var(--text-3);
 }
-.ws-rail__divider {
-  height: 1px;
-  background: color-mix(in srgb, var(--line-2) 70%, transparent);
-  margin: 4px 0;
-}
 
 /* 快速记录 */
-.ws-quick {
+.ws-quick-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
 }
 .ws-quick__btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 10px 6px;
-  border-radius: 11px;
+  padding: 12px 6px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--card-2) 80%, transparent);
   border: 1px solid color-mix(in srgb, var(--line-2) 70%, transparent);
   color: var(--text-2);
