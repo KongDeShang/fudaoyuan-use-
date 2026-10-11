@@ -65,17 +65,28 @@ describe('traceForAnswer（动态兜底思考过程）', () => {
   })
 
   it('步骤随问题走：考勤问题引用原话、点出「考勤情况」、工具名带 attendance', () => {
-    const steps = traceForAnswer('这个月考勤怎么样', { id: 'attendance', ids: ['attendance'] })
+    const steps = traceForAnswer('这个月考勤怎么样', {
+      id: 'attendance', ids: ['attendance'],
+      text: '本月有考勤记录的学生 56 名，平均出勤率 88%'
+    })
     const texts = steps.map(s => `${s.role}|${s.thought || ''}|${s.toolId || ''}|${s.text || ''}`).join('\n')
     expect(texts).toContain('这个月考勤怎么样')
     expect(texts).toContain('考勤情况')
     expect(texts).toContain('attendance.query')
     expect(texts).toContain('考勤记录')
+    // 人话化：不再是"把「xxx」识别为「yyy」"的机械句
+    expect(texts).toContain('先看整体情况')
   })
 
   it('两个不同问题给出的过程**不一样**（不是千篇一律的模板）', () => {
-    const attendance = traceForAnswer('这个月考勤怎么样', { id: 'attendance', ids: ['attendance'] })
-    const scores = traceForAnswer('全班成绩排名', { id: 'scores', ids: ['scores'] })
+    const attendance = traceForAnswer('这个月考勤怎么样', {
+      id: 'attendance', ids: ['attendance'],
+      text: '本月有考勤记录的学生 56 名'
+    })
+    const scores = traceForAnswer('全班成绩排名', {
+      id: 'scores', ids: ['scores'],
+      text: '全班加权平均分最高的前 5 名学生'
+    })
     const a = JSON.stringify(attendance)
     const s = JSON.stringify(scores)
     expect(a).not.toBe(s)
@@ -84,27 +95,55 @@ describe('traceForAnswer（动态兜底思考过程）', () => {
   })
 
   it('多意图（一句话问几件事）如实列出查了哪几类数据', () => {
-    const steps = traceForAnswer('成绩和考勤怎么样', { id: 'scores', ids: ['scores', 'attendance'] })
+    const steps = traceForAnswer('成绩和考勤怎么样', {
+      id: 'scores', ids: ['scores', 'attendance'], text: '整体平稳'
+    })
     const texts = steps.map(s => (s.thought || s.text || '')).join('\n')
     expect(texts).toContain('成绩记录')
     expect(texts).toContain('考勤记录')
     expect(steps.some(s => s.toolId && s.toolId.includes('scores+attendance'))).toBe(true)
   })
 
+  it('数据逐步展开：answer.text 每一行都原样摆进「结果」，先整体后异常', () => {
+    const steps = traceForAnswer('这个月考勤怎么样', {
+      id: 'attendance', ids: ['attendance'],
+      text: '本月有考勤记录的学生 56 名，平均出勤率 88%\n出勤率低于 80% 的有 9 名\n没有连续缺勤 3 次及以上的学生'
+    })
+    const obs = steps.filter(s => s.role === 'observation')
+    expect(obs.length).toBeGreaterThanOrEqual(3)
+    expect(obs[0].text).toContain('56 名')
+    expect(obs[1].text).toContain('9 名')
+    expect(obs[2].text).toContain('连续缺勤')
+    // 原样搬用，不改词 —— 改词就是编数字
+    expect(obs[0].text).toContain('平均出勤率 88%')
+  })
+
+  it('结论行超过 4 行时只展前 4 行，剩下的合并一句（过程是概要不是复读）', () => {
+    const lines = ['一', '二', '三', '四', '五', '六']
+    const steps = traceForAnswer('测试', { id: 'attendance', ids: ['attendance'], text: lines.join('\n') })
+    const obs = steps.filter(s => s.role === 'observation')
+    expect(obs.some(o => o.text === '四')).toBe(true)
+    expect(obs.some(o => o.text === '五')).toBe(false)
+    expect(obs.some(o => o.text.includes('其余 2 项指标一并汇总'))).toBe(true)
+  })
+
   it('卡片数量与标题如实写入过程，不编造', () => {
     const steps = traceForAnswer('本月考勤', {
-      id: 'attendance', ids: ['attendance'],
+      id: 'attendance', ids: ['attendance'], text: '整体平稳',
       cards: [{ title: '本月考勤' }, { title: '异常分布' }]
     })
     const texts = steps.map(s => s.text || '')
     expect(texts.some(t => t.includes('2 张数据卡片'))).toBe(true)
     expect(texts.some(t => t.includes('本月考勤'))).toBe(true)
-    const noCards = traceForAnswer('本月考勤', { id: 'attendance', ids: ['attendance'], cards: [] })
+    const noCards = traceForAnswer('本月考勤', { id: 'attendance', ids: ['attendance'], text: '整体平稳', cards: [] })
     expect(noCards.some(s => (s.text || '').includes('0 张'))).toBe(false)
+    expect(noCards.some(s => (s.text || '').includes('数据核对完毕'))).toBe(true)
   })
 
   it('按视角汇总时多一步「提醒」，并写明是哪种视角', () => {
-    const steps = traceForAnswer('成绩按班级分组', { id: 'scores', ids: ['scores'], shapeMode: 'group' })
+    const steps = traceForAnswer('成绩按班级分组', {
+      id: 'scores', ids: ['scores'], text: '分组对比完成', shapeMode: 'group'
+    })
     const last = steps[steps.length - 1]
     expect(last.role).toBe('notice')
     expect(last.text).toContain('按分组对比')
@@ -114,14 +153,14 @@ describe('traceForAnswer（动态兜底思考过程）', () => {
     const steps = traceForAnswer('记一下：李伟谈了30分钟', { id: 'writeProposal' })
     const texts = steps.map(s => `${s.role}|${s.thought || ''}|${s.text || ''}`).join('\n')
     expect(texts).not.toContain('统计完成')
-    expect(texts).toContain('写操作')
+    expect(texts).toContain('写操作请求')
     expect(texts).toContain('确认')
   })
 
-  it('答不了的 help：如实说「未命中、已尝试模型兜底」，不假装查过数据', () => {
+  it('答不了的 help：如实说「不在清单里、已尝试模型兜底」，不假装查过数据', () => {
     const steps = traceForAnswer('今天天气怎么样', { id: 'help', ids: ['help'] })
     const texts = steps.map(s => `${s.thought || ''}|${s.text || ''}`).join('\n')
-    expect(texts).toContain('未在内置规则表中命中')
+    expect(texts).toContain('不在内置能力清单里')
     expect(texts).toContain('模型')
     // 失败的一步要带上 ok:false —— 面板把它标红，而不是当成功渲染
     expect(steps.some(s => s.ok === false)).toBe(true)

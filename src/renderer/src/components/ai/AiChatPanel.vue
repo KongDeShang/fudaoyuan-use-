@@ -119,6 +119,11 @@
              所以润色块的标签上写着"仅供参考"，而复制结论 / 转待办 / 报告页
              一律只取 authority（见 narrate.js 顶部那两条取舍）。 -->
         <div v-if="msg.role === 'assistant'" class="chat-msg__content">
+          <!-- 思考过程在结论**上面**（2.3.1.2）：先看到"它怎么算的"，再看结论。
+               时序上打字机等思考过程渐显完才开打，位置上同样先思考后结论 ——
+               两条都指向同一个阅读顺序，不能一个说先一个说后。 -->
+          <AgentTracePanel v-if="msg.trace && msg.trace.length" :trace="displayTrace(msg)" />
+
           <div v-if="msg.shown" class="ans-block ans-block--authority">
             <!-- 这一行现在**只在有徽标时才画**。原来这里还有一行固定的
                  「🔒 权威结论 · 本机数据算出」—— 同一句话在每条回答头上印一遍，
@@ -456,8 +461,6 @@
           <div v-if="msg.note" class="chat-msg__note">
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
           </div>
-
-          <AgentTracePanel v-if="msg.trace && msg.trace.length" :trace="displayTrace(msg)" />
 
           <div class="chat-msg__foot">
             <div class="chat-msg__tools">

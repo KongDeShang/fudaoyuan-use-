@@ -131,11 +131,19 @@ const QUESTION_CLIP = 24
  * 意图 id → 是什么问题；ids → 查了哪几类数据；cards → 整理出几张什么卡片；
  * shapeMode → 按哪种视角汇总。于是问考勤、问成绩、问谈话，过程天然不一样。
  *
+ * 2.3.1.2 两处改进（用户说"还是太假"）：
+ *   ① 措辞从"把「xxx」识别为「考勤情况」"这种机械句，改成人的口吻 ——
+ *      先说要干嘛、再报查了什么，像辅导员自己在心里过一遍；
+ *   ② **数据逐步展开**：answer.text 的每一行都是**这一轮真算出来的数**，
+ *      把它按行摆进"结果"步骤（本月有记录 56 人 → 平均出勤率 88% → 低于 80% 的 9 人…），
+ *      思考过程就有了"先看整体、再看异常"的推进感，而不是一句"统计完成"糊过去。
+ *      行文本原样搬用，不改词 —— 改词就是编数字。
+ *
  * 原则：**只说自己做过的事**，不编造"深度思考"细节。规则层没查过的数据不写"已检索"；
  * 没接住的 help 就如实说"未命中内置规则、已尝试模型兜底"，不假装统计完成。
  *
  * @param {string} [question] 用户原话（意图识别步引用，截断展示）
- * @param {Object} [answer] 成型后的 answer（含 id / ids / cards / shapeMode）
+ * @param {Object} [answer] 成型后的 answer（含 id / ids / text / cards / shapeMode）
  * @returns {Array} 可直接落进消息 trace 字段的过程记录
  */
 export function traceForAnswer(question = '', answer = {}) {
@@ -145,13 +153,18 @@ export function traceForAnswer(question = '', answer = {}) {
   const metas = ids.map(id => INTENT_META[id]).filter(Boolean)
   const shape = answer.shapeMode
   const id = ids[0] || answer.id || ''
+  // 这一轮真算出来的结论行（answer.text 由同一组 lines 派生，天然真实）
+  const dataLines = String(answer.text || '')
+    .split('\n')
+    .map(s => s.trim())
+    .filter(Boolean)
   const steps = []
 
   // ── 写操作 / 兜底：没有"检索统计"这回事，过程照实走 ──
   if (id === 'writeProposal' || id === 'writeBatch') {
     steps.push({
       role: 'action',
-      thought: q ? `把「${q}」识别为写操作请求` : '识别到写操作请求',
+      thought: q ? `「${q}」是写操作请求，先确认要写什么` : '识别到写操作请求',
       toolId: 'write.propose'
     })
     steps.push({
@@ -164,7 +177,7 @@ export function traceForAnswer(question = '', answer = {}) {
   if (id === 'help' || (metas.length === 0 && !answer.isEmpty)) {
     steps.push({
       role: 'action',
-      thought: q ? `未在内置规则表中命中「${q}」` : '未在内置规则表中命中',
+      thought: q ? `「${q}」不在内置能力清单里` : '不在内置能力清单里',
       toolId: 'planner'
     })
     steps.push({
@@ -180,36 +193,46 @@ export function traceForAnswer(question = '', answer = {}) {
   steps.push({
     role: 'action',
     thought: primary && q
-      ? `把「${q}」识别为「${primary.title}」`
-      : (primary ? `解析为「${primary.title}」` : '解析问题意图'),
+      ? `问「${q}」，是${primary.title}类问题，先看整体情况`
+      : (primary ? `这是${primary.title}类问题，先看整体情况` : '先解析问题意图'),
     toolId: 'planner'
   })
   if (metas.length > 1) {
     const domains = metas.map(m => m.domain).join('、')
     steps.push({
       role: 'action',
-      thought: `同时读取本机${domains}，按提问条件筛选`,
+      thought: `同时调出本机${domains}，按条件筛出记录逐个核对`,
       toolId: `${ids.join('+')}.query`
     })
   } else if (primary) {
     steps.push({
       role: 'action',
-      thought: `读取本机${primary.domain}，按提问条件筛选统计`,
+      thought: `调出本机${primary.domain}，筛出符合条件的记录逐个核对`,
       toolId: `${id}.query`
     })
   } else {
     steps.push({
       role: 'action',
-      thought: '读取本机数据，按提问条件筛选统计',
+      thought: '调出本机数据，按条件筛出记录逐个核对',
       toolId: 'data.query'
     })
   }
-  // 结果步：卡片数量与标题如实（规则层真的产出了这几张卡）
+
+  // 结果步：这一轮真算出来的每一行，原样摆出来（先整体、后异常，有推进感）
+  // 行太多时只展前 4 行，剩下的合并一句 —— 过程是概要，不是把结论再抄一遍
+  const shown = dataLines.slice(0, 4)
+  const extra = dataLines.length - shown.length
+  for (const line of shown) {
+    steps.push({ role: 'observation', text: line, ok: true })
+  }
+  if (extra > 0) {
+    steps.push({ role: 'observation', text: `其余 ${extra} 项指标一并汇总`, ok: true })
+  }
+  // 收尾：卡片 / 视角是这次回答的真实信息
   const cardText = cards.length
-    ? `统计完成，整理出 ${cards.length} 张数据卡片${cardNames(cards)}`
-    : '统计完成'
-  steps.push({ role: 'observation', text: cardText, ok: true })
-  // 视角步：换了哪种视角也是这次回答的真实信息
+    ? `已整理成 ${cards.length} 张数据卡片${cardNames(cards)}`
+    : '数据核对完毕'
+  steps.push({ role: 'notice', text: cardText })
   if (shape && SHAPE_LABEL[shape]) {
     steps.push({ role: 'notice', text: `已按「${SHAPE_LABEL[shape]}」视角汇总同一批数据` })
   }
