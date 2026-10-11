@@ -353,7 +353,17 @@ export async function readTable(file) {
   if (ext === 'csv') return parseCsvTable(await readText(file))
   if (ext === 'xlsx' || ext === 'xls') return parseExcelTable(await file.arrayBuffer())
   if (ext === 'json') {
-    const data = JSON.parse(await readText(file))
+    let data
+    try {
+      data = JSON.parse(await readText(file))
+    } catch (err) {
+      // 说人话：V8 抛的是英文原文 + 一段源片段（`Unexpected token ',', ..."dents": […`），
+      // 而导入对话框是 `ElMessage.error(err.message)` **直接显示**的 —— 用户看到的就是那句英文。
+      // 细节留给控制台，界面上一句能懂的话。
+      console.warn('[导入] JSON 解析失败：', (err && err.message) || err)
+      // 挂上 cause：原始错误别丢（eslint 的 preserve-caught-error 也要求这一点）
+      throw new Error('这个文件不是合法的 JSON（可能损坏了，或者不是本应用导出的那份留底）', { cause: err })
+    }
     const list = Array.isArray(data) ? data : data.students || data.data || []
     return { headers: [], rows: [], objects: list }
   }

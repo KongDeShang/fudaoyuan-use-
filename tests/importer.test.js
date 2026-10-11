@@ -286,6 +286,15 @@ describe('importFromFile', () => {
     expect(await importFromFile(fakeFile('a.json', '{"foo":1}'))).toEqual([])
   })
 
+  it('回归：损坏的 JSON 要说人话，不能把 V8 的英文原文弹给用户', async () => {
+    // 用户选中一个损坏的文件（或一个不是本应用导出的 .json）时，
+    // 以前抛出去的是 `SyntaxError: Unexpected token '}', ...` —— 英文、还带一段
+    // 原文片段，而导入对话框是 `ElMessage.error(err.message)` 直接显示的，
+    // 于是界面上就出现一句英文技术报错。
+    await expect(importFromFile(fakeFile('bad.json', '{ "students": [ , ] }')))
+      .rejects.toThrow(/不是合法的 JSON/)
+  })
+
   it('不支持的扩展名给出中文提示', async () => {
     await expect(importFromFile(fakeFile('a.txt', 'x'))).rejects.toThrow(/不支持的文件格式/)
   })

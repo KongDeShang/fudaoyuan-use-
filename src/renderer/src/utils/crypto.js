@@ -220,5 +220,14 @@ export async function decryptBackup(envelope, password) {
     throw new Error('口令错误，或备份文件已损坏', { cause: err })
   }
 
-  return JSON.parse(new TextDecoder().decode(plain))
+  // 解密成功只说明**这份密文是用这个口令加的**，不说明明文是什么形状：
+  // 万一解开一段不是 JSON 的内容（改过的文件、别的程序按同格式写的），
+  // `JSON.parse` 会抛英文原文，而调用方（backupFlow）是 `'解密失败：' + err.message` 直接显示的。
+  let payload
+  try {
+    payload = JSON.parse(new TextDecoder().decode(plain))
+  } catch (err) {
+    throw new Error('备份内容不是合法的 JSON（文件可能被改过，或不是本应用导出的加密备份）', { cause: err })
+  }
+  return payload
 }

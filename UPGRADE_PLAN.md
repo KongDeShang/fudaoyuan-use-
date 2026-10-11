@@ -1931,3 +1931,106 @@ Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './lib/tsc' is not define
 `npm run smoke -- release-rebuild`，这样以后验新包不必动正式产物。
 
 > 本轮 `npm run verify` 全绿；`verify:package`（正式产物）照旧 5 项 —— 状态与事实相符。
+
+---
+
+## 复查（第 69 轮之后）：换三种手段再找 bug
+
+类型检查全绿之后还能怎么找 bug？用了三种：**把标准拧到最紧**、**搜静默失败**、**搜损坏数据**。
+
+### 手段一：`npm run typecheck:strict`（审计用，不进 `verify`）
+
+新增 `tsconfig.strict.json` + `typecheck:strict` 脚本：在这套已经全绿的代码上开 `strict`。
+结果 **3984 条**，但按错误码拆开就看出**绝大多数是噪音**：TS7006（缺注解）2403 条、
+TS2339（`{Object}` 上没有这个属性）642 条…… 真正有信息量的是
+**TS18048「可能是 undefined」57 条**、TS2322 类型不匹配 100 条、TS2345 参数不匹配。
+
+逐条看了那些 null 相关的，**没有一条是真 bug** —— 它们全都是同一个原因的假阳性：
+
+> 我这一路把 `{ok:true, data} | {ok:false, error}` 这类**判别联合**改成了
+> 「带可选字段的单一形状」（因为 TS 7 不对 JSDoc 联合做收窄）。代价就是：
+> **类型系统再也无法把 `ok:true` 和字段存在与否关联起来** —— 于是每一个
+> `if (!r.ok) return` 之后的 `r.data` 在严格模式下都会报「可能是 undefined」。
+>
+> 换句话说：**这条约定买到了"能查"，牺牲了"查得深"**。要拿回后者，得改成判别联合，
+> 而那需要 TS 先把 JSDoc 联合收窄补上（或全面改 `.ts`）。这是**明确记录的取舍**，不是遗漏。
+
+### 手段二：搜静默失败（83 处空 catch / 36 处 `JSON.parse`）
+
+- **83 处空 catch**：其中 21 处连行内注释都没有，看起来可疑；查下来大多是**有意的**，
+  且理由写在函数头（例：`studentTags.js` 的「某一类数据畸形不该让这个学生的其它标签消失」）。
+  真正值得改进的不是"吞了"，而是**吞了没人知道**（见下面的建议 D）。
+- **36 处 `JSON.parse`**：4 处往前 8 行内没有 `try`，其中 2 处是 `JSON.parse(JSON.stringify(x))`
+  的深拷贝惯用法（不会抛），**另 2 处直接吃用户输入** → 见下面的 bug ①②。
+
+### 🐞 找到并修掉的 bug
+
+**① 导入一个损坏的 `.json`，界面上弹出英文技术报错**（`utils/importer.js` 的 JSON 分支）
+
+`JSON.parse(await readText(file))` 没有兜底，抛出的 V8 原文被
+`ImportDialog` 的 `ElMessage.error(err.message)` **直接显示**。先写用例把它钉出来，
+证据是这条失败信息（用例的原话）：
+
+```
+expected [Function] to throw error matching /不是合法的 JSON/
+but got 'Unexpected token \',\', ..."dents": [ , ] }" is not valid JSON'
+```
+
+改成：控制台留原文、界面上一句「这个文件不是合法的 JSON（可能损坏了，或者不是本应用导出的那份留底）」，
+并把原错误挂在 `cause` 上。**新增回归用例**。
+
+**② 解密成功但明文不是 JSON 时，同样是英文原文**（`utils/crypto.js` 的 `decryptBackup`）
+
+调用方 `backupFlow` 是 `'解密失败：' + err.message` 直接显示的。改成一句人话，原文挂 `cause`。
+这条**没加用例**：用公开 API（`encryptBackup`）造不出"明文不是 JSON"的信封 ——
+`JSON.stringify` 出来的一定是合法 JSON。造它要绕开公开 API 手搓信封，不值得；如实记下。
+
+> 顺带：`eslint` 的 `preserve-caught-error` 规则**抓到了我自己漏的一处** ——
+> ①里我忘了挂 `cause`，门禁当场红了。改注释/改错误处理都会被它兜住，挺好。
+
+### 手段三：查"注释等于没写"的盲区（本轮最有价值的结构性发现）
+
+```
+{Object}    101 处      ← 大写 Object：属性访问全被拦住，等于「这个函数没法被检查」
+{object}     46 处      ← 同样取不到属性
+{Function}   43 处      ← 没有签名：函数调用/赋值处一律匹配不上
+{Array}      36 处      ← 裸泛型：严格模式下直接报 TS2314
+{Object[]}   23 处      ← 元素是 Object：数组里每个元素的属性都取不到
+共 249 处
+```
+
+**为什么这是"盲区"而不是"小事"**：写成 `{Object[]}` 时，函数体里
+`r.term` / `r.examName` / `r.courseType` 这类访问**一个都检查不了** ——
+字段名打错只会静默变成 `undefined`。实例：`utils/ai/policy.js` 的 `judgeStudyWarning`
+（学业预警判定）就是 `@param {Object[]} records`，而它正是「预警等级」这条链的判据来源。
+
+这类地方正好是**评审 0.7 那类"静默错结果"最容易复发**的土壤（那个文件里就记着
+「读的是 store 上不存在的两个键、带 `|| []` 兜底所以不报错，只是永远数不到科创获奖」）。
+
+### 明确"查过、不是 bug"的（附理由，免得下一个人重查）
+
+| 位置 | 严格模式的报错 | 结论 |
+|---|---|---|
+| `feeds/fetcher.js:502` `body.length` | 可能是 null | `uncompress` 只在 `tooLarge:true` 时给 `bytes:null`，而调用方先判了 `tooLarge` → 安全 |
+| `license.js:208` `v.licenseInfo.lic` | 可能是 undefined | `verifyLicense` 成功分支**一定**带回 `licenseInfo`（130–134 行） |
+| `backupIpc.js:238/241` `dir` | 可能是 undefined | 上面 `if (!picked.ok) return` 已挡住 |
+| `llm/ModelRegistry.js:298` `getTierMeta(null)` | `string \| null` | 实现是 `TIERS.find(t => t.id === id)` → null 安全 |
+| `studentTags.js` 6 处空 catch | —— | **有意**，理由写在函数头（一类数据畸形不该拖掉其它标签） |
+| 导入"别的形状的 JSON → 0 条" | —— | **有意**，已有用例钉着（285 行「返回空数组，而不是抛错」） |
+
+### 建议（按性价比排序）
+
+- **A（最高）**：把那 249 处粗注解按**风险**清掉，而不是按文件扫一遍。
+  优先 `{Object[]}`/`{Object}` 所在的**判据链**：学业预警、成绩统计、授权校验、
+  记忆/实体抽取。写法二选一：`Record<string, any>`（诚实的"数据袋"）或具体形状（能查）。
+- **B**：`strict` 分目录推进（例如先只对 `utils/ai/**` 开 `strictNullChecks`）。
+  前提是**接受 A 的取舍被重新讨论**：判别联合 vs 单一形状。
+  我的建议是**保持单一形状**（TS 7 的限制还在），把严格模式的产出当"待人工确认清单"用，
+  而不是当门禁 —— 否则会得到一堆"ok 之后字段可能为空"的假阳性。
+- **C（已顺手做）**：`diagnosticPackage.buildReadme` 的 `now` 类型上可选、实现却直接
+  `now.toISOString()` —— 给了默认值，让 JSDoc 与实际一致。
+- **D**：`studentTags` 那类"每段各自 try/catch"的地方，**把吞掉的异常计数并暴露到诊断里**
+  （"本次有 N 类数据畸形"）。这个项目一直在防"静默失败"，而"静默少一个标签"
+  正好是它的典型形态：界面上看不出来，只有结果错。
+- **E**：`resolution`/`dpi` 之类与本次无关的不动；`index.html`（根目录那个 55KB 落地页，
+  不是本仓库产物）仍待你确认归属。

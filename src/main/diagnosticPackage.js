@@ -116,7 +116,7 @@ function summarizeSettings(settings) {
  * @param {{version?:string, tierLabel?:string, now?:Date, counts?:Record<string, any>,
  *   withFeedback?:boolean, screenshotCount?:number}} o
  */
-function buildReadme({ version, tierLabel, now, counts, withFeedback = false, screenshotCount = 0 }) {
+function buildReadme({ version, tierLabel, now = new Date(), counts, withFeedback = false, screenshotCount = 0 }) {
   const L = []
   L.push(`${APP_NAME} · 诊断包`)
   L.push('')
