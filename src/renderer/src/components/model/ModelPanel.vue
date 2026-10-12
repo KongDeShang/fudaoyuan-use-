@@ -224,6 +224,8 @@
               </div>
               <div class="tier-dl__meta">
                 {{ formatSize(downloadState.received) }} / {{ formatSize(downloadState.total) }}
+                <!-- F7：4.7GB 的下载此前没有任何退出途径，误点只能等完或杀进程 -->
+                <el-button size="small" link type="danger" @click="cancelDownload">取消下载</el-button>
               </div>
             </template>
           </div>
@@ -429,7 +431,7 @@ import {
   llmAvailable, llmStatus, llmLoad, llmGenerate, llmCancel,
   llmListModels, llmSwitchModel
 } from '../../utils/llmClient'
-import { modelsList, modelsDownload, modelsDelete, modelsOpenDir, onModelsProgress } from '../../utils/modelsClient'
+import { modelsList, modelsDownload, modelsCancelDownload, modelsDelete, modelsOpenDir, onModelsProgress } from '../../utils/modelsClient'
 import { ensureNet } from '../../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
 import { refreshModelPresence } from '../../utils/ai/chatSession'
@@ -652,6 +654,14 @@ async function switchTo(id) {
  *     "是否正在下载"由 downloading 单独判断，按钮不再被失败态锁住。
  *   · 成功与失败都刷新一次列表，让"已安装/可删除"跟着变。
  */
+/** 取消当前下载（F7）：主进程侧掐断流，.part 保留供续传 */
+async function cancelDownload() {
+  const r = await modelsCancelDownload()
+  if (!r || !r.ok) ElMessage.error((r && r.error) || '取消失败')
+  // canceled=false = 主进程说"本来就没有下载在跑"：界面状态兜底清掉即可，不必报错
+  else if (!r.canceled && downloadState.value) downloadState.value = null
+}
+
 async function startDownload(t) {
   const label = t.displayName || t.name
   // 「连接外部网络」关着时先问一句（批次八 · 8B）。选「只这一次」会在主进程
@@ -671,6 +681,11 @@ async function startDownload(t) {
       const verified = r.sha256 ? '《SHA-256 校验通过》' : '（清单未提供校验值，未校验）'
       ElMessage.success(`${label} 下载完成`)
       log('配置', `下载本地模型完成：${label} ${verified}`)
+      downloadState.value = null
+    } else if (r && r.canceled) {
+      // 取消不是失败：进度区整个收起，.part 留在磁盘上，下次从断点继续
+      ElMessage.info('已取消下载，已下载的部分已保留，下次将从断点继续')
+      log('配置', `下载本地模型已取消：${label}`)
       downloadState.value = null
     } else {
       const err = (r && r.error) || '下载失败'

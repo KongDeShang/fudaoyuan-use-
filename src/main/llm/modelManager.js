@@ -189,9 +189,21 @@ const DEFAULT_HEADERS = {
 function httpRequest(url, { method = 'GET', headers = {}, timeoutMs = 30000 } = {}) {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https:') ? https : http
-    const req = mod.request(url, { method, headers }, (res) => resolve(res))
+    // F9：deadline 只覆盖到**响应头到手**（resolve(res) 即清）—— 模型文件几个 GB，
+    // 正文要流好几分钟，总时长不能管到 body；它管的是"对方连 DNS/TLS/首字节都
+    // 拖着"的挂死。首字节之后的慢滴另有 req.setTimeout 空闲超时兜着。
+    let settled = false
+    const finish = (err, val) => {
+      if (settled) return
+      settled = true
+      clearTimeout(deadline)
+      if (err) reject(err)
+      else resolve(val)
+    }
+    const deadline = setTimeout(() => finish(new Error('请求超时（等响应头超时）')), timeoutMs)
+    const req = mod.request(url, { method, headers }, (res) => finish(null, res))
     req.setTimeout(timeoutMs, () => req.destroy(new Error('请求超时')))
-    req.on('error', reject)
+    req.on('error', (e) => finish(e))
     req.end()
   })
 }
@@ -243,17 +255,24 @@ async function resolveWithRedirects(url, headers, redirectsLeft) {
  * 下载单个文件到 destFile（.part 续传）。
  *
  * @param {string} sourceUrl @param {string} destFile
- * @param {{onProgress?:Function, expectedSha?:string, retries?:number}} [o]
+ * @param {{onProgress?:Function, expectedSha?:string, retries?:number, shouldStop?:null|(()=>boolean)}} [o]
  * @returns {Promise<{ok:boolean, sha256?:string, bytes?:number, total?:number}>}
  *   （async 函数的 `@returns` 必须写 `Promise<…>`，少写报 TS1064；
  *   选项里的 onProgress / expectedSha 也要声明，否则 `{ retries }` 那个形状取不到它们。）
  */
-async function downloadOne(sourceUrl, destFile, { onProgress, expectedSha, retries = 3 } = {}) {
+async function downloadOne(sourceUrl, destFile, { onProgress, expectedSha, retries = 3, shouldStop = null } = {}) {
   let lastErr = null
   for (let attempt = 1; attempt <= retries; attempt++) {
+    // 用户取消了就立刻退出，不再换源重试（F7）
+    if (typeof shouldStop === 'function' && shouldStop()) {
+      const e = /** @type {any} */ (new Error('下载已取消'))
+      e.code = 'CANCELED'
+      throw e
+    }
     try {
-      return await downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha })
+      return await downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, shouldStop })
     } catch (err) {
+      if (err && err.code === 'CANCELED') throw err
       lastErr = err
       if (attempt < retries) await sleep(1000 * attempt) // 退避：1s / 2s
     }
@@ -277,7 +296,7 @@ function sha256File(file) {
   })
 }
 
-async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha }) {
+async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, shouldStop = null }) {
   const partFile = destFile + '.part'
   const start = fs.existsSync(partFile) ? fs.statSync(partFile).size : 0
 
@@ -322,6 +341,16 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha })
     let failed = false
 
     res.on('data', (chunk) => {
+      // F7：下载中用户点了取消 —— 就地掐断流。.part 保留：断点续传的起点，
+      // 下次下载接着这里继续，而不是把已收的字节全扔掉。
+      if (typeof shouldStop === 'function' && shouldStop()) {
+        const e = /** @type {any} */ (new Error('下载已取消'))
+        e.code = 'CANCELED'
+        res.destroy(e)
+        out.destroy()
+        reject(e)
+        return
+      }
       received += chunk.length
       if (typeof onProgress === 'function') {
         onProgress({
@@ -489,8 +518,9 @@ async function downloadModel(id, { onProgress } = {}) {
   const destDir = path.join(userModelsDir(), tier.id)
   fs.mkdirSync(destDir, { recursive: true })
   const destFile = path.join(destDir, tier.file)
-  const record = { id: tier.id, startedAt: Date.now() }
+  const record = { id: tier.id, startedAt: Date.now(), canceled: false }
   currentDownload = record
+  const shouldStop = () => !!record.canceled
   try {
     // 多源自动切换：按清单 urls 顺序逐个尝试（hf-mirror → 魔搭 → HF 官方）。
     // 断点续传的 .part 跨源共享（源内容不一致时最终 SHA 校验会删残档换源重试，不产生坏文件）。
@@ -498,9 +528,11 @@ async function downloadModel(id, { onProgress } = {}) {
     let result = null
     for (const url of m.urls) {
       try {
-        result = await downloadOne(url, destFile, { onProgress, expectedSha: m.sha256 || null })
+        result = await downloadOne(url, destFile, { onProgress, expectedSha: m.sha256 || null, shouldStop })
         break
       } catch (err) {
+        // 取消不走"换下一个源"：换源重试是给网络错误准备的
+        if (err && err.code === 'CANCELED') throw err
         lastErr = err
       }
     }
@@ -512,9 +544,27 @@ async function downloadModel(id, { onProgress } = {}) {
       'utf8'
     )
     return { ok: true, ...result }
+  } catch (err) {
+    if (err && err.code === 'CANCELED') {
+      // .part 留着（断点续传），如实告诉调用方"这是取消、不是失败"
+      return { ok: false, canceled: true, error: '下载已取消' }
+    }
+    throw err
   } finally {
     currentDownload = null
   }
+}
+
+/**
+ * 取消当前下载（F7）。此前 4.7GB 的下载没有任何退出途径：误点之后唯一的
+ * 出口是等它跑完或杀进程，弱网下"下载通道被锁死"就是用户能摸到的现实。
+ * .part 文件刻意保留 —— 取消 ≠ 作废，下次下载从断点继续。
+ * @returns {boolean} 有正在跑的下载并已发出取消请求时 true；本来就没有下载时 false
+ */
+function cancelDownload() {
+  if (!currentDownload) return false
+  currentDownload.canceled = true
+  return true
 }
 
 
@@ -665,6 +715,12 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
     }
   })
 
+  // F7：取消当前下载。任何来源都可以调（取消不是"发起"，没有档位/联网闸门可绕）
+  ipcMain.handle('models:cancel', (event) => {
+    assertTrusted(event)
+    return { ok: true, canceled: cancelDownload() }
+  })
+
   ipcMain.handle('models:download', async (event, payload) => {
     assertTrusted(event)
     const id = pickId(payload)
@@ -738,6 +794,7 @@ module.exports = {
   getManifest,
   listModels,
   downloadModel,
+  cancelDownload,
   deleteModel,
   isDownloading,
   registerModelsIpc,

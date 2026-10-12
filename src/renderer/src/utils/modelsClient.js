@@ -48,6 +48,18 @@ export async function modelsDownload(id) {
   }
 }
 
+/** 取消当前下载（2.3.4 · F7）。返回 { ok, canceled }；canceled=false 表示本来就没有下载在跑 */
+export async function modelsCancelDownload() {
+  if (!modelsAvailable() || typeof window.electronAPI.models.cancelDownload !== 'function') {
+    return { ok: false, error: '浏览器模式无分发引擎' }
+  }
+  try {
+    return await window.electronAPI.models.cancelDownload()
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || String(err) }
+  }
+}
+
 /** 删除已下载模型（释放空间） */
 export async function modelsDelete(id) {
   if (!modelsAvailable()) return { ok: false, error: '浏览器模式无分发引擎' }

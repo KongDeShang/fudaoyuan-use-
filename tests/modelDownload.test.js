@@ -207,3 +207,57 @@ describe('下载完成的落盘', () => {
     }
   })
 })
+
+// ---------------------------------------------------------------------------
+// F7：下载取消
+// ---------------------------------------------------------------------------
+
+describe('下载取消（F7）', () => {
+  it('shouldStop 命中时 downloadOne 立刻抛 CANCELED，不进重试也不换源', async () => {
+    const srv = http.createServer((req, res) => {
+      res.writeHead(200, { 'content-length': 1000 })
+      res.write(Buffer.alloc(500))
+      // 剩下的字节故意不发：等取消来收尸
+    })
+    await new Promise((r) => srv.listen(0, r))
+    try {
+      const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dl-cancel-')), 'm.gguf')
+      await expect(_downloadOne(`http://127.0.0.1:${srv.address().port}/f`, dest, {
+        retries: 3,
+        shouldStop: () => true   // 一上来就"已取消"
+      })).rejects.toMatchObject({ code: 'CANCELED' })
+    } finally {
+      srv.close()
+    }
+  })
+
+  it('shouldStop 在流中途命中：就地掐断且 .part 保留（断点续传的起点）', async () => {
+    const srv = http.createServer((req, res) => {
+      res.writeHead(200, { 'content-length': 100000 })
+      // 持续吐数据：shouldStop 是在客户端 data 事件里查的，服务端不发新数据就永远轮不到它
+      const iv = setInterval(() => {
+        try { res.write(Buffer.alloc(1000)) } catch (_) { clearInterval(iv) }
+      }, 20)
+      res.on('close', () => clearInterval(iv))
+    })
+    await new Promise((r) => srv.listen(0, r))
+    try {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dl-mid-'))
+      const dest = path.join(dir, 'm.gguf')
+      let stopped = false
+      const p = _downloadOne(`http://127.0.0.1:${srv.address().port}/f`, dest, {
+        retries: 1,
+        shouldStop: () => stopped
+      })
+      // 等 .part 真的收到一点字节，再发出取消
+      await vi.waitFor(() => expect(fs.existsSync(dest + '.part') && fs.statSync(dest + '.part').size > 0).toBe(true))
+      stopped = true
+      await expect(p).rejects.toMatchObject({ code: 'CANCELED' })
+      // 取消 ≠ 作废：.part 留在磁盘上，下次下载接着它续
+      expect(fs.existsSync(dest + '.part')).toBe(true)
+      expect(fs.existsSync(dest)).toBe(false)  // 完整文件不该出现
+    } finally {
+      srv.close()
+    }
+  })
+})
