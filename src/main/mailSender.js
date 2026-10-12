@@ -15,15 +15,32 @@
  * 遇到了什么"的通道 —— 让应用自己发，才可能真正收到。nodemailer 处理 SSL /
  * STARTTLS / AUTH 各种 SMTP 变体，比手写状态机可靠。
  *
- * 凭据来自设置页（settings.smtp，仅本机主进程持有，不落盘明文之外的东西）。
+ * 凭据来自用户自备 SMTP（smtpStore.js 存本机 userData，渲染层不接触授权码）。
  *
- * @param {object} cfg  SMTP 配置 { host, port, secure, user, pass, from }
- * @param {object} msg  消息 { to, subject, body, attachments? }（attachments: [{path, filename}]）
- * @returns {Promise<{ok:boolean, error?:string}>}
+ * @typedef {object} SmtpCfg
+ * @property {string} host
+ * @property {number|string} [port]
+ * @property {boolean} [secure]
+ * @property {string} user
+ * @property {string} pass
+ * @property {string} [from]
+ *
+ * @typedef {object} MailMsg
+ * @property {string} to
+ * @property {string} subject
+ * @property {string} body
+ * @property {string} [replyTo]
+ * @property {Array<{path: string, filename?: string}>} [attachments]
+ *
+ * @param {SmtpCfg} cfg  SMTP 配置
+ * @param {MailMsg} msg  消息（attachments: [{path, filename}]）
+ * @returns {Promise<{ok:boolean, error?:string, accepted?: string[]}>}
  */
-const nodemailer = require('nodemailer')
 
 async function sendMail(cfg, msg, _deps = {}) {
+  // 惰性 require：nodemailer 是全应用使用频率最低的依赖（只有手动发反馈用），
+  // 启动就加载白白拖慢主进程冷启动 —— 与 electron-updater 的延迟 require 同一先例。
+  const nodemailer = require('nodemailer')
   if (!cfg || !cfg.host || !cfg.user || !cfg.pass) {
     return { ok: false, error: 'SMTP 未配置（发送邮箱或授权码为空）' }
   }
@@ -33,8 +50,11 @@ async function sendMail(cfg, msg, _deps = {}) {
       host: cfg.host,
       port: Number(cfg.port || 465),
       secure: cfg.secure !== false, // 默认 465 隐式 TLS
-      auth: { user: cfg.user, pass: cfg.pass },
-      tls: { rejectUnauthorized: false } // QQ/网易等自签名 CA 可能校验失败，反馈场景放宽
+      auth: { user: cfg.user, pass: cfg.pass }
+      // TLS 证书校验保持默认开启（2.3.4 · E5）：之前为"QQ/网易等可能校验失败"写了
+      // rejectUnauthorized:false，等于给 MITM 留门。主流服务商 465 隐式 TLS 的
+      // 证书链是正常的；真有企业自建 SMTP 报证书错的，属于需要 IT 出场的问题，
+      // 不该由关闭校验来兜底。
     })
     const mail = {
       from: cfg.from || cfg.user,

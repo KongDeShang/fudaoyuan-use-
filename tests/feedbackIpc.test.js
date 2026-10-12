@@ -25,21 +25,29 @@ function fakeIpc() {
  * 装一套 handler，发信换成假的。
  * netOff=true 时给一个永远拒绝的假开关（真实实现在 main/netGuard.js，单测里不必拉进来）。
  */
-function setup({ netOff = false, userData = null } = {}) {
+function setup({ netOff = false, userData = null, smtp = { host: 'smtp.example.com', port: 465, secure: true, user: 'me@example.com', pass: 'x' } } = {}) {
   const ipc = fakeIpc()
   const sent = []
-  const sendMail = async (cfg, msg) => { sent.push(msg); return { ok: true } }
+  const sentCfg = []
+  const sendMail = async (cfg, msg) => { sentCfg.push(cfg); sent.push(msg); return { ok: true } }
   const guard = netOff
     ? { refuseIfOff: () => ({ ok: false, reason: 'net-off', kind: 'feedback', error: '开关是关闭的' }) }
     : null
+  // 2.3.4 E5 起发件凭据为用户自备（smtpStore.js）：单测注入假仓，smtp=null 模拟未配置
+  const smtpStore = {
+    load: () => smtp,
+    save: (raw) => (raw && raw.host ? { ok: true, status: { configured: true } } : { ok: false, error: 'SMTP 服务器不能为空（如 smtp.qq.com）' }),
+    status: () => (smtp ? { configured: true, host: smtp.host, port: smtp.port, secure: smtp.secure, user: smtp.user } : { configured: false })
+  }
   registerFeedbackIpc({
     ipcMain: ipc,
     assertTrusted: () => {},
     userDataDir: () => userData,
     getNetGuard: () => guard,
-    sendMail
+    sendMail,
+    smtpStore
   })
-  return { ipc, sent }
+  return { ipc, sent, sentCfg }
 }
 
 const SEND = { to: 'dev@example.com', subject: '【反馈】标题', body: '这是一段足够长的反馈正文。' }
@@ -180,5 +188,51 @@ describe('feedback: 冷却', () => {
     expect(r.ok).toBe(false)
     expect(r.reason).toContain('太频繁')
     expect(sent.length).toBe(1)
+  })
+})
+/**
+ * 2.3.4 · E5：发件凭据从"内置中继随包分发"改为"用户自备 SMTP（存本机 userData）"。
+ * 这一组钉三件事：未配置时统一 needSetup 且一封信都不发；收件人在主进程侧定死
+ * （渲染层传什么都改写为 FEEDBACK_RECIPIENT，用户凭据发往哪里不由渲染层指定）；
+ * 配置状态接口不把授权码还给渲染层。
+ */
+describe('feedback: 用户自备 SMTP（E5）', () => {
+  it('未配置 SMTP：sendCode 返回 needSetup，不发信', async () => {
+    const { ipc, sent } = setup({ smtp: null })
+    const r = await ipc.call('feedback:sendCode', { email: 'me@example.com' })
+    expect(r.ok).toBe(false)
+    expect(r.needSetup).toBe(true)
+    expect(sent.length).toBe(0)
+  })
+
+  it('未配置 SMTP：send 也返回 needSetup（验证码流程走到一半不会绕过去）', async () => {
+    const { ipc, sent } = setup({ smtp: null })
+    const r = await ipc.call('feedback:send', { ...SEND, replyTo: 'me@example.com' })
+    expect(r.ok).toBe(false)
+    expect(r.needSetup).toBe(true)
+    expect(sent.length).toBe(0)
+  })
+
+  it('发信用的是用户的 SMTP 配置，验证码发给用户自己的邮箱', async () => {
+    const { ipc, sent, sentCfg } = setup()
+    await ipc.call('feedback:sendCode', { email: 'me@example.com' })
+    expect(sentCfg[0]).toEqual({ host: 'smtp.example.com', port: 465, secure: true, user: 'me@example.com', pass: 'x' })
+    expect(sent[0].to).toBe('me@example.com')
+  })
+
+  it('收件人在主进程侧定死：payload.to 传什么都不改写目标', async () => {
+    const { ipc, sent } = setup()
+    await verifyMailbox(ipc, sent, 'me@example.com')
+    await ipc.call('feedback:send', { ...SEND, to: 'anyone-else@evil.example', replyTo: 'me@example.com' })
+    expect(sent[sent.length - 1].to).toBe('3081554731@qq.com')
+  })
+
+  it('getSmtpStatus 是掩码：configured + 主机/账号，永不回授权码', async () => {
+    const { ipc } = setup()
+    const s = await ipc.call('feedback:getSmtpStatus')
+    expect(s.configured).toBe(true)
+    expect(s.host).toBe('smtp.example.com')
+    expect(s.user).toBe('me@example.com')
+    expect(JSON.stringify(s)).not.toContain('pass')
   })
 })

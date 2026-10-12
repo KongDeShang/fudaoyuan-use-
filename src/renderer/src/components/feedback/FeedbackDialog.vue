@@ -14,8 +14,43 @@
   >
     <div class="fb">
       <p class="fb__lead">
-        用你自己的邮箱发反馈，直发到开发者邮箱。先验证邮箱，再发送，不用懂 SMTP。
+        用你自己的邮箱发反馈，直发到开发者邮箱。先验证邮箱，再发送。
       </p>
+
+      <!-- 发件邮箱设置（2.3.4 · E5）：首次发反馈填一次自己的 SMTP，存本机，之后不再问 -->
+      <div v-if="isElectron() && smtp.show" class="fb__smtp">
+        <div class="fb__smtp-title">发件邮箱设置（只需填一次，保存在本机）</div>
+        <div class="fb__smtp-grid">
+          <el-form-item label="SMTP 服务器" :error="smtp.errors.host">
+            <el-input v-model="smtp.form.host" placeholder="如 smtp.qq.com" aria-label="SMTP 服务器" />
+          </el-form-item>
+          <el-form-item label="端口">
+            <el-input-number v-model="smtp.form.port" :min="1" :max="65535" controls-position="right" aria-label="SMTP 端口" />
+          </el-form-item>
+        </div>
+        <el-form-item label="发件邮箱账号" :error="smtp.errors.user">
+          <el-input v-model="smtp.form.user" placeholder="如 yourname@qq.com（用哪个邮箱发，就填哪个）" aria-label="发件邮箱账号" />
+        </el-form-item>
+        <el-form-item label="授权码" :error="smtp.errors.pass">
+          <el-input
+            v-model="smtp.form.pass"
+            type="password"
+            show-password
+            placeholder="邮箱服务商给的 SMTP 授权码，不是登录密码"
+            aria-label="SMTP 授权码"
+          />
+          <div class="fb__hint">
+            QQ 邮箱：设置 → 账号 → 开启「IMAP/SMTP 服务」后生成授权码；
+            163 邮箱：设置 → POP3/SMTP/IMAP → 开启并获取授权码。
+          </div>
+        </el-form-item>
+        <div class="fb__smtp-actions">
+          <el-button type="primary" :disabled="smtp.saving" @click="saveSmtp">
+            {{ smtp.saving ? '保存中…' : '保存发件邮箱' }}
+          </el-button>
+          <span class="fb__hint">授权码只保存在你这台电脑上，不会随反馈发出。</span>
+        </div>
+      </div>
 
       <el-form label-position="top" @submit.prevent>
         <div class="fb__row">
@@ -111,14 +146,15 @@
 
 <script setup>
 /**
- * 意见反馈（1.4 · 邮箱验证 + 中继直发）。
+ * 意见反馈（1.4 · 邮箱验证 + 直发；2.3.4 E5 起发件凭据为用户自备）。
  *
- * 用户只填"自己邮箱"并收一封验证码邮件，验证通过后即可发送。真正发信用开发者
- * QQ 邮箱中继（feedbackRelay.js，主进程持有，渲染层不接触发件凭据），收件人默认
- * 开发者 QQ，回信地址 = 用户已验证的邮箱。
+ * 用户填"自己邮箱"并收一封验证码邮件，验证通过后即可发送。真正发信用**用户自己
+ * 配置的 SMTP**（首次发反馈时在「发件邮箱设置」卡里填一次，存本机 userData，
+ * 主进程持有，渲染层不接触授权码），收件人在主进程侧定死为开发者邮箱，
+ * 回信地址 = 用户已验证的邮箱。
  *
- * 通道：feedback:sendCode / feedback:verifyCode / feedback:send（preload）。
- * 发件凭据只在主进程（feedbackRelay.js），渲染层不接触。
+ * 通道：feedback:getSmtpStatus / feedback:saveSmtp / feedback:sendCode /
+ * feedback:verifyCode / feedback:send（preload）。
  */
 import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -152,6 +188,14 @@ const saving = ref(false)
 const countdown = ref(0)
 let timer = null
 
+/** 发件邮箱设置卡（2.3.4 · E5）：未配置或主进程说 needSetup 时展开 */
+const smtp = reactive({
+  show: false,
+  saving: false,
+  form: { host: 'smtp.qq.com', port: 465, user: '', pass: '' },
+  errors: { host: '', user: '', pass: '' }
+})
+
 const toEmail = computed(() =>
   String(store.settings?.feedbackEmail || props.email || DEFAULT_FEEDBACK_EMAIL).trim()
 )
@@ -177,7 +221,57 @@ watch(() => props.visible, (v) => {
   form.description = ''
   codeState.value = 'idle'
   errors.email = errors.code = errors.description = ''
+  // 打开时探一次发件邮箱配置：没配过就直接把设置卡摊开，别等用户点了发送再弹
+  refreshSmtpStatus()
 })
+
+async function refreshSmtpStatus() {
+  if (!isElectron() || typeof window.api?.feedbackGetSmtpStatus !== 'function') return
+  try {
+    const s = await window.api.feedbackGetSmtpStatus()
+    if (s && s.configured) {
+      smtp.show = false
+      if (s.user) smtp.form.user = String(s.user)
+      if (s.host) smtp.form.host = String(s.host)
+      if (s.port) smtp.form.port = Number(s.port)
+    } else {
+      smtp.show = true
+    }
+  } catch (_) { /* 状态拿不到就维持默认（不摊开），等 needSetup 再摊 */ }
+}
+
+function validateSmtp() {
+  smtp.errors.host = String(smtp.form.host || '').trim() ? '' : 'SMTP 服务器不能为空（如 smtp.qq.com）'
+  smtp.errors.user = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(smtp.form.user || '').trim())
+    ? '' : '发件邮箱账号格式不正确，示例：name@qq.com'
+  smtp.errors.pass = String(smtp.form.pass || '') ? '' : '授权码不能为空（不是登录密码）'
+  return !smtp.errors.host && !smtp.errors.user && !smtp.errors.pass
+}
+
+async function saveSmtp() {
+  if (!validateSmtp()) return
+  smtp.saving = true
+  try {
+    const r = await window.api.feedbackSaveSmtp({
+      host: String(smtp.form.host).trim(),
+      port: Number(smtp.form.port) || 465,
+      // 465 是隐式 TLS；25/587 走 STARTTLS（secure=false，nodemailer 自己升级加密）
+      secure: ![25, 587].includes(Number(smtp.form.port)),
+      user: String(smtp.form.user).trim(),
+      pass: String(smtp.form.pass || '')
+    })
+    if (!r || !r.ok) { ElMessage.error(r?.error || '保存失败'); return }
+    smtp.show = false
+    smtp.form.pass = ''
+    ElMessage.success('发件邮箱已保存，正在发送验证码…')
+    // 如果用户刚才就是点了「发送验证码」被拦到这里的，存完直接补上那一发
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(form.email || '').trim())) sendCode()
+  } catch (e) {
+    ElMessage.error(`保存失败：${e?.message || e}`)
+  } finally {
+    smtp.saving = false
+  }
+}
 
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
@@ -202,7 +296,11 @@ async function sendCode() {
   sendingCode.value = true
   try {
     const r = await window.api.feedbackSendCode({ email: String(form.email || '').trim() })
-    if (!r || !r.ok) { ElMessage.error(r?.reason || '发送验证码失败'); return }
+    if (!r || !r.ok) {
+      if (r && r.needSetup) smtp.show = true // 首次使用：先填发件邮箱，存完自动补发
+      else ElMessage.error(r?.reason || '发送验证码失败')
+      return
+    }
     codeState.value = 'sent'
     ElMessage.success('验证码已发送，请去邮箱查看')
     countdown.value = 60
@@ -276,7 +374,11 @@ async function sendMail() {
       replyTo: email,
       attachments
     })
-    if (!r || !r.ok) { ElMessage.error(r?.reason || '发送失败'); return }
+    if (!r || !r.ok) {
+      if (r && r.needSetup) smtp.show = true
+      ElMessage.error(r?.reason || '发送失败')
+      return
+    }
     // 记住联系邮箱，下次免填
     store.settings = { ...store.settings, feedbackSenderEmail: email }
     store.markDirty('settings')
@@ -322,6 +424,11 @@ async function savePackage() {
 .fb__ok { font-size: 13px; color: var(--el-color-success); padding: 8px 12px; background: var(--el-color-success-light-9); border-radius: 6px; margin-bottom: 14px; }
 .fb__error { width: 100%; padding: 8px 10px; border: 1px solid var(--el-border-color); border-radius: 6px; background: var(--el-fill-color-lighter); }
 .fb__error-title { font-size: 12px; color: var(--el-text-color-secondary); margin-bottom: 6px; }
+.fb__smtp { border: 1px solid var(--el-border-color); border-radius: 6px; padding: 12px 14px 4px; margin-bottom: 14px; background: var(--el-fill-color-lighter); }
+.fb__smtp-title { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); margin-bottom: 10px; }
+.fb__smtp-grid { display: flex; gap: 12px; }
+.fb__smtp-grid .el-form-item { flex: 1; }
+.fb__smtp-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .fb__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fb__email-hint { font-size: 12px; color: var(--el-color-warning); text-align: left; line-height: 1.5; }
 .fb__footer-btns { flex: none; display: flex; gap: 8px; }

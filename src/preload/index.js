@@ -51,8 +51,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // 一键导出诊断包（批次四 · 4C）：一个 zip，含环境 + 脱敏后的操作日志 +
     // 界面报错 + 条数统计 + 配置摘要。脱敏在主进程做（见 main/desensitize.js）。
     exportDiagnosticPackage: (payload) => ipcRenderer.invoke('app:exportDiagnosticPackage', payload),
-    // 意见反馈 SMTP 直发（1.4）：把 { to, subject, body, smtp } 交给主进程发出。
-    // smtp 来自设置页、只短暂经过内存，不落盘。
+    // 意见反馈 SMTP 直发（1.4；2.3.4 E5 起发件凭据为用户自备，存本机 userData）：
+    // getSmtpStatus 返回掩码状态（不含授权码）；saveSmtp 只写不读回。
+    feedbackGetSmtpStatus: () => ipcRenderer.invoke('feedback:getSmtpStatus'),
+    feedbackSaveSmtp: (payload) => ipcRenderer.invoke('feedback:saveSmtp', payload),
     feedbackSendCode: (payload) => ipcRenderer.invoke('feedback:sendCode', payload),
     feedbackVerifyCode: (payload) => ipcRenderer.invoke('feedback:verifyCode', payload),
     feedbackSend: (payload) => ipcRenderer.invoke('feedback:send', payload)
@@ -196,11 +198,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // 阶段D · 界面锁（PIN 校验 + 首次引导标记）。哈希只在主进程算，渲染层只见布尔。
+  // 2.3.4 E6：已设 PIN 时 setPin/clearPin 都必须带 currentPin（旧 PIN），主进程侧再验一遍。
   lock: {
     get: () => ipcRenderer.invoke('lock:get'),
-    setPin: (pin) => ipcRenderer.invoke('lock:setPin', { pin }),
+    setPin: (pin, currentPin) => ipcRenderer.invoke('lock:setPin', { pin, currentPin }),
     verify: (pin) => ipcRenderer.invoke('lock:verify', { pin }),
-    clearPin: () => ipcRenderer.invoke('lock:clearPin'),
+    clearPin: (currentPin) => ipcRenderer.invoke('lock:clearPin', { currentPin }),
     setOnboarded: () => ipcRenderer.invoke('lock:setOnboarded')
   },
 

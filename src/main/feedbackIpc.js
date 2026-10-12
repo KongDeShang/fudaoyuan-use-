@@ -9,13 +9,20 @@
 /**
  * 辅导员工作平台 - 意见反馈 IPC（1.4）。
  *
- * 反馈由应用用开发者 QQ 邮箱中继直发，用户侧走「填邮箱 → 收验证码 → 验证 → 发送」：
- *   feedback:sendCode   → 中继给用户邮箱发一封 6 位验证码（10 分钟有效，60 秒冷却）
- *   feedback:verifyCode → 校验用户填的验证码（一次性）
- *   feedback:send       → 用中继把反馈正文直发到收件人（默认开发者 QQ），回信地址=用户已验证邮箱
+ * 反馈由应用用**用户自备的 SMTP**直发（2.3.4 · E5），用户侧走「填邮箱 → 收验证码 → 验证 → 发送」：
+ *   feedback:getSmtpStatus → 查询本机是否已配置发件 SMTP（返回掩码状态，不含授权码）
+ *   feedback:saveSmtp      → 保存用户自己的 SMTP 配置（首次发反馈前必须配一次）
+ *   feedback:sendCode      → 用用户 SMTP 给**用户自己的邮箱**发一封 6 位验证码
+ *                            （10 分钟有效，60 秒冷却；这封"发给自己"的信同时是
+ *                            SMTP 配置的连通性测试 —— 配错了第一下就会发现）
+ *   feedback:verifyCode    → 校验用户填的验证码（一次性）
+ *   feedback:send          → 用用户 SMTP 把反馈正文发到收件目标（feedbackTarget.js，
+ *                            收件人在主进程侧定死，渲染层传什么都不改写它），回信地址=用户已验证邮箱
  *
- * 设计：发件凭据只存在主进程（feedbackRelay.js），渲染层不接触授权码；验证码也
+ * 设计：发件凭据只存在本机 userData（smtpStore.js），渲染层不接触授权码；验证码也
  * 只在主进程内存里，不落盘。渲染层先用 utils/netAccess 过「连接网络」闸门。
+ * 与 2.3.3 的差别：不再有随包分发的内置中继凭据 —— 未配置 SMTP 时返回
+ * `{ ok:false, needSetup:true }`，由界面弹出发件邮箱设置卡。
  *
  * ── 2026-10 加固（评审 0.1）────────────────────────────────────────────
  * 原先 feedback:send 只校验字段格式，于是界面上「验证邮箱」这一步是**可以绕过的**：
@@ -27,7 +34,8 @@
  * 界面上的正常流程一行都不用改：它本来就是「验证通过才允许点发送」。
  */
 const { sendMail: defaultSendMail } = require('./mailSender')
-const { FEEDBACK_RELAY } = require('./feedbackRelay')
+const { FEEDBACK_RECIPIENT } = require('./feedbackTarget')
+const { createSmtpStore } = require('./smtpStore')
 const { isInsideDir } = require('./trust')
 const path = require('path')
 const crypto = require('crypto')
@@ -76,8 +84,20 @@ function isEmail(v) {
  * @param {Function} [o.getNetGuard]   取主进程网络开关（**延迟取**：它在 registerIpc 里
  *                                     造得比这里晚，所以传进来的是取值函数而不是对象）
  * @param {Function} [o.sendMail]      注入发信实现（单测用；默认真实的 SMTP 直发）
+ * @param {{ load: ()=>import('./mailSender').SmtpCfg|null,
+ *           save: (raw:any)=>{ok:boolean, error?:string, status?:any},
+ *           status: ()=>{configured:boolean, host?:string, port?:number, secure?:boolean, user?:string}
+ *         }} [o.smtpStore]          注入 SMTP 配置仓（单测用；默认按 userDataDir 建）
  */
-function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard, sendMail = defaultSendMail }) {
+function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard, sendMail = defaultSendMail, smtpStore = null }) {
+  const store = smtpStore || (userDataDir ? createSmtpStore({ userDataDir }) : null)
+  /** 用户自备 SMTP。未配置时所有发信路径统一返回 needSetup，由界面弹设置卡。 */
+  function userSmtp() {
+    const cfg = store ? store.load() : null
+    if (cfg) return cfg
+    return null
+  }
+
   const pendingCodes = new Map()       // 邮箱 -> { code, expiresAt }
   const cooldownAt = new Map()         // 邮箱 -> 上次发送时间戳
   const verifiedAt = new Map()         // 邮箱 -> 验证通过的时刻
@@ -130,13 +150,35 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
     return { ok: true, files }
   }
 
-  /* 给用户邮箱发验证码 */
+  /* 查询发件 SMTP 配置状态（掩码，不含授权码）；渲染层据此决定要不要弹设置卡 */
+  ipcMain.handle('feedback:getSmtpStatus', async (event) => {
+    assertTrusted(event)
+    return store ? store.status() : { configured: false }
+  })
+
+  /* 保存用户自备的 SMTP 配置（首次发反馈前必须配一次；存在本机，渲染层拿不回授权码） */
+  ipcMain.handle('feedback:saveSmtp', async (event, payload = {}) => {
+    assertTrusted(event)
+    if (!store) return { ok: false, error: '应用数据目录不可用，无法保存发件邮箱设置' }
+    return store.save(payload)
+  })
+
+  /* 给用户邮箱发验证码（用用户自己的 SMTP 发给自己 —— 同时是配置连通性测试） */
   ipcMain.handle('feedback:sendCode', async (event, payload = {}) => {
     assertTrusted(event)
     const refused = refuseNet()
     if (refused) return refused
     const email = String(payload.email || '').trim().toLowerCase()
     if (!isEmail(email)) return { ok: false, reason: '邮箱格式不正确，示例：name@example.com' }
+
+    const cfg = userSmtp()
+    if (!cfg) {
+      return {
+        ok: false,
+        needSetup: true,
+        reason: '还没有配置发件邮箱。第一次发反馈需要先填一次你自己的邮箱授权码（存在本机，之后不再重复）。'
+      }
+    }
 
     const now = Date.now()
     dropStale(now)
@@ -147,14 +189,14 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
     }
 
     const code = String(crypto.randomInt(100000, 999999))
-    const r = await sendMail(FEEDBACK_RELAY, {
+    const r = await sendMail(cfg, {
       to: email,
       subject: '【辅导员工作平台】邮箱验证码',
       body:
         '你在辅导员工作平台里填的邮箱验证码是：' + code + '\n\n' +
         '10 分钟内有效。如果不是你本人操作，请忽略此邮件。'
     })
-    if (!r.ok) return { ok: false, reason: '验证码邮件发送失败：' + (r.error || '未知错误') + '（请确认该邮箱能正常收信，或稍后重试）' }
+    if (!r.ok) return { ok: false, reason: '验证码邮件发送失败：' + (r.error || '未知错误') + '（请确认 SMTP 配置正确、该邮箱能正常收信，或稍后重试）' }
 
     pendingCodes.set(email, { code, expiresAt: now + CODE_TTL })
     cooldownAt.set(email, now)
@@ -181,13 +223,16 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
     return { ok: true }
   })
 
-  /* 用中继发送反馈（收件人渲染层指定，默认开发者 QQ；回信地址=用户已验证邮箱） */
+  /* 用用户自备 SMTP 发送反馈（收件人在主进程侧定死为 feedbackTarget；回信地址=用户已验证邮箱） */
   ipcMain.handle('feedback:send', async (event, payload) => {
     assertTrusted(event)
     const refused = refuseNet()
     if (refused) return refused
     const v = validate(payload)
     if (!v.ok) return { ok: false, reason: v.reason }
+
+    const cfg = userSmtp()
+    if (!cfg) return { ok: false, needSetup: true, reason: '还没有配置发件邮箱，请先完成「发件邮箱设置」。' }
 
     const now = Date.now()
     dropStale(now)
@@ -203,8 +248,9 @@ function registerFeedbackIpc({ ipcMain, assertTrusted, userDataDir, getNetGuard,
     const att = checkAttachments(payload && payload.attachments)
     if (!att.ok) return { ok: false, reason: att.error }
 
-    const r = await sendMail(FEEDBACK_RELAY, {
-      to: v.to,
+    // 收件人取主进程常量而非 payload.to：用户凭据能发往哪里不该由渲染层指定
+    const r = await sendMail(cfg, {
+      to: FEEDBACK_RECIPIENT,
       subject: v.subject,
       body: v.body,
       replyTo,

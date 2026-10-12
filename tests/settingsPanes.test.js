@@ -213,19 +213,25 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(code).toContain('buildDiagnosticsPayload')
   })
 
-  it('反馈对话框已极简化：邮箱与 SMTP 配置都回到设置页', () => {
-    // 1.4 起反馈由应用内置中继直发，用户在对话框里填邮箱 + 收验证码验证，
-    // 不再画 SMTP 授权码输入框 —— 接收邮箱在设置页配（默认开发者 QQ）。
+  it('反馈对话框：发件 SMTP 设置卡在对话框里（2.3.4 E5 用户自备 SMTP），授权码只进主进程', () => {
+    // 1.4 曾由应用内置中继直发（授权码硬编码随包分发，2.3.4 E5 撤销）；
+    // E5 起首次发反馈在对话框里填自己的 SMTP（存本机 userData，主进程持有），
+    // 对话框有授权码输入框是**有意的**——但渲染层不许自己持久化它。
     const dlg = read('components/feedback/FeedbackDialog.vue')
     expect(dlg).not.toContain('接收反馈的邮箱')
     expect(dlg).not.toContain("$emit('update:email'")
-    expect(dlg).not.toContain('授权码')
+    expect(dlg).toContain('授权码')
+    expect(dlg).toContain('feedbackGetSmtpStatus')
+    expect(dlg).toContain('feedbackSaveSmtp')
     expect(dlg).toContain('发送验证码')
     expect(dlg).toContain('feedbackSendCode')
     expect(dlg).toContain('feedbackVerifyCode')
     expect(dlg).toContain('includeDiagnostics')
     expect(dlg).toContain('连接网络并发送')
-    // 设置页承载接收邮箱；SMTP 发件配置已收进主进程中继，不再暴露字段
+    // 授权码不许落渲染层存储（status 掩码 / 只写不读回的守卫在 feedbackIpc/smtpStore 的用例里）
+    expect(dlg).not.toContain('localStorage')
+    expect(dlg).not.toContain('sessionStorage')
+    // 设置页承载接收邮箱；主进程侧不再有内置中继凭据
     expect(code).toContain('saveFeedbackEmailDirect')
     expect(code).not.toContain('saveSmtpConfig')
     expect(code).not.toContain('SMTP 服务器')
