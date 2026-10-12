@@ -274,7 +274,8 @@ const settings = ref({})
    * 结果 TS 采用前一条、只认到 `strict`，`base` 就成了"不存在的属性"。
    * 这条规矩与其它文件里踩过的那几次是同一个：**一个参数只对应一条 `@param`**。
    *
-   * @param {{strict?:boolean, base?:object|null}} [options]
+   * @param {{strict?:boolean, base?:object|null, forceLs?:boolean}} [options]
+   *   forceLs：绕过降级副本的 60s 节流，这次一定把副本也落一份（saveNow 用）。
    *   strict：写入失败时是否把错误抛给调用方。默认不抛 ——
    *   `markDirty` 的防抖回调、`beforeunload` 的 `saveNow` 都是"发射即忘"，
    *   没人接这个 Promise，抛出去只会变成 unhandledrejection；
@@ -287,7 +288,7 @@ const settings = ref({})
    *
    * @returns {Promise<void>}
    */
-  function flushNow({ strict = false, base = null } = {}) {
+  function flushNow({ strict = false, base = null, forceLs = false } = {}) {
     clearTimeout(flushTimer)
     clearTimeout(studentFlushTimer)
     flushTimer = null
@@ -297,7 +298,7 @@ const settings = ref({})
     const parts = [...pendingParts]
     pendingParts.clear()
 
-    return saveToStorage(parts, { base }).then(
+    return saveToStorage(parts, { base, forceLs }).then(
       () => {
         saveError.value = ''
       },
@@ -467,7 +468,9 @@ const settings = ref({})
    * @returns {Promise<void>}
    */
   function saveNow() {
-    return flushNow()
+    // F1：关窗前这次强制把降级副本也落一份 —— 平时副本 60s 才同步一次，
+    // 不强制的话"关掉再打开"窗口里改的东西在副本里可能还停在 59 秒前。
+    return flushNow({ forceLs: true })
   }
 
   /**
@@ -631,6 +634,9 @@ const settings = ref({})
     // "已知最新的那份"随两级存储一起没了。不清零的话，恢复出厂后的第一次保存
     // 会以为主库落后、去解析那份刚被清掉的副本。
     _newestKnownAt = 0
+    _shadowData = null
+    _shadowReady = false
+    _lastLsWriteAt = 0
 
     // 2. 关闭常开连接
     if (_idbInstance) {
@@ -1050,6 +1056,28 @@ let _generation = 0
 let _newestKnownAt = 0
 
 /**
+ * 内存影子库（2.3.4 · F1）：最近一次认定的完整数据（含每次落盘合并后的结果）。
+ *
+ * 此前每次冲刷都要 `idbLoad()` 把**整个库**读回来当合并底稿 —— 几千名学生时
+ * 一次保存 = 整库读 + 整库写，而底稿就在内存里。影子库就是那个底稿：
+ * loadFromStorage 装载时建立，saveToStorage 每次把合并结果记回来，恢复出厂清掉。
+ * 影子不在时（装载前/被清后）回落到原来的"两级存储里挑较新"路径，语义不变。
+ */
+let _shadowData = null
+/** 影子库是否可用：只有**本次装载**（loadFromStorage）或一次成功落盘后才为真。
+ *  恢复出厂清掉；两份存储都读不出来时它保持假 —— 那时正确的做法仍是拒绝写入。 */
+let _shadowReady = false
+
+/**
+ * 降级副本（localStorage）的最小写入间隔。
+ * 它的定位是"IDB 坏了才用的兜底"，不需要与主库逐次同步 —— 每次落盘都全量
+ * stringify 4MB 写进 LS 是纯浪费。默认 60 秒一次；saveNow（beforeunload）
+ * 强制落一份，保证关窗前副本不至于落后太多。
+ */
+const LS_COPY_MIN_INTERVAL_MS = 60 * 1000
+let _lastLsWriteAt = 0
+
+/**
  * localStorage 的降级副本上限。
  *
  * 浏览器（含 Electron 渲染进程）的 localStorage 常见配额是 5MB。学生照片是
@@ -1106,6 +1134,9 @@ async function loadFromStorage() {
   // 记下这次装载认定的时间戳：保存那一侧要靠它判断主库有没有落后
   // （见 _newestKnownAt）。口径与上面挑选用的一致 —— 没有时间戳的算 0。
   _newestKnownAt = Number(chosen && chosen._savedAt) || 0
+  // F1：装载结果就是影子库的初稿（chosen 已是存储里读出的纯 JSON，可直接当底稿改写）
+  _shadowData = chosen || {}
+  _shadowReady = true
   return chosen
 }
 
@@ -1123,12 +1154,13 @@ async function loadFromStorage() {
  *
  * @param {string[]} parts 这次要盖上去的集合名
  * @param {object} [opts]
+ * @param {boolean} [opts.forceLs] 绕过降级副本的 60s 节流，这次一定把副本也落一份
  * @param {object|null} [opts.base] 直接指定合并底稿，跳过从两级存储里挑。
  *   只有"刚整体改写过这份数据"的场景才这么用（见 persistMigratedData）：
  *   迁移函数删掉的根级键不是任何 part，靠合并是删不掉的，只能用它的结果当底稿。
  * @returns {Promise<void>} 失败时 reject（含失败原因）
  */
-function saveToStorage(parts, { base = null } = {}) {
+function saveToStorage(parts, { base = null, forceLs = false } = {}) {
   const gen = _generation
 
   const run = async () => {
@@ -1148,7 +1180,12 @@ function saveToStorage(parts, { base = null } = {}) {
     //   · 主库不是空、但比副本旧（上一次写入只落进了副本）—— 拿它当底稿，
     //     这次没标脏的集合会被写回旧值，等于"数据回退到某个更早的时间点"。
     let fromIdb = null
-    if (!base) {
+    // F1：影子库在（装载过、且没被恢复出厂清掉）时它就是合并底稿 —— 它就是
+    // 上一轮"内存 + 已落盘内容"的并集，不必再整库读一遍 IDB。装载前的第一次
+    // 写入 / 恢复出厂后的重建仍走下面的两级挑选路径（`!base && !_shadowData`）。
+    if (!base && _shadowReady) {
+      fromIdb = _shadowData
+    } else if (!base) {
       try {
         fromIdb = await idbLoad()
       } catch (error) {
@@ -1243,22 +1280,31 @@ function saveToStorage(parts, { base = null } = {}) {
     }
 
     // 2. 写入 localStorage（降级副本）
+    // F1：副本按 60s 节流（saveNow 强制落）。它本就是"IDB 坏了才用的兜底"，
+    // 逐次同步等于每次保存都全量 stringify 4MB 再写一遍。
     let lsError = null
-    try {
-      const payload = JSON.stringify(data)
-      if (payload.length > LS_MAX_CHARS) {
-        lsError = new Error(
-          `数据量 ${(payload.length / 1024 / 1024).toFixed(1)}MB 超过降级副本上限，已停用`
-        )
-      } else {
-        localStorage.setItem(STORAGE_KEY, payload)
+    // IDB 写失败时**必须**落副本 —— 那正是兜底副本存在的时刻，不受节流约束
+    const lsDue = forceLs || !!idbError || (Date.now() - _lastLsWriteAt >= LS_COPY_MIN_INTERVAL_MS)
+    let lsWritten = false
+    if (lsDue) {
+      try {
+        const payload = JSON.stringify(data)
+        if (payload.length > LS_MAX_CHARS) {
+          lsError = new Error(
+            `数据量 ${(payload.length / 1024 / 1024).toFixed(1)}MB 超过降级副本上限，已停用`
+          )
+        } else {
+          localStorage.setItem(STORAGE_KEY, payload)
+          lsWritten = true
+        }
+      } catch (error) {
+        lsError = error
       }
-    } catch (error) {
-      lsError = error
     }
 
     // 两级都失败 —— 数据此刻只活在内存里，必须让调用方知道
-    if (idbError && lsError) {
+    // （主库写成功时，副本因节流被跳过不算失败：兜底副本等下一个窗口）
+    if (idbError && (lsError || !lsWritten)) {
       // 磁盘上最新的仍然是原来那份，别让 _newestKnownAt 记着一个没落过盘的时间戳
       // （那会让后面每一次保存都白解析一遍降级副本）
       _newestKnownAt = idbAt >= 0 ? idbAt : 0
@@ -1273,17 +1319,35 @@ function saveToStorage(parts, { base = null } = {}) {
     // `TypeError: Cannot create property 'value' on string ''`。
     // 后果是**每一次保存都在最后一步抛异常**：数据其实已经写进 IndexedDB 了，
     // 界面却挂出"数据未能保存"，而带 strict 的导入还会报"导入失败"。
+    if (lsWritten) _lastLsWriteAt = Date.now()
     if (lsError) {
       store.storageDegraded = lsError.name === 'QuotaExceededError'
         ? '降级副本空间不足，已停用'
         : lsError.message
-    } else {
+    } else if (lsWritten || !lsDue) {
+      // 没写副本（节流跳过）时保留原有的 degraded 状态 —— 它描述的是副本本身的健康度，
+      // 不是这一次有没有写
       store.storageDegraded = ''
     }
+    // F1：落盘结果记回影子库 —— 下一轮的合并底稿就是它，不再整库读 IDB。
+    // data 在影子路径下就是 _shadowData 本体（就地合并），base 路径下则整体接管。
+    _shadowData = data
+    _shadowReady = true
   }
 
   // 串行化：锁本身不能带上错误状态，否则一次失败会把后续所有保存永久卡住。
   const task = _saveLock.then(run)
   _saveLock = task.catch(() => {})
   return task
+}
+/**
+ * 测试钩子（仿 modelManager 的 `_downloadOne` 先例）：影子库是模块级状态，
+ * 同一测试文件里的多个用例共享它 —— 需要模拟"全新启动"的用例先调这个。
+ * 生产代码不调用。
+ */
+export function _testResetPersistenceState() {
+  _shadowData = null
+  _shadowReady = false
+  _lastLsWriteAt = 0
+  _newestKnownAt = 0
 }

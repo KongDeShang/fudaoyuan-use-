@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { useAppStore } from '../src/renderer/src/stores/appStore.js'
+import { useAppStore, _testResetPersistenceState } from '../src/renderer/src/stores/appStore.js'
 
 /**
  * 落盘**成功**之后不能再抛异常。
@@ -40,6 +40,8 @@ const settle = () => new Promise(r => setTimeout(r, 30))
 describe('落盘收尾：保存成功不能被误报成失败', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    // 影子库/副本节流是模块级状态，同文件的用例共享 —— 每个用例都从"全新启动"开始
+    _testResetPersistenceState()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })

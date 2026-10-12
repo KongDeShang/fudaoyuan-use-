@@ -240,7 +240,7 @@ import { useCrud } from '../utils/useCrud'
 import { pinyinMatch } from '../utils/pinyin'
 import { studentTags, studentHasTag, TAG_DEFS } from '../utils/studentTags'
 import { exportCSV, exportJSON, exportXLS, exportPrintHTML } from '../utils/exportSheets'
-import { getStudentPhoto, buildStudentProfile } from '../utils/studentProfile'
+import { getStudentPhoto, recentDynamicsForAll } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
 import { buildFirstMatchIndex, buildFlagIndex } from '../utils/studentIndex'
@@ -605,14 +605,9 @@ const crisisStudents = computed(() => markedNames(store.psych, isPsychCrisis))
 
 // 卡片下方展示的近期动态（与档案抽屉「近期动态」同口径：带日期的各域记录，
 // 倒序取前 2 条）。用 map 按姓名缓存，避免每张卡片重复聚合。
-const recentDynamicsMap = computed(() => {
-  const map = new Map()
-  for (const s of store.students) {
-    const tl = buildStudentProfile(s, store).timeline
-    if (tl.length) map.set(s.name, tl.slice(0, 2))
-  }
-  return map
-})
+// F4：单遍分桶取每生前 2 条动态（此前对每生各跑一遍 buildStudentProfile，
+// 任一数据变动都触发"学生数 × 全部集合"的全量重建），见 studentProfile.js
+const recentDynamicsMap = computed(() => recentDynamicsForAll(store.students, store, 2))
 
 const filteredStudents = computed(() => {
   let list = store.students

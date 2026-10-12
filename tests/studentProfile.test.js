@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  recentDynamicsForAll,
   matchByStudent,
   collectByStudent,
   recordDate,
@@ -279,5 +280,60 @@ describe('normalizeStudent 的新字段', () => {
   it('户籍字段留空时不进 customFields', () => {
     const s = normalizeStudent({ name: '张三' })
     expect(s.customFields).toEqual({})
+  })
+})
+
+/**
+ * recentDynamicsForAll（2.3.4 · F4）：给全部学生各取最近几条动态的单遍分桶。
+ * 钉三件事：归属判定与 matchByStudent 同口径（id 优先、姓名兜底）；
+ * 只取带日期的记录且倒序截断；返回按学生姓名索引的 Map。
+ */
+describe('recentDynamicsForAll：单遍分桶取近期动态', () => {
+  const store = {
+    talks: [
+      { studentId: 's1', date: '2026-01-05', topic: '谈话A', content: 'a' },
+      { studentId: 's1', date: '2026-03-01', topic: '谈话B', content: 'b' },
+      { studentId: 's1', date: '2026-02-01', topic: '谈话C', content: 'c' },
+      { studentName: '李四', date: '2026-01-10', topic: '谈话D', content: 'd' },
+      { studentName: '王五', content: '没有日期' }  // 无日期 → 不进时间线
+    ],
+    scores: [
+      { studentId: 's1', date: '2026-02-15', score: 88 }
+    ]
+  }
+  const students = [
+    { id: 's1', name: '张三' },
+    { id: 's2', name: '李四' }
+  ]
+
+  it('每生只留最近的 limit 条，且新→旧排序', () => {
+    const m = recentDynamicsForAll(students, store, 2)
+    const tl = m.get('张三')
+    expect(tl).toHaveLength(2)
+    expect(tl[0].date).toBe('2026-03-01')
+    expect(tl[1].date).toBe('2026-02-01')
+    // 成绩不在时间线里 —— buildTimeline 的既有口径（RECORD_SECTIONS 不含 scores），这里保持一致
+  })
+
+  it('归属判定：studentId 优先，没 id 的记录按姓名兜底，无人认领的丢弃', () => {
+    const m = recentDynamicsForAll(students, store, 5)
+    expect(m.get('张三').some(e => e.title === '谈话B')).toBe(true)
+    expect(m.get('李四').some(e => e.title === '谈话D')).toBe(true)
+    expect(m.has('王五')).toBe(false)      // 名册里没有这个学生
+  })
+
+  it('空学生列表 / 非 students 输入返回空 Map，不抛', () => {
+    expect(recentDynamicsForAll([], store).size).toBe(0)
+    expect(recentDynamicsForAll(null, store).size).toBe(0)
+  })
+
+  it('时间线条目形状与 buildTimeline 一致（渲染层按同一形状渲染）', () => {
+    const m = recentDynamicsForAll(students, store, 5)
+    const e = m.get('张三')[0]
+    expect(e).toHaveProperty('date')
+    expect(e).toHaveProperty('section')
+    expect(e).toHaveProperty('sectionLabel')
+    expect(e).toHaveProperty('title')
+    expect(e).toHaveProperty('text')
   })
 })

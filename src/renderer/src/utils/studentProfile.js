@@ -554,6 +554,67 @@ function buildFamily(student) {
 }
 
 /**
+ * 给**全部学生**各取最近 limit 条动态（2.3.4 · F4）。
+ *
+ * Students.vue 的列表卡片只要每生前 2 条时间线。此前它对每个学生各跑一遍
+ * buildStudentProfile（15+ 个集合逐个 filter + 全量排序），而 computed 的依赖
+ * 覆盖几乎整个 store —— 任意一条谈话/成绩变动都会触发"学生数 × 全部集合"
+ * 的全量重建。这里改成**单遍分桶**：每个集合只扫一次，按归属分进对应学生的
+ * 桶里，复杂度从 O(学生数 × 集合数 × 集合大小) 降到 O(集合数 × 集合大小)。
+ * 归属判定与 matchByStudent 同一口径（studentId 优先，其次姓名；同名学生会
+ * 串档是全项目既有约定，见 collectByStudent 的注释）。
+ *
+ * @param {Array<Object>} students 学生列表
+ * @param {Object} store   Pinia store
+ * @param {number} [limit=2] 每生最多几条
+ * @returns {Map<string, Array<{date,section,sectionLabel,title,text}>>} 按学生姓名索引
+ */
+export function recentDynamicsForAll(students, store, limit = 2) {
+  const map = new Map()
+  if (!Array.isArray(students)) return map
+  const byId = new Map()
+  const byName = new Map()
+  for (const s of students) {
+    if (!s) continue
+    if (s.id != null) byId.set(String(s.id), s)
+    if (s.name) byName.set(String(s.name), s)
+  }
+  const ownerOf = (r) => {
+    if (!r || typeof r !== 'object') return null
+    const id = r.studentId ?? r.student_id
+    if (id != null && byId.has(String(id))) return byId.get(String(id))
+    const name = r.studentName ?? r.student_name
+    if (name && byName.has(String(name))) return byName.get(String(name))
+    return null
+  }
+
+  const src = store || {}
+  const buckets = new Map()
+  for (const section of RECORD_SECTIONS) {
+    const records = Array.isArray(src[section.key]) ? src[section.key] : []
+    for (const r of records) {
+      const owner = ownerOf(r)
+      if (!owner) continue
+      const date = recordDate(r, section.dateKeys)
+      if (!date) continue
+      let entries = buckets.get(owner)
+      if (!entries) buckets.set(owner, (entries = []))
+      entries.push({
+        date,
+        section: section.key,
+        sectionLabel: section.label,
+        title: section.title(r),
+        text: section.fields.map(f => f.get(r)).find(Boolean) || ''
+      })
+    }
+  }
+  for (const [student, entries] of buckets) {
+    if (student.name) map.set(student.name, sortByDateDesc(entries).slice(0, limit))
+  }
+  return map
+}
+
+/**
  * 把各域带日期的记录并成一条时间线（倒序）。
  * 概览页签用它回答"这名学生最近发生了什么"。
  */
