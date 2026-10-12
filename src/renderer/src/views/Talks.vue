@@ -16,6 +16,7 @@
         <el-select v-model="ui.filterWay" placeholder="方式" aria-label="方式" clearable size="small" style="width: 100px">
           <el-option v-for="w in TALK_WAYS" :key="w" :label="w" :value="w" />
         </el-select>
+        <!-- D1（2.3.4）：今天/昨天/本周/本月快捷项 —— 筛日期的绝大多数点击就落在这四档 -->
         <el-date-picker
           v-model="dateRange"
           type="daterange"
@@ -23,6 +24,7 @@
           start-placeholder="开始日期"
           end-placeholder="结束日期"
           value-format="YYYY-MM-DD"
+          :shortcuts="rangeShortcuts()"
           size="small"
           style="width: 260px"
           aria-label="谈心日期区间"
@@ -226,6 +228,7 @@ import { normalizeTalk } from '../utils/normalize'
 import { useViewState } from '../utils/useViewState'
 import { uid, today, toDateStr } from '../utils/dates'
 import { useGroupDrill } from '../utils/useGroupDrill'
+import { rangeShortcuts } from '../utils/dateShortcuts'
 import { TALK_WAYS } from '../utils/constants/status'
 import { exportCSV } from '../utils/exportSheets'
 import { buildTalkExport, talkExportSummary } from '../utils/talksExport'
