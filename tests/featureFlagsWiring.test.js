@@ -32,6 +32,7 @@ import { featureKeys } from '../src/renderer/src/features/featureFlags.js'
  *   · role.cadre       —— 班干部受限账号：团队版能力，当前没有角色体系。
  */
 const UNWIRED = [
+  'ai.htmlReport', // 2.3.4 G8：它唯一的"接线"在零引用的 FeatureGate.vue 注释示例里，组件删除后归位为未接线
   'ai.rag',
   'role.cadre',
   'sync.lan',
@@ -51,7 +52,7 @@ function walk(dir, out = []) {
 
 describe('开关表的接线盘点', () => {
   it('未接线的开关就是清单里那几个，一个不多一个不少', () => {
-    // 判据用「源码里出现过这个 key」：接线的写法目前只有 useFeature / FeatureGate /
+    // 判据用「源码里出现过这个 key」：接线的写法目前只有 useFeature /
     // meta.featureFlag / domains 的 featureFlag 四种，四种都会让 key 出现在源码里。
     const files = walk(ROOT).filter(f => !f.endsWith(join('features', 'featureFlags.js')))
     const blob = files.map(f => readFileSync(f, 'utf8')).join('\n')

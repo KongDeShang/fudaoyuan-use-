@@ -22,7 +22,6 @@
  * 所有文本经 XML 转义后进 document.xml —— 渲染层不可执行、不可注入宏。
  */
 
-const zlib = require('zlib')
 
 /**
  * XML 转义：用户数据（标题/正文）可能含 < > & " '。
@@ -77,92 +76,13 @@ const RELS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
   + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
   + '</Relationships>'
 
-/* ────────────────────────────── ZIP（deflate 方法 8） ────────────────────────────── */
+/* ────────────────────────────── ZIP ────────────────────────────── */
+// ZIP 打包收敛到唯一实现（2.3.4 G8）：这里曾有一份与 zip.js 平行的手写
+// ZIP 写入器 + CRC32（两份各 ~70 行，行为还差一点 —— 这份对压不小的条目
+// 也硬塞 deflate）。docx 走 makeZip：deflate + 压不小自动 store + UTF-8 文件名，
+// 时间戳经 opts.now 注入（Word 不校验 ZIP 时间，行为兼容）。
+const { makeZip } = require('./zip')
 
-function crc32(buf) {
-  let c = 0xffffffff
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i]
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1))
-  }
-  return (c ^ 0xffffffff) >>> 0
-}
-
-function dosTime(d = new Date()) {
-  const t = (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2)
-  const dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()
-  return { t, dt }
-}
-
-/**
- * 把 {name, data(Buffer)} 条目打包成 ZIP（deflateRaw 压缩，UTF-8 文件名）。
- * 返回 Buffer。结构：若干 Local File Header + 数据 → Central Directory → EOCD。
- */
-function buildZip(entries, now = new Date()) {
-  const { t, dt } = dosTime(now)
-  const locals = []
-  const centrals = []
-  let offset = 0
-
-  for (const { name, data } of entries) {
-    const nameBuf = Buffer.from(name, 'utf8')
-    const comp = zlib.deflateRawSync(data)
-    const crc = crc32(data)
-    const csize = comp.length
-    const usize = data.length
-
-    // Local File Header
-    const lh = Buffer.alloc(30)
-    lh.writeUInt32LE(0x04034b50, 0)   // signature
-    lh.writeUInt16LE(20, 4)           // version needed
-    lh.writeUInt16LE(0x0800, 6)       // flags: UTF-8 names
-    lh.writeUInt16LE(8, 8)            // method: deflate
-    lh.writeUInt16LE(t, 10)
-    lh.writeUInt16LE(dt, 12)
-    lh.writeUInt32LE(crc, 14)
-    lh.writeUInt32LE(csize, 18)
-    lh.writeUInt32LE(usize, 22)
-    lh.writeUInt16LE(nameBuf.length, 26)
-    lh.writeUInt16LE(0, 28)           // extra len
-    locals.push(lh, nameBuf, comp)
-    const localSize = 30 + nameBuf.length + comp.length
-
-    // Central Directory
-    const ch = Buffer.alloc(46)
-    ch.writeUInt32LE(0x02014b50, 0)   // signature
-    ch.writeUInt16LE(20, 4)           // version made by
-    ch.writeUInt16LE(20, 6)           // version needed
-    ch.writeUInt16LE(0x0800, 8)       // flags
-    ch.writeUInt16LE(8, 10)           // method
-    ch.writeUInt16LE(t, 12)
-    ch.writeUInt16LE(dt, 14)
-    ch.writeUInt32LE(crc, 16)
-    ch.writeUInt32LE(csize, 20)
-    ch.writeUInt32LE(usize, 24)
-    ch.writeUInt16LE(nameBuf.length, 28)
-    ch.writeUInt16LE(0, 30)           // extra
-    ch.writeUInt16LE(0, 32)           // comment
-    ch.writeUInt16LE(0, 34)           // disk start
-    ch.writeUInt16LE(0, 36)           // internal attrs
-    ch.writeUInt32LE(0, 38)           // external attrs
-    ch.writeUInt32LE(offset, 42)      // local header offset
-    centrals.push(ch, nameBuf)
-    offset += localSize
-  }
-
-  const centralSize = centrals.reduce((a, c) => a + c.length, 0)
-  const eocd = Buffer.alloc(22)
-  eocd.writeUInt32LE(0x06054b50, 0)  // signature
-  eocd.writeUInt16LE(0, 4)           // disk
-  eocd.writeUInt16LE(0, 6)           // cd disk
-  eocd.writeUInt16LE(entries.length, 8)
-  eocd.writeUInt16LE(entries.length, 10)
-  eocd.writeUInt32LE(centralSize, 12)
-  eocd.writeUInt32LE(offset, 16)
-  eocd.writeUInt16LE(0, 20)
-
-  return Buffer.concat([...locals, ...centrals, eocd])
-}
 
 /**
  * 生成 .docx Buffer。
@@ -173,11 +93,11 @@ function buildDocx(doc) {
   const documentXml = Buffer.from(buildDocumentXml(doc), 'utf8')
   const contentTypes = Buffer.from(CONTENT_TYPES, 'utf8')
   const rels = Buffer.from(RELS, 'utf8')
-  return buildZip([
+  return makeZip([
     { name: '[Content_Types].xml', data: contentTypes },
     { name: '_rels/.rels', data: rels },
     { name: 'word/document.xml', data: documentXml }
   ])
 }
 
-module.exports = { buildDocx, buildDocumentXml, buildZip, crc32, esc }
+module.exports = { buildDocx, buildDocumentXml, esc }

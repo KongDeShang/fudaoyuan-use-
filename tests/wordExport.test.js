@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import zlib from 'zlib'
-import { buildDocx, buildDocumentXml, crc32, esc } from '../src/main/wordExport.js'
+import { buildDocx, buildDocumentXml, esc } from '../src/main/wordExport.js'
+// 2.3.4 G8：ZIP/CRC32 收敛到 zip.js 唯一实现（wordExport 里那份已删）
+import { crc32 } from '../src/main/zip.js'
 
 /** 从 docx buffer 里解出指定条目的原始内容（非压缩数据） */
 function unzipEntry(buf, wantName) {

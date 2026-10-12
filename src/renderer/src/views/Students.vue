@@ -61,7 +61,7 @@
         <span class="stat-label">心理危机</span>
       </div>
       <div class="stat-item">
-        <span class="stat-value">{{ classList.length }}</span>
+        <span class="stat-value">{{ store.classList.length }}</span>
         <span class="stat-label">班级数</span>
       </div>
     </div>
@@ -586,10 +586,6 @@ const formFields = computed(() => [
 ])
 
 // ===== 计算属性 =====
-const classList = computed(() => {
-  const classes = new Set(store.students.map(s => s.class).filter(Boolean))
-  return [...classes].sort()
-})
 
 const activeCount = computed(() => store.students.filter(s => s.status === '在读').length)
 // 重点关注 / 心理危机统计：与首页 useDashboard 同一口径——按**姓名去重**（一个人

@@ -21,6 +21,8 @@
  */
 const defaultFs = require('fs')
 const defaultPath = require('path')
+// dirSize 收敛到唯一实现（2.3.4 G8）：llm/modelManager.js 曾各有一份签名不同的手写版
+const { dirSize } = require('./dirSize')
 
 /** 统计一个目录的直接子项与总体积（子目录递归到 maxDepth） */
 function summarizeDir(dir, { fs = defaultFs, path = defaultPath, maxDepth = 4, skip = [] } = {}) {
@@ -47,27 +49,6 @@ function summarizeDir(dir, { fs = defaultFs, path = defaultPath, maxDepth = 4, s
   return out
 }
 
-function dirSize(dir, fs, path, maxDepth) {
-  let total = 0
-  const walk = (d, depth) => {
-    let names
-    try {
-      names = fs.readdirSync(d, { withFileTypes: true })
-    } catch (_) {
-      return
-    }
-    for (const ent of names) {
-      const full = path.join(d, ent.name)
-      try {
-        if (ent.isDirectory()) {
-          if (depth < maxDepth) walk(full, depth + 1)
-        } else total += fs.statSync(full).size
-      } catch (_) {}
-    }
-  }
-  walk(dir, 0)
-  return total
-}
 
 function mb(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`

@@ -41,6 +41,7 @@ const crypto = require('crypto')
 const { app, shell } = require('electron')
 const { TIERS, scanTiers, locateTier, tierDirNames, getTierMeta } = require('./ModelRegistry')
 const { checkModelAccess } = require('./modelAccess')
+const { dirSize } = require('../dirSize')
 
 // ---------------------------------------------------------------------------
 // 目录
@@ -516,22 +517,6 @@ async function downloadModel(id, { onProgress } = {}) {
   }
 }
 
-/** 递归统计目录体积（只为如实报出"释放了多少空间"） */
-function dirSize(dir) {
-  let total = 0
-  let entries
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true })
-  } catch { return 0 }
-  for (const e of entries) {
-    const p = path.join(dir, e.name)
-    try {
-      if (e.isDirectory()) total += dirSize(p)
-      else total += fs.statSync(p).size
-    } catch { /* 单个条目读不到就跳过 */ }
-  }
-  return total
-}
 
 /**
  * 删目录 + 退避重试。

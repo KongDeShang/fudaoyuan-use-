@@ -11,8 +11,8 @@
  *
  * 组件模板要按档位分支时用 `useFeature(key)`；不想画一个组件、只想在
  * `<script setup>` 里算一个值（"这份报告要不要给 HTML 出口"）时也用它。
- * 需要"整块藏起来 / 整块降级"时用 `<FeatureGate>` —— 那是同一份判定的
- * 视图那一半，判定只有 tierStore.check 一处。
+ * （2.3.4 G8：平行于它的 `<FeatureGate>` 组件全项目零引用，已删除 ——
+ * 两套门控 API 并存正是本文件曾经警告过的"同一份判定分叉"。）
  */
 import { computed } from 'vue'
 import { useTierStore } from './tierStore'
