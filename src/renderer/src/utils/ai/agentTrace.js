@@ -56,6 +56,19 @@ export function formatAgentTrace(transcript, { maxItems = DEFAULT_MAX_ITEMS, max
       items.push({ kind: 'observation', label: '结果', text: clip(t.text, maxChars), ok: t.ok !== false })
     } else if (t.role === 'notice') {
       items.push({ kind: 'notice', label: '提醒', text: clip(t.text, maxChars) })
+    } else if (t.role === 'think') {
+      // v2.4 · 模型真实思考段（Qwen3 thinking）：**完整展示，不截断** ——
+      // 用户要看的正是"它到底怎么想的"，160 字一刀会把推理切成半截。
+      // 按行拆成多条，思考的行文节奏（先确认问题→分点推理→给出方向）就是"逐步"，
+      // 与 2.3.1 的"数据逐步展开"是同一套观感；单行超长时原样整行保留。
+      const thoughtLines = String(t.text == null ? '' : t.text)
+        .split('\n')
+        .map(s => s.trim())
+        .filter(Boolean)
+      const THINK_MAX_ITEMS = 8
+      for (const ln of thoughtLines.slice(0, THINK_MAX_ITEMS)) {
+        items.push({ kind: 'thought', label: '思路', text: ln })
+      }
     }
   }
   const limit = Math.max(1, Number(maxItems) || DEFAULT_MAX_ITEMS)

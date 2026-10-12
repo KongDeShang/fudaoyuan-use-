@@ -43,6 +43,7 @@ export function normalizeStudent(raw) {
     eduYears: parseInt(raw.eduYears || raw.edu_years || raw.eduyears || 4) || 4,
     enrollDate: raw.enrollDate || raw.enroll_date || raw.enrollment_date || '',
     graduationDate: raw.graduationDate || raw.graduation_date || '',
+    graduateSchool: String(raw.graduateSchool || raw.graduate_school || raw.highSchool || raw.high_school || '').trim(),
     status: normalizeStatus(raw.status || raw.enrollment_status || '在读'),
     counselorName: String(raw.counselorName || raw.counselor_name || raw.counselor || '').trim(),
 

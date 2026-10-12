@@ -50,11 +50,15 @@ describe('COLLECTIONS：字段来自唯一来源，不重抄', () => {
       const editorLen = (COLLECTIONS[key].editorFields || []).length
       expect(COLLECTIONS[key].fields[editorLen].key).toBe('studentName')
     }
-    // 反向：没挂学生的集合不该冒出 studentName（多登记会让校验层放行不存在的字段）
+    // 反向：没挂学生的集合不该冒出 studentName（多登记会让校验层放行不存在的字段）。
+    // v2.4 例外：comp（科创竞赛）按 comp View 的真实表单登记了 studentName /
+    // authorOrder —— 竞赛记录与学生关联，字段在编辑器里真实存在，属有意登记。
+    const namedNonLinked = new Set(['comp'])
     for (const key of Object.keys(COLLECTIONS)) {
-      if (linked.has(key)) continue
+      if (linked.has(key) || namedNonLinked.has(key)) continue
       expect(isKnownField(key, 'studentName'), `${key} 不该有 studentName`).toBe(false)
     }
+    expect(isKnownField('comp', 'studentName')).toBe(true)
   })
 
   it('关联清单与 studentDataHealth 同源（这张表恰好覆盖记录域全体）', () => {
@@ -77,13 +81,19 @@ describe('COLLECTIONS：字段来自唯一来源，不重抄', () => {
     expect(COLLECTIONS.tasks.fields.some(f => f.key === 'dueDate')).toBe(true)
   })
 
-  it('字段未登记的集合 fields 为 null，不是空数组', () => {
-    // null 与 [] 必须区分：[] 会被校验层读成"这个集合没有合法字段"从而
-    // 拒绝一切查询，而 null 的含义是"不知道"，两者该给出同样的保守结果
-    // 但原因不同，所以结构上要能分辨
-    expect(COLLECTIONS.timetable.fields).toBeNull()
-    expect(COLLECTIONS.meeting.fields).toBeNull()
-    expect(fieldsOf('timetable')).toBeNull()
+  it('v2.4（1.3.2）补登记的集合字段真实可查：timetable/meeting 等不再返回 null', () => {
+    // 1.3.2 之前这六个集合字段未登记（fields 为 null，校验层一律拒绝 = AI 黑盒）；
+    // 现在按各 View / 规范化器的真实字段登记，查询校验可以放心用。
+    expect(Array.isArray(COLLECTIONS.timetable.fields)).toBe(true)
+    expect(COLLECTIONS.timetable.fields.some(f => f.key === 'course')).toBe(true)
+    expect(Array.isArray(COLLECTIONS.meeting.fields)).toBe(true)
+    expect(COLLECTIONS.meeting.fields.some(f => f.key === 'host')).toBe(true)
+    expect(COLLECTIONS.node.fields.some(f => f.key === 'startDate')).toBe(true)
+    expect(COLLECTIONS.alumni.fields.some(f => f.key === 'graduateBatch')).toBe(true)
+    // 挂到学生名下的竞赛记录：studentName 是真实字段（comp View 表单里就有）
+    expect(isKnownField('comp', 'studentName')).toBe(true)
+    expect(fieldsOf('timetable')).not.toBeNull()
+    expect(fieldsOf('meeting')).not.toBeNull()
   })
 
   it('派生集合标了 derived —— 它不是 store 上的键', () => {
@@ -120,16 +130,17 @@ describe('校验辅助：拿不准就给保守答案', () => {
     expect(isKnownField('tasks', '不存在的字段')).toBe(false)
   })
 
-  it('isKnownField 对字段未登记的集合一律 false —— 不猜', () => {
+  it('isKnownField 对未登记的集合一律 false；登记过的按字段表判（1.3.2 后 timetable/meeting 已登记）', () => {
     // "没法确认它合法"和"它不合法"在这里必须是同一个答案
+    expect(isKnownField('timetable', 'course')).toBe(true)
+    expect(isKnownField('meeting', 'date')).toBe(true)
     expect(isKnownField('timetable', 'anything')).toBe(false)
-    expect(isKnownField('meeting', 'date')).toBe(false)
   })
 
   it('fieldsOf 返回 null 而不是 undefined（调用方只需判 null）', () => {
     expect(fieldsOf('students')).not.toBeNull()
     expect(fieldsOf('nope')).toBeNull()
-    expect(fieldsOf('timetable')).toBeNull()
+    expect(fieldsOf('timetable')).not.toBeNull()
   })
 })
 

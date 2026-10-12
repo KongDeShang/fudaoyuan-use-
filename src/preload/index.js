@@ -173,6 +173,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     listModels: () => ipcRenderer.invoke('llm:listModels'),
     switchModel: (payload) => ipcRenderer.invoke('llm:switchModel', payload),
     onProgress: (cb) => subscribe('llm:progress', cb),
+    // v2.4 · Qwen3 双段输出：思考段独立通道（llm:thinking），渲染层先展示思考再展示结论
+    onThinking: (cb) => subscribe('llm:thinking', cb),
     onDone: (cb) => subscribe('llm:done', cb)
   },
 

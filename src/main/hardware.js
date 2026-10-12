@@ -166,10 +166,11 @@ function computeRecommendation(hw = {}) {
 
 /**
  * 档位 → 人类可读推荐语（渲染层直接用）
+ * v2.4：plus/strong 换 Qwen3-4B/8B（与 ModelRegistry.displayName 保持一致，勿手抄）
  * @param {string} tierId
  */
 function tierLabelOf(tierId) {
-  return ({ light: '轻量档 Qwen2.5-0.5B', plus: '增强档 Qwen2.5-3B', strong: '强力档 Qwen2.5-7B' })[tierId] || '轻量档'
+  return ({ light: '轻量档 Qwen2.5-0.5B', plus: '增强档 Qwen3-4B', strong: '强力档 Qwen3-8B' })[tierId] || '轻量档'
 }
 
 module.exports = {

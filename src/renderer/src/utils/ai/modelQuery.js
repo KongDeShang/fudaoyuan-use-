@@ -53,7 +53,14 @@ const OPS = {
   topN: { needs: ['collection', 'valueField'], optional: ['limit', 'dir'] },
   sum: { needs: ['collection', 'valueField'], optional: [] },
   avg: { needs: ['collection', 'valueField'], optional: [] },
-  trend: { needs: ['collection', 'dateField'], optional: ['buckets', 'unit'] }
+  trend: { needs: ['collection', 'dateField'], optional: ['buckets', 'unit'] },
+  // v2.4（1.3.2）· 单学生全记录：查"某个学生在这个栏目下的全部记录"。
+  // 与 query.js 的 queryByStudent 原语对应（那一个是按学生分组的聚合工具箱，
+  // 这里取它最直观的形态：按姓名过滤 + 逐条列出）。高频、单一集合、无多档口径，
+  // 是四个候选原语里唯一对 DSL 层安全开放的 —— 其余（compare/rate/joinStudent）
+  // 是多值/跨集合语义，留给 RAG 兜底路径与展示层登记，不在 DSL 动词表扩面，
+  // 避免模型在窄 DSL 上多出错（详见 FINAL_PLAN 1.3.2 的取舍说明）。
+  queryByStudent: { needs: ['collection', 'studentName'], optional: [] }
 }
 
 /** 字段类型 → 允许用在哪个位置 */
@@ -353,6 +360,33 @@ function execBody(query, rows, opts = {}) {
       ok: true,
       lines: [`${label}按${query.unit || 'month'}趋势：${shown}`],
       refs, narratable: true, containsNames: false, isEmpty: false, slots
+    }
+  }
+
+  if (query.op === 'queryByStudent') {
+    // v2.4（1.3.2）· 单学生全记录：把某个学生的所有记录逐条列出。
+    // 姓名按名册口径归一（查询里的学生名可能带了班级前缀，见 nameList 的 looseMatch）。
+    const name = String(query.studentName || '').trim()
+    if (!name) return { ok: false, reason: '缺少要查询的学生姓名' }
+    const match = (r) => String(r.studentName || r.name || '').includes(name)
+    const mine = rows.filter(match)
+    if (!mine.length) {
+      return {
+        ok: true, lines: [`${label}中没有「${name}」的记录`], refs,
+        narratable: true, containsNames: true, isEmpty: true
+      }
+    }
+    const shown = mine.map(r => {
+      const t = String(r.date || r.startDate || r.time || '')
+      const note = String(r.title || r.content || r.notes || r.summary || '')
+      const brief = note.length > 40 ? note.slice(0, 40) + '…' : note
+      return [t, brief].filter(Boolean).join(' ')
+    })
+    return {
+      ok: true,
+      lines: [`「${name}」在${label}共 ${mine.length} 条：${shown.join('；')}`],
+      value: mine.length,
+      refs, narratable: true, containsNames: true, isEmpty: false
     }
   }
 

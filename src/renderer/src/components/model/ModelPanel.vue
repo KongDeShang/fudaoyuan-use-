@@ -207,6 +207,14 @@
               :class="{ 'cap--reserved': !ACTIVE_CAPS.has(c) }"
             >{{ capLabel(c) }}</span>
           </div>
+          <!-- v2.4 迁移：检测到旧版模型文件（Qwen2.5-3B/7B 换档后的孤儿）。
+               提示替换，不自动删 —— 删用户的几个 GB 文件要用户自己点头。 -->
+          <div v-if="t.legacyPath" class="tier-legacy">
+            <span class="tier-legacy__dot" />
+            <span class="tier-legacy__text">
+              检测到旧版模型文件（换档后不再使用）。安装新版后可在「打开模型目录」中删除，释放约 {{ formatSize(t.sizeBytes) }} 空间。
+            </span>
+          </div>
           <!-- 下载中：整卡宽进度区。失败态留在这里并给出重试入口，
                否则用户看到的只是一个不动的进度条 + 一排点不动的按钮。 -->
           <div v-if="downloadState && downloadState.id === t.id" class="tier-dl">
@@ -1066,6 +1074,10 @@ onBeforeUnmount(() => unsubProgress())
 .tier-dl__fail { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-2xs); }
 .tier-dl__fail .tier-dl__err { margin-left: 0; line-height: 1.6; }
 .tier-actions { display: flex; align-items: center; gap: var(--sp-2); margin-top: auto; flex-wrap: wrap; }
+/* v2.4 迁移提示：旧版模型孤儿（换档后不再使用，但不自动删用户文件） */
+.tier-legacy { display: flex; align-items: flex-start; gap: var(--sp-1); margin-top: var(--sp-1); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); border: 1px solid var(--warn-line); background: var(--warn-soft); font-size: var(--fs-2xs); color: var(--text-2); line-height: 1.6; }
+.tier-legacy__dot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--warn-ink); }
+.tier-legacy__text { flex: 1; min-width: 12em; }
 .tier-current-tip, .tier-readonly, .tier-pending { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--text-3); }
 .tier-readonly__help { cursor: help; color: var(--text-mute); }
 .tier-dirs { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-3); flex-wrap: wrap; }

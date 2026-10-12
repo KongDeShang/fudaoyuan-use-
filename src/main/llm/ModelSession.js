@@ -25,6 +25,18 @@ const fs = require('fs')
 const STOP_TRIGGER = '<|im_end|>'
 
 /**
+ * v2.4 · Qwen3 思考标记。
+ *
+ * Qwen3-Instruct 的对话格式与 Qwen2.5 同为 ChatML（im_start/im_end），但**思考模式是
+ * 显式触发的**：assistant 前缀后注入 `<|thinking_start|>`，模型才进入思考 →
+ * `<|thinking_end|>` 后输出正式回答。实测（Qwen3-4B Q4_K_M，node-llama-cpp 3.22）：
+ *   不注入标记 → 模型输出空（首 token 即 `<|im_end|>` 被停止词截断）或格式乱；
+ *   注入标记 → 先输出**真实、逐步的思考过程**，再输出条理化的回答。
+ * 因此本文件所有生成都按"思考 + 回答"两段切分，思考段交给 onThinking，回答段照旧。
+ */
+const THINKING_END = '<|thinking_end|>'
+
+/**
  * 清掉停止词残片。
  *
  * 量到的问题：实测跑十几轮 0.5B，偶发一次输出末尾是 `||im_end|>` —— 也就是 trigger
@@ -53,6 +65,34 @@ function trimStopResidue(text, trigger = STOP_TRIGGER) {
   // ③ 裁完可能露出 trigger 之前的余料（实测 `||im_end|>` 裁成 `…。|`），收尾再吃一遍
   return s.replace(/\|+$/g, '').trim()
 }
+
+/**
+ * 把模型全文切成思考段 / 回答段（v2.4 · Qwen3 双段输出）。
+ *
+ * 不闭合（没有 `<|thinking_end|>`）时按"全是思考、没有回答"处理 —— 这是异常出口，
+ * 调用方（llmEngine）会把这个事实如实报给上层，而不是假装拿到了完整回答。
+ *
+ * 回答段清洗 `<|im_start|>`：Qwen3 在思考结束后会重新开启一条消息
+ * （输出 `<|im_start|>assistant\n` 再接正文），这个标记不属于正文 ——
+ * 实测见 .tmp-model/test-e2e.mjs：answer 开头出现 `<|im_start|>`。
+ *
+ * @param {string} full 生成全文（含标记）
+ * @returns {{ thinking: string, answer: string }}
+ */
+function splitThinking(full) {
+  const s = String(full || '')
+  const i = s.indexOf(THINKING_END)
+  if (i < 0) return { thinking: s, answer: '' }
+  return {
+    thinking: s.slice(0, i),
+    answer: trimStopResidue(s.slice(i + THINKING_END.length))
+      .replace(/<\|im_start\|>assistant/g, '')
+      .replace(/<\|im_start\|>/g, '')
+      .trim()
+  }
+}
+
+/** @typedef {{ thinking?: string, answer?: string }} ThinkingSplits */
 
 class ModelSession {
   constructor() {
@@ -119,33 +159,65 @@ class ModelSession {
   }
 
   /**
-   * 生成文字（流式回调 onChunk），参数按当前档位元数据取值。
-   * @param {string} prompt 已组装的模型输入（含 chat 模板）
-   * @param {(text: string) => void} onChunk
+   * 生成文字（流式回调 onChunk / onThinking），参数按当前档位元数据取值。
+   * @param {string} prompt 已组装的模型输入（含 chat 模板与 thinking_start 标记）
+   * @param {(text: string) => void} onChunk 回答段增量（逐字/逐块）
    * @param {AbortSignal} signal
-   * @param {{ maxTokens?: number }} [opts] maxTokens 覆盖档位默认值
-   *        （自由问答想多给输出额度时传，缺省仍用档位值）
+   * @param {{ maxTokens?: number, onThinking?: (text: string) => void }} [opts]
+   *   maxTokens 覆盖档位默认值；onThinking 接收**思考段**增量（Qwen3 双段输出，
+   *   思考段在 `<|thinking_end|>` 之前，回答段之后 —— 见文件头 splitThinking 说明）
    * 返回写成带可选字段的**单一形状**：实现里有"模型未加载"那条失败返回，
    * 而原先只声明了成功那一支，于是那条 return 报「false 不能赋给 true」。
    *
-   * @returns {Promise<{ok:boolean, text?:string, tierId?:string, error?:string}>}
+   * @returns {Promise<{ok:boolean, text?:string, thinking?:string, tierId?:string, error?:string}>}
    */
   async generate(prompt, onChunk, signal, opts = {}) {
     if (!this.loaded) return { ok: false, error: '模型未加载' }
     const tier = this.tier || {}
+    const onThinking = typeof opts.onThinking === 'function' ? opts.onThinking : null
+
+    // v2.4 状态机：流式切分思考段 / 回答段。
+    // onTextChunk 是逐块回调，`<|thinking_end|>` 可能横跨两块，所以用缓冲区拼接，
+    // 在缓冲里找结束标记；标记前的累积文本按思考段交付，标记后的残片转回答段首块。
+    let mode = 'thinking'
+    let thinkingBuf = ''
     const res = await this.completion.generateCompletion(prompt, {
       maxTokens: opts.maxTokens || tier.maxTokens || 128,
       temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
       topP: 0.9,
       customStopTriggers: [STOP_TRIGGER],
       onTextChunk: (text) => {
-        if (typeof onChunk === 'function') onChunk(text)
+        if (mode === 'thinking') {
+          thinkingBuf += text
+          const idx = thinkingBuf.indexOf(THINKING_END)
+          if (idx >= 0) {
+            const thinking = thinkingBuf.slice(0, idx)
+            const rest = thinkingBuf.slice(idx + THINKING_END.length)
+            mode = 'answer'
+            thinkingBuf = ''
+            if (onThinking && thinking) onThinking(thinking)
+            // rest 可能是 Qwen3 思考后重开消息的 `<|im_start|>assistant\n` 残片，清洗后才是正文
+            if (rest && typeof onChunk === 'function') {
+              onChunk(rest.replace(/<\|im_start\|>assistant/g, '').replace(/<\|im_start\|>/g, ''))
+            }
+          }
+        } else if (typeof onChunk === 'function') {
+          onChunk(text)
+        }
       },
       signal
     })
+    // 思考段没闭合就结束了（maxTokens 截断 / 异常停止）：残余思考也要交付，
+    // 否则用户看到的思考过程少一截，而 `splitThinking` 判定整段都是思考 —— 一致。
+    if (mode === 'thinking' && thinkingBuf) {
+      if (onThinking) onThinking(thinkingBuf)
+      thinkingBuf = ''
+    }
+    const split = splitThinking(res)
     return {
       ok: true,
-      text: trimStopResidue(res),
+      text: split.answer,
+      thinking: split.thinking,
       tierId: this.tierId
     }
   }

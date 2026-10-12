@@ -174,7 +174,7 @@ describe('白名单形状', () => {
     // 渲染层照着源的 lastChecked / intervalDays 自己判哪个到期了。
     // net:changed（批次八 · 8A）：开关可能被**主进程自己**改（外链弹窗里
     // 选「打开并继续」），那时渲染层只有靠这条推送才知道状态变了。
-    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'models:progress', 'net:changed', 'startup:restored', 'update:status'])
+    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'llm:thinking', 'models:progress', 'net:changed', 'startup:restored', 'update:status'])
     expect([...channels].filter((c) => subs.has(c))).toEqual([])
   })
 

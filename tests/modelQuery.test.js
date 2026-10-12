@@ -78,11 +78,13 @@ describe('validateQuery：凡 schema 没登记的一律拒绝', () => {
     expect(v.reason).toContain('敏感')
   })
 
-  it('字段未登记的集合 → 拒，理由是"无法校验"而不是"字段不存在"', () => {
-    // 两者都拒，但含义不同：一个是"确实没有"，一个是"我不知道有没有"
+  it('v2.4（1.3.2）后 timetable 等已登记字段，普通集合可查；未登记的仍拒', () => {
+    // 1.3.2 给 timetable/meeting/comp/node/alumni/policy 补登了真实字段，
+    // count 查询放行；未登记过的集合（如 alerts 派生集合）仍按原逻辑拒。
     const v = validateQuery({ op: 'count', collection: 'timetable' })
-    expect(v.ok).toBe(false)
-    expect(v.reason).toContain('字段没有登记')
+    expect(v.ok).toBe(true)
+    const v2 = validateQuery({ op: 'queryByStudent', collection: 'meeting', studentName: '张三' })
+    expect(v2.ok).toBe(true)
   })
 
   it('派生集合（规则告警）不能当普通集合查', () => {
@@ -316,9 +318,11 @@ describe('buildQueryPrompt：允许的范围与 schema 同源', () => {
     expect(prompt).toContain('\n- scores:')
     expect(prompt).toContain('\n- tasks:')
     expect(prompt).toContain('\n- zongce:')
-    // 未登记字段 / 派生集合不该出现
+    // v2.4（1.3.2）：timetable / meeting 已登记字段，随 schema 进入提示词（模型可见可查）
+    expect(prompt).toContain('\n- timetable:')
+    expect(prompt).toContain('\n- meeting:')
+    // 派生集合（alerts 现算）与未登记的字段不进提示词
     expect(prompt).not.toContain('\n- alerts:')
-    expect(prompt).not.toContain('\n- timetable:')
     expect(prompt).not.toContain('\n- dorm:') // 房间不是学生，没进 STUDENT_COLLECTIONS
   })
 

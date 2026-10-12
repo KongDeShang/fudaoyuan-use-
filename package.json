@@ -1,6 +1,6 @@
 {
     "name": "edu-workbench",
-    "version": "2.3.4",
+    "version": "2.4.0",
     "description": "辅导员工作平台 - 融合辅导员/班主任工作精华的 Vue 3 全功能平台",
     "main": "src/main/index.js",
     "scripts": {
@@ -43,13 +43,15 @@
     },
     "dependencies": {
         "electron-updater": "^6.8.9",
-        "node-llama-cpp": "^3.21.0",
+        "node-llama-cpp": "^3.22.1",
         "nodemailer": "^10.0.16",
         "tesseract.js": "^7.0.0"
     },
     "devDependencies": {
         "@element-plus/icons-vue": "^2.3.2",
         "@eslint/js": "^10.0.1",
+        "@tesseract.js-data/chi_sim": "^1.0.0",
+        "@tesseract.js-data/eng": "^1.0.0",
         "@types/node": "^26.6.5",
         "@vitejs/plugin-vue": "^6.0.8",
         "@vitest/coverage-v8": "^3.2.7",
@@ -77,8 +79,6 @@
         "vue-echarts": "^8.3.0",
         "vue-router": "^4.6.4",
         "wait-on": "^8.0.5",
-        "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-        "@tesseract.js-data/chi_sim": "^1.0.0",
-        "@tesseract.js-data/eng": "^1.0.0"
+        "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
     }
 }

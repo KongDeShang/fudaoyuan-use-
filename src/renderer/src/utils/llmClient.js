@@ -65,24 +65,31 @@ let requestSeq = 0
  * 但两次生成交错时（用户连点）增量会串到对方的气泡里，加上它成本为零。
  *
  * @param {string} prompt
- * @param {{ onChunk?: (text:string)=>void, mode?: 'narrate'|'structured'|'qa' }} [opts]
+ * @param {{ onChunk?: (text:string)=>void, onThinking?: (text:string)=>void, mode?: 'narrate'|'structured'|'qa' }} [opts]
  *        mode 决定主进程用哪套系统提示（缺省 narrate）：自由问答传 'qa'，
  *        查询/规划传 'structured'，叙述润色用缺省 'narrate'。
+ *        onThinking 接收 Qwen3 的**思考段**增量（v2.4 双段输出，先于回答段）。
  * `busy` 是主进程并发守卫的答复（上一次还没生成完），调用方要单独认它 ——
  * narrate 那条路会把它翻成「本地改写正忙」，而不是并进"失败"里。
  *
- * @returns {Promise<{ok:boolean, text?:string, error?:string, aborted?:boolean, busy?:boolean}>}
+ * @returns {Promise<{ok:boolean, text?:string, thinking?:string, error?:string, aborted?:boolean, busy?:boolean}>}
  */
-export async function llmGenerate(prompt, { onChunk, mode } = {}) {
+export async function llmGenerate(prompt, { onChunk, onThinking, mode } = {}) {
   if (!llmAvailable()) return { ok: false, error: '浏览器模式无本地模型引擎', aborted: false }
 
   const requestId = `r${++requestSeq}`
-  const off = onChunk && window.electronAPI.llm.onProgress
-    ? window.electronAPI.llm.onProgress(({ text, requestId: rid }) => {
-        // 有 requestId 就按它过滤；缺失（旧版主进程）则一律接受，保持可用
-        if (text && (!rid || rid === requestId)) onChunk(text)
-      })
-    : null
+  const offs = []
+  if (onChunk && window.electronAPI.llm.onProgress) {
+    offs.push(window.electronAPI.llm.onProgress(({ text, requestId: rid }) => {
+      // 有 requestId 就按它过滤；缺失（旧版主进程）则一律接受，保持可用
+      if (text && (!rid || rid === requestId)) onChunk(text)
+    }))
+  }
+  if (onThinking && window.electronAPI.llm.onThinking) {
+    offs.push(window.electronAPI.llm.onThinking(({ text, requestId: rid }) => {
+      if (text && (!rid || rid === requestId)) onThinking(text)
+    }))
+  }
 
   try {
     // 注意：不在 llm:done 上挂常驻订阅 —— invoke 的返回值已经带了完整结果，
@@ -91,7 +98,7 @@ export async function llmGenerate(prompt, { onChunk, mode } = {}) {
   } catch (err) {
     return { ok: false, error: (err && err.message) || String(err), aborted: false }
   } finally {
-    if (off) off()
+    for (const off of offs) off()
   }
 }
 

@@ -225,12 +225,11 @@ describe('评测集 · 兜底层能覆盖什么（把可达面也测出来）', 
     )
   })
 
-  it('字段没登记的域，模型写了也会被 schema 拒（不是"查出一堆 0"）', () => {
-    for (const key of ['timetable']) {
-      expect(COLLECTIONS[key].fields, `${key} 的字段未登记这一事实变了`).toBeNull()
+  it('v2.4 起 timetable 等域已登记 → count 可执行（不再是 schema 黑盒）', () => {
+    for (const key of ['timetable', 'meeting', 'policy', 'comp']) {
+      expect(COLLECTIONS[key].fields, `${key} 应该已在 v2.4 登记字段`).not.toBeNull()
       const r = runModelQuery(JSON.stringify({ op: 'count', collection: key }), store)
-      expect(r.ok).toBe(false)
-      expect(r.stage).toBe('validate')
+      expect(r.ok, `${key} count 应可执行：${r.stage} ${r.reason || ''}`).toBe(true)
     }
   })
 })

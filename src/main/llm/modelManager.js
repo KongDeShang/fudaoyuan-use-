@@ -136,24 +136,24 @@ const FALLBACK_MANIFEST = {
     },
     {
       tier: 'plus',
-      version: '1.0.0',
+      version: '2.0.0',
       license: 'Apache-2.0',
-      sha256: '9c9f56a391a3abbd5b89d0245bf6106081bcc3173119d4229235dd9d23253f94', // 本地完整下载实测 = 魔搭 API 登记值，字节数 1,929,903,264 一致
+      sha256: '7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5', // 魔搭 API 登记值，字节数 2,497,280,256 与 ModelRegistry.sizeBytes 一致
       urls: [
-        'https://hf-mirror.com/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf', // 实测 200 · 1,929,903,264 B
-        'https://modelscope.cn/models/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/master/Qwen2.5-3B-Instruct-Q4_K_M.gguf', // 实测 200
-        'https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf' // 国内不可达，留给境外网络兜底
+        'https://hf-mirror.com/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf', // 实测 206 · 2,497,280,256 B
+        'https://modelscope.cn/models/Qwen/Qwen3-4B-GGUF/resolve/master/Qwen3-4B-Q4_K_M.gguf', // 实测 206
+        'https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf' // 国内不可达，留给境外网络兜底
       ]
     },
     {
       tier: 'strong',
-      version: '1.0.0',
+      version: '2.0.0',
       license: 'Apache-2.0',
-      sha256: '65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423', // 本地完整下载实测 = 魔搭 API 登记值，字节数 4,683,074,240 一致
+      sha256: 'd98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785', // 魔搭 API 登记值，字节数 5,027,783,488 与 ModelRegistry.sizeBytes 一致
       urls: [
-        'https://hf-mirror.com/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf', // 实测 200 · 4,683,074,240 B
-        'https://modelscope.cn/models/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/master/Qwen2.5-7B-Instruct-Q4_K_M.gguf', // 实测 200
-        'https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf' // 国内不可达，留给境外网络兜底
+        'https://hf-mirror.com/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf', // 实测 206 · 5,027,783,488 B
+        'https://modelscope.cn/models/Qwen/Qwen3-8B-GGUF/resolve/master/Qwen3-8B-Q4_K_M.gguf', // 实测 206
+        'https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf' // 国内不可达，留给境外网络兜底
       ]
     }
   ]
@@ -426,6 +426,19 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, s
 // ---------------------------------------------------------------------------
 
 /**
+ * v2.4 换档迁移：Qwen2.5-3B/7B → Qwen3-4B/8B。
+ *
+ * 换档后旧模型文件（旧文件名、旧体积）会被 scanTiers 判为"未安装"——它们躺在
+ * userData/models/<tier>/ 里成了孤儿：不报错、不提示、占着几个 GB。
+ * 这里登记"旧文件名 → 档位"，listModels 时若检测到旧文件存在，如实标记 legacy，
+ * 渲染层据此提示"检测到旧版模型文件，请下载新版 Qwen3 模型，旧文件可删除"。
+ */
+const LEGACY_MODEL_FILES = {
+  plus: ['qwen2.5-3b-instruct-q4_k_m.gguf'],
+  strong: ['qwen2.5-7b-instruct-q4_k_m.gguf']
+}
+
+/**
  * 档位元数据（ModelRegistry.TIERS）+ 下载源（内置清单）+ 本地安装状态，三合一。
  *
  * **以 TIERS 为主循环**，清单只往它上面叠"能不能下、从哪下"。这样：
@@ -449,6 +462,16 @@ async function listModels() {
   const out = TIERS.map((t) => {
     const m = byTier.get(t.id) || null
     const local = scanned.find((s) => s.id === t.id)
+    // v2.4：旧版模型文件是否残留在下载目录（换档后孤儿，需提示清理/替换）
+    let legacyPath = null
+    const legacyNames = LEGACY_MODEL_FILES[t.id]
+    if (legacyNames && legacyNames.length) {
+      const dir = path.join(userModelsDir(), t.id)
+      for (const name of legacyNames) {
+        const p = path.join(dir, name)
+        if (fs.existsSync(p)) { legacyPath = p; break }
+      }
+    }
     return {
       // —— 档位元数据：一律来自 TIERS ——
       id: t.id,
@@ -467,6 +490,8 @@ async function listModels() {
       installed: !!(local && local.installed),
       installedPath: (local && local.installedPath) || null,
       installedSize: (local && local.installedSize) || 0,
+      // —— v2.4 迁移：旧版模型孤儿（文件还在，但已不被任何档位使用）——
+      legacyPath,
       ...installDetailFor(t)
     }
   })

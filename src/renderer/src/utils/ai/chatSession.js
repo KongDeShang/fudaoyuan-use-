@@ -34,6 +34,7 @@ import { ref, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { llmAvailable, llmStatus, llmListModels, llmGenerate, llmCancel } from '../llmClient'
+import { tryRagAnswer } from './rag'
 import { answerQuestion, assembleAnswer } from './answer'
 import { tierGapKind, tierGapLines } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
@@ -783,22 +784,35 @@ export async function tryCasualChat(question, history = []) {
   if (!looksCasualChat(question, store.students || [])) return null
 
   let raw
+  let thinking = ''
   try {
-    const r = await llmGenerate(buildCasualPrompt(question, history), { mode: 'qa' })
+    const r = await llmGenerate(buildCasualPrompt(question, history), {
+      mode: 'qa',
+      // v2.4：Qwen3 双段输出 —— 思考段累积（真实 reasoning），回答段照旧。
+      // onThinking 与返回值 r.thinking 是同一份内容；这里只挂流式回调占位，
+      // 后续"先出思考再出结论"的流式展示在面板层接它，本层用 r.thinking 落 trace。
+      onThinking: (t) => { if (t) thinking += t }
+    })
     if (!r || !r.ok || !r.text) return null
     raw = r.text.trim()
+    thinking = r.thinking || thinking
   } catch (_) {
     return null
   }
   const guard = guardCasualText(raw, (store.students || []).map(s => s && s.name).filter(Boolean))
   if (!guard.ok) return null
 
-  return assembleAnswer('casualChat', '自由对话', {
-    lines: raw.split('\n').map(s => s.trim()).filter(Boolean),
-    refs: [],
-    containsNames: false,
-    narratable: false
-  })
+  return {
+    ...assembleAnswer('casualChat', '自由对话', {
+      lines: raw.split('\n').map(s => s.trim()).filter(Boolean),
+      refs: [],
+      containsNames: false,
+      narratable: false
+    }),
+    // 模型的真实思考过程（Qwen3 thinking 段，v2.4）。空串 = 模型没走思考（异常），
+    // 调用方据此决定 trace 用什么兜底。
+    thinking
+  }
 }
 
 /** 兜底规划命中时挂在气泡下面的那行说明 */
@@ -1290,13 +1304,22 @@ export async function sendMessage(text, opts = {}) {
         answer = qa
         viaModel = true
       } else if (answer.tierGap) {
-        // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
-        // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
-        // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
-        const chat = await tryCasualChat(q, history)
-        if (chat) {
-          answer = chat
+        // v2.4（1.2 RAG）：检索本机相关记录打包给模型，让模型基于**真实片段**回答。
+        // 在纯闲聊之前 —— 有真数据可读时，先让模型读库（检索为空 / 档位不足 /
+        // 护栏判定模型编了数，都返回 null 落到纯闲聊）。
+        const rag = await tryRagAnswer(q, history, store)
+        if (rag) {
+          answer = rag
           viaModel = true
+        } else {
+          // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
+          // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
+          // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
+          const chat = await tryCasualChat(q, history)
+          if (chat) {
+            answer = chat
+            viaModel = true
+          }
         }
       }
     }
@@ -1360,13 +1383,18 @@ export async function sendMessage(text, opts = {}) {
     // 优先级（第 1 期 · 去假）：
     //   ① agentTrace —— Agent 那条路的**真实** ReAct transcript（想→调→看→再想）
     //   ② answer.steps —— 规则层构建器手写的**真实**执行足迹
-    //   ③ traceForAnswer —— 还没改造的构建器，按答案事后还原（保底，不空着）
-    trace: agentTrace || answer.steps || traceForAnswer(opts.ask || q, answer),
+    //   ③ 自由对话的**模型思考**（v2.4 Qwen3 thinking 段，真实推理过程），
+    //      放在最前面（结论上方），后面再缀 traceForAnswer 的自由对话足迹
+    //   ④ traceForAnswer —— 还没改造的构建器，按答案事后还原（保底，不空着）
+    trace: agentTrace || answer.steps || (answer.thinking
+      ? [{ role: 'think', text: answer.thinking }].concat(traceForAnswer(opts.ask || q, answer))
+      : traceForAnswer(opts.ask || q, answer)),
     // 这段过程是**谁产的**（阶段 2）：面板据此在头部标「本地模型」或「本机规则」。
     // 注意只有 agentTrace 算"模型产的" —— 模型查询/规划那两条路的**过程**仍然是
     // 规则层按结论还原的（数值也全由本机算），标成"模型"会让读者以为模型真走了那几步。
     // 那两条路"模型参与了"这件事由上面 engine 的徽标负责说，两者不重复、也不互相冒名。
-    traceSource: agentTrace ? 'model' : 'rule',
+    // v2.4：自由对话的 thinking 段是模型**真实**思考，同样标"模型"。
+    traceSource: (agentTrace || answer.thinking) ? 'model' : 'rule',
     /**
      * 界面上**打出来**的那几行（打字机写它）。与 `authority` 的差别只有一处：
      * `answerLayout.displayLines` 判定"卡片已经画过、不必印第二遍"的那些行不在里面。

@@ -183,3 +183,39 @@ describe('学生声明沿用全站那份同义词表', () => {
     expect(matchIn(SYNONYMS, '备注')).toBe('notes')
   })
 })
+
+// ── 阶段2 · 导入字段完善：毕业学校可识别 + 英文字段中文化 ──────────────
+// 用户反馈：名单里「毕业学校」列认不出来被丢掉；下拉里出现一堆英文 key。
+// 三条断言钉住：① 毕业学校及其常见叫法能认到 graduateSchool；② 下拉选项
+// 不再出现裸英文 key（无中文名的键都有中文标签）；③ normalizeStudent 保留该字段。
+describe('导入字段完善（阶段2）', () => {
+  const students = DATA_SHEETS.students
+  const aliases = sheetAliases(students)
+
+  it('「毕业学校」及其常见叫法能认到 graduateSchool', () => {
+    for (const h of ['毕业学校', '毕业院校', '原毕业学校', '生源高中', '高中学校', '高中', '母校']) {
+      expect(matchIn(aliases, h)).toBe('graduateSchool')
+    }
+  })
+
+  it('字段下拉不再出现裸英文 key（都有中文标签）', async () => {
+    const { sheetFieldOptions } = await import('../src/renderer/src/utils/dataSheets.js')
+    const options = sheetFieldOptions(students)
+    const englishKeys = ['qq', 'nation', 'birthday', 'grade', 'level', 'eduYears',
+      'enrollDate', 'graduationDate', 'graduateSchool', 'counselorName',
+      'dormBuilding', 'politicalStatus', 'joinDate', 'academicScore', 'credits', 'classRank']
+    for (const k of englishKeys) {
+      const opt = options.find(o => o.key === k)
+      expect(opt, '字段 ' + k + ' 应存在').toBeTruthy()
+      expect(opt.label, '字段 ' + k + ' 的 label 不应还是英文 key').not.toBe(k)
+    }
+  })
+
+  it('normalizeStudent 保留 graduateSchool', async () => {
+    const { normalizeStudent } = await import('../src/renderer/src/utils/normalize/student.js')
+    const s = normalizeStudent({ name: '张三', studentNo: '2024001', graduateSchool: '石家庄市第一中学' })
+    expect(s.graduateSchool).toBe('石家庄市第一中学')
+    // 未知键不再落进 customFields（白名单已含它）
+    expect(s.customFields.graduateSchool).toBeUndefined()
+  })
+})

@@ -42,22 +42,22 @@ describe('档位表（ModelRegistry.TIERS）', () => {
     expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
   })
 
-  it('3B / 7B 的实测体积与内存门槛（第 2 批的决定，改这里要先改计划）', () => {
+  it('v2.4：plus/strong 已换 Qwen3（4B/8B），实测体积与内存门槛（改这里要先改计划）', () => {
     expect(getTierMeta('plus')).toMatchObject({
-      file: 'Qwen2.5-3B-Instruct-Q4_K_M.gguf',
-      sizeBytes: 1929903264,
+      file: 'Qwen3-4B-Q4_K_M.gguf',
+      sizeBytes: 2497280256,
       minMemoryGB: 8,
-      contextSize: 2048,
-      temperature: 0.3,
-      maxTokens: 384
+      contextSize: 4096,
+      temperature: 0.4,
+      maxTokens: 1024
     })
     expect(getTierMeta('strong')).toMatchObject({
-      file: 'Qwen2.5-7B-Instruct-Q4_K_M.gguf',
-      sizeBytes: 4683074240,
+      file: 'Qwen3-8B-Q4_K_M.gguf',
+      sizeBytes: 5027783488,
       minMemoryGB: 16,
-      contextSize: 4096,
-      temperature: 0.3,
-      maxTokens: 512
+      contextSize: 8192,
+      temperature: 0.4,
+      maxTokens: 2048
     })
   })
 

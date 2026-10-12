@@ -67,6 +67,7 @@ export const SYNONYMS = {
   eduYears: ['学制', '修业年限', 'edu_years'],
   enrollDate: ['入学日期', '入学时间', '注册日期', 'enroll_date', 'enrollment_date'],
   graduationDate: ['毕业日期', '毕业时间', 'graduation_date'],
+  graduateSchool: ['毕业学校', '毕业院校', '原毕业学校', '生源高中', '高中学校', '高中', '母校', 'graduate_school', 'high_school'],
   status: ['状态', '在籍状态', '学籍状态', 'status', 'enrollment_status'],
   counselorName: ['辅导员', '辅导员姓名', 'counselor', 'counselor_name'],
 
@@ -649,6 +650,30 @@ export function sheetAliases(sheet) {
 }
 
 /**
+ * 同义词表里没有模板/导出中文名的键 → 下拉里会直接显示英文 key
+ * （qq、nation、birthday… 用户看不懂）。这里给它们统一补中文标签。
+ * 只补「没有其它地方给中文名」的键；有 template/export label 的不需要。
+ */
+const FIELD_LABELS = {
+  birthday: '出生日期',
+  nation: '民族',
+  qq: 'QQ号',
+  grade: '年级',
+  level: '培养层次',
+  eduYears: '学制',
+  enrollDate: '入学日期',
+  graduationDate: '毕业日期',
+  graduateSchool: '毕业学校',
+  counselorName: '辅导员',
+  dormBuilding: '宿舍楼',
+  politicalStatus: '政治面貌',
+  joinDate: '入党/入团日期',
+  academicScore: '学业成绩',
+  credits: '学分',
+  classRank: '班级排名'
+}
+
+/**
  * 这张表能落到哪些字段上（给导入对话框的"这一列其实是……"下拉用）。
  *
  * 带中文名的排前面 —— 用户认得的是「户口所在地」，不是 `hukouLocation`。
@@ -661,7 +686,7 @@ export function sheetFieldOptions(sheet) {
   for (const f of sheet.fields || []) put(f.key, f.label)
   for (const f of sheet.template || []) put(f.key, f.label)
   for (const f of sheet.export || []) put(f.key, f.label)
-  for (const key of Object.keys(sheet.aliases || {})) put(key, key)
+  for (const key of Object.keys(sheet.aliases || {})) put(key, FIELD_LABELS[key] || key)
 
   return Object.entries(labels)
     .map(([key, label]) => ({ key, label, named: label !== key }))

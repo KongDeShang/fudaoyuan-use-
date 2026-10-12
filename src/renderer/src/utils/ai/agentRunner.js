@@ -84,12 +84,14 @@ export function agentTierSupported(tier) {
 /**
  * 用户没点名时，**自动**走 Agent 的是哪几档。
  *
- * 只有 7B：3B 的 3 轮在纯 CPU 上要十几秒，而现有的单轮规划路径已经覆盖了大部分问题。
- * 3B 的 Agent 能力仍然可用（runAgent 支持），只是不抢占原来那条快路 ——
- * 等实测过 3B 的耗时与命中率之后再决定要不要放开（改这一个函数即可）。
+ * v2.4：plus（Qwen3-4B 带思考）也放开。原因见 FINAL_PLAN 1.1.3：
+ * 4B 的推理质量与思考模式明显强于旧 3B（Qwen2.5-3B 无思考、2K 上下文），
+ * 纯 CPU 上 3 轮代价可接受，且自动 agent 让"模型自主读库"成为默认路径。
+ * light（0.5B）仍只润色 —— 它的 1 轮都撑不起规划。
  */
 export function agentAutoTier(tier) {
-  return String(tier || '') === 'strong'
+  const id = String(tier || '')
+  return id === 'plus' || id === 'strong'
 }
 
 /**

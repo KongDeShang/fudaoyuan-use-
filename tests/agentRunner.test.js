@@ -49,9 +49,10 @@ describe('档位 → 轮数', () => {
   it('生成模式用 structured（用 narrate 会被那条「只润色」的系统提示压住）', () => {
     expect(AGENT_MODE).toBe('structured')
   })
-  it('自动抢占的只有 7B：3B 保持原来那条快路（等实测再放开）', () => {
+  it('自动抢占：plus（Qwen3-4B 带思考）与 strong 都放开，0.5B 仍只润色（v2.4 · 1.1.3）', () => {
     expect(agentAutoTier('strong')).toBe(true)
-    expect(agentAutoTier('plus')).toBe(false)
+    expect(agentAutoTier('plus')).toBe(true)
+    expect(agentAutoTier('light')).toBe(false)
     expect(agentAutoTier('basic')).toBe(false)
   })
 })

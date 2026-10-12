@@ -566,6 +566,7 @@ const formFields = computed(() => [
   { key: 'class', label: '班级', type: 'input', placeholder: '请输入班级' },
   { key: 'major', label: '专业', type: 'input', placeholder: '请输入专业' },
   { key: 'department', label: '院系', type: 'input', placeholder: '请输入院系' },
+  { key: 'graduateSchool', label: '毕业学校', type: 'input', placeholder: '请输入原毕业学校（生源高中）' },
   { key: 'grade', label: '年级', type: 'select', options: gradeOptions.value, allowCreate: true, normalize: normalizeGrade, placeholder: '选择或输入年级，如：2024级' },
   { type: 'group', label: '联系方式' },
   { key: 'phone', label: '手机号', type: 'input', placeholder: '请输入手机号', maxlength: 11 },

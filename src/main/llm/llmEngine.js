@@ -178,7 +178,14 @@ const MODE_SYSTEM_PROMPTS = {
 }
 
 /**
- * 组装 Qwen2.5 chat 模板（手动构造，规避 wrapper 的 eogToken 空输出问题）
+ * 组装 Qwen 系 chat 模板（手动构造，规避 wrapper 的 eogToken 空输出问题）
+ *
+ * v2.4 · Qwen3 强制思考：assistant 前缀后注入 `<|thinking_start|>`。
+ * 实测（Qwen3-4B Q4_K_M）：不注入时模型首 token 即输出 `<|im_end|>` 被停止词
+ * 截断（空回答）或格式乱；注入后先输出真实思考过程、再输出正式回答 ——
+ * 所以**所有模式统一强制思考**，思考段由 ModelSession 流式切分（onThinking），
+ * 结构化/叙述模式只消费回答段，不影响 JSON 解析与数字不变量。
+ *
  * @param {string} userPrompt 渲染端已生成的内容（润色指令+结论 / 查询指令 / 问答）
  * @param {string} [systemPrompt] 该模式的系统提示，缺省用叙述提示
  */
@@ -186,7 +193,7 @@ function buildChatPrompt(userPrompt, systemPrompt = SYSTEM_PROMPT) {
   return [
     '<|im_start|>system\n' + systemPrompt + '<|im_end|>\n',
     '<|im_start|>user\n' + userPrompt + '<|im_end|>\n',
-    '<|im_start|>assistant\n'
+    '<|im_start|>assistant\n<|thinking_start|>'
   ].join('')
 }
 
@@ -253,13 +260,14 @@ async function ensureLoaded() {
 }
 
 /**
- * 生成文字（流式回调 onChunk）
+ * 生成文字（流式回调 onChunk / onThinking）
  * @param {string} prompt
- * @param {(text: string) => void} onChunk
+ * @param {(text: string) => void} onChunk 回答段增量
  * @param {AbortSignal} signal
  * @param {'narrate'|'structured'|'qa'} [mode] 决定用哪套系统提示；缺省 narrate（历史行为）
+ * @param {(text: string) => void} [onThinking] 思考段增量（Qwen3 双段输出，v2.4）
  */
-async function generate(prompt, onChunk, signal, mode = 'narrate') {
+async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking) {
   const loaded = await ensureLoaded()
   if (!loaded.ok) return { ok: false, error: loaded.error }
 
@@ -274,11 +282,15 @@ async function generate(prompt, onChunk, signal, mode = 'narrate') {
     // `{object}` 上取 `maxTokens` 会报错，所以标注一下而不是把形状抄一遍（抄了会过期）。
     const tier = /** @type {any} */ (session).tier
     const base = (tier && tier.maxTokens) || 128
-    const maxTokens = mode === 'qa' ? Math.min(base * 2, 1536) : undefined
-    const res = await session.generate(built, onChunk, signal, { maxTokens })
+    // v2.4：Qwen3 思考段会吃掉一部分预算（真机实测 4B 一次完整问答 ≈ 思考 600~900
+    // token + 回答 300~600 token）。qa 上限从 1536 提到 2048 —— 4B 档 contextSize
+    // 4096、8B 档 8192，prompt+生成总量仍余量充足；上限再高会拖垮单轮会话。
+    const maxTokens = mode === 'qa' ? Math.min(base * 2, 2048) : undefined
+    const res = await session.generate(built, onChunk, signal, { maxTokens, onThinking })
     const result = {
       ok: res.ok,
       text: res.text || '',
+      thinking: res.thinking || '',
       elapsedMs: Date.now() - started,
       tierId: res.tierId
     }
@@ -528,35 +540,47 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     // qa 档上限 1536 token 就是 1536 条 IPC 消息 —— 渲染层事件风暴，气泡
     // 重排被放大。40ms 的窗口肉眼看仍是"逐字流"，IPC 次数降约两个数量级。
     // 结束/取消时在 finally 里强制清缓冲，任何残字都不会丢。
+    // v2.4：思考段走独立的 `llm:thinking` 通道（Qwen3 双段输出），同样聚合，
+    // 与回答段分开推 —— 渲染层才能"先出思考、再出结论"。
     const FLUSH_MS = 40
-    let sendBuf = ''
-    let sendTimer = null
-    const flushSend = () => {
-      if (sendTimer) { clearTimeout(sendTimer); sendTimer = null }
-      if (!sendBuf) return
-      const text = sendBuf
-      sendBuf = ''
-      if (!event.sender.isDestroyed()) {
-        event.sender.send('llm:progress', { text, requestId })
+    const makeSender = (channel) => {
+      let buf = ''
+      let timer = null
+      const flush = () => {
+        if (timer) { clearTimeout(timer); timer = null }
+        if (!buf) return
+        const text = buf
+        buf = ''
+        if (!event.sender.isDestroyed()) {
+          event.sender.send(channel, { text, requestId })
+        }
+      }
+      return {
+        push(chunk) {
+          buf += chunk
+          if (!timer) timer = setTimeout(flush, FLUSH_MS)
+        },
+        flush
       }
     }
-    const send = (chunk) => {
-      sendBuf += chunk
-      if (!sendTimer) sendTimer = setTimeout(flushSend, FLUSH_MS)
-    }
+    const progress = makeSender('llm:progress')
+    const thinking = makeSender('llm:thinking')
+    const send = (chunk) => progress.push(chunk)
+    const sendThinking = (chunk) => thinking.push(chunk)
     let r
     try {
       // mode 是 IPC 载荷里来的字符串；`generate` 声明的是三个字面量的联合。
       // 引擎对认不出的值本来就容错（`MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT`），
       // 所以这里标注一下类型，不额外加校验分支。
-      r = await generate(prompt, send, controller.signal, /** @type {any} */ (mode))
+      r = await generate(prompt, send, controller.signal, /** @type {any} */ (mode), sendThinking)
     } finally {
       // 生成一结束（正常跑完／报错／被取消）就把 run 撤下来。
       // 留着它，之后任何一次 cancel() 都会命中一个已经结束的生成并谎报"已取消"；
       // 而"忙"这个标志也必须同时清掉，否则引擎就永远接不了下一条生成了。
       // settle() 放在最后：cancel() 等的正是"连状态回滚都做完"的那一刻。
       if (activeRun && activeRun.controller === controller) activeRun = null
-      flushSend()
+      progress.flush()
+      thinking.flush()
       settle()
     }
     if (!event.sender.isDestroyed()) {

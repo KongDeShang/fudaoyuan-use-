@@ -470,6 +470,7 @@ export function buildStudentProfile(student, store) {
     ['学制', student.eduYears ? `${student.eduYears} 年` : ''],
     ['入学日期', student.enrollDate],
     ['预计毕业', student.graduationDate],
+    ['毕业学校', student.graduateSchool],
     ['学籍状态', student.status],
     ['辅导员', student.counselorName],
     ['政治面貌', student.politicalStatus],

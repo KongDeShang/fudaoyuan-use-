@@ -18,9 +18,12 @@
  * 字段、靠手工对齐，加到第三档时漏改一处即不一致 —— 现在结构上不可能不一致。
  *
  * 档位表（Q4_K_M 量化；**书写顺序即由低到高，勿打乱** —— 「兜底取最低档」依赖它）：
- *   light   — Qwen2.5-0.5B  约 469MB  任意内存  下载，开箱兜底档
- *   plus    — Qwen2.5-3B    约 1.93GB ≥8GB      下载，推荐档
- *   strong  — Qwen2.5-7B    约 4.68GB ≥16GB     下载，强力档
+ *   light   — Qwen2.5-0.5B  约 469MB  任意内存  下载，开箱兜底档（v2.4 保留不动：
+ *             0.6B 官方只有 Q8_0（610MB），为兜底润色换它不划算，还让老用户文件失效）
+ *   plus    — Qwen3-4B      约 2.33GB ≥8GB      下载，推荐档（v2.4 自 Qwen2.5-3B 升级：
+ *             原生 32K 上下文 + thinking 双模式，推理能力全面超越 2.5-3B，内存门槛不变）
+ *   strong  — Qwen3-8B      约 4.68GB ≥16GB     下载，强力档（v2.4 自 Qwen2.5-7B 升级：
+ *             思考模式最强的本机档位，长查询链与复杂写操作都能自主规划）
  *
  * 三档**都不随包**（安装包约 250MB）。曾经 light 是随包内置的，那份"离线包"已删：
  * 469MB 只换来叙述润色这一项能力，却要额外的第二条更新链，理由写在
@@ -64,28 +67,28 @@ const TIERS = [
   {
     id: 'plus',
     name: '增强档',
-    displayName: 'Qwen2.5-3B-Instruct',
-    file: 'Qwen2.5-3B-Instruct-Q4_K_M.gguf',
-    sizeBytes: 1929903264,
+    displayName: 'Qwen3-4B-Instruct',
+    file: 'Qwen3-4B-Q4_K_M.gguf',
+    sizeBytes: 2497280256,
     minMemoryGB: 8,
     capabilities: ['narrate', 'plan'],
-    description: '叙述润色加强 + 规划能力：能自行把问题拆成查询计划或写操作，数字仍由本机算出',
-    contextSize: 2048,
-    temperature: 0.3,
-    maxTokens: 384
+    description: '叙述润色加强 + 规划能力：Qwen3 原生 32K 上下文、带思考模式，能自行把问题拆成查询计划或写操作，数字仍由本机算出',
+    contextSize: 4096,
+    temperature: 0.4,
+    maxTokens: 1024
   },
   {
     id: 'strong',
     name: '强力档',
-    displayName: 'Qwen2.5-7B-Instruct',
-    file: 'Qwen2.5-7B-Instruct-Q4_K_M.gguf',
-    sizeBytes: 4683074240,
+    displayName: 'Qwen3-8B-Instruct',
+    file: 'Qwen3-8B-Q4_K_M.gguf',
+    sizeBytes: 5027783488,
     minMemoryGB: 16,
     capabilities: ['narrate', 'plan'],
-    description: '叙述润色最高档 + 规划能力最强：长查询链、复杂写操作也能规划，数字仍由本机算出',
-    contextSize: 4096,
-    temperature: 0.3,
-    maxTokens: 512
+    description: '叙述润色最高档 + 规划能力最强：思考模式最扎实，长查询链、复杂写操作也能规划，数字仍由本机算出',
+    contextSize: 8192,
+    temperature: 0.4,
+    maxTokens: 2048
   }
 ]
 

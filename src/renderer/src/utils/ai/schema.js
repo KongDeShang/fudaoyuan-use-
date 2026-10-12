@@ -55,7 +55,8 @@ const STUDENT_FIELDS = [
   { key: 'eduYears', label: '学制年限', type: 'number' },
   { key: 'dorm', label: '宿舍', type: 'input' },
   { key: 'nativePlace', label: '籍贯', type: 'input' },
-  { key: 'politicalStatus', label: '政治面貌', type: 'input' }
+  { key: 'politicalStatus', label: '政治面貌', type: 'input' },
+  { key: 'graduateSchool', label: '毕业学校', type: 'input' }
 ]
 
 /** 工作任务：store.tasks 的元素（字段取自 Tasks.vue 的表单与列表列） */
@@ -110,9 +111,53 @@ for (const [key, def] of Object.entries(RECORD_EDITOR_FIELDS)) {
     : editorFields
   COLLECTIONS[key] = { label: def.title || key, route: null, editorFields, fields, viaEditor: true }
 }
-// 这些域在 store 上有集合、但没有登记字段（也没接编辑器）—— 明确标出来
-for (const key of ['timetable', 'meeting', 'comp', 'node', 'alumni', 'policy']) {
-  if (!COLLECTIONS[key]) COLLECTIONS[key] = { label: key, route: null, fields: null }
+// 这些域在 store 上有集合、但此前没有登记字段 —— v2.4（1.3.2）补上：
+// 字段一律取自**对应页面/规范化器的真实字段**（Tasks.vue 日程、班会/政策/竞赛/课程表
+// 各 View、Alumni.vue 毕业生归档），不靠猜。有字段 = 模型查询/校验可以放心用；
+// 不再返回 `fields: null`（null 会让校验层一律拒绝，等于这些栏目对 AI 永远是黑盒）。
+const UNREGISTERED_FIELDS = {
+  timetable: [
+    { key: 'className', label: '班级' }, { key: 'term', label: '学期' },
+    { key: 'course', label: '课程' }, { key: 'teacher', label: '教师' },
+    { key: 'location', label: '地点' }, { key: 'dayOfWeek', label: '星期' },
+    { key: 'period', label: '节次' }, { key: 'weeks', label: '周次' },
+    { key: 'notes', label: '备注' }
+  ],
+  meeting: [
+    { key: 'title', label: '主题' }, { key: 'date', label: '日期' },
+    { key: 'type', label: '类型' }, { key: 'class', label: '班级' },
+    { key: 'host', label: '主持' }, { key: 'content', label: '内容' },
+    { key: 'attend', label: '参会' }, { key: 'notes', label: '备注' }
+  ],
+  policy: [
+    { key: 'title', label: '标题' }, { key: 'category', label: '分类' },
+    { key: 'status', label: '状态' }, { key: 'issuer', label: '发文单位' },
+    { key: 'docNo', label: '文号' }, { key: 'date', label: '日期' },
+    { key: 'effectiveDate', label: '生效日期' }, { key: 'tags', label: '标签' },
+    { key: 'sourceUrl', label: '来源' }, { key: 'summary', label: '摘要' }
+  ],
+  comp: [
+    { key: 'name', label: '竞赛名称' }, { key: 'compClass', label: '类别' },
+    { key: 'level', label: '级别' }, { key: 'organizer', label: '主办方' },
+    { key: 'date', label: '日期' }, { key: 'status', label: '状态' },
+    { key: 'url', label: '链接' }, { key: 'notes', label: '备注' },
+    { key: 'studentName', label: '学生姓名' }, { key: 'authorOrder', label: '作者排序' }
+  ],
+  // 日程（Tasks.vue 日程表 tab 的真实字段，见该文件 scheduleFields）
+  node: [
+    { key: 'title', label: '日程名称' }, { key: 'category', label: '分类' },
+    { key: 'startDate', label: '开始日期' }, { key: 'endDate', label: '结束日期' },
+    { key: 'notes', label: '备注' }
+  ],
+  // 毕业生（Alumni.vue 真实字段：一名毕业生 = 一条记录）
+  alumni: [
+    { key: 'name', label: '姓名' }, { key: 'class', label: '毕业班级' },
+    { key: 'graduateBatch', label: '届别' }, { key: 'graduatedAt', label: '毕业时间' }
+  ]
+}
+for (const [key, fields] of Object.entries(UNREGISTERED_FIELDS)) {
+  if (!COLLECTIONS[key]) COLLECTIONS[key] = { label: key, route: null, fields }
+  else COLLECTIONS[key].fields = fields
 }
 
 /**
