@@ -64,8 +64,15 @@ class ModelSession {
     this.completion = null
   }
 
+  /**
+   * 2.3.4 · F8：判 `model || completion` 而不是只判 completion。
+   * load 的链路是 loadModel → createContext → LlamaCompletion，createContext 中途
+   * 抛错时 model 已在、completion 还没建 —— 旧判定下 loaded=false，llmEngine 的
+   * switchModel 与 disposeSession 都会跳过释放，旧 GGUF 的 mmap 一直占着（7B 档
+   * 约 4-5GB 虚拟内存）直到下一次成功 load 或进程退出。
+   */
   get loaded() {
-    return !!this.completion
+    return !!(this.model || this.completion)
   }
 
   /**
@@ -96,9 +103,16 @@ class ModelSession {
     // 静默挂起直到超时。这里明确禁止联网：二进制缺失就如实报错，宁可不加载模型。
     this.llama = this.llama || await getLlama({ skipDownload: true })
 
-    this.model = await this.llama.loadModel({ modelPath: filePath })
-    this.context = await this.model.createContext({ contextSize: tier.contextSize || 1024 })
-    this.completion = new LlamaCompletion({ contextSequence: this.context.getSequence() })
+    // F8：任一步失败都即时自清理 —— model/context 建到一半的会话必须在这里
+    // 释放掉，不能等下一次"成功的 load"路过 dispose 才顺手带走（那是 mmap 泄漏）。
+    try {
+      this.model = await this.llama.loadModel({ modelPath: filePath })
+      this.context = await this.model.createContext({ contextSize: tier.contextSize || 1024 })
+      this.completion = new LlamaCompletion({ contextSequence: this.context.getSequence() })
+    } catch (error) {
+      await this.dispose()
+      throw error
+    }
     this.tier = tier
     this.tierId = tier.id
     return { ok: true, tierId: tier.id }

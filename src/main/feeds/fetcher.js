@@ -651,20 +651,39 @@ function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
   return new Promise((resolve, reject) => {
     const u = new URL(url)
     const mod = u.protocol === 'http:' ? http : https
+    // F9：结果只落一次。deadline 与 readBody 的回调都要走同一个出口，
+    // 否则"超时已 reject、readBody 又 resolve"会变成无人消费的悬挂 promise。
+    let settled = false
+    const done = (err, val) => {
+      if (settled) return
+      settled = true
+      clearTimeout(deadline)
+      if (err) reject(err)
+      else resolve(val)
+    }
     const req = mod.request(u, {
       method: 'GET',
       headers: requestHeaders(userAgent)
     }, (res) => {
       readBody(res, maxBytes).then(({ bytes, truncated, aborted, abortReason }) => {
-        resolve({ status: res.statusCode, headers: res.headers, bytes, truncated, aborted, abortReason })
-      }).catch(reject)
+        done(null, { status: res.statusCode, headers: res.headers, bytes, truncated, aborted, abortReason })
+      }).catch((e) => done(e))
     })
     req.setTimeout(timeoutMs, () => {
       const e = /** @type {any} */ (new Error('请求超时'))
       e.code = 'TIMEOUT'
       req.destroy(e)
     })
-    req.on('error', reject)
+    // F9：req.setTimeout 是 socket **空闲**超时 —— 对方每 14 秒滴 1 字节就能把
+    // 请求无限挂住（timeoutMs 永不触发），并发上限内的采集通道会被逐个拖死。
+    // 这里再挂一个绝对 deadline：到点即毁，兑现"整体也给 15 秒"的注释承诺。
+    const deadline = setTimeout(() => {
+      const e = /** @type {any} */ (new Error('请求超时（总时长到点，对方疑似慢滴挂住连接）'))
+      e.code = 'TIMEOUT'
+      req.destroy(e)
+      done(e)
+    }, timeoutMs)
+    req.on('error', (e) => done(e))
     req.end()
   })
 }

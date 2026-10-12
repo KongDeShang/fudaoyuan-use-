@@ -79,8 +79,15 @@ function resolveCurrentTierId() {
   return autoSelectTier(scanned)
 }
 
-/** 当前档位 id（可切换并持久化） */
-let currentTierId = resolveCurrentTierId()
+/**
+ * 当前档位 id（可切换并持久化）。
+ *
+ * F5：**不在模块加载期解析** —— 原先 `let currentTierId = resolveCurrentTierId()`
+ * 会让 require 链在 app.whenReady 之前就同步扫两轮模型目录（scanTiers →
+ * existsSync/statSync），userData 在网络盘上时更明显。改成在 registerLlmIpc
+ * 入口解析：所有读它的地方都在 IPC handler 里，那时必然已完成初始化。
+ */
+let currentTierId = null
 
 /** 按档位解析模型文件绝对路径；找不到返回 null */
 function resolveModelFile(tier) {
@@ -460,6 +467,8 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
   if (typeof assertTrusted !== 'function') {
     throw new Error('registerLlmIpc 必须传入 assertTrusted（来源校验不可省）')
   }
+  // F5：档位解析从模块加载期推迟到这里（whenReady 之后），启动关键路径不再付这笔磁盘 IO
+  currentTierId = resolveCurrentTierId()
 
   ipcMain.handle('llm:status', (event) => { assertTrusted(event); return getStatus() })
 
@@ -515,10 +524,25 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     const settled = new Promise(resolve => { settle = resolve })
     activeRun = { controller, settled }
 
-    const send = (chunk) => {
+    // F6：按时间窗聚合再推。node-llama-cpp 每 token 触发一次 onTextChunk，
+    // qa 档上限 1536 token 就是 1536 条 IPC 消息 —— 渲染层事件风暴，气泡
+    // 重排被放大。40ms 的窗口肉眼看仍是"逐字流"，IPC 次数降约两个数量级。
+    // 结束/取消时在 finally 里强制清缓冲，任何残字都不会丢。
+    const FLUSH_MS = 40
+    let sendBuf = ''
+    let sendTimer = null
+    const flushSend = () => {
+      if (sendTimer) { clearTimeout(sendTimer); sendTimer = null }
+      if (!sendBuf) return
+      const text = sendBuf
+      sendBuf = ''
       if (!event.sender.isDestroyed()) {
-        event.sender.send('llm:progress', { text: chunk, requestId })
+        event.sender.send('llm:progress', { text, requestId })
       }
+    }
+    const send = (chunk) => {
+      sendBuf += chunk
+      if (!sendTimer) sendTimer = setTimeout(flushSend, FLUSH_MS)
     }
     let r
     try {
@@ -532,6 +556,7 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
       // 而"忙"这个标志也必须同时清掉，否则引擎就永远接不了下一条生成了。
       // settle() 放在最后：cancel() 等的正是"连状态回滚都做完"的那一刻。
       if (activeRun && activeRun.controller === controller) activeRun = null
+      flushSend()
       settle()
     }
     if (!event.sender.isDestroyed()) {
