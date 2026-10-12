@@ -95,12 +95,15 @@ const props = defineProps({
 const emit = defineEmits(['update:selected'])
 
 const tableRef = ref(null)
-/** 分页（2.3.1）：pageSize > 0 时只渲染当前页，几千条记录也不至于 DOM 爆炸 */
+/** 分页（2.3.1）：pageSize > 0 时只渲染当前页，几千条记录也不至于 DOM 爆炸。
+ *  数字化兜底：模板里写漏 `:`（如 page-size="200"）会传进字符串，
+ *  200 + "200" = "200200"，slice 直接把剩余记录全放出来——这里强制转数字。 */
+const pageSizeNum = computed(() => Number(props.pageSize) || 0)
 const page = ref(1)
 const pageRecords = computed(() => {
-  if (!props.pageSize || props.pageSize <= 0) return props.records
-  const start = (page.value - 1) * props.pageSize
-  return props.records.slice(start, start + props.pageSize)
+  if (!pageSizeNum.value || pageSizeNum.value <= 0) return props.records
+  const start = (page.value - 1) * pageSizeNum.value
+  return props.records.slice(start, start + pageSizeNum.value)
 })
 
 function cellText(c, row) {

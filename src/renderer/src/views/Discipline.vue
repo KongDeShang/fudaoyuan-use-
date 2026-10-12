@@ -65,7 +65,7 @@
         v-model:selected="selectedIds"
         :records="allRecords"
         :columns="tableColumns"
-        page-size="200"
+        :page-size="200"
         empty-text="没有符合条件的处分记录"
       >
         <template #col:studentName="{ row }">

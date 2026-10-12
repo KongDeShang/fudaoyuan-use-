@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, resolve } from 'node:path'
 import { safeFilename, buildStudentMarkdown, buildStudentJson } from '../src/renderer/src/utils/studentExport.js'
 
 /**
@@ -82,5 +85,34 @@ describe('演示模式：导出物必须打码（第 6 期）', () => {
     expect(out.family.members[0].name).toBe('张*')
     expect(out.records.talks[0].content).toBe('[已脱敏]')
     expect(JSON.stringify({ student, profile })).toBe(before)
+  })
+})
+/**
+ * 源码守卫：花名册导出列必须用 normalize 后的真实字段。
+ *
+ * Students.vue 的 onExport 里行数组是内联写的。2.3.4 前用了不存在的
+ * s.dorm / s.homeAddress（真实字段是 dormBuilding+dormRoom / homeAddr），
+ * CSV/Excel/打印三种导出的「宿舍」「家庭住址」两列恒为空，且不报任何错。
+ * 没装 jsdom 的用例环境挂不了组件，所以在源码上守字段名。
+ */
+describe('Students.vue 花名册导出：字段存在性（源码守卫）', () => {
+  const src = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../src/renderer/src/views/Students.vue'),
+    'utf8'
+  )
+  // 取 onExport 里的行映射段
+  const seg = src.match(/const rows = store\.students\.map\([\s\S]*?\]\)/)
+  it('能定位到导出行映射（守卫前提）', () => {
+    expect(seg).toBeTruthy()
+  })
+
+  it('宿舍列用 dormBuilding/dormRoom 拼接，不再引用不存在的 s.dorm', () => {
+    expect(seg[0]).toContain('dormBuilding')
+    expect(seg[0]).not.toMatch(/\bs\.dorm\b/)
+  })
+
+  it('家庭住址列用 homeAddr，不再引用不存在的 s.homeAddress', () => {
+    expect(seg[0]).toContain('s.homeAddr')
+    expect(seg[0]).not.toContain('s.homeAddress')
   })
 })

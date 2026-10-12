@@ -751,7 +751,9 @@ function onExport (cmd) {
     s.studentNo || '', s.name || '', s.gender || '', s.class || '', s.major || '', s.status || '',
     getFocusLevel(s) ? focusLevelLabel(getFocusLevel(s)) : '',
     studentTags(store, s).map(t => t.label).join('、'),
-    s.dorm || '', s.phone || '', s.emergencyContact || '', s.homeAddress || ''
+    // 宿舍 = 楼 + 房号（normalize 后没有单独的 dorm 字段，2.3.4 修正：此前两列恒为空）
+    [s.dormBuilding, s.dormRoom].filter(Boolean).join(' ') || '',
+    s.phone || '', s.emergencyContact || '', s.homeAddr || ''
   ])
   if (cmd === 'csv') {
     exportCSV('学生档案', headers, rows)

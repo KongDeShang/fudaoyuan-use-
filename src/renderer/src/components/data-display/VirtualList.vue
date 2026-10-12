@@ -74,19 +74,23 @@ function onScroll(e) {
 
 function measure() {
   if (props.fixedHeight) return
-  rowEls.forEach((el, i) => {
-    if (el && el.offsetHeight > 0) heights.set(i, el.offsetHeight)
+  // key 必须是**绝对索引**：buildOffsets 按绝对索引取高度表，
+  // 用窗口内相对索引会把行高记到错误的行上（滚动一屏后前缀和错位）。
+  rowEls.forEach((el, abs) => {
+    if (el && el.offsetHeight > 0) heights.set(abs, el.offsetHeight)
   })
 }
 
 function setRowRef(i) {
+  const abs = range.value.start + i
   return (el) => {
-    if (el) rowEls.set(i, el)
-    else rowEls.delete(i)
+    if (el) rowEls.set(abs, el)
+    else rowEls.delete(abs)
   }
 }
 
-/** 某行高度可能变了（展开/折叠/内容变化）：标记重测 */
+/** 某行高度可能变了（展开/折叠/内容变化）：标记重测。
+ *  index 是**绝对索引**（调用方传 range.start + i），与高度表同口径。 */
 function invalidate(index) {
   heights.delete(index)
   // 触发重渲染后重新测量

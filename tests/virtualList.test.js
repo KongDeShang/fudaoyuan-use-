@@ -95,4 +95,12 @@ describe('VirtualList.vue 源码守卫', () => {
   it('offsets 确实依赖 heights（守卫的前提还在）', () => {
     expect(src).toMatch(/buildOffsets\(\s*heights/)
   })
+
+  it('行 ref / 高度表都用绝对索引作 key（2.3.4 回归守卫）', () => {
+    // buildOffsets 按**绝对索引**取高度表；若 setRowRef 用窗口内相对索引作 key，
+    // 滚动一屏后测量值落到错误的行上，前缀和错位、行重叠（invalidate 同理永远落空）
+    expect(src).toMatch(/setRowRef\s*\(\s*i\s*\)\s*\{[\s\S]*?range\.value\.start\s*\+\s*i/)
+    expect(src).toMatch(/rowEls\.forEach\(\(el,\s*abs\)/)
+    expect(src).toMatch(/heights\.set\(\s*abs,/)
+  })
 })
