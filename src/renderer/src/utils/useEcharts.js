@@ -47,7 +47,10 @@ export function useEcharts(elRef, buildOption, initOptions = {}) {
     if (!elRef.value) return
     if (!chart.value) {
       const mySeq = ++seq
-      const echarts = await import('echarts')
+      // 按需注册的入口（G7）：比全量 import('echarts') 省 600KB+，见 echartsSlim.js。
+      // 注意取 .default —— echartsSlim 只 export default 一个命名空间对象，
+      // 直接在模块命名空间上找 init 会拿到 undefined（typecheck 抓过这一手）。
+      const echarts = (await import('./echartsSlim')).default
       // 等 echarts 加载的这段时间里组件可能已经卸载（切页快时经常发生），
       // 也可能又走过一轮初始化 —— 两种情况下这次的结果都必须丢掉
       if (mySeq !== seq || !elRef.value) return
