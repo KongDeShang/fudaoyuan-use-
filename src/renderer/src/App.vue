@@ -340,7 +340,9 @@ function onGlobalEdit(student) {
 }
 
 // keep-alive 白名单（按 <script setup> 里 defineOptions 的组件名匹配）
-const KEEP_ALIVE_VIEWS = ['Students']
+// 2.3.1（P2）：列表页来回切页时保留筛选词、滚动位置、视图模式。
+// 只缓存"数据量大、状态多、回来不想重算"的视图；Settings/Detail 类每次重挂载。
+const KEEP_ALIVE_VIEWS = ['Students', 'Scores', 'Talks', 'Warnhelp', 'Attendance']
 
 const mainRef = ref(null)
 

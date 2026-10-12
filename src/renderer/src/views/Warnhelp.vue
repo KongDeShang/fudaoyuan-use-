@@ -144,6 +144,7 @@
 </template>
 
 <script setup>
+defineOptions({ name: 'Warnhelp' })
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'

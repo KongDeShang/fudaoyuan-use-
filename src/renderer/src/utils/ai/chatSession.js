@@ -713,6 +713,94 @@ export async function tryModelQuery(question, history = []) {
   return assembleAnswer('modelQuery', '本地模型查询', q)
 }
 
+/* ──────────────────────────── 自由对话（2.3.1）─────────────────────────────
+ * 规则层接不住、数据查询也接不住（都是 help）时，如果这句话**不是数据问题**
+ * （没点名、没含数据语境词），就让本地模型直接聊 —— 用现成的 `qa` 模式
+ * （llmEngine 的 QA_SYSTEM_PROMPT + maxTokens 放宽到 1536），把模型放回
+ * "直接回答问题的助手"身份，而不是被叙述提示压着只能吐几句润色。
+ *
+ * 两条护栏（宁可答不了，也不编数据）：
+ *   ① 答案里出现**学生名册里的名字** → 回退（模型不许编学生的事）；
+ *   ② 答案同时含**数字 + 数据语境词** → 疑似在报本机数据 → 回退。
+ * 常识性回答（"学分绩点怎么算"里出现 60 分这类）不含数据语境词，放行。
+ *
+ * 与 tryModelQuery 同一契约：任一环节不过返回 null，调用方接着走 help，不硬答。
+ * 开关沿用「AI 思考」（agentPriorityEnabled）—— 不新增设置项；
+ * 档位只放 3B/7B（0.5B 只会简单句，聊不好，与 HUMAN_PRIMARY_TIERS 同口径）。
+ */
+const CASUAL_CHAT_TIERS = ['plus', 'strong']
+/** 问句含这些词 → 当数据问题处理，不让模型自由发挥（模型没有本机数据，答了就是编）。
+ *  只放"查询钩子"与**精确的域词/记录词**，不放"学生/谈话/成绩"这类单字：
+ *  「怎么和学生谈话更有技巧」是方法论问句，不该被"学生""谈话"误伤；而
+ *  「这个月考勤怎么样」「有几个党员」这类真查询，靠"本月/几个/记录"等钩子接住。 */
+const DATA_CONTEXT_RE = /本月|这个月|最近|上学期|这学期|有多少|多少个|几个|几次|多少名|多少人|人数|名单|统计|记录|情况|成绩|考勤|预警|违纪|处分|评优|资助|贫困|党员|团员|宿舍|住宿|请假|竞赛|家长|回访|班会|心理|档案|旷课|迟到|毕业|去向|待办|任务|谈话记录|查一下|查查|帮我查/
+
+/** 入口轻判据：点名学生（名字在名册里）或含数据语境词 → 不走自由对话 */
+export function looksCasualChat(question, students = []) {
+  const s = String(question || '').trim()
+  if (!s) return false
+  const names = [...new Set((Array.isArray(students) ? students : [])
+    .map(x => x && x.name).filter(n => n && n.length >= 2))]
+  for (const n of names) {
+    if (s.includes(n)) return false
+  }
+  if (DATA_CONTEXT_RE.test(s)) return false
+  return true
+}
+
+/** 护栏：自由对话不许提到学生名册里的人；同时含数字+数据语境 → 疑似编数据 */
+export function guardCasualText(text, knownEntities = []) {
+  const t = String(text || '').trim()
+  if (!t) return { ok: false, reason: 'empty' }
+  const names = [...new Set(knownEntities.map(n => String(n || '')).filter(n => n.length >= 2))]
+    .sort((a, b) => b.length - a.length)
+  for (const n of names) {
+    if (t.includes(n)) return { ok: false, reason: 'name' }
+  }
+  if (DATA_CONTEXT_RE.test(t) && /[0-9０-９]/.test(t)) return { ok: false, reason: 'data' }
+  return { ok: true }
+}
+
+/** 自由问答的 user prompt：背景对话只作指代参考，不要求模型复述 */
+export function buildCasualPrompt(question, history = []) {
+  const lines = ['请用中文直接回答这位高校辅导员的问题，语气自然、有条理：']
+  if (Array.isArray(history) && history.length) {
+    lines.push('前面的对话（只作背景，帮助理解指代，不要复述）：')
+    lines.push(...history.map(h => `- ${h}`))
+  }
+  lines.push(`问题：${question}`)
+  return lines.join('\n')
+}
+
+export async function tryCasualChat(question, history = []) {
+  const store = useAppStore()
+  if (!llmAvailable() || noModel.value) return null
+  if (!agentPriorityEnabled()) return null
+  await refreshStatus()
+  if (llmState.value !== 'ready' && llmState.value !== 'generating') return null
+  const tierId = await currentModelTierId()
+  if (!CASUAL_CHAT_TIERS.includes(String(tierId || ''))) return null
+  if (!looksCasualChat(question, store.students || [])) return null
+
+  let raw
+  try {
+    const r = await llmGenerate(buildCasualPrompt(question, history), { mode: 'qa' })
+    if (!r || !r.ok || !r.text) return null
+    raw = r.text.trim()
+  } catch (_) {
+    return null
+  }
+  const guard = guardCasualText(raw, (store.students || []).map(s => s && s.name).filter(Boolean))
+  if (!guard.ok) return null
+
+  return assembleAnswer('casualChat', '自由对话', {
+    lines: raw.split('\n').map(s => s.trim()).filter(Boolean),
+    refs: [],
+    containsNames: false,
+    narratable: false
+  })
+}
+
 /** 兜底规划命中时挂在气泡下面的那行说明 */
 const MODEL_PLAN_NOTE = ''
 
@@ -1201,6 +1289,15 @@ export async function sendMessage(text, opts = {}) {
       if (qa) {
         answer = qa
         viaModel = true
+      } else if (answer.tierGap) {
+        // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
+        // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
+        // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
+        const chat = await tryCasualChat(q, history)
+        if (chat) {
+          answer = chat
+          viaModel = true
+        }
       }
     }
   }

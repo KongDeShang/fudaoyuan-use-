@@ -85,6 +85,25 @@
           直接问，秒回。可以问学生信息（「马娜的电话/宿舍/成绩」），
           <br />也可以问统计数据（「这个月考勤怎么样」）。
         </div>
+        <!-- 能力边界（2.3.1）：欢迎块里可展开的「我能做什么 / 不能做什么」。
+             能做什么由 INTENT_TITLES 自动生成（answer.js 的意图表），
+             加新意图这里自动多一项；不能做什么是本机的数据边界，写死在这。 -->
+        <details class="chat-welcome__caps">
+          <summary>我能做什么 ▸</summary>
+          <div class="chat-welcome__caps-body">
+            <div class="chat-welcome__caps-title">能答（本机数据算）：</div>
+            <div class="chat-welcome__caps-tags">
+              <span v-for="t in INTENT_TITLES" :key="t" class="caps-tag">{{ t }}</span>
+            </div>
+            <div class="chat-welcome__caps-title" style="margin-top:10px">不能做：</div>
+            <ul class="chat-welcome__caps-list">
+              <li>默认不联网、不上传任何数据（就在本机算，不出网）</li>
+              <li>只答本机已录入的数据，没录进来的事答不了</li>
+              <li>不编造：涉及具体学生的情况，会回到档案核对而不是凭猜</li>
+              <li>写操作（新增/修改/删除）会先给你确认，不直接改数据</li>
+            </ul>
+          </div>
+        </details>
         <div v-if="noModel" class="chat-welcome__notice">
           <el-icon><InfoFilled /></el-icon>
           未检测到本地模型，复杂问法可能答不了 —— 也可以升级档位用更大的模型。
@@ -472,6 +491,23 @@
             <el-button link size="small" @click="showTierDoc">看档位对比 →</el-button>
           </div>
 
+          <!-- 回答反馈（2.3.1）：有用 / 答得不对，只记本机，不进网络。
+               点完即固定（不重复标记）；可在设置→帮助与反馈里回看、撤回。
+               写操作确认卡不挂这个（它不是"回答"）。 -->
+          <div
+            v-if="msg.role === 'assistant' && !msg.writeProposal && (msg.shown || msg.authority)"
+            class="ans-feedback"
+          >
+            <template v-if="!msg.feedback">
+              <span class="ans-feedback__label">这条回答</span>
+              <el-button link size="small" :disabled="busy" @click="markAnswer(msg, 'useful')">有用</el-button>
+              <el-button link size="small" :disabled="busy" @click="markAnswer(msg, 'wrong')">答得不对</el-button>
+            </template>
+            <span v-else class="ans-feedback__done">
+              {{ msg.feedback === 'useful' ? '已标记有用 ✓' : '已标记「答得不对」，可在设置里撤回' }}
+            </span>
+          </div>
+
           <!-- 回退/停止的如实说明。空串表示不必提示（浏览器预览、没什么可润色）。 -->
           <div v-if="msg.note" class="chat-msg__note">
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
@@ -598,6 +634,7 @@ import { ElMessage } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
 import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
+import { INTENT_TITLES } from '../../utils/ai/answer'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
 import { LANDING_URL } from '../../utils/version'
@@ -863,6 +900,36 @@ const asks = computed(() => quickAsksFor(
  */
 function suggestOf(msg) {
   return (msg.suggest && msg.suggest.length) ? msg.suggest : (asks.value.length ? asks.value : DEFAULT_QUICK_ASKS)
+}
+
+/**
+ * 回答反馈（2.3.1）：记录本机 settings.feedbackList，不进网络。
+ * 点完即固定（不重复标记）；设置页可回看与撤回。上限 100 条。
+ */
+function markAnswer(msg, mark) {
+  if (!msg || msg.feedback) return
+  msg.feedback = mark
+  const list = Array.isArray(store.settings.feedbackList) ? store.settings.feedbackList.slice() : []
+  list.push({
+    id: String(msg.id),
+    mark,
+    question: userQuestionBefore(msg),
+    answer: String(msg.authority || msg.shown || '').slice(0, 400),
+    time: Date.now()
+  })
+  store.settings = { ...store.settings, feedbackList: list.slice(-100) }
+  store.markDirty('settings')
+  ElMessage.success(mark === 'useful' ? '已记录，谢谢反馈' : '已记录，可在设置里撤回')
+}
+
+/** 这条助手消息之前最近的一条用户问题（反馈记录要能对回原问法） */
+function userQuestionBefore(msg) {
+  const idx = messages.value.findIndex(m => m.id === msg.id)
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    const m = messages.value[i]
+    if (m && m.role === 'user') return String(m.content || '')
+  }
+  return ''
 }
 
 function scrollToBottom() {
@@ -1588,6 +1655,32 @@ async function openReport (msg) {
 .ans-suggest { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2, #fafafa); }
 .ans-suggest__label { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
 .ans-suggest__btns { display: flex}
+
+/* 回答反馈（2.3.1）：一条回答下的「有用 / 答得不对」。要比普通按钮更轻：
+   它就是一行"顺手记一下"，不该占据注意力。 */
+.ans-feedback {
+  display: flex; align-items: center; gap: 2px;
+  margin-top: 8px; font-size: 12px; color: var(--text-3);
+}
+.ans-feedback__label { margin-right: 6px; }
+.ans-feedback__done { opacity: 0.85; }
+
+/* 能力边界（2.3.1）：欢迎块里可展开的「我能做什么」。
+   比普通 details 更收敛 —— 它是欢迎页里的说明性内容，不该抢注意力。 */
+.chat-welcome__caps {
+  margin-top: 14px; max-width: 480px; text-align: left;
+  border: 1px dashed var(--line, #e5e7eb); border-radius: var(--r-sm, 10px);
+  padding: 8px 12px; font-size: 12px; color: var(--text-3);
+}
+.chat-welcome__caps summary { cursor: pointer; color: var(--text-2); font-weight: 500; user-select: none; }
+.chat-welcome__caps-body { margin-top: 8px; line-height: 1.6; }
+.chat-welcome__caps-title { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
+.chat-welcome__caps-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.caps-tag {
+  font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  background: var(--accent-soft, #eef2ff); color: var(--accent, #4f6ef2);
+}
+.chat-welcome__caps-list { margin: 0; padding-left: 16px; }
 
 /* 答不上来时那条「看档位对比 →」。以前它只有一个裸按钮飘在结论框外面
    （批次八的截图里看得很清楚），所以给它一个**说明为什么在这儿**的底：

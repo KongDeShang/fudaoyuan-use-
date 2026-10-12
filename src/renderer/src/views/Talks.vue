@@ -217,6 +217,7 @@
 </template>
 
 <script setup>
+defineOptions({ name: 'Talks' })
 import { ref, computed, reactive } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'

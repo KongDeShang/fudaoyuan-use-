@@ -466,6 +466,7 @@
 </template>
 
 <script setup>
+defineOptions({ name: 'Scores' })
 import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'

@@ -146,7 +146,8 @@ const TOOL_VERBS = {
 const ACTION_PHRASES = {
   planner: '先明确问题类型，再定查询计划',
   'data.query': '调出了本机相关数据',
-  'write.propose': '生成写入确认，等你确认后才落库'
+  'write.propose': '生成写入确认，等你确认后才落库',
+  'casual.talk': '直接回答，没有查本机数据'
 }
 
 /** toolId → 一句人话 */
@@ -204,6 +205,21 @@ export function traceForAnswer(question = '', answer = {}) {
     .map(s => s.trim())
     .filter(Boolean)
   const steps = []
+
+  // ── 自由对话（2.3.1）：没有"检索统计"这回事，过程照实说"没查数据" ──
+  if (id === 'casualChat') {
+    steps.push({
+      role: 'action',
+      thought: q ? `「${q}」不在本机数据清单里，当作自由问答` : '这是自由问答',
+      toolId: 'casual.talk'
+    })
+    steps.push({
+      role: 'observation',
+      text: '没有查本机数据，只凭模型自己的知识回答',
+      ok: true
+    })
+    return steps
+  }
 
   // ── 写操作 / 兜底：没有"检索统计"这回事，过程照实走 ──
   if (id === 'writeProposal' || id === 'writeBatch') {

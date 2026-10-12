@@ -9,7 +9,7 @@
   <div class="record-table">
     <el-table
       ref="tableRef"
-      :data="records"
+      :data="pageRecords"
       :row-key="rowKey"
       stripe
       style="width: 100%"
@@ -18,8 +18,10 @@
       @selection-change="onSelectionChange"
     >
       <!-- 全应用第一张带多选列的表格（此前 `el-table` 只出现在成绩页，
-           七张都是纯展示、无 type="selection"）。宽度给 46 是为了不挤压第一列。 -->
-      <el-table-column type="selection" width="46" />
+           七张都是纯展示、无 type="selection"）。宽度给 46 是为了不挤压第一列。
+           `reserve-selection`（2.3.1）：分页后翻页不丢勾选 —— 勾选以 row-key
+           记在 el-table 内部，翻页回来还是选中态，和"已选 N 条"对得上。 -->
+      <el-table-column type="selection" width="46" reserve-selection />
 
       <el-table-column
         v-for="c in columns"
@@ -39,6 +41,20 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 分页（2.3.1 · P2）：几千条记录时 el-table 会整表渲染，DOM 直接卡死。
+         给 `pageSize`（默认 0 = 不分页，老行为不变）就切成每页一小片；
+         翻页用 `reserve-selection` 保住跨页勾选，勾选逻辑一行都不用动。 -->
+    <div v-if="pageSize > 0" class="record-table__pager">
+      <el-pagination
+        background
+        layout="total, prev, pager, next"
+        :total="records.length"
+        :page-size="pageSize"
+        :current-page="page"
+        @current-change="page = $event"
+      />
+    </div>
   </div>
 </template>
 
@@ -58,7 +74,7 @@
  *     行，会让「已选 12 条」和屏幕上看到的对不上。
  *   · 对外暴露 `clear()`：批量改成功后由页面清空，不用去够 el-table 的 ref。
  */
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
 
 const props = defineProps({
   records: { type: Array, default: () => [] },
@@ -72,11 +88,20 @@ const props = defineProps({
   /** 已选记录的 id（v-model:selected） */
   selected: { type: Array, default: () => [] },
   maxHeight: { type: [Number, String], default: 560 },
-  emptyText: { type: String, default: '没有记录' }
+  emptyText: { type: String, default: '没有记录' },
+  /** 每页行数；0 = 不分页（老行为：整表渲染） */
+  pageSize: { type: Number, default: 0 }
 })
 const emit = defineEmits(['update:selected'])
 
 const tableRef = ref(null)
+/** 分页（2.3.1）：pageSize > 0 时只渲染当前页，几千条记录也不至于 DOM 爆炸 */
+const page = ref(1)
+const pageRecords = computed(() => {
+  if (!props.pageSize || props.pageSize <= 0) return props.records
+  const start = (page.value - 1) * props.pageSize
+  return props.records.slice(start, start + props.pageSize)
+})
 
 function cellText(c, row) {
   const v = row ? row[c.key] : ''
@@ -94,10 +119,11 @@ function clear() {
   emit('update:selected', [])
 }
 
-// 记录集换了就把勾选清掉。带 `reserve-selection` 的话，换完筛选被勾中的行
+// 记录集换了就把勾选清掉、分页回第 1 页。带 `reserve-selection` 的话，换完筛选被勾中的行
 // 还在（只是看不见），「已选 N 条」与屏幕上的表格马上对不上 —— 而"我到底改了
-// 哪几条"是这件事里唯一不能含糊的。
+// 哪几条"是这件事里唯一不能含糊的。分页切片（pageRecords）引用不变，不触发这条。
 watch(() => props.records, () => {
+  page.value = 1
   if (tableRef.value) tableRef.value.clearSelection()
   if (props.selected.length) emit('update:selected', [])
 })
@@ -108,5 +134,9 @@ defineExpose({ clear })
 <style scoped>
 .record-table {
   margin-top: 4px;
+}
+.record-table__pager {
+  display: flex; justify-content: flex-end;
+  margin-top: 12px;
 }
 </style>

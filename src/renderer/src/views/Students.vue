@@ -85,7 +85,11 @@
         @click="openClass(g.className)"
       />
       <div v-if="!classCards.length" style="grid-column: 1/-1; padding: 40px 0">
-        <EmptyState icon="User" title="暂无班级数据" />
+        <EmptyState icon="User" title="暂无班级数据">
+          <template #action>
+            <el-button type="primary" size="small" @click="goImport">去设置导入学生名单</el-button>
+          </template>
+        </EmptyState>
       </div>
     </ClassGrid>
 
@@ -189,7 +193,11 @@
         </div>
       </el-card>
       <div v-if="!filteredStudents.length" style="grid-column: 1/-1; padding: 40px 0">
-        <EmptyState icon="User" title="暂无学生数据" />
+        <EmptyState icon="User" title="暂无学生数据">
+          <template #action>
+            <el-button type="primary" size="small" @click="goImport">去设置导入学生名单</el-button>
+          </template>
+        </EmptyState>
       </div>
       <!-- 虚拟滚动/分页（模块 F）：卡片网格只渲染前 N 张，滚到底由哨兵触发追加。
            240 人全量渲染会让首屏和滚动一起卡；分页后每次只画 60 张，体感跟手。
@@ -304,6 +312,10 @@ function openClass(className) {
   activeClass.value = className
   filterClass.value = className
   view.value = 'class'
+}
+/** 空态「下一步」（2.3.1）：还没有班级/学生时，去设置页「数据与备份」下载导入模板 */
+function goImport() {
+  router.push({ path: '/settings', query: { tab: 'data' } })
 }
 function backToClasses() {
   activeClass.value = ''

@@ -851,6 +851,35 @@
               验证即可发送，无需懂 SMTP。
             </p>
           </div>
+
+          <!-- AI 回答反馈记录（2.3.1）：回答下的「有用 / 答得不对」落在这里。
+               只存本机、不进网络；每条可回看、可撤回；一键复制成 JSON 给开发者
+               当回归用例（谁标错的、原问法、当时的答案都在，问题复现不用再猜）。 -->
+          <el-divider class="fb-divider" />
+          <div class="feedback-config">
+            <div class="config-title">AI 回答反馈（{{ feedbackList.length }}）</div>
+            <p class="card-hint" style="margin:0 0 10px">
+              在 AI 助手每条回答下点「有用 / 答得不对」会记到这里。标错的问法可以
+              复制给开发者，当回归用例。
+            </p>
+            <div v-if="feedbackList.length" class="fb-list">
+              <div v-for="f in feedbackList" :key="String(f.id) + '|' + f.time" class="fb-item">
+                <div class="fb-item__head">
+                  <span class="fb-item__mark" :class="'fb-item__mark--' + f.mark">
+                    {{ f.mark === 'useful' ? '有用' : '答得不对' }}
+                  </span>
+                  <span class="fb-item__time">{{ formatFeedbackTime(f.time) }}</span>
+                  <el-button link size="small" @click="removeFeedback(f)">撤回</el-button>
+                </div>
+                <div class="fb-item__q">{{ f.question || '（未记到原问法）' }}</div>
+                <div v-if="f.answer" class="fb-item__a">{{ f.answer }}</div>
+              </div>
+            </div>
+            <div v-else class="fb-empty">还没有标记记录。</div>
+            <el-button v-if="feedbackList.length" size="small" plain @click="copyFeedbackJson">
+              <el-icon><CopyDocument /></el-icon> 复制成 JSON（做回归用例）
+            </el-button>
+          </div>
         </el-card>
 
         <!--
@@ -2037,6 +2066,39 @@ function saveFeedbackEmailDirect() {
   ElMessage.success(email ? '接收邮箱已保存' : '已清空接收邮箱（反馈无法直发）')
 }
 
+/* ── AI 回答反馈记录（2.3.1） ──────────────────────────────────── */
+
+const feedbackList = computed(() => {
+  const list = Array.isArray(store.settings.feedbackList) ? store.settings.feedbackList : []
+  return list.slice().reverse()
+})
+
+function formatFeedbackTime(t) {
+  if (!t) return ''
+  const d = new Date(t)
+  const pad = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function removeFeedback(f) {
+  const list = Array.isArray(store.settings.feedbackList) ? store.settings.feedbackList : []
+  store.settings = {
+    ...store.settings,
+    feedbackList: list.filter(x => !(String(x.id) === String(f.id) && x.time === f.time))
+  }
+  store.markDirty('settings')
+  ElMessage.success('已撤回这条标记')
+}
+
+async function copyFeedbackJson() {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(feedbackList.value, null, 2))
+    ElMessage.success('已复制 JSON，可粘贴给开发者做回归用例')
+  } catch (e) {
+    ElMessage.error(`复制失败：${(e && e.message) || e}`)
+  }
+}
+
 /** 隐藏入口：连点版本号 5 次解锁。解锁状态只存在内存里（重开又藏起来） */
 const advancedUnlocked = ref(false)
 const TAPS_TO_UNLOCK = 5
@@ -2269,6 +2331,26 @@ function downloadTemplate() {
 .feedback-config .config-form :deep(.el-form-item) { margin-bottom: 14px; }
 .feedback-config .config-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .feedback-config .config-row .el-form-item { width: 100%; }
+/* AI 回答反馈记录（2.3.1） */
+.fb-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.fb-item {
+  padding: 10px 12px; border-radius: var(--r-sm, 10px);
+  background: var(--card-2, #fafafa); border: 1px solid var(--line, #e5e7eb);
+}
+.fb-item__head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.fb-item__mark {
+  font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+  color: #fff;
+}
+.fb-item__mark--useful { background: #52C41A; }
+.fb-item__mark--wrong { background: #EA6668; }
+.fb-item__time { font-size: 12px; color: var(--text-3); flex: 1; }
+.fb-item__q { font-size: 13px; color: var(--text-1); font-weight: 500; }
+.fb-item__a {
+  margin-top: 4px; font-size: 12px; color: var(--text-3); line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.fb-empty { font-size: 13px; color: var(--text-3); padding: 6px 0; }
 .class-rows { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
 .class-row {
   display: flex; align-items: center; gap: 10px;

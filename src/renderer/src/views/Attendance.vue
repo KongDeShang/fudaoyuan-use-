@@ -248,6 +248,7 @@
 </template>
 
 <script setup>
+defineOptions({ name: 'Attendance' })
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'

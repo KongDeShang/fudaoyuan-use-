@@ -238,6 +238,13 @@ const INTENTS = [
 export const INTENT_IDS = INTENTS.map(i => i.id)
 
 /**
+ * 已接入意图的**用户视角标题**（2.3.1 · 能力边界）。
+ * 与 INTENT_IDS 同源：AI 助手欢迎块的「我能做什么」直接由这张表生成，
+ * 加了新意图这里自动多一项，不用再手工同步一份清单。
+ */
+export const INTENT_TITLES = INTENTS.map(i => i.title)
+
+/**
  * 把多个意图的草稿并成一份。
  *
  * 关键约束：**必须在草稿层合并，不能各自 assemble 完再拼字符串**。
