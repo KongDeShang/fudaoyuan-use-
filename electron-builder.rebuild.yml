@@ -1,6 +1,9 @@
-# 临时配置：只为"打一份新包到别的目录"，跑完即删（不提交）。
+# 备用输出配置（长期存在，2.3.4 G6 承认现实：此前注释写"跑完即删（不提交）"，
+# 但它实际已提交且 release-rebuild/ 是 release/ 被锁时的固定绕行输出 —— 见下）。
 # 存在的理由：仓库 .gitignore 里写的 `-c.directories.output=release-rebuild`
 # 在 electron-builder 26 上不再有效 —— 它会把整串当成**配置文件路径**去读。
+# 用法：npm run electron:build:alt（= vite build + electron-builder --config 本文件），
+# 打到 release-rebuild/ 后把安装包拷回 release/。目录本身是构建产物、被 gitignore。
 extends: ./electron-builder.yml
 directories:
   output: release-rebuild
