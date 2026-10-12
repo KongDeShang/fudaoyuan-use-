@@ -1,7 +1,7 @@
 # 辅导员工作平台 · 优化总计划（攒版 v2.3.4）
 
 > 项目根：`D:\edu-workbench`
-> 状态：**待开工**（A 批已完成；2026-10-12 全仓审查新增 E/F/G 批，优先于 B/C/D 执行）
+> 状态：**E0+E 批已完成**（A/E 批落地；下一批 G → F → B → C → D）
 > 全量门禁基线：249 文件 / 4638 用例（保持全绿）
 > 审查来源：主进程（45 文件逐一通读）/ 渲染层（views+components）/ 工程化三路并行审查，每条均有文件:行号证据
 
@@ -21,26 +21,26 @@
 
 ---
 
-## 🔴 E 批 · 待开工 · P0（全仓审查：真 Bug + 安全，先于一切功能优化）
+## ✅ E 批 · 已完成（2026-10-12，全量门禁 251 文件 / 4666 用例全绿，4 个 commit）
 
-### E0 · 先行（5 分钟）：提交未入库改动
+### E0 · 已完成（3 个 commit：f17d9bc avatar / ade3ac7 A批微调 / a264999 计划文档）
 - avatar 完整功能（`avatar.js` + 3 张 PNG + `avatar.test.js`）源码+资源+测试齐全但**未跟踪**；另有 5 个 .vue + quotes.js + 测试已改未提交，工作区共 22 项。分两个 commit 提交（avatar 新功能 / 锁屏与引用微调），防丢失。
 
 ### 真 Bug（4 项）
 
 | 编号 | 项 | 改法 | 涉及文件 |
 |---|---|---|---|
-| E1 | 纪律处分分页失效 | `page-size="200"` 缺 `:` 传成字符串，第 2 页起 `slice(200,"200200")` 全量渲染，v2.3.1 分页优化在此页翻页即失效；改绑定并给 RecordTable 加 pageSize 类型断言 | Discipline.vue:68、RecordTable.vue:93 |
-| E2 | 虚拟滚动动态行高错位 | 行高测量用「窗口内相对索引」作 key 而 buildOffsets 按绝对索引取值，Logs.vue 万条日志滚动一屏后前缀和错位、行重叠；统一改 `range.start + i` 作 key 并补单测 | VirtualList.vue:12-16、utils/virtualList.js:24-28 |
-| E3 | 学生导出两列恒空 | `s.dorm`/`s.homeAddress` 字段不存在（真实为 dormRoom/homeAddr），CSV/Excel/打印三种导出的「宿舍」「家庭住址」永远为空；改字段名并加导出列存在性单测 | Students.vue:754、normalize/student.js |
-| E4 | 启动幽灵进程 | whenReady 整段无 catch，任一 IPC 模块注册抛错即"进程在、窗口无"；包 try/catch + 崩溃报告 + 原生 dialog + app.exit(1) | index.js:525-527 |
+| ✅ E1 | 纪律处分分页失效 | `page-size="200"` 缺 `:` 传成字符串，第 2 页起 `slice(200,"200200")` 全量渲染，v2.3.1 分页优化在此页翻页即失效；改绑定并给 RecordTable 加 pageSize 类型断言 | Discipline.vue:68、RecordTable.vue:93 |
+| ✅ E2 | 虚拟滚动动态行高错位 | 行高测量用「窗口内相对索引」作 key 而 buildOffsets 按绝对索引取值，Logs.vue 万条日志滚动一屏后前缀和错位、行重叠；统一改 `range.start + i` 作 key 并补单测 | VirtualList.vue:12-16、utils/virtualList.js:24-28 |
+| ✅ E3 | 学生导出两列恒空 | `s.dorm`/`s.homeAddress` 字段不存在（真实为 dormRoom/homeAddr），CSV/Excel/打印三种导出的「宿舍」「家庭住址」永远为空；改字段名并加导出列存在性单测 | Students.vue:754、normalize/student.js |
+| ✅ E4 | 启动幽灵进程 | whenReady 整段无 catch，任一 IPC 模块注册抛错即"进程在、窗口无"；包 try/catch + 崩溃报告 + 原生 dialog + app.exit(1) | index.js:525-527 |
 
 ### 安全（2 项）
 
 | 编号 | 项 | 改法 | 涉及文件 |
 |---|---|---|---|
-| E5 | SMTP 授权码明文随包分发 + 关闭 TLS 校验 | 授权码硬编码进安装包（可被盗用发信额度），`tls.rejectUnauthorized:false` 可被 MITM；**先恢复证书校验**（QQ 465 隐式 TLS 链正常）；中继改服务端 API 或用户首次使用时自填 SMTP——**需用户决策** | feedbackRelay.js:25、mailSender.js:37 |
-| E6 | 界面锁整体绕过安全纪律 | 全项目唯一没过 assertTrusted 的 IPC 模块；clearPin 不验当前 PIN 即可清锁；verify 同步 scrypt 卡主进程且无尝试次数限制（可暴力猜 PIN）；接入 assertTrusted + clearPin 先验 PIN + 失败计数指数退避 + 换异步 crypto.scrypt | startup/lockStore.js:67-128 |
+| ✅ E5 | SMTP 授权码明文随包分发 + 关闭 TLS 校验 | 授权码硬编码进安装包（可被盗用发信额度），`tls.rejectUnauthorized:false` 可被 MITM；**先恢复证书校验**（QQ 465 隐式 TLS 链正常）；中继改服务端 API 或用户首次使用时自填 SMTP——**需用户决策** | feedbackRelay.js:25、mailSender.js:37 |
+| ✅ E6 | 界面锁整体绕过安全纪律 | 全项目唯一没过 assertTrusted 的 IPC 模块；clearPin 不验当前 PIN 即可清锁；verify 同步 scrypt 卡主进程且无尝试次数限制（可暴力猜 PIN）；接入 assertTrusted + clearPin 先验 PIN + 失败计数指数退避 + 换异步 crypto.scrypt | startup/lockStore.js:67-128 |
 
 ---
 
