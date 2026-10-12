@@ -107,6 +107,7 @@
       icon="ChatDotRound"
       :title="hasFilter ? '没有符合筛选条件的谈话记录' : '暂无谈话记录'"
       :description="hasFilter ? '清掉筛选条件，或换个日期区间看看' : '点击上方按钮新增谈话记录'"
+      :guide="hasFilter ? [] : ['谈话记录支持从「学生档案」导入历史数据', '也可以点下面的按钮手动新增第一条', '记录会自动算入学生的近期动态与预警']"
     >
       <template #action>
         <el-button v-if="hasFilter" @click="clearFilters">清除筛选</el-button>

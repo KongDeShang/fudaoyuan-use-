@@ -59,9 +59,26 @@ export function applyPref(pref) {
   if (pref === 'system') {
     isDark = window.matchMedia('(prefers-color-scheme: dark)').matches
   }
+  withSwitchTransition(html)
   html.classList.toggle('dark', isDark)
   localStorage.setItem(PREF_KEY, pref)
   syncDark()
+}
+
+/**
+ * C4（2.3.4）：切换瞬间给 <html> 挂 theme-switching 类，350ms 后摘掉。
+ * 配套 CSS 在 styles/tokens.css —— 只在窗口期内过渡颜色三件套。
+ * 常驻全局 transition 的代价是所有 hover/选中都变 0.2s 动画，界面发"肉"。
+ * clearTimeout 挂在函数属性上：连续切两次（浅→深→浅）时第一次的定时器
+ * 不能把第二次的过渡提前摘掉。
+ */
+/** 当前挂着过渡类的定时器（模块级，而不是函数属性 —— @ts-check 认后者不存在） */
+let switchTimer = null
+
+function withSwitchTransition(html) {
+  html.classList.add('theme-switching')
+  clearTimeout(switchTimer)
+  switchTimer = setTimeout(() => html.classList.remove('theme-switching'), 350)
 }
 
 /**
@@ -75,6 +92,7 @@ export function watchSystem(onChange) {
   const handler = (e) => {
     const pref = localStorage.getItem(PREF_KEY)
     if (pref === 'system') {
+      withSwitchTransition(document.documentElement)
       document.documentElement.classList.toggle('dark', e.matches)
       syncDark()
       onChange?.(e.matches)

@@ -335,3 +335,70 @@
   box-shadow: 0 6px 18px rgba(0,0,0,.08);
   border-color: var(--line-2, rgba(0,0,0,.12));
 }
+
+/* ==================================================
+ * C1（2.3.4）：打印样式 —— 名单 / 谈话记录 / 成绩直接 Ctrl+P 出纸。
+ *
+ * 三件事：
+ *   1. 藏掉界面上才有的东西：侧栏、顶栏、按钮、分页、浮层。打印出来的
+ *      应该是"一张表"，不是"一张应用截图"。
+ *   2. 表格补格子线：Element Plus 表格在屏幕上靠底色区分行，纸上没有
+ *      背景色（浏览器默认不打印背景），没有边框线就成一团散字。
+ *   3. 解开高度锁：.el-main / .el-table 在屏幕上靠内滚动，打印时必须
+ *      放开高度让全部内容流到纸面上，否则只打得出一屏。
+ * 局部范围（如设置页某张卡）想定制打印，仍可在自己的组件里加 @media print。
+ */
+@media print {
+  .app-aside,
+  .app-header,
+  .el-button,
+  .el-pagination,
+  .el-backtop,
+  .el-dialog,
+  .el-message,
+  .el-message-box,
+  .el-tooltip__popper,
+  .storage-alert-wrap {
+    display: none !important;
+  }
+
+  html, body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .app-container,
+  .main-container {
+    display: block !important;
+    height: auto !important;
+  }
+
+  .app-main {
+    overflow: visible !important;
+    height: auto !important;
+    padding: 0 !important;
+  }
+
+  /* Element Plus 表格：放开内滚动 + 补格子线 */
+  .el-table {
+    height: auto !important;
+    overflow: visible !important;
+    border: 1px solid #8c8c8c;
+  }
+  .el-table .el-table__inner-wrapper {
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .el-table .el-table__body-wrapper {
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .el-table th.el-table__cell,
+  .el-table td.el-table__cell {
+    border-right: 1px solid #8c8c8c;
+    border-bottom: 1px solid #8c8c8c;
+  }
+  /* 表头底色在纸上不打印（浏览器默认），改成加粗就够分辨 */
+  .el-table th.el-table__cell { font-weight: 700; }
+}

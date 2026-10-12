@@ -479,3 +479,18 @@ button:focus-visible,
 
 /* ⑥ 深色滚动条/输入控件原生适配 */
 :root.dark { color-scheme: dark; }
+
+/* ==================================================
+ * C4（2.3.4）：主题切换过渡。
+ *
+ * 只在切换的瞬间挂 transition（theme.js 的 applyPref / watchSystem 加上
+ * html.theme-switching，350ms 后摘掉）—— 常驻的全局 transition 会让页面上
+ * 每一次 hover / 选中的颜色变化都带 0.2s 动画，整个界面会变"肉"。
+ * 只过渡颜色三件套，不动 transform / opacity（那些有自己的动画体系）。
+ */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease !important;
+}

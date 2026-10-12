@@ -11,6 +11,11 @@
     </div>
     <div class="empty-state__title">{{ title }}</div>
     <div v-if="description" class="empty-state__desc">{{ description }}</div>
+    <!-- C2（2.3.4）：分步引导。空态最大的浪费是"只告诉用户没有"，不告诉他
+         第一步该干什么 —— 三步以内的 ①②③ 比一段笼统的 description 更能把人带起来。 -->
+    <ol v-if="guide && guide.length" class="empty-state__guide">
+      <li v-for="(step, i) in guide" :key="i">{{ step }}</li>
+    </ol>
     <div v-if="$slots.action" class="empty-state__action">
       <slot name="action" />
     </div>
@@ -21,7 +26,9 @@
 defineProps({
   icon: { type: [String, Object], default: 'Box' },
   title: { type: String, default: '暂无数据' },
-  description: { type: String, default: '' }
+  description: { type: String, default: '' },
+  /** 分步引导（如 ['先导入学生名单', '再到设置里…']），空数组 = 不显示 */
+  guide: { type: Array, default: () => [] }
 })
 </script>
 
@@ -71,4 +78,38 @@ defineProps({
 .empty-state__action {
   margin-top: 20px;
 }
+
+.empty-state__guide {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.empty-state__guide li {
+  position: relative;
+  padding-left: 26px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+.empty-state__guide li::before {
+  content: counter(guide-step);
+  counter-increment: guide-step;
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--el-color-primary-light-9, rgba(64, 158, 255, 0.12));
+  color: var(--el-color-primary, #409eff);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.empty-state__guide { counter-reset: guide-step; }
 </style>

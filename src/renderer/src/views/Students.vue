@@ -193,7 +193,9 @@
         </div>
       </el-card>
       <div v-if="!filteredStudents.length" style="grid-column: 1/-1; padding: 40px 0">
-        <EmptyState icon="User" title="暂无学生数据">
+        <EmptyState icon="User" title="暂无学生数据"
+          :guide="['先在「设置 → 基本信息」里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
+        >
           <template #action>
             <el-button type="primary" size="small" @click="goImport">去设置导入学生名单</el-button>
           </template>
