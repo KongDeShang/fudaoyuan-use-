@@ -437,10 +437,10 @@ export async function getLockState() {
   return await window.electronAPI.lock.get()
 }
 
-/** 设置 / 更换 4 位 PIN。返回 { ok, pinSet } */
-export async function setLockPin(pin) {
+/** 设置 / 更换 4 位 PIN。已设 PIN 时必须带 currentPin（旧 PIN），主进程会先验它。返回 { ok, pinSet } */
+export async function setLockPin(pin, currentPin) {
   if (!window.electronAPI?.lock?.setPin) return { ok: false, pinSet: false }
-  return await window.electronAPI.lock.setPin(pin)
+  return await window.electronAPI.lock.setPin(pin, currentPin)
 }
 
 /** 校验 PIN。返回 { ok:boolean } */
@@ -449,10 +449,10 @@ export async function verifyLockPin(pin) {
   return await window.electronAPI.lock.verify(pin)
 }
 
-/** 清除 PIN（关闭界面锁）。返回 { ok, pinSet:false } */
-export async function clearLockPin() {
+/** 清除 PIN（关闭界面锁）。必须带 currentPin（旧 PIN）—— 主进程不验旧 PIN 不给摘锁。返回 { ok, pinSet:false } */
+export async function clearLockPin(currentPin) {
   if (!window.electronAPI?.lock?.clearPin) return { ok: false, pinSet: false }
-  return await window.electronAPI.lock.clearPin()
+  return await window.electronAPI.lock.clearPin(currentPin)
 }
 
 /** 标记首次引导已看完。返回 { ok, onboarded:true } */
