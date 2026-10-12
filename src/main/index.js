@@ -11,7 +11,7 @@ const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
 const path = require('path')
 const { createAssertTrusted, DEV_ORIGIN } = require('./trust')
 const { createSingleInstanceGuard } = require('./singleInstance')
-const { registerCrashGuard } = require('./crashGuard')
+const { registerCrashGuard, formatCrashReport, writeCrashReport, crashReportsDir } = require('./crashGuard')
 const { registerAppIpc } = require('./appIpc')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
@@ -253,7 +253,7 @@ function registerIpc() {
   // 硬件检测（2.4）：模型中心/试用预览页共用同一份采集与档位推荐
   registerHardwareIpc({ ipcMain, assertTrusted })
 
-  // 意见反馈 SMTP 直发（1.4）：主进程发信，凭据来自 feedbackRelay（随包分发，见该文件取舍）。
+  // 意见反馈 SMTP 直发（1.4；2.3.4 E5 起发件凭据为用户自备，存本机 userData，见 smtpStore.js）。
   // userDataDir 用于把附件限定在应用数据目录里；getNetGuard 是**取值函数** ——
   // netGuard 在下面（模型/更新/采集那一段）才造出来，这里注册时它还是 null。
   registerFeedbackIpc({
@@ -264,7 +264,7 @@ function registerIpc() {
   })
 
   // 阶段D · 界面锁（PIN 校验 + 首次引导标记）—— 见 main/startup/lockStore.js
-  registerLockIpc({ ipcMain, userDataDir: () => app.getPath('userData') })
+  registerLockIpc({ ipcMain, userDataDir: () => app.getPath('userData'), assertTrusted })
 
   // 文档资料库 —— 实现见 main/docsIpc.js（扩展名白名单 + 体积上限 + 落点复核）。
   // 拆出去的理由与 backupIpc 相同：探针要注册**同一份实现**才有意义。
@@ -522,16 +522,62 @@ if (!isPrimaryInstance) {
     userDataDir: () => app.getPath('userData')
   })
 
-  app.whenReady().then(() => {
-    registerIpc()
-    createWindow()
+  /**
+   * 启动失败兜底（2.3.4）：whenReady 回调里任一同步抛错（约 20 个 IPC 模块注册、
+   * 建窗、托盘）只会变成一条 unhandledRejection —— crashGuard 的 uncaughtException
+   * 分支（弹窗 + 退出）接不住它，用户面对"进程在、窗口无"的幽灵状态。
+   * 这里显式 catch：写崩溃报告 + 原生 dialog 告知 + 退出。
+   */
+  function failStartup(step, error) {
+    let file = null
+    try {
+      file = writeCrashReport({
+        dir: crashReportsDir(app.getPath('userData')),
+        text: formatCrashReport({
+          kind: `startup-failed:${step}`,
+          error,
+          now: new Date(),
+          meta: {
+            version: app.getVersion(),
+            electron: process.versions.electron,
+            node: process.versions.node,
+            platform: process.platform,
+            arch: process.arch,
+            isPackaged: app.isPackaged,
+            pid: process.pid
+          }
+        }),
+        now: new Date()
+      })
+    } catch (_) { /* 报告写不出来也要把问题说出口 */ }
+    console.error('[启动失败]', step, error)
+    try {
+      dialog.showMessageBoxSync({
+        type: 'error',
+        title: '启动失败',
+        message: `应用在${step}时遇到错误，无法继续启动。`,
+        detail: file ? `诊断报告已保存到：\n${file}\n\n请连同这个文件反馈问题。` : '（诊断报告写入失败）',
+        buttons: ['退出']
+      })
+    } catch (_) {}
+    app.exit(1)
+  }
 
-    // 阶段D · 托盘后台驻留：只有托盘建好后才允许"关到后台"（见 createWindow 的 close 拦截）。
-    appTray = createAppTray({
-      getWindow: () => mainWindow,
-      onOpen: restoreMainWindow,
-      onQuit: quitFromTray
-    })
+  app.whenReady().then(() => {
+    try {
+      registerIpc()
+      createWindow()
+
+      // 阶段D · 托盘后台驻留：只有托盘建好后才允许"关到后台"（见 createWindow 的 close 拦截）。
+      appTray = createAppTray({
+        getWindow: () => mainWindow,
+        onOpen: restoreMainWindow,
+        onQuit: quitFromTray
+      })
+    } catch (error) {
+      failStartup('初始化（IPC 注册 / 建窗 / 托盘）', error)
+      return
+    }
 
     // 安装自检：EDU_LLM_VERIFY=1 时加载模型 + 生成一次，结果写 userData/llm-verify.json。
     // 这也是验证"打包后 node-llama-cpp 原生二进制真的可用"的唯一手段 ——
@@ -558,7 +604,7 @@ if (!isPrimaryInstance) {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
       else restoreMainWindow()
     })
-  })
+  }).catch((error) => failStartup('启动', error))
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
