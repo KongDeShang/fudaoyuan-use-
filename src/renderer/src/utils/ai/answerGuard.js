@@ -66,7 +66,9 @@ export function guardNarration({ text, authority, knownEntities = [], policy } =
  * 免得同一次回退在气泡里出现两种说法。
  */
 export function guardLabel(level) {
-  if (level === 'rollback') return '改写与原始内容核对不一致，已展示原始结论'
-  if (level === 'suspect') return '改写里有未能核对的数字，已标注待核实'
+  // 文案与 narrateFallbackLabel 一致（那条用例盯着：同一次回退不能有两种说法）。
+  // 措辞是"人的说法"，不带"改写/核对/校验"这类实现词 —— 见"像人一样说话"专项。
+  if (level === 'rollback') return '另一版和原始内容对不上，就没有采用'
+  if (level === 'suspect') return '另一版里有个数字我没法确认，先标一下'
   return ''
 }

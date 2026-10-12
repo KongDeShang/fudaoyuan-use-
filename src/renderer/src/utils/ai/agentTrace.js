@@ -51,7 +51,7 @@ export function formatAgentTrace(transcript, { maxItems = DEFAULT_MAX_ITEMS, max
       const thought = clip(t.thought, maxChars)
       if (thought) items.push({ kind: 'thought', label: '思路', text: thought })
       const args = (t.args && Object.keys(t.args).length) ? JSON.stringify(t.args) : ''
-      items.push({ kind: 'action', label: '调用', text: String(t.toolId || '') + (args ? ' ' + args : '') })
+      items.push({ kind: 'action', label: ACTION_LABEL, text: toolPhrase(t.toolId) + (args ? ' ' + args : '') })
     } else if (t.role === 'observation') {
       items.push({ kind: 'observation', label: '结果', text: clip(t.text, maxChars), ok: t.ok !== false })
     } else if (t.role === 'notice') {
@@ -128,6 +128,40 @@ const SHAPE_LABEL = {
   group: '按分组对比',
   trend: '近几期趋势',
   compare: '两两对比'
+}
+
+/* ────────────── 动作说人话（2.3.1）────────────────────────────
+ * 面板不再显示英文 toolId（「调用 attendance.context」），而是翻译成
+ * 辅导员听得懂的一句动作（「汇总了考勤记录」）。toolId 仍是数据层的
+ * 真相，这里只是展示层的人话化 —— 面板是给人看的，不是调试日志。
+ * 未命中时宁可少说（查了相关数据），也不摆英文。 */
+const ACTION_LABEL = '动作'
+const TOOL_VERBS = {
+  load: '读取了',
+  filter: '按条件筛了',
+  context: '汇总了',
+  scan: '按规则扫了一遍',
+  query: '调出了'
+}
+const ACTION_PHRASES = {
+  planner: '先明确问题类型，再定查询计划',
+  'data.query': '调出了本机相关数据',
+  'write.propose': '生成写入确认，等你确认后才落库'
+}
+
+/** toolId → 一句人话 */
+function toolPhrase(toolId) {
+  const s = String(toolId == null ? '' : toolId).trim()
+  if (!s) return '查了相关数据'
+  if (ACTION_PHRASES[s]) return ACTION_PHRASES[s]
+  const dot = s.lastIndexOf('.')
+  if (dot <= 0) return '查了相关数据'
+  const prefix = s.slice(0, dot)
+  const verb = s.slice(dot + 1)
+  const meta = INTENT_META[prefix]
+  if (meta && TOOL_VERBS[verb]) return `${TOOL_VERBS[verb]}${meta.domain}`
+  if (meta) return `查了${meta.domain}`
+  return '查了相关数据'
 }
 
 /** 问题原文在思考过程里最多露几个字（过程是概要，不是复读机） */

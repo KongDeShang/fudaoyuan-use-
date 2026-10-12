@@ -20,10 +20,26 @@
  * @param {Date} [d=new Date()]
  * @returns {string} YYYY-MM-DD
  */
+/**
+ * 把"可能为 null / 空 / 畸形"的输入收成一个可用的 Date（收不成就退回今天）。
+ *
+ * 为什么需要它：默认参数 `d = new Date()` **只对 undefined 生效** —— `toDateStr(null)`
+ * 会原样把 null 传进去，然后在 `d.getFullYear()` 上抛 "Cannot read properties of null"。
+ * 这是**深度测试用属性断言逮到的**：日期函数的输入来自导入的表格，
+ * 那里 `date: null` / 空串是常态，而抛出会一路炸到某个视图的渲染里。
+ */
+function asDate (d) {
+  if (d instanceof Date) return Number.isNaN(d.getTime()) ? new Date() : d
+  if (d == null || d === '') return new Date()
+  const parsed = new Date(d)
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed
+}
+
 export function toDateStr(d = new Date()) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
+  const v = asDate(d)
+  const y = v.getFullYear()
+  const m = String(v.getMonth() + 1).padStart(2, '0')
+  const day = String(v.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
 }
 
@@ -46,8 +62,9 @@ export function today() {
  * @returns {string} YYYY-MM
  */
 export function toMonthStr(d = new Date()) {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const v = asDate(d)
+  const y = v.getFullYear()
+  const m = String(v.getMonth() + 1).padStart(2, '0')
   return `${y}-${m}`
 }
 
@@ -58,7 +75,8 @@ export function toMonthStr(d = new Date()) {
  * @returns {string} YYYY-MM
  */
 export function shiftMonth(offset, from = new Date()) {
-  return toMonthStr(new Date(from.getFullYear(), from.getMonth() + offset, 1))
+  const v = asDate(from)
+  return toMonthStr(new Date(v.getFullYear(), v.getMonth() + offset, 1))
 }
 
 /**

@@ -33,10 +33,10 @@ describe('AgentTracePanel', () => {
 
   it('摘要写明有几条', () => {
     const w = mountWith([action('class.score', { className: '计算机1班' }, '先看成绩'), obs('参与统计 2 科次', true)])
-    expect(w.find('summary').text()).toContain('3 步')   // 思路 + 调用 + 结果
+    expect(w.find('summary').text()).toContain('3 步')   // 思路 + 动作 + 结果
   })
 
-  it('每一步都出现在列表里：思路 / 调用 / 结果', () => {
+  it('每一步都出现在列表里：思路 / 动作 / 结果', () => {
     const w = mountWith([
       action('class.score', { className: '计算机1班' }, '先看成绩'),
       obs('计算机1班：参与统计 2 科次', true)
@@ -46,7 +46,9 @@ describe('AgentTracePanel', () => {
     expect(items[0].classes()).toContain('agent-trace__item--thought')
     expect(items[0].text()).toContain('先看成绩')
     expect(items[1].classes()).toContain('agent-trace__item--action')
-    expect(items[1].text()).toContain('class.score')
+    // 2.3.1 说人话：面板不摆英文 toolId，换成动作短语
+    expect(items[1].text()).not.toContain('class.score')
+    expect(items[1].text()).toContain('查了相关数据')
     expect(items[1].text()).toContain('计算机1班')
     expect(items[2].classes()).toContain('agent-trace__item--observation')
     expect(items[2].text()).toContain('参与统计 2 科次')
@@ -113,30 +115,19 @@ describe('AgentTracePanel', () => {
     })
   })
 })
-
-
-describe('AgentTracePanel 来源标签（阶段 2 · 参与度透明）', () => {
-  const withSrc = (source) => mount(AgentTracePanel, {
-    props: { trace: [action('attendance.context', null, '按本月汇总出勤率')], source }
+describe('AgentTracePanel 不显示来源标签（"像人一样说话"专项）', () => {
+  it('面板里没有「本机规则 / 本地模型」这类来源标签', () => {
+    // 曾经有过（阶段 2 加的）："这段过程是谁产的"。但那是实现细节，
+    // 用户要的是"它怎么想到的"，不是"谁算的"。
+    const w = mount(AgentTracePanel, { props: { trace: [action('attendance.context', null, '先看考勤')] } })
+    expect(w.find('.agent-trace__source').exists()).toBe(false)
+    expect(w.text()).not.toContain('本机规则')
+    expect(w.text()).not.toContain('本地模型')
   })
 
-  it('默认（规则层）标「本机规则」', () => {
-    const w = mount(AgentTracePanel, { props: { trace: [action('attendance.context', null, '算')] } })
-    expect(w.find('.agent-trace__source').text()).toBe('本机规则')
-    expect(w.find('.agent-trace__source').classes()).toContain('agent-trace__source--rule')
-  })
-
-  it('Agent 的多步 transcript 标「本地模型」', () => {
-    const w = withSrc('model')
-    expect(w.find('.agent-trace__source').text()).toBe('本地模型')
-    expect(w.find('.agent-trace__source').classes()).toContain('agent-trace__source--model')
-  })
-
-  it('来源标签不是装饰：同一条过程，来源不同，标签就必须不同', () => {
-    // 规则层的足迹与 Agent 的 transcript **形状一样**，读起来也像 ——
-    // 标错来源就等于让用户以为"模型一步步想了"，而实际是本机算法跑的。
-    const rule = mount(AgentTracePanel, { props: { trace: [obs('本月有考勤记录的学生 2 名', true)], source: 'rule' } })
-    const model = mount(AgentTracePanel, { props: { trace: [obs('本月有考勤记录的学生 2 名', true)], source: 'model' } })
-    expect(rule.find('.agent-trace__source').text()).not.toBe(model.find('.agent-trace__source').text())
+  it('传了 source 也不显示（接口留着、界面不出字）', () => {
+    const w = mount(AgentTracePanel, { props: { trace: [action('x', null, '想')], source: 'model' } })
+    expect(w.text()).not.toContain('本地模型')
   })
 })
+

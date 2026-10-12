@@ -196,7 +196,7 @@
                 style="width: 100%"
               />
             </el-form-item>
-            <el-form-item label="摸排周期">
+            <el-form-item label="多久做一次心理摸排">
               <el-radio-group v-model="settingsForm.psychPeriod" class="psych-options">
                 <el-radio-button value="month">📅 按月摸排</el-radio-button>
                 <el-radio-button value="week">📆 按周摸排</el-radio-button>
@@ -353,7 +353,7 @@
                     :loading="rollingBack === it.name"
                     :disabled="!!rollingBack"
                     @click="rollbackTo(it)"
-                  >回滚到这份</el-button>
+                  >恢复到更新前</el-button>
                 </div>
               </div>
               <div v-else-if="!preUpdateBusy" class="form-tip">
@@ -368,8 +368,8 @@
                 <span class="backup-row__value" :title="preUpdate.dir">{{ preUpdate.dir }}</span>
               </div>
               <div v-if="preUpdate && preUpdate.items.length" class="form-tip">
-                点「回滚到这份」会先列出这一份里各个栏目有多少条记录，确认后才替换当前数据；
-                回滚之前还会自动把<b>当前</b>数据另存一份，那一步没成功会再问你一次。
+                点「恢复到更新前」会先列出这一份里各个栏目有多少条记录，确认后才替换当前数据；
+                恢复之前还会自动把<b>当前</b>数据另存一份，那一步没成功会再问你一次。
               </div>
               <div v-if="preUpdate" class="form-tip">
                 只保留最近 <b>{{ preUpdate.keepMax }}</b> 份；已经换过版本、且超过
@@ -677,13 +677,13 @@
 
           <div class="backup-block">
             <div class="backup-block__head">
-              <span class="backup-block__title">迁移前留底</span>
+              <span class="backup-block__title">升级前的自动备份</span>
               <div class="backup-block__actions">
                 <el-button
                   size="small"
                   :disabled="!migrationBackup?.ok || backupExporting"
                   @click="exportMigrationBackup"
-                >{{ backupExporting ? '导出中…' : '导出留底' }}</el-button>
+                >{{ backupExporting ? '导出中…' : '导出备份' }}</el-button>
                 <el-button
                   size="small"
                   plain
@@ -697,7 +697,7 @@
                  用户该做的事完全不同（一个是要去别处找原件，一个是本来就没有）。 -->
             <template v-if="migrationBackup?.ok">
               <div class="backup-row">
-                <span class="backup-row__label">留下时间</span>
+                <span class="backup-row__label">备份时间</span>
                 <span class="backup-row__value">
                   {{ relativeTime(migrationBackup.at) }} · {{ formatBytes(migrationBackup.bytes) }}
                   · 共 {{ migrationBackup.rows }} 条记录
@@ -828,7 +828,11 @@
 
           <!-- 反馈发送（1.4 · 用户用自己的邮箱发）：收件邮箱在这里填（默认开发者的 QQ）。
                发信走应用内置的中继（开发者 QQ SMTP），用户只需在反馈对话框填自己邮箱收
-               一封验证码、验证后即可发送 —— 无需配置任何发件邮箱或授权码。 -->
+               一封验证码、验证后即可发送 —— 无需配置任何发件邮箱或授权码。
+               ⚠️ 它**撤不得**：批次六把反馈对话框极简化时，是把这两项（收件邮箱 + SMTP 说明）
+               **搬到设置页**来的，不是删掉 —— tests/batchSix.test.js 钉着"撤掉的东西不许悄悄
+               回来"。无脑易用性专项（2.2）曾建议把这一项从设置页拿掉，被那条用例拦下；
+               真要减少困惑，方向是把它标注成"开发者项"或收进已有的隐藏高级区，而不是删。 -->
           <el-divider class="fb-divider" />
           <div class="feedback-config">
             <div class="config-title">反馈收件邮箱</div>
@@ -1077,7 +1081,7 @@ const SETTINGS_TABS = [
   // 用户多半是在这一栏撞上"要不要联网"这个问题才想到要找开关，两件事本来就是一回事。
   { key: 'models', icon: '🤖', label: '模型与联网' },
   { key: 'data', icon: '💾', label: '数据与备份' },
-  { key: 'tier', icon: '🔑', label: '授权与帮助' }
+  { key: 'tier', icon: '🔑', label: '授权与更新' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
@@ -1685,9 +1689,9 @@ async function openDataDir() {
   if (!dir) return
   try {
     const err = await openPath(dir)
-    if (err) ElMessage.error(`打开文件夹失败：${err}`)
+    if (err) ElMessage.error(`打开文件夹失败：${readableIpcError(err)}`)
   } catch (e) {
-    ElMessage.error(`打开文件夹失败：${(e && e.message) || e}`)
+    ElMessage.error(`打开文件夹失败：${readableIpcError(e)}`)
   }
 }
 
@@ -1905,8 +1909,8 @@ async function clearMigrationBackupAsk() {
   try {
     await ElMessageBox.confirm(
       '清掉之后，这次升级之前的原样数据在本机就再也找不到了。'
-      + '如果只是想省点空间，建议先「导出留底」存成文件再清。确定清除吗？',
-      '清除迁移前留底',
+      + '如果只是想省点空间，建议先「导出备份」存成文件再清。确定清除吗？',
+      '清除升级前的自动备份',
       { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
   } catch (_) {

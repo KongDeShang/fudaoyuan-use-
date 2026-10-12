@@ -114,7 +114,7 @@ export async function writeMigrationBackup({ data, from, to, steps }) {
   try {
     raw = JSON.stringify(record)
   } catch (e) {
-    throw new Error('迁移前留底写不进去（内容无法序列化：' + ((e && e.message) || e) + '）', { cause: e })
+    throw new Error('升级前的自动备份写不进去（内容无法序列化：' + ((e && e.message) || e) + '）', { cause: e })
   }
 
   try {
@@ -134,7 +134,7 @@ export async function writeMigrationBackup({ data, from, to, steps }) {
       // cause 带上最后那次异常：配额满 / 隐私模式 / 磁盘只读的处理办法不同
       const why = (lsError && lsError.message) || String(lsError)
       const idbWhy = (idbError && idbError.message) || ''
-      throw new Error('迁移前留底写不进去（' + why + (idbWhy ? '；留底库：' + idbWhy : '') + '）', { cause: lsError })
+      throw new Error('升级前的自动备份写不进去（' + why + (idbWhy ? '；备份库：' + idbWhy : '') + '）', { cause: lsError })
     }
   }
 }

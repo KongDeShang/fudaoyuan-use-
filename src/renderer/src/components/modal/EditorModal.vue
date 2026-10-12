@@ -39,6 +39,7 @@
       :rules="computedRules"
       :label-width="labelWidth"
       label-position="right"
+      scroll-to-error
     >
       <template v-for="field in fields" :key="field.key || field.label">
       <el-form-item

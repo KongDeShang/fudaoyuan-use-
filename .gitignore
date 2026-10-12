@@ -111,3 +111,4 @@ src/renderer/components.d.ts
 
 # vite ????????
 vite-dev.txt
+build/icon.png.bak

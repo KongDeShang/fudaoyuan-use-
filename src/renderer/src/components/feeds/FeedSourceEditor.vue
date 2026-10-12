@@ -22,7 +22,7 @@
       title="采集源要自己配：填上列表页地址，再用「测试抓取」当场验证选择器。抓不到条目多数是选择器跟页面对不上，不是网络问题 —— 测试结果会直说是哪一种。"
     />
 
-    <el-form ref="formRef" :model="form" :rules="rules" :label-width="LABEL_W">
+    <el-form ref="formRef" :model="form" :rules="rules" :label-width="LABEL_W" scroll-to-error>
       <el-row :gutter="12">
         <el-col :span="12">
           <el-form-item label="名称" prop="name">

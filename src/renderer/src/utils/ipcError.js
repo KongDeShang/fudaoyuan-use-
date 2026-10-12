@@ -30,7 +30,12 @@
 const INVOKE_WRAP = /^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/
 
 export function readableIpcError(e) {
-  const raw = String((e && e.message) || e || '')
+  // 只认"字符串"与"带 message 的对象"两种。
+  //
+  // 原先兜底写的是 `String(e)` —— 于是一个普通对象（`{}`、事件对象、IPC 回包）
+  // 会原样变成 `[object Object]` 显示给用户："打开文件夹失败：[object Object]"。
+  // 那正是这个函数存在的意义（不让用户对着内部形状猜）。测不出来是因为没人喂过它非 Error。
+  const raw = typeof e === 'string' ? e : ((e && typeof e.message === 'string') ? e.message : '')
   if (/could not be cloned/i.test(raw)) return '数据无法传给后台进程（内部错误）'
   const msg = raw.replace(INVOKE_WRAP, '').trim()
   return msg || '未知原因'

@@ -7,11 +7,7 @@
   <details v-if="items.length" open class="agent-trace">
     <summary class="agent-trace__head">
       <span class="agent-trace__badge">思考过程</span>
-      <!-- 这段过程是**谁产的**（阶段 2）：Agent 的 transcript 是本地模型一步步想的；
-           规则层那些足迹是本机算法跑的。两者读起来像、来源完全不同，必须标出来。 -->
-      <span class="agent-trace__source" :class="`agent-trace__source--${source}`">
-        {{ source === 'model' ? '本地模型' : '本机规则' }}
-      </span>
+      <!-- 来源标签（本机规则 / 本地模型）已撤：那是实现细节，用户要的是"它怎么想到的"。 -->
       <span class="agent-trace__count">{{ items.length }} 步</span>
       <span class="agent-trace__arrow" />
     </summary>

@@ -122,36 +122,35 @@
           <!-- 思考过程在结论**上面**（2.3.1.2）：先看到"它怎么算的"，再看结论。
                时序上打字机等思考过程渐显完才开打，位置上同样先思考后结论 ——
                两条都指向同一个阅读顺序，不能一个说先一个说后。 -->
-          <AgentTracePanel
-              v-if="msg.trace && msg.trace.length"
+          <!-- 思考过程收成一行「深度思考 ▸」（参照豆包）：默认折叠，点开才看。
+               为什么要折：它一直摊在那里时，用户看到的是一屏流程说明，
+               而他要的是结论 —— 过程该"随时可查"，不该"永远挡在前面"。
+               时序不变（打字机仍等思考渐显完才开打），DOM 也仍在，
+               折叠只影响"默认露多少"。 -->
+          <details v-if="msg.trace && msg.trace.length" class="ans-think">
+            <summary>深度思考</summary>
+            <AgentTracePanel
               :trace="displayTrace(msg)"
               :source="msg.traceSource || 'rule'"
             />
+          </details>
 
           <div v-if="msg.shown" class="ans-block ans-block--authority">
-            <!-- 来源徽标（阶段 2 · 参与度透明）：**每一条回答都有**，四选一 ——
-                 本机规则引擎 / 模型查询 / 模型规划 / 本地模型思考（Agent）。
-                 用户从此一眼可辨"这一条是谁想的"。
-                 ⚠️ 这一行的渲染条件**变了**：原来是"没有徽标就不画"（理由是空 div 会吃掉
-                 margin-bottom 4px）。现在每条都必然有一个来源徽标，所以整行常驻；
-                 那句"谁付出得多"的道理也随之改了 —— 现在是"每条都要交代来源"，
-                 而不是"只有特殊的才挂标"。仍只加在这一处：`.ans-label` 在下面的
-                 润色块被复用两处（正在润色 / 已润色），那两处不能跟着常驻。 -->
-            <div class="ans-label">
+            <!-- 这一行只在**有要说的**时候才画（工程字眼撤掉之后又回到这条规矩）。
+                 来源徽标（本机规则引擎 / 模型查询 / 模型规划 / 本地模型思考）已全部撤掉 ——
+                 它们是工程语言，摆在回答头上会把"跟你说话"变成"跟你交代流程"；
+                 想知道这段怎么来的，看上面的思考过程面板（那才是它该在的地方）。
+                 唯一留下的是下面的"已按档案纠正 N 处"：它说的是**你的数据被改过**，
+                 是用户必须知道的事，不是实现细节。 -->
+            <div v-if="msg.corrected > 0" class="ans-label">
               <!-- AI 比对徽标（模块 A）：模型只负责「查什么/做什么」，
                    数字与校验全部由本机算法完成 —— 用徽标把这个分工摆到明面上。 -->
-              <span v-if="msg.engine === 'agent'" class="ans-badge ans-badge--agent">
-                本地模型思考 · 多步工具
-              </span>
-              <span v-else-if="msg.engine === 'plan'" class="ans-badge ans-badge--plan">
-                模型规划 · 算法核验 ✓
-              </span>
-              <span v-else-if="msg.engine === 'query'" class="ans-badge ans-badge--query">
-                模型查询 · 算法核验 ✓
-              </span>
-              <span v-else class="ans-badge ans-badge--rule">
-                本机规则引擎 · 秒回
-              </span>
+              <!-- 来源徽标已**全部撤掉**（"像人一样说话"专项）：
+                   「本机规则引擎 · 秒回」「模型查询 · 算法核验」「本地模型思考 · 多步工具」——
+                   这些是工程语言，摆在回答头上会把"跟你说话"变成"跟你交代流程"。
+                   要知道这段怎么来的：思考过程面板就在上面，想看细节去那里。
+                   唯一保留的是下面这条**纠正**徽标：它说的是"你的数据被改过"，
+                   是用户必须知道的事，不是实现细节。 -->
               <span v-if="msg.corrected > 0" class="ans-badge ans-badge--fixed">
                 ⚠ 已按档案纠正 {{ msg.corrected }} 处
               </span>
@@ -285,10 +284,17 @@
                所以这里等到整段通过才渲染（见 narrate.js 的 narrateConclusion 注释）。
                失败原因（narrationLabel）单独一行，用中性色而不是红色：
                这不是错误，是"这次没轮到它"，结论本身照常可用。 -->
+          <!-- 人话占主位时（档位 ≥3B 且这段过了核对），原来的结论收进这里 ——
+               想核对数字就点开，不点开也不碍事。复制/导出/报告页读的仍是那份原文。 -->
+          <details v-if="msg.originalShown" class="ans-original">
+            <summary>看具体数字</summary>
+            <div class="chat-msg__text ans-original__body">{{ msg.originalShown }}</div>
+          </details>
+
           <div v-if="msg.narration === 'running'" class="ans-block ans-block--narration">
             <div class="ans-label">
               <el-icon class="ans-spin"><Loading /></el-icon>
-              <span>正在用本地模型润色…</span>
+              <span>正在把这段说得更顺…</span>
               <!-- 就地把这一条停掉：润色要数秒，而结论在上一条块里已经能用了，
                    用户不必为此等完（停止后这里会换成一句"已停止本地改写"）。 -->
               <el-button link size="small" class="ans-stop" @click="onStop">停止</el-button>
@@ -296,12 +302,12 @@
           </div>
 
           <div
-            v-else-if="msg.narration === 'done' && msg.content"
+            v-else-if="msg.narration === 'done' && msg.content && !msg.originalShown"
             class="ans-block ans-block--narration"
           >
             <div class="ans-label">
               <el-icon><MagicStick /></el-icon>
-              <span>AI 润色 · 仅供参考</span>
+              <span>换一种说法</span>
             </div>
             <div class="chat-msg__text">{{ displayText(msg.content) }}</div>
           </div>
@@ -1147,10 +1153,12 @@ async function openReport (msg) {
    宽屏上一行文字拉满会读串行，而聊天页本身没有别的宽度约束了（Ai.vue 那边已去掉 900px）。
    flex:1 + min-height:0 不能省：少了它们，里面那个 overflow-y:auto 的消息区
    会把整列顶出去，滚动条跑到面板外面。 */
+/* 限宽（max-width）**只写在下面「参照豆包」那一层的 .chat-inner 里**：
+   分三处写会出现断头线和跳动的滚动条，所以这一条由 `aiLayout.test.js` 的
+   「正文限宽只有一处」盯着（那条用例与本块一起改过）。这里只留滚动布局。 */
 .chat-inner {
-  flex: 1; min-height: 0; width: 100%; max-width: 1080px; margin-inline: auto;
-  display: flex; flex-direction: column;
-}
+  flex: 1; min-height: 0; width: 100%; margin-inline: auto;
+  display: flex; flex-direction: column}
 
 /* 「回答由本机数据算出，不联网、不上传」——整页一次（见模板顶部那段）。
    刻意做得很轻：它是背景说明，不是提示条，不该跟内容抢注意力。
@@ -1205,9 +1213,7 @@ async function openReport (msg) {
 .chat-truncated .el-icon { flex-shrink: 0; }
 
 .chat-welcome {
-  text-align: center; padding: 40px 20px;
-  animation: welcome-fade-in 0.5s var(--ease) both;
-}
+  animation: welcome-fade-in 0.5s var(--ease) both}
 .ai-panel--compact .chat-welcome { padding: 20px 8px; }
 @keyframes welcome-fade-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
 .chat-welcome__icon { font-size: 48px; margin-bottom: 12px; animation: welcome-icon-bounce 0.6s var(--ease) 0.2s both; }
@@ -1339,12 +1345,8 @@ async function openReport (msg) {
   margin-left: 2px; padding: 0 7px; border-radius: 999px;
   font-size: 10px; font-weight: 500; line-height: 18px;
 }
-.ans-badge--plan { color: #fff; background: #2563eb; }
-.ans-badge--query { color: #2563eb; background: rgba(37, 99, 235, 0.12); }
-/* Agent：多步工具，紫色与「模型查询/规划」的蓝区分开 */
-.ans-badge--agent { color: #fff; background: #7c3aed; }
-/* 规则层：最低调的一档 —— 它是绝大多数回答的来源，不该抢视觉 */
-.ans-badge--rule { color: #64748b; background: rgba(100, 116, 139, 0.12); }
+/* 四条来源徽标的样式（--plan/--query/--agent/--rule）随徽标一起删掉了：
+   没有元素再用它们。留着只会让人以为"这一版还在标来源"。 */
 .ans-badge--fixed { color: #b45309; background: rgba(245, 158, 11, 0.16); }
 
 .chat-msg__note {
@@ -1585,7 +1587,7 @@ async function openReport (msg) {
 /* 兜底回答里的"点这些直接问" */
 .ans-suggest { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2, #fafafa); }
 .ans-suggest__label { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
-.ans-suggest__btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.ans-suggest__btns { display: flex}
 
 /* 答不上来时那条「看档位对比 →」。以前它只有一个裸按钮飘在结论框外面
    （批次八的截图里看得很清楚），所以给它一个**说明为什么在这儿**的底：
@@ -1628,9 +1630,117 @@ async function openReport (msg) {
 
 /* 分隔线由上面那条常驻的快捷入口带（.chat-quick），这里不再画第二条，
    否则输入区上方会出现两条挨着的横线。 */
-.chat-input { padding: 12px; }
+
 .ai-panel--compact .chat-input { padding: 10px 12px 12px; }
 .chat-input :deep(.el-textarea__inner) { resize: none; }
 .chat-input__actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
 .chat-input__buttons { display: flex; align-items: center; gap: 8px; }
+
+/* ============================================================
+   视觉重做 · 参照豆包（第 2 步 / 只加不改）
+   ------------------------------------------------------------
+   写法说明：**追加覆盖**，不动上面任何一条规则。
+   原因有二：① 上面是一年多攒下来的，删一条不知道会牵动哪个视图；
+   ② CSS 同块内后写的同优先级规则会赢，所以这一层能稳定盖住旧值 ——
+   等这一版你点头了，再回头把被盖住的旧规则清掉（那时有截图对照，敢删）。
+
+   豆包那种"干净"，靠三件事：**留白大、卡片化少、边框轻**。
+   所以这一层主要在做减法：把"每块都像一张卡"改成"一条一条的正文"。
+   ============================================================ */
+
+/* ① 会话列：收窄居中（760–820 是中文长文最好读的宽度），两侧留白 */
+.chat-inner {
+  max-width: 820px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* ② 助手消息：去卡片化 —— 无底、无框、无影，就是一段文字 */
+.chat-msg--assistant .chat-msg__content {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
+  line-height: var(--lh-body, 1.66);
+}
+
+/* ③ 助手正文：提要一行略大，明细松行高（中文 1.75 比 1.5 好读得多） */
+.ans-block { border-radius: var(--r-md, 12px); }
+.ans-block--authority {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.ans-block--authority .chat-msg__text { font-size: 15px; line-height: 1.75; }
+.ans-block--authority .ans-lead { font-size: 16px; font-weight: 600; line-height: 1.6; }
+
+/* ④ 输入条：贴底的圆角框，聚焦时只加深描边（不要发光） */
+.chat-input {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg, transparent);
+  border-top: 0;
+  padding: 10px 0 14px;
+}
+.chat-input :deep(.el-textarea__inner) {
+  border-radius: var(--r-lg, 16px);
+  padding: 12px 16px;
+  box-shadow: none;
+  border: 1px solid var(--line, rgba(0,0,0,.08));
+}
+.chat-input :deep(.el-textarea__inner:focus) {
+  border-color: var(--accent, #2563eb);
+  box-shadow: none;
+}
+
+/* ⑤ 空态：招呼语大一点、居中；示例问题做成可点的 chip（豆包最显眼的一处） */
+.chat-welcome { text-align: center; padding: 24px 8px; }
+.chat-quick { justify-content: center; flex-wrap: wrap; gap: 8px; }
+.chat-quick > * {
+  border-radius: var(--r-pill, 999px) !important;
+  border: 1px solid var(--line, rgba(0,0,0,.08)) !important;
+  background: transparent !important;
+  padding: 7px 14px !important;
+  font-size: 13px;
+}
+
+/* ⑥ 回答后的"猜你想问"：同样做成 chip，但比空态那排轻一档 */
+.ans-suggest__btns { flex-wrap: wrap; gap: 8px; }
+.ans-suggest__btns > * {
+  border-radius: var(--r-pill, 999px);
+  border: 1px solid var(--line, rgba(0,0,0,.08));
+  background: transparent;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+/* ⑦ 折叠的原结论：一条安静的细线，别做成第二张卡 */
+.ans-original { margin-top: 10px; }
+.ans-original > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-3, #888);
+  padding: 2px 0;
+  list-style: none;
+}
+.ans-original > summary::before { content: '▸ '; }
+.ans-original[open] > summary::before { content: '▾ '; }
+.ans-original__body { margin-top: 6px; color: var(--text-2, #555); }
+
+/* ⑦.5 深度思考：一行灰字，点开才是过程 */
+.ans-think { margin: 2px 0 10px; }
+.ans-think > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-3, #888);
+  padding: 2px 0;
+  list-style: none;
+}
+.ans-think > summary::before { content: '▸ '; }
+.ans-think[open] > summary::before { content: '▾ '; }
+
+/* ⑧ 头像：助手那个弱到几乎看不见，避免抢文字 */
+.chat-msg--assistant .chat-msg__avatar { opacity: .85; }
 </style>

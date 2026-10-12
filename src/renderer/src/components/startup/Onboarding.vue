@@ -111,8 +111,16 @@ export default {
       downloading.value = true
       try {
         const r = await modelsDownload(modelInfo.value.tierId)
-        if (r && r.ok) setTimeout(() => { /* 让"已开始下载"提示停留片刻 */ }, 1200)
-        else downloading.value = false
+        if (r && r.ok) {
+          // 让「已开始下载…」停留片刻，然后**把按钮放开**。
+          //
+          // ⚠️ 这里原先是 `setTimeout(() => { /* 注释 */ }, 1200)` —— 回调是**空的**，
+          // 只剩一句注释，于是按钮永远停在"下载中"：后台下载要是失败了，
+          // 用户连重试都点不了（深度测试里的"死路"那一类）。
+          // 放开是安全的：主进程有"同一时间只允许一个下载"的守卫（modelManager.isDownloading），
+          // 下载中再点一次会被明确告知"已有模型正在下载"，不会重复下载。
+          setTimeout(() => { downloading.value = false }, 1200)
+        } else downloading.value = false
       } catch (_) {
         downloading.value = false
       }

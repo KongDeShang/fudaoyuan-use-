@@ -144,7 +144,7 @@ describe('策略表与文案', () => {
     expect(ACTION).toEqual({ pass: 'show', suspect: 'annotate', rollback: 'fallback' })
   })
   it('回退文案与叙述层现有措辞一致（同一次回退不能有两种说法）', () => {
-    expect(guardLabel('rollback')).toBe('改写与原始内容核对不一致，已展示原始结论')
+    expect(guardLabel('rollback')).toBe('另一版和原始内容对不上，就没有采用')
     expect(guardLabel('pass')).toBe('')
   })
 })

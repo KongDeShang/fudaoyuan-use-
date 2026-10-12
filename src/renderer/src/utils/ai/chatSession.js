@@ -589,7 +589,23 @@ export function getTimeStr() {
 /* ────────────────────────────── 提问 ────────────────────────────── */
 
 /** 兜底查询命中时挂在气泡下面的那行说明 */
-const MODEL_QUERY_NOTE = '模型写了查询语句，数字仍由本机算出'
+// 答案下面的说明句**已撤**（"像人一样说话"专项）：三句原本都是"模型做了什么、
+// 本机算什么"的工程说明，摆在回答下方像免责声明。数字仍然全部来自本机（铁律没变），
+// 只是不再逐条印在用户眼前。
+/**
+ * "人话"可以占**主位**的最低档位（AI 助手人话化专项）。
+ *
+ * 主位的判据其实是"**这一段过了核对没有**"：走到调换那一步的人话，已经过完叙述层那三道
+ * 校验（数字 / 形状 / 实体）—— 没改数字、没编人，才轮得到它当正文。
+ * 档位下限只是**兜底**：0.5B（basic）实测会把并列句的意思改反，所以不放开；
+ * 3B（plus）与 7B（strong）放开。这个常量是留给**实测后调**的（见交互改进建议 §十二）。
+ */
+const HUMAN_PRIMARY_TIERS = ['plus', 'strong']
+function humanPrimaryTier (tierId) {
+  return HUMAN_PRIMARY_TIERS.includes(String(tierId || ''))
+}
+
+const MODEL_QUERY_NOTE = ''
 
 /**
  * Agent（多步工具）那条路的说明（阶段 2 复查补上）。
@@ -598,7 +614,7 @@ const MODEL_QUERY_NOTE = '模型写了查询语句，数字仍由本机算出'
  * 底下却写"模型写了查询语句"，两句话说的不是一回事（那条路根本没有"写查询语句"这一步）。
  * 同一屏里两个说法打架，用户只能猜哪个是真的。
  */
-const MODEL_AGENT_NOTE = '模型分多步查了本机数据，数字仍由本机算出'
+const MODEL_AGENT_NOTE = ''
 
 /**
  * 意图表答不出来时的兜底：让本地模型把问题写成一条结构化查询。
@@ -698,7 +714,7 @@ export async function tryModelQuery(question, history = []) {
 }
 
 /** 兜底规划命中时挂在气泡下面的那行说明 */
-const MODEL_PLAN_NOTE = '模型生成了行动计划，查询数字与写入校验仍由本机完成'
+const MODEL_PLAN_NOTE = ''
 
 /**
  * 当前挡位是否带 `plan` 能力（plus 3B / strong 7B）。
@@ -1468,6 +1484,16 @@ export async function narrateMessage(msg, answer) {
     msg.content = r.text
     msg.narration = 'done'
     msg.narrationLabel = ''
+    // 人话占主位：档位够就把**这一段人话**当正文，原来的结论收进"看具体数字"。
+    //
+    // 两条都满足才换：① 这段过了叙述层三道校验（能走到这里就说明过了）；
+    // ② 档位在下限之上（0.5B 会把并列句意思改反）。
+    // 复制 / 导出 / 报告页仍然读 `authority`（原始结论）—— 那条铁律没变。
+    if (humanPrimaryTier(await currentModelTierId())) {
+      msg.originalShown = msg.shown
+      msg.shown = String(r.text || '')
+      msg.humanPrimary = true
+    }
   } else {
     // 回退要如实：清掉可能残留的润色文本（留着就是"假装成功"），并把原因写清楚。
     // 原因可能是 number-mismatch（模型新造了数字）、shape-*（没在复述结论）、

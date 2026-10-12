@@ -279,25 +279,26 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, 
  * （2.8 P0-2 技术术语剥离）：用户只需要知道"这一条直接用了原始结论、为什么"。
  */
 export function narrateFallbackLabel(reason) {
-  if (reason === 'narration-off') return '已关闭本地润色'
+  // 用户自己关掉的：不必每条都提醒（他记得自己关过）
+  if (reason === 'narration-off') return ''
   // 带真实姓名的结论压根不送模型（answerDraft.js 那条闸门）。这不是"失败"，
   // 是**数据规则**，所以更要说出来：一屏上有的结论有润色块、有的没有，
   // 不说清楚就只能被理解成"这几条答得不好"或者随机故障。
-  if (reason === 'contains-names') return '本条含学生姓名，直接展示原始结论'
+  if (reason === 'contains-names') return '这条涉及学生姓名，就直接给你原始结论了'
   // 上一条还在生成（本地模型是单会话的，两条交错会互相打断）。这不是"失败"，
   // 是**这一次没轮到它** —— 但同样要说出来，否则用户看到的是"有的条目有润色、
   // 有的没有"，而没有任何线索解释为什么。
-  if (reason === 'busy') return '上一条还在处理，本条直接展示结论'
+  if (reason === 'busy') return '上一条还在写，这条先给你结果'
   // 用户自己点的那一下「停止」。这不是失败，也不该沉默 —— 沉默的话，"停止"
   // 看起来就像没生效（结论原样在，润色本来就没出来）。说清楚它停的是什么。
-  if (reason === 'aborted') return '已停止本地改写，已展示原始结论'
+  if (reason === 'aborted') return '按你的要求停下了，结论照上'
   if (reason === 'browser') return ''
   // 提到了本次事实之外的人：与「数字对不上」是两回事，分开说（用户该查的东西不同）
-  if (reason === 'entity-mismatch') return '改写里出现了本次没有提及的人，已展示原始结论'
-  if (reason === 'number-mismatch') return '改写与原始数据核对不一致，已展示原始结论'
-  if (String(reason || '').startsWith('shape-')) return '改写与原始内容核对不一致，已展示原始结论'
-  if (reason === 'failed') return '本地改写暂不可用，已展示原始结论'
-  if (reason === 'load-failed') return '本地改写加载失败，已展示原始结论'
+  if (reason === 'entity-mismatch') return '另一版提到了这次没问到的学生，就没有采用'
+  if (reason === 'number-mismatch') return '另一版和你的数据对不上，就没有采用'
+  if (String(reason || '').startsWith('shape-')) return '另一版和原始内容对不上，就没有采用'
+  if (reason === 'failed') return '这次没能再顺一遍，结论照上'
+  if (reason === 'load-failed') return '准备中，这次先用原始结论'
   if (reason === 'idle') return '本地改写尚未就绪，已展示原始结论'
   if (reason === 'empty-output' || reason === 'empty-conclusion') return ''
   /**

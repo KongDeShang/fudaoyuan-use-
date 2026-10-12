@@ -81,7 +81,7 @@ describe('占位符回填：让数字不可能写错的那条路', () => {
 
 describe('回退文案', () => {
   it('编造实体有自己的说法，不并进数字那条', async () => {
-    expect(narrateFallbackLabel('entity-mismatch')).toContain('没有提及的人')
-    expect(narrateFallbackLabel('number-mismatch')).toContain('原始数据核对不一致')
+    expect(narrateFallbackLabel('entity-mismatch')).toContain('这次没问到的学生')
+    expect(narrateFallbackLabel('number-mismatch')).toContain('和你的数据对不上')
   })
 })

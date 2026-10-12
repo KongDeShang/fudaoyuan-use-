@@ -158,6 +158,9 @@ import { computed, inject, nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { safeUrl } from '../utils/safeUrl'
+// 抓取失败的原因由主进程写（"对方站点改了 / 超时"），Electron 会给它套一层壳，
+// 直接摆到提示条上用户看不懂 —— 统一在这里剥壳（见 utils/ipcError.js）
+import { readableIpcError } from '../utils/ipcError'
 import { useCrud } from '../utils/useCrud'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import FeedSourceEditor from '../components/feeds/FeedSourceEditor.vue'
@@ -408,7 +411,7 @@ async function checkNow() {
       ElMessage.info(kinds.map((k) => describeCheck(k)).join('；') || '检查完成')
     }
   } catch (err) {
-    ElMessage.error('检查出错：' + ((err && err.message) || '未知原因'))
+    ElMessage.error('检查出错：' + readableIpcError(err))
   } finally {
     checking.value = false
   }

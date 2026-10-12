@@ -32,18 +32,23 @@ describe('AI 助手页：铺满内容区', () => {
 describe('聊天面板：正文限宽只有**一处**', () => {
   const src = read(PANEL)
 
-  it('max-width: 1080px 恰好一次（分三处写就会出现"断头线"和跳动的滚动条）', () => {
-    expect((src.match(/max-width:\s*1080px/g) || []).length).toBe(1)
+  it('max-width: 820px 恰好一次（分三处写就会出现"断头线"和跳动的滚动条）', () => {
+    // 收窄到 820 是「参照豆包」那一版定的（中文长文最好读的宽度）；
+    // 不变的是**只能有一处**：分三处写就会出现断头线。
+    expect((src.match(/max-width:\s*820px/g) || []).length).toBe(1)
   })
 
-  it('那一处就在 .chat-inner 里，而且是**居中**的（漏了 margin-inline 会全靠左）', () => {
-    const block = /\.chat-inner\s*\{[^}]*\}/.exec(src)
-    expect(block, '.chat-inner 规则块没了？').toBeTruthy()
-    expect(block[0]).toContain('max-width: 1080px')
-    expect(block[0]).toContain('margin-inline: auto')
-    // 少了这两个，消息区的 overflow-y 会把整列顶出面板，滚动条跑到面板外面
-    expect(block[0]).toContain('min-height: 0')
-    expect(block[0]).toContain('flex: 1')
+  it('限宽那一处在 .chat-inner 里且居中；flex/min-height 仍留在原块', () => {
+    const blocks = [...src.matchAll(/\.chat-inner\s*\{[^}]*\}/g)].map((m) => m[0])
+    expect(blocks.length, '.chat-inner 规则块数量变了？').toBe(2)
+    const withWidth = blocks.find((b) => /max-width:/.test(b))
+    expect(withWidth, '没有一个 .chat-inner 写限宽了？').toBeTruthy()
+    expect(withWidth).toContain('max-width: 820px')
+    expect(withWidth).toContain('margin: 0 auto')
+    // 这两个是滚动布局，和限宽是两件事：少了它们，overflow-y 会把整列顶出面板
+    const layout = blocks.find((b) => /min-height: 0/.test(b))
+    expect(layout, 'flex/min-height 那块没了？').toBeTruthy()
+    expect(layout).toContain('flex: 1')
   })
 
   it('.chat-inner 是 .ai-panel 的直接子元素，且排在三个子块之前', () => {

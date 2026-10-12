@@ -125,17 +125,38 @@ function splitCsvRows(text) {
   const rows = []
   let row = ''
   let inQuotes = false
+  // 引号**只在字段开头**才算引号 —— 与下面的 parseCsvLine 必须是同一条规则。
+  // 少了这个判断，一句 `5'6",矮` 里的引号就会被当成"字段开始"，从此整段文本都在
+  // "引号内"，换行不再断行：实测把下一行也吞进了同一个单元格（数据串行）。
+  let atFieldStart = true
 
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]
-    if (ch === '"') {
-      inQuotes = !inQuotes
+    if (atFieldStart && ch === '"') {
+      inQuotes = true
+      atFieldStart = false
       row += ch
-    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+    } else if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          row += '""' // 成对引号原样带上，还原交给 parseCsvLine
+          i++
+        } else {
+          inQuotes = false
+          row += ch
+        }
+      } else {
+        row += ch
+      }
+    } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++ // CRLF 只算一次换行
       rows.push(row)
       row = ''
+      atFieldStart = true
     } else {
+      // 逗号之后是新字段（可带引号）；空格/制表符不改变"字段开头"这个判断
+      if (ch === ',') atFieldStart = true
+      else if (ch !== ' ' && ch !== '\t') atFieldStart = false
       row += ch
     }
   }
@@ -150,21 +171,31 @@ function parseCsvLine(line) {
   const result = []
   let current = ''
   let inQuotes = false
+  let atFieldStart = true
 
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"'
+    if (atFieldStart && ch === '"') {
+      // 字段开头的引号：进入引号态（这个引号本身不进内容）
+      inQuotes = true
+      atFieldStart = false
+    } else if (inQuotes && ch === '"') {
+      if (line[i + 1] === '"') {
+        current += '"' // "" → 一个字面量引号
         i++
       } else {
-        inQuotes = !inQuotes
+        inQuotes = false // 收尾引号
       }
     } else if (ch === ',' && !inQuotes) {
       result.push(current.trim())
       current = ''
+      atFieldStart = true
     } else {
+      // **未加引号的字段里，引号是普通字符** —— 不翻转状态、也不吞掉。
+      // 旧实现见引号就翻转，于是 `他说"马上交"` 里的引号被吃掉，
+      // 而 `5'6"` 更糟：它把后面的逗号与换行都变成了"引号内"。
       current += ch
+      atFieldStart = false
     }
   }
   result.push(current.trim())
@@ -216,9 +247,23 @@ export function mapRows(fields, table) {
   ;(table.rows || []).forEach((values, i) => {
     const row = {}
     fields.forEach((field, idx) => {
-      if (field) row[field] = values[idx] ?? ''
+      if (!field) return
+      const v = values[idx] ?? ''
+      // 两列映到**同一个字段**时（「姓名」与「学生姓名」同现很常见），
+      // 旧写法是无条件赋值：后一列为空就把前面那列的值**抹成空**，而对话框里
+      // 两列都显示成"姓名"，用户完全看不出是哪一步丢的。
+      // 规则：先到先得，但**空值不覆盖已有内容**。
+      const cur = row[field]
+      if (cur === undefined || String(cur).trim() === '') row[field] = v
     })
-    if (Object.keys(row).length > 0) {
+    // 真·空行（**所有被映射的列都是空白**）走不进业务层。
+    //
+    // 这里原先写的是 `Object.keys(row).length > 0` —— 而只要有一列被映射，
+    // 那个对象就必然有键，于是"空行"照样进得来，一路可能变成一条空白记录。
+    // 深度测试用一条用例把这个"注释承诺了、实现没做"的差距逼了出来
+    // （文件头那句"以前会变成空白学生"说的正是这一类）。
+    const hasContent = fields.some(f => f && String(row[f] ?? '').trim() !== '')
+    if (hasContent) {
       rows.push(row)
       lines.push(table.lines?.[i] ?? i + 2)
     }

@@ -33,10 +33,10 @@
         <!-- 两边文字都是画在旁边的，开关本身没有名字 -->
         <el-switch
           v-model="narrationEnabled"
-          active-text="润色"
-          inactive-text="停用"
+          active-text="自然一点"
+          inactive-text="原样"
           inline-prompt
-          aria-label="结论润色"
+          aria-label="把回答说得更自然一点"
           @change="onToggleNarration"
         />
         <el-button
@@ -423,6 +423,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 // components/model/ 的，**深了一层**。复制文件时最容易漏的就是这一步，
 // 而路径写错只在打包时炸（UNRESOLVED_IMPORT），单测与 dev 都可能先跑得好好的。
 import { useAppStore } from '../../stores/appStore'
+// 主进程的拒绝原因要剥壳再显示（见 utils/ipcError.js）
+import { readableIpcError } from '../../utils/ipcError'
 import {
   llmAvailable, llmStatus, llmLoad, llmGenerate, llmCancel,
   llmListModels, llmSwitchModel
@@ -514,7 +516,7 @@ async function scanHardware() {
   try {
     hwScan.value = await window.electronAPI.hardware.scan()
   } catch (e) {
-    ElMessage.warning('硬件检测失败：' + (e && e.message ? e.message : e))
+    ElMessage.warning('硬件检测失败：' + readableIpcError(e))
   } finally {
     hwLoading.value = false
   }
@@ -574,8 +576,12 @@ async function listTiers() {
   modelsDir.value = (dist && dist.dirs && dist.dirs.userData) || ''
   if (r && r.ok) {
     memoryGB.value = r.totalMemoryGB || 0
-    const distById = new Map((((dist && dist.ok && dist.models) || [])).map(m => [m.id, m]))
-    tiers.value = (r.tiers || []).map((t) => {
+    // 按**实际形状**取，不用 `dist.ok && dist.models || []` 那种写法：
+    // 后者在 `models` 是"真值但不是数组"时会把那个值端给 `.map`，当场抛 ——
+    // 而这里在 mounted 的调用链上，抛出去就是整页半死（见 onMounted 的 catch）。
+    // 同样的坑 `r.tiers` 也有，一并按形状取。
+    const distById = new Map((Array.isArray(dist && dist.models) ? dist.models : []).map(m => [m.id, m]))
+    tiers.value = (Array.isArray(r.tiers) ? r.tiers : []).map((t) => {
       const d = distById.get(t.id)
       // 拿不到分发侧信息时**不补默认值**：removable 保持 undefined，
       // 删除按钮就不出现（宁可少一个按钮，也不给一个点了必然假成功的按钮）。
@@ -625,7 +631,7 @@ async function switchTo(id) {
       log('配置', `切换本地模型档位失败：${err}`)
     }
   } catch (err) {
-    ElMessage.error('切换档位异常：' + (err && err.message || err))
+    ElMessage.error('切换档位异常：' + readableIpcError(err))
   } finally {
     switching.value = ''
     await refresh()
@@ -903,15 +909,25 @@ function onToggleNarration(val) {
   // ② 启动预热（见模板里的注释）。只说②的话，用户按着「润色」两个字拨，
   //    屏幕上回的却是"预加载"—— 他没法知道自己要的那件事到底生效没有。
   ElMessage.info(val
-    ? '已开启：结论会附一段本地模型的润色（仅供参考），启动时预加载模型'
-    : '已停用：结论不再润色，启动时也不预加载模型（提问走模型时仍会按需加载）')
+    ? '已开启：回答会说得更自然一些（启动时会先准备好）'
+    : '已停用：回答直接给你原始结论（提问要用到模型时仍会按需准备）')
   // 开启时顺手把模型加载起来，省得用户问第一句时还要等
   if (val && llmAvailable() && status.value.state === 'idle') loadNow()
 }
 
 onMounted(async () => {
-  await refresh()
-  await listTiers()
+  // 这两步是这一页的**全部数据来源**（档位定义 + 下载清单）。
+  // 原先它们裸着：任何一步抛出去，Vue 只往控制台写一句"Unhandled error during
+  // execution of mounted hook"，界面上停在"什么都没有"的样子 —— 用户看到的是半死的页面，
+  // 却没有任何一句话告诉他怎么了，也不知道能不能重试。
+  try {
+    await refresh()
+    await listTiers()
+  } catch (err) {
+    const msg = (err && err.message) || String(err)
+    ElMessage.error('模型页数据没加载出来：' + msg + '（可切到别的页再回来重试）')
+    log('模型', '模型页加载失败：' + msg)
+  }
   scanHardware() // 2.4：进页面即给出本机配置与推荐档位（不阻塞其它加载）
   unsubProgress = onModelsProgress((p) => {
     // 失败态不再接进度：主进程那条下载可能还在收尾，迟到的进度事件会把

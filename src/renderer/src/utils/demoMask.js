@@ -128,8 +128,21 @@ export function maskDeepForDemo (value, depth = 0) {
   // 少了这一条，basics / household / contact 里那些字段一个都打不上码 ——
   // 而它们正是「姓名 / 学号 / 电话 / 住址」所在的地方（也是写用例时发现的）。
   if (typeof value.label === 'string' && Object.prototype.hasOwnProperty.call(value, 'value')) {
-    return { ...value, value: maskValueForDemo(value.label, value.value) }
+    // ⚠️ value 本身也可能是**一组对象**（「家庭成员」「多值字段」就是这样），
+    // 那种形状要走递归而不是 maskValueForDemo —— 后者只认标量，遇到数组会原样放行。
+    // 这条是深度测试逮到的：`{label:'家庭成员', value:[{name:'张建国', phone:'139…'}]}`
+    // 曾经**整块不脱敏**地进了导出物，而界面上一切正常。
+    const v0 = value.value
+    const masked = (v0 && typeof v0 === 'object')
+      ? maskDeepForDemo(v0, depth + 1)
+      : maskValueForDemo(value.label, v0)
+    return { ...value, value: masked }
   }
+  // 非普通对象（Date / RegExp / Map / Set / 类实例）**原样返回**：
+  // Object.entries(new Date()) 是空的，照着遍历会把它变成一个 `{}` ——
+  // 那是"脱敏时顺手把数据改坏"，比漏打码更难发现（导出物里日期变成空对象）。
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return value
   const out = {}
   for (const [k, v] of Object.entries(value)) {
     if (v && typeof v === 'object') out[k] = maskDeepForDemo(v, depth + 1)
@@ -167,6 +180,9 @@ export function maskStringsForDemo (value, names = [], depth = 0) {
   if (Array.isArray(value)) return value.map(v => maskStringsForDemo(v, names, depth + 1))
   if (typeof value === 'string') return maskTextForDemo(value, names)
   if (typeof value !== 'object') return value
+  // 同 maskDeepForDemo：非普通对象原样返回，别把 Date 遍历成 `{}`
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return value
   const out = {}
   for (const [k, v] of Object.entries(value)) out[k] = maskStringsForDemo(v, names, depth + 1)
   return out

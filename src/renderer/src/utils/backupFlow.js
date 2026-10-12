@@ -221,7 +221,7 @@ export async function exportMigrationBackupFlow() {
   }
 
   const payload = migrationBackupPayload(b, BACKUP_VERSION)
-  const filename = `辅导员工作平台-迁移前留底-${toDateStr()}.json`
+  const filename = `辅导员工作平台-升级前自动备份-${toDateStr()}.json`
 
   let ipcError = ''
   if (isElectron()) {

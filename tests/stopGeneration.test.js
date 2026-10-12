@@ -104,7 +104,7 @@ describe('A · 中止是"用户停了"，不是一次故障', () => {
   })
 
   it('有一句人话，且说的是"停止"这件事', () => {
-    expect(narrateFallbackLabel('aborted')).toBe('已停止本地改写，已展示原始结论')
+    expect(narrateFallbackLabel('aborted')).toBe('按你的要求停下了，结论照上')
     // 它不能与"上一条还在处理"共用一句 —— 一个是用户自己按的，一个是没轮到
     expect(narrateFallbackLabel('aborted')).not.toBe(narrateFallbackLabel('busy'))
   })
@@ -181,7 +181,7 @@ describe('B · 停止到底停掉了什么', () => {
     expect(msg.authority.length).toBeGreaterThan(20)
   })
 
-  it('正在润色的那条：停止后换成一句"已停止本地改写"，不是继续转圈', async () => {
+  it('正在润色的那条：停止后换成一句"按你的要求停下了"，不是继续转圈', async () => {
     let pending = null
     globalThis.__llm.available = true
     globalThis.__llm.state = 'ready'
@@ -203,7 +203,7 @@ describe('B · 停止到底停掉了什么', () => {
     await p
 
     expect(msg.narration).toBe('none')
-    expect(msg.narrationLabel).toBe('已停止本地改写，已展示原始结论')
+    expect(msg.narrationLabel).toBe('按你的要求停下了，结论照上')
     expect(msg.content).toBe('') // 半截润色不许留在屏幕上
     expect(generating.value).toBe(false)
   })

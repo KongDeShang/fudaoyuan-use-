@@ -73,7 +73,7 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(4)
     expect(TABS_BLOCK).toContain("label: '模型与联网'")
     expect(TABS_BLOCK).toContain("label: '数据与备份'")
-    expect(TABS_BLOCK).toContain("label: '授权与帮助'")
+    expect(TABS_BLOCK).toContain("label: '授权与更新'")
   })
 
   it('切栏用 v-show 而不是 v-if（v-if 会把填了一半的表单当场销毁）', () => {

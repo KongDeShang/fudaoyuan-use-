@@ -72,30 +72,24 @@ describe('每条回答头上的徽标：一个都没少', () => {
     expect(TPL).not.toContain('权威结论 · 本机数据算出')
   })
 
-  it('权威块那一行**不再条件渲染**：每条回答都必须有来源徽标（阶段 2 的行为变更）', () => {
-    // 旧行为是"有徽标才画"，理由是空 div 会吃掉 margin-bottom 4px、气泡之间多出没来由的缝。
-    // 阶段 2 要求"任意一条回答一眼可辨是谁想的"，于是这一行改为无条件渲染 ——
-    // 四条来源（agent/plan/query/rule）里必然命中一条，**永远不会是空 div**，
-    // 那条理由也就不成立了。这条断言把"不再有 v-if"钉住，防止有人按旧注释把它加回去。
-    expect((PANEL_SRC.match(/v-if="msg\.engine \|\| msg\.corrected > 0"/g) || []).length).toBe(0)
-    expect((PANEL_SRC.match(/<div v-if="msg\.engine \|\| msg\.corrected > 0" class="ans-label">/g) || []).length).toBe(0)
-    expect((PANEL_SRC.match(/<div class="ans-label">/g) || []).length).toBe(3)
+  it('权威块那一行**只在有话说时才画**（工程字眼撤掉之后又回到这条规矩）', () => {
+    // 演进：最早"没徽标就不画" → 阶段 2 加了四态来源徽标、于是无条件常驻 →
+    // 现在"像人一样说话"专项把来源徽标**整批撤掉**，这一行自然又回到条件渲染：
+    // 唯一可能冒出来的是"已按档案纠正 N 处"（那条说的是用户的数据被改过，必须说）。
+    expect((PANEL_SRC.match(/<div v-if="msg\.corrected > 0" class="ans-label">/g) || []).length).toBe(1)
+    expect((PANEL_SRC.match(/<div class="ans-label">/g) || []).length).toBe(2)   // 润色块那两处
   })
 
-  it('⚠️ 三个 .ans-label 都是光板了：润色块那两处本来就常驻，权威块现在也是', () => {
-    // 精确到"这一行 div 是怎么开的"，不用"往前看 N 字有没有 v-if"那种启发式 ——
-    // 润色块的**父 div**（`v-if="msg.narration === 'running'"`）就贴在它前面一行。
-    expect((PANEL_SRC.match(/class="ans-label"/g) || []).length).toBe(3)
-    expect((PANEL_SRC.match(/<div class="ans-label">/g) || []).length).toBe(3)
-  })
-
-  it('四条来源徽标各一支、且互斥（agent / plan / query 用 v-if…v-else-if，规则层兜底 v-else）', () => {
-    expect(PANEL_SRC).toContain("msg.engine === 'agent'")
-    expect(PANEL_SRC).toContain("msg.engine === 'plan'")
-    expect(PANEL_SRC).toContain("msg.engine === 'query'")
-    expect((PANEL_SRC.match(/<span v-else class="ans-badge ans-badge--rule">/g) || []).length).toBe(1)
-    expect(PANEL_SRC).toContain('本机规则引擎 · 秒回')
-    expect(PANEL_SRC).toContain('本地模型思考 · 多步工具')
+  it('来源徽标已**整批撤掉**（本机规则引擎 / 模型查询 / 模型规划 / 本地模型思考 一个字都不该回来）', () => {
+    // 它们是工程语言，摆在回答头上会把"跟你说话"变成"跟你交代流程"。
+    // 想知道这段怎么来的 → 看思考过程面板。
+    // 先去注释再查：这条注释**故意**列了这些词（写清撤的是什么），
+    // 直接查源码会把注释里那几个词当成"又回来了"。
+    const codeOnly = PANEL_SRC.replace(/<!--[\s\S]*?-->/g, '').replace(/^[ \t]*\/\/.*$/gm, '')
+    for (const word of ['本机规则引擎', '模型查询 · 算法核验', '模型规划 · 算法核验', '本地模型思考', '算法核验']) {
+      expect(codeOnly, '又出现了工程字眼：' + word).not.toContain(word)
+    }
+    expect((codeOnly.match(/ans-badge--rule|ans-badge--agent|ans-badge--plan|ans-badge--query/g) || []).length).toBe(0)
   })
 })
 

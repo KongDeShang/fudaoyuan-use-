@@ -99,11 +99,19 @@ describe('复查逮到的两个自己的 bug（回归）', () => {
     expect(CHAT).toContain('answer.id !== \'help\' && answer.id !== \'writeProposal\' && !msgWrite && agentPriorityEnabled()')
   })
 
-  it('Agent 那条路的说明句是专门的一句，不借用「模型写了查询语句」', () => {
-    // 徽标写「本地模型思考 · 多步工具」，说明句却写"模型写了查询语句" —— 同一屏两个说法打架。
-    expect(CHAT).toContain('const MODEL_AGENT_NOTE =')
+  it('三句工程说明**已全部撤掉**（"像人一样说话"专项）', () => {
+    // 原先它们写的是"模型写了查询语句，数字仍由本机算出"这类话 —— 摆在回答下方像免责声明。
+    // 现在三条常量都是空串：数字仍然全部由本机算（铁律没变），只是不再逐条印出来。
+    expect(CHAT).toContain("const MODEL_QUERY_NOTE = ''")
+    expect(CHAT).toContain("const MODEL_AGENT_NOTE = ''")
+    expect(CHAT).toContain("const MODEL_PLAN_NOTE = ''")
     expect(CHAT).toContain('agentUsed ? MODEL_AGENT_NOTE :')
-    expect(CHAT).toContain('模型分多步查了本机数据')
+    // 旧话术一个字都不该留下（这些是用户可见的工程说明）。
+    // 先去注释：注释里**故意**留了旧话术来解释撤掉的是什么。
+    const codeOnly = CHAT.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
+    for (const word of ['模型写了查询语句', '模型分多步查了本机数据', '数字仍由本机算出', '查询数字与写入校验仍由本机完成']) {
+      expect(codeOnly, word).not.toContain(word)
+    }
   })
 })
 

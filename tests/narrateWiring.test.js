@@ -92,7 +92,7 @@ describe('什么时候根本不碰模型', () => {
     messages.value = [msg]
     await narrateMessage(msg, answerOf({ narratable: false, containsNames: true }))
     expect(globalThis.__narrateCalls).toHaveLength(0)
-    expect(msg.narrationLabel).toBe('本条含学生姓名，直接展示原始结论')
+    expect(msg.narrationLabel).toBe('这条涉及学生姓名，就直接给你原始结论了')
   })
 
   it('结论是空的（只有空白）不调模型', async () => {
@@ -137,7 +137,7 @@ describe('结果怎么落到消息上', () => {
     await narrateMessage(msg, answerOf())
     expect(msg.content).toBe('')
     expect(msg.narration).toBe('none')
-    expect(msg.narrationLabel).toBe('改写与原始数据核对不一致，已展示原始结论')
+    expect(msg.narrationLabel).toBe('另一版和你的数据对不上，就没有采用')
   })
 
   it('形状/复读校验没过：文案换成"内容校验"，不把两件事说成一件', async () => {
@@ -147,7 +147,7 @@ describe('结果怎么落到消息上', () => {
     messages.value = [msg]
     globalThis.__narrate = async () => ({ mode: 'fallback', reason: 'shape-question' })
     await narrateMessage(msg, answerOf())
-    expect(msg.narrationLabel).toBe('改写与原始内容核对不一致，已展示原始结论')
+    expect(msg.narrationLabel).toBe('另一版和原始内容对不上，就没有采用')
   })
 
   it('模型加载失败也如实说（沉默才是真正消耗信任的那种失败）', async () => {
@@ -155,7 +155,7 @@ describe('结果怎么落到消息上', () => {
     messages.value = [msg]
     globalThis.__narrate = async () => ({ mode: 'fallback', reason: 'load-failed' })
     await narrateMessage(msg, answerOf())
-    expect(msg.narrationLabel).toBe('本地改写加载失败，已展示原始结论')
+    expect(msg.narrationLabel).toBe('准备中，这次先用原始结论')
   })
 
   it('narrate 意外抛错不把这一轮带崩，照样按"这条没润色"收尾', async () => {
@@ -202,7 +202,7 @@ describe('一次只润色一条', () => {
 
     expect(r2).toBeNull()
     expect(globalThis.__narrateCalls).toHaveLength(1)
-    expect(b.narrationLabel).toBe('上一条还在处理，本条直接展示结论')
+    expect(b.narrationLabel).toBe('上一条还在写，这条先给你结果')
     expect(b.narration).toBe('none')
 
     release({ mode: 'local', text: '好了' })

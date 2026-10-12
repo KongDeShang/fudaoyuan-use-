@@ -129,41 +129,86 @@ describe('演示模式：气泡里的显示投影（第 6 期）', () => {
     expect(msg.authority).toBe('张伟挂科 2 门')   // 不变式：权威全文只被写一次
   })
 })
-describe('AiChatPanel：来源徽标（阶段 2 · 参与度透明）', () => {
+
+describe('AiChatPanel：不再有来源徽标（"像人一样说话"专项）', () => {
   const ANSWER = { ...MSG }
-  const badgeOf = (extra) => {
+  const mountWith = (extra) => {
     messages.value = [{ ...ANSWER, ...extra }]
-    const w = mount(AiChatPanel, MOUNT_OPTS)
-    return w.find('.ans-label').text()
+    return mount(AiChatPanel, MOUNT_OPTS)
   }
 
-  it('规则层（没有 engine）：挂「本机规则引擎 · 秒回」', () => {
-    expect(badgeOf({})).toContain('本机规则引擎 · 秒回')
+  it('规则层回答：任何来源徽标都不出现', () => {
+    const w = mountWith({})
+    expect(w.find('.ans-label').exists()).toBe(false)
+    for (const word of ['本机规则引擎', '模型查询', '模型规划', '本地模型思考', '算法核验']) {
+      expect(w.text(), word).not.toContain(word)
+    }
   })
 
-  it('Agent：挂「本地模型思考 · 多步工具」', () => {
-    expect(badgeOf({ engine: 'agent' })).toContain('本地模型思考 · 多步工具')
+  it('模型的三条路（查询/规划/Agent）也一样不标 —— 那是工程语言', () => {
+    for (const engine of ['query', 'plan', 'agent']) {
+      const w = mountWith({ engine })
+      expect(w.find('.ans-badge').exists(), engine).toBe(false)
+      expect(w.text(), engine).not.toContain('算法核验')
+    }
   })
 
-  it('模型查询 / 模型规划：仍是原来那两句（没被新分支挤掉）', () => {
-    expect(badgeOf({ engine: 'query' })).toContain('模型查询 · 算法核验')
-    expect(badgeOf({ engine: 'plan' })).toContain('模型规划 · 算法核验')
+  it('唯一保留的徽标：数据被档案纠正过 N 处（用户必须知道的事）', () => {
+    const w = mountWith({ engine: 'query', corrected: 2 })
+    expect(w.find('.ans-label').text()).toContain('已按档案纠正 2 处')
   })
 
-  it('四条路**互斥**：一条回答只挂一个来源徽标', () => {
-    // 原来的写法是 v-if plan / v-else-if query —— 规则层不设 engine 于是整行不画。
-    // 现在补了 agent 与 rule 两支，仍必须只出一支（否则会同时印两句来源，自相矛盾）
-    const rule = badgeOf({})
-    expect(rule).not.toContain('模型查询')
-    expect(rule).not.toContain('模型规划')
-    expect(rule).not.toContain('本地模型思考')
-    const agent = badgeOf({ engine: 'agent' })
-    expect(agent).not.toContain('本机规则引擎')
+  it('没有可说的就不画那一行（空 div 会吃掉 4px 间距）', () => {
+    expect(mountWith({ corrected: 0 }).find('.ans-label').exists()).toBe(false)
+  })
+})
+
+describe('人话占主位（档位 ≥3B 且这段过了核对）', () => {
+  const HUMAN = { ...MSG, shown: '这个月两个人有考勤，平均 50%。丁一一次都没来。',
+    authority: '本月有考勤记录的学生 2 名，平均出勤率 50%',
+    content: '这个月两个人有考勤，平均 50%。丁一一次都没来。',
+    narration: 'done',
+    originalShown: '本月有考勤记录的学生 2 名，平均出勤率 50%',
+    humanPrimary: true }
+
+  it('正文是人话，原结论收进「看具体数字」', async () => {
+    messages.value = [HUMAN]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+    expect(w.find('.ans-block--authority').text()).toContain('丁一一次都没来')
+    const det = w.find('.ans-original')
+    expect(det.exists()).toBe(true)
+    expect(det.find('summary').text()).toContain('看具体数字')
+    expect(det.text()).toContain('平均出勤率 50%')
   })
 
-  it('纠正徽标与来源徽标并存（两件事，各说各的）', () => {
-    const text = badgeOf({ engine: 'query', corrected: 2 })
-    expect(text).toContain('模型查询 · 算法核验')
-    expect(text).toContain('已按档案纠正 2 处')
+  it('已经上了主位的那段，不再在下面重复一遍', async () => {
+    messages.value = [HUMAN]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+    expect(w.find('.ans-block--narration').exists()).toBe(false)
+  })
+
+  it('没上主位的老样子不变：原文在正文、人话在下面', async () => {
+    messages.value = [{ ...HUMAN, humanPrimary: false, originalShown: undefined, shown: HUMAN.authority }]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+    expect(w.find('.ans-original').exists()).toBe(false)
+    expect(w.find('.ans-block--authority').text()).toContain('平均出勤率 50%')
+    expect(w.find('.ans-block--narration').exists()).toBe(true)
+  })
+})
+
+describe('深度思考默认折叠（参照豆包）', () => {
+  it('有 trace 时：折在 <details> 里，默认不展开', async () => {
+    // 过程该"随时可查"，不该"永远挡在前面"。折叠只改默认露多少，DOM 一直在。
+    messages.value = [{ ...MSG, trace: [{ kind: 'action', toolId: 'attendance.context', label: '查了本月的考勤记录' }] }]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+    const det = w.find('details.ans-think')
+    expect(det.exists()).toBe(true)
+    expect(det.find('summary').text()).toContain('深度思考')
+    expect(det.element.hasAttribute('open')).toBe(false)   // 默认折叠
+    expect(w.findAllComponents(AgentTracePanel).length).toBe(1)   // 面板仍在（能查到）
   })
 })

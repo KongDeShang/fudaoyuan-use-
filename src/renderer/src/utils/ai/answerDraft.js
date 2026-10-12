@@ -18,6 +18,8 @@
  */
 
 import { extractNumbers } from './narrateValidators'
+// 「接下来可以问什么」的追问生成（答案级的兜底，见下面 suggest 那一行）
+import { followUpsFor } from './answerFollowups'
 
 export const ANSWER_CONTRACT_VERSION = 1
 
@@ -73,7 +75,11 @@ export function assembleAnswer(id, title, draft) {
     // 与正文说的能力是两份各自演化的清单。
     // 只在 lines 之外单独成一列 —— 它不进 text/plain，**不参与数字白名单**：
     // 这些是问法不是结论，用户点下去之后才由 answerQuestion 现算。
-    suggest: pickSuggest(draft.suggest),
+    // 兜底补一次追问：数据类意图的 draft 自己不带 suggest（只有多意图合并、
+    // 学生类、兜底那三条路在调用点传），于是"考勤怎么样"这类最常见的问题
+    // 反而没有"接下来可以问什么"。放在**这个漏斗**里补，一处覆盖全部路径。
+    // 显式传了的照旧优先（pickSuggest 会过滤掉空的）。
+    suggest: pickSuggest(draft.suggest) || followUpsFor([id]),
     // 这句问法是"没头没尾"（"我该怎么办"）还是"跑题"（"今天天气"）。
     // 界面据此换兜底块的引导语；两句话该说的话不一样，答案层比界面更清楚是哪一种。
     clarify: !!draft.clarify,

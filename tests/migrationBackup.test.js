@@ -144,7 +144,7 @@ describe('落点：先 IndexedDB，写不进去才退回 localStorage', () => {
   it('两处都写不进去 → 抛（契约③：没有退路就不动用户的数据）', async () => {
     globalThis.indexedDB = fakeIndexedDB({ failPut: true }).api
     globalThis.localStorage = fakeLocalStorage({ throwOnSet: true })
-    await expect(writeMigrationBackup(snapshot())).rejects.toThrow('留底写不进去')
+    await expect(writeMigrationBackup(snapshot())).rejects.toThrow('升级前的自动备份写不进去')
   })
 })
 

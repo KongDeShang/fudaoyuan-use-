@@ -17,10 +17,12 @@ describe('formatAgentTrace', () => {
     expect(formatAgentTrace([])).toEqual([])
     expect(formatAgentTrace('x')).toEqual([])
   })
-  it('一条动作 = 思路 + 调用两行（思路为空时只出调用那行）', () => {
+  it('一条动作 = 思路 + 动作两行（思路为空时只出动作那行）', () => {
     const withThought = formatAgentTrace([action('class.score', { className: '计算机1班' }, '先看成绩')])
     expect(withThought.map(i => i.kind)).toEqual(['thought', 'action'])
-    expect(withThought[1].text).toContain('class.score')
+    // 2.3.1 说人话：英文 toolId 不再出现，换成动作短语（未识别意图时给通用说法）
+    expect(withThought[1].text).not.toContain('class.score')
+    expect(withThought[1].text).toContain('查了相关数据')
     expect(withThought[1].text).toContain('计算机1班')
     expect(formatAgentTrace([action('task.summary', {})]).map(i => i.kind)).toEqual(['action'])
   })
@@ -47,7 +49,7 @@ describe('formatAgentTrace', () => {
       action('a.one', {}, ''), obs('一', true),
       action('b.two', {}, ''), obs('二', true)
     ], { maxItems: 2 })
-    expect(items.map(i => i.text)).toEqual(['b.two', '二'])
+    expect(items.map(i => i.text)).toEqual(['查了相关数据', '二'])
   })
 })
 

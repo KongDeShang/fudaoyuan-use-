@@ -73,7 +73,7 @@
     </div>
 
     <!-- ③ 元数据 -->
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="90px" class="meta-form">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="90px" class="meta-form" scroll-to-error>
       <el-form-item label="标题" prop="title">
         <el-input v-model="form.title" placeholder="政策标题" />
       </el-form-item>
