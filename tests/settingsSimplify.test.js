@@ -162,3 +162,37 @@ describe('批次九 · 数据体检收成一行，但 /health 那一页不许跟
     expect(stripComments(dataCheck)).not.toMatch(/\buseRoute\(/)
   })
 })
+
+/**
+ * B 批（2.3.4）：设置页简洁化的收尾三条。B5（弹窗关闭确认）在 EditorModal 里
+ * 已有 guardClose，本批不新增；B2 的按钮删除、B3 的反馈卡折叠、B4 的说明折叠
+ * 都属"删了不报错、只有看页面才发现"一类，所以照本套件的惯例钉在源码上。
+ */
+describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡折叠', () => {
+  const settings = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), '../src/renderer/src/views/Settings.vue'),
+    'utf8'
+  )
+
+  it('「保存学期设置」按钮已删（watch(settingsForm) 对全部字段 500ms 即改即存）', () => {
+    expect(settings).not.toContain('保存学期设置')
+    // 留一行话告诉用户"不用点保存"，别让页面看起来像"没保存"
+    expect(settings).toContain('改动自动保存')
+  })
+
+  it('显示模式卡：三段 pref-desc 全部折进行内 ⓘ，卡面只剩控件', () => {
+    const card = settings.slice(settings.indexOf('id="sec-display"'), settings.indexOf('sec-models'))
+    expect(card).not.toContain('class="pref-desc"')
+    expect((card.match(/pref-info/g) || []).length).toBeGreaterThanOrEqual(3)
+    // 折进 ⓘ 的关键信息不能真丢：主题联动与低档位限制两句话必须在
+    expect(card).toContain('同一份设置')
+    expect(card).toContain('低于 7B')
+  })
+
+  it('AI 回答反馈收进「更多」折叠且标注开发者用；收件邮箱仍在（saveFeedbackEmailDirect 不得消失）', () => {
+    expect(settings).toContain('fbMoreOpen')
+    expect(settings).toContain('开发者用')
+    expect(settings).toContain('saveFeedbackEmailDirect')
+    expect(settings).not.toContain('应用内置的中继')  // E5 后这句话已失真，不许回来
+  })
+})

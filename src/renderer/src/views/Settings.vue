@@ -236,12 +236,11 @@
               </el-radio-group>
               <div class="form-tip" style="width: 100%">设置后心理摸排默认按该周期组织，每个周期全员摸排一次</div>
             </el-form-item>
-            <el-form-item>
-              <el-button type="primary" class="save-btn" @click="saveSettings">
-                <el-icon><Check /></el-icon> 保存学期设置
-              </el-button>
-            </el-form-item>
           </el-form>
+          <!-- B2（2.3.4）：学期卡那个手动保存按钮已删 —— watch(settingsForm) 对含学期
+               三项在内的全部字段做 500ms 即改即存（与基本信息卡同一套），
+               按钮只剩重复确认这一个作用。 -->
+          <p class="form-tip" style="width:100%">改动自动保存，无需手动操作</p>
         </el-card>
         <!-- ── 显示（批次九：原独立一栏，并进「基本信息」）──
              它只有一个三选一，占一整栏九成是留白。 -->
@@ -275,16 +274,25 @@
             </el-radio-button>
           </el-radio-group>
           <div class="pref-row">
-            <span class="pref-row__label">启动动画（开机过场 + 界面锁）</span>
+            <span class="pref-row__label">
+              启动动画（开机过场 + 界面锁）
+              <el-tooltip content="与顶栏右上角的太阳/月亮图标是同一份设置，改哪边都一样；关掉后启动与托盘还原直接进界面锁。" placement="top">
+                <el-icon class="pref-info"><InfoFilled /></el-icon>
+              </el-tooltip>
+            </span>
             <el-switch v-model="startupAnim" @change="onStartupAnimChange" />
           </div>
-          <p class="pref-desc">与顶栏右上角那个太阳/月亮图标是同一份设置，改哪边都一样。关掉启动动画后，启动与托盘还原直接进界面锁。</p>
           <!--
             演示模式（第 6 期）：录屏演示时点一下「导出」就会把学生姓名带出去 ——
             这个开关管的是**凡是离开界面的东西**都走同一份脱敏（见 utils/demoMask.js）。
           -->
           <div class="pref-row">
-            <span class="pref-row__label">演示模式（导出的档案打码）</span>
+            <span class="pref-row__label">
+              演示模式（导出的档案打码）
+              <el-tooltip content="打开后，导出的档案（Markdown / JSON）里的姓名、学号、电话、身份证、住址会打码，文件末尾附一句说明；界面上的数据不受影响。录屏演示时用，讲完记得关掉。" placement="top">
+                <el-icon class="pref-info"><InfoFilled /></el-icon>
+              </el-tooltip>
+            </span>
             <el-switch v-model="demoMode" />
           </div>
           <!--
@@ -294,11 +302,14 @@
             门后还有档位（只有 7B 尝试）与引擎就绪两道门，模型没就绪时这条开关不起作用。
           -->
           <div class="pref-row">
-            <span class="pref-row__label">AI 思考（复杂问题先让本地模型多想一遍）</span>
+            <span class="pref-row__label">
+              AI 思考（复杂问题先让本地模型多想一遍）
+              <el-tooltip content="一句话问了几件事、要对比、要看趋势时，先让本地模型分多步查一遍（推理过程显示在回答上方）；规则算出的答案始终是底线。模型档位低于 7B 时这条开关不起作用。" placement="top">
+                <el-icon class="pref-info"><InfoFilled /></el-icon>
+              </el-tooltip>
+            </span>
             <el-switch v-model="agentFirst" />
           </div>
-          <p class="pref-desc">开着时，一句话里问了好几件事、要对比、要看趋势这类问题，会先让本地模型分多步查一遍（推理过程会显示在回答上方）；规则算出的答案始终是底线，模型跑不出来或与规则答案对不上时，直接用它。模型档位低于 7B 时这条开关不起作用。</p>
-          <p class="pref-desc">打开后，导出的档案（Markdown / JSON）里的姓名、学号、电话、身份证、住址会打码，文件末尾附一句说明。界面上的数据不受影响 —— 录屏演示时用，讲完记得关掉。</p>
         </el-card>
       </section>
 
@@ -859,38 +870,35 @@
             发不出去时，也可以存成一个反馈包自己传。
           </p>
 
-          <!-- 反馈发送（1.4 · 用户用自己的邮箱发）：收件邮箱在这里填（默认开发者的 QQ）。
-               发信走应用内置的中继（开发者 QQ SMTP），用户只需在反馈对话框填自己邮箱收
-               一封验证码、验证后即可发送 —— 无需配置任何发件邮箱或授权码。
-               ⚠️ 它**撤不得**：批次六把反馈对话框极简化时，是把这两项（收件邮箱 + SMTP 说明）
-               **搬到设置页**来的，不是删掉 —— tests/batchSix.test.js 钉着"撤掉的东西不许悄悄
-               回来"。无脑易用性专项（2.2）曾建议把这一项从设置页拿掉，被那条用例拦下；
-               真要减少困惑，方向是把它标注成"开发者项"或收进已有的隐藏高级区，而不是删。 -->
+          <!-- 反馈收件邮箱（1.4 引入）：反馈最终落到哪个信箱。E5 之后发件改走
+               用户自备的 SMTP（首次发反馈时在对话框里填一次），这一项只管"送到哪"。
+               ⚠️ 它**撤不得**：收件邮箱是这条反馈通道的落点配置，撤了用户就不知道
+               反馈去了哪；真要减少卡面占用，方向是压成一行 / 折进详情（B3 就是这么做的），
+               不是删。tests/settingsPanes.test.js 钉着 saveFeedbackEmailDirect 必须在。 -->
           <el-divider class="fb-divider" />
-          <div class="feedback-config">
-            <div class="config-title">反馈收件邮箱</div>
-            <el-form label-position="top" class="config-form">
-              <el-form-item label="接收反馈邮箱">
-                <el-input
-                  v-model="feedbackEmail"
-                  placeholder="反馈发到这个邮箱"
-                  aria-label="接收反馈邮箱"
-                  @change="saveFeedbackEmailDirect"
-                />
-              </el-form-item>
-            </el-form>
-            <p class="card-hint" style="margin:10px 0 0">
-              发信用应用内置的中继，你只需在「意见反馈」里填自己的邮箱、收一封验证码
-              验证即可发送，无需懂 SMTP。
-            </p>
+          <!-- B3（2.3.4）：收件邮箱压成一行，说明折进 ⓘ。E5 之后发信走**用户自备的
+               SMTP**（首次发反馈时在对话框里填一次），这里那句"内置中继"已失真。 -->
+          <div class="feedback-config feedback-config--row">
+            <span class="config-title" style="white-space:nowrap">反馈收件邮箱</span>
+            <el-input
+              v-model="feedbackEmail"
+              placeholder="反馈发到这个邮箱"
+              aria-label="接收反馈邮箱"
+              class="fb-email-input"
+              @change="saveFeedbackEmailDirect"
+            />
+            <el-tooltip content="发反馈用你自己的邮箱：首次点「发送验证码」时按提示填一次发件邮箱（SMTP），存在本机，之后不再重复。这里只改「反馈送到哪个信箱」。" placement="top">
+              <el-icon class="pref-info"><InfoFilled /></el-icon>
+            </el-tooltip>
           </div>
 
           <!-- AI 回答反馈记录（2.3.1）：回答下的「有用 / 答得不对」落在这里。
                只存本机、不进网络；每条可回看、可撤回；一键复制成 JSON 给开发者
                当回归用例（谁标错的、原问法、当时的答案都在，问题复现不用再猜）。 -->
           <el-divider class="fb-divider" />
-          <div class="feedback-config">
-            <div class="config-title">AI 回答反馈（{{ feedbackList.length }}）</div>
+          <!-- B3（2.3.4）：整块收进「更多」折叠 —— 功能一个不少，只是默认不占卡面。 -->
+          <el-collapse v-model="fbMoreOpen" class="data-details fb-more">
+            <el-collapse-item name="fb" :title="`AI 回答反馈（${feedbackList.length}）· 开发者用`">
             <p class="card-hint" style="margin:0 0 10px">
               在 AI 助手每条回答下点「有用 / 答得不对」会记到这里。标错的问法可以
               复制给开发者，当回归用例。
@@ -912,7 +920,8 @@
             <el-button v-if="feedbackList.length" size="small" plain @click="copyFeedbackJson">
               <el-icon><CopyDocument /></el-icon> 复制成 JSON（做回归用例）
             </el-button>
-          </div>
+            </el-collapse-item>
+          </el-collapse>
         </el-card>
 
         <!--
@@ -1442,6 +1451,9 @@ function toArr(v) {
 // classes 于 2026-10-06 从这里移出：班级清单改由下面的「班级清单」卡直接读写
 // `store.settings.classes`。留在这里的话会出现两份真相 —— 用户在班级卡里加了
 // 一个班，再点「保存身份信息」，这个表单里那份旧数组会把新班覆盖掉。
+// B3（2.3.4）：AI 回答反馈列表默认收起
+const fbMoreOpen = ref([])
+
 const settingsForm = reactive({
   school: '',
   department: '',
@@ -2705,4 +2717,8 @@ function downloadTemplate() {
 .info-row:last-child { border-bottom: none; }
 .info-label { font-size: 13px; color: var(--text-3); }
 .info-value { font-size: 13.5px; font-weight: 500; color: var(--text-1); }
+.feedback-config--row { display: flex; align-items: center; gap: 8px; }
+.feedback-config--row .fb-email-input { flex: 1; }
+.pref-info { margin-left: 4px; vertical-align: -2px; color: var(--el-text-color-secondary); cursor: help; font-size: 14px; }
+.fb-more { border-top: none; --el-collapse-border-color: transparent; }
 </style>
