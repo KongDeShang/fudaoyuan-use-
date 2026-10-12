@@ -13,6 +13,32 @@
       <p class="page-sub">你是谁、用哪个模型、数据放在哪儿、现在是什么档位</p>
     </div>
 
+    <!-- 设置搜索（2.3.4）：输入关键词 → 列出命中的设置卡 → 点击自动切栏并滚动高亮 -->
+    <div class="settings-search">
+      <el-input
+        v-model="settingsQuery"
+        clearable
+        placeholder="搜索设置项，如：备份、模型、邮箱、自动更新…"
+        aria-label="搜索设置项"
+        class="settings-search__input"
+      >
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <div v-if="settingsQuery.trim()" class="settings-search__results">
+        <button
+          v-for="s in filteredSections"
+          :key="s.key"
+          type="button"
+          class="settings-search__item"
+          @click="goSection(s)"
+        >
+          <span class="settings-search__item-title">{{ s.title }}</span>
+          <span class="settings-search__item-tab">{{ tabLabel(s.tab) }}</span>
+        </button>
+        <div v-if="!filteredSections.length" class="settings-search__empty">没有匹配的设置项</div>
+      </div>
+    </div>
+
     <div class="settings-stack">
       <!-- 上部导航栏（批次六立、批次九并成 4 栏）：把原来的两个页签（常用设置 / 系统管理）
            改成按类分栏。批次六分了 7 栏，结果是"一个控件也占一整栏"——
@@ -32,7 +58,7 @@
       <!-- ── 1 基本信息（批次九：原「个人信息」+「班级与学期」+「显示」）── -->
       <section v-show="activeSettingsTab === 'profile'" class="settings-pane">
       <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
-        <el-card shadow="never" class="settings-card profile-card">
+        <el-card id="sec-profile" shadow="never" class="settings-card profile-card">
           <div class="profile-brief profile-brief--clickable" role="button" tabindex="0" v-activate @click="toggleProfileForm" @keydown.enter="toggleProfileForm">
             <div class="profile-brief__avatar">{{ briefInitial }}</div>
             <div class="profile-brief__info">
@@ -60,6 +86,15 @@
                 <el-form-item label="姓名">
                   <el-input v-model="settingsForm.userName" placeholder="您的姓名" />
                 </el-form-item>
+                <el-form-item label="性别">
+                  <el-radio-group v-model="settingsForm.userGender">
+                    <el-radio value="男">男</el-radio>
+                    <el-radio value="女">女</el-radio>
+                  </el-radio-group>
+                  <span class="form-readonly" style="margin-left: 12px; font-size: 12px; color: var(--text-3)">
+                    决定对话里你的动画头像
+                  </span>
+                </el-form-item>
                 <el-form-item label="管理年级">
                   <el-select v-model="settingsForm.grade" multiple filterable allow-create default-first-option placeholder="选择管理年级（可多选）" style="width: 100%">
                     <el-option v-for="g in GRADES" :key="g" :label="g" :value="g" />
@@ -77,9 +112,7 @@
                   </span>
                 </el-form-item>
                 <el-form-item>
-                  <el-button type="primary" class="save-btn" @click="saveSettings">
-                    <el-icon><Check /></el-icon> 保存身份信息
-                  </el-button>
+                  <span class="form-autosave">改动自动保存，无需点按钮</span>
                 </el-form-item>
               </el-form>
             </el-collapse-item>
@@ -88,7 +121,7 @@
         <!-- ── 班级清单与班级档案（批次 1）──
              批次九：原「班级与学期」栏并进「基本信息」——
              这几张卡合起来才是"改自己的名字、认领自己的班"，分成两栏要点两次。 -->
-        <el-card ref="classCardEl" shadow="never" class="settings-card">
+        <el-card id="sec-class" ref="classCardEl" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🏫 班级清单</span>
@@ -174,7 +207,7 @@
         </el-card>
 
         <!-- 学期与摸排 -->
-        <el-card shadow="never" class="settings-card">
+        <el-card id="sec-semester" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🗓 学期与摸排</span>
@@ -224,7 +257,7 @@
           这里只是不再提供"改"的界面：不迁移、不清理、不写 SCHEMA_VERSION。
         -->
         <!-- 显示模式 -->
-        <el-card shadow="never" class="settings-card">
+        <el-card id="sec-display" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🌗 显示模式</span>
@@ -270,7 +303,7 @@
       </section>
 
       <!-- ── 2 模型与联网（批次九：原「本地模型」+ 原「网络」）── -->
-      <section v-show="activeSettingsTab === 'models'" class="settings-pane">
+      <section id="sec-models" v-show="activeSettingsTab === 'models'" class="settings-pane">
         <!-- 「连接外部网络」开关（批次八 · 8A）放在**最上面**：开关本身的状态在主进程
              （渲染层的设置存在浏览器数据库里，主进程读不到），这一面只是它的操作面
              —— 见 utils/netAccess.js。
@@ -303,7 +336,7 @@
              现在：卡面两个动词 + 一行备份状态；其余收进「详情与更多操作」。
              「更新前备份」例外：它的「回滚到这份」是更新出问题时唯一的救命入口，
              所以卡面留一行可点的"有 N 份更新前备份"，展开才是列表。 -->
-        <el-card shadow="never" class="settings-card">
+        <el-card id="sec-backup" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">💾 换机与备份</span>
@@ -512,7 +545,7 @@
           记了东西却看不到、删不掉，用户只能猜；而记忆会进每一轮的提示词，猜错就一直在错。
           这里只读/删记忆本身，不碰任何学生数据。
         -->
-        <el-card shadow="never" class="settings-card">
+        <el-card id="sec-ai" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🧠 AI 记忆</span>
@@ -551,7 +584,7 @@
              原先一块卡面把这两句 + 一份子目录明细全摊开，现在压成一行 + 详情。
              块本身保留：这是全页唯一的**只读**块（app:storageInfo 不写任何数据，
              与备份、与迁移都无关）。 -->
-        <el-card shadow="never" class="settings-card">
+        <el-card id="sec-storage" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">💽 数据与存储</span>
@@ -633,7 +666,7 @@
              批次六又加一道条件：**没有留底、也没有出错时整张卡不出现**。
              这台机器上从没迁过（绝大多数人），卡面就只剩一句"还没有留底" ——
              那不是信息，是噪音；真发生时它自己会冒出来。 -->
-        <el-card v-if="showMigrationCard" shadow="never" class="settings-card">
+        <el-card v-if="showMigrationCard" id="sec-migrate" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🧬 数据迁移</span>
@@ -736,7 +769,7 @@
                  由 utils/tierDoc.js 现算一份给浏览器看（那是唯一不会手抄错的做法）；
                · 版本号那一行并进卡底（原「应用信息」卡整卡撤掉）。
              激活码的输入框与验签流程原样保留：它是这一卡真正要干的事。 -->
-        <el-card shadow="never" class="settings-card">
+        <el-card id="sec-license" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🔑 授权与升级</span>
@@ -812,7 +845,7 @@
              环境信息打包发出去"。留下用户真正会点的那一个。
              「接收反馈的邮箱」搬进了反馈对话框：它只影响那个「用邮件发送」按钮，
              摆在按钮旁边才说得通（设置页这边只负责存）。 -->
-        <el-card shadow="never" class="settings-card">
+        <el-card id="sec-help" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">💬 帮助与反馈</span>
@@ -890,7 +923,7 @@
           的常态）必须当面说清，否则用户点一下"检查更新"没反应、或者永远显示"已是最新"，
           会以为自己站在最新版上。
         -->
-        <el-card shadow="never" class="settings-card">
+        <el-card id="sec-update" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🔄 软件更新</span>
@@ -1113,6 +1146,45 @@ const SETTINGS_TABS = [
   { key: 'tier', icon: '🔑', label: '授权与更新' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
+
+// ===== 设置搜索（2.3.4）：栏内卡片定位。kw 是"用户会怎么叫它"的常见说法。 =====
+const SETTINGS_SECTIONS = [
+  { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份 保存' },
+  { key: 'sec-class', tab: 'profile', title: '班级清单', kw: '班级 班主任 班级档案 名单' },
+  { key: 'sec-semester', tab: 'profile', title: '学期与摸排', kw: '学期 摸排 心理 时间' },
+  { key: 'sec-display', tab: 'profile', title: '显示模式', kw: '显示 主题 深色 浅色 配色 外观' },
+  { key: 'sec-models', tab: 'models', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
+  { key: 'sec-backup', tab: 'data', title: '换机与备份', kw: '备份 换机 导出 导入 恢复 存档' },
+  { key: 'sec-ai', tab: 'data', title: 'AI 记忆', kw: 'AI 记忆 对话 记录 记住' },
+  { key: 'sec-storage', tab: 'data', title: '数据与存储', kw: '存储 空间 清理 数据 体积' },
+  { key: 'sec-migrate', tab: 'data', title: '数据迁移', kw: '迁移 旧版 升级数据' },
+  { key: 'sec-license', tab: 'tier', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
+  { key: 'sec-help', tab: 'tier', title: '帮助与反馈', kw: '帮助 反馈 意见 邮箱 诊断' },
+  { key: 'sec-update', tab: 'tier', title: '软件更新', kw: '更新 版本 自动更新 新版本' }
+]
+const settingsQuery = ref('')
+const filteredSections = computed(() => {
+  const q = String(settingsQuery.value || '').trim().toLowerCase()
+  if (!q) return []
+  return SETTINGS_SECTIONS.filter(s => {
+    const hay = `${s.title} ${s.kw}`.toLowerCase()
+    return q.split(/\s+/).every(part => hay.includes(part))
+  })
+})
+function tabLabel(key) {
+  return SETTINGS_TABS.find(t => t.key === key)?.label || key
+}
+function goSection(s) {
+  settingsQuery.value = ''
+  if (activeSettingsTab.value !== s.tab) activeSettingsTab.value = s.tab
+  nextTick(() => {
+    const el = document.getElementById(s.key)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    el.classList.add('settings-card--flash')
+    setTimeout(() => el.classList.remove('settings-card--flash'), 2000)
+  })
+}
 
 // 支持 /settings?tab=models 这种直达：AI 面板的空态指路、试用徽章的「去设置」、
 // 试用到期的提示都往这儿跳。老的栏目名留作别名 ——
@@ -1374,6 +1446,7 @@ const settingsForm = reactive({
   school: '',
   department: '',
   userName: '',
+  userGender: '男',
   grade: [],
   semesterLabel: '',
   semesterStart: '',
@@ -1526,6 +1599,7 @@ onMounted(async () => {
       school: saved.school || '',
       department: saved.department || '',
       userName: saved.userName || saved.counselor || '',
+      userGender: saved.userGender === '女' ? '女' : '男',
       grade: toArr(saved.grade),
       semesterLabel: saved.semesterLabel || '',
       semesterStart: saved.semesterStart || '',
@@ -1548,16 +1622,27 @@ onMounted(async () => {
   // 迁移前留底（批次六 · 8c）。落点在评审 0.4 换成了 IndexedDB，已经是异步读；
   // 启动时 prime 过一次，这里补读一次只是为了覆盖「缓存还没就绪」的窗口。
   await loadMigrationBackup()
+  // 身份表单初始化完毕，之后才允许即改即存（2.3.4）
+  profileFormReady = true
 })
 
-function saveSettings() {
+function saveSettings(silent = false) {
   const merged = { ...store.settings, ...settingsForm }
   // 兼容旧键：姓名统一存 userName
   if (merged.userName) merged.counselor = merged.userName
   store.settings = merged
   store.markDirty('settings')
-  ElMessage.success('设置已保存')
+  if (!silent) ElMessage.success('设置已保存')
 }
+
+// ===== 即改即存（2.3.4）：基本信息卡改动后 500ms 自动落盘，不再点「保存」 =====
+let profileFormReady = false
+let profileSaveTimer = null
+watch(settingsForm, () => {
+  if (!profileFormReady) return
+  clearTimeout(profileSaveTimer)
+  profileSaveTimer = setTimeout(() => saveSettings(true), 500)
+}, { deep: true })
 
 // 毕业归档的逻辑 2026-10-06 搬到了 components/student/GraduateArchiveDialog.vue
 // （入口在「往届毕业生」页）。
@@ -2204,6 +2289,32 @@ function downloadTemplate() {
 <style scoped>
 .settings-view { max-width: 920px; margin: 0 auto; }
 .settings-stack { display: flex; flex-direction: column; }
+
+/* ===== 设置搜索（2.3.4）===== */
+.settings-search { position: relative; max-width: 420px; margin-bottom: 14px; }
+.settings-search__results {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30;
+  max-height: 320px; overflow-y: auto;
+  background: var(--card, #fff); border: 1px solid var(--line-2);
+  border-radius: 10px; box-shadow: 0 12px 30px rgba(30,41,59,0.14);
+  padding: 6px;
+}
+.settings-search__item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; padding: 9px 12px; border: 0; border-radius: 8px;
+  background: transparent; cursor: pointer; font: inherit; text-align: left;
+}
+.settings-search__item:hover { background: var(--accent-soft, rgba(107,138,255,0.12)); }
+.settings-search__item-title { font-size: 14px; color: var(--text-1); }
+.settings-search__item-tab { font-size: 12px; color: var(--text-3); flex: none; }
+.settings-search__empty { padding: 12px; font-size: 13px; color: var(--text-3); text-align: center; }
+/* 搜索命中：卡片短暂高亮提示"就是这里" */
+.settings-card--flash { animation: settings-flash 2s ease; }
+@keyframes settings-flash {
+  0%, 60% { box-shadow: 0 0 0 3px var(--accent, #6B8AFF); }
+  100% { box-shadow: none; }
+}
+
 
 /* ===== 上部导航栏 + 6 个栏目（批次六）=====
    原先是一个 el-tabs（常用设置 / 系统管理）—— 按"是哪一批加进来的"分屏，

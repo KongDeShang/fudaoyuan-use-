@@ -79,7 +79,7 @@
       </div>
 
       <div v-if="!messages.length" class="chat-welcome">
-        <div class="chat-welcome__icon">🤖</div>
+        <img class="chat-welcome__icon" :src="AI_AVATAR" alt="AI 助手">
         <div class="chat-welcome__title">AI 助手</div>
         <div class="chat-welcome__desc">
           直接问，秒回。可以问学生信息（「马娜的电话/宿舍/成绩」），
@@ -123,9 +123,9 @@
         'chat-msg--hit': isHit(msg),
         'chat-msg--muted': searching && searchQuery.trim() && !isHit(msg)
       }]" :data-mid="msg.id">
-        <div class="chat-msg__avatar">
-          <span v-if="msg.role === 'user'">👤</span>
-          <span v-else>🤖</span>
+        <div class="chat-msg__avatar" :class="`chat-msg__avatar--${msg.role}`">
+          <img v-if="msg.role === 'user'" :src="userAvatar" alt="我" class="chat-msg__avatar-img">
+          <img v-else :src="AI_AVATAR" alt="AI 助手" class="chat-msg__avatar-img">
         </div>
         <!-- 助手消息两块并列：**权威结论在上、润色在下**。
              上块是数字的唯一来源（本机算法算出，模型只负责"查什么/做什么"，
@@ -544,7 +544,9 @@
       </div>
 
       <div v-if="busy" class="chat-msg chat-msg--assistant">
-        <div class="chat-msg__avatar">🤖</div>
+        <div class="chat-msg__avatar chat-msg__avatar--assistant">
+        <img :src="AI_AVATAR" alt="AI 助手" class="chat-msg__avatar-img">
+      </div>
         <div class="chat-msg__content">
           <div class="typing-indicator">
             <span></span><span></span><span></span>
@@ -622,6 +624,7 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue'
 
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
+import { avatarFor, AI_AVATAR } from '../../utils/avatar'
 import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
@@ -654,6 +657,8 @@ defineProps({
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+/** 用户（辅导员）动画头像：按「设置 → 基本信息 → 性别」区分男女，默认男 */
+const userAvatar = computed(() => avatarFor(store.settings?.userGender))
 const messagesRef = ref(null)
 /**
  * 当前档位（基础版/标准版/…）。**只在这里读**，读出来随每次提问交给 chatSession ——
@@ -1283,8 +1288,8 @@ async function openReport (msg) {
   animation: welcome-fade-in 0.5s var(--ease) both}
 .ai-panel--compact .chat-welcome { padding: 20px 8px; }
 @keyframes welcome-fade-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-.chat-welcome__icon { font-size: 48px; margin-bottom: 12px; animation: welcome-icon-bounce 0.6s var(--ease) 0.2s both; }
-.ai-panel--compact .chat-welcome__icon { font-size: 34px; margin-bottom: 8px; }
+.chat-welcome__icon { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; margin-bottom: 12px; box-shadow: 0 8px 22px rgba(107, 138, 255, 0.35); animation: welcome-icon-bounce 0.6s var(--ease) 0.2s both; }
+.ai-panel--compact .chat-welcome__icon { width: 52px; height: 52px; margin-bottom: 8px; }
 @keyframes welcome-icon-bounce { from { opacity: 0; transform: scale(0.5); } 60% { transform: scale(1.15); } to { opacity: 1; transform: scale(1); } }
 .chat-welcome__title { font-size: 20px; font-weight: 700; color: var(--text-1); margin-bottom: 8px; }
 .chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.6; margin-bottom: 16px; }
@@ -1300,8 +1305,9 @@ async function openReport (msg) {
 .ai-panel--compact .chat-msg { gap: 8px; }
 @keyframes chat-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .chat-msg--user { flex-direction: row-reverse; }
-.chat-msg__avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--card-2, #fafafa); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
-.ai-panel--compact .chat-msg__avatar { width: 26px; height: 26px; font-size: 14px; }
+.chat-msg__avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
+.chat-msg__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ai-panel--compact .chat-msg__avatar { width: 26px; height: 26px; }
 /* 抽屉窄，最大宽度放到 88% —— 80% 在 420px 的抽屉里会把每条结论折成七八行 */
 .chat-msg__content { max-width: 88%; min-width: 0; }
 .ai-panel--compact .chat-msg__content { max-width: 86%; }
@@ -1378,12 +1384,12 @@ async function openReport (msg) {
   letter-spacing: 0.04em;
 }
 
-/* —— 回答块：权威结论带一条实心左边线，一眼就知道"这份算数" —— */
+/* —— 回答块：权威结论用淡蓝底区分（2.3.4 去掉了左侧竖线，靠底色区分两块）—— */
 .ans-block { margin-bottom: 8px; }
 .ans-block--authority .chat-msg__text {
-  border-bottom-left-radius: 4px;
-  border-left: 3px solid var(--accent);
-  padding-left: 6px;
+  border-radius: 8px;
+  background: var(--accent-soft, rgba(107,138,255,0.08));
+  padding-left: 10px;
 }
 .ans-label {
   display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
@@ -1392,12 +1398,11 @@ async function openReport (msg) {
 .ans-block--authority .ans-label { color: var(--accent); }
 .ans-label__hint { font-weight: 400; color: var(--text-mute); }
 
-/* —— 润色块：虚线左边线 + 降一档的字色，与上面那条实线的权威结论区分开。
+/* —— 润色块：降一档的字色 + 灰底，与上面权威结论的淡蓝底区分开。
      刻意做弱，是因为模型对并列句的改写校验拦不住（见模板顶部那段）——
      两块并排给人对照时，先看的必须是有数字那份。 —— */
 .ans-block--narration .chat-msg__text {
-  border-bottom-left-radius: 4px;
-  border-left: 3px dashed var(--line-2, #ddd);
+  border-radius: 8px;
   color: var(--text-2, #555);
 }
 .ans-block--narration .ans-label { color: var(--text-3); }
@@ -1834,6 +1839,5 @@ async function openReport (msg) {
 .ans-think > summary::before { content: '▸ '; }
 .ans-think[open] > summary::before { content: '▾ '; }
 
-/* ⑧ 头像：助手那个弱到几乎看不见，避免抢文字 */
-.chat-msg--assistant .chat-msg__avatar { opacity: .85; }
+/* ⑧ 头像（2.3.4）：动画人物头像，助手不再弱化 —— 头像本来就该看得清 */
 </style>
