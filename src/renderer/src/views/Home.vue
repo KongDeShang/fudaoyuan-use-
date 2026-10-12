@@ -6,22 +6,17 @@
 
 <template>
   <div class="home-view">
-    <!-- 每日一句（2.3.2）：工作台最上面按日期轮换的名人名言，贴合育人定位。
-         每天固定一句、跨天自动换；不抢戏 —— 它就是顶部一行轻引用。 -->
-    <div class="home-quote">
-      <span class="home-quote__mark">❝</span>
-      <div class="home-quote__body">
+    <!-- 晨间卡片（2.3.4）：问候 + 每日名言 + 日期合一。
+         左 accent 大日期色块，右边问候与名言；不再单独放大标题和引用号。 -->
+    <div class="home-top">
+      <div class="home-top__date">
+        <span class="home-top__date-day">{{ dateParts.day }}</span>
+        <span class="home-top__date-meta">{{ dateParts.meta }}</span>
+      </div>
+      <div class="home-top__main">
+        <p class="home-greet">{{ greeting }}</p>
         <p class="home-quote__text">{{ dailyQuote.text }}</p>
         <p class="home-quote__by">—— {{ dailyQuote.by }}</p>
-      </div>
-    </div>
-
-    <!-- 顶部：问候 + 大标题「工作台」+ 日期 + 示例数据入口（问候保留） -->
-    <div class="home-top">
-      <div class="home-top__text">
-        <p class="home-greet">{{ greeting }}</p>
-        <h1 class="home-title">工作台</h1>
-        <p class="home-date">{{ todayDateStr }}</p>
       </div>
       <div class="home-top__actions">
         <el-button size="small" round @click="generateDemo">
@@ -297,7 +292,6 @@ async function clearDemo() {
 
 const {
   greeting,
-  todayDateStr,
   alerts,
   criticalCount,
   overdueCount,
@@ -306,6 +300,16 @@ const {
 
 /** 每日一句（2.3.2）：按日期轮换，同一天固定同一句（见 utils/quotes.js） */
 const dailyQuote = quoteOf()
+
+/** 晨间卡片日期：左色块大日期（日）+ 元信息（年月 · 星期） */
+const dateParts = computed(() => {
+  const d = new Date()
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
+  return {
+    day: String(d.getDate()).padStart(2, '0'),
+    meta: `${d.getFullYear()}年${d.getMonth() + 1}月 · 星期${weekdays[d.getDay()]}`
+  }
+})
 
 /** 数据大屏图表数据（趋势/玫瑰/预警来源/闭环三环，口径见 utils/useBigScreen） */
 const {
@@ -413,35 +417,56 @@ onMounted(() => {
 /* ===== 顶部 ===== */
 .home-top {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
   margin-bottom: 18px;
+  background: linear-gradient(135deg, var(--card, #ffffff), var(--card-2, #fafafa));
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(30, 41, 59, 0.05);
+  flex-wrap: wrap;
+}
+/* 左 accent 大日期色块 */
+.home-top__date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, var(--accent, #6B8AFF), #38bdf8);
+  color: #fff;
+  line-height: 1.1;
+}
+.home-top__date-day {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+.home-top__date-meta {
+  margin-top: 4px;
+  font-size: 11px;
+  opacity: 0.92;
+  white-space: nowrap;
+}
+/* 右边：问候 + 每日名言 */
+.home-top__main {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .home-greet {
-  font-size: 13px;
-  color: var(--text-3);
-  margin: 0 0 2px;
-}
-/* 每日一句（2.3.2）：最顶上一行轻引用，不抢标题的风头。
-   左竖线 + 引用号，视觉上是一句"编者按"，而不是一块卡片。 */
-.home-quote {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  max-width: 720px;
-  margin: 0 0 16px;
-  padding-left: 12px;
-  border-left: 3px solid var(--accent, #6B8AFF);
-}
-.home-quote__mark {
-  color: var(--accent, #6B8AFF);
-  font-size: 16px;
-  line-height: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-1);
+  margin: 0;
 }
 .home-quote__text {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--text-2);
   margin: 0;
   line-height: 1.6;
@@ -451,23 +476,6 @@ onMounted(() => {
   color: var(--text-3);
   margin: 0;
   white-space: nowrap;
-}
-.home-title {
-  font-size: 28px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  margin: 0 0 4px;
-  color: var(--text-1);
-  background: linear-gradient(120deg, var(--accent, #6B8AFF), #38bdf8);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  width: fit-content;
-}
-.home-date {
-  font-size: 13px;
-  color: var(--text-3);
-  margin: 0;
 }
 .home-top__actions {
   display: flex;

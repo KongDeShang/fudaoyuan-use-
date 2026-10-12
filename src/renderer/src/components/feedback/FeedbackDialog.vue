@@ -92,7 +92,8 @@
         <span class="fb__email-hint">{{ emailHint }}</span>
         <div class="fb__footer-btns">
           <el-button @click="$emit('update:visible', false)">取消</el-button>
-          <el-button :disabled="saving" @click="savePackage">
+          <!-- 浏览器预览发不了邮件时才需要"保存反馈包"；桌面端直接发送（2.3.4 收敛） -->
+          <el-button v-if="!isElectron()" :disabled="saving" @click="savePackage">
             {{ saving ? '正在打包…' : '保存反馈包' }}
           </el-button>
           <el-button
