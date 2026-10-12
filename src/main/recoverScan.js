@@ -52,6 +52,7 @@ const {
   BACKUP_PREFIX,
   LATEST_BACKUP_NAME,
   readBackupFile,
+  readBackupFileAsync,
   normalizePath,
   samePath
 } = require('./backupFiles')
@@ -148,12 +149,17 @@ function listRecoverableFiles(dir, { fs = nodeFs } = {}) {
  * 同一个文件可能同时出现在两个目录里（默认目录与用户选的目录指向同一处）——
  * 按归一化后的路径去重，免得界面里同一份数据出现两行。
  *
- * @param {{dirs?:string[], fs?:any, readFile?:Function, limit?:number}} o
+ * F3：转**异步**并逐份让路。此前 20 份 ×64MB 的 readFileSync + JSON.parse
+ * 全部同步堆在主线程上，点一次「旧数据检测」主进程冻结数秒到十几秒。
+ * 现在每份读完 await 一次 setImmediate，让 IPC/窗口/模型流先走。
+ * readFile 可注入（单测），同步/异步返回都接；默认异步版。
+ *
+ * @param {{dirs?:string[], fs?:any, readFile?:(file:string, o?:{fs?:any}) => {ok:boolean, data?:any, error?:string}|Promise<{ok:boolean, data?:any, error?:string}>, limit?:number}} o
  *   dirs 是要看的目录（由 backupIpc.recoverDirs 给定）；
  *   fs 可注入（测试用临时目录跑真实的名字筛选）；
  *   readFile 读一份备份（返回 {ok,data} 或 {ok:false,error}）。
  */
-function scanRecoverable({ dirs = [], fs = nodeFs, readFile = readBackupFile, limit = MAX_CANDIDATES } = {}) {
+async function scanRecoverable({ dirs = [], fs = nodeFs, readFile = readBackupFileAsync, limit = MAX_CANDIDATES } = {}) {
   const seen = new Set()
   const found = []
   for (const dir of Array.isArray(dirs) ? dirs : []) {
@@ -167,9 +173,10 @@ function scanRecoverable({ dirs = [], fs = nodeFs, readFile = readBackupFile, li
   }
   found.sort((a, b) => b.mtimeMs - a.mtimeMs)
 
-  const items = found.slice(0, limit).map((entry) => {
-    const read = readFile(entry.path, { fs })
-    const item = {
+  const items = []
+  for (const entry of found.slice(0, limit)) {
+    const read = await readFile(entry.path, { fs })
+    items.push({
       kind: entry.kind,
       name: entry.name,
       dir: entry.dir,
@@ -180,9 +187,10 @@ function scanRecoverable({ dirs = [], fs = nodeFs, readFile = readBackupFile, li
       ok: !!read.ok,
       error: read.ok ? '' : read.error,
       summary: read.ok ? summarize(read.data) : null
-    }
-    return item
-  })
+    })
+    // 让路：同步假实现下 setImmediate 也只是多一次事件循环，无害
+    await new Promise((r) => setImmediate(r))
+  }
 
   return { dirs: (Array.isArray(dirs) ? dirs : []).slice(), items, total: found.length, scannedAt: new Date().toISOString() }
 }
@@ -224,7 +232,12 @@ function createRecoveryTokens() {
  * 由主进程自己写进 map 的，渲染层无论如何都影响不到它们；
  * 即便将来有人把 token 映射改成可写的，`basename` 与分类这两道也还站着。
  */
-function readRecoverableByToken(tokens, token, { dirs = [], readFile = readBackupFile, fs = nodeFs } = {}) {
+/**
+ * @param {ReturnType<typeof createRecoveryTokens>} tokens
+ * @param {string} token
+ * @param {{dirs?:string[], readFile?:(file:string, o?:{fs?:any}) => {ok:boolean, data?:any, error?:string}|Promise<{ok:boolean, data?:any, error?:string}>, fs?:any}} [o]
+ */
+async function readRecoverableByToken(tokens, token, { dirs = [], readFile = readBackupFile, fs = nodeFs } = {}) {
   const entry = tokens.peek(token)
   if (!entry) return { ok: false, error: '这个恢复来源已经失效了，请重新检测一次' }
   const dir = (Array.isArray(dirs) ? dirs : []).find(d => samePath(d, entry.dir))
@@ -233,7 +246,8 @@ function readRecoverableByToken(tokens, token, { dirs = [], readFile = readBacku
   if (name !== entry.name || !classifyRecoverableName(name)) {
     return { ok: false, error: '这个文件名不是本应用的备份，已拒绝读取' }
   }
-  const read = readFile(nodePath.join(dir, name), { fs })
+  // readFile 同步/异步两种形状都接（F3：默认链路已转异步；单测注入的假件多是同步的）
+  const read = await readFile(nodePath.join(dir, name), { fs })
   return read.ok
     ? { ok: true, name, dir, data: read.data }
     : { ok: false, name, dir, error: read.error }
@@ -248,20 +262,20 @@ function readRecoverableByToken(tokens, token, { dirs = [], readFile = readBacku
  * `typeof dirs === 'function'` 会把 dirs 收窄成 **never**，`dirs()` 变成"不可调用"。
  *
  * @param {{dirs?:string[]|(() => string[]), fs?:any,
- *   readFile?:(file:string, o?:{fs?:any}) => {ok:boolean, data?:any, error?:string},
+ *   readFile?:(file:string, o?:{fs?:any}) => {ok:boolean, data?:any, error?:string}|Promise<{ok:boolean, data?:any, error?:string}>,
  *   limit?:number}} o
- *   readFile 要写成具体签名：它会被原样传给同样收这个签名的下层函数，写 `Function` 匹配不上。
+ *   readFile 要写成具体签名（同步或 Promise 返回都接，F3 起默认链路是异步的）。
  */
-function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFile, limit = MAX_CANDIDATES } = {}) {
+function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFileAsync, limit = MAX_CANDIDATES } = {}) {
   const tokens = createRecoveryTokens()
   const dirsOf = () => {
     const d = typeof dirs === 'function' ? dirs() : dirs
     return Array.isArray(d) ? d : []
   }
   return {
-    scan() {
+    async scan() {
       tokens.clear()
-      const result = scanRecoverable({ dirs: dirsOf(), fs, readFile, limit })
+      const result = await scanRecoverable({ dirs: dirsOf(), fs, readFile, limit })
       result.items = result.items.map(item => ({ ...item, token: tokens.issue(item) }))
       return result
     },
@@ -278,7 +292,7 @@ function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFile,
  * 目录由调用方给定（主进程自己算出来的，不是渲染层传的）。
  *
  * @param {{ipcMain?:{handle:(channel:string, fn:Function)=>void}, assertTrusted?:Function,
- *   dirs?:()=>string[]|string[], readFile?:(file:string, o?:{fs?:any}) => {ok:boolean, data?:any, error?:string},
+ *   dirs?:()=>string[]|string[], readFile?:(file:string, o?:{fs?:any}) => {ok:boolean, data?:any, error?:string}|Promise<{ok:boolean, data?:any, error?:string}>,
  *   fs?:typeof import('fs'), limit?:number, userDataDir?:any}} o
  *   （ipcMain / assertTrusted / dirs 在这里标成可选，是因为签名带 `= {}` —— 与签名对齐；
  *   真调用时 backupIpc 三个都会给。）
@@ -290,11 +304,11 @@ function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFile,
 function registerRecoverIpc({ ipcMain, assertTrusted, dirs, readFile = readBackupFile, fs = nodeFs, limit } = {}) {
   const scanner = createRecoveryScan({ dirs, readFile, fs, limit })
 
-  ipcMain.handle('backup:scanRecoverable', (event) => {
+  ipcMain.handle('backup:scanRecoverable', async (event) => {
     assertTrusted(event)
     // 扫不动（目录权限等）也不该让界面停在那儿：每一项读不出来的原因都在 items 里，
     // 整个扫描本身没有"失败"这一说 —— 最坏情况是 items 为空 + dirs 里写着看过哪儿。
-    return { ok: true, ...scanner.scan() }
+    return { ok: true, ...(await scanner.scan()) }
   })
 
   ipcMain.handle('backup:readRecoverable', (event, token) => {

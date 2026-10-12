@@ -39,6 +39,7 @@ const {
   MAX_IMPORT_BYTES,
   readableFsError,
   readBackupFile,
+  readBackupFileAsync,
   samePath
 } = require('./backupFiles')
 // 旧数据检测（批次六 · 8b）：扫两个目录、给出 token 化的候选、按 token 复读。
@@ -46,7 +47,7 @@ const {
 const { scanRecoverable, registerRecoverIpc } = require('./recoverScan')
 // 原子写（临时文件 → fsync → rename）：备份是"出事之后唯一能救回来的东西"，
 // 不能出现"名字对、内容半截"的中间态。见该文件头。
-const { writeJsonAtomic } = require('./atomicWrite')
+const { writeJsonAtomic, writeFileAtomicAsync } = require('./atomicWrite')
 
 /**
  * 记录"用户亲手选过的备份目录"（**只由 chooseDir 写**）。
@@ -99,9 +100,6 @@ function resolveBackupDir(input, defaultRoot) {
  * 用户点恢复，拿到 `Unexpected end of JSON input`，于是合理地认为备份全坏了。
  * 详见 atomicWrite.js 的说明。
  */
-function writeJson(file, payload) {
-  writeJsonAtomic(file, payload)
-}
 
 /**
  * 只保留最近的 20 份。
@@ -112,12 +110,20 @@ function writeJson(file, payload) {
  * （目录是应用自己建的，只有自己写的东西），目录一可配置就变成了"删用户的文件"。
  * `最新备份.json` 也因此不会被自己轮转掉。
  */
-function rotateBackups(dir) {
-  const files = fs.readdirSync(dir)
-    .filter(f => f.startsWith(BACKUP_PREFIX) && f.endsWith('.json'))
-    .map(f => ({ f, p: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
-    .sort((a, b) => b.t - a.t)
-  for (const old of files.slice(20)) fs.unlinkSync(old.p)
+async function rotateBackups(dir) {
+  const names = await fs.promises.readdir(dir)
+  const files = []
+  for (const f of names) {
+    if (!f.startsWith(BACKUP_PREFIX) || !f.endsWith('.json')) continue
+    // stat 失败的条目跳过（可能正被别的进程翻动），不因一个文件把轮转卡死
+    try {
+      files.push({ f, p: path.join(dir, f), t: (await fs.promises.stat(path.join(dir, f))).mtimeMs })
+    } catch (_) { /* 跳过 */ }
+  }
+  files.sort((a, b) => b.t - a.t)
+  for (const old of files.slice(20)) {
+    try { await fs.promises.unlink(old.p) } catch (_) { /* 删不掉的下次再试 */ }
+  }
 }
 
 /** 读"用户亲手选过的备份目录"；没有就是空串（不是错误 —— 首次运行必然如此） */
@@ -194,7 +200,8 @@ function registerBackupIpc({
     // 导出到用户挑的位置同样走原子写：写到一半失败时，留在那儿的是一个
     // **看起来能恢复、其实截断**的 JSON —— 用户会把它当成备份带去别的机器。
     // 失败就直接报错（外面没有 catch，异常会回到渲染层），不留半截文件。
-    writeJsonAtomic(result.filePath, payload)
+    // F2：转异步 —— 大库导出不再冻住主进程
+    await writeFileAtomicAsync(result.filePath, JSON.stringify(payload, null, 2))
     return { ok: true, path: result.filePath }
   })
 
@@ -234,13 +241,15 @@ function registerBackupIpc({
     }
 
     try {
-      fs.mkdirSync(dir, { recursive: true })
-      writeJson(path.join(dir, LATEST_BACKUP_NAME), payload)
+      await fs.promises.mkdir(dir, { recursive: true })
+      // F2：serialize 一次，两份共用同一份字符串
+      const serialized = JSON.stringify(payload, null, 2)
+      await writeFileAtomicAsync(path.join(dir, LATEST_BACKUP_NAME), serialized)
 
       const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)
       const file = path.join(dir, `${BACKUP_PREFIX}${stamp}.json`)
-      writeJson(file, payload)
-      rotateBackups(dir)
+      await writeFileAtomicAsync(file, serialized)
+      await rotateBackups(dir)
       return { ok: true, dir, path: file }
     } catch (error) {
       // 失败必须**说清原因**并让渲染层知道（F5）。以前这里没有任何返回值可用于判断，
@@ -343,7 +352,7 @@ function registerBackupIpc({
     assertTrusted,
     userDataDir,
     dirs: () => recoverDirs(userDataDir()),
-    readFile: readBackupFile
+    readFile: readBackupFileAsync
   })
 }
 

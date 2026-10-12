@@ -129,11 +129,11 @@ describe('列文件：只列认得的、只列文件', () => {
 })
 
 describe('扫描：新到旧、去重、坏了也留着', () => {
-  it('按写入时间从新到旧，并且把每份里到底有什么读出来', () => {
+  it('按写入时间从新到旧，并且把每份里到底有什么读出来', async () => {
     const dir = tmpDir()
     const old = write(dir, '最新备份.json', payload({ students: 300 }), { mtimeMs: 1e12 })
     const fresh = write(dir, '辅导员工作平台-自动备份-2026-10-04-09-30.json', payload({ students: 12, talks: 3 }), { mtimeMs: 2e12 })
-    const r = scanRecoverable({ dirs: [dir] })
+    const r = await scanRecoverable({ dirs: [dir] })
 
     expect(r.items.map(i => i.name)).toEqual([path.basename(fresh), path.basename(old)])
     expect(r.total).toBe(2)
@@ -144,109 +144,109 @@ describe('扫描：新到旧、去重、坏了也留着', () => {
     expect(r.items[0].token).toBeUndefined()
   })
 
-  it('读不出来的那份**留在列表里**并带上原因 —— 不能伪造成"没有这一份"', () => {
+  it('读不出来的那份**留在列表里**并带上原因 —— 不能伪造成"没有这一份"', async () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', '{ 这不是 JSON')
-    const r = scanRecoverable({ dirs: [dir] })
+    const r = await scanRecoverable({ dirs: [dir] })
     expect(r.items).toHaveLength(1)
     expect(r.items[0].ok).toBe(false)
     expect(r.items[0].error).toMatch(/不是有效的 JSON/)
     expect(r.items[0].summary).toBeNull()
   })
 
-  it('同一个目录传两遍（默认目录 = 用户选的目录）不会把同一份列成两行', () => {
+  it('同一个目录传两遍（默认目录 = 用户选的目录）不会把同一份列成两行', async () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 1 }))
-    expect(scanRecoverable({ dirs: [dir, dir] }).items).toHaveLength(1)
+    expect((await scanRecoverable({ dirs: [dir, dir] })).items).toHaveLength(1)
     // Windows 上大小写与分隔符不同也算同一个文件
-    expect(scanRecoverable({ dirs: [dir, dir.toUpperCase()] }).items).toHaveLength(1)
+    expect((await scanRecoverable({ dirs: [dir, dir.toUpperCase()] })).items).toHaveLength(1)
   })
 
-  it('超过上限就截断，但 total 如实报出总数（界面据此说"还有 N 份没列出来"）', () => {
+  it('超过上限就截断，但 total 如实报出总数（界面据此说"还有 N 份没列出来"）', async () => {
     const dir = tmpDir()
     for (let i = 0; i < MAX_CANDIDATES + 3; i++) {
       write(dir, `辅导员工作平台-自动备份-2026-10-${String(i + 1).padStart(2, '0')}-09-30.json`, payload({ students: i }), { mtimeMs: 1e12 + i * 1000 })
     }
-    const r = scanRecoverable({ dirs: [dir] })
+    const r = await scanRecoverable({ dirs: [dir] })
     expect(r.items).toHaveLength(MAX_CANDIDATES)
     expect(r.total).toBe(MAX_CANDIDATES + 3)
   })
 
-  it('目录列表为空（一个都没配上）时给空的 items，不抛异常', () => {
-    expect(scanRecoverable({ dirs: [] })).toMatchObject({ items: [], total: 0 })
-    expect(scanRecoverable({}).items).toEqual([])
+  it('目录列表为空（一个都没配上）时给空的 items，不抛异常', async () => {
+    expect(await scanRecoverable({ dirs: [] })).toMatchObject({ items: [], total: 0 })
+    expect((await scanRecoverable({})).items).toEqual([])
   })
 })
 
 describe('token：渲染层唯一的凭据，永远是 token 不是路径', () => {
-  it('扫描发 token，按 token 读回**现在磁盘上**的内容', () => {
+  it('扫描发 token，按 token 读回**现在磁盘上**的内容', async () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 7 }))
     const scan = createRecoveryScan({ dirs: [dir] })
 
-    const r = scan.scan()
+    const r = await scan.scan()
     expect(r.items[0].token).toBeTruthy()
 
-    const read = scan.read(r.items[0].token)
+    const read = await scan.read(r.items[0].token)
     expect(read.ok).toBe(true)
     expect(read.data.students).toHaveLength(7)
   })
 
-  it('从扫描到读取之间文件更新了 → 读到的是新的那一份（不能拿旧快照糊弄）', () => {
+  it('从扫描到读取之间文件更新了 → 读到的是新的那一份（不能拿旧快照糊弄）', async () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 1 }))
     const scan = createRecoveryScan({ dirs: [dir] })
-    const r = scan.scan()
+    const r = await scan.scan()
 
     write(dir, '最新备份.json', payload({ students: 42 }))
-    expect(scan.read(r.items[0].token).data.students).toHaveLength(42)
+    expect((await scan.read(r.items[0].token)).data.students).toHaveLength(42)
   })
 
-  it('伪造的 token、别的扫描发出来的 token、空 token 一律拒绝', () => {
+  it('伪造的 token、别的扫描发出来的 token、空 token 一律拒绝', async () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 1 }))
     const a = createRecoveryScan({ dirs: [dir] })
     const b = createRecoveryScan({ dirs: [dir] })
 
-    const token = a.scan().items[0].token
-    expect(a.read(token).ok).toBe(true)
-    expect(b.read(token).ok).toBe(false)          // 别人发的 token
-    expect(a.read('r999').ok).toBe(false)          // 凭空编的
-    expect(a.read('最新备份.json').ok).toBe(false) // 直接把文件名当 token
-    expect(a.read('../../etc/passwd').ok).toBe(false)
-    expect(a.read('').ok).toBe(false)
-    expect(a.read(null).ok).toBe(false)
+    const token = (await a.scan()).items[0].token
+    expect((await a.read(token)).ok).toBe(true)
+    expect((await b.read(token)).ok).toBe(false)          // 别人发的 token
+    expect((await a.read('r999')).ok).toBe(false)          // 凭空编的
+    expect((await a.read('最新备份.json')).ok).toBe(false) // 直接把文件名当 token
+    expect((await a.read('../../etc/passwd')).ok).toBe(false)
+    expect((await a.read('')).ok).toBe(false)
+    expect((await a.read(null)).ok).toBe(false)
   })
 
-  it('重新扫描之后，上一轮的 token 作废（界面每次都是"先扫、再读"）', () => {
+  it('重新扫描之后，上一轮的 token 作废（界面每次都是"先扫、再读"）', async () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 1 }))
     const scan = createRecoveryScan({ dirs: [dir] })
-    const old = scan.scan().items[0].token
-    const fresh = scan.scan().items[0].token
-    expect(scan.read(old).ok).toBe(false)
-    expect(scan.read(fresh).ok).toBe(true)
+    const old = (await scan.scan()).items[0].token
+    const fresh = (await scan.scan()).items[0].token
+    expect((await scan.read(old)).ok).toBe(false)
+    expect((await scan.read(fresh)).ok).toBe(true)
   })
 
-  it('目录已经不在允许范围内（用户改过备份目录）→ 拒绝读，而不是照旧读出来', () => {
+  it('目录已经不在允许范围内（用户改过备份目录）→ 拒绝读，而不是照旧读出来', async () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 1 }))
     let allowed = [dir]
     const scan = createRecoveryScan({ dirs: () => allowed })
-    const token = scan.scan().items[0].token
+    const token = (await scan.scan()).items[0].token
     allowed = []                                   // 设置页把目录改走了
-    const read = scan.read(token)
+    const read = await scan.read(token)
     expect(read.ok).toBe(false)
     expect(read.error).toMatch(/不在本次检测的目录里/)
   })
 
-  it('文件在扫描之后被删掉 → 读的时候如实报错（不是抛异常、也不是假装成功）', () => {
+  it('文件在扫描之后被删掉 → 读的时候如实报错（不是抛异常、也不是假装成功）', async () => {
     const dir = tmpDir()
     const file = write(dir, '最新备份.json', payload({ students: 1 }))
     const scan = createRecoveryScan({ dirs: [dir] })
-    const token = scan.scan().items[0].token
+    const token = (await scan.scan()).items[0].token
     fs.unlinkSync(file)
-    const read = scan.read(token)
+    const read = await scan.read(token)
     expect(read.ok).toBe(false)
     expect(read.error).toBeTruthy()
   })
@@ -286,14 +286,14 @@ describe('IPC 接线：来源校验 + 目录由主进程定', () => {
     expect(bad.ok).toBe(false)
   })
 
-  it('dirs 是函数：用户改过备份目录之后，下一次扫描看的是新目录', () => {
+  it('dirs 是函数：用户改过备份目录之后，下一次扫描看的是新目录', async () => {
     let dirs = []
     const scan = createRecoveryScan({ dirs: () => dirs })
-    expect(scan.scan().items).toHaveLength(0)
+    expect((await scan.scan()).items).toHaveLength(0)
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 1 }))
     dirs = [dir]
-    expect(scan.scan().items).toHaveLength(1)
+    expect((await scan.scan()).items).toHaveLength(1)
   })
 })
 

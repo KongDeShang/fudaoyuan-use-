@@ -112,12 +112,50 @@ function samePath(a, b) {
   return normalizePath(a) === normalizePath(b)
 }
 
+/**
+ * 异步版（2.3.4 · F3）：备份可达 64MB，readFileSync + JSON.parse 全在主进程
+ * 主线程上会把 IPC/窗口/模型流一起冻住几秒。fs.promises 的读写走线程池，
+ * 主线程在 await 之间是让路的。注入的假 fs 没有 promises（单测）就退回同步版
+ * 包一层 —— 行为一致，只是不 yielding。
+ */
+async function readBackupFileAsync(file, { fs = nodeFs } = {}) {
+  if (fs && fs.promises && typeof fs.promises.readFile === 'function') {
+    let size
+    try {
+      size = (await fs.promises.stat(file)).size
+    } catch (error) {
+      return { ok: false, error: readableFsError(error, file) }
+    }
+    if (size > MAX_IMPORT_BYTES) {
+      return {
+        ok: false,
+        error: `文件过大（${(size / 1024 / 1024).toFixed(1)}MB，上限 ${MAX_IMPORT_BYTES / 1024 / 1024}MB）` +
+          '，这不像本应用导出的备份'
+      }
+    }
+    let content
+    try {
+      content = await fs.promises.readFile(file, 'utf-8')
+    } catch (error) {
+      return { ok: false, error: readableFsError(error, file) }
+    }
+    try {
+      return { ok: true, data: JSON.parse(content) }
+    } catch (_) {
+      // 与同步版同一句话：坏 JSON 的文案只有一份，界面按它分支
+      return { ok: false, error: '这个文件不是有效的 JSON，可能选错了文件或文件已损坏' }
+    }
+  }
+  return readBackupFile(file, { fs })
+}
+
 module.exports = {
   BACKUP_PREFIX,
   LATEST_BACKUP_NAME,
   MAX_IMPORT_BYTES,
   readableFsError,
   readBackupFile,
+  readBackupFileAsync,
   normalizePath,
   samePath
 }

@@ -151,7 +151,12 @@ describe('atomicWrite —— 三个落盘口都必须走它（源码级护栏）
 
   it('写「最新备份.json」与轮转文件的是同一支实现（不是各写一份）', () => {
     const src = read('src/main/backupIpc.js')
-    // writeJson 这个门面还在，且它只转发给原子写
-    expect(src).toMatch(/function writeJson\(file, payload\) \{\s*writeJsonAtomic\(file, payload\)/)
+    // 2.3.4 F2：writeJson 门面被删除，autoExport 里两次写入共用**同一份**
+    // JSON.stringify 结果、都走 writeFileAtomicAsync（异步原子写）——
+    // "同一支实现"的守卫改钉在这条形状上。
+    expect(src).toContain('writeFileAtomicAsync(path.join(dir, LATEST_BACKUP_NAME), serialized)')
+    expect(src).toContain('await writeFileAtomicAsync(file, serialized)')
+    // 不许有人改回"各自 stringify 一遍"
+    expect(src).not.toMatch(/writeJsonAtomic\(path\.join\(dir, LATEST_BACKUP_NAME\)/)
   })
 })

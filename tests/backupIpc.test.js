@@ -64,12 +64,12 @@ describe('resolveBackupDir：空值走默认，相对路径一律拒绝', () => 
 })
 
 describe('rotateBackups：只删自己写的，最多留 20 份', () => {
-  it('超过 20 份时删最旧的，保留最近的 20 份', () => {
+  it('超过 20 份时删最旧的，保留最近的 20 份', async () => {
     const dir = tmpDir()
     const base = Date.now() - 1000000
     for (let i = 0; i < 25; i++) seed(dir, `${BACKUP_PREFIX}${String(i).padStart(2, '0')}.json`, base + i * 1000)
 
-    rotateBackups(dir)
+    await rotateBackups(dir)
 
     const left = fs.readdirSync(dir).sort()
     expect(left).toHaveLength(20)
@@ -78,7 +78,7 @@ describe('rotateBackups：只删自己写的，最多留 20 份', () => {
     expect(left).toContain(`${BACKUP_PREFIX}24.json`)
   })
 
-  it('目录里**别人的** json 一个都不动（这是目录可配置带来新风险）', () => {
+  it('目录里**别人的** json 一个都不动（这是目录可配置带来新风险）', async () => {
     const dir = tmpDir()
     const base = Date.now() - 1000000
     for (let i = 0; i < 25; i++) seed(dir, `${BACKUP_PREFIX}${String(i).padStart(2, '0')}.json`, base + i * 1000)
@@ -86,30 +86,30 @@ describe('rotateBackups：只删自己写的，最多留 20 份', () => {
     const mine2 = seed(dir, '成绩表.JSON', base + 500)
     const mine3 = seed(dir, `${BACKUP_PREFIX}手写的.txt`, base + 500)
 
-    rotateBackups(dir)
+    await rotateBackups(dir)
 
     for (const p of [mine1, mine2, mine3]) expect(fs.existsSync(p)).toBe(true)
   })
 
-  it('固定入口「最新备份.json」不会被自己轮转掉', () => {
+  it('固定入口「最新备份.json」不会被自己轮转掉', async () => {
     const dir = tmpDir()
     const base = Date.now() - 1000000
     const latest = seed(dir, LATEST_BACKUP_NAME, base - 99999) // 故意做成最旧的一个
     for (let i = 0; i < 25; i++) seed(dir, `${BACKUP_PREFIX}${String(i).padStart(2, '0')}.json`, base + i * 1000)
 
-    rotateBackups(dir)
+    await rotateBackups(dir)
 
     expect(fs.existsSync(latest)).toBe(true)
   })
 
-  it('不足 20 份时什么都不删', () => {
+  it('不足 20 份时什么都不删', async () => {
     const dir = tmpDir()
     for (let i = 0; i < 3; i++) seed(dir, `${BACKUP_PREFIX}${i}.json`)
-    rotateBackups(dir)
+    await rotateBackups(dir)
     expect(fs.readdirSync(dir)).toHaveLength(3)
   })
 
-  it('空目录不抛异常', () => {
+  it('空目录不抛异常', async () => {
     expect(() => rotateBackups(tmpDir())).not.toThrow()
   })
 })

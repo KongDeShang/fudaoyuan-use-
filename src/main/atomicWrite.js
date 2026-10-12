@@ -33,6 +33,7 @@
  *   · 不做备份轮转/命名 —— 那是调用方的事（见 backupIpc / preUpdateBackup）。
  */
 const nodeFs = require('fs')
+const fsPromises = require('fs').promises
 const path = require('path')
 
 /** 同一毫秒内连续两次写入也不能撞临时文件名 */
@@ -79,4 +80,35 @@ function writeJsonAtomic(file, payload, options = {}) {
   return writeFileAtomic(file, JSON.stringify(payload, null, 2), options)
 }
 
-module.exports = { writeFileAtomic, writeJsonAtomic, tempPathFor }
+/**
+ * 异步版（2.3.4 · F2）：同一套"临时文件 → sync → rename"次序，全部走 fs.promises
+ * —— 线程池干活，主进程在 await 之间让路。备份可到几十 MB，同步版每写一次就把
+ * IPC/窗口/模型流整条冻住。临时文件清理与错误语义与同步版一致。
+ */
+async function writeFileAtomicAsync(file, data, options = {}) {
+  const fs = options.fs && options.fs.promises ? options.fs.promises : fsPromises
+  const tmp = tempPathFor(file)
+  let handle = null
+  try {
+    handle = await fs.open(tmp, 'w')
+    await handle.writeFile(data, options.encoding || 'utf-8')
+    // 与同步版同一脚：先把内容交给操作系统再顶名字
+    await handle.sync()
+    await handle.close()
+    handle = null
+    await fs.rename(tmp, file)
+  } catch (error) {
+    if (handle !== null) {
+      try { await handle.close() } catch (_) { /* 关闭失败也不能盖掉真正的错 */ }
+    }
+    try { await fs.unlink(tmp) } catch (_) { /* 没建起来或删不掉，都不影响原始错误 */ }
+    throw error
+  }
+}
+
+/** `writeFileAtomicAsync` 的 JSON 版本 */
+async function writeJsonAtomicAsync(file, payload, options = {}) {
+  return writeFileAtomicAsync(file, JSON.stringify(payload, null, 2), options)
+}
+
+module.exports = { writeFileAtomic, writeJsonAtomic, writeFileAtomicAsync, writeJsonAtomicAsync, tempPathFor }
