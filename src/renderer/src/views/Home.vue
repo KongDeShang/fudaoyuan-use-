@@ -6,7 +6,17 @@
 
 <template>
   <div class="home-view">
-    <!-- 顶部：问候 + 大标题「工作台」+ 日期 + 示例数据入口 -->
+    <!-- 每日一句（2.3.2）：工作台最上面按日期轮换的名人名言，贴合育人定位。
+         每天固定一句、跨天自动换；不抢戏 —— 它就是顶部一行轻引用。 -->
+    <div class="home-quote">
+      <span class="home-quote__mark">❝</span>
+      <div class="home-quote__body">
+        <p class="home-quote__text">{{ dailyQuote.text }}</p>
+        <p class="home-quote__by">—— {{ dailyQuote.by }}</p>
+      </div>
+    </div>
+
+    <!-- 顶部：问候 + 大标题「工作台」+ 日期 + 示例数据入口（问候保留） -->
     <div class="home-top">
       <div class="home-top__text">
         <p class="home-greet">{{ greeting }}</p>
@@ -212,6 +222,7 @@ import { useAppStore } from '../stores/appStore'
 import { generateDemoData, clearDemoData, hasDemoData } from '../utils/demo'
 import { useDashboard } from '../utils/useDashboard'
 import { useBigScreen } from '../utils/useBigScreen'
+import { quoteOf } from '../utils/quotes'
 import { managedClasses } from '../utils/classList'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
@@ -292,6 +303,9 @@ const {
   overdueCount,
   todayTasks
 } = useDashboard(store)
+
+/** 每日一句（2.3.2）：按日期轮换，同一天固定同一句（见 utils/quotes.js） */
+const dailyQuote = quoteOf()
 
 /** 数据大屏图表数据（趋势/玫瑰/预警来源/闭环三环，口径见 utils/useBigScreen） */
 const {
@@ -409,6 +423,34 @@ onMounted(() => {
   font-size: 13px;
   color: var(--text-3);
   margin: 0 0 2px;
+}
+/* 每日一句（2.3.2）：最顶上一行轻引用，不抢标题的风头。
+   左竖线 + 引用号，视觉上是一句"编者按"，而不是一块卡片。 */
+.home-quote {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 720px;
+  margin: 0 0 16px;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent, #6B8AFF);
+}
+.home-quote__mark {
+  color: var(--accent, #6B8AFF);
+  font-size: 16px;
+  line-height: 1;
+}
+.home-quote__text {
+  font-size: 13.5px;
+  color: var(--text-2);
+  margin: 0;
+  line-height: 1.6;
+}
+.home-quote__by {
+  font-size: 12px;
+  color: var(--text-3);
+  margin: 0;
+  white-space: nowrap;
 }
 .home-title {
   font-size: 28px;
