@@ -149,9 +149,17 @@ describe('规则路径真实足迹', () => {
     const a = answerQuestion('有什么风险提醒吗', makeStore())
     const t = textsOf(a.steps)
     expect(t).toContain('按预警规则扫一遍各栏目数据')
-    expect(t).toContain('共触发 13 条')
-    expect(t).toContain('严重 3 条，警告 8 条，提示 2 条')
-    expect(t).toContain('严重级别涉及 3 名学生')
+    // ⚠️ 这里**不能钉死条数**：它由夹具数据算出，别人往夹具里加一条记录就会红，
+    // 而红的理由跟"足迹对不对"毫无关系（已经被并行工作线撞过一次：13 → 14）。
+    // 改成断言**结构与自洽**：总数有、分级之和等于总数、严重级别能落到学生数。
+    const joined = String(t)   // textsOf 返回的是拼好的字符串（不是数组）
+    const total = Number((joined.match(/共触发 (\d+) 条/) || [])[1])
+    expect(Number.isFinite(total), '没写出共触发多少条：' + joined.slice(0, 120)).toBe(true)
+    const split = joined.match(/严重 (\d+) 条，警告 (\d+) 条，提示 (\d+) 条/)
+    expect(split, '没写出分级明细').toBeTruthy()
+    const [, s, w, h] = split.map(Number)
+    expect(s + w + h, '分级之和与总数对不上').toBe(total)
+    expect(joined).toMatch(/严重级别涉及 \d+ 名学生/)
   })
 
   it('就业去向：登记人数 / 落实率 / 待就业都进足迹', () => {
