@@ -163,6 +163,7 @@ import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { psychLevelLabel, psychLevelVariant, psychSourceOf, PSYCH_SOURCE_SELF } from '../utils/psych'
 import { PSYCH_RISK_LEVELS, PSYCH_MOODS } from '../utils/constants/status'
+import { PSYCH_FOCUS_CATEGORIES } from '../utils/riskRadar'
 import { PSYCH_SCALES } from '../utils/constants/dict'
 import {
   currentPeriod, periodLabel, periodOf, pendingStudentsOf, psychGranularity, screenedNamesOf
@@ -239,7 +240,33 @@ const screenedNames = computed(() => screenedNamesOf(store.psych, currentPeriodK
 const screenedCount = computed(() => screenedNames.value.size)
 
 // ---- P9 分析面板 ----
-const l1PsychCount = computed(() => (store.students || []).filter(s => (s.focusLevel === 'L1' || s.attention === 'L1') && (s.focusCategory === '心理' || s.category === '心理')).length)
+/**
+ * 「L1 心理关注」人数（审计 M19）。
+ *
+ * ⚠️ 原先读的是 `s.focusLevel` / `s.attention` / `s.focusCategory` / `s.category`
+ * —— 学生档案上**根本没有这些键**（`normalize/student.js` 的已知键表里没有，
+ * 未知键一律进 `customFields`），所以这个 KPI **恒为 0**：一个看起来一直在正常
+ * 工作的统计，谁也看不出它永远是零（0 人"当前没有需要重点关注的"听上去完全合理）。
+ *
+ * 关注等级与类别的真实来源是**关注名单** `store.focus`（`alertRules.js` 的
+ * `focusLevel`/`focusCategory`、`riskRadar.js` 的评分都从那里取）。
+ * 这里与它们同源：等级 L1、类别取 `PSYCH_FOCUS_CATEGORIES`（唯一一份名单），
+ * 按学生去重（一个人多条关注记录只算 1 人），且只数仍在名册里的学生。
+ */
+const l1PsychCount = computed(() => {
+  const ids = new Set()
+  const names = new Set()
+  for (const f of store.focus || []) {
+    if (f.level !== 'L1') continue
+    if (!PSYCH_FOCUS_CATEGORIES.includes(f.category)) continue
+    if (f.studentId) ids.add(f.studentId)
+    if (f.studentName || f.student_name) names.add(f.studentName || f.student_name)
+  }
+  if (!ids.size && !names.size) return 0
+  return (store.students || []).filter(s =>
+    (s.id && ids.has(s.id)) || (s.name && names.has(s.name))
+  ).length
+})
 
 const panelKpis = computed(() => [
   { label: '本期已摸排', value: screenedCount.value, hint: `${currentPeriodLabel.value}` },

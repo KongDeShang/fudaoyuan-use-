@@ -19,7 +19,7 @@ vi.mock('../src/renderer/src/utils/llmClient', () => ({
 }))
 
 import {
-  runAgent, createModelStep, maxStepsFor, agentTierSupported, agentAutoTier, AGENT_MODE
+  runAgent, createModelStep, maxStepsFor, observationBudgetFor, agentTierSupported, agentAutoTier, AGENT_MODE
 } from '../src/renderer/src/utils/ai/agentRunner.js'
 
 const STORE = { students: [{ id: 's1', name: '张伟', class: '计算机1班' }], scores: [], talks: [], attendance: [] }
@@ -33,11 +33,25 @@ beforeEach(() => {
   globalThis.__genCalls = 0
 })
 
-describe('档位 → 轮数', () => {
-  it('0.5B 不跑；3B 三轮；7B 八轮', () => {
+describe('档位 → 轮数 / 观察预算', () => {
+  it('0.5B 不跑；4B 五轮；8B 八轮', () => {
     expect(maxStepsFor('light')).toBe(0)
-    expect(maxStepsFor('plus')).toBe(3)
+    // 4B 从 3 轮提到 5 轮：3 轮是按"2K 上下文的老 3B"定的，而 plus 现在是
+    // 4096 上下文的 Qwen3-4B —— 3 轮会让多步问题停在半路（回退成规则答案）
+    expect(maxStepsFor('plus')).toBe(5)
     expect(maxStepsFor('strong')).toBe(8)
+  })
+
+  it('观察预算按档位给：强档必须比 3B 时代宽得多（不然查两次就被掐停）', () => {
+    // 认不出的档位退回老默认（2000），**不放大**：宁可少查，不要给一个
+    // 上下文装不下的预算去撑爆 prompt
+    expect(observationBudgetFor('light')).toBe(2000)
+    expect(observationBudgetFor('basic')).toBe(2000)
+    expect(observationBudgetFor('nope')).toBe(2000)
+    expect(observationBudgetFor(undefined)).toBe(2000)
+    expect(observationBudgetFor('plus')).toBe(2000)
+    expect(observationBudgetFor('strong')).toBe(6000)
+    expect(observationBudgetFor('strong')).toBeGreaterThan(observationBudgetFor('plus'))
   })
   it('基础版/标准版（没有模型能力声明）也不跑', () => {
     expect(maxStepsFor('basic')).toBe(0)

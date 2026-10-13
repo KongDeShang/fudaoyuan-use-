@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -47,5 +47,56 @@ describe('C2 空态引导：guide prop 与至少两处接线', () => {
     const tk = readFileSync(resolve(root, 'src/renderer/src/views/Talks.vue'), 'utf8')
     expect(st).toContain(':guide=')
     expect(tk).toContain(':guide=')
+  })
+})
+
+/**
+ * 审计 U1：设置页的「显示模式」与顶栏主题必须读**同一个**状态。
+ *
+ * 原先设置页自己 `ref(readMirror())`，只在 setup 时读一次 localStorage：
+ * 停在设置页用顶栏太阳/月亮换主题 → 三选一仍高亮旧模式；再点一下那个已经
+ * 不对的旧选项，会把主题**切回去**。共用的 localStorage 让两边在重新加载之后
+ * 一致，当场不一致才是最难受的地方。
+ */
+describe('U1 深浅偏好只有一份状态（设置页与顶栏共用）', () => {
+  const theme = readFileSync(resolve(root, 'src/renderer/src/utils/theme.js'), 'utf8')
+  const settings = readFileSync(resolve(root, 'src/renderer/src/views/Settings.vue'), 'utf8')
+
+  it('theme.js 导出共享的「当前选中项」，applyPref 会更新它', () => {
+    expect(theme).toContain('export function useThemePref()')
+    expect(theme).toMatch(/prefRef\.value = pref/)
+  })
+
+  it('设置页用的是共享 ref，不再自己读一次 localStorage', () => {
+    expect(settings).toContain('useThemePref()')
+    expect(settings).not.toMatch(/const themePref = ref\(readMirror\(\)\)/)
+    expect(settings).not.toContain('readMirror')
+  })
+})
+
+/**
+ * 审计 U2：`el-radio-button` 的 `label=` 是 Element Plus 已废弃的用法。
+ *
+ * 项目自己的标准写在 Scores.vue 里（"用 value 不用 label"）：2.14 会回落到 label
+ * 所以现在还能用，但 3.0 起回落被移除后那两个按钮会**直接失灵** ——
+ * 而"点了没反应"是最难被当成 bug 报告的一类。
+ */
+describe('U2 单选按钮一律用 value，不用已废弃的 label', () => {
+  const dir = resolve(root, 'src/renderer/src')
+
+  it('全库没有 <el-radio-button label= / <el-radio label=', () => {
+    const offenders = []
+    const walk = (d) => {
+      for (const name of readdirSync(d)) {
+        const full = resolve(d, name)
+        if (statSync(full).isDirectory()) walk(full)
+        else if (name.endsWith('.vue')) {
+          const src = readFileSync(full, 'utf8')
+          if (/<el-radio(-button)?\s+[^>]*\blabel=/.test(src)) offenders.push(full.replace(root, ''))
+        }
+      }
+    }
+    walk(dir)
+    expect(offenders, '这些文件还在用废弃的 label=').toEqual([])
   })
 })

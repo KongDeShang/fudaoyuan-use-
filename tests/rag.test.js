@@ -96,6 +96,23 @@ describe('guardRagNumbers：数字护栏', () => {
   it('短数字（序号/语气）不拦', () => {
     expect(guardRagNumbers('第一条、第 2 名、前 3 个', ctx)).toBe(true)
   })
+  /**
+   * 2.4 收紧的那一格：阈值从三位降到两位。
+   *
+   * 学生数据里三位数反而少 —— 人数、分数、百分比绝大多数是两位数，
+   * 而护栏只在三位数上生效时，"平均分 88 分""15 人"这类**编造**可以随意上屏。
+   * 代价（"第 2 名"这种两位序号也会被算成数据引用 → 整条回答弃用、回退规则答案）
+   * 是刻意接受的：回退拿到的是更严谨的那一份，不是假数据。
+   */
+  it('两位数（人数/分数/百分比）必须能溯源 —— 这是收紧后的新边界', () => {
+    // 片段里有的两位数：照旧放行
+    expect(guardRagNumbers('张三高数 61 分、英语 45 分', ctx)).toBe(true)
+    expect(guardRagNumbers('缺勤 1 次，谈话 1 条', ctx)).toBe(true)
+    // 片段里没有的两位数：判幻觉（收紧前这三条全部放行）
+    expect(guardRagNumbers('张三平均分 88 分', ctx)).toBe(false)
+    expect(guardRagNumbers('缺勤 60%', ctx)).toBe(false)
+    expect(guardRagNumbers('15 人未回访', ctx)).toBe(false)
+  })
 })
 
 describe('tryRagAnswer：全链（mock 模型）', () => {

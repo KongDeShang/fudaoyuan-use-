@@ -36,6 +36,39 @@ const { writeJsonAtomic } = require('../atomicWrite')
 
 const PIN_RE = /^\d{4,6}$/
 
+/**
+ * 找回码字母表与长度。
+ *
+ * 去掉 `0 O 1 I L` 这几个"抄下来会认错"的字符 —— 找回码是**要用户拿笔抄在纸上**的，
+ * 认错一个字符等于这道找回机制不存在。31 个字符 × 8 位 ≈ 40 bit，足够挡住瞎猜。
+ */
+const RECOVERY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const RECOVERY_LEN = 8
+
+/**
+ * 「重置界面锁」的确认口令（`lock:resetLock` 必须原样带上它）。
+ *
+ * 它不是密钥、也不假装是：重置这条路的定义就是"用户已经没有任何凭据了"。
+ * 它挡的是**误触** —— 递归地把"清掉界面锁"这件事变成显式动作，
+ * 免得某次界面重构顺手把这颗按钮接到了什么别的地方。
+ * 值域写死在这里，界面从 `lock:get` 拿不到它，也不需要拿到。
+ */
+const RESET_CONFIRM = 'RESET-LOCK'
+
+/** 生成一个找回码（用 randomInt 而不是 % 取模：后者有偏，虽然量级无关紧要） */
+function newRecoveryCode() {
+  let out = ''
+  for (let i = 0; i < RECOVERY_LEN; i += 1) {
+    out += RECOVERY_ALPHABET[crypto.randomInt(0, RECOVERY_ALPHABET.length)]
+  }
+  return out
+}
+
+/** 归一化用户抄回来的找回码：大小写、空格、连字符都不该成为"抄对了却说错"的理由 */
+function normalizeRecovery(text) {
+  return String(text == null ? '' : text).toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
+
 /** 连续失败多少次后开始退避；退避时长 30s 起步翻倍，封顶 15 分钟（进程内存态） */
 const MAX_FREE_FAILS = 5
 const BACKOFF_BASE_MS = 30 * 1000
@@ -47,8 +80,12 @@ function lockFilePath(userDataDir) {
 
 /**
  * 读当前锁状态。
- * @returns {{ pinSet:boolean, onboarded:boolean, _salt?:string, _hash?:string }}
- *         私有字段（_salt/_hash）只供本模块内部用，不要在 IPC 里外泄。
+ * @returns {{ pinSet:boolean, onboarded:boolean, hasRecovery:boolean,
+ *            _salt?:string, _hash?:string, _recoverySalt?:string, _recoveryHash?:string }}
+ *         私有字段（下划线开头）只供本模块内部用，**不要在 IPC 里外泄**：
+ *           · _salt/_hash 是 PIN 的加盐哈希；
+ *           · _recoverySalt/_recoveryHash 是**找回码**的加盐哈希。
+ *         找回码本身（明文）只在生成那一刻返回一次，之后文件里只有它的哈希。
  */
 function readLock(userDataDir) {
   try {
@@ -56,15 +93,25 @@ function readLock(userDataDir) {
     const obj = JSON.parse(raw)
     const salt = obj && typeof obj.salt === 'string' ? obj.salt : null
     const hash = obj && typeof obj.hash === 'string' ? obj.hash : null
+    const rSalt = obj && typeof obj.recoverySalt === 'string' ? obj.recoverySalt : null
+    const rHash = obj && typeof obj.recoveryHash === 'string' ? obj.recoveryHash : null
     return {
       pinSet: !!(salt && hash),
       onboarded: !!(obj && obj.onboarded),
+      hasRecovery: !!(rSalt && rHash),
       _salt: salt,
-      _hash: hash
+      _hash: hash,
+      _recoverySalt: rSalt,
+      _recoveryHash: rHash
     }
   } catch (_) {
     // 文件不存在 / 半截 / 格式坏 → 一律当"未设置 PIN、未完成引导"。
-    return { pinSet: false, onboarded: false }
+    //
+    // ⚠️ 这是一处**刻意的**fail-open（评审时确认过，不要"顺手"改成 fail-closed）：
+    // 主进程分不清"这是第一次启动"和"文件被写坏了"，改成拒绝放行会把
+    // 一次磁盘故障连同用户一起挡在门外 —— 而这道锁的全部意义只是"挡住顺手点开
+    // 这台电脑的人"，不值得为此让数据不可达。真忘记 PIN 也有出路（找回码 / 重置锁）。
+    return { pinSet: false, onboarded: false, hasRecovery: false }
   }
 }
 
@@ -72,6 +119,9 @@ function persist(userDataDir, state) {
   writeJsonAtomic(lockFilePath(userDataDir), {
     salt: state._salt || null,
     hash: state._hash || null,
+    // 找回码与 PIN 一起落盘、一起轮换：不给它留"上一层留下的旧码还能用"的口子
+    recoverySalt: state._recoverySalt || null,
+    recoveryHash: state._recoveryHash || null,
     onboarded: !!state.onboarded
   })
 }
@@ -155,10 +205,20 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
   ipcMain.handle('lock:get', (event) => {
     assertTrusted(event)
     const s = readLock(userDataDir())
-    return { pinSet: s.pinSet, onboarded: s.onboarded }
+    // hasRecovery 让界面知道"该不该给用户指恢复码这条路"：老版本设的锁没有它
+    return { pinSet: s.pinSet, onboarded: s.onboarded, hasRecovery: s.hasRecovery }
   })
 
-  // 设置 / 更换 PIN。仅 4–6 位数字；已设 PIN 时必须先验旧 PIN（E6 ②）。
+  /**
+   * 设置 / 更换 PIN。仅 4–6 位数字；已设 PIN 时必须先验旧 PIN（E6 ②）。
+   *
+   * 每次设置都**同时签发一张新的找回码**并把明文**只在这一刻**返回给界面：
+   * 落盘的只有它的加盐哈希。这是"忘记 PIN 怎么办"的正面回答 ——
+   * 在这之前，忘了 PIN 的用户除了删 lock.json 没有任何出路。
+   * 换 PIN 会一并轮换找回码（旧码随之失效）：不给"上一层留下的旧码还能开门"的口子。
+   *
+   * @returns {{ok:boolean, pinSet?:boolean, reason?:string, lockedFor?:number, recoveryCode?:string}}
+   */
   ipcMain.handle('lock:setPin', async (event, payload) => {
     assertTrusted(event)
     const pin = String((payload && payload.pin) || '').trim()
@@ -170,12 +230,16 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
       if (!chk.ok) return { ok: false, reason: 'current-pin', lockedFor: chk.lockedFor || 0 }
     }
     const salt = crypto.randomBytes(16).toString('hex')
+    const rSalt = crypto.randomBytes(16).toString('hex')
+    const recoveryCode = newRecoveryCode()
     persist(userDataDir(), {
       _salt: salt,
       _hash: await scryptPinAsync(pin, salt),
+      _recoverySalt: rSalt,
+      _recoveryHash: await scryptPinAsync(recoveryCode, rSalt),
       onboarded: cur.onboarded
     })
-    return { ok: true, pinSet: true }
+    return { ok: true, pinSet: true, recoveryCode }
   })
 
   // 清除 PIN（设置页可关掉界面锁）。必须先验当前 PIN —— 否则锁一清就白锁了。
@@ -187,6 +251,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
       const chk = await checkPin(oldPin)
       if (!chk.ok) return { ok: false, reason: 'current-pin', lockedFor: chk.lockedFor || 0 }
     }
+    // 连同找回码一起作废：没有 PIN 了，留着一张能"清锁"的码是多余的把柄
     persist(userDataDir(), { onboarded: cur.onboarded })
     return { ok: true, pinSet: false }
   })
@@ -197,7 +262,77 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
     const pin = String((payload && payload.pin) || '').trim()
     if (!PIN_RE.test(pin)) return { ok: false }
     const r = await checkPin(pin)
+    // lockedFor 一定要带回去：界面要靠它显示"还要等多少秒"。
+    // 原先渲染层把这个字段整个丢掉、一律说"PIN 不正确"，于是在退避期里
+    // **正确的 PIN 也被说成是错的** —— 用户会以为是自己记错了密码。
     return r.ok ? { ok: true } : { ok: false, lockedFor: r.lockedFor || 0 }
+  })
+
+  /**
+   * 用**找回码**清掉 PIN（忘记 PIN 的正式出路，不需要旧 PIN）。
+   *
+   * 为什么不验旧 PIN：这条路的定义就是"旧 PIN 已经不记得了"。
+   * 安全上它不弱于 PIN 本身 —— 找回码同样只在设置那一刻显示一次、同样只存哈希，
+   * 而且和 PIN 共用同一套失败退避（见 checkPin 里的 lockedUntil），
+   * 所以暴力枚举找回码会被同一道闸门挡住。
+   *
+   * @returns {{ok:boolean, pinSet?:boolean, reason?:string, lockedFor?:number}}
+   */
+  ipcMain.handle('lock:verifyRecovery', async (event, payload) => {
+    assertTrusted(event)
+    const cur = readLock(userDataDir())
+    if (!cur.pinSet) return { ok: true, pinSet: false, reason: 'no-pin' }
+    if (!cur.hasRecovery) return { ok: false, reason: 'no-recovery' }
+
+    const now = Date.now()
+    const remain = lockedForSeconds(now)
+    if (remain > 0) return { ok: false, reason: 'locked', lockedFor: remain }
+
+    const code = normalizeRecovery(payload && payload.code)
+    if (!code) return { ok: false, reason: 'invalid' }
+    let h
+    try {
+      h = await scryptPinAsync(code, cur._recoverySalt)
+    } catch (_) {
+      noteFail(now)
+      return { ok: false, reason: 'failed', lockedFor: lockedForSeconds(now) }
+    }
+    if (!h || !safeEqual(h, cur._recoveryHash)) {
+      noteFail(now)
+      return { ok: false, reason: 'wrong', lockedFor: lockedForSeconds(now) }
+    }
+    failCount = 0
+    lockedUntil = 0
+    // 清 PIN 与找回码（一次性），保留 onboarded：用户只是清了锁，不是重来一遍引导
+    persist(userDataDir(), { onboarded: cur.onboarded })
+    return { ok: true, pinSet: false }
+  })
+
+  /**
+   * 重置界面锁（既不记得 PIN、也没留下找回码时的**最后一条出路**）。
+   *
+   * ⚠️ **这条路故意不校验任何凭据** —— 它解决的是"用户被自己锁在门外、
+   * 而数据本来就没被加密"这个具体问题：界面锁的定位是"挡住顺手点开这台电脑的人"
+   * （见文件头），不是文件加密；数据库文件任何 SQLite 工具都能直接打开。
+   * 所以给一把"坐到键盘前就能按"的重置按钮，**不降低真实的安全边界**，
+   * 却把"忘了密码 = 永久打不开"这个最坏结果拿掉了。
+   *
+   * 仍然要一道确认闸（`confirm` 必须等于 RESET_CONFIRM）：防的是**误触**
+   * （这一下会把门整个摘掉），不是防攻击者 —— 攻击者本来就能删 lock.json。
+   * 界面上必须把这段话说给用户听（见 LockScreen 的忘记 PIN 面板），
+   * 而不是默默留一个后门。
+   *
+   * @returns {{ok:boolean, pinSet?:boolean, reason?:string}}
+   */
+  ipcMain.handle('lock:resetLock', async (event, payload) => {
+    assertTrusted(event)
+    const confirm = String((payload && payload.confirm) || '')
+    if (confirm !== RESET_CONFIRM) return { ok: false, reason: 'need-confirm' }
+    const cur = readLock(userDataDir())
+    persist(userDataDir(), { onboarded: cur.onboarded })
+    failCount = 0
+    lockedUntil = 0
+    return { ok: true, pinSet: false }
   })
 
   // 标记"首次引导已看完"（做完 Onboarding 后渲染层调一次）。
@@ -209,4 +344,16 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
   })
 }
 
-module.exports = { registerLockIpc, readLock, hashPin, scryptPinAsync, safeEqual, lockFilePath, PIN_RE }
+module.exports = {
+  registerLockIpc,
+  readLock,
+  hashPin,
+  scryptPinAsync,
+  safeEqual,
+  lockFilePath,
+  newRecoveryCode,
+  normalizeRecovery,
+  PIN_RE,
+  RESET_CONFIRM,
+  RECOVERY_LEN
+}

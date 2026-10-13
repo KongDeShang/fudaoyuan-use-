@@ -37,7 +37,7 @@
  */
 import { llmAvailable, llmStatus, llmGenerate, llmLoad } from '../llmClient'
 import {
-  verifyNarrationShape, verifyNotPromptEcho, normalizeNarrated
+  verifyNarrationShape, verifyNotPromptEcho, verifyNarrationComplete, normalizeNarrated
 } from './narrateValidators'
 import { buildAuthority, applyPlaceholders } from './verifier'
 import { guardNarration } from './answerGuard'
@@ -126,6 +126,28 @@ export function buildNarratePrompt(conclusionText) {
 }
 
 /**
+ * 这一档"一次大约能吐多少汉字"——用来发现**输出被上限掐断**。
+ *
+ * 数据来源是主进程 `llm:status` 报回来的档位 `maxTokens`（见 llmEngine 的 modelInfo）。
+ * 不在这里抄一张"哪一档多少 token"的表：那是 ModelRegistry 的事，抄一份就会分叉。
+ *
+ * 换算取 Qwen 系列对中文的经验值（约 1 token ≈ 1.4 个汉字）**再打九折**：
+ * 宁可把阈值估低一点（少判几次截断），也不要估高 —— 估高的代价是把完整润色误判成
+ * 截断而丢掉它，那正是这个函数想避免的反面。
+ *
+ * ⚠️ 只用 `tier.maxTokens`（narrate 模式），不要用 qa 模式那个翻倍后的值：
+ * 叙述走的是 narrate（见 llmEngine 里 `mode === 'qa' ? Math.min(base*2, 2048)` 那一支）。
+ *
+ * @param {any} status llmStatus() 的返回值
+ * @returns {number} 0 = 拿不到上限（测试 / 浏览器 / 引擎未就绪）→ 守卫保持静默
+ */
+export function outputCharBudget(status) {
+  const maxTokens = Number(status && status.info && status.info.maxTokens) || 0
+  if (!(maxTokens > 0)) return 0
+  return Math.floor(maxTokens * 1.4 * 0.9)
+}
+
+/**
  * 单次叙述（非流式版本，签名与流式一致）。
  *
  * **这就是 chatSession 用的那个入口**：气泡里的润色块是等这一整段校验通过之后
@@ -170,6 +192,8 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, 
   if (!llmAvailable()) return { mode: 'fallback', reason: 'browser' }
 
   const st = await llmStatus()
+  // 这一档的输出上限（汉字估算）。守卫靠它区分"正常结束"与"被掐断"。
+  const outBudgetChars = outputCharBudget(st)
   if (st.state !== 'ready' && st.state !== 'generating') {
     /**
      * 引擎是**懒加载**的：主进程只在 llm:load / llm:generate 里 ensureLoaded()，
@@ -249,6 +273,13 @@ export async function narrateConclusionStream(text, { maxChars = 1200, onChunk, 
   if (!echo.ok) {
     return { mode: 'fallback', reason: echo.reason, hit: echo.hit }
   }
+  // 截断：数字对、形状对、也没复读 prompt，但**这句话没说完**（输出被上限掐断）。
+  // 放在数字核对之前：它是"排版事故"，比"数字对不对"更该优先解释 ——
+  // 而且半句话根本不该进入核对（核对通过也不该上屏）。
+  const complete = verifyNarrationComplete(candidate, { maxChars: outBudgetChars })
+  if (!complete.ok) {
+    return { mode: 'fallback', reason: complete.reason, hit: complete.hit }
+  }
   // 双轨核对（第 1 期）替代原先的 verifyNumbersSubset。强在三处：
   //   ① 按**值**比而不是按字符串比（权威写 15、模型写 15.0 不再误判成新数字）；
   //   ② 比**单位**（15% 写成 15 人：数字对、事实错）；
@@ -296,6 +327,10 @@ export function narrateFallbackLabel(reason) {
   // 提到了本次事实之外的人：与「数字对不上」是两回事，分开说（用户该查的东西不同）
   if (reason === 'entity-mismatch') return '另一版提到了这次没问到的学生，就没有采用'
   if (reason === 'number-mismatch') return '另一版和你的数据对不上，就没有采用'
+  // 截断单列一句：它的成因（结论太长、这一档一次写不完）与"和原始内容对不上"
+  // 完全不同，用户该做的事也不同 —— 前者换更强的档位就能解决，后者不能。
+  // ⚠️ 必须在下面那条 `startsWith('shape-')` **之前**，否则会被它先接走。
+  if (reason === 'shape-truncated') return '这条结论较长，直接给你完整原文'
   if (String(reason || '').startsWith('shape-')) return '另一版和原始内容对不上，就没有采用'
   if (reason === 'failed') return '这次没能再顺一遍，结论照上'
   if (reason === 'load-failed') return '准备中，这次先用原始结论'

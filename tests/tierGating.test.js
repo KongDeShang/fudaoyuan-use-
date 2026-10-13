@@ -131,11 +131,11 @@ describe('菜单：档位不够的入口不列出来', () => {
 })
 
 describe('visibleByTier：界面注入给 registry 的那份判定', () => {
-  it('试用期（标准版）可见；结束试用落回基础版后就不可见', () => {
-    // 新装默认在 30 天试用里（tierStore 会自己开），所以政策智库默认是看得见的 ——
-    // 这正是「默认状态下没有一个功能消失」那条硬约束。
+  it('体验版（试用期）可见；结束试用落回基础版后就不可见', () => {
+    // 新装默认在 30 天体验版里（tierStore 会自己开，档位 = 旗舰版），
+    // 所以政策智库默认是看得见的 —— 这正是「默认状态下没有一个功能消失」那条硬约束。
     const store = useTierStore()
-    expect(store.effectiveTier).toBe('standard')
+    expect(store.effectiveTier).toBe('flagship')
     expect(visibleByTier('policy.library')).toBe(true)
     // 结束试用 → 基础版 → 入口与路由一起收起来
     store.setTrial(false)

@@ -72,6 +72,20 @@ export async function factoryResetElectron() {
 }
 
 /**
+ * 恢复出厂"会清什么 / 会留什么"（审计 L2）。拿不到就回空数组 ——
+ * 界面据此退回到不含清单的那句老文案，而不是自己编一份出来。
+ * @returns {Promise<{clears: string[], keeps: string[]}>}
+ */
+export async function factoryResetInfo() {
+  if (!window.electronAPI?.app?.factoryResetInfo) return { clears: [], keeps: [] }
+  const r = await window.electronAPI.app.factoryResetInfo()
+  return {
+    clears: Array.isArray(r && r.clears) ? r.clears : [],
+    keeps: Array.isArray(r && r.keeps) ? r.keeps : []
+  }
+}
+
+/**
  * 导出诊断信息。
  *
  * rendererInfo 是界面侧那一小半（当前页、集合条数、运行期错误），
@@ -431,28 +445,62 @@ export async function exportSummaryNative(payload) {
 // ===== 阶段D · 界面锁 / 首次引导 / 后台还原 =====
 // 哈希只在主进程算，渲染层只见布尔与"提交待校验 PIN"。浏览器环境一律放行。
 
-/** 读锁状态：{ pinSet, onboarded } */
+/**
+ * 「重置界面锁」的确认口令 —— 与主进程 `lockStore.RESET_CONFIRM` **必须一致**。
+ * 它不是密钥（重置这条路的前提就是用户没有任何凭据），作用是把
+ * "清掉界面锁"变成一次显式调用，挡住误触与将来的错误接线。
+ * 两边对不上的表现是重置按钮点了没反应 —— tests/lockStore.test.js 钉着这个值。
+ */
+export const RESET_CONFIRM = 'RESET-LOCK'
+
+/**
+ * 读锁状态：`{ pinSet, onboarded, hasRecovery }`。
+ * `hasRecovery` 决定"忘记 PIN"面板要不要给用户指恢复码那条路
+ * （老版本设的锁没有找回码，只有"重置"这一条）。
+ */
 export async function getLockState() {
-  if (!window.electronAPI?.lock?.get) return { pinSet: false, onboarded: false }
+  if (!window.electronAPI?.lock?.get) return { pinSet: false, onboarded: false, hasRecovery: false }
   return await window.electronAPI.lock.get()
 }
 
-/** 设置 / 更换 4 位 PIN。已设 PIN 时必须带 currentPin（旧 PIN），主进程会先验它。返回 { ok, pinSet } */
+/**
+ * 设置 / 更换 4-6 位 PIN。已设 PIN 时必须带 currentPin（旧 PIN），主进程会先验它。
+ * 返回 `{ ok, pinSet, recoveryCode? }` —— **recoveryCode 只在这一次返回**，
+ * 界面必须当场让用户抄下来（主进程只存它的哈希，之后再也取不回来）。
+ */
 export async function setLockPin(pin, currentPin) {
   if (!window.electronAPI?.lock?.setPin) return { ok: false, pinSet: false }
   return await window.electronAPI.lock.setPin(pin, currentPin)
 }
 
-/** 校验 PIN。返回 { ok:boolean } */
+/** 校验 PIN。返回 `{ ok:boolean, lockedFor?:number }`（lockedFor = 退避还要等多少秒） */
 export async function verifyLockPin(pin) {
   if (!window.electronAPI?.lock?.verify) return { ok: true }
   return await window.electronAPI.lock.verify(pin)
 }
 
-/** 清除 PIN（关闭界面锁）。必须带 currentPin（旧 PIN）—— 主进程不验旧 PIN 不给摘锁。返回 { ok, pinSet:false } */
+/** 清除 PIN（关闭界面锁）。必须带 currentPin（旧 PIN）—— 主进程不验旧 PIN 不给摘锁。 */
 export async function clearLockPin(currentPin) {
   if (!window.electronAPI?.lock?.clearPin) return { ok: false, pinSet: false }
   return await window.electronAPI.lock.clearPin(currentPin)
+}
+
+/**
+ * 用**找回码**清掉 PIN（忘记 PIN 的正式出路，不需要旧 PIN）。
+ * 返回 `{ ok, pinSet, reason?, lockedFor? }`；reason 取值见 lockStore.verifyRecovery。
+ */
+export async function verifyLockRecovery(code) {
+  if (!window.electronAPI?.lock?.verifyRecovery) return { ok: false, reason: 'no-electron' }
+  return await window.electronAPI.lock.verifyRecovery(code)
+}
+
+/**
+ * 重置界面锁（既不记得 PIN、也没留下找回码时的最后一条出路）。
+ * 主进程侧要求带上确认口令；这条路**不校验任何凭据**，理由写在 lockStore 里。
+ */
+export async function resetLock() {
+  if (!window.electronAPI?.lock?.resetLock) return { ok: false, reason: 'no-electron' }
+  return await window.electronAPI.lock.resetLock(RESET_CONFIRM)
 }
 
 /** 标记首次引导已看完。返回 { ok, onboarded:true } */

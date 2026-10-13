@@ -369,5 +369,9 @@ module.exports = {
   summarizeSettings,
   buildReadme,
   buildPackageEntries,
-  buildDiagnosticPackage
+  buildDiagnosticPackage,
+  // 导出给 `app:diagnostics`（txt 那条路）用：**同一个 sink、必须同一份清洗**。
+  // txt 与 zip 都调 buildDiagnosticsReport，而那个函数是"只排版"的 ——
+  // 脱敏只能由调用方在交给它之前做，于是谁忘了谁就漏（审计 S3 正是如此）。
+  scrubErrors
 }

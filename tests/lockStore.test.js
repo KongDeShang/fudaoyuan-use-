@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { registerLockIpc, PIN_RE } from '../src/main/startup/lockStore.js'
+import { registerLockIpc, PIN_RE, RESET_CONFIRM, normalizeRecovery } from '../src/main/startup/lockStore.js'
 
 /**
  * 界面锁 IPC（2.3.4 · E6 加固后）。
@@ -46,18 +46,20 @@ async function setFirstPin(ipc, pin) {
 }
 
 describe('lock: 来源校验（E6 ①）', () => {
-  it('五个 handler 对未信任来源一律抛错', async () => {
+  it('七个 handler 对未信任来源一律抛错', async () => {
     const { ipc, untrustedCount } = setup()
     for (const [ch, payload] of [
       ['lock:get', undefined],
       ['lock:setPin', { pin: '1234' }],
       ['lock:clearPin', { currentPin: '1234' }],
       ['lock:verify', { pin: '1234' }],
+      ['lock:verifyRecovery', { code: 'ABCD2345' }],
+      ['lock:resetLock', { confirm: 'RESET-LOCK' }],
       ['lock:setOnboarded', undefined]
     ]) {
       await expect(ipc.call(ch, payload, false)).rejects.toThrow('untrusted')
     }
-    expect(untrustedCount()).toBe(5)
+    expect(untrustedCount()).toBe(7)
   })
 })
 
@@ -162,3 +164,157 @@ function readLockFrom(ipc) {
   // lock:get 只回两个布尔，这里用同一个 handler 读即可
   return ipc.call('lock:get')
 }
+
+/**
+ * 忘记 PIN 的两条出路（2.4 新增）。
+ *
+ * 在这之前，"忘记 PIN"没有任何解法：界面上只有「解锁」一个按钮，
+ * 唯一的办法是手工删 `%APPDATA%\edu-workbench\lock.json` —— 而这句话
+ * 在界面和文档里一个字都没有。这一组把两条出路钉住：
+ *   ① 找回码（设置时签发一次、只存哈希、换 PIN 即轮换）；
+ *   ② 重置界面锁（连找回码也没留下时的最后一条，带确认口令）。
+ * 同时钉住它们**不削弱既有防线**：找回码与 PIN 共用同一套失败退避。
+ */
+describe('lock: 忘记 PIN —— 找回码', () => {
+  it('设 PIN 时签发找回码：明文只回一次，文件里只有哈希', async () => {
+    const { dir, ipc } = setup()
+    const r = await ipc.call('lock:setPin', { pin: OLD })
+    expect(r.ok).toBe(true)
+    expect(typeof r.recoveryCode).toBe('string')
+    expect(r.recoveryCode.length).toBeGreaterThanOrEqual(6)
+
+    const raw = readFileSync(join(dir, 'lock.json'), 'utf8')
+    // 明文 PIN 与明文找回码都不许落盘
+    expect(raw).not.toContain(OLD)
+    expect(raw).not.toContain(r.recoveryCode)
+    expect(JSON.parse(raw).recoveryHash).toBeTruthy()
+    expect(JSON.parse(raw).recoverySalt).toBeTruthy()
+    // lock:get 要告诉界面"这台机器有找回码"
+    expect((await readLockFrom(ipc)).hasRecovery).toBe(true)
+  })
+
+  it('正确的找回码 → 清掉 PIN（数据不涉及，onboarded 保留）', async () => {
+    const { ipc } = setup()
+    await ipc.call('lock:setOnboarded')
+    const r0 = await ipc.call('lock:setPin', { pin: OLD })
+    const r = await ipc.call('lock:verifyRecovery', { code: r0.recoveryCode })
+    expect(r.ok).toBe(true)
+    expect(r.pinSet).toBe(false)
+    const st = await readLockFrom(ipc)
+    expect(st.pinSet).toBe(false)
+    // 引导标记不能被"清锁"带走 —— 那会让用户重看一遍引导
+    expect(st.onboarded).toBe(true)
+    // 锁没了之后 verify 一律放行（与"从没设过 PIN"同一语义）
+    expect((await ipc.call('lock:verify', { pin: '9999' })).ok).toBe(true)
+  })
+
+  it('大小写/空格/连字符都容错（抄回来的码不该因为这些进不去）', async () => {
+    const { ipc } = setup()
+    const r0 = await ipc.call('lock:setPin', { pin: OLD })
+    const code = r0.recoveryCode
+    const messy = ` ${code.toLowerCase().slice(0, 4)}-${code.slice(4)} `
+    expect(normalizeRecovery(messy)).toBe(code)
+    const r = await ipc.call('lock:verifyRecovery', { code: messy })
+    expect(r.ok).toBe(true)
+  })
+
+  it('换 PIN 会**轮换**找回码：旧码从此失效', async () => {
+    const { ipc } = setup()
+    const first = await ipc.call('lock:setPin', { pin: OLD })
+    const second = await ipc.call('lock:setPin', { pin: NEW, currentPin: OLD })
+    expect(second.recoveryCode).not.toBe(first.recoveryCode)
+    // 旧码不再开门
+    const r = await ipc.call('lock:verifyRecovery', { code: first.recoveryCode })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('wrong')
+    // 新码可以
+    expect((await ipc.call('lock:verifyRecovery', { code: second.recoveryCode })).ok).toBe(true)
+  })
+
+  it('错的找回码 → 拒；且与 PIN **共用**同一套失败退避（不能绕过限次）', async () => {
+    const { ipc } = setup()
+    const r0 = await ipc.call('lock:setPin', { pin: OLD })
+    for (let i = 0; i < 5; i++) {
+      const r = await ipc.call('lock:verifyRecovery', { code: 'WRONGWRONG' })
+      expect(r.ok).toBe(false)
+      expect(r.reason).toBe('wrong')
+    }
+    // 退避期里连**正确**的找回码也进不来
+    const blocked = await ipc.call('lock:verifyRecovery', { code: r0.recoveryCode })
+    expect(blocked.ok).toBe(false)
+    expect(blocked.reason).toBe('locked')
+    expect(blocked.lockedFor).toBeGreaterThan(0)
+  })
+
+  it('旧版本设的锁没有找回码 → 明说 no-recovery（不许含糊过去）', async () => {
+    const { dir, ipc } = setup()
+    await ipc.call('lock:setPin', { pin: OLD })
+    // 模拟旧格式：把两个字段抹掉
+    const p = join(dir, 'lock.json')
+    const obj = JSON.parse(readFileSync(p, 'utf8'))
+    delete obj.recoveryHash
+    delete obj.recoverySalt
+    writeFileSync(p, JSON.stringify(obj), 'utf8')
+
+    const st = await readLockFrom(ipc)
+    expect(st.hasRecovery).toBe(false)
+    const r = await ipc.call('lock:verifyRecovery', { code: 'ANYCODE1' })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('no-recovery')
+  })
+
+  it('关掉界面锁同时作废找回码（没有 PIN 了，不该还留一张能开锁的码）', async () => {
+    const { ipc } = setup()
+    const r0 = await ipc.call('lock:setPin', { pin: OLD })
+    await ipc.call('lock:clearPin', { currentPin: OLD })
+    expect((await readLockFrom(ipc)).hasRecovery).toBe(false)
+    const r = await ipc.call('lock:verifyRecovery', { code: r0.recoveryCode })
+    // 锁已经没了 → 视为成功（与 verify「没设 PIN 就放行」同一语义）
+    expect(r.ok).toBe(true)
+    expect(r.reason).toBe('no-pin')
+  })
+})
+
+describe('lock: 忘记 PIN —— 重置界面锁（最后一条出路）', () => {
+  it('不带确认口令 → 拒（这一下会把门整个摘掉，必须是显式动作）', async () => {
+    const { ipc } = setup()
+    await ipc.call('lock:setPin', { pin: OLD })
+    for (const payload of [{}, { confirm: '' }, { confirm: 'yes' }, undefined]) {
+      const r = await ipc.call('lock:resetLock', payload)
+      expect(r.ok, JSON.stringify(payload)).toBe(false)
+      expect(r.reason).toBe('need-confirm')
+    }
+    expect((await readLockFrom(ipc)).pinSet).toBe(true)
+  })
+
+  it('带确认口令 → 清掉 PIN（保留 onboarded），不需要任何旧凭据', async () => {
+    const { ipc } = setup()
+    await ipc.call('lock:setOnboarded')
+    await ipc.call('lock:setPin', { pin: OLD })
+    const r = await ipc.call('lock:resetLock', { confirm: RESET_CONFIRM })
+    expect(r.ok).toBe(true)
+    const st = await readLockFrom(ipc)
+    expect(st.pinSet).toBe(false)
+    expect(st.onboarded).toBe(true)
+    expect(st.hasRecovery).toBe(false)
+  })
+
+  it('重置也清掉退避计数（否则"重置成功却还要等 15 分钟"）', async () => {
+    const { ipc } = setup()
+    await ipc.call('lock:setPin', { pin: OLD })
+    for (let i = 0; i < 5; i++) await ipc.call('lock:verify', { pin: '0000' })
+    expect((await ipc.call('lock:verify', { pin: OLD })).lockedFor).toBeGreaterThan(0)
+
+    await ipc.call('lock:resetLock', { confirm: RESET_CONFIRM })
+    // 锁已清 → 再设一个 PIN 应当立刻可用（没有残留退避）
+    const again = await ipc.call('lock:setPin', { pin: NEW })
+    expect(again.ok).toBe(true)
+    expect((await ipc.call('lock:verify', { pin: NEW })).ok).toBe(true)
+  })
+
+  it('重置是一等 IPC：和其它 lock handler 一样过来源校验', async () => {
+    const { ipc, untrustedCount } = setup()
+    await expect(ipc.call('lock:resetLock', { confirm: RESET_CONFIRM }, false)).rejects.toThrow('untrusted')
+    expect(untrustedCount()).toBe(1)
+  })
+})

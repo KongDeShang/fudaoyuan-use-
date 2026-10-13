@@ -113,9 +113,16 @@ export function isExcellent(record) {
  * ≥ 60、一个是得分率 ≥ 0.6，分母也不一样（一边把没填分数的算 0 分参与，
  * 一边整条剔除）。同一份数据在两个页面上给出两个及格率，用户一对就蒙了。
  *
- * 现在两处都读这里。口径：**只有有分数的记录参与**，及格按 PASS_RATIO、
- * 优秀按 EXCELLENT_RATIO（都是得分率）。没填分数的条数单独回传，
+ * 现在两处都读这里。口径：**只有有分数的记录参与**，及格按 `isRecordPassed`
+ * （记录自带 `status` 时以 status 为准，没有 status 才按得分率 PASS_RATIO）、
+ * 优秀按 EXCELLENT_RATIO（得分率）。没填分数的条数单独回传，
  * 由调用方在界面上写明「另有 N 条未出成绩未计入」，而不是静默吞掉。
+ *
+ * ⚠️ 及格这一格**必须**走 `isRecordPassed` 而不是 `isPassing`（审计 M23）。
+ * 原先用的是纯得分率，于是教务系统导出的成绩单里 `status: '已通过'` 而卷面 50 分
+ * 的记录（补考通过、或教务特殊判定）会在**及格率**里被算成不及格，
+ * 而同一页的"不及格科目"走 `isRecordPassed` 把它算成通过 ——
+ * 正是上面那段话抱怨的"上下相邻两个格子自相矛盾"，只是换了一对格子而已。
  *
  * ⚠️ 类型字面量里**不能夹中文说明** —— TS 解析不出来，只会退回其中一部分
  * （这里曾经因此在调用方被当成只有 `{total}`，取 `.passRate` 就报错）。
@@ -140,7 +147,10 @@ export function aggregateRates(list) {
   let excellent = 0
   let rateSum = 0
   for (const r of scored) {
-    if (isPassing(r) === true) passed++
+    // 及格走 isRecordPassed（status 优先，无 status 时按得分率）—— 与成绩页、
+    // 不及格科目、成绩筛选同一把尺子，理由见上面的 ⚠️
+    if (isRecordPassed(r)) passed++
+    // 优秀仍是得分率口径：status 字段没有"优秀"这一档，EXCELLENT_RATIO 是独立的一条线
     if (isExcellent(r) === true) excellent++
     rateSum += scoreRatio(r)
   }
@@ -170,6 +180,25 @@ export function aggregateRates(list) {
 export function isRecordPassed(record) {
   if (record?.status) return record.status === '已通过'
   return isPassing(record) === true
+}
+
+/**
+ * 一条成绩记录算不算"**确定**没通过"。
+ *
+ * 与 `isRecordPassed` 互补，但**不是**它的取反 —— 这是这个函数存在的全部理由：
+ *   · 有分数的记录：`isPassing` 给 true/false，取反就是"挂科"；
+ *   · **没有分数的记录**：`isPassing` 返回 `null`（"不知道"），而 `isRecordPassed`
+ *     把 `null` 折成了 `false`。于是 `!isRecordPassed(x)` 会把"还没有成绩"**算成
+ *     不及格** —— 一门刚考完还没录入的课，先在"不及格门次"里占掉一格。
+ * "不知道"既不是及格也不是不及格，两边都不该算。
+ *
+ * 用它的地方：工作总结的"不及格门次"、成绩筛选里的"不及格"。
+ *
+ * @returns {boolean} 只有**确定**没通过才为 true
+ */
+export function isRecordFailed(record) {
+  if (record?.status) return record.status !== '已通过'
+  return isPassing(record) === false
 }
 
 /**

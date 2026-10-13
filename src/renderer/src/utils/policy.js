@@ -38,7 +38,7 @@ import { expandPolicyQuery } from './policySynonyms'
 import { extOf } from './docParser'
 
 /**
- * 分类。原先写死在 views/Policy.vue 里，7B 的分类卡片视图要用同一份，
+ * 分类。原先写死在 views/Policy.vue 里，政策页的分类卡片视图要用同一份，
  * 所以搬到这儿 —— 两份各写一份，迟早会在某一处多出一个分类。
  */
 export const POLICY_CATEGORIES = [
@@ -49,7 +49,7 @@ export const POLICY_CATEGORIES = [
  * 状态。空串 = **未标注**，不是「现行」。
  *
  * 旧记录没有这个字段，界面上必须能和「现行」区分开：给一批来历不明的政策盖上
- * 「现行」的章，等于替用户做了一个他没做过的判断，而 7B 的「现行优先」排序
+ * 「现行」的章，等于替用户做了一个他没做过的判断，而「现行优先」的排序
  * 又会拿它去排。宁可显示「未标注」。
  */
 export const POLICY_STATUSES = ['现行', '已废止']

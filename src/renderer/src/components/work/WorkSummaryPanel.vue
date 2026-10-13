@@ -18,8 +18,12 @@
       <!-- 生成参数 -->
       <div class="ws-toolbar">
         <el-radio-group v-model="mode" size="small">
-          <el-radio-button label="month">本月总结</el-radio-button>
-          <el-radio-button label="semester">本学期总结</el-radio-button>
+          <!-- 用 value 不用 label（审计 U2）：全项目其它页面的 el-radio-button 都是 value=，
+               只剩这里还是 2.6 之前的写法。Element Plus 2.14 会回落到 label 所以现在还能用，
+               但每次渲染打一条弃用警告，且 3.0 起回落被移除后——「本学期总结」会**静默**
+               变成月度总结（点了没反应、还继续按月生成，用户看不出哪里错了）。 -->
+          <el-radio-button value="month">本月总结</el-radio-button>
+          <el-radio-button value="semester">本学期总结</el-radio-button>
         </el-radio-group>
         <el-button size="small" type="primary" :loading="generating" @click="generate">
           生成总结
@@ -165,7 +169,17 @@ function saveHistory() {
     createdAt: new Date().toLocaleString('zh-CN', { hour12: false })
   }
   store.workSummaries = [...(store.workSummaries || []), rec]
-  store.markDirty?.()
+  /**
+   * ⚠️ **键名不能省。** 写成无参 `markDirty()` 时，`canonicalPart(undefined)`
+   * 得到 `undefined` 这个"集合名"，`saveToStorage` 发现快照里没有它、就
+   * `unknown.push(part); continue` 跳过 —— 而 `_savedAt` 照常刷新，
+   * 于是**调用方看到的是"保存成功"**，重启后这条总结却不见了。
+   * 更糟的是删除：内存里删掉、磁盘上那份还在，下次启动又被读回来，
+   * 用户会以为"删了的东西自己回来了"。
+   * 同样的坑全库只有这一处（grep `markDirty()` 无参只剩这两行），
+   * tests/workSummaryPanel.test.js 盯着它。
+   */
+  store.markDirty?.('workSummaries')
   ElMessage.success('已保存到历史总结')
 }
 
@@ -202,7 +216,7 @@ async function removeHistory(h) {
       ? { undoDelete: { collection: 'workSummaries', record: snapshot, index: idx } }
       : undefined
   })
-  store.markDirty?.()
+  store.markDirty?.('workSummaries')
   ElMessage.success(`已删除「${h.title || '未命名'}」，可在「操作日志」里撤销`)
 }
 

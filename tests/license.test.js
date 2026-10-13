@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterAll } from 'vitest'
 import crypto from 'crypto'
 import fs from 'fs'
 import os from 'os'
@@ -7,6 +7,10 @@ import { fileURLToPath } from 'url'
 import { verifyLicense, activateLicense, licenseStatus, normalizeCode } from '../src/main/license.js'
 import { registerLicenseIpc } from '../src/main/licenseIpc.js'
 import { deviceFingerprint, collectDeviceSignals, deviceParts, deviceIdentity, sameDevice } from '../src/main/deviceId.js'
+import { readIds, loadRevokedIds, normalizeLicId } from '../src/main/startup/revoked.js'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -321,6 +325,58 @@ describe('deviceId · 换机判定的容错', () => {
     const id = deviceIdentity(base)
     expect(id.fingerprint).toBe(deviceFingerprint(base))
     expect(id.parts).toEqual(deviceParts(base))
+  })
+
+  /**
+   * 审计 L4：**只有网卡一项可比**时，网卡对上就算同一台。
+   *
+   * 原判据两个子句都要求 cpu/host 可比，于是在"老记录只存了网卡摘要"或
+   * "那两项采集失败"时恒判换机 —— 静默掐掉剩余试用天数。而一项都比不了时
+   * 反而是按同一台处理的，逻辑上自相矛盾：能比的只有一项且它命中了，
+   * 结果还不如一项都比不了。
+   */
+  it('只有网卡一项可比且**对上了** → 同一台（不能因为凑不齐两项就判换机）', () => {
+    const r = sameDevice({ mac: 'aaa' }, { mac: 'aaa' })
+    expect(r.same).toBe(true)
+    expect(r.matched).toEqual(['mac'])
+    expect(r.changed).toEqual([])
+  })
+
+  it('对照：只有网卡一项可比但**对不上** → 仍然判换机（容错不能变成无条件放行）', () => {
+    expect(sameDevice({ mac: 'aaa' }, { mac: 'bbb' }).same).toBe(false)
+  })
+})
+
+/**
+ * 审计 L3：吊销名单的归一化。
+ *
+ * 名单是**人写的**（手工编辑、从聊天记录粘贴），可能出现小写写法或前后空格；
+ * 而比对侧一直是精确匹配 —— 名单里写偏一个字符，本该吊销的激活码照常可用，
+ * **无日志、无提示**。吊销是安全控制，静默不命中是它最坏的失败形态。
+ */
+describe('吊销名单归一化（审计 L3）', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'edu-revoked-'))
+  afterAll(() => { try { rmSync(dir, { recursive: true, force: true }) } catch (_) {} })
+
+  it('readIds 把小写 / 带空格的写法归一到同一个键，非字符串条目丢掉', () => {
+    const file = join(dir, 'revoked.json')
+    writeFileSync(file, JSON.stringify({ lic: ['  EW-AB12CD  ', 'ew-cd34ef', '', 123] }))
+    expect(readIds(file).sort()).toEqual(['ew-ab12cd', 'ew-cd34ef'])
+  })
+
+  it('loadRevokedIds 里查得到归一化后的编号（两侧同一把尺子）', () => {
+    const file = join(dir, 'revoked.json')
+    writeFileSync(file, JSON.stringify({ lic: [' EW-AB12CD '] }))
+    const set = loadRevokedIds(dir)
+    // 名单里写的是大写带空格，比对侧拿小写来查 —— 归一之前这里是 miss
+    expect(set.has(normalizeLicId('ew-ab12cd'))).toBe(true)
+    expect(set.has('ew-ab12cd')).toBe(true)
+  })
+
+  it('名单文件坏掉时按空名单处理（不能因此拦掉正常授权）', () => {
+    const file = join(dir, 'broken.json')
+    writeFileSync(file, '{ 这不是 JSON')
+    expect(readIds(file)).toEqual([])
   })
 })
 

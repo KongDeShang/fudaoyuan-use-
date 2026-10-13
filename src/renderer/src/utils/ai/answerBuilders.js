@@ -22,7 +22,9 @@ import { toDateStr } from '../dates'
 // 档位（「升级到标准版」这句话里的档位名与升级目标）—— 唯一来源是 featureFlags 那张表，
 // 这里不另写一份"哪一档能跑多大模型"的清单（见 tierGapLines 顶部那条取舍）
 import { TIER_IDS, TIER_NAMES } from '../../features/featureFlags'
-import { levelOf } from '../../features/tierService'
+import {
+  levelOf, MODEL_TIER_ORDER, modelTierIndex, modelTierName, maxModelTierFor
+} from '../../features/tierService'
 import { isTaskOverdue, taskOverview } from '../taskStats'
 // 工作总结的八维聚合（考勤/谈话/预警/班会/心理/资助/宿舍/成绩）—— 与首页
 // 「工作总结」面板、导出的 Word 是同一份实现，不能另算一套（审查 D5）
@@ -1056,32 +1058,100 @@ export function tierGapKind(modelState) {
 }
 
 /**
- * 答不上来时的「档位」话术（2026-10-08 · 用户口径）。
+ * 「答不了」该给用户哪条出路 —— **这一条决定按钮点下去是"下载模型"还是"看档位对比"**。
  *
- * 兜底回答原来只给一份能力清单，出口只有"换个问法"。现在照样说清"答不了"，
- * 但把原因指向**档位**，并给一个可点的入口（界面按消息上的 `tierGap` 渲染
- * 「看档位对比」，见 components/ai/AiChatPanel.vue）。
+ * 起因是一个真实且很贵的错：用户装了轻量档（0.5B），问了个复杂问题答不了，
+ * 界面说"升级到专业版就能下载更大的本地模型" —— 可他**根本不用升级**，
+ * 他手里的档位本来就允许下载增强档/强力档，缺的只是"没下载"。
+ * 一句指错路的话，要么让用户白花钱，要么让他以为这软件就到这儿了。
  *
- * ── 为什么分三档说，而不是一句话 ────────────────────────────
- * "答不了"有三种完全不同的原因，混成一句就会说错话：
- *   · 模型还在加载（loading/idle）→ 等几秒就好，**这时说"档位不够"是错的**；
- *   · 没装 / 加载失败（noModel/failed）→ 该指路"去设置里下载或启用"，顺带提档位；
- *   · 模型好好的还是答不了（ready）→ 那才是"问题太复杂，这一档的模型接不住"。
- * 还有第四种：网页预览（llmAvailable() 为假）压根没有本地模型这回事 ——
- * 这时**一个字都不加**，给浏览器里的用户看"档位不够"是答非所问。
+ * 所以 `tooHard`（模型好好的还是答不了）必须再分两种：
+ *   · **本机装的模型 < 当前档位能下到的最大模型** → `download`：他自己点两下就能解决；
+ *   · 已经装到这一档的上限 → `upgrade`：那才是"要更强的模型得先升级档位"。
  *
- * ── 三条硬约束（都有守门测试，见 tests/tierGap.test.js）──────
- *   ① **不许出现阿拉伯数字**：兜底回答有一条既存判据"不许出现数字"
- *      （tests/eval.test.js），而档位表里那条现成的说明恰好写着「（3B/7B）」——
- *      所以这里**不引用 `upgradeHint`**，另写一句无数值的说法。
- *   ② 只写**「档位」**（「挡位」是错别字，全仓 9 处都在注释里）。
- *   ③ 不说"没权限"，只说"升级就能" —— 与 featureFlags 各条 upgradeHint 同一口径。
+ * ⚠️ `@param {object} [ctx]` 那一行**不能省**（省了 TS 报 8032），而下面**读到的每个
+ * 子字段都必须列出来**：TS 会用这些 `ctx.xxx` 合出一个形状当函数体的参数类型 ——
+ * 只写 `ctx.modelTierId` 而函数体里读 `c.modelState`，就会报"属性不存在"。
  *
  * @param {object} [ctx]
- * @param {string} [ctx.tierId]    当前档位 id（basic/standard/…）
- * @param {string} [ctx.tierLabel] 当前档位中文名（基础版/标准版/…）
  * @param {string} [ctx.modelState] ready|generating|loading|idle|failed|noModel|unavailable
- * @returns {string[]} 追加到答案末尾的行；空数组 = 这轮不该提档位
+ * @param {string} [ctx.tierId] 当前授权档位 id（判"这一档最多能下到哪一档"）
+ * @param {string} [ctx.modelTierId] **本机当前加载**的模型档位 id（light/plus/strong）
+ * @returns {'wait'|'download'|'upgrade'|''} 空串 = 这轮不该提（含网页预览、认不出的状态）
+ */
+export function tierGapRemedy(ctx) {
+  const c = ctx || {}
+  const kind = tierGapKind(c.modelState)
+  if (!kind) return ''
+  if (kind === 'wait') return 'wait'
+  // 一个模型都没装/加载失败：唯一的出路就是去下载 —— 和"档位"无关
+  if (kind === 'missing') return 'download'
+  const cur = modelTierIndex(c.modelTierId)
+  const cap = modelTierIndex(maxModelTierFor(c.tierId))
+  if (cur >= 0 && cap > cur) return 'download'
+  return 'upgrade'
+}
+
+/** 当前档位授权下、比"本机已装的"更大**且下得到**的模型档位名（由小到大） */
+function biggerModelTierNames(ctx) {
+  const c = ctx || {}
+  const cur = modelTierIndex(c.modelTierId)
+  const cap = modelTierIndex(maxModelTierFor(c.tierId))
+  if (cur < 0 || cap <= cur) return []
+  return MODEL_TIER_ORDER
+    .filter((id, i) => i > cur && i <= cap)
+    .map(modelTierName)
+    .filter(Boolean)
+}
+
+/** 「增强档」/「增强档」或「强力档」——列表化的档位名 */
+function joinModelTierNames(names) {
+  if (!names.length) return ''
+  if (names.length === 1) return `「${names[0]}」`
+  return names.map(n => `「${n}」`).join('或')
+}
+
+/** 升级档位之后**真的**能拿到更大的模型吗（旗舰档之上没有更大的了） */
+function canUpgradeToBiggerModel(tierId) {
+  const cap = modelTierIndex(maxModelTierFor(tierId))
+  const best = modelTierIndex(maxModelTierFor('flagship'))
+  return cap >= 0 && best > cap
+}
+
+/**
+ * 答不上来时的「档位 / 模型」话术（2026-10-08 立 · 2026-10 分岔）。
+ *
+ * 兜底回答原来只给一份能力清单，出口只有"换个问法"。现在照样说清"答不了"，
+ * 但把原因指向**档位或模型**，并给一个可点的入口（界面按 `msg.tierGap` +
+ * `msg.tierGapAction` 渲染：`download` → 跳「模型与联网」；`upgrade` → 看档位对比）。
+ *
+ * ── 为什么分这么几种说，而不是一句话 ────────────────────────
+ * "答不了"有四种完全不同的原因，混成一句就会说错话：
+ *   · 模型还在加载（loading/idle）→ 等几秒就好，**这时说"档位不够"是错的**；
+ *   · 没装 / 加载失败（noModel/failed）→ 该指路"去设置里下载或启用"；
+ *   · 模型好好的还是答不了，但**本机装小了**（装了轻量档，档位却允许更大）
+ *     → 指路"下载更大的模型"（见 tierGapRemedy：这才是最常见的真机情况）；
+ *   · 已经装到这一档的上限 → 才是"要更强得先升级档位"；而如果连旗舰档
+ *     都没有更大的模型了，**不许再说"升级就能下载更大的模型"**（那是假话）。
+ * 还有第五种：网页预览（llmAvailable() 为假）压根没有本地模型这回事 ——
+ * 这时**一个字都不加**，给浏览器里的用户看"档位不够"是答非所问。
+ *
+ * ── 四条硬约束（都有守门测试，见 tests/tierGap.test.js）──────
+ *   ① **不许出现阿拉伯数字**：兜底回答有一条既存判据"不许出现数字"
+ *      （tests/eval.test.js），所以这里**不引用 `upgradeHint`**，档位名一律用中文；
+ *   ② 只写**「档位」**（「挡位」是错别字，全仓 9 处都在注释里）；
+ *   ③ 不说"没权限"，只说"升级就能" —— 与 featureFlags 各条 upgradeHint 同一口径；
+ *   ④ 新增的"下载"那句**不许出现「升级到…就能」**这个句式：那条句式被
+ *      tests/tierGap.test.js 的 `upgradeTargetName` 当作"升级目标"解析，
+ *      而下载路径根本不涉及升级（它要给的是「去下载」，不是「去买」）。
+ *
+ * @param {object} [ctx]
+ * @param {string} [ctx.tierId]      当前档位 id（basic/standard/…）
+ * @param {string} [ctx.tierLabel]   当前档位中文名（基础版/标准版/…）
+ * @param {string} [ctx.modelState]  ready|generating|loading|idle|failed|noModel|unavailable
+ * @param {string} [ctx.modelTierId] 本机当前加载的模型档位（light/plus/strong）；缺省按"不知道"处理，
+ *   此时一律走**升级**那句老话（宁可不点名，也不指错路）
+ * @returns {string[]} 追加到答案末尾的行；空数组 = 这轮不该提
  */
 export function tierGapLines(ctx) {
   const c = ctx || {}
@@ -1091,14 +1161,30 @@ export function tierGapLines(ctx) {
   }
   if (!kind) return []
   const up = modelUpgradeSentence(c.tierId)
-  // ⚠️ 这两句**不再重复"这个问题我暂时还答不了"**：那半句就在这条路兜底文本的第一行
-  //    （buildHelp，见 answer.js），追加的这两行紧跟在它后面 —— 打包后的截图里，
+  // ⚠️ 这几句**不再重复"这个问题我暂时还答不了"**：那半句就在这条路兜底文本的第一行
+  //    （buildHelp，见 answer.js），追加的行紧跟在它后面 —— 打包后的截图里，
   //    同一段话把「这个问题我暂时还答不了」印了两遍，看着像出了故障。
   //    同理也不再重复"换个问法"：兜底原文末尾已经写着「换个问法试试，或点下面的快捷按钮」。
   if (kind === 'missing') {
     return [
       '本地模型还没就绪，这类问法暂时还答不了。',
       `${up}；也可以先去设置里「模型与联网」下载或启用。`
+    ]
+  }
+  // 装了但装小了：**先给"去下载"这条路**（他不用花钱就能解决）
+  const names = biggerModelTierNames(c)
+  if (names.length) {
+    return [
+      `太复杂的问题，本机现在装的「${modelTierName(c.modelTierId)}」模型接不住。`,
+      `到「模型与联网」里下载${joinModelTierNames(names)}，这类问题就答得了。`
+    ]
+  }
+  // 已经到顶：**不能说"升级就能下载更大的模型"**（旗舰档之上没有了）
+  if (!canUpgradeToBiggerModel(c.tierId)) {
+    const who = c.tierLabel ? `当前档位（${c.tierLabel}）` : '当前档位'
+    return [
+      `太复杂的问题，${who}回复不了。`,
+      '这已经是现在能用的最强本地模型了 —— 把问题拆小一点，或补上班级、时间这类条件再问一次。'
     ]
   }
   const who = c.tierLabel ? `当前档位（${c.tierLabel}）` : '当前档位'
@@ -1112,7 +1198,7 @@ export function tierGapLines(ctx) {
  * 「升级到标准版就能下载更大的本地模型」这句话里"升级到哪一档"。
  *
  * **不用 `requiredTierFor('ai.modelTier')`**：它返回的是"最低含这个功能的档"，
- * 而模型档位是**逐档深浅**的（基础版 0.5b / 标准版 3b / 专业版不限），
+ * 而模型档位是**逐档深浅**的（基础版 0.5b / 标准版 4b / 专业版不限），
  * 于是它返回 'basic' —— 拼出来就是「升级到基础版」这种反向话术
  * （tierService.js 那条函数的注释自己承认了这个盲区）。
  * 改成在档位表里、**从当前档往上**找第一个级别不同的档。
@@ -1120,9 +1206,10 @@ export function tierGapLines(ctx) {
  *
  * ⚠️ "从当前档往上"这半句是**必须**的，2026-10-08 打包实测踩过：写成
  * `findIndex(id => levelOf(id) !== cur)` 是从**基础版**开始找的 —— 标准版
- * （模型档位 3b）撞上基础版（0.5b）就说"不一样"，而那个下标在当前档**之前**，
+ * （模型档位 4b）撞上基础版（0.5b）就说"不一样"，而那个下标在当前档**之前**，
  * 于是整句被否掉，标准版用户永远只看到「升级档位后…」这个不点名的说法。
- * 而 30 天试用期整期都算标准版 —— 真机上最常见的那种情况，恰恰是不点名的那句。
+ * 而 30 天试用期整期都算**同一档**（当时是标准版，现在是旗舰版）—— 真机上最
+ * 常见的那种情况，恰恰是不点名的那句。
  * 当时的单测只点了基础版一档，正好绕开了它。
  */
 function modelUpgradeSentence(tierId) {

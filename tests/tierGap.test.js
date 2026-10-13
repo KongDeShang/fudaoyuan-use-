@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
-  tierGapLines, tierGapKind, buildHelp
+  tierGapLines, tierGapKind, tierGapRemedy, buildHelp
 } from '../src/renderer/src/utils/ai/answerBuilders.js'
 import { answerQuestion, helpText } from '../src/renderer/src/utils/ai/answer.js'
 import { extractNumbers } from '../src/renderer/src/utils/ai/narrateValidators.js'
@@ -102,9 +102,16 @@ describe('档位话术：三种"答不了"说三种话，第四种一个字不�
 
 describe('档位话术：三条硬约束', () => {
   const combos = []
+  // **必须把 modelTierId 也扫进来**：新增的"去下载更大的模型"那句（本机装小了那条路）
+  // 只在带 modelTierId 时才生成 —— 只扫 tierId × modelState 的话，
+  // 下面三条硬约束（不许有数字 / 不许写"挡位" / 不许说没权限）会**正好绕开新文案**，
+  // 而它们恰恰是最容易被一句话写破的三条。
   for (const t of TIER_IDS) {
     for (const s of STATES) {
-      combos.push({ tierId: t, tierLabel: TIER_NAMES[t], modelState: s })
+      // '' = 老数据/拿不到档位（走"升级"那句），其余是四档模型里的三种真实取值
+      for (const m of ['', 'light', 'plus', 'strong']) {
+        combos.push({ tierId: t, tierLabel: TIER_NAMES[t], modelState: s, modelTierId: m })
+      }
     }
   }
 
@@ -185,6 +192,95 @@ describe('档位话术：三条硬约束', () => {
     expect(code).not.toContain('requiredTierFor')
     // 升级目标是按档位表**推**出来的：与 featureFlags 的深浅定义同源
     expect(levelOf('basic', 'ai.modelTier')).not.toBe(levelOf('standard', 'ai.modelTier'))
+  })
+})
+
+/**
+ * 「去下载更大的模型」 vs 「升级档位」——**这是这一组里最贵的一条判据**。
+ *
+ * 起因是一个真实且很贵的指错路：用户装了轻量档（0.5B），问复杂问题答不了，
+ * 界面说"升级到专业版就能下载更大的本地模型" —— 可他手里的档位本来就允许下载
+ * 增强档/强力档，缺的只是"没下载"。一句话要么让他白花钱，要么让他以为软件就到这儿了。
+ */
+describe('答不了时：该"去下载"还是该"升级"', () => {
+  const at = (tierId, modelTierId, modelState = 'ready') =>
+    ({ tierId, tierLabel: TIER_NAMES[tierId], modelState, modelTierId })
+
+  it('remedy：装了但装小了 → download（不用花钱）', () => {
+    // 体验版/旗舰档允许下到强力档，而本机只装了轻量档
+    expect(tierGapRemedy(at('flagship', 'light'))).toBe('download')
+    expect(tierGapRemedy(at('pro', 'light'))).toBe('download')
+    expect(tierGapRemedy(at('flagship', 'plus'))).toBe('download')
+    // 标准档的上限是增强档：装了轻量档 → 也还能自己下
+    expect(tierGapRemedy(at('standard', 'light'))).toBe('download')
+  })
+
+  it('remedy：已经装到这一档的上限 → upgrade（这时才该谈升级）', () => {
+    expect(tierGapRemedy(at('standard', 'plus'))).toBe('upgrade')
+    expect(tierGapRemedy(at('pro', 'strong'))).toBe('upgrade')
+    expect(tierGapRemedy(at('flagship', 'strong'))).toBe('upgrade')
+    // 基础版上限就是轻量档：装了轻量档也没得下，只能升级
+    expect(tierGapRemedy(at('basic', 'light'))).toBe('upgrade')
+  })
+
+  it('remedy：认不出档位 → 一律 upgrade（宁可不点名，也不指错路）', () => {
+    for (const v of ['', null, undefined, 'ultra']) {
+      expect(tierGapRemedy(at('flagship', v)), String(v)).toBe('upgrade')
+    }
+    expect(tierGapRemedy({ tierId: 'nope', modelState: 'ready', modelTierId: 'light' })).toBe('upgrade')
+  })
+
+  it('remedy：没装模型/加载失败 → download；还在加载 → wait；认不出的状态 → 空', () => {
+    expect(tierGapRemedy({ tierId: 'basic', modelState: 'noModel' })).toBe('download')
+    expect(tierGapRemedy({ tierId: 'basic', modelState: 'failed' })).toBe('download')
+    expect(tierGapRemedy({ tierId: 'basic', modelState: 'loading' })).toBe('wait')
+    for (const s of ['unavailable', '', null, undefined, 'wat']) {
+      expect(tierGapRemedy({ tierId: 'basic', modelState: s }), String(s)).toBe('')
+    }
+  })
+
+  it('话术：装小了那句点的是「模型与联网」，而且**不提升级**', () => {
+    const all = tierGapLines(at('flagship', 'light')).join('')
+    expect(all).toContain('「轻量档」')
+    expect(all).toContain('模型与联网')
+    expect(all).toContain('「增强档」')
+    expect(all).toContain('「强力档」')
+    // 下载这条路与"升级"无关：出现「升级到…就能」会让界面把用户引到付费页
+    expect(all).not.toContain('升级')
+    expect(upgradeTargetName(all)).toBe('')
+  })
+
+  it('话术：只差一档时只点那一档（装了增强档就只提强力档）', () => {
+    const lines = tierGapLines(at('flagship', 'plus'))
+    const all = lines.join('')
+    // 第一句里出现「增强档」是**对的**（在说"你现在装的是它"），
+    // 要验的是**第二句给的可下载清单**：只该有强力档。
+    const downloadLine = lines.find(l => l.includes('模型与联网'))
+    expect(downloadLine, '没有"去下载"那句').toBeTruthy()
+    expect(downloadLine).toContain('「强力档」')
+    expect(downloadLine).not.toContain('「增强档」')
+    expect(all).toContain('「增强档」')
+  })
+
+  it('话术：档位到顶且已是最大模型 → **不许再说"升级就能下载更大的模型"**', () => {
+    const all = tierGapLines(at('flagship', 'strong')).join('')
+    expect(all).toContain('回复不了')
+    expect(all).toContain('最强本地模型')
+    expect(all).not.toContain('更大的本地模型')
+    expect(upgradeTargetName(all)).toBe('')
+  })
+
+  it('话术：基础版装了轻量档 → 仍然说"升级"（他确实没得下）', () => {
+    const all = tierGapLines(at('basic', 'light')).join('')
+    expect(all).toContain('升级到')
+    expect(upgradeTargetName(all)).toBe(TIER_NAMES.standard)
+  })
+
+  it('不传 modelTierId 的老调用点行为一个字没变（兼容）', () => {
+    const withCtx = tierGapLines({ tierId: 'basic', tierLabel: '基础版', modelState: 'ready' })
+    const withEmpty = tierGapLines({ tierId: 'basic', tierLabel: '基础版', modelState: 'ready', modelTierId: '' })
+    expect(withCtx).toEqual(withEmpty)
+    expect(withCtx.join('')).toContain('当前档位（基础版）')
   })
 })
 

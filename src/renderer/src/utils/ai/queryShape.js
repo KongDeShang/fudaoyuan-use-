@@ -347,6 +347,35 @@ const shiftDays = (r, back, label) => {
 }
 
 /**
+ * 往前挪**一个日历年**（同比"去年同日"）。
+ *
+ * ⚠️ 不能用 `shiftDays(r, 365)`：一整年的天数取决于**那一年**是不是闰年，
+ * 365 天只在平年成立。实测（修复前）：2024-06-15 → 2023-06-16、
+ * 2024-03-01 → 2023-03-02（凡"去年那一整年含 2 月 29 日"的日期全错一天）。
+ * 错一天在"同比"这种判据上不是小事：差值建立在错位的数据上，
+ * 而回显日期看着完全正常（2023-06-16 就是一个合法的日期）。
+ *
+ * 按日历分量直接构造，然后**回验**：2 月 29 日往前一年没有对应日，
+ * 这一天按 2 月 28 日算（business 上"去年同期"的通行处理），
+ * 而不是让它自己溢出到 3 月 1 日 —— 溢出会让"去年同日"跨进另一个月。
+ *
+ * @param {{start:string, end:string}} r
+ * @param {string} label
+ */
+const shiftYears = (r, label) => {
+  const move = (s) => {
+    const [y, m, d] = s.split('-').map(Number)
+    const t = new Date(y - 1, m - 1, d)
+    // 溢出（2/29 → 3/1）时退到那一年该月的最后一天（2/28）
+    const fixed = (t.getMonth() + 1 !== m)
+      ? new Date(y - 1, m, 0)
+      : t
+    return `${fixed.getFullYear()}-${pad2(fixed.getMonth() + 1)}-${pad2(fixed.getDate())}`
+  }
+  return { key: 'shift', label, start: move(r.start), end: move(r.end) }
+}
+
+/**
  * 往前挪一年/一月。**相对的是被挪的那一段，不是"现在"** ——
  * 第一版写成 `parseTimeRange('上个月')`（相对现在），于是「谈话和上个月比怎么样」
  * 两侧都解析成"上个月"，变成自己跟自己比，而差值是个漂亮的 0。这类错看起来
@@ -374,13 +403,14 @@ function prevOf(r) {
   return null
 }
 
-/** 同比：往前挪一整年。月份走"2025年10月份"这条既有说法，周/日只能自己减日期。 */
+/** 同比：往前挪一整年。月份走"2025年10月份"这条既有说法，周/日按日历年精确回退。 */
 function sameLastYearOf(r) {
   const kind = kindOf(r)
   if (kind === 'month') return shiftMonths(r, -12)
   if (kind === 'year') return parseTimeRange(`${Number(r.start.slice(0, 4)) - 1}年`)
   if (kind === 'week') return shiftDays(r, 364, '去年同周')
-  if (kind === 'day') return shiftDays(r, 365, '去年同日')
+  // 日粒度必须按日历年挪（-365 在闰年错一天，见 shiftYears）
+  if (kind === 'day') return shiftYears(r, '去年同日')
   return null
 }
 

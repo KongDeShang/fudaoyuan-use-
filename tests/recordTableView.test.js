@@ -99,7 +99,15 @@ describe('批次 3 · BatchUpdateBar：字段契约与「留空不动」', () =>
 
   it('一道都不填 / 必填漏填 → 拦下来，不提交空 patch', () => {
     expect(batchBar).toMatch(/请至少填写一项后再批量修改/)
-    expect(batchBar).toMatch(/const missing = props\.fields\.filter\(f => f\.required && isEmptyValue/)
+    // 必填判断要**跳过 switch 字段**：开关的两态都不等于"填了"，
+    // 一个 required 的开关会让这个对话框永远提交不了（审计 U3）
+    expect(batchBar).toMatch(/const missing = props\.fields\.filter\(f => f\.required && f\.type !== 'switch' && isEmptyValue/)
+  })
+
+  it('switch 字段没碰过不算"要改"（否则会把整批改成 false，与"留空的不动"矛盾）', () => {
+    // 打开时 switch 被初始化成 false，而 false 必须被当成"没碰"
+    expect(batchBar).toMatch(/next\[f\.key\] = f\.type === 'switch' \? false : ''/)
+    expect(batchBar).toMatch(/const isEmptyValue = \(v\) => [^\n]*v === false/)
   })
 
   it('每次打开都清空表单（上一次填的值留着会被当成"这次要改的"）', () => {

@@ -20,7 +20,7 @@
  * 1. **只记「用户说过的」**，不推断、不补全。记忆里的班级名必须**在名册里真实存在**
  *    （见 memoryExtract），否则「我们班」会被记成一个编出来的名字，之后每轮都带着它。
  * 2. **有界**：每类有名额上限，总额也有上限 —— 记忆会进每一轮的 prompt，
- *    无界的记忆等于每轮都在烧上下文（3B 只有 2048 token）。
+ *    无界的记忆等于每轮都在烧上下文（最小的档位只有 2048 token）。
  * 3. **可清空**：normalizeMemory 对任何垃圾输入都返回一份空记忆，绝不抛；
  *    用户说「忘记」时整块清掉（clearMemory）。
  *
@@ -177,7 +177,7 @@ export function groupMemory (memory) {
  * 三件事必须做到：
  *   · 按次数排序（常用的在前）；
  *   · 每类最多列 maxPerKind 条，并**说明还有几条没列**（不能悄悄少）；
- *   · 总字数超过 maxChars 就停止追加（3B 的上下文很紧）。
+ *   · 总字数超过 maxChars 就停止追加（小档位的上下文很紧）。
  */
 export function memoryLines(memory, { maxPerKind = 3, maxChars = MAX_MEMORY_CHARS } = {}) {
   const base = normalizeMemory(memory)

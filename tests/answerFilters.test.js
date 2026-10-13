@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { FILTER_SPECS } from '../src/renderer/src/utils/ai/answerFilters.js'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { extractNumbers } from '../src/renderer/src/utils/ai/narrateValidators.js'
 import { makeStore, MONTH, dayOffset } from './fixtures/aiStore.js'
@@ -18,6 +19,49 @@ import { makeStore, MONTH, dayOffset } from './fixtures/aiStore.js'
  */
 
 const byClass = (store, cls) => (store.students || []).filter(s => s.class === cls).map(s => s.name)
+
+/**
+ * 审计 M2：成绩筛选的"及格 / 不及格"原先按**绝对分 60** 判。
+ *
+ * 全站的及格线是**得分率 60%**（`scoreStats.PASS_RATIO`）—— 成绩页、学业预警、
+ * AI 的「成绩分布」都读它，而 `aggregateRates` 的文件头专门写过这件事：
+ * "两边的及格线一个绝对分一个得分率…同一份数据两个及格率，用户一对就蒙了"。
+ * 那一次只修了概览那条路，**筛选这条漏了**。于是同一份数据里，
+ * 概览说"及格率 100%"，用"不及格的成绩有哪些"去筛却筛出人来。
+ *
+ * 这里直接测那张表里的判据函数（比走整句提问更准：判据本身才是被测对象）。
+ */
+describe('成绩筛选的及格口径（审计 M2）', () => {
+  const m = FILTER_SPECS.scores.statusMatch
+
+  it('按得分率判，不是绝对分 60：满分 50 考 30 是及格', () => {
+    // 绝对分判会说 30 < 60 → 不及格（错）
+    expect(m({ score: 30, fullScore: 50 }, '及格')).toBe(true)
+    expect(m({ score: 30, fullScore: 50 }, '不及格')).toBe(false)
+    // 满分 150 考 89（得分率 59.3%）才是真的不及格
+    expect(m({ score: 89, fullScore: 150 }, '不及格')).toBe(true)
+    // 满分 150 考 90（得分率 60%）及格
+    expect(m({ score: 90, fullScore: 150 }, '及格')).toBe(true)
+    // 未填满分按 100 分制（与 scoreStats.fullScoreOf 同一缺省）
+    expect(m({ score: 59 }, '不及格')).toBe(true)
+    expect(m({ score: 60 }, '及格')).toBe(true)
+  })
+
+  it('没有分数的记录两边都不算（"还没出分"既不是及格也不是不及格）', () => {
+    for (const r of [{ score: '' }, { score: null }, { score: '待定' }, {}]) {
+      expect(m(r, '及格'), JSON.stringify(r)).toBe(false)
+      expect(m(r, '不及格'), JSON.stringify(r)).toBe(false)
+    }
+  })
+
+  it('记录自带 status 时以 status 为准（与成绩页、工作总结同一口径）', () => {
+    expect(m({ score: 80, status: '不及格' }, '不及格')).toBe(true)
+    expect(m({ score: 80, status: '已通过' }, '及格')).toBe(true)
+    // 补考/重修仍按考试类型或状态字段筛（这条没变）
+    expect(m({ examType: '补考' }, '补考')).toBe(true)
+    expect(m({ status: '重修中' }, '重修')).toBe(true)
+  })
+})
 
 describe('① 筛：条件真的作用到数字上', () => {
   it('班级筛选：结论只算这个班，且与独立重算逐字相同', () => {

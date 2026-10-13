@@ -228,6 +228,34 @@ describe('token：渲染层唯一的凭据，永远是 token 不是路径', () =
     expect((await scan.read(fresh)).ok).toBe(true)
   })
 
+  /**
+   * 审计 L9：**并发**扫描时，上一轮的 token 也必须真的失效。
+   *
+   * `clear()` 原先写在 await **之前**：两次扫描重叠时，先发出去的 token 是在
+   * 后一次的 clear **之后**才签发的，于是活了下来 ——
+   * "重新扫描后上一轮 token 必须失效"只在串行调用下成立。
+   * 并发在真实界面里够得着（扫描慢的时候用户再点一次）。
+   */
+  it('两次扫描并发时，最后完成的那一轮说了算（上一轮的 token 不复活）', async () => {
+    const dir = tmpDir()
+    write(dir, '最新备份.json', payload({ students: 1 }))
+    const scan = createRecoveryScan({ dirs: [dir] })
+
+    // 同时发出去，不 await 第一个
+    const [first, second] = await Promise.all([scan.scan(), scan.scan()])
+    const t1 = first.items[0].token
+    const t2 = second.items[0].token
+    // 两轮都会拿到 token（各自的返回值里），但**只有最后完成的那一轮**还能读
+    const alive = []
+    if ((await scan.read(t1)).ok) alive.push('first')
+    if ((await scan.read(t2)).ok) alive.push('second')
+    expect(alive, '两轮的 token 不能同时有效').toHaveLength(1)
+    // 而且活下来的必须是"值仍然对得上"的那一个（读出来的内容是真的）
+    const live = alive[0] === 'first' ? t1 : t2
+    const r = await scan.read(live)
+    expect(r.ok).toBe(true)
+  })
+
   it('目录已经不在允许范围内（用户改过备份目录）→ 拒绝读，而不是照旧读出来', async () => {
     const dir = tmpDir()
     write(dir, '最新备份.json', payload({ students: 1 }))

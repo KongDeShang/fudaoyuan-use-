@@ -1,5 +1,42 @@
 import { describe, it, expect } from 'vitest'
 import { followUpsFor, studentFollowUps } from '../src/renderer/src/utils/ai/answerFollowups'
+import { assembleAnswer } from '../src/renderer/src/utils/ai/answerDraft'
+
+/**
+ * 审计 M8：装配口里那句兜底原先写成 `pickSuggest(draft.suggest) || followUpsFor([id])`。
+ * `pickSuggest` 恒返回**数组**，而 `[]` 在 JS 里是真值 —— `[] || x` 永远是 `[]`，
+ * 右边那句一次都不会执行。表现是"数据类意图的回答永远没有'接下来可以问什么'"，
+ * 而同一段注释却写着"放在这个漏斗里补，一处覆盖全部路径"。
+ */
+describe('装配口的追问兜底真的会执行（审计 M8）', () => {
+  it('draft 不带 suggest → 漏斗里补一次追问（不是空数组）', () => {
+    const a = assembleAnswer('attendance', '考勤情况', { lines: ['本月无异常'] })
+    expect(Array.isArray(a.suggest)).toBe(true)
+    expect(a.suggest.length, '兜底追问被死代码吃掉了').toBeGreaterThan(0)
+    // 兜底来自 followUpsFor：默认那两条通用延伸
+    expect(a.suggest[0]).toHaveProperty('label')
+    expect(a.suggest[0]).toHaveProperty('text')
+  })
+
+  it('显式传了 suggest 就用显式的（不被兜底顶掉）', () => {
+    const explicit = [{ label: '看名单', text: '名单有哪些' }]
+    const a = assembleAnswer('attendance', '考勤情况', { lines: ['本月无异常'], suggest: explicit })
+    expect(a.suggest).toEqual(explicit)
+  })
+
+  it('显式传了但**全是空条目**（形状不对）→ 退回兜底，而不是给一排点不动的按钮', () => {
+    const a = assembleAnswer('attendance', '考勤情况', {
+      lines: ['本月无异常'],
+      suggest: [{ label: '', text: '' }, null, { nope: 1 }]
+    })
+    expect(a.suggest.length).toBeGreaterThan(0)
+    for (const q of a.suggest) {
+      expect(typeof q.label).toBe('string')
+      expect(typeof q.text).toBe('string')
+      expect(q.label.length).toBeGreaterThan(0)
+    }
+  })
+})
 
 describe('answerFollowups：回答底部追问引导（2.6）', () => {
   it('按命中意图给延伸问法：问考勤给缺勤/请假/出勤率', () => {

@@ -269,6 +269,22 @@ const UNCOMPRESS_MAX_BINARY = MAX_BINARY_BYTES
 /** 认拦截页只扫前面这一点点内容，解压闸门跟着它走 —— 一个"够短才可能是验证页"的判断 */
 const UNCOMPRESS_MAX_INTERSTITIAL = 2 * 1024 * 1024
 
+/**
+ * 「够短才可能是验证页」这道闸的**字节**形式（审计 M16）。
+ *
+ * 它比 `MAX_INTERSTITIAL_CHARS` 宽松 4 倍，因为一个字符最多占 4 个字节
+ * （UTF-8 的一个码点最多 4 字节，而 GBK 只有 2 字节）—— 也就是
+ * **字符数 ≥ 字节数 / 4**。所以字节数超过 `4 × MAX_INTERSTITIAL_CHARS` 的正文，
+ * 解码出来**必然**超过字符上限，连解都不必解。
+ *
+ * 为什么非要有这道闸：解码这一行是**同步**的，而它处理的是**附件**那条路
+ * （`fetchRaw` 对每个响应都判一次拦截页，附件上限 64MB）。`Accept-Encoding: identity`
+ * 时 `uncompress` 原样返回，于是主进程会为了一次"它显然不是验证页"的判断，
+ * 同步解出一份最长 64M 字符的临时串再立刻丢掉 —— 一次附件采集卡住主进程，
+ * 而这个判断本来就只需要长度。
+ */
+const MAX_INTERSTITIAL_BYTES = MAX_INTERSTITIAL_CHARS * 4
+
 /** 把响应头 + 字节解成文本。编码认不出来时退回 utf-8，不抛 */
 function decodeBody(bytes, headers, requested) {
   const name = (!requested || requested === 'auto') ? detectCharset(headers, bytes) : String(requested).toLowerCase()
@@ -310,15 +326,29 @@ function readBody(res, maxBytes = MAX_HTML_BYTES) {
     }
     res.on('data', (c) => {
       if (done) return
-      size += c.length
-      if (size >= maxBytes) {
+      const left = maxBytes - size
+      /**
+       * ⚠️ 到量判定不能用 `size >= maxBytes`（审计 L8）。
+       *
+       * 那样写时**恰好等于上限**的响应会被标成 `truncated`：一份正好 4MB 的页面
+       * 会被报成"超过 4MB，只读了前半截"，而它其实完整读完了 ——
+       * 用户拿到的是一句凭空多出来的告警，而且这类"边界正好命中"的页面
+       * 在真实世界里并不罕见（对方按 4MB 切片返回时次次命中）。
+       *
+       * 正确语义：只有**还会更多**才算截断。所以这一块若越过上限才算截断；
+       * 恰好落在上限上就原样收下，等下一块真的来了再判 —— 那时 left 为 0，
+       * 走的是同一个分支。
+       */
+      if (c.length > left) {
+        if (left > 0) chunks.push(c.slice(0, left))
+        size = maxBytes
         truncated = true
-        chunks.push(c.slice(0, Math.max(0, c.length - (size - maxBytes))))
         // 主动断开：剩下的字节我们不要了，继续读只是白占带宽
         res.destroy()
         finish()
         return
       }
+      size += c.length
       chunks.push(c)
     })
     res.on('end', () => {
@@ -372,6 +402,14 @@ function blockedReason(status, bytes, headers) {
     // 解压后大到 2MB 的，按定义就**不是**"又短又像验证页"那种页面，
     // 也就轮不到这一档去认它（见 MAX_INTERSTITIAL_CHARS 那道闸）
     if (un.tooLarge) return null
+    /**
+     * ⚠️ **先按字节判，再解码**（审计 M16）。
+     * 反过来写（先 `decodeBody` 再比字符数）意味着：每取一次附件，主进程都要
+     * 同步解出一份最长 64M 字符的串，只为比一下长度然后丢掉。
+     * 字节闸放在这里不影响判断本身：超过 4 倍字符上限的正文，解码出来必然超限
+     * （见 MAX_INTERSTITIAL_BYTES），而它把绝大多数响应挡在解码之前。
+     */
+    if (!un.bytes || un.bytes.length > MAX_INTERSTITIAL_BYTES) return null
     text = decodeBody(un.bytes, headers, 'auto').text
   } catch (_) {
     return null // 认不出来就当没看见：这一条不是"必须报的失败"，多一层猜不如少一层
@@ -675,8 +713,14 @@ function defaultRequest(url, { userAgent, timeoutMs, maxBytes }) {
       req.destroy(e)
     })
     // F9：req.setTimeout 是 socket **空闲**超时 —— 对方每 14 秒滴 1 字节就能把
-    // 请求无限挂住（timeoutMs 永不触发），并发上限内的采集通道会被逐个拖死。
+    // 请求无限挂住（timeoutMs 永不触发），这条采集通道就此一直占着。
     // 这里再挂一个绝对 deadline：到点即毁，兑现"整体也给 15 秒"的注释承诺。
+    //
+    // ⚠️ 这一层**没有并发上限**（审计 D7 订正）：这里原先写的是"并发上限内的采集通道
+    // 会被逐个拖死"，而本文件与调度侧都没有在途计数或排队实现 —— 那么写会让读者
+    // 以为多了一层保护。真实的边界来自调用方：核查源是**逐个 await** 的
+    // （renderer 的 feeds/runCheck 里就是 `for (const s of sources) await …`），
+    // 附件归档与预览也是一次一个，所以实际并发度是 1；真正兜住"慢滴"的是这个 deadline。
     const deadline = setTimeout(() => {
       const e = /** @type {any} */ (new Error('请求超时（总时长到点，对方疑似慢滴挂住连接）'))
       e.code = 'TIMEOUT'
@@ -759,6 +803,10 @@ module.exports = {
   requestHeaders,
   BLOCK_MARKERS,
   MAX_INTERSTITIAL_CHARS,
+  MAX_INTERSTITIAL_BYTES,
+  // M16：拦截页识别是"判规则"的一类，而且它那条"先字节后解码"的顺序
+  // 只能在函数内部被验证（外面看不出主进程有没有白白解出一份 64M 的串）
+  blockedReason,
   MAX_HTML_BYTES,
   MAX_BINARY_BYTES,
   MAX_REDIRECTS,

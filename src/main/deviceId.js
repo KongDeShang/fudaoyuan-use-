@@ -131,7 +131,19 @@ function sameDevice(anchorParts, currentParts) {
     return { same: true, matched: [], changed: [], text: '' }
   }
   const hasAll = (arr) => arr.every(k => matched.includes(k))
-  const same = (hasAll(['cpu', 'host']))
+  /**
+   * ⚠️ **只有网卡一项可比**时，网卡对上就算同一台（审计 L4）。
+   *
+   * 原判据是 `hasAll(['cpu','host']) || (matched.mac && (matched.cpu || matched.host))`：
+   * 两个子句都要求 cpu/host **可比**，于是在"老记录只存了网卡摘要"或
+   * "那两项采集失败"时恒为假 ⇒ 判成换机、静默掐掉剩余试用天数。
+   * 这与本文件反复强调的"宽松是故意的、把真用户误判成换机比让人多用几天严重得多"
+   * 正好相反 —— 而且没有任何分量可比时（`!known.length`）反而是按同一台处理的，
+   * 逻辑上自相矛盾：**能比的只有一项且它命中了，结果还不如一项都比不了**。
+   */
+  const onlyMacComparable = known.length === 1 && known[0] === 'mac'
+  const same = (onlyMacComparable && matched.includes('mac'))
+    || hasAll(['cpu', 'host'])
     || (matched.includes('mac') && (matched.includes('cpu') || matched.includes('host')))
 
   const text = same

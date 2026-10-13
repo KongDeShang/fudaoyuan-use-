@@ -323,6 +323,13 @@ export function toStoredMessages(messages) {
       // 留一个 undefined 进去，读回来就是"按钮时有时无"。
       clarify: !!out.clarify,
       tierGap: !!out.tierGap,
+      // 出口动作只认这两个值，其余一律落成 ''（＝不挂出口）。
+      // 与 tierGap 同样的理由：这份数据经磁盘往返、可能被手工改过，
+      // 而界面拿它决定"按钮去下载还是去看档位对比" —— 读回一个不认识的值，
+      // 界面就会退化成默认那个（把"去下载"变成"去升级"，一句指错路的话）。
+      tierGapAction: out.tierGapAction === 'download' || out.tierGapAction === 'upgrade'
+        ? out.tierGapAction
+        : '',
       question: out.question || '',
       writeProposal: sanitizeWriteProposal(out.writeProposal),
       writeProposals: (Array.isArray(out.writeProposals) ? out.writeProposals : [])

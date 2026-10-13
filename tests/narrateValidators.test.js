@@ -5,6 +5,7 @@ import {
   verifyNumbersSubset,
   verifyNarrationShape,
   verifyNotPromptEcho,
+  verifyNarrationComplete,
   normalizeNarrated
 } from '../src/renderer/src/utils/ai/narrateValidators.js'
 
@@ -153,10 +154,34 @@ describe('normalizeNarrated — 输出侧清洗', () => {
 
   /**
    * 回归：行首序号规则必须**不能**误伤正文里的小数。
-   * "78.5" 前面不是行首也不是标点，不该被当成 "78." 的项目符号。
+   *
+   * ⚠️ 这条用例的老版本只喂了「平均得分率 78.5%」—— 小数前面是**空格**，
+   * 而老规则的触发条件要求小数前面是**行首或标点**，所以它天然躲开了缺陷、
+   * 一路绿灯。真正会出事的是下面这种**标点紧贴小数**的写法（成绩、得分率、
+   * 均分、绩点几乎全是这种），老规则把 `：78.5` 当成"序号 78."吃掉，
+   * 输出变成 `本月成绩：5 分，及格率：2%。` —— 数字被改成另一个数，
+   * 而改出来的 5/2 若不巧也在原结论的数字集合里，数字校验会判 PASS。
+   * 补上这两条：**光有"小数不被误伤"这个名字不够，喂的输入得真的踩在缺陷上**。
    */
   it('回归：正文中的小数不被行首序号规则误伤', () => {
+    // 小数前面是空格（老用例的写法，一直是通过的）
     expect(normalizeNarrated('平均得分率 78.5%，及格率 88%。')).toBe('平均得分率 78.5%，及格率 88%。')
+    // 小数紧跟在标点之后 —— 这是真正会触发缺陷的写法
+    expect(normalizeNarrated('本月成绩：78.5 分，及格率：93.2%。')).toBe('本月成绩：78.5 分，及格率：93.2%。')
+    expect(normalizeNarrated('绩点 3.75，均分 88.5。')).toBe('绩点 3.75，均分 88.5。')
+    // 行首小数（"1.5 人"不是序号）
+    expect(normalizeNarrated('1.5 人未回访。')).toBe('1.5 人未回访。')
+    // **换行 + 小数**：结论文本是"每行一条"拼起来的（answer.text 用 \n 连接），
+    // 所以"某一行以小数开头"是完全正常的输入，而 \n 也在触发字符类里
+    expect(normalizeNarrated('本月共 42 人次\n93.2% 已回访。')).toBe('本月共 42 人次 93.2% 已回访。')
+    expect(normalizeNarrated('本月共 42 人次\n93.2% 已回访。')).toContain('93.2%')
+  })
+
+  it('序号照旧剥掉：`1.`/`2、`两种写法（中文列表常不带空格，不能只认带空格的）', () => {
+    expect(normalizeNarrated('1. 本月共 42 人。')).toBe('本月共 42 人。')
+    expect(normalizeNarrated('1.本月共 42 人。')).toBe('本月共 42 人。')
+    expect(normalizeNarrated('情况如下：2、重点关注 6 人。')).toBe('情况如下：重点关注 6 人。')
+    expect(normalizeNarrated('情况如下：2、重点关注 6 人。').includes('2'), '顿号序号没剥掉').toBe(false)
   })
 
   /**
@@ -220,5 +245,58 @@ describe('指令复读守卫', () => {
     expect(verifyNotPromptEcho('').ok).toBe(true)
     expect(verifyNotPromptEcho(null).ok).toBe(true)
     expect(verifyNotPromptEcho(undefined).ok).toBe(true)
+  })
+})
+
+/**
+ * 截断守卫。
+ *
+ * 这是"小档位必须流畅"那条产品要求的护栏：0.5B 的输出上限一度只有 128 token，
+ * 被要求复述上千字的结论时必然在中途被掐断 —— 而截断出来的文本
+ * **数字是子集、长度够、不是反问**，前三道守卫一起放行，
+ * 用户看到的是一句"…其中 3 人未回访，另有"。
+ *
+ * 两条判据必须一起成立才算截断（宁可不判，不可误判）：
+ * 没有句末标点 **且** 长度贴着这一档的输出上限。
+ */
+describe('截断守卫', () => {
+  const BUDGET = 645 // 轻量档：512 token × 1.4 字/token × 0.9
+
+  it('正常收尾（句末标点，含后跟引号/括号）→ 通过', () => {
+    for (const s of [
+      '本月共完成 15 人次谈话。',
+      '及格率 88%。',
+      '已完成归档！',
+      '“本月共 15 人次。”',
+      '结论（详见附表）。',
+      '该项暂不处理…'
+    ]) {
+      expect(verifyNarrationComplete(s, { maxChars: BUDGET }).ok, s).toBe(true)
+    }
+  })
+
+  it('没有句末标点 + 贴着输出上限 → 判截断（真机上就是这种半句话）', () => {
+    const cut = '本月共完成 15 人次谈话，其中 3 人已回访，另有'.padEnd(BUDGET, 'x')
+    const r = verifyNarrationComplete(cut, { maxChars: BUDGET })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('shape-truncated')
+    expect(r.hit).toBeTruthy()
+  })
+
+  it('没有句末标点但**远没到上限** → 放行（那是文风问题，不该因它丢掉整段润色）', () => {
+    expect(verifyNarrationComplete('本月共 15 人次，其中 3 人已回访', { maxChars: BUDGET }).ok).toBe(true)
+  })
+
+  it('拿不到输出上限（maxChars 缺省/0）→ 完全静默', () => {
+    const longNoStop = 'x'.repeat(BUDGET + 200)
+    expect(verifyNarrationComplete(longNoStop).ok).toBe(true)
+    expect(verifyNarrationComplete(longNoStop, {}).ok).toBe(true)
+    expect(verifyNarrationComplete(longNoStop, { maxChars: 0 }).ok).toBe(true)
+  })
+
+  it('空文本 → shape-empty（与形状守卫同一口径）', () => {
+    for (const s of ['', '   ', null, undefined]) {
+      expect(verifyNarrationComplete(s, { maxChars: BUDGET }).reason).toBe('shape-empty')
+    }
   })
 })

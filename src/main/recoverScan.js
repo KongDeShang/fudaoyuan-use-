@@ -274,8 +274,20 @@ function createRecoveryScan({ dirs = [], fs = nodeFs, readFile = readBackupFileA
   }
   return {
     async scan() {
-      tokens.clear()
       const result = await scanRecoverable({ dirs: dirsOf(), fs, readFile, limit })
+      /**
+       * ⚠️ `clear()` 必须在 **await 之后**（审计 L9）。
+       *
+       * 原先写在 await **之前**：两次扫描并发时，先发出去的 token 是**在**后一次的
+       * clear 之后才签发的，于是"重新扫描后上一轮 token 必须真的失效"这条承诺
+       * 只在串行调用下成立。并发在真实界面里够得着（用户连点两次"扫描可恢复备份"，
+       * 或扫描慢的时候再点一次）。
+       *
+       * 放在 await 之后：清的正是"别人刚签发、而现在已经过期"的那一批，
+       * 语义变成**最后一次完成的扫描说了算**（乱序完成时也是它赢）——
+       * 与"读一份已经过期的清单"相比，这才是用户能理解的行为。
+       */
+      tokens.clear()
       result.items = result.items.map(item => ({ ...item, token: tokens.issue(item) }))
       return result
     },

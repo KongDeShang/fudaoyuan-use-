@@ -106,12 +106,38 @@ describe('zongceAvgOf：历年平均总分', () => {
     expect(zongceAvgOf(zongceIdx, '周涛')).toBe(null)
   })
 
-  it('总分读不出来的算 0（与原写法 parseFloat(...) || 0 一致）', () => {
+  /**
+   * 审计 M5：读不出来的总分原先**当作 0 分**参与平均。
+   *
+   * 这条用例原先的名字是「总分读不出来的算 0（与原写法 parseFloat(...) || 0 一致）」——
+   * 它忠实记录了当时的行为，但那个行为是错的：0 分在综测里是一个**真实且很差**的
+   * 分数，把"没有数据"显示成"考了 0 分"会把学生排到最后一名（方向正好相反）。
+   * 而且同一份代码里 `scoreAvgOf` 对"没有成绩"返回的是 null —— 两处口径不一致。
+   * 现在改成：读不出来的不参与平均，一条可用的都没有才返回 null。
+   */
+  it('总分读不出来的**不参与平均**，也不当作 0 分', () => {
     const idx = buildZongceIndex([
       { studentName: '甲', term: TERM_A, total: '' },
       { studentName: '甲', term: TERM_B, total: '80' }
     ])
-    expect(zongceAvgOf(idx, '甲')).toBe(40)
+    // 不是 (0 + 80) / 2 = 40 —— 那条空记录不该拉低这个学生的总评
+    expect(zongceAvgOf(idx, '甲')).toBe(80)
+  })
+
+  it('一条可用总分都没有 → null（与 scoreAvgOf 同口径，而不是 0）', () => {
+    const idx = buildZongceIndex([
+      { studentName: '乙', term: TERM_A, total: '' },
+      { studentName: '乙', term: TERM_B, total: '待定' }
+    ])
+    expect(zongceAvgOf(idx, '乙')).toBe(null)
+  })
+
+  it('**真填了 0 分**仍然算 0 分（那是真的差，不是"没有数据"）', () => {
+    const idx = buildZongceIndex([
+      { studentName: '丙', term: TERM_A, total: 0 },
+      { studentName: '丙', term: TERM_B, total: '0' }
+    ])
+    expect(zongceAvgOf(idx, '丙')).toBe(0)
   })
 })
 
@@ -167,20 +193,42 @@ describe('buildRankMap + rankOf：与逐人等组现算的老写法逐条对拍'
     expect(rankOf(map, STUDENTS.find(s => s.name === '孙磊'), 'major')).toBe(1)
   })
 
-  it('同分不并列：谁在 store.students 里靠前，谁的名次数字小', () => {
-    // 张伟与王强的**综测**第一学期同为 88；这里改用总分表也不是并列，
-    // 所以另造一份同分数据，钉住"稳定排序、不改成并列"这条老口径。
+  /**
+   * 审计 M4：同分原先**不并列**，名次取决于 `store.students` 的表内顺序。
+   *
+   * 这条用例原先写的是「同分不并列：谁在 store.students 里靠前，谁的名次数字小」，
+   * 并特意钉住"稳定排序、不改成并列"。改掉的直接理由是那个口径会印出自相矛盾的
+   * 结果：两个学生**平均分一模一样**，档案页却一个第 1 名、一个第 2 名；
+   * 而换个顺序重新导入一次学生表，这两个人的名次还会对调 ——
+   * 名次是最不该悄悄变的东西。
+   *
+   * 现在按学校成绩排名的通行做法：**同分并列同名次、并列之后跳号**（1、1、3）。
+   */
+  it('同分并列同名次，并列之后跳号（1、1、3）—— 与表内顺序无关', () => {
     const stu = [
       { name: '甲', class: 'A', major: 'M' },
-      { name: '乙', class: 'A', major: 'M' }
+      { name: '乙', class: 'A', major: 'M' },
+      { name: '丙', class: 'A', major: 'M' }
     ]
-    const idx = buildScoreIndex([
+    const scores = [
       { studentName: '甲', subject: '高数', score: 80 },
-      { studentName: '乙', subject: '高数', score: 80 }
-    ])
+      { studentName: '乙', subject: '高数', score: 80 },
+      { studentName: '丙', subject: '高数', score: 70 }
+    ]
+    const idx = buildScoreIndex(scores)
     const map = buildRankMap(stu, buildValueMap(stu, idx, 'score'))
+    // 甲乙同分 → 都是第 1 名；丙第 3 名（跳号，能直接读出"前面有两个人"）
     expect(rankOf(map, stu[0], 'class')).toBe(1)
-    expect(rankOf(map, stu[1], 'class')).toBe(2)
+    expect(rankOf(map, stu[1], 'class')).toBe(1)
+    expect(rankOf(map, stu[2], 'class')).toBe(3)
+    // 逐人等组现算的老写法必须给出同一个答案（两边同一个分配器）
+    expect(rankByScan(stu, (n) => scoreAvgOf(idx, n), stu[1], 'class')).toBe(1)
+
+    // 把表内顺序对调 —— 两个人拿到的名次**不变**（原先会变成 2 和 1）
+    const flipped = [stu[1], stu[0], stu[2]]
+    const map2 = buildRankMap(flipped, buildValueMap(flipped, idx, 'score'))
+    expect(rankOf(map2, stu[0], 'class')).toBe(1)
+    expect(rankOf(map2, stu[1], 'class')).toBe(1)
   })
 
   it('没填专业 → 专业榜里没有名次（老写法里那些人也互相匹配不上）', () => {

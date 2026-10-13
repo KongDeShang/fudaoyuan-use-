@@ -357,11 +357,32 @@ describe('aggregateRates：及格 / 优秀聚合的唯一出口', () => {
     }
   })
 
-  it('与逐条 isPassing / isExcellent 的结果逐一对齐（这函数就是它俩的聚合，不该有第二套判法）', () => {
+  it('与逐条 isRecordPassed / isExcellent 的结果逐一对齐（这函数就是它俩的聚合，不该有第二套判法）', () => {
     const r = aggregateRates(recs)
     const scored = recs.filter(x => Number.isFinite(toNum(x.score)))
-    expect(r.passed).toBe(scored.filter(x => isPassing(x) === true).length)
+    // 及格这一格走 isRecordPassed（status 优先），与成绩页 / 不及格科目 / 成绩筛选同一把尺子
+    expect(r.passed).toBe(scored.filter(x => isRecordPassed(x)).length)
     expect(r.excellent).toBe(scored.filter(x => isExcellent(x) === true).length)
+  })
+
+  /**
+   * 审计 M23：及格率原先只看得分率，**不看记录自带的 status**。
+   *
+   * 教务系统导出的成绩单带 `status` 这一列（补考通过的卷面 50 分就是典型），
+   * 而"不及格科目"走的是 `isRecordPassed`（status 优先）——
+   * 于是同一条记录在及格率里算不及格、在不及格科目里算通过，
+   * 同一页上下两个格子自相矛盾。
+   */
+  it('记录自带 status 时以 status 为准（补考通过的 50 分在及格率里也算通过）', () => {
+    const r = aggregateRates([
+      { score: '50', fullScore: '100', status: '已通过' },  // 教务判定通过：及格率里也算通过
+      { score: '90', fullScore: '100', status: '不及格' },  // 教务判定不通过：分数高也不算
+      { score: '80', fullScore: '100' }                     // 手录无 status → 按得分率
+    ])
+    expect(r.total).toBe(3)
+    expect(r.passed).toBe(2)   // 第 1、3 条
+    expect(r.failed).toBe(1)   // 第 2 条
+    expect(r.passRate).toBe(67)
   })
 
   it('「没填满分的记录按 100 计」——这才是 B3 收的那一半', () => {

@@ -19,7 +19,7 @@
       </el-button>
     </template>
     <div class="trial-popover__body">
-      <div class="trial-popover__title">30 天标准版全功能试用</div>
+      <div class="trial-popover__title">30 天旗舰版全功能试用</div>
       <div class="trial-popover__meta">
         <div>开始：{{ fmtDate(tierStore.trialInfo?.startAt) }}</div>
         <div>结束：{{ fmtDate(tierStore.trialInfo?.endAt) }}</div>

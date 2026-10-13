@@ -23,6 +23,8 @@
  *     —— 这里用 tests/zongceRank.test.js 与"逐人全表扫"的老写法逐条对拍。
  */
 import { zongceRecsOf } from './scoreIndex'
+import { toNum } from './scoreStats'
+import { rankWithTies } from './rankAssign'
 
 /** 分组口径：班级用 class，专业用 major（和专业空了就不成组） */
 export function groupKeyOf(stu, scope) {
@@ -59,14 +61,22 @@ export function buildZongceRankMap(students, zongce, index) {
         const scored = []
         for (const n of names) {
           const rec = zongceRecsOf(index, n, term)[0]
-          if (rec) scored.push({ n, v: parseFloat(rec.total) || 0 })
+          if (!rec) continue
+          /**
+           * ⚠️ 总分读不出来的记录**不进这张表**（审计 M5）。
+           * 原先写的是 `parseFloat(rec.total) || 0`：一条空串/`'待定'` 会被当成
+           * **0 分**参与排名，把该生按"最后一名"排进去，还占掉一个名次。
+           * 0 分在综测里是一个真实且很差的分数，"没有数据"不该冒充它。
+           */
+          const v = toNum(rec.total)
+          if (!Number.isFinite(v)) continue
+          scored.push({ n, v })
         }
-        if (!scored.length) continue
-        scored.sort((a, b) => b.v - a.v)
-        for (let i = 0; i < scored.length; i++) {
+        // 名次由 rankWithTies 统一分配（同分并列、后续跳号）—— 见 utils/rankAssign.js
+        for (const [n, rank] of rankWithTies(scored)) {
           // 同名同学取靠前的那个名次（原实现是 findIndex，同样是取第一个）
-          const key = `${scope}|${term}|${group}|${scored[i].n}`
-          if (!map.has(key)) map.set(key, i + 1)
+          const key = `${scope}|${term}|${group}|${n}`
+          if (!map.has(key)) map.set(key, rank)
         }
       }
     }
@@ -96,11 +106,12 @@ export function rankByScan(students, zongce, stu, term, scope) {
   const totals = peers
     .map(p => {
       const rec = (zongce || []).find(z => z.studentName === p.name && z.term === term)
-      return rec ? { n: p.name, v: parseFloat(rec.total) || 0 } : null
+      if (!rec) return null
+      // 与 buildZongceRankMap 同一条规矩：读不出来的总分不进排名（不是 0 分）
+      const v = toNum(rec.total)
+      return Number.isFinite(v) ? { n: p.name, v } : null
     })
     .filter(Boolean)
-  if (!totals.length) return null
-  const sorted = [...totals].sort((a, b) => b.v - a.v)
-  const idx = sorted.findIndex(x => x.n === stu.name)
-  return idx >= 0 ? idx + 1 : null
+  // 与 buildZongceRankMap 同一个分配器：两边的"同分怎么排"必须是同一条规则
+  return rankWithTies(totals).get(stu.name) ?? null
 }

@@ -78,7 +78,7 @@ export const FALLBACKS = ['hide', 'disabled', 'text', 'keyword', 'manual', 'limi
  *   desc       一句话说清这个功能干什么 —— 升级引导要靠它把好处讲出来
  *   category   分组，只影响"升级引导"里的归类展示
  *   tiers      档位 → 级别。null/不写 = 这一档没有；'full' = 完整；
- *              其它字符串 = 该档的功能深浅（'basic'/'keyword'/'manual'/'3b'…），
+ *              其它字符串 = 该档的功能深浅（'basic'/'keyword'/'manual'/'4b'…），
  *              **由功能自己解释**，界面原样显示。这一栏就是那张表的行。
  *   fallback   不含它时的降级策略（见文件头）
  *   upgradeHint 升级引导里那句话。规矩是「不说没权限、说升级」——
@@ -154,10 +154,14 @@ export const FEATURE_FLAGS = [
     name: '模型档位上限',
     desc: '能下载并运行多大的本地模型',
     category: 'AI',
-    // 这一条不是"有没有"，是"能到多大" —— 深浅逐档写全
-    tiers: { basic: '0.5b', standard: '3b', pro: 'unlimited', team: 'unlimited', flagship: 'unlimited' },
+    // 这一条不是"有没有"，是"能到多大" —— 深浅逐档写全。
+    // ⚠️ 级别的字面量（'0.5b' / '4b' / 'unlimited'）是**数据键**，不是随手写的文案：
+    //    `tierService.MODEL_TIER_BY_LEVEL` 与 `tierDoc.LEVEL_LABELS` 都按它取值，
+    //    改一处就得改那两处（tests/tierNamingDrift.test.js 钉着）。
+    //    这里曾经是 '3b' —— v2.4 把档位从 Qwen2.5-3B/7B 换成 Qwen3-4B/8B 之后漏改的那批之一。
+    tiers: { basic: '0.5b', standard: '4b', pro: 'unlimited', team: 'unlimited', flagship: 'unlimited' },
     fallback: 'limit',
-    upgradeHint: '升级到专业版，可以下载更大的本地模型（3B/7B）'
+    upgradeHint: '升级到专业版，可以下载更大的本地模型（4B/8B）'
   },
   {
     key: 'student.profile',

@@ -79,7 +79,15 @@ export function assembleAnswer(id, title, draft) {
     // 学生类、兜底那三条路在调用点传），于是"考勤怎么样"这类最常见的问题
     // 反而没有"接下来可以问什么"。放在**这个漏斗**里补，一处覆盖全部路径。
     // 显式传了的照旧优先（pickSuggest 会过滤掉空的）。
-    suggest: pickSuggest(draft.suggest) || followUpsFor([id]),
+    //
+    // ⚠️ 这里**不能**写 `pickSuggest(draft.suggest) || followUpsFor([id])`（审计 M8）：
+    // `pickSuggest` 恒返回**数组**，而空数组在 JS 里是真值 —— `[] || x` 永远是 `[]`，
+    // 右边那句一次都不会执行。表现是"数据类意图的回答永远没有'接下来可以问什么'"，
+    // 而上面那句注释却写着"一处覆盖全部路径"。按**长度**回退才是本意。
+    suggest: (() => {
+      const explicit = pickSuggest(draft.suggest)
+      return explicit.length ? explicit : followUpsFor([id])
+    })(),
     // 这句问法是"没头没尾"（"我该怎么办"）还是"跑题"（"今天天气"）。
     // 界面据此换兜底块的引导语；两句话该说的话不一样，答案层比界面更清楚是哪一种。
     clarify: !!draft.clarify,
@@ -123,9 +131,21 @@ export function assembleAnswer(id, title, draft) {
  * 这排按钮会出现在**用户眼前**，而它的来源可能是一张按页面拼出来的清单 ——
  * 形状不对的条目宁可不显示，也不要渲染出一个点不动的空按钮。
  */
+/**
+ * 兜底建议按钮的净化：只收 `{label, text}` 两个字符串字段。
+ *
+ * 这排按钮会出现在**用户眼前**，而它的来源可能是一张按页面拼出来的清单 ——
+ * 形状不对的条目宁可不显示，也不要渲染出一个点不动的空按钮。
+ *
+ * ⚠️ **空串也是字符串**，所以光判 `typeof === 'string'` 不够（审计 M8 顺带发现）：
+ * `{label:'', text:''}` 会一路通过、在界面上画成一个**点不动的空按钮**，
+ * 而"渲染出点不动的空按钮"正是这条净化本该拦下的故障。判定改成"非空"，
+ * 顺手去掉首尾空白（否则按钮文字会莫名其妙地偏一点）。
+ */
 export function pickSuggest(list) {
   const arr = Array.isArray(list) ? list : []
   return arr
     .filter(q => q && typeof q.label === 'string' && typeof q.text === 'string')
-    .map(q => ({ label: q.label, text: q.text }))
+    .map(q => ({ label: q.label.trim(), text: q.text.trim() }))
+    .filter(q => q.label && q.text)
 }

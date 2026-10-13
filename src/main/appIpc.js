@@ -24,7 +24,7 @@ const os = require('os')
 const { isInsideDir } = require('./trust')
 const { buildDiagnosticsReport, summarizeDir, diagnosticsFileName, tailLines } = require('./diagnostics')
 const { listCrashReports, crashReportsDir } = require('./crashGuard')
-const { buildDiagnosticPackage } = require('./diagnosticPackage')
+const { buildDiagnosticPackage, scrubErrors } = require('./diagnosticPackage')
 
 /**
  * 恢复出厂时**保留**的目录 / 文件。
@@ -54,8 +54,34 @@ const { buildDiagnosticPackage } = require('./diagnosticPackage')
  * 而"恢复出厂"在故障排查里是**常用建议**（数据坏了先重置一次）——
  * 让一个排障动作产生"授权丢失"这种新工单，是最不划算的。
  * 授权落盘的位置与"每次读都重新验签"见 license.js；它不是学生数据，也没有"清掉"的语义。
+ *
+ * ⚠️ **documents / policy-files / comp-files 也必须保留**（审计 L2）。
+ * 这三个目录装的是**用户自己导进来的文件**：资料库的 PDF、政策库与竞赛的附件。
+ * 它们原先不在列表里，而这个循环会删掉 userData 下所有不在列表里的东西 ——
+ * 于是「恢复出厂」把用户导入的原始材料一起清了，而且**没有任何办法找回**：
+ * `recordFilesIpc` 明确写着"附件不进备份包"（备份里只有数据记录，没有文件本体），
+ * 回收站也不保证有。清掉的是别处不存在的东西，这与"清空业务数据"不是一回事。
+ * 删除入口在各自页面上单独提供（docs:deleteFile / policy:deleteFile / comp:deleteFile）。
  */
-const FACTORY_RESET_KEEP = ['IndexedDB', 'Local Storage', 'Session Storage', 'models', 'diagnostics', 'backups', 'license.json']
+const FACTORY_RESET_KEEP = [
+  'IndexedDB', 'Local Storage', 'Session Storage',
+  'models', 'diagnostics', 'backups', 'license.json',
+  // 用户自己导进来的文件（不可再生）
+  'documents', 'policy-files', 'comp-files'
+]
+
+/**
+ * 恢复出厂**会清掉**什么、**保留**什么 —— 给界面上的确认框用（不额外读磁盘）。
+ *
+ * 为什么要把这件事说出来：上面每一条"保留"都是**用户最怕丢的东西**
+ * （备份、授权、自己导进来的材料），而按钮上的字是"清除所有数据"。
+ * 不写清楚，用户只能在"可能丢材料"和"不敢重置"之间猜 —— 而这个按钮
+ * 恰恰是故障排查时的常用建议。
+ */
+const FACTORY_RESET_SUMMARY = {
+  clears: ['学生名单与各类业务记录', '操作日志与统计', '界面设置与偏好', '未完成的草稿'],
+  keeps: ['备份文件（含最新备份与轮转副本）', '本地模型（可单独删除）', '授权（激活码）', '自己导入的资料与附件']
+}
 
 /** 诊断报告落点 */
 function diagnosticsDir(userDataDir) {
@@ -230,18 +256,44 @@ function registerAppIpc({
   })
 
   /**
+   * 恢复出厂"会清什么 / 会留什么"（审计 L2 的界面那半）。
+   *
+   * 确认框原先只有一句"清除所有数据，此操作不可撤销" —— 而这句话**不准确**：
+   * 备份、授权、模型、用户自己导进来的资料都留着。含糊的措辞让用户在最需要
+   * 重置的时候不敢按，或者按了之后以为附件也没了。
+   * 清单本体在主进程（就在 `FACTORY_RESET_KEEP` 旁边），界面只负责显示。
+   */
+  ipcMain.handle('app:factoryResetInfo', async (event) => {
+    assertTrusted(event)
+    return { ok: true, ...FACTORY_RESET_SUMMARY }
+  })
+
+  /**
    * 导出诊断信息：渲染层把界面侧的少量信息传进来，主进程补齐环境、目录占用、
    * 崩溃报告，写成一个 txt 落到 userData/diagnostics/，返回路径。
+   *
+   * ⚠️ **渲染层报错必须先脱敏**（审计 S3）。`rendererErrors` 收的是 `error.message`
+   * 全文，而业务报错经常自带学生信息（真实例子："读取学号 2024010001 失败"）；
+   * 报告正文却印着"不含任何学生数据的正文，可安全发送给开发者" ——
+   * 用户正是照着这句话把这份 txt **贴进聊天窗口**发出去的。
+   * zip 那条路早在交给 buildDiagnosticsReport 之前就洗过了
+   * （见 diagnosticPackage 的 `scrubErrors`），只有 txt 这条路漏了。
+   * 所以这里复用**同一份**清洗函数，而不是各写一遍脱敏规则。
    */
   ipcMain.handle('app:diagnostics', async (event, rendererInfo) => {
     assertTrusted(event)
     const userData = app.getPath('userData')
     const collected = collectMainInfo({ app, fs, path, userDataDir: userData, now: now() })
 
+    const info = rendererInfo && typeof rendererInfo === 'object' ? rendererInfo : {}
+    const safeRendererInfo = Array.isArray(info.errors)
+      ? { ...info, errors: scrubErrors(info.errors) }
+      : info
+
     const text = buildDiagnosticsReport({
       now: now(),
       mainInfo: collected.mainInfo,
-      rendererInfo: rendererInfo && typeof rendererInfo === 'object' ? rendererInfo : {}
+      rendererInfo: safeRendererInfo
     })
 
     const dir = diagnosticsDir(userData)
@@ -297,4 +349,4 @@ function registerAppIpc({
   })
 }
 
-module.exports = { registerAppIpc, FACTORY_RESET_KEEP, diagnosticsDir }
+module.exports = { registerAppIpc, FACTORY_RESET_KEEP, FACTORY_RESET_SUMMARY, diagnosticsDir }

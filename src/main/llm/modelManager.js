@@ -112,8 +112,10 @@ function installDetailFor(tier) {
  * 不再包含 GitHub Release 兜底项 —— 原版那个指向别的仓库，是个必死的链，
  * 留着只会把"所有源都失败"时的诊断信息带偏。
  *
- * ⚠️ 3B / 7B 指向 **bartowski 的 GGUF 仓库**，不是 Qwen 官方仓库：官方 7B GGUF 切成
- * 两个分片（`-00001-of-00002`），现有下载器**只支持单文件**，实测官方 7B 直链 404。
+ * ⚠️ plus / strong 指向 **Qwen 官方仓库**（`Qwen/Qwen3-4B-GGUF`、`Qwen/Qwen3-8B-GGUF`）。
+ * v2.4 换档前不是这样：老 3B/7B 指向 bartowski 的 GGUF 仓库，因为官方 7B 切成两个分片
+ * （`-00001-of-00002`）而现有下载器**只支持单文件**，实测官方 7B 直链 404。
+ * 换成 Qwen3-4B/8B 之后官方仓库就是单文件，于是回到官方源（与 light 一致）。
  * 各条 URL 后面的"实测"是 2026-10-03 在本机的 HEAD 结果，**勿更换**。
  *
  * ⚠️ `light` 必须留在清单里：安装包**不随包带任何模型**（见 electron-builder.yml 的
@@ -255,12 +257,14 @@ async function resolveWithRedirects(url, headers, redirectsLeft) {
  * 下载单个文件到 destFile（.part 续传）。
  *
  * @param {string} sourceUrl @param {string} destFile
- * @param {{onProgress?:Function, expectedSha?:string, retries?:number, shouldStop?:null|(()=>boolean)}} [o]
+ * @param {{onProgress?:Function, expectedSha?:string, expectedBytes?:number, retries?:number, shouldStop?:null|(()=>boolean)}} [o]
+ *   expectedBytes = 档位声明的文件字节数（ModelRegistry.sizeBytes）。它有两处用途：
+ *   开工前判断"残档是不是已经完整"（避免 416 死档）与下载中的体积上限。
  * @returns {Promise<{ok:boolean, sha256?:string, bytes?:number, total?:number}>}
  *   （async 函数的 `@returns` 必须写 `Promise<…>`，少写报 TS1064；
  *   选项里的 onProgress / expectedSha 也要声明，否则 `{ retries }` 那个形状取不到它们。）
  */
-async function downloadOne(sourceUrl, destFile, { onProgress, expectedSha, retries = 3, shouldStop = null } = {}) {
+async function downloadOne(sourceUrl, destFile, { onProgress, expectedSha, expectedBytes = 0, retries = 3, shouldStop = null } = {}) {
   let lastErr = null
   for (let attempt = 1; attempt <= retries; attempt++) {
     // 用户取消了就立刻退出，不再换源重试（F7）
@@ -270,7 +274,7 @@ async function downloadOne(sourceUrl, destFile, { onProgress, expectedSha, retri
       throw e
     }
     try {
-      return await downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, shouldStop })
+      return await downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, expectedBytes, shouldStop })
     } catch (err) {
       if (err && err.code === 'CANCELED') throw err
       lastErr = err
@@ -296,13 +300,56 @@ function sha256File(file) {
   })
 }
 
-async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, shouldStop = null }) {
+async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, expectedBytes = 0, shouldStop = null, retried = false }) {
   const partFile = destFile + '.part'
-  const start = fs.existsSync(partFile) ? fs.statSync(partFile).size : 0
+  /**
+   * ⚠️ 开工前先回答一个问题：**这个 .part 会不会已经是完整的了？**
+   *
+   * 会。两种真实情况都会留下"完整但没改名"的 .part：
+   *   · SHA 通过之后 `renameSync` 失败（杀软扫描中 / 目标被占 / 磁盘满）；
+   *   · 进程在 `out.end` 回调与 `renameSync` 之间退出（下完最后几 MB 时用户点了退出）。
+   * 那时下一轮会拿**全长**当 Range 起点发出去，服务端回 **416**，
+   * 而 416 落在 `>= 400` 那一条兜底里 → 三个源 × 三次重试全是 416 →
+   * 界面上只有一句"下载失败（HTTP 416）"，残档永远躺在磁盘上，
+   * **这个档位就再也下不下来了**（安装包不带模型，下载是唯一途径）。
+   *
+   * 所以这里先做一次不花流量的校验：够长就验摘要，过了直接改名完成安装。
+   * 这就是"把最后一个字节的活补上"，而不是重新下一遍 4.7GB。
+   */
+  let start = fs.existsSync(partFile) ? fs.statSync(partFile).size : 0
+  if (expectedBytes > 0 && start >= expectedBytes) {
+    let sha
+    try {
+      sha = await sha256File(partFile)
+    } catch (_) { sha = null }
+    if (!expectedSha || sha === String(expectedSha).toLowerCase()) {
+      try {
+        fs.renameSync(partFile, destFile)
+        return { ok: true, sha256: sha || String(expectedSha || ''), bytes: start, total: start }
+      } catch (err) {
+        throw new Error(`下载已完成但落盘失败（${err && err.message ? err.message : err}），请重试`, { cause: err })
+      }
+    }
+    // 长度够了但内容不对（半截 + 上一轮残留等）：删掉重下，别拿它当起点
+    fs.rmSync(partFile, { force: true })
+    start = 0
+  }
 
   // 首次/续传统一带 Range 跟随重定向（HF / 魔搭 → CDN，保留 Range）
   const res = await resolveWithRedirects(sourceUrl, { ...DEFAULT_HEADERS, Range: `bytes=${start}-` }, 5)
 
+  if (res.statusCode === 416) {
+    /**
+     * Range 不可满足。到这儿说明"我们以为的起点"与"服务端认定的文件长度"对不上
+     * （除了上面那种完整 .part，还可能是换源后文件变短、或服务端不认这个起点的写法）。
+     * 处理办法只有一条：**丢掉残档从 0 重来一次**，而不是把这个错抛给用户。
+     * 只重来一次（`retried`）：再来一次还是 416，就说明不是起点的问题，如实报错。
+     */
+    res.resume()
+    fs.rmSync(partFile, { force: true })
+    if (retried) throw new Error('下载起点被服务端拒绝（HTTP 416），且重试无效，请稍后再试')
+    return downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, expectedBytes, shouldStop, retried: true })
+  }
   if (res.statusCode === 403 || res.statusCode === 429) {
     res.resume()
     throw new Error(`下载被拒（HTTP ${res.statusCode}），下载链接可能已过期，请重试`)
@@ -313,6 +360,15 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, s
   }
 
   const isRange = res.statusCode === 206
+  /**
+   * **服务端忽略了 Range（回了 200 全量）**：此时不能追加写。
+   *
+   * 原先写流固定 `flags:'a'`，于是 200 的全量会被接在已有字节后面 ——
+   * .part 内容重复、摘要必然不符，只能删掉重下（自愈，但白下整份，
+   * 最大 4.7GB）。这里改成从 0 重写，并把起点归零，进度语义也跟着正确。
+   */
+  const ignoreRange = start > 0 && !isRange
+  if (ignoreRange) start = 0
   /**
    * 文件总长的口径。
    *
@@ -336,7 +392,7 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, s
     : parseInt(res.headers['content-length'] || 0, 10) + (isRange ? start : 0)
 
   return new Promise((resolve, reject) => {
-    const out = fs.createWriteStream(partFile, { flags: 'a' })
+    const out = fs.createWriteStream(partFile, { flags: ignoreRange ? 'w' : 'a' })
     let received = start
     let failed = false
 
@@ -352,6 +408,22 @@ async function downloadAttempt(sourceUrl, destFile, { onProgress, expectedSha, s
         return
       }
       received += chunk.length
+      /**
+       * **体积硬上限**：源站/镜像异常（返回了别的东西、重定向到别处、CDN 抽风）时，
+       * 原来会一直写到磁盘满 —— 预期 470MB 的档位可以写进几十 GB，
+       * 而失败要到最后的 SHA 校验才暴露，中间只有一条进度条。
+       * 留 1MB 余量：不同源对同一个文件的字节数偶尔差几十字节（尾部填充），
+       * 那种差异该由 SHA 去判，不该由这里误杀。
+       */
+      if (expectedBytes > 0 && received > expectedBytes + 1024 * 1024) {
+        const e = /** @type {any} */ (new Error(`下载体积异常（已收到 ${received} 字节，预期约 ${expectedBytes} 字节），已中止`))
+        failed = true
+        res.destroy()
+        out.destroy()
+        fs.rmSync(partFile, { force: true })
+        reject(e)
+        return
+      }
       if (typeof onProgress === 'function') {
         onProgress({
           received,
@@ -553,7 +625,14 @@ async function downloadModel(id, { onProgress } = {}) {
     let result = null
     for (const url of m.urls) {
       try {
-        result = await downloadOne(url, destFile, { onProgress, expectedSha: m.sha256 || null, shouldStop })
+        result = await downloadOne(url, destFile, {
+          onProgress,
+          expectedSha: m.sha256 || null,
+          // 体积口径来自档位表（ModelRegistry 的 sizeBytes），不是清单 ——
+          // 它同时是"残档是否已完整"与"下载体积上限"的判据（见 downloadAttempt）
+          expectedBytes: tier.sizeBytes || 0,
+          shouldStop
+        })
         break
       } catch (err) {
         // 取消不走"换下一个源"：换源重试是给网络错误准备的
@@ -714,7 +793,7 @@ async function deleteModel(id, { release, rm = fs.rmSync } = {}) {
  *   不传也能跑，但删除正在使用的档位会因文件被映射而失败，功能就是坏的；
  *   netGuard 是联网开关（批次八 · 8B），不传就是不管，`models:download` 是唯一用到它的地方；
  *   getLicenseStatus 取主进程授权状态（评审 0.8：档位闸门必须落在主进程 —— 渲染层的档位
- *   是 localStorage 里的偏好值，devtools 改一下就能下 7B），不传就是不管。
+ *   是 localStorage 里的偏好值，devtools 改一下就能下 8B），不传就是不管。
  */
 function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, getLicenseStatus = null }) {
   /**
@@ -753,7 +832,7 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
     // 顺序要紧：先看"是不是本来就不会下"，再看网络开关（理由见 isDownloading）。
     if (isDownloading()) return { ok: false, error: '已有模型正在下载，请稍候' }
     // 档位闸门（评审 0.8）。顺序与上面同理：**「本来就不该下」要先于「要不要问用户联网」**
-    // —— 一个基础版用户点 7B，该听到的是「需要专业版」，而不是先被问一句要不要联网。
+    // —— 一个基础版用户点 8B，该听到的是「需要专业版」，而不是先被问一句要不要联网。
     // 判据只看主进程里验过签的 license.json；拿不到状态（未注入/读取失败）时按未激活算，
     // 也就是给到试用额度、仍不给 pro 以上。
     if (typeof getLicenseStatus === 'function') {

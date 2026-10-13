@@ -21,17 +21,50 @@ describe('computeRecommendation（2.4 档位推荐）', () => {
     expect(r.tierId).toBe('light')
   })
 
-  it('32GB 内存、磁盘 100GB、8 线程、独立 GPU → 强力档（7B）', () => {
+  it('32GB 内存、磁盘 100GB、8 线程、独立 GPU → 强力档（8B）', () => {
     const r = computeRecommendation({ totalMemGB: 32, freeDiskGB: 120, cores: 8, gpuAccel: true })
     // 32 + 30 + 4 + 3 = 69 ≥ 40
     expect(r.tierId).toBe('strong')
     expect(r.reasons.some(x => x.includes('独立 GPU'))).toBe(true)
   })
 
-  it('16GB 内存、磁盘 60GB、8 线程、无 GPU → 增强档（3B）', () => {
+  it('16GB 内存、磁盘 60GB、8 线程、无 GPU → 增强档（4B）', () => {
     const r = computeRecommendation({ totalMemGB: 16, freeDiskGB: 60, cores: 8, gpuAccel: false })
     // 16 + 18 + 4 = 38 < 40
     expect(r.tierId).toBe('plus')
+  })
+
+  /**
+   * 加分项**不能越级**（审计 S2 的连带修复）。
+   *
+   * 磁盘(≤30) + 核数(≤8) + GPU(3) = 41 分，**独自就越过了 40 分的强力档线** ——
+   * 不设内存上限时，"4GB 内存 + 200GB 磁盘 + 32 线程 + 独显"会被推荐去下 4.68GB 的
+   * 8B 模型，而那台机器连它的内存门槛（16GB）都够不着。
+   */
+  it('磁盘/核数/GPU 的加分不能把内存不够的机器推上高档', () => {
+    const r = computeRecommendation({ totalMemGB: 4, freeDiskGB: 200, cores: 32, gpuAccel: true })
+    // 评分 4 + 30 + 8 + 3 = 45 ≥ 40，但内存只到轻量档
+    expect(r.score).toBeGreaterThanOrEqual(40)
+    expect(r.tierId).toBe('light')
+    expect(r.reasons.some(x => x.includes('内存达不到更高档位的要求'))).toBe(true)
+  })
+
+  it('8GB 内存无论磁盘多大都停在增强档（那台机器装不下 8B 的门槛）', () => {
+    const r = computeRecommendation({ totalMemGB: 8, freeDiskGB: 500, cores: 16, gpuAccel: true })
+    expect(r.tierId).toBe('plus')
+  })
+
+  /**
+   * S2 修好之后的一个**行为变化**，在这里明着钉住（不是意外）：
+   * 磁盘读数不再恒为 0 之后，16GB 机器只要 C 盘空得够多，就会（按既定评分口径）
+   * 达到强力档线 —— 因为 8B 的内存门槛本来就是 16GB（见 ModelRegistry.TIERS）。
+   * 若产品上决定"16GB 只给 4B"，该改的是门槛或磁盘权重，不是再把读数打回 0。
+   */
+  it('16GB + 大磁盘 → 强力档（内存达得到 8B 的门槛，磁盘项如实计入）', () => {
+    const r = computeRecommendation({ totalMemGB: 16, freeDiskGB: 100, cores: 8, gpuAccel: false })
+    // 16 + 30 + 4 = 50 ≥ 40
+    expect(r.tierId).toBe('strong')
+    expect(r.reasons.some(x => x.includes('磁盘可用 100GB'))).toBe(true)
   })
 
   it('无 GPU 且有集显列表时给出 CPU 推理提示', () => {

@@ -261,3 +261,154 @@ describe('下载取消（F7）', () => {
     }
   })
 })
+
+// ---------------------------------------------------------------------------
+// S8：完整 .part 的死档、Range 被忽略、体积失控
+// ---------------------------------------------------------------------------
+
+/**
+ * 审计 S8。三条都属于"**只会以卡死/白下几百兆的形式出现**"：
+ *
+ *   ① `.part` 已经是完整的（SHA 过了但 rename 失败 / 进程在 end 与 rename 之间退出），
+ *      下一轮拿**全长**当 Range 起点 → 服务端 416 → 三个源 × 三次重试全是 416 →
+ *      **这个档位再也下不下来**（安装包不带模型，下载是唯一途径）；
+ *   ② 服务端忽略 Range 回了 200 全量，而写流固定 `flags:'a'` → 接在已有字节后面，
+ *      内容重复、摘要必然不符（自愈，但白下一整份，最大 4.7GB）；
+ *   ③ 体积没有上限：源站/镜像异常时会一直写到磁盘满，失败要到最后的 SHA 才暴露。
+ */
+describe('S8：完整 .part / 416 / 忽略 Range / 体积上限', () => {
+  it('**完整的 .part 直接被收编**：不花一次请求就把最后一个字节的活补上', async () => {
+    const body = Buffer.from('早已下完但没来得及改名'.repeat(80))
+    let hits = 0
+    const srv = await serve((req, res) => { hits++; res.writeHead(500); res.end() })
+    const dir = tmpDir()
+    const dest = path.join(dir, 'strong', 'x.gguf')
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    // 模拟"下完了、SHA 也过了、rename 没成功"留下的残档
+    fs.writeFileSync(dest + '.part', body)
+    try {
+      const r = await withDeadline(
+        _downloadOne(srv.url, dest, { expectedSha: sha256(body), expectedBytes: body.length, retries: 1 }),
+        8000, '完整残档的收编'
+      )
+      expect(r.ok).toBe(true)
+      expect(r.sha256).toBe(sha256(body))
+      expect(fs.readFileSync(dest)).toEqual(body)
+      expect(fs.existsSync(dest + '.part')).toBe(false)
+      expect(hits, '完整的残档不该再去请求一次').toBe(0)
+    } finally {
+      await srv.close()
+    }
+  })
+
+  it('完整但**内容不对**的 .part → 删掉重下，不拿它当起点', async () => {
+    const body = Buffer.from('真正的模型内容'.repeat(50))
+    const junk = Buffer.alloc(body.length, 7)   // 一样长、内容全错
+    let rangeHeader = null
+    const srv = await serve((req, res) => {
+      rangeHeader = req.headers.range || null
+      res.writeHead(200, { 'content-length': String(body.length) })
+      res.end(body)
+    })
+    const dir = tmpDir()
+    const dest = path.join(dir, 'strong', 'x.gguf')
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest + '.part', junk)
+    try {
+      const r = await withDeadline(
+        _downloadOne(srv.url, dest, { expectedSha: sha256(body), expectedBytes: body.length, retries: 1 }),
+        8000, '残档内容不符'
+      )
+      expect(r.ok).toBe(true)
+      expect(fs.readFileSync(dest)).toEqual(body)
+      // 长度够但摘要不符 ⇒ 起点归零，而不是从 junk 的长度接着要
+      expect(rangeHeader).toBe('bytes=0-')
+    } finally {
+      await srv.close()
+    }
+  })
+
+  it('**服务端回 416 时从 0 重来**，而不是把这个档位彻底卡死', async () => {
+    const body = Buffer.from('模型内容'.repeat(200))
+    const seenRanges = []
+    const srv = await serve((req, res) => {
+      const range = req.headers.range || ''
+      seenRanges.push(range)
+      // 起点 > 0 一律 416（模拟"我们的起点超出文件长度"）
+      if (range && range !== 'bytes=0-') {
+        res.writeHead(416, { 'content-range': `bytes */${body.length}` })
+        res.end()
+        return
+      }
+      res.writeHead(200, { 'content-length': String(body.length) })
+      res.end(body)
+    })
+    const dir = tmpDir()
+    const dest = path.join(dir, 'plus', 'x.gguf')
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    // 一段比目标文件还长的残档（会被服务端判 416）
+    fs.writeFileSync(dest + '.part', Buffer.alloc(body.length + 500, 3))
+    try {
+      const r = await withDeadline(
+        _downloadOne(srv.url, dest, { expectedSha: sha256(body), expectedBytes: body.length, retries: 1 }),
+        8000, '416 之后重来'
+      )
+      expect(r.ok).toBe(true)
+      expect(fs.readFileSync(dest)).toEqual(body)
+      // 第一次带的是超出长度的起点，第二次必须归零
+      expect(seenRanges.some(x => x === 'bytes=0-')).toBe(true)
+    } finally {
+      await srv.close()
+    }
+  })
+
+  it('服务端忽略 Range 回 200 全量 → **从 0 重写**，不接在残档后面', async () => {
+    const body = Buffer.from('完整内容'.repeat(120))
+    const srv = await serve((req, res) => {
+      // 无视 Range，永远回整份（200）
+      res.writeHead(200, { 'content-length': String(body.length) })
+      res.end(body)
+    })
+    const dir = tmpDir()
+    const dest = path.join(dir, 'plus', 'x.gguf')
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest + '.part', Buffer.from('半截残档'))
+    try {
+      const r = await withDeadline(
+        _downloadOne(srv.url, dest, { expectedSha: sha256(body), expectedBytes: body.length, retries: 1 }),
+        8000, '忽略 Range'
+      )
+      expect(r.ok).toBe(true)
+      // 追加写的话这里会是「半截残档 + 完整内容」，摘要必然不符
+      expect(fs.readFileSync(dest)).toEqual(body)
+    } finally {
+      await srv.close()
+    }
+  })
+
+  it('体积失控（源站吐了远超预期的东西）→ 中止并删残档，而不是写到磁盘满', async () => {
+    const expected = 1024
+    const srv = await serve((req, res) => {
+      res.writeHead(200, { 'content-length': String(expected + 4 * 1024 * 1024) })
+      // 持续吐 2MB+：超过 expected + 1MB 的上限就应当被掐断
+      const iv = setInterval(() => {
+        try { res.write(Buffer.alloc(64 * 1024)) } catch (_) { clearInterval(iv) }
+      }, 5)
+      res.on('close', () => clearInterval(iv))
+    })
+    const dir = tmpDir()
+    const dest = path.join(dir, 'light', 'x.gguf')
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    try {
+      await expect(
+        withDeadline(
+          _downloadOne(srv.url, dest, { expectedBytes: expected, retries: 1 }),
+          8000, '体积异常'
+        )
+      ).rejects.toThrow(/体积异常/)
+      expect(fs.existsSync(dest + '.part'), '失控的残档不该留在磁盘上').toBe(false)
+    } finally {
+      await srv.close()
+    }
+  })
+})

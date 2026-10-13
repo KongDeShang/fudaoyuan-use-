@@ -168,6 +168,31 @@ describe('workSummary · 加权平均', () => {
     expect(weightedAvg([])).toBe(null)
     expect(weightedAvg([{ score: 80 }, { score: 60 }])).toBe(70)
   })
+
+  /**
+   * 审计 M1：**没有分数的记录不许按 0 分参与**。
+   *
+   * 原实现用 `Number.isFinite(Number(r.score))` 判"有没有分数" —— 而
+   * `Number('') === 0` 且 `Number.isFinite(0)` 为真，于是导入/手录留下的
+   * `score: ''` 会以 **0 分**混进平均分（实测 `[{score:''},{score:80}]` 两条都进，
+   * 平均分 40），把加权平均分系统性拉低。而 0 分在成绩里是一个**真实且很差**的
+   * 分数：把"没有成绩"说成"考了 0 分"，方向正好相反 —— 与 zongceAvgOf 的
+   * `parseFloat(...) || 0`（审计 M5）是同一个毛病。
+   */
+  it('空值/非数字不进平均（与 aggregateRates 同口径），真 0 分仍然算 0 分', () => {
+    expect(weightedAvg([{ score: '' }, { score: 80 }])).toBe(80)      // 不是 40
+    expect(weightedAvg([{ score: null }, { score: 80 }])).toBe(80)
+    expect(weightedAvg([{ score: undefined }, { score: 80 }])).toBe(80)
+    expect(weightedAvg([{ score: '待定' }])).toBe(null)
+    expect(weightedAvg([{ score: '' }])).toBe(null)                   // 一条可用的都没有
+    // 真填 0 分是"考了 0 分"，必须算进去
+    expect(weightedAvg([{ score: 0 }, { score: 80 }])).toBe(40)
+    expect(weightedAvg([{ score: '0' }, { score: 80 }])).toBe(40)
+  })
+
+  it('分数写成字符串照样加权（78.5 这种小数不能被截断）', () => {
+    expect(weightedAvg([{ score: '78.5', credit: 2 }, { score: '88', credit: 1 }])).toBeCloseTo(81.67, 2)
+  })
 })
 
 // 回归：这三处原先各自写了一份条件、且都读错了字段，导致导出的 Word 里
@@ -219,5 +244,24 @@ describe('workSummary · 回归：口径与领域判定同源', () => {
       { date: '2026-03-10', score: 60, fullScore: 100 } // 手录无 status，按得分率
     ] }), R).dims
     expect(d.scores.failCount).toBe(1)
+  })
+
+  /**
+   * 审计 M1（后半）：**还没有分数的记录不算不及格**。
+   *
+   * 原实现写的是 `!isRecordPassed(r)`，而 `isRecordPassed` 对"没有分数"的记录
+   * （`isPassing` 返回 null，意思是"不知道"）折成了 `false` —— 取反就成了 `true`：
+   * 一门刚考完还没录入的课，先在"不及格门次"里占掉一格。
+   */
+  it('成绩：没有分数的记录既不算不及格，也不进加权平均', () => {
+    const d = collectWorkData(store({ scores: [
+      { date: '2026-03-10', score: '', fullScore: 100 },        // 还没出分
+      { date: '2026-03-10', score: '待定', fullScore: 100 },    // 读不出来
+      { date: '2026-03-10', score: 50, fullScore: 100 },        // 确定挂科
+      { date: '2026-03-10', score: 90, fullScore: 100 }
+    ] }), R).dims
+    expect(d.scores.failCount, '只有那条 50 分是确定的挂科').toBe(1)
+    expect(d.scores.avg, '只有 50 与 90 参与：(50+90)/2').toBe(70)
+    expect(d.scores.records, '条数照实算（含未出分的）').toBe(4)
   })
 })

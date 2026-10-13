@@ -242,6 +242,46 @@ describe('C3③ readBody：truncated（我们自己到量）与 aborted（对方
     res.emit('aborted')
     expect((await p).aborted).toBe(true)
   })
+
+  /**
+   * 审计 L8：**恰好等于上限**的响应不算截断。
+   *
+   * 原判据是 `size >= maxBytes`，于是正好 4MB 的页面会被报成"超过 4MB，只读了
+   * 前半截" —— 用户白得一句告警，而这类"边界正好命中"的响应在对方按固定大小
+   * 切片返回时次次都会出现。正确语义：只有**还会更多**才算截断。
+   */
+  it('恰好等于上限 → **不是**截断（内容完整读完了）', async () => {
+    const res = new FakeRes({ 'content-length': '1000' })
+    const p = readBody(res, 1000)
+    res.emit('data', Buffer.alloc(400, 0x41))
+    res.emit('data', Buffer.alloc(600, 0x42))
+    res.emit('end')
+    const r = await p
+    expect(r.bytes.length).toBe(1000)
+    expect(r.truncated, '正好到量不该被报成截断').toBe(false)
+    expect(r.aborted).toBeFalsy()
+  })
+
+  it('超过上限一个字节 → 才是截断，且字节数正好切在上限', async () => {
+    const res = new FakeRes()
+    const p = readBody(res, 1000)
+    res.emit('data', Buffer.alloc(400, 0x41))
+    res.emit('data', Buffer.alloc(601, 0x42))   // 这一块会越界
+    const r = await p
+    expect(r.truncated).toBe(true)
+    expect(r.bytes.length).toBe(1000)
+    expect(res.destroyed).toBe(true)
+  })
+
+  it('先到量、再来一块 → 仍然算截断（pending 的那一块触发判定）', async () => {
+    const res = new FakeRes()
+    const p = readBody(res, 1000)
+    res.emit('data', Buffer.alloc(1000, 0x41))
+    res.emit('data', Buffer.alloc(1, 0x42))
+    const r = await p
+    expect(r.truncated).toBe(true)
+    expect(r.bytes.length).toBe(1000)
+  })
 })
 
 describe('C3③ 断流不许被当成"抓到了"', () => {

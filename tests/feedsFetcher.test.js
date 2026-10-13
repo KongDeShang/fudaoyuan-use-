@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import zlib from 'zlib'
 import {
   registerFeedsIpc, fetchPage, fetchBinary, detectCharset, decodeBody, isFetchableUrl,
-  requestHeaders, BLOCK_MARKERS, MAX_INTERSTITIAL_CHARS,
+  requestHeaders, BLOCK_MARKERS, MAX_INTERSTITIAL_CHARS, MAX_INTERSTITIAL_BYTES,
+  blockedReason,
   MAX_REDIRECTS, TIMEOUT_MS, MAX_BINARY_BYTES
 } from '../src/main/feeds/fetcher.js'
 
@@ -536,5 +537,74 @@ describe('上限必须与主进程收文件的那个数一致', () => {
     const m = mainSrc('docsIpc.js').match(/const MAX_BYTES = (\d+) \* 1024 \* 1024/)
     expect(m, 'docsIpc.js 里没找到 MAX_BYTES 的定义，这个测试的锚点失效了').toBeTruthy()
     expect(Number(m[1]) * 1024 * 1024).toBe(MAX_BINARY_BYTES)
+  })
+})
+
+/**
+ * 审计 M16：拦截页识别**必须先按字节判、再解码**。
+ *
+ * `blockedReason` 对**每个**响应都跑一次（`fetchRaw` 是列表页与附件共用的那一层，
+ * 附件上限 64MB）。原写法是"先 decode 出文本、再比字符数" —— `Accept-Encoding: identity`
+ * 时 `uncompress` 原样返回，于是主进程会为了一次"它显然不是验证页"的判断，
+ * **同步**解出一份最长 64M 字符的临时串再立刻丢掉：一次附件采集就能把主进程卡住。
+ *
+ * 这里用替身 `TextDecoder` 数"到底解了几次" —— 光看返回值是看不出这个差别的
+ * （两种写法都返回 null），而"主进程白解了 64MB"恰恰是要钉住的那件事。
+ */
+describe('拦截页识别：先字节后解码（审计 M16）', () => {
+  /** 在替身里跑一段，返回 {result, decodes} */
+  function withDecoderSpy(fn) {
+    const Real = globalThis.TextDecoder
+    let decodes = 0
+    globalThis.TextDecoder = class {
+      constructor(...a) { this.inner = new Real(...a) }
+      decode(...a) { decodes += 1; return this.inner.decode(...a) }
+    }
+    try {
+      return { result: fn(), decodes }
+    } finally {
+      globalThis.TextDecoder = Real
+    }
+  }
+
+  /** 一份"够大到不可能被认成验证页"的正文，但**里面真的塞了拦截标记** ——
+   *  这样返回 null 只可能来自长度闸，而不是"没匹配上标记"（否则用例是假绿） */
+  function bigBodyWithMarker(size) {
+    const buf = Buffer.alloc(size, 0x41) // 一堆 'A'
+    Buffer.from(BLOCK_MARKERS[0], 'utf8').copy(buf, 0)
+    return buf
+  }
+
+  it('大正文（identity）根本不会被解码', () => {
+    const bytes = bigBodyWithMarker(MAX_INTERSTITIAL_BYTES + 1)
+    const { result, decodes } = withDecoderSpy(() => blockedReason(200, bytes, {}))
+    expect(result).toBe(null)
+    expect(decodes, '超过字节闸的正文不该被解码').toBe(0)
+  })
+
+  it('64MB 的附件响应同样一次都不解码（这就是原来那份临时串的大小）', () => {
+    const bytes = bigBodyWithMarker(8 * 1024 * 1024)
+    const { result, decodes } = withDecoderSpy(() => blockedReason(200, bytes, {}))
+    expect(result).toBe(null)
+    expect(decodes).toBe(0)
+  })
+
+  it('字节闸**不误伤**：够短的验证页照旧认出来', () => {
+    const bytes = Buffer.from(`<html><title>${BLOCK_MARKERS[0]}</title></html>`, 'utf8')
+    const { result, decodes } = withDecoderSpy(() => blockedReason(200, bytes, {}))
+    expect(result && result.kind).toBe('blocked')
+    expect(decodes).toBe(1)
+  })
+
+  it('字节数在两道闸之间时**仍然解码**、由字符闸判（不是一律按大文件扔掉）', () => {
+    // 50000 个 ASCII 字符：字节数 > 字符上限但 < 字节闸 —— 必须老老实实解出来再判
+    const bytes = bigBodyWithMarker(MAX_INTERSTITIAL_CHARS + 10000)
+    const { result, decodes } = withDecoderSpy(() => blockedReason(200, bytes, {}))
+    expect(result).toBe(null) // 字符数超限 → 不认
+    expect(decodes, '这一档必须解码后才判得出').toBe(1)
+  })
+
+  it('字节闸的宽度是字符闸的 4 倍（UTF-8 一个码点最多 4 字节，所以不会漏认）', () => {
+    expect(MAX_INTERSTITIAL_BYTES).toBe(MAX_INTERSTITIAL_CHARS * 4)
   })
 })

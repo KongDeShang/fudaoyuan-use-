@@ -26,10 +26,29 @@
 const fs = require('fs')
 const path = require('path')
 
+/**
+ * 授权编号的**归一**（审计 L3）。
+ *
+ * ⚠️ 吊销名单是**人写的**：`revoked.json` 可能被手工编辑或从聊天记录里粘贴，
+ * 于是出现 `ew-ab12cd` 这种小写写法、或前后带空格。而比对侧一直是精确匹配
+ * （`revoked.has(lic)`）—— 名单里写错一个字符，本该吊销的激活码就**照常可用**，
+ * 而且**无日志、无提示**。吊销是安全控制，"静默不命中"是它最坏的失败形态：
+ * 发名单的人以为已经吊销了，实际什么也没发生。
+ *
+ * 所以归一放在这里，两侧都走它：名单侧（readIds）与比对侧（license.js）。
+ */
+function normalizeLicId(value) {
+  return String(value == null ? '' : value).trim().toLowerCase()
+}
+
 function readIds(file) {
   try {
     const obj = JSON.parse(fs.readFileSync(file, 'utf8'))
-    if (Array.isArray(obj && obj.lic)) return obj.lic.filter((x) => typeof x === 'string' && x)
+    if (Array.isArray(obj && obj.lic)) {
+      // 只认字符串（数字/对象是写坏了的条目，混进来只会让名单看起来"有一项"），
+      // 然后统统归一化 —— 归一之后空串也一并滤掉
+      return obj.lic.filter((x) => typeof x === 'string').map(normalizeLicId).filter(Boolean)
+    }
   } catch (_) { /* 缺失 / 半截 / 格式坏 → 当空名单，不能因此拦掉正常授权 */ }
   return []
 }
@@ -45,4 +64,4 @@ function loadRevokedIds(userDataDir) {
   return new Set([...bundled, ...override])
 }
 
-module.exports = { loadRevokedIds, readIds }
+module.exports = { loadRevokedIds, readIds, normalizeLicId }

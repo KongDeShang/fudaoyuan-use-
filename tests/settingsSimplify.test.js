@@ -184,9 +184,11 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     const card = settings.slice(settings.indexOf('id="sec-display"'), settings.indexOf('sec-models'))
     expect(card).not.toContain('class="pref-desc"')
     expect((card.match(/pref-info/g) || []).length).toBeGreaterThanOrEqual(3)
-    // 折进 ⓘ 的关键信息不能真丢：主题联动与低档位限制两句话必须在
-    expect(card).toContain('同一份设置')
-    expect(card).toContain('低于 7B')
+    // 折进 ⓘ 的关键信息不能真丢：主题**不**联动、以及低档位限制，这两句都必须在。
+    // ⚠️ 这里原来钉的是「低于 7B」—— 那句话本身是错的（v2.4 换档后 4B 与 8B 都会自动
+    // 跑 Agent，只有 0.5B 不会），改文案时这条跟着改（审计 D2/D4）
+    expect(card).toContain('不是同一份设置')
+    expect(card).toContain('轻量档（0.5B）')
   })
 
   it('AI 回答反馈收进「更多」折叠且标注开发者用；收件邮箱仍在（saveFeedbackEmailDirect 不得消失）', () => {

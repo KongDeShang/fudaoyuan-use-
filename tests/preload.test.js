@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 
 /**
  * preload 是渲染进程唯一能碰到的原生面。
@@ -208,5 +210,86 @@ describe('app 分组', () => {
 describe('源码扫描：不许有整体外露 ipcRenderer 的写法', () => {
   it('exposeInMainWorld 的第二个参数不是一个裸的 ipcRenderer', () => {
     expect(PRELOAD).not.toMatch(/exposeInMainWorld\(\s*['"][^'"]+['"]\s*,\s*ipcRenderer\s*\)/)
+  })
+})
+
+/**
+ * 审计 D8：**渲染层用到的桥方法名，必须真的存在于 preload 的白名单里**。
+ *
+ * 这条测试补的是一个真实的窟窿：`src/types/electron-api.d.ts` 把 `window.electronAPI`
+ * 声明成 `any`，于是"名字写错"在类型检查里**完全看不出来**。而正是这样漏过一次 ——
+ * `FeedbackDialog.vue` 一直调 `window.api.xxx`（那个全局名在任何地方都没被创建过，
+ * 全库 grep 只有它自己在用），**整个反馈邮件通道在真机上从未可用**：
+ * 探配置那一步 typeof 判据恒假、发验证码那一步直接 TypeError，用户只看到
+ * "发送验证码失败"。类型检查、eslint、全量单测一路全绿。
+ *
+ * 两份名单的对齐只能在这里做（.d.ts 给不了）：把 preload 真跑一遍拿到方法树，
+ * 再扫渲染层里每一处 `window.electronAPI.a.b` 逐个比对。
+ */
+describe('渲染层用到的桥方法都在 preload 的白名单里（审计 D8）', () => {
+  /** 桥上的**全部**路径（含中间命名空间）：'isElectron' / 'app' / 'app.diagnostics' */
+  function collectPaths(obj, prefix = '') {
+    const out = []
+    for (const [k, v] of Object.entries(obj || {})) {
+      const p = prefix ? `${prefix}.${k}` : k
+      out.push(p)
+      if (v && typeof v === 'object') out.push(...collectPaths(v, p))
+    }
+    return out
+  }
+
+  /** 递归收渲染层的 .js/.vue 源码（node_modules 不在 src 下，不用管） */
+  function rendererFiles(dir, acc = []) {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name)
+      if (statSync(full).isDirectory()) rendererFiles(full, acc)
+      else if (/\.(js|vue)$/.test(name)) acc.push(full)
+    }
+    return acc
+  }
+
+  /** 去掉整行注释与块注释：注释里**提到**某个名字不算"在用"（本文件自己就提过 window.api） */
+  function stripCommentLines(src) {
+    return src
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .split('\n')
+      .filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line))
+      .join('\n')
+  }
+
+  const used = (() => {
+    const map = new Map()
+    const dir = new URL('../src/renderer/src', import.meta.url)
+    for (const f of rendererFiles(fileURLToPath(dir))) {
+      const src = stripCommentLines(readFileSync(f, 'utf8'))
+      for (const m of src.matchAll(/electronAPI\s*(?:\?\.|\.)\s*([A-Za-z_$][\w$]*)\s*(?:(?:\?\.|\.)\s*([A-Za-z_$][\w$]*))?/g)) {
+        const p = m[2] ? `${m[1]}.${m[2]}` : m[1]
+        if (!map.has(p)) map.set(p, f.replace(/\\/g, '/').split('/src/renderer/src/')[1])
+      }
+    }
+    return map
+  })()
+
+  it('扫到的用法数量像个样子（锚点：正则失效时这条会先红）', () => {
+    expect(used.size).toBeGreaterThan(30)
+  })
+
+  it('每一处 window.electronAPI.a.b 都对得上 preload 暴露的名字', () => {
+    const known = new Set(collectPaths(runPreload()))
+    const unknown = [...used.entries()].filter(([p]) => !known.has(p))
+    expect(
+      unknown.map(([p, file]) => `${p}（${file}）`),
+      '渲染层在用 preload 没有暴露的方法'
+    ).toEqual([])
+  })
+
+  it('不许再出现 window.api.*：那个全局名从来没有被创建过', () => {
+    const dir = new URL('../src/renderer/src', import.meta.url)
+    const offenders = []
+    for (const f of rendererFiles(fileURLToPath(dir))) {
+      const src = stripCommentLines(readFileSync(f, 'utf8'))
+      if (/window\s*\.\s*api\b/.test(src)) offenders.push(f.replace(/\\/g, '/').split('/src/renderer/src/')[1])
+    }
+    expect(offenders, 'window.api 不存在（preload 只暴露 electronAPI）').toEqual([])
   })
 })

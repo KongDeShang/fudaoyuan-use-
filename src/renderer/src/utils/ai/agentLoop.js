@@ -32,14 +32,14 @@
  *
  * ## 三道刹车（0.5B 真的会绕圈）
  *
- * · **步数上限**：3B 默认 3 轮、7B 可到 8 轮（上下文预算决定）；
+ * · **步数上限**：4B 默认 5 轮、8B 可到 8 轮（上下文预算决定，见 agentRunner 的 TIER_STEPS）；
  * · **重复动作**：同一个工具 + 同一份参数连着出现 3 次 → 判绕圈直接停；
- * · **观察预算**：累计观察字符超过 maxObservationChars → 停（3B 只有 2048 token）。
+ * · **观察预算**：累计观察字符超过 maxObservationChars → 停（小档位上下文很紧）。
  */
 import { candidatesFor, runTool } from './readTools'
 import { toObservation } from './toolResult'
 
-/** 3B 的默认轮数。7B 由调用方传更大的值（见文件头）。 */
+/** 兜底轮数（调用方没按档位传时用）。按档位的值见 agentRunner 的 TIER_STEPS。 */
 export const DEFAULT_MAX_STEPS = 3
 /** 累计观察字符上限：约等于给工具结果留的上下文预算 */
 export const DEFAULT_OBSERVATION_BUDGET = 2000

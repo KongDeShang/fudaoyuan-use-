@@ -149,7 +149,7 @@ const SYSTEM_PROMPT = [
  *
  * 为什么要有它：曾经**所有**生成都套上面那条叙述提示 —— 用户问"解释一下什么是学分绩点"，
  * 模型收到的系统指令却是"你的唯一任务是把结论改写成通顺中文、禁止新增事实、只输出改写文字"，
- * 与问题本身正面冲突。3B/7B 被这条提示压着，只能吐几句像"改写"的东西，于是显得
+ * 与问题本身正面冲突。4B/8B 被这条提示压着，只能吐几句像"改写"的东西，于是显得
  * "没有真正接入模型能力"。这一档把模型放回"直接回答问题的助手"身份。
  */
 const QA_SYSTEM_PROMPT = [
@@ -248,7 +248,18 @@ async function ensureLoaded() {
       path: file,
       loadMs: Date.now() - started,
       tierId: tier.id,
-      capabilities: tier.capabilities
+      capabilities: tier.capabilities,
+      /**
+       * 上下文与输出上限一并报给渲染层（2.4）。
+       *
+       * 为什么渲染层需要它们：叙述层要判断"这一档一次能吐多少字"才能发现
+       * **输出被掐断**（`narrateValidators.verifyNarrationComplete`）。原先这两个数
+       * 只活在主进程，渲染层只能猜 —— 而猜错的表现就是屏幕上出现半句话，
+       * 或者反过来把正常的短润色全部误判成截断。
+       * 它们本来就是"模型是什么"的一部分，与 name/file/size 同源，放在这里不新增口径。
+       */
+      contextSize: tier.contextSize,
+      maxTokens: tier.maxTokens
     }
     state = 'ready'
     return { ok: true, info: modelInfo }
@@ -387,7 +398,35 @@ function listModels() {
  * 现在改成：缺文件就不动任何状态；加载失败则把原档重新加载回来，尽力保证
  * 用户始终有一个可用的本地模型。
  */
-async function switchModel(id) {
+/**
+ * 切档的**串行队列**（审计 M17）。
+ *
+ * `doSwitchModel` 里有两次 await（先释放旧会话、再加载新档），而 `isGenerating()`
+ * 只挡得住"生成中"，挡不住**两次切档互相插队**。原先的坏结局（渲染层连点两个档位
+ * 就能复现）：
+ *   ① A 释放完旧会话、还没把 `currentTierId` 改成新档时，B 进来把档位改成了另一个；
+ *   ② A 恢复执行，把 `currentTierId` 覆盖成自己那个，然后调 `ensureLoaded()` ——
+ *      而 B 已经在加载中（`state === 'loading'`），于是 A 拿到一句"模型加载中"，
+ *      **把它当成一次失败的切换**；
+ *   ③ A 走回滚分支，把 `currentTierId` 改回**旧的**档位，还 `writePref()` 把它写进偏好；
+ *   ④ 最终 session 里加载的是 B 那一档，`state` 说 ready，`currentTierId` 是旧档，
+ *      偏好文件是旧档 —— 三者互不一致，下次启动加载的又是另一个。
+ *
+ * 修法是**排队而不是拒绝**：拒绝第二次点击会让"用户最后点的那一档"不生效，
+ * 那是另一种意外；排队则保证每次切换都跑在干净的状态上，最后点的那一档生效。
+ * 队列用 `.then` 接而不是 await 串起来，所以某一档加载失败也不会把后面的堵死
+ * （`doSwitchModel` 自己不抛，失败以 `{ok:false}` 返回）。
+ */
+let switchChain = Promise.resolve()
+
+function switchModel(id) {
+  const queued = switchChain.then(() => doSwitchModel(id), () => doSwitchModel(id))
+  // 链本身只记"上一次跑完了"，不携带结果，也不因为失败而断链
+  switchChain = queued.then(() => {}, () => {})
+  return queued
+}
+
+async function doSwitchModel(id) {
   const tier = getTierMeta(id)
   if (!tier) return { ok: false, error: `未知档位：${id}` }
 

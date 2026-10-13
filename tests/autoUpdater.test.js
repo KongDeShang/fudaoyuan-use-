@@ -304,8 +304,7 @@ describe('off 档：压根不查', () => {
   })
 })
 
-describe('跳过某个版本', () => {
-  it('跳过之后照样把"有新版本"告诉界面（不假装没有），只是不自动下载', async () => {
+describe('跳过某个版本', () => {  it('跳过之后照样把"有新版本"告诉界面（不假装没有），只是不自动下载', async () => {
     const updater = fakeUpdater()
     const { controller } = setup({ updater, strategy: 'auto' })
     controller.setSkipVersion('1.2.0')
@@ -325,6 +324,58 @@ describe('跳过某个版本', () => {
 
     updater.fire('update-available', { version: '1.3.0' })
     expect(controller.getState().status).toBe('downloading')
+  })
+
+  /**
+   * 审计 S7：光 `return` 是拦不住下载的。
+   *
+   * electron-updater 的次序是"同步 emit update-available → **再看 autoDownload**
+   * 决定要不要 downloadUpdate()"，所以真正决定"下不下"的是那个字段，
+   * 而不是我们监听器里的返回值。原先 skip 分支只把状态压成 available 就返回，
+   * `autoDownload` 还是 wire() 里设的 true —— 于是"跳过"只跳过了状态文案，
+   * 2.5–5GB 的包照下不误，下完还把状态推到 downloaded。
+   *
+   * 假 updater 不会真的按 autoDownload 去下载（它没有那段逻辑），
+   * 所以这里断言的是**那个字段**——它才是真库的判据。
+   */
+  it('跳过分支必须把 autoDownload 关掉（否则"跳过"只是一句文案）', () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, strategy: 'auto' })
+    updater.fire('update-available', { version: '1.0.1' })
+    expect(updater.autoDownload, '自动档下发现新版本应当允许自动下载').toBe(true)
+
+    controller.setSkipVersion('1.0.1')
+    updater.fire('update-available', { version: '1.0.1' })
+    expect(updater.autoDownload, '跳过之后真库仍会下载').toBe(false)
+  })
+
+  it('下一次检查会复位 autoDownload —— 跳过 1.2.0 不该让 1.3.0 永远下不来', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, strategy: 'auto' })
+    controller.setSkipVersion('1.2.0')
+    updater.fire('update-available', { version: '1.2.0' })
+    expect(updater.autoDownload).toBe(false)
+
+    await controller.check()
+    expect(updater.autoDownload, '新的检查必须按当前策略复位').toBe(true)
+  })
+
+  it('取消跳过 → 当场恢复自动下载（不用等下一次检查）', () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, strategy: 'auto' })
+    controller.setSkipVersion('1.2.0')
+    updater.fire('update-available', { version: '1.2.0' })
+    expect(updater.autoDownload).toBe(false)
+
+    controller.setSkipVersion('')
+    expect(updater.autoDownload).toBe(true)
+  })
+
+  it('notify 档下检查也不会把 autoDownload 打开（策略说了算）', async () => {
+    const updater = fakeUpdater()
+    const { controller } = setup({ updater, strategy: 'notify' })
+    await controller.check()
+    expect(updater.autoDownload).toBe(false)
   })
 })
 
@@ -497,5 +548,52 @@ describe('自建更新源（第 6 期 · 修正 6）', () => {
     // 写错了就等于没有可用源：照旧 no-source（而不是拿着一个坏地址去连）
     expect(c.getState().status).toBe('no-source')
     expect(updater.feedUrl).toBe(null)
+  })
+
+  /**
+   * 审计 L6：**内置源还能用**时，写错的自建源原先被完全静默地丢掉。
+   *
+   * `override.error` 全文件从未被读取 ⇒ 部署的人改了 `EDU_UPDATE_URL`、却看到
+   * "怎么还是旧地址"，而真因（环境变量写错了）一个字都看不到 ——
+   * 与 updateSource.js 那句"宁可报错"正相反。
+   */
+  it('内置源可用时，写错的自建源要在状态里说明白（不再静默丢弃）', () => {
+    const updater = fakeUpdater()
+    const c = createUpdateController({
+      updater, currentVersion: '2.2.0', userDataDir: tmpDir(),
+      isPackaged: true, resourcesPath: packagedDir(),
+      env: { EDU_UPDATE_URL: 'ftp://mirror.example.com/' }
+    })
+    const s = c.getState()
+    // 内置源照旧可用（有更新总比没有强）
+    expect(s.source.ok).toBe(true)
+    expect(s.source.origin).toBe('builtin')
+    expect(s.source.url).toBe('')
+    // 但被忽略的配置必须带出来：来源 + 原因
+    expect(s.source.ignoredOverride).toBeTruthy()
+    expect(s.source.ignoredOverride.origin).toBe('env')
+    expect(s.source.ignoredOverride.error).toContain('EDU_UPDATE_URL')
+    expect(s.source.ignoredOverride.error).toMatch(/只支持 http\/https/)
+  })
+
+  it('文件里的地址写错时同样带出来（update-source.json 那条路）', () => {
+    const userData = tmpDir('data')
+    fs.writeFileSync(path.join(userData, 'update-source.json'), JSON.stringify({ url: '不是网址' }))
+    const c = createUpdateController({
+      updater: fakeUpdater(), currentVersion: '2.2.0', userDataDir: userData,
+      isPackaged: true, resourcesPath: packagedDir(), env: {}
+    })
+    const s = c.getState()
+    expect(s.source.ok).toBe(true)
+    expect(s.source.ignoredOverride.origin).toBe('file')
+    expect(s.source.ignoredOverride.error).toContain('update-source.json')
+  })
+
+  it('压根没配自建源时**不出现**这个字段（否则界面会对所有人报警）', () => {
+    const c = createUpdateController({
+      updater: fakeUpdater(), currentVersion: '2.2.0', userDataDir: tmpDir(),
+      isPackaged: true, resourcesPath: packagedDir(), env: {}
+    })
+    expect(c.getState().source.ignoredOverride).toBe(null)
   })
 })

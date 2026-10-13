@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
-import { collectHardware, queryFreeDiskGB, queryGpus } from '../src/main/hardware.js'
+import { collectHardware, queryFreeDiskGB, parseDiskLine, queryGpus, classifyGpus, computeRecommendation } from '../src/main/hardware.js'
 
 /**
  * 硬件探测不能拿整个应用去等（审查 C4）。
@@ -31,14 +31,46 @@ const ok = (map) => (file, args) => {
   return v instanceof Error ? Promise.reject(v) : Promise.resolve(v)
 }
 
+/**
+ * 磁盘解析（审计 S2）。
+ *
+ * 夹具必须是**真实命令产出的格式**。这条解析当初之所以"有测试覆盖却从来没对过"，
+ * 就是因为夹具写的是 `C:12.5` —— 而当时的命令产出的是 `C::12.5`
+ * （`Win32_LogicalDisk.DeviceID` 自带冒号，代码又拼了一个），解析按
+ * `split(':')[1]` 取到空串，于是**磁盘可用空间恒为 0**：
+ * `computeRecommendation` 的磁盘项上限 30 分恒丢，16GB 带显机器从"推荐 8B"掉到"推荐 4B"。
+ * 所以下面同时钉两种格式：现在的（`C:|12.5`）与当年的（`C::12.5`）。
+ */
 describe('C4 磁盘可用空间：解析与降级', () => {
+  it('parseDiskLine：竖线格式（当前命令的输出）', () => {
+    expect(parseDiskLine('C:|12.5')).toEqual({ drive: 'C:', gb: 12.5 })
+    expect(parseDiskLine('D:|300')).toEqual({ drive: 'D:', gb: 300 })
+    expect(parseDiskLine('  C:|0  ')).toEqual({ drive: 'C:', gb: 0 })
+  })
+
+  it('parseDiskLine：双冒号格式（当年的输出）也要认 —— 取最后一个冒号之后', () => {
+    // 这就是 S2 的现场：旧解析按第一个冒号切，拿到的是空串
+    expect(parseDiskLine('C::12.5')).toEqual({ drive: 'C:', gb: 12.5 })
+    expect(parseDiskLine('C:12.5')).toEqual({ drive: 'C:', gb: 12.5 })
+    // 认不出的行返回 null（而不是 NaN 混进数组）
+    expect(parseDiskLine('Get-CimInstance : 拒绝访问')).toBe(null)
+    expect(parseDiskLine('')).toBe(null)
+    expect(parseDiskLine(null)).toBe(null)
+  })
+
   it('多块盘时取 C:（软件装在 C:）', async () => {
-    const run = ok({ disk: 'C:12.5\nD:300\n' })
+    const run = ok({ disk: 'C:|12.5\nD:|300\n' })
     expect(await queryFreeDiskGB({ run })).toBe(12.5)
   })
 
-  it('C: 不在列表里就取第一块盘（至少给个数，而不是 0）', async () => {
-    const run = ok({ disk: 'D:300\nE:50\n' })
+  it('**双冒号（当年那种输出）不再解析成 0** —— S2 的回归点', async () => {
+    const run = ok({ disk: 'C::12.5\nD::300\n' })
+    expect(await queryFreeDiskGB({ run })).not.toBe(0)
+    expect(await queryFreeDiskGB({ run })).toBe(12.5)
+  })
+
+  it('C: 不在列表里就取第一块**报得出正数**的盘（至少给个数，而不是 0）', async () => {
+    const run = ok({ disk: 'D:|300\nE:|50\n' })
     expect(await queryFreeDiskGB({ run })).toBe(300)
   })
 
@@ -47,10 +79,11 @@ describe('C4 磁盘可用空间：解析与降级', () => {
     expect(await queryFreeDiskGB({ run })).toBe(0)
   })
 
-  it('输出里没有盘符 / 是空串 → 0', async () => {
+  it('输出里没有盘符 / 是空串 / 读数是 0 → 0', async () => {
     expect(await queryFreeDiskGB({ run: ok({ disk: '' }) })).toBe(0)
     expect(await queryFreeDiskGB({ run: ok({ disk: 'Get-CimInstance : 拒绝访问' }) })).toBe(0)
-    expect(await queryFreeDiskGB({ run: ok({ disk: 'C:0' }) })).toBe(0)
+    expect(await queryFreeDiskGB({ run: ok({ disk: 'C:|0' }) })).toBe(0)
+    expect(await queryFreeDiskGB({ run: ok({ disk: 'C::0' }) })).toBe(0)
   })
 })
 
@@ -119,13 +152,39 @@ describe('C4 collectHardware：并发 + 不挡事件循环', () => {
     try {
       const hw = await collectHardware({ run, platform: 'win32' })
       expect(hw.freeDiskGB).toBe(9)
-      // BASIC_GPU_RE 排的是虚拟/基础适配器（Remote Display、Basic Render），
-      // 集显不在里面 —— 所以这一条算"有可用 GPU"
-      expect(hw.gpuAccel).toBe(true)
+      // ⚠️ 集显**不算** GPU 加速（审计 L5）。这一条原来断言的是 `gpuAccel === true`，
+      //    注释还写着"集显不在 BASIC_GPU_RE 里面，所以算有可用 GPU" ——
+      //    那句话正是缺陷本身：本机的推理走 CPU，集显在这条链路上不带来任何加速，
+      //    而界面照着这个布尔值写的是"检测到独立 GPU"。
+      //    现在独显/集显/没有分三类，只有独显加分。
+      expect(hw.gpuKind).toBe('integrated')
+      expect(hw.gpuAccel).toBe(false)
       expect(ticks).toBeGreaterThan(0)
     } finally {
       clearInterval(timer)
     }
+  })
+
+  it('显卡三分类：独显算加速、集显不算、虚拟/基础适配器不算（审计 L5）', () => {
+    expect(classifyGpus(['NVIDIA GeForce RTX 4060 Laptop GPU']).kind).toBe('discrete')
+    expect(classifyGpus(['Intel(R) UHD Graphics 620']).kind).toBe('integrated')
+    expect(classifyGpus(['AMD Radeon(TM) Graphics']).kind).toBe('integrated')
+    expect(classifyGpus(['Microsoft Basic Render Driver']).kind).toBe('none')
+    expect(classifyGpus([]).kind).toBe('none')
+    // 认不出的按独显待遇（宁可少报集显：把真独显误判成集显会压低推荐档位）
+    expect(classifyGpus(['某厂未知型号显卡']).kind).toBe('discrete')
+    // 集显 + 独显同时存在时算独显
+    expect(classifyGpus(['Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 4060']).kind).toBe('discrete')
+  })
+
+  it('集显机器不再因为那 3 分被推高推荐档位', () => {
+    const base = { totalMemGB: 16, freeDiskGB: 100, cores: 8 }
+    const igpu = computeRecommendation({ ...base, gpuAccel: false, gpuKind: 'integrated', gpus: ['Intel(R) UHD Graphics'] })
+    const dgpu = computeRecommendation({ ...base, gpuAccel: true, gpuKind: 'discrete', gpus: ['NVIDIA GeForce RTX 4060'] })
+    expect(dgpu.score).toBe(igpu.score + 3)
+    expect(igpu.reasons.join('|')).toContain('集成显卡')
+    expect(igpu.reasons.join('|')).not.toContain('独立 GPU')
+    expect(dgpu.reasons.join('|')).toContain('检测到独立 GPU')
   })
 
   it('虚拟/基础适配器不算 GPU 加速（远程桌面下就是这个样子）', async () => {

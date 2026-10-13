@@ -136,7 +136,7 @@ export default {
       },
       {
         title: 'AI 助手 + 本地模型',
-        desc: '复杂问题交给本地大模型：先拆成查询计划、再查数据、最后组织成结论，回答可溯源。模型按需下载（0.5B / 3B / 7B），完全离线。',
+        desc: '复杂问题交给本地大模型：先拆成查询计划、再查数据、最后组织成结论，回答可溯源。模型按需下载（0.5B / 4B / 8B），完全离线。',
         art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="30" y="18" width="140" height="94" rx="14" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="40" y="30" width="92" height="12" rx="6" fill="rgba(22,119,255,.18)"/><rect x="40" y="50" width="70" height="12" rx="6" fill="rgba(22,119,255,.4)"/><rect x="120" y="50" width="38" height="12" rx="6" fill="rgba(22,119,255,.18)"/><rect x="40" y="72" width="80" height="12" rx="6" fill="rgba(22,119,255,.18)"/><rect x="40" y="92" width="118" height="12" rx="6" fill="url(#o2)"/><defs><linearGradient id="o2" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
       },
       {

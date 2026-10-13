@@ -755,21 +755,31 @@ function submitRecord(data) {
       Object.assign(store[key][idx], payload, { updatedAt: new Date().toISOString() })
       // 抽屉里这条保存路径不走 useCrud，日志要在这里单独补一条 ——
       // 否则「从档案里改的记录」在操作日志里查不到，而那正是辅导员最常走的路。
-      logDraft({ action: '编辑', before: prev, after: { ...store[key][idx] } })
+      logDraft(key, { action: '编辑', before: prev, after: { ...store[key][idx] } })
     }
     ElMessage.success('已更新')
   } else {
     const created = { ...payload, id: uid(String(key).slice(0, 6)) }
     store[key].push(created)
-    logDraft({ action: '添加', after: created })
+    logDraft(key, { action: '添加', after: created })
     ElMessage.success('已添加')
   }
   store.markDirty(key)
 }
 
-/** 记一条档案内的记录增删改（走统一入口，编辑没改动就不记） */
-function logDraft({ action, before, after }) {
-  logChangeTo(store, { collection: editState.collection, action, before, after })
+/**
+ * 记一条档案内的记录增删改（走统一入口，编辑没改动就不记）。
+ *
+ * ⚠️ **集合名必须由调用方传进来**（审计 M22）。原先这里读的是
+ * `editState.collection` —— 那是"编辑弹窗当前打开的是哪个域"，
+ * 只有 `openAddRecord` / `openEditRecord` 会设置它。而删除记录走的是**行上的按钮**，
+ * 从来不经过弹窗：于是删除的日志要么写着**上一次编辑过的那个域**，要么是空串
+ * （刚打开抽屉就删一条时）。后果不是"少一条日志"，而是**一次真实的数据删除
+ * 在审计上成了无名记录** —— 操作日志的"模块"列空白，按模块筛也筛不到它。
+ * 改成位置参数（而不是再给一个带默认值的可选项）：漏传会在调用处一眼看出来。
+ */
+function logDraft(collection, { action, before, after }) {
+  logChangeTo(store, { collection, action, before, after })
 }
 
 async function deleteRecord(section, record) {
@@ -785,7 +795,8 @@ async function deleteRecord(section, record) {
     const idx = store[key].findIndex(r => r.id === record.id)
     if (idx >= 0) {
       store[key].splice(idx, 1)
-      logDraft({ action: '删除', before: record })
+      // 集合名显式传 key：删除不经过编辑弹窗，editState.collection 在这里不可信（审计 M22）
+      logDraft(key, { action: '删除', before: record })
       store.markDirty(key)
       ElMessage.success('已删除')
     }
@@ -842,13 +853,16 @@ function onDragMove(e) {
 function endDrag() {
   window.removeEventListener('pointermove', onDragMove)
   window.removeEventListener('pointerup', endDrag)
+  // 拖拽结束（含中途卸载）时把拖拽中那份残留收干净：见 onBeforeUnmount 的说明
+  dragCleanup()
   const el = document.querySelector('.el-drawer.profile-drawer')
   if (!el) return
   const width = el.offsetWidth || 1
   if (dragX > width * 0.3) {
     el.style.transition = 'transform 0.3s cubic-bezier(.32,.72,0,1)'
     el.style.transform = 'translateX(100%)'
-    setTimeout(() => {
+    slideCloseTimer = setTimeout(() => {
+      slideCloseTimer = null
       el.classList.remove('profile-drawer--dragging')
       emit('update:modelValue', false)
     }, 300)
@@ -858,6 +872,29 @@ function endDrag() {
     el.classList.remove('profile-drawer--dragging')
   }
 }
+
+/**
+ * 拖拽与"滑出关闭"留下的两处残局（审计 U6）。
+ *
+ * ⚠️ 原先两个 window 监听只在 `endDrag` 里摘：拖拽**中途**组件被卸载
+ * （切页/关窗/父组件销毁），`pointerup` 再也不会来，那两个监听就永远留着 ——
+ * 它们闭包里捏着 `dragStartX`、`dragX` 与 DOM 查询，每拖一次卸载就多一份。
+ * `flashTimer`（节点头上的 1.6 秒高亮）同理：卸载后定时器仍会跑，
+ * 到点去改一个已经不存在的组件的 ref。
+ *
+ * 触发窗口很小（App.vue 那个全局实例基本不卸载），但"卸载后还在改状态"
+ * 属于会被 React/Vue 一致性检查抓的那一类，也确实是这条链路上唯一的出口没关。
+ */
+let slideCloseTimer = null
+function dragCleanup() {
+  window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerup', endDrag)
+  if (slideCloseTimer) { clearTimeout(slideCloseTimer); slideCloseTimer = null }
+}
+onBeforeUnmount(() => {
+  dragCleanup()
+  if (flashTimer) { clearTimeout(flashTimer); flashTimer = null }
+})
 const profile = computed(() => buildStudentProfile(student.value, store))
 
 // 2.2：画像页「近期动态 / 完整轨迹」切换；轨迹聚合全部域事件

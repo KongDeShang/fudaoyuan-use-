@@ -106,7 +106,7 @@
         </details>
         <div v-if="noModel" class="chat-welcome__notice">
           <el-icon><InfoFilled /></el-icon>
-          未检测到本地模型，复杂问法可能答不了 —— 也可以升级档位用更大的模型。
+          未检测到本地模型，复杂问法可能答不了 —— 下载一个本地模型就能答；档位不够的话，也可以升级档位用更大的模型。
           <!-- 批次六：本地模型从侧边栏搬进了设置页（批次九并栏后是第 2 栏「模型与联网」），这里就是它的兜底指路 ——
                迁移前这句话指的是「本地模型」独立页，现在指到设置里那一栏。 -->
           <router-link :to="{ path: '/settings', query: { tab: 'models' } }">
@@ -303,7 +303,7 @@
                所以这里等到整段通过才渲染（见 narrate.js 的 narrateConclusion 注释）。
                失败原因（narrationLabel）单独一行，用中性色而不是红色：
                这不是错误，是"这次没轮到它"，结论本身照常可用。 -->
-          <!-- 人话占主位时（档位 ≥3B 且这段过了核对），原来的结论收进这里 ——
+          <!-- 人话占主位时（档位 ≥4B 且这段过了核对），原来的结论收进这里 ——
                想核对数字就点开，不点开也不碍事。复制/导出/报告页读的仍是那份原文。 -->
           <details v-if="msg.originalShown" class="ans-original">
             <summary>看具体数字</summary>
@@ -487,8 +487,28 @@
                信息」）也是 'help'，那种气泡该说的是"把这句话说全"，不是介绍档位。
                ⚠️ 点它会用**系统浏览器**打开产品推广页（landing，GitHub Pages）。
                自动化探针里不要点它。 -->
+          <!-- 出口给哪一个，由**话术层**算出来（msg.tierGapAction）：
+                 · 'download' —— 本机装的模型比这一档允许的小（真机上最常见）：
+                   去设置里下载就能解决，**不用花钱**，所以走应用内跳转；
+                 · 其余（含本次改动前存下来的老会话没有这个字段）—— 档位确实到顶了：
+                   走产品页看档位对比（系统浏览器）。
+               ⚠️ 默认落在"看档位对比"上是有意的：老会话正文里写的正是
+               「升级到X就能下载更大的模型」，给它配下载按钮会文不对题。
+               判据用 msg.tierGap 而**不是** msg.isHelp：`answer.id === 'help'`
+               是过载的 —— 写操作参数不全时也是 'help'，那种气泡该说的是"把这句话
+               说全"，不是介绍档位。
+               ⚠️ 'upgrade' 那条会用**系统浏览器**打开产品推广页（landing，GitHub Pages）。
+               自动化探针里不要点它。 -->
           <div v-if="msg.tierGap" class="ans-tier-hint">
-            <el-button link size="small" @click="showTierDoc">看档位对比 →</el-button>
+            <el-button
+              v-if="msg.tierGapAction === 'download'"
+              link
+              size="small"
+              @click="goDownloadModel"
+            >
+              去下载更大的模型 →
+            </el-button>
+            <el-button v-else link size="small" @click="showTierDoc">看档位对比 →</el-button>
           </div>
 
           <!-- 回答反馈（2.3.1）：有用 / 答得不对，只记本机，不进网络。
@@ -978,6 +998,18 @@ async function showTierDoc() {
   } catch (e) {
     ElMessage.error(`打不开档位对比页：${(e && e.message) || e}`)
   }
+}
+
+/**
+ * 去「设置 → 模型与联网」下载更大的本地模型（应用内跳转，不开浏览器）。
+ *
+ * 与 showTierDoc 是**两个出口，不能合并**：这一条解决的问题是"你本机只装了轻量档，
+ * 而你的档位本来就允许下载更大的" —— 用户点两下、等下载就能自己修好，**不用花钱**。
+ * 把它做成"看档位对比"会把用户引到升级页，而他要的东西其实就在设置里。
+ * 该走哪一条由话术层决定（`answerBuilders.tierGapRemedy`），这里只负责照做。
+ */
+function goDownloadModel() {
+  router.push({ path: '/settings', query: { tab: 'models' } })
 }
 
 function send() {

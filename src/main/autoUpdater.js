@@ -210,6 +210,23 @@ function createUpdateController({
     ? { ok: true, file: builtinSource.file, url: override.url, origin: override.origin }
     : builtinSource
 
+  /**
+   * 配了自建源但**写错**时，不能悄悄退回内置源（审计 L6）。
+   *
+   * `resolveUpdateSource` 把两种情况分得很清：`origin:'none'`（压根没配）与
+   * `origin:'env'|'file'` 且带 `error`（配了但写错）。而这里原先只看 `override.ok` ——
+   * 于是写错的 `EDU_UPDATE_URL` / 坏掉的 `update-source.json` 都**静默**回退到内置源，
+   * `state.source.error` 一个字都没有；部署的人看到的现象是"怎么还是旧地址"，
+   * 而真因（环境变量写错了）无处可查 —— 与 updateSource.js 那句"宁可报错"正相反。
+   *
+   * 仍然照旧用内置源（有更新总比没有强），但把这件事**带出去**：结构化字段给界面，
+   * 日志给排障。
+   */
+  const ignoredOverride = (!override.ok && override.error)
+    ? { origin: override.origin, error: override.error }
+    : null
+  if (ignoredOverride) log('[更新] 自建更新源被忽略，改用安装包内置源：', ignoredOverride.error)
+
   // 配了自建源就告诉 electron-updater 换地址。放在建控制器时做一次：
   // setFeedURL 对进程内后续的 check/download 都生效，不必每次检查重设。
   if (override.ok && updater && typeof updater.setFeedURL === 'function') {
@@ -231,15 +248,17 @@ function createUpdateController({
     // 更新源这件事照实说：能更新就是 app-update.yml 的路径，不能就是原因。
     // 配了自建源时额外带上 url 与「这个地址是谁给的」，以及 http 的加密提醒 ——
     // 用户有权知道这份包是从哪台服务器上更新下来的。
+    // `ignoredOverride`：配了自建源但写错、于是被忽略时，把原因一并带出去（审计 L6）
     source: source.ok
       ? {
           ok: true,
           file: source.file || null,
           origin: override.ok ? override.origin : 'builtin',
           url: override.ok ? override.url : '',
-          warning: override.ok ? (override.warning || '') : ''
+          warning: override.ok ? (override.warning || '') : '',
+          ignoredOverride
         }
-      : { ok: false, reason: source.reason, detail: source.detail },
+      : { ok: false, reason: source.reason, detail: source.detail, ignoredOverride },
     skipVersion
   }
 
@@ -315,7 +334,16 @@ function createUpdateController({
       state.checkedAt = now().toISOString()
       // 用户点过"跳过这个版本"：照样如实告诉界面有新版本（不能假装没这回事），
       // 只是不自动下载 —— 界面据此把提示压成一行，等用户自己动手。
+      //
+      // ⚠️ **必须把 autoDownload 关掉**，光 `return` 是不够的：
+      // electron-updater 的次序是"同步 emit update-available → 再看 autoDownload
+      // 决定要不要 downloadUpdate()"，所以在监听器里改这个字段**是生效的**；
+      // 不改它就等于"跳过"只跳过了状态文案，2.5–5GB 的包照下不误，
+      // 而且下完还会把状态推到 downloaded（界面显示"已下载，可重启安装"）——
+      // 与用户刚刚明示的意愿正好相反。
+      // 下一次 check() 开头会按策略复位（新版本该自动下还是自动下）。
       if (skipVersion && version === skipVersion) {
+        if (updater) updater.autoDownload = false
         state.status = 'available'
         remember('跳过', version)
         publish()
@@ -392,6 +420,9 @@ function createUpdateController({
   function setSkipVersion(version) {
     skipVersion = String(version || '')
     state.skipVersion = skipVersion
+    // 取消跳过 = 恢复"自动档就该自动下载"。不在这里恢复的话，用户取消了跳过、
+    // 却要等到**下一次检查**才会重新自动下载（而那可能是几天后）。
+    if (updater) updater.autoDownload = strategy === 'auto'
     remember(skipVersion ? `跳过版本 ${skipVersion}` : '取消跳过版本', skipVersion)
     publish()
     return { ok: true, state: snapshot() }
@@ -431,6 +462,17 @@ function createUpdateController({
     }
 
     wire()
+    /**
+     * 每次检查前把 `autoDownload` 复位到当前策略。
+     *
+     * ⚠️ 这一行不是多余的：`update-available` 的"跳过这个版本"分支会把它**关掉**
+     * （见下面那个分支的说明）。如果不在每次检查前复位，用户跳过 1.2.0 之后，
+     * 后来真的发布了 1.3.0 也**永远不会再自动下载** —— 一个功能被一次跳过
+     * 永久关停，而界面上看不出任何原因。
+     * 复位放在 `checkForUpdates()` **之前**：electron-updater 是先同步 emit
+     * `update-available`、再判断 `autoDownload`，所以监听器里改这个字段是生效的。
+     */
+    if (updater) updater.autoDownload = strategy === 'auto'
     try {
       await updater.checkForUpdates()
       return { ok: true, state: snapshot() }

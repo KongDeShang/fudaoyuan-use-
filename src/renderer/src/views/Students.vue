@@ -193,11 +193,19 @@
         </div>
       </el-card>
       <div v-if="!filteredStudents.length" style="grid-column: 1/-1; padding: 40px 0">
-        <EmptyState icon="User" title="暂无学生数据"
+        <!-- 两种"空"必须说成两句不同的话（审计 M18）：
+             整个库没有学生 → 教他怎么导入；
+             只是这个分组/搜索没匹配上 → 指回班级总览，别让他以为名单丢了。 -->
+        <EmptyState v-if="!store.students.length" icon="User" title="暂无学生数据"
           :guide="['先在「设置 → 基本信息」里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
         >
           <template #action>
             <el-button type="primary" size="small" @click="goImport">去设置导入学生名单</el-button>
+          </template>
+        </EmptyState>
+        <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
+          <template #action>
+            <el-button size="small" @click="backToClasses">返回班级总览</el-button>
           </template>
         </EmptyState>
       </div>
@@ -282,10 +290,21 @@ const importOpen = ref(false)
 // 视图：classes = 班级卡片总览；class = 某班学生卡片
 const view = ref('classes')
 const activeClass = ref('')
+/**
+ * 分组键：**分组与过滤必须是同一个函数**（审计 M18）。
+ *
+ * 原先分组用 `s.class || '未分班'`、过滤用 `s.class === filterClass.value` ——
+ * 于是点「未分班」那张卡片进来的是**空列表**（没填班级的学生，`class` 是空串，
+ * 永远不等于 `'未分班'`），还配着"暂无学生数据 / 去设置导入学生名单"的空态，
+ * 把"这个分组没匹配上"说成了"整个库没有学生"。两个口径各写一遍就会这样分家，
+ * 所以只留一个函数。
+ */
+const CLASS_UNASSIGNED = '未分班'
+const classKeyOf = (s) => (s && s.class) || CLASS_UNASSIGNED
 const classCards = computed(() => {
   const map = new Map()
   store.students.forEach(s => {
-    const c = s.class || '未分班'
+    const c = classKeyOf(s)
     if (!map.has(c)) map.set(c, { className: c, students: [], male: 0, female: 0, focus: 0 })
     const g = map.get(c)
     g.students.push(s)
@@ -324,6 +343,22 @@ function backToClasses() {
   filterClass.value = ''
   view.value = 'classes'
 }
+
+/**
+ * 「有学生、但这个视图里一条都没匹配上」时的空态文案（审计 M18）。
+ *
+ * 这时说"暂无学生数据 / 去设置导入学生名单"是**指错方向**：名单就在库里，
+ * 用户照着这句话去重新导入一次，只会把同一批数据再导一遍。
+ */
+const emptyGroupTitle = computed(() => (filterClass.value
+  ? `「${filterClass.value}」里没有符合条件的学生`
+  : '没有符合条件的学生'))
+const emptyGroupGuide = computed(() => (filterClass.value
+  ? [
+      '这个分组确实还没有人，或者都被上面的搜索 / 筛选条件挡住了',
+      '清掉搜索词再试，或回班级总览看看别的班'
+    ]
+  : ['清掉搜索词或筛选条件再试', '学生名单还在，只是这一屏没有匹配的人']))
 
 // 首页「我的班级」那张卡片点进来的落点：直接打开那个班的学生列表。
 //
@@ -465,6 +500,9 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   defaults: () => ({
     studentNo: '', name: '', gender: '', birthday: '', nation: '', idCard: '',
     class: '', major: '', department: '', grade: '',
+    // ⚠️ 字段表里声明了的键，这里**一个都不能少**（审计 M20）：
+    // 漏一个的表现不是报错，而是"编辑时那一栏永远是空的" —— 用户会以为自己没填过。
+    graduateSchool: '',
     phone: '', email: '', qq: '',
     hometown: '', homeAddr: '', hukouLocation: '', hukouType: '',
     dormBuilding: '', dormRoom: '',
@@ -484,6 +522,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
     major: s.major || '',
     department: s.department || '',
     grade: s.grade || '',
+    // 老数据是下划线命名，两者都认（与上面那一串同一条约定）
+    graduateSchool: s.graduateSchool || s.graduate_school || '',
     phone: s.phone || '',
     email: s.email || '',
     qq: s.qq || '',
@@ -509,12 +549,28 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
 // 全局档案抽屉「编辑资料」按钮 → /students?edit=id：自动打开该学生的编辑表单，
 // 保存后走 useCrud.onAfterUpdate → 改名级联同步（syncStudentRename）。
 // 放在 useCrud 解构之后：openEdit 此时已就绪，immediate 首次同步触发不会踩 TDZ。
+//
+// ⚠️ **必须同时处理"带着 query 挂载"的那条路**（审计 M24）。
+//
+// `openEdit` 内部是 `editorRef.value?.open()` —— 模态框靠**子组件 ref** 打开，
+// 而 `{ immediate: true }` 的 watch 在 setup 阶段就跑完了，那时子组件还没挂载、
+// `editorRef.value` 是 undefined，`?.` 让整件事**静默失败**；紧接着 query 又被
+// 下面的 `router.replace` 消费掉，于是再也不会补开。
+//
+// 什么时候会走到这条路：学生页虽然在 keep-alive 白名单里，但**本次会话还没打开过**
+// 时它是新挂载的（用户从首页/成绩页打开全局档案抽屉点「编辑资料」就正是这种情形）。
+// 表现是"点了编辑资料，跳到学生档案，什么都没有" —— 而列表、筛选、一切正常。
+// 所以拿不到 ref 时先把 id 记下来，挂载完成后再开（见 onMounted）。
+const pendingEditId = ref('')
 watch(
   () => route.query.edit,
   (id) => {
     if (id) {
       const st = store.students.find(s => s.id === id)
-      if (st) openEdit(st)
+      if (st) {
+        if (editorRef.value) openEdit(st)
+        else pendingEditId.value = id
+      }
       // 消费掉 query，避免 keep-alive 激活或重复跳转时再次触发
       router.replace({ query: { ...route.query, edit: undefined } })
     }
@@ -614,7 +670,8 @@ const recentDynamicsMap = computed(() => recentDynamicsForAll(store.students, st
 
 const filteredStudents = computed(() => {
   let list = store.students
-  if (filterClass.value) list = list.filter(s => s.class === filterClass.value)
+  // 与 classCards 同一个分组键：点「未分班」进来能真的看到那些人（审计 M18）
+  if (filterClass.value) list = list.filter(s => classKeyOf(s) === filterClass.value)
   if (filterStatus.value) list = list.filter(s => s.status === filterStatus.value)
   if (filterFocus.value === 'any') {
     const focusNames = new Set(store.focus.filter(f => f.level && f.level !== 'L0').map(f => f.studentName || f.student_name))
@@ -665,9 +722,33 @@ function ensureObserve() {
     }
   })
 }
-watch(filteredStudents, () => { resetPaging(); ensureObserve() })
+/**
+ * 分页复位与哨兵重连（审计 U5）。
+ *
+ * ⚠️ 原先写的是 `watch(filteredStudents, () => { resetPaging(); ensureObserve() })`：
+ * `filteredStudents` 在**有筛选生效时**每次重算都是一个新数组，于是编辑/删除**任一**
+ * 学生都会把它触发一遍 —— 用户翻到第 3 页、顺手改个备注，就被打回第一页。
+ * 而没有筛选时它返回的是 `store.students` 同一个引用（watcher 不触发），
+ * 所以这个毛病"有时出现有时不出现"，极难复现。
+ *
+ * 拆成两条，各管各的：
+ *   · **筛选条件变了** → 回到第一页（这是"换了一批数据，从头看"的语义），并重连哨兵；
+ *   · **结果集大小变了**（导入/删除/筛选命中数变化）→ 只重连哨兵，**不动页码** ——
+ *     用户可能正翻到第 3 页，删掉一个人不该把他弹回顶部。
+ */
+watch([filterClass, filterStatus, filterFocus, filterTag, searchQuery], () => {
+  resetPaging()
+  ensureObserve()
+})
+watch(() => filteredStudents.value.length, () => { ensureObserve() })
 
 onMounted(() => {
+  // 「带着 query 挂载」的那条路要在这里补一次（见上面 watch 的说明）
+  if (pendingEditId.value) {
+    const st = store.students.find(s => s.id === pendingEditId.value)
+    pendingEditId.value = ''
+    if (st) openEdit(st)
+  }
   if (typeof IntersectionObserver === 'undefined') return
   loadMoreObserver = new IntersectionObserver((entries) => {
     for (const en of entries) {

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { registerDocsIpc, isAllowedExt, MAX_BYTES } from '../src/main/docsIpc.js'
+import { registerDocsIpc, isAllowedExt, MAX_BYTES, safeFileName } from '../src/main/docsIpc.js'
 
 /**
  * 文档资料库的写入 / 打开边界。
@@ -98,6 +98,31 @@ describe('docs:addFile 的扩展名白名单', () => {
     expect(fs.existsSync(path.join(docsDir, '..', '..', 'escape.pdf'))).toBe(false)
   })
 
+  /**
+   * 审计 L1：NTFS 备用数据流（ADS）能绕过扩展名白名单。
+   *
+   * `evil.exe:foo.pdf` 的扩展名判据看到的是末尾的 `pdf`（放行），而 NTFS 上真正
+   * 落盘的**基文件**是 `documents/evil.exe`（0 字节），内容进了那条数据流 ——
+   * 于是"只放行不会执行代码的类型"这句话被绕过，目录里还多出一个可执行后缀的空文件。
+   */
+  it('数据流写法（evil.exe:foo.pdf）落盘时被净化，不产生可执行后缀的基文件', async () => {
+    const { h, docsDir } = setup()
+    const r = await call(h, 'docs:addFile', { name: 'evil.exe:foo.pdf', buffer: Buffer.from('x') })
+    expect(r.ok).toBe(true)
+    // 落盘名里的冒号被换成下划线：整段名字是一个普通文件，不是"基文件 + 数据流"
+    expect(path.basename(r.value.path)).toBe('evil.exe_foo.pdf')
+    expect(path.basename(r.value.path)).not.toContain(':')
+    expect(fs.existsSync(path.join(docsDir, 'evil.exe_foo.pdf'))).toBe(true)
+    // 关键：没有那个 0 字节的 evil.exe
+    expect(fs.existsSync(path.join(docsDir, 'evil.exe'))).toBe(false)
+  })
+
+  it('safeFileName 把 Windows 非法字符统一换掉（与附件那条路共用同一份）', () => {
+    expect(safeFileName('a:b.pdf')).toBe('a_b.pdf')
+    expect(safeFileName('a<b>c?.pdf')).toBe('a_b_c_.pdf')
+    expect(safeFileName('  报告.pdf  ')).toBe('报告.pdf')
+  })
+
   it('超过上限拒绝，并说明上限（真分配一个超限的 Buffer，不是假对象）', async () => {
     const { h } = setup()
     const r = await call(h, 'docs:addFile', {
@@ -155,6 +180,16 @@ describe('docs:open 也过同一张白名单', () => {
   it('目录之外一律路径越界', async () => {
     const { h } = setup()
     expect((await call(h, 'docs:open', { path: 'C:/Windows/System32/cmd.exe' })).error).toContain('路径越界')
+  })
+
+  it('数据流写法的路径不给打开（打开它等于打开那个可执行后缀的基文件）', async () => {
+    const { h, docsDir, opened } = setup()
+    fs.mkdirSync(docsDir, { recursive: true })
+    const stream = path.join(docsDir, 'evil.exe:foo.pdf')
+    const r = await call(h, 'docs:open', { path: stream })
+    expect(r.ok).toBe(false)
+    expect(r.error).toContain('文件名非法')
+    expect(opened).toEqual([])
   })
 })
 

@@ -34,7 +34,9 @@ const fs = require('fs')
 const path = require('path')
 const crypto = require('crypto')
 const { deviceIdentity, sameDevice } = require('./deviceId')
-const { loadRevokedIds } = require('./startup/revoked')
+const { loadRevokedIds, normalizeLicId } = require('./startup/revoked')
+// 授权凭据走原子写（与备份同一套次序：临时文件 → fsync → rename）
+const { writeJsonAtomic } = require('./atomicWrite')
 
 const LICENSE_FILE = 'license.json'
 /**
@@ -76,11 +78,29 @@ function normalizeCode(code) {
 /* ────────────────────────── 验签（纯函数） ────────────────────────── */
 
 /**
+ * 「今天」的本地日期串（`YYYY-MM-DD`）。
+ *
+ * ⚠️ **不能用 `new Date().toISOString().slice(0,10)`** —— 那是 **UTC** 日期，
+ * 而激活码里的 `exp` 是本地语义的 `YYYY-MM-DD`（发码时人写下的那一天）。
+ * 东八区 02-01 的 00:00–08:00 之间 UTC 还是 01-31，于是 `exp(01-31) < today(01-31)`
+ * 为假 —— **已过期的授权能多用最长 8 小时**（西半球则相反：提前失效）。
+ * 同项目 `backupIpc.js`、`preUpdateBackup.js` 都专门写过这一条，
+ * 说明它在这个代码库里是**已知的坑**，只有授权这一处漏了。
+ * 也导出给 `index.js` 注入（`nowIso`）—— 注入进去的同样必须是本地日期串。
+ */
+function localDate(d = new Date()) {
+  const t = (d instanceof Date) ? d : new Date(d)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`
+}
+
+/**
  * 解析 + 验签 + 业务校验。任何一步失败都返回 {ok:false, reason}，不抛异常。
  * @param {string} code 原始激活码（可带空格/连字符）
  * @param {{pubPem?:string, nowIso?:() => string}} [deps] 测试可注入；缺省用内置公钥与今天。
  *   （`nowIso` 是**函数**：写成 `string` 会让 `nowIso()` 报「String 没有调用签名」。）
  *   （形状要写在类型里而不是说明里 —— 只写 `{object}` 时 `deps.pubPem` 取不到。）
+ *   ⚠️ `nowIso` 注入的必须是**本地**日期串，理由见 localDate。
  */
 function verifyLicense(code, deps = {}) {
   const pubPem = deps.pubPem || (() => { try { return publicKey() } catch (_) { return null } })()
@@ -124,7 +144,7 @@ function verifyLicense(code, deps = {}) {
 
   // 业务校验
   if (!VALID_TIERS.includes(tier)) return { ok: false, reason: `档位非法（${tier}）` }
-  const today = deps.nowIso ? deps.nowIso() : new Date().toISOString().slice(0, 10)
+  const today = deps.nowIso ? deps.nowIso() : localDate()
   if (exp < today) return { ok: false, reason: `激活码已过期（${exp}）` }
 
   return {
@@ -204,8 +224,10 @@ function loadLicense(userDataDir, deps = {}) {
   }
   // 吊销名单（授权防破解）：捆绑默认名单随版本下发，命中即视为被吊销。
   // deps.revoked 测试可注入；缺省读本机生效名单（bundled + userData 覆盖）。
+  // 查之前**归一**（审计 L3）：名单是人写的，可能带空格/大小写不一，
+  // 精确认字会让本该吊销的激活码静默放行。两侧同源走 normalizeLicId。
   const revoked = deps.revoked || loadRevokedIds(userDataDir)
-  if (revoked.has(v.licenseInfo.lic)) {
+  if (revoked.has(normalizeLicId(v.licenseInfo.lic))) {
     return {
       activated: false,
       reason: '此激活码已被吊销，请联系开发者',
@@ -242,7 +264,17 @@ function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '', dev
     if (device.parts) data.deviceParts = device.parts
   }
   fsImpl.mkdirSync(userDataDir, { recursive: true })
-  fsImpl.writeFileSync(p, JSON.stringify(data, null, 2), 'utf8')
+  /**
+   * **原子写**，不走 `writeFileSync`。
+   *
+   * license.json 是"已购授权"的凭据：`writeFileSync` 从写第二个字节起就把目标截成
+   * 0 字节再逐字填，中途断电/强杀/磁盘满留下的是一份**名字正确、内容半截**的文件；
+   * 而 `loadLicense` 的 `JSON.parse` 一失败就返回 `reason:'no-license'` ——
+   * 与"从未激活"完全无法区分，用户看到的是"我的授权没了，请重新输入激活码"。
+   * 项目里 `atomicWrite.writeJsonAtomic`（临时文件 → fsync → rename）本来就是
+   * 为这一类文件写的，备份全程都走它，授权这一处漏了。
+   */
+  writeJsonAtomic(p, data, { fs: fsImpl })
   return { ok: true, ...data, filePath: p }
 }
 
@@ -282,5 +314,5 @@ function licenseStatus(userDataDir, deps = {}) {
 
 module.exports = {
   verifyLicense, normalizeCode, activateLicense, licenseStatus, loadLicense, saveLicense,
-  licensePath, VALID_TIERS, LICENSE_FILE
+  licensePath, VALID_TIERS, LICENSE_FILE, localDate
 }

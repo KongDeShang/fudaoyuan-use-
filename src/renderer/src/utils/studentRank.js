@@ -29,9 +29,10 @@
  * 综测按历年平均总分），供给档案页签顶部那八格统计。两张表的"分组口径"
  * 是同一件事，所以分组函数也从 zongceRank 取，不另写一份。
  */
-import { computeScoreStats } from './scoreStats'
+import { computeScoreStats, toNum } from './scoreStats'
 import { scoreRecsOf, zongceRecsOf } from './scoreIndex'
 import { groupKeyOf } from './zongceRank'
+import { rankWithTies } from './rankAssign'
 
 /** 某人的总学业分：全部成绩按学分加权的平均分（口径同 computeScoreStats）。 */
 export function scoreAvgOf(index, name) {
@@ -39,11 +40,24 @@ export function scoreAvgOf(index, name) {
   return recs.length ? computeScoreStats(recs).avg : null
 }
 
-/** 某人的总综测分：历年各学期总分的平均（不按学期限定）。 */
+/**
+ * 某人的总综测分：历年各学期总分的平均（不按学期限定）。
+ *
+ * ⚠️ **总分读不出来的记录不参与，也不当作 0 分**（审计 M5）。
+ * 原先写的是 `parseFloat(z.total) || 0` —— 空串/`'待定'`/`null` 一律变成 0，
+ * 然后参与平均：一条空 + 一条 80 得到 **40 分**（实测）。
+ * 而 0 分在综测里是一个**真实且很差**的分数，于是"没有数据"被显示成"考了 0 分"，
+ * 学生的名次因此掉到最后 —— 方向正好相反。
+ * 现在与 `scoreAvgOf` 同一口径：算不出来就返回 `null`（不进排名），
+ * 有分数的那几条参与平均（真填 0 分的仍然算 0 分，那是真的差）。
+ *
+ * @returns {number|null} 一条可用记录都没有时返回 null（**不是 0**）
+ */
 export function zongceAvgOf(index, name) {
   const recs = zongceRecsOf(index, name)
-  if (!recs.length) return null
-  return recs.reduce((a, z) => a + (parseFloat(z.total) || 0), 0) / recs.length
+  const totals = (recs || []).map(z => toNum(z && z.total)).filter(v => Number.isFinite(v))
+  if (!totals.length) return null
+  return totals.reduce((a, v) => a + v, 0) / totals.length
 }
 
 /**
@@ -89,12 +103,11 @@ export function buildRankMap(students, values, domain = 'score') {
       groups.get(g).push(s.name)
     }
     for (const [group, names] of groups) {
-      const scored = names.map(n => ({ n, v: values.get(n) })).filter(x => x.v != null)
-      if (!scored.length) continue
-      scored.sort((a, b) => b.v - a.v)
-      for (let i = 0; i < scored.length; i++) {
-        const key = `${domain}|${scope}|${group}|${scored[i].n}`
-        if (!map.has(key)) map.set(key, i + 1)
+      const scored = names.map(n => ({ n, v: values.get(n) }))
+      // 名次由 rankWithTies 统一分配（同分并列、后续跳号）—— 见 utils/rankAssign.js
+      for (const [n, rank] of rankWithTies(scored)) {
+        const key = `${domain}|${scope}|${group}|${n}`
+        if (!map.has(key)) map.set(key, rank)
       }
     }
   }
@@ -127,9 +140,6 @@ export function rankByScan(students, valueOf, stu, scope) {
   const peers = (students || [])
     .filter(p => groupKeyOf(p, scope) === group && (scope !== 'major' || group))
     .map(p => p.name)
-  const scored = peers.map(n => ({ n, v: valueOf(n) })).filter(x => x.v != null)
-  if (!scored.length) return null
-  const sorted = [...scored].sort((a, b) => b.v - a.v)
-  const idx = sorted.findIndex(x => x.n === stu.name)
-  return idx >= 0 ? idx + 1 : null
+  // 与 buildRankMap 同一个分配器：两边的"同分怎么排"必须是同一条规则
+  return rankWithTies(peers.map(n => ({ n, v: valueOf(n) }))).get(stu.name) ?? null
 }

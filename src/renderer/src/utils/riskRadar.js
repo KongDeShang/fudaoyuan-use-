@@ -187,8 +187,12 @@ export const OVERALL_LEVELS = [
  * 是 ['psych','心理']（那边没导出，且要兼容英文旧值），`studentTags` 的心理判断
  * 多认一个 '心理危机'。三个值都真实存在于数据里，认下比漏下安全 ——
  * 漏掉一个的后果是"这个学生心理一栏显示正常"。
+ *
+ * **导出**是给 `Psych.vue` 的「L1 心理关注」KPI 用的（审计 M19）：那个 KPI 原先
+ * 自己判定"类别是不是心理"，而且读的是学生档案上并不存在的字段。这类"哪些写法
+ * 算心理"的名单一旦有两份，就会出现"雷达说算、KPI 说不算"。
  */
-const PSYCH_FOCUS_CATEGORIES = ['心理', '心理危机', 'psych']
+export const PSYCH_FOCUS_CATEGORIES = ['心理', '心理危机', 'psych']
 
 // ===== 小工具 =====
 

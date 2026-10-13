@@ -117,7 +117,7 @@ export function groupBy(collection, key, agg) {
   const buckets = new Map()
   for (const item of collection || []) {
     let k = get(item)
-    if (k === undefined || k === null || k === '') k = '（未填）'
+    if (k === undefined || k === null || k === '') k = UNFILLED_KEY
     k = String(k)
     if (!buckets.has(k)) buckets.set(k, [])
     buckets.get(k).push(item)
@@ -127,8 +127,42 @@ export function groupBy(collection, key, agg) {
     items,
     value: typeof agg === 'function' ? agg(items, k) : items.length
   }))
-  out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+  out.sort((a, b) => compareGroupKeys(a.key, b.key))
   return out
+}
+
+/**
+ * 分组键的排序（审计 U7）。
+ *
+ * ⚠️ 原先直接用 `<` / `>` 比字符串，那是**按 UTF-16 码位**排：`'10'` 排在 `'2'` 前面、
+ * 中文键按码位排出来也不是人读的顺序。而这个顺序会**进 AI 回答**（"按班级分组：
+ * 计算机10班 …… 计算机2班"），用户一眼就能看出不对，却只会觉得"AI 有点笨"。
+ *
+ * 两条规则，各管一类键：
+ *   · 纯数字（`'2'` / `'10'`，含带小数）→ 按数值比 —— 年级、门次、序号都是这类；
+ *   · 其余（中文班级名、学科名）→ `Intl.Collator('zh')`，这才是人看到的顺序
+ *     （拼音序，数字按数值感知）。Collator 实例建一次复用：它构造不便宜。
+ */
+const zhCollator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' })
+
+/** 「没填」那一桶的键名（分组时用它兜底，排序时它固定排最后） */
+const UNFILLED_KEY = '（未填）'
+
+function compareGroupKeys(a, b) {
+  const ka = String(a)
+  const kb = String(b)
+  // 「未填」排在最后：它是"没有值"，不是字典里的第一个词 ——
+  // 让 AI 的回答以"（未填）6 人"开头，读者会以为那就是最重要的一组
+  if (ka === UNFILLED_KEY || kb === UNFILLED_KEY) {
+    if (ka === kb) return 0
+    return ka === UNFILLED_KEY ? 1 : -1
+  }
+  const na = Number(ka)
+  const nb = Number(kb)
+  const aNum = ka.trim() !== '' && Number.isFinite(na)
+  const bNum = kb.trim() !== '' && Number.isFinite(nb)
+  if (aNum && bNum && na !== nb) return na - nb
+  return zhCollator.compare(ka, kb)
 }
 
 /**

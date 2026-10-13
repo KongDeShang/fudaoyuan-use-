@@ -755,8 +755,19 @@ export function buildRoster(sheet, students, { dateValue = '' } = {}) {
   return '﻿' + header + '\n' + rows.join('\n')
 }
 
-/** 一个单元格：含逗号/引号/换行才加引号。模板、导出、名单三处共用这一份 */
+/**
+ * 一个单元格：含逗号/引号/换行才加引号。模板、导出、名单三处共用这一份。
+ *
+ * ⚠️ 以 `=` `+` `-` `@`（去空白之后）开头的值要**前置一个单引号**并加引号，
+ * 否则 Excel / WPS 打开这份 CSV 时会把它当**公式执行**（审计 U8）。
+ * 与 exportSheets.js 的 csvEscape 是同一条规矩 —— 那边是"导出表格"，
+ * 这边是"下载模板 / 名单"，两条路都会产出被 Excel 打开的文件。
+ */
 function csvCell(v) {
-  const s = String(v ?? '').replace(/"/g, '""')
-  return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s}"` : s
+  const raw = String(v ?? '')
+  const dangerous = /^[=+\-@]/.test(raw.trimStart())
+  const s = (dangerous ? "'" + raw : raw).replace(/"/g, '""')
+  return s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r') || dangerous
+    ? `"${s}"`
+    : s
 }

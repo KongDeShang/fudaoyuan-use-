@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     storageInfo: () => ipcRenderer.invoke('app:storageInfo'),
     openPath: (p) => ipcRenderer.invoke('app:openPath', p),
     factoryReset: () => ipcRenderer.invoke('app:factoryReset'),
+    // 恢复出厂会清什么 / 会留什么：确认框照着它说话（清单本体在主进程 appIpc）
+    factoryResetInfo: () => ipcRenderer.invoke('app:factoryResetInfo'),
     // 导出诊断信息：渲染层只传"界面侧"的一点点信息（版本、当前页、集合条数、
     // 运行期错误），环境与目录占用由主进程补 —— 见 main/appIpc.js 的 app:diagnostics。
     // 报告里只有计数，没有任何学生数据正文。
@@ -202,11 +204,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 阶段D · 界面锁（PIN 校验 + 首次引导标记）。哈希只在主进程算，渲染层只见布尔。
   // 2.3.4 E6：已设 PIN 时 setPin/clearPin 都必须带 currentPin（旧 PIN），主进程侧再验一遍。
+  // 2.4：忘记 PIN 的两条出路 —— verifyRecovery（用设置时签发的找回码）
+  // 与 resetLock（既没 PIN 也没找回码时的最后一条，带确认口令，主进程侧校验）。
   lock: {
     get: () => ipcRenderer.invoke('lock:get'),
     setPin: (pin, currentPin) => ipcRenderer.invoke('lock:setPin', { pin, currentPin }),
     verify: (pin) => ipcRenderer.invoke('lock:verify', { pin }),
     clearPin: (currentPin) => ipcRenderer.invoke('lock:clearPin', { currentPin }),
+    verifyRecovery: (code) => ipcRenderer.invoke('lock:verifyRecovery', { code }),
+    resetLock: (confirm) => ipcRenderer.invoke('lock:resetLock', { confirm }),
     setOnboarded: () => ipcRenderer.invoke('lock:setOnboarded')
   },
 

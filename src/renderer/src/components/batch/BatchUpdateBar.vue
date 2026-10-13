@@ -113,11 +113,29 @@ function openDialog() {
   dialogVisible.value = true
 }
 
-const isEmptyValue = (v) => v === '' || v == null || (Array.isArray(v) && !v.length)
+/**
+ * 「这一项用户没碰」。
+ *
+ * ⚠️ **`false` 也算没碰**（审计 U3）。打开对话框时 switch 字段被初始化成 `false`
+ * （见上面的 watch），而 `false` 原先不在这里的判定里 ⇒ 只要某页的 `batchFields`
+ * 含 `type:'switch'`，用户**一个字都没动**，提交时那个字段也会进 patch，
+ * 把整批记录的该字段**改成 false** —— 与界面上"留空的不动"直接矛盾。
+ *
+ * 代价说清楚：`el-switch` 只有开/关两态，于是"用户显式关掉"与"没碰过"在数据上
+ * 分不开（都是 false）。在没有三态控件之前，这里选择**宁可不动**：
+ * 误把别人打开着的字段批量关掉，比"想批量关却要一个一个改"严重得多。
+ * 将来真需要"批量关掉"，得先给这一项一个三态控件（未设置/开/关）。
+ *
+ * 当前 6 个使用点都没有 switch 字段，所以这是一条**潜伏**问题的预防性修复
+ * （触发条件写在上面，别把它删了）。
+ */
+const isEmptyValue = (v) => v === '' || v == null || v === false || (Array.isArray(v) && !v.length)
 
 function submit() {
-  // 必填项与"至少填一项"两道闸都在这里：漏了会让整批记录落到空值上
-  const missing = props.fields.filter(f => f.required && isEmptyValue(form.value[f.key]))
+  // 必填项与"至少填一项"两道闸都在这里：漏了会让整批记录落到空值上。
+  // switch 字段天然不参与"必填"判断（它的两态都不等于"填了"）—— 否则一个
+  // `required: true` 的开关会让这个对话框**永远提交不了**。
+  const missing = props.fields.filter(f => f.required && f.type !== 'switch' && isEmptyValue(form.value[f.key]))
   if (missing.length) {
     ElMessage.warning(`请先填写：${missing.map(f => f.label).join('、')}`)
     return

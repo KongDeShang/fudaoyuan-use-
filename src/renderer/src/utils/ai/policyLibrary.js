@@ -251,7 +251,7 @@ export function matchPolicyRecords(records, words) {
  * 「标了现行」还得**真的能引出条文**才算数：一份标着现行、正文却引不出这条的
  * 版本，对它来说就是答不了 —— 这时退回其它版本，并让引用处如实标出它是旧版。
  *
- * 空标题的记录**各自成组**（与 7B 的 groupByTitle 同一条理由）：把一堆「忘了写标题」
+ * 空标题的记录**各自成组**（与 policy.js 的 groupByTitle 同一条理由）：把一堆「忘了写标题」
  * 的记录并成一组，等于替它们编出一个"同一份文件的多个版本"的关系。
  */
 export function pickCurrentVersions(hits) {

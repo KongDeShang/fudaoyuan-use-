@@ -31,7 +31,7 @@
     </div>
 
     <!-- 右侧天蓝色透明毛玻璃卡片（对齐参考图布局，卡片内不放品牌） -->
-    <div class="lock-card">
+    <div class="lock-card" :class="{ 'is-shake': shake }">
       <p class="lock-sub">{{ greeting }}</p>
 
       <!-- 首次设置：姓名（可选）+ PIN + 再输一次，三框同屏 -->
@@ -72,13 +72,25 @@
         </div>
 
         <div class="lock-actions">
-          <button class="primary" :disabled="!canEnable" @click="confirmSetup">启用并进入</button>
-          <button class="ghost" @click="finish">跳过，先不设锁</button>
+          <button class="primary" :disabled="!canEnable || busy" @click="confirmSetup">启用并进入</button>
+          <button class="ghost" :disabled="busy" @click="finish">跳过，先不设锁</button>
         </div>
 
         <div class="lock-notice">
           <p>锁的是界面：启动时要输 PIN，钥匙走开后别人翻不了台账。它不是文件加密（本机数据库文件仍可被 SQLite 工具直接打开），姓名也只作标识、不做权限拦截。</p>
-          <p>跳过后随时可在「设置 → 应用锁」里再开，姓名可以稍后在设置页补上。</p>
+          <p>设好之后会给一张「找回码」，请抄在纸上 —— 忘记 PIN 时用它清掉本机界面锁，数据一条都不会丢。想改用或关掉界面锁，去「设置 → 基本信息 → 界面锁」。</p>
+        </div>
+      </template>
+
+      <!-- 设好之后：把找回码交给用户，确认抄下才放行 -->
+      <template v-else-if="mode === 'issued'">
+        <p class="lock-issued__lead">请抄下这张找回码（只显示这一次）</p>
+        <div class="lock-code" role="textbox" aria-readonly="true" :aria-label="`找回码 ${recoveryCode}`">{{ recoveryCode }}</div>
+        <div class="lock-notice">
+          <p>忘记 PIN 时用它清除界面锁，数据不受影响。主进程只保存它的哈希，关掉这张卡就再也查不到。</p>
+        </div>
+        <div class="lock-actions">
+          <button class="primary" @click="confirmIssued">我已抄下，进入</button>
         </div>
       </template>
 
@@ -93,14 +105,60 @@
             maxlength="6"
             placeholder="PIN（4~6 位数字）"
             aria-label="PIN（4~6 位数字）"
+            :disabled="lockedLeft > 0"
             @input="sanitizePin"
             @keyup.enter="unlock"
           >
         </div>
         <p class="err">{{ errorText }}</p>
         <div class="lock-actions">
-          <button class="primary" :disabled="pin.length < 4" @click="unlock">解锁</button>
-          <button v-if="!hasPin" class="ghost" @click="finish">跳过，暂不设置</button>
+          <button class="primary" :disabled="pin.length < 4 || lockedLeft > 0 || busy" @click="unlock">
+            {{ lockedLeft > 0 ? `请等待 ${lockedLeft} 秒` : '解锁' }}
+          </button>
+          <button v-if="lockedLeft <= 0" class="ghost" @click="openForgot">忘记 PIN？</button>
+        </div>
+      </template>
+
+      <!-- 忘记 PIN：先用找回码（正式出路） -->
+      <template v-else-if="mode === 'recovery'">
+        <p class="lock-sub2">输入设置界面锁时抄下的找回码</p>
+        <div class="lock-field">
+          <label>找回码</label>
+          <input
+            v-model="recoveryInput"
+            type="text"
+            maxlength="16"
+            placeholder="例如 K7M2-P9QR"
+            aria-label="找回码"
+            :disabled="lockedLeft > 0"
+            @input="clearError"
+            @keyup.enter="useRecovery"
+          >
+        </div>
+        <p class="err">{{ errorText }}</p>
+        <div class="lock-actions">
+          <button class="primary" :disabled="!recoveryInput || lockedLeft > 0 || busy" @click="useRecovery">
+            {{ lockedLeft > 0 ? `请等待 ${lockedLeft} 秒` : '用找回码解锁' }}
+          </button>
+          <button class="ghost" :disabled="busy" @click="mode = 'resetConfirm'">我也没有找回码</button>
+          <button class="ghost" :disabled="busy" @click="backToEnter">返回输入 PIN</button>
+        </div>
+        <div v-if="!hasRecovery" class="lock-notice">
+          <p>这台机器的界面锁是旧版本设的，没有找回码 —— 请用下面那条「我也没有找回码」。</p>
+        </div>
+      </template>
+
+      <!-- 最后一条出路：不校验任何凭据地重置界面锁（说明写清楚，不偷偷留后门） -->
+      <template v-else-if="mode === 'resetConfirm'">
+        <p class="lock-sub2">重置本机界面锁</p>
+        <div class="lock-notice">
+          <p>界面锁不是文件加密：你的数据从来没有被它加密过，重置只是把这道门摘掉，学生数据、谈话记录一条都不会动。</p>
+          <p>摘掉之后，任何能坐到这台电脑前的人都能打开工作台。想重新上锁，进「设置 → 基本信息 → 界面锁」再设一次即可。</p>
+        </div>
+        <p class="err">{{ errorText }}</p>
+        <div class="lock-actions">
+          <button class="primary" :disabled="busy" @click="doReset">确认重置界面锁</button>
+          <button class="ghost" :disabled="busy" @click="mode = 'recovery'">返回</button>
         </div>
       </template>
 
@@ -115,15 +173,35 @@
 </template>
 
 <script>
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import { useAppStore } from '../../stores/appStore'
-import { setLockPin, verifyLockPin } from '../../utils/ebridge'
+import {
+  setLockPin, verifyLockPin, verifyLockRecovery, resetLock
+} from '../../utils/ebridge'
 
+/**
+ * 界面锁的交互。
+ *
+ * ── 忘记 PIN 的两条出路（2.4 补上，此前一条都没有）────────────
+ *   ① **找回码**：设置 PIN 时由主进程签发、**只显示这一次**，落盘的只有哈希。
+ *      忘记 PIN 时用它清掉界面锁 —— 不需要旧 PIN，因为它解决的正是"旧 PIN 不记得了"。
+ *   ② **重置界面锁**：连找回码也没留下时的最后一条，不校验任何凭据。
+ *      它不是后门，而是把一直存在的事实说出来：锁只锁界面、数据从未被加密，
+ *      删掉 lock.json 本来就能打开（见 main/startup/lockStore.js 的说明）。
+ *      界面上必须把这件事讲明白，而不是留一颗没人看懂的按钮。
+ *
+ * `mode` 的取值与流转：
+ *   setup1（首启设置）→ issued（交找回码）→ unlocked
+ *   enter（输 PIN）→ unlocked ／ → recovery → unlocked
+ *   recovery → resetConfirm → unlocked ／ → enter
+ *   welcome（未设 PIN 且引导已完成）→ unlocked
+ */
 export default {
   name: 'LockScreen',
   props: {
     hasPin: { type: Boolean, default: false },
-    onboarded: { type: Boolean, default: false }
+    onboarded: { type: Boolean, default: false },
+    hasRecovery: { type: Boolean, default: false }
   },
   emits: ['unlocked'],
   setup(props, { emit }) {
@@ -134,6 +212,13 @@ export default {
     const mode = ref(props.hasPin ? 'enter' : props.onboarded ? 'welcome' : 'setup1')
     const errorText = ref('')
     const shake = ref(false)
+    const busy = ref(false)
+    /** 退避剩余秒数（>0 时禁用输入并显示倒计时） */
+    const lockedLeft = ref(0)
+    let lockTimer = null
+    /** 首启设置后拿到的找回码（只在这一刻存在） */
+    const recoveryCode = ref('')
+    const recoveryInput = ref('')
     // 姓名（可选）：只作标识、不做权限拦截；首次设置时存进 settings。
     const name = ref(String((store.settings && store.settings.lockName) || ''))
 
@@ -144,49 +229,155 @@ export default {
       return n ? `欢迎回来，${n}` : '输入 PIN 进入工作台'
     })
 
+    /**
+     * 退避倒计时。
+     *
+     * 主进程在连错 5 次后返回 `lockedFor`（秒），**原先渲染层把它整个丢掉**、
+     * 一律显示「PIN 不正确，请重试」—— 退避期里输对也进不去，而界面说密码错了。
+     * 用户据此得出的结论是"我记错了"，而不是"等一会儿"。所以这个倒计时不是装饰。
+     */
+    function startCountdown(seconds) {
+      const s = Math.ceil(Number(seconds) || 0)
+      if (!(s > 0)) return
+      lockedLeft.value = s
+      clearInterval(lockTimer)
+      lockTimer = setInterval(() => {
+        lockedLeft.value -= 1
+        if (lockedLeft.value <= 0) {
+          clearInterval(lockTimer)
+          lockTimer = null
+          lockedLeft.value = 0
+        }
+      }, 1000)
+    }
+    onBeforeUnmount(() => clearInterval(lockTimer))
+
     /** PIN 只允许数字，最多 6 位 */
     function sanitizePin() {
       pin.value = String(pin.value || '').replace(/\D/g, '').slice(0, 6)
-      if (errorText.value) errorText.value = ''
+      clearError()
     }
     function sanitizePin2() {
       pin2.value = String(pin2.value || '').replace(/\D/g, '').slice(0, 6)
+      clearError()
+    }
+    function clearError() {
       if (errorText.value) errorText.value = ''
     }
 
     /** 「启用并进入」可用：两次 PIN 均 4-6 位且一致 */
     const canEnable = computed(() => /^\d{4,6}$/.test(pin.value) && pin.value === pin2.value)
 
+    /** 把主进程给的 lockedFor 统一翻译成"还要等多久" */
+    function applyLocked(res, fallback) {
+      const sec = Number(res && res.lockedFor) || 0
+      if (sec > 0) {
+        startCountdown(sec)
+        errorText.value = `连续输错太多次，请等 ${sec} 秒后再试`
+        return true
+      }
+      errorText.value = fallback
+      return false
+    }
+
     async function unlock() {
+      if (lockedLeft.value > 0) return
       if (!/^\d{4,6}$/.test(pin.value)) { fail('PIN 需为 4-6 位数字'); return }
+      busy.value = true
       const r = await verifyLockPin(pin.value)
+      busy.value = false
       if (r && r.ok) { emit('unlocked'); return }
-      fail('PIN 不正确，请重试')
+      // 退避期内不给"PIN 不正确"这种误导性的话
+      if (!applyLocked(r, 'PIN 不正确，请重试')) pin.value = ''
+      shakeIt()
     }
 
     async function confirmSetup() {
       if (!/^\d{4,6}$/.test(pin.value)) { fail('PIN 需为 4-6 位数字'); return }
       if (pin.value !== pin2.value) { fail('两次输入不一致，请重来'); pin2.value = ''; return }
+      busy.value = true
       const r = await setLockPin(pin.value)
-      if (r && r.ok) {
-        const n = String(name.value || '').trim()
-        if (n && store.settings && store.settings.lockName !== n) {
-          store.settings = { ...store.settings, lockName: n }
-          store.markDirty('settings')
-        }
-        emit('unlocked')
-      } else fail('设置失败，请重试')
+      busy.value = false
+      if (!r || !r.ok) { fail('设置失败，请重试'); return }
+      const n = String(name.value || '').trim()
+      if (n && store.settings && store.settings.lockName !== n) {
+        store.settings = { ...store.settings, lockName: n }
+        store.markDirty('settings')
+      }
+      // 主进程会随 PIN 签发一张找回码，**只在这一刻返回**。
+      // 拿到就必须先让用户抄下来 —— 直接进应用等于把这张码丢掉。
+      if (r.recoveryCode) {
+        recoveryCode.value = r.recoveryCode
+        mode.value = 'issued'
+        return
+      }
+      emit('unlocked')
     }
 
-    function fail(msg) {
-      errorText.value = msg
+    /** 免去找回码时的最后一条出路（说明已在界面上写清） */
+    async function doReset() {
+      busy.value = true
+      const r = await resetLock()
+      busy.value = false
+      if (r && r.ok) { emit('unlocked'); return }
+      errorText.value = r && r.reason === 'no-electron'
+        ? '网页预览模式没有界面锁'
+        : '重置失败，请重试'
+    }
+
+    async function useRecovery() {
+      if (lockedLeft.value > 0) return
+      const code = String(recoveryInput.value || '').trim()
+      if (!code) { errorText.value = '请填找回码'; return }
+      busy.value = true
+      const r = await verifyLockRecovery(code)
+      busy.value = false
+      if (r && r.ok) { emit('unlocked'); return }
+      const reason = (r && r.reason) || ''
+      if (reason === 'no-recovery') {
+        errorText.value = '这台机器上的界面锁没有找回码，请用「我也没有找回码」'
+        return
+      }
+      if (reason === 'no-electron') { errorText.value = '网页预览模式没有界面锁'; return }
+      const msg = reason === 'invalid'
+        ? '请填完整的找回码'
+        : reason === 'failed'
+          ? '校验失败，请重试'
+          : '找回码不正确'
+      if (!applyLocked(r, msg)) shakeIt()
+    }
+
+    function openForgot() {
+      errorText.value = ''
+      recoveryInput.value = ''
+      mode.value = 'recovery'
+    }
+    function backToEnter() {
+      errorText.value = ''
+      mode.value = 'enter'
+    }
+    function confirmIssued() {
+      recoveryCode.value = ''
+      emit('unlocked')
+    }
+
+    function shakeIt() {
       shake.value = true
       setTimeout(() => (shake.value = false), 500)
+    }
+    function fail(msg) {
+      errorText.value = msg
+      shakeIt()
       pin.value = ''
     }
     function finish() { emit('unlocked') }
 
-    return { pin, pin2, mode, name, errorText, shake, greeting, canEnable, sanitizePin, sanitizePin2, unlock, confirmSetup, finish }
+    return {
+      pin, pin2, mode, name, errorText, shake, busy, lockedLeft,
+      recoveryCode, recoveryInput, greeting, canEnable,
+      sanitizePin, sanitizePin2, clearError, unlock, confirmSetup,
+      confirmIssued, openForgot, backToEnter, useRecovery, doReset, finish
+    }
   }
 }
 </script>
@@ -265,8 +456,23 @@ export default {
 
 /* ---- 错误提示 ---- */
 .err { color: #e5484d; font-size: 12.5px; margin-bottom: 10px; min-height: 18px; text-align: center; }
-.shake-enter-active { animation: shake .5s; }
+/* 输错 PIN 的抖动。类名是 `is-shake` —— 原先 CSS 里写的是 `.shake-enter-active`，
+   而模板里既没有 <transition> 也没有任何绑定，于是这段动画从来没播过一次。
+   现在由 script 里的 shakeIt() 直接挂/摘这个类。 */
+.is-shake { animation: shake .5s; }
 @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)} }
+
+/* ---- 找回码（首启签发那一刻的展示：要够大够清楚，用户是要抄的）---- */
+.lock-issued__lead { font-size: 13px; color: #1a3a6b; font-weight: 600; margin: 0 0 10px; }
+.lock-code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 24px; font-weight: 700; letter-spacing: 4px; text-align: center;
+  color: #1a3a6b; background: rgba(255, 255, 255, 0.8);
+  border: 1px dashed rgba(26, 58, 107, 0.45); border-radius: 12px;
+  padding: 14px 8px; margin-bottom: 4px;
+  user-select: all; -webkit-user-select: all;
+}
+.lock-sub2 { font-size: 12.5px; color: #3a5d94; margin: 0 0 14px; }
 
 /* ---- 按钮 ---- */
 .lock-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }

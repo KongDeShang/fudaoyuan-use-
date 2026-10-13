@@ -12,13 +12,53 @@ import ElementPlus from 'element-plus'
 import * as ElementPlusIcons from '@element-plus/icons-vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { createPinia } from 'pinia'
+import fs from 'node:fs'
+import path from 'node:path'
 import { vActivate } from '../../../src/renderer/src/utils/a11y'
 
+/**
+ * 视图测试用的 appStore 替身。
+ *
+ * **集合的初值从真 store 的声明里抽**（`const X = ref(初始化)`）：手工列集合必然漏，
+ * 而"替身缺东西"会被误报成应用 bug（第一版漏了 feedItems / zongce / workSummaries…，
+ * 表现是 `(store.feedItems || []) is not iterable`）。
+ * 未知键当**方法**（返回 undefined）：集合是有限的、列得全，方法散在各 store 里列不全。
+ *
+ * 用法（`vi.mock` 会被提升，所以必须写在测试文件里）：
+ *     const state = makeStoreState({ students: [...] })
+ *     vi.mock('.../stores/appStore.js', () => ({ useAppStore: () => state }))
+ *
+ * 路径用 `process.cwd()` 而不是 `import.meta.url`：vitest 的 jsdom 环境下
+ * `fileURLToPath(new URL('.', import.meta.url))` 会抛「The URL must be of scheme file」，
+ * 而这个助手正是被 jsdom 测试文件加载的（踩过一次）。
+ */
+export function makeStoreState (overrides = {}) {
+  const src = fs.readFileSync(path.join(process.cwd(), 'src/renderer/src/stores/appStore.js'), 'utf8')
+  const base = { studentByName: () => null }
+  const pick = (init) => {
+    const t = String(init).trim()
+    if (t === '[]') return []
+    if (t === '{}') return {}
+    if (t === 'true') return true
+    if (t === 'false') return false
+    if (t === '0') return 0
+    if (t.startsWith("'")) return ''
+    if (t.startsWith('[') || t.startsWith('{')) return []   // 带初值的数组/对象，空着即可
+    return null
+  }
+  for (const m of src.matchAll(/const (\w+) = ref\(([^)]*)\)/g)) base[m[1]] = pick(m[2])
+  Object.assign(base, overrides)
+  return new Proxy(base, {
+    get (t, k) { return k in t ? t[k] : () => undefined },
+    set (t, k, v) { t[k] = v; return true }
+  })
+}
+
 /** 与 main.js 一致的全局注册（少一样就会出现假的"组件解析失败"告警） */
-export function appGlobal () {
+export function appGlobal (opts = {}) {
   return {
     // pinia 也要装：视图里还有些模块级 store（不走 appStore 那条替身）会 getActivePinia()
-    plugins: [ElementPlus, createPinia(), makeRouter()],
+    plugins: [ElementPlus, createPinia(), opts.router || makeRouter()],
     directives: { activate: vActivate },
     components: { ...ElementPlusIcons }
   }

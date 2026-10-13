@@ -18,7 +18,7 @@
  */
 
 import { toDateStr } from '../dates'
-import { toNum } from '../scoreStats'
+import { isRecordPassed, isRecordFailed } from '../scoreStats'
 import { NOT_EMPLOYED_STATUSES } from '../graduateStats'
 import { describeFilters, hasAnyFilter, applyRowFilters } from './queryFilters'
 
@@ -49,11 +49,27 @@ export const FILTER_SPECS = {
   // ── 记录域：班级 / 性别走 studentName → 学生档案，时间走各自的日期字段 ──
   scores: {
     dims: ['class', 'gender', 'range', 'status'], nameField: 'studentName', dateField: 'date',
-    // 状态：不及格 / 及格按分数现算；补考 / 重修按考试类型或状态字段
+    /**
+     * 状态：及格 / 不及格走 scoreStats 的**同一把尺子**；补考 / 重修按考试类型或状态字段。
+     *
+     * ⚠️ 这里原先写死的是**绝对分**：`toNum(r.score) < 60` / `>= 60`。而全站的及格线
+     * 是**得分率 60%**（`scoreStats.PASS_RATIO`，成绩页、告警、AI 成绩分布都读它）——
+     * 于是同一份数据里"概览说的及格率"与"筛不及格得到的人数"互相矛盾：
+     * 满分 50 考 30 分（得分率 60%，及格）会被筛成挂科，满分 150 考 90 分同理。
+     *
+     * `aggregateRates` 的文件头专门写过这件事（"两边的及格线一个绝对分一个得分率…
+     * 同一份数据两个及格率，用户一对就蒙了"）—— 那一次只修了概览那条路，
+     * **筛选这条漏了**。现在两处都读 scoreStats。
+     *
+     * 顺带把"记录自带 status"这条规矩也带了进来（教务系统导出的成绩单带这一列，
+     * 补考/重修会写明），与成绩页同一口径。没有分数的记录**两边都不算**
+     * （`isPassing` 返回 null）："还没出分"既不是及格也不是不及格 ——
+     * 这正是 `isRecordFailed` 存在的理由。
+     */
     statusMatch: (r, v) => v === '不及格'
-      ? (Number.isFinite(toNum(r.score)) && toNum(r.score) < 60)
+      ? isRecordFailed(r)
       : v === '及格'
-        ? (Number.isFinite(toNum(r.score)) && toNum(r.score) >= 60)
+        ? isRecordPassed(r)
         : v === '重修'
           ? (r.examType === '重修' || r.status === '重修中' || r.status === '重修')
           : v === '补考'

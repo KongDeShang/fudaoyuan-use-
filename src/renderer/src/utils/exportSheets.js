@@ -32,10 +32,25 @@ function esc (v) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-function csvEscape (v) {
+/**
+ * CSV 单元格的净化（审计 U8）。
+ *
+ * ⚠️ Excel / WPS 会把以 `=` `+` `-` `@`（以及制表符、回车）开头的单元格**当公式**，
+ * 打开文件时直接执行 —— 导出的姓名/备注里若出现 `=1+1` 或 `=cmd|...`，
+ * 受害的是打开这份表的同事。数据虽然都是本机录入的，但"导出给别的机器打开"
+ * 恰恰是导出的意义所在。
+ *
+ * 做法是业界通行的**前置一个单引号**并整体加引号（不改内容、只标成文本）。
+ * 注意判据要在**去空白之后**：` =1+1` 同样会被 Excel 当公式。
+ * 导出的动作（点一下拿到文件）没法在单测里看，所以这个纯函数导出给测试。
+ */
+export function csvEscape (v) {
   const s = String(v === undefined || v === null ? '' : v)
-  if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"'
-  return s
+  const needsQuote = /[",\n\r\t]/.test(s)
+  const dangerous = /^[=+\-@]/.test(s.trimStart())
+  const body = dangerous ? "'" + s : s
+  if (needsQuote || dangerous) return '"' + body.replace(/"/g, '""') + '"'
+  return body
 }
 
 /** CSV 导出（表头 + 行数组）。 */

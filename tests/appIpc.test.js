@@ -5,6 +5,7 @@ import path from 'path'
 import { registerAppIpc, FACTORY_RESET_KEEP, diagnosticsDir } from '../src/main/appIpc.js'
 import { crashReportsDir } from '../src/main/crashGuard.js'
 import { readZip } from '../src/main/zip.js'
+import { ATTACHMENT_DIR, ATTACHMENT_EXT } from '../src/main/feedbackIpc.js'
 
 /**
  * 应用级 IPC 的两件要紧事：
@@ -25,6 +26,27 @@ afterEach(() => {
   while (tmpDirs.length) {
     try { fs.rmSync(tmpDirs.pop(), { recursive: true, force: true }) } catch (_) {}
   }
+})
+
+/**
+ * 审计 M12 的**跨模块**那半：反馈附件的白名单目录必须**就是**诊断目录。
+ *
+ * 两边各写一个目录名就会分家 —— 到时候用户勾了"附带诊断包"却收到
+ * "附件只能取自诊断目录"的拒绝，而代码看起来完全正常（两个常量各自都对）。
+ * 这条用例把两个模块的名字钉在一起：谁改了名，这里立刻红。
+ */
+describe('诊断目录的名字只有一处口径（审计 M12）', () => {
+  it('feedbackIpc 允许的附件目录 == appIpc 的诊断目录', () => {
+    expect(diagnosticsDir('C:/data')).toBe(path.join('C:/data', ATTACHMENT_DIR))
+  })
+
+  it('诊断目录里真实产出的文件类型都在白名单里（txt 诊断信息、zip 诊断包）', () => {
+    // appIpc 落在这两个目录里的就是 .txt 与 .zip
+    expect(ATTACHMENT_EXT.has('.txt')).toBe(true)
+    expect(ATTACHMENT_EXT.has('.zip')).toBe(true)
+    // 而 json 是备份与导出的格式，必须不在名单里 —— 那是 M12 的第二个口子
+    expect(ATTACHMENT_EXT.has('.json')).toBe(false)
+  })
 })
 
 /** 造一个最小的 ipcMain 收集器：拿到 handler 之后直接调用，不经过 Electron */
@@ -134,8 +156,7 @@ describe('app:factoryReset：删业务数据、留模型，且删不掉的要报
     expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
 
     expect(fs.existsSync(path.join(userData, 'backups', '最新备份.json')), '自动备份不该被删').toBe(true)
-    expect(fs.existsSync(path.join(userData, 'backups', 'pre-update-2.0.0-20260101.bak')), '更新前备份不该被删').toBe(true)
-  })
+    expect(fs.existsSync(path.join(userData, 'backups', 'pre-update-2.0.0-20260101.bak')), '更新前备份不该被删').toBe(true)  })
 
   /**
    * license.json 也必须单独钉一次，两个原因：
@@ -157,6 +178,52 @@ describe('app:factoryReset：删业务数据、留模型，且删不掉的要报
     expect(fs.existsSync(p), '授权文件被删了 —— 用户得重新输激活码').toBe(true)
     // 内容也要原样：删了再补一份空的等于没保留
     expect(JSON.parse(fs.readFileSync(p, 'utf8')).tier).toBe('standard')
+  })
+
+  /**
+   * 审计 L2：用户**自己导进来**的文件不能跟着一起清掉。
+   *
+   * 这三个目录（资料库 documents / 政策库 policy-files / 竞赛 comp-files）装的是
+   * PDF、通知原件这类**别处不存在**的东西 —— 备份包里明确不含附件（只备份数据记录），
+   * 删掉就是永久丢失。所以单独钉一次，而且用**真实布局**（带文件，不是空目录）。
+   */
+  it('用户导入的资料与附件必须留下（备份里没有它们，删了就找不回）', async () => {
+    const userData = tmpDir()
+    const layout = {
+      documents: ['报告.pdf'],
+      'policy-files': ['学生手册.pdf'],
+      'comp-files': ['通知.pdf']
+    }
+    for (const [dir, files] of Object.entries(layout)) {
+      fs.mkdirSync(path.join(userData, dir), { recursive: true })
+      for (const f of files) fs.writeFileSync(path.join(userData, dir, f), 'x')
+    }
+    // 对照：一个不该留下的目录
+    fs.mkdirSync(path.join(userData, 'reports'), { recursive: true })
+
+    const c = setup({ userData })
+    expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
+
+    for (const [dir, files] of Object.entries(layout)) {
+      for (const f of files) {
+        expect(fs.existsSync(path.join(userData, dir, f)), `${dir}/${f} 被删了`).toBe(true)
+      }
+    }
+    expect(fs.existsSync(path.join(userData, 'reports'))).toBe(false)
+  })
+
+  it('恢复出厂的"会清 / 会留"清单是主进程给的，界面照着说（不再只有一句含糊的"清除所有数据"）', async () => {
+    const c = setup({ userData: tmpDir() })
+    const info = await c.call('app:factoryResetInfo')
+    expect(info.ok).toBe(true)
+    expect(info.clears.join('|')).toContain('学生')
+    // 四类"用户最怕丢的东西"都要在保留清单里说清楚
+    const keeps = info.keeps.join('|')
+    for (const must of ['备份', '模型', '授权', '资料']) expect(keeps, must).toContain(must)
+    // 清单与真正保留的目录必须对得上（documents 等三项在 KEEP 里）
+    for (const name of ['documents', 'policy-files', 'comp-files', 'backups', 'models', 'license.json']) {
+      expect(FACTORY_RESET_KEEP).toContain(name)
+    }
   })
 
   it('删不掉的进 failed 并返回 ok:false（以前是空 catch，静默算成功）', async () => {
@@ -330,6 +397,33 @@ describe('app:diagnostics：写出一份报告，只含计数不含学生数据�
       const r = await c.call('app:diagnostics', v)
       expect(r.ok).toBe(true)
     }
+  })
+
+  /**
+   * 审计 S3：txt 诊断报告**必须**先脱敏，而正文里印着"不含任何学生数据的正文，
+   * 可安全发送给开发者" —— 用户正是照着这句话把这份 txt 贴出去的。
+   * zip 那条路早就洗过（diagnosticPackage 的 scrubErrors），只有 txt 漏了。
+   */
+  it('渲染层报错里夹着的学号/手机号先脱敏再进正文（同 zip 那份清洗）', async () => {
+    const userData = tmpDir()
+    const c = setup({ userData })
+    const r = await c.call('app:diagnostics', {
+      version: '1.1.0',
+      errors: [
+        { time: '2026-10-04T07:00:00.000Z', source: 'app', message: '读取学号 2024010001 失败', stack: 'at A()' },
+        { time: '2026-10-04T07:01:00.000Z', source: 'app', message: '手机号 13812345678 校验失败', stack: '' }
+      ]
+    })
+    const text = fs.readFileSync(r.path, 'utf8')
+
+    // 两个原始号码都不许出现
+    expect(text).not.toContain('2024010001')
+    expect(text).not.toContain('13812345678')
+    // 但"哪一条报错、错在哪个字段"必须仍然看得出来 ——
+    // 为了脱敏把整段抹掉，等于把这份报告唯一的用途也抹掉了
+    expect(text).toContain('读取学号')
+    expect(text).toContain('校验失败')
+    expect(text).toContain('2024****01')
   })
 
   it('会把崩溃报告的尾部一起带上（没报告时说明是好事）', async () => {

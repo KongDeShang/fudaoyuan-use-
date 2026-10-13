@@ -221,7 +221,16 @@ const filteredRecords = computed(() => {
   let list = latestList.value
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
   if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
-  return list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  /**
+   * ⚠️ **先复制再排序**（审计 U4）。
+   *
+   * 两个筛选都为空时 `list` 就是 `latestList.value` —— computed 缓存的那个数组本身。
+   * `list.sort(...)` 是**就地**排序，于是"列表渲染过一次"会把这个缓存数组的顺序改掉，
+   * 而 `allLatest`（= 同一份缓存）被 `currentStageIdx` 读 `[0]` 当作"当前阶段"——
+   * 流程图高亮的那个节点于是取决于"列表有没有被渲染过"，与数据毫无关系。
+   * 复制一份的代价是一次浅拷贝，换来的是"读的人不会改到别人手里的数组"。
+   */
+  return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
 
 // 每名学生只保留最新一条记录（当前阶段）

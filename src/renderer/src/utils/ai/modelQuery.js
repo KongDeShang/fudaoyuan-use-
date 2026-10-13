@@ -255,7 +255,9 @@ function refsOf(collection) {
  */
 export function executeQuery(query, store, opts = {}) {
   const rows = (store || {})[query.collection] || []
-  return { ...execBody(query, rows, opts), rows }
+  // `store` 一并交给执行体：`queryByStudent` 要用**名册**把姓名对齐（见那一支的说明）。
+  // 只多传一个引用，不改任何既有字段。
+  return { ...execBody(query, rows, { ...opts, store }), rows }
 }
 
 /** 真正的执行体；`rows` 由外层给（外层还要把它一并返回给自检） */
@@ -364,18 +366,60 @@ function execBody(query, rows, opts = {}) {
   }
 
   if (query.op === 'queryByStudent') {
-    // v2.4（1.3.2）· 单学生全记录：把某个学生的所有记录逐条列出。
-    // 姓名按名册口径归一（查询里的学生名可能带了班级前缀，见 nameList 的 looseMatch）。
-    const name = String(query.studentName || '').trim()
-    if (!name) return { ok: false, reason: '缺少要查询的学生姓名' }
-    const match = (r) => String(r.studentName || r.name || '').includes(name)
-    const mine = rows.filter(match)
-    if (!mine.length) {
+    /**
+     * v2.4（1.3.2）· 单学生全记录：把某个学生的所有记录逐条列出。
+     *
+     * ⚠️ **姓名必须按"整名相等"筛，不能用 `includes`**（审计 M6）。
+     * 原先写的是 `String(r.studentName || r.name || '').includes(name)` ——
+     * 查「张伟」会把**张伟杰**的记录一起算进来，结论写成「"张伟"在成绩共 N 条」，
+     * 数字有出处、句子也通顺，只有那个 N 是错的。
+     * 名册口径在同一个项目里只有一处：`studentQuery.resolveStudentMatches` 用的是
+     * `String(s.name) === studentMatch`（**精确相等**）。这里与它对齐，
+     * 并保留一个"唯一的部分匹配"便利（说"张伟"而名册里只有"张伟杰"时仍能用），
+     * 多个候选则如实说明、请用户说全名 —— 猜一个的代价是把别人的记录安在他头上。
+     */
+    const asked = String(query.studentName || '').trim()
+    if (!asked) return { ok: false, reason: '缺少要查询的学生姓名' }
+
+    const namesInRows = [...new Set(rows.map(r => String(r.studentName || r.name || '').trim()).filter(Boolean))]
+    const rosterNames = [...new Set((((opts.store || {}).students) || [])
+      .map(s => String((s && s.name) || '').trim()).filter(Boolean))]
+    const known = [...new Set([...rosterNames, ...namesInRows])]
+
+    let picked = known.find(n => n === asked) || ''
+    if (!picked) {
+      const partial = known.filter(n => n.includes(asked))
+      if (partial.length === 1) picked = partial[0]
+      else if (partial.length > 1) {
+        // 多候选：**不猜**。列前几个让用户自己说清楚（与"你说的是哪位学生"同一口径）
+        const shown = partial.slice(0, 4).join('、')
+        const more = partial.length > 4 ? ` 等 ${partial.length} 人` : ''
+        return {
+          ok: true,
+          lines: [`「${asked}」在名册里匹配到多个人（${shown}${more}），请说全名。`],
+          refs, narratable: false, containsNames: true, isEmpty: true
+        }
+      }
+    }
+
+    // 连部分匹配都没有：按原名如实说"没有记录"（不是"名字不对"，两者对用户是同一件事）
+    if (!picked) {
       return {
-        ok: true, lines: [`${label}中没有「${name}」的记录`], refs,
+        ok: true, lines: [`${label}中没有「${asked}」的记录`], refs,
         narratable: true, containsNames: true, isEmpty: true
       }
     }
+
+    const mine = rows.filter(r => String(r.studentName || r.name || '').trim() === picked)
+    if (!mine.length) {
+      return {
+        ok: true, lines: [`${label}中没有「${picked}」的记录`], refs,
+        narratable: true, containsNames: true, isEmpty: true
+      }
+    }
+    // 结论里的名字用**名册里的那个**（用户说"张伟"、名册是"张伟杰"时，
+    // 结论要写目录里的名字，否则用户核对不上）
+    const name = picked
     const shown = mine.map(r => {
       const t = String(r.date || r.startDate || r.time || '')
       const note = String(r.title || r.content || r.notes || r.summary || '')

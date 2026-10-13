@@ -4,12 +4,19 @@ import { mount } from '@vue/test-utils'
 
 /* ── 依赖替身：只替真正的边界（store / 档位开关 / 弹窗） ── */
 vi.mock('../../src/renderer/src/features/useFeature', async () => (await import('./helpers/featureMock.js')))
+/** 日志写入要能被断言（审计 M22 的用例读它） */
+const h = vi.hoisted(() => ({ addLog: vi.fn(), markDirty: vi.fn() }))
 vi.mock('../../src/renderer/src/stores/appStore', () => ({
   useAppStore: () => ({
     students: [{ id: 's1', name: '张伟', class: '计算机1班', gender: '男', status: '在读' }],
-    scores: [], psych: [], focus: [], talks: [], attendance: [], alerts: [], tasks: [],
+    scores: [], zongce: [], psych: [], focus: [], talks: [], attendance: [], alerts: [], tasks: [],
+    // 「荣誉奖励」域里放一条：删除按钮要有东西可删（M22 的用例要用）。
+    // ⚠️ 键名是**集合名**（honor），不是页签名（awards）—— 这两个在档案里是不同的东西，
+    //    我第一版就写成了 awards，于是页面上一条记录都没渲染出来
+    honor: [{ id: 'h1', title: '三好学生', type: '荣誉称号', date: '2026-03-01', studentId: 's1', studentName: '张伟' }],
     studentByName: (n) => (n === '张伟' ? { id: 's1', name: '张伟', class: '计算机1班' } : null),
-    markDirty: vi.fn()
+    markDirty: h.markDirty,
+    addLog: h.addLog
   })
 }))
 // element-plus 用 importOriginal：只替两个弹窗 API，其余具名导出照旧（踩过：整包替会报 No ElIcon）
@@ -82,5 +89,72 @@ describe('档案抽屉：student.profile 档位门控', () => {
     const w = mountDrawer()
     await w.vm.$nextTick()
     expect(w.find('.tabs-stub').attributes('data-model')).toBe('overview')
+  })
+})
+
+/**
+ * 审计 M22：删除记录写进操作日志的「模块」必须是**这条记录所在的那个域**。
+ *
+ * 原先 `logDraft` 读的是 `editState.collection` —— 那是"编辑弹窗当前打开的是哪个域"，
+ * 而删除走的是行上的按钮，**从来不经过弹窗**：于是日志的模块要么是上一次编辑过的域，
+ * 要么是空串（刚打开抽屉就删一条时）。后果不是"少一条日志"，而是一次**真实的数据删除
+ * 在审计上成了无名记录**：日志页"模块"列空白，按模块筛也筛不到它。
+ */
+describe('档案抽屉：删记录时日志的「模块」（审计 M22）', () => {
+  /**
+   * ⚠️ 这个文件全局的 `el-button` 替身写着 `inheritAttrs: false` 且没有 `v-bind="$attrs"`
+   * —— 那是为了让 ElTooltip 那类组件收不到对象 prop（见 MOUNT 上面的注释），
+   * 代价是**父组件的 @click 根本没落到按钮上**：`trigger('click')` 什么都不会发生。
+   * 点得动的用例必须换一个会转发 $attrs 的替身，否则用例会以"没写日志"的样子假红。
+   */
+  const CLICKABLE = {
+    ...MOUNT,
+    global: {
+      ...MOUNT.global,
+      stubs: {
+        ...MOUNT.global.stubs,
+        'el-button': { inheritAttrs: false, template: '<button v-bind="$attrs"><slot /></button>' }
+      }
+    }
+  }
+
+  it('记的是这条记录所在的域，不是上一次编辑过的域', async () => {
+    h.addLog.mockClear()
+    const w = mount(StudentProfileDrawer, CLICKABLE)
+    await w.vm.$nextTick()
+
+    // 先"编辑"另一个域，把 editState.collection 弄成一个与待删记录不同的值 ——
+    // 这正是原实现取错的那个来源（不先污染一下，用例可能碰巧通过）
+    const editBtn = w.findAll('button').find(b => b.text() === '编辑')
+    expect(editBtn, '没有渲染出编辑按钮，这个用例的锚点失效了').toBeTruthy()
+    await editBtn.trigger('click')
+    await w.vm.$nextTick()
+
+    const del = w.findAll('button').find(b => b.text() === '删除')
+    expect(del, '没有渲染出删除按钮').toBeTruthy()
+    await del.trigger('click')
+    // ElMessageBox 是替身，confirm 立刻 resolve；删除是异步的，多等两拍
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+
+    expect(h.addLog, '删除没有写日志').toHaveBeenCalled()
+    const entry = h.addLog.mock.calls[h.addLog.mock.calls.length - 1][0]
+    expect(entry.action).toBe('删除')
+    // 日志条目上带的是「模块」**标签**（日志页那一列直接显示它）。
+    // `moduleLabelOf` 认不出来时原样返回集合名 —— 集合名是空串时，日志页的
+    // 「模块」列就是**空白**，按模块筛也筛不到，正是审计说的"无名记录"。
+    expect(entry.module, '日志模块取错来源').toBe('评优榜样')
+    expect(entry.module).not.toBe('')
+  })
+
+  it('删掉之后那条记录真的不在数组里了（删除本身照常）', async () => {
+    const w = mount(StudentProfileDrawer, CLICKABLE)
+    await w.vm.$nextTick()
+    const del = w.findAll('button').find(b => b.text() === '删除')
+    expect(del, '没有渲染出删除按钮').toBeTruthy()
+    await del.trigger('click')
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(h.markDirty).toHaveBeenCalledWith('honor')
   })
 })

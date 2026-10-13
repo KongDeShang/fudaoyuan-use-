@@ -10,6 +10,7 @@
     v-else-if="stage === 'lock'"
     :has-pin="lockState.pinSet"
     :onboarded="lockState.onboarded"
+    :has-recovery="lockState.hasRecovery"
     @unlocked="onUnlocked"
   />
   <Onboarding v-else-if="stage === 'onboarding'" @done="onOnboardingDone" />
@@ -43,7 +44,10 @@ export default {
   setup() {
     const stage = ref('boot')
     const quickBoot = ref(false)
-    const lockState = ref({ pinSet: false, onboarded: false })
+    // hasRecovery：这一台机器的界面锁有没有找回码（老的 lock.json 没有）。
+    // 锁屏上"忘记 PIN"面板据此决定要不要指路「用找回码」——
+    // 没有码却摆一个找回码输入框，等于把用户往死路上引。
+    const lockState = ref({ pinSet: false, onboarded: false, hasRecovery: false })
     let offRestored = () => {}
 
     onMounted(async () => {

@@ -29,7 +29,7 @@
 import { isPsychCrisis, isPsychWatch } from './psych.js'
 import { warnLevelLabel } from './warnhelp.js'
 import { WARN_RED, WARN_YELLOW } from './constants/status.js'
-import { isRecordPassed } from './scoreStats.js'
+import { isRecordFailed, toNum, creditOf } from './scoreStats.js'
 
 /** 记录日期：date 优先，考勤兼容 startDate，截前 10 位后按字符串比大小 */
 function recordDateStr(r) {
@@ -131,7 +131,13 @@ export function collectWorkData(store, range) {
 
   // ── 学业成绩（仅作一句话概览：不及格门次 / 加权均分）—— 取本学期在库成绩
   const scoreRecs = (s.scores || []).filter(inR)
-  const failCount = scoreRecs.filter(r => !isPassedRecord(r)).length
+  /**
+   * 不及格门次：只数**确定没通过**的。
+   * 原先写的是 `!isPassedRecord(r)`，而 `isRecordPassed` 对"没有分数"的记录返回
+   * `false` ⇒ 还没出分的课被算成挂科（与加权平均分那处的 0 分问题同源）。
+   * 语义收在 scoreStats.isRecordFailed 里（"不知道"两边都不算）。
+   */
+  const failCount = scoreRecs.filter(r => isRecordFailed(r)).length
   const avg = weightedAvg(scoreRecs)
 
   return {
@@ -151,21 +157,23 @@ export function collectWorkData(store, range) {
 }
 
 /**
- * 单条成绩是否算"及格" —— 直接引用 scoreStats.isRecordPassed（一处定义）。
- * 旧实现在这里写 `String(rec.status).includes('及格')`，而 '不及格'.includes('及格')
- * 为真，于是挂科被当成及格、不及格门次少算。
+ * 加权平均分：Σ(分×学分)/Σ学分；无学分信息按 1 学分算（与 scoreStats.creditOf 同缺省）。
+ *
+ * ⚠️ **没有分数的记录不参与**，而且不能用 `Number(r.score)` 来判 ——
+ * `Number('') === 0` 且 `Number.isFinite(0)` 为真，于是导入/手录留下的
+ * `score: ''` 会以 **0 分**混进平均分（实测：`[{score:''},{score:80}]` 两条都进，
+ * 平均分被系统性拉低），而 0 分在成绩里是一个**真实且很差**的分数 ——
+ * 把"没有成绩"说成"考了 0 分"，是往相反方向错。
+ * 判定统一走 `toNum`（空值 → NaN），与 scoreStats.aggregateRates 同一口径。
  */
-const isPassedRecord = isRecordPassed
-
-/** 加权平均分：Σ(分×学分)/Σ学分；无学分信息按 1 学分算（与 scoreStats.creditOf 同缺省） */
 export function weightedAvg(recs) {
-  const list = recs.filter(r => Number.isFinite(Number(r.score)))
+  const list = (Array.isArray(recs) ? recs : []).filter(r => Number.isFinite(toNum(r && r.score)))
   if (!list.length) return null
   let wsum = 0
   let csum = 0
   for (const r of list) {
-    const c = Number(r.credit) > 0 ? Number(r.credit) : 1
-    wsum += Number(r.score) * c
+    const c = creditOf(r)
+    wsum += toNum(r.score) * c
     csum += c
   }
   return Math.round((wsum / csum) * 100) / 100

@@ -36,9 +36,28 @@ function syncDark() {
   darkRef.value = document.documentElement.classList.contains('dark')
 }
 
-/** 共享的深浅状态（只读语义：改它不会改界面，要改界面请走 applyPref） */
+/**
+ * 共享的深浅状态（只读语义：改它不会改界面，要改界面请走 applyPref）
+ */
 export function useDarkState() {
   return darkRef
+}
+
+/**
+ * 「浅色 / 深色 / 跟随系统」**当前选中的是哪一项** —— 也是全应用共享的那一个。
+ *
+ * ⚠️ 这个 ref 是审计 U1 补的。设置页原先自己 `const themePref = ref(readMirror())`，
+ * 只在 setup 时读一次 localStorage：
+ *   · 停在设置页，用顶栏的太阳/月亮换主题 → 设置页那三个按钮**仍高亮旧模式**；
+ *   · 此时再点一下那个（已经不对的）旧选项，会把主题**切回去** ——
+ *     用户以为自己只是"确认一下当前是什么"。
+ * 共用的 localStorage 让两边在**重新加载之后**一致，当场不一致才是最难受的地方。
+ * 现在两边读同一个 ref：谁改都立刻反映到对方。
+ */
+const prefRef = ref(readMirror())
+
+export function useThemePref() {
+  return prefRef
 }
 
 /**
@@ -62,6 +81,8 @@ export function applyPref(pref) {
   withSwitchTransition(html)
   html.classList.toggle('dark', isDark)
   localStorage.setItem(PREF_KEY, pref)
+  // 共享的"选中项"同步（U1）：设置页的三选一与顶栏的下拉都读它
+  prefRef.value = pref
   syncDark()
 }
 

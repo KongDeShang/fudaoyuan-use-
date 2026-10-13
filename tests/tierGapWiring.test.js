@@ -109,7 +109,27 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const msg = await ask('这个月考勤怎么样', BASIC)
     expect(msg.tierGap).toBe(false)
+    expect(msg.tierGapAction).toBe('')
     expect(msg.authority).not.toContain('当前档位')
+  })
+
+  /**
+   * 出口动作真的落到气泡上了吗 —— 这是"该去下载还是该升级"这条判据的**终点**。
+   * mock 的 llmStatus 报 `currentTierId: 'light'`（本机装的是轻量档），
+   * 所以：基础版 → 没得下（只能升级）；旗舰档 → 还能下增强档/强力档（去下载）。
+   */
+  it('本机装的是轻量档：基础版 → upgrade；旗舰档 → download', async () => {
+    globalThis.__llm = { available: true, state: 'ready' }
+    const basic = await ask('今天天气怎么样', BASIC)
+    expect(basic.tierGapAction).toBe('upgrade')
+    expect(basic.authority).toContain('升级到标准版')
+
+    const flagship = await ask('今天天气怎么样', { tierId: 'flagship', tierLabel: '旗舰版' })
+    expect(flagship.tierGapAction).toBe('download')
+    expect(flagship.authority).toContain('模型与联网')
+    expect(flagship.authority).toContain('「增强档」')
+    // 下载这条路**不许**出现"升级"字样（出现就等于把用户往付费页引）
+    expect(flagship.authority).not.toContain('升级')
   })
 
   it('"你说的是哪位学生"的反问也不带旗子（该说的是说全名，不是介绍档位）', async () => {

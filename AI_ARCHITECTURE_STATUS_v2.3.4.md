@@ -2,6 +2,12 @@
 
 > 生成：2026-10-12 · 依据：ModelRegistry / agentRunner / agentLoop / modelQuery / schema.js / recordEditorFields
 > 用途：为"AI 读库 / 提升智能感"改造提供决策依据
+>
+> ⚠️ **2026-10 补注（v2.4）**：下面第一节的三档行为表已按 v2.4 的实况更新
+> （模型换成 Qwen3-4B / Qwen3-8B，**4B 与 8B 现在都会自动走 Agent**）。
+> 文件名保留 v2.3.4 只因为它当初是那一版的快照；**任何数字以
+> `src/main/llm/ModelRegistry.js` 的 `TIERS` 与 `agentRunner.js` 的
+> `TIER_STEPS` 为准**（`tests/tierNamingDrift.test.js` 会拿这份表与它们对账）。
 
 ---
 
@@ -9,20 +15,22 @@
 
 | 档位 | 模型（GGUF） | 体积 | 内存门槛 | 上下文 | **Agent 轮数** | 自动走 Agent？ | 能力 |
 |---|---|---|---|---|---|---|---|
-| **light** | Qwen2.5-0.5B-Instruct | ≈469MB | 任意 | 1024 | **0（不跑）** | 否 | 只有 narrate（润色规则结论）；无 plan、无 agent |
-| **plus** | Qwen2.5-3B-Instruct | ≈1.93GB | ≥8GB | 2048 | **3**（DEFAULT_MAX_STEPS） | **否**（需显式触发） | narrate + plan + agent 3 轮；观察预算受 2048 上下文限制 |
-| **strong** | Qwen2.5-7B-Instruct | ≈4.68GB | ≥16GB | 4096 | **8** | **是**（默认激活） | narrate + plan + agent 8 轮，够多步问题 |
+| **light** | Qwen2.5-0.5B-Instruct | ≈469MB | 任意 | 2048 | **0（不跑）** | 否 | 只有 narrate（润色规则结论）；无 plan、无 agent |
+| **plus** | Qwen3-4B-Instruct | ≈2.33GB | ≥8GB | 4096 | **5**（TIER_STEPS.plus） | **是**（默认激活） | narrate + plan + agent 5 轮；观察预算 2000 字 |
+| **strong** | Qwen3-8B-Instruct | ≈4.68GB | ≥16GB | 8192 | **8**（TIER_STEPS.strong） | **是**（默认激活） | narrate + plan + agent 8 轮，观察预算 6000 字 |
 
 ### Agent 循环（ReAct）行为
-- **生成模式**：agent 用 `structured`（严格按指令输出）；普通回答用 `narrate`（只润色、禁止新增）；plan 只声明在 3B/7B
+- **生成模式**：agent 用 `structured`（严格按指令输出）；普通回答用 `narrate`（只润色、禁止新增）；plan 只声明在 4B/8B
 - **三道刹车**：① 轮数上限（maxSteps）；② 观察字符预算（累计观察超过预算即停）；③ step-failed 立刻收口（不重试）
 - **超时保护**：`withDeadline` 墙钟期限，超时/失败返回 null → 调用方原样回退**规则层答案**（用户永远有答案，只是不是 agent 的）
 - **失败原因具名**：tier-unsupported / browser（网页预览无本地模型）/ idle|failed|loading（引擎状态）
 
-### 关键结论
-1. **light（0.5B）= 纯"规则计算 + 润色"**——用户体感"AI 只是润色语言"在默认档下**属实**
-2. **plus（3B）虽然支持 agent，但默认不自动走**（注释：3 轮在纯 CPU 上十几秒，怕抢规则快路）
-3. 只有 **strong（7B）** 才真正"模型自主规划 → 读数据 → 回答"，且需用户主动装 7B 模型
+### 关键结论（v2.4 更新）
+1. **light（0.5B）= 纯"规则计算 + 润色"**——用户体感"AI 只是润色语言"在装了这一档时**属实**
+2. **plus（4B）与 strong（8B）都会自动走 Agent**（`agentAutoTier` 两档都放行）。
+   这一条在 v2.3.4 时是"只有 strong 自动走"，换档之后**不再成立**
+3. 真正"模型自主规划 → 读数据 → 回答"的是 **plus 与 strong**，
+   且需要用户主动把这两档之一装好（安装包不带模型）
 
 ---
 

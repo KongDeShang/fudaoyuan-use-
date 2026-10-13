@@ -36,7 +36,7 @@ import { useAppStore } from '../../stores/appStore'
 import { llmAvailable, llmStatus, llmListModels, llmGenerate, llmCancel } from '../llmClient'
 import { tryRagAnswer } from './rag'
 import { answerQuestion, assembleAnswer } from './answer'
-import { tierGapKind, tierGapLines } from './answerBuilders'
+import { tierGapKind, tierGapLines, tierGapRemedy } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
 import { runAgentAnswer, reconcileWithRuleAnswer } from './agentBridge'
@@ -46,7 +46,7 @@ import { detectComplexity } from './complexity'
 import { extractQueryFilters } from './queryFilters'
 import { candidatesFor } from './readTools'
 
-// （曾经这里有个 COMPLEX_MAX_STEPS = 4：复查发现它会把 7B 的 8 步砍成 4，已删。）
+// （曾经这里有个 COMPLEX_MAX_STEPS = 4：复查发现它会把 8B（strong）的 8 步砍成 4，已删。）
 
 /**
  * 复杂问题那条 Agent 路的**墙钟期限**（阶段 3 复查补上）。
@@ -55,7 +55,7 @@ import { candidatesFor } from './readTools'
  * 模型卡住时这条分支会一直等，规则答案也一直不上屏（它是等这条走完才组装的）。
  *
  * 30 秒是**保守的第一稿**：四步里每一步的生成都是流式的、迟早会返回，
- * 这个数管的是"卡住"而不是"慢"。真实阈值得在装了 7B 的机器上量一次再定 ——
+ * 这个数管的是"卡住"而不是"慢"。真实阈值得在装了 8B（strong）的机器上量一次再定 ——
  * 量之前宁可偏大（多等 20 秒好过把一次正常的思考掐掉），所以没有取更小的值。
  */
 const AGENT_PRIORITY_DEADLINE_MS = 30000
@@ -72,7 +72,7 @@ import {
   toStoredMessages, loadMessages, loadSessions, upsertStoredSession,
   filterSessions, sessionMeta, sessionTitle, MAX_MESSAGES
 } from './conversation'
-import { today, uid } from '../dates'
+import { today, uid, toDateStr } from '../dates'
 import { normalizeTask } from '../normalize'
 import { detectWriteIntent, expandWriteIntent } from './writeTools'
 import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from './narrate'
@@ -95,6 +95,16 @@ export const noModel = ref(false)
  */
 export const llmState = ref('unavailable')
 
+/**
+ * 本机**当前加载**的模型档位 id（light/plus/strong），'' = 还不知道。
+ *
+ * 为什么要单独留一份：兜底话术要分清"你装的模型太小"与"你的档位不够" ——
+ * 前者去下载就能解决，后者要升级（见 answerBuilders.tierGapRemedy）。
+ * 这个值来自 `llm:status` 的 `currentTierId`，**与 `llmState` 同一次 IPC 拿回来**，
+ * 所以多存这一个字段不增加任何往返（原先它被丢掉了）。
+ */
+export const llmTierId = ref('')
+
 export const llmTag = computed(() => {
   switch (llmState.value) {
     case 'ready':
@@ -111,7 +121,11 @@ export const llmTag = computed(() => {
 
 export async function refreshStatus() {
   try {
-    llmState.value = (await llmStatus()).state
+    const st = await llmStatus()
+    llmState.value = st.state
+    // 顺手记下"当前是哪一档模型"：与 state 同一次 IPC，零额外成本。
+    // 拿不到时保持原值（不要清空：一次瞬时失败会让兜底话术退回"升级"那句老话）。
+    if (st && st.currentTierId) llmTierId.value = st.currentTierId
   } catch (_) { /* 浏览器模式等场景，保持 unavailable 即可 */ }
 }
 
@@ -463,7 +477,12 @@ export function exportConversation() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `AI对话-${new Date().toISOString().slice(0, 10)}.md`
+  // 文件名用**本地**日期。原先写的是 `new Date().toISOString().slice(0,10)` ——
+  // 那是 UTC：东八区 00:00–08:00 导出的文件名会比本地日期**早一天**
+  // （实测：本地 2026-10-12 00:30 导出得到 `AI对话-2026-10-11.md`）。
+  // 这正是 utils/dates.js 文件头明令禁止的写法，同项目 backupIpc / preUpdateBackup
+  // 都专门写过"不能用 toISOString，会算成前一天"。与正文那句本地时间保持一致。
+  a.download = `AI对话-${toDateStr(new Date())}.md`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -599,7 +618,7 @@ export function getTimeStr() {
  * 主位的判据其实是"**这一段过了核对没有**"：走到调换那一步的人话，已经过完叙述层那三道
  * 校验（数字 / 形状 / 实体）—— 没改数字、没编人，才轮得到它当正文。
  * 档位下限只是**兜底**：0.5B（basic）实测会把并列句的意思改反，所以不放开；
- * 3B（plus）与 7B（strong）放开。这个常量是留给**实测后调**的（见交互改进建议 §十二）。
+ * 4B（plus）与 8B（strong）放开。这个常量是留给**实测后调**的（见交互改进建议 §十二）。
  */
 const HUMAN_PRIMARY_TIERS = ['plus', 'strong']
 function humanPrimaryTier (tierId) {
@@ -727,7 +746,7 @@ export async function tryModelQuery(question, history = []) {
  *
  * 与 tryModelQuery 同一契约：任一环节不过返回 null，调用方接着走 help，不硬答。
  * 开关沿用「AI 思考」（agentPriorityEnabled）—— 不新增设置项；
- * 档位只放 3B/7B（0.5B 只会简单句，聊不好，与 HUMAN_PRIMARY_TIERS 同口径）。
+ * 档位只放 4B/8B（0.5B 只会简单句，聊不好，与 HUMAN_PRIMARY_TIERS 同口径）。
  */
 const CASUAL_CHAT_TIERS = ['plus', 'strong']
 /** 问句含这些词 → 当数据问题处理，不让模型自由发挥（模型没有本机数据，答了就是编）。
@@ -819,7 +838,7 @@ export async function tryCasualChat(question, history = []) {
 const MODEL_PLAN_NOTE = ''
 
 /**
- * 当前挡位是否带 `plan` 能力（plus 3B / strong 7B）。
+ * 当前挡位是否带 `plan` 能力（plus 4B / strong 8B）。
  * 从 listModels 的 capabilities 如实读取 —— 挡位表怎么声明，这里就怎么用；
  * 0.5B（light）只有 narrate，不会走到规划层。
  */
@@ -833,8 +852,8 @@ export async function currentTierHasPlan() {
      *
      * 这里原来写的是 `list.models` —— `Array.isArray(undefined)` 恒假，于是本函数
      * **永远返回 false**，`tryModelPlan` 在它后面直接 return null：
-     * **3B/7B 的规划能力一次都没有执行过**。而档位卡还在宣称这两个档位
-     * "能自行把问题拆成查询计划或写操作"，用户为此下了 1.9GB 的模型。
+     * **4B/8B 的规划能力一次都没有执行过**。而档位卡还在宣称这两个档位
+     * "能自行把问题拆成查询计划或写操作"，用户为此下了 2.3GB 的模型。
      *
      * 同一个文件 168 行读的正是 `.tiers`，所以这是一次纯粹的键名漂移；
      * 而两处测试的 mock 又都写成 `{ok:true, models: []}`，正好把这个错盖住了
@@ -894,8 +913,8 @@ function agentPriorityEnabled() {
  * 三道刹车在 agentLoop（步数 / 重复动作 / 观察预算），答案过双轨核对器（agentBridge），
  * 核对不过就交出**工具观察原文** —— 不会拿模型编的话糊弄人。
  *
- * 两层门都过了才跑：**档位**（只有 7B 自动尝试，3B 保持原来那条快路）与
- * **引擎状态**（没就绪就别空转）。任一环节不过都返回 null，调用方接着往下走，
+ * 两层门都过了才跑：**档位**（增强档 4B / 强力档 8B 会自动尝试，轻量档 0.5B 不具备
+ * 规划能力）与**引擎状态**（没就绪就别空转）。任一环节不过都返回 null，调用方接着往下走，
  * 与 tryModelPlan / tryModelQuery 的契约一致。
  */
 /**
@@ -903,8 +922,8 @@ function agentPriorityEnabled() {
  * @param {Array} [history] 多轮上下文（见 buildModelHistory）
  * @param {{complex?:boolean}} [opts] complex 表示这是被判定器挑出来的复杂问题（阶段 3）：
  *   候选工具给全（比较/趋势要跨两个对象或跨时段，单域候选往往走不到）。
- *   **步数与观察预算都不动**：步数归 agentRunner 的 TIER_STEPS 管（7B 本来就是 8 步，
- *   这里若按计划写死 4 反而是砍半）；观察预算 2000 字同理 —— 宽的是"能多换一把工具"，
+ *   **步数与观察预算都不动**：步数归 agentRunner 的 TIER_STEPS 管（4B 本来就是 5 步、
+ *   8B 是 8 步，这里若按计划写死 4 反而是砍半）；观察预算 2000 字同理 —— 宽的是"能多换一把工具"，
  *   不是"能多塞数据"，上下文成本那一头不能跟着涨。
  */
 export async function tryAgent(question, history = [], { complex = false } = {}) {
@@ -924,9 +943,9 @@ export async function tryAgent(question, history = [], { complex = false } = {})
     // 复杂问题（阶段 3）**只放宽候选工具**；简单问题一个参数都不传，行为与之前逐字相同。
     //
     // ⚠️ 步数不动 —— 这是复查逮到的自己的 bug：计划 §6.3 写的"步数上限对复杂问题放宽至 4"
-    // 是按"默认 3 步"写的，而 agentRunner 的 `TIER_STEPS` 是 `{ plus: 3, strong: 8 }`：
-    // 能自动跑 Agent 的只有 7B（strong），它的默认步数**本来就是 8**。
-    // 照计划写 `maxSteps: 4` 等于把 7B 的思考预算**砍掉一半**，方向正好反。
+    // 是按"默认 3 步"写的，而 agentRunner 的 `TIER_STEPS` 是 `{ plus: 5, strong: 8 }`：
+    // **4B 与 8B 都能自动跑 Agent**（`agentAutoTier` 两档都放行），照计划写 `maxSteps: 4`
+    // 等于把它们的思考预算**砍掉一半**，方向正好反。
     // 要调步数就调 TIER_STEPS 那一处（一个数与档位放在一起，不是散在调用点）。
     ...(complex ? { candidates: candidatesFor(question, { complex: true }) } : {})
   })
@@ -1203,14 +1222,20 @@ export async function sendMessage(text, opts = {}) {
   let agentUsed = false
   let planUsed = false
   let engineCorrections = 0
-  /** 这一条兜底是不是"答不了、原因在档位"（决定气泡下面挂不挂「看档位对比」） */
+  /** 这一条兜底是不是"答不了、原因在档位"（决定气泡下面挂不挂档位/下载出口） */
   let tierGap = false
+  /**
+   * 那个出口该是哪一个（'' | 'download' | 'upgrade'）。
+   * 与 `tierGap` 分开两个字段是有意的：`tierGap` 是"要不要给出口"，
+   * 这个是"给哪个出口" —— 合成一个字符串会让"给了出口但动作认不出"变成静默无按钮。
+   */
+  let tierGapAction = ''
 
   // ②c 阶段 3：规则**命中**了、但这个问题判定为复杂 → 先让本地模型真思考一遍（Agent ReAct）。
   //     方向与下面那条 ②b 相反：②b 是"规则答不了，请模型兜底"；这条是"规则答得出，
   //     但一句话问了好几件事/要比、要看趋势，值得多想一遍"。
   //     三道保险：
-  //       ① 判定器说复杂只是**入场券** —— 门后还有档位（只有 7B 尝试）与引擎就绪两道门（tryAgent 内）；
+  //       ① 判定器说复杂只是**入场券** —— 门后还有档位（4B/8B 自动尝试）与引擎就绪两道门（tryAgent 内）；
   //       ② 它跑不出来（返回 null）就原样用**已经算好的规则答案**，秒回底线不破；
   //       ③ 结论还要过**第二份底稿**：与规则答案对账，对不上仍用规则答案
   //          （见 agentBridge.reconcileWithRuleAnswer —— 那条路的策略是"以规则答案为准"）。
@@ -1263,7 +1288,7 @@ export async function sendMessage(text, opts = {}) {
     // 多轮上下文交给 buildModelHistory（与 ②c 那条路同一份，见它的注释）
     const history = buildModelHistory()
 
-    // Agent 在最前面（第 3 期）：它能分多步，但每步都要一次生成 —— 所以只在 7B 自动尝试，
+    // Agent 在最前面（第 3 期）：它能分多步，但每步都要一次生成 —— 所以只在 4B/8B 自动尝试，
     // 而它跑不出来（档位不够 / 引擎没就绪 / 循环没给出答案）时**原样往下走**，
     // 后续的规划与单条查询一个字都没变。
     const agent = await tryAgent(q, history)
@@ -1341,14 +1366,27 @@ export async function sendMessage(text, opts = {}) {
   if (answer.tierGap) {
     const mState = noModel.value ? 'noModel' : llmState.value
     const kind = tierGapKind(mState)
-    const gapLines = tierGapLines({ tierId: opts.tierId, tierLabel: opts.tierLabel, modelState: mState })
+    // 上下文多带一个"本机当前装的是哪一档模型"：**它就是"该去下载还是该升级"的判据**
+    // （见 answerBuilders.tierGapRemedy）。不传它的后果是真实的指错路 ——
+    // 一个装了轻量档、档位本来就够的用户，会被劝去"升级到专业版"。
+    const gapCtx = {
+      tierId: opts.tierId,
+      tierLabel: opts.tierLabel,
+      modelState: mState,
+      modelTierId: llmTierId.value
+    }
+    const remedy = tierGapRemedy(gapCtx)
+    const gapLines = tierGapLines(gapCtx)
     if (gapLines.length) {
       answer.text = `${answer.text}\n${gapLines.join('\n')}`
       answer.plain = answer.plain ? `${answer.plain}；${gapLines.join('；')}` : gapLines.join('；')
-      // 按钮只在话术真的把原因指向档位时给：'wait'（还在加载）那一条说的是
-      // "等一下再问"，这时摆一个「看档位对比」是答非所问。分类与文案同源
-      // （tierGapKind 在 answerBuilders 里），不在这儿再判一遍 state。
+      // 按钮只在话术真的把原因指向档位/模型时给：'wait'（还在加载）那一条说的是
+      // "等一下再问"，这时摆一个出口是答非所问。分类与文案同源
+      // （tierGapKind / tierGapRemedy 都在 answerBuilders 里），不在这儿再判一遍 state。
       tierGap = kind !== '' && kind !== 'wait'
+      // 'download' → 跳「模型与联网」自己点两下；'upgrade' → 看档位对比（产品页）。
+      // 两件事给用户的东西完全不同，所以**必须由话术那一层决定**、界面只负责照做。
+      tierGapAction = tierGap && (remedy === 'download' || remedy === 'upgrade') ? remedy : ''
     }
   }
 
@@ -1443,6 +1481,13 @@ export async function sendMessage(text, opts = {}) {
      * 回复不了"还在正文里，读起来就是"说了原因却不给出路"。白名单里有它。
      */
     tierGap,
+    /**
+     * 出口的动作：'download' = 去「模型与联网」下载更大的模型（本机装小了，不用花钱）；
+     * 'upgrade' = 看档位对比（档位到顶，要更强的模型确实得升级）。
+     * **不落盘的话**重开会话后按钮会退化成默认那个（把"去下载"变成"去升级"）——
+     * 那正是这条功能最不该出的错，所以白名单里有它。
+     */
+    tierGapAction,
     // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
     note: viaModel ? (agentUsed ? MODEL_AGENT_NOTE : (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE)) : '',
     // AI 比对徽标（模块 A）：这条是哪种引擎答的 + 模型提议被档案纠正了几处。

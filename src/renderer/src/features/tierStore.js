@@ -14,7 +14,9 @@
  * 否则同一条规则会有两份，而分叉时两边都"看着对"。
  *
  * ── 试用（1.2）──────────────────────────────────────────────
- * 首启默认获得 30 天标准版全功能试用。试用记录存 localStorage
+ * 首启默认获得 30 天**旗舰版**全功能试用（体验版开放到强力档 8B 模型 ——
+ * 试用期的任务是让用户体验到"真正智能"的那一档，理由见 tierService.TRIAL_TIER）。
+ * 试用记录存 localStorage
  * （Electron 的 localStorage 在 userData 下，NSIS deleteAppDataOnUninstall:false
  * 时卸载重装不重置），形状：
  *   { startAt, endAt, used:true, everStartedAt, maxSeenTime, deviceId }
@@ -120,7 +122,7 @@ export const useTierStore = defineStore('tier', () => {
     return checkFeature(effectiveTier.value, key).ok
   }
 
-  /** 只要级别（'full' / 'basic' / 'keyword' / '3b' …） */
+  /** 只要级别（'full' / 'basic' / 'keyword' / '4b' …） */
   function levelOf(key) {
     return checkFeature(effectiveTier.value, key).level
   }

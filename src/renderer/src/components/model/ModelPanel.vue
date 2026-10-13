@@ -471,7 +471,7 @@ const CAP_LABELS = { narrate: '叙述', diagnose: '诊断', summarize: '摘要',
  * 已真正接线的能力：**叙述 + 规划**。
  *   · 叙述（narrate）—— utils/ai/narrate.js 的 narrateConclusion 已被
  *     chatSession 调用（权威结论上屏后异步润色），AI 助手每一轮都在用；
- *   · 规划（plan）—— utils/ai/planning.js 提供（3B/7B 挡位：把问题拆成
+ *   · 规划（plan）—— utils/ai/planning.js 提供（4B/8B 挡位：把问题拆成
  *     查询计划/写操作，数字仍由本机算出，写操作须经确认卡）。
  * 其余（diagnose / summarize / reason）仍是注册表声明但无调用点，
  * 加后缀、弱化配色才是如实展示。
@@ -938,6 +938,17 @@ function onToggleNarration(val) {
   if (val && llmAvailable() && status.value.state === 'idle') loadNow()
 }
 
+/**
+ * 组件是否已经卸载（审计 M21）。
+ *
+ * 进度订阅原先注册在**两次 await 之后**（`await refresh()` / `await listTiers()`），
+ * 而退订只挂在 `onBeforeUnmount` 上读 `unsubProgress` —— 于是在那两次 IPC 返回前
+ * 切走页面时：卸载钩子跑的时候 `unsubProgress` 还是那个空函数，随后注册的监听
+ * **永远不会被解除**。表现是反复进出模型页会累积订阅：同一条下载进度被回调 N 次
+ * （界面看不出异常），而且每一条都捏着已销毁组件的闭包。
+ */
+let disposed = false
+
 onMounted(async () => {
   // 这两步是这一页的**全部数据来源**（档位定义 + 下载清单）。
   // 原先它们裸着：任何一步抛出去，Vue 只往控制台写一句"Unhandled error during
@@ -952,6 +963,8 @@ onMounted(async () => {
     log('模型', '模型页加载失败：' + msg)
   }
   scanHardware() // 2.4：进页面即给出本机配置与推荐档位（不阻塞其它加载）
+  // 等数据回来的这段时间里组件可能已经卸载了：那就**别注册** —— 注册了也没人退订
+  if (disposed) return
   unsubProgress = onModelsProgress((p) => {
     // 失败态不再接进度：主进程那条下载可能还在收尾，迟到的进度事件会把
     // 「下载失败」的提示顶掉，让用户以为又正常了
@@ -970,7 +983,11 @@ onMounted(async () => {
   // 每次进来都会重新挂载、走一遍 onMounted，状态自然是最新的。
 })
 
-onBeforeUnmount(() => unsubProgress())
+onBeforeUnmount(() => {
+  // 先立旗子再退订：晚到的 mounted 续体会看到 disposed，从而不再注册（审计 M21）
+  disposed = true
+  unsubProgress()
+})
 </script>
 
 <style scoped>

@@ -225,10 +225,24 @@ watch(() => props.visible, (v) => {
   refreshSmtpStatus()
 })
 
+/**
+ * 发信相关的桥入口。
+ *
+ * ⚠️ preload **只暴露了一个全局名 `electronAPI`**，而发信这几个方法挂在它的
+ * `app` 命名空间下（见 preload/index.js）。这里原先写的是 `window.api.xxx` ——
+ * 那个全局名在**任何地方都没有被创建过**（全库 grep 只有本文件在用），
+ * 于是整个反馈邮件通道在真机上从未可用：
+ *   · `refreshSmtpStatus` 的 typeof 判据恒假 → 直接 return，设置卡不摊开；
+ *   · `sendCode` 的 `window.api.feedbackSendCode(...)` 会抛 TypeError
+ *     → 用户看到「发送验证码失败」，而真正的原因是桥的名字错了。
+ * 读代码看不出来：`window.api` 看起来就像一个正常的桥入口。
+ */
+const bridge = () => window.electronAPI && window.electronAPI.app
+
 async function refreshSmtpStatus() {
-  if (!isElectron() || typeof window.api?.feedbackGetSmtpStatus !== 'function') return
+  if (!isElectron() || typeof bridge()?.feedbackGetSmtpStatus !== 'function') return
   try {
-    const s = await window.api.feedbackGetSmtpStatus()
+    const s = await bridge().feedbackGetSmtpStatus()
     if (s && s.configured) {
       smtp.show = false
       if (s.user) smtp.form.user = String(s.user)
@@ -252,7 +266,7 @@ async function saveSmtp() {
   if (!validateSmtp()) return
   smtp.saving = true
   try {
-    const r = await window.api.feedbackSaveSmtp({
+    const r = await bridge().feedbackSaveSmtp({
       host: String(smtp.form.host).trim(),
       port: Number(smtp.form.port) || 465,
       // 465 是隐式 TLS；25/587 走 STARTTLS（secure=false，nodemailer 自己升级加密）
@@ -295,7 +309,7 @@ async function sendCode() {
   if (!(await ensureNet('feedback'))) return
   sendingCode.value = true
   try {
-    const r = await window.api.feedbackSendCode({ email: String(form.email || '').trim() })
+    const r = await bridge().feedbackSendCode({ email: String(form.email || '').trim() })
     if (!r || !r.ok) {
       if (r && r.needSetup) smtp.show = true // 首次使用：先填发件邮箱，存完自动补发
       else ElMessage.error(r?.reason || '发送验证码失败')
@@ -320,7 +334,7 @@ async function verifyCode() {
   errors.code = ''
   verifying.value = true
   try {
-    const r = await window.api.feedbackVerifyCode({
+    const r = await bridge().feedbackVerifyCode({
       email: String(form.email || '').trim(),
       code: String(form.code || '').trim()
     })
@@ -336,7 +350,7 @@ async function verifyCode() {
 
 async function collectDiagnosticsAttachment() {
   try {
-    const r = await window.api?.diagnostics({ 版本: props.appInfo?.['应用版本'], 页面: props.appInfo?.['当前页面'] })
+    const r = await window.electronAPI?.app?.diagnostics({ 版本: props.appInfo?.['应用版本'], 页面: props.appInfo?.['当前页面'] })
     if (r && r.ok && r.path) return { path: r.path, filename: '诊断信息.txt' }
   } catch (_) { /* 诊断拿不到就不附，不因此挡住反馈 */ }
   return null
@@ -367,7 +381,7 @@ async function sendMail() {
       if (att) attachments.push(att)
     }
     const email = String(form.email || '').trim()
-    const r = await window.api.feedbackSend({
+    const r = await bridge().feedbackSend({
       to: toEmail.value,
       subject: buildFeedbackSubject({ type: '其它', version: props.appInfo?.['应用版本'] }),
       body: bodyText(),

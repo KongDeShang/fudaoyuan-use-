@@ -276,7 +276,7 @@
           <div class="pref-row">
             <span class="pref-row__label">
               启动动画（开机过场 + 界面锁）
-              <el-tooltip content="与顶栏右上角的太阳/月亮图标是同一份设置，改哪边都一样；关掉后启动与托盘还原直接进界面锁。" placement="top">
+              <el-tooltip content="管的是启动过场动画（含界面锁那一段）。它与顶栏右上角的太阳/月亮图标**不是同一份设置**：那个改的是深浅色主题（theme-pref），这个改的是 startupAnim，改哪边都只影响自己那一件事。关掉后启动与托盘还原直接进界面锁，不再播过场。" placement="top">
                 <el-icon class="pref-info"><InfoFilled /></el-icon>
               </el-tooltip>
             </span>
@@ -299,16 +299,114 @@
             AI 思考（阶段 3 · 复杂问题 Agent 优先）：规则层答得出、但问题被判为"复杂"
             （跨域 / 比较 / 趋势 / 多条件）时，先让本地模型分多步真查一遍。
             **默认开**；关掉即完全回到"规则保底"的老行为，便于对比实测 ——
-            门后还有档位（只有 7B 尝试）与引擎就绪两道门，模型没就绪时这条开关不起作用。
+            门后还有档位（**增强档 4B / 强力档 8B 会自动尝试，轻量档 0.5B 不会**，
+            见 agentRunner 的 TIER_STEPS）与引擎就绪两道门，模型没就绪时这条开关不起作用。
           -->
           <div class="pref-row">
             <span class="pref-row__label">
               AI 思考（复杂问题先让本地模型多想一遍）
-              <el-tooltip content="一句话问了几件事、要对比、要看趋势时，先让本地模型分多步查一遍（推理过程显示在回答上方）；规则算出的答案始终是底线。模型档位低于 7B 时这条开关不起作用。" placement="top">
+              <el-tooltip content="一句话问了几件事、要对比、要看趋势时，先让本地模型分多步查一遍（推理过程显示在回答上方）；规则算出的答案始终是底线。轻量档（0.5B）不具备规划能力，装的是它时这条开关不起作用。" placement="top">
                 <el-icon class="pref-info"><InfoFilled /></el-icon>
               </el-tooltip>
             </span>
             <el-switch v-model="agentFirst" />
+          </div>
+        </el-card>
+
+        <!-- ── 界面锁（2.4）──
+             这张卡是"跳过设锁就永远没法再开""设了没法改/没法关""忘了 PIN 无解"
+             三件事的唯一出口（原先一件都没有，只剩 LockScreen 里那句
+             「跳过后随时可在『设置 → 应用锁』里再开」的空承诺）。
+             状态一律以主进程的 lock.json 为准（哈希只在那边算），这里只显示布尔。 -->
+        <el-card id="sec-lock" shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">🔒 界面锁</span>
+              <span class="card-badge">{{ lockState.pinSet ? '已开启' : '未开启' }}</span>
+            </div>
+          </template>
+
+          <p class="form-readonly" style="display:block; line-height:1.7">
+            启动时要输 4~6 位 PIN 才能进工作台 —— 挡的是"顺手点开这台电脑的人"。
+            它不加密数据（本机数据库文件仍可被 SQLite 工具直接打开），所以忘了 PIN
+            也丢不了数据：用设置时签发的「找回码」清掉锁即可。
+          </p>
+
+          <!-- 启动画面上的称呼（原先只能在首启那一次填，写错了没处改） -->
+          <div class="pref-row">
+            <span class="pref-row__label">启动画面上的称呼</span>
+            <el-input
+              v-model="lockNameDraft"
+              maxlength="20"
+              placeholder="可留空"
+              style="width: 200px"
+              @change="saveLockName"
+            />
+          </div>
+
+          <div class="lock-actions-row">
+            <el-button v-if="!lockState.pinSet" type="primary" @click="openLockForm('set')">
+              启用界面锁
+            </el-button>
+            <template v-else>
+              <el-button @click="openLockForm('change')">修改 PIN</el-button>
+              <el-button @click="openLockForm('clear')">关闭界面锁</el-button>
+            </template>
+            <span v-if="lockState.pinSet && !lockState.hasRecovery" class="form-readonly" style="display:inline">
+              这台的锁是旧版本设的，没有找回码 —— 改一次 PIN 就会补发一张。
+            </span>
+          </div>
+
+          <!-- 找回码：只在主进程刚签发的那一次显示（之后只剩哈希，取不回来） -->
+          <div v-if="lockIssuedCode" class="lock-issued">
+            <p>新的找回码（<strong>只显示这一次</strong>，请抄下来放好）：<code>{{ lockIssuedCode }}</code></p>
+            <p>忘记 PIN 时用它清掉界面锁，学生数据、谈话记录一条都不会动。</p>
+            <el-button link size="small" @click="lockIssuedCode = ''">我已抄下，收起</el-button>
+          </div>
+
+          <!-- 表单：三种模式共用一套字段（set / change / clear） -->
+          <div v-if="lockForm.mode" class="lock-form">
+            <div v-if="lockForm.mode !== 'set'" class="lock-field-row">
+              <el-input
+                v-model="lockForm.currentPin"
+                type="password"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="当前 PIN"
+                style="width: 160px"
+              />
+              <span class="form-readonly" style="display:inline">
+                {{ lockForm.mode === 'clear' ? '确认身份后才会摘掉这把锁' : '换 PIN 要先验旧 PIN' }}
+              </span>
+            </div>
+            <div v-if="lockForm.mode !== 'clear'" class="lock-field-row" style="margin-top:8px">
+              <el-input
+                v-model="lockForm.pin"
+                type="password"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="新 PIN（4~6 位数字）"
+                style="width: 160px"
+              />
+              <el-input
+                v-model="lockForm.pin2"
+                type="password"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="再输一次"
+                style="width: 160px"
+              />
+            </div>
+            <p class="lock-form__err">{{ lockForm.error }}</p>
+            <div class="lock-actions-row">
+              <el-button size="small" type="primary" :loading="lockForm.busy" @click="submitLockForm">
+                确认
+              </el-button>
+              <el-button size="small" :disabled="lockForm.busy" @click="closeLockForm">取消</el-button>
+              <span v-if="lockForm.mode !== 'clear'" class="form-readonly" style="display:inline">
+                确认后会给你一张新的找回码
+              </span>
+            </div>
           </div>
         </el-card>
       </section>
@@ -956,10 +1054,23 @@
             </div>
           </div>
 
+          <!-- 配了自建更新源但写错了，被忽略（审计 L6）。原先这件事完全不可见：
+               部署的人看到的现象是"怎么还是旧地址"，而真因一个字都没有。 -->
+          <el-alert
+            v-if="isElectronMode && updateS.source.ignoredOverride"
+            class="upd-alert"
+            type="warning"
+            :closable="false"
+            show-icon
+          >
+            <template #title>你配置的自建更新源被忽略了</template>
+            {{ updateS.source.ignoredOverride.error }}（这次用的是安装包内置的更新源；改好后重启应用生效）
+          </el-alert>
+
           <!-- 没有更新源：原样引用主进程给的那句话（它已经写清楚了"怎么办"），
                这里不再自己编一套说法，免得两处措辞分家。 -->
           <el-alert
-            v-if="isElectronMode && !updateS.source.ok && updateS.source.detail"
+            v-else-if="isElectronMode && !updateS.source.ok && updateS.source.detail"
             class="upd-alert"
             type="warning"
             :closable="false"
@@ -1084,8 +1195,8 @@
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { applyPref, readMirror } from '../utils/theme'
-import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, exportDiagnostics, openPath } from '../utils/ebridge'
+import { applyPref, useThemePref } from '../utils/theme'
+import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, factoryResetInfo, exportDiagnostics, openPath, getLockState, setLockPin, clearLockPin } from '../utils/ebridge'
 import { formatBytes } from '../utils/formatBytes'
 // 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
 import { demoModeOn } from '../utils/demoMask'
@@ -1162,6 +1273,7 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-class', tab: 'profile', title: '班级清单', kw: '班级 班主任 班级档案 名单' },
   { key: 'sec-semester', tab: 'profile', title: '学期与摸排', kw: '学期 摸排 心理 时间' },
   { key: 'sec-display', tab: 'profile', title: '显示模式', kw: '显示 主题 深色 浅色 配色 外观' },
+  { key: 'sec-lock', tab: 'profile', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
   { key: 'sec-models', tab: 'models', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '换机与备份', kw: '备份 换机 导出 导入 恢复 存档' },
   { key: 'sec-ai', tab: 'data', title: 'AI 记忆', kw: 'AI 记忆 对话 记录 记住' },
@@ -1379,8 +1491,11 @@ async function changeStrategy(value) {
     strategyBusy.value = false
   }
 }
-// 深浅偏好与顶栏图标共用 utils/theme.js 的同一份 localStorage，两边天然同步
-const themePref = ref(readMirror())
+// 深浅偏好与顶栏图标共用 utils/theme.js 的**同一个 ref**（审计 U1）。
+// 原先这里是"自己 ref(读一次 localStorage 的镜像)" —— 只在 setup 读一次，于是
+// "停在设置页用顶栏换主题"时这里的三选一仍高亮旧模式，再点一下还会把主题切回去。
+// 改成共用 ref 之后当场就同步。
+const themePref = useThemePref()
 
 /**
  * 数据统计（原备份页迁入数据管理）。
@@ -1743,6 +1858,102 @@ function onStartupAnimChange(v) {
     localStorage.setItem(STARTUP_ANIM_KEY, v ? 'on' : 'off')
   } catch (_) { /* 隐私模式写不进：当次会话仍生效 */ }
 }
+
+// ===== 界面锁（2.4）=====
+/**
+ * 界面锁设置卡。
+ *
+ * 这一小块之所以存在：界面锁原先**只在首启那一次能设**，跳过之后永久没有入口，
+ * 设了也没法改/没法关，忘了 PIN 更是彻底无解（LockScreen 里那句
+ * 「跳过后随时可在『设置 → 应用锁』里再开」是个从来没实现过的承诺）。
+ *
+ * 三条纪律：
+ *   · 状态只信主进程（`lock:get`）—— 哈希/盐一概不在渲染层；
+ *   · **找回码明文只出现一次**：主进程只在签发那一刻返回它，之后只剩哈希。
+ *     所以拿到就立刻显示、并明确告诉用户"只显示这一次"；
+ *   · 主进程返回的 `lockedFor`（退避）要如实显示成"还要等多少秒"，
+ *     不能一律说成"PIN 不正确"—— 那样用户会以为是自己记错了。
+ */
+const lockState = ref({ pinSet: false, onboarded: false, hasRecovery: false })
+const lockForm = ref({ mode: '', currentPin: '', pin: '', pin2: '', error: '', busy: false })
+const lockIssuedCode = ref('')
+const lockNameDraft = ref(String((store.settings && store.settings.lockName) || ''))
+
+async function refreshLockState() {
+  try {
+    const st = await getLockState()
+    lockState.value = {
+      pinSet: !!st.pinSet,
+      onboarded: !!st.onboarded,
+      hasRecovery: !!st.hasRecovery
+    }
+  } catch (_) { /* 浏览器预览：保持"未开启"，下面的按钮点了会如实报错 */ }
+}
+
+/** 启动画面上的称呼（只作标识、不参与鉴权，与首启那个输入框同一份数据） */
+function saveLockName() {
+  const n = String(lockNameDraft.value || '').trim()
+  if (String(store.settings?.lockName || '') === n) return
+  store.settings = { ...store.settings, lockName: n }
+  store.markDirty('settings')
+  ElMessage.success(n ? `启动画面会称呼你「${n}」` : '已清空启动画面的称呼')
+}
+
+function openLockForm(mode) {
+  lockForm.value = { mode, currentPin: '', pin: '', pin2: '', error: '', busy: false }
+}
+function closeLockForm() {
+  lockForm.value = { mode: '', currentPin: '', pin: '', pin2: '', error: '', busy: false }
+}
+
+/** 主进程的 reason → 一句人话（别把实现层的原因码丢给用户） */
+function lockReasonText(reason, fallback) {
+  if (reason === 'invalid') return 'PIN 需为 4-6 位数字'
+  if (reason === 'current-pin') return '当前 PIN 不正确'
+  if (reason === 'no-electron') return '网页预览模式没有界面锁'
+  return fallback
+}
+
+/** 退避：主进程连错多次后会拒一段时间，必须说出来（否则用户以为密码错了） */
+function lockLockedText(res) {
+  const sec = Number(res && res.lockedFor) || 0
+  return sec > 0 ? `连续输错太多次，请等 ${sec} 秒后再试` : ''
+}
+
+async function submitLockForm() {
+  const f = lockForm.value
+  const isSet = f.mode === 'set' || f.mode === 'change'
+  if (isSet) {
+    if (!/^\d{4,6}$/.test(f.pin)) { f.error = 'PIN 需为 4-6 位数字'; return }
+    if (f.pin !== f.pin2) { f.error = '两次输入不一致，请重来'; return }
+  }
+  // 换 PIN 与关锁都要先验旧 PIN（主进程还会再验一遍，见 lockStore）
+  if (f.mode !== 'set' && !/^\d{4,6}$/.test(f.currentPin)) { f.error = '请填当前 PIN'; return }
+
+  f.busy = true
+  f.error = ''
+  try {
+    const r = f.mode === 'clear'
+      ? await clearLockPin(f.currentPin)
+      : await setLockPin(f.pin, f.mode === 'change' ? f.currentPin : undefined)
+    if (r && r.ok) {
+      // 签发的新找回码：当场显示（主进程只在这一刻给得出来）
+      lockIssuedCode.value = r.recoveryCode || ''
+      await refreshLockState()
+      closeLockForm()
+      ElMessage.success(f.mode === 'clear' ? '界面锁已关闭' : (f.mode === 'change' ? 'PIN 已修改' : '界面锁已开启'))
+      return
+    }
+    f.error = lockLockedText(r) || lockReasonText(r && r.reason, '操作失败，请重试')
+  } catch (e) {
+    f.error = `操作失败：${(e && e.message) || e}`
+  } finally {
+    lockForm.value.busy = false
+  }
+}
+
+/** 和设置页其它卡一样：进页面就把真实状态拉一次（别显示上一次会话的旧状态） */
+refreshLockState()
 
 // 导出/导入流程统一在 utils/backupFlow.js（含加密、口令、落盘等待），
 // 此前本页与备份页各写一份，正是"字段集不一致 + 导入不落盘"两个缺陷的来源。
@@ -2251,9 +2462,16 @@ async function saveFeedbackPackage({ text, screenshots, includeDiagnostics }) {
 }
 
 async function factoryReset() {
+  // 先把"会清什么 / 会留什么"从主进程取回来（清单本体在 appIpc，界面只显示）——
+  // 原先只有一句"清除所有数据，此操作不可撤销"，而那句话**不准确**：备份、授权、
+  // 模型、用户自己导进来的资料都留着。含糊的措辞让用户最需要重置时不敢按，
+  // 或者按了之后以为附件也没了（审计 L2）。
+  const info = await factoryResetInfo()
+  const keepLine = info.keeps.length ? `\n\n会保留：${info.keeps.join('、')}。` : ''
+  const clearLine = info.clears.length ? `\n\n会清除：${info.clears.join('、')}。` : ''
   // 只有「确认框」该被 catch 吞掉：用户点「取消」时 EP 会 reject，那是正常路径。
   try {
-    await ElMessageBox.confirm('恢复出厂将清除所有数据，此操作不可撤销！确定继续吗？', '恢复出厂', {
+    await ElMessageBox.confirm(`恢复出厂${clearLine}${keepLine}\n\n此操作不可撤销，确定继续吗？`, '恢复出厂', {
       type: 'error',
       confirmButtonText: '确定恢复',
       cancelButtonText: '取消'
@@ -2721,4 +2939,14 @@ function downloadTemplate() {
 .feedback-config--row .fb-email-input { flex: 1; }
 .pref-info { margin-left: 4px; vertical-align: -2px; color: var(--el-text-color-secondary); cursor: help; font-size: 14px; }
 .fb-more { border-top: none; --el-collapse-border-color: transparent; }
+
+/* ===== 界面锁（2.4）===== */
+.lock-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lock-field-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lock-form { margin-top: 12px; padding: 12px; background: var(--card-2, #fafafa); border-radius: 10px; }
+.lock-form__err { color: #e5484d; font-size: 12.5px; margin: 6px 0 0; min-height: 17px; }
+.lock-issued { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 154, 46, 0.1); border: 1px solid rgba(255, 154, 46, 0.35); }
+.lock-issued code { font-size: 18px; font-weight: 700; letter-spacing: 3px; user-select: all; -webkit-user-select: all; }
+.lock-issued p { margin: 0 0 4px; font-size: 12.5px; color: var(--text-2); }
+.lock-issued p:last-child { margin-bottom: 0; }
 </style>

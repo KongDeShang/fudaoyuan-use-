@@ -41,14 +41,20 @@ const path = require('path')
 const fs = require('fs')
 const { randomUUID } = require('crypto')
 const { shell } = require('electron')
-const { isAllowedExt, extOf, MAX_BYTES } = require('./docsIpc')
+const { isAllowedExt, extOf, MAX_BYTES, safeFileName } = require('./docsIpc')
 
 /** 原名保留多长。Windows 单段路径上限 255，加上前缀留够余量。 */
 const MAX_NAME_CHARS = 80
 
-/** 清掉文件名里的控制字符与 Windows 非法字符 —— 只影响落盘名，记录里存的仍是原名 */
+/**
+ * 清掉文件名里的控制字符与 Windows 非法字符 —— 只影响落盘名，记录里存的仍是原名。
+ *
+ * 非法字符那一步**与资料库共用 docsIpc.safeFileName**（原先这里自己写了一份正则，
+ * 两边各写一份的代价就是资料库那边漏了 `:`，于是 ADS 能绕过扩展名白名单 —— 审计 L1）。
+ * 这里多做两件资料库不需要的事：去掉开头的点（`..pdf` 这类），以及按长度截断。
+ */
 function safeBaseName(name) {
-  const base = path.basename(String(name || '')).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim()
+  const base = safeFileName(path.basename(String(name || '')))
   const stripped = base.replace(/^\.+/, '') || 'file'
   if (stripped.length <= MAX_NAME_CHARS) return stripped
   const ext = extOf(stripped)

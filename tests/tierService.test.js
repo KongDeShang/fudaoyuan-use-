@@ -1,8 +1,16 @@
 import { describe, it, expect } from 'vitest'
 import {
   TIER_RANK, DEFAULT_TIER, TRIAL_TIER, isTierId, tierName,
-  levelOf, hasFeature, requiredTierFor, bestLevelOf, checkFeature, featureMatrix
+  levelOf, hasFeature, requiredTierFor, bestLevelOf, checkFeature, featureMatrix,
+  MODEL_TIER_ORDER, MODEL_TIER_NAMES, MODEL_TIER_BY_LEVEL, maxModelTierFor,
+  modelTierIndex, modelTierName
 } from '../src/renderer/src/features/tierService'
+// 主进程那道"未激活能下多大模型"的闸门。跨进程 import 一个 CommonJS 模块
+// 在这里是刻意的：这两处常量必须一致，而它们之间没有别的连接点。
+import { UNACTIVATED_TIER } from '../src/main/llm/modelAccess'
+// 模型档位的**唯一真源**（主进程）：下面要拿它验渲染层那张映射表没有抄歪。
+import { TIERS } from '../src/main/llm/ModelRegistry'
+import { FEATURE_FLAGS, TIER_IDS } from '../src/renderer/src/features/featureFlags'
 
 /**
  * 档位判定 —— 这里逐行钉住《下一阶段总计划》里那张「核心开关一览」表。
@@ -18,9 +26,15 @@ describe('档位序', () => {
     expect(TIER_RANK).toEqual({ basic: 0, standard: 1, pro: 2, team: 3, flagship: 4 })
   })
 
-  it('没有授权时算基础版；试用期给标准版全功能（1.2 关键修正：30 天标准版试用）', () => {
+  it('没有授权时算基础版；体验版（30 天试用）给旗舰版全开 —— 含强力档 8B 模型', () => {
     expect(DEFAULT_TIER).toBe('basic')
-    expect(TRIAL_TIER).toBe('standard')
+    // 产品决策：试用期的任务是让用户体验到"真正智能"的那一档，而那一档就是
+    // 强力档（Qwen3-8B + agent + RAG）。收成标准版会连 `ai.nlWrite` 一起失效。
+    expect(TRIAL_TIER).toBe('flagship')
+    // 与**主进程**那道下载闸门必须逐字一致：两处不同步的表现是
+    // "界面上「下载」能点，主进程把它拒掉"，而用户只看到一句话。
+    // 这条断言是这两处唯一的连接点 —— 改一处忘另一处，这里就红。
+    expect(TRIAL_TIER).toBe(UNACTIVATED_TIER)
   })
 
   it('认不出的档位 id 不当成合法值（否则会算出一个"什么都没有"的幽灵档位）', () => {
@@ -60,9 +74,11 @@ describe('核心开关一览：逐行核对', () => {
   })
 
   it('同一功能分档深浅的四条，级别逐档对得上', () => {
-    // 模型档位上限：不是"有没有"，是"能到多大"
+    // 模型档位上限：不是"有没有"，是"能到多大"。
+    // 级别的字面量与档位表里的参数量一致（v2.4 换成 Qwen3-4B/8B 之后是 '4b'；
+    // 这里曾经是 '3b' —— 与 featureFlags / tierDoc 一起由 tests/tierNamingDrift.test.js 对账）
     expect(levelOf('basic', 'ai.modelTier')).toBe('0.5b')
-    expect(levelOf('standard', 'ai.modelTier')).toBe('3b')
+    expect(levelOf('standard', 'ai.modelTier')).toBe('4b')
     expect(levelOf('pro', 'ai.modelTier')).toBe('unlimited')
     expect(bestLevelOf('ai.modelTier')).toBe('unlimited')
     // 政策采集：基础版手动，标准版起自动
@@ -109,5 +125,51 @@ describe('checkFeature：界面拿到的每一样都在一处拼好', () => {
 
   it('旗舰版全开', () => {
     expect(featureMatrix('flagship').every(x => x.ok)).toBe(true)
+  })
+})
+
+/**
+ * 模型档位映射（渲染层新增的那张表）。
+ *
+ * 它的用途是回答"答不了这个问题时，用户该去**下载**还是该去**升级**"——
+ * 点错的表现是一句指错路的话（让本来就够用的用户去花钱），所以两件事都要钉住：
+ *   ① 渲染层的 id 与中文名必须与主进程 ModelRegistry.TIERS **逐字一致**；
+ *   ② `ai.modelTier` 那一栏的每个 level 都必须能映射到真实档位，且映射表里
+ *      不许留没人用的 level —— 那意味着有人改了开关表而这里没跟上。
+ */
+describe('模型档位映射：与主进程 ModelRegistry 同源', () => {
+  it('id 顺序与中文名逐字对齐', () => {
+    expect(MODEL_TIER_ORDER).toEqual(TIERS.map(t => t.id))
+    for (const t of TIERS) {
+      expect(MODEL_TIER_NAMES[t.id], `缺少 ${t.id} 的中文名`).toBe(t.name)
+    }
+    expect(modelTierIndex('light')).toBe(0)
+    expect(modelTierIndex('strong')).toBe(2)
+    expect(modelTierIndex('nope')).toBe(-1)
+    expect(modelTierName('plus')).toBe('增强档')
+    expect(modelTierName('nope')).toBe('')
+  })
+
+  it('ai.modelTier 的每个 level 都能映射，且没有多余的 level', () => {
+    const flag = FEATURE_FLAGS.find(f => f.key === 'ai.modelTier')
+    expect(flag, '档位表里没有 ai.modelTier').toBeTruthy()
+    for (const tierId of TIER_IDS) {
+      const lv = flag.tiers[tierId]
+      if (lv == null) continue
+      expect(MODEL_TIER_BY_LEVEL[lv], `${tierId} → 未登记的 level「${lv}」`).toBeTruthy()
+    }
+    const used = new Set(Object.values(flag.tiers).filter(Boolean))
+    for (const lv of Object.keys(MODEL_TIER_BY_LEVEL)) {
+      expect(used.has(lv), `映射表里的「${lv}」已经没人用了`).toBe(true)
+    }
+  })
+
+  it('这一档最多能下到哪一档模型', () => {
+    expect(maxModelTierFor('basic')).toBe('light')
+    expect(maxModelTierFor('standard')).toBe('plus')
+    for (const t of ['pro', 'team', 'flagship']) expect(maxModelTierFor(t), t).toBe('strong')
+    // 认不出就不猜
+    expect(maxModelTierFor('nope')).toBe(null)
+    expect(maxModelTierFor('')).toBe(null)
   })
 })

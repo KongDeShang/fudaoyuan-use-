@@ -105,13 +105,36 @@ describe('buildZongceRankMap + rankOf：与逐人全表扫的老写法逐条对�
     }
   })
 
-  it('同分不并列：谁在 store.students 里靠前，谁的名次数字小', () => {
-    // 张伟与王强同为 88。班级榜按表内顺序排序（稳定排序），所以是
-    // 李娜 1、张伟 2、王强 3 —— 不是两人都第 2。这是**老写法就有的**口径，
-    // 索引化只是照搬；这里连同 rankByScan 一起钉住，免得以后谁"顺手改成并列"。
+  /**
+   * 审计 M4（与 studentRank.test.js 同一条改动）：同分原先不并列。
+   *
+   * 旧断言是「李娜 1、张伟 2、王强 3」，并特意写了"免得以后谁顺手改成并列"。
+   * 现在改成并列：张伟与王强同为 88 → **都是第 2 名**，下一位才是第 4 名。
+   * 理由写在 utils/rankAssign.js 的文件头：同分不同名次会印出"分数一样、
+   * 名次不同"的自相矛盾结果，而且名次会随学生表的导入顺序变化。
+   */
+  it('同分并列同名次，并列之后跳号（张伟/王强同为 88 → 都是第 2 名）', () => {
     expect(rankOf(map, { name: '李娜', class: '计算机1班' }, TERM_A, 'class')).toBe(1)
     expect(rankOf(map, { name: '张伟', class: '计算机1班' }, TERM_A, 'class')).toBe(2)
-    expect(rankOf(map, { name: '王强', class: '计算机1班' }, TERM_A, 'class')).toBe(3)
+    expect(rankOf(map, { name: '王强', class: '计算机1班' }, TERM_A, 'class')).toBe(2)
+    // 老写法（逐人全表扫）必须一致
+    expect(rankByScan(STUDENTS, ZONGCE, { name: '王强', class: '计算机1班' }, TERM_A, 'class')).toBe(2)
+  })
+
+  it('总分读不出来的记录不进名次表（不是 0 分、也不占名次）', () => {
+    const students = [
+      { name: '甲', class: 'A', major: 'M' },
+      { name: '乙', class: 'A', major: 'M' }
+    ]
+    const zongce = [
+      { studentName: '甲', term: 'T', total: '' },
+      { studentName: '乙', term: 'T', total: '60' }
+    ]
+    const m = buildZongceRankMap(students, zongce, buildZongceIndex(zongce))
+    // 甲"没有数据" → 没有名次（原先会被当成 0 分排在乙后面，拿第 2 名）
+    expect(rankOf(m, students[0], 'T', 'class')).toBe(null)
+    expect(rankOf(m, students[1], 'T', 'class')).toBe(1)
+    expect(rankByScan(students, zongce, students[0], 'T', 'class')).toBe(null)
   })
 
   it('班级榜只算同班；专业榜只算同专业', () => {

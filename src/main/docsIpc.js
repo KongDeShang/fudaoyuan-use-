@@ -55,6 +55,27 @@ function extOf(name) {
   return m ? m[1].toLowerCase() : ''
 }
 
+/**
+ * 落盘文件名的净化：清掉 Windows 非法字符（其中 `:` 尤其要紧）。
+ *
+ * ⚠️ `:` 不是"看着别扭"而已（审计 L1）。NTFS 上 `evil.exe:foo.pdf` 是**备用数据流**
+ * （ADS）：扩展名判据看到的是末尾那个 `pdf`，于是放行；真正落到磁盘上的基文件却是
+ * `documents/evil.exe`（0 字节），内容进了那条流里。后果是"白名单只放行不会执行
+ * 代码的类型"这句话被绕过，目录里还多出一个可执行后缀的空文件
+ * （`docs:readAll` 照常把它当正常资料列出来）。
+ *
+ * 同一个 userData 下的 `recordFilesIpc`（政策库 / 竞赛附件）早就在做
+ * `[<>:"/\\|?*] → _`，只有资料库这边漏了 —— 现在两边共用这一个函数。
+ */
+function safeFileName(name) {
+  return String(name || '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim()
+}
+
+/** 名称里是否带着 NTFS 数据流的冒号（基线文件的 basename 不该有它） */
+function hasStreamSeparator(name) {
+  return String(name || '').includes(':')
+}
+
 function isAllowedExt(name) {
   return ALLOWED_EXT.has(extOf(name))
 }
@@ -79,7 +100,8 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
 
   ipcMain.handle('docs:addFile', async (event, payload) => {
     assertTrusted(event)
-    const name = path.basename(String((payload && payload.name) || ''))
+    // basename 先砍掉目录部分，再净化非法字符（`:` 就是 ADS 那条路，见 safeFileName）
+    const name = safeFileName(path.basename(String((payload && payload.name) || '')))
     if (!name || name === '.' || name === '..') throw new Error('文件名无效')
     if (!isAllowedExt(name)) {
       throw new Error(`不支持的文件类型：${extOf(name) ? '.' + extOf(name) : '（无扩展名）'}`)
@@ -111,6 +133,9 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
     if (!target) throw new Error('路径越界')
     // 目录里已有的历史文件同样过白名单：不给自己留"绕过写入侧"的口子
     if (!isAllowedExt(target)) throw new Error('不支持的文件类型，已拒绝打开')
+    // 数据流写法同样拒（审计 L1）：`evil.exe:foo.pdf` 的 basename 带冒号，
+    // 打开它等于打开那个**基文件**（可执行后缀），而不是用户以为的那份资料
+    if (hasStreamSeparator(path.basename(target))) throw new Error('文件名非法，已拒绝打开')
     const err = await open(target)
     if (err) throw new Error(String(err))
     return { ok: true }
@@ -145,4 +170,8 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
   })
 }
 
-module.exports = { registerDocsIpc, isAllowedExt, extOf, ALLOWED_EXT, MAX_BYTES }
+module.exports = {
+  registerDocsIpc, isAllowedExt, extOf, ALLOWED_EXT, MAX_BYTES,
+  // 落盘文件名的净化：recordFilesIpc 也用它（原先那边自己写了一份正则）
+  safeFileName
+}

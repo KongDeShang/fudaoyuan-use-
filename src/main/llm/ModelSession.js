@@ -108,7 +108,7 @@ class ModelSession {
    * 2.3.4 · F8：判 `model || completion` 而不是只判 completion。
    * load 的链路是 loadModel → createContext → LlamaCompletion，createContext 中途
    * 抛错时 model 已在、completion 还没建 —— 旧判定下 loaded=false，llmEngine 的
-   * switchModel 与 disposeSession 都会跳过释放，旧 GGUF 的 mmap 一直占着（7B 档
+   * switchModel 与 disposeSession 都会跳过释放，旧 GGUF 的 mmap 一直占着（8B 档
    * 约 4-5GB 虚拟内存）直到下一次成功 load 或进程退出。
    */
   get loaded() {

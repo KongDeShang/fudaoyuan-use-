@@ -28,7 +28,7 @@ const { registerUpdateIpc } = require('./updateIpc')
 const { createNetGuard } = require('./netGuard')
 const { registerNetIpc } = require('./netIpc')
 const { registerLicenseIpc } = require('./licenseIpc')
-const { licenseStatus } = require('./license')
+const { licenseStatus, localDate } = require('./license')
 const { registerFeedbackIpc } = require('./feedbackIpc')
 const { registerHardwareIpc } = require('./hardwareIpc')
 const { registerLockIpc } = require('./startup/lockStore')
@@ -247,7 +247,10 @@ function registerIpc() {
     ipcMain,
     assertTrusted,
     userDataDir: () => app.getPath('userData'),
-    nowIso: () => new Date().toISOString().slice(0, 10)
+    // ⚠️ 必须是**本地**日期串：激活码的 exp 是本地语义的 YYYY-MM-DD，
+    // 而 `toISOString().slice(0,10)` 是 UTC —— 东八区凌晨会让已过期的授权多用 8 小时。
+    // 见 license.localDate 的说明（backupIpc / preUpdateBackup 都记过这条）。
+    nowIso: () => localDate()
   })
 
   // 硬件检测（2.4）：模型中心/试用预览页共用同一份采集与档位推荐

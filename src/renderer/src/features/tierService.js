@@ -27,15 +27,27 @@ export const TIER_RANK = Object.fromEntries(TIER_IDS.map((id, i) => [id, i]))
 export const DEFAULT_TIER = 'basic'
 
 /**
- * 试用期给到的档位。
+ * 体验版（30 天试用）给到的档位：**旗舰版全开**。
  *
- * 产品决策是「30 天标准版全功能试用」，可批次 0 的硬约束是**不改变任何功能行为**
- * —— 而现在的应用是全功能跑着的。所以这一版把试用期定在**旗舰版**（全开），
- * 保证开关接上去之后没有任何一个功能因此消失。
- * B3 落地试用钩子时若要收成"30 天标准版"，改这一个常量即可 ——
- * 这也是为什么它单独在这里、而不是散在 store 里。
+ * ── 为什么是旗舰版，而不是标准版 ─────────────────────────────
+ * 两条理由，第二条是这次改回来的直接原因：
+ *
+ *   ① **产品**：试用期的唯一任务是让用户判断"这套 AI 值不值得买"。
+ *      而"值不值"全靠强力档（Qwen3-8B + agent + RAG）体现 —— 把它锁在门外，
+ *      用户试到的只是"规则引擎 + 会说人话"，判断出来的当然是不值。
+ *      所以体验版必须开放到**最强的那一档模型**。
+ *   ② **一致性**：标准版会让「自然语言改数据」(`ai.nlWrite`，pro 档能力)
+ *      在**整段试用期里失效** —— 用户能拿到确认卡，一点「确认」就报"升级到专业版"。
+ *      那是"界面允许他做、主进程又不给做"的坏形态。旗舰版把这一类断裂一次消掉。
+ *
+ * 与本项目"基础版是完整工具、数据不分档"的两条原则也不冲突：
+ * 这里只影响**试用期**，试用结束仍然干净落回已购档位（`DEFAULT_TIER`）。
+ *
+ * ⚠️ 改这一个常量**不足以**开放强力档下载：主进程还有一道独立闸门
+ * （`src/main/llm/modelAccess.js` 的 `UNACTIVATED_TIER`），它看不到渲染层的试用记录，
+ * 必须一起改。两处不同步的表现是"界面上按钮能点，下载被主进程拒掉"。
  */
-export const TRIAL_TIER = 'standard'
+export const TRIAL_TIER = 'flagship'
 
 export function isTierId(x) {
   return Object.prototype.hasOwnProperty.call(TIER_RANK, x)
@@ -86,6 +98,49 @@ export function bestLevelOf(key) {
     if (lv != null) return lv
   }
   return null
+}
+
+/* ─────────────────── 模型档位（本地模型的"能下多大"）───────────────────
+ *
+ * 这一小节的唯一用途：判断"AI 答不了这个复杂问题时，用户该做的到底是
+ * **去下载一个更大的模型**，还是**升级档位**"。这两件事给用户的东西完全不同 ——
+ * 前者他现在就能自己解决（点两下、等下载），后者要花钱。
+ *
+ * 判据必须从 `ai.modelTier` 那一栏现算，不能另写一张表：
+ *   · `MODEL_TIER_BY_LEVEL` 的**键**就是 featureFlags 里 `ai.modelTier.tiers` 的取值；
+ *   · 它的**值**与中文名必须与 `src/main/llm/ModelRegistry.js` 的 `TIERS` 一致。
+ * 两处各有一组测试钉着（tests/tierService.test.js 里那条跨进程序用），
+ * 所以这里既不需要、也不允许再抄一份"哪一档多少参数"。
+ * ------------------------------------------------------------------------- */
+
+/** 由低到高。顺序即档次，比较大小靠它，**不要重排**（ModelRegistry 的 TIERS 同序）。 */
+export const MODEL_TIER_ORDER = ['light', 'plus', 'strong']
+
+/** `ai.modelTier` 的 level 字符串 → 那一档**能下到的最大模型档位 id** */
+export const MODEL_TIER_BY_LEVEL = { '0.5b': 'light', '4b': 'plus', unlimited: 'strong' }
+
+/** 模型档位的中文名（与 ModelRegistry.TIERS[].name 一致，见上面那条说明） */
+export const MODEL_TIER_NAMES = { light: '轻量档', plus: '增强档', strong: '强力档' }
+
+/** 模型档位在"由小到大"里的下标；认不出返回 -1（调用方据此"不猜"） */
+export function modelTierIndex(id) {
+  return MODEL_TIER_ORDER.indexOf(String(id == null ? '' : id))
+}
+
+/** 模型档位中文名；认不出返回空串 */
+export function modelTierName(id) {
+  return MODEL_TIER_NAMES[String(id == null ? '' : id)] || ''
+}
+
+/**
+ * 这个授权档位**最多**能下到哪一档模型。
+ * @param {string} tier 授权档位 id（basic/standard/pro/team/flagship）
+ * @returns {string|null} 'light'|'plus'|'strong'；档位认不出返回 null（调用方不猜）
+ */
+export function maxModelTierFor(tier) {
+  const lv = levelOf(tier, 'ai.modelTier')
+  if (lv == null) return null
+  return MODEL_TIER_BY_LEVEL[lv] || null
 }
 
 /**

@@ -14,11 +14,13 @@
  *
  * ## 档位与轮数
  *
- * | 档位 | 轮数 | 依据 |
- * |---|---|---|
- * | light（0.5B） | 0 = 不跑 | 1024 上下文 + 没有 plan 能力（与 ModelRegistry 一致） |
- * | plus（3B） | 3 | 2048 上下文，多轮很快就满 |
- * | strong（7B） | 8 | 4096 上下文，够跑完一个多步问题 |
+ * | 档位 | 轮数 | 观察预算 | 依据 |
+ * |---|---|---|---|
+ * | light（0.5B） | 0 = 不跑 | — | 上下文小且没有 plan 能力（与 ModelRegistry 一致） |
+ * | plus（4B） | 5 | 2000 字 | 4096 上下文；原先的 3 轮是按老 3B（2K 上下文）定的 |
+ * | strong（8B） | 8 | 6000 字 | 8192 上下文，装得下更多工具观察 |
+ *
+ * 具体数字与"为什么观察预算比轮数更关键"写在下面 TIER_STEPS / TIER_OBSERVATION_CHARS。
  *
  * ## 生成模式用 structured，不是 narrate
  *
@@ -27,7 +29,7 @@
  * 的系统提示正面压住，模型只会把指令复述回来。
  */
 import { llmAvailable, llmStatus, llmGenerate } from '../llmClient'
-import { runAgentLoop, DEFAULT_MAX_STEPS } from './agentLoop'
+import { runAgentLoop, DEFAULT_OBSERVATION_BUDGET } from './agentLoop'
 
 /** 结构化的那一档系统提示（见 llmEngine 的 MODE_SYSTEM_PROMPTS） */
 /**
@@ -69,11 +71,37 @@ export function withDeadline(p, ms, onTimeout) {
 
 export const AGENT_MODE = 'structured'
 
-const TIER_STEPS = { plus: DEFAULT_MAX_STEPS, strong: 8 }
+/**
+ * 每档模型的 Agent 预算（2.4 起按档位给，不再共用一套）。
+ *
+ * | 档位 | 轮数 | 观察预算 | 依据 |
+ * |---|---|---|---|
+ * | light（0.5B） | 0 = 不跑 | — | 1024→2048 上下文 + 没有 plan 能力，撑不起结构化规划 |
+ * | plus（4B）  | 5 | 2000 字 | 4B 有 4096 上下文；原先的 3 轮是按"2K 上下文的老 3B"定的 |
+ * | strong（8B）| 8 | **6000 字** | 8192 上下文，2000 字只够查一两次就被预算掐停 |
+ *
+ * ⚠️ **观察预算比轮数更影响"看起来聪不聪明"**：预算太小的话，模型查到第二把工具时
+ * 循环就被 `budget` 掐停、整条回答被丢弃（回退成规则答案）—— 用户看到的是
+ * "8B 也就那样"，而真实原因是它**没被允许把数据读完**。上下文越大的档，
+ * 这个预算就该越宽，否则强档的唯一优势（装得下更多观察）根本用不上。
+ *
+ * 6000 这个数**算过账**（不是拍的）：整个 transcript 每一步都会重拼进 prompt，
+ * 所以按"最坏情况"估 —— 中文约 1.5 字/token，6000 字观察 ≈ 4000 token；
+ * 加上工具清单与格式说明（数百 token）与 strong 的输出预留（tier.maxTokens 2048）
+ * ≈ 6900 token，仍在 8192 的上下文里，留约一千 token 余量。
+ * 真的顶出去也不会给出错答案：循环会以具名原因收口、回退到规则层答案。
+ */
+const TIER_STEPS = { plus: 5, strong: 8 }
+const TIER_OBSERVATION_CHARS = { plus: DEFAULT_OBSERVATION_BUDGET, strong: 6000 }
 
 /** 这一档跑几轮。0 = 这一档不做 Agent（0.5B）。 */
 export function maxStepsFor(tier) {
   return TIER_STEPS[String(tier || '')] || 0
+}
+
+/** 这一档累计允许多少字的工具观察（认不出的档位退回默认预算，不放大） */
+export function observationBudgetFor(tier) {
+  return TIER_OBSERVATION_CHARS[String(tier || '')] || DEFAULT_OBSERVATION_BUDGET
 }
 
 /** 这一档支不支持 Agent（界面据此决定要不要显示入口） */
@@ -139,6 +167,9 @@ export async function runAgent({ question, store, tier = 'basic', candidates, ma
   return runAgentLoop({
     question, store, candidates, onEvent,
     step: step || createModelStep(),
-    maxSteps: budget
+    maxSteps: budget,
+    // 观察预算**按档位给**（见 TIER_OBSERVATION_CHARS）：强档装得下更多观察，
+    // 给它和老 3B 一样的 2000 字，等于让它查到一半就被掐停。
+    maxObservationChars: observationBudgetFor(tier)
   })
 }

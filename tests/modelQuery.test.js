@@ -34,6 +34,71 @@ const STORE = {
 
 const run = (q, store = STORE) => runModelQuery(JSON.stringify(q), store)
 
+/**
+ * 审计 M6：单学生查询原先用 `studentName.includes(name)` 筛记录 ——
+ * 查「张伟」会把**张伟杰**的记录一起算进来，结论写成「"张伟"在成绩共 N 条」，
+ * 数字有出处、句子也通顺，只有那个 N 是错的。
+ * 名册口径在同一个项目里只有一处：`studentQuery.resolveStudentMatches`
+ * 用的是**整名相等**。这里把三条边界都钉住。
+ */
+describe('queryByStudent：姓名按整名相等（审计 M6）', () => {
+  const NAMES = {
+    students: [{ name: '张伟' }, { name: '张伟杰' }, { name: '张伟明' }, { name: '李娜' }],
+    scores: [
+      { studentName: '张伟', subject: '数学', score: 92, fullScore: 100 },
+      { studentName: '张伟杰', subject: '数学', score: 88, fullScore: 100 },
+      { studentName: '张伟杰', subject: '英语', score: 76, fullScore: 100 },
+      { studentName: '张伟明', subject: '数学', score: 60, fullScore: 100 },
+      { studentName: '李娜', subject: '数学', score: 55, fullScore: 100 }
+    ]
+  }
+
+  it('整名相等：查「张伟」只算张伟的，不吃掉张伟杰/张伟明的记录', () => {
+    const a = run({ op: 'queryByStudent', collection: 'scores', studentName: '张伟' }, NAMES)
+    const text = a.lines.join('')
+    expect(text).toContain('「张伟」在成绩共 1 条')
+    expect(text, '张伟杰的记录混进来了').not.toContain('张伟杰')
+  })
+
+  it('唯一的部分匹配仍然能用（名册里只有「张伟杰」时问「张伟」）', () => {
+    const store = {
+      students: [{ name: '张伟杰' }],
+      scores: [{ studentName: '张伟杰', subject: '数学', score: 88, fullScore: 100 }]
+    }
+    const a = run({ op: 'queryByStudent', collection: 'scores', studentName: '张伟' }, store)
+    // 结论里写**名册里的名字**，用户才核对得上
+    expect(a.lines.join('')).toContain('「张伟杰」在成绩共 1 条')
+  })
+
+  it('多候选时**不猜**：如实说匹配到多个人、请说全名', () => {
+    // 名册与记录里都没有"张伟"，只有两个以它开头的名字 → 多候选。
+    // ⚠️ 记录里也不能有"张伟"：只要有一处整名相等，就该按整名相等答（那是另一条用例）
+    const store = {
+      students: [{ name: '张伟杰' }, { name: '张伟明' }],
+      scores: [
+        { studentName: '张伟杰', subject: '数学', score: 88, fullScore: 100 },
+        { studentName: '张伟明', subject: '数学', score: 60, fullScore: 100 }
+      ]
+    }
+    const b = run({ op: 'queryByStudent', collection: 'scores', studentName: '张伟' }, store)
+    const text = b.lines.join('')
+    expect(text).toContain('匹配到多个人')
+    expect(text).toContain('张伟杰')
+    expect(text).toContain('张伟明')
+    expect(text).toContain('请说全名')
+    expect(b.isEmpty).toBe(true)
+    // 而精确命中的那一条不受影响（同名册里有"张伟"时走整名相等）
+    expect(run({ op: 'queryByStudent', collection: 'scores', studentName: '张伟' }, NAMES).lines.join(''))
+      .toContain('共 1 条')
+  })
+
+  it('完全查不到 → 如实说没有记录（沿用原文案）', () => {
+    const a = run({ op: 'queryByStudent', collection: 'scores', studentName: '赵六' }, NAMES)
+    expect(a.lines.join('')).toContain('没有「赵六」的记录')
+    expect(a.isEmpty).toBe(true)
+  })
+})
+
 /* ───────────────────── ② schema 校验 ───────────────────── */
 
 describe('validateQuery：凡 schema 没登记的一律拒绝', () => {
