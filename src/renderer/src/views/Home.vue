@@ -139,6 +139,9 @@
               </button>
             </div>
 
+            <!-- 一横条 AI 输入框（K3）：首页只留这一条，提交即在右侧抽屉里问答 -->
+            <AiPromptBar />
+
             <div class="ws-cards">
               <button class="ws-cap" @click="$router.push('/tasks')">
                 <span class="ws-cap__icon"><el-icon><List /></el-icon></span>
@@ -224,6 +227,7 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiChatPanel from '../components/ai/AiChatPanel.vue'
+import AiPromptBar from '../components/home/AiPromptBar.vue'
 import BigScreenGrid from '../components/home/BigScreenGrid.vue'
 import { exportConversation } from '../utils/ai/chatSession'
 import {

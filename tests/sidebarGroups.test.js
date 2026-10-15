@@ -157,11 +157,30 @@ describe('批次六 · 两个域隐去侧边栏入口（不是删域）', () => 
     expect(routePaths).toContain('/health')
   })
 
-  it('「系统」这一组还剩 AI 助手 / 操作日志 / 设置，没有因为撤两行变成空组', () => {
+  it('「系统」这一组还有 操作日志 / 设置，没有因为撤两行变成空组', () => {
     const sys = getMenus().find(g => g.name === '系统')
     expect(sys, '没有「系统」这一组').toBeTruthy()
     const labels = sys.items.map(i => i.label)
     expect(labels).toContain('设置')
     expect(labels.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+/**
+ * K 批（2026-10-15）· AI 入口方向反转：原来是「系统组 + hidden」（侧边栏不挂入口），
+ * 现在侧栏是**第一入口**——进「工作台」组第一位，点击进 /ai 整页（用户拍板）。
+ * 另一头也钉住：路由必须还在（命令面板、快捷键、旧通知都指向 /ai）。
+ */
+describe('AI 助手进侧边栏（K1）', () => {
+  it('/ai 出现在「工作台」组的第一位，标签为「AI 助手」', () => {
+    const work = getMenus().find(g => g.name === '工作台')
+    expect(work, '没有「工作台」这一组').toBeTruthy()
+    expect(work.items[0].path).toBe('/ai')
+    expect(work.items[0].label).toBe('AI 助手')
+  })
+
+  it('域不再 hidden：菜单与路由同时存在', () => {
+    expect(getRoutes().map(r => r.path)).toContain('/ai')
+    expect(getDomains().map(d => d.id)).toContain('ai')
   })
 })
