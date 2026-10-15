@@ -1,4 +1,9 @@
 {
+  // ⚠️ 本配置全量跑有 4000+ 存量错误，**不直接挂门禁**（P0-5 棘轮）。
+  // 日常入口是 scripts/strict-ratchet.mjs：
+  //   npm run typecheck:strict         校验（清单内不许回退、零错误文件必须入列）
+  //   npm run typecheck:strict:update  把当前零错误文件并入 scripts/strict-files.json
+  // 全量存量报告：npm run typecheck:strict:all
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "strict": true,
