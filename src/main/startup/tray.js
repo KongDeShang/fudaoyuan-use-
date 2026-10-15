@@ -14,8 +14,8 @@
  * 而"退出后台运行"这件事，在原来 `window-all-closed → app.quit()` 的写法下
  * 根本不成立——点关闭窗口就直接退出了。所以这里先补"最小化到托盘后台驻留"：
  *   · 点窗口关闭按钮 → 不退出，`hide()` 到托盘，进程继续跑（模型常驻、采集心跳照走）；
- *   · 点托盘图标 / 托盘菜单「打开辅导员工作平台」→ 还原窗口 + 发 `startup:restored`，
- *     渲染层的 StartupGate 据此重播开机动画与界面锁；
+ *   · 点托盘图标 / 托盘菜单「打开辅导员工作平台」→ 还原窗口（离开过久时先上锁再显示，
+ *     见 index.js 的 restoreMainWindow；开机动画只在首次安装出现一次，不重播）；
  *   · 托盘菜单「退出」→ 真正退出（destroy 窗口后 app.quit，走 before-quit 的模型释放）。
  *
  * 托盘图标放 `src/main/assets/tray.png`：`src/main` 下的全部源码会被 electron-builder 打进
@@ -29,7 +29,7 @@ const path = require('path')
 /**
  * @param {Object}   options
  * @param {()=>any}  options.getWindow        取主窗口（可能为 null / 已销毁）
- * @param {Function} options.onOpen           还原窗口（由调用方定义：restore+show+focus+发 startup:restored）
+ * @param {Function} options.onOpen           还原窗口（由调用方定义：按需先锁 → show+focus）
  * @param {Function} options.onQuit           真正退出
  * @returns {import('electron').Tray}
  */

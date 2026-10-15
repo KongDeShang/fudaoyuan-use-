@@ -459,7 +459,10 @@ export const RESET_CONFIRM = 'RESET-LOCK'
  * （老版本设的锁没有找回码，只有"重置"这一条）。
  */
 export async function getLockState() {
-  if (!window.electronAPI?.lock?.get) return { pinSet: false, onboarded: false, hasRecovery: false }
+  if (!window.electronAPI?.lock?.get) {
+    // 浏览器预览没有主进程：给一份与主进程默认一致的策略，启动判定照常走
+    return { pinSet: false, onboarded: false, hasRecovery: false, policy: { startupLock: true, lockOnResume: true, idleMinutes: 10 } }
+  }
   return await window.electronAPI.lock.get()
 }
 
@@ -510,11 +513,27 @@ export async function markOnboarded() {
 }
 
 /**
- * 订阅"后台还原窗口"（托盘 / 第二实例唤起）。返回退订函数。
- * 收到后重播开机动画 → 界面锁。
+ * 保存自动上锁策略（J2）——启动要求解锁 / 休眠唤醒后锁定 / 离开 N 分钟锁定。
+ * 策略存在主进程的 lock.json（触发判定与冷启动判定都读它），这里是唯一编辑入口。
  */
-export function onStartupRestored(cb) {
-  if (!window.electronAPI?.startup?.onRestored) return () => {}
-  return window.electronAPI.startup.onRestored(cb)
+export async function setLockPolicy(policy) {
+  if (!window.electronAPI?.lock?.setPolicy) return { ok: false, reason: 'no-electron' }
+  return await window.electronAPI.lock.setPolicy(policy)
+}
+
+/**
+ * 订阅"主进程要求上锁"（J2）：休眠唤醒 / 离开超时 / 托盘还原前。
+ * 收到后挂起锁屏遮罩；挂好要调 `notifyLockPrepared()` 回执 ——
+ * 托盘还原在等这个信号再 show()（先锁后显，消除"主页面闪一下"）。
+ */
+export function onLockRequested(cb) {
+  if (!window.electronAPI?.lock?.onRequested) return () => {}
+  return window.electronAPI.lock.onRequested(cb)
+}
+
+/** 回执：锁屏遮罩已就位（配合主进程的"先锁后显"握手）。 */
+export function notifyLockPrepared() {
+  if (!window.electronAPI?.lock?.prepared) return
+  void window.electronAPI.lock.prepared()
 }
 

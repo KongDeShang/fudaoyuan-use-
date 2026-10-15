@@ -46,7 +46,7 @@ async function setFirstPin(ipc, pin) {
 }
 
 describe('lock: 来源校验（E6 ①）', () => {
-  it('七个 handler 对未信任来源一律抛错', async () => {
+  it('八个 handler 对未信任来源一律抛错', async () => {
     const { ipc, untrustedCount } = setup()
     for (const [ch, payload] of [
       ['lock:get', undefined],
@@ -55,11 +55,39 @@ describe('lock: 来源校验（E6 ①）', () => {
       ['lock:verify', { pin: '1234' }],
       ['lock:verifyRecovery', { code: 'ABCD2345' }],
       ['lock:resetLock', { confirm: 'RESET-LOCK' }],
-      ['lock:setOnboarded', undefined]
+      ['lock:setOnboarded', undefined],
+      ['lock:setPolicy', { idleMinutes: 10 }]
     ]) {
       await expect(ipc.call(ch, payload, false)).rejects.toThrow('untrusted')
     }
-    expect(untrustedCount()).toBe(7)
+    expect(untrustedCount()).toBe(8)
+  })
+})
+
+describe('lock: 自动上锁策略（J2）', () => {
+  it('默认策略：启动要求解锁、唤醒后锁定、离开 10 分钟', async () => {
+    const { ipc } = setup()
+    const st = await ipc.call('lock:get')
+    expect(st.policy).toEqual({ startupLock: true, lockOnResume: true, idleMinutes: 10 })
+  })
+
+  it('setPolicy 保存并归一化：非法 idleMinutes 回落 10，布尔缺省为 true', async () => {
+    const { ipc } = setup()
+    let r = await ipc.call('lock:setPolicy', { startupLock: false, lockOnResume: false, idleMinutes: 5 })
+    expect(r.ok).toBe(true)
+    expect(r.policy).toEqual({ startupLock: false, lockOnResume: false, idleMinutes: 5 })
+    r = await ipc.call('lock:setPolicy', { idleMinutes: 7 })
+    expect(r.policy).toEqual({ startupLock: true, lockOnResume: true, idleMinutes: 10 })
+    expect((await ipc.call('lock:get')).policy.idleMinutes).toBe(10)
+  })
+
+  it('策略与 PIN 互不干扰：设 PIN、关锁都保留已保存的策略', async () => {
+    const { ipc } = setup()
+    await ipc.call('lock:setPolicy', { startupLock: true, lockOnResume: true, idleMinutes: 30 })
+    await setFirstPin(ipc, OLD)
+    expect((await ipc.call('lock:get')).policy.idleMinutes).toBe(30)
+    await ipc.call('lock:clearPin', { currentPin: OLD })
+    expect((await ipc.call('lock:get')).policy.idleMinutes).toBe(30)
   })
 })
 

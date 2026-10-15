@@ -7,7 +7,7 @@
 
 
 
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog, powerMonitor } = require('electron')
 const path = require('path')
 const { createAssertTrusted, DEV_ORIGIN } = require('./trust')
 const { createSingleInstanceGuard } = require('./singleInstance')
@@ -31,7 +31,8 @@ const { registerLicenseIpc } = require('./licenseIpc')
 const { licenseStatus, localDate } = require('./license')
 const { registerFeedbackIpc } = require('./feedbackIpc')
 const { registerHardwareIpc } = require('./hardwareIpc')
-const { registerLockIpc } = require('./startup/lockStore')
+const { registerLockIpc, readLock } = require('./startup/lockStore')
+const { createLockTriggers } = require('./startup/lockTriggers')
 const { createAppTray } = require('./startup/tray')
 
 let mainWindow
@@ -50,6 +51,11 @@ let updateController = null
  * 外链的原生弹窗还要用它 —— 后者在函数执行完之后才发生。
  */
 let netGuard = null
+
+// 界面锁的触发源（J2）：休眠/唤醒 + 系统空闲轮询。在 registerIpc() 里创建并启动。
+let lockTriggers = null
+// 窗口隐藏（托盘驻留）的时刻：还原时按"离开了多久"决定要不要先上锁（J2）。
+let hiddenAt = 0
 
 /**
  * 推「开关变了」给界面。
@@ -269,6 +275,17 @@ function registerIpc() {
   // 阶段D · 界面锁（PIN 校验 + 首次引导标记）—— 见 main/startup/lockStore.js
   registerLockIpc({ ipcMain, userDataDir: () => app.getPath('userData'), assertTrusted })
 
+  // 界面锁的触发源（J2）：suspend/resume 与系统空闲轮询 → 推 lock:requested；
+  // 托盘还原的"先锁后显"编排在 restoreMainWindow（shouldLockOnRestore + waitPrepared）。
+  lockTriggers = createLockTriggers({
+    ipcMain,
+    powerMonitor,
+    assertTrusted,
+    readState: () => readLock(app.getPath('userData')),
+    getWindow: () => mainWindow
+  })
+  lockTriggers.start()
+
   // 文档资料库 —— 实现见 main/docsIpc.js（扩展名白名单 + 体积上限 + 落点复核）。
   // 拆出去的理由与 backupIpc 相同：探针要注册**同一份实现**才有意义。
   registerDocsIpc({
@@ -395,20 +412,28 @@ function registerIpc() {
 }
 
 /**
- * 阶段D · 还原主窗口（托盘 / 单实例二次唤起共用）：从托盘或最小化态还原到前台，
- * 并通知渲染层重播开机动画 → 界面锁（StartupGate 收 `startup:restored` 后回到 boot 阶段）。
+ * 阶段D · 还原主窗口（托盘 / 单实例二次唤起共用）：从托盘或最小化态还原到前台。
+ *
+ * J2 起不再"重播开机动画"（动画只在首次安装出现一次），改为：离开得够久就先上锁，
+ * 且**先锁后显**——渲染层把锁屏遮罩挂好（lock:requested → lock:prepared 回执）
+ * 再 show()。顺序反过来，就是用户实测到的那次"主页面闪一下再跳锁屏"。
  */
-function restoreMainWindow() {
+async function restoreMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     createWindow()
     return
   }
   if (mainWindow.isMinimized()) mainWindow.restore()
+
+  const hiddenFor = hiddenAt ? Date.now() - hiddenAt : 0
+  if (lockTriggers && lockTriggers.shouldLockOnRestore(hiddenFor)) {
+    lockTriggers.requestLock()
+    await lockTriggers.waitPrepared()
+  }
+
   mainWindow.show()
   mainWindow.focus()
-  try {
-    mainWindow.webContents.send('startup:restored')
-  } catch (_) { /* 页面还没就绪：它会自己走首启的动画，不必重复推 */ }
+  hiddenAt = 0
 }
 
 /** 阶段D · 托盘「退出」真退出：destroy 窗口后再 quit，走 before-quit 的模型释放。 */
@@ -475,7 +500,7 @@ function createWindow() {
   })
 
   // 阶段D · 后台驻留：点了关闭按钮不是退出，而是隐藏到托盘。进程继续跑
-  // （本地模型常驻、采集心跳照走），托盘「打开」再还原并重播开机动画。
+  // （本地模型常驻、采集心跳照走），托盘「打开」再还原（离开过久则先上锁，J2）。
   // 真退出只走托盘菜单「退出」或系统关机（before-quit 置 isQuitting）。
   mainWindow.on('close', (event) => {
     if (appTray && !isQuitting) {
@@ -483,6 +508,8 @@ function createWindow() {
       mainWindow.hide()
     }
   })
+  // 记下"藏到托盘"的时刻：还原时按它判断离开时长（J2）
+  mainWindow.on('hide', () => { hiddenAt = Date.now() })
 
   if (app.isPackaged) {
     mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'))
@@ -501,11 +528,9 @@ function createWindow() {
 const { gotLock: isPrimaryInstance } = createSingleInstanceGuard({
   app,
   getWindow: () => mainWindow,
-  // 阶段D：第二个实例唤起 → 还原并重播开机动画→界面锁。
+  // 阶段D：第二个实例唤起 → 还原主窗口（离开过久则先上锁，见 restoreMainWindow）。
   onFocused: () => {
-    try {
-      mainWindow.webContents.send('startup:restored')
-    } catch (_) { /* 页面未就绪时首启动画自会覆盖 */ }
+    restoreMainWindow().catch(() => { /* 还原失败不阻塞：窗口本来就可能还没建好 */ })
   }
 })
 

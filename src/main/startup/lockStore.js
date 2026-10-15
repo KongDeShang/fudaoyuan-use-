@@ -55,6 +55,27 @@ const RECOVERY_LEN = 8
  */
 const RESET_CONFIRM = 'RESET-LOCK'
 
+/**
+ * 自动上锁策略（J2）——「启动 / 休眠 / 离开」三件事的开关，随 lock.json 一起落盘。
+ *
+ * 为什么策略在主进程而不是渲染层的 settings：上锁的**触发源**在主进程
+ * （powerMonitor 的 suspend/resume 与系统空闲轮询，见 startup/lockTriggers.js），
+ * 冷启动判定也要在渲染层挂载前就有答案（StartupGate 读 lock:get）。
+ * 存两份迟早漂移 —— 这里就是唯一真源，设置页只是它的编辑界面。
+ */
+const DEFAULT_LOCK_POLICY = { startupLock: true, lockOnResume: true, idleMinutes: 10 }
+const IDLE_MINUTE_CHOICES = [0, 5, 10, 15, 30]
+
+/** 归一化策略：布尔缺省为 true（默认开启），idleMinutes 只接受 0/5/10/15/30 */
+function normalizePolicy(p) {
+  const idle = Number(p && p.idleMinutes)
+  return {
+    startupLock: !(p && p.startupLock === false),
+    lockOnResume: !(p && p.lockOnResume === false),
+    idleMinutes: IDLE_MINUTE_CHOICES.includes(idle) ? idle : DEFAULT_LOCK_POLICY.idleMinutes
+  }
+}
+
 /** 生成一个找回码（用 randomInt 而不是 % 取模：后者有偏，虽然量级无关紧要） */
 function newRecoveryCode() {
   let out = ''
@@ -81,6 +102,7 @@ function lockFilePath(userDataDir) {
 /**
  * 读当前锁状态。
  * @returns {{ pinSet:boolean, onboarded:boolean, hasRecovery:boolean,
+ *            policy:{startupLock:boolean, lockOnResume:boolean, idleMinutes:number},
  *            _salt?:string, _hash?:string, _recoverySalt?:string, _recoveryHash?:string }}
  *         私有字段（下划线开头）只供本模块内部用，**不要在 IPC 里外泄**：
  *           · _salt/_hash 是 PIN 的加盐哈希；
@@ -99,6 +121,7 @@ function readLock(userDataDir) {
       pinSet: !!(salt && hash),
       onboarded: !!(obj && obj.onboarded),
       hasRecovery: !!(rSalt && rHash),
+      policy: normalizePolicy(obj && obj.lockPolicy),
       _salt: salt,
       _hash: hash,
       _recoverySalt: rSalt,
@@ -111,7 +134,7 @@ function readLock(userDataDir) {
     // 主进程分不清"这是第一次启动"和"文件被写坏了"，改成拒绝放行会把
     // 一次磁盘故障连同用户一起挡在门外 —— 而这道锁的全部意义只是"挡住顺手点开
     // 这台电脑的人"，不值得为此让数据不可达。真忘记 PIN 也有出路（找回码 / 重置锁）。
-    return { pinSet: false, onboarded: false, hasRecovery: false }
+    return { pinSet: false, onboarded: false, hasRecovery: false, policy: { ...DEFAULT_LOCK_POLICY } }
   }
 }
 
@@ -122,7 +145,9 @@ function persist(userDataDir, state) {
     // 找回码与 PIN 一起落盘、一起轮换：不给它留"上一层留下的旧码还能用"的口子
     recoverySalt: state._recoverySalt || null,
     recoveryHash: state._recoveryHash || null,
-    onboarded: !!state.onboarded
+    onboarded: !!state.onboarded,
+    // 自动上锁策略（J2）：与是否设了 PIN 无关地保留 —— 关锁再开锁不该丢偏好
+    lockPolicy: normalizePolicy(state.policy)
   })
 }
 
@@ -206,7 +231,8 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
     assertTrusted(event)
     const s = readLock(userDataDir())
     // hasRecovery 让界面知道"该不该给用户指恢复码这条路"：老版本设的锁没有它
-    return { pinSet: s.pinSet, onboarded: s.onboarded, hasRecovery: s.hasRecovery }
+    // policy（J2）：自动上锁策略 —— 启动判定与锁屏设置卡都读它
+    return { pinSet: s.pinSet, onboarded: s.onboarded, hasRecovery: s.hasRecovery, policy: s.policy }
   })
 
   /**
@@ -237,7 +263,8 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
       _hash: await scryptPinAsync(pin, salt),
       _recoverySalt: rSalt,
       _recoveryHash: await scryptPinAsync(recoveryCode, rSalt),
-      onboarded: cur.onboarded
+      onboarded: cur.onboarded,
+      policy: cur.policy
     })
     return { ok: true, pinSet: true, recoveryCode }
   })
@@ -252,7 +279,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
       if (!chk.ok) return { ok: false, reason: 'current-pin', lockedFor: chk.lockedFor || 0 }
     }
     // 连同找回码一起作废：没有 PIN 了，留着一张能"清锁"的码是多余的把柄
-    persist(userDataDir(), { onboarded: cur.onboarded })
+    persist(userDataDir(), { onboarded: cur.onboarded, policy: cur.policy })
     return { ok: true, pinSet: false }
   })
 
@@ -304,7 +331,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
     failCount = 0
     lockedUntil = 0
     // 清 PIN 与找回码（一次性），保留 onboarded：用户只是清了锁，不是重来一遍引导
-    persist(userDataDir(), { onboarded: cur.onboarded })
+    persist(userDataDir(), { onboarded: cur.onboarded, policy: cur.policy })
     return { ok: true, pinSet: false }
   })
 
@@ -329,7 +356,7 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
     const confirm = String((payload && payload.confirm) || '')
     if (confirm !== RESET_CONFIRM) return { ok: false, reason: 'need-confirm' }
     const cur = readLock(userDataDir())
-    persist(userDataDir(), { onboarded: cur.onboarded })
+    persist(userDataDir(), { onboarded: cur.onboarded, policy: cur.policy })
     failCount = 0
     lockedUntil = 0
     return { ok: true, pinSet: false }
@@ -341,6 +368,18 @@ function registerLockIpc({ ipcMain, userDataDir, assertTrusted }) {
     const cur = readLock(userDataDir())
     persist(userDataDir(), { ...cur, onboarded: true })
     return { ok: true, onboarded: true }
+  })
+
+  /**
+   * 保存自动上锁策略（J2）。设置页改的是这里；触发判定在主进程
+   * startup/lockTriggers.js，每次判定时现读 lock.json，因此改完立即生效。
+   */
+  ipcMain.handle('lock:setPolicy', (event, payload) => {
+    assertTrusted(event)
+    const cur = readLock(userDataDir())
+    const policy = normalizePolicy(payload)
+    persist(userDataDir(), { ...cur, policy })
+    return { ok: true, policy }
   })
 }
 
@@ -355,5 +394,8 @@ module.exports = {
   normalizeRecovery,
   PIN_RE,
   RESET_CONFIRM,
-  RECOVERY_LEN
+  RECOVERY_LEN,
+  DEFAULT_LOCK_POLICY,
+  IDLE_MINUTE_CHOICES,
+  normalizePolicy
 }

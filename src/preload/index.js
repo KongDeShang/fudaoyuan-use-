@@ -206,6 +206,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 2.3.4 E6：已设 PIN 时 setPin/clearPin 都必须带 currentPin（旧 PIN），主进程侧再验一遍。
   // 2.4：忘记 PIN 的两条出路 —— verifyRecovery（用设置时签发的找回码）
   // 与 resetLock（既没 PIN 也没找回码时的最后一条，带确认口令，主进程侧校验）。
+  // J2：自动上锁策略（setPolicy，存 lock.json）；主进程要求上锁时推 lock:requested，
+  // 渲染层挂好锁屏遮罩后回 lock:prepared（托盘还原"先锁后显"的握手）。
   lock: {
     get: () => ipcRenderer.invoke('lock:get'),
     setPin: (pin, currentPin) => ipcRenderer.invoke('lock:setPin', { pin, currentPin }),
@@ -213,11 +215,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     clearPin: (currentPin) => ipcRenderer.invoke('lock:clearPin', { currentPin }),
     verifyRecovery: (code) => ipcRenderer.invoke('lock:verifyRecovery', { code }),
     resetLock: (confirm) => ipcRenderer.invoke('lock:resetLock', { confirm }),
-    setOnboarded: () => ipcRenderer.invoke('lock:setOnboarded')
-  },
-
-  // 阶段D · 主进程还原窗口（托盘/第二实例）时推送，渲染层据此重播开机动画→界面锁。
-  startup: {
-    onRestored: (cb) => subscribe('startup:restored', cb)
+    setOnboarded: () => ipcRenderer.invoke('lock:setOnboarded'),
+    setPolicy: (policy) => ipcRenderer.invoke('lock:setPolicy', policy),
+    onRequested: (cb) => subscribe('lock:requested', cb),
+    prepared: () => ipcRenderer.invoke('lock:prepared')
   }
 })

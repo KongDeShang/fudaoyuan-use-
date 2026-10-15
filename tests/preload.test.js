@@ -102,7 +102,9 @@ function mainRegisteredChannels() {
     'netIpc.js',
     // 启动链路（阶段 D）：界面锁 lock:get/setPin/verify/clearPin/setOnboarded ——
     // 注册在 src/main/startup/lockStore.js。
-    'startup/lockStore.js'
+    'startup/lockStore.js',
+    // 界面锁的触发源（J2）：lock:prepared 回执注册在 src/main/startup/lockTriggers.js。
+    'startup/lockTriggers.js'
   ]
   const set = new Set()
   const read = (f) => readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')
@@ -176,7 +178,9 @@ describe('白名单形状', () => {
     // 渲染层照着源的 lastChecked / intervalDays 自己判哪个到期了。
     // net:changed（批次八 · 8A）：开关可能被**主进程自己**改（外链弹窗里
     // 选「打开并继续」），那时渲染层只有靠这条推送才知道状态变了。
-    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'llm:thinking', 'models:progress', 'net:changed', 'startup:restored', 'update:status'])
+    // lock:requested（J2）：主进程要求上锁（休眠唤醒 / 离开超时 / 托盘还原前）的唯一推送。
+    // 原 startup:restored 已随 J2 撤销 —— 托盘还原不再重播开机动画。
+    expect([...subs].sort()).toEqual(['feeds:tick', 'llm:done', 'llm:progress', 'llm:thinking', 'lock:requested', 'models:progress', 'net:changed', 'update:status'])
     expect([...channels].filter((c) => subs.has(c))).toEqual([])
   })
 

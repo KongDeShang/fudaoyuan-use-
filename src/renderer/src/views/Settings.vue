@@ -275,8 +275,8 @@
           </el-radio-group>
           <div class="pref-row">
             <span class="pref-row__label">
-              启动动画（开机过场 + 界面锁）
-              <el-tooltip content="管的是启动过场动画（含界面锁那一段）。它与顶栏右上角的太阳/月亮图标**不是同一份设置**：那个改的是深浅色主题（theme-pref），这个改的是 startupAnim，改哪边都只影响自己那一件事。关掉后启动与托盘还原直接进界面锁，不再播过场。" placement="top">
+              开机动画（仅首次安装播放）
+              <el-tooltip content="开机过场只在**首次安装第一次打开**时播一次，之后冷启动与托盘还原都不再重播（J1）。这个开关只决定要不要那一次。它与顶栏右上角的太阳/月亮图标不是同一份设置（那个改的是深浅色主题）。" placement="top">
                 <el-icon class="pref-info"><InfoFilled /></el-icon>
               </el-tooltip>
             </span>
@@ -327,10 +327,33 @@
           </template>
 
           <p class="form-readonly" style="display:block; line-height:1.7">
-            启动时要输 4~6 位 PIN 才能进工作台 —— 挡的是"顺手点开这台电脑的人"。
-            它不加密数据（本机数据库文件仍可被 SQLite 工具直接打开），所以忘了 PIN
-            也丢不了数据：用设置时签发的「找回码」清掉锁即可。
+            启用后，启动 / 休眠唤醒 / 离开一段时间时会要求输 4~6 位 PIN —— 挡的是
+            "顺手点开这台电脑的人"。它不加密数据（本机数据库文件仍可被 SQLite 工具直接打开），
+            所以忘了 PIN 也丢不了数据：用设置时签发的「找回码」清掉锁即可。
           </p>
+
+          <!-- 自动上锁（J2）：策略存主进程 lock.json，触发判定在 main/startup/lockTriggers.js；
+               没设 PIN 时不显示（策略此时无意义） -->
+          <template v-if="lockState.pinSet">
+            <div class="pref-row">
+              <span class="pref-row__label">启动时要求解锁</span>
+              <el-switch v-model="lockPolicy.startupLock" @change="saveLockPolicy" />
+            </div>
+            <div class="pref-row">
+              <span class="pref-row__label">休眠 / 唤醒后锁定</span>
+              <el-switch v-model="lockPolicy.lockOnResume" @change="saveLockPolicy" />
+            </div>
+            <div class="pref-row">
+              <span class="pref-row__label">离开后自动锁定</span>
+              <el-select v-model="lockPolicy.idleMinutes" style="width: 130px" @change="saveLockPolicy">
+                <el-option :value="0" label="关闭" />
+                <el-option :value="5" label="5 分钟" />
+                <el-option :value="10" label="10 分钟" />
+                <el-option :value="15" label="15 分钟" />
+                <el-option :value="30" label="30 分钟" />
+              </el-select>
+            </div>
+          </template>
 
           <!-- 启动画面上的称呼（原先只能在首启那一次填，写错了没处改） -->
           <div class="pref-row">
@@ -1196,7 +1219,8 @@ import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { applyPref, useThemePref } from '../utils/theme'
-import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, factoryResetInfo, exportDiagnostics, openPath, getLockState, setLockPin, clearLockPin } from '../utils/ebridge'
+import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, factoryResetInfo, exportDiagnostics, openPath, getLockState, setLockPin, clearLockPin, setLockPolicy } from '../utils/ebridge'
+import { readStartupAnimPref, STARTUP_ANIM_KEY } from '../utils/startupFlow'
 import { formatBytes } from '../utils/formatBytes'
 // 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
 import { demoModeOn } from '../utils/demoMask'
@@ -1779,11 +1803,8 @@ function handlePrefChange(pref) {
   applyPref(pref)
 }
 
-// 启动动画开关（阶段 D）：偏好存 localStorage，StartupGate 冷启动/托盘还原都会读它。
-const STARTUP_ANIM_KEY = 'edu-workbench:startupAnim'
-function readStartupAnim() {
-  try { return localStorage.getItem(STARTUP_ANIM_KEY) !== 'off' } catch (_) { return true }
-}
+// 启动动画开关（阶段 D；J1 起语义变化）：动画只在**首次安装第一次打开**时播一次，
+// 这个开关只决定允不允许那一次。键与读取逻辑收在 utils/startupFlow.js（单一真源）。
 /**
  * 演示模式（第 6 期）。
  *
@@ -1852,7 +1873,7 @@ async function clearAllMemory () {
   ElMessage.success('已清空 AI 记忆')
 }
 
-const startupAnim = ref(readStartupAnim())
+const startupAnim = ref(readStartupAnimPref())
 function onStartupAnimChange(v) {
   try {
     localStorage.setItem(STARTUP_ANIM_KEY, v ? 'on' : 'off')
@@ -1875,6 +1896,8 @@ function onStartupAnimChange(v) {
  *     不能一律说成"PIN 不正确"—— 那样用户会以为是自己记错了。
  */
 const lockState = ref({ pinSet: false, onboarded: false, hasRecovery: false })
+/** 自动上锁策略的本地镜像（J2）：来源是主进程 lock.json（见 refreshLockState） */
+const lockPolicy = ref({ startupLock: true, lockOnResume: true, idleMinutes: 10 })
 const lockForm = ref({ mode: '', currentPin: '', pin: '', pin2: '', error: '', busy: false })
 const lockIssuedCode = ref('')
 const lockNameDraft = ref(String((store.settings && store.settings.lockName) || ''))
@@ -1887,7 +1910,20 @@ async function refreshLockState() {
       onboarded: !!st.onboarded,
       hasRecovery: !!st.hasRecovery
     }
+    // 自动上锁策略（J2）：主进程 lock.json 是唯一真源，这里只做显示与编辑
+    if (st.policy) lockPolicy.value = { ...lockPolicy.value, ...st.policy }
   } catch (_) { /* 浏览器预览：保持"未开启"，下面的按钮点了会如实报错 */ }
+}
+
+/** 自动上锁策略（J2）：改动即保存到主进程（触发判定在主进程侧现读现用） */
+async function saveLockPolicy() {
+  const r = await setLockPolicy({ ...lockPolicy.value })
+  if (r && r.ok) {
+    lockPolicy.value = { ...lockPolicy.value, ...(r.policy || {}) }
+    ElMessage.success('自动锁定设置已保存')
+  } else {
+    ElMessage.error('保存失败，请重试')
+  }
 }
 
 /** 启动画面上的称呼（只作标识、不参与鉴权，与首启那个输入框同一份数据） */
