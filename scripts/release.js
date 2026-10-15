@@ -6,12 +6,13 @@
  *   npm run release -- --notes-only  → 只按现有产物重出 RELEASE_NOTES.md（不跑门禁、不构建、不校验）
  *
  * 流程（每步失败即中止）：
- *   1. 质量门禁：eslint . + vitest run（全量）
+ *   1. 质量门禁：eslint . + tsc（typecheck）+ vitest run（全量）
  *   2. 构建 + 产物校验：`npm run electron:build:win`
  *      —— 校验（scripts/verify-package.mjs）串在那条脚本末尾，所以这里不再单独跑一遍
  *      （这一版之前的两包流程把校验跑了两遍：electron:build:win 里一遍、本脚本又一遍）。
  *      verify 会逐字节比对 asar，并核对这个包**将来还能不能自动更新**（app-update.yml）。
  *   3. 生成发布物：latest.yml（version / sha512 / size）+ SHA256SUMS.txt + RELEASE_NOTES.md
+ *   4. 打 tag：vX.Y.Z（指向当前 HEAD；已存在且指向同一提交则跳过，指向别处则中止）
  *
  * ── 为什么这里只剩下一个包 ──────────────────────────────────────────────
  * 这里曾经构建两个包：一个把 469MB 的 0.5B 模型打进安装目录（约 672MB），
@@ -91,8 +92,11 @@ function latestYmlFor(files, dir) {
 if (notesOnly) {
   console.log('══ 只重出发布说明（--notes-only）：跳过门禁、构建与产物校验 ══')
 } else {
-  console.log('══ 1/3 质量门禁（eslint + 全量单测 + 授权密钥配对）══')
+  console.log('══ 1/3 质量门禁（eslint + typecheck + 全量单测 + 授权密钥配对）══')
   run('npx', ['eslint', '.'])
+  // typecheck 只要一秒多（254/258 个 JS 文件挂了 @ts-check），覆盖面大、成本低，
+  // 之前一直漏在门禁之外（P0-2）。
+  run('npx', ['tsc', '-p', 'tsconfig.json'])
   run('npx', ['vitest', 'run'])
   // 放在构建**之前**：密钥不配对属于"包发出去就是废的"那类错
   // （用新私钥签的码在旧公钥的包里一律验签失败），没必要等四分钟构建完才发现。
@@ -264,6 +268,54 @@ const notes = [
 ].join('\n')
 fs.writeFileSync(path.join(root, 'RELEASE_NOTES.md'), notes + '\n')
 console.log('RELEASE_NOTES.md 已生成')
+
+// ── 4. 打 tag（P0-1）────────────────────────────────────────
+/**
+ * 发布必须留下一个可回指的 tag：336 个提交里，版本此前只活在 commit 信息里，
+ * 想找回"v2.4.1 到底是哪一刻"只能靠翻日志。tag 是自动更新的锚点，
+ * 也是出问题时的回退坐标 —— 发错版本恰是本项目历史高发事故。
+ *
+ * `--notes-only` 不参与：它只是按现有产物重出说明，不是一次发布。
+ * 已存在同名 tag 时：指向当前 HEAD → 跳过（幂等重跑）；指向别处 → **中止**
+ * （意味着这次的包与 tag 指向的代码不是同一份，不能静默续跑）。
+ */
+if (!notesOnly) {
+  const tag = `v${VERSION}`
+  const git = (args2) => spawnSync('git', args2, { cwd: root, encoding: 'utf8' })
+  const head = git(['rev-parse', 'HEAD']).stdout.trim()
+  const dirty = git(['status', '--porcelain']).stdout.trim()
+  if (dirty) console.warn('⚠️ 工作区有未提交改动，tag 打在 HEAD 上 —— 确认发布内容已全部提交。')
+
+  const existing = git(['rev-list', '-n', '1', tag])
+  if (existing.status === 0) {
+    const at = existing.stdout.trim()
+    if (at === head) {
+      console.log(`tag ${tag} 已存在且指向当前提交，跳过`)
+    } else {
+      console.error(`\n✗ tag ${tag} 已存在但指向 ${at.slice(0, 7)}，与当前 HEAD（${head.slice(0, 7)}）不一致。`)
+      console.error('   不能静默续跑：它意味着这次的包与 tag 指向的代码不是同一份。')
+      process.exit(1)
+    }
+  } else {
+    const mk = git(['tag', '-a', tag, '-m', `release ${tag}`])
+    if (mk.status !== 0) {
+      console.error(`\n✗ 打 tag 失败：\n${mk.stderr || ''}`)
+      process.exit(1)
+    }
+    console.log(`已打 tag ${tag}（指向 ${head.slice(0, 7)}）`)
+  }
+
+  // 推送 tag：失败**不中止**（常见于无网络 / 未配凭据；产物已在本地，手动补推即可）。
+  // 只推这一个 tag，不动 master —— 分支的推送时机由发布人自己掌握。
+  const remotes = git(['remote']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+  if (remotes.includes('origin')) {
+    const push = git(['push', 'origin', tag])
+    if (push.status === 0) console.log('已推送 tag 到 origin')
+    else console.log(`⚠️ tag 推送失败（不影响本地产物，可稍后手动 push）：${String(push.stderr || '').trim().split('\n').pop()}`)
+  } else {
+    console.log('⚠️ 未配置 origin 远端，tag 只存在本地')
+  }
+}
 
 console.log(notesOnly ? '══ 完成（只重出了发布说明）══' : '══ 完成 ══')
 console.log('发布物：')
