@@ -19,14 +19,14 @@
 
 <template>
   <div class="lock">
-    <!-- 动态视频背景：自动循环、静音、铺满全屏 -->
+    <!-- 动态视频背景：自动循环、静音、铺满全屏（素材路径走 BASE_URL，说明见 setup） -->
     <video class="lock-bg" autoplay muted loop playsinline>
-      <source src="/lock_bg_dynamic.mp4" type="video/mp4">
+      <source :src="lockBg" type="video/mp4">
     </video>
 
     <!-- 左上角：应用图标 + 名称（应用级品牌，保留） -->
     <div class="lock-brand">
-      <img src="/lock_app_icon.png" alt="辅导员工作平台">
+      <img :src="lockIcon" alt="辅导员工作平台">
       <span class="lock-brand__name">辅导员工作平台</span>
     </div>
 
@@ -206,6 +206,14 @@ export default {
   emits: ['unlocked'],
   setup(props, { emit }) {
     const store = useAppStore()
+    /**
+     * 素材路径（P0-7）：不能写 '/lock_bg_dynamic.mp4' 这种绝对路径 ——
+     * 打包版经 file:// 加载时会按盘根解析（file:///D:/lock_bg_dynamic.mp4）→ 404，
+     * 而 dev 下正常。走 import.meta.env.BASE_URL（dev='/'，build='./'）。
+     * 源码守卫：tests/assetPaths.test.js。
+     */
+    const lockBg = import.meta.env.BASE_URL + 'lock_bg_dynamic.mp4'
+    const lockIcon = import.meta.env.BASE_URL + 'lock_app_icon.png'
     const pin = ref('')
     const pin2 = ref('')
     // 已设 PIN → 输 PIN；已看完引导且跳过 PIN → 纯进入；首次 → 三框设置。
@@ -373,6 +381,7 @@ export default {
     function finish() { emit('unlocked') }
 
     return {
+      lockBg, lockIcon,
       pin, pin2, mode, name, errorText, shake, busy, lockedLeft,
       recoveryCode, recoveryInput, greeting, canEnable,
       sanitizePin, sanitizePin2, clearError, unlock, confirmSetup,
