@@ -20,6 +20,7 @@
  */
 import { getRuntimeErrors } from './rendererErrors'
 import { APP_VERSION } from './version'
+import { bootTiming } from './bootTiming'
 
 /**
  * 各模块条数。是**唯一一份**清单：设置页的数据统计卡片与诊断包里的
@@ -101,6 +102,8 @@ export function buildDiagnosticsPayload({
       route: routePath,
       storage: storageStatusOf(store),
       counts: dataStatsOf(store),
+      // 启动耗时（J6）：首屏三段打点随诊断带走，"启动慢"有数据可查
+      boot: bootTiming(),
       errors: plain(getRuntimeErrors())
     },
     // 日志送**原件**过去，脱敏在主进程统一做

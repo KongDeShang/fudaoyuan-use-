@@ -31,8 +31,11 @@ const buttonOf = (w) => w.findAll('button').find(b => /下载|已开始下载|�
 describe('Onboarding：下载按钮不能变成死路', () => {
   it('点下载 → 短暂停留 → 按钮重新可用', async () => {
     const w = mount(Onboarding, { global: appGlobal() })
-    // 走到"有推荐模型"那一步（watcher 在 step=1 时扫描硬件）
-    if (typeof w.vm.next === 'function') w.vm.next()
+    // 走到"有推荐模型"那一步 —— J4 之后模型步在**最后**（watcher 在 step=3 时扫描硬件）
+    for (let i = 0; i < 3; i += 1) {
+      w.vm.next()
+      await w.vm.$nextTick()
+    }
     await new Promise(r => setTimeout(r, 50))
     await w.vm.$nextTick()
 

@@ -15,8 +15,38 @@
           <h2 class="ob-title">{{ steps[step].title }}</h2>
           <p class="ob-desc">{{ steps[step].desc }}</p>
 
-          <!-- 模型步的"一键体检 → 推荐档位 → 下载"交互（项6） -->
-          <div v-if="step === 1" class="ob-scan">
+          <!-- ① 认识你：称呼 / 学校（可跳过，写入 settings，与侧栏/设置页同一份数据） -->
+          <div v-if="step === 0" class="ob-form">
+            <input
+              v-model="name"
+              class="ob-input"
+              maxlength="20"
+              placeholder="称呼（例如：孔老师）"
+              aria-label="称呼"
+            >
+            <input
+              v-model="school"
+              class="ob-input"
+              maxlength="30"
+              placeholder="学校（可留空）"
+              aria-label="学校"
+            >
+          </div>
+
+          <!-- ② 把学生名单装进来：两条路，都立即可用（J4 任务流） -->
+          <div v-if="step === 1" class="ob-form ob-form--row">
+            <button class="primary" @click="importStudents">导入学生名单</button>
+            <button class="ghost" :disabled="demoBusy" @click="makeDemo">
+              {{ demoBusy ? '生成中…' : '先生成示例数据看看' }}
+            </button>
+          </div>
+
+          <!-- ④（可选）AI 与本地模型：体检 → 推荐档位 → 下载；挪到最后一步，且明说可选 -->
+          <div v-if="step === 3" class="ob-scan">
+            <p class="os-optional">
+              可选：现在不装也能用规则问答（查学生、算统计、看预警）；
+              装模型后增加复杂分析与自然语言改数据 —— 随时可在设置里下载。
+            </p>
             <template v-if="scanning">
               <span class="os-hint">正在体检本机硬件…</span>
             </template>
@@ -43,32 +73,94 @@
       </transition>
 
       <div class="ob-dots">
-        <span v-for="(s, i) in steps" :key="i" v-activate :class="['od', { on: i === step }]" @click="step = i"></span>
+        <span v-for="(s, i) in steps" :key="i" v-activate :class="['od', { on: i === step }]" @click="goStep(i)"></span>
       </div>
 
       <div class="ob-actions">
-        <button class="ghost" @click="$emit('done')">跳过引导</button>
+        <button class="ghost" @click="finish">跳过引导</button>
         <div class="spacer"></div>
         <button v-if="step > 0" class="ghost" @click="prev">上一步</button>
         <button v-if="step < steps.length - 1" class="primary" @click="next">下一步</button>
-        <button v-else class="primary" @click="$emit('done')">开始使用</button>
+        <button v-else class="primary" @click="finish">开始使用</button>
       </div>
     </div>
   </div>
 </template>
 
 <script>
+/**
+ * 首次引导（J4 重排）——从"产品说明书"改成"任务流"：
+ *   ① 认识你（称呼/学校，可跳过）
+ *   ② 把学生名单装进来（导入名单 / 先生成示例数据看看）
+ *   ③ 工作台是干什么的（含"数据只在本机"一句）
+ *   ④（可选）AI 与本地模型 —— 原来它在第 2 步：一个新用户还没录任何数据，
+ *      就被引导去下载约 2.3GB 的模型，顺序反了。现在挪到最后且明说可选；
+ *      不装模型也能用规则问答（AI 面板空态里也写了同一句话）。
+ * 原有"意见反馈与自动更新"一步撤掉：反馈入口在设置里，不必占引导一步。
+ */
 import { ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useAppStore } from '../../stores/appStore'
+import { generateDemoData } from '../../utils/demo'
 import { modelsList, modelsDownload } from '../../utils/modelsClient'
 
 export default {
   name: 'OnboardingGuide',
   emits: ['done'],
-  setup() {
+  setup(props, { emit }) {
+    const store = useAppStore()
+    const router = useRouter()
     const step = ref(0)
     const dir = ref('right')
 
-    // —— 硬件体检 → 推荐档位（项6）——
+    // —— ① 认识你 ——
+    const name = ref(String((store.settings && store.settings.userName) || ''))
+    const school = ref(String((store.settings && store.settings.school) || ''))
+
+    /** 保存称呼/学校（只在有变化时写，走 settings 的既有落盘） */
+    function saveIdentity() {
+      const n = name.value.trim()
+      const s = school.value.trim()
+      if (n === String(store.settings?.userName || '') && s === String(store.settings?.school || '')) return
+      store.settings = { ...store.settings, userName: n, school: s }
+      store.markDirty('settings')
+    }
+
+    // —— ② 把名单装进来 ——
+    const demoBusy = ref(false)
+
+    function importStudents() {
+      saveIdentity()
+      // 先收引导、再跳页：StartupGate 收到 done 会先标记 onboarded，
+      // 用户到了学生页也不会再被引导遮住。
+      emit('done')
+      router.push('/students')
+    }
+
+    async function makeDemo() {
+      saveIdentity()
+      try {
+        await ElMessageBox.confirm(
+          '将生成 240 名学生、8 个班级的示例数据（会先清空现有数据），确定继续吗？',
+          '生成示例数据',
+          { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
+        )
+      } catch (_) {
+        return
+      }
+      demoBusy.value = true
+      try {
+        const result = generateDemoData(store, { studentCount: 240 })
+        ElMessage.success(`已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩，下一步就能看到工作台的样子`)
+      } catch (e) {
+        ElMessage.error(`生成示例数据失败：${(e && e.message) || e}`)
+      } finally {
+        demoBusy.value = false
+      }
+    }
+
+    // —— ④（可选）AI 与本地模型：体检 → 推荐 → 下载（逻辑保持原样）——
     const scanning = ref(false)
     const modelInfo = ref(null)     // { tierId, name, installed, ramText, sizeText }
     const unreachable = ref(false)
@@ -112,13 +204,8 @@ export default {
       try {
         const r = await modelsDownload(modelInfo.value.tierId)
         if (r && r.ok) {
-          // 让「已开始下载…」停留片刻，然后**把按钮放开**。
-          //
-          // ⚠️ 这里原先是 `setTimeout(() => { /* 注释 */ }, 1200)` —— 回调是**空的**，
-          // 只剩一句注释，于是按钮永远停在"下载中"：后台下载要是失败了，
-          // 用户连重试都点不了（深度测试里的"死路"那一类）。
-          // 放开是安全的：主进程有"同一时间只允许一个下载"的守卫（modelManager.isDownloading），
-          // 下载中再点一次会被明确告知"已有模型正在下载"，不会重复下载。
+          // 「已开始下载…」停留片刻后**把按钮放开**：后台下载失败时用户还能重试。
+          // （主进程有"同一时间只允许一个下载"的守卫，不会重复下载。）
           setTimeout(() => { downloading.value = false }, 1200)
         } else downloading.value = false
       } catch (_) {
@@ -126,33 +213,56 @@ export default {
       }
     }
 
-    watch(step, (v) => { if (v === 1) runScan() })
+    watch(step, (v) => { if (v === 3) runScan() })
+
+    function next() {
+      if (step.value === 0) saveIdentity()
+      dir.value = 'right'
+      step.value = Math.min(step.value + 1, steps.length - 1)
+    }
+    function prev() {
+      dir.value = 'left'
+      step.value = Math.max(step.value - 1, 0)
+    }
+    function goStep(i) {
+      if (i === step.value) return
+      dir.value = i > step.value ? 'right' : 'left'
+      if (step.value === 0) saveIdentity()
+      step.value = i
+    }
+    function finish() {
+      saveIdentity()
+      emit('done')
+    }
 
     const steps = [
       {
-        title: '工作台 · AI 数据大屏',
-        desc: '打开就看到的这张屏，把待办、预警、班级情况汇总成一张极简数据大屏；右上角常驻 AI 助手，直接打字问数据、问建议。',
+        title: '① 先认识你',
+        desc: '称呼会用在侧栏和问候语里，学校/学院可在设置里随时改。这一步可以留空。',
+        art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><circle cx="100" cy="46" r="24" fill="url(#p1)"/><path d="M56 112c0-22 20-34 44-34s44 12 44 34" stroke="rgba(22,119,255,.35)" stroke-width="6" stroke-linecap="round"/><rect x="70" y="104" width="60" height="10" rx="5" fill="rgba(22,119,255,.18)"/><defs><linearGradient id="p1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
+      },
+      {
+        title: '② 把学生名单装进来',
+        desc: '导入 Excel / CSV 名单后，考勤、谈话、成绩才有落点。也可以先生成一份示例数据逛逛，熟悉了再换成自己的。',
+        art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="34" y="20" width="132" height="92" rx="12" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="48" y="34" width="42" height="10" rx="5" fill="url(#l1)"/><rect x="98" y="34" width="54" height="10" rx="5" fill="rgba(22,119,255,.18)"/><rect x="48" y="56" width="104" height="10" rx="5" fill="rgba(22,119,255,.14)"/><rect x="48" y="78" width="104" height="10" rx="5" fill="rgba(22,119,255,.14)"/><path d="M132 96 l10 10 18-22" stroke="#10b981" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="l1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
+      },
+      {
+        title: '③ 工作台是干什么的',
+        desc: '开机后先看这一屏：今天要办什么、谁需要关注、班里有几件事，一屏看完。数据只存本机，断网也能用。',
         art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="20" y="16" width="160" height="98" rx="14" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="32" y="30" width="40" height="22" rx="6" fill="url(#o1)"/><rect x="80" y="30" width="40" height="22" rx="6" fill="rgba(22,119,255,.14)"/><rect x="128" y="30" width="40" height="22" rx="6" fill="rgba(22,119,255,.14)"/><rect x="32" y="60" width="136" height="30" rx="9" fill="rgba(238,244,255,.9)"/><rect x="40" y="72" width="60" height="8" rx="4" fill="rgba(22,119,255,.35)"/><rect x="116" y="72" width="36" height="8" rx="4" fill="rgba(22,119,255,.25)"/><circle cx="40" cy="104" r="7" fill="url(#o1)"/><rect x="52" y="100" width="96" height="8" rx="4" fill="rgba(22,119,255,.3)"/><defs><linearGradient id="o1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
       },
       {
-        title: 'AI 助手 + 本地模型',
-        desc: '复杂问题交给本地大模型：先拆成查询计划、再查数据、最后组织成结论，回答可溯源。模型按需下载（0.5B / 4B / 8B），完全离线。',
+        title: '④（可选）AI 与本地模型',
+        desc: '复杂问题交给本地大模型：先拆查询计划、再查数据、最后组织成结论，回答可溯源。模型按需下载，完全离线。',
         art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="30" y="18" width="140" height="94" rx="14" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="40" y="30" width="92" height="12" rx="6" fill="rgba(22,119,255,.18)"/><rect x="40" y="50" width="70" height="12" rx="6" fill="rgba(22,119,255,.4)"/><rect x="120" y="50" width="38" height="12" rx="6" fill="rgba(22,119,255,.18)"/><rect x="40" y="72" width="80" height="12" rx="6" fill="rgba(22,119,255,.18)"/><rect x="40" y="92" width="118" height="12" rx="6" fill="url(#o2)"/><defs><linearGradient id="o2" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
-      },
-      {
-        title: '离线 · 数据不出这台电脑',
-        desc: '学生档案、谈话记录、成绩数据只存在本机；模型本机推理，默认不联网。断网也能用，隐私和合规都更安心。',
-        art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><circle cx="100" cy="65" r="34" fill="rgba(22,119,255,.12)" stroke="rgba(22,119,255,.3)"/><circle cx="100" cy="65" r="15" fill="url(#o3)"/><path d="M100 31 v-12 M100 109 v12 M31 65 H19 M181 65 h-12 M52 35 l-9-9 M148 95 l9 9 M148 35 l9-9 M52 95 l-9 9" stroke="rgba(22,119,255,.35)" stroke-width="3" stroke-linecap="round"/><defs><linearGradient id="o3" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs></svg>`
-      },
-      {
-        title: '意见反馈与自动更新',
-        desc: '遇到问题可直接在应用内反馈（自动附带诊断包，一键发到开发者邮箱）；新版本会提示自动更新，并保留回滚备份。',
-        art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="34" y="26" width="120" height="78" rx="12" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="48" y="38" width="78" height="10" rx="5" fill="rgba(22,119,255,.25)"/><path d="M52 62 l12 12 22-26" stroke="#10b981" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="60" y="84" width="70" height="9" rx="4.5" fill="url(#o4)"/><defs><linearGradient id="o4" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
       }
     ]
-    function next() { dir.value = 'right'; step.value = Math.min(step.value + 1, steps.length - 1) }
-    function prev() { dir.value = 'left'; step.value = Math.max(step.value - 1, 0) }
-    return { step, dir, steps, next, prev, scanning, modelInfo, unreachable, downloading, startDownload }
+
+    return {
+      step, dir, steps, next, prev, goStep, finish,
+      name, school, importStudents, makeDemo, demoBusy,
+      scanning, modelInfo, unreachable, downloading, startDownload
+    }
   }
 }
 </script>
@@ -174,7 +284,15 @@ export default {
 .ob-title { font-size: 21px; font-weight: 800; letter-spacing: .5px; margin: 6px 0 10px }
 .ob-desc { font-size: 14px; line-height: 1.75; color: #42547a; min-height: 74px }
 
+.ob-form { margin-top: 12px; width: 100%; display: flex; flex-direction: column; gap: 10px }
+.ob-form--row { flex-direction: row; justify-content: center; gap: 12px }
+.ob-input { width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(22,119,255,.3); background: rgba(255,255,255,.9); font-size: 14px; color: #0b1b3a; outline: none }
+.ob-input:focus { border-color: #1677ff; box-shadow: 0 0 0 3px rgba(22,119,255,.15) }
+.ob-form--row button { padding: 11px 20px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer }
+.ob-form--row button[disabled] { opacity: .6; cursor: default }
+
 .ob-scan { margin-top: 14px; width: 100% }
+.os-optional { font-size: 12.5px; line-height: 1.7; color: #5a76a8; margin: 0 0 12px }
 .os-hint { font-size: 13.5px; color: #1677ff; font-weight: 600; }
 .os-reco { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px }
 .os-chip { padding: 6px 14px; border-radius: 999px; background: rgba(22,119,255,.1); border: 1px solid rgba(22,119,255,.22); font-size: 13px; font-weight: 700; color: #0b3a75 }

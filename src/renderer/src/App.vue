@@ -42,7 +42,12 @@
           </div>
         </div>
 
-        <router-view v-slot="{ Component }">
+        <!-- 数据就绪前的骨架（J5）：initStore 读 IndexedDB 的这段先画骨架，
+             避免"空态一闪再填上数据"被误读成数据丢了。就绪（或装载失败）后走正常视图。 -->
+        <div v-if="!store.dbReady && !store.dbError" class="app-skeleton" aria-hidden="true">
+          <div v-for="i in 4" :key="i" class="app-skeleton__row"></div>
+        </div>
+        <router-view v-else v-slot="{ Component }">
           <transition name="page-fade" mode="out-in">
             <!-- 只缓存列表页：筛选词、视图模式在来回切页后保留，
                  而详情/设置这类页每次都重新挂载。31 个视图全常驻内存代价太大，
@@ -126,9 +131,8 @@ import RecoveryPrompt from './components/RecoveryPrompt.vue'
 import StartupGate from './components/startup/StartupGate.vue'
 import { startUpdateWatch } from './utils/updaterClient'
 import { startNowTick, stopNowTick, today as todayTick } from './utils/nowTick'
+import { markBoot } from './utils/bootTiming'
 import { useFeature } from './features/useFeature'
-import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
-import { isNarrationEnabled } from './utils/ai/narrate'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'
@@ -365,38 +369,6 @@ watch(() => route.fullPath, () => {
 })
 
 /**
- * 启动预热：本地模型在后台加载，AI 助手首问零等待。
- *
- * 与徐工一致：延迟 800 ms（让窗口先画出来，别和首屏渲染抢 CPU），
- * 浏览器模式跳过，**失败不打扰** —— 引擎状态机自己会降级，
- * 真正需要它的时候（提问走模型查询/规划、设置页点「加载模型」）会按需再加载，
- * 没必要在启动时弹一个错误。
- *
- * 闸门用的是「润色」开关（`isNarrationEnabled`，开关本身在「本地模型」页）。
- * 叙述层**已经接线**（5892f1e：权威结论上屏后异步润色，两块并列展示），所以
- * "关掉润色 = 不需要模型"这层意思是成立的，默认开着也就默认预热。
- *
- * 仍有一处**口径不严**：模型还被 AI 助手的**模型查询/规划**两条链用着，
- * 而它们不受这个开关管 —— 关掉润色的用户，首问走模型时要现场等一次加载。
- * 不致命（按需加载本来就是兜底路径），保留这个行为是为了不改动启动路径；
- * 哪天给"模型总开关"和"润色开关"分了家，这里要跟着换。
- */
-function warmUpLocalModel() {
-  if (!isNarrationEnabled() || !llmAvailable()) return
-  setTimeout(async () => {
-    try {
-      const lm = await llmListModels()
-      const installed = !!(lm && lm.ok && (lm.tiers || []).some(t => t.installed))
-      if (!installed) return
-      await llmLoad()
-    } catch (_) {
-      /* 预热失败不打扰：状态机降级，提问时按需再加载 */
-    }
-  }, 800)
-}
-
-
-/**
  * 1.2 试用：到期/节点通知与前台检查。
  * refreshLicense 内部已做 ensureTrial + checkTrialNow，这里只消费返回值：
  *   · 剩 7/3/1 天 → 弹一次提醒（每天一次，localStorage 记键）
@@ -462,9 +434,12 @@ function stopTrialWatch() {
 }
 
 onMounted(async () => {
+  // 首屏打点（J6）：挂载完成时刻
+  markBoot('vueMounted')
   // 时间轮询（J3）：日期 / 问候 / 逾期 / 预警的"按天"结论靠它跨天刷新
   startNowTick()
-  warmUpLocalModel()
+  // 本地模型预热已搬走（J4）：改为首次打开 AI 时才预热（utils/ai/warmup.js）——
+  // 不用 AI 的人不再为 4B/8B 常驻内存买单，启动路径也少一次几秒的加载。
   // 授权状态（1.1+1.2）：主进程验签结果刷新 tierStore + 试用记录/到期检查 ——
   // 放在最前面、不 await。未打包/浏览器模式返回 no-electron，函数内部收敛。
   try { const r = await tierStore.refreshLicense(); trialNotify(r) } catch (_) { /* 授权刷新失败不阻塞启动 */ }
@@ -477,6 +452,8 @@ onMounted(async () => {
   if (!store.dbReady) {
     await store.initStore()
   }
+  // 数据可用时刻（J6）：dbReady 往往才是"看起来卡住"的那一段
+  markBoot('dbReady')
   try {
     // 写不进桶时（配额满）**不清主记录里的照片**，但这件事必须说出来 ——
     // 否则用户看到的是「照片某天自己没了」（评审 0.3）。
@@ -657,3 +634,15 @@ watch(
   .nav-group-items / .collapsed .nav-item / .page-fade-* 都跨组件边界，
   详见该文件顶部的说明）。
 -->
+
+<style scoped>
+/* 数据就绪前的骨架（J5）——本组件私有，不进 layout.css */
+.app-skeleton { display: flex; flex-direction: column; gap: 16px; padding: 8px 4px; }
+.app-skeleton__row {
+  height: 72px; border-radius: 12px;
+  background: linear-gradient(90deg, var(--card-2, #fafafa) 25%, var(--line-2, #f0f0f0) 37%, var(--card-2, #fafafa) 63%);
+  background-size: 400% 100%;
+  animation: app-skel 1.4s ease infinite;
+}
+@keyframes app-skel { 0% { background-position: 100% 50% } 100% { background-position: 0 50% } }
+</style>

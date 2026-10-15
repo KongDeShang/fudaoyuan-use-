@@ -67,6 +67,7 @@ import { buildEarlierDigest } from './sessionSummary'
 // 演示模式脱敏（第 6 期）：复制结论是「离开界面」的一条路，也要走同一份打码
 import { demoNamesOf, maskTextForDemo } from '../demoMask'
 import { typewriterHTML } from '../typewriter'
+import { warmUpLocalModel } from './warmup'
 import { displayText } from './answerLayout'
 import {
   toStoredMessages, loadMessages, loadSessions, upsertStoredSession,
@@ -224,8 +225,11 @@ async function doInit() {
   await store.initStore()
   restoreConversation()
   await refreshStatus()
-  // 预热由 App.vue 负责（启动后 800ms）。这里只查一下"到底有没有装模型"，
-  // 好在界面上把"有些复杂问题为什么答不了"直接说出来，而不是让用户自己猜。
+  // 预热搬到这里（J4）：**首次打开 AI 时**才加载模型 —— 不用 AI 的人不再为
+  // 4B/8B 常驻内存买单；warmup 内部只跑一次，且受「润色」开关闸门管。
+  warmUpLocalModel()
+  // 再查一下"到底有没有装模型"，好在界面上把"有些复杂问题为什么答不了"
+  // 直接说出来，而不是让用户自己猜。
   await refreshModelPresence()
 }
 

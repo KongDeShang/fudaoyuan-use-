@@ -104,6 +104,13 @@ function buildDiagnosticsReport({ mainInfo = {}, rendererInfo = {}, now = new Da
       line('数据条数：')
       for (const [k, v] of Object.entries(r.counts)) line(`  ${k}: ${v}`)
     }
+    // 启动耗时（J6）：三段打点随诊断带走；数字为毫秒（相对导航起点）
+    if (r.boot && Object.keys(r.boot).length) {
+      const parts = Object.entries(r.boot)
+        .filter(([, v]) => typeof v === 'number')
+        .map(([k, v]) => `${k}=${v}ms`)
+      if (parts.length) line(`启动耗时：${parts.join(' · ')}`)
+    }
   }
 
   section('数据目录占用')
