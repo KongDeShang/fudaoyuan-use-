@@ -1,7 +1,7 @@
 ---
 version: 1.0
 name: edu-workbench-design-system
-description: "辅导员工作平台设计系统 — 融合 Linear 的极简暗色仪表盘、Stripe 的专业数据密集排版、Notion 的内容友好卡片体系。面向高校辅导员/班主任的桌面端管理工具，核心场景：学生档案、考勤点名、成绩分析、谈话记录、预警看板。单一纯白配色 + 浅色/深色两态全覆盖。"
+description: "辅导员工作平台设计系统 — 融合 Linear 的极简暗色仪表盘、Stripe 的专业数据密集排版、Notion 的内容友好卡片体系。面向高校辅导员/班主任的桌面端管理工具，核心场景：学生档案、考勤点名、成绩分析、谈话记录、预警看板。纯白底 + 深靛蓝品牌色（单一方案）+ 浅色/深色两态全覆盖。"
 
 # ============================================================
 # 设计系统：辅导员工作平台
@@ -9,14 +9,14 @@ description: "辅导员工作平台设计系统 — 融合 Linear 的极简暗�
 # ============================================================
 
 colors:
-  # === 主色 ===
-  # 唯一配色：纯白（浅色方案；深色方案写在 tokens.css 的 :root.dark，
+  # === 主色（v2.9 品牌深靛蓝；值必须与 src/renderer/src/styles/tokens.css 的 --accent* 一致） ===
+  # 唯一配色：纯白底 + 深靛蓝品牌色（浅色方案；深色方案写在 tokens.css 的 :root.dark，
   # 主色转为 #6B8AFF，由 <html class="dark"> 切换）
-  pure-accent: "#333333"
-  pure-accent-hover: "#1a1a1a"
-  pure-accent-active: "#000000"
-  pure-accent-soft: "rgba(51,51,51,0.08)"
-  pure-accent-line: "rgba(51,51,51,0.2)"
+  pure-accent: "#3B5BDB"
+  pure-accent-hover: "#4A6AE6"
+  pure-accent-active: "#2E4AC4"
+  pure-accent-soft: "rgba(59,91,219,0.08)"
+  pure-accent-line: "rgba(59,91,219,0.22)"
   pure-signal: "#666666"
   pure-signal-soft: "rgba(102,102,102,0.08)"
   pure-signal-line: "rgba(102,102,102,0.2)"

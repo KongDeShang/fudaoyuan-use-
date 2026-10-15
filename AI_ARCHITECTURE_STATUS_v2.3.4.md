@@ -1,13 +1,10 @@
 # AI 对话架构现状表（v2.3.4）
 
-> 生成：2026-10-12 · 依据：ModelRegistry / agentRunner / agentLoop / modelQuery / schema.js / recordEditorFields
-> 用途：为"AI 读库 / 提升智能感"改造提供决策依据
->
-> ⚠️ **2026-10 补注（v2.4）**：下面第一节的三档行为表已按 v2.4 的实况更新
-> （模型换成 Qwen3-4B / Qwen3-8B，**4B 与 8B 现在都会自动走 Agent**）。
-> 文件名保留 v2.3.4 只因为它当初是那一版的快照；**任何数字以
-> `src/main/llm/ModelRegistry.js` 的 `TIERS` 与 `agentRunner.js` 的
-> `TIER_STEPS` 为准**（`tests/tierNamingDrift.test.js` 会拿这份表与它们对账）。
+> 生成：2026-10-12 · 更新：2026-10-15 · 依据：ModelRegistry / agentRunner / agentLoop / modelQuery / schema.js / recordEditorFields
+> 用途：AI 读库 / 智能感的现状底稿（随实现更新）
+> 三档口径：模型为 Qwen3-4B / Qwen3-8B（**4B 与 8B 都会自动走 Agent**）；
+> **任何数字以 `src/main/llm/ModelRegistry.js` 的 `TIERS` 与
+> `agentRunner.js` 的 `TIER_STEPS` 为准**（`tests/tierNamingDrift.test.js` 会拿本表与它们对账）。
 
 ---
 
