@@ -21,12 +21,14 @@ import { backupStateOf } from '../utils/backup'
 import { scanAlerts, getRuleCount } from '../utils/alertRules'
 import { PRIO_MAP } from '../utils/constants/status'
 import { toDateStr, toMonthStr, shiftMonth, relativeTime } from '../utils/dates'
+import { tickDependency } from './nowTick'
 import { isPsychCrisis } from '../utils/psych'
 import { isTaskOverdue, taskOverview, overdueDays, TASK_DONE } from '../utils/taskStats'
 
 export function useDashboard(store) {
   // ===== 时间 =====
   const greeting = computed(() => {
+    tickDependency() // 时间推进时重算（判定仍走实时时间）
     const h = new Date().getHours()
     if (h < 6) return '凌晨好'
     if (h < 12) return '上午好'
@@ -36,13 +38,21 @@ export function useDashboard(store) {
   })
 
   const todayDateStr = computed(() => {
+    tickDependency()
     const d = new Date()
     const weekdays = ['日', '一', '二', '三', '四', '五', '六']
     return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 星期${weekdays[d.getDay()]}`
   })
 
   // ===== 预警（规则引擎）=====
-  const alerts = computed(() => scanAlerts(store))
+  // nowMinute 依赖（J3）：跨天时「已 N 天无记录」这类结论跟着新的一天走。
+  // bucket 把"风险"与"数据缺口"分开——缺口（如"还没有任何记录"）不进风险计数。
+  const alerts = computed(() => {
+    tickDependency()
+    return scanAlerts(store)
+  })
+  const riskAlerts = computed(() => alerts.value.filter(a => a.bucket !== 'gap'))
+  const gapAlerts = computed(() => alerts.value.filter(a => a.bucket === 'gap'))
   const ruleCount = getRuleCount()
   const criticalCount = computed(() => alerts.value.filter(a => a.severity === 'critical').length)
   const warningCount = computed(() => alerts.value.filter(a => a.severity === 'warning').length)
@@ -53,8 +63,11 @@ export function useDashboard(store) {
   // 逾期判定统一来自 utils/taskStats.js（首页高亮、任务页统计、AI 答句共一份）。
   // 下面的排序只是"用它来定先后"，不再自己比一次日期 —— 比较逻辑写两遍的话，
   // 哪天判定改了，排序和高亮就会各按各的来（同一行标着红却排在没标红的后面）。
-  const todayTasks = computed(() =>
-    store.tasks
+  // todayRef 依赖（J3）：跨天后"逾期"要按新的一天重判（isTaskOverdue 默认读系统当天，
+  // 这里显式传入 tick 的日期，跨天刷新才有响应依赖）。
+  const todayTasks = computed(() => {
+    tickDependency()
+    return store.tasks
       .filter(t => t.status !== TASK_DONE)
       .sort((a, b) => {
         const aOver = isTaskOverdue(a)
@@ -65,9 +78,12 @@ export function useDashboard(store) {
         return String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999'))
       })
       .slice(0, 8)
-  )
+  })
 
-  const overdueCount = computed(() => taskOverview(store.tasks).overdue)
+  const overdueCount = computed(() => {
+    tickDependency()
+    return taskOverview(store.tasks).overdue
+  })
 
   // ===== 人员口径 =====
   // 这四个数字是「人」，不是「记录条数」——两个人可能各留两条关注记录，
@@ -110,21 +126,25 @@ export function useDashboard(store) {
   // 一律用 toMonthStr，不用 toISOString().slice(0,7)：后者是 UTC，
   // 东八区每月 1 号 00:00–08:00 会算成上个月。
   const monthTalkCount = computed(() => {
+    tickDependency()
     const thisMonth = toMonthStr()
     return store.talks.filter(t => (t.date || '').startsWith(thisMonth)).length
   })
 
   const lastMonthTalkCount = computed(() => {
+    tickDependency()
     const lastMonth = shiftMonth(-1)
     return store.talks.filter(t => (t.date || '').startsWith(lastMonth)).length
   })
 
   const monthTaskDone = computed(() => {
+    tickDependency()
     const thisMonth = toMonthStr()
     return store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(thisMonth)).length
   })
 
   const lastMonthTaskDone = computed(() => {
+    tickDependency()
     const lastMonth = shiftMonth(-1)
     return store.tasks.filter(t => t.status === 'done' && (t.completedAt || '').startsWith(lastMonth)).length
   })
@@ -215,6 +235,7 @@ export function useDashboard(store) {
     const months = []
     const talksData = []
     const tasksData = []
+    tickDependency()
     const d = new Date()
     for (let i = 5; i >= 0; i--) {
       const dt = new Date(d.getFullYear(), d.getMonth() - i, 1)
@@ -237,6 +258,7 @@ export function useDashboard(store) {
 
   // ===== 数据洞察 =====
   const insights = computed(() => {
+    tickDependency()
     const openTasks = store.tasks.filter(t => t.status !== 'done')
     const today = toDateStr()
     const overdue = openTasks.filter(t => t.dueDate && t.dueDate < today).length
@@ -313,6 +335,8 @@ export function useDashboard(store) {
     greeting,
     todayDateStr,
     alerts,
+    riskAlerts,
+    gapAlerts,
     ruleCount,
     criticalCount,
     warningCount,

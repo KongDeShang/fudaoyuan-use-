@@ -183,7 +183,12 @@ export const DEFAULT_RULES = [
     name: '本月出勤率偏低',
     severity: 'warning',
     category: 'attendance',
-    enabled: true,
+    // ⚠️ 已下线（J3）：现行的考勤只记录**异常**（请假/缺勤/迟到），从不写"到校"，
+    // 所以 monthAttendanceRate 的分母是"异常记录条数"而不是"应出勤" —— 它不是出勤率。
+    // 这会批量误报：一条缺勤 = 出勤率 0%（用户实测 240 人名单 → 240 条"出勤率偏低"）。
+    // 规则与上下文字段都保留（画像页等处仍在用 monthAbsent），但不再产生预警；
+    // 若将来开始记录"到校"，把口径修正后再启用。
+    enabled: false,
     threshold: 80,
     condition: (ctx, settings) => {
       const t = settings?.alertRules?.attendanceRateThreshold ?? 80
@@ -223,6 +228,9 @@ export const DEFAULT_RULES = [
     name: '超过 60 天无任何记录',
     severity: 'info',
     category: 'activity',
+    // 数据缺口桶（J3）：这是"还没录数据"，不是"学生有风险"——导入名单即命中 N 条。
+    // 首页计数把它与风险分开显示，通知铃铛也不收（见 notifyCenter.scanNotifications）。
+    bucket: 'gap',
     enabled: true,
     threshold: 60,
     condition: (ctx) => ctx.daysSinceLastRecord > 60,
@@ -271,9 +279,10 @@ function daysSince(dateStr, now) {
  * @param {Object} store - appStore 实例
  * @returns {Object[]} 学生上下文数组
  */
-export function buildContext(store) {
-  const now = Date.now()
-  const today = toDateStr()
+export function buildContext(store, now = Date.now()) {
+  // now 可注入（J3）：跨天刷新时渲染层把 nowTick 的值传进来，
+  // 「已 N 天」这类结论才会跟着新的一天走；不传则是原来的 Date.now()。
+  const today = toDateStr(new Date(now))
   const thisMonth = today.slice(0, 7)
 
   return store.students.map(student => {
@@ -486,12 +495,13 @@ export function buildContext(store) {
 /**
  * 扫描预警
  * @param {Object} store - appStore 实例
- * @param {{rules?:Object[], settings?:Object}} [options] 都可缺省（分别退成内置规则 / store.settings）
+ * @param {{rules?:Object[], settings?:Object, now?:number}} [options] 都可缺省
+ *   （rules→内置规则、settings→store.settings、now→Date.now()；now 供跨天刷新与测试注入）
  * @returns {Object[]} 触发的预警
  */
 export function scanAlerts(store, options = {}) {
-  const { rules = DEFAULT_RULES, settings = store.settings || {} } = options
-  const contexts = buildContext(store)
+  const { rules = DEFAULT_RULES, settings = store.settings || {}, now } = options
+  const contexts = buildContext(store, now)
   const alerts = []
 
   for (const ctx of contexts) {
@@ -505,6 +515,8 @@ export function scanAlerts(store, options = {}) {
             ruleName: rule.name,
             severity: rule.severity,
             category: rule.category,
+            // 风险 / 数据缺口（J3）：默认 risk，规则可声明 bucket:'gap'
+            bucket: rule.bucket || 'risk',
             studentId: ctx.id,
             studentName: ctx.name,
             message: rule.message(ctx),

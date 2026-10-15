@@ -71,11 +71,15 @@ export const TASK_STATUS_LABELS = { todo: '待办', doing: '进行中', done: '�
  * 本页历史上有过"顶部写着逾期 11 条、列表里一条都不标"，就是这么来的
  * （`new Date({...})` → Invalid Date → 比较恒假）。所以这个名字永远带 Task。
  */
-export function isTaskOverdue(task) {
+export function isTaskOverdue(task, todayStr) {
   if (!task) return false
   if (task.status === TASK_DONE) return false
   if (!task.dueDate) return false
-  return String(task.dueDate) < today()
+  // 第二个参数是"注入的今天"（J3 跨天刷新用），只认字符串。
+  // 非字符串（例如误把本函数直接当 Array.filter 回调，index 会落进这个参数位）
+  // 一律退回实时今天 —— 宁可忽略误传，也不要让"很多天"的判定整片失真。
+  const day = typeof todayStr === 'string' ? todayStr : today()
+  return String(task.dueDate) < day
 }
 
 /** 逾期多少天（未完成且已过期时才有意义；页面只在逾期行上显示它） */
@@ -144,7 +148,7 @@ export function memoOnDay(task, dateStr, todayStr = today()) {
  * （"已逾期 N 项，其中高优先级 M 项"）。放在这里是因为它和 overdue 必须
  * 出自同一次筛选，否则"其中"两个字就不成立了。
  */
-export function taskOverview(list) {
+export function taskOverview(list, todayStr = today()) {
   const rows = Array.isArray(list) ? list : []
   let todo = 0
   let doing = 0
@@ -156,7 +160,7 @@ export function taskOverview(list) {
     if (t.status === 'todo') todo++
     if (t.status === 'doing') doing++
     if (t.status === TASK_DONE) done++
-    if (isTaskOverdue(t)) {
+    if (isTaskOverdue(t, todayStr)) {
       overdue++
       if (t.priority === 'P0' || t.priority === 'P1') overdueHigh++
     }

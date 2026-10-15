@@ -390,7 +390,7 @@ describe('考勤（attendance-absent / attendance-low-rate）', () => {
     expect(hits(scanAlerts(store), 'attendance-absent')).toHaveLength(0)
   })
 
-  it('出勤率偏低：只统计本月，且阈值可配', () => {
+  it('「本月出勤率偏低」已下线（J3）：口径不可成立，且曾批量误报', () => {
     const today = toDateStr()
     const store = makeStore({
       students: [student()],
@@ -401,15 +401,11 @@ describe('考勤（attendance-absent / attendance-low-rate）', () => {
         normal(today, { startPeriod: 4 })
       ]
     })
+    // 上下文字段还在（画像页等在用）：注意它的分母是"异常记录条数"，不是应出勤
     expect(buildContext(store)[0].monthAttendanceRate).toBe(75)
-    expect(hits(scanAlerts(store), 'attendance-low-rate')).toHaveLength(1)
-
-    const relaxed = makeStore({
-      students: [student()],
-      settings: { alertRules: { attendanceRateThreshold: 50 } },
-      attendance: store.attendance
-    })
-    expect(hits(scanAlerts(relaxed), 'attendance-low-rate')).toHaveLength(0)
+    // 但不再产生预警：否则"一条缺勤 = 出勤率 0%"（用户实测 240 人名单 → 240 条）
+    expect(hits(scanAlerts(store), 'attendance-low-rate')).toHaveLength(0)
+    expect(DEFAULT_RULES.find(r => r.id === 'attendance-low-rate').enabled).toBe(false)
   })
 
   it('本月没有考勤记录时不报出勤率（-1 表示无数据，不是 0%）', () => {
@@ -637,5 +633,35 @@ describe('scanAlerts 的行为', () => {
     }))[0]
     expect(ctx.studentNo).toBe('20220101')
     expect(ctx.class).toBe('软件2201')
+  })
+})
+
+describe('风险 / 数据缺口分桶与"现在"注入（J3）', () => {
+  it('"超过 60 天无记录"归入缺口桶（bucket:gap）', () => {
+    const stale = makeStore({ students: [student()], talks: [{ studentName: '张伟', date: daysAgo(100) }] })
+    const gap = hits(scanAlerts(stale), 'no-activity-60')
+    expect(gap).toHaveLength(1)
+    expect(gap[0].bucket).toBe('gap')
+  })
+
+  it('风险类规则默认 bucket:risk', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', level: 'L1', category: '心理' }]
+    })
+    const risk = hits(scanAlerts(store), 'psych-l1')
+    expect(risk).toHaveLength(1)
+    expect(risk[0].bucket).toBe('risk')
+  })
+
+  it('buildContext / scanAlerts 接受注入的"现在"（跨天刷新用）', () => {
+    const store = makeStore({ students: [student()], talks: [{ studentName: '张伟', date: '2026-01-01' }] })
+    const early = buildContext(store, new Date('2026-02-01T12:00:00').getTime())[0]
+    const later = buildContext(store, new Date('2026-03-15T12:00:00').getTime())[0]
+    expect(later.daysSinceLastTalk).toBeGreaterThan(early.daysSinceLastTalk)
+    // scanAlerts 透传 now：用"很久以后"扫描，缺口照旧只报一条、桶不变
+    const gap = hits(scanAlerts(store, { now: new Date('2026-03-15T12:00:00').getTime() }), 'no-activity-60')
+    expect(gap).toHaveLength(1)
+    expect(gap[0].bucket).toBe('gap')
   })
 })

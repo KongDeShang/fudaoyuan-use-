@@ -125,6 +125,7 @@ import UpdateDialog from './components/update/UpdateDialog.vue'
 import RecoveryPrompt from './components/RecoveryPrompt.vue'
 import StartupGate from './components/startup/StartupGate.vue'
 import { startUpdateWatch } from './utils/updaterClient'
+import { startNowTick, stopNowTick, today as todayTick } from './utils/nowTick'
 import { useFeature } from './features/useFeature'
 import { llmAvailable, llmLoad, llmListModels } from './utils/llmClient'
 import { isNarrationEnabled } from './utils/ai/narrate'
@@ -461,6 +462,8 @@ function stopTrialWatch() {
 }
 
 onMounted(async () => {
+  // 时间轮询（J3）：日期 / 问候 / 逾期 / 预警的"按天"结论靠它跨天刷新
+  startNowTick()
   warmUpLocalModel()
   // 授权状态（1.1+1.2）：主进程验签结果刷新 tierStore + 试用记录/到期检查 ——
   // 放在最前面、不 await。未打包/浏览器模式返回 no-electron，函数内部收敛。
@@ -561,6 +564,15 @@ watch(
   }
 )
 
+// 跨天刷新（J3）：以"天"为单位的结论（逾期、超期未谈、"已 N 天无记录"、预警趋势快照）
+// 要跟着新的一天走 —— 否则挂托盘过夜后，界面停在昨天的数字上（用户实测）。
+watch(todayTick, () => {
+  try {
+    scanNotifications(store).forEach(n => desktopNotify(n.title, n.body))
+    snapshotAlertTrend(store)
+  } catch (_) { /* 与 dataRevision 那条同一纪律：失败不阻塞界面 */ }
+})
+
 // 自动备份：距上次成功备份超过 7 天则静默备份一次，防误删/库损坏后无备份可用。
 // 不弹对话框、不打扰；成功只出一条轻提示并更新首页「备份状态」。
 //
@@ -608,6 +620,8 @@ window.addEventListener('beforeunload', onBeforeUnload)
 document.addEventListener('visibilitychange', onVisibilityChange)
 onBeforeUnmount(() => {
   stopTrialWatch()
+  // 时间轮询（J3）：卸了就不该再转
+  stopNowTick()
   window.removeEventListener('beforeunload', onBeforeUnload)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   // 采集的心跳也要退订（批次八 · 10b）。不退的话重新挂载一次会订阅第二遍，

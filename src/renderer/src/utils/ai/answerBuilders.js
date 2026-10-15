@@ -571,7 +571,9 @@ export function buildBrief(store, opts) {
   const attendance = attendanceAll.filter(a => ['请假', '缺勤', '迟到'].includes(a.type || a.status))
   const tasks = store.tasks || []
   const done = tasks.filter(t => t.status === 'done').length
-  const overdue = tasks.filter(isTaskOverdue)
+  // ⚠️ 不能写 `.filter(isTaskOverdue)`：Array.filter 会把 index 当第二个参数传进来，
+  // 而那个参数位现在是"注入的今天"（J3）—— index 恒为数字，判定会整片失真。
+  const overdue = tasks.filter(t => isTaskOverdue(t))
   const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
   const focusL1 = (store.focus || []).filter(f => f.level === 'L1')
   const pc = (store.pcontact || []).filter(inR)
@@ -624,7 +626,7 @@ export function buildWorkSummary(store, opts) {
   // 但仍与任务页/首页同一口径（isTaskOverdue）。
   const tasks = store.tasks || []
   const done = tasks.filter(t => t.status === 'done').length
-  const overdue = tasks.filter(isTaskOverdue)
+  const overdue = tasks.filter(t => isTaskOverdue(t))
 
   const lines = [
     `${rangeLabel}工作总结：在册学生 ${students.length} 名`,
@@ -673,7 +675,7 @@ export function buildSummary(store) {
   const talks = (store.talks || []).filter(t => (t.date || '').startsWith(thisMonth))
   const talkStudents = new Set(talks.map(t => t.studentName).filter(Boolean))
   const tasks = store.tasks || []
-  const overdue = tasks.filter(isTaskOverdue)   // 同 taskStats.js，与任务页/首页一致
+  const overdue = tasks.filter(t => isTaskOverdue(t))   // 同 taskStats.js，与任务页/首页一致
   const warnActive = (store.warnhelp || []).filter(w => w.status === '预警中')
   const focusL1 = (store.focus || []).filter(f => f.level === 'L1')
   const crisis = (store.psych || []).filter(isPsychCrisis)

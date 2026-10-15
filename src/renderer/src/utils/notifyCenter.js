@@ -133,6 +133,9 @@ export function scanNotifications (store) {
     const alerts = scanAlerts(store, { settings })
     const byRule = new Map()
     for (const a of alerts) {
+      // 数据缺口（J3，bucket:'gap'）不进铃铛：导入一份新名单就会命中 N 条，
+      // 那是"还没录数据"而不是"有事发生"。缺口统一归数据体检那条通知。
+      if (a.bucket === 'gap') continue
       const list = byRule.get(a.ruleId) || []
       list.push(a)
       byRule.set(a.ruleId, list)

@@ -150,7 +150,7 @@
               <button class="ws-cap" @click="$router.push('/warnhelp')">
                 <span class="ws-cap__icon"><el-icon><Warning /></el-icon></span>
                 <span class="ws-cap__body">
-                  <span class="ws-cap__label">AI 预警</span>
+                  <span class="ws-cap__label">预警</span>
                   <span class="ws-cap__sub">{{ alertText }}</span>
                 </span>
               </button>
@@ -218,6 +218,7 @@ import { generateDemoData, clearDemoData, hasDemoData } from '../utils/demo'
 import { useDashboard } from '../utils/useDashboard'
 import { useBigScreen } from '../utils/useBigScreen'
 import { quoteOf } from '../utils/quotes'
+import { tickDependency } from '../utils/nowTick'
 import { managedClasses } from '../utils/classList'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
@@ -292,17 +293,21 @@ async function clearDemo() {
 
 const {
   greeting,
-  alerts,
-  criticalCount,
+  riskAlerts,
+  gapAlerts,
   overdueCount,
   todayTasks
 } = useDashboard(store)
 
 /** 每日一句（2.3.2）：按日期轮换，同一天固定同一句（见 utils/quotes.js） */
-const dailyQuote = quoteOf()
+const dailyQuote = computed(() => {
+  tickDependency()
+  return quoteOf()
+})
 
 /** 晨间卡片日期：左色块大日期（日）+ 元信息（年月 · 星期） */
 const dateParts = computed(() => {
+  tickDependency()
   const d = new Date()
   const weekdays = ['日', '一', '二', '三', '四', '五', '六']
   return {
@@ -331,12 +336,20 @@ const todoText = computed(() => {
     : `${todayTasks.value.length} 项 · 无逾期`
 })
 
-/** AI 预警的状态词：暂无 / N 条·高 M 条 */
+/**
+ * 预警状态词（J3）：风险与数据缺口分开 —— 名单刚导入、什么都没录时，
+ * 旧写法会显示"240 条·高 N 条"（那全是"还没有记录"的数据缺口），
+ * 看起来像 240 个学生出了问题。现在拆成「风险 N · 高 M · 缺口 K」。
+ */
 const alertText = computed(() => {
-  if (!alerts.value.length) return '暂无预警'
-  return criticalCount.value > 0
-    ? `${alerts.value.length} 条 · 高 ${criticalCount.value}`
-    : `${alerts.value.length} 条`
+  const risk = riskAlerts.value
+  const gap = gapAlerts.value.length
+  if (!risk.length && !gap) return '暂无预警'
+  const critical = risk.filter(a => a.severity === 'critical').length
+  const parts = []
+  if (risk.length) parts.push(`风险 ${risk.length}${critical > 0 ? ` · 高 ${critical}` : ''}`)
+  if (gap) parts.push(`缺口 ${gap}`)
+  return parts.join(' · ')
 })
 
 /** 班级的状态词 */
