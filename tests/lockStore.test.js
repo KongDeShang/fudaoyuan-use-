@@ -143,7 +143,10 @@ describe('lock: 落盘只有盐和哈希（E6 补充）', () => {
     const { dir, ipc } = setup()
     await setFirstPin(ipc, OLD)
     const raw = readFileSync(join(dir, 'lock.json'), 'utf8')
-    expect(raw).not.toContain(OLD)
+    // ⚠️ 不能对 raw 做裸子串匹配：hash / recoveryHash 是随机 hex，偶尔会
+    // "碰巧包含" 4 位数字（2026-10-15 实测撞过一次：…af1357… 把**正确**的
+    // 实现判成失败）。明文若落盘会以带引号的字符串出现，按 JSON 值的形态查。
+    expect(raw).not.toContain(`"${OLD}"`)
     expect(JSON.parse(raw).hash).toBeDefined()
     expect(JSON.parse(raw).salt).toBeDefined()
   })
@@ -184,9 +187,9 @@ describe('lock: 忘记 PIN —— 找回码', () => {
     expect(r.recoveryCode.length).toBeGreaterThanOrEqual(6)
 
     const raw = readFileSync(join(dir, 'lock.json'), 'utf8')
-    // 明文 PIN 与明文找回码都不许落盘
-    expect(raw).not.toContain(OLD)
-    expect(raw).not.toContain(r.recoveryCode)
+    // 明文 PIN 与明文找回码都不许落盘（按 JSON 值形态查，理由同上一条用例）
+    expect(raw).not.toContain(`"${OLD}"`)
+    expect(raw).not.toContain(`"${r.recoveryCode}"`)
     expect(JSON.parse(raw).recoveryHash).toBeTruthy()
     expect(JSON.parse(raw).recoverySalt).toBeTruthy()
     // lock:get 要告诉界面"这台机器有找回码"
