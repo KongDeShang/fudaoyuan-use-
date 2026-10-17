@@ -104,7 +104,6 @@ import { getMenus } from '../domains/registry'
 import { visibleByTier } from '../features/useFeature'
 import { flattenMenusByNavigationPreference, navigationRecentRoutes } from '../utils/navigationPrefs'
 import { pinyinMatch } from '../utils/pinyin'
-import { generateDemoData, clearDemoData } from '../utils/demo'
 import { exportBackupFlow } from '../utils/backupFlow'
 import { ElMessageBox, ElMessage } from 'element-plus'
 
@@ -172,6 +171,7 @@ async function genDemo() {
       '生成示例数据',
       { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
     )
+    const { generateDemoData } = await import('../utils/demo')
     const result = generateDemoData(store, { studentCount: 240 })
     const v = result.validation || {}
     const stats = v.stats || {}
@@ -208,6 +208,7 @@ async function clearDemo() {
       { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
     close()
+    const { clearDemoData } = await import('../utils/demo')
     const { total } = clearDemoData(store)
     if (!total) {
       ElMessage.info('没有找到示例数据（可能已经清理过了）')

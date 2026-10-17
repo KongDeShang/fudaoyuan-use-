@@ -102,7 +102,6 @@ import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
-import { generateDemoData } from '../../utils/demo'
 import { modelsList, modelsDownload } from '../../utils/modelsClient'
 
 export default {
@@ -151,6 +150,7 @@ export default {
       }
       demoBusy.value = true
       try {
+        const { generateDemoData } = await import('../../utils/demo')
         const result = generateDemoData(store, { studentCount: 240 })
         ElMessage.success(`已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩，下一步就能看到工作台的样子`)
       } catch (e) {

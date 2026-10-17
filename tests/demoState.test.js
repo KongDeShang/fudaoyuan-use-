@@ -1,0 +1,29 @@
+import { describe, it, expect } from 'vitest'
+import {
+  DEMO_COLLECTION_PARTITION,
+  isDemoRecord,
+  hasDemoData
+} from '../src/renderer/src/utils/demoState.js'
+
+describe('演示数据轻量状态', () => {
+  it('只认对象上的 source=demo 标记', () => {
+    expect(isDemoRecord({ source: 'demo' })).toBe(true)
+    expect(isDemoRecord({ source: 'manual' })).toBe(false)
+    expect(isDemoRecord(null)).toBe(false)
+    expect(isDemoRecord('demo')).toBe(false)
+  })
+
+  it('能在生成集合与仅清空集合中发现演示记录', () => {
+    expect(hasDemoData({ students: [{ source: 'demo' }] })).toBe(true)
+    expect(hasDemoData({ alumni: [{ source: 'demo' }] })).toBe(true)
+    expect(hasDemoData({ students: [{ source: 'manual' }], alumni: [] })).toBe(false)
+    expect(hasDemoData(null)).toBe(false)
+  })
+
+  it('对外暴露的仍是生成器与清理共用的完整划分', () => {
+    expect(DEMO_COLLECTION_PARTITION.generatedCollections).toContain('students')
+    expect(DEMO_COLLECTION_PARTITION.clearedCollections).toContain('alumni')
+    expect(DEMO_COLLECTION_PARTITION.generatedObjects).toEqual(['settings'])
+    expect(DEMO_COLLECTION_PARTITION.clearedObjects).toEqual(['custom', 'seatPlan'])
+  })
+})

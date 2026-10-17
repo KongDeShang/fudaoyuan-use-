@@ -28,6 +28,24 @@ import {
   PARTY_STAGES, LEAGUE_STAGES, SAFETY_TYPES, SAFETY_LEVELS, SAFETY_STATUS, DORM_CHECK_LEVELS,
   DISCIPLINE_TYPES, DISCIPLINE_STATUS, DISCIPLINE_REFLECTION, WARNHELP_TYPES
 } from './constants/status'
+import {
+  DEMO_GENERATED_COLLECTIONS,
+  DEMO_CLEARED_COLLECTIONS,
+  DEMO_GENERATED_OBJECTS,
+  DEMO_CLEARED_OBJECTS,
+  isDemoRecord
+} from './demoState'
+
+// 兼容既有导入；真正的轻量状态在 demoState，点击生成/清理时才加载本文件。
+export {
+  isDemoRecord,
+  hasDemoData,
+  DEMO_COLLECTION_PARTITION,
+  DEMO_GENERATED_COLLECTIONS,
+  DEMO_CLEARED_COLLECTIONS,
+  DEMO_GENERATED_OBJECTS,
+  DEMO_CLEARED_OBJECTS
+} from './demoState'
 
 const DEPT_MAJORS = Object.entries(SCHOOL_MAJORS)
 const CLASSES = ['1班', '2班']
@@ -383,40 +401,7 @@ function generateTalk(students) {
   }
 }
 
-/**
- * 「生成示例数据」会赋值 / 清空的集合清单。
- *
- * 首页那个按钮的确认框写的是**"将清空现有数据"**，而这里以前只覆盖了它会赋值的
- * 那 26 个集合 —— 其余原样留着。其中 `alumni` 最坑：旧往届生留在库里，
- * `store.studentByName` 先查在读再查往届，于是**跨模块的姓名解析会被这份残留命中**
- * （考勤、成绩、宿舍、档案抽屉都按姓名找人），生成完示例数据看到的是两批人的混合结果。
- * 另外几项（政策文件 / 信息采集 / 操作日志 / AI 对话 / 自定义字段 / 座位表 /
- * 毕业生就业）属于"列表看着是空壳、点进去还有旧内容"。
- *
- * 两张表是 `backup.js` 的全量集合定义（BACKUP_COLLECTIONS + BACKUP_OBJECTS）的一个**划分**，
- * tests/demo.test.js 直接断言这个划分成立 —— 以后新增集合时会立刻红，
- * 而不是又一次静默地漏掉一个。`settings` 不在划分里：示例数据是**合并**进去的，
- * 主题/隐私开关/备份目录这些是用户偏好，不该被"生成示例数据"重置掉。
- */
-const DEMO_GENERATED_COLLECTIONS = [
-  'students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay',
-  'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable',
-  'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety'
-]
-const DEMO_CLEARED_COLLECTIONS = [
-  'alumni', 'graduate', 'policy', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts', 'workSummaries'
-]
-const DEMO_GENERATED_OBJECTS = ['settings']
-const DEMO_CLEARED_OBJECTS = ['custom', 'seatPlan']
-
-// 只在测试与自检里用得到，导出是为了让"划分成立"这件事可被断言
-export const DEMO_COLLECTION_PARTITION = {
-  generatedCollections: DEMO_GENERATED_COLLECTIONS,
-  clearedCollections: DEMO_CLEARED_COLLECTIONS,
-  generatedObjects: DEMO_GENERATED_OBJECTS,
-  clearedObjects: DEMO_CLEARED_OBJECTS
-}
+// 集合划分与 source=demo 状态判断已移到文件顶部导入的 demoState。
 
 /**
  * 生成完整演示数据（增强版）
@@ -1450,20 +1435,6 @@ export function generateDemoData(store, options = {}) {
   }
 }
 
-
-/** 记录是不是示例数据（「生成示例数据」给每条记录打的那个标记） */
-export function isDemoRecord(r) {
-  return !!r && typeof r === 'object' && r.source === 'demo'
-}
-
-/** 库里现在还有没有示例数据 —— 首页的那条常驻提示按它显示 */
-export function hasDemoData(store) {
-  for (const key of [...DEMO_GENERATED_COLLECTIONS, ...DEMO_CLEARED_COLLECTIONS]) {
-    const arr = store[key]
-    if (Array.isArray(arr) && arr.some(isDemoRecord)) return true
-  }
-  return false
-}
 
 /**
  * 只清除示例数据：删掉带 `source:'demo'` 的记录，其余原样保留。

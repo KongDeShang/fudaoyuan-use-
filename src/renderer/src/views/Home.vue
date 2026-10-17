@@ -241,7 +241,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
-import { generateDemoData, clearDemoData, hasDemoData } from '../utils/demo'
+import { hasDemoData } from '../utils/demoState'
 import { useDashboard } from '../utils/useDashboard'
 import { quoteOf } from '../utils/quotes'
 import { tickDependency } from '../utils/nowTick'
@@ -362,6 +362,7 @@ async function generateDemo() {
       '生成示例数据',
       { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
     )
+    const { generateDemoData } = await import('../utils/demo')
     const result = generateDemoData(store, { studentCount: 240 })
     const v = result.validation || {}
     const stats = v.stats || {}
@@ -381,6 +382,7 @@ async function clearDemo() {
       '清除示例数据',
       { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
+    const { clearDemoData } = await import('../utils/demo')
     const { total } = clearDemoData(store)
     if (!total) {
       ElMessage.info('没有找到示例数据（可能已经清理过了）')

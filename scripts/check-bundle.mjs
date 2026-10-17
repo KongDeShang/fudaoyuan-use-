@@ -22,7 +22,14 @@ const FORBIDDEN_INITIAL = [
   ['pdf.worker', 'PDF worker 必须跟随 PDF.js 动态加载'],
   ['vendor-xlsx', 'XLSX 解析器必须在导入表格时动态加载'],
   ['vendor-mammoth', 'DOCX 解析器必须在解析文档时动态加载'],
-  ['tesseract', 'OCR 必须在图片/扫描件识别时动态加载']
+  ['tesseract', 'OCR 必须在图片/扫描件识别时动态加载'],
+  ['chatSession', 'AI 会话引擎必须在打开 AI 抽屉或发起提问时动态加载'],
+  ['AiChatPanel', 'AI 聊天面板必须在打开 AI 抽屉时动态加载'],
+  ['AiSessionMenu', 'AI 会话菜单必须在打开 AI 抽屉时动态加载'],
+  ['CommandPalette', '命令面板必须在按 Ctrl+K 时动态加载'],
+  ['ShortcutHelp', '快捷键帮助必须在呼出时动态加载'],
+  ['StudentProfileDrawer', '学生档案抽屉必须在打开学生档案时动态加载'],
+  ['demo-', '演示数据生成器必须在点击生成/清除示例数据时动态加载']
 ]
 
 function fail(message) {
