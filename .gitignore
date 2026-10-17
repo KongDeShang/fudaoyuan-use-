@@ -113,7 +113,10 @@ _拆解/
 # 从来只是发布用的静态落地页，此前被这条规则挡在仓库外（唯一副本丢失风险）。
 _landing-site/
 
-# vite 自动生成的类型声明文件（unplugin 产物，每次 dev/build 都会重写）
+# vite 自动生成的类型声明文件（unplugin 产物，每次 dev/build 都会重写）。
+# 产物实际落在仓库根目录（unplugin 默认 cwd），而不是 vite root；两个位置都挡住。
+auto-imports.d.ts
+components.d.ts
 src/renderer/auto-imports.d.ts
 src/renderer/components.d.ts
 

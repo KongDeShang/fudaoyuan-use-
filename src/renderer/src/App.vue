@@ -135,7 +135,7 @@
  * 侧边栏和顶栏各自的界面与状态在 components/layout/ 下；外壳样式在
  * styles/layout.css。这里保持薄，是为了让"应用级副作用"一眼可数。
  */
-import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, provide, defineAsyncComponent } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, provide, defineAsyncComponent, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/appStore'
 import { useTierStore } from './features/tierStore'
@@ -144,9 +144,37 @@ import AppHeader from './components/layout/AppHeader.vue'
 import { useResponsiveNav } from './components/layout/useResponsiveNav'
 // 这三类都不是首屏可读内容：命令面板/帮助/档案抽屉分别等快捷键或显式打开。
 // v-if 配合异步组件，才能确保其 setup 与重依赖不在启动时执行。
-const CommandPalette = defineAsyncComponent(() => import('./components/CommandPalette.vue'))
-const ShortcutHelp = defineAsyncComponent(() => import('./components/ShortcutHelp.vue'))
-const StudentProfileDrawer = defineAsyncComponent(() => import('./components/student/StudentProfileDrawer.vue'))
+// 本地 chunk 通常很快，但低端磁盘上首次打开会有一段空白，chunk 缺失或 CSP 拦截
+// 又会完全静默 —— 所以统一给 loading / error 兜底，并让 loader 失败时自动重试。
+const ASYNC_LOADING = { name: 'AsyncLoading', render: () => h(AsyncLayer, { state: 'loading' }) }
+const ASYNC_ERROR = { name: 'AsyncError', render: () => h(AsyncLayer, { state: 'error' }) }
+
+/** 动态 import 失败自动重试 retries 次（共 retries + 1 次），最终失败才交给 error 兜底 */
+function withAutoRetry(loader, retries = 2) {
+  return () => loader().catch((err) => {
+    if (retries <= 0) throw err
+    return withAutoRetry(loader, retries - 1)()
+  })
+}
+
+const CommandPalette = defineAsyncComponent({
+  loader: withAutoRetry(() => import('./components/CommandPalette.vue')),
+  loadingComponent: ASYNC_LOADING,
+  errorComponent: ASYNC_ERROR,
+  delay: 120
+})
+const ShortcutHelp = defineAsyncComponent({
+  loader: withAutoRetry(() => import('./components/ShortcutHelp.vue')),
+  loadingComponent: ASYNC_LOADING,
+  errorComponent: ASYNC_ERROR,
+  delay: 120
+})
+const StudentProfileDrawer = defineAsyncComponent({
+  loader: withAutoRetry(() => import('./components/student/StudentProfileDrawer.vue')),
+  loadingComponent: ASYNC_LOADING,
+  errorComponent: ASYNC_ERROR,
+  delay: 120
+})
 import AiDock from './components/ai/AiDock.vue'
 import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
 import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
@@ -160,6 +188,7 @@ import { useFeature, visibleByTier } from './features/useFeature'
 import { getMenus } from './domains/registry'
 import { menuPathSet, navigationShortcutItems, recordNavigationVisit } from './utils/navigationPrefs'
 import { recordPageNavigation } from './utils/navigationHistory'
+import AsyncLayer from './components/AsyncLayer.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'

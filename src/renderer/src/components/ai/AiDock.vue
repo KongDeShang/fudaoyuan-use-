@@ -73,6 +73,15 @@
       </template>
 
       <AiChatPanel v-if="sessionReady" compact />
+      <div v-else-if="sessionState === 'loading'" class="ai-dock__state" role="status" aria-busy="true">
+        <el-icon class="is-loading" aria-hidden="true"><Loading /></el-icon>
+        <span>正在打开 AI 助手…</span>
+      </div>
+      <div v-else-if="sessionState === 'error'" class="ai-dock__state ai-dock__state--error" role="alert">
+        <span class="ai-dock__state-title">AI 助手打开失败</span>
+        <span class="ai-dock__state-desc">本地组件未能加载，可点击重新打开</span>
+        <el-button size="small" type="primary" @click="retrySession">重新打开</el-button>
+      </div>
     </el-drawer>
   </div>
 </template>
@@ -93,7 +102,7 @@
  * 已经在 `/ai` 页时按钮不显示、快捷键也不响应 —— 用户正看着整页的助手，
  * 再弹一个抽屉盖住右半边，纯属添乱。
  */
-import { ref, computed, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent, shallowRef } from 'vue'
+import { ref, computed, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { aiDockOpenRequest } from '../../utils/ai/dockBus'
 
@@ -105,6 +114,8 @@ const HINT = 'Ctrl+J'
 const open = ref(false)
 const sessionReady = ref(false)
 const sessionModule = shallowRef(null)
+const sessionState = ref('idle') // 'idle' | 'loading' | 'error'
+const sessionError = ref('')
 const messageCount = ref(0)
 const llmTag = ref({ type: 'info', text: '' })
 let stopSessionSync = () => {}
@@ -131,17 +142,38 @@ watch(onAiPage, (v) => { if (v) open.value = false })
  */
 async function ensureSession() {
   if (sessionModule.value) return sessionModule.value
-  const mod = await import('../../utils/ai/chatSession')
-  sessionModule.value = mod
-  // 头部只需要两个轻量投影；避免在模板里直接触碰动态模块中的嵌套 ref。
-  stopSessionSync()
-  stopSessionSync = watchEffect(() => {
-    messageCount.value = mod.messages.value.length
-    llmTag.value = mod.llmTag.value
-  })
-  sessionReady.value = true
-  return mod
+  if (sessionState.value === 'loading') return null
+  sessionState.value = 'loading'
+  sessionError.value = ''
+  try {
+    const mod = await import('../../utils/ai/chatSession')
+    sessionModule.value = mod
+    // 头部只需要两个轻量投影；避免在模板里直接触碰动态模块中的嵌套 ref。
+    stopSessionSync()
+    stopSessionSync = watchEffect(() => {
+      messageCount.value = mod.messages.value.length
+      llmTag.value = mod.llmTag.value
+    })
+    sessionReady.value = true
+    sessionState.value = 'idle'
+    return mod
+  } catch (e) {
+    // 界面给可读错误，具体原因只进控制台：chunk 名或底层堆栈对老师没有帮助。
+    sessionState.value = 'error'
+    sessionError.value = (e && e.message) || String(e)
+    console.warn('[AI 抽屉] 会话模块加载失败：', e)
+    return null
+  }
 }
+
+function retrySession() {
+  ensureSession()
+}
+
+// 首次加载完成后（而不是抽屉动画刚结束）再聚焦：此时输入框才真的渲染出来。
+watch(sessionReady, (ready) => {
+  if (ready) nextTick(() => focusInput())
+})
 
 watch(open, (v) => { if (v) ensureSession() })
 watch(aiDockOpenRequest, () => {
@@ -154,12 +186,12 @@ watch(aiDockOpenRequest, () => {
 /** 抽屉头部操作同样等会话模块按需加载。 */
 async function exportConversation() {
   const mod = await ensureSession()
-  return mod.exportConversation()
+  return mod?.exportConversation?.()
 }
 
 async function clearConversation() {
   const mod = await ensureSession()
-  return mod.clearConversation()
+  return mod?.clearConversation?.()
 }
 
 /**
@@ -206,6 +238,20 @@ onBeforeUnmount(() => {
    默认 `nowrap` 时挤不下就直接顶出去（徽标被裁掉半截），所以让它换行，
    并靠右对齐 —— 换行后的第二行仍然贴着右边，看起来还是"这一组按钮"。 */
 .ai-drawer__tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.ai-dock__state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 24px;
+  font-size: 13.5px;
+  color: var(--text-2, #555);
+}
+.ai-dock__state--error { color: var(--danger-ink, #b33431); }
+.ai-dock__state-title { font-weight: 600; }
+.ai-dock__state-desc { font-size: 12.5px; color: var(--text-3, #888); }
 </style>
 
 <style>

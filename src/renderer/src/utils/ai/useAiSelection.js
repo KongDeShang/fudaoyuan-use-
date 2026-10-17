@@ -26,6 +26,7 @@
  *   就当没发生。
  */
 import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { selectionActions } from './selectionAsk'
 
@@ -128,8 +129,14 @@ export function useAiSelection() {
     // 用户以为"选了还没点完"
     window.getSelection()?.removeAllRanges()
     // 只有用户真的点中 AI 动作时才加载会话引擎；监听选区本身必须保持轻量。
-    const { askSelected } = await import('./chatSession')
-    return askSelected(action.text, { send: action.mode === 'send' })
+    try {
+      const { askSelected } = await import('./chatSession')
+      return askSelected(action.text, { send: action.mode === 'send' })
+    } catch (e) {
+      // 失败要有提示，不能让用户以为"点了一下没反应"；具体原因进控制台。
+      ElMessage.error('AI 助手打开失败，请重试')
+      console.warn('[选区问 AI] 会话引擎加载失败：', e)
+    }
   }
 
   onMounted(() => {

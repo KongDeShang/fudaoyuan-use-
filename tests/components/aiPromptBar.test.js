@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { appGlobal } from './helpers/mountView.js'
 
 /**
@@ -33,8 +35,26 @@ describe('首页横条 AiPromptBar（K3）', () => {
     expect(askSelected).not.toHaveBeenCalled()
   })
 
+  it('会话引擎加载期间重复提交只触发一次', async () => {
+    const w = mount(AiPromptBar, { global: appGlobal() })
+    await w.find('input').setValue('谁这周还没谈过话')
+    const form = w.find('form')
+    form.trigger('submit')
+    form.trigger('submit')
+    await flushPromises()
+    expect(askSelected).toHaveBeenCalledTimes(1)
+  })
+
   it('保留"进入完整对话"出口，指向 /ai', () => {
     const w = mount(AiPromptBar, { global: appGlobal() })
     expect(w.find('a').attributes('href')).toContain('/ai')
+  })
+
+  it('有显式的打开中状态与防重复闸门，不依赖“清空输入”兜底', () => {
+    // jsdom 下 import.meta.url 不是 file scheme，读源码用 cwd（与 mountView.js 同一原因）
+    const src = readFileSync(path.join(process.cwd(), 'src/renderer/src/components/home/AiPromptBar.vue'), 'utf8')
+    expect(src).toContain('opening')
+    expect(src).toMatch(/if \(opening\.value\) return/)
+    expect(src).toContain('打开中')
   })
 })

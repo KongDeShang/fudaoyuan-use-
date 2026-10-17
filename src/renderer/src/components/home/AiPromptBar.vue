@@ -17,24 +17,38 @@
       aria-label="问 AI"
       maxlength="200"
     >
-    <button class="ai-bar__send" type="submit" :disabled="!q.trim()">提问</button>
+    <button class="ai-bar__send" type="submit" :disabled="!q.trim() || opening">
+      {{ opening ? '打开中…' : '提问' }}
+    </button>
     <router-link class="ai-bar__full" to="/ai">进入完整对话 →</router-link>
   </form>
 </template>
 
 <script setup>
 import { ref } from 'vue'
+import { ElMessage } from 'element-plus'
 
 const q = ref('')
+const opening = ref(false)
 const placeholder = '问 AI：谁这周还没谈过话？本月考勤异常？某个学生的情况？'
 
 async function submit() {
+  if (opening.value) return
   const text = q.value.trim()
   if (!text) return
+  opening.value = true
   // 首页首屏会加载本组件，但 AI 会话引擎只应在第一次提问时加载。
-  const { askSelected } = await import('../../utils/ai/chatSession')
-  askSelected(text)
-  q.value = ''
+  try {
+    const { askSelected } = await import('../../utils/ai/chatSession')
+    askSelected(text)
+    q.value = ''
+  } catch (e) {
+    // 失败保留用户刚输入的问题，给出可重试提示；具体原因进控制台。
+    ElMessage.error('AI 助手打开失败，请重试')
+    console.warn('[首页 AI 条] 会话引擎加载失败：', e)
+  } finally {
+    opening.value = false
+  }
 }
 </script>
 

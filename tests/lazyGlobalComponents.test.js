@@ -12,7 +12,7 @@ describe('全局重组件按需加载', () => {
       "import('./components/ShortcutHelp.vue')",
       "import('./components/student/StudentProfileDrawer.vue')"
     ]) {
-      expect(app).toContain(`defineAsyncComponent(() => ${path})`)
+      expect(app).toContain(path)
     }
 
     expect(app).toContain('v-if="commandPaletteMounted"')
