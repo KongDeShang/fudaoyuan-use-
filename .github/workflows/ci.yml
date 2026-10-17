@@ -51,6 +51,12 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Strict 类型棘轮
+        run: npm run typecheck:strict
+
       - name: 单元测试
         run: npm run test:run
 

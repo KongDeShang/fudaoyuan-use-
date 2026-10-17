@@ -37,6 +37,7 @@
   "src/renderer/src/domains/warnhelp/domain.js",
   "src/renderer/src/main.js",
   "src/renderer/src/router/index.js",
+  "src/renderer/src/utils/batchSelection.js",
   "src/renderer/src/utils/confirmDanger.js",
   "src/renderer/src/utils/constants/dict.js",
   "src/renderer/src/utils/constants/duties.js",

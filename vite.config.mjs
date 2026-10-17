@@ -39,7 +39,10 @@ export default defineConfig({
           if (/^(@element-plus|element-plus)\//.test(rest)) return 'vendor-element'
           if (/^(echarts|vue-echarts|zrender)\//.test(rest)) return 'vendor-echarts'
           if (/^mammoth\//.test(rest)) return 'vendor-mammoth'
-          if (/^pdfjs-dist\//.test(rest)) return 'vendor-pdfjs'
+          // pdfjs-dist 不能强制分组：它在 docParser.js 里是动态 import，一旦被 manualChunks
+          // 提升成固定 vendor chunk，Rollup 会把首屏路由依赖的运行时 helper 也放进该 chunk，
+          // index.html 随即 modulepreload vendor-pdfjs。让打包器保留动态 import 边界，PDF.js
+          // 只在解析或预览 PDF 时下载。
           if (/^xlsx\//.test(rest)) return 'vendor-xlsx'
         }
       }

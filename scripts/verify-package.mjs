@@ -168,6 +168,38 @@ for (const dir of dirs) {
     const leaked = inPack.filter(p => /^dist\/.*demo/i.test(p))
     if (leaked.length) console.log(`  ! 可疑：${leaked.join('、')}`)
 
+    // 3a) OCR 只能保留一份：Vite 打到 dist/ 里的按需 API chunk，加 resources/ocr 下的
+    //     worker/core/语言包。tesseract.js 若仍是 production dependency，electron-builder
+    //     会再把 node_modules 塞进 asar（或 asar.unpacked），和 extraResources 形成重复。
+    //     这类重复安装包不报错，只会让包体无缘无故变大，所以在真产物上钉住。
+    const bannedOcrExact = new Set(['node_modules/tesseract.js', 'node_modules/tesseract.js-core'])
+    const bannedOcrPrefixes = [
+      'node_modules/tesseract.js/',
+      'node_modules/tesseract.js-core/',
+      'node_modules/@tesseract.js-data/'
+    ]
+    const asarUnpackedDir = join(root, dir, 'win-unpacked', 'resources', 'app.asar.unpacked')
+    const asarUnpackedFiles = existsSync(asarUnpackedDir) ? walk(asarUnpackedDir, asarUnpackedDir) : []
+    const leakedOcrPackages = [...new Set([...inPack, ...asarUnpackedFiles])]
+      .filter(p => bannedOcrExact.has(p) || bannedOcrPrefixes.some(prefix => p.startsWith(prefix)))
+    report('asar / asar.unpacked 中没有重复打包 tesseract.js node_modules', leakedOcrPackages)
+
+    const packedPkgForOcr = JSON.parse(readFileSync(join(unpack, 'package.json'), 'utf-8'))
+    const packedOcrDeps = Object.keys(packedPkgForOcr.dependencies || {})
+      .filter(name => name === 'tesseract.js' || name.startsWith('@tesseract.js-data/'))
+    report('包内 package.json 不把 OCR 库声明为生产依赖', packedOcrDeps)
+
+    const ocrResourceDir = join(root, dir, 'win-unpacked', 'resources', 'ocr')
+    const ocrResourceFiles = existsSync(ocrResourceDir) ? walk(ocrResourceDir, ocrResourceDir) : []
+    const missingOcrResources = [
+      'worker.min.js',
+      'chi_sim.traineddata.gz',
+      'eng.traineddata.gz',
+      'core/package.json'
+    ].filter(p => !ocrResourceFiles.includes(p))
+    if (!ocrResourceFiles.some(p => p.endsWith('.wasm'))) missingOcrResources.push('core/*.wasm')
+    if (!ocrResourceFiles.some(p => p.endsWith('.wasm.js'))) missingOcrResources.push('core/*.wasm.js')
+    report('resources/ocr 离线 worker、中英语言包与 WASM core 齐全', missingOcrResources)
     // 4) 向导里指给用户看的数据目录，必须等于**包里这份** package.json 的 app 名。
     //
     //    Electron 的 userData 是 `%APPDATA%\<app.getName()>`，而 app.getName() 读的

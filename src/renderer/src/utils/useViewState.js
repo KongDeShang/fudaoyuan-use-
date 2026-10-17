@@ -34,9 +34,16 @@ const SAVE_DELAY_MS = 120
  *     大对象、DOM 句柄或一次性弹窗状态塞进用户数据。
  */
 
+/** @type {Map<string, Record<string, any>>} */
 const states = new Map()
+/** @type {Map<string, ReturnType<typeof setTimeout>>} */
 const timers = new Map()
 
+/**
+ * @param {unknown} value
+ * @param {any} fallback
+ * @returns {any}
+ */
 function plainClone(value, fallback) {
   try {
     return JSON.parse(JSON.stringify(value))
@@ -45,10 +52,15 @@ function plainClone(value, fallback) {
   }
 }
 
+/**
+ * @param {unknown} value
+ * @returns {Record<string, any>}
+ */
 function plainObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
 }
 
+/** @returns {ReturnType<typeof useAppStore> | null} */
 function tryStore() {
   try {
     return useAppStore()
@@ -58,6 +70,12 @@ function tryStore() {
   }
 }
 
+/**
+ * @param {ReturnType<typeof useAppStore> | null} store
+ * @param {string} domain
+ * @param {Record<string, any>} defaults
+ * @returns {Record<string, any>}
+ */
 function stateFromSettings(store, domain, defaults) {
   const saved = plainObject(store?.settings?.[VIEW_STATE_KEY]?.[domain])
   const base = { ...(defaults || {}) }
@@ -69,18 +87,35 @@ function stateFromSettings(store, domain, defaults) {
   return base
 }
 
+/**
+ * @param {Record<string, any>} state
+ * @param {Record<string, any>} defaults
+ * @returns {Record<string, any>}
+ */
 function snapshotState(state, defaults) {
-  const out = {}
+  const out = /** @type {Record<string, any>} */ ({})
   for (const key of Object.keys(defaults || {})) {
     out[key] = plainClone(state[key], defaults[key])
   }
   return out
 }
 
+/**
+ * @param {unknown} a
+ * @param {unknown} b
+ * @returns {boolean}
+ */
 function sameJson(a, b) {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
+/**
+ * @param {ReturnType<typeof useAppStore> | null} store
+ * @param {string} domain
+ * @param {Record<string, any>} state
+ * @param {Record<string, any>} defaults
+ * @returns {void}
+ */
 function persistState(store, domain, state, defaults) {
   if (!store) return
   const currentAll = plainObject(store.settings?.[VIEW_STATE_KEY])
@@ -96,6 +131,13 @@ function persistState(store, domain, state, defaults) {
   if (typeof store.markDirty === 'function') store.markDirty('settings')
 }
 
+/**
+ * @param {ReturnType<typeof useAppStore> | null} store
+ * @param {string} domain
+ * @param {Record<string, any>} state
+ * @param {Record<string, any>} defaults
+ * @returns {void}
+ */
 function schedulePersist(store, domain, state, defaults) {
   if (!store) return
   clearTimeout(timers.get(domain))
@@ -109,8 +151,8 @@ function schedulePersist(store, domain, state, defaults) {
  * 取某 domain 的共享视图状态；没有则按 defaults 初始化。
  *
  * @param {string} domain 页面域，如 'finance' / 'org' / 'psych' / 'honor'
- * @param {Object} defaults 初始状态（只在首次创建时生效）
- * @returns {Object} reactive 状态对象，模板直接 `v-model="ui.xxx"`
+ * @param {Record<string, any>} defaults 初始状态（只在首次创建时生效）
+ * @returns {Record<string, any>} reactive 状态对象，模板直接 `v-model="ui.xxx"`
  */
 export function useViewState(domain, defaults) {
   if (!states.has(domain)) {
@@ -124,5 +166,5 @@ export function useViewState(domain, defaults) {
       { deep: true }
     )
   }
-  return states.get(domain)
+  return /** @type {Record<string, any>} */ (states.get(domain))
 }

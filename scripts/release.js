@@ -97,6 +97,7 @@ if (notesOnly) {
   // typecheck 只要一秒多（254/258 个 JS 文件挂了 @ts-check），覆盖面大、成本低，
   // 之前一直漏在门禁之外（P0-2）。
   run('npx', ['tsc', '-p', 'tsconfig.json'])
+  run('npm', ['run', 'typecheck:strict'])
   run('npx', ['vitest', 'run'])
   // 放在构建**之前**：密钥不配对属于"包发出去就是废的"那类错
   // （用新私钥签的码在旧公钥的包里一律验签失败），没必要等四分钟构建完才发现。

@@ -274,9 +274,15 @@ let ocrWorker = null
 /** @param {{onProgress?:Function}} [opts] */
 async function borrowOcrWorker({ onProgress } = {}) {
   if (ocrWorker) return ocrWorker
+  const localOcr = ocrLocalPaths()
   const Tesseract = (await import('tesseract.js')).default
   ocrWorker = await Tesseract.createWorker('chi_sim+eng', 1, {
-    ...(ocrLocalPaths() || {}),
+    // tesseract.js 默认会把 worker 脚本包一层 blob: 再启动；生产 CSP 只有
+    // `worker-src 'self'`，file:// 页面里会被直接拦掉（Electron 探针实测）。
+    // 使用安装包内置 worker 时必须直连本地文件；开发模式无 resourcesPath，
+    // 仍保留默认 CDN + blob 路径。
+    workerBlobURL: !localOcr,
+    ...(localOcr || {}),
     logger: (m) => {
       if (m && m.status === 'recognizing text' && typeof onProgress === 'function') {
         onProgress(Math.round((m.progress || 0) * 100), '识别文字…')
