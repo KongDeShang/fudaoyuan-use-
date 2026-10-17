@@ -204,7 +204,7 @@ const SOURCE_LABELS = {
   'ai-write': 'AI 写入',
   import: '导入',
   system: '系统',
-  demo: '示例数据'
+  demo: '演示数据'
 }
 
 const RANGES = [

@@ -62,7 +62,7 @@
         </div>
       </div>
     </div>
-    <EmptyState v-else icon="House" title="暂无宿舍" description="点击上方按钮新增宿舍或生成示例数据">
+    <EmptyState v-else icon="House" title="暂无宿舍" description="点击上方按钮新增宿舍或生成演示数据">
       <template #action><el-button type="primary" @click="openAdd">新增宿舍</el-button></template>
     </EmptyState>
 

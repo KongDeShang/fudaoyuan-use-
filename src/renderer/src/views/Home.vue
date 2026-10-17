@@ -19,11 +19,11 @@
       <div class="home-brief__actions">
         <el-button size="small" :loading="demoBusy" @click="generateDemo">
           <el-icon><MagicStick /></el-icon>
-          生成示例数据
+          生成演示数据
         </el-button>
         <el-button v-if="demoActive" size="small" plain :loading="demoBusy" @click="clearDemo">
           <el-icon><Delete /></el-icon>
-          清除示例数据
+          清除演示数据
         </el-button>
       </div>
     </section>
@@ -34,12 +34,12 @@
       type="warning"
       :closable="false"
       show-icon
-      title="当前包含示例数据"
+      title="当前包含演示数据"
     >
       <span class="demo-banner__text">
-        示例记录会参与统计；清理只删除带 <code>source: demo</code> 标记的记录，你自己录入的数据不受影响。
+        演示记录会参与统计；清理只删除带 <code>source: demo</code> 标记的记录，你自己录入的数据不受影响。
       </span>
-      <el-button link type="primary" size="small" :loading="demoBusy" @click="clearDemo">立即清除示例数据</el-button>
+      <el-button link type="primary" size="small" :loading="demoBusy" @click="clearDemo">立即清除演示数据</el-button>
     </el-alert>
 
     <section v-if="store.students.length === 0" class="onboard-banner">
@@ -360,7 +360,7 @@ async function generateDemo() {
   try {
     await ElMessageBox.confirm(
       '将清空现有数据并生成 240 名学生、8 个班级的演示数据，确定继续吗？',
-      '生成示例数据',
+      '生成演示数据',
       { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
     )
   } catch (_) {
@@ -381,7 +381,7 @@ async function generateDemo() {
       ElMessage.success(`${base} · 宿舍满员率 ${stats.dormFullRate ?? '-'}% · 混宿 ${stats.mixedDorms ?? 0} 间 · 多轮考试科目 ${stats.multiExamSubjects ?? 0} 门`)
     }
   } catch (e) {
-    ElMessage.error(`生成示例数据失败：${(e && e.message) || e}`)
+    ElMessage.error(`生成演示数据失败：${(e && e.message) || e}`)
     console.warn('[示例数据] 生成失败：', e)
   } finally {
     demoBusy.value = false
@@ -391,8 +391,8 @@ async function generateDemo() {
 async function clearDemo() {
   try {
     await ElMessageBox.confirm(
-      '将删除所有标记为「示例」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
-      '清除示例数据',
+      '将删除所有标记为「演示」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
+      '清除演示数据',
       { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
   } catch (_) {
@@ -405,12 +405,12 @@ async function clearDemo() {
     const { clearDemoData } = await import('../utils/demo')
     const { total } = clearDemoData(store)
     if (!total) {
-      ElMessage.info('没有找到示例数据（可能已经清理过了）')
+      ElMessage.info('没有找到演示数据（可能已经清理过了）')
       return
     }
-    ElMessage.success(`已清除 ${total} 条示例记录`)
+    ElMessage.success(`已清除 ${total} 条演示记录`)
   } catch (e) {
-    ElMessage.error(`清除示例数据失败：${(e && e.message) || e}`)
+    ElMessage.error(`清除演示数据失败：${(e && e.message) || e}`)
     console.warn('[示例数据] 清除失败：', e)
   } finally {
     demoBusy.value = false

@@ -20,6 +20,11 @@
         <el-input
           ref="inputRef"
           v-model="query"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="true"
+          aria-controls="command-palette-listbox"
+          :aria-activedescendant="activeOptionId"
           placeholder="搜索页面 / 学生 / 谈话 / 任务 / 科目 / 政策，或输入操作命令…"
           clearable
           @input="resetIndex"
@@ -27,15 +32,18 @@
         />
       </div>
 
-      <div class="cmd__body">
+      <div id="command-palette-listbox" role="listbox" class="cmd__body">
         <template v-if="!query">
           <div v-for="g in zeroGroups" :key="g.label" class="cmd__group">
-            <div class="cmd__group-label">{{ g.label }}</div>
+            <div class="cmd__group-label" role="presentation">{{ g.label }}</div>
             <div
               v-for="item in g.items"
               :key="g.label + item.label"
               class="cmd__item"
+              role="option"
+              :id="optionId(item._idx)"
               :class="{ 'is-active': activeIndex === item._idx }"
+              :aria-selected="activeIndex === item._idx"
               @mousedown.prevent="runItem(item)"
             >
               <el-icon class="cmd__item-icon"><component :is="item.icon" /></el-icon>
@@ -54,12 +62,15 @@
         <template v-else>
           <template v-if="groups.length">
             <div v-for="g in groups" :key="g.label" class="cmd__group">
-              <div class="cmd__group-label">{{ g.label }}</div>
+              <div class="cmd__group-label" role="presentation">{{ g.label }}</div>
               <div
                 v-for="(item, j) in g.items"
                 :key="g.label + j"
                 class="cmd__item"
+                role="option"
+                :id="optionId(item._idx)"
                 :class="{ 'is-active': activeIndex === item._idx }"
+                :aria-selected="activeIndex === item._idx"
                 @mousedown.prevent="runItem(item)"
               >
                 <el-icon class="cmd__item-icon"><component :is="item.icon" /></el-icon>
@@ -80,7 +91,14 @@
             <div v-if="contentLimitReached" class="cmd__empty cmd__hint">内容结果最多显示 {{ CONTENT_RESULT_LIMIT }} 条，可继续缩小关键词</div>
           </template>
 
-          <div v-if="!groups.length" class="cmd__empty">没有匹配结果</div>
+          <div v-if="!groups.length" class="cmd__empty">
+            <p class="cmd__empty-title">没有匹配结果</p>
+            <p class="cmd__hint">试试学生姓名、拼音、科目或政策标题</p>
+            <div class="cmd__empty-actions">
+              <el-button size="small" @click="quickAction('新建任务')">新建任务</el-button>
+              <el-button size="small" @click="quickAction('记一次谈话')">记一次谈话</el-button>
+            </div>
+          </div>
         </template>
       </div>
     </div>
@@ -134,8 +152,8 @@ const CONTENT_SOURCE_LIMIT = 3
 const commandItems = [
   { label: '新建任务', hint: '打开工作任务', icon: 'Plus', action: () => router.push('/tasks') },
   { label: '记一次谈话', hint: '打开谈心谈话', icon: 'ChatDotRound', action: () => router.push('/talks') },
-  { label: '生成示例数据', hint: '240 名学生 · 8 个班', icon: 'MagicStick', action: genDemo },
-  { label: '清除示例数据', hint: '清空并恢复初始', icon: 'Delete', action: clearDemo },
+  { label: '生成演示数据', hint: '240 名学生 · 8 个班', icon: 'MagicStick', action: genDemo },
+  { label: '清除演示数据', hint: '只删除演示数据', icon: 'Delete', action: clearDemo },
   { label: '导出备份', hint: '全部数据到本地文件', icon: 'Download', action: doExport },
   { label: '打开 AI 助手', hint: '智能问答 / 查询 / 写入', icon: 'ChatLineSquare', action: () => router.push('/ai') },
   { label: '快捷键帮助', hint: '全局快捷键一览', icon: 'HelpFilled', action: () => emit('help') }
@@ -170,7 +188,7 @@ async function genDemo() {
   try {
     await ElMessageBox.confirm(
       '将清空现有数据并生成 240 名学生、8 个班级的演示数据，确定继续吗？',
-      '生成示例数据',
+      '生成演示数据',
       { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
     )
   } catch (_) {
@@ -192,7 +210,7 @@ async function genDemo() {
     }
     close()
   } catch (e) {
-    ElMessage.error(`生成示例数据失败：${(e && e.message) || e}`)
+    ElMessage.error(`生成演示数据失败：${(e && e.message) || e}`)
     console.warn('[示例数据] 生成失败：', e)
   } finally {
     demoBusy.value = false
@@ -218,8 +236,8 @@ async function clearDemo() {
   if (demoBusy.value) return
   try {
     await ElMessageBox.confirm(
-      '将删除所有标记为「示例」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
-      '清除示例数据',
+      '将删除所有标记为「演示」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
+      '清除演示数据',
       { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
   } catch (_) {
@@ -233,12 +251,12 @@ async function clearDemo() {
     const { clearDemoData } = await import('../utils/demo')
     const { total } = clearDemoData(store)
     if (!total) {
-      ElMessage.info('没有找到示例数据（可能已经清理过了）')
+      ElMessage.info('没有找到演示数据（可能已经清理过了）')
       return
     }
-    ElMessage.success(`已清除 ${total} 条示例记录`)
+    ElMessage.success(`已清除 ${total} 条演示记录`)
   } catch (e) {
-    ElMessage.error(`清除示例数据失败：${(e && e.message) || e}`)
+    ElMessage.error(`清除演示数据失败：${(e && e.message) || e}`)
     console.warn('[示例数据] 清除失败：', e)
   } finally {
     demoBusy.value = false
@@ -360,6 +378,7 @@ const contentResults = computed(() => {
       const hint = firstText(record, source.hint) || source.group
       out.push({
         type: 'content',
+        sourceKey: source.key,
         group: source.group,
         label,
         hint: [source.group, String(hint).slice(0, 32)].filter(Boolean).join(' · '),
@@ -430,6 +449,11 @@ const selectable = computed(() =>
   query.value.trim() ? flatResults.value : zeroItems.value
 )
 const totalCount = computed(() => selectable.value.length)
+function optionId(idx) {
+  return `cmd-option-${idx}`
+}
+/** 当前高亮结果的 activedescendant id；没有结果时不指向任何一项 */
+const activeOptionId = computed(() => (totalCount.value ? optionId(activeIndex.value) : ''))
 
 const groups = computed(() => {
   const out = []
@@ -456,6 +480,11 @@ watch(visible, (v) => {
   if (v) { query.value = ''; activeIndex.value = 0; nextTick(() => inputRef.value?.focus()) }
 })
 
+// 键盘上下移动时把当前项滚进可视区：高亮到列表外时用户看不到选中了哪一项
+watch(activeIndex, (idx) => {
+  nextTick(() => document.getElementById(optionId(idx))?.scrollIntoView({ block: 'nearest' }))
+})
+
 function resetIndex() { activeIndex.value = 0 }
 function move(dir) {
   if (!totalCount.value) return
@@ -480,7 +509,11 @@ function runItem(item) {
     return
   }
   if (item.type === 'content') {
-    router.push(item.to)
+    // 谈话页已有关键词筛选，直接带过去；其余源保持跳栏目，不假装打开详情
+    const to = item.sourceKey === 'talks'
+      ? '/talks?q=' + encodeURIComponent(item.label)
+      : item.to
+    router.push(to)
     close()
     return
   }
@@ -496,6 +529,11 @@ function runCommand(item) {
   }
   router.push(item.path || item.to)
   close()
+}
+/** 无结果时给两个高频动作出口（复用同一份命令定义） */
+function quickAction(label) {
+  const item = commandItems.find(i => i.label === label)
+  if (item) runCommand(item)
 }
 function close() { visible.value = false }
 
@@ -527,4 +565,6 @@ defineExpose({ open: () => { visible.value = true } })
 .cmd__hit { background: var(--accent-soft, rgba(107,138,255,0.14)); color: var(--accent, #3B5BDB); border-radius: 3px; padding: 0 1px; }
 .cmd__empty { padding: 16px; text-align: center; font-size: 13px; color: var(--text-3); }
 .cmd__hint { color: var(--text-mute); }
+.cmd__empty-title { margin: 0 0 4px; }
+.cmd__empty-actions { margin-top: 12px; display: flex; justify-content: center; gap: 8px; }
 </style>

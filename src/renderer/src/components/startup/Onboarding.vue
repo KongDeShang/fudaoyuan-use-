@@ -37,7 +37,7 @@
           <div v-if="step === 1" class="ob-form ob-form--row">
             <button class="primary" @click="importStudents">导入学生名单</button>
             <button class="ghost" :disabled="demoBusy" @click="makeDemo">
-              {{ demoBusy ? '生成中…' : '先生成示例数据看看' }}
+              {{ demoBusy ? '生成中…' : '先生成演示数据看看' }}
             </button>
           </div>
 
@@ -141,8 +141,8 @@ export default {
       saveIdentity()
       try {
         await ElMessageBox.confirm(
-          '将生成 240 名学生、8 个班级的示例数据（会先清空现有数据），确定继续吗？',
-          '生成示例数据',
+          '将生成 240 名学生、8 个班级的演示数据（会先清空现有数据），确定继续吗？',
+          '生成演示数据',
           { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
         )
       } catch (_) {
@@ -154,7 +154,7 @@ export default {
         const result = generateDemoData(store, { studentCount: 240 })
         ElMessage.success(`已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩，下一步就能看到工作台的样子`)
       } catch (e) {
-        ElMessage.error(`生成示例数据失败：${(e && e.message) || e}`)
+        ElMessage.error(`生成演示数据失败：${(e && e.message) || e}`)
       } finally {
         demoBusy.value = false
       }
@@ -243,7 +243,7 @@ export default {
       },
       {
         title: '② 把学生名单装进来',
-        desc: '导入 Excel / CSV 名单后，考勤、谈话、成绩才有落点。也可以先生成一份示例数据逛逛，熟悉了再换成自己的。',
+        desc: '导入 Excel / CSV 名单后，考勤、谈话、成绩才有落点。也可以先生成一份演示数据逛逛，熟悉了再换成自己的。',
         art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="34" y="20" width="132" height="92" rx="12" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="48" y="34" width="42" height="10" rx="5" fill="url(#l1)"/><rect x="98" y="34" width="54" height="10" rx="5" fill="rgba(22,119,255,.18)"/><rect x="48" y="56" width="104" height="10" rx="5" fill="rgba(22,119,255,.14)"/><rect x="48" y="78" width="104" height="10" rx="5" fill="rgba(22,119,255,.14)"/><path d="M132 96 l10 10 18-22" stroke="#10b981" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="l1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
       },
       {
