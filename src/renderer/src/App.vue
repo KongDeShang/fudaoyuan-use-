@@ -46,8 +46,11 @@
 
         <!-- 数据就绪前的骨架（J5）：initStore 读 IndexedDB 的这段先画骨架，
              避免"空态一闪再填上数据"被误读成数据丢了。就绪（或装载失败）后走正常视图。 -->
-        <div v-if="!store.dbReady && !store.dbError" class="app-skeleton" aria-hidden="true">
-          <div v-for="i in 4" :key="i" class="app-skeleton__row"></div>
+        <div v-if="!store.dbReady && !store.dbError" class="app-skeleton">
+          <div class="app-skeleton__rows" aria-hidden="true">
+            <div v-for="i in 4" :key="i" class="app-skeleton__row"></div>
+          </div>
+          <p class="sr-only" role="status">正在加载本地数据…</p>
         </div>
         <router-view v-else v-slot="{ Component }">
           <transition name="page-fade" mode="out-in">
@@ -779,7 +782,8 @@ watch(
 
 <style scoped>
 /* 数据就绪前的骨架（J5）——本组件私有，不进 layout.css */
-.app-skeleton { display: flex; flex-direction: column; gap: 16px; padding: 8px 4px; }
+ .app-skeleton { display: flex; flex-direction: column; gap: 16px; padding: 8px 4px; }
+ .app-skeleton__rows { display: flex; flex-direction: column; gap: 16px; }
 .app-skeleton__row {
   height: 72px; border-radius: 12px;
   background: linear-gradient(90deg, var(--card-2, #fafafa) 25%, var(--line-2, #f0f0f0) 37%, var(--card-2, #fafafa) 63%);

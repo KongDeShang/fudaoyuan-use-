@@ -55,6 +55,7 @@
           :class="{ 'nav-group-title--collapsed': collapsedGroups.has(group.name) }"
           role="button"
           :aria-expanded="!collapsedGroups.has(group.name)"
+           :aria-controls="groupId(group.name)"
           v-activate
           @click="toggleGroup(group.name)"
         >
@@ -63,7 +64,7 @@
         </div>
 
         <TransitionExpand>
-          <div v-show="!collapsedGroups.has(group.name)" class="nav-group-items">
+          <div :id="groupId(group.name)" v-show="!collapsedGroups.has(group.name)" class="nav-group-items">
             <div
               v-for="(item) in group.items"
               :key="item.path"
@@ -212,6 +213,11 @@ function toggleGroup(name) {
   if (s.has(name)) s.delete(name)
   else s.add(name)
   collapsedGroups.value = s
+}
+
+/** 分组标题与内容区域的稳定 id（去除非文字字符，中文保留） */
+function groupId(name) {
+  return `nav-group-${String(name).replace(/[^\w\u4e00-\u9fa5-]/g, '-')}`
 }
 
 /** 跳转并收拢窄屏抽屉（桌面端 closeMobileNav 是 no-op，不影响常驻侧栏） */

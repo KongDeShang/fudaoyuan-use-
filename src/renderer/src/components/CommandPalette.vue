@@ -123,6 +123,7 @@ const visible = computed({
 const query = ref('')
 const activeIndex = ref(0)
 const inputRef = ref(null)
+const demoBusy = ref(false)
 const COMMAND_RECENT_KEY = 'commandRecentLabels'
 const COMMAND_RECENT_LIMIT = 5
 const RECENT_PAGE_LIMIT = 5
@@ -165,12 +166,20 @@ function rememberCommand(item) {
 }
 
 async function genDemo() {
+  if (demoBusy.value) return
   try {
     await ElMessageBox.confirm(
       '将清空现有数据并生成 240 名学生、8 个班级的演示数据，确定继续吗？',
       '生成示例数据',
       { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
     )
+  } catch (_) {
+    // 用户取消：不是错误，不提示
+    return
+  }
+  demoBusy.value = true
+  try {
+    await nextTick() // 先让 busy 状态画出来，再执行同步重计算
     const { generateDemoData } = await import('../utils/demo')
     const result = generateDemoData(store, { studentCount: 240 })
     const v = result.validation || {}
@@ -182,7 +191,12 @@ async function genDemo() {
       ElMessage.success(`宿舍满员率 ${stats.dormFullRate ?? '-'}% · 混宿 ${stats.mixedDorms ?? 0} 间`)
     }
     close()
-  } catch (_) {}
+  } catch (e) {
+    ElMessage.error(`生成示例数据失败：${(e && e.message) || e}`)
+    console.warn('[示例数据] 生成失败：', e)
+  } finally {
+    demoBusy.value = false
+  }
 }
 
 /**
@@ -201,12 +215,20 @@ async function genDemo() {
  * 标记由 generateDemoData 打，见 utils/demo.js 的 clearDemoData。
  */
 async function clearDemo() {
+  if (demoBusy.value) return
   try {
     await ElMessageBox.confirm(
       '将删除所有标记为「示例」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
       '清除示例数据',
       { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
+  } catch (_) {
+    // 用户取消：不是错误，不提示
+    return
+  }
+  demoBusy.value = true
+  try {
+    await nextTick()
     close()
     const { clearDemoData } = await import('../utils/demo')
     const { total } = clearDemoData(store)
@@ -215,7 +237,12 @@ async function clearDemo() {
       return
     }
     ElMessage.success(`已清除 ${total} 条示例记录`)
-  } catch (_) {}
+  } catch (e) {
+    ElMessage.error(`清除示例数据失败：${(e && e.message) || e}`)
+    console.warn('[示例数据] 清除失败：', e)
+  } finally {
+    demoBusy.value = false
+  }
 }
 
 async function doExport() {

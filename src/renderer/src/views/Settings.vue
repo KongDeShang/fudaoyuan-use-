@@ -59,7 +59,7 @@
       <section v-show="activeSettingsTab === 'profile'" class="settings-pane">
       <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
         <el-card id="sec-profile" shadow="never" class="settings-card profile-card">
-          <div class="profile-brief profile-brief--clickable" role="button" tabindex="0" v-activate @click="toggleProfileForm" @keydown.enter="toggleProfileForm">
+          <button type="button" class="profile-brief profile-brief--clickable" :aria-expanded="profileFormOpen.includes('form')" aria-controls="profile-form-panel" @click="toggleProfileForm">
             <div class="profile-brief__avatar">{{ briefInitial }}</div>
             <div class="profile-brief__info">
               <div class="profile-brief__name">{{ settingsForm.userName || '未设置姓名' }}</div>
@@ -71,8 +71,8 @@
               </div>
             </div>
             <span class="profile-brief__edit">{{ profileFormOpen.includes('form') ? '收起 ▴' : '编辑 ▸' }}</span>
-          </div>
-          <el-collapse v-model="profileFormOpen" class="profile-collapse">
+          </button>
+          <el-collapse id="profile-form-panel" v-model="profileFormOpen" class="profile-collapse">
             <el-collapse-item name="form">
               <el-form label-width="76px" size="default" class="settings-form">
                 <el-form-item label="学校">
@@ -2299,7 +2299,11 @@ function downloadTemplate() {
    还会占出一条空荡荡的横条（截图里就是一块莫名的留白）。整条藏掉，动画照旧由
    el-collapse 的 v-model 驱动。 */
 .profile-collapse :deep(.el-collapse-item__header) { display: none; }
-.profile-brief--clickable { cursor: pointer; margin-bottom: 0; transition: box-shadow .2s, transform .15s; }
+.profile-brief--clickable {
+  cursor: pointer; margin-bottom: 0; transition: box-shadow .2s, transform .15s;
+  /* 原生 button 重置：字体、颜色、对齐、宽度都跟随容器，只保留语义与键盘行为 */
+  font: inherit; color: inherit; text-align: left; width: 100%;
+}
 .profile-brief--clickable:hover { box-shadow: 0 2px 10px rgba(0,0,0,.05); }
 .profile-brief--clickable:active { transform: scale(.995); }
 .profile-brief__edit { margin-left: auto; font-size: 12.5px; color: var(--accent-ink); font-weight: 600; white-space: nowrap; flex-shrink: 0; }

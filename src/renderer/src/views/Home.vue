@@ -17,11 +17,11 @@
         <p class="home-brief__by">{{ dailyQuote.by }}</p>
       </div>
       <div class="home-brief__actions">
-        <el-button size="small" @click="generateDemo">
+        <el-button size="small" :loading="demoBusy" @click="generateDemo">
           <el-icon><MagicStick /></el-icon>
           生成示例数据
         </el-button>
-        <el-button v-if="demoActive" size="small" plain @click="clearDemo">
+        <el-button v-if="demoActive" size="small" plain :loading="demoBusy" @click="clearDemo">
           <el-icon><Delete /></el-icon>
           清除示例数据
         </el-button>
@@ -39,7 +39,7 @@
       <span class="demo-banner__text">
         示例记录会参与统计；清理只删除带 <code>source: demo</code> 标记的记录，你自己录入的数据不受影响。
       </span>
-      <el-button link type="primary" size="small" @click="clearDemo">立即清除示例数据</el-button>
+      <el-button link type="primary" size="small" :loading="demoBusy" @click="clearDemo">立即清除示例数据</el-button>
     </el-alert>
 
     <section v-if="store.students.length === 0" class="onboard-banner">
@@ -237,7 +237,7 @@
  * 今日待办、预警、最近谈话、班级入口和快捷操作。大屏图表与内嵌会话列表已撤出：
  * AI 对话走 /ai 与全局抽屉，图表口径留在各业务页，不再占用首屏。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
@@ -256,6 +256,7 @@ const router = useRouter()
 const workSummaryVisible = ref(false)
 
 const demoActive = computed(() => hasDemoData(store))
+const demoBusy = ref(false)
 const myClasses = computed(() => managedClasses(store).map(c => ({ className: c.className, total: c.total })))
 
 const {
@@ -362,6 +363,13 @@ async function generateDemo() {
       '生成示例数据',
       { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
     )
+  } catch (_) {
+    // 用户取消：不是错误，不提示
+    return
+  }
+  demoBusy.value = true
+  try {
+    await nextTick() // 先让 busy 文案画出来，再执行同步重计算
     const { generateDemoData } = await import('../utils/demo')
     const result = generateDemoData(store, { studentCount: 240 })
     const v = result.validation || {}
@@ -372,7 +380,12 @@ async function generateDemo() {
     } else {
       ElMessage.success(`${base} · 宿舍满员率 ${stats.dormFullRate ?? '-'}% · 混宿 ${stats.mixedDorms ?? 0} 间 · 多轮考试科目 ${stats.multiExamSubjects ?? 0} 门`)
     }
-  } catch (_) {}
+  } catch (e) {
+    ElMessage.error(`生成示例数据失败：${(e && e.message) || e}`)
+    console.warn('[示例数据] 生成失败：', e)
+  } finally {
+    demoBusy.value = false
+  }
 }
 
 async function clearDemo() {
@@ -382,6 +395,13 @@ async function clearDemo() {
       '清除示例数据',
       { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
+  } catch (_) {
+    // 用户取消：不是错误，不提示
+    return
+  }
+  demoBusy.value = true
+  try {
+    await nextTick()
     const { clearDemoData } = await import('../utils/demo')
     const { total } = clearDemoData(store)
     if (!total) {
@@ -389,7 +409,12 @@ async function clearDemo() {
       return
     }
     ElMessage.success(`已清除 ${total} 条示例记录`)
-  } catch (_) {}
+  } catch (e) {
+    ElMessage.error(`清除示例数据失败：${(e && e.message) || e}`)
+    console.warn('[示例数据] 清除失败：', e)
+  } finally {
+    demoBusy.value = false
+  }
 }
 
 onMounted(() => {

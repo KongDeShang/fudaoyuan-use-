@@ -22,12 +22,12 @@
 
 ## Phase 3：键盘/ARIA 小修与演示数据反馈统一
 
-- [ ] 3.1 设置页身份摘要改原生按钮，修复 Enter/Space 双触发
-- [ ] 3.2 侧栏分组补 id、aria-controls、aria-expanded
-- [ ] 3.3 启动骨架补 role/status 可读屏加载状态
-- [ ] 3.4 首页、命令面板、首次引导统一演示数据 busy/error/success/cancel
-- [ ] 3.5 键盘回归与演示数据测试、完整验证
-- [ ] Checkpoint：提交 `fix(a11y): 修复折叠控件语义与演示数据反馈`
+- [x] 3.1 设置页身份摘要改原生按钮，修复 Enter/Space 双触发
+- [x] 3.2 侧栏分组补 id、aria-controls、aria-expanded
+- [x] 3.3 启动骨架补 role/status 可读屏加载状态
+- [x] 3.4 首页、命令面板、首次引导统一演示数据 busy/error/success/cancel
+- [x] 3.5 键盘回归与演示数据测试、完整验证
+- [x] Checkpoint：提交 `fix(a11y): 修复折叠控件语义与演示数据反馈`
 
 ## Phase 4：命令面板语义与内容跳转增强
 
