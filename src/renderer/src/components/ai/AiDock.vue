@@ -61,10 +61,10 @@
           <!-- 与 `/ai` 页是**同一个会话**，所以这里也放导出/清空：
                换到抽屉里就少两个按钮，用户会以为"抽屉里的对话存不下来"。 -->
           <div class="ai-drawer__tools">
-            <el-button v-if="messages.length" link size="small" @click="exportConversation">
+            <el-button v-if="messageCount" link size="small" @click="exportConversation">
               <el-icon><Download /></el-icon> 导出
             </el-button>
-            <el-button v-if="messages.length" link size="small" @click="clearConversation">
+            <el-button v-if="messageCount" link size="small" @click="clearConversation">
               <el-icon><Delete /></el-icon> 清空
             </el-button>
             <el-tag :type="llmTag.type" size="small">{{ llmTag.text }}</el-tag>
@@ -72,7 +72,7 @@
         </div>
       </template>
 
-      <AiChatPanel compact />
+      <AiChatPanel v-if="sessionReady" compact />
     </el-drawer>
   </div>
 </template>
@@ -93,16 +93,21 @@
  * 已经在 `/ai` 页时按钮不显示、快捷键也不响应 —— 用户正看着整页的助手，
  * 再弹一个抽屉盖住右半边，纯属添乱。
  */
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
-import AiChatPanel from './AiChatPanel.vue'
-import AiSessionMenu from './AiSessionMenu.vue'
-import {
-  messages, llmTag, exportConversation, clearConversation, initSession, openRequest
-} from '../../utils/ai/chatSession'
+import { aiDockOpenRequest } from '../../utils/ai/dockBus'
+
+// 抽屉内部的会话列表/聊天面板依赖整套 chatSession；悬浮球本身不能把它们带进首屏。
+const AiChatPanel = defineAsyncComponent(() => import('./AiChatPanel.vue'))
+const AiSessionMenu = defineAsyncComponent(() => import('./AiSessionMenu.vue'))
 
 const HINT = 'Ctrl+J'
 const open = ref(false)
+const sessionReady = ref(false)
+const sessionModule = shallowRef(null)
+const messageCount = ref(0)
+const llmTag = ref({ type: 'info', text: '' })
+let stopSessionSync = () => {}
 const route = useRoute()
 
 const onAiPage = computed(() => route.path === '/ai')
@@ -115,16 +120,47 @@ watch(onAiPage, (v) => { if (v) open.value = false })
 /**
  * 外部要把抽屉叫起来（目前只有一处：选中文本浮层点了按钮）。
  *
- * 走 `chatSession.openRequest` 这个计数器，而不是让调用方去够 `open` 这个 ref ——
- * `open` 是本组件的**局部**状态，外面拿不到；而这个抽屉在 `/ai` 页是**不挂**的
- * （那一页已经是整页助手），所以调用方也不能假定它一定在。计数器只要求
- * chatSession 那个模块活着，两处组件谁在谁不在都不影响。
+ * 走 `dockBus.aiDockOpenRequest` 这个计数器，而不是让调用方去够 `open` 这个
+ * ref —— `open` 是本组件的**局部**状态，外面拿不到；而这个抽屉在 `/ai` 页是
+ * **不挂**的（那一页已经是整页助手），所以调用方也不能假定它一定在。轻量 bus
+ * 不依赖 chatSession，避免首屏为了一个整数把整套问答引擎拉进来。
  *
  * `onAiPage` 时不响应：那一页本来就摆着完整的面板，再滑出一个左半边一样的抽屉，
  * 同一条问答会并排出现两遍。此时 `askSelected` 已经填好输入框并发出去，
  * 用户在整页面板上直接就能看到 —— 不需要也不该再弹一层。
  */
-watch(openRequest, () => { if (!onAiPage.value) open.value = true })
+async function ensureSession() {
+  if (sessionModule.value) return sessionModule.value
+  const mod = await import('../../utils/ai/chatSession')
+  sessionModule.value = mod
+  // 头部只需要两个轻量投影；避免在模板里直接触碰动态模块中的嵌套 ref。
+  stopSessionSync()
+  stopSessionSync = watchEffect(() => {
+    messageCount.value = mod.messages.value.length
+    llmTag.value = mod.llmTag.value
+  })
+  sessionReady.value = true
+  return mod
+}
+
+watch(open, (v) => { if (v) ensureSession() })
+watch(aiDockOpenRequest, () => {
+  if (!onAiPage.value) {
+    open.value = true
+    ensureSession()
+  }
+})
+
+/** 抽屉头部操作同样等会话模块按需加载。 */
+async function exportConversation() {
+  const mod = await ensureSession()
+  return mod.exportConversation()
+}
+
+async function clearConversation() {
+  const mod = await ensureSession()
+  return mod.clearConversation()
+}
 
 /**
  * 打开后把光标放进输入框。
@@ -146,11 +182,11 @@ function onKeydown(e) {
   open.value = !open.value
 }
 
-onMounted(() => {
-  initSession()
-  window.addEventListener('keydown', onKeydown)
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  stopSessionSync()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <style scoped>

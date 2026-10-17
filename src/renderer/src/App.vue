@@ -61,10 +61,26 @@
     </el-container>
   </el-container>
 
-  <!-- 全局命令面板（Ctrl+K）：导航 + 学生检索，学生结果在这里打开全息档案 -->
-  <CommandPalette @open-student="openStudentProfile" @help="openShortcutHelp" />
-  <!-- P13：快捷键帮助（? / Ctrl+/ 呼出） -->
-  <ShortcutHelp v-model:visible="shortcutHelpVisible" />
+  <!--
+    全局命令面板（Ctrl+K）：导航 + 学生检索，学生结果在这里打开全息档案。
+    快捷键监听留在常驻的 App 外壳里；面板本体首次呼出时才取 chunk。
+    不能只 defineAsyncComponent 却常驻挂载：组件 setup 仍会在启动时执行，
+    演示数据/备份等命令依赖还是会被首屏静态图拉进来。
+  -->
+  <CommandPalette
+    v-if="commandPaletteMounted"
+    v-model:visible="commandPaletteVisible"
+    @open-student="openStudentProfile"
+    @help="onCommandHelp"
+    @closed="commandPaletteMounted = false"
+  />
+  <!-- P13：快捷键帮助（? / Ctrl+/ 呼出）；首次打开后保留到关闭动画结束再卸载 -->
+  <ShortcutHelp
+    v-if="shortcutHelpMounted"
+    :visible="shortcutHelpVisible"
+    @update:visible="shortcutHelpVisible = $event"
+    @closed="shortcutHelpMounted = false"
+  />
   <!-- 全局 AI 助手（Ctrl+J / Alt+K）：悬浮球 + 右侧抽屉，与 /ai 页共用同一场会话 -->
   <AiDock />
   <!--
@@ -78,9 +94,12 @@
   <AiSelectionMenu v-if="selectionAskOk" />
   <!-- 全局全息档案抽屉：命令面板、各栏目跳转共用同一入口 -->
   <StudentProfileDrawer
-    v-model="globalProfileVisible"
+    v-if="globalProfileMounted"
+    :model-value="globalProfileVisible"
     :student-id="globalProfileStudentId"
+    @update:model-value="globalProfileVisible = $event"
     @edit="onGlobalEdit"
+    @closed="globalProfileMounted = false"
   />
   <!--
     批次四 · 4B：出错时的反馈入口。
@@ -114,15 +133,17 @@
  * 侧边栏和顶栏各自的界面与状态在 components/layout/ 下；外壳样式在
  * styles/layout.css。这里保持薄，是为了让"应用级副作用"一眼可数。
  */
-import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, provide } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, provide, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/appStore'
 import { useTierStore } from './features/tierStore'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
-import CommandPalette from './components/CommandPalette.vue'
-import ShortcutHelp from './components/ShortcutHelp.vue'
-import StudentProfileDrawer from './components/student/StudentProfileDrawer.vue'
+// 这三类都不是首屏可读内容：命令面板/帮助/档案抽屉分别等快捷键或显式打开。
+// v-if 配合异步组件，才能确保其 setup 与重依赖不在启动时执行。
+const CommandPalette = defineAsyncComponent(() => import('./components/CommandPalette.vue'))
+const ShortcutHelp = defineAsyncComponent(() => import('./components/ShortcutHelp.vue'))
+const StudentProfileDrawer = defineAsyncComponent(() => import('./components/student/StudentProfileDrawer.vue'))
 import AiDock from './components/ai/AiDock.vue'
 import AiSelectionMenu from './components/ai/AiSelectionMenu.vue'
 import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
@@ -320,10 +341,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown))
 
 // 全局全息档案抽屉：命令面板 / 各栏目都可打开，provider 让任意组件一键调用
 const globalProfileVisible = ref(false)
+const globalProfileMounted = ref(false)
 const globalProfileStudentId = ref('')
 function openStudentProfile(id) {
   globalProfileStudentId.value = id
   globalProfileVisible.value = true
+  // 先保留挂载态，关闭时由抽屉的 closed 事件再卸载，避免退出动画被 v-if 剪断。
+  globalProfileMounted.value = true
 }
 provide('openStudentProfile', openStudentProfile)
 
@@ -335,6 +359,7 @@ watch(
     if (id) {
       globalProfileStudentId.value = id
       globalProfileVisible.value = true
+      globalProfileMounted.value = true
       store.globalProfileId = ''
     }
   },
@@ -342,7 +367,7 @@ watch(
 )
 
 function onGlobalEdit(student) {
-  // 编辑资料回到学生档案页操作
+  // 编辑资料回到学生档案页操作；组件等抽屉关闭动画结束后由 @closed 卸载。
   globalProfileVisible.value = false
   router.push({ path: '/students', query: student ? { edit: student.id } : {} })
 }
@@ -495,8 +520,24 @@ onMounted(async () => {
 
 // P13：全局快捷键 —— ? 或 Ctrl+/ 打开快捷键帮助
 const shortcutHelpVisible = ref(false)
+const shortcutHelpMounted = ref(false)
 function openShortcutHelp () {
   shortcutHelpVisible.value = true
+  shortcutHelpMounted.value = true
+}
+
+function onCommandHelp() {
+  // 命令面板是模态层；打开帮助时先收掉它，避免两个浮层叠在一起、Esc 语义混乱。
+  commandPaletteVisible.value = false
+  openShortcutHelp()
+}
+
+// Ctrl+K 由常驻外壳接管：面板未挂载时负责挂载；已打开时负责关闭。
+const commandPaletteVisible = ref(false)
+const commandPaletteMounted = ref(false)
+function toggleCommandPalette() {
+  commandPaletteVisible.value = !commandPaletteVisible.value
+  if (commandPaletteVisible.value) commandPaletteMounted.value = true
 }
 
 /**
@@ -547,6 +588,13 @@ function triggerPageNewAction() {
 }
 
 function onGlobalKeydown (e) {
+  // Ctrl+K 是组合键，即使焦点在输入框中也应可用；因此要放在输入态保护之前。
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+    e.preventDefault()
+    toggleCommandPalette()
+    return
+  }
+
   if (isTypingTarget(e.target)) return
   if (e.key === '?' || ((e.ctrlKey || e.metaKey) && (e.key === '/'))) {
     e.preventDefault()

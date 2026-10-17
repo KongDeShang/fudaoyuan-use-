@@ -28,7 +28,6 @@
 import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useAppStore } from '../../stores/appStore'
 import { selectionActions } from './selectionAsk'
-import { askSelected } from './chatSession'
 
 /** 浮层与选区之间的间距 */
 const GAP = 8
@@ -122,12 +121,14 @@ export function useAiSelection() {
   }
 
   /** 点浮层上的动作 */
-  function run(action) {
+  async function run(action) {
     if (!action) return
     hide()
     // 主动清掉选区：不清的话浏览器会一直高亮那段字，而我们已经把问题发出去了，
     // 用户以为"选了还没点完"
     window.getSelection()?.removeAllRanges()
+    // 只有用户真的点中 AI 动作时才加载会话引擎；监听选区本身必须保持轻量。
+    const { askSelected } = await import('./chatSession')
     return askSelected(action.text, { send: action.mode === 'send' })
   }
 

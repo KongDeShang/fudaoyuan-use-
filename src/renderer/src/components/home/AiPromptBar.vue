@@ -24,14 +24,15 @@
 
 <script setup>
 import { ref } from 'vue'
-import { askSelected } from '../../utils/ai/chatSession'
 
 const q = ref('')
 const placeholder = '问 AI：谁这周还没谈过话？本月考勤异常？某个学生的情况？'
 
-function submit() {
+async function submit() {
   const text = q.value.trim()
   if (!text) return
+  // 首页首屏会加载本组件，但 AI 会话引擎只应在第一次提问时加载。
+  const { askSelected } = await import('../../utils/ai/chatSession')
   askSelected(text)
   q.value = ''
 }

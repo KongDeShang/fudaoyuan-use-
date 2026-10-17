@@ -11,6 +11,7 @@
     width="560px"
     append-to-body
     @update:model-value="$emit('update:visible', $event)"
+    @closed="$emit('closed')"
   >
     <div class="shortcut-help">
       <div v-for="group in groups" :key="group.title" class="shortcut-help__group">
@@ -43,7 +44,7 @@ import { navigationShortcutItems } from '../utils/navigationPrefs'
 defineProps({
   visible: { type: Boolean, default: false }
 })
-defineEmits(['update:visible'])
+defineEmits(['update:visible', 'closed'])
 
 const store = useAppStore()
 

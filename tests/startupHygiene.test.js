@@ -9,7 +9,7 @@ import { fileURLToPath } from 'url'
  *   · 单实例锁 —— 没有它，两个实例同时写同一个库，后写的把先写的整库盖掉；
  *   · dev server 端口 —— 默认行为是"5173 被占就换一个口"，而主进程加载的是
  *     写死的 5173，于是加载进来的可能是**别人的应用**；
- *   · `AnimatedNumber` 的 rAF 不取消、`CommandPalette` 的 window 监听不摘 ——
+ *   · `AnimatedNumber` 的 rAF 不取消、按需面板与外壳重复监听快捷键 ——
  *     都是越积越多、且只在特定时机看得出来（数字乱跳 / 快捷键时灵时不灵）；
  *   · `registerDomain` 重复 id 静默丢弃 —— 菜单少一项、路由 404，控制台一个字没有。
  *
@@ -147,10 +147,18 @@ describe('取消与清理（守的是"有没有那一句"，不是写法）', ()
     expect(src).toMatch(/rafId\s*=\s*progress\s*<\s*1\s*\?/)
   })
 
-  it('CommandPalette 的 window 监听挂在 onMounted 上、在 onUnmounted 里摘掉', () => {
+  it('Ctrl+K 监听归常驻 App 外壳，按需挂载的 CommandPalette 不再自挂 window', () => {
+    const app = read('src/renderer/src/App.vue')
     const src = read('src/renderer/src/components/CommandPalette.vue')
-    expect(src).toMatch(/onMounted\(\(\)\s*=>\s*window\.addEventListener\('keydown',\s*onKeydown\)\)/)
-    expect(src).toMatch(/onUnmounted\(\(\)\s*=>\s*window\.removeEventListener\('keydown',\s*onKeydown\)\)/)
+
+    // 外壳整程只挂一次、卸载时摘掉；面板未加载时快捷键也必须能触发加载。
+    expect(app).toContain("window.addEventListener('keydown', onGlobalKeydown)")
+    expect(app).toContain('toggleCommandPalette()')
+    expect(app).toContain('v-if="commandPaletteMounted"')
+
+    // 面板按需挂载后若再监听，首次挂载的同一次 Ctrl+K 会和外壳各处理一次。
+    expect(src).not.toContain("window.addEventListener('keydown'")
+    expect(src).not.toContain('onMounted(() => window.addEventListener')
     // 模块顶层裸挂是不允许的：setup 之外挂 = 没人摘得掉
     expect(src).not.toMatch(/^window\.addEventListener/m)
   })

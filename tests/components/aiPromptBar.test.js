@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { appGlobal } from './helpers/mountView.js'
 
 /**
@@ -22,6 +22,7 @@ describe('首页横条 AiPromptBar（K3）', () => {
     const w = mount(AiPromptBar, { global: appGlobal() })
     await w.find('input').setValue('谁这周还没谈过话')
     await w.find('form').trigger('submit')
+    await flushPromises()
     expect(askSelected).toHaveBeenCalledWith('谁这周还没谈过话')
     expect(w.find('input').element.value).toBe('')
   })

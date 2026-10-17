@@ -31,6 +31,7 @@
  */
 
 import { ref, reactive, computed } from 'vue'
+import { aiDockOpenRequest, requestAiDock } from './dockBus'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { llmAvailable, llmStatus, llmListModels, llmGenerate, llmCancel } from '../llmClient'
@@ -1700,7 +1701,8 @@ export function quickAsk(text, opts = {}) {
  * 监听方只看"变了"，两次请求都算数。这与 store.openGlobalProfile 那条通路
  * 同一个形状 —— 全局抽屉只认一个信号源，不各开各的 ref。
  */
-export const openRequest = ref(0)
+// 保持旧导出名，供既有测试/调用方使用；真实状态存放在无重依赖的 dockBus。
+export const openRequest = aiDockOpenRequest
 
 /**
  * 选中文本那排按钮点下去的唯一入口。
@@ -1714,7 +1716,7 @@ export function askSelected(text, opts = {}) {
   if (!q) return
   // 先请抽屉打开，再发问：发问是同步写状态，抽屉那边是异步的过渡 ——
   // 反过来写的话，抽屉滑出来的 300ms 里用户看到的是一个空面板
-  openRequest.value += 1
+  requestAiDock()
   if (opts.send === false) {
     inputText.value = q
     return

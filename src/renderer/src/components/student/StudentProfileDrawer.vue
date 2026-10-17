@@ -15,6 +15,7 @@
     modal-class="profile-drawer-modal"
     class="profile-drawer"
     @update:model-value="$emit('update:modelValue', $event)"
+    @closed="$emit('closed')"
   >
     <div v-if="!student" class="profile-empty">
       <EmptyState icon="User" title="未找到该学生" description="可能已被删除，请返回列表刷新" />
@@ -629,7 +630,7 @@ const props = defineProps({
   studentId: { type: String, default: '' }
 })
 
-const emit = defineEmits(['update:modelValue', 'edit'])
+const emit = defineEmits(['update:modelValue', 'edit', 'closed'])
 
 const store = useAppStore()
 
