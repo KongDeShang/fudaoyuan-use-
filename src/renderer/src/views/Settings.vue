@@ -40,12 +40,12 @@
     </div>
 
     <div class="settings-stack">
-      <!-- 上部导航栏（批次六立、批次九并成 4 栏）：把原来的两个页签（常用设置 / 系统管理）
+      <!-- 上部导航栏（批次六立、批次九并成 4 栏、M 批收成 3 栏）：把原来的两个页签（常用设置 / 系统管理）
            改成按类分栏。批次六分了 7 栏，结果是"一个控件也占一整栏"——
            显示（一个三选一）、网络（一个开关）各占一页九成留白，
            而「数据与备份」一栏塞了四块内容。批次九按"用户想干什么"并成 4 栏。
-           用 el-radio-group + el-radio-button 拉成等宽分段控件 —— 与下面
-           「显示模式」那个分段控件是同一个范式，比另造一套页签样式更贴本页。
+           M 批继续把模型与联网并进「常用」，授权 / 更新 / 反馈并进「关于」。
+           用 el-radio-group + el-radio-button 拉成等宽分段控件，比另造一套页签样式更贴本页。
            每栏一个 <section v-show>：切换不重建 DOM（表单里填了一半的东西不会丢）。 -->
       <nav class="settings-nav" aria-label="设置分类">
         <el-radio-group v-model="activeSettingsTab" class="settings-nav__group">
@@ -55,7 +55,7 @@
         </el-radio-group>
       </nav>
 
-      <!-- ── 1 基本信息（批次九：原「个人信息」+「班级与学期」+「显示」）── -->
+      <!-- ── 1 常用（M 批：基本信息 / 班级与学期 / 界面锁 / 模型与联网）── -->
       <section v-show="activeSettingsTab === 'profile'" class="settings-pane">
       <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
         <el-card id="sec-profile" shadow="never" class="settings-card profile-card">
@@ -118,13 +118,13 @@
             </el-collapse-item>
           </el-collapse>
         </el-card>
-        <!-- ── 班级清单与班级档案（批次 1）──
-             批次九：原「班级与学期」栏并进「基本信息」——
-             这几张卡合起来才是"改自己的名字、认领自己的班"，分成两栏要点两次。 -->
+        <!-- ── 班级与学期（M4）──
+             班级清单、班级档案、当前学期、摸排周期都是同一组"我正在带哪批学生"
+             的上下文；分成两张卡只会让常用栏显得更长。 -->
         <el-card id="sec-class" ref="classCardEl" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">🏫 班级清单</span>
+              <span class="card-title">🏫 班级与学期</span>
               <span class="card-badge">{{ classRows.length }} 个班</span>
             </div>
           </template>
@@ -174,6 +174,36 @@
             </el-button>
           </div>
 
+          <div class="class-term-panel">
+            <div class="class-term-head">
+              <span class="class-term-title">学期与摸排</span>
+              <span class="class-term-note">改动自动保存</span>
+            </div>
+            <el-form label-width="76px" size="default" class="settings-form class-term-form">
+              <el-form-item label="当前学期">
+                <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
+                  <el-option v-for="opt in semesterOptions" :key="opt" :label="opt" :value="opt" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="开学日期">
+                <el-date-picker
+                  v-model="settingsForm.semesterStart"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  placeholder="本学期开学日期（用于计算课表周次）"
+                  style="width: 100%"
+                />
+              </el-form-item>
+              <el-form-item label="心理摸排">
+                <el-radio-group v-model="settingsForm.psychPeriod" class="psych-options">
+                  <el-radio-button value="month">📅 按月摸排</el-radio-button>
+                  <el-radio-button value="week">📆 按周摸排</el-radio-button>
+                </el-radio-group>
+                <div class="form-tip class-term-hint">每个周期全员摸排一次</div>
+              </el-form-item>
+            </el-form>
+          </div>
+
           <!-- 班级档案：班主任 / 备注 / 标签。成员**不在**这里维护 ——
                班级成员永远从学生实时算（见 utils/classList.js 顶部），
                落一份到档案里就会出现两份真相。 -->
@@ -205,43 +235,6 @@
             </template>
           </el-dialog>
         </el-card>
-
-        <!-- 学期与摸排 -->
-        <el-card id="sec-semester" shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">🗓 学期与摸排</span>
-              <span class="card-badge">时间锚点</span>
-            </div>
-          </template>
-          <el-form label-width="76px" size="default" class="settings-form">
-            <el-form-item label="当前学期">
-              <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
-                <el-option v-for="opt in semesterOptions" :key="opt" :label="opt" :value="opt" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="开学日期">
-              <el-date-picker
-                v-model="settingsForm.semesterStart"
-                type="date"
-                value-format="YYYY-MM-DD"
-                placeholder="本学期开学日期（用于计算课表周次）"
-                style="width: 100%"
-              />
-            </el-form-item>
-            <el-form-item label="多久做一次心理摸排">
-              <el-radio-group v-model="settingsForm.psychPeriod" class="psych-options">
-                <el-radio-button value="month">📅 按月摸排</el-radio-button>
-                <el-radio-button value="week">📆 按周摸排</el-radio-button>
-              </el-radio-group>
-              <div class="form-tip" style="width: 100%">设置后心理摸排默认按该周期组织，每个周期全员摸排一次</div>
-            </el-form-item>
-          </el-form>
-          <!-- B2（2.3.4）：学期卡那个手动保存按钮已删 —— watch(settingsForm) 对含学期
-               三项在内的全部字段做 500ms 即改即存（与基本信息卡同一套），
-               按钮只剩重复确认这一个作用。 -->
-          <p class="form-tip" style="width:100%">改动自动保存，无需手动操作</p>
-        </el-card>
         <!-- ── 显示（批次九：原独立一栏，并进「基本信息」）──
              它只有一个三选一，占一整栏九成是留白。 -->
         <!--
@@ -255,64 +248,6 @@
           老用户库里已存的 `settings.alertRules` 仍然被读取（阈值照旧生效），
           这里只是不再提供"改"的界面：不迁移、不清理、不写 SCHEMA_VERSION。
         -->
-        <!-- 显示模式 -->
-        <el-card id="sec-display" shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">🌗 显示模式</span>
-            </div>
-          </template>
-          <el-radio-group v-model="themePref" @change="handlePrefChange" class="theme-options">
-            <el-radio-button value="light">
-              <div class="theme-opt"><span class="theme-opt__icon">🌞</span><span>浅色</span></div>
-            </el-radio-button>
-            <el-radio-button value="dark">
-              <div class="theme-opt"><span class="theme-opt__icon">🌙</span><span>深色</span></div>
-            </el-radio-button>
-            <el-radio-button value="system">
-              <div class="theme-opt"><span class="theme-opt__icon">🖥️</span><span>跟随系统</span></div>
-            </el-radio-button>
-          </el-radio-group>
-          <div class="pref-row">
-            <span class="pref-row__label">
-              开机动画（仅首次安装播放）
-              <el-tooltip content="开机过场只在**首次安装第一次打开**时播一次，之后冷启动与托盘还原都不再重播（J1）。这个开关只决定要不要那一次。它与顶栏右上角的太阳/月亮图标不是同一份设置（那个改的是深浅色主题）。" placement="top">
-                <el-icon class="pref-info"><InfoFilled /></el-icon>
-              </el-tooltip>
-            </span>
-            <el-switch v-model="startupAnim" @change="onStartupAnimChange" />
-          </div>
-          <!--
-            演示模式（第 6 期）：录屏演示时点一下「导出」就会把学生姓名带出去 ——
-            这个开关管的是**凡是离开界面的东西**都走同一份脱敏（见 utils/demoMask.js）。
-          -->
-          <div class="pref-row">
-            <span class="pref-row__label">
-              演示模式（导出的档案打码）
-              <el-tooltip content="打开后，导出的档案（Markdown / JSON）里的姓名、学号、电话、身份证、住址会打码，文件末尾附一句说明；界面上的数据不受影响。录屏演示时用，讲完记得关掉。" placement="top">
-                <el-icon class="pref-info"><InfoFilled /></el-icon>
-              </el-tooltip>
-            </span>
-            <el-switch v-model="demoMode" />
-          </div>
-          <!--
-            AI 思考（阶段 3 · 复杂问题 Agent 优先）：规则层答得出、但问题被判为"复杂"
-            （跨域 / 比较 / 趋势 / 多条件）时，先让本地模型分多步真查一遍。
-            **默认开**；关掉即完全回到"规则保底"的老行为，便于对比实测 ——
-            门后还有档位（**增强档 4B / 强力档 8B 会自动尝试，轻量档 0.5B 不会**，
-            见 agentRunner 的 TIER_STEPS）与引擎就绪两道门，模型没就绪时这条开关不起作用。
-          -->
-          <div class="pref-row">
-            <span class="pref-row__label">
-              AI 思考（复杂问题先让本地模型多想一遍）
-              <el-tooltip content="一句话问了几件事、要对比、要看趋势时，先让本地模型分多步查一遍（推理过程显示在回答上方）；规则算出的答案始终是底线。轻量档（0.5B）不具备规划能力，装的是它时这条开关不起作用。" placement="top">
-                <el-icon class="pref-info"><InfoFilled /></el-icon>
-              </el-tooltip>
-            </span>
-            <el-switch v-model="agentFirst" />
-          </div>
-        </el-card>
-
         <!-- ── 界面锁（2.4）──
              这张卡是"跳过设锁就永远没法再开""设了没法改/没法关""忘了 PIN 无解"
              三件事的唯一出口（原先一件都没有，只剩 LockScreen 里那句
@@ -432,10 +367,8 @@
             </div>
           </div>
         </el-card>
-      </section>
-
-      <!-- ── 2 模型与联网（批次九：原「本地模型」+ 原「网络」）── -->
-      <section id="sec-models" v-show="activeSettingsTab === 'models'" class="settings-pane">
+        <!-- ── 模型与联网（M 批并入「常用」）── -->
+        <div id="sec-models" class="settings-inline-section">
         <!-- 「连接外部网络」开关（批次八 · 8A）放在**最上面**：开关本身的状态在主进程
              （渲染层的设置存在浏览器数据库里，主进程读不到），这一面只是它的操作面
              —— 见 utils/netAccess.js。
@@ -451,9 +384,10 @@
              侧边栏那一行撤了（domains/models/domain.js 标了 hidden），
              AI 面板空态里那句指路改指到这一栏。 -->
         <ModelPanel />
+        </div>
       </section>
 
-      <!-- ── 3 数据与备份 ── -->
+      <!-- ── 2 数据 ── -->
       <section v-show="activeSettingsTab === 'data'" class="settings-pane">
         <!-- 账户与授权（批次六压缩成一行）搬去了第 4 栏「授权与帮助」，见文末那张卡；
              这一栏从「换机与备份」开始。 -->
@@ -567,6 +501,14 @@
                 <el-button :disabled="!isElectronMode" @click="exportDiagnosticsInfo"><el-icon><FirstAidKit /></el-icon> 导出运行报告</el-button>
               </div>
 
+              <div class="data-export-pref">
+                <div class="data-export-pref__text">
+                  <span class="data-export-pref__title">演示模式（导出的档案打码）</span>
+                  <span class="data-export-pref__desc">打开后，导出的 Markdown / JSON 会给姓名、学号、电话、身份证、住址打码；界面上的数据不变。</span>
+                </div>
+                <el-switch v-model="demoMode" aria-label="导出档案时给敏感信息打码" />
+              </div>
+
               <!-- F3：这几个按钮以前只有一句"备份与迁移功能已整合于此"，
                    用户分不清"导出全部数据"和"导出加密备份"有什么区别、
                    更不知道"导入模板"根本不是备份（拿它去恢复只会得到一张空表）。 -->
@@ -672,45 +614,6 @@
           </el-collapse>
         </el-card>
 
-        <!--
-          AI 记忆（第 4 期 4c）。它回答的是「这助手到底记了我什么」——
-          记了东西却看不到、删不掉，用户只能猜；而记忆会进每一轮的提示词，猜错就一直在错。
-          这里只读/删记忆本身，不碰任何学生数据。
-        -->
-        <el-card id="sec-ai" shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">🧠 AI 记忆</span>
-              <span v-if="memoryCount" class="card-badge">{{ memoryCount }} 条</span>
-            </div>
-          </template>
-
-          <p v-if="!memoryCount" class="pref-desc">
-            还没有记下什么。问几句之后，常问的班级、关注的学生会出现在这里。
-          </p>
-          <template v-else>
-            <div v-for="g in memoryGroups" :key="g.kind" class="pref-row">
-              <span class="pref-row__label">{{ g.label }}</span>
-              <span>
-                <el-tag
-                  v-for="it in g.items"
-                  :key="g.kind + it.value"
-                  closable
-                  size="small"
-                  type="info"
-                  class="memory-tag"
-                  @close="forgetMemoryItem(g.kind, it.value)"
-                >{{ it.value }}<span v-if="it.count > 1"> ×{{ it.count }}</span></el-tag>
-              </span>
-            </div>
-            <div class="pref-row">
-              <span class="pref-row__label"></span>
-              <el-button size="small" @click="clearAllMemory">清空全部记忆</el-button>
-            </div>
-            <p class="pref-desc">记忆只存在这台电脑上，跟着数据一起备份；清空它不会动任何学生数据。</p>
-          </template>
-        </el-card>
-
         <!-- 数据与存储（批次五 · 7b / 批次六压缩）。
              它要回答的只有两个问题："数据在哪、有多大"和"卸载会不会丢" ——
              原先一块卡面把这两句 + 一份子目录明细全摊开，现在压成一行 + 详情。
@@ -740,6 +643,23 @@
           </div>
           <div v-else-if="storageError" class="storage-error">
             {{ storageError }}
+          </div>
+
+          <div v-if="showMigrationBackupRow" class="storage-row migration-backup-line">
+            <span class="storage-row__label">升级留底</span>
+            <span class="storage-row__value migration-backup-line__text">{{ migrationBackupText }}</span>
+            <el-button
+              v-if="migrationBackup?.ok"
+              size="small"
+              :disabled="migrationBackupBusy"
+              @click="exportMigrationBackup"
+            >{{ migrationBackupBusy ? '处理中…' : '导出' }}</el-button>
+            <el-button
+              size="small"
+              plain
+              :disabled="migrationBackupBusy || migrationBackup?.reason === 'unavailable'"
+              @click="clearMigrationBackupAsk"
+            >清除</el-button>
           </div>
 
           <el-collapse class="data-details">
@@ -790,108 +710,10 @@
              `/health` 那一页不传 ⇒ 保持完整展开 —— 默认值 false 就是这条边界。 -->
         <DataCheckPanel collapsed />
 
-        <!-- 数据迁移（批次六 · 8c）：7c 起每次启动都会检查数据结构版本，
-             但结论当时只留在内存里的一句错误字符串上 —— 只有"失败"才出声，
-             用户看不到这次启动究竟迁了没迁、现在是什么版本。
-             这一张卡把那句话说全，并且给「迁移前留底」开了一个出口：
-             它一直写在那儿，却谁也够不着。
-             批次六又加一道条件：**没有留底、也没有出错时整张卡不出现**。
-             这台机器上从没迁过（绝大多数人），卡面就只剩一句"还没有留底" ——
-             那不是信息，是噪音；真发生时它自己会冒出来。 -->
-        <el-card v-if="showMigrationCard" id="sec-migrate" shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">🧬 数据迁移</span>
-              <span v-if="migrationBadge" class="card-badge" :class="migrationBadge.cls">{{ migrationBadge.text }}</span>
-            </div>
-          </template>
-
-          <div class="storage-row">
-            <!-- 标签列是固定的 60px（`.storage-row__label`），超过四个字就会折成两行 ——
-                 截图里"数据结构版本"就是这么被折的。精确的叫法放在下面那句话里说。 -->
-            <span class="storage-row__label">数据格式</span>
-            <span class="storage-row__value">
-              按当前程序格式读取
-              <template v-if="dataVersionText"> · 本机数据 {{ dataVersionText }}</template>
-            </span>
-            <el-button size="small" plain :disabled="migrationChecking" @click="recheckMigration">
-              {{ migrationChecking ? '检查中…' : '重新检查' }}
-            </el-button>
-          </div>
-
-          <p class="form-tip" style="margin-top: 8px">{{ migrationSummary }}</p>
-
-          <!-- 只有"没迁成"才给操作。成了不给按钮 —— 没有可做的事，
-               摆一个「重试」在那里只会让人以为哪里还没弄好。 -->
-          <el-alert
-            v-if="migrationProblem"
-            class="storage-keep-tip"
-            type="warning"
-            :closable="false"
-            show-icon
-          >
-            <template #title>数据结构升级没完成：{{ migrationProblem }}</template>
-            您的数据没有被改动，仍按原来的结构在使用，可以正常查看和导出。
-            先点「导出全部数据」留一份，再点「重试迁移」；重试之前应用会先把内存里的
-            改动写盘，不会丢东西。
-            <div style="margin-top: 8px">
-              <el-button size="small" plain @click="exportData">导出全部数据</el-button>
-              <el-button size="small" :loading="migrationChecking" @click="recheckMigration">重试迁移</el-button>
-            </div>
-          </el-alert>
-
-          <div class="backup-block">
-            <div class="backup-block__head">
-              <span class="backup-block__title">升级前的自动备份</span>
-              <div class="backup-block__actions">
-                <el-button
-                  size="small"
-                  :disabled="!migrationBackup?.ok || backupExporting"
-                  @click="exportMigrationBackup"
-                >{{ backupExporting ? '导出中…' : '导出备份' }}</el-button>
-                <el-button
-                  size="small"
-                  plain
-                  :disabled="!migrationBackup?.ok"
-                  @click="clearMigrationBackupAsk"
-                >清除</el-button>
-              </div>
-            </div>
-
-            <!-- 三种"没有"必须分开说：坏掉的那一份和压根不存在的那一份，
-                 用户该做的事完全不同（一个是要去别处找原件，一个是本来就没有）。 -->
-            <template v-if="migrationBackup?.ok">
-              <div class="backup-row">
-                <span class="backup-row__label">备份时间</span>
-                <span class="backup-row__value">
-                  {{ relativeTime(migrationBackup.at) }} · {{ formatBytes(migrationBackup.bytes) }}
-                  · 共 {{ migrationBackup.rows }} 条记录
-                </span>
-              </div>
-              <div class="form-tip">
-                这是 v{{ migrationBackup.from }} → v{{ migrationBackup.to }} 那次升级之前，
-                应用原样存下来的一份旧数据。导出后可以直接用「导入数据」吃回去 ——
-                文件里标的就是它当时的旧版本号，导入时会照常走一遍升级。
-              </div>
-            </template>
-            <div v-else-if="migrationBackup?.reason === 'corrupt'" class="storage-error">
-              留底的内容读不出来（{{ migrationBackup.error }}）。磁盘上确实有这一份，
-              但它已经损坏 —— 本机没有别的一份可导出，请去别处找当时的导出文件。
-            </div>
-            <div v-else-if="migrationBackup?.reason === 'unavailable'" class="storage-error">
-              读不到本机存储：{{ migrationBackup.error }}
-            </div>
-            <div v-else class="form-tip">
-              这台机器上还没有迁移前的留底。只有真的需要升级数据结构时（装了新版本、
-              而本机数据还是旧结构）应用才会留一份，留的是升级<b>之前</b>的原样数据。
-            </div>
-          </div>
-        </el-card>
-
       </section>
 
-      <!-- ── 4 授权与帮助 ── -->
-      <section v-show="activeSettingsTab === 'tier'" class="settings-pane">
+      <!-- ── 3 关于 ── -->
+      <section v-show="activeSettingsTab === 'about'" class="settings-pane">
         <!-- 授权与升级（批次六压缩）。
              原先卡面是：状态块三行 + 四个按钮（含"提前结束试用"与"查看专业版能力"）
              + 一个折叠的档位矩阵 + 一行版本号。现在压成"一行状态 + 两个按钮"：
@@ -909,19 +731,58 @@
             </div>
           </template>
 
-          <div class="license-line">
-            <span class="license-line__tier">{{ tierLabel }}</span>
-            <span class="license-line__meta">{{ licenseLineMeta }}</span>
-          </div>
-
-          <div class="license-actions">
-            <el-button type="primary" class="license-activate-btn" @click="licenseDialogVisible = true">
+          <div class="about-mini-row">
+            <div class="about-mini-main">
+              <span class="about-mini-title">{{ tierLabel }}</span>
+              <span class="about-mini-meta">{{ licenseLineMeta }}</span>
+            </div>
+            <el-button type="primary" size="small" @click="licenseDialogVisible = true">
               <el-icon><Key /></el-icon> 输入激活码
             </el-button>
-            <el-button plain @click="goUpgrade">升级档位</el-button>
           </div>
 
-          <p class="card-hint">{{ licenseHint }}</p>
+          <el-collapse class="data-details about-details">
+            <el-collapse-item name="license">
+              <template #title>
+                <span class="details-title">版本、升级与版权</span>
+              </template>
+              <p class="card-hint">{{ licenseHint }}</p>
+              <div class="about-secondary-actions">
+                <el-button size="small" plain @click="goUpgrade">升级档位</el-button>
+              </div>
+
+              <!-- 关于（原「应用信息」卡并进来的一行）。
+                   版本号仍可连点 5 次解锁高级入口（隐藏入口，不改）。
+                   批次 0 把左上角那句"辅导员工作平台 v… · 离线优先"摘掉之后，
+                   它落在这一行 —— 想找版本号时，人本来就会来设置里找。
+                   批次九：尾巴上原来挂的是**存储后端的技术名**（`Electron 桌面端
+                   （IndexedDB + 用户目录）`）—— 那两个词对老师没有意义，而且
+                   前半句「数据在本机」已经说过一次位置了，再说一遍就重了。
+                   现在桌面端只说品牌那句；只有**网页预览**才补一句，因为那种
+                   模式下"数据在本机"并不成立，得说清这一份存在浏览器里。 -->
+              <div class="about-line">
+                <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">
+                  辅导员工作平台 v{{ appVersion }}
+                </span>
+                · 离线运行 · 数据在本机
+                <span v-if="!isElectronMode">（网页预览：数据存在浏览器里）</span>
+                <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain">高级入口已解锁</el-tag>
+              </div>
+              <!-- 开发者信息与版权（产品详情）：作者单位 + 版权声明。 -->
+              <div class="about-line">
+                <span>开发者：石家庄铁道大学 · 机械工程学院 · 孔德尚</span>
+                <span> · </span>
+                <span>Copyright © 2026 保留所有权利</span>
+              </div>
+              <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——
+                   解锁后它才存在，平时在页面上看不见。 -->
+              <div v-if="advancedUnlocked" class="about-line about-line--adv">
+                <el-button link type="primary" size="small" @click="openFeedback">
+                  带诊断信息的反馈
+                </el-button>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
 
           <el-dialog v-model="licenseDialogVisible" title="激活授权" width="460px" append-to-body>
             <p class="license-dialog__tip">粘贴激活码（可含空格与换行，自动清理）。激活码离线验签，不会上传任何数据。</p>
@@ -938,37 +799,6 @@
               <el-button type="primary" :loading="licenseActivating" @click="submitLicense">激活</el-button>
             </template>
           </el-dialog>
-
-          <!-- 关于（原「应用信息」卡并进来的一行）。
-               版本号仍可连点 5 次解锁高级入口（隐藏入口，不改）。
-               批次 0 把左上角那句"辅导员工作平台 v… · 离线优先"摘掉之后，
-               它落在这一行 —— 想找版本号时，人本来就会来设置里找。
-               批次九：尾巴上原来挂的是**存储后端的技术名**（`Electron 桌面端
-               （IndexedDB + 用户目录）`）—— 那两个词对老师没有意义，而且
-               前半句「数据在本机」已经说过一次位置了，再说一遍就重了。
-               现在桌面端只说品牌那句；只有**网页预览**才补一句，因为那种
-               模式下"数据在本机"并不成立，得说清这一份存在浏览器里。 -->
-          <div class="about-line">
-            <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">
-              辅导员工作平台 v{{ appVersion }}
-            </span>
-            · 离线运行 · 数据在本机
-            <span v-if="!isElectronMode">（网页预览：数据存在浏览器里）</span>
-            <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain">高级入口已解锁</el-tag>
-          </div>
-          <!-- 开发者信息与版权（产品详情）：作者单位 + 版权声明。 -->
-          <div class="about-line">
-            <span>开发者：石家庄铁道大学 · 机械工程学院 · 孔德尚</span>
-            <span> · </span>
-            <span>Copyright © 2026 保留所有权利</span>
-          </div>
-          <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——
-               解锁后它才存在，平时在页面上看不见。 -->
-          <div v-if="advancedUnlocked" class="about-line about-line--adv">
-            <el-button link type="primary" size="small" @click="openFeedback">
-              带诊断信息的反馈
-            </el-button>
-          </div>
         </el-card>
 
         <!-- 帮助与反馈（批次四 · 4B / 4C；批次六只留「意见反馈」）：
@@ -983,64 +813,63 @@
               <span class="card-title">💬 帮助与反馈</span>
             </div>
           </template>
-          <div class="help-actions">
-            <el-button @click="openFeedback"><el-icon><ChatDotRound /></el-icon> 意见反馈</el-button>
+          <div class="about-mini-row">
+            <div class="about-mini-main">
+              <span class="about-mini-title">意见反馈</span>
+              <span class="about-mini-meta">接收邮箱：{{ feedbackEmail || '未设置' }}</span>
+            </div>
+            <el-button type="primary" size="small" @click="openFeedback"><el-icon><ChatDotRound /></el-icon> 意见反馈</el-button>
           </div>
-          <p class="card-hint">
-            遇到问题、或者有想加的功能，从这里写。点「发送」会通过 SMTP 直发到下面的接收邮箱；
-            发不出去时，也可以存成一个反馈包自己传。
-          </p>
 
           <!-- 反馈收件邮箱（1.4 引入）：反馈最终落到哪个信箱。E5 之后发件改走
                用户自备的 SMTP（首次发反馈时在对话框里填一次），这一项只管"送到哪"。
                ⚠️ 它**撤不得**：收件邮箱是这条反馈通道的落点配置，撤了用户就不知道
                反馈去了哪；真要减少卡面占用，方向是压成一行 / 折进详情（B3 就是这么做的），
                不是删。tests/settingsPanes.test.js 钉着 saveFeedbackEmailDirect 必须在。 -->
-          <el-divider class="fb-divider" />
-          <!-- B3（2.3.4）：收件邮箱压成一行，说明折进 ⓘ。E5 之后发信走**用户自备的
-               SMTP**（首次发反馈时在对话框里填一次），这里那句"内置中继"已失真。 -->
-          <div class="feedback-config feedback-config--row">
-            <span class="config-title" style="white-space:nowrap">反馈收件邮箱</span>
-            <el-input
-              v-model="feedbackEmail"
-              placeholder="反馈发到这个邮箱"
-              aria-label="接收反馈邮箱"
-              class="fb-email-input"
-              @change="saveFeedbackEmailDirect"
-            />
-            <el-tooltip content="发反馈用你自己的邮箱：首次点「发送验证码」时按提示填一次发件邮箱（SMTP），存在本机，之后不再重复。这里只改「反馈送到哪个信箱」。" placement="top">
-              <el-icon class="pref-info"><InfoFilled /></el-icon>
-            </el-tooltip>
-          </div>
-
-          <!-- AI 回答反馈记录（2.3.1）：回答下的「有用 / 答得不对」落在这里。
-               只存本机、不进网络；每条可回看、可撤回；一键复制成 JSON 给开发者
-               当回归用例（谁标错的、原问法、当时的答案都在，问题复现不用再猜）。 -->
-          <el-divider class="fb-divider" />
-          <!-- B3（2.3.4）：整块收进「更多」折叠 —— 功能一个不少，只是默认不占卡面。 -->
-          <el-collapse v-model="fbMoreOpen" class="data-details fb-more">
-            <el-collapse-item name="fb" :title="`AI 回答反馈（${feedbackList.length}）· 开发者用`">
-            <p class="card-hint" style="margin:0 0 10px">
-              在 AI 助手每条回答下点「有用 / 答得不对」会记到这里。标错的问法可以
-              复制给开发者，当回归用例。
-            </p>
-            <div v-if="feedbackList.length" class="fb-list">
-              <div v-for="f in feedbackList" :key="String(f.id) + '|' + f.time" class="fb-item">
-                <div class="fb-item__head">
-                  <span class="fb-item__mark" :class="'fb-item__mark--' + f.mark">
-                    {{ f.mark === 'useful' ? '有用' : '答得不对' }}
-                  </span>
-                  <span class="fb-item__time">{{ formatFeedbackTime(f.time) }}</span>
-                  <el-button link size="small" @click="removeFeedback(f)">撤回</el-button>
-                </div>
-                <div class="fb-item__q">{{ f.question || '（未记到原问法）' }}</div>
-                <div v-if="f.answer" class="fb-item__a">{{ f.answer }}</div>
+          <el-collapse v-model="fbMoreOpen" class="data-details fb-more about-details">
+            <el-collapse-item name="fb">
+              <template #title>
+                <span class="details-title">收件邮箱与 AI 回答反馈（{{ feedbackList.length }}）· 开发者用</span>
+              </template>
+              <p class="card-hint">
+                遇到问题、或者有想加的功能，从这里写。发不出去时，也可以存成一个反馈包自己传。
+              </p>
+              <!-- B3（2.3.4）：收件邮箱压成一行，说明折进 ⓘ。E5 之后发信走**用户自备的
+                   SMTP**（首次发反馈时在对话框里填一次），这里那句"内置中继"已失真。 -->
+              <div class="feedback-config feedback-config--row">
+                <span class="config-title">反馈收件邮箱</span>
+                <el-input
+                  v-model="feedbackEmail"
+                  placeholder="反馈发到这个邮箱"
+                  aria-label="接收反馈邮箱"
+                  class="fb-email-input"
+                  @change="saveFeedbackEmailDirect"
+                />
+                <el-tooltip content="发反馈用你自己的邮箱：首次点「发送验证码」时按提示填一次发件邮箱（SMTP），存在本机，之后不再重复。这里只改「反馈送到哪个信箱」。" placement="top">
+                  <el-icon class="pref-info"><InfoFilled /></el-icon>
+                </el-tooltip>
               </div>
-            </div>
-            <div v-else class="fb-empty">还没有标记记录。</div>
-            <el-button v-if="feedbackList.length" size="small" plain @click="copyFeedbackJson">
-              <el-icon><CopyDocument /></el-icon> 复制成 JSON（做回归用例）
-            </el-button>
+
+              <!-- AI 回答反馈记录（2.3.1）：回答下的「有用 / 答得不对」落在这里。
+                   只存本机、不进网络；每条可回看、可撤回；一键复制成 JSON 给开发者
+                   当回归用例（谁标错的、原问法、当时的答案都在，问题复现不用再猜）。 -->
+              <div v-if="feedbackList.length" class="fb-list">
+                <div v-for="f in feedbackList" :key="String(f.id) + '|' + f.time" class="fb-item">
+                  <div class="fb-item__head">
+                    <span class="fb-item__mark" :class="'fb-item__mark--' + f.mark">
+                      {{ f.mark === 'useful' ? '有用' : '答得不对' }}
+                    </span>
+                    <span class="fb-item__time">{{ formatFeedbackTime(f.time) }}</span>
+                    <el-button link size="small" @click="removeFeedback(f)">撤回</el-button>
+                  </div>
+                  <div class="fb-item__q">{{ f.question || '（未记到原问法）' }}</div>
+                  <div v-if="f.answer" class="fb-item__a">{{ f.answer }}</div>
+                </div>
+              </div>
+              <div v-else class="fb-empty">还没有标记记录。</div>
+              <el-button v-if="feedbackList.length" size="small" plain @click="copyFeedbackJson">
+                <el-icon><CopyDocument /></el-icon> 复制成 JSON（做回归用例）
+              </el-button>
             </el-collapse-item>
           </el-collapse>
         </el-card>
@@ -1063,18 +892,22 @@
             </div>
           </template>
 
-          <div class="app-info">
-            <div class="info-row">
-              <span class="info-label">当前版本</span>
-              <span class="info-value">v{{ updateS.currentVersion || appVersion }}</span>
-            </div>
-            <div v-if="updateS.available" class="info-row">
-              <span class="info-label">新版本</span>
-              <span class="info-value">
-                v{{ updateS.available.version }}
-                <span v-if="updateS.available.releaseDate" class="upd-date">（{{ updateS.available.releaseDate }}）</span>
+          <div class="about-mini-row">
+            <div class="about-mini-main">
+              <span class="about-mini-title">v{{ updateS.currentVersion || appVersion }}</span>
+              <span class="about-mini-meta">
+                {{ updateStatusLabel }}
+                <template v-if="updateS.available"> · 新版 v{{ updateS.available.version }}</template>
+                <template v-if="updateS.checkedAt"> · 上次检查 {{ relativeTime(updateS.checkedAt) }}</template>
               </span>
             </div>
+            <el-button
+              size="small"
+              :type="updatePrimaryType"
+              :loading="updatePrimaryLoading"
+              :disabled="updatePrimaryDisabled"
+              @click="runUpdatePrimary"
+            >{{ updatePrimaryLabel }}</el-button>
           </div>
 
           <!-- 配了自建更新源但写错了，被忽略（审计 L6）。原先这件事完全不可见：
@@ -1123,35 +956,18 @@
             </div>
           </div>
 
-          <div class="upd-actions">
-            <el-button
-              size="small"
-              :loading="updateBusy"
-              :disabled="!canCheck || updateBusy"
-              @click="checkUpdateNow"
-            >检查更新</el-button>
-            <el-button
-              v-if="updateS.status === 'available'"
-              size="small"
-              type="primary"
-              :loading="updateActionBusy"
-              @click="downloadUpdateNow"
-            >立即下载</el-button>
-            <el-button
-              v-if="updateS.status === 'downloaded'"
-              size="small"
-              type="primary"
-              :loading="updateActionBusy"
-              @click="installUpdateNow"
-            >重启安装</el-button>
-            <span v-if="updateS.checkedAt" class="upd-checked">上次检查：{{ relativeTime(updateS.checkedAt) }}</span>
-          </div>
-
-          <el-collapse class="data-details">
+          <el-collapse class="data-details about-details">
             <el-collapse-item name="upd">
               <template #title>
                 <span class="details-title">去哪查更新 / 怎么查 / 更新记录</span>
               </template>
+              <div v-if="updateS.available" class="info-row">
+                <span class="info-label">新版本</span>
+                <span class="info-value">
+                  v{{ updateS.available.version }}
+                  <span v-if="updateS.available.releaseDate" class="upd-date">（{{ updateS.available.releaseDate }}）</span>
+                </span>
+              </div>
 
               <!-- 这一行叫「更新通道」（去哪儿查），下面那组单选叫「更新方式」（怎么查）——
                    两个都叫"更新方式"的话，同一张卡上有两行同名、值却是两码事。 -->
@@ -1218,14 +1034,10 @@
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { applyPref, useThemePref } from '../utils/theme'
 import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, factoryResetInfo, exportDiagnostics, openPath, getLockState, setLockPin, clearLockPin, setLockPolicy } from '../utils/ebridge'
-import { readStartupAnimPref, STARTUP_ANIM_KEY } from '../utils/startupFlow'
 import { formatBytes } from '../utils/formatBytes'
 // 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
 import { demoModeOn } from '../utils/demoMask'
-// AI 记忆（第 4 期 4c）：设置页看得到、删得掉 —— 记了什么不该是个谜
-import { readMemory, writeMemory, forget, clearMemory, groupMemory } from '../utils/ai/memory'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute, useRouter } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../utils/constants/school'
@@ -1272,40 +1084,33 @@ const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
 
-// ===== 设置页结构（批次六立 · 批次九并成 4 栏）=====
+// ===== 设置页结构（批次六立 · 批次九并成 4 栏 · M 批收成 3 栏）=====
 // 原先是一个 el-tabs（常用设置 / 系统管理），内容按"是哪一批加进来的"堆在
 // 两个 pane 里 —— 结果"系统管理"那一屏塞了十来张卡，想找"备份"得先猜它在哪一屏。
 // 批次六按类分了 7 栏，可栏分得太细：显示（一个三选一）、网络（一个开关）
 // 这种**一控件的栏**各占一整页九成留白，而「数据与备份」一栏塞了四块内容。
 // 找"改深色"要点进「显示」、找"改名字"要点进「个人信息」—— 用户得先猜栏名。
-// 批次九按"用户想干什么"并成 4 栏，导航条固定在页面上部（分段控件样式）。
+// 批次九按"用户想干什么"并成 4 栏，M 批继续收成「常用 / 数据 / 关于」3 栏。
+// 模型与联网进常用；授权、更新、反馈进关于。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
-  // 身份 + 班级与学期 + 显示：合起来才是"改自己的名字、认领自己的班、换个配色"
-  { key: 'profile', icon: '👤', label: '基本信息' },
-  // 联网开关 + 本地模型：四件要联网的事里最常被点的就是"下载模型"，
-  // 用户多半是在这一栏撞上"要不要联网"这个问题才想到要找开关，两件事本来就是一回事。
-  { key: 'models', icon: '🤖', label: '模型与联网' },
-  { key: 'data', icon: '💾', label: '数据与备份' },
-  { key: 'tier', icon: '🔑', label: '授权与更新' }
+  { key: 'profile', icon: '👤', label: '常用' },
+  { key: 'data', icon: '💾', label: '数据' },
+  { key: 'about', icon: '🔑', label: '关于' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
 // ===== 设置搜索（2.3.4）：栏内卡片定位。kw 是"用户会怎么叫它"的常见说法。 =====
 const SETTINGS_SECTIONS = [
   { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份 保存' },
-  { key: 'sec-class', tab: 'profile', title: '班级清单', kw: '班级 班主任 班级档案 名单' },
-  { key: 'sec-semester', tab: 'profile', title: '学期与摸排', kw: '学期 摸排 心理 时间' },
-  { key: 'sec-display', tab: 'profile', title: '显示模式', kw: '显示 主题 深色 浅色 配色 外观' },
+  { key: 'sec-class', tab: 'profile', title: '班级与学期', kw: '班级 班主任 班级档案 名单 学期 摸排 心理 时间 周次' },
   { key: 'sec-lock', tab: 'profile', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
-  { key: 'sec-models', tab: 'models', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
+  { key: 'sec-models', tab: 'profile', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '换机与备份', kw: '备份 换机 导出 导入 恢复 存档' },
-  { key: 'sec-ai', tab: 'data', title: 'AI 记忆', kw: 'AI 记忆 对话 记录 记住' },
   { key: 'sec-storage', tab: 'data', title: '数据与存储', kw: '存储 空间 清理 数据 体积' },
-  { key: 'sec-migrate', tab: 'data', title: '数据迁移', kw: '迁移 旧版 升级数据' },
-  { key: 'sec-license', tab: 'tier', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
-  { key: 'sec-help', tab: 'tier', title: '帮助与反馈', kw: '帮助 反馈 意见 邮箱 诊断' },
-  { key: 'sec-update', tab: 'tier', title: '软件更新', kw: '更新 版本 自动更新 新版本' }
+  { key: 'sec-license', tab: 'about', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
+  { key: 'sec-help', tab: 'about', title: '帮助与反馈', kw: '帮助 反馈 意见 邮箱 诊断' },
+  { key: 'sec-update', tab: 'about', title: '软件更新', kw: '更新 版本 自动更新 新版本' }
 ]
 const settingsQuery = ref('')
 const filteredSections = computed(() => {
@@ -1333,19 +1138,18 @@ function goSection(s) {
 
 // 支持 /settings?tab=models 这种直达：AI 面板的空态指路、试用徽章的「去设置」、
 // 试用到期的提示都往这儿跳。老的栏目名留作别名 ——
-//   class / display / common 都并进了第一栏「基本信息」，靠下面那条
+//   class / display / common / models / net 都并进了第一栏「常用」，靠下面那条
 //     "认不出来就回第一栏"的兜底本来也能落对，写出来是为了让读代码的人看得见；
-//   **net → models 是唯一"功能性"的一条**：漏了它会静默把「网络」变成一个
-//     不存在的东西（?tab=net 落到「基本信息」，而联网开关在「模型与联网」），
-//     控制台一个字都不会报 —— 已经发出去的地址、资讯页那句指路、批次八的探针全靠它；
-//   sys 是系统管理，实质就是授权与更新那几张卡，落在「授权与帮助」。
+//   sys / tier 都落在「关于」。
 // 认不出来的值一律回第一栏，而不是把页面留在一片空白上。
 const LEGACY_TAB_ALIAS = {
   common: 'profile',
   class: 'profile',
   display: 'profile',
-  net: 'models',
-  sys: 'tier'
+  models: 'profile',
+  net: 'profile',
+  sys: 'about',
+  tier: 'about'
 }
 function normalizeTab(raw) {
   const t = LEGACY_TAB_ALIAS[raw] || raw
@@ -1445,12 +1249,29 @@ async function submitLicense() {
 const updateS = computed(() => updateState.data)
 const updateStatusLabel = computed(() => updateStatusText(updateS.value))
 const canCheck = computed(() => canCheckNow(updateS.value))
+const updatePrimaryLabel = computed(() => {
+  if (updateS.value.status === 'downloaded') return '重启安装'
+  if (updateS.value.status === 'available') return '立即下载'
+  return '检查更新'
+})
+const updatePrimaryType = computed(() => (
+  updateS.value.status === 'available' || updateS.value.status === 'downloaded' ? 'primary' : 'default'
+))
 const strategyHint = computed(
   () => (STRATEGY_LABELS.find(o => o.value === updateS.value.strategy) || {}).hint || ''
 )
 const updateBusy = ref(false)
 const updateActionBusy = ref(false)
 const strategyBusy = ref(false)
+const updatePrimaryLoading = computed(() => (
+  updateS.value.status === 'available' || updateS.value.status === 'downloaded'
+    ? updateActionBusy.value
+    : updateBusy.value
+))
+const updatePrimaryDisabled = computed(() => {
+  if (updateS.value.status === 'available' || updateS.value.status === 'downloaded') return updateActionBusy.value
+  return !canCheck.value || updateBusy.value
+})
 // 桥层面的失败（没有 electronAPI、ipc 断了）：主进程那边根本没收到，所以不会有
 // state.error 可显示，只能在这儿接住。
 const updateError = ref('')
@@ -1500,6 +1321,12 @@ async function installUpdateNow() {
   }
 }
 
+function runUpdatePrimary() {
+  if (updateS.value.status === 'downloaded') return installUpdateNow()
+  if (updateS.value.status === 'available') return downloadUpdateNow()
+  return checkUpdateNow()
+}
+
 /**
  * 改更新方式。失败时按钮**自己会回到原值** —— radio-group 绑的是状态里的
  * strategy，而状态没变（主进程拒绝了）。这就是不绑本地 ref 的理由。
@@ -1515,12 +1342,6 @@ async function changeStrategy(value) {
     strategyBusy.value = false
   }
 }
-// 深浅偏好与顶栏图标共用 utils/theme.js 的**同一个 ref**（审计 U1）。
-// 原先这里是"自己 ref(读一次 localStorage 的镜像)" —— 只在 setup 读一次，于是
-// "停在设置页用顶栏换主题"时这里的三选一仍高亮旧模式，再点一下还会把主题切回去。
-// 改成共用 ref 之后当场就同步。
-const themePref = useThemePref()
-
 /**
  * 数据统计（原备份页迁入数据管理）。
  *
@@ -1798,13 +1619,6 @@ watch(settingsForm, () => {
 // 毕业归档的逻辑 2026-10-06 搬到了 components/student/GraduateArchiveDialog.vue
 // （入口在「往届毕业生」页）。
 
-function handlePrefChange(pref) {
-  // 不弹提示：整屏配色立刻变就是反馈本身
-  applyPref(pref)
-}
-
-// 启动动画开关（阶段 D；J1 起语义变化）：动画只在**首次安装第一次打开**时播一次，
-// 这个开关只决定允不允许那一次。键与读取逻辑收在 utils/startupFlow.js（单一真源）。
 /**
  * 演示模式（第 6 期）。
  *
@@ -1821,64 +1635,6 @@ const demoMode = computed({
     store.markDirty('settings')
   }
 })
-
-/**
- * AI 思考（阶段 3）：复杂问题先让本地模型多想一遍，**默认开**。
- *
- * 读法与 chatSession.agentPriorityEnabled 一字不差（`!== false`）—— 老用户库里没有这个键，
- * 缺省必须是"开"：写成 `!!settings.aiAgentPriority` 会让所有老用户默认关着，
- * 那这个功能就等于没上线。
- */
-const agentFirst = computed({
-  get: () => store.settings?.aiAgentPriority !== false,
-  set: (v) => {
-    store.settings = { ...store.settings, aiAgentPriority: !!v }
-    store.markDirty('settings')
-  }
-})
-
-/**
- * AI 记忆（第 4 期 4c）：查看 / 单条删除 / 清空。
- *
- * 分组与排序的**口径**在 utils/ai/memory.js 的 groupMemory 里（有测试）——
- * 写在组件里就成了第二份口径。这里只负责把它接上界面与 store。
- *
- * 写入一律走 store.settings + markDirty('settings')：memory 是「这份数据的一部分」，
- * 跟着备份一起走，不能直接改进 localStorage。
- */
-const aiMemory = computed(() => readMemory(store.settings))
-const memoryGroups = computed(() => groupMemory(aiMemory.value))
-const memoryCount = computed(() => aiMemory.value.items.length)
-
-function writeMemoryBack (next) {
-  store.settings = writeMemory(store.settings, next)
-  store.markDirty('settings')
-}
-
-function forgetMemoryItem (kind, value) {
-  writeMemoryBack(forget(aiMemory.value, kind, value))
-}
-
-async function clearAllMemory () {
-  try {
-    await ElMessageBox.confirm(
-      '清空之后，助手不再记得你常问的班级与关注的学生（这不会动任何学生数据）。',
-      '清空 AI 记忆',
-      { type: 'warning' }
-    )
-  } catch (_) {
-    return
-  }
-  writeMemoryBack(clearMemory())
-  ElMessage.success('已清空 AI 记忆')
-}
-
-const startupAnim = ref(readStartupAnimPref())
-function onStartupAnimChange(v) {
-  try {
-    localStorage.setItem(STARTUP_ANIM_KEY, v ? 'on' : 'off')
-  } catch (_) { /* 隐私模式写不进：当次会话仍生效 */ }
-}
 
 // ===== 界面锁（2.4）=====
 /**
@@ -2161,119 +1917,38 @@ async function runBackupNow() {
   }
 }
 
-// ===== 数据迁移（批次六 · 8c）=====
+// ===== 迁移前留底（M3：从独立卡缩进「数据与存储」）=====
 //
-// 7c 每次启动都会检查数据结构版本，但结论只以一句错误字符串的形式留在 store 里：
-// 成没成之外的东西全丢了，而"没出错"其实混着三种完全不同的事（压根不用迁 /
-// 补了个版本号 / 真搬过字段）。这里把 migrationResult 的 kind 原样翻成人话。
-//
-// 「迁移前留底」那一块是 7c 的另一半：写进 localStorage 之后就没有任何出口，
-// 用户既看不见也拿不走。现在能给出去。
-const migrationChecking = ref(false)
-const backupExporting = ref(false)
-// 先用**模块缓存**同步取一次（启动时 primeMigrationBackup 已经读过）：整张卡出
-// 不出现就取决于它，留到挂载后再读会先画出一张卡、再把它抹掉 —— 那一闪比不显示
-// 更让人犯嘀咕。缓存还没就绪时是 null，onMounted 里会补读一次。
-// 落点在评审 0.4 从 localStorage 换成了 IndexedDB（见 utils/migrationBackup.js）。
-const migrationBackup = ref(peekMigrationBackupInfo())   // 形状见 migrationBackupInfo 的三种失败
+// 迁移失败的重试 / 当前数据导出已经在 App.vue 的全局提示条里常驻；设置页只保留
+// “升级前自动留底”这一份旧数据的导出和清理，而且只在本机确实有留底或留底异常时显示。
+const migrationBackupBusy = ref(false)
+const migrationBackup = ref(peekMigrationBackupInfo())
 
-/** 本机数据的版本号，能说出来才说 —— 说不出来时宁可不显示，也不显示个猜的。
- *  `from` 为 0 是"连版本都读不出来"（`unreadable` 那一支），不叫 v0。 */
-const dataVersionText = computed(() => {
-  const r = store.migrationResult
-  if (!r || !r.from) return ''
-  return `v${r.from}`
-})
-
-/**
- * 迁移结论 → 一句话。
- *
- * `migrationResult` 为 null 有两种可能：全新安装（没有数据，压根没跑），
- * 或者这个页面比 store 先渲染出来。两者都**不能**说成"已是最新版本" ——
- * 那是替一个还没跑过的检查下结论。
- */
-const migrationSummary = computed(() => {
-  const r = store.migrationResult
-  if (!r) {
-    // 数据库还没装载完就说"没有数据"是替一个没跑过的检查下结论 ——
-    // 深链接直接进设置页时就会这样（App.vue 的 initStore 还在途）。
-    if (!store.dbReady) return '正在检查数据结构版本…'
-    return '这台机器上还没有数据，启动时不需要检查数据结构版本。录入第一条数据后，这里会记录每次启动的检查结果。'
-  }
-  const at = relativeTime(r.at)
-  // 说「最近一次检查」而不是「上次启动」：这张卡上有一颗「重新检查」，
-  // 点过之后结论就不是"启动时那次"了 —— 一个会当场被自己拆穿的措辞。
-  if (r.kind === 'none') return `最近一次检查（${at}）：数据结构已经是 v${r.to}，不需要升级。`
-  if (r.kind === 'stamped') return `最近一次检查（${at}）给本机数据补上了版本号（v${r.to}）—— 这只是补个标记，数据本身一条都没动。`
-  if (r.kind === 'migrated') {
-    const steps = (r.steps || []).join('、')
-    return `最近一次检查（${at}）把数据从 v${r.from} 升级到了 v${r.to}${steps ? `（${steps}）` : ''}。`
-  }
-  if (r.kind === 'ahead') return `最近一次检查（${at}）发现本机数据是更新版本的程序写入的 —— 数据没有被改动。`
-  return `最近一次检查（${at}）的升级没有完成 —— 数据没有被改动。`
-})
-
-/** 没迁成的原因（空串 = 没出问题）。直接读 store 派生出来的那个，不另判一次。 */
-const migrationProblem = computed(() => store.migrationError || '')
-
-/**
- * 「数据迁移」这张卡要不要出现。
- *
- * 出场条件只有三个：迁出过问题、留底还在、或者留底读不出来（corrupt/unavailable）。
- * 都没有就整张卡不渲染 —— 从没迁过的机器（绝大多数）看到的只会是
- * "这台机器上还没有迁移前的留底"，那不是信息，是噪音。
- * `corrupt`/`unavailable` 必须算"要出现"：那是"磁盘上确实有一份、只是打不开"，
- * 跟"从来没留过"完全是两回事，不能因为 ok===false 就一起藏了。
- */
-const showMigrationCard = computed(() => (
-  !!migrationProblem.value || (!!migrationBackup.value && migrationBackup.value.reason !== 'none')
+const showMigrationBackupRow = computed(() => (
+  !!migrationBackup.value && migrationBackup.value.reason !== 'none'
 ))
 
-/** 卡片右上角的徽章。四种"没出问题"各有各的话，不合并成一个"正常"。 */
-const migrationBadge = computed(() => {
-  const r = store.migrationResult
-  if (!r) return null
-  if (r.kind === 'migrated') return { text: '已升级', cls: 'card-badge--warn' }
-  if (r.kind === 'stamped') return { text: '已补版本号', cls: 'card-badge--warn' }
-  if (r.kind === 'none') return { text: '不需要升级', cls: '' }
-  return { text: '未完成', cls: 'card-badge--danger' }
+const migrationBackupText = computed(() => {
+  const b = migrationBackup.value
+  if (!b) return ''
+  if (b.ok) {
+    return `升级前自动留底：${relativeTime(b.at)} · ${formatBytes(b.bytes)} · ${b.rows} 条记录`
+  }
+  if (b.reason === 'corrupt') return `升级前留底读不出来：${b.error || '内容损坏'}`
+  if (b.reason === 'unavailable') return `读不到升级前留底：${b.error || '本机存储不可用'}`
+  return ''
 })
 
 async function loadMigrationBackup() {
   migrationBackup.value = await migrationBackupInfo()
 }
 
-/**
- * 「重新检查 / 重试迁移」—— 同一条路：清掉在途 Promise，让 store 从磁盘重读一遍。
- *
- * **先把内存里的改动写下去**：这一步会整体覆盖内存里的所有集合，
- * 没写下去的编辑会当场消失。写不下去就干脆不重来 —— 少一个版本号，
- * 好过丢掉用户刚录入的东西。
- */
-async function recheckMigration() {
-  migrationChecking.value = true
-  try {
-    try {
-      await store.flushNow()
-    } catch (e) {
-      ElMessage.error(`没能先保存当前改动（${readableIpcError(e)}），已取消重新检查 —— 现在重来会丢掉这些改动`)
-      return
-    }
-    await store.retryMigration()
-    loadMigrationBackup()
-    if (store.migrationError) ElMessage.error('迁移仍未完成，原因见上方提示')
-    else ElMessage.success('已重新检查，数据结构版本是最新的')
-  } finally {
-    migrationChecking.value = false
-  }
-}
-
 async function exportMigrationBackup() {
-  backupExporting.value = true
+  migrationBackupBusy.value = true
   try {
     await exportMigrationBackupFlow()
   } finally {
-    backupExporting.value = false
+    migrationBackupBusy.value = false
   }
 }
 
@@ -2282,19 +1957,24 @@ async function clearMigrationBackupAsk() {
   try {
     await ElMessageBox.confirm(
       '清掉之后，这次升级之前的原样数据在本机就再也找不到了。'
-      + '如果只是想省点空间，建议先「导出备份」存成文件再清。确定清除吗？',
+      + '如果只是想省点空间，建议先「导出」存成文件再清。确定清除吗？',
       '清除升级前的自动备份',
       { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
     )
   } catch (_) {
     return
   }
-  if (await clearMigrationBackup()) {
-    loadMigrationBackup()
-    ElMessage.success('已清除迁移前的留底')
-  } else {
-    // 清不掉也要如实说 —— 否则用户以为清了，下次打开设置页它又在那儿
-    ElMessage.error('清除失败：本机存储用不了（可能是隐私模式或磁盘只读）')
+  migrationBackupBusy.value = true
+  try {
+    if (await clearMigrationBackup()) {
+      await loadMigrationBackup()
+      ElMessage.success('已清除迁移前的留底')
+    } else {
+      // 清不掉也要如实说 —— 否则用户以为清了，下次打开设置页它又在那儿
+      ElMessage.error('清除失败：本机存储用不了（可能是隐私模式或磁盘只读）')
+    }
+  } finally {
+    migrationBackupBusy.value = false
   }
 }
 
@@ -2628,6 +2308,22 @@ function downloadTemplate() {
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
 
+/* ===== 关于栏三小块（M5）：卡面一行状态 + 一个主按钮 ===== */
+.about-mini-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.about-mini-main {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  flex: 1 1 260px; min-width: 0;
+}
+.about-mini-title { font-size: 16px; font-weight: var(--weight-sb); color: var(--text-1); }
+.about-mini-meta {
+  font-size: 12.5px; color: var(--text-2); min-width: 0;
+  overflow-wrap: anywhere;
+}
+.about-details { margin-top: 10px; }
+.about-secondary-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }
+
 /* ===== 授权与升级（1.1；批次六压缩成一行）===== */
 .badge-ok { color: var(--ok) !important; }
 /* 一行状态：档位名大一点，后面跟着编号/有效期/剩余天数。
@@ -2635,8 +2331,6 @@ function downloadTemplate() {
 .license-line { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 12px; }
 .license-line__tier { font-size: 17px; font-weight: var(--weight-sb); color: var(--text-1); }
 .license-line__meta { font-size: 12.5px; color: var(--text-2); }
-.license-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.license-activate-btn { margin-bottom: 0; }
 .license-dialog__tip { font-size: 12px; color: var(--text-3); margin-bottom: 10px; }
 .license-dialog__error { font-size: 12px; color: var(--danger, #ea6668); margin-top: 8px; }
 
@@ -2748,6 +2442,18 @@ function downloadTemplate() {
 .class-rows__empty { font-size: 12.5px; color: var(--text-mute); padding: 10px 2px; }
 .class-add { display: flex; gap: 8px; }
 .class-add__input { max-width: 320px; }
+.class-term-panel {
+  margin-top: 16px; padding-top: 14px;
+  border-top: 1px solid var(--line-2);
+}
+.class-term-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 12px;
+}
+.class-term-title { font-size: 13.5px; font-weight: var(--weight-sb); color: var(--text-1); }
+.class-term-note { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.class-term-form :deep(.el-form-item:last-child) { margin-bottom: 0; }
+.class-term-hint { width: 100%; }
 
 /* 身份表单里那条只读的「管理班级」（编辑入口在班级清单卡） */
 .form-readonly {
@@ -2765,24 +2471,6 @@ function downloadTemplate() {
 /* ===== 摸排周期 ===== */
 .psych-options :deep(.el-radio-button__inner) { padding: 9px 14px; }
 
-/* ===== 显示模式卡片化 ===== */
-.theme-options { display: flex; gap: 10px; width: 100%; }
-.theme-options :deep(.el-radio-button) { flex: 1; }
-.theme-options :deep(.el-radio-button__inner) {
-  width: 100%; padding: 10px 0; border-radius: 10px !important;
-  border: 1px solid var(--line, rgba(0,0,0,.1)) !important;
-  box-shadow: none !important;
-  font-size: 13px; font-weight: 500;
-  display: flex; justify-content: center;
-}
-.theme-opt { display: flex; align-items: center; gap: 6px; }
-.theme-opt__icon { font-size: 16px; }
-.theme-options :deep(.el-radio-button__inner:hover) { color: var(--accent, #6B8AFF); }
-.theme-options :deep(.el-radio-button.is-active .el-radio-button__inner) {
-  background: linear-gradient(135deg, var(--accent, #6B8AFF), var(--signal, #22D3EE));
-  border-color: transparent !important;
-  color: #fff;
-}
 .pref-desc { font-size: 12.5px; color: var(--text-3); margin: 12px 0 0; line-height: 1.6; }
 .pref-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
 .pref-row__label { font-size: 13.5px; color: var(--text-2); }
@@ -2795,6 +2483,15 @@ function downloadTemplate() {
 .data-actions--primary :deep(.el-button) { flex: 1 1 160px; margin: 0; }
 .data-actions--grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
 .data-actions--grid :deep(.el-button) { margin: 0; width: 100%; }
+.data-export-pref {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 14px; padding: 10px 12px;
+  border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--bg-sunken);
+}
+.data-export-pref__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.data-export-pref__title { font-size: 13px; font-weight: var(--weight-md); color: var(--text-1); }
+.data-export-pref__desc { font-size: 12px; color: var(--text-3); line-height: 1.6; }
 
 /* 详情折叠：卡面上只留最常用的，其余收进来。
    用 el-collapse 而不是自己写开合：键盘可达、有过渡、和页面其它折叠是同一个手感。 */
@@ -2900,6 +2597,14 @@ function downloadTemplate() {
   overflow-wrap: anywhere;   /* 长路径必须能折行，否则把卡片撑破 */
   user-select: text;
 }
+.migration-backup-line {
+  margin-top: 10px; padding: 9px 10px;
+  border: 1px solid var(--warn-line); border-radius: 10px;
+  background: var(--warn-soft);
+}
+.migration-backup-line__text {
+  font-family: inherit; color: var(--text-2); user-select: text;
+}
 .storage-error { margin-top: 8px; font-size: 12.5px; color: var(--danger-ink, var(--danger)); }
 .storage-breakdown {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -2925,7 +2630,6 @@ function downloadTemplate() {
   display: flex; justify-content: space-between; gap: 8px;
   margin-top: 4px; font-size: 12px; color: var(--text-mute);
 }
-.upd-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .upd-checked { font-size: 12px; color: var(--text-mute); }
 .upd-strategy { margin-top: 14px; }
 .upd-strategy__label { font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
@@ -2945,8 +2649,6 @@ function downloadTemplate() {
 .upd-history__version { margin-left: auto; color: var(--text-3); flex-shrink: 0; }
 .upd-history__empty { font-size: 12px; color: var(--text-mute); }
 
-/* 帮助与反馈（批次四 · 4B / 4C） */
-.help-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 /*
   隐藏入口的落点：版本号看起来是普通文字，但键盘也能触发
   （v-activate 补的 role/tabindex/keydown 就在这里起作用），
@@ -2972,6 +2674,7 @@ function downloadTemplate() {
 .info-label { font-size: 13px; color: var(--text-3); }
 .info-value { font-size: 13.5px; font-weight: 500; color: var(--text-1); }
 .feedback-config--row { display: flex; align-items: center; gap: 8px; }
+.feedback-config--row .config-title { margin-bottom: 0; white-space: nowrap; }
 .feedback-config--row .fb-email-input { flex: 1; }
 .pref-info { margin-left: 4px; vertical-align: -2px; color: var(--el-text-color-secondary); cursor: help; font-size: 14px; }
 .fb-more { border-top: none; --el-collapse-border-color: transparent; }

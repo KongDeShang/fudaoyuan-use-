@@ -90,6 +90,20 @@
               <transition name="slide-fade">
                 <span v-show="!sidebarCollapsed" class="nav-label">{{ item.label }}</span>
               </transition>
+              <button
+                v-if="!sidebarCollapsed"
+                class="nav-pin-btn"
+                :class="{ 'is-pinned': item.pin }"
+                type="button"
+                :aria-label="item.pin ? `取消置顶${item.label}` : `置顶${item.label}`"
+                :title="item.pin ? '取消置顶' : '置顶'"
+                @click.stop.prevent="togglePinned(item)"
+                @keydown.stop
+              >
+                <el-icon :size="14" aria-hidden="true">
+                  <component :is="item.pin ? 'StarFilled' : 'Star'" />
+                </el-icon>
+              </button>
               <!-- 折叠态 tooltip -->
               <transition name="tooltip">
                 <div v-if="sidebarCollapsed && hoveredItem === item.path" class="nav-tooltip">
@@ -142,6 +156,7 @@ import { visibleByTier } from '../../features/useFeature'
 import { getAppVersion } from '../../utils/ebridge'
 import { APP_VERSION } from '../../utils/version'
 import { useAppStore } from '../../stores/appStore'
+import { groupMenusByNavigationPreference, setNavigationPinned } from '../../utils/navigationPrefs'
 import TransitionExpand from './TransitionExpand'
 
 const route = useRoute()
@@ -179,7 +194,9 @@ const manageSummary = computed(() => {
 
 // 档位不够的入口不出现在导航里（评审 0.8）：守卫会拦路由，但「点了又被弹回来」更困惑。
 // 判定注入进来，registry 保持不认识档位 store。
-const allGroups = computed(() => getMenus({ allow: visibleByTier }))
+const allGroups = computed(() =>
+  groupMenusByNavigationPreference(getMenus({ allow: visibleByTier }), store.settings)
+)
 
 const visibleGroups = computed(() => {
   if (!navQuery.value) return allGroups.value
@@ -198,6 +215,10 @@ function toggleGroup(name) {
 
 function toggleCollapse() {
   sidebarCollapsed.value = !sidebarCollapsed.value
+}
+
+function togglePinned(item) {
+  setNavigationPinned(store, item.path, !item.pin)
 }
 
 // 键盘可达性（C3 起，第 5 批改为统一走全局指令）：使用者信息、分组标题、导航项

@@ -51,7 +51,7 @@ const PAGES = {
   'Focus.vue': {
     scope: 'filteredRecords',
     strip: /const filteredRecords = computed\(/,
-    list: /v-for="record in filteredRecords"/,
+    list: /:records="filteredRecords"/,
     old: [/computed\(\(\) => store\.focus\.filter/]
   }
 }

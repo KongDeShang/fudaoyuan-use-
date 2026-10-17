@@ -59,12 +59,16 @@
         label="处分记录"
         @submit="onBatchSubmit"
         @clear="recordTableRef?.clear()"
+        @select-page="recordTableRef?.selectPage()"
+        @select-all="recordTableRef?.selectFiltered()"
       />
       <RecordTable
         ref="recordTableRef"
+        state-key="discipline.records"
         v-model:selected="selectedIds"
         :records="allRecords"
         :columns="tableColumns"
+        :row-actions="rowActions"
         :page-size="200"
         empty-text="没有符合条件的处分记录"
       >
@@ -74,10 +78,6 @@
         <template #col:className="{ row }">{{ row.className || store.classOf(row.studentName) || '—' }}</template>
         <template #col:status="{ row }">
           <StatusBadge :label="row.status || '生效中'" :variant="statusVariant(row.status)" />
-        </template>
-        <template #col:actions="{ row }">
-          <el-button link size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button link size="small" type="danger" @click="confirmDelete(row)">删除</el-button>
         </template>
       </RecordTable>
     </template>
@@ -242,8 +242,11 @@ const tableColumns = [
   { key: 'type', label: '处分类型', width: 120, sortable: true },
   { key: 'date', label: '处分日期', width: 120, sortable: true },
   { key: 'status', label: '状态', width: 110 },
-  { key: 'reason', label: '原因', minWidth: 180 },
-  { key: 'actions', label: '操作', width: 110, align: 'right' }
+  { key: 'reason', label: '原因', minWidth: 180 }
+]
+const rowActions = [
+  { key: 'edit', label: '编辑', handler: row => openEdit(row) },
+  { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }
 ]
 
 /**

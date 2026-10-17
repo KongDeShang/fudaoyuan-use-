@@ -97,23 +97,45 @@
     </template>
 
     <!-- 学生列表 -->
-    <template v-else-if="!ui.studentFocus">
+    <template v-else>
       <div class="sub-back">
         <el-button link @click="ui.level2 = ''"><el-icon><ArrowLeft /></el-icon> 返回</el-button>
         <span class="sub-back__title">{{ level2Title }}</span>
         <ActiveFilterTag label="班级" :value="ui.filterClass" @clear="ui.filterClass = ''" />
       </div>
-      <div class="psych-student-grid">
-        <div
-          v-for="rec in studentList"
-          :key="rec.id"
-          class="psych-student-card"
-          v-activate @click="openTimeline(rec)"
+      <div v-if="studentList.length" class="psych-table-wrap">
+        <BatchUpdateBar
+          :count="selectedIds.length"
+          :fields="batchFields"
+          label="心理摸排记录"
+          @submit="onBatchSubmit"
+          @clear="recordTableRef?.clear()"
+          @select-page="recordTableRef?.selectPage()"
+          @select-all="recordTableRef?.selectFiltered()"
+        />
+        <RecordTable
+          ref="recordTableRef"
+          state-key="psych.records"
+          v-model:selected="selectedIds"
+          :records="studentList"
+          :columns="tableColumns"
+          :row-actions="rowActions"
+          :page-size="200"
+          empty-text="该分组暂无学生摸排记录"
         >
-          <AvatarChip :name="rec.studentName" />
-          <span class="mood-badge" :class="`mood-badge--${rec.mood || '晴'}`">{{ moodEmoji(rec.mood) }} {{ rec.mood || '晴' }}</span>
-          <StatusBadge :label="psychLevelLabel(rec)" :variant="psychLevelVariant(rec)" />
-        </div>
+          <template #col:studentName="{ row }">
+            <AvatarChip :name="row.studentName || ''" :gender="store.genderOf(row.studentName)" size="small" />
+          </template>
+          <template #col:mood="{ row }">
+            <span class="mood-badge" :class="`mood-badge--${row.mood || '晴'}`">{{ moodEmoji(row.mood) }} {{ row.mood || '晴' }}</span>
+          </template>
+          <template #col:riskLevel="{ row }">
+            <StatusBadge :label="psychLevelLabel(row)" :variant="psychLevelVariant(row)" />
+          </template>
+          <template #col:source="{ row }">{{ psychSourceOf(row) }}</template>
+        </RecordTable>
+      </div>
+      <div v-else class="psych-student-grid">
         <EmptyState v-if="!studentList.length" icon="FirstAidKit" title="暂无摸排记录" description="该分组暂无学生摸排记录" />
       </div>
     </template>
@@ -161,6 +183,7 @@ import { groupCount } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
+import { applyBatchUpdate } from '../utils/batchUpdate'
 import { psychLevelLabel, psychLevelVariant, psychSourceOf, PSYCH_SOURCE_SELF } from '../utils/psych'
 import { PSYCH_RISK_LEVELS, PSYCH_MOODS } from '../utils/constants/status'
 import { PSYCH_FOCUS_CATEGORIES } from '../utils/riskRadar'
@@ -179,6 +202,8 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import RecordTable from '../components/table/RecordTable.vue'
+import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 import { classStats, classInfoOf, EMPTY_STATS, classNameOf, classGroupSort } from '../utils/classList'
 
 const store = useAppStore()
@@ -222,6 +247,49 @@ const formFields = [
   { key: 'relieved', label: '已缓解', type: 'switch' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
+
+const tableColumns = [
+  { key: 'studentName', label: '学生', minWidth: 150 },
+  { key: 'mood', label: '心情', width: 120 },
+  { key: 'riskLevel', label: '风险等级', width: 120, sortable: true },
+  { key: 'date', label: '摸排日期', width: 120, sortable: true },
+  { key: 'scale', label: '量表', minWidth: 140 },
+  { key: 'score', label: '得分', width: 90, align: 'right', sortable: true },
+  { key: 'source', label: '来源', width: 110 }
+]
+const rowActions = [
+  { key: 'timeline', label: '时间线', handler: row => openTimeline(row) },
+  { key: 'edit', label: '编辑', handler: row => openEdit(row) },
+  { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }
+]
+
+const recordTableRef = ref(null)
+const selectedIds = ref([])
+const batchFields = formFields.filter(f => f.key !== 'studentName' && f.type !== 'switch')
+const fieldLabelOf = (key) => (formFields.find(f => f.key === key) || {}).label || key
+
+function onBatchSubmit({ patch }) {
+  let r
+  try {
+    r = applyBatchUpdate(store, {
+      collection: 'psych', ids: selectedIds.value, patch,
+      label: '心理摸排', fieldLabel: fieldLabelOf
+    })
+  } catch (e) {
+    ElMessage.error(e.message || '批量修改失败')
+    return
+  }
+  if (!r.changed) {
+    ElMessage.warning('勾选的记录里没有需要改的（要改的值和现在一样）')
+    return
+  }
+  ElMessage.success(
+    `已修改 ${r.updated} 条心理摸排记录` +
+    (r.missing ? `，另有 ${r.missing} 条已不存在` : '') +
+    '，可在「操作日志」里整体撤销'
+  )
+  recordTableRef.value?.clear()
+}
 
 // 双视图 + 四级钻取；摸排周期为全局设置（设置页设置，按月/按周）
 //

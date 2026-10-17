@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
  * 不是对着变量名。
  *
  *   ① 成绩页：录错一条成绩没有任何入口能改或删（时间线抽屉只展示）
- *   ② 考勤页：`filteredRecords` 结尾 `.slice(0, 200)`，第 201 条起不显示
+ *   ② 考勤页：记录列表不能截断，交给 RecordTable 分页渲染
  *   ③ 课表页：「所属班级」不在表单里，onSubmit 硬写成页头选中的那个班
  */
 
@@ -30,6 +30,7 @@ function stripComments(src) {
 
 const scores = read('views/Scores.vue')
 const attendance = read('views/Attendance.vue')
+const recordTable = read('components/table/RecordTable.vue')
 const timetable = read('views/Timetable.vue')
 
 describe('① Scores · 一条成绩要能改、能删', () => {
@@ -84,22 +85,27 @@ describe('② Attendance · 记录不再被悄悄砍到 200 条', () => {
     expect(listBody).not.toMatch(/\.slice\(0,\s*\d{2,}\)/)
   })
 
-  it('改成了分页渲染（哨兵 + 观察器），数据一条不少', () => {
-    expect(attendance).toMatch(/v-for="r in renderedRecords"/)
-    expect(attendance).toContain("ref=\"loadMoreEl\"")
-    expect(attendance).toContain('new IntersectionObserver')
-    expect(attendance).toMatch(/renderedCount\.value = Math\.min\(/)
-    // 观察器要断开：本页不在 KEEP_ALIVE_VIEWS 里，离开路由就卸载
-    expect(attendance).toContain('loadMoreObserver?.disconnect()')
+  it('交给 RecordTable 分页渲染，数据一条不少', () => {
+    const code = stripComments(attendance)
+    const table = code.slice(code.indexOf('<RecordTable'), code.indexOf('</RecordTable>'))
+    expect(table).toContain(':records="filteredRecords"')
+    expect(table).toContain(':page-size="200"')
+    expect(table).toContain('v-model:selected="selectedIds"')
+    expect(code).not.toMatch(/v-for="r in renderedRecords"/)
+    expect(code).not.toContain('new IntersectionObserver')
+    expect(code).not.toContain("ref=\"loadMoreEl\"")
   })
 
-  it('筛完只见得到几条时，明确告诉用户「已全部显示」', () => {
-    expect(attendance).toContain('共 {{ filteredRecords.length }} 条，已全部显示')
-    expect(attendance).toMatch(/\.att-records__end\s*\{/)
+  it('表格分页自己展示总数和页码，不用列表结尾文案兜底', () => {
+    expect(recordTable).toMatch(/layout="total, prev, pager, next"/)
+    expect(recordTable).toMatch(/:total="sortedRecords\.length"/)
+    expect(recordTable).toMatch(/const pageRecords = computed/)
   })
 
-  it('换筛选回到第一页', () => {
-    expect(attendance).toMatch(/watch\(\[selectedStudentId, filterType, filterClass\], \(\) => \{\s*renderedCount\.value = RECORD_PAGE_SIZE/)
+  it('换筛选由 RecordTable 回到第一页，并清掉旧勾选', () => {
+    expect(attendance).toContain(':records="filteredRecords"')
+    expect(recordTable).toMatch(/watch\(\(\) => props\.records, \(\) => \{\s*page\.value = 1/)
+    expect(recordTable).toMatch(/clearSelection\(\)/)
   })
 })
 

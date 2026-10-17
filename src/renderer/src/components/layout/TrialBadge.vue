@@ -50,14 +50,14 @@ function fmtDate(iso) {
 }
 
 /**
- * 跳设置页「授权与升级」那一栏输入激活码。
+ * 跳设置页「关于」那一栏输入激活码。
  *
  * `tab` 这个查询参数以前是**死链**：设置页从不读 `route.query.tab`（全文件无
  * `route.query`），所以点过来永远落在第一栏。批次六把设置页改成上部导航栏时
  * 顺手接上了它 —— 见 Settings.vue 的 tabFromQuery / 对 route.query.tab 的 watch。
  */
 function goUpgrade() {
-  router.push({ path: '/settings', query: { tab: 'tier' } })
+  router.push({ path: '/settings', query: { tab: 'about' } })
 }
 </script>
 

@@ -99,4 +99,14 @@ describe('C5 批量选择框的选项只有一份（utils/batchEntry 的 batchSt
     expect(bar).toMatch(/visibleFields/)
     expect(bar).toMatch(/f\.hidden\(form\.value\)/)
   })
+
+  it('BatchBar 与 RecordTable 共用同一套批量选择去重逻辑', () => {
+    const bar = readFileSync(new URL('../src/renderer/src/components/batch/BatchBar.vue', import.meta.url), 'utf8')
+    const table = readFileSync(new URL('../src/renderer/src/components/table/RecordTable.vue', import.meta.url), 'utf8')
+    expect(bar).toMatch(/import \{ batchOptionIds, batchSelectedNames \} from '\.\.\/\.\.\/utils\/batchSelection'/)
+    expect(bar).toContain('全选学生名单')
+    expect(bar).toContain('清除选择')
+    expect(bar).toContain('<template v-else><b>选择</b></template>')
+    expect(table).toMatch(/import \{ uniqueBatchIds as uniqueIds \} from '\.\.\/\.\.\/utils\/batchSelection'/)
+  })
 })

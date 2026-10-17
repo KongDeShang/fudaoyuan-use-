@@ -3,229 +3,604 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>辅导员工作平台 · 界面锁（整合预览 v2）</title>
+<title>辅导员工作平台 · 界面锁预览 v2.5.0</title>
 <style>
-  /* ============================================================
-     界面锁 · 整合预览（2.3.2 · v2）
-     与 src/components/startup/LockScreen.vue 同视觉：视频背景 +
-     左上品牌 + 右侧深色悬浮卡片（参考「矿山智工」样式）。
-     本页用 localStorage 模拟"已设/未设 PIN"，方便体验完整流程：
-     首次设置（姓名可选 + PIN + 再输一次）→ 解锁（欢迎回来）。
-     ============================================================ */
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
-
-  /* 动态视频背景 */
-  .bg-video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
-
-  /* 左上角品牌标识（保留） */
-  .brand { position: absolute; top: 28px; left: 32px; display: flex; align-items: center; gap: 12px; z-index: 20; }
-  .brand img { width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0, 60, 140, 0.25); }
-  .brand .name { font-size: 20px; font-weight: 700; color: #1a3a6b; letter-spacing: 1px; }
-
-  /* 右侧天蓝色透明毛玻璃卡片（对齐参考图布局）
-     定位安全区：右缘随窗口收缩（clamp）、宽度不超视口、垂直居中、
-     矮窗口限高可滚动 —— 任何窗口尺寸都不会掉出屏幕 */
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  body { color: #eaf2ff; }
+  .bg-video {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+  }
+  .veil {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background:
+      linear-gradient(90deg, rgba(235, 242, 255, 0.5), rgba(235, 242, 255, 0.18) 46%, rgba(235, 242, 255, 0.38)),
+      rgba(12, 26, 58, 0.08);
+    pointer-events: none;
+  }
+  .brand {
+    position: absolute;
+    top: 28px;
+    left: 32px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 20;
+  }
+  .brand img {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 60, 140, 0.25);
+  }
+  .brand .name {
+    font-size: 20px;
+    font-weight: 700;
+    color: #1a3a6b;
+  }
+  .preview-tip {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .62);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, .75);
+    font-size: 12px;
+    color: #1a3a6b;
+  }
   .lock-card {
-    position: absolute; top: 50%; right: clamp(16px, 6vw, 96px);
-    transform: translateY(-50%);
-    width: min(340px, calc(100vw - 32px));
+    --lock-card-x: 0px;
+    position: absolute;
+    top: 50%;
+    right: clamp(16px, 6vw, 96px);
+    transform: translate(var(--lock-card-x), -50%);
+    width: min(360px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 26px 28px 24px; z-index: 10;
-    background: linear-gradient(160deg, rgba(168, 212, 244, 0.55), rgba(196, 230, 252, 0.6));
+    padding: 26px 28px 24px;
+    z-index: 10;
+    background: linear-gradient(160deg, rgba(235, 243, 255, 0.72), rgba(217, 235, 255, 0.68));
     border: 1px solid rgba(255, 255, 255, 0.8);
-    border-radius: 22px;
-    backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3);
-    box-shadow: 0 24px 60px rgba(30, 90, 160, 0.28);
-    animation: cardIn .7s cubic-bezier(.2,.9,.3,1.1) backwards;
+    border-radius: 8px;
+    backdrop-filter: blur(22px) saturate(1.3);
+    -webkit-backdrop-filter: blur(22px) saturate(1.3);
+    box-shadow: 0 24px 60px rgba(30, 65, 135, 0.24);
+    animation: cardIn .7s cubic-bezier(.2, .9, .3, 1.1) backwards;
   }
-  @keyframes cardIn { from { opacity: 0; transform: translateY(calc(-50% + 26px)) scale(.97) } to { opacity: 1; transform: translateY(-50%) } }
-
-  .subtitle { font-size: 13px; color: #3a5d94; margin: 0 0 20px; font-weight: 500; }
-
+  @keyframes cardIn {
+    from { opacity: 0; transform: translate(var(--lock-card-x), calc(-50% + 26px)) scale(.97); }
+    to { opacity: 1; transform: translate(var(--lock-card-x), -50%); }
+  }
+  .lock-card.is-shake { animation: shake .5s; }
+  @keyframes shake {
+    0%, 100% { transform: translate(var(--lock-card-x), -50%); }
+    20%, 60% { transform: translate(calc(var(--lock-card-x) - 8px), -50%); }
+    40%, 80% { transform: translate(calc(var(--lock-card-x) + 8px), -50%); }
+  }
+  .identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    color: #fff;
+    background: linear-gradient(135deg, #3B5BDB, #1d327f);
+    box-shadow: 0 10px 24px rgba(59, 91, 219, 0.25);
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .kicker {
+    margin: 0 0 2px;
+    font-size: 12px;
+    color: #516b9e;
+    font-weight: 600;
+  }
+  .title {
+    margin: 0;
+    color: #17315f;
+    font-size: 18px;
+    line-height: 1.25;
+    font-weight: 750;
+  }
+  .meta {
+    margin: 3px 0 0;
+    color: #5a76a8;
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: #3a5d94;
+    margin: 0 0 18px;
+    font-weight: 500;
+  }
   .field { margin-bottom: 16px; }
-  .field label { display: block; font-size: 13px; color: #1a3a6b; margin-bottom: 7px; font-weight: 500; }
-  .field input {
-    width: 100%; padding: 12px 14px; font-size: 14px; color: #2c4a7c;
+  .field label {
+    display: block;
+    font-size: 13px;
+    color: #1a3a6b;
+    margin-bottom: 7px;
+    font-weight: 500;
+  }
+  .field > input {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 14px;
+    color: #2c4a7c;
     background: rgba(255, 255, 255, 0.62);
-    border: 1px solid rgba(255, 255, 255, 0.95); border-radius: 12px; outline: none;
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    border-radius: 8px;
+    outline: none;
     transition: all .2s;
   }
-  .field input::placeholder { color: #7a9bc4; }
-  .field input:focus { border-color: #ff9a2e; background: rgba(255, 255, 255, 0.85); }
-
-  .err { color: #e5484d; font-size: 12.5px; margin-bottom: 10px; min-height: 18px; text-align: center; }
-
-  .actions { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
-  .actions button { width: 100%; padding: 13px 0; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; transition: .18s; }
-  .primary.big { padding: 14px 0; font-size: 16px; letter-spacing: 4px; }
-  .primary { background: linear-gradient(135deg, #ff9a2e, #ff8a00); border: none; color: #fff; letter-spacing: 4px; box-shadow: 0 10px 24px rgba(255,154,46,.4); }
-  .primary:hover:not(:disabled) { box-shadow: 0 14px 30px rgba(255,154,46,.5); }
+  .field > input::placeholder { color: #7a9bc4; }
+  .field > input:focus { border-color: #3B5BDB; background: rgba(255, 255, 255, 0.88); }
+  .pin-entry {
+    position: relative;
+    min-height: 50px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    transition: border-color .18s, background .18s, box-shadow .18s, opacity .18s;
+  }
+  .pin-entry:focus-within {
+    border-color: #3B5BDB;
+    background: rgba(255, 255, 255, 0.86);
+    box-shadow: 0 0 0 3px rgba(59, 91, 219, 0.12);
+  }
+  .pin-entry.has-error {
+    border-color: rgba(229, 72, 77, 0.95);
+    box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.12);
+  }
+  .pin-entry input {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    opacity: 0;
+    cursor: text;
+  }
+  .pin-cells {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px;
+    pointer-events: none;
+  }
+  .pin-cell {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    border-radius: 8px;
+    color: #17315f;
+    background: rgba(255, 255, 255, 0.58);
+    border: 1px solid rgba(86, 120, 190, 0.24);
+    font-size: 22px;
+    line-height: 1;
+    font-weight: 700;
+  }
+  .pin-cell.is-filled {
+    background: #fff;
+    border-color: rgba(59, 91, 219, 0.45);
+  }
+  .pin-cell.is-active {
+    border-color: #3B5BDB;
+    box-shadow: inset 0 -2px 0 #3B5BDB;
+  }
+  .code {
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    font-size: 24px;
+    font-weight: 700;
+    color: #1a3a6b;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.8);
+    border: 1px dashed rgba(26, 58, 107, 0.45);
+    border-radius: 8px;
+    padding: 14px 8px;
+    user-select: all;
+    -webkit-user-select: all;
+  }
+  .err {
+    color: #e5484d;
+    font-size: 12.5px;
+    margin-bottom: 10px;
+    min-height: 18px;
+    text-align: center;
+  }
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .actions button {
+    width: 100%;
+    padding: 13px 0;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: .18s;
+  }
+  .primary {
+    background: linear-gradient(135deg, #3B5BDB, #2843ad);
+    border: none;
+    color: #fff;
+    box-shadow: 0 10px 24px rgba(59, 91, 219, 0.28);
+  }
+  .primary:hover:not(:disabled) { box-shadow: 0 14px 30px rgba(59, 91, 219, 0.36); }
   .primary:disabled { opacity: .5; cursor: not-allowed; }
-  .ghost { background: rgba(255, 255, 255, 0.65); border: 1px solid rgba(255, 255, 255, 0.9); color: #1a3a6b; }
+  .ghost {
+    background: rgba(255, 255, 255, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    color: #1a3a6b;
+  }
   .ghost:hover { background: rgba(255, 255, 255, 0.85); }
-
-  .notice { margin-top: 18px; font-size: 11.5px; line-height: 1.7; color: #5a76a8; }
+  .notice {
+    margin-top: 18px;
+    font-size: 11.5px;
+    line-height: 1.7;
+    color: #5a76a8;
+  }
   .notice p { margin-bottom: 8px; }
-
-  .shake { animation: shake .5s; }
-  @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)} }
-
-  /* 顶栏提示：这是预览页，不是应用本身 */
-  .preview-tip {
-    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
-    z-index: 30; padding: 6px 14px; border-radius: 999px;
-    background: rgba(255,255,255,.55); backdrop-filter: blur(10px);
-    border: 1px solid rgba(255,255,255,.7); font-size: 12px; color: #1a3a6b;
+  .is-hidden { display: none; }
+  @media (max-width: 760px) {
+    .brand {
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+    .brand img { width: 38px; height: 38px; }
+    .brand .name { font-size: 17px; white-space: nowrap; }
+    .preview-tip { display: none; }
+    .lock-card {
+      left: 50%;
+      right: auto;
+      --lock-card-x: -50%;
+      width: min(360px, calc(100vw - 28px));
+      padding: 22px 20px 20px;
+    }
   }
 </style>
 </head>
 <body>
-
   <video class="bg-video" autoplay muted loop playsinline>
-    <source src="/lock_bg_dynamic.mp4" type="video/mp4">
+    <source src="./lock_bg_dynamic.mp4" type="video/mp4">
   </video>
+  <div class="veil"></div>
 
   <div class="brand">
-    <img src="/lock_app_icon.png" alt="辅导员工作平台">
+    <img src="./lock_app_icon.png" alt="辅导员工作平台">
     <div class="name">辅导员工作平台</div>
   </div>
 
-  <div class="preview-tip">预览页 · 模拟首次设置 → 解锁完整流程</div>
+  <div class="preview-tip">预览页 · 模拟首次设置、找回码与解锁流程</div>
 
   <div class="lock-card" id="card">
-    <p class="subtitle" id="subtitle">首次使用 · 为本机设一把界面锁</p>
+    <div class="identity">
+      <div class="avatar" id="avatar">辅</div>
+      <div>
+        <p class="kicker" id="kicker">下午好</p>
+        <p class="title" id="title">设置本机界面锁</p>
+        <p class="meta">石家庄铁道大学 · 机械工程学院</p>
+      </div>
+    </div>
+    <p class="subtitle" id="subtitle">首次使用 · 设置 4-6 位数字 PIN</p>
 
-    <!-- setup1 -->
-    <div id="setup1">
+    <section id="setupPane">
       <div class="field">
-        <label>姓名</label>
-        <input id="nameInput" type="text" maxlength="20" placeholder="姓名（例如：王建国）">
+        <label for="nameInput">姓名</label>
+        <input id="nameInput" type="text" maxlength="20" placeholder="姓名（例如：王建国）" aria-label="姓名（可选）">
       </div>
       <div class="field">
-        <label>PIN</label>
-        <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="PIN（4~6 位数字）">
+        <label for="pinInput">PIN</label>
+        <div class="pin-entry" id="pinEntry">
+          <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="PIN（4~6 位数字）" aria-label="PIN（4~6 位数字）">
+          <span class="pin-cells" aria-hidden="true" data-for="pinInput"></span>
+        </div>
       </div>
       <div class="field">
-        <label>再输一次 PIN</label>
-        <input id="pin2Input" type="password" inputmode="numeric" maxlength="6" placeholder="再输一次">
+        <label for="pin2Input">再输一次 PIN</label>
+        <div class="pin-entry" id="pin2Entry">
+          <input id="pin2Input" type="password" inputmode="numeric" maxlength="6" placeholder="再输一次" aria-label="再输一次 PIN">
+          <span class="pin-cells" aria-hidden="true" data-for="pin2Input"></span>
+        </div>
       </div>
+      <p class="err" id="setupErr"></p>
       <div class="actions">
         <button class="primary" id="btnEnable" disabled>启用并进入</button>
         <button class="ghost" id="btnSkipSetup">跳过，先不设锁</button>
       </div>
       <div class="notice">
-        <p>锁的是界面：启动时要输 PIN，钥匙走开后别人翻不了台账。它不是文件加密（本机数据库文件仍可被 SQLite 工具直接打开），姓名也只作标识、不做权限拦截。</p>
-        <p>跳过后随时可在「设置 → 应用锁」里再开，姓名可以稍后在设置页补上。</p>
+        <p>界面锁只保护打开应用时的访问，不加密本机数据；设置后会生成找回码。</p>
       </div>
-    </div>
+    </section>
 
-    <!-- enter -->
-    <div id="enter" style="display:none">
+    <section id="issuedPane" class="is-hidden">
+      <p class="subtitle">请抄下这张找回码（只显示这一次）</p>
+      <div class="code" id="recoveryCode">K7M2-P9QR</div>
+      <div class="notice">
+        <p>忘记 PIN 时用它清除界面锁，数据不受影响。正式应用里只保存它的哈希。</p>
+      </div>
+      <div class="actions">
+        <button class="primary" id="btnIssued">我已抄下，进入</button>
+      </div>
+    </section>
+
+    <section id="enterPane" class="is-hidden">
       <div class="field">
-        <label>PIN</label>
-        <input id="enterPin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN（4~6 位数字）">
+        <label for="enterPin">PIN</label>
+        <div class="pin-entry" id="enterEntry">
+          <input id="enterPin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN（4~6 位数字）" aria-label="PIN（4~6 位数字）">
+          <span class="pin-cells" aria-hidden="true" data-for="enterPin"></span>
+        </div>
       </div>
       <p class="err" id="enterErr"></p>
       <div class="actions">
         <button class="primary" id="btnUnlock" disabled>解锁</button>
+        <button class="ghost" id="btnForgot">忘记 PIN？</button>
       </div>
-    </div>
+    </section>
 
-    <!-- welcome -->
-    <div id="welcome" style="display:none">
-      <div class="actions">
-        <button class="primary big" id="btnGo">进入工作台</button>
+    <section id="recoveryPane" class="is-hidden">
+      <p class="subtitle">输入设置界面锁时抄下的找回码</p>
+      <div class="field">
+        <label for="recoveryInput">找回码</label>
+        <input id="recoveryInput" type="text" maxlength="16" placeholder="例如 K7M2-P9QR" aria-label="找回码">
       </div>
-    </div>
+      <p class="err" id="recoveryErr"></p>
+      <div class="actions">
+        <button class="primary" id="btnRecovery" disabled>用找回码解锁</button>
+        <button class="ghost" id="btnReset">我也没有找回码</button>
+        <button class="ghost" id="btnBack">返回输入 PIN</button>
+      </div>
+    </section>
+
+    <section id="resetPane" class="is-hidden">
+      <p class="subtitle">重置本机界面锁</p>
+      <div class="notice">
+        <p>界面锁不是文件加密：你的数据从来没有被它加密过，重置只是把这道门摘掉，学生数据、谈话记录一条都不会动。</p>
+        <p>摘掉之后，任何能坐到这台电脑前的人都能打开工作台。想重新上锁，进「设置 → 基本信息 → 界面锁」再设一次即可。</p>
+      </div>
+      <div class="actions">
+        <button class="primary" id="btnResetConfirm">确认重置界面锁</button>
+        <button class="ghost" id="btnResetBack">返回</button>
+      </div>
+    </section>
+
+    <section id="welcomePane" class="is-hidden">
+      <div class="actions">
+        <button class="primary" id="btnGo">进入工作台</button>
+      </div>
+    </section>
   </div>
 
 <script>
 (function () {
-  var K = 'edu-preview:lock';
-  var stored = localStorage.getItem(K);
-  var state = { pin: stored || '', onboarded: localStorage.getItem('edu-preview:onboarded') === '1', name: '' };
-  var nameStored = localStorage.getItem('edu-preview:name');
-  if (nameStored) state.name = nameStored;
-
+  var PIN_KEY = 'edu-preview:lock-pin';
+  var NAME_KEY = 'edu-preview:lock-name';
+  var ONBOARDED_KEY = 'edu-preview:onboarded';
+  var state = {
+    pin: localStorage.getItem(PIN_KEY) || '',
+    name: localStorage.getItem(NAME_KEY) || '',
+    onboarded: localStorage.getItem(ONBOARDED_KEY) === '1',
+    mode: 'setup'
+  };
+  var panes = {
+    setup: document.getElementById('setupPane'),
+    issued: document.getElementById('issuedPane'),
+    enter: document.getElementById('enterPane'),
+    recovery: document.getElementById('recoveryPane'),
+    reset: document.getElementById('resetPane'),
+    welcome: document.getElementById('welcomePane')
+  };
+  var title = document.getElementById('title');
   var subtitle = document.getElementById('subtitle');
-  var setup1 = document.getElementById('setup1');
-  var enter = document.getElementById('enter');
-  var welcome = document.getElementById('welcome');
+  var avatar = document.getElementById('avatar');
+  var kicker = document.getElementById('kicker');
+  var card = document.getElementById('card');
+  var nameInput = document.getElementById('nameInput');
   var pinInput = document.getElementById('pinInput');
   var pin2Input = document.getElementById('pin2Input');
-  var nameInput = document.getElementById('nameInput');
   var enterPin = document.getElementById('enterPin');
+  var recoveryInput = document.getElementById('recoveryInput');
+  var setupErr = document.getElementById('setupErr');
   var enterErr = document.getElementById('enterErr');
+  var recoveryErr = document.getElementById('recoveryErr');
 
-  function onlyDigits(el) {
-    el.value = el.value.replace(/\D/g, '').slice(0, 6);
+  nameInput.value = state.name;
+
+  function greeting() {
+    var h = new Date().getHours();
+    if (h < 6) return '夜深了，注意休息';
+    if (h < 11) return '早上好';
+    if (h < 14) return '中午好';
+    if (h < 18) return '下午好';
+    return '晚上好';
   }
-  function refresh() {
-    if (state.pin) {
-      setup1.style.display = 'none'; welcome.style.display = 'none'; enter.style.display = 'block';
-      subtitle.textContent = state.name ? '欢迎回来，' + state.name : '输入 PIN 进入工作台';
-    } else if (state.onboarded) {
-      setup1.style.display = 'none'; enter.style.display = 'none'; welcome.style.display = 'block';
-      subtitle.textContent = '未设置 PIN · 点击进入工作台';
-    } else {
-      enter.style.display = 'none'; welcome.style.display = 'none'; setup1.style.display = 'block';
-      subtitle.textContent = '首次使用 · 为本机设一把界面锁';
+  function cleanPin(input) {
+    input.value = input.value.replace(/\D/g, '').slice(0, 6);
+  }
+  function drawCells(input) {
+    var target = document.querySelector('.pin-cells[data-for="' + input.id + '"]');
+    if (!target) return;
+    var html = '';
+    for (var i = 0; i < 6; i += 1) {
+      var filled = i < input.value.length;
+      var active = !filled && i === input.value.length && input.value.length < 6 && document.activeElement === input;
+      html += '<span class="pin-cell' + (filled ? ' is-filled' : '') + (active ? ' is-active' : '') + '">' + (filled ? '•' : '') + '</span>';
     }
+    target.innerHTML = html;
   }
-
-  function showErr(el, msg) {
-    el.textContent = msg;
-    el.classList.add('shake');
-    setTimeout(function () { el.classList.remove('shake'); el.textContent = ''; }, 600);
+  function drawAllCells() {
+    drawCells(pinInput);
+    drawCells(pin2Input);
+    drawCells(enterPin);
   }
-
-  // setup1：实时判断启用按钮
   function canEnable() {
     return /^\d{4,6}$/.test(pinInput.value) && pinInput.value === pin2Input.value;
   }
-  pinInput.addEventListener('input', function () { onlyDigits(pinInput); document.getElementById('btnEnable').disabled = !canEnable(); });
-  pin2Input.addEventListener('input', function () { onlyDigits(pin2Input); document.getElementById('btnEnable').disabled = !canEnable(); });
-
-  document.getElementById('btnEnable').addEventListener('click', function () {
-    if (!/^\d{4,6}$/.test(pinInput.value)) return;
-    if (pinInput.value !== pin2Input.value) { showErr(document.getElementById('enterErr'), '两次输入不一致，请重来'); pin2Input.value = ''; document.getElementById('btnEnable').disabled = true; return; }
-    state.pin = pinInput.value;
-    var n = nameInput.value.trim();
-    if (n) state.name = n;
-    localStorage.setItem(K, state.pin);
-    localStorage.setItem('edu-preview:name', n);
-    alert('已设置 PIN：' + state.pin + (n ? '，姓名：' + n : '') + '\n刷新本页即可体验"再次打开 → 输 PIN 解锁"。');
-    pinInput.value = ''; pin2Input.value = '';
-    refresh();
-  });
-
-  document.getElementById('btnSkipSetup').addEventListener('click', function () {
-    alert('已跳过：进入应用（设置页可随时再开锁）');
+  function shake(message, target) {
+    if (target) target.textContent = message;
+    card.classList.add('is-shake');
+    setTimeout(function () { card.classList.remove('is-shake'); }, 500);
+  }
+  function setMode(mode) {
+    state.mode = mode;
+    Object.keys(panes).forEach(function (key) {
+      panes[key].classList.toggle('is-hidden', key !== mode);
+    });
+    kicker.textContent = greeting();
+    avatar.textContent = (state.name || '辅导员工作平台').slice(0, 1);
+    if (mode === 'setup') {
+      title.textContent = state.name ? '你好，' + state.name : '设置本机界面锁';
+      subtitle.textContent = '首次使用 · 设置 4-6 位数字 PIN';
+      setTimeout(function () { pinInput.focus(); drawAllCells(); }, 0);
+    } else if (mode === 'issued') {
+      title.textContent = '请抄下找回码';
+      subtitle.textContent = '找回码只显示这一次';
+    } else if (mode === 'enter') {
+      title.textContent = state.name ? '欢迎回来，' + state.name : '欢迎回来';
+      subtitle.textContent = '输入 PIN 进入工作台';
+      setTimeout(function () { enterPin.focus(); drawAllCells(); }, 0);
+    } else if (mode === 'recovery') {
+      title.textContent = '找回界面锁';
+      subtitle.textContent = '输入找回码即可清除本机界面锁';
+      recoveryInput.focus();
+    } else if (mode === 'reset') {
+      title.textContent = '重置本机界面锁';
+      subtitle.textContent = '确认前请先看清重置说明';
+    } else {
+      title.textContent = '进入工作台';
+      subtitle.textContent = '未设置 PIN · 点击进入工作台';
+    }
+  }
+  function persistLock() {
+    localStorage.setItem(PIN_KEY, state.pin);
+    localStorage.setItem(NAME_KEY, state.name);
+    localStorage.setItem(ONBOARDED_KEY, '1');
+  }
+  function clearLock() {
     state.pin = '';
-    state.onboarded = true;
-    localStorage.removeItem(K);
-    localStorage.setItem('edu-preview:onboarded', '1');
-    refresh();
-  });
+    localStorage.removeItem(PIN_KEY);
+    localStorage.setItem(ONBOARDED_KEY, '1');
+  }
 
-  // enter：输 PIN 解锁
-  enterPin.addEventListener('input', function () {
-    onlyDigits(enterPin);
-    document.getElementById('btnUnlock').disabled = enterPin.value.length < 4;
-    enterErr.textContent = '';
+  [pinInput, pin2Input, enterPin].forEach(function (input) {
+    input.addEventListener('input', function () {
+      cleanPin(input);
+      setupErr.textContent = '';
+      enterErr.textContent = '';
+      document.getElementById('btnEnable').disabled = !canEnable();
+      document.getElementById('btnUnlock').disabled = enterPin.value.length < 4;
+      drawAllCells();
+    });
+    input.addEventListener('focus', drawAllCells);
+    input.addEventListener('blur', drawAllCells);
+  });
+  nameInput.addEventListener('input', function () {
+    state.name = nameInput.value.trim();
+    title.textContent = state.name ? '你好，' + state.name : '设置本机界面锁';
+    avatar.textContent = (state.name || '辅导员工作平台').slice(0, 1);
+  });
+  document.getElementById('btnEnable').addEventListener('click', function () {
+    if (!canEnable()) return;
+    state.pin = pinInput.value;
+    state.name = nameInput.value.trim();
+    persistLock();
+    pinInput.value = '';
+    pin2Input.value = '';
+    setMode('issued');
+  });
+  document.getElementById('btnIssued').addEventListener('click', function () {
+    setMode('enter');
+  });
+  document.getElementById('btnSkipSetup').addEventListener('click', function () {
+    clearLock();
+    setMode('welcome');
   });
   document.getElementById('btnUnlock').addEventListener('click', function () {
-    if (enterPin.value === state.pin) { alert('解锁成功 → 进入工作台'); enterPin.value = ''; document.getElementById('btnUnlock').disabled = true; }
-    else { showErr(enterErr, 'PIN 不正确，请重试'); enterPin.value = ''; document.getElementById('btnUnlock').disabled = true; }
+    if (enterPin.value === state.pin) {
+      alert('解锁成功 → 进入工作台');
+      enterPin.value = '';
+      document.getElementById('btnUnlock').disabled = true;
+      drawAllCells();
+    } else {
+      enterPin.value = '';
+      document.getElementById('btnUnlock').disabled = true;
+      drawAllCells();
+      shake('PIN 不正确，请重试', enterErr);
+    }
+  });
+  enterPin.addEventListener('keyup', function (event) {
+    if (event.key === 'Enter' && enterPin.value.length >= 4) {
+      document.getElementById('btnUnlock').click();
+    }
+  });
+  document.getElementById('btnForgot').addEventListener('click', function () {
+    recoveryInput.value = '';
+    recoveryErr.textContent = '';
+    setMode('recovery');
+  });
+  recoveryInput.addEventListener('input', function () {
+    recoveryErr.textContent = '';
+    document.getElementById('btnRecovery').disabled = !recoveryInput.value.trim();
+  });
+  document.getElementById('btnRecovery').addEventListener('click', function () {
+    var code = recoveryInput.value.replace(/-/g, '').toUpperCase();
+    if (code === 'K7M2P9QR') {
+      clearLock();
+      setMode('welcome');
+    } else {
+      shake('找回码不正确', recoveryErr);
+    }
+  });
+  document.getElementById('btnReset').addEventListener('click', function () { setMode('reset'); });
+  document.getElementById('btnBack').addEventListener('click', function () { setMode('enter'); });
+  document.getElementById('btnResetBack').addEventListener('click', function () { setMode('recovery'); });
+  document.getElementById('btnResetConfirm').addEventListener('click', function () {
+    clearLock();
+    setMode('welcome');
+  });
+  document.getElementById('btnGo').addEventListener('click', function () {
+    alert('进入工作台（正式版此处进入应用）');
   });
 
-  // welcome：一键进入
-  document.getElementById('btnGo').addEventListener('click', function () { alert('进入工作台（正式版此处进入应用）'); });
-
-  refresh();
+  setMode(state.pin ? 'enter' : state.onboarded ? 'welcome' : 'setup');
 })();
 </script>
 </body>

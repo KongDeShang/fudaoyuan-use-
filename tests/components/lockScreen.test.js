@@ -98,6 +98,42 @@ describe('界面锁屏：首启设置必须先交出找回码', () => {
 })
 
 describe('界面锁屏：退避期说"等 N 秒"，不说"密码错了"', () => {
+  it('已设 PIN 时显示 6 个键盘输入格，数字输入会同步到格子里', async () => {
+    wrapper = mount(LockScreen, {
+      props: { hasPin: true, onboarded: true, hasRecovery: true },
+      global: appGlobal()
+    })
+
+    const entry = wrapper.find('[data-testid="enter-pin-cells"]')
+    expect(entry.findAll('.pin-cell')).toHaveLength(6)
+
+    await inputBy(wrapper, PIN_LABEL).setValue('1357x90')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.pin).toBe('135790')
+    expect(entry.findAll('.pin-cell.is-filled')).toHaveLength(6)
+
+    await inputBy(wrapper, PIN_LABEL).setValue('1357')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.pin).toBe('1357')
+    expect(entry.findAll('.pin-cell.is-filled')).toHaveLength(4)
+  })
+
+  it('Enter 可直接解锁，仍走主进程 PIN 校验', async () => {
+    const verifyLockPin = vi.fn(async () => ({ ok: true }))
+    globalThis.__lock.verifyLockPin = verifyLockPin
+    wrapper = mount(LockScreen, {
+      props: { hasPin: true, onboarded: true, hasRecovery: true },
+      global: appGlobal()
+    })
+
+    await inputBy(wrapper, PIN_LABEL).setValue('1357')
+    await inputBy(wrapper, PIN_LABEL).trigger('keyup.enter')
+    await wrapper.vm.$nextTick()
+
+    expect(verifyLockPin).toHaveBeenCalledWith('1357')
+    expect(wrapper.emitted('unlocked')).toBeTruthy()
+  })
+
   it('主进程返回 lockedFor → 显示倒计时且禁用输入（原先这句被整个丢掉）', async () => {
     globalThis.__lock.verifyLockPin = async () => ({ ok: false, lockedFor: 30 })
     wrapper = mount(LockScreen, {
@@ -112,6 +148,37 @@ describe('界面锁屏：退避期说"等 N 秒"，不说"密码错了"', () => 
     expect(text).toContain('请等待 30 秒')
     expect(text, '退避期里说"PIN 不正确"会把用户推向"我记错了"').not.toContain('PIN 不正确')
     expect(inputBy(wrapper, PIN_LABEL).attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('界面锁屏：身份问候', () => {
+  it('优先使用 lockName，并展示学校与学院', () => {
+    globalThis.__store = {
+      settings: {
+        userName: '普通称呼',
+        lockName: '孔老师',
+        school: '石家庄铁道大学',
+        department: '机械工程学院'
+      },
+      markDirty: vi.fn()
+    }
+    wrapper = mount(LockScreen, {
+      props: { hasPin: true, onboarded: true, hasRecovery: true },
+      global: appGlobal()
+    })
+
+    expect(wrapper.text()).toContain('欢迎回来，孔老师')
+    expect(wrapper.text()).toContain('石家庄铁道大学 · 机械工程学院')
+  })
+
+  it('没有身份资料时使用产品名兜底', () => {
+    wrapper = mount(LockScreen, {
+      props: { hasPin: true, onboarded: true, hasRecovery: true },
+      global: appGlobal()
+    })
+
+    expect(wrapper.text()).toContain('欢迎回来')
+    expect(wrapper.text()).toContain('辅导员工作平台')
   })
 })
 

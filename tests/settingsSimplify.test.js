@@ -50,7 +50,9 @@ const bodyOf = (src, signature) => {
 
 const settings = read('views/Settings.vue')
 const settingsCode = stripComments(settings)
+const app = read('App.vue')
 const modelPanel = stripComments(read('components/model/ModelPanel.vue'))
+const aiSessionMenu = stripComments(read('components/ai/AiSessionMenu.vue'))
 const dataCheck = read('components/settings/DataCheckPanel.vue')
 const autoUpdater = readRoot('src/main/autoUpdater.js')
 
@@ -62,13 +64,13 @@ const DECLARED_KEYS = [...TABS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[
 const template = settings.slice(0, settings.indexOf('<script setup>'))
 const SECTION_KEYS = [...template.matchAll(/v-show="activeSettingsTab === '([\w-]+)'"/g)].map(m => m[1])
 
-describe('批次九 · 并栏：4 个键 ↔ 4 个 section，旧键照旧能落对', () => {
-  it('四个键与四个 section 一一对应、顺序一致', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'models', 'data', 'tier'])
+describe('M 批 · 并栏：3 个键 ↔ 3 个 section，旧键照旧能落对', () => {
+  it('三个键与三个 section 一一对应、顺序一致', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'data', 'about'])
     expect(SECTION_KEYS).toEqual(DECLARED_KEYS)
   })
 
-  it('老的六个栏目名都映射到真栏目（net 是唯一"功能性"的一条）', () => {
+  it('老的栏目名都映射到真栏目', () => {
     const at = settings.indexOf('const LEGACY_TAB_ALIAS = {')
     expect(at, '别名表不见了').toBeGreaterThan(-1)
     const aliasBlock = settings.slice(at, settings.indexOf('}', at) + 1)
@@ -76,8 +78,10 @@ describe('批次九 · 并栏：4 个键 ↔ 4 个 section，旧键照旧能落�
       ['common', 'profile'],
       ['class', 'profile'],
       ['display', 'profile'],
-      ['net', 'models'],
-      ['sys', 'tier']
+      ['models', 'profile'],
+      ['net', 'profile'],
+      ['tier', 'about'],
+      ['sys', 'about']
     ]) {
       expect(aliasBlock, `${from} 的别名没了`).toMatch(new RegExp(`${from}:\\s*'${to}'`))
       expect(DECLARED_KEYS, `${from} 映射到了不存在的 '${to}'`).toContain(to)
@@ -107,6 +111,19 @@ describe('批次九 · 白话：术语不许留在给老师看的那几处', () 
     // 换成的人话得真在（别是把那几格整段删了了事）
     expect(modelPanel).toContain('这台电脑上的模型规格')
     expect(modelPanel).toContain('这台电脑的配置')
+  })
+
+  it('模型与联网不再用限制性文案解释 AI 能力', () => {
+    expect(modelPanel).not.toContain('pipe-card')
+    expect(modelPanel).not.toContain('AI 只把你的数字改写成通顺的话')
+    expect(modelPanel).not.toContain('② 再说成人话')
+    expect(modelPanel).not.toContain('把已核实的结论说成人话')
+    expect(modelPanel).not.toContain('模型只能改写')
+    expect(modelPanel).not.toContain('想编都编不出来')
+    expect(modelPanel).not.toContain('只是措辞不如大档通顺')
+
+    expect(modelPanel).toContain('AI 思考')
+    expect(modelPanel).toContain('可提升长文本回答的稳定性')
   })
 
   it('"没有内置更新地址"那句话改成对辅导员说，不再对打包方说', () => {
@@ -180,15 +197,101 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(settings).toContain('改动自动保存')
   })
 
-  it('显示模式卡：三段 pref-desc 全部折进行内 ⓘ，卡面只剩控件', () => {
-    const card = settings.slice(settings.indexOf('id="sec-display"'), settings.indexOf('sec-models'))
-    expect(card).not.toContain('class="pref-desc"')
-    expect((card.match(/pref-info/g) || []).length).toBeGreaterThanOrEqual(3)
-    // 折进 ⓘ 的关键信息不能真丢：主题**不**联动、以及低档位限制，这两句都必须在。
-    // ⚠️ 这里原来钉的是「低于 7B」—— 那句话本身是错的（v2.4 换档后 4B 与 8B 都会自动
-    // 跑 Agent，只有 0.5B 不会），改文案时这条跟着改（审计 D2/D4）
-    expect(card).toContain('不是同一份设置')
-    expect(card).toContain('轻量档（0.5B）')
+  it('班级清单与学期摸排合成一张「班级与学期」卡', () => {
+    expect(settings).toContain('id="sec-class"')
+    expect(settings).not.toContain('id="sec-semester"')
+    expect(settings).not.toContain("title: '学期与摸排'")
+
+    const classBlock = template.slice(
+      template.indexOf('id="sec-class"'),
+      template.indexOf('</el-card>', template.indexOf('id="sec-class"'))
+    )
+    expect(classBlock).toContain('🏫 班级与学期')
+    expect(classBlock).toContain('class-term-panel')
+    expect(classBlock).toContain('settingsForm.semesterLabel')
+    expect(classBlock).toContain('settingsForm.semesterStart')
+    expect(classBlock).toContain('settingsForm.psychPeriod')
+
+    const sections = settings.slice(settings.indexOf('const SETTINGS_SECTIONS = ['), settings.indexOf('const settingsQuery'))
+    expect(sections).toContain("title: '班级与学期'")
+    expect(sections).not.toContain("key: 'sec-semester'")
+  })
+
+  it('显示模式整卡撤掉：演示打码进导出区，AI 思考进模型档位', () => {
+    expect(settings).not.toContain('id="sec-display"')
+    expect(settings).not.toContain('themePref')
+    expect(settings).not.toContain('startupAnim')
+    expect(settings).not.toContain('handlePrefChange')
+
+    const exportBlock = settings.slice(settings.indexOf('name="export"'), settings.indexOf('name="autobackup"'))
+    expect(exportBlock).toContain('v-model="demoMode"')
+    expect(exportBlock).toContain('演示模式（导出的档案打码）')
+
+    const tierBlock = modelPanel.slice(modelPanel.indexOf('模型档位'), modelPanel.indexOf('tier-grid'))
+    expect(tierBlock).toContain('v-model="agentFirst"')
+    expect(tierBlock).toContain('复杂问题先让本地模型多想一遍')
+  })
+
+  it('AI 记忆不再占设置页，清空入口放到会话菜单', () => {
+    expect(settings).not.toContain('id="sec-ai"')
+    expect(settings).not.toContain('memoryGroups')
+    expect(settings).not.toContain('clearAllMemory')
+
+    expect(aiSessionMenu).toContain('清空全部记忆')
+    expect(aiSessionMenu).toContain('readMemory(store.settings)')
+    expect(aiSessionMenu).toContain('writeMemory(store.settings, next)')
+    expect(aiSessionMenu).toContain('clearMemory()')
+    expect(aiSessionMenu).toContain("markDirty('settings')")
+  })
+
+  it('数据迁移不再占设置页，升级前留底缩进数据与存储', () => {
+    expect(settings).not.toContain('id="sec-migrate"')
+    expect(settings).not.toContain('showMigrationCard')
+    expect(settings).not.toContain('recheckMigration')
+
+    expect(settings).toContain('showMigrationBackupRow')
+    expect(settings).toContain('migrationBackupText')
+    expect(settings).toContain('exportMigrationBackupFlow')
+    expect(settings).toContain('clearMigrationBackup()')
+
+    expect(app).toContain('store.migrationError')
+    expect(app).toContain('retryMigration')
+    expect(app).toContain('导出数据留底')
+  })
+
+  it('关于栏三小块卡面收成状态行和一个主按钮', () => {
+    const card = (id) => {
+      const at = template.indexOf(`id="${id}"`)
+      return template.slice(at, template.indexOf('</el-card>', at))
+    }
+    const faceOf = (block) => block.slice(0, block.indexOf('<el-collapse'))
+
+    const license = card('sec-license')
+    const licenseFace = faceOf(license)
+    expect(licenseFace).toContain('about-mini-row')
+    expect(licenseFace).toContain('licenseLineMeta')
+    expect(licenseFace).toContain('licenseDialogVisible = true')
+    expect(licenseFace).not.toContain('licenseHint')
+    expect(licenseFace).not.toContain('goUpgrade')
+    expect(license).toContain('about-details')
+    expect(license).toContain('goUpgrade')
+
+    const help = card('sec-help')
+    const helpFace = faceOf(help)
+    expect(helpFace).toContain('about-mini-row')
+    expect(helpFace).toContain('feedbackEmail')
+    expect(helpFace).not.toContain('feedback-config')
+    expect(help).toContain('saveFeedbackEmailDirect')
+    expect(help).toContain('开发者用')
+
+    const update = card('sec-update')
+    const updateFace = faceOf(update)
+    expect(updateFace).toContain('about-mini-row')
+    expect(updateFace).toContain('updatePrimaryLabel')
+    expect(updateFace).toContain('runUpdatePrimary')
+    expect(updateFace).not.toContain('app-info')
+    expect(updateFace).not.toContain('upd-actions')
+    expect(settings).toContain('function runUpdatePrimary()')
   })
 
   it('AI 回答反馈收进「更多」折叠且标注开发者用；收件邮箱仍在（saveFeedbackEmailDirect 不得消失）', () => {

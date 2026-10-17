@@ -4,11 +4,11 @@
  * 版权所有 · All rights reserved
  * ==================================================
  *
- * 界面锁（2.3.2 视觉整合 · v2）
+ * 界面锁（2.5.0 体验打磨）
  * ----------------------
- * 视觉完全对齐用户参考图（矿山智工）：动态视频背景 + 左上品牌 +
- * 右侧**深色**悬浮卡片；卡片内为输入框式布局（姓名 / PIN / 再输一次），
- * 主按钮「启用并进入」、次按钮「跳过，先不设锁」。
+ * 动态视频背景 + 左上品牌 + 右侧浅色毛玻璃卡片。PIN 使用键盘驱动的
+ * 分格输入外观，底层仍是一个真实 input，保证系统键盘、辅助技术和测试都走
+ * 原来的输入通道。
  * 功能逻辑不变：
  *   · PIN 为 4-6 位纯数字；首次设置：姓名（可选，只作标识、不参与鉴权）
  *     + PIN + 再输一次，三框同屏一次性完成
@@ -30,8 +30,16 @@
       <span class="lock-brand__name">辅导员工作平台</span>
     </div>
 
-    <!-- 右侧天蓝色透明毛玻璃卡片（对齐参考图布局，卡片内不放品牌） -->
+    <!-- 右侧浅色毛玻璃卡片（卡片内只放当前身份与锁屏动作） -->
     <div class="lock-card" :class="{ 'is-shake': shake }">
+      <div class="lock-identity">
+        <div class="lock-avatar" aria-hidden="true">{{ identityInitial }}</div>
+        <div class="lock-identity__body">
+          <p class="lock-kicker">{{ timeGreeting }}</p>
+          <p class="lock-title">{{ identityTitle }}</p>
+          <p class="lock-meta">{{ identityMeta }}</p>
+        </div>
+      </div>
       <p class="lock-sub">{{ greeting }}</p>
 
       <!-- 首次设置：姓名（可选）+ PIN + 再输一次，三框同屏 -->
@@ -48,28 +56,73 @@
         </div>
         <div class="lock-field">
           <label>PIN</label>
-          <input
-            v-model="pin"
-            type="password"
-            inputmode="numeric"
-            maxlength="6"
-            placeholder="PIN（4~6 位数字）"
-            aria-label="PIN（4~6 位数字）"
-            @input="sanitizePin"
+          <div
+            class="pin-entry"
+            :class="{ 'has-error': errorText }"
+            data-testid="setup-pin-cells"
           >
+            <input
+              ref="pinInputEl"
+              v-model="pin"
+              class="pin-entry__input"
+              type="password"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="PIN（4~6 位数字）"
+              aria-label="PIN（4~6 位数字）"
+              autocomplete="current-password"
+              @focus="activePin = 'pin'"
+              @blur="activePin = ''"
+              @input="sanitizePin"
+            >
+            <span class="pin-entry__cells" aria-hidden="true">
+              <span
+                v-for="(cell, index) in pinCells(pin)"
+                :key="`pin-${index}`"
+                class="pin-cell"
+                :class="{
+                  'is-filled': cell,
+                  'is-active': activePin === 'pin' && !cell && index === activePinIndex(pin)
+                }"
+              >{{ cell ? '•' : '' }}</span>
+            </span>
+          </div>
         </div>
         <div class="lock-field">
           <label>再输一次 PIN</label>
-          <input
-            v-model="pin2"
-            type="password"
-            inputmode="numeric"
-            maxlength="6"
-            placeholder="再输一次"
-            aria-label="再输一次 PIN"
-            @input="sanitizePin2"
+          <div
+            class="pin-entry"
+            :class="{ 'has-error': errorText }"
+            data-testid="setup-pin2-cells"
           >
+            <input
+              ref="pin2InputEl"
+              v-model="pin2"
+              class="pin-entry__input"
+              type="password"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="再输一次"
+              aria-label="再输一次 PIN"
+              autocomplete="current-password"
+              @focus="activePin = 'pin2'"
+              @blur="activePin = ''"
+              @input="sanitizePin2"
+            >
+            <span class="pin-entry__cells" aria-hidden="true">
+              <span
+                v-for="(cell, index) in pinCells(pin2)"
+                :key="`pin2-${index}`"
+                class="pin-cell"
+                :class="{
+                  'is-filled': cell,
+                  'is-active': activePin === 'pin2' && !cell && index === activePinIndex(pin2)
+                }"
+              >{{ cell ? '•' : '' }}</span>
+            </span>
+          </div>
         </div>
+        <p class="err">{{ errorText }}</p>
 
         <div class="lock-actions">
           <button class="primary" :disabled="!canEnable || busy" @click="confirmSetup">启用并进入</button>
@@ -77,8 +130,7 @@
         </div>
 
         <div class="lock-notice">
-          <p>锁的是界面：启动时要输 PIN，钥匙走开后别人翻不了台账。它不是文件加密（本机数据库文件仍可被 SQLite 工具直接打开），姓名也只作标识、不做权限拦截。</p>
-          <p>设好之后会给一张「找回码」，请抄在纸上 —— 忘记 PIN 时用它清掉本机界面锁，数据一条都不会丢。想改用或关掉界面锁，去「设置 → 基本信息 → 界面锁」。</p>
+          <p>界面锁只保护打开应用时的访问，不加密本机数据；设置后会生成找回码。</p>
         </div>
       </template>
 
@@ -98,17 +150,39 @@
       <template v-else-if="mode === 'enter'">
         <div class="lock-field">
           <label>PIN</label>
-          <input
-            v-model="pin"
-            type="password"
-            inputmode="numeric"
-            maxlength="6"
-            placeholder="PIN（4~6 位数字）"
-            aria-label="PIN（4~6 位数字）"
-            :disabled="lockedLeft > 0"
-            @input="sanitizePin"
-            @keyup.enter="unlock"
+          <div
+            class="pin-entry"
+            :class="{ 'is-disabled': lockedLeft > 0, 'has-error': errorText }"
+            data-testid="enter-pin-cells"
           >
+            <input
+              ref="pinInputEl"
+              v-model="pin"
+              class="pin-entry__input"
+              type="password"
+              inputmode="numeric"
+              maxlength="6"
+              placeholder="PIN（4~6 位数字）"
+              aria-label="PIN（4~6 位数字）"
+              autocomplete="current-password"
+              :disabled="lockedLeft > 0"
+              @focus="activePin = 'pin'"
+              @blur="activePin = ''"
+              @input="sanitizePin"
+              @keyup.enter="unlock"
+            >
+            <span class="pin-entry__cells" aria-hidden="true">
+              <span
+                v-for="(cell, index) in pinCells(pin)"
+                :key="`enter-pin-${index}`"
+                class="pin-cell"
+                :class="{
+                  'is-filled': cell,
+                  'is-active': activePin === 'pin' && !cell && index === activePinIndex(pin)
+                }"
+              >{{ cell ? '•' : '' }}</span>
+            </span>
+          </div>
         </div>
         <p class="err">{{ errorText }}</p>
         <div class="lock-actions">
@@ -173,7 +247,7 @@
 </template>
 
 <script>
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
 import { useAppStore } from '../../stores/appStore'
 import {
   setLockPin, verifyLockPin, verifyLockRecovery, resetLock
@@ -216,6 +290,9 @@ export default {
     const lockIcon = import.meta.env.BASE_URL + 'lock_app_icon.png'
     const pin = ref('')
     const pin2 = ref('')
+    const pinInputEl = ref(null)
+    const pin2InputEl = ref(null)
+    const activePin = ref('')
     // 已设 PIN → 输 PIN；已看完引导且跳过 PIN → 纯进入；首次 → 三框设置。
     const mode = ref(props.hasPin ? 'enter' : props.onboarded ? 'welcome' : 'setup1')
     const errorText = ref('')
@@ -230,11 +307,68 @@ export default {
     // 姓名（可选）：只作标识、不做权限拦截；首次设置时存进 settings。
     const name = ref(String((store.settings && store.settings.lockName) || ''))
 
+    const profileName = computed(() => {
+      const lockedName = String(name.value || '').trim()
+      const userName = String((store.settings && store.settings.userName) || '').trim()
+      return lockedName || userName
+    })
+    const identityMeta = computed(() => {
+      const parts = [
+        store.settings && store.settings.school,
+        store.settings && store.settings.department
+      ].map(v => String(v || '').trim()).filter(Boolean)
+      return parts.length ? parts.join(' · ') : '辅导员工作平台'
+    })
+    const timeGreeting = computed(() => {
+      const h = new Date().getHours()
+      if (h < 6) return '夜深了，注意休息'
+      if (h < 11) return '早上好'
+      if (h < 14) return '中午好'
+      if (h < 18) return '下午好'
+      return '晚上好'
+    })
+    const identityTitle = computed(() => {
+      const n = profileName.value
+      if (mode.value === 'setup1') return n ? `你好，${n}` : '设置本机界面锁'
+      if (mode.value === 'issued') return '请抄下找回码'
+      if (mode.value === 'recovery') return '找回界面锁'
+      if (mode.value === 'resetConfirm') return '重置本机界面锁'
+      if (mode.value === 'welcome') return '进入工作台'
+      return n ? `欢迎回来，${n}` : '欢迎回来'
+    })
+    const identityInitial = computed(() => {
+      const source = profileName.value || '辅导员工作平台'
+      return source.slice(0, 1)
+    })
+
     const greeting = computed(() => {
-      if (mode.value === 'setup1') return '首次使用 · 为本机设一把界面锁'
+      if (mode.value === 'setup1') return '首次使用 · 设置 4-6 位数字 PIN'
+      if (mode.value === 'issued') return '找回码只显示这一次'
       if (mode.value === 'welcome') return '未设置 PIN · 点击进入工作台'
-      const n = String(name.value || '').trim()
-      return n ? `欢迎回来，${n}` : '输入 PIN 进入工作台'
+      if (mode.value === 'recovery') return '输入找回码即可清除本机界面锁'
+      if (mode.value === 'resetConfirm') return '确认前请先看清重置说明'
+      return '输入 PIN 进入工作台'
+    })
+
+    function pinCells(value) {
+      const chars = String(value || '').slice(0, 6).split('')
+      return Array.from({ length: 6 }, (_, index) => chars[index] || '')
+    }
+    function activePinIndex(value) {
+      const len = String(value || '').length
+      return len >= 6 ? -1 : len
+    }
+    function focusPin(target) {
+      const el = target && target.value ? target.value : target
+      nextTick(() => el && el.focus && el.focus())
+    }
+    function focusCurrentPin() {
+      if (mode.value === 'setup1' || mode.value === 'enter') focusPin(pinInputEl)
+    }
+    onMounted(focusCurrentPin)
+    watch(mode, () => {
+      activePin.value = ''
+      focusCurrentPin()
     })
 
     /**
@@ -362,6 +496,7 @@ export default {
     }
     function backToEnter() {
       errorText.value = ''
+      pin.value = ''
       mode.value = 'enter'
     }
     function confirmIssued() {
@@ -382,8 +517,9 @@ export default {
 
     return {
       lockBg, lockIcon,
-      pin, pin2, mode, name, errorText, shake, busy, lockedLeft,
-      recoveryCode, recoveryInput, greeting, canEnable,
+      pin, pin2, pinInputEl, pin2InputEl, activePin, mode, name, errorText, shake, busy, lockedLeft,
+      recoveryCode, recoveryInput, greeting, identityInitial, identityTitle, identityMeta, timeGreeting, canEnable,
+      pinCells, activePinIndex, focusPin,
       sanitizePin, sanitizePin2, clearError, unlock, confirmSetup,
       confirmIssued, openForgot, backToEnter, useRecovery, doReset, finish
     }
@@ -397,6 +533,16 @@ export default {
   overflow: hidden;
   font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   color: #eaf2ff;
+}
+.lock::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, rgba(235, 242, 255, 0.5), rgba(235, 242, 255, 0.18) 46%, rgba(235, 242, 255, 0.38)),
+    rgba(12, 26, 58, 0.08);
+  pointer-events: none;
 }
 
 /* ---- 动态视频背景 ---- */
@@ -414,54 +560,161 @@ export default {
   z-index: 20;
 }
 .lock-brand img {
-  width: 48px; height: 48px; border-radius: 12px;
+  width: 48px; height: 48px; border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0, 60, 140, 0.25);
 }
 .lock-brand__name {
-  font-size: 20px; font-weight: 700; color: #1a3a6b; letter-spacing: 1px;
+  font-size: 20px; font-weight: 700; color: #1a3a6b; letter-spacing: 0;
 }
 
-/* ---- 右侧天蓝色透明毛玻璃卡片 ----
+/* ---- 右侧浅色透明毛玻璃卡片 ----
    定位安全区：右缘随窗口收缩（clamp）、宽度不超视口、垂直居中、
    矮窗口限高可滚动 —— 任何窗口尺寸都不会掉出屏幕 */
 .lock-card {
+  --lock-card-x: 0px;
   position: absolute; top: 50%; right: clamp(16px, 6vw, 96px);
-  transform: translateY(-50%);
-  width: min(340px, calc(100vw - 32px));
+  transform: translate(var(--lock-card-x), -50%);
+  width: min(360px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 26px 28px 24px;
   z-index: 10;
-  background: linear-gradient(160deg, rgba(168, 212, 244, 0.55), rgba(196, 230, 252, 0.6));
+  background: linear-gradient(160deg, rgba(235, 243, 255, 0.72), rgba(217, 235, 255, 0.68));
   border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 22px;
+  border-radius: 8px;
   backdrop-filter: blur(22px) saturate(1.3);
   -webkit-backdrop-filter: blur(22px) saturate(1.3);
-  box-shadow: 0 24px 60px rgba(30, 90, 160, 0.28);
+  box-shadow: 0 24px 60px rgba(30, 65, 135, 0.24);
   animation: cardIn .7s cubic-bezier(.2, .9, .3, 1.1) backwards;
 }
 @keyframes cardIn {
-  from { opacity: 0; transform: translateY(calc(-50% + 26px)) scale(.97) }
-  to   { opacity: 1; transform: translateY(-50%) }
+  from { opacity: 0; transform: translate(var(--lock-card-x), calc(-50% + 26px)) scale(.97) }
+  to   { opacity: 1; transform: translate(var(--lock-card-x), -50%) }
 }
 
-/* ---- 状态提示（卡片内唯一头部文字，不含品牌） ---- */
-.lock-sub { font-size: 13px; color: #3a5d94; margin: 0 0 20px; font-weight: 500; }
+/* ---- 身份区与状态提示 ---- */
+.lock-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.lock-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: #fff;
+  background: linear-gradient(135deg, #3B5BDB, #1d327f);
+  box-shadow: 0 10px 24px rgba(59, 91, 219, 0.25);
+  font-size: 18px;
+  font-weight: 700;
+}
+.lock-identity__body { min-width: 0; }
+.lock-kicker {
+  margin: 0 0 2px;
+  font-size: 12px;
+  color: #516b9e;
+  font-weight: 600;
+}
+.lock-title {
+  margin: 0;
+  color: #17315f;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 750;
+}
+.lock-meta {
+  margin: 3px 0 0;
+  color: #5a76a8;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lock-sub { font-size: 13px; color: #3a5d94; margin: 0 0 18px; font-weight: 500; }
 
 /* ---- 输入框 ---- */
 .lock-field { margin-bottom: 16px; }
 .lock-field label {
   display: block; font-size: 13px; color: #1a3a6b; margin-bottom: 7px; font-weight: 500;
 }
-.lock-field input {
+.lock-field > input {
   width: 100%; padding: 12px 14px; font-size: 14px; color: #2c4a7c;
   background: rgba(255, 255, 255, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.95); border-radius: 12px; outline: none;
+  border: 1px solid rgba(255, 255, 255, 0.95); border-radius: 8px; outline: none;
   transition: all .2s;
 }
-.lock-field input::placeholder { color: #7a9bc4; }
-.lock-field input:focus { border-color: #ff9a2e; background: rgba(255, 255, 255, 0.85); }
+.lock-field > input::placeholder { color: #7a9bc4; }
+.lock-field > input:focus { border-color: #3B5BDB; background: rgba(255, 255, 255, 0.88); }
+
+.pin-entry {
+  position: relative;
+  min-height: 50px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  transition: border-color .18s, background .18s, box-shadow .18s, opacity .18s;
+}
+.pin-entry:focus-within {
+  border-color: #3B5BDB;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 0 0 3px rgba(59, 91, 219, 0.12);
+}
+.pin-entry.has-error {
+  border-color: rgba(229, 72, 77, 0.95);
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.12);
+}
+.pin-entry.is-disabled {
+  opacity: .58;
+}
+.pin-entry__input {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  opacity: 0;
+  cursor: text;
+}
+.pin-entry__input:disabled { cursor: not-allowed; }
+.pin-entry__cells {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  pointer-events: none;
+}
+.pin-cell {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  border-radius: 8px;
+  color: #17315f;
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(86, 120, 190, 0.24);
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 700;
+}
+.pin-cell.is-filled {
+  background: #fff;
+  border-color: rgba(59, 91, 219, 0.45);
+}
+.pin-cell.is-active {
+  border-color: #3B5BDB;
+  box-shadow: inset 0 -2px 0 #3B5BDB;
+}
 
 /* ---- 错误提示 ---- */
 .err { color: #e5484d; font-size: 12.5px; margin-bottom: 10px; min-height: 18px; text-align: center; }
@@ -469,15 +722,19 @@ export default {
    而模板里既没有 <transition> 也没有任何绑定，于是这段动画从来没播过一次。
    现在由 script 里的 shakeIt() 直接挂/摘这个类。 */
 .is-shake { animation: shake .5s; }
-@keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)} }
+@keyframes shake {
+  0%,100% { transform: translate(var(--lock-card-x), -50%) }
+  20%,60% { transform: translate(calc(var(--lock-card-x) - 8px), -50%) }
+  40%,80% { transform: translate(calc(var(--lock-card-x) + 8px), -50%) }
+}
 
 /* ---- 找回码（首启签发那一刻的展示：要够大够清楚，用户是要抄的）---- */
 .lock-issued__lead { font-size: 13px; color: #1a3a6b; font-weight: 600; margin: 0 0 10px; }
 .lock-code {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 24px; font-weight: 700; letter-spacing: 4px; text-align: center;
+  font-size: 24px; font-weight: 700; letter-spacing: 0; text-align: center;
   color: #1a3a6b; background: rgba(255, 255, 255, 0.8);
-  border: 1px dashed rgba(26, 58, 107, 0.45); border-radius: 12px;
+  border: 1px dashed rgba(26, 58, 107, 0.45); border-radius: 8px;
   padding: 14px 8px; margin-bottom: 4px;
   user-select: all; -webkit-user-select: all;
 }
@@ -486,16 +743,16 @@ export default {
 /* ---- 按钮 ---- */
 .lock-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
 .lock-actions button {
-  width: 100%; padding: 13px 0; border-radius: 12px; font-size: 15px; font-weight: 600;
+  width: 100%; padding: 13px 0; border-radius: 8px; font-size: 15px; font-weight: 600;
   cursor: pointer; transition: .18s;
 }
-.lock-actions .primary.big { padding: 14px 0; font-size: 16px; letter-spacing: 4px; }
+.lock-actions .primary.big { padding: 14px 0; font-size: 16px; letter-spacing: 0; }
 .primary {
-  background: linear-gradient(135deg, #ff9a2e, #ff8a00);
-  border: none; color: #fff; letter-spacing: 4px;
-  box-shadow: 0 10px 24px rgba(255, 154, 46, 0.4);
+  background: linear-gradient(135deg, #3B5BDB, #2843ad);
+  border: none; color: #fff; letter-spacing: 0;
+  box-shadow: 0 10px 24px rgba(59, 91, 219, 0.28);
 }
-.primary:hover:not(:disabled) { box-shadow: 0 14px 30px rgba(255, 154, 46, 0.5); }
+.primary:hover:not(:disabled) { box-shadow: 0 14px 30px rgba(59, 91, 219, 0.36); }
 .primary:disabled { opacity: .5; cursor: not-allowed; }
 .ghost {
   background: rgba(255, 255, 255, 0.65); border: 1px solid rgba(255, 255, 255, 0.9); color: #1a3a6b;
@@ -505,4 +762,21 @@ export default {
 /* ---- 底部说明 ---- */
 .lock-notice { margin-top: 18px; font-size: 11.5px; line-height: 1.7; color: #5a76a8; }
 .lock-notice p { margin-bottom: 8px; }
+
+@media (max-width: 760px) {
+  .lock-brand {
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .lock-brand img { width: 38px; height: 38px; }
+  .lock-brand__name { font-size: 17px; white-space: nowrap; }
+  .lock-card {
+    left: 50%;
+    right: auto;
+    --lock-card-x: -50%;
+    width: min(360px, calc(100vw - 28px));
+    padding: 22px 20px 20px;
+  }
+}
 </style>

@@ -83,6 +83,16 @@
       <div v-if="sessionList.length >= MAX_SESSIONS" class="ai-sessions__cap">
         最多保留 {{ MAX_SESSIONS }} 个会话，超出后最久没用的会被丢弃。
       </div>
+
+      <div class="ai-sessions__memory">
+        <div class="ai-sessions__memory-text">
+          <span class="ai-sessions__memory-title">AI 记忆</span>
+          <span class="ai-sessions__memory-desc">{{ memorySummary }}</span>
+        </div>
+        <el-button size="small" plain :disabled="!memoryCount" @click="onClearMemory">
+          清空全部记忆
+        </el-button>
+      </div>
     </div>
   </el-popover>
 </template>
@@ -94,11 +104,13 @@
  */
 import { ref, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useAppStore } from '../../stores/appStore'
 import {
   activeSessionId, activeTitle, sessionList, searchSessions, busy,
   newSession, openSession, deleteSession
 } from '../../utils/ai/chatSession'
 import { MAX_SESSIONS } from '../../utils/ai/conversation'
+import { readMemory, writeMemory, clearMemory } from '../../utils/ai/memory'
 import { relativeTime } from '../../utils/dates'
 
 /**
@@ -120,9 +132,17 @@ const props = defineProps({
 const width = computed(() => (props.compact ? 280 : 320))
 
 const keyword = ref('')
+const store = useAppStore()
 
 /** 有搜索词就走搜索，否则用现成的列表（同一份数据，不另存一份状态） */
 const list = computed(() => (keyword.value.trim() ? searchSessions(keyword.value) : sessionList.value))
+const aiMemory = computed(() => readMemory(store.settings))
+const memoryCount = computed(() => aiMemory.value.items.length)
+const memorySummary = computed(() => (
+  memoryCount.value
+    ? `已记住 ${memoryCount.value} 条常用线索`
+    : '还没有记住内容'
+))
 
 const rel = (t) => relativeTime(t)
 
@@ -137,6 +157,11 @@ function onOpen(id) {
   keyword.value = ''
 }
 
+function writeMemoryBack(next) {
+  store.settings = writeMemory(store.settings, next)
+  store.markDirty('settings')
+}
+
 async function onDelete(s) {
   try {
     await ElMessageBox.confirm(
@@ -149,6 +174,20 @@ async function onDelete(s) {
   }
   deleteSession(s.id)
   ElMessage.success('会话已删除')
+}
+
+async function onClearMemory() {
+  try {
+    await ElMessageBox.confirm(
+      '清空之后，助手不再记得你常问的班级与关注的学生（这不会动任何学生数据）。',
+      '清空 AI 记忆',
+      { type: 'warning', confirmButtonText: '清空', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
+  writeMemoryBack(clearMemory())
+  ElMessage.success('已清空 AI 记忆')
 }
 </script>
 
@@ -195,4 +234,13 @@ async function onDelete(s) {
   margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line);
   font-size: 11px; color: var(--text-3); line-height: 1.5;
 }
+.ai-sessions__memory {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
+}
+.ai-sessions__memory-text {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.ai-sessions__memory-title { font-size: 12px; color: var(--text-1); font-weight: 500; }
+.ai-sessions__memory-desc { font-size: 11px; color: var(--text-3); white-space: nowrap; }
 </style>

@@ -4,7 +4,7 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * 批次六 · 设置页重排（上部导航栏）；批次九 · 7 栏并成 4 栏。
+ * 批次六 · 设置页重排（上部导航栏）；批次九 · 7 栏并成 4 栏；M 批收成 3 栏。
  *
  * node 环境没有 DOM，`.vue` 只能按源码核 —— 所以核的是**接线**：
  * 栏与 section 对不对得上、链接指向的栏名是不是真有这一栏、撤掉的东西有没有
@@ -57,10 +57,14 @@ const TABS_BLOCK = settings.slice(tabsStart, tabsEnd)
 const DECLARED_KEYS = [...TABS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 /** 模板里每个 `v-show="activeSettingsTab === 'x'"` 的 section（按出现顺序） */
 const SECTION_KEYS = [...template.matchAll(/v-show="activeSettingsTab === '([\w-]+)'"/g)].map(m => m[1])
+const sectionsStart = settings.indexOf('const SETTINGS_SECTIONS = [')
+const sectionsEnd = settings.indexOf(']', sectionsStart)
+const SEARCH_SECTIONS_BLOCK = settings.slice(sectionsStart, sectionsEnd)
+const SEARCH_SECTION_KEYS = [...SEARCH_SECTIONS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 
-describe('设置页 4 栏 · 栏与 section 一一对应', () => {
-  it('声明了 4 栏，键互不重复', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'models', 'data', 'tier'])
+describe('设置页 3 栏 · 栏与 section 一一对应', () => {
+  it('声明了 3 栏，键互不重复', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'data', 'about'])
     expect(new Set(DECLARED_KEYS).size).toBe(DECLARED_KEYS.length)
   })
 
@@ -69,15 +73,15 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
   })
 
   it('每栏都有中文名与图标（导航条是渲染这一份，不是模板里手写死的）', () => {
-    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(4)
-    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(4)
-    expect(TABS_BLOCK).toContain("label: '模型与联网'")
-    expect(TABS_BLOCK).toContain("label: '数据与备份'")
-    expect(TABS_BLOCK).toContain("label: '授权与更新'")
+    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(3)
+    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(3)
+    expect(TABS_BLOCK).toContain("label: '常用'")
+    expect(TABS_BLOCK).toContain("label: '数据'")
+    expect(TABS_BLOCK).toContain("label: '关于'")
   })
 
   it('切栏用 v-show 而不是 v-if（v-if 会把填了一半的表单当场销毁）', () => {
-    expect(SECTION_KEYS).toHaveLength(4)
+    expect(SECTION_KEYS).toHaveLength(3)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
 
@@ -97,11 +101,11 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     for (const k of SECTION_KEYS) expect(DECLARED_KEYS).toContain(k)
   })
 
-  it('导航条四栏等宽，右端与下面的卡片齐平（靠 CSS 撑着，测试只能核规则在不在）', () => {
+  it('导航条三栏等宽，右端与下面的卡片齐平（靠 CSS 撑着，测试只能核规则在不在）', () => {
     // 这条守卫是看图看出来的：el-radio-button 默认按内容宽排，
     // 当年七段实测 116/131/86/116/131/131 —— 控件右端比卡片短 209px，
     // 而外层那个 flex 容器本来就是 920（= 卡片宽），所以**只量容器会量不出来**。
-    // 并成四栏后栏更少、每段更长，不等宽只会更明显。
+    // 并成三栏后栏更少、每段更长，不等宽只会更明显。
     // node 环境量不到真实宽度，这里只能保证那两条规则没被顺手删掉；
     // 真正的几何由临时探针在打包后的 exe 上量过（四段合计 = 卡片宽；探针不入库）。
     const group = settings.slice(settings.indexOf('.settings-nav__group'))
@@ -111,25 +115,32 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     // 窄窗口下先压缩、压不住才换行：min-width 必须允许收缩
     expect(block).toMatch(/min-width:\s*0/)
   })
+
+  it('设置搜索收成 9 个区块，班级与学期只占一个入口', () => {
+    expect(SEARCH_SECTION_KEYS).toHaveLength(9)
+    expect(SEARCH_SECTION_KEYS).toContain('sec-class')
+    expect(SEARCH_SECTION_KEYS).not.toContain('sec-semester')
+    expect(SEARCH_SECTIONS_BLOCK).toContain("title: '班级与学期'")
+    expect(SEARCH_SECTIONS_BLOCK).toContain('学期 摸排')
+  })
 })
 
-describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在', () => {
+describe('设置页 3 栏 · 别的页面跳进来的 ?tab= 必须真的存在', () => {
   it('别名表把老的几个 tab 名接住，认不出来的回第一栏而不是留白', () => {
     // 不逐字钉整张表（下次改个空格就白红一次），改成"抓表 + 逐条断言"。
     const at = settings.indexOf('const LEGACY_TAB_ALIAS = {')
     expect(at, '别名表不见了').toBeGreaterThan(-1)
     const aliasBlock = settings.slice(at, settings.indexOf('}', at) + 1)
 
-    // **只有 net 这条是功能性的**：class / display / common 就算不写别名，
-    // normalizeTab 也会因为"认不出来"回落到第一栏 profile —— 结果一模一样，
-    // 漏了察觉不到。唯独 net 漏掉，`?tab=net` 会静默落到「基本信息」，
-    // 而「网络」这一栏已经不存在了：Feeds.vue 的指路、批次八探针整段
-    // 会全部落在错的地方，控制台一个字都没有。
-    expect(aliasBlock).toMatch(/net:\s*'models'/)
+    // M 批把模型与联网并进「常用」、授权与更新并进「关于」。
+    // 旧地址仍要落到正确的新栏，否则已发出的链接会静默回第一栏。
+    expect(aliasBlock).toMatch(/models:\s*'profile'/)
+    expect(aliasBlock).toMatch(/net:\s*'profile'/)
+    expect(aliasBlock).toMatch(/tier:\s*'about'/)
     expect(aliasBlock).toMatch(/class:\s*'profile'/)
     expect(aliasBlock).toMatch(/display:\s*'profile'/)
     expect(aliasBlock).toMatch(/common:\s*'profile'/)
-    expect(aliasBlock).toMatch(/sys:\s*'tier'/)
+    expect(aliasBlock).toMatch(/sys:\s*'about'/)
     // 别名指向的必须是真栏目（写错成 'modles' 会静默回落到第一栏）
     for (const m of aliasBlock.matchAll(/'([\w-]+)'/g)) {
       expect(DECLARED_KEYS, `别名指向的 '${m[1]}' 不是一栏`).toContain(m[1])
@@ -259,15 +270,31 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
 })
 
 describe('批次六 · 两处"出场条件"必须说得出理由', () => {
-  it('数据迁移卡：没有留底、也没出错时整张卡不出现', () => {
-    expect(template).toMatch(/<el-card v-if="showMigrationCard"/)
-    const c = settings.slice(settings.indexOf('const showMigrationCard'), settings.indexOf('function loadMigrationBackup'))
-    // 三种出场：迁出问题 / 有留底 / 留底读不出来（corrupt、unavailable）
-    expect(c).toContain('migrationProblem.value')
+  it('升级留底不再独占一张卡，只在数据与存储里有东西时露一行', () => {
+    expect(template).not.toContain('id="sec-migrate"')
+    expect(settings).not.toContain('showMigrationCard')
+    expect(settings).not.toContain('recheckMigration')
+
+    const storage = template.slice(
+      template.indexOf('id="sec-storage"'),
+      template.indexOf('</el-card>', template.indexOf('id="sec-storage"'))
+    )
+    expect(storage).toContain('v-if="showMigrationBackupRow"')
+    expect(storage).toContain('{{ migrationBackupText }}')
+    expect(storage).toContain('@click="exportMigrationBackup"')
+    expect(storage).toContain('@click="clearMigrationBackupAsk"')
+
+    const c = settings.slice(settings.indexOf('const showMigrationBackupRow'), settings.indexOf('async function loadMigrationBackup'))
+    // 只因为"升级前自动留底"有东西或异常才出现；迁移失败的重试与当前数据导出在 App.vue 顶部提示条。
     expect(c).toContain("migrationBackup.value.reason !== 'none'")
     // 先用模块缓存同步取一次，别等 onMounted —— 否则会先画出来再抹掉
     // （落点 0.4 换成 IndexedDB 之后，只有缓存能同步给值）
     expect(settings).toMatch(/const migrationBackup = ref\(peekMigrationBackupInfo\(\)\)/)
+
+    const app = read('App.vue')
+    expect(app).toContain('store.migrationError')
+    expect(app).toContain('retryMigration')
+    expect(app).toContain('导出数据留底')
   })
 
   it('换机与备份卡：卡面留两个动词 + 更新前备份那一行（后路不能被折进详情）', () => {

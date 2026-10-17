@@ -6,6 +6,18 @@
 
 <template>
   <div class="batch-bar">
+    <div class="batch-bar__head">
+      <span class="batch-bar__count">
+        <template v-if="selectedCount">已选 <b>{{ selectedCount }}</b> 人</template>
+        <template v-else><b>选择</b></template>
+      </span>
+      <span class="batch-bar__hint">{{ selectedCount ? '将为选中的学生各生成 1 条记录' : '从学生名单里选择，或先全选学生名单' }}</span>
+      <div class="batch-bar__actions">
+        <el-button size="small" :disabled="!allStudentIds.length" @click="selectAllStudents">全选学生名单</el-button>
+        <el-button v-if="selectedCount" size="small" @click="clearSelection">清除选择</el-button>
+      </div>
+    </div>
+
     <div class="batch-bar__pick">
       <el-select
         v-model="selectedIds"
@@ -21,9 +33,9 @@
       >
         <el-option v-for="s in studentOptions" :key="s.id" :label="`${s.name} · ${s.class}${s.gender ? ' · ' + s.gender : ''}`" :value="s.id" />
       </el-select>
-      <el-button type="primary" size="small" :disabled="!selectedIds.length" @click="openDialog">
+      <el-button type="primary" size="small" :disabled="!selectedCount" @click="openDialog">
         <el-icon><Collection /></el-icon> 批量设置
-        <el-tag v-if="selectedIds.length" size="small" round style="margin-left:6px">{{ selectedIds.length }} 人</el-tag>
+        <el-tag v-if="selectedCount" size="small" round style="margin-left:6px">{{ selectedCount }} 人</el-tag>
       </el-button>
     </div>
 
@@ -71,6 +83,7 @@
  */
 import { ref, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { batchOptionIds, batchSelectedNames } from '../../utils/batchSelection'
 
 const props = defineProps({
   studentOptions: { type: Array, default: () => [] }, // [{ id, name, class, gender }]
@@ -83,9 +96,11 @@ const selectedIds = ref([])
 const dialogVisible = ref(false)
 const form = ref({})
 
+const allStudentIds = computed(() => batchOptionIds(props.studentOptions))
 const selectedNames = computed(() =>
-  props.studentOptions.filter(s => selectedIds.value.includes(s.id)).map(s => s.name)
+  batchSelectedNames(props.studentOptions, selectedIds.value)
 )
+const selectedCount = computed(() => selectedNames.value.length)
 
 /**
  * 下拉/单选的候选项：静态数组，或按当前表单值求值的函数 —— 与 EditorModal 的
@@ -123,8 +138,16 @@ watch(dialogVisible, (v) => {
 })
 
 function openDialog () {
-  if (!selectedIds.value.length) return
+  if (!selectedCount.value) return
   dialogVisible.value = true
+}
+
+function selectAllStudents() {
+  selectedIds.value = allStudentIds.value
+}
+
+function clearSelection() {
+  selectedIds.value = []
 }
 
 const isEmptyValue = (v) => v === '' || v == null || (Array.isArray(v) && !v.length)
@@ -161,10 +184,42 @@ async function submit () {
   margin-bottom: 12px;
 }
 
+.batch-bar__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 8px);
+  background: var(--card-2, #fafafa);
+}
+
+.batch-bar__count {
+  font-size: 13px;
+  color: var(--text-1);
+}
+
+.batch-bar__count b {
+  color: var(--accent-ink);
+}
+
+.batch-bar__hint {
+  font-size: 12px;
+  color: var(--text-mute);
+}
+
+.batch-bar__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
 .batch-bar__pick {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-top: 8px;
 }
 
 .batch-bar__footer {

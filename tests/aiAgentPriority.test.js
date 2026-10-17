@@ -5,7 +5,7 @@ import path from 'node:path'
 /**
  * AI 思考开关（阶段 3）的**不变式**：它控制"复杂问题要不要先让本地模型多想一遍"。
  *
- * 为什么用源码断言而不是行为断言：这个开关的读取点有两处（数据层 chatSession、界面 Settings），
+ * 为什么用源码断言而不是行为断言：这个开关的读取点有两处（数据层 chatSession、界面 ModelPanel），
  * 而真正会写错的只有一件事 —— **缺省值**。老用户库里没有 `aiAgentPriority` 这个键，
  * 写成 `!!settings.aiAgentPriority` 会让所有老用户默认**关着**，功能等于没上线，
  * 而且谁都不会发现（界面开关显示关、行为也确实关，自洽得很）。
@@ -27,24 +27,25 @@ const CHAT = read('src/renderer/src/utils/ai/chatSession.js')
 const code = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
 /** 阶段 3 的入口闸门（②c）。三处断言共用它：改了闸门就该三处一起红，逼作者看一眼 */
 const GATE = "if (answer.id !== 'help' && answer.id !== 'writeProposal' && !msgWrite && agentPriorityEnabled())"
-const SETTINGS = read('src/renderer/src/views/Settings.vue')
+const MODEL_PANEL = read('src/renderer/src/components/model/ModelPanel.vue')
 
 describe('AI 思考开关：默认开', () => {
   it('数据层与界面**都用 `!== false` 读**（不是 !!/=== true —— 那会让老用户默认关）', () => {
     expect(CHAT).toContain('store.settings && store.settings.aiAgentPriority !== false')
-    expect(SETTINGS).toContain('store.settings?.aiAgentPriority !== false')
+    expect(MODEL_PANEL).toContain('store.settings?.aiAgentPriority !== false')
   })
 
   it('两处用的是**同一个键名**（写一个读另一个 = 开关点了没反应）', () => {
-    expect(SETTINGS).toContain('aiAgentPriority: !!v')
+    expect(MODEL_PANEL).toContain('aiAgentPriority: !!v')
     // 写入必须走 markDirty('settings')：否则重启就丢（settings 是随备份走的那份）
-    const write = SETTINGS.slice(SETTINGS.indexOf('aiAgentPriority: !!v'))
+    const write = MODEL_PANEL.slice(MODEL_PANEL.indexOf('aiAgentPriority: !!v'))
     expect(write.slice(0, 200)).toContain("markDirty('settings')")
   })
 
-  it('开关在设置页真的渲染出来了（不是只写了逻辑没挂界面）', () => {
-    expect(SETTINGS).toContain('v-model="agentFirst"')
-    expect(SETTINGS).toContain('AI 思考（复杂问题先让本地模型多想一遍）')
+  it('开关在模型面板真的渲染出来了（不是只写了逻辑没挂界面）', () => {
+    expect(MODEL_PANEL).toContain('v-model="agentFirst"')
+    expect(MODEL_PANEL).toContain('AI 思考')
+    expect(MODEL_PANEL).toContain('复杂问题先让本地模型多想一遍')
   })
 
   it('Agent 优先**排在规则答案之后**：规则答案先算好，才有可回退的底线', () => {

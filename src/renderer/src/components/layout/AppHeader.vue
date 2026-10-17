@@ -7,6 +7,17 @@
 <template>
   <el-header class="app-header" height="56px">
     <div class="header-left">
+      <el-button
+        v-if="previousPagePath"
+        link
+        class="header-back-btn"
+        :aria-label="`返回${previousPageLabel || '上一页'}`"
+        :title="`返回${previousPageLabel || '上一页'}`"
+        @click="goBackPage"
+      >
+        <el-icon :size="16" aria-hidden="true"><ArrowLeft /></el-icon>
+        <span>返回</span>
+      </el-button>
       <el-breadcrumb separator="/">
         <el-breadcrumb-item :to="{ path: '/home' }">首页</el-breadcrumb-item>
         <el-breadcrumb-item v-if="currentPageLabel">{{ currentPageLabel }}</el-breadcrumb-item>
@@ -102,6 +113,7 @@ import { getMenus } from '../../domains/registry'
 import { visibleByTier } from '../../features/useFeature'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
 import { listNotifications, unreadCount, ackAll, ackOne, markAllSeen, onNotifyChange } from '../../utils/notifyCenter'
+import { previousPagePath } from '../../utils/navigationHistory'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
 import TrialBadge from './TrialBadge.vue'
 
@@ -117,14 +129,23 @@ onBeforeUnmount(() => stopSystemWatch?.())
 
 const themeLabel = computed(() => (isDark.value ? '深色模式' : '浅色模式'))
 
-const currentPageLabel = computed(() => {
+function pageLabelOf(path) {
   for (const group of getMenus({ allow: visibleByTier })) {
     for (const item of group.items) {
-      if (item.path === route.path) return item.label
+      if (item.path === path) return item.label
     }
   }
   return ''
-})
+}
+
+const currentPageLabel = computed(() => pageLabelOf(route.path))
+const previousPageLabel = computed(() => pageLabelOf(previousPagePath.value))
+
+function goBackPage() {
+  if (previousPagePath.value && route.path !== previousPagePath.value) {
+    router.push(previousPagePath.value)
+  }
+}
 
 // —— 通知 ——
 // notifyCenter 的通知数组是**模块级普通数组**，不是响应式源。tick 是它在本组件里的
@@ -217,7 +238,19 @@ function handleThemeChange(pref) {
 .header-left {
   display: flex;
   align-items: center;
+  gap: 10px;
   min-width: 0;
+}
+
+.header-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--text-2, #555);
+}
+.header-back-btn:hover {
+  color: var(--el-color-primary);
 }
 
 .header-right {

@@ -49,47 +49,6 @@
       </div>
     </div>
 
-    <!-- ============ 可审计链路 ============ -->
-    <el-card shadow="never" class="pipe-card">
-      <template #header>
-        <div class="card-header">
-          <span><el-icon><Share /></el-icon> AI 只把你的数字改写成通顺的话</span>
-        </div>
-      </template>
-      <!-- 批次九：链路图和那段校验说明是"想深究时才看"的东西，折进详情。
-           卡片标题从「可审计 AI 链路（数据全在本机）」换成一句人话 ——
-           老师要的是"这句话谁说的、算得对不对"，不是"链路"这个词。 -->
-      <el-collapse class="fold">
-        <el-collapse-item name="pipe">
-          <template #title>
-            <span class="fold__title">这两步分别做了什么（技术说明）</span>
-          </template>
-          <div class="pipeline">
-            <div class="pipe-step">
-              <div class="pipe-step__head">
-                <div class="pipe-icon pipe-icon--1"><el-icon :size="16"><DataAnalysis /></el-icon></div>
-                <div class="pipe-title">① 先算数</div>
-              </div>
-              <div class="pipe-desc">算数字：成绩得分率 · 出勤率 · 谈话人次 · 逾期任务 · 预警计数</div>
-            </div>
-            <div class="pipe-arrow"><span>→</span></div>
-            <div class="pipe-step pipe-step--hot">
-              <div class="pipe-step__head">
-                <div class="pipe-icon pipe-icon--2"><el-icon :size="16"><Cpu /></el-icon></div>
-                <div class="pipe-title">② 再说成人话</div>
-              </div>
-              <div class="pipe-desc">把已核实的结论说成人话（逐字校验数字与姓名）</div>
-            </div>
-          </div>
-          <div class="pipe-note">
-            <el-icon><InfoFilled /></el-icon>
-            模型只能改写，不能凭空添数字：它看到的每个数字都来自左边这一步，写完还会再核对一遍，多出数字就退回原始结论 —— 想编都编不出来。
-            <strong>带学生姓名的结论不送进模型</strong>，直接展示原样算出来的结论。
-          </div>
-        </el-collapse-item>
-      </el-collapse>
-    </el-card>
-
     <!-- ============ 模型档位 ============ -->
     <el-card shadow="never" class="tier-card">
       <template #header>
@@ -98,22 +57,27 @@
           <span class="tier-hint">切换即自动加载；换档会释放旧模型内存</span>
         </div>
       </template>
-      <!-- 跑在最低档（轻量档）时的升级提示。
-           先把"功能可用"说在前面：轻量档**不缺功能**，只是措辞不如大档通顺 ——
-           否则这句提示读起来像"你现在这个是残废版"。
-           注意别写成"内置"：模型三档都不随包（见 electron-builder.yml 文件头），
-           用户看到"内置"会以为装完就有、不用下载。 -->
+      <div class="model-pref">
+        <div class="model-pref__text">
+          <span class="model-pref__title">AI 思考</span>
+          <span class="model-pref__desc">复杂问题先让本地模型多想一遍，规则答案仍作底线；轻量档不会自动启用。</span>
+        </div>
+        <el-switch v-model="agentFirst" aria-label="复杂问题先让本地模型多想一遍" />
+      </div>
+      <!-- 跑在最低档（轻量档）时的升级提示。这里说清当前状态和可选动作，
+           不再用"功能够不够"这类判断替用户下结论。注意别写成"内置"：模型三档
+           都不随包（见 electron-builder.yml 文件头），用户看到"内置"会以为装完就有。 -->
       <div v-if="currentIsLowest" class="tier-advice">
         <el-icon class="tier-advice__icon"><InfoFilled /></el-icon>
         <span class="tier-advice__text">
           <template v-if="upgradeTarget">
-            当前使用的是轻量档模型，功能可用；部署{{ upgradeTarget.name }}（{{ upgradeTarget.displayName }}）可获得更通顺的回答。
+            当前使用的是轻量档模型；部署{{ upgradeTarget.name }}（{{ upgradeTarget.displayName }}）可提升长文本回答的稳定性。
           </template>
           <template v-else-if="upgradeBlockedText">
-            当前使用的是轻量档模型，功能可用。{{ upgradeBlockedText }}。
+            当前使用的是轻量档模型。{{ upgradeBlockedText }}。
           </template>
           <template v-else>
-            当前使用的是轻量档模型，功能可用。
+            当前使用的是轻量档模型。
           </template>
         </span>
         <el-button
@@ -450,6 +414,19 @@ const status = ref({ state: 'idle', error: '', info: null })
 const loading = ref(false)
 /** 本地润色开关（全项目仅此一个，localStorage 持久化；兼管启动预热） */
 const narrationEnabled = ref(true)
+/**
+ * AI 思考（阶段 3）：复杂问题先让本地模型多想一遍，默认开。
+ *
+ * 读法与 chatSession.agentPriorityEnabled 一字不差（`!== false`）：老用户库里
+ * 没有这个键，缺省必须是"开"。
+ */
+const agentFirst = computed({
+  get: () => store.settings?.aiAgentPriority !== false,
+  set: (v) => {
+    store.settings = { ...store.settings, aiAgentPriority: !!v }
+    store.markDirty('settings')
+  }
+})
 
 // ---------- 模型档位 ----------
 const tiers = ref([])
@@ -1016,8 +993,7 @@ onBeforeUnmount(() => {
 
 /* ---------- 详情折叠（批次九）----------
    技术说明的入口。标题统一用 .fold__title，与 Settings.vue 里 .details-title 同一套
-   （插槽内容带父组件的 scoped 属性，不需要 :deep）。
-   .fold 出现在 pipe-card / hw-card / tier-card / spec-card 四处，不缩进卡面留白。 */
+   （插槽内容带父组件的 scoped 属性，不需要 :deep）。 */
 .fold { margin-top: var(--sp-3); }
 .fold__title { font-size: var(--fs-sm); color: var(--text-2); font-weight: var(--weight-md); }
 
@@ -1037,21 +1013,17 @@ onBeforeUnmount(() => {
 .hw-card__why { font-size: var(--fs-xs); color: var(--text-2); flex: 1 1 180px; }
 .hw-card__current { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--success-ink); }
 
-/* ---------- 链路图 ---------- */
-.pipeline { display: flex; align-items: stretch; gap: var(--sp-2); }
-.pipe-step { flex: 1; padding: var(--sp-3); border-radius: var(--r-sm); background: var(--card-2); border: 1px solid var(--line); }
-.pipe-step--hot { border-color: var(--accent-line); background: var(--accent-soft); }
-.pipe-step__head { display: flex; align-items: center; gap: var(--sp-2); }
-.pipe-icon { width: 26px; height: 26px; border-radius: var(--r-xs); display: flex; align-items: center; justify-content: center; color: #fff; }
-.pipe-icon--1 { background: var(--info); }
-.pipe-icon--2 { background: var(--accent); }
-.pipe-title { font-size: var(--fs-body); font-weight: var(--weight-md); color: var(--text-1); }
-.pipe-desc { margin-top: var(--sp-2); font-size: var(--fs-xs); color: var(--text-3); line-height: 1.6; }
-.pipe-arrow { display: flex; align-items: center; color: var(--text-mute); font-size: var(--fs-h3); }
-.pipe-note { display: flex; align-items: flex-start; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--bg-sunken); font-size: var(--fs-xs); color: var(--text-2); line-height: 1.7; }
-
 /* ---------- 档位 ---------- */
 .tier-hint { font-size: var(--fs-xs); color: var(--text-3); }
+.model-pref {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  margin-bottom: var(--sp-3); padding: var(--sp-3);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.model-pref__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.model-pref__title { font-size: var(--fs-sm); font-weight: var(--weight-md); color: var(--text-1); }
+.model-pref__desc { font-size: var(--fs-xs); color: var(--text-3); line-height: 1.6; }
 .tier-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--sp-3); }
 .tier-item { padding: var(--sp-3); border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: var(--sp-2); }
 .tier-item--current { border-color: var(--accent-line); background: var(--accent-soft); }
@@ -1103,7 +1075,7 @@ onBeforeUnmount(() => {
 
 /* ---------- 试玩 + 规格 ---------- */
 .hub-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: var(--sp-4); align-items: start; }
-@media (max-width: 980px) { .hub-grid, .pipeline { grid-template-columns: 1fr; flex-direction: column; } }
+@media (max-width: 980px) { .hub-grid { grid-template-columns: 1fr; } }
 .trial-body { display: flex; flex-direction: column; gap: var(--sp-3); }
 .trial-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .trial-hint { font-size: var(--fs-xs); color: var(--text-3); }

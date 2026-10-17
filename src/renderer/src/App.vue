@@ -132,7 +132,10 @@ import StartupGate from './components/startup/StartupGate.vue'
 import { startUpdateWatch } from './utils/updaterClient'
 import { startNowTick, stopNowTick, today as todayTick } from './utils/nowTick'
 import { markBoot } from './utils/bootTiming'
-import { useFeature } from './features/useFeature'
+import { useFeature, visibleByTier } from './features/useFeature'
+import { getMenus } from './domains/registry'
+import { menuPathSet, navigationShortcutItems, recordNavigationVisit } from './utils/navigationPrefs'
+import { recordPageNavigation } from './utils/navigationHistory'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
 import { scanNotifications, desktopNotify } from './utils/notifyCenter'
@@ -351,6 +354,12 @@ const KEEP_ALIVE_VIEWS = ['Students', 'Scores', 'Talks', 'Warnhelp', 'Attendance
 
 const mainRef = ref(null)
 
+function rememberNavigationPath(path = route.path) {
+  const visiblePaths = menuPathSet(getMenus({ allow: visibleByTier }))
+  recordNavigationVisit(store, path, visiblePaths)
+  recordPageNavigation(path, visiblePaths)
+}
+
 /**
  * 切页时把内容区滚回顶部。
  *
@@ -366,6 +375,10 @@ watch(() => route.fullPath, () => {
     const el = mainRef.value?.$el
     if (el) el.scrollTop = 0
   })
+})
+
+watch(() => route.path, (path) => {
+  if (store.dbReady) rememberNavigationPath(path)
 })
 
 /**
@@ -403,12 +416,12 @@ function trialNotify(r) {
   if (r.notice === 'expired-today') {
     if (trialNoticeToday() === 'expired-today:' + today) return
     markTrialNotice('expired-today:' + today)
-    // tab 落到设置页的「授权与升级」那一栏（批次六前这个参数是死链：设置页不读它）
+    // tab 落到设置页的「关于」那一栏（批次六前这个参数是死链：设置页不读它）
     ElMessageBox.confirm(
       '30 天体验版试用已到期，功能已回落到基础版（你的数据全部保留）。输入激活码可立即恢复对应档位。',
       '试用到期',
       { confirmButtonText: '输入激活码', cancelButtonText: '知道了', type: 'warning' }
-    ).then(() => router.push({ path: '/settings', query: { tab: 'tier' } })).catch(() => {})
+    ).then(() => router.push({ path: '/settings', query: { tab: 'about' } })).catch(() => {})
     return
   }
   const map = { 'left-7': '还剩 7 天', 'left-3': '还剩 3 天', 'left-1': '明天到期' }
@@ -454,6 +467,7 @@ onMounted(async () => {
   }
   // 数据可用时刻（J6）：dbReady 往往才是"看起来卡住"的那一段
   markBoot('dbReady')
+  rememberNavigationPath(route.path)
   try {
     // 写不进桶时（配额满）**不清主记录里的照片**，但这件事必须说出来 ——
     // 否则用户看到的是「照片某天自己没了」（评审 0.3）。
@@ -499,6 +513,39 @@ function isTypingTarget (el) {
     || el.isContentEditable === true
 }
 
+function isVisibleElement(el) {
+  if (!el || typeof el.getBoundingClientRect !== 'function') return false
+  const rect = el.getBoundingClientRect()
+  const style = window.getComputedStyle(el)
+  return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'
+}
+
+function focusPageSearch() {
+  const candidates = document.querySelectorAll(
+    '.app-main input[placeholder*="搜索"], .app-main input[aria-label*="搜索"], .app-main textarea[placeholder*="搜索"], .app-main [role="searchbox"]'
+  )
+  for (const el of candidates) {
+    if (!isVisibleElement(el) || el.disabled) continue
+    el.focus()
+    if (typeof el.select === 'function') el.select()
+    return true
+  }
+  return false
+}
+
+function triggerPageNewAction() {
+  const candidates = document.querySelectorAll('.app-main button, .app-main [role="button"]')
+  for (const el of candidates) {
+    const text = String(el.textContent || '').trim()
+    const disabled = el.disabled || el.getAttribute('aria-disabled') === 'true' || el.classList?.contains('is-disabled')
+    if (disabled || !isVisibleElement(el)) continue
+    if (!/^(新增|新建|添加|登记|录入)/.test(text)) continue
+    el.click()
+    return true
+  }
+  return false
+}
+
 function onGlobalKeydown (e) {
   if (isTypingTarget(e.target)) return
   if (e.key === '?' || ((e.ctrlKey || e.metaKey) && (e.key === '/'))) {
@@ -506,10 +553,17 @@ function onGlobalKeydown (e) {
     shortcutHelpVisible.value = !shortcutHelpVisible.value
     return
   }
-  // Alt + 1..9：跳转常用页面（与 ShortcutHelp 面板里列出的那 9 项一一对应）
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === '/') {
+    if (focusPageSearch()) e.preventDefault()
+    return
+  }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'n' || e.key === 'N')) {
+    if (triggerPageNewAction()) e.preventDefault()
+    return
+  }
+  // Alt + 1..9：跳转当前导航前 9 项（置顶 / 最近访问优先，与 ShortcutHelp 动态展示一致）
   if (e.altKey && e.key >= '1' && e.key <= '9') {
-    const routes = ['/home', '/students', '/tasks', '/talks', '/scores', '/attendance', '/dorm', '/settings', '/health']
-    const target = routes[Number(e.key) - 1]
+    const target = navigationShortcutItems(getMenus({ allow: visibleByTier }), store.settings)[Number(e.key) - 1]?.path
     if (target && router.currentRoute.value.path !== target) {
       e.preventDefault()
       router.push(target)

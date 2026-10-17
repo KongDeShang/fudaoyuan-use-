@@ -117,7 +117,7 @@ describe('答不上来时：「看档位对比」出口', () => {
     const start = TPL.indexOf('chat-welcome__notice')
     const block = TPL.slice(start, TPL.indexOf('</div>', TPL.indexOf('看档位对比', start)))
     expect(block).toContain('升级档位')
-    expect(block).toContain("query: { tab: 'models' }")
+    expect(block).toContain("query: { tab: 'profile' }")
     expect(block).toContain('showTierDoc')
   })
 

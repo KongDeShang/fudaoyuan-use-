@@ -207,24 +207,38 @@
       <template #header>
         <span>考勤异常记录{{ selectedStudent ? ` · ${selectedStudent.name}` : '' }}</span>
       </template>
-      <div v-if="filteredRecords.length" class="att-records">
-        <div v-for="r in renderedRecords" :key="r.id" class="att-record">
-          <StatusBadge :label="recType(r)" :variant="typeVariant(recType(r))" />
-          <div class="att-record__info">
-            <div class="att-record__student">{{ recStudent(r) }}</div>
-            <div class="att-record__course">{{ recCourse(r) || '（时间段请假）' }}</div>
-            <div class="att-record__meta">{{ recDateRange(r) }} · {{ recPeriodRange(r) }}</div>
-            <div v-if="recReason(r)" class="att-record__reason">{{ recReason(r) }}</div>
-          </div>
-          <div class="att-record__actions">
-            <el-button link size="small" @click="openEdit(r)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
-          </div>
-        </div>
-        <!-- 分页哨兵：滚到这里再追加一页。记录耗光后它自己消失，不会空转 -->
-        <div v-if="renderedCount < filteredRecords.length" ref="loadMoreEl" style="height: 1px"></div>
-        <div v-else class="att-records__end">共 {{ filteredRecords.length }} 条，已全部显示</div>
-      </div>
+      <template v-if="filteredRecords.length">
+        <BatchUpdateBar
+          :count="selectedIds.length"
+          :fields="batchFields"
+          label="考勤记录"
+          @submit="onBatchSubmit"
+          @clear="recordTableRef?.clear()"
+          @select-page="recordTableRef?.selectPage()"
+          @select-all="recordTableRef?.selectFiltered()"
+        />
+        <RecordTable
+          ref="recordTableRef"
+          state-key="attendance.records"
+          v-model:selected="selectedIds"
+          :records="filteredRecords"
+          :columns="tableColumns"
+          :row-actions="rowActions"
+          :page-size="200"
+          empty-text="没有符合条件的考勤异常记录"
+        >
+          <template #col:studentName="{ row }">
+            <span>{{ recStudent(row) || '—' }}</span>
+          </template>
+          <template #col:type="{ row }">
+            <StatusBadge :label="recType(row)" :variant="typeVariant(recType(row))" />
+          </template>
+          <template #col:course="{ row }">{{ recCourse(row) || '（时间段请假）' }}</template>
+          <template #col:dateRange="{ row }">{{ recDateRange(row) }}</template>
+          <template #col:periodRange="{ row }">{{ recPeriodRange(row) }}</template>
+          <template #col:reason="{ row }">{{ recReason(row) || '—' }}</template>
+        </RecordTable>
+      </template>
       <EmptyState v-else icon="CircleCheck" title="暂无异常记录" description="默认全员正常上课，有请假 / 缺勤 / 迟到时才登记" />
     </el-card>
 
@@ -249,7 +263,7 @@
 
 <script setup>
 defineOptions({ name: 'Attendance' })
-import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today, toDateStr, uid, weekOfDate, weekRangeOf } from '../utils/dates'
@@ -257,10 +271,13 @@ import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPer
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
+import { applyBatchUpdate } from '../utils/batchUpdate'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
+import RecordTable from '../components/table/RecordTable.vue'
+import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
 
@@ -320,6 +337,49 @@ const formFields = [
   { key: 'course', label: '课程', type: 'input', placeholder: '按课请假自动填入；连续多天请假可留空' },
   { key: 'reason', label: '请假理由 / 说明', type: 'textarea', rows: 2, required: true }
 ]
+
+const tableColumns = [
+  { key: 'studentName', label: '学生', minWidth: 180 },
+  { key: 'type', label: '类型', width: 100, sortable: true },
+  { key: 'course', label: '课程', minWidth: 150 },
+  { key: 'dateRange', label: '日期', width: 170, sortable: true, sortValue: attStartDate },
+  { key: 'periodRange', label: '节次', width: 110 },
+  { key: 'reason', label: '说明', minWidth: 180 }
+]
+const rowActions = [
+  { key: 'edit', label: '编辑', handler: row => openEdit(row) },
+  { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }
+]
+
+const recordTableRef = ref(null)
+const selectedIds = ref([])
+const batchFields = formFields
+  .filter(f => f.key !== 'studentName' && f.type !== 'group')
+  .map(f => f.key === 'reason' ? { ...f, required: false } : f)
+const fieldLabelOf = (key) => (formFields.find(f => f.key === key) || {}).label || key
+
+function onBatchSubmit({ patch }) {
+  let r
+  try {
+    r = applyBatchUpdate(store, {
+      collection: 'attendance', ids: selectedIds.value, patch,
+      label: '考勤', fieldLabel: fieldLabelOf
+    })
+  } catch (e) {
+    ElMessage.error(e.message || '批量修改失败')
+    return
+  }
+  if (!r.changed) {
+    ElMessage.warning('勾选的记录里没有需要改的（要改的值和现在一样）')
+    return
+  }
+  ElMessage.success(
+    `已修改 ${r.updated} 条考勤记录` +
+    (r.missing ? `，另有 ${r.missing} 条已不存在` : '') +
+    '，可在「操作日志」里整体撤销'
+  )
+  recordTableRef.value?.clear()
+}
 
 const studentOptions = computed(() => {
   return store.students
@@ -610,47 +670,6 @@ const filteredRecords = computed(() => {
   if (filterType.value) list = list.filter(a => recType(a) === filterType.value)
   if (filterClass.value) list = list.filter(a => (a.className || store.classOf(a.studentName)) === filterClass.value)
   return list.sort((a, b) => String(attStartDate(b)).localeCompare(String(attStartDate(a))))
-})
-
-// ---- 分页渲染（与 Students.vue 同一套做法）----
-// 一次只画一页，底部哨兵进入视口再追加。行数上千时全量渲染会让切换筛选明显卡顿。
-const RECORD_PAGE_SIZE = 60
-const renderedCount = ref(RECORD_PAGE_SIZE)
-const renderedRecords = computed(() => filteredRecords.value.slice(0, renderedCount.value))
-const loadMoreEl = ref(null)
-let loadMoreObserver = null
-
-function ensureObserve() {
-  nextTick(() => {
-    if (loadMoreEl.value && loadMoreObserver) {
-      loadMoreObserver.disconnect()
-      loadMoreObserver.observe(loadMoreEl.value)
-    }
-  })
-}
-// 换筛选就回到第一页并重连观察器：哨兵可能因"结果不足一页"没渲染出来，
-// 结果一变它又出现了，旧观察器不会自己找回来（哨兵出现了却没人看它）。
-watch([selectedStudentId, filterType, filterClass], () => {
-  renderedCount.value = RECORD_PAGE_SIZE
-  ensureObserve()
-})
-
-onMounted(() => {
-  if (typeof IntersectionObserver === 'undefined') return
-  loadMoreObserver = new IntersectionObserver((entries) => {
-    for (const en of entries) {
-      if (en.isIntersecting && renderedCount.value < filteredRecords.value.length) {
-        renderedCount.value = Math.min(renderedCount.value + RECORD_PAGE_SIZE, filteredRecords.value.length)
-      }
-    }
-  }, { rootMargin: '200px 0px' })
-  ensureObserve()
-})
-// 本页不在 KEEP_ALIVE_VIEWS 里，离开路由就卸载。观察器此刻还攥着那个即将
-// 被丢弃的哨兵节点不放，主动断开（Students.vue 被缓存住，走的是 onActivated）。
-onUnmounted(() => {
-  loadMoreObserver?.disconnect()
-  loadMoreObserver = null
 })
 
 function statOf(type) {

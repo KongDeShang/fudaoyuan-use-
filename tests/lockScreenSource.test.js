@@ -27,6 +27,7 @@ const read = (rel) => readFileSync(join(RENDERER_SRC, rel), 'utf8')
 const LOCK_SCREEN = read('components/startup/LockScreen.vue')
 const SETTINGS = read('views/Settings.vue')
 const EBRIDGE_SRC = read('utils/ebridge.js')
+const LOCK_PREVIEW = readFileSync(join(here, '..', 'src', 'renderer', 'public', 'lock-preview.html'), 'utf8')
 // 取到**最后一个** </template>：组件里有若干内层 `<template v-if>`，
 // 用第一个会把切片截在 setup1 那一块里，后面那些面板根本扫不到。
 const TEMPLATE = LOCK_SCREEN.slice(
@@ -64,6 +65,21 @@ describe('界面锁屏：那几处死代码已经清掉', () => {
 
   it('界面锁相关的模板里没有「挡位」这类错别字（文案是用户要读的）', () => {
     expect(TEMPLATE).not.toContain('挡位')
+  })
+})
+
+describe('界面锁屏：v2.5.0 输入体验与首屏说明', () => {
+  it('PIN 是键盘驱动的分格输入，不新增屏幕数字键盘', () => {
+    expect(TEMPLATE).toContain('class="pin-entry"')
+    expect(TEMPLATE).toContain('data-testid="enter-pin-cells"')
+    expect(TEMPLATE).not.toMatch(/<button[^>]*>\s*[0-9]\s*<\/button>/)
+    expect(TEMPLATE).not.toContain('pin-keypad')
+  })
+
+  it('首设说明已减重：不在第一屏展开数据库工具细节', () => {
+    expect(TEMPLATE).toContain('界面锁只保护打开应用时的访问，不加密本机数据；设置后会生成找回码。')
+    expect(TEMPLATE).not.toContain('SQLite')
+    expect(TEMPLATE).toContain('界面锁不是文件加密')
   })
 })
 
@@ -107,6 +123,22 @@ describe('界面锁：设置页真的能开 / 改 / 关（这是审计里"无法
   it('启动画面上的称呼在设置页可改（原先只在首启能填，写错没处改）', () => {
     expect(SETTINGS).toContain('lockNameDraft')
     expect(SETTINGS).toContain('saveLockName')
+  })
+})
+
+describe('界面锁预览页：不能漂回旧流程', () => {
+  it('预览页同步到找回码流程与相对素材路径', () => {
+    expect(LOCK_PREVIEW).toContain('找回码')
+    expect(LOCK_PREVIEW).toContain('PIN（4~6 位数字）')
+    expect(LOCK_PREVIEW).toContain('src="./lock_bg_dynamic.mp4"')
+    expect(LOCK_PREVIEW).toContain('src="./lock_app_icon.png"')
+    expect(LOCK_PREVIEW).not.toContain('src="/lock_bg_dynamic.mp4"')
+    expect(LOCK_PREVIEW).not.toContain('src="/lock_app_icon.png"')
+  })
+
+  it('预览页不再承诺旧的「设置 → 应用锁」入口', () => {
+    expect(LOCK_PREVIEW).not.toContain('设置 → 应用锁')
+    expect(LOCK_PREVIEW).toContain('设置 → 基本信息 → 界面锁')
   })
 })
 

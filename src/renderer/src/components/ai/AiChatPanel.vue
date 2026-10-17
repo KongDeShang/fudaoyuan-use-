@@ -111,7 +111,7 @@
           <strong>不装模型也能用</strong>：学生查询、统计、预警问答由规则引擎直接回答。
           装本地模型后增加：复杂分析、自然语言改数据 —— 随时可在设置里下载；
           档位不够的话，也可以升级档位用更大的模型。
-          <router-link :to="{ path: '/settings', query: { tab: 'models' } }">
+          <router-link :to="{ path: '/settings', query: { tab: 'profile' } }">
             下载本地模型
           </router-link>
           <!-- 两个出口并列：一个是"现在就能修好的"（装模型），一个是"要不要换个档位"。
@@ -1003,7 +1003,7 @@ async function showTierDoc() {
 }
 
 /**
- * 去「设置 → 模型与联网」下载更大的本地模型（应用内跳转，不开浏览器）。
+ * 去「设置 → 常用」下载更大的本地模型（应用内跳转，不开浏览器）。
  *
  * 与 showTierDoc 是**两个出口，不能合并**：这一条解决的问题是"你本机只装了轻量档，
  * 而你的档位本来就允许下载更大的" —— 用户点两下、等下载就能自己修好，**不用花钱**。
@@ -1011,7 +1011,7 @@ async function showTierDoc() {
  * 该走哪一条由话术层决定（`answerBuilders.tierGapRemedy`），这里只负责照做。
  */
 function goDownloadModel() {
-  router.push({ path: '/settings', query: { tab: 'models' } })
+  router.push({ path: '/settings', query: { tab: 'profile' } })
 }
 
 function send() {

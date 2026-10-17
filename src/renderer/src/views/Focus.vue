@@ -9,10 +9,10 @@
     <div class="page-header">
       <h2 class="page-title">重点学生</h2>
       <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+  <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
   </el-select>
-        <el-select v-model="filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 170px">
+        <el-select v-model="ui.filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 170px">
           <!-- 原先这里写死了三行「一级 (L1)」这样的标签：值是对的，但把内部代号
                露给了用户 —— 而 focusLevel.js 存在的**全部理由**就是"数据层存 L1/L2/L3，
                给用户看的地方一律换成中文"。档案抽屉与表单早就是中文了，只剩这个筛选栏。
@@ -44,23 +44,35 @@
     </div>
 
     <el-card shadow="hover">
-      <div v-if="filteredRecords.length" class="focus-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="focus-item" :class="`focus-item--${record.level}`">
-          <AvatarChip :name="record.studentName" size="small" />
-          <div class="focus-item__info">
-            <div class="focus-item__category">
-              <span v-if="record.date" class="focus-item__date">{{ record.date }}</span>
-              {{ record.category }} · {{ record.reason || '未填写原因' }}
-            </div>
-            <div v-if="record.measures" class="focus-item__measures">干预措施：{{ record.measures }}</div>
-          </div>
-          <StatusBadge :label="focusLevelLabel(record.level)" :variant="record.level === 'L1' ? 'danger' : record.level === 'L2' ? 'warning' : 'info'" />
-          <div class="focus-item__actions">
-            <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
-          </div>
-        </div>
-      </div>
+      <template v-if="filteredRecords.length">
+        <BatchUpdateBar
+          :count="selectedIds.length"
+          :fields="batchFields"
+          label="关注记录"
+          @submit="onBatchSubmit"
+          @clear="recordTableRef?.clear()"
+          @select-page="recordTableRef?.selectPage()"
+          @select-all="recordTableRef?.selectFiltered()"
+        />
+        <RecordTable
+          ref="recordTableRef"
+          state-key="focus.records"
+          v-model:selected="selectedIds"
+          :records="filteredRecords"
+          :columns="tableColumns"
+          :row-actions="rowActions"
+          :page-size="200"
+          empty-text="没有符合条件的重点关注记录"
+        >
+          <template #col:studentName="{ row }">
+            <AvatarChip :name="row.studentName || ''" :gender="store.genderOf(row.studentName)" size="small" />
+          </template>
+          <template #col:className="{ row }">{{ store.classOf(row.studentName) || '—' }}</template>
+          <template #col:level="{ row }">
+            <StatusBadge :label="focusLevelLabel(row.level) || '未分级'" :variant="focusLevelVariant(row.level)" />
+          </template>
+        </RecordTable>
+      </template>
       <EmptyState v-else icon="View" title="暂无重点学生" description="点击上方按钮新增关注学生">
         <template #action><el-button type="primary" @click="openAdd">新增关注</el-button></template>
       </EmptyState>
@@ -72,8 +84,11 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { useViewState } from '../utils/useViewState'
+import { applyBatchUpdate } from '../utils/batchUpdate'
 import { focusLevelLabel, FOCUS_LEVEL_OPTIONS } from '../utils/focusLevel'
 import { FOCUS_CATEGORIES } from '../utils/constants/dict'
 import { today } from '../utils/dates'
@@ -82,11 +97,11 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import RecordTable from '../components/table/RecordTable.vue'
+import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
-
-const filterClass = ref('')
-const filterLevel = ref('')
+const ui = useViewState('focus', { filterClass: '', filterLevel: '' })
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'focus',
@@ -109,25 +124,47 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
+function focusLevelVariant(level) {
+  if (level === 'L1') return 'danger'
+  if (level === 'L2') return 'warning'
+  return 'info'
+}
+
+const tableColumns = [
+  { key: 'studentName', label: '学生', minWidth: 150 },
+  { key: 'className', label: '班级', width: 130 },
+  { key: 'date', label: '关注日期', width: 120, sortable: true },
+  { key: 'category', label: '关注类别', width: 120 },
+  { key: 'level', label: '关注级别', width: 120, sortable: true },
+  { key: 'reason', label: '原因', minWidth: 180 },
+  { key: 'measures', label: '干预措施', minWidth: 180 }
+]
+const rowActions = [
+  { key: 'edit', label: '编辑', handler: row => openEdit(row) },
+  { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }
+]
+
 // 筛选：下面名单与顶部统计的唯一数据源
 const filteredRecords = computed(() => {
   let list = [...store.focus]
-  if (filterLevel.value) list = list.filter(f => f.level === filterLevel.value)
-if (filterClass.value) list = list.filter(f => store.classOf(f.studentName) === filterClass.value)
+  if (ui.filterLevel) list = list.filter(f => f.level === ui.filterLevel)
+  if (ui.filterClass) list = list.filter(f => store.classOf(f.studentName) === ui.filterClass)
   return list.sort((a, b) => {
     const order = { L1: 0, L2: 1, L3: 2 }
-    return (order[a.level] ?? 3) - (order[b.level] ?? 3)
+    const byLevel = (order[a.level] ?? 3) - (order[b.level] ?? 3)
+    if (byLevel) return byLevel
+    return String(b.date || '').localeCompare(String(a.date || ''))
   })
 })
 
 // 生效中的筛选项（给 StatScopeTag）：说明上面那三个数是按什么算的，点 ✕ 一次清空
 const scopeFilters = computed(() => [
-  { label: '班级', value: filterClass.value },
-  { label: '关注级别', value: filterLevel.value }
+  { label: '班级', value: ui.filterClass },
+  { label: '关注级别', value: ui.filterLevel }
 ])
 function clearFilters() {
-  filterClass.value = ''
-  filterLevel.value = ''
+  ui.filterClass = ''
+  ui.filterLevel = ''
 }
 
 // 顶部三个数：与下面的名单同一份记录（原先读的是未经筛选的 store.focus，
@@ -137,6 +174,34 @@ function clearFilters() {
 const l1Count = computed(() => filteredRecords.value.filter(f => f.level === 'L1').length)
 const l2Count = computed(() => filteredRecords.value.filter(f => f.level === 'L2').length)
 const l3Count = computed(() => filteredRecords.value.filter(f => f.level === 'L3').length)
+
+const recordTableRef = ref(null)
+const selectedIds = ref([])
+const batchFields = formFields.filter(f => f.key !== 'studentName')
+const fieldLabelOf = (key) => (formFields.find(f => f.key === key) || {}).label || key
+
+function onBatchSubmit({ patch }) {
+  let r
+  try {
+    r = applyBatchUpdate(store, {
+      collection: 'focus', ids: selectedIds.value, patch,
+      label: '关注', fieldLabel: fieldLabelOf
+    })
+  } catch (e) {
+    ElMessage.error(e.message || '批量修改失败')
+    return
+  }
+  if (!r.changed) {
+    ElMessage.warning('勾选的记录里没有需要改的（要改的值和现在一样）')
+    return
+  }
+  ElMessage.success(
+    `已修改 ${r.updated} 条关注记录` +
+    (r.missing ? `，另有 ${r.missing} 条已不存在` : '') +
+    '，可在「操作日志」里整体撤销'
+  )
+  recordTableRef.value?.clear()
+}
 
 </script>
 

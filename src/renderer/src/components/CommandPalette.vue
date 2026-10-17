@@ -28,17 +28,22 @@
 
       <div class="cmd__body">
         <template v-if="!query">
-          <div class="cmd__group">
-            <div class="cmd__group-label">常用操作</div>
+          <div v-for="g in zeroGroups" :key="g.label" class="cmd__group">
+            <div class="cmd__group-label">{{ g.label }}</div>
             <div
-              v-for="(item, i) in commandItems"
-              :key="item.label"
+              v-for="item in g.items"
+              :key="g.label + item.label"
               class="cmd__item"
-              :class="{ 'is-active': activeIndex === i }"
-              @mousedown.prevent="runCommand(item)"
+              :class="{ 'is-active': activeIndex === item._idx }"
+              @mousedown.prevent="runItem(item)"
             >
               <el-icon class="cmd__item-icon"><component :is="item.icon" /></el-icon>
-              <span class="cmd__item-label">{{ item.label }}</span>
+              <span class="cmd__item-label">
+                <template v-for="(part, k) in highlightParts(item.label)" :key="k">
+                  <mark v-if="part.hit" class="cmd__hit">{{ part.text }}</mark>
+                  <template v-else>{{ part.text }}</template>
+                </template>
+              </span>
               <span class="cmd__item-hint">{{ item.hint }}</span>
             </div>
           </div>
@@ -57,10 +62,21 @@
                 @mousedown.prevent="runItem(item)"
               >
                 <el-icon class="cmd__item-icon"><component :is="item.icon" /></el-icon>
-                <span class="cmd__item-label">{{ item.label }}</span>
-                <span class="cmd__item-hint">{{ item.hint }}</span>
+                <span class="cmd__item-label">
+                  <template v-for="(part, k) in highlightParts(item.label)" :key="k">
+                    <mark v-if="part.hit" class="cmd__hit">{{ part.text }}</mark>
+                    <template v-else>{{ part.text }}</template>
+                  </template>
+                </span>
+                <span class="cmd__item-hint">
+                  <template v-for="(part, k) in highlightParts(item.hint)" :key="k">
+                    <mark v-if="part.hit" class="cmd__hit">{{ part.text }}</mark>
+                    <template v-else>{{ part.text }}</template>
+                  </template>
+                </span>
               </div>
             </div>
+            <div v-if="contentLimitReached" class="cmd__empty cmd__hint">内容结果最多显示 {{ CONTENT_RESULT_LIMIT }} 条，可继续缩小关键词</div>
           </template>
 
           <div v-if="!groups.length" class="cmd__empty">没有匹配结果</div>
@@ -85,6 +101,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { getMenus } from '../domains/registry'
 import { visibleByTier } from '../features/useFeature'
+import { flattenMenusByNavigationPreference, navigationRecentRoutes } from '../utils/navigationPrefs'
 import { pinyinMatch } from '../utils/pinyin'
 import { generateDemoData, clearDemoData } from '../utils/demo'
 import { exportBackupFlow } from '../utils/backupFlow'
@@ -99,6 +116,11 @@ const visible = ref(false)
 const query = ref('')
 const activeIndex = ref(0)
 const inputRef = ref(null)
+const COMMAND_RECENT_KEY = 'commandRecentLabels'
+const COMMAND_RECENT_LIMIT = 5
+const RECENT_PAGE_LIMIT = 5
+const CONTENT_RESULT_LIMIT = 18
+const CONTENT_SOURCE_LIMIT = 3
 
 // ===== 操作命令（零输入也可用） =====
 const commandItems = [
@@ -110,6 +132,30 @@ const commandItems = [
   { label: '打开 AI 助手', hint: '智能问答 / 查询 / 写入', icon: 'ChatLineSquare', action: () => router.push('/ai') },
   { label: '快捷键帮助', hint: '全局快捷键一览', icon: 'HelpFilled', action: () => emit('help') }
 ]
+
+function recentCommandLabels() {
+  const raw = store.settings?.[COMMAND_RECENT_KEY]
+  if (!Array.isArray(raw)) return []
+  const seen = new Set()
+  const out = []
+  for (const v of raw) {
+    const label = String(v || '').trim()
+    if (!label || seen.has(label)) continue
+    if (!commandItems.some(item => item.label === label)) continue
+    seen.add(label)
+    out.push(label)
+  }
+  return out
+}
+
+function rememberCommand(item) {
+  if (!item?.label || !item.action) return
+  const current = recentCommandLabels()
+  const next = [item.label, ...current.filter(x => x !== item.label)].slice(0, COMMAND_RECENT_LIMIT)
+  if (next.length === current.length && next.every((x, i) => x === current[i])) return
+  store.settings = { ...(store.settings || {}), [COMMAND_RECENT_KEY]: next }
+  store.markDirty('settings')
+}
 
 async function genDemo() {
   try {
@@ -171,46 +217,127 @@ async function doExport() {
 // ===== 页面 =====
 const allPages = computed(() => {
   const out = []
-  for (const group of getMenus({ allow: visibleByTier })) {
-    for (const item of group.items || []) {
-      out.push({ ...item, group: group.name })
-    }
+  const groups = getMenus({ allow: visibleByTier })
+  for (const item of flattenMenusByNavigationPreference(groups, store.settings)) {
+    out.push({ ...item })
   }
   return out
 })
 
-// ===== 内容搜索（谈话 / 任务 / 科目 / 政策） =====
+const recentPages = computed(() => {
+  const byPath = new Map(allPages.value.map(item => [item.path, item]))
+  return navigationRecentRoutes(store.settings)
+    .map(path => byPath.get(path))
+    .filter(Boolean)
+    .slice(0, RECENT_PAGE_LIMIT)
+})
+
+const recentCommands = computed(() => {
+  const byLabel = new Map(commandItems.map(item => [item.label, item]))
+  return recentCommandLabels().map(label => byLabel.get(label)).filter(Boolean)
+})
+
+const zeroGroups = computed(() => {
+  const out = []
+  let idx = 0
+  const push = (label, items) => {
+    if (!items.length) return
+    out.push({
+      label,
+      items: items.map(item => ({ ...item, _idx: idx++, type: item.path ? 'page' : item.type }))
+    })
+  }
+  push('最近访问', recentPages.value.map(item => ({
+    ...item,
+    hint: '页面',
+    icon: item.icon || 'Grid'
+  })))
+  push('最近操作', recentCommands.value)
+  const recentCommandSet = new Set(recentCommands.value.map(item => item.label))
+  push('常用操作', commandItems.filter(item => !recentCommandSet.has(item.label)))
+  return out
+})
+
+const zeroItems = computed(() => zeroGroups.value.flatMap(g => g.items))
+
+function valueText(value) {
+  if (value == null) return ''
+  if (Array.isArray(value)) return value.map(valueText).filter(Boolean).join(' ')
+  if (typeof value === 'object') return Object.values(value).map(valueText).filter(Boolean).join(' ')
+  return String(value)
+}
+
+function recordText(record, fields) {
+  return fields.map(field => valueText(record?.[field])).filter(Boolean).join(' ')
+}
+
+function firstText(record, fields) {
+  for (const field of fields) {
+    const text = valueText(record?.[field]).trim()
+    if (text) return text
+  }
+  return ''
+}
+
+const CONTENT_SEARCH_SOURCES = [
+  { key: 'talks', group: '谈话记录', to: '/talks', icon: 'ChatDotRound', label: ['topic', 'studentName'], hint: ['content', 'assessment', 'date'] },
+  { key: 'tasks', group: '工作任务', to: '/tasks', icon: 'Calendar', label: ['title', 'content'], hint: ['deadline', 'priority', 'status'] },
+  { key: 'node', group: '日程安排', to: '/tasks', icon: 'Clock', label: ['title', 'content'], hint: ['startDate', 'endDate', 'type'] },
+  { key: 'scores', group: '成绩记录', to: '/scores', icon: 'DataLine', label: ['subject', 'studentName', 'examName'], hint: ['score', 'className', 'term'] },
+  { key: 'attendance', group: '考勤记录', to: '/attendance', icon: 'Calendar', label: ['studentName', 'course', 'type'], hint: ['date', 'reason', 'className'] },
+  { key: 'dorm', group: '宿舍记录', to: '/dorm', icon: 'House', label: ['building', 'room', 'members'], hint: ['safety', 'honor'] },
+  { key: 'leave', group: '假期动向', to: '/leave', icon: 'Suitcase', label: ['studentName', 'holiday', 'status'], hint: ['reason', 'stayReason', 'destination'] },
+  { key: 'pcontact', group: '家校联系', to: '/pcontact', icon: 'Phone', label: ['studentName', 'parentName', 'topic'], hint: ['content', 'summary', 'date'] },
+  { key: 'stay', group: '校外住宿', to: '/stay', icon: 'Location', label: ['studentName', 'address'], hint: ['reason', 'emergencyContact', 'notes'] },
+  { key: 'discipline', group: '处分记录', to: '/discipline', icon: 'Warning', label: ['studentName', 'type'], hint: ['reason', 'desc', 'date'] },
+  { key: 'warnhelp', group: '预警帮扶', to: '/warnhelp', icon: 'FirstAidKit', label: ['studentName', 'warnType', 'course'], hint: ['reason', 'measure', 'status'] },
+  { key: 'finance', group: '奖助贷勤', to: '/finance', icon: 'Money', label: ['studentName', 'type', 'project'], hint: ['amount', 'term', 'status'] },
+  { key: 'honor', group: '评优评奖', to: '/honor', icon: 'Medal', label: ['studentName', 'title', 'type'], hint: ['level', 'term', 'date'] },
+  { key: 'comp', group: '科创竞赛', to: '/comp', icon: 'Trophy', label: ['studentName', 'compName', 'awardLevel'], hint: ['awardGrade', 'term', 'date'] },
+  { key: 'comp_awards', group: '竞赛获奖', to: '/comp', icon: 'Trophy', label: ['studentName', 'compName', 'awardName'], hint: ['awardLevel', 'awardGrade', 'term'] },
+  { key: 'comp_works', group: '成果作品', to: '/comp', icon: 'Document', label: ['studentName', 'title', 'type'], hint: ['level', 'term', 'date'] },
+  { key: 'party', group: '党团发展', to: '/party', icon: 'Flag', label: ['studentName', 'type', 'stage'], hint: ['status', 'date', 'notes'] },
+  { key: 'org', group: '班团组织', to: '/org', icon: 'OfficeBuilding', label: ['studentName', 'org', 'position'], hint: ['className', 'term', 'notes'] },
+  { key: 'focus', group: '重点关注', to: '/focus', icon: 'Aim', label: ['studentName', 'category', 'level'], hint: ['reason', 'notes'] },
+  { key: 'psych', group: '心理摸排', to: '/psych', icon: 'Sunrise', label: ['studentName', 'level', 'period'], hint: ['score', 'note', 'advice'] },
+  { key: 'meeting', group: '主题班会', to: '/meeting', icon: 'ChatLineRound', label: ['theme', 'title', 'className'], hint: ['content', 'summary', 'host'] },
+  { key: 'safety', group: '安全教育', to: '/safety', icon: 'Lock', label: ['studentName', 'type', 'title'], hint: ['content', 'risk', 'measure'] },
+  { key: 'timetable', group: '课程表', to: '/timetable', icon: 'Tickets', label: ['courseName', 'className', 'teacher'], hint: ['place', 'weeks', 'term'] },
+  { key: 'graduate', group: '毕业生就业', to: '/graduate', icon: 'Promotion', label: ['studentName', 'name', 'company'], hint: ['position', 'city', 'status'] },
+  { key: 'alumni', group: '往届毕业生', to: '/alumni', icon: 'Avatar', label: ['studentName', 'name', 'company'], hint: ['grade', 'major', 'phone'] },
+  { key: 'policy', group: '政策文件', to: '/policy', icon: 'Reading', label: ['title', 'category'], hint: ['summary', 'content'] },
+  { key: 'feedItems', group: '采集条目', to: '/feeds', icon: 'Download', label: ['title', 'sourceName'], hint: ['date', 'url', 'status'] }
+]
+
+// ===== 内容搜索（谈话 / 任务 / 考勤 / 宿舍 / 心理 / 政策等） =====
 const contentResults = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return []
   const out = []
-  for (const t of store.talks || []) {
-    const hay = [t.topic, t.content, t.assessment].filter(Boolean).join(' ')
-    if (hay.toLowerCase().includes(q)) {
-      out.push({ type: 'content', group: '谈话记录', label: t.topic || '谈话记录', hint: (hay || '').slice(0, 26), to: '/talks' })
-      if (out.length >= 12) return out
-    }
-  }
-  for (const t of store.tasks || []) {
-    if ((t.title || '').toLowerCase().includes(q)) {
-      out.push({ type: 'content', group: '任务标题', label: t.title, hint: '工作任务', to: '/tasks' })
-      if (out.length >= 12) return out
-    }
-  }
-  for (const s of store.scores || []) {
-    if ((s.subject || '').toLowerCase().includes(q)) {
-      out.push({ type: 'content', group: '成绩科目', label: s.subject, hint: s.studentName || '成绩', to: '/scores' })
-      if (out.length >= 12) return out
-    }
-  }
-  for (const p of store.policy || []) {
-    if ((p.title || '').toLowerCase().includes(q)) {
-      out.push({ type: 'content', group: '政策文件', label: p.title, hint: '政策智库', to: '/policy' })
-      if (out.length >= 12) return out
+  for (const source of CONTENT_SEARCH_SOURCES) {
+    const records = Array.isArray(store[source.key]) ? store[source.key] : []
+    let sourceCount = 0
+    for (const record of records) {
+      const hay = recordText(record, [...source.label, ...source.hint])
+      if (!hay.toLowerCase().includes(q)) continue
+      const label = firstText(record, source.label) || source.group
+      const hint = firstText(record, source.hint) || source.group
+      out.push({
+        type: 'content',
+        group: source.group,
+        label,
+        hint: [source.group, String(hint).slice(0, 32)].filter(Boolean).join(' · '),
+        to: source.to,
+        icon: source.icon
+      })
+      sourceCount++
+      if (out.length >= CONTENT_RESULT_LIMIT) return out
+      if (sourceCount >= CONTENT_SOURCE_LIMIT) break
     }
   }
   return out
 })
+const contentLimitReached = computed(() => contentResults.value.length >= CONTENT_RESULT_LIMIT)
 
 const pageResults = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -241,6 +368,19 @@ const commandResults = computed(() => {
   )
 })
 
+function highlightParts(value) {
+  const text = String(value || '')
+  const q = query.value.trim()
+  if (!text || !q) return [{ text, hit: false }]
+  const at = text.toLowerCase().indexOf(q.toLowerCase())
+  if (at < 0) return [{ text, hit: false }]
+  return [
+    { text: text.slice(0, at), hit: false },
+    { text: text.slice(at, at + q.length), hit: true },
+    { text: text.slice(at + q.length), hit: false }
+  ].filter(part => part.text)
+}
+
 // 统一结果流：按「操作 → 页面 → 学生 → 内容」分组，activeIndex 全局
 const flatResults = computed(() => [
   ...commandResults.value.map(x => ({ ...x, _idx: -1 })),
@@ -248,11 +388,10 @@ const flatResults = computed(() => [
   ...studentResults.value.map(x => ({ ...x, _idx: -1, type: 'student', icon: 'User' })),
   ...contentResults.value.map(x => ({ ...x, _idx: -1 }))
 ])
-// 键盘导航的目标集合：空查询时模板渲染的是 commandItems（见 v-if="!query"），
-// 键盘也必须走这一份 —— 否则 totalCount 恒为 0，move/activate 双双提前返回，
-// 「第一项高亮着却按不动」。
+// 键盘导航的目标集合：空查询时模板渲染的是 zeroGroups（最近访问 / 最近操作 / 常用操作），
+// 键盘也必须走同一份扁平顺序 —— 否则高亮、上下键和回车会各认各的列表。
 const selectable = computed(() =>
-  query.value.trim() ? flatResults.value : commandItems.value
+  query.value.trim() ? flatResults.value : zeroItems.value
 )
 const totalCount = computed(() => selectable.value.length)
 
@@ -314,7 +453,11 @@ function runItem(item) {
   close()
 }
 function runCommand(item) {
-  if (item.action) { item.action(); return }
+  if (item.action) {
+    rememberCommand(item)
+    item.action()
+    return
+  }
   router.push(item.path || item.to)
   close()
 }
@@ -358,6 +501,7 @@ defineExpose({ open: () => { visible.value = true } })
 .cmd__item-icon { color: var(--text-3); font-size: 16px; }
 .cmd__item-label { flex: 1; font-size: 14px; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmd__item-hint { font-size: 12px; color: var(--text-3); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmd__hit { background: var(--accent-soft, rgba(107,138,255,0.14)); color: var(--accent, #3B5BDB); border-radius: 3px; padding: 0 1px; }
 .cmd__empty { padding: 16px; text-align: center; font-size: 13px; color: var(--text-3); }
 .cmd__hint { color: var(--text-mute); }
 </style>

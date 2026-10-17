@@ -7,13 +7,18 @@
 <template>
   <div class="batch-upd">
     <div class="batch-upd__head">
-      <span class="batch-upd__count">已选 <b>{{ count }}</b> {{ unit }}</span>
-      <span class="batch-upd__hint">勾选表格里的行，可以把它们一起改成同一个值</span>
+      <span class="batch-upd__count">
+        <template v-if="count">已选 <b>{{ count }}</b> {{ unit }}</template>
+        <template v-else><b>选择</b></template>
+      </span>
+      <span class="batch-upd__hint">{{ count ? '可以把选中的记录一起改成同一个值' : '勾选表格左侧的行，或先全选本页 / 筛选结果' }}</span>
       <div class="batch-upd__actions">
+        <el-button size="small" @click="emit('select-page')">全选本页</el-button>
+        <el-button size="small" @click="emit('select-all')">全选筛选结果</el-button>
         <el-button size="small" type="primary" :disabled="!count" @click="openDialog">
           <el-icon><EditPen /></el-icon> 批量修改
         </el-button>
-        <el-button size="small" :disabled="!count" @click="emit('clear')">清除选择</el-button>
+        <el-button v-if="count" size="small" @click="emit('clear')">清除选择</el-button>
       </div>
     </div>
 
@@ -24,10 +29,10 @@
       <el-form :model="form" label-width="90px" label-position="right">
         <el-form-item v-for="f in visibleFields" :key="f.key" :label="f.label">
           <el-select v-if="f.type === 'select'" v-model="form[f.key]" :multiple="f.multiple" filterable :allow-create="f.allowCreate" clearable style="width: 100%">
-            <el-option v-for="o in optionsOf(f)" :key="o" :label="o" :value="o" />
+            <el-option v-for="o in optionsOf(f)" :key="optionValue(o)" :label="optionLabel(o)" :value="optionValue(o)" />
           </el-select>
           <el-radio-group v-else-if="f.type === 'radio'" v-model="form[f.key]">
-            <el-radio v-for="o in optionsOf(f)" :key="o" :value="o">{{ o }}</el-radio>
+            <el-radio v-for="o in optionsOf(f)" :key="optionValue(o)" :value="optionValue(o)">{{ optionLabel(o) }}</el-radio>
           </el-radio-group>
           <el-date-picker v-else-if="f.type === 'date'" v-model="form[f.key]" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
           <el-input-number v-else-if="f.type === 'number'" v-model="form[f.key]" :min="f.min" :max="f.max" style="width: 160px" />
@@ -67,7 +72,7 @@
  * 属于另一件事。契约是同一份，所以两者的**行为**不会分叉。
  */
 import { ref, computed, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const props = defineProps({
   /** 勾选了几条 */
@@ -79,7 +84,7 @@ const props = defineProps({
   /** 量词（「条」／「节」） */
   unit: { type: String, default: '条' }
 })
-const emit = defineEmits(['submit', 'clear'])
+const emit = defineEmits(['submit', 'clear', 'select-page', 'select-all'])
 
 const dialogVisible = ref(false)
 const form = ref({})
@@ -90,6 +95,12 @@ const dialogTitle = computed(() => `批量修改 ${props.count} ${props.unit}${p
 function optionsOf(f) {
   const raw = f.options
   return typeof raw === 'function' ? (raw(form.value) || []) : (raw || [])
+}
+function optionValue(o) {
+  return o && typeof o === 'object' && 'value' in o ? o.value : o
+}
+function optionLabel(o) {
+  return o && typeof o === 'object' && 'label' in o ? o.label : o
 }
 
 /** `hidden` 与 EditorModal 一个意思：按当前表单值判定 */
@@ -131,7 +142,7 @@ function openDialog() {
  */
 const isEmptyValue = (v) => v === '' || v == null || v === false || (Array.isArray(v) && !v.length)
 
-function submit() {
+async function submit() {
   // 必填项与"至少填一项"两道闸都在这里：漏了会让整批记录落到空值上。
   // switch 字段天然不参与"必填"判断（它的两态都不等于"填了"）—— 否则一个
   // `required: true` 的开关会让这个对话框**永远提交不了**。
@@ -148,6 +159,15 @@ function submit() {
   }
   if (!Object.keys(patch).length) {
     ElMessage.warning('请至少填写一项后再批量修改')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `将把 ${props.count} ${props.unit}${props.label}一起修改；只改动本次填过的字段。确认继续？`,
+      '确认批量修改',
+      { confirmButtonText: '确认修改', cancelButtonText: '再想想', type: 'warning' }
+    )
+  } catch (_) {
     return
   }
   dialogVisible.value = false

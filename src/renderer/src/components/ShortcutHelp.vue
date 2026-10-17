@@ -34,12 +34,28 @@
  * P13 快捷键帮助面板
  * App.vue 全局监听「?」或 Ctrl+/ 呼出；CommandPalette 零输入列表里也有入口。
  */
+import { computed } from 'vue'
+import { useAppStore } from '../stores/appStore'
+import { getMenus } from '../domains/registry'
+import { visibleByTier } from '../features/useFeature'
+import { navigationShortcutItems } from '../utils/navigationPrefs'
+
 defineProps({
   visible: { type: Boolean, default: false }
 })
 defineEmits(['update:visible'])
 
-const groups = [
+const store = useAppStore()
+
+const navigationItems = computed(() =>
+  navigationShortcutItems(getMenus({ allow: visibleByTier }), store.settings)
+    .map((item, index) => ({
+      keys: `Alt ${index + 1}`,
+      desc: item.label
+    }))
+)
+
+const groups = computed(() => [
   {
     title: '全局',
     items: [
@@ -59,24 +75,17 @@ const groups = [
     ]
   },
   {
-    title: '页面导航（Alt + 数字，1 起）',
+    title: '本页',
     items: [
-      { keys: 'Alt 1', desc: '首页工作台' },
-      { keys: 'Alt 2', desc: '学生档案' },
-      { keys: 'Alt 3', desc: '工作任务' },
-      { keys: 'Alt 4', desc: '谈心谈话' },
-      { keys: 'Alt 5', desc: '成绩管理' },
-      { keys: 'Alt 6', desc: '考勤管理' },
-      { keys: 'Alt 7', desc: '宿舍管理' },
-      // 这里曾经写「Alt 8 通知设置」——本应用没有那个页面，按键落到 /notifications
-      // 又被路由兜底重定向回首页，于是"按了没反应"。改成实际存在的设置页，
-      // 并补上一直没列出来的 Alt 9（数据体检）。快捷键表必须与 App.vue 的
-      // routes 数组逐项一致，两边都以这一段为准。
-      { keys: 'Alt 8', desc: '设置' },
-      { keys: 'Alt 9', desc: '数据体检' }
+      { keys: '/', desc: '聚焦当前页搜索框（如果这一页有搜索）' },
+      { keys: 'N', desc: '触发当前页第一个新增 / 新建 / 登记按钮' }
     ]
+  },
+  {
+    title: '页面导航（Alt + 数字，按侧栏顺序）',
+    items: navigationItems.value
   }
-]
+])
 </script>
 
 <style scoped>

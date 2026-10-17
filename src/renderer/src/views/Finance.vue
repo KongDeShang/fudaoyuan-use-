@@ -43,35 +43,37 @@
         <span class="sub-back__title">{{ drillTitle }}</span>
       </div>
       <el-card shadow="hover">
-        <div v-if="activeRecords.length" class="finance-list">
-          <div
-            v-for="record in activeRecords"
-            :key="record.id"
-            class="finance-item"
-            title="点击查看该学生资助时间线"
-            v-activate @click="openTimeline(record.studentName)"
+        <template v-if="activeRecords.length">
+          <BatchUpdateBar
+            :count="selectedIds.length"
+            :fields="batchFields"
+            label="奖助记录"
+            @submit="onBatchSubmit"
+            @clear="recordTableRef?.clear()"
+            @select-page="recordTableRef?.selectPage()"
+            @select-all="recordTableRef?.selectFiltered()"
+          />
+          <RecordTable
+            ref="recordTableRef"
+            state-key="finance.records"
+            v-model:selected="selectedIds"
+            :records="activeRecords"
+            :columns="tableColumns"
+            :row-actions="rowActions"
+            :page-size="200"
+            empty-text="没有符合条件的奖助记录"
           >
-            <div class="finance-item__chip">
-              <AvatarChip :name="record.studentName" size="small" />
-            </div>
-            <div class="finance-item__info">
-              <div class="finance-item__type">
-                {{ record.type }} · {{ levelLabel(record) }}
-                <span v-if="record.type === '贫困认定' && record.basis" class="finance-item__basis">（{{ record.basis }}）</span>
-              </div>
-            </div>
-            <div v-if="record.amount" class="finance-item__amount">¥{{ record.amount.toLocaleString() }}</div>
-            <StatusBadge :label="record.status || '已认定'" :variant="record.status === '已认定' ? 'success' : 'info'" />
-            <div class="finance-item__date">
-              {{ record.date }}
-              <span v-if="termOf(record)" class="finance-item__term">{{ termOf(record) }}</span>
-            </div>
-            <div class="finance-item__actions" @click.stop>
-              <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
-            </div>
-          </div>
-        </div>
+            <template #col:studentName="{ row }">
+              <AvatarChip :name="row.studentName || ''" :gender="store.genderOf(row.studentName)" size="small" />
+            </template>
+            <template #col:level="{ row }">{{ levelLabel(row) || '—' }}</template>
+            <template #col:basis="{ row }">{{ row.type === '贫困认定' && row.basis ? row.basis : '—' }}</template>
+            <template #col:amount="{ row }">{{ row.amount ? `¥${Number(row.amount).toLocaleString()}` : '—' }}</template>
+            <template #col:status="{ row }">
+              <StatusBadge :label="row.status || '已认定'" :variant="row.status === '已认定' ? 'success' : 'info'" />
+            </template>
+          </RecordTable>
+        </template>
         <EmptyState v-else icon="Money" title="暂无记录" description="点击右上角按钮新增记录">
           <template #action><el-button type="primary" @click="openAdd">新增记录</el-button></template>
         </EmptyState>
@@ -108,12 +110,14 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { today } from '../utils/dates'
 import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '../utils/term'
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
+import { applyBatchUpdate } from '../utils/batchUpdate'
 import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 import { FINANCE_TYPES, POVERTY_LEVEL_LABELS, POVERTY_BASIS, financeLevelOptions, financeStatusOptions } from '../utils/constants/school'
 import ClassCard from '../components/class/ClassCard.vue'
@@ -122,6 +126,8 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import RecordTable from '../components/table/RecordTable.vue'
+import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
 
@@ -174,6 +180,22 @@ const formFields = [
   { key: 'reason', label: '原因', type: 'textarea', rows: 2 },
   { key: 'status', label: '状态', type: 'select', options: (form) => financeStatusOptions(form.type) },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
+]
+
+const tableColumns = [
+  { key: 'studentName', label: '学生', minWidth: 150 },
+  { key: 'type', label: '类型', width: 120 },
+  { key: 'level', label: '等级/类别', minWidth: 150, sortable: true },
+  { key: 'basis', label: '认定依据', width: 120 },
+  { key: 'amount', label: '金额', width: 110, align: 'right', sortable: true },
+  { key: 'status', label: '状态', width: 110 },
+  { key: 'date', label: '日期', width: 120, sortable: true },
+  { key: 'termLabel', label: '学期', width: 150, formatter: termOf }
+]
+const rowActions = [
+  { key: 'timeline', label: '时间线', handler: row => openTimeline(row.studentName) },
+  { key: 'edit', label: '编辑', handler: row => openEdit(row) },
+  { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }
 ]
 
 // 等级展示：贫困认定显示「A等（特别困难）」等完整口径
@@ -231,6 +253,34 @@ const drillTitle = computed(() => {
   if (!ui.drillIn) return ''
   return ui.viewMode === 'class' ? `${ui.drillIn} · 家庭困难记录` : `${ui.drillIn} · 记录`
 })
+
+const recordTableRef = ref(null)
+const selectedIds = ref([])
+const batchFields = formFields.filter(f => f.key !== 'studentName')
+const fieldLabelOf = (key) => (formFields.find(f => f.key === key) || {}).label || key
+
+function onBatchSubmit({ patch }) {
+  let r
+  try {
+    r = applyBatchUpdate(store, {
+      collection: 'finance', ids: selectedIds.value, patch,
+      label: '奖助', fieldLabel: fieldLabelOf
+    })
+  } catch (e) {
+    ElMessage.error(e.message || '批量修改失败')
+    return
+  }
+  if (!r.changed) {
+    ElMessage.warning('勾选的记录里没有需要改的（要改的值和现在一样）')
+    return
+  }
+  ElMessage.success(
+    `已修改 ${r.updated} 条奖助记录` +
+    (r.missing ? `，另有 ${r.missing} 条已不存在` : '') +
+    '，可在「操作日志」里整体撤销'
+  )
+  recordTableRef.value?.clear()
+}
 
 // ===== 学生资助时间线 =====
 const timelineOpen = ref(false)

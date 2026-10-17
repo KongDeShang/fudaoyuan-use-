@@ -51,15 +51,15 @@ describe('C2 空态引导：guide prop 与至少两处接线', () => {
 })
 
 /**
- * 审计 U1：设置页的「显示模式」与顶栏主题必须读**同一个**状态。
+ * 审计 U1：主题入口只留顶栏。
  *
- * 原先设置页自己 `ref(readMirror())`，只在 setup 时读一次 localStorage：
- * 停在设置页用顶栏太阳/月亮换主题 → 三选一仍高亮旧模式；再点一下那个已经
- * 不对的旧选项，会把主题**切回去**。共用的 localStorage 让两边在重新加载之后
- * 一致，当场不一致才是最难受的地方。
+ * 原先设置页有一张「显示模式」卡，也能改深浅主题；顶栏也能改。
+ * 这会制造两个入口、一份状态的同步问题。M 批把设置页显示卡撤掉之后，
+ * 新的不变式是：theme.js 仍保留共享状态，真正的用户入口只在 AppHeader。
  */
-describe('U1 深浅偏好只有一份状态（设置页与顶栏共用）', () => {
+describe('U1 深浅偏好只有一份状态（主题入口只在顶栏）', () => {
   const theme = readFileSync(resolve(root, 'src/renderer/src/utils/theme.js'), 'utf8')
+  const appHeader = readFileSync(resolve(root, 'src/renderer/src/components/layout/AppHeader.vue'), 'utf8')
   const settings = readFileSync(resolve(root, 'src/renderer/src/views/Settings.vue'), 'utf8')
 
   it('theme.js 导出共享的「当前选中项」，applyPref 会更新它', () => {
@@ -67,9 +67,12 @@ describe('U1 深浅偏好只有一份状态（设置页与顶栏共用）', () =
     expect(theme).toMatch(/prefRef\.value = pref/)
   })
 
-  it('设置页用的是共享 ref，不再自己读一次 localStorage', () => {
-    expect(settings).toContain('useThemePref()')
-    expect(settings).not.toMatch(/const themePref = ref\(readMirror\(\)\)/)
+  it('顶栏负责切主题，设置页不再保留第二个主题入口', () => {
+    expect(appHeader).toContain('applyPref(pref)')
+    expect(settings).not.toContain('useThemePref()')
+    expect(settings).not.toContain('applyPref')
+    expect(settings).not.toContain('themePref')
+    expect(settings).not.toContain('显示模式')
     expect(settings).not.toContain('readMirror')
   })
 })

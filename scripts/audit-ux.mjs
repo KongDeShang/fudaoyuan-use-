@@ -13,7 +13,7 @@
  *       把"哪里可能卡"变成一张可排序的表，而不是一句"感觉卡"。
  *
  * 用法：node scripts/audit-ux.mjs
- * 输出：控制台 Markdown 表 + docs/ux-audit.md（含口径说明）。
+ * 输出：控制台 Markdown 表 + docs-archive/ux-audit.md（含口径说明）。
  *
  * 口径（写在报告里，防误导）：
  *   · `v-for 计数`：视图模板里 `v-for` 出现次数 —— 每多一层循环，DOM 量
@@ -102,8 +102,8 @@ lines.push('- 高 `v-for` 且多嵌套的视图：检查卡片块是否可虚拟
 lines.push('- 已 `virtualized` 的视图（如 Students）无需重复优化。')
 
 const md = lines.join('\n') + '\n'
-const out = join(ROOT, 'docs', 'ux-audit.md')
+const out = join(ROOT, 'docs-archive', 'ux-audit.md')
 mkdirSync(dirname(out), { recursive: true })
 writeFileSync(out, md, 'utf8')
 console.log(md)
-console.log(`\n报告已写入 docs/ux-audit.md`)
+console.log(`\n报告已写入 docs-archive/ux-audit.md`)

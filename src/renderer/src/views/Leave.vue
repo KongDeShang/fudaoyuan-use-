@@ -165,39 +165,40 @@
     </el-dialog>
 
     <!-- 班级详情抽屉 -->
-    <el-drawer v-model="detailDrawer" :title="detailTitle" size="460px">
-      <div v-if="currentRecords.length" class="detail-list">
-        <div v-for="r in currentRecords" :key="r.id" class="detail-item">
-          <div class="detail-item__head">
-            <AvatarChip :name="r.studentName" size="small" />
-            <StatusBadge :label="r.status" :variant="statusVariant(r.status)" />
-          </div>
-          <div class="detail-item__body">
-            <template v-if="r.status === '留校'">
-              <div class="detail-row"><span class="detail-row__k">假期</span>{{ r.holiday || '—' }}</div>
-              <div class="detail-row"><span class="detail-row__k">留校理由</span>{{ r.stayReason || '—' }}</div>
-              <div class="detail-row"><span class="detail-row__k">留校时间</span>{{ r.stayPeriod || '—' }}</div>
-            </template>
-            <template v-else>
-              <div class="detail-row"><span class="detail-row__k">假期</span>{{ r.holiday || '—' }}</div>
-              <div class="detail-row"><span class="detail-row__k">离校日期</span>{{ r.leaveDate || '—' }} <span v-if="r.returnDate">· 返校 {{ r.returnDate }}</span></div>
-              <div class="detail-row"><span class="detail-row__k">去向</span>{{ r.destination || '—' }}</div>
-              <div class="detail-row"><span class="detail-row__k">交通工具</span>{{ r.transport || '—' }}</div>
-              <div class="detail-row"><span class="detail-row__k">家庭地址</span>{{ r.homeAddress || '—' }}</div>
-              <div class="detail-row"><span class="detail-row__k">是否到家</span>
-                <span :class="{ 'detail-arrived--yes': r.arriveHome === '是', 'detail-arrived--no': r.arriveHome === '否' }">
-                  {{ r.arriveHome || '待定' }}<span v-if="r.arriveTime"> · {{ r.arriveTime }}</span>
-                </span>
-              </div>
-            </template>
-            <div class="detail-row"><span class="detail-row__k">家长知情</span>{{ r.parentKnown ? '是 ✓' : '否' }}</div>
-            <div v-if="r.notes" class="detail-row"><span class="detail-row__k">备注</span>{{ r.notes }}</div>
-          </div>
-          <div class="detail-item__ops">
-            <el-button link size="small" @click="openEdit(r)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
-          </div>
-        </div>
+    <el-drawer v-model="detailDrawer" :title="detailTitle" size="860px">
+      <div v-if="currentRecords.length" class="leave-detail-table">
+        <BatchUpdateBar
+          :count="selectedIds.length"
+          :fields="batchFields"
+          label="假期动向记录"
+          @submit="onBatchSubmit"
+          @clear="recordTableRef?.clear()"
+          @select-page="recordTableRef?.selectPage()"
+          @select-all="recordTableRef?.selectFiltered()"
+        />
+        <RecordTable
+          ref="recordTableRef"
+          state-key="leave.records"
+          v-model:selected="selectedIds"
+          :records="currentRecords"
+          :columns="tableColumns"
+          :row-actions="rowActions"
+          :page-size="200"
+          empty-text="该班暂无假期动向记录"
+        >
+          <template #col:studentName="{ row }">
+            <AvatarChip :name="row.studentName || ''" :gender="store.genderOf(row.studentName)" size="small" />
+          </template>
+          <template #col:status="{ row }">
+            <StatusBadge :label="row.status || '离校'" :variant="statusVariant(row.status)" />
+          </template>
+          <template #col:parentKnown="{ row }">{{ row.parentKnown ? '是' : '否' }}</template>
+          <template #col:arriveHome="{ row }">
+            <span :class="{ 'detail-arrived--yes': row.arriveHome === '是', 'detail-arrived--no': row.arriveHome === '否' }">
+              {{ row.arriveHome || '待定' }}
+            </span>
+          </template>
+        </RecordTable>
       </div>
       <EmptyState v-else icon="Position" title="该班暂无记录" />
     </el-drawer>
@@ -213,11 +214,14 @@ import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { confirmDanger } from '../utils/confirmDanger'
 import { useViewState } from '../utils/useViewState'
+import { applyBatchUpdate } from '../utils/batchUpdate'
 import { LEAVE_STATUS, LEAVE_HOLIDAYS, LEAVE_TRANSPORTS, LEAVE_ARRIVE } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import RecordTable from '../components/table/RecordTable.vue'
+import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
 
@@ -410,6 +414,23 @@ const formFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
+const tableColumns = [
+  { key: 'studentName', label: '学生', minWidth: 150 },
+  { key: 'holiday', label: '假期', width: 120 },
+  { key: 'status', label: '状态', width: 100, sortable: true },
+  { key: 'leaveDate', label: '离校日期', width: 120, sortable: true },
+  { key: 'returnDate', label: '返校日期', width: 120, sortable: true },
+  { key: 'destination', label: '去向', minWidth: 130 },
+  { key: 'transport', label: '交通工具', width: 110 },
+  { key: 'arriveHome', label: '是否到家', width: 110 },
+  { key: 'stayReason', label: '留校理由', minWidth: 140 },
+  { key: 'parentKnown', label: '家长知情', width: 100 }
+]
+const rowActions = [
+  { key: 'edit', label: '编辑', handler: row => openEdit(row) },
+  { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }
+]
+
 // 以班级为单位分组（假期筛选后）
 const filteredGroups = computed(() => {
   const map = new Map()
@@ -433,10 +454,39 @@ const filteredGroups = computed(() => {
 const detailDrawer = ref(false)
 const currentRecords = ref([])
 const detailTitle = ref('')
+const recordTableRef = ref(null)
+const selectedIds = ref([])
 function openDetail(g) {
   currentRecords.value = g.records
+  selectedIds.value = []
   detailTitle.value = `${g.class} · 假期动向`
   detailDrawer.value = true
+}
+
+const batchFields = formFields.filter(f => f.key !== 'studentName' && f.type !== 'switch')
+const fieldLabelOf = (key) => (formFields.find(f => f.key === key) || {}).label || key
+
+function onBatchSubmit({ patch }) {
+  let r
+  try {
+    r = applyBatchUpdate(store, {
+      collection: 'leave', ids: selectedIds.value, patch,
+      label: '假期动向', fieldLabel: fieldLabelOf
+    })
+  } catch (e) {
+    ElMessage.error(e.message || '批量修改失败')
+    return
+  }
+  if (!r.changed) {
+    ElMessage.warning('勾选的记录里没有需要改的（要改的值和现在一样）')
+    return
+  }
+  ElMessage.success(
+    `已修改 ${r.updated} 条假期动向记录` +
+    (r.missing ? `，另有 ${r.missing} 条已不存在` : '') +
+    '，可在「操作日志」里整体撤销'
+  )
+  recordTableRef.value?.clear()
 }
 
 // 批量设置：一次为多名学生生成同一假期/状态的记录
