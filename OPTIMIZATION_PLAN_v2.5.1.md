@@ -1,7 +1,7 @@
 # 辅导员工作平台 · v2.5.1 候选优化计划（发布瘦身 / 首屏 / 门禁）
 
 > 生成：2026-10-17  
-> 状态：**R0–R2 与 P1 核心项已执行并通过验证；P1 剩余结构性治理延后**  
+> 状态：**R0–R2 与 P1 已执行并通过验证；P2–P4 延后**
 > 项目根：`D:\edu-workbench`  
 > 建议先执行：**R0 → R1 → R2 → P1**。本文件保留原计划，文末记录本次执行结果。
 
@@ -686,7 +686,8 @@ npm run verify:package -- release
 - 两张未引用的 1.5MB PNG 不再进入运行时产物；
 - OCR 生产依赖不再与 `resources/ocr` 重复携带；
 - PDF.js 不再随首页预加载；
-- bundle 护栏能防止重型解析库未来重新进入首屏。
+- bundle 护栏能防止重型解析库未来重新进入首屏；
+- 命令面板、快捷键帮助、学生档案抽屉、AI 会话引擎与演示数据生成器均改为触发后加载，首屏 JS gzip 从 497.4KB 降至 350.6KB。
 
 ## 体积方向
 
@@ -737,24 +738,43 @@ npm run verify:package -- release
   - 移除 `pdfjs-dist` 的固定 `vendor-pdfjs` manualChunks 分组，保留动态 import 边界；
   - 新增 `scripts/check-bundle.mjs`，计算首屏静态 JS/CSS gzip，并禁止 PDF / XLSX / Mammoth / OCR worker 进入首屏。
 - **OCR CSP 真机问题修复**：Electron 探针发现 tesseract.js 默认把本地 worker 包成 `blob:`，会被生产 CSP `worker-src 'self'` 拦截；已在生产本地 OCR 路径设置 `workerBlobURL: false`，开发模式仍保留默认 CDN/blob 路径。`tests/ocrParser.test.js` 已锁定该选项。
+- **P1 全局重组件懒加载**（提交 `728489d`）：
+  - `CommandPalette`、`ShortcutHelp`、`StudentProfileDrawer` 改为 `v-if + defineAsyncComponent`，Ctrl+K 等快捷键监听保留在常驻的 `App.vue`，关闭动画结束后再卸载；
+  - `AiDock` 只保留轻量悬浮球与快捷键，新增 `utils/ai/dockBus.js` 传递打开信号，`chatSession`、`AiChatPanel`、`AiSessionMenu` 在首次打开 AI 抽屉或发起 AI 提问时加载；
+  - 首页 AI 横条与选中文本浮层均改为动作触发时动态加载会话引擎；
+  - 首屏护栏新增 AI、命令面板、帮助、学生抽屉等 chunk 禁入规则。
+- **P1 演示数据生成器按需加载**（提交 `752aa13`）：
+  - 新增轻量 `utils/demoState.js`，只承载演示集合划分、`isDemoRecord` 与 `hasDemoData`；
+  - `Home.vue` 仍同步显示演示状态，但生成/清理函数在点击确认后动态 `import('./utils/demo')`；
+  - `CommandPalette.vue` 与首次引导同样不再静态拉入约 1500 行生成器；
+  - `demo.js` 继续 re-export 旧 API，现有调用与测试无需改导入路径；
+  - 新增 `tests/demoState.test.js` 与 `tests/demoLazyLoading.test.js`，并将 `demoState.js` 纳入 strict 棘轮。
 
 ## 量化结果
 
-- `dist/index.html` 不再预加载 `vendor-pdfjs` 或 `pdf.worker`。
-- 当前首屏：12 个 JS chunk，gzip **497.4KB**（预算 700KB）；2 个 CSS 文件，gzip **64.9KB**（预算 100KB）。
+- R2/PDF 修复后基线：`dist/index.html` 不再预加载 `vendor-pdfjs` 或 `pdf.worker`；当时首屏为 12 个 JS chunk，gzip **497.4KB**，2 个 CSS 文件 gzip **64.9KB**。
+- P1 全局懒加载与演示数据拆分后的当前首屏：**8 个 JS chunk，gzip 350.6KB**（预算 700KB）；**2 个 CSS 文件，gzip 56.9KB**（预算 100KB）。
+- 相对 P1 开始前，首屏 JS 减少 **146.8KB gzip（约 29.5%）**，CSS 减少 **8.0KB gzip（约 12.3%）**。
 - 重型依赖仍会构建，但只在功能触发时下载：
   - PDF worker：`pdf.worker.min-*.mjs`；
   - PDF 主库 chunk：gzip 约 125KB；
   - XLSX chunk：gzip 约 155.7KB；
   - Mammoth chunk：gzip 约 91.8KB；
-  - OCR API chunk：gzip 约 7.3KB，重资源走 `resources/ocr`。
+  - OCR API chunk：gzip 约 7.3KB，重资源走 `resources/ocr`；
+  - AI 会话引擎 `chatSession`：gzip 约 71.4KB；
+  - AI 聊天面板：gzip 约 17.8KB；
+  - 学生档案抽屉：gzip 约 14.2KB；
+  - 命令面板：gzip 约 5.6KB；
+  - 演示数据生成器：gzip 约 15.8KB。
 
 ## 验证记录
 
-- `npm run verify`：通过；283 个测试文件、**5021** 个测试全部通过，lint、普通类型检查、strict、构建、bundle 护栏均通过。
-- `npm run electron:build:win`：通过。
+- R2/PDF 阶段 `npm run verify`：通过；283 个测试文件、**5021** 个测试全部通过。
+- P1 完成后再次执行 `npm run verify`：通过；**287 个测试文件、5034 个测试全部通过**，lint、普通类型检查、strict（60/267 个文件零错误）、构建、bundle 护栏均通过。
+- P1 完成后执行 `npm run smoke -- smoke-dev`：当前代码的开发版两次启动、渲染、持久化均通过，Electron 44.4.5 / Chromium 152.0.7977.130。
+- R2 阶段 `npm run electron:build:win`：通过。
 - `node scripts/verify-package.mjs release`：通过；安装包内无重复 tesseract node_modules，`resources/ocr` 齐全，dist/main/preload 与工作区逐字节一致。
-- `npm run smoke -- release`：两次启动真实打包应用均通过，Electron 44.4.5 / Chromium 152.0.7977.130。
+- R2 阶段 `npm run smoke -- release`：两次启动真实打包应用均通过，Electron 44.4.5 / Chromium 152.0.7977.130。注意：该 Windows 安装包构建于 P1 两个提交之前；P1 完成后尚未重新打正式安装包。
 - 隐藏 Electron 断网探针（http/https 全部阻断，`networkRequests=[]`）：
   - 普通 PDF 文本解析：`HELLOPDF123`；
   - PDF 页面渲染后 OCR：`HELLOPDF123`；
@@ -763,10 +783,8 @@ npm run verify:package -- release
 
 ## 本次未做（保持小步提交边界）
 
-- 全局浮层/抽屉的 `defineAsyncComponent` 细拆；
-- `demo.js` 按需加载；
-- 图标全量注册清单收敛；
+- 图标全量注册清单收敛：当前仍全量注册 Element Plus 图标，需先生成使用清单并补空图标护栏，再单独提交；
 - P2 的非 LSTM OCR core 精简；
 - P3/P4 的大文件与数据页结构治理。
 
-这些项继续保留在后续迭代，避免把交互重构和本次包体/门禁止血混在一起。当前 `package.json` 版本仍为 `2.5.0`；若准备正式发布 v2.5.1，应在发布前单独做版本号与更新说明收口。
+P1 推荐范围已完成。当前 `package.json` 版本仍为 `2.5.0`；现有 `release/` 中的 2.5.0 安装包不是 P1 完成后的新包。若准备正式发布 v2.5.1，应先重新执行 Windows 打包与安装包校验，再单独做版本号、更新说明与发布收口。
