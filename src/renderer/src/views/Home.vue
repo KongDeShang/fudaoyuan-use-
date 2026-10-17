@@ -17,7 +17,7 @@
         <p class="home-brief__by">{{ dailyQuote.by }}</p>
       </div>
       <div class="home-brief__actions">
-        <el-button size="small" :loading="demoBusy" @click="generateDemo">
+        <el-button v-if="!store.students.length" size="small" :loading="demoBusy" @click="generateDemo">
           <el-icon><MagicStick /></el-icon>
           生成演示数据
         </el-button>
