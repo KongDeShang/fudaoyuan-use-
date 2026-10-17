@@ -7,7 +7,7 @@
 <template>
   <el-dialog
     v-model="visible"
-    width="580px"
+    width="min(580px, calc(100vw - 32px))"
     :show-close="false"
     class="command-palette"
     :modal="true"
