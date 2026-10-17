@@ -5,18 +5,18 @@
  * ================================================== */
 
 <template>
-  <el-aside :width="sidebarCollapsed ? '68px' : '240px'" class="app-aside" :class="{ collapsed: sidebarCollapsed }">
+  <el-aside id="app-sidebar" :width="width" class="app-aside" :class="{ collapsed: collapsed }">
     <!-- 使用者信息（侧边栏第一块；点它进设置改自己的信息）
          这里原先是一块程序名 logo，已整块删掉——完整理由见 styles/layout.css 里那段注释。
          回首页不用单独补按钮：侧边栏第一组「工作台」里就有「今日概览」。 -->
-    <div v-show="!sidebarCollapsed" class="user-brief">
+    <div v-show="!collapsed" class="user-brief">
       <div
         class="user-brief__main"
         role="link"
         aria-label="我的信息（在设置里修改）"
         title="在设置里修改我的信息"
         v-activate
-        @click="router.push('/settings')"
+        @click="go('/settings')"
       >
         <div class="user-brief__avatar">{{ userNameInitial }}</div>
         <div class="user-brief__info">
@@ -26,19 +26,19 @@
         </div>
       </div>
     </div>
-    <div v-show="sidebarCollapsed" class="user-brief user-brief--mini" :title="userName || '未设置姓名'">
+    <div v-show="collapsed" class="user-brief user-brief--mini" :title="userName || '未设置姓名'">
       <div
         class="user-brief__avatar"
         role="link"
         aria-label="我的信息（在设置里修改）"
         v-activate
-        @click="router.push('/settings')"
+        @click="go('/settings')"
       >{{ userNameInitial }}</div>
     </div>
 
     <!-- 导航搜索 -->
     <transition name="slide-fade">
-      <div v-show="!sidebarCollapsed" class="nav-search">
+      <div v-show="!collapsed" class="nav-search">
         <el-icon class="nav-search-icon" aria-hidden="true"><Search /></el-icon>
         <!-- placeholder 不算可访问名（输进去就没了，读屏也未必播报），所以另给 aria-label -->
         <input v-model="navQuery" class="nav-search-input" placeholder="搜索功能…" aria-label="搜索功能" />
@@ -50,7 +50,7 @@
       <template v-for="(group) in visibleGroups" :key="group.name">
         <!-- 分组标题（可折叠） -->
         <div
-          v-show="!sidebarCollapsed"
+          v-show="!collapsed"
           class="nav-group-title"
           :class="{ 'nav-group-title--collapsed': collapsedGroups.has(group.name) }"
           role="button"
@@ -74,9 +74,9 @@
               role="link"
               :aria-label="item.label"
               :aria-current="route.path === item.path ? 'page' : undefined"
-              :title="sidebarCollapsed ? item.label : ''"
+              :title="collapsed ? item.label : ''"
               v-activate
-              @click="router.push(item.path)"
+              @click="go(item.path)"
               @mouseenter="hoveredItem = item.path"
               @mouseleave="hoveredItem = ''"
             >
@@ -88,10 +88,10 @@
                 <el-icon :size="18"><component :is="item.icon" /></el-icon>
               </div>
               <transition name="slide-fade">
-                <span v-show="!sidebarCollapsed" class="nav-label">{{ item.label }}</span>
+                <span v-show="!collapsed" class="nav-label">{{ item.label }}</span>
               </transition>
               <button
-                v-if="!sidebarCollapsed"
+                v-if="!collapsed"
                 class="nav-pin-btn"
                 :class="{ 'is-pinned': item.pin }"
                 type="button"
@@ -106,7 +106,7 @@
               </button>
               <!-- 折叠态 tooltip -->
               <transition name="tooltip">
-                <div v-if="sidebarCollapsed && hoveredItem === item.path" class="nav-tooltip">
+                <div v-if="collapsed && hoveredItem === item.path" class="nav-tooltip">
                   {{ item.label }}
                 </div>
               </transition>
@@ -120,11 +120,11 @@
     <div class="aside-footer">
       <button
         class="collapse-btn"
-        :class="{ 'collapse-btn--rotated': sidebarCollapsed }"
+        :class="{ 'collapse-btn--rotated': collapsed }"
         type="button"
-        :aria-label="sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-        :aria-expanded="!sidebarCollapsed"
-        :title="sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+        :aria-label="isMobile ? '关闭导航菜单' : collapsed ? '展开侧边栏' : '折叠侧边栏'"
+        :aria-expanded="!collapsed"
+        :title="isMobile ? '关闭导航菜单' : collapsed ? '展开侧边栏' : '折叠侧边栏'"
         @click="toggleCollapse"
       >
         <el-icon :size="16" aria-hidden="true">
@@ -132,7 +132,7 @@
         </el-icon>
       </button>
       <transition name="slide-fade">
-        <div v-show="!sidebarCollapsed" class="version">v{{ appVersion }}</div>
+        <div v-show="!collapsed" class="version">v{{ appVersion }}</div>
       </transition>
     </div>
   </el-aside>
@@ -149,7 +149,7 @@
  * 样式不在这里：.app-aside / .nav-item / .collapsed .nav-item 这些是全局的，
  * 见 styles/layout.css 顶部关于"为什么不能 scoped"的说明。
  */
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { visibleByTier } from '../../features/useFeature'
@@ -158,12 +158,13 @@ import { APP_VERSION } from '../../utils/version'
 import { useAppStore } from '../../stores/appStore'
 import { groupMenusByNavigationPreference, setNavigationPinned } from '../../utils/navigationPrefs'
 import TransitionExpand from './TransitionExpand'
+import { useResponsiveNav } from './useResponsiveNav'
 
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
 
-const sidebarCollapsed = ref(false)
+const { collapsed, width, isMobile, mobileNavOpen, toggleCollapse, closeMobileNav } = useResponsiveNav()
 const navQuery = ref('')
 const collapsedGroups = ref(new Set())
 const hoveredItem = ref('')
@@ -213,13 +214,25 @@ function toggleGroup(name) {
   collapsedGroups.value = s
 }
 
-function toggleCollapse() {
-  sidebarCollapsed.value = !sidebarCollapsed.value
+/** 跳转并收拢窄屏抽屉（桌面端 closeMobileNav 是 no-op，不影响常驻侧栏） */
+function go(path) {
+  router.push(path)
+  closeMobileNav()
 }
 
 function togglePinned(item) {
   setNavigationPinned(store, item.path, !item.pin)
 }
+
+// 抽屉打开后把焦点放进侧栏：键盘打开的人下一步就是 Tab 或搜索。
+// 关闭后焦点回到顶栏菜单按钮的职责在 AppHeader 里对称地做。
+watch(mobileNavOpen, (open) => {
+  if (!open) return
+  nextTick(() => {
+    const target = document.querySelector('.app-aside .nav-search-input') || document.querySelector('.app-aside .nav-item')
+    target?.focus?.()
+  })
+})
 
 // 键盘可达性（C3 起，第 5 批改为统一走全局指令）：使用者信息、分组标题、导航项
 // 都是 `<div @click>`，键盘够不着。原先这里有一个局部的 `activateOnKey`，

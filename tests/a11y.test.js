@@ -177,6 +177,11 @@ const NATIVE_OK = new Set(['button', 'input', 'textarea', 'select'])
  * （Dorm 的宿舍长姓名、Students 的卡片角落按钮都是这种）。
  */
 const STOP_ONLY = /@click\.stop(?=[\s/>])/
+/**
+ * 窄屏导航遮罩：aria-hidden 的纯装饰点击层，不进 tab 序列 —— 它的键盘路径是 Esc
+ * （见 App.vue 的 onGlobalKeydown），不该要求 v-activate，否则遮罩会混进 Tab 顺序。
+ */
+const NAV_MASK = /mobile-nav-mask/
 
 /**
  * 逐个找出"带 @click 的标签"，返回 { file, line, tag, tagText }。
@@ -220,6 +225,7 @@ describe('源码守卫：可点击的非按钮元素都挂了 v-activate', () =>
       if (EP_OK.test(c.tag) || NATIVE_OK.has(c.tag)) continue
       if (c.tag === 'a' && /href=/.test(text)) continue
       if (STOP_ONLY.test(text)) continue
+      if (NAV_MASK.test(text)) continue
       const ok = /v-activate/.test(text)
         // 兼容 AppSidebar 那种手写三元组（role + tabindex + @keydown）
         || (/role=/.test(text) && /tabindex/.test(text) && /@keydown=/.test(text))

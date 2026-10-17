@@ -7,6 +7,20 @@
 <template>
   <el-header class="app-header" height="56px">
     <div class="header-left">
+      <!-- 窄屏菜单按钮：侧栏在 768px 下收成抽屉，只有这个入口能把它重新打开 -->
+      <el-button
+        v-if="isMobile"
+        ref="menuBtn"
+        link
+        class="header-menu-btn"
+        aria-label="打开导航菜单"
+        aria-controls="app-sidebar"
+        :aria-expanded="mobileNavOpen"
+        title="打开导航菜单"
+        @click="openMobileNav"
+      >
+        <el-icon :size="18" aria-hidden="true"><Menu /></el-icon>
+      </el-button>
       <el-button
         v-if="previousPagePath"
         link
@@ -107,7 +121,7 @@
  * 通知铃铛由 utils/notifyCenter.js 驱动：应用启动时（App.vue）扫一次本机数据
  * 生成预警/体检通知，数据有变化时 App.vue 重新扫描；这里只负责展示与跳转。
  */
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { visibleByTier } from '../../features/useFeature'
@@ -116,9 +130,18 @@ import { listNotifications, unreadCount, ackAll, ackOne, markAllSeen, onNotifyCh
 import { previousPagePath } from '../../utils/navigationHistory'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
 import TrialBadge from './TrialBadge.vue'
+import { useResponsiveNav } from './useResponsiveNav'
 
 const route = useRoute()
 const router = useRouter()
+
+const menuBtn = ref(null)
+const { isMobile, mobileNavOpen, openMobileNav } = useResponsiveNav()
+
+// 抽屉关闭后把焦点还给菜单按钮：键盘用户不会再被留在已经消失的侧栏上。
+watch(mobileNavOpen, (open, wasOpen) => {
+  if (!open && wasOpen) nextTick(() => menuBtn.value?.focus?.())
+})
 
 const isDark = useDarkState()
 let stopSystemWatch = null
@@ -240,6 +263,17 @@ function handleThemeChange(pref) {
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+/* 窄屏菜单按钮：触控目标至少 44px（DESIGN.md），只在抽屉布局下渲染 */
+.header-menu-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: var(--r-xs, 6px);
+}
+.header-menu-btn:hover {
+  background: var(--accent-soft, rgba(59, 91, 219, 0.08));
 }
 
 .header-back-btn {

@@ -7,6 +7,8 @@
 <template>
   <el-container class="app-container">
     <AppSidebar />
+    <!-- 窄屏导航遮罩：抽屉打开时吃掉内容区点击，点击即关闭 -->
+    <div v-if="isMobile && mobileNavOpen" class="mobile-nav-mask" aria-hidden="true" @click="closeMobileNav" />
 
     <!-- 主内容区 -->
     <el-container class="main-container">
@@ -139,6 +141,7 @@ import { useAppStore } from './stores/appStore'
 import { useTierStore } from './features/tierStore'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
+import { useResponsiveNav } from './components/layout/useResponsiveNav'
 // 这三类都不是首屏可读内容：命令面板/帮助/档案抽屉分别等快捷键或显式打开。
 // v-if 配合异步组件，才能确保其 setup 与重依赖不在启动时执行。
 const CommandPalette = defineAsyncComponent(() => import('./components/CommandPalette.vue'))
@@ -172,6 +175,7 @@ const store = useAppStore()
 const tierStore = useTierStore()
 const route = useRoute()
 const router = useRouter()
+const { isMobile, mobileNavOpen, closeMobileNav } = useResponsiveNav()
 /** 旧数据检测的弹窗（批次六 · 8b）：装载完之后由 onMounted 调它的 check() */
 const recoveryPrompt = ref(null)
 
@@ -592,6 +596,13 @@ function onGlobalKeydown (e) {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
     e.preventDefault()
     toggleCommandPalette()
+    return
+  }
+
+  // 窄屏导航抽屉：Esc 关闭（放在输入态保护之前——侧栏打开时焦点已移进侧栏）
+  if (isMobile.value && mobileNavOpen.value && e.key === 'Escape') {
+    e.preventDefault()
+    closeMobileNav()
     return
   }
 

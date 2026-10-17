@@ -60,7 +60,9 @@ describe('侧边栏左上角不再有程序名与图标', () => {
     // 能点，且键盘够得着（a11y.test.js 只查"有没有 v-activate"，这里查"接线对不对"）
     expect(brief).toContain('role="link"')
     expect(brief).toContain('v-activate')
-    expect(brief).toMatch(/@click="router\.push\('\/settings'\)"/)
+    // Phase 1 起导航点击收进 go(path)：它既跳转、又在窄屏下关闭抽屉（行为等价）。
+    expect(brief).toMatch(/@click="go\('\/settings'\)"/)
+    expect(sidebar).toContain('router.push(path)')
   })
 })
 

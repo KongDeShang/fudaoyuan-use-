@@ -335,6 +335,12 @@
     border-right: none;
   }
   .app-aside.collapsed > * { display: none; }
+  /* 窄屏导航遮罩：侧栏(300)之下、内容之上，吃掉背景点击 */
+  .mobile-nav-mask {
+    position: fixed; inset: 0;
+    z-index: calc(var(--z-overlay) - 1);
+    background: rgba(0, 0, 0, 0.28);
+  }
   /* 这里原有 `.main-area { margin-left: 0 !important; }`，全项目没有任何元素带
      main-area 类（主内容区叫 .main-container），是条死规则，搬移时删掉。 */
 }
