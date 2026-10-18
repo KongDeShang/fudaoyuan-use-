@@ -87,6 +87,13 @@ export const messages = ref([])
 export const inputText = ref('')
 /** 一次提问从"算"到"上屏"的全过程是否还在进行（期间禁用输入） */
 export const busy = ref(false)
+/**
+ * 本轮正处在等待的哪一段：`idle` | `local-data`（查本机数据 / 结论上屏）| `model`（本地模型兜底）。
+ * 只用来挑一句等待文案，不参与任何流程分支 —— 流程仍以 busy / generating / turnSeq 为准。
+ */
+export const waitPhase = ref('idle')
+/** 本轮开始时刻（毫秒时间戳）。界面用它判断"模型是不是已经加载太久了"。 */
+export const busySince = ref(0)
 /** 一个档位都没装（首启的常态 —— 安装包不随包带模型）：界面上把"有些复杂问题为什么答不了"直接说出来 */
 export const noModel = ref(false)
 
@@ -1105,6 +1112,17 @@ export function writePending(id) {
  * @param {Object} [opts.typewriter] 打字机参数覆盖（测试/无障碍路径用）：
  *   `{ charDelay?: number, maxTypedChars?: number, startDelay?: number, paragraphPause?: number }`
  */
+/**
+ * 真的要进模型兜底前把等待阶段拨到 `model`。
+ *
+ * 为什么不是无条件拨：`llmAvailable()` 是浏览器模式、`noModel` 是"一个档位都没装"，
+ * 这两种情况模型函数开头就短路，根本不碰模型 —— 提前把等待文案说成"模型正在加载"
+ * 就是睁眼说瞎话。所以这里先过一遍同一把闸门。
+ */
+function enterModelWait() {
+  if (llmAvailable() && !noModel.value) waitPhase.value = 'model'
+}
+
 export async function sendMessage(text, opts = {}) {
   const q = String(text == null ? inputText.value : text).trim()
   if (!q || busy.value) return
@@ -1115,6 +1133,8 @@ export async function sendMessage(text, opts = {}) {
   inputText.value = ''
   opts.scrollToBottom?.()
   busy.value = true
+  waitPhase.value = 'local-data'
+  busySince.value = Date.now()
 
   // 这一轮的中止信号：提问一开始就建好，覆盖"模型在想"到"字打完"整段。
   // 用户在**任何**一刻点停止都记在这个信号上（面板右上那个按钮，见 stopGenerating）：
@@ -1202,9 +1222,14 @@ export async function sendMessage(text, opts = {}) {
         // 而"出错时的兜底话"恰恰是最不该消失的一句。
         shown: broken,
         time: getTimeStr(),
-        note: ''
+        note: '',
+        // 这条是回答哪一句的。出错时界面据此给"重试"，用户不必重新输入原问题。
+        question: q,
+        // 界面据此只在**意外失败**的那一条上挂"重试"，不给正常回答乱加按钮。
+        error: true
       })
       busy.value = false
+      waitPhase.value = 'idle'
       persistConversation()
       opts.scrollToBottom?.()
       return
@@ -1262,6 +1287,7 @@ export async function sendMessage(text, opts = {}) {
       // complex: true —— 这是判定器挑出来的复杂问题，放宽步数与候选（见 tryAgent 的注释）
       // 超时/异常都收敛成 null（= 跑不出来），下面原样用规则答案；
       // onTimeout 里真去掐断在途生成，否则用户已经看到答案、模型还在后台烧 CPU。
+      enterModelWait()
       const agent = await withDeadline(
         tryAgent(q, buildModelHistory(), { complex: true }),
         AGENT_PRIORITY_DEADLINE_MS,
@@ -1286,6 +1312,8 @@ export async function sendMessage(text, opts = {}) {
   }
 
   if (answer.id === 'help' && !msgWrite) {
+    // 真的要走模型兜底了，等待文案换成"模型"那一套；没装模型时 helper 自己会保持本机查询文案。
+    enterModelWait()
     // 多轮上下文（模块 J）：不只送用户打的字，而是带回答的**近三轮摘要**。
     // 模型要理解"那他的成绩呢"这种指代，必须看到上一轮"谁"、以及本机答了什么。
     // 回答正文截断到 120 字 —— 目的是"记得这轮聊了什么"，不是把整篇答案喂给模型。
@@ -1527,6 +1555,9 @@ export async function sendMessage(text, opts = {}) {
   })
   messages.value.push(msg)
 
+  // 模型兜底已经结束，接下来的等待是"结论在上屏"，文案回到本机查询那一句。
+  waitPhase.value = 'local-data'
+
   try {
     // 规则层先上屏（打字机）。用户在这里就已经拿到正确答案了。
     //
@@ -1565,6 +1596,7 @@ export async function sendMessage(text, opts = {}) {
     msg.shown = displayText(answer.text, answer.cards)
   } finally {
     busy.value = false
+    waitPhase.value = 'idle'
     // 这一轮的信号到此为止：不清掉的话，下一次点「停止」会去 abort 一个早就
     // 结束的信号（abort 一个已结束的信号不报错，但 `typing` 会谎报成 true）。
     if (typingAbort === ctrl) typingAbort = null

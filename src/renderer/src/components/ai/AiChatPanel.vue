@@ -537,6 +537,10 @@
 
           <div class="chat-msg__foot">
             <div class="chat-msg__tools">
+              <!-- 意外失败（规则层统计出错）的那一条：用当时那句原问题再问一次。 -->
+              <el-button v-if="msg.error" link size="small" :disabled="busy" @click="retryMessage(msg)">
+                <el-icon><RefreshRight /></el-icon> 重试
+              </el-button>
               <el-button link size="small" @click="copyAnswer(msg)">
                 <el-icon><DocumentCopy /></el-icon> 复制结论
               </el-button>
@@ -570,8 +574,11 @@
         <img :src="AI_AVATAR" alt="AI 助手" class="chat-msg__avatar-img">
       </div>
         <div class="chat-msg__content">
-          <div class="typing-indicator">
-            <span></span><span></span><span></span>
+          <div class="typing-indicator" role="status" aria-live="polite">
+            <span class="typing-indicator__text">{{ waiting.text }}</span>
+            <span class="typing-indicator__dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
           </div>
         </div>
       </div>
@@ -642,7 +649,7 @@
  * 把它画出来、把"当前页面"这个信息喂给它。之所以能这样切，是因为会话数据
  * 本来就不属于某个视图 —— 用户不会认为"切到成绩页之后刚才的对话就是另一场"。
  */
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
@@ -651,10 +658,12 @@ import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating,
+  waitPhase, busySince, llmState,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards, rollbackTo
 } from '../../utils/ai/chatSession'
+import { waitingStatus } from '../../utils/ai/waitingStatus'
 import { ElMessage } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
@@ -976,6 +985,36 @@ onMounted(async () => {
   scrollToBottom()
 })
 
+/* ── 等待文案与慢加载提示 ──────────────────────────────────────
+ * busy 期间每秒跳一次"现在几点"，用它减去 busySince 算 elapsedMs ——
+ * 超过 15 秒（首次加载）就换慢提示；文案本身由 waitingStatus 纯函数给，
+ * 这里只负责把界面上的状态喂过去。aria-live 会让读屏软件按需播报。
+ */
+const nowMs = ref(Date.now())
+let waitClock = null
+
+watch(busy, (v) => {
+  if (v) {
+    nowMs.value = Date.now()
+    waitClock = setInterval(() => { nowMs.value = Date.now() }, 1000)
+  } else if (waitClock) {
+    clearInterval(waitClock)
+    waitClock = null
+  }
+})
+
+onUnmounted(() => {
+  if (waitClock) clearInterval(waitClock)
+})
+
+const waiting = computed(() => waitingStatus({
+  busy: busy.value,
+  waitPhase: waitPhase.value,
+  llmState: llmState.value,
+  noModel: noModel.value,
+  elapsedMs: nowMs.value - busySince.value
+}))
+
 /**
  * 提问 = 带上当前页面的问法（兜底时界面要用）+ 本面板的滚动容器 + 当前档位。
  * `tierId` 和 `tierLabel` 一起给：话术里"升级到**哪一档**"是按 id 在档位表里推的
@@ -1016,6 +1055,12 @@ function goDownloadModel() {
 
 function send() {
   return sendMessage(inputText.value, ctx())
+}
+
+/** 意外失败的那条回答，重试 = 用当时那句原问题再问一次，用户不必重新输入。 */
+function retryMessage(msg) {
+  if (!msg || !msg.question) return
+  return sendMessage(msg.question, ctx())
 }
 
 /**
@@ -1747,16 +1792,18 @@ async function openReport (msg) {
 /* 这个指示器原来靠 .chat-msg__text 拿到气泡底色，现在助手气泡改成了 .ans-block，
    底色得自己带 —— 否则等待第一层答案的那两秒里，屏幕上只有三个点悬在空中。 */
 .typing-indicator {
-  display: flex; gap: 4px; padding: 14px 18px;
+  display: flex; align-items: center; gap: 10px; padding: 14px 18px;
   border-radius: 12px; border-bottom-left-radius: 4px;
   background: var(--card-2, #fafafa);
 }
-.typing-indicator span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-mute); animation: typing 1.4s infinite; }
-.typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
-.typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+.typing-indicator__text { font-size: 13px; color: var(--text-2); }
+.typing-indicator__dots { display: flex; gap: 4px; flex: 0 0 auto; }
+.typing-indicator__dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-mute); animation: typing 1.4s infinite; }
+.typing-indicator__dots span:nth-child(2) { animation-delay: 0.2s; }
+.typing-indicator__dots span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes typing { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) {
-  .typing-indicator span { animation: none; opacity: 0.6; }
+  .typing-indicator__dots span { animation: none; opacity: 0.6; }
   .chat-welcome, .chat-msg { animation: none; }
 }
 

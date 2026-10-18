@@ -44,7 +44,7 @@ vi.mock('../src/renderer/src/utils/llmClient', () => ({
 }))
 
 import {
-  messages, busy, generating, sendMessage, stopGenerating, narrateMessage
+  messages, busy, generating, sendMessage, stopGenerating, narrateMessage, waitPhase
 } from '../src/renderer/src/utils/ai/chatSession'
 import { narrateConclusion, narrateFallbackLabel } from '../src/renderer/src/utils/ai/narrate'
 
@@ -90,6 +90,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
   messages.value = []
   busy.value = false
+  waitPhase.value = 'idle'
 })
 
 describe('A · 中止是"用户停了"，不是一次故障', () => {
@@ -235,5 +236,44 @@ describe('C · 面板接线（源码级）', () => {
     expect(fn).toContain('stopGenerating()')
     expect(fn).toContain('ElMessage.info')
     expect(fn).toMatch(/!r\.typing && !r\.cancelled/)
+  })
+})
+
+describe('D · 等待阶段（waitPhase）', () => {
+  it('提问一开始进入本机查询阶段，结束时回到 idle', async () => {
+    globalThis.__llm.available = false
+    const p = sendMessage('本月工作总结', { typewriter: { charDelay: 0 } })
+    // sendMessage 的同步段已经把 busy / waitPhase 拨好，这里直接断言，不等轮询
+    expect(busy.value).toBe(true)
+    expect(waitPhase.value).toBe('local-data')
+    await p
+    expect(busy.value).toBe(false)
+    expect(waitPhase.value).toBe('idle')
+  })
+
+  it('浏览器模式（无模型引擎）下，help 类问题也不误报"模型"阶段', async () => {
+    globalThis.__llm.available = false
+    const p = sendMessage('今天天气怎么样', { typewriter: { charDelay: 0 } })
+    expect(busy.value).toBe(true)
+    expect(waitPhase.value).toBe('local-data')
+    await p
+    expect(waitPhase.value).toBe('idle')
+  })
+
+  it('模型侧真在跑时，界面能拿到"模型"这一阶段（慢加载文案的前提）', async () => {
+    let pending = null
+    globalThis.__llm.available = true
+    globalThis.__llm.state = 'loading'
+    globalThis.__llm.generate = () => new Promise(res => { pending = res })
+    globalThis.__llm.cancel = async () => {
+      if (pending) pending({ ok: false, error: 'aborted', aborted: true })
+      return true
+    }
+
+    const p = sendMessage('今天天气怎么样', {})
+    expect(await waitFor(() => waitPhase.value === 'model')).toBe(true)
+    await stopGenerating()
+    await p
+    expect(waitPhase.value).toBe('idle')
   })
 })

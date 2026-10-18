@@ -56,6 +56,9 @@ const STORED_FIELDS = [
   //   · 少了 tierGap，正文里"当前档位回复不了"那句还在，下面那个
   //     「看档位对比」却没了 —— 说了原因不给出口，正是这一轮要修的那个东西。
   'clarify', 'tierGap',
+  // 意外失败（规则层统计出错）的那一条，界面据此挂"重试"。必须存：
+  // 不存的话，重开会话后"重试上一句"的出口就没了，用户只能把原问题再打一遍。
+  'error',
   // AI 比对徽标（模块 A）：这条是模型规划 / 模型查询答的 + 实体被档案纠正几处。
   // 存下来，历史气泡读回后仍显示「模型提议 · 算法核验」，不会退化成"无徽标的旧气泡"。
   'engine', 'corrected',
@@ -323,6 +326,7 @@ export function toStoredMessages(messages) {
       // 留一个 undefined 进去，读回来就是"按钮时有时无"。
       clarify: !!out.clarify,
       tierGap: !!out.tierGap,
+      error: !!out.error,
       // 出口动作只认这两个值，其余一律落成 ''（＝不挂出口）。
       // 与 tierGap 同样的理由：这份数据经磁盘往返、可能被手工改过，
       // 而界面拿它决定"按钮去下载还是去看档位对比" —— 读回一个不认识的值，
@@ -385,6 +389,7 @@ export function loadMessages(saved) {
       // "手工改过的那个文件"才会复现的故障。
       clarify: !!m.clarify,
       tierGap: !!m.tierGap,
+      error: !!m.error,
       streaming: false
     }))
     .slice(-MAX_MESSAGES)
