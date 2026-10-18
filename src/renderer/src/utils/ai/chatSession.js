@@ -816,6 +816,7 @@ export async function tryCasualChat(question, history = []) {
 
   let raw
   let thinking = ''
+  let hitLimit
   try {
     const r = await llmGenerate(buildCasualPrompt(question, history), {
       mode: 'qa',
@@ -827,6 +828,7 @@ export async function tryCasualChat(question, history = []) {
     if (!r || !r.ok || !r.text) return null
     raw = r.text.trim()
     thinking = r.thinking || thinking
+    hitLimit = !!r.hitLimit
   } catch (_) {
     return null
   }
@@ -842,7 +844,48 @@ export async function tryCasualChat(question, history = []) {
     }),
     // 模型的真实思考过程（Qwen3 thinking 段，v2.4）。空串 = 模型没走思考（异常），
     // 调用方据此决定 trace 用什么兜底。
-    thinking
+    thinking,
+    // 回答被输出上限掐断（主进程按 stopReason === 'maxTokens' 报回）：气泡上给「继续写」
+    truncated: hitLimit
+  }
+}
+
+/** 续写 prompt：让模型接着上一段写，不重复已写内容、不加前缀说明 */
+function buildContinuationPrompt(prev) {
+  return [
+    '请继续写完上面这段回答，直接接着写，不要重复已经写过的内容，不要加任何说明或前缀。',
+    '上一段回答：',
+    prev,
+    '继续：'
+  ].join('\n')
+}
+
+/**
+ * 「继续写」：回答被输出上限掐断后，把上一段接进上下文再生成一次，拼回**同一条**消息。
+ *
+ * authority 在常规路径下“只写一次、永不改动”；这里是有意的例外 —— 续写就是
+ * 继续写同一条，追加而不是另开一条（另开一条的话，“上一段 + 续写”在历史里断成两截）。
+ * 追加后 shown 现算一份（与落盘读回同一套 displayText），id / 时间戳都不变。
+ */
+export async function continueMessage(msg) {
+  if (!msg || !msg.truncated || busy.value) return
+  if (!llmAvailable() || noModel.value) return
+  busy.value = true
+  waitPhase.value = 'model'
+  try {
+    const prev = String(msg.authority || msg.shown || '').trim()
+    if (!prev) return
+    const r = await llmGenerate(buildContinuationPrompt(prev), { mode: 'qa' })
+    if (!r || !r.ok || !r.text) return
+    const extra = String(r.text || '').trim()
+    if (!extra) return
+    msg.authority = `${prev}\n${extra}`
+    msg.shown = displayText(msg.authority, msg.cards)
+    msg.truncated = !!r.hitLimit
+    persistConversation()
+  } finally {
+    busy.value = false
+    waitPhase.value = 'idle'
   }
 }
 
@@ -1529,6 +1572,9 @@ export async function sendMessage(text, opts = {}) {
     //   界面据此挂「本机规则引擎 · 秒回」——"是谁想的"这条信息一条都不许缺。
     engine: viaModel ? (agentUsed ? 'agent' : (planUsed ? 'plan' : 'query')) : '',
     corrected: viaModel ? engineCorrections : 0,
+    // 回答被输出上限掐断（自由问答/RAG 这类单次生成）：气泡上据此给「继续写」。
+    // 要落盘（见 conversation.js 白名单），否则重开会话后按钮消失。
+    truncated: !!answer.truncated,
     // AI 写提案卡（msgWrite 存在才挂）：确认/取消按钮由界面按它渲染。
     // 状态（pending/done/cancelled/...）由 writeConfirm 队列驱动，落盘时净化。
     writeProposal: msgWrite

@@ -37,7 +37,10 @@ describe('AI 等待气泡：状态文字 + 可播报', () => {
 
 describe('意外失败可重试', () => {
   it('规则层统计出错的那条消息带原问题和 error 标记', () => {
-    const block = session.slice(session.indexOf('抱歉，统计出错了'), session.indexOf('busy.value = false'))
+    // 从出错那句话截到**它后面**第一次收尾（busy.value = false）——
+    // 全局第一次出现会在文件更靠前的其它函数里，slice 会拿到空串。
+    const start = session.indexOf('抱歉，统计出错了')
+    const block = session.slice(start, session.indexOf('busy.value = false', start))
     expect(block).toContain('question: q')
     expect(block).toContain('error: true')
   })

@@ -323,13 +323,13 @@
 
 ### 批次 2：输出完整性 + 续写闭环
 
-- [ ] 2.1 qa 输出上限改为动态计算（contextSize − 提示词估算 − 余量），不写死
-- [ ] 2.2 tryCasualChat / tryRagAnswer 接入 verifyNarrationComplete 截断检测
-- [ ] 2.3 消息新增 truncated / 续写上下文字段，并进 conversation.js 落盘白名单
-- [ ] 2.4 authority 由「只写一次」改为「续写时追加」，复制/报告仍取全文
-- [ ] 2.5 截断时给「继续写」，把上一段接进上下文续写拼回同一条
-- [ ] 2.6 补测试并提交
-- [ ] Checkpoint：`fix(ai): 长回答截断检测并支持续写`
+- [x] 2.1 qa 输出上限改为动态计算（contextSize − 提示词估算 − 余量），不写死
+- [x] 2.2 tryCasualChat / tryRagAnswer 接入截断检测（主进程 stopReason === maxTokens）
+- [x] 2.3 消息新增 truncated，并进 conversation.js 落盘白名单
+- [x] 2.4 authority 由「只写一次」改为「续写时追加」，复制/报告仍取全文
+- [x] 2.5 截断时给「继续写」，把上一段接进上下文续写拼回同一条
+- [x] 2.6 补测试并提交
+- [x] Checkpoint：`fix(ai): 长回答截断检测并支持续写`
 
 ### 批次 3a：等待反馈 + 思考过程流式
 

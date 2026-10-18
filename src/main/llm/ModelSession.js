@@ -67,6 +67,22 @@ function trimStopResidue(text, trigger = STOP_TRIGGER) {
 }
 
 /**
+ * qa 模式输出上限：按档位上下文**动态**给足，既不再写死一个会掐断长回答的数，
+ * 也不让「提示词 + 输出」超上下文窗（超了 node-llama-cpp 会报错或静默丢字）。
+ *
+ *   maxTokens = clamp(contextSize − 提示词估算 − 余量, [floor, cap])
+ *
+ * 提示词估算取中文经验值（约 1 字 ≈ 0.8 token），宁可估高（给输出留够、绝不超窗）。
+ * 抽成纯函数放在这里（而非 llmEngine 内联）：llmEngine 顶层 require 了 electron，
+ * 单测里 import 不动它；这一份没有 electron 依赖，可以直接钉住。
+ */
+function qaMaxTokens(contextSize, promptLength, { reserve = 256, cap = 4096, floor = 512 } = {}) {
+  const ctx = Number(contextSize) || 2048
+  const promptTokens = Math.ceil((Number(promptLength) || 0) * 0.8)
+  return Math.max(floor, Math.min(ctx - promptTokens - reserve, cap))
+}
+
+/**
  * 把模型全文切成思考段 / 回答段（v2.4 · Qwen3 双段输出）。
  *
  * 不闭合（没有 `<|thinking_end|>`）时按"全是思考、没有回答"处理 —— 这是异常出口，
@@ -169,7 +185,7 @@ class ModelSession {
    * 返回写成带可选字段的**单一形状**：实现里有"模型未加载"那条失败返回，
    * 而原先只声明了成功那一支，于是那条 return 报「false 不能赋给 true」。
    *
-   * @returns {Promise<{ok:boolean, text?:string, thinking?:string, tierId?:string, error?:string}>}
+   * @returns {Promise<{ok:boolean, text?:string, thinking?:string, tierId?:string, hitLimit?:boolean, error?:string}>}
    */
   async generate(prompt, onChunk, signal, opts = {}) {
     if (!this.loaded) return { ok: false, error: '模型未加载' }
@@ -181,7 +197,10 @@ class ModelSession {
     // 在缓冲里找结束标记；标记前的累积文本按思考段交付，标记后的残片转回答段首块。
     let mode = 'thinking'
     let thinkingBuf = ''
-    const res = await this.completion.generateCompletion(prompt, {
+    // 用 WithMeta 而不是 generateCompletion：后者只回字符串，丢掉了 stopReason ——
+    // 而 stopReason === 'maxTokens' 正是“回答被输出上限掐断”的**权威**信号（比在
+    // 渲染层按“结尾没句号 + 长度贴上限”猜可靠得多）。拿到它，上层才能给「继续写」。
+    const res = await this.completion.generateCompletionWithMeta(prompt, {
       maxTokens: opts.maxTokens || tier.maxTokens || 128,
       temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
       topP: 0.9,
@@ -213,12 +232,14 @@ class ModelSession {
       if (onThinking) onThinking(thinkingBuf)
       thinkingBuf = ''
     }
-    const split = splitThinking(res)
+    const split = splitThinking(res.response)
     return {
       ok: true,
       text: split.answer,
       thinking: split.thinking,
-      tierId: this.tierId
+      tierId: this.tierId,
+      // maxTokens 截断：模型还有话没说完就被输出上限掐断（见文件头 STOP_TRIGGER 附近说明）
+      hitLimit: !!(res.metadata && res.metadata.stopReason === 'maxTokens')
     }
   }
 
@@ -264,5 +285,6 @@ class ModelSession {
 // TS 报 TS2309（"导出赋值不能与其它导出元素同时使用"）。挂在类上运行时完全等价
 // —— 调用方 `require('./ModelSession').trimStopResidue` 照旧拿得到。
 ModelSession.trimStopResidue = trimStopResidue
+ModelSession.qaMaxTokens = qaMaxTokens
 ModelSession.STOP_TRIGGER = STOP_TRIGGER
 module.exports = ModelSession

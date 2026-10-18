@@ -287,23 +287,22 @@ async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking) {
   try {
     const systemPrompt = MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT
     const built = buildChatPrompt(prompt, systemPrompt)
-    // 自由问答要多给一些输出额度：128/384/512 对"解释概念+给建议"太短，答到一半就被截断。
-    // 以档位上限为基数放宽，并封顶到 1536，避免单次生成拖垮整轮会话。
-    // tier 的形状由 ModelSession 决定（那边没有选进类型检查），这里只取值：
-    // `{object}` 上取 `maxTokens` 会报错，所以标注一下而不是把形状抄一遍（抄了会过期）。
     const tier = /** @type {any} */ (session).tier
-    const base = (tier && tier.maxTokens) || 128
-    // v2.4：Qwen3 思考段会吃掉一部分预算（真机实测 4B 一次完整问答 ≈ 思考 600~900
-    // token + 回答 300~600 token）。qa 上限从 1536 提到 2048 —— 4B 档 contextSize
-    // 4096、8B 档 8192，prompt+生成总量仍余量充足；上限再高会拖垮单轮会话。
-    const maxTokens = mode === 'qa' ? Math.min(base * 2, 2048) : undefined
+    // 自由问答要尽量给足输出额度，但不能让「提示词 + 输出」超上下文窗（超了
+    // node-llama-cpp 会报错或静默丢字）。按档位 contextSize 动态算：
+    // 公式收在 ModelSession.qaMaxTokens（纯函数，可单测），这里不另写一份。
+    let maxTokens
+    if (mode === 'qa') {
+      maxTokens = ModelSession.qaMaxTokens((tier && tier.contextSize) || 2048, built.length)
+    }
     const res = await session.generate(built, onChunk, signal, { maxTokens, onThinking })
     const result = {
       ok: res.ok,
       text: res.text || '',
       thinking: res.thinking || '',
       elapsedMs: Date.now() - started,
-      tierId: res.tierId
+      tierId: res.tierId,
+      hitLimit: !!res.hitLimit
     }
     state = 'ready'
     return result

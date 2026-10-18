@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import ModelSession from '../src/main/llm/ModelSession.js'
 
-const { trimStopResidue, STOP_TRIGGER } = ModelSession
+const { trimStopResidue, STOP_TRIGGER, qaMaxTokens } = ModelSession
 
 /**
  * 这些用例来自一次**实机运行**：把随包 0.5B 真加载起来跑了十几轮，
@@ -66,5 +66,20 @@ describe('会话对象的基本不变量', () => {
     const s = new ModelSession()
     await expect(s.load({ id: 'light', file: 'x.gguf' }, 'D:/不存在的路径/x.gguf'))
       .rejects.toThrow(/模型文件不存在/)
+  })
+})
+
+describe('qa 输出上限：动态算，不写死', () => {
+  it('给足但不超窗：4096 上下文、1000 字提示词 → 约 3000', () => {
+    expect(qaMaxTokens(4096, 1000)).toBe(4096 - Math.ceil(1000 * 0.8) - 256)
+  })
+
+  it('封顶 4096：8K 上下文、短提示词也不会无限放大', () => {
+    expect(qaMaxTokens(8192, 500)).toBe(4096)
+  })
+
+  it('保底 512：超长提示词或极小上下文也不低于 512', () => {
+    expect(qaMaxTokens(2048, 4000)).toBe(512)
+    expect(qaMaxTokens(0, 0)).toBeGreaterThanOrEqual(512)
   })
 })

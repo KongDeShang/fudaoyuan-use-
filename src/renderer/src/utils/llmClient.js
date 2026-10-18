@@ -72,7 +72,7 @@ let requestSeq = 0
  * `busy` 是主进程并发守卫的答复（上一次还没生成完），调用方要单独认它 ——
  * narrate 那条路会把它翻成「本地改写正忙」，而不是并进"失败"里。
  *
- * @returns {Promise<{ok:boolean, text?:string, thinking?:string, error?:string, aborted?:boolean, busy?:boolean}>}
+ * @returns {Promise<{ok:boolean, text?:string, thinking?:string, error?:string, aborted?:boolean, busy?:boolean, hitLimit?:boolean}>}
  */
 export async function llmGenerate(prompt, { onChunk, onThinking, mode } = {}) {
   if (!llmAvailable()) return { ok: false, error: '浏览器模式无本地模型引擎', aborted: false }

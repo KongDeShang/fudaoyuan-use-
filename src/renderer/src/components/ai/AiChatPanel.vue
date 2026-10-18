@@ -541,6 +541,9 @@
               <el-button v-if="msg.error" link size="small" :disabled="busy" @click="retryMessage(msg)">
                 <el-icon><RefreshRight /></el-icon> 重试
               </el-button>
+              <el-button v-if="msg.truncated" link size="small" :disabled="busy" @click="continueMessage(msg)">
+                <el-icon><ArrowRight /></el-icon> 继续写
+              </el-button>
               <el-button link size="small" @click="copyAnswer(msg)">
                 <el-icon><DocumentCopy /></el-icon> 复制结论
               </el-button>
@@ -661,7 +664,7 @@ import {
   waitPhase, busySince, llmState,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
-  stopGenerating, materializeReportCards, rollbackTo
+  stopGenerating, materializeReportCards, rollbackTo, continueMessage
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
 import { ElMessage } from 'element-plus'

@@ -288,6 +288,7 @@ export async function tryRagAnswer(question, history = [], store) {
 
   let raw
   let thinking
+  let hitLimit
   try {
     const r = await llmGenerate(prompt, {
       mode: 'qa',
@@ -296,6 +297,7 @@ export async function tryRagAnswer(question, history = [], store) {
     if (!r || !r.ok || !r.text) return null
     raw = r.text.trim()
     if (r.thinking) thinking = r.thinking
+    hitLimit = !!r.hitLimit
   } catch (_) {
     return null
   }
@@ -311,6 +313,8 @@ export async function tryRagAnswer(question, history = [], store) {
       containsNames: true,
       narratable: false
     }),
-    thinking
+    thinking,
+    // 回答被输出上限掐断（stopReason === 'maxTokens'）：气泡上给「继续写」
+    truncated: hitLimit
   }
 }
