@@ -163,18 +163,19 @@
           <el-button size="small" text @click="navigate('/students')">学生档案</el-button>
         </header>
 
-        <div v-if="myClasses.length" class="class-list">
-          <button
+        <ClassGrid v-if="myClasses.length" class="home-classes">
+          <ClassCard
             v-for="item in myClasses.slice(0, 8)"
             :key="item.className"
-            class="class-pill"
-            type="button"
+            v-activate
+            :name="item.className"
+            :count="item.total"
+            :male="item.male"
+            :female="item.female"
+            :focus="item.focus"
             @click="focusClass(item.className)"
-          >
-            <span>{{ item.className }}</span>
-            <strong>{{ item.total }}</strong>
-          </button>
-        </div>
+          />
+        </ClassGrid>
         <div v-else class="empty-note">
           <el-icon><User /></el-icon>
           <span>在设置或学生档案里登记班级后，这里会出现常用入口。</span>
@@ -227,6 +228,8 @@ import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
 import DemoTourChecklist from '../components/home/DemoTourChecklist.vue'
+import ClassCard from '../components/class/ClassCard.vue'
+import ClassGrid from '../components/class/ClassGrid.vue'
 
 const store = useAppStore()
 const router = useRouter()
@@ -234,7 +237,7 @@ const workSummaryVisible = ref(false)
 const demoCardRef = ref(null)
 const tourRef = ref(null)
 
-const myClasses = computed(() => managedClasses(store).map(c => ({ className: c.className, total: c.total })))
+const myClasses = computed(() => managedClasses(store))
 
 const {
   todayDateStr,
@@ -668,34 +671,6 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.class-list {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.class-pill {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-sm);
-  background: var(--card-2);
-  color: var(--text-1);
-  cursor: pointer;
-}
-
-.class-pill span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.class-pill strong {
-  font-variant-numeric: tabular-nums;
-}
-
 .empty-note {
   display: flex;
   align-items: center;
@@ -766,8 +741,7 @@ onMounted(() => {
   }
 
   .ws-cards,
-  .quick-actions,
-  .class-list {
+  .quick-actions {
     grid-template-columns: 1fr;
   }
 }

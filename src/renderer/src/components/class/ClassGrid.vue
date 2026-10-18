@@ -22,16 +22,15 @@
  * 塞进卡片就得给根元素加 `display: grid` 并让每个卡片自己管列宽，
  * 那是十份重复的列宽而不是一份。
  *
- * `minmax(200px, 1fr)`：240px 侧边栏 + 主区 24px 内边距下，1200px 宽的
- * 内容区正好放下 5 列（5×200 + 4×14 = 1056），10 个班排成两行 —— 辅导员
- * 一眼扫完，不用滚动。
+ * `auto-fit minmax(260px, 1fr)`：班少时（3~4 个）卡片自动拉宽填满整行，
+ * 不再留下空列；10 个班在一屏里也能排成两行，辅导员一眼扫完。
  */
 </script>
 
 <style scoped>
 .class-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
 }
 </style>

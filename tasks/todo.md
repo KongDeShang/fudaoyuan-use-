@@ -202,14 +202,14 @@
 
 ### 批次 C：班级卡片放大与形态
 
-- [ ] C1 ClassGrid 改 auto-fit + minmax(260px,1fr)
-- [ ] C2 ClassCard 加稳定班级身份色（顶部色条 + 色点）
-- [ ] C3 ClassCard 加 40px 男女/关注圆环
-- [ ] C4 卡片加高、主数字放大
-- [ ] C5 去掉 ClassCard hover 上浮
-- [ ] C6 首页「我的班级」统一用 ClassCard
-- [ ] C7 更新 ClassGrid / 主题令牌 / 源码守卫并提交
-- [ ] Checkpoint：`polish(class): 班级卡片放大并加身份形态`
+- [x] C1 ClassGrid 改 auto-fit + minmax(260px,1fr)
+- [x] C2 ClassCard 加稳定班级身份色（顶部色条 + 色点）
+- [x] C3 ClassCard 加 40px 男女/关注圆环
+- [x] C4 卡片加高、主数字放大
+- [x] C5 去掉 ClassCard hover 上浮
+- [x] C6 首页「我的班级」统一用 ClassCard
+- [x] C7 更新 ClassGrid / 主题令牌 / 源码守卫并提交
+- [x] Checkpoint：`polish(class): 班级卡片放大并加身份形态`
 
 ### 批次 D：图标按需注册 + 空图标护栏
 
