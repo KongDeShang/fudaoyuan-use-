@@ -232,6 +232,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { normalizeTalk } from '../utils/normalize'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { uid, today, toDateStr } from '../utils/dates'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { rangeShortcuts } from '../utils/dateShortcuts'
@@ -266,6 +267,7 @@ function downloadTemplate() {
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('talks', { filterClass: '', searchQuery: '', filterWay: '' })
+useWorkspaceClassSync(ui)
 
 // 命令面板带关键词跳转：读一次 q 初始化搜索词，消费完清掉，避免刷新后一直锁着筛选
 watch(() => route.query.q, (q) => {

@@ -657,6 +657,13 @@ watch(settingsForm, () => {
   profileSaveTimer = setTimeout(() => saveSettings(true), 500)
 }, { deep: true })
 
+// 顶栏“当前学期”是同一份 settings.semesterLabel。设置页开着时从顶栏切换学期，
+// 这里的表单也必须跟着更新，否则下一次自动保存会把旧学期写回去。
+watch(() => store.settings?.semesterLabel, (value) => {
+  const next = String(value || '')
+  if (next !== settingsForm.semesterLabel) settingsForm.semesterLabel = next
+})
+
 // 毕业归档的逻辑 2026-10-06 搬到了 components/student/GraduateArchiveDialog.vue
 // （入口在「往届毕业生」页）。
 

@@ -1,0 +1,107 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { effectScope, nextTick, reactive, ref } from 'vue'
+import { readFileSync } from 'node:fs'
+import { useAppStore } from '../src/renderer/src/stores/appStore'
+import {
+  useWorkspaceContext,
+  useWorkspaceClassSync
+} from '../src/renderer/src/utils/workspaceContext'
+
+const read = (path) => readFileSync(new URL(`../src/renderer/src/${path}`, import.meta.url), 'utf8')
+
+describe('全局工作范围', () => {
+  let store
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    store = useAppStore()
+    store.students = [
+      { id: 's1', name: '张三', class: '计算机1班', gender: '男' },
+      { id: 's2', name: '李四', class: '计算机2班', gender: '女' }
+    ]
+    store.settings = {
+      classes: ['空班'],
+      semesterLabel: '2026-2027学年第一学期'
+    }
+    vi.spyOn(store, 'markDirty').mockImplementation(() => {})
+  })
+
+  it('班级候选与各页面的班级下拉使用同一份口径', () => {
+    const ctx = useWorkspaceContext()
+    expect(ctx.classOptions.value).toContain('计算机1班')
+    expect(ctx.classOptions.value).toContain('计算机2班')
+    expect(ctx.classOptions.value).not.toContain('空班')
+  })
+
+  it('班级与学期写入同一份 settings，且不会在已失效的班级上停留', () => {
+    const ctx = useWorkspaceContext()
+    ctx.className.value = '计算机2班'
+    expect(store.settings.workspaceClass).toBe('计算机2班')
+
+    ctx.semesterLabel.value = '2026-2027学年第二学期'
+    expect(store.settings.semesterLabel).toBe('2026-2027学年第二学期')
+
+    store.settings = { ...store.settings, workspaceClass: '已经删除的班' }
+    expect(useWorkspaceContext().className.value).toBe('')
+  })
+
+  it('页面筛选与全局范围双向同步，清空后所有页面回到全部班级', async () => {
+    const ctx = useWorkspaceContext()
+    const ui = reactive({ filterClass: '' })
+    const scope = effectScope()
+    scope.run(() => useWorkspaceClassSync(ui))
+
+    ctx.className.value = '计算机1班'
+    await nextTick()
+    expect(ui.filterClass).toBe('计算机1班')
+
+    ui.filterClass = '计算机2班'
+    await nextTick()
+    expect(ctx.className.value).toBe('计算机2班')
+
+    ctx.className.value = ''
+    await nextTick()
+    expect(ui.filterClass).toBe('')
+    scope.stop()
+  })
+
+  it('也支持页面自己的 ref，而不是只支持 useViewState 的 reactive 对象', async () => {
+    const ctx = useWorkspaceContext()
+    const filterClass = ref('')
+    const scope = effectScope()
+    scope.run(() => useWorkspaceClassSync(filterClass))
+
+    ctx.className.value = '计算机1班'
+    await nextTick()
+    expect(filterClass.value).toBe('计算机1班')
+
+    filterClass.value = '计算机2班'
+    await nextTick()
+    expect(ctx.className.value).toBe('计算机2班')
+    scope.stop()
+  })
+
+  it('顶栏有统一入口，常用记录页都接到同一份班级范围', () => {
+    expect(read('components/layout/AppHeader.vue')).toContain('<WorkspaceScope />')
+    for (const page of [
+      'views/Attendance.vue',
+      'views/Talks.vue',
+      'views/Psych.vue',
+      'views/Leave.vue',
+      'views/Discipline.vue',
+      'views/Dorm.vue',
+      'views/Focus.vue',
+      'views/Pcontact.vue',
+      'views/Warnhelp.vue',
+      'views/Graduate.vue',
+      'views/Stay.vue',
+      'views/Timetable.vue'
+    ]) {
+      expect(read(page), `${page} 还没接全局班级范围`).toContain('useWorkspaceClassSync')
+    }
+    expect(read('views/Students.vue')).toContain('useWorkspaceContext')
+    expect(read('views/Scores.vue')).toContain('useWorkspaceContext')
+    expect(read('views/Settings.vue')).toContain('store.settings?.semesterLabel')
+  })
+})

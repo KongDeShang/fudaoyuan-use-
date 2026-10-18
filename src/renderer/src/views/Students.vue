@@ -268,6 +268,7 @@ import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import { naturalCompare, warnClue, classInfoOf } from '../utils/classList'
+import { useWorkspaceContext } from '../utils/workspaceContext'
 
 // keep-alive 的 include 按组件名匹配。`<script setup>` 虽然能从文件名推断出
 // "Students"，显式写死一份更稳 —— 改名或换目录时不会静默失效。
@@ -285,6 +286,7 @@ const filterClass = ref('')
 const filterStatus = ref('')
 const filterFocus = ref('')
 const filterTag = ref('')
+const { className: workspaceClass, setClassName: setWorkspaceClass } = useWorkspaceContext()
 
 // 导入对话框（通用组件，批次 2）：学生这一份不再单独写解析/预演/撤销那一套 ——
 // 成绩、课表、心理要的是同一套，写在页面里就得抄四遍。撤销入口在对话框的结果页，
@@ -337,6 +339,7 @@ function openClass(className) {
   activeClass.value = className
   filterClass.value = className
   view.value = 'class'
+  if (className && className !== CLASS_UNASSIGNED) setWorkspaceClass(className)
 }
 /** 空态「下一步」（2.3.1）：还没有班级/学生时，去设置页「数据与备份」下载导入模板 */
 function goImport() {
@@ -346,7 +349,21 @@ function backToClasses() {
   activeClass.value = ''
   filterClass.value = ''
   view.value = 'classes'
+  setWorkspaceClass('')
 }
+
+// 顶栏切班时，学生页跟着落到那个班；清空范围时回到班级总览。
+watch(workspaceClass, (className) => {
+  if (className) {
+    if (activeClass.value !== className || view.value !== 'class') openClass(className)
+    return
+  }
+  if (view.value === 'class') {
+    activeClass.value = ''
+    filterClass.value = ''
+    view.value = 'classes'
+  }
+})
 
 /**
  * 「有学生、但这个视图里一条都没匹配上」时的空态文案（审计 M18）。

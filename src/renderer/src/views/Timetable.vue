@@ -108,6 +108,7 @@ import { ElMessage } from 'element-plus'
 import { uid, today, weekOfDate } from '../utils/dates'
 import { DAYS, PERIODS, DAY_OPTIONS, PERIOD_OPTIONS, slotLabel } from '../utils/schedule'
 import { termOf, termForDate, termOptions as termOptionList, termsInUse, currentTermOf } from '../utils/term'
+import { useWorkspaceContext, useWorkspaceClassSync } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
@@ -117,6 +118,8 @@ import ImportDialog from '../components/import/ImportDialog.vue'
 
 const store = useAppStore()
 const selectedClass = ref('')
+useWorkspaceClassSync(selectedClass)
+const { semesterLabel: workspaceSemester } = useWorkspaceContext()
 const selectedStudent = ref('')
 const editorRef = ref(null)
 const editingId = ref(null)
@@ -143,6 +146,9 @@ function defaultTerm () {
   return currentTermOf('timetable', store.timetable, store.settings?.semesterLabel) || termForDate(today())
 }
 const selectedTerm = ref(defaultTerm())
+watch(workspaceSemester, (value) => {
+  if (value && value !== selectedTerm.value) selectedTerm.value = value
+}, { immediate: true })
 
 // 选项 = 按今天现算的几个学期 ∪ 数据里已经出现过的学期。
 // 不照抄写死的 TERM_OPTIONS：那张表用完就没了，过期之后用户选不到本学期。

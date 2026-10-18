@@ -473,6 +473,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceContext } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { scoreToGpa, isRecordPassed, isPassing } from '../utils/scoreStats'
 import { exportCSV, exportXLS } from '../utils/exportSheets'
@@ -512,6 +513,7 @@ function headTeacherOf(className) { return classInfoOf(store, className).headTea
 
 // 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
 const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '', classZongceTerm: '' })
+const { semesterLabel: workspaceSemester } = useWorkspaceContext()
 
 // 当前页签与学期筛选都在 ui（上面的 useViewState）里 —— 这一层**不能再有**同名的
 // 本地 ref：页面切到综测/绩点页时，模板读的却是那份永不更新的本地 ref，
@@ -524,6 +526,20 @@ const zongceMajor = ref('')
 const gpaMajor = ref('')
 const zongceMajorTerm = ref('')
 const gpaSemester = ref('')          // 绩点：'' = 全部学期（总绩点）
+
+// 成绩页保留自己的学期比较筛选，但首次进入默认跟当前学期；用户明确选了别的学期后，
+// 不再用全局学期覆盖它。这样“只选一次”与“按学期对比”可以同时成立。
+const savedScoresView = store.settings?.viewState?.scores
+const hasSavedSemester = !!(savedScoresView && Object.prototype.hasOwnProperty.call(savedScoresView, 'filterSemester'))
+if (!hasSavedSemester && workspaceSemester.value) {
+  ui.filterSemester = workspaceSemester.value
+  gpaSemester.value = workspaceSemester.value
+}
+watch(workspaceSemester, (next, prev) => {
+  const term = String(next || '')
+  if (!prev || ui.filterSemester === prev || !ui.filterSemester) ui.filterSemester = term
+  if (!prev || gpaSemester.value === prev || !gpaSemester.value) gpaSemester.value = term
+})
 const examEditorRef = ref(null)
 
 const majorList = computed(() => [...new Set(store.students.map(s => s.major).filter(Boolean))].sort())

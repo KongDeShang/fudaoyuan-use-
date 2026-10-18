@@ -73,6 +73,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { employmentStats } from '../utils/graduateStats'
 import { GRADUATE_STATUS } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -84,6 +85,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
+useWorkspaceClassSync(filterClass)
 const filterStatus = ref('')
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {

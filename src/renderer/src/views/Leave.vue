@@ -214,6 +214,7 @@ import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { confirmDanger } from '../utils/confirmDanger'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import { LEAVE_STATUS, LEAVE_HOLIDAYS, LEAVE_TRANSPORTS, LEAVE_ARRIVE } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -227,6 +228,7 @@ const store = useAppStore()
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('leave', { filterClass: '', filterStatus: '', filterHoliday: '' })
+useWorkspaceClassSync(ui)
 
 // 内置假期→放假时间段（起止日期）
 const HOLIDAY_RANGES = {

@@ -240,6 +240,7 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { confirmDanger } from '../utils/confirmDanger'
 import { DORM_CHECK_LEVELS } from '../utils/constants/status'
@@ -252,6 +253,7 @@ const store = useAppStore()
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('dorm', { filterClass: '', filterBuilding: '' })
+useWorkspaceClassSync(ui)
 const router = useRouter()
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {

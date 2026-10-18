@@ -88,6 +88,7 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import { focusLevelLabel, FOCUS_LEVEL_OPTIONS } from '../utils/focusLevel'
 import { FOCUS_CATEGORIES } from '../utils/constants/dict'
@@ -102,6 +103,7 @@ import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
 const ui = useViewState('focus', { filterClass: '', filterLevel: '' })
+useWorkspaceClassSync(ui)
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'focus',

@@ -36,6 +36,7 @@
         <el-breadcrumb-item :to="{ path: '/home' }">首页</el-breadcrumb-item>
         <el-breadcrumb-item v-if="currentPageLabel">{{ currentPageLabel }}</el-breadcrumb-item>
       </el-breadcrumb>
+      <WorkspaceScope />
       <!-- 批次七 7E：这一页的模块在政策库里有对应分类时，才出现这个入口 -->
       <PolicyRefLink />
     </div>
@@ -142,6 +143,7 @@ import { listNotifications, unreadCount, ackAll, ackOne, markAllSeen, onNotifyCh
 import { previousPagePath } from '../../utils/navigationHistory'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
 import TrialBadge from './TrialBadge.vue'
+import WorkspaceScope from './WorkspaceScope.vue'
 import { useResponsiveNav } from './useResponsiveNav'
 
 const route = useRoute()

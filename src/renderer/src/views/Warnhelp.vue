@@ -152,6 +152,7 @@ import { termOptions as termOptionList } from '../utils/term'
 import { WARNHELP_STATUS, WARNHELP_TYPES, WARN_YELLOW, WARN_RED, WARN_LEVELS } from '../utils/constants/status'
 import { warnLevelLabel } from '../utils/warnhelp'
 import { useCrud } from '../utils/useCrud'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -165,6 +166,7 @@ import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
 const store = useAppStore()
 
 const filterClass = ref('')
+useWorkspaceClassSync(filterClass)
 const filterLevel = ref('')
 
 /**

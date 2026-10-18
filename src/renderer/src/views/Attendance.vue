@@ -276,6 +276,7 @@ import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPer
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -296,6 +297,7 @@ function downloadTemplate() {
 }
 
 const filterClass = ref('')
+useWorkspaceClassSync(filterClass)
 
 // （类型枚举 ATT_TYPES 已挪到 utils/attendanceFields.js，与预警规则、记录编辑器共用一份）
 

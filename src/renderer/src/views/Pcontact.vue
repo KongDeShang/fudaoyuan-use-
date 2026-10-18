@@ -126,6 +126,7 @@ import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { today } from '../utils/dates'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { PCONTACT_WAYS, PCONTACT_RESULTS } from '../utils/constants/status'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
@@ -141,6 +142,7 @@ const store = useAppStore()
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('pcontact', { filterClass: '', searchName: '' })
+useWorkspaceClassSync(ui)
 
 // date 默认取当天 —— **必须是函数、每次调用现算**。写成模块级常量时，`today()`
 // 只在 import 那次求值，软件开着不关，隔天新增出的记录日期仍停在"开机那天"。

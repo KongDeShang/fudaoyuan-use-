@@ -90,6 +90,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { groupCount, byLabel } from '../utils/group'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
 import { uid, today } from '../utils/dates'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
@@ -109,6 +110,7 @@ const store = useAppStore()
 // 视图状态走共享存储（模块 B）：跨「按班级/按等级」等双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性），不要解构成普通变量 —— 解构是一次性快照。
 const ui = useViewState('org', { viewMode: 'class', drillIn: '', filterClass: '' })
+useWorkspaceClassSync(ui)
 const router = useRouter()
 
 // 点击学生 → 跳转学生档案并自动打开档案抽屉

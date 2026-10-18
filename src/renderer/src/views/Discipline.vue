@@ -163,6 +163,7 @@ import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { DISCIPLINE_TYPES, DISCIPLINE_REFLECTION, DISCIPLINE_STATUS } from '../utils/constants/status'
 import { applyBatchUpdate } from '../utils/batchUpdate'
@@ -189,6 +190,7 @@ function downloadTemplate() {
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('discipline', { filterClass: '', viewMode: 'class' })
+useWorkspaceClassSync(ui)
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId', required: true },
