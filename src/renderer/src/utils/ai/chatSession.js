@@ -79,11 +79,28 @@ import { detectWriteIntent, expandWriteIntent } from './writeTools'
 import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from './narrate'
 import { expandCsvCard } from './moduleExport'
 import { proposeWrite, confirmWrite, cancelWrite, isPending, expireOrphanWrites, rollbackWriteByProposal } from './writeConfirm'
+import { resolveQuestionContext, clarificationFor, contextLines } from './contextResolution'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
 export const messages = ref([])
 export const inputText = ref('')
+/**
+ * 当前工作上下文（班级 / 学期 / 学生 / 页面）。由界面在挂载与路由变化时写入，
+ * 指代消解和模型上下文都读这一份；不落盘。
+ */
+export const aiContext = reactive({
+  className: '',
+  semesterLabel: '',
+  studentId: '',
+  studentName: '',
+  page: ''
+})
+export function setAiContext(patch = {}) {
+  for (const key of ['className', 'semesterLabel', 'studentId', 'studentName', 'page']) {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) aiContext[key] = String(patch[key] || '')
+  }
+}
 /** 一次提问从"算"到"上屏"的全过程是否还在进行（期间禁用输入） */
 export const busy = ref(false)
 /**
@@ -962,7 +979,7 @@ function buildModelHistory() {
   // 只摘要问句、不摘要答句 —— 答句里的数字一旦被压缩就脱离口径
   // （模型会把孤立数字当成独立事实接着推理），见 sessionSummary 的文件头。
   const digest = buildEarlierDigest(messages.value)
-  return [digest, ...memoryBlock, ...buildTurnHistory(messages.value)].filter(Boolean)
+  return [digest, ...contextLines(aiContext), ...memoryBlock, ...buildTurnHistory(messages.value)].filter(Boolean)
 }
 
 /**
@@ -1208,16 +1225,33 @@ export async function sendMessage(text, opts = {}) {
   //    所以写意图要在规则层前面拦截；提不出合法提案（没学生/缺内容）再退回规则层。
   //    规则层提取参数、校验、入确认队列，等用户点头才落库（见 writeConfirm）。
   let answer
+  if (opts.context) setAiContext(opts.context)
+  const resolved = resolveQuestionContext(opts.ask || q, aiContext)
+  const askText = resolved.question
   /** 写提案项（检测到写意图时由 proposeWrite 返回；否则 null） */
   let msgWrite = null
-  const write = detectWriteIntent(opts.ask || q, store)
+  const writeItems = []
+  if (resolved.needs) {
+    answer = {
+      id: 'help',
+      text: clarificationFor(resolved.needs),
+      refs: [],
+      cards: [],
+      ids: [],
+      shapeMode: null,
+      suggest: opts.suggest || [],
+      clarify: true,
+      skipModel: true
+    }
+  }
+  if (!answer) {
+  const write = detectWriteIntent(askText, store)
   // 任务 6：批量自动录入 —— 整句能提出写意图，且一句话里点了多个学生时，
   // 拆成多条提案逐条确认（「张伟、李四、王芳获得校级三好学生」→ 3 条荣誉）。
   // 展开失败/不足两条就退回单条路径，行为与原来完全一致。
-  const batchWrites = write ? expandWriteIntent(opts.ask || q, store.students, write) : null
+  const batchWrites = write ? expandWriteIntent(askText, store.students, write) : null
   const writes = batchWrites || (write ? [write] : [])
   // 批量写入的提案项集合：if 块与下方消息组装块都要用（消息挂 writeProposals）
-  const writeItems = []
   if (writes.length) {
     let firstError = null
     for (const w of writes) {
@@ -1266,11 +1300,13 @@ export async function sendMessage(text, opts = {}) {
     }
   }
 
+  }
+
   // ② 规则层：永远先算出来，是这一层的底线答案。**不能**把用户原话直接丢给模型当 prompt ——
   //    模型只做"把已核实的结论改写成通顺中文"，不做问答。
   if (!answer) {
     try {
-      answer = answerQuestion(opts.ask || q, store, { suggest: opts.suggest, shape: opts.shape })
+      answer = answerQuestion(askText, store, { suggest: opts.suggest, shape: opts.shape })
     } catch (err) {
       // 出错也是"内置这一层"在说话，所以照样落在气泡里，不新造一种形态
       const broken = `抱歉，统计出错了：${err.message}`
@@ -1340,7 +1376,7 @@ export async function sendMessage(text, opts = {}) {
   //    写操作本来就该走它自己那条路（确认卡 + 算法层 schema 校验），不许被 Agent 抢。
   if (answer.id !== 'help' && answer.id !== 'writeProposal' && !msgWrite && agentPriorityEnabled()) {
     const appStore = useAppStore()
-    const question = opts.ask || q
+    const question = askText
     const cx = detectComplexity(question, {
       ids: answer.ids,
       filters: extractQueryFilters(question, { students: appStore.students || [] })
@@ -1352,7 +1388,7 @@ export async function sendMessage(text, opts = {}) {
       // onTimeout 里真去掐断在途生成，否则用户已经看到答案、模型还在后台烧 CPU。
       enterModelWait()
       const agent = await withDeadline(
-        tryAgent(q, buildModelHistory(), { complex: true }),
+        tryAgent(askText, buildModelHistory(), { complex: true }),
         AGENT_PRIORITY_DEADLINE_MS,
         () => llmCancel()
       )
@@ -1374,7 +1410,7 @@ export async function sendMessage(text, opts = {}) {
     }
   }
 
-  if (answer.id === 'help' && !msgWrite) {
+  if (answer.id === 'help' && !msgWrite && !answer.skipModel) {
     // 真的要走模型兜底了，等待文案换成"模型"那一套；没装模型时 helper 自己会保持本机查询文案。
     enterModelWait()
     // 多轮上下文（模块 J）：不只送用户打的字，而是带回答的**近三轮摘要**。
@@ -1387,8 +1423,8 @@ export async function sendMessage(text, opts = {}) {
     // Agent 在最前面（第 3 期）：它能分多步，但每步都要一次生成 —— 所以只在 4B/8B 自动尝试，
     // 而它跑不出来（档位不够 / 引擎没就绪 / 循环没给出答案）时**原样往下走**，
     // 后续的规划与单条查询一个字都没变。
-    const agent = await tryAgent(q, history)
-    const planned = (agent && agent.answer) ? null : await tryModelPlan(q, history, { msgId: msgCounter + 1 })
+    const agent = await tryAgent(askText, history)
+    const planned = (agent && agent.answer) ? null : await tryModelPlan(askText, history, { msgId: msgCounter + 1 })
     if (agent && agent.answer) {
       answer = agent.answer
       agentTrace = agent.trace || null
@@ -1420,7 +1456,7 @@ export async function sendMessage(text, opts = {}) {
       viaModel = true
       planUsed = true
     } else {
-      const qa = await tryModelQuery(q, history)
+      const qa = await tryModelQuery(askText, history)
       if (qa) {
         answer = qa
         viaModel = true
@@ -1431,7 +1467,7 @@ export async function sendMessage(text, opts = {}) {
         // 批次 3a/3b：思考段与回答段各自实时累积到忙态气泡
         const onThinkingStream = (t) => { liveThinking.value += t }
         const onAnswerStream = (t) => { liveAnswer.value += t }
-        const rag = await tryRagAnswer(q, history, store, onThinkingStream, onAnswerStream)
+        const rag = await tryRagAnswer(askText, history, store, onThinkingStream, onAnswerStream)
         if (rag) {
           answer = rag
           viaModel = true
@@ -1439,7 +1475,7 @@ export async function sendMessage(text, opts = {}) {
           // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
           // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
           // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
-          const chat = await tryCasualChat(q, history, onThinkingStream, onAnswerStream)
+          const chat = await tryCasualChat(askText, history, onThinkingStream, onAnswerStream)
           if (chat) {
             answer = chat
             viaModel = true
@@ -1493,7 +1529,7 @@ export async function sendMessage(text, opts = {}) {
   // 这一轮吸收进长期记忆（第 4 期 4c）：抽的是**用户说过的**班级/学生/主题，
   // 而班级与学生必须在名册里真实存在才会被记下（见 memoryExtract 的文件头）。
   // 放在这里是因为此时的 answer 已经定型（含档位话术），shape 也才可靠。
-  absorbIntoMemory(q, answer.shapeMode, opts.page)
+  absorbIntoMemory(askText, answer.shapeMode, opts.page)
 
   // **必须 reactive()**：push 进 ref 数组的是原始对象，而本地这个 msg 变量一直指着那份原始对象 ——
   // 直接改它不触发更新，只会在别的 ref（busy）恰好同轮变化时"顺带"重渲染出来，
@@ -1528,8 +1564,8 @@ export async function sendMessage(text, opts = {}) {
     //      放在最前面（结论上方），后面再缀 traceForAnswer 的自由对话足迹
     //   ④ traceForAnswer —— 还没改造的构建器，按答案事后还原（保底，不空着）
     trace: agentTrace || answer.steps || (answer.thinking
-      ? [{ role: 'think', text: answer.thinking }].concat(traceForAnswer(opts.ask || q, answer))
-      : traceForAnswer(opts.ask || q, answer)),
+      ? [{ role: 'think', text: answer.thinking }].concat(traceForAnswer(askText, answer))
+      : traceForAnswer(askText, answer)),
     // 这段过程是**谁产的**（阶段 2）：面板据此在头部标「本地模型」或「本机规则」。
     // 注意只有 agentTrace 算"模型产的" —— 模型查询/规划那两条路的**过程**仍然是
     // 规则层按结论还原的（数值也全由本机算），标成"模型"会让读者以为模型真走了那几步。

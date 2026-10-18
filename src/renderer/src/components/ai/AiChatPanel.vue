@@ -38,6 +38,23 @@
         </el-button>
       </div>
 
+      <!-- 当前工作范围：AI 理解「这个班 / 他」的依据。只读一行，切回全部班级是弱入口。 -->
+      <div class="chat-context">
+        <span class="chat-context__label">当前范围</span>
+        <button
+          v-if="hasClassScope"
+          type="button"
+          class="chat-context__class"
+          title="切回全部班级"
+          @click="clearWorkspaceClass"
+        >{{ workspaceClass }}</button>
+        <span v-else class="chat-context__class is-all">全部班级</span>
+        <span class="chat-context__sep">·</span>
+        <span class="chat-context__term">{{ workspaceSemester || '未设置学期' }}</span>
+        <span v-if="contextStudent" class="chat-context__student">· {{ contextStudent.name }}</span>
+        <span class="chat-context__hint">AI 按这个范围理解「这个班 / 他」</span>
+      </div>
+
       <!-- 对话内搜索（回滚/查询/导出里的「查询」）：不新建会话、不改任何数据，
            只在当前会话里按关键词找消息 —— 命中气泡描边、未命中的压暗，
            ↑↓ 或回车在命中之间跳转。清空关键词自动回到普通视图。 -->
@@ -682,7 +699,7 @@
  * 把它画出来、把"当前页面"这个信息喂给它。之所以能这样切，是因为会话数据
  * 本来就不属于某个视图 —— 用户不会认为"切到成绩页之后刚才的对话就是另一场"。
  */
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from 'vue'
 
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
@@ -694,7 +711,8 @@ import {
   waitPhase, busySince, llmState, liveThinking, liveAnswer,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
-  stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession
+  stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession,
+  setAiContext
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
 import { ElMessage } from 'element-plus'
@@ -714,6 +732,7 @@ import { readMemory, forget, writeMemory } from '../../utils/ai/memory'
 import AgentTracePanel from './AgentTracePanel.vue'
 // 演示模式脱敏（第 6 期）：报告页是「离开界面」的出口之一
 import { demoNamesOf, maskTextForDemo, maskStringsForDemo } from '../../utils/demoMask'
+import { useWorkspaceContext } from '../../utils/workspaceContext'
 
 
 defineProps({
@@ -724,9 +743,36 @@ defineProps({
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const workspace = useWorkspaceContext()
+const workspaceClass = workspace.className
+const workspaceSemester = workspace.semesterLabel
+const hasClassScope = workspace.hasClassScope
 /** 用户（辅导员）动画头像：按「设置 → 基本信息 → 性别」区分男女，默认男 */
 const userAvatar = computed(() => avatarFor(store.settings?.userGender))
 const messagesRef = ref(null)
+/**
+ * 当前学生：优先读路由里的 profile（学生档案页），其次读 student 查询参数。
+ * 抽屉里没有路由参数时就是空 —— 不猜"上一条聊到的学生"。
+ */
+const contextStudent = computed(() => {
+  const id = String(route.query.profile || '')
+  if (id) {
+    return (store.students || []).find(s => String(s.id) === id) || null
+  }
+  const name = String(route.query.student || '')
+  if (name) return store.studentByName?.(name) || (store.students || []).find(s => s.name === name) || null
+  return null
+})
+
+watchEffect(() => {
+  setAiContext({
+    className: workspaceClass.value,
+    semesterLabel: workspaceSemester.value,
+    studentId: contextStudent.value?.id || '',
+    studentName: contextStudent.value?.name || '',
+    page: route.path
+  })
+})
 /**
  * 当前档位（基础版/标准版/…）。**只在这里读**，读出来随每次提问交给 chatSession ——
  * 那一层刻意不认识任何 store（它的文件头写着"不认识任何业务口径"），而且
@@ -1118,7 +1164,25 @@ const waiting = computed(() => waitingStatus({
  * 用的是中文名 —— 两个都要，且都从界面这一层传，chatSession 不去碰 store。
  */
 function ctx() {
-  return { suggest: asks.value, scrollToBottom, tierId: tier.effectiveTier, tierLabel: tier.tierLabel }
+  return {
+    suggest: asks.value,
+    scrollToBottom,
+    tierId: tier.effectiveTier,
+    tierLabel: tier.tierLabel,
+    context: {
+      className: workspaceClass.value,
+      semesterLabel: workspaceSemester.value,
+      studentId: contextStudent.value?.id || '',
+      studentName: contextStudent.value?.name || '',
+      page: route.path
+    }
+  }
+}
+
+function clearWorkspaceClass() {
+  if (!hasClassScope.value) return
+  workspace.clearClassName()
+  ElMessage.success('已切回全部班级')
 }
 
 /**
@@ -1465,6 +1529,24 @@ async function openReport (msg) {
 }
 .ai-panel--compact .chat-authority-note { padding: 6px 12px 0; font-size: 11px; }
 .chat-search-toggle { margin-left: auto; font-size: 12px; height: auto; padding: 0; }
+
+/* 当前工作范围：一行轻文字，不占一块卡片。 */
+.chat-context {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  padding: 5px 16px 0; font-size: 12px; color: var(--text-3);
+}
+.ai-panel--compact .chat-context { padding: 4px 12px 0; font-size: 11px; }
+.chat-context__label { color: var(--text-mute); }
+.chat-context__class {
+  border: 0; padding: 0; background: transparent;
+  color: var(--accent); font: inherit; font-weight: 600;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
+.chat-context__class:hover { color: var(--text-1); }
+.chat-context__class.is-all { color: var(--text-2); cursor: default; text-decoration: none; }
+.chat-context__sep { color: var(--text-mute); }
+.chat-context__student { color: var(--text-2); }
+.chat-context__hint { margin-left: auto; color: var(--text-mute); font-size: 11px; }
 
 /* 对话内搜索条：一行输入 + 命中计数 + 跳转。宽度收窄到消息列同宽，
    不把整条面板撑满（compact 抽屉里尤其）。 */
