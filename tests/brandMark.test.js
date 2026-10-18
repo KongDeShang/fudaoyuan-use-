@@ -27,7 +27,6 @@ const sidebar = read('components/layout/AppSidebar.vue')
 // 否则「辅导员工作平台」出现在版权头里会被误判为侧边栏 UI 里的程序名。
 const sidebarUi = sidebar.replace(/^\/\*[\s\S]*?\*\//, '').trim()
 const layout = read('styles/layout.css')
-const settings = read('views/Settings.vue')
 const main = read('main.js')
 
 describe('侧边栏左上角不再有程序名与图标', () => {
@@ -84,9 +83,10 @@ describe('那句话有了新家', () => {
     expect(details).toContain('离线运行 · 数据在本机')
     expect(details).toContain('详细信息')
     // 设置页确实把它挂进「关于本程序」卡（不是漂流到别的栏）
-    const card = settings.slice(
-      settings.indexOf('id="sec-update"'),
-      settings.indexOf('</el-card>', settings.indexOf('id="sec-update"'))
+    const aboutPane = read('components/settings/SettingsAboutPane.vue')
+    const card = aboutPane.slice(
+      aboutPane.indexOf('id="sec-update"'),
+      aboutPane.indexOf('</el-card>', aboutPane.indexOf('id="sec-update"'))
     )
     expect(card).toContain('<SettingsDetailsPanel')
   })

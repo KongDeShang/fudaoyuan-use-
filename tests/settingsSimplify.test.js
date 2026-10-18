@@ -51,6 +51,8 @@ const bodyOf = (src, signature) => {
 const settings = read('views/Settings.vue')
 const settingsCode = stripComments(settings)
 const dataPane = read('components/settings/SettingsDataPane.vue')
+const aboutPane = read('components/settings/SettingsAboutPane.vue')
+const aboutTemplate = aboutPane.slice(0, aboutPane.indexOf('<script setup>'))
 const app = read('App.vue')
 const modelPanel = stripComments(read('components/model/ModelPanel.vue'))
 const aiSessionMenu = stripComments(read('components/ai/AiSessionMenu.vue'))
@@ -94,8 +96,8 @@ describe('M 批 · 并栏：4 个键 ↔ 4 个 section，旧键照旧能落对',
 
 describe('v2.5.6 · 关于本程序与详细信息', () => {
   const card = (id) => {
-    const at = template.indexOf(`id="${id}"`)
-    return template.slice(at, template.indexOf('</el-card>', at))
+    const at = aboutTemplate.indexOf(`id="${id}"`)
+    return aboutTemplate.slice(at, aboutTemplate.indexOf('</el-card>', at))
   }
 
   it('模型与联网独立在「AI 与模型」栏', () => {
@@ -109,6 +111,7 @@ describe('v2.5.6 · 关于本程序与详细信息', () => {
   })
 
   it('开发者 / 版权 / 反馈数据默认收在「详细信息」', () => {
+    expect(settings).toContain('<SettingsAboutPane')
     const update = card('sec-update')
     expect(update).toContain('<SettingsDetailsPanel')
     const details = read('components/settings/SettingsDetailsPanel.vue')
@@ -296,8 +299,8 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
 
   it('关于栏三小块卡面收成状态行和一个主按钮', () => {
     const card = (id) => {
-      const at = template.indexOf(`id="${id}"`)
-      return template.slice(at, template.indexOf('</el-card>', at))
+      const at = aboutTemplate.indexOf(`id="${id}"`)
+      return aboutTemplate.slice(at, aboutTemplate.indexOf('</el-card>', at))
     }
     const faceOf = (block) => block.slice(0, block.indexOf('<el-collapse'))
 
@@ -331,11 +334,12 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(update).toContain('详细信息')
     expect(update).toContain('开发者')
     expect(settings).toContain('function runUpdatePrimary()')
+    expect(settings).toContain('<SettingsAboutPane')
   })
 
   it('开发者信息 / 反馈数据收进「详细信息」折叠；收件邮箱仍在（saveFeedbackEmailDirect 不得消失）', () => {
     expect(settings).not.toContain('fbMoreOpen')
-    expect(settings).toContain('详细信息（开发者 / 版权 / 反馈数据）')
+    expect(aboutPane).toContain('详细信息（开发者 / 版权 / 反馈数据）')
     expect(settings).toContain('saveFeedbackEmailDirect')
     expect(settings).not.toContain('应用内置的中继')  // E5 后这句话已失真，不许回来
   })

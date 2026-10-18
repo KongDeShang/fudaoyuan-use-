@@ -471,3 +471,11 @@
 
 - [x] 5.1 verify + smoke + visual:check（14 张快照一致）
 - [x] 5.2 工作区检查 + 汇总 + commit/push（无 dist/release/.tmp-probe 入库）
+
+## Phase 16：设置页最终拆分（v2.5.7 收尾）
+
+- [x] 16.1 关于栏独立成 SettingsAboutPane（授权 / 帮助反馈 / 更新 / 详细信息）
+- [x] 16.1.1 源码守卫改读子组件，verify + visual:check + smoke
+- [x] Checkpoint：`refactor(settings): 拆分关于栏组件`
+- [ ] 16.2 个人与安全栏独立（基本信息 / 班级学期 / 界面锁）
+- [ ] 16.3 最终完整验收与提交
