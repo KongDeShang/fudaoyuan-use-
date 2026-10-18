@@ -1,6 +1,6 @@
 {
     "name": "edu-workbench",
-    "version": "2.5.5",
+    "version": "2.5.7",
     "description": "辅导员工作平台 - 融合辅导员/班主任工作精华的 Vue 3 全功能平台",
     "main": "src/main/index.js",
     "scripts": {
@@ -45,6 +45,9 @@
     "engines": {
         "node": ">=20.19.0",
         "npm": ">=10"
+    },
+    "overrides": {
+        "simple-git": "4.0.2"
     },
     "dependencies": {
         "electron-updater": "^6.8.9",

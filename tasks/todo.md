@@ -482,3 +482,12 @@
 - [x] 16.2.2 源码守卫改读子组件，verify + visual:check + smoke
 - [x] 16.3 最终完整验收与提交
 - [x] Checkpoint：`refactor(settings): 拆分个人与安全栏`
+
+## 发布准备：v2.5.7
+
+- [x] 版本号与锁文件升到 2.5.7，补本版发布说明
+- [x] 生产依赖审计清零（simple-git 通过 overrides 升到修复版）
+- [x] verify / visual:check / 授权密钥配对 / 开发模式与打包产物冒烟全部通过
+- [x] Windows 安装包与 blockmap 构建完成，产物校验通过
+- [x] latest.yml、SHA256SUMS、固定名安装包与 RELEASE_NOTES 已对齐 2.5.7
+- [ ] 用户执行 `gh release create v2.5.7 ...` 上传安装包、latest.yml 与 blockmap

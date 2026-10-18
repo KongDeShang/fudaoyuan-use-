@@ -153,9 +153,10 @@ const exeLine = exe.length
 if (!exe.length) {
   console.warn(`⚠️ ${OUT}/ 里没有 v${VERSION} 的安装包 —— 发布物不完整（latest.yml 不会生成）`)
   if (foreign.length) console.warn(`   先重新构建（npm run electron:build:win），或删掉那些旧产物。`)
-} else if (!notesOnly) {
-  // --notes-only 只读这些产物：latest.yml 里的 releaseDate/sha512 是跟着**产物**走的，
-  // 重出说明不该顺手把它们的时间戳改掉（那份文件对应的是已经构建好的包）。
+} else {
+  // --notes-only 也会重出 latest.yml / SHA256 / 固定名副本：这三样必须始终指向
+  // 当前 release/ 里的安装包。此前只在完整发布时生成，手工构建后再补说明时，
+  // SHA256SUMS 与落地页固定名副本会悄悄停在上一个版本。
   // ⚠️ 写完不复核等于没写：指的文件在不在、size/sha512 对不对、差分的另一半
   //（.blockmap）有没有生成 —— 这三样缺一样**自动更新就断了**，而且断在用户那边。
   // 复核不过直接中止：发一个坏 latest.yml 比不发更糟（客户端会拉到错位的文件）。
@@ -174,12 +175,10 @@ if (!exe.length) {
   // 不带版本号的副本（仅 win），让推广页链接永远指向最新版：
   //   https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe
   // 版本化名用于自动更新（latest.yml 指向它）；固定名副本只服务落地页，互不干扰。
-  if (exe.length) {
-    const STABLE = 'edu-workbench-setup.exe'
-    const src = path.join(outDir, exe[0])
-    const dst = path.join(outDir, STABLE)
-    if (src !== dst) { fs.copyFileSync(src, dst); console.log(`已生成固定名副本 ${STABLE}（供网页"始终下载最新"）`) }
-  }
+  const STABLE = 'edu-workbench-setup.exe'
+  const src = path.join(outDir, exe[0])
+  const dst = path.join(outDir, STABLE)
+  if (src !== dst) { fs.copyFileSync(src, dst); console.log(`已生成固定名副本 ${STABLE}（供网页"始终下载最新"）`) }
   console.log(`${OUT}/latest.yml 与 SHA256SUMS.txt 已生成`)
 }
 
@@ -193,18 +192,12 @@ if (!hasChanges(VERSION)) {
 /**
  * 「构建时间」说的是**这些包是什么时候构建出来的**，不是这份说明什么时候生成。
  *
- * 正常发布时两者本来就隔几分钟，写当前时间够用；`--notes-only` 时两者可以差很远
- * —— 重出一次说明就把它改成现在，等于把一份半小时前构建的包说成刚出炉
- * （2026-10-07 实测：包是 23:12 的，说明改成 23:23）。所以这一档沿用已有的那
- * 一行；读不到就退回产物本身的 mtime，那是这个时间唯一真实的来源。
+ * 正常发布时两者本来就隔几分钟，写当前时间够用；`--notes-only` 时必须用产物
+ * 本身的 mtime —— 重出一次说明就把它改成现在，等于把一份半小时前构建的包
+ * 说成刚出炉。
  */
 function buildTimeLabel () {
-  const notesPath = path.join(root, 'RELEASE_NOTES.md')
   if (notesOnly) {
-    try {
-      const prev = fs.readFileSync(notesPath, 'utf8').match(/^- 构建时间：(.*)$/m)
-      if (prev && prev[1].trim()) return prev[1].trim()
-    } catch (_) { /* 还没有说明文件，退回产物时间 */ }
     const stamps = exe.map(f => fs.statSync(path.join(outDir, f)).mtimeMs)
     if (stamps.length) return new Date(Math.max(...stamps)).toLocaleString('zh-CN')
   }
