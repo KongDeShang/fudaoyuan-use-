@@ -81,6 +81,15 @@ describe('F · 通用导入对话框', () => {
     expect(SRC).toMatch(/s\.reason/)
   })
 
+  it('预演给出前 5 行映射结果（先看一眼值落到哪个字段）', () => {
+    expect(SRC).toContain('previewColumns')
+    expect(SRC).toContain('previewRows')
+    expect(SRC).toContain('前 {{ previewRows.length }} 行预览')
+    expect(SRC).toMatch(/\.slice\(0, 5\)/)
+    // 只渲染真正对上的列（未映射的列不进来）
+    expect(SRC).toMatch(/\.filter\(c => c\.field\)/)
+  })
+
   it('一行都归档不了时把按钮禁掉，并说清至少要有哪几个字段', () => {
     expect(SRC).toMatch(/canImport/)
     expect(SRC).toMatch(/:disabled="!canImport"/)

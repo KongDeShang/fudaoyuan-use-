@@ -129,6 +129,27 @@
         <p v-if="!canImport" class="imp-warn">{{ emptyHintText }}</p>
         <p v-else class="imp-lead">{{ coverageText }}</p>
 
+        <!-- v2.5.7：前 5 行预览 —— 对列之后，先让人看一眼“值到底落到哪个字段”。
+             只对长表这条路有意义（网格/JSON 没有列可对）。 -->
+        <div v-if="previewColumns.length && previewRows.length" class="imp-peek">
+          <div class="imp-peek__title">前 {{ previewRows.length }} 行预览（按当前对列结果）</div>
+          <div class="imp-peek__scroll">
+            <table class="imp-peek__table">
+              <thead>
+                <tr>
+                  <th v-for="c in previewColumns" :key="`${c.idx}-${c.field}`">{{ c.label }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(row, ri) in previewRows" :key="ri">
+                  <td v-for="c in previewColumns" :key="`${c.idx}-${c.field}`">{{ row[c.field] ?? '' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="imp-hint">只展示前 5 行；实际参与导入 {{ totalRows }} 行。敏感列会在下面单独提示。</p>
+        </div>
+
         <el-collapse v-if="preview.skippedRows && preview.skippedRows.length" class="imp-skip">
           <el-collapse-item :title="`查看跳过的 ${preview.skippedRows.length} 行（照着行号回文件里改）`" name="skip">
             <ul class="imp-skip__list">
@@ -400,6 +421,20 @@ const mapped = computed(() => {
   const scoped = applyScope(rows, lines, scopeFields.value, scopeValues, store)
   return { rows: scoped.rows, lines: scoped.lines, errors: [...(errors || []), ...scoped.errors] }
 })
+/**
+ * 预演里的“前 5 行”：
+ *   · previewColumns —— 这次真正对上的列（字段 key + 中文名），按用户对列的顺序；
+ *   · previewRows —— 映射后的前 5 行。只对长表有意义；网格/JSON 没有列可对。
+ * 这一层只是展示，不参与 mergeRows 的任何判断。
+ */
+const previewColumns = computed(() => {
+  if (!columns.length) return []
+  const labels = new Map(fieldOptions.value.map(f => [f.key, f.label]))
+  return columns
+    .filter(c => c.field)
+    .map(c => ({ idx: c.idx, field: c.field, label: labels.get(c.field) || c.field }))
+})
+const previewRows = computed(() => (mapped.value.rows || []).slice(0, 5))
 const totalRows = computed(() => mapped.value.rows.length)
 const canImport = computed(() => !!sheet.value && (preview.value.added > 0 || preview.value.updated > 0))
 
@@ -752,6 +787,21 @@ function undo() {
 .imp-sum__item.is-skip { background: var(--warn-soft); }
 .imp-sum__n { font-size: var(--fs-h1); font-weight: var(--weight-bd); color: var(--text-1); }
 .imp-sum__l { font-size: var(--fs-2xs); color: var(--text-3); }
+
+/* 前 5 行预览：横向可滚，列宽不挤压；窄弹窗里也不撑破对话框 */
+.imp-peek { display: flex; flex-direction: column; gap: var(--sp-1); }
+.imp-peek__title { font-size: var(--fs-xs); color: var(--text-3); }
+.imp-peek__scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.imp-peek__table { width: 100%; border-collapse: collapse; font-size: var(--fs-2xs); }
+.imp-peek__table th,
+.imp-peek__table td {
+  padding: 6px 8px; text-align: left; white-space: nowrap;
+  border-bottom: 1px solid var(--line-2);
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+}
+.imp-peek__table th { background: var(--card-2); color: var(--text-3); font-weight: var(--weight-sb); }
+.imp-peek__table td { color: var(--text-2); }
+.imp-peek__table tr:last-child td { border-bottom: none; }
 
 /* 跳过明细 */
 .imp-skip { border-top: none; }

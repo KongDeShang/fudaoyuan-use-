@@ -451,9 +451,9 @@
 
 ### 批次 2：导入预演前 5 行预览
 
-- [ ] 2.1 ImportDialog 预演步骤增加“前 5 行映射结果”紧凑预览
-- [ ] 2.2 补测试 + commit/push
-- [ ] Checkpoint：`feat(import): 预演增加前五行预览`
+- [x] 2.1 ImportDialog 预演步骤增加“前 5 行映射结果”紧凑预览
+- [x] 2.2 补测试 + commit/push
+- [x] Checkpoint：`feat(import): 预演增加前五行预览`
 
 ### 批次 3：AI RAG 依据可见片段
 
