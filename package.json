@@ -1,6 +1,6 @@
 {
     "name": "edu-workbench",
-    "version": "2.5.2",
+    "version": "2.5.5",
     "description": "辅导员工作平台 - 融合辅导员/班主任工作精华的 Vue 3 全功能平台",
     "main": "src/main/index.js",
     "scripts": {
@@ -22,7 +22,7 @@
         "test:run": "vitest run",
         "test:coverage": "vitest run --coverage",
         "smoke": "node scripts/smoke-electron.mjs",
-    "visual:check": "node scripts/visual-snapshot.mjs",
+        "visual:check": "node scripts/visual-snapshot.mjs",
         "verify": "npm run lint && npm run typecheck && npm run typecheck:strict && npm run test:run && npm run build && npm run check:bundle",
         "electron:build:alt": "vite build && electron-builder --config electron-builder.rebuild.yml",
         "typecheck:strict": "node scripts/strict-ratchet.mjs",

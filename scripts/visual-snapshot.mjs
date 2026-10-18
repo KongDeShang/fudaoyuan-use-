@@ -251,6 +251,23 @@ async function main() {
       await waitGone('.boot', 15000)
       // 关掉动画与过渡：截图只对"静态成品"，不对某一帧动画 —— 否则同页两次截图都不同
       await evalJs(`(() => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'; document.head.appendChild(s); return true })()`)
+      /**
+       * 等字体与图片都就位再截。
+       *
+       * 实测：只等 300ms 时，**每轮的第一张截图**（home-light）会偶发与基线差 20%+ ——
+       * 原因是本轮用的是全新的 Chrome profile，Web 字体还在下载/替换，文字先用
+       * 回退字体排了一遍。后面的页面复用同一份缓存就没问题，于是错误看起来
+       * 只落在第一张图上，非常像"这一页真的变了"。字体 ready 是浏览器给的
+       * 权威信号，等它比加长 sleep 稳。
+       */
+      await evalJs(`(async () => {
+        if (document.fonts && document.fonts.ready) await document.fonts.ready
+        await Promise.all([...document.images].map(img => img.complete ? true : new Promise(r => {
+          img.addEventListener('load', r, { once: true })
+          img.addEventListener('error', r, { once: true })
+        })))
+        return true
+      })()`)
       await sleep(300)
       const shot = await send('Page.captureScreenshot', { format: 'png' })
       const buf = Buffer.from(shot.result.data, 'base64')

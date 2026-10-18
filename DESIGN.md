@@ -47,20 +47,30 @@ colors:
   line-2: "#f0f0f0"
 
   # === 文字层级 ===
-  text-1: "#1a1a1a"
-  text-2: "#555555"
-  text-3: "#888888"
-  text-mute: "#aaaaaa"
+  text-1: "#111111"
+  text-2: "#444444"
+  text-3: "#6e6e6e"
+  text-mute: "#707070"   # 白底 4.95:1 / AI 气泡底 4.66:1，最浅一档也过 WCAG AA
+
+  # === AI 回答气泡（v2.5.5）—— 整条回答一块底，圆润、有质感 ===
+  chat-ai-bubble-bg: "#f7f8fb"
+  chat-ai-bubble-line: "rgba(59,91,219,0.08)"
+  chat-ai-bubble-radius: "16px"
+  chat-ai-bubble-corner: "6px"   # 左上角收小，给头像那边留"对话尾巴"
+  chat-ai-bubble-shadow: "0 1px 3px rgba(0,0,0,0.05)"
 
   # === 深色模式覆盖 ===
   dark-canvas: "#0a0b14"
   dark-card: "rgba(255,255,255,0.04)"
   dark-card-2: "rgba(255,255,255,0.06)"
   dark-line: "rgba(255,255,255,0.08)"
-  dark-text-1: "rgba(255,255,255,0.92)"
-  dark-text-2: "rgba(255,255,255,0.65)"
-  dark-text-3: "rgba(255,255,255,0.45)"
-  dark-text-mute: "rgba(255,255,255,0.25)"
+  dark-text-1: "#e8eefb"
+  dark-text-2: "#a7b5cf"
+  dark-text-3: "#8899b4"
+  dark-text-mute: "#768196"
+  dark-chat-ai-bubble-bg: "rgba(255,255,255,0.05)"
+  dark-chat-ai-bubble-line: "rgba(255,255,255,0.08)"
+  dark-chat-ai-bubble-shadow: "0 1px 2px rgba(0,0,0,0.18)"
 
 typography:
   font-sans: "'Plus Jakarta Sans', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif"
