@@ -72,6 +72,7 @@ import { followUpsFor, studentFollowUps } from './answerFollowups'
 import { readMemory } from './memory'
 // 批次 1：寒暄/能力/班级数/身份/时间 的基础问题秒答（零模型）
 import { quickAnswer } from './quickAnswers'
+import { findUncoveredClauses } from './compoundQuestion'
 
 // ── 拆出去的三块 ──────────────────────────────────────────
 // 装配口与公共小工具（assembleAnswer / maskName / nameList…）
@@ -478,6 +479,7 @@ export function answerQuestion(question, store, options = {}) {
     })
   }
 
+  const uncovered = findUncoveredClauses(q, clause => INTENTS.some(i => testMatch(i, clause)))
   const parts = hits.map(intent => ({ intent, draft: runIntent(intent, s, opts) }))
   const primary = parts[0].intent
   const title = parts.length === 1
@@ -487,7 +489,11 @@ export function answerQuestion(question, store, options = {}) {
     // 条件交代在最前、"没采用"在最后；形态说不清的栏目的说明再往后挂一行
     const merged = withFilterLines(draft, parts.map(p => p.intent), opts)
     const sNotes = shapeNoteLines(parts.map(p => p.intent), opts)
-    return sNotes.length ? { ...merged, lines: [...merged.lines, ...sNotes] } : merged
+    const tail = uncovered.length
+      ? [`另外，${uncovered.map(c => `「${c}」`).join('、')}这部分我没找到对应数据，先答了上面能答的。`]
+      : []
+    const lines = [...merged.lines, ...sNotes, ...tail]
+    return { ...merged, lines }
   }
   return assembleAnswer(primary.id, title, {
     ...gate(mergeTo(mergeDrafts(parts))),
