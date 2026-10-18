@@ -136,7 +136,7 @@ async function generate() {
     summary.value = buildSummary(data, mode.value)
     // 行内编辑前把 items 展开成可变数组（buildSummary 返回的已是新数组，直接可改）
   } catch (e) {
-    ElMessage.error(`生成失败：${e && e.message}`)
+    ElMessage.error(`生成失败：${e && e.message}，请稍后重试`)
   } finally {
     generating.value = false
   }

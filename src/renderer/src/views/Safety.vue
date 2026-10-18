@@ -152,7 +152,7 @@ function onBatchSubmit({ patch }) {
       label: '安全事件', fieldLabel: fieldLabelOf
     })
   } catch (e) {
-    ElMessage.error(e.message || '批量修改失败')
+    ElMessage.error(`${e.message || '批量修改失败'}，可选中后逐条重试`)
     return
   }
   if (!r.changed) {

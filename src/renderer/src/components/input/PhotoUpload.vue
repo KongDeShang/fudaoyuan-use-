@@ -63,7 +63,7 @@ async function onFileChange(event) {
     const dataUrl = await compressImage(file)
     emit('update:modelValue', dataUrl)
   } catch (error) {
-    ElMessage.error(error.message || '照片处理失败')
+    ElMessage.error(`${error.message || '照片处理失败'}，请换一张再试`)
   }
 }
 
