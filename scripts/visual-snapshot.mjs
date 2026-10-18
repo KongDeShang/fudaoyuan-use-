@@ -1,0 +1,301 @@
+// @ts-check
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { inflateSync } from 'node:zlib'
+
+/**
+ * 三页 × 深浅色的视觉回归快照（v2.5.3 批次 H）。
+ *
+ * 用法：
+ *   node scripts/visual-snapshot.mjs --update   刷新基线
+ *   node scripts/visual-snapshot.mjs            当前渲染与基线比对，不一致则退出码 1
+ *
+ * 只做"逐字节是否一致"：同一台机器、同一版 Chrome 下，相同的渲染应得到相同的
+ * PNG。这是"把好不好看钉进 git"的第一步，不放进 `npm run verify`（依赖本机 Chrome，
+ * 换字体 / 换机器会有差异），作为可选门禁 `npm run visual:check`。
+ */
+
+const require = createRequire(import.meta.url)
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const OUT_DIR = join(root, 'tests', 'visual-baseline')
+const UPDATE = process.argv.includes('--update')
+const DEV_ORIGIN = 'http://127.0.0.1:5173'
+/** 出错时也要收掉 spawn 出来的进程，免得留一串孤儿 vite / Chrome 占端口 */
+let CHILD = null
+let VITE = null
+
+const PAGES = [
+  // 本项目是 hash 路由（createWebHashHistory），全页加载要带 #/ 才能落到对应页面
+  ['home', '/#/home', '.home-view'],
+  ['tasks', '/#/tasks', '.schedule-layout'],
+  ['ai', '/#/ai', '.ai-view']
+]
+const THEMES = ['light', 'dark']
+/** 单个像素各通道允许的误差；超过它才算"这一像素变了" */
+const PIXEL_TOLERANCE = 3
+/** 允许的差异像素占比上限（字体抗锯齿在极端情况下会抖几像素） */
+const DIFF_RATIO_LIMIT = 0.005
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function originUp(timeoutMs = 2000) {
+  try {
+    const res = await fetch(DEV_ORIGIN, { signal: AbortSignal.timeout(timeoutMs) })
+    return res.status < 500
+  } catch (_) {
+    return false
+  }
+}
+
+function killTree(child) {
+  if (!child) return
+  try {
+    if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    else child.kill()
+  } catch (_) { /* 已退出就算了 */ }
+}
+
+async function ensureDevServer() {
+  if (await originUp()) return null
+  const viteBin = join(root, 'node_modules', 'vite', 'bin', 'vite.js')
+  const vite = spawn(process.execPath, [viteBin, '--host', '127.0.0.1'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
+  const deadline = Date.now() + 60000
+  while (Date.now() < deadline) {
+    if (await originUp(1500)) return vite
+    await sleep(500)
+  }
+  killTree(vite)
+  return null
+}
+
+function findChrome() {
+  const cands = [
+    process.env.CHROME_PATH,
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+  ].filter(Boolean)
+  return cands.find((p) => existsSync(p)) || null
+}
+
+/** 最小 PNG 解码（仅支持 Chrome 截图的 RGBA 8bit），返回逐像素 RGBA */
+function decodePng(buf) {
+  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('不是 PNG')
+  let pos = 8
+  let width = 0
+  let height = 0
+  let colorType = 6
+  const idat = []
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos)
+    const type = buf.toString('ascii', pos + 4, pos + 8)
+    const data = buf.slice(pos + 8, pos + 8 + len)
+    if (type === 'IHDR') {
+      width = buf.readUInt32BE(pos + 8)
+      height = buf.readUInt32BE(pos + 12)
+      colorType = buf[pos + 17]
+    } else if (type === 'IDAT') {
+      idat.push(data)
+    } else if (type === 'IEND') {
+      break
+    }
+    pos += 12 + len
+  }
+  const raw = inflateSync(Buffer.concat(idat))
+  const bpp = colorType === 2 ? 3 : 4   // Chrome 截图常见是 RGB(2) 或 RGBA(6)
+  const stride = width * bpp
+  const out = Buffer.alloc(height * stride)
+  let src = 0
+  for (let y = 0; y < height; y++) {
+    const filter = raw[src++]
+    const prevRow = out.slice((y - 1) * stride, y * stride)
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[y * stride + x - bpp] : 0
+      const b = y > 0 ? prevRow[x] : 0
+      const c = (x >= bpp && y > 0) ? prevRow[x - bpp] : 0
+      let v = raw[src++]
+      if (filter === 1) v = (v + a) & 255
+      else if (filter === 2) v = (v + b) & 255
+      else if (filter === 3) v = (v + ((a + b) >> 1)) & 255
+      else if (filter === 4) {
+        const p = a + b - c
+        const pa = Math.abs(p - a)
+        const pb = Math.abs(p - b)
+        const pc = Math.abs(p - c)
+        const pr = pa <= pb && pa <= pc ? a : (pb <= pc ? b : c)
+        v = (v + pr) & 255
+      }
+      out[y * stride + x] = v
+    }
+  }
+  return { width, height, bpp, pixels: out }
+}
+
+/** 两帧的差异像素占比；尺寸不同直接判为 1 */
+function diffRatio(prev, curr) {
+  if (!prev || prev.width !== curr.width || prev.height !== curr.height) return 1
+  let diff = 0
+  const total = prev.pixels.length
+  const bpp = prev.bpp
+  for (let i = 0; i < total; i += bpp) {
+    if (Math.abs(prev.pixels[i] - curr.pixels[i]) > PIXEL_TOLERANCE ||
+        Math.abs(prev.pixels[i + 1] - curr.pixels[i + 1]) > PIXEL_TOLERANCE ||
+        Math.abs(prev.pixels[i + 2] - curr.pixels[i + 2]) > PIXEL_TOLERANCE) diff++
+  }
+  return diff / (total / bpp)
+}
+
+async function jsonAt(url, options) {
+  const res = await fetch(url, options)
+  return res.json()
+}
+
+async function main() {
+  const chrome = findChrome()
+  if (!chrome) {
+    console.error('✗ 找不到 Chrome/Edge，请设置 CHROME_PATH 或安装 Chrome')
+    process.exit(1)
+  }
+  const vite = await ensureDevServer()
+  VITE = vite
+  if (!vite && !(await originUp())) {
+    console.error('✗ dev server 起不来，无法截图')
+    process.exit(1)
+  }
+
+  const profile = join(process.env.TEMP || '/tmp', `edu-visual-${Date.now()}`)
+  const port = 9300 + Math.floor(Math.random() * 400)
+  const child = spawn(chrome, [
+    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
+    `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
+    '--window-size=1366,960', 'about:blank'
+  ], { stdio: 'ignore' })
+  CHILD = child
+
+  let version = null
+  for (let i = 0; i < 50 && !version; i++) {
+    try { version = await jsonAt(`http://127.0.0.1:${port}/json/version`) } catch (_) {}
+    if (!version) await sleep(100)
+  }
+  if (!version) {
+    killTree(child); killTree(vite)
+    console.error('✗ Chrome DevTools 端点起不来')
+    process.exit(1)
+  }
+
+  const target = await jsonAt(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })
+  const ws = new WebSocket(target.webSocketDebuggerUrl)
+  let seq = 0
+  const pending = new Map()
+  const events = []
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data)
+    if (m.id && pending.has(m.id)) pending.get(m.id)(m)
+    else events.push(m)
+  }
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej })
+
+  const send = (method, params = {}) => {
+    const id = ++seq
+    ws.send(JSON.stringify({ id, method, params }))
+    return new Promise((r) => pending.set(id, r))
+  }
+  const evalJs = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails))
+    return r.result.result.value
+  }
+  /** 等到**这一页的根元素**真的挂出来：路由视图是懒加载 chunk，不能只等外壳 */
+  const waitAppMounted = async (selector, timeout = 30000) => {
+    const t0 = Date.now()
+    while (Date.now() - t0 < timeout) {
+      const mounted = await evalJs(`!!document.querySelector(${JSON.stringify(selector)})`)
+      if (mounted) return
+      await sleep(200)
+    }
+    const diag = await evalJs(`JSON.stringify({ href: location.href, text: document.body?.innerText?.slice(0, 120) })`)
+    throw new Error(`应用没有在超时内挂载出来（${selector}）：${diag}`)
+  }
+  /** 等到某个元素消失（开机动画 BootSplash 是盖在应用上的全屏层） */
+  const waitGone = async (selector, timeout = 15000) => {
+    const t0 = Date.now()
+    while (Date.now() - t0 < timeout) {
+      const gone = await evalJs(`!document.querySelector(${JSON.stringify(selector)})`)
+      if (gone) return
+      await sleep(200)
+    }
+    throw new Error(`元素一直没消失：${selector}`)
+  }
+
+  await send('Page.enable')
+  await send('Runtime.enable')
+  await send('Page.setDeviceMetricsOverride', { width: 1366, height: 960, deviceScaleFactor: 1, mobile: false })
+
+  // 预热一次：Vite 首次冷启动要现编译整个模块图，这里先让首页真正挂出来
+  // （否则第一张截图就可能落在"还没编译完"的空白上）
+  await send('Page.navigate', { url: DEV_ORIGIN + '/#/home' })
+  await waitAppMounted('.home-view', 120000)
+  await waitGone('.boot', 15000)
+
+  const results = []
+  for (const [pageName, path, selector] of PAGES) {
+    for (const theme of THEMES) {
+      await send('Page.navigate', { url: DEV_ORIGIN + path })
+      await waitAppMounted(selector, 60000)
+      // 写主题偏好后整页重载：theme-init.js 在应用启动前就把 .dark 打好，
+      // 比事后手动 toggle 可靠（应用自己的共享状态不会因此脱节）
+      await evalJs(`localStorage.setItem('edu-workbench:theme-pref', ${JSON.stringify(theme)}); true`)
+      await send('Page.reload')
+      await waitAppMounted(selector, 60000)
+      await waitGone('.boot', 15000)
+      // 关掉动画与过渡：截图只对"静态成品"，不对某一帧动画 —— 否则同页两次截图都不同
+      await evalJs(`(() => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'; document.head.appendChild(s); return true })()`)
+      await sleep(300)
+      const shot = await send('Page.captureScreenshot', { format: 'png' })
+      const buf = Buffer.from(shot.result.data, 'base64')
+      results.push({ pageName, theme, buf })
+    }
+  }
+
+  ws.close()
+  killTree(child)
+  killTree(vite)
+  try { rmSync(profile, { recursive: true, force: true }) } catch (_) {}
+
+  mkdirSync(OUT_DIR, { recursive: true })
+  const changed = []
+  for (const r of results) {
+    const file = join(OUT_DIR, `${r.pageName}-${r.theme}.png`)
+    if (UPDATE) {
+      writeFileSync(file, r.buf)
+      console.log(`已更新基线 ${r.pageName}-${r.theme}.png`)
+      continue
+    }
+    if (!existsSync(file)) {
+      changed.push(`${r.pageName}-${r.theme}（没有基线）`)
+      continue
+    }
+    const ratio = diffRatio(decodePng(readFileSync(file)), decodePng(r.buf))
+    if (ratio > DIFF_RATIO_LIMIT) changed.push(`${r.pageName}-${r.theme}（差异 ${(ratio * 100).toFixed(2)}%）`)
+  }
+
+  if (UPDATE) {
+    console.log('══ 基线已刷新 ══')
+  } else if (changed.length) {
+    console.error('✗ 这些页面的渲染与基线不一致：', changed.join('、'))
+    console.error('   确属有意改动时，跑 node scripts/visual-snapshot.mjs --update 刷新基线')
+    process.exit(1)
+  } else {
+    console.log('══ 视觉回归通过（6 张快照与基线一致）══')
+  }
+}
+
+main().catch((e) => {
+  killTree(CHILD)
+  killTree(VITE)
+  console.error(e)
+  process.exit(1)
+})

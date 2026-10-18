@@ -242,10 +242,10 @@
 
 ### 批次 H：三页深浅色视觉回归快照
 
-- [ ] H1 写 scripts/visual-snapshot.mjs
-- [ ] H2 存基线 tests/visual-baseline/
-- [ ] H3 加 npm script visual:check
-- [ ] Checkpoint：`test(visual): 新增三页深浅色视觉回归快照`
+- [x] H1 写 scripts/visual-snapshot.mjs
+- [x] H2 存基线 tests/visual-baseline/
+- [x] H3 加 npm script visual:check
+- [x] Checkpoint：`test(visual): 新增三页深浅色视觉回归快照`
 
 ### 批次 I（可选）：OCR core 非 LSTM 精简
 
