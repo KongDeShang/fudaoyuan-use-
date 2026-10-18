@@ -9,38 +9,57 @@
     <div class="page-header">
       <h2 class="page-title">谈心谈话</h2>
       <div class="header-actions">
-        <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-        </el-select>
         <SearchBox v-model="ui.searchQuery" placeholder="搜索学生/主题/内容…" style="width: 200px" />
-        <el-select v-model="ui.filterWay" placeholder="方式" aria-label="方式" clearable size="small" style="width: 100px">
-          <el-option v-for="w in TALK_WAYS" :key="w" :label="w" :value="w" />
-        </el-select>
-        <!-- D1（2.3.4）：今天/昨天/本周/本月快捷项 —— 筛日期的绝大多数点击就落在这四档 -->
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          value-format="YYYY-MM-DD"
-          :shortcuts="rangeShortcuts()"
-          size="small"
-          style="width: 260px"
-          aria-label="谈心日期区间"
-        />
-        <!-- 按钮就说它将要做什么：有筛选时导的是筛过的那批（全库口径由提示里的
-             "全部 N 条"补齐），免得用户以为"导出记录"=把整库端出来 -->
-        <el-button @click="onExportTalks">
-          <el-icon><Download /></el-icon> {{ hasFilter ? '导出筛选结果' : '导出记录' }}
-        </el-button>
+        <el-popover v-model:visible="filterOpen" placement="bottom-end" :width="320" trigger="click">
+          <template #reference>
+            <el-button>
+              筛选<span v-if="filterCount" class="filter-count">{{ filterCount }}</span>
+            </el-button>
+          </template>
+          <div class="talk-filter-pop">
+            <label class="talk-filter-pop__label">班级</label>
+            <el-select v-model="ui.filterClass" placeholder="全部班级" clearable size="small" style="width: 100%">
+              <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+            </el-select>
+            <label class="talk-filter-pop__label">谈话方式</label>
+            <el-select v-model="ui.filterWay" placeholder="全部方式" clearable size="small" style="width: 100%">
+              <el-option v-for="w in TALK_WAYS" :key="w" :label="w" :value="w" />
+            </el-select>
+            <label class="talk-filter-pop__label">谈心日期</label>
+            <el-date-picker
+              v-model="dateRange"
+              type="daterange"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              value-format="YYYY-MM-DD"
+              :shortcuts="rangeShortcuts()"
+              size="small"
+              style="width: 100%"
+              aria-label="谈心日期区间"
+            />
+            <div class="talk-filter-pop__foot">
+              <el-button link size="small" :disabled="!hasFilter" @click="clearFilters">清除筛选</el-button>
+            </div>
+          </div>
+        </el-popover>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增谈话
         </el-button>
-        <el-button @click="openImport">
-          <el-icon><Upload /></el-icon> 导入谈话
-        </el-button>
-        <el-button link type="primary" @click="downloadTemplate">下载模板</el-button>
+        <el-dropdown trigger="click" @command="onHeaderMore">
+          <el-button>更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="export">
+                <el-icon><Download /></el-icon> {{ hasFilter ? '导出筛选结果' : '导出记录' }}
+              </el-dropdown-item>
+              <el-dropdown-item command="import">
+                <el-icon><Upload /></el-icon> 导入谈话
+              </el-dropdown-item>
+              <el-dropdown-item command="template">下载导入模板</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
 
@@ -177,7 +196,9 @@
                 <div class="tl-card__actions">
                   <el-button v-if="talk.followUp && !talk.followUpDone" link size="small" type="success" @click="markFollowUpDone(talk)">完成回访</el-button>
                   <el-button link size="small" @click="openEdit(talk)">编辑</el-button>
-                  <el-button link size="small" type="danger" @click="confirmDelete(talk)">删除</el-button>
+                  <RowMore label="更多谈话操作" @command="(cmd) => onTalkMore(cmd, talk)">
+                    <el-dropdown-item command="delete">删除记录</el-dropdown-item>
+                  </RowMore>
                 </div>
               </div>
               <div v-if="talk.content" class="tl-card__content">{{ talk.content }}</div>
@@ -252,6 +273,7 @@ import DataPanel from '../components/analysis/DataPanel.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
+import RowMore from '../components/common/RowMore.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 
@@ -278,6 +300,7 @@ watch(() => route.query.q, (q) => {
 }, { immediate: true })
 
 const dateRange = ref(null)
+const filterOpen = ref(false)
 const editorRef = ref(null)
 const editingId = ref(null)
 
@@ -318,6 +341,17 @@ function clearFilters() {
 }
 /** 有没有生效中的筛选项 —— 空态文案用它把"一条都没有"与"筛掉了"分开 */
 const hasFilter = computed(() => scopeFilters.value.some(f => f.value))
+const filterCount = computed(() => [ui.filterClass, ui.filterWay, dateRange.value].filter(Boolean).length)
+
+function onHeaderMore(cmd) {
+  if (cmd === 'export') return onExportTalks()
+  if (cmd === 'import') return openImport()
+  if (cmd === 'template') return downloadTemplate()
+}
+
+function onTalkMore(cmd, talk) {
+  if (cmd === 'delete') confirmDelete(talk)
+}
 
 // ---- P9 分析面板 ----
 // 面板是**有意**读全量的：它的条形图是跨班对比（筛到一个班就没得比了），
@@ -561,4 +595,33 @@ async function confirmDelete(talk) {
 .tl-card__content { font-size: 13px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }
 .tl-card__assessment { font-size: 12px; color: var(--text-mute); margin-top: 5px; line-height: 1.4; }
 .tl-card__follow { font-size: 12px; color: var(--warn-ink, #8a5d0a); margin-top: 5px; }
+
+.filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 10px;
+  line-height: 1;
+}
+.talk-filter-pop__label {
+  display: block;
+  margin: 10px 0 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.talk-filter-pop__label:first-child { margin-top: 0; }
+.talk-filter-pop__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-2);
+}
 </style>

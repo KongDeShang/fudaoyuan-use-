@@ -22,14 +22,26 @@
           </el-button>
         </template>
         <template v-else>
-          <el-select v-model="filterPriority" placeholder="优先级" aria-label="优先级" clearable size="small" style="width: 100px">
-            <el-option v-for="p in PRIOS" :key="p.k" :label="p.n" :value="p.k" />
-          </el-select>
-          <!-- 这个下拉与上面四张统计卡是**同一个**筛选变量：点卡片和在这里选，
-               筛的是同一件事，界面上不会出现"卡上写着逾期 3、下拉却空着" -->
-          <el-select v-model="taskFilter" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
-            <el-option v-for="o in STAT_CARDS" :key="o.value" :label="o.label" :value="o.value" />
-          </el-select>
+          <el-popover v-model:visible="taskFilterOpen" placement="bottom-end" :width="280" trigger="click">
+            <template #reference>
+              <el-button>筛选<span v-if="taskFilterCount" class="task-filter-count">{{ taskFilterCount }}</span></el-button>
+            </template>
+            <div class="task-filter-pop">
+              <label class="task-filter-pop__label">优先级</label>
+              <el-select v-model="filterPriority" placeholder="全部优先级" clearable size="small" style="width: 100%">
+                <el-option v-for="p in PRIOS" :key="p.k" :label="p.n" :value="p.k" />
+              </el-select>
+              <label class="task-filter-pop__label">状态</label>
+              <!-- 这个下拉与上面四张统计卡是**同一个**筛选变量：点卡片和在这里选，
+                   筛的是同一件事，界面上不会出现"卡上写着逾期 3、下拉却空着" -->
+              <el-select v-model="taskFilter" placeholder="全部状态" clearable size="small" style="width: 100%">
+                <el-option v-for="o in STAT_CARDS" :key="o.value" :label="o.label" :value="o.value" />
+              </el-select>
+              <div class="task-filter-pop__foot">
+                <el-button link size="small" :disabled="!taskFilterCount" @click="clearTaskFilters">清除筛选</el-button>
+              </div>
+            </div>
+          </el-popover>
           <el-button type="primary" @click="openAdd">
             <el-icon><Plus /></el-icon> 新建备忘录
           </el-button>
@@ -128,7 +140,9 @@
             </div>
             <div class="routine-item__actions">
               <el-button link size="small" @click="openRoutineEdit(r)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmRoutineRemove(r)">移除</el-button>
+              <RowMore label="更多模板操作" @command="(cmd) => onRoutineMore(cmd, r)">
+                <el-dropdown-item command="remove">从模板移除</el-dropdown-item>
+              </RowMore>
             </div>
           </div>
         </div>
@@ -179,7 +193,9 @@
                   </div>
                   <div class="agenda-item__actions">
                     <el-button link size="small" @click="item.kind === 'schedule' ? openScheduleEdit(item) : openEdit(item)">编辑</el-button>
-                    <el-button link size="small" type="danger" @click="item.kind === 'schedule' ? confirmScheduleDelete(item) : confirmDelete(item)">删除</el-button>
+                    <RowMore label="更多日程操作" @command="(cmd) => onAgendaMore(cmd, item)">
+                      <el-dropdown-item command="delete">删除</el-dropdown-item>
+                    </RowMore>
                   </div>
                 </div>
               </div>
@@ -206,7 +222,9 @@
                     </div>
                     <div class="agenda-item__actions">
                       <el-button link size="small" @click="item.kind === 'schedule' ? openScheduleEdit(item) : openEdit(item)">编辑</el-button>
-                      <el-button link size="small" type="danger" @click="item.kind === 'schedule' ? confirmScheduleDelete(item) : confirmDelete(item)">删除</el-button>
+                      <RowMore label="更多日程操作" @command="(cmd) => onAgendaMore(cmd, item)">
+                        <el-dropdown-item command="delete">删除</el-dropdown-item>
+                      </RowMore>
                     </div>
                   </div>
                 </div>
@@ -226,7 +244,9 @@
                   </div>
                   <div class="agenda-item__actions">
                     <el-button link size="small" @click="openScheduleEdit(item)">编辑</el-button>
-                    <el-button link size="small" type="danger" @click="confirmScheduleDelete(item)">删除</el-button>
+                    <RowMore label="更多日程操作" @command="(cmd) => onAgendaMore(cmd, item)">
+                      <el-dropdown-item command="delete">删除</el-dropdown-item>
+                    </RowMore>
                   </div>
                 </div>
               </div>
@@ -250,7 +270,9 @@
                     </div>
                     <div class="schedule-item__actions">
                       <el-button link size="small" @click="openScheduleEdit(record)">编辑</el-button>
-                      <el-button link size="small" type="danger" @click="confirmScheduleDelete(record)">删除</el-button>
+                      <RowMore label="更多日程操作" @command="(cmd) => onScheduleMore(cmd, record)">
+                        <el-dropdown-item command="delete">删除</el-dropdown-item>
+                      </RowMore>
                     </div>
                   </div>
                 </div>
@@ -426,6 +448,7 @@ import { DUTIES } from '../utils/constants/duties'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import RowMore from '../components/common/RowMore.vue'
 
 const store = useAppStore()
 const tab = ref('schedule')
@@ -781,6 +804,8 @@ function generateRoutines() {
 const filterPriority = ref('')
 /** 状态 + 逾期共用一个筛选键（四张卡与「状态」下拉都是它） */
 const taskFilter = ref('')
+const taskFilterOpen = ref(false)
+const taskFilterCount = computed(() => (filterPriority.value ? 1 : 0) + (taskFilter.value ? 1 : 0))
 
 const {
   editorRef: memoEditorRef,
@@ -830,6 +855,20 @@ function toggleStatFilter(key) {
 function clearTaskFilters() {
   taskFilter.value = ''
   filterPriority.value = ''
+}
+
+function onAgendaMore(cmd, item) {
+  if (cmd !== 'delete') return
+  if (item.kind === 'schedule') confirmScheduleDelete(item)
+  else confirmDelete(item)
+}
+
+function onScheduleMore(cmd, record) {
+  if (cmd === 'delete') confirmScheduleDelete(record)
+}
+
+function onRoutineMore(cmd, item) {
+  if (cmd === 'remove') confirmRoutineRemove(item)
 }
 
 const filteredTasks = computed(() => {
@@ -1062,4 +1101,33 @@ function toggleTask(task) {
 .task-actions { display: flex; gap: 4px; opacity: 0; transition: opacity var(--dur-fast); }
 .task-item:hover .task-actions,
 .task-item:focus-within .task-actions { opacity: 1; }
+
+.task-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 10px;
+  line-height: 1;
+}
+.task-filter-pop__label {
+  display: block;
+  margin: 10px 0 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.task-filter-pop__label:first-child { margin-top: 0; }
+.task-filter-pop__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-2);
+}
 </style>

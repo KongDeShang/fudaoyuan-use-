@@ -35,7 +35,9 @@ describe('日程与备忘录的增删改都走 useCrud', () => {
     // 原先自己写 ElMessageBox + filter：删错了没有任何地方能找回来，
     // 而同一页的备忘录删除却能（useCrud 会把快照记进操作日志）
     expect(SRC).toContain('confirmDelete: confirmScheduleDelete')
-    expect(SRC).toContain('@click="confirmScheduleDelete(record)"')
+    expect(SRC).toContain('function onScheduleMore')
+    expect(SRC).toContain('confirmScheduleDelete(record)')
+    expect(SRC).toContain('onScheduleMore(cmd, record)')
   })
 
   it('三个弹窗都在关掉时复位编辑态（bug：取消后 editingId 还停在上一条）', () => {

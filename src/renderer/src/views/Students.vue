@@ -16,25 +16,17 @@
         <el-button @click="openImport">
           <el-icon><Upload /></el-icon> 导入
         </el-button>
-        <el-button :type="compareMode ? 'primary' : 'default'" @click="toggleCompareMode">
-          <el-icon><DataAnalysis /></el-icon> 对比
-          <el-badge v-if="compareSel.length" :value="compareSel.length" class="cv-badge" />
-        </el-button>
-        <el-button
-          v-if="compareSel.length"
-          type="success"
-          @click="goCompare"
-        >对比所选（{{ compareSel.length }}）</el-button>
-        <el-dropdown trigger="click" @command="onExport">
+        <el-dropdown trigger="click" @command="onHeaderMore">
           <el-button>
-            <el-icon><Download /></el-icon> 导出
+            更多
             <el-icon class="el-icon--right"><ArrowDown /></el-icon>
           </el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="json">JSON（完整数据）</el-dropdown-item>
-              <el-dropdown-item command="csv">CSV（Excel 表格）</el-dropdown-item>
-              <el-dropdown-item command="xls">Excel（.xls 带样式）</el-dropdown-item>
+              <el-dropdown-item command="compare">{{ compareMode ? '退出对比模式' : '对比学生' }}</el-dropdown-item>
+              <el-dropdown-item divided command="json">导出 JSON（完整数据）</el-dropdown-item>
+              <el-dropdown-item command="csv">导出 CSV（Excel 表格）</el-dropdown-item>
+              <el-dropdown-item command="xls">导出 Excel（.xls 带样式）</el-dropdown-item>
               <el-dropdown-item command="html">打印模板（可存 PDF）</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -189,7 +181,9 @@
         <!-- @click.stop：卡片本身是"看档案"，这两个按钮不该跟着一起触发 -->
         <div class="student-card__ops" @click.stop>
           <el-button link size="small" @click="openEdit(student)">编辑</el-button>
-          <el-button link size="small" type="danger" @click="confirmDelete(student)">删除</el-button>
+          <RowMore label="更多学生操作" @command="(cmd) => onStudentMore(cmd, student)">
+            <el-dropdown-item command="delete">删除学生</el-dropdown-item>
+          </RowMore>
         </div>
       </el-card>
       <div v-if="!filteredStudents.length" style="grid-column: 1/-1; padding: 40px 0">
@@ -215,6 +209,17 @@
       <div v-if="renderedCount < filteredStudents.length" ref="loadMoreEl" style="grid-column: 1/-1; height: 1px"></div>
     </div>
     </template>
+
+    <div v-if="compareMode" class="student-bulk-bar">
+      <span class="student-bulk-bar__text">
+        {{ compareSel.length ? `已选 ${compareSel.length} 名学生` : '点学生卡片勾选要对比的人' }}
+      </span>
+      <span class="student-bulk-bar__spacer"></span>
+      <el-button size="small" @click="toggleCompareMode">退出对比</el-button>
+      <el-button type="primary" size="small" :disabled="!compareSel.length" @click="goCompare">
+        对比所选
+      </el-button>
+    </div>
 
     <!-- 编辑弹窗 -->
     <EditorModal
@@ -267,6 +272,7 @@ import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
+import RowMore from '../components/common/RowMore.vue'
 import { naturalCompare, warnClue, classInfoOf } from '../utils/classList'
 import { useWorkspaceContext } from '../utils/workspaceContext'
 
@@ -425,6 +431,15 @@ function toggleComparePick(id) {
 function goCompare() {
   if (!compareSel.value.length) return
   router.push({ path: '/compare', query: { ids: compareSel.value.join(',') } })
+}
+
+function onHeaderMore(cmd) {
+  if (cmd === 'compare') return toggleCompareMode()
+  onExport(cmd)
+}
+
+function onStudentMore(cmd, student) {
+  if (cmd === 'delete') confirmDelete(student)
 }
 
 function openProfile(student) {
@@ -1095,6 +1110,25 @@ function onExport (cmd) {
   color: var(--text-mute);
 }
 
+.student-bulk-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(720px, calc(100% - 24px));
+  margin: 16px auto 0;
+  padding: 10px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  box-shadow: 0 8px 28px rgba(20, 28, 45, .12);
+  backdrop-filter: blur(12px);
+}
+.student-bulk-bar__text { font-size: 13px; color: var(--text-2); }
+.student-bulk-bar__spacer { flex: 1; }
+
 @media (max-width: 768px) {
   .stat-bar {
     flex-wrap: wrap;
@@ -1105,5 +1139,11 @@ function onExport (cmd) {
     flex-direction: column;
     align-items: flex-start;
   }
+  .student-bulk-bar {
+    width: 100%;
+    border-radius: 14px;
+    flex-wrap: wrap;
+  }
+  .student-bulk-bar__spacer { display: none; }
 }
 </style>
