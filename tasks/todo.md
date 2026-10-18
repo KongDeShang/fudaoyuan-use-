@@ -469,5 +469,5 @@
 
 ### 批次 5：完整验收
 
-- [ ] 5.1 verify + smoke + visual:check
-- [ ] 5.2 工作区检查 + 汇总 + commit/push
+- [x] 5.1 verify + smoke + visual:check（14 张快照一致）
+- [x] 5.2 工作区检查 + 汇总 + commit/push（无 dist/release/.tmp-probe 入库）
