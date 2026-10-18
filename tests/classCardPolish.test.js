@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
  * 班级卡片放大与形态（v2.5.3 批次 C）。
  *
  * 这类视觉改动改了不报错、只有画出来才看得见，照惯例钉在源码上：
- * 班少时卡片拉宽填满、每个班有稳定身份色、有男女比圆环、hover 不上浮。
+ * 班少时卡片拉宽填满、每个班有稳定身份色、性别只做文字 chip、hover 不上浮。
  */
 
 const root = new URL('..', import.meta.url)
@@ -28,11 +28,11 @@ describe('ClassCard：身份色与形状', () => {
     expect(card).toContain(':style="{ background: accent }"')
   })
 
-  it('有男女数据时画 40px 圆环（conic-gradient），男女为空不画', () => {
-    expect(card).toContain('class-card__ring')
-    expect(card).toContain('conic-gradient')
-    expect(card).toContain('ringVisible')
-    expect(card).toContain('width: 40px')
+  it('不再画男女比圆环，性别只在文字 chip 中出现', () => {
+    expect(card).not.toContain('class-card__ring')
+    expect(card).not.toContain('conic-gradient')
+    expect(card).toContain('`男 ${props.male}`')
+    expect(card).toContain('`女 ${props.female}`')
   })
 
   it('hover 不上浮，只改边框与柔阴影', () => {

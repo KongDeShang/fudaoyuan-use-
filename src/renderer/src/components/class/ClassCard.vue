@@ -26,13 +26,6 @@
         <span class="class-card__num">{{ count }}</span>
         <span class="class-card__unit">{{ countLabel }}</span>
       </div>
-      <span
-        v-if="ringVisible"
-        class="class-card__ring"
-        :style="ringStyle"
-        role="img"
-        :aria-label="`男女比：男 ${male}，女 ${female}`"
-      ></span>
     </div>
 
     <!-- 男女 / 重点关注：由组件统一算，不给每个页面自己拼的机会。 -->
@@ -62,8 +55,8 @@
  *
  * 纯展示组件，不认识 store：人数 / 男女 / 关注由调用方从 `utils/classList.js`
  * 的 `classStats()` 取好传进来。每个班按班名稳定取一个低调"身份色"
- * （顶部色条 + 班名色点），并用一个 40px 圆环展示男女比 —— 这是卡片唯一的
- * "形状"，不引图表库。hover 只改边框，不上浮（与全站动效降噪一致）。
+ * （顶部色条 + 班名色点），性别只在文字 chip 里出现，不画比例图。
+ * hover 只改边框，不上浮（与全站动效降噪一致）。
  */
 import { computed } from 'vue'
 
@@ -101,14 +94,6 @@ const chips = computed(() => {
   if (props.female) out.push({ text: `女 ${props.female}` })
   if (props.focus) out.push({ text: `关注 ${props.focus}`, tone: 'danger' })
   return [...out, ...props.extraChips.filter(Boolean)]
-})
-
-/** 圆环只画男女比；男女都为空（比如按记录条数分组的栏目）就不画 */
-const ringVisible = computed(() => (props.male || 0) + (props.female || 0) > 0)
-const ringStyle = computed(() => {
-  const total = (props.male || 0) + (props.female || 0)
-  const ratio = total > 0 ? (props.female || 0) / total : 0
-  return { background: `conic-gradient(var(--accent) ${ratio * 360}deg, var(--line-2) 0deg)` }
 })
 
 const ariaLabel = computed(() => {
@@ -175,16 +160,6 @@ const ariaLabel = computed(() => {
 }
 .class-card__unit { font-size: 12.5px; color: var(--text-3); }
 .class-card--empty .class-card__num { color: var(--text-mute); }
-
-/* 40px 男女比圆环：外圈女占比品牌色，中孔透出卡片底色 */
-.class-card__ring {
-  flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%;
-  position: relative;
-}
-.class-card__ring::after {
-  content: ''; position: absolute; inset: 8px; border-radius: 50%;
-  background: var(--card, #fff);
-}
 
 .class-card__chips { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .class-card__chip {
