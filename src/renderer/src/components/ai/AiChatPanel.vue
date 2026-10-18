@@ -6,10 +6,9 @@
 
 <template>
   <div class="ai-panel" :class="{ 'ai-panel--compact': compact }">
-    <!-- 内容列：整个面板铺满内容区，但**正文**限到 1080px 居中。
-         包一层而不是给 .chat-messages / .chat-quick / .chat-input 各写一遍 max-width：
-         分三处写时，.chat-quick 那条 border-top（输入区上方唯一的分隔线）只跨 1080，
-         与它下面的输入区之间会冒出一条"断头线"，滚动条也会从面板右缘跳到 1080 处。 -->
+    <!-- 内容列：整个面板铺满内容区，但**正文**限到 820px 居中。
+         包一层而不是给 .chat-messages / .chat-input 各写一遍 max-width：
+         分两处写时，输入区那条 border-top 只跨 820，滚动条也会从面板右缘跳到 820 处。 -->
     <div class="chat-inner">
       <!-- 「回答由本机数据算出」这句**整页只说一次**，就这里。
            它以前印在**每一条**回答的头上（.ans-label 里那行字），翻十轮就读十遍，
@@ -143,7 +142,7 @@
              （"当前有 2 条待跟进，已结案 1 条" → "已结案的 1 条待跟进"），
              而数字全在、子集关系也对、形状正常，**任何校验都判 PASS**。
              既然拦不住，就只能让两块并排、让人自己对照 ——
-             所以润色块的标签上写着"仅供参考"，而复制结论 / 转待办 / 报告页
+             所以润色块的标签上写着"仅供参考"，而复制 / 报告页
              一律只取 authority（见 narrate.js 顶部那两条取舍）。 -->
         <div v-if="msg.role === 'assistant'" class="chat-msg__content">
           <div class="chat-msg__bubble">
@@ -519,28 +518,21 @@
             <el-button v-else link size="small" class="ans-tier-hint__link" @click="showTierDoc">看档位对比 →</el-button>
           </div>
 
-          <!-- 回答反馈（2.3.1）：有用 / 答得不对，只记本机，不进网络。
-               点完即固定（不重复标记）；可在设置→帮助与反馈里回看、撤回。
-               写操作确认卡不挂这个（它不是"回答"）。 -->
-          <div
-            v-if="msg.role === 'assistant' && !msg.writeProposal && (msg.shown || msg.authority)"
-            class="ans-feedback"
-            :class="{ 'ans-feedback--idle': !msg.feedback }"
-          >
-            <template v-if="!msg.feedback">
-              <span class="ans-feedback__label">这条回答</span>
-              <el-button link size="small" :disabled="busy" @click="markAnswer(msg, 'useful')">有用</el-button>
-              <el-button link size="small" :disabled="busy" @click="markAnswer(msg, 'wrong')">答得不对</el-button>
-            </template>
-            <span v-else class="ans-feedback__done">
-              {{ msg.feedback === 'useful' ? '已标记有用 ✓' : '已标记「答得不对」，可在设置里撤回' }}
-            </span>
-          </div>
-
           <!-- 回退/停止的如实说明。空串表示不必提示（浏览器预览、没什么可润色）。 -->
           <div v-if="msg.note" class="chat-msg__note">
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
           </div>
+          <!-- 复制只留一枚小图标，放在气泡右下角；文字留给读屏。 -->
+          <button
+            v-if="msg.shown || msg.authority"
+            type="button"
+            class="ans-copy-btn"
+            aria-label="复制"
+            title="复制"
+            @click="copyAnswer(msg)"
+          >
+            <el-icon><DocumentCopy /></el-icon>
+          </button>
           </div>
 
           <div class="chat-msg__foot">
@@ -552,10 +544,7 @@
               <el-button v-if="msg.truncated" link size="small" :disabled="busy" @click="continueMessage(msg)">
                 <el-icon><ArrowRight /></el-icon> 继续写
               </el-button>
-              <el-button link size="small" @click="copyAnswer(msg)">
-                <el-icon><DocumentCopy /></el-icon> 复制结论
-              </el-button>
-              <!-- 批次 5：报告 / 回滚收进「⋯」下拉 —— 常驻一排太吵，默认只留复制。
+              <!-- 批次 5：报告 / 回滚收进「⋯」下拉 —— 常驻一排太吵。
                    「转成待办」已按用户口径移除。 -->
               <el-dropdown
                 v-if="wantsReport(msg) || rollbackable(msg)"
@@ -615,23 +604,6 @@
       <button v-if="!atBottom && messages.length" class="chat-jump-latest" @click="scrollToBottom()">
         <el-icon><ArrowDown /></el-icon> 最新
       </button>
-    </div>
-
-    <!-- 常用问法：**常在**，不随会话消失，且跟着当前页面走。
-         原来这几个按钮在欢迎块里（`v-if="!messages.length"`），用户一开口就永远找不到 ——
-         而它们恰恰是"不知道该问什么"时唯一的入口，越用过越该留着。
-         站在考勤页想问的多半是考勤，所以第一梯队是本页的问法（第 2 刀）。 -->
-    <div class="chat-quick">
-      <span class="chat-quick__label">{{ hasPageAsks(route.path) ? '本页可问：' : '试试：' }}</span>
-      <el-button
-        v-for="q in asks"
-        :key="q.text"
-        size="small"
-        plain
-        :disabled="busy"
-        :title="q.reason || ''"
-        @click="ask(q.text)"
-      >{{ q.label }}</el-button>
     </div>
 
     <!-- 输入区 -->
@@ -697,7 +669,7 @@ import {
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
+import { quickAsksFor, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
 import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
@@ -1061,36 +1033,6 @@ function clearMemoryHint() {
  */
 function suggestOf(msg) {
   return (msg.suggest && msg.suggest.length) ? msg.suggest : (asks.value.length ? asks.value : DEFAULT_QUICK_ASKS)
-}
-
-/**
- * 回答反馈（2.3.1）：记录本机 settings.feedbackList，不进网络。
- * 点完即固定（不重复标记）；设置页可回看与撤回。上限 100 条。
- */
-function markAnswer(msg, mark) {
-  if (!msg || msg.feedback) return
-  msg.feedback = mark
-  const list = Array.isArray(store.settings.feedbackList) ? store.settings.feedbackList.slice() : []
-  list.push({
-    id: String(msg.id),
-    mark,
-    question: userQuestionBefore(msg),
-    answer: String(msg.authority || msg.shown || '').slice(0, 400),
-    time: Date.now()
-  })
-  store.settings = { ...store.settings, feedbackList: list.slice(-100) }
-  store.markDirty('settings')
-  ElMessage.success(mark === 'useful' ? '已记录，谢谢反馈' : '已记录，可在设置里撤回')
-}
-
-/** 这条助手消息之前最近的一条用户问题（反馈记录要能对回原问法） */
-function userQuestionBefore(msg) {
-  const idx = messages.value.findIndex(m => m.id === msg.id)
-  for (let i = idx - 1; i >= 0; i -= 1) {
-    const m = messages.value[i]
-    if (m && m.role === 'user') return String(m.content || '')
-  }
-  return ''
 }
 
 function scrollToBottom() {
@@ -1655,7 +1597,7 @@ async function openReport (msg) {
    左上角收小（--chat-ai-bubble-corner）是给头像那边留的"对话尾巴"。 */
 .chat-msg__bubble {
   position: relative;
-  padding: 14px 16px;
+  padding: 14px 16px 28px;
   background: var(--chat-ai-bubble-bg);
   border: 1px solid var(--chat-ai-bubble-line);
   border-radius: var(--chat-ai-bubble-radius);
@@ -1663,7 +1605,7 @@ async function openReport (msg) {
   box-shadow: var(--chat-ai-bubble-shadow);
 }
 .ai-panel--compact .chat-msg__bubble {
-  padding: 10px 12px;
+  padding: 10px 12px 26px;
   border-radius: 14px;
   border-top-left-radius: 6px;
 }
@@ -1939,7 +1881,7 @@ async function openReport (msg) {
 
 /* 批次 7：相关页面收成气泡右下角一个极小 ↗，hover / 键盘聚焦才展开。
    正文里不再摆一排「相关页面」，按钮森林从这一层开始消失。 */
-.ans-refs-hover { position: absolute; right: 12px; bottom: 8px; }
+.ans-refs-hover { position: absolute; right: 36px; bottom: 4px; }
 .ans-refs-hover__btn {
   border: 0; background: transparent; padding: 2px 5px;
   font-size: 13px; line-height: 1; color: var(--text-mute);
@@ -1965,6 +1907,25 @@ async function openReport (msg) {
 }
 .ans-refs-hover__link:hover { color: var(--accent); text-decoration: underline; }
 @media (hover: none) { .ans-refs-hover__btn { opacity: .55; } }
+
+/* 复制：气泡右下角只留一枚极小的图标，文字给读屏。 */
+.ans-copy-btn {
+  position: absolute; right: 10px; bottom: 4px;
+  width: 20px; height: 20px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: transparent;
+  color: var(--text-mute); font-size: 13px; cursor: pointer;
+  opacity: .45;
+  transition: opacity .15s ease, background .15s ease, color .15s ease;
+}
+.chat-msg__bubble:hover .ans-copy-btn,
+.ans-copy-btn:focus-visible {
+  opacity: 1;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ans-copy-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: none) { .ans-copy-btn { opacity: .65; } }
 
 /* 批次一 1B：正文里的姓名。**下划线要一直有**，不能只在 hover 时出现 ——
    正文里混着"成绩""谈话"这些普通词，只在悬停时才显形的链接等于没有提示，
@@ -2058,30 +2019,6 @@ async function openReport (msg) {
 .ans-sources__snippets { margin: 0; padding-left: 14px; }
 .ans-sources__snippets li { font-size: 11.5px; color: var(--text-mute); line-height: 1.5; overflow-wrap: break-word; }
 
-/* 回答反馈（2.3.1）：一条回答下的「有用 / 答得不对」。要比普通按钮更轻：
-   它就是一行"顺手记一下"，不该占据注意力。 */
-.ans-feedback {
-  display: flex; align-items: center; gap: 2px;
-  margin-top: 8px; font-size: 12px; color: var(--text-3);
-}
-.ans-feedback__label { margin-right: 6px; }
-.ans-feedback__done { opacity: 0.85; }
-/* 批次 5：未评价时默认不露出来 —— 「有用 / 答得不对」常驻太抢注意力。
-   鼠标移到这条消息上、或键盘 Tab 进来时才出现；触屏设备没有 hover，保持常显。 */
-.ans-feedback--idle {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .15s ease;
-}
-.chat-msg:hover .ans-feedback--idle,
-.chat-msg:focus-within .ans-feedback--idle {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (hover: none) {
-  .ans-feedback--idle { opacity: 1; pointer-events: auto; }
-}
-
 /* 答不上来时的档位提示（批次 4）。原来是一个虚线主色底的"按钮块"，
    压迫感太强；现在压成气泡底部一行淡字 + 一个小链接，像"顺带提一句"。 */
 .ans-tier-hint {
@@ -2090,15 +2027,6 @@ async function openReport (msg) {
 }
 .ans-tier-hint__note { font-size: 12px; color: var(--text-mute); line-height: 1.5; }
 .ans-tier-hint__link { font-size: 12px; }
-
-/* 输入区上方的常驻快捷入口 */
-.chat-quick {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-  padding: 10px 12px 0; border-top: 1px solid var(--line);
-}
-.chat-quick__label { font-size: 12px; color: var(--text-3); }
-/* 一排按钮在抽屉里必然要折行，行距别贴在一起 */
-.ai-panel--compact .chat-quick { gap: 4px; padding-top: 8px; }
 
 /* 纯 CSS keyframes 是不尊重 prefers-reduced-motion 的（typewriter.js 里那套尊重）。
    这一处只在"等第一层答案"的极短窗口内出现，保留动画，
@@ -2122,8 +2050,7 @@ async function openReport (msg) {
   .chat-msg__tools, .ans-card__fill, .ans-card__colbar { transition: none !important; }
 }
 
-/* 分隔线由上面那条常驻的快捷入口带（.chat-quick），这里不再画第二条，
-   否则输入区上方会出现两条挨着的横线。 */
+/* 快捷问法已撤掉；输入区自己带一条轻分隔线。 */
 
 .ai-panel--compact .chat-input { padding: 10px 12px 12px; }
 .chat-input :deep(.el-textarea__inner) { resize: none; }
@@ -2175,7 +2102,7 @@ async function openReport (msg) {
   position: sticky;
   bottom: 0;
   background: var(--bg, transparent);
-  border-top: 0;
+  border-top: 1px solid var(--line-2);
   padding: 10px 0 14px;
 }
 .chat-input__status {
@@ -2196,16 +2123,8 @@ async function openReport (msg) {
   box-shadow: none;
 }
 
-/* ⑤ 空态：招呼语大一点、居中；示例问题做成可点的 chip（豆包最显眼的一处） */
+/* ⑤ 空态：招呼语大一点、居中 */
 .chat-welcome { text-align: center; padding: 24px 8px; }
-.chat-quick { justify-content: center; flex-wrap: wrap; gap: 8px; }
-.chat-quick > * {
-  border-radius: var(--r-pill, 999px) !important;
-  border: 1px solid var(--line, rgba(0,0,0,.08)) !important;
-  background: transparent !important;
-  padding: 7px 14px !important;
-  font-size: 13px;
-}
 
 /* ⑦ 折叠的原结论：一条安静的细线，别做成第二张卡 */
 .ans-original { margin-top: 10px; }

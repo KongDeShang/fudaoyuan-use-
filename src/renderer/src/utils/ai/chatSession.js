@@ -618,7 +618,7 @@ export async function copyAnswer(msg) {
   const demoNames = demoNamesOf(store)
   const text = demoNames.length ? maskTextForDemo(msg.authority || '', demoNames) : (msg.authority || '')
   const ok = await copyText(text)
-  if (ok) ElMessage.success('已复制权威结论')
+  if (ok) ElMessage.success('已复制')
   else ElMessage.warning('复制失败，请手动选中复制')
 }
 

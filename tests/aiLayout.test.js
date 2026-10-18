@@ -8,10 +8,10 @@ import { readFileSync } from 'node:fs'
  * 比设置页还窄，宽屏上左右各空一大片（父级 `.app-main` 只有 24px 内边距，没有别的约束）。
  *
  * 铺满**不等于**一行字拉满整屏：字太长会读串行。所以口径是"**外框铺满、正文限一个
- * 较宽的上限**"（用户选定 900–1100px），实现方式是**一层 `.chat-inner` 包住三个子块**，
- * 而不是给 `.chat-messages` / `.chat-quick` / `.chat-input` 各写一遍 max-width ——
- * 分三处写会有两个可见副作用：`.chat-quick` 那条 border-top（输入区上方唯一的分隔线）
- * 只跨 1080，与输入区之间冒出一条"断头线"；消息区的滚动条从面板右缘跳到 1080 处。
+ * 较宽的上限**"，实现方式是**一层 `.chat-inner` 包住两个子块**，
+ * 而不是给 `.chat-messages` / `.chat-input` 各写一遍 max-width ——
+ * 分两处写会有两个可见副作用：输入区的 border-top 只跨一半，
+ * 与消息区之间冒出一条"断头线"；消息区的滚动条从面板右缘跳到中间。
  *
  * 这些错都**不会报错**，只会在宽屏上看起来"有点怪" —— 所以钉在测试里。
  */
@@ -51,18 +51,18 @@ describe('聊天面板：正文限宽只有**一处**', () => {
     expect(layout).toContain('flex: 1')
   })
 
-  it('.chat-inner 是 .ai-panel 的直接子元素，且排在三个子块之前', () => {
+  it('.chat-inner 是 .ai-panel 的直接子元素，且排在两个子块之前', () => {
     const panel = src.indexOf('class="ai-panel"')
     const inner = src.indexOf('class="chat-inner"')
     expect(panel).toBeGreaterThan(-1)
     expect(inner).toBeGreaterThan(panel)
-    for (const cls of ['class="chat-messages"', 'class="chat-quick"', 'class="chat-input"']) {
+    for (const cls of ['class="chat-messages"', 'class="chat-input"']) {
       expect(src.indexOf(cls), `${cls} 不在 .chat-inner 之后`).toBeGreaterThan(inner)
     }
   })
 
-  it('三个子块自己**不许**再有 max-width（否则就是"每处各写一遍"又回来了）', () => {
-    for (const cls of ['.chat-messages', '.chat-quick', '.chat-input']) {
+  it('两个子块自己**不许**再有 max-width（否则就是"每处各写一遍"又回来了）', () => {
+    for (const cls of ['.chat-messages', '.chat-input']) {
       const re = new RegExp(`\\${cls}\\s*\\{[^}]*\\}`)
       const m = re.exec(src)
       expect(m, `${cls} 规则块找不到`).toBeTruthy()

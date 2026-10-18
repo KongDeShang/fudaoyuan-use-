@@ -212,3 +212,23 @@ describe('深度思考默认折叠（参照豆包）', () => {
     expect(w.findAllComponents(AgentTracePanel).length).toBe(1)   // 面板仍在（能查到）
   })
 })
+
+describe('回答工具极简：只在气泡右下角留复制图标', () => {
+  it('复制图标在气泡内、无可见文字；快捷问法与回答反馈都不再渲染', async () => {
+    messages.value = [{ ...MSG }]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+
+    const copy = w.find('.chat-msg__bubble .ans-copy-btn')
+    expect(copy.exists()).toBe(true)
+    expect(copy.attributes('aria-label')).toBe('复制')
+    expect(copy.attributes('title')).toBe('复制')
+    expect(copy.text()).toBe('')
+
+    expect(w.find('.chat-quick').exists()).toBe(false)
+    expect(w.text()).not.toContain('试试：')
+    expect(w.find('.ans-feedback').exists()).toBe(false)
+    expect(w.text()).not.toContain('这条回答')
+    expect(w.text()).not.toContain('答得不对')
+  })
+})

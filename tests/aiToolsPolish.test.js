@@ -8,8 +8,9 @@ import { dirname, join } from 'node:path'
  *
  * 用户口径：默认气泡下要干净 ——
  *   · 「转成待办」直接删除；
- *   · 复制/报告/回滚不再常驻一排，只留复制，其余收进「⋯」；
- *   · 「有用 / 答得不对」默认不露出来，hover 或键盘聚焦才出现。
+ *   · 报告/回滚收进「⋯」；
+ *   · 「有用 / 答得不对」不再显示；
+ *   · 复制只留气泡右下角一枚小图标。
  */
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -17,6 +18,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8')
 
 describe('消息工具收敛', () => {
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+  const tpl = panel.slice(0, panel.lastIndexOf('</template>'))
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
 
   it('「转成待办」从界面与 chatSession 彻底移除', () => {
@@ -26,19 +28,22 @@ describe('消息工具收敛', () => {
     expect(chat).not.toContain('normalizeTask')
   })
 
-  it('报告 / 回滚收进「⋯」下拉，默认只留复制', () => {
+  it('报告 / 回滚收进「⋯」下拉，复制改为气泡右下角图标', () => {
     expect(panel).toContain('aria-label="更多操作"')
     expect(panel).toContain('onToolCommand(cmd, msg)')
     expect(panel).toContain('command="report"')
     expect(panel).toContain('command="rollback"')
+    expect(panel).toContain('class="ans-copy-btn"')
+    expect(panel).toContain('aria-label="复制"')
+    expect(tpl).not.toContain('复制结论')
     // 旧的两个常驻按钮不再直接挂在模板上
     expect(panel).not.toContain('@click="openReport(msg)"')
     expect(panel).not.toContain('@click="rollback(msg)"')
   })
 
-  it('反馈默认隐藏，hover / 键盘聚焦才出现', () => {
-    expect(panel).toContain("'ans-feedback--idle': !msg.feedback")
-    expect(panel).toContain('.chat-msg:hover .ans-feedback--idle')
-    expect(panel).toContain('.chat-msg:focus-within .ans-feedback--idle')
+  it('「这条回答 / 有用 / 答得不对」不再出现在界面里', () => {
+    expect(tpl).not.toContain('ans-feedback')
+    expect(tpl).not.toContain('>有用<')
+    expect(tpl).not.toContain('>答得不对<')
   })
 })
