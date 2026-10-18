@@ -240,7 +240,7 @@ describe('D · 页面接线', () => {
   const logs = read('src/renderer/src/views/Logs.vue')
 
   it('导入走 journal:true，并把台账挂到一条「导入」日志上', () => {
-    expect(dialog).toMatch(/mergeRows\(target\(\), rows, \{\s*sheet: sheet\.value, students: store\.students, journal: true, detail: true, lines, inScope: inScope\.value\s*\}\)/)
+    expect(dialog).toMatch(/mergeRows\(target\(\), resolvedRows\.rows, \{[\s\S]*?sheet: sheet\.value,[\s\S]*?students: store\.students,[\s\S]*?journal: true,[\s\S]*?detail: true,[\s\S]*?lines: resolvedRows\.lines,[\s\S]*?inScope: inScope\.value[\s\S]*?\}\)/)
     expect(dialog).toMatch(/action: '导入'/)
     expect(dialog).toMatch(/source: 'import'/)
     expect(dialog).toMatch(/extra: stat\.undo \? \{ undoImport: \{ collection: props\.collection, journal: stat\.undo \} \} : undefined/)
@@ -255,7 +255,7 @@ describe('D · 页面接线', () => {
   })
 
   it('预演与真跑调的是同一个 mergeRows（否则确认框里的数字会骗人）', () => {
-    expect(dialog).toMatch(/mergeRows\(target\(\), rows, \{\s*sheet: sheet\.value, students: store\.students, dryRun: true, detail: true, lines, inScope: inScope\.value\s*\}\)/)
+    expect(dialog).toMatch(/mergeRows\(target\(\), resolvedRows\.rows, \{[\s\S]*?sheet: sheet\.value,[\s\S]*?students: store\.students,[\s\S]*?dryRun: true,[\s\S]*?detail: true,[\s\S]*?lines: resolvedRows\.lines,[\s\S]*?inScope: inScope\.value[\s\S]*?\}\)/)
   })
 
   it('学生页与成绩页挂的是同一个对话框，页面自己不再做导入', () => {

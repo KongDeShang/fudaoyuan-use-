@@ -39,7 +39,7 @@
  *      班级、宿舍、户籍、家庭情况。以前只给 photo 打了补丁，属修一半；
  *      现在只覆盖名单里真正提供了的字段。
  */
-import { mergeRows, undoImportMerge } from './importRows'
+import { mergeRows, undoImportMerge, signature } from './importRows'
 import { DATA_SHEETS } from './dataSheets'
 
 /**
@@ -68,3 +68,147 @@ export function mergeStudents(students, rows, options = {}) {
  * 从 importRows 转出来是为了让老调用方（appStore.js）不改 import 路径。
  */
 export { undoImportMerge }
+
+/**
+ * @typedef {Object} StudentImportConflict
+ * @property {string} key
+ * @property {number} rowIndex
+ * @property {number} line
+ * @property {string} kind
+ * @property {string} reason
+ * @property {string} name
+ * @property {string} studentNo
+ * @property {string} className
+ * @property {boolean} resolvable
+ */
+
+/**
+ * 学生名单导入前的冲突检查。
+ *
+ * `mergeRows` 的既有规则是"学号优先、没有学号看姓名+班级"，这对正常名单是对的；
+ * 但它有一个不适合直接放行的角落：同一个学号下姓名/班级变了，或者同名学生出现在
+ * 两个班而文件里没写学号。前者很可能是学号填错，后者可能是两个不同的人 ——
+ * 两种都不该静默覆盖。这里只做**分类**，不写库；对话框让用户逐条决定
+ * 「跳过」还是「按文件更新」，默认跳过。
+ *
+ * @param {Object[]} students 现有学生名单
+ * @param {Object[]} rows 已映射的学生行（键是 studentNo / name / class 这类字段）
+ * @param {{ lines?: number[] }} [options]
+ * @returns {Array<{key:string,rowIndex:number,line:number,kind:string,reason:string,name:string,studentNo:string,className:string,resolvable:boolean}>}
+ */
+export function analyzeStudentImportConflicts(students, rows, { lines = [] } = {}) {
+  const sheet = DATA_SHEETS.students
+  const list = /** @type {Record<string, any>[]} */ (Array.isArray(students) ? students : [])
+  const byNo = new Map()
+  const byName = new Map()
+  for (const student of list) {
+    const no = String(student?.studentNo || '').trim()
+    const name = String(student?.name || '').trim()
+    if (no) byNo.set(no, student)
+    if (name) {
+      if (!byName.has(name)) byName.set(name, [])
+      byName.get(name).push(student)
+    }
+  }
+
+  const conflicts = /** @type {StudentImportConflict[]} */ ([])
+  const seen = new Map()
+  ;(Array.isArray(rows) ? rows : []).forEach((raw, rowIndex) => {
+    if (!raw || typeof raw !== 'object') return
+    const person = sheet.normalize(raw)
+    const no = String(person.studentNo || '').trim()
+    const name = String(person.name || '').trim()
+    const className = String(person.class || '').trim()
+    if (!no && !name) return
+
+    const reasons = []
+    let kind = ''
+    let resolvable = true
+
+    if (no) {
+      const existing = byNo.get(no)
+      if (existing && (
+        String(existing.name || '').trim() !== name ||
+        String(existing.class || '').trim() !== className
+      )) {
+        kind = 'student-no'
+        reasons.push(
+          `学号 ${no} 在名单里是「${existing.name || '未填姓名'} / ${existing.class || '未填班级'}」，`
+          + `文件里是「${name || '未填姓名'} / ${className || '未填班级'}」`
+        )
+      }
+    } else {
+      const sameName = byName.get(name) || []
+      if (sameName.length > 1) {
+        kind = 'same-name'
+        resolvable = false
+        reasons.push(`名单里有 ${sameName.length} 个「${name}」，文件里没写学号，无法确认是谁`)
+      } else if (sameName.length === 1 && String(sameName[0]?.class || '').trim() !== className) {
+        kind = 'same-name'
+        reasons.push(
+          `「${name}」在名单里属于「${sameName[0]?.class || '未填班级'}」，`
+          + `文件里写的是「${className || '未填班级'}」，且没有学号`
+        )
+      }
+    }
+
+    const sig = signature(person, sheet)
+    const first = sig ? seen.get(sig) : null
+    if (first && sig) {
+      kind = kind || 'duplicate-row'
+      reasons.push(`与文件第 ${first.line} 行是同一名学生（${sig.startsWith('a:') ? '学号相同' : '姓名与班级相同'}）`)
+    } else if (sig) {
+      seen.set(sig, { rowIndex, line: lines[rowIndex] ?? rowIndex + 2 })
+    }
+
+    if (!reasons.length) return
+    const line = lines[rowIndex] ?? rowIndex + 2
+    conflicts.push({
+      key: `${line}:${rowIndex}:${kind}`,
+      rowIndex,
+      line,
+      kind,
+      reason: reasons.join('；'),
+      name,
+      studentNo: no,
+      className,
+      resolvable
+    })
+  })
+
+  return conflicts
+}
+
+/**
+ * 按用户逐条选择过滤冲突行。
+ *
+ * 默认 `skip`：任何"可能覆盖错人"的行都不该因为用户没注意到而下库。
+ * 选择 `overwrite` 的行保留，交给 mergeRows 按既有规则更新。
+ *
+ * @param {Object[]} rows
+ * @param {number[]} lines
+ * @param {StudentImportConflict[]} conflicts
+ * @param {Record<string,string>} [choices]
+ * @returns {{rows:Object[],lines:number[],skipped:Object[]}}
+ */
+export function resolveConflictRows(rows, lines, conflicts, choices = {}) {
+  const byIndex = new Map((conflicts || []).map(c => [c.rowIndex, c]))
+  const keptRows = /** @type {Object[]} */ ([])
+  const keptLines = /** @type {number[]} */ ([])
+  const skipped = /** @type {StudentImportConflict[]} */ ([])
+  ;(Array.isArray(rows) ? rows : []).forEach((row, i) => {
+    const conflict = byIndex.get(i)
+    if (!conflict) {
+      keptRows.push(row)
+      keptLines.push(lines?.[i] ?? i + 2)
+      return
+    }
+    if (choices[conflict.key] === 'overwrite' && conflict.resolvable !== false) {
+      keptRows.push(row)
+      keptLines.push(lines?.[i] ?? i + 2)
+    } else {
+      skipped.push(conflict)
+    }
+  })
+  return { rows: keptRows, lines: keptLines, skipped }
+}

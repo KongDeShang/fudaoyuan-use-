@@ -95,6 +95,9 @@
           已记住 {{ rememberedCount }} 个叫法
           <el-button link size="small" @click="clearRemembered">清除</el-button>
         </div>
+        <p class="imp-hint">
+          导入成功后会记住这次对上的表头，下次同一份表（或同一种叫法）自动认。
+        </p>
         <p v-if="unmatched.length" class="imp-warn">
           还没认出来的列 —— 它们不会被导入：
           <span v-for="(h, i) in unmatchedHints" :key="i">
@@ -118,6 +121,10 @@
             <span class="imp-sum__n">{{ preview.skipped }}</span>
             <span class="imp-sum__l">跳过</span>
           </div>
+          <div v-if="preview.conflicts" class="imp-sum__item is-conflict">
+            <span class="imp-sum__n">{{ preview.conflicts }}</span>
+            <span class="imp-sum__l">冲突</span>
+          </div>
         </div>
 
         <!-- 名单类回收表里"发下去 300 行、收回 40 条"是常态：那 260 行不是错误，
@@ -125,6 +132,41 @@
         <p v-if="preview.blank" class="imp-hint">
           另 {{ preview.blank }} 行什么都没填（空行）—— 不算错，也不会导入。
         </p>
+
+        <div v-if="conflicts.length" class="imp-conflicts">
+          <div class="imp-conflicts__head">
+            <div>
+              <div class="imp-conflicts__title">有 {{ conflicts.length }} 行需要你决定</div>
+              <div class="imp-conflicts__hint">默认跳过；只有选「按文件更新」才会覆盖现有学生。</div>
+            </div>
+            <div class="imp-conflicts__bulk">
+              <el-button link size="small" @click="setAllConflicts('skip')">全部跳过</el-button>
+              <el-button link size="small" type="warning" @click="setAllConflicts('overwrite')">全部按文件更新</el-button>
+            </div>
+          </div>
+          <div class="imp-conflicts__list">
+            <div v-for="c in conflicts.slice(0, 50)" :key="c.key" class="imp-conflict">
+              <div class="imp-conflict__main">
+                <span class="imp-conflict__line">第 {{ c.line }} 行</span>
+                <span class="imp-conflict__reason">{{ c.reason }}</span>
+              </div>
+              <select
+                v-if="c.resolvable !== false"
+                class="imp-conflict__select"
+                :value="conflictChoices[c.key] || 'skip'"
+                :aria-label="`第 ${c.line} 行冲突处理方式`"
+                @change="setConflictChoice(c.key, $event.target.value)"
+              >
+                <option value="skip">跳过这一行</option>
+                <option value="overwrite">按文件更新</option>
+              </select>
+              <span v-else class="imp-conflict__fixed">需在文件中补学号</span>
+            </div>
+          </div>
+          <p v-if="conflicts.length > 50" class="imp-hint">
+            只列出前 50 行；其余可先用上面的「全部跳过 / 全部按文件更新」统一处理。
+          </p>
+        </div>
 
         <p v-if="!canImport" class="imp-warn">{{ emptyHintText }}</p>
         <p v-else class="imp-lead">{{ coverageText }}</p>
@@ -181,6 +223,9 @@
         </p>
         <p v-if="result.blank" class="imp-hint">
           另 {{ result.blank }} 行空行没有导入（什么都没填）。
+        </p>
+        <p v-if="result.conflicts" class="imp-hint">
+          其中 {{ result.conflicts }} 行存在冲突：跳过 {{ result.conflictSkipped }} 行，其余按你的选择更新。
         </p>
         <p v-if="unmatched.length" class="imp-hint">
           有 {{ unmatched.length }} 列没有导入：{{ unmatched.join('、') }}。可回到「对列」那一步把它们指认到对应字段。
@@ -278,6 +323,7 @@ import { readTable, mapRows } from '../../utils/importer'
 import { clearAliases, matchImportHeader, rememberAlias, userAliasesOf } from '../../utils/importAliases'
 import { addCustomField, customFieldsOf } from '../../utils/studentCustomFields'
 import { mergeRows } from '../../utils/importRows'
+import { analyzeStudentImportConflicts, resolveConflictRows } from '../../utils/studentImport'
 import { logChangeTo } from '../../utils/operationLog'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
 import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
@@ -346,9 +392,9 @@ const table = ref({ headers: [], rows: [], lines: [] })
 const objects = ref(null)          // JSON 那条路：本身就是记录数组，没有表头可对
 const grid = ref(null)             // 网格那条路：7 列 × 10 节的整块课表（课表模板的形状）
 const columns = reactive([])       // [{ idx, header, field }]
-const preview = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
 const result = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
 const logId = ref('')
+const conflictChoices = reactive({})
 // 批次 B：把认不出的列批成自定义字段的两步向导
 const newField = reactive({ open: false, step: 'name', header: '', label: '', colIdx: -1 })
 
@@ -421,6 +467,56 @@ const mapped = computed(() => {
   const scoped = applyScope(rows, lines, scopeFields.value, scopeValues, store)
   return { rows: scoped.rows, lines: scoped.lines, errors: [...(errors || []), ...scoped.errors] }
 })
+
+/**
+ * 学生名单的冲突只在预演里出现；其他表沿用原来的"更新即覆盖"语义。
+ * 默认选择「跳过」——用户没逐条确认的冲突行不该静默覆盖现有学生。
+ */
+const conflicts = computed(() => (props.collection === 'students'
+  ? analyzeStudentImportConflicts(store.students, mapped.value.rows, { lines: mapped.value.lines })
+  : []))
+watch(conflicts, list => {
+  const keys = new Set((list || []).map(c => c.key))
+  for (const key of Object.keys(conflictChoices)) {
+    if (!keys.has(key)) delete conflictChoices[key]
+  }
+  for (const c of list || []) {
+    if (!(c.key in conflictChoices)) conflictChoices[c.key] = 'skip'
+  }
+}, { immediate: true })
+
+const resolved = computed(() =>
+  resolveConflictRows(mapped.value.rows, mapped.value.lines, conflicts.value, conflictChoices)
+)
+
+/**
+ * 预演是**算出来的**，不是点"下一步"时缓存的一份快照：
+ * 用户在冲突列表里改一条选择，上面的新增/更新/跳过数字要立刻跟着变。
+ * 与真跑共用 mergeRows，只差 dryRun / journal 两个开关。
+ */
+const preview = computed(() => {
+  const resolvedRows = resolved.value
+  const stat = mergeRows(target(), resolvedRows.rows, {
+    sheet: sheet.value,
+    students: store.students,
+    dryRun: true,
+    detail: true,
+    lines: resolvedRows.lines,
+    inScope: inScope.value
+  })
+  addParseErrors(stat, mapped.value.errors)
+  stat.conflicts = conflicts.value.length
+  stat.conflictSkipped = resolvedRows.skipped.length
+  if (resolvedRows.skipped.length) {
+    stat.skipped += resolvedRows.skipped.length
+    stat.skippedRows = [
+      ...resolvedRows.skipped.map(c => ({ line: c.line, reason: c.reason })),
+      ...(stat.skippedRows || [])
+    ]
+  }
+  return stat
+})
+
 /**
  * 预演里的“前 5 行”：
  *   · previewColumns —— 这次真正对上的列（字段 key + 中文名），按用户对列的顺序；
@@ -434,8 +530,8 @@ const previewColumns = computed(() => {
     .filter(c => c.field)
     .map(c => ({ idx: c.idx, field: c.field, label: labels.get(c.field) || c.field }))
 })
-const previewRows = computed(() => (mapped.value.rows || []).slice(0, 5))
-const totalRows = computed(() => mapped.value.rows.length)
+const previewRows = computed(() => (resolved.value.rows || []).slice(0, 5))
+const totalRows = computed(() => resolved.value.rows.length)
 const canImport = computed(() => !!sheet.value && (preview.value.added > 0 || preview.value.updated > 0))
 
 /** 一行都归档不了时说什么：网格那张表有自己的一句话（模板里本来就没有数据行） */
@@ -466,7 +562,6 @@ function reset() {
   objects.value = null
   grid.value = null
   columns.splice(0, columns.length)
-  preview.value = { added: 0, updated: 0, skipped: 0, skippedRows: [] }
   result.value = { added: 0, updated: 0, skipped: 0, skippedRows: [] }
   logId.value = ''
   for (const k of Object.keys(scopeValues)) delete scopeValues[k]
@@ -620,12 +715,18 @@ function addParseErrors(stat, errors) {
 
 /** 预演：真的跑一遍 dry-run，不是另算一套数字 */
 function goPreview() {
-  const { rows, lines, errors } = mapped.value
-  preview.value = mergeRows(target(), rows, {
-    sheet: sheet.value, students: store.students, dryRun: true, detail: true, lines, inScope: inScope.value
-  })
-  addParseErrors(preview.value, errors)
   step.value = 'preview'
+}
+
+function setConflictChoice(key, value) {
+  conflictChoices[key] = value === 'overwrite' ? 'overwrite' : 'skip'
+}
+
+function setAllConflicts(value) {
+  const choice = value === 'overwrite' ? 'overwrite' : 'skip'
+  for (const c of conflicts.value) {
+    conflictChoices[c.key] = choice === 'overwrite' && c.resolvable === false ? 'skip' : choice
+  }
 }
 
 function target() {
@@ -633,16 +734,33 @@ function target() {
 }
 
 function doImport() {
-  const { rows, lines, errors } = mapped.value
+  const resolvedRows = resolved.value
   // journal:true → 这次导入的台账（新增了哪些 id、覆盖了哪些记录的原样）。撤销靠它；
   // 没它就只能"再导一份对的"，新增的那些还留在库里。
-  const stat = mergeRows(target(), rows, {
-    sheet: sheet.value, students: store.students, journal: true, detail: true, lines, inScope: inScope.value
+  const stat = mergeRows(target(), resolvedRows.rows, {
+    sheet: sheet.value,
+    students: store.students,
+    journal: true,
+    detail: true,
+    lines: resolvedRows.lines,
+    inScope: inScope.value
   })
-  addParseErrors(stat, errors)
+  addParseErrors(stat, mapped.value.errors)
+  stat.conflicts = conflicts.value.length
+  stat.conflictSkipped = resolvedRows.skipped.length
+  if (resolvedRows.skipped.length) {
+    stat.skipped += resolvedRows.skipped.length
+    stat.skippedRows = [
+      ...resolvedRows.skipped.map(c => ({ line: c.line, reason: c.reason })),
+      ...(stat.skippedRows || [])
+    ]
+  }
   store.markDirty(props.collection)
+  rememberMappedColumns()
 
-  const summary = `新增 ${stat.added} 条，更新 ${stat.updated} 条` + (stat.skipped ? `，跳过 ${stat.skipped} 行` : '')
+  const summary = `新增 ${stat.added} 条，更新 ${stat.updated} 条`
+    + (stat.skipped ? `，跳过 ${stat.skipped} 行` : '')
+    + (stat.conflicts ? `（其中冲突 ${stat.conflicts} 行）` : '')
   // 台账挂在日志上而不是只放在这个对话框的内存里：导错了往往当场看不出来
   // （翻完名单才发觉），那时对话框早关了。落盘的日志让"操作日志"里也撤得动。
   const log = logChangeTo(store, {
@@ -660,6 +778,19 @@ function doImport() {
   // 范围一并交给宿主页：课表页收到之后直接把视角切到刚导的那一块，
   // 否则"导入完成"关掉对话框，页面还在看别的班，看着像没导进去
   emit('done', { stat, logId: logId.value, fileName: fileName.value, scope: { ...scopeValues } })
+}
+
+/** 导入成功后把这次对上的表头记下来，下次同一份表（或同一种叫法）自动认。 */
+function rememberMappedColumns() {
+  let settings = store.settings
+  for (const col of columns) {
+    if (!col.field || !col.header) continue
+    settings = rememberAlias(settings, props.collection, col.field, col.header)
+  }
+  if (settings !== store.settings) {
+    store.settings = settings
+    store.markDirty('settings')
+  }
 }
 
 function undo() {
@@ -768,10 +899,10 @@ function undo() {
 /* 批次 B：新增自定义字段的两步向导 */
 .imp-newfield { display: flex; flex-direction: column; gap: var(--sp-3); }
 
-/* 预演：三个数字 */
+/* 预演：新增 / 更新 / 跳过 / 冲突 */
 .imp-sum {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
   gap: var(--sp-2);
 }
 .imp-sum__item {
@@ -785,8 +916,52 @@ function undo() {
 }
 .imp-sum__item.is-update { background: var(--accent-soft); }
 .imp-sum__item.is-skip { background: var(--warn-soft); }
+.imp-sum__item.is-conflict { background: var(--danger-soft, rgba(248, 113, 113, .12)); }
 .imp-sum__n { font-size: var(--fs-h1); font-weight: var(--weight-bd); color: var(--text-1); }
 .imp-sum__l { font-size: var(--fs-2xs); color: var(--text-3); }
+
+/* 冲突：逐条决定，默认跳过 */
+.imp-conflicts {
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+.imp-conflicts__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+}
+.imp-conflicts__title { font-size: var(--fs-sm); font-weight: var(--weight-sb); color: var(--text-1); }
+.imp-conflicts__hint { margin-top: 2px; font-size: var(--fs-2xs); color: var(--text-mute); }
+.imp-conflicts__bulk { display: flex; align-items: center; gap: var(--sp-1); flex-shrink: 0; }
+.imp-conflicts__list { max-height: 220px; overflow-y: auto; }
+.imp-conflict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-top: 1px dashed var(--line-2);
+}
+.imp-conflict__main { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.imp-conflict__line { flex: 0 0 auto; font-size: var(--fs-2xs); color: var(--danger-ink); }
+.imp-conflict__reason { min-width: 0; font-size: var(--fs-xs); line-height: var(--lh-body); color: var(--text-2); }
+.imp-conflict__select {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-2xs);
+}
+.imp-conflict__select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.imp-conflict__fixed { flex: 0 0 auto; font-size: var(--fs-2xs); color: var(--text-mute); }
 
 /* 前 5 行预览：横向可滚，列宽不挤压；窄弹窗里也不撑破对话框 */
 .imp-peek { display: flex; flex-direction: column; gap: var(--sp-1); }

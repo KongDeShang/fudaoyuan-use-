@@ -81,6 +81,21 @@ describe('F · 通用导入对话框', () => {
     expect(SRC).toMatch(/s\.reason/)
   })
 
+  it('学生名单冲突逐条可见，默认跳过，只有明确选择才覆盖', () => {
+    expect(SRC).toMatch(/analyzeStudentImportConflicts/)
+    expect(SRC).toMatch(/resolveConflictRows/)
+    expect(SRC).toMatch(/conflictChoices/)
+    expect(SRC).toMatch(/默认跳过/)
+    expect(SRC).toMatch(/按文件更新/)
+    expect(SRC).toMatch(/setAllConflicts/)
+  })
+
+  it('导入成功会记住这次表头对应关系，下次自动认', () => {
+    expect(SRC).toMatch(/rememberMappedColumns/)
+    expect(SRC).toMatch(/导入成功后会记住这次对上的表头/)
+    expect(SRC).toMatch(/rememberAlias\(settings, props\.collection/)
+  })
+
   it('预演给出前 5 行映射结果（先看一眼值落到哪个字段）', () => {
     expect(SRC).toContain('previewColumns')
     expect(SRC).toContain('previewRows')
