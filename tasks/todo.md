@@ -490,4 +490,5 @@
 - [x] verify / visual:check / 授权密钥配对 / 开发模式与打包产物冒烟全部通过
 - [x] Windows 安装包与 blockmap 构建完成，产物校验通过
 - [x] latest.yml、SHA256SUMS、固定名安装包与 RELEASE_NOTES 已对齐 2.5.7
-- [ ] 用户执行 `gh release create v2.5.7 ...` 上传安装包、latest.yml 与 blockmap
+- [x] 已创建并推送 tag `v2.5.7`，发布 Release 并上传安装包、latest.yml 与 blockmap
+- [x] 发布地址：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.5.7
