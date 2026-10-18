@@ -133,6 +133,12 @@ describe('例行清单', () => {
     expect(SRC).toContain("store.markDirty('node')")
   })
 
+  it('演示工作区里由学期事项模板生成的日程继续带 demo 标记，确保能一键清干净', () => {
+    expect(SRC).toContain("import { hasDemoData } from '../utils/demoState'")
+    expect(SRC).toContain('if (hasDemoData(store)) nodes.forEach')
+    expect(SRC).toContain("node.source = 'demo'")
+  })
+
   it('取不到学期时按钮是禁用的（不生成一份日期错误的日程）', () => {
     expect(SRC).toContain(':disabled="!routineWindowInfo.ok"')
   })

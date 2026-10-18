@@ -16,31 +16,7 @@
         <p class="home-brief__quote">{{ dailyQuote.text }}</p>
         <p class="home-brief__by">{{ dailyQuote.by }}</p>
       </div>
-      <div class="home-brief__actions">
-        <el-button v-if="!store.students.length" size="small" :loading="demoBusy" @click="generateDemo">
-          <el-icon><MagicStick /></el-icon>
-          生成演示数据
-        </el-button>
-        <el-button v-if="demoActive" size="small" plain :loading="demoBusy" @click="clearDemo">
-          <el-icon><Delete /></el-icon>
-          清除演示数据
-        </el-button>
-      </div>
     </section>
-
-    <el-alert
-      v-if="demoActive"
-      class="demo-banner"
-      type="warning"
-      :closable="false"
-      show-icon
-      title="当前包含演示数据"
-    >
-      <span class="demo-banner__text">
-        演示记录会参与统计；清理只删除带 <code>source: demo</code> 标记的记录，你自己录入的数据不受影响。
-      </span>
-      <el-button link type="primary" size="small" :loading="demoBusy" @click="clearDemo">立即清除演示数据</el-button>
-    </el-alert>
 
     <section v-if="store.students.length === 0" class="onboard-banner">
       <div class="onboard-text">
@@ -62,6 +38,8 @@
         </el-button>
       </div>
     </section>
+
+    <DemoWorkspaceCard />
 
     <AiPromptBar />
 
@@ -237,11 +215,10 @@
  * 今日待办、预警、最近谈话、班级入口和快捷操作。大屏图表与内嵌会话列表已撤出：
  * AI 对话走 /ai 与全局抽屉，图表口径留在各业务页，不再占用首屏。
  */
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
-import { hasDemoData } from '../utils/demoState'
 import { useDashboard } from '../utils/useDashboard'
 import { quoteOf } from '../utils/quotes'
 import { tickDependency } from '../utils/nowTick'
@@ -250,13 +227,12 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
+import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
 
 const store = useAppStore()
 const router = useRouter()
 const workSummaryVisible = ref(false)
 
-const demoActive = computed(() => hasDemoData(store))
-const demoBusy = ref(false)
 const myClasses = computed(() => managedClasses(store).map(c => ({ className: c.className, total: c.total })))
 
 const {
@@ -356,67 +332,6 @@ function openImportGuide() {
   router.push({ path: '/students', query: { import: '1' } })
 }
 
-async function generateDemo() {
-  try {
-    await ElMessageBox.confirm(
-      '将清空现有数据并生成 240 名学生、8 个班级的演示数据，确定继续吗？',
-      '生成演示数据',
-      { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
-    )
-  } catch (_) {
-    // 用户取消：不是错误，不提示
-    return
-  }
-  demoBusy.value = true
-  try {
-    await nextTick() // 先让 busy 文案画出来，再执行同步重计算
-    const { generateDemoData } = await import('../utils/demo')
-    const result = generateDemoData(store, { studentCount: 240 })
-    const v = result.validation || {}
-    const stats = v.stats || {}
-    const base = `已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩`
-    if (v.problems && v.problems.length) {
-      ElMessage.warning(`${base}；自检发现 ${v.problems.length} 处异常，详见控制台`)
-    } else {
-      ElMessage.success(`${base} · 宿舍满员率 ${stats.dormFullRate ?? '-'}% · 混宿 ${stats.mixedDorms ?? 0} 间 · 多轮考试科目 ${stats.multiExamSubjects ?? 0} 门`)
-    }
-  } catch (e) {
-    ElMessage.error(`生成演示数据失败：${(e && e.message) || e}`)
-    console.warn('[示例数据] 生成失败：', e)
-  } finally {
-    demoBusy.value = false
-  }
-}
-
-async function clearDemo() {
-  try {
-    await ElMessageBox.confirm(
-      '将删除所有标记为「演示」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
-      '清除演示数据',
-      { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
-    )
-  } catch (_) {
-    // 用户取消：不是错误，不提示
-    return
-  }
-  demoBusy.value = true
-  try {
-    await nextTick()
-    const { clearDemoData } = await import('../utils/demo')
-    const { total } = clearDemoData(store)
-    if (!total) {
-      ElMessage.info('没有找到演示数据（可能已经清理过了）')
-      return
-    }
-    ElMessage.success(`已清除 ${total} 条演示记录`)
-  } catch (e) {
-    ElMessage.error(`清除演示数据失败：${(e && e.message) || e}`)
-    console.warn('[示例数据] 清除失败：', e)
-  } finally {
-    demoBusy.value = false
-  }
-}
-
 onMounted(() => {
   if (!store.dbReady) store.initStore()
 })
@@ -433,7 +348,7 @@ onMounted(() => {
 
 .home-brief {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
   padding: 16px 18px;
@@ -493,17 +408,12 @@ onMounted(() => {
   color: var(--text-3);
 }
 
-.home-brief__actions,
 .onboard-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-.demo-banner__text {
-  margin-right: 8px;
 }
 
 .onboard-banner {
@@ -830,10 +740,6 @@ onMounted(() => {
   .home-brief,
   .home-grid {
     grid-template-columns: 1fr;
-  }
-
-  .home-brief__actions {
-    justify-content: flex-start;
   }
 
   .ws-cards,

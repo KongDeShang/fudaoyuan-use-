@@ -7,6 +7,7 @@ import { BACKUP_COLLECTIONS, BACKUP_OBJECTS } from '../src/renderer/src/utils/ba
 import { buildContext } from '../src/renderer/src/utils/alertRules.js'
 import { attStartDate, isAbsent } from '../src/renderer/src/utils/attendanceFields.js'
 import { today, termOfDate, weekOfDate, TERM_RULES, TERM_OPTIONS } from '../src/renderer/src/utils/dates.js'
+import { ROUTINE_SEED } from '../src/renderer/src/utils/taskRoutines.js'
 
 /**
  * 「生成示例数据」的替换语义。
@@ -86,6 +87,25 @@ describe('generateDemoData —— 生成前先清干净', () => {
     expect(store.settings.theme).toBe('dark')
     expect(store.settings.privacyMode).toBe(true)
     expect(store.settings.grade).toBe('2024级') // 同时写入了演示用到的字段
+  })
+
+  it('写入一份独立的默认学期事项模板与演示工作区标记，但保留其他个人偏好', () => {
+    const store = makeJunkStore()
+    store.settings = {
+      theme: 'dark',
+      taskRoutines: [{ id: 'mine', title: '我的自定义事项', month: 12, day: 1 }],
+      demoWorkspace: false
+    }
+
+    generate(store, { studentCount: 20 })
+
+    expect(store.settings.theme).toBe('dark')
+    expect(store.settings.demoWorkspace).toBe(true)
+    expect(store.settings.taskRoutines).toHaveLength(ROUTINE_SEED.length)
+    expect(store.settings.taskRoutines).toEqual(ROUTINE_SEED)
+    expect(store.settings.taskRoutines).not.toBe(ROUTINE_SEED)
+    expect(store.settings.taskRoutines[0]).not.toBe(ROUTINE_SEED[0])
+    expect(store.settings.taskRoutines.some(r => r.id === 'mine')).toBe(false)
   })
 })
 
@@ -455,30 +475,46 @@ describe('示例数据的标记与清除', () => {
     }
   })
 
-  it('没有示例数据时清一次是空操作（不动真实记录）', () => {
+  it('没有示例数据时清一次是空操作（不动真实记录和用户模板）', () => {
+    const mineTemplate = [{ id: 'mine', title: '我的自定义事项', month: 12, day: 1 }]
     const store = freshStore()
     store.students = [{ id: 'a', name: '张三' }]
     store.tasks = [{ id: 't', title: '待办' }]
+    store.settings = { taskRoutines: mineTemplate, demoWorkspace: true, demoGuide: { seen: true } }
     const { total } = clearDemoData(store)
     expect(total).toBe(0)
     expect(store.students).toHaveLength(1)
     expect(store.tasks).toHaveLength(1)
+    expect(store.settings.taskRoutines).toBe(mineTemplate)
+    expect(store.settings.demoWorkspace).toBe(true)
   })
 
-  it('首页入口：清除按钮与常驻提示都挂在 demoActive 上，不再走整库清空', () => {
-    const src = read('src/renderer/src/views/Home.vue')
-    // 断言前先剥掉注释：上面那两段注释里正引用了旧写法，不剥的话
-    // “不许出现 destroyStorage” 这条会被注释本身判成通过（恒真的守卫比没有更坏）
-    const NL = String.fromCharCode(10)
-    const code = src.split(NL).filter(l => {
-      const s = l.trim()
-      return !s.startsWith('//') && !s.startsWith('*') && !s.startsWith('/*') && !s.startsWith('<!--')
-    }).join(NL)
-    expect(code).toMatch(/v-if="demoActive"/)
-    expect(code).toContain('hasDemoData(store)')
-    expect(code).toContain('clearDemoData(store)')
-    expect(code).not.toContain('destroyStorage({ clearAll: true })')
-    // 守卫本身不能退化成空跑
-    expect(code).toContain('async function clearDemo')
+  it('清除演示记录时一并恢复内置学期事项模板，并清掉演示工作区引导状态', () => {
+    const store = freshStore()
+    store.settings = { theme: 'dark', privacyMode: true }
+    generateDemoData(store, { studentCount: 12 })
+    expect(store.settings.taskRoutines).toHaveLength(ROUTINE_SEED.length)
+
+    const result = clearDemoData(store)
+
+    expect(result.total).toBeGreaterThan(0)
+    expect(result.resetSettings).toBe(true)
+    expect(store.settings.theme).toBe('dark')
+    expect(store.settings.privacyMode).toBe(true)
+    expect(store.settings.taskRoutines).toBeUndefined()
+    expect(store.settings.demoWorkspace).toBeUndefined()
+    expect(store.settings.demoGuide).toBeUndefined()
+    expect(store.markDirty).toHaveBeenCalledWith('settings')
+  })
+
+  it('首页固定管理块通过统一工作流选择性清除，不再走整库清空', () => {
+    const card = read('src/renderer/src/components/home/DemoWorkspaceCard.vue')
+    const flow = read('src/renderer/src/utils/demoWorkspaceFlow.js')
+    expect(card).toContain('v-if="demoActive"')
+    expect(card).toContain('hasDemoData(store)')
+    expect(card).toContain('clearDemoWorkspace(store)')
+    expect(flow).toContain('clearDemoData(store)')
+    expect(card).not.toContain('destroyStorage({ clearAll: true })')
+    expect(flow).not.toContain('destroyStorage({ clearAll: true })')
   })
 })

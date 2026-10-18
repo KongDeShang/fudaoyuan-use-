@@ -35,6 +35,7 @@ import {
   DEMO_CLEARED_OBJECTS,
   isDemoRecord
 } from './demoState'
+import { ROUTINE_SEED } from './taskRoutines'
 
 // 兼容既有导入；真正的轻量状态在 demoState，点击生成/清理时才加载本文件。
 export {
@@ -1382,7 +1383,11 @@ export function generateDemoData(store, options = {}) {
     counselor: '示例老师',
     semesterLabel: curTerm.term,
     semesterStart: curTerm.start,
-    classes: students.map(s => s.class).filter((v, i, a) => a.indexOf(v) === i).join(',')
+    classes: students.map(s => s.class).filter((v, i, a) => a.indexOf(v) === i).join(','),
+    // 学期事项模板是演示工作区的一部分：拷贝内置 13 项，避免页面改模板时反向污染 ROUTINE_SEED。
+    taskRoutines: ROUTINE_SEED.map(r => ({ ...r })),
+    // 供顶栏角标、首次引导和后续清理流程识别这是一套演示工作区。
+    demoWorkspace: true
   }
 
   // 示例数据是**整体替换**（D9），不是合并：上面没生成到的集合一律清空。
@@ -1444,7 +1449,7 @@ export function generateDemoData(store, options = {}) {
  * 剩下某几个域的数据，而首页会说"已清除"。清单错了由 tests/demo.test.js
  * 那张划分断言兜住。
  *
- * @returns {{total:number, removed:Object}} 各集合删掉的条数（0 的不列出）
+ * @returns {{total:number, removed:Object, resetSettings:boolean}} 各集合删掉的条数（0 的不列出）与模板是否重置
  */
 export function clearDemoData(store) {
   const removed = {}
@@ -1460,7 +1465,23 @@ export function clearDemoData(store) {
     removed[key] = n
     total += n
   }
-  return { total, removed }
+
+  // 只有确实清掉了演示记录，才恢复模板状态。空库/正式库上误点一次清除，
+  // 绝不能把用户已经改过的学期事项模板悄悄删掉。
+  let resetSettings = false
+  if (total > 0 && store.settings && typeof store.settings === 'object') {
+    const settingsKeys = ['taskRoutines', 'demoWorkspace', 'demoGuide']
+    if (settingsKeys.some(key => key in store.settings)) {
+      const nextSettings = { ...store.settings }
+      delete nextSettings.taskRoutines
+      delete nextSettings.demoWorkspace
+      delete nextSettings.demoGuide
+      store.settings = nextSettings
+      store.markDirty('settings')
+      resetSettings = true
+    }
+  }
+  return { total, removed, resetSettings }
 }
 
 /**

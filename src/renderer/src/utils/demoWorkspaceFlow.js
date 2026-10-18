@@ -1,0 +1,178 @@
+/* ==================================================
+ * 辅导员工作平台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check
+
+/**
+ * 演示数据工作流：确认、安全备份、按需加载生成器、反馈。
+ *
+ * 这一层只编排“危险动作之前发生什么”，不承载 1500 行演示数据生成逻辑：
+ * - Home / 命令面板 / 首次引导都只能走这里，避免某个入口漏掉安全备份；
+ * - demo 生成器仍在用户确认后动态加载，首次打开首页不背大包；
+ * - 用户取消确认时返回 canceled，由调用方保持界面原状，不弹错误提示。
+ */
+
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { isElectron } from './ebridge'
+import { autoBackupFlow } from './backupFlow'
+
+const DEMO_STUDENT_COUNT = 240
+
+/** @typedef {{ok?:boolean, skipped?:boolean, reason?:string, error?:string, canceled?:boolean, path?:string}} BackupResult */
+
+/**
+ * @returns {Promise<boolean>}
+ */
+async function confirmReplace() {
+  const backupLine = isElectron()
+    ? '正式桌面版会先自动备份当前数据，备份成功后才会替换。'
+    : '当前是浏览器预览环境，不会自动触发备份下载；安装桌面版后生成前会自动备份。'
+  const message =
+    '将整体替换当前业务数据，生成 240 名学生、8 个班级的演示数据。\n' +
+    '主题等个人偏好会保留；学期事项模板会换成内置 13 项。\n' +
+    backupLine
+  try {
+    await ElMessageBox.confirm(message, '生成演示数据', {
+      type: 'warning',
+      confirmButtonText: '确定生成',
+      cancelButtonText: '取消',
+      closeOnClickModal: false
+    })
+    return true
+  } catch (_) {
+    return false
+  }
+}
+
+/**
+ * @param {BackupResult} backup
+ * @returns {Promise<boolean>}
+ */
+async function confirmContinueAfterBackupFailure(backup) {
+  const reason = backup?.error || (backup?.canceled ? '你取消了备份' : '未知原因')
+  try {
+    await ElMessageBox.confirm(
+      `自动备份未成功：${reason}\n\n没有备份就替换数据，如果中途异常，当前数据可能无法恢复。仍要继续生成演示数据吗？`,
+      '备份未完成',
+      {
+        type: 'warning',
+        confirmButtonText: '仍要生成',
+        cancelButtonText: '取消',
+        closeOnClickModal: false
+      }
+    )
+    return true
+  } catch (_) {
+    return false
+  }
+}
+
+/**
+ * 生成演示数据。
+ *
+ * @param {any} store Pinia store
+ * @returns {Promise<{ok:boolean, canceled?:boolean, stage?:string, result?:any, backup?:BackupResult|null, error?:string}>}
+ */
+export async function generateDemoWorkspace(store) {
+  if (!await confirmReplace()) {
+    return { ok: false, canceled: true, stage: 'confirm' }
+  }
+
+  /** @type {BackupResult | null} */
+  let backup = null
+  if (isElectron()) {
+    // 启动自动备份本来就已加载 backupFlow；这里直接复用同一条安全备份实现。
+    try {
+      backup = await autoBackupFlow(store)
+    } catch (e) {
+      backup = { ok: false, error: (e && e.message) || String(e) }
+    }
+    if (!backup.ok && !backup.skipped) {
+      if (!await confirmContinueAfterBackupFailure(backup)) {
+        return { ok: false, canceled: true, stage: 'backup', backup }
+      }
+    }
+  }
+
+  try {
+    // 先让按钮 loading 画出来；生成器内部是同步重计算，直接调用会阻塞一帧。
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const { generateDemoData } = await import('./demo.js')
+    /** @type {any} */
+    const result = generateDemoData(store, { studentCount: DEMO_STUDENT_COUNT })
+    const validation = result.validation || {}
+    const stats = validation.stats || {}
+    const base = `已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩`
+
+    let suffix = ''
+    if (backup?.ok) {
+      suffix = backup.path ? `，已先备份到：${backup.path}` : '，已先完成自动备份'
+    } else if (backup?.skipped) {
+      suffix = '（空库无需备份）'
+      if (stats.dormFullRate != null) {
+        suffix += ` · 宿舍满员率 ${stats.dormFullRate}% · 混宿 ${stats.mixedDorms ?? 0} 间`
+      }
+    } else if (!isElectron()) {
+      suffix = '（浏览器预览未自动备份）'
+    } else if (backup) {
+      // 用户在备份失败后选择“仍要生成”：成功文案不再伪装成已有备份。
+      suffix = '（自动备份未完成，已按你的确认继续）'
+    }
+
+    if (validation.problems?.length) {
+      ElMessage.warning(`${base}${suffix}；自检发现 ${validation.problems.length} 处异常，详见控制台`)
+    } else {
+      ElMessage.success(`${base}${suffix}`)
+    }
+
+    return { ok: true, result, backup }
+  } catch (e) {
+    const error = (e && e.message) || String(e)
+    ElMessage.error(`生成演示数据失败：${error}`)
+    console.warn('[演示数据] 生成失败：', e)
+    return { ok: false, error }
+  }
+}
+
+/**
+ * 选择性清除演示数据。
+ *
+ * @param {any} store Pinia store
+ * @returns {Promise<{ok:boolean, canceled?:boolean, total?:number, removed?:Object, resetSettings?:boolean, error?:string}>}
+ */
+export async function clearDemoWorkspace(store) {
+  try {
+    await ElMessageBox.confirm(
+      '将删除所有标记为「演示」的记录，包括演示工作区中由学期事项模板生成的日程；' +
+      '你自己录入的数据不会受影响。学期事项模板将恢复为内置默认。确定继续吗？',
+      '清除演示数据',
+      {
+        type: 'warning',
+        confirmButtonText: '确定清除',
+        cancelButtonText: '取消',
+        closeOnClickModal: false
+      }
+    )
+  } catch (_) {
+    return { ok: false, canceled: true }
+  }
+
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const { clearDemoData } = await import('./demo.js')
+    const result = clearDemoData(store)
+    if (!result.total) {
+      ElMessage.info('没有找到演示数据（可能已经清理过了）')
+    } else {
+      ElMessage.success(`已清除 ${result.total} 条演示记录，学期事项模板已恢复默认`)
+    }
+    return { ok: true, ...result }
+  } catch (e) {
+    const error = (e && e.message) || String(e)
+    ElMessage.error(`清除演示数据失败：${error}`)
+    console.warn('[演示数据] 清除失败：', e)
+    return { ok: false, error }
+  }
+}

@@ -100,9 +100,9 @@
  */
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { modelsList, modelsDownload } from '../../utils/modelsClient'
+import { generateDemoWorkspace } from '../../utils/demoWorkspaceFlow'
 
 export default {
   name: 'OnboardingGuide',
@@ -138,23 +138,12 @@ export default {
     }
 
     async function makeDemo() {
+      if (demoBusy.value) return
       saveIdentity()
-      try {
-        await ElMessageBox.confirm(
-          '将生成 240 名学生、8 个班级的演示数据（会先清空现有数据），确定继续吗？',
-          '生成演示数据',
-          { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
-        )
-      } catch (_) {
-        return
-      }
       demoBusy.value = true
       try {
-        const { generateDemoData } = await import('../../utils/demo')
-        const result = generateDemoData(store, { studentCount: 240 })
-        ElMessage.success(`已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩，下一步就能看到工作台的样子`)
-      } catch (e) {
-        ElMessage.error(`生成演示数据失败：${(e && e.message) || e}`)
+        // 首次引导也走统一流程：确认文案、安全备份和按需加载不能因为入口不同而漏掉。
+        await generateDemoWorkspace(store)
       } finally {
         demoBusy.value = false
       }

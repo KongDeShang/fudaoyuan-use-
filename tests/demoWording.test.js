@@ -13,7 +13,7 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')
 
 describe('演示数据命名统一', () => {
   it('首页、命令面板、首次引导、快捷键帮助都用「演示数据」', () => {
-    const home = read('src/renderer/src/views/Home.vue')
+    const home = read('src/renderer/src/components/home/DemoWorkspaceCard.vue')
     const palette = read('src/renderer/src/components/CommandPalette.vue')
     const onboarding = read('src/renderer/src/components/startup/Onboarding.vue')
     const help = read('src/renderer/src/components/ShortcutHelp.vue')

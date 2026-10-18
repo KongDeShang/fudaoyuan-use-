@@ -44,6 +44,7 @@
   "src/renderer/src/utils/constants/duties.js",
   "src/renderer/src/utils/constants/status.js",
   "src/renderer/src/utils/demoState.js",
+  "src/renderer/src/utils/demoWorkspaceFlow.js",
   "src/renderer/src/utils/echartsSlim.js",
   "src/renderer/src/utils/floatingLayer.js",
   "src/renderer/src/utils/motion.js",

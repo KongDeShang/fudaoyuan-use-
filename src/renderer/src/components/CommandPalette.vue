@@ -123,7 +123,7 @@ import { visibleByTier } from '../features/useFeature'
 import { flattenMenusByNavigationPreference, navigationRecentRoutes } from '../utils/navigationPrefs'
 import { pinyinMatch } from '../utils/pinyin'
 import { exportBackupFlow } from '../utils/backupFlow'
-import { ElMessageBox, ElMessage } from 'element-plus'
+import { clearDemoWorkspace, generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
 
 const props = defineProps({
   visible: { type: Boolean, default: true }
@@ -185,79 +185,21 @@ function rememberCommand(item) {
 
 async function genDemo() {
   if (demoBusy.value) return
-  try {
-    await ElMessageBox.confirm(
-      '将清空现有数据并生成 240 名学生、8 个班级的演示数据，确定继续吗？',
-      '生成演示数据',
-      { type: 'warning', confirmButtonText: '确定生成', cancelButtonText: '取消' }
-    )
-  } catch (_) {
-    // 用户取消：不是错误，不提示
-    return
-  }
   demoBusy.value = true
   try {
-    await nextTick() // 先让 busy 状态画出来，再执行同步重计算
-    const { generateDemoData } = await import('../utils/demo')
-    const result = generateDemoData(store, { studentCount: 240 })
-    const v = result.validation || {}
-    const stats = v.stats || {}
-    ElMessage.success(`已生成 ${result.students} 名学生（8 个班级）、${result.scores} 条成绩`)
-    if (v.problems && v.problems.length) {
-      ElMessage.warning(`自检发现 ${v.problems.length} 处异常，详见控制台`)
-    } else {
-      ElMessage.success(`宿舍满员率 ${stats.dormFullRate ?? '-'}% · 混宿 ${stats.mixedDorms ?? 0} 间`)
-    }
-    close()
-  } catch (e) {
-    ElMessage.error(`生成演示数据失败：${(e && e.message) || e}`)
-    console.warn('[示例数据] 生成失败：', e)
+    const result = await generateDemoWorkspace(store)
+    if (result?.ok) close()
   } finally {
     demoBusy.value = false
   }
 }
 
-/**
- * 清除示例数据 —— **只删示例数据**。
- *
- * 这里原先与 Home.vue 是同一份错误实现：`store.destroyStorage({ clearAll: true })`。
- * 一个叫"清除示例数据"的命令把**整个库**清空，而确认框写的是"删除全部示例数据"。
- * Home.vue 当时改成了按 `source:'demo'` 标记逐条删，命令面板这条**漏改了** ——
- * 同名的功能有两个入口、只修了一个，是这个项目反复出现的那类缺陷。
- *
- * 另外 `clearAll: true` 会执行 `localStorage.clear()`，而**试用记录
- * （edu-workbench:trial）就存在 localStorage 里** —— 所以旧实现顺带把试用期
- * 也重置了。改用 clearDemoData 后这个副作用一并消失（试用记录属于授权状态，
- * 不该被"清示例数据"碰到）。
- *
- * 标记由 generateDemoData 打，见 utils/demo.js 的 clearDemoData。
- */
 async function clearDemo() {
   if (demoBusy.value) return
-  try {
-    await ElMessageBox.confirm(
-      '将删除所有标记为「演示」的记录（学生档案及其关联记录），你自己录入的数据不会受影响。确定继续吗？',
-      '清除演示数据',
-      { type: 'warning', confirmButtonText: '确定清除', cancelButtonText: '取消' }
-    )
-  } catch (_) {
-    // 用户取消：不是错误，不提示
-    return
-  }
   demoBusy.value = true
   try {
-    await nextTick()
-    close()
-    const { clearDemoData } = await import('../utils/demo')
-    const { total } = clearDemoData(store)
-    if (!total) {
-      ElMessage.info('没有找到演示数据（可能已经清理过了）')
-      return
-    }
-    ElMessage.success(`已清除 ${total} 条演示记录`)
-  } catch (e) {
-    ElMessage.error(`清除演示数据失败：${(e && e.message) || e}`)
-    console.warn('[示例数据] 清除失败：', e)
+    const result = await clearDemoWorkspace(store)
+    if (result?.ok) close()
   } finally {
     demoBusy.value = false
   }

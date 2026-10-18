@@ -325,6 +325,7 @@ import {
   routineDate, routineDateText, termWindow, updateRoutine
 } from '../utils/taskRoutines'
 import { PRIO_MAP, PRIOS, PRIO_OPTIONS, SOURCES, TASK_STATUS_OPTIONS } from '../utils/constants/status'
+import { hasDemoData } from '../utils/demoState'
 import { DUTIES } from '../utils/constants/duties'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -627,6 +628,9 @@ function generateRoutines() {
     return
   }
   const { nodes, skipped } = generateRoutineNodes(routines.value, win, store.node)
+  // 这些日程是“演示数据生成/清理”闭环的一部分：在演示工作区里从模板排出来的日程，
+  // 一键清除演示数据时也要一起离开。用户在演示期间手工新建的日程仍不打 demo 标记。
+  if (hasDemoData(store)) nodes.forEach(node => { node.source = 'demo' })
   if (!nodes.length) {
     ElMessage.info(skipped
       ? `本学期的例行日程都已经在日历里了（${skipped} 条）`

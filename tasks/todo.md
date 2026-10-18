@@ -88,7 +88,7 @@
 
 - [ ] 仅在测试失败且无法安全修复、发现产品语义歧义、或触碰授权/IPC/CSP/OCR 等计划外边界时暂停汇报
 
-## Phase 10：第二轮体验优化（v2.5.2 · 方向 C，待最终确认）
+## Phase 10：第二轮体验优化（v2.5.2 · 方向 C，已确认，分批实施）
 
 > 执行规则：每批先补失败测试/源码守卫，再实现；批末运行聚焦测试、`npm run verify`；涉及外壳/导航/AI/弹层时运行 `npm run smoke`；通过后单独提交，再继续下一批。
 
@@ -103,14 +103,14 @@
 
 ### 批次 B：演示数据沙箱、安全备份与全局标识
 
-- [ ] B1 生成演示数据时显式写入默认学期事项模板
-- [ ] B2 清除演示数据时删除 taskRoutines 并重置演示引导状态
-- [ ] B3 抽出 demoWorkspaceFlow：Electron 生成前自动安全备份，失败时二次确认
-- [ ] B4 新增首页固定 DemoWorkspaceCard（状态、生成、清除、禁用说明）
-- [ ] B5 移除顶部演示条件按钮和黄色 warning 横幅
-- [ ] B6 顶栏增加低调“演示”全局角标，点击回首页管理块
-- [ ] B7 更新 demo / demoState / demoWording / homeDemoEntry / 安全备份测试并提交
-- [ ] Checkpoint：`feat(demo): 统一演示数据管理并增加安全备份`
+- [x] B1 生成演示数据时显式写入默认学期事项模板
+- [x] B2 清除演示数据时删除 taskRoutines 并重置演示引导状态
+- [x] B3 抽出 demoWorkspaceFlow：Electron 生成前自动安全备份，失败时二次确认
+- [x] B4 新增首页固定 DemoWorkspaceCard（状态、生成、清除、禁用说明）
+- [x] B5 移除顶部演示条件按钮和黄色 warning 横幅
+- [x] B6 顶栏增加低调“演示”全局角标，点击回首页管理块
+- [x] B7 更新 demo / demoState / demoWording / homeDemoEntry / 安全备份测试并提交
+- [x] Checkpoint：`feat(demo): 统一演示数据管理并增加安全备份`
 
 ### 批次 C：首页轻量化与首次演练路径
 

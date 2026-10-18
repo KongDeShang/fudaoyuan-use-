@@ -12,43 +12,43 @@ function fnBody(src, name) {
   return after.slice(0, end)
 }
 
-/**
- * Phase 3 · 3.4：演示数据生成/清除三处入口的反馈统一。
- *
- * 首页与命令面板此前是 `catch (_) {}`：用户取消确认框和**真实失败**被同一条
- * catch 一起吞掉，动态 import 失败时界面零痕迹。这里钉住三件事：
- * busy 防重复、finally 复位、失败有可读提示。
- */
-
-describe('演示数据操作的反馈', () => {
-  it('首页生成/清除有 busy、finally 复位与失败提示', () => {
-    const home = read('src/renderer/src/views/Home.vue')
-    const gen = fnBody(home, 'generateDemo')
-    const clear = fnBody(home, 'clearDemo')
+describe('演示数据操作的反馈与防重复', () => {
+  it('首页固定管理块的生成/清除有 busy、finally 复位，并走统一工作流', () => {
+    const card = read('src/renderer/src/components/home/DemoWorkspaceCard.vue')
+    const gen = fnBody(card, 'generate')
+    const clear = fnBody(card, 'clear')
     expect(gen).toContain('demoBusy')
+    expect(gen).toContain('generateDemoWorkspace(store)')
     expect(gen).toContain('finally')
-    expect(gen).toContain('ElMessage.error')
     expect(clear).toContain('demoBusy')
+    expect(clear).toContain('clearDemoWorkspace(store)')
     expect(clear).toContain('finally')
-    expect(clear).toContain('ElMessage.error')
   })
 
-  it('命令面板生成/清除同样有 busy、finally 复位与失败提示', () => {
+  it('统一工作流负责成功、取消与失败提示，动态生成器仍按需加载', () => {
+    const flow = read('src/renderer/src/utils/demoWorkspaceFlow.js')
+    expect(flow).toContain("await import('./demo.js')")
+    expect(flow).toContain('ElMessage.error')
+    expect(flow).toContain('生成演示数据失败')
+    expect(flow).toContain('清除演示数据失败')
+  })
+
+  it('命令面板生成/清除仍有 busy 与 finally，且复用同一工作流', () => {
     const palette = read('src/renderer/src/components/CommandPalette.vue')
     const gen = fnBody(palette, 'genDemo')
     const clear = fnBody(palette, 'clearDemo')
     expect(gen).toContain('demoBusy')
+    expect(gen).toContain('generateDemoWorkspace')
     expect(gen).toContain('finally')
-    expect(gen).toContain('ElMessage.error')
     expect(clear).toContain('demoBusy')
+    expect(clear).toContain('clearDemoWorkspace')
     expect(clear).toContain('finally')
-    expect(clear).toContain('ElMessage.error')
   })
 
-  it('首次引导仍保留已有的 busy + 失败提示', () => {
+  it('首次引导保留 busy 与 finally，生成动作也复用统一工作流', () => {
     const onboarding = read('src/renderer/src/components/startup/Onboarding.vue')
     expect(onboarding).toContain('demoBusy')
     expect(onboarding).toContain('finally')
-    expect(onboarding).toContain('ElMessage.error')
+    expect(onboarding).toContain('generateDemoWorkspace')
   })
 })

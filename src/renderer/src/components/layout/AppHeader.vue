@@ -40,6 +40,16 @@
       <PolicyRefLink />
     </div>
     <div class="header-right">
+      <button
+        v-if="demoActive"
+        type="button"
+        class="demo-pill"
+        aria-label="当前包含演示数据，前往管理"
+        title="当前包含演示数据，前往管理"
+        @click="goDemoWorkspace"
+      >
+        演示
+      </button>
       <!-- 试用徽标（1.2）：试用中显示剩余天数，点击可转正/提前结束 -->
       <TrialBadge />
       <!-- 通知铃铛（P8）：本地扫描预警/体检生成，点击查看 → 可跳对应栏目 -->
@@ -126,6 +136,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { visibleByTier } from '../../features/useFeature'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
+import { useAppStore } from '../../stores/appStore'
+import { hasDemoData } from '../../utils/demoState'
 import { listNotifications, unreadCount, ackAll, ackOne, markAllSeen, onNotifyChange } from '../../utils/notifyCenter'
 import { previousPagePath } from '../../utils/navigationHistory'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
@@ -134,6 +146,7 @@ import { useResponsiveNav } from './useResponsiveNav'
 
 const route = useRoute()
 const router = useRouter()
+const store = useAppStore()
 
 const menuBtn = ref(null)
 const { isMobile, mobileNavOpen, openMobileNav } = useResponsiveNav()
@@ -151,6 +164,11 @@ onMounted(() => {
 onBeforeUnmount(() => stopSystemWatch?.())
 
 const themeLabel = computed(() => (isDark.value ? '深色模式' : '浅色模式'))
+const demoActive = computed(() => hasDemoData(store))
+
+function goDemoWorkspace() {
+  router.push('/home')
+}
 
 function pageLabelOf(path) {
   for (const group of getMenus({ allow: visibleByTier })) {
@@ -291,6 +309,31 @@ function handleThemeChange(pref) {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.demo-pill {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-pill);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+.demo-pill:hover {
+  border-color: var(--warn-ink);
+  background: color-mix(in srgb, var(--warn-soft) 72%, var(--card));
+}
+
+.demo-pill:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .notify-badge :deep(.el-badge__content) {
