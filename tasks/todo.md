@@ -253,10 +253,10 @@
 
 ### 批次 J：完整验收
 
-- [ ] J1 完整 verify
-- [ ] J2 完整 smoke
-- [ ] J3 检查无 dist / release / .tmp-probe 产物
-- [ ] J4 汇总提交、测试结果与遗留事项
+- [x] J1 完整 verify
+- [x] J2 完整 smoke
+- [x] J3 检查无 dist / release / .tmp-probe 产物
+- [x] J4 汇总提交、测试结果与遗留事项
 
 ## 暂停条件
 

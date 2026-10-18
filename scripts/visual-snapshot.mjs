@@ -1,7 +1,6 @@
 // @ts-check
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
@@ -18,7 +17,6 @@ import { inflateSync } from 'node:zlib'
  * 换字体 / 换机器会有差异），作为可选门禁 `npm run visual:check`。
  */
 
-const require = createRequire(import.meta.url)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = join(root, 'tests', 'visual-baseline')
 const UPDATE = process.argv.includes('--update')
