@@ -68,6 +68,8 @@ import {
 } from './studentQuery'
 // 2.6：每条回答底部挂「可以再问我…」的延伸问法（纯函数，见文件头）
 import { followUpsFor, studentFollowUps } from './answerFollowups'
+// 批次 8：常问记忆进追问候选（只读 settings.aiMemory，不改任何东西）
+import { readMemory } from './memory'
 // 批次 1：寒暄/能力/班级数/身份/时间 的基础问题秒答（零模型）
 import { quickAnswer } from './quickAnswers'
 
@@ -494,7 +496,7 @@ export function answerQuestion(question, store, options = {}) {
     steps: parts.flatMap(p => (Array.isArray(p.draft.steps) ? p.draft.steps : [])),
     ids: parts.map(p => p.intent.id),
     // 2.6：按命中的域给 2~3 条延伸问法，让对话能继续而不是重新开一题
-    suggest: followUpsFor(parts.map(p => p.intent.id), q)
+    suggest: followUpsFor(parts.map(p => p.intent.id), q, { memory: readMemory(s.settings) })
   })
 }
 

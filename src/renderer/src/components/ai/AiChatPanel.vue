@@ -80,10 +80,20 @@
 
       <div v-if="!messages.length" class="chat-welcome">
         <img class="chat-welcome__icon" :src="AI_AVATAR" alt="AI 助手">
-        <div class="chat-welcome__title">AI 助手</div>
+        <div class="chat-welcome__title">{{ welcomeGreeting }}</div>
         <div class="chat-welcome__desc">
           直接问，秒回。可以问学生信息（「马娜的电话/宿舍/成绩」），
           <br />也可以问统计数据（「这个月考勤怎么样」）。
+        </div>
+        <!-- 批次 8：记得上次聊到哪 —— 点一下就接着那个会话 -->
+        <button v-if="lastSession" type="button" class="chat-welcome__last" @click="openLastSession">
+          上次聊到：{{ lastSession.title }}
+        </button>
+        <!-- 批次 8：常问记忆外显（只放欢迎块，不往每条回答下面刷） -->
+        <div v-if="memoryHint" class="chat-welcome__memory">
+          <span>我记得你常关注「{{ memoryHint.value }}」</span>
+          <button type="button" class="chat-welcome__memory-link" @click="useMemoryHint">接着问</button>
+          <button type="button" class="chat-welcome__memory-link is-quiet" @click="clearMemoryHint">不用记了</button>
         </div>
         <!-- 能力边界（2.3.1）：欢迎块里可展开的「我能做什么 / 不能做什么」。
              能做什么由 INTENT_TITLES 自动生成（answer.js 的意图表），
@@ -664,7 +674,7 @@ import {
   waitPhase, busySince, llmState, liveThinking,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
-  stopGenerating, materializeReportCards, rollbackTo, continueMessage
+  stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
 import { ElMessage } from 'element-plus'
@@ -676,6 +686,9 @@ import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
 import { LANDING_URL } from '../../utils/version'
 import { useTierStore } from '../../features/tierStore'
+// 批次 8：开场「上次聊到」与常问记忆外显
+import { loadSessions } from '../../utils/ai/conversation'
+import { readMemory, forget, writeMemory } from '../../utils/ai/memory'
 // 推理过程面板（第 3 期收尾）：已抽成独立组件 —— 它只认一个 prop，
 // 于是能**不带任何 mock** 挂起来测（AiChatPanel 自己要拖进路由/store/element-plus 一大串）
 import AgentTracePanel from './AgentTracePanel.vue'
@@ -931,6 +944,64 @@ const asks = computed(() => quickAsksFor(
   // 关掉开关 = 不传 ctx = 老行为（不筛数据、不加时间信号），一行的差别
   smartRecommend.ok.value ? { store, now: new Date() } : {}
 ))
+
+/* ── 批次 8：开场个性化 ───────────────────────────────────────
+ * 欢迎块是用户打开助手看到的第一个东西。按时段问候、叫出名字、
+ * 记得上次聊到哪 —— 这三件小事决定"它认不认识我"。 */
+function greetingByHour(h) {
+  if (h < 6) return '夜深了'
+  if (h < 9) return '早上好'
+  if (h < 12) return '上午好'
+  if (h < 14) return '中午好'
+  if (h < 18) return '下午好'
+  return '晚上好'
+}
+const welcomeGreeting = computed(() => {
+  const name = String((store.settings && store.settings.userName) || '').trim()
+  const g = greetingByHour(new Date().getHours())
+  return name ? `${g}，${name}` : g
+})
+const lastSession = computed(() => {
+  const { sessions } = loadSessions(store.conversations || [])
+  const list = (sessions || [])
+    .filter(s => s && s.id && Array.isArray(s.messages) && s.messages.length)
+    .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
+  return list[0] || null
+})
+function openLastSession() {
+  if (lastSession.value) openSession(lastSession.value.id)
+}
+
+/* 常问记忆外显：只取用户自己说过的一类（班级优先、其次学生）。
+   只放欢迎块 —— 每条回答下面都挂一句"我记得…"会变成新的噪音。 */
+const memoryHint = computed(() => {
+  const mem = readMemory(store.settings)
+  const pick = (kind) => {
+    const list = (mem.items || [])
+      .filter(it => it && it.kind === kind)
+      .sort((a, b) => (b.count - a.count) || (b.at - a.at))
+    return list[0] || null
+  }
+  const hit = pick('class') || pick('student')
+  if (!hit) return null
+  const isClass = hit.kind === 'class'
+  return {
+    kind: isClass ? '班级' : '学生',
+    value: String(hit.value || ''),
+    text: isClass ? `${hit.value} 的情况怎么样` : `${hit.value} 最近有什么记录`
+  }
+})
+function useMemoryHint() {
+  if (memoryHint.value) ask(memoryHint.value.text)
+}
+function clearMemoryHint() {
+  const hit = memoryHint.value
+  if (!hit) return
+  const kind = hit.kind === '班级' ? 'class' : 'student'
+  store.settings = writeMemory(store.settings, forget(readMemory(store.settings), kind, hit.value))
+  store.markDirty('settings')
+  ElMessage.success('已忘掉这条记忆')
+}
 
 /**
  * 兜底气泡的建议按钮。
@@ -1420,6 +1491,27 @@ async function openReport (msg) {
 .chat-welcome__title { font-size: 20px; font-weight: 700; color: var(--text-1); margin-bottom: 8px; }
 .chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.6; margin-bottom: 16px; }
 .ai-panel--compact .chat-welcome__desc { font-size: 13px; margin-bottom: 10px; }
+
+/* 批次 8：开场个性化 —— 上次聊到 / 常问记忆 */
+.chat-welcome__last {
+  display: inline-block;
+  margin: -6px 0 12px; padding: 0;
+  border: 0; background: transparent;
+  font-size: 13px; color: var(--accent); cursor: pointer;
+}
+.chat-welcome__last:hover { text-decoration: underline; }
+.chat-welcome__memory {
+  display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px;
+  margin: 0 0 14px; padding: 6px 10px;
+  border-radius: var(--r-sm); background: var(--accent-soft);
+  font-size: 12px; color: var(--text-2);
+}
+.chat-welcome__memory-link {
+  border: 0; background: transparent; padding: 0;
+  font-size: 12px; color: var(--accent); cursor: pointer;
+}
+.chat-welcome__memory-link:hover { text-decoration: underline; }
+.chat-welcome__memory-link.is-quiet { color: var(--text-mute); }
 .chat-welcome__notice {
   display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
   margin-bottom: 16px; padding: 8px 12px; border-radius: var(--r-sm);

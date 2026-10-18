@@ -88,3 +88,26 @@ describe('answerFollowups：回答底部追问引导（2.6）', () => {
     expect(f.length).toBeGreaterThan(0)
   })
 })
+
+describe('answerFollowups：常问记忆（批次 8）', () => {
+  it('有常问班级时，把「常问的 X 班」放在候选最前面', () => {
+    const f = followUpsFor(['attendance'], '这个月考勤怎么样', {
+      memory: { items: [{ kind: 'class', value: '计算机1班', count: 3, at: 1 }] }
+    })
+    expect(f[0].label).toContain('计算机1班')
+    expect(f[0].text).toContain('计算机1班')
+  })
+
+  it('没有班级时用常问学生', () => {
+    const f = followUpsFor(['talks'], '最近谈话怎么样', {
+      memory: { items: [{ kind: 'student', value: '张伟', count: 2, at: 1 }] }
+    })
+    expect(f[0].text).toContain('张伟')
+  })
+
+  it('没有记忆时行为不变（候选逐字相同）', () => {
+    const base = followUpsFor(['attendance'], '这个月考勤怎么样')
+    const empty = followUpsFor(['attendance'], '这个月考勤怎么样', { memory: { items: [] } })
+    expect(empty).toEqual(base)
+  })
+})

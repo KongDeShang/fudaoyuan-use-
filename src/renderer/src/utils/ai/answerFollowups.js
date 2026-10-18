@@ -119,9 +119,12 @@ const GENERIC_FOLLOWUPS = [
  *
  * @param {string[]} ids 命中的意图 id（answerQuestion 返回的 ids）
  * @param {string} [question] 原问题（去掉与它重复的问法）
+ * @param {{memory?:{items?:Array<{kind:string,value:string,count:number,at:number}>}}} [ctx]
+ *   批次 8：常问记忆。只放**用户自己说过**的班级/学生（见 memoryExtract），
+ *   放在候选最前面 —— 它比模板问法更贴这个人。
  * @returns {Array<{label:string,text:string}>}
  */
-export function followUpsFor(ids, question = '') {
+export function followUpsFor(ids, question = '', ctx = {}) {
   const q = String(question || '')
   const out = []
   const seen = new Set()
@@ -133,6 +136,18 @@ export function followUpsFor(ids, question = '') {
     seen.add(t)
     out.push({ label: String(item.label), text: t })
   }
+
+  // 批次 8：记忆外显 —— 常问的班级/学生优先，做成一句可点的问法
+  const items = ctx && ctx.memory && Array.isArray(ctx.memory.items) ? ctx.memory.items : []
+  const topOf = (kind) => {
+    const list = items.filter(it => it && it.kind === kind)
+      .sort((a, b) => (b.count - a.count) || (b.at - a.at))
+    return list[0] ? String(list[0].value || '').trim() : ''
+  }
+  const cls = topOf('class')
+  const stu = topOf('student')
+  if (cls) push({ label: `常问的 ${cls}`, text: `${cls} 的情况怎么样` })
+  else if (stu) push({ label: `再看 ${stu}`, text: `${stu} 最近有什么记录` })
 
   const list = Array.isArray(ids) ? ids : []
   // 学生信息类回答（id=studentInfo/studentRecords）没有通用模板：
