@@ -79,7 +79,12 @@
             <el-select v-model="col.field" filterable clearable size="small" placeholder="不导入" class="imp-map__sel">
               <el-option v-for="f in fieldOptions" :key="f.key" :label="f.label" :value="f.key" />
             </el-select>
+            <el-button v-if="col.field" link size="small" class="imp-map__remember" @click="remember(col)">记住</el-button>
           </div>
+        </div>
+        <div v-if="rememberedCount" class="imp-map__remembered">
+          已记住 {{ rememberedCount }} 个叫法
+          <el-button link size="small" @click="clearRemembered">清除</el-button>
         </div>
         <p v-if="unmatched.length" class="imp-warn">
           还没认出来的列 —— 它们不会被导入：
@@ -204,7 +209,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { getSheet, sheetAliases, sheetFieldOptions } from '../../utils/dataSheets'
-import { readTable, mapRows, mapTable } from '../../utils/importer'
+import { readTable, mapRows } from '../../utils/importer'
+import { clearAliases, matchImportHeader, rememberAlias, userAliasesOf } from '../../utils/importAliases'
 import { mergeRows } from '../../utils/importRows'
 import { logChangeTo } from '../../utils/operationLog'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
@@ -313,6 +319,11 @@ const sensitiveUsed = computed(() => {
   const used = new Set(columns.filter(c => c.field).map(c => c.field))
   return fieldOptions.value.filter(f => used.has(f.key) && sensitiveKeys.value.has(f.key)).map(f => f.label)
 })
+/** 本表已经记住多少个叫法（对列那一步的脚注用） */
+const rememberedCount = computed(() => {
+  const user = userAliasesOf(store.settings, props.collection)
+  return Object.values(user).reduce((n, list) => n + list.length, 0)
+})
 
 /**
  * 一份文件切出来的行：三条路各切各的，出口是同一个形状 `{ rows, lines, errors }`。
@@ -409,6 +420,23 @@ function downloadTemplate() {
  * 名单是现算的（声明的 roster.payload），所以要把这次选的期次一并交给它 ——
  * 不传的话算出来的是"键为空"的那一期，一个人都没有。
  */
+/** 记住"这个表头 → 这个字段"，下次自动认 */
+function remember(col) {
+  const field = String(col?.field || '').trim()
+  const header = String(col?.header || '').trim()
+  if (!field || !header) return
+  store.settings = rememberAlias(store.settings, props.collection, field, header)
+  store.markDirty('settings')
+  ElMessage.success(`已记住「${header}」这个叫法，下次自动认`)
+}
+
+/** 清掉本表所有已记住的叫法 */
+function clearRemembered() {
+  store.settings = clearAliases(store.settings, props.collection)
+  store.markDirty('settings')
+  ElMessage.success('已清除本表已记住的叫法')
+}
+
 function downloadRoster() {
   if (downloadSheetRoster(sheet.value, store, { ...scopeValues })) {
     ElMessage.success(`${sheet.value.roster.name}已下载`)
@@ -447,7 +475,7 @@ async function onFile(e) {
     objects.value = null
     grid.value = null
     table.value = t
-    const { fields } = mapTable(sheetAliases(sheet.value), t)
+    const fields = (t.headers || []).map(h => matchImportHeader(sheet.value, store.settings, h))
     columns.splice(0, columns.length)
     ;(t.headers || []).forEach((h, idx) => columns.push({ idx, header: String(h ?? ''), field: fields[idx] || '' }))
   }
@@ -597,7 +625,7 @@ function undo() {
 }
 .imp-map__row {
   display: grid;
-  grid-template-columns: 1fr 18px 200px;
+  grid-template-columns: 1fr 18px 200px auto;
   align-items: center;
   gap: var(--sp-2);
   padding: 3px 0;
@@ -612,6 +640,15 @@ function undo() {
 }
 .imp-map__arrow { color: var(--text-mute); font-size: var(--fs-xs); text-align: center; }
 .imp-map__sel { width: 100%; }
+.imp-map__remember { flex-shrink: 0; }
+.imp-map__remembered {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
 
 /* 预演：三个数字 */
 .imp-sum {

@@ -258,6 +258,51 @@
 - [x] J3 检查无 dist / release / .tmp-probe 产物
 - [x] J4 汇总提交、测试结果与遗留事项
 
+## Phase 12：导入系统优化（v2.5.4，待确认）
+
+> 执行规则同上：每批先补测试/守卫，再实现；批末 verify（涉及导入弹层时 smoke）；通过后单独提交。
+> 执行顺序：A → D → C → B → E（B 最大、又依赖 A，放最后集中做）。
+
+### 批次 A：记忆同义词（新叫法 → 已有字段）
+
+- [x] A1 新增 utils/importAliases.js，合并 settings.importAliases 进 sheetAliases
+- [x] A2 用户别名精确匹配优先于内置同义词
+- [x] A3 ImportDialog 对列步骤支持"这就是 X，并记住这个叫法"
+- [x] A4 写入 settings.importAliases + markDirty('settings') + 对列步骤清除入口
+- [x] A5 补测试并提交
+- [x] Checkpoint：`feat(import): 记住用户确认过的列名叫法`
+
+### 批次 D：同义词库扩充 + 未映射列体检
+
+- [ ] D1 扩充四张表的常见教务叫法
+- [ ] D2 导入结果报告"未映射列"清单
+- [ ] D3 补测试并提交
+- [ ] Checkpoint：`feat(import): 扩充同义词并报告未映射列`
+
+### 批次 C：高频栏目导入模板
+
+- [ ] C1 attendance / talks / discipline 各建 DATA_SHEETS 声明
+- [ ] C2 对应页面接 ImportDialog + 下载模板
+- [ ] C3 补测试并提交
+- [ ] Checkpoint：`feat(import): 考勤/谈话/处分批量导入模板`
+
+### 批次 B：新增字段向导（学生 · 全文本第一版）
+
+- [ ] B1 settings.studentCustomFields 定义表（key / 中文名）
+- [ ] B2 未识别列提供"这是新字段"两步向导（中文名、确认）
+- [ ] B3 自定义字段落到 student.customFields（复用 normalizeStudent 兜底）
+- [ ] B4 学生编辑表单动态渲染这些自定义字段
+- [ ] B5 学生导出列 + 再导入自动认出（复用 A）
+- [ ] B6 补测试并提交；数字/日期、记录域、AI、画像展示挂起
+- [ ] Checkpoint：`feat(import): 批准后新增学生自定义字段`
+
+### 批次 E：完整验收
+
+- [ ] E1 完整 verify
+- [ ] E2 完整 smoke
+- [ ] E3 检查无 dist / release / .tmp-probe 产物
+- [ ] E4 汇总提交、测试结果与遗留事项
+
 ## 暂停条件
 
 - [ ] 仅在测试失败且无法安全修复、发现产品语义歧义、或触碰授权/IPC/CSP/OCR/模型信任边界等计划外边界时暂停汇报
