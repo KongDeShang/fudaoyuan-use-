@@ -68,6 +68,8 @@ import {
 } from './studentQuery'
 // 2.6：每条回答底部挂「可以再问我…」的延伸问法（纯函数，见文件头）
 import { followUpsFor, studentFollowUps } from './answerFollowups'
+// 批次 1：寒暄/能力/班级数/身份/时间 的基础问题秒答（零模型）
+import { quickAnswer } from './quickAnswers'
 
 // ── 拆出去的三块 ──────────────────────────────────────────
 // 装配口与公共小工具（assembleAnswer / maskName / nameList…）
@@ -330,6 +332,10 @@ export function answerQuestion(question, store, options = {}) {
   const s = store || {}
   // 隐私开关已删除：姓名一律不脱敏（数据纯本机）。参数保留仅为兼容旧调用。
   const now = options.now || new Date()
+  // 基础问题秒答（你好/你能干什么/我带了几个班/我是谁/现在几点）：
+  // 纯本地零模型，命中即返回，不进意图表、不进 help 兜底。
+  const quick = quickAnswer(q, s, now)
+  if (quick) return quick
   const classTok = classTokens(q, s.students || [])
   // 筛条件从**用户原话**里抽，与命中哪个意图无关 —— 先抽再分发。
   // 抽不出来的项一律为 null（宁可按全量答，也不猜一个条件出来）。

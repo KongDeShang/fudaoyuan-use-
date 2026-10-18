@@ -811,7 +811,7 @@ describe('answer.js · 兜底的可点出口（E4 澄清式兜底）', () => {
   })
 
   it('两边都还是"零数字、零 refs" —— 加出口没有把兜底变成另一种东西', () => {
-    for (const q of ['我该怎么办', '这学期情况如何', '帮我看看有没有需要处理的事', '今天几号']) {
+    for (const q of ['我该怎么办', '这学期情况如何', '帮我看看有没有需要处理的事']) {
       const a = answerQuestion(q, makeStore())
       expect(a.id, q).toBe('help')
       expect(extractNumbers(a.text), `${q} 的兜底里出现了数字`).toEqual([])

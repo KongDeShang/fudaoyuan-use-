@@ -35,7 +35,9 @@ describe('评测集 · 逐条命中', () => {
       expect(Array.isArray(c.ids) && c.ids.length, `${c.q} 缺期望`).toBeTruthy()
       for (const id of c.ids) {
         // 期望的 id 必须真的存在：写错了会表现为"这条答不出来"，而真因是期望写错了
-        const known = id === 'help' || id === 'studentInfo' || id === 'studentRecords' || DOMAINS[id]
+        const known = id === 'help' || id === 'studentInfo' || id === 'studentRecords'
+          || ['greeting', 'capability', 'classCount', 'identity', 'nowTime'].includes(id)
+          || DOMAINS[id]
         expect(known, `${c.q} 的期望 id「${id}」在词典里不存在`).toBeTruthy()
       }
     }
@@ -62,8 +64,8 @@ describe('评测集 · 逐条命中', () => {
     // 命中率掉下来说明词典/意图表退步了，兜底条数涨上来同理。
     expect(CORPUS.length).toBe(100)
     expect(rate, `命中率掉到 ${rate}%`).toBeGreaterThanOrEqual(84)
-    expect(answered.length).toBe(84)
-    expect(help.length).toBe(16)
+    expect(answered.length).toBe(87)
+    expect(help.length).toBe(13)
     expect(multi.length).toBe(11)
 
     // 打印出来，跑测试的人一眼能看到现在是多少
