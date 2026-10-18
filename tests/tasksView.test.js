@@ -211,3 +211,46 @@ describe('日程的日期先后校验挂在字段上', () => {
     expect(SRC).toContain('结束日期不能早于开始日期')
   })
 })
+
+describe('议程与学期事项模板（批次 F）', () => {
+  it('宽屏日历与议程左右分栏，议程数据来自 taskAgenda', () => {
+    expect(SRC).toContain('class="schedule-layout"')
+    expect(SRC).toContain('class="schedule-agenda"')
+    expect(SRC).toContain('taskAgenda({')
+    expect(SRC).toContain('selectedDate.value')
+  })
+
+  it('宽屏点日期更新议程，窄屏（≤768px）仍打开当日弹窗', () => {
+    expect(SRC).toContain('window.matchMedia(\'(max-width: 768px)\')')
+    expect(SRC).toContain('selectedDate.value = dateStr')
+    expect(SRC).toContain('dayDialogVisible.value = true')
+  })
+
+  it('回到今天同时重置日历光标与议程选中日期', () => {
+    expect(SRC).toContain('cursor.value = d')
+    expect(SRC).toContain('selectedDate.value = d')
+  })
+
+  it('议程保留新建日程 / 新建备忘 / 编辑 / 删除入口', () => {
+    expect(SRC).toContain('createScheduleOnSelected')
+    expect(SRC).toContain('createMemoOnSelected')
+    expect(SRC).toContain('openScheduleEdit(item)')
+    expect(SRC).toContain('confirmScheduleDelete(item)')
+  })
+
+  it('「例行清单」升级为「学期事项模板」，按钮文案同步', () => {
+    expect(SRC).toContain('学期事项模板')
+    expect(SRC).not.toContain('新增一环')
+    expect(SRC).toContain('新增一项')
+    expect(SRC).toContain('恢复默认模板')
+  })
+
+  it('模板项标默认/自定义与已排期/待排期/不在本学期', () => {
+    expect(SRC).toContain('isDefaultRoutine(r)')
+    expect(SRC).toContain('routineGenerated(r, win, store.node)')
+    expect(SRC).toContain('routineState(r)')
+    expect(SRC).toContain('已排期')
+    expect(SRC).toContain('待排期')
+    expect(SRC).toContain('不在本学期')
+  })
+})

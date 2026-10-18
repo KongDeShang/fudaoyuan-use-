@@ -4,12 +4,14 @@ import {
   SEMESTER_WEEKS,
   addRoutine,
   generateRoutineNodes,
+  isDefaultRoutine,
   removeRoutine,
   routinesCustomized,
   routinesInTerm,
   routinesOf,
   routineDate,
   routineDateText,
+  routineGenerated,
   termWindow,
   updateRoutine
 } from '../src/renderer/src/utils/taskRoutines.js'
@@ -286,5 +288,29 @@ describe('默认清单本身', () => {
     expect(routineDateText({ month: 9, day: 1 })).toBe('9月1日')
     expect(routineDateText({ month: 12, day: 20 })).toBe('12月20日')
     expect(routineDateText(null)).toBe('0月0日')
+  })
+})
+
+describe('routineGenerated / isDefaultRoutine —— 模板项的状态标记', () => {
+  const open = ROUTINE_SEED.find(r => r.id === 'rtn_open')
+
+  it('同名同一天的日程已经在日历里 → 已排期', () => {
+    expect(routineGenerated(open, AUTUMN, [{ id: 'x', title: open.title, startDate: '2026-09-01' }])).toBe(true)
+    expect(routineGenerated(open, AUTUMN, [{ id: 'x', title: open.title, date: '2026-09-01' }])).toBe(true)
+  })
+
+  it('还没生成 → 待排期', () => {
+    expect(routineGenerated(open, AUTUMN, [])).toBe(false)
+    expect(routineGenerated(open, AUTUMN, [{ id: 'x', title: '别的事', startDate: '2026-09-01' }])).toBe(false)
+  })
+
+  it('不在本学期 → 不算已排期（与 generateRoutineNodes 同一把尺）', () => {
+    expect(routineGenerated(open, SPRING, [])).toBe(false)
+  })
+
+  it('默认模板与自定义靠 id 区分，与默认清单同源', () => {
+    expect(isDefaultRoutine(ROUTINE_SEED[0])).toBe(true)
+    expect(isDefaultRoutine({ id: 'rtn_custom', title: '自定义' })).toBe(false)
+    expect(isDefaultRoutine(null)).toBe(false)
   })
 })

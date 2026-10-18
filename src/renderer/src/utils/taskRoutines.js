@@ -150,6 +150,35 @@ export function routinesInTerm(list, window) {
     .filter(x => !!x.date)
 }
 
+/** 日历里一条日程的"同名同一天"去重键（生成与"已排期"判定共用这一把尺） */
+function nodeKeyOf(n) {
+  return `${String(n?.title || '').trim()}|${String(n?.startDate || n?.date || '').trim()}`
+}
+
+/** 一条例行事项落在本学期后的"同名同一天"去重键；不在本学期返回空串 */
+export function routineKey(routine, window) {
+  const date = routineDate(routine, window)
+  const title = String(routine?.title || '').trim()
+  return title && date ? `${title}|${date}` : ''
+}
+
+/**
+ * 这条例行事项是否已经以"同名同一天"排进日历。
+ *
+ * 与 generateRoutineNodes 的去重键**同一处来源**：已排期/待排期那一栏要
+ * 和"一键生成"跳过同名同日事项完全一致，两处各写一把尺迟早分家。
+ */
+export function routineGenerated(routine, window, existingNodes = []) {
+  const key = routineKey(routine, window)
+  if (!key) return false
+  return (Array.isArray(existingNodes) ? existingNodes : []).some(n => n && nodeKeyOf(n) === key)
+}
+
+/** 这条是默认模板里的一员，还是用户自定义的 */
+export function isDefaultRoutine(routine) {
+  return ROUTINE_SEED.some(s => s.id === (routine && routine.id))
+}
+
 /**
  * 要生成哪些日程。
  *
@@ -165,17 +194,18 @@ export function generateRoutineNodes(list, window, existingNodes = []) {
   const exist = new Set(
     (Array.isArray(existingNodes) ? existingNodes : [])
       .filter(Boolean)
-      .map(n => `${String(n.title || '').trim()}|${String(n.startDate || n.date || '').trim()}`)
+      .map(nodeKeyOf)
   )
   const nodes = []
   let skipped = 0
   for (const { routine, date } of routinesInTerm(list, window)) {
-    const title = String(routine.title || '').trim()
-    if (!title) continue
-    if (exist.has(`${title}|${date}`)) {
+    const key = routineKey(routine, window)
+    if (!key) continue
+    if (exist.has(key)) {
       skipped++
       continue
     }
+    const title = String(routine.title || '').trim()
     nodes.push({
       id: uid('node'),
       title,

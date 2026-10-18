@@ -39,6 +39,8 @@
 
     <!-- ============ 日程表 ============ -->
     <template v-if="tab === 'schedule'">
+      <div class="schedule-layout">
+        <div class="schedule-layout__main">
       <!-- 日历（周视图 / 月视图，格子结构与事件来源只有一份，见 utils/calendarGrid.js） -->
       <el-card shadow="hover" class="schedule-calendar-card">
         <div class="calendar-header">
@@ -102,58 +104,30 @@
         </div>
       </el-card>
 
-      <!-- 日程列表 -->
-      <el-card shadow="hover">
-        <div class="card-title-row">
-          <span class="card-title">日程安排</span>
-          <span class="card-title__hint">点击日历某天可查看当日安排</span>
-        </div>
-        <div v-if="filteredSchedule.length" class="schedule-list">
-          <div v-for="record in filteredSchedule" :key="record.id" class="schedule-item" :class="`schedule-item--${nodeState(record)}`">
-            <div class="schedule-item__date-badge">
-              <div class="schedule-item__day">{{ nodeStart(record).slice(8, 10) || '--' }}</div>
-              <div class="schedule-item__month">{{ nodeStart(record).slice(5, 7) || '--' }}月</div>
-            </div>
-            <div class="schedule-item__info">
-              <div class="schedule-item__title">{{ record.title }}</div>
-              <div class="schedule-item__meta">
-                <StatusBadge :label="record.category" :variant="categoryVariant(record.category)" />
-                <span>{{ nodeRangeLabel(record) }}</span>
-                <!-- 四种状态共用一处声明（utils/scheduleNode.js）。原先这里写死三条
-                     if/else，最后那个 else 把「没有日期」的记录也说成「已结束」 -->
-                <span class="schedule-state" :class="`schedule-state--${nodeState(record)}`">{{ NODE_STATE_LABELS[nodeState(record)] }}</span>
-              </div>
-              <div v-if="record.notes" class="schedule-item__notes">{{ record.notes }}</div>
-            </div>
-            <div class="schedule-item__actions">
-              <el-button link size="small" @click="openScheduleEdit(record)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmScheduleDelete(record)">删除</el-button>
-            </div>
-          </div>
-        </div>
-        <EmptyState v-else icon="Calendar" title="暂无日程" description="点击上方「新建日程」添加学校活动、节假日等">
-          <template #action><el-button type="primary" @click="openScheduleAdd">新建日程</el-button></template>
-        </EmptyState>
-      </el-card>
-
-      <!-- 例行清单：每学期都要做的事，一键排进日历 -->
+      <!-- 学期事项模板：每学期都要做的事，一键排进日历 -->
       <el-card shadow="hover" class="routine-card">
         <div class="card-title-row">
-          <span class="card-title">例行清单</span>
+          <span class="card-title">学期事项模板</span>
           <span class="card-title__hint">{{ routineHint }}</span>
           <div class="routine-actions">
-            <el-button size="small" @click="openRoutineAdd"><el-icon><Plus /></el-icon> 新增一环</el-button>
+            <el-button size="small" @click="openRoutineAdd"><el-icon><Plus /></el-icon> 新增一项</el-button>
             <el-button size="small" type="primary" :disabled="!routineWindowInfo.ok" @click="generateRoutines">生成本学期日程</el-button>
           </div>
         </div>
         <div v-if="routineRows.length" class="routine-list">
-          <div v-for="r in routineRows" :key="r.id" class="routine-item" :class="{ 'routine-item--outside': !r.inTerm }">
+          <div
+            v-for="r in routineRows"
+            :key="r.id"
+            class="routine-item"
+            :class="{ 'routine-item--outside': !r.inTerm, 'routine-item--generated': r.generated }"
+          >
             <span class="routine-item__date">{{ routineDateText(r) }}</span>
             <div class="routine-item__body">
               <div class="routine-item__title">{{ r.title }}</div>
               <div class="routine-item__meta">
                 <StatusBadge :label="r.category" :variant="categoryVariant(r.category)" />
-                <span v-if="!r.inTerm" class="routine-item__tag">不在本学期</span>
+                <span class="routine-item__origin">{{ r.isDefault ? '默认模板' : '自定义' }}</span>
+                <span :class="['routine-item__state', `routine-item__state--${routineState(r)}`]">{{ routineStateLabel(r) }}</span>
                 <span v-if="r.notes" class="routine-item__notes">{{ r.notes }}</span>
               </div>
             </div>
@@ -163,12 +137,134 @@
             </div>
           </div>
         </div>
-        <EmptyState v-else icon="List" title="例行清单是空的" description="「恢复默认清单」可以拿回一份常见的学期事项" />
+        <EmptyState v-else icon="List" title="学期事项模板是空的" description="「恢复默认模板」可以拿回一份常见的学期事项" />
         <div v-if="routineCustomized" class="routine-footer">
-          <el-button link size="small" @click="restoreRoutines">恢复默认清单</el-button>
-          <span class="routine-footer__hint">只改这份清单，已经生成到日历里的日程不受影响</span>
+          <el-button link size="small" @click="restoreRoutines">恢复默认模板</el-button>
+          <span class="routine-footer__hint">只改这份模板，已经生成到日历里的日程不受影响</span>
         </div>
       </el-card>
+        </div>
+
+        <!-- 右侧议程：与日历同一批数据（分类过滤也同源），宽屏点日历格即更新这里 -->
+        <aside class="schedule-agenda" aria-label="日程议程">
+          <el-card shadow="hover" class="agenda-card">
+            <div class="agenda-head">
+              <div>
+                <div class="agenda-head__title">{{ agendaTitle }}</div>
+                <div class="agenda-head__sub">{{ agenda.selectedDay.length }} 项当天安排</div>
+              </div>
+              <div class="agenda-head__actions">
+                <el-button size="small" @click="createMemoOnSelected">新建备忘</el-button>
+                <el-button size="small" type="primary" @click="createScheduleOnSelected">新建日程</el-button>
+              </div>
+            </div>
+
+            <div class="agenda-section">
+              <div class="agenda-section__title">当天</div>
+              <div v-if="agenda.selectedDay.length" class="agenda-list">
+                <div
+                  v-for="item in agenda.selectedDay"
+                  :key="`${item.kind}-${item.id}`"
+                  class="agenda-item"
+                  :class="`agenda-item--${item.kind}`"
+                >
+                  <div class="agenda-item__body">
+                    <div class="agenda-item__title">{{ item.title }}</div>
+                    <div class="agenda-item__meta">
+                      <template v-if="item.kind === 'schedule'">
+                        <StatusBadge :label="item.category" :variant="categoryVariant(item.category)" />
+                        <span>{{ nodeRangeLabel(item) }}</span>
+                      </template>
+                      <template v-else>
+                        <StatusBadge :label="prioLabel(item.priority)" :variant="prioVariant(item.priority)" />
+                        <span>{{ item.dueDate ? item.dueDate + ' 截止' : '未设截止' }}</span>
+                        <span v-if="item.done" class="agenda-item__done">已完成</span>
+                      </template>
+                    </div>
+                  </div>
+                  <div class="agenda-item__actions">
+                    <el-button link size="small" @click="item.kind === 'schedule' ? openScheduleEdit(item) : openEdit(item)">编辑</el-button>
+                    <el-button link size="small" type="danger" @click="item.kind === 'schedule' ? confirmScheduleDelete(item) : confirmDelete(item)">删除</el-button>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="agenda-empty">这天没有安排</div>
+            </div>
+
+            <div v-if="agenda.nextSevenDays.length" class="agenda-section">
+              <div class="agenda-section__title">未来 7 天</div>
+              <div v-for="group in agenda.nextSevenDays" :key="group.date" class="agenda-group">
+                <div class="agenda-group__date">{{ dayText(group.date) }}</div>
+                <div class="agenda-list">
+                  <div
+                    v-for="item in group.items"
+                    :key="`${item.kind}-${item.id}`"
+                    class="agenda-item"
+                    :class="`agenda-item--${item.kind}`"
+                  >
+                    <div class="agenda-item__body">
+                      <div class="agenda-item__title">{{ item.title }}</div>
+                      <div class="agenda-item__meta">
+                        <StatusBadge :label="item.kind === 'schedule' ? item.category : prioLabel(item.priority)" :variant="item.kind === 'schedule' ? categoryVariant(item.category) : prioVariant(item.priority)" />
+                        <span>{{ item.kind === 'schedule' ? nodeRangeLabel(item) : (item.dueDate ? item.dueDate + ' 截止' : '未设截止') }}</span>
+                      </div>
+                    </div>
+                    <div class="agenda-item__actions">
+                      <el-button link size="small" @click="item.kind === 'schedule' ? openScheduleEdit(item) : openEdit(item)">编辑</el-button>
+                      <el-button link size="small" type="danger" @click="item.kind === 'schedule' ? confirmScheduleDelete(item) : confirmDelete(item)">删除</el-button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="agenda.unscheduled.length" class="agenda-section">
+              <div class="agenda-section__title">未排期</div>
+              <div class="agenda-list">
+                <div v-for="item in agenda.unscheduled" :key="`schedule-${item.id}`" class="agenda-item agenda-item--schedule">
+                  <div class="agenda-item__body">
+                    <div class="agenda-item__title">{{ item.title }}</div>
+                    <div class="agenda-item__meta">
+                      <StatusBadge :label="item.category" :variant="categoryVariant(item.category)" />
+                      <span>未安排日期</span>
+                    </div>
+                  </div>
+                  <div class="agenda-item__actions">
+                    <el-button link size="small" @click="openScheduleEdit(item)">编辑</el-button>
+                    <el-button link size="small" type="danger" @click="confirmScheduleDelete(item)">删除</el-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="agenda-more">
+              <el-button text size="small" @click="showAllSchedule = !showAllSchedule">
+                <el-icon><List /></el-icon>
+                {{ showAllSchedule ? '收起全部日程' : '查看全部日程' }}
+              </el-button>
+              <div v-if="showAllSchedule" class="agenda-all">
+                <div v-if="filteredSchedule.length" class="schedule-list">
+                  <div v-for="record in filteredSchedule" :key="record.id" class="schedule-item" :class="`schedule-item--${nodeState(record)}`">
+                    <div class="schedule-item__info">
+                      <div class="schedule-item__title">{{ record.title }}</div>
+                      <div class="schedule-item__meta">
+                        <StatusBadge :label="record.category" :variant="categoryVariant(record.category)" />
+                        <span>{{ nodeRangeLabel(record) }}</span>
+                        <span class="schedule-state" :class="`schedule-state--${nodeState(record)}`">{{ NODE_STATE_LABELS[nodeState(record)] }}</span>
+                      </div>
+                    </div>
+                    <div class="schedule-item__actions">
+                      <el-button link size="small" @click="openScheduleEdit(record)">编辑</el-button>
+                      <el-button link size="small" type="danger" @click="confirmScheduleDelete(record)">删除</el-button>
+                    </div>
+                  </div>
+                </div>
+                <EmptyState v-else icon="Calendar" title="暂无日程" description="点上方「新建日程」添加学校活动、节假日等" />
+              </div>
+            </div>
+          </el-card>
+        </aside>
+      </div>
     </template>
 
     <!-- ============ 备忘录 ============ -->
@@ -328,8 +424,9 @@ import {
 } from '../utils/calendarGrid'
 import {
   addRoutine, generateRoutineNodes, removeRoutine, routinesCustomized, routinesOf,
-  routineDate, routineDateText, termWindow, updateRoutine
+  routineDate, routineDateText, routineGenerated, isDefaultRoutine, termWindow, updateRoutine
 } from '../utils/taskRoutines'
+import { taskAgenda } from '../utils/taskAgenda'
 import { PRIO_MAP, PRIOS, PRIO_OPTIONS, SOURCES, TASK_STATUS_OPTIONS } from '../utils/constants/status'
 import { hasDemoData } from '../utils/demoState'
 import { DUTIES } from '../utils/constants/duties'
@@ -347,6 +444,12 @@ const STAT_CARDS = [...TASK_STATUS_OPTIONS, { label: '逾期', value: TASK_OVERD
 const scheduleCategories = ['学校活动', '节假日', '考试', '放假', '班会', '评优', '缴费', '其他']
 const scheduleFilter = ref('')
 
+/** 分类筛选同时作用于日历格子、议程和"全部日程"列表 —— 只有这一处过滤，三处同源。 */
+const calendarNodes = computed(() => {
+  const list = Array.isArray(store.node) ? store.node : []
+  return scheduleFilter.value ? list.filter(n => n && n.category === scheduleFilter.value) : list
+})
+
 /**
  * 日历的"光标"和视图模式。
  *
@@ -357,6 +460,8 @@ const scheduleFilter = ref('')
  */
 const viewMode = ref('week')
 const cursor = ref(today())
+/** 右侧议程选中的那一天（宽屏点日历格更新它，窄屏仍走当日弹窗） */
+const selectedDate = ref(today())
 const isWeekView = computed(() => viewMode.value === 'week')
 const viewUnit = computed(() => (isWeekView.value ? '周' : '月'))
 
@@ -424,8 +529,7 @@ const scheduleFields = [
 ]
 
 const filteredSchedule = computed(() => {
-  let list = [...store.node]
-  if (scheduleFilter.value) list = list.filter(n => n.category === scheduleFilter.value)
+  const list = [...calendarNodes.value]
   return list.sort((a, b) => String(nodeStart(a)).localeCompare(String(nodeStart(b))))
 })
 
@@ -447,12 +551,22 @@ function eventType(n) {
 
 // 日历格子（日程 + 备忘录共享视图；排布逻辑全在 utils/calendarGrid.js，是纯函数、有单测）
 const calendarCells = computed(() => {
-  const opts = { nodes: store.node, tasks: store.tasks }
+  const opts = { nodes: calendarNodes.value, tasks: store.tasks }
   if (isWeekView.value) return weekCells(cursor.value, opts)
   const year = Number(cursor.value.slice(0, 4))
   const month = Number(cursor.value.slice(5, 7)) - 1
   return monthCells(year, month, opts)
 })
+
+// 右侧议程：与日历读同一批（分类已过滤的）node，备忘录口径与日历一致
+const agenda = computed(() => taskAgenda({
+  nodes: calendarNodes.value,
+  tasks: store.tasks,
+  selectedDate: selectedDate.value,
+  category: ''
+}))
+
+const agendaTitle = computed(() => selectedDate.value ? `${dayText(selectedDate.value)} 的议程` : '议程')
 
 const calendarTitle = computed(() => {
   if (!isWeekView.value) {
@@ -476,7 +590,9 @@ function stepRange(delta) {
 }
 
 function goToday() {
-  cursor.value = today()
+  const d = today()
+  cursor.value = d
+  selectedDate.value = d
 }
 
 // 当日安排
@@ -486,10 +602,34 @@ const dayDialogTitle = computed(() => dayDialogDate.value ? `${dayDialogDate.val
 const dayEvents = computed(() => store.node.filter(n => nodeWithinRange(n, dayDialogDate.value)))
 const dayMemos = computed(() => store.tasks.filter(t => memoOnDay(t, dayDialogDate.value)))
 
+/** 议程里"查看全部日程"这一块是否展开 */
+const showAllSchedule = ref(false)
+
+function isNarrowScreen() {
+  return typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(max-width: 768px)').matches
+    : false
+}
+
 function openDay(dateStr) {
+  // 窄屏继续用当日弹窗；宽屏只更新右侧议程，不再弹窗挡路。
+  if (!isNarrowScreen()) {
+    selectedDate.value = dateStr
+    return
+  }
   dayDialogDate.value = dateStr
   dayDialogVisible.value = true
 }
+
+function createScheduleOnSelected() {
+  dayDialogDate.value = selectedDate.value
+  createOnDay()
+}
+function createMemoOnSelected() {
+  dayDialogDate.value = selectedDate.value
+  createMemoOnDay()
+}
+
 function createOnDay() {
   dayDialogVisible.value = false
   openScheduleAdd()
@@ -514,7 +654,13 @@ const routineRows = computed(() => {
   const win = routineWindowInfo.value
   const rows = routines.value.map(r => {
     const date = routineDate(r, win)
-    return { ...r, date, inTerm: !!date }
+    return {
+      ...r,
+      date,
+      inTerm: !!date,
+      generated: routineGenerated(r, win, store.node),
+      isDefault: isDefaultRoutine(r)
+    }
   })
   return rows.sort((a, b) => {
     if (a.inTerm !== b.inTerm) return a.inTerm ? -1 : 1
@@ -526,12 +672,21 @@ const routineRows = computed(() => {
 const routineHint = computed(() => {
   const n = routines.value.length
   const win = routineWindowInfo.value
-  if (!win.ok) {
-    return `共 ${n} 条 · 先在「设置」里选本学期、或填本学期开始日期，就能一键排期`
-  }
-  const inTerm = routineRows.value.filter(r => r.inTerm).length
-  return `${win.term || '本学期'} ${dayText(win.start)} – ${dayText(win.end)} · 共 ${n} 条，落在本学期 ${inTerm} 条`
+  const termInfo = win.ok
+    ? `${win.term || '本学期'} ${dayText(win.start)} – ${dayText(win.end)} · 共 ${n} 条，本学期 ${routineRows.value.filter(r => r.inTerm).length} 条`
+    : `共 ${n} 条 · 先在「设置」里选本学期或填开始日期，就能一键排期`
+  return `这些是每学期常见事项，可一键排进日历；修改模板不会影响已生成的日程。${termInfo}`
 })
+
+/** 模板项的三态：已排期 / 待排期 / 不在本学期（给样式与文案各一个出口） */
+function routineState(r) {
+  if (!r.inTerm) return 'outside'
+  return r.generated ? 'done' : 'todo'
+}
+function routineStateLabel(r) {
+  if (!r.inTerm) return '不在本学期'
+  return r.generated ? '已排期' : '待排期'
+}
 
 const routineEditorRef = ref(null)
 const routineEditingId = ref('')
@@ -585,23 +740,23 @@ function onRoutineSubmit(payload) {
   }
   if (routineEditingId.value) {
     writeRoutines(updateRoutine(routines.value, routineEditingId.value, draft))
-    ElMessage.success('例行事项已更新')
+    ElMessage.success('模板项已更新')
   } else {
     writeRoutines(addRoutine(routines.value, draft))
-    ElMessage.success('已加进例行清单')
+    ElMessage.success('已加进学期事项模板')
   }
   closeRoutineEditor()
 }
 
 async function confirmRoutineRemove(r) {
-  const text = `将从例行清单里移除「${r.title}」。已经生成到日历里的日程不受影响；想让这份清单回到最初的样子，可以用「恢复默认清单」。`
+  const text = `将从学期事项模板里移除「${r.title}」。已经生成到日历里的日程不受影响；想让这份模板回到最初的样子，可以用「恢复默认模板」。`
   try {
-    await ElMessageBox.confirm(text, '移除例行事项', { type: 'warning' })
+    await ElMessageBox.confirm(text, '移除模板项', { type: 'warning' })
   } catch (_) {
     return
   }
   writeRoutines(removeRoutine(routines.value, r.id))
-  ElMessage.success('已从例行清单移除')
+  ElMessage.success('已从模板移除')
 }
 
 /**
@@ -617,7 +772,7 @@ function restoreRoutines() {
   delete next.taskRoutines
   store.settings = next
   store.markDirty('settings')
-  ElMessage.success('已恢复默认清单')
+  ElMessage.success('已恢复默认模板')
 }
 
 /**
@@ -640,7 +795,7 @@ function generateRoutines() {
   if (!nodes.length) {
     ElMessage.info(skipped
       ? `本学期的例行日程都已经在日历里了（${skipped} 条）`
-      : '清单里没有落在本学期的事项')
+      : '模板里没有落在本学期的事项')
     return
   }
   store.node.push(...nodes)
@@ -763,7 +918,10 @@ function toggleTask(task) {
 .page-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 
 /* 日历 */
-.schedule-calendar-card { margin-bottom: 16px; }
+.schedule-layout { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 16px; align-items: start; }
+.schedule-layout__main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.schedule-agenda { min-width: 0; position: sticky; top: 16px; }
+.schedule-calendar-card { margin-bottom: 0; }
 .calendar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .calendar-header__nav { display: flex; align-items: center; gap: 4px; }
 .calendar-header__tools { display: flex; align-items: center; gap: 10px; }
@@ -812,6 +970,33 @@ function toggleTask(task) {
 .calendar-legend__activity::before { background: var(--info-soft); box-shadow: inset 2px 0 0 var(--info-ink); }
 .calendar-legend__memo::before { background: var(--card-2); box-shadow: inset 2px 0 0 #909399; }
 
+/* 右侧议程 */
+.agenda-card { min-width: 0; }
+.agenda-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.agenda-head__title { font-size: 15px; font-weight: 700; color: var(--text-1); }
+.agenda-head__sub { margin-top: 3px; font-size: 12px; color: var(--text-3); }
+.agenda-head__actions { flex: 0 0 auto; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.agenda-section + .agenda-section { margin-top: 14px; border-top: 1px solid var(--line-2); padding-top: 12px; }
+.agenda-section__title { font-size: 12px; font-weight: 700; color: var(--text-3); margin-bottom: 6px; }
+.agenda-group + .agenda-group { margin-top: 10px; }
+.agenda-group__date { font-size: 12px; color: var(--text-mute); margin-bottom: 4px; }
+.agenda-list { display: flex; flex-direction: column; gap: 6px; }
+.agenda-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--r-md); background: var(--card-2); }
+.agenda-item__body { min-width: 0; display: grid; gap: 2px; }
+.agenda-item__title { font-size: 13px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-item__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-3); }
+.agenda-item__done { color: var(--success-ink, #3b9a55); }
+.agenda-item__actions { flex: 0 0 auto; display: flex; gap: 2px; }
+.agenda-item--memo { border-left: 3px solid #909399; }
+.agenda-empty { padding: 14px; border: 1px dashed var(--line); border-radius: var(--r-md); color: var(--text-mute); font-size: 12px; }
+.agenda-more { margin-top: 14px; border-top: 1px solid var(--line-2); padding-top: 8px; }
+.agenda-all { margin-top: 8px; }
+
+@media (max-width: 1023px) {
+  .schedule-layout { grid-template-columns: 1fr; }
+  .schedule-agenda { position: static; }
+}
+
 /* 日程列表 */
 .card-title-row { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
 /* .card-title 由全局提供；.card-title-row / .card-title__hint 是本页自己的布局，留着。 */
@@ -852,6 +1037,11 @@ function toggleTask(task) {
 .routine-item__title { font-size: 14px; font-weight: 500; color: var(--text-1); }
 .routine-item__meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .routine-item__tag { font-size: 11px; padding: 1px 6px; border-radius: 10px; color: var(--text-3); background: var(--card-2, #fafafa); }
+.routine-item__origin { font-size: 11px; padding: 1px 6px; border-radius: 10px; color: var(--text-3); background: var(--card-2, #fafafa); }
+.routine-item__state { font-size: 11px; padding: 1px 6px; border-radius: 10px; }
+.routine-item__state--done { color: var(--success-ink); background: var(--ok-soft); }
+.routine-item__state--todo { color: var(--info-ink, #3b5998); background: var(--info-soft); }
+.routine-item__state--outside { color: var(--text-3); background: var(--card-2); }
 .routine-item__notes { color: var(--text-3); }
 .routine-item__actions { display: flex; gap: 4px; flex-shrink: 0; opacity: 0; transition: opacity var(--dur-fast); }
 .routine-item:hover .routine-item__actions,
