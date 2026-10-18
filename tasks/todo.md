@@ -221,10 +221,10 @@
 
 ### 批次 E：vendor-element 首屏瘦身复查
 
-- [ ] E1 排查整包引入 / 全局注册 Element Plus 入口
-- [ ] E2 收敛为按需，记录证据
-- [ ] E3 check:bundle 首屏只降不升
-- [ ] Checkpoint：`perf(bundle): 收敛 Element Plus 首屏引入`
+- [x] E1 排查整包引入 / 全局注册 Element Plus 入口（结论：已是按需，无 app.use(ElementPlus) / 默认整包 import）
+- [x] E2 收敛为按需，记录证据（新增 elementPlusOnDemand 源码守卫）
+- [x] E3 check:bundle 首屏只降不升（批次 D 已把 vendor-element 从 gzip 249KB 降到 219KB、首屏 354→326.6KB）
+- [x] Checkpoint：`perf(bundle): 收敛 Element Plus 首屏引入`
 
 ### 批次 F：全站 hover 位移清零复查
 
