@@ -275,7 +275,16 @@ export async function tryRagAnswer(question, history = [], store, onThinkingStre
   // 批次 9：把"这条回答参考了哪几组、各几条"如实带出去 —— 气泡底部展示，
   // 让"本机数据问答"这句话有据可查，而不是一句无法核对的声明。
   const sources = (retrieved.groups || [])
-    .map(g => ({ label: String(g.label || g.collection || '记录'), count: Array.isArray(g.rows) ? g.rows.length : 0 }))
+    .map(g => {
+      const rows = Array.isArray(g.rows) ? g.rows : []
+      return {
+        label: String(g.label || g.collection || '记录'),
+        count: rows.length,
+        // 最多 3 条摘要，让用户能核对"它到底读了哪几条"；rowToLine 只取日期/课程/分数/状态/正文/姓名，
+        // 不碰电话、身份证、家庭住址这类敏感字段。
+        items: rows.slice(0, 3).map(rowToLine)
+      }
+    })
     .filter(s => s.count > 0)
 
   const lines = [

@@ -52,4 +52,11 @@ describe('依据接线（源码级）', () => {
     expect(panel).toMatch(/v-if="msg\.sources && msg\.sources\.length"/)
     expect(panel).toContain('以上参考了本机 {{ sourceTotal(msg) }} 条记录')
   })
+
+  it('每条依据带最多 3 条记录摘要（不是只有条数）', () => {
+    expect(rag).toContain('items: rows.slice(0, 3).map(rowToLine)')
+    expect(conv).toContain('items: (Array.isArray(s.items) ? s.items : [])')
+    expect(panel).toContain('s.items')
+    expect(panel).toContain('ans-sources__snippets')
+  })
 })

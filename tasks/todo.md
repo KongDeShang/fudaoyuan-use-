@@ -457,9 +457,9 @@
 
 ### 批次 3：AI RAG 依据可见片段
 
-- [ ] 3.1 RAG 依据从“分组条数”升级为可展开的记录摘要（脱敏）
-- [ ] 3.2 补测试 + commit/push
-- [ ] Checkpoint：`feat(ai): RAG 依据可查看记录摘要`
+- [x] 3.1 RAG 依据从“分组条数”升级为可展开的记录摘要（不取电话/身份证/住址）
+- [x] 3.2 补测试 + commit/push
+- [x] Checkpoint：`feat(ai): RAG 依据可查看记录摘要`
 
 ### 批次 4：Settings.vue 拆分
 

@@ -483,7 +483,12 @@
           <details v-if="msg.sources && msg.sources.length" class="ans-sources">
             <summary>以上参考了本机 {{ sourceTotal(msg) }} 条记录</summary>
             <div class="ans-sources__list">
-              <span v-for="s in msg.sources" :key="s.label" class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</span>
+              <div v-for="s in msg.sources" :key="s.label" class="ans-sources__group">
+                <div class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</div>
+                <ul v-if="s.items && s.items.length" class="ans-sources__snippets">
+                  <li v-for="(t, i) in s.items" :key="i">{{ t }}</li>
+                </ul>
+              </div>
             </div>
           </details>
 
@@ -1955,8 +1960,11 @@ async function openReport (msg) {
 .ans-sources > summary { cursor: pointer; list-style: none; }
 .ans-sources > summary::before { content: '▸ '; }
 .ans-sources[open] > summary::before { content: '▾ '; }
-.ans-sources__list { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 0 0 14px; }
+.ans-sources__list { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 0 14px; }
+.ans-sources__group { display: flex; flex-direction: column; gap: 2px; }
 .ans-sources__item { font-size: 11.5px; color: var(--text-3); }
+.ans-sources__snippets { margin: 0; padding-left: 14px; }
+.ans-sources__snippets li { font-size: 11.5px; color: var(--text-mute); line-height: 1.5; overflow-wrap: break-word; }
 
 /* 回答反馈（2.3.1）：一条回答下的「有用 / 答得不对」。要比普通按钮更轻：
    它就是一行"顺手记一下"，不该占据注意力。 */

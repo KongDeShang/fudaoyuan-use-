@@ -194,7 +194,16 @@ function sanitizeRefs(raw) {
 function sanitizeSources(raw) {
   return (Array.isArray(raw) ? raw : [])
     .filter(s => s && typeof s.label === 'string' && s.label && Number(s.count) > 0)
-    .map(s => ({ label: s.label, count: Math.floor(Number(s.count)) }))
+    .map(s => ({
+      label: s.label,
+      count: Math.floor(Number(s.count)),
+      // 记录摘要只是"可核对"的辅助文本：最多 3 条、每条最多 160 字，
+      // 防止历史会话被大段片段撑大。
+      items: (Array.isArray(s.items) ? s.items : [])
+        .filter(t => typeof t === 'string' && t.trim())
+        .slice(0, 3)
+        .map(t => t.slice(0, 160))
+    }))
     .slice(0, 12)
 }
 
