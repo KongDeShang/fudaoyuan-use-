@@ -429,9 +429,9 @@
 
 ### 批次 3（D）：空库/演示/真实三态走查
 
-- [ ] 3.1 6 个场景走查，只修死角
-- [ ] 3.2 verify + smoke + commit/push
-- [ ] Checkpoint：`polish(ux): 空库/演示/真实三态收尾`
+- [x] 3.1 6 个场景走查，只修死角（10 个 demo 测试文件、73 条用例全绿；未发现需改代码的死角）
+- [x] 3.2 verify + smoke + commit/push
+- [x] Checkpoint：`polish(ux): 空库/演示/真实三态收尾`（走查结论：无代码改动）
 
 ### 批次 4（E）：完整验收
 
