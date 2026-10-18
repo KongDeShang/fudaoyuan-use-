@@ -33,7 +33,7 @@
  *   · 并列句语义反转那类错误**校验拦不住**（"有 2 条待跟进，已结案 1 条"→
  *     "已结案的 1 条待跟进"：数字全在、子集关系也对、形状正常，判 PASS）。
  *     拦不住就只能并排给人对照，并在标签上写明"仅供参考"——
- *     **复制结论/转待办/报告页一律只取 authority**，润色文本一个字都不进这些出口。
+ *     **复制结论/报告页一律只取 authority**，润色文本一个字都不进这些出口。
  */
 import { llmAvailable, llmStatus, llmGenerate, llmLoad } from '../llmClient'
 import {

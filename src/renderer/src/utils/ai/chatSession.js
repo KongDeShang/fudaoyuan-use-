@@ -21,7 +21,7 @@
  * ── 这一层管什么 ────────────────────────────────────────────────
  * · 会话消息、输入框、busy、本地模型状态的**唯一真相**
  * · 一次提问的完整流程（规则层 → 模型兜底层 → 打字机上屏 → 落盘）
- * · 会话的读回/清空/导出，以及"把结论转成待办"
+ * · 会话的读回/清空/导出，以及「继续写」这类对同一条回答的续接
  * 不管界面：滚动位置由调用方传进来（两个界面各有各的滚动容器）。
  *
  * ── 与答案层（answer.js）的边界 ─────────────────────────────────
@@ -74,8 +74,7 @@ import {
   toStoredMessages, loadMessages, loadSessions, upsertStoredSession,
   filterSessions, sessionMeta, sessionTitle, MAX_MESSAGES
 } from './conversation'
-import { today, uid, toDateStr } from '../dates'
-import { normalizeTask } from '../normalize'
+import { toDateStr } from '../dates'
 import { detectWriteIntent, expandWriteIntent } from './writeTools'
 import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from './narrate'
 import { expandCsvCard } from './moduleExport'
@@ -509,7 +508,7 @@ export function exportConversation() {
  * 把对话**回滚到某一条为止**：保留这一条及其之前，其后的全部删掉。
  *
  * 与「清空」是两回事：清空是整条会话不要了；回滚是"我改主意了，从这个回答
- * 之后重新问" —— 保留的结论仍可复制/转待办，后面没用的整段消失。
+ * 之后重新问" —— 保留的结论仍可复制/看报告，后面没用的整段消失。
  * 只在**助手消息**上给入口（见 AiChatPanel）：回滚到一条"问句"会把它的回答
  * 一起删掉，留下一句没人答的问题。
  *
@@ -586,38 +585,13 @@ export async function copyAnswer(msg) {
  * 的 csvCard）。展开失败时**不是丢掉卡片**，而是换成一张写明原因的文本卡片：
  * 报告页上少一块而没有任何解释，等于把"完整内容见报告页"那句话变成假话。
  *
- * 放在这里而不是组件里，因为要读 store —— 组件不直接碰 store（同 copyAnswer/toTask）。
+ * 放在这里而不是组件里，因为要读 store —— 组件不直接碰 store（同 copyAnswer）。
  */
 export function materializeReportCards(cards) {
   const list = Array.isArray(cards) ? cards : []
   if (!list.some(c => c && c.kind === 'csv')) return list
   const store = useAppStore()
   return list.map(c => (c && c.kind === 'csv' ? expandCsvCard(store, c) : c))
-}
-
-/**
- * 把这条结论变成一条待办。**只写 tasks 集合**，且走 store 的 markDirty ——
- * 也就是和 Tasks.vue 手动新建走同一条持久化路径，不在这里另写盘。
- * 用 normalizeTask 生成记录，字段集与 Tasks.vue 的 mapCreate 完全一致。
- */
-export function toTask(msg) {
-  const store = useAppStore()
-  const title = (msg.question || 'AI 助手结论').slice(0, 60)
-  if (store.tasks.some(t => t.notes === msg.authority && t.title === title)) {
-    ElMessage.info('这条已经转过待办了')
-    return
-  }
-  store.tasks.push(normalizeTask({
-    id: uid('task'),
-    title,
-    notes: msg.authority || '',
-    dueDate: today(),
-    priority: 'P1',
-    status: 'todo',
-    duty: '', source: '', classScope: ''
-  }))
-  store.markDirty('tasks')
-  ElMessage.success('已加入待办任务')
 }
 
 export function getTimeStr() {
@@ -1544,7 +1518,7 @@ export async function sendMessage(text, opts = {}) {
     narrationLabel: '',
     time: getTimeStr(),
     answer,
-    // 这一条是回答哪个问题的。转成待办时要用（标题取自它），
+    // 这一条是回答哪个问题的。回滚/复制时要用（标题取自它），
     // 会话读回来后它也能让历史气泡说清自己是答哪一句的。
     // 「换个视角」那种追问存的是**原话**（`ask`），不是气泡上那句带括号的 ——
     // 再点一次换视角时要在同一句原话上换，不是在那句带括号的上面套第二层括号。
@@ -1626,7 +1600,7 @@ export async function sendMessage(text, opts = {}) {
     //
     // 打的是 `shown`（给界面看的那一份，卡片已经画过的重复行不在这里），
     // **不是** `authority`。`authority` 在构造 msg 那一刻就已经是全文了 ——
-    // 所以别处（复制、报告、转待办）随时取它都是完整的，不必等打字机打完；
+    // 所以别处（复制、报告）随时取它都是完整的，不必等打字机打完；
     // 而先写全文、打完再过滤成 shown 的做法会让整段在收尾时"塌一下"重排。
     //
     // typewriterHTML 只认 `.content` 这一个字段，所以给它一个只写 shown 的替身 ——

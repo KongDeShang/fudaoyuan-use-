@@ -521,6 +521,7 @@
           <div
             v-if="msg.role === 'assistant' && !msg.writeProposal && (msg.shown || msg.authority)"
             class="ans-feedback"
+            :class="{ 'ans-feedback--idle': !msg.feedback }"
           >
             <template v-if="!msg.feedback">
               <span class="ans-feedback__label">这条回答</span>
@@ -549,19 +550,25 @@
               <el-button link size="small" @click="copyAnswer(msg)">
                 <el-icon><DocumentCopy /></el-icon> 复制结论
               </el-button>
-              <!-- HTML 报告页（模块 2）：内容多（正文 ≥6 行或带卡片）时给出口，
-                   点击用新窗口渲染一份完整报告 —— 不占聊天框，图也看得全 -->
-              <el-button v-if="wantsReport(msg)" link size="small" @click="openReport(msg)">
-                <el-icon><Document /></el-icon> 查看完整报告
-              </el-button>
-              <el-button link size="small" @click="toTask(msg)">
-                <el-icon><List /></el-icon> 转成待办
-              </el-button>
-              <!-- 回滚到此：从这条答案往后重新问。只在不是最后一条时给 ——
-                   滚到"最后一条"就是什么都不做。 -->
-              <el-button v-if="rollbackable(msg)" link size="small" @click="rollback(msg)">
-                <el-icon><Back /></el-icon> 回滚到此
-              </el-button>
+              <!-- 批次 5：报告 / 回滚收进「⋯」下拉 —— 常驻一排太吵，默认只留复制。
+                   「转成待办」已按用户口径移除。 -->
+              <el-dropdown
+                v-if="wantsReport(msg) || rollbackable(msg)"
+                trigger="click"
+                @command="(cmd) => onToolCommand(cmd, msg)"
+              >
+                <el-button link size="small" aria-label="更多操作" title="更多操作">⋯</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-if="wantsReport(msg)" command="report">
+                      <el-icon><Document /></el-icon> 查看完整报告
+                    </el-dropdown-item>
+                    <el-dropdown-item v-if="rollbackable(msg)" command="rollback">
+                      <el-icon><Back /></el-icon> 回滚到此
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
             <div class="chat-msg__time">{{ msg.time }}</div>
           </div>
@@ -668,7 +675,7 @@ import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating,
   waitPhase, busySince, llmState, liveThinking,
-  sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession, refreshModelPresence,
+  sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards, rollbackTo, continueMessage
 } from '../../utils/ai/chatSession'
@@ -1237,6 +1244,12 @@ async function rollback(msg) {
   if (r && r.ok) scrollToBottom()
 }
 
+/** 「⋯」下拉的命令分发（报告 / 回滚）——模板里只写 command 名，动作收在这一处 */
+function onToolCommand(cmd, msg) {
+  if (cmd === 'report') openReport(msg)
+  else if (cmd === 'rollback') rollback(msg)
+}
+
 /* ── 滚动跟随：对话始终停在最新 ──────────────────────────────
  * 滚到顶/中段读历史时不强制拉走（那会把"我正在读的东西"抽走），
  * 而是显示一枚「最新」浮标；点击或新消息自然到达底部时浮标消失。 */
@@ -1524,7 +1537,7 @@ async function openReport (msg) {
 }
 .chat-msg__time { font-size: 11px; color: var(--text-mute); }
 .chat-msg--user .chat-msg__time { text-align: right; }
-/* 复制/转待办等操作按钮：平时隐藏，鼠标悬停消息或键盘聚焦到按钮上才显现 ——
+/* 复制/更多操作等按钮：平时隐藏，鼠标悬停消息或键盘聚焦到按钮上才显现 ——
    它们不是每条都要用的东西，需要时就在那儿，不悬停时让正文保持干净。
    focus-within 保证纯键盘用户 Tab 进来也能看见（不能只靠 hover）。 */
 .chat-msg__tools {
@@ -1758,6 +1771,21 @@ async function openReport (msg) {
 }
 .ans-feedback__label { margin-right: 6px; }
 .ans-feedback__done { opacity: 0.85; }
+/* 批次 5：未评价时默认不露出来 —— 「有用 / 答得不对」常驻太抢注意力。
+   鼠标移到这条消息上、或键盘 Tab 进来时才出现；触屏设备没有 hover，保持常显。 */
+.ans-feedback--idle {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s ease;
+}
+.chat-msg:hover .ans-feedback--idle,
+.chat-msg:focus-within .ans-feedback--idle {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .ans-feedback--idle { opacity: 1; pointer-events: auto; }
+}
 
 /* 能力边界（2.3.1）：欢迎块里可展开的「我能做什么」。
    比普通 details 更收敛 —— 它是欢迎页里的说明性内容，不该抢注意力。 */
