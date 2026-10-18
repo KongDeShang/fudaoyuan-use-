@@ -577,6 +577,10 @@
         <img :src="AI_AVATAR" alt="AI 助手" class="chat-msg__avatar-img">
       </div>
         <div class="chat-msg__content">
+          <div v-if="liveThinking" class="ans-think ans-think--live">
+            <div class="ans-think__live-head">正在深度思考</div>
+            <div class="ans-think__live-body">{{ liveThinking }}</div>
+          </div>
           <div class="typing-indicator" role="status" aria-live="polite">
             <span class="typing-indicator__text">{{ waiting.text }}</span>
             <span class="typing-indicator__dots" aria-hidden="true">
@@ -661,7 +665,7 @@ import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating,
-  waitPhase, busySince, llmState,
+  waitPhase, busySince, llmState, liveThinking,
   sendMessage, quickAsk, sendLens, copyAnswer, toTask, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards, rollbackTo, continueMessage
@@ -1015,7 +1019,8 @@ const waiting = computed(() => waitingStatus({
   waitPhase: waitPhase.value,
   llmState: llmState.value,
   noModel: noModel.value,
-  elapsedMs: nowMs.value - busySince.value
+  elapsedMs: nowMs.value - busySince.value,
+  thinkingStarted: !!liveThinking.value
 }))
 
 /**
@@ -1922,6 +1927,31 @@ async function openReport (msg) {
 }
 .ans-think > summary::before { content: '▸ '; }
 .ans-think[open] > summary::before { content: '▾ '; }
+
+/* 批次 3a：思考过程**流式**展示 —— 忙态气泡里先看到它在一步步想，再出结论。
+   思考是过程，给一块弱化的浅底小字；正文出来后它随忙态气泡一起消失。 */
+.ans-think--live {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm, 8px);
+  background: var(--card-2, #fafafa);
+  border: 1px dashed var(--line, #e5e5e5);
+}
+.ans-think__live-head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3, #888);
+  margin-bottom: 4px;
+}
+.ans-think__live-body {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3, #888);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  max-height: 160px;
+  overflow-y: auto;
+}
 
 /* ⑧ 头像（2.3.4）：动画人物头像，助手不再弱化 —— 头像本来就该看得清 */
 </style>

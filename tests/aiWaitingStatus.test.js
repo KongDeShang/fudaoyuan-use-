@@ -62,6 +62,19 @@ describe('waitingStatus：六类等待文案', () => {
     expect(generating.text).toBe(ready.text)
   })
 
+  it('思考过程已经流式冒出来：推进到"深度思考"', () => {
+    const s = waitingStatus({
+      ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'generating', thinkingStarted: true
+    })
+    expect(s.kind).toBe('model-thinking-deep')
+    expect(s.text).toContain('深度思考')
+  })
+
+  it('没开始思考时不提前说"深度思考"（thinkingStarted 缺省为 false）', () => {
+    const s = waitingStatus({ ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'generating' })
+    expect(s.kind).toBe('model-thinking')
+  })
+
   it('模型失败 / 不可用：说"改用本机数据回答"', () => {
     for (const state of ['failed', 'unavailable']) {
       const s = waitingStatus({ ...base, busy: true, waitPhase: 'model', noModel: false, llmState: state })

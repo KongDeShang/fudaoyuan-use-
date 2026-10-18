@@ -258,7 +258,7 @@ export function guardRagNumbers(answer, context) {
  * @param {RagStore} [store]
  * @returns {Promise<Object|null>} answer（含 thinking）/ 检索为空或护栏不过或档位不足 → null
  */
-export async function tryRagAnswer(question, history = [], store) {
+export async function tryRagAnswer(question, history = [], store, onThinkingStream = null) {
   // 浏览器模式 / 档位不够：不走 RAG
   if (!llmAvailable()) return null
   try {
@@ -292,7 +292,11 @@ export async function tryRagAnswer(question, history = [], store) {
   try {
     const r = await llmGenerate(prompt, {
       mode: 'qa',
-      onThinking: (t) => { if (t) thinking = (thinking || '') + t }
+      onThinking: (t) => {
+        if (!t) return
+        thinking = (thinking || '') + t
+        if (typeof onThinkingStream === 'function') onThinkingStream(t)
+      }
     })
     if (!r || !r.ok || !r.text) return null
     raw = r.text.trim()

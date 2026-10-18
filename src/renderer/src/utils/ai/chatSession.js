@@ -94,6 +94,12 @@ export const busy = ref(false)
 export const waitPhase = ref('idle')
 /** 本轮开始时刻（毫秒时间戳）。界面用它判断"模型是不是已经加载太久了"。 */
 export const busySince = ref(0)
+/**
+ * 思考过程**流式**缓冲（批次 3a）：模型还在想的时候，把 Qwen3 的思考段实时累积
+ * 到这里，忙态气泡就能"边想边显示"，而不是等整段生成完才把「深度思考」折叠面板
+ * 摆出来。只是过程展示，不参与任何 guard / 校验，也不落盘。
+ */
+export const liveThinking = ref('')
 /** 一个档位都没装（首启的常态 —— 安装包不随包带模型）：界面上把"有些复杂问题为什么答不了"直接说出来 */
 export const noModel = ref(false)
 
@@ -804,7 +810,7 @@ export function buildCasualPrompt(question, history = []) {
   return lines.join('\n')
 }
 
-export async function tryCasualChat(question, history = []) {
+export async function tryCasualChat(question, history = [], onThinkingStream = null) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
   if (!agentPriorityEnabled()) return null
@@ -823,7 +829,11 @@ export async function tryCasualChat(question, history = []) {
       // v2.4：Qwen3 双段输出 —— 思考段累积（真实 reasoning），回答段照旧。
       // onThinking 与返回值 r.thinking 是同一份内容；这里只挂流式回调占位，
       // 后续"先出思考再出结论"的流式展示在面板层接它，本层用 r.thinking 落 trace。
-      onThinking: (t) => { if (t) thinking += t }
+      onThinking: (t) => {
+        if (!t) return
+        thinking += t
+        if (typeof onThinkingStream === 'function') onThinkingStream(t)
+      }
     })
     if (!r || !r.ok || !r.text) return null
     raw = r.text.trim()
@@ -1178,6 +1188,8 @@ export async function sendMessage(text, opts = {}) {
   busy.value = true
   waitPhase.value = 'local-data'
   busySince.value = Date.now()
+  // 新的一轮：上一轮的思考残片清掉，别串到这一轮的气泡里
+  liveThinking.value = ''
 
   // 这一轮的中止信号：提问一开始就建好，覆盖"模型在想"到"字打完"整段。
   // 用户在**任何**一刻点停止都记在这个信号上（面板右上那个按钮，见 stopGenerating）：
@@ -1408,7 +1420,7 @@ export async function sendMessage(text, opts = {}) {
         // v2.4（1.2 RAG）：检索本机相关记录打包给模型，让模型基于**真实片段**回答。
         // 在纯闲聊之前 —— 有真数据可读时，先让模型读库（检索为空 / 档位不足 /
         // 护栏判定模型编了数，都返回 null 落到纯闲聊）。
-        const rag = await tryRagAnswer(q, history, store)
+        const rag = await tryRagAnswer(q, history, store, (t) => { liveThinking.value += t })
         if (rag) {
           answer = rag
           viaModel = true
@@ -1416,7 +1428,7 @@ export async function sendMessage(text, opts = {}) {
           // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
           // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
           // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
-          const chat = await tryCasualChat(q, history)
+          const chat = await tryCasualChat(q, history, (t) => { liveThinking.value += t })
           if (chat) {
             answer = chat
             viaModel = true

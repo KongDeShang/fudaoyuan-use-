@@ -20,7 +20,7 @@
 export const SLOW_LOAD_MS = 15000
 
 /**
- * @typedef {{busy:boolean, waitPhase:string, llmState:string, noModel:boolean, elapsedMs:number}} WaitingInput
+ * @typedef {{busy:boolean, waitPhase:string, llmState:string, noModel:boolean, elapsedMs:number, thinkingStarted?:boolean}} WaitingInput
  * @typedef {{text:string, kind:string, slow:boolean}} WaitingStatus
  */
 
@@ -30,7 +30,7 @@ export const SLOW_LOAD_MS = 15000
  * @param {WaitingInput} input
  * @returns {WaitingStatus}
  */
-export function waitingStatus({ busy, waitPhase, llmState, noModel, elapsedMs = 0 }) {
+export function waitingStatus({ busy, waitPhase, llmState, noModel, elapsedMs = 0, thinkingStarted = false }) {
   if (!busy) return { text: '', kind: 'idle', slow: false }
 
   // 没装模型就不走模型那条路：普通规则查询绝不误报成"模型正在加载"。
@@ -45,6 +45,10 @@ export function waitingStatus({ busy, waitPhase, llmState, noModel, elapsedMs = 
     }
     if (llmState === 'failed' || llmState === 'unavailable') {
       return { text: '本地模型暂时不可用，正在改用本机数据回答…', kind: 'model-fallback', slow: false }
+    }
+    // 思考过程已经流式冒出来（Qwen3 思考段）——从"正在思考"推进到"正在深度思考"。
+    if (thinkingStarted) {
+      return { text: '正在深度思考，马上就好…', kind: 'model-thinking-deep', slow: false }
     }
     return { text: '本地模型正在思考回复，请稍等…', kind: 'model-thinking', slow: false }
   }
