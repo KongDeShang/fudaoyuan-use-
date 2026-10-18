@@ -79,12 +79,13 @@ describe('删掉 logo 之后，回首页的路还在', () => {
 })
 
 describe('那句话有了新家', () => {
-  it('「离线运行 · 数据在本机」搬进了设置页「应用信息」', () => {
+  it('「离线运行 · 数据在本机」搬进了「关于本程序 → 详细信息」', () => {
     const card = settings.slice(
-      settings.indexOf('应用信息'),
-      settings.indexOf('</el-card>', settings.indexOf('应用信息'))
+      settings.indexOf('id="sec-update"'),
+      settings.indexOf('</el-card>', settings.indexOf('id="sec-update"'))
     )
     expect(card).toContain('离线运行 · 数据在本机')
+    expect(card).toContain('详细信息')
   })
 })
 

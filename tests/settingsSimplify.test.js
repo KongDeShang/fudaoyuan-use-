@@ -64,9 +64,9 @@ const DECLARED_KEYS = [...TABS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[
 const template = settings.slice(0, settings.indexOf('<script setup>'))
 const SECTION_KEYS = [...template.matchAll(/v-show="activeSettingsTab === '([\w-]+)'"/g)].map(m => m[1])
 
-describe('M 批 · 并栏：3 个键 ↔ 3 个 section，旧键照旧能落对', () => {
-  it('三个键与三个 section 一一对应、顺序一致', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'data', 'about'])
+describe('M 批 · 并栏：4 个键 ↔ 4 个 section，旧键照旧能落对', () => {
+  it('四个键与四个 section 一一对应、顺序一致', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'ai', 'data', 'about'])
     expect(SECTION_KEYS).toEqual(DECLARED_KEYS)
   })
 
@@ -78,8 +78,8 @@ describe('M 批 · 并栏：3 个键 ↔ 3 个 section，旧键照旧能落对',
       ['common', 'profile'],
       ['class', 'profile'],
       ['display', 'profile'],
-      ['models', 'profile'],
-      ['net', 'profile'],
+      ['models', 'ai'],
+      ['net', 'ai'],
       ['tier', 'about'],
       ['sys', 'about']
     ]) {
@@ -88,6 +88,35 @@ describe('M 批 · 并栏：3 个键 ↔ 3 个 section，旧键照旧能落对',
     }
     // 认不出来的一律回第一栏（留白比落错栏更难被发现）
     expect(settings).toMatch(/return SETTINGS_TAB_KEYS\.includes\(t\) \? t : 'profile'/)
+  })
+})
+
+describe('v2.5.6 · 关于本程序与详细信息', () => {
+  const card = (id) => {
+    const at = template.indexOf(`id="${id}"`)
+    return template.slice(at, template.indexOf('</el-card>', at))
+  }
+
+  it('模型与联网独立在「AI 与模型」栏', () => {
+    expect(settings).toMatch(/key: 'sec-models', tab: 'ai'/)
+    const aiStart = template.indexOf("activeSettingsTab === 'ai'")
+    const aiSection = template.slice(aiStart, template.indexOf('</section>', aiStart))
+    expect(aiSection).toContain('<NetPanel />')
+    expect(aiSection).toContain('<ModelPanel />')
+  })
+
+  it('开发者 / 版权 / 反馈数据默认收在「详细信息」', () => {
+    const update = card('sec-update')
+    expect(update).toContain('详细信息（开发者 / 版权 / 反馈数据）')
+    expect(update).toContain('开发者：石家庄铁道大学')
+    expect(update).toContain('Copyright © 2026')
+    expect(update).toContain('saveFeedbackEmailDirect')
+    // 授权卡与帮助卡的可见区不再出现开发者/版权
+    for (const id of ['sec-license', 'sec-help']) {
+      const block = card(id)
+      expect(block).not.toContain('开发者：石家庄铁道大学')
+      expect(block).not.toContain('Copyright © 2026')
+    }
   })
 })
 
@@ -281,8 +310,9 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(helpFace).toContain('about-mini-row')
     expect(helpFace).toContain('feedbackEmail')
     expect(helpFace).not.toContain('feedback-config')
-    expect(help).toContain('saveFeedbackEmailDirect')
-    expect(help).toContain('开发者用')
+    // v2.5.6：开发者用的收件邮箱 / AI 反馈列表移入「关于本程序 → 详细信息」
+    expect(help).not.toContain('saveFeedbackEmailDirect')
+    expect(help).not.toContain('开发者用')
 
     const update = card('sec-update')
     const updateFace = faceOf(update)
@@ -291,12 +321,15 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(updateFace).toContain('runUpdatePrimary')
     expect(updateFace).not.toContain('app-info')
     expect(updateFace).not.toContain('upd-actions')
+    expect(update).toContain('saveFeedbackEmailDirect')
+    expect(update).toContain('详细信息')
+    expect(update).toContain('开发者')
     expect(settings).toContain('function runUpdatePrimary()')
   })
 
-  it('AI 回答反馈收进「更多」折叠且标注开发者用；收件邮箱仍在（saveFeedbackEmailDirect 不得消失）', () => {
-    expect(settings).toContain('fbMoreOpen')
-    expect(settings).toContain('开发者用')
+  it('开发者信息 / 反馈数据收进「详细信息」折叠；收件邮箱仍在（saveFeedbackEmailDirect 不得消失）', () => {
+    expect(settings).not.toContain('fbMoreOpen')
+    expect(settings).toContain('详细信息（开发者 / 版权 / 反馈数据）')
     expect(settings).toContain('saveFeedbackEmailDirect')
     expect(settings).not.toContain('应用内置的中继')  // E5 后这句话已失真，不许回来
   })

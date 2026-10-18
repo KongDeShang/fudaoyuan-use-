@@ -418,14 +418,14 @@
 
 ### 批次 2（C）：设置页 4 栏 + 关于本程序/详细信息
 
-- [ ] 2.1 4 栏：个人与安全 / AI 与模型 / 数据 / 关于本程序
-- [ ] 2.2 模型与联网迁到 AI 栏；界面锁留个人与安全
-- [ ] 2.3 关于本程序首屏压缩（版本与更新 + 授权 + 反馈）
-- [ ] 2.4 开发者信息/反馈邮箱/AI 反馈列表/诊断/存储路径收进「详细信息」
-- [ ] 2.5 settingsPanes / settingsSimplify 测试更新 + 新增守卫
-- [ ] 2.6 Settings 视觉基线刷新
-- [ ] 2.7 verify + smoke + commit/push
-- [ ] Checkpoint：`polish(settings): 四栏 IA 与关于本程序`
+- [x] 2.1 4 栏：个人与安全 / AI 与模型 / 数据 / 关于本程序
+- [x] 2.2 模型与联网迁到 AI 栏；界面锁留个人与安全
+- [x] 2.3 关于本程序首屏压缩（版本与更新 + 授权 + 反馈）
+- [x] 2.4 开发者信息/反馈邮箱/AI 反馈列表收进「详细信息」
+- [x] 2.5 settingsPanes / settingsSimplify 测试更新 + 新增守卫
+- [x] 2.6 Settings 视觉基线刷新
+- [x] 2.7 verify + smoke + commit/push
+- [x] Checkpoint：`polish(settings): 四栏 IA 与关于本程序`
 
 ### 批次 3（D）：空库/演示/真实三态走查
 

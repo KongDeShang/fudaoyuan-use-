@@ -4,7 +4,7 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * 批次六 · 设置页重排（上部导航栏）；批次九 · 7 栏并成 4 栏；M 批收成 3 栏。
+ * 批次六 · 设置页重排（上部导航栏）；批次九 · 7 栏并成 4 栏；v2.5.6 为「AI 与模型」独立成栏。
  *
  * node 环境没有 DOM，`.vue` 只能按源码核 —— 所以核的是**接线**：
  * 栏与 section 对不对得上、链接指向的栏名是不是真有这一栏、撤掉的东西有没有
@@ -62,9 +62,9 @@ const sectionsEnd = settings.indexOf(']', sectionsStart)
 const SEARCH_SECTIONS_BLOCK = settings.slice(sectionsStart, sectionsEnd)
 const SEARCH_SECTION_KEYS = [...SEARCH_SECTIONS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 
-describe('设置页 3 栏 · 栏与 section 一一对应', () => {
-  it('声明了 3 栏，键互不重复', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'data', 'about'])
+describe('设置页 4 栏 · 栏与 section 一一对应', () => {
+  it('声明了 4 栏，键互不重复', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'ai', 'data', 'about'])
     expect(new Set(DECLARED_KEYS).size).toBe(DECLARED_KEYS.length)
   })
 
@@ -73,15 +73,16 @@ describe('设置页 3 栏 · 栏与 section 一一对应', () => {
   })
 
   it('每栏都有中文名与图标（导航条是渲染这一份，不是模板里手写死的）', () => {
-    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(3)
-    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(3)
-    expect(TABS_BLOCK).toContain("label: '常用'")
+    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(4)
+    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(4)
+    expect(TABS_BLOCK).toContain("label: '个人与安全'")
+    expect(TABS_BLOCK).toContain("label: 'AI 与模型'")
     expect(TABS_BLOCK).toContain("label: '数据'")
-    expect(TABS_BLOCK).toContain("label: '关于'")
+    expect(TABS_BLOCK).toContain("label: '关于本程序'")
   })
 
   it('切栏用 v-show 而不是 v-if（v-if 会把填了一半的表单当场销毁）', () => {
-    expect(SECTION_KEYS).toHaveLength(3)
+    expect(SECTION_KEYS).toHaveLength(4)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
 
@@ -101,11 +102,11 @@ describe('设置页 3 栏 · 栏与 section 一一对应', () => {
     for (const k of SECTION_KEYS) expect(DECLARED_KEYS).toContain(k)
   })
 
-  it('导航条三栏等宽，右端与下面的卡片齐平（靠 CSS 撑着，测试只能核规则在不在）', () => {
+  it('导航条四栏等宽，右端与下面的卡片齐平（靠 CSS 撑着，测试只能核规则在不在）', () => {
     // 这条守卫是看图看出来的：el-radio-button 默认按内容宽排，
     // 当年七段实测 116/131/86/116/131/131 —— 控件右端比卡片短 209px，
     // 而外层那个 flex 容器本来就是 920（= 卡片宽），所以**只量容器会量不出来**。
-    // 并成三栏后栏更少、每段更长，不等宽只会更明显。
+    // 并成四栏后每段都要等宽，不等宽只会更明显。
     // node 环境量不到真实宽度，这里只能保证那两条规则没被顺手删掉；
     // 真正的几何由临时探针在打包后的 exe 上量过（四段合计 = 卡片宽；探针不入库）。
     const group = settings.slice(settings.indexOf('.settings-nav__group'))
@@ -125,17 +126,17 @@ describe('设置页 3 栏 · 栏与 section 一一对应', () => {
   })
 })
 
-describe('设置页 3 栏 · 别的页面跳进来的 ?tab= 必须真的存在', () => {
+describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在', () => {
   it('别名表把老的几个 tab 名接住，认不出来的回第一栏而不是留白', () => {
     // 不逐字钉整张表（下次改个空格就白红一次），改成"抓表 + 逐条断言"。
     const at = settings.indexOf('const LEGACY_TAB_ALIAS = {')
     expect(at, '别名表不见了').toBeGreaterThan(-1)
     const aliasBlock = settings.slice(at, settings.indexOf('}', at) + 1)
 
-    // M 批把模型与联网并进「常用」、授权与更新并进「关于」。
+    // v2.5.6：模型与联网独立成「AI 与模型」；旧 models / net 地址跟过去。
     // 旧地址仍要落到正确的新栏，否则已发出的链接会静默回第一栏。
-    expect(aliasBlock).toMatch(/models:\s*'profile'/)
-    expect(aliasBlock).toMatch(/net:\s*'profile'/)
+    expect(aliasBlock).toMatch(/models:\s*'ai'/)
+    expect(aliasBlock).toMatch(/net:\s*'ai'/)
     expect(aliasBlock).toMatch(/tier:\s*'about'/)
     expect(aliasBlock).toMatch(/class:\s*'profile'/)
     expect(aliasBlock).toMatch(/display:\s*'profile'/)

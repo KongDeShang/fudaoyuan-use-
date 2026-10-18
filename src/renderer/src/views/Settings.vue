@@ -117,6 +117,7 @@
               </el-form>
             </el-collapse-item>
           </el-collapse>
+
         </el-card>
         <!-- ── 班级与学期（M4）──
              班级清单、班级档案、当前学期、摸排周期都是同一组"我正在带哪批学生"
@@ -367,23 +368,19 @@
             </div>
           </div>
         </el-card>
-        <!-- ── 模型与联网（M 批并入「常用」）── -->
-        <div id="sec-models" class="settings-inline-section">
-        <!-- 「连接外部网络」开关（批次八 · 8A）放在**最上面**：开关本身的状态在主进程
+      </section>
+
+      <!-- ── 2 AI 与模型（v2.5.6 从「常用」独立成栏）── -->
+      <section v-show="activeSettingsTab === 'ai'" class="settings-pane">
+        <!-- 「连接外部网络」开关放在**最上面**：开关本身的状态在主进程
              （渲染层的设置存在浏览器数据库里，主进程读不到），这一面只是它的操作面
-             —— 见 utils/netAccess.js。
-
-             为什么在模型之前：点「下载」时 ModelPanel 本来就会先问一次要不要出网
-             （`await ensureNet('model')`），所以这个开关是"要不要每次都被问"的偏好，
-             而偏好的第一性要求是**一眼找得到** —— 它压缩后只有一行开关那么高，
-             埋在整张档位卡下面就得滚过一整屏，那正是批次八这条功能最容易被"找不到"打败的地方。 -->
-        <NetPanel />
-
-        <!-- 内容本体与 `/models` 那一页是**同一个组件**（components/model/ModelPanel.vue）
-             —— 一份实现两处用，不会出现"设置里改好了、单独那一页还是老样子"。
-             侧边栏那一行撤了（domains/models/domain.js 标了 hidden），
-             AI 面板空态里那句指路改指到这一栏。 -->
-        <ModelPanel />
+             —— 见 utils/netAccess.js。点「下载」时 ModelPanel 会先问一次要不要出网，
+             这个开关是"要不要每次都被问"的偏好，所以必须一眼找得到。 -->
+        <div id="sec-models" class="settings-inline-section">
+          <NetPanel />
+          <!-- 内容本体与 `/models` 那一页是**同一个组件**（components/model/ModelPanel.vue），
+               一份实现两处用，不会出现"设置里改好了、单独那一页还是老样子"。 -->
+          <ModelPanel />
         </div>
       </section>
 
@@ -744,42 +741,11 @@
           <el-collapse class="data-details about-details">
             <el-collapse-item name="license">
               <template #title>
-                <span class="details-title">版本、升级与版权</span>
+                <span class="details-title">升级与档位说明</span>
               </template>
               <p class="card-hint">{{ licenseHint }}</p>
               <div class="about-secondary-actions">
                 <el-button size="small" plain @click="goUpgrade">升级档位</el-button>
-              </div>
-
-              <!-- 关于（原「应用信息」卡并进来的一行）。
-                   版本号仍可连点 5 次解锁高级入口（隐藏入口，不改）。
-                   批次 0 把左上角那句"辅导员工作平台 v… · 离线优先"摘掉之后，
-                   它落在这一行 —— 想找版本号时，人本来就会来设置里找。
-                   批次九：尾巴上原来挂的是**存储后端的技术名**（`Electron 桌面端
-                   （IndexedDB + 用户目录）`）—— 那两个词对老师没有意义，而且
-                   前半句「数据在本机」已经说过一次位置了，再说一遍就重了。
-                   现在桌面端只说品牌那句；只有**网页预览**才补一句，因为那种
-                   模式下"数据在本机"并不成立，得说清这一份存在浏览器里。 -->
-              <div class="about-line">
-                <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">
-                  辅导员工作平台 v{{ appVersion }}
-                </span>
-                · 离线运行 · 数据在本机
-                <span v-if="!isElectronMode">（网页预览：数据存在浏览器里）</span>
-                <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain">高级入口已解锁</el-tag>
-              </div>
-              <!-- 开发者信息与版权（产品详情）：作者单位 + 版权声明。 -->
-              <div class="about-line">
-                <span>开发者：石家庄铁道大学 · 机械工程学院 · 孔德尚</span>
-                <span> · </span>
-                <span>Copyright © 2026 保留所有权利</span>
-              </div>
-              <!-- 隐藏入口：连点版本号 5 次。用一个不显眼的 link 而不是按钮 ——
-                   解锁后它才存在，平时在页面上看不见。 -->
-              <div v-if="advancedUnlocked" class="about-line about-line--adv">
-                <el-button link type="primary" size="small" @click="openFeedback">
-                  带诊断信息的反馈
-                </el-button>
               </div>
             </el-collapse-item>
           </el-collapse>
@@ -821,61 +787,12 @@
             <el-button type="primary" size="small" @click="openFeedback"><el-icon><ChatDotRound /></el-icon> 意见反馈</el-button>
           </div>
 
-          <!-- 反馈收件邮箱（1.4 引入）：反馈最终落到哪个信箱。E5 之后发件改走
-               用户自备的 SMTP（首次发反馈时在对话框里填一次），这一项只管"送到哪"。
-               ⚠️ 它**撤不得**：收件邮箱是这条反馈通道的落点配置，撤了用户就不知道
-               反馈去了哪；真要减少卡面占用，方向是压成一行 / 折进详情（B3 就是这么做的），
-               不是删。tests/settingsPanes.test.js 钉着 saveFeedbackEmailDirect 必须在。 -->
-          <el-collapse v-model="fbMoreOpen" class="data-details fb-more about-details">
-            <el-collapse-item name="fb">
-              <template #title>
-                <span class="details-title">收件邮箱与 AI 回答反馈（{{ feedbackList.length }}）· 开发者用</span>
-              </template>
-              <p class="card-hint">
-                遇到问题、或者有想加的功能，从这里写。发不出去时，也可以存成一个反馈包自己传。
-              </p>
-              <!-- B3（2.3.4）：收件邮箱压成一行，说明折进 ⓘ。E5 之后发信走**用户自备的
-                   SMTP**（首次发反馈时在对话框里填一次），这里那句"内置中继"已失真。 -->
-              <div class="feedback-config feedback-config--row">
-                <span class="config-title">反馈收件邮箱</span>
-                <el-input
-                  v-model="feedbackEmail"
-                  placeholder="反馈发到这个邮箱"
-                  aria-label="接收反馈邮箱"
-                  class="fb-email-input"
-                  @change="saveFeedbackEmailDirect"
-                />
-                <el-tooltip content="发反馈用你自己的邮箱：首次点「发送验证码」时按提示填一次发件邮箱（SMTP），存在本机，之后不再重复。这里只改「反馈送到哪个信箱」。" placement="top">
-                  <el-icon class="pref-info"><InfoFilled /></el-icon>
-                </el-tooltip>
-              </div>
-
-              <!-- AI 回答反馈记录（2.3.1）：回答下的「有用 / 答得不对」落在这里。
-                   只存本机、不进网络；每条可回看、可撤回；一键复制成 JSON 给开发者
-                   当回归用例（谁标错的、原问法、当时的答案都在，问题复现不用再猜）。 -->
-              <div v-if="feedbackList.length" class="fb-list">
-                <div v-for="f in feedbackList" :key="String(f.id) + '|' + f.time" class="fb-item">
-                  <div class="fb-item__head">
-                    <span class="fb-item__mark" :class="'fb-item__mark--' + f.mark">
-                      {{ f.mark === 'useful' ? '有用' : '答得不对' }}
-                    </span>
-                    <span class="fb-item__time">{{ formatFeedbackTime(f.time) }}</span>
-                    <el-button link size="small" @click="removeFeedback(f)">撤回</el-button>
-                  </div>
-                  <div class="fb-item__q">{{ f.question || '（未记到原问法）' }}</div>
-                  <div v-if="f.answer" class="fb-item__a">{{ f.answer }}</div>
-                </div>
-              </div>
-              <div v-else class="fb-empty">还没有标记记录。</div>
-              <el-button v-if="feedbackList.length" size="small" plain @click="copyFeedbackJson">
-                <el-icon><CopyDocument /></el-icon> 复制成 JSON（做回归用例）
-              </el-button>
-            </el-collapse-item>
-          </el-collapse>
+          <!-- v2.5.6：收件邮箱与 AI 回答反馈移入「关于本程序 → 详细信息」，
+               设置页首屏不再出现开发者专用内容。 -->
         </el-card>
 
         <!--
-          软件更新（批次五 · 7d；批次六精简）。
+          关于本程序（v2.5.6 由「软件更新」升级为独立信息入口）。
           卡面只留"当前版本 + 有新版时才出现的按钮" —— 其余（更新通道状态、更新方式、
           更新记录、那句"更新不动数据"）收进详情。
           但**「不能自动更新」那句提醒留在卡面**：没有内置更新地址的安装包（离线交付
@@ -885,7 +802,7 @@
         <el-card id="sec-update" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">🔄 软件更新</span>
+              <span class="card-title">ℹ️ 关于本程序</span>
               <el-tag size="small" :type="updateStatusType(updateS)" effect="plain">
                 {{ updateStatusLabel }}
               </el-tag>
@@ -1015,6 +932,67 @@
               </el-alert>
             </el-collapse-item>
           </el-collapse>
+
+          <!-- v2.5.6：详细信息（开发者 / 版权 / 反馈数据）默认收起。
+               普通设置只留"能改的东西"，这些信息不再占首屏。 -->
+          <el-collapse class="data-details about-details">
+            <el-collapse-item name="about-details">
+              <template #title>
+                <span class="details-title">详细信息（开发者 / 版权 / 反馈数据）</span>
+              </template>
+
+              <div class="about-line">
+                <span v-activate class="version-tap" title="连点 5 次打开高级入口" @click="tapVersion">
+                  辅导员工作平台 v{{ appVersion }}
+                </span>
+                · 离线运行 · 数据在本机
+                <span v-if="!isElectronMode">（网页预览：数据存在浏览器里）</span>
+                <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain">高级入口已解锁</el-tag>
+              </div>
+              <div class="about-line">
+                <span>开发者：石家庄铁道大学 · 机械工程学院 · 孔德尚</span>
+                <span> · </span>
+                <span>Copyright © 2026 保留所有权利</span>
+              </div>
+              <div v-if="advancedUnlocked" class="about-line about-line--adv">
+                <el-button link type="primary" size="small" @click="openFeedback">
+                  带诊断信息的反馈
+                </el-button>
+              </div>
+
+              <div class="feedback-config feedback-config--row">
+                <span class="config-title">反馈收件邮箱</span>
+                <el-input
+                  v-model="feedbackEmail"
+                  placeholder="反馈发到这个邮箱"
+                  aria-label="接收反馈邮箱"
+                  class="fb-email-input"
+                  @change="saveFeedbackEmailDirect"
+                />
+                <el-tooltip content="发反馈用你自己的邮箱：首次点「发送验证码」时按提示填一次发件邮箱（SMTP），存在本机，之后不再重复。这里只改「反馈送到哪个信箱」。" placement="top">
+                  <el-icon class="pref-info"><InfoFilled /></el-icon>
+                </el-tooltip>
+              </div>
+
+              <div v-if="feedbackList.length" class="fb-list">
+                <div v-for="f in feedbackList" :key="String(f.id) + '|' + f.time" class="fb-item">
+                  <div class="fb-item__head">
+                    <span class="fb-item__mark" :class="'fb-item__mark--' + f.mark">
+                      {{ f.mark === 'useful' ? '有用' : '答得不对' }}
+                    </span>
+                    <span class="fb-item__time">{{ formatFeedbackTime(f.time) }}</span>
+                    <el-button link size="small" @click="removeFeedback(f)">撤回</el-button>
+                  </div>
+                  <div class="fb-item__q">{{ f.question || '（未记到原问法）' }}</div>
+                  <div v-if="f.answer" class="fb-item__a">{{ f.answer }}</div>
+                </div>
+              </div>
+              <div v-else class="fb-empty">还没有标记记录。</div>
+              <el-button v-if="feedbackList.length" size="small" plain @click="copyFeedbackJson">
+                <el-icon><CopyDocument /></el-icon> 复制成 JSON（做回归用例）
+              </el-button>
+            </el-collapse-item>
+          </el-collapse>
         </el-card>
       </section>
     </div>
@@ -1094,9 +1072,10 @@ const router = useRouter()
 // 模型与联网进常用；授权、更新、反馈进关于。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
-  { key: 'profile', icon: '👤', label: '常用' },
+  { key: 'profile', icon: '👤', label: '个人与安全' },
+  { key: 'ai', icon: '🤖', label: 'AI 与模型' },
   { key: 'data', icon: '💾', label: '数据' },
-  { key: 'about', icon: '🔑', label: '关于' }
+  { key: 'about', icon: 'ℹ️', label: '关于本程序' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
@@ -1105,12 +1084,12 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份 保存' },
   { key: 'sec-class', tab: 'profile', title: '班级与学期', kw: '班级 班主任 班级档案 名单 学期 摸排 心理 时间 周次' },
   { key: 'sec-lock', tab: 'profile', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
-  { key: 'sec-models', tab: 'profile', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
+  { key: 'sec-models', tab: 'ai', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '换机与备份', kw: '备份 换机 导出 导入 恢复 存档' },
   { key: 'sec-storage', tab: 'data', title: '数据与存储', kw: '存储 空间 清理 数据 体积' },
   { key: 'sec-license', tab: 'about', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
   { key: 'sec-help', tab: 'about', title: '帮助与反馈', kw: '帮助 反馈 意见 邮箱 诊断' },
-  { key: 'sec-update', tab: 'about', title: '软件更新', kw: '更新 版本 自动更新 新版本' }
+  { key: 'sec-update', tab: 'about', title: '关于本程序', kw: '关于 版本 更新 开发者 学校 学院 版权 详细信息 诊断' }
 ]
 const settingsQuery = ref('')
 const filteredSections = computed(() => {
@@ -1138,16 +1117,16 @@ function goSection(s) {
 
 // 支持 /settings?tab=models 这种直达：AI 面板的空态指路、试用徽章的「去设置」、
 // 试用到期的提示都往这儿跳。老的栏目名留作别名 ——
-//   class / display / common / models / net 都并进了第一栏「常用」，靠下面那条
-//     "认不出来就回第一栏"的兜底本来也能落对，写出来是为了让读代码的人看得见；
-//   sys / tier 都落在「关于」。
+//   class / display / common 仍在「个人与安全」；
+//   models / net 现在落到独立的「AI 与模型」栏（不再是第一栏）；
+//   sys / tier 都落在「关于本程序」。
 // 认不出来的值一律回第一栏，而不是把页面留在一片空白上。
 const LEGACY_TAB_ALIAS = {
   common: 'profile',
   class: 'profile',
   display: 'profile',
-  models: 'profile',
-  net: 'profile',
+  models: 'ai',
+  net: 'ai',
   sys: 'about',
   tier: 'about'
 }
@@ -1411,9 +1390,6 @@ function toArr(v) {
 // classes 于 2026-10-06 从这里移出：班级清单改由下面的「班级清单」卡直接读写
 // `store.settings.classes`。留在这里的话会出现两份真相 —— 用户在班级卡里加了
 // 一个班，再点「保存身份信息」，这个表单里那份旧数组会把新班覆盖掉。
-// B3（2.3.4）：AI 回答反馈列表默认收起
-const fbMoreOpen = ref([])
-
 const settingsForm = reactive({
   school: '',
   department: '',
