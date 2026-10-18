@@ -272,6 +272,11 @@ export async function tryRagAnswer(question, history = [], store, onThinkingStre
   const retrieved = retrieveRelevant(question, store)
   if (!retrieved) return null
   const context = buildRagContext(retrieved.groups)
+  // 批次 9：把"这条回答参考了哪几组、各几条"如实带出去 —— 气泡底部展示，
+  // 让"本机数据问答"这句话有据可查，而不是一句无法核对的声明。
+  const sources = (retrieved.groups || [])
+    .map(g => ({ label: String(g.label || g.collection || '记录'), count: Array.isArray(g.rows) ? g.rows.length : 0 }))
+    .filter(s => s.count > 0)
 
   const lines = [
     '以下是你在本机数据里检索到的**真实记录片段**（不是示例，也不是规则预先写好的结论）：',
@@ -318,6 +323,7 @@ export async function tryRagAnswer(question, history = [], store, onThinkingStre
       narratable: false
     }),
     thinking,
+    sources,
     // 回答被输出上限掐断（stopReason === 'maxTokens'）：气泡上给「继续写」
     truncated: hitLimit
   }

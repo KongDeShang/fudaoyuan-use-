@@ -36,7 +36,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { llmAvailable, llmStatus, llmListModels, llmGenerate, llmCancel } from '../llmClient'
 import { tryRagAnswer } from './rag'
-import { answerQuestion, assembleAnswer } from './answer'
+import { answerQuestion, assembleAnswer, maskName } from './answer'
 import { tierGapKind, tierGapLines, tierGapRemedy } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
@@ -747,6 +747,16 @@ const CASUAL_CHAT_TIERS = ['plus', 'strong']
  *  「这个月考勤怎么样」「有几个党员」这类真查询，靠"本月/几个/记录"等钩子接住。 */
 const DATA_CONTEXT_RE = /本月|这个月|最近|上学期|这学期|有多少|多少个|几个|几次|多少名|多少人|人数|名单|统计|记录|情况|成绩|考勤|预警|违纪|处分|评优|资助|贫困|党员|团员|宿舍|住宿|请假|竞赛|家长|回访|班会|心理|档案|旷课|迟到|毕业|去向|待办|任务|谈话记录|查一下|查查|帮我查/
 
+/**
+ * 写作/方法类请求的窄特征（批次 9）。
+ *
+ * 用户要的是"帮我写一段家长沟通话术"这类**不依赖本机数据**的回答；
+ * 回答里出现真实姓名（"先肯定张伟的优点"）是正常写作，不是编造学生事实。
+ * 只认明确的写作动作，不认"建议/看法"这类宽词 —— 后者很容易又滑回
+ * "我觉得丁一最近状态不错"这种对真实学生的断言，那种仍然该拒绝。
+ */
+const WRITING_HINT_RE = /帮我写|帮我拟|帮我改|怎么写|如何写|起草|拟一份|写一份|写个|开场白|话术|沟通要点|谈话提纲|发言稿|通知模板|总结模板/
+
 /** 入口轻判据：点名学生（名字在名册里）或含数据语境词 → 不走自由对话 */
 export function looksCasualChat(question, students = []) {
   const s = String(question || '').trim()
@@ -760,17 +770,27 @@ export function looksCasualChat(question, students = []) {
   return true
 }
 
-/** 护栏：自由对话不许提到学生名册里的人；同时含数字+数据语境 → 疑似编数据 */
+/**
+ * 自由对话出口护栏（批次 9 细化）。
+ *
+ * 两条底线：
+ *   ① **姓名 + 数据语境 + 数字** → 整段拒绝（模型在报/编本机学生数据）；
+ *   ② 其余提到真实姓名的：只有**明确的写作/话术请求**才放行，并把姓名脱敏
+ *      （"张伟" → "张*"）—— 用户要的是写作帮助，不是让我们复述学生隐私；
+ *      非写作的断言（"我觉得丁一最近状态不错"）仍整段拒绝。
+ */
 export function guardCasualText(text, knownEntities = []) {
   const t = String(text || '').trim()
   if (!t) return { ok: false, reason: 'empty' }
   const names = [...new Set(knownEntities.map(n => String(n || '')).filter(n => n.length >= 2))]
     .sort((a, b) => b.length - a.length)
-  for (const n of names) {
-    if (t.includes(n)) return { ok: false, reason: 'name' }
-  }
   if (DATA_CONTEXT_RE.test(t) && /[0-9０-９]/.test(t)) return { ok: false, reason: 'data' }
-  return { ok: true }
+  const hitNames = names.filter(n => t.includes(n))
+  if (!hitNames.length) return { ok: true, masked: t, names: [] }
+  if (!WRITING_HINT_RE.test(t)) return { ok: false, reason: 'name' }
+  let masked = t
+  for (const n of hitNames) masked = masked.split(n).join(maskName(n))
+  return { ok: true, masked, names: hitNames }
 }
 
 /** 自由问答的 user prompt：背景对话只作指代参考，不要求模型复述 */
@@ -818,10 +838,12 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
   }
   const guard = guardCasualText(raw, (store.students || []).map(s => s && s.name).filter(Boolean))
   if (!guard.ok) return null
+  // 写作类回答里允许出现真实姓名，但**上屏前脱敏**（批次 9）
+  const shown = String(guard.masked || raw)
 
   return {
     ...assembleAnswer('casualChat', '自由对话', {
-      lines: raw.split('\n').map(s => s.trim()).filter(Boolean),
+      lines: shown.split('\n').map(s => s.trim()).filter(Boolean),
       refs: [],
       containsNames: false,
       narratable: false
@@ -1530,6 +1552,8 @@ export async function sendMessage(text, opts = {}) {
     // 单独存一份，而不是让模板从文本里反解 —— 反解会多出一套解析规则，
     // 和正文分成两份之后就没有东西能保证图上与字里是同一个数了。
     cards: (answer.cards || []).slice(),
+    // RAG 依据（批次 9）：哪几组记录、各几条。只在这条回答真的读过库时才有。
+    sources: Array.isArray(answer.sources) ? answer.sources.slice() : [],
     // 这一句答的是哪几个栏目、按哪种视角答的（3c-3）。"换个视角"的按钮由它们决定：
     // 只答了一个栏目才给按钮（多栏目的那一段不该被顺手改掉），当前这个视角不再列。
     ids: (answer.ids || [answer.id]).slice(),

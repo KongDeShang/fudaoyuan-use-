@@ -1,0 +1,55 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+import { retrieveRelevant } from '../src/renderer/src/utils/ai/rag.js'
+import { makeStore } from './fixtures/aiStore.js'
+
+/**
+ * 批次 9 · RAG 依据外显。
+ *
+ * 「本机数据问答」这句话要有据可查：检索到哪几组、各几条，气泡底部用一行淡字
+ * 说出来，点开能看分组。这里钉两件事：检索真的给出分组；这条依据一路带到
+ * 消息与落盘白名单里。
+ */
+
+const root = dirname(fileURLToPath(import.meta.url))
+const read = (p) => readFileSync(join(root, p), 'utf8')
+
+describe('RAG 检索分组', () => {
+  it('点名学生时按记录类型分组返回（label + rows）', () => {
+    const r = retrieveRelevant('张伟最近有什么记录', makeStore())
+    expect(r).toBeTruthy()
+    expect(r.groups.length).toBeGreaterThan(0)
+    for (const g of r.groups) {
+      expect(typeof g.label).toBe('string')
+      expect(Array.isArray(g.rows)).toBe(true)
+      expect(g.rows.length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('依据接线（源码级）', () => {
+  const rag = read('../src/renderer/src/utils/ai/rag.js')
+  const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+  const conv = read('../src/renderer/src/utils/ai/conversation.js')
+  const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+
+  it('rag.js 把 groups 收成 sources 并随答案返回', () => {
+    expect(rag).toContain('const sources = (retrieved.groups')
+    expect(rag).toMatch(/sources,\s*\n\s*\/\/ 回答被输出上限掐断/)
+  })
+
+  it('消息带 sources，且落盘白名单/读回净化都有它', () => {
+    expect(chat).toContain('sources: Array.isArray(answer.sources)')
+    expect(conv).toContain("'sources'")
+    expect(conv).toContain('sanitizeSources(out.sources)')
+    expect(conv).toContain('sanitizeSources(m.sources)')
+  })
+
+  it('气泡底部显示「参考了 N 条记录」，点开看分组', () => {
+    expect(panel).toContain('function sourceTotal')
+    expect(panel).toMatch(/v-if="msg\.sources && msg\.sources\.length"/)
+    expect(panel).toContain('以上参考了本机 {{ sourceTotal(msg) }} 条记录')
+  })
+})

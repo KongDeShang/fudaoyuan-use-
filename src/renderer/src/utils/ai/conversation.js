@@ -73,6 +73,8 @@ const STORED_FIELDS = [
   // 不存的话，历史气泡要么没有图；要么只能拿今天的全量数据重画一张，
   // 那会比现在这张更糟：图上的数和同一段文字对不上，且看不出来。
   'cards',
+  // RAG 依据（批次 9）：哪几组记录、各几条。存下来，历史气泡仍能说清"参考了什么"。
+  'sources',
   // 「换个视角」的按钮由此而来（3c-3）：答了哪几个栏目、当前是哪一种视角。
   // 也必须存 —— 读回来时若这两项没了，老气泡会拿"今天的能力表"重新给一排按钮，
   // 而它当时答的栏目和视角都已经不在消息里了（表现是"当前视角"那个按钮又冒出来）。
@@ -188,6 +190,14 @@ function sanitizeRefs(raw) {
  * 这一层丢掉一种卡片，屏幕上不会报错，只会**少一块**（报告页对认不出的形状
  * 同样是整块丢），所以加形状时三处（这里、htmlReport、两个视图）要一起认。
  */
+/** RAG 依据（批次 9）：只留 `{label, count}`，条目有上限。 */
+function sanitizeSources(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .filter(s => s && typeof s.label === 'string' && s.label && Number(s.count) > 0)
+    .map(s => ({ label: s.label, count: Math.floor(Number(s.count)) }))
+    .slice(0, 12)
+}
+
 function sanitizeCards(raw) {
   if (!Array.isArray(raw)) return []
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -317,6 +327,7 @@ export function toStoredMessages(messages) {
         .filter(q => q && typeof q.label === 'string' && typeof q.text === 'string')
         .map(q => ({ label: q.label, text: q.text })),
       cards: sanitizeCards(out.cards),
+      sources: sanitizeSources(out.sources),
       // 只留字符串、只留认识的视角：这不是"防坏人"，是防**界面拿到一个它不认识的
       // 视角名**去和按钮比对 —— 那样每个按钮都会显示成"不是当前视角"，
       // 用户点哪个都像是没反应
@@ -370,6 +381,7 @@ export function loadMessages(saved) {
     .map(m => withShown({
       ...m,
       cards: sanitizeCards(m.cards),
+      sources: sanitizeSources(m.sources),
       ids: (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(m.shapeMode) ? m.shapeMode : null,
       writeProposal: sanitizeWriteProposal(m.writeProposal),

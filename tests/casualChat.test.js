@@ -57,6 +57,19 @@ describe('guardCasualText（出口护栏）', () => {
     expect(guardCasualText('张伟和张伟的室友都很好', STUDENTS.map(s => s.name)).ok).toBe(false)
   })
 
+  it('写作类请求里提到真实姓名 → 放行并脱敏（批次 9）', () => {
+    const r = guardCasualText('帮我写一段张伟的家长沟通话术，先肯定优点再谈问题', STUDENTS.map(s => s.name))
+    expect(r.ok).toBe(true)
+    expect(r.masked).toContain('张*')
+    expect(r.masked).not.toContain('张伟')
+  })
+
+  it('姓名 + 数据语境 + 数字 → 仍然整段拒绝（底线不变）', () => {
+    const r = guardCasualText('张伟这个月有 3 次缺勤记录', STUDENTS.map(s => s.name))
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('data')
+  })
+
   it('常识数字（不含数据语境词）→ 放行', () => {
     expect(guardCasualText('学分绩点一般按课程学分加权计算，60 分及格', STUDENTS.map(s => s.name)).ok).toBe(true)
     expect(guardCasualText('谈话时可以先听他说完，再给建议', STUDENTS.map(s => s.name)).ok).toBe(true)

@@ -478,6 +478,15 @@
             </span>
           </div>
 
+          <!-- 批次 9：RAG 回答的依据 —— 一句话说清参考了多少条，点开看是哪几组。
+               只在这条回答真的读过库时出现（规则层/自由对话没有 sources）。 -->
+          <details v-if="msg.sources && msg.sources.length" class="ans-sources">
+            <summary>以上参考了本机 {{ sourceTotal(msg) }} 条记录</summary>
+            <div class="ans-sources__list">
+              <span v-for="s in msg.sources" :key="s.label" class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</span>
+            </div>
+          </details>
+
           <!-- 答不上来时指向档位：话术由 answerBuilders 的 tierGapLines 给
                （「太复杂的问题，当前档位回复不了」），这里只给出口。
                判据用 msg.tierGap 而**不是** msg.isHelp：`answer.id === 'help'`
@@ -1207,6 +1216,12 @@ function runNextStep(msg, step) {
   if (step.kind === 'ask') return ask(step.text)
 }
 
+/** RAG 依据总条数（批次 9）：气泡底部那句"参考了 N 条记录"用 */
+function sourceTotal(msg) {
+  return (msg && Array.isArray(msg.sources) ? msg.sources : [])
+    .reduce((n, s) => n + (Number(s && s.count) || 0), 0)
+}
+
 function handleKeydown(e) {
   // 中文输入法候选框里按回车是「选词」，不是「发送」：组合中一律不处理，
   // 否则用户打「张」的拼音挑字时会带着半确定的字把消息直接发出去。
@@ -1927,6 +1942,14 @@ async function openReport (msg) {
 }
 .ans-next__more:hover .ans-next__more-list,
 .ans-next__more:focus-within .ans-next__more-list { display: flex; }
+
+/* 批次 9：RAG 依据 —— 一行极淡的小字，点开才看分组。 */
+.ans-sources { margin-top: 8px; font-size: 12px; color: var(--text-mute); }
+.ans-sources > summary { cursor: pointer; list-style: none; }
+.ans-sources > summary::before { content: '▸ '; }
+.ans-sources[open] > summary::before { content: '▾ '; }
+.ans-sources__list { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 0 0 14px; }
+.ans-sources__item { font-size: 11.5px; color: var(--text-3); }
 
 /* 回答反馈（2.3.1）：一条回答下的「有用 / 答得不对」。要比普通按钮更轻：
    它就是一行"顺手记一下"，不该占据注意力。 */
