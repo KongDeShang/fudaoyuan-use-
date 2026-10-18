@@ -298,10 +298,10 @@
 
 ### 批次 E：完整验收
 
-- [ ] E1 完整 verify
-- [ ] E2 完整 smoke
-- [ ] E3 检查无 dist / release / .tmp-probe 产物
-- [ ] E4 汇总提交、测试结果与遗留事项
+- [x] E1 完整 verify
+- [x] E2 完整 smoke
+- [x] E3 检查无 dist / release / .tmp-probe 产物（均被 .gitignore 挡在仓库外，git status 干净）
+- [x] E4 汇总提交、测试结果与遗留事项
 
 ## 暂停条件
 
