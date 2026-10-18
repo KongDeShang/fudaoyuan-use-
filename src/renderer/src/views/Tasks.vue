@@ -41,25 +41,19 @@
     <template v-if="tab === 'schedule'">
       <div class="schedule-layout">
         <div class="schedule-layout__main">
-      <!-- 日历（周视图 / 月视图，格子结构与事件来源只有一份，见 utils/calendarGrid.js） -->
+      <!-- 日历（月视图，格子结构与事件来源只有一份，见 utils/calendarGrid.js） -->
       <el-card shadow="hover" class="schedule-calendar-card">
         <div class="calendar-header">
           <div class="calendar-header__nav">
-            <el-button link :aria-label="`上一${viewUnit}`" :title="`上一${viewUnit}`" @click="stepRange(-1)"><el-icon aria-hidden="true"><ArrowLeft /></el-icon></el-button>
+            <el-button link aria-label="上一月" title="上一月" @click="stepRange(-1)"><el-icon aria-hidden="true"><ArrowLeft /></el-icon></el-button>
             <span class="calendar-title">{{ calendarTitle }}</span>
-            <el-button link :aria-label="`下一${viewUnit}`" :title="`下一${viewUnit}`" @click="stepRange(1)"><el-icon aria-hidden="true"><ArrowRight /></el-icon></el-button>
+            <el-button link aria-label="下一月" title="下一月" @click="stepRange(1)"><el-icon aria-hidden="true"><ArrowRight /></el-icon></el-button>
           </div>
           <div class="calendar-header__tools">
-            <!-- 默认周视图：辅导员是按周工作的（周一的班会、本周要交的材料），
-                 42 格的月历在「10 个班 × 每天好几件事」的密度下一格只能画 3 条 -->
-            <el-radio-group v-model="viewMode" size="small" aria-label="日历视图">
-              <el-radio-button value="week">周</el-radio-button>
-              <el-radio-button value="month">月</el-radio-button>
-            </el-radio-group>
             <el-button size="small" @click="goToday">回到今天</el-button>
           </div>
         </div>
-        <div class="calendar-grid" :class="{ 'calendar-grid--week': isWeekView }">
+        <div class="calendar-grid">
           <div
             v-for="day in WEEKDAY_LABELS"
             :key="day"
@@ -412,16 +406,14 @@
 import { ref, reactive, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { addDays, today, toDateStr, weekOfDate } from '../utils/dates'
+import { today, toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { TASK_OVERDUE, isTaskOverdue, matchesTaskFilter, memoOnDay, taskOverview } from '../utils/taskStats'
 import { normalizeSchedule, normalizeTask } from '../utils/normalize'
 import {
   NODE_STATE_LABELS, nodeEnd, nodeRangeLabel, nodeStart, nodeState, nodeWithinRange
 } from '../utils/scheduleNode'
-import {
-  WEEKDAY_LABELS, dayText, monthCells, monthTitle, weekCells, weekTitle
-} from '../utils/calendarGrid'
+import { WEEKDAY_LABELS, dayText, monthCells, monthTitle } from '../utils/calendarGrid'
 import {
   addRoutine, generateRoutineNodes, removeRoutine, routinesCustomized, routinesOf,
   routineDate, routineDateText, routineGenerated, isDefaultRoutine, termWindow, updateRoutine
@@ -450,20 +442,10 @@ const calendarNodes = computed(() => {
   return scheduleFilter.value ? list.filter(n => n && n.category === scheduleFilter.value) : list
 })
 
-/**
- * 日历的"光标"和视图模式。
- *
- * 光标是一个**日期**而不是年月：月视图看它落在哪个月、周视图看它落在哪一周，
- * 切换视图时不会突然跳到别处（原先只有 year/month 两个数字，加周视图就得再维护
- * 一套"这一周从哪天开始"，两套状态迟早对不上）。
- * 默认周视图：辅导员按周工作，42 格的月历只是"这个月大概长什么样"。
- */
-const viewMode = ref('week')
+/** 日历光标是一个日期：月视图看它落在哪个月，点"回到今天"回到当天。 */
 const cursor = ref(today())
 /** 右侧议程选中的那一天（宽屏点日历格更新它，窄屏仍走当日弹窗） */
 const selectedDate = ref(today())
-const isWeekView = computed(() => viewMode.value === 'week')
-const viewUnit = computed(() => (isWeekView.value ? '周' : '月'))
 
 /**
  * 日程的增改删走 useCrud（与备忘录同一条路）。
@@ -552,7 +534,6 @@ function eventType(n) {
 // 日历格子（日程 + 备忘录共享视图；排布逻辑全在 utils/calendarGrid.js，是纯函数、有单测）
 const calendarCells = computed(() => {
   const opts = { nodes: calendarNodes.value, tasks: store.tasks }
-  if (isWeekView.value) return weekCells(cursor.value, opts)
   const year = Number(cursor.value.slice(0, 4))
   const month = Number(cursor.value.slice(5, 7)) - 1
   return monthCells(year, month, opts)
@@ -569,21 +550,11 @@ const agenda = computed(() => taskAgenda({
 const agendaTitle = computed(() => selectedDate.value ? `${dayText(selectedDate.value)} 的议程` : '议程')
 
 const calendarTitle = computed(() => {
-  if (!isWeekView.value) {
-    return monthTitle(Number(cursor.value.slice(0, 4)), Number(cursor.value.slice(5, 7)) - 1)
-  }
-  // 周视图顺带说出"学期第几周"——填了开学日才有这个数（没填就不编）
-  const week = weekOfDate(cursor.value, store.settings?.semesterStart)
-  const base = weekTitle(cursor.value)
-  return week ? `${base} · 第 ${week} 周` : base
+  return monthTitle(Number(cursor.value.slice(0, 4)), Number(cursor.value.slice(5, 7)) - 1)
 })
 
-/** 前/后一屏（周视图一周，月视图一个月） */
+/** 前/后一个月 */
 function stepRange(delta) {
-  if (isWeekView.value) {
-    cursor.value = addDays(cursor.value, delta * 7)
-    return
-  }
   const y = Number(cursor.value.slice(0, 4))
   const m = Number(cursor.value.slice(5, 7)) - 1
   cursor.value = toDateStr(new Date(y, m + delta, 1))
@@ -931,8 +902,6 @@ function toggleTask(task) {
 .calendar-day-header--weekend { color: var(--danger-ink, #b33431); }
 .calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 14px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); display: flex; flex-direction: column; overflow: hidden; }
 .calendar-cell:hover { border-color: var(--accent-line); background: var(--card-2); }
-/* 周视图只有 7 格，纵向给足：一格能排 6 条，才看得出"这周有几件事" */
-.calendar-grid--week .calendar-cell { min-height: 240px; border-radius: 16px; }
 /* P1-8：事件区固定收在格子内 —— 事件再多也只显示前几条 +「+N」，
    超出的部分裁掉而不是把整行格子撑高（参差错位）。长标题由
    .calendar-event 的 nowrap + ellipsis 兜底，hover 有 title 提示全文。 */

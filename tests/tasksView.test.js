@@ -58,7 +58,6 @@ describe('日历：备忘录不再只在截止日当天露面', () => {
   })
 
   it('日历格子来自 utils/calendarGrid.js，页面里不再自己排', () => {
-    expect(SRC).toContain('weekCells(cursor.value, opts)')
     expect(SRC).toContain('monthCells(year, month, opts)')
   })
 })
@@ -81,21 +80,22 @@ describe('日程状态：缺日期的不是「已结束」', () => {
   })
 })
 
-describe('周视图（默认）与月视图', () => {
-  it('默认周视图，可切月', () => {
-    expect(SRC).toContain("const viewMode = ref('week')")
-    expect(SRC).toContain('<el-radio-button value="week">周</el-radio-button>')
-    expect(SRC).toContain('<el-radio-button value="month">月</el-radio-button>')
+describe('月视图（固定，不再有周视图）', () => {
+  it('日历固定月视图，页面里不再有周/月切换', () => {
+    expect(SRC).not.toContain('viewMode')
+    expect(SRC).not.toContain('isWeekView')
+    expect(SRC).not.toContain('weekCells')
+    expect(SRC).not.toContain('<el-radio-button value="week">')
   })
 
-  it('光标是一个日期：切视图时不会跳到别处', () => {
+  it('光标是一个日期：前后翻页按月走', () => {
     expect(SRC).toContain('const cursor = ref(today())')
-    // 前后翻页按视图走（周 ±7 天、月 ±1 月）
-    expect(SRC).toContain('addDays(cursor.value, delta * 7)')
+    expect(SRC).toContain('new Date(y, m + delta, 1)')
   })
 
-  it('标题带上学期第几周（填了开学日才有）', () => {
-    expect(SRC).toContain('weekOfDate(cursor.value, store.settings?.semesterStart)')
+  it('标题就是「2026年 10月」这种月标题，不再算学期第几周', () => {
+    expect(SRC).toContain('monthTitle(Number(cursor.value.slice(0, 4))')
+    expect(SRC).not.toContain('weekTitle')
   })
 
   it('格子画前几条、其余折成 +N（visibleEvents / hiddenCount 由 calendarGrid 给）', () => {

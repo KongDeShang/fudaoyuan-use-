@@ -2,16 +2,13 @@ import { describe, it, expect } from 'vitest'
 import {
   MONTH_CELL_LIMIT,
   WEEKDAY_LABELS,
-  WEEK_CELL_LIMIT,
   dayText,
   monthCells,
-  monthTitle,
-  weekCells,
-  weekTitle
+  monthTitle
 } from '../src/renderer/src/utils/calendarGrid.js'
 
 /**
- * 日历格子（周视图 / 月视图）。
+ * 月视图日历格子。
  *
  * 这一层从 Tasks.vue 的 computed 里搬出来，是为了让"日历上到底画了什么"
  * 能被测：那四个 bug 里最难发现的一个（备忘录只在截止日当天露一次面）
@@ -24,7 +21,7 @@ const task = (o) => ({ id: 't1', title: '备忘录', status: 'todo', priority: '
 const cellOf = (cells, dateStr) => cells.find(c => c.dateStr === dateStr)
 const titlesIn = (cells, dateStr) => (cellOf(cells, dateStr)?.events || []).map(e => e.title)
 
-/** 两种视图产出的格子必须是**同一个形状** —— 模板只有一份，靠的就是这个 */
+/** 每个格子必须是**同一个形状** —— 模板只有一份，靠的就是这个 */
 const CELL_KEYS = ['dateStr', 'day', 'events', 'hiddenCount', 'isCurrentMonth', 'isToday', 'isWeekend', 'key', 'visibleEvents']
 
 describe('月视图的 42 格', () => {
@@ -63,34 +60,9 @@ describe('月视图的 42 格', () => {
     expect(cellOf(cells, '2026-10-05').isWeekend).toBe(false) // 周一
     expect(cellOf(cells, '2026-10-11').isWeekend).toBe(true)  // 周日
   })
-})
 
-describe('周视图的 7 格', () => {
-  const cells = weekCells('2026-10-08', { todayStr: '2026-10-08' }) // 周四
-
-  it('周一到周日，7 格都是"真格子"', () => {
-    expect(cells.map(c => c.dateStr)).toEqual([
-      '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08',
-      '2026-10-09', '2026-10-10', '2026-10-11'
-    ])
-    for (const c of cells) {
-      expect(c.isCurrentMonth).toBe(true)
-      expect(Object.keys(c).sort()).toEqual(CELL_KEYS)
-    }
-  })
-
-  it('星期与列号对得上：第 1 列是周一', () => {
-    expect(cells.map(c => new Date(`${c.dateStr}T00:00:00`).getDay())).toEqual([1, 2, 3, 4, 5, 6, 0])
+  it('星期表头周一起（月视图的表头沿用）', () => {
     expect(WEEKDAY_LABELS).toEqual(['一', '二', '三', '四', '五', '六', '日'])
-  })
-
-  it('读不出来的日期 → 空数组，不抛', () => {
-    expect(weekCells('')).toEqual([])
-    expect(weekCells('不是日期')).toEqual([])
-  })
-
-  it('周视图一格比月视图放得下更多条', () => {
-    expect(WEEK_CELL_LIMIT).toBeGreaterThan(MONTH_CELL_LIMIT)
   })
 })
 
@@ -98,10 +70,6 @@ describe('标题写法', () => {
   it('月视图：2026年 10月', () => {
     expect(monthTitle(2026, 9)).toBe('2026年 10月')
     expect(monthTitle(2026, 0)).toBe('2026年 1月')
-  })
-
-  it('周视图：周一 ~ 周日', () => {
-    expect(weekTitle('2026-10-08')).toBe('10月5日 – 10月11日')
   })
 
   it('日期文字不补零（1月5日，不是 01月05日）', () => {
@@ -229,7 +197,6 @@ describe('格子内的事件', () => {
 
   it('空入参不抛：不传 nodes / tasks / todayStr', () => {
     expect(() => monthCells(2026, 9)).not.toThrow()
-    expect(() => weekCells('2026-10-08')).not.toThrow()
     expect(monthCells(2026, 9).every(c => c.events.length === 0)).toBe(true)
   })
 
@@ -251,19 +218,6 @@ describe('格子内事件的折叠（visibleEvents / hiddenCount）', () => {
     expect(cell.hiddenCount).toBe(2)
     // 完整清单没被折叠吞掉 —— 当日详情 / 测试仍读得到全部
     expect(cell.visibleEvents.map(e => e.title)).toEqual(['日程1', '日程2'])
-  })
-
-  it('周视图一格比月视图放得下更多条，超出的同样给 +N', () => {
-    const cell = cellOf(weekCells('2026-10-12', { nodes: fourNodes, todayStr: '2026-10-08' }), '2026-10-15')
-    expect(cell.visibleEvents).toHaveLength(WEEK_CELL_LIMIT)
-    expect(cell.hiddenCount).toBe(0)
-
-    const six = Array.from({ length: 6 }, (_, i) =>
-      node({ id: `m${i}`, title: `日程${i + 1}`, startDate: '2026-10-15', endDate: '2026-10-15' })
-    )
-    const overflow = cellOf(weekCells('2026-10-12', { nodes: six, todayStr: '2026-10-08' }), '2026-10-15')
-    expect(overflow.visibleEvents).toHaveLength(WEEK_CELL_LIMIT)
-    expect(overflow.hiddenCount).toBe(2)
   })
 
   it('不足上限时 hiddenCount 为 0，visibleEvents 与 events 等长', () => {

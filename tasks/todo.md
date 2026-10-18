@@ -179,6 +179,85 @@
 - [x] H9 检查无 dist、release、release-rebuild、.tmp-probe 等产物
 - [x] H10 汇总每个提交、测试结果和遗留事项
 
+## Phase 11：v2.5.3 优化打磨（已确认，分批实施）
+
+> 执行规则同上：每批先补测试/守卫，再实现；批末 verify（涉及外壳/AI/弹层时 smoke）；通过后单独提交。
+
+### 批次 A：任务页去掉周视图，只留月视图 + 议程
+
+- [x] A1 删除周/月切换与 viewMode / isWeekView / viewUnit，日历固定月视图
+- [x] A2 stepRange 只做 ±1 月，goToday 保持重置光标与选中日
+- [x] A3 calendarGrid 删除 weekCells / weekTitle / WEEK_CELL_LIMIT
+- [x] A4 删除 calendar-grid--week 相关 CSS
+- [x] A5 更新 calendarGrid / tasksView 测试并提交
+- [x] Checkpoint：`refactor(tasks): 去掉周视图，只留月视图与议程`
+
+### 批次 B：日历选中态与键盘可达
+
+- [ ] B1 日历格加 calendar-cell--selected（cell.dateStr === selectedDate）
+- [ ] B2 选中格低调品牌描边，与"今天"并存
+- [ ] B3 补 calendar-cell:focus-visible
+- [ ] B4 更新 tasksView 源码守卫并提交
+- [ ] Checkpoint：`polish(tasks): 日历选中日可见并可键盘到达`
+
+### 批次 C：班级卡片放大与形态
+
+- [ ] C1 ClassGrid 改 auto-fit + minmax(260px,1fr)
+- [ ] C2 ClassCard 加稳定班级身份色（顶部色条 + 色点）
+- [ ] C3 ClassCard 加 40px 男女/关注圆环
+- [ ] C4 卡片加高、主数字放大
+- [ ] C5 去掉 ClassCard hover 上浮
+- [ ] C6 首页「我的班级」统一用 ClassCard
+- [ ] C7 更新 ClassGrid / 主题令牌 / 源码守卫并提交
+- [ ] Checkpoint：`polish(class): 班级卡片放大并加身份形态`
+
+### 批次 D：图标按需注册 + 空图标护栏
+
+- [ ] D1 把"用到的图标名"抽成共享清单
+- [ ] D2 main.js 只注册清单内图标
+- [ ] D3 补空图标护栏测试
+- [ ] D4 verify + smoke + 对比首屏 bundle
+- [ ] Checkpoint：`perf(bundle): 图标按需注册并加空图标护栏`
+
+### 批次 E：vendor-element 首屏瘦身复查
+
+- [ ] E1 排查整包引入 / 全局注册 Element Plus 入口
+- [ ] E2 收敛为按需，记录证据
+- [ ] E3 check:bundle 首屏只降不升
+- [ ] Checkpoint：`perf(bundle): 收敛 Element Plus 首屏引入`
+
+### 批次 F：全站 hover 位移清零复查
+
+- [ ] F1 全库扫 translateY / scale，筛出残留卡片上浮
+- [ ] F2 收敛为背景/边框反馈
+- [ ] F3 扩展 motionQuiet 守卫
+- [ ] Checkpoint：`polish(ui): 清除业务页残留的上浮动效`
+
+### 批次 G：失败 / 空态口径统一
+
+- [ ] G1 盘点各失败提示
+- [ ] G2 统一成"原因 + 动作"
+- [ ] G3 补源码守卫
+- [ ] Checkpoint：`polish(ux): 统一失败与空态的口径`
+
+### 批次 H：三页深浅色视觉回归快照
+
+- [ ] H1 写 scripts/visual-snapshot.mjs
+- [ ] H2 存基线 tests/visual-baseline/
+- [ ] H3 加 npm script visual:check
+- [ ] Checkpoint：`test(visual): 新增三页深浅色视觉回归快照`
+
+### 批次 I（可选）：OCR core 非 LSTM 精简
+
+- [ ] 先补行为测试，再删非 LSTM core（另行确认）
+
+### 批次 J：完整验收
+
+- [ ] J1 完整 verify
+- [ ] J2 完整 smoke
+- [ ] J3 检查无 dist / release / .tmp-probe 产物
+- [ ] J4 汇总提交、测试结果与遗留事项
+
 ## 暂停条件
 
 - [ ] 仅在测试失败且无法安全修复、发现产品语义歧义、或触碰授权/IPC/CSP/OCR/模型信任边界等计划外边界时暂停汇报
