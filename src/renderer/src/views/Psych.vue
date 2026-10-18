@@ -549,8 +549,8 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 12px;
-  background: rgba(250,173,20,.14);
-  color: #d48806;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
   white-space: nowrap;
 }
 
@@ -590,17 +590,17 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
 }
-.mood-badge--晴 { background: rgba(82,196,26,.12); color: #389e0d; }
-.mood-badge--多云 { background: rgba(250,173,20,.14); color: #d48806; }
-.mood-badge--阴 { background: rgba(134,144,156,.14); color: #5c6670; }
-.mood-badge--雨 { background: rgba(64,158,255,.14); color: #1d6fe0; }
+.mood-badge--晴 { background: var(--ok-soft); color: var(--success-ink); }
+.mood-badge--多云 { background: var(--warn-soft); color: var(--warn-ink); }
+.mood-badge--阴 { background: var(--line-2); color: var(--text-3); }
+.mood-badge--雨 { background: var(--info-soft); color: var(--info-ink); }
 
 /* 学生时间线 */
 .psych-tl-list { display: flex; flex-direction: column; gap: 10px; }

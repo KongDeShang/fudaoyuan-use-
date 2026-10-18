@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+/**
+ * v2.5.6 · 语义色 token 守卫。
+ *
+ * 规则刻意**精确**，避免误伤后被人整体注释掉：
+ *   · 只扫 `<style>` 块（`:style` 之外的图表调色板常量不算）；
+ *   · 先整体去掉 `var(...)`（含 `var(--x, #fallback)` 的兜底），剩下的 hex 才算"写死"；
+ *   · 纯白/纯黑也走 token（`--accent-contrast`），所以不设颜色白名单。
+ *
+ * 同时钉住新增 token 在浅色/深色两套里都存在 —— 只定义浅色是这类改动最常见的漏项。
+ */
+
+const root = dirname(fileURLToPath(import.meta.url))
+const read = (p) => readFileSync(join(root, p), 'utf8')
+
+const VIEWS = ['Dorm', 'Leave', 'Tasks', 'Psych', 'Settings', 'CompareView']
+
+function styleOf(name) {
+  const src = read(`../src/renderer/src/views/${name}.vue`)
+  const start = src.indexOf('<style')
+  const end = src.lastIndexOf('</style>')
+  expect(start, `${name} 没有 <style>`).toBeGreaterThan(-1)
+  return src.slice(start, end)
+}
+
+describe('语义色 token 守卫', () => {
+  for (const name of VIEWS) {
+    it(`${name} 的 <style> 里没有裸 hex（var 兜底除外）`, () => {
+      const cleaned = styleOf(name).replace(/var\([^)]*\)/g, '')
+      const bare = [...cleaned.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0])
+      expect(bare, `${name}: ${bare.join(', ')}`).toEqual([])
+    })
+  }
+})
+
+describe('token 定义：深浅两态都要有', () => {
+  const css = read('../src/renderer/src/styles/tokens.css')
+  const count = (name) => (css.match(new RegExp(`${name.replace(/[-]/g, '\\-')}:`, 'g')) || []).length
+
+  it('新增的标签 / 图表 / 标记 token 各定义两次', () => {
+    for (const name of [
+      '--tag-male-ink', '--tag-male-bg', '--tag-female-ink', '--tag-female-bg',
+      '--chart-1', '--chart-6', '--chart-best-bg', '--chart-best-line',
+      '--marker-now-from', '--marker-now-ink', '--marker-now-glow'
+    ]) {
+      expect(count(name), `${name} 只定义了一次（深色没覆盖？）`).toBe(2)
+    }
+  })
+
+  it('原有语义 soft / line 也补齐了深色覆盖', () => {
+    for (const name of [
+      '--danger-soft', '--warn-soft', '--ok-soft', '--info-soft',
+      '--danger-line', '--warn-line', '--ok-line', '--info-line'
+    ]) {
+      expect(count(name), `${name} 只定义了一次（深色没覆盖？）`).toBe(2)
+    }
+  })
+})

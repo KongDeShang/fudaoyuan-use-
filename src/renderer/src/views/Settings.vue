@@ -2386,7 +2386,7 @@ function downloadTemplate() {
   display: flex; align-items: center; justify-content: center;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--accent, #6B8AFF), var(--signal, #22D3EE));
-  color: #fff; font-size: 20px; font-weight: 700;
+  color: var(--accent-contrast); font-size: 20px; font-weight: 700;
 }
 .profile-brief__info { min-width: 0; }
 .profile-brief__name { font-size: 16px; font-weight: 700; color: var(--text-1); }
@@ -2414,10 +2414,10 @@ function downloadTemplate() {
 .fb-item__head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .fb-item__mark {
   font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
-  color: #fff;
+  color: var(--accent-contrast);
 }
-.fb-item__mark--useful { background: #52C41A; }
-.fb-item__mark--wrong { background: #EA6668; }
+.fb-item__mark--useful { background: var(--success-ink); }
+.fb-item__mark--wrong { background: var(--danger-ink); }
 .fb-item__time { font-size: 12px; color: var(--text-3); flex: 1; }
 .fb-item__q { font-size: 13px; color: var(--text-1); font-weight: 500; }
 .fb-item__a {
@@ -2686,8 +2686,8 @@ function downloadTemplate() {
 .lock-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lock-field-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lock-form { margin-top: 12px; padding: 12px; background: var(--card-2, #fafafa); border-radius: 10px; }
-.lock-form__err { color: #e5484d; font-size: 12.5px; margin: 6px 0 0; min-height: 17px; }
-.lock-issued { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 154, 46, 0.1); border: 1px solid rgba(255, 154, 46, 0.35); }
+.lock-form__err { color: var(--danger-ink); font-size: 12.5px; margin: 6px 0 0; min-height: 17px; }
+.lock-issued { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); border: 1px solid var(--warn-line); }
 .lock-issued code { font-size: 18px; font-weight: 700; letter-spacing: 3px; user-select: all; -webkit-user-select: all; }
 .lock-issued p { margin: 0 0 4px; font-size: 12.5px; color: var(--text-2); }
 .lock-issued p:last-child { margin-bottom: 0; }

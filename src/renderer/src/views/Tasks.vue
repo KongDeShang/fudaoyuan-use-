@@ -919,7 +919,7 @@ function toggleTask(task) {
 .calendar-date { font-size: 13px; color: var(--text-2); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
 .calendar-date--today {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   font-weight: 700;
 }
 .calendar-event { font-size: 11px; border-radius: 4px; padding: 2px 6px 2px 8px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); line-height: 16px; border-left: 3px solid var(--text-mute); background: var(--card-2); }
@@ -928,10 +928,10 @@ function toggleTask(task) {
 .calendar-event--activity { background: var(--info-soft); color: var(--info-ink); border-left-color: var(--info-ink); }
 .calendar-event--other { background: var(--card-2); color: var(--text-2); border-left-color: var(--text-mute); }
 /* 备忘录任务（截止日当天、以及到期未完成的）以卡片样式共享显示 */
-.calendar-event--memo { background: var(--card-2); color: var(--text-1); border-left: 3px solid #909399; }
-.calendar-event--memo-p0 { border-left-color: #ea6668; }
-.calendar-event--memo-p1 { border-left-color: #e6a23c; }
-.calendar-event--memo-p2 { border-left-color: #67c23a; }
+.calendar-event--memo { background: var(--card-2); color: var(--text-1); border-left: 3px solid var(--text-mute); }
+.calendar-event--memo-p0 { border-left-color: var(--danger-ink); }
+.calendar-event--memo-p1 { border-left-color: var(--warn-ink); }
+.calendar-event--memo-p2 { border-left-color: var(--success-ink); }
 .calendar-event--memo-done { opacity: 0.5; text-decoration: line-through; }
 .calendar-more { font-size: 10px; color: var(--text-3); padding-left: 8px; }
 .calendar-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; padding: 0 2px; font-size: 11px; color: var(--text-3); }
@@ -941,7 +941,7 @@ function toggleTask(task) {
 .calendar-legend__holiday::before { background: var(--danger-soft); box-shadow: inset 2px 0 0 var(--danger-ink); }
 .calendar-legend__exam::before { background: var(--warn-soft); box-shadow: inset 2px 0 0 var(--warn-ink); }
 .calendar-legend__activity::before { background: var(--info-soft); box-shadow: inset 2px 0 0 var(--info-ink); }
-.calendar-legend__memo::before { background: var(--card-2); box-shadow: inset 2px 0 0 #909399; }
+.calendar-legend__memo::before { background: var(--card-2); box-shadow: inset 2px 0 0 var(--text-mute); }
 
 /* 右侧议程 */
 .agenda-card { min-width: 0; }
@@ -960,7 +960,7 @@ function toggleTask(task) {
 .agenda-item__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-3); }
 .agenda-item__done { color: var(--success-ink, #3b9a55); }
 .agenda-item__actions { flex: 0 0 auto; display: flex; gap: 2px; }
-.agenda-item--memo { border-left: 3px solid #909399; }
+.agenda-item--memo { border-left: 3px solid var(--text-mute); }
 .agenda-empty { padding: 14px; border: 1px dashed var(--line); border-radius: var(--r-md); color: var(--text-mute); font-size: 12px; }
 .agenda-more { margin-top: 14px; border-top: 1px solid var(--line-2); padding-top: 8px; }
 .agenda-all { margin-top: 8px; }
@@ -977,7 +977,7 @@ function toggleTask(task) {
 .schedule-list { display: flex; flex-direction: column; gap: 10px; }
 .schedule-item { display: flex; align-items: flex-start; gap: 16px; padding: 12px 16px; border-radius: 12px; background: var(--card, #fff); border: 1px solid var(--line-2); border-left: 3px solid var(--accent); transition: box-shadow var(--dur-fast); }
 .schedule-item:hover { box-shadow: 0 2px 10px rgba(0,0,0,.05); }
-.schedule-item--unscheduled { border-left-color: #c9c9c9; }
+.schedule-item--unscheduled { border-left-color: var(--line-strong); }
 .schedule-item__date-badge { min-width: 48px; text-align: center; background: var(--accent-soft, rgba(107,138,255,0.1)); border-radius: 10px; padding: 8px; }
 .schedule-item__day { font-size: 20px; font-weight: 700; color: var(--accent); }
 .schedule-item__month { font-size: 11px; color: var(--text-3); }
@@ -991,12 +991,12 @@ function toggleTask(task) {
 }
 .schedule-item:hover .schedule-item__actions,
 .schedule-item__actions:focus-within { opacity: 1; }
-.schedule-state { font-size: 11px; padding: 1px 6px; border-radius: 10px; }
-.schedule-state--ongoing { color: #409eff; background: rgba(64,158,255,0.1); }
-.schedule-state--upcoming { color: #e6a23c; background: rgba(230,162,60,0.1); }
+.schedule-state { font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+.schedule-state--ongoing { color: var(--info-ink); background: var(--info-soft); }
+.schedule-state--upcoming { color: var(--warn-ink); background: var(--warn-soft); }
 .schedule-state--done { color: var(--text-mute); background: var(--card-2, #fafafa); }
 /* 没有日期的日程：既不是"进行中"也不是"已结束"，灰一点、别抢眼 */
-.schedule-state--unscheduled { color: var(--text-3); background: rgba(144,147,153,0.14); }
+.schedule-state--unscheduled { color: var(--text-3); background: var(--line-2); }
 
 /* 例行清单 */
 .routine-card { margin-top: 16px; }

@@ -400,3 +400,40 @@
 - [x] 10.2 完整 smoke
 - [x] 10.3 检查无 dist / release / .tmp-probe 产物（均被 .gitignore 挡在仓库外，git status 干净）
 - [x] 10.4 汇总提交、测试结果与遗留事项（3b 回答正文流式仍为可选、待确认）
+
+## Phase 14：v2.5.6 视觉一致性 + 设置页收尾（已确认，逐批实施）
+
+> 执行规则同上：每批先补测试/守卫，再实现；批末 verify（涉及外壳/弹窗时 smoke）；通过后提交并推送。
+
+### 批次 1（A+B 合并）：语义色 token 化 + 标签视觉统一
+
+- [x] 1.1 tokens.css 补齐深色语义 soft / line 覆盖
+- [x] 1.2 新增 tag-male/female、chart-1..6、marker-now-* 语义 token
+- [x] 1.3 Dorm/Leave/Tasks/Psych/Settings/CompareView 裸 hex 改 token
+- [x] 1.4 四页标签圆角/字号/间距统一
+- [x] 1.5 精确源码守卫（style 内无裸语义 hex；排除 var 兜底）
+- [x] 1.6 视觉基线扩 Dorm/Leave/Psych/Settings 并刷新（14 张）
+- [x] 1.7 verify + smoke + commit/push
+- [x] Checkpoint：`polish(ui): 语义色 token 化并统一标签形态`
+
+### 批次 2（C）：设置页 4 栏 + 关于本程序/详细信息
+
+- [ ] 2.1 4 栏：个人与安全 / AI 与模型 / 数据 / 关于本程序
+- [ ] 2.2 模型与联网迁到 AI 栏；界面锁留个人与安全
+- [ ] 2.3 关于本程序首屏压缩（版本与更新 + 授权 + 反馈）
+- [ ] 2.4 开发者信息/反馈邮箱/AI 反馈列表/诊断/存储路径收进「详细信息」
+- [ ] 2.5 settingsPanes / settingsSimplify 测试更新 + 新增守卫
+- [ ] 2.6 Settings 视觉基线刷新
+- [ ] 2.7 verify + smoke + commit/push
+- [ ] Checkpoint：`polish(settings): 四栏 IA 与关于本程序`
+
+### 批次 3（D）：空库/演示/真实三态走查
+
+- [ ] 3.1 6 个场景走查，只修死角
+- [ ] 3.2 verify + smoke + commit/push
+- [ ] Checkpoint：`polish(ux): 空库/演示/真实三态收尾`
+
+### 批次 4（E）：完整验收
+
+- [ ] 4.1 verify + smoke + visual:check
+- [ ] 4.2 工作区检查 + 汇总 + commit/push

@@ -29,7 +29,12 @@ const PAGES = [
   // 本项目是 hash 路由（createWebHashHistory），全页加载要带 #/ 才能落到对应页面
   ['home', '/#/home', '.home-view'],
   ['tasks', '/#/tasks', '.schedule-layout'],
-  ['ai', '/#/ai', '.ai-view']
+  ['ai', '/#/ai', '.ai-view'],
+  // v2.5.6：语义色/标签形态与设置页 IA 改动的四页也纳入基线
+  ['dorm', '/#/dorm', '.dorm-view'],
+  ['leave', '/#/leave', '.leave-view'],
+  ['psych', '/#/psych', '.psych-view'],
+  ['settings', '/#/settings', '.settings-view']
 ]
 const THEMES = ['light', 'dark']
 /** 单个像素各通道允许的误差；超过它才算"这一像素变了" */
@@ -304,7 +309,7 @@ async function main() {
     console.error('   确属有意改动时，跑 node scripts/visual-snapshot.mjs --update 刷新基线')
     process.exit(1)
   } else {
-    console.log('══ 视觉回归通过（6 张快照与基线一致）══')
+    console.log(`══ 视觉回归通过（${results.length} 张快照与基线一致）══`)
   }
 }
 

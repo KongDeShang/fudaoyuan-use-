@@ -176,6 +176,26 @@
      深色方案的 --accent 是 #6B8AFF，它的"墨"要再亮一档才压得住深底。 */
   --accent-ink: #2E4AC4;
 
+  /* 语义标签（v2.5.6）：性别、图表、请假页"现在"标记。
+     优/良/差、p0/p1/p2、心情等分类色直接复用 --ok/--warn/--danger/--info，
+     不另造同义 token —— 同一语义只留一个出处。 */
+  --tag-male-ink: #1d39c4;
+  --tag-male-bg: rgba(70,120,255,.12);
+  --tag-female-ink: #c41d7f;
+  --tag-female-bg: rgba(255,100,160,.14);
+  --chart-1: #5B8FF9;
+  --chart-2: #F6903D;
+  --chart-3: #5AD8A6;
+  --chart-4: #9270CA;
+  --chart-5: #F08BB4;
+  --chart-6: #5D7092;
+  --chart-best-bg: rgba(91,143,249,0.10);
+  --chart-best-line: #5B8FF9;
+  --marker-now-from: #ff9d2e;
+  --marker-now-to: #ffd24d;
+  --marker-now-ink: #e08a00;
+  --marker-now-glow: rgba(255,157,46,.6);
+
   --sh: 0 1px 3px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
   --sh-lg: 0 4px 12px rgba(0,0,0,.08), 0 16px 40px rgba(0,0,0,.06);
 
@@ -245,6 +265,32 @@
   --info-ink: #8BA3FF;
   /* 与侧边栏选中文字同一个值：深色主色的"墨" */
   --accent-ink: #8BA3FF;
+
+  /* 深色补齐：原先 --*-soft / --*-line 只在浅色块定义，深色下仍是浅色值。 */
+  --danger-soft: rgba(236,125,123,0.12);
+  --warn-soft: rgba(232,182,79,0.12);
+  --ok-soft: rgba(77,182,141,0.12);
+  --info-soft: rgba(107,138,255,0.12);
+  --danger-line: rgba(236,125,123,0.28);
+  --warn-line: rgba(232,182,79,0.28);
+  --ok-line: rgba(77,182,141,0.28);
+  --info-line: rgba(107,138,255,0.28);
+  --tag-male-ink: #8fb0ff;
+  --tag-male-bg: rgba(70,120,255,.18);
+  --tag-female-ink: #ff9ecb;
+  --tag-female-bg: rgba(255,100,160,.18);
+  --chart-1: #7BA7FF;
+  --chart-2: #FFB066;
+  --chart-3: #6FE0B4;
+  --chart-4: #B18BE0;
+  --chart-5: #FF9EC4;
+  --chart-6: #8FA3C4;
+  --chart-best-bg: rgba(123,167,255,0.14);
+  --chart-best-line: #7BA7FF;
+  --marker-now-from: #ffb25e;
+  --marker-now-to: #ffe08a;
+  --marker-now-ink: #ffc65c;
+  --marker-now-glow: rgba(255,178,94,.55);
 
   --sh: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.2);
   --sh-lg: 0 4px 12px rgba(0,0,0,.3), 0 16px 40px rgba(0,0,0,.25);

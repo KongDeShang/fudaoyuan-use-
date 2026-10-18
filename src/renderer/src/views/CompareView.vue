@@ -238,8 +238,20 @@ const polygonPoints = ri => {
     return `${Math.cos(a) * v},${Math.sin(a) * v}`
   }).join(' ')
 }
-const PALETTE = ['#5B8FF9', '#F6903D', '#5AD8A6', '#9270CA', '#F08BB4', '#5D7092']
-const colorOf = ri => PALETTE[ri % PALETTE.length]
+/**
+ * 图表调色板（v2.5.6）：颜色本身在 tokens.css 的 --chart-1..6，深浅两态各一套。
+ * ECharts / SVG 要的是**具体颜色**，不能把 `var(...)` 直接塞进去，所以这里读
+ * 计算后的样式；读不到（node 单测 / 无 DOM）就退回同一组兜底值。
+ */
+const CHART_FALLBACK = ['#5B8FF9', '#F6903D', '#5AD8A6', '#9270CA', '#F08BB4', '#5D7092']
+function colorOf(ri) {
+  const i = ((ri % CHART_FALLBACK.length) + CHART_FALLBACK.length) % CHART_FALLBACK.length
+  if (typeof window === 'undefined' || typeof document === 'undefined' || !document.documentElement) {
+    return CHART_FALLBACK[i]
+  }
+  const v = getComputedStyle(document.documentElement).getPropertyValue(`--chart-${i + 1}`).trim()
+  return v || CHART_FALLBACK[i]
+}
 </script>
 
 <style scoped>
@@ -255,7 +267,7 @@ const colorOf = ri => PALETTE[ri % PALETTE.length]
 .card-header { display: flex; align-items: center; justify-content: space-between; }
 .card-header-inline { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: var(--weight-md); }
 .cv-legend { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-3); }
-.cv-legend__dot { width: 10px; height: 10px; border-radius: 3px; background: rgba(91,143,249,0.28); border: 1.5px solid #5B8FF9; }
+.cv-legend__dot { width: 10px; height: 10px; border-radius: 3px; background: var(--chart-best-bg); border: 1.5px solid var(--chart-best-line); }
 
 .cv-table-wrap { overflow-x: auto; }
 .cv-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
@@ -267,7 +279,7 @@ const colorOf = ri => PALETTE[ri % PALETTE.length]
 .cv-cell--name { min-width: 140px; }
 .cv-name { font-weight: var(--weight-md); color: var(--text-1); }
 .cv-meta { margin-left: 4px; font-size: 12px; color: var(--text-3); }
-.cv-cell--best { background: rgba(91,143,249,0.10); box-shadow: inset 3px 0 0 #5B8FF9; }
+.cv-cell--best { background: var(--chart-best-bg); box-shadow: inset 3px 0 0 var(--chart-best-line); }
 .cv-cell--flags { display: flex; gap: 4px; flex-wrap: wrap; }
 
 .cv-radar { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; padding: var(--sp-2) 0; }
