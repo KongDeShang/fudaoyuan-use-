@@ -230,11 +230,10 @@ function cardProps(g, isClass) {
   align-items: center;
   gap: 6px;
   text-align: center;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+  transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
 }
 .org-student-card:hover {
   box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
   border-color: var(--accent);
 }
 .org-student-card__role { font-size: 14px; font-weight: 600; color: var(--accent); }

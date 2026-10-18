@@ -511,8 +511,8 @@ async function confirmDelete(talk) {
 
 /* 班级卡片 */
 .talk-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.talk-card { padding: 14px 16px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); cursor: pointer; transition: all .15s; }
-.talk-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.07); border-color: var(--accent, #6B8AFF); }
+.talk-card { padding: 14px 16px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); cursor: pointer; transition: box-shadow .15s, border-color .15s; }
+.talk-card:hover { box-shadow: 0 6px 18px rgba(0,0,0,.07); border-color: var(--accent, #6B8AFF); }
 .talk-card__head { display: flex; align-items: center; justify-content: space-between; }
 .talk-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
 .talk-card__stats { display: flex; gap: 12px; margin-top: 10px; }

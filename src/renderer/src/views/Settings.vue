@@ -2300,12 +2300,11 @@ function downloadTemplate() {
    el-collapse 的 v-model 驱动。 */
 .profile-collapse :deep(.el-collapse-item__header) { display: none; }
 .profile-brief--clickable {
-  cursor: pointer; margin-bottom: 0; transition: box-shadow .2s, transform .15s;
+  cursor: pointer; margin-bottom: 0; transition: box-shadow .2s, border-color .15s;
   /* 原生 button 重置：字体、颜色、对齐、宽度都跟随容器，只保留语义与键盘行为 */
   font: inherit; color: inherit; text-align: left; width: 100%;
 }
 .profile-brief--clickable:hover { box-shadow: 0 2px 10px rgba(0,0,0,.05); }
-.profile-brief--clickable:active { transform: scale(.995); }
 .profile-brief__edit { margin-left: auto; font-size: 12.5px; color: var(--accent-ink); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，

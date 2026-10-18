@@ -101,7 +101,6 @@
   border-color: var(--accent);
   background: rgba(255,255,255,.1);
   box-shadow: 0 0 0 3px var(--accent-soft);
-  transform: translateY(-1px);
 }
 
 /* ===== 导航分组 ===== */

@@ -504,11 +504,10 @@ async function openAttach(record) {
   border-radius: 14px;
   padding: 14px 16px;
   cursor: pointer;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+  transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
 }
 .policy-card:hover {
   box-shadow: 0 2px 10px rgba(0, 0, 0, .06);
-  transform: translateY(-1px);
   border-color: var(--accent);
 }
 /* 键盘走到这里时要和鼠标悬停一样看得出来（卡片是 div，靠 tabindex 进 tab 序列） */

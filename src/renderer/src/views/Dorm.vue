@@ -533,8 +533,8 @@ async function removeSafety(i) {
 <style scoped>
 .dorm-view { max-width: 1200px; margin: 0 auto; }
 .dorm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-.dorm-card { padding: 14px 16px; border: 1px solid var(--line, #ecebe7); border-radius: 12px; background: var(--card, #fff); cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
-.dorm-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
+.dorm-card { padding: 14px 16px; border: 1px solid var(--line, #ecebe7); border-radius: 12px; background: var(--card, #fff); cursor: pointer; transition: box-shadow var(--dur-fast), border-color var(--dur-fast); }
+.dorm-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); border-color: var(--line-2, #e5e3de); }
 .dorm-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dorm-card__room {
   font-size: 15px; font-weight: 700; color: var(--text-1);

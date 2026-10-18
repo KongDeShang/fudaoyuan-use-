@@ -207,11 +207,10 @@ function openProfile(s) {
   display: flex;
   align-items: center;
   gap: 12px;
-  transition: box-shadow var(--dur-fast), transform var(--dur-fast), border-color var(--dur-fast);
+  transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
 }
 .alumni-student-card:hover {
   box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  transform: translateY(-1px);
   border-color: var(--accent);
 }
 .alumni-student-card__info { flex: 1; min-width: 0; }

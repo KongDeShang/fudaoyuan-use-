@@ -228,10 +228,10 @@
 
 ### 批次 F：全站 hover 位移清零复查
 
-- [ ] F1 全库扫 translateY / scale，筛出残留卡片上浮
-- [ ] F2 收敛为背景/边框反馈
-- [ ] F3 扩展 motionQuiet 守卫
-- [ ] Checkpoint：`polish(ui): 清除业务页残留的上浮动效`
+- [x] F1 全库扫 translateY / scale，筛出残留卡片上浮
+- [x] F2 收敛为背景/边框反馈
+- [x] F3 扩展 motionQuiet 守卫
+- [x] Checkpoint：`polish(ui): 清除业务页残留的上浮动效`
 
 ### 批次 G：失败 / 空态口径统一
 
