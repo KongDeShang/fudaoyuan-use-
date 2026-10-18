@@ -194,11 +194,11 @@
 
 ### 批次 B：日历选中态与键盘可达
 
-- [ ] B1 日历格加 calendar-cell--selected（cell.dateStr === selectedDate）
-- [ ] B2 选中格低调品牌描边，与"今天"并存
-- [ ] B3 补 calendar-cell:focus-visible
-- [ ] B4 更新 tasksView 源码守卫并提交
-- [ ] Checkpoint：`polish(tasks): 日历选中日可见并可键盘到达`
+- [x] B1 日历格加 calendar-cell--selected（cell.dateStr === selectedDate）
+- [x] B2 选中格低调品牌描边，与"今天"并存
+- [x] B3 补 calendar-cell:focus-visible
+- [x] B4 更新 tasksView 源码守卫并提交
+- [x] Checkpoint：`polish(tasks): 日历选中日可见并可键盘到达`
 
 ### 批次 C：班级卡片放大与形态
 

@@ -66,6 +66,7 @@
             class="calendar-cell"
             :class="{
               'calendar-cell--today': cell.isToday,
+              'calendar-cell--selected': cell.dateStr === selectedDate,
               'calendar-cell--weekend': cell.isWeekend,
               'calendar-cell--other': !cell.isCurrentMonth,
               'calendar-cell--has-event': cell.events.length
@@ -902,6 +903,7 @@ function toggleTask(task) {
 .calendar-day-header--weekend { color: var(--danger-ink, #b33431); }
 .calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 14px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); display: flex; flex-direction: column; overflow: hidden; }
 .calendar-cell:hover { border-color: var(--accent-line); background: var(--card-2); }
+.calendar-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* P1-8：事件区固定收在格子内 —— 事件再多也只显示前几条 +「+N」，
    超出的部分裁掉而不是把整行格子撑高（参差错位）。长标题由
    .calendar-event 的 nowrap + ellipsis 兜底，hover 有 title 提示全文。 */
@@ -909,6 +911,8 @@ function toggleTask(task) {
 .calendar-cell--weekend { background: var(--card-2, #fafaf8); }
 /* 今天不再给整格上色，只留一圈低调品牌描边；视觉标识只有那个圆形日期。 */
 .calendar-cell--today { border-color: var(--accent-line); }
+/* 选中日：与"今天"的圆形日期标识并存，给一圈可见的描边；点日期后知道议程停在哪天。 */
+.calendar-cell--selected { border-color: var(--accent-line); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .calendar-cell--other { opacity: 0.35; cursor: default; }
 .calendar-cell--other:hover { border-color: var(--line-2); background: var(--card); }
 .calendar-date-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }

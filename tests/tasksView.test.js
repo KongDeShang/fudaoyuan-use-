@@ -135,6 +135,19 @@ describe('日历视觉安静化', () => {
   })
 })
 
+describe('日历选中态与键盘可达', () => {
+  it('选中格有独立 class，与今天的圆形日期标识可并存', () => {
+    expect(SRC).toContain("'calendar-cell--selected': cell.dateStr === selectedDate")
+    expect(SRC).toContain('.calendar-cell--selected')
+    expect(SRC).toContain('.calendar-cell--today')
+  })
+
+  it('键盘聚焦到日历格时有可见描边', () => {
+    expect(SRC).toContain('.calendar-cell:focus-visible')
+    expect(SRC).toContain('outline: 2px solid var(--accent)')
+  })
+})
+
 describe('四张统计卡可点即筛', () => {
   it('卡片是按钮，点了切换筛选，再点一次取消', () => {
     expect(SRC).toContain('type="button"')
