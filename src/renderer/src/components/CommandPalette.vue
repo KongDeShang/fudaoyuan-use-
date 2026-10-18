@@ -25,7 +25,7 @@
           aria-expanded="true"
           aria-controls="command-palette-listbox"
           :aria-activedescendant="activeOptionId"
-          placeholder="搜索页面 / 学生 / 谈话 / 任务 / 科目 / 政策，或输入操作命令…"
+          placeholder="搜索页面 / 班级 / 学生 / 谈话 / 任务 / 科目 / 政策，或输入操作命令…"
           clearable
           @input="resetIndex"
           @keydown="onInputKeydown"
@@ -93,7 +93,7 @@
 
           <div v-if="!groups.length" class="cmd__empty">
             <p class="cmd__empty-title">没有匹配结果</p>
-            <p class="cmd__hint">试试学生姓名、拼音、科目或政策标题</p>
+            <p class="cmd__hint">试试学生姓名、班级、拼音、科目或政策标题</p>
             <div class="cmd__empty-actions">
               <el-button size="small" @click="quickAction('新建任务')">新建任务</el-button>
               <el-button size="small" @click="quickAction('记一次谈话')">记一次谈话</el-button>
@@ -124,6 +124,7 @@ import { flattenMenusByNavigationPreference, navigationRecentRoutes } from '../u
 import { pinyinMatch } from '../utils/pinyin'
 import { exportBackupFlow } from '../utils/backupFlow'
 import { clearDemoWorkspace, generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
+import { useWorkspaceContext } from '../utils/workspaceContext'
 
 const props = defineProps({
   visible: { type: Boolean, default: true }
@@ -132,6 +133,7 @@ const emit = defineEmits(['update:visible', 'open-student', 'help', 'closed'])
 
 const router = useRouter()
 const store = useAppStore()
+const { setClassName: setWorkspaceClass } = useWorkspaceContext()
 
 // App 只在需要显示面板时才挂载组件；visible 提升为 v-model，让外壳能响应 Ctrl+K 关闭。
 const visible = computed({
@@ -355,6 +357,84 @@ const studentResults = computed(() => {
   ).slice(0, 12)
 })
 
+const classResults = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  if (!q) return []
+  return (store.classList || []).filter(name =>
+    String(name).toLowerCase().includes(q) || pinyinMatch(q, String(name))
+  ).slice(0, 8)
+})
+
+const actionResults = computed(() => {
+  const out = []
+  for (const s of studentResults.value.slice(0, 2)) {
+    const hint = [s.studentNo, s.class].filter(Boolean).join(' · ') || s.id
+    out.push({
+      type: 'action', label: `给 ${s.name} 新增谈话`, hint,
+      icon: 'ChatDotRound', action: () => openStudentTalk(s)
+    })
+    out.push({
+      type: 'action', label: `看 ${s.name} 的考勤`, hint,
+      icon: 'Calendar', action: () => openStudentAttendance(s)
+    })
+    out.push({
+      type: 'action', label: `给 ${s.name} 新建待办`, hint,
+      icon: 'Plus', action: () => openStudentTask(s)
+    })
+  }
+  for (const c of classResults.value.slice(0, 2)) {
+    out.push({
+      type: 'action', label: `看 ${c} 的考勤`, hint: '班级',
+      icon: 'Calendar', action: () => openClassAttendance(c)
+    })
+    out.push({
+      type: 'action', label: `看 ${c} 的学生`, hint: '班级',
+      icon: 'User', action: () => openClassStudents(c)
+    })
+    out.push({
+      type: 'action', label: `看 ${c} 的谈话`, hint: '班级',
+      icon: 'ChatDotRound', action: () => openClassTalks(c)
+    })
+  }
+  return out.slice(0, 10)
+})
+
+function openStudentTalk(student) {
+  if (student.class) setWorkspaceClass(student.class)
+  router.push({ path: '/talks', query: { student: student.name, add: '1' } })
+  close()
+}
+
+function openStudentAttendance(student) {
+  if (student.class) setWorkspaceClass(student.class)
+  router.push({ path: '/attendance', query: { student: student.name } })
+  close()
+}
+
+function openStudentTask(student) {
+  if (student.class) setWorkspaceClass(student.class)
+  router.push({ path: '/tasks', query: { student: student.name, add: '1' } })
+  close()
+}
+
+function openClassStudents(className) {
+  setWorkspaceClass(className)
+  router.push({ path: '/students', query: { class: className } })
+  close()
+}
+
+function openClassAttendance(className) {
+  setWorkspaceClass(className)
+  router.push('/attendance')
+  close()
+}
+
+function openClassTalks(className) {
+  setWorkspaceClass(className)
+  router.push('/talks')
+  close()
+}
+
 const commandResults = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return []
@@ -378,11 +458,13 @@ function highlightParts(value) {
   ].filter(part => part.text)
 }
 
-// 统一结果流：按「操作 → 页面 → 学生 → 内容」分组，activeIndex 全局
+// 统一结果流：按「操作 → 页面 → 班级 → 学生 → 快捷动作 → 内容」分组，activeIndex 全局
 const flatResults = computed(() => [
   ...commandResults.value.map(x => ({ ...x, _idx: -1 })),
   ...pageResults.value.map(x => ({ ...x, _idx: -1, type: 'page', icon: x.icon || 'Grid' })),
+  ...classResults.value.map(x => ({ ...x, _idx: -1, type: 'class', icon: 'OfficeBuilding' })),
   ...studentResults.value.map(x => ({ ...x, _idx: -1, type: 'student', icon: 'User' })),
+  ...actionResults.value.map(x => ({ ...x, _idx: -1 })),
   ...contentResults.value.map(x => ({ ...x, _idx: -1 }))
 ])
 // 键盘导航的目标集合：空查询时模板渲染的是 zeroGroups（最近访问 / 最近操作 / 常用操作），
@@ -407,6 +489,11 @@ const groups = computed(() => {
   }
   if (commandResults.value.length) push('操作命令', commandResults.value)
   if (pageResults.value.length) push('页面', pageResults.value)
+  if (classResults.value.length) {
+    push('班级', classResults.value.map(name => ({
+      type: 'class', label: name, hint: '打开这个班的学生', icon: 'OfficeBuilding'
+    })))
+  }
   if (studentResults.value.length) {
     push('学生档案', studentResults.value.map(s => ({
       type: 'student', id: s.id, label: s.name || '未命名',
@@ -414,6 +501,7 @@ const groups = computed(() => {
       icon: 'User'
     })))
   }
+  if (actionResults.value.length) push('快捷操作', actionResults.value)
   if (contentResults.value.length) push('内容', contentResults.value)
   return out
 })
@@ -450,6 +538,10 @@ function runItem(item) {
     close()
     return
   }
+  if (item.type === 'class') {
+    openClassStudents(item.label)
+    return
+  }
   if (item.type === 'content') {
     // 谈话页已有关键词筛选，直接带过去；其余源保持跳栏目，不假装打开详情
     const to = item.sourceKey === 'talks'
@@ -465,7 +557,7 @@ function runItem(item) {
 }
 function runCommand(item) {
   if (item.action) {
-    rememberCommand(item)
+    if (item.type !== 'action') rememberCommand(item)
     item.action()
     return
   }

@@ -268,7 +268,8 @@
 
 <script setup>
 defineOptions({ name: 'Attendance' })
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
 import { today, toDateStr, uid, weekOfDate, weekRangeOf } from '../utils/dates'
@@ -276,7 +277,7 @@ import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPer
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
-import { useWorkspaceClassSync } from '../utils/workspaceContext'
+import { useWorkspaceClassSync, useWorkspaceContext } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -289,6 +290,9 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
+const route = useRoute()
+const router = useRouter()
+const { setClassName: setWorkspaceClass } = useWorkspaceContext()
 
 const importOpen = ref(false)
 function openImport() { importOpen.value = true }
@@ -307,6 +311,17 @@ useWorkspaceClassSync(filterClass)
 const selectedStudentId = ref('')
 const selectedDate = ref(today())
 const filterType = ref('')
+
+// 命令面板「看某学生的考勤」：带学生名进入，直接定位到该学生。
+watch(() => route.query.student, (name) => {
+  if (!name) return
+  const s = store.studentByName(String(name))
+  if (s) {
+    selectedStudentId.value = s.id
+    if (s.class) setWorkspaceClass(s.class)
+  }
+  router.replace({ query: { ...route.query, student: undefined } })
+}, { immediate: true })
 
 const { editorRef, editingId, formData, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'attendance',

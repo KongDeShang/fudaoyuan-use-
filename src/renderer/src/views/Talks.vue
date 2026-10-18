@@ -299,6 +299,13 @@ watch(() => route.query.q, (q) => {
   }
 }, { immediate: true })
 
+// 命令面板「给某学生新增谈话」：带 student + add=1 进来，直接打开预填表单。
+watch(() => [route.query.student, route.query.add], ([student, add]) => {
+  if (add !== '1' || !student) return
+  openAddFor(String(student))
+  router.replace({ query: { ...route.query, student: undefined, add: undefined } })
+}, { immediate: true })
+
 const dateRange = ref(null)
 const filterOpen = ref(false)
 const editorRef = ref(null)

@@ -426,7 +426,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { today, toDateStr } from '../utils/dates'
@@ -451,6 +452,8 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import RowMore from '../components/common/RowMore.vue'
 
 const store = useAppStore()
+const route = useRoute()
+const router = useRouter()
 const tab = ref('schedule')
 
 /** 「状态」下拉与四张统计卡共用的一份选项：三个状态 + 逾期 */
@@ -841,6 +844,18 @@ const formFields = [
   { key: 'status', label: '状态', type: 'select', options: TASK_STATUS_OPTIONS },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
+
+// 命令面板「给某学生新建待办」：带 student + add=1 进来，打开备忘录并预填标题。
+watch(() => [route.query.student, route.query.add], ([student, add]) => {
+  if (add !== '1' || !student) return
+  tab.value = 'memo'
+  openAdd()
+  Object.assign(memoForm, {
+    title: `跟进 ${student}`,
+    notes: `学生：${student}`
+  })
+  router.replace({ query: { ...route.query, student: undefined, add: undefined } })
+}, { immediate: true })
 
 // 四个数与首页「今日待办」的逾期高亮、AI 的「待办与逾期」共用一处判定
 // （utils/taskStats.js）。本页历史上自持过一份，注释里写清了为什么不能改回
