@@ -80,12 +80,15 @@ describe('删掉 logo 之后，回首页的路还在', () => {
 
 describe('那句话有了新家', () => {
   it('「离线运行 · 数据在本机」搬进了「关于本程序 → 详细信息」', () => {
+    const details = read('components/settings/SettingsDetailsPanel.vue')
+    expect(details).toContain('离线运行 · 数据在本机')
+    expect(details).toContain('详细信息')
+    // 设置页确实把它挂进「关于本程序」卡（不是漂流到别的栏）
     const card = settings.slice(
       settings.indexOf('id="sec-update"'),
       settings.indexOf('</el-card>', settings.indexOf('id="sec-update"'))
     )
-    expect(card).toContain('离线运行 · 数据在本机')
-    expect(card).toContain('详细信息')
+    expect(card).toContain('<SettingsDetailsPanel')
   })
 })
 

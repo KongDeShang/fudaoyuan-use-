@@ -260,7 +260,11 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     const health = read('views/Health.vue')
     expect(models).toContain('<ModelPanel />')
     expect(health).toContain('<DataCheckPanel />')
-    expect(settings).toContain('<ModelPanel />')
+    // v2.5.7：AI 栏独立成 SettingsAiPane；组件本体仍是同一个（不是复制一份）
+    expect(settings).toContain('<SettingsAiPane />')
+    const aiPane = read('components/settings/SettingsAiPane.vue')
+    expect(aiPane).toContain('<ModelPanel />')
+    expect(aiPane).toContain('<NetPanel />')
     // 设置页这边带 `collapsed`（批次九把数据体检收成一行），所以按正则匹配开标签；
     // 上面 health 那一条逐字钉住 `<DataCheckPanel />` 恰好是"`/health` 没被收起"的反向证据。
     expect(settings).toMatch(/<DataCheckPanel\b[^>]*\/>/)

@@ -101,16 +101,20 @@ describe('v2.5.6 · 关于本程序与详细信息', () => {
     expect(settings).toMatch(/key: 'sec-models', tab: 'ai'/)
     const aiStart = template.indexOf("activeSettingsTab === 'ai'")
     const aiSection = template.slice(aiStart, template.indexOf('</section>', aiStart))
-    expect(aiSection).toContain('<NetPanel />')
-    expect(aiSection).toContain('<ModelPanel />')
+    expect(aiSection).toContain('<SettingsAiPane />')
+    const aiPane = read('components/settings/SettingsAiPane.vue')
+    expect(aiPane).toContain('<NetPanel />')
+    expect(aiPane).toContain('<ModelPanel />')
   })
 
   it('开发者 / 版权 / 反馈数据默认收在「详细信息」', () => {
     const update = card('sec-update')
-    expect(update).toContain('详细信息（开发者 / 版权 / 反馈数据）')
-    expect(update).toContain('开发者：石家庄铁道大学')
-    expect(update).toContain('Copyright © 2026')
-    expect(update).toContain('saveFeedbackEmailDirect')
+    expect(update).toContain('<SettingsDetailsPanel')
+    const details = read('components/settings/SettingsDetailsPanel.vue')
+    expect(details).toContain('详细信息（开发者 / 版权 / 反馈数据）')
+    expect(details).toContain('开发者：石家庄铁道大学')
+    expect(details).toContain('Copyright © 2026')
+    expect(details).toContain('feedbackEmail')
     // 授权卡与帮助卡的可见区不再出现开发者/版权
     for (const id of ['sec-license', 'sec-help']) {
       const block = card(id)
@@ -129,8 +133,9 @@ describe('批次九 · 白话：术语不许留在给老师看的那几处', () 
     // 换掉之后的样子：品牌那句「离线运行 · 数据在本机」原样留着（tests/brandMark.test.js
     // 钉着它，那是品牌声明），**不再**在后面再重复一遍"数据在哪"；
     // 只有网页预览那种模式下才补一句 —— 因为那时"数据在本机"并不成立。
-    expect(settingsCode).toContain('离线运行 · 数据在本机')
-    expect(settingsCode).toContain('数据存在浏览器里')
+    const detailsCode = read('components/settings/SettingsDetailsPanel.vue')
+    expect(detailsCode).toContain('离线运行 · 数据在本机')
+    expect(detailsCode).toContain('数据存在浏览器里')
     expect(settingsCode).not.toContain('数据存在这台电脑上')
   })
 
