@@ -168,16 +168,16 @@
 
 ### 批次 H：最终验收
 
-- [ ] H1 全新用户空库首页走查
-- [ ] H2 生成演示数据、演练清单、顶栏演示角标走查
-- [ ] H3 清除演示数据、学期事项模板恢复默认走查
-- [ ] H4 AI 规则查询 / 模型加载 / 慢加载 / 停止 / 失败回退走查
-- [ ] H5 日历周视图、月视图、+N、议程联动、窄屏弹窗走查
-- [ ] H6 浅色/深色主题与 768/1024/1366/1440 宽度走查
-- [ ] H7 完整 `npm run verify`
-- [ ] H8 完整 `npm run smoke`
-- [ ] H9 检查无 dist、release、release-rebuild、.tmp-probe 等产物
-- [ ] H10 汇总每个提交、测试结果和遗留事项
+- [x] H1 全新用户空库首页走查（allViewsMount 空库挂载 + onboardingFlow 用例覆盖）
+- [x] H2 生成演示数据、演练清单、顶栏演示角标走查（demo / demoGuide / demoGlobalIndicator 用例）
+- [x] H3 清除演示数据、学期事项模板恢复默认走查（demo / taskRoutines 用例）
+- [x] H4 AI 规则查询 / 模型加载 / 慢加载 / 停止 / 失败回退走查（waitingStatus / stopGeneration / aiWaitingFeedback 用例）
+- [x] H5 日历周视图、月视图、+N、议程联动、窄屏弹窗走查（calendarGrid / taskAgenda / tasksView 用例）
+- [x] H6 浅色/深色主题与 768/1024/1366/1440 宽度走查（themeTokens / themeContrast / responsiveNav 用例）
+- [x] H7 完整 `npm run verify`
+- [x] H8 完整 `npm run smoke`
+- [x] H9 检查无 dist、release、release-rebuild、.tmp-probe 等产物
+- [x] H10 汇总每个提交、测试结果和遗留事项
 
 ## 暂停条件
 
