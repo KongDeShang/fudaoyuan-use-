@@ -80,6 +80,7 @@ import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from './n
 import { expandCsvCard } from './moduleExport'
 import { proposeWrite, confirmWrite, cancelWrite, isPending, expireOrphanWrites, rollbackWriteByProposal } from './writeConfirm'
 import { resolveQuestionContext, clarificationFor, contextLines } from './contextResolution'
+import { beginAiTurn } from './aiTelemetry'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -1223,6 +1224,7 @@ export async function sendMessage(text, opts = {}) {
   const q = String(text == null ? inputText.value : text).trim()
   if (!q || busy.value) return
   const turn = ++turnSeq
+  const traceTurn = beginAiTurn({ turnId: turn, routeSource: 'legacy' })
   const store = useAppStore()
 
   messages.value.push({ id: ++msgCounter, role: 'user', content: q, time: getTimeStr() })
@@ -1349,6 +1351,12 @@ export async function sendMessage(text, opts = {}) {
       })
       busy.value = false
       waitPhase.value = 'idle'
+      traceTurn.finish({
+        route: 'error',
+        engine: 'rule',
+        outcome: 'error',
+        failureReason: 'statistics-error'
+      })
       persistConversation()
       opts.scrollToBottom?.()
       return
@@ -1700,6 +1708,7 @@ export async function sendMessage(text, opts = {}) {
         }))
       : null
   })
+  traceTurn.markFirstFeedback()
   messages.value.push(msg)
 
   // 模型兜底已经结束，接下来的等待是"结论在上屏"，文案回到本机查询那一句。
@@ -1750,6 +1759,17 @@ export async function sendMessage(text, opts = {}) {
     // 这一轮的信号到此为止：不清掉的话，下一次点「停止」会去 abort 一个早就
     // 结束的信号（abort 一个已结束的信号不报错，但 `typing` 会谎报成 true）。
     if (typingAbort === ctrl) typingAbort = null
+    traceTurn.finish({
+      route: answer.id || 'unknown',
+      engine: viaModel ? (agentUsed ? 'agent' : (planUsed ? 'plan' : (answer.id === 'ragAnswer' ? 'rag' : (answer.id === 'casualChat' ? 'casual' : 'query')))) : 'rule',
+      intent: answer.id || '',
+      outcome: answer.id === 'help' ? 'help' : (msgWrite ? 'write-proposal' : 'answered'),
+      failureReason: answer.id === 'help' ? 'help' : '',
+      cancelled: ctrl.signal.aborted,
+      partial: false,
+      verified: null,
+      followUp: false
+    })
     persistConversation()
     opts.scrollToBottom?.()
   }

@@ -1,0 +1,207 @@
+/* ==================================================
+ * 辅导员工作平台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+/**
+ * AI 对话基线/回归评测器的纯函数部分。
+ *
+ * 单独拆出来是为了：
+ *   · CLI 可以直接运行；
+ *   · vitest 可以导入 runAiEval / summarizeAiEval / formatAiEvalMarkdown
+ *     而不触发 CLI 的 main()；
+ *   · 后续多轮脚本和真实模型档位测评可以复用同一套结果结构。
+ */
+
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { performance } from 'node:perf_hooks'
+import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
+import { detectWriteIntent } from '../src/renderer/src/utils/ai/writeTools.js'
+import { AI_EVAL_CORE_QUESTIONS } from '../tests/aiEvalQuestions.mjs'
+import { makeStore } from '../tests/fixtures/aiStore.js'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+export const AI_EVAL_BASELINE_PATH = join(ROOT, 'tests', 'fixtures', 'aiEvalBaseline.json')
+
+function pct(values, p) {
+  if (!values.length) return 0
+  const sorted = values.slice().sort((a, b) => a - b)
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))
+  return sorted[idx]
+}
+
+function round(n) {
+  return Math.round(Number(n) * 10) / 10
+}
+
+function idsOf(answer) {
+  if (Array.isArray(answer?.ids) && answer.ids.length) return answer.ids.map(String)
+  return [String(answer?.id || 'unknown')]
+}
+
+function engineOf(ids) {
+  const first = ids[0] || ''
+  if (first === 'modelAgent') return 'agent'
+  if (first === 'modelPlan') return 'plan'
+  if (first === 'modelQuery') return 'query'
+  if (first === 'ragAnswer') return 'rag'
+  if (first === 'casualChat') return 'casual'
+  if (first === 'help') return 'help'
+  if (first === 'writeIntent') return 'write'
+  return 'rule'
+}
+
+function actualRouteOf({ ids, answer, write }) {
+  if (write) return 'write'
+  if (answer?.clarify) return 'clarify'
+  const first = ids[0] || ''
+  if (first === 'help') return 'fallback'
+  if (first === 'modelAgent') return 'pra'
+  if (first === 'ragAnswer' || first === 'casualChat') return 'rag'
+  if (/^greeting|^capability|^classCount|^identity|^nowTime/.test(first)) return 'answer'
+  if (first === 'writeProposal' || first === 'writeBatch') return 'write'
+  return 'rule-query'
+}
+
+/**
+ * 跑一遍题库。answerFn/store 可注入，方便测试。
+ * @param {Array} questions
+ * @param {object} [store]
+ * @param {(q:string, store:object)=>object} [answerFn]
+ */
+export function runAiEval(questions = AI_EVAL_CORE_QUESTIONS, store = makeStore(), answerFn = answerQuestion) {
+  const results = []
+  for (const c of questions) {
+    const t0 = performance.now()
+    let answer
+    let error = ''
+    let write = null
+    try {
+      write = detectWriteIntent(c.question, store)
+      answer = write ? { id: 'writeIntent', ids: ['writeIntent'], text: '', clarify: false } : answerFn(c.question, store)
+    } catch (err) {
+      error = (err && err.message) || String(err)
+      answer = { id: 'error', ids: ['error'], text: '', clarify: false }
+    }
+    const durationMs = performance.now() - t0
+    const ids = idsOf(answer)
+    const actualRoute = actualRouteOf({ ids, answer, write })
+    results.push({
+      id: c.id,
+      familyId: c.familyId,
+      category: c.category,
+      variant: c.variant,
+      question: c.question,
+      severity: c.severity,
+      expectedRoute: c.expected.route,
+      expectedModelCalls: c.expected.modelCalls,
+      actualRoute,
+      routeMatch: actualRoute === c.expected.route,
+      modelCalls: 0,
+      ids,
+      engine: engineOf(ids),
+      outcome: error ? 'error' : (ids[0] === 'help' ? 'help' : 'answered'),
+      error,
+      durationMs: round(durationMs)
+    })
+  }
+  return { results, summary: summarizeAiEval(results) }
+}
+
+export function summarizeAiEval(results) {
+  const total = results.length
+  const durations = results.map(r => r.durationMs)
+  const answered = results.filter(r => r.outcome === 'answered').length
+  const help = results.filter(r => r.outcome === 'help').length
+  const errors = results.filter(r => r.outcome === 'error').length
+  const routeMatches = results.filter(r => r.routeMatch).length
+  const categories = {}
+  const engines = {}
+  const severities = {}
+  for (const r of results) {
+    categories[r.category] = (categories[r.category] || 0) + 1
+    engines[r.engine] = (engines[r.engine] || 0) + 1
+    severities[r.severity] = (severities[r.severity] || 0) + 1
+  }
+  return {
+    total,
+    answered,
+    help,
+    errors,
+    routeMatches,
+    routeAccuracy: total ? round((routeMatches / total) * 100) : 0,
+    helpRate: total ? round((help / total) * 100) : 0,
+    p50Ms: round(pct(durations, 50)),
+    p95Ms: round(pct(durations, 95)),
+    maxMs: durations.length ? round(Math.max(...durations)) : 0,
+    categories,
+    engines,
+    severities
+  }
+}
+
+export function formatAiEvalMarkdown(report, meta = {}) {
+  const s = report.summary
+  const lines = []
+  lines.push('# AI 对话核心基线')
+  lines.push('')
+  lines.push(`- 版本：${meta.version || 'unknown'}`)
+  lines.push(`- 提交：${meta.commit || 'unknown'}`)
+  lines.push(`- 题库：${s.total} 条`)
+  lines.push(`- 路由匹配：${s.routeMatches}/${s.total}（${s.routeAccuracy}%）`)
+  lines.push(`- 已回答：${s.answered} · 兜底：${s.help} · 异常：${s.errors}`)
+  lines.push(`- 耗时：P50 ${s.p50Ms}ms · P95 ${s.p95Ms}ms · 最大 ${s.maxMs}ms`)
+  lines.push('')
+  lines.push('## 分类覆盖')
+  lines.push('')
+  lines.push('| 分类 | 条数 |')
+  lines.push('|---|---:|')
+  for (const [k, v] of Object.entries(s.categories).sort()) lines.push(`| ${k} | ${v} |`)
+  lines.push('')
+  lines.push('## 与目标路由不一致')
+  lines.push('')
+  const misses = report.results.filter(r => !r.routeMatch)
+  if (!misses.length) {
+    lines.push('无。')
+  } else {
+    lines.push('| 用例 | 期望 | 实际 | 问法 |')
+    lines.push('|---|---|---|---|')
+    for (const r of misses.slice(0, 30)) {
+      lines.push(`| ${r.id} | ${r.expectedRoute} | ${r.actualRoute} | ${r.question.replace(/\|/g, '\\|')} |`)
+    }
+    if (misses.length > 30) lines.push(`\n仅显示前 30 条，共 ${misses.length} 条。`)
+  }
+  lines.push('')
+  lines.push('> 本报告是 P0 单轮基线；多轮脚本、模型质量与人工体验在后续批次接入。')
+  return lines.join('\n')
+}
+
+export function packageVersion() {
+  try { return JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version || 'unknown' } catch (_) { return 'unknown' }
+}
+
+export function gitHead() {
+  try {
+    const head = readFileSync(join(ROOT, '.git', 'HEAD'), 'utf8').trim()
+    if (head.startsWith('ref:')) {
+      return readFileSync(join(ROOT, '.git', head.slice(5).trim()), 'utf8').trim().slice(0, 7)
+    }
+    return head.slice(0, 7)
+  } catch (_) {
+    return 'unknown'
+  }
+}
+
+export function writeAiEvalBaseline(report) {
+  const payload = {
+    capturedAt: new Date().toISOString(),
+    version: packageVersion(),
+    commit: gitHead(),
+    questionCount: report.results.length,
+    summary: report.summary
+  }
+  writeFileSync(AI_EVAL_BASELINE_PATH, JSON.stringify(payload, null, 2) + '\n')
+  return payload
+}

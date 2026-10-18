@@ -21,6 +21,8 @@
         "test": "vitest",
         "test:run": "vitest run",
         "test:coverage": "vitest run --coverage",
+        "ai:eval": "vite-node scripts/ai-eval.mjs",
+        "ai:eval:baseline": "vite-node scripts/ai-eval.mjs --write-baseline",
         "smoke": "node scripts/smoke-electron.mjs",
         "visual:check": "node scripts/visual-snapshot.mjs",
         "verify": "npm run lint && npm run typecheck && npm run typecheck:strict && npm run test:run && npm run build && npm run check:bundle",

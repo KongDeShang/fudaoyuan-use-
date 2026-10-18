@@ -19,6 +19,7 @@
  * （徐工把 prompt 模板也放在这个文件里，那是"传输 + 业务"混在一起；此处分开。）
  */
 import { APP_VERSION } from './version'
+import { noteAiModelCall } from './ai/aiTelemetry'
 
 /** 当前环境是否有本地模型引擎（仅 Electron 打包/开发模式） */
 export function llmAvailable() {
@@ -92,6 +93,8 @@ export async function llmGenerate(prompt, { onChunk, onThinking, mode } = {}) {
   }
 
   try {
+    // 只统计真实发起的本地生成；浏览器模式/无桥时上面的短路不会走到这里。
+    noteAiModelCall()
     // 注意：不在 llm:done 上挂常驻订阅 —— invoke 的返回值已经带了完整结果，
     // 那个订阅只是把回调注册进去再也不触发，是纯噪音。
     return await window.electronAPI.llm.generate({ prompt, requestId, mode })
