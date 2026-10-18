@@ -1387,7 +1387,9 @@ export function generateDemoData(store, options = {}) {
     // 学期事项模板是演示工作区的一部分：拷贝内置 13 项，避免页面改模板时反向污染 ROUTINE_SEED。
     taskRoutines: ROUTINE_SEED.map(r => ({ ...r })),
     // 供顶栏角标、首次引导和后续清理流程识别这是一套演示工作区。
-    demoWorkspace: true
+    demoWorkspace: true,
+    // 每次重新生成都重新展示演练清单；旧的勾选/关闭状态不应带到新演示数据里。
+    demoGuide: { dismissed: false, steps: {} }
   }
 
   // 示例数据是**整体替换**（D9），不是合并：上面没生成到的集合一律清空。

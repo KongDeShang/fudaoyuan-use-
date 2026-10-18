@@ -75,7 +75,7 @@ describe('useDashboard —— 时间与问候', () => {
   it('今日日期串带年月日和星期', () => {
     freezeAt(2026, 10, 8)
     const dash = useDashboard(makeStore())
-    expect(dash.todayDateStr.value).toBe('2026年10月8日 · 星期四')
+    expect(dash.todayDateStr.value).toBe('10月8日 · 周四')
   })
 })
 
@@ -357,6 +357,38 @@ describe('useDashboard —— 趋势与 KPI', () => {
     const items = dash.kpiItems.value
     expect(items.map(i => i.label)).toEqual(['逾期未办', '在办任务', '重点学生', '心理危机', '本月谈话'])
     expect(items[1].trend).toBe(0)
+  })
+
+  it('没有逾期或心理危机时使用中性色，不用绿色制造“正常也是警报”的感觉', () => {
+    freezeAt(2026, 10, 8)
+    const items = useDashboard(makeStore()).kpiItems.value
+    expect(items[0].color).toBe('var(--text-3)')
+    expect(items[0].bg).toBe('var(--card-2)')
+    expect(items[3].color).toBe('var(--text-3)')
+    expect(items[3].bg).toBe('var(--card-2)')
+    for (const item of items) {
+      expect(item.color).not.toMatch(/^#/)
+      expect(item.bg).not.toMatch(/^rgba?\(/)
+    }
+  })
+
+  it('逾期或心理危机数量大于 0 时才使用危险色', () => {
+    freezeAt(2026, 10, 8)
+    const overdueStore = makeStore({
+      students: [{ id: 's1', name: '甲' }],
+      tasks: [{ id: 't1', name: '甲', status: 'todo', dueDate: '2026-10-01' }]
+    })
+    const riskItem = useDashboard(overdueStore).kpiItems.value[0]
+    expect(riskItem.color).toBe('var(--danger-ink)')
+    expect(riskItem.bg).toBe('var(--danger-soft)')
+
+    const crisisStore = makeStore({
+      students: [{ id: 's2', name: '乙' }],
+      psych: [{ id: 'p1', studentName: '乙', riskLevel: '高危' }]
+    })
+    const crisisItem = useDashboard(crisisStore).kpiItems.value[3]
+    expect(crisisItem.color).toBe('var(--danger-ink)')
+    expect(crisisItem.bg).toBe('var(--danger-soft)')
   })
 })
 

@@ -41,14 +41,28 @@
  * 出现（第 2 刀）。这个文件只负责这一页独有的那三样东西，不再自己持一份会话状态。
  */
 import { onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AiChatPanel from '../components/ai/AiChatPanel.vue'
 import AiSessionMenu from '../components/ai/AiSessionMenu.vue'
 import {
-  messages, llmTag, exportConversation, clearConversation, initSession
+  messages, llmTag, exportConversation, clearConversation, initSession, sendMessage
 } from '../utils/ai/chatSession'
 
+const route = useRoute()
+const router = useRouter()
+
 // 装载会话（幂等，抽屉那边也会调）。面板自己也会调一次，这里不依赖挂载顺序。
-onMounted(initSession)
+// 首页演练清单可通过 /ai?ask=... 自动问一次；发送后立刻 replace 掉参数，
+// 避免刷新、返回或分享链接时重复提问。
+onMounted(async () => {
+  await initSession()
+  const rawAsk = Array.isArray(route.query.ask) ? route.query.ask[0] : route.query.ask
+  const q = String(rawAsk || '').trim()
+  if (q) {
+    router.replace({ query: { ...route.query, ask: undefined } })
+    void sendMessage(q)
+  }
+})
 </script>
 
 <style scoped>

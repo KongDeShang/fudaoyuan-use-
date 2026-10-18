@@ -41,7 +41,7 @@ export function useDashboard(store) {
     tickDependency()
     const d = new Date()
     const weekdays = ['日', '一', '二', '三', '四', '五', '六']
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 · 星期${weekdays[d.getDay()]}`
+    return `${d.getMonth() + 1}月${d.getDate()}日 · 周${weekdays[d.getDay()]}`
   })
 
   // ===== 预警（规则引擎）=====
@@ -168,8 +168,8 @@ export function useDashboard(store) {
       label: '逾期未办',
       value: overdueCount.value,
       icon: 'Warning',
-      color: overdueCount.value > 0 ? '#F87171' : '#34D399',
-      bg: overdueCount.value > 0 ? 'rgba(248,113,113,0.1)' : 'rgba(52,211,153,0.1)',
+      color: overdueCount.value > 0 ? 'var(--danger-ink)' : 'var(--text-3)',
+      bg: overdueCount.value > 0 ? 'var(--danger-soft)' : 'var(--card-2)',
       trend: undefined,
       to: '/tasks'
     },
@@ -177,8 +177,8 @@ export function useDashboard(store) {
       label: '在办任务',
       value: store.tasks.filter(t => t.status !== 'done').length,
       icon: 'List',
-      color: '#6B8AFF',
-      bg: 'rgba(107,138,255,0.1)',
+      color: 'var(--accent-ink)',
+      bg: 'var(--accent-soft)',
       trend: deltaPercent(monthTaskDone.value, lastMonthTaskDone.value),
       to: '/tasks'
     },
@@ -186,8 +186,8 @@ export function useDashboard(store) {
       label: '重点学生',
       value: focusCount.value,
       icon: 'User',
-      color: '#FBBF24',
-      bg: 'rgba(251,191,36,0.1)',
+      color: 'var(--text-2)',
+      bg: 'var(--card-2)',
       trend: undefined,
       to: '/focus'
     },
@@ -195,8 +195,8 @@ export function useDashboard(store) {
       label: '心理危机',
       value: crisisCount.value,
       icon: 'Warning',
-      color: crisisCount.value > 0 ? '#F87171' : '#34D399',
-      bg: crisisCount.value > 0 ? 'rgba(248,113,113,0.1)' : 'rgba(52,211,153,0.1)',
+      color: crisisCount.value > 0 ? 'var(--danger-ink)' : 'var(--text-3)',
+      bg: crisisCount.value > 0 ? 'var(--danger-soft)' : 'var(--card-2)',
       trend: undefined,
       to: '/psych'
     },
@@ -204,8 +204,8 @@ export function useDashboard(store) {
       label: '本月谈话',
       value: monthTalkCount.value,
       icon: 'ChatDotRound',
-      color: '#34D399',
-      bg: 'rgba(52,211,153,0.1)',
+      color: 'var(--text-2)',
+      bg: 'var(--card-2)',
       trend: deltaPercent(monthTalkCount.value, lastMonthTalkCount.value),
       to: '/talks'
     }

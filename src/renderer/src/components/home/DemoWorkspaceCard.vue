@@ -36,11 +36,11 @@
       <el-button
         v-if="demoActive"
         size="small"
-          :loading="demoBusy"
-          @click="openTasks"
+        :loading="demoBusy"
+        @click="openTour"
       >
-        <el-icon><Calendar /></el-icon>
-        查看任务日历
+        <el-icon><Guide /></el-icon>
+        查看演练清单
       </el-button>
       <el-button
         size="small"
@@ -75,12 +75,11 @@
  * 但不放进顶部问候区抢注意力；确认、备份和实际写入统一交给 demoWorkspaceFlow。
  */
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { hasDemoData } from '../../utils/demoState'
 import { clearDemoWorkspace, generateDemoWorkspace } from '../../utils/demoWorkspaceFlow'
 
-const router = useRouter()
+const emit = defineEmits(['tour'])
 const store = useAppStore()
 const demoBusy = ref(false)
 
@@ -106,8 +105,8 @@ async function clear() {
   }
 }
 
-function openTasks() {
-  router.push('/tasks')
+function openTour() {
+  emit('tour')
 }
 </script>
 

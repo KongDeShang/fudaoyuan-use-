@@ -106,6 +106,8 @@ describe('generateDemoData —— 生成前先清干净', () => {
     expect(store.settings.taskRoutines).not.toBe(ROUTINE_SEED)
     expect(store.settings.taskRoutines[0]).not.toBe(ROUTINE_SEED[0])
     expect(store.settings.taskRoutines.some(r => r.id === 'mine')).toBe(false)
+    expect(store.settings.demoWorkspace).toBe(true)
+    expect(store.settings.demoGuide).toEqual({ dismissed: false, steps: {} })
   })
 })
 

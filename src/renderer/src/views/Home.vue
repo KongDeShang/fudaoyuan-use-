@@ -7,39 +7,37 @@
 <template>
   <div class="home-view">
     <section class="home-brief">
-      <div class="home-brief__date">
-        <span class="home-brief__day">{{ dateParts.day }}</span>
-        <span class="home-brief__meta">{{ dateParts.meta }}</span>
-      </div>
-      <div class="home-brief__main">
-        <p class="home-brief__greeting">{{ greeting }}，{{ store.settings?.userName || '今天也辛苦了' }}</p>
-        <p class="home-brief__quote">{{ dailyQuote.text }}</p>
-        <p class="home-brief__by">{{ dailyQuote.by }}</p>
-      </div>
+      <h1 class="home-brief__date">{{ todayDateStr }}</h1>
+      <p class="home-brief__greeting">{{ greeting }}，{{ store.settings?.userName || '今天也辛苦了' }}</p>
+      <p class="home-brief__quote">
+        {{ dailyQuote.text }}<span class="home-brief__by">— {{ dailyQuote.by }}</span>
+      </p>
     </section>
 
     <section v-if="store.students.length === 0" class="onboard-banner">
       <div class="onboard-text">
-        <div class="onboard-title">还没有学生档案，先把名单搬进来</div>
-        <div class="onboard-desc">填好学校与班级，下载模板，导入名单后工作台会自动亮起。</div>
+        <div class="onboard-title">还没有学生档案？先选择一种方式开始</div>
+        <div class="onboard-desc">正式使用建议先导入名单；也可以先生成一套演示数据，2 分钟熟悉工作台。</div>
+        <ol class="onboard-steps" aria-label="正式导入名单步骤">
+          <li><button type="button" @click="navigate('/settings')">① 填学校与班级</button></li>
+          <li><button type="button" @click="downloadStudentTemplate">② 下载模板</button></li>
+          <li><button type="button" @click="openImportGuide">③ 导入名单</button></li>
+        </ol>
       </div>
       <div class="onboard-actions">
-        <el-button @click="$router.push('/settings')">
-          <el-icon><Setting /></el-icon>
-          ① 填学校与班级
-        </el-button>
-        <el-button @click="downloadStudentTemplate">
-          <el-icon><Download /></el-icon>
-          ② 下载模板
-        </el-button>
         <el-button type="primary" @click="openImportGuide">
           <el-icon><Upload /></el-icon>
-          ③ 导入名单
+          导入正式名单
+        </el-button>
+        <el-button @click="focusDemoCard">
+          <el-icon><MagicStick /></el-icon>
+          先用演示数据快速体验
         </el-button>
       </div>
     </section>
 
-    <DemoWorkspaceCard />
+    <DemoWorkspaceCard ref="demoCardRef" @tour="openTour" />
+    <DemoTourChecklist ref="tourRef" @summary="workSummaryVisible = true" />
 
     <AiPromptBar />
 
@@ -185,7 +183,7 @@
     </section>
 
     <section class="quick-actions" aria-label="快捷操作">
-      <button class="quick-action" type="button" @click="navigate('/talks')">
+      <button class="quick-action quick-action--primary" type="button" @click="navigate('/talks')">
         <el-icon><ChatDotRound /></el-icon>
         <span>记谈话</span>
       </button>
@@ -215,7 +213,7 @@
  * 今日待办、预警、最近谈话、班级入口和快捷操作。大屏图表与内嵌会话列表已撤出：
  * AI 对话走 /ai 与全局抽屉，图表口径留在各业务页，不再占用首屏。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
@@ -228,14 +226,18 @@ import { downloadSheetTemplate } from '../utils/sheetDownload'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
+import DemoTourChecklist from '../components/home/DemoTourChecklist.vue'
 
 const store = useAppStore()
 const router = useRouter()
 const workSummaryVisible = ref(false)
+const demoCardRef = ref(null)
+const tourRef = ref(null)
 
 const myClasses = computed(() => managedClasses(store).map(c => ({ className: c.className, total: c.total })))
 
 const {
+  todayDateStr,
   greeting,
   kpiItems,
   riskAlerts,
@@ -252,16 +254,6 @@ const {
 const dailyQuote = computed(() => {
   tickDependency()
   return quoteOf()
-})
-
-const dateParts = computed(() => {
-  tickDependency()
-  const d = new Date()
-  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
-  return {
-    day: String(d.getDate()).padStart(2, '0'),
-    meta: `${d.getFullYear()}年${d.getMonth() + 1}月 · 星期${weekdays[d.getDay()]}`
-  }
 })
 
 const todoText = computed(() => {
@@ -332,6 +324,17 @@ function openImportGuide() {
   router.push({ path: '/students', query: { import: '1' } })
 }
 
+async function focusDemoCard() {
+  await nextTick()
+  demoCardRef.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+}
+
+async function openTour() {
+  tourRef.value?.open?.()
+  await nextTick()
+  tourRef.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+}
+
 onMounted(() => {
   if (!store.dbReady) store.initStore()
 })
@@ -347,65 +350,39 @@ onMounted(() => {
 }
 
 .home-brief {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 16px;
-  padding: 16px 18px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--sh-xs);
+  padding: 8px 2px 2px;
 }
 
 .home-brief__date {
-  width: 76px;
-  min-height: 76px;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  border: 1px solid var(--accent-line);
-}
-
-.home-brief__day {
-  font-size: 30px;
-  font-weight: 800;
-  line-height: 1;
+  margin: 0 0 8px;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  color: var(--text-1);
   font-variant-numeric: tabular-nums;
 }
 
-.home-brief__meta {
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--text-3);
-  white-space: nowrap;
-}
-
-.home-brief__main {
-  min-width: 0;
-}
-
 .home-brief__greeting {
-  margin: 0 0 6px;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text-1);
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-2);
 }
 
 .home-brief__quote {
   margin: 0;
-  font-size: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
   line-height: 1.6;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .home-brief__by {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-mute);
+  white-space: nowrap;
 }
 
 .onboard-actions {
@@ -422,10 +399,11 @@ onMounted(() => {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 14px 18px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
-  border-radius: var(--r-md);
+  padding: 16px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-xs);
 }
 
 .onboard-title {
@@ -438,6 +416,28 @@ onMounted(() => {
   margin-top: 4px;
   font-size: 13px;
   color: var(--text-3);
+}
+
+.onboard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboard-steps button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.onboard-steps button:hover {
+  color: var(--accent-ink);
 }
 
 .ws-cards {
@@ -459,13 +459,12 @@ onMounted(() => {
   text-align: left;
   cursor: pointer;
   box-shadow: var(--sh-xs);
-  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 .ws-cap:hover {
   border-color: var(--accent-line);
-  box-shadow: var(--sh);
-  transform: translateY(-1px);
+  background: var(--accent-soft);
 }
 
 .ws-cap__icon {
@@ -730,6 +729,12 @@ onMounted(() => {
   cursor: pointer;
 }
 
+.quick-action--primary {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
 @media (max-width: 1200px) {
   .ws-cards {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -737,7 +742,6 @@ onMounted(() => {
 }
 
 @media (max-width: 900px) {
-  .home-brief,
   .home-grid {
     grid-template-columns: 1fr;
   }
@@ -749,6 +753,18 @@ onMounted(() => {
 }
 
 @media (max-width: 640px) {
+  .onboard-banner,
+  .onboard-actions,
+  .onboard-actions .el-button {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .onboard-steps {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
   .ws-cards,
   .quick-actions,
   .class-list {
