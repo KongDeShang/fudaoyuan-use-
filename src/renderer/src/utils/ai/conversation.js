@@ -452,6 +452,29 @@ export function sessionTitle(messages) {
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 
+/** 会话级上下文：只留会影响指代的四项，空值不留。 */
+function sanitizeSessionContext(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const out = {}
+  for (const key of ['className', 'semesterLabel', 'studentId', 'studentName', 'page']) {
+    const value = raw[key]
+    if (typeof value === 'string' && value.trim()) out[key] = value.trim().slice(0, 200)
+  }
+  return Object.keys(out).length ? out : null
+}
+
+/** 上一轮任务：只留问题与结论摘要，不复制整段回答。 */
+function sanitizeLastTask(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const question = typeof raw.question === 'string' ? raw.question.trim().slice(0, 200) : ''
+  if (!question) return null
+  return {
+    question,
+    summary: typeof raw.summary === 'string' ? raw.summary.trim().slice(0, 240) : '',
+    at: num(raw.at)
+  }
+}
+
 /** 会话记录 → 可落盘的纯数据（**不含消息净化**：消息那一步走 toStoredMessages） */
 function slimSession(rec) {
   return {
@@ -461,6 +484,8 @@ function slimSession(rec) {
     updatedAt: num(rec.updatedAt),
     truncated: !!rec.truncated,
     active: !!rec.active,
+    context: sanitizeSessionContext(rec.context),
+    lastTask: sanitizeLastTask(rec.lastTask),
     messages: Array.isArray(rec.messages) ? rec.messages : []
   }
 }

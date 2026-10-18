@@ -101,6 +101,8 @@ export function setAiContext(patch = {}) {
     if (Object.prototype.hasOwnProperty.call(patch, key)) aiContext[key] = String(patch[key] || '')
   }
 }
+/** 上一轮任务（问题 + 结论摘要），用于「继续上次那件事」。 */
+export const lastTask = ref(null)
 /** 一次提问从"算"到"上屏"的全过程是否还在进行（期间禁用输入） */
 export const busy = ref(false)
 /**
@@ -376,6 +378,15 @@ export function persistConversation() {
   const truncated = messages.value.length > MAX_MESSAGES
   const prev = (Array.isArray(store.conversations) ? store.conversations : [])
     .find(s => s && s.id === activeSessionId.value)
+  const lastAssistant = [...messages.value].reverse()
+    .find(m => m && m.role === 'assistant' && (m.authority || m.question))
+  if (lastAssistant) {
+    lastTask.value = {
+      question: String(lastAssistant.question || '').slice(0, 200),
+      summary: summarizeAnswer(lastAssistant).slice(0, 240),
+      at: Date.now()
+    }
+  }
   const rec = {
     id: activeSessionId.value || newSessionId(),
     title: sessionTitle(stored),
@@ -384,6 +395,8 @@ export function persistConversation() {
     // 截断是**粘性**的：这一条一旦丢过消息就永远标着 ——
     // 否则聊满 200 条后删掉几条，标记会莫名其妙消失，而丢字是找不回来的
     truncated: truncated || !!(prev && prev.truncated),
+    context: { ...aiContext },
+    lastTask: lastTask.value,
     messages: stored
   }
   if (!activeSessionId.value) activeSessionId.value = rec.id
@@ -402,6 +415,8 @@ export function restoreConversation() {
   messages.value = cur.messages
   msgCounter = loadMessages([{ messages: cur.messages }]).nextId
   activeSessionId.value = cur.id
+  if (cur.context) setAiContext(cur.context)
+  lastTask.value = cur.lastTask || null
 }
 
 /**
@@ -417,6 +432,9 @@ export function newSession() {
   msgCounter = 0
   activeSessionId.value = newSessionId()
   inputText.value = ''
+  lastTask.value = null
+  aiContext.studentId = ''
+  aiContext.studentName = ''
 }
 
 /**
@@ -437,6 +455,8 @@ export function openSession(id) {
   messages.value = restored
   msgCounter = nextId
   activeSessionId.value = id
+  if (target.context) setAiContext(target.context)
+  lastTask.value = target.lastTask || null
   // 切过去也算"用过"：列表按最近使用排序，不更新的话刚打开的会话仍排在下面。
   // persistConversation 里的 upsert 会顺手刷新 updatedAt，这里不必再手动改一遍。
   persistConversation()
@@ -460,6 +480,8 @@ export function deleteSession(id) {
     messages.value = restored
     msgCounter = nextId
     activeSessionId.value = next.id
+    if (next.context) setAiContext(next.context)
+    lastTask.value = next.lastTask || null
     persistConversation() // 把 active 指到这一条上
   } else {
     messages.value = []
@@ -1849,6 +1871,16 @@ export function quickAsk(text, opts = {}) {
   if (busy.value) return
   inputText.value = text
   return sendMessage(text, opts)
+}
+
+/**
+ * 继续上次那件事：用恢复出来的班级/学生上下文重新问一遍上次的问题。
+ * 不是把旧回答粘回来 —— 旧回答里的数字可能已经过期，重新算的才是此刻的事实。
+ */
+export function continueLastTask(opts = {}) {
+  const task = lastTask.value
+  if (!task || !task.question) return null
+  return sendMessage(task.question, opts)
 }
 
 /* ───────────────── 外部入口：选中文本浮层（批次二 · 2C）─────────────────

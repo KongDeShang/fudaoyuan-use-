@@ -52,6 +52,13 @@
         <span class="chat-context__sep">·</span>
         <span class="chat-context__term">{{ workspaceSemester || '未设置学期' }}</span>
         <span v-if="contextStudent" class="chat-context__student">· {{ contextStudent.name }}</span>
+        <button
+          v-if="lastTask"
+          type="button"
+          class="chat-context__continue"
+          :title="`继续：${lastTask.question}`"
+          @click="continueTask"
+        >继续上次</button>
         <span class="chat-context__hint">AI 按这个范围理解「这个班 / 他」</span>
       </div>
 
@@ -710,7 +717,7 @@ import {
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession,
-  setAiContext
+  setAiContext, lastTask, continueLastTask
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -763,13 +770,18 @@ const contextStudent = computed(() => {
 })
 
 watchEffect(() => {
-  setAiContext({
+  const patch = {
     className: workspaceClass.value,
     semesterLabel: workspaceSemester.value,
-    studentId: contextStudent.value?.id || '',
-    studentName: contextStudent.value?.name || '',
     page: route.path
-  })
+  }
+  // 没有当前学生时**不要写空串**：恢复会话时刚读回来的「上次那个学生」
+  // 会被这一下抹掉，用户再说「他」就指代不到了。
+  if (contextStudent.value) {
+    patch.studentId = contextStudent.value.id
+    patch.studentName = contextStudent.value.name
+  }
+  setAiContext(patch)
 })
 /**
  * 当前档位（基础版/标准版/…）。**只在这里读**，读出来随每次提问交给 chatSession ——
@@ -1183,6 +1195,10 @@ function clearWorkspaceClass() {
   ElMessage.success('已切回全部班级')
 }
 
+function continueTask() {
+  return continueLastTask(ctx())
+}
+
 /**
  * 打开档位对比页（系统浏览器）。答不上来时那条气泡和 noModel 提示都走这里。
  * 与设置页「升级档位」同一入口：打开产品推广页（GitHub Pages 上的 landing），
@@ -1557,6 +1573,13 @@ async function openReport (msg) {
 .chat-context__class.is-all { color: var(--text-2); cursor: default; text-decoration: none; }
 .chat-context__sep { color: var(--text-mute); }
 .chat-context__student { color: var(--text-2); }
+.chat-context__continue {
+  border: 0; padding: 0 2px; background: transparent;
+  color: var(--accent); font: inherit; font-size: 11px;
+  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+}
+.chat-context__continue:hover { color: var(--text-1); }
+.chat-context__continue:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 .chat-context__hint { margin-left: auto; color: var(--text-mute); font-size: 11px; }
 
 /* 对话内搜索条：一行输入 + 命中计数 + 跳转。宽度收窄到消息列同宽，
