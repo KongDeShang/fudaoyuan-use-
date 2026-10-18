@@ -396,7 +396,7 @@
 
 ### 批次 10：完整验收
 
-- [ ] 10.1 完整 verify
-- [ ] 10.2 完整 smoke
-- [ ] 10.3 检查无 dist / release / .tmp-probe 产物
-- [ ] 10.4 汇总提交、测试结果与遗留事项
+- [x] 10.1 完整 verify
+- [x] 10.2 完整 smoke
+- [x] 10.3 检查无 dist / release / .tmp-probe 产物（均被 .gitignore 挡在仓库外，git status 干净）
+- [x] 10.4 汇总提交、测试结果与遗留事项（3b 回答正文流式仍为可选、待确认）
