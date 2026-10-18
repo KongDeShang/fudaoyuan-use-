@@ -87,3 +87,45 @@ function formatFeedbackTime(t) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 </script>
+
+<style scoped>
+/* 组件独立后，原来挂在 Settings.vue scoped 样式里的规则必须跟着搬过来 ——
+   否则折叠展开后这些文字是"裸"的（视觉快照默认折叠，看不到这一层）。 */
+.data-details { margin-top: 12px; }
+.about-details { margin-top: 10px; }
+.details-title { font-size: 13px; color: var(--text-2); font-weight: var(--weight-md); }
+.about-line {
+  margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid var(--line-2);
+  font-size: 12px; color: var(--text-3); line-height: 1.8;
+}
+.about-line--adv { margin-top: 4px; padding-top: 0; border-top: none; }
+.version-tap { cursor: default; user-select: none; }
+.version-tap:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; border-radius: 3px; }
+
+.feedback-config .config-title { font-size: 13px; font-weight: 600; color: var(--text-1); margin-bottom: 12px; }
+.feedback-config--row { display: flex; align-items: center; gap: 8px; }
+.feedback-config--row .config-title { margin-bottom: 0; white-space: nowrap; }
+.feedback-config--row .fb-email-input { flex: 1; }
+.pref-info { margin-left: 4px; vertical-align: -2px; color: var(--el-text-color-secondary); cursor: help; font-size: 14px; }
+
+.fb-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.fb-item {
+  padding: 10px 12px; border-radius: var(--r-sm, 10px);
+  background: var(--card-2, #fafafa); border: 1px solid var(--line, #e5e7eb);
+}
+.fb-item__head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.fb-item__mark {
+  font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+  color: var(--accent-contrast);
+}
+.fb-item__mark--useful { background: var(--success-ink); }
+.fb-item__mark--wrong { background: var(--danger-ink); }
+.fb-item__time { font-size: 12px; color: var(--text-3); flex: 1; }
+.fb-item__q { font-size: 13px; color: var(--text-1); font-weight: 500; }
+.fb-item__a {
+  margin-top: 4px; font-size: 12px; color: var(--text-3); line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.fb-empty { font-size: 13px; color: var(--text-3); padding: 6px 0; }
+</style>
