@@ -62,9 +62,9 @@ import './domains/models/domain'
 
 import App from './App.vue'
 import router from './router'
-import * as ElementPlusIcons from '@element-plus/icons-vue'
 import { installRendererErrorHandlers, recordVueError } from './utils/rendererErrors'
 import { vActivate } from './utils/a11y'
+import { ICONS } from './utils/iconRegistry.generated'
 
 /**
  * 界面语言（缺陷清单第 5 条）。
@@ -116,10 +116,10 @@ app.config.errorHandler = (error, instance, info) => {
 // 侧边栏 30 个导航项的图标、顶栏两个按钮、各处 <el-icon><Plus /></el-icon>
 // 全是空的。lint 绿、build 绿、逐像素对比也看不出来（前后一样空）。
 //
-// 注册全部 293 个而不是只注册用到的那批：域名菜单用
-// `<component :is="item.icon">` 按**字符串**取图标（27 个名字，散在 30 个
-// domain.js 里），白名单漏一个就是同一个 bug 静默复发。
-for (const [name, icon] of Object.entries(ElementPlusIcons)) {
+// 只注册"代码里真的用到的"那批（由 scripts/gen-icons.mjs 扫描生成）——
+// `<component :is="item.icon">` 这类按字符串取图标的名字也在扫描口径里，
+// 新增图标漏注册会被 tests/iconRegistry.test.js 拦住。
+for (const [name, icon] of Object.entries(ICONS)) {
   app.component(name, icon)
 }
 

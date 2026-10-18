@@ -213,11 +213,11 @@
 
 ### 批次 D：图标按需注册 + 空图标护栏
 
-- [ ] D1 把"用到的图标名"抽成共享清单
-- [ ] D2 main.js 只注册清单内图标
-- [ ] D3 补空图标护栏测试
-- [ ] D4 verify + smoke + 对比首屏 bundle
-- [ ] Checkpoint：`perf(bundle): 图标按需注册并加空图标护栏`
+- [x] D1 把"用到的图标名"抽成共享清单
+- [x] D2 main.js 只注册清单内图标
+- [x] D3 补空图标护栏测试
+- [x] D4 verify + smoke + 对比首屏 bundle
+- [x] Checkpoint：`perf(bundle): 图标按需注册并加空图标护栏`
 
 ### 批次 E：vendor-element 首屏瘦身复查
 
