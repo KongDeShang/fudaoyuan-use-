@@ -463,9 +463,9 @@
 
 ### 批次 4：Settings.vue 拆分
 
-- [x] 4.1 先拆出 AI 栏（SettingsAiPane）与详细信息面板（SettingsDetailsPanel）；个人/数据/关于三栏仍共享 Settings 状态，后续可继续拆
+- [x] 4.1 先拆出 AI 栏（SettingsAiPane）、详细信息面板（SettingsDetailsPanel）与数据栏（SettingsDataPane）；个人/关于两栏仍共享 Settings 状态，后续可继续拆
 - [x] 4.2 补测试 + verify + smoke + commit/push
-- [x] Checkpoint：`refactor(settings): 拆分 AI 栏与详细信息组件`
+- [x] Checkpoint：`refactor(settings): 拆分 AI 栏、详细信息与数据栏`
 
 ### 批次 5：完整验收
 

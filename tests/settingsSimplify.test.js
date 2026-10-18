@@ -50,6 +50,7 @@ const bodyOf = (src, signature) => {
 
 const settings = read('views/Settings.vue')
 const settingsCode = stripComments(settings)
+const dataPane = read('components/settings/SettingsDataPane.vue')
 const app = read('App.vue')
 const modelPanel = stripComments(read('components/model/ModelPanel.vue'))
 const aiSessionMenu = stripComments(read('components/ai/AiSessionMenu.vue'))
@@ -204,7 +205,7 @@ describe('批次九 · 数据体检收成一行，但 /health 那一页不许跟
   })
 
   it('两处用法分得开：设置页传 collapsed，/health 不传', () => {
-    expect(settings).toMatch(/<DataCheckPanel\s+collapsed\s*\/>/)
+    expect(dataPane).toMatch(/<DataCheckPanel\s+collapsed\s*\/>/)
     const health = read('views/Health.vue')
     expect(health).toMatch(/<DataCheckPanel\s*\/>/)
     // 也不许用"看路由"来收放 —— 那会让 /health 的行为依赖路由表
@@ -257,8 +258,8 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(settings).not.toContain('startupAnim')
     expect(settings).not.toContain('handlePrefChange')
 
-    const exportBlock = settings.slice(settings.indexOf('name="export"'), settings.indexOf('name="autobackup"'))
-    expect(exportBlock).toContain('v-model="demoMode"')
+    const exportBlock = dataPane.slice(dataPane.indexOf('name="export"'), dataPane.indexOf('name="autobackup"'))
+    expect(exportBlock).toContain(':model-value="demoMode"')
     expect(exportBlock).toContain('演示模式（导出的档案打码）')
 
     const tierBlock = modelPanel.slice(modelPanel.indexOf('模型档位'), modelPanel.indexOf('tier-grid'))

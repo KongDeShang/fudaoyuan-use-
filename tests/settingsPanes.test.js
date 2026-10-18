@@ -35,6 +35,8 @@ const abs = (p) => resolve(SRC, p)
 
 const settings = read('views/Settings.vue')
 const template = settings.slice(0, settings.indexOf('<script setup>'))
+const dataPane = read('components/settings/SettingsDataPane.vue')
+const dataPaneTemplate = dataPane.slice(0, dataPane.indexOf('<script setup>'))
 
 /**
  * 注释抹成空白（保住行号）。
@@ -267,7 +269,7 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(aiPane).toContain('<NetPanel />')
     // 设置页这边带 `collapsed`（批次九把数据体检收成一行），所以按正则匹配开标签；
     // 上面 health 那一条逐字钉住 `<DataCheckPanel />` 恰好是"`/health` 没被收起"的反向证据。
-    expect(settings).toMatch(/<DataCheckPanel\b[^>]*\/>/)
+    expect(dataPane).toMatch(/<DataCheckPanel\b[^>]*\/>/)
     // 面板本体确实存在（不是只写了标签没建文件）
     expect(existsSync(abs('components/model/ModelPanel.vue'))).toBe(true)
     expect(existsSync(abs('components/settings/DataCheckPanel.vue'))).toBe(true)
@@ -280,9 +282,9 @@ describe('批次六 · 两处"出场条件"必须说得出理由', () => {
     expect(settings).not.toContain('showMigrationCard')
     expect(settings).not.toContain('recheckMigration')
 
-    const storage = template.slice(
-      template.indexOf('id="sec-storage"'),
-      template.indexOf('</el-card>', template.indexOf('id="sec-storage"'))
+    const storage = dataPaneTemplate.slice(
+      dataPaneTemplate.indexOf('id="sec-storage"'),
+      dataPaneTemplate.indexOf('</el-card>', dataPaneTemplate.indexOf('id="sec-storage"'))
     )
     expect(storage).toContain('v-if="showMigrationBackupRow"')
     expect(storage).toContain('{{ migrationBackupText }}')
@@ -303,13 +305,16 @@ describe('批次六 · 两处"出场条件"必须说得出理由', () => {
   })
 
   it('换机与备份卡：卡面留两个动词 + 更新前备份那一行（后路不能被折进详情）', () => {
-    expect(template).toContain('data-actions--primary')
-    expect(template).toContain('togglePreUpdate')
-    expect(template).toContain('{{ preUpdateLabel }}')
+    expect(dataPaneTemplate).toContain('data-actions--primary')
+    expect(dataPaneTemplate).toContain('togglePreUpdate')
+    expect(dataPaneTemplate).toContain('{{ preUpdateLabel }}')
     // 列表默认收起，但那一行话是卡面上的
     expect(settings).toMatch(/const preUpdateOpen = ref\(false\)/)
     // 恢复出厂在详情最底下，不跟"备份到文件"并排
-    const details = template.slice(template.indexOf('data-details'), template.indexOf('</el-card>', template.indexOf('data-details')))
+    const details = dataPaneTemplate.slice(
+      dataPaneTemplate.indexOf('data-details'),
+      dataPaneTemplate.indexOf('</el-card>', dataPaneTemplate.indexOf('data-details'))
+    )
     expect(details).toContain('danger-block')
     expect(details.indexOf('danger-block')).toBeGreaterThan(details.indexOf('log-retention'))
   })
@@ -319,9 +324,9 @@ describe('批次六 · 两处"出场条件"必须说得出理由', () => {
     // 也可以点上面的「立即备份一次」」这句话就成了"让人去找一个折起来的按钮"。
     // 这类错误测试断言不到（文案在 JS 里，按钮在模板里），只有看图才看得见 ——
     // 所以这条守的是"**那句话不许再提这个名字**"，而不是按钮本身。
-    const details = template.slice(
-      template.indexOf('data-details'),
-      template.indexOf('</el-collapse>', template.indexOf('data-details'))
+    const details = dataPaneTemplate.slice(
+      dataPaneTemplate.indexOf('data-details'),
+      dataPaneTemplate.indexOf('</el-collapse>', dataPaneTemplate.indexOf('data-details'))
     )
     expect(details).toContain('立即备份一次') // 按钮还在，只是折进去了
     const idle0 = settings.slice(settings.indexOf('上次自动备份：还没备份过'))
