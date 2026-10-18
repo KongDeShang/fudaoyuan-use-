@@ -258,7 +258,7 @@ export function guardRagNumbers(answer, context) {
  * @param {RagStore} [store]
  * @returns {Promise<Object|null>} answer（含 thinking）/ 检索为空或护栏不过或档位不足 → null
  */
-export async function tryRagAnswer(question, history = [], store, onThinkingStream = null) {
+export async function tryRagAnswer(question, history = [], store, onThinkingStream = null, onAnswerStream = null) {
   // 浏览器模式 / 档位不够：不走 RAG
   if (!llmAvailable()) return null
   try {
@@ -301,7 +301,9 @@ export async function tryRagAnswer(question, history = [], store, onThinkingStre
         if (!t) return
         thinking = (thinking || '') + t
         if (typeof onThinkingStream === 'function') onThinkingStream(t)
-      }
+      },
+      // 批次 3b：回答段增量实时交给界面（生成中的临时展示，最终仍过数字溯源护栏）
+      onChunk: (t) => { if (t && typeof onAnswerStream === 'function') onAnswerStream(t) }
     })
     if (!r || !r.ok || !r.text) return null
     raw = r.text.trim()

@@ -99,6 +99,12 @@ export const busySince = ref(0)
  * 摆出来。只是过程展示，不参与任何 guard / 校验，也不落盘。
  */
 export const liveThinking = ref('')
+/**
+ * 回答正文**流式**缓冲（批次 3b）：自由问答 / RAG 单次生成时，模型吐出的字实时
+ * 累积到这里，忙态气泡里先看到它长出来；生成结束、护栏核对通过后，最终消息
+ * 再以干净文本定型。它只是"生成中"的临时展示，不落盘、不参与任何校验结论。
+ */
+export const liveAnswer = ref('')
 /** 一个档位都没装（首启的常态 —— 安装包不随包带模型）：界面上把"有些复杂问题为什么答不了"直接说出来 */
 export const noModel = ref(false)
 
@@ -804,7 +810,7 @@ export function buildCasualPrompt(question, history = []) {
   return lines.join('\n')
 }
 
-export async function tryCasualChat(question, history = [], onThinkingStream = null) {
+export async function tryCasualChat(question, history = [], onThinkingStream = null, onAnswerStream = null) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
   if (!agentPriorityEnabled()) return null
@@ -827,7 +833,9 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
         if (!t) return
         thinking += t
         if (typeof onThinkingStream === 'function') onThinkingStream(t)
-      }
+      },
+      // 批次 3b：回答段增量实时交给界面（生成中的临时展示，最终仍以核对后的文本定型）
+      onChunk: (t) => { if (t && typeof onAnswerStream === 'function') onAnswerStream(t) }
     })
     if (!r || !r.ok || !r.text) return null
     raw = r.text.trim()
@@ -1186,6 +1194,8 @@ export async function sendMessage(text, opts = {}) {
   busySince.value = Date.now()
   // 新的一轮：上一轮的思考残片清掉，别串到这一轮的气泡里
   liveThinking.value = ''
+  // 上一轮的流式正文也清掉（同上）
+  liveAnswer.value = ''
 
   // 这一轮的中止信号：提问一开始就建好，覆盖"模型在想"到"字打完"整段。
   // 用户在**任何**一刻点停止都记在这个信号上（面板右上那个按钮，见 stopGenerating）：
@@ -1418,7 +1428,10 @@ export async function sendMessage(text, opts = {}) {
         // v2.4（1.2 RAG）：检索本机相关记录打包给模型，让模型基于**真实片段**回答。
         // 在纯闲聊之前 —— 有真数据可读时，先让模型读库（检索为空 / 档位不足 /
         // 护栏判定模型编了数，都返回 null 落到纯闲聊）。
-        const rag = await tryRagAnswer(q, history, store, (t) => { liveThinking.value += t })
+        // 批次 3a/3b：思考段与回答段各自实时累积到忙态气泡
+        const onThinkingStream = (t) => { liveThinking.value += t }
+        const onAnswerStream = (t) => { liveAnswer.value += t }
+        const rag = await tryRagAnswer(q, history, store, onThinkingStream, onAnswerStream)
         if (rag) {
           answer = rag
           viaModel = true
@@ -1426,7 +1439,7 @@ export async function sendMessage(text, opts = {}) {
           // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
           // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
           // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
-          const chat = await tryCasualChat(q, history, (t) => { liveThinking.value += t })
+          const chat = await tryCasualChat(q, history, onThinkingStream, onAnswerStream)
           if (chat) {
             answer = chat
             viaModel = true
@@ -1485,6 +1498,9 @@ export async function sendMessage(text, opts = {}) {
   // **必须 reactive()**：push 进 ref 数组的是原始对象，而本地这个 msg 变量一直指着那份原始对象 ——
   // 直接改它不触发更新，只会在别的 ref（busy）恰好同轮变化时"顺带"重渲染出来，
   // 看着能用，其实是碰运气。包成响应式后，本地变量就是模板 v-for 读到的那一个代理。
+  // 批次 3b：这一轮的回答是否已经**流式**显示过。流式过就不再演一遍打字机 ——
+  // 否则用户会看到同一段字先长出来、消失、再从头发一遍。
+  const streamed = !!String(liveAnswer.value || '').trim()
   const msg = reactive({
     id: ++msgCounter,
     role: 'assistant',
@@ -1643,7 +1659,7 @@ export async function sendMessage(text, opts = {}) {
     }, shownText, {
       // 用户在模型还在想的时候就按过停止了（信号已中止）：不再演一遍打字机，
       // 结论整段上屏 —— 那一句"停止"要一直算数到这一轮的结尾。
-      charDelay: tw.charDelay ?? (ctrl.signal.aborted ? 0 : 14),
+      charDelay: tw.charDelay ?? ((ctrl.signal.aborted || streamed) ? 0 : 14),
       maxTypedChars: tw.maxTypedChars ?? 160,
       // 思考过程先出完（稍慢一拍），结论才开始
       startDelay: tw.startDelay ?? (thinkSteps > 1 ? TRACE_STEP_MS * (thinkSteps - 1) : 0),
@@ -1658,6 +1674,9 @@ export async function sendMessage(text, opts = {}) {
   } finally {
     busy.value = false
     waitPhase.value = 'idle'
+    // 流式缓冲只服务于"生成中"的忙态气泡；定型后清掉，别让下一轮/下一次渲染读到旧字。
+    liveAnswer.value = ''
+    liveThinking.value = ''
     // 这一轮的信号到此为止：不清掉的话，下一次点「停止」会去 abort 一个早就
     // 结束的信号（abort 一个已结束的信号不报错，但 `typing` 会谎报成 true）。
     if (typingAbort === ctrl) typingAbort = null

@@ -28,8 +28,9 @@ describe('思考流式接线', () => {
   })
 
   it('自由问答 / RAG 都把思考段增量喂进流式缓冲', () => {
-    expect(chat).toMatch(/tryCasualChat\(q, history, \(t\) => \{ liveThinking\.value \+= t \}\)/)
-    expect(chat).toMatch(/tryRagAnswer\(q, history, store, \(t\) => \{ liveThinking\.value \+= t \}\)/)
+    expect(chat).toContain('const onThinkingStream = (t) => { liveThinking.value += t }')
+    expect(chat).toContain('tryRagAnswer(q, history, store, onThinkingStream, onAnswerStream)')
+    expect(chat).toContain('tryCasualChat(q, history, onThinkingStream, onAnswerStream)')
     expect(rag).toContain('onThinkingStream')
   })
 

@@ -75,6 +75,22 @@ describe('waitingStatus：六类等待文案', () => {
     expect(s.kind).toBe('model-thinking')
   })
 
+  it('正文开始流式：推进到"正在输入回答"', () => {
+    const s = waitingStatus({
+      ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'generating', answerStarted: true
+    })
+    expect(s.kind).toBe('model-answering')
+    expect(s.text).toContain('输入')
+  })
+
+  it('正文已开始优先于"深度思考"（思考已经结束才轮到正文）', () => {
+    const s = waitingStatus({
+      ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'generating',
+      thinkingStarted: true, answerStarted: true
+    })
+    expect(s.kind).toBe('model-answering')
+  })
+
   it('模型失败 / 不可用：说"改用本机数据回答"', () => {
     for (const state of ['failed', 'unavailable']) {
       const s = waitingStatus({ ...base, busy: true, waitPhase: 'model', noModel: false, llmState: state })

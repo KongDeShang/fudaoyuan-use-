@@ -596,6 +596,12 @@
             <div class="ans-think__live-head">正在深度思考</div>
             <div class="ans-think__live-body">{{ liveThinking }}</div>
           </div>
+          <!-- 批次 3b：回答正文边生成边显示。写清"完成后会核对"——
+               这段是**生成中**的临时展示，最终答案仍会过护栏再定型。 -->
+          <div v-if="liveAnswer" class="ans-live">
+            <div class="ans-live__label">正在生成，完成后会核对</div>
+            <div class="ans-live__text">{{ liveAnswer }}</div>
+          </div>
           <div class="typing-indicator" role="status" aria-live="polite">
             <span class="typing-indicator__text">{{ waiting.text }}</span>
             <span class="typing-indicator__dots" aria-hidden="true">
@@ -680,7 +686,7 @@ import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating,
-  waitPhase, busySince, llmState, liveThinking,
+  waitPhase, busySince, llmState, liveThinking, liveAnswer,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession
@@ -1096,7 +1102,8 @@ const waiting = computed(() => waitingStatus({
   llmState: llmState.value,
   noModel: noModel.value,
   elapsedMs: nowMs.value - busySince.value,
-  thinkingStarted: !!liveThinking.value
+  thinkingStarted: !!liveThinking.value,
+  answerStarted: !!liveAnswer.value
 }))
 
 /**
@@ -2156,6 +2163,30 @@ async function openReport (msg) {
   white-space: pre-wrap;
   overflow-wrap: break-word;
   max-height: 160px;
+  overflow-y: auto;
+}
+
+/* 批次 3b：回答正文流式 —— 生成中的临时块，做完核对后由最终气泡接替。 */
+.ans-live {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm, 8px);
+  background: var(--card-2, #fafafa);
+  border: 1px dashed var(--line, #e5e5e5);
+}
+.ans-live__label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-mute);
+  margin-bottom: 4px;
+}
+.ans-live__text {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  max-height: 220px;
   overflow-y: auto;
 }
 
