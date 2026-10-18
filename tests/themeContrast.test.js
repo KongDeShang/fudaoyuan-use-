@@ -75,5 +75,17 @@ describe('配色对比度：文字必须过 4.5:1（WCAG AA）', () => {
         expect(rc, label + ' ' + t + ' 对卡片底只有 ' + rc.toFixed(2)).toBeGreaterThanOrEqual(4.5)
       }
     })
+
+    it(label + '：AI 回答气泡底上的文字色也达标', () => {
+      const bg = toRgb(map['--bg'], map)
+      // 深色气泡是半透明叠底：必须先合成到 --bg 上再算（同 --card 的处理）
+      const bubble = toRgb(map['--chat-ai-bubble-bg'], map, bg)
+      expect(bubble, label + ' 的 --chat-ai-bubble-bg 解析不出来').toBeTruthy()
+      for (const t of ['--text-1', '--text-2', '--text-3', '--text-mute']) {
+        const c = toRgb(map[t], map, bg)
+        const r = contrast(c, bubble)
+        expect(r, `${label} ${t} 对 AI 气泡底只有 ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
   }
 })

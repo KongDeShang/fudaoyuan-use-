@@ -140,6 +140,7 @@
              所以润色块的标签上写着"仅供参考"，而复制结论 / 转待办 / 报告页
              一律只取 authority（见 narrate.js 顶部那两条取舍）。 -->
         <div v-if="msg.role === 'assistant'" class="chat-msg__content">
+          <div class="chat-msg__bubble">
           <!-- 思考过程在结论**上面**（2.3.1.2）：先看到"它怎么算的"，再看结论。
                时序上打字机等思考过程渐显完才开打，位置上同样先思考后结论 ——
                两条都指向同一个阅读顺序，不能一个说先一个说后。 -->
@@ -536,6 +537,7 @@
           <!-- 回退/停止的如实说明。空串表示不必提示（浏览器预览、没什么可润色）。 -->
           <div v-if="msg.note" class="chat-msg__note">
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
+          </div>
           </div>
 
           <div class="chat-msg__foot">
@@ -1415,8 +1417,26 @@ async function openReport (msg) {
 .ai-panel--compact .chat-msg__content { max-width: 86%; }
 .chat-msg__text { padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; }
 .ai-panel--compact .chat-msg__text { padding: 8px 12px; font-size: 13px; }
-.chat-msg--user .chat-msg__text { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
-.chat-msg--assistant .chat-msg__text { background: var(--card-2, #fafafa); color: var(--text-1); }
+.chat-msg--user .chat-msg__text { background: var(--accent); color: #fff; border-radius: 14px; border-bottom-right-radius: 6px; }
+.chat-msg--assistant .chat-msg__text { background: transparent; color: var(--text-1); }
+
+/* 批次 6：整条助手回答（正文 + 卡片 + 润色 + 下一步）收进**一个**气泡。
+   以前只有正文那几行有底色，其余全悬在外面，整条回答看起来是碎的。
+   底色 / 边框 / 圆角 / 阴影全部走 tokens.css 的 --chat-ai-bubble-*，深浅两态各一套。
+   左上角收小（--chat-ai-bubble-corner）是给头像那边留的"对话尾巴"。 */
+.chat-msg__bubble {
+  padding: 14px 16px;
+  background: var(--chat-ai-bubble-bg);
+  border: 1px solid var(--chat-ai-bubble-line);
+  border-radius: var(--chat-ai-bubble-radius);
+  border-top-left-radius: var(--chat-ai-bubble-corner);
+  box-shadow: var(--chat-ai-bubble-shadow);
+}
+.ai-panel--compact .chat-msg__bubble {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border-top-left-radius: 6px;
+}
 
 /* 搜索命中：气泡描边（accent 色）。**必须放在 .chat-msg__content 原规则之后** ——
    aiLayout.test.js 抓的是文件里第一条 `.chat-msg__content {` 规则块，插在它前面
@@ -1486,12 +1506,12 @@ async function openReport (msg) {
   letter-spacing: 0.04em;
 }
 
-/* —— 回答块：权威结论用淡蓝底区分（2.3.4 去掉了左侧竖线，靠底色区分两块）—— */
+/* —— 回答块：整条回答已经有气泡底（批次 6），权威结论不再叠第二层底色 —— */
 .ans-block { margin-bottom: 8px; }
 .ans-block--authority .chat-msg__text {
-  border-radius: 8px;
-  background: var(--accent-soft, rgba(107,138,255,0.08));
-  padding-left: 10px;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
 }
 .ans-label {
   display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
@@ -1505,6 +1525,7 @@ async function openReport (msg) {
      两块并排给人对照时，先看的必须是有数字那份。 —— */
 .ans-block--narration .chat-msg__text {
   border-radius: 8px;
+  background: var(--card-2, #fafafa);
   color: var(--text-2, #555);
 }
 .ans-block--narration .ans-label { color: var(--text-3); }

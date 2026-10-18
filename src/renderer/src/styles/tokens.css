@@ -160,7 +160,7 @@
   --text-1: #111111;
   --text-2: #444444;
   --text-3: #6e6e6e; /* 5.10：比 mute 深一档，两级弱文字要能分出来 */
-  --text-mute: #767676; /* 4.54：刚好过线的最浅一档 */
+  --text-mute: #707070; /* 4.95（白底）/ 4.66（AI 气泡底）：最浅一档也要过 AA */
 
   --danger: #e53e3e;
   --success-ink: #2d7a5a;
@@ -178,6 +178,14 @@
 
   --sh: 0 1px 3px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
   --sh-lg: 0 4px 12px rgba(0,0,0,.08), 0 16px 40px rgba(0,0,0,.06);
+
+  /* AI 回答气泡（批次 6）：整条回答一块底，圆润、有质感。
+     浅色取冷灰蓝（介于画布与卡片之间），边框极淡，阴影只做"浮起 1px"。 */
+  --chat-ai-bubble-bg: #f7f8fb;
+  --chat-ai-bubble-line: rgba(59,91,219,0.08);
+  --chat-ai-bubble-radius: 16px;
+  --chat-ai-bubble-corner: 6px;
+  --chat-ai-bubble-shadow: 0 1px 3px rgba(0,0,0,0.05);
 }
 
 /* ============================================================
@@ -240,6 +248,13 @@
 
   --sh: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.2);
   --sh-lg: 0 4px 12px rgba(0,0,0,.3), 0 16px 40px rgba(0,0,0,.25);
+
+  /* AI 回答气泡（深色）：抬升表面 + 极淡边，阴影更弱（深色下重阴影会脏）。 */
+  --chat-ai-bubble-bg: rgba(255,255,255,0.05);
+  --chat-ai-bubble-line: rgba(255,255,255,0.08);
+  --chat-ai-bubble-radius: 16px;
+  --chat-ai-bubble-corner: 6px;
+  --chat-ai-bubble-shadow: 0 1px 2px rgba(0,0,0,0.18);
 }
 
 /* ===== Element Plus 主题变量覆盖 ===== */
