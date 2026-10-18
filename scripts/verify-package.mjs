@@ -164,9 +164,10 @@ for (const dir of dirs) {
       if (gone.length) { console.log(`  ✗ ${src} 有而包里没有：${gone.join('、')}`); failed++ }
     }
 
-    // 3) 演示数据不该出现在发行包里（它只在测试与"生成示例数据"里用）
-    const leaked = inPack.filter(p => /^dist\/.*demo/i.test(p))
-    if (leaked.length) console.log(`  ! 可疑：${leaked.join('、')}`)
+    // 3) 演示数据生成器 v2.5.1 起改为按需加载：demo 相关 chunk **必须留在包里**，
+    //    等用户点「生成演示数据」时才加载。因此「包里不该有 demo 文件」这条旧检查
+    //    已过时（它会把按需 chunk 误报为可疑）。首屏是否误引入 demo 由
+    //    scripts/check-bundle.mjs 与 tests/demoLazyLoading.test.js 双重守护。
 
     // 3a) OCR 只能保留一份：Vite 打到 dist/ 里的按需 API chunk，加 resources/ocr 下的
     //     worker/core/语言包。tesseract.js 若仍是 production dependency，electron-builder
