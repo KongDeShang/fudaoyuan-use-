@@ -29,7 +29,7 @@
  *    "改一处忘一处"的老路上 —— 而这次的后果是"抽屉里能填、导入进来落到了别的键"。
  */
 import { RECORD_EDITOR_FIELDS } from './recordEditorFields'
-import { normalizeStudent } from './normalize'
+import { normalizeStudent, normalizeTalk } from './normalize'
 import { uid, today } from './dates'
 import { dayValue, periodValue } from './schedule'
 import { buildScheduleGrid } from './scheduleGrid'
@@ -394,6 +394,152 @@ function validatePsych(rec) {
   return null
 }
 
+/* ── 谈话 / 考勤 / 处分：高频栏目导入（批次 C） ── */
+
+const TALK_ALIASES = {
+  studentNo: ['学号', '学生学号'],
+  studentName: ['姓名', '学生姓名', '学生'],
+  date: ['日期', '谈话日期'],
+  way: ['方式', '谈话方式'],
+  topic: ['主题', '谈话主题'],
+  content: ['内容', '谈话内容'],
+  assessment: ['研判', '研判分析'],
+  measures: ['措施', '后续措施'],
+  followUp: ['需回访', '是否回访'],
+  followUpDate: ['回访日期', '回访时间']
+}
+const TALK_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001' },
+  { key: 'studentName', label: '姓名', example: '张三', required: true },
+  { key: 'date', label: '日期', example: '2026-10-08', required: true },
+  { key: 'way', label: '方式', example: '面谈' },
+  { key: 'topic', label: '主题', example: '开学适应', required: true },
+  { key: 'content', label: '内容', example: '' },
+  { key: 'assessment', label: '研判', example: '' },
+  { key: 'measures', label: '措施', example: '' },
+  { key: 'followUp', label: '需回访', example: '否' },
+  { key: 'followUpDate', label: '回访日期', example: '' }
+]
+
+/**
+ * 谈话的导入归一 = 全站那份 normalizeTalk + 保留「学号」这一列。
+ *
+ * normalizeTalk 是固定形状（手录 / AI 写工具共用），它不落 studentNo —— 那是**刻意的**：
+ * 谈话记录里不存一份会过期的学号副本。但导入时学号要**先留着**用来认人
+ * （与成绩一样：谁 + 哪一列），认完再由 importRows 的 prepareRow 删掉。
+ * 所以这里包一层，只把学号接进来，不把它写进任何一条谈话记录。
+ */
+function normalizeTalkImport(raw) {
+  const rec = normalizeTalk(raw)
+  rec.studentNo = String(raw?.studentNo ?? '').trim()
+  return rec
+}
+
+const ATTENDANCE_ALIASES = {
+  studentNo: ['学号', '学生学号'],
+  studentName: ['姓名', '学生姓名', '学生'],
+  type: ['类型', '考勤类型', '请假类型'],
+  startDate: ['开始日期', '起始日期', '日期'],
+  endDate: ['结束日期', '截止日期'],
+  startPeriod: ['开始节次', '起始节次', '节次'],
+  endPeriod: ['结束节次', '截止节次'],
+  course: ['课程', '课程名称'],
+  reason: ['理由', '原因', '说明', '请假理由']
+}
+const ATTENDANCE_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001' },
+  { key: 'studentName', label: '姓名', example: '张三', required: true },
+  { key: 'type', label: '类型', example: '请假' },
+  { key: 'startDate', label: '开始日期', example: '2026-10-08', required: true },
+  { key: 'endDate', label: '结束日期', example: '2026-10-08' },
+  { key: 'startPeriod', label: '开始节次', example: '1' },
+  { key: 'endPeriod', label: '结束节次', example: '2' },
+  { key: 'course', label: '课程', example: '' },
+  { key: 'reason', label: '理由', example: '' }
+]
+
+function normalizeAttendance(raw) {
+  const out = {}
+  for (const [k, v] of Object.entries(raw || {})) out[k] = typeof v === 'string' ? v.trim() : v
+  out.endDate = out.endDate || out.startDate
+  out.type = out.type || '请假'
+  // 节次缺省按第 1 节（教务表常不写节次）：先定开始节次、再让结束节次退回它，
+  // 这样主键（谁 + 哪天 + 第几节 + 类型）永远算得出来，一行也不至于「归档不了」。
+  // 有值就转数字，转不动的（'上午'）**保留原文**交给 validate 报出来 ——
+  // 转成 NaN 的话，用户会看到「NaN 不是数字」，想不起自己写的是「上午」。
+  out.startPeriod = normalizePeriod(out.startPeriod, 1)
+  out.endPeriod = normalizePeriod(out.endPeriod, out.startPeriod)
+  out.id = out.id || uid('att')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+/** 节次：空 → 缺省值；纯数字 → 转数字；其余原文保留（validate 报原话） */
+function normalizePeriod(value, fallback) {
+  const s = String(value ?? '').trim()
+  if (!s) return fallback
+  return /^\d+$/.test(s) ? Number(s) : s
+}
+
+function validateAttendance(rec) {
+  if (!rec.startDate) return '没有开始日期'
+  for (const [k, label] of [['startPeriod', '开始节次'], ['endPeriod', '结束节次']]) {
+    const v = rec[k]
+    if (v === '' || v == null) return `${label}不能为空`
+    if (!/^\d+$/.test(String(v).trim())) return `${label}「${v}」不是数字`
+    if (Number(v) < 1 || Number(v) > 10) return `${label}要在 1~10 之间`
+  }
+  // 结束节次不能早于开始节次：区间反过来在页面上就是一张空矩形（记录看不见，列表却还显示着）
+  if (Number(rec.endPeriod) < Number(rec.startPeriod)) return '结束节次不能早于开始节次'
+  return null
+}
+
+/** 谈话这一行能不能用：主题列入身份，不能空（空主题的谈话在"导出→导入"时会认不出自己） */
+function validateTalk(rec) {
+  if (!String(rec.topic || '').trim()) return '没有主题'
+  return null
+}
+
+const DISCIPLINE_ALIASES = {
+  studentNo: ['学号', '学生学号'],
+  studentName: ['姓名', '学生姓名', '学生'],
+  date: ['日期', '处分日期'],
+  type: ['处分类型', '类型'],
+  reason: ['原因', '处分原因'],
+  description: ['描述', '事由', '情况说明'],
+  measures: ['教育措施', '措施', '处理措施'],
+  reportStatus: ['改过报告', '报告状态'],
+  status: ['状态', '当前状态'],
+  notes: ['备注', '说明']
+}
+const DISCIPLINE_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001' },
+  { key: 'studentName', label: '姓名', example: '张三', required: true },
+  { key: 'date', label: '日期', example: '2026-10-08', required: true },
+  { key: 'type', label: '处分类型', example: '警告' },
+  { key: 'reason', label: '原因', example: '' },
+  { key: 'description', label: '描述', example: '' },
+  { key: 'measures', label: '教育措施', example: '' },
+  { key: 'reportStatus', label: '改过报告', example: '不要求' },
+  { key: 'status', label: '状态', example: '生效中' },
+  { key: 'notes', label: '备注', example: '' }
+]
+
+function normalizeDiscipline(raw) {
+  const out = {}
+  for (const [k, v] of Object.entries(raw || {})) out[k] = typeof v === 'string' ? v.trim() : v
+  out.type = out.type || '警告'
+  out.status = out.status || '生效中'
+  out.reportStatus = out.reportStatus || '不要求'
+  out.id = out.id || uid('disc')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+function validateDiscipline(rec) {
+  if (!String(rec.date || '').trim()) return '没有日期'
+  return null
+}
+
 export const DATA_SHEETS = {
   students: {
     collection: 'students',
@@ -417,6 +563,60 @@ export const DATA_SHEETS = {
     exportSensitive: STUDENT_EXPORT_SENSITIVE,
     /** 字段定义：学生不是 RECORD_EDITOR_FIELDS 的域（它不是"挂在学生上的记录"） */
     fields: null
+  },
+
+  talks: {
+    collection: 'talks',
+    label: '谈话记录',
+    fields: RECORD_EDITOR_FIELDS.talks.fields,
+    aliases: TALK_ALIASES,
+    student: true,
+    /** 一条谈话 = 谁 + 哪天 + 什么主题；三样都非空才算完整一条 */
+    key: ['studentName', 'date', 'topic'],
+    keyAll: true,
+    normalize: normalizeTalkImport,
+    validate: validateTalk,
+    idPrefix: 'talk',
+    template: TALK_COLUMNS,
+    templateSensitive: [],
+    export: TALK_COLUMNS,
+    exportSensitive: []
+  },
+
+  attendance: {
+    collection: 'attendance',
+    label: '考勤记录',
+    fields: RECORD_EDITOR_FIELDS.attendance.fields,
+    aliases: ATTENDANCE_ALIASES,
+    student: true,
+    /** 一条考勤 = 谁 + 哪天开始 + 第几节开始 + 什么类型 */
+    key: ['studentName', 'startDate', 'startPeriod', 'type'],
+    keyAll: true,
+    normalize: normalizeAttendance,
+    validate: validateAttendance,
+    idPrefix: 'att',
+    template: ATTENDANCE_COLUMNS,
+    templateSensitive: [],
+    export: ATTENDANCE_COLUMNS,
+    exportSensitive: []
+  },
+
+  discipline: {
+    collection: 'discipline',
+    label: '处分记录',
+    fields: RECORD_EDITOR_FIELDS.discipline.fields,
+    aliases: DISCIPLINE_ALIASES,
+    student: true,
+    /** 一条处分 = 谁 + 哪天 + 什么处分类型 */
+    key: ['studentName', 'date', 'type'],
+    keyAll: true,
+    normalize: normalizeDiscipline,
+    validate: validateDiscipline,
+    idPrefix: 'disc',
+    template: DISCIPLINE_COLUMNS,
+    templateSensitive: [],
+    export: DISCIPLINE_COLUMNS,
+    exportSensitive: []
   },
 
   scores: {

@@ -40,6 +40,10 @@
         <el-button type="primary" size="small" @click="openTimeLeave">
           <el-icon><Calendar /></el-icon> 按时间段请假
         </el-button>
+        <el-button size="small" @click="openImport">
+          <el-icon><Upload /></el-icon> 导入考勤
+        </el-button>
+        <el-button size="small" link type="primary" @click="downloadTemplate">下载模板</el-button>
       </div>
     </div>
 
@@ -258,6 +262,7 @@
       :model-value="bulkForm"
       @submit="onBulkSubmit"
     />
+    <ImportDialog v-model="importOpen" collection="attendance" />
   </div>
 </template>
 
@@ -278,8 +283,17 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
+
+const importOpen = ref(false)
+function openImport() { importOpen.value = true }
+function downloadTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.attendance)) ElMessage.success('模板已下载')
+}
 
 const filterClass = ref('')
 

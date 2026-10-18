@@ -21,6 +21,10 @@
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增处分
         </el-button>
+        <el-button @click="openImport">
+          <el-icon><Upload /></el-icon> 导入处分
+        </el-button>
+        <el-button link type="primary" @click="downloadTemplate">下载模板</el-button>
       </div>
     </div>
 
@@ -149,6 +153,7 @@
     </el-drawer>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑处分' : '新增处分'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
+    <ImportDialog v-model="importOpen" collection="discipline" />
   </div>
 </template>
 
@@ -170,8 +175,17 @@ import ClassGrid from '../components/class/ClassGrid.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
+import ImportDialog from '../components/import/ImportDialog.vue'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
+
+const importOpen = ref(false)
+function openImport() { importOpen.value = true }
+function downloadTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.discipline)) ElMessage.success('模板已下载')
+}
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('discipline', { filterClass: '', viewMode: 'class' })

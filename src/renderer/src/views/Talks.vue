@@ -37,6 +37,10 @@
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增谈话
         </el-button>
+        <el-button @click="openImport">
+          <el-icon><Upload /></el-icon> 导入谈话
+        </el-button>
+        <el-button link type="primary" @click="downloadTemplate">下载模板</el-button>
       </div>
     </div>
 
@@ -216,6 +220,7 @@
         </el-button>
       </template>
     </EditorModal>
+    <ImportDialog v-model="importOpen" collection="talks" />
   </div>
 </template>
 
@@ -245,10 +250,19 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+
+const importOpen = ref(false)
+function openImport() { importOpen.value = true }
+function downloadTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.talks)) ElMessage.success('模板已下载')
+}
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('talks', { filterClass: '', searchQuery: '', filterWay: '' })

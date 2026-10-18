@@ -281,10 +281,10 @@
 
 ### 批次 C：高频栏目导入模板
 
-- [ ] C1 attendance / talks / discipline 各建 DATA_SHEETS 声明
-- [ ] C2 对应页面接 ImportDialog + 下载模板
-- [ ] C3 补测试并提交
-- [ ] Checkpoint：`feat(import): 考勤/谈话/处分批量导入模板`
+- [x] C1 attendance / talks / discipline 各建 DATA_SHEETS 声明
+- [x] C2 对应页面接 ImportDialog + 下载模板
+- [x] C3 补测试并提交
+- [x] Checkpoint：`feat(import): 考勤/谈话/处分批量导入模板`
 
 ### 批次 B：新增字段向导（学生 · 全文本第一版）
 
