@@ -37,6 +37,7 @@ const settings = read('views/Settings.vue')
 const template = settings.slice(0, settings.indexOf('<script setup>'))
 const dataPane = read('components/settings/SettingsDataPane.vue')
 const dataPaneTemplate = dataPane.slice(0, dataPane.indexOf('<script setup>'))
+const profilePane = read('components/settings/SettingsProfilePane.vue')
 
 /**
  * 注释抹成空白（保住行号）。
@@ -126,6 +127,12 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     expect(SEARCH_SECTIONS_BLOCK).toContain("title: '班级与学期'")
     expect(SEARCH_SECTIONS_BLOCK).toContain('学期 摸排')
   })
+
+  it('搜索高亮能命中子组件里的卡片（规则不能留在 scoped 里）', () => {
+    const globalStyle = settings.slice(settings.lastIndexOf('<style>'))
+    expect(globalStyle).toContain('.settings-card--flash')
+    expect(globalStyle).toContain('@keyframes settings-flash')
+  })
 })
 
 describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在', () => {
@@ -176,7 +183,8 @@ describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在',
   })
 
   it('身份卡上的「去班级清单」先切栏再滚动（并栏后这一步改为"保证地址栏与刷新后仍在这一栏"）', () => {
-    const fn = settings.slice(settings.indexOf('async function focusClassCard'), settings.indexOf('onMounted('))
+    expect(settings).toContain('<SettingsProfilePane')
+    const fn = profilePane.slice(profilePane.indexOf('async function focusClassCard'))
     expect(fn).toContain("await router.replace({ query: { ...route.query, tab: 'profile' } })")
     expect(fn).toContain('await nextTick()')
     expect(fn.indexOf('nextTick')).toBeLessThan(fn.indexOf('scrollIntoView'))

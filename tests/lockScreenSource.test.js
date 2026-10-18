@@ -26,6 +26,7 @@ const read = (rel) => readFileSync(join(RENDERER_SRC, rel), 'utf8')
 
 const LOCK_SCREEN = read('components/startup/LockScreen.vue')
 const SETTINGS = read('views/Settings.vue')
+const PROFILE = read('components/settings/SettingsProfilePane.vue')
 const EBRIDGE_SRC = read('utils/ebridge.js')
 const LOCK_PREVIEW = readFileSync(join(here, '..', 'src', 'renderer', 'public', 'lock-preview.html'), 'utf8')
 // 取到**最后一个** </template>：组件里有若干内层 `<template v-if>`，
@@ -42,8 +43,8 @@ describe('界面锁：不许再承诺不存在的东西', () => {
   })
 
   it('全渲染层只有一处「应用锁」字样，且它确实存在（设置卡 id = sec-lock）', () => {
-    expect(SETTINGS).toContain('id="sec-lock"')
-    expect(SETTINGS).toContain('界面锁')
+    expect(PROFILE).toContain('id="sec-lock"')
+    expect(PROFILE).toContain('界面锁')
     // 设置搜索里也要找得到（否则等于"藏起来了"）
     expect(SETTINGS).toMatch(/sec-lock[\s\S]{0,120}锁/)
   })
@@ -110,8 +111,8 @@ describe('界面锁：设置页真的能开 / 改 / 关（这是审计里"无法
     expect(SETTINGS).toContain('openLockForm')          // 表单状态机
     expect(SETTINGS).toContain('setLockPin')
     expect(SETTINGS).toContain('clearLockPin')          // 这条以前全库零调用
-    expect(SETTINGS).toContain("openLockForm('change')")
-    expect(SETTINGS).toContain("openLockForm('clear')")
+    expect(PROFILE).toContain("openLockForm('change')")
+    expect(PROFILE).toContain("openLockForm('clear')")
   })
 
   it('退避期如实显示成"等 N 秒"（不许一律说成 PIN 不正确）', () => {

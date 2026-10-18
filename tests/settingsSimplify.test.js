@@ -53,6 +53,7 @@ const settingsCode = stripComments(settings)
 const dataPane = read('components/settings/SettingsDataPane.vue')
 const aboutPane = read('components/settings/SettingsAboutPane.vue')
 const aboutTemplate = aboutPane.slice(0, aboutPane.indexOf('<script setup>'))
+const profilePane = read('components/settings/SettingsProfilePane.vue')
 const app = read('App.vue')
 const modelPanel = stripComments(read('components/model/ModelPanel.vue'))
 const aiSessionMenu = stripComments(read('components/ai/AiSessionMenu.vue'))
@@ -230,19 +231,19 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
   )
 
   it('「保存学期设置」按钮已删（watch(settingsForm) 对全部字段 500ms 即改即存）', () => {
-    expect(settings).not.toContain('保存学期设置')
+    expect(profilePane).not.toContain('保存学期设置')
     // 留一行话告诉用户"不用点保存"，别让页面看起来像"没保存"
-    expect(settings).toContain('改动自动保存')
+    expect(profilePane).toContain('改动自动保存')
   })
 
   it('班级清单与学期摸排合成一张「班级与学期」卡', () => {
-    expect(settings).toContain('id="sec-class"')
-    expect(settings).not.toContain('id="sec-semester"')
-    expect(settings).not.toContain("title: '学期与摸排'")
+    expect(profilePane).toContain('id="sec-class"')
+    expect(profilePane).not.toContain('id="sec-semester"')
+    expect(profilePane).not.toContain("title: '学期与摸排'")
 
-    const classBlock = template.slice(
-      template.indexOf('id="sec-class"'),
-      template.indexOf('</el-card>', template.indexOf('id="sec-class"'))
+    const classBlock = profilePane.slice(
+      profilePane.indexOf('id="sec-class"'),
+      profilePane.indexOf('</el-card>', profilePane.indexOf('id="sec-class"'))
     )
     expect(classBlock).toContain('🏫 班级与学期')
     expect(classBlock).toContain('class-term-panel')

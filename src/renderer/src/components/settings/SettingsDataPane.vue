@@ -5,7 +5,6 @@
  * ================================================== */
 
 <template>
-  <div class="settings-data-pane">
         <!-- 账户与授权（批次六压缩成一行）搬去了第 4 栏「授权与帮助」，见文末那张卡；
              这一栏从「换机与备份」开始。 -->
         <!-- 毕业归档卡 2026-10-06 整卡搬去「往届毕业生」页（见
@@ -327,7 +326,6 @@
              `/health` 那一页不传 ⇒ 保持完整展开 —— 默认值 false 就是这条边界。 -->
         <DataCheckPanel collapsed />
 
-        </div>
 </template>
 <script setup>
 import { toRefs } from 'vue'

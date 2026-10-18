@@ -5,8 +5,6 @@
  * ================================================== */
 
 <template>
-  <div class="settings-about-pane">
-
         <!-- 授权与升级（批次六压缩）。
              原先卡面是：状态块三行 + 四个按钮（含"提前结束试用"与"查看专业版能力"）
              + 一个折叠的档位矩阵 + 一行版本号。现在压成"一行状态 + 两个按钮"：
@@ -245,8 +243,6 @@
             @copy-feedback-json="copyFeedbackJson"
           />
         </el-card>
-      
-  </div>
 </template>
 
 <script setup>

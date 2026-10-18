@@ -477,5 +477,8 @@
 - [x] 16.1 关于栏独立成 SettingsAboutPane（授权 / 帮助反馈 / 更新 / 详细信息）
 - [x] 16.1.1 源码守卫改读子组件，verify + visual:check + smoke
 - [x] Checkpoint：`refactor(settings): 拆分关于栏组件`
-- [ ] 16.2 个人与安全栏独立（基本信息 / 班级学期 / 界面锁）
-- [ ] 16.3 最终完整验收与提交
+- [x] 16.2 个人与安全栏独立成 SettingsProfilePane（基本信息 / 班级学期 / 界面锁）
+- [x] 16.2.1 子组件保持多根节点，复刻原 flex 布局；设置搜索高亮改全局规则以跨组件生效
+- [x] 16.2.2 源码守卫改读子组件，verify + visual:check + smoke
+- [x] 16.3 最终完整验收与提交
+- [x] Checkpoint：`refactor(settings): 拆分个人与安全栏`
