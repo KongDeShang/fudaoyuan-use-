@@ -13,7 +13,7 @@
     -->
     <div v-if="collapsed" class="health-summary">
       <span class="health-summary__ico" aria-hidden="true">🩺</span>
-      <span class="health-summary__grade">{{ report.grade }}</span>
+      <span class="health-summary__grade">{{ qualityGrade }}</span>
       <span class="health-summary__score">健康度 {{ scorePct }}</span>
       <span class="health-summary__hint">{{ summaryHint }}</span>
       <button
@@ -34,18 +34,21 @@
     -->
     <div v-if="!collapsed || expanded" id="health-detail">
       <div class="page-header">
-        <h2 class="page-title">数据体检</h2>
+        <h2 class="page-title">数据质量中心</h2>
         <div class="header-actions">
           <el-button size="small" @click="reload">
             <el-icon><Refresh /></el-icon> 重新体检
           </el-button>
-          <el-button type="primary" size="small" :disabled="!orphanTotal" @click="runBackfill">
-            <el-icon><MagicStick /></el-icon> 一键回填无主记录
+          <el-button size="small" :disabled="!qualityIssues.length" @click="exportIssues">
+            <el-icon><Download /></el-icon> 导出问题清单
+          </el-button>
+          <el-button type="primary" size="small" :disabled="!canBackfill" @click="runBackfill">
+            <el-icon><MagicStick /></el-icon> 一键回填关联
           </el-button>
         </div>
       </div>
 
-      <!-- 健康概览 -->
+      <!-- 健康概览：仍然保留一个总分，但数字全部来自问题清单，不再另算一套 -->
       <div class="health-hero">
         <div class="health-hero__score">
           <el-progress type="dashboard" :percentage="scorePct" :width="132" :stroke-width="10">
@@ -58,11 +61,11 @@
           </el-progress>
         </div>
         <div class="health-hero__info">
-          <div class="health-hero__grade">{{ report.grade }}</div>
+          <div class="health-hero__grade">{{ qualityGrade }}</div>
           <div class="health-hero__desc">
             体检范围：{{ report.totalStudents }} 名学生、{{ report.scopeCount }} 个记录栏目
-            <template v-if="report.issueKinds === 0">，未发现缺口。</template>
-            <template v-else>，共发现 {{ report.issueKinds }} 类问题。</template>
+            <template v-if="qualitySummary.total === 0">，未发现质量问题。</template>
+            <template v-else>，共发现 {{ qualitySummary.total }} 类问题。</template>
           </div>
           <div class="health-hero__stats">
             <div class="hstat">
@@ -70,106 +73,106 @@
               <div class="hstat__l">学生档案</div>
             </div>
             <div class="hstat">
-              <div class="hstat__v">{{ fieldMissing }}</div>
-              <div class="hstat__l">字段缺失人次</div>
+              <div class="hstat__v">{{ qualitySummary.total }}</div>
+              <div class="hstat__l">问题类别</div>
             </div>
             <div class="hstat">
-              <div class="hstat__v">{{ orphanTotal }}</div>
-              <div class="hstat__l">无主记录</div>
+              <div class="hstat__v">{{ qualitySummary.high }}</div>
+              <div class="hstat__l">高优先级</div>
             </div>
             <div class="hstat">
-              <div class="hstat__v">{{ report.ambiguousCount }}</div>
-              <div class="hstat__l">重名风险</div>
+              <div class="hstat__v">{{ qualitySummary.affected }}</div>
+              <div class="hstat__l">影响项</div>
             </div>
           </div>
         </div>
       </div>
-  
-      <!-- 字段缺失 -->
-      <el-card shadow="never" class="health-card">
+
+      <!-- 质量概览 -->
+      <div v-if="qualityIssues.length" class="quality-overview" aria-label="问题严重度汇总">
+        <span class="quality-overview__total">共 {{ qualitySummary.total }} 类问题</span>
+        <span class="quality-overview__item is-high">高 {{ qualitySummary.high }}</span>
+        <span class="quality-overview__item is-medium">中 {{ qualitySummary.medium }}</span>
+        <span class="quality-overview__item is-low">低 {{ qualitySummary.low }}</span>
+        <span class="quality-overview__hint">默认只展示；安全修复会先确认，重复学生/字段冲突首版不自动合并或覆盖。</span>
+      </div>
+
+      <el-card v-if="qualityIssues.length" shadow="never" class="health-card">
         <template #header>
           <div class="card-head">
-            <span class="card-title">📋 学生档案字段缺失</span>
-            <span class="card-badge" :class="fieldMissing ? 'badge--warn' : 'badge--ok'">
-              {{ fieldMissing ? `${fieldMissing} 人次待补全` : '全部齐全' }}
-            </span>
+            <span class="card-title">问题清单</span>
+            <span class="card-badge badge--warn">{{ qualityIssues.length }} 类待处理</span>
           </div>
         </template>
-        <div v-if="report.studentIssues.length" class="issue-list">
-          <div v-for="it in report.studentIssues" :key="it.label" class="issue-row">
-            <div class="issue-row__main">
-              <div class="issue-row__label">{{ it.label }}</div>
-              <div class="issue-row__detail">
-                <template v-if="it.count">
-                  <span class="issue-row__count">{{ it.count }} 人</span>
-                  <span class="issue-row__names">{{ it.names }}</span>
-                  <span v-if="it.rest > 0" class="issue-row__rest">等 {{ it.rest }} 人未显示</span>
-                </template>
-                <span v-else class="issue-row__ok">✅ 全部齐全</span>
+        <div class="quality-list">
+          <article
+            v-for="issue in qualityIssues"
+            :key="issue.key"
+            class="quality-issue"
+            :class="`is-${issue.severity}`"
+          >
+            <div class="quality-issue__head">
+              <span class="quality-severity">{{ SEVERITY_LABELS[issue.severity] }}</span>
+              <span class="quality-issue__title">{{ issue.label }}</span>
+              <span class="quality-issue__count">{{ issue.count }} {{ issue.unit }}</span>
+              <span class="quality-issue__category">{{ issue.category }}</span>
+              <div class="quality-issue__actions">
+                <el-button
+                  v-if="issue.fixKey"
+                  size="small"
+                  type="primary"
+                  plain
+                  @click="runIssueFix(issue)"
+                >安全修复</el-button>
+                <el-button size="small" text @click="locateIssue(issue)">去核对</el-button>
               </div>
             </div>
-            <el-button v-if="it.count" size="small" text type="primary" @click="go('/students')">
-              去修复 →
-            </el-button>
-          </div>
-        </div>
-        <EmptyState v-else icon="CircleCheck" title="档案字段齐全" description="学号、紧急联系人、家庭情况均已收集" />
-      </el-card>
-  
-      <!-- 无主记录 -->
-      <el-card shadow="never" class="health-card">
-        <template #header>
-          <div class="card-head">
-            <span class="card-title">🔗 无主记录（未关联学生）</span>
-            <span class="card-badge" :class="orphanTotal ? 'badge--warn' : 'badge--ok'">
-              {{ orphanTotal ? `${orphanTotal} 条` : '无' }}
-            </span>
-          </div>
-        </template>
-        <div v-if="orphanIssues.length" class="issue-list">
-          <div v-for="it in orphanIssues" :key="it.label" class="issue-row">
-            <div class="issue-row__main">
-              <div class="issue-row__label">{{ it.label }}</div>
-              <div class="issue-row__detail">
-                <span class="issue-row__count">{{ it.count }} 条记录</span>
-                <span class="issue-row__tip">没有关联到学生（id 失效且姓名无法唯一命中）</span>
-              </div>
+            <div class="quality-issue__detail">{{ issue.impact }} · {{ issue.detail }}</div>
+            <div v-if="issue.examples.length" class="quality-examples">
+              <button
+                v-for="(ex, i) in issue.examples"
+                :key="i"
+                type="button"
+                class="quality-example"
+                @click="goExample(ex)"
+              >
+                <span class="quality-example__label">{{ ex.label }}</span>
+                <span v-if="ex.detail" class="quality-example__detail">{{ ex.detail }}</span>
+              </button>
             </div>
-            <el-button size="small" text type="primary" @click="go(scopeRoute(it.label))">
-              去修复 →
-            </el-button>
-          </div>
-        </div>
-        <EmptyState v-else icon="Link" title="记录全部关联" description="各记录栏目的学生关联完好" />
-      </el-card>
-  
-      <!-- 重名风险 -->
-      <el-card shadow="never" class="health-card">
-        <template #header>
-          <div class="card-head">
-            <span class="card-title">⚠️ 重名学生（串档风险）</span>
-            <span class="card-badge" :class="report.ambiguousCount ? 'badge--warn' : 'badge--ok'">
-              {{ report.ambiguousCount ? `${report.ambiguousCount} 组` : '无' }}
-            </span>
-          </div>
-        </template>
-        <div v-if="report.ambiguousCount" class="issue-list">
-          <div v-for="(it, i) in ambiguousList" :key="i" class="issue-row">
-            <div class="issue-row__main">
-              <div class="issue-row__label">{{ it.name }}</div>
-              <div class="issue-row__detail">
-                <span class="issue-row__count">{{ it.count }} 名学生</span>
-                <span class="issue-row__tip">同名记录存在串档风险，建议核对后在档案中区分</span>
-              </div>
+            <div v-if="issue.manual" class="quality-issue__manual">
+              需人工核对；首版不自动合并学生、不覆盖字段。
             </div>
-            <el-button size="small" text type="primary" @click="go('/students')">
-              去核对 →
-            </el-button>
-          </div>
+          </article>
         </div>
-        <EmptyState v-else icon="User" title="无重名" description="学生姓名唯一" />
       </el-card>
+
+      <EmptyState
+        v-else
+        icon="CircleCheck"
+        title="未发现质量问题"
+        description="学生档案、记录关联与字段写法都在预期范围内"
+      />
     </div>
+
+    <!-- 修复结果：每一项都列出来，用户不用去日志里猜改了什么 -->
+    <el-dialog v-model="repairOpen" title="修复结果" width="560px">
+      <p v-if="repairResult.changed" class="repair-lead">
+        已修改 {{ repairResult.changed }} 项。以下是这次变更的清单：
+      </p>
+      <p v-else class="repair-empty">{{ repairResult.reason || '没有可修改的内容。' }}</p>
+      <ul v-if="repairResult.changes.length" class="repair-list">
+        <li v-for="(change, i) in repairResult.changes.slice(0, 100)" :key="i">
+          {{ changeText(change) }}
+        </li>
+      </ul>
+      <p v-if="repairResult.changes.length > 100" class="repair-more">
+        只列出前 100 项；本次共 {{ repairResult.changes.length }} 项。
+      </p>
+      <template #footer>
+        <el-button type="primary" @click="repairOpen = false">知道了</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -182,7 +185,16 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { runDataHealth } from '../../utils/ai/dataHealth'
-import { backfillStudentIds, auditStudentRelations } from '../../utils/studentDataHealth'
+import { backfillStudentIds } from '../../utils/studentDataHealth'
+import {
+  analyzeDataQuality,
+  applyDataQualityFix,
+  buildQualityCsv,
+  collectionLabel,
+  SEVERITY_LABELS
+} from '../../utils/dataQuality'
+import { logChangeTo } from '../../utils/operationLog'
+import { downloadFile } from '../../utils/studentExport'
 import EmptyState from '../../components/feedback/EmptyState.vue'
 
 /**
@@ -196,50 +208,63 @@ defineProps({ collapsed: { type: Boolean, default: false } })
 const store = useAppStore()
 const router = useRouter()
 const report = ref(runDataHealth(store))
+const quality = ref(analyzeDataQuality(store))
 
 /** 摘要展开状态（只在 collapsed 时有意义） */
 const expanded = ref(false)
+const repairOpen = ref(false)
+const repairResult = ref({ changed: 0, changes: [], reason: '' })
 
-const SCOPE_ROUTES = {
-  '谈心谈话': '/talks', '成绩': '/scores', '心理摸排': '/psych',
-  '学业预警': '/warnhelp', '家庭困难': '/finance', '评优榜样': '/honor',
-  '记过处分': '/discipline', '安全事件': '/safety',
-  '竞赛获奖': '/comp', '科创成果': '/comp',
-  '党团发展': '/party', '班团组织': '/org',
-  '假期动向': '/leave', '校外住宿': '/stay', '家长联系': '/pcontact',
-  '毕业去向': '/graduate', '重点学生': '/focus', '考勤': '/attendance'
-}
-
-function scopeRoute(label) {
-  return SCOPE_ROUTES[label] || '/students'
-}
-
-const fieldMissing = computed(() =>
-  report.value.studentIssues.reduce((n, it) => n + it.count, 0)
+const qualityIssues = computed(() => quality.value.issues)
+const qualitySummary = computed(() => quality.value.summary)
+const backfillIssues = computed(() =>
+  qualityIssues.value.filter(issue => issue.fixKey === 'backfill-relations')
 )
-const orphanTotal = computed(() => report.value.totalOrphans)
-const orphanIssues = computed(() => report.value.orphanIssues)
-const ambiguousList = computed(() => {
-  const audit = auditStudentRelations(store)
-  return audit.ambiguousNames
+const canBackfill = computed(() => backfillIssues.value.length > 0)
+const backfillCount = computed(() =>
+  backfillIssues.value.reduce((n, issue) => n + issue.count, 0)
+)
+const qualityGrade = computed(() => {
+  const summary = qualitySummary.value
+  if (!summary.total) return '数据质量良好'
+  if (summary.high) return '存在高风险问题'
+  if (summary.medium) return '基本完善，个别缺口'
+  return '整体良好，有少量提示'
 })
-const scorePct = computed(() => {
-  const kinds = report.value.issueKinds || 0
-  return Math.max(0, Math.min(100, 100 - kinds * 12))
-})
+
+/** 健康度：只按问题严重度扣分，同类问题不重复惩罚 */
+const scorePct = computed(() => Math.max(
+  0,
+  Math.min(
+    100,
+    100
+      - qualitySummary.value.high * 18
+      - qualitySummary.value.medium * 8
+      - qualitySummary.value.low * 3
+  )
+))
 
 /**
  * 收起态那句话（批次九）。一行摘要要说清"要不要点开看"，
  * 所以有缺口就报**类数**（点开才知道是哪几类），全好就明说未发现缺口。
  */
-const summaryHint = computed(() => {
-  const kinds = report.value.issueKinds || 0
-  return kinds ? `${kinds} 类问题待处理` : '未发现缺口'
-})
+const summaryHint = computed(() => (
+  qualitySummary.value.total ? `${qualitySummary.value.total} 类问题待处理` : '未发现缺口'
+))
 
 function reload() {
   report.value = runDataHealth(store)
+  quality.value = analyzeDataQuality(store)
   ElMessage.success('体检完成')
+}
+
+function showRepair(result) {
+  repairResult.value = {
+    changed: result.changed || 0,
+    changes: result.changes || [],
+    reason: result.reason || ''
+  }
+  repairOpen.value = true
 }
 
 /**
@@ -250,32 +275,100 @@ function reload() {
  * 否则用户会以为它把同名的也乱接上了。
  */
 async function runBackfill() {
-  const n = orphanTotal.value
+  const n = backfillCount.value
   try {
     await ElMessageBox.confirm(
-      `将按姓名把 ${n} 条没有关联的学生记录接回对应的学生档案。` +
+      `将按姓名把 ${n} 条缺少关联的学生记录接回对应的学生档案。` +
       '重名的记录会自动跳过、不会乱接。确定继续吗？',
-      '一键回填无主记录',
+      '一键回填学生关联',
       { type: 'warning', confirmButtonText: '开始回填', cancelButtonText: '取消' }
     )
   } catch (_) {
     return // 取消：一个字都不写
   }
   const r = backfillStudentIds(store)
-  report.value = runDataHealth(store)
-  if (r.fixed > 0) {
-    ElMessage.success(`已回填 ${r.fixed} 条记录的学生关联`)
-  } else if (r.ambiguousSkipped > 0) {
-    ElMessage.warning(`有 ${r.ambiguousSkipped} 条因重名无法自动回填，请在对应栏目手工修正`)
-  } else if (r.noName > 0) {
-    ElMessage.info(`还有 ${r.noName} 条记录无姓名可关联`)
-  } else {
-    ElMessage.info('没有可回填的记录')
-  }
+  logChangeTo(store, {
+    collection: 'students',
+    action: '编辑',
+    count: r.fixed,
+    detail: `数据质量：回填 ${r.fixed} 条记录的学生关联`
+  })
+  reload()
+  showRepair({
+    changed: r.fixed,
+    changes: r.changes || [],
+    reason: r.fixed
+      ? ''
+      : (r.ambiguousSkipped
+        ? `有 ${r.ambiguousSkipped} 条因重名无法自动回填，请在对应栏目手工修正。`
+        : '没有可安全回填的记录。')
+  })
 }
 
-function go(path) {
-  router.push(path)
+/**
+ * 安全修复：统一班级名写法、规范民族/年级。
+ * 重复学生、删除、合并、字段覆盖不在这里做 —— 首版只展示和定位。
+ */
+async function runIssueFix(issue) {
+  if (!issue) return
+  if (issue.fixKey === 'backfill-relations') {
+    await runBackfill()
+    return
+  }
+  const target = issue.fixes?.[0]?.to
+  const text = issue.fixKey === 'normalize-class'
+    ? `将把 ${issue.count} 名学生的班级名统一为「${target}」。只处理空格、全角数字、中文班号这类无歧义差异。确定继续吗？`
+    : `将规范 ${issue.count} 名学生的「${issue.label}」。只做无歧义转换，认不出来的值保持原样。确定继续吗？`
+  try {
+    await ElMessageBox.confirm(text, '确认安全修复', {
+      type: 'warning',
+      confirmButtonText: '开始修复',
+      cancelButtonText: '取消'
+    })
+  } catch (_) {
+    return
+  }
+  const result = applyDataQualityFix(store, issue)
+  if (!result.ok) {
+    ElMessage.warning(result.reason || '没有可修复的内容')
+    return
+  }
+  logChangeTo(store, {
+    collection: 'students',
+    action: '编辑',
+    count: result.changed,
+    detail: `数据质量：${issue.label}（${result.changed} 项）`
+  })
+  reload()
+  showRepair(result)
+}
+
+function exportIssues() {
+  if (!qualityIssues.value.length) return
+  downloadFile('数据质量问题清单.csv', buildQualityCsv(qualityIssues.value), 'text/csv')
+  ElMessage.success('问题清单已导出')
+}
+
+function goExample(example) {
+  if (!example) return
+  router.push({
+    path: example.route || '/students',
+    query: example.query || {}
+  })
+}
+
+function locateIssue(issue) {
+  const first = issue?.examples?.[0]
+  if (first) goExample(first)
+  else router.push('/students')
+}
+
+function changeText(change) {
+  if (!change) return ''
+  if (change.collection) {
+    return `${collectionLabel(change.collection)} · ${change.name || change.recordId || '记录'}：补上学生关联`
+  }
+  return `${change.name || '学生'}：${change.field} ${change.before || '空'} → ${change.after || '空'}`
 }
 </script>
 
@@ -302,52 +395,110 @@ function go(path) {
 
 .health-hero {
   display: flex; gap: 28px; align-items: center;
-  background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 60%, #f0fdfa 100%);
-  border: 1px solid #e4e3dd; border-radius: 16px; padding: 22px 26px; margin-bottom: 16px;
+  background: var(--card);
+  border: 1px solid var(--line, #e4e3dd); border-radius: 16px; padding: 22px 26px; margin-bottom: 16px;
 }
 .health-hero__score { flex: 0 0 auto; }
 .health-hero__score-in { text-align: center; }
-.health-hero__score-num { font-size: 26px; font-weight: 700; color: #1a1b1c; }
-.health-hero__score-label { font-size: 12px; color: #6b7280; margin-top: 2px; }
+.health-hero__score-num { font-size: 26px; font-weight: 700; color: var(--text-1); }
+.health-hero__score-label { font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .health-hero__info { flex: 1 1 auto; min-width: 0; }
-.health-hero__grade { font-size: 18px; font-weight: 700; color: #1a1b1c; margin-bottom: 4px; }
-.health-hero__desc { font-size: 13px; color: #4b5058; margin-bottom: 14px; }
+.health-hero__grade { font-size: 18px; font-weight: 700; color: var(--text-1); margin-bottom: 4px; }
+.health-hero__desc { font-size: 13px; color: var(--text-2); margin-bottom: 14px; }
 .health-hero__stats { display: flex; gap: 12px; flex-wrap: wrap; }
 .hstat {
-  background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(9, 105, 218, 0.12);
+  background: var(--card-2); border: 1px solid var(--line-2);
   border-radius: 10px; padding: 8px 18px; text-align: center;
 }
-.hstat__v { font-size: 20px; font-weight: 700; color: #075985; }
-.hstat__l { font-size: 12px; color: #6b7280; margin-top: 2px; }
+.hstat__v { font-size: 20px; font-weight: 700; color: var(--text-1); }
+.hstat__l { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+.quality-overview {
+  display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card-2);
+  font-size: 12px; color: var(--text-3);
+}
+.quality-overview__total { font-weight: 600; color: var(--text-1); }
+.quality-overview__item { padding: 1px 8px; border-radius: 999px; }
+.quality-overview__item.is-high { background: var(--danger-soft, rgba(248,113,113,.12)); color: var(--danger-ink); }
+.quality-overview__item.is-medium { background: var(--warn-soft); color: var(--warn-ink); }
+.quality-overview__item.is-low { background: var(--accent-soft); color: var(--accent-ink); }
+.quality-overview__hint { margin-left: auto; color: var(--text-mute); }
 
 .health-card { margin-bottom: 16px; border-radius: 14px; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.card-title { font-size: 15px; font-weight: 600; color: #1a1b1c; }
+.card-title { font-size: 15px; font-weight: 600; color: var(--text-1); }
 .card-badge {
   padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-  background: #eef0f3; color: #6b7280;
+  background: var(--card-2); color: var(--text-3);
 }
-.card-badge.badge--warn { background: #fef3c7; color: #b45309; }
-.card-badge.badge--ok { background: #d1fae5; color: #047857; }
+.card-badge.badge--warn { background: var(--warn-soft); color: var(--warn-ink); }
 
-.issue-list { display: flex; flex-direction: column; }
-.issue-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 4px; border-bottom: 1px solid #f0efea;
+.quality-list { display: flex; flex-direction: column; gap: 10px; }
+.quality-issue {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--card);
 }
-.issue-row:last-child { border-bottom: none; }
-.issue-row__main { min-width: 0; }
-.issue-row__label { font-size: 14px; font-weight: 600; color: #1a1b1c; }
-.issue-row__detail { font-size: 13px; color: #4b5058; margin-top: 3px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.issue-row__count { font-weight: 600; color: #b45309; }
-.issue-row__ok { color: #047857; }
-.issue-row__names { color: #1a1b1c; }
-.issue-row__rest { color: #9ca3af; }
-.issue-row__tip { color: #9ca3af; }
+.quality-issue.is-high { border-left-color: var(--danger-ink); }
+.quality-issue.is-medium { border-left-color: var(--warn-ink); }
+.quality-issue.is-low { border-left-color: var(--accent); }
+.quality-issue__head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.quality-severity {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 6px;
+  font-size: 11px; font-weight: 700;
+  background: var(--card-2); color: var(--text-2);
+}
+.quality-issue.is-high .quality-severity { background: var(--danger-soft, rgba(248,113,113,.12)); color: var(--danger-ink); }
+.quality-issue.is-medium .quality-severity { background: var(--warn-soft); color: var(--warn-ink); }
+.quality-issue.is-low .quality-severity { background: var(--accent-soft); color: var(--accent-ink); }
+.quality-issue__title { font-size: 14px; font-weight: 600; color: var(--text-1); }
+.quality-issue__count { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.quality-issue__category {
+  font-size: 11px; color: var(--text-mute);
+  padding: 1px 7px; border-radius: 999px; background: var(--card-2);
+}
+.quality-issue__actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.quality-issue__detail { margin-top: 6px; font-size: 12px; line-height: 1.6; color: var(--text-3); }
+.quality-issue__manual { margin-top: 6px; font-size: 11.5px; color: var(--text-mute); }
+
+.quality-examples {
+  display: flex; flex-wrap: wrap; gap: 4px 10px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-2);
+}
+.quality-example {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  border: 0; padding: 2px 0; background: transparent;
+  font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+  color: var(--accent);
+}
+.quality-example:hover .quality-example__label { text-decoration: underline; text-underline-offset: 2px; }
+.quality-example:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+.quality-example__detail { color: var(--text-mute); font-size: 11px; }
+
+.repair-lead { margin: 0 0 10px; font-size: 13px; color: var(--text-2); }
+.repair-empty { margin: 0; font-size: 13px; color: var(--text-3); }
+.repair-list {
+  max-height: 260px; overflow-y: auto;
+  margin: 0; padding-left: 0; list-style: none;
+  font-size: 12px; color: var(--text-2);
+}
+.repair-list li { padding: 4px 0; border-bottom: 1px dashed var(--line-2); }
+.repair-list li:last-child { border-bottom: none; }
+.repair-more { margin: 8px 0 0; font-size: 11.5px; color: var(--text-mute); }
 
 @media (max-width: 700px) {
   .health-hero { flex-direction: column; align-items: flex-start; gap: 16px; }
   .health-hero__stats { flex-direction: column; width: 100%; }
   .hstat { text-align: left; display: flex; justify-content: space-between; }
+  .quality-overview__hint { margin-left: 0; }
+  .quality-issue__actions { margin-left: 0; }
 }
 </style>

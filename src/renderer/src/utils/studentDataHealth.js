@@ -167,7 +167,8 @@ export function auditStudentRelations(store) {
  * 回填：给"缺 id 或 id 失联"的记录按姓名回填 `studentId`。
  * 只有姓名唯一命中时才写；同名命中多个或找不到 → 跳过。可多次运行，幂等。
  *
- * @returns {{ fixed:number, ambiguousSkipped:number, noName:number, collectionsTouched:string[] }}
+ * @returns {{ fixed:number, ambiguousSkipped:number, noName:number, collectionsTouched:string[],
+ *   changes: Array<{collection:string, recordId:string, name:string, before:string, after:string}> }}
  */
 export function backfillStudentIds(store) {
   const students = store.students || []
@@ -177,6 +178,8 @@ export function backfillStudentIds(store) {
   let ambiguousSkipped = 0
   let noName = 0
   const touched = new Set()
+  /** @type {Array<{collection:string, recordId:string, name:string, before:string, after:string}>} */
+  const changes = []
 
   for (const c of STUDENT_COLLECTIONS) {
     const list = store[c.key] || []
@@ -189,6 +192,13 @@ export function backfillStudentIds(store) {
       const cands = nameIndex.get(String(name))
       if (!cands || cands.length !== 1) { ambiguousSkipped++; continue }
       rec[c.idKeys[0]] = cands[0].id
+      changes.push({
+        collection: c.key,
+        recordId: String(rec.id || ''),
+        name,
+        before: '',
+        after: String(cands[0].id)
+      })
       fixed++
       dirty = true
     }
@@ -196,7 +206,7 @@ export function backfillStudentIds(store) {
   }
 
   for (const k of touched) store.markDirty(k)
-  return { fixed, ambiguousSkipped, noName, collectionsTouched: [...touched] }
+  return { fixed, ambiguousSkipped, noName, collectionsTouched: [...touched], changes }
 }
 
 /**
