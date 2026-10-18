@@ -302,10 +302,10 @@
 
 /* ===== 通用过渡 ===== */
 
-/* 页面切换：更顺滑的"淡入 + 上浮"，避免生硬闪切 */
+/* 页面切换：淡入 + 极小幅位移（≤8px），不做大幅上浮与缩放 */
 .page-fade-enter-active { transition: opacity .32s cubic-bezier(.22,1,.36,1), transform .32s cubic-bezier(.22,1,.36,1); }
 .page-fade-leave-active { transition: all .15s ease; }
-.page-fade-enter-from { opacity: 0; transform: translateY(22px) scale(.985); }
+.page-fade-enter-from { opacity: 0; transform: translateY(6px); }
 .page-fade-leave-to   { opacity: 0; transform: translateY(-8px); }
 
 /* 文本收起展开 */
@@ -351,20 +351,15 @@
 
 
 /* ===== 通用卡片微交互 =====
-   提升"灵动感"：卡片 hover 轻微上浮 + 柔阴影。
-   只作用于页面内容区的 el-card 与带 -card 后缀的业务卡片根元素，
-   内部子块（如 __card 内层）不参与，避免误触发。 */
+   只做柔和的阴影 / 边框反馈，不上浮不位移 —— 页面内容区要保持安静。 */
 .app-main .el-card,
 .app-main [class$="-card"],
 .app-main [class*="__card"] {
-  transition: transform .24s cubic-bezier(.34,1.56,.64,1),
-              box-shadow .24s ease,
+  transition: box-shadow .24s ease,
               border-color .24s ease;
-  will-change: transform;
 }
 .app-main .el-card:hover,
 .app-main [class$="-card"]:hover {
-  transform: translateY(-2px);
   box-shadow: 0 6px 18px rgba(0,0,0,.08);
   border-color: var(--line-2, rgba(0,0,0,.12));
 }

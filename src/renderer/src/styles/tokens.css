@@ -443,16 +443,10 @@ button:focus-visible,
    ⑥ 深色滚动条/输入控件：color-scheme
    ============================================================ */
 
-/* ① 按下反馈 —— 按钮与可点卡片 pointer-down 即缩放 */
+/* ① 按下反馈 —— 只有真正的按钮保留按压缩放；普通卡片不再整卡缩放 */
 .el-button:not(.is-disabled):active {
   transform: scale(0.97);
   transition: transform 100ms ease-out;
-}
-.app-main .el-card:active,
-.app-main [class$="-card"]:active,
-.app-main [class*="__card"]:active {
-  transform: translateY(0) scale(0.98);
-  transition: transform 100ms ease-out, box-shadow 100ms ease, border-color 100ms ease;
 }
 
 /* ② 数字对齐 */
