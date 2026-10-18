@@ -21,3 +21,20 @@ describe('侧栏导航分组的 ARIA 关联', () => {
     expect(sidebar).toContain(':aria-expanded="!collapsedGroups.has(group.name)"')
   })
 })
+
+describe('侧栏分组折叠偏好', () => {
+  it('折叠状态走 useViewState 持久化，而不是组件内临时 Set', () => {
+    expect(sidebar).toContain("useViewState('appSidebar', { collapsedGroups: [] })")
+    expect(sidebar).toContain('toggleCollapsedGroup')
+    expect(sidebar).not.toContain('const collapsedGroups = ref(new Set())')
+  })
+
+  it('路由变化时自动展开当前组，但首次进入不强制覆盖用户偏好', () => {
+    expect(sidebar).toContain('watch(() => route.path')
+    expect(sidebar).toContain('ensureGroupExpanded')
+    const routeWatchStart = sidebar.indexOf('watch(() => route.path')
+    expect(routeWatchStart).toBeGreaterThan(-1)
+    expect(sidebar.slice(routeWatchStart, routeWatchStart + 240)).not.toContain('immediate')
+  })
+})
+

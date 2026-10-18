@@ -37,7 +37,9 @@ describe('rangeShortcuts', () => {
     // 周日当天：monday 应是 6 天前（而不是当天）
     const now = new Date()
     if (now.getDay() === 0) {
-      expect(Math.round((now - mon) / 86400000)).toBe(6)
+      // 比较两个“日期零点”的日历天数；直接拿下午的 now 和周一零点相减会在四舍五入时变成 7。
+      const todayStart = new Date(fmt(now) + 'T00:00:00')
+      expect(Math.round((todayStart - mon) / 86400000)).toBe(6)
     }
   })
 

@@ -157,7 +157,13 @@ import { visibleByTier } from '../../features/useFeature'
 import { getAppVersion } from '../../utils/ebridge'
 import { APP_VERSION } from '../../utils/version'
 import { useAppStore } from '../../stores/appStore'
-import { groupMenusByNavigationPreference, setNavigationPinned } from '../../utils/navigationPrefs'
+import { groupMenusForSidebar, setNavigationPinned } from '../../utils/navigationPrefs'
+import { useViewState } from '../../utils/useViewState'
+import {
+  ensureGroupExpanded,
+  pruneCollapsedGroups,
+  toggleCollapsedGroup
+} from '../../utils/sidebarGroupState'
 import TransitionExpand from './TransitionExpand'
 import { useResponsiveNav } from './useResponsiveNav'
 
@@ -167,7 +173,8 @@ const store = useAppStore()
 
 const { collapsed, width, isMobile, mobileNavOpen, toggleCollapse, closeMobileNav } = useResponsiveNav()
 const navQuery = ref('')
-const collapsedGroups = ref(new Set())
+// 分组折叠是用户的长期浏览偏好，跟设置一起持久化；移动抽屉开关仍在 useResponsiveNav。
+const sidebarView = useViewState('appSidebar', { collapsedGroups: [] })
 const hoveredItem = ref('')
 const appVersion = ref(APP_VERSION)
 
@@ -197,7 +204,11 @@ const manageSummary = computed(() => {
 // 档位不够的入口不出现在导航里（评审 0.8）：守卫会拦路由，但「点了又被弹回来」更困惑。
 // 判定注入进来，registry 保持不认识档位 store。
 const allGroups = computed(() =>
-  groupMenusByNavigationPreference(getMenus({ allow: visibleByTier }), store.settings)
+  groupMenusForSidebar(getMenus({ allow: visibleByTier }), store.settings)
+)
+const visibleGroupNames = computed(() => allGroups.value.map(group => group.name))
+const collapsedGroups = computed(() =>
+  new Set(pruneCollapsedGroups(sidebarView.collapsedGroups, visibleGroupNames.value))
 )
 
 const visibleGroups = computed(() => {
@@ -209,10 +220,7 @@ const visibleGroups = computed(() => {
 })
 
 function toggleGroup(name) {
-  const s = new Set(collapsedGroups.value)
-  if (s.has(name)) s.delete(name)
-  else s.add(name)
-  collapsedGroups.value = s
+  sidebarView.collapsedGroups = toggleCollapsedGroup(sidebarView.collapsedGroups, name)
 }
 
 /** 分组标题与内容区域的稳定 id（去除非文字字符，中文保留） */
@@ -229,6 +237,19 @@ function go(path) {
 function togglePinned(item) {
   setNavigationPinned(store, item.path, !item.pin)
 }
+
+// 从 Ctrl+K、通知或快捷键跳到折叠分组里的页面时，把当前所在组展开。
+// 只在路径真正变化后触发：首次进入保留用户上次的折叠状态，不强制展开。
+watch(() => route.path, (path) => {
+  const currentGroup = allGroups.value.find(group => group.items.some(item => item.path === path))
+  if (!currentGroup) return
+  sidebarView.collapsedGroups = ensureGroupExpanded(sidebarView.collapsedGroups, currentGroup.name)
+})
+
+// 分组可能随档位或注册变化而消失；持久化里留下旧名字会让设置越来越脏。
+watch(visibleGroupNames, (names) => {
+  sidebarView.collapsedGroups = pruneCollapsedGroups(sidebarView.collapsedGroups, names)
+}, { immediate: true })
 
 // 抽屉打开后把焦点放进侧栏：键盘打开的人下一步就是 Tab 或搜索。
 // 关闭后焦点回到顶栏菜单按钮的职责在 AppHeader 里对称地做。

@@ -85,6 +85,37 @@ export function menuPathSet(groups) {
   return new Set(flattenMenuGroups(groups).map(item => cleanPath(item?.path)).filter(Boolean))
 }
 
+export function groupMenusForSidebar(groups, settings) {
+  const prefs = navigationPrefsOf(settings)
+  const originalItems = flattenMenuGroups(groups)
+  const originalRank = new Map(originalItems.map((item, i) => [cleanPath(item?.path), i]))
+  const decoratedGroups = (groups || []).map(group => ({
+    ...group,
+    items: (group.items || []).map(item => decorateItem(item, prefs))
+  }))
+  const decoratedItems = flattenMenuGroups(decoratedGroups)
+  const picked = new Set()
+
+  // 侧栏的位置稳定性优先：只认真正的手动置顶。navRecentRoutes 仍供 Ctrl+K
+  // 与 Alt+数字使用，但绝不能因为一次普通点击把入口抽到侧栏顶部。
+  const pinned = decoratedItems
+    .filter(item => prefs.pinnedSet.has(cleanPath(item?.path)))
+    .sort((a, b) => rankBy(prefs.pinnedRank, originalRank)(a) - rankBy(prefs.pinnedRank, originalRank)(b))
+  for (const item of pinned) picked.add(cleanPath(item?.path))
+
+  const rest = decoratedGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => !picked.has(cleanPath(item?.path)))
+    }))
+    .filter(group => group.items.length > 0)
+
+  return [
+    pinned.length ? { name: '置顶', items: pinned } : null,
+    ...rest
+  ].filter(Boolean)
+}
+
 export function groupMenusByNavigationPreference(groups, settings) {
   const prefs = navigationPrefsOf(settings)
   const originalItems = flattenMenuGroups(groups)

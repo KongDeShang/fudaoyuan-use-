@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import {
   flattenMenusByNavigationPreference,
   groupMenusByNavigationPreference,
+  groupMenusForSidebar,
   menuPathSet,
   navigationShortcutItems,
   recordNavigationVisit,
@@ -29,6 +30,42 @@ const baseGroups = [
 
 const read = (path) => readFileSync(fileURLToPath(new URL('../' + path, import.meta.url)), 'utf8')
 const pathsOf = (groups) => groups.flatMap(g => g.items.map(i => i.path))
+
+describe('侧边栏导航偏好：只认真实置顶，不自动抽取最近访问', () => {
+  it('侧边栏只生成置顶组与原始固定分组，点击访问造成的最近访问不移动位置', () => {
+    const groups = groupMenusForSidebar(baseGroups, {
+      navPinnedRoutes: ['/scores'],
+      navRecentRoutes: ['/tasks', '/scores', '/missing']
+    })
+
+    expect(groups.map(g => g.name)).toEqual(['置顶', '工作台', '学业'])
+    expect(groups[0].items.map(i => i.path)).toEqual(['/scores'])
+    expect(groups[0].items[0].pin).toBe(true)
+    expect(pathsOf(groups)).toEqual(['/scores', '/home', '/tasks', '/students'])
+  })
+
+  it('取消置顶后入口回到 registry 原分组，顺序不被最近访问改写', () => {
+    const groups = groupMenusForSidebar(baseGroups, {
+      navPinnedRoutes: [],
+      navRecentRoutes: ['/scores', '/tasks']
+    })
+
+    expect(groups.map(g => g.name)).toEqual(['工作台', '学业'])
+    expect(pathsOf(groups)).toEqual(['/home', '/tasks', '/students', '/scores'])
+  })
+
+  it('命令面板和 Alt+数字仍保留置顶 + 最近访问偏好', () => {
+    const settings = {
+      navPinnedRoutes: ['/students'],
+      navRecentRoutes: ['/scores', '/tasks']
+    }
+
+    expect(flattenMenusByNavigationPreference(baseGroups, settings).map(i => i.path))
+      .toEqual(['/students', '/scores', '/tasks', '/home'])
+    expect(navigationShortcutItems(baseGroups, settings, 4).map(i => i.path))
+      .toEqual(['/students', '/scores', '/tasks', '/home'])
+  })
+})
 
 describe('导航偏好：置顶与最近访问', () => {
   it('侧栏排序是 置顶 > 最近访问 > 原始分组顺序，且不重复展示', () => {
@@ -102,7 +139,8 @@ describe('导航偏好：置顶与最近访问', () => {
     const palette = read('src/renderer/src/components/CommandPalette.vue')
     const app = read('src/renderer/src/App.vue')
 
-    expect(sidebar).toContain('groupMenusByNavigationPreference')
+    expect(sidebar).toContain('groupMenusForSidebar')
+    expect(sidebar).not.toContain('groupMenusByNavigationPreference')
     expect(sidebar).toContain('setNavigationPinned')
     expect(sidebar).toContain('nav-pin-btn')
     expect(palette).toContain('flattenMenusByNavigationPreference')
