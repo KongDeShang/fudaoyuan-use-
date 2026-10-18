@@ -288,13 +288,13 @@
 
 ### 批次 B：新增字段向导（学生 · 全文本第一版）
 
-- [ ] B1 settings.studentCustomFields 定义表（key / 中文名）
-- [ ] B2 未识别列提供"这是新字段"两步向导（中文名、确认）
-- [ ] B3 自定义字段落到 student.customFields（复用 normalizeStudent 兜底）
-- [ ] B4 学生编辑表单动态渲染这些自定义字段
-- [ ] B5 学生导出列 + 再导入自动认出（复用 A）
-- [ ] B6 补测试并提交；数字/日期、记录域、AI、画像展示挂起
-- [ ] Checkpoint：`feat(import): 批准后新增学生自定义字段`
+- [x] B1 settings.studentCustomFields 定义表（key / 中文名）
+- [x] B2 未识别列提供"这是新字段"两步向导（中文名、确认）
+- [x] B3 自定义字段落到 student.customFields（复用 normalizeStudent 兜底）
+- [x] B4 学生编辑表单动态渲染这些自定义字段
+- [x] B5 学生导出列 + 再导入自动认出（复用 A）
+- [x] B6 补测试并提交；数字/日期、记录域、AI、画像展示挂起
+- [x] Checkpoint：`feat(import): 批准后新增学生自定义字段`
 
 ### 批次 E：完整验收
 

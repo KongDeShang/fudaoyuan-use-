@@ -79,7 +79,16 @@
             <el-select v-model="col.field" filterable clearable size="small" placeholder="不导入" class="imp-map__sel">
               <el-option v-for="f in fieldOptions" :key="f.key" :label="f.label" :value="f.key" />
             </el-select>
-            <el-button v-if="col.field" link size="small" class="imp-map__remember" @click="remember(col)">记住</el-button>
+            <div class="imp-map__actions">
+              <el-button v-if="col.field" link size="small" class="imp-map__remember" @click="remember(col)">记住</el-button>
+              <el-button
+                v-else-if="sheet?.allowNewFields && col.header"
+                link
+                size="small"
+                type="primary"
+                @click="openNewField(col)"
+              >这是新字段</el-button>
+            </div>
           </div>
         </div>
         <div v-if="rememberedCount" class="imp-map__remembered">
@@ -181,6 +190,38 @@
         <el-button v-if="step === 'result' && logId" type="primary" plain @click="undo">撤销这次导入</el-button>
       </template>
     </el-dialog>
+
+    <!-- 批次 B：认不出的列 → 两步向导批成自定义字段（只在学生这张表出现） -->
+    <el-dialog
+      v-model="newField.open"
+      :title="newField.step === 'name' ? '新增自定义字段' : '确认新增字段'"
+      width="440px"
+      append-to-body
+      :close-on-click-modal="false"
+      @closed="newField.step = 'name'"
+    >
+      <div v-if="newField.step === 'name'" class="imp-newfield">
+        <p class="imp-lead">
+          「{{ newField.header }}」这一列应用里还没有对应字段。给它起个中文名，作为学生的自定义字段保存。
+        </p>
+        <el-input v-model="newField.label" placeholder="例如：特长" maxlength="20" show-word-limit />
+        <p class="imp-hint">值会落到每个学生的「自定义字段」里，之后可在学生编辑表单里维护。</p>
+      </div>
+      <div v-else class="imp-newfield">
+        <p class="imp-lead">将新增自定义字段「{{ newField.label }}」，把「{{ newField.header }}」这一列的值导入到这个字段。</p>
+        <p class="imp-hint">以后这份名单再导出时也会带上这一列；换个表头写法可以在对列里手动选它。</p>
+      </div>
+      <template #footer>
+        <template v-if="newField.step === 'name'">
+          <el-button @click="newField.open = false">取消</el-button>
+          <el-button type="primary" :disabled="!newField.label.trim()" @click="newField.step = 'confirm'">下一步</el-button>
+        </template>
+        <template v-else>
+          <el-button @click="newField.step = 'name'">上一步</el-button>
+          <el-button type="primary" @click="confirmNewField">确认新增</el-button>
+        </template>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -214,6 +255,7 @@ import { useAppStore } from '../../stores/appStore'
 import { getSheet, sheetAliases, sheetFieldOptions } from '../../utils/dataSheets'
 import { readTable, mapRows } from '../../utils/importer'
 import { clearAliases, matchImportHeader, rememberAlias, userAliasesOf } from '../../utils/importAliases'
+import { addCustomField, customFieldsOf } from '../../utils/studentCustomFields'
 import { mergeRows } from '../../utils/importRows'
 import { logChangeTo } from '../../utils/operationLog'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
@@ -235,7 +277,13 @@ const store = useAppStore()
 const sheet = computed(() => getSheet(props.collection))
 const title = computed(() => `导入${sheet.value ? sheet.value.label : ''}`)
 const accept = '.csv,.xlsx,.xls,.json'
-const fieldOptions = computed(() => (sheet.value ? sheetFieldOptions(sheet.value) : []))
+const fieldOptions = computed(() => {
+  const base = sheet.value ? sheetFieldOptions(sheet.value) : []
+  // 学生这张表：用户批过的自定义字段也要能选 —— 否则同一份自定义字段换个表头
+  // 写法（「特长」→「才艺」）就再也对不上已有的字段了。
+  if (!sheet.value?.allowNewFields) return base
+  return [...base, ...customFieldsOf(store.settings).map(f => ({ key: f.key, label: f.label }))]
+})
 const templateColumns = computed(() => {
   const s = sheet.value
   if (!s) return ''
@@ -280,6 +328,8 @@ const columns = reactive([])       // [{ idx, header, field }]
 const preview = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
 const result = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
 const logId = ref('')
+// 批次 B：把认不出的列批成自定义字段的两步向导
+const newField = reactive({ open: false, step: 'name', header: '', label: '', colIdx: -1 })
 
 function scopeOptionsOf(f) {
   return optionsByKey.value[f.key] || []
@@ -438,6 +488,32 @@ function clearRemembered() {
   store.settings = clearAliases(store.settings, props.collection)
   store.markDirty('settings')
   ElMessage.success('已清除本表已记住的叫法')
+}
+
+/** 批次 B：为某一列打开「这是新字段」向导，中文名先按列名预填 */
+function openNewField(col) {
+  newField.header = String(col?.header || '').trim()
+  newField.label = newField.header
+  newField.colIdx = Number(col?.idx)
+  newField.step = 'name'
+  newField.open = true
+}
+
+/** 批次 B：确认新增 —— 建定义表、把这一列指过去、并记住这个叫法（下次自动认） */
+function confirmNewField() {
+  const label = String(newField.label || '').trim()
+  if (!label) return
+  const { settings, field } = addCustomField(store.settings, label)
+  if (!field) return
+  store.settings = settings
+  // 同名已存在时复用它的 key，不重复建（addCustomField 自己会去重）
+  const col = columns.find(c => c.idx === newField.colIdx)
+  if (col) col.field = field.key
+  // 记住「这个表头 = 这个字段」，下次同一份表自动认出来（与批次 A 同一套记忆）
+  store.settings = rememberAlias(store.settings, props.collection, field.key, newField.header)
+  store.markDirty('settings')
+  newField.open = false
+  ElMessage.success(`已新增字段「${field.label}」，这一列会作为自定义字段导入`)
 }
 
 function downloadRoster() {
@@ -643,6 +719,7 @@ function undo() {
 }
 .imp-map__arrow { color: var(--text-mute); font-size: var(--fs-xs); text-align: center; }
 .imp-map__sel { width: 100%; }
+.imp-map__actions { display: flex; align-items: center; gap: var(--sp-1); flex-shrink: 0; }
 .imp-map__remember { flex-shrink: 0; }
 .imp-map__remembered {
   display: flex;
@@ -652,6 +729,9 @@ function undo() {
   font-size: var(--fs-xs);
   color: var(--text-3);
 }
+
+/* 批次 B：新增自定义字段的两步向导 */
+.imp-newfield { display: flex; flex-direction: column; gap: var(--sp-3); }
 
 /* 预演：三个数字 */
 .imp-sum {

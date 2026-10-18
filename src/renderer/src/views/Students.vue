@@ -253,6 +253,7 @@ import { exportCSV, exportJSON, exportXLS, exportPrintHTML } from '../utils/expo
 import { getStudentPhoto, recentDynamicsForAll } from '../utils/studentProfile'
 import { syncStudentRename, detachStudent } from '../utils/studentDataHealth'
 import { isPsychCrisis } from '../utils/psych'
+import { customFieldsOf } from '../utils/studentCustomFields'
 import { buildFirstMatchIndex, buildFlagIndex } from '../utils/studentIndex'
 import { focusLevelLabel } from '../utils/focusLevel'
 import { GENDER, POLITICS, GRADES, ETHNICITIES } from '../utils/constants/dict'
@@ -275,6 +276,9 @@ defineOptions({ name: 'Students' })
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+
+// 批次 B：学生自定义字段（settings.studentCustomFields 的定义表）
+const customFieldDefs = computed(() => customFieldsOf(store.settings))
 
 const searchQuery = ref('')
 const filterClass = ref('')
@@ -497,53 +501,77 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
     if (parts.length) ElMessage({ type: 'info', message: parts.join('；') })
   },
   // 用函数形式：family 是嵌套对象，每次「新增」都要全新副本，防止上次编辑残留
-  defaults: () => ({
-    studentNo: '', name: '', gender: '', birthday: '', nation: '', idCard: '',
-    class: '', major: '', department: '', grade: '',
-    // ⚠️ 字段表里声明了的键，这里**一个都不能少**（审计 M20）：
-    // 漏一个的表现不是报错，而是"编辑时那一栏永远是空的" —— 用户会以为自己没填过。
-    graduateSchool: '',
-    phone: '', email: '', qq: '',
-    hometown: '', homeAddr: '', hukouLocation: '', hukouType: '',
-    dormBuilding: '', dormRoom: '',
-    emergencyContact: '', emergencyPhone: '', emergencyRelation: '',
-    family: { count: '', members: [] },
-    politicalStatus: '', status: '在读', photo: '', notes: ''
-  }),
+  defaults: () => {
+    const base = {
+      studentNo: '', name: '', gender: '', birthday: '', nation: '', idCard: '',
+      class: '', major: '', department: '', grade: '',
+      // ⚠️ 字段表里声明了的键，这里**一个都不能少**（审计 M20）：
+      // 漏一个的表现不是报错，而是"编辑时那一栏永远是空的" —— 用户会以为自己没填过。
+      graduateSchool: '',
+      phone: '', email: '', qq: '',
+      hometown: '', homeAddr: '', hukouLocation: '', hukouType: '',
+      dormBuilding: '', dormRoom: '',
+      emergencyContact: '', emergencyPhone: '', emergencyRelation: '',
+      family: { count: '', members: [] },
+      politicalStatus: '', status: '在读', photo: '', notes: ''
+    }
+    // 批次 B：自定义字段的 key 也要进表单默认值，否则新增时那一栏没初始化
+    for (const f of customFieldDefs.value) base[f.key] = ''
+    return base
+  },
   // 老数据是下划线命名，读的时候两者都认
-  pick: (s) => ({
-    studentNo: s.studentNo || '',
-    name: s.name || '',
-    gender: s.gender || '',
-    birthday: s.birthday || '',
-    nation: s.nation || '',
-    idCard: s.idCard || s.id_card || '',
-    class: s.class || '',
-    major: s.major || '',
-    department: s.department || '',
-    grade: s.grade || '',
-    // 老数据是下划线命名，两者都认（与上面那一串同一条约定）
-    graduateSchool: s.graduateSchool || s.graduate_school || '',
-    phone: s.phone || '',
-    email: s.email || '',
-    qq: s.qq || '',
-    hometown: s.hometown || '',
-    homeAddr: s.homeAddr || s.home_addr || '',
-    hukouLocation: s.hukouLocation || s.hukou_location || s.householdLocation || '',
-    hukouType: s.hukouType || s.hukou_type || s.householdType || '',
-    dormBuilding: s.dormBuilding || s.dorm_building || '',
-    dormRoom: s.dormRoom || s.dorm_room || '',
-    emergencyContact: s.emergencyContact || s.emergency_contact || '',
-    emergencyPhone: s.emergencyPhone || s.emergency_phone || '',
-    emergencyRelation: s.emergencyRelation || s.emergency_relation || '',
-    family: s.family && (s.family.members || s.family.count)
-      ? { count: s.family.count ?? '', members: s.family.members || [] }
-      : { count: '', members: [] },
-    politicalStatus: s.politicalStatus || s.political_status || '',
-    status: s.status || '在读',
-    photo: s.photo || '',
-    notes: s.notes || ''
-  })
+  pick: (s) => {
+    const out = {
+      studentNo: s.studentNo || '',
+      name: s.name || '',
+      gender: s.gender || '',
+      birthday: s.birthday || '',
+      nation: s.nation || '',
+      idCard: s.idCard || s.id_card || '',
+      class: s.class || '',
+      major: s.major || '',
+      department: s.department || '',
+      grade: s.grade || '',
+      // 老数据是下划线命名，两者都认（与上面那一串同一条约定）
+      graduateSchool: s.graduateSchool || s.graduate_school || '',
+      phone: s.phone || '',
+      email: s.email || '',
+      qq: s.qq || '',
+      hometown: s.hometown || '',
+      homeAddr: s.homeAddr || s.home_addr || '',
+      hukouLocation: s.hukouLocation || s.hukou_location || s.householdLocation || '',
+      hukouType: s.hukouType || s.hukou_type || s.householdType || '',
+      dormBuilding: s.dormBuilding || s.dorm_building || '',
+      dormRoom: s.dormRoom || s.dorm_room || '',
+      emergencyContact: s.emergencyContact || s.emergency_contact || '',
+      emergencyPhone: s.emergencyPhone || s.emergency_phone || '',
+      emergencyRelation: s.emergencyRelation || s.emergency_relation || '',
+      family: s.family && (s.family.members || s.family.count)
+        ? { count: s.family.count ?? '', members: s.family.members || [] }
+        : { count: '', members: [] },
+      politicalStatus: s.politicalStatus || s.political_status || '',
+      status: s.status || '在读',
+      photo: s.photo || '',
+      notes: s.notes || ''
+    }
+    // 批次 B：自定义字段的值在 customFields 里，编辑时也要能带出来
+    for (const f of customFieldDefs.value) out[f.key] = (s.customFields && s.customFields[f.key]) || ''
+    return out
+  },
+  // 批次 B：编辑时把自定义字段的 key 归位到 customFields，标准字段仍走顶层。
+  // 不传这个的话，编辑保存会把 cf_… 写进学生对象的**顶层**，customFields 里还是旧值。
+  mapUpdate: (data, record) => {
+    const patch = { ...data }
+    const cf = { ...(record.customFields || {}) }
+    for (const f of customFieldDefs.value) {
+      const v = patch[f.key]
+      delete patch[f.key]
+      if (v === '' || v == null) delete cf[f.key]
+      else cf[f.key] = v
+    }
+    patch.customFields = cf
+    return patch
+  }
 })
 
 // 全局档案抽屉「编辑资料」按钮 → /students?edit=id：自动打开该学生的编辑表单，
@@ -641,7 +669,15 @@ const formFields = computed(() => [
   { key: 'dormBuilding', label: '宿舍楼', type: 'input', placeholder: '如：1号楼' },
   { key: 'dormRoom', label: '宿舍号', type: 'input', placeholder: '如：301' },
   { type: 'group', label: '备注' },
-  { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
+  { key: 'notes', label: '备注', type: 'textarea', rows: 2 },
+  // 批次 B：导入时批过的自定义字段，动态多出同样多个输入框。
+  // key 是机器 key（cf_…），值落在 student.customFields[key]（见 useCrud 的 pick/mapUpdate）
+  ...(customFieldDefs.value.length
+    ? [
+        { type: 'group', label: '自定义字段' },
+        ...customFieldDefs.value.map(f => ({ key: f.key, label: f.label, type: 'input' }))
+      ]
+    : [])
 ])
 
 // ===== 计算属性 =====
@@ -821,14 +857,16 @@ function onExport (cmd) {
     ElMessage.success('JSON 已导出')
     return
   }
-  const headers = ['学号', '姓名', '性别', '班级', '专业', '状态', '关注级别', '画像标签', '宿舍', '联系电话', '紧急联系人', '家庭住址']
+  const headers = ['学号', '姓名', '性别', '班级', '专业', '状态', '关注级别', '画像标签', '宿舍', '联系电话', '紧急联系人', '家庭住址',
+    ...customFieldDefs.value.map(f => f.label)]
   const rows = store.students.map(s => [
     s.studentNo || '', s.name || '', s.gender || '', s.class || '', s.major || '', s.status || '',
     getFocusLevel(s) ? focusLevelLabel(getFocusLevel(s)) : '',
     studentTags(store, s).map(t => t.label).join('、'),
     // 宿舍 = 楼 + 房号（normalize 后没有单独的 dorm 字段，2.3.4 修正：此前两列恒为空）
     [s.dormBuilding, s.dormRoom].filter(Boolean).join(' ') || '',
-    s.phone || '', s.emergencyContact || '', s.homeAddr || ''
+    s.phone || '', s.emergencyContact || '', s.homeAddr || '',
+    ...customFieldDefs.value.map(f => (s.customFields && s.customFields[f.key]) || '')
   ])
   if (cmd === 'csv') {
     exportCSV('学生档案', headers, rows)

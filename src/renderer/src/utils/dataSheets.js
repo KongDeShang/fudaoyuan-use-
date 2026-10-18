@@ -557,6 +557,8 @@ export const DATA_SHEETS = {
     /** 学生对象的唯一构造口（启动读备份 / 导入 / 表单新增都走它），这里复用，不另写一套 */
     normalize: normalizeStudent,
     idPrefix: 'stu',
+    /** 名单里认不出的列，允许当场批成自定义字段（批次 B，见 utils/studentCustomFields.js） */
+    allowNewFields: true,
     template: STUDENT_TEMPLATE,
     templateSensitive: STUDENT_TEMPLATE_SENSITIVE,
     export: STUDENT_EXPORT,
@@ -919,9 +921,9 @@ export function buildTemplate(sheet, includeSensitive = false) {
 }
 
 /** 导出为 CSV。引号规则与原 exportStudentsCsv 一致：含逗号/引号/换行才加引号 */
-export function buildExport(sheet, records, includeSensitive = false) {
+export function buildExport(sheet, records, includeSensitive = false, extraColumns = []) {
   const extra = includeSensitive ? (sheet.exportSensitive || []) : []
-  const fields = [...(sheet.export || []), ...extra]
+  const fields = [...(sheet.export || []), ...(extraColumns || []), ...extra]
   const header = fields.map(f => f.label).join(',')
   const rows = (records || []).map(r => fields.map(f => csvCell(r[f.key])).join(','))
   return '﻿' + header + '\n' + rows.join('\n')

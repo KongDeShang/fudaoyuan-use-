@@ -56,6 +56,7 @@
   "src/renderer/src/utils/rankAssign.js",
   "src/renderer/src/utils/safeUrl.js",
   "src/renderer/src/utils/sidebarGroupState.js",
+  "src/renderer/src/utils/studentCustomFields.js",
   "src/renderer/src/utils/studentImport.js",
   "src/renderer/src/utils/useViewState.js",
   "src/renderer/src/utils/version.js",

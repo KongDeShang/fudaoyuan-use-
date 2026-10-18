@@ -39,6 +39,7 @@
  * 它现在只是"用学生声明调一次核"。
  */
 import { SYNONYMS, DATA_SHEETS, buildTemplate, buildExport } from './dataSheets'
+import { customFieldsOf } from './studentCustomFields'
 
 /**
  * ASCII 同义词参与"包含匹配"的最小长度。
@@ -441,6 +442,18 @@ export function generateTemplate(includeSensitive = false) {
  * @param {boolean} includeSensitive - 是否包含敏感字段
  * @returns {string} CSV 文本
  */
-export function exportStudentsCsv(students, includeSensitive = false) {
-  return buildExport(DATA_SHEETS.students, students, includeSensitive)
+export function exportStudentsCsv(students, includeSensitive = false, settings = null) {
+  // 批次 B：用户批过的自定义字段要跟着导出 —— 否则「导出 → 再导入」会把它们丢掉，
+  // 而列名（中文名）再由 importAliases 记住的叫法自动认回来。
+  const cf = customFieldsOf(settings)
+  const extraColumns = cf.map(f => ({ key: f.key, label: f.label }))
+  // buildExport 按 r[key] 读值，而自定义字段存在 r.customFields[key]：
+  // 导出前把它平铺到顶层（只在内存里铺一层，不动 store 上的学生对象）。
+  const flattened = cf.length
+    ? (students || []).map(s => ({
+        ...s,
+        ...Object.fromEntries(cf.map(f => [f.key, (s && s.customFields && s.customFields[f.key]) || '']))
+      }))
+    : students
+  return buildExport(DATA_SHEETS.students, flattened, includeSensitive, extraColumns)
 }

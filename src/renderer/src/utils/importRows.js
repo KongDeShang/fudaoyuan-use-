@@ -215,10 +215,19 @@ export function mergeRows(target, rows, options = {}) {
     if (existing) {
       // 只覆盖**这份表真正提供了的列**（见文件头第 ② 条）
       const patch = {}
+      // 学生这张表把认不出的列收进 `customFields`（normalizeStudent 的兜底）。
+      // 那类字段在 incoming 里没有顶层键，按上面的 `key in incoming` 会漏掉 ——
+      // 于是「再导一次更新自定义字段的值」会静默不生效。这里单独把落在
+      // customFields 里的键接回来，仍然只动 raw 里真正出现的列。
+      const cfPatch = {}
       for (const key of Object.keys(raw)) {
         if (key === 'id' || key === 'createdAt') continue
         if (key in incoming) patch[key] = incoming[key]
+        else if (incoming.customFields && typeof incoming.customFields === 'object' && key in incoming.customFields) {
+          cfPatch[key] = incoming.customFields[key]
+        }
       }
+      if (Object.keys(cfPatch).length) patch.customFields = { ...(existing.customFields || {}), ...cfPatch }
       // 台账要在覆盖**之前**记：这一份就是导入前的样子
       if (undo) undo.updated.push({ id: existing.id, before: snapshot(existing) })
       Object.assign(existing, patch, {
