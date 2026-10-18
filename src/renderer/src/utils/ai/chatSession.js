@@ -1652,6 +1652,11 @@ export async function sendMessage(text, opts = {}) {
           title: msgWrite.title,
           summary: msgWrite.summary || answer.text,
           status: 'pending',
+          targetLabel: msgWrite.targetLabel || '',
+          impact: msgWrite.impact || 1,
+          impactUnit: msgWrite.impactUnit || '条记录',
+          riskLevel: msgWrite.riskLevel || 'normal',
+          riskText: msgWrite.riskText || '',
           diff: (msgWrite.diff || []).map(d => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
         }
       : null,
@@ -1664,6 +1669,11 @@ export async function sendMessage(text, opts = {}) {
           title: it.title,
           summary: it.summary || answer.text,
           status: 'pending',
+          targetLabel: it.targetLabel || '',
+          impact: it.impact || 1,
+          impactUnit: it.impactUnit || '条记录',
+          riskLevel: it.riskLevel || 'normal',
+          riskText: it.riskText || '',
           diff: (it.diff || []).map(d => ({ field: d.field, label: d.label, old: d.old, new: d.new }))
         }))
       : null

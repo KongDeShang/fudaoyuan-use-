@@ -473,7 +473,7 @@ describe('批量写提案卡落盘', () => {
     })])
     expect(stored.writeProposals[0].status).toBe('expired')
     expect(Object.keys(stored.writeProposals[1]).sort())
-      .toEqual(['diff', 'id', 'status', 'summary', 'title'])
+      .toEqual(['diff', 'id', 'impact', 'impactUnit', 'riskLevel', 'riskText', 'status', 'summary', 'targetLabel', 'title'])
   })
 
   it('不是数组时是空数组（模板直接读 .length），脏项按张丢掉', () => {
@@ -514,7 +514,10 @@ describe('写提案卡：状态白名单与往返', () => {
       role: 'assistant',
       writeProposal: { id: 'w_a', title: 't', status: 'pending', diff: [], plan: { tool: 'createTalk' }, params: { studentName: '张伟' } }
     })])
-    expect(Object.keys(stored.writeProposal).sort()).toEqual(['diff', 'id', 'status', 'summary', 'title'])
+    const keys = Object.keys(stored.writeProposal).sort()
+    expect(keys).toEqual(['diff', 'id', 'impact', 'impactUnit', 'riskLevel', 'riskText', 'status', 'summary', 'targetLabel', 'title'])
+    expect(keys).not.toContain('plan')
+    expect(keys).not.toContain('params')
   })
 
   it('形状不对的提案整条丢掉，不是"尽力渲染"', () => {

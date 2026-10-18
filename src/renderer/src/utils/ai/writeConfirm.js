@@ -44,6 +44,25 @@ import { recordError } from '../rendererErrors'
 /** 待确认的提案队列。每条：{ id, plan, tool, diff, msgId, sessionId } */
 export const pendingWrites = ref([])
 
+/** 需要额外确认的高风险写入：处分、资助、直接改学生档案。 */
+const SENSITIVE_TOOLS = new Set(['createDiscipline', 'createFinance', 'updateStudentField'])
+
+function writeMeta(plan) {
+  const params = plan && plan.params ? plan.params : {}
+  const tool = String(plan && plan.tool || '')
+  const targetLabel = params.studentName || params.title || params.className || '本机数据'
+  const unit = tool === 'createTask'
+    ? '条待办'
+    : (tool === 'updateStudentField' ? '名学生' : '条记录')
+  const riskLevel = SENSITIVE_TOOLS.has(tool) ? 'sensitive' : 'normal'
+  const riskText = riskLevel === 'sensitive'
+    ? (tool === 'updateStudentField'
+      ? '会直接修改学生档案，确认前请核对姓名与字段'
+      : '这是敏感记录，确认前请核对对象与内容')
+    : ''
+  return { targetLabel, impact: 1, impactUnit: unit, riskLevel, riskText }
+}
+
 /**
  * 提案入队。
  * @param {Object} plan { tool, params } —— writeTools.detectWriteIntent 的产物
@@ -57,6 +76,7 @@ export function proposeWrite(plan, opts = {}) {
 
   const tool = WRITE_TOOLS[plan.tool]
   const diff = diffRecord(store, plan)
+  const meta = writeMeta(plan)
   const item = {
     // id **必须全局唯一，跨重启也不能重复**。它会被落进消息、落进日志，
     // 「确认写入 / 撤销这条」都按它找回提案。早先这里是自增的 w1/w2 ——
@@ -69,6 +89,7 @@ export function proposeWrite(plan, opts = {}) {
     toolId: plan.tool,
     title: tool ? tool.title : plan.tool,
     diff,
+    ...meta,
     msgId: opts.msgId || null,
     // 属于哪个会话。msgId 在会话之间是会重号的（各自从 1 数起），
     // 所以判「这张卡还在不在」必须两个一起看 —— 见 expireOrphanWrites。

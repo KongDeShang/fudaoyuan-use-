@@ -64,6 +64,36 @@ describe('writeConfirm.proposeWrite', () => {
   })
 })
 
+describe('确认卡的元信息：对象 / 影响 / 风险', () => {
+  it('普通写入带对象、影响条数与普通风险', () => {
+    const item = proposeWrite({ tool: 'createTalk', params: { studentName: '张伟', content: '谈学习状态' } })
+    expect(item.targetLabel).toBe('张伟')
+    expect(item.impact).toBe(1)
+    expect(item.impactUnit).toBe('条记录')
+    expect(item.riskLevel).toBe('normal')
+    expect(item.riskText).toBe('')
+  })
+
+  it('待办的影响单位是「条待办」', () => {
+    const item = proposeWrite({ tool: 'createTask', params: { title: '下周召开班会' } })
+    expect(item.targetLabel).toBe('下周召开班会')
+    expect(item.impactUnit).toBe('条待办')
+  })
+
+  it('处分 / 资助 / 改档案标成敏感操作，并要求额外确认', () => {
+    const discipline = proposeWrite({ tool: 'createDiscipline', params: { studentName: '张伟', type: '警告' } })
+    expect(discipline.riskLevel).toBe('sensitive')
+    expect(discipline.riskText).toContain('敏感')
+
+    const profile = proposeWrite({
+      tool: 'updateStudentField',
+      params: { studentName: '张伟', field: 'phone', fieldLabel: '联系电话', value: '13812345678' }
+    })
+    expect(profile.riskLevel).toBe('sensitive')
+    expect(profile.riskText).toContain('学生档案')
+  })
+})
+
 describe('writeConfirm.confirmWrite', () => {
   it('确认后落库并记日志', async () => {
     const item = proposeWrite({ tool: 'createTalk', params: { studentName: '张伟', content: '谈学习状态' } })

@@ -126,6 +126,11 @@ function sanitizeWriteProposal(raw) {
     title: typeof raw.title === 'string' ? raw.title : '',
     summary: typeof raw.summary === 'string' ? raw.summary : '',
     status,
+    targetLabel: typeof raw.targetLabel === 'string' ? raw.targetLabel : '',
+    impact: Math.max(0, Math.min(999, Number(raw.impact) || 0)),
+    impactUnit: typeof raw.impactUnit === 'string' ? raw.impactUnit : '条记录',
+    riskLevel: raw.riskLevel === 'sensitive' ? 'sensitive' : 'normal',
+    riskText: typeof raw.riskText === 'string' ? raw.riskText : '',
     diff: (Array.isArray(raw.diff) ? raw.diff : [])
       .filter(d => d && d && typeof d === 'object' && typeof d.label === 'string')
       .map(d => ({

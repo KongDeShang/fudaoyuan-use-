@@ -427,6 +427,11 @@
                 <span>{{ wp.title }}</span>
                 <span class="write-card__badge">{{ writeStatusText(writeCardStatus(msg, wp)) }}</span>
               </div>
+            <div class="write-card__meta">
+              <span>对象：{{ wp.targetLabel || '本机数据' }}</span>
+              <span>影响：{{ wp.impact || 1 }} {{ wp.impactUnit || '条记录' }}</span>
+              <span v-if="wp.riskText" class="write-card__risk">{{ wp.riskText }}</span>
+            </div>
               <div class="write-card__rows">
                 <div v-for="(d, di) in wp.diff" :key="di" class="write-card__row">
                   <span class="write-card__field">{{ d.label }}</span>
@@ -458,6 +463,11 @@
               <el-icon><EditPen /></el-icon>
               <span>{{ msg.writeProposal.title }}</span>
               <span class="write-card__badge">{{ writeStatusText(writeCardStatus(msg)) }}</span>
+            </div>
+            <div class="write-card__meta">
+              <span>对象：{{ msg.writeProposal.targetLabel || '本机数据' }}</span>
+              <span>影响：{{ msg.writeProposal.impact || 1 }} {{ msg.writeProposal.impactUnit || '条记录' }}</span>
+              <span v-if="msg.writeProposal.riskText" class="write-card__risk">{{ msg.writeProposal.riskText }}</span>
             </div>
             <div class="write-card__rows">
               <div v-for="(d, di) in msg.writeProposal.diff" :key="di" class="write-card__row">
@@ -703,7 +713,7 @@ import {
   setAiContext
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
 import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
@@ -1322,7 +1332,20 @@ function writeCardStatus(msg, wp) {
   if (p.status === 'pending' && !writePending(p.id)) return 'expired'
   return p.status
 }
-function confirmProposal(msg, wp) {
+async function confirmProposal(msg, wp) {
+  const p = wp || (msg && msg.writeProposal)
+  if (!p || p.status !== 'pending') return
+  if (p.riskLevel === 'sensitive') {
+    try {
+      await ElMessageBox.confirm(
+        `将写入：${p.summary || p.title}。这是敏感操作，确认前请核对对象与字段。`,
+        '确认敏感写入',
+        { type: 'warning', confirmButtonText: '确认写入', cancelButtonText: '取消' }
+      )
+    } catch (_) {
+      return
+    }
+  }
   return confirmWriteProposal(msg, wp)
 }
 function cancelProposal(msg, wp) {
@@ -1980,6 +2003,11 @@ async function openReport (msg) {
   font-size: 12px; font-weight: 600; color: var(--text-1); margin-bottom: 6px;
 }
 .write-card__head .el-icon { color: var(--accent); }
+.write-card__meta {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px;
+  margin: 6px 0 8px; font-size: 11.5px; color: var(--text-3);
+}
+.write-card__risk { color: var(--warn-ink); }
 .write-card__badge {
   margin-left: auto; padding: 1px 8px; border-radius: 999px;
   font-size: 11px; font-weight: 500; color: var(--accent);
