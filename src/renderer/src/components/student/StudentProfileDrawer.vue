@@ -96,6 +96,24 @@
           {{ c.label }} {{ c.value }}
         </span>
       </div>
+      <div class="profile__insights">
+        <span class="profile__completeness" :class="{ 'is-low': completeness.percent < 70 }">
+          资料完整 {{ completeness.percent }}%
+        </span>
+        <span v-if="completeness.missing.length" class="profile__missing">
+          缺口：{{ completeness.missing.slice(0, 3).join('、') }}
+        </span>
+        <span v-if="latestChange" class="profile__latest-change" :title="latestChange">最近：{{ latestChange }}</span>
+        <button
+          v-if="focusRecord"
+          type="button"
+          class="profile__focus"
+          :title="focusDetail || '查看重点关注记录'"
+          @click="jumpToSection('focus', focusRecord.id)"
+        >
+          重点关注{{ focusLevel ? ` · ${focusLevelLabel(focusLevel)}` : '' }}
+        </button>
+      </div>
 
       <el-tabs v-model="activeTab" class="profile__tabs">
         <!--
@@ -104,157 +122,231 @@
           哪一维几分、为什么是这个分，都能在那边复算（tests/riskRadar.test.js）。
         -->
         <el-tab-pane v-if="profileFeatureOk" label="画像" name="profile">
-          <!-- ① 身份 + 核心标签（复用 P14 的标签机制，与列表页是同一批标签） -->
-          <div class="pf-ident">
-            <div class="pf-ident__main">
-              <span class="pf-ident__name">{{ student.name }}</span>
-              <span class="pf-ident__meta">
-                {{ [student.studentNo, student.class, student.major].filter(Boolean).join(' · ') }}
-              </span>
+          <!-- 画像按「事实 → 风险 → 行动」三段组织：先看人，再看风险，最后处理。 -->
+          <section class="pf-block" aria-labelledby="pf-facts">
+            <div class="pf-block__head">
+              <span id="pf-facts" class="pf-block__label">事实</span>
+              <span class="pf-block__hint">身份、资料与记录规模</span>
             </div>
-            <div class="pf-ident__tags">
-              <el-tag v-for="t in profileTags" :key="t.key" :type="t.type" size="small" effect="light">
-                {{ t.label }}
-              </el-tag>
-              <span v-if="!profileTags.length" class="pf-ident__notag">暂无自动标签</span>
-            </div>
-          </div>
 
-          <!-- ② 六宫格指标卡 -->
-          <div class="pf-grid">
-            <div
-              v-for="m in metrics"
-              :key="m.key"
-              class="pf-card"
-              :class="`is-${m.tone}`"
-            >
-              <div class="pf-card__label">{{ m.label }}</div>
-              <div class="pf-card__value">
-                {{ m.value }}<em v-if="m.unit" class="pf-card__unit">{{ m.unit }}</em>
+            <!-- 身份 + 核心标签（复用 P14 的标签机制，与列表页是同一批标签） -->
+            <div class="pf-ident">
+              <div class="pf-ident__main">
+                <span class="pf-ident__name">{{ student.name }}</span>
+                <span class="pf-ident__meta">
+                  {{ [student.studentNo, student.class, student.major].filter(Boolean).join(' · ') }}
+                </span>
               </div>
-              <div class="pf-card__note">{{ m.note }}</div>
-            </div>
-          </div>
-
-          <!-- ③ 五维风险雷达 + 综合等级 + 逐维依据 -->
-          <h3 class="section-title">
-            风险雷达
-            <span class="section-title__count">1 分最低 · 5 分最高</span>
-          </h3>
-          <!-- P1：轴的「—」要有图例，否则"为什么这根轴没数"只能靠猜 -->
-          <div class="pf-radar__legend">— 表示该维度无记录，不参与综合等级</div>
-          <div class="pf-radar">
-            <svg
-              class="pf-radar__svg"
-              :viewBox="radarShape.viewBox"
-              :width="radarShape.width"
-              :height="radarShape.height"
-              role="img"
-              :aria-label="`五维风险雷达，综合等级 ${radar.overall.label}`"
-            >
-              <polygon
-                v-for="ring in radarShape.rings"
-                :key="`ring${ring.level}`"
-                class="pf-radar__ring"
-                :points="ring.points"
-              />
-              <line
-                v-for="(spoke, i) in radarShape.spokes"
-                :key="`spoke${i}`"
-                class="pf-radar__spoke"
-                :x1="spoke.x1" :y1="spoke.y1" :x2="spoke.x2" :y2="spoke.y2"
-              />
-              <polygon class="pf-radar__area" :points="radarShape.shape" />
-              <circle
-                v-for="axis in radarShape.axes"
-                :key="`dot${axis.key}`"
-                class="pf-radar__dot"
-                :class="{ 'is-unknown': !axis.known }"
-                :cx="axis.x" :cy="axis.y" r="3"
-              />
-              <text
-                v-for="axis in radarShape.axes"
-                :key="`lab${axis.key}`"
-                class="pf-radar__label"
-                :class="{ 'is-unknown': !axis.known }"
-                :x="axis.lx" :y="axis.ly"
-                :text-anchor="axis.anchor"
-                :dominant-baseline="axis.baseline"
-              >{{ axis.text }}</text>
-            </svg>
-
-            <div class="pf-radar__side">
-              <div class="pf-overall" :class="`is-${riskTone(radar.overall.score, radar.overall.score != null)}`">
-                <div class="pf-overall__label">综合等级</div>
-                <div class="pf-overall__value">
-                  {{ radar.overall.label }}<em v-if="radar.overall.score != null">{{ radar.overall.score }} 级</em>
-                </div>
-                <div class="pf-overall__reason">{{ radar.overall.reason }}</div>
-                <!-- 只在真算出等级时才说"覆盖面不全"。一个什么记录都没有的学生，
-                     score 是 null、上面已经写着"不下结论"，再补一句"等级只在有依据
-                     的维度上算"就成了自相矛盾：没有等级可算。 -->
-                <div
-                  v-if="radar.overall.score != null && radar.coverage.known < radar.coverage.total"
-                  class="pf-overall__coverage"
-                >
-                  仅 {{ radar.coverage.known }}/{{ radar.coverage.total }} 个维度有记录，等级只在有依据的维度上算
-                </div>
+              <div class="pf-ident__tags">
+                <el-tag v-for="t in profileTags" :key="t.key" :type="t.type" size="small" effect="light">
+                  {{ t.label }}
+                </el-tag>
+                <span v-if="!profileTags.length" class="pf-ident__notag">暂无自动标签</span>
               </div>
             </div>
-          </div>
 
-          <div class="pf-dims">
-            <div v-for="d in radar.dimensions" :key="d.key" class="pf-dim" :class="`is-${riskTone(d.score, d.known)}`">
-              <span class="pf-dim__label">{{ d.label }}</span>
-              <span class="pf-dim__bar"><i :style="{ width: (d.known ? d.score : 1) * 20 + '%' }"></i></span>
-              <span class="pf-dim__score">{{ d.known ? d.score : '—' }}</span>
-              <span class="pf-dim__reason" :title="d.hint">{{ d.reason }}</span>
-            </div>
-          </div>
-
-          <!-- ④ 近期动态：最近 10 条，点一行跳到它所在的页签（衔接批次一 1C 的跳转机制）。
-               2.2：上方加「近期动态 / 完整轨迹」切换，完整轨迹 = 全部域事件按学年分组。 -->
-          <div class="profile-view-switch">
-            <button
-              type="button"
-              class="pv-chip"
-              :class="{ 'pv-chip--on': profileView === 'recent' }"
-              @click="profileView = 'recent'"
-            >近期动态</button>
-            <button
-              type="button"
-              class="pv-chip"
-              :class="{ 'pv-chip--on': profileView === 'trace' }"
-              @click="profileView = 'trace'"
-            >完整轨迹</button>
-          </div>
-
-          <template v-if="profileView === 'recent'">
-            <h3 class="section-title">近期动态</h3>
-            <div v-if="profile.timeline.length" class="timeline">
+            <!-- 六宫格指标卡 -->
+            <div class="pf-grid">
               <div
-                v-for="(item, i) in profile.timeline.slice(0, 10)"
-                :key="i"
-                v-activate
-                class="timeline__item timeline__item--jump"
-                :title="`跳到「${tabLabelOfSection(item.section)}」`"
-                @click="jumpToSection(item.section)"
+                v-for="m in metrics"
+                :key="m.key"
+                class="pf-card"
+                :class="`is-${m.tone}`"
               >
-                <div class="timeline__date">{{ item.date }}</div>
-                <div class="timeline__body">
-                  <span class="timeline__kind">{{ item.sectionLabel }}</span>
-                  <span class="timeline__title">{{ item.title }}</span>
-                  <span v-if="item.text" class="timeline__text">{{ item.text }}</span>
+                <div class="pf-card__label">{{ m.label }}</div>
+                <div class="pf-card__value">
+                  {{ m.value }}<em v-if="m.unit" class="pf-card__unit">{{ m.unit }}</em>
                 </div>
-                <span class="timeline__go">查看</span>
+                <div class="pf-card__note">{{ m.note }}</div>
               </div>
             </div>
-            <EmptyState v-else icon="Clock" title="暂无带日期的记录" />
-          </template>
 
-          <template v-else>
-            <TimelineView :events="trajectoryEvents" @jump="jumpToSection" />
-          </template>
+            <!-- 四个记录模块：最近一条、待跟进、资料缺口，一眼知道哪块需要补 -->
+            <div class="pf-modules" aria-label="记录模块概览">
+              <button
+                v-for="m in moduleSummaries"
+                :key="m.key"
+                type="button"
+                class="pf-module"
+                @click="jumpToModule(m.key)"
+              >
+                <span class="pf-module__head">
+                  <span class="pf-module__label">{{ m.label }}</span>
+                  <span class="pf-module__count">{{ m.count }} 条</span>
+                </span>
+                <span class="pf-module__latest">
+                  {{ m.latest ? `${m.latest.date || '无日期'} · ${m.latest.title}` : '暂无记录' }}
+                </span>
+                <span class="pf-module__state">
+                  <span v-if="m.pending" class="is-pending">待跟进 {{ m.pending }}</span>
+                  <span v-else-if="m.gap" class="is-gap">{{ m.gap }}</span>
+                  <span v-else class="is-ok">暂无待跟进</span>
+                </span>
+              </button>
+            </div>
+          </section>
+
+          <section class="pf-block" aria-labelledby="pf-risks">
+            <div class="pf-block__head">
+              <span id="pf-risks" class="pf-block__label">风险</span>
+              <span class="pf-block__hint">五维依据与综合等级</span>
+            </div>
+
+            <h3 class="section-title">
+              风险雷达
+              <span class="section-title__count">1 分最低 · 5 分最高</span>
+            </h3>
+            <!-- P1：轴的「—」要有图例，否则"为什么这根轴没数"只能靠猜 -->
+            <div class="pf-radar__legend">— 表示该维度无记录，不参与综合等级</div>
+            <div class="pf-radar">
+              <svg
+                class="pf-radar__svg"
+                :viewBox="radarShape.viewBox"
+                :width="radarShape.width"
+                :height="radarShape.height"
+                role="img"
+                :aria-label="`五维风险雷达，综合等级 ${radar.overall.label}`"
+              >
+                <polygon
+                  v-for="ring in radarShape.rings"
+                  :key="`ring${ring.level}`"
+                  class="pf-radar__ring"
+                  :points="ring.points"
+                />
+                <line
+                  v-for="(spoke, i) in radarShape.spokes"
+                  :key="`spoke${i}`"
+                  class="pf-radar__spoke"
+                  :x1="spoke.x1" :y1="spoke.y1" :x2="spoke.x2" :y2="spoke.y2"
+                />
+                <polygon class="pf-radar__area" :points="radarShape.shape" />
+                <circle
+                  v-for="axis in radarShape.axes"
+                  :key="`dot${axis.key}`"
+                  class="pf-radar__dot"
+                  :class="{ 'is-unknown': !axis.known }"
+                  :cx="axis.x" :cy="axis.y" r="3"
+                />
+                <text
+                  v-for="axis in radarShape.axes"
+                  :key="`lab${axis.key}`"
+                  class="pf-radar__label"
+                  :class="{ 'is-unknown': !axis.known }"
+                  :x="axis.lx" :y="axis.ly"
+                  :text-anchor="axis.anchor"
+                  :dominant-baseline="axis.baseline"
+                >{{ axis.text }}</text>
+              </svg>
+
+              <div class="pf-radar__side">
+                <div class="pf-overall" :class="`is-${riskTone(radar.overall.score, radar.overall.score != null)}`">
+                  <div class="pf-overall__label">综合等级</div>
+                  <div class="pf-overall__value">
+                    {{ radar.overall.label }}<em v-if="radar.overall.score != null">{{ radar.overall.score }} 级</em>
+                  </div>
+                  <div class="pf-overall__reason">{{ radar.overall.reason }}</div>
+                  <!-- 只在真算出等级时才说"覆盖面不全"。一个什么记录都没有的学生，
+                       score 是 null、上面已经写着"不下结论"，再补一句"等级只在有依据
+                       的维度上算"就成了自相矛盾：没有等级可算。 -->
+                  <div
+                    v-if="radar.overall.score != null && radar.coverage.known < radar.coverage.total"
+                    class="pf-overall__coverage"
+                  >
+                    仅 {{ radar.coverage.known }}/{{ radar.coverage.total }} 个维度有记录，等级只在有依据的维度上算
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pf-dims">
+              <div v-for="d in radar.dimensions" :key="d.key" class="pf-dim" :class="`is-${riskTone(d.score, d.known)}`">
+                <span class="pf-dim__label">{{ d.label }}</span>
+                <span class="pf-dim__bar"><i :style="{ width: (d.known ? d.score : 1) * 20 + '%' }"></i></span>
+                <span class="pf-dim__score">{{ d.known ? d.score : '—' }}</span>
+                <span class="pf-dim__reason" :title="d.hint">{{ d.reason }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="pf-block" aria-labelledby="pf-actions">
+            <div class="pf-block__head">
+              <span id="pf-actions" class="pf-block__label">行动</span>
+              <span class="pf-block__hint">先处理风险，再补资料</span>
+            </div>
+
+            <div class="pf-next">
+              <div class="pf-next__head">
+                <span class="pf-next__title">下一步</span>
+                <span class="pf-next__sub">按风险与资料缺口排序</span>
+              </div>
+              <button
+                v-for="action in nextActions"
+                :key="action.key"
+                type="button"
+                class="pf-next__item"
+                :class="`is-${action.tone}`"
+                @click="jumpToSection(action.section)"
+              >
+                <span class="pf-next__label">{{ action.label }}</span>
+                <span v-if="action.hint" class="pf-next__hint">{{ action.hint }}</span>
+                <span class="pf-next__go" aria-hidden="true">→</span>
+              </button>
+              <div v-if="!nextActions.length" class="pf-next__empty">
+                暂无待处理，资料和近期记录都比较完整。
+              </div>
+            </div>
+
+            <!-- 近期动态 / 完整轨迹：模块 + 时间范围对两种视图同时生效。 -->
+            <TimelineFilterBar
+              v-model:module="timelineModule"
+              v-model:range="timelineRange"
+              :count="visibleTimelineCount"
+            />
+            <div class="profile-view-switch">
+              <button
+                type="button"
+                class="pv-chip"
+                :class="{ 'pv-chip--on': profileView === 'recent' }"
+                @click="profileView = 'recent'"
+              >近期动态</button>
+              <button
+                type="button"
+                class="pv-chip"
+                :class="{ 'pv-chip--on': profileView === 'trace' }"
+                @click="profileView = 'trace'"
+              >完整轨迹</button>
+            </div>
+
+            <template v-if="profileView === 'recent'">
+              <div v-if="recentTimeline.length" class="timeline">
+                <div
+                  v-for="(item, i) in recentTimeline.slice(0, 10)"
+                  :key="item.recordId || i"
+                  v-activate
+                  class="timeline__item timeline__item--jump"
+                  :title="`跳到「${tabLabelOfSection(item.section)}」并定位`"
+                  @click="jumpToSection(item.section, item.recordId)"
+                >
+                  <div class="timeline__date">{{ item.date }}</div>
+                  <div class="timeline__body">
+                    <span class="timeline__kind">{{ item.sectionLabel }}</span>
+                    <span class="timeline__title">{{ item.title }}</span>
+                    <span v-if="item.text" class="timeline__text">{{ item.text }}</span>
+                  </div>
+                  <span class="timeline__go">查看</span>
+                </div>
+              </div>
+              <EmptyState
+                v-else
+                icon="Clock"
+                :title="hasTimelineFilter ? '当前筛选下没有记录' : '暂无带日期的记录'"
+              />
+            </template>
+
+            <template v-else>
+              <TimelineView :events="trajectoryFiltered" @jump="onTimelineJump" />
+            </template>
+          </section>
         </el-tab-pane>
 
         <!-- 概览 -->
@@ -433,7 +525,15 @@
           </div>
 
           <div v-if="profile.academics.scores.length" class="score-list">
-            <div v-for="s in profile.academics.scores" :key="s.id || `${s.subject}-${s.date}`" class="score-row" v-activate @click="openScoreSubject(s.subject || s.course)">
+            <div
+              v-for="s in profile.academics.scores"
+              :key="s.id || `${s.subject}-${s.date}`"
+              class="score-row"
+              :class="{ 'rec--focus': isFocusedRecord(s) }"
+              :data-record-id="s.id || ''"
+              v-activate
+              @click="openScoreSubject(s.subject || s.course)"
+            >
               <span class="score-row__subject">{{ s.subject || s.course || '未知科目' }}</span>
               <el-tag v-if="s.examType === '补考'" size="small" type="warning" effect="plain">补考</el-tag>
               <el-tag v-if="s.examType === '重修'" size="small" type="danger" effect="plain">重修</el-tag>
@@ -447,6 +547,12 @@
               >{{ rowCourseState(s).label }}</span>
               <span class="score-row__value" :class="scoreClass(s)">{{ scoreText(s) }}</span>
               <span class="score-row__actions">
+                <button
+                  v-if="isFocusedRecord(s)"
+                  type="button"
+                  class="rec__source"
+                  @click.stop="openSourcePage('scores', s)"
+                >在模块页查看</button>
                 <el-button link size="small" @click.stop="openEditRecord({ key: 'scores' }, s)">编辑</el-button>
                 <el-button link size="small" type="danger" @click.stop="deleteRecord({ key: 'scores' }, s)">删除</el-button>
               </span>
@@ -472,13 +578,25 @@
           </div>
 
           <div v-if="profile.academics.zongce.length" class="zongce-list">
-            <div v-for="z in profile.academics.zongce" :key="z.id || z.term" class="zongce-row">
+            <div
+              v-for="z in profile.academics.zongce"
+              :key="z.id || z.term"
+              class="zongce-row"
+              :class="{ 'rec--focus': isFocusedRecord(z) }"
+              :data-record-id="z.id || ''"
+            >
               <div class="zongce-row__main">
                 <span class="zongce-row__term">{{ z.term || '（未填学期）' }}</span>
                 <span class="zongce-row__total">{{ z.total ?? '-' }}<em>分</em></span>
                 <span v-if="zongceRankOf(student, z.term, 'class')" class="zongce-row__rank">班级第 {{ zongceRankOf(student, z.term, 'class') }} 名</span>
                 <span v-if="zongceRankOf(student, z.term, 'major')" class="zongce-row__rank">专业第 {{ zongceRankOf(student, z.term, 'major') }} 名</span>
                 <span class="zongce-row__actions">
+                  <button
+                    v-if="isFocusedRecord(z)"
+                    type="button"
+                    class="rec__source"
+                    @click="openSourcePage('zongce', z)"
+                  >在模块页查看</button>
                   <el-button link size="small" @click="openEditRecord({ key: 'zongce' }, z)">编辑</el-button>
                   <el-button link size="small" type="danger" @click="deleteRecord({ key: 'zongce' }, z)">删除</el-button>
                 </span>
@@ -522,7 +640,11 @@
                 v-for="(record, i) in recordsOf(section)"
                 :key="record.id || i"
                 class="rec"
-                :class="{ 'rec--flash': flashSection === section.key }"
+                :class="{
+                  'rec--flash': flashSection === section.key,
+                  'rec--focus': isFocusedRecord(record)
+                }"
+                :data-record-id="record.id || ''"
               >
                 <div class="rec__head">
                   <span class="rec__date">{{ recordDate(record, section.dateKeys) || '无日期' }}</span>
@@ -533,6 +655,12 @@
                     :variant="tagOf(section, record).variant"
                     size="small"
                   />
+                  <button
+                    v-if="isFocusedRecord(record)"
+                    type="button"
+                    class="rec__source"
+                    @click.stop="openSourcePage(section.key, record)"
+                  >在模块页查看</button>
                   <span v-if="getRecordEditor(section.key)" class="rec__actions">
                     <el-button link size="small" @click="openEditRecord(section, record)">编辑</el-button>
                     <el-button link size="small" type="danger" @click="deleteRecord(section, record)">删除</el-button>
@@ -613,6 +741,16 @@ import { focusLevelLabel } from '../../utils/focusLevel'
 // 2.2：完整轨迹聚合 + 时间线组件
 import { buildStudentTimeline } from '../../utils/timelineAgg'
 import TimelineView from './TimelineView.vue'
+import TimelineFilterBar from './TimelineFilterBar.vue'
+import {
+  profileCompleteness,
+  latestProfileChange,
+  nextActionsForStudent,
+  moduleSummaries as buildModuleSummaries,
+  filterTimelineEvents,
+  firstSectionOfModule,
+  sourcePathOfSection
+} from '../../utils/studentProfileInsights'
 // 批次三 3B：画像页的确定性计算层（五维雷达 + 六宫格指标），纯函数，可单测
 import {
   buildRiskContextIndex, buildRiskRadar, buildProfileMetrics, buildRadarShape, riskTone
@@ -895,12 +1033,30 @@ function dragCleanup() {
 onBeforeUnmount(() => {
   dragCleanup()
   if (flashTimer) { clearTimeout(flashTimer); flashTimer = null }
+  if (locateTimer) { clearTimeout(locateTimer); locateTimer = null }
 })
 const profile = computed(() => buildStudentProfile(student.value, store))
 
 // 2.2：画像页「近期动态 / 完整轨迹」切换；轨迹聚合全部域事件
 const profileView = ref('recent')
+const timelineModule = ref('')
+const timelineRange = ref('all')
+const locateRecordId = ref('')
 const trajectoryEvents = computed(() => buildStudentTimeline(student.value, store))
+const recentTimeline = computed(() => filterTimelineEvents(profile.value.timeline, {
+  module: timelineModule.value,
+  range: timelineRange.value,
+  today: today()
+}))
+const trajectoryFiltered = computed(() => filterTimelineEvents(trajectoryEvents.value, {
+  module: timelineModule.value,
+  range: timelineRange.value,
+  today: today()
+}))
+const visibleTimelineCount = computed(() =>
+  profileView.value === 'recent' ? recentTimeline.value.length : trajectoryFiltered.value.length
+)
+const hasTimelineFilter = computed(() => !!timelineModule.value || timelineRange.value !== 'all')
 const photo = computed(() => getStudentPhoto(student.value))
 
 // ===== 批次三 3B：画像页 =====
@@ -920,8 +1076,16 @@ const metrics = computed(() => buildProfileMetrics(student.value, store, {
 // P14 的画像标签，与列表页卡片上的那几个是同一套（不是这里另打一份）
 const profileTags = computed(() => (student.value ? studentTags(store, student.value) : []))
 
-// 每次换人回到第一个页签（= 画像），否则点开第二个学生会停在上一个看的那一页
-watch(() => props.studentId, () => { activeTab.value = 'profile'; profileView.value = 'recent' })
+// 每次换人回到第一个页签（= 画像），否则点开第二个学生会停在上一个看的那一页。
+// 时间筛选也一起复位：上一个学生筛的是"生活安全"，下一个人一打开就只剩一块，
+// 看起来会像档案缺了数据。
+watch(() => props.studentId, () => {
+  activeTab.value = 'profile'
+  profileView.value = 'recent'
+  timelineModule.value = ''
+  timelineRange.value = 'all'
+  locateRecordId.value = ''
+})
 
 // 模块 M / 批次一 1C：跳到对应栏目页签并短暂高亮目标记录。
 // 不直接 watch store.profileSection 然后立刻改 activeTab：它和 studentId 在同一
@@ -952,12 +1116,63 @@ function tabNameOfSection(sec) {
  * 以及画像页的「近期动态」里点某一行（抽屉已经开着，不走 store 那条路 ——
  * 走它得先写一个全局状态再等下一 tick，凭空绕一圈，还多一次 watch）。
  */
-function jumpToSection(sec) {
+let locateTimer = null
+function jumpToSection(sec, recordId = '') {
   if (!sec) return
   activeTab.value = tabNameOfSection(sec)
   flashSection.value = sec
+  locateRecordId.value = recordId || ''
   if (flashTimer) clearTimeout(flashTimer)
   flashTimer = setTimeout(() => { flashSection.value = '' }, 1600)
+  if (locateTimer) clearTimeout(locateTimer)
+  if (recordId) {
+    nextTick(() => scrollToRecord(recordId))
+    locateTimer = setTimeout(() => { locateRecordId.value = '' }, 2200)
+  }
+}
+
+function escapeAttr(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+
+function scrollToRecord(recordId) {
+  if (!recordId || typeof document === 'undefined') return
+  const drawer = document.querySelector('.el-drawer.profile-drawer')
+  const el = drawer?.querySelector(`[data-record-id="${escapeAttr(recordId)}"]`)
+  if (el && typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+}
+
+function isFocusedRecord(record) {
+  return !!record?.id && locateRecordId.value === record.id
+}
+
+/** TimelineView 现在发的是 { section, recordId }；保留字符串入参兼容旧调用。 */
+function onTimelineJump(payload) {
+  if (typeof payload === 'string') jumpToSection(payload)
+  else jumpToSection(payload?.section, payload?.recordId || '')
+}
+
+function jumpToModule(moduleKey) {
+  jumpToSection(firstSectionOfModule(moduleKey) || 'overview')
+}
+
+/**
+ * 从档案内回到那个记录所在的全局模块页。
+ *
+ * 用 hash 而不是注入 router：抽屉由 App.vue 挂在全局，外部入口（命令面板、
+ * 各栏目）都可能打开它；hash 是路由的唯一真源，也不会在测试里多一层 router 依赖。
+ * 带 student 与 focus 查询参数，模块页能按学生收窄，支持 focus 的页面还能继续定位。
+ */
+function openSourcePage(sectionKey, record) {
+  const path = sourcePathOfSection(sectionKey)
+  if (!path || !student.value || typeof window === 'undefined') return
+  const params = new URLSearchParams()
+  if (student.value.name) params.set('student', student.value.name)
+  if (record?.id) params.set('focus', record.id)
+  emit('update:modelValue', false)
+  window.location.hash = `#${path}?${params.toString()}`
 }
 
 /** 页签名（"跳到「关怀记录」"的提示文案用）。查不到就退回"对应页签"，不硬编一个。 */
@@ -1000,6 +1215,11 @@ const focusVariant = computed(() => {
   if (level === 'L2') return 'warning'
   return 'info'
 })
+const focusDetail = computed(() => {
+  const record = focusRecord.value
+  if (!record) return ''
+  return [record.category, record.reason].filter(Boolean).join(' · ')
+})
 
 const isCrisis = computed(() => {
   if (!student.value) return false
@@ -1019,6 +1239,14 @@ const talkCount = computed(() => profile.value.counts.talks || 0)
 const absentCount = computed(() =>
   (profile.value.records.attendance || []).filter(isAbsent).length
 )
+const completeness = computed(() => profileCompleteness(student.value, profile.value))
+const latestChange = computed(() => latestProfileChange(profile.value))
+const nextActions = computed(() => nextActionsForStudent({
+  student: student.value,
+  profile: profile.value,
+  absentCount: absentCount.value
+}))
+const moduleSummaries = computed(() => buildModuleSummaries(profile.value, { today: today() }))
 
 const avgScoreText = computed(() => {
   const avg = profile.value.academics.summary.avg
@@ -1268,6 +1496,44 @@ function scoreClass(record) {
   background: var(--card-2, #fafafa);
   border: 1px solid var(--line-2);
 }
+.profile__insights {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.profile__completeness {
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--success-ink);
+  background: var(--ok-soft);
+}
+.profile__completeness.is-low { color: var(--warn-ink); background: var(--warn-soft); }
+.profile__missing { color: var(--text-3); }
+.profile__latest-change {
+  min-width: 0;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.profile__focus {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--warn-ink, #8a5d0a);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.profile__focus:hover { color: var(--text-1); }
+.profile__focus:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 
 /* 统计格 */
 .stat-grid {
@@ -1384,6 +1650,36 @@ function scoreClass(record) {
 
 /* ===== 画像页（批次三 3B） ===== */
 
+.pf-block { padding: 6px 0 4px; }
+.pf-block + .pf-block {
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-2);
+}
+.pf-block__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pf-block__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--text-2);
+}
+.pf-block__label::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent, #6b8aff);
+}
+.pf-block__hint { font-size: 11.5px; color: var(--text-mute); }
+
 .pf-ident {
   display: flex;
   align-items: center;
@@ -1402,6 +1698,51 @@ function scoreClass(record) {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
   margin-bottom: 4px;
+}
+.pf-modules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.pf-module {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card, #fff);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.pf-module:hover { border-color: var(--accent); background: var(--card-2, #f8f9fc); }
+.pf-module:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pf-module__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pf-module__label { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.pf-module__count { font-size: 11.5px; color: var(--text-mute); font-variant-numeric: tabular-nums; }
+.pf-module__latest {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-module__state { font-size: 11.5px; }
+.pf-module__state .is-pending { color: var(--warn-ink, #8a5d0a); }
+.pf-module__state .is-gap { color: var(--text-mute); }
+.pf-module__state .is-ok { color: var(--success-ink, #0b7a51); }
+
+@media (max-width: 720px) {
+  .pf-modules { grid-template-columns: 1fr; }
 }
 .pf-card {
   padding: 12px;
@@ -1426,6 +1767,48 @@ function scoreClass(record) {
 .pf-card.is-risk { border-left-color: var(--danger-ink, #b33431); }
 .pf-card.is-risk .pf-card__value { color: var(--danger-ink, #b33431); }
 .pf-card.is-watch .pf-card__value { color: var(--warn-ink, #8a5d0a); }
+
+.pf-next {
+  margin: 14px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 12px);
+  background: var(--card);
+}
+.pf-next__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.pf-next__title { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.pf-next__sub { font-size: 11.5px; color: var(--text-mute); }
+.pf-next__item {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 4px;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pf-next__item:hover .pf-next__label { color: var(--accent); }
+.pf-next__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+.pf-next__label { font-size: 13px; color: var(--text-1); }
+.pf-next__hint { flex: 1; font-size: 11.5px; color: var(--text-mute); }
+.pf-next__go { color: var(--text-mute); }
+.pf-next__item.is-danger .pf-next__label { color: var(--danger-ink); }
+.pf-next__item.is-warn .pf-next__label { color: var(--warn-ink); }
+.pf-next__empty { padding: 8px 2px 4px; font-size: 12px; color: var(--text-mute); }
 
 .pf-radar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .pf-radar__legend {
@@ -1497,6 +1880,26 @@ function scoreClass(record) {
   animation: recFlash 1.6s ease;
   border-color: #409eff;
 }
+.rec--focus {
+  border-color: var(--accent, #6b8aff);
+  box-shadow: 0 0 0 2px var(--accent-soft, rgba(107, 138, 255, .16));
+}
+.score-row.rec--focus,
+.zongce-row.rec--focus {
+  background: var(--accent-soft, rgba(107, 138, 255, .12));
+}
+.rec__source {
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--accent, #6b8aff);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rec__source:hover { text-decoration: underline; text-underline-offset: 2px; }
+.rec__source:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 @keyframes recFlash {
   0%, 60% { background: rgba(64, 158, 255, 0.14); }
   100% { background: var(--card, #fff); }

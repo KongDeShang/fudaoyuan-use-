@@ -629,6 +629,7 @@ export function buildTimeline(records, limit = 20) {
         date,
         section: section.key,
         sectionLabel: section.label,
+        recordId: record.id || '',
         title: section.title(record),
         text: section.fields.map(f => f.get(record)).find(Boolean) || ''
       })

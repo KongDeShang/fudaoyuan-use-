@@ -64,6 +64,7 @@ export function buildStudentTimeline(student, store) {
       events.push({
         time: date,
         type: section.key,
+        recordId: record.id || '',
         title: section.title(record),
         desc: section.fields.map((f) => f.get(record)).find(Boolean) || '',
         section: section.key
@@ -79,6 +80,7 @@ export function buildStudentTimeline(student, store) {
     events.push({
       time: date,
       type: 'scores',
+      recordId: s.id || '',
       title: `${s.subject || '课程'} · ${s.score ?? '—'}分`,
       desc: s.term ? `学期：${s.term}` : '',
       section: 'scores'

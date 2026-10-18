@@ -31,7 +31,7 @@
             v-activate
             class="tlv-event"
             :title="`跳到「${ev.section}」页签`"
-            @click="$emit('jump', ev.section)"
+            @click="$emit('jump', { section: ev.section, recordId: ev.recordId || '' })"
           >
             <div class="tlv-event__date">{{ ev.time }}</div>
             <div class="tlv-event__body">

@@ -75,6 +75,48 @@ describe('档案抽屉：student.profile 档位门控', () => {
     expect(w.find('.tabs-stub').attributes('data-model')).toBe('profile')
   })
 
+  it('画像页有资料完整度与下一步建议，建议是可点文字链', async () => {
+    const w = mountDrawer()
+    await w.vm.$nextTick()
+    expect(w.text()).toContain('资料完整')
+    expect(w.find('.pf-next').text()).toContain('下一步')
+    expect(w.findAll('.pf-next__item').length).toBeGreaterThan(0)
+  })
+
+  it('画像页按事实 / 风险 / 行动组织，并列出四个记录模块', async () => {
+    const w = mountDrawer()
+    await w.vm.$nextTick()
+    const labels = w.findAll('.pf-block__label').map(n => n.text())
+    expect(labels).toEqual(['事实', '风险', '行动'])
+    expect(w.findAll('.pf-module')).toHaveLength(4)
+    expect(w.find('.pf-modules').text()).toContain('关怀记录')
+    expect(w.find('.timeline-filter').exists()).toBe(true)
+  })
+
+  it('点近期动态会跳到记录页签，并定位到具体记录', async () => {
+    const w = mountDrawer()
+    await w.vm.$nextTick()
+    const row = w.find('.timeline__item--jump')
+    expect(row.exists()).toBe(true)
+    await row.trigger('click')
+    await w.vm.$nextTick()
+    await w.vm.$nextTick()
+    expect(w.find('.tabs-stub').attributes('data-model')).toBe('awards')
+    const target = w.find('.rec[data-record-id="h1"]')
+    expect(target.exists()).toBe(true)
+    expect(target.classes()).toContain('rec--focus')
+  })
+
+  it('时间线按模块筛选后，空结果会说清是筛选造成的', async () => {
+    const w = mountDrawer()
+    await w.vm.$nextTick()
+    const select = w.find('.timeline-filter select')
+    expect(select.exists()).toBe(true)
+    await select.setValue('care')
+    await w.vm.$nextTick()
+    expect(w.text()).toContain('当前筛选下没有记录')
+  })
+
   it('不够档位：**页签本身不画**', async () => {
     setFeature('student.profile', false)
     const w = mountDrawer()
