@@ -502,15 +502,17 @@
                ⚠️ 'upgrade' 那条会用**系统浏览器**打开产品推广页（landing，GitHub Pages）。
                自动化探针里不要点它。 -->
           <div v-if="msg.tierGap" class="ans-tier-hint">
+            <span v-if="msg.tierGapNote" class="ans-tier-hint__note">{{ msg.tierGapNote }}</span>
             <el-button
               v-if="msg.tierGapAction === 'download'"
               link
               size="small"
+              class="ans-tier-hint__link"
               @click="goDownloadModel"
             >
-              去下载更大的模型 →
+              换更强的本地模型 →
             </el-button>
-            <el-button v-else link size="small" @click="showTierDoc">看档位对比 →</el-button>
+            <el-button v-else link size="small" class="ans-tier-hint__link" @click="showTierDoc">看档位对比 →</el-button>
           </div>
 
           <!-- 回答反馈（2.3.1）：有用 / 答得不对，只记本机，不进网络。
@@ -1774,16 +1776,14 @@ async function openReport (msg) {
 }
 .chat-welcome__caps-list { margin: 0; padding-left: 16px; }
 
-/* 答不上来时那条「看档位对比 →」。以前它只有一个裸按钮飘在结论框外面
-   （批次八的截图里看得很清楚），所以给它一个**说明为什么在这儿**的底：
-   虚线边框 + 主色浅底，与上面 .ans-suggest 的实线灰底、与下面 .ans-refs
-   的实线胶囊都不同款 —— 一眼能看出这是"一条出路"，不是"第二排按钮组"。 */
+/* 答不上来时的档位提示（批次 4）。原来是一个虚线主色底的"按钮块"，
+   压迫感太强；现在压成气泡底部一行淡字 + 一个小链接，像"顺带提一句"。 */
 .ans-tier-hint {
-  display: flex; align-items: center; gap: 6px;
-  margin-top: 8px; padding: 4px 10px;
-  border-radius: var(--r-sm); background: var(--accent-soft);
-  border: 1px dashed var(--accent-line);
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px;
+  margin-top: 8px;
 }
+.ans-tier-hint__note { font-size: 12px; color: var(--text-mute); line-height: 1.5; }
+.ans-tier-hint__link { font-size: 12px; }
 
 /* 输入区上方的常驻快捷入口 */
 .chat-quick {

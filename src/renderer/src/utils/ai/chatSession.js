@@ -1315,6 +1315,8 @@ export async function sendMessage(text, opts = {}) {
    * 这个是"给哪个出口" —— 合成一个字符串会让"给了出口但动作认不出"变成静默无按钮。
    */
   let tierGapAction = ''
+  /** 档位话术（一行淡字提示）。批次 4 起**不再拼进正文**，由气泡底部单独渲染。 */
+  let tierGapNote = ''
 
   // ②c 阶段 3：规则**命中**了、但这个问题判定为复杂 → 先让本地模型真思考一遍（Agent ReAct）。
   //     方向与下面那条 ②b 相反：②b 是"规则答不了，请模型兜底"；这条是"规则答得出，
@@ -1466,8 +1468,9 @@ export async function sendMessage(text, opts = {}) {
     const remedy = tierGapRemedy(gapCtx)
     const gapLines = tierGapLines(gapCtx)
     if (gapLines.length) {
-      answer.text = `${answer.text}\n${gapLines.join('\n')}`
-      answer.plain = answer.plain ? `${answer.plain}；${gapLines.join('；')}` : gapLines.join('；')
+      // 批次 4：档位话术**不再拼进正文** —— 正文只留 buildHelp 那两三句，
+      // 这句改成一条淡字提示，由气泡底部渲染（不挤占、不带强迫感）。
+      tierGapNote = gapLines.join(' ')
       // 按钮只在话术真的把原因指向档位/模型时给：'wait'（还在加载）那一条说的是
       // "等一下再问"，这时摆一个出口是答非所问。分类与文案同源
       // （tierGapKind / tierGapRemedy 都在 answerBuilders 里），不在这儿再判一遍 state。
@@ -1576,6 +1579,8 @@ export async function sendMessage(text, opts = {}) {
      * 那正是这条功能最不该出的错，所以白名单里有它。
      */
     tierGapAction,
+    /** 档位话术的淡字提示（批次 4）：与 tierGap 同一条路，但只用于气泡底部展示 */
+    tierGapNote,
     // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
     note: viaModel ? (agentUsed ? MODEL_AGENT_NOTE : (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE)) : '',
     // AI 比对徽标（模块 A）：这条是哪种引擎答的 + 模型提议被档案纠正了几处。

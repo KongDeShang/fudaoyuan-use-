@@ -55,7 +55,7 @@ const STORED_FIELDS = [
   //     2026-10-08 一并修掉；
   //   · 少了 tierGap，正文里"当前档位回复不了"那句还在，下面那个
   //     「看档位对比」却没了 —— 说了原因不给出口，正是这一轮要修的那个东西。
-  'clarify', 'tierGap',
+  'clarify', 'tierGap', 'tierGapNote',
   // 意外失败（规则层统计出错）的那一条，界面据此挂"重试"。必须存：
   // 不存的话，重开会话后"重试上一句"的出口就没了，用户只能把原问题再打一遍。
   'error',
@@ -336,6 +336,7 @@ export function toStoredMessages(messages) {
       tierGapAction: out.tierGapAction === 'download' || out.tierGapAction === 'upgrade'
         ? out.tierGapAction
         : '',
+      tierGapNote: String(out.tierGapNote || ''),
       question: out.question || '',
       writeProposal: sanitizeWriteProposal(out.writeProposal),
       writeProposals: (Array.isArray(out.writeProposals) ? out.writeProposals : [])

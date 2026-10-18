@@ -8,8 +8,9 @@ import { makeStore } from './fixtures/aiStore.js'
  * 但**中间那一步才是最容易断的**：话术写好了、界面按钮也挂好了，
  * 而 chatSession 里那一句拼接没接上 —— 表现就是"说了没用"，两边都绿。
  *
+ * 批次 4 起：档位话术**不再拼进正文**，改存在 `msg.tierGapNote`（气泡底部一行淡字）。
  * 这里钉的是**真的走一遍 sendMessage**之后气泡上有什么：
- *   · 模型好好的还是答不了 → 追加"太复杂的问题，当前档位（基础版）回复不了" + 旗子；
+ *   · 模型好好的还是答不了 → tierGapNote 里是档位话术 + 旗子；正文只剩 help 两句；
  *   · 网页预览（没有本地模型这回事）→ **一个字都不加**，也不给按钮；
  *   · 正常答得出来的问法 → 不许带旗子（别把"答案"也挂上"我答不了"的出口）。
  *
@@ -69,8 +70,10 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const msg = await ask('今天天气怎么样', BASIC)
     expect(msg.authority).toContain('还答不了')
-    expect(msg.authority).toContain('太复杂的问题，当前档位（基础版）回复不了')
-    expect(msg.authority).toContain('升级到标准版')
+    // 档位话术移出正文（批次 4）：正文只留 buildHelp 那两句
+    expect(msg.authority).not.toContain('当前档位')
+    expect(msg.tierGapNote).toContain('当前档位（基础版）')
+    expect(msg.tierGapNote).toContain('升级到标准版')
     expect(msg.tierGap).toBe(true)
   })
 
@@ -78,15 +81,15 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     globalThis.__llm = { available: true, state: 'idle' }
     noModel.value = true
     const msg = await ask('今天天气怎么样', BASIC)
-    expect(msg.authority).toContain('本地模型还没就绪')
-    expect(msg.authority).toContain('本地模型')
+    expect(msg.tierGapNote).toContain('本地模型还没就绪')
+    expect(msg.tierGapNote).toContain('本地模型')
     expect(msg.tierGap).toBe(true)
   })
 
   it('模型还在加载 → 只说"等一下"，**不给档位入口**（说档位不够是指错路）', async () => {
     globalThis.__llm = { available: true, state: 'loading' }
     const msg = await ask('今天天气怎么样', BASIC)
-    expect(msg.authority).toContain('还在加载')
+    expect(msg.tierGapNote).toContain('还在加载')
     expect(msg.tierGap).toBe(false)
   })
 
@@ -94,14 +97,15 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     const msg = await ask('今天天气怎么样', BASIC)
     expect(msg.authority).toContain('还答不了')   // 兜底那句老话照旧
     expect(msg.authority).not.toContain('档位')
+    expect(msg.tierGapNote).toBe('')
     expect(msg.tierGap).toBe(false)
   })
 
   it('搭不出档位名时也不崩（不传 opts 的老调用点）', async () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const msg = await ask('今天天气怎么样', {})
-    expect(msg.authority).toContain('当前档位回复不了')
-    expect(msg.authority).not.toContain('undefined')
+    expect(msg.tierGapNote).toContain('当前档位回复不了')
+    expect(msg.tierGapNote).not.toContain('undefined')
     expect(msg.tierGap).toBe(true)
   })
 
@@ -110,6 +114,7 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     const msg = await ask('这个月考勤怎么样', BASIC)
     expect(msg.tierGap).toBe(false)
     expect(msg.tierGapAction).toBe('')
+    expect(msg.tierGapNote).toBe('')
     expect(msg.authority).not.toContain('当前档位')
   })
 
@@ -122,14 +127,14 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const basic = await ask('今天天气怎么样', BASIC)
     expect(basic.tierGapAction).toBe('upgrade')
-    expect(basic.authority).toContain('升级到标准版')
+    expect(basic.tierGapNote).toContain('升级到标准版')
 
     const flagship = await ask('今天天气怎么样', { tierId: 'flagship', tierLabel: '旗舰版' })
     expect(flagship.tierGapAction).toBe('download')
-    expect(flagship.authority).toContain('模型与联网')
-    expect(flagship.authority).toContain('「增强档」')
+    expect(flagship.tierGapNote).toContain('模型与联网')
+    expect(flagship.tierGapNote).toContain('「增强档」')
     // 下载这条路**不许**出现"升级"字样（出现就等于把用户往付费页引）
-    expect(flagship.authority).not.toContain('升级')
+    expect(flagship.tierGapNote).not.toContain('升级')
   })
 
   it('"你说的是哪位学生"的反问也不带旗子（该说的是说全名，不是介绍档位）', async () => {
@@ -143,17 +148,16 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     expect((msg.suggest || []).map(q => q.text)).toContain('杨杰的情况怎么样')
     expect(msg.clarify).toBe(true)
     expect(msg.tierGap).toBe(false)
+    expect(msg.tierGapNote).toBe('')
     expect(msg.authority).not.toContain('档位')
   })
 })
 
-describe('追加的话术不许带数字（兜底回答那条既存判据是从 plain 上验的）', () => {
-  it('拼进 authority 的那两行里没有阿拉伯数字', async () => {
+describe('档位话术不许带数字（兜底回答那条既存判据是从 plain 上验的）', () => {
+  it('tierGapNote 里没有阿拉伯数字', async () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const msg = await ask('今天天气怎么样', BASIC)
-    // 只数**追加的那两行**（老文案里本来就有别的字，整体断言会误伤）
-    const added = msg.authority.split('\n').filter(l => l.includes('档位') || l.includes('升级'))
-    expect(added.length).toBeGreaterThan(0)
-    for (const line of added) expect(line).not.toMatch(/\d/)
+    expect(msg.tierGapNote.length).toBeGreaterThan(0)
+    expect(msg.tierGapNote).not.toMatch(/\d/)
   })
 })
