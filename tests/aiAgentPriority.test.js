@@ -49,7 +49,7 @@ describe('AI 思考开关：默认开', () => {
   })
 
   it('Agent 优先**排在规则答案之后**：规则答案先算好，才有可回退的底线', () => {
-    const rule = CHAT.indexOf('answer = answerQuestion(opts.ask || q, store')
+    const rule = CHAT.indexOf('answer = answerQuestion(askText, store')
     const entry = CHAT.indexOf(GATE)
     expect(rule).toBeGreaterThan(-1)
     expect(entry).toBeGreaterThan(rule)
@@ -69,7 +69,7 @@ describe('AI 思考开关：默认开', () => {
 
 describe('复杂问题的护栏放宽：只放宽步数与候选，**不放宽上下文预算**', () => {
   it('②c 调用 tryAgent 时带 complex: true（否则放宽那一档永远走不到）', () => {
-    expect(CHAT).toContain('tryAgent(q, buildModelHistory(), { complex: true })')
+    expect(CHAT).toContain('tryAgent(askText, buildModelHistory(), { complex: true })')
   })
 
   it('tryAgent 只在 complex 时传 candidates，**不动步数**（7B 默认本来就是 8 步）', () => {

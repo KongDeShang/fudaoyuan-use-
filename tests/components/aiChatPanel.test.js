@@ -155,11 +155,11 @@ describe('AiChatPanel：不再有来源徽标（"像人一样说话"专项）', 
 
   it('唯一保留的徽标：数据被档案纠正过 N 处（用户必须知道的事）', () => {
     const w = mountWith({ engine: 'query', corrected: 2 })
-    expect(w.find('.ans-label').text()).toContain('已按档案纠正 2 处')
+    expect(w.find('.ans-bubble__meta').text()).toContain('已按档案纠正 2 处')
   })
 
   it('没有可说的就不画那一行（空 div 会吃掉 4px 间距）', () => {
-    expect(mountWith({ corrected: 0 }).find('.ans-label').exists()).toBe(false)
+    expect(mountWith({ corrected: 0 }).find('.ans-badge--fixed').exists()).toBe(false)
   })
 })
 

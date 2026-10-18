@@ -47,10 +47,12 @@ describe('依据接线（源码级）', () => {
     expect(conv).toContain('sanitizeSources(m.sources)')
   })
 
-  it('气泡底部显示「参考了 N 条记录」，点开看分组', () => {
+  it('气泡右上角显示「依据 N 条」，点开看分组', () => {
     expect(panel).toContain('function sourceTotal')
     expect(panel).toMatch(/v-if="msg\.sources && msg\.sources\.length"/)
-    expect(panel).toContain('以上参考了本机 {{ sourceTotal(msg) }} 条记录')
+    expect(panel).toContain('ans-sources-trigger')
+    expect(panel).toContain('依据 {{ sourceTotal(msg) }} 条')
+    expect(panel).toContain('ans-sources-pop__body')
   })
 
   it('每条依据带最多 3 条记录摘要（不是只有条数）', () => {

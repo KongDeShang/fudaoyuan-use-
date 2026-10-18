@@ -72,12 +72,14 @@ describe('每条回答头上的徽标：一个都没少', () => {
     expect(TPL).not.toContain('权威结论 · 本机数据算出')
   })
 
-  it('权威块那一行**只在有话说时才画**（工程字眼撤掉之后又回到这条规矩）', () => {
+  it('气泡元信息行**只在有话说时才画**（工程字眼撤掉之后又回到这条规矩）', () => {
     // 演进：最早"没徽标就不画" → 阶段 2 加了四态来源徽标、于是无条件常驻 →
     // 现在"像人一样说话"专项把来源徽标**整批撤掉**，这一行自然又回到条件渲染：
     // 唯一可能冒出来的是"已按档案纠正 N 处"（那条说的是用户的数据被改过，必须说）。
-    expect((PANEL_SRC.match(/<div v-if="msg\.corrected > 0" class="ans-label">/g) || []).length).toBe(1)
-    expect((PANEL_SRC.match(/<div class="ans-label">/g) || []).length).toBe(2)   // 润色块那两处
+    expect(PANEL_SRC).toContain('class="ans-bubble__meta"')
+    expect(PANEL_SRC).toContain('v-if="msg.corrected"')
+    expect(PANEL_SRC).toContain('v-else-if="msg.isEmpty"')
+    expect(PANEL_SRC).toContain('v-else-if="msg.isHelp && msg.tierGap"')
   })
 
   it('来源徽标已**整批撤掉**（本机规则引擎 / 模型查询 / 模型规划 / 本地模型思考 一个字都不该回来）', () => {
@@ -96,7 +98,11 @@ describe('每条回答头上的徽标：一个都没少', () => {
 describe('答不上来时：「看档位对比」出口', () => {
   it('按钮挂的是 msg.tierGap —— **不是** msg.isHelp（那个 id 被三种 help 共用）', () => {
     expect(TPL).toContain('v-if="msg.tierGap"')
-    expect(TPL.match(/msg\.isHelp/g) || []).toEqual([])
+    const tierBlock = TPL.slice(
+      TPL.indexOf('v-if="msg.tierGap"'),
+      TPL.indexOf('</div>', TPL.indexOf('v-if="msg.tierGap"'))
+    )
+    expect(tierBlock).not.toContain('msg.isHelp')
   })
 
   it('点它是 window.open(LANDING_URL)（新推广页，与设置页同一入口），成功失败都有交代（点了没反应是最差的结果）', () => {
@@ -113,12 +119,12 @@ describe('答不上来时：「看档位对比」出口', () => {
     expect(read('../src/renderer/src/utils/ai/chatSession.js')).not.toContain('useTierStore')
   })
 
-  it('noModel 的欢迎提示改成同一口径，两个出口并列（装模型 / 看档位）', () => {
+  it('noModel 的欢迎提示只留下载入口，不再强迫升级', () => {
     const start = TPL.indexOf('chat-welcome__notice')
-    const block = TPL.slice(start, TPL.indexOf('</div>', TPL.indexOf('看档位对比', start)))
-    expect(block).toContain('升级档位')
+    const block = TPL.slice(start, TPL.indexOf('</div>', start))
     expect(block).toContain("query: { tab: 'profile' }")
-    expect(block).toContain('showTierDoc')
+    expect(block).not.toContain('升级档位')
+    expect(block).not.toContain('showTierDoc')
   })
 
   it('不写「挡位」（错别字不该进用户可见文案）', () => {

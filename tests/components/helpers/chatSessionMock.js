@@ -15,6 +15,13 @@ export const noModel = ref(false)
 export const activeTruncated = ref(false)
 export const generating = ref(false)
 export const writePending = ref(null)
+export const waitPhase = ref('idle')
+export const busySince = ref(0)
+export const llmState = ref('unavailable')
+export const llmTag = ref({ type: 'info', text: '内置统计应答' })
+export const liveThinking = ref('')
+export const liveAnswer = ref('')
+export const lastTask = ref(null)
 
 export const sendMessage = vi.fn(async () => {})
 export const quickAsk = vi.fn(async () => {})
@@ -29,6 +36,10 @@ export const rollbackWriteProposal = vi.fn(async () => {})
 export const stopGenerating = vi.fn(async () => {})
 export const materializeReportCards = vi.fn(async () => {})
 export const rollbackTo = vi.fn(async () => {})
+export const continueMessage = vi.fn(async () => {})
+export const openSession = vi.fn()
+export const setAiContext = vi.fn()
+export const continueLastTask = vi.fn(async () => {})
 
 export function resetChatSessionMock() {
   messages.value = []
@@ -38,4 +49,11 @@ export function resetChatSessionMock() {
   activeTruncated.value = false
   generating.value = false
   writePending.value = null
+  waitPhase.value = 'idle'
+  busySince.value = 0
+  llmState.value = 'unavailable'
+  llmTag.value = { type: 'info', text: '内置统计应答' }
+  liveThinking.value = ''
+  liveAnswer.value = ''
+  lastTask.value = null
 }
