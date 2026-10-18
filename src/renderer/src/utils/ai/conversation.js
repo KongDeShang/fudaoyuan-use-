@@ -47,7 +47,7 @@ const STORED_FIELDS = [
   // 一律现算覆盖**（见 withShown）：磁盘上这份只能是"写盘那一刻打字机的进度"，
   // 恰好在那时关窗就是半句话。
   'shown',
-  'narration', 'narrationLabel', 'refs', 'isHelp', 'question',
+  'narration', 'narrationLabel', 'refs', 'isHelp', 'isEmpty', 'question',
   // 兜底那两件事：这句是**泛问还是跑题**（`clarify`），以及**原因在不在档位上**
   // （`tierGap`）。两条都必须在白名单里，漏掉哪一条，正文与按钮就各少一半：
   //   · 少了 clarify，"你是想问哪方面？点一个试试"在**重开会话后**退化成
@@ -343,6 +343,7 @@ export function toStoredMessages(messages) {
       ids: (Array.isArray(out.ids) ? out.ids : []).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(out.shapeMode) ? out.shapeMode : null,
       isHelp: !!out.isHelp,
+      isEmpty: !!out.isEmpty,
       // 两个布尔值都要**显式落成布尔**：模板拿它们做 v-if（`msg.tierGap`）和
       // 三元（`msg.clarify ? … : …`），而这份数据要经磁盘往返、还可能被手工改过 ——
       // 留一个 undefined 进去，读回来就是"按钮时有时无"。
@@ -393,6 +394,7 @@ export function loadMessages(saved) {
       sources: sanitizeSources(m.sources),
       ids: (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(m.shapeMode) ? m.shapeMode : null,
+      isEmpty: !!m.isEmpty,
       writeProposal: sanitizeWriteProposal(m.writeProposal),
       writeProposals: (Array.isArray(m.writeProposals) ? m.writeProposals : [])
         .map(sanitizeWriteProposal)

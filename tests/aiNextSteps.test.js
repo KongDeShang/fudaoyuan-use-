@@ -14,19 +14,20 @@ const root = dirname(fileURLToPath(import.meta.url))
 const panel = readFileSync(join(root, '../src/renderer/src/components/ai/AiChatPanel.vue'), 'utf8')
 const tpl = panel.slice(0, panel.lastIndexOf('</template>'))
 
-describe('下一步建议：一条淡字 + 更多', () => {
+describe('下一步建议：只留一条淡字', () => {
   it('旧的 lenses / refs / suggest 三排按钮已移除', () => {
     expect(tpl).not.toContain('class="ans-lenses"')
     expect(tpl).not.toContain('class="ans-refs"')
     expect(tpl).not.toContain('class="ans-suggest"')
   })
 
-  it('默认只露第 1 条，其余收进「更多」', () => {
+  it('只露第 1 条，不再有「更多」', () => {
     expect(tpl).toContain('class="ans-next"')
+    expect(tpl).toContain('class="ans-next__label"')
+    expect(tpl).toContain('下一步建议')
     expect(tpl).toContain('↳ {{ nextStepsOf(msg)[0].label }}')
-    expect(tpl).toContain('v-if="nextStepsOf(msg).length > 1"')
-    expect(tpl).toContain('nextStepsOf(msg).slice(1)')
-    expect(tpl).toContain('更多')
+    expect(tpl).not.toContain('ans-next__more')
+    expect(tpl).not.toContain('nextStepsOf(msg).slice(1)')
   })
 
   it('相关页面收成右下角一个带 aria-label 的 ↗，hover 才展开', () => {
@@ -45,5 +46,20 @@ describe('下一步建议：一条淡字 + 更多', () => {
     expect(panel).toContain('function runNextStep')
     expect(panel).toContain("step.kind === 'lens'")
     expect(panel).toContain("step.kind === 'ask'")
+  })
+
+  it('依据入口在气泡右上角，不再从底部折一层', () => {
+    expect(tpl).toContain('ans-bubble__meta')
+    expect(tpl).toContain('ans-sources-trigger')
+    expect(tpl).toContain('依据 {{ sourceTotal(msg) }} 条')
+    expect(tpl).not.toContain('class="ans-sources"')
+  })
+
+  it('数字纠正 / 数据缺口 / 无法确认用三种不同措辞', () => {
+    expect(tpl).toContain('已按档案纠正')
+    expect(tpl).toContain('本机暂无这类记录')
+    expect(tpl).toContain('这条暂时无法确认')
+    expect(tpl).toContain('ans-badge--gap')
+    expect(tpl).toContain('ans-badge--unknown')
   })
 })

@@ -1612,6 +1612,8 @@ export async function sendMessage(text, opts = {}) {
     shapeMode: answer.shapeMode || null,
     /** 兜底回答。模板据此把"点这些直接问"的按钮渲染出来（E4）。 */
     isHelp: answer.id === 'help',
+    /** 本机确实没有这类记录（数据缺口），与"答不了/无法确认"分开措辞 */
+    isEmpty: !!answer.isEmpty,
     /** 兜底建议按钮（随页面变）。落盘白名单里有它，历史气泡才不会显示成别的页面的问法。 */
     suggest: answer.id === 'help' ? (answer.suggest || []).slice() : [],
     /** 泛问还是跑题 —— 兜底块那句引导语按它换（见 answer.js 的 looksVagueQuestion）。 */

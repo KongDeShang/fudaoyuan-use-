@@ -168,6 +168,40 @@
              一律只取 authority（见 narrate.js 顶部那两条取舍）。 -->
         <div v-if="msg.role === 'assistant'" class="chat-msg__content">
           <div class="chat-msg__bubble">
+          <!-- 气泡右上角只放"这条回答怎么来的"：纠正 / 数据缺口 / 无法确认 / 依据。
+               依据入口不从底部再折一层，避免和下一步建议抢同一个位置。 -->
+          <div
+            v-if="msg.corrected || msg.isEmpty || (msg.isHelp && msg.tierGap) || (msg.sources && msg.sources.length)"
+            class="ans-bubble__meta"
+          >
+            <span v-if="msg.corrected" class="ans-badge ans-badge--fixed">
+              已按档案纠正 {{ msg.corrected }} 处
+            </span>
+            <span v-else-if="msg.isEmpty" class="ans-badge ans-badge--gap">本机暂无这类记录</span>
+            <span v-else-if="msg.isHelp && msg.tierGap" class="ans-badge ans-badge--unknown">这条暂时无法确认</span>
+            <el-popover
+              v-if="msg.sources && msg.sources.length"
+              trigger="click"
+              placement="bottom-end"
+              :width="360"
+              popper-class="ans-sources-pop"
+            >
+              <template #reference>
+                <button type="button" class="ans-sources-trigger">
+                  依据 {{ sourceTotal(msg) }} 条
+                </button>
+              </template>
+              <div class="ans-sources-pop__body">
+                <div class="ans-sources-pop__title">这条回答参考了本机 {{ sourceTotal(msg) }} 条记录</div>
+                <div v-for="s in msg.sources" :key="s.label" class="ans-sources__group">
+                  <div class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</div>
+                  <ul v-if="s.items && s.items.length" class="ans-sources__snippets">
+                    <li v-for="(t, i) in s.items" :key="i">{{ t }}</li>
+                  </ul>
+                </div>
+              </div>
+            </el-popover>
+          </div>
           <!-- 思考过程在结论**上面**（2.3.1.2）：先看到"它怎么算的"，再看结论。
                时序上打字机等思考过程渐显完才开打，位置上同样先思考后结论 ——
                两条都指向同一个阅读顺序，不能一个说先一个说后。 -->
@@ -185,25 +219,6 @@
           </details>
 
           <div v-if="msg.shown" class="ans-block ans-block--authority">
-            <!-- 这一行只在**有要说的**时候才画（工程字眼撤掉之后又回到这条规矩）。
-                 来源徽标（本机规则引擎 / 模型查询 / 模型规划 / 本地模型思考）已全部撤掉 ——
-                 它们是工程语言，摆在回答头上会把"跟你说话"变成"跟你交代流程"；
-                 想知道这段怎么来的，看上面的思考过程面板（那才是它该在的地方）。
-                 唯一留下的是下面的"已按档案纠正 N 处"：它说的是**你的数据被改过**，
-                 是用户必须知道的事，不是实现细节。 -->
-            <div v-if="msg.corrected > 0" class="ans-label">
-              <!-- AI 比对徽标（模块 A）：模型只负责「查什么/做什么」，
-                   数字与校验全部由本机算法完成 —— 用徽标把这个分工摆到明面上。 -->
-              <!-- 来源徽标已**全部撤掉**（"像人一样说话"专项）：
-                   「本机规则引擎 · 秒回」「模型查询 · 算法核验」「本地模型思考 · 多步工具」——
-                   这些是工程语言，摆在回答头上会把"跟你说话"变成"跟你交代流程"。
-                   要知道这段怎么来的：思考过程面板就在上面，想看细节去那里。
-                   唯一保留的是下面这条**纠正**徽标：它说的是"你的数据被改过"，
-                   是用户必须知道的事，不是实现细节。 -->
-              <span v-if="msg.corrected > 0" class="ans-badge ans-badge--fixed">
-                ⚠ 已按档案纠正 {{ msg.corrected }} 处
-              </span>
-            </div>
             <!-- 正文（批次八重排）。三层意思，都在这一小块里：
                  ① **逐行渲染**：`shownLines` 给的是 `msg.shown`（`answerLayout`
                     排版之后的那一份，卡片已经画过的重复行不在里面），第 0 行当提要
@@ -470,44 +485,17 @@
             </div>
           </div>
 
-          <!-- 下一步建议（批次 7 · 极致极简）：追问 + 换视角合成一组候选，
-               默认只露 1 条淡字（↳ 开头，无按钮）；其余收进「更多」，hover 才展开。
+          <!-- 下一步建议（批次 7 + Phase 18 F4）：只留一条淡字，不再有「更多」。
                相关页面已经收进右下角 ↗，不占正文。 -->
           <div v-if="nextStepsOf(msg).length" class="ans-next">
+            <span class="ans-next__label">下一步建议</span>
             <button
               type="button"
               class="ans-next__link"
               :disabled="busy"
               @click="runNextStep(msg, nextStepsOf(msg)[0])"
             >↳ {{ nextStepsOf(msg)[0].label }}</button>
-            <span v-if="nextStepsOf(msg).length > 1" class="ans-next__more">
-              <button type="button" class="ans-next__more-toggle" :disabled="busy">更多</button>
-              <span class="ans-next__more-list">
-                <button
-                  v-for="s in nextStepsOf(msg).slice(1)"
-                  :key="s.key"
-                  type="button"
-                  class="ans-next__link"
-                  :disabled="busy"
-                  @click="runNextStep(msg, s)"
-                >{{ s.label }}</button>
-              </span>
-            </span>
           </div>
-
-          <!-- 批次 9：RAG 回答的依据 —— 一句话说清参考了多少条，点开看是哪几组。
-               只在这条回答真的读过库时出现（规则层/自由对话没有 sources）。 -->
-          <details v-if="msg.sources && msg.sources.length" class="ans-sources">
-            <summary>以上参考了本机 {{ sourceTotal(msg) }} 条记录</summary>
-            <div class="ans-sources__list">
-              <div v-for="s in msg.sources" :key="s.label" class="ans-sources__group">
-                <div class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</div>
-                <ul v-if="s.items && s.items.length" class="ans-sources__snippets">
-                  <li v-for="(t, i) in s.items" :key="i">{{ t }}</li>
-                </ul>
-              </div>
-            </div>
-          </details>
 
           <!-- 答不上来时指向档位：话术由 answerBuilders 的 tierGapLines 给
                （「太复杂的问题，当前档位回复不了」），这里只给出口。
@@ -1767,6 +1755,8 @@ async function openReport (msg) {
 /* 四条来源徽标的样式（--plan/--query/--agent/--rule）随徽标一起删掉了：
    没有元素再用它们。留着只会让人以为"这一版还在标来源"。 */
 .ans-badge--fixed { color: #b45309; background: rgba(245, 158, 11, 0.16); }
+.ans-badge--gap { color: var(--accent-ink); background: var(--accent-soft); }
+.ans-badge--unknown { color: var(--text-3); background: var(--card-2); }
 
 .chat-msg__note {
   display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
@@ -2007,12 +1997,13 @@ async function openReport (msg) {
 .write-card__new { color: var(--text-1); font-weight: 600; word-break: break-all; }
 .write-card__actions { display: flex; gap: 8px; }
 
-/* 批次 7：下一步建议 —— 默认只有一条淡字（↳ 开头），其余 hover「更多」才展开。
+/* 下一步建议：只留一条淡字（↳ 开头），不再有「更多」。
    它像"顺嘴一问"，不是按钮组；相关页面另走右下角 ↗。 */
 .ans-next {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px;
+  display: flex; align-items: baseline; gap: 6px;
   margin-top: 10px;
 }
+.ans-next__label { font-size: 10px; color: var(--text-mute); letter-spacing: .04em; }
 .ans-next__link {
   border: 0; background: transparent; padding: 0;
   font: inherit; font-size: 12px; color: var(--accent);
@@ -2020,29 +2011,25 @@ async function openReport (msg) {
 }
 .ans-next__link:hover { text-decoration: underline; }
 .ans-next__link:disabled { opacity: .5; cursor: default; }
-.ans-next__more { position: relative; }
-.ans-next__more-toggle {
-  border: 0; background: transparent; padding: 0;
-  font: inherit; font-size: 12px; color: var(--text-mute); cursor: pointer;
-}
-.ans-next__more-toggle:hover { color: var(--text-2); text-decoration: underline; }
-.ans-next__more-list {
-  position: absolute; left: 0; bottom: 100%;
-  display: none; flex-direction: column; gap: 6px;
-  min-width: 140px; padding: 7px 10px;
-  background: var(--surface-overlay); border: 1px solid var(--line);
-  border-radius: var(--r-sm); box-shadow: var(--sh);
-  z-index: 6;
-}
-.ans-next__more:hover .ans-next__more-list,
-.ans-next__more:focus-within .ans-next__more-list { display: flex; }
 
-/* 批次 9：RAG 依据 —— 一行极淡的小字，点开才看分组。 */
-.ans-sources { margin-top: 8px; font-size: 12px; color: var(--text-mute); }
-.ans-sources > summary { cursor: pointer; list-style: none; }
-.ans-sources > summary::before { content: '▸ '; }
-.ans-sources[open] > summary::before { content: '▾ '; }
-.ans-sources__list { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 0 14px; }
+/* 依据入口：气泡右上角极小的一行字，点开弹层看分组。
+   依据多时弹层自己滚，不另开第二套页面。 */
+.ans-bubble__meta {
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: 6px; min-height: 18px; margin-bottom: 4px;
+}
+.ans-sources-trigger {
+  border: 0; background: transparent; padding: 0;
+  color: var(--text-mute); font: inherit; font-size: 10.5px;
+  cursor: pointer;
+}
+.ans-sources-trigger:hover { color: var(--accent); text-decoration: underline; }
+.ans-sources-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+.ans-sources-pop__body {
+  display: flex; flex-direction: column; gap: 8px;
+  max-height: 360px; overflow-y: auto;
+}
+.ans-sources-pop__title { font-size: 12px; color: var(--text-2); }
 .ans-sources__group { display: flex; flex-direction: column; gap: 2px; }
 .ans-sources__item { font-size: 11.5px; color: var(--text-3); }
 .ans-sources__snippets { margin: 0; padding-left: 14px; }
