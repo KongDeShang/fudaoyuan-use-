@@ -435,5 +435,5 @@
 
 ### 批次 4（E）：完整验收
 
-- [ ] 4.1 verify + smoke + visual:check
-- [ ] 4.2 工作区检查 + 汇总 + commit/push
+- [x] 4.1 verify + smoke + visual:check（14 张快照一致）
+- [x] 4.2 工作区检查 + 汇总 + commit/push（无 dist/release/.tmp-probe 入库）
