@@ -339,51 +339,31 @@
             <span>{{ msg.narrationLabel }}</span>
           </div>
 
-          <!-- 换个视角（3c-3）：同一批数字还能怎么看，由能力表说了算。
-               放在结论块**外面**、页面入口**前面**：它不是结论的一部分，
-               而是对"这一问还能怎么答"的下一步。
-               只在答了**单一栏目**的答案上出现（多意图时换视角会顺手改掉
-               用户没问的那一段）；当前这个视角不会在按钮里出现。 -->
-          <div v-if="lensesOf(msg).length" class="ans-lenses">
-            <span class="ans-lenses__label">换个视角：</span>
-            <el-button
-              v-for="l in lensesOf(msg)"
-              :key="l.mode + l.label"
-              size="small"
-              plain
-              :disabled="busy"
-              @click="lens(msg, l)"
-            >{{ l.label }}</el-button>
-          </div>
-
-          <!-- 这一条结论对应的页面入口。
+          <!-- 这一条结论对应的页面入口（批次 7：收成气泡右下角一个极小 ↗，
+               正文里不再摆一排"相关页面"）。
                每一条意图都在算 refs，以前模板里 0 处使用 —— 用户看完数字想去看明细，
                只能自己到侧边栏找。refs 由 answer.js 给出，指向的都是真实注册过的路由。
                批次一之后 refs 分三种，点法各不相同（见 goRef）：
                  · 带 studentId 的 → 就地开那个学生的档案抽屉，**不跳页**；
                  · 带 className 的 → 跳到目标页并让它按 query 展开这个班；
                  · 其余（栏目入口）→ 照旧 router-link。 -->
-          <div v-if="panelRefs(msg).length" class="ans-refs">
-            <!-- 这一排入口以前一颗标签都没有，孤零零挂在消息末尾（批次八的截图里
-                 看得很清楚）—— 补一个小标题说清"这是一排去处，不是结论的一部分"。 -->
-            <span class="ans-sec ans-refs__label">相关页面</span>
-            <template v-for="r in panelRefs(msg)" :key="refKey(r)">
-              <a
-                v-if="r.studentId"
-                v-activate
-                class="ans-refs__link ans-refs__link--student"
-                @click="goRef(r)"
-              >
-                <el-icon><Position /></el-icon>{{ r.label }}
-              </a>
-              <router-link
-                v-else
-                :to="r.query ? { path: r.route, query: r.query } : r.route"
-                class="ans-refs__link"
-              >
-                <el-icon><Position /></el-icon>{{ r.label }}
-              </router-link>
-            </template>
+          <div v-if="panelRefs(msg).length" class="ans-refs-hover">
+            <button type="button" class="ans-refs-hover__btn" aria-label="相关页面" title="相关页面">↗</button>
+            <div class="ans-refs-hover__list">
+              <template v-for="r in panelRefs(msg)" :key="refKey(r)">
+                <a
+                  v-if="r.studentId"
+                  v-activate
+                  class="ans-refs-hover__link"
+                  @click="goRef(r)"
+                >{{ r.label }}</a>
+                <router-link
+                  v-else
+                  :to="r.query ? { path: r.route, query: r.query } : r.route"
+                  class="ans-refs-hover__link"
+                >{{ r.label }}</router-link>
+              </template>
+            </div>
           </div>
 
           <!-- AI 写提案确认卡（writeConfirm 链路）：
@@ -463,24 +443,29 @@
             </div>
           </div>
 
-          <!-- 追问引导（2.6）：普通回答也带 2~3 条「可以再问我…」的可点问法，
-               不再只有兜底回答才给入口。按钮来自**出这份答案的那一次**
-               （answer.suggest，随页面变，已落盘）：读回来的历史气泡显示的是
-               它当时给的问法，而不是拿今天这个页面重算一遍。 -->
-          <div v-if="msg.suggest && msg.suggest.length" class="ans-suggest">
-            <div class="ans-suggest__label">
-              {{ msg.clarify ? '你是想问哪方面？点一个试试：' : '可以再问我：' }}
-            </div>
-            <div class="ans-suggest__btns">
-              <el-button
-                v-for="q in suggestOf(msg)"
-                :key="q.text"
-                size="small"
-                plain
-                :disabled="busy"
-                @click="ask(q.text)"
-              >{{ q.label }}</el-button>
-            </div>
+          <!-- 下一步建议（批次 7 · 极致极简）：追问 + 换视角合成一组候选，
+               默认只露 1 条淡字（↳ 开头，无按钮）；其余收进「更多」，hover 才展开。
+               相关页面已经收进右下角 ↗，不占正文。 -->
+          <div v-if="nextStepsOf(msg).length" class="ans-next">
+            <button
+              type="button"
+              class="ans-next__link"
+              :disabled="busy"
+              @click="runNextStep(msg, nextStepsOf(msg)[0])"
+            >↳ {{ nextStepsOf(msg)[0].label }}</button>
+            <span v-if="nextStepsOf(msg).length > 1" class="ans-next__more">
+              <button type="button" class="ans-next__more-toggle" :disabled="busy">更多</button>
+              <span class="ans-next__more-list">
+                <button
+                  v-for="s in nextStepsOf(msg).slice(1)"
+                  :key="s.key"
+                  type="button"
+                  class="ans-next__link"
+                  :disabled="busy"
+                  @click="runNextStep(msg, s)"
+                >{{ s.label }}</button>
+              </span>
+            </span>
           </div>
 
           <!-- 答不上来时指向档位：话术由 answerBuilders 的 tierGapLines 给
@@ -1114,6 +1099,43 @@ function lens(msg, l) {
   return sendLens(msg, l, ctx())
 }
 
+/**
+ * 下一步建议（批次 7）：把「换个视角」和「可以再问我」合成一组候选。
+ * 排序：换视角在前（同一批数据的另一种看法，最贴当前这一问），追问在后。
+ * 每项 `{ key, label, kind: 'lens'|'ask', lens?, text? }`。
+ * 批次 8 会在这里接"上一轮意图 + 当前页面 + 常问记忆"的更聪明候选，
+ * 接口保持"候选数组"，展示层只取第 1 条。
+ */
+function nextStepsOf(msg) {
+  const out = []
+  const seen = new Set()
+  for (const l of lensesOf(msg)) {
+    const key = `lens:${l.mode}:${l.label}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ key, label: l.label, kind: 'lens', lens: l })
+  }
+  // 老会话（第 2 刀之前存的）没有 suggest 字段；只在**兜底气泡**上退回当前页问法，
+  // 普通回答没有建议就保持干净（不再无脑塞一排通用问法）。
+  const hasOwn = !!(msg && Array.isArray(msg.suggest) && msg.suggest.length)
+  const asks = hasOwn ? msg.suggest : (msg && msg.isHelp ? suggestOf(msg) : [])
+  for (const q of asks) {
+    if (!q || !q.label || !q.text) continue
+    const key = `ask:${q.text}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ key, label: q.label, kind: 'ask', text: q.text })
+  }
+  return out
+}
+
+/** 点下一步建议：换视角走 sendLens、追问走 ask（与原来两条路完全一致） */
+function runNextStep(msg, step) {
+  if (!step) return
+  if (step.kind === 'lens') return lens(msg, step.lens)
+  if (step.kind === 'ask') return ask(step.text)
+}
+
 function handleKeydown(e) {
   // 中文输入法候选框里按回车是「选词」，不是「发送」：组合中一律不处理，
   // 否则用户打「张」的拼音挑字时会带着半确定的字把消息直接发出去。
@@ -1425,6 +1447,7 @@ async function openReport (msg) {
    底色 / 边框 / 圆角 / 阴影全部走 tokens.css 的 --chat-ai-bubble-*，深浅两态各一套。
    左上角收小（--chat-ai-bubble-corner）是给头像那边留的"对话尾巴"。 */
 .chat-msg__bubble {
+  position: relative;
   padding: 14px 16px;
   background: var(--chat-ai-bubble-bg);
   border: 1px solid var(--chat-ai-bubble-line);
@@ -1690,14 +1713,6 @@ async function openReport (msg) {
 }
 .ans-card__csv-hint { font-size: 11px; color: var(--text-mute); }
 
-/* 换个视角（3c-3）。与下面的页面入口（.ans-refs）分开成两行：
-   一行是"同一批数字换个看法"，一行是"去看明细"，混在一排会让用户以为
-   点哪个都是跳页面。 */
-.ans-lenses {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px;
-}
-.ans-lenses__label { font-size: 12px; color: var(--text-3); }
-
 /* P5 数字口径说明：结论块底部一行小字卡，hover/点击看口径 */
 .ans-caliber {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
@@ -1713,22 +1728,34 @@ async function openReport (msg) {
 .ans-caliber__body { font-size: 12.5px; line-height: 1.6; color: var(--text-1); }
 
 
-/* 结论对应的页面入口 */
-.ans-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-/* 「相关页面」这一排的标签。这一排以前一颗标签都没有，孤零零挂在消息末尾 ——
-   align-self 交给 flex 的 center，不与胶囊按钮对不齐 */
-.ans-refs__label { align-self: center; margin-right: 2px; }
-.ans-refs__link {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 3px 10px; border-radius: 999px; font-size: 12px;
-  background: var(--accent-soft); color: var(--accent);
-  border: 1px solid var(--accent-line);
-  text-decoration: none; transition: background 0.15s var(--ease);
+/* 批次 7：相关页面收成气泡右下角一个极小 ↗，hover / 键盘聚焦才展开。
+   正文里不再摆一排「相关页面」，按钮森林从这一层开始消失。 */
+.ans-refs-hover { position: absolute; right: 12px; bottom: 8px; }
+.ans-refs-hover__btn {
+  border: 0; background: transparent; padding: 2px 5px;
+  font-size: 13px; line-height: 1; color: var(--text-mute);
+  cursor: pointer; border-radius: 6px;
+  opacity: 0; transition: opacity .15s ease;
 }
-.ans-refs__link:hover { background: var(--accent-line); }
-/* 学生入口做成 <a>（就地开抽屉，不跳页）—— 光标要给到"能点"的信号，
-   它没有 href，浏览器默认不会给手型 */
-.ans-refs__link--student { cursor: pointer; }
+.chat-msg__bubble:hover .ans-refs-hover__btn,
+.ans-refs-hover:focus-within .ans-refs-hover__btn { opacity: 1; }
+.ans-refs-hover__btn:hover { background: var(--accent-soft); color: var(--accent); }
+.ans-refs-hover__list {
+  position: absolute; right: 0; bottom: 100%;
+  display: none; flex-direction: column; gap: 5px;
+  min-width: 150px; padding: 7px 10px;
+  background: var(--surface-overlay); border: 1px solid var(--line);
+  border-radius: var(--r-sm); box-shadow: var(--sh);
+  z-index: 6;
+}
+.ans-refs-hover:hover .ans-refs-hover__list,
+.ans-refs-hover:focus-within .ans-refs-hover__list { display: flex; }
+.ans-refs-hover__link {
+  font-size: 12px; color: var(--text-2); text-decoration: none;
+  white-space: nowrap; cursor: pointer;
+}
+.ans-refs-hover__link:hover { color: var(--accent); text-decoration: underline; }
+@media (hover: none) { .ans-refs-hover__btn { opacity: .55; } }
 
 /* 批次一 1B：正文里的姓名。**下划线要一直有**，不能只在 hover 时出现 ——
    正文里混着"成绩""谈话"这些普通词，只在悬停时才显形的链接等于没有提示，
@@ -1779,10 +1806,35 @@ async function openReport (msg) {
 .write-card__new { color: var(--text-1); font-weight: 600; word-break: break-all; }
 .write-card__actions { display: flex; gap: 8px; }
 
-/* 兜底回答里的"点这些直接问" */
-.ans-suggest { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--card-2, #fafafa); }
-.ans-suggest__label { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
-.ans-suggest__btns { display: flex}
+/* 批次 7：下一步建议 —— 默认只有一条淡字（↳ 开头），其余 hover「更多」才展开。
+   它像"顺嘴一问"，不是按钮组；相关页面另走右下角 ↗。 */
+.ans-next {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px;
+  margin-top: 10px;
+}
+.ans-next__link {
+  border: 0; background: transparent; padding: 0;
+  font: inherit; font-size: 12px; color: var(--accent);
+  cursor: pointer; text-align: left;
+}
+.ans-next__link:hover { text-decoration: underline; }
+.ans-next__link:disabled { opacity: .5; cursor: default; }
+.ans-next__more { position: relative; }
+.ans-next__more-toggle {
+  border: 0; background: transparent; padding: 0;
+  font: inherit; font-size: 12px; color: var(--text-mute); cursor: pointer;
+}
+.ans-next__more-toggle:hover { color: var(--text-2); text-decoration: underline; }
+.ans-next__more-list {
+  position: absolute; left: 0; bottom: 100%;
+  display: none; flex-direction: column; gap: 6px;
+  min-width: 140px; padding: 7px 10px;
+  background: var(--surface-overlay); border: 1px solid var(--line);
+  border-radius: var(--r-sm); box-shadow: var(--sh);
+  z-index: 6;
+}
+.ans-next__more:hover .ans-next__more-list,
+.ans-next__more:focus-within .ans-next__more-list { display: flex; }
 
 /* 回答反馈（2.3.1）：一条回答下的「有用 / 答得不对」。要比普通按钮更轻：
    它就是一行"顺手记一下"，不该占据注意力。 */
@@ -1939,16 +1991,6 @@ async function openReport (msg) {
   border: 1px solid var(--line, rgba(0,0,0,.08)) !important;
   background: transparent !important;
   padding: 7px 14px !important;
-  font-size: 13px;
-}
-
-/* ⑥ 回答后的"猜你想问"：同样做成 chip，但比空态那排轻一档 */
-.ans-suggest__btns { flex-wrap: wrap; gap: 8px; }
-.ans-suggest__btns > * {
-  border-radius: var(--r-pill, 999px);
-  border: 1px solid var(--line, rgba(0,0,0,.08));
-  background: transparent;
-  padding: 6px 12px;
   font-size: 13px;
 }
 
