@@ -969,7 +969,7 @@ function onExport (cmd) {
   background: var(--accent);
   opacity: 0.9;
 }
-.student-card--female::before { background: #E07A9E; }
+.student-card--female::before { background: var(--tag-female-ink); }
 .student-card--male::before { background: var(--accent); }
 .student-card:hover {
   border-color: var(--accent);

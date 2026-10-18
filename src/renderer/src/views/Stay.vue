@@ -185,7 +185,7 @@ function openDetail(record) {
 .stay-tl-item { display: flex; gap: 12px; }
 .stay-tl-item__rail { display: flex; flex-direction: column; align-items: center; width: 14px; flex-shrink: 0; }
 .stay-tl-item__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); margin-top: 6px; flex-shrink: 0; }
-.stay-tl-item__dot.is-live { background: #faad14; box-shadow: 0 0 0 3px rgba(250, 173, 20, .18); }
+.stay-tl-item__dot.is-live { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
 .stay-tl-item__line { flex: 1; width: 2px; background: var(--line-2); min-height: 18px; margin-top: 4px; }
 .stay-tl-item__body { flex: 1; padding-bottom: 18px; min-width: 0; }
 .stay-tl-item__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

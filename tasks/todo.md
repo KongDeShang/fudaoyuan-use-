@@ -437,3 +437,37 @@
 
 - [x] 4.1 verify + smoke + visual:check（14 张快照一致）
 - [x] 4.2 工作区检查 + 汇总 + commit/push（无 dist/release/.tmp-probe 入库）
+
+## Phase 15：v2.5.7 一致性与体验补强（已确认，逐批实施）
+
+> 执行规则同上：每批先补测试/守卫，再实现；批末 verify（涉及外壳/弹窗时 smoke）；通过后提交并推送。
+
+### 批次 1：全局语义色收口
+
+- [x] 1.1 Alumni / Pcontact / Scores / Stay / Students / Party 剩余裸 hex 改 token
+- [x] 1.2 semanticColorGuard 扩到全部有样式块的视图（跳过 Health / ModelHub 外壳）
+- [x] 1.3 测试 + commit/push
+- [x] Checkpoint：`polish(ui): 语义色守卫覆盖全部视图`
+
+### 批次 2：导入预演前 5 行预览
+
+- [ ] 2.1 ImportDialog 预演步骤增加“前 5 行映射结果”紧凑预览
+- [ ] 2.2 补测试 + commit/push
+- [ ] Checkpoint：`feat(import): 预演增加前五行预览`
+
+### 批次 3：AI RAG 依据可见片段
+
+- [ ] 3.1 RAG 依据从“分组条数”升级为可展开的记录摘要（脱敏）
+- [ ] 3.2 补测试 + commit/push
+- [ ] Checkpoint：`feat(ai): RAG 依据可查看记录摘要`
+
+### 批次 4：Settings.vue 拆分
+
+- [ ] 4.1 按 4 个 tab 拆成独立组件，Settings 只做导航与共享状态
+- [ ] 4.2 补测试 + verify + smoke + commit/push
+- [ ] Checkpoint：`refactor(settings): 按栏拆分设置页组件`
+
+### 批次 5：完整验收
+
+- [ ] 5.1 verify + smoke + visual:check
+- [ ] 5.2 工作区检查 + 汇总 + commit/push

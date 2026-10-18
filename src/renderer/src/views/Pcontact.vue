@@ -254,6 +254,6 @@ const {
 .tl-card__topic { font-size: 13px; font-weight: 600; color: var(--text-1); flex: 1; min-width: 0; }
 .tl-card__actions { display: flex; gap: 2px; }
 .tl-card__content { font-size: 13px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }
-.tl-card__feedback { font-size: 12px; color: #8a6d1a; margin-top: 5px; background: rgba(250,173,20,.08); padding: 3px 8px; border-radius: 6px; }
+.tl-card__feedback { font-size: 12px; color: var(--warn-ink); margin-top: 5px; background: var(--warn-soft); padding: 3px 8px; border-radius: 6px; }
 .tl-card__notes { font-size: 12px; color: var(--text-3); margin-top: 5px; }
 </style>

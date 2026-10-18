@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -17,7 +17,12 @@ import { dirname, join } from 'node:path'
 const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
 
-const VIEWS = ['Dorm', 'Leave', 'Tasks', 'Psych', 'Settings', 'CompareView']
+const VIEWS = readdirSync(join(root, '../src/renderer/src/views'))
+  .filter((f) => f.endsWith('.vue'))
+  // Health / ModelHub 是纯路由外壳（只渲染共享面板），没有自己的样式块。
+  .filter((f) => readFileSync(join(root, '../src/renderer/src/views', f), 'utf8').includes('<style'))
+  .map((f) => f.replace(/\.vue$/, ''))
+  .sort()
 
 function styleOf(name) {
   const src = read(`../src/renderer/src/views/${name}.vue`)
@@ -30,7 +35,11 @@ function styleOf(name) {
 describe('语义色 token 守卫', () => {
   for (const name of VIEWS) {
     it(`${name} 的 <style> 里没有裸 hex（var 兜底除外）`, () => {
-      const cleaned = styleOf(name).replace(/var\([^)]*\)/g, '')
+      // 先去掉 CSS 注释（注释里会出现 #fafafa 这类说明文字，不是值），
+      // 再去掉整个 var(...)（含兜底色），剩下的才是真正写死的 hex。
+      const cleaned = styleOf(name)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/var\([^)]*\)/g, '')
       const bare = [...cleaned.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0])
       expect(bare, `${name}: ${bare.join(', ')}`).toEqual([])
     })

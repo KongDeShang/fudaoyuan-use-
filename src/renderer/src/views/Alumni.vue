@@ -217,7 +217,7 @@ function openProfile(s) {
 .alumni-student-card__batch {
   font-size: 13px;
   font-weight: 600;
-  color: #8a5d0a;
+  color: var(--warn-ink);
 }
 .alumni-student-card__date { font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .alumni-student-card__arrow { color: var(--text-mute); }

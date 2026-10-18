@@ -353,7 +353,7 @@ function stageVariant(s) {
   background: var(--accent-soft, rgba(107,138,255,0.15)); border-color: var(--accent); color: var(--accent);
 }
 .pipeline-step--selected .pipeline-dot {
-  background: var(--accent); border-color: var(--accent); color: #fff;
+  background: var(--accent); border-color: var(--accent); color: var(--accent-contrast);
   box-shadow: 0 0 0 4px var(--accent-soft, rgba(107,138,255,0.2));
 }
 .pipeline-step--selected .pipeline-label { color: var(--accent); font-weight: 700; }

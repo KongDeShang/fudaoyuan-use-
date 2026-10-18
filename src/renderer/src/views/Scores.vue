@@ -933,7 +933,7 @@ function onExamSubmit(data) {
 .back-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
 .back-bar__title { font-size: 16px; font-weight: 700; color: var(--text-1); }
 .rank-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--card-2, #f0efec); }
-.rank-badge--top { color: #fff; background: var(--danger-ink, #c0392b); }
+.rank-badge--top { color: var(--accent-contrast); background: var(--danger-ink, #c0392b); }
 .fail-tag { color: var(--danger-ink, #c0392b); background: rgba(217,48,48,.08); padding: 2px 8px; border-radius: 999px; font-size: 12px; }
 .ok-text { color: var(--success-ink, #0b7a51); font-size: 12px; }
 .fail-text { color: var(--danger-ink, #c0392b); }
@@ -949,7 +949,7 @@ function onExamSubmit(data) {
 .course-timeline { position: relative; padding-left: 20px; display: flex; flex-direction: column; gap: 0; }
 .tl-item { position: relative; padding-bottom: 20px; border-left: 2px solid var(--line); padding-left: 18px; margin-left: 4px; }
 .tl-item:last-child { border-left-color: transparent; padding-bottom: 0; }
-.tl-dot { position: absolute; left: -6px; top: 2px; width: 10px; height: 10px; border-radius: 999px; border: 2px solid #fff; }
+.tl-dot { position: absolute; left: -6px; top: 2px; width: 10px; height: 10px; border-radius: 999px; border: 2px solid var(--accent-contrast); }
 .tl-dot--pass { background: var(--success-ink, #0b7a51); }
 .tl-dot--fail { background: var(--danger-ink, #c0392b); }
 .tl-dot--none { background: var(--text-3, #777); }
