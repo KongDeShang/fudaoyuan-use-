@@ -78,11 +78,10 @@
           >
             <div class="calendar-date-row">
               <div class="calendar-date" :class="{ 'calendar-date--today': cell.isToday }">{{ cell.day }}</div>
-              <span v-if="cell.isToday" class="calendar-today-tag">今天</span>
             </div>
             <div class="calendar-events">
               <div
-                v-for="evt in cell.events.slice(0, cellLimit)"
+                v-for="evt in cell.visibleEvents"
                 :key="evt.key"
                 class="calendar-event"
                 :class="evt.kind === 'memo'
@@ -90,9 +89,16 @@
                   : `calendar-event--${eventType(evt)}`"
                 :title="evt.kind === 'memo' ? `备忘：${evt.title}（${evt.dueDate} 截止）` : `${evt.title}（${nodeRangeLabel(evt)}）`"
               >{{ evt.kind === 'memo' ? `备忘 ${evt.title}` : evt.title }}</div>
-              <div v-if="cell.events.length > cellLimit" class="calendar-more">+{{ cell.events.length - cellLimit }}</div>
+              <div v-if="cell.hiddenCount > 0" class="calendar-more">+{{ cell.hiddenCount }}</div>
             </div>
           </div>
+        </div>
+        <div class="calendar-legend" aria-hidden="true">
+          <span class="calendar-legend__label">图例</span>
+          <span class="calendar-legend__item calendar-legend__holiday">假期</span>
+          <span class="calendar-legend__item calendar-legend__exam">考试</span>
+          <span class="calendar-legend__item calendar-legend__activity">活动</span>
+          <span class="calendar-legend__item calendar-legend__memo">备忘</span>
         </div>
       </el-card>
 
@@ -318,7 +324,7 @@ import {
   NODE_STATE_LABELS, nodeEnd, nodeRangeLabel, nodeStart, nodeState, nodeWithinRange
 } from '../utils/scheduleNode'
 import {
-  MONTH_CELL_LIMIT, WEEKDAY_LABELS, WEEK_CELL_LIMIT, dayText, monthCells, monthTitle, weekCells, weekTitle
+  WEEKDAY_LABELS, dayText, monthCells, monthTitle, weekCells, weekTitle
 } from '../utils/calendarGrid'
 import {
   addRoutine, generateRoutineNodes, removeRoutine, routinesCustomized, routinesOf,
@@ -353,7 +359,6 @@ const viewMode = ref('week')
 const cursor = ref(today())
 const isWeekView = computed(() => viewMode.value === 'week')
 const viewUnit = computed(() => (isWeekView.value ? '周' : '月'))
-const cellLimit = computed(() => (isWeekView.value ? WEEK_CELL_LIMIT : MONTH_CELL_LIMIT))
 
 /**
  * 日程的增改删走 useCrud（与备忘录同一条路）。
@@ -435,7 +440,8 @@ function eventType(n) {
   const c = n.category || ''
   if (c === '节假日' || c === '放假') return 'holiday'
   if (c === '考试') return 'exam'
-  if (c === '学校活动') return 'activity'
+  // 班会与学校活动在状态徽标里同走 info，日历色块跟着同一口径，别让同一类事在两处换色。
+  if (c === '学校活动' || c === '班会') return 'activity'
   return 'other'
 }
 
@@ -762,56 +768,49 @@ function toggleTask(task) {
 .calendar-header__nav { display: flex; align-items: center; gap: 4px; }
 .calendar-header__tools { display: flex; align-items: center; gap: 10px; }
 .calendar-title { font-size: 17px; font-weight: 700; color: var(--text-1); letter-spacing: 0.5px; }
-.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; background: transparent; border-radius: 14px; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; background: transparent; border-radius: 14px; }
 .calendar-day-header { padding: 8px 0 4px; text-align: center; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .calendar-day-header--weekend { color: var(--danger-ink, #b33431); }
-.calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: box-shadow var(--dur-fast), transform var(--dur-fast); display: flex; flex-direction: column; overflow: hidden; }
-.calendar-cell:hover { box-shadow: 0 2px 8px rgba(0,0,0,.06); transform: translateY(-1px); }
+.calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 14px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); display: flex; flex-direction: column; overflow: hidden; }
+.calendar-cell:hover { border-color: var(--accent-line); background: var(--card-2); }
 /* 周视图只有 7 格，纵向给足：一格能排 6 条，才看得出"这周有几件事" */
-.calendar-grid--week .calendar-cell { min-height: 240px; }
+.calendar-grid--week .calendar-cell { min-height: 240px; border-radius: 16px; }
 /* P1-8：事件区固定收在格子内 —— 事件再多也只显示前几条 +「+N」，
    超出的部分裁掉而不是把整行格子撑高（参差错位）。长标题由
    .calendar-event 的 nowrap + ellipsis 兜底，hover 有 title 提示全文。 */
 .calendar-events { flex: 1; min-height: 0; overflow: hidden; }
 .calendar-cell--weekend { background: var(--card-2, #fafaf8); }
-.calendar-cell--today {
-  border-color: #6B8AFF;
-  background: rgba(107, 138, 255, 0.08);
-}
+/* 今天不再给整格上色，只留一圈低调品牌描边；视觉标识只有那个圆形日期。 */
+.calendar-cell--today { border-color: var(--accent-line); }
 .calendar-cell--other { opacity: 0.35; cursor: default; }
-.calendar-cell--other:hover { box-shadow: none; transform: none; }
-.calendar-cell--has-event { border-top: 3px solid var(--accent); }
+.calendar-cell--other:hover { border-color: var(--line-2); background: var(--card); }
 .calendar-date-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .calendar-date { font-size: 13px; color: var(--text-2); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
 .calendar-date--today {
-  background: linear-gradient(135deg, #6B8AFF, #8EA8FF);
+  background: var(--accent);
   color: #fff;
   font-weight: 700;
-  box-shadow: 0 1px 6px rgba(107, 138, 255, 0.35);
 }
-.calendar-today-tag {
-  font-size: 10px;
-  line-height: 1.6;
-  color: #fff;
-  background: linear-gradient(135deg, #6B8AFF, #8EA8FF);
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-weight: 600;
-  box-shadow: 0 1px 4px rgba(107, 138, 255, 0.3);
-}
-.calendar-event { font-size: 11px; border-radius: 4px; padding: 2px 6px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; line-height: 16px; }
-.calendar-event:hover { filter: brightness(1.05); }
-.calendar-event--holiday { background: #ea6668; }
-.calendar-event--exam { background: #e6a23c; }
-.calendar-event--activity { background: #409eff; }
-.calendar-event--other { background: #8bc8ea; }
+.calendar-event { font-size: 11px; border-radius: 4px; padding: 2px 6px 2px 8px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); line-height: 16px; border-left: 3px solid var(--text-mute); background: var(--card-2); }
+.calendar-event--holiday { background: var(--danger-soft); color: var(--danger-ink); border-left-color: var(--danger-ink); }
+.calendar-event--exam { background: var(--warn-soft); color: var(--warn-ink); border-left-color: var(--warn-ink); }
+.calendar-event--activity { background: var(--info-soft); color: var(--info-ink); border-left-color: var(--info-ink); }
+.calendar-event--other { background: var(--card-2); color: var(--text-2); border-left-color: var(--text-mute); }
 /* 备忘录任务（截止日当天、以及到期未完成的）以卡片样式共享显示 */
-.calendar-event--memo { background: var(--card, #fff); color: var(--text-1); border: 1px solid var(--line); border-left: 3px solid #909399; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.calendar-event--memo { background: var(--card-2); color: var(--text-1); border-left: 3px solid #909399; }
 .calendar-event--memo-p0 { border-left-color: #ea6668; }
 .calendar-event--memo-p1 { border-left-color: #e6a23c; }
 .calendar-event--memo-p2 { border-left-color: #67c23a; }
 .calendar-event--memo-done { opacity: 0.5; text-decoration: line-through; }
-.calendar-more { font-size: 10px; color: var(--text-mute); }
+.calendar-more { font-size: 10px; color: var(--text-3); padding-left: 8px; }
+.calendar-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; padding: 0 2px; font-size: 11px; color: var(--text-3); }
+.calendar-legend__label { font-weight: 600; }
+.calendar-legend__item { display: inline-flex; align-items: center; gap: 5px; }
+.calendar-legend__item::before { content: ''; width: 8px; height: 8px; border-radius: 2px; }
+.calendar-legend__holiday::before { background: var(--danger-soft); box-shadow: inset 2px 0 0 var(--danger-ink); }
+.calendar-legend__exam::before { background: var(--warn-soft); box-shadow: inset 2px 0 0 var(--warn-ink); }
+.calendar-legend__activity::before { background: var(--info-soft); box-shadow: inset 2px 0 0 var(--info-ink); }
+.calendar-legend__memo::before { background: var(--card-2); box-shadow: inset 2px 0 0 #909399; }
 
 /* 日程列表 */
 .card-title-row { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }

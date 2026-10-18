@@ -30,9 +30,9 @@ import { memoOnDay } from './taskStats'
 /** 星期表头（周一起）。与 utils/dates.js 的 weekRangeOf 同一个起点 */
 export const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 
-/** 一格最多画几条：月视图窄，周视图高。超出的折成「+N」 */
-export const MONTH_CELL_LIMIT = 3
-export const WEEK_CELL_LIMIT = 6
+/** 一格最多画几条：月视图窄，周视图高。超出的折成「+N」。 */
+export const MONTH_CELL_LIMIT = 2
+export const WEEK_CELL_LIMIT = 4
 
 /** 「2026年 10月」——月视图的标题 */
 export function monthTitle(year, monthIndex) {
@@ -72,8 +72,9 @@ function eventsOn(dateStr, nodes, tasks, todayStr) {
 }
 
 /** 一个真格子（属于本月/本周的那 7 或 42 格中的一格） */
-function realCell(dateStr, todayStr, nodes, tasks) {
+function realCell(dateStr, todayStr, nodes, tasks, limit) {
   const date = new Date(`${dateStr}T00:00:00`)
+  const events = eventsOn(dateStr, nodes, tasks, todayStr)
   return {
     key: dateStr,
     day: date.getDate(),
@@ -81,7 +82,11 @@ function realCell(dateStr, todayStr, nodes, tasks) {
     isToday: dateStr === todayStr,
     isWeekend: date.getDay() === 0 || date.getDay() === 6,
     dateStr,
-    events: eventsOn(dateStr, nodes, tasks, todayStr)
+    // `events` 是完整清单（当日详情、测试用它）；画在格子上的是前 limit 条，
+    // 其余的折成 hiddenCount 由界面显示「+N」。两者永远同源，不会各画一份。
+    events,
+    visibleEvents: events.slice(0, limit),
+    hiddenCount: Math.max(0, events.length - limit)
   }
 }
 
@@ -102,15 +107,15 @@ export function monthCells(year, monthIndex, { nodes = [], tasks = [], todayStr 
   const prevMonthLast = new Date(year, monthIndex, 0)
   for (let i = startWeekday - 1; i >= 0; i--) {
     const d = prevMonthLast.getDate() - i
-    cells.push({ key: `p${d}`, day: d, isCurrentMonth: false, isToday: false, isWeekend: false, dateStr: '', events: [] })
+    cells.push({ key: `p${d}`, day: d, isCurrentMonth: false, isToday: false, isWeekend: false, dateStr: '', events: [], visibleEvents: [], hiddenCount: 0 })
   }
   for (let d = 1; d <= lastDay.getDate(); d++) {
     const dateStr = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-    cells.push(realCell(dateStr, todayStr, nodes, tasks))
+    cells.push(realCell(dateStr, todayStr, nodes, tasks, MONTH_CELL_LIMIT))
   }
   const remaining = 42 - cells.length
   for (let d = 1; d <= remaining; d++) {
-    cells.push({ key: `n${d}`, day: d, isCurrentMonth: false, isToday: false, isWeekend: false, dateStr: '', events: [] })
+    cells.push({ key: `n${d}`, day: d, isCurrentMonth: false, isToday: false, isWeekend: false, dateStr: '', events: [], visibleEvents: [], hiddenCount: 0 })
   }
   return cells
 }
@@ -121,7 +126,7 @@ export function weekCells(anchor, { nodes = [], tasks = [], todayStr = today() }
   if (!range) return []
   const cells = []
   for (let i = 0; i < 7; i++) {
-    cells.push(realCell(addDays(range.start, i), todayStr, nodes, tasks))
+    cells.push(realCell(addDays(range.start, i), todayStr, nodes, tasks, WEEK_CELL_LIMIT))
   }
   return cells
 }

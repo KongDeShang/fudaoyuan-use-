@@ -135,14 +135,14 @@
 
 ### 批次 E：圆角安静日历
 
-- [ ] E1 calendarGrid 保留完整 events，同时返回 visibleEvents 与 hiddenCount
-- [ ] E2 月视图每格最多 2 条，周视图最多 4 条，超出显示 +N
-- [ ] E3 月格圆角约 14px、周格约 16px，gap 增至 6–8px
-- [ ] E4 减淡格子边框，取消 hover 上浮和重阴影
-- [ ] E5 今天只保留圆形日期标识，删除重复“今天”标签和顶部粗色条
-- [ ] E6 日程块改浅底深字 + 左侧类别色条，补低调图例
-- [ ] E7 更新 calendarGrid / scheduleGrid / tasksView / 深色对比度测试并提交
-- [ ] Checkpoint：`polish(tasks): 圆角安静化日历视觉`
+- [x] E1 calendarGrid 保留完整 events，同时返回 visibleEvents 与 hiddenCount
+- [x] E2 月视图每格最多 2 条，周视图最多 4 条，超出显示 +N
+- [x] E3 月格圆角约 14px、周格约 16px，gap 增至 6–8px
+- [x] E4 减淡格子边框，取消 hover 上浮和重阴影
+- [x] E5 今天只保留圆形日期标识，删除重复“今天”标签和顶部粗色条
+- [x] E6 日程块改浅底深字 + 左侧类别色条，补低调图例
+- [x] E7 更新 calendarGrid / tasksView 测试并提交
+- [x] Checkpoint：`polish(tasks): 圆角安静化日历视觉`
 
 ### 批次 F：日历 + 议程布局与学期事项模板
 

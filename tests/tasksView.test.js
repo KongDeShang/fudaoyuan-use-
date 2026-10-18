@@ -98,8 +98,40 @@ describe('周视图（默认）与月视图', () => {
     expect(SRC).toContain('weekOfDate(cursor.value, store.settings?.semesterStart)')
   })
 
-  it('周视图一格的容量比月视图大', () => {
-    expect(SRC).toContain('WEEK_CELL_LIMIT : MONTH_CELL_LIMIT')
+  it('格子画前几条、其余折成 +N（visibleEvents / hiddenCount 由 calendarGrid 给）', () => {
+    expect(SRC).toContain('v-for="evt in cell.visibleEvents"')
+    expect(SRC).toContain('cell.hiddenCount > 0')
+    expect(SRC).toContain('+{{ cell.hiddenCount }}')
+    expect(SRC).not.toContain('cell.events.slice(0, cellLimit)')
+  })
+})
+
+describe('日历视觉安静化', () => {
+  it('今天只保留圆形日期标识，不再有"今天"文字标签和顶部粗色条', () => {
+    expect(SRC).not.toContain('calendar-today-tag')
+    expect(SRC).not.toContain('border-top: 3px solid var(--accent)')
+    expect(SRC).toContain('calendar-date--today')
+  })
+
+  it('格子 hover 不上浮、不加重阴影，只改背景与边框', () => {
+    expect(SRC).not.toMatch(/transform:\s*translateY\(-1px\)/)
+    expect(SRC).toContain('.calendar-cell:hover')
+  })
+
+  it('有低调图例：假期 / 考试 / 活动 / 备忘', () => {
+    expect(SRC).toContain('calendar-legend__holiday')
+    expect(SRC).toContain('calendar-legend__exam')
+    expect(SRC).toContain('calendar-legend__activity')
+    expect(SRC).toContain('calendar-legend__memo')
+  })
+
+  it('日程块改浅底深字并走语义令牌，深色主题下不会退回实底白字', () => {
+    expect(SRC).toContain('.calendar-event--holiday')
+    expect(SRC).toContain('background: var(--danger-soft)')
+    expect(SRC).toContain('color: var(--danger-ink)')
+    expect(SRC).toContain('background: var(--warn-soft)')
+    expect(SRC).toContain('background: var(--info-soft)')
+    expect(SRC).not.toContain('.calendar-event--holiday { background: #ea6668; }')
   })
 })
 

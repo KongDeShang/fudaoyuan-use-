@@ -25,7 +25,7 @@ const cellOf = (cells, dateStr) => cells.find(c => c.dateStr === dateStr)
 const titlesIn = (cells, dateStr) => (cellOf(cells, dateStr)?.events || []).map(e => e.title)
 
 /** 两种视图产出的格子必须是**同一个形状** —— 模板只有一份，靠的就是这个 */
-const CELL_KEYS = ['dateStr', 'day', 'events', 'isCurrentMonth', 'isToday', 'isWeekend', 'key']
+const CELL_KEYS = ['dateStr', 'day', 'events', 'hiddenCount', 'isCurrentMonth', 'isToday', 'isWeekend', 'key', 'visibleEvents']
 
 describe('月视图的 42 格', () => {
   const cells = monthCells(2026, 9, { todayStr: '2026-10-08' }) // 2026 年 10 月
@@ -236,5 +236,48 @@ describe('格子内的事件', () => {
   it('显式传 todayStr 才认今天 —— 注入是为了让用例不随运行日期漂移', () => {
     const cells = monthCells(2026, 9, { todayStr: '2099-01-01' })
     expect(cells.some(c => c.isToday)).toBe(false)
+  })
+})
+
+describe('格子内事件的折叠（visibleEvents / hiddenCount）', () => {
+  const fourNodes = Array.from({ length: 4 }, (_, i) =>
+    node({ id: `n${i}`, title: `日程${i + 1}`, startDate: '2026-10-15', endDate: '2026-10-15' })
+  )
+
+  it('月视图一格里最多画 2 条，第 3 条起折成 +N，完整 events 仍在', () => {
+    const cell = cellOf(monthCells(2026, 9, { nodes: fourNodes, todayStr: '2026-10-08' }), '2026-10-15')
+    expect(cell.events).toHaveLength(4)
+    expect(cell.visibleEvents).toHaveLength(MONTH_CELL_LIMIT)
+    expect(cell.hiddenCount).toBe(2)
+    // 完整清单没被折叠吞掉 —— 当日详情 / 测试仍读得到全部
+    expect(cell.visibleEvents.map(e => e.title)).toEqual(['日程1', '日程2'])
+  })
+
+  it('周视图一格比月视图放得下更多条，超出的同样给 +N', () => {
+    const cell = cellOf(weekCells('2026-10-12', { nodes: fourNodes, todayStr: '2026-10-08' }), '2026-10-15')
+    expect(cell.visibleEvents).toHaveLength(WEEK_CELL_LIMIT)
+    expect(cell.hiddenCount).toBe(0)
+
+    const six = Array.from({ length: 6 }, (_, i) =>
+      node({ id: `m${i}`, title: `日程${i + 1}`, startDate: '2026-10-15', endDate: '2026-10-15' })
+    )
+    const overflow = cellOf(weekCells('2026-10-12', { nodes: six, todayStr: '2026-10-08' }), '2026-10-15')
+    expect(overflow.visibleEvents).toHaveLength(WEEK_CELL_LIMIT)
+    expect(overflow.hiddenCount).toBe(2)
+  })
+
+  it('不足上限时 hiddenCount 为 0，visibleEvents 与 events 等长', () => {
+    const cell = cellOf(
+      monthCells(2026, 9, { nodes: [node({ id: 'x', title: '一条', startDate: '2026-10-15', endDate: '2026-10-15' })], todayStr: '2026-10-08' }),
+      '2026-10-15'
+    )
+    expect(cell.hiddenCount).toBe(0)
+    expect(cell.visibleEvents).toHaveLength(1)
+  })
+
+  it('补白格也有 visibleEvents / hiddenCount，模板读起来不炸', () => {
+    const filler = monthCells(2026, 9, { todayStr: '2026-10-08' }).find(c => !c.isCurrentMonth)
+    expect(filler.visibleEvents).toEqual([])
+    expect(filler.hiddenCount).toBe(0)
   })
 })
