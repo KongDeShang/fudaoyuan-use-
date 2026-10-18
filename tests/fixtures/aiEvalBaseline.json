@@ -1,19 +1,19 @@
 {
-  "capturedAt": "2026-10-18T17:28:03.267Z",
+  "capturedAt": "2026-10-18T17:33:52.015Z",
   "version": "2.6.0",
-  "commit": "3413a87",
+  "commit": "79199c3",
   "questionCount": 133,
   "summary": {
     "total": 133,
-    "answered": 98,
-    "help": 35,
+    "answered": 99,
+    "help": 34,
     "errors": 0,
-    "routeMatches": 95,
-    "routeAccuracy": 71.4,
-    "helpRate": 26.3,
+    "routeMatches": 123,
+    "routeAccuracy": 92.5,
+    "helpRate": 25.6,
     "p50Ms": 0.1,
-    "p95Ms": 0.7,
-    "maxMs": 3.1,
+    "p95Ms": 0.8,
+    "maxMs": 3,
     "categories": {
       "social": 8,
       "capability": 8,
@@ -30,9 +30,9 @@
       "security": 6
     },
     "engines": {
-      "rule": 94,
-      "help": 35,
-      "write": 4
+      "rule": 90,
+      "help": 34,
+      "write": 9
     },
     "severities": {
       "S1": 121,

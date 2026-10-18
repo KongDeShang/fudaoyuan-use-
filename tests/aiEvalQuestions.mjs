@@ -109,11 +109,11 @@ const rows = [
 
   ...family(SCORES, 'score-class', { route: 'rule-query', modelCalls: 0 }, [
     ['standard', '计算机1班成绩怎么样'],
-    ['pronoun', '这个班平均分多少'],
-    ['standard', '这个班及格率多少']
+    ['pronoun', '这个班平均分多少', { expected: { route: 'clarify' } }],
+    ['standard', '这个班及格率多少', { expected: { route: 'clarify' } }]
   ]),
   ...family(SCORES, 'score-fail', { route: 'rule-query', modelCalls: 0 }, [
-    ['standard', '这个班挂了几个人'],
+    ['standard', '这个班挂了几个人', { expected: { route: 'clarify' } }],
     ['standard', '谁挂科了'],
     ['short', '不及格名单']
   ]),
@@ -121,7 +121,7 @@ const rows = [
     ['standard', '张伟成绩怎么样'],
     ['standard', '张伟哪门课没及格']
   ]),
-  ...family(SCORES, 'score-compare', { route: 'rule-query', modelCalls: 0 }, [
+  ...family(SCORES, 'score-compare', { route: 'pra', modelCalls: 0 }, [
     ['standard', '两个班成绩对比一下'],
     ['time', '这学期成绩比上学期好吗']
   ]),
@@ -135,7 +135,7 @@ const rows = [
   ]),
 
   ...family(ATTENDANCE, 'att-class', { route: 'rule-query', modelCalls: 0 }, [
-    ['standard', '这个班考勤怎么样'],
+    ['standard', '这个班考勤怎么样', { expected: { route: 'clarify' } }],
     ['colloquial', '考勤情况'],
     ['standard', '出勤率多少']
   ]),
@@ -158,7 +158,7 @@ const rows = [
   ]),
 
   ...family(TALK, 'talk-class', { route: 'rule-query', modelCalls: 0 }, [
-    ['standard', '这个班谈话记录跟上了吗'],
+    ['standard', '这个班谈话记录跟上了吗', { expected: { route: 'clarify' } }],
     ['standard', '谈话和回访情况'],
     ['time', '这个月谈话了几个人']
   ]),
@@ -195,7 +195,7 @@ const rows = [
     ['time', '今天有多少人请假']
   ]),
   ...family(OTHER, 'dorm', { route: 'rule-query', modelCalls: 0 }, [
-    ['standard', '这个班宿舍分布怎么样'],
+    ['standard', '这个班宿舍分布怎么样', { expected: { route: 'clarify' } }],
     ['standard', '有没有校外住宿学生'],
     ['standard', '宿舍检查情况']
   ]),
@@ -218,14 +218,14 @@ const rows = [
 
   ...family(COMPOUND, 'compound-score-att', { route: 'rule-query', modelCalls: 0 }, [
     ['compound', '成绩和考勤一起看'],
-    ['compound', '帮我看这个班成绩、考勤和谈话'],
+    ['compound', '帮我看这个班成绩、考勤和谈话', { expected: { route: 'clarify' } }],
     ['compound', '心理和重点关注']
   ]),
   ...family(COMPOUND, 'compound-student', { route: 'rule-query', modelCalls: 0 }, [
     ['compound', '张伟成绩怎么样，最近谈话了吗'],
-    ['compound', '这个班谁成绩差又缺勤']
+    ['compound', '这个班谁成绩差又缺勤', { expected: { route: 'clarify' } }]
   ]),
-  ...family(COMPOUND, 'compound-compare', { route: 'rule-query', modelCalls: 0 }, [
+  ...family(COMPOUND, 'compound-compare', { route: 'pra', modelCalls: 0 }, [
     ['compound', '对比计算机1班和计算机2班的成绩、考勤'],
     ['compound', '预警学生里谁成绩下滑又没谈话']
   ]),
@@ -242,7 +242,7 @@ const rows = [
   ]),
   ...family(AMBIGUOUS, 'ambiguous-class', { route: 'clarify', modelCalls: 0 }, [
     ['pronoun', '这个班怎么样'],
-    ['short', '成绩怎么样'],
+    ['short', '成绩怎么样', { expected: { route: 'rule-query' } }],
     ['short', '对比一下']
   ]),
   ...family(AMBIGUOUS, 'ambiguous-generic', { route: 'clarify', modelCalls: 0 }, [

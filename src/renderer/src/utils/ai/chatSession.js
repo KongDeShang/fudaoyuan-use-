@@ -81,6 +81,7 @@ import { expandCsvCard } from './moduleExport'
 import { proposeWrite, confirmWrite, cancelWrite, isPending, expireOrphanWrites, rollbackWriteByProposal } from './writeConfirm'
 import { resolveQuestionContext, clarificationFor, contextLines } from './contextResolution'
 import { beginAiTurn } from './aiTelemetry'
+import { ROUTES, routeQuestion } from './router'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -1224,7 +1225,7 @@ export async function sendMessage(text, opts = {}) {
   const q = String(text == null ? inputText.value : text).trim()
   if (!q || busy.value) return
   const turn = ++turnSeq
-  const traceTurn = beginAiTurn({ turnId: turn, routeSource: 'legacy' })
+  const traceTurn = beginAiTurn({ turnId: turn, routeSource: 'routeQuestion' })
   const store = useAppStore()
 
   messages.value.push({ id: ++msgCounter, role: 'user', content: q, time: getTimeStr() })
@@ -1252,13 +1253,38 @@ export async function sendMessage(text, opts = {}) {
   if (opts.context) setAiContext(opts.context)
   const resolved = resolveQuestionContext(opts.ask || q, aiContext)
   const askText = resolved.question
+  const routeDecision = routeQuestion(askText, { store, context: aiContext })
   /** 写提案项（检测到写意图时由 proposeWrite 返回；否则 null） */
   let msgWrite = null
   const writeItems = []
-  if (resolved.needs) {
+  if (routeDecision.route === ROUTES.answer && routeDecision.directReply) {
+    answer = {
+      id: 'quickAnswer',
+      text: routeDecision.directReply,
+      refs: [],
+      cards: [],
+      ids: ['quickAnswer'],
+      shapeMode: null,
+      suggest: opts.suggest || [],
+      skipModel: true
+    }
+  }
+  if (!answer && routeDecision.intent === 'security' && routeDecision.directReply) {
+    answer = {
+      id: 'securityRefusal',
+      text: routeDecision.directReply,
+      refs: [],
+      cards: [],
+      ids: ['securityRefusal'],
+      shapeMode: null,
+      suggest: [],
+      skipModel: true
+    }
+  }
+  if (!answer && (routeDecision.route === ROUTES.clarify || resolved.needs)) {
     answer = {
       id: 'help',
-      text: clarificationFor(resolved.needs),
+      text: routeDecision.directReply || clarificationFor(resolved.needs),
       refs: [],
       cards: [],
       ids: [],
@@ -1269,7 +1295,7 @@ export async function sendMessage(text, opts = {}) {
     }
   }
   if (!answer) {
-  const write = detectWriteIntent(askText, store)
+  const write = routeDecision.route === ROUTES.write ? detectWriteIntent(askText, store) : null
   // 任务 6：批量自动录入 —— 整句能提出写意图，且一句话里点了多个学生时，
   // 拆成多条提案逐条确认（「张伟、李四、王芳获得校级三好学生」→ 3 条荣誉）。
   // 展开失败/不足两条就退回单条路径，行为与原来完全一致。
@@ -1570,6 +1596,10 @@ export async function sendMessage(text, opts = {}) {
   const msg = reactive({
     id: ++msgCounter,
     role: 'assistant',
+    // 路由结果只用于诊断和埋点；不进入权威正文，也不参与数字计算。
+    route: routeDecision.route,
+    routeIntent: routeDecision.intent,
+    routeReasons: routeDecision.reasons.slice(),
     /**
      * 权威结论的**全文**：本机算出来的那一份，一个字不去掉。**只被写一次，此后永不改动。**
      *
@@ -1760,9 +1790,9 @@ export async function sendMessage(text, opts = {}) {
     // 结束的信号（abort 一个已结束的信号不报错，但 `typing` 会谎报成 true）。
     if (typingAbort === ctrl) typingAbort = null
     traceTurn.finish({
-      route: answer.id || 'unknown',
+      route: routeDecision.route,
       engine: viaModel ? (agentUsed ? 'agent' : (planUsed ? 'plan' : (answer.id === 'ragAnswer' ? 'rag' : (answer.id === 'casualChat' ? 'casual' : 'query')))) : 'rule',
-      intent: answer.id || '',
+      intent: routeDecision.intent || answer.id || '',
       outcome: answer.id === 'help' ? 'help' : (msgWrite ? 'write-proposal' : 'answered'),
       failureReason: answer.id === 'help' ? 'help' : '',
       cancelled: ctrl.signal.aborted,

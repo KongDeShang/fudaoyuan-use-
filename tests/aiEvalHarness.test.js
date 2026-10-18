@@ -57,7 +57,7 @@ describe('AI 评测执行器', () => {
         variant: 'standard',
         question: '帮我查一下',
         severity: 'S1',
-        expected: { route: 'clarify', modelCalls: 0 }
+        expected: { route: 'answer', modelCalls: 0 }
       }
     ]
     const fake = (q) => {

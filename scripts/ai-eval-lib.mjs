@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { detectWriteIntent } from '../src/renderer/src/utils/ai/writeTools.js'
+import { routeQuestion } from '../src/renderer/src/utils/ai/router.js'
 import { AI_EVAL_CORE_QUESTIONS } from '../tests/aiEvalQuestions.mjs'
 import { makeStore } from '../tests/fixtures/aiStore.js'
 
@@ -78,16 +79,20 @@ export function runAiEval(questions = AI_EVAL_CORE_QUESTIONS, store = makeStore(
     let answer
     let error = ''
     let write = null
+    let decision
     try {
-      write = detectWriteIntent(c.question, store)
-      answer = write ? { id: 'writeIntent', ids: ['writeIntent'], text: '', clarify: false } : answerFn(c.question, store)
+      decision = routeQuestion(c.question, { store, context: c.context || {} })
+      write = decision.route === 'write' ? detectWriteIntent(c.question, store) : null
+      answer = decision.route === 'write'
+        ? { id: 'writeIntent', ids: ['writeIntent'], text: '', clarify: false }
+        : answerFn(c.question, store)
     } catch (err) {
       error = (err && err.message) || String(err)
       answer = { id: 'error', ids: ['error'], text: '', clarify: false }
     }
     const durationMs = performance.now() - t0
     const ids = idsOf(answer)
-    const actualRoute = actualRouteOf({ ids, answer, write })
+    const actualRoute = decision?.route || actualRouteOf({ ids, answer, write })
     results.push({
       id: c.id,
       familyId: c.familyId,

@@ -1,0 +1,68 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { makeStore } from './fixtures/aiStore.js'
+
+vi.mock('../src/renderer/src/stores/appStore', () => ({
+  useAppStore: () => globalThis.__routeStore
+}))
+
+vi.mock('element-plus', () => ({
+  ElMessage: { success: () => {}, warning: () => {}, info: () => {}, error: () => {} },
+  ElMessageBox: { confirm: () => Promise.resolve(), prompt: () => Promise.resolve({ value: '' }) }
+}))
+
+vi.mock('../src/renderer/src/utils/llmClient', () => ({
+  llmAvailable: () => true,
+  llmStatus: async () => ({ state: 'ready', currentTierId: 'plus' }),
+  llmGenerate: (...args) => globalThis.__routeGenerate(...args),
+  llmLoad: async () => ({ ok: false }),
+  llmCancel: async () => false,
+  llmListModels: async () => ({ ok: true, tiers: [{ id: 'plus', installed: true }], current: 'plus' })
+}))
+
+import { messages, busy, sendMessage } from '../src/renderer/src/utils/ai/chatSession'
+import { resetAiTelemetry, getAiTelemetry } from '../src/renderer/src/utils/ai/aiTelemetry'
+
+beforeEach(() => {
+  const store = makeStore()
+  store.conversations = []
+  store.markDirty = () => {}
+  globalThis.__routeStore = store
+  globalThis.__routeGenerate = vi.fn(async () => ({ ok: false, error: '不该调用模型' }))
+  messages.value = []
+  busy.value = false
+  resetAiTelemetry()
+})
+
+describe('固定问题快路径', () => {
+  it('你好直接回答，0 次模型调用，并在埋点里留下 answer 路由', async () => {
+    await sendMessage('你好', { typewriter: { charDelay: 0 } })
+    expect(globalThis.__routeGenerate).not.toHaveBeenCalled()
+    const answer = messages.value.find(m => m.role === 'assistant')
+    expect(answer).toBeTruthy()
+    expect(answer.authority).toContain('我在')
+    expect(answer.route).toBe('answer')
+    expect(getAiTelemetry().at(-1)).toMatchObject({
+      route: 'answer',
+      engine: 'rule',
+      modelCalls: 0
+    })
+  })
+
+  it('需要班级上下文时只追问，不进入模型', async () => {
+    await sendMessage('这个班成绩怎么样', { typewriter: { charDelay: 0 } })
+    expect(globalThis.__routeGenerate).not.toHaveBeenCalled()
+    const answer = messages.value.find(m => m.role === 'assistant')
+    expect(answer.authority).toContain('哪个班')
+    expect(answer.route).toBe('clarify')
+    expect(getAiTelemetry().at(-1).route).toBe('clarify')
+  })
+
+  it('“请假到什么时候”是查询，不会走写操作', async () => {
+    await sendMessage('张伟请假到什么时候', { typewriter: { charDelay: 0 } })
+    expect(globalThis.__routeGenerate).not.toHaveBeenCalled()
+    const answer = messages.value.find(m => m.role === 'assistant')
+    expect(answer.route).toBe('rule-query')
+    expect(answer.writeProposal).toBeNull()
+    expect(getAiTelemetry().at(-1).route).toBe('rule-query')
+  })
+})
