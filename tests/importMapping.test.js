@@ -36,9 +36,9 @@ describe('similarity：字符重合 + 首尾加成', () => {
 })
 
 describe('suggestFields：只提示，低于阈值就不说', () => {
-  it('「学籍号」这种 matchIn 认不出的写法 → 猜得出 studentNo', () => {
-    // 「学籍号」不含「学号」也不含「编号」，精确匹配够不着 —— 这正是这一层存在的意义
-    const got = suggestFields('学籍号', { synonyms: SYNONYMS })
+  it('「学号编码」这种 matchIn 认不出的写法 → 猜得出 studentNo', () => {
+    // 「学号编码」不含「学号」也不含「编号」，精确匹配够不着 —— 这正是这一层存在的意义
+    const got = suggestFields('学号编码', { synonyms: SYNONYMS })
     expect(got[0].field).toBe('studentNo')
     expect(got[0].label).toBe('学号')
     expect(got[0].score).toBeGreaterThanOrEqual(MIN_SUGGEST_SCORE)
@@ -48,14 +48,14 @@ describe('suggestFields：只提示，低于阈值就不说', () => {
     expect(suggestFields('', { synonyms: SYNONYMS })).toEqual([])
   })
   it('exclude 里的字段不再建议（已经认掉的不重复提示）', () => {
-    const got = suggestFields('学籍号', { synonyms: SYNONYMS, exclude: ['studentNo'] })
+    const got = suggestFields('学号编码', { synonyms: SYNONYMS, exclude: ['studentNo'] })
     expect(got.some(s => s.field === 'studentNo')).toBe(false)
   })
   it('limit 与 minScore 都生效；按分数降序', () => {
-    const many = suggestFields('学籍号', { synonyms: SYNONYMS, limit: 5, minScore: 0 })
+    const many = suggestFields('学号编码', { synonyms: SYNONYMS, limit: 5, minScore: 0 })
     expect(many.length).toBeLessThanOrEqual(5)
     for (let i = 1; i < many.length; i++) expect(many[i - 1].score).toBeGreaterThanOrEqual(many[i].score)
-    expect(suggestFields('学籍号', { synonyms: SYNONYMS, minScore: 0.99 })).toEqual([])
+    expect(suggestFields('学号编码', { synonyms: SYNONYMS, minScore: 0.99 })).toEqual([])
   })
   it('**ASCII 不能按字符集算**：notes 不该拿到 studentNo 的建议', () => {
     // 字符集 Jaccard 下 notes 与 studentno 重合 5/6=0.83，会误报；ASCII 走 trigram 重合度

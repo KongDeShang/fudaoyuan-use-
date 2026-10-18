@@ -48,20 +48,20 @@ import { PSYCH_SOURCE_IMPORT, PSYCH_SOURCE_SELF } from './psych'
  */
 export const SYNONYMS = {
   // 基本信息
-  studentNo: ['学号', '编号', '学号编号', '学生编号', '学生学号', 'no', 'id', 'student_no', 'student_number'],
+  studentNo: ['学号', '编号', '学号编号', '学生编号', '学生学号', '学籍号', '学籍编号', '学生证号', 'no', 'id', 'student_no', 'student_number'],
   name: ['姓名', '学生姓名', '名字', '全名', 'name', 'full_name'],
   gender: ['性别', 'sex', 'gender'],
   birthday: ['出生日期', '生日', '出生年月', '出生年月日', 'birthday', 'birth_date'],
   nation: ['民族', '民族类别', 'ethnicity', 'nation'],
-  idCard: ['身份证号', '身份证', '证件号码', '证件号', 'id_card', 'idcard'],
-  phone: ['手机号', '电话', '联系电话', '手机', '移动电话', 'phone', 'tel', 'mobile'],
+  idCard: ['身份证号', '身份证', '身份证号码', '公民身份号码', '证件号码', '证件号', 'id_card', 'idcard'],
+  phone: ['手机号', '电话', '联系电话', '联系方式', '手机号码', '手机', '移动电话', 'phone', 'tel', 'mobile'],
   email: ['邮箱', '电子邮箱', '电子邮件', 'email'],
   qq: ['QQ', 'qq号', 'QQ号'],
 
   // 学籍信息
   class: ['班级', '班', '所在班级', '班级名称', 'class', 'class_name'],
   major: ['专业', '专业名称', '所在专业', 'major', 'major_name'],
-  department: ['院系', '学院', '系', '所在学院', '学院名称', 'department', 'dept', 'college', 'college_name'],
+  department: ['院系', '学院', '系', '所在学院', '学院名称', '二级学院', 'department', 'dept', 'college', 'college_name'],
   grade: ['年级', '入学年份', '入学年级', 'grade', 'enroll_year'],
   level: ['培养层次', '学生类别', '层次', 'level', 'student_type'],
   eduYears: ['学制', '修业年限', 'edu_years'],
@@ -79,7 +79,7 @@ export const SYNONYMS = {
   homeAddr: ['家庭住址', '家庭地址', '通讯地址', '地址', 'home_addr', 'address'],
 
   // 户籍信息
-  hukouLocation: ['户口所在地', '户籍所在地', '户籍地址', '户口地址', '户籍', 'hukou_location', 'household_location', 'hukou'],
+  hukouLocation: ['户口所在地', '户籍所在地', '户籍地', '户籍地址', '户口地址', '户籍', 'hukou_location', 'household_location', 'hukou'],
   hukouType: ['户口性质', '户籍性质', '户口类型', '户籍类型', 'hukou_type', 'household_type'],
 
   // 宿舍信息
@@ -163,7 +163,7 @@ const SCORE_ALIASES = {
   // 认人字段：成绩记录挂在学生身上，导入时必须先说清是"谁的成绩"
   studentNo: ['学号', '编号', '学生学号'],
   studentName: ['姓名', '学生姓名', '学生'],
-  subject: ['科目', '课程', '学科', 'subject', 'course'],
+  subject: ['科目', '课程', '课程名', '学科', 'subject', 'course'],
   score: ['分数', '成绩', '得分', 'score'],
   fullScore: ['满分', '总分', 'full_score', 'fullscore'],
   examName: ['考试名称', '考试', 'exam', 'exam_name'],
@@ -171,7 +171,7 @@ const SCORE_ALIASES = {
   // （见 utils/term.js），所以这张表里它不是必填列；但收集来的表格里常常有它，
   // 认不出来的话导入会把它当成多余的一列而丢掉。
   term: ['学期', '所属学期', 'term'],
-  date: ['日期', '考试日期', 'date'],
+  date: ['日期', '考试日期', '考试时间', 'date'],
   credit: ['学分', '学分数', 'credit'],
   notes: ['备注', '说明', 'notes']
 }
@@ -221,8 +221,8 @@ const LESSON_ALIASES = {
   dayOfWeek: ['星期', '星期几', '周几', '上课星期'],
   period: ['节次', '第几节', '上课节次'],
   course: ['课程', '课程名称', '课程名', '科目'],
-  teacher: ['任课教师', '授课教师', '教师', '老师'],
-  location: ['上课地点', '上课教室', '地点', '教室'],
+  teacher: ['任课教师', '授课教师', '教师', '教师姓名', '老师'],
+  location: ['上课地点', '上课教室', '教室号', '地点', '教室'],
   weeks: ['周次', '上课周次', '起止周'],
   notes: ['备注', '说明']
 }
@@ -271,7 +271,7 @@ function validateLesson(rec) {
 
 /** 心理摸排：导入能认出来的列 */
 const PSYCH_ALIASES = {
-  studentNo: ['学号', '学生学号'],
+  studentNo: ['学号', '学生学号', '学籍号'],
   studentName: ['姓名', '学生姓名'],
   // 「班级」只出现在名单里给人看（同班的人挨着，发下去正好像一张班级花名册）：
   // 心理记录上**没有**班级这一栏 —— 班级永远从学生名单实时算，
@@ -282,7 +282,7 @@ const PSYCH_ALIASES = {
   mood: ['心情', '心情晴雨表'],
   scale: ['量表'],
   score: ['得分', '分数'],
-  riskLevel: ['风险等级'],
+  riskLevel: ['风险等级', '风险级别'],
   assessment: ['评估', '评估结果'],
   intervention: ['干预措施', '干预'],
   notes: ['备注', '说明'],

@@ -59,6 +59,10 @@ describe('F · 通用导入对话框', () => {
     expect(SRC).toMatch(/unmatched/)
   })
 
+  it('结果这步把"没导入的列"点名出来（看着成功其实丢一列最伤人）', () => {
+    expect(SRC).toMatch(/有 \{\{ unmatched\.length \}\} 列没有导入：\{\{ unmatched\.join\('、'\) \}\}/)
+  })
+
   it('预演与真跑只差 dryRun / journal 两个开关，不是另算一套数字', () => {
     const calls = [...SRC.matchAll(/mergeRows\(([\s\S]*?)\)\n/g)].map(m => m[1].replace(/\s+/g, ' '))
     expect(calls.length, '应当恰好两处 mergeRows 调用').toBe(2)

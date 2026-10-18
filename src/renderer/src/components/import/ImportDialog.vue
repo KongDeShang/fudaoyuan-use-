@@ -152,6 +152,9 @@
         <p v-if="result.blank" class="imp-hint">
           另 {{ result.blank }} 行空行没有导入（什么都没填）。
         </p>
+        <p v-if="unmatched.length" class="imp-hint">
+          有 {{ unmatched.length }} 列没有导入：{{ unmatched.join('、') }}。可回到「对列」那一步把它们指认到对应字段。
+        </p>
         <p v-if="logId" class="imp-lead">
           选错文件、表头串了列？可以整体撤销 —— 新增的会被删掉，覆盖过的会还原成导入前的样子。
         </p>
