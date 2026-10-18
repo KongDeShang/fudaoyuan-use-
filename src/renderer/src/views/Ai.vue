@@ -20,9 +20,6 @@
         <el-button v-if="messages.length" size="small" plain @click="exportConversation">
           <el-icon><Download /></el-icon> 导出
         </el-button>
-        <!-- 文案刻意**不出现"在线/离线"**：这是本地模型的状态，与联网无关，
-             而离线安装包的用户对"在线"两个字非常敏感。说清楚是哪一层在干活即可。 -->
-        <el-tag :type="llmTag.type" size="small">{{ llmTag.text }}</el-tag>
       </div>
     </div>
 
@@ -45,7 +42,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AiChatPanel from '../components/ai/AiChatPanel.vue'
 import AiSessionMenu from '../components/ai/AiSessionMenu.vue'
 import {
-  messages, llmTag, exportConversation, clearConversation, initSession, sendMessage
+  messages, exportConversation, clearConversation, initSession, sendMessage
 } from '../utils/ai/chatSession'
 
 const route = useRoute()

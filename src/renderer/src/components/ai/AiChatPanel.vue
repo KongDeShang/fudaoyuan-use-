@@ -103,12 +103,8 @@
       </div>
 
       <div v-if="!messages.length" class="chat-welcome">
-        <img class="chat-welcome__icon" :src="AI_AVATAR" alt="AI 助手">
         <div class="chat-welcome__title">{{ welcomeGreeting }}</div>
-        <div class="chat-welcome__desc">
-          直接问，秒回。可以问学生信息（「马娜的电话/宿舍/成绩」），
-          <br />也可以问统计数据（「这个月考勤怎么样」）。
-        </div>
+        <div class="chat-welcome__desc">直接问本机数据：学生、成绩、考勤、谈话、预警、待办。</div>
         <!-- 批次 8：记得上次聊到哪 —— 点一下就接着那个会话 -->
         <button v-if="lastSession" type="button" class="chat-welcome__last" @click="openLastSession">
           上次聊到：{{ lastSession.title }}
@@ -119,39 +115,15 @@
           <button type="button" class="chat-welcome__memory-link" @click="useMemoryHint">接着问</button>
           <button type="button" class="chat-welcome__memory-link is-quiet" @click="clearMemoryHint">不用记了</button>
         </div>
-        <!-- 能力边界（2.3.1）：欢迎块里可展开的「我能做什么 / 不能做什么」。
-             能做什么由 INTENT_TITLES 自动生成（answer.js 的意图表），
-             加新意图这里自动多一项；不能做什么是本机的数据边界，写死在这。 -->
-        <details class="chat-welcome__caps">
-          <summary>我能做什么 ▸</summary>
-          <div class="chat-welcome__caps-body">
-            <div class="chat-welcome__caps-title">能答（本机数据算）：</div>
-            <div class="chat-welcome__caps-tags">
-              <span v-for="t in INTENT_TITLES" :key="t" class="caps-tag">{{ t }}</span>
-            </div>
-            <div class="chat-welcome__caps-title" style="margin-top:10px">不能做：</div>
-            <ul class="chat-welcome__caps-list">
-              <li>默认不联网、不上传任何数据（就在本机算，不出网）</li>
-              <li>只答本机已录入的数据，没录进来的事答不了</li>
-              <li>不编造：涉及具体学生的情况，会回到档案核对而不是凭猜</li>
-              <li>写操作（新增/修改/删除）会先给你确认，不直接改数据</li>
-            </ul>
-          </div>
-        </details>
         <div v-if="noModel" class="chat-welcome__notice">
           <el-icon><InfoFilled /></el-icon>
           <!-- J4：把"能力边界"说在前面 —— 不装模型不等于不能用（规则问答照常），
                下载也不再是"引导里催着做的事"，而是一个随时可以做的升级。 -->
           <strong>不装模型也能用</strong>：学生查询、统计、预警问答由规则引擎直接回答。
           装本地模型后增加：复杂分析、自然语言改数据 —— 随时可在设置里下载；
-          档位不够的话，也可以升级档位用更大的模型。
           <router-link :to="{ path: '/settings', query: { tab: 'profile' } }">
             下载本地模型
           </router-link>
-          <!-- 两个出口并列：一个是"现在就能修好的"（装模型），一个是"要不要换个档位"。
-               后者与答不上来时那条气泡走同一个入口，措辞也同一套（见 utils/ai/answerBuilders.js
-               的 tierGapLines）。 -->
-          <el-button link size="small" @click="showTierDoc">看档位对比</el-button>
         </div>
       </div>
 
@@ -664,6 +636,10 @@
 
     <!-- 输入区 -->
     <div class="chat-input">
+      <div class="chat-input__status">
+        <span class="chat-input__model">{{ llmTag.text }}</span>
+        <span v-if="generating" class="chat-input__generating">正在生成…</span>
+      </div>
       <el-input
         v-model="inputText"
         type="textarea"
@@ -713,7 +689,7 @@ import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating,
-  waitPhase, busySince, llmState, liveThinking, liveAnswer,
+  waitPhase, busySince, llmState, llmTag, liveThinking, liveAnswer,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession,
@@ -724,7 +700,6 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { quickAsksFor, hasPageAsks, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
 import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
-import { INTENT_TITLES } from '../../utils/ai/answer'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
 import { LANDING_URL } from '../../utils/version'
@@ -1628,9 +1603,6 @@ async function openReport (msg) {
   animation: welcome-fade-in 0.5s var(--ease) both}
 .ai-panel--compact .chat-welcome { padding: 20px 8px; }
 @keyframes welcome-fade-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-.chat-welcome__icon { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; margin-bottom: 12px; box-shadow: 0 8px 22px rgba(107, 138, 255, 0.35); animation: welcome-icon-bounce 0.6s var(--ease) 0.2s both; }
-.ai-panel--compact .chat-welcome__icon { width: 52px; height: 52px; margin-bottom: 8px; }
-@keyframes welcome-icon-bounce { from { opacity: 0; transform: scale(0.5); } 60% { transform: scale(1.15); } to { opacity: 1; transform: scale(1); } }
 .chat-welcome__title { font-size: 20px; font-weight: 700; color: var(--text-1); margin-bottom: 8px; }
 .chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.6; margin-bottom: 16px; }
 .ai-panel--compact .chat-welcome__desc { font-size: 13px; margin-bottom: 10px; }
@@ -2110,23 +2082,6 @@ async function openReport (msg) {
   .ans-feedback--idle { opacity: 1; pointer-events: auto; }
 }
 
-/* 能力边界（2.3.1）：欢迎块里可展开的「我能做什么」。
-   比普通 details 更收敛 —— 它是欢迎页里的说明性内容，不该抢注意力。 */
-.chat-welcome__caps {
-  margin-top: 14px; max-width: 480px; text-align: left;
-  border: 1px dashed var(--line, #e5e7eb); border-radius: var(--r-sm, 10px);
-  padding: 8px 12px; font-size: 12px; color: var(--text-3);
-}
-.chat-welcome__caps summary { cursor: pointer; color: var(--text-2); font-weight: 500; user-select: none; }
-.chat-welcome__caps-body { margin-top: 8px; line-height: 1.6; }
-.chat-welcome__caps-title { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
-.chat-welcome__caps-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.caps-tag {
-  font-size: 11px; padding: 2px 8px; border-radius: 999px;
-  background: var(--accent-soft, #eef2ff); color: var(--accent, #4f6ef2);
-}
-.chat-welcome__caps-list { margin: 0; padding-left: 16px; }
-
 /* 答不上来时的档位提示（批次 4）。原来是一个虚线主色底的"按钮块"，
    压迫感太强；现在压成气泡底部一行淡字 + 一个小链接，像"顺带提一句"。 */
 .ans-tier-hint {
@@ -2163,7 +2118,8 @@ async function openReport (msg) {
 @keyframes typing { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) {
   .typing-indicator__dots span { animation: none; opacity: 0.6; }
-  .chat-welcome, .chat-msg { animation: none; }
+  .chat-welcome, .chat-msg, .ans-spin { animation: none !important; }
+  .chat-msg__tools, .ans-card__fill, .ans-card__colbar { transition: none !important; }
 }
 
 /* 分隔线由上面那条常驻的快捷入口带（.chat-quick），这里不再画第二条，
@@ -2222,6 +2178,13 @@ async function openReport (msg) {
   border-top: 0;
   padding: 10px 0 14px;
 }
+.chat-input__status {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin-bottom: 6px; font-size: 11px; color: var(--text-mute);
+}
+.chat-input__model { color: var(--text-3); }
+.chat-input__generating { color: var(--accent); }
+.ai-panel--compact .chat-input__status { margin-bottom: 4px; }
 .chat-input :deep(.el-textarea__inner) {
   border-radius: var(--r-lg, 16px);
   padding: 12px 16px;

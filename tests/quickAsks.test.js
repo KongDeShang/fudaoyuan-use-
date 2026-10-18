@@ -35,7 +35,7 @@ describe('快捷问法 · 路由归一', () => {
     // 而用户此刻看的是某一个具体的人
     expect(hasPageAsks('/students/s1')).toBe(false)
     expect(quickAsksFor('/students/s1').map(q => q.text))
-      .toEqual(DEFAULT_QUICK_ASKS.map(q => q.text))
+      .toEqual(DEFAULT_QUICK_ASKS.slice(0, QUICK_ASK_LIMIT).map(q => q.text))
   })
 })
 
@@ -53,7 +53,8 @@ describe('快捷问法 · 取哪几条', () => {
 
   it('名单外的页面（设置、本地模型……）给通用清单', () => {
     expect(hasPageAsks('/settings')).toBe(false)
-    expect(quickAsksFor('/settings').map(q => q.text)).toEqual(DEFAULT_QUICK_ASKS.map(q => q.text))
+    expect(quickAsksFor('/settings').map(q => q.text))
+      .toEqual(DEFAULT_QUICK_ASKS.slice(0, QUICK_ASK_LIMIT).map(q => q.text))
   })
 
   it('同一句问法不重复出现，且不超过上限', () => {

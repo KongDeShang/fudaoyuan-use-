@@ -192,8 +192,8 @@ export const PAGE_ASKS = {
   ]
 }
 
-/** 一排按钮的个数上限：再多就挤成两行了，而"试试"本来就是给个引子用的 */
-export const QUICK_ASK_LIMIT = 6
+/** 一排按钮的个数上限：4 个刚好一行，"试试"本来就是给个引子用的 */
+export const QUICK_ASK_LIMIT = 4
 
 /**
  * 把路由归一成 PAGE_ASKS 的键。
