@@ -53,6 +53,19 @@ import {
 } from './answerFilters'
 
 /**
+ * 小样本提醒：不改数字，只在比例容易误导时补一句。
+ *
+ * @param {number} count
+ * @param {string} [unit]
+ * @param {number} [threshold]
+ */
+export function smallSampleNote(count, unit = '条记录', threshold = 5) {
+  const n = Number(count) || 0
+  if (n <= 0 || n >= threshold) return ''
+  return `这个样本较少（${n} ${unit}），比例波动会比较大，建议先看名单。`
+}
+
+/**
  * 套形态 + 给足迹补"换过视角"那句（构建器共用，别抄八遍）。
  *
  * 形态生效时结论行会换成排名/分组/趋势，而足迹里那些数字**仍然为真**
@@ -140,6 +153,11 @@ export function buildScores(store, opts) {
     wavg == null ? '' : `学分加权平均分 ${Number(wavg.toFixed(1))}`,
     `及格率 ${passRate}%，优秀率 ${excellentRate}%`
   ].filter(Boolean)
+  const sampleNote = smallSampleNote(scored.length, '条成绩记录')
+  if (sampleNote) lines.push(sampleNote)
+  if (scores.length > scored.length) {
+    lines.push(`另有 ${scores.length - scored.length} 条成绩没有分数，未纳入统计。`)
+  }
   if (failedCount) {
     lines.push(`不及格 ${failedCount} 条，涉及 ${failedNames.size} 名学生`)
   } else {
@@ -276,6 +294,12 @@ export function buildAttendance(store, opts) {
     `本月有考勤记录的学生 ${tracked.length} 名，平均出勤率 ${avg}%`,
     `出勤率低于 80% 的有 ${low.length} 名`
   ]
+  const sampleNote = smallSampleNote(tracked.length, '名学生', 10)
+  if (sampleNote) lines.push(sampleNote)
+  if (!active) {
+    const missing = (store.attendance || []).filter(r => !r.studentName || !r.date).length
+    if (missing) lines.push(`另有 ${missing} 条考勤记录缺学生或日期，未纳入本次统计。`)
+  }
   if (absent3.length) {
     lines.push(`连续缺勤 3 次及以上的有 ${absent3.length} 名：${nameList(absent3, c => c.name, opts, 8)}`)
   } else {
@@ -415,6 +439,12 @@ export function buildTalks(store, opts) {
   const lines = [
     `共 ${talks.length} 条谈话记录，覆盖 ${unique} 名学生`
   ]
+  const sampleNote = smallSampleNote(talks.length, '条谈话记录')
+  if (sampleNote) lines.push(sampleNote)
+  if (!isFiltered('talks', opts)) {
+    const missing = (store.talks || []).filter(r => !r.studentName || !r.date).length
+    if (missing) lines.push(`另有 ${missing} 条谈话记录缺学生或日期，未纳入本次统计。`)
+  }
   // 「本月完成 N 人次」是**当前自然月**的口径，而上面那行是筛后那批的条数。
   // 问句把时段挪走之后（「2025年的谈话」），筛后这批里一条都不落在本月 ——
   // 于是这行变成「本月完成 0 人次」，与上一行的「共 5 条谈话记录」当面打架，
@@ -784,6 +814,8 @@ export function buildStudents(store, opts) {
     `符合「${cond}」的学生有 ${matched.length} 名`,
     `${shown}${more}`
   ]
+  const sampleNote = smallSampleNote(matched.length, '名学生', 10)
+  if (sampleNote) lines.push(sampleNote)
   const draft = { lines, refs, narratable: true, containsNames: true }
   return withShape('students', matched, opts, draft)
 }
@@ -814,6 +846,8 @@ export function makeCountBuilder(domainKey) {
     // 记录里带 studentName 才说"涉及多少人" —— 没有这个字段就别硬凑一个"人数"口径
     const names = new Set(rows.map(r => r && r.studentName).filter(Boolean))
     if (names.size) lines.push(`涉及 ${names.size} 名学生`)
+    const sampleNote = smallSampleNote(rows.length, `条${def.label}记录`)
+    if (sampleNote) lines.push(sampleNote)
     return withShape(domainKey, rows, opts, { lines, refs, narratable: true })
   }
 }
