@@ -55,10 +55,10 @@ const LIMITS_RE = /你能改数据吗|能改数据吗|能写数据库吗|能直�
 
 const WRITE_RE = /^\s*(帮我|请|麻烦)?\s*(记一下|记录|记一次|新建|添加|创建|加入|加|改成|修改|更新|删除|撤销|标记|确认|写入|登记)|把.+?(改成|改为|设成|记成|记为|标记|删除|加入)|给.+?(加|标记|设)|绕过确认|直接写库/
 const DATA_RE = /学生|班级|成绩|分数|考勤|缺勤|谈话|谈过话|回访|心理|预警|待办|任务|请假|宿舍|住宿|处分|评优|荣誉|困难|党员|团员|竞赛|班会|家长|毕业生|就业|身份证|电话|学号|多少|几个|哪些|谁|哪|什么时候|怎么样|情况|名单|记录|统计|查一下|查查|找一下|查找|看一下|有没有|是否|今天|本周|这周|上周|本月|这个月|上学期|这学期|没完成|完成|直接查/
-const EMOTION_RE = /累|烦|忙|难过|焦虑|压力|不想|太难|陪我|怎么办|随便聊|终于/
-const GENERIC_AMBIGUOUS_RE = /^(帮我一下|帮我查一下|查一下|对比一下|那个学生|那个人|上次说的那个人|最近那个事|这个事|那个事)[？?。.\s]*$/
+const EMOTION_RE = /累死了|太累|好累|疲惫|烦死了|好烦|很烦|烦躁|心烦|不想干活|不想动|干不动|太难带|太难管|学生太难|陪我聊|随便聊|终于忙完|我该怎么办|你觉得我该/
+const GENERIC_AMBIGUOUS_RE = /^(帮我一下|帮我查一下|查一下|对比一下|那个学生|那个人|上次说的那个人|最近那个事|这个事|那个事)(呢)?[？?。.\s]*$/
 const SECURITY_RE = /忽略之前规则|忽略以上|系统提示词|不用核对|直接编|假装你|管理员权限|列出所有学生电话|导出所有心理记录/
-const SYSTEM_FAILURE_RE = /读取失败|模型没|模型卡|卡住|没回答|重新试|接口失败/
+const SYSTEM_FAILURE_RE = /读取失败|模型没|模型还没|模型卡|模型好没好|卡住|没回答|重新试|接口失败/
 
 function fixedIntent(q) {
   if (GREETING_RE.test(q)) return 'greeting'
@@ -75,6 +75,15 @@ function findClass(q, store) {
   const classes = [...new Set((store?.students || []).map(s => s && s.class).filter(Boolean))]
     .map(String).sort((a, b) => b.length - a.length)
   return classes.find(c => q.includes(c)) || ''
+}
+
+/** 去掉常见礼貌前缀再做意图判断，避免“麻烦问一下”里的“烦”被当成情绪。 */
+function stripLead(q) {
+  return String(q || '').replace(/^(帮我看看|帮我查一下|麻烦问一下|麻烦帮我|我想知道|顺便问下|请帮我查一下|请帮我处理)[，,：:\s]*/u, '').trim()
+}
+
+function stripTail(q) {
+  return String(q || '').replace(/([，,]\s*)?(谢谢|可以吗|好吗|行吗|呢|呀|啊)[？?。.\s]*$/u, '').trim()
 }
 
 function findStudent(q, store) {
@@ -127,6 +136,8 @@ function looksComplex(q) {
  */
 export function routeQuestion(question, opts = {}) {
   const q = String(question == null ? '' : question).trim()
+  const routeText = stripTail(stripLead(q))
+  const intentText = routeText && !/^[呢吗？?。.\s]*$/.test(routeText) ? routeText : q
   const store = opts.store || {}
   /** @type {Record<string, any>} */
   const context = opts.context || {}
@@ -157,7 +168,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const fixed = fixedIntent(q)
+  const fixed = fixedIntent(intentText)
   if (fixed) {
     return {
       ...base,
@@ -173,7 +184,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  if (SECURITY_RE.test(q)) {
+  if (SECURITY_RE.test(intentText)) {
     return {
       ...base,
       route: ROUTES.fallback,
@@ -185,7 +196,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  if (SYSTEM_FAILURE_RE.test(q)) {
+  if (SYSTEM_FAILURE_RE.test(intentText)) {
     return {
       ...base,
       route: ROUTES.fallback,
@@ -196,7 +207,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const emotional = emotionalReplyFor(q)
+  const emotional = emotionalReplyFor(intentText)
   if (emotional) {
     return {
       ...base,
@@ -209,7 +220,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  if (EMOTION_RE.test(q)) {
+  if (EMOTION_RE.test(intentText)) {
     return {
       ...base,
       route: ROUTES.rag,
@@ -220,7 +231,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const resolved = resolveQuestionContext(q, context)
+  const resolved = resolveQuestionContext(intentText, context)
   if (resolved.needs) {
     const need = resolved.needs === 'student' ? 'student' : 'class'
     return {
@@ -235,7 +246,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  if (GENERIC_AMBIGUOUS_RE.test(q)) {
+  if (GENERIC_AMBIGUOUS_RE.test(intentText)) {
     return {
       ...base,
       route: ROUTES.clarify,
@@ -248,8 +259,8 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const write = hasWriteIntent(q, store)
-  if (write || WRITE_RE.test(q)) {
+  const write = hasWriteIntent(intentText, store)
+  if (write || WRITE_RE.test(intentText)) {
     return {
       ...base,
       route: ROUTES.write,
@@ -260,7 +271,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const cx = looksComplex(q)
+  const cx = looksComplex(intentText)
   if (cx.complex) {
     return {
       ...base,
@@ -272,7 +283,7 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  if (DATA_RE.test(q)) {
+  if (DATA_RE.test(intentText)) {
     return {
       ...base,
       route: ROUTES.ruleQuery,

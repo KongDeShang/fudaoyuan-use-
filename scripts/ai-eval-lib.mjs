@@ -21,10 +21,12 @@ import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { detectWriteIntent } from '../src/renderer/src/utils/ai/writeTools.js'
 import { routeQuestion } from '../src/renderer/src/utils/ai/router.js'
 import { AI_EVAL_CORE_QUESTIONS } from '../tests/aiEvalQuestions.mjs'
+import { AI_EVAL_FULL_QUESTIONS, AI_EVAL_SCRIPTS, AI_EVAL_FULL_META } from '../tests/aiEvalFull.mjs'
 import { makeStore } from '../tests/fixtures/aiStore.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const AI_EVAL_BASELINE_PATH = join(ROOT, 'tests', 'fixtures', 'aiEvalBaseline.json')
+export const AI_EVAL_FULL_BASELINE_PATH = join(ROOT, 'tests', 'fixtures', 'aiEvalFullBaseline.json')
 
 function pct(values, p) {
   if (!values.length) return 0
@@ -209,4 +211,99 @@ export function writeAiEvalBaseline(report) {
   }
   writeFileSync(AI_EVAL_BASELINE_PATH, JSON.stringify(payload, null, 2) + '\n')
   return payload
+}
+
+export function runConversationEval(scripts = AI_EVAL_SCRIPTS, store = makeStore()) {
+  const results = []
+  for (const script of scripts) {
+    const turns = []
+    for (const turn of script.turns) {
+      const decision = routeQuestion(turn.question, {
+        store,
+        context: turn.context || script.context || {}
+      })
+      turns.push({
+        question: turn.question,
+        expectedRoute: turn.expectedRoute,
+        actualRoute: decision.route,
+        pass: decision.route === turn.expectedRoute
+      })
+    }
+    results.push({
+      id: script.id,
+      templateId: script.templateId,
+      turns,
+      pass: turns.every(t => t.pass)
+    })
+  }
+  const totalTurns = results.reduce((n, r) => n + r.turns.length, 0)
+  const passedTurns = results.reduce((n, r) => n + r.turns.filter(t => t.pass).length, 0)
+  return {
+    results,
+    summary: {
+      scripts: results.length,
+      passedScripts: results.filter(r => r.pass).length,
+      turns: totalTurns,
+      passedTurns,
+      passRate: totalTurns ? round((passedTurns / totalTurns) * 100) : 0
+    }
+  }
+}
+
+export function runFullAiEval() {
+  const questions = runAiEval(AI_EVAL_FULL_QUESTIONS)
+  const conversations = runConversationEval(AI_EVAL_SCRIPTS)
+  return {
+    meta: AI_EVAL_FULL_META,
+    questions,
+    conversations
+  }
+}
+
+export function writeFullAiEvalBaseline(report) {
+  const payload = {
+    capturedAt: new Date().toISOString(),
+    version: packageVersion(),
+    commit: gitHead(),
+    meta: report.meta,
+    questions: report.questions.summary,
+    conversations: report.conversations.summary
+  }
+  writeFileSync(AI_EVAL_FULL_BASELINE_PATH, JSON.stringify(payload, null, 2) + '\n')
+  return payload
+}
+
+export function formatFullAiEvalMarkdown(report, meta = {}) {
+  const q = report.questions
+  const c = report.conversations
+  const lines = []
+  lines.push('# AI 对话全量测评报告（v2.7.0 · P9）')
+  lines.push('')
+  lines.push(`- 版本：${meta.version || packageVersion()}`)
+  lines.push(`- 提交：${meta.commit || gitHead()}`)
+  lines.push(`- 单轮题库：${report.meta.fullQuestions} 条（核心 ${report.meta.core}）`)
+  lines.push(`- 多轮脚本：${report.meta.scripts} 段 / ${c.summary.turns} 轮`)
+  lines.push(`- 单轮路由匹配：${q.summary.routeMatches}/${q.summary.total}（${q.summary.routeAccuracy}%）`)
+  lines.push(`- 多轮路由匹配：${c.summary.passedTurns}/${c.summary.turns}（${c.summary.passRate}%）`)
+  lines.push(`- 单轮耗时：P50 ${q.summary.p50Ms}ms · P95 ${q.summary.p95Ms}ms`)
+  lines.push('')
+  lines.push('## 失败归因')
+  lines.push('')
+  const qMiss = q.results.filter(r => !r.routeMatch)
+  const cMiss = c.results.filter(r => !r.pass)
+  if (!qMiss.length && !cMiss.length) {
+    lines.push('确定性路由测评未发现失败项。')
+  } else {
+    lines.push('### 单轮路由')
+    for (const r of qMiss.slice(0, 30)) lines.push(`- ${r.id}：期望 ${r.expectedRoute}，实际 ${r.actualRoute}`)
+    lines.push('')
+    lines.push('### 多轮路由')
+    for (const r of cMiss.slice(0, 30)) {
+      const bad = r.turns.filter(t => !t.pass).map(t => `${t.question}（${t.expectedRoute}→${t.actualRoute}）`).join('；')
+      lines.push(`- ${r.id}：${bad}`)
+    }
+  }
+  lines.push('')
+  lines.push('> 本报告是确定性路由层全量测评；真实模型质量与人工活人感评分在 P10/P11 继续补充。')
+  return lines.join('\n')
 }

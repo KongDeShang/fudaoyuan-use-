@@ -1,0 +1,53 @@
+{
+  "capturedAt": "2026-10-19T01:36:30.005Z",
+  "version": "2.6.0",
+  "commit": "3caebed",
+  "meta": {
+    "core": 133,
+    "fullQuestions": 343,
+    "scripts": 60
+  },
+  "questions": {
+    "total": 343,
+    "answered": 261,
+    "help": 82,
+    "errors": 0,
+    "routeMatches": 343,
+    "routeAccuracy": 100,
+    "helpRate": 23.9,
+    "p50Ms": 0.1,
+    "p95Ms": 0.4,
+    "maxMs": 3.4,
+    "categories": {
+      "social": 8,
+      "capability": 8,
+      "student": 36,
+      "scores": 42,
+      "attendance": 36,
+      "talk": 42,
+      "other": 51,
+      "compound": 30,
+      "ambiguous": 30,
+      "emotion": 24,
+      "failure": 24,
+      "write": 6,
+      "security": 6
+    },
+    "engines": {
+      "rule": 252,
+      "help": 82,
+      "write": 9
+    },
+    "severities": {
+      "S1": 331,
+      "S0": 12
+    }
+  },
+  "conversations": {
+    "scripts": 60,
+    "passedScripts": 60,
+    "turns": 180,
+    "passedTurns": 180,
+    "passRate": 100
+  }
+}

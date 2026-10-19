@@ -18,14 +18,32 @@
 
 import {
   formatAiEvalMarkdown,
+  formatFullAiEvalMarkdown,
   gitHead,
   packageVersion,
   runAiEval,
-  writeAiEvalBaseline
+  runFullAiEval,
+  writeAiEvalBaseline,
+  writeFullAiEvalBaseline
 } from './ai-eval-lib.mjs'
 
 function main() {
   const args = process.argv.slice(2)
+  const full = args.includes('--full')
+  if (full) {
+    const report = runFullAiEval()
+    const meta = { version: packageVersion(), commit: gitHead() }
+    if (args.includes('--write-baseline')) {
+      console.log(JSON.stringify(writeFullAiEvalBaseline(report), null, 2))
+      return
+    }
+    if (args.includes('--json')) {
+      console.log(JSON.stringify(report, null, 2))
+      return
+    }
+    console.log(formatFullAiEvalMarkdown(report, meta))
+    return
+  }
   const report = runAiEval()
   const meta = { version: packageVersion(), commit: gitHead() }
   if (args.includes('--write-baseline')) {
