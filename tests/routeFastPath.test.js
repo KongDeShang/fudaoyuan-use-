@@ -76,4 +76,21 @@ describe('固定问题快路径', () => {
     expect(answer.failure?.code).toBeTruthy()
     expect(answer.failure?.title).toBeTruthy()
   })
+
+  it('常见情绪先接住，直接回应而不是等模型', async () => {
+    await sendMessage('今天累死了', { typewriter: { charDelay: 0 } })
+    expect(globalThis.__routeGenerate).not.toHaveBeenCalled()
+    const answer = messages.value.find(m => m.role === 'assistant')
+    expect(answer.route).toBe('answer')
+    expect(answer.authority).toContain('歇口气')
+    expect(answer.failure).toBeNull()
+  })
+
+  it('带班级的情绪表达不会被反问“哪个班”', async () => {
+    await sendMessage('这个班学生太难带了', { typewriter: { charDelay: 0 } })
+    expect(globalThis.__routeGenerate).not.toHaveBeenCalled()
+    const answer = messages.value.find(m => m.role === 'assistant')
+    expect(answer.route).toBe('answer')
+    expect(answer.authority).toContain('不容易')
+  })
 })

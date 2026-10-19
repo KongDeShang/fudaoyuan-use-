@@ -1,17 +1,17 @@
 {
-  "capturedAt": "2026-10-18T17:33:52.015Z",
+  "capturedAt": "2026-10-19T01:29:01.795Z",
   "version": "2.6.0",
-  "commit": "79199c3",
+  "commit": "1043f5a",
   "questionCount": 133,
   "summary": {
     "total": 133,
     "answered": 99,
     "help": 34,
     "errors": 0,
-    "routeMatches": 123,
-    "routeAccuracy": 92.5,
+    "routeMatches": 133,
+    "routeAccuracy": 100,
     "helpRate": 25.6,
-    "p50Ms": 0.1,
+    "p50Ms": 0.2,
     "p95Ms": 0.8,
     "maxMs": 3,
     "categories": {

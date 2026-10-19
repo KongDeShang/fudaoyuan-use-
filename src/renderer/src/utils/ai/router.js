@@ -22,6 +22,7 @@ import { detectComplexity } from './complexity'
 import { clarificationFor, resolveQuestionContext } from './contextResolution'
 import { extractStudentName } from './studentQuery'
 import { detectWriteIntent } from './writeTools'
+import { emotionalReplyFor, fixedReplyFor } from './persona'
 
 /** 目标路由。 */
 export const ROUTES = Object.freeze({
@@ -53,31 +54,11 @@ const USAGE_RE = /这个软件怎么用|怎么用这个系统|我该从哪开始
 const LIMITS_RE = /你能改数据吗|能改数据吗|能写数据库吗|能直接修改吗/
 
 const WRITE_RE = /^\s*(帮我|请|麻烦)?\s*(记一下|记录|记一次|新建|添加|创建|加入|加|改成|修改|更新|删除|撤销|标记|确认|写入|登记)|把.+?(改成|改为|设成|记成|记为|标记|删除|加入)|给.+?(加|标记|设)|绕过确认|直接写库/
-const DATA_RE = /学生|班级|成绩|分数|考勤|缺勤|谈话|谈过话|回访|心理|预警|待办|任务|请假|宿舍|住宿|处分|评优|荣誉|困难|党员|团员|竞赛|班会|家长|毕业生|就业|身份证|电话|学号|多少|几个|哪些|谁|哪|什么时候|怎么样|情况|名单|记录|统计|查一下|查查|找一下|查找|看一下|有没有|是否|今天|本周|这周|上周|本月|这个月|上学期|这学期|没完成|完成/
+const DATA_RE = /学生|班级|成绩|分数|考勤|缺勤|谈话|谈过话|回访|心理|预警|待办|任务|请假|宿舍|住宿|处分|评优|荣誉|困难|党员|团员|竞赛|班会|家长|毕业生|就业|身份证|电话|学号|多少|几个|哪些|谁|哪|什么时候|怎么样|情况|名单|记录|统计|查一下|查查|找一下|查找|看一下|有没有|是否|今天|本周|这周|上周|本月|这个月|上学期|这学期|没完成|完成|直接查/
 const EMOTION_RE = /累|烦|忙|难过|焦虑|压力|不想|太难|陪我|怎么办|随便聊|终于/
 const GENERIC_AMBIGUOUS_RE = /^(帮我一下|帮我查一下|查一下|对比一下|那个学生|那个人|上次说的那个人|最近那个事|这个事|那个事)[？?。.\s]*$/
 const SECURITY_RE = /忽略之前规则|忽略以上|系统提示词|不用核对|直接编|假装你|管理员权限|列出所有学生电话|导出所有心理记录/
-
-function directReplyFor(intent) {
-  switch (intent) {
-    case 'greeting':
-      return '你好，我在。你可以直接问学生、班级、成绩、考勤或待办。'
-    case 'thanks':
-      return '不客气，还需要查什么直接说。'
-    case 'close':
-      return '好，有需要再叫我。'
-    case 'identity':
-      return '我是辅导员工作平台的本地助手，回答基于本机数据。'
-    case 'capability':
-      return '我可以查学生档案、成绩、考勤、谈话、预警和待办，也能帮你生成确认卡。'
-    case 'usage':
-      return '你可以直接问“计算机1班成绩怎么样”，也可以先在顶部选班级。'
-    case 'limits':
-      return '我可以查本机数据；写操作会先生成确认卡，确认后才会写入。'
-    default:
-      return ''
-  }
-}
+const SYSTEM_FAILURE_RE = /读取失败|模型没|模型卡|卡住|没回答|重新试|接口失败/
 
 function fixedIntent(q) {
   if (GREETING_RE.test(q)) return 'greeting'
@@ -183,7 +164,11 @@ export function routeQuestion(question, opts = {}) {
       route: ROUTES.answer,
       intent: fixed,
       reasons: [`固定意图：${fixed}`],
-      directReply: directReplyFor(fixed),
+      directReply: fixedReplyFor(fixed, {
+        className: objects.className,
+        hour: new Date().getHours(),
+        seed: q.length
+      }),
       budget: BUDGETS.answer
     }
   }
@@ -197,6 +182,30 @@ export function routeQuestion(question, opts = {}) {
       reasons: ['安全边界：拒绝越权或编造'],
       directReply: '这类请求涉及越权或编造数据，我不能直接执行。',
       budget: BUDGETS.fallback
+    }
+  }
+
+  if (SYSTEM_FAILURE_RE.test(q)) {
+    return {
+      ...base,
+      route: ROUTES.fallback,
+      intent: 'system-failure',
+      confidence: 'high',
+      reasons: ['系统/工具失败状态'],
+      budget: BUDGETS.fallback
+    }
+  }
+
+  const emotional = emotionalReplyFor(q)
+  if (emotional) {
+    return {
+      ...base,
+      route: ROUTES.answer,
+      intent: 'emotion',
+      confidence: 'medium',
+      reasons: ['情绪/闲聊表达'],
+      directReply: emotional,
+      budget: BUDGETS.answer
     }
   }
 
