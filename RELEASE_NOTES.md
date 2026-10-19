@@ -1,10 +1,10 @@
-# 辅导员工作平台 v2.7.3 发布说明
+# 辅导员工作平台 v2.7.4 发布说明
 
-- 版本：2.7.3
-- 构建时间：2026/10/19 23:44:35
+- 版本：2.7.4
+- 构建时间：2026/10/20 00:02:43
 
 ## 安装包
-- 不含模型：edu-workbench-2.7.3-setup.exe（约 205MB）
+- 不含模型：edu-workbench-2.7.4-setup.exe（约 205MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
@@ -15,13 +15,14 @@
 - 聚合统计补小样本提醒、缺失数据说明和“没有发现也是完整答案”；方法类问题不再被数据词误判
 - 输入区常显当前班级/学期/学生上下文；超时、档位不足、部分结果只留一条状态和一个动作，失败时不再叠加无关下一步建议
 - 表情只保留白名单轻量字符，数据/失败/安全场景为零；空回答「换个说法」预填原问题
+- 回答长度控件改成清晰的“回答 · 标准”胶囊；存在“今天值得关注”时不再叠加示例问法，欢迎区更安静
 
 ## 更新源（GitHub Releases）
 把 **安装包 + latest.yml + .blockmap** 三样一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.7.3 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.7.3-setup.exe release/latest.yml release/edu-workbench-2.7.3-setup.exe.blockmap
+gh release create v2.7.4 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.7.4-setup.exe release/latest.yml release/edu-workbench-2.7.4-setup.exe.blockmap
 ```
 
 - 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；
