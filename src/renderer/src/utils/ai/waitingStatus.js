@@ -20,7 +20,7 @@
 export const SLOW_LOAD_MS = 15000
 
 /**
- * @typedef {{busy:boolean, waitPhase:string, llmState:string, noModel:boolean, elapsedMs:number, thinkingStarted?:boolean, answerStarted?:boolean}} WaitingInput
+ * @typedef {{busy:boolean, waitPhase:string, llmState:string, noModel:boolean, elapsedMs:number, thinkingStarted?:boolean, answerStarted?:boolean, progress?:string}} WaitingInput
  * @typedef {{text:string, kind:string, slow:boolean}} WaitingStatus
  */
 
@@ -30,8 +30,12 @@ export const SLOW_LOAD_MS = 15000
  * @param {WaitingInput} input
  * @returns {WaitingStatus}
  */
-export function waitingStatus({ busy, waitPhase, llmState, noModel, elapsedMs = 0, thinkingStarted = false, answerStarted = false }) {
+export function waitingStatus({ busy, waitPhase, llmState, noModel, elapsedMs = 0, thinkingStarted = false, answerStarted = false, progress = '' }) {
   if (!busy) return { text: '', kind: 'idle', slow: false }
+  // 真实工具步骤优先于固定阶段文案：有就显示“正在核对考勤”，没有才退回通用句子。
+  if (String(progress || '').trim()) {
+    return { text: String(progress).trim(), kind: 'tool-progress', slow: false }
+  }
 
   // 没装模型就不走模型那条路：普通规则查询绝不误报成"模型正在加载"。
   if (waitPhase === 'model' && !noModel) {

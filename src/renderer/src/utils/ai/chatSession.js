@@ -72,6 +72,7 @@ import { resolveQuestionContext, clarificationFor, contextLines } from './contex
 import { beginAiTurn } from './aiTelemetry'
 import { ROUTES, routeQuestion } from './router'
 import { createTurnBudget } from './latencyBudget'
+import { progressFromEvent } from './progress'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -116,6 +117,8 @@ export const liveThinking = ref('')
  * 再以干净文本定型。它只是"生成中"的临时展示，不落盘、不参与任何校验结论。
  */
 export const liveAnswer = ref('')
+/** 当前真实工具步骤（只存标签，不存工具返回正文）。 */
+export const liveProgress = ref(null)
 /** 一个档位都没装（首启的常态 —— 安装包不随包带模型）：界面上把"有些复杂问题为什么答不了"直接说出来 */
 export const noModel = ref(false)
 
@@ -1020,13 +1023,13 @@ function agentPriorityEnabled() {
 /**
  * @param {string} question
  * @param {Array} [history] 多轮上下文（见 buildModelHistory）
- * @param {{complex?:boolean}} [opts] complex 表示这是被判定器挑出来的复杂问题（阶段 3）：
+ * @param {{complex?:boolean, onEvent?:Function|null}} [opts] complex 表示这是被判定器挑出来的复杂问题（阶段 3）：
  *   候选工具给全（比较/趋势要跨两个对象或跨时段，单域候选往往走不到）。
  *   **步数与观察预算都不动**：步数归 agentRunner 的 TIER_STEPS 管（4B 本来就是 5 步、
  *   8B 是 8 步，这里若按计划写死 4 反而是砍半）；观察预算 2000 字同理 —— 宽的是"能多换一把工具"，
  *   不是"能多塞数据"，上下文成本那一头不能跟着涨。
  */
-export async function tryAgent(question, history = [], { complex = false } = {}) {
+export async function tryAgent(question, history = [], { complex = false, onEvent = null } = {}) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
   await refreshStatus()
@@ -1047,7 +1050,8 @@ export async function tryAgent(question, history = [], { complex = false } = {})
     // **4B 与 8B 都能自动跑 Agent**（`agentAutoTier` 两档都放行），照计划写 `maxSteps: 4`
     // 等于把它们的思考预算**砍掉一半**，方向正好反。
     // 要调步数就调 TIER_STEPS 那一处（一个数与档位放在一起，不是散在调用点）。
-    ...(complex ? { candidates: candidatesFor(question, { complex: true }) } : {})
+    ...(complex ? { candidates: candidatesFor(question, { complex: true }) } : {}),
+    ...(typeof onEvent === 'function' ? { onEvent } : {})
   })
   if (!r || !r.ok || !Array.isArray(r.lines) || !r.lines.length) return null
 
@@ -1228,6 +1232,7 @@ export async function sendMessage(text, opts = {}) {
   liveThinking.value = ''
   // 上一轮的流式正文也清掉（同上）
   liveAnswer.value = ''
+  liveProgress.value = null
 
   // 这一轮的中止信号：提问一开始就建好，覆盖"模型在想"到"字打完"整段。
   // 用户在**任何**一刻点停止都记在这个信号上（面板右上那个按钮，见 stopGenerating）：
@@ -1245,6 +1250,10 @@ export async function sendMessage(text, opts = {}) {
   const askText = resolved.question
   const routeDecision = routeQuestion(askText, { store, context: aiContext })
   const budget = createTurnBudget(routeDecision.route, opts.budget || routeDecision.budget)
+  const onProgress = (event) => {
+    if (turn !== turnSeq) return
+    liveProgress.value = progressFromEvent(event)
+  }
   /** 写提案项（检测到写意图时由 proposeWrite 返回；否则 null） */
   let msgWrite = null
   const writeItems = []
@@ -1435,7 +1444,7 @@ export async function sendMessage(text, opts = {}) {
       // onTimeout 里真去掐断在途生成，否则用户已经看到答案、模型还在后台烧 CPU。
       enterModelWait()
       const agent = await budget.run(
-        tryAgent(askText, buildModelHistory(), { complex: true }),
+        tryAgent(askText, buildModelHistory(), { complex: true, onEvent: onProgress }),
         () => llmCancel()
       )
       if (agent && agent.answer) {
@@ -1469,7 +1478,7 @@ export async function sendMessage(text, opts = {}) {
     // Agent 在最前面（第 3 期）：它能分多步，但每步都要一次生成 —— 所以只在 4B/8B 自动尝试，
     // 而它跑不出来（档位不够 / 引擎没就绪 / 循环没给出答案）时**原样往下走**，
     // 后续的规划与单条查询一个字都没变。
-    const agent = await budget.run(tryAgent(askText, history), () => llmCancel())
+    const agent = await budget.run(tryAgent(askText, history, { onEvent: onProgress }), () => llmCancel())
     const planned = (agent && agent.answer) ? null : await budget.run(
       tryModelPlan(askText, history, { msgId: msgCounter + 1 }),
       () => llmCancel()
@@ -1796,6 +1805,7 @@ export async function sendMessage(text, opts = {}) {
     // 流式缓冲只服务于"生成中"的忙态气泡；定型后清掉，别让下一轮/下一次渲染读到旧字。
     liveAnswer.value = ''
     liveThinking.value = ''
+    liveProgress.value = null
     // 这一轮的信号到此为止：不清掉的话，下一次点「停止」会去 abort 一个早就
     // 结束的信号（abort 一个已结束的信号不报错，但 `typing` 会谎报成 true）。
     if (typingAbort === ctrl) typingAbort = null

@@ -98,4 +98,16 @@ describe('waitingStatus：六类等待文案', () => {
       expect(s.text).toContain('本机数据')
     }
   })
+
+  it('真实工具进度优先于固定阶段文案', () => {
+    const s = waitingStatus({
+      ...base,
+      busy: true,
+      waitPhase: 'model',
+      noModel: false,
+      llmState: 'generating',
+      progress: '正在核对考勤'
+    })
+    expect(s).toEqual({ text: '正在核对考勤', kind: 'tool-progress', slow: false })
+  })
 })

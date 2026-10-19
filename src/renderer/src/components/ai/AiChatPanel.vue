@@ -661,7 +661,7 @@ import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating,
-  waitPhase, busySince, llmState, llmTag, liveThinking, liveAnswer,
+  waitPhase, busySince, llmState, llmTag, liveThinking, liveAnswer, liveProgress,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession,
@@ -1081,7 +1081,8 @@ const waiting = computed(() => waitingStatus({
   noModel: noModel.value,
   elapsedMs: nowMs.value - busySince.value,
   thinkingStarted: !!liveThinking.value,
-  answerStarted: !!liveAnswer.value
+  answerStarted: !!liveAnswer.value,
+  progress: liveProgress.value?.text || ''
 }))
 
 /**

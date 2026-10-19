@@ -97,7 +97,7 @@ describe('runAgentLoop：正常路径', () => {
     expect(r.steps).toBe(1)
     expect(r.actions[0]).toMatchObject({ toolId: 'class.score', ok: true })
     expect(r.transcript.some(t => t.role === 'observation' && String(t.text).includes('参与统计'))).toBe(true)
-    expect(events).toEqual(['tool', 'final'])
+    expect(events).toEqual(['tool-start', 'tool', 'final'])
   })
 
   it('第一步就给答案也算（模型不需要工具时不该被逼着调）', async () => {

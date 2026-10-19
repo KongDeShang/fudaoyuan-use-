@@ -178,6 +178,9 @@ export async function runAgentLoop({
       return done(false, 'loop', { error: '同一个动作重复了 3 次，判定为绕圈' })
     }
 
+    // 先告诉界面"开始查这一步"，再执行。进度条要的是真实发生的动作，
+    // 而不是等工具返回后才补一句"已完成"。
+    onEvent({ type: 'tool-start', toolId: s.toolId, args: s.args, stepIndex: i })
     const toolResult = runTool(s.toolId, store, s.args)
     const observation = toObservation(toolResult)
     transcript.push({ role: 'action', toolId: s.toolId, args: s.args, thought: s.thought })

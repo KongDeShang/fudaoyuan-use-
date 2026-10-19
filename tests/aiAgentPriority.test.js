@@ -69,7 +69,7 @@ describe('AI 思考开关：默认开', () => {
 
 describe('复杂问题的护栏放宽：只放宽步数与候选，**不放宽上下文预算**', () => {
   it('②c 调用 tryAgent 时带 complex: true（否则放宽那一档永远走不到）', () => {
-    expect(CHAT).toContain('tryAgent(askText, buildModelHistory(), { complex: true })')
+    expect(CHAT).toContain('tryAgent(askText, buildModelHistory(), { complex: true, onEvent: onProgress })')
   })
 
   it('tryAgent 只在 complex 时传 candidates，**不动步数**（7B 默认本来就是 8 步）', () => {
