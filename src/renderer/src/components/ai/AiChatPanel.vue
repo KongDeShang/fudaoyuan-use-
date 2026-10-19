@@ -104,6 +104,18 @@
       <div v-if="!messages.length" class="chat-welcome">
         <div class="chat-welcome__title">{{ welcomeGreeting }}</div>
         <div class="chat-welcome__desc">直接问本机数据：学生、成绩、考勤、谈话、预警、待办。</div>
+        <div v-if="proactiveItems.length" class="chat-welcome__proactive" aria-label="今天值得关注">
+          <div class="chat-welcome__proactive-head">今天值得关注</div>
+          <div v-for="item in proactiveItems" :key="item.id" class="chat-welcome__proactive-item">
+            <button type="button" class="chat-welcome__proactive-main" @click="ask(item.ask)">
+              <span class="chat-welcome__proactive-title">{{ item.title }}</span>
+              <span class="chat-welcome__proactive-detail">{{ item.detail }}</span>
+            </button>
+            <button type="button" class="chat-welcome__proactive-dismiss" @click="dismissProactive(item.id)">
+              不再提醒
+            </button>
+          </div>
+        </div>
         <!-- 批次 8：记得上次聊到哪 —— 点一下就接着那个会话 -->
         <button v-if="lastSession" type="button" class="chat-welcome__last" @click="openLastSession">
           上次聊到：{{ lastSession.title }}
@@ -685,6 +697,7 @@ import {
 import { waitingStatus } from '../../utils/ai/waitingStatus'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { quickAsksFor, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
+import { buildProactiveSuggestions, dismissSuggestion } from '../../utils/ai/proactiveSuggest'
 import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
 import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
@@ -710,6 +723,16 @@ defineProps({
 const route = useRoute()
 const router = useRouter()
 const store = useAppStore()
+const proactiveItems = computed(() => buildProactiveSuggestions(store, {
+  dismissed: store.settings?.proactiveDismissed || []
+}))
+function dismissProactive(id) {
+  store.settings = {
+    ...store.settings,
+    proactiveDismissed: dismissSuggestion(store.settings?.proactiveDismissed, id)
+  }
+  store.markDirty('settings')
+}
 const workspace = useWorkspaceContext()
 const workspaceClass = workspace.className
 const workspaceSemester = workspace.semesterLabel
@@ -1585,6 +1608,66 @@ async function openReport (msg) {
 }
 .chat-welcome__memory-link:hover { text-decoration: underline; }
 .chat-welcome__memory-link.is-quiet { color: var(--text-mute); }
+
+/* 主动建议：只在欢迎块，最多 3 条；像同事顺手提醒，不做红点焦虑。 */
+.chat-welcome__proactive {
+  width: min(560px, 100%);
+  margin: 6px auto 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 12px);
+  background: var(--card-2);
+  text-align: left;
+}
+.chat-welcome__proactive-head {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.chat-welcome__proactive-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 0;
+}
+.chat-welcome__proactive-item + .chat-welcome__proactive-item {
+  border-top: 1px dashed var(--line);
+}
+.chat-welcome__proactive-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-welcome__proactive-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.chat-welcome__proactive-detail {
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+.chat-welcome__proactive-main:hover .chat-welcome__proactive-title { color: var(--accent); }
+.chat-welcome__proactive-dismiss {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-mute);
+  font-size: 11px;
+  cursor: pointer;
+}
+.chat-welcome__proactive-dismiss:hover { color: var(--text-2); text-decoration: underline; }
+
 .chat-welcome__notice {
   display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
   margin-bottom: 16px; padding: 8px 12px; border-radius: var(--r-sm);
