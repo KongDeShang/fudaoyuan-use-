@@ -1,0 +1,75 @@
+{
+  "schema": "ai-conversation-baseline-v1",
+  "capturedAt": "2026-10-19T05:33:31.156Z",
+  "version": "2.7.0",
+  "commit": "ea198c4",
+  "totalQuestions": 325,
+  "roleSeeds": 30,
+  "failureSeeds": 30,
+  "languageSeeds": 20,
+  "categories": {
+    "social": 8,
+    "capability": 8,
+    "student": 36,
+    "scores": 42,
+    "attendance": 36,
+    "talk": 42,
+    "other": 51,
+    "compound": 30,
+    "ambiguous": 20,
+    "emotion": 24,
+    "failure": 16,
+    "write": 6,
+    "security": 6
+  },
+  "routeCounts": {
+    "answer": 39,
+    "clarify": 39,
+    "rule-query": 211,
+    "pra": 12,
+    "fallback": 15,
+    "write": 9
+  },
+  "engineeringTerms": 63,
+  "genericFallbacks": 67,
+  "capabilityLists": 63,
+  "multiQuestionAnswers": 0,
+  "repeatedOpenings": [
+    {
+      "opening": "这个问题我暂时还",
+      "count": 67
+    },
+    {
+      "opening": "张伟 · 计算机",
+      "count": 63
+    },
+    {
+      "opening": "已录入 4 条成",
+      "count": 32
+    },
+    {
+      "opening": "本月有考勤记录的",
+      "count": 22
+    },
+    {
+      "opening": "共 3 条谈话记",
+      "count": 17
+    }
+  ],
+  "roleRouteMatches": 14,
+  "roleRouteAccuracy": 46.7,
+  "failureGeneric": 15,
+  "failureGuidance": 0,
+  "turns20": {
+    "total": 20,
+    "matches": 20,
+    "accuracy": 100
+  },
+  "turns30": {
+    "total": 30,
+    "matches": 27,
+    "accuracy": 90
+  },
+  "humanInternalScore": 4.3,
+  "humanExternal": "pending"
+}
