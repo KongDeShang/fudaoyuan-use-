@@ -1,0 +1,131 @@
+{
+  "schema": "ai-counselor-eval-v1",
+  "capturedAt": "2026-10-19T06:05:40.925Z",
+  "version": "2.7.0",
+  "commit": "240a2af",
+  "meta": {
+    "questions": 1000,
+    "scripts": 100,
+    "turns": 340,
+    "referenceNote": "候选参考，不是绝对标准答案"
+  },
+  "uniqueQuestions": 1000,
+  "uniqueScripts": 100,
+  "route": {
+    "total": 907,
+    "matches": 907,
+    "accuracy": 100,
+    "misses": []
+  },
+  "failure": {
+    "total": 93,
+    "matches": 93,
+    "accuracy": 100,
+    "misses": []
+  },
+  "language": {
+    "engineeringTerms": 0,
+    "genericFallbacks": 0,
+    "multiQuestionAnswers": 0,
+    "styleIssueAnswers": 0
+  },
+  "languageIssues": [],
+  "scripts": {
+    "total": 100,
+    "turns": 340,
+    "matches": 328,
+    "accuracy": 96.5,
+    "misses": [
+      {
+        "script": "extra-script-2-1",
+        "turn": 1,
+        "q": "他最近谈过话吗",
+        "expected": "rule-query",
+        "actual": "clarify"
+      },
+      {
+        "script": "extra-script-2-2",
+        "turn": 1,
+        "q": "他最近谈过话吗",
+        "expected": "rule-query",
+        "actual": "clarify"
+      },
+      {
+        "script": "extra-script-3-1",
+        "turn": 2,
+        "q": "先不用了",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-3-2",
+        "turn": 2,
+        "q": "先不用了",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-3-3",
+        "turn": 2,
+        "q": "先不用了",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-3-4",
+        "turn": 2,
+        "q": "先不用了",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-3-5",
+        "turn": 2,
+        "q": "先不用了",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-5-1",
+        "turn": 3,
+        "q": "好的，谢谢",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-5-2",
+        "turn": 3,
+        "q": "好的，谢谢",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-5-3",
+        "turn": 3,
+        "q": "好的，谢谢",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-5-4",
+        "turn": 3,
+        "q": "好的，谢谢",
+        "expected": "answer",
+        "actual": "rule-query"
+      },
+      {
+        "script": "extra-script-5-5",
+        "turn": 3,
+        "q": "好的，谢谢",
+        "expected": "answer",
+        "actual": "rule-query"
+      }
+    ]
+  },
+  "modelComparison": {
+    "status": "BLOCKED_MODEL_UNAVAILABLE",
+    "detail": "本轮确定性测评不启动 Electron/本地模型；4B/8B 对照在 B8 真机执行。"
+  },
+  "referenceNote": "候选参考，不是绝对标准答案",
+  "humanExternal": "pending"
+}
