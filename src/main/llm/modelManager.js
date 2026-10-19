@@ -28,7 +28,7 @@
  *   · **下载源顺序改为 hf-mirror → ModelScope → HF 官方**。原版把 HF 官方放第一位，
  *     在国内它通常不可达，于是每次下载都要先吃满超时 + 指数退避才降级到能用的源。
  *
- * SHA-256：三档**全部本地完整下载实测**，并与魔搭 API 登记的哈希逐一核对一致 ——
+ * SHA-256：两档**全部本地完整下载实测**，并与魔搭 API 登记的哈希逐一核对一致 ——
  * 两个独立来源相符才登记，不靠"看起来对"（1.5B 那一版曾是"取自 HF 响应头，非本地实测"，
  * 那种值不足以支撑 1.9GB / 4.7GB 文件的完整性校验）。
  */
@@ -115,27 +115,16 @@ function installDetailFor(tier) {
  * ⚠️ plus / strong 指向 **Qwen 官方仓库**（`Qwen/Qwen3-4B-GGUF`、`Qwen/Qwen3-8B-GGUF`）。
  * v2.4 换档前不是这样：老 3B/7B 指向 bartowski 的 GGUF 仓库，因为官方 7B 切成两个分片
  * （`-00001-of-00002`）而现有下载器**只支持单文件**，实测官方 7B 直链 404。
- * 换成 Qwen3-4B/8B 之后官方仓库就是单文件，于是回到官方源（与 light 一致）。
+ * 换成 Qwen3-4B/8B 之后官方仓库就是单文件，于是回到官方源。
  * 各条 URL 后面的"实测"是 2026-10-03 在本机的 HEAD 结果，**勿更换**。
  *
- * ⚠️ `light` 必须留在清单里：安装包**不随包带任何模型**（见 electron-builder.yml 的
- * extraResources 注释），装完的用户手上一个模型都没有，这一条是唯一的获取途径。
+ * 安装包**不随包带任何模型**（见 electron-builder.yml 的 extraResources 注释），
+ * 清单是用户获取 4B/8B 的唯一途径。
  */
 const FALLBACK_MANIFEST = {
   version: '1.1.0',
   updatedAt: '2026-10-03',
   models: [
-    {
-      tier: 'light',
-      version: '1.0.0',
-      license: 'Apache-2.0',
-      sha256: '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db', // 本地实测 = HF 官方 = 魔搭
-      urls: [
-        'https://hf-mirror.com/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf', // 实测 200
-        'https://modelscope.cn/models/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/master/qwen2.5-0.5b-instruct-q4_k_m.gguf', // 实测 200
-        'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf' // 国内不可达，留给境外网络兜底
-      ]
-    },
     {
       tier: 'plus',
       version: '2.0.0',
@@ -514,7 +503,7 @@ const LEGACY_MODEL_FILES = {
  * 档位元数据（ModelRegistry.TIERS）+ 下载源（内置清单）+ 本地安装状态，三合一。
  *
  * **以 TIERS 为主循环**，清单只往它上面叠"能不能下、从哪下"。这样：
- *   · 清单未登记的档位（如随包内置的 light 在没有下载源时）自动报 available:false，
+ *   · 清单未登记的档位自动报 available:false，
  *     而不是靠一段专门的对齐兜底代码；
  *   · 清单里写了 TIERS 没有的档位时不会凭空出现在列表里（见下方告警）——
  *     档位表才是"有哪些档"的唯一出处。

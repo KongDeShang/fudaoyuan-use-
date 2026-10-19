@@ -28,9 +28,10 @@ const { _FALLBACK_MANIFEST: MANIFEST } = await import('../src/main/llm/modelMana
 const entries = () => MANIFEST.models || []
 
 describe('档位表（ModelRegistry.TIERS）', () => {
-  it('三档俱全，且不含已删除的 standard', () => {
-    expect(TIERS.map(t => t.id)).toEqual(['light', 'plus', 'strong'])
+  it('只保留 4B / 8B 两档，不含已删除的 standard / light', () => {
+    expect(TIERS.map(t => t.id)).toEqual(['plus', 'strong'])
     expect(getTierMeta('standard')).toBeNull()
+    expect(getTierMeta('light')).toBeNull()
   })
 
   it('**顺序必须是由低到高** —— 兜底取最低档依赖它', () => {
@@ -61,17 +62,10 @@ describe('档位表（ModelRegistry.TIERS）', () => {
     })
   })
 
-  it('capabilities 的档位归属：light 只有 narrate，plus/strong 另带 plan', () => {
-    const light = TIERS.find(t => t.id === 'light')
-    expect(light.capabilities).toEqual(['narrate'])
+  it('capabilities 的档位归属：4B/8B 都带 narrate 与 plan', () => {
     // plan 由 utils/ai/planning.js 接线（提示词/解析/对账/校验/执行/确认卡），
-    // 3B/7B 上下文足够承载结构化规划，故声明；0.5B 只有 1024 上下文，不声明。
-    //
-    // narrate 只是**档位归属**的正确性：叙述层今天在渲染层没有调用点
-    // （见 utils/ai/narrate.js 顶部），所以界面把它标为"（预留）"。
-    // 断言的是注册表怎么写，不是"这项已经在跑"。
+    // 两档上下文都足够承载结构化规划，故都声明。
     for (const t of TIERS) {
-      if (t.id === 'light') continue
       expect(t.capabilities).toContain('narrate')
       expect(t.capabilities).toContain('plan')
     }
@@ -126,20 +120,18 @@ describe('内置清单（FALLBACK_MANIFEST）', () => {
     }
   })
 
-  it('0.5B 必须留在清单里 —— 模型不随包，下载是唯一的获取途径', () => {
-    // electron-builder.yml 刻意没有 models 的 extraResources，装完手上一个模型都没有。
-    // 把 light 从清单里删掉，等于让用户永远只能用"文件不存在"的报错。
-    expect(entries().map(m => m.tier)).toContain('light')
+  it('清单与档位表一致：只登记 4B / 8B', () => {
+    expect(entries().map(m => m.tier)).toEqual(['plus', 'strong'])
   })
 })
 
-describe('选档兜底（不再写死 light）', () => {
+describe('选档兜底（不写死任何档位 id）', () => {
   const T = (id, installed, minMemoryGB = 0) => ({ id, installed, minMemoryGB })
 
   it('lowestInstalledTier 取数组里第一个已安装的（即最低档）', () => {
-    expect(lowestInstalledTier([T('light', false), T('plus', true), T('strong', true)]).id).toBe('plus')
-    expect(lowestInstalledTier([T('light', true), T('plus', true)]).id).toBe('light')
-    expect(lowestInstalledTier([T('light', false), T('plus', false)])).toBeNull()
+    expect(lowestInstalledTier([T('plus', false), T('strong', true)]).id).toBe('strong')
+    expect(lowestInstalledTier([T('plus', true), T('strong', true)]).id).toBe('plus')
+    expect(lowestInstalledTier([T('plus', false), T('strong', false)])).toBeNull()
   })
 
   it('resolveTier：期望档存在就用它', () => {
@@ -147,14 +139,13 @@ describe('选档兜底（不再写死 light）', () => {
   })
 
   it('resolveTier：期望档已失效时退到**已装档里最低的那档**，而不是某个写死的档位', () => {
-    // 原实现是 getTierMeta(id) || getTierMeta('light')：后者一旦被删就返回 null，
-    // 紧接着调用方取 .id 直接 TypeError。这里锁住"不写死"这条。
-    expect(resolveTier('standard', [T('light', false, 0), T('plus', true, 8)]).id).toBe('plus')
+    // 期望档失效时，退到已装档里最低的那档，而不是某个写死的档位。
+    expect(resolveTier('standard', [T('plus', true, 8), T('strong', true, 16)]).id).toBe('plus')
   })
 
   it('resolveTier：连一个已装档都没有时退到档位表第一项（让加载走到可执行的报错上）', () => {
-    expect(resolveTier(null, [T('light', false), T('plus', false)]).id).toBe('light')
-    expect(resolveTier(null).id).toBe('light')
+    expect(resolveTier(null, [T('plus', false), T('strong', false)]).id).toBe('plus')
+    expect(resolveTier(null).id).toBe('plus')
   })
 
   it('内存门槛留了宽容量的余量（否则标称 16GB 的机器统统判不达标）', () => {
@@ -203,32 +194,32 @@ describe('scanTiers：体积对不上就不算已安装', () => {
   }
 
   it('半截文件（体积不符）不报 installed', () => {
-    const light = TIERS[0]
+    const lowest = TIERS[0]
     const root = tmpDir()
-    put(root, light, light.sizeBytes - 12345)
-    const since = scanTiers([root]).find(t => t.id === light.id)
+    put(root, lowest, lowest.sizeBytes - 12345)
+    const since = scanTiers([root]).find(t => t.id === lowest.id)
     expect(since.installed).toBe(false)
     expect(since.installedPath).toBeNull()
     expect(since.installedSize).toBe(0)
   })
 
   it('体积相符才算已安装，并带上实际体积', () => {
-    const light = TIERS[0]
+    const lowest = TIERS[0]
     const root = tmpDir()
-    const p = put(root, light, light.sizeBytes)
-    const since = scanTiers([root]).find(t => t.id === light.id)
+    const p = put(root, lowest, lowest.sizeBytes)
+    const since = scanTiers([root]).find(t => t.id === lowest.id)
     expect(since.installed).toBe(true)
     expect(since.installedPath).toBe(p)
-    expect(since.installedSize).toBe(light.sizeBytes)
+    expect(since.installedSize).toBe(lowest.sizeBytes)
   })
 
   it('前一个目录是残档时继续往后找，不把一个能用的档位报成未安装', () => {
-    const light = TIERS[0]
+    const lowest = TIERS[0]
     const bad = tmpDir()
     const good = tmpDir()
-    put(bad, light, 1024)                        // 随包那份残了
-    const goodPath = put(good, light, light.sizeBytes)  // 用户下载的那份是好的
-    const since = scanTiers([bad, good]).find(t => t.id === light.id)
+    put(bad, lowest, 1024)                        // 随包那份残了
+    const goodPath = put(good, lowest, lowest.sizeBytes)  // 用户下载的那份是好的
+    const since = scanTiers([bad, good]).find(t => t.id === lowest.id)
     expect(since.installed).toBe(true)
     expect(since.installedPath).toBe(goodPath)
   })

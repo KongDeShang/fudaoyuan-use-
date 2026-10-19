@@ -1099,7 +1099,7 @@ export function tierGapKind(modelState) {
 /**
  * 「答不了」该给用户哪条出路 —— **这一条决定按钮点下去是"下载模型"还是"看档位对比"**。
  *
- * 起因是一个真实且很贵的错：用户装了轻量档（0.5B），问了个复杂问题答不了，
+ * 起因是一个真实且很贵的错：用户装了较小的本地模型，问了个复杂问题答不了，
  * 界面说"升级到专业版就能下载更大的本地模型" —— 可他**根本不用升级**，
  * 他手里的档位本来就允许下载增强档/强力档，缺的只是"没下载"。
  * 一句指错路的话，要么让用户白花钱，要么让他以为这软件就到这儿了。
@@ -1115,7 +1115,7 @@ export function tierGapKind(modelState) {
  * @param {object} [ctx]
  * @param {string} [ctx.modelState] ready|generating|loading|idle|failed|noModel|unavailable
  * @param {string} [ctx.tierId] 当前授权档位 id（判"这一档最多能下到哪一档"）
- * @param {string} [ctx.modelTierId] **本机当前加载**的模型档位 id（light/plus/strong）
+ * @param {string} [ctx.modelTierId] **本机当前加载**的模型档位 id（plus/strong）
  * @returns {'wait'|'download'|'upgrade'|''} 空串 = 这轮不该提（含网页预览、认不出的状态）
  */
 export function tierGapRemedy(ctx) {
@@ -1123,12 +1123,13 @@ export function tierGapRemedy(ctx) {
   const kind = tierGapKind(c.modelState)
   if (!kind) return ''
   if (kind === 'wait') return 'wait'
-  // 一个模型都没装/加载失败：唯一的出路就是去下载 —— 和"档位"无关
-  if (kind === 'missing') return 'download'
+  // 一个模型都没装/加载失败：有模型权限就去下载；基础版没有模型权限，只能升级。
+  if (kind === 'missing') return maxModelTierFor(c.tierId) ? 'download' : 'upgrade'
   const cur = modelTierIndex(c.modelTierId)
   const cap = modelTierIndex(maxModelTierFor(c.tierId))
   if (cur >= 0 && cap > cur) return 'download'
-  return 'upgrade'
+  if (cur < 0 && cap >= 0) return 'download'
+  return canUpgradeToBiggerModel(c.tierId) ? 'upgrade' : ''
 }
 
 /** 当前档位授权下、比"本机已装的"更大**且下得到**的模型档位名（由小到大） */
@@ -1152,8 +1153,10 @@ function joinModelTierNames(names) {
 
 /** 升级档位之后**真的**能拿到更大的模型吗（旗舰档之上没有更大的了） */
 function canUpgradeToBiggerModel(tierId) {
+  if (!TIER_IDS.includes(String(tierId || ''))) return false
   const cap = modelTierIndex(maxModelTierFor(tierId))
   const best = modelTierIndex(maxModelTierFor('flagship'))
+  if (cap < 0) return best >= 0
   return cap >= 0 && best > cap
 }
 
@@ -1168,7 +1171,7 @@ function canUpgradeToBiggerModel(tierId) {
  * "答不了"有四种完全不同的原因，混成一句就会说错话：
  *   · 模型还在加载（loading/idle）→ 等几秒就好，**这时说"档位不够"是错的**；
  *   · 没装 / 加载失败（noModel/failed）→ 该指路"去设置里下载或启用"；
- *   · 模型好好的还是答不了，但**本机装小了**（装了轻量档，档位却允许更大）
+ *   · 模型好好的还是答不了，但**本机装小了**（档位允许更大的模型）
  *     → 指路"下载更大的模型"（见 tierGapRemedy：这才是最常见的真机情况）；
  *   · 已经装到这一档的上限 → 才是"要更强得先升级档位"；而如果连旗舰档
  *     都没有更大的模型了，**不许再说"升级就能下载更大的模型"**（那是假话）。
@@ -1188,7 +1191,7 @@ function canUpgradeToBiggerModel(tierId) {
  * @param {string} [ctx.tierId]      当前档位 id（basic/standard/…）
  * @param {string} [ctx.tierLabel]   当前档位中文名（基础版/标准版/…）
  * @param {string} [ctx.modelState]  ready|generating|loading|idle|failed|noModel|unavailable
- * @param {string} [ctx.modelTierId] 本机当前加载的模型档位（light/plus/strong）；缺省按"不知道"处理，
+ * @param {string} [ctx.modelTierId] 本机当前加载的模型档位（plus/strong）；缺省按"不知道"处理，
  *   此时一律走**升级**那句老话（宁可不点名，也不指错路）
  * @returns {string[]} 追加到答案末尾的行；空数组 = 这轮不该提
  */
@@ -1205,6 +1208,12 @@ export function tierGapLines(ctx) {
   //    同一段话把「这个问题我暂时还答不了」印了两遍，看着像出了故障。
   //    同理也不再重复"换个问法"：兜底原文末尾已经写着「换个问法试试，或点下面的快捷按钮」。
   if (kind === 'missing') {
+    if (!maxModelTierFor(c.tierId)) {
+      return [
+        '本地模型还没就绪，这类问法暂时还答不了。',
+        `${up}。`
+      ]
+    }
     return [
       '本地模型还没就绪，这类问法暂时还答不了。',
       `${up}；也可以先去设置里「模型与联网」下载或启用。`
@@ -1239,24 +1248,26 @@ export function tierGapLines(ctx) {
  * 「升级到标准版就能下载更大的本地模型」这句话里"升级到哪一档"。
  *
  * **不用 `requiredTierFor('ai.modelTier')`**：它返回的是"最低含这个功能的档"，
- * 而模型档位是**逐档深浅**的（基础版 0.5b / 标准版 4b / 专业版不限），
- * 于是它返回 'basic' —— 拼出来就是「升级到基础版」这种反向话术
+ * 而模型档位是**逐档深浅**的（基础版没有 / 标准版起不限），
+ * 于是它对基础版返回 null —— 拼不出可用的升级目标
  * （tierService.js 那条函数的注释自己承认了这个盲区）。
  * 改成在档位表里、**从当前档往上**找第一个级别不同的档。
  * 查不到或已到顶时退回不带档位名的通用说法（宁可不点名，也不点错）。
  *
  * ⚠️ "从当前档往上"这半句是**必须**的，2026-10-08 打包实测踩过：写成
- * `findIndex(id => levelOf(id) !== cur)` 是从**基础版**开始找的 —— 标准版
- * （模型档位 4b）撞上基础版（0.5b）就说"不一样"，而那个下标在当前档**之前**，
- * 于是整句被否掉，标准版用户永远只看到「升级档位后…」这个不点名的说法。
- * 而 30 天试用期整期都算**同一档**（当时是标准版，现在是旗舰版）—— 真机上最
- * 常见的那种情况，恰恰是不点名的那句。
- * 当时的单测只点了基础版一档，正好绕开了它。
+ * 基础版没有模型能力时，升级目标必须是**第一个有模型能力的档**（标准版）；
+ * 标准版起已经拿到 4B/8B 全集，模型维度不存在"再升级换更大模型"。
  */
 function modelUpgradeSentence(tierId) {
   const cur = levelOf(tierId, 'ai.modelTier')
   const from = TIER_IDS.indexOf(tierId)
-  // cur == null（档位 id 缺失/不认得）或不在档位表里时**不猜**：那样每一档都"不一样"
+  if (cur == null) {
+    const firstWithModels = TIER_IDS.find(id => levelOf(id, 'ai.modelTier') != null)
+    if (firstWithModels && TIER_IDS.indexOf(firstWithModels) > from && from >= 0) {
+      return `升级到${TIER_NAMES[firstWithModels] || firstWithModels}就能使用本地模型`
+    }
+  }
+  // 不在档位表里时**不猜**：那样每一档都"不一样"
   if (cur != null && from >= 0) {
     for (let i = from + 1; i < TIER_IDS.length; i += 1) {
       const lv = levelOf(TIER_IDS[i], 'ai.modelTier')

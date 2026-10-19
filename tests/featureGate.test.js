@@ -53,8 +53,8 @@ describe('档位状态', () => {
     expect(store.can('sync.lan')).toBe(false)
     // 自然语言改数据已经下放到标准版，试用期可用
     expect(store.can('ai.nlWrite')).toBe(true)
-    // 模型档位上限仍是标准版的 4B；8B 在 B1 清理后归标准版模型集合
-    expect(store.levelOf('ai.modelTier')).toBe('4b')
+    // 标准版 4B 默认、8B 可选，所以模型上限统一为 unlimited
+    expect(store.levelOf('ai.modelTier')).toBe('unlimited')
     expect(store.check('ai.advancedQuery').ok).toBe(true)
   })
 

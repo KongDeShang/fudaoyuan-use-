@@ -16,7 +16,6 @@
  *
  * | 档位 | 轮数 | 观察预算 | 依据 |
  * |---|---|---|---|
- * | light（0.5B） | 0 = 不跑 | — | 上下文小且没有 plan 能力（与 ModelRegistry 一致） |
  * | plus（4B） | 5 | 2000 字 | 4096 上下文；原先的 3 轮是按老 3B（2K 上下文）定的 |
  * | strong（8B） | 8 | 6000 字 | 8192 上下文，装得下更多工具观察 |
  *
@@ -76,7 +75,6 @@ export const AGENT_MODE = 'structured'
  *
  * | 档位 | 轮数 | 观察预算 | 依据 |
  * |---|---|---|---|
- * | light（0.5B） | 0 = 不跑 | — | 1024→2048 上下文 + 没有 plan 能力，撑不起结构化规划 |
  * | plus（4B）  | 5 | 2000 字 | 4B 有 4096 上下文；原先的 3 轮是按"2K 上下文的老 3B"定的 |
  * | strong（8B）| 8 | **6000 字** | 8192 上下文，2000 字只够查一两次就被预算掐停 |
  *
@@ -94,7 +92,7 @@ export const AGENT_MODE = 'structured'
 const TIER_STEPS = { plus: 5, strong: 8 }
 const TIER_OBSERVATION_CHARS = { plus: DEFAULT_OBSERVATION_BUDGET, strong: 6000 }
 
-/** 这一档跑几轮。0 = 这一档不做 Agent（0.5B）。 */
+/** 这一档跑几轮。0 = 这一档不做 Agent。 */
 export function maxStepsFor(tier) {
   return TIER_STEPS[String(tier || '')] || 0
 }
@@ -115,7 +113,6 @@ export function agentTierSupported(tier) {
  * v2.4：plus（Qwen3-4B 带思考）也放开。原因见 FINAL_PLAN 1.1.3：
  * 4B 的推理质量与思考模式明显强于旧 3B（Qwen2.5-3B 无思考、2K 上下文），
  * 纯 CPU 上 3 轮代价可接受，且自动 agent 让"模型自主读库"成为默认路径。
- * light（0.5B）仍只润色 —— 它的 1 轮都撑不起规划。
  */
 export function agentAutoTier(tier) {
   const id = String(tier || '')

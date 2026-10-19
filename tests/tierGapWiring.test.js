@@ -29,12 +29,12 @@ vi.mock('element-plus', () => ({
 
 vi.mock('../src/renderer/src/utils/llmClient', () => ({
   llmAvailable: () => globalThis.__llm.available,
-  llmStatus: async () => ({ state: globalThis.__llm.state, currentTierId: 'light' }),
+  llmStatus: async () => ({ state: globalThis.__llm.state, currentTierId: 'plus' }),
   llmGenerate: async () => ({ ok: false, error: '这一组用例只测规则层那一刻的接线' }),
   llmLoad: async () => ({ ok: false }),
   llmCancel: async () => false,
   // 字段名是 tiers，不是 models —— 详见 tests/llmPlanGate.test.js 里记的那次漂移
-  llmListModels: async () => ({ ok: true, tiers: [], current: 'light' })
+  llmListModels: async () => ({ ok: true, tiers: [], current: 'plus' })
 }))
 
 import {
@@ -45,6 +45,9 @@ beforeEach(() => {
   const store = makeStore()
   store.conversations = []
   store.markDirty = () => {}
+  // 这组用例只测"规则层答不了之后的档位接线"；关掉 Agent 自动抢占，
+  // 避免自由对话分支另行改写成 casualFallback，从而绕开 tierGap 这条链。
+  store.settings = { ...(store.settings || {}), aiAgentPriority: false }
   globalThis.__mockStore = store
   // 默认：网页预览（没有本地模型这回事）—— 每一条用例自己往上调
   globalThis.__llm = { available: false, state: 'unavailable' }
@@ -120,10 +123,10 @@ describe('答不了时：档位话术真的落到气泡上', () => {
 
   /**
    * 出口动作真的落到气泡上了吗 —— 这是"该去下载还是该升级"这条判据的**终点**。
-   * mock 的 llmStatus 报 `currentTierId: 'light'`（本机装的是轻量档），
+   * mock 的 llmStatus 报 `currentTierId: 'plus'`（本机装的是增强档），
    * 所以：基础版 → 没得下（只能升级）；旗舰档 → 还能下增强档/强力档（去下载）。
    */
-  it('本机装的是轻量档：基础版 → upgrade；旗舰档 → download', async () => {
+  it('本机装的是增强档：基础版 → upgrade；旗舰档 → download', async () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const basic = await ask('今天天气怎么样', BASIC)
     expect(basic.tierGapAction).toBe('upgrade')
@@ -132,7 +135,7 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     const flagship = await ask('今天天气怎么样', { tierId: 'flagship', tierLabel: '旗舰版' })
     expect(flagship.tierGapAction).toBe('download')
     expect(flagship.tierGapNote).toContain('模型与联网')
-    expect(flagship.tierGapNote).toContain('「增强档」')
+    expect(flagship.tierGapNote).toContain('「强力档」')
     // 下载这条路**不许**出现"升级"字样（出现就等于把用户往付费页引）
     expect(flagship.tierGapNote).not.toContain('升级')
   })

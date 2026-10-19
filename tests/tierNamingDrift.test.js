@@ -17,7 +17,7 @@ import { maxStepsFor, agentAutoTier } from '../src/renderer/src/utils/ai/agentRu
  *
  * 这一份用例做四件事：
  *   ① 三处 level 名单必须一致，且与 ModelRegistry 的档位一一对应；
- *   ② README 里那三个体积必须与 TIERS 的真实字节数对得上（README 自己写着
+ *   ② README 里那两个体积必须与 TIERS 的真实字节数对得上（README 自己写着
  *      "期望值的唯一真相是 TIERS"，那就让它真的对得上）；
  *   ③ 一批**具体的错误说法**不许再出现（只有 7B 能跑 Agent、3B 只有 2048…）；
  *   ④ narrate"没有调用点"这种否定式注释不许复活（它是接线之前的旧状态）。
@@ -25,7 +25,7 @@ import { maxStepsFor, agentAutoTier } from '../src/renderer/src/utils/ai/agentRu
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 
-/** 档位的参数量说法：从 displayName 里抠（'Qwen2.5-0.5B-Instruct' → '0.5B'） */
+/** 档位的参数量说法：从 displayName 里抠（'Qwen3-4B-Instruct' → '4B'） */
 function sizeLabelOf(tier) {
   const m = /(\d+(?:\.\d+)?B)/i.exec(tier.displayName)
   expect(m, `${tier.id} 的 displayName 里读不出参数量：${tier.displayName}`).toBeTruthy()
@@ -34,7 +34,7 @@ function sizeLabelOf(tier) {
 
 describe('① 三处 level 名单一致，且与档位表对得上（审计 D5）', () => {
   const flag = FEATURE_FLAGS.find(f => f.key === 'ai.modelTier')
-  const levels = Object.values(flag.tiers)
+  const levels = Object.values(flag.tiers).filter(Boolean)
 
   it('featureFlags 的取值与 MODEL_TIER_BY_LEVEL 的键是同一组', () => {
     expect(new Set(levels)).toEqual(new Set(Object.keys(MODEL_TIER_BY_LEVEL)))
@@ -46,16 +46,17 @@ describe('① 三处 level 名单一致，且与档位表对得上（审计 D5�
     }
   })
 
-  it('「不限」之外的那两个取值写的就是真实参数量（0.5b / 4b）', () => {
+  it('档位表只剩 4B / 8B，模型上限统一是不限', () => {
     const sizes = TIERS.map(sizeLabelOf).map(s => s.toLowerCase())
-    expect(sizes).toEqual(['0.5b', '4b', '8b'])
-    // 有限的那两档：level 字面量必须等于档位表里的参数量
-    const mapped = levels.filter(lv => lv !== 'unlimited')
-    expect(mapped.sort()).toEqual(['0.5b', '4b'])
+    expect(sizes).toEqual(['4b', '8b'])
+    expect(new Set(levels)).toEqual(new Set(['unlimited']))
   })
 
-  it('映射与档位名指向同一批档位（不许出现表上没有的档）', () => {
-    expect(new Set(Object.values(MODEL_TIER_BY_LEVEL))).toEqual(new Set(MODEL_TIER_ORDER))
+  it('映射值都是真实档位，且能覆盖最高档', () => {
+    for (const id of Object.values(MODEL_TIER_BY_LEVEL)) {
+      expect(MODEL_TIER_ORDER).toContain(id)
+    }
+    expect(new Set(Object.values(MODEL_TIER_BY_LEVEL)).has('strong')).toBe(true)
     for (const id of MODEL_TIER_ORDER) {
       const tier = TIERS.find(t => t.id === id)
       expect(tier, `档位表里没有 ${id}`).toBeTruthy()
@@ -74,19 +75,18 @@ describe('② README 的体积与 TIERS 对得上（审计 D2）', () => {
   const bytesOf = (id) => TIERS.find(t => t.id === id).sizeBytes
   const toMB = (b) => b / 1024 / 1024
 
-  it('README 那一行点名的就是当前三档', () => {
-    const m = /(\d+(?:\.\d+)?B) \/ (\d+(?:\.\d+)?B) \/ (\d+(?:\.\d+)?B) 分别约/.exec(readme)
-    expect(m, 'README 里找不到"三档都要下"那一行，锚点失效了').toBeTruthy()
-    expect([m[1], m[2], m[3]]).toEqual(TIERS.map(sizeLabelOf))
+  it('README 那一行点名的就是当前两档', () => {
+    const m = /(\d+(?:\.\d+)?B) \/ (\d+(?:\.\d+)?B) 两档/.exec(readme)
+    expect(m, 'README 里找不到"两档"那一行，锚点失效了').toBeTruthy()
+    expect([m[1], m[2]]).toEqual(TIERS.map(sizeLabelOf))
   })
 
-  it('三个体积数字与 sizeBytes 的误差都在 2% 以内', () => {
-    const m = /分别约 ([\d.]+)MB \/ ([\d.]+)GB \/ ([\d.]+)GB/.exec(readme)
-    expect(m, 'README 里读不出三个体积').toBeTruthy()
+  it('两个体积数字与 sizeBytes 的误差都在 2% 以内', () => {
+    const m = /分别约 ([\d.]+)GB \/ ([\d.]+)GB/.exec(readme)
+    expect(m, 'README 里读不出两个体积').toBeTruthy()
     const pairs = [
-      [Number(m[1]), toMB(bytesOf('light'))],
-      [Number(m[2]) * 1024, toMB(bytesOf('plus'))],
-      [Number(m[3]) * 1024, toMB(bytesOf('strong'))]
+      [Number(m[1]) * 1024, toMB(bytesOf('plus'))],
+      [Number(m[2]) * 1024, toMB(bytesOf('strong'))]
     ]
     for (const [said, real] of pairs) {
       expect(Math.abs(said - real), `README 写 ${said}MB，实际 ${real.toFixed(1)}MB`).toBeLessThan(real * 0.02)
@@ -135,13 +135,13 @@ describe('④ 「只有强档跑 Agent」这个说法与代码相反（审计 D2
   it('agentAutoTier 对 plus 与 strong 都放行', () => {
     expect(agentAutoTier('plus')).toBe(true)
     expect(agentAutoTier('strong')).toBe(true)
-    expect(agentAutoTier('light')).toBe(false)
+    expect(agentAutoTier('nope')).toBe(false)
   })
 
   it('两档的步数也与文档里那张表一致（4B 5 步 / 8B 8 步）', () => {
     expect(maxStepsFor('plus')).toBe(5)
     expect(maxStepsFor('strong')).toBe(8)
-    expect(maxStepsFor('light')).toBe(0)
+    expect(maxStepsFor('nope')).toBe(0)
   })
 
   it('AI 架构现状表不再说"只有 strong 自动走"', () => {

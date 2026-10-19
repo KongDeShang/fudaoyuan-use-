@@ -80,7 +80,7 @@ describe('开关表：形状', () => {
     const missing = FEATURE_FLAGS.filter(f => f.tiers.basic == null).map(f => f.key)
     // 这几条必须归属"高级功能"，不能出现"档案导出"这种基础能力
     expect(missing.sort()).toEqual([
-      'ai.advancedQuery', 'ai.chat', 'ai.htmlReport', 'ai.nlWrite', 'ai.precisionJump',
+      'ai.advancedQuery', 'ai.chat', 'ai.htmlReport', 'ai.modelTier', 'ai.nlWrite', 'ai.precisionJump',
       'ai.rag', 'ai.selectionAsk', 'ai.smartRecommend', 'policy.library', 'role.cadre',
       'server.model', 'student.profile', 'sync.lan', 'sync.mobile', 'update.auto'
     ])

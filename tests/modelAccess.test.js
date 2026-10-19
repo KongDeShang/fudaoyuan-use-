@@ -19,19 +19,17 @@ import {
 const LICENSE = (tier, activated = true) => ({ tier, activated })
 
 describe('已激活：按授权档位卡', () => {
-  it('基础版：只放行 0.5B', () => {
-    expect(checkModelAccess('light', LICENSE('basic')).ok).toBe(true)
+  it('基础版：不提供本地模型下载', () => {
     expect(checkModelAccess('plus', LICENSE('basic')).ok).toBe(false)
     expect(checkModelAccess('strong', LICENSE('basic')).ok).toBe(false)
   })
 
   it('标准版：4B/8B 都放行', () => {
-    expect(checkModelAccess('light', LICENSE('standard')).ok).toBe(true)
     expect(checkModelAccess('plus', LICENSE('standard')).ok).toBe(true)
     expect(checkModelAccess('strong', LICENSE('standard')).ok).toBe(true)
   })
 
-  it('专业版及以上：7B 放行', () => {
+  it('专业版及以上：8B 放行', () => {
     for (const t of ['pro', 'flagship']) {
       expect(checkModelAccess('strong', LICENSE(t)).ok, t).toBe(true)
     }
@@ -50,7 +48,6 @@ describe('未激活：按体验版额度，且**完全不看** license.tier', ()
   it('未激活 + 试用有效 = 标准版额度：4B/8B 放行', () => {
     const notActivated = { activated: false, trialActive: true, tier: 'basic' }
     expect(UNACTIVATED_TIER).toBe('standard')
-    expect(checkModelAccess('light', notActivated).ok).toBe(true)
     expect(checkModelAccess('plus', notActivated).ok).toBe(true)
     expect(checkModelAccess('strong', notActivated).ok).toBe(true)
   })
@@ -83,8 +80,8 @@ describe('边界', () => {
     expect(checkModelAccess(undefined, LICENSE('basic')).ok).toBe(true)
   })
 
-  it('要求表与开关表同口径：light=basic / plus=standard / strong=standard', () => {
-    expect(MODEL_REQUIRES).toEqual({ light: 'basic', plus: 'standard', strong: 'standard' })
+  it('要求表与开关表同口径：plus=standard / strong=standard', () => {
+    expect(MODEL_REQUIRES).toEqual({ plus: 'standard', strong: 'standard' })
   })
 })
 

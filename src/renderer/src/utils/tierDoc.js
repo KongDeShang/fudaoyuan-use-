@@ -46,8 +46,6 @@ export const LEVEL_LABELS = {
   basic: '基础',
   keyword: '关键词',
   manual: '手动',
-  '0.5b': '可跑 0.5B',
-  '4b': '可跑 4B',
   unlimited: '不限'
 }
 
@@ -177,7 +175,7 @@ export function buildTierDocHtml(now = new Date()) {
   ${renderTable()}
 
   <footer>
-    <div>表格怎么读：<b>✓</b> = 完整提供；<b>—</b> = 该档不含此项；其余字样是这一档给到的深浅（例如<b>关键词</b>表示只做关键词检索、<b>${LEVEL_LABELS['4b']}</b> 表示能运行到那个规模的本地模型）。</div>
+    <div>表格怎么读：<b>✓</b> = 完整提供；<b>—</b> = 该档不含此项；其余字样是这一档给到的深浅（例如<b>${LEVEL_LABELS.unlimited}</b> 表示可运行 4B / 8B 本地模型）。</div>
     <div>价格与购买方式不在本页 —— 本页只说清"每个档位能用什么"，请以发布公告为准。</div>
     <div>关闭本页不会影响应用；本页文件留存在数据目录的 <code>reports</code> 文件夹里，可以随时再打开或打印。</div>
   </footer>

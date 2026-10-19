@@ -214,12 +214,12 @@ async function queryGpus({ run = runCommand } = {}) {
  *   GPU 分 = 独立 GPU 存在 ? 3 : 0（加分不越级，仅提升同档内确定性）
  *
  * 阈值（**只是评分线**，还要过 memoryCeiling 那道内存上限）：
- *   < 16  → 轻量档
- *   16~39 → 增强档
+ *   < 40  → 增强档
  *   ≥ 40  → 强力档
+ *   本机内存低于增强档门槛（8GB）→ 无可用本地模型，不把任何一档硬塞给用户。
  *
  * @param {Record<string, any>} hw collectHardware() 的结果（字段随采集项增删）
- * @returns {{tierId:string, score:number, reasons:string[]}}
+ * @returns {{tierId:string|null, unsupported:boolean, score:number, reasons:string[]}}
  */
 /** 档位序号（TIERS 由低到高），认不出返回 -1 */
 function rankOfTier(id) {
@@ -239,10 +239,10 @@ function rankOfTier(id) {
  * 就会出现"界面说达标、推荐却没过"这种自相矛盾。
  *
  * @param {number} memGB
- * @returns {Object} TIERS 中的一项
+ * @returns {Object|null} TIERS 中的一项；内存不足以跑最低档时 null
  */
 function memoryCeiling(memGB) {
-  let best = TIERS[0]
+  let best = null
   for (const t of TIERS) if (meetsMemory(t, memGB)) best = t
   return best
 }
@@ -254,13 +254,11 @@ function computeRecommendation(hw = {}) {
   // 只有独显加分（集显不加：见 classifyGpus 的说明）。老调用方只传 gpuAccel 时按原样用。
   const gpu = !!hw.gpuAccel
   const score = mem + Math.min(disk, 100) * 0.3 + Math.min(cores, 16) * 0.5 + (gpu ? 3 : 0)
-  const byScore = score < 16 ? 'light' : score < 40 ? 'plus' : 'strong'
+  const byScore = score < 40 ? 'plus' : 'strong'
   // 内存允许的上限（见 memoryCeiling）：加分项**不能越级**。
   // 不设这一条时，加分自己就能越线 —— 4GB 内存 + 200GB 磁盘 + 32 线程 + 独显
   // 算出 45 分（≥40）被推荐强力档，而那台机器连 4.68GB 的模型都装不进内存。
   const ceiling = memoryCeiling(mem)
-  const capped = rankOfTier(byScore) > rankOfTier(ceiling.id)
-  const tierId = capped ? ceiling.id : byScore
   const reasons = []
   reasons.push(`内存 ${mem}GB`)
   if (disk > 0) reasons.push(`磁盘可用 ${Math.round(disk)}GB`)
@@ -268,14 +266,21 @@ function computeRecommendation(hw = {}) {
   if (gpu) reasons.push('检测到独立 GPU')
   else if (hw.gpuKind === 'integrated') reasons.push('检测到集成显卡（推理仍走 CPU，不计加分）')
   else if (hw.gpus && hw.gpus.length) reasons.push('未检测到独立 GPU（默认 CPU 推理）')
+  if (!ceiling) {
+    const need = Math.min(...TIERS.map(t => t.minMemoryGB || 0))
+    reasons.push(`本机内存低于本地模型最低要求（${need}GB），暂不推荐下载`)
+    return { tierId: null, unsupported: true, score: Math.round(score * 10) / 10, reasons }
+  }
+  const capped = rankOfTier(byScore) > rankOfTier(ceiling.id)
+  const tierId = capped ? ceiling.id : byScore
   // 只在**真的被内存压下来**时补一句：否则界面会出现"评分很高、推荐却很小"
   // 这种看起来自相矛盾的结果，而用户无从知道原因
   if (capped) reasons.push(`内存达不到更高档位的要求，已按本机内存推荐`)
-  return { tierId, score: Math.round(score * 10) / 10, reasons }
+  return { tierId, unsupported: false, score: Math.round(score * 10) / 10, reasons }
 }
 
 /**
- * 档位 → 人类可读推荐语（"轻量档 Qwen2.5-0.5B-Instruct"）。
+ * 档位 → 人类可读推荐语（"增强档 Qwen3-4B-Instruct"）。
  *
  * 名字与型号都**从 ModelRegistry 现取**，不再手抄：这里原先写死一张表，而注释自己
  * 写着"与 ModelRegistry.displayName 保持一致，勿手抄" —— 手抄的正是换模型那一版

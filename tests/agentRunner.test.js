@@ -34,8 +34,8 @@ beforeEach(() => {
 })
 
 describe('档位 → 轮数 / 观察预算', () => {
-  it('0.5B 不跑；4B 五轮；8B 八轮', () => {
-    expect(maxStepsFor('light')).toBe(0)
+  it('4B 五轮；8B 八轮，不存在的档位不跑', () => {
+    expect(maxStepsFor('nope')).toBe(0)
     // 4B 从 3 轮提到 5 轮：3 轮是按"2K 上下文的老 3B"定的，而 plus 现在是
     // 4096 上下文的 Qwen3-4B —— 3 轮会让多步问题停在半路（回退成规则答案）
     expect(maxStepsFor('plus')).toBe(5)
@@ -45,7 +45,6 @@ describe('档位 → 轮数 / 观察预算', () => {
   it('观察预算按档位给：强档必须比 3B 时代宽得多（不然查两次就被掐停）', () => {
     // 认不出的档位退回老默认（2000），**不放大**：宁可少查，不要给一个
     // 上下文装不下的预算去撑爆 prompt
-    expect(observationBudgetFor('light')).toBe(2000)
     expect(observationBudgetFor('basic')).toBe(2000)
     expect(observationBudgetFor('nope')).toBe(2000)
     expect(observationBudgetFor(undefined)).toBe(2000)
@@ -63,10 +62,10 @@ describe('档位 → 轮数 / 观察预算', () => {
   it('生成模式用 structured（用 narrate 会被那条「只润色」的系统提示压住）', () => {
     expect(AGENT_MODE).toBe('structured')
   })
-  it('自动抢占：plus（Qwen3-4B 带思考）与 strong 都放开，0.5B 仍只润色（v2.4 · 1.1.3）', () => {
+  it('自动抢占：plus（Qwen3-4B 带思考）与 strong 都放开', () => {
     expect(agentAutoTier('strong')).toBe(true)
     expect(agentAutoTier('plus')).toBe(true)
-    expect(agentAutoTier('light')).toBe(false)
+    expect(agentAutoTier('nope')).toBe(false)
     expect(agentAutoTier('basic')).toBe(false)
   })
 })

@@ -60,24 +60,24 @@
       <div class="model-pref">
         <div class="model-pref__text">
           <span class="model-pref__title">AI 思考</span>
-          <span class="model-pref__desc">复杂问题先让本地模型多想一遍，规则答案仍作底线；轻量档不会自动启用。</span>
+          <span class="model-pref__desc">复杂问题先让本地模型多想一遍，规则答案仍作底线；只有具备规划能力的模型才会自动启用。</span>
         </div>
         <el-switch v-model="agentFirst" aria-label="复杂问题先让本地模型多想一遍" />
       </div>
-      <!-- 跑在最低档（轻量档）时的升级提示。这里说清当前状态和可选动作，
-           不再用"功能够不够"这类判断替用户下结论。注意别写成"内置"：模型三档
+      <!-- 跑在最低档时的升级提示。这里说清当前状态和可选动作，
+           不再用"功能够不够"这类判断替用户下结论。注意别写成"内置"：模型两档
            都不随包（见 electron-builder.yml 文件头），用户看到"内置"会以为装完就有。 -->
       <div v-if="currentIsLowest" class="tier-advice">
         <el-icon class="tier-advice__icon"><InfoFilled /></el-icon>
         <span class="tier-advice__text">
           <template v-if="upgradeTarget">
-            当前使用的是轻量档模型；部署{{ upgradeTarget.name }}（{{ upgradeTarget.displayName }}）可提升长文本回答的稳定性。
+            当前使用的是本机最低档模型；部署{{ upgradeTarget.name }}（{{ upgradeTarget.displayName }}）可提升长文本回答的稳定性。
           </template>
           <template v-else-if="upgradeBlockedText">
-            当前使用的是轻量档模型。{{ upgradeBlockedText }}。
+            当前使用的是本机最低档模型。{{ upgradeBlockedText }}。
           </template>
           <template v-else>
-            当前使用的是轻量档模型。
+            当前使用的是本机最低档模型。
           </template>
         </span>
         <el-button
@@ -482,8 +482,8 @@ const memoryGB = ref(0)
 const memoryGBText = computed(() => (memoryGB.value ? `${Math.round(memoryGB.value)}GB` : '未知'))
 
 /**
- * 是否正跑在**最低档**上 —— 即档位表里的第一档（随包内置的轻量档）。
- * 刻意用"列表第一项"而不是 id === 'light'：档位改名/增删后这里自动跟着走，
+ * 是否正跑在**最低档**上 —— 即档位表里的第一档。
+ * 刻意用"列表第一项"而不是写死某个 id：档位改名/增删后这里自动跟着走，
  * 与 ModelRegistry「不写死 id」的口径一致（自动选档的兜底也是这么写的）。
  */
 const currentIsLowest = computed(() =>
@@ -532,7 +532,7 @@ const upgradeTarget = computed(() => {
 
 /**
  * 更高的档位**全都**因内存不足而不可用时，把原因说出来 —— 否则提示语只说了
- * "轻量档功能可用"，用户会以为是我们没提供更大的档，而不是他这台机器跑不动。
+ * "最低档功能可用"，用户会以为是我们没提供更大的档，而不是他这台机器跑不动。
  * 还有任何一档能下就不说这句（那种情况由 upgradeTarget 给出去处）。
  */
 const upgradeBlockedText = computed(() => {

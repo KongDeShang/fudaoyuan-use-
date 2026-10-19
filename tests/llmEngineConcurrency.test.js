@@ -30,7 +30,7 @@ const projectRoot = process.cwd()
 
 /** 只装了一个档位的假搜索根；真正的 GGUF 不存在，用同名空文件顶替 */
 let tmpRoot = ''
-const TIER_FILE = 'qwen2.5-0.5b-instruct-q4_k_m.gguf'
+const TIER_FILE = 'Qwen3-4B-Q4_K_M.gguf'
 
 /** 由测试控制的"这次生成什么时候结束" */
 let pendingResolve = null
@@ -105,10 +105,10 @@ const seeded = []
 
 beforeAll(async () => {
   tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'edu-llm-'))
-  const lightDir = path.join(tmpRoot, 'light')
-  fs.mkdirSync(lightDir, { recursive: true })
+  const tierDir = path.join(tmpRoot, 'plus')
+  fs.mkdirSync(tierDir, { recursive: true })
   // 文件名必须与档位表一致：resolveModelFile 是按 <root>/<id>/<file> 拼的
-  fs.writeFileSync(path.join(lightDir, TIER_FILE), 'not a real gguf')
+  fs.writeFileSync(path.join(tierDir, TIER_FILE), 'not a real gguf')
 
   const electrons = req.resolve('electron')
   const modelManager = path.join(projectRoot, 'src/main/llm/modelManager.js')
@@ -280,7 +280,7 @@ describe('llmEngine —— 生成中不许切档 / 删档', () => {
     const first = call('llm:generate', { prompt: '正在用这个档' })
     await tick()
 
-    const r = await engine.releaseTierForRemoval('light', { willRemain: true })
+    const r = await engine.releaseTierForRemoval('plus', { willRemain: true })
     expect(r.aborted).toBe(true)
     expect(r.released).toBe(true)
     expect(sessionCalls.dispose).toBe(1)

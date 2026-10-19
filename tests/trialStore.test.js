@@ -52,7 +52,7 @@ describe('试用钩子（1.2）', () => {
     expect(s.trialDaysLeft).toBe(30)
     // 试用期的**档位**也要钉住：只开放标准版，不送专业版/旗舰版能力。
     expect(s.effectiveTier).toBe('standard')
-    expect(s.levelOf('ai.modelTier')).toBe('4b')
+    expect(s.levelOf('ai.modelTier')).toBe('unlimited')
     expect(s.trialInfo.used).toBe(true)
     expect(s.trialInfo.everStartedAt).toBeTruthy()
     expect(s.trialInfo.deviceId).toBe('dev-A')

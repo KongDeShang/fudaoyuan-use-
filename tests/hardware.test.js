@@ -5,7 +5,7 @@ import { computeRecommendation } from '../src/main/hardware'
  * 2.4 硬件检测 → 档位推荐（纯函数，可复算）
  *
  * 评分口径：内存（权重最高）+ 磁盘可用(≤100GB)×0.3 + CPU 线程(≤16)×0.5 + 独立 GPU 加分 3。
- * 阈值：<16 → light；16~39 → plus；≥40 → strong。
+ * 阈值：<40 → plus；≥40 → strong；内存低于 8GB → 无可用本地模型。
  */
 describe('computeRecommendation（2.4 档位推荐）', () => {
   it('8GB 内存、磁盘 40GB、4 线程、无 GPU → 增强档（3B）', () => {
@@ -15,10 +15,11 @@ describe('computeRecommendation（2.4 档位推荐）', () => {
     expect(r.reasons.some(x => x.includes('内存 8GB'))).toBe(true)
   })
 
-  it('4GB 内存、磁盘 10GB、2 线程 → 轻量档（0.5B）', () => {
+  it('4GB 内存 → 无可用本地模型（不再用 0.5B 兜底）', () => {
     const r = computeRecommendation({ totalMemGB: 4, freeDiskGB: 10, cores: 2, gpuAccel: false })
-    // 4 + 3 + 1 = 8 < 16
-    expect(r.tierId).toBe('light')
+    expect(r.tierId).toBeNull()
+    expect(r.unsupported).toBe(true)
+    expect(r.reasons.some(x => x.includes('低于本地模型最低要求'))).toBe(true)
   })
 
   it('32GB 内存、磁盘 100GB、8 线程、独立 GPU → 强力档（8B）', () => {
@@ -43,10 +44,10 @@ describe('computeRecommendation（2.4 档位推荐）', () => {
    */
   it('磁盘/核数/GPU 的加分不能把内存不够的机器推上高档', () => {
     const r = computeRecommendation({ totalMemGB: 4, freeDiskGB: 200, cores: 32, gpuAccel: true })
-    // 评分 4 + 30 + 8 + 3 = 45 ≥ 40，但内存只到轻量档
+    // 评分 4 + 30 + 8 + 3 = 45 ≥ 40，但内存低于最低档门槛
     expect(r.score).toBeGreaterThanOrEqual(40)
-    expect(r.tierId).toBe('light')
-    expect(r.reasons.some(x => x.includes('内存达不到更高档位的要求'))).toBe(true)
+    expect(r.tierId).toBeNull()
+    expect(r.unsupported).toBe(true)
   })
 
   it('8GB 内存无论磁盘多大都停在增强档（那台机器装不下 8B 的门槛）', () => {
@@ -74,7 +75,8 @@ describe('computeRecommendation（2.4 档位推荐）', () => {
 
   it('缺失字段按 0 处理，不崩溃（采集失败降级）', () => {
     const r = computeRecommendation({})
-    expect(['light', 'plus', 'strong']).toContain(r.tierId)
+    expect(r.tierId).toBeNull()
+    expect(r.unsupported).toBe(true)
     expect(typeof r.score).toBe('number')
   })
 })

@@ -36,13 +36,13 @@ describe('buildHelp：5 行压到 2 行，锚点保留', () => {
 
 describe('档位话术：去承诺、去强迫', () => {
   it('装小了那条不再说"这类问题就答得了"（那是承诺），也不再"接不住"', () => {
-    const all = tierGapLines({ tierId: 'flagship', tierLabel: '旗舰版', modelState: 'ready', modelTierId: 'light' }).join('')
+    const all = tierGapLines({ tierId: 'flagship', tierLabel: '旗舰版', modelState: 'ready', modelTierId: 'plus' }).join('')
     expect(all).not.toContain('就答得了')
     expect(all).not.toContain('接不住')
     // 有用信息照旧保留：装的是什么、能下什么、去哪儿下
-    expect(all).toContain('「轻量档」')
-    expect(all).toContain('模型与联网')
     expect(all).toContain('「增强档」')
+    expect(all).toContain('模型与联网')
+    expect(all).toContain('「强力档」')
   })
 })
 

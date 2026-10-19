@@ -55,7 +55,7 @@ describe('核心开关一览：逐行核对', () => {
     ['ai.selectionAsk', 'standard'],
     ['ai.nlWrite', 'standard'],
     ['ai.rag', 'standard'],
-    ['ai.modelTier', 'basic'],
+    ['ai.modelTier', 'standard'],
     ['student.profile', 'standard'],
     ['policy.library', 'standard'],
     ['policy.autoFetch', 'basic'],
@@ -77,10 +77,9 @@ describe('核心开关一览：逐行核对', () => {
 
   it('同一功能分档深浅的四条，级别逐档对得上', () => {
     // 模型档位上限：不是"有没有"，是"能到多大"。
-    // 级别的字面量与档位表里的参数量一致（v2.4 换成 Qwen3-4B/8B 之后是 '4b'；
-    // 这里曾经是 '3b' —— 与 featureFlags / tierDoc 一起由 tests/tierNamingDrift.test.js 对账）
-    expect(levelOf('basic', 'ai.modelTier')).toBe('0.5b')
-    expect(levelOf('standard', 'ai.modelTier')).toBe('4b')
+    // 基础版没有 AI；标准版起 4B 默认、8B 可选，所以上限统一是 unlimited。
+    expect(levelOf('basic', 'ai.modelTier')).toBeNull()
+    expect(levelOf('standard', 'ai.modelTier')).toBe('unlimited')
     expect(levelOf('pro', 'ai.modelTier')).toBe('unlimited')
     expect(bestLevelOf('ai.modelTier')).toBe('unlimited')
     // 政策采集：基础版手动，标准版起自动
@@ -122,7 +121,7 @@ describe('checkFeature：界面拿到的每一样都在一处拼好', () => {
   it('基础版不是"什么都干不了"：日志、政策采集、关键词检索都在', () => {
     const basic = featureMatrix('basic')
     const on = basic.filter(x => x.ok).map(x => x.key)
-    expect(on).toEqual(['ai.modelTier', 'policy.autoFetch', 'logs.audit'])
+    expect(on).toEqual(['policy.autoFetch', 'logs.audit'])
   })
 
   it('旗舰版全开', () => {
@@ -145,8 +144,8 @@ describe('模型档位映射：与主进程 ModelRegistry 同源', () => {
     for (const t of TIERS) {
       expect(MODEL_TIER_NAMES[t.id], `缺少 ${t.id} 的中文名`).toBe(t.name)
     }
-    expect(modelTierIndex('light')).toBe(0)
-    expect(modelTierIndex('strong')).toBe(2)
+    expect(modelTierIndex('plus')).toBe(0)
+    expect(modelTierIndex('strong')).toBe(1)
     expect(modelTierIndex('nope')).toBe(-1)
     expect(modelTierName('plus')).toBe('增强档')
     expect(modelTierName('nope')).toBe('')
@@ -167,9 +166,8 @@ describe('模型档位映射：与主进程 ModelRegistry 同源', () => {
   })
 
   it('这一档最多能下到哪一档模型', () => {
-    expect(maxModelTierFor('basic')).toBe('light')
-    expect(maxModelTierFor('standard')).toBe('plus')
-    for (const t of ['pro', 'flagship']) expect(maxModelTierFor(t), t).toBe('strong')
+    expect(maxModelTierFor('basic')).toBe(null)
+    for (const t of ['standard', 'pro', 'flagship']) expect(maxModelTierFor(t), t).toBe('strong')
     // 认不出就不猜
     expect(maxModelTierFor('nope')).toBe(null)
     expect(maxModelTierFor('')).toBe(null)

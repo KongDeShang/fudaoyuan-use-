@@ -39,7 +39,7 @@ const LEGACY_TIER_ALIAS = { team: 'pro' }
  * 这里写死一张小表而不是去 require ModelRegistry：Registry 只描述「模型是什么」，
  * 不描述「哪一档能下」，把定价策略塞进模型清单会让两件事以后互相绊住。
  */
-const MODEL_REQUIRES = { light: 'basic', plus: 'standard', strong: 'standard' }
+const MODEL_REQUIRES = { plus: 'standard', strong: 'standard' }
 
 /**
  * 未激活时的额度：与 30 天体验版一致（`tierService.TRIAL_TIER` = 标准版）。
@@ -74,7 +74,7 @@ function effectiveTier(license) {
 /**
  * 这个档位能不能下这个模型。
  *
- * @param {string} modelId 模型档位 id（light / plus / strong）
+ * @param {string} modelId 模型档位 id（plus / strong）
  * @param {{activated?:boolean, tier?:string, trialActive?:boolean}} license
  * 返回写成带可选字段的**单一形状**（本项目定式：这一版 TS 不对 JSDoc 联合做收窄，
  * 写成联合时调用方 `access.requires` 会报"另一支没有这个字段"）。

@@ -163,13 +163,13 @@ export const FEATURE_FLAGS = [
     desc: '能下载并运行多大的本地模型',
     category: 'AI',
     // 这一条不是"有没有"，是"能到多大" —— 深浅逐档写全。
-    // ⚠️ 级别的字面量（'0.5b' / '4b' / 'unlimited'）是**数据键**，不是随手写的文案：
+    // ⚠️ 级别的字面量（'unlimited'）是**数据键**，不是随手写的文案：
     //    `tierService.MODEL_TIER_BY_LEVEL` 与 `tierDoc.LEVEL_LABELS` 都按它取值，
     //    改一处就得改那两处（tests/tierNamingDrift.test.js 钉着）。
-    //    这里曾经是 '3b' —— v2.4 把档位从 Qwen2.5-3B/7B 换成 Qwen3-4B/8B 之后漏改的那批之一。
-    tiers: { basic: '0.5b', standard: '4b', pro: 'unlimited', flagship: 'unlimited' },
+    //    标准版起 4B 默认、8B 可选，所以上限统一写 unlimited；基础版没有 AI。
+    tiers: from('standard', 'unlimited'),
     fallback: 'limit',
-    upgradeHint: '升级到专业版，可以下载更大的本地模型（4B/8B）'
+    upgradeHint: '升级到标准版，可以下载 4B/8B 本地模型'
   },
   {
     key: 'student.profile',

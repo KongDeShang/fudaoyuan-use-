@@ -25,8 +25,8 @@ import path from 'path'
 const req = createRequire(import.meta.url)
 const projectRoot = process.cwd()
 
-const LIGHT_FILE = 'qwen2.5-0.5b-instruct-q4_k_m.gguf'
 const PLUS_FILE = 'Qwen3-4B-Q4_K_M.gguf'
+const STRONG_FILE = 'Qwen3-8B-Q4_K_M.gguf'
 
 let tmpRoot = ''
 const sessionCalls = { load: [], dispose: 0 }
@@ -83,7 +83,7 @@ beforeAll(async () => {
    * 真去 writeFileSync 几百 MB 会把测试跑成分钟级，而 truncate 是瞬间的。
    */
   const { TIERS } = req(path.join(projectRoot, 'src/main/llm/ModelRegistry.js'))
-  for (const [id, file] of [['light', LIGHT_FILE], ['plus', PLUS_FILE]]) {
+  for (const [id, file] of [['plus', PLUS_FILE], ['strong', STRONG_FILE]]) {
     const dir = path.join(tmpRoot, id)
     fs.mkdirSync(dir, { recursive: true })
     const p = path.join(dir, file)
@@ -121,11 +121,11 @@ function prefTier() {
 describe('llmEngine —— 连点两个档位（审计 M17）', () => {
   it('两次切档**串行**跑完，最后点的那一档三处一致（档位指针 / 会话 / 偏好文件）', async () => {
     sessionCalls.load.length = 0
-    await call('llm:switchModel', { id: 'light' })   // 从一个确定的起点开始
+    await call('llm:switchModel', { id: 'strong' })   // 从一个确定的起点开始
 
     // 连点：不 await 第一个就发第二个（渲染层就是这样）
     const first = call('llm:switchModel', { id: 'plus' })
-    const second = call('llm:switchModel', { id: 'light' })
+    const second = call('llm:switchModel', { id: 'strong' })
     const [a, b] = await Promise.all([first, second])
 
     // 两次都要有明确结局（不许一个把另一个的回话吞掉）
@@ -134,16 +134,16 @@ describe('llmEngine —— 连点两个档位（审计 M17）', () => {
 
     const st = await call('llm:status')
     // ① 档位指针 = 最后一次点击
-    expect(st.currentTierId).toBe('light')
+    expect(st.currentTierId).toBe('strong')
     // ② 会话里真的加载了那一档（假会话自己记着）
-    expect(sessionCalls.load[sessionCalls.load.length - 1]).toBe('light')
+    expect(sessionCalls.load[sessionCalls.load.length - 1]).toBe('strong')
     // ③ 偏好文件也是它 —— 下次启动才加载得对
-    expect(prefTier()).toBe('light')
+    expect(prefTier()).toBe('strong')
   })
 
-  it('反过来的顺序同样一致（先 light 再 plus → 最终是 plus）', async () => {
+  it('反过来的顺序同样一致（先 strong 再 plus → 最终是 plus）', async () => {
     sessionCalls.load.length = 0
-    const first = call('llm:switchModel', { id: 'light' })
+    const first = call('llm:switchModel', { id: 'strong' })
     const second = call('llm:switchModel', { id: 'plus' })
     const [a, b] = await Promise.all([first, second])
     expect(a.ok, JSON.stringify(a)).toBe(true)
@@ -156,17 +156,17 @@ describe('llmEngine —— 连点两个档位（审计 M17）', () => {
   })
 
   it('判决时刻的档位与会话**不会**互相矛盾（原先正是这里分家的）', async () => {
-    await call('llm:switchModel', { id: 'light' })
+    await call('llm:switchModel', { id: 'plus' })
     const st = await call('llm:status')
-    expect(st.currentTierId).toBe('light')
-    expect(st.info && st.info.tierId).toBe('light')
-    expect(sessionCalls.load[sessionCalls.load.length - 1]).toBe('light')
+    expect(st.currentTierId).toBe('plus')
+    expect(st.info && st.info.tierId).toBe('plus')
+    expect(sessionCalls.load[sessionCalls.load.length - 1]).toBe('plus')
   })
 
   it('同一档连点两次：第二次是"已在当前档"的早返回，不会重复加载', async () => {
-    await call('llm:switchModel', { id: 'light' })
+    await call('llm:switchModel', { id: 'plus' })
     sessionCalls.load.length = 0
-    const r = await call('llm:switchModel', { id: 'light' })
+    const r = await call('llm:switchModel', { id: 'plus' })
     expect(r.ok).toBe(true)
     expect(r.switched).toBe(false)
     expect(sessionCalls.load).toHaveLength(0)

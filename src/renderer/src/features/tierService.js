@@ -78,8 +78,7 @@ export function hasFeature(tier, key) {
 
 /**
  * 最低含这个功能的档位 —— 「升级到标准版」这句话里的"标准版"就是它算出来的。
- * 逐档深浅的功能（模型档位上限）也照算：基础版有'0.5b'，所以要"更大"时
- * 它算出来还是基础版，那种情况由 upgradeHint 自己说清楚。
+ * 逐档深浅的功能（模型档位上限）也照算：基础版没有 AI，模型能力从标准版起。
  */
 export function requiredTierFor(key) {
   for (const id of TIER_IDS) {
@@ -111,13 +110,13 @@ export function bestLevelOf(key) {
  * ------------------------------------------------------------------------- */
 
 /** 由低到高。顺序即档次，比较大小靠它，**不要重排**（ModelRegistry 的 TIERS 同序）。 */
-export const MODEL_TIER_ORDER = ['light', 'plus', 'strong']
+export const MODEL_TIER_ORDER = ['plus', 'strong']
 
 /** `ai.modelTier` 的 level 字符串 → 那一档**能下到的最大模型档位 id** */
-export const MODEL_TIER_BY_LEVEL = { '0.5b': 'light', '4b': 'plus', unlimited: 'strong' }
+export const MODEL_TIER_BY_LEVEL = { unlimited: 'strong' }
 
 /** 模型档位的中文名（与 ModelRegistry.TIERS[].name 一致，见上面那条说明） */
-export const MODEL_TIER_NAMES = { light: '轻量档', plus: '增强档', strong: '强力档' }
+export const MODEL_TIER_NAMES = { plus: '增强档', strong: '强力档' }
 
 /** 模型档位在"由小到大"里的下标；认不出返回 -1（调用方据此"不猜"） */
 export function modelTierIndex(id) {
@@ -132,7 +131,7 @@ export function modelTierName(id) {
 /**
  * 这个授权档位**最多**能下到哪一档模型。
  * @param {string} tier 授权档位 id（basic/standard/pro/flagship；team 会归一化到 pro）
- * @returns {string|null} 'light'|'plus'|'strong'；档位认不出返回 null（调用方不猜）
+ * @returns {string|null} 'plus'|'strong'；档位认不出返回 null（调用方不猜）
  */
 export function maxModelTierFor(tier) {
   const lv = levelOf(tier, 'ai.modelTier')
