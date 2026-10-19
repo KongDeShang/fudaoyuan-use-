@@ -67,13 +67,13 @@ export function fixedReplyFor(intent, opts = {}) {
     case 'close':
       return pick(CLOSE, opts.seed)
     case 'identity':
-      return '我是辅导员工作平台的本地同事，回答基于本机数据。'
+      return '我是这个工作台里的本地同事，平时帮你查学生、班级和各类记录。'
     case 'capability':
-      return '我可以查学生档案、成绩、考勤、谈话、预警和待办，也能帮你生成确认卡。'
+      return '平时帮你查学生档案、成绩、考勤、谈话、预警和待办；要改记录时，我会先把改动整理成确认卡。'
     case 'usage':
-      return '你可以直接问“计算机1班成绩怎么样”，也可以先在顶部选班级。'
+      return '直接问就行，比如“计算机1班这次考勤怎么样”；也可以先在顶上选好班级。'
     case 'limits':
-      return '我可以查本机数据；写操作会先生成确认卡，确认后才会写入。'
+      return '查记录没问题；改数据会先让你确认，你没点头之前不会动。'
     default:
       return ''
   }

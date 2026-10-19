@@ -20,6 +20,7 @@ import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { routeQuestion } from '../src/renderer/src/utils/ai/router.js'
 import { inferFailureCode } from '../src/renderer/src/utils/ai/failureReason.js'
 import { buildFailureGuide } from '../src/renderer/src/utils/ai/failureGuide.js'
+import { countQuestions } from '../src/renderer/src/utils/ai/styleGuard.js'
 import { AI_EVAL_FULL_QUESTIONS } from '../tests/aiEvalFull.mjs'
 import {
   BASELINE_20_TURNS,
@@ -85,7 +86,7 @@ export function buildConversationBaseline() {
     engineeringTerms += countTerms(text, ENGINEERING_TERMS)
     if (text.includes(GENERIC_PHRASES[0])) genericFallbacks += 1
     if (text.includes(GENERIC_PHRASES[1]) || text.includes(GENERIC_PHRASES[2])) capabilityLists += 1
-    if ((text.match(/[？?]/g) || []).length > 1) multiQuestionAnswers += 1
+    if (countQuestions(text) > 1) multiQuestionAnswers += 1
     const opening = text.slice(0, 8)
     openingCounts[opening] = (openingCounts[opening] || 0) + 1
   }

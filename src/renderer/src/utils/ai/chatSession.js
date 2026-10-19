@@ -76,6 +76,7 @@ import { createTurnBudget } from './latencyBudget'
 import { progressFromEvent } from './progress'
 import { FAILURE_CODES, failureFor, inferFailureCode } from './failureReason'
 import { buildFailureGuide } from './failureGuide'
+import { isRejectingSuggestion, planConversation, renderReply } from './conversationDirector'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -838,7 +839,12 @@ export function guardCasualText(text, knownEntities = []) {
 
 /** 自由问答的 user prompt：背景对话只作指代参考，不要求模型复述 */
 export function buildCasualPrompt(question, history = []) {
-  const lines = ['请用中文直接回答这位高校辅导员的问题，语气自然、有条理：']
+  const lines = [
+    '请用中文直接回答这位高校辅导员的问题。像一个熟悉学生工作的同事：先接住问题，再给结论，必要时补一两句原因。',
+    '语气自然、温和、有自己的判断；不用客服腔，不背能力清单，不写大标题或编号，不为了热闹而卖萌。',
+    '不知道就直说，并给一个你能做到的下一步。不要编造学生、班级、数字或记录。',
+    '除非用户要求展开，回答控制在四句以内。'
+  ]
   if (Array.isArray(history) && history.length) {
     lines.push('前面的对话（只作背景，帮助理解指代，不要复述）：')
     lines.push(...history.map(h => `- ${h}`))
@@ -1642,6 +1648,30 @@ export async function sendMessage(text, opts = {}) {
       // 两件事给用户的东西完全不同，所以**必须由话术那一层决定**、界面只负责照做。
       tierGapAction = tierGap && (remedy === 'download' || remedy === 'upgrade') ? remedy : ''
     }
+  }
+
+  // v2.7.1 · B3：事实已经定型，最后只调整“怎么说”。
+  // 不参与数字、姓名、班级和检索结果；模型回答只做工程词/客服腔清理，
+  // 规则层数据回答才会补一句自然开场，且连续五轮不重复同一种开场。
+  const plan = planConversation({
+    question: q,
+    routeDecision,
+    answer,
+    history: priorMessages,
+    viaModel,
+    context: aiContext
+  })
+  const styledText = renderReply(answer.text, { ...plan, id: answer.id }, priorMessages, turn)
+  if (styledText && styledText !== answer.text) {
+    answer = {
+      ...answer,
+      text: styledText,
+      plain: styledText.split('\n').filter(Boolean).join('；'),
+      replyPlan: plan
+    }
+  }
+  if (isRejectingSuggestion(q) && Array.isArray(answer.suggest) && answer.suggest.length) {
+    answer = { ...answer, suggest: [] }
   }
 
   // 这一轮吸收进长期记忆（第 4 期 4c）：抽的是**用户说过的**班级/学生/主题，

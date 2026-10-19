@@ -68,7 +68,7 @@ export function quickAnswer(question, store, now = new Date()) {
     const g = greetingByHour(now.getHours())
     const nm = userName(store)
     return assembleAnswer('greeting', '问候', {
-      lines: [nm ? `${g}，${nm}！有什么可以帮你的？` : `${g}！有什么可以帮你的？`],
+      lines: [nm ? `${g}，${nm}！今天想先看哪件事？` : `${g}！今天想先看哪件事？`],
       refs: [],
       narratable: false,
       suggest: [
@@ -79,12 +79,12 @@ export function quickAnswer(question, store, now = new Date()) {
   }
 
   // ② 能力介绍
-  if (/(你能干什么|你会什么|你能做什么|你有什么功能|你能帮我做什么|你能做哪些|你会哪些|怎么用你|你会干啥|你能干啥)/.test(q)) {
+  if (/(你能干什么|你会什么|你能做什么|你有什么功能|你能帮我做什么|你可以做什么|你可以干什么|你都可以干什么|你能做哪些|你会哪些|怎么用你|你会干啥|你能干啥|你都会啥)/.test(q)) {
     return assembleAnswer('capability', '我能做什么', {
       lines: [
-        '我能直接答本机数据：学生信息、成绩、考勤、谈话、预警、待办、就业，以及各登记类的统计与记录条数。',
-        '也可以一句话问几件事，比如「成绩和考勤都怎么样」。',
-        '让我登记或修改记录时，会先给你确认，不直接改数据。'
+        '平时就帮你查学生档案、成绩、考勤、谈话、预警和待办，也能做各栏目的记录统计。',
+        '一句话问几件事也行，比如「成绩和考勤都怎么样」。',
+        '要登记或修改记录时，我会先让你确认；你没点头之前，数据不会动。'
       ],
       refs: [],
       narratable: false,
@@ -120,7 +120,7 @@ export function quickAnswer(question, store, now = new Date()) {
   // ④ 身份 / 时间
   if (AI_IDS.has(b)) {
     return assembleAnswer('identity', '我是谁', {
-      lines: ['我是辅导员工作平台内置的本地 AI 助手，回答都在本机算出，默认不联网、不上传。'],
+      lines: ['我是这个工作台里的本地助手，平时帮你查学生、班级和各类记录。数据都在你这台电脑上，不联网，也不会上传。'],
       refs: [],
       narratable: false,
       suggest: [{ label: '你能做什么', text: '你能干什么' }]

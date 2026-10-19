@@ -33,11 +33,14 @@ describe('基础问题秒答', () => {
     expect(a.text).toContain('孔德尚')
   })
 
-  it('能力介绍：你能干什么 简短列能力，不落 help', () => {
-    const a = answerQuestion('你能干什么', makeStore())
-    expect(a.id).toBe('capability')
-    expect(a.text).toContain('学生信息')
-    expect(a.text).toContain('统计')
+  it('能力介绍：你能干什么 / 你可以干什么 简短列能力，不落 help', () => {
+    for (const q of ['你能干什么', '你可以干什么']) {
+      const a = answerQuestion(q, makeStore())
+      expect(a.id, q).toBe('capability')
+      expect(a.text, q).toContain('学生档案')
+      expect(a.text, q).toContain('统计')
+      expect(a.text, q).not.toContain('本机数据')
+    }
   })
 
   it('班级数：我带了几个班 报出班数并列出班名', () => {
@@ -67,10 +70,11 @@ describe('基础问题秒答', () => {
     expect(a.text).toContain('还不认识你')
   })
 
-  it('身份：你是谁 说清自己是本机 AI 助手', () => {
+  it('身份：你是谁 说清自己是本地工作助手', () => {
     const a = answerQuestion('你是谁', makeStore())
     expect(a.id).toBe('identity')
-    expect(a.text).toContain('本地 AI 助手')
+    expect(a.text).toContain('本地助手')
+    expect(a.text).toContain('不联网')
   })
 
   it('时间：现在几点 / 今天几号 秒回', () => {

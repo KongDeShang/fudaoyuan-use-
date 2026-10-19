@@ -1,8 +1,8 @@
 {
   "schema": "ai-conversation-baseline-v1",
-  "capturedAt": "2026-10-19T05:45:42.571Z",
+  "capturedAt": "2026-10-19T05:51:06.789Z",
   "version": "2.7.0",
-  "commit": "36047a0",
+  "commit": "88184ee",
   "totalQuestions": 325,
   "roleSeeds": 30,
   "failureSeeds": 30,
@@ -30,10 +30,10 @@
     "fallback": 15,
     "write": 9
   },
-  "engineeringTerms": 3,
+  "engineeringTerms": 0,
   "genericFallbacks": 0,
-  "capabilityLists": 3,
-  "multiQuestionAnswers": 4,
+  "capabilityLists": 0,
+  "multiQuestionAnswers": 0,
   "repeatedOpenings": [
     {
       "opening": "张伟 · 计算机",

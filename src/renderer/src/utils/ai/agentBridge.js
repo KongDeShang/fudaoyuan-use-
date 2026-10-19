@@ -41,6 +41,7 @@ export function buildReflectPrompt({ question = '', observations = [], badText =
     .join('\n')
   return [
     '请只根据下面这些本机工具结果，重新写一段简短中文回答。',
+    '像一个熟悉学生工作的同事：先给结论，再补必要细节；语气自然，不写大标题，不用客服腔。',
     '不要添加工具结果里没有的数字、姓名或结论。只输出回答正文，不要解释过程。',
     reasons.length ? `上一版的问题：${reasons.join('；')}` : '',
     badText ? `上一版回答（仅供参考问题位置）：${String(badText).slice(0, 600)}` : '',

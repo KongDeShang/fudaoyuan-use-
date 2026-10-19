@@ -49,7 +49,7 @@ const GREETING_RE = /^(你好|您好|在吗|嗨|哈喽|hello|hi|早上好|上午
 const THANKS_RE = /^(谢谢|感谢|辛苦了|多谢)[！!。.,，\s]*$/
 const CLOSE_RE = /^(先这样|再见|回头聊|没事了|好的，先这样)[！!。.,，\s]*$/
 const IDENTITY_RE = /^(你是谁|你是什么|介绍一下你自己)/
-const CAPABILITY_RE = /你现在能(?:帮我)?做什么|你能干什么|你会什么|你能帮我做什么|你能做什么|你能查到?哪些(?:东西|信息)?|你都能查什么|你都能做什么|你(?:们)?能查.{0,8}吗/
+const CAPABILITY_RE = /你现在能(?:帮我)?做什么|你能干什么|你会什么|你能帮我做什么|你可以做什么|你可以干什么|你都可以干什么|你能做什么|你能查到?哪些(?:东西|信息)?|你都能查什么|你都能做什么|你(?:们)?能查.{0,8}吗/
 const USAGE_RE = /这个软件怎么用|怎么用这个系统|我该从哪开始|怎么开始用/
 const LIMITS_RE = /你能改数据吗|能改数据吗|会不会改数据|能写数据库吗|能直接修改吗/
 
@@ -199,7 +199,7 @@ export function routeQuestion(question, opts = {}) {
       route: ROUTES.answer,
       intent: 'capability',
       reasons: ['角色能力问题'],
-      directReply: '我可以查本机数据、整理结果和生成确认卡；你负责确认对象、范围和是否写入。',
+      directReply: '我能帮你查学生、成绩、考勤这些记录，也能把要改的内容先整理成确认卡；最后写不写，由你点头。',
       budget: BUDGETS.answer
     }
   }
