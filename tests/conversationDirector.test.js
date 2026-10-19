@@ -24,6 +24,15 @@ describe('B3 自然表达与会话策略', () => {
     expect(styleViolations(r.text)).toEqual([])
   })
 
+  it('清掉“帮你梳理查询步骤”“还有其他问题”这类客服式收尾', () => {
+    const raw = '这个要回工作台查。需要我帮你梳理一下查询的步骤吗？需要我帮你定位入口吗？如果还有其他问题，也可以随时告诉我。'
+    const r = guardStyle(raw)
+    expect(r.text).toBe('这个要回工作台查。')
+    expect(r.text).not.toContain('梳理')
+    expect(r.text).not.toContain('定位')
+    expect(r.text).not.toContain('还有其他问题')
+  })
+
   it('数据回答会有一句自然承接，模型回答不硬加前缀', () => {
     const decision = { route: 'rule-query', objects: { className: '计算机1班' } }
     const answer = dataAnswer(decision, '已录入 4 条成绩，平均得分率 71.9%。')

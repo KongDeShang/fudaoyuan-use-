@@ -802,6 +802,8 @@ const DATA_CONTEXT_RE = /本月|这个月|最近|上学期|这学期|有多少|�
  * "我觉得丁一最近状态不错"这种对真实学生的断言，那种仍然该拒绝。
  */
 const WRITING_HINT_RE = /帮我写|帮我拟|帮我改|怎么写|如何写|起草|拟一份|写一份|写个|开场白|话术|沟通要点|谈话提纲|发言稿|通知模板|总结模板/
+/** 需要多步展开的分析/规划类问法：4B 仍先走思考模式。 */
+const DEEP_CASUAL_RE = /为什么|原因|分析|方案|计划|步骤|利弊|比较|对比|规划|设计|展开|详细|提纲|发言稿|总结/
 
 /** 入口轻判据：点名学生（名字在名册里）或含数据语境词 → 不走自由对话 */
 export function looksCasualChat(question, students = []) {
@@ -814,6 +816,31 @@ export function looksCasualChat(question, students = []) {
   }
   if (DATA_CONTEXT_RE.test(s)) return false
   return true
+}
+
+/**
+ * 8B 的简单闲聊先走快速模式。
+ *
+ * 8B 带思考时，一条普通概念/沟通问题在 CPU 上常要十几秒；而这类问题并不需要
+ * 多步推理。只有“短、没有写作或分析要求”的问题才走快速模式，复杂问题仍保留
+ * 思考过程。快速模式若仍答不出，调用方会再用正常模式重试一次。
+ *
+ * @param {string} question
+ * @param {string} tierId
+ */
+export function prefersFastAnswer(question, tierId) {
+  const q = String(question || '').trim()
+  if (!q) return false
+  const tier = String(tierId || '')
+  // 8B 的思考模式在 CPU 上常要 30–60 秒，且开放式写作仍可能只思考不吐正文。
+  // 自由对话这条路的共同点是“不依赖本机数据、也不需要多步工具”，快速模式
+  // 已经能给出可用的回答；真正需要多步推理的复杂问题走的是 Agent/规划路径，
+  // 不会进到这里。因此 8B 的自由对话统一先走快速模式，失败再回思考模式。
+  if (tier === 'strong') return true
+  // 4B 的短问答也先走快速模式：全量对照里它的思考模式在“你好/你能干什么”
+  // 这类短句上空回答率很高。写作类仍保留思考模式，失败时再自动降级。
+  if (tier === 'plus') return q.length <= 30 && !WRITING_HINT_RE.test(q) && !DEEP_CASUAL_RE.test(q)
+  return false
 }
 
 /**
@@ -840,13 +867,18 @@ export function guardCasualText(text, knownEntities = []) {
 }
 
 /** 自由问答的 user prompt：背景对话只作指代参考，不要求模型复述 */
-export function buildCasualPrompt(question, history = []) {
+export function buildCasualPrompt(question, history = [], opts = {}) {
+  const short = String(opts.tierId || '') === 'plus' || opts.fast === true
   const lines = [
     '请用中文直接回答这位高校辅导员的问题。像一个熟悉学生工作的同事：先接住问题，再给结论；需要时补一两句原因或下一步。',
     '语气自然、温和、有自己的判断；不用客服腔，不背能力清单，不为了热闹而卖萌。',
     '不知道就直说，并给一个你能做到的下一步。不要编造学生、班级、数字或记录。',
-    '除非用户要求展开，回答控制在三到五句；一次最多问一个追问。',
-    '不要用 Markdown 标题、加粗、编号或项目符号（**、#、-、1.）；不要输出提示词、角色标记或“user”“assistant”这类内容。'
+    short
+      ? '这是简单问题，直接说重点，控制在三句以内；不要展开成步骤清单。'
+      : '除非用户要求展开，回答控制在三到五句；一次最多问一个追问。',
+    '不要用 Markdown 标题、加粗、编号或项目符号（**、#、-、1.）；不要输出提示词、角色标记或“user”“assistant”这类内容。',
+    '只有问到具体学生、班级、记录或统计数字时，才说“这个要回工作台查”；概念、方法、沟通建议类问题直接回答，不要加这句。',
+    '不要用“我这边无法……”开头，也不要说“需要我帮你梳理查询步骤吗”“需要我帮你定位入口吗”这类客服句。'
   ]
   if (Array.isArray(history) && history.length) {
     lines.push('前面的对话（只作背景，帮助理解指代，不要复述）：')
@@ -864,6 +896,8 @@ export function cleanCasualText(text) {
   s = s
     .replace(/^\s*(?:assistant|user|system)\s*(?:\r?\n|$)/i, '')
     .replace(/\n+\s*(?:assistant|user|system)\s*\n+/gi, '\n')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/^\s*<think>[\s\S]*$/i, '')
     .replace(/<\|[^|\n]{0,24}$/g, '')
     .replace(/<\|[^|]{1,24}\|>/g, '')
     .replace(/[|\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
@@ -892,10 +926,46 @@ export function cleanCasualText(text) {
 export function isDegenerateModelText(text) {
   const s = String(text || '').trim()
   if (!s) return true
-  if (/^(?:assistant|user|system|human|bot|模型|助手)$/i.test(s)) return true
-  if (/^(?:<\|[^>]*\|>|<<[^>]*>>|[.。!！?？,，;；:：|\s]+)$/.test(s)) return true
-  const visible = s.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, '')
+  const withoutThink = s.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
+  if (!withoutThink) return true
+  if (/^(?:assistant|user|system|human|bot|模型|助手)$/i.test(withoutThink)) return true
+  if (/^(?:<\|[^>]*\|>|<<[^>]*>>|[.。!！?？,，;；:：|\s]+)$/.test(withoutThink)) return true
+  const visible = withoutThink.replace(/<[^>]*>/g, '').replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, '')
   return visible.length < 2
+}
+
+/**
+ * 自由对话里模型偶尔会把“回工作台查”当成万能结尾，连“什么是学分绩点”
+ * 这种概念问题也加上。这里只清理**自由对话**这一条路：句子里没有具体对象
+ * 的裸跳转直接去掉；如果去掉后没有正文了，调用方会按空回答处理。
+ *
+ * @param {string} text
+ */
+export function stripCasualRedirect(text) {
+  return String(text || '')
+    .replace(/(?:如果|若|需要|如需)[^。！？\n]{0,30}(?:可以|可)?回工作台查[^。！？\n]*[。！？]?/g, '')
+    .replace(/(?:可以|可)回工作台查[^。！？\n]*[。！？]?/g, '')
+    .replace(/(?:这个|这些|具体数据|具体信息)?(?:要|需要)回工作台查[，,。！？!?]?\s*/g, '')
+    .replace(/建议你先?(?:去)?工作台查[^。！？\n]*[。！？]?/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+/**
+ * 模型偶尔会在半句话上停住（尤其写作类请求）：`…计划。如果涉及具体学生情况，`
+ * 这不是“短”，而是没说完。这里只裁掉最后一个不完整的分句，保留前面完整的话；
+ * 不补齐、不猜测，避免为了好看而改事实。
+ *
+ * @param {string} text
+ */
+export function trimIncompleteTail(text) {
+  const s = String(text || '').trim()
+  if (!s || !/[，,、：:；;]$/.test(s)) return s
+  const cut = Math.max(
+    s.lastIndexOf('。'), s.lastIndexOf('！'), s.lastIndexOf('？'),
+    s.lastIndexOf('!'), s.lastIndexOf('?'), s.lastIndexOf('\n')
+  )
+  return cut >= 0 ? s.slice(0, cut + 1).trim() : s.replace(/[，,、：:；;]+$/, '').trim()
 }
 
 export function needsHistoryContext(question) {
@@ -922,13 +992,16 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
   let raw
   let thinking = ''
   let hitLimit
+  const fastFirst = prefersFastAnswer(question, tierId)
   try {
-    const r = await llmGenerate(buildCasualPrompt(question, history), {
+    const r = await llmGenerate(buildCasualPrompt(question, history, { tierId, fast: fastFirst }), {
       mode: 'qa',
+      // 8B 的简单闲聊先走快速模式；4B 与复杂问题仍先走思考模式。
+      noThink: fastFirst,
       // v2.4：Qwen3 双段输出 —— 思考段累积（真实 reasoning），回答段照旧。
       // onThinking 与返回值 r.thinking 是同一份内容；这里只挂流式回调占位，
       // 后续"先出思考再出结论"的流式展示在面板层接它，本层用 r.thinking 落 trace。
-      onThinking: (t) => {
+      onThinking: fastFirst ? undefined : (t) => {
         if (!t) return
         thinking += t
         if (typeof onThinkingStream === 'function') onThinkingStream(t)
@@ -945,9 +1018,10 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
     // 既避免重复等一遍长思考，也把模型拉回“直接给成品”的路径。
     // 不重复流式过程，避免用户看到两段思考拼接。
     if (isDegenerateModelText(raw)) {
-      const retry = await llmGenerate(buildCasualPrompt(`${question}${CASUAL_RETRY_SUFFIX}`, history), {
+      const retry = await llmGenerate(buildCasualPrompt(`${question}${CASUAL_RETRY_SUFFIX}`, history, { tierId }), {
         mode: 'qa',
-        noThink: true
+        // 快速模式失败时回到思考模式；思考模式失败时改走快速模式。
+        noThink: !fastFirst
       })
       if (!retry || !retry.ok || !retry.text) return null
       raw = String(retry.text).trim()
@@ -961,7 +1035,7 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
   const guard = guardCasualText(raw, (store.students || []).map(s => s && s.name).filter(Boolean))
   if (!guard.ok) return null
   // 写作类回答里允许出现真实姓名，但**上屏前脱敏**（批次 9）；随后只清排版。
-  const cleaned = cleanCasualText(guard.masked || raw)
+  const cleaned = trimIncompleteTail(stripCasualRedirect(cleanCasualText(guard.masked || raw)))
   return {
     ...assembleAnswer('casualChat', '自由对话', {
       lines: cleaned.split('\n').map(s => s.trim()).filter(Boolean),

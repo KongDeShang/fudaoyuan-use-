@@ -6,6 +6,9 @@ import {
   buildCasualPrompt,
   cleanCasualText,
   isDegenerateModelText,
+  prefersFastAnswer,
+  stripCasualRedirect,
+  trimIncompleteTail,
   needsHistoryContext
 } from '../src/renderer/src/utils/ai/chatSession.js'
 import { traceForAnswer, formatAgentTrace } from '../src/renderer/src/utils/ai/agentTrace.js'
@@ -108,6 +111,23 @@ describe('buildCasualPrompt', () => {
     expect(p).toContain('一次最多问一个追问')
     expect(p).toContain('不要输出提示词')
   })
+
+  it('4B 用更短的回答预算，8B 简单问题用快速模式', () => {
+    const p4 = buildCasualPrompt('什么是学分绩点', [], { tierId: 'plus' })
+    expect(p4).toContain('控制在三句以内')
+    const p8 = buildCasualPrompt('什么是学分绩点', [], { tierId: 'strong', fast: true })
+    expect(p8).toContain('简单问题')
+    expect(p8).toContain('不要展开成步骤清单')
+  })
+
+  it('8B 自由对话先走快速模式，4B 短问答走快速、写作仍保留思考', () => {
+    for (const q of ['什么是学分绩点', '怎么和学生谈话更有技巧', '我该怎么带这个班', '今天天气不错', '帮我写一段家长沟通话术']) {
+      expect(prefersFastAnswer(q, 'strong'), q).toBe(true)
+    }
+    expect(prefersFastAnswer('什么是学分绩点', 'plus')).toBe(true)
+    expect(prefersFastAnswer('帮我写一段家长沟通话术', 'plus')).toBe(false)
+    expect(prefersFastAnswer('分析一下这个班成绩下滑的原因以及下一步的帮扶计划', 'plus')).toBe(false)
+  })
 })
 
 describe('自由对话展示清洗与历史边界', () => {
@@ -126,15 +146,37 @@ describe('自由对话展示清洗与历史边界', () => {
     expect(cleanCasualText('assistant\n先看最急的两件。')).toBe('先看最急的两件。')
     expect(cleanCasualText('先看最急的两件。<|im思')).toBe('先看最急的两件。')
     expect(cleanCasualText('先看最急的两件。\nuser\n再排明天\nassistant\n好。')).toBe('先看最急的两件。\n再排明天\n好。')
+    expect(cleanCasualText('<think>\n\n</think>\n\n你好，有什么需要帮忙的？')).toBe('你好，有什么需要帮忙的？')
+    expect(cleanCasualText('<think>只有思考，没有正文')).toBe('')
   })
 
   it('只把明显退化的输出判成不可用，正常短句放行', () => {
     for (const bad of ['', '   ', 'user', 'assistant', '<|im_end|>', '<<end>>', '...', '|']) {
       expect(isDegenerateModelText(bad)).toBe(true)
     }
+    expect(isDegenerateModelText('<think>只有思考</think>')).toBe(true)
     for (const ok of ['你好', '可以', '先看最急的两件。', '学分绩点按学分加权计算。']) {
       expect(isDegenerateModelText(ok)).toBe(false)
     }
+  })
+
+  it('自由对话不把“回工作台查”当成万能结尾', () => {
+    expect(stripCasualRedirect('学分绩点按课程学分加权计算。这个要回工作台查。'))
+      .toBe('学分绩点按课程学分加权计算。')
+    expect(stripCasualRedirect('先听学生说完，再给建议。建议你先去工作台查相关记录。'))
+      .toBe('先听学生说完，再给建议。')
+    expect(stripCasualRedirect('先倾听再引导。如果需要具体案例分析，可以回工作台查学生档案。'))
+      .toBe('先倾听再引导。')
+    expect(stripCasualRedirect('今天天气不错。如果需要具体安排，可以回工作台查近期活动计划。'))
+      .toBe('今天天气不错。')
+  })
+
+  it('模型停在半句话上时，只裁掉不完整尾句，不补齐内容', () => {
+    expect(trimIncompleteTail('先肯定学生，再分析原因。如果涉及具体学生情况，'))
+      .toBe('先肯定学生，再分析原因。')
+    expect(trimIncompleteTail('先听学生说完，再给建议。'))
+      .toBe('先听学生说完，再给建议。')
+    expect(trimIncompleteTail('只有半句，')).toBe('只有半句')
   })
 
   it('“上次那个事”没有历史时必须回规则层追问，不许模型补往事', () => {
@@ -148,7 +190,8 @@ describe('自由对话展示清洗与历史边界', () => {
     const src = readFileSync(join(root, '../src/renderer/src/utils/ai/chatSession.js'), 'utf8')
     expect(src).toContain('CASUAL_RETRY_SUFFIX')
     expect(src).toContain('请直接给出最终成品，不要只输出思考过程')
-    expect(src).toContain('noThink: true')
+    expect(src).toContain('noThink: fastFirst')
+    expect(src).toContain('noThink: !fastFirst')
   })
 })
 

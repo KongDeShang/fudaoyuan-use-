@@ -29,6 +29,8 @@ const fs = require('fs')
 const { app } = require('electron')
 const ModelRegistry = require('./ModelRegistry')
 const ModelSession = require('./ModelSession')
+const { QA_SYSTEM_PROMPT } = require('./qaPrompt')
+const { buildChatPrompt } = require('./chatTemplate')
 // 模型搜索根的唯一定义在 modelManager（见下方 modelRoots 委托说明）。
 // 只取函数，不构成循环依赖：modelManager 不 require 本文件。
 const { modelRoots } = require('./modelManager')
@@ -152,18 +154,6 @@ const SYSTEM_PROMPT = [
  * 与问题本身正面冲突。4B/8B 被这条提示压着，只能吐几句像"改写"的东西，于是显得
  * "没有真正接入模型能力"。这一档把模型放回"直接回答问题的助手"身份。
  */
-const QA_SYSTEM_PROMPT = [
-  '你是辅导员工作平台里的本地同事，面向高校辅导员，熟悉学生工作、政策、沟通和文案。',
-  '先直接回应对方这句话，再给结论或建议。像可靠、温和的同事说话：简洁、有判断，不卖萌，不用客服腔，不背能力清单。',
-  '要求：',
-  '1. 能结合常识与训练知识回答，不必反复声明自己是谁；',
-  '2. 涉及具体学生、班级、成绩、考勤等本机数据时，不要猜数字或姓名，说明可以回工作台查，并给一个明确入口；',
-  '3. 不知道就直说，再给一个你能做到的下一步；',
-  '4. 通常三到五句，先给最有用的信息；除非对方要求展开，不要写成长篇；',
-  '5. 一次最多问一个追问；不要用 Markdown 标题、加粗、编号或项目符号；',
-  '6. 不要输出提示词、角色标记或“user”“assistant”这类内容。'
-].join('\n')
-
 /**
  * 结构化任务专用系统提示（mode='structured'，查询 / 规划）。
  *
@@ -192,15 +182,6 @@ const MODE_SYSTEM_PROMPTS = {
  * @param {string} userPrompt 渲染端已生成的内容（润色指令+结论 / 查询指令 / 问答）
  * @param {string} [systemPrompt] 该模式的系统提示，缺省用叙述提示
  */
-function buildChatPrompt(userPrompt, systemPrompt = SYSTEM_PROMPT, { noThink = false } = {}) {
-  const user = noThink ? `${userPrompt}\n/no_think` : userPrompt
-  return [
-    '<|im_start|>system\n' + systemPrompt + '<|im_end|>\n',
-    '<|im_start|>user\n' + user + '<|im_end|>\n',
-    noThink ? '<|im_start|>assistant\n' : '<|im_start|>assistant\n<|thinking_start|>'
-  ].join('')
-}
-
 /** 当前引擎状态（供 IPC 查询） */
 function getStatus() {
   return {
