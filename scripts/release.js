@@ -136,7 +136,7 @@ if (stable.length) {
 
 if (foreign.length) {
   console.warn(`⚠️ ${OUT}/ 里有不属于 v${VERSION} 的安装包：${foreign.join('、')}`)
-  console.warn(`   上传命令用的是 ${OUT}/*.exe —— 不删掉的话，Release 里会混进上一个版本。`)
+  console.warn('   发布说明里的上传命令已按版本号点名；不要改成通配符，否则会混进旧版本。')
 }
 
 /**
@@ -249,7 +249,7 @@ const notes = [
   '',
   '```',
   `gh release create v${VERSION} --repo ${repo || '<owner>/<repo>'} --notes-file RELEASE_NOTES.md \\`,
-  `  ${OUT}/*.exe ${OUT}/latest.yml ${OUT}/*.exe.blockmap`,
+  `  ${OUT}/edu-workbench-${VERSION}-setup.exe ${OUT}/latest.yml ${OUT}/edu-workbench-${VERSION}-setup.exe.blockmap`,
   '```',
   '',
   '- 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；',

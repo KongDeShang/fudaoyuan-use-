@@ -87,7 +87,10 @@ git push
 
 ```bash
 gh release create v<版本> --repo KongDeShang/fudaoyuan-releases \
-  --notes-file RELEASE_NOTES.md release/*.exe release/latest.yml release/*.exe.blockmap
+  --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-<版本>-setup.exe \
+  release/latest.yml \
+  release/edu-workbench-<版本>-setup.exe.blockmap
 ```
 - 发布后：**老用户**启动应用自动检查更新并差分下载；**新用户**直接给安装包直链：
   `https://github.com/KongDeShang/fudaoyuan-releases/releases/download/v<版本>/edu-workbench-<版本>-setup.exe`
