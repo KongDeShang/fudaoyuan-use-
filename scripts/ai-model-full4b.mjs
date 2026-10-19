@@ -4,7 +4,7 @@
  * 版权所有 · All rights reserved
  * ================================================== */
 /**
- * v2.7.1 · 1000 问 × Qwen3-4B 全量对照。
+ * v2.7.1 · 1000 问 × 本地模型全量对照（4B / 8B 可通过环境变量切换）。
  *
  * 该脚本把同一批 1000 条问法分别交给：
  *   · 规则层 answerQuestion（事实标准）；
@@ -28,9 +28,15 @@ const require = createRequire(import.meta.url)
 const ModelSession = require('../src/main/llm/ModelSession.js')
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const OUT = join(ROOT, 'tests', 'fixtures', 'aiModelFull4B.json')
+const OUT = process.env.EDU_MODEL_OUT
+  ? resolve(ROOT, process.env.EDU_MODEL_OUT)
+  : join(ROOT, 'tests', 'fixtures', 'aiModelFull4B.json')
 const LIMIT = Math.max(1, Math.min(1000, Number(process.env.EDU_MODEL_LIMIT) || 1000))
 const MAX_TOKENS = Math.max(128, Number(process.env.EDU_MODEL_MAX_TOKENS) || 384)
+const MODEL_TIER = process.env.EDU_MODEL_TIER || 'plus'
+const MODEL_LABEL = process.env.EDU_MODEL_LABEL || 'Qwen3-4B-Q4_K_M'
+const MODEL_SCHEMA = process.env.EDU_MODEL_SCHEMA || 'ai-model-full4b-v1'
+const NO_THINK = process.env.EDU_MODEL_NO_THINK === '1'
 const MODEL_PATH = process.env.EDU_MODEL_PATH || join(
   process.env.APPDATA || '',
   'edu-workbench',
@@ -49,8 +55,8 @@ const SYSTEM = [
 function buildPrompt(question) {
   return [
     `<|im_start|>system\n${SYSTEM}<|im_end|>\n`,
-    `<|im_start|>user\n${question}<|im_end|>\n`,
-    '<|im_start|>assistant\n<|thinking_start|>'
+    `<|im_start|>user\n${question}${NO_THINK ? ' /no_think' : ''}<|im_end|>\n`,
+    NO_THINK ? '<|im_start|>assistant\n' : '<|im_start|>assistant\n<|thinking_start|>'
   ].join('')
 }
 
@@ -62,6 +68,7 @@ function cleanAnswer(text) {
   return s
     .replace(/(?:<<\/?end>>\.?(?:end\.)?|\.end\.)+/gi, '')
     .replace(/<\|[^|]{1,20}\|>/g, '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
     .replace(/^#{1,6}\s*/gm, '')
     .replace(/^\s*>\s*/gm, '')
@@ -72,6 +79,33 @@ function cleanAnswer(text) {
     .replace(/\s+assistant\s*$/i, '')
     .replace(/[<>]+$/g, '')
     .trim()
+}
+
+async function generateForBenchmark(session, question, signal, onFirstToken) {
+  const prompt = buildPrompt(question)
+  if (!NO_THINK) {
+    return session.generate(prompt, onFirstToken, signal, { maxTokens: MAX_TOKENS })
+  }
+  const started = Date.now()
+  let first = 0
+  const res = await session.completion.generateCompletionWithMeta(prompt, {
+    maxTokens: MAX_TOKENS,
+    temperature: 0.2,
+    topP: 0.9,
+    customStopTriggers: ['<|im_end|>'],
+    signal,
+    onTextChunk: () => {
+      if (!first) {
+        first = Date.now() - started
+        onFirstToken()
+      }
+    }
+  })
+  return {
+    ok: true,
+    text: cleanAnswer(res.response),
+    hitLimit: !!(res.metadata && res.metadata.stopReason === 'maxTokens')
+  }
 }
 
 function pct(n, d) {
@@ -154,7 +188,7 @@ async function main() {
   const startedAt = prior?.startedAt || new Date().toISOString()
   const session = new ModelSession()
   const loadStart = Date.now()
-  await session.load({ id: 'plus', contextSize: 2048, maxTokens: MAX_TOKENS, temperature: 0.2 }, MODEL_PATH)
+  await session.load({ id: MODEL_TIER, contextSize: 2048, maxTokens: MAX_TOKENS, temperature: 0.2 }, MODEL_PATH)
   const loadMs = Date.now() - loadStart
   const startedLoop = Date.now()
 
@@ -166,9 +200,9 @@ async function main() {
     let firstTokenMs = 0
     let generated
     try {
-      generated = await session.generate(buildPrompt(c.question), () => {
+      generated = await generateForBenchmark(session, c.question, controller.signal, () => {
         if (!firstTokenMs) firstTokenMs = Date.now() - start
-      }, controller.signal, { maxTokens: MAX_TOKENS })
+      })
     } catch (error) {
       generated = { ok: false, error: error && error.message ? error.message : String(error) }
     } finally {
@@ -213,9 +247,10 @@ async function main() {
       const rate = elapsed / Math.max(1, results.length)
       const etaMs = rate * (LIMIT - results.length)
       const partial = {
-        schema: 'ai-model-full4b-v1',
+        schema: MODEL_SCHEMA,
         status: results.length >= LIMIT ? 'COMPLETED' : 'RUNNING',
-        model: 'Qwen3-4B-Q4_K_M',
+        model: MODEL_LABEL,
+        noThink: NO_THINK,
         modelPath: MODEL_PATH,
         maxTokens: MAX_TOKENS,
         limit: LIMIT,
@@ -233,9 +268,10 @@ async function main() {
 
   await session.dispose()
   const report = {
-    schema: 'ai-model-full4b-v1',
+    schema: MODEL_SCHEMA,
     status: 'COMPLETED',
-    model: 'Qwen3-4B-Q4_K_M',
+    model: MODEL_LABEL,
+    noThink: NO_THINK,
     modelPath: MODEL_PATH,
     maxTokens: MAX_TOKENS,
     limit: LIMIT,
@@ -251,9 +287,9 @@ async function main() {
 
 main().catch((error) => {
   const failed = loadCheckpoint() || {
-    schema: 'ai-model-full4b-v1',
+    schema: MODEL_SCHEMA,
     status: 'FAILED',
-    model: 'Qwen3-4B-Q4_K_M',
+    model: MODEL_LABEL,
     modelPath: MODEL_PATH,
     limit: LIMIT,
     results: []

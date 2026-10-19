@@ -24,10 +24,11 @@ describe('B8 真实 4B 小样本', () => {
     }
   })
 
-  it('文档明确写出 8B、1000 问全量和人工盲测尚未完成', () => {
+  it('文档明确写出 8B 快速模式全量完成，但思考模式与人工盲测仍未完成', () => {
     const doc = readFileSync(join(root, '../docs/ai-model-sample-v2.7.1.md'), 'utf8')
     expect(doc).toContain('8B')
-    expect(doc).toContain('1000 问 × 4B 全量对照：未执行')
+    expect(doc).toContain('1000 问 × 4B 全量对照：已完成')
+    expect(doc).toContain('8B 快速模式全量对照：已完成')
     expect(doc).toContain('3 名真实使用者盲测：pending')
     expect(doc).toContain('不能宣称')
   })

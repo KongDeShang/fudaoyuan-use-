@@ -2,11 +2,12 @@
   "schema": "ai-model-full4b-v1",
   "status": "COMPLETED",
   "model": "Qwen3-4B-Q4_K_M",
+  "noThink": false,
   "modelPath": "C:\\Users\\kong\\AppData\\Roaming\\edu-workbench\\models\\plus\\Qwen3-4B-Q4_K_M.gguf",
   "maxTokens": 384,
   "limit": 1000,
   "startedAt": "2026-10-19T06:28:36.594Z",
-  "updatedAt": "2026-10-19T11:32:02.285Z",
+  "updatedAt": "2026-10-19T13:19:54.162Z",
   "loadMs": 4017,
   "summary": {
     "total": 1000,
