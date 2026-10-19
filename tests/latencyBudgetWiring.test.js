@@ -48,7 +48,8 @@ describe('回答预算接线', () => {
     expect(answer).toBeTruthy()
     expect(answer.turnId).toBe(1)
     expect(answer.partial).toBe(true)
-    expect(answer.partialNote).toContain('时间上限')
+    expect(answer.partialNote).toContain('模型分析先停下了')
+    expect(answer.partialNote).toContain('已经查到的结果')
     expect(answer.authority.length).toBeGreaterThan(0)
     expect(getAiTelemetry().at(-1)).toMatchObject({
       turnId: answer.turnId,

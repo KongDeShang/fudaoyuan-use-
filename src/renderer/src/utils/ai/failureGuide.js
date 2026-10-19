@@ -131,8 +131,11 @@ function alternativeFor(code, { student, className, topicRule, topic }) {
   if (code === FAILURE_CODES.needsStrongerModel) {
     return { line: '可以先把问题缩小到一个人或一个班，再问一次。', action: null }
   }
-  if (code === FAILURE_CODES.toolFailed || code === FAILURE_CODES.timeout) {
+  if (code === FAILURE_CODES.toolFailed) {
     return { line: '可以重试这次读取，或者先换一个更小的范围。', action: { type: 'retry', label: '重试', route: '' } }
+  }
+  if (code === FAILURE_CODES.timeout) {
+    return { line: '可以再试一次，或者把问题拆小一点。', action: { type: 'retry', label: '再试一次', route: '' } }
   }
   if (code === FAILURE_CODES.securityBlocked) {
     return { line: '如果是正常查询，说清学生或班级和要查的记录即可。', action: null }
@@ -198,7 +201,7 @@ function reasonFor(code, { student, className, topicRule, topic, missing, questi
   if (code === FAILURE_CODES.modelNotReady) return '本地模型还在加载，这句话先不硬猜。'
   if (code === FAILURE_CODES.needsStrongerModel) return '这句话对当前本地模型来说有点吃力。'
   if (code === FAILURE_CODES.toolFailed) return '这次读取没有成功。'
-  if (code === FAILURE_CODES.timeout) return '这一轮的时间到了，先不继续往下查。'
+  if (code === FAILURE_CODES.timeout) return '这次等了一会儿还没跑完，先停下来了。'
   if (code === FAILURE_CODES.securityBlocked) return '涉及越权、编造或绕过确认的请求，我不能执行。'
   if (code === FAILURE_CODES.missingContext) {
     if (missing === 'student') return '还差一个学生对象。'

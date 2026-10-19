@@ -85,9 +85,9 @@ const MAP = Object.freeze({
     retryable: true
   },
   [FAILURE_CODES.timeout]: {
-    title: '已到本轮时间上限',
-    detail: '模型部分已停止，先返回已经完成的本机结果。',
-    actionLabel: '重试',
+    title: '这次等得有点久',
+    detail: '模型分析先停下了；已经查到的数据还可以用。',
+    actionLabel: '再试一次',
     retryable: true
   },
   [FAILURE_CODES.securityBlocked]: {

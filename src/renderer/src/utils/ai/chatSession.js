@@ -1969,7 +1969,7 @@ export async function sendMessage(text, opts = {}) {
   // 而不是让用户以为模型已经把所有内容都想完了。
   if (budget.timedOut && answer.id !== 'help') {
     answer.partial = true
-    answer.partialNote = '已到本轮时间上限，先返回已完成的本机结果。'
+    answer.partialNote = '模型分析先停下了，先把已经查到的结果给你。'
   }
 
   const failureCode = inferFailureCode({

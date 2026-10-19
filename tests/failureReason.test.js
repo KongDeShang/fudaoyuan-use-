@@ -36,6 +36,14 @@ describe('失败原因统一出口', () => {
     expect(f.actionLabel).toBe('换个说法')
   })
 
+  it('超时提示说人话，不出现“时间上限 / 模型部分 / 本机结果”', () => {
+    const f = failureFor(FAILURE_CODES.timeout)
+    expect(f.title).toBe('这次等得有点久')
+    expect(f.detail).toContain('已经查到的数据')
+    expect(f.actionLabel).toBe('再试一次')
+    expect(`${f.title}${f.detail}`).not.toMatch(/时间上限|模型部分|本机结果/)
+  })
+
   it('模型未就绪与档位不足分开', () => {
     expect(inferFailureCode({
       answer: { id: 'help', tierGap: true },
