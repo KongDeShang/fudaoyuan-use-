@@ -97,10 +97,11 @@ describe('每条回答头上的徽标：一个都没少', () => {
 
 describe('答不上来时：「看档位对比」出口', () => {
   it('按钮挂的是 msg.tierGap —— **不是** msg.isHelp（那个 id 被三种 help 共用）', () => {
-    expect(TPL).toContain('v-if="msg.tierGap"')
+    const marker = 'v-if="msg.tierGap && !msg.failure"'
+    expect(TPL).toContain(marker)
     const tierBlock = TPL.slice(
-      TPL.indexOf('v-if="msg.tierGap"'),
-      TPL.indexOf('</div>', TPL.indexOf('v-if="msg.tierGap"'))
+      TPL.indexOf(marker),
+      TPL.indexOf('</div>', TPL.indexOf(marker))
     )
     expect(tierBlock).not.toContain('msg.isHelp')
   })

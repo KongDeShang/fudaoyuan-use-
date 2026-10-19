@@ -66,8 +66,9 @@ describe('AI 上下文接线', () => {
   const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
   const session = read('src/renderer/src/utils/ai/chatSession.js')
 
-  it('面板顶部显示当前范围，并可切回全部班级', () => {
+  it('输入区上方显示当前范围，并可切回全部班级', () => {
     expect(panel).toContain('chat-context')
+    expect(panel.indexOf('class="chat-input"')).toBeLessThan(panel.indexOf('class="chat-context"'))
     expect(panel).toContain('clearWorkspaceClass')
     expect(panel).toContain('AI 按这个范围理解')
     expect(panel).toContain('useWorkspaceContext')

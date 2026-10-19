@@ -44,6 +44,15 @@ describe('失败原因统一出口', () => {
     expect(`${f.title}${f.detail}`).not.toMatch(/时间上限|模型部分|本机结果/)
   })
 
+  it('档位接不住时给“换个问法”，不推下载或升级', () => {
+    const f = failureFor(FAILURE_CODES.needsStrongerModel)
+    expect(f.title).toBe('这次分析没接住')
+    expect(f.actionLabel).toBe('换个问法')
+    expect(f.draft).toBe(true)
+    expect(f.retryable).toBe(false)
+    expect(`${f.title}${f.detail}${f.actionLabel}`).not.toMatch(/下载|升级|模型档位/)
+  })
+
   it('模型未就绪与档位不足分开', () => {
     expect(inferFailureCode({
       answer: { id: 'help', tierGap: true },

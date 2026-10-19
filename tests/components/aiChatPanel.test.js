@@ -188,6 +188,35 @@ describe('AiChatPanel：空回答的“换个说法”', () => {
   })
 })
 
+describe('AiChatPanel：上下文与状态闭环', () => {
+  it('当前范围胶囊在输入区上方可见', async () => {
+    messages.value = [{ ...MSG }]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+    expect(w.find('.chat-input .chat-context').exists()).toBe(true)
+  })
+
+  it('失败或部分结果不再叠加下一步建议和档位块', async () => {
+    messages.value = [{
+      ...MSG,
+      partial: true,
+      tierGap: true,
+      suggest: [{ label: '看本周待办', text: '本周待办' }],
+      failure: {
+        code: 'TIMEOUT',
+        title: '这次等得有点久',
+        detail: '模型分析先停下了；已经查到的数据还可以用。',
+        actionLabel: '再试一次',
+        retryable: true
+      }
+    }]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+    expect(w.find('.ans-next').exists()).toBe(false)
+    expect(w.find('.ans-tier-hint').exists()).toBe(false)
+  })
+})
+
 describe('人话占主位（档位 ≥3B 且这段过了核对）', () => {
   const HUMAN = { ...MSG, shown: '这个月两个人有考勤，平均 50%。丁一一次都没来。',
     authority: '本月有考勤记录的学生 2 名，平均出勤率 50%',

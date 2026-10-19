@@ -37,30 +37,6 @@
         </el-button>
       </div>
 
-      <!-- 当前工作范围：AI 理解「这个班 / 他」的依据。只读一行，切回全部班级是弱入口。 -->
-      <div class="chat-context">
-        <span class="chat-context__label">当前范围</span>
-        <button
-          v-if="hasClassScope"
-          type="button"
-          class="chat-context__class"
-          title="切回全部班级"
-          @click="clearWorkspaceClass"
-        >{{ workspaceClass }}</button>
-        <span v-else class="chat-context__class is-all">全部班级</span>
-        <span class="chat-context__sep">·</span>
-        <span class="chat-context__term">{{ workspaceSemester || '未设置学期' }}</span>
-        <span v-if="contextStudent" class="chat-context__student">· {{ contextStudent.name }}</span>
-        <button
-          v-if="lastTask"
-          type="button"
-          class="chat-context__continue"
-          :title="`继续：${lastTask.question}`"
-          @click="continueTask"
-        >继续上次</button>
-        <span class="chat-context__hint">AI 按这个范围理解「这个班 / 他」</span>
-      </div>
-
       <!-- 对话内搜索（回滚/查询/导出里的「查询」）：不新建会话、不改任何数据，
            只在当前会话里按关键词找消息 —— 命中气泡描边、未命中的压暗，
            ↑↓ 或回车在命中之间跳转。清空关键词自动回到普通视图。 -->
@@ -465,7 +441,10 @@
 
           <!-- 下一步建议（批次 7 + Phase 18 F4）：只留一条淡字，不再有「更多」。
                相关页面已经收进右下角 ↗，不占正文。 -->
-          <div v-if="nextStepsOf(msg).length" class="ans-next">
+          <div
+            v-if="nextStepsOf(msg).length && !msg.failure && !msg.partial && !msg.tierGap"
+            class="ans-next"
+          >
             <span class="ans-next__label">下一步建议</span>
             <button
               type="button"
@@ -494,7 +473,7 @@
                说全"，不是介绍档位。
                ⚠️ 'upgrade' 那条会用**系统浏览器**打开产品推广页（landing，GitHub Pages）。
                自动化探针里不要点它。 -->
-          <div v-if="msg.tierGap" class="ans-tier-hint">
+          <div v-if="msg.tierGap && !msg.failure" class="ans-tier-hint">
             <span v-if="msg.tierGapNote" class="ans-tier-hint__note">{{ msg.tierGapNote }}</span>
             <el-button
               v-if="msg.tierGapAction === 'download'"
@@ -509,7 +488,7 @@
           </div>
 
           <!-- 回退/停止的如实说明。空串表示不必提示（浏览器预览、没什么可润色）。 -->
-          <div v-if="msg.note" class="chat-msg__note">
+          <div v-if="msg.note && !msg.failure" class="chat-msg__note">
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
           </div>
           <div v-if="msg.failure" class="ans-failure">
@@ -682,6 +661,29 @@
 
     <!-- 输入区 -->
     <div class="chat-input">
+      <!-- 当前工作范围：放在输入框上方，用户打字时能直接看到 AI 会按哪个班/学期理解。 -->
+      <div class="chat-context">
+        <span class="chat-context__label">当前范围</span>
+        <button
+          v-if="hasClassScope"
+          type="button"
+          class="chat-context__class"
+          title="切回全部班级"
+          @click="clearWorkspaceClass"
+        >{{ workspaceClass }}</button>
+        <span v-else class="chat-context__class is-all">全部班级</span>
+        <span class="chat-context__sep">·</span>
+        <span class="chat-context__term">{{ workspaceSemester || '未设置学期' }}</span>
+        <span v-if="contextStudent" class="chat-context__student">· {{ contextStudent.name }}</span>
+        <button
+          v-if="lastTask"
+          type="button"
+          class="chat-context__continue"
+          :title="`继续：${lastTask.question}`"
+          @click="continueTask"
+        >继续上次</button>
+        <span class="chat-context__hint">AI 按这个范围理解「这个班 / 他」</span>
+      </div>
       <div class="chat-input__status">
         <span class="chat-input__model">{{ llmTag.text }}</span>
         <span v-if="generating" class="chat-input__generating">正在生成…</span>

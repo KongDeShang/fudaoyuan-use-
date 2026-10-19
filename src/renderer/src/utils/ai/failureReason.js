@@ -67,10 +67,11 @@ const MAP = Object.freeze({
     retryable: false
   },
   [FAILURE_CODES.needsStrongerModel]: {
-    title: '当前模型档位不够',
-    detail: '本机数据还在；可以下载或切换更强的本地模型再试。',
-    actionLabel: '查看模型与联网',
-    retryable: false
+    title: '这次分析没接住',
+    detail: '本机数据结果还在；换个更具体的问题再试一次。',
+    actionLabel: '换个问法',
+    retryable: false,
+    draft: true
   },
   [FAILURE_CODES.modelNotReady]: {
     title: '本地模型还没就绪',
