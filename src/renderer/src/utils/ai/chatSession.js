@@ -879,6 +879,8 @@ export function needsHistoryContext(question) {
   return /(上次|刚才|之前).{0,8}(那个事|那个人|说的|问的)|那个事|那个人/.test(String(question || ''))
 }
 
+const CASUAL_RETRY_SUFFIX = '\n\n请直接给出最终成品，不要只输出思考过程。'
+
 export async function tryCasualChat(question, history = [], onThinkingStream = null, onAnswerStream = null) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
@@ -911,10 +913,21 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
       // 批次 3b：回答段增量实时交给界面（生成中的临时展示，最终仍以核对后的文本定型）
       onChunk: (t) => { if (t && typeof onAnswerStream === 'function') onAnswerStream(t) }
     })
-    if (!r || !r.ok || !r.text) return null
-    raw = r.text.trim()
+    if (!r || !r.ok) return null
+    raw = String(r.text || '').trim()
     thinking = r.thinking || thinking
     hitLimit = !!r.hitLimit
+    // 4B 在少量开放式/写作问法上会只思考、不吐正文；只在这种“第一次全空”时
+    // 静默重试一次，不重复流式过程，避免用户看到两段思考拼接。
+    if (!raw) {
+      const retry = await llmGenerate(buildCasualPrompt(`${question}${CASUAL_RETRY_SUFFIX}`, history), {
+        mode: 'qa'
+      })
+      if (!retry || !retry.ok || !retry.text) return null
+      raw = String(retry.text).trim()
+      thinking = retry.thinking || thinking
+      hitLimit = !!retry.hitLimit
+    }
   } catch (_) {
     return null
   }

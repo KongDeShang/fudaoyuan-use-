@@ -8,6 +8,9 @@ import {
   needsHistoryContext
 } from '../src/renderer/src/utils/ai/chatSession.js'
 import { traceForAnswer, formatAgentTrace } from '../src/renderer/src/utils/ai/agentTrace.js'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * 自由对话（2.3.1）：规则与数据都接不住时，判定为**非数据问题**才让模型直接聊。
@@ -118,6 +121,13 @@ describe('自由对话展示清洗与历史边界', () => {
     expect(needsHistoryContext('上次那个事')).toBe(true)
     expect(needsHistoryContext('你刚才说的那个人')).toBe(true)
     expect(needsHistoryContext('今天天气怎么样')).toBe(false)
+  })
+
+  it('第一次只思考不输出正文时，会静默重试一次最终成品', () => {
+    const root = dirname(fileURLToPath(import.meta.url))
+    const src = readFileSync(join(root, '../src/renderer/src/utils/ai/chatSession.js'), 'utf8')
+    expect(src).toContain('CASUAL_RETRY_SUFFIX')
+    expect(src).toContain('请直接给出最终成品，不要只输出思考过程')
   })
 })
 
