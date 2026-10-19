@@ -387,7 +387,7 @@ readAt / resolvedAt / severity / sig / sourceKey
 
 ### 7.7 美观质量门槛
 
-锁屏不是“放一张图 + 一个卡片”就结束，必须过以下五条：
+锁屏不是“放一张图 + 一个卡片”就结束，必须过以下六条：
 
 1. **第一眼有主次**：左侧悬浮图标是第一视觉点，短句第二，右侧卡片第三；
 2. **干净但不空白**：背景至少有环境层、光影层、材质层，不能只是一块渐变；
@@ -404,12 +404,25 @@ readAt / resolvedAt / severity / sig / sourceKey
 
 > 每批：实现 → 测试 → 无问题 → 独立提交 → 下一批。
 
+### 8.1 每批共同 Definition of Done
+
+1. 功能完成，不改变数字、姓名、班级的事实来源；
+2. 新增或修改的行为有自动化测试；
+3. `npm run lint`、`npm run typecheck` 通过；
+4. 相关组件/单元测试通过；
+5. 涉及 UI 的批次跑 `npm run visual:check`；
+6. 不留死代码、旧入口、旧设置字段；
+7. 单独提交，提交信息说明这一批做了什么；
+8. 通过后才进入下一批，不把多批混在一个提交里。
+
 ### A1. 四档与 team 迁移
 
 - `TIER_IDS` 四档；
 - `team` → `pro` 映射；
 - `sync.lan` / `role.cadre` 改到 `pro`；
-- `tierDoc`、`license`、`featureFlags`、`tierService`、测试同步。
+- `tierDoc`、`license`、`license-gen`、`featureFlags`、`tierService`、测试同步。
+
+验收：四档 id 一致；旧 `team` 本地值/授权码映射为 `pro`；用户界面不再出现 team。
 
 提交建议：`feat(tier): 收敛四档并迁移 team`
 
@@ -422,12 +435,16 @@ readAt / resolvedAt / severity / sig / sourceKey
 - `ai.nlWrite` 下放标准版；
 - 基础版无 `ai.modelTier`。
 
+验收：基础版侧边栏、`/ai` 路由、AI 抽屉、选中问 AI、模型页、命令面板 AI 入口全部不可见；标准版试用可下 4B/8B；主进程拒绝无效试用下载。
+
 提交建议：`feat(tier): 标准版试用与基础版 AI 闸门`
 
 ### B1. 0.5B 后端移除
 
 - ModelRegistry / modelManager / tierService / modelAccess / agentRunner；
 - 下载源、模型列表、硬件选档、测试。
+
+验收：模型注册表只有 plus/strong；下载源无 light；`maxModelTierFor` 不再返回 light；低配机器测试改为“无可用本地模型”。
 
 提交建议：`feat(model): 移除 0.5B 模型`
 
@@ -438,6 +455,8 @@ readAt / resolvedAt / severity / sig / sourceKey
 - 文档、评测脚本、源码守卫；
 - 低配机器提示。
 
+验收：模型页只显示 4B/8B；旧 `models/light` 只提示不静默删；持久化里的 `0.5b`/`light` 偏好被归一化；用户可见轻量档文案为 0。
+
 提交建议：`polish(model): 清理轻量档入口与旧文件`
 
 ### C. 通知已读与处理
@@ -447,12 +466,16 @@ readAt / resolvedAt / severity / sig / sourceKey
 - 全部已读、清空已读、只看未读；
 - 持久化与重启测试。
 
+验收：旧 `unread` 迁移正确；单条已读角标立即减一；重启保留；已读未处理预警仍在列表；解除后移出待处理。
+
 提交建议：`feat(notify): 补齐已读与处理闭环`
 
 ### D. 删除演练清单
 
 - 删除组件、工具、Home 入口、settings 字段、测试；
 - 保留演示数据生成/清除。
+
+验收：`demoGuide` 引用为 0；生成/清除演示数据闭环不回归。
 
 提交建议：`refactor(demo): 删除 2 分钟演练清单`
 
@@ -464,7 +487,10 @@ readAt / resolvedAt / severity / sig / sourceKey
 - 左侧中央悬浮项目图标 + “让每一次关注，都有迹可循。”；
 - 右侧身份卡、PIN、找回码；
 - 浅色/深色用遮罩适配，不再拆两套背景；
+- 删除旧视频背景与冗余素材；
 - 漂浮动效、减少动态效果、对比度、视觉快照。
+
+验收：3 张候选选 1 张；背景有环境/光影/材质层；图标在左侧中央；多分辨率/深浅色/减少动态效果通过；首屏不闪白。
 
 提交建议：`feat(lock): 重做高质感锁屏`
 
@@ -477,13 +503,29 @@ readAt / resolvedAt / severity / sig / sourceKey
 - 锁屏多分辨率快照；
 - `verify` / `visual:check` / `smoke`；
 - 版本号升到 `2.8.0`；
-- 安装包、tag、发布说明。
+- 安装包、tag、发布说明；
+- **公开上传前再次确认**，不把“准备发布”当成“已经发布”。
 
 提交建议：`chore(release): 准备 v2.8.0`
 
 ---
 
-## 9. 量化验收
+## 9. 测试矩阵
+
+| 层级 | 覆盖 |
+|---|---|
+| 单元测试 | 四档矩阵、team 映射、trial 状态、模型档位、通知迁移、锁屏文案 |
+| 组件测试 | 基础版隐藏 AI 入口、通知面板、锁屏身份卡、PIN/找回码 |
+| 路由测试 | 基础版 `/ai`、模型页不可达；标准版可达 |
+| 视觉回归 | 锁屏 1366/1920/2560、深浅色、减少动态效果 |
+| 迁移测试 | 旧 team、旧 0.5b/light 偏好、旧 unread 通知、旧 demoGuide |
+| 安全测试 | 未激活/试用过期不能下载 4B/8B；devtools 改不出模型权限 |
+| 冒烟 | 安装包启动、渲染、持久化 |
+| 发布检查 | 0.5B/演练清单引用扫描、产物/tag/说明一致 |
+
+---
+
+## 10. 量化验收
 
 | 指标 | 目标 |
 |---|---:|
@@ -507,7 +549,7 @@ readAt / resolvedAt / severity / sig / sourceKey
 
 ---
 
-## 10. 风险与回退
+## 11. 风险与回退
 
 - **0.5B 删除**：旧文件不静默删除，先提示清理；
 - **team 迁移**：旧授权接受 team 并归一化为 pro；
@@ -516,11 +558,11 @@ readAt / resolvedAt / severity / sig / sourceKey
 - **通知语义**：已读和已处理必须分开；
 - **锁屏素材**：控制体积，避免首屏闪白和低端机模糊卡顿；
 - **范围失控**：专业版/旗舰版只做能力位，不写实现；
-- **发布节奏**：A–E 全部通过后再升 2.8.0。
+- **发布节奏**：A1–E 全部通过后再进入 F；F 完成后停在可发布状态，公开上传需再次确认。
 
 ---
 
-## 11. 建议默认值
+## 12. 建议默认值
 
 - 基础版：无 AI、无模型；
 - 标准版：全部 AI + 4B/8B；
@@ -534,11 +576,11 @@ readAt / resolvedAt / severity / sig / sourceKey
 
 ---
 
-## 12. 发布门槛
+## 13. 发布门槛
 
 发布 v2.8.0 前必须：
 
-1. A–E 全部通过 Definition of Done；
+1. A1–E 全部通过 Definition of Done；
 2. `npm run verify` 通过；
 3. `npm run visual:check` 通过；
 4. `npm run smoke` 通过；
@@ -547,4 +589,5 @@ readAt / resolvedAt / severity / sig / sourceKey
 7. 生成安装包、`.blockmap`、`latest.yml`、`SHA256SUMS.txt`；
 8. 版本号、tag、安装包文件名一致；
 9. 发布说明不写“人工盲测已完成”；
-10. 只上传当前版本资产，不删除旧 Release。
+10. 公开上传前再次确认；
+11. 只上传当前版本资产，不删除旧 Release。
