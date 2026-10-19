@@ -73,6 +73,7 @@ import { beginAiTurn } from './aiTelemetry'
 import { ROUTES, routeQuestion } from './router'
 import { createTurnBudget } from './latencyBudget'
 import { progressFromEvent } from './progress'
+import { failureFor, inferFailureCode } from './failureReason'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -1556,6 +1557,15 @@ export async function sendMessage(text, opts = {}) {
     answer.partialNote = '已到本轮时间上限，先返回已完成的本机结果。'
   }
 
+  const failureCode = inferFailureCode({
+    answer,
+    route: routeDecision.route,
+    missing: routeDecision.missing,
+    timedOut: budget.timedOut,
+    modelState: noModel.value ? 'noModel' : llmState.value
+  })
+  const failure = failureCode ? failureFor(failureCode) : null
+
   // ③ 兜不了的那一句，把原因指向**档位**（2026-10-08 · 用户口径）。
   //
   //    只在 `answer.tierGap` 上动手，那面旗子**只有规则层的兜底**会置
@@ -1714,6 +1724,7 @@ export async function sendMessage(text, opts = {}) {
       .filter(Boolean).join(' '),
     partial: !!answer.partial,
     partialNote: answer.partialNote || '',
+    failure,
     // AI 比对徽标（模块 A）：这条是哪种引擎答的 + 模型提议被档案纠正了几处。
     // 规则层不设 engine —— 界面据此只给模型路径挂「模型提议 · 算法核验」徽标。
     //   'agent' 是第 3 期的多步工具路径（阶段 2 新增这一态）；规则层仍是空串，
@@ -1814,7 +1825,7 @@ export async function sendMessage(text, opts = {}) {
       engine: viaModel ? (agentUsed ? 'agent' : (planUsed ? 'plan' : (answer.id === 'ragAnswer' ? 'rag' : (answer.id === 'casualChat' ? 'casual' : 'query')))) : 'rule',
       intent: routeDecision.intent || answer.id || '',
       outcome: answer.id === 'help' ? 'help' : (msgWrite ? 'write-proposal' : 'answered'),
-      failureReason: answer.id === 'help' ? 'help' : '',
+      failureReason: failure?.code || '',
       cancelled: ctrl.signal.aborted,
       partial: !!answer.partial,
       verified: null,

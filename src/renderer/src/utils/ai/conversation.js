@@ -44,7 +44,7 @@ const TITLE_MAX = 24
 const STORED_FIELDS = [
   'id', 'role', 'content', 'authority', 'note', 'time',
   // 路由与轮次只用于诊断/恢复，不含问题原文。partial 记录“这条是部分结果”。
-  'turnId', 'route', 'routeIntent', 'routeReasons', 'partial', 'partialNote',
+  'turnId', 'route', 'routeIntent', 'routeReasons', 'partial', 'partialNote', 'failure',
   // 界面上打出来的那几行（`answerLayout` 排版后的正文）。**存它，但读回来时
   // 一律现算覆盖**（见 withShown）：磁盘上这份只能是"写盘那一刻打字机的进度"，
   // 恰好在那时关窗就是半句话。
@@ -142,6 +142,21 @@ function sanitizeWriteProposal(raw) {
         new: typeof d.new === 'string' ? d.new : ''
       }))
       .slice(0, 20)
+  }
+}
+
+/** 失败原因是磁盘上的数据：只留界面认识的字段，不认识的原因整块丢掉。 */
+function sanitizeFailure(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const code = typeof raw.code === 'string' ? raw.code : ''
+  if (!code) return null
+  return {
+    code,
+    title: typeof raw.title === 'string' ? raw.title : '',
+    detail: typeof raw.detail === 'string' ? raw.detail : '',
+    actionLabel: typeof raw.actionLabel === 'string' ? raw.actionLabel : '',
+    retryable: !!raw.retryable,
+    route: typeof raw.route === 'string' ? raw.route : ''
   }
 }
 
@@ -334,6 +349,7 @@ export function toStoredMessages(messages) {
         .filter(x => typeof x === 'string').slice(0, 6),
       partial: !!out.partial,
       partialNote: String(out.partialNote || ''),
+      failure: sanitizeFailure(out.failure),
       // 叙述层状态。**只落 'done'**：'running' 是模板临时态，正好在生成时关窗
       // 就会把它写进磁盘，下次读回来是一颗"永远在润色"的定时状态 ——
       // 正是这个文件开头说的那种"白名单没挑干净"的故障。读回来时它一律是 'none'，
@@ -416,6 +432,7 @@ export function loadMessages(saved) {
         .filter(x => typeof x === 'string').slice(0, 6),
       partial: !!m.partial,
       partialNote: String(m.partialNote || ''),
+      failure: sanitizeFailure(m.failure),
       writeProposal: sanitizeWriteProposal(m.writeProposal),
       writeProposals: (Array.isArray(m.writeProposals) ? m.writeProposals : [])
         .map(sanitizeWriteProposal)

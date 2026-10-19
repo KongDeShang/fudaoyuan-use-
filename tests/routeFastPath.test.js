@@ -41,6 +41,7 @@ describe('固定问题快路径', () => {
     expect(answer).toBeTruthy()
     expect(answer.authority).toContain('我在')
     expect(answer.route).toBe('answer')
+    expect(answer.failure).toBeNull()
     expect(getAiTelemetry().at(-1)).toMatchObject({
       route: 'answer',
       engine: 'rule',
@@ -54,6 +55,7 @@ describe('固定问题快路径', () => {
     const answer = messages.value.find(m => m.role === 'assistant')
     expect(answer.authority).toContain('哪个班')
     expect(answer.route).toBe('clarify')
+    expect(answer.failure?.code).toBe('MISSING_CONTEXT')
     expect(getAiTelemetry().at(-1).route).toBe('clarify')
   })
 
@@ -63,6 +65,15 @@ describe('固定问题快路径', () => {
     const answer = messages.value.find(m => m.role === 'assistant')
     expect(answer.route).toBe('rule-query')
     expect(answer.writeProposal).toBeNull()
+    expect(answer.failure).toBeNull()
     expect(getAiTelemetry().at(-1).route).toBe('rule-query')
+  })
+
+  it('真的答不了时落下具体失败原因，而不是只有一句兜底话', async () => {
+    await sendMessage('今天天气怎么样', { typewriter: { charDelay: 0 } })
+    const answer = messages.value.find(m => m.role === 'assistant')
+    expect(answer.authority).toContain('还答不了')
+    expect(answer.failure?.code).toBeTruthy()
+    expect(answer.failure?.title).toBeTruthy()
   })
 })

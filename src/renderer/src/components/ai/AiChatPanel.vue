@@ -522,6 +522,21 @@
           <div v-if="msg.note" class="chat-msg__note">
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
           </div>
+          <div v-if="msg.failure" class="ans-failure">
+            <el-icon><InfoFilled /></el-icon>
+            <span class="ans-failure__title">{{ msg.failure.title }}</span>
+            <span class="ans-failure__detail">{{ msg.failure.detail }}</span>
+            <el-button
+              v-if="msg.failure.retryable"
+              link
+              size="small"
+              :disabled="busy"
+              @click="retryMessage(msg)"
+            >{{ msg.failure.actionLabel || '重试' }}</el-button>
+            <span v-else-if="msg.failure.actionLabel" class="ans-failure__action">
+              下一步：{{ msg.failure.actionLabel }}
+            </span>
+          </div>
           <!-- 复制只留一枚小图标，放在气泡右下角；文字留给读屏。 -->
           <button
             v-if="msg.shown || msg.authority"
@@ -1727,6 +1742,18 @@ async function openReport (msg) {
    的块后面，默认那 6px 会撑出一段没来由的空白；中性色是对的 ——
    它说的是"这次没轮到润色"，不是这条答案有错。 */
 .chat-msg__note.ans-narration-note { margin-top: 2px; }
+
+/* 失败原因：一条安静的事实说明，不是第二张错误卡。 */
+.ans-failure {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px;
+  margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line);
+  font-size: 12px; color: var(--text-3); line-height: 1.55;
+}
+.ans-failure .el-icon { align-self: center; color: var(--warn-ink, var(--text-3)); }
+.ans-failure__title { font-weight: 600; color: var(--text-2); }
+.ans-failure__detail { color: var(--text-3); }
+.ans-failure__action { color: var(--text-2); }
+
 .chat-msg__foot {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; margin-top: 4px;
