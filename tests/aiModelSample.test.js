@@ -11,8 +11,8 @@ describe('B8 真实 4B 小样本', () => {
     expect(sample.schema).toBe('ai-model-sample-v1')
     expect(sample.status).toBe('COMPLETED_SAMPLE')
     expect(sample.model).toBe('Qwen3-4B-Q4_K_M')
-    expect(sample.promptCount).toBe(6)
-    expect(sample.samples).toHaveLength(6)
+    expect(sample.promptCount).toBe(30)
+    expect(sample.samples).toHaveLength(30)
     expect(sample.loadMs).toBeGreaterThan(0)
   })
 

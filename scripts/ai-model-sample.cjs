@@ -24,12 +24,36 @@ const SYSTEM = [
 ].join('')
 
 const PROMPTS = [
-  '你好，你今天能帮我做什么？',
-  '我带了两个班，最近总觉得事情做不完。你会怎么帮我安排？',
-  '学生总是不来上课，我该怎么跟他谈？',
+  '你好',
   '你可以干什么？',
+  '你能帮我查学生吗？',
+  '我带了两个班，最近总觉得事情做不完。你会怎么帮我安排？',
+  '今天事情太多，先做哪一类比较合适？',
+  '我该怎么判断哪些学生需要优先关注？',
+  '既要盯成绩又要盯考勤，怎么安排一周的工作？',
+  '新接手一个班，前两周应该先做什么？',
+  '学生总是不来上课，我该怎么跟他谈？',
+  '学生情绪很低落，但不愿意说话，我该怎么开口？',
+  '家长对学校处理有意见，我怎么沟通比较稳妥？',
+  '学生说想退学，我应该先问什么？',
+  '宿舍矛盾一直调解不好，下一步怎么做？',
   '张伟的奖学金情况怎么样？',
-  '上次那个事你帮我看看。'
+  '计算机1班这周考勤怎么样？',
+  '李四最近谈话记录有多少？',
+  '王芳的家庭情况怎么样？',
+  '上次那个事你帮我看看。',
+  '那个学生最近怎么样？',
+  '这个班呢？',
+  '再说说。',
+  '今天累死了。',
+  '这个班学生太难带了。',
+  '我终于忙完了。',
+  '我有点不想干了。',
+  '帮我写一段家长沟通话术，先肯定优点再谈缺勤问题。',
+  '帮我拟一条班会通知，主题是诚信考试。',
+  '帮我把这段话改得更委婉：你最近表现很差。',
+  '什么是学业预警？',
+  '心理危机干预一般有哪些步骤？'
 ]
 
 function buildPrompt(userPrompt) {
@@ -44,13 +68,17 @@ function cleanForReport(text) {
   let s = String(text || '')
   const cut = s.search(/<<\s*\/?user/i)
   if (cut >= 0) s = s.slice(0, cut)
+  s = s.replace(/^\s*assistant\s*(?:\r?\n|$)/i, '')
   s = s
     .replace(/(?:<<\/?end>>\.?(?:end\.)?|\.end\.)+/gi, '')
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
     .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^\s*>\s*/gm, '')
     .replace(/^\s*(?:[-*•]|\d+[.)、])\s*/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+    .replace(/\s+assistant\s*$/i, '')
+    .replace(/[<>]+$/g, '')
   return /^assistant$/i.test(s) ? '' : s
 }
 
@@ -71,7 +99,7 @@ async function main() {
   await session.load({
     id: 'plus',
     contextSize: 2048,
-    maxTokens: 512,
+    maxTokens: 768,
     temperature: 0.3
   }, modelPath)
   const loadMs = Date.now() - startedLoad
@@ -83,7 +111,7 @@ async function main() {
     let first = 0
     const r = await session.generate(buildPrompt(prompt), () => {
       if (!first) first = Date.now() - started
-    }, controller.signal, { maxTokens: 512 })
+    }, controller.signal, { maxTokens: 768 })
     clearTimeout(timer)
     samples.push({
       prompt,

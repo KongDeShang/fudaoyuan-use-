@@ -65,6 +65,7 @@ function trimStopResidue(text, trigger = STOP_TRIGGER) {
   // ③ 裁完可能露出 trigger 之前的余料（实测 `||im_end|>` 裁成 `…。|`），收尾再吃一遍
   const userCut = s.search(/<<\s*\/?user/i)
   if (userCut >= 0) s = s.slice(0, userCut)
+  s = s.replace(/^\s*assistant\s*(?:\r?\n|$)/i, '')
   s = s
     .replace(/\|+$/g, '')
     // Qwen3 在个别小模型/截断样本里会吐出 <<end>>.end. 或 <</user 残片。
@@ -72,6 +73,8 @@ function trimStopResidue(text, trigger = STOP_TRIGGER) {
     .replace(/(?:<<\/?end>>\.?(?:end\.)?|\.end\.)+/gi, '')
     .replace(/<\|[^|]{1,20}\|>/g, '')
     .trim()
+    .replace(/\s+assistant\s*$/i, '')
+    .replace(/[<>]+$/g, '')
   return /^assistant$/i.test(s) ? '' : s
 }
 

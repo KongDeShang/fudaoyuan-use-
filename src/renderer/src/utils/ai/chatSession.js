@@ -860,14 +860,18 @@ export function cleanCasualText(text) {
   let s = String(text || '')
   const userCut = s.search(/<<\s*\/?user/i)
   if (userCut >= 0) s = s.slice(0, userCut)
+  s = s.replace(/^\s*assistant\s*(?:\r?\n|$)/i, '')
   s = s
     .replace(/(?:<<\/?end>>\.?(?:end\.)?|\.end\.)+/gi, '')
     .replace(/<\|[^|]{1,20}\|>/g, '')
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
     .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^\s*>\s*/gm, '')
     .replace(/^\s*(?:[-*•]|\d+[.)、])\s*/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
+    .replace(/\s+assistant\s*$/i, '')
+    .replace(/[<>]+$/g, '')
   return /^assistant$/i.test(s) ? '' : s
 }
 
