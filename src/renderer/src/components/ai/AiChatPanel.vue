@@ -80,6 +80,15 @@
       <div v-if="!messages.length" class="chat-welcome">
         <div class="chat-welcome__title">{{ welcomeGreeting }}</div>
         <div class="chat-welcome__desc">直接问本机数据：学生、成绩、考勤、谈话、预警、待办。</div>
+        <div v-if="welcomeExamples.length" class="chat-welcome__examples" aria-label="试试这样问">
+          <button
+            v-for="q in welcomeExamples"
+            :key="q.text"
+            type="button"
+            class="chat-welcome__example"
+            @click="ask(q.text)"
+          >{{ q.label || q.text }}</button>
+        </div>
         <div v-if="proactiveItems.length" class="chat-welcome__proactive" aria-label="今天值得关注">
           <div class="chat-welcome__proactive-head">今天值得关注</div>
           <div v-for="item in proactiveItems" :key="item.id" class="chat-welcome__proactive-item">
@@ -685,8 +694,16 @@
         <span class="chat-context__hint">AI 按这个范围理解「这个班 / 他」</span>
       </div>
       <div class="chat-input__status">
-        <span class="chat-input__model">{{ llmTag.text }}</span>
-        <span v-if="generating" class="chat-input__generating">正在生成…</span>
+        <button
+          type="button"
+          class="chat-input__length"
+          :title="`回答长度：${answerLengthLabel}，点击切换`"
+          @click="cycleAnswerLength"
+        >{{ answerLengthLabel }}</button>
+        <span class="chat-input__right">
+          <span class="chat-input__model">{{ llmTag.text }}</span>
+          <span v-if="generating" class="chat-input__generating">正在生成…</span>
+        </span>
       </div>
       <el-input
         ref="inputRef"
@@ -745,6 +762,7 @@ import {
   setAiContext, lastTask, continueLastTask
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
+import { getAnswerLength, setAnswerLength } from '../../utils/ai/answerLength'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { quickAsksFor, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { buildProactiveSuggestions, dismissSuggestion } from '../../utils/ai/proactiveSuggest'
@@ -791,6 +809,17 @@ const hasClassScope = workspace.hasClassScope
 const userAvatar = computed(() => avatarFor(store.settings?.userGender))
 const messagesRef = ref(null)
 const inputRef = ref(null)
+const answerLength = ref(getAnswerLength())
+const answerLengthLabel = computed(() => ({
+  short: '快答',
+  standard: '标准',
+  detailed: '细看'
+})[answerLength.value] || '标准')
+function cycleAnswerLength() {
+  const order = ['short', 'standard', 'detailed']
+  const next = order[(order.indexOf(answerLength.value) + 1) % order.length]
+  answerLength.value = setAnswerLength(next)
+}
 const focusOpen = ref(false)
 const focusMsg = ref(null)
 const focusDrawerDirection = ref('rtl')
@@ -1092,6 +1121,10 @@ const asks = computed(() => quickAsksFor(
   // 关掉开关 = 不传 ctx = 老行为（不筛数据、不加时间信号），一行的差别
   smartRecommend.ok.value ? { store, now: new Date() } : {}
 ))
+const welcomeExamples = computed(() => {
+  const list = asks.value.length ? asks.value : DEFAULT_QUICK_ASKS
+  return list.slice(0, 3)
+})
 
 /* ── 批次 8：开场个性化 ───────────────────────────────────────
  * 欢迎块是用户打开助手看到的第一个东西。按时段问候、叫出名字、
@@ -1687,6 +1720,25 @@ async function openReport (msg) {
 .chat-welcome__title { font-size: 20px; font-weight: 700; color: var(--text-1); margin-bottom: 8px; }
 .chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.6; margin-bottom: 16px; }
 .ai-panel--compact .chat-welcome__desc { font-size: 13px; margin-bottom: 10px; }
+.chat-welcome__examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: -4px 0 16px;
+}
+.chat-welcome__example {
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chat-welcome__example:hover { color: var(--accent); border-color: var(--accent-line); }
+.chat-welcome__example:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 批次 8：开场个性化 —— 上次聊到 / 常问记忆 */
 .chat-welcome__last {
@@ -2508,6 +2560,18 @@ async function openReport (msg) {
   display: flex; align-items: center; justify-content: space-between;
   gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--text-mute);
 }
+.chat-input__length {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chat-input__length:hover { text-decoration: underline; }
+.chat-input__length:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.chat-input__right { display: inline-flex; align-items: center; gap: 8px; }
 .chat-input__model { color: var(--text-3); }
 .chat-input__generating { color: var(--accent); }
 .ai-panel--compact .chat-input__status { margin-bottom: 4px; }
