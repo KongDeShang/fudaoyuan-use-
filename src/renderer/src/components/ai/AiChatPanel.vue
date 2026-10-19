@@ -176,28 +176,15 @@
             </span>
             <span v-else-if="msg.isEmpty" class="ans-badge ans-badge--gap">本机暂无这类记录</span>
             <span v-else-if="msg.isHelp && msg.tierGap" class="ans-badge ans-badge--unknown">这条暂时无法确认</span>
-            <el-popover
-              v-if="msg.sources && msg.sources.length"
-              trigger="click"
-              placement="bottom-end"
-              :width="360"
-              popper-class="ans-sources-pop"
+            <button
+              v-if="hasEvidence(msg)"
+              type="button"
+              class="ans-sources-trigger"
+              aria-label="打开证据与执行过程"
+              @click="openFocus(msg)"
             >
-              <template #reference>
-                <button type="button" class="ans-sources-trigger">
-                  依据 {{ sourceTotal(msg) }} 条
-                </button>
-              </template>
-              <div class="ans-sources-pop__body">
-                <div class="ans-sources-pop__title">这条回答参考了本机 {{ sourceTotal(msg) }} 条记录</div>
-                <div v-for="s in msg.sources" :key="s.label" class="ans-sources__group">
-                  <div class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</div>
-                  <ul v-if="s.items && s.items.length" class="ans-sources__snippets">
-                    <li v-for="(t, i) in s.items" :key="i">{{ t }}</li>
-                  </ul>
-                </div>
-              </div>
-            </el-popover>
+              {{ msg.sources && msg.sources.length ? `依据 ${sourceTotal(msg)} 条` : '证据与过程' }}
+            </button>
           </div>
           <!-- 思考过程在结论**上面**（2.3.1.2）：先看到"它怎么算的"，再看结论。
                时序上打字机等思考过程渐显完才开打，位置上同样先思考后结论 ——
@@ -613,6 +600,7 @@
         <div class="chat-msg__avatar chat-msg__avatar--assistant">
         <img :src="AI_AVATAR" alt="AI 助手" class="chat-msg__avatar-img">
       </div>
+
         <div class="chat-msg__content">
           <div v-if="liveThinking" class="ans-think ans-think--live">
             <div class="ans-think__live-head">正在深度思考</div>
@@ -632,6 +620,65 @@
           </div>
         </div>
       </div>
+
+      <!-- 答案工作台：宽屏右侧抽屉，窄屏底部抽屉。只承载证据、执行过程与页面入口，
+           不复制整段对话正文，关闭后仍停在原会话位置。 -->
+      <el-drawer
+        v-model="focusOpen"
+        :direction="focusDrawerDirection"
+        :size="focusDrawerSize"
+        :with-header="false"
+        append-to-body
+        destroy-on-close
+        class="ai-evidence-drawer"
+      >
+        <div class="ans-workbench" role="dialog" aria-label="证据与执行过程">
+          <div class="ans-workbench__head">
+            <div>
+              <div class="ans-workbench__eyebrow">答案工作台</div>
+              <div class="ans-workbench__title">{{ focusQuestion }}</div>
+            </div>
+            <button type="button" class="ans-workbench__close" aria-label="关闭证据面板" @click="focusOpen = false">
+              <el-icon><Close /></el-icon>
+            </button>
+          </div>
+
+          <section v-if="focusMsg && focusMsg.sources && focusMsg.sources.length" class="ans-workbench__section">
+            <div class="ans-workbench__section-title">依据</div>
+            <div v-for="s in focusMsg.sources" :key="s.label" class="ans-sources__group">
+              <div class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</div>
+              <ul v-if="s.items && s.items.length" class="ans-sources__snippets">
+                <li v-for="(t, i) in s.items" :key="i">{{ t }}</li>
+              </ul>
+            </div>
+          </section>
+
+          <section v-if="focusMsg && focusMsg.trace && focusMsg.trace.length" class="ans-workbench__section">
+            <div class="ans-workbench__section-title">执行过程</div>
+            <AgentTracePanel :trace="displayTrace(focusMsg)" :source="focusMsg.traceSource || 'rule'" />
+          </section>
+
+          <section v-if="focusMsg && panelRefs(focusMsg).length" class="ans-workbench__section">
+            <div class="ans-workbench__section-title">相关页面</div>
+            <div class="ans-workbench__links">
+              <template v-for="r in panelRefs(focusMsg)" :key="refKey(r)">
+                <a v-if="r.studentId" v-activate class="ans-workbench__link" @click="goRef(r)">{{ r.label }}</a>
+                <router-link
+                  v-else
+                  v-activate
+                  :to="r.query ? { path: r.route, query: r.query } : r.route"
+                  class="ans-workbench__link"
+                  @click="focusOpen = false"
+                >{{ r.label }}</router-link>
+              </template>
+            </div>
+          </section>
+
+          <div v-if="!hasEvidence(focusMsg)" class="ans-workbench__empty">
+            这条回答没有额外的证据或页面入口。
+          </div>
+        </div>
+      </el-drawer>
 
       <!-- 滚离底部时回到最新：对话永远"停在最新的位置"，但用户往上翻读历史时
            不被新消息拽走 —— 给一枚可点的「最新」浮标，想看最新点一下就到。 -->
@@ -747,6 +794,18 @@ const hasClassScope = workspace.hasClassScope
 /** 用户（辅导员）动画头像：按「设置 → 基本信息 → 性别」区分男女，默认男 */
 const userAvatar = computed(() => avatarFor(store.settings?.userGender))
 const messagesRef = ref(null)
+const focusOpen = ref(false)
+const focusMsg = ref(null)
+const focusDrawerDirection = ref('rtl')
+const focusDrawerSize = ref('720px')
+const focusQuestion = computed(() => String(focusMsg.value?.question || '这次回答的依据'))
+function openFocus(msg) {
+  focusMsg.value = msg || null
+  const narrow = typeof window !== 'undefined' && Number(window.innerWidth) < 900
+  focusDrawerDirection.value = narrow ? 'btt' : 'rtl'
+  focusDrawerSize.value = narrow ? '78%' : '720px'
+  focusOpen.value = true
+}
 /**
  * 当前学生：优先读路由里的 profile（学生档案页），其次读 student 查询参数。
  * 抽屉里没有路由参数时就是空 —— 不猜"上一条聊到的学生"。
@@ -906,6 +965,13 @@ function dataWideMessage(msg) {
   return (Array.isArray(msg.cards) && msg.cards.length > 0) ||
     (Array.isArray(msg.sources) && msg.sources.length > 0) ||
     String(msg.authority || msg.shown || '').length >= 300
+}
+
+function hasEvidence(msg) {
+  if (!msg) return false
+  return (Array.isArray(msg.sources) && msg.sources.length > 0) ||
+    (Array.isArray(msg.trace) && msg.trace.length > 0) ||
+    (Array.isArray(msg.refs) && msg.refs.length > 0)
 }
 
 function panelRefs(msg) {
@@ -2286,6 +2352,87 @@ async function openReport (msg) {
 .ai-panel--compact .chat-msg--assistant .chat-msg__content--data,
 .ai-panel--compact .chat-msg--user .chat-msg__content {
   max-width: 100%;
+}
+
+/* 证据与执行过程工作台：宽屏右侧、窄屏底部，只承载证据，不再复制整段正文。 */
+.ai-evidence-drawer {
+  max-width: 100vw;
+}
+.ai-evidence-drawer .el-drawer__body {
+  padding: 0;
+  overflow: hidden;
+}
+.ans-workbench {
+  height: 100%;
+  overflow-y: auto;
+  padding: 22px 22px 28px;
+  background: var(--bg);
+  color: var(--text-1);
+}
+.ans-workbench__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-2);
+}
+.ans-workbench__eyebrow {
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--text-mute);
+}
+.ans-workbench__title {
+  margin-top: 4px;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.ans-workbench__close {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ans-workbench__close:hover,
+.ans-workbench__close:focus-visible {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.ans-workbench__section {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.ans-workbench__section:last-child {
+  border-bottom: 0;
+}
+.ans-workbench__section-title {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.ans-workbench__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.ans-workbench__link {
+  color: var(--accent);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ans-workbench__link:hover {
+  text-decoration: underline;
+}
+.ans-workbench__empty {
+  padding: 22px 0;
+  color: var(--text-mute);
+  font-size: 13px;
 }
 
 /* ③ 助手正文：提要一行略大，明细松行高（中文 1.75 比 1.5 好读得多） */

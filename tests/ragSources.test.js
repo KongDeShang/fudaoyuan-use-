@@ -49,10 +49,11 @@ describe('依据接线（源码级）', () => {
 
   it('气泡右上角显示「依据 N 条」，点开看分组', () => {
     expect(panel).toContain('function sourceTotal')
-    expect(panel).toMatch(/v-if="msg\.sources && msg\.sources\.length"/)
+    expect(panel).toContain('v-if="hasEvidence(msg)"')
     expect(panel).toContain('ans-sources-trigger')
-    expect(panel).toContain('依据 {{ sourceTotal(msg) }} 条')
-    expect(panel).toContain('ans-sources-pop__body')
+    expect(panel).toContain('`依据 ${sourceTotal(msg)} 条`')
+    expect(panel).toContain('@click="openFocus(msg)"')
+    expect(panel).toContain('class="ans-workbench"')
   })
 
   it('每条依据带最多 3 条记录摘要（不是只有条数）', () => {

@@ -48,10 +48,11 @@ describe('下一步建议：只留一条淡字', () => {
     expect(panel).toContain("step.kind === 'ask'")
   })
 
-  it('依据入口在气泡右上角，不再从底部折一层', () => {
+  it('依据入口在气泡右上角，点开进入答案工作台', () => {
     expect(tpl).toContain('ans-bubble__meta')
     expect(tpl).toContain('ans-sources-trigger')
-    expect(tpl).toContain('依据 {{ sourceTotal(msg) }} 条')
+    expect(tpl).toContain('@click="openFocus(msg)"')
+    expect(tpl).toContain('`依据 ${sourceTotal(msg)} 条`')
     expect(tpl).not.toContain('class="ans-sources"')
   })
 
