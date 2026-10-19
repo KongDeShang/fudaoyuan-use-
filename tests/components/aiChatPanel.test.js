@@ -45,7 +45,6 @@ vi.mock('../../src/renderer/src/utils/version', () => ({ LANDING_URL: 'https://e
 vi.mock('element-plus/es/components/message/index.mjs', () => ({ ElMessage: Object.assign(vi.fn(), { info: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn() }) }))
 
 import AiChatPanel from '../../src/renderer/src/components/ai/AiChatPanel.vue'
-import AgentTracePanel from '../../src/renderer/src/components/ai/AgentTracePanel.vue'
 import { messages, inputText, resetChatSessionMock } from './helpers/chatSessionMock.js'
 import { storeState, resetStoreMock } from './helpers/appStoreMock.js'
 
@@ -86,7 +85,7 @@ const MOUNT_OPTS = {
 beforeEach(() => { resetChatSessionMock(); resetStoreMock() })
 
 describe('AiChatPanel：推理过程的接线', () => {
-  it('消息带 trace → 渲染推理面板，并把那份 trace 原样传下去', async () => {
+  it('消息带 trace → 证据与过程入口可见', async () => {
     const trace = [
       { role: 'action', toolId: 'class.score', args: { className: '计算机1班' }, thought: '先看成绩' },
       { role: 'observation', toolId: 'class.score', text: '参与统计 2 科次', ok: true }
@@ -94,16 +93,16 @@ describe('AiChatPanel：推理过程的接线', () => {
     messages.value = [{ ...MSG, trace }]
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
-    const panels = w.findAllComponents(AgentTracePanel)
-    expect(panels.length).toBe(1)
-    expect(panels[0].props('trace')).toEqual(trace)
+    const trigger = w.find('.ans-sources-trigger')
+    expect(trigger.exists()).toBe(true)
+    expect(trigger.attributes('aria-label')).toBe('打开证据与执行过程')
   })
 
-  it('消息没有 trace（规则层答的）→ 不渲染推理面板', async () => {
+  it('消息没有 trace（规则层答的）→ 不渲染过程入口', async () => {
     messages.value = [{ ...MSG }]
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
-    expect(w.findAllComponents(AgentTracePanel).length).toBe(0)
+    expect(w.find('.ans-sources-trigger').exists()).toBe(false)
   })
 })
 
@@ -225,17 +224,15 @@ describe('人话占主位（档位 ≥3B 且这段过了核对）', () => {
   })
 })
 
-describe('深度思考默认折叠（参照豆包）', () => {
-  it('有 trace 时：折在 <details> 里，默认不展开', async () => {
-    // 过程该"随时可查"，不该"永远挡在前面"。折叠只改默认露多少，DOM 一直在。
+describe('过程统一进证据与过程', () => {
+  it('有 trace 时：不再出现深度思考折叠块，只留证据与过程入口', async () => {
     messages.value = [{ ...MSG, trace: [{ kind: 'action', toolId: 'attendance.context', label: '查了本月的考勤记录' }] }]
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
-    const det = w.find('details.ans-think')
-    expect(det.exists()).toBe(true)
-    expect(det.find('summary').text()).toContain('深度思考')
-    expect(det.element.hasAttribute('open')).toBe(false)   // 默认折叠
-    expect(w.findAllComponents(AgentTracePanel).length).toBe(1)   // 面板仍在（能查到）
+    expect(w.find('details.ans-think').exists()).toBe(false)
+    const trigger = w.find('.ans-sources-trigger')
+    expect(trigger.exists()).toBe(true)
+    expect(trigger.attributes('aria-label')).toBe('打开证据与执行过程')
   })
 })
 

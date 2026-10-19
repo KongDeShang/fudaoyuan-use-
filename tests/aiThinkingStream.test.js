@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
  * 价值在"生成期间就有反馈"，钉的是这条链路的四个接点：
  *   ① chatSession 暴露 liveThinking，并在每轮提问开始时清空（残片不串轮）；
  *   ② 自由问答 / RAG 两条 qa 路径都把思考段增量喂进这个缓冲；
- *   ③ 面板忙态气泡渲染 liveThinking，等待文案据此切到"深度思考"；
+ *   ③ 面板忙态只显示"正在处理"，不把 liveThinking 原文渲染出来；
  *   ④ 思考只是过程展示，不落盘（conversation 白名单不含 liveThinking）。
  */
 
@@ -34,9 +34,10 @@ describe('思考流式接线', () => {
     expect(rag).toContain('onThinkingStream')
   })
 
-  it('面板忙态气泡渲染 liveThinking，并把 thinkingStarted 交给 waitingStatus', () => {
+  it('面板忙态不渲染原始思考，只把 thinkingStarted 交给 waitingStatus', () => {
     expect(panel).toContain('liveThinking')
-    expect(panel).toMatch(/v-if="liveThinking"/)
+    expect(panel).not.toMatch(/v-if="liveThinking"/)
+    expect(panel).not.toContain('ans-think--live')
     expect(panel).toMatch(/thinkingStarted: !!liveThinking\.value/)
   })
 

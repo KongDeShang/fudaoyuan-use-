@@ -168,7 +168,7 @@
           <!-- 气泡右上角只放"这条回答怎么来的"：纠正 / 数据缺口 / 无法确认 / 依据。
                依据入口不从底部再折一层，避免和下一步建议抢同一个位置。 -->
           <div
-            v-if="msg.corrected || msg.isEmpty || (msg.isHelp && msg.tierGap) || (msg.sources && msg.sources.length)"
+            v-if="msg.corrected || msg.isEmpty || (msg.isHelp && msg.tierGap) || hasEvidence(msg)"
             class="ans-bubble__meta"
           >
             <span v-if="msg.corrected" class="ans-badge ans-badge--fixed">
@@ -186,22 +186,6 @@
               {{ msg.sources && msg.sources.length ? `依据 ${sourceTotal(msg)} 条` : '证据与过程' }}
             </button>
           </div>
-          <!-- 思考过程在结论**上面**（2.3.1.2）：先看到"它怎么算的"，再看结论。
-               时序上打字机等思考过程渐显完才开打，位置上同样先思考后结论 ——
-               两条都指向同一个阅读顺序，不能一个说先一个说后。 -->
-          <!-- 思考过程收成一行「深度思考 ▸」（参照豆包）：默认折叠，点开才看。
-               为什么要折：它一直摊在那里时，用户看到的是一屏流程说明，
-               而他要的是结论 —— 过程该"随时可查"，不该"永远挡在前面"。
-               时序不变（打字机仍等思考渐显完才开打），DOM 也仍在，
-               折叠只影响"默认露多少"。 -->
-          <details v-if="msg.trace && msg.trace.length" class="ans-think">
-            <summary>深度思考</summary>
-            <AgentTracePanel
-              :trace="displayTrace(msg)"
-              :source="msg.traceSource || 'rule'"
-            />
-          </details>
-
           <div v-if="msg.shown" class="ans-block ans-block--authority">
             <!-- 正文（批次八重排）。三层意思，都在这一小块里：
                  ① **逐行渲染**：`shownLines` 给的是 `msg.shown`（`answerLayout`
@@ -615,10 +599,6 @@
       </div>
 
         <div class="chat-msg__content">
-          <div v-if="liveThinking" class="ans-think ans-think--live">
-            <div class="ans-think__live-head">正在深度思考</div>
-            <div class="ans-think__live-body">{{ liveThinking }}</div>
-          </div>
           <!-- 批次 3b：回答正文边生成边显示。写清"完成后会核对"——
                这段是**生成中**的临时展示，最终答案仍会过护栏再定型。 -->
           <div v-if="liveAnswer" class="ans-live">
@@ -2555,43 +2535,6 @@ async function openReport (msg) {
 .ans-original > summary::before { content: '▸ '; }
 .ans-original[open] > summary::before { content: '▾ '; }
 .ans-original__body { margin-top: 6px; color: var(--text-2, #555); }
-
-/* ⑦.5 深度思考：一行灰字，点开才是过程 */
-.ans-think { margin: 2px 0 10px; }
-.ans-think > summary {
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--text-3, #888);
-  padding: 2px 0;
-  list-style: none;
-}
-.ans-think > summary::before { content: '▸ '; }
-.ans-think[open] > summary::before { content: '▾ '; }
-
-/* 批次 3a：思考过程**流式**展示 —— 忙态气泡里先看到它在一步步想，再出结论。
-   思考是过程，给一块弱化的浅底小字；正文出来后它随忙态气泡一起消失。 */
-.ans-think--live {
-  margin: 0 0 8px;
-  padding: 8px 10px;
-  border-radius: var(--r-sm, 8px);
-  background: var(--card-2, #fafafa);
-  border: 1px dashed var(--line, #e5e5e5);
-}
-.ans-think__live-head {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-3, #888);
-  margin-bottom: 4px;
-}
-.ans-think__live-body {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-3, #888);
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  max-height: 160px;
-  overflow-y: auto;
-}
 
 /* 批次 3b：回答正文流式 —— 生成中的临时块，做完核对后由最终气泡接替。 */
 .ans-live {

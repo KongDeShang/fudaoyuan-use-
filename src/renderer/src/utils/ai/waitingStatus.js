@@ -54,11 +54,11 @@ export function waitingStatus({ busy, waitPhase, llmState, noModel, elapsedMs = 
     if (answerStarted) {
       return { text: '正在输入回答…', kind: 'model-answering', slow: false }
     }
-    // 思考过程已经流式冒出来（Qwen3 思考段）——从"正在思考"推进到"正在深度思考"。
+    // 模型已经开始处理：只告诉用户"在处理"，不把原始思考过程铺到界面上。
     if (thinkingStarted) {
-      return { text: '正在深度思考，马上就好…', kind: 'model-thinking-deep', slow: false }
+      return { text: '正在处理你的问题，马上就好…', kind: 'model-thinking-deep', slow: false }
     }
-    return { text: '本地模型正在思考回复，请稍等…', kind: 'model-thinking', slow: false }
+    return { text: '本地模型正在处理，请稍等…', kind: 'model-thinking', slow: false }
   }
 
   return { text: '正在查找本机数据…', kind: 'local-data', slow: false }

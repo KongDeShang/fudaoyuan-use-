@@ -37,8 +37,10 @@ describe('B4 AI 阅读面板与宽度', () => {
     expect(panel).toMatch(/\.chat-msg--user \.chat-msg__content\s*\{[\s\S]*?max-width:\s*70%/)
   })
 
-  it('执行过程默认折叠，下一步建议最多一个，正文不用 v-html', () => {
-    expect(panel).toContain('<details v-if="msg.trace && msg.trace.length" class="ans-think">')
+  it('过程统一进证据与过程入口，不再保留深度思考折叠块', () => {
+    expect(panel).not.toContain('<details v-if="msg.trace && msg.trace.length" class="ans-think">')
+    expect(panel).toContain('aria-label="打开证据与执行过程"')
+    expect(panel).toContain('v-if="hasEvidence(msg)"')
     expect(panel).toContain('nextStepsOf(msg)[0]')
     expect(panel).not.toMatch(/\sv-html\s*=/)
   })

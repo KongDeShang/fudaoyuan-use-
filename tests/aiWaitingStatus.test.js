@@ -54,23 +54,24 @@ describe('waitingStatus：六类等待文案', () => {
     expect(s.text).toContain('几十秒')
   })
 
-  it('模型思考 / 生成：说"正在思考回复"', () => {
+  it('模型思考 / 生成：说"正在处理"', () => {
     const ready = waitingStatus({ ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'ready' })
     const generating = waitingStatus({ ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'generating' })
     expect(ready.kind).toBe('model-thinking')
-    expect(ready.text).toContain('思考')
+    expect(ready.text).toContain('处理')
     expect(generating.text).toBe(ready.text)
   })
 
-  it('思考过程已经流式冒出来：推进到"深度思考"', () => {
+  it('模型开始处理：推进到"正在处理你的问题"', () => {
     const s = waitingStatus({
       ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'generating', thinkingStarted: true
     })
     expect(s.kind).toBe('model-thinking-deep')
-    expect(s.text).toContain('深度思考')
+    expect(s.text).toContain('正在处理你的问题')
+    expect(s.text).not.toContain('深度思考')
   })
 
-  it('没开始思考时不提前说"深度思考"（thinkingStarted 缺省为 false）', () => {
+  it('没开始处理时不提前说"正在处理你的问题"（thinkingStarted 缺省为 false）', () => {
     const s = waitingStatus({ ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'generating' })
     expect(s.kind).toBe('model-thinking')
   })
@@ -83,7 +84,7 @@ describe('waitingStatus：六类等待文案', () => {
     expect(s.text).toContain('输入')
   })
 
-  it('正文已开始优先于"深度思考"（思考已经结束才轮到正文）', () => {
+  it('正文已开始优先于处理状态（处理已经结束才轮到正文）', () => {
     const s = waitingStatus({
       ...base, busy: true, waitPhase: 'model', noModel: false, llmState: 'generating',
       thinkingStarted: true, answerStarted: true
