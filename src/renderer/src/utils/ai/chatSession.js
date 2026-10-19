@@ -1052,7 +1052,12 @@ export async function tryAgent(question, history = [], { complex = false, onEven
     // 等于把它们的思考预算**砍掉一半**，方向正好反。
     // 要调步数就调 TIER_STEPS 那一处（一个数与档位放在一起，不是散在调用点）。
     ...(complex ? { candidates: candidatesFor(question, { complex: true }) } : {}),
-    ...(typeof onEvent === 'function' ? { onEvent } : {})
+    ...(typeof onEvent === 'function' ? { onEvent } : {}),
+    // 只在核对回滚时触发一次；预算由外层 budget.run 管，超时会取消。
+    reflect: async (prompt) => {
+      const rr = await llmGenerate(prompt, { mode: 'qa' })
+      return rr && rr.ok ? String(rr.text || '') : ''
+    }
   })
   if (!r || !r.ok || !Array.isArray(r.lines) || !r.lines.length) return null
 

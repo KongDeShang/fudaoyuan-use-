@@ -111,6 +111,52 @@ describe('实体要带出去（供上层做进一步的核对/链接）', () => 
   })
 })
 
+describe('Reflect-once：核对失败只修一次', () => {
+  it('结构化差异交给反思，修正后重新核对通过', async () => {
+    const events = []
+    let reflectCalls = 0
+    const r = await runAgentAnswer({
+      question: '计算机1班成绩',
+      store: STORE,
+      tier: 'plus',
+      step: answerWith('这个班有 2 人缺勤。'),
+      reflect: async (prompt) => {
+        reflectCalls += 1
+        expect(prompt).toContain('上一版的问题')
+        expect(prompt).toContain('本机工具结果')
+        return '计算机1班参与统计 2 科次，平均得分率 65%，及格率 50%。'
+      },
+      onEvent: (e) => events.push(e.type)
+    })
+    expect(reflectCalls).toBe(1)
+    expect(r.reflectTried).toBe(true)
+    expect(r.reflected).toBe(true)
+    expect(r.fallback).toBe(false)
+    expect(r.level).not.toBe('rollback')
+    expect(events).toContain('reflect')
+  })
+
+  it('反思仍不合事实时不再递归，交回工具观察原文', async () => {
+    let reflectCalls = 0
+    const r = await runAgentAnswer({
+      question: 'x',
+      store: STORE,
+      tier: 'plus',
+      knownEntities: ['张伟', '李四', '王五'],
+      step: answerWith('这个班有 2 人缺勤。'),
+      reflect: async () => {
+        reflectCalls += 1
+        return '王五这次也参与了统计 2 科次。'
+      }
+    })
+    expect(reflectCalls).toBe(1)
+    expect(r.reflectTried).toBe(true)
+    expect(r.reflected).toBe(false)
+    expect(r.fallback).toBe(true)
+    expect(r.lines.join('')).toContain('参与统计')
+  })
+})
+
 describe('第二份底稿：Agent 答案 vs 规则答案（阶段 3）', () => {
   const RULE = '本月有考勤记录的学生 2 名，平均出勤率 50%；出勤率低于 80% 的有 1 名'
   const NAMES = ['张伟', '李四']

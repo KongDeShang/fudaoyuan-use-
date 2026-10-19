@@ -16,6 +16,8 @@ describe('真实执行进度文案', () => {
 
   it('纠错和收口有独立文案', () => {
     expect(progressFromEvent({ type: 'invalid' }).text).toBe('正在重新理解问题')
+    expect(progressFromEvent({ type: 'replan' }).text).toBe('正在重新规划查询步骤')
+    expect(progressFromEvent({ type: 'reflect' }).text).toBe('正在核对并修正回答')
     expect(progressFromEvent({ type: 'final' }).text).toBe('正在整理回答')
   })
 

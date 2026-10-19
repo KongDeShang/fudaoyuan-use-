@@ -30,6 +30,27 @@ import { buildAuthority } from './verifier'
 import { guardNarration } from './answerGuard'
 
 /**
+ * 只把“哪里不对 + 工具事实”交给反思，不把整段对话重新灌回去。
+ * 这样既能让模型知道要修什么，又不会让它沿着错误上下文越走越远。
+ * @param {{question?:string, observations?:Array, badText?:string, reasons?:string[]}} [o]
+ */
+export function buildReflectPrompt({ question = '', observations = [], badText = '', reasons = [] } = {}) {
+  const facts = (Array.isArray(observations) ? observations : [])
+    .map(o => String(o && o.text || '').trim())
+    .filter(Boolean)
+    .join('\n')
+  return [
+    '请只根据下面这些本机工具结果，重新写一段简短中文回答。',
+    '不要添加工具结果里没有的数字、姓名或结论。只输出回答正文，不要解释过程。',
+    reasons.length ? `上一版的问题：${reasons.join('；')}` : '',
+    badText ? `上一版回答（仅供参考问题位置）：${String(badText).slice(0, 600)}` : '',
+    `用户问题：${String(question || '')}`,
+    '本机工具结果：',
+    facts || '（无）'
+  ].filter(Boolean).join('\n')
+}
+
+/**
  * 双轨对账的**第二份底稿**：Agent 答案 vs **规则答案**（阶段 3 · 复杂问题 Agent 优先）。
  *
  * 与上面 runAgentAnswer 里那次核对的区别 —— 两者核的是**不同的东西**：
@@ -67,15 +88,16 @@ export function reconcileWithRuleAnswer(agentText, ruleText, knownEntities = [])
 
 /**
  * @param {{question?:string, store?:object, tier?:string, step?:Function, candidates?:Array,
- *   maxSteps?:number, knownEntities?:string[], onEvent?:Function}} [o]
+ *   maxSteps?:number, knownEntities?:string[], onEvent?:Function, reflect?:Function|null}} [o]
  *   tier 是当前档位（effectiveTier）；step 可覆盖模型那一脚（测试用）；
  *   knownEntities 是数据里全部名字，用于发现「提到了不在本次事实里的人」；
- *   onEvent 供推理过程面板用。
+ *   onEvent 供推理过程面板用；reflect 只在核对回滚时调用一次。
  * @returns {Promise<{ok:boolean, reason:string, error?:string, level?:string, lines?:string[],
- *   entities?:string[], guardReasons?:string[], fallback?:boolean, steps?:number, trace:Array}>}
+ *   entities?:string[], guardReasons?:string[], fallback?:boolean, reflectTried?:boolean,
+ *   reflected?:boolean, steps?:number, trace:Array}>}
  */
 export async function runAgentAnswer({
-  question, store, tier, step, candidates, maxSteps, knownEntities = [], onEvent = () => {}
+  question, store, tier, step, candidates, maxSteps, knownEntities = [], onEvent = () => {}, reflect = null
 } = {}) {
   const run = await runAgent({ question, store, tier, step, candidates, maxSteps, onEvent })
   const trace = (run && run.transcript) || []
@@ -92,15 +114,46 @@ export async function runAgentAnswer({
     }
   }
   const authority = buildAuthority(authorityText, { entities })
-  const guard = guardNarration({
+  let guard = guardNarration({
     text: run.text,
     authority,
     knownEntities,
     policy: { unknownNumber: 'suspect' }
   })
 
+  let finalText = run.text
+  let reflectTried = false
+  let reflected = false
+  if (guard.level === 'rollback' && typeof reflect === 'function') {
+    reflectTried = true
+    onEvent({ type: 'reflect', reasons: guard.reasons || [] })
+    try {
+      const alt = await reflect(buildReflectPrompt({
+        question,
+        observations,
+        badText: run.text,
+        reasons: guard.reasons || []
+      }))
+      if (alt && String(alt).trim()) {
+        const next = guardNarration({
+          text: String(alt).trim(),
+          authority,
+          knownEntities,
+          policy: { unknownNumber: 'suspect' }
+        })
+        if (next.level !== 'rollback') {
+          guard = next
+          finalText = String(alt).trim()
+          reflected = true
+        }
+      }
+    } catch (_) {
+      // 反思失败不是新错误：仍走“工具观察原文”的兜底。
+    }
+  }
+
   const rollback = guard.level === 'rollback'
-  const lines = rollback ? observations.map(t => String(t.text || '')) : [run.text]
+  const lines = rollback ? observations.map(t => String(t.text || '')) : [finalText]
   return {
     ok: true,
     reason: 'final',
@@ -109,6 +162,8 @@ export async function runAgentAnswer({
     entities,
     guardReasons: guard.reasons,
     fallback: rollback,
+    reflectTried,
+    reflected,
     steps: run.steps || 0,
     trace
   }

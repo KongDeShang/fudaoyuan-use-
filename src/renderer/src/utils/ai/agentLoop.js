@@ -137,8 +137,7 @@ export async function runAgentLoop({
   const transcript = []
   const actions = []
   let observationChars = 0
-  let lastKey = ''
-  let repeats = 0
+  const seenActions = new Set()
 
   const done = (ok, reason, extra = {}) => {
     const out = result(ok, reason, extra)
@@ -170,13 +169,13 @@ export async function runAgentLoop({
       return done(true, 'final', { text: s.text, thought: s.thought })
     }
 
-    // 绕圈判据：同一个工具 + 同一份参数连着出现
+    // 同参去重：同一个工具 + 同一份参数第二次出现就收口。
+    // 读工具在一次循环里重复调用不会带来新事实，只会烧时间和上下文。
     const key = s.toolId + '|' + JSON.stringify(s.args || {})
-    repeats = (key === lastKey) ? repeats + 1 : 0
-    lastKey = key
-    if (repeats >= 2) {
-      return done(false, 'loop', { error: '同一个动作重复了 3 次，判定为绕圈' })
+    if (seenActions.has(key)) {
+      return done(false, 'duplicate', { error: '同一个工具和参数重复调用' })
     }
+    seenActions.add(key)
 
     // 先告诉界面"开始查这一步"，再执行。进度条要的是真实发生的动作，
     // 而不是等工具返回后才补一句"已完成"。

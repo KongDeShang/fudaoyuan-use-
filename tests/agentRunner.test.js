@@ -113,6 +113,21 @@ describe('跑起来的时候', () => {
     expect(r.actions[0].toolId).toBe('student.lookup')
     expect(r.transcript.some(t => t.role === 'observation')).toBe(true)
   })
+
+  it('同参重复导致失败时允许一次重规划，重规划成功即收口', async () => {
+    let n = 0
+    const events = []
+    const outputs = [toolJson, toolJson, finalJson]
+    const r = await runAgent({
+      question: '张伟是谁', store: STORE, tier: 'plus', maxSteps: 4,
+      step: async () => outputs[Math.min(n++, outputs.length - 1)],
+      onEvent: (e) => events.push(e.type)
+    })
+    expect(r.ok).toBe(true)
+    expect(r.replanned).toBe(true)
+    expect(r.firstReason).toBe('duplicate')
+    expect(events).toContain('replan')
+  })
 })
 
 describe('createModelStep：真失败要抛，不装成"再试一次"', () => {

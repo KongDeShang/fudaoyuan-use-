@@ -74,6 +74,8 @@ export function progressFromEvent(event = {}) {
     }
   }
   if (type === 'invalid') return { text: '正在重新理解问题', toolId, status: 'notice' }
+  if (type === 'replan') return { text: '正在重新规划查询步骤', toolId, status: 'notice' }
+  if (type === 'reflect') return { text: '正在核对并修正回答', toolId, status: 'notice' }
   if (type === 'final') return { text: '正在整理回答', toolId, status: 'final' }
   return { text: '正在处理', toolId, status: 'running' }
 }

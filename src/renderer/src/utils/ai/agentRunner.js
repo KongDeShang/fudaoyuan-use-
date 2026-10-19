@@ -142,15 +142,16 @@ export function createModelStep({ generate = llmGenerate } = {}) {
  * tier-unsupported（这一档不做）/ browser（网页预览）/ idle|failed|loading（引擎状态）。
  *
  * @param {{question?:string, store?:object, tier?:string, candidates?:Array, maxSteps?:number,
- *   step?:Function, onEvent?:Function}} [o]
+ *   step?:Function, onEvent?:Function, replanLimit?:number}} [o]
  *   tier 是当前档位（effectiveTier，默认 basic）；candidates 是候选工具（不传按问题走两级路由）；
- *   maxSteps 覆盖档位默认轮数（测试用）；step 覆盖模型那一脚（测试用）；onEvent 供推理过程面板用。
+ *   maxSteps 覆盖档位默认轮数（测试用）；step 覆盖模型那一脚（测试用）；onEvent 供推理过程面板用；
+ *   replanLimit 是允许的重规划次数（默认 1）。
  * @returns {Promise<{ok:boolean, reason:string, text?:string, error?:string,
- *   transcript?:Array, actions?:Array, steps?:number}>}
+ *   transcript?:Array, actions?:Array, steps?:number, replanned?:boolean, firstReason?:string}>}
  *   跑不起来时 ok=false 且 reason 具名（tier-unsupported / browser / 引擎状态），
  *   失败路径上的 error 是可选的 —— 调用方取值时要自己兜底。
  */
-export async function runAgent({ question, store, tier = 'basic', candidates, maxSteps, step, onEvent = () => {} } = {}) {
+export async function runAgent({ question, store, tier = 'basic', candidates, maxSteps, step, onEvent = () => {}, replanLimit = 1 } = {}) {
   const empty = { text: '', transcript: [], actions: [], steps: 0 }
   const budget = maxSteps || maxStepsFor(tier)
   if (!budget) return { ...empty, ok: false, reason: 'tier-unsupported' }
@@ -164,7 +165,7 @@ export async function runAgent({ question, store, tier = 'basic', candidates, ma
   if (st && st.state !== 'ready' && st.state !== 'generating') {
     return { ...empty, ok: false, reason: (st && st.state) || 'unknown', error: st && st.error }
   }
-  return runAgentLoop({
+  const first = await runAgentLoop({
     question, store, candidates, onEvent,
     step: step || createModelStep(),
     maxSteps: budget,
@@ -172,4 +173,17 @@ export async function runAgent({ question, store, tier = 'basic', candidates, ma
     // 给它和老 3B 一样的 2000 字，等于让它查到一半就被掐停。
     maxObservationChars: observationBudgetFor(tier)
   })
+  // 可恢复的执行失败允许一次重规划：重复动作、超步数、观察预算耗尽。
+  // 模型进程报错/用户中止不在这里重试 —— 那是真故障，重试只会再烧一次时间。
+  const repairable = first && !first.ok && ['duplicate', 'max-steps', 'budget'].includes(first.reason)
+  if (!repairable || replanLimit <= 0) return first
+  onEvent({ type: 'replan', reason: first.reason })
+  const retry = await runAgentLoop({
+    question: `${question}\n（上一轮执行失败：${first.reason}。请重新规划，避免重复同一个工具调用，并用更少的步骤回答。）`,
+    store, candidates, onEvent,
+    step: step || createModelStep(),
+    maxSteps: budget,
+    maxObservationChars: observationBudgetFor(tier)
+  })
+  return { ...retry, replanned: true, firstReason: first.reason }
 }

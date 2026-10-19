@@ -147,12 +147,12 @@ describe('runAgentLoop：失败是下一步的输入', () => {
 })
 
 describe('runAgentLoop：三道刹车', () => {
-  it('同一个动作连着三次 → loop（不许无限转）', async () => {
+  it('同一个动作第二次出现 → duplicate（不重复读同一份数据）', async () => {
     const same = toolJson('class.score', { className: '计算机1班' })
     const r = await runAgentLoop({ question: 'x', store: STORE, step: scripted([same, same, same, same]), maxSteps: 10 })
     expect(r.ok).toBe(false)
-    expect(r.reason).toBe('loop')
-    expect(r.steps).toBe(2)   // 第三次才判出绕圈，前两次是真的调了
+    expect(r.reason).toBe('duplicate')
+    expect(r.steps).toBe(1)   // 第二次不再真的调工具
   })
 
   it('换参数就不算绕圈', async () => {
