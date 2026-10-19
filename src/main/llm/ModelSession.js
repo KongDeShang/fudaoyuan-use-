@@ -63,7 +63,16 @@ function trimStopResidue(text, trigger = STOP_TRIGGER) {
     }
   }
   // ③ 裁完可能露出 trigger 之前的余料（实测 `||im_end|>` 裁成 `…。|`），收尾再吃一遍
-  return s.replace(/\|+$/g, '').trim()
+  const userCut = s.search(/<<\s*\/?user/i)
+  if (userCut >= 0) s = s.slice(0, userCut)
+  s = s
+    .replace(/\|+$/g, '')
+    // Qwen3 在个别小模型/截断样本里会吐出 <<end>>.end. 或 <</user 残片。
+    // 这些都是特殊 token 的变体，不可能是自然正文。
+    .replace(/(?:<<\/?end>>\.?(?:end\.)?|\.end\.)+/gi, '')
+    .replace(/<\|[^|]{1,20}\|>/g, '')
+    .trim()
+  return /^assistant$/i.test(s) ? '' : s
 }
 
 /**

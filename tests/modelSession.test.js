@@ -32,6 +32,12 @@ describe('停止词残片清理', () => {
     expect(trimStopResidue('及格率 88%。||||')).toBe('及格率 88%。')
   })
 
+  it('4B 实测的 <<end>> / <</user 残片也要清掉', () => {
+    expect(trimStopResidue('好的，我来帮你拆解步骤。<<end>>.end.<<end>>.end.')).toBe('好的，我来帮你拆解步骤。')
+    expect(trimStopResidue('直接说清楚，我好给你分析。<<\nuser\n上周五')).toBe('直接说清楚，我好给你分析。')
+    expect(trimStopResidue('assistant')).toBe('')
+  })
+
   it('干净输出原样保留 —— 清理不能吃掉正文', () => {
     const clean = '计算机1班共 42 人，重点关注 6 人（一级 2 人、二级 4 人），及格率 88%。'
     expect(trimStopResidue(clean)).toBe(clean)

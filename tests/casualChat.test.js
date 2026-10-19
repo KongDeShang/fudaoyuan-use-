@@ -3,7 +3,9 @@ import { describe, it, expect } from 'vitest'
 import {
   looksCasualChat,
   guardCasualText,
-  buildCasualPrompt
+  buildCasualPrompt,
+  cleanCasualText,
+  needsHistoryContext
 } from '../src/renderer/src/utils/ai/chatSession.js'
 import { traceForAnswer, formatAgentTrace } from '../src/renderer/src/utils/ai/agentTrace.js'
 
@@ -92,6 +94,30 @@ describe('buildCasualPrompt', () => {
     const p = buildCasualPrompt('今天天气不错')
     expect(p).toContain('今天天气不错')
     expect(p).not.toContain('前面的对话')
+  })
+
+  it('明确要求不用 Markdown 标题、加粗和编号', () => {
+    const p = buildCasualPrompt('帮我梳理一下')
+    expect(p).toContain('不要用 Markdown')
+    expect(p).toContain('**')
+  })
+})
+
+describe('自由对话展示清洗与历史边界', () => {
+  it('清掉模型吐出的 Markdown 与特殊 token，但保留文字', () => {
+    const raw = '**先理清重点**\n1. 今天先做最急的两件\n- 再安排明天的\n<<end>>.end.'
+    const out = cleanCasualText(raw)
+    expect(out).toContain('先理清重点')
+    expect(out).toContain('今天先做最急的两件')
+    expect(out).not.toContain('**')
+    expect(out).not.toContain('1. ')
+    expect(out).not.toContain('<<end>>')
+  })
+
+  it('“上次那个事”没有历史时必须回规则层追问，不许模型补往事', () => {
+    expect(needsHistoryContext('上次那个事')).toBe(true)
+    expect(needsHistoryContext('你刚才说的那个人')).toBe(true)
+    expect(needsHistoryContext('今天天气怎么样')).toBe(false)
   })
 })
 

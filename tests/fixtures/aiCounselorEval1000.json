@@ -1,8 +1,8 @@
 {
   "schema": "ai-counselor-eval-v1",
-  "capturedAt": "2026-10-19T06:05:40.925Z",
-  "version": "2.7.0",
-  "commit": "240a2af",
+  "capturedAt": "2026-10-19T06:11:39.148Z",
+  "version": "2.7.1",
+  "commit": "2287d6a",
   "meta": {
     "questions": 1000,
     "scripts": 100,

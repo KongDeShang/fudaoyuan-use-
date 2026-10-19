@@ -1,8 +1,8 @@
 {
   "schema": "ai-conversation-baseline-v1",
-  "capturedAt": "2026-10-19T05:51:06.789Z",
-  "version": "2.7.0",
-  "commit": "88184ee",
+  "capturedAt": "2026-10-19T06:11:38.694Z",
+  "version": "2.7.1",
+  "commit": "2287d6a",
   "totalQuestions": 325,
   "roleSeeds": 30,
   "failureSeeds": 30,

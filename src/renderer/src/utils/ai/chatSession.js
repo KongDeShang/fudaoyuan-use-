@@ -843,7 +843,7 @@ export function guardCasualText(text, knownEntities = []) {
 export function buildCasualPrompt(question, history = []) {
   const lines = [
     '请用中文直接回答这位高校辅导员的问题。像一个熟悉学生工作的同事：先接住问题，再给结论，必要时补一两句原因。',
-    '语气自然、温和、有自己的判断；不用客服腔，不背能力清单，不写大标题或编号，不为了热闹而卖萌。',
+    '语气自然、温和、有自己的判断；不用客服腔，不背能力清单；不要用 Markdown 标题、加粗、编号或项目符号（**、#、-、1.），不为了热闹而卖萌。',
     '不知道就直说，并给一个你能做到的下一步。不要编造学生、班级、数字或记录。',
     '除非用户要求展开，回答控制在四句以内。'
   ]
@@ -855,6 +855,26 @@ export function buildCasualPrompt(question, history = []) {
   return lines.join('\n')
 }
 
+/** 自由对话的展示清洗：只处理模型排版与特殊 token，不改事实。 */
+export function cleanCasualText(text) {
+  let s = String(text || '')
+  const userCut = s.search(/<<\s*\/?user/i)
+  if (userCut >= 0) s = s.slice(0, userCut)
+  s = s
+    .replace(/(?:<<\/?end>>\.?(?:end\.)?|\.end\.)+/gi, '')
+    .replace(/<\|[^|]{1,20}\|>/g, '')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^\s*(?:[-*•]|\d+[.)、])\s*/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return /^assistant$/i.test(s) ? '' : s
+}
+
+export function needsHistoryContext(question) {
+  return /(上次|刚才|之前).{0,8}(那个事|那个人|说的|问的)|那个事|那个人/.test(String(question || ''))
+}
+
 export async function tryCasualChat(question, history = [], onThinkingStream = null, onAnswerStream = null) {
   const store = useAppStore()
   if (!llmAvailable() || noModel.value) return null
@@ -864,6 +884,11 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
   const tierId = await currentModelTierId()
   if (!CASUAL_CHAT_TIERS.includes(String(tierId || ''))) return null
   if (!looksCasualChat(question, store.students || [])) return null
+  // “上次那个事 / 刚才那个人”没有历史时必须走规则层追问，不能让模型凭空补一段往事。
+  if (needsHistoryContext(question)
+      && (!Array.isArray(history) || history.length === 0)) {
+    return null
+  }
 
   let raw
   let thinking = ''
@@ -891,12 +916,11 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
   }
   const guard = guardCasualText(raw, (store.students || []).map(s => s && s.name).filter(Boolean))
   if (!guard.ok) return null
-  // 写作类回答里允许出现真实姓名，但**上屏前脱敏**（批次 9）
-  const shown = String(guard.masked || raw)
-
+  // 写作类回答里允许出现真实姓名，但**上屏前脱敏**（批次 9）；随后只清排版。
+  const cleaned = cleanCasualText(guard.masked || raw)
   return {
     ...assembleAnswer('casualChat', '自由对话', {
-      lines: shown.split('\n').map(s => s.trim()).filter(Boolean),
+      lines: cleaned.split('\n').map(s => s.trim()).filter(Boolean),
       refs: [],
       containsNames: false,
       narratable: false
