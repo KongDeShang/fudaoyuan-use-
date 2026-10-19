@@ -236,6 +236,27 @@ async function main() {
   await send('Page.enable')
   await send('Runtime.enable')
   await send('Page.setDeviceMetricsOverride', { width: 1366, height: 960, deviceScaleFactor: 1, mobile: false })
+  /**
+   * 固定截图时钟。
+   *
+   * 欢迎语（早上好/下午好/晚上好）和部分“今天/本周”演示数据都读当前时间；
+   * 同一个页面在不同小时截图会天然不同，视觉回归就会误报。
+   * 这里在页面脚本执行前替换 Date，只影响截图进程，不影响真实应用。
+   */
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => {
+      const RealDate = Date
+      const FIXED = new RealDate('2026-10-19T10:00:00+08:00').getTime()
+      class FixedDate extends RealDate {
+        constructor(...args) {
+          if (args.length === 0) super(FIXED)
+          else super(...args)
+        }
+        static now() { return FIXED }
+      }
+      window.Date = FixedDate
+    })()`
+  })
 
   // 预热一次：Vite 首次冷启动要现编译整个模块图，这里先让首页真正挂出来
   // （否则第一张截图就可能落在"还没编译完"的空白上）
