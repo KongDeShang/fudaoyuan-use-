@@ -1,6 +1,7 @@
 [
   "src/main/compIpc.js",
   "src/main/feedbackTarget.js",
+  "src/main/llm/chatTemplate.js",
   "src/main/policyIpc.js",
   "src/main/startup/tray.js",
   "src/renderer/src/domains/ai/domain.js",
