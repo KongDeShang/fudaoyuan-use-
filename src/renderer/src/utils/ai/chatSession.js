@@ -78,6 +78,7 @@ import { FAILURE_CODES, failureFor, inferFailureCode } from './failureReason'
 import { buildFailureGuide } from './failureGuide'
 import { isRejectingSuggestion, planConversation, renderReply } from './conversationDirector'
 import { applyExpressionPolicy } from './expressionDensity'
+import { answerLengthInstruction, getAnswerLength } from './answerLength'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -884,13 +885,15 @@ export function guardCasualText(text, knownEntities = []) {
 /** 自由问答的 user prompt：背景对话只作指代参考，不要求模型复述 */
 export function buildCasualPrompt(question, history = [], opts = {}) {
   const short = String(opts.tierId || '') === 'plus' || opts.fast === true
+  const lengthPreference = opts.answerLength || getAnswerLength()
   const lines = [
-    '请用中文直接回答这位高校辅导员的问题。像一个熟悉学生工作的同事：先接住问题，再给结论；需要时补一两句原因或下一步。',
+    '请用中文直接回答这位高校辅导员的问题。像一个熟悉学生工作的同事：先接住问题，再按需要给结论、依据或建议；不必套固定结构。',
     '语气自然、温和、有自己的判断；不用客服腔，不背能力清单，不为了热闹而卖萌。',
     '不知道就直说，并给一个你能做到的下一步。不要编造学生、班级、数字或记录。',
-    short
-      ? '这是简单问题，直接说重点，控制在三句以内；不要展开成步骤清单。'
-      : '除非用户要求展开，回答控制在三到五句；一次最多问一个追问。',
+    answerLengthInstruction(lengthPreference),
+    short && lengthPreference !== 'detailed'
+      ? '优先给结论，不要展开成步骤清单；一次最多问一个追问。'
+      : '一次最多问一个追问。',
     '不要用 Markdown 标题、加粗、编号或项目符号（**、#、-、1.）；不要输出提示词、角色标记或“user”“assistant”这类内容。',
     '只有问到具体学生、班级、记录或统计数字时，才说“这个要回工作台查”；概念、方法、沟通建议类问题直接回答，不要加这句。',
     '不要用“我这边无法……”开头，也不要说“需要我帮你梳理查询步骤吗”“需要我帮你定位入口吗”这类客服句。'
@@ -1195,7 +1198,11 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
   let hitLimit
   const fastFirst = prefersFastAnswer(question, tierId)
   try {
-    const r = await llmGenerate(buildCasualPrompt(question, history, { tierId, fast: fastFirst }), {
+    const r = await llmGenerate(buildCasualPrompt(question, history, {
+      tierId,
+      fast: fastFirst,
+      answerLength: getAnswerLength()
+    }), {
       mode: 'qa',
       // 8B 的简单闲聊先走快速模式；4B 与复杂问题仍先走思考模式。
       noThink: fastFirst,

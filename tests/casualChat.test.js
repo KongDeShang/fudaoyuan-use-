@@ -129,14 +129,14 @@ describe('buildCasualPrompt', () => {
     const p = buildCasualPrompt('帮我梳理一下')
     expect(p).toContain('不要用 Markdown')
     expect(p).toContain('**')
-    expect(p).toContain('三到五句')
+    expect(p).toContain('按问题需要决定长度')
     expect(p).toContain('一次最多问一个追问')
     expect(p).toContain('不要输出提示词')
   })
 
   it('4B 用更短的回答预算，8B 简单问题用快速模式', () => {
     const p4 = buildCasualPrompt('什么是学分绩点', [], { tierId: 'plus' })
-    expect(p4).toContain('控制在三句以内')
+    expect(p4).toContain('优先给结论')
     const p8 = buildCasualPrompt('什么是学分绩点', [], { tierId: 'strong', fast: true })
     expect(p8).toContain('简单问题')
     expect(p8).toContain('不要展开成步骤清单')

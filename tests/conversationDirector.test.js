@@ -102,7 +102,7 @@ describe('B3 自然表达与会话策略', () => {
   it('自由对话 prompt 要求像同事说话，并给不知道时的出口', () => {
     const prompt = buildCasualPrompt('我该怎么带这个班')
     expect(prompt).toContain('熟悉学生工作的同事')
-    expect(prompt).toContain('先接住问题，再给结论')
+    expect(prompt).toContain('先接住问题，再按需要给结论')
     expect(prompt).toContain('不知道就直说')
     expect(prompt).toContain('不要编造学生、班级、数字或记录')
   })

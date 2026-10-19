@@ -20,7 +20,7 @@ describe('本地问答系统提示（4B/8B 共用）', () => {
   })
 
   it('控制长度与追问数量', () => {
-    expect(QA_SYSTEM_PROMPT).toContain('三到五句')
+    expect(QA_SYSTEM_PROMPT).toContain('按问题需要决定长度')
     expect(QA_SYSTEM_PROMPT).toContain('一次最多问一个追问')
     expect(QA_SYSTEM_PROMPT).toContain('不要用 Markdown')
     expect(QA_SYSTEM_PROMPT).toContain('先接住情绪，再分析原因和下一步')
@@ -31,7 +31,7 @@ describe('本地问答系统提示（4B/8B 共用）', () => {
     expect(QA_SYSTEM_PROMPT_PLUS.length).toBeLessThan(QA_SYSTEM_PROMPT.length)
     expect(QA_SYSTEM_PROMPT_PLUS).toContain('先直接回应')
     expect(QA_SYSTEM_PROMPT_PLUS).toContain('不要猜')
-    expect(QA_SYSTEM_PROMPT_PLUS).toContain('三到五句')
+    expect(QA_SYSTEM_PROMPT_PLUS).toContain('按问题需要决定长度')
     expect(QA_SYSTEM_PROMPT_PLUS).toContain('不要用客服腔')
     expect(qaSystemPromptFor('plus')).toBe(QA_SYSTEM_PROMPT_PLUS)
     expect(qaSystemPromptFor('strong')).toBe(QA_SYSTEM_PROMPT)
