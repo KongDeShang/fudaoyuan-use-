@@ -33,7 +33,7 @@ describe('开关表：形状', () => {
     }
   })
 
-  it('tiers 必须把五个档位都写全（缺一档 = 那一档的行为没人定义）', () => {
+  it('tiers 必须把四个档位都写全（缺一档 = 那一档的行为没人定义）', () => {
     for (const f of FEATURE_FLAGS) {
       for (const t of TIER_IDS) {
         expect(Object.prototype.hasOwnProperty.call(f.tiers, t), `${f.key} 缺 ${t}`).toBe(true)
@@ -70,9 +70,9 @@ describe('开关表：形状', () => {
     }
   })
 
-  it('五个档位都有中文名（用户拍板的那套）', () => {
-    expect(TIER_IDS).toEqual(['basic', 'standard', 'pro', 'team', 'flagship'])
-    expect(Object.values(TIER_NAMES)).toEqual(['基础版', '标准版', '专业版', '团队版', '旗舰版'])
+  it('四个档位都有中文名（用户拍板的那套）', () => {
+    expect(TIER_IDS).toEqual(['basic', 'standard', 'pro', 'flagship'])
+    expect(Object.values(TIER_NAMES)).toEqual(['基础版', '标准版', '专业版', '旗舰版'])
     for (const t of TIER_IDS) expect(TIER_NAMES[t], t).toBeTruthy()
   })
 
@@ -82,7 +82,7 @@ describe('开关表：形状', () => {
     expect(missing.sort()).toEqual([
       'ai.advancedQuery', 'ai.htmlReport', 'ai.nlWrite', 'ai.precisionJump',
       'ai.selectionAsk', 'ai.smartRecommend', 'policy.library', 'role.cadre',
-      'student.profile', 'sync.lan', 'update.auto'
+      'server.model', 'student.profile', 'sync.lan', 'sync.mobile', 'update.auto'
     ])
   })
 

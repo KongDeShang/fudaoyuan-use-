@@ -48,7 +48,8 @@ const LICENSE_FILE = 'license.json'
  * 这份清单只能手抄 —— 由 `tests/tierDoc.test.js` 按源码文本比对兜住。
  * 原先这里少一个 `flagship`（4 档 vs 5 档），就是那次比对逮出来的。
  */
-const VALID_TIERS = ['basic', 'standard', 'pro', 'team', 'flagship']
+const VALID_TIERS = ['basic', 'standard', 'pro', 'flagship']
+const LEGACY_TIER_ALIAS = { team: 'pro' }
 
 /** 内置公钥。genkeys 生成一次后提交（scripts/license-keys/private.pem 永不入库） */
 let PUBLIC_PEM = null
@@ -143,13 +144,14 @@ function verifyLicense(code, deps = {}) {
   if (!valid) return { ok: false, reason: '激活码无效（签名不匹配）' }
 
   // 业务校验
-  if (!VALID_TIERS.includes(tier)) return { ok: false, reason: `档位非法（${tier}）` }
+  const normalizedTier = LEGACY_TIER_ALIAS[tier] || tier
+  if (!VALID_TIERS.includes(normalizedTier)) return { ok: false, reason: `档位非法（${tier}）` }
   const today = deps.nowIso ? deps.nowIso() : localDate()
   if (exp < today) return { ok: false, reason: `激活码已过期（${exp}）` }
 
   return {
     ok: true,
-    tier,
+    tier: normalizedTier,
     licenseInfo: { lic, exp, seat, iss, iat, ver }
   }
 }

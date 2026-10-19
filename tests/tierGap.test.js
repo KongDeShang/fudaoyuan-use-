@@ -162,9 +162,8 @@ describe('档位话术：三条硬约束', () => {
     const named = (tierId) => upgradeTargetName(tierGapLines({ tierId, tierLabel: TIER_NAMES[tierId], modelState: 'ready' }).join(''))
     expect(named('basic')).toBe(TIER_NAMES.standard)
     expect(named('standard')).toBe(TIER_NAMES.pro)
-    // 专业版往上：团队版/旗舰版同级别（都不限），没有"更大的模型"这回事 → 不点名
+    // 专业版往上：旗舰版同级别（都不限），没有"更大的模型"这回事 → 不点名
     expect(named('pro')).toBe('')
-    expect(named('team')).toBe('')
     expect(named('flagship')).toBe('')
     // 认不出的档位 id 也不猜
     expect(named('trial')).toBe('')

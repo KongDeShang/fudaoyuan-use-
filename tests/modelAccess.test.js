@@ -38,7 +38,7 @@ describe('已激活：按授权档位卡', () => {
   })
 
   it('专业版及以上：7B 放行', () => {
-    for (const t of ['pro', 'team', 'flagship']) {
+    for (const t of ['pro', 'flagship']) {
       expect(checkModelAccess('strong', LICENSE(t)).ok, t).toBe(true)
     }
   })

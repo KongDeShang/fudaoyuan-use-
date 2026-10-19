@@ -23,6 +23,9 @@ import { FEATURE_FLAGS, TIER_IDS, TIER_NAMES, featureOf } from './featureFlags'
 /** 档位序号：数字大的包含数字小的（高版本包含低版本） */
 export const TIER_RANK = Object.fromEntries(TIER_IDS.map((id, i) => [id, i]))
 
+/** 旧版本遗留的档位名。team 曾短暂存在，统一归并到 pro。 */
+export const LEGACY_TIER_ALIAS = Object.freeze({ team: 'pro' })
+
 /** 没有授权信息时算哪个档位。基础版 = 完整的运维工具，不是"什么都干不了" */
 export const DEFAULT_TIER = 'basic'
 
@@ -49,18 +52,24 @@ export const DEFAULT_TIER = 'basic'
  */
 export const TRIAL_TIER = 'flagship'
 
+export function normalizeTierId(x) {
+  const id = String(x || '')
+  return LEGACY_TIER_ALIAS[id] || id
+}
+
 export function isTierId(x) {
-  return Object.prototype.hasOwnProperty.call(TIER_RANK, x)
+  return Object.prototype.hasOwnProperty.call(TIER_RANK, normalizeTierId(x))
 }
 
 /** 档位中文名（认不出的原样吐回去，别造一个"未知档位"给用户看） */
 export function tierName(id) {
-  return TIER_NAMES[id] || String(id || '')
+  return TIER_NAMES[normalizeTierId(id)] || String(id || '')
 }
 
 /** 该档位的定义行（价格与卖点还没拍板，见计划 §20 —— 所以这里没有价格） */
 export function tierInfo(id) {
-  return { id, name: tierName(id), rank: TIER_RANK[id] ?? -1 }
+  const normalized = normalizeTierId(id)
+  return { id: normalized, name: tierName(normalized), rank: TIER_RANK[normalized] ?? -1 }
 }
 
 /**
@@ -70,7 +79,7 @@ export function tierInfo(id) {
 export function levelOf(tier, key) {
   const flag = featureOf(key)
   if (!flag) return null
-  const level = flag.tiers && flag.tiers[tier]
+  const level = flag.tiers && flag.tiers[normalizeTierId(tier)]
   return level == null ? null : level
 }
 
@@ -134,7 +143,7 @@ export function modelTierName(id) {
 
 /**
  * 这个授权档位**最多**能下到哪一档模型。
- * @param {string} tier 授权档位 id（basic/standard/pro/team/flagship）
+ * @param {string} tier 授权档位 id（basic/standard/pro/flagship；team 会归一化到 pro）
  * @returns {string|null} 'light'|'plus'|'strong'；档位认不出返回 null（调用方不猜）
  */
 export function maxModelTierFor(tier) {

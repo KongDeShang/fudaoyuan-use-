@@ -28,7 +28,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import {
-  DEFAULT_TIER, TRIAL_TIER, checkFeature, isTierId, tierName
+  DEFAULT_TIER, TRIAL_TIER, checkFeature, isTierId, normalizeTierId, tierName
 } from './tierService'
 
 /**
@@ -66,7 +66,7 @@ function writeTrialInfo(info) {
 }
 
 export const useTierStore = defineStore('tier', () => {
-  const stored = readLocal(TIER_KEY)
+  const stored = normalizeTierId(readLocal(TIER_KEY))
   /** 已购档位。没有授权时是基础版 —— 基础版是完整工具，不是"什么都用不了" */
   const tier = ref(isTierId(stored) ? stored : DEFAULT_TIER)
   /** 试用记录（对象）。null = 从未开始/已提前结束/换机不继承 */
@@ -138,9 +138,10 @@ export const useTierStore = defineStore('tier', () => {
   }
 
   function setTier(id) {
-    if (!isTierId(id)) return false
-    tier.value = id
-    writeLocal(TIER_KEY, id)
+    const next = normalizeTierId(id)
+    if (!isTierId(next)) return false
+    tier.value = next
+    writeLocal(TIER_KEY, next)
     return true
   }
 

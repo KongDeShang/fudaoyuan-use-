@@ -13,8 +13,8 @@ import {
  *
  * 这一页是**用户掏钱前唯一会看的那张表**，所以它有两类错值得钉住：
  *   ① 表格跟代码里的档位定义分家 —— 「哪一档有什么」原先在四处各写一遍
- *      （featureFlags 5 档 / main/license.js 4 档 / Upgrade.vue 3 档 /
- *      Settings.vue 4 档且把 team 写成协作版），分家的表现是用户按表买错档；
+ *      （featureFlags / main/license.js / Upgrade.vue / Settings.vue 各写一份），
+ *      分家的表现是用户按表买错档；
  *   ② 某一格印出空字符串或 undefined —— 表格里一个空单元格，用户读作"没有"，
  *      而那可能是"这一档给的是浅一点的版本"。所以每个 level 都必须有说法。
  */
@@ -22,7 +22,7 @@ import {
 const HTML = buildTierDocHtml(new Date('2026-10-08T10:00:00'))
 const CELL_RE = /<td class="(on|off|partial)" data-cell="([^|"]+)\|([^"]+)">([^<]*)<\/td>/g
 
-/** 把页面上那 15 × 5 格抠出来：key|tier → { cls, text } */
+/** 把页面上那「开关数 × 档位数」格抠出来：key|tier → { cls, text } */
 function cellsOf (html) {
   const out = new Map()
   for (const m of html.matchAll(CELL_RE)) {
@@ -32,7 +32,7 @@ function cellsOf (html) {
 }
 
 describe('档位对比页 —— 结构与定义同源', () => {
-  it('15 个开关每个恰好一行，且行序与开关表一致', () => {
+  it('每个开关恰好一行，且行序与开关表一致', () => {
     const rows = [...HTML.matchAll(/<tr data-flag="([^"]+)"/g)].map(m => m[1])
     expect(rows).toEqual(FEATURE_FLAGS.map(f => f.key))
     expect(new Set(rows).size).toBe(rows.length)
@@ -43,11 +43,11 @@ describe('档位对比页 —— 结构与定义同源', () => {
     expect(tiers).toEqual(TIER_IDS)
   })
 
-  it('每一档的列头用的是档位定义里的中文名（不许再出现「协作版」这种另起的名字）', () => {
+  it('每一档的列头用的是档位定义里的中文名（不许再出现 team / 协作版）', () => {
     for (const t of TIER_IDS) {
       expect(HTML, t).toContain(TIER_NAMES[t])
     }
-    expect(TIER_NAMES.team).toBe('团队版')
+    expect(TIER_NAMES.team).toBeUndefined()
     expect(HTML).not.toContain('协作版')
   })
 

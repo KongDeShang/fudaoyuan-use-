@@ -15,7 +15,7 @@
  * 能用、那个页面不能用"，而两边都不报错。
  *
  * ── 三个已确认的产品原则（改代码前先读）────────────────────────
- *   · **高版本包含低版本**：专业版 = 标准版 + AI 增强，团队版 = 专业版 + 协作。
+ *   · **高版本包含低版本**：专业版 = 标准版 + 协作，旗舰版 = 专业版 + 校内模型。
  *     所以每个功能的 `tiers` 必是**后缀**（见 from()），这条有不变量用例钉着 ——
  *     哪天有人把某功能的旗舰版关掉、专业版开着，那是定价体系塌了，不是配置。
  *   · **基础版完整可用**：它是完整的运维工具（档案 CRUD、手动记录、导出、
@@ -36,7 +36,7 @@
  */
 
 /** 档位 id（顺序即档次高低，见 tierService 的 TIER_RANK） */
-export const TIER_IDS = ['basic', 'standard', 'pro', 'team', 'flagship']
+export const TIER_IDS = ['basic', 'standard', 'pro', 'flagship']
 
 /**
  * 档位中文名（用户拍板：免费版→基础版、校级版→旗舰版）。
@@ -46,7 +46,6 @@ export const TIER_NAMES = {
   basic: '基础版',
   standard: '标准版',
   pro: '专业版',
-  team: '团队版',
   flagship: '旗舰版'
 }
 
@@ -159,7 +158,7 @@ export const FEATURE_FLAGS = [
     //    `tierService.MODEL_TIER_BY_LEVEL` 与 `tierDoc.LEVEL_LABELS` 都按它取值，
     //    改一处就得改那两处（tests/tierNamingDrift.test.js 钉着）。
     //    这里曾经是 '3b' —— v2.4 把档位从 Qwen2.5-3B/7B 换成 Qwen3-4B/8B 之后漏改的那批之一。
-    tiers: { basic: '0.5b', standard: '4b', pro: 'unlimited', team: 'unlimited', flagship: 'unlimited' },
+    tiers: { basic: '0.5b', standard: '4b', pro: 'unlimited', flagship: 'unlimited' },
     fallback: 'limit',
     upgradeHint: '升级到专业版，可以下载更大的本地模型（4B/8B）'
   },
@@ -214,18 +213,36 @@ export const FEATURE_FLAGS = [
     name: '局域网同步',
     desc: '几台电脑在同一个局域网里直连同步数据',
     category: '协作',
-    tiers: from('team'),
+    tiers: from('pro'),
     fallback: 'hide',
-    upgradeHint: '升级到团队版，几台电脑可以局域网直连同步'
+    upgradeHint: '升级到专业版，几台电脑可以局域网直连同步'
   },
   {
     key: 'role.cadre',
     name: '班干部角色',
     desc: '给班干部开受限账号，只能填自己负责的那部分',
     category: '协作',
-    tiers: from('team'),
+    tiers: from('pro'),
     fallback: 'hide',
-    upgradeHint: '升级到团队版，可以给班干部开受限账号'
+    upgradeHint: '升级到专业版，可以给班干部开受限账号'
+  },
+  {
+    key: 'sync.mobile',
+    name: '手机移动端',
+    desc: '在手机上查看学生、考勤和待办，与桌面端同步',
+    category: '协作',
+    tiers: from('pro'),
+    fallback: 'hide',
+    upgradeHint: '升级到专业版，可以在手机上继续处理学生工作'
+  },
+  {
+    key: 'server.model',
+    name: '校内自部署模型',
+    desc: '由学校自己的服务器提供模型推理与统一管理',
+    category: '部署',
+    tiers: from('flagship'),
+    fallback: 'hide',
+    upgradeHint: '升级到旗舰版，可以在校内服务器部署模型'
   }
 ]
 

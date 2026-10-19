@@ -23,7 +23,7 @@ import { FEATURE_FLAGS, TIER_IDS } from '../src/renderer/src/features/featureFla
 
 describe('档位序', () => {
   it('序号即档次高低，高版本包含低版本', () => {
-    expect(TIER_RANK).toEqual({ basic: 0, standard: 1, pro: 2, team: 3, flagship: 4 })
+    expect(TIER_RANK).toEqual({ basic: 0, standard: 1, pro: 2, flagship: 3 })
   })
 
   it('没有授权时算基础版；体验版（30 天试用）给旗舰版全开 —— 含强力档 8B 模型', () => {
@@ -61,13 +61,15 @@ describe('核心开关一览：逐行核对', () => {
     ['policy.autoFetch', 'basic'],
     ['logs.audit', 'basic'],
     ['update.auto', 'standard'],
-    ['sync.lan', 'team'],
-    ['role.cadre', 'team']
+    ['sync.lan', 'pro'],
+    ['role.cadre', 'pro'],
+    ['sync.mobile', 'pro'],
+    ['server.model', 'flagship']
   ]
 
   it.each(FROM_TIER)('%s 从「%s」起有', (key, min) => {
     expect(requiredTierFor(key)).toBe(min)
-    for (const t of ['basic', 'standard', 'pro', 'team', 'flagship']) {
+    for (const t of ['basic', 'standard', 'pro', 'flagship']) {
       const expected = TIER_RANK[t] >= TIER_RANK[min]
       expect(hasFeature(t, key), `${key} @ ${t}`).toBe(expected)
     }
@@ -167,7 +169,7 @@ describe('模型档位映射：与主进程 ModelRegistry 同源', () => {
   it('这一档最多能下到哪一档模型', () => {
     expect(maxModelTierFor('basic')).toBe('light')
     expect(maxModelTierFor('standard')).toBe('plus')
-    for (const t of ['pro', 'team', 'flagship']) expect(maxModelTierFor(t), t).toBe('strong')
+    for (const t of ['pro', 'flagship']) expect(maxModelTierFor(t), t).toBe('strong')
     // 认不出就不猜
     expect(maxModelTierFor('nope')).toBe(null)
     expect(maxModelTierFor('')).toBe(null)

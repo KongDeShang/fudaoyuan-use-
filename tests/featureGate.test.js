@@ -49,7 +49,7 @@ describe('档位状态', () => {
     expect(store.tierLabel).toBe('旗舰版')
     expect(store.can('ai.precisionJump')).toBe(true)
     expect(store.can('ai.advancedQuery')).toBe(true)
-    // 体验版全开：连团队版能力也在试用范围内
+    // 体验版全开：连专业版能力也在试用范围内
     expect(store.can('sync.lan')).toBe(true)
     // 「自然语言改数据」是 pro 档能力。标准版试用时它在**整段试用期里失效**
     // （用户拿得到确认卡，一点「确认」就报"升级到专业版"）—— 旗舰版把这一处断裂消掉
@@ -82,6 +82,19 @@ describe('档位状态', () => {
       expect(store.tier).toBe('pro')
       expect(storage.getItem('edu-workbench:tier')).toBe('pro')
       expect(store.setTier('免费')).toBe(false)
+      expect(store.tier).toBe('pro')
+    } finally {
+      delete globalThis.localStorage
+    }
+  })
+
+  it('旧本地档位 team 读取时归一化为 pro', () => {
+    const storage = fakeStorage()
+    storage.setItem('edu-workbench:tier', 'team')
+    globalThis.localStorage = storage
+    try {
+      setActivePinia(createPinia())
+      const store = useTierStore()
       expect(store.tier).toBe('pro')
     } finally {
       delete globalThis.localStorage

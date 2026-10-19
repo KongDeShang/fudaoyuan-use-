@@ -33,10 +33,11 @@
  */
 
 /** 与 renderer/features/featureFlags.js 的 TIER_IDS 同序（高包含低） */
-const TIER_RANK = { basic: 0, standard: 1, pro: 2, team: 3, flagship: 4 }
+const TIER_RANK = { basic: 0, standard: 1, pro: 2, flagship: 3 }
 const TIER_NAME = {
-  basic: '基础版', standard: '标准版', pro: '专业版', team: '团队版', flagship: '旗舰版'
+  basic: '基础版', standard: '标准版', pro: '专业版', flagship: '旗舰版'
 }
+const LEGACY_TIER_ALIAS = { team: 'pro' }
 
 /**
  * 每个模型档位要求的最低授权档位 —— 与开关表里的 ai.modelTier 同口径
@@ -53,7 +54,8 @@ const MODEL_REQUIRES = { light: 'basic', plus: 'standard', strong: 'pro' }
 const UNACTIVATED_TIER = 'flagship'
 
 function rankOf(tier) {
-  return Object.prototype.hasOwnProperty.call(TIER_RANK, tier) ? TIER_RANK[tier] : 0
+  const id = LEGACY_TIER_ALIAS[tier] || tier
+  return Object.prototype.hasOwnProperty.call(TIER_RANK, id) ? TIER_RANK[id] : 0
 }
 
 /**
@@ -67,7 +69,8 @@ function effectiveTier(license) {
   // 未激活时**完全不看** license.tier：那个字段躺在 userData 下的 license.json 里，
   // 手改一下就能写成 'pro'。激活状态才是验签的结论 —— 没验过签，它说什么都不算数。
   if (l.activated !== true) return UNACTIVATED_TIER
-  return String(l.tier || 'basic')
+  const tier = String(l.tier || 'basic')
+  return LEGACY_TIER_ALIAS[tier] || tier
 }
 
 /**

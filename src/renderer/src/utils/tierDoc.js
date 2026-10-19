@@ -19,7 +19,7 @@
  *   · `features/featureFlags.js`  5 档（含旗舰版）
  *   · `main/license.js`           4 档（没有旗舰版 —— 而它是验签的权威）
  *   · `views/Upgrade.vue`         3 档价格卡（价格是占位）
- *   · `views/Settings.vue`        4 档矩阵，还把 team 写成「协作版」
+ *   · `views/Settings.vue`        4 档矩阵
  * 手抄的表迟早会跟代码分家，而"分家"的表现是**用户按对比页买错了档**。
  * 所以这里每一行、每一格都从 FEATURE_FLAGS + tierService 现算，
  * 一行都不写死；tests/tierDoc.test.js 盯着"每格的字 = 定义算出来的字"。
@@ -169,7 +169,7 @@ export function buildTierDocHtml(now = new Date()) {
   </header>
 
   <div class="lead">
-    <p><b>高版本包含低版本</b>：专业版包含标准版的全部能力，团队版再往上加协作能力。</p>
+    <p><b>高版本包含低版本</b>：专业版包含标准版的全部能力，旗舰版再往上加校内模型与集中运维。</p>
     <p><b>数据不分档</b>：任何档位下的数据都是完整的，升级、到期回落都不需要迁移，也不会少一个字段。</p>
     <p><b>激活码离线验签</b>：在设置的「授权与升级」里粘贴激活码即可，不联网、不上传任何数据。</p>
   </div>
