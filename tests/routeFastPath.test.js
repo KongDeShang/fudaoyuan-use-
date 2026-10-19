@@ -72,9 +72,26 @@ describe('固定问题快路径', () => {
   it('真的答不了时落下具体失败原因，而不是只有一句兜底话', async () => {
     await sendMessage('今天天气怎么样', { typewriter: { charDelay: 0 } })
     const answer = messages.value.find(m => m.role === 'assistant')
-    expect(answer.authority).toContain('还答不了')
+    expect(answer.authority).toContain('不在本机工作台的数据范围里')
     expect(answer.failure?.code).toBeTruthy()
     expect(answer.failure?.title).toBeTruthy()
+  })
+
+  it('模型加载时先说“稍等”，不把用户推去升级', async () => {
+    await sendMessage('模型卡住了怎么办', { typewriter: { charDelay: 0 } })
+    expect(globalThis.__routeGenerate).not.toHaveBeenCalled()
+    const answer = messages.value.find(m => m.role === 'assistant')
+    expect(answer.authority).toContain('本地模型还在加载')
+    expect(answer.authority).not.toContain('升级')
+    expect(answer.failure?.code).toBe('MODEL_NOT_READY')
+  })
+
+  it('工具读取失败时说清原因和重试动作', async () => {
+    await sendMessage('读取失败了怎么办', { typewriter: { charDelay: 0 } })
+    const answer = messages.value.find(m => m.role === 'assistant')
+    expect(answer.authority).toContain('这次读取没有成功')
+    expect(answer.authority).toContain('重试')
+    expect(answer.failure?.code).toBe('TOOL_FAILED')
   })
 
   it('常见情绪先接住，直接回应而不是等模型', async () => {

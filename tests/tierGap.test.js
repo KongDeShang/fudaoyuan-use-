@@ -289,7 +289,7 @@ describe('接线：这面旗子只有"规则层答不了"那条路会置', () =>
     const a = answerQuestion('今天天气怎么样', makeStore())
     expect(a.id).toBe('help')
     expect(a.tierGap).toBe(true)
-    expect(a.text).toContain('还答不了')
+    expect(a.text).toContain('不在本机工作台的数据范围里')
   })
 
   it('泛问（"我该怎么办"）也算答不了，同样带旗子', () => {
@@ -318,8 +318,9 @@ describe('接线：这面旗子只有"规则层答不了"那条路会置', () =>
     expect(a.tierGap).toBeFalsy()
   })
 
-  it('helpText() 与兜底回答仍然一字不差（档位话术是**接线时**追加的，不在规则层）', () => {
-    expect(helpText()).toBe(answerQuestion('随便说点什么', makeStore()).text)
+  it('helpText() 保留静态说明；动态兜底改由失败引导生成', () => {
+    expect(helpText()).toContain('我能直接答')
+    expect(answerQuestion('随便说点什么', makeStore()).text).toContain('不在本机工作台的数据范围里')
     expect(buildHelp().tierGap).toBeFalsy()
   })
 })

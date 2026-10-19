@@ -66,11 +66,11 @@ async function ask (q, opts = {}) {
 const BASIC = { tierId: 'basic', tierLabel: '基础版' }
 
 describe('答不了时：档位话术真的落到气泡上', () => {
-  it('模型就绪、问题太难 → 正文两句 + tierGap 旗子（界面据此挂「看档位对比」）', async () => {
+  it('模型就绪、问题太难 → 正文给出具体引导 + tierGap 旗子（界面据此挂「看档位对比」）', async () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const msg = await ask('今天天气怎么样', BASIC)
-    expect(msg.authority).toContain('还答不了')
-    // 档位话术移出正文（批次 4）：正文只留 buildHelp 那两句
+    expect(msg.authority).toContain('不在本机工作台的数据范围里')
+    // 档位话术留在气泡底部，不挤进正文
     expect(msg.authority).not.toContain('当前档位')
     expect(msg.tierGapNote).toContain('当前档位（基础版）')
     expect(msg.tierGapNote).toContain('升级到标准版')
@@ -95,7 +95,7 @@ describe('答不了时：档位话术真的落到气泡上', () => {
 
   it('网页预览（unavailable）→ 一个字都不加，也不给按钮', async () => {
     const msg = await ask('今天天气怎么样', BASIC)
-    expect(msg.authority).toContain('还答不了')   // 兜底那句老话照旧
+    expect(msg.authority).toContain('不在本机工作台的数据范围里')
     expect(msg.authority).not.toContain('档位')
     expect(msg.tierGapNote).toBe('')
     expect(msg.tierGap).toBe(false)

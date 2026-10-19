@@ -18,6 +18,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { routeQuestion } from '../src/renderer/src/utils/ai/router.js'
+import { inferFailureCode } from '../src/renderer/src/utils/ai/failureReason.js'
+import { buildFailureGuide } from '../src/renderer/src/utils/ai/failureGuide.js'
 import { AI_EVAL_FULL_QUESTIONS } from '../tests/aiEvalFull.mjs'
 import {
   BASELINE_20_TURNS,
@@ -91,11 +93,32 @@ export function buildConversationBaseline() {
   const roleMatches = ROLE_SEEDS.filter(x => routeQuestion(x.q, { store }).route === x.expectedRoute).length
   let failureGeneric = 0
   let failureGuidance = 0
+  let failureApplicable = 0
   for (const s of FAILURE_SEEDS) {
     const a = answerQuestion(s.q, store)
+    const decision = routeQuestion(s.q, { store })
+    const code = inferFailureCode({
+      answer: a,
+      route: decision.route,
+      missing: decision.missing,
+      modelState: 'noModel'
+    })
     const text = String(a && a.text || '')
     if (text.includes(GENERIC_PHRASES[0])) failureGeneric += 1
-    if (text.includes('你可以') || text.includes('可以改') || text.includes('换') || text.includes('补')) failureGuidance += 1
+    if (!code) continue
+    failureApplicable += 1
+    const guide = (a && a.failureGuide) || (decision.route === 'clarify'
+      ? buildFailureGuide({
+          code: 'MISSING_CONTEXT',
+          question: s.q,
+          store,
+          missing: decision.missing
+        })
+      : null)
+    if ((guide && (guide.alternative || guide.question)) ||
+        text.includes('可以先') || text.includes('我可以先') || text.includes('重试')) {
+      failureGuidance += 1
+    }
   }
 
   const categories = {}
@@ -127,6 +150,7 @@ export function buildConversationBaseline() {
     roleRouteMatches: roleMatches,
     roleRouteAccuracy: Math.round((roleMatches / ROLE_SEEDS.length) * 1000) / 10,
     failureGeneric,
+    failureApplicable,
     failureGuidance,
     turns20: routeTurns(BASELINE_20_TURNS, store),
     turns30: routeTurns(BASELINE_30_TURNS, store),
@@ -156,7 +180,8 @@ export function writeConversationBaseline(baseline = buildConversationBaseline()
     `- 能力清单式回答：${baseline.capabilityLists} 条`,
     `- 多问句回答：${baseline.multiQuestionAnswers} 条`,
     `- 失败种子中空泛兜底：${baseline.failureGeneric} 条`,
-    `- 失败种子中有可执行引导：${baseline.failureGuidance} 条`,
+    `- 失败种子中实际触发失败：${baseline.failureApplicable} 条`,
+    `- 失败种子中有可执行引导：${baseline.failureGuidance}/${baseline.failureApplicable} 条`,
     `- 20 轮脚本路由匹配：${baseline.turns20.matches}/${baseline.turns20.total}（${baseline.turns20.accuracy}%）`,
     `- 30 轮脚本路由匹配：${baseline.turns30.matches}/${baseline.turns30.total}（${baseline.turns30.accuracy}%）`,
     `- 内部体验走查：${baseline.humanInternalScore}/5`,

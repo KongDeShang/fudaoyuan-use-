@@ -73,10 +73,12 @@ import { readMemory } from './memory'
 // 批次 1：寒暄/能力/班级数/身份/时间 的基础问题秒答（零模型）
 import { quickAnswer } from './quickAnswers'
 import { findUncoveredClauses } from './compoundQuestion'
+import { buildFailureGuide, findUnresolvedClass } from './failureGuide'
+import { FAILURE_CODES } from './failureReason'
 
 // ── 拆出去的三块 ──────────────────────────────────────────
 // 装配口与公共小工具（assembleAnswer / maskName / nameList…）
-import { assembleAnswer } from './answerDraft'
+import { assembleAnswer, pickSuggest } from './answerDraft'
 // 筛选能力表与应用/回显（FILTER_SPECS / withFilterLines…）
 import { STATUS_WORDS, withFilterLines } from './answerFilters'
 // 各域 builder 与意图表要用到的几个辅助函数
@@ -321,6 +323,7 @@ function runIntent(intent, store, opts) {
  * @param {{advancedQuery?:boolean}} [options.features] 档位放开的能力（见下面 advancedOff）：
  *   不传 = 全都放开（单测与评测集走的正是这一条）
  * @param {Object} [options.shape] 引擎抽到的视角（一般由本函数自己抽，测试里可直接给）
+ * @param {Object} [options.context] 当前工作上下文（班级 / 学生 / 学期），只用于失败引导的指代承接
  * @param {Function} [options.lookup] 记录→班级/性别的查表函数（不传则按 store 建一份）
  * @param {any} [options.roster] 人均形态的分母对照（不传则按在册名册算）
  * @param {Array<{label:string,text:string}>} [options.suggest] 落回兜底时给的可点问法，
@@ -340,6 +343,40 @@ export function answerQuestion(question, store, options = {}) {
   const quick = quickAnswer(q, s, now)
   if (quick) return quick
   const classTok = classTokens(q, s.students || [])
+  const unresolvedClass = findUnresolvedClass(q, s)
+  const failureDraft = (guide, extra = {}) => {
+    const pageSuggest = pickSuggest(options.suggest).slice(0, 1)
+    const guideSuggest = guide.code === FAILURE_CODES.unparsed && pageSuggest.length
+      ? []
+      : pickSuggest(guide.suggest).slice(0, 1)
+    return assembleAnswer('help', '我没完全接住', {
+      lines: guide.lines,
+      suggest: guideSuggest.length ? guideSuggest : pageSuggest,
+      // 失败引导最多只留一个下一步；显式关闭通用清单回填，避免又长出一排按钮。
+      suppressSuggest: true,
+      clarify: looksVagueQuestion(q) || guide.code === FAILURE_CODES.missingContext,
+      narratable: false,
+      tierGap: guide.code === FAILURE_CODES.capabilityGap,
+      failureGuide: guide,
+      ...extra
+    })
+  }
+  if (/读取失败|模型没|模型还没|模型卡|模型好没好|卡住|没回答|重新试|接口失败/.test(q)) {
+    const code = /模型|加载|卡住/.test(q) ? FAILURE_CODES.modelNotReady : FAILURE_CODES.toolFailed
+    return failureDraft(buildFailureGuide({
+      code,
+      question: q,
+      store: s,
+      context: options.context || {}
+    }), { tierGap: false })
+  }
+  if (unresolvedClass && classTok.length === 0) {
+    return failureDraft(buildFailureGuide({
+      code: FAILURE_CODES.classNotFound,
+      question: q,
+      store: s
+    }))
+  }
   // 筛条件从**用户原话**里抽，与命中哪个意图无关 —— 先抽再分发。
   // 抽不出来的项一律为 null（宁可按全量答，也不猜一个条件出来）。
   const baseFilters = options.filters || extractQueryFilters(q, { students: s.students || [], now })
@@ -411,10 +448,28 @@ export function answerQuestion(question, store, options = {}) {
     }
   }
   if (student) {
+    if (/原始问卷|原始测评|问卷原件|贷款编号|助学贷款编号|身份证照片|家庭收入明细/.test(q)) {
+      return failureDraft(buildFailureGuide({
+        code: FAILURE_CODES.capabilityGap,
+        question: q,
+        store: s,
+        context: options.context || {}
+      }))
+    }
     const info = buildStudentInfoAnswer(q, student, s)
     const fields = matchedStudentFields(q)
     // 字段与业务域同时命中（如「马娜的成绩和宿舍」）→ 合并成一份，两个都答
     const records = buildStudentRecordsAnswer(q, student, s, { skipDomains: fields })
+    if (records && records.lines.length > 1 && records.lines.slice(1).every(line => /暂无记录/.test(line))) {
+      const guide = buildFailureGuide({
+        code: FAILURE_CODES.dataEmpty,
+        question: q,
+        store: s,
+        context: options.context || {}
+      })
+      records.lines = [...records.lines, '', guide.alternative].filter(Boolean)
+      records.failureGuide = guide
+    }
     const who = [{ id: 'studentInfo', title: '学生信息' }]
     // 按姓名取数这条路不吃班级/时间条件（"张伟上个月的谈话"仍会列出全部谈话）。
     // 这一点**必须说出来** —— 否则用户看到"筛选条件没生效"无从判断是没筛还是筛完一样
@@ -437,7 +492,17 @@ export function answerQuestion(question, store, options = {}) {
     return assembleAnswer('studentInfo', '学生信息', { ...wrap(buildStudentInfoAnswer(q, student, s, { force: true })), suggest: stuSuggest })
   }
   const miss = detectMissingStudent(q, opts.filters)
-  if (miss) return assembleAnswer('studentInfo', '学生信息', miss)
+  if (miss) {
+    return assembleAnswer('studentInfo', '学生信息', {
+      ...miss,
+      failureGuide: buildFailureGuide({
+        code: FAILURE_CODES.studentNotFound,
+        question: q,
+        store: s,
+        context: options.context || {}
+      })
+    })
+  }
 
   // ── ② 制度问答（批次七 · 7D 起分三层，顺序即优先级）──
   //    ① 政策库：用户自己传进来的原件，引得出条文就带出处答（出处可点开原页）；
@@ -469,14 +534,23 @@ export function answerQuestion(question, store, options = {}) {
     if (personMatch && !extractStudentName(q, s.students || [])) {
       return assembleAnswer('help', '我能回答什么', buildClarifyPerson(personMatch[1], opts.suggest))
     }
-    // tierGap 显式置在这里（**只有这一条路**）：它是"这套意图表答不了"的那一句，
-    // 也就是唯一该把原因指向档位、并给一个「看档位对比」出口的兜底。
-    // 上面那两处 help（指代不明 / 同姓多人）问的是"你说的是谁"，与档位无关，不置。
-    // 写操作参数不全那条 help 造在 chatSession 里，同样不置。
-    return assembleAnswer('help', '我能回答什么', {
-      ...buildHelp(opts.suggest, looksVagueQuestion(q)),
-      tierGap: true
+    // v2.7.1 · B2：兜底不再背能力清单，而是先复述用户问的对象/主题，
+    // 再说明缺什么，只给一个最接近的下一步。
+    const topicHit = /成绩|分数|考勤|缺勤|谈话|预警|待办|宿舍|请假|处分|评优|荣誉|奖学金|竞赛|家长|心理|就业|困难|资助|电话|宿舍|学号|身份证/.test(q)
+    const failureCode = topicHit || extractStudentName(q, s.students || [])
+      ? FAILURE_CODES.capabilityGap
+      : FAILURE_CODES.unparsed
+    const guide = buildFailureGuide({
+      code: failureCode,
+      question: q,
+      store: s,
+      context: opts.context || {},
+      missing: failureCode === FAILURE_CODES.unparsed ? 'question' : [],
+      reason: failureCode === FAILURE_CODES.unparsed && !looksVagueQuestion(q)
+        ? '这件事不在本机工作台的数据范围里。'
+        : ''
     })
+    return failureDraft(guide, { tierGap: true })
   }
 
   const uncovered = findUncoveredClauses(q, clause => INTENTS.some(i => testMatch(i, clause)))

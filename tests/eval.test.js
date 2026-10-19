@@ -84,11 +84,12 @@ describe('评测集 · 答不了的那些（兜底）', () => {
     }
   })
 
-  it('兜底回答就是帮助文案本身（用户据此知道能问什么）', () => {
+  it('兜底回答给具体引导，不再背能力清单', () => {
     const helps = CORPUS.filter(c => c.ids[0] === 'help')
     for (const c of helps) {
       const a = ACTUAL.get(c.q)
-      expect(a.text, `${c.q} 的兜底不是帮助文案`).toContain('还答不了')
+      expect(a.text, `${c.q} 的兜底没有具体引导`).toMatch(/你想查|不在本机工作台|哪个人|哪个班/)
+      expect(a.text, `${c.q} 仍在背能力清单`).not.toContain('我能直接答本机数据')
       expect(a.refs).toEqual([])
     }
   })

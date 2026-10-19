@@ -86,6 +86,7 @@ export function assembleAnswer(id, title, draft) {
     // 而上面那句注释却写着"一处覆盖全部路径"。按**长度**回退才是本意。
     suggest: (() => {
       const explicit = pickSuggest(draft.suggest)
+      if (draft.suppressSuggest) return explicit
       return explicit.length ? explicit : followUpsFor([id])
     })(),
     // 这句问法是"没头没尾"（"我该怎么办"）还是"跑题"（"今天天气"）。
@@ -121,7 +122,10 @@ export function assembleAnswer(id, title, draft) {
     // 那个 id 同时被三种东西用着（兜底 / "你说的是哪位学生"的反问 /
     // 写操作参数不全），后两种该说的是别的话。
     tierGap: !!draft.tierGap,
-    isEmpty: !!draft.isEmpty
+    isEmpty: !!draft.isEmpty,
+    // 结构化失败引导（v2.7.1 · B2）：界面与埋点可读这一段，
+    // 但正文仍以 lines 为唯一来源，避免出现两套互相不一致的失败文案。
+    failureGuide: draft.failureGuide || null
   }
 }
 

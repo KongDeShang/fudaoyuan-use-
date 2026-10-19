@@ -52,6 +52,8 @@ describe('B0 对话质量种子与基线', () => {
     expect(baseline.languageSeeds).toBe(20)
     expect(baseline.turns20.total).toBe(20)
     expect(baseline.turns30.total).toBe(30)
+    expect(baseline.failureGuidance / Math.max(1, baseline.failureApplicable)).toBeGreaterThanOrEqual(0.95)
+    expect(baseline.failureGeneric).toBe(0)
     expect(baseline.humanExternal).toBe('pending')
     const text = JSON.stringify(baseline)
     for (const s of ROLE_SEEDS) expect(text).not.toContain(s.q)

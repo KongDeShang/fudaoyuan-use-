@@ -114,6 +114,7 @@ export function inferFailureCode(ctx = {}) {
   const answer = ctx.answer || {}
   if (ctx.toolFailed) return FAILURE_CODES.toolFailed
   if (ctx.timedOut) return FAILURE_CODES.timeout
+  if (answer.failureGuide?.code) return answer.failureGuide.code
   if (answer.id === 'securityRefusal') return FAILURE_CODES.securityBlocked
   if (answer.isEmpty) {
     if (answer.id === 'studentInfo') return FAILURE_CODES.studentNotFound

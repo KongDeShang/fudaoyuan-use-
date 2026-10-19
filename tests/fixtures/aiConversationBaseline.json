@@ -1,8 +1,8 @@
 {
   "schema": "ai-conversation-baseline-v1",
-  "capturedAt": "2026-10-19T05:39:02.182Z",
+  "capturedAt": "2026-10-19T05:45:42.571Z",
   "version": "2.7.0",
-  "commit": "f923412",
+  "commit": "36047a0",
   "totalQuestions": 325,
   "roleSeeds": 30,
   "failureSeeds": 30,
@@ -30,36 +30,37 @@
     "fallback": 15,
     "write": 9
   },
-  "engineeringTerms": 63,
-  "genericFallbacks": 67,
-  "capabilityLists": 63,
-  "multiQuestionAnswers": 0,
+  "engineeringTerms": 3,
+  "genericFallbacks": 0,
+  "capabilityLists": 3,
+  "multiQuestionAnswers": 4,
   "repeatedOpenings": [
-    {
-      "opening": "这个问题我暂时还",
-      "count": 67
-    },
     {
       "opening": "张伟 · 计算机",
       "count": 63
     },
     {
       "opening": "已录入 4 条成",
-      "count": 32
+      "count": 26
     },
     {
       "opening": "本月有考勤记录的",
-      "count": 22
+      "count": 21
     },
     {
       "opening": "共 3 条谈话记",
       "count": 17
+    },
+    {
+      "opening": "筛选条件：状态 ",
+      "count": 9
     }
   ],
   "roleRouteMatches": 30,
   "roleRouteAccuracy": 100,
-  "failureGeneric": 15,
-  "failureGuidance": 0,
+  "failureGeneric": 0,
+  "failureApplicable": 25,
+  "failureGuidance": 25,
   "turns20": {
     "total": 20,
     "matches": 20,

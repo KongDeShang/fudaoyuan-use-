@@ -126,11 +126,12 @@ describe('answer.js · 意图分发', () => {
     const a = answerQuestion('今天天气怎么样', makeStore())
     expect(a.id).toBe('help')
     expect(a.numbers).toEqual([])
-    expect(a.text).toContain('还答不了')
+    expect(a.text).toContain('不在本机工作台的数据范围里')
+    expect(a.failureGuide.code).toBe('UNPARSED')
   })
 
-  it('helpText() 与兜底回答一致', () => {
-    expect(helpText()).toBe(answerQuestion('随便说点什么', makeStore()).text)
+  it('helpText() 仍保留欢迎块用的静态说明', () => {
+    expect(helpText()).toContain('我能直接答')
   })
 })
 
@@ -752,22 +753,21 @@ describe('answer.js · 学生关联记录查询', () => {
 })
 
 describe('answer.js · 兜底的可点出口（E4 澄清式兜底）', () => {
-  it('兜底回答自带 suggest —— 界面不必自己攒一份清单', () => {
+  it('兜底回答最多给一个下一步，不再回填通用按钮清单', () => {
     const a = answerQuestion('今天天气怎么样', makeStore())
     expect(a.id).toBe('help')
-    expect(a.suggest.length).toBeGreaterThan(0)
+    expect(a.suggest.length).toBeLessThanOrEqual(1)
     for (const q of a.suggest) {
       expect(typeof q.label).toBe('string')
       expect(typeof q.text).toBe('string')
     }
-    // 不传就用通用清单：兜底最需要有出口，不能因为"调的人没传"变成光秃秃一句
-    expect(a.suggest.map(q => q.text)).toContain('班里的成绩情况怎么样')
   })
 
-  it('传了本页问法就用本页的，且排在最前面（按钮跟着页面走）', () => {
+  it('没有更贴近的引导时，可以用一个本页问法收尾', () => {
     const mine = [{ label: '本月考勤', text: '这个月考勤怎么样' }]
     const a = answerQuestion('今天天气怎么样', makeStore(), { suggest: mine })
     expect(a.suggest[0]).toEqual(mine[0])
+    expect(a.suggest).toHaveLength(1)
   })
 
   it('suggest 是**问法**不是结论 —— 不进 text/plain，也不参与数字白名单', () => {
@@ -786,21 +786,21 @@ describe('answer.js · 兜底的可点出口（E4 澄清式兜底）', () => {
     for (const bad of [[null], [{}], [{ label: 'x' }], [{ text: 'y' }], 'not-an-array', 42]) {
       const a = answerQuestion('推荐几本书', makeStore(), { suggest: bad })
       expect(Array.isArray(a.suggest)).toBe(true)
-      expect(a.suggest.length).toBeGreaterThan(0) // 全被丢掉时退回通用清单
+      expect(a.suggest.length).toBeLessThanOrEqual(1)
       for (const q of a.suggest) expect(q.label && q.text).toBeTruthy()
     }
   })
 
-  it('泛问 vs 跑题：前者请用户说清是哪件事，后者才列能力清单', () => {
+  it('泛问先请用户说清，跑题则如实说不在数据范围', () => {
     const vague = answerQuestion('我该怎么办', makeStore())
     expect(vague.clarify).toBe(true)
-    expect(vague.text).toContain('你是想问哪方面')
-    // 「还答不了」这句必须留着：它是兜底的锚，评测集和用户都按它认这一种回答
-    expect(vague.text).toContain('还答不了')
+    expect(vague.text).toContain('你想查学生、成绩、考勤、谈话，还是待办')
+    expect((vague.text.match(/[？?]/g) || []).length).toBe(1)
 
     const offTopic = answerQuestion('今天天气怎么样', makeStore())
     expect(offTopic.clarify).toBe(false)
-    expect(offTopic.text).toContain('我能直接答')
+    expect(offTopic.text).toContain('不在本机工作台的数据范围里')
+    expect(offTopic.text).not.toContain('我能直接答')
     expect(offTopic.text).not.toContain('你是想问哪方面')
   })
 

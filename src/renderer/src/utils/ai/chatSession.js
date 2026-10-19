@@ -74,7 +74,8 @@ import { beginAiTurn } from './aiTelemetry'
 import { ROUTES, routeQuestion } from './router'
 import { createTurnBudget } from './latencyBudget'
 import { progressFromEvent } from './progress'
-import { failureFor, inferFailureCode } from './failureReason'
+import { FAILURE_CODES, failureFor, inferFailureCode } from './failureReason'
+import { buildFailureGuide } from './failureGuide'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -1289,16 +1290,45 @@ export async function sendMessage(text, opts = {}) {
       skipModel: true
     }
   }
-  if (!answer && (routeDecision.route === ROUTES.clarify || roles.missing.length)) {
+  if (!answer && routeDecision.intent === 'system-failure') {
+    const guide = buildFailureGuide({
+      code: /模型|加载|卡住/.test(q) ? FAILURE_CODES.modelNotReady : FAILURE_CODES.toolFailed,
+      question: q,
+      store,
+      context: aiContext
+    })
     answer = {
       id: 'help',
-      text: routeDecision.directReply || roleClarificationFor(roles.missing[0]),
+      text: guide.text,
       refs: [],
       cards: [],
       ids: [],
       shapeMode: null,
-      suggest: opts.suggest || [],
+      suggest: guide.suggest,
+      clarify: false,
+      failureGuide: guide,
+      tierGap: false,
+      skipModel: true
+    }
+  }
+  if (!answer && (routeDecision.route === ROUTES.clarify || roles.missing.length)) {
+    const guide = buildFailureGuide({
+      code: 'MISSING_CONTEXT',
+      question: opts.ask || q,
+      store,
+      context: aiContext,
+      missing: roles.missing.length ? roles.missing : routeDecision.missing
+    })
+    answer = {
+      id: 'help',
+      text: guide.text || routeDecision.directReply || roleClarificationFor(roles.missing[0]),
+      refs: [],
+      cards: [],
+      ids: [],
+      shapeMode: null,
+      suggest: guide.suggest,
       clarify: true,
+      failureGuide: guide,
       skipModel: true
     }
   }
