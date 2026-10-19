@@ -68,7 +68,8 @@ import { detectWriteIntent, expandWriteIntent } from './writeTools'
 import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from './narrate'
 import { expandCsvCard } from './moduleExport'
 import { proposeWrite, confirmWrite, cancelWrite, isPending, expireOrphanWrites, rollbackWriteByProposal } from './writeConfirm'
-import { resolveQuestionContext, clarificationFor, contextLines } from './contextResolution'
+import { contextLines } from './contextResolution'
+import { analyzeRoles, roleClarificationFor } from './roleResolver'
 import { beginAiTurn } from './aiTelemetry'
 import { ROUTES, routeQuestion } from './router'
 import { createTurnBudget } from './latencyBudget'
@@ -1229,6 +1230,7 @@ export async function sendMessage(text, opts = {}) {
   const store = useAppStore()
 
   messages.value.push({ id: ++msgCounter, role: 'user', content: q, time: getTimeStr(), turnId: turn })
+  const priorMessages = messages.value.slice(0, -1)
   inputText.value = ''
   opts.scrollToBottom?.()
   busy.value = true
@@ -1252,9 +1254,9 @@ export async function sendMessage(text, opts = {}) {
   //    规则层提取参数、校验、入确认队列，等用户点头才落库（见 writeConfirm）。
   let answer
   if (opts.context) setAiContext(opts.context)
-  const resolved = resolveQuestionContext(opts.ask || q, aiContext)
-  const askText = resolved.question
-  const routeDecision = routeQuestion(askText, { store, context: aiContext })
+  const roles = analyzeRoles(opts.ask || q, { context: aiContext, store, history: priorMessages })
+  const askText = roles.normalized
+  const routeDecision = routeQuestion(askText, { store, context: aiContext, history: priorMessages })
   const budget = createTurnBudget(routeDecision.route, opts.budget || routeDecision.budget)
   const onProgress = (event) => {
     if (turn !== turnSeq) return
@@ -1287,10 +1289,10 @@ export async function sendMessage(text, opts = {}) {
       skipModel: true
     }
   }
-  if (!answer && (routeDecision.route === ROUTES.clarify || resolved.needs)) {
+  if (!answer && (routeDecision.route === ROUTES.clarify || roles.missing.length)) {
     answer = {
       id: 'help',
-      text: routeDecision.directReply || clarificationFor(resolved.needs),
+      text: routeDecision.directReply || roleClarificationFor(roles.missing[0]),
       refs: [],
       cards: [],
       ids: [],

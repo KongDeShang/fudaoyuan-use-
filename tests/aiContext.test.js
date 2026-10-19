@@ -75,8 +75,8 @@ describe('AI 上下文接线', () => {
 
   it('发问时把上下文交给会话层，会话层在规则/模型前做指代消解', () => {
     expect(panel).toMatch(/context:\s*\{[\s\S]*className/)
-    expect(session).toContain('resolveQuestionContext')
-    expect(session).toContain('clarificationFor')
+    expect(session).toContain('analyzeRoles')
+    expect(session).toContain('roleClarificationFor')
     expect(session).toContain('contextLines(aiContext)')
     expect(session).toContain('setAiContext')
   })

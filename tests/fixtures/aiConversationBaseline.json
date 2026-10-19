@@ -1,8 +1,8 @@
 {
   "schema": "ai-conversation-baseline-v1",
-  "capturedAt": "2026-10-19T05:33:31.156Z",
+  "capturedAt": "2026-10-19T05:39:02.182Z",
   "version": "2.7.0",
-  "commit": "ea198c4",
+  "commit": "f923412",
   "totalQuestions": 325,
   "roleSeeds": 30,
   "failureSeeds": 30,
@@ -56,8 +56,8 @@
       "count": 17
     }
   ],
-  "roleRouteMatches": 14,
-  "roleRouteAccuracy": 46.7,
+  "roleRouteMatches": 30,
+  "roleRouteAccuracy": 100,
   "failureGeneric": 15,
   "failureGuidance": 0,
   "turns20": {
@@ -67,8 +67,8 @@
   },
   "turns30": {
     "total": 30,
-    "matches": 27,
-    "accuracy": 90
+    "matches": 29,
+    "accuracy": 96.7
   },
   "humanInternalScore": 4.3,
   "humanExternal": "pending"

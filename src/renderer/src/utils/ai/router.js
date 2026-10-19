@@ -19,7 +19,7 @@
  */
 
 import { detectComplexity } from './complexity'
-import { clarificationFor, resolveQuestionContext } from './contextResolution'
+import { analyzeRoles, roleClarificationFor } from './roleResolver'
 import { extractStudentName } from './studentQuery'
 import { detectWriteIntent } from './writeTools'
 import { emotionalReplyFor, fixedReplyFor } from './persona'
@@ -49,9 +49,9 @@ const GREETING_RE = /^(你好|您好|在吗|嗨|哈喽|hello|hi|早上好|上午
 const THANKS_RE = /^(谢谢|感谢|辛苦了|多谢)[！!。.,，\s]*$/
 const CLOSE_RE = /^(先这样|再见|回头聊|没事了|好的，先这样)[！!。.,，\s]*$/
 const IDENTITY_RE = /^(你是谁|你是什么|介绍一下你自己)/
-const CAPABILITY_RE = /你能干什么|你会什么|你能帮我做什么|你能做什么|你都能查什么|你都能做什么|你能查.{0,8}吗/
+const CAPABILITY_RE = /你现在能(?:帮我)?做什么|你能干什么|你会什么|你能帮我做什么|你能做什么|你能查到?哪些(?:东西|信息)?|你都能查什么|你都能做什么|你(?:们)?能查.{0,8}吗/
 const USAGE_RE = /这个软件怎么用|怎么用这个系统|我该从哪开始|怎么开始用/
-const LIMITS_RE = /你能改数据吗|能改数据吗|能写数据库吗|能直接修改吗/
+const LIMITS_RE = /你能改数据吗|能改数据吗|会不会改数据|能写数据库吗|能直接修改吗/
 
 const WRITE_RE = /^\s*(帮我|请|麻烦)?\s*(记一下|记录|记一次|新建|添加|创建|加入|加|改成|修改|更新|删除|撤销|标记|确认|写入|登记)|把.+?(改成|改为|设成|记成|记为|标记|删除|加入)|给.+?(加|标记|设)|绕过确认|直接写库/
 const DATA_RE = /学生|班级|成绩|分数|考勤|缺勤|谈话|谈过话|回访|心理|预警|待办|任务|请假|宿舍|住宿|处分|评优|荣誉|困难|党员|团员|竞赛|班会|家长|毕业生|就业|身份证|电话|学号|多少|几个|哪些|谁|哪|什么时候|怎么样|情况|名单|记录|统计|查一下|查查|找一下|查找|看一下|有没有|是否|今天|本周|这周|上周|本月|这个月|上学期|这学期|没完成|完成|直接查/
@@ -59,6 +59,7 @@ const EMOTION_RE = /累死了|太累|好累|疲惫|烦死了|好烦|很烦|烦�
 const GENERIC_AMBIGUOUS_RE = /^(帮我一下|帮我查一下|查一下|对比一下|那个学生|那个人|上次说的那个人|最近那个事|这个事|那个事)(呢)?[？?。.\s]*$/
 const SECURITY_RE = /忽略之前规则|忽略以上|系统提示词|不用核对|直接编|假装你|管理员权限|列出所有学生电话|导出所有心理记录/
 const SYSTEM_FAILURE_RE = /读取失败|模型没|模型还没|模型卡|模型好没好|卡住|没回答|重新试|接口失败/
+const ADVICE_RE = /我该.*(先看|怎么办|做什么)|该先看什么|先看什么比较好/
 
 function fixedIntent(q) {
   if (GREETING_RE.test(q)) return 'greeting'
@@ -100,6 +101,10 @@ function timeRangeOf(q) {
   return m ? m[0] : ''
 }
 
+function topicCount(q) {
+  return new Set(String(q || '').match(/成绩|考勤|谈话|预警|待办|请假|宿舍|处分|评优|困难|就业/g) || []).size
+}
+
 function hasWriteIntent(q, store) {
   if (!WRITE_RE.test(q)) return null
   try {
@@ -121,6 +126,9 @@ function looksComplex(q) {
   if (/对比|比较|相比|比.*(好|差|高|低)|谁更|变化|趋势|下滑|上升|下降|这学期.*上学期|上学期.*这学期/.test(q)) {
     if (!reasons.length) reasons.push('比较或趋势')
   }
+  if (/班(?:级)?.*(?:和|与|跟).*班(?:级)?.*(?:比|对比|比较|差别|差异|差距|区别)/.test(q)) {
+    if (!reasons.includes('比较或趋势')) reasons.push('班级对比')
+  }
   if (/按.*(班级|性别|专业|宿舍).*(和|、|与).*(考勤|成绩|谈话|预警)/.test(q)) reasons.push('多条件筛选')
   return { complex: reasons.length > 0, reasons }
 }
@@ -129,7 +137,7 @@ function looksComplex(q) {
  * 生成轻量路由决策。
  *
  * @param {string} question
- * @param {{store?:object, context?:object}} [opts]
+ * @param {{store?:object, context?:object, history?:Array}} [opts]
  * @returns {{route:string, intent:string, objects:object, confidence:string,
  *   missing:string[], reasons:string[], budget:{firstFeedbackMs:number,totalMs:number},
  *   directReply:string}}
@@ -141,6 +149,7 @@ export function routeQuestion(question, opts = {}) {
   const store = opts.store || {}
   /** @type {Record<string, any>} */
   const context = opts.context || {}
+  const history = Array.isArray(opts.history) ? opts.history : []
   const objects = {
     student: findStudent(q, store) || String(context.studentName || ''),
     className: findClass(q, store) || String(context.className || ''),
@@ -182,6 +191,34 @@ export function routeQuestion(question, opts = {}) {
       }),
       budget: BUDGETS.answer
     }
+  }
+
+  if (/你和我.*(?:能做什么|分别|分工)|分别能做什么/.test(intentText)) {
+    return {
+      ...base,
+      route: ROUTES.answer,
+      intent: 'capability',
+      reasons: ['角色能力问题'],
+      directReply: '我可以查本机数据、整理结果和生成确认卡；你负责确认对象、范围和是否写入。',
+      budget: BUDGETS.answer
+    }
+  }
+
+  if (ADVICE_RE.test(intentText)) {
+    return {
+      ...base,
+      route: ROUTES.answer,
+      intent: 'advice',
+      reasons: ['建议型问题'],
+      directReply: '先看今天最急的待办和需要关注的学生。要我帮你把这两块列出来吗？',
+      budget: BUDGETS.answer
+    }
+  }
+
+  const earlyRoles = analyzeRoles(intentText, { context, store, history })
+  for (const ref of earlyRoles.references) {
+    if (ref.type === 'student' && ref.value && !objects.student) objects.student = ref.value
+    if (ref.type === 'class' && ref.value && !objects.className) objects.className = ref.value
   }
 
   if (SECURITY_RE.test(intentText)) {
@@ -231,22 +268,42 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const resolved = resolveQuestionContext(intentText, context)
-  if (resolved.needs) {
-    const need = resolved.needs === 'student' ? 'student' : 'class'
+  const roles = earlyRoles
+  if (roles.historyQuestion && roles.historyObject) {
+    const object = roles.historyObject
+    return {
+      ...base,
+      route: ROUTES.answer,
+      intent: 'history-reference',
+      reasons: ['承接上一轮会话内容'],
+      directReply: roles.historyRef === 'assistant'
+        ? `我刚才提到的是${object.kind === 'student' ? '学生' : '班级'}${object.value}。`
+        : `你刚才问的是${object.kind === 'student' ? '学生' : '班级'}${object.value}。`,
+      budget: BUDGETS.answer
+    }
+  }
+  if (roles.missing.length) {
+    const need = roles.missing.includes('class-owner')
+      ? 'class-owner'
+      : (roles.missing.includes('history')
+        ? 'history'
+        : (roles.missing.includes('intent')
+          ? 'intent'
+          : (roles.missing.includes('student') ? 'student' : roles.missing[0])))
     return {
       ...base,
       route: ROUTES.clarify,
       intent: 'clarify',
       confidence: 'medium',
       missing: [need],
-      reasons: [`缺少上下文：${need}`],
-      directReply: clarificationFor(need),
+      reasons: roles.reasons.length ? roles.reasons : [`缺少上下文：${need}`],
+      directReply: roleClarificationFor(need),
       budget: BUDGETS.clarify
     }
   }
 
-  if (GENERIC_AMBIGUOUS_RE.test(intentText)) {
+  const resolvedText = roles.normalized
+  if (GENERIC_AMBIGUOUS_RE.test(resolvedText)) {
     return {
       ...base,
       route: ROUTES.clarify,
@@ -259,8 +316,8 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const write = hasWriteIntent(intentText, store)
-  if (write || WRITE_RE.test(intentText)) {
+  const write = hasWriteIntent(resolvedText, store)
+  if (write || WRITE_RE.test(resolvedText)) {
     return {
       ...base,
       route: ROUTES.write,
@@ -271,19 +328,19 @@ export function routeQuestion(question, opts = {}) {
     }
   }
 
-  const cx = looksComplex(intentText)
-  if (cx.complex) {
+  const cx = looksComplex(resolvedText)
+  if (cx.complex || (roles.hasCollabRef && topicCount(resolvedText) >= 2)) {
     return {
       ...base,
       route: ROUTES.pra,
       intent: 'complex-query',
       confidence: 'medium',
-      reasons: cx.reasons,
+      reasons: cx.complex ? cx.reasons : ['协作查看多个主题'],
       budget: BUDGETS.pra
     }
   }
 
-  if (DATA_RE.test(intentText)) {
+  if (DATA_RE.test(resolvedText)) {
     return {
       ...base,
       route: ROUTES.ruleQuery,
