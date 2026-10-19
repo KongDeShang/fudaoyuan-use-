@@ -58,6 +58,8 @@ describe('looksCasualChat（入口判据）', () => {
     expect(looksCasualChat('学生总迟到怎么管', STUDENTS)).toBe(true)
     expect(looksCasualChat('家长沟通开场白怎么说', STUDENTS)).toBe(true)
     expect(looksCasualChat('学生挂科后怎么谈', STUDENTS)).toBe(true)
+    expect(looksCasualChat('学生成绩差怎么办', STUDENTS)).toBe(true)
+    expect(looksCasualChat('怎么提升班级凝聚力', STUDENTS)).toBe(true)
   })
 
   it('写作可以带学生姓名（出口会脱敏），具体学生的非写作问题仍不走模型', () => {
