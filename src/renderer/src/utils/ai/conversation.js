@@ -156,6 +156,8 @@ function sanitizeFailure(raw) {
     detail: typeof raw.detail === 'string' ? raw.detail : '',
     actionLabel: typeof raw.actionLabel === 'string' ? raw.actionLabel : '',
     retryable: !!raw.retryable,
+    // 空回答的下一步不是“原样重发”，而是把原问题预填回输入框让用户改写。
+    draft: !!raw.draft,
     route: typeof raw.route === 'string' ? raw.route : ''
   }
 }

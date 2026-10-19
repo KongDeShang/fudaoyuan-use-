@@ -530,18 +530,31 @@
           </div>
           <div v-if="msg.failure" class="ans-failure">
             <el-icon><InfoFilled /></el-icon>
-            <span class="ans-failure__title">{{ msg.failure.title }}</span>
-            <span class="ans-failure__detail">{{ msg.failure.detail }}</span>
-            <el-button
-              v-if="msg.failure.retryable"
-              link
-              size="small"
-              :disabled="busy"
-              @click="retryMessage(msg)"
-            >{{ msg.failure.actionLabel || '重试' }}</el-button>
-            <span v-else-if="msg.failure.actionLabel" class="ans-failure__action">
-              下一步：{{ msg.failure.actionLabel }}
-            </span>
+            <template v-if="msg.failure.draft">
+              <!-- 空回答不原样重发：把原问题预填回输入框，用户改一句再发。 -->
+              <span class="ans-failure__detail">{{ msg.failure.detail }}</span>
+              <el-button
+                v-if="msg.failure.actionLabel"
+                link
+                size="small"
+                :disabled="busy"
+                @click="draftRetry(msg)"
+              >{{ msg.failure.actionLabel }}</el-button>
+            </template>
+            <template v-else>
+              <span class="ans-failure__title">{{ msg.failure.title }}</span>
+              <span class="ans-failure__detail">{{ msg.failure.detail }}</span>
+              <el-button
+                v-if="msg.failure.retryable"
+                link
+                size="small"
+                :disabled="busy"
+                @click="retryMessage(msg)"
+              >{{ msg.failure.actionLabel || '重试' }}</el-button>
+              <span v-else-if="msg.failure.actionLabel" class="ans-failure__action">
+                下一步：{{ msg.failure.actionLabel }}
+              </span>
+            </template>
           </div>
           <!-- 复制只留一枚小图标，放在气泡右下角；文字留给读屏。 -->
           <button
@@ -694,6 +707,7 @@
         <span v-if="generating" class="chat-input__generating">正在生成…</span>
       </div>
       <el-input
+        ref="inputRef"
         v-model="inputText"
         type="textarea"
         :rows="compact ? 1 : 2"
@@ -794,6 +808,7 @@ const hasClassScope = workspace.hasClassScope
 /** 用户（辅导员）动画头像：按「设置 → 基本信息 → 性别」区分男女，默认男 */
 const userAvatar = computed(() => avatarFor(store.settings?.userGender))
 const messagesRef = ref(null)
+const inputRef = ref(null)
 const focusOpen = ref(false)
 const focusMsg = ref(null)
 const focusDrawerDirection = ref('rtl')
@@ -1281,6 +1296,19 @@ function send() {
 function retryMessage(msg) {
   if (!msg || !msg.question) return
   return sendMessage(msg.question, ctx())
+}
+
+/**
+ * 空回答的“换个说法”：把原问题放回输入框并聚焦，用户改一句再发。
+ * 不直接重发同一句 —— 同一句再发一次很可能还是空回答。
+ */
+function draftRetry(msg) {
+  if (!msg || !msg.question) return
+  inputText.value = String(msg.question)
+  nextTick(() => {
+    const el = inputRef.value
+    if (el && typeof el.focus === 'function') el.focus()
+  })
 }
 
 /**

@@ -76,6 +76,8 @@ describe('固定问题快路径', () => {
     expect(answer.failure?.code).toBeTruthy()
     expect(answer.failure?.title).toBeTruthy()
     expect(answer.failure?.code).toBe('CASUAL_EMPTY')
+    expect(answer.failure?.draft).toBe(true)
+    expect(answer.failure?.retryable).toBe(false)
     expect(answer.authority).not.toMatch(/档位|下载|升级/)
   })
 

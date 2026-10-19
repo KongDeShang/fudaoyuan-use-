@@ -30,8 +30,10 @@ describe('失败原因统一出口', () => {
 
   it('自由对话空回答有独立原因，不再冒充“档位不够”', () => {
     const f = failureFor(FAILURE_CODES.casualEmpty)
-    expect(f.title).toBe('这次没组织好')
-    expect(f.retryable).toBe(true)
+    expect(f.title).toBe('这次没答好')
+    expect(f.retryable).toBe(false)
+    expect(f.draft).toBe(true)
+    expect(f.actionLabel).toBe('换个说法')
   })
 
   it('模型未就绪与档位不足分开', () => {

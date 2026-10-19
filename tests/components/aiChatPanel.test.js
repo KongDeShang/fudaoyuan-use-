@@ -46,7 +46,7 @@ vi.mock('element-plus/es/components/message/index.mjs', () => ({ ElMessage: Obje
 
 import AiChatPanel from '../../src/renderer/src/components/ai/AiChatPanel.vue'
 import AgentTracePanel from '../../src/renderer/src/components/ai/AgentTracePanel.vue'
-import { messages, resetChatSessionMock } from './helpers/chatSessionMock.js'
+import { messages, inputText, resetChatSessionMock } from './helpers/chatSessionMock.js'
 import { storeState, resetStoreMock } from './helpers/appStoreMock.js'
 
 /**
@@ -160,6 +160,32 @@ describe('AiChatPanel：不再有来源徽标（"像人一样说话"专项）', 
 
   it('没有可说的就不画那一行（空 div 会吃掉 4px 间距）', () => {
     expect(mountWith({ corrected: 0 }).find('.ans-badge--fixed').exists()).toBe(false)
+  })
+})
+
+describe('AiChatPanel：空回答的“换个说法”', () => {
+  it('把原问题预填回输入框，而不是原样重发', async () => {
+    messages.value = [{
+      ...MSG,
+      question: '学生挂科后怎么谈',
+      failure: {
+        code: 'CASUAL_EMPTY',
+        title: '这次没答好',
+        detail: '先在输入框里改一改，再发送。',
+        actionLabel: '换个说法',
+        retryable: false,
+        draft: true
+      }
+    }]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+    const btn = w.findAll('button').find(b => b.text().includes('换个说法'))
+    expect(btn).toBeTruthy()
+    await btn.trigger('click')
+    expect(inputText.value).toBe('学生挂科后怎么谈')
+    expect(w.text()).toContain('先在输入框里改一改')
+    // draft 分支不重复印标题；标题只在普通失败里出现。
+    expect(w.text()).not.toContain('这次没答好')
   })
 })
 

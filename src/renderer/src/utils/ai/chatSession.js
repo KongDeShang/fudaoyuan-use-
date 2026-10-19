@@ -1166,7 +1166,7 @@ export function limitFollowupQuestions(text, max = 1) {
  * 升级模型来惩罚他。这里只承认这一次没答好，并给一个更具体的问法示范。
  */
 export function casualFailureText() {
-  return '这次没把回答组织好。你可以再问一次，或者把场景说得更具体一点，比如“学生挂科后第一次谈话怎么开口”。'
+  return '这次没把回答组织好。你可以换一种更具体的问法。'
 }
 
 export function needsHistoryContext(question) {

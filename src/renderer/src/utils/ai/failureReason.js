@@ -97,10 +97,11 @@ const MAP = Object.freeze({
     retryable: false
   },
   [FAILURE_CODES.casualEmpty]: {
-    title: '这次没组织好',
-    detail: '可以再问一次，或者把场景说得更具体一点。',
-    actionLabel: '再问一次',
-    retryable: true
+    title: '这次没答好',
+    detail: '先在输入框里改一改，再发送。',
+    actionLabel: '换个说法',
+    retryable: false,
+    draft: true
   }
 })
 
