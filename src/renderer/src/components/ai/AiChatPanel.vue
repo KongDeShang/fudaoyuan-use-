@@ -156,7 +156,14 @@
              既然拦不住，就只能让两块并排、让人自己对照 ——
              所以润色块的标签上写着"仅供参考"，而复制 / 报告页
              一律只取 authority（见 narrate.js 顶部那两条取舍）。 -->
-        <div v-if="msg.role === 'assistant'" class="chat-msg__content">
+        <div
+          v-if="msg.role === 'assistant'"
+          class="chat-msg__content"
+          :class="{
+            'chat-msg__content--reading': readingMessage(msg),
+            'chat-msg__content--data': dataWideMessage(msg)
+          }"
+        >
           <div class="chat-msg__bubble">
           <!-- 气泡右上角只放"这条回答怎么来的"：纠正 / 数据缺口 / 无法确认 / 依据。
                依据入口不从底部再折一层，避免和下一步建议抢同一个位置。 -->
@@ -884,6 +891,23 @@ function refKey(r) {
  * 开关关掉时要把 refs **降级**回批次一之前的样子，而不是滤掉。
  * 学生入口 → 那条笼统的「学生档案」；班级入口 → 同一条（route 一样）去重后只剩一条。
  */
+function readingMessage(msg) {
+  if (!msg) return false
+  const length = String(msg.authority || msg.shown || '').length
+  const structured = (Array.isArray(msg.cards) && msg.cards.length > 0) ||
+    (Array.isArray(msg.sources) && msg.sources.length > 0) ||
+    (Array.isArray(msg.trace) && msg.trace.length > 2)
+  // 短寒暄、单句失败引导不套面板；只要有多段、数字卡或证据，就进入轻阅读面板。
+  return structured || length >= 120
+}
+
+function dataWideMessage(msg) {
+  if (!msg) return false
+  return (Array.isArray(msg.cards) && msg.cards.length > 0) ||
+    (Array.isArray(msg.sources) && msg.sources.length > 0) ||
+    String(msg.authority || msg.shown || '').length >= 300
+}
+
 function panelRefs(msg) {
   const list = Array.isArray(msg && msg.refs) ? msg.refs : []
   if (preciseJump.ok.value) return list
@@ -2180,11 +2204,23 @@ async function openReport (msg) {
    所以这一层主要在做减法：把"每块都像一张卡"改成"一条一条的正文"。
    ============================================================ */
 
-/* ① 会话列：收窄居中（760–820 是中文长文最好读的宽度），两侧留白 */
+/* ① 会话列：宽屏给到 920，正文仍收在舒适阅读宽度；窄屏逐级回落到 880 / 820 */
 .chat-inner {
-  max-width: 820px;
+  max-width: 920px;
   margin: 0 auto;
   width: 100%;
+}
+
+@media (max-width: 1365px) {
+  .chat-inner { max-width: 880px; }
+}
+
+@media (max-width: 1120px) {
+  .chat-inner { max-width: 820px; }
+}
+
+.ai-panel--compact .chat-inner {
+  max-width: 100%;
 }
 
 /* ② 助手消息：去卡片化 —— 无底、无框、无影，就是一段文字 */
@@ -2195,6 +2231,61 @@ async function openReport (msg) {
   padding: 0;
   border-radius: 0;
   line-height: var(--lh-body, 1.66);
+}
+
+.chat-msg--assistant .chat-msg__content {
+  max-width: 820px;
+}
+
+.chat-msg--assistant .chat-msg__content--data {
+  max-width: 100%;
+}
+
+.chat-msg--user .chat-msg__content {
+  max-width: 70%;
+}
+
+/* 短回答不套面板：只是正文 + 时间，不再像一只大气泡。 */
+.chat-msg--assistant .chat-msg__content:not(.chat-msg__content--reading) .chat-msg__bubble {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* 长回答进入轻阅读面板：浅底、极轻边、左侧 2px 品牌线，无气泡尾巴、无重阴影。 */
+.chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble {
+  position: relative;
+  background: var(--card-2);
+  border: 1px solid var(--line-2, rgba(15, 23, 42, 0.08));
+  border-radius: 15px;
+  border-top-left-radius: 15px;
+  box-shadow: none;
+  padding: 14px 16px 12px 18px;
+}
+
+.chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+.chat-msg--assistant .chat-msg__content--reading .ans-cards,
+.chat-msg--assistant .chat-msg__content--data .ans-cards {
+  margin-top: 10px;
+}
+
+.ai-panel--compact .chat-msg--assistant .chat-msg__content,
+.ai-panel--compact .chat-msg--assistant .chat-msg__content--data,
+.ai-panel--compact .chat-msg--user .chat-msg__content {
+  max-width: 100%;
 }
 
 /* ③ 助手正文：提要一行略大，明细松行高（中文 1.75 比 1.5 好读得多） */

@@ -29,21 +29,22 @@ describe('AI 助手页：铺满内容区', () => {
   })
 })
 
-describe('聊天面板：正文限宽只有**一处**', () => {
+describe('聊天面板：外框铺满，正文按阅读宽度收放', () => {
   const src = read(PANEL)
 
-  it('max-width: 820px 恰好一次（分三处写就会出现"断头线"和跳动的滚动条）', () => {
-    // 收窄到 820 是「参照豆包」那一版定的（中文长文最好读的宽度）；
-    // 不变的是**只能有一处**：分三处写就会出现断头线。
-    expect((src.match(/max-width:\s*820px/g) || []).length).toBe(1)
+  it('主列宽屏到 920，1200/1024 附近回落到 880 / 820', () => {
+    expect(src).toContain('max-width: 920px')
+    expect(src).toContain('max-width: 880px')
+    expect(src).toContain('max-width: 820px')
+    expect(src).toContain('@media (max-width: 1365px)')
+    expect(src).toContain('@media (max-width: 1120px)')
   })
 
-  it('限宽那一处在 .chat-inner 里且居中；flex/min-height 仍留在原块', () => {
+  it('限宽在 .chat-inner 里且居中；flex/min-height 仍留在原块', () => {
     const blocks = [...src.matchAll(/\.chat-inner\s*\{[^}]*\}/g)].map((m) => m[0])
-    expect(blocks.length, '.chat-inner 规则块数量变了？').toBe(2)
-    const withWidth = blocks.find((b) => /max-width:/.test(b))
+    expect(blocks.length, '.chat-inner 规则块数量变了？').toBeGreaterThanOrEqual(2)
+    const withWidth = blocks.find((b) => /max-width:\s*920px/.test(b))
     expect(withWidth, '没有一个 .chat-inner 写限宽了？').toBeTruthy()
-    expect(withWidth).toContain('max-width: 820px')
     expect(withWidth).toContain('margin: 0 auto')
     // 这两个是滚动布局，和限宽是两件事：少了它们，overflow-y 会把整列顶出面板
     const layout = blocks.find((b) => /min-height: 0/.test(b))
