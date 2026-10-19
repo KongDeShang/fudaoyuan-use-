@@ -56,8 +56,8 @@ class FakeModelSession {
    * 不自己结束：把 resolve 交出去，测试来决定"跑完"还是"被取消"。
    * 只有让第一条真的挂着，才谈得上并发与取消。
    */
-  generate(prompt, onChunk, signal) {
-    generateCalls.push({ prompt, signal })
+  generate(prompt, onChunk, signal, opts = {}) {
+    generateCalls.push({ prompt, signal, opts })
     return new Promise((resolve, reject) => {
       pendingResolve = (text = '本月谈话 7 人次。') => resolve({ ok: true, text, tierId: this.tierId })
       const abort = () => {
@@ -180,6 +180,26 @@ describe('llmEngine —— 生成的并发守卫', () => {
     expect(empty.ok).toBe(false)
     // 空提示词走的是参数校验那条分支，不该被误报成 busy（渲染端要分开处理）
     expect(empty.busy).toBeUndefined()
+  })
+
+  it('noThink 走快速模式：提示词带 /no_think，且不再注入思考标记', async () => {
+    generateCalls.length = 0
+    const fast = call('llm:generate', { prompt: '快速回答', noThink: true })
+    await tick()
+    expect(generateCalls[0].prompt).toContain('快速回答')
+    expect(generateCalls[0].prompt).toContain('/no_think')
+    expect(generateCalls[0].prompt).not.toContain('<|thinking_start|>')
+    expect(generateCalls[0].opts.noThink).toBe(true)
+    pendingResolve('快速结果')
+    expect((await fast).ok).toBe(true)
+
+    const normal = call('llm:generate', { prompt: '正常思考' })
+    await tick()
+    expect(generateCalls[1].prompt).toContain('<|thinking_start|>')
+    expect(generateCalls[1].prompt).not.toContain('/no_think')
+    expect(generateCalls[1].opts.noThink).toBe(false)
+    pendingResolve('正常结果')
+    expect((await normal).ok).toBe(true)
   })
 })
 

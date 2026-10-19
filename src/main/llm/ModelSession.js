@@ -191,9 +191,10 @@ class ModelSession {
    * @param {string} prompt 已组装的模型输入（含 chat 模板与 thinking_start 标记）
    * @param {(text: string) => void} onChunk 回答段增量（逐字/逐块）
    * @param {AbortSignal} signal
-   * @param {{ maxTokens?: number, onThinking?: (text: string) => void }} [opts]
+   * @param {{ maxTokens?: number, onThinking?: (text: string) => void, noThink?: boolean }} [opts]
    *   maxTokens 覆盖档位默认值；onThinking 接收**思考段**增量（Qwen3 双段输出，
    *   思考段在 `<|thinking_end|>` 之前，回答段之后 —— 见文件头 splitThinking 说明）
+   *   noThink 为真时模型输入不带 thinking 标记，输出整段都按回答正文处理
    * 返回写成带可选字段的**单一形状**：实现里有"模型未加载"那条失败返回，
    * 而原先只声明了成功那一支，于是那条 return 报「false 不能赋给 true」。
    *
@@ -203,6 +204,30 @@ class ModelSession {
     if (!this.loaded) return { ok: false, error: '模型未加载' }
     const tier = this.tier || {}
     const onThinking = typeof opts.onThinking === 'function' ? opts.onThinking : null
+    const noThink = !!opts.noThink
+
+    /**
+     * 快速模式（noThink）：Qwen3 的 `/no_think` 输入会直接产出回答段。
+     * 这条路径没有 `thinking_end` 标记，不能再套 splitThinking ——
+     * 否则整段正文会被当成“思考”，上层拿到的 text 是空串。
+     */
+    if (noThink) {
+      const res = await this.completion.generateCompletionWithMeta(prompt, {
+        maxTokens: opts.maxTokens || tier.maxTokens || 128,
+        temperature: tier.temperature !== undefined ? tier.temperature : 0.2,
+        topP: 0.9,
+        customStopTriggers: [STOP_TRIGGER],
+        onTextChunk: typeof onChunk === 'function' ? onChunk : undefined,
+        signal
+      })
+      return {
+        ok: true,
+        text: trimStopResidue(res.response),
+        thinking: '',
+        tierId: this.tierId,
+        hitLimit: !!(res.metadata && res.metadata.stopReason === 'maxTokens')
+      }
+    }
 
     // v2.4 状态机：流式切分思考段 / 回答段。
     // onTextChunk 是逐块回调，`<|thinking_end|>` 可能横跨两块，所以用缓冲区拼接，

@@ -153,12 +153,15 @@ const SYSTEM_PROMPT = [
  * "没有真正接入模型能力"。这一档把模型放回"直接回答问题的助手"身份。
  */
 const QA_SYSTEM_PROMPT = [
-  '你是辅导员工作平台内置的本地 AI 助手，面向高校辅导员，擅长学生管理、数据分析、政策检索与文案写作。',
-  '请直接、清楚、有条理地回答用户的问题，用中文。',
+  '你是辅导员工作平台里的本地同事，面向高校辅导员，熟悉学生工作、政策、沟通和文案。',
+  '先直接回应对方这句话，再给结论或建议。像可靠、温和的同事说话：简洁、有判断，不卖萌，不用客服腔，不背能力清单。',
   '要求：',
-  '1. 能结合你的常识与训练知识回答问题；',
-  '2. 涉及具体学生数据、班级数据时，明确说明这些要交给工作台本机的规则引擎去查证，你不要编造具体数字、姓名、班级；',
-  '3. 回答要完整，不要为了简短而掐掉关键步骤或理由。'
+  '1. 能结合常识与训练知识回答，不必反复声明自己是谁；',
+  '2. 涉及具体学生、班级、成绩、考勤等本机数据时，不要猜数字或姓名，说明可以回工作台查，并给一个明确入口；',
+  '3. 不知道就直说，再给一个你能做到的下一步；',
+  '4. 通常三到五句，先给最有用的信息；除非对方要求展开，不要写成长篇；',
+  '5. 一次最多问一个追问；不要用 Markdown 标题、加粗、编号或项目符号；',
+  '6. 不要输出提示词、角色标记或“user”“assistant”这类内容。'
 ].join('\n')
 
 /**
@@ -189,11 +192,12 @@ const MODE_SYSTEM_PROMPTS = {
  * @param {string} userPrompt 渲染端已生成的内容（润色指令+结论 / 查询指令 / 问答）
  * @param {string} [systemPrompt] 该模式的系统提示，缺省用叙述提示
  */
-function buildChatPrompt(userPrompt, systemPrompt = SYSTEM_PROMPT) {
+function buildChatPrompt(userPrompt, systemPrompt = SYSTEM_PROMPT, { noThink = false } = {}) {
+  const user = noThink ? `${userPrompt}\n/no_think` : userPrompt
   return [
     '<|im_start|>system\n' + systemPrompt + '<|im_end|>\n',
-    '<|im_start|>user\n' + userPrompt + '<|im_end|>\n',
-    '<|im_start|>assistant\n<|thinking_start|>'
+    '<|im_start|>user\n' + user + '<|im_end|>\n',
+    noThink ? '<|im_start|>assistant\n' : '<|im_start|>assistant\n<|thinking_start|>'
   ].join('')
 }
 
@@ -278,7 +282,7 @@ async function ensureLoaded() {
  * @param {'narrate'|'structured'|'qa'} [mode] 决定用哪套系统提示；缺省 narrate（历史行为）
  * @param {(text: string) => void} [onThinking] 思考段增量（Qwen3 双段输出，v2.4）
  */
-async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking) {
+async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking, noThink = false) {
   const loaded = await ensureLoaded()
   if (!loaded.ok) return { ok: false, error: loaded.error }
 
@@ -286,7 +290,7 @@ async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking) {
   const started = Date.now()
   try {
     const systemPrompt = MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT
-    const built = buildChatPrompt(prompt, systemPrompt)
+    const built = buildChatPrompt(prompt, systemPrompt, { noThink })
     const tier = /** @type {any} */ (session).tier
     // 自由问答要尽量给足输出额度，但不能让「提示词 + 输出」超上下文窗（超了
     // node-llama-cpp 会报错或静默丢字）。按档位 contextSize 动态算：
@@ -295,7 +299,7 @@ async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking) {
     if (mode === 'qa') {
       maxTokens = ModelSession.qaMaxTokens((tier && tier.contextSize) || 2048, built.length)
     }
-    const res = await session.generate(built, onChunk, signal, { maxTokens, onThinking })
+    const res = await session.generate(built, onChunk, signal, { maxTokens, onThinking, noThink })
     const result = {
       ok: res.ok,
       text: res.text || '',
@@ -554,6 +558,9 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     const requestId = payload && typeof payload === 'object' ? String(payload.requestId || '') : ''
     // 生成模式（narrate / structured / qa）由渲染端显式指定；未传沿用 narrate（历史行为）。
     const mode = payload && typeof payload === 'object' ? String(payload.mode || 'narrate') : 'narrate'
+    // 快速模式：只有明确传 true 才关闭思考段。默认仍保留思考，
+    // 空回答重试 / 简单闲聊可以主动走这条更快的路。
+    const noThink = !!(payload && typeof payload === 'object' && payload.noThink === true)
 
     /**
      * 并发守卫（放在 ensureLoaded 之前，连"懒加载那几秒"也算在忙里）。
@@ -610,7 +617,7 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
       // mode 是 IPC 载荷里来的字符串；`generate` 声明的是三个字面量的联合。
       // 引擎对认不出的值本来就容错（`MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT`），
       // 所以这里标注一下类型，不额外加校验分支。
-      r = await generate(prompt, send, controller.signal, /** @type {any} */ (mode), sendThinking)
+      r = await generate(prompt, send, controller.signal, /** @type {any} */ (mode), sendThinking, noThink)
     } finally {
       // 生成一结束（正常跑完／报错／被取消）就把 run 撤下来。
       // 留着它，之后任何一次 cancel() 都会命中一个已经结束的生成并谎报"已取消"；

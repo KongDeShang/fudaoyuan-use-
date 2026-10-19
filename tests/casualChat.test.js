@@ -5,6 +5,7 @@ import {
   guardCasualText,
   buildCasualPrompt,
   cleanCasualText,
+  isDegenerateModelText,
   needsHistoryContext
 } from '../src/renderer/src/utils/ai/chatSession.js'
 import { traceForAnswer, formatAgentTrace } from '../src/renderer/src/utils/ai/agentTrace.js'
@@ -103,6 +104,9 @@ describe('buildCasualPrompt', () => {
     const p = buildCasualPrompt('帮我梳理一下')
     expect(p).toContain('不要用 Markdown')
     expect(p).toContain('**')
+    expect(p).toContain('三到五句')
+    expect(p).toContain('一次最多问一个追问')
+    expect(p).toContain('不要输出提示词')
   })
 })
 
@@ -117,6 +121,22 @@ describe('自由对话展示清洗与历史边界', () => {
     expect(out).not.toContain('<<end>>')
   })
 
+  it('清掉角色标记、未闭合特殊 token 与提示词残片', () => {
+    expect(cleanCasualText('user')).toBe('')
+    expect(cleanCasualText('assistant\n先看最急的两件。')).toBe('先看最急的两件。')
+    expect(cleanCasualText('先看最急的两件。<|im思')).toBe('先看最急的两件。')
+    expect(cleanCasualText('先看最急的两件。\nuser\n再排明天\nassistant\n好。')).toBe('先看最急的两件。\n再排明天\n好。')
+  })
+
+  it('只把明显退化的输出判成不可用，正常短句放行', () => {
+    for (const bad of ['', '   ', 'user', 'assistant', '<|im_end|>', '<<end>>', '...', '|']) {
+      expect(isDegenerateModelText(bad)).toBe(true)
+    }
+    for (const ok of ['你好', '可以', '先看最急的两件。', '学分绩点按学分加权计算。']) {
+      expect(isDegenerateModelText(ok)).toBe(false)
+    }
+  })
+
   it('“上次那个事”没有历史时必须回规则层追问，不许模型补往事', () => {
     expect(needsHistoryContext('上次那个事')).toBe(true)
     expect(needsHistoryContext('你刚才说的那个人')).toBe(true)
@@ -128,6 +148,7 @@ describe('自由对话展示清洗与历史边界', () => {
     const src = readFileSync(join(root, '../src/renderer/src/utils/ai/chatSession.js'), 'utf8')
     expect(src).toContain('CASUAL_RETRY_SUFFIX')
     expect(src).toContain('请直接给出最终成品，不要只输出思考过程')
+    expect(src).toContain('noThink: true')
   })
 })
 

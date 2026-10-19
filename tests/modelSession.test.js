@@ -73,6 +73,31 @@ describe('会话对象的基本不变量', () => {
     await expect(s.load({ id: 'light', file: 'x.gguf' }, 'D:/不存在的路径/x.gguf'))
       .rejects.toThrow(/模型文件不存在/)
   })
+
+  it('快速模式把整段输出当回答，不会因为缺少 thinking_end 被吞成空串', async () => {
+    const s = new ModelSession()
+    const chunks = []
+    s.model = {}
+    s.tier = { maxTokens: 256, temperature: 0.4 }
+    s.tierId = 'plus'
+    s.completion = {
+      async generateCompletionWithMeta(prompt, opts) {
+        expect(prompt).toBe('已组装好的 prompt')
+        expect(opts.maxTokens).toBe(256)
+        opts.onTextChunk('直接说结论。')
+        return { response: '直接说结论。<|im_end|>', metadata: { stopReason: 'eogToken' } }
+      }
+    }
+    const r = await s.generate('已组装好的 prompt', t => chunks.push(t), undefined, { noThink: true })
+    expect(chunks.join('')).toBe('直接说结论。')
+    expect(r).toEqual({
+      ok: true,
+      text: '直接说结论。',
+      thinking: '',
+      tierId: 'plus',
+      hitLimit: false
+    })
+  })
 })
 
 describe('qa 输出上限：动态算，不写死', () => {

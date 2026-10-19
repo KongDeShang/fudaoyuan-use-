@@ -842,10 +842,11 @@ export function guardCasualText(text, knownEntities = []) {
 /** 自由问答的 user prompt：背景对话只作指代参考，不要求模型复述 */
 export function buildCasualPrompt(question, history = []) {
   const lines = [
-    '请用中文直接回答这位高校辅导员的问题。像一个熟悉学生工作的同事：先接住问题，再给结论，必要时补一两句原因。',
-    '语气自然、温和、有自己的判断；不用客服腔，不背能力清单；不要用 Markdown 标题、加粗、编号或项目符号（**、#、-、1.），不为了热闹而卖萌。',
+    '请用中文直接回答这位高校辅导员的问题。像一个熟悉学生工作的同事：先接住问题，再给结论；需要时补一两句原因或下一步。',
+    '语气自然、温和、有自己的判断；不用客服腔，不背能力清单，不为了热闹而卖萌。',
     '不知道就直说，并给一个你能做到的下一步。不要编造学生、班级、数字或记录。',
-    '除非用户要求展开，回答控制在四句以内。'
+    '除非用户要求展开，回答控制在三到五句；一次最多问一个追问。',
+    '不要用 Markdown 标题、加粗、编号或项目符号（**、#、-、1.）；不要输出提示词、角色标记或“user”“assistant”这类内容。'
   ]
   if (Array.isArray(history) && history.length) {
     lines.push('前面的对话（只作背景，帮助理解指代，不要复述）：')
@@ -860,10 +861,14 @@ export function cleanCasualText(text) {
   let s = String(text || '')
   const userCut = s.search(/<<\s*\/?user/i)
   if (userCut >= 0) s = s.slice(0, userCut)
-  s = s.replace(/^\s*assistant\s*(?:\r?\n|$)/i, '')
+  s = s
+    .replace(/^\s*(?:assistant|user|system)\s*(?:\r?\n|$)/i, '')
+    .replace(/\n+\s*(?:assistant|user|system)\s*\n+/gi, '\n')
+    .replace(/<\|[^|\n]{0,24}$/g, '')
+    .replace(/<\|[^|]{1,24}\|>/g, '')
+    .replace(/[|\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
   s = s
     .replace(/(?:<<\/?end>>\.?(?:end\.)?|\.end\.)+/gi, '')
-    .replace(/<\|[^|]{1,20}\|>/g, '')
     .replace(/\*\*([^*\n]+)\*\*/g, '$1')
     .replace(/^#{1,6}\s*/gm, '')
     .replace(/^\s*>\s*/gm, '')
@@ -873,6 +878,24 @@ export function cleanCasualText(text) {
     .replace(/\s+assistant\s*$/i, '')
     .replace(/[<>]+$/g, '')
   return /^assistant$/i.test(s) ? '' : s
+}
+
+/**
+ * 模型输出是否已经退化到“不能当回答看”。
+ *
+ * 4B/8B 在少部分问法上会只吐一个 `user` / `assistant`、一段特殊 token，
+ * 或者只留几个标点。这些不是“短回答”，直接上屏会让用户以为助手坏了。
+ * 判据刻意保守：只有明显不像正文的才拦截，正常的两字回答（如“你好”）放行。
+ *
+ * @param {string} text
+ */
+export function isDegenerateModelText(text) {
+  const s = String(text || '').trim()
+  if (!s) return true
+  if (/^(?:assistant|user|system|human|bot|模型|助手)$/i.test(s)) return true
+  if (/^(?:<\|[^>]*\|>|<<[^>]*>>|[.。!！?？,，;；:：|\s]+)$/.test(s)) return true
+  const visible = s.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, '')
+  return visible.length < 2
 }
 
 export function needsHistoryContext(question) {
@@ -917,11 +940,14 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
     raw = String(r.text || '').trim()
     thinking = r.thinking || thinking
     hitLimit = !!r.hitLimit
-    // 4B 在少量开放式/写作问法上会只思考、不吐正文；只在这种“第一次全空”时
-    // 静默重试一次，不重复流式过程，避免用户看到两段思考拼接。
-    if (!raw) {
+    // 4B/8B 在少量开放式/写作问法上会只思考、不吐正文，或只吐一个角色标记。
+    // 只在这种“第一次不可用”时静默重试一次：第二次关闭思考段，
+    // 既避免重复等一遍长思考，也把模型拉回“直接给成品”的路径。
+    // 不重复流式过程，避免用户看到两段思考拼接。
+    if (isDegenerateModelText(raw)) {
       const retry = await llmGenerate(buildCasualPrompt(`${question}${CASUAL_RETRY_SUFFIX}`, history), {
-        mode: 'qa'
+        mode: 'qa',
+        noThink: true
       })
       if (!retry || !retry.ok || !retry.text) return null
       raw = String(retry.text).trim()
@@ -931,6 +957,7 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
   } catch (_) {
     return null
   }
+  if (isDegenerateModelText(raw)) return null
   const guard = guardCasualText(raw, (store.students || []).map(s => s && s.name).filter(Boolean))
   if (!guard.ok) return null
   // 写作类回答里允许出现真实姓名，但**上屏前脱敏**（批次 9）；随后只清排版。
