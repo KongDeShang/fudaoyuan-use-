@@ -77,6 +77,7 @@ import { progressFromEvent } from './progress'
 import { FAILURE_CODES, failureFor, inferFailureCode } from './failureReason'
 import { buildFailureGuide } from './failureGuide'
 import { isRejectingSuggestion, planConversation, renderReply } from './conversationDirector'
+import { applyExpressionPolicy } from './expressionDensity'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -615,7 +616,8 @@ export async function copyAnswer(msg) {
   // 那这个开关等于没做。这里复制**打码后的那份**。
   const store = useAppStore()
   const demoNames = demoNamesOf(store)
-  const text = demoNames.length ? maskTextForDemo(msg.authority || '', demoNames) : (msg.authority || '')
+  const copied = applyExpressionPolicy(msg.authority || '', { density: 'off' })
+  const text = demoNames.length ? maskTextForDemo(copied, demoNames) : copied
   const ok = await copyText(text)
   if (ok) ElMessage.success('已复制')
   else ElMessage.warning('复制失败，请手动选中复制')

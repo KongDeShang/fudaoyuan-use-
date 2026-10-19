@@ -8,6 +8,7 @@
 // 演示模式脱敏（第 6 期）：报告页是**要打印、要发出去**的东西，
 // 演示模式下必须和导出的档案走同一份打码（见 utils/demoMask.js）。
 import { maskTextForDemo, maskStringsForDemo, DEMO_NOTE } from '../../utils/demoMask'
+import { applyExpressionPolicy } from './expressionDensity'
 
 /**
  * HTML 报告页（模块 2）—— P4 视觉升级
@@ -546,7 +547,7 @@ export function buildHtmlReport (o = {}) {
   const demoNames = Array.isArray(o.demoNames) ? o.demoNames : []
   const maskText = (s) => (demoNames.length ? maskTextForDemo(s, demoNames) : String(s == null ? '' : s))
   const maskedCards = demoNames.length ? maskStringsForDemo(o.cards, demoNames) : o.cards
-  const authority = maskText(o.authority || '')
+  const authority = maskText(applyExpressionPolicy(o.authority || '', { density: 'off' }))
   const question = maskText(o.question || '')
   /** 打了码就在页面上说明 —— 报告是要发出去的，收件人得知道这不是原件 */
   const demoNote = demoNames.length ? `<p class="demo-note">${escHtml(DEMO_NOTE)}</p>` : ''

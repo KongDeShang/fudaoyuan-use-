@@ -6,6 +6,17 @@
 
 <template>
   <div id="sec-models" class="settings-inline-section">
+    <section class="ai-expression-setting">
+      <div class="ai-expression-setting__copy">
+        <div class="ai-expression-setting__title">AI 表达密度</div>
+        <p>只影响欢迎、情绪承接和提醒里的轻量表情；复制、统计、安全和写操作始终不出现表情，功能图标始终保留。</p>
+      </div>
+      <el-radio-group v-model="expressionDensity" size="small" @change="saveExpressionDensity">
+        <el-radio-button value="off">关闭</el-radio-button>
+        <el-radio-button value="light">轻量</el-radio-button>
+        <el-radio-button value="medium">适中</el-radio-button>
+      </el-radio-group>
+    </section>
     <!-- 「连接外部网络」开关放在最上面：它的状态在主进程，这一面只是操作面。 -->
     <NetPanel />
     <!-- 与 `/models` 那一页共用同一个组件，避免两份界面各自演化。 -->
@@ -14,6 +25,48 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
 import NetPanel from './NetPanel.vue'
 import ModelPanel from '../model/ModelPanel.vue'
+import {
+  getExpressionDensity,
+  setExpressionDensity as persistExpressionDensity
+} from '../../utils/ai/expressionDensity'
+
+const expressionDensity = ref(getExpressionDensity())
+function saveExpressionDensity(value) {
+  expressionDensity.value = persistExpressionDensity(value)
+}
 </script>
+
+<style scoped>
+.ai-expression-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+.ai-expression-setting__title {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-1);
+}
+.ai-expression-setting__copy p {
+  max-width: 640px;
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+@media (max-width: 760px) {
+  .ai-expression-setting {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+</style>

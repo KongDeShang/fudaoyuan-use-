@@ -13,6 +13,7 @@
  */
 
 import { countQuestions, guardStyle } from './styleGuard'
+import { getExpressionDensity, maxEmojiFor } from './expressionDensity'
 
 const DATA_OPENERS = ['我看了一下，', '查到了，', '帮你理了一下，', '简单说，', '这边看到，', '先说结论，']
 const REPAIR_OPENERS = ['我没完全接住', '这句我还没接稳', '我暂时没对上']
@@ -114,7 +115,12 @@ export function renderReply(text, plan = {}, history = [], seed = 0) {
     s = s.replace(/^你问的是/, pickUnused(SUBJECT_OPENERS, used, seed))
   }
 
-  const guarded = guardStyle(s, { maxEmoji: 1 })
+  const guarded = guardStyle(s, {
+    maxEmoji: maxEmojiFor({
+      density: getExpressionDensity(),
+      speechAct: plan.speechAct
+    })
+  })
   return guarded.text
 }
 

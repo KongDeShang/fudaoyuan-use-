@@ -206,6 +206,18 @@
   --chat-ai-bubble-radius: 16px;
   --chat-ai-bubble-corner: 6px;
   --chat-ai-bubble-shadow: 0 1px 3px rgba(0,0,0,0.05);
+  /* 用户消息：低饱和品牌底，和"成功 / 状态绿"彻底分开。 */
+  --chat-user-bg: rgba(238,242,255,0.78);
+  --chat-user-line: rgba(59,91,219,0.16);
+  --chat-user-text: var(--text-1);
+  --chat-user-glass-bg: rgba(238,242,255,0.58);
+  --chat-user-glass-line: rgba(59,91,219,0.16);
+  /* 对话磨砂层：只用于 AI 阅读面板、用户气泡与输入区，内部数据块不再叠加。 */
+  --chat-glass-bg: rgba(255,255,255,0.58);
+  --chat-glass-line: rgba(255,255,255,0.72);
+  --chat-glass-highlight: rgba(255,255,255,0.55);
+  --chat-glass-shadow: 0 8px 24px rgba(24,36,72,0.06);
+  --chat-glass-blur: blur(20px) saturate(160%);
 }
 
 /* ============================================================
@@ -301,6 +313,16 @@
   --chat-ai-bubble-radius: 16px;
   --chat-ai-bubble-corner: 6px;
   --chat-ai-bubble-shadow: 0 1px 2px rgba(0,0,0,0.18);
+  --chat-user-bg: rgba(80,103,220,0.20);
+  --chat-user-line: rgba(139,163,255,0.22);
+  --chat-user-text: var(--text-1);
+  --chat-user-glass-bg: rgba(80,103,220,0.20);
+  --chat-user-glass-line: rgba(139,163,255,0.22);
+  --chat-glass-bg: rgba(29,33,48,0.56);
+  --chat-glass-line: rgba(255,255,255,0.10);
+  --chat-glass-highlight: rgba(255,255,255,0.06);
+  --chat-glass-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  --chat-glass-blur: blur(20px) saturate(140%);
 }
 
 /* ===== Element Plus 主题变量覆盖 ===== */

@@ -91,9 +91,11 @@ export function guardStyle(text, opts = {}) {
 
   // 表情只做密度守卫，不主动添加。严肃场景由调用方把 maxEmoji 设为 0。
   const maxEmoji = Number.isFinite(opts.maxEmoji) ? Math.max(0, Number(opts.maxEmoji)) : 1
-  if (maxEmoji === 0) {
-    s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim()
-  }
+  let keptEmoji = 0
+  s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, (e) => {
+    keptEmoji += 1
+    return keptEmoji <= maxEmoji ? e : ''
+  }).trim()
 
   const remaining = styleViolations(s)
   return {

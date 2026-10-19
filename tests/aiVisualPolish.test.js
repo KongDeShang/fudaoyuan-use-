@@ -1,0 +1,92 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  applyExpressionPolicy,
+  getExpressionDensity,
+  maxEmojiFor,
+  setExpressionDensity,
+  EXPRESSION_WHITELIST
+} from '../src/renderer/src/utils/ai/expressionDensity.js'
+import { guardStyle } from '../src/renderer/src/utils/ai/styleGuard.js'
+
+const root = dirname(fileURLToPath(import.meta.url))
+const read = (p) => readFileSync(join(root, p), 'utf8')
+
+describe('B6 用户气泡、磨砂与表达密度', () => {
+  const memory = new Map()
+  beforeEach(() => {
+    memory.clear()
+    globalThis.localStorage = {
+      getItem: key => memory.has(key) ? memory.get(key) : null,
+      setItem: (key, value) => memory.set(key, String(value))
+    }
+    setExpressionDensity('light')
+  })
+  afterEach(() => { delete globalThis.localStorage })
+
+  it('用户气泡走低饱和语义 token，深浅色各一套', () => {
+    const tokens = read('../src/renderer/src/styles/tokens.css')
+    for (const name of ['--chat-user-bg', '--chat-user-line', '--chat-user-text', '--chat-user-glass-bg']) {
+      expect(tokens).toContain(name)
+      expect(tokens.split(name).length - 1).toBeGreaterThanOrEqual(2)
+    }
+    const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+    expect(panel).toContain('background: var(--chat-user-bg)')
+    expect(panel).toContain('background: var(--chat-user-glass-bg)')
+    expect(panel).not.toMatch(/chat-msg--user \.chat-msg__text \{[^}]*background:\s*var\(--accent\)/)
+  })
+
+  it('AI 面板、用户气泡、输入区各一层磨砂，并提供不支持滤镜的回退', () => {
+    const tokens = read('../src/renderer/src/styles/tokens.css')
+    expect(tokens).toContain('--chat-glass-bg')
+    expect(tokens).toContain('--chat-glass-blur')
+    expect(tokens).toContain('--chat-glass-highlight')
+    const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+    expect(panel).toContain('backdrop-filter: var(--chat-glass-blur)')
+    expect(panel).toContain('-webkit-backdrop-filter: var(--chat-glass-blur)')
+    expect(panel).toContain('@supports not ((backdrop-filter: blur(1px))')
+    // 3 个磨砂层，每层各写标准属性与 -webkit- 前缀，共 6 行。
+    expect((panel.match(/backdrop-filter: var\(--chat-glass-blur\)/g) || []).length).toBe(6)
+    expect(panel).not.toMatch(/\.ans-card[^}]*backdrop-filter/)
+  })
+
+  it('表达密度默认轻量，可关闭并持久化', () => {
+    expect(getExpressionDensity()).toBe('light')
+    expect(setExpressionDensity('off')).toBe('off')
+    expect(getExpressionDensity()).toBe('off')
+    expect(setExpressionDensity('medium')).toBe('medium')
+    expect(getExpressionDensity()).toBe('medium')
+  })
+
+  it('数据/失败/安全/写操作表情为零，聊天最多一个', () => {
+    expect(maxEmojiFor({ density: 'medium', speechAct: 'data' })).toBe(0)
+    expect(maxEmojiFor({ density: 'medium', speechAct: 'repair' })).toBe(0)
+    expect(maxEmojiFor({ density: 'medium', speechAct: 'boundary' })).toBe(0)
+    expect(maxEmojiFor({ density: 'medium', speechAct: 'action' })).toBe(0)
+    expect(maxEmojiFor({ density: 'light', speechAct: 'chat' })).toBe(1)
+    expect(maxEmojiFor({ density: 'off', speechAct: 'chat' })).toBe(0)
+    expect(applyExpressionPolicy('先歇口气 🌙 👀', { density: 'light', speechAct: 'chat' })).toBe('先歇口气 🌙')
+    expect(applyExpressionPolicy('先歇口气 🌙', { density: 'off', speechAct: 'chat' })).toBe('先歇口气')
+  })
+
+  it('白名单固定，复制与报告出口会去掉氛围表情', () => {
+    expect(EXPRESSION_WHITELIST.length).toBeGreaterThanOrEqual(8)
+    expect(EXPRESSION_WHITELIST.length).toBeLessThanOrEqual(12)
+    const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+    const report = read('../src/renderer/src/utils/ai/htmlReport.js')
+    expect(chat).toContain("applyExpressionPolicy(msg.authority || '', { density: 'off' })")
+    expect(report).toContain("applyExpressionPolicy(o.authority || '', { density: 'off' })")
+    expect(guardStyle('先歇口气 🌙', { maxEmoji: 0 }).text).toBe('先歇口气')
+  })
+
+  it('设置页提供关闭 / 轻量 / 适中三档', () => {
+    const settings = read('../src/renderer/src/components/settings/SettingsAiPane.vue')
+    expect(settings).toContain('AI 表达密度')
+    expect(settings).toContain('value="off"')
+    expect(settings).toContain('value="light"')
+    expect(settings).toContain('value="medium"')
+    expect(settings).toContain('功能图标始终保留')
+  })
+})

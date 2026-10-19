@@ -1777,7 +1777,13 @@ async function openReport (msg) {
 .ai-panel--compact .chat-msg__content { max-width: 86%; }
 .chat-msg__text { padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; }
 .ai-panel--compact .chat-msg__text { padding: 8px 12px; font-size: 13px; }
-.chat-msg--user .chat-msg__text { background: var(--accent); color: #fff; border-radius: 14px; border-bottom-right-radius: 6px; }
+.chat-msg--user .chat-msg__text {
+  background: var(--chat-user-bg);
+  color: var(--chat-user-text);
+  border: 1px solid var(--chat-user-line);
+  border-radius: 14px;
+  border-bottom-right-radius: 6px;
+}
 .chat-msg--assistant .chat-msg__text { background: transparent; color: var(--text-1); }
 
 /* 批次 6：整条助手回答（正文 + 卡片 + 润色 + 下一步）收进**一个**气泡。
@@ -2311,6 +2317,11 @@ async function openReport (msg) {
   max-width: 70%;
 }
 
+.chat-messages {
+  background-image: linear-gradient(180deg, var(--accent-soft), transparent 180px);
+  background-repeat: no-repeat;
+}
+
 /* 短回答不套面板：只是正文 + 时间，不再像一只大气泡。 */
 .chat-msg--assistant .chat-msg__content:not(.chat-msg__content--reading) .chat-msg__bubble {
   background: transparent;
@@ -2323,11 +2334,13 @@ async function openReport (msg) {
 /* 长回答进入轻阅读面板：浅底、极轻边、左侧 2px 品牌线，无气泡尾巴、无重阴影。 */
 .chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble {
   position: relative;
-  background: var(--card-2);
-  border: 1px solid var(--line-2, rgba(15, 23, 42, 0.08));
+  background: var(--chat-glass-bg);
+  border: 1px solid var(--chat-glass-line);
   border-radius: 15px;
   border-top-left-radius: 15px;
-  box-shadow: none;
+  box-shadow: var(--chat-glass-shadow);
+  -webkit-backdrop-filter: var(--chat-glass-blur);
+  backdrop-filter: var(--chat-glass-blur);
   padding: 14px 16px 12px 18px;
 }
 
@@ -2346,6 +2359,33 @@ async function openReport (msg) {
 .chat-msg--assistant .chat-msg__content--reading .ans-cards,
 .chat-msg--assistant .chat-msg__content--data .ans-cards {
   margin-top: 10px;
+}
+
+/* 用户消息：低饱和品牌底 + 单层磨砂；不再使用主色实底。 */
+.chat-msg--user .chat-msg__text {
+  background: var(--chat-user-glass-bg);
+  color: var(--chat-user-text);
+  border: 1px solid var(--chat-user-glass-line);
+  -webkit-backdrop-filter: var(--chat-glass-blur);
+  backdrop-filter: var(--chat-glass-blur);
+  box-shadow: none;
+}
+
+/* 输入区只做更轻的一层，滚动时模糊半径不变。 */
+.chat-input {
+  background: var(--chat-glass-bg);
+  -webkit-backdrop-filter: var(--chat-glass-blur);
+  backdrop-filter: var(--chat-glass-blur);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble,
+  .chat-msg--user .chat-msg__text,
+  .chat-input {
+    background: var(--card-2);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .ai-panel--compact .chat-msg--assistant .chat-msg__content,

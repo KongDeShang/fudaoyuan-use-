@@ -90,7 +90,7 @@ export function emotionalReplyFor(question) {
   const q = String(question || '').trim()
   if (!q || EMOTION_SYSTEM_FAILURE.test(q)) return ''
   if (/累死了|太累|好累|疲惫/.test(q)) {
-    return '先歇口气。要看你今天还剩哪些事，还是我帮你把最急的三件挑出来？'
+    return '先歇口气 🌙 要看你今天还剩哪些事，还是我帮你把最急的三件挑出来？'
   }
   if (/烦死了|好烦|烦/.test(q)) {
     return '先别硬扛。要我帮你把现在最急的事理一下吗？'
