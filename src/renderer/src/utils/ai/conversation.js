@@ -43,6 +43,8 @@ const TITLE_MAX = 24
 /** 每条消息落盘的字段 —— 白名单，见文件头 */
 const STORED_FIELDS = [
   'id', 'role', 'content', 'authority', 'note', 'time',
+  // 路由与轮次只用于诊断/恢复，不含问题原文。partial 记录“这条是部分结果”。
+  'turnId', 'route', 'routeIntent', 'routeReasons', 'partial', 'partialNote',
   // 界面上打出来的那几行（`answerLayout` 排版后的正文）。**存它，但读回来时
   // 一律现算覆盖**（见 withShown）：磁盘上这份只能是"写盘那一刻打字机的进度"，
   // 恰好在那时关窗就是半句话。
@@ -325,6 +327,13 @@ export function toStoredMessages(messages) {
       authority: out.authority || '',
       note: out.note || '',
       time: out.time || '',
+      turnId: Number(out.turnId) || 0,
+      route: typeof out.route === 'string' ? out.route : '',
+      routeIntent: typeof out.routeIntent === 'string' ? out.routeIntent : '',
+      routeReasons: (Array.isArray(out.routeReasons) ? out.routeReasons : [])
+        .filter(x => typeof x === 'string').slice(0, 6),
+      partial: !!out.partial,
+      partialNote: String(out.partialNote || ''),
       // 叙述层状态。**只落 'done'**：'running' 是模板临时态，正好在生成时关窗
       // 就会把它写进磁盘，下次读回来是一颗"永远在润色"的定时状态 ——
       // 正是这个文件开头说的那种"白名单没挑干净"的故障。读回来时它一律是 'none'，
@@ -400,6 +409,13 @@ export function loadMessages(saved) {
       ids: (Array.isArray(m.ids) ? m.ids : []).filter(x => typeof x === 'string').slice(0, 8),
       shapeMode: SHAPE_MODES.includes(m.shapeMode) ? m.shapeMode : null,
       isEmpty: !!m.isEmpty,
+      turnId: Number(m.turnId) || 0,
+      route: typeof m.route === 'string' ? m.route : '',
+      routeIntent: typeof m.routeIntent === 'string' ? m.routeIntent : '',
+      routeReasons: (Array.isArray(m.routeReasons) ? m.routeReasons : [])
+        .filter(x => typeof x === 'string').slice(0, 6),
+      partial: !!m.partial,
+      partialNote: String(m.partialNote || ''),
       writeProposal: sanitizeWriteProposal(m.writeProposal),
       writeProposals: (Array.isArray(m.writeProposals) ? m.writeProposals : [])
         .map(sanitizeWriteProposal)

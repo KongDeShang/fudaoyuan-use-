@@ -116,12 +116,11 @@ describe('复查逮到的两个自己的 bug（回归）', () => {
   })
 })
 
-describe('墙钟期限与页面链接（阶段 3 复查补上）', () => {
-  it('②c 那条路有 deadline：计划承诺"超时回退"，代码里就得有期限', () => {
+describe('时间预算与页面链接（阶段 3 复查补上，P2 改为共享轮次预算）', () => {
+  it('②c 那条路受总预算约束：超时要回退并掐断在途生成', () => {
     const at = CHAT.indexOf(GATE)
     const body = CHAT.slice(at, at + 2200)
-    expect(body).toContain('withDeadline(')
-    expect(body).toContain('AGENT_PRIORITY_DEADLINE_MS')
+    expect(body).toContain('budget.run(')
     // 超时时要真去掐断在途生成 —— 否则用户已经看到答案，模型还在后台烧 CPU
     expect(body).toContain('llmCancel()')
   })

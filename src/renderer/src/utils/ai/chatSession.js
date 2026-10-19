@@ -41,7 +41,7 @@ import { tierGapKind, tierGapLines, tierGapRemedy } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
 import { runAgentAnswer, reconcileWithRuleAnswer } from './agentBridge'
-import { agentAutoTier, withDeadline } from './agentRunner'
+import { agentAutoTier } from './agentRunner'
 // 复杂问题判定（阶段 3）："值不值得让模型真想一遍"的闸门 + 第二份底稿的核对
 import { detectComplexity } from './complexity'
 import { extractQueryFilters } from './queryFilters'
@@ -49,17 +49,6 @@ import { candidatesFor } from './readTools'
 
 // （曾经这里有个 COMPLEX_MAX_STEPS = 4：复查发现它会把 8B（strong）的 8 步砍成 4，已删。）
 
-/**
- * 复杂问题那条 Agent 路的**墙钟期限**（阶段 3 复查补上）。
- *
- * 计划 §6.2 承诺"Agent 失败 / **超时** → 原样回退规则答案"，而原先没有任何 deadline：
- * 模型卡住时这条分支会一直等，规则答案也一直不上屏（它是等这条走完才组装的）。
- *
- * 30 秒是**保守的第一稿**：四步里每一步的生成都是流式的、迟早会返回，
- * 这个数管的是"卡住"而不是"慢"。真实阈值得在装了 8B（strong）的机器上量一次再定 ——
- * 量之前宁可偏大（多等 20 秒好过把一次正常的思考掐掉），所以没有取更小的值。
- */
-const AGENT_PRIORITY_DEADLINE_MS = 30000
 import { traceForAnswer, formatAgentTrace, TRACE_STEP_MS } from './agentTrace'
 // 长期记忆与前情摘要（第 4 期 4c）：记忆是用户自己说过的事，摘要是更早轮次的问句
 import { readMemory, writeMemory, memoryLines } from './memory'
@@ -82,6 +71,7 @@ import { proposeWrite, confirmWrite, cancelWrite, isPending, expireOrphanWrites,
 import { resolveQuestionContext, clarificationFor, contextLines } from './contextResolution'
 import { beginAiTurn } from './aiTelemetry'
 import { ROUTES, routeQuestion } from './router'
+import { createTurnBudget } from './latencyBudget'
 
 /* ────────────────────────────── 状态 ────────────────────────────── */
 
@@ -1228,7 +1218,7 @@ export async function sendMessage(text, opts = {}) {
   const traceTurn = beginAiTurn({ turnId: turn, routeSource: 'routeQuestion' })
   const store = useAppStore()
 
-  messages.value.push({ id: ++msgCounter, role: 'user', content: q, time: getTimeStr() })
+  messages.value.push({ id: ++msgCounter, role: 'user', content: q, time: getTimeStr(), turnId: turn })
   inputText.value = ''
   opts.scrollToBottom?.()
   busy.value = true
@@ -1254,6 +1244,7 @@ export async function sendMessage(text, opts = {}) {
   const resolved = resolveQuestionContext(opts.ask || q, aiContext)
   const askText = resolved.question
   const routeDecision = routeQuestion(askText, { store, context: aiContext })
+  const budget = createTurnBudget(routeDecision.route, opts.budget || routeDecision.budget)
   /** 写提案项（检测到写意图时由 proposeWrite 返回；否则 null） */
   let msgWrite = null
   const writeItems = []
@@ -1443,9 +1434,8 @@ export async function sendMessage(text, opts = {}) {
       // 超时/异常都收敛成 null（= 跑不出来），下面原样用规则答案；
       // onTimeout 里真去掐断在途生成，否则用户已经看到答案、模型还在后台烧 CPU。
       enterModelWait()
-      const agent = await withDeadline(
+      const agent = await budget.run(
         tryAgent(askText, buildModelHistory(), { complex: true }),
-        AGENT_PRIORITY_DEADLINE_MS,
         () => llmCancel()
       )
       if (agent && agent.answer) {
@@ -1479,8 +1469,11 @@ export async function sendMessage(text, opts = {}) {
     // Agent 在最前面（第 3 期）：它能分多步，但每步都要一次生成 —— 所以只在 4B/8B 自动尝试，
     // 而它跑不出来（档位不够 / 引擎没就绪 / 循环没给出答案）时**原样往下走**，
     // 后续的规划与单条查询一个字都没变。
-    const agent = await tryAgent(askText, history)
-    const planned = (agent && agent.answer) ? null : await tryModelPlan(askText, history, { msgId: msgCounter + 1 })
+    const agent = await budget.run(tryAgent(askText, history), () => llmCancel())
+    const planned = (agent && agent.answer) ? null : await budget.run(
+      tryModelPlan(askText, history, { msgId: msgCounter + 1 }),
+      () => llmCancel()
+    )
     if (agent && agent.answer) {
       answer = agent.answer
       agentTrace = agent.trace || null
@@ -1512,7 +1505,7 @@ export async function sendMessage(text, opts = {}) {
       viaModel = true
       planUsed = true
     } else {
-      const qa = await tryModelQuery(askText, history)
+      const qa = await budget.run(tryModelQuery(askText, history), () => llmCancel())
       if (qa) {
         answer = qa
         viaModel = true
@@ -1521,9 +1514,12 @@ export async function sendMessage(text, opts = {}) {
         // 在纯闲聊之前 —— 有真数据可读时，先让模型读库（检索为空 / 档位不足 /
         // 护栏判定模型编了数，都返回 null 落到纯闲聊）。
         // 批次 3a/3b：思考段与回答段各自实时累积到忙态气泡
-        const onThinkingStream = (t) => { liveThinking.value += t }
-        const onAnswerStream = (t) => { liveAnswer.value += t }
-        const rag = await tryRagAnswer(askText, history, store, onThinkingStream, onAnswerStream)
+        const onThinkingStream = (t) => { if (turn === turnSeq) liveThinking.value += t }
+        const onAnswerStream = (t) => { if (turn === turnSeq) liveAnswer.value += t }
+        const rag = await budget.run(
+          tryRagAnswer(askText, history, store, onThinkingStream, onAnswerStream),
+          () => llmCancel()
+        )
         if (rag) {
           answer = rag
           viaModel = true
@@ -1531,7 +1527,10 @@ export async function sendMessage(text, opts = {}) {
           // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
           // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
           // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
-          const chat = await tryCasualChat(askText, history, onThinkingStream, onAnswerStream)
+          const chat = await budget.run(
+            tryCasualChat(askText, history, onThinkingStream, onAnswerStream),
+            () => llmCancel()
+          )
           if (chat) {
             answer = chat
             viaModel = true
@@ -1539,6 +1538,13 @@ export async function sendMessage(text, opts = {}) {
         }
       }
     }
+  }
+
+  // 预算耗尽时，已经算好的本机结论仍然有效；把它标成“已完成部分”，
+  // 而不是让用户以为模型已经把所有内容都想完了。
+  if (budget.timedOut && answer.id !== 'help') {
+    answer.partial = true
+    answer.partialNote = '已到本轮时间上限，先返回已完成的本机结果。'
   }
 
   // ③ 兜不了的那一句，把原因指向**档位**（2026-10-08 · 用户口径）。
@@ -1596,6 +1602,7 @@ export async function sendMessage(text, opts = {}) {
   const msg = reactive({
     id: ++msgCounter,
     role: 'assistant',
+    turnId: turn,
     // 路由结果只用于诊断和埋点；不进入权威正文，也不参与数字计算。
     route: routeDecision.route,
     routeIntent: routeDecision.intent,
@@ -1694,7 +1701,10 @@ export async function sendMessage(text, opts = {}) {
     /** 档位话术的淡字提示（批次 4）：与 tierGap 同一条路，但只用于气泡底部展示 */
     tierGapNote,
     // 查法是模型想的、数字是本机算的，这件事要说出来 —— 否则用户会以为整句都是模型答的
-    note: viaModel ? (agentUsed ? MODEL_AGENT_NOTE : (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE)) : '',
+    note: [answer.partialNote || '', viaModel ? (agentUsed ? MODEL_AGENT_NOTE : (planUsed ? MODEL_PLAN_NOTE : MODEL_QUERY_NOTE)) : '']
+      .filter(Boolean).join(' '),
+    partial: !!answer.partial,
+    partialNote: answer.partialNote || '',
     // AI 比对徽标（模块 A）：这条是哪种引擎答的 + 模型提议被档案纠正了几处。
     // 规则层不设 engine —— 界面据此只给模型路径挂「模型提议 · 算法核验」徽标。
     //   'agent' 是第 3 期的多步工具路径（阶段 2 新增这一态）；规则层仍是空串，
@@ -1796,7 +1806,7 @@ export async function sendMessage(text, opts = {}) {
       outcome: answer.id === 'help' ? 'help' : (msgWrite ? 'write-proposal' : 'answered'),
       failureReason: answer.id === 'help' ? 'help' : '',
       cancelled: ctrl.signal.aborted,
-      partial: false,
+      partial: !!answer.partial,
       verified: null,
       followUp: false
     })

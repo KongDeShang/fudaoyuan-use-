@@ -30,7 +30,7 @@ describe('回答正文流式', () => {
     expect(chat).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
     expect(rag).toContain('onAnswerStream')
     expect(rag).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
-    expect(chat).toContain('const onAnswerStream = (t) => { liveAnswer.value += t }')
+    expect(chat).toContain('const onAnswerStream = (t) => { if (turn === turnSeq) liveAnswer.value += t }')
   })
 
   it('忙态气泡渲染 liveAnswer，并写明"完成后会核对"', () => {
