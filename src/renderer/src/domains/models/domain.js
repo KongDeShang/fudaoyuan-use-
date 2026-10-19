@@ -25,6 +25,7 @@ registerDomain({
   icon: 'Cpu',
   group: '系统',
   hidden: true,
+  featureFlag: 'ai.chat',
   routes: [
     {
       path: '/models',

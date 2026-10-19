@@ -18,6 +18,7 @@
  */
 
 const { activateLicense, licenseStatus } = require('./license')
+const { writeTrial } = require('./trial')
 const { deviceIdentity, sameDevice } = require('./deviceId')
 
 function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
@@ -58,6 +59,16 @@ function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
       return { ok: true, ...id, match: sameDevice(anchorParts, id.parts) }
     } catch (error) {
       return { ok: false, reason: `设备指纹采集失败：${(error && error.message) || error}` }
+    }
+  })
+
+  // 渲染层把试用记录同步到主进程，供模型下载闸门判断试用是否仍然有效。
+  ipcMain.handle('license:syncTrial', (event, payload) => {
+    assertTrusted(event)
+    try {
+      return writeTrial(userDataDir(), payload)
+    } catch (error) {
+      return { ok: false, error: (error && error.message) || String(error) }
     }
   })
 }

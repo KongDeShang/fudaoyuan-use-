@@ -45,15 +45,14 @@ function seedTrial({ endInDays, deviceId = 'dev-A', maxSeen = null, startAt = nu
 }
 
 describe('试用钩子（1.2）', () => {
-  it('首启：无试用记录 → 创建 30 天旗舰版试用（体验版档位见 tierService.TRIAL_TIER）', () => {
+  it('首启：无试用记录 → 创建 30 天标准版试用（体验版档位见 tierService.TRIAL_TIER）', () => {
     const s = freshStore()
     s.ensureTrial('dev-A')
     expect(s.trial).toBe(true)
     expect(s.trialDaysLeft).toBe(30)
-    // 试用期的**档位**也要钉住：它决定体验版能不能下到 8B（最强档）。
-    // 只验"有 30 天"是不够的 —— 档位才是这份产品策略的实质。
-    expect(s.effectiveTier).toBe('flagship')
-    expect(s.levelOf('ai.modelTier')).toBe('unlimited')
+    // 试用期的**档位**也要钉住：只开放标准版，不送专业版/旗舰版能力。
+    expect(s.effectiveTier).toBe('standard')
+    expect(s.levelOf('ai.modelTier')).toBe('4b')
     expect(s.trialInfo.used).toBe(true)
     expect(s.trialInfo.everStartedAt).toBeTruthy()
     expect(s.trialInfo.deviceId).toBe('dev-A')

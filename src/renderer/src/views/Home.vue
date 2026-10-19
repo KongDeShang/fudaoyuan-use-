@@ -39,7 +39,7 @@
     <DemoWorkspaceCard ref="demoCardRef" @tour="openTour" />
     <DemoTourChecklist ref="tourRef" @summary="workSummaryVisible = true" />
 
-    <AiPromptBar />
+    <AiPromptBar v-if="aiChatOk" />
 
     <section class="ws-cards" aria-label="工作台关键状态">
       <button
@@ -218,6 +218,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
+import { useFeature } from '../features/useFeature'
 import { useDashboard } from '../utils/useDashboard'
 import { quoteOf } from '../utils/quotes'
 import { tickDependency } from '../utils/nowTick'
@@ -232,6 +233,7 @@ import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 
 const store = useAppStore()
+const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)
 const demoCardRef = ref(null)

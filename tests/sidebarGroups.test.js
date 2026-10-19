@@ -183,4 +183,15 @@ describe('AI 助手进侧边栏（K1）', () => {
     expect(getRoutes().map(r => r.path)).toContain('/ai')
     expect(getDomains().map(d => d.id)).toContain('ai')
   })
+
+  it('AI 与模型页挂 ai.chat；基础版不显示，标准版显示', () => {
+    const ai = getDomains().find(d => d.id === 'ai')
+    const models = getDomains().find(d => d.id === 'models')
+    expect(ai.featureFlag).toBe('ai.chat')
+    expect(models.featureFlag).toBe('ai.chat')
+    const basic = getMenus({ allow: () => false })
+    const standard = getMenus({ allow: () => true })
+    expect(basic.some(g => g.items.some(i => i.path === '/ai'))).toBe(false)
+    expect(standard.some(g => g.items.some(i => i.path === '/ai'))).toBe(true)
+  })
 })

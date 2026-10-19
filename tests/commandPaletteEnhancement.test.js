@@ -15,7 +15,8 @@ describe('N2 · 命令面板增强', () => {
     expect(SRC).toContain("push('常用操作'")
     expect(SRC).toContain('const zeroItems = computed(() => zeroGroups.value.flatMap')
     expect(SRC).toContain('query.value.trim() ? flatResults.value : zeroItems.value')
-    expect(SRC).not.toContain('commandItems.value')
+    expect(SRC).toContain('const commandItems = computed')
+    expect(SRC).toContain('打开 AI 助手')
   })
 
   it('最近操作写入 settings，并标脏持久化', () => {

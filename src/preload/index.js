@@ -84,7 +84,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // anchorParts = 试用记录里存的分量摘要（首启没有）。传过去让主进程
     // 顺手把"是不是同一台机器"判了 —— 判据只有 deviceId.js 一份，
     // 渲染层不重写一遍（写两份迟早分叉，而分叉时两边都"看着对"）。
-    device: (anchorParts) => ipcRenderer.invoke('license:device', anchorParts)
+    device: (anchorParts) => ipcRenderer.invoke('license:device', anchorParts),
+    // 试用状态同步给主进程，供模型下载闸门使用（不包含任何业务数据）
+    syncTrial: (payload) => ipcRenderer.invoke('license:syncTrial', payload)
   },
 
   // 数据备份与迁移

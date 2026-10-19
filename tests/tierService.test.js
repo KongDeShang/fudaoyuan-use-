@@ -26,11 +26,10 @@ describe('档位序', () => {
     expect(TIER_RANK).toEqual({ basic: 0, standard: 1, pro: 2, flagship: 3 })
   })
 
-  it('没有授权时算基础版；体验版（30 天试用）给旗舰版全开 —— 含强力档 8B 模型', () => {
+  it('没有授权时算基础版；体验版（30 天试用）给标准版全开', () => {
     expect(DEFAULT_TIER).toBe('basic')
-    // 产品决策：试用期的任务是让用户体验到"真正智能"的那一档，而那一档就是
-    // 强力档（Qwen3-8B + agent + RAG）。收成标准版会连 `ai.nlWrite` 一起失效。
-    expect(TRIAL_TIER).toBe('flagship')
+    // 体验版只开放标准版；专业版/旗舰版的协作与校内部署不在试用内。
+    expect(TRIAL_TIER).toBe('standard')
     // 与**主进程**那道下载闸门必须逐字一致：两处不同步的表现是
     // "界面上「下载」能点，主进程把它拒掉"，而用户只看到一句话。
     // 这条断言是这两处唯一的连接点 —— 改一处忘另一处，这里就红。
@@ -48,13 +47,14 @@ describe('档位序', () => {
 describe('核心开关一览：逐行核对', () => {
   /** [key, 最低含它的档位] */
   const FROM_TIER = [
+    ['ai.chat', 'standard'],
     ['ai.advancedQuery', 'standard'],
     ['ai.htmlReport', 'standard'],
     ['ai.smartRecommend', 'standard'],
     ['ai.precisionJump', 'standard'],
     ['ai.selectionAsk', 'standard'],
-    ['ai.nlWrite', 'pro'],
-    ['ai.rag', 'basic'],
+    ['ai.nlWrite', 'standard'],
+    ['ai.rag', 'standard'],
     ['ai.modelTier', 'basic'],
     ['student.profile', 'standard'],
     ['policy.library', 'standard'],
@@ -86,8 +86,8 @@ describe('核心开关一览：逐行核对', () => {
     // 政策采集：基础版手动，标准版起自动
     expect(levelOf('basic', 'policy.autoFetch')).toBe('manual')
     expect(levelOf('standard', 'policy.autoFetch')).toBe('full')
-    // 知识库：基础版关键词模式
-    expect(levelOf('basic', 'ai.rag')).toBe('keyword')
+    // 知识库：基础版没有 AI，标准版起完整
+    expect(levelOf('basic', 'ai.rag')).toBeNull()
     expect(levelOf('standard', 'ai.rag')).toBe('full')
     // 操作日志：基础版只有基础列表
     expect(levelOf('basic', 'logs.audit')).toBe('basic')
@@ -122,7 +122,7 @@ describe('checkFeature：界面拿到的每一样都在一处拼好', () => {
   it('基础版不是"什么都干不了"：日志、政策采集、关键词检索都在', () => {
     const basic = featureMatrix('basic')
     const on = basic.filter(x => x.ok).map(x => x.key)
-    expect(on).toEqual(['ai.rag', 'ai.modelTier', 'policy.autoFetch', 'logs.audit'])
+    expect(on).toEqual(['ai.modelTier', 'policy.autoFetch', 'logs.audit'])
   })
 
   it('旗舰版全开', () => {

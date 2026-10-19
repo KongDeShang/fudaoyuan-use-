@@ -85,6 +85,15 @@ export const FALLBACKS = ['hide', 'disabled', 'text', 'keyword', 'manual', 'limi
  */
 export const FEATURE_FLAGS = [
   {
+    key: 'ai.chat',
+    name: 'AI 对话',
+    desc: '用自然语言查学生、班级和各类记录，并继续追问',
+    category: 'AI',
+    tiers: from('standard'),
+    fallback: 'hide',
+    upgradeHint: '升级到标准版，可以使用 AI 对话'
+  },
+  {
     key: 'ai.advancedQuery',
     name: '聚合查询',
     desc: '按学生/班级聚合着问：谁挂科最多、哪个班缺勤率最高',
@@ -134,18 +143,18 @@ export const FEATURE_FLAGS = [
     name: '自然语言写改',
     desc: '用一句话录入或修改记录，AI 先给你看清楚改什么再落库',
     category: 'AI',
-    tiers: from('pro'),
+    tiers: from('standard'),
     fallback: 'disabled',
-    upgradeHint: '升级到专业版，可以用一句话录入和修改记录'
+    upgradeHint: '升级到标准版，可以用一句话录入和修改记录'
   },
   {
     key: 'ai.rag',
     name: '知识库检索',
     desc: '政策文件、制度条目按语义检索，回答带出处',
     category: 'AI',
-    // 基础版给关键词检索（聊胜于无，且诚实），标准版起给完整检索
-    tiers: { ...from('standard'), basic: 'keyword' },
-    fallback: 'keyword',
+    // 基础版不提供 AI；标准版起给完整语义检索
+    tiers: from('standard'),
+    fallback: 'hide',
     upgradeHint: '升级到标准版，政策检索从"对关键词"升级成"懂意思"'
   },
   {

@@ -132,10 +132,10 @@ describe('菜单：档位不够的入口不列出来', () => {
 
 describe('visibleByTier：界面注入给 registry 的那份判定', () => {
   it('体验版（试用期）可见；结束试用落回基础版后就不可见', () => {
-    // 新装默认在 30 天体验版里（tierStore 会自己开，档位 = 旗舰版），
+    // 新装默认在 30 天体验版里（tierStore 会自己开，档位 = 标准版），
     // 所以政策智库默认是看得见的 —— 这正是「默认状态下没有一个功能消失」那条硬约束。
     const store = useTierStore()
-    expect(store.effectiveTier).toBe('flagship')
+    expect(store.effectiveTier).toBe('standard')
     expect(visibleByTier('policy.library')).toBe(true)
     // 结束试用 → 基础版 → 入口与路由一起收起来
     store.setTrial(false)
@@ -161,7 +161,7 @@ describe('接线：三个菜单消费方都要把判定注进去', () => {
     it(f.split('/').pop() + ' 传 allow: visibleByTier，并导入了它', () => {
       const src = readFileSync(new URL('../' + f, import.meta.url), 'utf8')
       expect(src).toContain('getMenus({ allow: visibleByTier })')
-      expect(src).toContain('import { visibleByTier }')
+      expect(src).toMatch(/import \{[^}]*visibleByTier[^}]*\} from ['"](?:\.\.\/)+features\/useFeature['"]/)
     })
   }
 })

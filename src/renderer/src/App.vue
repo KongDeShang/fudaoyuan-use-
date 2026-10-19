@@ -87,7 +87,7 @@
     @closed="shortcutHelpMounted = false"
   />
   <!-- 全局 AI 助手（Ctrl+J / Alt+K）：悬浮球 + 右侧抽屉，与 /ai 页共用同一场会话 -->
-  <AiDock />
+  <AiDock v-if="aiChatOk" />
   <!--
     批次二 · 2C：划中一段字 → 浮层 → 问 AI。
     挂在最外层、整页只此一份：它要在**任何**页面上都能用（学生列表里的名字、
@@ -219,6 +219,7 @@ const recoveryPrompt = ref(null)
  * 这个对象本身 —— 永远是真，门控等于没写，而且是"看着有、实际不生效"的那种错。
  */
 const { ok: selectionAskOk } = useFeature('ai.selectionAsk')
+const { ok: aiChatOk } = useFeature('ai.chat')
 
 /**
  * 自动采集的心跳（批次八 · 10b）。

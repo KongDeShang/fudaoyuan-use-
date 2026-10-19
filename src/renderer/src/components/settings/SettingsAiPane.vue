@@ -6,6 +6,7 @@
 
 <template>
   <div id="sec-models" class="settings-inline-section">
+    <template v-if="aiChatOk">
     <section class="ai-expression-setting">
       <div class="ai-expression-setting__copy">
         <div class="ai-expression-setting__title">AI 回答长度</div>
@@ -32,6 +33,13 @@
     <NetPanel />
     <!-- 与 `/models` 那一页共用同一个组件，避免两份界面各自演化。 -->
     <ModelPanel />
+    </template>
+    <section v-else class="ai-expression-setting">
+      <div class="ai-expression-setting__copy">
+        <div class="ai-expression-setting__title">基础版不包含 AI</div>
+        <p>当前版本只提供学生工作管理功能。升级到标准版后，可以设置回答长度、表达密度并下载 4B/8B 本地模型。</p>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -39,6 +47,7 @@
 import { ref } from 'vue'
 import NetPanel from './NetPanel.vue'
 import ModelPanel from '../model/ModelPanel.vue'
+import { useFeature } from '../../features/useFeature'
 import {
   getExpressionDensity,
   setExpressionDensity as persistExpressionDensity
@@ -50,6 +59,7 @@ import {
 
 const expressionDensity = ref(getExpressionDensity())
 const answerLength = ref(getAnswerLength())
+const { ok: aiChatOk } = useFeature('ai.chat')
 function saveExpressionDensity(value) {
   expressionDensity.value = persistExpressionDensity(value)
 }

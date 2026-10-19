@@ -119,7 +119,7 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { getMenus } from '../domains/registry'
-import { visibleByTier } from '../features/useFeature'
+import { useFeature, visibleByTier } from '../features/useFeature'
 import { flattenMenusByNavigationPreference, navigationRecentRoutes } from '../utils/navigationPrefs'
 import { pinyinMatch } from '../utils/pinyin'
 import { exportBackupFlow } from '../utils/backupFlow'
@@ -151,7 +151,7 @@ const CONTENT_RESULT_LIMIT = 18
 const CONTENT_SOURCE_LIMIT = 3
 
 // ===== 操作命令（零输入也可用） =====
-const commandItems = [
+const BASE_COMMAND_ITEMS = [
   { label: '新建任务', hint: '打开工作任务', icon: 'Plus', action: () => router.push('/tasks') },
   { label: '记一次谈话', hint: '打开谈心谈话', icon: 'ChatDotRound', action: () => router.push('/talks') },
   { label: '生成演示数据', hint: '240 名学生 · 8 个班', icon: 'MagicStick', action: genDemo },
@@ -160,6 +160,10 @@ const commandItems = [
   { label: '打开 AI 助手', hint: '智能问答 / 查询 / 写入', icon: 'ChatLineSquare', action: () => router.push('/ai') },
   { label: '快捷键帮助', hint: '全局快捷键一览', icon: 'HelpFilled', action: () => emit('help') }
 ]
+const { ok: aiChatOk } = useFeature('ai.chat')
+const commandItems = computed(() => BASE_COMMAND_ITEMS.filter(item =>
+  item.label !== '打开 AI 助手' || aiChatOk.value
+))
 
 function recentCommandLabels() {
   const raw = store.settings?.[COMMAND_RECENT_KEY]
@@ -169,7 +173,7 @@ function recentCommandLabels() {
   for (const v of raw) {
     const label = String(v || '').trim()
     if (!label || seen.has(label)) continue
-    if (!commandItems.some(item => item.label === label)) continue
+    if (!commandItems.value.some(item => item.label === label)) continue
     seen.add(label)
     out.push(label)
   }
@@ -231,7 +235,7 @@ const recentPages = computed(() => {
 })
 
 const recentCommands = computed(() => {
-  const byLabel = new Map(commandItems.map(item => [item.label, item]))
+  const byLabel = new Map(commandItems.value.map(item => [item.label, item]))
   return recentCommandLabels().map(label => byLabel.get(label)).filter(Boolean)
 })
 
@@ -252,7 +256,7 @@ const zeroGroups = computed(() => {
   })))
   push('最近操作', recentCommands.value)
   const recentCommandSet = new Set(recentCommands.value.map(item => item.label))
-  push('常用操作', commandItems.filter(item => !recentCommandSet.has(item.label)))
+  push('常用操作', commandItems.value.filter(item => !recentCommandSet.has(item.label)))
   return out
 })
 
@@ -438,7 +442,7 @@ function openClassTalks(className) {
 const commandResults = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return []
-  return commandItems.filter(item =>
+  return commandItems.value.filter(item =>
     item.label.toLowerCase().includes(q) ||
     item.hint.toLowerCase().includes(q) ||
     pinyinMatch(q, item.label)
@@ -566,7 +570,7 @@ function runCommand(item) {
 }
 /** 无结果时给两个高频动作出口（复用同一份命令定义） */
 function quickAction(label) {
-  const item = commandItems.find(i => i.label === label)
+  const item = commandItems.value.find(i => i.label === label)
   if (item) runCommand(item)
 }
 function close() { visible.value = false }

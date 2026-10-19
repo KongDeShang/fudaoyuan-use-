@@ -35,6 +35,7 @@ const path = require('path')
 const crypto = require('crypto')
 const { deviceIdentity, sameDevice } = require('./deviceId')
 const { loadRevokedIds, normalizeLicId } = require('./startup/revoked')
+const { trialStatus } = require('./trial')
 // 授权凭据走原子写（与备份同一套次序：临时文件 → fsync → rename）
 const { writeJsonAtomic } = require('./atomicWrite')
 
@@ -296,10 +297,13 @@ function activateLicense(userDataDir, code, deps = {}) {
 /** 状态查询（启动/渲染层每次刷新用） */
 function licenseStatus(userDataDir, deps = {}) {
   const st = loadLicense(userDataDir, deps)
+  const trial = trialStatus(userDataDir, Date.now(), deps.fsImpl || fs)
   if (!st.activated) {
     return {
       activated: false,
       tier: 'basic',
+      trialActive: !!trial.active,
+      trialEndAt: trial.endAt || '',
       reason: st.reason,
       needsReactivation: !!st.needsReactivation,
       filePath: st.filePath
@@ -308,6 +312,8 @@ function licenseStatus(userDataDir, deps = {}) {
   return {
     activated: true,
     tier: st.tier,
+    trialActive: false,
+    trialEndAt: '',
     licenseInfo: st.licenseInfo,
     expiresAt: st.licenseInfo.exp,
     filePath: st.filePath

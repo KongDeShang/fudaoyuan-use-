@@ -42,20 +42,19 @@ beforeEach(() => {
 })
 
 describe('档位状态', () => {
-  it('体验版（30 天试用）给旗舰版全开 —— 含强力档 8B 与专业档能力', () => {
+  it('体验版（30 天试用）给标准版全开，不送专业版协作能力', () => {
     const store = useTierStore()
     expect(store.trial).toBe(true)
-    expect(store.effectiveTier).toBe('flagship')
-    expect(store.tierLabel).toBe('旗舰版')
+    expect(store.effectiveTier).toBe('standard')
+    expect(store.tierLabel).toBe('标准版')
     expect(store.can('ai.precisionJump')).toBe(true)
     expect(store.can('ai.advancedQuery')).toBe(true)
-    // 体验版全开：连专业版能力也在试用范围内
-    expect(store.can('sync.lan')).toBe(true)
-    // 「自然语言改数据」是 pro 档能力。标准版试用时它在**整段试用期里失效**
-    // （用户拿得到确认卡，一点「确认」就报"升级到专业版"）—— 旗舰版把这一处断裂消掉
+    // 体验版不送专业版的协作能力
+    expect(store.can('sync.lan')).toBe(false)
+    // 自然语言改数据已经下放到标准版，试用期可用
     expect(store.can('ai.nlWrite')).toBe(true)
-    // 模型档位上限：unlimited ⇒ 强力档（8B）可下载，这正是"体验版开放 8B"的判据
-    expect(store.levelOf('ai.modelTier')).toBe('unlimited')
+    // 模型档位上限仍是标准版的 4B；8B 在 B1 清理后归标准版模型集合
+    expect(store.levelOf('ai.modelTier')).toBe('4b')
     expect(store.check('ai.advancedQuery').ok).toBe(true)
   })
 

@@ -17,6 +17,7 @@ registerDomain({
   // 右下悬浮球与 Ctrl+J 抽屉照旧保留 —— 四个入口（侧栏/首页横条/悬浮球/快捷键）并存。
   group: '工作台',
   order: 0,
+  featureFlag: 'ai.chat',
   routes: [
     {
       path: '/ai',

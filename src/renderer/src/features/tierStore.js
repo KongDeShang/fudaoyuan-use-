@@ -14,8 +14,8 @@
  * 否则同一条规则会有两份，而分叉时两边都"看着对"。
  *
  * ── 试用（1.2）──────────────────────────────────────────────
- * 首启默认获得 30 天**旗舰版**全功能试用（体验版开放到强力档 8B 模型 ——
- * 试用期的任务是让用户体验到"真正智能"的那一档，理由见 tierService.TRIAL_TIER）。
+ * 首启默认获得 30 天**标准版**全功能试用（含完整 AI、4B/8B 模型 ——
+ * 试用期的任务是让用户体验到"真正可用"的那一档，理由见 tierService.TRIAL_TIER）。
  * 试用记录存 localStorage
  * （Electron 的 localStorage 在 userData 下，NSIS deleteAppDataOnUninstall:false
  * 时卸载重装不重置），形状：
@@ -374,6 +374,16 @@ export const useTierStore = defineStore('tier', () => {
         } catch (_) { /* 指纹失败不影响授权主流程 */ }
       }
       ensureTrial(deviceId, deviceParts, match)
+      if (api.syncTrial && trialInfo.value) {
+        try {
+          await api.syncTrial({
+            startAt: trialInfo.value.startAt,
+            endAt: trialInfo.value.endAt,
+            maxSeenTime: trialInfo.value.maxSeenTime,
+            deviceId: trialInfo.value.deviceId
+          })
+        } catch (_) { /* 同步失败不阻塞授权主流程；主进程下次刷新会重新校验 */ }
+      }
       const status = await api.status()
       applyLicenseStatus(status)
       return checkTrialNow()
