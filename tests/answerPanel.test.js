@@ -89,9 +89,9 @@ describe('① 面板：正文逐行分档，读的是 shown', () => {
     expect(num).toContain('font-variant-numeric: tabular-nums')
   })
 
-  it('紧凑模式（右下角抽屉）整体降一档 —— 抽屉里沿用 16px 会折成更多行', () => {
+  it('紧凑模式（右下角抽屉）正文 14px、标题 15px，比全页更紧凑但不小于正文底线', () => {
     expect(rule(PANEL_SRC, '.ai-panel--compact .ans-lead')).toContain('font-size: 15px')
-    expect(rule(PANEL_SRC, '.ai-panel--compact .ans-line')).toContain('font-size: 13px')
+    expect(rule(PANEL_SRC, '.ai-panel--compact .ans-line')).toContain('font-size: 14px')
   })
 
   it('分组小标题（「明细」）与相关页面的 hover 图标真的挂上了', () => {

@@ -1685,8 +1685,8 @@ async function openReport (msg) {
 }
 .chat-jump-latest:hover { transform: translateY(-1px); }
 
-.chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.ai-panel--compact .chat-messages { padding: 12px; }
+.chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; }
+.ai-panel--compact .chat-messages { padding: 12px; gap: 16px; }
 
 /* 截断提示：一条贴在列表顶部的横条。用 warn 令牌而不是 accent ——
    这是一条"有东西不见了"的说明，不是一条普通提示，两者在配色上不能长一样。 */
@@ -1804,7 +1804,7 @@ async function openReport (msg) {
 .chat-msg__content { max-width: 88%; min-width: 0; }
 .ai-panel--compact .chat-msg__content { max-width: 86%; }
 .chat-msg__text { padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: break-word; }
-.ai-panel--compact .chat-msg__text { padding: 8px 12px; font-size: 13px; }
+.ai-panel--compact .chat-msg__text { padding: 8px 12px; font-size: 14px; line-height: 1.7; }
 .chat-msg--user .chat-msg__text {
   background: var(--chat-user-bg);
   color: var(--chat-user-text);
@@ -1846,12 +1846,12 @@ async function openReport (msg) {
    改之前整段是一个 `white-space: pre-wrap` 的大块：标题、数字、说明、括注
    全是同一个 14px/同一个字色，用户说的"重点不突出、逻辑不清晰"就是这个。
    现在按行分档：
-     · .ans-lead  第 0 行，这一段的标题 —— 15px / 字重 500 / 最深的字色
+     · .ans-lead  第 0 行，这一段的标题 —— 16px / 字重 600 / 最深的字色
      · .ans-line  其余明细行 —— 14px / 次一档的字色
      · .ans-num   行内**独立**的数字 —— 600 重、强调色、等宽数位
    字号只用 15/14 两档（不再往上堆），层级靠**字重 + 字色 + 数字强调**拉出来：
    一屏里有五六个不同字号时，人只会觉得乱。
-   紧凑模式（右下角抽屉）整体降一档，跟着 .chat-msg__text 的 13px 走。 */
+   紧凑模式（右下角抽屉）正文 14px，标题 16px，保持同一套层级。 */
 /* —— 正文层级（本轮强化：结论 → 依据，视觉上分两档）——
    结论（第 0 行）：16px/600，配一条渐变强调边，一眼是"这句话是答案"。
    依据（其余行）：14px，左侧细竖线串成列表 —— 多行依据不再是一坨平铺文字，
@@ -1864,7 +1864,7 @@ async function openReport (msg) {
   font-size: 14px; color: var(--text-2); line-height: 1.7;
 }
 .ans-lead + .ans-line { margin-top: 8px; }
-.ans-line + .ans-line { margin-top: 5px; }
+.ans-line + .ans-line { margin-top: 6px; }
 /* 依据行的"列表感"：左侧细竖线（只挂在权威结论块里 —— 润色块本身有虚线边线，
    再叠一根竖线就乱了）。 */
 .ans-block--authority .chat-msg__text .ans-line {
@@ -1887,8 +1887,8 @@ async function openReport (msg) {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 10px rgba(79, 140, 255, 0.22);
 }
-.ai-panel--compact .ans-lead { font-size: 15px; }
-.ai-panel--compact .ans-line { font-size: 13px; }
+.ai-panel--compact .ans-lead { font-size: 15px; line-height: 1.65; }
+.ai-panel--compact .ans-line { font-size: 14px; line-height: 1.7; }
 
 /* —— 分组小标题（批次八）——
    「明细」「相关页面」这类**分组名**。11px + 第三档字色 + 一点点字距：
@@ -1965,7 +1965,7 @@ async function openReport (msg) {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; margin-top: 4px;
 }
-.chat-msg__time { font-size: 11px; color: var(--text-mute); }
+.chat-msg__time { font-size: 12px; color: var(--text-mute); }
 .chat-msg--user .chat-msg__time { text-align: right; }
 /* 复制/更多操作等按钮：平时隐藏，鼠标悬停消息或键盘聚焦到按钮上才显现 ——
    它们不是每条都要用的东西，需要时就在那儿，不悬停时让正文保持干净。
@@ -2511,7 +2511,7 @@ async function openReport (msg) {
   box-shadow: none;
   padding: 0;
 }
-.ans-block--authority .chat-msg__text { font-size: 15px; line-height: 1.75; }
+.ans-block--authority .chat-msg__text { max-width: 700px; font-size: 15px; line-height: 1.75; }
 .ans-block--authority .ans-lead { font-size: 16px; font-weight: 600; line-height: 1.6; }
 
 /* ④ 输入条：贴底的圆角框，聚焦时只加深描边（不要发光） */
@@ -2524,7 +2524,7 @@ async function openReport (msg) {
 }
 .chat-input__status {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 8px; margin-bottom: 6px; font-size: 11px; color: var(--text-mute);
+  gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--text-mute);
 }
 .chat-input__model { color: var(--text-3); }
 .chat-input__generating { color: var(--accent); }
