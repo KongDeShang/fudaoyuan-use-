@@ -68,6 +68,7 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(maxEmojiFor({ density: 'light', speechAct: 'chat' })).toBe(1)
     expect(maxEmojiFor({ density: 'off', speechAct: 'chat' })).toBe(0)
     expect(applyExpressionPolicy('先歇口气 🌙 👀', { density: 'light', speechAct: 'chat' })).toBe('先歇口气 🌙')
+    expect(applyExpressionPolicy('先歇口气 😀 🌙', { density: 'light', speechAct: 'chat' })).toBe('先歇口气 🌙')
     expect(applyExpressionPolicy('先歇口气 🌙', { density: 'off', speechAct: 'chat' })).toBe('先歇口气')
   })
 
@@ -79,6 +80,7 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(chat).toContain("applyExpressionPolicy(msg.authority || '', { density: 'off' })")
     expect(report).toContain("applyExpressionPolicy(o.authority || '', { density: 'off' })")
     expect(guardStyle('先歇口气 🌙', { maxEmoji: 0 }).text).toBe('先歇口气')
+    expect(guardStyle('先歇口气 😀 🌙', { maxEmoji: 1 }).text).toBe('先歇口气 🌙')
   })
 
   it('设置页提供关闭 / 轻量 / 适中三档', () => {

@@ -50,6 +50,11 @@ export function countWhitelistedEmoji(text) {
   return EXPRESSION_WHITELIST.reduce((n, e) => n + (s.split(e).length - 1), 0)
 }
 
+/** 是不是允许出现在 AI 回答里的氛围表情。 */
+export function isWhitelistedEmoji(emoji) {
+  return EXPRESSION_WHITELIST.includes(String(emoji || ''))
+}
+
 /**
  * 把超出的白名单表情删掉。非白名单 emoji 也视为氛围字符，按同一密度处理。
  * @param {string} text
@@ -61,6 +66,7 @@ export function applyExpressionPolicy(text, opts = {}) {
   if (max === 0) return s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\s{2,}/g, ' ').trim()
   let kept = 0
   return s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, (e) => {
+    if (!isWhitelistedEmoji(e)) return ''
     kept += 1
     return kept <= max ? e : ''
   }).replace(/\s{2,}/g, ' ').trim()

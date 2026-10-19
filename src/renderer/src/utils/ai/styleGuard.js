@@ -12,6 +12,8 @@
  * 客服腔和机械收尾，并把连续出现的固定开场白压下去。
  */
 
+import { isWhitelistedEmoji } from './expressionDensity'
+
 export const ENGINEERING_TERMS = [
   '本机数据',
   '规则引擎',
@@ -102,9 +104,10 @@ export function guardStyle(text, opts = {}) {
   const maxEmoji = Number.isFinite(opts.maxEmoji) ? Math.max(0, Number(opts.maxEmoji)) : 1
   let keptEmoji = 0
   s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, (e) => {
+    if (!isWhitelistedEmoji(e)) return ''
     keptEmoji += 1
     return keptEmoji <= maxEmoji ? e : ''
-  }).trim()
+  }).replace(/[ \t]{2,}/g, ' ').trim()
 
   const remaining = styleViolations(s)
   return {
@@ -119,3 +122,4 @@ export function guardStyle(text, opts = {}) {
 export function remainingStyleIssues(text) {
   return styleViolations(guardStyle(text).text)
 }
+
