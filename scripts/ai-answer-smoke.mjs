@@ -19,29 +19,40 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   buildCasualPrompt,
+  CASUAL_RETRY_SUFFIX,
   cleanCasualText,
   isDegenerateModelText,
+  limitFollowupQuestions,
   prefersFastAnswer,
   stripCasualRedirect,
-  trimIncompleteTail
+  stripModelMetaReasoning,
+  trimIncompleteTail,
+  trimDegenerateRepetition,
+  trimUnclosedTail
 } from '../src/renderer/src/utils/ai/chatSession.js'
 import { guardStyle } from '../src/renderer/src/utils/ai/styleGuard.js'
 
 const require = createRequire(import.meta.url)
 const ModelSession = require('../src/main/llm/ModelSession.js')
-const { QA_SYSTEM_PROMPT } = require('../src/main/llm/qaPrompt.js')
+const { QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT_PLUS } = require('../src/main/llm/qaPrompt.js')
 const { buildChatPrompt } = require('../src/main/llm/chatTemplate.js')
 
+const TIER = process.env.EDU_MODEL_TIER || 'strong'
+const MODEL_FILE = TIER === 'plus' ? 'Qwen3-4B-Q4_K_M.gguf' : 'Qwen3-8B-Q4_K_M.gguf'
 const MODEL_PATH = process.env.EDU_MODEL_PATH || join(
   process.env.APPDATA || '',
   'edu-workbench',
   'models',
-  'strong',
-  'Qwen3-8B-Q4_K_M.gguf'
+  TIER,
+  MODEL_FILE
 )
 const OUT = process.env.EDU_MODEL_OUT || 'tests/fixtures/aiAnswerSmoke8B.json'
 const LIMIT = Math.max(1, Math.min(60, Number(process.env.EDU_MODEL_LIMIT) || 24))
 const KINDS = String(process.env.EDU_SMOKE_KINDS || '').split(',').map(s => s.trim()).filter(Boolean)
+const SYSTEM_PROMPT = TIER === 'plus' ? QA_SYSTEM_PROMPT_PLUS : QA_SYSTEM_PROMPT
+const TEMPERATURE = process.env.EDU_MODEL_TEMPERATURE
+  ? Number(process.env.EDU_MODEL_TEMPERATURE)
+  : 0.4
 
 const CASES = [
   // 简单闲聊 / 概念：8B 走快速模式
@@ -100,42 +111,75 @@ function score(item, answer) {
   }
 }
 
+async function generateOnce(session, question, fast) {
+  const prompt = buildChatPrompt(
+    buildCasualPrompt(question, [], { tierId: TIER, fast }),
+    SYSTEM_PROMPT,
+    { noThink: fast }
+  )
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 120000)
+  const t0 = Date.now()
+  let first = 0
+  const contextSize = TIER === 'plus' ? 4096 : 8192
+  // 与线上 llmEngine 同一条计算：输出额度按上下文和提示词长度动态算，
+  // 不能用固定 1024 —— 4B 的思考段很容易超过 1024，会被误判成“空回答”。
+  const maxTokens = ModelSession.qaMaxTokens(contextSize, prompt.length)
+  try {
+    const generated = await session.generate(prompt, () => {
+      if (!first) first = Date.now() - t0
+    }, controller.signal, { maxTokens, noThink: fast })
+    return { generated, first, totalMs: Date.now() - t0 }
+  } catch (error) {
+    return {
+      generated: { ok: false, error: error && error.message ? error.message : String(error) },
+      first,
+      totalMs: Date.now() - t0
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function cleanForDisplay(text) {
+  return guardStyle(
+    trimUnclosedTail(trimIncompleteTail(stripCasualRedirect(limitFollowupQuestions(
+      stripModelMetaReasoning(trimDegenerateRepetition(cleanCasualText(text || '')))
+    ))))
+  ).text
+}
+
 async function main() {
   const session = new ModelSession()
   const started = Date.now()
-  await session.load({ id: 'strong', contextSize: 8192, maxTokens: 1024, temperature: 0.4 }, MODEL_PATH)
+  await session.load({
+    id: TIER,
+    contextSize: TIER === 'plus' ? 4096 : 8192,
+    maxTokens: 1024,
+    temperature: TEMPERATURE
+  }, MODEL_PATH)
   const results = []
   for (const c of CASES) {
-    // 8B 的自由对话现在统一快速模式；失败时产品会自动回退思考模式。
-    const fast = prefersFastAnswer(c.question, 'strong')
-    const prompt = buildChatPrompt(
-      buildCasualPrompt(c.question, [], { tierId: 'strong', fast }),
-      QA_SYSTEM_PROMPT,
-      { noThink: fast }
-    )
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 120000)
+    // 与产品一致：8B 先快速，4B 先思考；空回答/退化输出再用思考模式重试一次。
+    const fast = prefersFastAnswer(c.question, TIER)
     const t0 = Date.now()
-    let first = 0
-    let generated
-    try {
-      generated = await session.generate(prompt, () => {
-        if (!first) first = Date.now() - t0
-      }, controller.signal, { maxTokens: 1024, noThink: fast })
-    } catch (error) {
-      generated = { ok: false, error: error && error.message ? error.message : String(error) }
-    } finally {
-      clearTimeout(timer)
+    let attempt = await generateOnce(session, c.question, fast)
+    let generated = attempt.generated
+    let first = attempt.first
+    let answer = cleanForDisplay(generated && generated.text)
+    let retried = false
+    if (isDegenerateModelText(answer)) {
+      retried = true
+      const retry = await generateOnce(session, `${c.question}${CASUAL_RETRY_SUFFIX}`, false)
+      generated = retry.generated
+      first = retry.first
+      answer = cleanForDisplay(generated && generated.text)
     }
-    // 与产品同一条后处理链：清特殊 token → 去掉自由对话里多余的跳转 →
-    // 去掉客服式收尾。评测看到的就是用户会看到的那一段。
-    const answer = guardStyle(
-      trimIncompleteTail(stripCasualRedirect(cleanCasualText((generated && generated.text) || '')))
-    ).text
     const row = {
       kind: c.kind,
       question: c.question,
       fast,
+      retried,
       answer,
       error: generated && generated.error ? generated.error : '',
       firstTokenMs: first,
@@ -150,7 +194,7 @@ async function main() {
   const report = {
     schema: 'ai-answer-smoke-v1',
     status: 'COMPLETED_SAMPLE',
-    model: 'Qwen3-8B-Q4_K_M',
+    model: TIER === 'plus' ? 'Qwen3-4B-Q4_K_M' : 'Qwen3-8B-Q4_K_M',
     modelPath: MODEL_PATH,
     prompt: 'qaPrompt + buildCasualPrompt',
     limit: results.length,

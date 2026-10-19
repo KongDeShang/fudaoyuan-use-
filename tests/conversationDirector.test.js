@@ -31,6 +31,7 @@ describe('B3 自然表达与会话策略', () => {
     expect(r.text).not.toContain('梳理')
     expect(r.text).not.toContain('定位')
     expect(r.text).not.toContain('还有其他问题')
+    expect(guardStyle('先说结论。（若需调整语气可再沟通）').text).toBe('先说结论。')
   })
 
   it('数据回答会有一句自然承接，模型回答不硬加前缀', () => {

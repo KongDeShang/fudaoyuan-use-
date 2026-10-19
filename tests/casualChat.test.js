@@ -9,6 +9,11 @@ import {
   prefersFastAnswer,
   stripCasualRedirect,
   trimIncompleteTail,
+  trimDegenerateRepetition,
+  stripModelMetaReasoning,
+  limitFollowupQuestions,
+  casualFailureText,
+  trimUnclosedTail,
   needsHistoryContext
 } from '../src/renderer/src/utils/ai/chatSession.js'
 import { traceForAnswer, formatAgentTrace } from '../src/renderer/src/utils/ai/agentTrace.js'
@@ -46,6 +51,21 @@ describe('looksCasualChat（入口判据）', () => {
     expect(looksCasualChat('这个月考勤怎么样', STUDENTS)).toBe(false)
     expect(looksCasualChat('班里有几个党员', STUDENTS)).toBe(false)
     expect(looksCasualChat('我的待办任务', STUDENTS)).toBe(false)
+  })
+
+  it('“怎么做”类方法问题不被数据词误伤', () => {
+    expect(looksCasualChat('怎么处理宿舍矛盾', STUDENTS)).toBe(true)
+    expect(looksCasualChat('学生总迟到怎么管', STUDENTS)).toBe(true)
+    expect(looksCasualChat('家长沟通开场白怎么说', STUDENTS)).toBe(true)
+    expect(looksCasualChat('学生挂科后怎么谈', STUDENTS)).toBe(true)
+  })
+
+  it('写作可以带学生姓名（出口会脱敏），具体学生的非写作问题仍不走模型', () => {
+    expect(looksCasualChat('帮我写一段张伟的家长沟通话术', STUDENTS)).toBe(true)
+    expect(looksCasualChat('怎么和张伟谈话', STUDENTS)).toBe(false)
+    expect(looksCasualChat('怎么带好计算机1班', [
+      { name: '王小', class: '计算机1班' }
+    ])).toBe(false)
   })
 
   it('空 / 只有空白 → 不走', () => {
@@ -120,13 +140,13 @@ describe('buildCasualPrompt', () => {
     expect(p8).toContain('不要展开成步骤清单')
   })
 
-  it('8B 自由对话先走快速模式，4B 短问答走快速、写作仍保留思考', () => {
+  it('8B 自由对话先走快速模式，4B 仍保留思考模式', () => {
     for (const q of ['什么是学分绩点', '怎么和学生谈话更有技巧', '我该怎么带这个班', '今天天气不错', '帮我写一段家长沟通话术']) {
       expect(prefersFastAnswer(q, 'strong'), q).toBe(true)
     }
-    expect(prefersFastAnswer('什么是学分绩点', 'plus')).toBe(true)
+    expect(prefersFastAnswer('什么是学分绩点', 'plus')).toBe(false)
     expect(prefersFastAnswer('帮我写一段家长沟通话术', 'plus')).toBe(false)
-    expect(prefersFastAnswer('分析一下这个班成绩下滑的原因以及下一步的帮扶计划', 'plus')).toBe(false)
+    expect(prefersFastAnswer('你好', 'plus')).toBe(false)
   })
 })
 
@@ -148,6 +168,7 @@ describe('自由对话展示清洗与历史边界', () => {
     expect(cleanCasualText('先看最急的两件。\nuser\n再排明天\nassistant\n好。')).toBe('先看最急的两件。\n再排明天\n好。')
     expect(cleanCasualText('<think>\n\n</think>\n\n你好，有什么需要帮忙的？')).toBe('你好，有什么需要帮忙的？')
     expect(cleanCasualText('<think>只有思考，没有正文')).toBe('')
+    expect(cleanCasualText('开场白可以这样。 （）——再调整。')).toBe('开场白可以这样。 ——再调整。')
   })
 
   it('只把明显退化的输出判成不可用，正常短句放行', () => {
@@ -179,6 +200,48 @@ describe('自由对话展示清洗与历史边界', () => {
     expect(trimIncompleteTail('只有半句，')).toBe('只有半句')
   })
 
+  it('4B 复读与括号垃圾只保留一次正常内容', () => {
+    expect(trimDegenerateRepetition('先听学生说。再给建议。先听学生说。再给建议。先听学生说。再给建议。'))
+      .toBe('先听学生说。再给建议。')
+    expect(trimDegenerateRepetition('学分绩点按学分加权。这个我这边无法查。这个我这边无法查。这个我这边无法查。'))
+      .toBe('学分绩点按学分加权。这个我这边无法查。')
+    expect(trimDegenerateRepetition('先说结论。 （） （） （）'))
+      .toBe('先说结论。')
+    expect(trimDegenerateRepetition('正常回答，不提括号。'))
+      .toBe('正常回答，不提括号。')
+  })
+
+  it('4B 漏进正文的英文自我盘算会被裁掉', () => {
+    const raw = '先倾听再引导。Okay, the user is asking about techniques for having more effective conversations with students. I need to provide a concise answer.'
+    expect(stripModelMetaReasoning(raw)).toBe('先倾听再引导。')
+    expect(stripModelMetaReasoning('GPA 是按学分加权计算的。')).toBe('GPA 是按学分加权计算的。')
+  })
+
+  it('未闭合括号和没有标点的半句尾巴会被裁掉', () => {
+    expect(trimUnclosedTail('总成绩除以总学分。（如果需要具体例子，可以再问。'))
+      .toBe('总成绩除以总学分。')
+    expect(trimUnclosedTail('先倾听，建立信任感。遇到具体学生情况'))
+      .toBe('先倾听，建立信任感。')
+    expect(trimUnclosedTail('你好')).toBe('你好')
+    expect(cleanCasualText('先沟通。（温和但直接，不回避问题，给明确方向）'))
+      .toBe('先沟通。')
+  })
+
+  it('一条回答最多保留一个追问', () => {
+    expect(limitFollowupQuestions('你好，最近工作顺利吗？需要帮忙吗？'))
+      .toBe('你好，最近工作顺利吗？')
+    expect(limitFollowupQuestions('先了解原因？再制定计划？'))
+      .toBe('先了解原因？再制定计划。')
+  })
+
+  it('模型只思考不吐正文时，不把用户推去下载更大的模型', () => {
+    const text = casualFailureText()
+    expect(text).toContain('没把回答组织好')
+    expect(text).toContain('更具体')
+    expect(text).not.toMatch(/档位|下载|升级|模型/)
+    expect(text).not.toContain('这个问题我暂时还答不了')
+  })
+
   it('“上次那个事”没有历史时必须回规则层追问，不许模型补往事', () => {
     expect(needsHistoryContext('上次那个事')).toBe(true)
     expect(needsHistoryContext('你刚才说的那个人')).toBe(true)
@@ -191,7 +254,7 @@ describe('自由对话展示清洗与历史边界', () => {
     expect(src).toContain('CASUAL_RETRY_SUFFIX')
     expect(src).toContain('请直接给出最终成品，不要只输出思考过程')
     expect(src).toContain('noThink: fastFirst')
-    expect(src).toContain('noThink: !fastFirst')
+    expect(src).toContain('noThink: false')
   })
 })
 

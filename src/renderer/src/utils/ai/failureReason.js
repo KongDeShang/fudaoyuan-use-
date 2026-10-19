@@ -18,7 +18,8 @@ export const FAILURE_CODES = Object.freeze({
   modelNotReady: 'MODEL_NOT_READY',
   toolFailed: 'TOOL_FAILED',
   timeout: 'TIMEOUT',
-  securityBlocked: 'SECURITY_BLOCKED'
+  securityBlocked: 'SECURITY_BLOCKED',
+  casualEmpty: 'CASUAL_EMPTY'
 })
 
 const MAP = Object.freeze({
@@ -94,6 +95,12 @@ const MAP = Object.freeze({
     detail: '涉及越权、编造或绕过确认的请求会被拦下。',
     actionLabel: '换个问法',
     retryable: false
+  },
+  [FAILURE_CODES.casualEmpty]: {
+    title: '这次没组织好',
+    detail: '可以再问一次，或者把场景说得更具体一点。',
+    actionLabel: '再问一次',
+    retryable: true
   }
 })
 
@@ -116,6 +123,7 @@ export function inferFailureCode(ctx = {}) {
   if (ctx.timedOut) return FAILURE_CODES.timeout
   if (answer.failureGuide?.code) return answer.failureGuide.code
   if (answer.id === 'securityRefusal') return FAILURE_CODES.securityBlocked
+  if (answer.id === 'casualFallback') return FAILURE_CODES.casualEmpty
   if (answer.isEmpty) {
     if (answer.id === 'studentInfo') return FAILURE_CODES.studentNotFound
     return FAILURE_CODES.dataEmpty

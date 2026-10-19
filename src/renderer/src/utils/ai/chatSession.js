@@ -802,18 +802,33 @@ const DATA_CONTEXT_RE = /本月|这个月|最近|上学期|这学期|有多少|�
  * "我觉得丁一最近状态不错"这种对真实学生的断言，那种仍然该拒绝。
  */
 const WRITING_HINT_RE = /帮我写|帮我拟|帮我改|怎么写|如何写|起草|拟一份|写一份|写个|开场白|话术|沟通要点|谈话提纲|发言稿|通知模板|总结模板/
-/** 需要多步展开的分析/规划类问法：4B 仍先走思考模式。 */
-const DEEP_CASUAL_RE = /为什么|原因|分析|方案|计划|步骤|利弊|比较|对比|规划|设计|展开|详细|提纲|发言稿|总结/
+/**
+ * “怎么做”类方法问题：即使句子里带“宿舍 / 家长 / 迟到”这类数据词，
+ * 它问的也是做法，不是查数。这类问题应该让模型给一般方法，而不是落回
+ * “本机没有这类记录 / 当前模型答不了”。
+ *
+ * 只认“怎么/如何 + 动作”这种明确结构，不认“张伟最近怎么样”这类数据问句。
+ */
+const METHOD_QUESTION_RE = /(?:怎么|如何|怎样|该怎么|应该怎么|要不要|能不能).{0,20}(?:处理|管|带|沟通|谈话|谈心|引导|帮助|开导|调解|安排|组织|安抚|回应|写|拟|做|说|开口|谈|聊)/
 
 /** 入口轻判据：点名学生（名字在名册里）或含数据语境词 → 不走自由对话 */
 export function looksCasualChat(question, students = []) {
   const s = String(question || '').trim()
   if (!s) return false
-  const names = [...new Set((Array.isArray(students) ? students : [])
-    .map(x => x && x.name).filter(n => n && n.length >= 2))]
+  const list = Array.isArray(students) ? students : []
+  const names = [...new Set(list.map(x => x && x.name).filter(n => n && n.length >= 2))]
+  const classes = [...new Set(list.map(x => x && x.class).filter(Boolean).map(String))]
+  const writing = WRITING_HINT_RE.test(s)
+  const method = METHOD_QUESTION_RE.test(s)
   for (const n of names) {
-    if (s.includes(n)) return false
+    // 写作类请求里出现学生姓名是正常的，出口护栏会脱敏；
+    // 其他提到具体学生的问题仍按数据问题处理。
+    if (s.includes(n) && !writing) return false
   }
+  // 具体班级范围内的“怎么做”仍可能是班级管理问题，不让模型凭空补班级事实；
+  // 写作类不受此限。
+  if (!writing && classes.some(c => s.includes(c))) return false
+  if (writing || method) return true
   if (DATA_CONTEXT_RE.test(s)) return false
   return true
 }
@@ -837,9 +852,9 @@ export function prefersFastAnswer(question, tierId) {
   // 已经能给出可用的回答；真正需要多步推理的复杂问题走的是 Agent/规划路径，
   // 不会进到这里。因此 8B 的自由对话统一先走快速模式，失败再回思考模式。
   if (tier === 'strong') return true
-  // 4B 的短问答也先走快速模式：全量对照里它的思考模式在“你好/你能干什么”
-  // 这类短句上空回答率很高。写作类仍保留思考模式，失败时再自动降级。
-  if (tier === 'plus') return q.length <= 30 && !WRITING_HINT_RE.test(q) && !DEEP_CASUAL_RE.test(q)
+  // 4B 实测不能走 `/no_think`：短句会几乎立刻返回空串（连“你好”也不出字）。
+  // 它仍保留思考模式，失败时再用带“直接给成品”的思考重试。
+  if (tier === 'plus') return false
   return false
 }
 
@@ -900,6 +915,8 @@ export function cleanCasualText(text) {
     .replace(/^\s*<think>[\s\S]*$/i, '')
     .replace(/<\|[^|\n]{0,24}$/g, '')
     .replace(/<\|[^|]{1,24}\|>/g, '')
+    .replace(/[（(]\s*[)）]/g, '')
+    .replace(/[（(][^）)]{0,40}(?:温和|直接|明确|简洁|语气|风格|回答|建议|用户)[^）)]*[）)]\s*$/g, '')
     .replace(/[|\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
   s = s
     .replace(/(?:<<\/?end>>\.?(?:end\.)?|\.end\.)+/gi, '')
@@ -968,11 +985,195 @@ export function trimIncompleteTail(text) {
   return cut >= 0 ? s.slice(0, cut + 1).trim() : s.replace(/[，,、：:；;]+$/, '').trim()
 }
 
+/**
+ * 收掉两类“没说完”的尾巴：
+ *   · 末尾有左括号却没有右括号（4B 常见：`（如果需要具体计算方式…可以再问。`）；
+ *   · 前面已有完整句子，末尾又挂了一个没有标点的半句（`…建立信任感。遇到具体学生情况`）。
+ *
+ * 只裁不补，避免为了让句子好看而替模型编内容。
+ *
+ * @param {string} text
+ */
+export function trimUnclosedTail(text) {
+  let s = String(text || '').trim()
+  const open = Math.max(s.lastIndexOf('（'), s.lastIndexOf('('))
+  const close = Math.max(s.lastIndexOf('）'), s.lastIndexOf(')'))
+  if (open > close && open > 0) {
+    const before = s.slice(0, open).trim()
+    if (before) s = before
+  }
+  if (s && !/[。！？!?）」”』]$/.test(s)) {
+    const cut = Math.max(
+      s.lastIndexOf('。'), s.lastIndexOf('！'), s.lastIndexOf('？'),
+      s.lastIndexOf('!'), s.lastIndexOf('?'), s.lastIndexOf('\n')
+    )
+    if (cut >= 0) {
+      const tail = s.slice(cut + 1).trim()
+      if (tail.length <= 40 && /^(?:遇到|如果|需要|比如|所以|但|不过|另外|以及|并|和|或|再|然后)/.test(tail)) {
+        s = s.slice(0, cut + 1).trim()
+      }
+    }
+  }
+  return s
+}
+
+/**
+ * 4B 在长思考后偶尔会进入复读：同一句（或两句一组）循环十几次，
+ * 末尾再吐一串“（）（）”。这类输出会原样占满气泡，看起来像坏了。
+ *
+ * 这里做的是**展示层去重**，不改任何事实：
+ *   · 去掉只剩括号/标点的碎块；
+ *   · 同一句第 2 次出现就丢掉（保留第一次）；
+ *   · 1–4 句为一组、连续重复 3 组以上的，只保留第一组；
+ *   · 超长且 8 字片段唯一率过低时，截到前 300 字内的最后一个完整句。
+ *
+ * 正常回答里的“先听、再问、再建议”这种递进不会被误删，因为它们是不同的句子。
+ *
+ * @param {string} text
+ */
+export function trimDegenerateRepetition(text) {
+  let s = String(text || '').replace(/[\u200b-\u200f\u202a-\u202e]/g, '')
+  if (!s.trim()) return ''
+  const parts = (s.match(/[^。！？!?\n]+[。！？!?]?|\n+/g) || [])
+    .map(p => p.trim())
+    .filter(Boolean)
+  const visible = p => p.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, '')
+  const key = p => p.replace(/\s+/g, '').replace(/[“”"'`]/g, '')
+
+  // ① 只剩括号/标点的碎块直接去掉
+  const kept = []
+  for (const p of parts) {
+    const v = visible(p)
+    if (!v && /[（）()[{}<>《》\]]/.test(p)) continue
+    kept.push(p)
+  }
+
+  // ② 1–4 句为一组、连续重复 3 组的，只保留第一组
+  let cutAt = kept.length
+  outer:
+  for (let i = 0; i < kept.length; i += 1) {
+    for (let period = 1; period <= 4 && i + period * 3 <= kept.length; period += 1) {
+      let same = true
+      for (let round = 1; round < 3 && same; round += 1) {
+        for (let j = 0; j < period; j += 1) {
+          if (key(kept[i + j]) !== key(kept[i + round * period + j])) {
+            same = false
+            break
+          }
+        }
+      }
+      if (same) {
+        cutAt = i + period
+        break outer
+      }
+    }
+  }
+  if (cutAt < kept.length) kept.length = cutAt
+
+  // ③ 同一句出现 2 次以上，只留第一次
+  const seen = new Set()
+  let out = kept.filter((p) => {
+    const k = key(p)
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  }).join('').trim()
+
+  // ④ 超长且 8 字片段唯一率过低：截到前 300 字内的最后一个完整句
+  if (out.length > 400) {
+    const grams = []
+    for (let i = 0; i + 8 <= out.length; i += 1) grams.push(out.slice(i, i + 8))
+    const uniqueRatio = new Set(grams).size / Math.max(1, grams.length)
+    if (uniqueRatio < 0.25) {
+      const head = out.slice(0, 300)
+      const cut = Math.max(
+        head.lastIndexOf('。'), head.lastIndexOf('！'), head.lastIndexOf('？'),
+        head.lastIndexOf('!'), head.lastIndexOf('?'), head.lastIndexOf('\n')
+      )
+      out = cut >= 20 ? head.slice(0, cut + 1).trim() : head.trim()
+    }
+  }
+  return out
+}
+
+/**
+ * 4B 偶尔会把英文“自我盘算”写进正文：
+ * `…先建立信任感。Okay, the user is asking about… Alright, that should cover…`
+ * 这是思考段漏进回答段，不是给用户看的内容。只在“前面已有中文”时截断，
+ * 避免误伤正常英文术语；中文之后的整段英文尾巴同样裁掉。
+ *
+ * @param {string} text
+ */
+export function stripModelMetaReasoning(text) {
+  let s = String(text || '').trim()
+  const meta = /(?:Okay|Alright|Sure|First|Second|Third|I need|I should|I will|I can|I'll|Let me|Let's|The user|We need|We should|Maybe|This is|It seems|Hmm)\b/i.exec(s)
+  if (meta && meta.index > 0 && /[\u4e00-\u9fff]/.test(s.slice(0, meta.index))) {
+    s = s.slice(0, meta.index).trim()
+  }
+  let lastCjk = -1
+  for (let i = 0; i < s.length; i += 1) {
+    if (/[\u4e00-\u9fff]/.test(s[i])) lastCjk = i
+  }
+  if (lastCjk > 0) {
+    const tail = s.slice(lastCjk + 1)
+    const letters = (tail.match(/[A-Za-z]/g) || []).length
+    if (tail.length > 60 && letters > 40) {
+      let end = lastCjk + 1
+      while (end < s.length && /[。！？!?，,；;：:]/.test(s[end])) end += 1
+      s = s.slice(0, end).trim()
+    }
+  }
+  return s
+}
+
+/**
+ * 一条回答最多留一个追问。多出来的“需要帮忙吗？”“要不要我再…”直接去掉；
+ * 其余实质问题改成陈述句，避免连续追问把用户推回输入框。
+ *
+ * @param {string} text
+ * @param {number} [max]
+ */
+export function limitFollowupQuestions(text, max = 1) {
+  const s = String(text || '').trim()
+  if (!s) return s
+  const parts = (s.match(/[^。！？!?\n]+[。！？!?]?|\n+/g) || [])
+    .map(p => p.trim())
+    .filter(Boolean)
+  let questions = 0
+  const out = []
+  for (const p of parts) {
+    if (!/[？?]/.test(p)) {
+      out.push(p)
+      continue
+    }
+    questions += 1
+    if (questions <= max) {
+      out.push(p)
+      continue
+    }
+    const clean = p.replace(/^[\s，,]+/, '')
+    if (/^(?:需要|要不要|可以|是否|有没有|你觉得|你想|还需要|如果|要不)/.test(clean)) continue
+    out.push(p.replace(/[？?]/g, '。'))
+  }
+  return out.join('').trim()
+}
+
+/**
+ * 自由对话真的没答出来时，给用户一句“没组织好 + 可以怎么说”，
+ * 而不是“当前模型档位不够，去下载更大的模型”。
+ *
+ * 4B 在少量开放式问法上会只思考、不吐正文；这不是用户的问题，也不该用
+ * 升级模型来惩罚他。这里只承认这一次没答好，并给一个更具体的问法示范。
+ */
+export function casualFailureText() {
+  return '这次没把回答组织好。你可以再问一次，或者把场景说得更具体一点，比如“学生挂科后第一次谈话怎么开口”。'
+}
+
 export function needsHistoryContext(question) {
   return /(上次|刚才|之前).{0,8}(那个事|那个人|说的|问的)|那个事|那个人/.test(String(question || ''))
 }
 
-const CASUAL_RETRY_SUFFIX = '\n\n请直接给出最终成品，不要只输出思考过程。'
+export const CASUAL_RETRY_SUFFIX = '\n\n请直接给出最终成品，不要只输出思考过程。'
 
 export async function tryCasualChat(question, history = [], onThinkingStream = null, onAnswerStream = null) {
   const store = useAppStore()
@@ -1020,8 +1221,9 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
     if (isDegenerateModelText(raw)) {
       const retry = await llmGenerate(buildCasualPrompt(`${question}${CASUAL_RETRY_SUFFIX}`, history, { tierId }), {
         mode: 'qa',
-        // 快速模式失败时回到思考模式；思考模式失败时改走快速模式。
-        noThink: !fastFirst
+        // 重试统一回到思考模式：8B 快速模式失败时靠它兜底；
+        // 4B 的快速模式本身不可用（实测直接空返回）。
+        noThink: false
       })
       if (!retry || !retry.ok || !retry.text) return null
       raw = String(retry.text).trim()
@@ -1035,7 +1237,9 @@ export async function tryCasualChat(question, history = [], onThinkingStream = n
   const guard = guardCasualText(raw, (store.students || []).map(s => s && s.name).filter(Boolean))
   if (!guard.ok) return null
   // 写作类回答里允许出现真实姓名，但**上屏前脱敏**（批次 9）；随后只清排版。
-  const cleaned = trimIncompleteTail(stripCasualRedirect(cleanCasualText(guard.masked || raw)))
+  const cleaned = trimUnclosedTail(trimIncompleteTail(stripCasualRedirect(limitFollowupQuestions(
+    stripModelMetaReasoning(trimDegenerateRepetition(cleanCasualText(guard.masked || raw)))
+  ))))
   return {
     ...assembleAnswer('casualChat', '自由对话', {
       lines: cleaned.split('\n').map(s => s.trim()).filter(Boolean),
@@ -1587,6 +1791,8 @@ export async function sendMessage(text, opts = {}) {
   //    规划层（plan）优先于单条查询：带 plan 能力的挡位可以一次给出"查+写"计划，
   //    执行链全程有算法层护栏（实体对账 / schema 校验 / 确认卡）。
   let viaModel = false
+  /** 规则落 help 后，自由对话确实尝试过但没有形成可用正文 */
+  let casualEmpty = false
   /** Agent 的推理过程（第 3 期）：只有 Agent 那一支会填，其余是 null */
   let agentTrace = null
   /** 这一条是不是 **Agent（多步工具）** 答的（阶段 2：界面据此挂「本地模型思考 · 多步工具」） */
@@ -1724,6 +1930,7 @@ export async function sendMessage(text, opts = {}) {
           // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
           // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
           // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
+          const casualEligible = looksCasualChat(askText, store.students || [])
           const chat = await budget.run(
             tryCasualChat(askText, history, onThinkingStream, onAnswerStream),
             () => llmCancel()
@@ -1731,9 +1938,30 @@ export async function sendMessage(text, opts = {}) {
           if (chat) {
             answer = chat
             viaModel = true
+          } else if (
+            casualEligible && agentPriorityEnabled() && !budget.timedOut
+            && llmState.value === 'ready'
+            && ['plus', 'strong'].includes(String(llmTierId.value || ''))
+          ) {
+            casualEmpty = true
           }
         }
       }
+    }
+  }
+
+  // 自由对话试过、但模型只思考不吐正文：不再回落成“档位不够 / 去下载模型”，
+  // 换成一句承认这次没组织好、并给出更具体问法的答复。
+  if (casualEmpty && answer.id === 'help' && answer.tierGap && !answer.clarify) {
+    answer = {
+      id: 'casualFallback',
+      text: casualFailureText(),
+      refs: [],
+      cards: [],
+      ids: ['casualFallback'],
+      shapeMode: null,
+      suggest: [],
+      narratable: false
     }
   }
 

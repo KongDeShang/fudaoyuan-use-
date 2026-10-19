@@ -24,7 +24,14 @@ describe('失败原因统一出口', () => {
     expect(inferFailureCode({ answer: { id: 'help', clarify: true }, route: 'rule-query' })).toBe(FAILURE_CODES.unparsed)
     expect(inferFailureCode({ answer: { id: 'help' }, route: 'clarify', missing: ['class'] })).toBe(FAILURE_CODES.missingContext)
     expect(inferFailureCode({ answer: { id: 'securityRefusal' } })).toBe(FAILURE_CODES.securityBlocked)
+    expect(inferFailureCode({ answer: { id: 'casualFallback' } })).toBe(FAILURE_CODES.casualEmpty)
     expect(inferFailureCode({ answer: { id: 'scores' }, timedOut: true })).toBe(FAILURE_CODES.timeout)
+  })
+
+  it('自由对话空回答有独立原因，不再冒充“档位不够”', () => {
+    const f = failureFor(FAILURE_CODES.casualEmpty)
+    expect(f.title).toBe('这次没组织好')
+    expect(f.retryable).toBe(true)
   })
 
   it('模型未就绪与档位不足分开', () => {

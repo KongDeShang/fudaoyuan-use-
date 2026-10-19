@@ -29,7 +29,7 @@ const fs = require('fs')
 const { app } = require('electron')
 const ModelRegistry = require('./ModelRegistry')
 const ModelSession = require('./ModelSession')
-const { QA_SYSTEM_PROMPT } = require('./qaPrompt')
+const { qaSystemPromptFor } = require('./qaPrompt')
 const { buildChatPrompt } = require('./chatTemplate')
 // 模型搜索根的唯一定义在 modelManager（见下方 modelRoots 委托说明）。
 // 只取函数，不构成循环依赖：modelManager 不 require 本文件。
@@ -166,8 +166,7 @@ const STRUCTURED_SYSTEM_PROMPT =
 /** 生成模式 → 系统提示。'narrate' 是历史默认，未显式指定的调用方沿用旧行为。 */
 const MODE_SYSTEM_PROMPTS = {
   narrate: SYSTEM_PROMPT,
-  structured: STRUCTURED_SYSTEM_PROMPT,
-  qa: QA_SYSTEM_PROMPT
+  structured: STRUCTURED_SYSTEM_PROMPT
 }
 
 /**
@@ -270,7 +269,10 @@ async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking, n
   state = 'generating'
   const started = Date.now()
   try {
-    const systemPrompt = MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT
+    const tierId = (session && session.tierId) || currentTierId
+    const systemPrompt = mode === 'qa'
+      ? qaSystemPromptFor(tierId)
+      : (MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT)
     const built = buildChatPrompt(prompt, systemPrompt, { noThink })
     const tier = /** @type {any} */ (session).tier
     // 自由问答要尽量给足输出额度，但不能让「提示词 + 输出」超上下文窗（超了

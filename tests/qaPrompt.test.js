@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { QA_SYSTEM_PROMPT } = require('../src/main/llm/qaPrompt.js')
+const { QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT_PLUS, qaSystemPromptFor } = require('../src/main/llm/qaPrompt.js')
 
 describe('本地问答系统提示（4B/8B 共用）', () => {
   it('先给结论，像同事说话，不背能力清单', () => {
@@ -24,5 +24,17 @@ describe('本地问答系统提示（4B/8B 共用）', () => {
     expect(QA_SYSTEM_PROMPT).toContain('一次最多问一个追问')
     expect(QA_SYSTEM_PROMPT).toContain('不要用 Markdown')
     expect(QA_SYSTEM_PROMPT).toContain('先接住情绪，再分析原因和下一步')
+    expect(QA_SYSTEM_PROMPT).toContain('不要用网络梗')
+  })
+
+  it('4B 使用更短的专用提示，减少长指令下的空回答', () => {
+    expect(QA_SYSTEM_PROMPT_PLUS.length).toBeLessThan(QA_SYSTEM_PROMPT.length)
+    expect(QA_SYSTEM_PROMPT_PLUS).toContain('先直接回应')
+    expect(QA_SYSTEM_PROMPT_PLUS).toContain('不要猜')
+    expect(QA_SYSTEM_PROMPT_PLUS).toContain('三到五句')
+    expect(QA_SYSTEM_PROMPT_PLUS).toContain('不要用客服腔')
+    expect(qaSystemPromptFor('plus')).toBe(QA_SYSTEM_PROMPT_PLUS)
+    expect(qaSystemPromptFor('strong')).toBe(QA_SYSTEM_PROMPT)
+    expect(qaSystemPromptFor('light')).toBe(QA_SYSTEM_PROMPT)
   })
 })

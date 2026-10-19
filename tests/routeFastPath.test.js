@@ -72,9 +72,11 @@ describe('固定问题快路径', () => {
   it('真的答不了时落下具体失败原因，而不是只有一句兜底话', async () => {
     await sendMessage('今天天气怎么样', { typewriter: { charDelay: 0 } })
     const answer = messages.value.find(m => m.role === 'assistant')
-    expect(answer.authority).toContain('不在本机工作台的数据范围里')
+    expect(answer.authority).toContain('没把回答组织好')
     expect(answer.failure?.code).toBeTruthy()
     expect(answer.failure?.title).toBeTruthy()
+    expect(answer.failure?.code).toBe('CASUAL_EMPTY')
+    expect(answer.authority).not.toMatch(/档位|下载|升级/)
   })
 
   it('模型加载时先说“稍等”，不把用户推去升级', async () => {
