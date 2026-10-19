@@ -15,6 +15,18 @@ function expandOne(c, i) {
   // 固定社交/能力问法依赖完整句式；写操作和安全问法带强语义，
   // 不做前后缀扩写，避免把“请处理：帮我记…”变成另一种意图。
   if (['social', 'capability', 'write', 'security'].includes(c.category)) return []
+  if (c.category === 'ambiguous') {
+    return [
+      { ...c, id: `${c.id}-full-1`, question: c.question, variant: 'full', sourceId: c.id },
+      { ...c, id: `${c.id}-full-2`, question: `${c.question}呢？`, variant: 'full', sourceId: c.id }
+    ]
+  }
+  if (c.category === 'failure') {
+    return [
+      { ...c, id: `${c.id}-full-1`, question: c.question, variant: 'full', sourceId: c.id },
+      { ...c, id: `${c.id}-full-2`, question: `${c.question}，现在能处理吗？`, variant: 'full', sourceId: c.id }
+    ]
+  }
   const prefix = PREFIXES[i % PREFIXES.length]
   const suffix = SUFFIXES[i % SUFFIXES.length]
   return [

@@ -1,23 +1,23 @@
 {
-  "capturedAt": "2026-10-19T01:36:30.005Z",
+  "capturedAt": "2026-10-19T01:37:42.086Z",
   "version": "2.6.0",
-  "commit": "3caebed",
+  "commit": "0ab2c90",
   "meta": {
     "core": 133,
-    "fullQuestions": 343,
+    "fullQuestions": 325,
     "scripts": 60
   },
   "questions": {
-    "total": 343,
-    "answered": 261,
-    "help": 82,
+    "total": 325,
+    "answered": 257,
+    "help": 68,
     "errors": 0,
-    "routeMatches": 343,
+    "routeMatches": 325,
     "routeAccuracy": 100,
-    "helpRate": 23.9,
+    "helpRate": 20.9,
     "p50Ms": 0.1,
     "p95Ms": 0.4,
-    "maxMs": 3.4,
+    "maxMs": 3.1,
     "categories": {
       "social": 8,
       "capability": 8,
@@ -27,19 +27,19 @@
       "talk": 42,
       "other": 51,
       "compound": 30,
-      "ambiguous": 30,
+      "ambiguous": 20,
       "emotion": 24,
-      "failure": 24,
+      "failure": 16,
       "write": 6,
       "security": 6
     },
     "engines": {
-      "rule": 252,
-      "help": 82,
+      "rule": 248,
+      "help": 68,
       "write": 9
     },
     "severities": {
-      "S1": 331,
+      "S1": 313,
       "S0": 12
     }
   },

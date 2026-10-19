@@ -69,6 +69,23 @@ describe('routeQuestion 轻量路由', () => {
     expect(r.budget.firstFeedbackMs).toBeGreaterThan(0)
     expect(r.budget.totalMs).toBeGreaterThanOrEqual(r.budget.firstFeedbackMs)
   })
+
+  it('礼貌前缀不会被“麻烦”误判成情绪', () => {
+    const r = routeQuestion('麻烦问一下，计算机1班成绩怎么样', { store })
+    expect(r.route).toBe('rule-query')
+    expect(r.intent).toBe('data-query')
+  })
+
+  it('礼貌后缀不会破坏模糊追问', () => {
+    expect(routeQuestion('那个学生，谢谢', { store }).route).toBe('clarify')
+    expect(routeQuestion('对比一下，谢谢', { store }).route).toBe('clarify')
+    expect(routeQuestion('帮我查一下呢？', { store }).route).toBe('clarify')
+  })
+
+  it('模型状态问法稳定进入失败/状态路径', () => {
+    expect(routeQuestion('模型还没好吗', { store }).route).toBe('fallback')
+    expect(routeQuestion('模型卡住了怎么办', { store }).route).toBe('fallback')
+  })
 })
 
 describe('chatSession 接线', () => {
