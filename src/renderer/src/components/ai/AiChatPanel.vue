@@ -80,7 +80,11 @@
       <div v-if="!messages.length" class="chat-welcome">
         <div class="chat-welcome__title">{{ welcomeGreeting }}</div>
         <div class="chat-welcome__desc">直接问本机数据：学生、成绩、考勤、谈话、预警、待办。</div>
-        <div v-if="welcomeExamples.length" class="chat-welcome__examples" aria-label="试试这样问">
+        <div
+          v-if="welcomeExamples.length && !proactiveItems.length"
+          class="chat-welcome__examples"
+          aria-label="试试这样问"
+        >
           <button
             v-for="q in welcomeExamples"
             :key="q.text"
@@ -697,9 +701,13 @@
         <button
           type="button"
           class="chat-input__length"
+          :aria-label="`回答长度：${answerLengthLabel}，点击切换`"
           :title="`回答长度：${answerLengthLabel}，点击切换`"
           @click="cycleAnswerLength"
-        >{{ answerLengthLabel }}</button>
+        >
+          <span class="chat-input__length-key">回答</span>
+          <span>{{ answerLengthLabel }}</span>
+        </button>
         <span class="chat-input__right">
           <span class="chat-input__model">{{ llmTag.text }}</span>
           <span v-if="generating" class="chat-input__generating">正在生成…</span>
@@ -2561,15 +2569,20 @@ async function openReport (msg) {
   gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--text-mute);
 }
 .chat-input__length {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-2);
+  color: var(--text-2);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
-.chat-input__length:hover { text-decoration: underline; }
+.chat-input__length-key { color: var(--text-mute); }
+.chat-input__length:hover { color: var(--accent); border-color: var(--accent-line); }
 .chat-input__length:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 .chat-input__right { display: inline-flex; align-items: center; gap: 8px; }
 .chat-input__model { color: var(--text-3); }

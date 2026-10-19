@@ -38,6 +38,7 @@ describe('开场个性化', () => {
     expect(panel).toMatch(/quickAsksFor\([\s\S]*?smartRecommend\.ok\.value \? \{ store, now: new Date\(\) \} : \{\}/)
     expect(panel).toContain('welcomeExamples')
     expect(tpl).toContain('chat-welcome__examples')
+    expect(tpl).toContain('welcomeExamples.length && !proactiveItems.length')
     expect(tpl).toContain('@click="ask(q.text)"')
   })
 })

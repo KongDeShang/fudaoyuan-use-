@@ -72,6 +72,7 @@ describe('AI 回答长度偏好', () => {
     const src = readFileSync(join(root, '../src/renderer/src/components/ai/AiChatPanel.vue'), 'utf8')
     expect(src).toContain('cycleAnswerLength')
     expect(src).toContain('answerLengthLabel')
+    expect(src).toContain('回答长度')
     expect(src).toContain('快答')
     expect(src).toContain('细看')
   })
