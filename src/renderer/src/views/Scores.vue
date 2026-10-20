@@ -9,13 +9,6 @@
     <div class="page-header">
       <h2 class="page-title">成绩管理</h2>
       <div class="header-actions">
-        <el-radio-group v-if="ui.activeTab !== 'course'" v-model="view" size="small">
-          <!-- 用 value 不用 label：全项目其它 8 个页面的 el-radio-button 都是 value=，
-               只有这里还留着 2.6 之前的写法。Element Plus 2.14 会回落到 label 所以现在
-               还能用，但每次渲染打一条弃用警告，且 3.0 起回落被移除后这两个按钮会直接失灵。 -->
-          <el-radio-button value="classes">班级卡片</el-radio-button>
-          <el-radio-button value="major">专业排名</el-radio-button>
-        </el-radio-group>
         <el-button v-if="ui.activeTab === 'academic'" @click="onExportScores">
           <el-icon><Download /></el-icon> 导出成绩
         </el-button>
@@ -38,125 +31,93 @@
       </div>
     </div>
 
-    <!-- P9：成绩数据分析面板（不依赖 AI，页面顶部直出） -->
-    <DataPanel
-      v-if="view === 'classes' && ui.activeTab === 'academic'"
-      title="成绩数据分析"
-      :brief="panelBrief"
-      :kpis="panelKpis"
-      :bars="panelBars"
-      bar-legend="班级对比：条长=及格率，数值=加权均分 / 及格率"
-    />
-
     <el-tabs v-model="ui.activeTab" class="score-tabs">
       <!-- 学业成绩 -->
       <el-tab-pane label="学业成绩" name="academic">
-        <!-- 班级卡片总览 -->
-        <template v-if="view === 'classes'">
-          <div class="filter-row">
-            <el-select v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
-              <el-option label="总成绩（全部学期）" value="" />
-              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
-            </el-select>
-          </div>
-          <div v-if="academicStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ academicStats.avgScore }}</span><span class="score-stat__label">{{ ui.filterSemester ? '学期加权均分' : '总成绩加权均分' }}</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ pct(academicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
-          </div>
-          <ClassGrid v-if="academicClassCards.length">
-            <ClassCard
-              v-for="g in academicClassCards"
-              :key="g.className"
-              v-activate
-              :name="g.className"
-              :count="statsOf(g.className).total"
-              :male="statsOf(g.className).male"
-              :female="statsOf(g.className).female"
-              :focus="statsOf(g.className).focus"
-              :extra-chips="[
-                { text: `${g.failTimes} 人次不及格`, tone: g.failTimes ? 'danger' : 'ok' },
-                { text: `加权均分 ${g.avgScore}` },
-                { text: `及格率 ${pct(g.passRate)}` }
-              ]"
-              :head-teacher="headTeacherOf(g.className)"
-              @click="openClass('academic', g.className)"
-            />
-          </ClassGrid>
-          <EmptyState v-else icon="DataLine" title="暂无学业成绩" description="点击「录入成绩」或「新建考试」开始">
-            <template #action><el-button type="primary" @click="openAddScore">录入成绩</el-button></template>
-          </EmptyState>
-        </template>
+        <div class="filter-row">
+          <el-select v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
+            <el-option label="总成绩（全部学期）" value="" />
+            <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+          </el-select>
+          <el-select v-if="view === 'major'" v-model="academicMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
+            <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+          </el-select>
+        </div>
 
-        <!-- 班级内排名 -->
-        <template v-if="view === 'class'">
-          <div class="back-bar">
-            <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
-            <span class="back-bar__title">{{ classDrawerName }} · 学业排名</span>
-            <el-select v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px; margin-left: auto">
-              <el-option label="总成绩（全部学期）" value="" />
-              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
-            </el-select>
-          </div>
-          <div v-if="classAcademicStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value score-stat__value--fail">{{ classAcademicStats.failTimes }}</span><span class="score-stat__label">人次不及格</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ classAcademicStats.avgScore }}</span><span class="score-stat__label">加权平均分</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ pct(classAcademicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
-          </div>
-          <el-card shadow="hover">
-            <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
-              <el-table-column label="排名" width="70">
-                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-              </el-table-column>
-              <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-              </el-table-column>
-              <el-table-column label="加权平均分" width="110" sortable prop="avg">
-                <template #default="{ row }"><b>{{ row.avg }}</b></template>
-              </el-table-column>
-              <el-table-column label="不及格科目" width="110">
-                <template #default="{ row }">
-                  <span v-if="row.failCount" class="fail-tag">{{ row.failCount }} 门</span>
-                  <span v-else class="ok-text">无</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="各科成绩" width="90" align="right">
-                <template #default><span class="detail-link">查看 →</span></template>
-              </el-table-column>
-            </el-table>
-            <EmptyState v-else icon="DataLine" title="该班暂无学业成绩" />
-          </el-card>
-        </template>
+        <div class="score-master">
+          <ScoreClassNav
+            :items="academicNavItems"
+            :selected-class="classDrawerName"
+            :major-active="view === 'major'"
+            @select-class="selectScoreClass"
+            @select-major="selectMajorRanking"
+          />
+          <section class="score-master__panel">
+            <template v-if="view === 'class'">
+              <div class="score-panel-head">
+                <div>
+                  <h3>{{ classDrawerName || '班级排名' }}</h3>
+                  <p>{{ ui.filterSemester || '全部学期' }} · 按加权平均分排序</p>
+                </div>
+              </div>
+              <div v-if="classAcademicStats.count" class="score-stats">
+                <div class="score-stat"><span class="score-stat__value score-stat__value--fail">{{ classAcademicStats.failTimes }}</span><span class="score-stat__label">人次不及格</span></div>
+                <div class="score-stat"><span class="score-stat__value">{{ classAcademicStats.avgScore }}</span><span class="score-stat__label">加权平均分</span></div>
+                <div class="score-stat"><span class="score-stat__value">{{ pct(classAcademicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
+              </div>
+              <el-card shadow="never">
+                <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+                  <el-table-column label="排名" width="70">
+                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="学生" min-width="180">
+                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
+                  </el-table-column>
+                  <el-table-column label="加权平均分" width="110" sortable prop="avg">
+                    <template #default="{ row }"><b>{{ row.avg }}</b></template>
+                  </el-table-column>
+                  <el-table-column label="不及格科目" width="110">
+                    <template #default="{ row }">
+                      <span v-if="row.failCount" class="fail-tag">{{ row.failCount }} 门</span>
+                      <span v-else class="ok-text">无</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="各科成绩" width="90" align="right">
+                    <template #default><span class="detail-link">查看 →</span></template>
+                  </el-table-column>
+                </el-table>
+                <EmptyState v-else icon="DataLine" title="该班暂无学业成绩" />
+              </el-card>
+            </template>
 
-        <!-- 专业排名（学业） -->
-        <template v-if="view === 'major'">
-          <div class="filter-row">
-            <el-select v-model="academicMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
-              <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
-            </el-select>
-            <el-select v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
-              <el-option label="总成绩（全部学期）" value="" />
-              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
-            </el-select>
-          </div>
-          <el-card shadow="hover">
-            <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
-              <el-table-column label="排名" width="70">
-                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-              </el-table-column>
-              <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-              </el-table-column>
-              <el-table-column prop="cls" label="班级" width="120" />
-              <el-table-column label="加权平均分" width="110" sortable prop="avg">
-                <template #default="{ row }"><b>{{ row.avg }}</b></template>
-              </el-table-column>
-              <el-table-column label="各科成绩" width="90" align="right">
-                <template #default><span class="detail-link">查看 →</span></template>
-              </el-table-column>
-            </el-table>
-            <EmptyState v-else icon="DataLine" title="请选择专业查看同专业学业排名" />
-          </el-card>
-        </template>
+            <template v-else>
+              <div class="score-panel-head">
+                <div>
+                  <h3>专业排名</h3>
+                  <p>{{ academicMajor || '请选择专业' }} · {{ ui.filterSemester || '全部学期' }}</p>
+                </div>
+              </div>
+              <el-card shadow="never">
+                <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+                  <el-table-column label="排名" width="70">
+                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="学生" min-width="180">
+                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
+                  </el-table-column>
+                  <el-table-column prop="cls" label="班级" width="120" />
+                  <el-table-column label="加权平均分" width="110" sortable prop="avg">
+                    <template #default="{ row }"><b>{{ row.avg }}</b></template>
+                  </el-table-column>
+                  <el-table-column label="各科成绩" width="90" align="right">
+                    <template #default><span class="detail-link">查看 →</span></template>
+                  </el-table-column>
+                </el-table>
+                <EmptyState v-else icon="DataLine" title="请选择专业查看同专业学业排名" />
+              </el-card>
+            </template>
+          </section>
+        </div>
       </el-tab-pane>
 
       <!-- 课程视图：按课程聚合，而不是按学生聚合 -->
@@ -166,206 +127,167 @@
 
       <!-- 综测成绩 -->
       <el-tab-pane label="综测成绩" name="zongce">
-        <!-- 班级卡片总览 -->
-        <template v-if="view === 'classes'">
-          <div class="filter-row">
-            <el-select v-model="zongceCardTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
-              <el-option label="总成绩（全部学期）" value="" />
-              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
-            </el-select>
-            <el-button size="small" @click="zongceImportOpen = true">
-              <el-icon><Upload /></el-icon> 导入综测
-            </el-button>
-            <el-button link size="small" type="primary" @click="downloadZongceTemplate">模板</el-button>
-          </div>
-          <div v-if="zongceCardStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.avgTotal }}</span><span class="score-stat__label">平均总分</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.maxTotal }}</span><span class="score-stat__label">最高总分</span></div>
-          </div>
-          <ClassGrid v-if="zongceClassCards.length">
-            <ClassCard
-              v-for="g in zongceClassCards"
-              :key="g.className"
-              v-activate
-              :name="g.className"
-              :count="statsOf(g.className).total"
-              :male="statsOf(g.className).male"
-              :female="statsOf(g.className).female"
-              :focus="statsOf(g.className).focus"
-              :extra-chips="[
-                { text: `平均分 ${g.avgTotal}` },
-                { text: `最高分 ${g.bestTotal}` }
-              ]"
-              :head-teacher="headTeacherOf(g.className)"
-              @click="openClass('zongce', g.className)"
-            />
-          </ClassGrid>
-          <EmptyState v-else icon="DataLine" title="暂无综测成绩" description="点击「录入综测」开始">
-            <template #action><el-button type="primary" @click="openAddZongce">录入综测</el-button></template>
-          </EmptyState>
-        </template>
+        <div class="filter-row">
+          <el-select v-model="zongceCardTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
+            <el-option label="总成绩（全部学期）" value="" />
+            <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
+          </el-select>
+          <el-select v-if="view === 'major'" v-model="zongceMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
+            <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+          </el-select>
+          <el-button size="small" @click="zongceImportOpen = true">
+            <el-icon><Upload /></el-icon> 导入综测
+          </el-button>
+          <el-button link size="small" type="primary" @click="downloadZongceTemplate">模板</el-button>
+        </div>
 
-        <!-- 班级内综测排名 -->
-        <template v-if="view === 'class'">
-          <div class="back-bar">
-            <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
-            <span class="back-bar__title">{{ classDrawerName }} · 综测排名</span>
-            <el-select v-model="ui.classZongceTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px; margin-left: auto">
-              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
-            </el-select>
-          </div>
-          <div v-if="classZongceStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ classZongceStats.avgTotal }}</span><span class="score-stat__label">平均分</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ classZongceStats.maxTotal }}</span><span class="score-stat__label">最高分</span></div>
-          </div>
-          <el-card shadow="hover">
-            <el-table v-if="classZongceRanks.length" :data="classZongceRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
-              <el-table-column label="排名" width="70">
-                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-              </el-table-column>
-              <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-              </el-table-column>
-              <el-table-column label="学期" width="210" prop="term" />
-              <el-table-column label="总分" width="100" sortable prop="total">
-                <template #default="{ row }"><b>{{ row.total }}</b></template>
-              </el-table-column>
-              <el-table-column label="分项详情" width="90" align="right">
-                <template #default><span class="detail-link">查看 →</span></template>
-              </el-table-column>
-            </el-table>
-            <EmptyState v-else icon="DataLine" title="该班暂无综测成绩" />
-          </el-card>
-        </template>
+        <div class="score-master">
+          <ScoreClassNav
+            :items="zongceNavItems"
+            :selected-class="classDrawerName"
+            :major-active="view === 'major'"
+            @select-class="selectScoreClass"
+            @select-major="selectMajorRanking"
+          />
+          <section class="score-master__panel">
+            <template v-if="view === 'class'">
+              <div class="score-panel-head">
+                <div>
+                  <h3>{{ classDrawerName || '综测排名' }}</h3>
+                  <p>{{ zongceCardTerm || '全部学期' }} · 按总分排序</p>
+                </div>
+              </div>
+              <div v-if="classZongceStats.count" class="score-stats">
+                <div class="score-stat"><span class="score-stat__value">{{ classZongceStats.avgTotal }}</span><span class="score-stat__label">平均分</span></div>
+                <div class="score-stat"><span class="score-stat__value">{{ classZongceStats.maxTotal }}</span><span class="score-stat__label">最高分</span></div>
+              </div>
+              <el-card shadow="never">
+                <el-table v-if="classZongceRanks.length" :data="classZongceRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
+                  <el-table-column label="排名" width="70">
+                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="学生" min-width="180">
+                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
+                  </el-table-column>
+                  <el-table-column label="学期" width="210" prop="term" />
+                  <el-table-column label="总分" width="100" sortable prop="total">
+                    <template #default="{ row }"><b>{{ row.total }}</b></template>
+                  </el-table-column>
+                  <el-table-column label="分项详情" width="90" align="right">
+                    <template #default><span class="detail-link">查看 →</span></template>
+                  </el-table-column>
+                </el-table>
+                <EmptyState v-else icon="DataLine" title="该班暂无综测成绩" />
+              </el-card>
+            </template>
 
-        <!-- 专业排名（综测） -->
-        <template v-if="view === 'major'">
-          <div class="filter-row">
-            <el-select v-model="zongceMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
-              <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
-            </el-select>
-            <el-select v-model="zongceMajorTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
-              <el-option label="总成绩（全部学期）" value="" />
-              <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
-            </el-select>
-          </div>
-          <el-card shadow="hover">
-            <el-table v-if="zongceMajorRows.length" :data="zongceMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
-              <el-table-column label="排名" width="70">
-                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-              </el-table-column>
-              <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-              </el-table-column>
-              <el-table-column prop="cls" label="班级" width="120" />
-              <el-table-column prop="term" label="学期" width="210" />
-              <el-table-column label="总分" width="100" sortable prop="total">
-                <template #default="{ row }"><b>{{ row.total }}</b></template>
-              </el-table-column>
-              <el-table-column label="分项详情" width="90" align="right">
-                <template #default><span class="detail-link">查看 →</span></template>
-              </el-table-column>
-            </el-table>
-            <EmptyState v-else icon="DataLine" title="请选择专业查看同专业综测排名" />
-          </el-card>
-        </template>
+            <template v-else>
+              <div class="score-panel-head">
+                <div>
+                  <h3>专业排名</h3>
+                  <p>{{ zongceMajor || '请选择专业' }} · {{ zongceCardTerm || '全部学期' }}</p>
+                </div>
+              </div>
+              <el-card shadow="never">
+                <el-table v-if="zongceMajorRows.length" :data="zongceMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
+                  <el-table-column label="排名" width="70">
+                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="学生" min-width="180">
+                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
+                  </el-table-column>
+                  <el-table-column prop="cls" label="班级" width="120" />
+                  <el-table-column prop="term" label="学期" width="210" />
+                  <el-table-column label="总分" width="100" sortable prop="total">
+                    <template #default="{ row }"><b>{{ row.total }}</b></template>
+                  </el-table-column>
+                  <el-table-column label="分项详情" width="90" align="right">
+                    <template #default><span class="detail-link">查看 →</span></template>
+                  </el-table-column>
+                </el-table>
+                <EmptyState v-else icon="DataLine" title="请选择专业查看同专业综测排名" />
+              </el-card>
+            </template>
+          </section>
+        </div>
       </el-tab-pane>
 
       <!-- 绩点 GPA（满绩点 4.0） -->
       <el-tab-pane label="绩点 GPA" name="gpa">
-        <!-- 班级卡片总览 -->
-        <template v-if="view === 'classes'">
-          <div class="filter-row">
-            <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
-              <el-option label="总成绩（全部学期）" value="" />
-              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
-            </el-select>
-            <span class="gpa-max-tip">满绩点 4.0</span>
-          </div>
-          <div v-if="gpaStats.count" class="score-stats">
-            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.avg }}</span><span class="score-stat__label">{{ gpaSemester ? '学期平均绩点' : '总成绩平均绩点' }}</span></div>
-            <div class="score-stat"><span class="score-stat__value">{{ gpaStats.max }}</span><span class="score-stat__label">最高绩点</span></div>
-          </div>
-          <ClassGrid v-if="gpaClassCards.length">
-            <ClassCard
-              v-for="g in gpaClassCards"
-              :key="g.className"
-              v-activate
-              :name="g.className"
-              :count="statsOf(g.className).total"
-              :male="statsOf(g.className).male"
-              :female="statsOf(g.className).female"
-              :focus="statsOf(g.className).focus"
-              :extra-chips="[
-                { text: `平均绩点 ${g.avgGpa}` },
-                { text: `最高绩点 ${g.bestGpa}` }
-              ]"
-              :head-teacher="headTeacherOf(g.className)"
-              @click="openClass('gpa', g.className)"
-            />
-          </ClassGrid>
-          <EmptyState v-else icon="DataLine" title="暂无绩点数据" description="由各学期成绩自动换算（满绩点 4.0）" />
-        </template>
+        <div class="filter-row">
+          <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
+            <el-option label="总成绩（全部学期）" value="" />
+            <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+          </el-select>
+          <el-select v-if="view === 'major'" v-model="gpaMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
+            <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+          </el-select>
+          <span class="gpa-max-tip">满绩点 4.0</span>
+        </div>
 
-        <!-- 班级 GPA 排名 -->
-        <template v-if="view === 'class'">
-          <div class="back-bar">
-            <el-button link @click="view = 'classes'"><el-icon><ArrowLeft /></el-icon> 返回班级卡片</el-button>
-            <span class="back-bar__title">{{ classDrawerName }} · 绩点排名</span>
-            <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px; margin-left: auto">
-              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
-            </el-select>
-          </div>
-          <el-card shadow="hover">
-            <el-table v-if="classGpaRanks.length" :data="classGpaRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
-              <el-table-column label="排名" width="70">
-                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-              </el-table-column>
-              <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-              </el-table-column>
-              <el-table-column label="绩点" width="120" sortable prop="gpa">
-                <template #default="{ row }"><b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b></template>
-              </el-table-column>
-              <el-table-column label="各科成绩" width="90" align="right">
-                <template #default><span class="detail-link">查看 →</span></template>
-              </el-table-column>
-            </el-table>
-            <EmptyState v-else icon="DataLine" title="该班暂无绩点数据" />
-          </el-card>
-        </template>
+        <div class="score-master">
+          <ScoreClassNav
+            :items="gpaNavItems"
+            :selected-class="classDrawerName"
+            :major-active="view === 'major'"
+            @select-class="selectScoreClass"
+            @select-major="selectMajorRanking"
+          />
+          <section class="score-master__panel">
+            <template v-if="view === 'class'">
+              <div class="score-panel-head">
+                <div>
+                  <h3>{{ classDrawerName || '绩点排名' }}</h3>
+                  <p>{{ gpaSemester || '全部学期' }} · 满绩点 4.0</p>
+                </div>
+              </div>
+              <el-card shadow="never">
+                <el-table v-if="classGpaRanks.length" :data="classGpaRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+                  <el-table-column label="排名" width="70">
+                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="学生" min-width="180">
+                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
+                  </el-table-column>
+                  <el-table-column label="绩点" width="120" sortable prop="gpa">
+                    <template #default="{ row }"><b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b></template>
+                  </el-table-column>
+                  <el-table-column label="各科成绩" width="90" align="right">
+                    <template #default><span class="detail-link">查看 →</span></template>
+                  </el-table-column>
+                </el-table>
+                <EmptyState v-else icon="DataLine" title="该班暂无绩点数据" />
+              </el-card>
+            </template>
 
-        <!-- 专业 GPA 排名 -->
-        <template v-if="view === 'major'">
-          <div class="filter-row">
-            <el-select v-model="gpaMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
-              <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
-            </el-select>
-            <el-select v-model="gpaSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
-              <el-option label="总成绩（全部学期）" value="" />
-              <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
-            </el-select>
-            <span class="gpa-max-tip">满绩点 4.0</span>
-          </div>
-          <el-card shadow="hover">
-            <el-table v-if="gpaMajorRows.length" :data="gpaMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
-              <el-table-column label="排名" width="70">
-                <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
-              </el-table-column>
-              <el-table-column label="学生" min-width="180">
-                <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
-              </el-table-column>
-              <el-table-column prop="cls" label="班级" width="120" />
-              <el-table-column label="绩点" width="120" sortable prop="gpa">
-                <template #default="{ row }"><b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b></template>
-              </el-table-column>
-              <el-table-column label="各科成绩" width="90" align="right">
-                <template #default><span class="detail-link">查看 →</span></template>
-              </el-table-column>
-            </el-table>
-            <EmptyState v-else icon="DataLine" title="请选择专业查看同专业绩点排名" />
-          </el-card>
-        </template>
+            <template v-else>
+              <div class="score-panel-head">
+                <div>
+                  <h3>专业排名</h3>
+                  <p>{{ gpaMajor || '请选择专业' }} · {{ gpaSemester || '全部学期' }}</p>
+                </div>
+              </div>
+              <el-card shadow="never">
+                <el-table v-if="gpaMajorRows.length" :data="gpaMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+                  <el-table-column label="排名" width="70">
+                    <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="学生" min-width="180">
+                    <template #default="{ row }"><AvatarChip :name="row.name" :gender="store.genderOf(row.name)" size="small" /></template>
+                  </el-table-column>
+                  <el-table-column prop="cls" label="班级" width="120" />
+                  <el-table-column label="绩点" width="120" sortable prop="gpa">
+                    <template #default="{ row }"><b :class="{ 'gpa-high': row.gpa >= 3.5 }">{{ row.gpa }}<span class="gpa-max">/4.0</span></b></template>
+                  </el-table-column>
+                  <el-table-column label="各科成绩" width="90" align="right">
+                    <template #default><span class="detail-link">查看 →</span></template>
+                  </el-table-column>
+                </el-table>
+                <EmptyState v-else icon="DataLine" title="请选择专业查看同专业绩点排名" />
+              </el-card>
+            </template>
+          </section>
+        </div>
       </el-tab-pane>
     </el-tabs>
 
@@ -493,50 +415,38 @@ import { buildScoreIndex, scoreRecsOf, buildZongceIndex } from '../utils/scoreIn
 import {
   buildSemesterList, buildZongceTermList,
   makeScoreMetrics, makeZongceMetrics,
-  buildAcademicStats, buildAcademicClassCards, buildClassAcademicStats,
-  buildGpaStats, buildGpaClassCards,
-  buildZongceCardStats, buildZongceClassCards, buildClassZongceStats,
+  buildClassAcademicStats, buildClassZongceStats,
   buildRanks, buildCourseGroups, courseState, countFailedCourses, courseGpa, tlDotClass
 } from '../utils/scoreBoard'
 import { ZONGCE_GRADES, ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX } from '../utils/constants/status'
 import EmptyState from '../components/feedback/EmptyState.vue'
-import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
-import ClassCard from '../components/class/ClassCard.vue'
-import ClassGrid from '../components/class/ClassGrid.vue'
+import ScoreClassNav from '../components/scores/ScoreClassNav.vue'
 import CourseView from '../components/scores/CourseView.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
-import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
 import { buildCreditResolvers } from '../utils/creditResolver'
 
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
-
-// 班级卡片上的班级级数字（人数 / 男女 / 重点关注）：来自学生表，与成绩无关 ——
-// 卡片上那三个成绩数（不及格 / 均分 / 及格率）才是本页自己的。
-// 三个页签共用这一份，所以只算一次。
-const classStatsMap = computed(() => classStats(store))
-function statsOf(className) { return classStatsMap.value.get(className) || EMPTY_STATS }
-function headTeacherOf(className) { return classInfoOf(store, className).headTeacher || '' }
+const classOptions = computed(() => Array.isArray(store.classList) ? store.classList : [])
 
 // 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
-const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '', classZongceTerm: '' })
+const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '' })
 const { semesterLabel: workspaceSemester } = useWorkspaceContext()
 
 // 当前页签与学期筛选都在 ui（上面的 useViewState）里 —— 这一层**不能再有**同名的
 // 本地 ref：页面切到综测/绩点页时，模板读的却是那份永不更新的本地 ref，
 // 表现是"学业页才有的按钮一直在、录入综测永远不出现"，而切页器明明是 ui.activeTab。
-const view = ref('classes')          // classes | class | major
+const view = ref('class')            // class | major
 const classDrawerName = ref('')
 const zongceCardTerm = ref('')
 const academicMajor = ref('')
 const zongceMajor = ref('')
 const gpaMajor = ref('')
-const zongceMajorTerm = ref('')
 const gpaSemester = ref('')          // 绩点：'' = 全部学期（总绩点）
 
 // 成绩页保留自己的学期比较筛选，但首次进入默认跟当前学期；用户明确选了别的学期后，
@@ -582,53 +492,58 @@ const zongceTermList = computed(() => buildZongceTermList(store.zongce))
 // 当前视角里的名单：班级排名与班级统计都从这两份来
 const classNames = computed(() => store.students.filter(s => s.class === classDrawerName.value).map(s => s.name))
 const namesOfMajor = (maj) => store.students.filter(s => s.major === maj).map(s => s.name)
+function classNamesOf(cls) { return store.students.filter(s => s.class === cls).map(s => s.name) }
 
-// ===== 学业统计（按选中学期；全部 = 历年总均分） =====
-//
-// 及格率/优秀率整段走 scoreStats.aggregateRates —— 与档案抽屉、AI 助手、
-// 班级卡片同一份。这里原来自己写了一遍：按**绝对分** ≥60 / ≥85 判，
-// 分母是学期内**全部**记录（没填分数的按 `|| 0` 算成 0 分参与）。
-// 两处后果：满分不是 100 的考试（导入数据常见）两边及格率不同；
-// 一条「重修中」凭空多一个不及格。
-const academicStats = computed(() => buildAcademicStats(store.scores, metrics.value, ui.filterSemester))
-
-// P9：成绩页顶部可折叠分析面板的数据
-const panelKpis = computed(() => [
-  {
-    label: '加权平均分',
-    value: academicStats.value.avgScore === '-' ? '—' : `${academicStats.value.avgScore} 分`,
-    hint: `覆盖 ${academicStats.value.count || 0} 名学生`
+watch(
+  classOptions,
+  list => {
+    if (!list.length) { classDrawerName.value = ''; return }
+    if (!classDrawerName.value || !list.includes(classDrawerName.value)) classDrawerName.value = list[0]
   },
-  {
-    label: '及格率',
-    value: pct(academicStats.value.passRate),
-    hint: '全部成绩人次口径'
-  },
-  {
-    label: '不及格人次',
-    value: academicClassCards.value.reduce((a, g) => a + (g.failTimes || 0), 0),
-    hint: `共 ${academicClassCards.value.length} 个班有成绩`
-  }
-])
-
-const panelBars = computed(() =>
-  academicClassCards.value
-    .map(g => ({
-      label: g.className,
-      value: g.passRate === '-' ? 0 : (g.passRate || 0),
-      valueText: `${g.avgScore}分 / ${pct(g.passRate)}`
-    }))
-    .sort((a, b) => (b.value || 0) - (a.value || 0))
+  { immediate: true }
 )
 
-const panelBrief = computed(() => {
-  if (!academicClassCards.value.length) return ''
-  return `${academicClassCards.value.length} 个班 · 及格率 ${pct(academicStats.value.passRate)} · 不及格 ${academicClassCards.value.reduce((a, g) => a + (g.failTimes || 0), 0)} 人次`
-})
+const academicNavItems = computed(() => classOptions.value.map(cls => {
+  const stats = buildClassAcademicStats(classNamesOf(cls), metrics.value, ui.filterSemester)
+  return {
+    name: cls,
+    primary: stats.avgScore === '-' ? '—' : `${stats.avgScore} 分`,
+    secondary: `及格率 ${pct(stats.passRate)} · 不及格 ${stats.failTimes} 人次`
+  }
+}))
 
-// 学业班级卡片（不及格人次 + 班级加权均分 + 班级及格率）
-// 注意卡片上的及格率是"把全班记录汇总后"算的一个比例，不是"各班及格率再平均"。
-const academicClassCards = computed(() => buildAcademicClassCards(store.students, metrics.value, ui.filterSemester))
+const gpaNavItems = computed(() => classOptions.value.map(cls => {
+  const names = classNamesOf(cls)
+  const values = names.map(n => metrics.value.gpa(n, gpaSemester.value)).filter(v => v != null)
+  const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+  return {
+    name: cls,
+    primary: avg == null ? '—' : `${avg.toFixed(2)} GPA`,
+    secondary: `${values.length} 人有成绩`
+  }
+}))
+
+const zongceNavItems = computed(() => classOptions.value.map(cls => {
+  const stats = buildClassZongceStats(classNamesOf(cls), zongceMetrics.value, zongceCardTerm.value || '')
+  return {
+    name: cls,
+    primary: stats.avgTotal === '-' ? '—' : `${stats.avgTotal} 分`,
+    secondary: `最高 ${stats.maxTotal === '-' ? '—' : stats.maxTotal} · ${stats.count} 人`
+  }
+}))
+
+function selectScoreClass(name) {
+  classDrawerName.value = name
+  view.value = 'class'
+}
+
+function selectMajorRanking() {
+  view.value = 'major'
+  const first = majorList.value[0] || ''
+  if (ui.activeTab === 'zongce' && !zongceMajor.value) zongceMajor.value = first
+  else if (ui.activeTab === 'gpa' && !gpaMajor.value) gpaMajor.value = first
+  else if (ui.activeTab === 'academic' && !academicMajor.value) academicMajor.value = first
+}
 
 // 学业班级统计（当前班：人次不及格 + 加权平均分 + 及格率）
 const classAcademicStats = computed(() => buildClassAcademicStats(classNames.value, metrics.value, ui.filterSemester))
@@ -660,10 +575,6 @@ const academicMajorRows = computed(() => {
 })
 
 // ===== 绩点 GPA（满绩点 4.0） =====
-const gpaClassCards = computed(() => buildGpaClassCards(store.students, metrics.value, gpaSemester.value))
-
-const gpaStats = computed(() => buildGpaStats(store.scores, metrics.value, gpaSemester.value))
-
 const classGpaRanks = computed(() => buildRanks(
   classNames.value,
   (n) => metrics.value.gpa(n, gpaSemester.value),
@@ -688,18 +599,12 @@ const gpaMajorRows = computed(() => {
 // 早就建了索引，综测这边一直是"每个学生 × 全表 filter"，下面的卡片/排名
 // 一屏就是 240 个学生各扫一遍 500 多条。
 
-// 综测统计（按选中学期，满分 100）
-const zongceCardStats = computed(() => buildZongceCardStats(store.zongce, zongceMetrics.value, zongceCardTerm.value || ''))
-
-// 综测班级卡片
-const zongceClassCards = computed(() => buildZongceClassCards(store.students, zongceMetrics.value, zongceCardTerm.value || ''))
-
 // 综测班级统计（当前班：平均分 + 最高分，随班级内学期选择联动）
-const classZongceStats = computed(() => buildClassZongceStats(classNames.value, zongceMetrics.value, ui.classZongceTerm || ''))
+const classZongceStats = computed(() => buildClassZongceStats(classNames.value, zongceMetrics.value, zongceCardTerm.value || ''))
 
 // 综测班级排名
 const classZongceRanks = computed(() => {
-  const term = ui.classZongceTerm || ''
+  const term = zongceCardTerm.value || ''
   return buildRanks(
     classNames.value,
     (n) => zongceMetrics.value.totalFor(n, term),
@@ -714,7 +619,7 @@ const classZongceRanks = computed(() => {
 // 综测专业排名
 const zongceMajorRows = computed(() => {
   const maj = zongceMajor.value
-  const term = zongceMajorTerm.value || ''
+  const term = zongceCardTerm.value || ''
   if (!maj) return []
   return buildRanks(
     namesOfMajor(maj),
@@ -969,12 +874,31 @@ function onExamSubmit(data) {
 .score-stat__label { font-size: 13px; color: var(--text-3); }
 .filter-row { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 
-/* .score-class-grid / .score-class-card 于 2026-10-06 删除 —— 三个页签
-   （成绩 / 综测 / 绩点）此前共用这一份，现在共用 ClassGrid + ClassCard，
-   本页只传每张卡片自己的几个数。 */
-
-.back-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
-.back-bar__title { font-size: 16px; font-weight: 700; color: var(--text-1); }
+.score-master {
+  display: grid;
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.score-master__panel {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+.score-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.score-panel-head h3 { margin: 0; font-size: 18px; color: var(--text-1); }
+.score-panel-head p { margin: 4px 0 0; color: var(--text-3); font-size: 12px; }
+@media (max-width: 980px) {
+  .score-master { grid-template-columns: 1fr; }
+}
 .rank-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--card-2, #f0efec); }
 .rank-badge--top { color: var(--accent-contrast); background: var(--danger-ink, #c0392b); }
 .fail-tag { color: var(--danger-ink, #c0392b); background: rgba(217,48,48,.08); padding: 2px 8px; border-radius: 999px; font-size: 12px; }

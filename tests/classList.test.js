@@ -232,9 +232,10 @@ describe('ClassCard：能被放进 <transition mode="out-in"> 的视图里', () 
 })
 
 describe('班级卡片不再各页一份', () => {
-  const PAGES = ['Students', 'Scores', 'Discipline', 'Warnhelp']
+  // 成绩管理已改为课程视图同款的“左班级导航 + 右排名”，不再使用班级卡片。
+  const PAGES = ['Students', 'Discipline', 'Warnhelp']
 
-  it('四个页面都用共享的 ClassGrid + ClassCard', () => {
+  it('仍使用班级卡片的页面都用共享的 ClassGrid + ClassCard', () => {
     for (const p of PAGES) {
       const src = read(`views/${p}.vue`)
       expect(src, `${p}.vue 应当 import ClassCard`).toContain("import ClassCard from '../components/class/ClassCard.vue'")
