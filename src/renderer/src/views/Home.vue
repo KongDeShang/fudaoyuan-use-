@@ -17,7 +17,7 @@
     <section v-if="store.students.length === 0" class="onboard-banner">
       <div class="onboard-text">
         <div class="onboard-title">还没有学生档案？先选择一种方式开始</div>
-        <div class="onboard-desc">正式使用建议先导入名单；也可以先生成一套演示数据，2 分钟熟悉工作台。</div>
+        <div class="onboard-desc">正式使用建议先导入名单；也可以先生成一套演示数据，快速熟悉工作台。</div>
         <ol class="onboard-steps" aria-label="正式导入名单步骤">
           <li><button type="button" @click="navigate('/settings')">① 填学校与班级</button></li>
           <li><button type="button" @click="downloadStudentTemplate">② 下载模板</button></li>
@@ -36,8 +36,7 @@
       </div>
     </section>
 
-    <DemoWorkspaceCard ref="demoCardRef" @tour="openTour" />
-    <DemoTourChecklist ref="tourRef" @summary="workSummaryVisible = true" />
+    <DemoWorkspaceCard ref="demoCardRef" />
 
     <AiPromptBar v-if="aiChatOk" />
 
@@ -228,7 +227,6 @@ import { downloadSheetTemplate } from '../utils/sheetDownload'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
-import DemoTourChecklist from '../components/home/DemoTourChecklist.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 
@@ -237,7 +235,6 @@ const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)
 const demoCardRef = ref(null)
-const tourRef = ref(null)
 
 const myClasses = computed(() => managedClasses(store))
 
@@ -332,12 +329,6 @@ function openImportGuide() {
 async function focusDemoCard() {
   await nextTick()
   demoCardRef.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-}
-
-async function openTour() {
-  tourRef.value?.open?.()
-  await nextTick()
-  tourRef.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
 }
 
 onMounted(() => {

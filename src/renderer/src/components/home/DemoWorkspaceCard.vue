@@ -34,15 +34,6 @@
 
     <div class="demo-workspace-card__actions">
       <el-button
-        v-if="demoActive"
-        size="small"
-        :loading="demoBusy"
-        @click="openTour"
-      >
-        <el-icon><Guide /></el-icon>
-        查看演练清单
-      </el-button>
-      <el-button
         size="small"
         :type="demoActive ? 'warning' : 'primary'"
         :plain="demoActive"
@@ -79,7 +70,6 @@ import { useAppStore } from '../../stores/appStore'
 import { hasDemoData } from '../../utils/demoState'
 import { clearDemoWorkspace, generateDemoWorkspace } from '../../utils/demoWorkspaceFlow'
 
-const emit = defineEmits(['tour'])
 const store = useAppStore()
 const demoBusy = ref(false)
 
@@ -105,9 +95,6 @@ async function clear() {
   }
 }
 
-function openTour() {
-  emit('tour')
-}
 </script>
 
 <style scoped>

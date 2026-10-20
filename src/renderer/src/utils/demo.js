@@ -1386,10 +1386,8 @@ export function generateDemoData(store, options = {}) {
     classes: students.map(s => s.class).filter((v, i, a) => a.indexOf(v) === i).join(','),
     // 学期事项模板是演示工作区的一部分：拷贝内置 13 项，避免页面改模板时反向污染 ROUTINE_SEED。
     taskRoutines: ROUTINE_SEED.map(r => ({ ...r })),
-    // 供顶栏角标、首次引导和后续清理流程识别这是一套演示工作区。
-    demoWorkspace: true,
-    // 每次重新生成都重新展示演练清单；旧的勾选/关闭状态不应带到新演示数据里。
-    demoGuide: { dismissed: false, steps: {} }
+    // 供顶栏角标和后续清理流程识别这是一套演示工作区。
+    demoWorkspace: true
   }
 
   // 示例数据是**整体替换**（D9），不是合并：上面没生成到的集合一律清空。
@@ -1472,12 +1470,11 @@ export function clearDemoData(store) {
   // 绝不能把用户已经改过的学期事项模板悄悄删掉。
   let resetSettings = false
   if (total > 0 && store.settings && typeof store.settings === 'object') {
-    const settingsKeys = ['taskRoutines', 'demoWorkspace', 'demoGuide']
+    const settingsKeys = ['taskRoutines', 'demoWorkspace']
     if (settingsKeys.some(key => key in store.settings)) {
       const nextSettings = { ...store.settings }
       delete nextSettings.taskRoutines
       delete nextSettings.demoWorkspace
-      delete nextSettings.demoGuide
       store.settings = nextSettings
       store.markDirty('settings')
       resetSettings = true

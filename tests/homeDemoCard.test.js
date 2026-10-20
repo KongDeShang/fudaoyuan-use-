@@ -8,7 +8,7 @@ const card = read('src/renderer/src/components/home/DemoWorkspaceCard.vue')
 
 describe('首页固定演示数据管理块', () => {
   it('首页始终挂载独立管理块，顶部欢迎区不再散落按钮或警告横幅', () => {
-    expect(home).toContain('<DemoWorkspaceCard ref="demoCardRef" @tour="openTour" />')
+    expect(home).toContain('<DemoWorkspaceCard ref="demoCardRef" />')
     expect(home).toContain("import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'")
     expect(home).not.toContain('class="demo-banner"')
     expect(home).not.toContain('v-if="!store.students.length"')
@@ -32,10 +32,9 @@ describe('首页固定演示数据管理块', () => {
     expect(card).toContain('clearDemoWorkspace(store)')
   })
 
-  it('演示工作区可从管理块重新打开演练清单', () => {
-    expect(card).toContain("const emit = defineEmits(['tour'])")
-    expect(card).toContain("emit('tour')")
-    expect(card).toContain('查看演练清单')
-    expect(home).toContain('function openTour()')
+  it('管理块不再提供演练清单入口', () => {
+    expect(card).not.toContain("defineEmits(['tour'])")
+    expect(card).not.toContain('查看演练清单')
+    expect(home).not.toContain('function openTour()')
   })
 })

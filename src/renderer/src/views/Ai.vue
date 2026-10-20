@@ -49,7 +49,7 @@ const route = useRoute()
 const router = useRouter()
 
 // 装载会话（幂等，抽屉那边也会调）。面板自己也会调一次，这里不依赖挂载顺序。
-// 首页演练清单可通过 /ai?ask=... 自动问一次；发送后立刻 replace 掉参数，
+// 其他页面可通过 /ai?ask=... 自动问一次；发送后立刻 replace 掉参数，
 // 避免刷新、返回或分享链接时重复提问。
 onMounted(async () => {
   await initSession()

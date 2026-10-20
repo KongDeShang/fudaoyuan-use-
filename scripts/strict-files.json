@@ -46,7 +46,6 @@
   "src/renderer/src/utils/constants/dict.js",
   "src/renderer/src/utils/constants/duties.js",
   "src/renderer/src/utils/constants/status.js",
-  "src/renderer/src/utils/demoGuide.js",
   "src/renderer/src/utils/demoState.js",
   "src/renderer/src/utils/demoWorkspaceFlow.js",
   "src/renderer/src/utils/echartsSlim.js",

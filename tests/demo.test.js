@@ -107,7 +107,6 @@ describe('generateDemoData —— 生成前先清干净', () => {
     expect(store.settings.taskRoutines[0]).not.toBe(ROUTINE_SEED[0])
     expect(store.settings.taskRoutines.some(r => r.id === 'mine')).toBe(false)
     expect(store.settings.demoWorkspace).toBe(true)
-    expect(store.settings.demoGuide).toEqual({ dismissed: false, steps: {} })
   })
 })
 
@@ -482,7 +481,7 @@ describe('示例数据的标记与清除', () => {
     const store = freshStore()
     store.students = [{ id: 'a', name: '张三' }]
     store.tasks = [{ id: 't', title: '待办' }]
-    store.settings = { taskRoutines: mineTemplate, demoWorkspace: true, demoGuide: { seen: true } }
+    store.settings = { taskRoutines: mineTemplate, demoWorkspace: true }
     const { total } = clearDemoData(store)
     expect(total).toBe(0)
     expect(store.students).toHaveLength(1)
@@ -491,7 +490,7 @@ describe('示例数据的标记与清除', () => {
     expect(store.settings.demoWorkspace).toBe(true)
   })
 
-  it('清除演示记录时一并恢复内置学期事项模板，并清掉演示工作区引导状态', () => {
+  it('清除演示记录时一并恢复内置学期事项模板，并清掉旧版引导残留', () => {
     const store = freshStore()
     store.settings = { theme: 'dark', privacyMode: true }
     generateDemoData(store, { studentCount: 12 })
@@ -505,7 +504,6 @@ describe('示例数据的标记与清除', () => {
     expect(store.settings.privacyMode).toBe(true)
     expect(store.settings.taskRoutines).toBeUndefined()
     expect(store.settings.demoWorkspace).toBeUndefined()
-    expect(store.settings.demoGuide).toBeUndefined()
     expect(store.markDirty).toHaveBeenCalledWith('settings')
   })
 
