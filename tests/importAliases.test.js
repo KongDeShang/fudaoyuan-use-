@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   clearAliases,
   matchImportHeader,
+  matchImportHeaderDetailed,
   rememberAlias,
   userAliasesOf
 } from '../src/renderer/src/utils/importAliases.js'
@@ -80,5 +81,30 @@ describe('matchImportHeader：用户精确优先、内置兜底', () => {
   it('表头空串 / 未映射时返回 null', () => {
     expect(matchImportHeader(STUDENTS, {}, '')).toBe(null)
     expect(matchImportHeader(STUDENTS, {}, '一个完全陌生的列')).toBe(null)
+  })
+})
+
+describe('matchImportHeaderDetailed：给映射预览说明依据', () => {
+  it('内置精确命中、包含匹配、记住的叫法各有来源', () => {
+    expect(matchImportHeaderDetailed(STUDENTS, {}, '学号').method).toBe('exact')
+    expect(matchImportHeaderDetailed(STUDENTS, {}, '学生姓名（必填）').method).toBe('exact')
+    expect(matchImportHeaderDetailed(STUDENTS, {}, '学生姓名备注').method).toBe('contains')
+    const settings = rememberAlias({}, 'students', 'studentNo', '学籍号')
+    expect(matchImportHeaderDetailed(STUDENTS, settings, '学籍号')).toMatchObject({
+      field: 'studentNo',
+      method: 'remembered'
+    })
+  })
+
+  it('陌生列只给候选，不自动落成字段', () => {
+    const r = matchImportHeaderDetailed(STUDENTS, {}, '学籍码')
+    expect(r.field).toBe('')
+    expect(r.method).toBe('suggested')
+    expect(r.suggestion.field).toBe('studentNo')
+  })
+
+  it('完全陌生且没有可信候选时明确标 unmatched', () => {
+    const r = matchImportHeaderDetailed(STUDENTS, {}, '火星殖民计划')
+    expect(r).toEqual({ field: '', method: 'unmatched', suggestion: null })
   })
 })

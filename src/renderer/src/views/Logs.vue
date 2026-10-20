@@ -352,7 +352,9 @@ function undoImport(log) {
   }
   ElMessage.success(isBatchUndo(log)
     ? `已撤销这次批量修改：${r.restored} 条已还原成改前的样子`
-    : `已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`)
+    : `已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`
+      + (r.customFieldsRemoved ? `，回收 ${r.customFieldsRemoved} 个新字段` : '')
+      + (r.customFieldsKept ? `，${r.customFieldsKept} 个字段仍有数据已保留` : ''))
 }
 
 /** 这条台账是"批量修改"留下的，还是"导入"留下的 */

@@ -6,6 +6,8 @@ import {
   DEFAULT_STUDENT_COUNT
 } from './fixtures/largeWorkspace.mjs'
 import { BACKUP_COLLECTIONS } from '../src/renderer/src/utils/backup.js'
+import { parseCsvTable, mapRows } from '../src/renderer/src/utils/importer.js'
+import { mergeStudents } from '../src/renderer/src/utils/studentImport.js'
 
 describe('large workspace fixture', () => {
   it('builds 300 students across 8 classes with thousands of related records', () => {
@@ -52,5 +54,26 @@ describe('large workspace fixture', () => {
     expect(raw).not.toMatch(/\b\d{17}[\dXx]\b/)
     expect(raw).not.toMatch(/@(qq|163|126|gmail)\./i)
     expect(raw).toContain('@example.invalid')
+  })
+
+  it('can import a deterministic 300-row roster through the real importer', () => {
+    const data = buildLargeWorkspace()
+    const csv = [
+      '学号,姓名,性别,班级,专业,院系,手机号,学籍状态',
+      ...data.students.map(s => [
+        s.studentNo, s.name, s.gender, s.class, s.major, s.department, s.phone, s.status
+      ].join(','))
+    ].join('\n')
+    const table = parseCsvTable(csv)
+    const mapped = mapRows(
+      ['studentNo', 'name', 'gender', 'class', 'major', 'department', 'phone', 'status'],
+      table
+    )
+    const target = []
+    const stat = mergeStudents(target, mapped.rows, { lines: mapped.lines })
+    expect(stat.added).toBe(300)
+    expect(stat.updated).toBe(0)
+    expect(stat.skipped).toBe(0)
+    expect(target).toHaveLength(300)
   })
 })

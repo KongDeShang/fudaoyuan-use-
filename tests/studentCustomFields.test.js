@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { customFieldsOf, addCustomField } from '../src/renderer/src/utils/studentCustomFields.js'
+import {
+  customFieldsOf,
+  addCustomField,
+  stageCustomFields,
+  removeUnusedCustomFields
+} from '../src/renderer/src/utils/studentCustomFields.js'
 import { mergeRows } from '../src/renderer/src/utils/importRows.js'
 import { DATA_SHEETS, sheetAliases } from '../src/renderer/src/utils/dataSheets.js'
 import { parseCsvTable, mapTable, exportStudentsCsv } from '../src/renderer/src/utils/importer.js'
@@ -100,14 +105,14 @@ describe('接线（源码级）', () => {
   const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 
-  it('ImportDialog：认不出的列给「这是新字段」，且只在学生这张表出现', () => {
+  it('ImportDialog：认不出的列统一审批，且只在学生这张表出现', () => {
     const src = read('src/renderer/src/components/import/ImportDialog.vue')
-    expect(src).toContain('这是新字段')
+    expect(src).toContain('统一确认新字段')
     expect(src).toContain('sheet?.allowNewFields')
-    expect(src).toContain('addCustomField')
+    expect(src).toContain('stageCustomFields')
     expect(src).toContain('customFieldsOf')
-    expect(src).toContain('openNewField')
-    expect(src).toContain('confirmNewField')
+    expect(src).toContain('openNewFieldReview')
+    expect(src).toContain('confirmNewFields')
   })
 
   it('学生这张表声明了 allowNewFields（其余表不声明）', () => {
@@ -126,5 +131,33 @@ describe('接线（源码级）', () => {
     expect(src).toContain('record.customFields')
     expect(src).toMatch(/\.\.\.customFieldDefs\.value\.map\(f => f\.label\)/)
     expect(src).toMatch(/\.\.\.customFieldDefs\.value\.map\(f => \(s\.customFields && s\.customFields\[f\.key\]\) \|\| ''\)/)
+  })
+})
+
+describe('导入暂存与撤销生命周期', () => {
+  it('stageCustomFields 不修改原 settings，取消导入不会留下字段', () => {
+    const base = { studentCustomFields: [{ key: 'cf_old', label: '旧字段' }] }
+    const staged = stageCustomFields(base, ['特长', '兴趣'])
+    expect(base.studentCustomFields).toHaveLength(1)
+    expect(staged.settings.studentCustomFields).toHaveLength(3)
+    expect(staged.fields.map(f => f.label)).toEqual(['特长', '兴趣'])
+    expect(staged.createdKeys).toHaveLength(2)
+  })
+
+  it('撤销导入时回收无人引用的新字段，保留仍被手工填过值的字段', () => {
+    const settings = {
+      studentCustomFields: [
+        { key: 'cf_a', label: '特长' },
+        { key: 'cf_b', label: '兴趣' }
+      ]
+    }
+    const students = [
+      { id: 's1', customFields: { cf_a: '' } },
+      { id: 's2', customFields: { cf_b: '篮球' } }
+    ]
+    const r = removeUnusedCustomFields(settings, students, ['cf_a', 'cf_b'])
+    expect(r.removed).toEqual(['cf_a'])
+    expect(r.kept).toEqual(['cf_b'])
+    expect(customFieldsOf(r.settings).map(f => f.key)).toEqual(['cf_b'])
   })
 })

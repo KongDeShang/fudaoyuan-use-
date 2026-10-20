@@ -67,3 +67,64 @@ export function addCustomField(settings, label) {
     field
   }
 }
+
+/**
+ * 批量暂存自定义字段定义，不写 store。
+ *
+ * 导入流程需要先给列一个稳定的 key，才能预览/映射；但用户可能在确认导入前关闭
+ * 对话框。因此这里只返回“如果继续导入，settings 会变成什么”，调用方在真正落库
+ * 时才写回。`createdKeys` 用来在撤销导入时只回收本次新建、且已无人使用的定义。
+ *
+ * @param {Record<string, any>} settings
+ * @param {string[]} labels
+ * @returns {{settings:Record<string, any>, fields:{key:string,label:string}[], createdKeys:string[]}}
+ */
+export function stageCustomFields(settings, labels) {
+  let next = settings || {}
+  const before = new Set(customFieldsOf(next).map(f => f.key))
+  const fields = []
+  /** @type {string[]} */
+  const createdKeys = []
+  for (const label of Array.isArray(labels) ? labels : []) {
+    const r = addCustomField(next, label)
+    next = r.settings
+    if (!r.field) continue
+    fields.push(r.field)
+    if (!before.has(r.field.key) && !createdKeys.includes(r.field.key)) createdKeys.push(r.field.key)
+  }
+  return { settings: next, fields, createdKeys }
+}
+
+/**
+ * 撤销导入时回收“本次新建、且已经没有任何学生值引用”的字段定义。
+ *
+ * 如果导入后又有人手工往这个字段里填了值，就保留定义 —— 撤销一次导入不应该
+ * 把之后真实录入的数据抹掉。
+ *
+ * @param {Record<string, any>} settings
+ * @param {{customFields?:Record<string, any>}[]} students
+ * @param {string[]} keys
+ * @returns {{settings:Record<string, any>, removed:string[], kept:string[]}}
+ */
+export function removeUnusedCustomFields(settings, students, keys) {
+  const wanted = [...new Set((Array.isArray(keys) ? keys : []).map(String).filter(Boolean))]
+  if (!wanted.length) return { settings: settings || {}, removed: [], kept: [] }
+
+  const used = new Set()
+  for (const student of Array.isArray(students) ? students : []) {
+    const values = student && student.customFields
+    if (!values || typeof values !== 'object') continue
+    for (const key of wanted) {
+      if (String(values[key] ?? '').trim() !== '') used.add(key)
+    }
+  }
+  const removed = wanted.filter(key => !used.has(key))
+  if (!removed.length) return { settings: settings || {}, removed: [], kept: wanted }
+
+  const list = customFieldsOf(settings).filter(f => !removed.includes(f.key))
+  return {
+    settings: { ...(settings || {}), studentCustomFields: list },
+    removed,
+    kept: wanted.filter(key => used.has(key))
+  }
+}

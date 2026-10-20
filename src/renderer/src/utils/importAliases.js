@@ -18,6 +18,7 @@
  */
 import { sheetAliases } from './dataSheets'
 import { matchIn } from './importer'
+import { normalizeHeader, suggestFields } from './importMapping'
 
 const norm = (v) => String(v == null ? '' : v).trim().toLowerCase()
 
@@ -89,4 +90,54 @@ export function matchImportHeader(sheet, settings, header) {
     }
   }
   return matchIn(sheetAliases(sheet), header)
+}
+
+/**
+ * 匹配一列并说明**是怎么认出来的**。
+ *
+ * 导入对话框要在用户确认前把“原表头 → 目标字段”的依据摆清楚：
+ *   exact      —— 精确命中内置列名/同义词
+ *   remembered —— 命中用户上次亲手确认过的叫法
+ *   contains   —— 按内置同义词做了包含匹配
+ *   suggested  —— 没认出来，但有一个足够可信的候选（仍需用户确认）
+ *   unmatched  —— 完全不认识
+ *
+ * 猜测永远不自动落到 `field` 上；它只放在 `suggestion` 里，由用户点选。
+ *
+ * @param {any} sheet
+ * @param {Record<string, any>} settings
+ * @param {string} header
+ * @param {{exclude?: string[]}} [options]
+ * @returns {{field:string, method:'exact'|'remembered'|'contains'|'suggested'|'unmatched', suggestion:null|{field:string,label:string,score:number}}}
+ */
+export function matchImportHeaderDetailed(sheet, settings, header, { exclude = [] } = {}) {
+  const h = norm(header)
+  if (!h) return { field: '', method: 'unmatched', suggestion: null }
+
+  const user = userAliasesOf(settings, sheet && sheet.collection)
+  for (const [field, list] of Object.entries(user)) {
+    if (list.some(raw => norm(raw) === h)) {
+      return { field, method: 'remembered', suggestion: null }
+    }
+  }
+
+  const aliases = sheetAliases(sheet)
+  const exact = Object.entries(aliases).find(([, list]) =>
+    (list || []).some(raw => normalizeHeader(raw) === normalizeHeader(header))
+  )
+  if (exact) return { field: exact[0], method: 'exact', suggestion: null }
+
+  const contained = matchIn(aliases, header)
+  if (contained) return { field: contained, method: 'contains', suggestion: null }
+
+  const suggestion = suggestFields(header, {
+    synonyms: aliases,
+    exclude,
+    limit: 1
+  })[0] || null
+  return {
+    field: '',
+    method: suggestion ? 'suggested' : 'unmatched',
+    suggestion
+  }
 }

@@ -54,9 +54,37 @@ describe('F · 通用导入对话框', () => {
   it('对列这步是"原始表头 → 字段下拉"，且认不出的列会被点名', () => {
     expect(SRC).toMatch(/v-for="col in columns"/)
     expect(SRC).toMatch(/col\.header/)
-    expect(SRC).toMatch(/<el-select v-model="col\.field" filterable clearable/)
+    expect(SRC).toMatch(/<el-select[\s\S]*?v-model="col\.field"[\s\S]*?filterable[\s\S]*?clearable/)
     expect(SRC).toMatch(/v-for="f in fieldOptions"/)
     expect(SRC).toMatch(/unmatched/)
+  })
+
+  it('对列预览同时给出匹配依据与样例值，猜测只提示不自动生效', () => {
+    expect(SRC).toContain('matchImportHeaderDetailed')
+    expect(SRC).toContain('methodLabel(col)')
+    expect(SRC).toContain('imp-map__method')
+    expect(SRC).toContain('col.sample')
+    expect(SRC).toContain('applySuggestion(col)')
+    expect(SRC).toMatch(/suggestedField: match\.suggestion\?\.field/)
+  })
+
+  it('新字段一次审批；确认只暂存，真正导入时才落库', () => {
+    expect(SRC).toContain('统一确认新字段')
+    expect(SRC).toContain('openNewFieldReview')
+    expect(SRC).toContain('confirmNewFields')
+    expect(SRC).toContain('stageCustomFields')
+    expect(SRC).toMatch(/newFields\.stagedSettings = staged\.settings/)
+    const confirm = SRC.match(/function confirmNewFields\(\) \{[\s\S]*?\n\}/)?.[0] || ''
+    expect(confirm).toContain('stageCustomFields')
+    expect(confirm).not.toMatch(/store\.settings\s*=/)
+    expect(SRC).toMatch(/新字段定义只在真正导入时落库/)
+  })
+
+  it('预演前显示影响范围：涉及班级、写入字段、本次新字段', () => {
+    expect(SRC).toContain('impactedClasses')
+    expect(SRC).toContain('previewColumns.length')
+    expect(SRC).toContain('stagedNewFieldCount')
+    expect(SRC).toContain('本次新增')
   })
 
   it('结果这步把"没导入的列"点名出来（看着成功其实丢一列最伤人）', () => {

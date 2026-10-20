@@ -17,6 +17,7 @@ import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBa
 // 它的函数都收 store 当参数，所以这里引它不会形成循环依赖。
 import { sortClasses } from '../utils/classList'
 import { importPhotoBucket } from '../utils/photoStore'
+import { removeUnusedCustomFields } from '../utils/studentCustomFields'
 
 /**
  * 全局应用状态
@@ -755,7 +756,7 @@ const settings = ref({})
    * 的按钮走的是**同一个** `undoImportMerge`，不是一个入口一套逻辑。
    *
    * @param {string} logId 那次「导入」日志的 id
-   * @returns {{ok:boolean, reason?:string, removed?:number, restored?:number}}
+   * @returns {{ok:boolean, reason?:string, removed?:number, restored?:number, customFieldsRemoved?:number, customFieldsKept?:number}}
    */
   function restoreImport(logId) {
     const log = logs.value.find(l => l && l.id === logId)
@@ -780,6 +781,17 @@ const settings = ref({})
           : '没有可回退的内容'
       }
     }
+    let customFieldsRemoved = 0
+    let customFieldsKept = 0
+    if (u.collection === 'students' && Array.isArray(u.journal?.customFieldsCreated)) {
+      const fields = removeUnusedCustomFields(settings.value, students.value, u.journal.customFieldsCreated)
+      customFieldsRemoved = fields.removed.length
+      customFieldsKept = fields.kept.length
+      if (customFieldsRemoved) {
+        settings.value = fields.settings
+        markDirty('settings')
+      }
+    }
     markDirty(canonicalPart(u.collection))
     // 同 restoreDeleted：盖戳 → 日志页把按钮换成「已撤销」，不然再点一次只会
     // 得到一句"已经不在了"，明明成功了却看起来像没成功。
@@ -795,7 +807,13 @@ const settings = ref({})
           (r.missing ? `，另有 ${r.missing} 条已找不到` : ''),
       source: 'manual'
     })
-    return { ok: true, removed: r.removed, restored: r.restored }
+    return {
+      ok: true,
+      removed: r.removed,
+      restored: r.restored,
+      customFieldsRemoved,
+      customFieldsKept
+    }
   }
 
   /**

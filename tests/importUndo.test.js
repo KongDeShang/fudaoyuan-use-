@@ -222,6 +222,53 @@ describe('C · store.restoreImport：日志页那条路', () => {
     expect(r.reason).toContain('已经不在了')
     expect(store.logs.find(l => l.id === logId).restoredAt).toBeFalsy()
   })
+
+  it('撤销导入会回收本次新建且已无人使用的自定义字段', () => {
+    const store = useAppStore()
+    store.settings = { studentCustomFields: [{ key: 'cf_new', label: '特长' }] }
+    store.students = [{ id: 's1', name: '甲', customFields: { cf_new: '篮球' } }]
+    store.addLog({
+      module: '学生档案',
+      action: '导入',
+      source: 'import',
+      undoImport: {
+        collection: 'students',
+        journal: { addedIds: ['s1'], updated: [], customFieldsCreated: ['cf_new'] }
+      }
+    })
+    const logId = store.logs[0].id
+
+    const r = store.restoreImport(logId)
+
+    expect(r.ok).toBe(true)
+    expect(r.customFieldsRemoved).toBe(1)
+    expect(store.settings.studentCustomFields).toEqual([])
+  })
+
+  it('撤销导入不会删掉已被其他学生手工填过值的新字段', () => {
+    const store = useAppStore()
+    store.settings = { studentCustomFields: [{ key: 'cf_new', label: '特长' }] }
+    store.students = [
+      { id: 's1', name: '甲', customFields: { cf_new: '篮球' } },
+      { id: 's2', name: '乙', customFields: { cf_new: '书法' } }
+    ]
+    store.addLog({
+      module: '学生档案',
+      action: '导入',
+      source: 'import',
+      undoImport: {
+        collection: 'students',
+        journal: { addedIds: ['s1'], updated: [], customFieldsCreated: ['cf_new'] }
+      }
+    })
+    const logId = store.logs[0].id
+
+    const r = store.restoreImport(logId)
+
+    expect(r.ok).toBe(true)
+    expect(r.customFieldsKept).toBe(1)
+    expect(store.settings.studentCustomFields).toEqual([{ key: 'cf_new', label: '特长' }])
+  })
 })
 
 // ───────────────────── D · 界面接线（源码级） ─────────────────────

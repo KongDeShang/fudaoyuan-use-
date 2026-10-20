@@ -74,22 +74,43 @@
         </p>
         <div class="imp-map">
           <div v-for="col in columns" :key="col.idx" class="imp-map__row">
-            <span class="imp-map__src" :title="col.header">{{ col.header || '（空列名）' }}</span>
+            <div class="imp-map__src" :title="col.header">
+              <span class="imp-map__header">{{ col.header || '（空列名）' }}</span>
+              <span v-if="col.sample" class="imp-map__sample">例如：{{ col.sample }}</span>
+            </div>
             <span class="imp-map__arrow">→</span>
-            <el-select v-model="col.field" filterable clearable size="small" placeholder="不导入" class="imp-map__sel">
+            <el-select
+              v-model="col.field"
+              filterable
+              clearable
+              size="small"
+              placeholder="不导入"
+              class="imp-map__sel"
+              @change="onColumnFieldChange(col)"
+            >
               <el-option v-for="f in fieldOptions" :key="f.key" :label="f.label" :value="f.key" />
             </el-select>
             <div class="imp-map__actions">
               <el-button v-if="col.field" link size="small" class="imp-map__remember" @click="remember(col)">记住</el-button>
               <el-button
-                v-else-if="sheet?.allowNewFields && col.header"
+                v-else-if="suggestionFor(col)"
                 link
                 size="small"
                 type="primary"
-                @click="openNewField(col)"
-              >这是新字段</el-button>
+                @click="applySuggestion(col)"
+              >用「{{ suggestionFor(col).label }}」</el-button>
             </div>
+            <span class="imp-map__method" :class="`is-${col.mappedBy || 'unmatched'}`">{{ methodLabel(col) }}</span>
           </div>
+        </div>
+        <div v-if="newFieldCandidates.length" class="imp-newfield-banner">
+          <div>
+            <strong>有 {{ newFieldCandidates.length }} 列应用中还没有对应字段</strong>
+            <span>批准后会作为学生的自定义字段导入；不批准就不导入，也不会保存字段。</span>
+          </div>
+          <el-button v-if="sheet?.allowNewFields" size="small" type="primary" plain @click="openNewFieldReview">
+            统一确认新字段
+          </el-button>
         </div>
         <div v-if="rememberedCount" class="imp-map__remembered">
           已记住 {{ rememberedCount }} 个叫法
@@ -100,8 +121,8 @@
         </p>
         <p v-if="unmatched.length" class="imp-warn">
           还没认出来的列 —— 它们不会被导入：
-          <span v-for="(h, i) in unmatchedHints" :key="i">
-            {{ describeSuggestions(h) }}<span v-if="i < unmatchedHints.length - 1">、</span>
+          <span v-for="(c, i) in unmatchedColumns" :key="c.idx">
+            {{ describeSuggestion(c) }}<span v-if="i < unmatchedColumns.length - 1">、</span>
           </span>
         </p>
       </div>
@@ -125,6 +146,12 @@
             <span class="imp-sum__n">{{ preview.conflicts }}</span>
             <span class="imp-sum__l">冲突</span>
           </div>
+        </div>
+        <div class="imp-impact">
+          <span v-if="impactedClasses.length">涉及 {{ impactedClasses.length }} 个班</span>
+          <span>写入 {{ previewColumns.length }} 个字段</span>
+          <span v-if="stagedNewFieldCount">本次新增 {{ stagedNewFieldCount }} 个自定义字段</span>
+          <span v-if="preview.skipped">跳过 {{ preview.skipped }} 行</span>
         </div>
 
         <!-- 名单类回收表里"发下去 300 行、收回 40 条"是常态：那 260 行不是错误，
@@ -257,35 +284,45 @@
       </template>
     </el-dialog>
 
-    <!-- 批次 B：认不出的列 → 两步向导批成自定义字段（只在学生这张表出现） -->
+    <!-- 批次 B：把所有未识别列一次摆出来，逐列批准/命名；取消不落库。 -->
     <el-dialog
-      v-model="newField.open"
-      :title="newField.step === 'name' ? '新增自定义字段' : '确认新增字段'"
-      width="440px"
+      v-model="newFields.open"
+      title="确认新字段"
+      width="560px"
       append-to-body
       :close-on-click-modal="false"
-      @closed="newField.step = 'name'"
     >
-      <div v-if="newField.step === 'name'" class="imp-newfield">
+      <div class="imp-newfield">
         <p class="imp-lead">
-          「{{ newField.header }}」这一列应用里还没有对应字段。给它起个中文名，作为学生的自定义字段保存。
+          这些列应用中还没有对应字段。只有勾选并确认后，才会新增为学生的自定义字段。
+          未勾选的列不会导入，也不会保存字段定义。
         </p>
-        <el-input v-model="newField.label" placeholder="例如：特长" maxlength="20" show-word-limit />
-        <p class="imp-hint">值会落到每个学生的「自定义字段」里，之后可在学生编辑表单里维护。</p>
-      </div>
-      <div v-else class="imp-newfield">
-        <p class="imp-lead">将新增自定义字段「{{ newField.label }}」，把「{{ newField.header }}」这一列的值导入到这个字段。</p>
-        <p class="imp-hint">以后这份名单再导出时也会带上这一列；换个表头写法可以在对列里手动选它。</p>
+        <div class="imp-newfield__list">
+          <div v-for="row in newFields.rows" :key="row.idx" class="imp-newfield__row">
+            <el-checkbox v-model="row.approved">新增</el-checkbox>
+            <div class="imp-newfield__src">
+              <strong>{{ row.header }}</strong>
+              <span v-if="row.sample">例如：{{ row.sample }}</span>
+            </div>
+            <el-input
+              v-model="row.label"
+              :disabled="!row.approved"
+              placeholder="字段中文名"
+              maxlength="20"
+              show-word-limit
+            />
+          </div>
+        </div>
+        <p v-if="newFieldsError" class="imp-warn">{{ newFieldsError }}</p>
+        <p class="imp-hint">
+          同名自定义字段会复用已有定义，不重复创建。导入后可在学生编辑表单里继续维护。
+        </p>
       </div>
       <template #footer>
-        <template v-if="newField.step === 'name'">
-          <el-button @click="newField.open = false">取消</el-button>
-          <el-button type="primary" :disabled="!newField.label.trim()" @click="newField.step = 'confirm'">下一步</el-button>
-        </template>
-        <template v-else>
-          <el-button @click="newField.step = 'name'">上一步</el-button>
-          <el-button type="primary" @click="confirmNewField">确认新增</el-button>
-        </template>
+        <el-button @click="newFields.open = false">取消</el-button>
+        <el-button type="primary" :disabled="!newFieldsReady" @click="confirmNewFields">
+          确认新增 {{ approvedNewFieldCount }} 个字段
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -318,17 +355,15 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
-import { getSheet, sheetAliases, sheetFieldOptions } from '../../utils/dataSheets'
+import { getSheet, sheetFieldOptions } from '../../utils/dataSheets'
 import { readTable, mapRows } from '../../utils/importer'
-import { clearAliases, matchImportHeader, rememberAlias, userAliasesOf } from '../../utils/importAliases'
-import { addCustomField, customFieldsOf } from '../../utils/studentCustomFields'
+import { clearAliases, matchImportHeaderDetailed, rememberAlias, userAliasesOf } from '../../utils/importAliases'
+import { customFieldsOf, stageCustomFields } from '../../utils/studentCustomFields'
 import { mergeRows } from '../../utils/importRows'
 import { analyzeStudentImportConflicts, resolveConflictRows } from '../../utils/studentImport'
 import { logChangeTo } from '../../utils/operationLog'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
 import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
-// 认不出来的列名「猜一猜」（第 6 期）：只提示，不自动改映射 —— 猜错会静默写错数据
-import { suggestForHeaders, describeSuggestions } from '../../utils/importMapping'
 import {
   applyScope, countInScope, scopeLabel, scopeMatcher, scopeMissing, scopeOptions, scopeSummary
 } from '../../utils/importScope'
@@ -344,12 +379,19 @@ const store = useAppStore()
 const sheet = computed(() => getSheet(props.collection))
 const title = computed(() => `导入${sheet.value ? sheet.value.label : ''}`)
 const accept = '.csv,.xlsx,.xls,.json'
+const newFields = reactive({
+  open: false,
+  rows: [],
+  stagedSettings: null,
+  createdKeys: [],
+  error: ''
+})
 const fieldOptions = computed(() => {
   const base = sheet.value ? sheetFieldOptions(sheet.value) : []
   // 学生这张表：用户批过的自定义字段也要能选 —— 否则同一份自定义字段换个表头
   // 写法（「特长」→「才艺」）就再也对不上已有的字段了。
   if (!sheet.value?.allowNewFields) return base
-  return [...base, ...customFieldsOf(store.settings).map(f => ({ key: f.key, label: f.label }))]
+  return [...base, ...customFieldsOf(newFields.stagedSettings || store.settings).map(f => ({ key: f.key, label: f.label }))]
 })
 const templateColumns = computed(() => {
   const s = sheet.value
@@ -391,12 +433,11 @@ const fileInput = ref(null)
 const table = ref({ headers: [], rows: [], lines: [] })
 const objects = ref(null)          // JSON 那条路：本身就是记录数组，没有表头可对
 const grid = ref(null)             // 网格那条路：7 列 × 10 节的整块课表（课表模板的形状）
-const columns = reactive([])       // [{ idx, header, field }]
+// [{ idx, header, field, sample, mappedBy, autoField, suggestedField, suggestedLabel }]
+const columns = reactive([])
 const result = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
 const logId = ref('')
 const conflictChoices = reactive({})
-// 批次 B：把认不出的列批成自定义字段的两步向导
-const newField = reactive({ open: false, step: 'name', header: '', label: '', colIdx: -1 })
 
 function scopeOptionsOf(f) {
   return optionsByKey.value[f.key] || []
@@ -415,18 +456,39 @@ const rawCount = computed(() => {
   if (grid.value) return (grid.value.rows || []).length
   return table.value.rows.length
 })
-const unmatched = computed(() => columns.filter(c => !c.field).map(c => c.header))
+const unmatchedColumns = computed(() =>
+  columns.filter(c => !c.field && String(c.header || '').trim())
+)
+const unmatched = computed(() => unmatchedColumns.value.map(c => c.header))
+const newFieldCandidates = computed(() =>
+  sheet.value?.allowNewFields ? unmatchedColumns.value : []
+)
+const approvedNewFieldRows = computed(() => newFields.rows.filter(r => r.approved))
+const approvedNewFieldCount = computed(() => approvedNewFieldRows.value.length)
+const newFieldsError = computed(() => {
+  const rows = approvedNewFieldRows.value
+  if (!rows.length) return ''
+  if (rows.some(r => !String(r.label || '').trim())) return '每个要新增的字段都要填写中文名'
+  const labels = rows.map(r => String(r.label || '').trim())
+  if (new Set(labels).size !== labels.length) return '两个待新增字段不能使用同一个中文名'
+  return ''
+})
+const newFieldsReady = computed(() =>
+  approvedNewFieldCount.value > 0 && !newFieldsError.value
+)
+const stagedNewFieldCount = computed(() => newFields.createdKeys.length)
 /**
- * 没认出来的列各自带一份「大概是哪个字段」的建议（第 6 期）。
- *
- * 只说结果（「这些列不会被导入」）用户还得回 Excel 改表头重导；
- * 说一句「大概是「学号」？」他就能在下拉里直接选对。
- * 已经认掉的字段传进 exclude：同一个字段被建议两次只会让人犯嘀咕。
+ * 这份文件实际会落到哪些班。只用于确认前的“影响摘要”，不进入合并逻辑。
+ * 没有班级列的表（如纯成绩名单）就是空数组，界面不显示这一项。
  */
-const unmatchedHints = computed(() => suggestForHeaders(unmatched.value, {
-  synonyms: sheetAliases(sheet.value),
-  exclude: columns.map(c => c.field).filter(Boolean)
-}))
+const impactedClasses = computed(() => {
+  const set = new Set()
+  for (const row of resolved.value.rows || []) {
+    const name = String(row?.class || row?.className || '').trim()
+    if (name) set.add(name)
+  }
+  return [...set]
+})
 const keyHint = computed(() => {
   const s = sheet.value
   if (!s) return '学号或姓名'
@@ -444,6 +506,66 @@ const rememberedCount = computed(() => {
   const user = userAliasesOf(store.settings, props.collection)
   return Object.values(user).reduce((n, list) => n + list.length, 0)
 })
+
+/** 一列在前几行里的样例值。只做展示，不参与导入。 */
+function sampleForColumn(t, idx) {
+  for (const row of (t?.rows || []).slice(0, 8)) {
+    const value = String(row?.[idx] ?? '').trim()
+    if (value) return value.length > 28 ? value.slice(0, 28) + '…' : value
+  }
+  return ''
+}
+
+/** 这一列当前是怎么被认出来的（给映射行右侧的小标签）。 */
+function methodLabel(col) {
+  if (!col?.field) return col?.suggestedField ? '待确认建议' : '未识别'
+  if (col.mappedBy === 'remembered') return '记住的叫法'
+  if (col.mappedBy === 'exact') return '精确匹配'
+  if (col.mappedBy === 'contains') return '常用叫法'
+  if (col.mappedBy === 'suggested-accepted') return '已确认建议'
+  if (col.mappedBy === 'custom-new') return '本次新字段'
+  if (String(col.field).startsWith('cf_')) return '自定义字段'
+  return '手动指定'
+}
+
+/** 未识别列的一个可点建议；被别的列占用后就不再提示。 */
+function suggestionFor(col) {
+  const field = String(col?.suggestedField || '')
+  if (!field || col.field) return null
+  const used = new Set(columns.map(c => c.field).filter(Boolean))
+  if (used.has(field)) return null
+  return { field, label: col.suggestedLabel || field }
+}
+
+function describeSuggestion(col) {
+  const s = suggestionFor(col)
+  return s ? `${col.header}（大概是「${s.label}」？）` : col.header
+}
+
+/** 用户手动改了下拉：记录来源，下一次渲染就能显示“手动指定/已确认建议”。 */
+function onColumnFieldChange(col) {
+  if (!col) return
+  if (!col.field) {
+    col.mappedBy = ''
+    return
+  }
+  if (col.autoField && col.field === col.autoField) {
+    col.mappedBy = col.autoMethod || 'exact'
+    return
+  }
+  if (col.suggestedField && col.field === col.suggestedField) {
+    col.mappedBy = 'suggested-accepted'
+    return
+  }
+  col.mappedBy = String(col.field).startsWith('cf_') ? 'custom-new' : 'manual'
+}
+
+function applySuggestion(col) {
+  const s = suggestionFor(col)
+  if (!s) return
+  col.field = s.field
+  col.mappedBy = 'suggested-accepted'
+}
 
 /**
  * 一份文件切出来的行：三条路各切各的，出口是同一个形状 `{ rows, lines, errors }`。
@@ -564,6 +686,10 @@ function reset() {
   columns.splice(0, columns.length)
   result.value = { added: 0, updated: 0, skipped: 0, skippedRows: [] }
   logId.value = ''
+  newFields.open = false
+  newFields.rows = []
+  newFields.stagedSettings = null
+  newFields.createdKeys = []
   for (const k of Object.keys(scopeValues)) delete scopeValues[k]
   fillScopeDefaults()
   if (fileInput.value) fileInput.value.value = ''
@@ -620,30 +746,42 @@ function clearRemembered() {
   ElMessage.success('已清除本表已记住的叫法')
 }
 
-/** 批次 B：为某一列打开「这是新字段」向导，中文名先按列名预填 */
-function openNewField(col) {
-  newField.header = String(col?.header || '').trim()
-  newField.label = newField.header
-  newField.colIdx = Number(col?.idx)
-  newField.step = 'name'
-  newField.open = true
+/**
+ * 把所有未识别列一次摆出来审批。
+ *
+ * 此时**不写 settings**：只建立一份暂存定义，让映射下拉能先选到这些 key。
+ * 用户取消、关闭对话框或最终不导入，都不会留下字段定义。
+ */
+function openNewFieldReview() {
+  newFields.rows = newFieldCandidates.value.map(c => ({
+    idx: Number(c.idx),
+    header: String(c.header || '').trim(),
+    label: String(c.header || '').trim(),
+    sample: String(c.sample || ''),
+    approved: false
+  }))
+  newFields.open = true
 }
 
-/** 批次 B：确认新增 —— 建定义表、把这一列指过去、并记住这个叫法（下次自动认） */
-function confirmNewField() {
-  const label = String(newField.label || '').trim()
-  if (!label) return
-  const { settings, field } = addCustomField(store.settings, label)
-  if (!field) return
-  store.settings = settings
-  // 同名已存在时复用它的 key，不重复建（addCustomField 自己会去重）
-  const col = columns.find(c => c.idx === newField.colIdx)
-  if (col) col.field = field.key
-  // 记住「这个表头 = 这个字段」，下次同一份表自动认出来（与批次 A 同一套记忆）
-  store.settings = rememberAlias(store.settings, props.collection, field.key, newField.header)
-  store.markDirty('settings')
-  newField.open = false
-  ElMessage.success(`已新增字段「${field.label}」，这一列会作为自定义字段导入`)
+/** 确认审批：只暂存，不落 store；真正保存发生在 doImport。 */
+function confirmNewFields() {
+  if (!newFieldsReady.value) return
+  const labels = approvedNewFieldRows.value.map(r => String(r.label || '').trim())
+  const staged = stageCustomFields(newFields.stagedSettings || store.settings, labels)
+  newFields.stagedSettings = staged.settings
+  newFields.createdKeys = [...new Set([...newFields.createdKeys, ...staged.createdKeys])]
+
+  const byLabel = new Map(staged.fields.map(f => [f.label, f]))
+  for (const row of approvedNewFieldRows.value) {
+    const field = byLabel.get(String(row.label || '').trim())
+    const col = columns.find(c => Number(c.idx) === Number(row.idx))
+    if (field && col) {
+      col.field = field.key
+      col.mappedBy = 'custom-new'
+    }
+  }
+  newFields.open = false
+  ElMessage.success(`已暂存 ${approvedNewFieldCount.value} 个新字段，确认导入时才会保存`)
 }
 
 function downloadRoster() {
@@ -684,9 +822,31 @@ async function onFile(e) {
     objects.value = null
     grid.value = null
     table.value = t
-    const fields = (t.headers || []).map(h => matchImportHeader(sheet.value, store.settings, h))
     columns.splice(0, columns.length)
-    ;(t.headers || []).forEach((h, idx) => columns.push({ idx, header: String(h ?? ''), field: fields[idx] || '' }))
+    const used = new Set()
+    ;(t.headers || []).forEach((h, idx) => {
+      const match = matchImportHeaderDetailed(sheet.value, store.settings, h, { exclude: [...used] })
+      if (match.field) used.add(match.field)
+      columns.push({
+        idx,
+        header: String(h ?? ''),
+        field: match.field || '',
+        sample: sampleForColumn(t, idx),
+        mappedBy: match.field ? match.method : '',
+        autoField: match.field || '',
+        autoMethod: match.field ? match.method : '',
+        suggestedField: match.suggestion?.field || '',
+        suggestedLabel: match.suggestion?.label || ''
+      })
+    })
+    // 同一字段已经被前面的精确命中占用时，不再提示另一列“大概是它”。
+    const occupied = new Set(columns.map(c => c.field).filter(Boolean))
+    for (const col of columns) {
+      if (!col.field && occupied.has(col.suggestedField)) {
+        col.suggestedField = ''
+        col.suggestedLabel = ''
+      }
+    }
   }
 
   if (!rawCount.value) {
@@ -755,6 +915,23 @@ function doImport() {
       ...(stat.skippedRows || [])
     ]
   }
+
+  // 新字段定义只在真正导入时落库；只保存本次仍被列映射使用的定义。
+  const usedCreatedKeys = newFields.createdKeys.filter(key =>
+    columns.some(c => c.field === key)
+  )
+  if (newFields.stagedSettings) {
+    const keptDefinitions = customFieldsOf(newFields.stagedSettings).filter(f =>
+      !newFields.createdKeys.includes(f.key) || usedCreatedKeys.includes(f.key)
+    )
+    store.settings = {
+      ...store.settings,
+      studentCustomFields: keptDefinitions
+    }
+    store.markDirty('settings')
+  }
+  if (stat.undo && usedCreatedKeys.length) stat.undo.customFieldsCreated = usedCreatedKeys
+
   store.markDirty(props.collection)
   rememberMappedColumns()
 
@@ -800,7 +977,15 @@ function undo() {
     close()
     return
   }
-  ElMessage.success(`已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`)
+  ElMessage.success(
+    `已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`
+    + (r.customFieldsRemoved
+      ? `，回收 ${r.customFieldsRemoved} 个本次新建且已无引用的字段`
+      : '')
+    + (r.customFieldsKept
+      ? `，${r.customFieldsKept} 个字段仍有数据，已保留`
+      : '')
+  )
   close()
 }
 </script>
@@ -870,23 +1055,39 @@ function undo() {
 }
 .imp-map__row {
   display: grid;
-  grid-template-columns: 1fr 18px 200px auto;
+  grid-template-columns: minmax(140px, 1fr) 18px 190px auto 86px;
   align-items: center;
   gap: var(--sp-2);
   padding: 3px 0;
 }
 .imp-map__src {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   font-size: var(--fs-xs);
   color: var(--text-1);
   font-weight: var(--weight-sb);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
+.imp-map__header,
+.imp-map__sample { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-map__sample { font-size: var(--fs-2xs); font-weight: 400; color: var(--text-mute); }
 .imp-map__arrow { color: var(--text-mute); font-size: var(--fs-xs); text-align: center; }
 .imp-map__sel { width: 100%; }
 .imp-map__actions { display: flex; align-items: center; gap: var(--sp-1); flex-shrink: 0; }
 .imp-map__remember { flex-shrink: 0; }
+.imp-map__method {
+  font-size: var(--fs-2xs);
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-mute);
+}
+.imp-map__method.is-exact,
+.imp-map__method.is-remembered,
+.imp-map__method.is-contains,
+.imp-map__method.is-suggested-accepted { color: var(--success-ink); }
+.imp-map__method.is-suggested { color: var(--warn-ink); }
+.imp-map__method.is-custom-new { color: var(--accent); }
 .imp-map__remembered {
   display: flex;
   align-items: center;
@@ -896,8 +1097,49 @@ function undo() {
   color: var(--text-3);
 }
 
-/* 批次 B：新增自定义字段的两步向导 */
+/* 批次 B：新字段统一审批 */
 .imp-newfield { display: flex; flex-direction: column; gap: var(--sp-3); }
+.imp-newfield-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+.imp-newfield-banner strong { display: block; font-size: var(--fs-xs); color: var(--text-1); }
+.imp-newfield-banner span { display: block; margin-top: 2px; font-size: var(--fs-2xs); color: var(--text-3); }
+.imp-newfield__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.imp-newfield__row {
+  display: grid;
+  grid-template-columns: 66px minmax(120px, 1fr) 190px;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.imp-newfield__src { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.imp-newfield__src strong { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imp-newfield__src span { font-size: var(--fs-2xs); color: var(--text-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.imp-impact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: calc(var(--sp-2) * -1);
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+}
 
 /* 预演：新增 / 更新 / 跳过 / 冲突 */
 .imp-sum {
