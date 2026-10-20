@@ -113,7 +113,9 @@
         </div>
       </div>
 
-      <div v-for="msg in messages" :key="msg.id" class="chat-msg" :class="[`chat-msg--${msg.role}`, {
+      <template v-for="(msg, msgIndex) in messages" :key="msg.id">
+      <div v-if="isTurnStart(msg, msgIndex)" class="chat-turn-time">{{ msg.time }}</div>
+      <div class="chat-msg" :class="[`chat-msg--${msg.role}`, {
         'chat-msg--hit': isHit(msg),
         'chat-msg--muted': searching && searchQuery.trim() && !isHit(msg)
       }]" :data-mid="msg.id">
@@ -533,16 +535,15 @@
                 </template>
               </el-dropdown>
             </div>
-            <div class="chat-msg__time">{{ msg.time }}</div>
           </div>
         </div>
 
         <!-- 用户消息：还是原来那个单气泡 -->
         <div v-else class="chat-msg__content">
           <div class="chat-msg__text">{{ displayText(msg.content) }}</div>
-          <div class="chat-msg__time">{{ msg.time }}</div>
         </div>
       </div>
+      </template>
 
       <div v-if="busy" class="chat-msg chat-msg--assistant">
         <div class="chat-msg__avatar chat-msg__avatar--assistant">
@@ -1415,6 +1416,15 @@ function isHit(msg) {
   return !!msg && msgText(msg).toLowerCase().includes(q)
 }
 
+/** 时间只在一轮对话的第一条消息上方出现一次。 */
+function isTurnStart(msg, index) {
+  if (!msg || !msg.time) return false
+  if (index === 0) return true
+  const prev = messages.value[index - 1]
+  if (msg.turnId != null && prev && prev.turnId != null) return msg.turnId !== prev.turnId
+  return msg.role === 'user' && prev && prev.role !== 'user'
+}
+
 function jumpTo(i) {
   const idx = hits.value[i]
   if (idx == null) return
@@ -1590,9 +1600,9 @@ async function openReport (msg) {
   animation: welcome-fade-in 0.5s var(--ease) both}
 .ai-panel--compact .chat-welcome { padding: 20px 8px; }
 @keyframes welcome-fade-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-.chat-welcome__title { font-size: 20px; font-weight: 700; color: var(--text-1); margin-bottom: 8px; }
+.chat-welcome__title { font-size: 18px; font-weight: 700; color: var(--text-1); margin-bottom: 8px; }
 .chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.6; margin-bottom: 16px; }
-.ai-panel--compact .chat-welcome__desc { font-size: 13px; margin-bottom: 10px; }
+.ai-panel--compact .chat-welcome__desc { font-size: 14px; margin-bottom: 10px; }
 .chat-welcome__examples {
   display: flex;
   flex-wrap: wrap;
@@ -1618,7 +1628,7 @@ async function openReport (msg) {
   display: inline-block;
   margin: -6px 0 12px; padding: 0;
   border: 0; background: transparent;
-  font-size: 13px; color: var(--accent); cursor: pointer;
+  font-size: 14px; color: var(--accent); cursor: pointer;
 }
 .chat-welcome__last:hover { text-decoration: underline; }
 .chat-welcome__memory {
@@ -1672,12 +1682,12 @@ async function openReport (msg) {
   cursor: pointer;
 }
 .chat-welcome__proactive-title {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-1);
 }
 .chat-welcome__proactive-detail {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-3);
   line-height: 1.5;
 }
@@ -1688,7 +1698,7 @@ async function openReport (msg) {
   border: 0;
   background: transparent;
   color: var(--text-mute);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 .chat-welcome__proactive-dismiss:hover { color: var(--text-2); text-decoration: underline; }
@@ -1697,7 +1707,7 @@ async function openReport (msg) {
   display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
   margin-bottom: 16px; padding: 8px 12px; border-radius: var(--r-sm);
   background: var(--warn-soft); border: 1px solid var(--warn-line);
-  font-size: 13px; color: var(--warn-ink);
+  font-size: 14px; color: var(--warn-ink);
 }
 
 .chat-msg { display: flex; gap: 12px; animation: chat-msg-in 0.3s var(--ease) both; }
@@ -1764,7 +1774,7 @@ async function openReport (msg) {
    依据（其余行）：14px，左侧细竖线串成列表 —— 多行依据不再是一坨平铺文字，
    每一条都看得见边界。字号只用 16/14 两档，层级靠字重、字色、竖线与数字拉。 */
 .ans-lead {
-  font-size: 16px; font-weight: 600; color: var(--text-1);
+  font-size: 15px; font-weight: 600; color: var(--text-1);
   line-height: 1.65;
 }
 .ans-line {
@@ -1804,7 +1814,7 @@ async function openReport (msg) {
    自己不写 margin —— 同一枚标签在纵向排与横向排里各写一遍 margin，
    就是两处迟早对不上的样式。 */
 .ans-sec {
-  font-size: 11px; font-weight: 500; color: var(--text-3);
+  font-size: 12px; font-weight: 500; color: var(--text-3);
   letter-spacing: 0.04em;
 }
 
@@ -1817,7 +1827,7 @@ async function openReport (msg) {
 }
 .ans-label {
   display: flex; align-items: center; gap: 4px; margin-bottom: 4px;
-  font-size: 11px; font-weight: 600; color: var(--text-3);
+  font-size: 12px; font-weight: 600; color: var(--text-3);
 }
 .ans-block--authority .ans-label { color: var(--accent); }
 .ans-label__hint { font-weight: 400; color: var(--text-mute); }
@@ -1832,7 +1842,7 @@ async function openReport (msg) {
 }
 .ans-block--narration .ans-label { color: var(--text-3); }
 /* 润色那一行里的「停止」：跟着标签的字号走，别用按钮的默认尺寸把这行撑高 */
-.ans-stop { margin-left: auto; font-size: 11px; height: auto; padding: 0; }
+.ans-stop { margin-left: auto; font-size: 12px; height: auto; padding: 0; }
 /* 转圈：图标自带 svg，用 CSS 转它就行，不必引 el-loading 那套整页遮罩 */
 .ans-spin { animation: ans-spin 1s linear infinite; }
 @keyframes ans-spin { to { transform: rotate(360deg); } }
@@ -1840,7 +1850,7 @@ async function openReport (msg) {
 /* AI 比对徽标（模块 A）：小号胶囊，放结论标签同一行，不另起一行占地方 */
 .ans-badge {
   margin-left: 2px; padding: 0 7px; border-radius: 999px;
-  font-size: 10px; font-weight: 500; line-height: 18px;
+  font-size: 12px; font-weight: 500; line-height: 18px;
 }
 /* 四条来源徽标的样式（--plan/--query/--agent/--rule）随徽标一起删掉了：
    没有元素再用它们。留着只会让人以为"这一版还在标来源"。 */
@@ -1872,8 +1882,13 @@ async function openReport (msg) {
   display: flex; align-items: center; justify-content: space-between;
   gap: 12px; margin-top: 4px;
 }
-.chat-msg__time { font-size: 12px; color: var(--text-mute); }
-.chat-msg--user .chat-msg__time { text-align: right; }
+.chat-turn-time {
+  align-self: center;
+  padding: 2px 0 6px;
+  font-size: 12px;
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+}
 /* 复制/更多操作等按钮：平时隐藏，鼠标悬停消息或键盘聚焦到按钮上才显现 ——
    它们不是每条都要用的东西，需要时就在那儿，不悬停时让正文保持干净。
    focus-within 保证纯键盘用户 Tab 进来也能看见（不能只靠 hover）。 */
@@ -1915,7 +1930,7 @@ async function openReport (msg) {
    （见 answerLayout 的 coveredByRow），藏掉它就是让界面对不上自己的话。
    多意图时三张卡标题逐字相同，这一枚小字是唯一分得开它们的东西。 */
 .ans-card__metric {
-  padding: 0 6px; border-radius: 999px; font-size: 10px; line-height: 16px;
+  padding: 0 6px; border-radius: 999px; font-size: 12px; line-height: 16px;
   color: var(--text-3); background: var(--bg-sunken, rgba(0,0,0,.03));
   border: 1px solid var(--line, #eee);
 }
@@ -1939,7 +1954,7 @@ async function openReport (msg) {
 /* 名次列：「1」「2」这类序号。它**必须画出来** —— 正文里那个行首序号
    （`1. 张伟 88.5 分`）正是靠它才敢省掉（见 answerLayout 的 coveredByRow）。 */
 .ans-card__rank {
-  justify-self: end; font-size: 11px; color: var(--text-3);
+  justify-self: end; font-size: 12px; color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 /* 名字格：主行是姓名，底下可以再挂一行样本量。两行同属一格，
@@ -1951,7 +1966,7 @@ async function openReport (msg) {
 }
 /* 样本量（「3 个班」「2 条」）。比名字再淡一档：它是"这个数是怎么算出来的"
    里的分母，读者第二眼才需要它。同样不许藏 —— 正文那一行的抑制依据里有它。 */
-.ans-card__meta { font-size: 10px; color: var(--text-mute); white-space: nowrap; }
+.ans-card__meta { font-size: 12px; color: var(--text-mute); white-space: nowrap; }
 /* 轨道用 --line-strong：它要说明的是"满格到这里"，看不见就白画 ——
    第一版用的 --line-2 量出来是 #f0f0f0 铺在 #fafafa 的卡上（深色下
    0.05 铺在 0.06 上），两个主题里轨道和卡面几乎同色，
@@ -1990,35 +2005,35 @@ async function openReport (msg) {
   background: var(--accent); transition: height 0.25s var(--ease, ease);
 }
 .ans-card__collabel {
-  position: absolute; bottom: -14px; font-size: 10px; color: var(--text-3);
+  position: absolute; bottom: -14px; font-size: 12px; color: var(--text-3);
   white-space: nowrap;
 }
 .ans-card__delta {
   margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line, #eee);
   font-size: 12px; color: var(--text-2); overflow-wrap: break-word;
 }
-.ans-card__note { margin-top: 4px; font-size: 11px; color: var(--text-mute); }
+.ans-card__note { margin-top: 4px; font-size: 12px; color: var(--text-mute); }
 /* 模块导出的完整 CSV 在气泡里只留一行说明（正文里那份 CSV 一行都不进 DOM） */
 .ans-card__csv { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .ans-card__csv-rows {
   font-size: 12px; font-weight: 600; color: var(--text-1);
   font-variant-numeric: tabular-nums;
 }
-.ans-card__csv-hint { font-size: 11px; color: var(--text-mute); }
+.ans-card__csv-hint { font-size: 12px; color: var(--text-mute); }
 
 /* P5 数字口径说明：结论块底部一行小字卡，hover/点击看口径 */
 .ans-caliber {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line);
 }
-.ans-caliber__label { font-size: 11px; color: var(--text-3); margin-right: 2px; }
+.ans-caliber__label { font-size: 12px; color: var(--text-3); margin-right: 2px; }
 .ans-caliber__chip {
-  cursor: help; font-size: 11.5px; color: var(--text-2);
+  cursor: help; font-size: 12px; color: var(--text-2);
   padding: 1px 8px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--card-2);
 }
 .ans-caliber__chip:hover { color: var(--accent); border-color: var(--accent); }
-.ans-caliber__body { font-size: 12.5px; line-height: 1.6; color: var(--text-1); }
+.ans-caliber__body { font-size: 12px; line-height: 1.6; color: var(--text-1); }
 
 
 /* 批次 7：相关页面收成气泡右下角一个极小 ↗，hover / 键盘聚焦才展开。
@@ -2026,7 +2041,7 @@ async function openReport (msg) {
 .ans-refs-hover { position: absolute; right: 36px; bottom: 4px; }
 .ans-refs-hover__btn {
   border: 0; background: transparent; padding: 2px 5px;
-  font-size: 13px; line-height: 1; color: var(--text-mute);
+  font-size: 14px; line-height: 1; color: var(--text-mute);
   cursor: pointer; border-radius: 6px;
   opacity: 0; transition: opacity .15s ease;
 }
@@ -2056,7 +2071,7 @@ async function openReport (msg) {
   width: 20px; height: 20px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 6px; background: transparent;
-  color: var(--text-mute); font-size: 13px; cursor: pointer;
+  color: var(--text-mute); font-size: 14px; cursor: pointer;
   opacity: .45;
   transition: opacity .15s ease, background .15s ease, color .15s ease;
 }
@@ -2103,12 +2118,12 @@ async function openReport (msg) {
 .write-card__head .el-icon { color: var(--accent); }
 .write-card__meta {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px;
-  margin: 6px 0 8px; font-size: 11.5px; color: var(--text-3);
+  margin: 6px 0 8px; font-size: 12px; color: var(--text-3);
 }
 .write-card__risk { color: var(--warn-ink); }
 .write-card__badge {
   margin-left: auto; padding: 1px 8px; border-radius: 999px;
-  font-size: 11px; font-weight: 500; color: var(--accent);
+  font-size: 12px; font-weight: 500; color: var(--accent);
   background: var(--accent-line);
 }
 .write-card--done .write-card__badge { color: var(--success-ink); background: var(--ok-soft, #f6ffed); }
@@ -2129,7 +2144,7 @@ async function openReport (msg) {
   display: flex; align-items: baseline; gap: 6px;
   margin-top: 10px;
 }
-.ans-next__label { font-size: 10px; color: var(--text-mute); letter-spacing: .04em; }
+.ans-next__label { font-size: 12px; color: var(--text-mute); letter-spacing: .04em; }
 .ans-next__link {
   border: 0; background: transparent; padding: 0;
   font: inherit; font-size: 12px; color: var(--accent);
@@ -2146,7 +2161,7 @@ async function openReport (msg) {
 }
 .ans-sources-trigger {
   border: 0; background: transparent; padding: 0;
-  color: var(--text-mute); font: inherit; font-size: 10.5px;
+  color: var(--text-mute); font: inherit; font-size: 12px;
   cursor: pointer;
 }
 .ans-sources-trigger:hover { color: var(--accent); text-decoration: underline; }
@@ -2157,9 +2172,9 @@ async function openReport (msg) {
 }
 .ans-sources-pop__title { font-size: 12px; color: var(--text-2); }
 .ans-sources__group { display: flex; flex-direction: column; gap: 2px; }
-.ans-sources__item { font-size: 11.5px; color: var(--text-3); }
+.ans-sources__item { font-size: 12px; color: var(--text-3); }
 .ans-sources__snippets { margin: 0; padding-left: 14px; }
-.ans-sources__snippets li { font-size: 11.5px; color: var(--text-mute); line-height: 1.5; overflow-wrap: break-word; }
+.ans-sources__snippets li { font-size: 12px; color: var(--text-mute); line-height: 1.5; overflow-wrap: break-word; }
 
 /* 答不上来时的档位提示（批次 4）。原来是一个虚线主色底的"按钮块"，
    压迫感太强；现在压成气泡底部一行淡字 + 一个小链接，像"顺带提一句"。 */
@@ -2180,7 +2195,7 @@ async function openReport (msg) {
   border-radius: 12px; border-bottom-left-radius: 4px;
   background: var(--card-2, #fafafa);
 }
-.typing-indicator__text { font-size: 13px; color: var(--text-2); }
+.typing-indicator__text { font-size: 14px; color: var(--text-2); }
 .typing-indicator__dots { display: flex; gap: 4px; flex: 0 0 auto; }
 .typing-indicator__dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--text-mute); animation: typing 1.4s infinite; }
 .typing-indicator__dots span:nth-child(2) { animation-delay: 0.2s; }
@@ -2341,7 +2356,7 @@ async function openReport (msg) {
   border-bottom: 1px solid var(--line-2);
 }
 .ans-workbench__eyebrow {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .08em;
   color: var(--text-mute);
 }
@@ -2385,7 +2400,7 @@ async function openReport (msg) {
 }
 .ans-workbench__link {
   color: var(--accent);
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: none;
   cursor: pointer;
 }
@@ -2395,7 +2410,7 @@ async function openReport (msg) {
 .ans-workbench__empty {
   padding: 22px 0;
   color: var(--text-mute);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* ③ 助手正文：提要一行略大，明细松行高（中文 1.75 比 1.5 好读得多） */
@@ -2407,7 +2422,7 @@ async function openReport (msg) {
   padding: 0;
 }
 .ans-block--authority .chat-msg__text { max-width: 700px; font-size: 15px; line-height: 1.75; }
-.ans-block--authority .ans-lead { font-size: 16px; font-weight: 600; line-height: 1.6; }
+.ans-block--authority .ans-lead { font-size: 15px; font-weight: 600; line-height: 1.6; }
 
 /* ④ 输入条：贴底的圆角框，聚焦时只加深描边（不要发光） */
 .chat-input {
@@ -2489,7 +2504,7 @@ async function openReport (msg) {
 .ans-original { margin-top: 10px; }
 .ans-original > summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-3, #888);
   padding: 2px 0;
   list-style: none;
@@ -2507,13 +2522,13 @@ async function openReport (msg) {
   border: 1px dashed var(--line, #e5e5e5);
 }
 .ans-live__label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-mute);
   margin-bottom: 4px;
 }
 .ans-live__text {
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.65;
   color: var(--text-2);
   white-space: pre-wrap;

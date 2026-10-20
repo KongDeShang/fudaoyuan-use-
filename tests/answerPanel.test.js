@@ -75,7 +75,7 @@ describe('① 面板：正文逐行分档，读的是 shown', () => {
 
   it('三档字号真的落在样式里（提要最重、明细次之、数字强调）', () => {
     const lead = rule(PANEL_SRC, '.ans-lead')
-    expect(lead).toContain('font-size: 16px')
+    expect(lead).toContain('font-size: 15px')
     expect(lead).toContain('font-weight: 600')
     expect(lead).toContain('color: var(--text-1)')
 
