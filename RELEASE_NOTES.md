@@ -1,31 +1,25 @@
-# 辅导员工作平台 v2.11.0 发布说明
+# 辅导员工作平台 v2.11.1 发布说明
 
-- 版本：2.11.0
-- 构建时间：2026/10/20 21:54:43
+- 版本：2.11.1
+- 构建时间：以最终安装包构建时间为准
 
 ## 安装包
-- 不含模型：edu-workbench-2.11.0-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.11.1-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 成绩管理新增课程视图：左侧课程列表、右侧班级学生成绩明细，可按学期、班级和关键词筛选，缺分与不及格可直接定位
-- 新增课程主数据：课程代码、学期、覆盖班级、学分、考核方式、平时/期末占比与满分统一维护；同名不同代码、跨学期同名课程不会自动串档
-- 旧数据自动升级：从现有成绩和课表生成课程并回填关联；学分冲突进入待审核，旧分数、考试名称、日期和备注保持不变
-- 平时分、期末分、自动总评、手工修正与批量录入；权重变化先显示影响，只有用户明确选择时才重算自动总评
-- 课程学分成为全站唯一主数据：GPA、加权均分、排名、学业预警、学生档案、课表显示与 AI 回答同步使用
-- 课程维护加入低风险保护：有成绩的课程不能硬删除；合并同时处理课程、成绩和课表，并可从操作日志整体撤销
-- 批量导入新增课程模板，成绩模板支持课程代码、平时分、期末分与总评；导入时可审批新建待审核课程，撤销会同时回退课程与成绩
-- 课程视图支持导出课程清单与单门课程成绩；数据质量中心新增课程缺学期、学分待确认、权重异常、成绩未关联和超满分检查
-- AI 助手可查课程整体情况、学生课程分项成绩和课程学分；“修改课程设置”使用确认卡展示原值与新值，删除、归档、合并不开放给 AI 直接执行
-- 课程搜索接入命令面板和成绩页快捷问法；演示数据增加分项制课程样例，生成与清除均覆盖课程集合
+- 学业成绩、综测成绩和绩点 GPA 统一为与课程视图一致的左侧班级导航 + 右侧排名布局，不再铺班级卡片墙
+- 左侧班级导航直接显示对应视图的关键概览：学业均分与不及格、综测平均分与最高分、绩点平均分与有效人数
+- 专业排名保留为左侧独立入口；切换学业/综测/绩点页签时自动回到班级排名，避免停留在上一页签的专业模式
+- 窄屏下自动切换为上下布局；本次只调整界面呈现，不改变成绩、综测、绩点和排名口径
 
 ## 更新源（GitHub Releases）
 把 **安装包 + latest.yml + .blockmap** 三样一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.11.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.11.0-setup.exe release/latest.yml release/edu-workbench-2.11.0-setup.exe.blockmap
+gh release create v2.11.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.11.1-setup.exe release/latest.yml release/edu-workbench-2.11.1-setup.exe.blockmap
 ```
 
 - 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；
