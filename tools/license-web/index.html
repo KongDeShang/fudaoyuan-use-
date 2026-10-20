@@ -623,6 +623,10 @@
     if (inp.disabled) {
       inp.disabled = false
       this.classList.remove('primary')
+      if (inp.value === PERM_EXP) {
+        var d = new Date(); d.setMonth(d.getMonth() + 6)
+        inp.value = toLocalDate(d)
+      }
     } else {
       inp.value = PERM_EXP
       inp.disabled = true
