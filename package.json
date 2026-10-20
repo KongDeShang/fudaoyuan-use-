@@ -13,6 +13,7 @@
         "verify:package": "node scripts/verify-package.mjs",
         "check:license-keys": "node scripts/check-license-keys.js",
         "license": "node tools/license-console/cli.mjs",
+        "license:web": "node tools/license-web/server.mjs",
         "release": "node scripts/release.js",
         "electron:build": "vite build && electron-builder --config electron-builder.yml",
         "electron:build:win": "vite build && electron-builder --config electron-builder.yml --win && npm run verify:package -- release",
