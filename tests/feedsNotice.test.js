@@ -171,7 +171,7 @@ describe('接上真的通知中心：同一批推两次，铃铛里只有一条'
 
     const top = center.listNotifications()[0]
     expect(top.type).toBe('feeds')
-    expect(top.unread).toBe(true)
+    expect(top.readAt).toBeNull()
     expect(top.route).toBe('/feeds')
   })
 })

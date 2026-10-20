@@ -59,7 +59,6 @@
         :width="360"
         trigger="click"
         popper-class="notify-popover"
-        @show="onPanelOpen"
       >
         <template #reference>
           <el-badge :value="badgeCount" :hidden="badgeCount === 0" :max="99" class="notify-badge">
@@ -72,8 +71,18 @@
         </template>
         <div class="notify-panel">
           <div class="notify-panel__head">
-            <span>通知<template v-if="newCount"> · <span class="notify-panel__new">{{ newCount }} 条新</span></template></span>
-            <el-button link size="small" @click="onAckAll">全部已读</el-button>
+            <span>
+              通知
+              <span v-if="badgeCount" class="notify-panel__new"> · {{ badgeCount }} 条未读</span>
+              <span v-if="pendingTotal" class="notify-panel__pending"> · {{ pendingTotal }} 条待处理</span>
+            </span>
+            <div class="notify-panel__actions">
+              <el-button link size="small" @click="onlyUnread = !onlyUnread">
+                {{ onlyUnread ? '看全部' : '只看未读' }}
+              </el-button>
+              <el-button link size="small" :disabled="!badgeCount" @click="onAckAll">全部已读</el-button>
+              <el-button v-if="readTotal" link size="small" @click="onClearRead">清空已读</el-button>
+            </div>
           </div>
           <div class="notify-panel__list">
             <template v-if="items.length">
@@ -81,17 +90,28 @@
                 v-for="n in items"
                 :key="n.id"
                 class="notify-item"
-                :class="{ 'notify-item--unread': isNew(n) }"
+                :class="{ 'notify-item--unread': isUnread(n), 'notify-item--resolved': n.resolvedAt }"
                 v-activate @click="onOpen(n)"
               >
                 <el-icon :size="16" class="notify-item__icon" aria-hidden="true">
                   <component :is="iconOf(n.type)" />
                 </el-icon>
                 <div class="notify-item__body">
-                  <div class="notify-item__title">{{ n.title }}</div>
+                  <div class="notify-item__titleline">
+                    <span class="notify-item__title">{{ n.title }}</span>
+                    <span v-if="n.resolvedAt" class="notify-item__state">已处理</span>
+                    <span v-else-if="n.readAt" class="notify-item__state">已读待处理</span>
+                  </div>
                   <div class="notify-item__desc">{{ n.body }}</div>
                   <div class="notify-item__time">{{ relTime(n.at) }}</div>
                 </div>
+                <el-button
+                  v-if="!n.resolvedAt"
+                  link
+                  size="small"
+                  class="notify-item__resolve"
+                  @click.stop="onResolve(n)"
+                >标记已处理</el-button>
                 <!-- 「这一条是这次打开才变新的」那枚圆点。
                      这里原来写的是 `<el-icon><CircleFilled /></el-icon>` —— 而
                      @element-plus/icons-vue 里**没有**叫 CircleFilled 的图标（只有
@@ -99,10 +119,10 @@
                      el-icon 什么都没画出来，还不报错、只在控制台留一句
                      "Failed to resolve component"。用一个自己画的点，就不必再赌
                      图标名存在：任何名字写错都只会在控制台悄悄消失。 -->
-                <span v-if="isNew(n)" class="notify-item__dot" aria-hidden="true" />
+                <span v-if="isUnread(n)" class="notify-item__dot" aria-hidden="true" />
               </div>
             </template>
-            <div v-else class="notify-empty">暂无通知</div>
+            <div v-else class="notify-empty">{{ onlyUnread ? '没有未读通知' : '暂无通知' }}</div>
           </div>
         </div>
       </el-popover>
@@ -139,7 +159,10 @@ import { visibleByTier } from '../../features/useFeature'
 import { applyPref, watchSystem, useDarkState } from '../../utils/theme'
 import { useAppStore } from '../../stores/appStore'
 import { hasDemoData } from '../../utils/demoState'
-import { listNotifications, unreadCount, ackAll, ackOne, markAllSeen, onNotifyChange } from '../../utils/notifyCenter'
+import {
+  listNotifications, unreadCount, pendingCount, readCount,
+  markAllRead, markRead, markResolved, clearRead, onNotifyChange
+} from '../../utils/notifyCenter'
 import { previousPagePath } from '../../utils/navigationHistory'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
 import TrialBadge from './TrialBadge.vue'
@@ -196,26 +219,20 @@ function goBackPage() {
 // 两个都必须读：少读一个的表现是"点全部已读后角标没了，列表里的未读圆点还在"；
 // 而一个都不接订阅的表现是"会话中新命中的预警永远不冒出来"。
 const tick = ref(0)
-const items = computed(() => (tick.value, listNotifications()))
+const onlyUnread = ref(false)
+const items = computed(() => (tick.value, listNotifications({ onlyUnread: onlyUnread.value })))
 const badgeCount = computed(() => (tick.value, unreadCount()))
+const pendingTotal = computed(() => (tick.value, pendingCount()))
+const readTotal = computed(() => (tick.value, readCount()))
 
 let stopNotifyWatch = null
 onMounted(() => { stopNotifyWatch = onNotifyChange(() => { tick.value++ }) })
 onBeforeUnmount(() => stopNotifyWatch?.())
 
-/**
- * 本次打开面板时"还是新的"的那几条（打开那一刻未读的 id）。
- *
- * 面板打开会 ackAll 清角标，清完 unread 全是 false —— 只靠 n.unread 的话
- * 列表一渲染就不分新旧。这里把 open 时的未读 id 记住，让粗体与圆点在
- * 本次打开期间继续标着（审查 D1）。点掉某条 / 点"全部已读"就把它移出。
- * 不订阅 notifyCenter 的话，这个数组在下次打开前不会自己更新。
- */
-const newlyIds = ref([])
-function isNew (n) {
-  return n.unread || newlyIds.value.includes(n.id)
+/** 未读 = 还没看过，且没有处理完。已读待处理仍会留在列表里。 */
+function isUnread (n) {
+  return !n.readAt && !n.resolvedAt
 }
-const newCount = computed(() => newlyIds.value.length)
 
 function iconOf (type) {
   if (type === 'alert') return 'Warning'
@@ -239,34 +256,29 @@ function relTime (iso) {
 }
 
 function onOpen (n) {
-  if (n.unread) { ackOne(n.id); tick.value++ }
-  // 点过的那条不再是"新的"：圆点随点击消失
-  if (newlyIds.value.includes(n.id)) {
-    newlyIds.value = newlyIds.value.filter(id => id !== n.id)
-  }
+  // 点开只算"看过"，不算"处理完"：预警仍在时，列表里继续保留"已读待处理"。
+  if (markRead(n.id)) tick.value++
   if (n.route) router.push(n.route)
 }
 
 function onAckAll () {
-  ackAll()
-  newlyIds.value = []
+  markAllRead()
   tick.value++
 }
 
 /**
- * 打开面板即视为已读：角标清零（P2），逐条点击时也已读（onOpen 里 ackOne）。
+ * v2.8：**打开面板不再自动全部已读**。
  *
- * 但"清零"不该顺手把列表里的新旧差别也抹掉：ackAll 之后每条都 unread=false，
- * 首次渲染时粗体与圆点一个都不剩，看不出哪条是刚冒出来的（审查 D1）。
- * 所以把**清零前**的未读 id 留下来，本次打开期间继续标它们。
+ * 旧行为让角标在用户只是瞄一眼时就清零，之后很容易忘记还有预警没处理。
+ * 现在只有明确的「全部已读」才清角标；每条点开也只标记已读，处理/解除要单独点。
  */
-function onPanelOpen () {
-  if (unreadCount() > 0) {
-    newlyIds.value = markAllSeen()
-    tick.value++
-  } else {
-    newlyIds.value = []
-  }
+function onResolve (n) {
+  if (markResolved(n.id)) tick.value++
+}
+
+function onClearRead () {
+  clearRead()
+  tick.value++
 }
 
 function handleThemeChange(pref) {
@@ -347,9 +359,11 @@ function handleThemeChange(pref) {
   align-items: center;
   justify-content: space-between;
   padding: 4px 2px 10px;
+  gap: 8px;
   font-size: 14px;
   font-weight: 600;
 }
+.notify-panel__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
 .notify-panel__list {
   max-height: 380px;
@@ -363,6 +377,7 @@ function handleThemeChange(pref) {
   font-weight: 400;
   color: var(--el-color-primary);
 }
+.notify-panel__pending { font-size: 12px; font-weight: 400; color: var(--text-3, #8a8a8a); }
 
 .notify-item {
   display: flex;
@@ -376,6 +391,7 @@ function handleThemeChange(pref) {
 .notify-item:hover {
   background: var(--card-2);
 }
+.notify-item--resolved { opacity: 0.66; }
 .notify-item--unread .notify-item__title {
   font-weight: 600;
 }
@@ -394,6 +410,14 @@ function handleThemeChange(pref) {
   font-size: 13px;
   color: var(--text-1, #1a1a1a);
 }
+.notify-item__titleline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.notify-item__state {
+  flex: none; padding: 1px 5px; border-radius: 999px;
+  font-size: 10px; line-height: 1.5; color: var(--text-3, #8a8a8a);
+  background: var(--card-2);
+}
+.notify-item--unread .notify-item__state { color: var(--warn-ink); background: var(--warn-soft); }
+.notify-item__resolve { flex: none; margin-top: 2px; font-size: 12px; }
 .notify-item__desc {
   font-size: 12px;
   color: var(--text-3, #8a8a8a);

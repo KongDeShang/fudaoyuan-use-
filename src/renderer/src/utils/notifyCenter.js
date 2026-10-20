@@ -29,12 +29,39 @@ const CAP = 60
 
 let notifications = load()
 
+/**
+ * v2.8 数据模型：`readAt` 与 `resolvedAt` 分开。
+ *   · readAt    = 用户看见过（可批量清零角标）
+ *   · resolvedAt= 这条提醒对应的来源确实处理/解除了
+ *
+ * 旧版只有 `unread` 布尔值：打开面板一次全部置 false，于是"已读"被误当成
+ * "已处理"，预警明明还在也被当成处理完。迁移时把旧的 false 映射成已读，
+ * resolvedAt 留空 —— **已读不等于已处理**。
+ */
+function normalizeItem (raw) {
+  const n = (raw && typeof raw === 'object') ? raw : {}
+  const at = n.at || new Date().toISOString()
+  const legacyRead = n.unread === false
+  return {
+    id: n.id || `n${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    type: n.type || 'info',
+    title: String(n.title || ''),
+    body: String(n.body || ''),
+    route: String(n.route || ''),
+    at,
+    readAt: n.readAt || (legacyRead ? at : null),
+    resolvedAt: n.resolvedAt || null,
+    sourceKey: String(n.sourceKey || n.sig || n.id || ''),
+    sig: String(n.sig || '')
+  }
+}
+
 function load () {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return []
     const arr = JSON.parse(raw)
-    return Array.isArray(arr) ? arr : []
+    return Array.isArray(arr) ? arr.map(normalizeItem) : []
   } catch (_) {
     return []
   }
@@ -69,24 +96,77 @@ function emit () {
   }
 }
 
-/** 新增一条通知；同签名（sig）只更新时间戳，返回是否为新条目 */
-export function push ({ type = 'info', title, body = '', route = '', sig = '' }) {
+/**
+ * 新增或更新一条通知。
+ *
+ * 同一 `sourceKey`（例如同一条预警规则）只保留一条：命中人数/名单变化时更新内容
+ * 并重新变回未读；内容没变就只更新时间。返回"是否新增或内容发生变化"
+ * （桌面通知据此决定要不要再弹）。
+ */
+export function push ({ type = 'info', title, body = '', route = '', sig = '', sourceKey = '' }) {
   const at = new Date().toISOString()
-  const found = sig ? notifications.find(n => n.sig === sig) : null
+  const key = String(sourceKey || sig || '')
+  const found = key
+    ? notifications.find(n => n.sourceKey === key || (sig && n.sig === sig))
+    : null
   if (found) {
-    found.at = at
+    const changed = String(found.sig || '') !== String(sig || '')
+      || found.title !== title
+      || found.body !== body
+    found.sig = String(sig || found.sig || '')
+    found.title = title
+    found.body = body
+    found.route = route || found.route
+    found.type = type || found.type
+    found.sourceKey = key || found.sourceKey
+    if (changed) {
+      found.at = at
+      found.readAt = null
+      found.resolvedAt = null
+    } else if (!found.resolvedAt) {
+      found.at = at
+    }
     save()
-    return false
+    return changed
   }
-  notifications.unshift({ id: `n${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, type, title, body, route, at, unread: true, sig })
+  notifications.unshift(normalizeItem({
+    id: `n${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    type, title, body, route, at, sig, sourceKey: key
+  }))
   if (notifications.length > CAP) notifications = notifications.slice(0, CAP)
   save()
   return true
 }
 
-export function ackAll () {
-  notifications.forEach(n => { n.unread = false })
+/** 全部标记为已读；不改变 resolvedAt。返回本次从"未读"变成"已读"的条数。 */
+export function markAllRead () {
+  const at = new Date().toISOString()
+  let count = 0
+  notifications.forEach(n => {
+    if (!n.readAt && !n.resolvedAt) { n.readAt = at; count += 1 }
+  })
+  if (count) save()
+  return count
+}
+
+/** 单条已读；不会把它当成已处理。 */
+export function markRead (id) {
+  const n = notifications.find(x => x.id === id)
+  if (!n || n.readAt) return false
+  n.readAt = new Date().toISOString()
   save()
+  return true
+}
+
+/** 标记某条提醒已处理/已解除。已读和已处理同时成立，但不互相替代。 */
+export function markResolved (id) {
+  const n = notifications.find(x => x.id === id)
+  if (!n || n.resolvedAt) return false
+  const at = new Date().toISOString()
+  n.readAt = n.readAt || at
+  n.resolvedAt = at
+  save()
+  return true
 }
 
 /**
@@ -101,22 +181,48 @@ export function ackAll () {
  * 已经不在表里，自然恢复正常显示（那时确实不再是新消息了）。
  */
 export function markAllSeen () {
-  const ids = notifications.filter(n => n.unread).map(n => n.id)
-  ackAll()
+  const ids = notifications.filter(n => !n.readAt && !n.resolvedAt).map(n => n.id)
+  markAllRead()
   return ids
 }
 
-export function ackOne (id) {
-  const n = notifications.find(x => x.id === id)
-  if (n) { n.unread = false; save() }
+/** 兼容旧调用：ackAll / ackOne 就是"已读"，不是"已处理"。 */
+export const ackAll = markAllRead
+export const ackOne = markRead
+
+/** 清空所有已读（包含已处理）的通知，返回删除条数。 */
+export function clearRead () {
+  const before = notifications.length
+  notifications = notifications.filter(n => !n.readAt && !n.resolvedAt)
+  const removed = before - notifications.length
+  if (removed) save()
+  return removed
 }
 
-export function listNotifications () {
-  return [...notifications].sort((a, b) => String(b.at).localeCompare(String(a.at)))
+/**
+ * 通知列表。默认返回全部（含已处理），便于回看；界面可以：
+ *   · onlyUnread: 只看未读
+ *   · includeResolved=false: 隐藏已处理
+ */
+export function listNotifications ({ onlyUnread = false, includeResolved = true } = {}) {
+  return notifications
+    .filter(n => includeResolved || !n.resolvedAt)
+    .filter(n => !onlyUnread || (!n.readAt && !n.resolvedAt))
+    .slice()
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
 }
 
 export function unreadCount () {
-  return notifications.filter(n => n.unread).length
+  return notifications.filter(n => !n.readAt && !n.resolvedAt).length
+}
+
+/** 待处理 = 还没解除/处理的提醒（已读也算待处理）。 */
+export function pendingCount () {
+  return notifications.filter(n => !n.resolvedAt).length
+}
+
+export function readCount () {
+  return notifications.filter(n => !!n.readAt || !!n.resolvedAt).length
 }
 
 /**
@@ -126,6 +232,7 @@ export function unreadCount () {
 export function scanNotifications (store) {
   if (!store) return []
   const fresh = []
+  const activeSources = new Set()
   const settings = store.settings || {}
 
   // 1) 预警规则命中
@@ -145,11 +252,14 @@ export function scanNotifications (store) {
       const more = hits.length > 3 ? ` 等 ${hits.length} 人` : ''
       const title = `预警：${ruleLabel(ruleId)}`
       const body = `${hits.length} 人命中 · ${names}${more}`
+      const sourceKey = `alert:${ruleId}`
+      activeSources.add(sourceKey)
       const isNew = push({
         type: 'alert',
         title,
         body,
         route: '/',
+        sourceKey,
         sig: `alert:${ruleId}:${hits.length}:${hits.map(h => h.studentId).sort().join(',')}`
       })
       if (isNew) fresh.push({ title, body })
@@ -163,6 +273,7 @@ export function scanNotifications (store) {
     const orphanIssues = health.orphanIssues || []
     const totalIssues = studentIssues.length + orphanIssues.length
     if (totalIssues) {
+      activeSources.add('health')
       const kinds = [...studentIssues.map(i => i.label), ...orphanIssues.map(i => i.label)]
       const title = `数据体检发现 ${totalIssues} 类缺口`
       const body = kinds.slice(0, 4).join('、') + (kinds.length > 4 ? ` 等 ${kinds.length} 类` : '')
@@ -171,11 +282,26 @@ export function scanNotifications (store) {
         title,
         body,
         route: '/health',
+        sourceKey: 'health',
         sig: `health:${totalIssues}:${kinds.join(',')}`
       })
       if (isNew) fresh.push({ title, body })
     }
   } catch (_) { /* 同上 */ }
+
+  // 来源消失 = 预警解除/体检缺口补齐。只在**当前扫描确认没有这条来源**时自动解除，
+  // 不因为通知被用户点开就当成处理完。
+  const at = new Date().toISOString()
+  let changed = false
+  for (const n of notifications) {
+    const tracked = n.sourceKey.startsWith('alert:') || n.sourceKey === 'health'
+    if (tracked && !activeSources.has(n.sourceKey) && !n.resolvedAt) {
+      n.resolvedAt = at
+      n.readAt = n.readAt || at
+      changed = true
+    }
+  }
+  if (changed) save()
 
   return fresh
 }

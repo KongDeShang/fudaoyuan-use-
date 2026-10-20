@@ -2,24 +2,32 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 /**
- * 打开通知面板之后，还看得出哪几条是新的吗（审查 D1）。
+ * 通知语义（v2.8）：已读 ≠ 已处理。
  *
- * 原来的行为是「@show = ackAll」：面板一打开，每条都 unread=false，角标清零。
- * 于是列表首次渲染时粗体、蓝图标、未读圆点**一个都不出现**——用户看到的
- * 是一份看不出新旧的列表，等于铃铛白响。
- *
- * 修法是让通知中心把"清之前还标着未读的 id"交回来（markAllSeen），
- * 面板拿它在本次打开期间继续高亮。下面先验这个契约，再验顶栏真的接了它。
+ * 旧实现只有一个 `unread` 布尔值，打开面板就全部置 false：用户只是看了一眼，
+ * 角标清零、预警也被当成处理完。现在拆成：
+ *   · readAt     —— 看过，参与角标
+ *   · resolvedAt —— 来源确实处理/解除，参与待处理
+ * 打开面板不再自动已读；已读未处理的预警仍留在列表里。
  */
 
 let center
+let storage
+
+function installStorage (seed = null) {
+  const map = new Map()
+  if (seed) map.set('wb:notifications', JSON.stringify(seed))
+  storage = {
+    getItem: k => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: k => map.delete(k),
+    clear: () => map.clear()
+  }
+  globalThis.localStorage = storage
+}
 
 beforeEach(async () => {
-  // notifyCenter 是模块级数组 + localStorage，按 feedsNotice 那套换掉存储再
-  // 重新 import，每条用例拿到干净的一份。
-  globalThis.localStorage = {
-    getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {}
-  }
+  installStorage()
   const { vi } = await import('vitest')
   vi.resetModules()
   center = await import('../src/renderer/src/utils/notifyCenter.js')
@@ -27,93 +35,148 @@ beforeEach(async () => {
 
 afterEach(() => { delete globalThis.localStorage })
 
-const pushOne = (title) => center.push({ type: 'alert', title, body: 'x', sig: `s:${title}` })
+const pushOne = (title, extra = {}) =>
+  center.push({ type: 'alert', title, body: 'x', sig: `s:${title}`, sourceKey: `src:${title}`, ...extra })
 
-describe('markAllSeen：清角标，但把"哪几条是新的"交回来', () => {
-  it('返回的正是清之前未读的那几条，且清完 unreadCount 归零', () => {
-    pushOne('A'); pushOne('B'); pushOne('C')
-    expect(center.unreadCount()).toBe(3)
-
-    const ids = center.markAllSeen()
-
-    expect(ids).toHaveLength(3)
-    expect(center.unreadCount()).toBe(0)
-    // 交回来的必须是真 id（面板按 id 高亮），不是名字或序号
-    const all = center.listNotifications().map(n => n.id)
-    expect([...ids].sort()).toEqual([...all].sort())
-  })
-
-  it('已经点开读过的那条不在返回里（只标真正的新消息）', () => {
-    pushOne('A'); pushOne('B')
-    const first = center.listNotifications()[0]
-    center.ackOne(first.id)
-
-    const ids = center.markAllSeen()
-
-    expect(ids).toEqual([center.listNotifications().find(n => n.id !== first.id).id])
-  })
-
-  it('没有未读时返回空数组（面板不必假装有新的）', () => {
-    expect(center.markAllSeen()).toEqual([])
-    pushOne('A')
-    center.markAllSeen()
-    expect(center.markAllSeen()).toEqual([])
-  })
-
-  it('是"先取再清"：返回值不受清空影响，也不返回两次', () => {
-    pushOne('A')
-    const ids = center.markAllSeen()
-    expect(ids).toHaveLength(1)
-    expect(center.markAllSeen()).toEqual([])
-  })
-
-  it('同签名重复推只更新时间戳，不会凭空多出一条"新的"', () => {
-    pushOne('A')
-    pushOne('A')
-    expect(center.markAllSeen()).toHaveLength(1)
-  })
-
-  it('ackAll 仍然是"全都读过"，不会把 id 交出去（「全部已读」按钮用）', () => {
-    pushOne('A'); pushOne('B')
-    const ids = center.ackAll()
-    expect(ids).toBeUndefined()
-    expect(center.unreadCount()).toBe(0)
+describe('旧数据迁移：unread=false 只迁移成已读，不迁移成已处理', () => {
+  it('没有 readAt / resolvedAt 的旧记录按 unread 布尔值迁移', async () => {
+    installStorage([
+      { id: 'a', type: 'alert', title: '已看过', body: '', route: '/', at: '2026-10-01T00:00:00.000Z', unread: false, sig: 'a' },
+      { id: 'b', type: 'alert', title: '没看过', body: '', route: '/', at: '2026-10-02T00:00:00.000Z', unread: true, sig: 'b' }
+    ])
+    const { vi } = await import('vitest')
+    vi.resetModules()
+    const c = await import('../src/renderer/src/utils/notifyCenter.js')
+    const list = c.listNotifications()
+    const seen = list.find(n => n.id === 'a')
+    const unseen = list.find(n => n.id === 'b')
+    expect(seen.readAt).toBeTruthy()
+    expect(seen.resolvedAt).toBeNull()
+    expect(unseen.readAt).toBeNull()
+    expect(c.unreadCount()).toBe(1)
+    expect(c.pendingCount()).toBe(2)
   })
 })
 
-describe('顶栏接线：打开面板留下来的高亮，别只看 unread 一位', () => {
+describe('已读与已处理是两件事', () => {
+  it('markRead 只清未读，不减少待处理', () => {
+    pushOne('A'); pushOne('B')
+    const a = center.listNotifications().find(n => n.title === 'A')
+    expect(center.markRead(a.id)).toBe(true)
+    expect(center.unreadCount()).toBe(1)
+    expect(center.pendingCount()).toBe(2)
+    expect(center.listNotifications().find(n => n.id === a.id).resolvedAt).toBeNull()
+  })
+
+  it('markResolved 同时标记已读，并减少待处理', () => {
+    pushOne('A')
+    const a = center.listNotifications()[0]
+    expect(center.markResolved(a.id)).toBe(true)
+    const after = center.listNotifications().find(n => n.id === a.id)
+    expect(after.readAt).toBeTruthy()
+    expect(after.resolvedAt).toBeTruthy()
+    expect(center.unreadCount()).toBe(0)
+    expect(center.pendingCount()).toBe(0)
+  })
+
+  it('全部已读不会把任何一条变成已处理', () => {
+    pushOne('A'); pushOne('B')
+    expect(center.markAllRead()).toBe(2)
+    expect(center.unreadCount()).toBe(0)
+    expect(center.pendingCount()).toBe(2)
+    expect(center.listNotifications().every(n => !n.resolvedAt)).toBe(true)
+  })
+
+  it('清空已读会删掉已读和已处理的条目，未读条目保留', () => {
+    pushOne('A'); pushOne('B')
+    const [a, b] = center.listNotifications()
+    center.markRead(a.id)
+    center.markResolved(b.id)
+    expect(center.clearRead()).toBe(2)
+    expect(center.listNotifications()).toEqual([])
+
+    pushOne('C')
+    center.markRead(center.listNotifications()[0].id)
+    pushOne('D')
+    expect(center.clearRead()).toBe(1)
+    expect(center.listNotifications().map(n => n.title)).toEqual(['D'])
+  })
+
+  it('只看未读是列表筛选，不修改数据', () => {
+    pushOne('A'); pushOne('B')
+    center.markRead(center.listNotifications()[0].id)
+    const only = center.listNotifications({ onlyUnread: true })
+    expect(only).toHaveLength(1)
+    expect(center.listNotifications()).toHaveLength(2)
+  })
+})
+
+describe('同一来源更新，而不是不断堆积', () => {
+  it('同一 sourceKey 命中人数变化 → 更新同一条并重新变回未读', () => {
+    center.push({ type: 'alert', title: '预警：学业预警', body: '2 人命中', sig: '2', sourceKey: 'alert:study' })
+    const first = center.listNotifications()[0]
+    center.markRead(first.id)
+    expect(center.unreadCount()).toBe(0)
+
+    expect(center.push({ type: 'alert', title: '预警：学业预警', body: '3 人命中', sig: '3', sourceKey: 'alert:study' })).toBe(true)
+    const list = center.listNotifications()
+    expect(list).toHaveLength(1)
+    expect(list[0].body).toBe('3 人命中')
+    expect(list[0].readAt).toBeNull()
+  })
+
+  it('来源消失时自动标为已处理；已读本身不会触发这个动作', () => {
+    center.push({ type: 'alert', title: '预警：学业预警', body: '2 人命中', sig: '2', sourceKey: 'alert:study' })
+    const id = center.listNotifications()[0].id
+    center.markRead(id)
+    expect(center.listNotifications()[0].resolvedAt).toBeNull()
+
+    center.scanNotifications({})
+    expect(center.listNotifications()[0].resolvedAt).toBeTruthy()
+  })
+
+  it('信息采集通知不参与来源消失自动处理（它是一次性事件）', () => {
+    center.push({ type: 'feeds', title: '信息采集', body: 'x', sig: 'feed:k', sourceKey: 'feed:k' })
+    center.scanNotifications({})
+    expect(center.listNotifications()[0].resolvedAt).toBeNull()
+  })
+})
+
+describe('顶栏接线：打开面板不再自动全部已读', () => {
   const src = readFileSync(
     new URL('../src/renderer/src/components/layout/AppHeader.vue', import.meta.url),
     'utf8'
   )
 
-  it('面板打开走 onPanelOpen / markAllSeen，不再直接 ackAll 完事', () => {
-    expect(src).toMatch(/@show="onPanelOpen"/)
-    expect(src).toMatch(/import \{[^}]*markAllSeen[^}]*\} from '\.\.\/\.\.\/utils\/notifyCenter'/)
-    expect(src).toMatch(/newlyIds\.value = markAllSeen\(\)/)
-    expect(src, '打开面板不该再裸调 ackAll').not.toMatch(/@show="[^"]*ackAll/)
+  it('面板没有 @show 自动已读，也不再用 markAllSeen', () => {
+    expect(src).not.toContain('@show="onPanelOpen"')
+    expect(src).not.toContain('markAllSeen')
+    expect(src).not.toMatch(/@show="[^"]*ackAll/)
   })
 
-  it('列表的新旧标记读 isNew(n)，不是 n.unread', () => {
-    expect(src).toMatch(/function isNew \(n\) \{\s*return n\.unread \|\| newlyIds\.value\.includes\(n\.id\)/)
-    expect(src).toMatch(/'notify-item--unread': isNew\(n\)/)
-    expect(src).toMatch(/v-if="isNew\(n\)"/)
-    // 高亮若还挂在 n.unread 上，就等于没改
-    expect(src).not.toMatch(/'notify-item--unread': n\.unread/)
-    expect(src).not.toMatch(/v-if="n\.unread"/)
+  it('有明确的「全部已读 / 清空已读 / 只看未读」三个动作', () => {
+    expect(src).toContain('全部已读')
+    expect(src).toContain('清空已读')
+    expect(src).toContain('只看未读')
+    expect(src).toMatch(/function onAckAll \(\)/)
+    expect(src).toMatch(/function onClearRead \(\)/)
   })
 
-  it('点掉一条就从"新的"里移出；「全部已读」清空整份', () => {
-    expect(src).toMatch(/newlyIds\.value = newlyIds\.value\.filter\(id => id !== n\.id\)/)
-    expect(src).toMatch(/function onAckAll \(\) \{\s*ackAll\(\)\s*newlyIds\.value = \[\]/)
+  it('点条目只标记已读，处理/解除是独立动作', () => {
+    expect(src).toMatch(/if \(markRead\(n\.id\)\) tick\.value\+\+/)
+    expect(src).toMatch(/function onResolve \(n\)/)
+    expect(src).toMatch(/markResolved\(n\.id\)/)
+    expect(src).toContain('标记已处理')
   })
 
-  it('面板头上写明有几条新（角标已清，不给个交代就没处看）', () => {
-    expect(src).toMatch(/newCount/);
-    expect(src).toMatch(/\{\{ newCount \}\} 条新/)
+  it('列表同时显示「已读待处理」与「已处理」，角标只读未读数', () => {
+    expect(src).toContain('已读待处理')
+    expect(src).toContain('已处理')
+    expect(src).toMatch(/const badgeCount = computed\(\(\) => \(tick\.value, unreadCount\(\)\)\)/)
+    expect(src).toMatch(/const pendingTotal = computed\(\(\) => \(tick\.value, pendingCount\(\)\)\)/)
   })
 
-  it('tick 的订阅还在（去掉它，会话中新命中的预警就再也不冒出来了）', () => {
+  it('tick 订阅仍在', () => {
     expect(src).toMatch(/stopNotifyWatch = onNotifyChange\(\(\) => \{ tick\.value\+\+ \}\)/)
   })
 })
