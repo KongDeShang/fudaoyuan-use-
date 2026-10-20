@@ -45,6 +45,20 @@ function seedTrial({ endInDays, deviceId = 'dev-A', maxSeen = null, startAt = nu
 }
 
 describe('试用钩子（1.2）', () => {
+  it('已激活授权：永久码不计算剩余天数，普通码按本地自然日计算', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 9, 20, 23, 50))
+    try {
+      const s = freshStore()
+      s.setLicense({ ok: true, tier: 'standard', lic: 'EW-A', exp: '2026-10-25' })
+      expect(s.licenseDaysLeft).toBe(5)
+      s.setLicense({ ok: true, tier: 'standard', lic: 'EW-B', exp: '9999-12-31' })
+      expect(s.licenseDaysLeft).toBe(null)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('首启：无试用记录 → 创建 30 天标准版试用（体验版档位见 tierService.TRIAL_TIER）', () => {
     const s = freshStore()
     s.ensureTrial('dev-A')

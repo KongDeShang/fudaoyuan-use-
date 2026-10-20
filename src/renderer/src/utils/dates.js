@@ -179,6 +179,25 @@ export function addDays(dateStr, n) {
 }
 
 /**
+ * 目标日期相对今天还有几个自然日。
+ *
+ * 今天到期返回 0，明天返回 1，昨天返回 -1。只比较本地日历日，不受当前
+ * 时刻、UTC 或夏令时长度影响；非法日期返回 null，由调用方决定不提醒。
+ */
+export function daysUntil(dateStr, from = new Date()) {
+  const raw = String(dateStr || '').trim()
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
+  if (!m || !(from instanceof Date) || Number.isNaN(from.getTime())) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  const day = Number(m[3])
+  const target = new Date(year, month - 1, day)
+  if (target.getFullYear() !== year || target.getMonth() !== month - 1 || target.getDate() !== day) return null
+  const base = new Date(from.getFullYear(), from.getMonth(), from.getDate())
+  return Math.round((target.getTime() - base.getTime()) / 86400000)
+}
+
+/**
  * 学期元信息：标签 + 当前第几周 + 本周日期范围。
  *
  * 档案抽屉里"个人课表"上那行小字用它。原来那段是**在这里又写了一遍周次算法**

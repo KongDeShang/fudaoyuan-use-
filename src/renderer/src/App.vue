@@ -16,6 +16,7 @@
 
       <!-- 内容区 -->
       <el-main ref="mainRef" class="app-main">
+        <LicenseNoticeBar />
         <!--
           存储状态提示条。
           这三种情况以前只写 console，界面上一个字都没有 —— 于是用户会以为
@@ -144,6 +145,7 @@ import { useAppStore } from './stores/appStore'
 import { useTierStore } from './features/tierStore'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
+import LicenseNoticeBar from './components/layout/LicenseNoticeBar.vue'
 import { useResponsiveNav } from './components/layout/useResponsiveNav'
 // 这三类都不是首屏可读内容：命令面板/帮助/档案抽屉分别等快捷键或显式打开。
 // v-if 配合异步组件，才能确保其 setup 与重依赖不在启动时执行。
@@ -489,12 +491,6 @@ function trialNotify(r) {
     ).then(() => router.push({ path: '/settings', query: { tab: 'about' } })).catch(() => {})
     return
   }
-  const map = { 'left-7': '还剩 7 天', 'left-3': '还剩 3 天', 'left-1': '明天到期' }
-  const label = map[r.notice]
-  if (!label) return
-  if (trialNoticeToday() === r.notice + ':' + today) return
-  markTrialNotice(r.notice + ':' + today)
-  ElMessage.info('试用 ' + label + '：到期后回落基础版，数据保留；可输入激活码转正')
 }
 let trialWatchTimer = null
 function startTrialWatch() {

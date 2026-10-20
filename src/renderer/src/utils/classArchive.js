@@ -23,6 +23,11 @@ import { demoModeOn, maskDeepForDemo } from './demoMask'
 import { isPsychCrisis } from './psych'
 import { getStudentPhoto } from './studentProfile'
 import { safeFilename } from './studentExport'
+import {
+  ARCHIVE_RECORD_OPTIONS,
+  DEFAULT_ARCHIVE_RECORD_KEYS,
+  buildArchiveRecordSheets
+} from './classArchiveSheets'
 
 /** 标准花名册列。所有值都以字符串写入，避免学号被当成数字。 */
 export const STANDARD_COLUMNS = [
@@ -229,7 +234,7 @@ function statsRows({ className, students, settings, classInfo, photoStatus, focu
 }
 
 function buildManifest({
-  className, students, photoResult, includeSensitive, demoMode, now, appVersion, settings
+  className, students, photoResult, includeSensitive, demoMode, now, appVersion, settings, recordResult
 }) {
   const safe = photoResult.safeNames
   const bad = photoResult.badNames
@@ -257,6 +262,32 @@ function buildManifest({
   }
   lines.push('照片文件名规则：学号-姓名.扩展名；没有学号时使用 student-学生ID。')
   lines.push('花名册中的“照片”列说明该学生是否成功放入照片文件。')
+  lines.push('')
+  lines.push('记录集合：')
+  const optionByKey = new Map(ARCHIVE_RECORD_OPTIONS.map(option => [option.key, option]))
+  const included = recordResult?.includedKeys || []
+  if (included.length) {
+    for (const key of included) {
+      const option = optionByKey.get(key)
+      const row = recordResult.stats.records[key]
+      const truncated = row?.truncated ? `，已截断 ${row.truncated} 行` : ''
+      lines.push(`- ${option?.label || key}：${row?.rows || 0} 行${truncated}`)
+    }
+  } else {
+    lines.push('- 未选择记录集合')
+  }
+  if (recordResult?.notSelectedKeys?.length) {
+    const names = recordResult.notSelectedKeys.map(key => optionByKey.get(key)?.label || key)
+    lines.push(`未选择的记录：${names.join('、')}`)
+  }
+  if (recordResult?.stats) {
+    const s = recordResult.stats
+    if (s.unmatched) lines.push(`未匹配学生：${s.unmatched} 条（记录标明本班，但花名册中找不到对应学生；已列在各表末尾）`)
+    if (s.ambiguous) lines.push(`同名歧义：${s.ambiguous} 条未导出，避免把记录归到错误学生`)
+    if (s.excludedOtherClass) lines.push(`其他班记录：${s.excludedOtherClass} 条未导出`)
+    if (s.excludedUnattributed) lines.push(`无法确认班级：${s.excludedUnattributed} 条未导出`)
+  }
+  lines.push('')
   lines.push('本文件含学生个人信息，请按学校数据管理规定保管。')
   return lines.join('\r\n')
 }
@@ -273,6 +304,7 @@ function makeWorkbook(module, rows, stats) {
     if (!cell || cell.v == null) continue
     cell.t = 's'
     cell.v = String(cell.v)
+    delete cell.f
   }
   roster['!cols'] = rows[0].map((label) => ({ wch: Math.max(10, String(label).length * 2 + 2) }))
   XLSX.utils.book_append_sheet(wb, roster, '花名册')
@@ -290,6 +322,8 @@ function makeWorkbook(module, rows, stats) {
  *   store: any,
  *   className: string,
  *   includeSensitive?: boolean,
+ *   recordKeys?: string[],
+ *   maxRecordRows?: number,
  *   appVersion?: string,
  *   now?: Date,
  *   loadXlsx?: () => Promise<any>,
@@ -301,6 +335,8 @@ export async function buildClassArchive({
   store,
   className,
   includeSensitive = false,
+  recordKeys = DEFAULT_ARCHIVE_RECORD_KEYS,
+  maxRecordRows,
   appVersion = '',
   now = new Date(),
   loadXlsx = () => import('xlsx'),
@@ -341,7 +377,16 @@ export async function buildClassArchive({
 
   const XLSX = await loadXlsx()
   const xlsxBytes = makeWorkbook(XLSX, rows, stats)
-  onProgress(78, '生成说明文件')
+  const recordResult = await buildArchiveRecordSheets({
+    store,
+    className: name,
+    recordKeys,
+    maxRows: maxRecordRows,
+    XLSX,
+    demoMode,
+    onProgress
+  })
+  onProgress(85, '生成说明文件')
 
   const manifest = buildManifest({
     className: name,
@@ -351,14 +396,16 @@ export async function buildClassArchive({
     demoMode,
     now,
     appVersion,
-    settings: store?.settings
+    settings: store?.settings,
+    recordResult
   })
   const entries = [
     { name: '花名册.xlsx', data: new Uint8Array(xlsxBytes) },
+    ...recordResult.entries,
     ...photoResult.entries,
     { name: '说明.txt', data: `\uFEFF${manifest}` }
   ]
-  onProgress(85, '准备打包')
+  onProgress(88, '准备打包')
 
   return {
     ok: true,
@@ -369,7 +416,15 @@ export async function buildClassArchive({
       photos: photoResult.entries.length,
       badPhotos: photoResult.badNames.length,
       demoMode,
-      includeSensitive
+      includeSensitive,
+      records: recordResult.stats.records,
+      recordIssues: {
+        unmatched: recordResult.stats.unmatched,
+        ambiguous: recordResult.stats.ambiguous,
+        excludedOtherClass: recordResult.stats.excludedOtherClass,
+        excludedUnattributed: recordResult.stats.excludedUnattributed,
+        truncated: recordResult.stats.truncated
+      }
     }
   }
 }

@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { relativeTime, toDateStr, toMonthStr, isOverdue, weekOfDate, weekRangeOf, semesterWeekInfo, uid } from '../src/renderer/src/utils/dates.js'
+import {
+  relativeTime, toDateStr, toMonthStr, isOverdue, weekOfDate, weekRangeOf,
+  semesterWeekInfo, uid, daysUntil
+} from '../src/renderer/src/utils/dates.js'
 
 /**
  * 日期工具。
@@ -94,6 +97,28 @@ describe('本地时区的日期串', () => {
   it('toMonthStr 用本地分量拼（每月 1 号早上最容易错）', () => {
     expect(toMonthStr(new Date(2026, 9, 1, 0, 30))).toBe('2026-10')
     expect(toMonthStr(new Date(2026, 9, 31, 23, 59))).toBe('2026-10')
+  })
+})
+
+describe('daysUntil：自然日剩余天数', () => {
+  it('今天到期算 0 天，明天算 1 天，已经过去返回负数', () => {
+    const from = new Date(2026, 9, 20, 23, 50)
+    expect(daysUntil('2026-10-20', from)).toBe(0)
+    expect(daysUntil('2026-10-21', from)).toBe(1)
+    expect(daysUntil('2026-10-19', from)).toBe(-1)
+    expect(daysUntil('2026-10-18', from)).toBe(-2)
+  })
+
+  it('只按本地自然日算，不受当天时刻与夏令时影响', () => {
+    expect(daysUntil('2026-11-01', new Date(2026, 9, 20, 0, 1))).toBe(12)
+    expect(daysUntil('2026-11-01', new Date(2026, 9, 20, 23, 59))).toBe(12)
+  })
+
+  it('非法日期与不存在的日历日返回 null', () => {
+    expect(daysUntil('', new Date(2026, 9, 20))).toBe(null)
+    expect(daysUntil('随便什么', new Date(2026, 9, 20))).toBe(null)
+    expect(daysUntil('2026-02-30', new Date(2026, 9, 20))).toBe(null)
+    expect(daysUntil('2026-10-20', new Date('invalid'))).toBe(null)
   })
 })
 

@@ -27,6 +27,9 @@
  */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { daysUntil } from '../utils/dates'
+import { tickDependency } from '../utils/nowTick'
+import { isPermanentLicenseDate } from '../utils/licenseNotice'
 import {
   DEFAULT_TIER, TRIAL_TIER, checkFeature, isTierId, normalizeTierId, tierName
 } from './tierService'
@@ -98,6 +101,15 @@ export const useTierStore = defineStore('tier', () => {
     const now = Date.now()
     if (now >= endAt) return 0
     return Math.max(1, Math.ceil((endAt - now) / 86400000))
+  })
+
+  /** 已购授权的自然日剩余天数（含到期当天）；永久授权返回 null。 */
+  const licenseDaysLeft = computed(() => {
+    tickDependency()
+    if (!activated.value) return null
+    const exp = String(licenseInfo.value?.exp || '').slice(0, 10)
+    if (!exp || isPermanentLicenseDate(exp)) return null
+    return daysUntil(exp)
   })
 
   /** 已付费（激活过授权） */
@@ -410,7 +422,7 @@ export const useTierStore = defineStore('tier', () => {
   if (!readTrialInfo()) ensureTrial(null)
 
   return {
-    tier, trial, trialInfo, trialDaysLeft, isPaid, activated, licenseInfo, licenseNotice,
+    tier, trial, trialInfo, trialDaysLeft, licenseDaysLeft, isPaid, activated, licenseInfo, licenseNotice,
     effectiveTier, tierLabel,
     check, can, levelOf, setTier, setTrial, setLicense,
     applyLicenseStatus, refreshLicense, activate, assertFeature,

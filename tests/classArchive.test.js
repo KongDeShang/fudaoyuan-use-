@@ -8,6 +8,10 @@ import {
   STANDARD_COLUMNS,
   SENSITIVE_COLUMNS
 } from '../src/renderer/src/utils/classArchive.js'
+import {
+  ARCHIVE_RECORD_OPTIONS,
+  DEFAULT_ARCHIVE_RECORD_KEYS
+} from '../src/renderer/src/utils/classArchiveSheets.js'
 
 const PHOTO = `data:image/png;base64,${Buffer.from('PNG-DATA').toString('base64')}`
 const BAD_PHOTO = 'data:image/png;base64,%%%%'
@@ -73,6 +77,8 @@ describe('班级花名册档案包', () => {
     expect(manifest.data.toString('utf8')).toContain('无照片（未导出）：王五')
     expect(manifest.data.toString('utf8')).toContain('坏照片（未导出）：李四')
     expect(photo.name).toBe('照片/001234567890-张三.png')
+    expect(result.entries.map(e => e.name)).toContain('记录/成绩记录.xlsx')
+    expect(result.entries.map(e => e.name)).toContain('记录/心理关怀.xlsx')
 
     const wb = XLSX.read(roster.data, { type: 'buffer' })
     expect(wb.SheetNames).toContain('花名册')
@@ -102,6 +108,28 @@ describe('班级花名册档案包', () => {
     expect(headers).toContain('家庭住址')
     expect(SENSITIVE_COLUMNS.length).toBeGreaterThan(0)
     expect(STANDARD_COLUMNS.length).toBeGreaterThan(10)
+  })
+
+  it('记录集合按勾选进入档案包，说明文件如实列清单', async () => {
+    const store = storeFixture({
+      scores: [{ id: 's', studentId: 's1', studentName: '张三', subject: '高数', score: 90 }],
+      psych: [{ id: 'p', studentId: 's1', studentName: '张三', date: '2026-10-01', riskLevel: '低危' }]
+    })
+    const result = await buildClassArchive({
+      store,
+      className: '计算机1班',
+      includeSensitive: true,
+      recordKeys: [...DEFAULT_ARCHIVE_RECORD_KEYS, ...ARCHIVE_RECORD_OPTIONS.map(o => o.key)],
+      getPhoto: () => ''
+    })
+    const files = readZip(zipPayload(result))
+    const names = files.map(f => f.name)
+    expect(names).toContain('记录/成绩记录.xlsx')
+    expect(names).toContain('记录/心理关怀.xlsx')
+    const manifest = files.find(f => f.name === '说明.txt').data.toString('utf8')
+    expect(manifest).toContain('成绩记录')
+    expect(manifest).toContain('心理关怀')
+    expect(result.summary.records.scores).toMatchObject({ rows: 1 })
   })
 
   it('演示模式打码且不导出照片', async () => {

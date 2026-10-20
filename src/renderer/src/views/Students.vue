@@ -253,7 +253,7 @@
       :show-close="!archiveBusy"
     >
       <p class="archive-lead">
-        生成一个班的花名册、学生照片和说明文件。照片按“学号-姓名”命名，
+        生成一个班的花名册、记录表、学生照片和说明文件。照片按“学号-姓名”命名，
         文件只保存在你选择的本地位置。
       </p>
       <el-form label-width="92px" class="archive-form">
@@ -267,11 +267,28 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="敏感字段">
+        <el-form-item label="敏感内容">
           <el-checkbox v-model="archiveIncludeSensitive" :disabled="archiveBusy">
             包含身份证号、家庭住址、家长联系方式
           </el-checkbox>
-          <div class="archive-tip">默认不导出；勾选后请按学校数据管理规定保管。</div>
+          <div class="archive-tip">
+            默认不导出；勾选后请按学校数据管理规定保管。个人记录是否包含由下方“记录内容”单独控制。
+          </div>
+        </el-form-item>
+        <el-form-item label="记录内容">
+          <el-checkbox-group v-model="archiveRecordKeys" class="archive-records">
+            <el-checkbox
+              v-for="option in ARCHIVE_RECORD_OPTIONS"
+              :key="option.key"
+              :value="option.key"
+              :disabled="archiveBusy"
+            >
+              {{ option.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+          <div class="archive-tip">
+            七类记录默认全部包含；取消勾选可主动排除，无法可靠归属到本班的数据不会进入档案包。
+          </div>
         </el-form-item>
       </el-form>
 
@@ -326,6 +343,10 @@ import RowMore from '../components/common/RowMore.vue'
 import { naturalCompare, warnClue, classInfoOf, managedClasses } from '../utils/classList'
 import { useWorkspaceContext } from '../utils/workspaceContext'
 import { buildClassArchive } from '../utils/classArchive'
+import {
+  ARCHIVE_RECORD_OPTIONS,
+  DEFAULT_ARCHIVE_RECORD_KEYS
+} from '../utils/classArchiveSheets'
 import { getAppVersion, saveClassArchive } from '../utils/ebridge'
 
 // keep-alive 的 include 按组件名匹配。`<script setup>` 虽然能从文件名推断出
@@ -353,6 +374,7 @@ const importOpen = ref(false)
 const archiveOpen = ref(false)
 const archiveClass = ref('')
 const archiveIncludeSensitive = ref(false)
+const archiveRecordKeys = ref([...DEFAULT_ARCHIVE_RECORD_KEYS])
 const archiveBusy = ref(false)
 const archiveProgress = ref(0)
 const archiveStage = ref('')
@@ -510,6 +532,7 @@ const archiveClassOptions = computed(() =>
 
 function openClassArchive() {
   archiveIncludeSensitive.value = false
+  archiveRecordKeys.value = [...DEFAULT_ARCHIVE_RECORD_KEYS]
   archiveProgress.value = 0
   archiveStage.value = ''
   const preferred = activeClass.value || workspaceClass.value || ''
@@ -530,6 +553,7 @@ async function startClassArchive() {
       store,
       className: archiveClass.value,
       includeSensitive: archiveIncludeSensitive.value,
+      recordKeys: archiveRecordKeys.value,
       appVersion,
       onProgress: (percent, stage) => {
         archiveProgress.value = Math.max(archiveProgress.value, Math.min(90, Number(percent) || 0))
@@ -547,7 +571,7 @@ async function startClassArchive() {
     if (!saved?.ok) throw new Error(saved?.error || '保存班级档案包失败')
     archiveProgress.value = 100
     archiveStage.value = '已导出'
-    ElMessage.success(`班级花名册包已保存到 ${saved.path}`)
+    ElMessage.success(`班级档案包已保存到 ${saved.path}`)
     archiveOpen.value = false
   } catch (error) {
     archiveStage.value = '导出失败'
@@ -1263,6 +1287,12 @@ function onExport (cmd) {
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-3);
+}
+.archive-records {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+  width: 100%;
 }
 .archive-progress {
   display: flex;
