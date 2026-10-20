@@ -56,25 +56,6 @@
       </nav>
 
       <div class="settings-content">
-      <div v-show="showSettingsOverview" class="settings-overview" aria-label="当前设置概览">
-        <div class="settings-overview__item">
-          <span class="settings-overview__key">当前身份</span>
-          <strong>{{ store.settings?.userName || '未设置姓名' }}</strong>
-        </div>
-        <div class="settings-overview__item">
-          <span class="settings-overview__key">班级</span>
-          <strong>{{ overviewClassCount }} 个班 · {{ store.students.length }} 名学生</strong>
-        </div>
-        <div class="settings-overview__item">
-          <span class="settings-overview__key">当前学期</span>
-          <strong>{{ store.settings?.semesterLabel || '未设置' }}</strong>
-        </div>
-        <div class="settings-overview__item">
-          <span class="settings-overview__key">界面锁</span>
-          <strong>{{ lockState.pinSet ? '已开启' : '未开启' }}</strong>
-        </div>
-      </div>
-
       <!-- ── 1 常用（M 批：基本信息 / 班级与学期 / 界面锁 / 模型与联网）── -->
       <section v-show="activeSettingsTab === 'profile'" class="settings-pane settings-pane--profile">
         <SettingsProfilePane :ctx="profilePaneCtx" />
@@ -241,7 +222,6 @@ function normalizeTab(raw) {
 }
 
 const activeSettingsTab = ref(normalizeTab(route.query.tab))
-const showSettingsOverview = computed(() => activeSettingsTab.value === 'profile')
 // 地址栏里的 tab 变了（含页内自己 push）就跟着切。
 // 导航条与页面用的是同一份状态：改 ref 就是改高亮，两边不需要各自同步。
 watch(() => route.query.tab, (t) => { activeSettingsTab.value = normalizeTab(t) })
@@ -541,7 +521,6 @@ const classRows = computed(() => managedClasses(store).map(c => ({
   ...c,
   headTeacher: classInfoOf(store, c.className).headTeacher || ''
 })))
-const overviewClassCount = computed(() => classRows.value.length)
 
 /** 标签的可选值：所有班级已经用过的标签 —— 同一件事别让人手打两遍 */
 const classTagOptions = computed(() => {
@@ -1481,42 +1460,6 @@ const profilePaneCtx = reactive({
 }
 .settings-nav__group :deep(.el-radio-button__inner:hover) { color: var(--text-1); background: var(--card-2) !important; }
 .settings-nav__ico { margin-right: 5px; }
-
-.settings-overview {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
-  margin-bottom: 18px;
-  padding: 12px 0;
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  background: var(--bg-sunken);
-}
-.settings-overview__item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding: 0 16px;
-  border-left: 1px solid var(--line-2);
-  background: transparent;
-}
-.settings-overview__item:first-child { border-left: 0; }
-.settings-overview__key { font-size: 11.5px; color: var(--text-3); }
-.settings-overview__item strong {
-  font-size: 13.5px;
-  color: var(--text-1);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (max-width: 980px) {
-  .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 560px) {
-  .settings-overview { grid-template-columns: 1fr; }
-}
 
 .settings-pane { display: block; }
 .settings-pane--profile {

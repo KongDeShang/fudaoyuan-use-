@@ -30,7 +30,7 @@ describe('设置页：设置中心布局', () => {
     expect(settings).toContain('class="settings-content"')
     expect(settings).toMatch(/\.settings-nav__group\s*\{[^}]*flex-direction:\s*row/)
     expect(settings).toMatch(/\.settings-content\s*\{[^}]*background:\s*var\(--card\)/)
-    expect(settings).toContain('settings-overview')
+    expect(settings).not.toContain('settings-overview')
   })
 
   it('个人与安全使用非对称双列 Bento，窄屏回落单列', () => {
