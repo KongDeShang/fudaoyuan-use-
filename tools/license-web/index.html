@@ -45,7 +45,7 @@
   .tier-card .t-name { font-weight: 700; font-size: 14px; }
   .tier-card .t-desc { font-size: 12px; color: var(--text2); margin-top: 2px; }
   .quick-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-  .btn { border: 1px solid var(--border); background: #fff; color: var(--text); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .btn { border: 1px solid var(--border); background: #fff; color: var(--text); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px; white-space: nowrap; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .btn.danger { background: #fff; color: var(--err); border-color: #E8C4BE; }
   .btn.small { padding: 4px 10px; font-size: 12px; }
@@ -138,7 +138,7 @@
       <div class="field" style="grid-column:1/-1">
         <label>到期时间</label>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;flex:none">
             <input type="number" id="span-n" value="1" min="1" max="3650" style="width:56px;padding:6px 8px;border:1px solid var(--border);border-radius:8px">
             <select id="span-unit" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:#fff">
               <option value="d">天</option>
