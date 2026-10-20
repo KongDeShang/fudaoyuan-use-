@@ -275,6 +275,54 @@ function daysSince(dateStr, now) {
 }
 
 /**
+ * 把「挂在学生上的记录」按 studentId / studentName 建一次索引。
+ *
+ * 预警上下文原先对每个学生各扫一遍 talks / attendance / scores / discipline…
+ * 300 人 + 数千条记录时是一次典型的 O(学生 × 记录) 扫描。索引仍按原始数组顺序
+ * 保存 `{ record, index }`，这样 `find` 的“先出现的先命中”语义不会被改掉。
+ */
+function indexAssociations(list) {
+  const byId = new Map()
+  const byName = new Map()
+  const push = (map, key, item) => {
+    if (!map.has(key)) map.set(key, [])
+    map.get(key).push(item)
+  }
+  ;(Array.isArray(list) ? list : []).forEach((record, index) => {
+    if (!record || typeof record !== 'object') return
+    const item = { record, index }
+    if (record.studentId !== undefined && record.studentId !== null && record.studentId !== '') {
+      push(byId, record.studentId, item)
+    }
+    if (record.studentName !== undefined && record.studentName !== null && record.studentName !== '') {
+      push(byName, record.studentName, item)
+    }
+  })
+  return { byId, byName }
+}
+
+/** 按原数组顺序返回与这名学生相关的记录（id 或姓名命中，去重一次）。 */
+function matchesOf(index, studentId, studentName) {
+  const seen = new Set()
+  const items = []
+  for (const item of [
+    ...(index.byId.get(studentId) || []),
+    ...(index.byName.get(studentName) || [])
+  ]) {
+    if (seen.has(item)) continue
+    seen.add(item)
+    items.push(item)
+  }
+  items.sort((a, b) => a.index - b.index)
+  return items.map(item => item.record)
+}
+
+/** 与 matchesOf 同一口径的“有没有”；不创建中间数组。 */
+function hasAssociation(index, studentId, studentName) {
+  return index.byId.has(studentId) || index.byName.has(studentName)
+}
+
+/**
  * 构建扫描上下文
  * @param {Object} store - appStore 实例
  * @returns {Object[]} 学生上下文数组
@@ -284,14 +332,22 @@ export function buildContext(store, now = Date.now()) {
   // 「已 N 天」这类结论才会跟着新的一天走；不传则是原来的 Date.now()。
   const today = toDateStr(new Date(now))
   const thisMonth = today.slice(0, 7)
+  // 每类关联只建一次索引，避免 300 名学生各自把所有集合重新扫一遍。
+  const talkIndex = indexAssociations(store.talks)
+  const attendanceIndex = indexAssociations(store.attendance)
+  const focusIndex = indexAssociations(store.focus)
+  const warnIndex = indexAssociations(store.warnhelp)
+  const disciplineIndex = indexAssociations(store.discipline)
+  const safetyIndex = indexAssociations(store.safety)
+  const scoreIndex = indexAssociations(store.scores)
+  const graduateIndex = indexAssociations(store.graduate)
 
   return store.students.map(student => {
     const sid = student.id
     const name = student.name
 
     // 最近谈话
-    const talks = store.talks
-      .filter(t => t.studentId === sid || t.studentName === name)
+    const talks = matchesOf(talkIndex, sid, name)
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))
     const lastTalk = talks[0]
     // 从未谈过话时用 999 当**哨兵**，好让「超期未谈话」的阈值比较一定能命中
@@ -352,8 +408,8 @@ export function buildContext(store, now = Date.now()) {
     //
     // 按姓名匹配有同名风险，但这是全项目的既有约定（下面的谈话、安全事件、
     // 成绩、就业意向都这么写，Students.vue 也是），这里与之一致。
-    const focus = store.focus.find(f => f.studentId === sid || f.studentName === name)
-    const warn = store.warnhelp.find(w => w.studentId === sid || w.studentName === name)
+    const focus = matchesOf(focusIndex, sid, name)[0]
+    const warn = matchesOf(warnIndex, sid, name)[0]
 
     // 连续缺勤
     //
@@ -368,8 +424,8 @@ export function buildContext(store, now = Date.now()) {
     // 往回数，数到第一条非缺勤就停"，数的仍然是**记录条数**。
     // （记录条数 ≠ 天数：跨天请假/缺勤是**一条**记录带 startDate~endDate 区间，
     //  所以这个口径本身另有问题，已单独记录待裁决，不在本次改动范围内。）
-    const recentAttend = store.attendance
-      .filter(a => a.studentId === sid)
+    const studentAttendance = matchesOf(attendanceIndex, sid, null)
+    const recentAttend = [...studentAttendance]
       .sort((a, b) => String(attStartDate(b)).localeCompare(String(attStartDate(a))))
     let consecutiveAbsent = 0
     for (const a of recentAttend) {
@@ -388,7 +444,7 @@ export function buildContext(store, now = Date.now()) {
     // 只登记异常**（请假/缺勤/迟到），不写「到校」。所以这个比值的含义是
     // "异常里缺勤占多少"，**不是**出勤率。这个口径问题不在本次修复范围，
     // 已单独记录待裁决 —— 这里刻意不做任何"顺手修正"，避免把口径改掉。
-    const monthAttend = store.attendance.filter(a => a.studentId === sid && attStartDate(a).startsWith(thisMonth))
+    const monthAttend = studentAttendance.filter(a => attStartDate(a).startsWith(thisMonth))
     const monthAbsent = monthAttend.filter(isAbsent).length
     // 本月考勤**条数**（分母）。`monthAbsent` 与它一起导出：画像页的风险雷达要
     // 按"本月缺勤几条"分档，而它必须和这里的 monthAttendanceRate 数的是同一批
@@ -404,8 +460,7 @@ export function buildContext(store, now = Date.now()) {
     // 选项就是 ['生效中','已撤销','已到期']，界面上"已撤销"还渲染成绿色的成功态。
     // 以前这里不看 status，一条记录挂上去就永远报"当前有在处处分"。
     // 没写 status 的旧数据按"生效中"算，与 StatusBadge 的兜底一致。
-    const hasActiveDiscipline = store.discipline.some(d =>
-      (d.studentId === sid || d.studentName === name) &&
+    const hasActiveDiscipline = matchesOf(disciplineIndex, sid, name).some(d =>
       d.status !== '已撤销' && d.status !== '已到期'
     )
 
@@ -416,8 +471,7 @@ export function buildContext(store, now = Date.now()) {
     // 于是这条判断等于不存在：一条已经「已关闭」的事件照样算未处理，
     // 学生一直顶着「关联安全事件未处理完毕」的 critical 预警。
     // 「已上报」不是终态（学校还在处理），继续计入，与页面语义一致。
-    const hasUnresolvedSafety = store.safety.some(s =>
-      (s.studentId === sid || s.studentName === name) &&
+    const hasUnresolvedSafety = matchesOf(safetyIndex, sid, name).some(s =>
       s.status !== '已处理' && s.status !== '已关闭'
     )
 
@@ -430,7 +484,7 @@ export function buildContext(store, now = Date.now()) {
     //   · 成绩页与档案页 —— 学校的 11 档绩点表，按学分加权，每科只取最新一次。
     // 于是同一个学生的「绩点」，在学生列表的预警文案里和档案抽屉里是两个数。
     // 现在都读 computeScoreStats，连"补考及格了还算不算挂科"也只有一套答案。
-    const studentScores = store.scores.filter(s => s.studentId === sid || s.studentName === name)
+    const studentScores = matchesOf(scoreIndex, sid, name)
     const scoreStats = computeScoreStats(studentScores)
     const gpa = scoreStats.gpa      // 没有任何可用成绩时是 null，而不是 0
     const failingCount = scoreStats.failingCount
@@ -444,7 +498,7 @@ export function buildContext(store, now = Date.now()) {
     // 「长期无记录」那条规则照样报出来。这次一并读对。
     const allDates = [
       ...talks.map(t => t.date),
-      ...store.attendance.filter(a => a.studentId === sid).map(attStartDate)
+      ...studentAttendance.map(attStartDate)
     ].filter(Boolean).sort().reverse()
     // 同 daysSinceLastTalk：999 是比较用的哨兵，文案要另看 hasRecord。
     const daysSinceLastRecord = allDates.length
@@ -456,7 +510,7 @@ export function buildContext(store, now = Date.now()) {
     const grade = parseInt(student.grade)
     const eduYears = parseInt(student.eduYears || student.edu_years || 4)
     const isGraduating = !isNaN(grade) && (new Date().getFullYear() - grade >= eduYears - 1)
-    const hasCareerPlan = store.graduate.some(g => g.studentId === sid || g.studentName === name)
+    const hasCareerPlan = hasAssociation(graduateIndex, sid, name)
 
     return {
       id: sid,

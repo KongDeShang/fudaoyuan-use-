@@ -665,3 +665,41 @@ describe('风险 / 数据缺口分桶与"现在"注入（J3）', () => {
     expect(gap[0].bucket).toBe('gap')
   })
 })
+
+describe('关联索引：保持原有匹配语义', () => {
+  it('同一记录同时带 studentId 与姓名时只算一次', () => {
+    const one = {
+      id: 't1',
+      studentId: 'stu_1',
+      studentName: '张伟',
+      date: daysAgo(2),
+      content: '正常'
+    }
+    const ctx = buildContext(makeStore({ students: [student()], talks: [one] }))[0]
+    expect(ctx.hasTalk).toBe(true)
+    expect(ctx.daysSinceLastTalk).toBe(2)
+  })
+
+  it('focus / warnhelp 仍按原数组顺序取第一条命中', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [
+        { id: 'by-name', studentName: '张伟', level: 'L2', category: '学业' },
+        { id: 'by-id', studentId: 'stu_1', studentName: '张伟', level: 'L1', category: '心理' }
+      ]
+    })
+    const ctx = buildContext(store)[0]
+    expect(ctx.focusLevel).toBe('L2')
+    expect(ctx.focusCategory).toBe('学业')
+  })
+
+  it('考勤仍只按 studentId 归档，不因同名记录串到别人身上', () => {
+    const store = makeStore({
+      students: [student()],
+      attendance: [{ id: 'a1', studentName: '张伟', type: '缺勤', startDate: daysAgo(1) }]
+    })
+    const ctx = buildContext(store)[0]
+    expect(ctx.consecutiveAbsent).toBe(0)
+    expect(ctx.hasRecord).toBe(false)
+  })
+})

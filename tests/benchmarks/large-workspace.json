@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-20T08:03:41.405Z",
+  "generatedAt": "2026-10-20T08:17:54.329Z",
   "environment": {
     "node": "v24.16.0",
     "platform": "win32",
@@ -23,9 +23,9 @@
     {
       "name": "fixture build",
       "iterations": 32,
-      "medianMs": 3.79,
-      "p95Ms": 4.38,
-      "maxMs": 4.38
+      "medianMs": 3.75,
+      "p95Ms": 3.76,
+      "maxMs": 3.76
     },
     {
       "name": "student search + class filter",
@@ -36,38 +36,38 @@
     },
     {
       "name": "profile record aggregation",
-      "iterations": 4096,
+      "iterations": 2048,
       "medianMs": 0.03,
-      "p95Ms": 0.03,
-      "maxMs": 0.03
+      "p95Ms": 0.04,
+      "maxMs": 0.04
     },
     {
       "name": "managed classes",
-      "iterations": 8192,
+      "iterations": 4096,
       "medianMs": 0.02,
       "p95Ms": 0.02,
       "maxMs": 0.02
     },
     {
       "name": "alert context",
-      "iterations": 4,
-      "medianMs": 30.47,
-      "p95Ms": 30.72,
-      "maxMs": 30.72
+      "iterations": 32,
+      "medianMs": 2.83,
+      "p95Ms": 3.12,
+      "maxMs": 3.12
     },
     {
       "name": "300-row import preview",
       "iterations": 128,
-      "medianMs": 1.1,
-      "p95Ms": 1.19,
-      "maxMs": 1.19
+      "medianMs": 1.14,
+      "p95Ms": 1.18,
+      "maxMs": 1.18
     },
     {
       "name": "backup serialization",
       "iterations": 32,
-      "medianMs": 4.2,
-      "p95Ms": 4.46,
-      "maxMs": 4.46
+      "medianMs": 4.15,
+      "p95Ms": 4.21,
+      "maxMs": 4.21
     }
   ]
 }

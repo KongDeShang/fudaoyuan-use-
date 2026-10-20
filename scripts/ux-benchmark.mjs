@@ -14,6 +14,8 @@ const WRITE = process.argv.includes('--write-baseline')
 const JSON_ONLY = process.argv.includes('--json')
 const ROUNDS = Number(process.env.UX_BENCH_ROUNDS) || 7
 const MAX_REGRESSION = 0.10
+/** 亚毫秒级差异主要是计时器噪声；只有相对和绝对都超阈值才算回归。 */
+const MIN_ABSOLUTE_REGRESSION_MS = 0.5
 const MIN_SAMPLE_MS = 80
 const MAX_ITERATIONS = 20000
 
@@ -142,7 +144,10 @@ function run() {
     if (!before || !Number.isFinite(before.medianMs) || before.medianMs <= 0) continue
     const delta = (current.medianMs - before.medianMs) / before.medianMs
     current.regressionPct = Number((delta * 100).toFixed(1))
-    if (delta > MAX_REGRESSION) regressions.push(`${current.name} +${current.regressionPct}%`)
+    current.absoluteDeltaMs = Number((current.medianMs - before.medianMs).toFixed(2))
+    if (delta > MAX_REGRESSION && current.absoluteDeltaMs >= MIN_ABSOLUTE_REGRESSION_MS) {
+      regressions.push(`${current.name} +${current.regressionPct}%`)
+    }
   }
 
   if (!JSON_ONLY) {

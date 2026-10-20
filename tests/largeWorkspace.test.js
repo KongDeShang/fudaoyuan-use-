@@ -8,6 +8,7 @@ import {
 import { BACKUP_COLLECTIONS } from '../src/renderer/src/utils/backup.js'
 import { parseCsvTable, mapRows } from '../src/renderer/src/utils/importer.js'
 import { mergeStudents } from '../src/renderer/src/utils/studentImport.js'
+import { readFileSync } from 'node:fs'
 
 describe('large workspace fixture', () => {
   it('builds 300 students across 8 classes with thousands of related records', () => {
@@ -75,5 +76,20 @@ describe('large workspace fixture', () => {
     expect(stat.updated).toBe(0)
     expect(stat.skipped).toBe(0)
     expect(target).toHaveLength(300)
+  })
+
+  it('long-list views keep incremental rendering rather than mounting every row', () => {
+    const students = readFileSync(
+      new URL('../src/renderer/src/views/Students.vue', import.meta.url),
+      'utf8'
+    )
+    const logs = readFileSync(
+      new URL('../src/renderer/src/views/Logs.vue', import.meta.url),
+      'utf8'
+    )
+    expect(students).toContain('const CARD_PAGE_SIZE = 60')
+    expect(students).toContain('const visibleStudents = computed')
+    expect(students).toContain('IntersectionObserver')
+    expect(logs).toContain('<VirtualList')
   })
 })
