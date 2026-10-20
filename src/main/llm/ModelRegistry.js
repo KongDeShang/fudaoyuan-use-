@@ -77,6 +77,21 @@ const TIERS = [
 ]
 
 /**
+ * 旧模型档位 id → 当前档位。
+ *
+ * v2.8 删除 0.5B 后，旧安装的 model-pref.json 里可能仍写着 `light`。
+ * 直接丢掉会让"用户明明切过档，升级后却像没设置过"，所以归一化到当前最低档
+ * （4B），再由已安装状态决定是否实际加载。
+ */
+const LEGACY_MODEL_TIER_ALIAS = Object.freeze({ light: 'plus' })
+
+/** 把旧档位 id 归一化为当前档位 id；认不出的原样返回，由调用方决定是否采纳。 */
+function normalizeModelTierId(id) {
+  const raw = String(id || '')
+  return LEGACY_MODEL_TIER_ALIAS[raw] || raw
+}
+
+/**
  * 系统总内存（GB）。选档与"内存是否达标"共用的**唯一口径** —— 界面里给用户看的
  * "本机 16GB / 该档要求 8GB"必须与自动选档用的是同一个数，否则会出现"界面说达标、
  * 自动选档却跳过它"这种自相矛盾。
@@ -293,6 +308,8 @@ function resolveTier(preferredId, scannedTiers = null) {
 
 module.exports = {
   TIERS,
+  LEGACY_MODEL_TIER_ALIAS,
+  normalizeModelTierId,
   scanTiers,
   locateTier,
   tierDirNames,

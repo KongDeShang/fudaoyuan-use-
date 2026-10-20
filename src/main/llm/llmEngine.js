@@ -35,7 +35,7 @@ const { buildChatPrompt } = require('./chatTemplate')
 // 只取函数，不构成循环依赖：modelManager 不 require 本文件。
 const { modelRoots } = require('./modelManager')
 
-const { scanTiers, autoSelectTier, getTierMeta, resolveTier, totalMemoryGB } = ModelRegistry
+const { scanTiers, autoSelectTier, getTierMeta, resolveTier, normalizeModelTierId, totalMemoryGB } = ModelRegistry
 
 /** 会话实例：管理当前档位的模型加载/生成/释放 */
 const session = new ModelSession()
@@ -60,9 +60,9 @@ function prefPath() {
 function readPref() {
   try { return JSON.parse(fs.readFileSync(prefPath(), 'utf8')) } catch { return {} }
 }
-function writePref() {
+function writePref(tierId = currentTierId) {
   try {
-    fs.writeFileSync(prefPath(), JSON.stringify({ tierId: currentTierId }, null, 2), 'utf8')
+    fs.writeFileSync(prefPath(), JSON.stringify({ tierId }, null, 2), 'utf8')
   } catch (error) {
     // 写失败不阻塞切档，但必须留痕：偏好是"下次启动加载哪个档"的依据，
     // 静默失败会让用户遇到"明明切过档，重启又回去了"且查不到原因。
@@ -76,9 +76,15 @@ function writePref() {
  */
 function resolveCurrentTierId() {
   const scanned = scanTiers(modelRoots())
-  const pref = readPref().tierId
-  if (pref && scanned.find(t => t.id === pref && t.installed)) return pref
-  return autoSelectTier(scanned)
+  const rawPref = readPref().tierId
+  const pref = normalizeModelTierId(rawPref)
+  if (pref && scanned.find(t => t.id === pref && t.installed)) {
+    if (pref !== rawPref) writePref(pref)
+    return pref
+  }
+  const auto = autoSelectTier(scanned)
+  if (auto && auto !== rawPref) writePref(auto)
+  return auto
 }
 
 /**
@@ -837,6 +843,7 @@ async function releaseTierForRemoval(id, { willRemain = false } = {}) {
 module.exports = {
   registerLlmIpc,
   getStatus,
+  resolveCurrentTierId,
   ensureLoaded,
   runSelfVerify,
   listModels,

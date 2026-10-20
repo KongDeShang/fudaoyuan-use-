@@ -127,7 +127,7 @@ describe('下载完成的落盘', () => {
     const body = Buffer.from('这是一个假的 gguf 内容'.repeat(100))
     const srv = await serve(body)
     const dir = tmpDir()
-    const dest = path.join(dir, 'light', 'x.gguf')
+    const dest = path.join(dir, 'plus', 'x.gguf')
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     try {
       const r = await withDeadline(
@@ -155,7 +155,7 @@ describe('下载完成的落盘', () => {
       res.end()
     })
     const dir = tmpDir()
-    const dest = path.join(dir, 'light', 'x.gguf')
+    const dest = path.join(dir, 'plus', 'x.gguf')
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     try {
       await expect(
@@ -172,7 +172,7 @@ describe('下载完成的落盘', () => {
     const body = Buffer.from('gguf'.repeat(50))
     const srv = await serve(body)
     const dir = tmpDir()
-    const dest = path.join(dir, 'light', 'x.gguf')
+    const dest = path.join(dir, 'plus', 'x.gguf')
     fs.mkdirSync(dest, { recursive: true })   // ← 同名目录：改名必失败
 
     try {
@@ -191,7 +191,7 @@ describe('下载完成的落盘', () => {
     const body = Buffer.from('真正的模型内容')
     const srv = await serve(body)
     const dir = tmpDir()
-    const dest = path.join(dir, 'light', 'x.gguf')
+    const dest = path.join(dir, 'plus', 'x.gguf')
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     try {
       await expect(
@@ -397,7 +397,7 @@ describe('S8：完整 .part / 416 / 忽略 Range / 体积上限', () => {
       res.on('close', () => clearInterval(iv))
     })
     const dir = tmpDir()
-    const dest = path.join(dir, 'light', 'x.gguf')
+    const dest = path.join(dir, 'plus', 'x.gguf')
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     try {
       await expect(

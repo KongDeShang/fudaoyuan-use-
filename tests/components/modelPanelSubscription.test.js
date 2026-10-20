@@ -48,6 +48,7 @@ vi.mock('../../src/renderer/src/utils/modelsClient', () => ({
   modelsDownload: async () => ({ ok: true }),
   modelsCancelDownload: async () => ({ ok: true }),
   modelsDelete: async () => ({ ok: true }),
+  modelsCleanupLegacy: async () => ({ ok: true, deleted: true }),
   modelsOpenDir: async () => ({ ok: true }),
   onModelsProgress: h.subscribe
 }))

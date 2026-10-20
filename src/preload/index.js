@@ -188,6 +188,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     download: (payload) => ipcRenderer.invoke('models:download', payload),
     cancelDownload: () => ipcRenderer.invoke('models:cancel'),
     deleteModel: (payload) => ipcRenderer.invoke('models:delete', payload),
+    cleanupLegacy: () => ipcRenderer.invoke('models:cleanupLegacy'),
     openDir: () => ipcRenderer.invoke('models:openDir'),
     onProgress: (cb) => subscribe('models:progress', cb)
   },

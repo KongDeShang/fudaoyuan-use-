@@ -499,6 +499,30 @@ const LEGACY_MODEL_FILES = {
   strong: ['qwen2.5-7b-instruct-q4_k_m.gguf']
 }
 
+/** v2.8 删除的模型目录。只检测、只提示、只在用户确认后删除。 */
+const REMOVED_MODEL_DIRS = ['light']
+
+/**
+ * 旧模型目录信息（当前只有 v2.8 删除的 0.5B）。
+ *
+ * 不合并进 `models` 列表：它已经不是可用档位，混进去会让界面多出一张
+ * "装不上、也切不过去"的卡片。单独返回给「清理旧文件」区域，用户看得见占用、
+ * 也能自己决定删不删。
+ */
+function legacyModelsInfo() {
+  const out = []
+  for (const name of REMOVED_MODEL_DIRS) {
+    const dir = path.join(userModelsDir(), name)
+    try {
+      if (!fs.existsSync(dir)) continue
+      const stat = fs.statSync(dir)
+      if (!stat.isDirectory()) continue
+      out.push({ id: name, path: dir, sizeBytes: dirSize(dir) })
+    } catch { /* 读不到就不展示，绝不因此阻塞正常档位 */ }
+  }
+  return out
+}
+
 /**
  * 档位元数据（ModelRegistry.TIERS）+ 下载源（内置清单）+ 本地安装状态，三合一。
  *
@@ -560,6 +584,7 @@ async function listModels() {
   return {
     ok: true,
     models: out,
+    legacyModels: legacyModelsInfo(),
     // 界面要把"下载的模型放哪"如实显示出来（否则用户在下过 1GB 模型后找不到它）。
     // 路径由主进程给出，不由渲染层猜。
     dirs: { userData: userModelsDir(), bundled: bundledModelsDir() },
@@ -567,6 +592,46 @@ async function listModels() {
     version: manifest.version,
     updatedAt: manifest.updatedAt
   }
+}
+
+/**
+ * 清理已删除档位的模型目录。
+ *
+ * 安全边界：只允许删除 `userModelsDir()` 下、名字在 REMOVED_MODEL_DIRS 里的目录。
+ * 不接受渲染层传路径，也不触碰随包 resources/models；用户没点确认就不会走到这里。
+ *
+ * @param {{rm?:Function}} [opts]
+ * @returns {Promise<{ok:boolean, deleted:boolean, freedBytes?:number, removedPaths?:string[], error?:string}>}
+ */
+async function cleanupLegacyModels({ rm = fs.rmSync } = {}) {
+  const root = path.resolve(userModelsDir())
+  const present = []
+  for (const name of REMOVED_MODEL_DIRS) {
+    const dir = path.resolve(root, name)
+    if (path.dirname(dir) !== root) continue
+    try {
+      if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) present.push(dir)
+    } catch { /* 下一条 */ }
+  }
+  if (!present.length) {
+    return { ok: false, deleted: false, error: '没有可清理的旧模型文件' }
+  }
+  const freedBytes = present.reduce((sum, d) => sum + dirSize(d), 0)
+  const removedPaths = []
+  for (const dir of present) {
+    const err = await removeDirWithRetry(dir, rm)
+    if (err) {
+      return {
+        ok: false,
+        deleted: false,
+        freedBytes: 0,
+        removedPaths,
+        error: `旧模型目录清理失败：${(err && err.message) || String(err)}`
+      }
+    }
+    removedPaths.push(dir)
+  }
+  return { ok: true, deleted: true, freedBytes, removedPaths }
 }
 
 /** 下载模型档位到 userData/models/<tier>/；同一时间只允许一个下载 */
@@ -859,6 +924,15 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
     }
   })
 
+  ipcMain.handle('models:cleanupLegacy', async (event) => {
+    assertTrusted(event)
+    try {
+      return await cleanupLegacyModels()
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || String(err) }
+    }
+  })
+
   /**
    * 打开"下载模型"的存放目录，供界面上的「打开目录」按钮使用。
    *
@@ -886,6 +960,8 @@ module.exports = {
   userModelsDir,
   getManifest,
   listModels,
+  legacyModelsInfo,
+  cleanupLegacyModels,
   downloadModel,
   cancelDownload,
   deleteModel,

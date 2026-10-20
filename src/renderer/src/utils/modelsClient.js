@@ -70,6 +70,18 @@ export async function modelsDelete(id) {
   }
 }
 
+/** 清理 v2.8 之前的旧模型目录（只清理主进程白名单内的目录） */
+export async function modelsCleanupLegacy() {
+  if (!modelsAvailable() || typeof window.electronAPI.models.cleanupLegacy !== 'function') {
+    return { ok: false, error: '浏览器模式无分发引擎' }
+  }
+  try {
+    return await window.electronAPI.models.cleanupLegacy()
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || String(err) }
+  }
+}
+
 /**
  * 打开下载模型的存放目录（系统文件管理器）
  *

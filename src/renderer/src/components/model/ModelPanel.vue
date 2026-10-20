@@ -111,6 +111,12 @@
           >{{ recommendedTier.installed ? '切换到该档' : '下载该档' }}</el-button>
           <span v-else class="hw-card__current"><el-icon><CircleCheck /></el-icon> 已在用推荐档</span>
         </div>
+        <div v-else-if="hwUnsupported" class="hw-card__rec hw-card__rec--blocked">
+          <el-tag type="info" effect="plain">不支持本地模型</el-tag>
+          <span class="hw-card__why">
+            本机内存低于 4B 模型的最低要求。规则查询、统计、导入导出和管理功能仍可正常使用，不需要下载模型。
+          </span>
+        </div>
         <el-collapse class="fold">
           <el-collapse-item name="hw">
             <template #title>
@@ -128,6 +134,21 @@
             </div>
           </el-collapse-item>
         </el-collapse>
+      </div>
+      <div v-if="legacyModels.length" class="legacy-cleanup">
+        <div class="legacy-cleanup__main">
+          <el-icon class="legacy-cleanup__icon"><WarningFilled /></el-icon>
+          <div>
+            <div class="legacy-cleanup__title">发现旧版模型文件</div>
+            <div class="legacy-cleanup__desc">
+              v2.8 已不再使用这些文件，当前占用约 {{ formatSize(legacyBytes) }}。它们不会影响 4B / 8B 模型下载；
+              如需释放空间，可在这里清理。
+            </div>
+          </div>
+        </div>
+        <el-button size="small" plain type="warning" :loading="legacyCleaning" @click="cleanupLegacy">
+          清理旧模型
+        </el-button>
       </div>
       <div class="tier-grid" :class="{ 'tier-grid--empty': !tiers.length }">
         <!-- 空列表必须说出来原因。什么都不画的话，这一张卡在浏览器预览里就是"标题下面一片白"，
@@ -403,7 +424,10 @@ import {
   llmAvailable, llmStatus, llmLoad, llmGenerate, llmCancel,
   llmListModels, llmSwitchModel
 } from '../../utils/llmClient'
-import { modelsList, modelsDownload, modelsCancelDownload, modelsDelete, modelsOpenDir, onModelsProgress } from '../../utils/modelsClient'
+import {
+  modelsList, modelsDownload, modelsCancelDownload, modelsDelete,
+  modelsCleanupLegacy, modelsOpenDir, onModelsProgress
+} from '../../utils/modelsClient'
 import { ensureNet } from '../../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
 import { refreshModelPresence } from '../../utils/ai/chatSession'
@@ -430,6 +454,8 @@ const agentFirst = computed({
 
 // ---------- 模型档位 ----------
 const tiers = ref([])
+const legacyModels = ref([])
+const legacyCleaning = ref(false)
 /** 下载模型的存放目录（由主进程 models:list 给出；拿不到就不显示） */
 const modelsDir = ref('')
 const currentTierId = ref(null)
@@ -457,6 +483,7 @@ const ACTIVE_CAPS = new Set(['narrate', 'plan'])
 function capLabel(c) { return (CAP_LABELS[c] || c) + (ACTIVE_CAPS.has(c) ? '' : '（预留）') }
 
 const currentTier = computed(() => tiers.value.find(t => t.id === currentTierId.value) || null)
+const legacyBytes = computed(() => legacyModels.value.reduce((sum, x) => sum + (Number(x.sizeBytes) || 0), 0))
 
 /**
  * 「一次能读多长」的显示口径。
@@ -513,6 +540,7 @@ const recommendedTier = computed(() => {
   if (!hwScan.value || !hwScan.value.recommendation) return null
   return tiers.value.find(t => t.id === hwScan.value.recommendation.tierId) || null
 })
+const hwUnsupported = computed(() => !!(hwScan.value && hwScan.value.recommendation && hwScan.value.recommendation.unsupported))
 /** 一键按推荐行动：已装 → 切档；未装 → 下载 */
 async function applyRecommendation() {
   const t = recommendedTier.value
@@ -561,6 +589,7 @@ const engineReachable = computed(() => llmAvailable())
 async function listTiers() {
   const [r, dist] = await Promise.all([llmListModels(), modelsList()])
   modelsDir.value = (dist && dist.dirs && dist.dirs.userData) || ''
+  legacyModels.value = Array.isArray(dist && dist.legacyModels) ? dist.legacyModels : []
   if (r && r.ok) {
     memoryGB.value = r.totalMemoryGB || 0
     // 按**实际形状**取，不用 `dist.ok && dist.models || []` 那种写法：
@@ -592,6 +621,35 @@ async function listTiers() {
   } else {
     tiers.value = []
     currentTierId.value = null
+  }
+}
+
+/** 旧模型清理：先确认，再交给主进程按白名单删除。 */
+async function cleanupLegacy() {
+  if (!legacyModels.value.length) return
+  try {
+    await ElMessageBox.confirm(
+      `将清理旧版模型文件，释放约 ${formatSize(legacyBytes.value)} 空间。清理后不会影响 4B / 8B 模型，也不会自动重新下载。`,
+      '清理旧模型文件',
+      { type: 'warning', confirmButtonText: '确认清理', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  legacyCleaning.value = true
+  try {
+    const r = await modelsCleanupLegacy()
+    if (r && r.ok && r.deleted) {
+      ElMessage.success(`旧模型文件已清理（释放 ${formatSize(r.freedBytes)}）`)
+      log('配置', `清理旧版模型文件：释放 ${formatSize(r.freedBytes)}`)
+    } else {
+      ElMessage.warning((r && r.error) || '没有可清理的旧模型文件')
+    }
+  } catch (err) {
+    ElMessage.error('清理失败：' + ((err && err.message) || err))
+  } finally {
+    legacyCleaning.value = false
+    await listTiers()
   }
 }
 
@@ -1012,6 +1070,19 @@ onBeforeUnmount(() => {
 .hw-card__rec { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding-top: var(--sp-2); border-top: 1px dashed var(--line); }
 .hw-card__why { font-size: var(--fs-xs); color: var(--text-2); flex: 1 1 180px; }
 .hw-card__current { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--success-ink); }
+.hw-card__rec--blocked { border-top-color: var(--warn-line); }
+
+/* 旧模型清理：单独一条，不和可下载档位混在一起 */
+.legacy-cleanup {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  margin-bottom: var(--sp-3); padding: var(--sp-3);
+  border: 1px solid var(--warn-line); border-radius: var(--r-sm);
+  background: var(--warn-soft);
+}
+.legacy-cleanup__main { display: flex; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+.legacy-cleanup__icon { color: var(--warn-ink); margin-top: 2px; flex: none; }
+.legacy-cleanup__title { font-size: var(--fs-sm); font-weight: var(--weight-md); color: var(--text-1); }
+.legacy-cleanup__desc { margin-top: 2px; font-size: var(--fs-xs); color: var(--text-2); line-height: 1.6; }
 
 /* ---------- 档位 ---------- */
 .tier-hint { font-size: var(--fs-xs); color: var(--text-3); }

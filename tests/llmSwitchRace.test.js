@@ -119,6 +119,13 @@ function prefTier() {
 }
 
 describe('llmEngine —— 连点两个档位（审计 M17）', () => {
+  it('旧 light 偏好被归一化为 4B，并回写到 model-pref.json', () => {
+    const prefFile = path.join(tmpRoot, 'model-pref.json')
+    fs.writeFileSync(prefFile, JSON.stringify({ tierId: 'light' }), 'utf8')
+    expect(engine.resolveCurrentTierId()).toBe('plus')
+    expect(prefTier()).toBe('plus')
+  })
+
   it('两次切档**串行**跑完，最后点的那一档三处一致（档位指针 / 会话 / 偏好文件）', async () => {
     sessionCalls.load.length = 0
     await call('llm:switchModel', { id: 'strong' })   // 从一个确定的起点开始
