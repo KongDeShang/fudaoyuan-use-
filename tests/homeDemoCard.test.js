@@ -8,7 +8,7 @@ const card = read('src/renderer/src/components/home/DemoWorkspaceCard.vue')
 
 describe('首页固定演示数据管理块', () => {
   it('首页始终挂载独立管理块，顶部欢迎区不再散落按钮或警告横幅', () => {
-    expect(home).toContain('<DemoWorkspaceCard ref="demoCardRef" />')
+    expect(home).toContain('<DemoWorkspaceCard />')
     expect(home).toContain("import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'")
     expect(home).not.toContain('class="demo-banner"')
     expect(home).not.toContain('v-if="!store.students.length"')

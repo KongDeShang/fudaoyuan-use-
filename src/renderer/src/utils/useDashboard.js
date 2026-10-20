@@ -199,15 +199,6 @@ export function useDashboard(store) {
       bg: crisisCount.value > 0 ? 'var(--danger-soft)' : 'var(--card-2)',
       trend: undefined,
       to: '/psych'
-    },
-    {
-      label: '本月谈话',
-      value: monthTalkCount.value,
-      icon: 'ChatDotRound',
-      color: 'var(--text-2)',
-      bg: 'var(--card-2)',
-      trend: deltaPercent(monthTalkCount.value, lastMonthTalkCount.value),
-      to: '/talks'
     }
   ])
 

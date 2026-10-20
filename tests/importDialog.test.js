@@ -173,15 +173,11 @@ describe('F · 通用导入对话框', () => {
     expect(SRC).toMatch(/function reset\(\)/)
   })
 
-  it('首页空库引导把「下载模板」与「导入」接上同一条路', () => {
+  it('首页空库引导把唯一的主动作接到正式导入', () => {
     const home = read('src/renderer/src/views/Home.vue')
-    // 三步都真的落在东西上
-    expect(home).toMatch(/① 填学校与班级/)
-    expect(home).toMatch(/② 下载模板/)
-    expect(home).toMatch(/③ 导入名单/)
-    // ② 与对话框里的「下载导入模板」调同一个函数 —— 模板只有一份
-    expect(home).toMatch(/downloadSheetTemplate\(DATA_SHEETS\.students\)/)
-    // ③ 落到 ?import=1，由学生名单页消费后立刻抹掉（同一件事只发生一次）
+    expect(home).toContain('导入正式名单')
+    expect(home).not.toContain('onboard-steps')
+    // 落到 ?import=1，由学生名单页消费后立刻抹掉（同一件事只发生一次）
     expect(home).toMatch(/router\.push\(\{ path: '\/students', query: \{ import: '1' \} \}\)/)
 
     const students = read('src/renderer/src/views/Students.vue')

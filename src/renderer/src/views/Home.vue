@@ -7,8 +7,10 @@
 <template>
   <div class="home-view">
     <section class="home-brief">
-      <h1 class="home-brief__date">{{ todayDateStr }}</h1>
-      <p class="home-brief__greeting">{{ greeting }}，{{ store.settings?.userName || '今天也辛苦了' }}</p>
+      <div class="home-brief__head">
+        <h1 class="home-brief__date">{{ todayDateStr }}</h1>
+        <span class="home-brief__greeting">{{ greeting }}，{{ store.settings?.userName || '今天也辛苦了' }}</span>
+      </div>
       <p class="home-brief__quote">
         {{ dailyQuote.text }}<span class="home-brief__by">— {{ dailyQuote.by }}</span>
       </p>
@@ -16,27 +18,18 @@
 
     <section v-if="store.students.length === 0" class="onboard-banner">
       <div class="onboard-text">
-        <div class="onboard-title">还没有学生档案？先选择一种方式开始</div>
-        <div class="onboard-desc">正式使用建议先导入名单；也可以先生成一套演示数据，快速熟悉工作台。</div>
-        <ol class="onboard-steps" aria-label="正式导入名单步骤">
-          <li><button type="button" @click="navigate('/settings')">① 填学校与班级</button></li>
-          <li><button type="button" @click="downloadStudentTemplate">② 下载模板</button></li>
-          <li><button type="button" @click="openImportGuide">③ 导入名单</button></li>
-        </ol>
+        <div class="onboard-title">还没有学生档案</div>
+        <div class="onboard-desc">先在设置里填学校与班级，再导入名单；只想看看效果，就用下方「演示数据」。</div>
       </div>
       <div class="onboard-actions">
         <el-button type="primary" @click="openImportGuide">
           <el-icon><Upload /></el-icon>
           导入正式名单
         </el-button>
-        <el-button @click="focusDemoCard">
-          <el-icon><MagicStick /></el-icon>
-          先用演示数据快速体验
-        </el-button>
       </div>
     </section>
 
-    <DemoWorkspaceCard ref="demoCardRef" />
+    <DemoWorkspaceCard />
 
     <AiPromptBar v-if="aiChatOk" />
 
@@ -159,12 +152,12 @@
             <h2>我的班级</h2>
             <p>{{ classText }}</p>
           </div>
-          <el-button size="small" text @click="navigate('/students')">学生档案</el-button>
+          <el-button size="small" text @click="navigate('/students')">全部班级</el-button>
         </header>
 
         <ClassGrid v-if="myClasses.length" class="home-classes">
           <ClassCard
-            v-for="item in myClasses.slice(0, 8)"
+            v-for="item in myClasses.slice(0, 6)"
             :key="item.className"
             v-activate
             :name="item.className"
@@ -209,21 +202,18 @@
 /**
  * 工作台 —— L 批重写。
  *
- * 首页只保留每天真正会扫一眼的东西：问候、AI 横条、五张关键状态、
+ * 首页只保留每天真正会扫一眼的东西：问候、AI 横条、四张关键状态、
  * 今日待办、预警、最近谈话、班级入口和快捷操作。大屏图表与内嵌会话列表已撤出：
  * AI 对话走 /ai 与全局抽屉，图表口径留在各业务页，不再占用首屏。
  */
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
 import { useAppStore } from '../stores/appStore'
 import { useFeature } from '../features/useFeature'
 import { useDashboard } from '../utils/useDashboard'
 import { quoteOf } from '../utils/quotes'
 import { tickDependency } from '../utils/nowTick'
 import { managedClasses } from '../utils/classList'
-import { DATA_SHEETS } from '../utils/dataSheets'
-import { downloadSheetTemplate } from '../utils/sheetDownload'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
@@ -234,7 +224,6 @@ const store = useAppStore()
 const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)
-const demoCardRef = ref(null)
 
 const myClasses = computed(() => managedClasses(store))
 
@@ -318,17 +307,8 @@ function focusClass(className) {
   navigate('/students')
 }
 
-function downloadStudentTemplate() {
-  if (downloadSheetTemplate(DATA_SHEETS.students)) ElMessage.success('模板已下载，照表头填好后再回来导入')
-}
-
 function openImportGuide() {
   router.push({ path: '/students', query: { import: '1' } })
-}
-
-async function focusDemoCard() {
-  await nextTick()
-  demoCardRef.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
 }
 
 onMounted(() => {
@@ -346,12 +326,19 @@ onMounted(() => {
 }
 
 .home-brief {
-  padding: 8px 2px 2px;
+  padding: 4px 2px 0;
+}
+.home-brief__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 4px;
 }
 
 .home-brief__date {
-  margin: 0 0 8px;
-  font-size: 20px;
+  margin: 0;
+  font-size: 18px;
   line-height: 1.25;
   font-weight: 750;
   letter-spacing: -0.01em;
@@ -360,10 +347,10 @@ onMounted(() => {
 }
 
 .home-brief__greeting {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 650;
-  color: var(--text-2);
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-3);
 }
 
 .home-brief__quote {
@@ -414,31 +401,9 @@ onMounted(() => {
   color: var(--text-3);
 }
 
-.onboard-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.onboard-steps button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.onboard-steps button:hover {
-  color: var(--accent-ink);
-}
-
 .ws-cards {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -726,11 +691,6 @@ onMounted(() => {
   .onboard-actions .el-button {
     width: 100%;
     margin-left: 0;
-  }
-
-  .onboard-steps {
-    display: grid;
-    grid-template-columns: 1fr;
   }
 
   .ws-cards,

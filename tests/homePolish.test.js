@@ -16,6 +16,7 @@ describe('首页顶部轻量化', () => {
   })
 
   it('问候和每日一句降为标题下的轻量文本，顶部不放操作按钮', () => {
+    expect(home).toContain('home-brief__head')
     expect(home).toContain('home-brief__greeting')
     expect(home).toContain('home-brief__quote')
     expect(home).toContain('home-brief__by')
@@ -23,15 +24,20 @@ describe('首页顶部轻量化', () => {
   })
 })
 
-describe('首次空状态两条路径', () => {
-  it('保留三步辅助说明，同时把正式导入和先体验做成两个明确动作', () => {
+describe('首次空状态与首屏密度', () => {
+  it('空库压缩成一句提示，只留一个主导入动作，演示入口交给下方管理块', () => {
     expect(home).toContain('还没有学生档案')
     expect(home).toContain('导入正式名单')
-    expect(home).toContain('先用演示数据快速体验')
-    expect(home).toMatch(/① 填学校与班级/)
-    expect(home).toMatch(/② 下载模板/)
-    expect(home).toMatch(/③ 导入名单/)
-    expect(home).toContain('focusDemoCard')
+    expect(home).not.toContain('onboard-steps')
+    expect(home).not.toContain('focusDemoCard')
+    expect(home).toContain('用下方「演示数据」')
+    expect(home).toContain('<DemoWorkspaceCard />')
+  })
+
+  it('KPI 最多 4 项，首页班级默认最多 6 个', () => {
+    expect(home).toContain('v-for="item in kpiItems"')
+    expect(home).toContain('myClasses.slice(0, 6)')
+    expect(home).toContain('全部班级')
   })
 
   it('KPI hover 不再上浮，只保留安静的边框/背景反馈', () => {

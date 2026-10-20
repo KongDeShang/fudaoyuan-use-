@@ -351,11 +351,11 @@ describe('useDashboard —— 趋势与 KPI', () => {
     expect(data.series[1].data[5]).toBe(1)
   })
 
-  it('KPI 五张卡，环比在上月为 0 时给 100 或 0', () => {
+  it('KPI 四张卡，首屏只保留能指向行动的状态', () => {
     freezeAt(2026, 10, 8)
     const dash = useDashboard(makeStore())
     const items = dash.kpiItems.value
-    expect(items.map(i => i.label)).toEqual(['逾期未办', '在办任务', '重点学生', '心理危机', '本月谈话'])
+    expect(items.map(i => i.label)).toEqual(['逾期未办', '在办任务', '重点学生', '心理危机'])
     expect(items[1].trend).toBe(0)
   })
 
