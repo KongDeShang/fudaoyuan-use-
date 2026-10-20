@@ -326,10 +326,12 @@ describe('D · 页面接线', () => {
   const logs = read('src/renderer/src/views/Logs.vue')
 
   it('导入走 journal:true，并把台账挂到一条「导入」日志上', () => {
-    expect(dialog).toMatch(/mergeRows\(target\(\), resolvedRows\.rows, \{[\s\S]*?sheet: sheet\.value,[\s\S]*?students: store\.students,[\s\S]*?journal: true,[\s\S]*?detail: true,[\s\S]*?lines: resolvedRows\.lines,[\s\S]*?inScope: inScope\.value[\s\S]*?\}\)/)
+    expect(dialog).toMatch(/mergeRows\(target\(\), prepared\.rows\.map[\s\S]*?sheet: sheet\.value,[\s\S]*?students: store\.students,[\s\S]*?journal: true,[\s\S]*?detail: true,[\s\S]*?lines: resolvedRows\.lines,[\s\S]*?inScope: inScope\.value[\s\S]*?\}\)/)
     expect(dialog).toMatch(/action: '导入'/)
     expect(dialog).toMatch(/source: 'import'/)
-    expect(dialog).toMatch(/extra: stat\.undo \? \{ undoImport: \{ collection: props\.collection, journal: stat\.undo \} \} : undefined/)
+    expect(dialog).toContain('kind: \'multi\'')
+    expect(dialog).toContain('label: \'成绩导入\'')
+    expect(dialog).toContain('scores: stat.undo')
   })
 
   it('落库后标脏，撤销走 store.restoreImport（不是在这里自己改数组）', () => {

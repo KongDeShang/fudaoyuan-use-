@@ -89,6 +89,18 @@ describe('generateDemoData —— 生成前先清干净', () => {
     expect(store.settings.grade).toBe('2024级') // 同时写入了演示用到的字段
   })
 
+  it('演示课程包含分项制样例，学生成绩带平时/期末/总评', () => {
+    const store = makeJunkStore()
+    generate(store, { studentCount: 40 })
+    const component = store.courses.find(c => c.gradeMode === 'components')
+    expect(component).toBeTruthy()
+    const rows = store.scores.filter(s => s.courseId === component.id && Number.isFinite(Number(s.score)))
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows[0].usualScore).not.toBe('')
+    expect(rows[0].finalScore).not.toBe('')
+    expect(rows[0].autoScore).toBe(rows[0].score)
+  })
+
   it('写入一份独立的默认学期事项模板与演示工作区标记，但保留其他个人偏好', () => {
     const store = makeJunkStore()
     store.settings = {

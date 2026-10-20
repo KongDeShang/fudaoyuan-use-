@@ -5,8 +5,8 @@ import { DATA_SHEETS } from '../src/renderer/src/utils/dataSheets.js'
 const read = (p) => readFileSync(new URL(`../src/renderer/src/${p}`, import.meta.url), 'utf8')
 
 describe('批量导入中心接线', () => {
-  it('13 个集合都由 DATA_SHEETS 生成，不写死数量', () => {
-    expect(Object.values(DATA_SHEETS)).toHaveLength(13)
+  it('14 个集合都由 DATA_SHEETS 生成，不写死数量', () => {
+    expect(Object.values(DATA_SHEETS)).toHaveLength(14)
     const view = read('views/ImportCenter.vue')
     expect(view).toContain('Object.values(DATA_SHEETS)')
     expect(view).toContain('<ImportDialog')

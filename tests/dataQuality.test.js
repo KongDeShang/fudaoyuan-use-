@@ -21,6 +21,7 @@ function makeStore(overrides = {}) {
     alumni: [],
     talks: [],
     attendance: [],
+    courses: [],
     scores: [],
     focus: [],
     psych: [],
@@ -46,6 +47,25 @@ function makeStore(overrides = {}) {
 }
 
 describe('数据质量中心：问题识别', () => {
+  it('识别课程学分、权重和成绩关联问题', () => {
+    const store = makeStore({
+      courses: [
+        { id: 'c1', name: '高等数学', term: '', credit: '', gradeMode: 'components', usualWeight: 40, finalWeight: 50 },
+        { id: 'c2', name: '大学英语', term: '2025-2026学年第一学期', credit: 2, gradeMode: 'total' }
+      ],
+      scores: [
+        { id: 'sc1', studentName: '张伟', subject: '高等数学', score: 80 },
+        { id: 'sc2', studentName: '张伟', subject: '高等数学', courseId: 'c1', score: 120, fullScore: 100 }
+      ]
+    })
+    const { issues } = analyzeDataQuality(store)
+    expect(issues.some(i => i.key === 'course-missing-term')).toBe(true)
+    expect(issues.some(i => i.key === 'course-missing-credit')).toBe(true)
+    expect(issues.some(i => i.key === 'course-bad-weights')).toBe(true)
+    expect(issues.some(i => i.key === 'score-unlinked-course')).toBe(true)
+    expect(issues.some(i => i.key === 'score-over-full')).toBe(true)
+  })
+
   it('识别学号重复与同名同班重复', () => {
     const store = makeStore({
       students: [

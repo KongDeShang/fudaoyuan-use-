@@ -151,6 +151,7 @@
           <span v-if="impactedClasses.length">涉及 {{ impactedClasses.length }} 个班</span>
           <span>写入 {{ previewColumns.length }} 个字段</span>
           <span v-if="stagedNewFieldCount">本次新增 {{ stagedNewFieldCount }} 个自定义字段</span>
+          <span v-if="coursePlanPreview && coursePlanPreview.newCourses.length">将新建 {{ coursePlanPreview.newCourses.length }} 门课程</span>
           <span v-if="preview.skipped">跳过 {{ preview.skipped }} 行</span>
         </div>
 
@@ -365,7 +366,7 @@
  * （台账挂在日志上，落了盘），这样关掉这个页面之后仍然撤得回来。
  */
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { getSheet, sheetFieldOptions } from '../../utils/dataSheets'
 import { readTable, mapRows } from '../../utils/importer'
@@ -651,6 +652,11 @@ const preview = computed(() => {
   return stat
 })
 
+const coursePlanPreview = computed(() => {
+  if (props.collection !== 'scores' || typeof sheet.value?.prepare !== 'function') return null
+  return sheet.value.prepare(resolved.value.rows, { store })
+})
+
 /**
  * 预演里的“前 5 行”：
  *   · previewColumns —— 这次真正对上的列（字段 key + 中文名），按用户对列的顺序；
@@ -905,11 +911,26 @@ function target() {
   return store[props.collection] || []
 }
 
-function doImport() {
+async function doImport() {
   const resolvedRows = resolved.value
+  const rawRows = resolvedRows.rows.map((row, i) => ({ ...row, __line: resolvedRows.lines[i] }))
+  const prepared = typeof sheet.value?.prepare === 'function'
+    ? sheet.value.prepare(rawRows, { store })
+    : { rows: rawRows, newCourses: [], errors: [] }
+  if (prepared.newCourses?.length) {
+    try {
+      await ElMessageBox.confirm(
+        `这份成绩表里有 ${prepared.newCourses.length} 门课程还不在课程主数据中。确认后会先新建这些课程，并把它们标记为“待审核”。`,
+        '新建课程',
+        { type: 'warning', confirmButtonText: '同意并继续', cancelButtonText: '返回检查' }
+      )
+    } catch (_) {
+      return
+    }
+  }
   // journal:true → 这次导入的台账（新增了哪些 id、覆盖了哪些记录的原样）。撤销靠它；
   // 没它就只能"再导一份对的"，新增的那些还留在库里。
-  const stat = mergeRows(target(), resolvedRows.rows, {
+  const stat = mergeRows(target(), prepared.rows.map(({ __line, ...row }) => row), {
     sheet: sheet.value,
     students: store.students,
     journal: true,
@@ -918,6 +939,7 @@ function doImport() {
     inScope: inScope.value
   })
   addParseErrors(stat, mapped.value.errors)
+  addParseErrors(stat, (prepared.errors || []).map(e => ({ line: e.line, message: e.message })))
   stat.conflicts = conflicts.value.length
   stat.conflictSkipped = resolvedRows.skipped.length
   if (resolvedRows.skipped.length) {
@@ -944,6 +966,20 @@ function doImport() {
   }
   if (stat.undo && usedCreatedKeys.length) stat.undo.customFieldsCreated = usedCreatedKeys
 
+  let courseUndo = null
+  if (prepared.newCourses?.length && stat.added + stat.updated > 0) {
+    store.courses.push(...prepared.newCourses)
+    store.markDirty('courses')
+    courseUndo = {
+      kind: 'multi',
+      label: '成绩导入',
+      journals: {
+        courses: { addedIds: prepared.newCourses.map(c => c.id), updated: [] },
+        ...(stat.undo ? { scores: stat.undo } : {})
+      }
+    }
+  }
+
   store.markDirty(props.collection)
   rememberMappedColumns()
 
@@ -958,7 +994,9 @@ function doImport() {
     count: stat.added + stat.updated,
     source: 'import',
     detail: `${sheet.value.label}导入（${fileName.value}）${scopeSuffix.value}：${summary}`,
-    extra: stat.undo ? { undoImport: { collection: props.collection, journal: stat.undo } } : undefined
+    extra: courseUndo
+      ? { undoImport: courseUndo }
+      : (stat.undo ? { undoImport: { collection: props.collection, journal: stat.undo } } : undefined)
   })
 
   result.value = stat

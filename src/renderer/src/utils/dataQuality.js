@@ -21,6 +21,7 @@
 import { auditStudentRelations, backfillStudentIds } from './studentDataHealth'
 import { customFieldsOf } from './studentCustomFields'
 import { normalizeNation, normalizeGrade, isStandardNation, isStandardGrade } from './normalize/dict'
+import { courseWeightErrors } from './courseModel'
 
 /** @typedef {'high'|'medium'|'low'} QualitySeverity */
 /** @typedef {{ label:string, detail?:string, route?:string, query?:Record<string,string> }} QualityExample */
@@ -46,6 +47,7 @@ const COLLECTION_LABELS = {
   safety: '安全事件',
   leave: '假期动向',
   stay: '校外住宿',
+  courses: '课程',
   scores: '成绩',
   zongce: '综测'
 }
@@ -68,6 +70,7 @@ const COLLECTION_ROUTES = {
   safety: '/safety',
   leave: '/leave',
   stay: '/stay',
+  courses: '/scores',
   scores: '/scores',
   zongce: '/scores'
 }
@@ -426,6 +429,107 @@ export function analyzeDataQuality(store) {
       impact: `${unregistered.size} 个字段`,
       detail: '学生身上有值，但设置里没有对应定义。首版只展示，不自动新增定义。',
       examples: [...unregistered].slice(0, 3).map(([key, count]) => ({ label: key, detail: `${count} 名学生有值` })),
+      manual: true
+    })
+  }
+
+  // 9) 课程主数据：缺失、重复、权重异常与成绩关联
+  const courses = Array.isArray(src.courses) ? src.courses : []
+  const scoreRows = Array.isArray(src.scores) ? src.scores : []
+  const courseById = new Map(courses.map(c => [c.id, c]))
+
+  const courseMissingTerm = courses.filter(c => !String(c?.term || '').trim())
+  if (courseMissingTerm.length) {
+    issues.push({
+      key: 'course-missing-term',
+      label: '课程缺少学期',
+      category: '课程数据',
+      severity: 'medium',
+      count: courseMissingTerm.length,
+      unit: '门',
+      impact: `${courseMissingTerm.length} 门课程`,
+      detail: '没有学期的课程无法和成绩、课表稳定关联。',
+      examples: courseMissingTerm.slice(0, 3).map(c => ({ label: c.name || c.id, route: '/scores', query: { tab: 'course', course: c.id } })),
+      manual: true
+    })
+  }
+  const courseMissingCredit = courses.filter(c => !(Number(c?.credit) > 0))
+  if (courseMissingCredit.length) {
+    issues.push({
+      key: 'course-missing-credit',
+      label: '课程学分待确认',
+      category: '课程数据',
+      severity: 'medium',
+      count: courseMissingCredit.length,
+      unit: '门',
+      impact: `${courseMissingCredit.length} 门课程`,
+      detail: '学分缺失或冲突会让 GPA、排名和不及格学分不准确。',
+      examples: courseMissingCredit.slice(0, 3).map(c => ({ label: c.name || c.id, detail: c.needsReview ? '冲突待审核' : '未填学分', route: '/scores', query: { tab: 'course', course: c.id } })),
+      manual: true
+    })
+  }
+  const badWeights = courses.filter(c => courseWeightErrors(c).length)
+  if (badWeights.length) {
+    issues.push({
+      key: 'course-bad-weights',
+      label: '课程成绩权重异常',
+      category: '课程数据',
+      severity: 'high',
+      count: badWeights.length,
+      unit: '门',
+      impact: `${badWeights.length} 门课程`,
+      detail: '平时与期末占比必须都在 0–100 之间且合计 100%。',
+      examples: badWeights.slice(0, 3).map(c => ({ label: c.name || c.id, detail: courseWeightErrors(c)[0], route: '/scores', query: { tab: 'course', course: c.id } })),
+      manual: true
+    })
+  }
+  const byCourseIdentity = groupBy(courses, c => `${String(c?.term || '').trim()}|${String(c?.code || c?.name || '').trim()}`)
+  const duplicateCourses = new Map([...byCourseIdentity].filter(([, list]) => list.length > 1))
+  if (duplicateCourses.size) {
+    issues.push({
+      key: 'course-duplicate',
+      label: '疑似重复课程',
+      category: '课程数据',
+      severity: 'medium',
+      count: duplicateCourses.size,
+      unit: '组',
+      impact: `${duplicateCourses.size} 组课程`,
+      detail: '同一学期课程代码或名称重复，成绩可能被拆到两门课。建议在课程视图核对后合并。',
+      examples: [...duplicateCourses.values()].slice(0, 3).map(list => ({ label: list.map(c => c.name).join(' / '), route: '/scores', query: { tab: 'course' } })),
+      manual: true
+    })
+  }
+  const unlinkedScores = scoreRows.filter(r => !r?.courseId || !courseById.has(r.courseId))
+  if (unlinkedScores.length) {
+    issues.push({
+      key: 'score-unlinked-course',
+      label: '成绩未关联课程',
+      category: '课程数据',
+      severity: 'medium',
+      count: unlinkedScores.length,
+      unit: '条',
+      impact: `${unlinkedScores.length} 条成绩`,
+      detail: '这些成绩没有有效的 courseId，课程学分与课程视图可能无法准确汇总。',
+      examples: unlinkedScores.slice(0, 3).map(r => ({ label: `${r.studentName || '未填姓名'} · ${r.subject || '未填科目'}`, detail: r.courseId ? `失效 courseId ${r.courseId}` : '未关联课程' })),
+      manual: true
+    })
+  }
+  const badCourseScores = scoreRows.filter(r => {
+    const score = Number(r?.score)
+    const full = Number(r?.fullScore) || 100
+    return Number.isFinite(score) && score > full
+  })
+  if (badCourseScores.length) {
+    issues.push({
+      key: 'score-over-full',
+      label: '成绩超过满分',
+      category: '课程数据',
+      severity: 'high',
+      count: badCourseScores.length,
+      unit: '条',
+      impact: `${badCourseScores.length} 条成绩`,
+      detail: '超过满分的成绩会污染平均分、GPA、排名和预警。',
+      examples: badCourseScores.slice(0, 3).map(r => ({ label: `${r.studentName || '未填姓名'} · ${r.subject || '未填科目'}`, detail: `${r.score}/${r.fullScore || 100}` })),
       manual: true
     })
   }

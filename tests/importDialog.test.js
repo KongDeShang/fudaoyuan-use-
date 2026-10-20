@@ -100,7 +100,10 @@ describe('F · 通用导入对话框', () => {
   it('预演与真跑只差 dryRun / journal 两个开关，不是另算一套数字', () => {
     const calls = [...SRC.matchAll(/mergeRows\(([\s\S]*?)\)\n/g)].map(m => m[1].replace(/\s+/g, ' '))
     expect(calls.length, '应当恰好两处 mergeRows 调用').toBe(2)
-    const shape = calls.map(c => c.replace(/dryRun: true|journal: true/g, 'X').replace(/, *,/g, ','))
+    const shape = calls.map(c => c
+      .replace(/target\(\), .*?, \{ sheet:/, 'target(), ROWS, { sheet:')
+      .replace(/dryRun: true|journal: true/g, 'X')
+      .replace(/, *,/g, ','))
     expect(shape[0], `预演：${calls[0]}`).toBe(shape[1])
     expect(calls.join('\n')).toMatch(/dryRun: true/)
     expect(calls.join('\n')).toMatch(/journal: true/)

@@ -47,6 +47,8 @@ import {
   pendingStudentsOf, psychGranularity
 } from './psychPeriod'
 import { PSYCH_SOURCE_IMPORT, PSYCH_SOURCE_SELF } from './psych'
+import { normalizeCourse, courseWeightErrors, ASSESSMENT_METHODS } from './courseModel'
+import { prepareScoreCourseLinks } from './courseImport'
 
 /**
  * 列名同义词映射（学生名单）。
@@ -181,6 +183,10 @@ const SCORE_ALIASES = {
   term: ['学期', '所属学期', 'term'],
   date: ['日期', '考试日期', '考试时间', 'date'],
   credit: ['学分', '学分数', 'credit'],
+  courseCode: ['课程代码', '课程编号', '课程号', 'course_code', 'coursecode'],
+  usualScore: ['平时成绩', '平时分', '过程成绩', 'usual_score'],
+  finalScore: ['期末成绩', '期末分', 'final_score'],
+  scoreMode: ['计算方式', '成绩方式', 'score_mode'],
   notes: ['备注', '说明', 'notes']
 }
 
@@ -199,7 +205,7 @@ function normalizeScore(raw) {
   for (const [k, v] of Object.entries(raw || {})) {
     out[k] = typeof v === 'string' ? v.trim() : v
   }
-  for (const k of ['score', 'fullScore', 'credit']) {
+  for (const k of ['score', 'fullScore', 'credit', 'usualScore', 'finalScore']) {
     if (!(k in out)) continue
     const v = out[k]
     if (v === '' || v == null) { out[k] = ''; continue }
@@ -212,13 +218,66 @@ function normalizeScore(raw) {
 
 /** 成绩这一行是不是能用：分数必须有且是数字（满分/学分可以不填） */
 function validateScore(rec) {
-  if (rec.score === '' || rec.score == null) return '没有分数'
-  if (typeof rec.score !== 'number') return `分数「${rec.score}」不是数字`
-  for (const [k, label] of [['fullScore', '满分'], ['credit', '学分']]) {
+  const hasComponents = typeof rec.usualScore === 'number' && typeof rec.finalScore === 'number'
+  if ((rec.score === '' || rec.score == null) && !hasComponents) return '没有分数，也没有完整的平时/期末成绩'
+  if (rec.score !== '' && rec.score != null && typeof rec.score !== 'number') return `分数「${rec.score}」不是数字`
+  for (const [k, label] of [['fullScore', '满分'], ['credit', '学分'], ['usualScore', '平时成绩'], ['finalScore', '期末成绩']]) {
     const v = rec[k]
     if (v === '' || v == null) continue
     if (typeof v !== 'number') return `${label}「${v}」不是数字`
   }
+  return null
+}
+
+const COURSE_ALIASES = {
+  code: ['课程代码', '课程编号', '课程号', 'code'],
+  name: ['课程名称', '课程名', '课程', 'name'],
+  term: ['学期', '所属学期', 'term'],
+  classNames: ['覆盖班级', '班级', 'class_names', 'classes'],
+  credit: ['学分', '学分数', 'credit'],
+  assessmentMethod: ['考核方式', '考试形式', 'assessment_method'],
+  usualWeight: ['平时占比', '平时成绩占比', 'usual_weight'],
+  finalWeight: ['期末占比', '期末成绩占比', 'final_weight'],
+  fullScore: ['满分', 'full_score'],
+  notes: ['备注', '说明', 'notes']
+}
+
+function normalizeCourseRow(raw) {
+  const out = {}
+  for (const [k, v] of Object.entries(raw || {})) out[k] = typeof v === 'string' ? v.trim() : v
+  out.classNames = Array.isArray(out.classNames)
+    ? out.classNames
+    : String(out.classNames || '').split(/[,，、;；]/).map(v => v.trim()).filter(Boolean)
+  for (const k of ['credit', 'usualWeight', 'finalWeight', 'fullScore']) {
+    if (!(k in out) || out[k] === '') continue
+    const n = Number(out[k])
+    out[k] = Number.isFinite(n) ? n : out[k]
+  }
+  if (out.usualWeight !== undefined || out.finalWeight !== undefined) out.gradeMode = 'components'
+  const course = normalizeCourse(out)
+  return {
+    ...out,
+    id: course.id,
+    name: course.name,
+    normalizedName: course.normalizedName,
+    code: course.code,
+    term: course.term,
+    credit: course.credit,
+    assessmentMethod: course.assessmentMethod,
+    usualWeight: course.usualWeight,
+    finalWeight: course.finalWeight,
+    fullScore: course.fullScore,
+    classNames: course.classNames,
+    createdAt: out.createdAt || today()
+  }
+}
+
+function validateCourseImport(rec) {
+  if (!rec.name) return '没有课程名称'
+  if (!rec.term) return '没有学期'
+  if (!(Number(rec.credit) > 0)) return '学分必须大于 0'
+  const errors = courseWeightErrors(rec)
+  if (errors.length) return errors[0]
   return null
 }
 
@@ -935,6 +994,45 @@ export const DATA_SHEETS = {
     exportSensitive: []
   },
 
+  courses: {
+    collection: 'courses',
+    label: '课程',
+    fields: null,
+    aliases: COURSE_ALIASES,
+    key: ['code', 'term'],
+    keyAll: true,
+    keyAlt: ['name', 'term'],
+    normalize: normalizeCourseRow,
+    validate: validateCourseImport,
+    idPrefix: 'course',
+    template: [
+      { key: 'code', label: '课程代码', example: 'MATH101' },
+      { key: 'name', label: '课程名称', example: '高等数学', required: true },
+      { key: 'term', label: '学期', example: '2025-2026学年第一学期', required: true },
+      { key: 'classNames', label: '覆盖班级', example: '计算机1班、计算机2班' },
+      { key: 'credit', label: '学分', example: '4', required: true },
+      { key: 'assessmentMethod', label: '考核方式', example: ASSESSMENT_METHODS[0] },
+      { key: 'usualWeight', label: '平时占比', example: '40' },
+      { key: 'finalWeight', label: '期末占比', example: '60' },
+      { key: 'fullScore', label: '满分', example: '100' },
+      { key: 'notes', label: '备注', example: '' }
+    ],
+    templateSensitive: [],
+    export: [
+      { key: 'code', label: '课程代码' },
+      { key: 'name', label: '课程名称' },
+      { key: 'term', label: '学期' },
+      { key: 'classNames', label: '覆盖班级' },
+      { key: 'credit', label: '学分' },
+      { key: 'assessmentMethod', label: '考核方式' },
+      { key: 'usualWeight', label: '平时占比' },
+      { key: 'finalWeight', label: '期末占比' },
+      { key: 'fullScore', label: '满分' },
+      { key: 'notes', label: '备注' }
+    ],
+    exportSensitive: []
+  },
+
   scores: {
     collection: 'scores',
     label: '成绩',
@@ -956,6 +1054,7 @@ export const DATA_SHEETS = {
     keyAll: true,
     normalize: normalizeScore,
     validate: validateScore,
+    prepare: (rows, { store }) => prepareScoreCourseLinks(rows, store),
     idPrefix: 'score',
     template: [
       { key: 'studentNo', label: '学号', example: '2024001', required: true },
@@ -963,7 +1062,11 @@ export const DATA_SHEETS = {
       { key: 'examName', label: '考试名称', example: '2024-2025学年第一学期期末考试', required: true },
       { key: 'term', label: '学期', example: '2024-2025学年第一学期' },
       { key: 'subject', label: '科目', example: '高等数学（一）', required: true },
-      { key: 'score', label: '分数', example: '86', required: true },
+      { key: 'courseCode', label: '课程代码', example: 'MATH101' },
+      { key: 'score', label: '总评分数', example: '86' },
+      { key: 'usualScore', label: '平时成绩', example: '84' },
+      { key: 'finalScore', label: '期末成绩', example: '87' },
+      { key: 'scoreMode', label: '计算方式', example: '自动' },
       { key: 'fullScore', label: '满分', example: '100' },
       { key: 'credit', label: '学分', example: '4' },
       { key: 'date', label: '日期', example: '2025-01-10' }
@@ -975,7 +1078,11 @@ export const DATA_SHEETS = {
       { key: 'examName', label: '考试名称' },
       { key: 'term', label: '学期' },
       { key: 'subject', label: '科目' },
-      { key: 'score', label: '分数' },
+      { key: 'courseCode', label: '课程代码' },
+      { key: 'score', label: '总评分数' },
+      { key: 'usualScore', label: '平时成绩' },
+      { key: 'finalScore', label: '期末成绩' },
+      { key: 'scoreMode', label: '计算方式' },
       { key: 'fullScore', label: '满分' },
       { key: 'credit', label: '学分' },
       { key: 'date', label: '日期' },

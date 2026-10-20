@@ -13,6 +13,8 @@
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
       <el-button type="primary" size="small" @click="openNewCourse">新增课程</el-button>
+      <el-button size="small" @click="courseImportOpen = true">导入课程</el-button>
+      <el-button size="small" @click="exportCourseList">导出课程</el-button>
     </div>
 
     <div class="course-summary">
@@ -64,6 +66,7 @@
           <el-input v-model="studentSearch" size="small" clearable placeholder="搜索学生姓名或学号" style="width: 220px" />
           <el-checkbox v-model="onlyIssues" size="small">只看缺分或不及格</el-checkbox>
           <el-button size="small" @click="bulkOpen = true">批量录入</el-button>
+          <el-button size="small" @click="exportCurrentCourse">导出成绩</el-button>
           <span class="course-detail__hint">{{ filteredRows.length }} 名学生</span>
         </div>
 
@@ -113,6 +116,7 @@
       :course="selectedCourse"
       @apply="applyBulkRows"
     />
+    <ImportDialog v-model="courseImportOpen" collection="courses" @done="onCourseImported" />
   </div>
 </template>
 
@@ -128,6 +132,7 @@ import { normalizeCourse, courseIdFor } from '../../utils/courseModel'
 import { validateCourseDraft, courseChangeImpact, courseUsage, buildCourseMergePlan } from '../../utils/courseOperations'
 import { gradePatchForCourse, recalcAutoRecord } from '../../utils/courseGradeCalc'
 import { today } from '../../utils/dates'
+import { exportCSV, exportXLS } from '../../utils/exportSheets'
 import CourseList from './CourseList.vue'
 import CourseStudentsTable from './CourseStudentsTable.vue'
 import CourseEditorDialog from './CourseEditorDialog.vue'
@@ -135,6 +140,7 @@ import CourseImpactDialog from './CourseImpactDialog.vue'
 import CourseMergeDialog from './CourseMergeDialog.vue'
 import CourseGradeEditor from './CourseGradeEditor.vue'
 import CourseBulkEntry from './CourseBulkEntry.vue'
+import ImportDialog from '../import/ImportDialog.vue'
 import EmptyState from '../feedback/EmptyState.vue'
 
 const store = useAppStore()
@@ -158,6 +164,7 @@ const mergeSource = ref(null)
 const gradeOpen = ref(false)
 const gradeRow = ref(null)
 const bulkOpen = ref(false)
+const courseImportOpen = ref(false)
 const recalcAvailable = ref(false)
 const recalcCount = ref(0)
 const recalcChecked = ref(false)
@@ -214,6 +221,35 @@ const filteredRows = computed(() => {
 function selectCourse(course) { selectedId.value = course.id }
 function openStudent(row) {
   if (row.id) store.openGlobalProfile(String(row.id), 'scores')
+}
+
+function exportCourseList() {
+  const headers = ['课程代码', '课程名称', '学期', '覆盖班级', '学分', '考核方式', '成绩构成', '学生数', '平均分', '及格率', '待补分']
+  const rows = courseRows.value.map(c => [
+    c.code || '', c.name, c.term || '', c.classNames.join('、'), c.credit || '',
+    c.assessmentMethod || '', c.gradeMode === 'components' ? `平时${c.usualWeight}%+期末${c.finalWeight}%` : '总分制',
+    c.students, c.avg ?? '', c.passRate == null ? '' : `${c.passRate}%`, c.missing
+  ])
+  exportCSV('课程清单', headers, rows)
+  exportXLS('课程清单', `课程清单 · ${rows.length} 门`, headers, rows)
+  ElMessage.success('课程清单已导出')
+}
+
+function exportCurrentCourse() {
+  const course = selectedCourse.value
+  if (!course?.id) return
+  const headers = ['学号', '姓名', '班级', '平时成绩', '期末成绩', '总评', '满分', '状态', '考试次数']
+  const rows = detail.value.rows.map(r => [
+    r.studentNo, r.name, r.className, r.usualScore, r.finalScore,
+    r.score, r.fullScore, r.status, r.attempts
+  ])
+  exportCSV(course.name, headers, rows)
+  exportXLS(course.name, `${course.name} · ${course.term || ''}`, headers, rows)
+  ElMessage.success('课程成绩已导出')
+}
+
+function onCourseImported() {
+  ElMessage.success('课程已导入')
 }
 
 function openNewCourse() {

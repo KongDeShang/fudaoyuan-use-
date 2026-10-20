@@ -36,7 +36,7 @@ import {
   isDemoRecord
 } from './demoState'
 import { ROUTINE_SEED } from './taskRoutines'
-import { normalizeCourseName, courseIdFor } from './courseModel'
+import { normalizeCourseName, courseIdFor, computeCourseTotal, roundScore1 } from './courseModel'
 
 // 兼容既有导入；真正的轻量状态在 demoState，点击生成/清理时才加载本文件。
 export {
@@ -903,6 +903,30 @@ export function generateDemoData(store, options = {}) {
         }
         store.scores.push(...recs)
       }
+    }
+  }
+
+  // 至少一门课用分项制，确保课程视图、AI 和档案能看到平时/期末/总评的完整形态。
+  const componentCourse = store.courses.find(c => c.name === '数据结构' && c.term === '2025-2026学年第一学期')
+  if (componentCourse) {
+    componentCourse.gradeMode = 'components'
+    componentCourse.usualWeight = 40
+    componentCourse.finalWeight = 60
+    for (const rec of store.scores) {
+      if (rec.courseId !== componentCourse.id) continue
+      const base = Number(rec.score)
+      if (!Number.isFinite(base)) continue
+      rec.usualScore = Math.max(0, Math.min(100, base + 2))
+      rec.finalScore = Math.max(0, Math.min(100, base - 1))
+      rec.autoScore = roundScore1(computeCourseTotal({
+        gradeMode: 'components',
+        usualWeight: 40,
+        finalWeight: 60,
+        usualScore: rec.usualScore,
+        finalScore: rec.finalScore
+      }))
+      rec.score = rec.autoScore
+      rec.scoreMode = 'auto'
     }
   }
 
