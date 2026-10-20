@@ -19,12 +19,11 @@
 
 import { DOMAINS } from './entities'
 import { toDateStr } from '../dates'
-// 档位（「升级到标准版」这句话里的档位名与升级目标）—— 唯一来源是 featureFlags 那张表，
-// 这里不另写一份"哪一档能跑多大模型"的清单（见 tierGapLines 顶部那条取舍）
-import { TIER_IDS, TIER_NAMES } from '../../features/featureFlags'
-import {
-  levelOf, MODEL_TIER_ORDER, modelTierIndex, modelTierName, maxModelTierFor
-} from '../../features/tierService'
+// 档位判定只保留"答不了出口"需要的部分（tierGapKind/tierGapRemedy）。
+// 2026-10-20：对话回答不再出现"升级模型/升级档位"话术，档位名、模型档位名、
+// 升级目标推导（modelUpgradeSentence 等）已随 tierGapLines 净化一并移除。
+import { TIER_IDS } from '../../features/featureFlags'
+import { modelTierIndex, maxModelTierFor } from '../../features/tierService'
 import { isTaskOverdue, taskOverview } from '../taskStats'
 // 工作总结的八维聚合（考勤/谈话/预警/班会/心理/资助/宿舍/成绩）—— 与首页
 // 「工作总结」面板、导出的 Word 是同一份实现，不能另算一套（审查 D5）
@@ -1132,25 +1131,6 @@ export function tierGapRemedy(ctx) {
   return canUpgradeToBiggerModel(c.tierId) ? 'upgrade' : ''
 }
 
-/** 当前档位授权下、比"本机已装的"更大**且下得到**的模型档位名（由小到大） */
-function biggerModelTierNames(ctx) {
-  const c = ctx || {}
-  const cur = modelTierIndex(c.modelTierId)
-  const cap = modelTierIndex(maxModelTierFor(c.tierId))
-  if (cur < 0 || cap <= cur) return []
-  return MODEL_TIER_ORDER
-    .filter((id, i) => i > cur && i <= cap)
-    .map(modelTierName)
-    .filter(Boolean)
-}
-
-/** 「增强档」/「增强档」或「强力档」——列表化的档位名 */
-function joinModelTierNames(names) {
-  if (!names.length) return ''
-  if (names.length === 1) return `「${names[0]}」`
-  return names.map(n => `「${n}」`).join('或')
-}
-
 /** 升级档位之后**真的**能拿到更大的模型吗（旗舰档之上没有更大的了） */
 function canUpgradeToBiggerModel(tierId) {
   if (!TIER_IDS.includes(String(tierId || ''))) return false
@@ -1161,38 +1141,23 @@ function canUpgradeToBiggerModel(tierId) {
 }
 
 /**
- * 答不上来时的「档位 / 模型」话术（2026-10-08 立 · 2026-10 分岔）。
+ * 答不上来时的「模型 / 能力」话术（2026-10-20 起：对话回答**不再出现"升级模型/升级档位"话术**）。
  *
- * 兜底回答原来只给一份能力清单，出口只有"换个问法"。现在照样说清"答不了"，
- * 但把原因指向**档位或模型**，并给一个可点的入口（界面按 `msg.tierGap` +
- * `msg.tierGapAction` 渲染：`download` → 跳「模型与联网」；`upgrade` → 看档位对比）。
+ * 此前的版本会在答不了时把原因指向档位或模型（"太复杂的问题，当前档位回复不了"、
+ * "升级到标准版就能下载更大的本地模型"、"换更强的模型试试"），并挂「看档位对比」
+ * /「去下载」出口。2026-10-20 按用户要求全部移除：能力边界如实交代，但不把用户往
+ * 升级/换模型上引。
  *
- * ── 为什么分这么几种说，而不是一句话 ────────────────────────
- * "答不了"有四种完全不同的原因，混成一句就会说错话：
- *   · 模型还在加载（loading/idle）→ 等几秒就好，**这时说"档位不够"是错的**；
- *   · 没装 / 加载失败（noModel/failed）→ 该指路"去设置里下载或启用"；
- *   · 模型好好的还是答不了，但**本机装小了**（档位允许更大的模型）
- *     → 指路"下载更大的模型"（见 tierGapRemedy：这才是最常见的真机情况）；
- *   · 已经装到这一档的上限 → 才是"要更强得先升级档位"；而如果连旗舰档
- *     都没有更大的模型了，**不许再说"升级就能下载更大的模型"**（那是假话）。
- * 还有第五种：网页预览（llmAvailable() 为假）压根没有本地模型这回事 ——
- * 这时**一个字都不加**，给浏览器里的用户看"档位不够"是答非所问。
+ * 现在只区分三种情况，且都不再点名档位：
+ *   · 模型还在加载（loading/idle）→ "稍等一下再问一次"（指错路类问题没了：不再说档位）；
+ *   · 没装 / 加载失败（noModel/failed）→ 引导去设置里下载或启用（功能性引导，非升级推销）；
+ *   · 模型好好的还是答不了（ready/generating）→ "这类问题暂时没答上来"，建议拆小/补条件。
  *
- * ── 四条硬约束（都有守门测试，见 tests/tierGap.test.js）──────
- *   ① **不许出现阿拉伯数字**：兜底回答有一条既存判据"不许出现数字"
- *      （tests/eval.test.js），所以这里**不引用 `upgradeHint`**，档位名一律用中文；
- *   ② 只写**「档位」**（「挡位」是错别字，全仓 9 处都在注释里）；
- *   ③ 不说"没权限"，只说"升级就能" —— 与 featureFlags 各条 upgradeHint 同一口径；
- *   ④ 新增的"下载"那句**不许出现「升级到…就能」**这个句式：那条句式被
- *      tests/tierGap.test.js 的 `upgradeTargetName` 当作"升级目标"解析，
- *      而下载路径根本不涉及升级（它要给的是「去下载」，不是「去买」）。
+ * 判据（tierGapKind）与出口推导（tierGapRemedy）仍保留在数据层（chatSession 会算出
+ * tierGapAction 供排查/埋点），但**界面不再渲染任何升级/档位出口**（见 AiChatPanel）。
  *
  * @param {object} [ctx]
- * @param {string} [ctx.tierId]      当前档位 id（basic/standard/…）
- * @param {string} [ctx.tierLabel]   当前档位中文名（基础版/标准版/…）
  * @param {string} [ctx.modelState]  ready|generating|loading|idle|failed|noModel|unavailable
- * @param {string} [ctx.modelTierId] 本机当前加载的模型档位（plus/strong）；缺省按"不知道"处理，
- *   此时一律走**升级**那句老话（宁可不点名，也不指错路）
  * @returns {string[]} 追加到答案末尾的行；空数组 = 这轮不该提
  */
 export function tierGapLines(ctx) {
@@ -1202,81 +1167,18 @@ export function tierGapLines(ctx) {
     return ['本地模型还在加载，稍等一下再问一次。']
   }
   if (!kind) return []
-  const up = modelUpgradeSentence(c.tierId)
-  // ⚠️ 这几句**不再重复"这个问题我暂时还答不了"**：那半句就在这条路兜底文本的第一行
-  //    （buildHelp，见 answer.js），追加的行紧跟在它后面 —— 打包后的截图里，
-  //    同一段话把「这个问题我暂时还答不了」印了两遍，看着像出了故障。
-  //    同理也不再重复"换个问法"：兜底原文末尾已经写着「换个问法试试，或点下面的快捷按钮」。
   if (kind === 'missing') {
-    if (!maxModelTierFor(c.tierId)) {
-      return [
-        '本地模型还没就绪，这类问法暂时还答不了。',
-        `${up}。`
-      ]
-    }
     return [
       '本地模型还没就绪，这类问法暂时还答不了。',
-      `${up}；也可以先去设置里「模型与联网」下载或启用。`
+      '可以去设置里「模型与联网」下载或启用。'
     ]
   }
-  // 装了但装小了：**先给"去下载"这条路**（他不用花钱就能解决）
-  const names = biggerModelTierNames(c)
-  if (names.length) {
-    // 批次 4：措辞去强迫 —— 不再说"这类问题就答得了"（那是承诺），也不说"接不住"，
-    // 改成中性"有点吃力 / 换更强的试试"。档位名照旧点名（这是有用的信息，不是强迫）。
-    return [
-      `这类问题对现在的本地模型有点吃力（本机装的是「${modelTierName(c.modelTierId)}」）。`,
-      `也可以到「模型与联网」免费下载${joinModelTierNames(names)}，换更强的模型试试。`
-    ]
-  }
-  // 已经到顶：**不能说"升级就能下载更大的模型"**（旗舰档之上没有了）
-  if (!canUpgradeToBiggerModel(c.tierId)) {
-    const who = c.tierLabel ? `当前档位（${c.tierLabel}）` : '当前档位'
-    return [
-      `太复杂的问题，${who}回复不了。`,
-      '这已经是现在能用的最强本地模型了 —— 把问题拆小一点，或补上班级、时间这类条件再问一次。'
-    ]
-  }
-  const who = c.tierLabel ? `当前档位（${c.tierLabel}）` : '当前档位'
+  // 模型正常但答不上来：如实说明，不指向档位、不建议换模型（2026-10-20 用户要求）。
   return [
-    `太复杂的问题，${who}回复不了。`,
-    `${up}，这类问题就答得了。`
+    '这类问题暂时没答上来。',
+    '把问题拆小一点，或补上班级、时间这类条件再问一次。'
   ]
 }
-
-/**
- * 「升级到标准版就能下载更大的本地模型」这句话里"升级到哪一档"。
- *
- * **不用 `requiredTierFor('ai.modelTier')`**：它返回的是"最低含这个功能的档"，
- * 而模型档位是**逐档深浅**的（基础版没有 / 标准版起不限），
- * 于是它对基础版返回 null —— 拼不出可用的升级目标
- * （tierService.js 那条函数的注释自己承认了这个盲区）。
- * 改成在档位表里、**从当前档往上**找第一个级别不同的档。
- * 查不到或已到顶时退回不带档位名的通用说法（宁可不点名，也不点错）。
- *
- * ⚠️ "从当前档往上"这半句是**必须**的，2026-10-08 打包实测踩过：写成
- * 基础版没有模型能力时，升级目标必须是**第一个有模型能力的档**（标准版）；
- * 标准版起已经拿到 4B/8B 全集，模型维度不存在"再升级换更大模型"。
- */
-function modelUpgradeSentence(tierId) {
-  const cur = levelOf(tierId, 'ai.modelTier')
-  const from = TIER_IDS.indexOf(tierId)
-  if (cur == null) {
-    const firstWithModels = TIER_IDS.find(id => levelOf(id, 'ai.modelTier') != null)
-    if (firstWithModels && TIER_IDS.indexOf(firstWithModels) > from && from >= 0) {
-      return `升级到${TIER_NAMES[firstWithModels] || firstWithModels}就能使用本地模型`
-    }
-  }
-  // 不在档位表里时**不猜**：那样每一档都"不一样"
-  if (cur != null && from >= 0) {
-    for (let i = from + 1; i < TIER_IDS.length; i += 1) {
-      const lv = levelOf(TIER_IDS[i], 'ai.modelTier')
-      if (lv != null && lv !== cur) return `升级到${TIER_NAMES[TIER_IDS[i]] || TIER_IDS[i]}就能下载更大的本地模型`
-    }
-  }
-  return '升级档位后就能下载更大的本地模型'
-}
-
 /**
  * 指代不明的澄清：原句里有人称代词（他/她/这位…）但没落到任何学生。
  * 不甩能力清单，直接把问题收窄到"你指的是谁" —— 这才是用户想要的下一步。

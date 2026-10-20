@@ -80,23 +80,23 @@ describe('每条回答头上的徽标：一个都没少', () => {
   })
 })
 
-describe('答不上来时：「看档位对比」出口', () => {
-  it('按钮挂的是 msg.tierGap —— **不是** msg.isHelp（那个 id 被三种 help 共用）', () => {
-    const marker = 'v-if="msg.tierGap && !msg.failure"'
+describe('答不上来时：只有淡字，没有档位/升级出口', () => {
+  it('淡字挂的是 msg.tierGapNote —— **不是** msg.isHelp（那个 id 被三种 help 共用）', () => {
+    const marker = 'v-if="msg.tierGapNote"'
     expect(TPL).toContain(marker)
-    const tierBlock = TPL.slice(
-      TPL.indexOf(marker),
-      TPL.indexOf('</div>', TPL.indexOf(marker))
-    )
-    expect(tierBlock).not.toContain('msg.isHelp')
+    // 2026-10-20 起不再渲染"换更强的本地模型 / 看档位对比"出口。
+    // 先剥注释再查：注释里故意写了这些词（写清撤掉的是什么）。
+    const code = TPL.replace(/<!--[\s\S]*?-->/g, '')
+    expect(code).not.toContain('看档位对比')
+    expect(code).not.toContain('goDownloadModel')
+    expect(code).not.toContain('showTierDoc')
   })
 
-  it('点它是 window.open(LANDING_URL)（新推广页，与设置页同一入口），成功失败都有交代（点了没反应是最差的结果）', () => {
-    expect(PANEL_SRC).toContain("import { LANDING_URL } from '../../utils/version'")
-    const fn = /async function showTierDoc\s*\(\)\s*\{([\s\S]*?)\n\}/.exec(PANEL_SRC)
-    expect(fn, 'showTierDoc 没了？').toBeTruthy()
-    expect(fn[1]).toContain('window.open(LANDING_URL')
-    expect(fn[1]).toContain('ElMessage.error')
+  it('showTierDoc 出口已随"对话不出现升级/档位话术"移除（不再打开推广页）', () => {
+    const code = PANEL_SRC.replace(/<!--[\s\S]*?-->/g, '').replace(/^[ \t]*\/\/.*$/gm, '')
+    expect(code).not.toContain('async function showTierDoc')
+    expect(code).not.toContain('LANDING_URL')
+    expect(code).not.toContain('window.open(LANDING_URL')
   })
 
   it('档位从界面这一层传下去（chatSession 不碰 store：那边没有 setActivePinia）', () => {

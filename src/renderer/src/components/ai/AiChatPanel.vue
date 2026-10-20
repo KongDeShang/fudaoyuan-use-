@@ -453,37 +453,10 @@
             >↳ {{ nextStepsOf(msg)[0].label }}</button>
           </div>
 
-          <!-- 答不上来时指向档位：话术由 answerBuilders 的 tierGapLines 给
-               （「太复杂的问题，当前档位回复不了」），这里只给出口。
-               判据用 msg.tierGap 而**不是** msg.isHelp：`answer.id === 'help'`
-               是过载的 —— 写操作参数不全时（chatSession 里那条「这条记录提不出完整
-               信息」）也是 'help'，那种气泡该说的是"把这句话说全"，不是介绍档位。
-               ⚠️ 点它会用**系统浏览器**打开产品推广页（landing，GitHub Pages）。
-               自动化探针里不要点它。 -->
-          <!-- 出口给哪一个，由**话术层**算出来（msg.tierGapAction）：
-                 · 'download' —— 本机装的模型比这一档允许的小（真机上最常见）：
-                   去设置里下载就能解决，**不用花钱**，所以走应用内跳转；
-                 · 其余（含本次改动前存下来的老会话没有这个字段）—— 档位确实到顶了：
-                   走产品页看档位对比（系统浏览器）。
-               ⚠️ 默认落在"看档位对比"上是有意的：老会话正文里写的正是
-               「升级到X就能下载更大的模型」，给它配下载按钮会文不对题。
-               判据用 msg.tierGap 而**不是** msg.isHelp：`answer.id === 'help'`
-               是过载的 —— 写操作参数不全时也是 'help'，那种气泡该说的是"把这句话
-               说全"，不是介绍档位。
-               ⚠️ 'upgrade' 那条会用**系统浏览器**打开产品推广页（landing，GitHub Pages）。
-               自动化探针里不要点它。 -->
-          <div v-if="msg.tierGap && !msg.failure" class="ans-tier-hint">
-            <span v-if="msg.tierGapNote" class="ans-tier-hint__note">{{ msg.tierGapNote }}</span>
-            <el-button
-              v-if="msg.tierGapAction === 'download'"
-              link
-              size="small"
-              class="ans-tier-hint__link"
-              @click="goDownloadModel"
-            >
-              换更强的本地模型 →
-            </el-button>
-            <el-button v-else link size="small" class="ans-tier-hint__link" @click="showTierDoc">看档位对比 →</el-button>
+          <!-- 答不上来时：只留淡字说明（tierGapNote，2026-10-20 起话术不含"升级/档位"），
+               不再给"换更强的本地模型 / 看档位对比"出口。 -->
+          <div v-if="msg.tierGapNote" class="ans-tier-hint">
+            <span class="ans-tier-hint__note">{{ msg.tierGapNote }}</span>
           </div>
 
           <!-- 回退/停止的如实说明。空串表示不必提示（浏览器预览、没什么可润色）。 -->
@@ -726,7 +699,6 @@ import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/a
 import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
 import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
 import { openReportNative } from '../../utils/ebridge'
-import { LANDING_URL } from '../../utils/version'
 import { useTierStore } from '../../features/tierStore'
 // 批次 8：开场「上次聊到」与常问记忆外显
 import { loadSessions } from '../../utils/ai/conversation'
@@ -1229,34 +1201,6 @@ function ctx() {
       page: route.path
     }
   }
-}
-
-/**
- * 打开档位对比页（系统浏览器）。答不上来时那条气泡和 noModel 提示都走这里。
- * 与设置页「升级档位」同一入口：打开产品推广页（GitHub Pages 上的 landing），
- * 内含档位对比、下载与升级引导。走 window.open 交给主进程 openExternalGuarded，
- * 「连接外部网络」关着时会先弹窗问一次。
- * 失败**要说出来**：点了没反应是最差的结果。
- * ⚠️ 自动化探针里不要点 —— 它真的会在用户桌面上开一个浏览器标签页。
- */
-async function showTierDoc() {
-  try {
-    window.open(LANDING_URL, '_blank', 'noopener')
-  } catch (e) {
-    ElMessage.error(`打不开档位对比页：${(e && e.message) || e}`)
-  }
-}
-
-/**
- * 去「设置 → 常用」下载更大的本地模型（应用内跳转，不开浏览器）。
- *
- * 与 showTierDoc 是**两个出口，不能合并**：这一条解决的问题是"你本机只装了较小模型，
- * 而你的档位本来就允许下载更大的" —— 用户点两下、等下载就能自己修好，**不用花钱**。
- * 把它做成"看档位对比"会把用户引到升级页，而他要的东西其实就在设置里。
- * 该走哪一条由话术层决定（`answerBuilders.tierGapRemedy`），这里只负责照做。
- */
-function goDownloadModel() {
-  router.push({ path: '/settings', query: { tab: 'profile' } })
 }
 
 function send() {

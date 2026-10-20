@@ -10,25 +10,25 @@ import { levelOf } from '../src/renderer/src/features/tierService.js'
 import { makeStore } from './fixtures/aiStore.js'
 
 /**
- * 答不上来时的「档位」话术（2026-10-08 · 用户口径）。
+ * 答不上来时的「模型 / 能力」话术（2026-10-08 立 · 2026-10-20 改口径）。
  *
- * 用户的原话是"回答不了的问题，可以说目前档位回复不了太复杂的问题，需要升级档位"。
- * 落到代码里，真正会出错的地方**不是"话好不好听"，而是三件很容易写错的事**：
+ * 用户 2026-10-20 的新要求：**AI 回答里不再出现"升级模型/升级档位"的话语**。
+ * 此前的口径是"可以说目前档位回复不了太复杂的问题，需要升级档位"，现在全部移除 ——
+ * 能力边界如实交代，但不把用户往升级/换模型上引。
  *
- *   ① 把"模型还在加载"也说成"档位不够" —— 那种情况等两秒就好，说成档位问题是**指错路**；
+ * 这一组守门测试真正防的是三件容易写错的事：
+ *
+ *   ① 把"模型还在加载"说成"档位不够" —— 那种情况等两秒就好，说成档位问题是**指错路**；
  *   ② 把 `ai.modelTier.upgradeHint`（原文「…（3B/7B）」）抄进来 —— 兜底回答有一条
  *      既存的硬约束"不许出现阿拉伯数字"（tests/eval.test.js），抄进来就破；
- *   ③ 用 `requiredTierFor('ai.modelTier')` 算升级目标 —— 它对"逐档深浅"的功能会返回
- *      'basic'，拼出来是「升级到**基础版**」这种反向话术。
- *
- * 这三件事**现有测试一条都抓不到**（老用例调 answerQuestion 时不传档位，
- * 这段文案压根不生成），所以这一组守门测试是它们唯一的防线。
+ *   ③ 话术里重新出现"档位 / 升级 / 换更强模型" —— 2026-10-20 起**一律不许**，
+ *      这一条由 upgradeTargetName 全组合扫描兜底。
  */
 
 /** 三档各一个代表，外加两个"不该说话"的 */
 const STATES = ['noModel', 'failed', 'loading', 'idle', 'ready', 'generating', 'unavailable']
 
-/** 从一句话里抠出「升级到X就能…」点的那一档名 */
+/** 从一句话里抠出「升级到X就能…」点的那一档名（2026-10-20 起任何话术都不该有） */
 function upgradeTargetName (text) {
   const m = /升级到(.+?)就能/.exec(text)
   return m ? m[1] : ''
@@ -45,26 +45,26 @@ describe('档位话术：三种"答不了"说三种话，第四种一个字不�
     }
   })
 
-  it('没装 / 加载失败 → 指路"去设置里下载或启用"，顺带提档位', () => {
+  it('没装 / 加载失败 → 指路"去设置里下载或启用"（功能性引导，非升级推销）', () => {
     for (const s of ['noModel', 'failed']) {
       const lines = tierGapLines({ tierId: 'basic', tierLabel: '基础版', modelState: s })
       expect(lines.join(''), s).toContain('本地模型还没就绪')
       expect(lines.join(''), s).toContain('本地模型')
+      expect(lines.join(''), s).not.toContain('升级')
+      expect(lines.join(''), s).not.toContain('档位')
       expect(tierGapKind(s), s).toBe('missing')
     }
   })
 
-  it('模型就绪还是答不了 → 那才是"太复杂，当前档位回复不了"', () => {
+  it('模型就绪还是答不了 → 只如实说"没答上来"，**不出现档位/升级/换模型**', () => {
     for (const s of ['ready', 'generating']) {
       const lines = tierGapLines({ tierId: 'basic', tierLabel: '基础版', modelState: s })
       const all = lines.join('')
-      // 「还答不了」这句由兜底原文出（这也是上面那条 assertion 存在的本意），
-      // **追加的这两行不再重复它** —— 打包截图里同一段话印了两遍，像出了故障。
-      // 所以这里改验"追加的是哪句话"，而不要求它重复兜底第一行的措辞。
-      expect(all, s).toContain('回复不了')
-      expect(all, s).toContain('当前档位（基础版）')
-      expect(all, s).toContain('档位')
-      expect(all, s).toContain('升级到')
+      expect(all, s).toContain('没答上来')
+      expect(all, s).not.toContain('档位')
+      expect(all, s).not.toContain('升级')
+      expect(all, s).not.toContain('模型')
+      expect(all, s).not.toContain('更强')
       expect(all, s).not.toContain('这个问题我暂时还答不了')
       expect(tierGapKind(s), s).toBe('tooHard')
     }
@@ -93,19 +93,16 @@ describe('档位话术：三种"答不了"说三种话，第四种一个字不�
     expect(tierGapLines({ tierId: 'basic' })).toEqual([])
   })
 
-  it('档位中文名缺了也不崩：退回"当前档位"这个不带名字的说法', () => {
+  it('档位中文名缺了也不崩：退回通用"没答上来"，不带档位名', () => {
     const lines = tierGapLines({ tierId: 'basic', modelState: 'ready' })
-    expect(lines.join('')).toContain('当前档位回复不了')
+    expect(lines.join('')).toContain('没答上来')
     expect(lines.join('')).not.toContain('undefined')
+    expect(lines.join('')).not.toContain('档位')
   })
 })
 
-describe('档位话术：三条硬约束', () => {
+describe('档位话术：三条硬约束 + 一条新红线', () => {
   const combos = []
-  // **必须把 modelTierId 也扫进来**：新增的"去下载更大的模型"那句（本机装小了那条路）
-  // 只在带 modelTierId 时才生成 —— 只扫 tierId × modelState 的话，
-  // 下面三条硬约束（不许有数字 / 不许写"挡位" / 不许说没权限）会**正好绕开新文案**，
-  // 而它们恰恰是最容易被一句话写破的三条。
   for (const t of TIER_IDS) {
     for (const s of STATES) {
       // '' = 老数据/拿不到档位，其余是两档模型的真实取值
@@ -131,41 +128,28 @@ describe('档位话术：三条硬约束', () => {
     }
   })
 
-  it('不说"没权限"，只说"升级就能"（与 featureFlags 各条 upgradeHint 同口径）', () => {
+  it('不说"没权限"，也不再说"升级就能"（2026-10-20 红线）', () => {
     for (const c of combos) {
       const all = tierGapLines(c).join('')
       expect(all, `${c.tierId}/${c.modelState}`).not.toMatch(/无权|没有权限|权限不足|禁止|不支持/)
+      expect(all, `${c.tierId}/${c.modelState}`).not.toMatch(/升级|档位|更强/)
     }
   })
 
-  it('升级目标永远是**比当前更高的档**，绝不出现「升级到基础版」', () => {
-    const bad = []
+  it('任何档位/状态下都不再出现「升级到X就能」（升级目标推导已整体移除）', () => {
     for (const c of combos) {
       const name = upgradeTargetName(tierGapLines(c).join(''))
-      if (!name) continue
-      const to = TIER_IDS.findIndex(id => TIER_NAMES[id] === name)
-      const from = TIER_IDS.indexOf(c.tierId)
-      if (to <= from) bad.push(`${c.tierId} → ${name}`)
+      expect(name, `${c.tierId}/${c.modelState}/${c.modelTierId}`).toBe('')
     }
-    expect(bad).toEqual([])
-    // 基础版点名的就是标准版；已到顶/认不出的档位不点名（宁可不点名，也不点错）
     const basicReady = tierGapLines({ tierId: 'basic', tierLabel: '基础版', modelState: 'ready' }).join('')
-    expect(basicReady).toContain(`升级到${TIER_NAMES.standard}`)
-    expect(basicReady).not.toContain(`升级到${TIER_NAMES.basic}`)
+    expect(basicReady).not.toContain('升级到')
   })
 
-  it('只有基础版会因模型能力被建议升级；标准版起模型已到顶', () => {
-    // 这条是**打包 exe 探针逼出来的**：真机上试用期整期都是标准版，
-    // 而当时的推导从基础版那一头开始找"级别不同的档"，标准版撞上基础版后
-    // 被"下标必须更大"否掉 —— 于是最常见的那一档只印一句不点名的话。
-    // 单测当时只验了基础版，正好绕开。这里逐档钉死"该点名的点名、到顶的不点名"。
+  it('所有档位都不再点名"升级到哪一档"（基础版也不点名了）', () => {
     const named = (tierId) => upgradeTargetName(tierGapLines({ tierId, tierLabel: TIER_NAMES[tierId], modelState: 'ready' }).join(''))
-    expect(named('basic')).toBe(TIER_NAMES.standard)
-    // 标准版起已经可以下 4B/8B，模型维度没有"再升级换更大模型"这回事
-    expect(named('standard')).toBe('')
-    expect(named('pro')).toBe('')
-    expect(named('flagship')).toBe('')
-    // 认不出的档位 id 也不猜
+    for (const t of TIER_IDS) {
+      expect(named(t), t).toBe('')
+    }
     expect(named('trial')).toBe('')
     expect(named('')).toBe('')
   })
@@ -194,19 +178,11 @@ describe('档位话术：三条硬约束', () => {
   })
 })
 
-/**
- * 「去下载更大的模型」 vs 「升级档位」——**这是这一组里最贵的一条判据**。
- *
- * 起因是一个真实且很贵的指错路：用户装了较小的模型，问复杂问题答不了，
- * 界面说"升级到专业版就能下载更大的本地模型" —— 可他手里的档位本来就允许下载
- * 增强档/强力档，缺的只是"没下载"。一句话要么让他白花钱，要么让他以为软件就到这儿了。
- */
-describe('答不了时：该"去下载"还是该"升级"', () => {
+describe('答不了时：数据层仍能区分"去下载"与"升级"，但话术不再出现', () => {
   const at = (tierId, modelTierId, modelState = 'ready') =>
     ({ tierId, tierLabel: TIER_NAMES[tierId], modelState, modelTierId })
 
-  it('remedy：装了但装小了 → download（不用花钱）', () => {
-    // 标准版起允许下到强力档，而本机只装了增强档
+  it('remedy：装了但装小了 → download（数据层判据保留）', () => {
     expect(tierGapRemedy(at('standard', 'plus'))).toBe('download')
     expect(tierGapRemedy(at('pro', 'plus'))).toBe('download')
     expect(tierGapRemedy(at('flagship', 'plus'))).toBe('download')
@@ -216,7 +192,6 @@ describe('答不了时：该"去下载"还是该"升级"', () => {
     expect(tierGapRemedy(at('standard', 'strong'))).toBe('')
     expect(tierGapRemedy(at('pro', 'strong'))).toBe('')
     expect(tierGapRemedy(at('flagship', 'strong'))).toBe('')
-    // 基础版没有模型权限：模型再大也不能靠下载解决，只能升级
     expect(tierGapRemedy(at('basic', 'strong'))).toBe('upgrade')
   })
 
@@ -237,47 +212,46 @@ describe('答不了时：该"去下载"还是该"升级"', () => {
     }
   })
 
-  it('话术：装小了那句点的是「模型与联网」，而且**不提升级**', () => {
+  it('话术：模型正常答不了 → 不再点名模型档位、不再指向"模型与联网"', () => {
     const all = tierGapLines(at('flagship', 'plus')).join('')
-    expect(all).toContain('「增强档」')
-    expect(all).toContain('模型与联网')
-    expect(all).toContain('「强力档」')
-    // 下载这条路与"升级"无关：出现「升级到…就能」会让界面把用户引到付费页
+    expect(all).toContain('没答上来')
+    expect(all).not.toContain('档位')
     expect(all).not.toContain('升级')
+    expect(all).not.toContain('模型与联网')
+    expect(all).not.toContain('增强档')
+    expect(all).not.toContain('强力档')
     expect(upgradeTargetName(all)).toBe('')
   })
 
-  it('话术：只差一档时只点那一档（装了增强档就只提强力档）', () => {
-    const lines = tierGapLines(at('flagship', 'plus'))
-    const all = lines.join('')
-    // 第一句里出现「增强档」是**对的**（在说"你现在装的是它"），
-    // 要验的是**第二句给的可下载清单**：只该有强力档。
-    const downloadLine = lines.find(l => l.includes('模型与联网'))
-    expect(downloadLine, '没有"去下载"那句').toBeTruthy()
-    expect(downloadLine).toContain('「强力档」')
-    expect(downloadLine).not.toContain('「增强档」')
-    expect(all).toContain('「增强档」')
+  it('话术不再点名任何模型档位（增强档/强力档都从对话回答里消失）', () => {
+    const all = tierGapLines(at('flagship', 'plus')).join('')
+    expect(all).not.toContain('增强档')
+    expect(all).not.toContain('强力档')
+    expect(all).toContain('没答上来')
   })
 
-  it('话术：档位到顶且已是最大模型 → **不许再说"升级就能下载更大的模型"**', () => {
+  it('话术：档位到顶且已是最大模型 → 也只有一句如实的"没答上来"', () => {
     const all = tierGapLines(at('flagship', 'strong')).join('')
-    expect(all).toContain('回复不了')
-    expect(all).toContain('最强本地模型')
+    expect(all).toContain('没答上来')
+    expect(all).not.toContain('升级')
+    expect(all).not.toContain('最强本地模型')
     expect(all).not.toContain('更大的本地模型')
     expect(upgradeTargetName(all)).toBe('')
   })
 
-  it('话术：基础版装着任意模型 → 仍然说"升级"（他确实没得下）', () => {
+  it('话术：基础版也不再提升级（他确实没得下，但不把用户往升级上引）', () => {
     const all = tierGapLines(at('basic', 'plus')).join('')
-    expect(all).toContain('升级到')
-    expect(upgradeTargetName(all)).toBe(TIER_NAMES.standard)
+    expect(all).not.toContain('升级到')
+    expect(all).not.toContain('档位')
+    expect(upgradeTargetName(all)).toBe('')
   })
 
-  it('不传 modelTierId 的老调用点行为一个字没变（兼容）', () => {
+  it('不传 modelTierId 的老调用点行为一个字没变（兼容），且不含档位话术', () => {
     const withCtx = tierGapLines({ tierId: 'basic', tierLabel: '基础版', modelState: 'ready' })
     const withEmpty = tierGapLines({ tierId: 'basic', tierLabel: '基础版', modelState: 'ready', modelTierId: '' })
     expect(withCtx).toEqual(withEmpty)
-    expect(withCtx.join('')).toContain('当前档位（基础版）')
+    expect(withCtx.join('')).toContain('没答上来')
+    expect(withCtx.join('')).not.toContain('档位')
   })
 })
 

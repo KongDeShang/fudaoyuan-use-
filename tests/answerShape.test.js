@@ -999,8 +999,9 @@ describe('⑩ ai.advancedQuery 档位门控（引擎入口）', () => {
     const a = answerQuestion('成绩最好的前3名', store, { now: NOW, ...OFF })
     expect(a.shapeMode).toBeNull()
     expect(a.plain).toContain('平均得分率')
-    expect(a.plain).toContain('更高档位')
-    // 说法是"升级"，不是"没权限" —— 与 upgradeGuide 保持同一口径
+    expect(a.plain).toContain('当前版本没有按人/按班摊开看')
+    expect(a.plain).not.toContain('更高档位')
+    // 2026-10-20 起：如实说"当前版本没有这个视角"，不说"更高档位/升级"
     expect(a.plain).not.toMatch(/无权|没有权限|权限不足/)
   })
 
@@ -1016,7 +1017,8 @@ describe('⑩ ai.advancedQuery 档位门控（引擎入口）', () => {
     const store = makeStore({ scores: SCORES })
     const a = answerQuestion('张伟的成绩最好的一门', store, { now: NOW, ...OFF })
     expect(a.shapeMode).toBeNull()
-    expect(a.plain).toContain('更高档位')
+    expect(a.plain).toContain('当前版本没有按人/按班摊开看')
+    expect(a.plain).not.toContain('更高档位')
   })
 
   it('门控只管形态，筛选条件照常生效（班级条件不该被一起关掉）', () => {

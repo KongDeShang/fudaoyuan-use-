@@ -2,15 +2,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeStore } from './fixtures/aiStore.js'
 
 /**
- * 「答不上来时把原因指向档位」这条链的**接线**（2026-10-08 · 用户口径）。
+ * 「答不上来时把原因指向档位」这条链的**接线**（2026-10-08 立 · 2026-10-20 改口径）。
  *
  * 上游两段各自有测试（tierGap.test.js 守话术本身、aiLayout/chatAuthority 守界面），
  * 但**中间那一步才是最容易断的**：话术写好了、界面按钮也挂好了，
  * 而 chatSession 里那一句拼接没接上 —— 表现就是"说了没用"，两边都绿。
  *
  * 批次 4 起：档位话术**不再拼进正文**，改存在 `msg.tierGapNote`（气泡底部一行淡字）。
- * 这里钉的是**真的走一遍 sendMessage**之后气泡上有什么：
- *   · 模型好好的还是答不了 → tierGapNote 里是档位话术 + 旗子；正文只剩 help 两句；
+ * 2026-10-20 起：tierGapNote 的话术**不再出现"升级/档位"字样**，界面也不再有
+ * 「换更强的本地模型 / 看档位对比」出口。这里钉的是**真的走一遍 sendMessage**
+ * 之后气泡上有什么：
+ *   · 模型好好的还是答不了 → tierGapNote 是"没答上来"的如实说明 + 旗子；正文只剩 help 两句；
  *   · 网页预览（没有本地模型这回事）→ **一个字都不加**，也不给按钮；
  *   · 正常答得出来的问法 → 不许带旗子（别把"答案"也挂上"我答不了"的出口）。
  *
@@ -68,24 +70,26 @@ async function ask (q, opts = {}) {
 
 const BASIC = { tierId: 'basic', tierLabel: '基础版' }
 
-describe('答不了时：档位话术真的落到气泡上', () => {
-  it('模型就绪、问题太难 → 正文给出具体引导 + tierGap 旗子（界面据此挂「看档位对比」）', async () => {
+describe('答不了时：tierGapNote 如实说明，不含升级/档位话术', () => {
+  it('模型就绪、问题太难 → 正文给出具体引导 + tierGap 旗子，气泡话术无"档位/升级"', async () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const msg = await ask('今天天气怎么样', BASIC)
     expect(msg.authority).toContain('不在本机工作台的数据范围里')
-    // 档位话术留在气泡底部，不挤进正文
+    // 话术留在气泡底部，不挤进正文
     expect(msg.authority).not.toContain('当前档位')
-    expect(msg.tierGapNote).toContain('当前档位（基础版）')
-    expect(msg.tierGapNote).toContain('升级到标准版')
+    expect(msg.tierGapNote).toContain('没答上来')
+    expect(msg.tierGapNote).not.toContain('档位')
+    expect(msg.tierGapNote).not.toContain('升级')
     expect(msg.tierGap).toBe(true)
   })
 
-  it('没装模型（noModel）→ 说"还没就绪"，仍给出口（这条现在就能修好）', async () => {
+  it('没装模型（noModel）→ 说"还没就绪"，引导去下载/启用（非升级）', async () => {
     globalThis.__llm = { available: true, state: 'idle' }
     noModel.value = true
     const msg = await ask('今天天气怎么样', BASIC)
     expect(msg.tierGapNote).toContain('本地模型还没就绪')
     expect(msg.tierGapNote).toContain('本地模型')
+    expect(msg.tierGapNote).not.toContain('升级')
     expect(msg.tierGap).toBe(true)
   })
 
@@ -104,11 +108,12 @@ describe('答不了时：档位话术真的落到气泡上', () => {
     expect(msg.tierGap).toBe(false)
   })
 
-  it('搭不出档位名时也不崩（不传 opts 的老调用点）', async () => {
+  it('搭不出档位名时也不崩（不传 opts 的老调用点），且话术不含档位', async () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const msg = await ask('今天天气怎么样', {})
-    expect(msg.tierGapNote).toContain('当前档位回复不了')
+    expect(msg.tierGapNote).toContain('没答上来')
     expect(msg.tierGapNote).not.toContain('undefined')
+    expect(msg.tierGapNote).not.toContain('档位')
     expect(msg.tierGap).toBe(true)
   })
 
@@ -122,21 +127,21 @@ describe('答不了时：档位话术真的落到气泡上', () => {
   })
 
   /**
-   * 出口动作真的落到气泡上了吗 —— 这是"该去下载还是该升级"这条判据的**终点**。
-   * mock 的 llmStatus 报 `currentTierId: 'plus'`（本机装的是增强档），
-   * 所以：基础版 → 没得下（只能升级）；旗舰档 → 还能下增强档/强力档（去下载）。
+   * 出口动作仍由数据层算（tierGapRemedy 未动，供排查/埋点），
+   * 但**气泡话术不再出现"升级/档位/换更强模型"** —— 2026-10-20 红线。
    */
-  it('本机装的是增强档：基础版 → upgrade；旗舰档 → download', async () => {
+  it('本机装的是增强档：action 仍算 upgrade/download，话术却是如实的"没答上来"', async () => {
     globalThis.__llm = { available: true, state: 'ready' }
     const basic = await ask('今天天气怎么样', BASIC)
     expect(basic.tierGapAction).toBe('upgrade')
-    expect(basic.tierGapNote).toContain('升级到标准版')
+    expect(basic.tierGapNote).toContain('没答上来')
+    expect(basic.tierGapNote).not.toContain('升级')
 
     const flagship = await ask('今天天气怎么样', { tierId: 'flagship', tierLabel: '旗舰版' })
     expect(flagship.tierGapAction).toBe('download')
-    expect(flagship.tierGapNote).toContain('模型与联网')
-    expect(flagship.tierGapNote).toContain('「强力档」')
-    // 下载这条路**不许**出现"升级"字样（出现就等于把用户往付费页引）
+    expect(flagship.tierGapNote).toContain('没答上来')
+    expect(flagship.tierGapNote).not.toContain('模型与联网')
+    expect(flagship.tierGapNote).not.toContain('「强力档」')
     expect(flagship.tierGapNote).not.toContain('升级')
   })
 

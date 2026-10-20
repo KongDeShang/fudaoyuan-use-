@@ -58,7 +58,6 @@ import {
 import { parseShape, SHAPE_LABELS } from './queryShape'
 import { shapeNoteLines, reconcileFilters, reconcilePerCapitaFilters } from './answerShape'
 // 档位表（批次 0）。这里只读它的一句话，不自己编——开关一改，两处一起改
-import { featureOf } from '../../features/featureFlags'
 import { buildPolicyAnswer } from './policy'
 // 批次七 · 7D：政策库检索（要点逐字摘录 + 出处可点开原件）
 import { buildPolicyLibraryAnswer, buildPolicyMissAnswer } from './policyLibrary'
@@ -116,14 +115,12 @@ export { isPsychCrisis, isPsychWatch } from '../psych'
 const VAGUE_PATTERNS = /(怎么办|咋办|怎么弄|怎么处理|情况如何|帮我看看|帮我查查|看看有什么|有什么要注意|有没有需要)/
 
 /**
- * 形态被档位挡下时补在末尾的那一句。
+ * 形态没放开时补在末尾的那一句。
  *
  * **必须说**：不说的话，用户收到的就是一份普通概览，和"他没问排名"时长得一模一样 ——
  * 他只会以为 AI 没听懂，然后换个说法再问一遍，再收到同一份概览。
- * 而真相是这一版没有这个功能，且**升级就有** —— 那是完全不同的下一步。
- *
- * 说法照 `featureFlags` 那一条的 upgradeHint 来（一处定义）：只说"升级就能"，
- * 不说"你没有权限"。视角名从 SHAPE_LABELS 取，也不另写一份。
+ * 2026-10-20 起：如实说"当前版本没有这个视角"，**不再说"升级后就能"**（对话回答
+ * 不出现升级/档位话术）。视角名从 SHAPE_LABELS 取，也不另写一份。
  */
 /**
  * 当前条件下"应该在册"的学生 —— 人均形态拿它当分母的对照。
@@ -141,9 +138,7 @@ function rosterFor(students, filters) {
 }
 
 function shapeGateNote() {
-  const flag = featureOf('ai.advancedQuery')
-  const hint = (flag && flag.upgradeHint) || '升级后就能按人、按班摊开看'
-  return `⚠️ 按人/按班摊开看（${SHAPE_LABELS.percapita}、${SHAPE_LABELS.rank}这类视角）是更高档位的功能，上面答的是概览；${hint}`
+  return `当前版本没有按人/按班摊开看（${SHAPE_LABELS.percapita}、${SHAPE_LABELS.rank}这类视角），上面答的是概览。`
 }
 
 export function looksVagueQuestion(question) {
