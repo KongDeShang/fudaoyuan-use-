@@ -102,47 +102,15 @@
             这里登记的班级会出现在首页和全站的班级筛选里；从学生名单带进来的班名会自动出现在这里。
           </p>
 
-          <div class="class-rows">
-            <div v-for="c in visibleClassRows" :key="c.className" class="class-row">
-              <div class="class-row__main">
-                <span class="class-row__name">{{ c.className }}</span>
-                <span v-if="!c.registered" class="class-row__tag">未登记</span>
-              </div>
-              <span class="class-row__count">{{ c.total }} 人</span>
-              <div class="class-row__ops">
-                <el-button link type="primary" size="small" @click="openClassInfo(c)">
-                  {{ c.registered ? '档案' : '登记' }}
-                </el-button>
-                <el-button
-                  v-if="c.registered"
-                  link
-                  type="info"
-                  size="small"
-                  @click="unregisterClass(c.className)"
-                >取消登记</el-button>
-              </div>
+          <div class="class-summary">
+            <span v-if="classRows.length">班级、名单和档案统一在管理面板中维护。</span>
+            <span v-else>还没有班级，可以从这里添加或导入学生名单。</span>
+            <div class="class-summary__actions">
+              <el-button @click="openClassDrawer(false)">管理全部班级</el-button>
+              <el-button type="primary" @click="openClassDrawer(true)">
+                <el-icon><Plus /></el-icon> 添加班级
+              </el-button>
             </div>
-            <div v-if="!classRows.length" class="class-rows__empty">
-              还没有班级。在下面输入班名添加，或者直接导入学生名单。
-            </div>
-          </div>
-          <div v-if="classRows.length > CLASS_PREVIEW_LIMIT" class="class-more">
-            <el-button link type="primary" @click="classListOpen = true">
-              查看全部 {{ classRows.length }} 个班
-            </el-button>
-          </div>
-
-          <div class="class-add">
-            <el-input
-              v-model="newClassName"
-              placeholder="班名，如 2024级计算机1班"
-              maxlength="40"
-              class="class-add__input"
-              @keyup.enter="addClass"
-            />
-            <el-button type="primary" @click="addClass">
-              <el-icon><Plus /></el-icon> 添加班级
-            </el-button>
           </div>
 
           <!-- 班级档案：备注 / 标签。成员**不在**这里维护 ——
@@ -173,7 +141,7 @@
             </template>
           </el-dialog>
 
-          <el-drawer v-model="classListOpen" title="全部班级" size="420px" append-to-body>
+          <el-drawer v-model="classListOpen" title="班级管理" size="440px" append-to-body>
             <el-input
               v-model="classQuery"
               clearable
@@ -183,6 +151,17 @@
             >
               <template #prefix><el-icon><Search /></el-icon></template>
             </el-input>
+            <div class="class-add class-add--drawer">
+              <el-input
+                ref="classAddInputEl"
+                v-model="newClassName"
+                placeholder="班名，如 2024级计算机1班"
+                maxlength="40"
+                class="class-add__input"
+                @keyup.enter="addClass"
+              />
+              <el-button type="primary" @click="addClass">添加</el-button>
+            </div>
             <div class="class-drawer__list">
               <div v-for="c in drawerClassRows" :key="c.className" class="class-drawer__row">
                 <div class="class-drawer__main">
@@ -193,6 +172,13 @@
                 <el-button link type="primary" size="small" @click="openClassInfo(c)">
                   {{ c.registered ? '档案' : '登记' }}
                 </el-button>
+                <el-button
+                  v-if="c.registered"
+                  link
+                  type="info"
+                  size="small"
+                  @click="unregisterClass(c.className)"
+                >取消登记</el-button>
               </div>
               <div v-if="!drawerClassRows.length" class="class-rows__empty">没有匹配的班级</div>
             </div>
@@ -401,18 +387,26 @@ const {
 } = toRefs(props.ctx)
 
 const classCardEl = ref(null)
-const CLASS_PREVIEW_LIMIT = 6
 const classListOpen = ref(false)
 const classQuery = ref('')
+const classAddInputEl = ref(null)
 const studentTotal = computed(() =>
   classRows.value.reduce((sum, c) => sum + (Number(c.total) || 0), 0)
 )
-const visibleClassRows = computed(() => classRows.value.slice(0, CLASS_PREVIEW_LIMIT))
 const drawerClassRows = computed(() => {
   const q = String(classQuery.value || '').trim().toLowerCase()
   if (!q) return classRows.value
   return classRows.value.filter(c => String(c.className || '').toLowerCase().includes(q))
 })
+function openClassDrawer(focusAdd = false) {
+  classListOpen.value = true
+  if (focusAdd) {
+    nextTick(() => {
+      const el = classAddInputEl.value
+      if (el && typeof el.focus === 'function') el.focus()
+    })
+  }
+}
 const route = useRoute()
 const router = useRouter()
 async function focusClassCard() {
@@ -499,27 +493,23 @@ async function focusClassCard() {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.class-rows {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 14px;
+.class-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  color: var(--text-3);
+  font-size: 12.5px;
 }
-.class-row {
-  display: flex; align-items: center; gap: 10px;
-  min-height: 44px; padding: 8px 10px; border-radius: var(--r-sm, 10px);
-  background: var(--card-2, #fafafa);
-}
-.class-row__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.class-summary__actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .class-row__name { font-size: 14px; font-weight: 600; color: var(--text-1); }
 .class-row__tag {
   font-size: 11px; padding: 1px 8px; border-radius: 99px;
   color: var(--warn-ink); background: var(--warn-soft);
 }
 .class-row__count { font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
-.class-row__ops { display: flex; align-items: center; gap: 2px; }
 .class-rows__empty { font-size: 12.5px; color: var(--text-mute); padding: 10px 2px; }
-.class-more { margin: -4px 0 12px; text-align: right; }
 .class-drawer__search { margin-bottom: 12px; }
 .class-drawer__list { display: flex; flex-direction: column; gap: 8px; }
 .class-drawer__row {
@@ -529,6 +519,7 @@ async function focusClassCard() {
 }
 .class-drawer__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .class-add { display: flex; gap: 8px; }
+.class-add--drawer { margin-bottom: 14px; }
 .class-add__input { max-width: 320px; }
 .class-term-panel {
   margin-top: 16px; padding-top: 14px;
