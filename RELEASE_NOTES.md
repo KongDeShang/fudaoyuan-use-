@@ -1,28 +1,29 @@
-# 辅导员工作平台 v2.7.4 发布说明
+# 辅导员工作平台 v2.8.0 发布说明
 
-- 版本：2.7.4
-- 构建时间：2026/10/20 00:02:43
+- 版本：2.8.0
+- 构建时间：2026/10/20 10:24:27
 
 ## 安装包
-- 不含模型：edu-workbench-2.7.4-setup.exe（约 205MB）
+- 不含模型：edu-workbench-2.8.0-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- AI 回答表达改为底线约束：先回应、事实可核对、不机械重复、长度跟问题走；设置页和输入区都能切换快答 / 标准 / 细看
-- 对话阅读密度统一：正文 15px、抽屉 14px、元信息 12px、阅读列约 700px，段落与问答间距按 4/8/12/16/20/24/32 收口
-- 过程只保留「证据与过程」一个入口，移除「深度思考」折叠块；简单问题不显示过程，复杂问题展示真实步骤
-- 聚合统计补小样本提醒、缺失数据说明和“没有发现也是完整答案”；方法类问题不再被数据词误判
-- 输入区常显当前班级/学期/学生上下文；超时、档位不足、部分结果只留一条状态和一个动作，失败时不再叠加无关下一步建议
-- 表情只保留白名单轻量字符，数据/失败/安全场景为零；空回答「换个说法」预填原问题
-- 回答长度控件改成清晰的“回答 · 标准”胶囊；存在“今天值得关注”时不再叠加示例问法，欢迎区更安静
+- 版本体系收敛为四档：基础版、标准版、专业版、旗舰版；原团队版自动迁移到专业版，旧授权不受影响
+- 首次安装提供 30 天标准版试用；试用状态由主进程校验，到期后回到基础版，数据不迁移、不删除
+- 基础版只保留完整的管理与数据工具，不再显示 AI 页面、悬浮入口和模型下载；标准版提供完整 AI 能力
+- 移除 0.5B 模型，只保留 Qwen3-4B / 8B；模型页会单独提示旧模型文件占用空间，用户确认后才清理
+- 通知把“已读”和“已处理”拆开：打开面板不再自动清空，已读未处理的预警仍留在待处理里
+- 删除“2 分钟演练清单”，演示数据区域只保留生成、重新生成与清除三个明确动作
+- 锁屏改为静态晨光氛围背景：左侧悬浮项目图标与“让每一次关注，都有迹可循”，右侧磨砂身份卡；移除视频背景
+- 开机动画、锁屏和工作台统一品牌蓝与青绿色调；视觉回归覆盖七页深浅色，并修复浏览器预览下的启动遮罩
 
 ## 更新源（GitHub Releases）
 把 **安装包 + latest.yml + .blockmap** 三样一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.7.4 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.7.4-setup.exe release/latest.yml release/edu-workbench-2.7.4-setup.exe.blockmap
+gh release create v2.8.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.8.0-setup.exe release/latest.yml release/edu-workbench-2.8.0-setup.exe.blockmap
 ```
 
 - 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；
