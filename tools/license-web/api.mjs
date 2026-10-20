@@ -171,7 +171,13 @@ export function apiListLicenses(ctx, p = {}) {
   if (p.tier) rows = rows.filter(r => r.tier === p.tier)
   if (p.status) rows = rows.filter(r => r.status === p.status)
   if (p.customer) rows = rows.filter(r => r.customerId === p.customer)
-  if (p.q) rows = rows.filter(r => String(r.lic || '').startsWith(String(p.q).trim()))
+  if (p.q) {
+    const q = String(p.q).trim().toLowerCase()
+    rows = rows.filter(r =>
+      String(r.lic || '').toLowerCase().includes(q) ||
+      String(r.customerId || '').toLowerCase().includes(q) ||
+      String(r.note || '').toLowerCase().includes(q))
+  }
   return { ok: true, list: rows }
 }
 

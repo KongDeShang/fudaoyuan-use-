@@ -258,6 +258,24 @@ describe.skipIf(!paired)('签发与台账', () => {
     expect(row.daysLeft).toBeGreaterThan(36500)
   })
 
+  it('搜索 q：匹配授权编号 / 购买人 / 备注（不区分大小写）', () => {
+    const iso = mkdtempSync(path.join(os.tmpdir(), 'lw-search-'))
+    const myCtx = { ledgerDir: iso }
+    apiIssue(myCtx, { tier: 'standard', exp: '2027-12-31', count: 1, buyer: '机械学院 苏老师', note: '2026 春季学期' })
+    const lic = apiListLicenses(myCtx).list[0].lic
+
+    // 按购买人搜（输入"苏老师"也能找到）
+    expect(apiListLicenses(myCtx, { q: '苏老师' }).list).toHaveLength(1)
+    // 按备注搜
+    expect(apiListLicenses(myCtx, { q: '春季学期' }).list).toHaveLength(1)
+    // 按编号前缀搜（原能力保留）
+    expect(apiListLicenses(myCtx, { q: lic.slice(0, 6) }).list.length).toBeGreaterThanOrEqual(1)
+    // 大小写不敏感（码是十六进制大写）
+    expect(apiListLicenses(myCtx, { q: lic.toLowerCase().slice(0, 6) }).list.length).toBeGreaterThanOrEqual(1)
+    // 搜不到返回空
+    expect(apiListLicenses(myCtx, { q: '不存在的名字' }).list).toHaveLength(0)
+  })
+
   it('台账损坏 → 所有写操作拒绝（LEDGER_CORRUPT，独立目录不污染其他用例）', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'license-web-corrupt-'))
     try {

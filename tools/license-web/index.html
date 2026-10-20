@@ -59,6 +59,8 @@
   .status-tag.expiring { color: var(--warn); border-color: #EAD9B8; background: #FCF6EA; }
   .status-tag.expired { color: var(--err); border-color: #E8C4BE; background: #FBEFED; }
   .status-tag.revoked { color: var(--dim); }
+  #lic-table tr.row-expiring { background: rgba(250, 173, 20, 0.07); }
+  #lic-table tr.row-expiring td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .timeline { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
   .tl-item { border: 1px solid var(--border); border-radius: 8px; padding: 4px 12px; font-size: 12px; color: var(--text2); cursor: pointer; }
@@ -191,7 +193,7 @@
     <div class="toolbar">
       <select id="f-tier"><option value="">全部档位</option><option>basic</option><option>standard</option><option>pro</option><option>flagship</option></select>
       <select id="f-status"><option value="">全部状态</option><option value="active">有效</option><option value="expiring">快到期</option><option value="expired">已过期</option><option value="revoked">已作废</option></select>
-      <input type="search" id="f-q" placeholder="搜授权编号" style="padding:6px 10px;border:1px solid var(--border);border-radius:8px">
+      <input type="search" id="f-q" placeholder="搜编号 / 购买人 / 备注" style="padding:6px 10px;border:1px solid var(--border);border-radius:8px">
       <button class="btn small" id="export-csv">导出 CSV</button>
       <button class="btn small" id="export-json">导出 JSON</button>
       <button class="btn small" id="backup-btn">台账快照</button>
@@ -467,7 +469,7 @@
         var day = isPerm ? '永久' : (x.daysLeft == null ? '—' : (x.daysLeft < 0 ? '已过期 ' + (-x.daysLeft) + ' 天' : x.daysLeft + ' 天'))
         var ops = (isPerm ? '' : '<button class="btn small" data-act="renew" data-lic="' + esc(x.lic) + '" data-exp="' + esc(x.exp) + '">续期</button> ') +
                   '<button class="btn small danger" data-act="revoke" data-lic="' + esc(x.lic) + '">作废</button>'
-        return '<tr><td class="copyable" title="点击复制" data-copy="' + esc(x.code) + '">' + esc(x.lic) + '</td>' +
+        return '<tr class="row-' + x.status + '"><td class="copyable" title="点击复制" data-copy="' + esc(x.code) + '">' + esc(x.lic) + '</td>' +
           '<td>' + esc(x.tier) + '</td><td>' + esc(String(x.issuedAt || '').slice(0, 10)) + '</td><td>' + esc(fmtExp(x.exp)) + '</td><td>' + day + '</td>' +
           '<td>' + statusTag(x.status) + '</td><td>' + esc(x.customerId || '—') + '</td>' +
           '<td>' + esc(x.note || '—') + ' <button class="btn small" data-act="note" data-lic="' + esc(x.lic) + '" data-note="' + esc(x.note || '') + '">改</button></td>' +
