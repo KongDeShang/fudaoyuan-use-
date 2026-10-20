@@ -54,6 +54,7 @@
               :key="`${p.value}-${day.value}`"
               class="schedule-cell schedule-cell--slot"
               :class="{ 'schedule-cell--occupied': hasLesson(day.value, p.value) }"
+              :title="lessonTitle(day.value, p.value)"
               v-activate @click="openCell(day.value, p.value)"
             >
               <template v-if="hasLesson(day.value, p.value)">
@@ -126,7 +127,7 @@ const editingId = ref(null)
 
 const formData = reactive({
   className: '', term: '', dayOfWeek: 1, period: 1, course: '',
-  teacher: '', location: '', weeks: '每周', notes: ''
+  teacher: '', location: '', weeks: '每周', credit: '', notes: ''
 })
 
 /**
@@ -186,6 +187,7 @@ const lessonFields = [
   { key: 'dayOfWeek', label: '星期', type: 'select', options: DAY_OPTIONS, required: true, placeholder: '选择星期' },
   { key: 'period', label: '节次', type: 'select', options: PERIOD_OPTIONS, required: true, placeholder: '选择节次' },
   { key: 'weeks', label: '周次', type: 'select', options: ['每周', '单周', '双周'] },
+  { key: 'credit', label: '学分', type: 'number', min: 0, max: 50, step: 0.5 },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
@@ -274,7 +276,7 @@ function openAdd(day, period) {
   Object.assign(formData, {
     className: selectedClass.value, dayOfWeek: day, period,
     term: selectedTerm.value,
-    course: '', teacher: '', location: '', weeks: '每周', notes: ''
+    course: '', teacher: '', location: '', weeks: '每周', credit: '', notes: ''
   })
   editorRef.value?.open()
 }
@@ -287,9 +289,22 @@ function openEdit(lesson) {
     // 保存时这个值会被固化下来 —— 这正是 D2「只有编辑或导入才把值写死」。
     term: termOf('timetable', lesson, legacyTerm.value),
     course: lesson.course, teacher: lesson.teacher, location: lesson.location,
-    weeks: lesson.weeks || '每周', notes: lesson.notes || ''
+    weeks: lesson.weeks || '每周', credit: lesson.credit ?? '', notes: lesson.notes || ''
   })
   editorRef.value?.open()
+}
+
+function lessonTitle(day, period) {
+  const l = lesson(day, period)
+  if (!l) return ''
+  const bits = [
+    l.course,
+    l.teacher,
+    l.location,
+    l.credit ? `${l.credit} 学分` : '',
+    l.weeks && l.weeks !== '每周' ? l.weeks : ''
+  ].filter(Boolean)
+  return bits.join(' · ')
 }
 
 async function onSubmit(data) {
@@ -298,7 +313,14 @@ async function onSubmit(data) {
   const target = String(data.className || selectedClass.value || '').trim()
   // 学期同一条规矩：表单里选了就用它，留空跟着页头选中的学期
   const term = String(data.term || selectedTerm.value || '').trim()
-  const payload = { ...data, className: target, term, dayOfWeek: Number(data.dayOfWeek), period: Number(data.period) }
+  const payload = {
+    ...data,
+    className: target,
+    term,
+    dayOfWeek: Number(data.dayOfWeek),
+    period: Number(data.period),
+    credit: data.credit === '' || data.credit == null ? '' : Number(data.credit)
+  }
   // 保存到别的班/别的学期时说清落在哪 —— 否则录完这一格还是空的，看着像没保存上
   const elsewhere = target && target !== selectedClass.value
     ? `（已保存到「${target}」的课表）`

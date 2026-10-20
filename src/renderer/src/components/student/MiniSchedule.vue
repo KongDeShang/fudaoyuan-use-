@@ -80,7 +80,12 @@ function lesson(day, period) {
 function lessonTitle(day, period) {
   const l = lesson(day, period)
   if (!l) return ''
-  const extra = [l.teacher, l.location, l.weeks && l.weeks !== '每周' ? l.weeks : ''].filter(Boolean).join(' ')
+  const extra = [
+    l.location,
+    l.teacher,
+    l.credit ? `${l.credit} 学分` : '',
+    l.weeks && l.weeks !== '每周' ? l.weeks : ''
+  ].filter(Boolean).join(' · ')
   return extra ? `${l.course}（${extra}）` : l.course
 }
 </script>

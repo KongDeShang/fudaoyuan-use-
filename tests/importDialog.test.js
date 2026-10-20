@@ -80,6 +80,12 @@ describe('F · 通用导入对话框', () => {
     expect(SRC).toMatch(/新字段定义只在真正导入时落库/)
   })
 
+  it('预演页会显示非致命警告，且不把警告说成跳过', () => {
+    expect(SRC).toContain('preview.warnings')
+    expect(SRC).toContain('不妨碍导入')
+    expect(SRC).toContain('只列出前 20 条')
+  })
+
   it('预演前显示影响范围：涉及班级、写入字段、本次新字段', () => {
     expect(SRC).toContain('impactedClasses')
     expect(SRC).toContain('previewColumns.length')

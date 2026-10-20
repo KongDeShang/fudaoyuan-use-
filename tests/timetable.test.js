@@ -57,7 +57,7 @@ describe('② 新增 / 编辑 / 同格覆盖都落在某一学期里', () => {
   it('表单里有「学期」，留空跟着页头那个', () => {
     expect(timetable).toMatch(/\{ key: 'term', label: '学期', type: 'select', options: \(\) => termOptionList\(\)/)
     expect(timetable).toMatch(/const term = String\(data\.term \|\| selectedTerm\.value \|\| ''\)\.trim\(\)/)
-    expect(timetable).toMatch(/const payload = \{ \.\.\.data, className: target, term,/)
+    expect(timetable).toMatch(/const payload = \{[\s\S]*?className: target,[\s\S]*?term,/)
   })
 
   it('点空格子新增时预填当前学期', () => {
@@ -117,5 +117,20 @@ describe('④ 只显示一份课表的三个地方：走 currentTermOf 而不是
     const attendance = stripComments(read('views/Attendance.vue'))
     expect(attendance).toMatch(/const classLessons = computed\(\(\) => \{[\s\S]*?currentLessons\.value\.filter/)
     expect(attendance).toMatch(/const lessons = currentLessons\.value\.filter\(t => t\.className === cls\)/)
+  })
+})
+
+describe('⑤ 课表学分与档案显示', () => {
+  it('课表表单有学分，并回显已有值', () => {
+    expect(timetable).toContain("{ key: 'credit', label: '学分', type: 'number'")
+    expect(timetable).toMatch(/credit: lesson\.credit \?\? ''/)
+  })
+
+  it('格子标题包含学分，档案小课表也显示地点/老师/学分', () => {
+    expect(timetable).toContain(":title=\"lessonTitle(day.value, p.value)\"")
+    const mini = read('components/student/MiniSchedule.vue')
+    expect(mini).toContain('l.location')
+    expect(mini).toContain('l.teacher')
+    expect(mini).toContain('${l.credit} 学分')
   })
 })

@@ -214,7 +214,7 @@ function validateScore(rec) {
   return null
 }
 
-/** 课表：长表那 9 列（网格那条路见下面的 `gridTemplate`） */
+/** 课表：长表那 10 列（网格那条路见下面的 `gridTemplate`） */
 const LESSON_ALIASES = {
   className: ['班级', '所属班级', '班', '所在班级'],
   term: ['学期', '所属学期'],
@@ -224,6 +224,7 @@ const LESSON_ALIASES = {
   teacher: ['任课教师', '授课教师', '教师', '教师姓名', '老师'],
   location: ['上课地点', '上课教室', '教室号', '地点', '教室'],
   weeks: ['周次', '上课周次', '起止周'],
+  credit: ['学分', '学分数', '课程学分', 'credit'],
   notes: ['备注', '说明']
 }
 
@@ -236,6 +237,7 @@ const LESSON_COLUMNS = [
   { key: 'teacher', label: '任课教师', example: '张老师' },
   { key: 'location', label: '上课地点', example: '数学楼A101' },
   { key: 'weeks', label: '周次', example: '每周' },
+  { key: 'credit', label: '学分', example: '3.5' },
   { key: 'notes', label: '备注', example: '' }
 ]
 
@@ -253,6 +255,12 @@ function normalizeLesson(raw) {
   }
   if ('dayOfWeek' in out) out.dayOfWeek = dayValue(out.dayOfWeek) || out.dayOfWeek
   if ('period' in out) out.period = periodValue(out.period) || out.period
+  if ('credit' in out) {
+    const rawCredit = String(out.credit ?? '').trim()
+    const credit = Number(rawCredit)
+    if (rawCredit && Number.isFinite(credit) && credit > 0) out.credit = credit
+    else delete out.credit
+  }
   // 新格子默认「每周」。**只对新记录生效**：mergeRows 的覆盖只看行里真正提供了的列，
   // 行里没写 weeks 的那一格不会把已有的「单周」抹掉。
   out.weeks = out.weeks || '每周'
@@ -267,6 +275,14 @@ function validateLesson(rec) {
   if (!dayValue(rec.dayOfWeek)) return `星期「${rec.dayOfWeek}」认不出来（写「周一」或 1~7）`
   if (!periodValue(rec.period)) return `节次「${rec.period}」认不出来（写「第3节」或 1~10）`
   return null
+}
+
+/** 课表的非致命提示：学分写坏了不阻断整节课，只丢掉这一格学分。 */
+function warnLesson(rec, raw) {
+  const rawCredit = String(raw?.credit ?? '').trim()
+  if (!rawCredit) return ''
+  if (Number.isFinite(rec.credit) && rec.credit > 0) return ''
+  return `学分「${rawCredit}」不是有效数字，已按空学分导入`
 }
 
 /** 心理摸排：导入能认出来的列 */
@@ -691,6 +707,7 @@ export const DATA_SHEETS = {
     keyAll: true,
     normalize: normalizeLesson,
     validate: validateLesson,
+    warn: warnLesson,
     idPrefix: 'tt',
     /**
      * 下载模板 = **7 列 × 第 1~10 节的整块网格**（`utils/scheduleGrid.js`）。

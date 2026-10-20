@@ -160,6 +160,18 @@
           另 {{ preview.blank }} 行什么都没填（空行）—— 不算错，也不会导入。
         </p>
 
+        <div v-if="preview.warnings && preview.warnings.length" class="imp-warnings">
+          <div class="imp-warnings__title">有 {{ preview.warnings.length }} 条提示（不妨碍导入）</div>
+          <ul>
+            <li v-for="w in preview.warnings.slice(0, 20)" :key="`${w.line}-${w.message}`">
+              第 {{ w.line }} 行：{{ w.message }}
+            </li>
+          </ul>
+          <div v-if="preview.warnings.length > 20" class="imp-hint">
+            只列出前 20 条；其余提示不会改变导入结果。
+          </div>
+        </div>
+
         <div v-if="conflicts.length" class="imp-conflicts">
           <div class="imp-conflicts__head">
             <div>
@@ -1018,6 +1030,16 @@ function undo() {
   font-size: var(--fs-xs);
   line-height: var(--lh-body);
 }
+.imp-warnings {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-sm);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-size: var(--fs-xs);
+}
+.imp-warnings__title { font-weight: 600; margin-bottom: 4px; }
+.imp-warnings ul { margin: 0; padding-left: 18px; line-height: var(--lh-body); }
 
 .imp-file-row { display: flex; align-items: center; gap: var(--sp-2); }
 .imp-file { display: none; }

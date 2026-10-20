@@ -163,6 +163,7 @@ function prepareRow(raw, sheet, students) {
 export function mergeRows(target, rows, options = {}) {
   const { sheet, students = null, dryRun = false, journal = false, detail = false, lines = [], inScope = null } = options
   const stat = { added: 0, updated: 0, skipped: 0 }
+  if (typeof sheet?.warn === 'function') stat.warnings = []
   // 只有声明了 isBlank 的表（名单类回收表）才有这个数：老的返回形状一个键都不多
   if (typeof sheet?.isBlank === 'function') stat.blank = 0
   const skippedRows = []
@@ -202,6 +203,10 @@ export function mergeRows(target, rows, options = {}) {
       stat.skipped++
       skippedRows.push({ line, reason: error })
       return
+    }
+    if (typeof sheet?.warn === 'function') {
+      const message = sheet.warn(incoming, raw)
+      if (message) stat.warnings.push({ line, message: String(message) })
     }
 
     const sig = signature(incoming, sheet)

@@ -104,6 +104,14 @@ describe('③ 一格里的四段', () => {
     })
   })
 
+  it('课程名|教师|地点|周次|学分', () => {
+    const { rows } = parseGrid(withCell('周一', 1, '线性代数|张老师|数学楼A101|1-8周|3.5'), { className: 'C', term: 'T' })
+    expect(rows[0]).toMatchObject({
+      dayOfWeek: 1, period: 1, course: '线性代数',
+      teacher: '张老师', location: '数学楼A101', weeks: '1-8周', credit: '3.5'
+    })
+  })
+
   it('**没写的段不进这一行**（否则"只填课名"会把已有的老师抹掉）', () => {
     const { rows } = parseGrid(withCell('周二', 2, '大学英语'), { className: 'C', term: 'T' })
     expect('teacher' in rows[0]).toBe(false)
@@ -172,7 +180,7 @@ describe('⑤ 放不进格子的，报出来而不是丢掉', () => {
     expect(rows).toEqual([{ className: 'C', term: 'T', dayOfWeek: 2, period: 2, course: '大学英语' }])
   })
 
-  it('一格里只有竖线（三段全空）→ 不生成空课程', () => {
+  it('一格里只有竖线（后面几段全空）→ 不生成空课程', () => {
     const { rows } = parseGrid(withCell('周六', 6, '|||'), { className: 'C', term: 'T' })
     expect(rows).toEqual([])
   })
@@ -183,7 +191,7 @@ describe('⑥ 形状认得出/认不出', () => {
     const long = DATA_SHEETS.timetable.template.map(f => f.label).join(',')
     const table = parseCsvTable(long + '\n' + '计算机1班,2025-2026学年第一学期,周一,第1节,高等数学,张老师,数学楼A101,每周,')
     expect(asScheduleGrid(table)).toBe(null)
-    // 而且长表那条路仍然认得出来（课表也支持长表，9 列都在）
+    // 而且长表那条路仍然认得出来（课表也支持长表，10 列都在）
     const { unmatched } = mapTable(sheetAliases(DATA_SHEETS.timetable), table)
     expect(unmatched).toEqual([])
   })
@@ -202,5 +210,12 @@ describe('⑥ 形状认得出/认不出', () => {
     expect(table.headers[0].startsWith('#')).toBe(true)
     expect(table.rows[0][0], '真表头是它下面那一行').toBe('节次')
     expect(asScheduleGrid(table)).toBeTruthy()
+  })
+})
+
+describe('⑦ 课表模板包含学分', () => {
+  it('模板说明和长表列都包含学分', () => {
+    expect(stripBom(buildScheduleGrid()).split('\n')[0]).toContain('学分')
+    expect(DATA_SHEETS.timetable.template.some(c => c.key === 'credit')).toBe(true)
   })
 })

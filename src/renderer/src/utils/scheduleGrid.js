@@ -18,7 +18,7 @@
  * 这里只负责"网格"这种形状 —— 表头怎么认、格子里的字怎么读回来。
  *
  * ── 一格里写什么 ──
- * `课程名` 或 `课程名|教师|地点|周次`（半角竖线分隔，四段都可省略后面几段）。
+ * `课程名` 或 `课程名|教师|地点|周次|学分`（半角竖线分隔，后面几段都可省略）。
  * 只填课程名是最常见的情形：教师、地点可以留到课表页逐格补，
  * 不能因为"这一格没写老师"就把已有的老师抹掉 —— 所以**只把写了的段**写进这一行
  * （覆盖规则见 utils/importRows.js 的第 ② 条）。
@@ -51,7 +51,7 @@ const HEADER = ['节次', ...DAYS.map(d => d.label)]
  */
 export function buildScheduleGrid () {
   const lines = [
-    `${NOTE_PREFIX} 每格填「课程名」，或「课程名|教师|上课地点|周次」（竖线分隔，后三段可以不填）；空着的格子不会导入，也不会删掉已有的课`,
+    `${NOTE_PREFIX} 每格填「课程名」，或「课程名|教师|上课地点|周次|学分」（竖线分隔，后四段可以不填）；空着的格子不会导入，也不会删掉已有的课`,
     HEADER.join(','),
     ...PERIODS.map(p => `第${p.value}节${','.repeat(DAYS.length)}`)
   ]
@@ -131,13 +131,14 @@ export function parseScheduleGrid (grid, scope = {}) {
     for (const { idx, day } of cols) {
       const cell = cells[idx]
       if (isBlank(cell)) continue
-      const [course, teacher, location, weeks] = cell.split(CELL_SEP).map(s => text(s))
+      const [course, teacher, location, weeks, credit] = cell.split(CELL_SEP).map(s => text(s))
       if (!course) continue
       const row = { className, term, dayOfWeek: day, period, course }
       // 只把写了的段带上：没写老师的那一格不该把已有的老师抹掉
       if (teacher) row.teacher = teacher
       if (location) row.location = location
       if (weeks) row.weeks = weeks
+      if (credit) row.credit = credit
       out.rows.push(row)
       out.lines.push(line)
     }

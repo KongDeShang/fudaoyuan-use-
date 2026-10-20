@@ -123,7 +123,7 @@ describe('③ Timetable · 课程能落在别的班', () => {
     const body = code.slice(start, code.indexOf("store.markDirty('timetable')", start))
     // 落库的班级取自表单；缺省才回落到页头选中的班（主干道行为不变）
     expect(body).toMatch(/const target = String\(data\.className \|\| selectedClass\.value \|\| ''\)\.trim\(\)/)
-    expect(body).toMatch(/const payload = \{ \.\.\.data, className: target,/)
+    expect(body).toMatch(/const payload = \{[\s\S]*?className: target,/)
     // 真正的病根：编辑分支以前把 className 又改回页头那个班
     expect(body).not.toMatch(/className:\s*selectedClass\.value/)
   })

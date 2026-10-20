@@ -104,6 +104,32 @@ describe('成绩导入：认人', () => {
   })
 })
 
+describe('导入警告通道', () => {
+  it('课表非法学分不阻断导入，课程仍写入并产生一条提示', () => {
+    const timetable = []
+    const stat = mergeRows(timetable, [{
+      className: '计科1班', term: '2025-2026学年第一学期',
+      dayOfWeek: 1, period: 1, course: '高等数学', credit: '3学分'
+    }], { sheet: DATA_SHEETS.timetable })
+    expect(stat.added).toBe(1)
+    expect(timetable[0].credit).toBeUndefined()
+    expect(stat.warnings).toEqual([{
+      line: 2,
+      message: '学分「3学分」不是有效数字，已按空学分导入'
+    }])
+  })
+
+  it('合法学分正常入库，不产生提示', () => {
+    const timetable = []
+    const stat = mergeRows(timetable, [{
+      className: '计科1班', term: '2025-2026学年第一学期',
+      dayOfWeek: 1, period: 1, course: '高等数学', credit: '3.5'
+    }], { sheet: DATA_SHEETS.timetable })
+    expect(timetable[0].credit).toBe(3.5)
+    expect(stat.warnings).toEqual([])
+  })
+})
+
 describe('成绩导入：三条规矩（与学生那张表同源）', () => {
   it('同一份导两遍：第二遍是更新，不堆两倍', () => {
     const scores = []
