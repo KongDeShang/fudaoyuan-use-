@@ -138,14 +138,16 @@
       <div class="field" style="grid-column:1/-1">
         <label>到期时间</label>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-          <input type="number" id="span-n" value="1" min="1" max="3650" style="width:64px;padding:6px 8px;border:1px solid var(--border);border-radius:8px">
-          <select id="span-unit" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:#fff">
-            <option value="d">天</option>
-            <option value="m" selected>月</option>
-            <option value="y">年</option>
-          </select>
-          <button class="btn small primary" id="span-apply">应用</button>
-          <input type="date" id="exp-input">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap">
+            <input type="number" id="span-n" value="1" min="1" max="3650" style="width:56px;padding:6px 8px;border:1px solid var(--border);border-radius:8px">
+            <select id="span-unit" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:#fff">
+              <option value="d">天</option>
+              <option value="m" selected>月</option>
+              <option value="y">年</option>
+            </select>
+            <button class="btn small primary" id="span-apply">应用</button>
+          </div>
+          <input type="date" id="exp-input" style="flex:none;width:150px">
         </div>
       </div>
       <div class="field">
