@@ -36,6 +36,9 @@ npm run electron:build:win
 # 校验与测试
 npm run lint
 npm run test:run
+npm run bench:ux          # 300 人 / 8 班 / 7400 条记录的性能基线对比
+npm run visual:check      # 1366×960 与 1920×1080、深浅色视觉回归
+npm run smoke             # 启动两次，验证渲染与重启后数据仍在
 
 # 安装包内容自检（打完包后会自动跑一次）
 npm run verify:package
