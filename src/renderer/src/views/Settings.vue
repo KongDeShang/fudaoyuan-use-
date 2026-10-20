@@ -56,7 +56,7 @@
       </nav>
 
       <!-- ── 1 常用（M 批：基本信息 / 班级与学期 / 界面锁 / 模型与联网）── -->
-      <section v-show="activeSettingsTab === 'profile'" class="settings-pane">
+      <section v-show="activeSettingsTab === 'profile'" class="settings-pane settings-pane--grid">
         <SettingsProfilePane :ctx="profilePaneCtx" />
       </section>
 
@@ -67,7 +67,7 @@
 
       <!-- ── 2 数据 ── -->
             <!-- ── 2 数据（v2.5.7：模板已独立成 SettingsDataPane）── -->
-      <section v-show="activeSettingsTab === 'data'" class="settings-pane">
+      <section v-show="activeSettingsTab === 'data'" class="settings-pane settings-pane--grid">
         <SettingsDataPane
           :ctx="dataPaneCtx"
           @update:demo-mode="demoMode = $event"
@@ -76,7 +76,7 @@
       </section>
 
       <!-- ── 3 关于 ── -->
-      <section v-show="activeSettingsTab === 'about'" class="settings-pane">
+      <section v-show="activeSettingsTab === 'about'" class="settings-pane settings-pane--grid">
         <SettingsAboutPane :ctx="aboutPaneCtx" />
       </section>
     </div>
@@ -1398,7 +1398,7 @@ const profilePaneCtx = reactive({
 </script>
 
 <style scoped>
-.settings-view { max-width: 920px; margin: 0 auto; }
+.settings-view { width: 100%; max-width: none; margin: 0; }
 .settings-stack { display: flex; flex-direction: column; }
 
 /* ===== 设置搜索（2.3.4）===== */
@@ -1443,6 +1443,17 @@ const profilePaneCtx = reactive({
 /* 每栏是一段 v-show 的 section，**不是 v-if** —— 切栏不重建 DOM：
    班级档案填了一半、顺手去数据那栏看一眼再回来，填的东西还在。 */
 .settings-pane { display: flex; flex-direction: column; }
+.settings-pane--grid {
+  display: block;
+  column-width: 420px;
+  column-gap: var(--sp-4);
+}
+.settings-pane--grid > :deep(.settings-card) {
+  width: 100%;
+  margin: 0 0 var(--sp-4);
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
 /* 本地模型那一块自带 `max-width: 1200px; margin: 0 auto`（那是给 /models 整页居中用的）。
    在设置页里它是 `.settings-pane` 这个**纵向 flex** 的子项 —— 交叉轴上的 auto 外边距
    会让它不再拉伸、按内容宽度缩到 725px，比旁边的联网卡窄 195px（截图 + 量 rect 一起看出来的：

@@ -21,6 +21,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = join(root, 'tests', 'visual-baseline')
 const UPDATE = process.argv.includes('--update')
 const DEV_ORIGIN = 'http://127.0.0.1:5173'
+const VIEW_WIDTH = Number(process.env.VISUAL_WIDTH) || 1366
+const VIEW_HEIGHT = Number(process.env.VISUAL_HEIGHT) || 960
 /** 出错时也要收掉 spawn 出来的进程，免得留一串孤儿 vite / Chrome 占端口 */
 let CHILD = null
 let VITE = null
@@ -280,7 +282,7 @@ async function main() {
 
   await send('Page.enable')
   await send('Runtime.enable')
-  await send('Page.setDeviceMetricsOverride', { width: 1366, height: 960, deviceScaleFactor: 1, mobile: false })
+  await send('Page.setDeviceMetricsOverride', { width: VIEW_WIDTH, height: VIEW_HEIGHT, deviceScaleFactor: 1, mobile: false })
   /**
    * 固定截图时钟。
    *

@@ -7,12 +7,11 @@ const root = dirname(fileURLToPath(import.meta.url))
 const panel = readFileSync(join(root, '../src/renderer/src/components/ai/AiChatPanel.vue'), 'utf8')
 
 describe('B4 AI 阅读面板与宽度', () => {
-  it('会话主列按 920 / 880 / 820 三档收放，抽屉保持全宽', () => {
-    expect(panel).toMatch(/\.chat-inner\s*\{[\s\S]*?max-width:\s*920px/)
-    expect(panel).toContain('@media (max-width: 1365px)')
-    expect(panel).toContain('max-width: 880px')
-    expect(panel).toContain('@media (max-width: 1120px)')
-    expect(panel).toContain('max-width: 820px')
+  it('会话主列铺满内容区，抽屉保持全宽', () => {
+    expect(panel).toMatch(/\.chat-inner\s*\{[\s\S]*?max-width:\s*none/)
+    expect(panel).not.toContain('max-width: 880px')
+    expect(panel).not.toContain('max-width: 820px')
+    expect(panel).toContain('padding-inline: clamp')
     expect(panel).toMatch(/\.ai-panel--compact \.chat-inner\s*\{[\s\S]*?max-width:\s*100%/)
   })
 
@@ -32,7 +31,7 @@ describe('B4 AI 阅读面板与宽度', () => {
   })
 
   it('数据回答可接近整列，纯文字正文仍限制在舒适阅读宽度', () => {
-    expect(panel).toMatch(/\.chat-msg--assistant \.chat-msg__content\s*\{[\s\S]*?max-width:\s*820px/)
+    expect(panel).toMatch(/\.chat-msg--assistant \.chat-msg__content\s*\{[\s\S]*?max-width:\s*min\(1040px, 92%\)/)
     expect(panel).toMatch(/\.chat-msg--assistant \.chat-msg__content--data\s*\{[\s\S]*?max-width:\s*100%/)
     expect(panel).toMatch(/\.chat-msg--user \.chat-msg__content\s*\{[\s\S]*?max-width:\s*70%/)
   })

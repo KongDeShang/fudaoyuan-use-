@@ -2267,23 +2267,17 @@ async function openReport (msg) {
    所以这一层主要在做减法：把"每块都像一张卡"改成"一条一条的正文"。
    ============================================================ */
 
-/* ① 会话列：宽屏给到 920，正文仍收在舒适阅读宽度；窄屏逐级回落到 880 / 820 */
+/* ① 会话框架铺满内容区；正文单独保留舒适阅读宽度。 */
 .chat-inner {
-  max-width: 920px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   width: 100%;
-}
-
-@media (max-width: 1365px) {
-  .chat-inner { max-width: 880px; }
-}
-
-@media (max-width: 1120px) {
-  .chat-inner { max-width: 820px; }
+  padding-inline: clamp(16px, 2.4vw, 44px);
 }
 
 .ai-panel--compact .chat-inner {
   max-width: 100%;
+  padding-inline: 0;
 }
 
 /* ② 助手消息：去卡片化 —— 无底、无框、无影，就是一段文字 */
@@ -2297,7 +2291,7 @@ async function openReport (msg) {
 }
 
 .chat-msg--assistant .chat-msg__content {
-  max-width: 820px;
+  max-width: min(1040px, 92%);
 }
 
 .chat-msg--assistant .chat-msg__content--data {

@@ -32,20 +32,20 @@ describe('AI 助手页：铺满内容区', () => {
 describe('聊天面板：外框铺满，正文按阅读宽度收放', () => {
   const src = read(PANEL)
 
-  it('主列宽屏到 920，1200/1024 附近回落到 880 / 820', () => {
-    expect(src).toContain('max-width: 920px')
-    expect(src).toContain('max-width: 880px')
-    expect(src).toContain('max-width: 820px')
-    expect(src).toContain('@media (max-width: 1365px)')
-    expect(src).toContain('@media (max-width: 1120px)')
+  it('会话框架铺满内容区，不再用 920/880/820 固定限宽', () => {
+    expect(src).toMatch(/\.chat-inner\s*\{[^}]*max-width:\s*none/)
+    expect(src).toMatch(/\.chat-inner\s*\{[^}]*padding-inline:\s*clamp/)
+    expect(src).not.toContain('max-width: 920px')
+    expect(src).not.toContain('max-width: 880px')
+    expect(src).not.toContain('max-width: 820px')
   })
 
   it('限宽在 .chat-inner 里且居中；flex/min-height 仍留在原块', () => {
     const blocks = [...src.matchAll(/\.chat-inner\s*\{[^}]*\}/g)].map((m) => m[0])
     expect(blocks.length, '.chat-inner 规则块数量变了？').toBeGreaterThanOrEqual(2)
-    const withWidth = blocks.find((b) => /max-width:\s*920px/.test(b))
-    expect(withWidth, '没有一个 .chat-inner 写限宽了？').toBeTruthy()
-    expect(withWidth).toContain('margin: 0 auto')
+    const withWidth = blocks.find((b) => /max-width:\s*none/.test(b))
+    expect(withWidth, '没有一个 .chat-inner 明确声明铺满？').toBeTruthy()
+    expect(withWidth).toContain('padding-inline')
     // 这两个是滚动布局，和限宽是两件事：少了它们，overflow-y 会把整列顶出面板
     const layout = blocks.find((b) => /min-height: 0/.test(b))
     expect(layout, 'flex/min-height 那块没了？').toBeTruthy()
@@ -75,5 +75,10 @@ describe('聊天面板：外框铺满，正文按阅读宽度收放', () => {
     const m = /\.chat-msg__content\s*\{[^}]*\}/.exec(src)
     expect(m).toBeTruthy()
     expect(m[0]).toContain('max-width: 88%')
+  })
+
+  it('助手正文保留舒适阅读宽度，数据宽表仍可用满宽', () => {
+    expect(src).toMatch(/\.chat-msg--assistant \.chat-msg__content\s*\{[^}]*max-width:\s*min\(1040px, 92%\)/)
+    expect(src).toMatch(/\.chat-msg--assistant \.chat-msg__content--data\s*\{[^}]*max-width:\s*100%/)
   })
 })
