@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick, reactive } from 'vue'
 
 const h = vi.hoisted(() => ({
   students: {
@@ -28,5 +29,18 @@ describe('AvatarChip：自动使用学生档案里的照片', () => {
     const w = mount(AvatarChip, { props: { name: '李娜', showInfo: false } })
     expect(w.find('.avatar-chip__photo').exists()).toBe(false)
     expect(w.text()).toBe('李')
+  })
+
+  it('学生档案里的照片变化后，头像跟着更新', async () => {
+    h.students = reactive({
+      '李娜': { id: 's2', name: '李娜', class: '计算机1班', gender: '女', photo: '' }
+    })
+    const w = mount(AvatarChip, { props: { name: '李娜', showInfo: false } })
+    expect(w.find('.avatar-chip__photo').exists()).toBe(false)
+
+    h.students['李娜'].photo = 'data:image/png;base64,NEW'
+    await nextTick()
+
+    expect(w.find('.avatar-chip__photo').attributes('src')).toBe('data:image/png;base64,NEW')
   })
 })
