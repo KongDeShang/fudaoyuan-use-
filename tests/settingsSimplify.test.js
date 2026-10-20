@@ -250,6 +250,11 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(classBlock).toContain('settingsForm.semesterLabel')
     expect(classBlock).toContain('settingsForm.semesterStart')
     expect(classBlock).toContain('settingsForm.psychPeriod')
+    expect(classBlock).toContain('visibleClassRows')
+    expect(classBlock).toContain('studentTotal')
+    expect(classBlock).toContain('查看全部')
+    expect(classBlock).toContain('classListOpen')
+    expect(classBlock).not.toContain('班主任')
 
     const sections = settings.slice(settings.indexOf('const SETTINGS_SECTIONS = ['), settings.indexOf('const settingsQuery'))
     expect(sections).toContain("title: '班级与学期'")

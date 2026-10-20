@@ -55,8 +55,27 @@
         </el-radio-group>
       </nav>
 
+      <div v-show="showSettingsOverview" class="settings-overview" aria-label="当前设置概览">
+        <div class="settings-overview__item">
+          <span class="settings-overview__key">当前身份</span>
+          <strong>{{ store.settings?.userName || '未设置姓名' }}</strong>
+        </div>
+        <div class="settings-overview__item">
+          <span class="settings-overview__key">班级</span>
+          <strong>{{ overviewClassCount }} 个班 · {{ store.students.length }} 名学生</strong>
+        </div>
+        <div class="settings-overview__item">
+          <span class="settings-overview__key">当前学期</span>
+          <strong>{{ store.settings?.semesterLabel || '未设置' }}</strong>
+        </div>
+        <div class="settings-overview__item">
+          <span class="settings-overview__key">界面锁</span>
+          <strong>{{ lockState.pinSet ? '已开启' : '未开启' }}</strong>
+        </div>
+      </div>
+
       <!-- ── 1 常用（M 批：基本信息 / 班级与学期 / 界面锁 / 模型与联网）── -->
-      <section v-show="activeSettingsTab === 'profile'" class="settings-pane settings-pane--grid">
+      <section v-show="activeSettingsTab === 'profile'" class="settings-pane settings-pane--profile">
         <SettingsProfilePane :ctx="profilePaneCtx" />
       </section>
 
@@ -219,6 +238,7 @@ function normalizeTab(raw) {
 }
 
 const activeSettingsTab = ref(normalizeTab(route.query.tab))
+const showSettingsOverview = computed(() => activeSettingsTab.value === 'profile')
 // 地址栏里的 tab 变了（含页内自己 push）就跟着切。
 // 导航条与页面用的是同一份状态：改 ref 就是改高亮，两边不需要各自同步。
 watch(() => route.query.tab, (t) => { activeSettingsTab.value = normalizeTab(t) })
@@ -518,6 +538,7 @@ const classRows = computed(() => managedClasses(store).map(c => ({
   ...c,
   headTeacher: classInfoOf(store, c.className).headTeacher || ''
 })))
+const overviewClassCount = computed(() => classRows.value.length)
 
 /** 标签的可选值：所有班级已经用过的标签 —— 同一件事别让人手打两遍 */
 const classTagOptions = computed(() => {
@@ -1440,6 +1461,38 @@ const profilePaneCtx = reactive({
 .settings-nav__group :deep(.el-radio-button__inner) { width: 100%; white-space: nowrap; }
 .settings-nav__ico { margin-right: 5px; }
 
+.settings-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.settings-overview__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.settings-overview__key { font-size: 11.5px; color: var(--text-3); }
+.settings-overview__item strong {
+  font-size: 13.5px;
+  color: var(--text-1);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 980px) {
+  .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .settings-overview { grid-template-columns: 1fr; }
+}
+
 /* 每栏是一段 v-show 的 section，**不是 v-if** —— 切栏不重建 DOM：
    班级档案填了一半、顺手去数据那栏看一眼再回来，填的东西还在。 */
 .settings-pane { display: flex; flex-direction: column; }
@@ -1453,6 +1506,22 @@ const profilePaneCtx = reactive({
   margin: 0 0 var(--sp-4);
   break-inside: avoid;
   -webkit-column-break-inside: avoid;
+}
+.settings-pane--profile {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+}
+.settings-pane--profile > :deep(#sec-profile) { grid-column: 1; grid-row: 1; }
+.settings-pane--profile > :deep(#sec-lock) { grid-column: 2; grid-row: 1; }
+.settings-pane--profile > :deep(#sec-class) { grid-column: 1 / -1; grid-row: 2; }
+.settings-pane--profile > :deep(.settings-card) { margin-bottom: 0; }
+@media (max-width: 820px) {
+  .settings-pane--profile { grid-template-columns: 1fr; }
+  .settings-pane--profile > :deep(#sec-profile),
+  .settings-pane--profile > :deep(#sec-lock),
+  .settings-pane--profile > :deep(#sec-class) { grid-column: auto; grid-row: auto; }
 }
 /* 本地模型那一块自带 `max-width: 1200px; margin: 0 auto`（那是给 /models 整页居中用的）。
    在设置页里它是 `.settings-pane` 这个**纵向 flex** 的子项 —— 交叉轴上的 auto 外边距
