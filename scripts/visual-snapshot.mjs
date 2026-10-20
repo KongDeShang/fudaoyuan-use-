@@ -48,7 +48,8 @@ const PAGES = [
   ['dorm', '/#/dorm', '.dorm-view'],
   ['leave', '/#/leave', '.leave-view'],
   ['psych', '/#/psych', '.psych-view'],
-  ['settings', '/#/settings', '.settings-view']
+  ['settings', '/#/settings', '.settings-view'],
+  ['import-center', '/#/import-center', '.import-center-view']
 ]
 const THEMES = ['light', 'dark']
 /** 单个像素各通道允许的误差；超过它才算"这一像素变了" */

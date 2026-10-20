@@ -18,6 +18,7 @@
   "src/renderer/src/domains/health/domain.js",
   "src/renderer/src/domains/home/domain.js",
   "src/renderer/src/domains/honor/domain.js",
+  "src/renderer/src/domains/import-center/domain.js",
   "src/renderer/src/domains/leave/domain.js",
   "src/renderer/src/domains/logs/domain.js",
   "src/renderer/src/domains/meeting/domain.js",

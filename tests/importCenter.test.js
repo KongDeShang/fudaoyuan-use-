@@ -1,0 +1,38 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { DATA_SHEETS } from '../src/renderer/src/utils/dataSheets.js'
+
+const read = (p) => readFileSync(new URL(`../src/renderer/src/${p}`, import.meta.url), 'utf8')
+
+describe('批量导入中心接线', () => {
+  it('13 个集合都由 DATA_SHEETS 生成，不写死数量', () => {
+    expect(Object.values(DATA_SHEETS)).toHaveLength(13)
+    const view = read('views/ImportCenter.vue')
+    expect(view).toContain('Object.values(DATA_SHEETS)')
+    expect(view).toContain('<ImportDialog')
+    expect(view).toContain(':key="activeCollection"')
+  })
+
+  it('隐藏路由从 main 注册，设置-数据里有入口', () => {
+    const domain = read('domains/import-center/domain.js')
+    expect(domain).toContain("id: 'import-center'")
+    expect(domain).toContain('hidden: true')
+    expect(domain).toContain("path: '/import-center'")
+    const main = read('main.js')
+    expect(main).toContain("import './domains/import-center/domain'")
+    const settings = read('components/settings/SettingsDataPane.vue')
+    expect(settings).toContain('批量导入中心')
+    expect(settings).toContain("router.push('/import-center')")
+  })
+
+  it('各业务页接的是自己的 collection', () => {
+    expect(read('views/Finance.vue')).toContain('collection="finance"')
+    expect(read('views/Honor.vue')).toContain('collection="honor"')
+    const comp = read('views/Comp.vue')
+    expect(comp).toContain("'comp'")
+    expect(comp).toContain("'comp_awards'")
+    expect(comp).toContain("'comp_works'")
+    expect(comp).toContain(':collection="importCollection"')
+    expect(read('views/Scores.vue')).toContain('collection="zongce"')
+  })
+})

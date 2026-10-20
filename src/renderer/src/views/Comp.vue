@@ -14,6 +14,10 @@
           <el-radio-button value="awards">获奖</el-radio-button>
           <el-radio-button value="works">成果</el-radio-button>
         </el-radio-group>
+        <el-button size="small" @click="importOpen = true">
+          <el-icon><Upload /></el-icon> 导入
+        </el-button>
+        <el-button link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
         <el-button type="primary" @click="viewTab === 'competitions' ? openAddComp() : viewTab === 'awards' ? openAddAward() : openAddWork()">
           <el-icon><Plus /></el-icon> {{ viewTab === 'competitions' ? '新增赛事' : viewTab === 'awards' ? '新增获奖' : '新增成果' }}
         </el-button>
@@ -256,6 +260,7 @@
     <EditorModal ref="compEditorRef" :title="editingCompId ? '编辑赛事' : '新增赛事'" :fields="compFormFields" :model-value="compFormData" @submit="onCompSubmit" />
     <EditorModal ref="awardEditorRef" :title="editingAwardId ? '编辑获奖' : '新增获奖'" :fields="awardFormFields" :model-value="awardFormData" @submit="onAwardSubmit" />
     <EditorModal ref="workEditorRef" :title="editingWorkId ? '编辑成果' : '新增成果'" :fields="workFormFields" :model-value="workFormData" @submit="onWorkSubmit" />
+    <ImportDialog v-if="importSheet" v-model="importOpen" :collection="importCollection" />
   </div>
 </template>
 
@@ -279,8 +284,11 @@ import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import CompClassTag from '../components/comp/CompClassTag.vue'
 import CompDetailDrawer from '../components/comp/CompDetailDrawer.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
@@ -291,6 +299,14 @@ function compClassOf(compName) {
   return c?.compClass || ''
 }
 const viewTab = ref('competitions')
+const importOpen = ref(false)
+const importCollection = computed(() => (
+  viewTab.value === 'competitions' ? 'comp' : viewTab.value === 'awards' ? 'comp_awards' : 'comp_works'
+))
+const importSheet = computed(() => DATA_SHEETS[importCollection.value] || null)
+function downloadImportTemplate() {
+  if (importSheet.value && downloadSheetTemplate(importSheet.value)) ElMessage.success('模板已下载')
+}
 
 // ===== 赛事详情（批次七 · 7F）=====
 // 抽屉拿到的就是 store.comp 里那条记录**本身**（不是副本）：上传/替换/移除通知文件

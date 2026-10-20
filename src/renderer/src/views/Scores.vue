@@ -168,6 +168,10 @@
               <el-option label="总成绩（全部学期）" value="" />
               <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
             </el-select>
+            <el-button size="small" @click="zongceImportOpen = true">
+              <el-icon><Upload /></el-icon> 导入综测
+            </el-button>
+            <el-button link size="small" type="primary" @click="downloadZongceTemplate">模板</el-button>
           </div>
           <div v-if="zongceCardStats.count" class="score-stats">
             <div class="score-stat"><span class="score-stat__value">{{ zongceCardStats.avgTotal }}</span><span class="score-stat__label">平均总分</span></div>
@@ -458,6 +462,7 @@
     <EditorModal ref="examEditorRef" title="新建考试" :fields="examFormFields" :model-value="examFormData" @submit="onExamSubmit" />
     <!-- 综测成绩录入弹窗 -->
     <EditorModal ref="zongceEditorRef" :title="zongceEditingId ? '编辑综测成绩' : '录入综测成绩'" :fields="zongceFormFields" :model-value="zongceFormData" width="640px" @submit="onZongceSubmit" />
+    <ImportDialog v-model="zongceImportOpen" collection="zongce" />
 
     <!-- 批量导入成绩：与「学生名单」用的是同一个对话框，只是换了一份声明
          （谁 + 哪一科 + 哪次考试 三个一起才认作一条成绩，见 utils/dataSheets.js） -->
@@ -492,10 +497,10 @@ import { ZONGCE_GRADES, ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX } from '../utils/con
 import EmptyState from '../components/feedback/EmptyState.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
-import ImportDialog from '../components/import/ImportDialog.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
@@ -807,6 +812,7 @@ function openScoreDetail(row) {
 
 const zongceDetailOpen = ref(false)
 const zongceDetailName = ref('')
+const zongceImportOpen = ref(false)
 const zongceDetailRows = computed(() => store.zongce.filter(z => z.studentName === zongceDetailName.value))
 function openZongceDetail(row) {
   zongceDetailName.value = row.name
@@ -821,6 +827,9 @@ function zongceDimsText(row) {
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
     .map(([label, value]) => `${label} ${value}`)
     .join(' · ')
+}
+function downloadZongceTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.zongce)) ElMessage.success('模板已下载')
 }
 
 // ===== 录入（沿用原 CRUD） =====

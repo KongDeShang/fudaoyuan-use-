@@ -16,6 +16,10 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
+        <el-button size="small" @click="importOpen = true">
+          <el-icon><Upload /></el-icon> 导入
+        </el-button>
+        <el-button link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增记录
         </el-button>
@@ -105,6 +109,7 @@
     </el-drawer>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
+    <ImportDialog v-model="importOpen" collection="finance" />
   </div>
 </template>
 
@@ -128,8 +133,15 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
+const importOpen = ref(false)
+function downloadImportTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.finance)) ElMessage.success('模板已下载')
+}
 
 // 视图状态走共享存储（模块 B）：viewMode / filterTerm / drillIn 跨「按班级/按等级」
 // 两种视角一致、切页回来不丢。同一 domain 的两个视图读同一份 reactive 状态，

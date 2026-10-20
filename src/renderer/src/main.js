@@ -59,6 +59,7 @@ import './domains/health/domain'
 import './domains/ai/domain'
 import './domains/logs/domain'
 import './domains/models/domain'
+import './domains/import-center/domain'
 
 import App from './App.vue'
 import router from './router'

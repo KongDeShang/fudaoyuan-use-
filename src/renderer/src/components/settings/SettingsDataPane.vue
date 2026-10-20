@@ -114,6 +114,7 @@
               <div class="data-actions data-actions--grid">
                 <el-button @click="exportEncryptedData"><el-icon><Lock /></el-icon> 导出加密备份</el-button>
                 <el-button @click="downloadTemplate"><el-icon><Document /></el-icon> 下载导入模板</el-button>
+                <el-button @click="router.push('/import-center')"><el-icon><Upload /></el-icon> 批量导入中心</el-button>
                 <el-button :disabled="!isElectronMode" @click="exportDiagnosticsInfo"><el-icon><FirstAidKit /></el-icon> 导出运行报告</el-button>
               </div>
 
@@ -329,11 +330,13 @@
 </template>
 <script setup>
 import { toRefs } from 'vue'
+import { useRouter } from 'vue-router'
 import { formatBytes } from '../../utils/formatBytes'
 import { MAX_LOGS } from '../../utils/operationLog'
 import DataCheckPanel from './DataCheckPanel.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
+const router = useRouter()
 const {
   store, isElectronMode, backupState, preUpdateLabel, preUpdateBusy, preUpdateOpen,
   preUpdateError, preUpdate, rollingBack, backupBusy, hasCustomBackupDir,

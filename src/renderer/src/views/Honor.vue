@@ -16,6 +16,10 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="type">按荣誉奖项</el-radio-button>
         </el-radio-group>
+        <el-button size="small" @click="importOpen = true">
+          <el-icon><Upload /></el-icon> 导入
+        </el-button>
+        <el-button link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增荣誉
         </el-button>
@@ -113,6 +117,7 @@
     </el-drawer>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑荣誉' : '新增荣誉'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
+    <ImportDialog v-model="importOpen" collection="honor" />
   </div>
 </template>
 
@@ -135,9 +140,16 @@ import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
+import { DATA_SHEETS } from '../utils/dataSheets'
+import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
+const importOpen = ref(false)
+function downloadImportTemplate() {
+  if (downloadSheetTemplate(DATA_SHEETS.honor)) ElMessage.success('模板已下载')
+}
 
 // 视图状态走共享存储（模块 B）：跨「按班级/按荣誉奖项」双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性）。timelineOpen / timelineStudent 是抽屉临时态，保持本地。
