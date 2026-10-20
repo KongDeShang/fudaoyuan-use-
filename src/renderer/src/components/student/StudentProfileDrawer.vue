@@ -537,7 +537,8 @@
               <span class="score-row__subject">{{ s.subject || s.course || '未知科目' }}</span>
               <el-tag v-if="s.examType === '补考'" size="small" type="warning" effect="plain">补考</el-tag>
               <el-tag v-if="s.examType === '重修'" size="small" type="danger" effect="plain">重修</el-tag>
-              <span class="score-row__credit" v-if="s.credit">{{ s.credit }} 学分</span>
+              <span class="score-row__credit" v-if="scoreCredit(s)">{{ scoreCredit(s) }} 学分</span>
+              <span v-if="scoreParts(s)" class="score-row__parts">{{ scoreParts(s) }}</span>
               <span class="score-row__exam">{{ s.examName || '' }}</span>
               <span class="score-row__date">{{ s.date || '' }}</span>
               <span
@@ -735,7 +736,8 @@ import { buildScoreIndex, buildZongceIndex } from '../../utils/scoreIndex'
 import { buildZongceRankMap, rankOf as zongceRankAt } from '../../utils/zongceRank'
 // 总排名（学业 / 综测 × 班级 / 专业）：一次算完整张表，这里只查表
 import { buildValueMap, buildRankMap, rankOf as totalRankAt, rankTextOf } from '../../utils/studentRank'
-import { buildTimetableCreditResolver } from '../../utils/creditResolver'
+import { buildCreditResolvers } from '../../utils/creditResolver'
+import { buildCourseIndex, findCourseForScore } from '../../utils/courseModel'
 // P1-7：课程行学分与科目状态徽标 —— 与成绩页同源判定（scoreBoard.courseState）
 import { buildCourseGroups, courseState } from '../../utils/scoreBoard'
 import { focusLevelLabel } from '../../utils/focusLevel'
@@ -1172,6 +1174,10 @@ function openSourcePage(sectionKey, record) {
   const params = new URLSearchParams()
   if (student.value.name) params.set('student', student.value.name)
   if (record?.id) params.set('focus', record.id)
+  if (sectionKey === 'scores' && record?.courseId) {
+    params.set('tab', 'course')
+    params.set('course', record.courseId)
+  }
   emit('update:modelValue', false)
   window.location.hash = `#${path}?${params.toString()}`
 }
@@ -1270,7 +1276,9 @@ const gpaText = computed(() => {
 // 两张表各建一份按姓名索引，索引只在成绩表本身变化时重建。
 const scoreIndex = computed(() => buildScoreIndex(store.scores))
 const zongceIndex = computed(() => buildZongceIndex(store.zongce))
-const scoreCreditResolver = computed(() => buildTimetableCreditResolver({
+const courseIndex = computed(() => buildCourseIndex(store.courses || []))
+const scoreCreditOptions = computed(() => buildCreditResolvers({
+  courses: store.courses || [],
   timetable: store.timetable || [],
   classOf: (name) => store.classOf?.(name) || '',
   fallbackTerm: store.settings?.semesterLabel || ''
@@ -1279,7 +1287,7 @@ const scoreCreditResolver = computed(() => buildTimetableCreditResolver({
 const academicRankMap = computed(() =>
   buildRankMap(
     store.students || [],
-    buildValueMap(store.students || [], scoreIndex.value, 'score', scoreCreditResolver.value),
+    buildValueMap(store.students || [], scoreIndex.value, 'score', scoreCreditOptions.value),
     'score'
   )
 )
@@ -1394,6 +1402,21 @@ function scoreText(record) {
   if (!Number.isFinite(score)) return '-'
   const full = parseFloat(record.fullScore ?? record.full_score) || 100
   return `${score} / ${full}`
+}
+
+function courseOfScore(record) {
+  return findCourseForScore(courseIndex.value, record)
+}
+function scoreCredit(record) {
+  return courseOfScore(record)?.credit || record?.credit || ''
+}
+function scoreParts(record) {
+  if ((record?.usualScore === '' || record?.usualScore == null)
+    && (record?.finalScore === '' || record?.finalScore == null)) return ''
+  return [
+    record?.usualScore !== '' && record?.usualScore != null ? `平时 ${record.usualScore}` : '',
+    record?.finalScore !== '' && record?.finalScore != null ? `期末 ${record.finalScore}` : ''
+  ].filter(Boolean).join(' · ')
 }
 
 // P1-7：科目最新状态（及格/不及格/补考通过/补考不及格/重修中/重修通过）。
@@ -1956,6 +1979,7 @@ function scoreClass(record) {
 
 .score-row__subject { font-weight: 500; color: var(--text-1); width: 110px; flex-shrink: 0; }
 .score-row__credit { font-size: 11px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 1px 8px; border-radius: 999px; flex-shrink: 0; }
+.score-row__parts { font-size: 11px; color: var(--text-3); white-space: nowrap; }
 .score-row__exam { color: var(--text-3); flex: 1; font-size: 12px; }
 .score-row__date { color: var(--text-mute); font-size: 12px; width: 88px; }
 /* P1-7 科目状态徽标：色块 + 文字双通道（不只看颜色） */

@@ -33,7 +33,7 @@ import { buildContext, scanAlerts } from '../alertRules'
 import { STUDENT_COLLECTIONS } from '../studentDataHealth'
 import { RECORD_EDITOR_FIELDS } from '../recordEditorFields'
 import { toNum, isPassing, hasFullScore, aggregateRates, avgOfStudents } from '../scoreStats'
-import { buildTimetableCreditResolver } from '../creditResolver'
+import { buildCreditResolvers } from '../creditResolver'
 import { employmentStats } from '../graduateStats'
 import { DEFAULT_QUICK_ASKS } from './pageContext'
 // 心理口径（高危/危机）：首页 KPI、学生档案、AI 页共用一套，见 utils/psych.js
@@ -142,12 +142,13 @@ export function buildScores(store, opts) {
   // computeScoreStats —— 那个函数按科目分组取最新，跨学生会互相覆盖，
   // 于是"全班加权平均分"实际只统计了每个科目最新那一条记录（等于某个学生的成绩），
   // 而且和同一段话里的"平均得分率"自相矛盾。
-  const creditResolver = buildTimetableCreditResolver({
+  const creditOptions = buildCreditResolvers({
+    courses: store.courses || [],
     timetable: store.timetable || [],
     classOf: (name) => store.classOf?.(name) || '',
     fallbackTerm: store.settings?.semesterLabel || ''
   })
-  const wavg = avgOfStudents(scored, { creditResolver })
+  const wavg = avgOfStudents(scored, creditOptions)
   const failedNames = new Set(
     scored.filter(s => isPassing(s) === false).map(s => s.studentName).filter(Boolean)
   )

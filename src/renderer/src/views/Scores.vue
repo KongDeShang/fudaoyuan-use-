@@ -510,7 +510,7 @@ import CourseView from '../components/scores/CourseView.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
-import { buildTimetableCreditResolver } from '../utils/creditResolver'
+import { buildCreditResolvers } from '../utils/creditResolver'
 
 const store = useAppStore()
 const route = useRoute()
@@ -552,6 +552,11 @@ watch(workspaceSemester, (next, prev) => {
   if (!prev || ui.filterSemester === prev || !ui.filterSemester) ui.filterSemester = term
   if (!prev || gpaSemester.value === prev || !gpaSemester.value) gpaSemester.value = term
 })
+watch(
+  () => route.query.tab,
+  tab => { if (tab === 'course') ui.activeTab = 'course' },
+  { immediate: true }
+)
 const examEditorRef = ref(null)
 
 const majorList = computed(() => [...new Set(store.students.map(s => s.major).filter(Boolean))].sort())
@@ -561,12 +566,13 @@ const majorList = computed(() => [...new Set(store.students.map(s => s.major).fi
 // 索引按姓名建：原来这里每次全表过滤 5000 条，而下面每个统计函数都要调它，
 // 一个班级卡片就是"学生数 × 2"次全表扫描。索引只在成绩表本身变化时重建。
 const scoreIndex = computed(() => buildScoreIndex(store.scores))
-const creditResolver = computed(() => buildTimetableCreditResolver({
+const creditOptions = computed(() => buildCreditResolvers({
+  courses: store.courses,
   timetable: store.timetable,
   classOf: (name) => store.classOf(name),
   fallbackTerm: store.settings?.semesterLabel || ''
 }))
-const metrics = computed(() => makeScoreMetrics(scoreIndex.value, creditResolver.value))
+const metrics = computed(() => makeScoreMetrics(scoreIndex.value, creditOptions.value))
 const zongceIndex = computed(() => buildZongceIndex(store.zongce))
 const zongceMetrics = computed(() => makeZongceMetrics(zongceIndex.value))
 

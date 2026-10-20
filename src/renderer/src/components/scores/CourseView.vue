@@ -120,6 +120,7 @@
 defineOptions({ name: 'CourseView' })
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { useWorkspaceClassSync, useWorkspaceContext } from '../../utils/workspaceContext'
 import { buildCourseWorkspace, buildCourseRows, buildCourseDetail, buildCourseSummary } from '../../utils/courseIndex'
@@ -137,6 +138,7 @@ import CourseBulkEntry from './CourseBulkEntry.vue'
 import EmptyState from '../feedback/EmptyState.vue'
 
 const store = useAppStore()
+const route = useRoute()
 const { semesterLabel } = useWorkspaceContext()
 const { classOptions } = useWorkspaceContext()
 const term = ref(semesterLabel.value || '')
@@ -184,6 +186,16 @@ watch(courseRows, rows => {
   if (!rows.length) { selectedId.value = ''; return }
   if (!rows.some(c => c.id === selectedId.value)) selectedId.value = rows[0].id
 }, { immediate: true })
+watch(
+  () => route.query.course,
+  id => {
+    if (!id) return
+    term.value = ''
+    className.value = ''
+    selectedId.value = String(id)
+  },
+  { immediate: true }
+)
 
 const detail = computed(() => buildCourseDetail(workspace.value, selectedCourse.value, { className: className.value }))
 

@@ -75,6 +75,14 @@ export function buildCourseCreditResolver(courses) {
  * `computeScoreStats` 接收 `courseCreditResolver` 与 `creditResolver` 两个入口，
  * 这样既能让课程学分覆盖旧成绩，又能保持旧测试与旧调用方的兼容。
  */
+/**
+ * @param {{
+ *   courses?: Object[],
+ *   timetable?: Object[],
+ *   classOf?: (studentName:string) => string,
+ *   fallbackTerm?: string
+ * }} [options]
+ */
 export function buildCreditResolvers({ courses = [], timetable = [], classOf = () => '', fallbackTerm = '' } = {}) {
   return {
     courseCreditResolver: buildCourseCreditResolver(courses),

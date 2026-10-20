@@ -18,4 +18,11 @@ describe('命令面板内容结果跳转', () => {
     expect(palette).toContain("'/talks?q='")
     expect(talks).toContain('route.query.q')
   })
+
+  it('课程结果带课程 id 跳到成绩页课程视图', () => {
+    const palette = read('src/renderer/src/components/CommandPalette.vue')
+    const scores = read('src/renderer/src/views/Scores.vue')
+    expect(palette).toContain('tab=course&course=')
+    expect(scores).toContain("tab === 'course'")
+  })
 })

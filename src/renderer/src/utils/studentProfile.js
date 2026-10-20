@@ -30,7 +30,7 @@
  *    先转数字，否则平均分会变成 1.87e+98（见 utils/scoreStats.js 的说明）。
  */
 import { computeScoreStats, toNum } from './scoreStats'
-import { buildTimetableCreditResolver } from './creditResolver'
+import { buildCreditResolvers } from './creditResolver'
 import { getPhoto as getPhotoFromBucket } from './photoStore'
 import { attType, attStartDate, attEndDate, attStartPeriod, attEndPeriod, attReason } from './attendanceFields'
 
@@ -428,7 +428,8 @@ export function sectionsOfTab(tab) {
  */
 export function buildStudentProfile(student, store) {
   const src = store || {}
-  const creditResolver = buildTimetableCreditResolver({
+  const creditOptions = buildCreditResolvers({
+    courses: src.courses || [],
     timetable: src.timetable || [],
     classOf: (name) => src.classOf?.(name) || '',
     fallbackTerm: src.settings?.semesterLabel || ''
@@ -510,7 +511,7 @@ export function buildStudentProfile(student, store) {
   const family = buildFamily(student)
 
   const academics = {
-    summary: computeScoreStats(scores, { creditResolver }),
+    summary: computeScoreStats(scores, creditOptions),
     scores,
     zongce,
     academicScore: toNum(student.academicScore) || 0,

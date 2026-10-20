@@ -113,6 +113,7 @@ import { useWorkspaceContext, useWorkspaceClassSync } from '../utils/workspaceCo
 import { useCrud } from '../utils/useCrud'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
+import { buildCourseIndex, findCourseForScore } from '../utils/courseModel'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
@@ -187,7 +188,6 @@ const lessonFields = [
   { key: 'dayOfWeek', label: '星期', type: 'select', options: DAY_OPTIONS, required: true, placeholder: '选择星期' },
   { key: 'period', label: '节次', type: 'select', options: PERIOD_OPTIONS, required: true, placeholder: '选择节次' },
   { key: 'weeks', label: '周次', type: 'select', options: ['每周', '单周', '双周'] },
-  { key: 'credit', label: '学分', type: 'number', min: 0, max: 50, step: 0.5 },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
@@ -242,6 +242,21 @@ const classSchedule = computed(() =>
     .filter(t => t.className === selectedClass.value)
     .filter(t => termOf('timetable', t, legacyTerm.value) === selectedTerm.value)
 )
+
+const courseIndex = computed(() => buildCourseIndex(store.courses || []))
+function courseOfLesson(row) {
+  if (!row) return null
+  return findCourseForScore(courseIndex.value, {
+    courseId: row.courseId,
+    subject: row.course,
+    term: termOf('timetable', row, legacyTerm.value)
+  })
+}
+function lessonCredit(row) {
+  const course = courseOfLesson(row)
+  const credit = Number(course?.credit ?? row?.credit)
+  return Number.isFinite(credit) && credit > 0 ? credit : ''
+}
 
 // 页头那句话里的学期：就是页面上选的那个（周次仍依据设置）。
 //
@@ -301,7 +316,7 @@ function lessonTitle(day, period) {
     l.course,
     l.teacher,
     l.location,
-    l.credit ? `${l.credit} 学分` : '',
+    lessonCredit(l) ? `${lessonCredit(l)} 学分` : '',
     l.weeks && l.weeks !== '每周' ? l.weeks : ''
   ].filter(Boolean)
   return bits.join(' · ')
@@ -313,13 +328,20 @@ async function onSubmit(data) {
   const target = String(data.className || selectedClass.value || '').trim()
   // 学期同一条规矩：表单里选了就用它，留空跟着页头选中的学期
   const term = String(data.term || selectedTerm.value || '').trim()
+  const existing = editingId.value ? store.timetable.find(t => t.id === editingId.value) : null
+  const course = findCourseForScore(courseIndex.value, {
+    courseId: existing?.courseId,
+    subject: data.course,
+    term
+  })
   const payload = {
     ...data,
     className: target,
     term,
     dayOfWeek: Number(data.dayOfWeek),
     period: Number(data.period),
-    credit: data.credit === '' || data.credit == null ? '' : Number(data.credit)
+    courseId: course?.id || existing?.courseId || '',
+    credit: course?.credit || existing?.credit || ''
   }
   // 保存到别的班/别的学期时说清落在哪 —— 否则录完这一格还是空的，看着像没保存上
   const elsewhere = target && target !== selectedClass.value

@@ -282,6 +282,7 @@ function firstText(record, fields) {
 }
 
 const CONTENT_SEARCH_SOURCES = [
+  { key: 'courses', group: '课程', to: '/scores?tab=course', icon: 'Reading', label: ['name', 'code'], hint: ['term', 'credit', 'assessmentMethod'] },
   { key: 'talks', group: '谈话记录', to: '/talks', icon: 'ChatDotRound', label: ['topic', 'studentName'], hint: ['content', 'assessment', 'date'] },
   { key: 'tasks', group: '工作任务', to: '/tasks', icon: 'Calendar', label: ['title', 'content'], hint: ['deadline', 'priority', 'status'] },
   { key: 'node', group: '日程安排', to: '/tasks', icon: 'Clock', label: ['title', 'content'], hint: ['startDate', 'endDate', 'type'] },
@@ -327,6 +328,7 @@ const contentResults = computed(() => {
       out.push({
         type: 'content',
         sourceKey: source.key,
+        id: record.id || '',
         group: source.group,
         label,
         hint: [source.group, String(hint).slice(0, 32)].filter(Boolean).join(' · '),
@@ -548,7 +550,9 @@ function runItem(item) {
   }
   if (item.type === 'content') {
     // 谈话页已有关键词筛选，直接带过去；其余源保持跳栏目，不假装打开详情
-    const to = item.sourceKey === 'talks'
+    const to = item.sourceKey === 'courses'
+      ? `/scores?tab=course&course=${encodeURIComponent(item.id || '')}`
+      : item.sourceKey === 'talks'
       ? '/talks?q=' + encodeURIComponent(item.label)
       : item.to
     router.push(to)

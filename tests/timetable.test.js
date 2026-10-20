@@ -121,9 +121,10 @@ describe('④ 只显示一份课表的三个地方：走 currentTermOf 而不是
 })
 
 describe('⑤ 课表学分与档案显示', () => {
-  it('课表表单有学分，并回显已有值', () => {
-    expect(timetable).toContain("{ key: 'credit', label: '学分', type: 'number'")
-    expect(timetable).toMatch(/credit: lesson\.credit \?\? ''/)
+  it('课表不再单独编辑学分，保存时从课程主数据取值', () => {
+    expect(timetable).not.toContain("{ key: 'credit', label: '学分', type: 'number'")
+    expect(timetable).toContain('function courseOfLesson')
+    expect(timetable).toContain("credit: course?.credit || existing?.credit || ''")
   })
 
   it('格子标题包含学分，档案小课表也显示地点/老师/学分', () => {
