@@ -40,6 +40,7 @@
     </div>
 
     <div class="settings-stack">
+      <aside class="settings-sidebar">
       <!-- 上部导航栏（批次六立、批次九并成 4 栏、M 批收成 3 栏）：把原来的两个页签（常用设置 / 系统管理）
            改成按类分栏。批次六分了 7 栏，结果是"一个控件也占一整栏"——
            显示（一个三选一）、网络（一个开关）各占一页九成留白，
@@ -54,7 +55,9 @@
           </el-radio-button>
         </el-radio-group>
       </nav>
+      </aside>
 
+      <div class="settings-content">
       <div v-show="showSettingsOverview" class="settings-overview" aria-label="当前设置概览">
         <div class="settings-overview__item">
           <span class="settings-overview__key">当前身份</span>
@@ -75,7 +78,7 @@
       </div>
 
       <!-- ── 1 常用（M 批：基本信息 / 班级与学期 / 界面锁 / 模型与联网）── -->
-      <section v-show="activeSettingsTab === 'profile'" class="settings-pane settings-pane--profile">
+      <section v-show="activeSettingsTab === 'profile'" class="settings-pane">
         <SettingsProfilePane :ctx="profilePaneCtx" />
       </section>
 
@@ -86,7 +89,7 @@
 
       <!-- ── 2 数据 ── -->
             <!-- ── 2 数据（v2.5.7：模板已独立成 SettingsDataPane）── -->
-      <section v-show="activeSettingsTab === 'data'" class="settings-pane settings-pane--grid">
+      <section v-show="activeSettingsTab === 'data'" class="settings-pane">
         <SettingsDataPane
           :ctx="dataPaneCtx"
           @update:demo-mode="demoMode = $event"
@@ -95,9 +98,10 @@
       </section>
 
       <!-- ── 3 关于 ── -->
-      <section v-show="activeSettingsTab === 'about'" class="settings-pane settings-pane--grid">
+      <section v-show="activeSettingsTab === 'about'" class="settings-pane">
         <SettingsAboutPane :ctx="aboutPaneCtx" />
       </section>
+      </div>
     </div>
 
     <!-- 意见反馈（批次四 · 4B）：正文拼装与校验都在 utils/feedback.js 里 -->
@@ -184,7 +188,8 @@ const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 // ===== 设置搜索（2.3.4）：栏内卡片定位。kw 是"用户会怎么叫它"的常见说法。 =====
 const SETTINGS_SECTIONS = [
   { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份 保存' },
-  { key: 'sec-class', tab: 'profile', title: '班级与学期', kw: '班级 班主任 班级档案 名单 学期 摸排 心理 时间 周次' },
+  { key: 'sec-class', tab: 'profile', title: '班级概览', kw: '班级 班级档案 名单 学生 人数' },
+  { key: 'sec-semester', tab: 'profile', title: '学期与摸排', kw: '学期 摸排 心理 开学 日期 时间 周次' },
   { key: 'sec-lock', tab: 'profile', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
   { key: 'sec-models', tab: 'ai', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '换机与备份', kw: '备份 换机 导出 导入 恢复 存档' },
@@ -1420,7 +1425,20 @@ const profilePaneCtx = reactive({
 
 <style scoped>
 .settings-view { width: 100%; max-width: none; margin: 0; }
-.settings-stack { display: flex; flex-direction: column; }
+.settings-stack {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.settings-sidebar { position: sticky; top: 16px; }
+.settings-content {
+  min-width: 0;
+  padding: 20px 22px 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+}
 
 /* ===== 设置搜索（2.3.4）===== */
 .settings-search { position: relative; max-width: 420px; margin-bottom: 14px; }
@@ -1440,43 +1458,57 @@ const profilePaneCtx = reactive({
 .settings-search__item-title { font-size: 14px; color: var(--text-1); }
 .settings-search__item-tab { font-size: 12px; color: var(--text-3); flex: none; }
 .settings-search__empty { padding: 12px; font-size: 13px; color: var(--text-3); text-align: center; }
-/* ===== 上部导航栏 + 6 个栏目（批次六）=====
-   原先是一个 el-tabs（常用设置 / 系统管理）—— 按"是哪一批加进来的"分屏，
-   于是"系统管理"那一屏堆了十来张卡，想找备份得先猜它在哪一屏。
-   现在按"用户想干什么"分栏，导航条画成一条分段控件。
-   控件本体用 el-radio-group + el-radio-button（不是一堆自己写的 button）：
-   选中态、键盘左右键切换、aria 语义都由 Element Plus 给，不用自己补。 */
+/* ===== 页面内左侧导航 ===== */
 .settings-nav {
-  position: sticky; top: 0; z-index: var(--z-sticky);
-  margin-bottom: 14px; padding: 8px 0;
-  background: var(--bg);
+  position: static;
+  margin: 0;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
 }
-.settings-nav__group { display: flex; flex-wrap: wrap; }
-/* 每栏平分整条宽度。el-radio-button 默认按**内容宽度**排，于是「显示」只有 86px、
-   「班级与学期」131px，整条控件的右端比下面那张卡片短一截 —— 截图里就是"导航条
-   没跟卡片对齐"，而卡片之间是齐的（量过：920/920，六段却是 116/131/86/116/131/131）。
-   批次九并成 4 栏之后这条规则更要紧（栏少了、每段更长，不等宽会更明显）。
-   给每段 flex: 1 之后每栏等宽、右端与卡片齐平（窄窗口下先压缩、压不住再换行）。 */
-.settings-nav__group :deep(.el-radio-button) { flex: 1 1 0; min-width: 0; }
-.settings-nav__group :deep(.el-radio-button__inner) { width: 100%; white-space: nowrap; }
+.settings-nav__group { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.settings-nav__group :deep(.el-radio-button) { width: 100%; min-width: 0; }
+.settings-nav__group :deep(.el-radio-button__inner) {
+  width: 100%;
+  padding: 11px 13px;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  background: transparent;
+  color: var(--text-2);
+  text-align: left;
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+.settings-nav__group :deep(.el-radio-button.is-active .el-radio-button__inner) {
+  color: var(--accent-ink) !important;
+  background: var(--accent-soft) !important;
+  font-weight: 600;
+  box-shadow: none !important;
+}
 .settings-nav__ico { margin-right: 5px; }
 
 .settings-overview {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: 0;
+  margin-bottom: 18px;
+  padding: 12px 0;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--bg-sunken);
 }
 .settings-overview__item {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding: 11px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
+  padding: 0 16px;
+  border-left: 1px solid var(--line-2);
+  background: transparent;
 }
+.settings-overview__item:first-child { border-left: 0; }
 .settings-overview__key { font-size: 11.5px; color: var(--text-3); }
 .settings-overview__item strong {
   font-size: 13.5px;
@@ -1493,35 +1525,30 @@ const profilePaneCtx = reactive({
   .settings-overview { grid-template-columns: 1fr; }
 }
 
-/* 每栏是一段 v-show 的 section，**不是 v-if** —— 切栏不重建 DOM：
-   班级档案填了一半、顺手去数据那栏看一眼再回来，填的东西还在。 */
-.settings-pane { display: flex; flex-direction: column; }
-.settings-pane--grid {
-  display: block;
-  column-width: 420px;
-  column-gap: var(--sp-4);
+.settings-pane { display: block; }
+/* 卡片退成“分区”：单块内容画布内只用标题、细线和留白组织。 */
+.settings-content :deep(.settings-card) {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  border-bottom: 1px solid var(--line-2);
 }
-.settings-pane--grid > :deep(.settings-card) {
-  width: 100%;
-  margin: 0 0 var(--sp-4);
-  break-inside: avoid;
-  -webkit-column-break-inside: avoid;
+.settings-content :deep(.settings-card:last-child) { border-bottom: 0; }
+.settings-content :deep(.settings-card .el-card__header) {
+  padding: 16px 0 10px;
+  border-bottom: 1px solid var(--line-2);
+  background: transparent;
 }
-.settings-pane--profile {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-4);
-  align-items: start;
-}
-.settings-pane--profile > :deep(#sec-profile) { grid-column: 1; grid-row: 1; }
-.settings-pane--profile > :deep(#sec-lock) { grid-column: 2; grid-row: 1; }
-.settings-pane--profile > :deep(#sec-class) { grid-column: 1 / -1; grid-row: 2; }
-.settings-pane--profile > :deep(.settings-card) { margin-bottom: 0; }
-@media (max-width: 820px) {
-  .settings-pane--profile { grid-template-columns: 1fr; }
-  .settings-pane--profile > :deep(#sec-profile),
-  .settings-pane--profile > :deep(#sec-lock),
-  .settings-pane--profile > :deep(#sec-class) { grid-column: auto; grid-row: auto; }
+.settings-content :deep(.settings-card .el-card__body) { padding: 14px 0 20px; }
+.settings-content :deep(.ai-expression-setting) {
+  margin: 0;
+  padding: 14px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-2);
+  border-radius: 0;
+  background: transparent;
 }
 /* 本地模型那一块自带 `max-width: 1200px; margin: 0 auto`（那是给 /models 整页居中用的）。
    在设置页里它是 `.settings-pane` 这个**纵向 flex** 的子项 —— 交叉轴上的 auto 外边距
@@ -1532,6 +1559,14 @@ const profilePaneCtx = reactive({
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
+@media (max-width: 900px) {
+  .settings-stack { grid-template-columns: 1fr; gap: 12px; }
+  .settings-sidebar { position: static; }
+  .settings-nav { padding: 8px; }
+  .settings-nav__group { flex-direction: row; overflow-x: auto; }
+  .settings-nav__group :deep(.el-radio-button) { width: auto; flex: 0 0 auto; }
+  .settings-nav__group :deep(.el-radio-button__inner) { text-align: center; }
+}
 </style>
 
 <style>

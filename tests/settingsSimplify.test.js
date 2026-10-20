@@ -236,20 +236,16 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(profilePane).toContain('改动自动保存')
   })
 
-  it('班级清单与学期摸排合成一张「班级与学期」卡', () => {
+  it('班级概览与学期摸排拆成两张分区', () => {
     expect(profilePane).toContain('id="sec-class"')
-    expect(profilePane).not.toContain('id="sec-semester"')
-    expect(profilePane).not.toContain("title: '学期与摸排'")
+    expect(profilePane).toContain('id="sec-semester"')
+    expect(profilePane).toContain('📅 学期与摸排')
 
     const classBlock = profilePane.slice(
       profilePane.indexOf('id="sec-class"'),
       profilePane.indexOf('</el-card>', profilePane.indexOf('id="sec-class"'))
     )
-    expect(classBlock).toContain('🏫 班级与学期')
-    expect(classBlock).toContain('class-term-panel')
-    expect(classBlock).toContain('settingsForm.semesterLabel')
-    expect(classBlock).toContain('settingsForm.semesterStart')
-    expect(classBlock).toContain('settingsForm.psychPeriod')
+    expect(classBlock).toContain('🏫 班级概览')
     expect(classBlock).toContain('visibleClassRows')
     expect(classBlock).toContain('studentTotal')
     expect(classBlock).toContain('查看全部')
@@ -257,8 +253,8 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(classBlock).not.toContain('班主任')
 
     const sections = settings.slice(settings.indexOf('const SETTINGS_SECTIONS = ['), settings.indexOf('const settingsQuery'))
-    expect(sections).toContain("title: '班级与学期'")
-    expect(sections).not.toContain("key: 'sec-semester'")
+    expect(sections).toContain("title: '班级概览'")
+    expect(sections).toContain("key: 'sec-semester'")
   })
 
   it('显示模式整卡撤掉：演示打码进导出区，AI 思考进模型档位', () => {

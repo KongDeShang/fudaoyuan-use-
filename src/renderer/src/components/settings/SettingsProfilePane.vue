@@ -73,7 +73,7 @@
         <el-card id="sec-class" ref="classCardEl" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">🏫 班级与学期</span>
+              <span class="card-title">🏫 班级概览</span>
               <span class="card-badge">{{ classRows.length }} 个班 · {{ studentTotal }} 名学生</span>
             </div>
           </template>
@@ -125,36 +125,6 @@
             <el-button type="primary" @click="addClass">
               <el-icon><Plus /></el-icon> 添加班级
             </el-button>
-          </div>
-
-          <div class="class-term-panel">
-            <div class="class-term-head">
-              <span class="class-term-title">学期与摸排</span>
-              <span class="class-term-note">改动自动保存</span>
-            </div>
-            <el-form label-width="76px" size="default" class="settings-form class-term-form">
-              <el-form-item label="当前学期">
-                <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
-                  <el-option v-for="opt in semesterOptions" :key="opt" :label="opt" :value="opt" />
-                </el-select>
-              </el-form-item>
-              <el-form-item label="开学日期">
-                <el-date-picker
-                  v-model="settingsForm.semesterStart"
-                  type="date"
-                  value-format="YYYY-MM-DD"
-                  placeholder="本学期开学日期（用于计算课表周次）"
-                  style="width: 100%"
-                />
-              </el-form-item>
-              <el-form-item label="心理摸排">
-                <el-radio-group v-model="settingsForm.psychPeriod" class="psych-options">
-                  <el-radio-button value="month">📅 按月摸排</el-radio-button>
-                  <el-radio-button value="week">📆 按周摸排</el-radio-button>
-                </el-radio-group>
-                <div class="form-tip class-term-hint">每个周期全员摸排一次</div>
-              </el-form-item>
-            </el-form>
           </div>
 
           <!-- 班级档案：备注 / 标签。成员**不在**这里维护 ——
@@ -209,6 +179,38 @@
               <div v-if="!drawerClassRows.length" class="class-rows__empty">没有匹配的班级</div>
             </div>
           </el-drawer>
+        </el-card>
+
+        <el-card id="sec-semester" shadow="never" class="settings-card">
+          <template #header>
+            <div class="card-head">
+              <span class="card-title">📅 学期与摸排</span>
+              <span class="card-term-note">改动自动保存</span>
+            </div>
+          </template>
+          <el-form label-width="76px" size="default" class="settings-form class-term-form">
+            <el-form-item label="当前学期">
+              <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
+                <el-option v-for="opt in semesterOptions" :key="opt" :label="opt" :value="opt" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="开学日期">
+              <el-date-picker
+                v-model="settingsForm.semesterStart"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="本学期开学日期（用于计算课表周次）"
+                style="width: 100%"
+              />
+            </el-form-item>
+            <el-form-item label="心理摸排">
+              <el-radio-group v-model="settingsForm.psychPeriod" class="psych-options">
+                <el-radio-button value="month">📅 按月摸排</el-radio-button>
+                <el-radio-button value="week">📆 按周摸排</el-radio-button>
+              </el-radio-group>
+              <div class="form-tip class-term-hint">每个周期全员摸排一次</div>
+            </el-form-item>
+          </el-form>
         </el-card>
         <!-- ── 显示（批次九：原独立一栏，并进「基本信息」）──
              它只有一个三选一，占一整栏九成是留白。 -->
@@ -434,8 +436,8 @@ async function focusClassCard() {
   display: flex; align-items: center; gap: 14px;
   padding: 14px 16px; margin-bottom: 16px;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--accent-soft, rgba(107,138,255,.1)), rgba(34,211,238,.06));
-  border: 1px solid var(--accent-line);
+  background: var(--bg-sunken);
+  border: 1px solid var(--line-2);
 }
 .profile-brief--clickable {
   cursor: pointer; transition: box-shadow .2s, border-color .15s;

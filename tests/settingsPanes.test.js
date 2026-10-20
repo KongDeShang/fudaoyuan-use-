@@ -105,27 +105,21 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     for (const k of SECTION_KEYS) expect(DECLARED_KEYS).toContain(k)
   })
 
-  it('导航条四栏等宽，右端与下面的卡片齐平（靠 CSS 撑着，测试只能核规则在不在）', () => {
-    // 这条守卫是看图看出来的：el-radio-button 默认按内容宽排，
-    // 当年七段实测 116/131/86/116/131/131 —— 控件右端比卡片短 209px，
-    // 而外层那个 flex 容器本来就是 920（= 卡片宽），所以**只量容器会量不出来**。
-    // 并成四栏后每段都要等宽，不等宽只会更明显。
-    // node 环境量不到真实宽度，这里只能保证那两条规则没被顺手删掉；
-    // 真正的几何由临时探针在打包后的 exe 上量过（四段合计 = 卡片宽；探针不入库）。
+  it('页面内导航改为左侧竖栏，四栏占满栏宽', () => {
     const group = settings.slice(settings.indexOf('.settings-nav__group'))
     const block = group.slice(0, group.indexOf('.settings-pane'))
-    expect(block).toMatch(/:deep\(\.el-radio-button\)\s*\{[^}]*flex:\s*1/)
+    expect(block).toMatch(/flex-direction:\s*column/)
+    expect(block).toMatch(/:deep\(\.el-radio-button\)\s*\{[^}]*width:\s*100%/)
     expect(block).toMatch(/:deep\(\.el-radio-button__inner\)\s*\{[^}]*width:\s*100%/)
-    // 窄窗口下先压缩、压不住才换行：min-width 必须允许收缩
-    expect(block).toMatch(/min-width:\s*0/)
+    expect(settings).toContain('grid-template-columns: 210px minmax(0, 1fr)')
   })
 
-  it('设置搜索收成 9 个区块，班级与学期只占一个入口', () => {
-    expect(SEARCH_SECTION_KEYS).toHaveLength(9)
+  it('设置搜索收成 10 个区块，班级与学期拆分入口', () => {
+    expect(SEARCH_SECTION_KEYS).toHaveLength(10)
     expect(SEARCH_SECTION_KEYS).toContain('sec-class')
-    expect(SEARCH_SECTION_KEYS).not.toContain('sec-semester')
-    expect(SEARCH_SECTIONS_BLOCK).toContain("title: '班级与学期'")
-    expect(SEARCH_SECTIONS_BLOCK).toContain('学期 摸排')
+    expect(SEARCH_SECTION_KEYS).toContain('sec-semester')
+    expect(SEARCH_SECTIONS_BLOCK).toContain("title: '班级概览'")
+    expect(SEARCH_SECTIONS_BLOCK).toContain("title: '学期与摸排'")
   })
 
   it('搜索高亮能命中子组件里的卡片（规则不能留在 scoped 里）', () => {

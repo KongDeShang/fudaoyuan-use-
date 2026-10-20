@@ -24,21 +24,13 @@ describe('宽屏：外框铺满', () => {
   })
 })
 
-describe('设置页：自适应两列', () => {
-  it('基本栏用明确的主次网格；数据、关于按卡宽自动分栏；AI 栏保持单列', () => {
-    expect(settings).toMatch(/activeSettingsTab === 'profile'[^>]*settings-pane--profile/)
-    expect(settings).toMatch(/\.settings-pane--profile\s*\{[^}]*grid-template-columns:\s*repeat\(2/)
-    expect(settings).toMatch(/#sec-lock\)\s*\{\s*grid-column:\s*2;\s*grid-row:\s*1/)
-    expect(settings).toMatch(/settings-pane--profile > :deep\(#sec-class\)\s*\{[^}]*grid-column:\s*1 \/ -1/)
-    expect(settings).toMatch(/activeSettingsTab === 'data'[^>]*settings-pane--grid/)
-    expect(settings).toMatch(/activeSettingsTab === 'about'[^>]*settings-pane--grid/)
-    expect(settings).not.toMatch(/activeSettingsTab === 'ai'[^>]*settings-pane--grid/)
+describe('设置页：设置中心布局', () => {
+  it('设置页改成左侧竖导航 + 右侧单块内容画布', () => {
+    expect(settings).toContain('class="settings-sidebar"')
+    expect(settings).toContain('class="settings-content"')
+    expect(settings).toContain('grid-template-columns: 210px minmax(0, 1fr)')
+    expect(settings).toMatch(/\.settings-content\s*\{[^}]*background:\s*var\(--card\)/)
     expect(settings).toContain('settings-overview')
   })
 
-  it('按 420px 卡宽自动分栏，窄屏回落单列，卡片不跨栏断开', () => {
-    expect(settings).toContain('column-width: 420px')
-    expect(settings).toContain('column-gap: var(--sp-4)')
-    expect(settings).toContain('break-inside: avoid')
-  })
 })
