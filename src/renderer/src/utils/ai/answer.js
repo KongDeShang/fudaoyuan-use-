@@ -83,7 +83,7 @@ import { STATUS_WORDS, withFilterLines } from './answerFilters'
 // 各域 builder 与意图表要用到的几个辅助函数
 import {
   buildStudents, buildScores, buildPsych, buildAttendance, buildGraduate,
-  buildTalks, buildTasks, buildWarnhelp, buildFocus, buildAlerts, buildBrief,
+  buildTalks, buildTasks, buildWarnhelp, buildFocus, buildAlerts, buildBrief, buildTimetable,
   buildWorkSummary, buildSummary, buildOverview, makeCountBuilder, buildHelp, buildClarifyPerson,
   isStudentFilterQuery, mergeStudentDrafts, buildStudentRecordsAnswer, detectMissingStudent
 } from './answerBuilders'
@@ -171,6 +171,7 @@ const INTENTS = [
   { id: 'graduate', title: '毕业去向', match: termsToRegex(DOMAINS.graduate.words), build: buildGraduate },
   { id: 'talks', title: '谈话与回访', match: termsToRegex(DOMAINS.talks.words), build: buildTalks },
   { id: 'tasks', title: '待办任务', match: termsToRegex(DOMAINS.tasks.words), build: buildTasks },
+  { id: 'timetable', title: '课表查询', match: termsToRegex(DOMAINS.timetable.words), build: buildTimetable },
   { id: 'warnhelp', title: '学业预警', match: termsToRegex(DOMAINS.warnhelp.words), build: buildWarnhelp },
   // 预警规则面板（模块 4）：规则的"定义清单" —— 排在 warnhelp / alerts 之前，
   // 「预警规则」里的'预警'与'规则'分别会被那两域截走，面板必须先接

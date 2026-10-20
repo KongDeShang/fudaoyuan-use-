@@ -24,6 +24,7 @@ function dayOffset(n) {
 }
 
 const MONTH = toDateStr().slice(0, 7)
+const TODAY_DAY = ((new Date().getDay() + 6) % 7) + 1
 
 /**
  * 上个月的 "YYYY-MM"：显式算出来（setMonth 会自己处理跨年）。
@@ -119,6 +120,12 @@ function makeStore(overrides = {}) {
       { id: 'a2', studentId: 's2', studentName: '丁一', date: `${MONTH}-03`, status: '缺勤' },
       { id: 'a3', studentId: 's2', studentName: '丁一', date: `${MONTH}-02`, status: '缺勤' },
       { id: 'a4', studentId: 's2', studentName: '丁一', date: `${MONTH}-01`, status: '缺勤' }
+    ],
+    timetable: [
+      {
+        id: 'tt1', className: '计算机1班', term: '', dayOfWeek: TODAY_DAY, period: 1,
+        course: '高等数学', teacher: '张老师', location: 'A101', weeks: '每周', credit: 4
+      }
     ],
     graduate: [
       { id: 'g1', studentName: '张伟', status: '已签约', signDate: dayOffset(-10) },
@@ -230,7 +237,7 @@ function makeStore(overrides = {}) {
 function emptyStore() {
   return {
     students: [], scores: [], talks: [], tasks: [], warnhelp: [], focus: [],
-    psych: [], attendance: [], graduate: [], discipline: [], safety: [],
+    psych: [], attendance: [], graduate: [], discipline: [], safety: [], timetable: [],
     policy: [], settings: {}
   }
 }

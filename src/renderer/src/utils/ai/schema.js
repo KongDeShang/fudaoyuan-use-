@@ -121,6 +121,7 @@ const UNREGISTERED_FIELDS = {
     { key: 'course', label: '课程' }, { key: 'teacher', label: '教师' },
     { key: 'location', label: '地点' }, { key: 'dayOfWeek', label: '星期' },
     { key: 'period', label: '节次' }, { key: 'weeks', label: '周次' },
+    { key: 'credit', label: '学分' },
     { key: 'notes', label: '备注' }
   ],
   meeting: [

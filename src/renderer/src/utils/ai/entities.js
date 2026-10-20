@@ -208,10 +208,20 @@ export const DOMAINS = {
     words: ['往届', '校友', '往届生']
   },
 
-  /* ── 有意留白：没有可统计口径，不接意图 ── */
+  /*
+   * 课表：此前是“有意留白”，因为当时只能报“共 N 条记录”。
+   * 现在有按班级/学期/星期/节次/课程/学分的真实查询口径，才接入意图。
+   * 词表刻意不单收“课程”（太宽），只收能明确指向课表的短语。
+   */
   timetable: {
-    label: '课表管理', route: '/timetable', collection: 'timetable', askable: false, words: []
+    label: '课表管理', route: '/timetable', collection: 'timetable', askable: true,
+    words: [
+      '课表', '课程表', '有什么课', '上什么课', '今天的课', '明天的课',
+      '几点上课', '在哪上课', '在哪上', '谁教', '任课老师', '多少学分', '总学分'
+    ]
   },
+
+  /* ── 有意留白：没有可统计口径，不接意图 ── */
   policy: {
     label: '政策智库', route: '/policy', collection: 'policy', askable: false,
     words: ['政策', '文件', '制度']

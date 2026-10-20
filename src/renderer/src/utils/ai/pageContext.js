@@ -115,6 +115,10 @@ export const PAGE_ASKS = {
     { label: '完成情况', text: '任务完成情况', requires: 'tasks' },
     { label: '风险提醒', text: '有什么风险提醒吗', requiresAny: RISK_SOURCES }
   ],
+  '/timetable': [
+    { label: '今天的课', text: '计算机1班今天有什么课', requires: 'timetable' },
+    { label: '本周学分', text: '计算机1班这学期总学分是多少', requires: 'timetable' }
+  ],
   '/talks': [
     { label: '待回访', text: '有哪些谈话需要回访', requires: 'talks' },
     { label: '谈话记录', text: '谈话记录有多少', requires: 'talks' },

@@ -67,7 +67,7 @@ describe('DOMAINS：业务域的登记', () => {
   })
 
   it('留白的域如实标 askable:false —— 凑数的"共 N 条"不如不答', () => {
-    for (const id of ['settings', 'timetable']) {
+    for (const id of ['settings']) {
       expect(DOMAINS[id].askable, `${id} 不该标可问`).toBe(false)
     }
   })

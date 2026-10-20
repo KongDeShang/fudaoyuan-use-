@@ -33,7 +33,25 @@ const STORE = {
   talks: [
     { id: 't1', studentName: '张伟', date: '2026-03-01', followUp: true, followUpDone: false, followUpDate: '2000-01-01' },
     { id: 't2', studentName: '李四', date: '2020-01-01', followUp: true, followUpDone: true }
-  ]
+  ],
+  timetable: [
+    {
+      id: 'tt1', className: '计算机1班', term: '2025-2026学年第一学期',
+      dayOfWeek: 3, period: 1, course: '高等数学', teacher: '张老师',
+      location: 'A101', weeks: '每周', credit: 3
+    },
+    {
+      id: 'tt2', className: '计算机1班', term: '2025-2026学年第一学期',
+      dayOfWeek: 3, period: 2, course: '高等数学', teacher: '张老师',
+      location: 'A101', weeks: '每周', credit: 3
+    },
+    {
+      id: 'tt3', className: '计算机1班', term: '2025-2026学年第一学期',
+      dayOfWeek: 3, period: 5, course: '大学英语', teacher: '李老师',
+      location: 'B202', weeks: '每周', credit: 2
+    }
+  ],
+  settings: { workspaceClass: '计算机1班', semesterLabel: '2025-2026学年第一学期' }
 }
 
 const numOf = (res, label) => (res.numbers.find(n => n.label === label) || {}).value
@@ -128,6 +146,25 @@ describe('class.talks', () => {
     expect(numOf(r, '待回访')).toBe(1)
     expect(numOf(r, '逾期回访')).toBe(1)
     expect(numOf(r, '涉及学生')).toBe(2)
+  })
+})
+
+describe('timetable 工具', () => {
+  it('当天课程返回课程、地点、教师与节次', () => {
+    const r = runTool('timetable.day', STORE, { className: '计算机1班', day: 3, part: 'afternoon' })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('大学英语')
+    expect(r.text).toContain('B202')
+    expect(r.text).not.toContain('高等数学')
+  })
+
+  it('课程查询不跨班；学分汇总按课程去重', () => {
+    const course = runTool('timetable.course', STORE, { course: '高等数学', className: '计算机1班' })
+    expect(course.ok).toBe(true)
+    expect(course.text).toContain('A101')
+    const credits = runTool('timetable.credits', STORE, { className: '计算机1班' })
+    expect(credits.ok).toBe(true)
+    expect(numOf(credits, '总学分')).toBe(5)
   })
 })
 

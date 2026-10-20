@@ -34,6 +34,10 @@ import { talkStats } from '../talksStats'
 import { attType } from '../attendanceFields'
 import { scanAlerts } from '../alertRules'
 import { taskOverview } from '../taskStats'
+import {
+  resolveTimetableContext, dayLessons, courseLessons, courseCredits, formatLesson
+} from '../timetableQuery'
+import { dayLabel } from '../schedule'
 
 /** 数字给人看的写法：算不出来时是「—」，不是 0（0 会被当成「真的是 0」） */
 function fmt(n, digits = 1) {
@@ -226,13 +230,112 @@ export const READ_TOOLS = [
         ]
       })
     }
+  },
+  {
+    id: 'timetable.day',
+    label: '当天课表',
+    desc: '查某个班某一天（可限定上午/下午/晚上）有哪些课：节次、课程、地点、教师、学分',
+    params: [
+      { name: 'className', type: 'string', required: false, desc: '班级名；不填用当前工作区班级' },
+      { name: 'day', type: 'number', required: false, desc: '星期 1~7；不填按今天' },
+      { name: 'part', type: 'string', required: false, desc: 'morning / afternoon / evening' },
+      { name: 'term', type: 'string', required: false, desc: '学期；不填用当前学期' }
+    ],
+    keywords: ['课表', '有什么课', '上什么课', '几点上课', '今天的课', '明天的课'],
+    /** @param {ToolStore} store @param {{className?:string, day?:number, part?:string, term?:string}} [args] */
+    run(store, { className, day, part, term } = {}) {
+      const ctx = resolveTimetableContext(store, '', new Date())
+      const cls = String(className || ctx.className || '').trim()
+      if (!cls) return fail('timetable.day', '缺少班级名', { hint: '请说明要查哪个班的课表' })
+      const d = Number(day) || ((new Date().getDay() + 6) % 7) + 1
+      const periods = part === 'morning' ? [1, 2, 3, 4]
+        : part === 'afternoon' ? [5, 6, 7, 8]
+          : part === 'evening' ? [9, 10]
+            : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      const lessons = dayLessons(store, {
+        ...ctx,
+        className: cls,
+        term: String(term || ctx.term || ''),
+        day: d,
+        periods
+      })
+      if (!lessons.length) {
+        return ok('timetable.day', {
+          text: `${cls} ${dayLabel(d)}没有课`,
+          entities: [cls]
+        })
+      }
+      return ok('timetable.day', {
+        text: `${cls} ${dayLabel(d)}：${lessons.map(formatLesson).join('；')}`,
+        numbers: [{ value: lessons.length, unit: '节', label: '课程节次' }],
+        entities: [cls]
+      })
+    }
+  },
+  {
+    id: 'timetable.course',
+    label: '课程地点',
+    desc: '按课程名查上课地点、教师、节次与学分',
+    params: [
+      { name: 'course', type: 'string', required: true, desc: '课程名' },
+      { name: 'className', type: 'string', required: false, desc: '限定班级' },
+      { name: 'term', type: 'string', required: false, desc: '限定学期' }
+    ],
+    keywords: ['在哪上课', '在哪上', '谁教', '任课老师', '课程表'],
+    /** @param {ToolStore} store @param {{course?:string, className?:string, term?:string}} [args] */
+    run(store, { course, className, term } = {}) {
+      const name = String(course || '').trim()
+      if (!name) return fail('timetable.course', '缺少课程名')
+      const ctx = resolveTimetableContext(store, '', new Date())
+      const groups = courseLessons(store, {
+        course: name,
+        className: String(className || '').trim(),
+        term: String(term || ctx.term || '')
+      })
+      if (!groups.length) return fail('timetable.course', `课表里没有找到「${name}」`)
+      const text = groups.map(g => {
+        const meta = [g.teacher, g.location, g.credit ? `${g.credit} 学分` : ''].filter(Boolean).join(' · ')
+        return `${g.className} ${g.course}${meta ? `（${meta}）` : ''}：${g.slots.map(formatLesson).join('；')}`
+      }).join('\n')
+      return ok('timetable.course', {
+        text,
+        entities: groups.map(g => g.className).filter(Boolean)
+      })
+    }
+  },
+  {
+    id: 'timetable.credits',
+    label: '课表学分',
+    desc: '按班级和学期汇总课表学分，同一门课多节只算一次',
+    params: [
+      { name: 'className', type: 'string', required: false, desc: '班级名；不填用当前工作区班级' },
+      { name: 'term', type: 'string', required: false, desc: '学期；不填用当前学期' }
+    ],
+    keywords: ['多少学分', '总学分', '学分'],
+    /** @param {ToolStore} store @param {{className?:string, term?:string}} [args] */
+    run(store, { className, term } = {}) {
+      const ctx = resolveTimetableContext(store, '', new Date())
+      const cls = String(className || ctx.className || '').trim()
+      if (!cls) return fail('timetable.credits', '缺少班级名', { hint: '请说明要汇总哪个班的学分' })
+      const r = courseCredits(store, { className: cls, term: String(term || ctx.term || '') })
+      if (!r.courses.length) return ok('timetable.credits', { text: `${cls}的课表还没有录入学分`, entities: [cls] })
+      return ok('timetable.credits', {
+        text: `${cls}共 ${r.total} 学分，包含 ${r.courses.length} 门课${r.conflicts.length ? `；另有 ${r.conflicts.length} 门课学分冲突未计入` : ''}`,
+        numbers: [
+          { value: r.total, unit: '学分', label: '总学分' },
+          { value: r.courses.length, unit: '门', label: '课程数' }
+        ],
+        entities: [cls]
+      })
+    }
   }
 ]
 
 /**
  * 读工具能看到的 store 切面 —— 只列这一层真正会读的集合，不是整个 appStore。
  * 写窄一点有好处：哪天某个工具偷偷去读 `store.domestic`，类型检查会当场拦下。
- * @typedef {{students?:Array, scores?:Array, attendance?:Array, talks?:Array, tasks?:Array}} ToolStore
+ * @typedef {{students?:Array, scores?:Array, attendance?:Array, talks?:Array, tasks?:Array,
+ *   timetable?:Array, settings?:Object, classList?:Array}} ToolStore
  */
 
 const BY_ID = new Map(READ_TOOLS.map(t => [t.id, t]))

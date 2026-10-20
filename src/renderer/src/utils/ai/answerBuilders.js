@@ -19,6 +19,7 @@
 
 import { DOMAINS } from './entities'
 import { toDateStr } from '../dates'
+import { dayLabel } from '../schedule'
 // 档位判定只保留"答不了出口"需要的部分（tierGapKind/tierGapRemedy）。
 // 2026-10-20：对话回答不再出现"升级模型/升级档位"话术，档位名、模型档位名、
 // 升级目标推导（modelUpgradeSentence 等）已随 tierGapLines 净化一并移除。
@@ -40,6 +41,10 @@ import {
   describeFilters, rowMatches, classTokens, inRange,
   extractGender, extractStudentFilters, studentMatches
 } from './queryFilters'
+import {
+  resolveTimetableContext, dayLessons, courseLessons, courseFromQuestion,
+  courseCredits, formatLesson
+} from '../timetableQuery'
 // 形态（排名/分组/趋势/对比）的渲染：每个 build 函数末尾用一行 withShape 换掉概览
 import { withShape } from './answerShape'
 import { resolveStudentMatches } from './studentQuery'
@@ -315,6 +320,115 @@ export function buildAttendance(store, opts) {
   return withShapeAndSteps('attendance', ctxs, opts, {
     lines, refs, containsNames: absent3.length > 0, narratable: false, steps
   })
+}
+
+/**
+ * 课表查询：当天课程、课程地点/教师、学分汇总。
+ *
+ * 规则层与 ReAct 读工具共用 `utils/timetableQuery.js`，这里只负责把结构化结果
+ * 写成给人读的句子。班级无法唯一确定时先澄清，不把多个班混在一起答。
+ */
+export function buildTimetable(store, opts = {}) {
+  const raw = store?.timetable || []
+  const refs = [{ label: '课表管理', route: '/timetable' }]
+  if (!raw.length) {
+    return {
+      lines: ['还没有导入课表，先到「课表管理」导入或新增课程。'],
+      refs,
+      isEmpty: true,
+      narratable: false,
+      steps: [{ role: 'observation', text: '课表集合为空', ok: false }]
+    }
+  }
+
+  const q = String(opts.question || '')
+  const now = opts.now || new Date()
+  const ctx = resolveTimetableContext(store, q, now)
+  /** @type {import('./agentTrace').TraceStep[]} */
+  const steps = [{ role: 'action', thought: '读取课表并按班级/学期/时间筛选', toolId: 'timetable.load' }]
+
+  if (/学分/.test(q)) {
+    if (!ctx.className) {
+      return {
+        lines: ['你想查哪个班的课表学分？补充班级后我再算。'],
+        refs,
+        clarify: true,
+        suggest: (ctx.classOptions || []).slice(0, 3).map(c => ({ label: `查 ${c}`, text: `${c}这学期总学分` })),
+        narratable: false,
+        steps
+      }
+    }
+    const r = courseCredits(store, { className: ctx.className, term: ctx.term })
+    if (!r.courses.length && !r.conflicts.length) {
+      return {
+        lines: [`${ctx.className}的课表还没有录入学分。`],
+        refs,
+        isEmpty: true,
+        narratable: false,
+        steps: [...steps, { role: 'observation', text: '课表里没有有效学分', ok: false }]
+      }
+    }
+    const lines = [`${ctx.className}${ctx.term ? ` · ${ctx.term}` : ''}：共 ${r.total} 学分，包含 ${r.courses.length} 门课。`]
+    if (r.courses.length) lines.push(r.courses.map(c => `${c.course} ${c.credit} 学分`).join('；'))
+    if (r.conflicts.length) {
+      lines.push(`有 ${r.conflicts.length} 门课同一学期出现不同学分，暂不计入总数：${r.conflicts.map(c => c.course).join('、')}。`)
+    }
+    steps.push({ role: 'observation', text: `按课程去重后共 ${r.total} 学分`, ok: true })
+    return { lines, refs, narratable: true, steps }
+  }
+
+  const course = courseFromQuestion(store, q, { className: ctx.className, term: ctx.term })
+  if (course) {
+    const groups = courseLessons(store, { course, className: ctx.className, term: ctx.term })
+    if (!groups.length) {
+      return {
+        lines: [`课表里没有找到「${course}」。`],
+        refs,
+        isEmpty: true,
+        narratable: false,
+        steps: [...steps, { role: 'observation', text: `课程名匹配到「${course}」但没有记录`, ok: false }]
+      }
+    }
+    const lines = [`「${course}」的课表：`]
+    for (const g of groups) {
+      const where = [g.teacher, g.location, g.credit ? `${g.credit} 学分` : ''].filter(Boolean).join(' · ')
+      lines.push(`${g.className}${where ? `（${where}）` : ''}：${g.slots.map(s => formatLesson(s)).join('；')}`)
+    }
+    steps.push({ role: 'observation', text: `找到 ${groups.length} 组课程安排`, ok: true })
+    return { lines, refs, narratable: true, steps }
+  }
+
+  if (!ctx.className) {
+    return {
+      lines: ['你想查哪个班的课表？补充班级后我再答。'],
+      refs,
+      clarify: true,
+      suggest: (ctx.classOptions || []).slice(0, 3).map(c => ({ label: `查 ${c}`, text: `${c}今天有什么课` })),
+      narratable: false,
+      steps
+    }
+  }
+
+  const day = ctx.day || ((now.getDay() + 6) % 7) + 1
+  const lessons = dayLessons(store, { ...ctx, day })
+  const dayText = dayLabel(day)
+  const partText = ctx.part?.label || '全天'
+  if (!lessons.length) {
+    steps.push({ role: 'observation', text: `${ctx.className} ${dayText}${partText}没有课`, ok: true })
+    return {
+      lines: [`${ctx.className} · ${ctx.term || '当前学期'} · ${dayText}${partText}没有课。`],
+      refs,
+      narratable: true,
+      steps
+    }
+  }
+  const lines = [
+    `${ctx.className} · ${ctx.term || '当前学期'} · ${dayText}${partText}有 ${lessons.length} 节课：`,
+    ...lessons.map(l => formatLesson(l))
+  ]
+  if (ctx.week != null) lines.push(`（按第 ${ctx.week} 周筛过单双周与周次范围）`)
+  steps.push({ role: 'observation', text: `筛出 ${lessons.length} 节课`, ok: true })
+  return { lines, refs, narratable: true, steps }
 }
 
 /**
