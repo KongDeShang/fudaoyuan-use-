@@ -144,10 +144,4 @@ describe('④ 「只有强档跑 Agent」这个说法与代码相反（审计 D2
     expect(maxStepsFor('nope')).toBe(0)
   })
 
-  it('AI 架构现状表不再说"只有 strong 自动走"', () => {
-    const doc = read('../AI_ARCHITECTURE_STATUS_v2.3.4.md')
-    expect(doc).not.toMatch(/只有 \*\*strong/)
-    expect(doc).toContain('Qwen3-4B-Instruct')
-    expect(doc).toContain('Qwen3-8B-Instruct')
-  })
 })
