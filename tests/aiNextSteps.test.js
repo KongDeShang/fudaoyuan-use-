@@ -50,11 +50,11 @@ describe('下一步建议：只留一条淡字', () => {
     expect(panel).toContain("step.kind === 'ask'")
   })
 
-  it('依据入口在气泡右上角，点开进入答案工作台', () => {
+  it('依据入口是回答上方的小三角，点开在回答内展开', () => {
     expect(tpl).toContain('ans-bubble__meta')
-    expect(tpl).toContain('ans-sources-trigger')
-    expect(tpl).toContain('@click="openFocus(msg)"')
-    expect(tpl).toContain('`依据 ${sourceTotal(msg)} 条`')
+    expect(tpl).toContain('ans-disclosure')
+    expect(tpl).toContain('@click="toggleEvidence(msg)"')
+    expect(tpl).toContain('ans-evidence')
     expect(tpl).not.toContain('class="ans-sources"')
   })
 

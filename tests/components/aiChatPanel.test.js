@@ -85,7 +85,7 @@ const MOUNT_OPTS = {
 beforeEach(() => { resetChatSessionMock(); resetStoreMock() })
 
 describe('AiChatPanel：推理过程的接线', () => {
-  it('消息带 trace → 证据与过程入口可见', async () => {
+  it('消息带 trace → 默认只显示小三角，点击后展开证据', async () => {
     const trace = [
       { role: 'action', toolId: 'class.score', args: { className: '计算机1班' }, thought: '先看成绩' },
       { role: 'observation', toolId: 'class.score', text: '参与统计 2 科次', ok: true }
@@ -93,16 +93,21 @@ describe('AiChatPanel：推理过程的接线', () => {
     messages.value = [{ ...MSG, trace }]
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
-    const trigger = w.find('.ans-sources-trigger')
+    const trigger = w.find('.ans-disclosure')
     expect(trigger.exists()).toBe(true)
-    expect(trigger.attributes('aria-label')).toBe('打开证据与执行过程')
+    expect(trigger.attributes('aria-expanded')).toBe('false')
+    expect(trigger.attributes('aria-label')).toBe('展开证据与过程')
+    expect(w.find('.ans-evidence').exists()).toBe(false)
+    await trigger.trigger('click')
+    expect(w.find('.ans-evidence').exists()).toBe(true)
+    expect(w.find('.ans-disclosure').attributes('aria-expanded')).toBe('true')
   })
 
   it('消息没有 trace（规则层答的）→ 不渲染过程入口', async () => {
     messages.value = [{ ...MSG }]
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
-    expect(w.find('.ans-sources-trigger').exists()).toBe(false)
+    expect(w.find('.ans-disclosure').exists()).toBe(false)
   })
 })
 
@@ -260,9 +265,9 @@ describe('过程统一进证据与过程', () => {
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
     expect(w.find('details.ans-think').exists()).toBe(false)
-    const trigger = w.find('.ans-sources-trigger')
+    const trigger = w.find('.ans-disclosure')
     expect(trigger.exists()).toBe(true)
-    expect(trigger.attributes('aria-label')).toBe('打开证据与执行过程')
+    expect(trigger.attributes('aria-label')).toBe('展开证据与过程')
   })
 })
 

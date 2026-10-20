@@ -47,13 +47,12 @@ describe('依据接线（源码级）', () => {
     expect(conv).toContain('sanitizeSources(m.sources)')
   })
 
-  it('气泡右上角显示「依据 N 条」，点开看分组', () => {
-    expect(panel).toContain('function sourceTotal')
+  it('回答上方的小三角展开依据分组，默认不占正文', () => {
     expect(panel).toContain('v-if="hasEvidence(msg)"')
-    expect(panel).toContain('ans-sources-trigger')
-    expect(panel).toContain('`依据 ${sourceTotal(msg)} 条`')
-    expect(panel).toContain('@click="openFocus(msg)"')
-    expect(panel).toContain('class="ans-workbench"')
+    expect(panel).toContain('class="ans-disclosure"')
+    expect(panel).toContain('v-if="hasEvidence(msg) && isEvidenceOpen(msg)"')
+    expect(panel).toContain('@click="toggleEvidence(msg)"')
+    expect(panel).toContain('class="ans-evidence"')
   })
 
   it('每条依据带最多 3 条记录摘要（不是只有条数）', () => {

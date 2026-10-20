@@ -22,6 +22,7 @@ describe('AI 回答动作层级', () => {
     expect(TEMPLATE).not.toContain('chat-msg__tools')
     expect(TEMPLATE).not.toContain('ans-copy-btn')
     expect(TEMPLATE).not.toContain('ans-refs-hover')
+    expect(TEMPLATE).not.toContain('chat-msg__avatar')
   })
 
   it('复制与更多在同一簇，低频动作都进入菜单', () => {
@@ -53,6 +54,7 @@ describe('AI 回答动作层级', () => {
     expect(CODE).toMatch(/\.ans-actions\s*\{[\s\S]*?position:\s*absolute/)
     expect(CODE).toContain('.chat-msg__bubble:hover .ans-actions')
     expect(CODE).toContain('.ans-actions:focus-within')
+    expect(CODE).toMatch(/\.ans-actions\s*\{[\s\S]*?opacity:\s*0/)
     expect(CODE).toContain('@media (hover: none)')
     expect(CODE).toMatch(/\.ans-next\s*\{[\s\S]*?padding-right:\s*52px/)
   })

@@ -119,10 +119,6 @@
         'chat-msg--hit': isHit(msg),
         'chat-msg--muted': searching && searchQuery.trim() && !isHit(msg)
       }]" :data-mid="msg.id">
-        <div class="chat-msg__avatar" :class="`chat-msg__avatar--${msg.role}`">
-          <img v-if="msg.role === 'user'" :src="userAvatar" alt="我" class="chat-msg__avatar-img">
-          <img v-else :src="AI_AVATAR" alt="AI 助手" class="chat-msg__avatar-img">
-        </div>
         <!-- 助手消息两块并列：**权威结论在上、润色在下**。
              上块是数字的唯一来源（本机算法算出，模型只负责"查什么/做什么"，
              见下面的 engine 徽标）；下块是本地模型把同一段结论改写成人话。
@@ -142,26 +138,62 @@
           }"
         >
           <div class="chat-msg__bubble">
-          <!-- 气泡右上角只放"这条回答怎么来的"：纠正 / 数据缺口 / 无法确认 / 依据。
-               依据入口不从底部再折一层，避免和下一步建议抢同一个位置。 -->
+          <!-- 回答上方只留一个小三角。证据和执行过程默认收起，需要核对时再展开。 -->
           <div
             v-if="!msg.failure && (msg.corrected || msg.isEmpty || (msg.isHelp && msg.tierGap) || hasEvidence(msg))"
             class="ans-bubble__meta"
+            :class="{ 'ans-bubble__meta--toggle': hasEvidence(msg) }"
           >
+            <button
+              v-if="hasEvidence(msg)"
+              type="button"
+              class="ans-disclosure"
+              :aria-expanded="isEvidenceOpen(msg)"
+              :aria-label="isEvidenceOpen(msg) ? '收起证据与过程' : '展开证据与过程'"
+              @click="toggleEvidence(msg)"
+            >
+              <span class="ans-disclosure__glyph" :class="{ 'is-open': isEvidenceOpen(msg) }">▾</span>
+            </button>
+            <span class="ans-bubble__meta-spacer"></span>
             <span v-if="msg.corrected" class="ans-badge ans-badge--fixed">
               已按档案纠正 {{ msg.corrected }} 处
             </span>
             <span v-else-if="msg.isEmpty" class="ans-badge ans-badge--gap">本机暂无这类记录</span>
             <span v-else-if="msg.isHelp && msg.tierGap" class="ans-badge ans-badge--unknown">这条暂时无法确认</span>
-            <button
-              v-if="hasEvidence(msg)"
-              type="button"
-              class="ans-sources-trigger"
-              aria-label="打开证据与执行过程"
-              @click="openFocus(msg)"
-            >
-              {{ msg.sources && msg.sources.length ? `依据 ${sourceTotal(msg)} 条` : '证据与过程' }}
-            </button>
+          </div>
+          <div
+            v-if="hasEvidence(msg) && isEvidenceOpen(msg)"
+            class="ans-evidence"
+            role="region"
+            aria-label="证据与执行过程"
+          >
+            <section v-if="msg.sources && msg.sources.length" class="ans-evidence__section">
+              <div class="ans-evidence__title">依据</div>
+              <div v-for="s in msg.sources" :key="s.label" class="ans-sources__group">
+                <div class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</div>
+                <ul v-if="s.items && s.items.length" class="ans-sources__snippets">
+                  <li v-for="(t, i) in s.items" :key="i">{{ t }}</li>
+                </ul>
+              </div>
+            </section>
+            <section v-if="msg.trace && msg.trace.length" class="ans-evidence__section">
+              <div class="ans-evidence__title">执行过程</div>
+              <AgentTracePanel :trace="displayTrace(msg)" :source="msg.traceSource || 'rule'" />
+            </section>
+            <section v-if="panelRefs(msg).length" class="ans-evidence__section">
+              <div class="ans-evidence__title">相关页面</div>
+              <div class="ans-evidence__links">
+                <template v-for="r in panelRefs(msg)" :key="refKey(r)">
+                  <a v-if="r.studentId" v-activate class="ans-evidence__link" @click="goRef(r)">{{ r.label }}</a>
+                  <router-link
+                    v-else
+                    v-activate
+                    :to="r.query ? { path: r.route, query: r.query } : r.route"
+                    class="ans-evidence__link"
+                  >{{ r.label }}</router-link>
+                </template>
+              </div>
+            </section>
           </div>
           <div v-if="msg.shown" class="ans-block ans-block--authority">
             <!-- 正文（批次八重排）。三层意思，都在这一小块里：
@@ -536,10 +568,6 @@
       </template>
 
       <div v-if="busy" class="chat-msg chat-msg--assistant">
-        <div class="chat-msg__avatar chat-msg__avatar--assistant">
-        <img :src="AI_AVATAR" alt="AI 助手" class="chat-msg__avatar-img">
-      </div>
-
         <div class="chat-msg__content">
           <!-- 批次 3b：回答正文边生成边显示。写清"完成后会核对"——
                这段是**生成中**的临时展示，最终答案仍会过护栏再定型。 -->
@@ -555,65 +583,6 @@
           </div>
         </div>
       </div>
-
-      <!-- 答案工作台：宽屏右侧抽屉，窄屏底部抽屉。只承载证据、执行过程与页面入口，
-           不复制整段对话正文，关闭后仍停在原会话位置。 -->
-      <el-drawer
-        v-model="focusOpen"
-        :direction="focusDrawerDirection"
-        :size="focusDrawerSize"
-        :with-header="false"
-        append-to-body
-        destroy-on-close
-        class="ai-evidence-drawer"
-      >
-        <div class="ans-workbench" role="dialog" aria-label="证据与执行过程">
-          <div class="ans-workbench__head">
-            <div>
-              <div class="ans-workbench__eyebrow">答案工作台</div>
-              <div class="ans-workbench__title">{{ focusQuestion }}</div>
-            </div>
-            <button type="button" class="ans-workbench__close" aria-label="关闭证据面板" @click="focusOpen = false">
-              <el-icon><Close /></el-icon>
-            </button>
-          </div>
-
-          <section v-if="focusMsg && focusMsg.sources && focusMsg.sources.length" class="ans-workbench__section">
-            <div class="ans-workbench__section-title">依据</div>
-            <div v-for="s in focusMsg.sources" :key="s.label" class="ans-sources__group">
-              <div class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</div>
-              <ul v-if="s.items && s.items.length" class="ans-sources__snippets">
-                <li v-for="(t, i) in s.items" :key="i">{{ t }}</li>
-              </ul>
-            </div>
-          </section>
-
-          <section v-if="focusMsg && focusMsg.trace && focusMsg.trace.length" class="ans-workbench__section">
-            <div class="ans-workbench__section-title">执行过程</div>
-            <AgentTracePanel :trace="displayTrace(focusMsg)" :source="focusMsg.traceSource || 'rule'" />
-          </section>
-
-          <section v-if="focusMsg && panelRefs(focusMsg).length" class="ans-workbench__section">
-            <div class="ans-workbench__section-title">相关页面</div>
-            <div class="ans-workbench__links">
-              <template v-for="r in panelRefs(focusMsg)" :key="refKey(r)">
-                <a v-if="r.studentId" v-activate class="ans-workbench__link" @click="goRef(r)">{{ r.label }}</a>
-                <router-link
-                  v-else
-                  v-activate
-                  :to="r.query ? { path: r.route, query: r.query } : r.route"
-                  class="ans-workbench__link"
-                  @click="focusOpen = false"
-                >{{ r.label }}</router-link>
-              </template>
-            </div>
-          </section>
-
-          <div v-if="!hasEvidence(focusMsg)" class="ans-workbench__empty">
-            这条回答没有额外的证据或页面入口。
-          </div>
-        </div>
-      </el-drawer>
 
       <!-- 滚离底部时回到最新：对话永远"停在最新的位置"，但用户往上翻读历史时
            不被新消息拽走 —— 给一枚可点的「最新」浮标，想看最新点一下就到。 -->
@@ -667,11 +636,10 @@
  * 把它画出来、把"当前页面"这个信息喂给它。之所以能这样切，是因为会话数据
  * 本来就不属于某个视图 —— 用户不会认为"切到成绩页之后刚才的对话就是另一场"。
  */
-import { ref, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, watch, watchEffect, onMounted, onUnmounted, nextTick } from 'vue'
 
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
-import { avatarFor, AI_AVATAR } from '../../utils/avatar'
 import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
@@ -723,8 +691,6 @@ function dismissProactive(id) {
 const workspace = useWorkspaceContext()
 const workspaceClass = workspace.className
 const workspaceSemester = workspace.semesterLabel
-/** 用户（辅导员）动画头像：按「设置 → 基本信息 → 性别」区分男女，默认男 */
-const userAvatar = computed(() => avatarFor(store.settings?.userGender))
 const messagesRef = ref(null)
 const inputRef = ref(null)
 let keepComposerFocus = false
@@ -745,17 +711,15 @@ function keepFocusWhile(pending) {
     }
   })
 }
-const focusOpen = ref(false)
-const focusMsg = ref(null)
-const focusDrawerDirection = ref('rtl')
-const focusDrawerSize = ref('720px')
-const focusQuestion = computed(() => String(focusMsg.value?.question || '这次回答的依据'))
-function openFocus(msg) {
-  focusMsg.value = msg || null
-  const narrow = typeof window !== 'undefined' && Number(window.innerWidth) < 900
-  focusDrawerDirection.value = narrow ? 'btt' : 'rtl'
-  focusDrawerSize.value = narrow ? '78%' : '720px'
-  focusOpen.value = true
+/** 每条回答的“证据与过程”默认收起，用消息对象本身作为展开键。 */
+const evidenceOpen = reactive(new Set())
+function isEvidenceOpen(msg) {
+  return !!msg && evidenceOpen.has(msg)
+}
+function toggleEvidence(msg) {
+  if (!msg) return
+  if (evidenceOpen.has(msg)) evidenceOpen.delete(msg)
+  else evidenceOpen.add(msg)
 }
 /**
  * 当前学生：优先读路由里的 profile（学生档案页），其次读 student 查询参数。
@@ -1286,12 +1250,6 @@ function runNextStep(msg, step) {
   if (step.kind === 'ask') return ask(step.text)
 }
 
-/** RAG 依据总条数（批次 9）：气泡底部那句"参考了 N 条记录"用 */
-function sourceTotal(msg) {
-  return (msg && Array.isArray(msg.sources) ? msg.sources : [])
-    .reduce((n, s) => n + (Number(s && s.count) || 0), 0)
-}
-
 function handleKeydown(e) {
   // 中文输入法候选框里按回车是「选词」，不是「发送」：组合中一律不处理，
   // 否则用户打「张」的拼音挑字时会带着半确定的字把消息直接发出去。
@@ -1717,13 +1675,10 @@ async function openReport (msg) {
   font-size: 14px; color: var(--warn-ink);
 }
 
-.chat-msg { display: flex; gap: 12px; animation: chat-msg-in 0.3s var(--ease) both; }
-.ai-panel--compact .chat-msg { gap: 8px; }
+.chat-msg { display: flex; animation: chat-msg-in 0.3s var(--ease) both; }
 @keyframes chat-msg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-.chat-msg--user { flex-direction: row-reverse; }
-.chat-msg__avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
-.chat-msg__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ai-panel--compact .chat-msg__avatar { width: 26px; height: 26px; }
+.chat-msg--user { justify-content: flex-end; }
+.chat-msg--assistant { justify-content: flex-start; }
 /* 抽屉窄，最大宽度放到 88% —— 80% 在 420px 的抽屉里会把每条结论折成七八行 */
 .chat-msg__content { max-width: 88%; min-width: 0; }
 .ai-panel--compact .chat-msg__content { max-width: 86%; }
@@ -1741,20 +1696,18 @@ async function openReport (msg) {
 /* 批次 6：整条助手回答（正文 + 卡片 + 润色 + 下一步）收进**一个**气泡。
    以前只有正文那几行有底色，其余全悬在外面，整条回答看起来是碎的。
    底色 / 边框 / 圆角 / 阴影全部走 tokens.css 的 --chat-ai-bubble-*，深浅两态各一套。
-   左上角收小（--chat-ai-bubble-corner）是给头像那边留的"对话尾巴"。 */
+   去掉消息头像后不再预留对话尾巴，四角保持完整圆角。 */
 .chat-msg__bubble {
   position: relative;
   padding: 14px 16px 28px;
   background: var(--chat-ai-bubble-bg);
   border: 1px solid var(--chat-ai-bubble-line);
   border-radius: var(--chat-ai-bubble-radius);
-  border-top-left-radius: var(--chat-ai-bubble-corner);
   box-shadow: var(--chat-ai-bubble-shadow);
 }
 .ai-panel--compact .chat-msg__bubble {
   padding: 10px 12px 26px;
   border-radius: 14px;
-  border-top-left-radius: 6px;
 }
 
 /* 搜索命中：气泡描边（accent 色）。**必须放在 .chat-msg__content 原规则之后** ——
@@ -2033,7 +1986,7 @@ async function openReport (msg) {
 .ans-actions {
   position: absolute; right: 8px; bottom: 2px;
   display: inline-flex; align-items: center; gap: 1px;
-  opacity: .5; transition: opacity .15s ease;
+  opacity: 0; transition: opacity .15s ease;
 }
 .chat-msg__bubble:hover .ans-actions,
 .ans-actions:focus-within { opacity: 1; }
@@ -2046,7 +1999,7 @@ async function openReport (msg) {
 }
 .ans-actions__btn:hover { background: var(--accent-soft); color: var(--accent); }
 .ans-actions__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (hover: none) { .ans-actions { opacity: .72; } }
+@media (hover: none) { .ans-actions { opacity: .58; } }
 
 /* 批次一 1B：正文里的姓名。**下划线要一直有**，不能只在 hover 时出现 ——
    正文里混着"成绩""谈话"这些普通词，只在悬停时才显形的链接等于没有提示，
@@ -2117,19 +2070,57 @@ async function openReport (msg) {
 .ans-next__link:hover { text-decoration: underline; }
 .ans-next__link:disabled { opacity: .5; cursor: default; }
 
-/* 依据入口：气泡右上角极小的一行字，点开弹层看分组。
-   依据多时弹层自己滚，不另开第二套页面。 */
+/* 回答上方只留一个小三角；依据和执行过程默认收起，点开就在回答内展开。 */
 .ans-bubble__meta {
   display: flex; align-items: center; justify-content: flex-end;
   gap: 6px; min-height: 18px; margin-bottom: 4px;
 }
-.ans-sources-trigger {
-  border: 0; background: transparent; padding: 0;
-  color: var(--text-mute); font: inherit; font-size: 12px;
+.ans-bubble__meta-spacer { flex: 1; }
+.ans-disclosure {
+  flex: none;
+  width: 18px; height: 18px; padding: 0;
+  display: inline-grid; place-items: center;
+  border: 0; border-radius: 5px; background: transparent;
+  color: var(--text-mute); cursor: pointer;
+}
+.ans-disclosure:hover { color: var(--accent); background: var(--accent-soft); }
+.ans-disclosure:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ans-disclosure__glyph {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1;
+  transform: rotate(0deg);
+  transition: transform .15s ease;
+}
+.ans-disclosure__glyph.is-open { transform: rotate(180deg); }
+.ans-evidence {
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ans-evidence__section + .ans-evidence__section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-2);
+}
+.ans-evidence__title {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.ans-evidence__links { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ans-evidence__link {
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
   cursor: pointer;
 }
-.ans-sources-trigger:hover { color: var(--accent); text-decoration: underline; }
-.ans-sources-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+.ans-evidence__link:hover { text-decoration: underline; }
 .ans-sources-pop__body {
   display: flex; flex-direction: column; gap: 8px;
   max-height: 360px; overflow-y: auto;
@@ -2168,7 +2159,7 @@ async function openReport (msg) {
 @media (prefers-reduced-motion: reduce) {
   .typing-indicator__dots span { animation: none; opacity: 0.6; }
   .chat-welcome, .chat-msg, .ans-spin { animation: none !important; }
-  .chat-msg__tools, .ans-card__fill, .ans-card__colbar { transition: none !important; }
+  .ans-disclosure__glyph, .ans-actions, .ans-card__fill, .ans-card__colbar { transition: none !important; }
 }
 
 /* 快捷问法已撤掉；输入区自己带一条轻分隔线。 */
@@ -2294,87 +2285,6 @@ async function openReport (msg) {
 .ai-panel--compact .chat-msg--assistant .chat-msg__content--data,
 .ai-panel--compact .chat-msg--user .chat-msg__content {
   max-width: 100%;
-}
-
-/* 证据与执行过程工作台：宽屏右侧、窄屏底部，只承载证据，不再复制整段正文。 */
-.ai-evidence-drawer {
-  max-width: 100vw;
-}
-.ai-evidence-drawer .el-drawer__body {
-  padding: 0;
-  overflow: hidden;
-}
-.ans-workbench {
-  height: 100%;
-  overflow-y: auto;
-  padding: 22px 22px 28px;
-  background: var(--bg);
-  color: var(--text-1);
-}
-.ans-workbench__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line-2);
-}
-.ans-workbench__eyebrow {
-  font-size: 12px;
-  letter-spacing: .08em;
-  color: var(--text-mute);
-}
-.ans-workbench__title {
-  margin-top: 4px;
-  font-size: 18px;
-  font-weight: 650;
-  line-height: 1.45;
-}
-.ans-workbench__close {
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-.ans-workbench__close:hover,
-.ans-workbench__close:focus-visible {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-.ans-workbench__section {
-  padding: 16px 0;
-  border-bottom: 1px solid var(--line-2);
-}
-.ans-workbench__section:last-child {
-  border-bottom: 0;
-}
-.ans-workbench__section-title {
-  margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text-2);
-}
-.ans-workbench__links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-}
-.ans-workbench__link {
-  color: var(--accent);
-  font-size: 14px;
-  text-decoration: none;
-  cursor: pointer;
-}
-.ans-workbench__link:hover {
-  text-decoration: underline;
-}
-.ans-workbench__empty {
-  padding: 22px 0;
-  color: var(--text-mute);
-  font-size: 14px;
 }
 
 /* ③ 助手正文：提要一行略大，明细松行高（中文 1.75 比 1.5 好读得多） */
