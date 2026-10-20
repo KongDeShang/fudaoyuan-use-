@@ -827,7 +827,9 @@ onMounted(() => {
   }, { rootMargin: '200px 0px' })
   ensureObserve()
 })
-onActivated(() => { resetPaging(); ensureObserve() })
+// 回到本页时不重置已渲染页数：筛选条件与滚动位置都由 keep-alive / 外壳记忆保留，
+// 只重连底部哨兵。真正换筛选条件时由上面那条 watch 回到第一页。
+onActivated(() => { ensureObserve() })
 
 // ===== 辅助函数 =====
 function statusVariant(status) {

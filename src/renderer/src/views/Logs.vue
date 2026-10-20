@@ -188,6 +188,7 @@ import { AI_WRITE_ACTION } from '../utils/ai/writeOps'
 import { rollbackAiWrites } from '../utils/ai/writeConfirm'
 import { LOG_ACTIONS, LOG_RETENTION_DEFAULT } from '../utils/operationLog'
 import { useFeature } from '../features/useFeature'
+import { confirmDanger } from '../utils/confirmDanger'
 
 const store = useAppStore()
 
@@ -414,12 +415,15 @@ async function undoLastAiWrite() {
 }
 
 async function clearLogs() {
-  try {
-    await ElMessageBox.confirm('确定清空所有操作日志吗？', '清空日志', { type: 'warning' })
-    store.logs = []
-    store.markDirty('logs')
-    ElMessage.success('日志已清空')
-  } catch (_) {}
+  const ok = await confirmDanger(
+    '将清空本机全部操作日志，且无法撤销。学生、谈话等业务数据不受影响。',
+    '清空操作日志',
+    { confirmButtonText: '清空' }
+  )
+  if (!ok) return
+  store.logs = []
+  store.markDirty('logs')
+  ElMessage.success('日志已清空')
 }
 </script>
 

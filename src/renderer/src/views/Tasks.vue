@@ -429,7 +429,8 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { confirmDanger } from '../utils/confirmDanger'
 import { today, toDateStr } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { TASK_OVERDUE, isTaskOverdue, matchesTaskFilter, memoOnDay, taskOverview } from '../utils/taskStats'
@@ -748,11 +749,7 @@ function onRoutineSubmit(payload) {
 
 async function confirmRoutineRemove(r) {
   const text = `将从学期事项模板里移除「${r.title}」。已经生成到日历里的日程不受影响；想让这份模板回到最初的样子，可以用「恢复默认模板」。`
-  try {
-    await ElMessageBox.confirm(text, '移除模板项', { type: 'warning' })
-  } catch (_) {
-    return
-  }
+  if (!await confirmDanger(text, '移除模板项', { confirmButtonText: '移除' })) return
   writeRoutines(removeRoutine(routines.value, r.id))
   ElMessage.success('已从模板移除')
 }

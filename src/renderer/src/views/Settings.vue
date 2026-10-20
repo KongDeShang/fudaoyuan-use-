@@ -648,8 +648,24 @@ function saveSettings(silent = false) {
   if (merged.userName) merged.counselor = merged.userName
   store.settings = merged
   store.markDirty('settings')
-  if (!silent) ElMessage.success('设置已保存')
+  if (silent) {
+    settingsSaveState.value = 'saving'
+    clearTimeout(settingsSaveTimer)
+    settingsSaveTimer = setTimeout(() => { settingsSaveState.value = 'saved' }, 260)
+  } else {
+    settingsSaveState.value = 'saved'
+    ElMessage.success('设置已保存')
+  }
 }
+
+const settingsSaveState = ref('idle')
+let settingsSaveTimer = null
+const settingsSaveText = computed(() => {
+  if (store.saveError) return '保存失败，请检查磁盘空间'
+  if (settingsSaveState.value === 'saving') return '保存中…'
+  if (settingsSaveState.value === 'saved') return '已保存'
+  return '改动自动保存'
+})
 
 // ===== 即改即存（2.3.4）：基本信息卡改动后 500ms 自动落盘，不再点「保存」 =====
 let profileFormReady = false
@@ -1372,6 +1388,7 @@ const aboutPaneCtx = reactive({
  */
 const profilePaneCtx = reactive({
   settingsForm,
+  settingsSaveText,
   profileFormOpen,
   toggleProfileForm,
   briefInitial,

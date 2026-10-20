@@ -250,7 +250,8 @@ defineOptions({ name: 'Talks' })
 import { ref, computed, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { confirmDanger } from '../utils/confirmDanger'
 import { normalizeTalk } from '../utils/normalize'
 import { useViewState } from '../utils/useViewState'
 import { useWorkspaceClassSync } from '../utils/workspaceContext'
@@ -537,16 +538,17 @@ function closeEditor() { editorRef.value?.close() }
 function submitEditor() { editorRef.value?.submit?.() }
 
 async function confirmDelete(talk) {
-  try {
-    await ElMessageBox.confirm('确定删除此谈话记录吗？', '确认删除', { type: 'warning' })
-    const idx = store.talks.findIndex(t => t.id === talk.id)
-    if (idx >= 0) {
-      store.talks.splice(idx, 1)
-      logChangeTo(store, { collection: 'talks', action: '删除', before: talk })
-      store.markDirty('talks')
-      ElMessage.success('已删除')
-    }
-  } catch (_) {}
+  const who = talk.studentName || '未关联学生'
+  const what = talk.topic || talk.date || '谈话记录'
+  const text = `将删除「${who} · ${what}」。删除后不能从操作日志撤销；需要留档请先导出。`
+  if (!await confirmDanger(text, '删除谈话记录', { confirmButtonText: '删除' })) return
+  const idx = store.talks.findIndex(t => t.id === talk.id)
+  if (idx >= 0) {
+    store.talks.splice(idx, 1)
+    logChangeTo(store, { collection: 'talks', action: '删除', before: talk })
+    store.markDirty('talks')
+    ElMessage.success('已删除')
+  }
 }
 </script>
 

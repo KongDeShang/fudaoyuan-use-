@@ -191,6 +191,7 @@ import { useFeature, visibleByTier } from './features/useFeature'
 import { getMenus } from './domains/registry'
 import { menuPathSet, navigationShortcutItems, recordNavigationVisit } from './utils/navigationPrefs'
 import { recordPageNavigation } from './utils/navigationHistory'
+import { rememberScrollPosition, scrollPositionFor } from './utils/scrollMemory'
 import AsyncLayer from './components/AsyncLayer.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
@@ -432,10 +433,12 @@ function rememberNavigationPath(path = route.path) {
  *
  * `el-main` 的模板 ref 拿到的是组件实例，DOM 元素在 `$el` 上。
  */
-watch(() => route.fullPath, () => {
+watch(() => route.fullPath, (to, from) => {
+  const el = mainRef.value?.$el
+  if (el && from?.path) rememberScrollPosition(from.path, el.scrollTop)
   nextTick(() => {
-    const el = mainRef.value?.$el
-    if (el) el.scrollTop = 0
+    const target = mainRef.value?.$el
+    if (target) target.scrollTop = scrollPositionFor(to.path)
   })
 })
 

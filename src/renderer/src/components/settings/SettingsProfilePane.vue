@@ -78,7 +78,7 @@
                   </span>
                 </el-form-item>
                 <el-form-item>
-                  <span class="form-autosave">改动自动保存，无需点按钮</span>
+                  <span class="form-autosave">{{ settingsSaveText }}</span>
                 </el-form-item>
               </el-form>
             </el-collapse-item>
@@ -189,7 +189,7 @@
           <template #header>
             <div class="card-head">
               <span class="card-title">📅 学期与摸排</span>
-              <span class="card-term-note">改动自动保存</span>
+              <span class="card-term-note">{{ settingsSaveText }}</span>
             </div>
           </template>
           <el-form label-width="76px" size="default" class="settings-form class-term-form">
@@ -359,6 +359,7 @@ import { GRADES } from '../../utils/constants/dict'
 const props = defineProps({ ctx: { type: Object, required: true } })
 const {
   settingsForm,
+  settingsSaveText,
   profileFormOpen,
   toggleProfileForm,
   briefInitial,

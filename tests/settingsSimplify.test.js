@@ -232,8 +232,8 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
 
   it('「保存学期设置」按钮已删（watch(settingsForm) 对全部字段 500ms 即改即存）', () => {
     expect(profilePane).not.toContain('保存学期设置')
-    // 留一行话告诉用户"不用点保存"，别让页面看起来像"没保存"
-    expect(profilePane).toContain('改动自动保存')
+    // 留一行状态告诉用户“不用点保存”，并随保存过程显示 保存中/已保存
+    expect(profilePane).toContain('settingsSaveText')
   })
 
   it('班级概览与学期摸排拆成两张分区', () => {
