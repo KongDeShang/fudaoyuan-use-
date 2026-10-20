@@ -99,7 +99,10 @@ export function levelLabel(level) {
  */
 export function getStudentPhoto(student) {
   if (!student) return ''
-  // P16：照片与主数据分离 —— 优先读独立存储桶，兼容旧的内联数据
+  // 内联 photo 代表“刚在这次编辑里换上的新照片”，必须先于旧桶返回；
+  // 否则换图后界面仍会显示桶里的上一张，直到下次启动迁移才改变。
+  if (student.photo) return student.photo
+  // P16：照片与主数据分离 —— 内联字段为空时读独立存储桶
   // 这个判断是给**webpack 打包的那条构建**留的（Vite 下它永远 undefined，于是照常读桶）。
   // 写成 globalThis 取而不是裸标识符：裸名字 TS 解析不了（Cannot find name），
   // 而 `let/var` 声明一个又会让 `typeof` 落进 TDZ、真的抛出来 —— 语义一个字不改。
@@ -107,7 +110,6 @@ export function getStudentPhoto(student) {
     const p = getPhotoFromBucket(student.id)
     if (p) return p
   }
-  if (student.photo) return student.photo
   const ids = Array.isArray(student.photoIds) ? student.photoIds : []
   const assets = student.photoAssets || {}
   for (const id of ids) {

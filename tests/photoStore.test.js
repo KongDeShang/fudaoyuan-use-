@@ -57,14 +57,22 @@ describe('migratePhotoAssets：写桶失败就不许清主记录', () => {
     expect(dirty).toBe(1)
   })
 
-  it('桶里已有该学生的照片：只清主记录，不必再写一次桶', () => {
-    importPhotoBucket({ s1: 'data:old' })
+  it('桶里已有同一张：只清主记录，不重复写桶', () => {
+    importPhotoBucket({ s1: PHOTO })
     const s = { id: 's1', photo: PHOTO }
     const r = migratePhotoAssets({ students: [s], markDirty: () => {} })
     expect(r).toEqual({ ok: true, moved: 0, cleared: 1 })
     expect(s.photo).toBe('')
-    // 桶里那份不动：旧值优先，避免「迁移覆盖掉已有照片」
-    expect(getPhoto('s1')).toBe('data:old')
+    expect(getPhoto('s1')).toBe(PHOTO)
+  })
+
+  it('编辑后换了新照片：新图覆盖旧桶，不能被重启迁移丢掉', () => {
+    importPhotoBucket({ s1: 'data:old' })
+    const s = { id: 's1', photo: PHOTO }
+    const r = migratePhotoAssets({ students: [s], markDirty: () => {} })
+    expect(r).toEqual({ ok: true, moved: 1, cleared: 1 })
+    expect(s.photo).toBe('')
+    expect(getPhoto('s1')).toBe(PHOTO)
   })
 
   it('没有 photo 字段的记录不参与（幂等，重复启动不会反复标脏）', () => {

@@ -9,7 +9,7 @@
     <div class="avatar-chip__avatar" :style="showPhoto ? null : { background: avatarBg }">
       <img
         v-if="showPhoto"
-        :src="photo"
+        :src="resolvedPhoto"
         :alt="name"
         class="avatar-chip__photo"
         @error="photoBroken = true"
@@ -26,6 +26,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/appStore'
+import { getStudentPhoto } from '../../utils/studentProfile'
 
 const props = defineProps({
   name: { type: String, required: true },
@@ -33,8 +34,8 @@ const props = defineProps({
   sub: { type: String, default: '' },
   size: { type: String, default: 'default' }, // small, default, large
   showInfo: { type: Boolean, default: true },
-  // 有照片就显示照片，没有才回落到姓名首字。不传的调用方（全仓绝大多数）
-  // 行为完全不变。
+  // 显式传入时优先；不传时按姓名从学生档案自动读取照片。
+  // 只有两种来源都没有，才回落到姓氏首字。
   photo: { type: String, default: '' }
 })
 
@@ -42,6 +43,7 @@ const store = useAppStore()
 
 // 按姓名自动匹配学生档案：头像性别配色与副标题（班级 · 性别）自动带上
 const student = computed(() => store.studentByName(props.name))
+const resolvedPhoto = computed(() => props.photo || getStudentPhoto(student.value))
 const effGender = computed(() => props.gender || student.value?.gender || '')
 const subText = computed(() => {
   if (props.sub) return props.sub
@@ -64,8 +66,8 @@ const initials = computed(() => {
  * 比没有照片难看得多的占位。照片换了要重新判断，所以跟着 photo 复位。
  */
 const photoBroken = ref(false)
-watch(() => props.photo, () => { photoBroken.value = false })
-const showPhoto = computed(() => !!props.photo && !photoBroken.value)
+watch(resolvedPhoto, () => { photoBroken.value = false })
+const showPhoto = computed(() => !!resolvedPhoto.value && !photoBroken.value)
 
 const genderClass = computed(() => {
   if (effGender.value === '男') return 'avatar-chip--male'

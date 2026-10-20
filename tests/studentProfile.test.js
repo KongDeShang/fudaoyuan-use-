@@ -236,6 +236,24 @@ describe('getStudentPhoto', () => {
     expect(getStudentPhoto({ photo: 'data:image/jpeg;base64,AAA' })).toBe('data:image/jpeg;base64,AAA')
   })
 
+  it('顶层是刚换的新图：优先于桶里的旧图', () => {
+    globalThis.localStorage = {
+      getItem: () => JSON.stringify({ s1: 'data:old' }),
+      setItem: () => {}
+    }
+    expect(getStudentPhoto({ id: 's1', photo: 'data:new' })).toBe('data:new')
+    delete globalThis.localStorage
+  })
+
+  it('顶层为空时读独立照片桶', () => {
+    globalThis.localStorage = {
+      getItem: () => JSON.stringify({ s1: 'data:bucket' }),
+      setItem: () => {}
+    }
+    expect(getStudentPhoto({ id: 's1', photo: '' })).toBe('data:bucket')
+    delete globalThis.localStorage
+  })
+
   it('回落到 photoAssets[photoIds[0]]（多图挂载点）', () => {
     const s = { photo: '', photoIds: ['p1', 'p2'], photoAssets: { p1: 'data:first', p2: 'data:second' } }
     expect(getStudentPhoto(s)).toBe('data:first')

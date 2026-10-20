@@ -149,18 +149,19 @@ export function importPhotoBucket (photos) {
  * **清空字段必须发生在写桶成功之后**（评审 0.3）。原先先清 s.photo 再 saveAll，
  * 而 saveAll 把配额异常吞掉 —— 照片从主记录里删了、桶里也没写进去，一刷新就永久消失。
  *
- * 桶里已经有这个学生的照片时（重复启动），只需清主记录，不必再写一次桶。
+ * 内联照片与桶里相同时只需清主记录；不同则说明这次编辑换过照片，
+ * 必须先用新图覆盖桶，再清主记录 —— 否则新上传会在下次启动时被旧图悄悄丢掉。
  *
  * @returns {{ok:boolean, moved:number, cleared:number, error?:string}}
  */
 export function migratePhotoAssets (store) {
   if (!store || !Array.isArray(store.students)) return { ok: true, moved: 0, cleared: 0 }
   const map = loadAll()
-  const toMove = []            // 桶里没有、需要写进去的（带 id 才能做键）
-  const alreadyInBucket = []   // 桶里已有，只需清主记录
+  const toMove = []            // 桶里没有或内容已变，需要写入
+  const alreadyInBucket = []   // 桶里已有同一张，只需清主记录
   for (const s of store.students) {
     if (!s || !s.photo || !s.id) continue
-    if (map[s.id]) alreadyInBucket.push(s)
+    if (map[s.id] === s.photo) alreadyInBucket.push(s)
     else toMove.push(s)
   }
   if (!toMove.length && !alreadyInBucket.length) return { ok: true, moved: 0, cleared: 0 }

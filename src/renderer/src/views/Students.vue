@@ -583,7 +583,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
         : { count: '', members: [] },
       politicalStatus: s.politicalStatus || s.political_status || '',
       status: s.status || '在读',
-      photo: s.photo || '',
+      photo: getStudentPhoto(s),
       notes: s.notes || ''
     }
     // 批次 B：自定义字段的值在 customFields 里，编辑时也要能带出来
