@@ -139,22 +139,21 @@
           <div class="tier-card" data-tier="flagship"><div class="t-name">flagship</div><div class="t-desc">旗舰档</div></div>
         </div>
       </div>
-      <div class="field">
+      <div class="field" style="grid-column:1/-1">
         <label>到期时间</label>
-        <div class="quick-btns" style="margin-bottom:6px">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
           <button class="btn small" data-quick="6">+6 个月（下学期）</button>
           <button class="btn small" data-quick="12">+12 个月（一年）</button>
-        </div>
-        <div class="quick-btns" style="margin-bottom:6px">
-          <input type="number" id="span-n" value="1" min="1" max="3650" style="width:72px;padding:6px 8px;border:1px solid var(--border);border-radius:8px">
+          <span class="muted" style="margin:0 2px">｜</span>
+          <input type="number" id="span-n" value="1" min="1" max="3650" style="width:64px;padding:6px 8px;border:1px solid var(--border);border-radius:8px">
           <select id="span-unit" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:#fff">
             <option value="d">天</option>
             <option value="m" selected>月</option>
             <option value="y">年</option>
           </select>
           <button class="btn small primary" id="span-apply">应用</button>
+          <input type="date" id="exp-input">
         </div>
-        <input type="date" id="exp-input">
       </div>
       <div class="field">
         <label>数量（1–200）</label>
@@ -418,7 +417,25 @@
       document.getElementById('issue-codes').textContent = r.codes.join('\n')
       toast('已签发 ' + r.count + ' 枚并入库（批号 ' + r.batch + '）')
       loadHeader(); loadLedgerSelects(); renderPresets()
+      showIssueResult(r)
     }).catch(function (e) { toast('签发失败：' + e.message) })
+  }
+  /** 签发完成立即弹窗输出密钥，直接复制发给客户 */
+  function showIssueResult(r) {
+    openModal(
+      '<h3>签发完成 · ' + esc(r.batch) + '</h3>' +
+      '<div class="row muted">' + esc(r.tier) + ' × ' + r.count + ' 枚 ｜ 有效期至 ' + esc(r.exp) + ' ｜ 已逐枚验签并入库</div>' +
+      '<div class="codes-box">' + esc(r.codes.join('\n')) + '</div>' +
+      '<p class="muted" style="margin-top:8px">点击码可选中；建议用「复制发码话术」整段发给客户（含下载链接与使用说明）。</p>' +
+      '<div class="modal-actions">' +
+      '<button class="btn" id="m-copy-codes">复制全部码</button>' +
+      '<button class="btn primary" id="m-copy-speech">复制发码话术</button>' +
+      '<button class="btn" id="m-close">关闭</button>' +
+      '</div>'
+    )
+    document.getElementById('m-copy-codes').addEventListener('click', function () { copyText(r.codes.join('\n')) })
+    document.getElementById('m-copy-speech').addEventListener('click', function () { copyText(buildSpeech(r)) })
+    document.getElementById('m-close').addEventListener('click', closeModal)
   }
   function buildSpeech(r) {
     return '【辅导员工作平台 · 授权激活】\n' +
