@@ -145,6 +145,15 @@
           <button class="btn small" data-quick="6">+6 个月（下学期）</button>
           <button class="btn small" data-quick="12">+12 个月（一年）</button>
         </div>
+        <div class="quick-btns" style="margin-bottom:6px">
+          <input type="number" id="span-n" value="1" min="1" max="3650" style="width:72px;padding:6px 8px;border:1px solid var(--border);border-radius:8px">
+          <select id="span-unit" style="padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:#fff">
+            <option value="d">天</option>
+            <option value="m" selected>月</option>
+            <option value="y">年</option>
+          </select>
+          <button class="btn small primary" id="span-apply">应用</button>
+        </div>
         <input type="date" id="exp-input">
       </div>
       <div class="field">
@@ -343,12 +352,12 @@
         var months = Number(b.dataset.quick)
         var d = new Date()
         d.setMonth(d.getMonth() + months)
-        document.getElementById('exp-input').value = d.toISOString().slice(0, 10)
+        document.getElementById('exp-input').value = toLocalDate(d)
         renderIssuePreview()
       })
     })
     var d = new Date(); d.setMonth(d.getMonth() + 6)
-    document.getElementById('exp-input').value = d.toISOString().slice(0, 10)
+    document.getElementById('exp-input').value = toLocalDate(d)
     document.getElementById('exp-input').addEventListener('change', renderIssuePreview)
     document.getElementById('count-input').addEventListener('input', renderIssuePreview)
     document.getElementById('note-input').addEventListener('input', renderIssuePreview)
@@ -643,6 +652,26 @@
     if (id === 'f-q') document.getElementById(id).addEventListener('input', debounce(loadLicenses, 300))
   })
   function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms) } }
+
+  /* ── 到期时间快捷：N 天 / N 月 / N 年 ── */
+  function toLocalDate(d) {
+    var y = d.getFullYear()
+    var m = String(d.getMonth() + 1).padStart(2, '0')
+    var dd = String(d.getDate()).padStart(2, '0')
+    return y + '-' + m + '-' + dd
+  }
+  document.getElementById('span-apply').addEventListener('click', function () {
+    var n = Number(document.getElementById('span-n').value || 1)
+    var unit = document.getElementById('span-unit').value
+    if (!Number.isInteger(n) || n < 1 || n > 3650) { toast('输入 1–3650 的整数'); return }
+    var d = new Date()
+    if (unit === 'd') d.setDate(d.getDate() + n)
+    else if (unit === 'm') d.setMonth(d.getMonth() + n)
+    else d.setFullYear(d.getFullYear() + n)
+    document.getElementById('exp-input').value = toLocalDate(d)
+    renderIssuePreview()
+    toast('到期已设为 ' + toLocalDate(d))
+  })
 
   document.getElementById('add-customer').addEventListener('click', function () {
     var name = document.getElementById('c-name').value.trim()
