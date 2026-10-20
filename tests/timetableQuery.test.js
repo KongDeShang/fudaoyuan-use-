@@ -52,7 +52,9 @@ describe('课表查询共享层', () => {
     expect(resolveTimetableContext(store, '计算机2班今天有什么课', NOW).className).toBe('计算机2班')
     expect(resolveTimetableContext(store, '今天有什么课', NOW).className).toBe('计算机1班')
     const noWorkspace = { ...store, settings: { ...store.settings, workspaceClass: '' } }
-    expect(resolveTimetableContext(noWorkspace, '今天有什么课', NOW).needsClass).toBe(true)
+    const ambiguous = resolveTimetableContext(noWorkspace, '今天有什么课', NOW)
+    expect(ambiguous.needsClass).toBe(true)
+    expect(ambiguous.classOptions).toEqual(['计算机1班', '计算机2班'])
   })
 
   it('今天下午只取下午节次，并按周次过滤单双周', () => {

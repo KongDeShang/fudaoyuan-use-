@@ -101,6 +101,7 @@ export function resolveTimetableContext(store, question, now = new Date()) {
     else if (classes.length === 1) className = classes[0]
   }
   if (explicit?.ambiguous) classOptions = explicit.ambiguous
+  else if (!className && classes.length) classOptions = classes.slice(0, 5)
   const term = matchTerm(q)
     || (/这学期|本学期/.test(q) ? text(store?.settings?.semesterLabel) : '')
     || currentTermOf('timetable', store?.timetable, store?.settings?.semesterLabel)

@@ -36,6 +36,13 @@
             <span class="backup-status__text">{{ backupState.text }}</span>
           </div>
 
+          <div class="import-center-entry">
+            <span>学生、成绩、课表、奖助等栏目需要批量录入？</span>
+            <el-button link type="primary" @click="router.push('/import-center')">
+              打开批量导入中心
+            </el-button>
+          </div>
+
           <!-- 更新前备份（批次六 · 8a）：安装更新之前应用会自动留一份，
                新版本有问题时可以一键回到更新之前。 -->
           <div v-if="isElectronMode" class="pre-update-line">
@@ -114,7 +121,6 @@
               <div class="data-actions data-actions--grid">
                 <el-button @click="exportEncryptedData"><el-icon><Lock /></el-icon> 导出加密备份</el-button>
                 <el-button @click="downloadTemplate"><el-icon><Document /></el-icon> 下载导入模板</el-button>
-                <el-button @click="router.push('/import-center')"><el-icon><Upload /></el-icon> 批量导入中心</el-button>
                 <el-button :disabled="!isElectronMode" @click="exportDiagnosticsInfo"><el-icon><FirstAidKit /></el-icon> 导出运行报告</el-button>
               </div>
 
@@ -380,6 +386,16 @@ defineEmits(['update:demoMode', 'update:logsRetentionDays'])
 .card-badge--danger { color: var(--danger-ink); background: var(--danger-soft); }
 
 .form-tip { font-size: 12px; color: var(--text-3); margin-top: 6px; line-height: 1.6; }
+
+.import-center-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
 
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 /* 卡面那两个动词（备份到文件 / 从文件恢复）：并排等宽、按钮本身大一号 ——

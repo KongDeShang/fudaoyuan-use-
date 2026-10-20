@@ -374,7 +374,7 @@ export function buildTimetable(store, opts = {}) {
         steps: [...steps, { role: 'observation', text: '课表里没有有效学分', ok: false }]
       }
     }
-    const lines = [`${ctx.className}${ctx.term ? ` · ${ctx.term}` : ''}：共 ${r.total} 学分，包含 ${r.courses.length} 门课。`]
+    const lines = [`${ctx.className}${ctx.term ? ` · ${ctx.term}` : ''}：共 ${r.total} 学分，已录入学分的 ${r.courses.length} 门课。`]
     if (r.courses.length) lines.push(r.courses.map(c => `${c.course} ${c.credit} 学分`).join('；'))
     if (r.conflicts.length) {
       lines.push(`有 ${r.conflicts.length} 门课同一学期出现不同学分，暂不计入总数：${r.conflicts.map(c => c.course).join('、')}。`)
