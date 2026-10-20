@@ -68,12 +68,10 @@ describe('AI 回答长度偏好', () => {
     expect(src).toContain('详细')
   })
 
-  it('对话输入区也能切换回答长度', () => {
+  it('输入区保持极简：回答长度只在设置页切换，不再堆在输入框上方', () => {
     const src = readFileSync(join(root, '../src/renderer/src/components/ai/AiChatPanel.vue'), 'utf8')
-    expect(src).toContain('cycleAnswerLength')
-    expect(src).toContain('answerLengthLabel')
-    expect(src).toContain('回答长度')
-    expect(src).toContain('快答')
-    expect(src).toContain('细看')
+    expect(src).not.toContain('cycleAnswerLength')
+    expect(src).not.toContain('answerLengthLabel')
+    expect(src).not.toContain('chat-input__length')
   })
 })

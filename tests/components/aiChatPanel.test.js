@@ -188,12 +188,13 @@ describe('AiChatPanel：空回答的“换个说法”', () => {
   })
 })
 
-describe('AiChatPanel：上下文与状态闭环', () => {
-  it('当前范围胶囊在输入区上方可见', async () => {
+describe('AiChatPanel：输入区与状态闭环', () => {
+  it('输入区只保留一个圆角输入框，不再显示范围文字', async () => {
     messages.value = [{ ...MSG }]
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
-    expect(w.find('.chat-input .chat-context').exists()).toBe(true)
+    expect(w.find('.chat-input .chat-composer').exists()).toBe(true)
+    expect(w.find('.chat-input .chat-context').exists()).toBe(false)
   })
 
   it('失败或部分结果不再叠加下一步建议和档位块', async () => {

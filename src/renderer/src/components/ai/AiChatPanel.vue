@@ -10,21 +10,7 @@
          包一层而不是给 .chat-messages / .chat-input 各写一遍 max-width：
          分两处写时，输入区那条 border-top 只跨 820，滚动条也会从面板右缘跳到 820 处。 -->
     <div class="chat-inner">
-      <!-- 「回答由本机数据算出」这句**整页只说一次**，就这里。
-           它以前印在**每一条**回答的头上（.ans-label 里那行字），翻十轮就读十遍，
-           而这件事是"这个助手整体的性质"，不是单条答案的信息。
-           放面板里而不是 Ai.vue 的页头：同一个面板还会以 `<AiChatPanel compact />`
-           出现在右下角抽屉里（440px），放页头的话抽屉那边就成了"每条标识都删了、
-           却一句解释也没有"。也**常驻**（不跟欢迎块 `v-if="!messages.length"` 走）——
-           重开的会话没有欢迎块，那句说明就没了。
-           批次八加了「连接外部网络」开关之后加了"默认"两个字：问答本身确实
-           一次网都不发（这是「本机数据算出」的含义，也是下面这些开关管不着的地方），
-           但"这个程序绝不联网"从今往后不再是**无条件**为真 —— 下载模型那四件事
-           可以联网，只是默认关着。**不要给它加 v-if**：它就是那句"整页只说一次"的
-           常驻说明，条件渲染会让重开的会话里这句话消失。 -->
-      <div class="chat-authority-note">
-        <el-icon><Lock /></el-icon>
-        <span>回答都由本机数据算出，默认不联网、不上传</span>
+      <div class="chat-toolbar">
         <el-button
           link
           size="small"
@@ -674,71 +660,34 @@
 
     <!-- 输入区 -->
     <div class="chat-input">
-      <!-- 当前工作范围：放在输入框上方，用户打字时能直接看到 AI 会按哪个班/学期理解。 -->
-      <div class="chat-context">
-        <span class="chat-context__label">当前范围</span>
-        <button
-          v-if="hasClassScope"
-          type="button"
-          class="chat-context__class"
-          title="切回全部班级"
-          @click="clearWorkspaceClass"
-        >{{ workspaceClass }}</button>
-        <span v-else class="chat-context__class is-all">全部班级</span>
-        <span class="chat-context__sep">·</span>
-        <span class="chat-context__term">{{ workspaceSemester || '未设置学期' }}</span>
-        <span v-if="contextStudent" class="chat-context__student">· {{ contextStudent.name }}</span>
-        <button
-          v-if="lastTask"
-          type="button"
-          class="chat-context__continue"
-          :title="`继续：${lastTask.question}`"
-          @click="continueTask"
-        >继续上次</button>
-        <span class="chat-context__hint">AI 按这个范围理解「这个班 / 他」</span>
-      </div>
-      <div class="chat-input__status">
-        <button
-          type="button"
-          class="chat-input__length"
-          :aria-label="`回答长度：${answerLengthLabel}，点击切换`"
-          :title="`回答长度：${answerLengthLabel}，点击切换`"
-          @click="cycleAnswerLength"
-        >
-          <span class="chat-input__length-key">回答</span>
-          <span>{{ answerLengthLabel }}</span>
-        </button>
-        <span class="chat-input__right">
-          <span class="chat-input__model">{{ llmTag.text }}</span>
-          <span v-if="generating" class="chat-input__generating">正在生成…</span>
-        </span>
-      </div>
-      <el-input
-        ref="inputRef"
-        v-model="inputText"
-        type="textarea"
-        :rows="compact ? 1 : 2"
-        placeholder="输入问题… (Enter 发送)"
-        aria-label="给 AI 助手提问"
-        @keydown="handleKeydown"
-        :disabled="busy"
-      />
-      <div class="chat-input__actions">
-        <div class="chat-input__buttons">
-          <!-- 停止：只在真的有东西在生成时出现（模型规划 / 结论上屏 / 本地改写）。
-               它不等于"取消这一问" —— 结论通常已经算好，停止是让它立刻整段显示，
-               并把还在跑的本地改写真的中止掉。没有它之前，用户唯一的办法是
-               盯着一个禁用的发送按钮等完，慢机器上一等就是十几秒。 -->
-          <el-button v-if="generating" @click="onStop">
-            <el-icon><VideoPause /></el-icon> 停止
-          </el-button>
-          <el-button
-            type="primary"
+      <div class="chat-composer" :class="{ 'is-busy': busy }">
+        <el-input
+          ref="inputRef"
+          v-model="inputText"
+          type="textarea"
+          :rows="compact ? 1 : 2"
+          placeholder="问点什么…"
+          aria-label="给 AI 助手提问"
+          @keydown="handleKeydown"
+          :disabled="busy"
+        />
+        <div class="chat-composer__actions">
+          <button
+            v-if="generating"
+            type="button"
+            class="chat-composer__icon"
+            title="停止生成"
+            aria-label="停止生成"
+            @click="onStop"
+          ><el-icon><VideoPause /></el-icon></button>
+          <button
+            type="button"
+            class="chat-composer__send"
+            title="发送"
+            aria-label="发送"
             :disabled="!inputText.trim() || busy"
             @click="send()"
-          >
-            <el-icon><Promotion /></el-icon> 发送
-          </el-button>
+          ><el-icon><Promotion /></el-icon></button>
         </div>
       </div>
     </div>
@@ -763,14 +712,13 @@ import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
   messages, inputText, busy, noModel, activeTruncated, generating,
-  waitPhase, busySince, llmState, llmTag, liveThinking, liveAnswer, liveProgress,
+  waitPhase, busySince, llmState, liveThinking, liveAnswer, liveProgress,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
   stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession,
-  setAiContext, lastTask, continueLastTask
+  setAiContext
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
-import { getAnswerLength, setAnswerLength } from '../../utils/ai/answerLength'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { quickAsksFor, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { buildProactiveSuggestions, dismissSuggestion } from '../../utils/ai/proactiveSuggest'
@@ -812,21 +760,27 @@ function dismissProactive(id) {
 const workspace = useWorkspaceContext()
 const workspaceClass = workspace.className
 const workspaceSemester = workspace.semesterLabel
-const hasClassScope = workspace.hasClassScope
 /** 用户（辅导员）动画头像：按「设置 → 基本信息 → 性别」区分男女，默认男 */
 const userAvatar = computed(() => avatarFor(store.settings?.userGender))
 const messagesRef = ref(null)
 const inputRef = ref(null)
-const answerLength = ref(getAnswerLength())
-const answerLengthLabel = computed(() => ({
-  short: '快答',
-  standard: '标准',
-  detailed: '细看'
-})[answerLength.value] || '标准')
-function cycleAnswerLength() {
-  const order = ['short', 'standard', 'detailed']
-  const next = order[(order.indexOf(answerLength.value) + 1) % order.length]
-  answerLength.value = setAnswerLength(next)
+let keepComposerFocus = false
+
+function focusComposer() {
+  nextTick(() => {
+    const el = inputRef.value
+    if (el && typeof el.focus === 'function') el.focus()
+  })
+}
+
+function keepFocusWhile(pending) {
+  keepComposerFocus = true
+  return Promise.resolve(pending).finally(() => {
+    if (!busy.value && keepComposerFocus) {
+      keepComposerFocus = false
+      focusComposer()
+    }
+  })
 }
 const focusOpen = ref(false)
 const focusMsg = ref(null)
@@ -1233,6 +1187,10 @@ watch(busy, (v) => {
   } else if (waitClock) {
     clearInterval(waitClock)
     waitClock = null
+    if (keepComposerFocus) {
+      keepComposerFocus = false
+      focusComposer()
+    }
   }
 })
 
@@ -1273,16 +1231,6 @@ function ctx() {
   }
 }
 
-function clearWorkspaceClass() {
-  if (!hasClassScope.value) return
-  workspace.clearClassName()
-  ElMessage.success('已切回全部班级')
-}
-
-function continueTask() {
-  return continueLastTask(ctx())
-}
-
 /**
  * 打开档位对比页（系统浏览器）。答不上来时那条气泡和 noModel 提示都走这里。
  * 与设置页「升级档位」同一入口：打开产品推广页（GitHub Pages 上的 landing），
@@ -1312,13 +1260,13 @@ function goDownloadModel() {
 }
 
 function send() {
-  return sendMessage(inputText.value, ctx())
+  return keepFocusWhile(sendMessage(inputText.value, ctx()))
 }
 
 /** 意外失败的那条回答，重试 = 用当时那句原问题再问一次，用户不必重新输入。 */
 function retryMessage(msg) {
   if (!msg || !msg.question) return
-  return sendMessage(msg.question, ctx())
+  return keepFocusWhile(sendMessage(msg.question, ctx()))
 }
 
 /**
@@ -1348,7 +1296,7 @@ async function onStop() {
 }
 
 function ask(text) {
-  return quickAsk(text, ctx())
+  return keepFocusWhile(quickAsk(text, ctx()))
 }
 
 /* ── 换个视角（3c-3）───────────────────────────────────────────
@@ -1644,40 +1592,13 @@ async function openReport (msg) {
   flex: 1; min-height: 0; width: 100%; margin-inline: auto;
   display: flex; flex-direction: column}
 
-/* 「回答由本机数据算出，不联网、不上传」——整页一次（见模板顶部那段）。
-   刻意做得很轻：它是背景说明，不是提示条，不该跟内容抢注意力。
-   抽屉里（compact）只收字号与内边距，**不另写一句文案**。 */
-.chat-authority-note {
-  display: flex; align-items: center; gap: 5px;
-  padding: 8px 16px 0; font-size: 12px; color: var(--text-mute);
+/* 顶部只留一个搜索入口，不再放整页能力说明或范围提示。 */
+.chat-toolbar {
+  display: flex; justify-content: flex-end;
+  padding: 8px 16px 0;
 }
-.ai-panel--compact .chat-authority-note { padding: 6px 12px 0; font-size: 11px; }
-.chat-search-toggle { margin-left: auto; font-size: 12px; height: auto; padding: 0; }
-
-/* 当前工作范围：一行轻文字，不占一块卡片。 */
-.chat-context {
-  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
-  padding: 5px 16px 0; font-size: 12px; color: var(--text-3);
-}
-.ai-panel--compact .chat-context { padding: 4px 12px 0; font-size: 11px; }
-.chat-context__label { color: var(--text-mute); }
-.chat-context__class {
-  border: 0; padding: 0; background: transparent;
-  color: var(--accent); font: inherit; font-weight: 600;
-  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
-}
-.chat-context__class:hover { color: var(--text-1); }
-.chat-context__class.is-all { color: var(--text-2); cursor: default; text-decoration: none; }
-.chat-context__sep { color: var(--text-mute); }
-.chat-context__student { color: var(--text-2); }
-.chat-context__continue {
-  border: 0; padding: 0 2px; background: transparent;
-  color: var(--accent); font: inherit; font-size: 11px;
-  cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
-}
-.chat-context__continue:hover { color: var(--text-1); }
-.chat-context__continue:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
-.chat-context__hint { margin-left: auto; color: var(--text-mute); font-size: 11px; }
+.ai-panel--compact .chat-toolbar { padding: 6px 12px 0; }
+.chat-search-toggle { font-size: 12px; height: auto; padding: 0; }
 
 /* 对话内搜索条：一行输入 + 命中计数 + 跳转。宽度收窄到消息列同宽，
    不把整条面板撑满（compact 抽屉里尤其）。 */
@@ -2388,8 +2309,7 @@ async function openReport (msg) {
 }
 
 .chat-messages {
-  background-image: linear-gradient(180deg, var(--accent-soft), transparent 180px);
-  background-repeat: no-repeat;
+  background: transparent;
 }
 
 /* 短回答不套面板：只是正文 + 时间，不再像一只大气泡。 */
@@ -2441,17 +2361,12 @@ async function openReport (msg) {
   box-shadow: none;
 }
 
-/* 输入区只做更轻的一层，滚动时模糊半径不变。 */
-.chat-input {
-  background: var(--chat-glass-bg);
-  -webkit-backdrop-filter: var(--chat-glass-blur);
-  backdrop-filter: var(--chat-glass-blur);
-}
+/* 页面背景保持纯色；质感只放在输入框本体上。 */
+.chat-input { background: transparent; }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble,
-  .chat-msg--user .chat-msg__text,
-  .chat-input {
+  .chat-msg--user .chat-msg__text {
     background: var(--card-2);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -2560,42 +2475,72 @@ async function openReport (msg) {
 .chat-input {
   position: sticky;
   bottom: 0;
-  background: var(--bg, transparent);
-  border-top: 1px solid var(--line-2);
+  background: transparent;
+  border-top: 0;
   padding: 10px 0 14px;
 }
-.chat-input__status {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--text-mute);
-}
-.chat-input__length {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
+
+.chat-composer {
+  position: relative;
+  border-radius: 20px;
+  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card-2);
-  color: var(--text-2);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
+  box-shadow: 0 8px 28px rgba(24, 52, 110, .07), inset 0 1px 0 rgba(255, 255, 255, .65);
+  transition: border-color .18s ease, box-shadow .18s ease;
 }
-.chat-input__length-key { color: var(--text-mute); }
-.chat-input__length:hover { color: var(--accent); border-color: var(--accent-line); }
-.chat-input__length:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
-.chat-input__right { display: inline-flex; align-items: center; gap: 8px; }
-.chat-input__model { color: var(--text-3); }
-.chat-input__generating { color: var(--accent); }
-.ai-panel--compact .chat-input__status { margin-bottom: 4px; }
-.chat-input :deep(.el-textarea__inner) {
-  border-radius: var(--r-lg, 16px);
-  padding: 12px 16px;
+.chat-composer:focus-within {
+  border-color: var(--accent-line);
+  box-shadow: 0 10px 32px rgba(24, 52, 110, .10), 0 0 0 3px var(--accent-soft);
+}
+.chat-composer.is-busy { opacity: .88; }
+.chat-composer__actions {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.chat-composer__icon,
+.chat-composer__send {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 0;
+  cursor: pointer;
+  transition: background .16s ease, opacity .16s ease;
+}
+.chat-composer__icon {
+  color: var(--text-2);
+  background: var(--card-2);
+}
+.chat-composer__send {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.chat-composer__send:hover:not(:disabled) { filter: brightness(1.04); }
+.chat-composer__icon:hover { background: var(--line-2); }
+.chat-composer__send:disabled {
+  opacity: .36;
+  cursor: default;
   box-shadow: none;
-  border: 1px solid var(--line, rgba(0,0,0,.08));
+}
+.chat-input :deep(.el-textarea__inner) {
+  min-height: 54px;
+  border-radius: 20px;
+  padding: 13px 84px 13px 16px;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  color: var(--text-1);
+  line-height: 1.55;
 }
 .chat-input :deep(.el-textarea__inner:focus) {
-  border-color: var(--accent, #2563eb);
+  border: 0;
   box-shadow: none;
 }
 

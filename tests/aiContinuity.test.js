@@ -61,9 +61,9 @@ describe('继续上次与慢响应接线', () => {
     expect(session).toContain('contextLines(aiContext)')
   })
 
-  it('面板只在有上一轮任务时露出「继续上次」', () => {
-    expect(panel).toContain('v-if="lastTask"')
-    expect(panel).toContain('继续上次')
-    expect(panel).toContain('continueLastTask')
+  it('极简输入区不再塞「继续上次」，会话连续性由会话层保留', () => {
+    expect(panel).not.toContain('v-if="lastTask"')
+    expect(panel).not.toContain('继续上次')
+    expect(session).toContain('continueLastTask')
   })
 })

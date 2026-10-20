@@ -47,8 +47,9 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(panel).toContain('backdrop-filter: var(--chat-glass-blur)')
     expect(panel).toContain('-webkit-backdrop-filter: var(--chat-glass-blur)')
     expect(panel).toContain('@supports not ((backdrop-filter: blur(1px))')
-    // 3 个磨砂层，每层各写标准属性与 -webkit- 前缀，共 6 行。
-    expect((panel.match(/backdrop-filter: var\(--chat-glass-blur\)/g) || []).length).toBe(6)
+    // v2.8 起输入框改为实色圆角控件；消息气泡仍保留磨砂层。
+    expect((panel.match(/backdrop-filter: var\(--chat-glass-blur\)/g) || []).length)
+      .toBeGreaterThanOrEqual(4)
     expect(panel).not.toMatch(/\.ans-card[^}]*backdrop-filter/)
   })
 

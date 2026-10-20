@@ -66,12 +66,11 @@ describe('AI 上下文接线', () => {
   const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
   const session = read('src/renderer/src/utils/ai/chatSession.js')
 
-  it('输入区上方显示当前范围，并可切回全部班级', () => {
-    expect(panel).toContain('chat-context')
-    expect(panel.indexOf('class="chat-input"')).toBeLessThan(panel.indexOf('class="chat-context"'))
-    expect(panel).toContain('clearWorkspaceClass')
-    expect(panel).toContain('AI 按这个范围理解')
+  it('输入区不再堆叠范围文字，但上下文仍会交给会话层', () => {
+    expect(panel).not.toContain('class="chat-context"')
+    expect(panel).not.toContain('AI 按这个范围理解')
     expect(panel).toContain('useWorkspaceContext')
+    expect(panel).toContain('className: workspaceClass.value')
   })
 
   it('发问时把上下文交给会话层，会话层在规则/模型前做指代消解', () => {

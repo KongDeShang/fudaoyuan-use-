@@ -39,31 +39,16 @@ function templateOf (src) {
 }
 const TPL = templateOf(PANEL_SRC)
 
-describe('「本机数据算出」：整页只说一次', () => {
-  it('模板里恰好出现一次（现在是细条那一句；改之前是 2 次、且一条消息一遍）', () => {
-    expect((TPL.match(/本机数据算出/g) || []).length).toBe(1)
+describe('页面级说明已删除，只留必要工具', () => {
+  it('不再显示“回答都由本机数据算出”整页说明', () => {
+    expect(TPL).not.toContain('本机数据算出')
+    expect(TPL).not.toContain('默认不联网、不上传')
+    expect(PANEL_SRC).not.toContain('chat-authority-note')
   })
 
-  it('那一次在**顶部细条**里，而且排在消息列表与 v-for 之前', () => {
-    const i = TPL.indexOf('本机数据算出')
-    const strip = TPL.indexOf('chat-authority-note')
-    const list = TPL.indexOf('class="chat-messages"')
-    const loop = TPL.indexOf('v-for="msg in messages"')
-    expect(strip).toBeGreaterThan(-1)
-    expect(i).toBeGreaterThan(strip)
-    expect(i, '跑到消息列表后面去了').toBeLessThan(list)
-    expect(i, '还在每条消息里印着（这就是要修的那个东西）').toBeLessThan(loop)
-  })
-
-  it('细条是**常驻**的（不能跟着欢迎块一起消失：重开的会话没有欢迎块）', () => {
-    const start = TPL.indexOf('chat-authority-note')
-    const block = TPL.slice(start, TPL.indexOf('</div>', start))
-    expect(block).not.toContain('v-if')
-  })
-
-  it('细条只有一处、且锁图标也只有一处（删字不删图标会留一个没语义的锁）', () => {
-    expect((PANEL_SRC.match(/class="chat-authority-note"/g) || []).length).toBe(1)
-    expect((PANEL_SRC.match(/<Lock/g) || []).length).toBe(1)
+  it('对话搜索仍然保留，且只保留一个搜索入口', () => {
+    expect(TPL).toContain('class="chat-toolbar"')
+    expect((TPL.match(/chat-search-toggle/g) || []).length).toBe(1)
   })
 })
 
