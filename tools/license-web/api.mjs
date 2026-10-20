@@ -210,11 +210,15 @@ export function apiIssue(ctx, p = {}) {
     made.push({ ...m, at })
   }
 
+  // 购买人（web 简化表单）→ 写入 customerId 字段；兼容 CLI 的客户编号
+  const customerId = String(p.customerId || p.buyer || '').trim()
+  const orderId = String(p.orderId || '').trim()
+
   const entries = made.map(m => ({
     t: 'issue', batch, lic: m.payload.lic, kid: 'k1',
     tier: m.payload.tier, exp: m.payload.exp, seat: m.payload.seat,
     iss: m.payload.iss, iat: m.payload.iat, ver: m.payload.ver,
-    customerId: String(p.customerId || '').trim(), orderId: String(p.orderId || '').trim(),
+    customerId, orderId,
     note: String(p.note || '').trim(), code: m.code, actor: ACTOR, at
   }))
   const written = appendLedger(ctx.ledgerDir, FILES.licenses, entries)

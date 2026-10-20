@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
+import { mkdtempSync } from 'node:fs'
 
 import {
   apiHealth, apiKeys, apiSummary, apiListCustomers, apiAddCustomer,
@@ -156,6 +157,18 @@ describe.skipIf(!paired)('签发与台账', () => {
       .toThrowError(/YYYY-MM-DD/)
     expect(() => apiIssue(ctx, { tier: 'standard', exp: '2020-01-01', count: 1 }))
       .toThrowError(/早于今天/)
+  })
+
+  it('购买人字段：buyer 写入 customerId（web 简化表单路径，独立目录不污染共享 ctx）', () => {
+    const iso = mkdtempSync(path.join(os.tmpdir(), 'lw-buyer-'))
+    const myCtx = { ledgerDir: iso }
+    const r = apiIssue(myCtx, { tier: 'standard', exp: '2027-12-31', count: 1, buyer: '机械学院 苏老师', note: '种子期' })
+    expect(r.ok).toBe(true)
+    const { records } = readLedger(myCtx.ledgerDir, FILES.licenses)
+    const ev = records.filter(x => x.t === 'issue').pop()
+    expect(ev.customerId).toBe('机械学院 苏老师')
+    expect(ev.note).toBe('种子期')
+    expect(ev.orderId).toBe('')
   })
 
   it('筛选：status / tier / customer / 码前缀', () => {
