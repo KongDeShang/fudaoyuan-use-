@@ -34,9 +34,8 @@ describe('设置页：设置中心布局', () => {
   })
 
   it('个人与安全使用非对称双列 Bento，窄屏回落单列', () => {
-    expect(settings).toMatch(/\.settings-pane--profile\s*\{[^}]*grid-template-columns:\s*repeat\(2/)
-    expect(settings).toContain("'profile lock'")
-    expect(settings).toContain("'class semester'")
+    expect(settings).toMatch(/\.settings-pane--profile\s*\{[^}]*columns:\s*2/)
+    expect(settings).toContain('break-inside: avoid')
     expect(settings).toMatch(/activeSettingsTab === 'profile'[^>]*settings-pane--profile/)
   })
 
