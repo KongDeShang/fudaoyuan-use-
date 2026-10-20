@@ -15,6 +15,7 @@
  */
 import { termOf } from './term'
 import { normalizeCourseName } from './timetableQuery'
+import { buildCourseIndex, findCourseForScore } from './courseModel'
 
 /**
  * @param {{
@@ -49,5 +50,34 @@ export function buildTimetableCreditResolver({
     const term = termOf('scores', score, fallbackTerm)
     const values = index.get(`${className}\u0001${term}\u0001${course}`)
     return values && values.size === 1 ? [...values][0] : null
+  }
+}
+
+/**
+ * 课程主数据学分解析器。
+ *
+ * 只认 courseId，或"学期 + 课程名/代码"的唯一匹配。旧成绩仍可在
+ * `computeScoreStats` 里回退到自身学分与课表；这里不猜冲突课程。
+ */
+export function buildCourseCreditResolver(courses) {
+  const index = buildCourseIndex(courses)
+  return function resolveCourseCredit(score) {
+    const course = findCourseForScore(index, score)
+    if (!course) return null
+    const credit = Number(course.credit)
+    return Number.isFinite(credit) && credit > 0 ? credit : null
+  }
+}
+
+/**
+ * 全站推荐的组合解析器：课程 > 旧成绩 > 课表 > 1。
+ *
+ * `computeScoreStats` 接收 `courseCreditResolver` 与 `creditResolver` 两个入口，
+ * 这样既能让课程学分覆盖旧成绩，又能保持旧测试与旧调用方的兼容。
+ */
+export function buildCreditResolvers({ courses = [], timetable = [], classOf = () => '', fallbackTerm = '' } = {}) {
+  return {
+    courseCreditResolver: buildCourseCreditResolver(courses),
+    creditResolver: buildTimetableCreditResolver({ timetable, classOf, fallbackTerm })
   }
 }

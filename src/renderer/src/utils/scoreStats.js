@@ -23,6 +23,7 @@
  * 靠除法自动转数字侥幸是对的，但同一条数据用两套隐式规则迟早会分叉。
  */
 import { matchTerm, termRank } from './term'
+import { normalizeCourseName } from './courseModel'
 
 /**
  * 把可能是字符串的分数转成数字。
@@ -72,8 +73,13 @@ function ownCreditOf(record) {
  * 成绩学分：自带 > resolver（课表） > 1。
  * @param {Object} record
  * @param {(record:Object)=>number|null} [creditResolver]
+ * @param {(record:Object)=>number|null} [courseCreditResolver]
  */
-function resolvedCreditOf(record, creditResolver) {
+function resolvedCreditOf(record, creditResolver, courseCreditResolver) {
+  // 课程主数据优先。旧成绩自己带的那份 credit 可能来自导入/课表，一旦绑定
+  // 课程就必须让位，否则"改一次课程学分、全站生效"做不到。
+  const fromCourse = typeof courseCreditResolver === 'function' ? toNum(courseCreditResolver(record)) : NaN
+  if (Number.isFinite(fromCourse) && fromCourse > 0) return fromCourse
   const own = ownCreditOf(record)
   if (own !== null) return own
   const fromTimetable = typeof creditResolver === 'function' ? toNum(creditResolver(record)) : NaN
@@ -330,20 +336,24 @@ export function latestOf(list) {
  * 上下相邻的两个格子自相矛盾。
  *
  * @param {Object[]} list 成绩记录（score / fullScore / credit 可能是字符串）
- * @param {{creditResolver?: (record:Object)=>number|null}} [options]
+ * @param {{creditResolver?: (record:Object)=>number|null, courseCreditResolver?: (record:Object)=>number|null}} [options]
  * @returns {{
  *   count: number, sum: number, avg: number|null,
  *   passRate: number, gpa: number|null,
  *   failingCount: number, failingSubjects: string
  * }}
  */
-export function computeScoreStats(list, { creditResolver } = {}) {
+export function computeScoreStats(list, { creditResolver, courseCreditResolver } = {}) {
   const records = Array.isArray(list) ? list : []
 
   // 按科目分组（同一科目可能有首考/补考/重修多条记录）
   const bySubject = new Map()
   records.forEach(r => {
-    const key = r.subject || r.course || '未知'
+    // 已绑定课程的记录按 courseId 聚合：同一门课在导入表里可能写成
+    // 「高等数学（一）」和「高等数学(一)」，不能因为显示名不同被当成两科。
+    const key = r.courseId
+      ? `course:${r.courseId}`
+      : (normalizeCourseName(r.subject || r.course) || '未知')
     if (!bySubject.has(key)) bySubject.set(key, [])
     bySubject.get(key).push(r)
   })
@@ -358,7 +368,7 @@ export function computeScoreStats(list, { creditResolver } = {}) {
   let failingCount = 0
   const failingSubjects = []
   for (const r of latest) {
-    const credit = resolvedCreditOf(r, creditResolver)
+    const credit = resolvedCreditOf(r, creditResolver, courseCreditResolver)
     sum += toNum(r.score) * credit
     credits += credit
     gpaSum += scoreToGpa(r.score) * credit

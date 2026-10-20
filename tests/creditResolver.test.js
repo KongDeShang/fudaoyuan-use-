@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTimetableCreditResolver } from '../src/renderer/src/utils/creditResolver.js'
+import { buildTimetableCreditResolver, buildCourseCreditResolver } from '../src/renderer/src/utils/creditResolver.js'
 import { computeScoreStats, avgOfStudents } from '../src/renderer/src/utils/scoreStats.js'
 
 const TERM = '2025-2026学年第一学期'
@@ -74,5 +74,27 @@ describe('成绩学分回退课表', () => {
     expect(one.avg).toBe(86)
     const avg = avgOfStudents(scores, { creditResolver: resolve })
     expect(avg).toBe(86)
+  })
+})
+
+describe('课程主数据学分', () => {
+  it('课程学分优先于成绩自带学分与课表', () => {
+    const resolveCourse = buildCourseCreditResolver([
+      { id: 'c1', name: '高等数学（一）', term: TERM, credit: 4 }
+    ])
+    const resolveTimetable = resolverOf(fixture())
+    const stats = computeScoreStats([
+      { studentName: '张三', subject: '高等数学（一）', term: TERM, score: 90, credit: 2 }
+    ], { courseCreditResolver: resolveCourse, creditResolver: resolveTimetable })
+    expect(stats.avg).toBe(90)
+    expect(stats.count).toBe(1)
+  })
+
+  it('课程无法匹配时继续回退旧成绩和课表', () => {
+    const resolveCourse = buildCourseCreditResolver([])
+    const resolveTimetable = resolverOf(fixture())
+    const score = { studentName: '张三', subject: '高等数学（一）', term: TERM, score: 90 }
+    expect(resolveCourse(score)).toBe(null)
+    expect(computeScoreStats([score], { creditResolver: resolveTimetable }).avg).toBe(90)
   })
 })
