@@ -46,7 +46,7 @@ import { STUDENT_COLLECTIONS } from '../studentDataHealth'
  *   dorm?:Array, policy?:Array, alumni?:Array, timetable?:Array, node?:Array}} RagStore
  */
 
-/** RAG 只在带真实推理能力的档位走（plus Qwen3-4B / strong Qwen3-8B）；0.5B 仍只润色 */
+/** RAG 只在带真实推理能力的档位走（plus Qwen3-4B / strong Qwen3-8B）；旧最小档只润色 */
 const RAG_TIERS = new Set(['plus', 'strong'])
 
 /** 每个集合最多塞进上下文几条记录（token 预算：片段是给模型"读"的，不是全文备份） */

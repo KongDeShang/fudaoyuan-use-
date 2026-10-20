@@ -139,7 +139,7 @@ let modelInfo = null
  * 第 2 条把"姓名、班级"与数字并列，是本项目相对徐工的一处**刻意加强**：
  * 徐工的结论是设备型号/数值密集（"78.5 分""5 天"），数字白名单能兜住绝大部分幻觉；
  * 而辅导员场景是**中文姓名 + 班级名密集**（"计算机1班""张伟"），这两类都不在
- * verifyNumbersSubset 的覆盖范围内 —— 0.5B 完全可能把"计算机1班"写成"计算机2班"，
+ * verifyNumbersSubset 的覆盖范围内 —— 较小模型完全可能把"计算机1班"写成"计算机2班"，
  * 且数字校验、形状校验全过。prompt 层拦不住全部，但这是成本最低的一道。
  */
 const SYSTEM_PROMPT = [
@@ -684,7 +684,7 @@ async function runSelfVerify() {
         result.state = 'failed'
         result.error = r.error || '生成失败'
       } else {
-        // 清洗 0.5B 常见序号化输出（(1)(2)… / 要点X… / 编号循环），再校验数字不变量
+        // 清洗小模型常见的序号化输出（(1)(2)… / 要点X… / 编号循环），再校验数字不变量
         const text = normalizeNarrated(r.text)
         const src = new Set((conclusion.match(/-?\d+(?:\.\d+)?/g) || []))
         const gen = new Set((text.match(/-?\d+(?:\.\d+)?/g) || []))
@@ -692,7 +692,7 @@ async function runSelfVerify() {
         result.state = 'ready'
         // ok = 链路健康（加载 + 非空生成），是安装验收口径
         result.ok = text.length > 0
-        // faithful = 数字保真（尽力而为；0.5B 偶发幻觉时由叙述层自动回退，不阻断产品）
+        // faithful = 数字保真（尽力而为；小模型偶发幻觉时由叙述层自动回退，不阻断产品）
         result.faithful = violated.length === 0
         result.text = text
         if (!result.ok) result.error = '生成文本为空'
@@ -738,7 +738,7 @@ function normalizeNarrated(text) {
     .trim()
 }
 
-/** 压缩 0.5B 常见的循环重复输出：找到首个长句的第二次出现位置并截断 */
+/** 压缩小模型常见的循环重复输出：找到首个长句的第二次出现位置并截断 */
 function dedupeLoop(text) {
   const t = String(text || '').trim()
   if (t.length <= 60) return t

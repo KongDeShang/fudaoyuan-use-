@@ -475,7 +475,7 @@ export function runModelQuery(raw, store, opts = {}) {
  * 一旦与 schema 分叉，模型就会照着过期的表写，然后被校验层拒绝，
  * 表现为"模型老是答不上来"，而真因是这份提示词过期了。
  *
- * 小模型（0.5B）上下文只有 1024，所以只列**字段名与类型**，不列中文标签、
+ * 小模型上下文只有 1024，所以只列**字段名与类型**，不列中文标签、
  * 不列枚举值，尽量短。
  */
 export function buildQueryPrompt(question, history = []) {

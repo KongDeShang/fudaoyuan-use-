@@ -656,7 +656,7 @@ export function getTimeStr() {
  *
  * 主位的判据其实是"**这一段过了核对没有**"：走到调换那一步的人话，已经过完叙述层那三道
  * 校验（数字 / 形状 / 实体）—— 没改数字、没编人，才轮得到它当正文。
- * 档位下限只是**兜底**：0.5B（basic）实测会把并列句的意思改反，所以不放开；
+ * 档位下限只是**兜底**：较小模型实测会把并列句的意思改反，所以不放开；
  * 4B（plus）与 8B（strong）放开。这个常量是留给**实测后调**的（见交互改进建议 §十二）。
  */
 const HUMAN_PRIMARY_TIERS = ['plus', 'strong']
@@ -785,7 +785,7 @@ export async function tryModelQuery(question, history = []) {
  *
  * 与 tryModelQuery 同一契约：任一环节不过返回 null，调用方接着走 help，不硬答。
  * 开关沿用「AI 思考」（agentPriorityEnabled）—— 不新增设置项；
- * 档位只放 4B/8B（0.5B 只会简单句，聊不好，与 HUMAN_PRIMARY_TIERS 同口径）。
+ * 档位只放 4B/8B（更小的模型只会简单句，聊不好，与 HUMAN_PRIMARY_TIERS 同口径）。
  */
 const CASUAL_CHAT_TIERS = ['plus', 'strong']
 /** 问句含这些词 → 当数据问题处理，不让模型自由发挥（模型没有本机数据，答了就是编）。
@@ -1307,7 +1307,7 @@ const MODEL_PLAN_NOTE = ''
 /**
  * 当前挡位是否带 `plan` 能力（plus 4B / strong 8B）。
  * 从 listModels 的 capabilities 如实读取 —— 挡位表怎么声明，这里就怎么用；
- * 0.5B（light）只有 narrate，不会走到规划层。
+ * 旧最小档只有 narrate，不会走到规划层。
  */
 export async function currentTierHasPlan() {
   try {
@@ -1380,7 +1380,7 @@ function agentPriorityEnabled() {
  * 三道刹车在 agentLoop（步数 / 重复动作 / 观察预算），答案过双轨核对器（agentBridge），
  * 核对不过就交出**工具观察原文** —— 不会拿模型编的话糊弄人。
  *
- * 两层门都过了才跑：**档位**（增强档 4B / 强力档 8B 会自动尝试，轻量档 0.5B 不具备
+ * 两层门都过了才跑：**档位**（增强档 4B / 强力档 8B 会自动尝试，更小的档位不具备
  * 规划能力）与**引擎状态**（没就绪就别空转）。任一环节不过都返回 null，调用方接着往下走，
  * 与 tryModelPlan / tryModelQuery 的契约一致。
  */
@@ -2006,7 +2006,7 @@ export async function sendMessage(text, opts = {}) {
     const kind = tierGapKind(mState)
     // 上下文多带一个"本机当前装的是哪一档模型"：**它就是"该去下载还是该升级"的判据**
     // （见 answerBuilders.tierGapRemedy）。不传它的后果是真实的指错路 ——
-    // 一个装了轻量档、档位本来就够的用户，会被劝去"升级到专业版"。
+    // 一个装了较小模型、档位本来就够的用户，会被劝去"升级到专业版"。
     const gapCtx = {
       tierId: opts.tierId,
       tierLabel: opts.tierLabel,
@@ -2113,7 +2113,7 @@ export async function sendMessage(text, opts = {}) {
     /**
      * 叙述层（本地模型润色）的状态：`none` | `running` | `done`。
      * 与 `content`（润色文本）**只由 narrateMessage 写**，且**永不覆盖 authority** ——
-     * 两块并列显示，理由见 narrate.js 顶部（0.5B 会把并列句意思改反，校验拦不住）。
+     * 两块并列显示，理由见 narrate.js 顶部（小模型会把并列句意思改反，校验拦不住）。
      * `running` 是临时态，**不落盘**（见 conversation.js 的白名单），
      * 否则关窗那一刻正好在生成，读回来就是一颗"永远在润色"的定时状态。
      */
@@ -2286,7 +2286,7 @@ export async function sendMessage(text, opts = {}) {
 
   /**
    * ③ 叙述层：**在权威结论上屏之后**才动。顺序是刻意的，两条都不能反 ——
-   *   · 它慢（0.5B 纯 CPU 一次数秒），挡在答案前面就是把"秒回"换成"盯着转圈等模型"，
+   *   · 它慢（小模型纯 CPU 一次数秒），挡在答案前面就是把"秒回"换成"盯着转圈等模型"，
    *     而模型这一层本来就只是锦上添花；
    *   · 先上屏再润色，结果回来只往同一个气泡里补一块，位置不跳。
    * 所以这里**不 await**：润色是后台事，输入框此刻已经恢复可用了。
@@ -2371,7 +2371,7 @@ export async function narrateMessage(msg, answer) {
     // 人话占主位：档位够就把**这一段人话**当正文，原来的结论收进"看具体数字"。
     //
     // 两条都满足才换：① 这段过了叙述层三道校验（能走到这里就说明过了）；
-    // ② 档位在下限之上（0.5B 会把并列句意思改反）。
+    // ② 档位在下限之上（小模型会把并列句意思改反）。
     // 复制 / 导出 / 报告页仍然读 `authority`（原始结论）—— 那条铁律没变。
     if (humanPrimaryTier(await currentModelTierId())) {
       msg.originalShown = msg.shown
