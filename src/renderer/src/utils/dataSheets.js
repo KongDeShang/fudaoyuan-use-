@@ -35,6 +35,14 @@ import { dayValue, periodValue } from './schedule'
 import { buildScheduleGrid } from './scheduleGrid'
 import { termOptions, termsInUse } from './term'
 import {
+  ZONGCE_GRADES, ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX,
+  COMP_LEVELS, COMP_GRADES, COMP_CLASSES, COMP_WORK_TYPES, AUTHOR_ORDERS, COMP_STATUS
+} from './constants/status'
+import {
+  HONOR_TYPES, honorLevelOptions, SINGLE_SCHOLARSHIP_TYPES,
+  FINANCE_TYPES, financeLevelOptions, POVERTY_BASIS, FINANCE_STATUS
+} from './constants/school'
+import {
   currentPeriod, periodKeys, periodKeyOf, periodLabel, periodStartDate,
   pendingStudentsOf, psychGranularity
 } from './psychPeriod'
@@ -556,6 +564,296 @@ function validateDiscipline(rec) {
   return null
 }
 
+const STUDENT_LINK_ALIASES = {
+  studentNo: ['学号', '学生学号', '学籍号', '学生编号'],
+  studentName: ['姓名', '学生姓名', '学生']
+}
+
+function normalizeStringRecord(raw) {
+  const out = {}
+  for (const [k, v] of Object.entries(raw || {})) {
+    out[k] = typeof v === 'string' ? v.trim() : v
+  }
+  return out
+}
+
+function numericField(out, key) {
+  if (!(key in out)) return
+  const raw = String(out[key] ?? '').trim()
+  if (!raw) { out[key] = ''; return }
+  out[key] = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw
+}
+
+function validDateString(value) {
+  const s = String(value || '').trim()
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (!m) return false
+  const d = new Date(`${s}T00:00:00`)
+  return d.getFullYear() === Number(m[1]) && d.getMonth() + 1 === Number(m[2]) && d.getDate() === Number(m[3])
+}
+
+const ZONGCE_ALIASES = {
+  ...STUDENT_LINK_ALIASES,
+  term: ['学期', '综测学期'],
+  total: ['总分', '综测总分'],
+  grade: ['等级', '综测等级'],
+  rank: ['排名', '名次'],
+  moral: ['思想品德'],
+  academic: ['学业水平'],
+  physical: ['体育健康'],
+  aesthetic: ['美育素养'],
+  labor: ['劳动实践'],
+  innovation: ['创新实践'],
+  notes: ['备注', '说明']
+}
+
+const ZONGCE_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001', required: true },
+  { key: 'studentName', label: '姓名', example: '张三' },
+  { key: 'term', label: '学期', example: '2025-2026学年第一学期', required: true },
+  { key: 'total', label: '总分', example: '86', required: true },
+  { key: 'grade', label: '等级', example: '良好' },
+  { key: 'rank', label: '排名', example: '3' },
+  ...ZONGCE_DIMENSIONS.map(d => ({ key: d.key, label: d.label, example: '', required: false })),
+  { key: 'notes', label: '备注', example: '' }
+]
+
+function normalizeZongce(raw) {
+  const out = normalizeStringRecord(raw)
+  for (const key of ['total', 'rank', ...ZONGCE_DIMENSIONS.map(d => d.key)]) numericField(out, key)
+  out.id = out.id || uid('zc')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+function validateZongce(rec) {
+  if (!String(rec.term || '').trim()) return '没有学期'
+  if (rec.total === '' || rec.total == null) return '没有总分'
+  if (typeof rec.total !== 'number') return `总分「${rec.total}」不是数字`
+  if (rec.total < 0 || rec.total > ZONGCE_TOTAL_MAX) return `总分要在 0~${ZONGCE_TOTAL_MAX} 之间`
+  if (rec.grade && !ZONGCE_GRADES.includes(rec.grade)) return `等级「${rec.grade}」不认识`
+  if (rec.rank !== '' && rec.rank != null && typeof rec.rank !== 'number') return `排名「${rec.rank}」不是数字`
+  for (const dim of ZONGCE_DIMENSIONS) {
+    const v = rec[dim.key]
+    if (v === '' || v == null) continue
+    if (typeof v !== 'number') return `${dim.label}「${v}」不是数字`
+    if (v < 0 || v > dim.max) return `${dim.label}要在 0~${dim.max} 之间`
+  }
+  return null
+}
+
+const FINANCE_ALIASES = {
+  ...STUDENT_LINK_ALIASES,
+  type: ['资助类型', '类型', '奖助类型'],
+  level: ['等级', '档次', '类别'],
+  basis: ['认定依据', '依据'],
+  amount: ['金额', '资助金额'],
+  date: ['日期', '认定日期'],
+  term: ['学期'],
+  reason: ['原因', '困难原因'],
+  status: ['状态', '认定状态'],
+  notes: ['备注', '说明']
+}
+
+const FINANCE_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001', required: true },
+  { key: 'studentName', label: '姓名', example: '张三' },
+  { key: 'type', label: '资助类型', example: '困难补助', required: true },
+  { key: 'level', label: '等级类别', example: '一般困难' },
+  { key: 'basis', label: '认定依据', example: '低收入家庭' },
+  { key: 'amount', label: '金额', example: '2000' },
+  { key: 'date', label: '日期', example: '2026-10-08', required: true },
+  { key: 'term', label: '学期', example: '2025-2026学年第一学期' },
+  { key: 'reason', label: '原因', example: '' },
+  { key: 'status', label: '状态', example: '已认定' },
+  { key: 'notes', label: '备注', example: '' }
+]
+
+function normalizeFinance(raw) {
+  const out = normalizeStringRecord(raw)
+  numericField(out, 'amount')
+  out.status = out.status || '待认定'
+  out.id = out.id || uid('fin')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+function validateFinance(rec) {
+  if (!String(rec.date || '').trim()) return '没有日期'
+  if (!validDateString(rec.date)) return `日期「${rec.date}」格式不正确`
+  if (!FINANCE_TYPES.includes(rec.type)) return `资助类型「${rec.type || '空'}」不认识`
+  if (rec.level && !financeLevelOptions(rec.type).includes(rec.level)) return `等级「${rec.level}」与资助类型不匹配`
+  if (rec.basis && !POVERTY_BASIS.includes(rec.basis)) return `认定依据「${rec.basis}」不认识`
+  if (rec.status && !FINANCE_STATUS.includes(rec.status)) return `状态「${rec.status}」不认识`
+  if (rec.amount !== '' && rec.amount != null && typeof rec.amount !== 'number') return `金额「${rec.amount}」不是数字`
+  return null
+}
+
+const HONOR_ALIASES = {
+  ...STUDENT_LINK_ALIASES,
+  type: ['荣誉类型', '类型'],
+  subtype: ['单项类别', '奖学金类别'],
+  level: ['级别', '荣誉级别'],
+  title: ['荣誉名称', '奖项名称', '名称'],
+  date: ['获奖日期', '日期'],
+  term: ['学期'],
+  issuer: ['颁发单位', '授予单位'],
+  notes: ['备注', '说明']
+}
+
+const HONOR_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001', required: true },
+  { key: 'studentName', label: '姓名', example: '张三' },
+  { key: 'type', label: '荣誉类型', example: '三好学生', required: true },
+  { key: 'subtype', label: '单项类别', example: '' },
+  { key: 'level', label: '级别', example: '校级' },
+  { key: 'title', label: '荣誉名称', example: '2025年度三好学生', required: true },
+  { key: 'date', label: '获奖日期', example: '2026-10-08', required: true },
+  { key: 'term', label: '学期', example: '2025-2026学年第一学期' },
+  { key: 'issuer', label: '颁发单位', example: '学生工作处' },
+  { key: 'notes', label: '备注', example: '' }
+]
+
+function normalizeHonor(raw) {
+  const out = normalizeStringRecord(raw)
+  out.id = out.id || uid('hon')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+function validateHonor(rec) {
+  if (!String(rec.title || '').trim()) return '没有荣誉名称'
+  if (!String(rec.date || '').trim()) return '没有获奖日期'
+  if (!validDateString(rec.date)) return `日期「${rec.date}」格式不正确`
+  if (!HONOR_TYPES.includes(rec.type)) return `荣誉类型「${rec.type || '空'}」不认识`
+  if (rec.level && !honorLevelOptions(rec.type).includes(rec.level)) return `级别「${rec.level}」与荣誉类型不匹配`
+  if (rec.type === '单项奖学金' && rec.subtype && !SINGLE_SCHOLARSHIP_TYPES.includes(rec.subtype)) {
+    return `单项类别「${rec.subtype}」不认识`
+  }
+  return null
+}
+
+const COMP_ALIASES = {
+  name: ['赛事名称', '竞赛名称', '名称'],
+  compClass: ['竞赛类别', '类别'],
+  level: ['级别'],
+  organizer: ['主办方', '主办单位', '组织方'],
+  date: ['日期', '赛事日期'],
+  status: ['状态'],
+  url: ['官网链接', '网址', '链接'],
+  notes: ['备注', '说明']
+}
+
+const COMP_COLUMNS = [
+  { key: 'name', label: '赛事名称', example: '全国大学生数学建模竞赛', required: true },
+  { key: 'compClass', label: '竞赛类别', example: 'A1' },
+  { key: 'level', label: '级别', example: '省级' },
+  { key: 'organizer', label: '主办方', example: '中国工业与应用数学学会' },
+  { key: 'date', label: '日期', example: '2026-09-10', required: true },
+  { key: 'status', label: '状态', example: '已结束' },
+  { key: 'url', label: '官网链接', example: '' },
+  { key: 'notes', label: '备注', example: '' }
+]
+
+function normalizeComp(raw) {
+  const out = normalizeStringRecord(raw)
+  out.level = out.level || '校级'
+  out.status = out.status || '进行中'
+  out.id = out.id || uid('comp')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+function validateComp(rec) {
+  if (!String(rec.name || '').trim()) return '没有赛事名称'
+  if (!String(rec.date || '').trim()) return '没有赛事日期'
+  if (!validDateString(rec.date)) return `日期「${rec.date}」格式不正确`
+  if (rec.compClass && !COMP_CLASSES.includes(rec.compClass)) return `竞赛类别「${rec.compClass}」不认识`
+  if (rec.level && !COMP_LEVELS.includes(rec.level)) return `级别「${rec.level}」不认识`
+  if (rec.status && !COMP_STATUS.includes(rec.status)) return `状态「${rec.status}」不认识`
+  return null
+}
+
+const COMP_AWARD_ALIASES = {
+  ...STUDENT_LINK_ALIASES,
+  authorOrder: ['作者次序', '作者顺序'],
+  compName: ['赛事名称', '竞赛名称'],
+  awardLevel: ['获奖级别', '级别'],
+  awardGrade: ['获奖等级', '等级'],
+  date: ['获奖日期', '日期'],
+  term: ['学期'],
+  notes: ['备注', '说明']
+}
+
+const COMP_AWARD_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001', required: true },
+  { key: 'studentName', label: '姓名', example: '张三' },
+  { key: 'authorOrder', label: '作者次序', example: '第一作者' },
+  { key: 'compName', label: '赛事名称', example: '全国大学生数学建模竞赛', required: true },
+  { key: 'awardLevel', label: '获奖级别', example: '省级', required: true },
+  { key: 'awardGrade', label: '获奖等级', example: '一等奖' },
+  { key: 'date', label: '获奖日期', example: '2026-09-10', required: true },
+  { key: 'term', label: '学期', example: '2025-2026学年第一学期' },
+  { key: 'notes', label: '备注', example: '' }
+]
+
+function normalizeCompAward(raw) {
+  const out = normalizeStringRecord(raw)
+  out.awardLevel = out.awardLevel || '校级'
+  out.id = out.id || uid('caw')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+function validateCompAward(rec) {
+  if (!String(rec.compName || '').trim()) return '没有赛事名称'
+  if (!String(rec.date || '').trim()) return '没有获奖日期'
+  if (!validDateString(rec.date)) return `日期「${rec.date}」格式不正确`
+  if (!COMP_LEVELS.includes(rec.awardLevel)) return `获奖级别「${rec.awardLevel || '空'}」不认识`
+  if (rec.awardGrade && !COMP_GRADES.includes(rec.awardGrade)) return `获奖等级「${rec.awardGrade}」不认识`
+  if (rec.authorOrder && !AUTHOR_ORDERS.includes(rec.authorOrder)) return `作者次序「${rec.authorOrder}」不认识`
+  return null
+}
+
+const COMP_WORK_ALIASES = {
+  ...STUDENT_LINK_ALIASES,
+  type: ['成果类型', '类型'],
+  title: ['成果名称', '名称'],
+  level: ['级别'],
+  date: ['成果日期', '日期'],
+  term: ['学期'],
+  notes: ['备注', '说明']
+}
+
+const COMP_WORK_COLUMNS = [
+  { key: 'studentNo', label: '学号', example: '2024001', required: true },
+  { key: 'studentName', label: '姓名', example: '张三' },
+  { key: 'type', label: '成果类型', example: '论文', required: true },
+  { key: 'title', label: '成果名称', example: '某论文题目', required: true },
+  { key: 'level', label: '级别', example: '校级' },
+  { key: 'date', label: '成果日期', example: '2026-09-10', required: true },
+  { key: 'term', label: '学期', example: '2025-2026学年第一学期' },
+  { key: 'notes', label: '备注', example: '' }
+]
+
+function normalizeCompWork(raw) {
+  const out = normalizeStringRecord(raw)
+  out.type = out.type || '论文'
+  out.level = out.level || '校级'
+  out.id = out.id || uid('cwk')
+  out.createdAt = out.createdAt || today()
+  return out
+}
+
+function validateCompWork(rec) {
+  if (!String(rec.title || '').trim()) return '没有成果名称'
+  if (!String(rec.date || '').trim()) return '没有成果日期'
+  if (!validDateString(rec.date)) return `日期「${rec.date}」格式不正确`
+  if (!COMP_WORK_TYPES.includes(rec.type)) return `成果类型「${rec.type || '空'}」不认识`
+  if (rec.level && !COMP_LEVELS.includes(rec.level)) return `级别「${rec.level}」不认识`
+  return null
+}
+
 export const DATA_SHEETS = {
   students: {
     collection: 'students',
@@ -831,6 +1129,107 @@ export const DATA_SHEETS = {
     scopeTail: '名单里没填内容的行（发下去时的空行）不会导入，已经录好的记录也不会被删掉。',
     rosterNote: '这份名单里已经填好学号、姓名、班级和摸排日期，把表发下去，谁填了就在谁的后面'
       + '那几列里写；一行都没填的同学留空就行 —— 空行不会被当成摸排。'
+  },
+
+  zongce: {
+    collection: 'zongce',
+    label: '综测成绩',
+    fields: RECORD_EDITOR_FIELDS.zongce.fields,
+    aliases: ZONGCE_ALIASES,
+    student: true,
+    key: ['studentName', 'term'],
+    keyAll: true,
+    normalize: normalizeZongce,
+    validate: validateZongce,
+    idPrefix: 'zc',
+    template: ZONGCE_COLUMNS,
+    templateSensitive: [],
+    export: ZONGCE_COLUMNS,
+    exportSensitive: []
+  },
+
+  finance: {
+    collection: 'finance',
+    label: '家庭困难',
+    fields: RECORD_EDITOR_FIELDS.finance.fields,
+    aliases: FINANCE_ALIASES,
+    student: true,
+    key: ['studentName', 'date', 'type'],
+    keyAll: true,
+    normalize: normalizeFinance,
+    validate: validateFinance,
+    idPrefix: 'fin',
+    template: FINANCE_COLUMNS,
+    templateSensitive: [],
+    export: FINANCE_COLUMNS,
+    exportSensitive: []
+  },
+
+  honor: {
+    collection: 'honor',
+    label: '获奖荣誉',
+    fields: RECORD_EDITOR_FIELDS.honor.fields,
+    aliases: HONOR_ALIASES,
+    student: true,
+    key: ['studentName', 'date', 'title'],
+    keyAll: true,
+    normalize: normalizeHonor,
+    validate: validateHonor,
+    idPrefix: 'hon',
+    template: HONOR_COLUMNS,
+    templateSensitive: [],
+    export: HONOR_COLUMNS,
+    exportSensitive: []
+  },
+
+  comp: {
+    collection: 'comp',
+    label: '科创赛事',
+    fields: null,
+    aliases: COMP_ALIASES,
+    key: ['name', 'date'],
+    keyAll: true,
+    normalize: normalizeComp,
+    validate: validateComp,
+    idPrefix: 'comp',
+    template: COMP_COLUMNS,
+    templateSensitive: [],
+    export: COMP_COLUMNS,
+    exportSensitive: []
+  },
+
+  comp_awards: {
+    collection: 'comp_awards',
+    label: '科创获奖',
+    fields: RECORD_EDITOR_FIELDS.compAwards.fields,
+    aliases: COMP_AWARD_ALIASES,
+    student: true,
+    key: ['studentName', 'compName', 'awardLevel', 'date'],
+    keyAll: true,
+    normalize: normalizeCompAward,
+    validate: validateCompAward,
+    idPrefix: 'caw',
+    template: COMP_AWARD_COLUMNS,
+    templateSensitive: [],
+    export: COMP_AWARD_COLUMNS,
+    exportSensitive: []
+  },
+
+  comp_works: {
+    collection: 'comp_works',
+    label: '科创成果',
+    fields: RECORD_EDITOR_FIELDS.compWorks.fields,
+    aliases: COMP_WORK_ALIASES,
+    student: true,
+    key: ['studentName', 'title', 'date'],
+    keyAll: true,
+    normalize: normalizeCompWork,
+    validate: validateCompWork,
+    idPrefix: 'cwk',
+    template: COMP_WORK_COLUMNS,
+    templateSensitive: [],
+    export: COMP_WORK_COLUMNS,
+    exportSensitive: []
   }
 }
 
