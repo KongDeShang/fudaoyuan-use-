@@ -111,7 +111,15 @@ function resolveBackupDir(input, defaultRoot) {
  * `最新备份.json` 也因此不会被自己轮转掉。
  */
 async function rotateBackups(dir) {
-  const names = await fs.promises.readdir(dir)
+  let names
+  try {
+    names = await fs.promises.readdir(dir)
+  } catch (error) {
+    // 目录可能在轮转开始前被清理（测试、用户删目录、盘符拔出）。
+    // 这不需要报警，也不该变成一个未处理的 Promise rejection。
+    if (error && error.code === 'ENOENT') return
+    throw error
+  }
   const files = []
   for (const f of names) {
     if (!f.startsWith(BACKUP_PREFIX) || !f.endsWith('.json')) continue
