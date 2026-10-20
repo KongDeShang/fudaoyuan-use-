@@ -198,7 +198,7 @@
     </div>
     <div style="overflow:auto">
       <table id="lic-table">
-        <thead><tr><th>授权编号</th><th>档位</th><th>到期</th><th>剩余</th><th>状态</th><th>购买人</th><th>备注</th><th>操作</th></tr></thead>
+        <thead><tr><th>授权编号</th><th>档位</th><th>签发日期</th><th>到期</th><th>剩余</th><th>状态</th><th>购买人</th><th>备注</th><th>操作</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -468,11 +468,11 @@
         var ops = (isPerm ? '' : '<button class="btn small" data-act="renew" data-lic="' + esc(x.lic) + '" data-exp="' + esc(x.exp) + '">续期</button> ') +
                   '<button class="btn small danger" data-act="revoke" data-lic="' + esc(x.lic) + '">作废</button>'
         return '<tr><td class="copyable" title="点击复制" data-copy="' + esc(x.code) + '">' + esc(x.lic) + '</td>' +
-          '<td>' + esc(x.tier) + '</td><td>' + esc(fmtExp(x.exp)) + '</td><td>' + day + '</td>' +
+          '<td>' + esc(x.tier) + '</td><td>' + esc(String(x.issuedAt || '').slice(0, 10)) + '</td><td>' + esc(fmtExp(x.exp)) + '</td><td>' + day + '</td>' +
           '<td>' + statusTag(x.status) + '</td><td>' + esc(x.customerId || '—') + '</td>' +
           '<td>' + esc(x.note || '—') + ' <button class="btn small" data-act="note" data-lic="' + esc(x.lic) + '" data-note="' + esc(x.note || '') + '">改</button></td>' +
           '<td>' + ops + '</td></tr>'
-      }).join('') || '<tr><td colspan="8" class="muted">（暂无数据）</td></tr>'
+      }).join('') || '<tr><td colspan="9" class="muted">（暂无数据）</td></tr>'
       renderTimeline(r.list)
       bindRowActions()
       bindCopy()
