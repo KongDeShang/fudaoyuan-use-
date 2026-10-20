@@ -9,7 +9,7 @@
     <div class="page-header">
       <h2 class="page-title">成绩管理</h2>
       <div class="header-actions">
-        <el-radio-group v-model="view" size="small">
+        <el-radio-group v-if="ui.activeTab !== 'course'" v-model="view" size="small">
           <!-- 用 value 不用 label：全项目其它 8 个页面的 el-radio-button 都是 value=，
                只有这里还留着 2.6 之前的写法。Element Plus 2.14 会回落到 label 所以现在
                还能用，但每次渲染打一条弃用警告，且 3.0 起回落被移除后这两个按钮会直接失灵。 -->
@@ -32,7 +32,7 @@
         <el-button v-if="ui.activeTab === 'academic'" @click="openAddExam">
           <el-icon><DocumentAdd /></el-icon> 新建考试
         </el-button>
-        <el-button v-else type="primary" @click="openAddZongce">
+        <el-button v-else-if="ui.activeTab === 'zongce'" type="primary" @click="openAddZongce">
           <el-icon><Plus /></el-icon> 录入综测
         </el-button>
       </div>
@@ -157,6 +157,11 @@
             <EmptyState v-else icon="DataLine" title="请选择专业查看同专业学业排名" />
           </el-card>
         </template>
+      </el-tab-pane>
+
+      <!-- 课程视图：按课程聚合，而不是按学生聚合 -->
+      <el-tab-pane label="课程视图" name="course">
+        <CourseView />
       </el-tab-pane>
 
       <!-- 综测成绩 -->
@@ -501,6 +506,7 @@ import ImportDialog from '../components/import/ImportDialog.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import CourseView from '../components/scores/CourseView.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
