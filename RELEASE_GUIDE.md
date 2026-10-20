@@ -90,11 +90,13 @@ gh release create v<版本> --repo KongDeShang/fudaoyuan-releases \
   --notes-file RELEASE_NOTES.md \
   release/edu-workbench-<版本>-setup.exe \
   release/latest.yml \
-  release/edu-workbench-<版本>-setup.exe.blockmap
+  release/edu-workbench-<版本>-setup.exe.blockmap \
+  release/edu-workbench-setup.exe \
+  release/SHA256SUMS.txt
 ```
 - 发布后：**老用户**启动应用自动检查更新并差分下载；**新用户**直接给安装包直链：
   `https://github.com/KongDeShang/fudaoyuan-releases/releases/download/v<版本>/edu-workbench-<版本>-setup.exe`
-- 三样**必须一起传**：安装包 + `latest.yml` + `.blockmap`。缺 `latest.yml` → 客户端查不到更新；缺 `.blockmap` → 差分静默退化成全量下载。
+- 五个资产**必须一起传**：版本化安装包 + `latest.yml` + `.blockmap` + 固定名安装包 + `SHA256SUMS.txt`。缺 `latest.yml` → 客户端查不到更新；缺 `.blockmap` → 差分静默退化成全量下载；缺固定名安装包 → 落地页下载 404。
 
 ### 绝对不要
 - **删除任何旧 Release**——旧 blockmap 是差分更新的另一半；删了不报错，只会让所有老用户静默变成全量下载。
@@ -105,7 +107,7 @@ gh release create v<版本> --repo KongDeShang/fudaoyuan-releases \
 
 ## 7. 发布后自检（建议）
 
-- 确认 Release 里正好有 3 个资产：`setup.exe`、`.blockmap`、`latest.yml`；
+- 确认 Release 里正好有 5 个资产：版本化 `setup.exe`、`.blockmap`、`latest.yml`、固定名 `edu-workbench-setup.exe`、`SHA256SUMS.txt`；
 - 直链可访问（浏览器打开返回文件而不是 404）；
 - 有旧版本在用时，可提醒少数用户验证一次自动更新。
 

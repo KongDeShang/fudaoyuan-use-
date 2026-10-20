@@ -104,7 +104,7 @@ npm run license chain          # 台账完整性校验
 
 ### D. 发布与更新
 - [ ] `npm run release` 通过（门禁 + 产物校验 + RELEASE_NOTES + 打 tag）
-- [ ] `gh release create vX.Y.Z --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md` 上传安装包 + latest.yml + .blockmap（照 release.js 输出的命令）
+- [ ] `gh release create vX.Y.Z --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md` 上传版本化安装包 + latest.yml + .blockmap + 固定名安装包 + SHA256SUMS.txt（照 release.js 输出的命令）
 - [ ] 旧版本 Release 未删除（blockmap 差分依赖）
 - [ ] 线上验证：固定名下载链接 200；landing 下载按钮通
 

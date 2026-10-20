@@ -17,15 +17,18 @@
 - 每张记录表最多导出 10000 行，超出会截断并在说明文件中注明；Excel 内容强制按文本写入，防止公式注入
 
 ## 更新源（GitHub Releases）
-把 **安装包 + latest.yml + .blockmap** 三样一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
+把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
 gh release create v2.12.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.12.0-setup.exe release/latest.yml release/edu-workbench-2.12.0-setup.exe.blockmap
+  release/edu-workbench-2.12.0-setup.exe release/latest.yml release/edu-workbench-2.12.0-setup.exe.blockmap \
+  release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
 - 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；
 - 缺 .blockmap → 差分下载静默退化成全量下载（215MB，用户白下）；
+- 缺固定名安装包 → 落地页“始终下载最新”链接 404；
+- 缺 SHA256SUMS.txt → 用户无法在下载前核对安装包；
 - **不要删除旧版本的 Release** —— 旧 blockmap 是差分下载的另一半。
 
 ## 网页下载链接

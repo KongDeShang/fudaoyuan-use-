@@ -10,6 +10,8 @@ describe('发布说明里的上传命令', () => {
   it('按版本号点名安装包和 blockmap，不使用通配符', () => {
     expect(source).toContain('${OUT}/edu-workbench-${VERSION}-setup.exe')
     expect(source).toContain('${OUT}/edu-workbench-${VERSION}-setup.exe.blockmap')
+    expect(source).toContain('${OUT}/edu-workbench-setup.exe')
+    expect(source).toContain('${OUT}/SHA256SUMS.txt')
     expect(source).not.toContain('${OUT}/*.exe')
   })
 })
