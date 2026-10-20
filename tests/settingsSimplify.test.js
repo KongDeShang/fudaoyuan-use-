@@ -251,6 +251,7 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(classBlock).toContain('查看全部')
     expect(classBlock).toContain('classListOpen')
     expect(classBlock).not.toContain('班主任')
+    expect(profilePane).toContain('profile-facts')
 
     const sections = settings.slice(settings.indexOf('const SETTINGS_SECTIONS = ['), settings.indexOf('const settingsQuery'))
     expect(sections).toContain("title: '班级概览'")

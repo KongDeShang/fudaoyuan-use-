@@ -1520,14 +1520,23 @@ const profilePaneCtx = reactive({
 
 .settings-pane { display: block; }
 .settings-pane--profile {
-  display: block;
-  columns: 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    'profile semester'
+    'class lock';
   column-gap: 28px;
+  align-items: stretch;
 }
 .settings-pane--profile > :deep(.settings-card) {
-  break-inside: avoid;
-  -webkit-column-break-inside: avoid;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
+.settings-pane--profile > :deep(#sec-profile) { grid-area: profile; }
+.settings-pane--profile > :deep(#sec-semester) { grid-area: semester; }
+.settings-pane--profile > :deep(#sec-class) { grid-area: class; }
+.settings-pane--profile > :deep(#sec-lock) { grid-area: lock; }
 /* 卡片退成“分区”：单块内容画布内只用标题、细线和留白组织。 */
 .settings-content :deep(.settings-card) {
   margin: 0;
@@ -1544,6 +1553,7 @@ const profilePaneCtx = reactive({
   background: transparent;
 }
 .settings-content :deep(.settings-card .el-card__body) { padding: 14px 0 20px; }
+.settings-pane--profile > :deep(.settings-card .el-card__body) { flex: 1; }
 .settings-content :deep(.ai-expression-setting) {
   margin: 0;
   padding: 14px 0;
@@ -1562,7 +1572,10 @@ const profilePaneCtx = reactive({
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
 @media (max-width: 900px) {
-  .settings-pane--profile { columns: 1; }
+  .settings-pane--profile {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'profile' 'semester' 'class' 'lock';
+  }
   .settings-nav__group { overflow-x: auto; }
   .settings-nav__group :deep(.el-radio-button) { flex: 0 0 auto; }
 }

@@ -20,6 +20,24 @@
             </div>
             <span class="profile-brief__edit">{{ profileFormOpen.includes('form') ? '收起 ▴' : '编辑 ▸' }}</span>
           </button>
+          <div class="profile-facts">
+            <div class="profile-facts__item">
+              <span>学校</span>
+              <strong>{{ settingsForm.school || '未填写' }}</strong>
+            </div>
+            <div class="profile-facts__item">
+              <span>学院</span>
+              <strong>{{ settingsForm.department || '未填写' }}</strong>
+            </div>
+            <div class="profile-facts__item">
+              <span>管理年级</span>
+              <strong>{{ gradeText || '未填写' }}</strong>
+            </div>
+            <div class="profile-facts__item">
+              <span>管理班级</span>
+              <strong>{{ classesText || '未填写' }}</strong>
+            </div>
+          </div>
           <el-collapse id="profile-form-panel" v-model="profileFormOpen" class="profile-collapse">
             <el-collapse-item name="form">
               <el-form label-width="76px" size="default" class="settings-form">
@@ -458,6 +476,28 @@ async function focusClassCard() {
 .profile-brief__edit {
   margin-left: auto; font-size: 12.5px; color: var(--accent-ink);
   font-weight: 600; white-space: nowrap; flex-shrink: 0;
+}
+.profile-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+  padding: 2px 2px 12px;
+}
+.profile-facts__item { min-width: 0; }
+.profile-facts__item span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-bottom: 2px;
+}
+.profile-facts__item strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .class-rows {
   display: grid;
