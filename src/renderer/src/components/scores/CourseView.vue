@@ -7,11 +7,12 @@
       </el-select>
       <el-select v-model="className" size="small" aria-label="课程班级" style="width: 160px">
         <el-option label="全部班级" value="" />
-        <el-option v-for="c in classOptions" :key="c" :label="c" :value="c" />
+        <el-option v-for="c in courseClassOptions" :key="c" :label="c" :value="c" />
       </el-select>
       <el-input v-model="search" size="small" clearable placeholder="搜索课程或课程代码" style="width: 230px">
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
+      <el-button type="primary" size="small" @click="openNewCourse">新增课程</el-button>
     </div>
 
     <div class="course-summary">
@@ -29,7 +30,22 @@
       <section class="course-layout__detail" aria-live="polite">
         <div class="course-detail__head">
           <div>
-            <h3>{{ selectedCourse.name }}</h3>
+            <div class="course-detail__title-row">
+              <h3>{{ selectedCourse.name }}</h3>
+              <div class="course-detail__actions">
+                <el-button link size="small" @click="openEditCourse">编辑</el-button>
+                <el-dropdown trigger="click" @command="onCourseCommand">
+                  <el-button link size="small">更多</el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="merge">合并重复课程</el-dropdown-item>
+                      <el-dropdown-item command="archive">归档课程</el-dropdown-item>
+                      <el-dropdown-item command="delete" divided>删除课程</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
+            </div>
             <p>
               {{ selectedCourse.code ? `${selectedCourse.code} · ` : '' }}
               {{ selectedCourse.term || '学期待确认' }}
@@ -60,17 +76,45 @@
       title="还没有课程数据"
       description="课程会从现有成绩和课表中自动生成；也可以继续录入成绩后再回来查看。"
     />
+
+    <CourseEditorDialog
+      v-model="editorOpen"
+      :course="editingCourse"
+      :class-options="courseClassOptions"
+      :terms="termOptions"
+      @save="saveCourseDraft"
+    />
+    <CourseImpactDialog
+      v-model="impactOpen"
+      :title="impactTitle"
+      :lines="impactLines"
+      :confirm-text="pendingChange?.type === 'merge' ? '确认合并' : '确认保存'"
+      @confirm="confirmImpact"
+    />
+    <CourseMergeDialog
+      v-model="mergeOpen"
+      :source="mergeSource"
+      :courses="courseRows"
+      @confirm="previewMergeCourse"
+    />
   </div>
 </template>
 
 <script setup>
 defineOptions({ name: 'CourseView' })
 import { computed, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { useWorkspaceClassSync, useWorkspaceContext } from '../../utils/workspaceContext'
 import { buildCourseWorkspace, buildCourseRows, buildCourseDetail, buildCourseSummary } from '../../utils/courseIndex'
+import { normalizeCourse, courseIdFor } from '../../utils/courseModel'
+import { validateCourseDraft, courseChangeImpact, courseUsage, buildCourseMergePlan } from '../../utils/courseOperations'
+import { today } from '../../utils/dates'
 import CourseList from './CourseList.vue'
 import CourseStudentsTable from './CourseStudentsTable.vue'
+import CourseEditorDialog from './CourseEditorDialog.vue'
+import CourseImpactDialog from './CourseImpactDialog.vue'
+import CourseMergeDialog from './CourseMergeDialog.vue'
 import EmptyState from '../feedback/EmptyState.vue'
 
 const store = useAppStore()
@@ -82,6 +126,15 @@ const search = ref('')
 const studentSearch = ref('')
 const onlyIssues = ref(false)
 const selectedId = ref('')
+const editorOpen = ref(false)
+const editingCourse = ref(null)
+const impactOpen = ref(false)
+const impactTitle = ref('')
+const impactLines = ref([])
+const pendingChange = ref(null)
+const mergeOpen = ref(false)
+const mergeSource = ref(null)
+const courseClassOptions = computed(() => Array.isArray(classOptions.value) ? classOptions.value : [])
 
 useWorkspaceClassSync(className)
 watch(semesterLabel, next => { if (!term.value) term.value = next })
@@ -125,6 +178,234 @@ function selectCourse(course) { selectedId.value = course.id }
 function openStudent(row) {
   if (row.id) store.openGlobalProfile(String(row.id), 'scores')
 }
+
+function openNewCourse() {
+  editingCourse.value = {
+    term: term.value || store.settings?.semesterLabel || '',
+    classNames: className.value ? [className.value] : []
+  }
+  editorOpen.value = true
+}
+function openEditCourse() {
+  if (!selectedCourse.value?.id) return
+  editingCourse.value = { ...selectedCourse.value }
+  editorOpen.value = true
+}
+
+function showErrors(errors) {
+  ElMessage.warning(errors[0] || '课程信息不完整')
+}
+
+function saveCourseDraft(draft) {
+  const checked = validateCourseDraft(draft, store.courses, draft.id || '')
+  if (!checked.ok) return showErrors(checked.errors)
+
+  if (!draft.id) {
+    const record = normalizeCourse({
+      ...checked.course,
+      id: courseIdFor(checked.course),
+      source: 'manual',
+      createdAt: today(),
+      updatedAt: today()
+    })
+    store.courses.push(record)
+    store.markDirty('courses')
+    store.addLog({
+      module: '课程',
+      action: '新增课程',
+      target: record.name,
+      detail: `新增课程「${record.name}」`,
+      source: 'manual'
+    })
+    selectedId.value = record.id
+    editorOpen.value = false
+    ElMessage.success('课程已新增')
+    return
+  }
+
+  const before = store.courses.find(c => c.id === draft.id)
+  if (!before) return ElMessage.warning('课程已不存在，请刷新后重试')
+  const next = normalizeCourse({ ...checked.course, id: before.id, updatedAt: today() })
+  const impact = courseChangeImpact(before, next, { scores: store.scores, timetable: store.timetable })
+  pendingChange.value = { type: 'update', before: { ...before }, next }
+  impactTitle.value = '确认修改课程'
+  impactLines.value = [
+    `涉及 ${impact.students} 名学生、${impact.records} 条成绩、${impact.classes} 个班级。`,
+    ...(impact.creditChanged ? [`学分将从 ${before.credit || '未填'} 调整为 ${next.credit}，GPA、排名、预警和 AI 统计会同步使用新学分。`] : []),
+    ...(impact.weightChanged ? ['平时/期末占比将更新；本批暂不自动重算已有总评，分项重算会在下一批接入。'] : []),
+    ...(impact.assessmentChanged ? [`考核方式将调整为「${next.assessmentMethod}」。`] : []),
+    '不会直接修改任何一条已有成绩分数。'
+  ]
+  editorOpen.value = false
+  impactOpen.value = true
+}
+
+function applyCourseUpdate(pending) {
+  const target = store.courses.find(c => c.id === pending.before.id)
+  if (!target) return false
+  Object.assign(target, pending.next)
+  store.markDirty('courses')
+  store.addLog({
+    module: '课程',
+    action: '编辑课程',
+    target: target.name,
+    detail: `修改课程「${target.name}」的学分、考核方式或成绩构成`,
+    source: 'manual',
+    undoImport: {
+      kind: 'batch',
+      collection: 'courses',
+      journal: { addedIds: [], updated: [{ id: target.id, before: pending.before }] }
+    }
+  })
+  return true
+}
+
+async function archiveSelectedCourse() {
+  const course = selectedCourse.value
+  if (!course?.id || course.status === 'archived') return
+  const usage = courseUsage(course.id, store.scores, store.timetable)
+  await ElMessageBox.confirm(
+    `归档「${course.name}」？该课程仍有 ${usage.records} 条成绩，归档后不会删除成绩，可在课程列表中查看。`,
+    '归档课程',
+    { type: 'warning', confirmButtonText: '归档', cancelButtonText: '取消' }
+  )
+  const index = store.courses.findIndex(c => c.id === course.id)
+  const before = { ...store.courses[index] }
+  store.courses[index] = { ...before, status: 'archived', updatedAt: today() }
+  store.markDirty('courses')
+  store.addLog({
+    module: '课程',
+    action: '归档课程',
+    target: before.name,
+    detail: `归档课程「${before.name}」`,
+    source: 'manual',
+    undoImport: {
+      kind: 'batch',
+      collection: 'courses',
+      journal: { addedIds: [], updated: [{ id: before.id, before }] }
+    }
+  })
+  ElMessage.success('课程已归档')
+}
+
+async function deleteSelectedCourse() {
+  const course = selectedCourse.value
+  if (!course?.id) return
+  const usage = courseUsage(course.id, store.scores, store.timetable)
+  if (usage.records || usage.lessonRows.length) {
+    ElMessage.warning('该课程仍有关联成绩或课表，不能直接删除。请先归档或合并课程。')
+    return
+  }
+  await ElMessageBox.confirm(
+    `确定删除课程「${course.name}」？可从操作日志撤销。`,
+    '删除课程',
+    { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+  )
+  const index = store.courses.findIndex(c => c.id === course.id)
+  if (index < 0) return
+  const before = { ...store.courses[index] }
+  store.courses.splice(index, 1)
+  store.markDirty('courses')
+  store.addLog({
+    module: '课程',
+    action: '删除课程',
+    target: before.name,
+    detail: `删除课程「${before.name}」`,
+    source: 'manual',
+    undoDelete: { collection: 'courses', record: before, index }
+  })
+  selectedId.value = ''
+  ElMessage.success('课程已删除')
+}
+
+function previewMergeCourse(targetId) {
+  const plan = buildCourseMergePlan({
+    courses: store.courses,
+    scores: store.scores,
+    timetable: store.timetable,
+    sourceId: mergeSource.value?.id,
+    targetId
+  })
+  if (!plan.ok) return ElMessage.warning(plan.reason)
+  mergeOpen.value = false
+  pendingChange.value = { type: 'merge', plan }
+  impactTitle.value = '确认合并课程'
+  impactLines.value = [
+    `将「${plan.sourceBefore.name}」合并到「${plan.targetBefore.name}」。`,
+    `将迁移 ${plan.stats.students} 名学生的 ${plan.stats.records} 条成绩，并更新 ${plan.stats.timetableRows} 条课表关联。`,
+    '原课程会归档，成绩不会删除；合并可从操作日志整体撤销。'
+  ]
+  impactOpen.value = true
+}
+
+function applyCourseMerge(plan) {
+  const source = store.courses.find(c => c.id === plan.sourceBefore.id)
+  const target = store.courses.find(c => c.id === plan.targetBefore.id)
+  if (!source || !target) return false
+  Object.assign(source, plan.sourceAfter, { updatedAt: today() })
+  Object.assign(target, plan.targetAfter, { updatedAt: today() })
+  for (const item of plan.changedScores) {
+    const row = store.scores.find(r => r.id === item.id)
+    if (row) Object.assign(row, item.after)
+  }
+  for (const item of plan.changedTimetable) {
+    const row = store.timetable.find(r => r.id === item.id)
+    if (row) Object.assign(row, item.after)
+  }
+  store.markDirty('courses')
+  store.markDirty('scores')
+  store.markDirty('timetable')
+  store.addLog({
+    module: '课程',
+    action: '合并课程',
+    target: source.name,
+    detail: `课程「${source.name}」合并到「${target.name}」`,
+    source: 'manual',
+    undoImport: {
+      kind: 'multi',
+      label: '课程合并',
+      journals: {
+        courses: {
+          addedIds: [],
+          updated: [
+            { id: source.id, before: plan.sourceBefore },
+            { id: target.id, before: plan.targetBefore }
+          ]
+        },
+        scores: { addedIds: [], updated: plan.changedScores },
+        timetable: { addedIds: [], updated: plan.changedTimetable }
+      }
+    }
+  })
+  selectedId.value = target.id
+  return true
+}
+
+function confirmImpact() {
+  const pending = pendingChange.value
+  if (!pending) return
+  const ok = pending.type === 'merge'
+    ? applyCourseMerge(pending.plan)
+    : applyCourseUpdate(pending)
+  if (!ok) return ElMessage.warning('课程已经变化，请刷新后重试')
+  impactOpen.value = false
+  pendingChange.value = null
+  ElMessage.success(pending.type === 'merge' ? '课程已合并' : '课程已更新')
+}
+
+async function onCourseCommand(command) {
+  if (command === 'merge') {
+    mergeSource.value = selectedCourse.value
+    mergeOpen.value = true
+    return
+  }
+  try {
+    if (command === 'archive') await archiveSelectedCourse()
+    if (command === 'delete') await deleteSelectedCourse()
+  } catch (err) {
+    if (err !== 'cancel' && err !== 'close') throw err
+  }
+}
 </script>
 
 <style scoped>
@@ -148,6 +429,8 @@ function openStudent(row) {
   background: var(--card);
 }
 .course-detail__head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.course-detail__title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.course-detail__actions { display: flex; align-items: center; gap: 2px; }
 .course-detail__head h3 { margin: 0; font-size: 19px; color: var(--text-1); }
 .course-detail__head p { margin: 5px 0 0; color: var(--text-3); font-size: 12px; }
 .course-detail__stats { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--text-3); white-space: nowrap; }

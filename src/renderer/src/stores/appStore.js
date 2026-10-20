@@ -760,7 +760,7 @@ const settings = ref({})
    * 的按钮走的是**同一个** `undoImportMerge`，不是一个入口一套逻辑。
    *
    * @param {string} logId 那次「导入」日志的 id
-   * @returns {{ok:boolean, reason?:string, removed?:number, restored?:number, customFieldsRemoved?:number, customFieldsKept?:number}}
+   * @returns {{ok:boolean, reason?:string, removed?:number, restored?:number, customFieldsRemoved?:number, customFieldsKept?:number, collections?:string[]}}
    */
   function restoreImport(logId) {
     const log = logs.value.find(l => l && l.id === logId)
@@ -768,27 +768,52 @@ const settings = ref({})
     // 「批量修改」留的也是这个形状的台账（见 utils/batchUpdate.js），只是
     // 没有新增、只还原被覆盖的字段。文案要跟着它对上，别把一次批量改动
     // 说成"导入" —— 用户没导入过任何东西。
-    const isBatch = !!(u && u.kind === 'batch')
-    if (!u || !u.collection) {
+    const isBatch = !!(u && (u.kind === 'batch' || u.kind === 'multi'))
+    const jobs = u && u.journals && typeof u.journals === 'object'
+      ? Object.entries(u.journals).map(([collection, journal]) => ({ collection, journal }))
+      : (u?.collection ? [{ collection: u.collection, journal: u.journal }] : [])
+    if (!jobs.length) {
       return { ok: false, reason: '这条日志里没有可回退的导入台账' }
     }
-    const target = DATA_REFS[canonicalPart(u.collection)]
-    if (!target || !Array.isArray(target.value)) {
-      return { ok: false, reason: `找不到数据集合 ${u.collection}，无法回退` }
+    // 先确认所有集合都在，再开始回退。多集合操作不能出现“前两个退完了、
+    // 第三个才发现集合不存在”的半截状态。
+    const prepared = []
+    for (const job of jobs) {
+      const part = canonicalPart(job.collection)
+      const target = DATA_REFS[part]
+      if (!target || !Array.isArray(target.value)) {
+        return { ok: false, reason: `找不到数据集合 ${job.collection}，无法回退` }
+      }
+      prepared.push({ ...job, part, target })
     }
-    const r = undoImportMerge(target.value, u.journal)
-    if (!r.removed && !r.restored) {
+
+    let removed = 0
+    let restored = 0
+    let missing = 0
+    const collections = []
+    for (const job of prepared) {
+      const r = undoImportMerge(job.target.value, job.journal)
+      removed += r.removed
+      restored += r.restored
+      missing += r.missing
+      if (r.removed || r.restored) {
+        collections.push(job.collection)
+        markDirty(job.part)
+      }
+    }
+    if (!removed && !restored) {
       return {
         ok: false,
-        reason: r.missing
+        reason: missing
           ? (isBatch ? '这批记录已经不在了（可能已被删除或改动过）' : '这次导入的记录已经不在了（可能已被删除或改动过）')
           : '没有可回退的内容'
       }
     }
     let customFieldsRemoved = 0
     let customFieldsKept = 0
-    if (u.collection === 'students' && Array.isArray(u.journal?.customFieldsCreated)) {
-      const fields = removeUnusedCustomFields(settings.value, students.value, u.journal.customFieldsCreated)
+    const studentJob = jobs.find(j => j.collection === 'students')
+    if (studentJob && Array.isArray(studentJob.journal?.customFieldsCreated)) {
+      const fields = removeUnusedCustomFields(settings.value, students.value, studentJob.journal.customFieldsCreated)
       customFieldsRemoved = fields.removed.length
       customFieldsKept = fields.kept.length
       if (customFieldsRemoved) {
@@ -796,7 +821,6 @@ const settings = ref({})
         markDirty('settings')
       }
     }
-    markDirty(canonicalPart(u.collection))
     // 同 restoreDeleted：盖戳 → 日志页把按钮换成「已撤销」，不然再点一次只会
     // 得到一句"已经不在了"，明明成功了却看起来像没成功。
     log.restoredAt = new Date().toISOString()
@@ -804,19 +828,23 @@ const settings = ref({})
     addLog({
       module: log.module,
       action: '恢复',
-      detail: isBatch
-        ? `撤销批量修改：${r.restored} 条已还原成改前的样子` +
-          (r.missing ? `，另有 ${r.missing} 条已找不到` : '')
-        : `撤销导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条` +
-          (r.missing ? `，另有 ${r.missing} 条已找不到` : ''),
+      detail: u.kind === 'multi'
+        ? `撤销${u.label || '跨集合操作'}：删掉新增 ${removed} 条、还原 ${restored} 条` +
+          (missing ? `，另有 ${missing} 条已找不到` : '')
+        : isBatch
+          ? `撤销批量修改：${restored} 条已还原成改前的样子` +
+            (missing ? `，另有 ${missing} 条已找不到` : '')
+          : `撤销导入：删掉新增 ${removed} 条、还原 ${restored} 条` +
+            (missing ? `，另有 ${missing} 条已找不到` : ''),
       source: 'manual'
     })
     return {
       ok: true,
-      removed: r.removed,
-      restored: r.restored,
+      removed,
+      restored,
       customFieldsRemoved,
-      customFieldsKept
+      customFieldsKept,
+      collections
     }
   }
 

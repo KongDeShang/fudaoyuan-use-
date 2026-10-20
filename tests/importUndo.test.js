@@ -223,6 +223,45 @@ describe('C · store.restoreImport：日志页那条路', () => {
     expect(store.logs.find(l => l.id === logId).restoredAt).toBeFalsy()
   })
 
+  it('跨集合台账能同时还原课程、成绩和课表', () => {
+    const store = useAppStore()
+    store.courses = [
+      { id: 'c1', name: '高数', status: 'archived', mergedInto: 'c2' },
+      { id: 'c2', name: '高等数学', classNames: ['计算机1班', '计算机2班'] }
+    ]
+    store.scores = [{ id: 's1', courseId: 'c2', studentName: '张三' }]
+    store.timetable = [{ id: 't1', courseId: 'c2', className: '计算机1班' }]
+    store.addLog({
+      module: '课程',
+      action: '合并课程',
+      target: '高数',
+      source: 'manual',
+      undoImport: {
+        kind: 'multi',
+        label: '课程合并',
+        journals: {
+          courses: {
+            addedIds: [],
+            updated: [
+              { id: 'c1', before: { id: 'c1', name: '高数', status: 'active' } },
+              { id: 'c2', before: { id: 'c2', name: '高等数学', classNames: ['计算机2班'] } }
+            ]
+          },
+          scores: { addedIds: [], updated: [{ id: 's1', before: { id: 's1', courseId: 'c1', studentName: '张三' } }] },
+          timetable: { addedIds: [], updated: [{ id: 't1', before: { id: 't1', courseId: 'c1', className: '计算机1班' } }] }
+        }
+      }
+    })
+    const logId = store.logs[0].id
+    const r = store.restoreImport(logId)
+    expect(r.ok).toBe(true)
+    expect(r.collections.sort()).toEqual(['courses', 'scores', 'timetable'])
+    expect(store.courses.find(c => c.id === 'c1').status).toBe('active')
+    expect(store.courses.find(c => c.id === 'c2').classNames).toEqual(['计算机2班'])
+    expect(store.scores[0].courseId).toBe('c1')
+    expect(store.timetable[0].courseId).toBe('c1')
+  })
+
   it('撤销导入会回收本次新建且已无人使用的自定义字段', () => {
     const store = useAppStore()
     store.settings = { studentCustomFields: [{ key: 'cf_new', label: '特长' }] }

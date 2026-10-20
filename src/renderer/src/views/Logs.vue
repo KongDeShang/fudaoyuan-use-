@@ -135,8 +135,9 @@
                   </span>
                   <template v-else-if="isBatchUndo(log)">
                     <span class="log-undo__text">
-                      这次批量修改留了台账，可以整体撤销 —— 被改过的那 {{ log.count || 0 }} 条
-                      会逐条还原成修改前的样子。
+                      {{ log.undoImport.kind === 'multi'
+                        ? `${log.undoImport.label || '这次操作'}留了跨集合台账，可以整体撤销。`
+                        : `这次批量修改留了台账，可以整体撤销 —— 被改过的那 ${log.count || 0} 条会逐条还原成修改前的样子。` }}
                     </span>
                     <el-button size="small" type="primary" plain @click.stop="undoImport(log)">撤销这次修改</el-button>
                   </template>
@@ -352,7 +353,9 @@ function undoImport(log) {
     return
   }
   ElMessage.success(isBatchUndo(log)
-    ? `已撤销这次批量修改：${r.restored} 条已还原成改前的样子`
+    ? (log.undoImport.kind === 'multi'
+        ? `已撤销${log.undoImport.label || '跨集合操作'}：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`
+        : `已撤销这次批量修改：${r.restored} 条已还原成改前的样子`)
     : `已撤销这次导入：删掉新增 ${r.removed} 条、还原 ${r.restored} 条`
       + (r.customFieldsRemoved ? `，回收 ${r.customFieldsRemoved} 个新字段` : '')
       + (r.customFieldsKept ? `，${r.customFieldsKept} 个字段仍有数据已保留` : ''))
@@ -360,7 +363,7 @@ function undoImport(log) {
 
 /** 这条台账是"批量修改"留下的，还是"导入"留下的 */
 function isBatchUndo(log) {
-  return !!(log && log.undoImport && log.undoImport.kind === 'batch')
+  return !!(log && log.undoImport && ['batch', 'multi'].includes(log.undoImport.kind))
 }
 
 function actionVariant(action) {
