@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildLargeWorkspace,
+  fixtureStats,
+  DEFAULT_CLASS_COUNT,
+  DEFAULT_STUDENT_COUNT
+} from './fixtures/largeWorkspace.mjs'
+import { BACKUP_COLLECTIONS } from '../src/renderer/src/utils/backup.js'
+
+describe('large workspace fixture', () => {
+  it('builds 300 students across 8 classes with thousands of related records', () => {
+    const data = buildLargeWorkspace()
+    const stats = fixtureStats(data)
+
+    expect(stats.students).toBe(DEFAULT_STUDENT_COUNT)
+    expect(stats.classes).toBe(DEFAULT_CLASS_COUNT)
+    expect(stats.attendance).toBe(3000)
+    expect(stats.scores).toBe(1800)
+    expect(stats.talks).toBe(600)
+    expect(stats.tasks).toBe(600)
+    expect(stats.focus + stats.psych + stats.warnhelp).toBe(600)
+    expect(stats.logs).toBe(800)
+    expect(stats.records).toBeGreaterThan(7000)
+  })
+
+  it('is deterministic for the same seed', () => {
+    const first = buildLargeWorkspace({ seed: 42 })
+    const second = buildLargeWorkspace({ seed: 42 })
+    expect(first).toEqual(second)
+  })
+
+  it('contains every backup collection in a loadable shape', () => {
+    const data = buildLargeWorkspace({ studentCount: 24, classCount: 4 })
+    for (const key of BACKUP_COLLECTIONS) {
+      expect(Array.isArray(data[key]), key).toBe(true)
+    }
+    expect(data.settings).toBeTypeOf('object')
+    expect(data.custom).toBeTypeOf('object')
+    expect(data.seatPlan).toBeTypeOf('object')
+  })
+
+  it('keeps every relationship on an existing student id', () => {
+    const data = buildLargeWorkspace()
+    const ids = new Set(data.students.map(s => s.id))
+    for (const key of ['attendance', 'scores', 'talks', 'tasks', 'focus', 'psych', 'warnhelp']) {
+      expect(data[key].every(record => ids.has(record.studentId)), key).toBe(true)
+    }
+  })
+
+  it('contains no realistic identity card numbers or public email domains', () => {
+    const raw = JSON.stringify(buildLargeWorkspace({ studentCount: 40, classCount: 4 }))
+    expect(raw).not.toMatch(/\b\d{17}[\dXx]\b/)
+    expect(raw).not.toMatch(/@(qq|163|126|gmail)\./i)
+    expect(raw).toContain('@example.invalid')
+  })
+})

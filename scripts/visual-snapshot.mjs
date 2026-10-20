@@ -21,8 +21,20 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = join(root, 'tests', 'visual-baseline')
 const UPDATE = process.argv.includes('--update')
 const DEV_ORIGIN = 'http://127.0.0.1:5173'
-const VIEW_WIDTH = Number(process.env.VISUAL_WIDTH) || 1366
-const VIEW_HEIGHT = Number(process.env.VISUAL_HEIGHT) || 960
+const CUSTOM_WIDTH = Number(process.env.VISUAL_WIDTH) || 0
+const CUSTOM_HEIGHT = Number(process.env.VISUAL_HEIGHT) || 0
+/**
+ * 默认同时检查普通桌面与宽屏。显式传 VISUAL_WIDTH/HEIGHT 时只跑那一档，
+ * 方便临时定位某个断点；正式门禁应保留两档。
+ */
+const VIEWPORTS = CUSTOM_WIDTH && CUSTOM_HEIGHT
+  ? [{ width: CUSTOM_WIDTH, height: CUSTOM_HEIGHT, suffix: '' }]
+  : [
+      { width: 1366, height: 960, suffix: '' },
+      { width: 1920, height: 1080, suffix: '-wide' }
+    ]
+const WINDOW_WIDTH = Math.max(...VIEWPORTS.map(v => v.width))
+const WINDOW_HEIGHT = Math.max(...VIEWPORTS.map(v => v.height))
 /** 出错时也要收掉 spawn 出来的进程，免得留一串孤儿 vite / Chrome 占端口 */
 let CHILD = null
 let VITE = null
@@ -176,7 +188,7 @@ async function main() {
   const child = spawn(chrome, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
     `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
-    '--window-size=1366,960', 'about:blank'
+    `--window-size=${WINDOW_WIDTH},${WINDOW_HEIGHT}`, 'about:blank'
   ], { stdio: 'ignore' })
   CHILD = child
 
@@ -282,7 +294,13 @@ async function main() {
 
   await send('Page.enable')
   await send('Runtime.enable')
-  await send('Page.setDeviceMetricsOverride', { width: VIEW_WIDTH, height: VIEW_HEIGHT, deviceScaleFactor: 1, mobile: false })
+  const firstViewport = VIEWPORTS[0]
+  await send('Page.setDeviceMetricsOverride', {
+    width: firstViewport.width,
+    height: firstViewport.height,
+    deviceScaleFactor: 1,
+    mobile: false
+  })
   /**
    * 固定截图时钟。
    *
@@ -314,41 +332,55 @@ async function main() {
   await waitGone('.boot', 15000)
 
   const results = []
-  for (const [pageName, path, selector] of PAGES) {
-    for (const theme of THEMES) {
-      await send('Page.navigate', { url: DEV_ORIGIN + path })
-      await waitAppMounted(selector, 60000)
-      // 写主题偏好后整页重载：theme-init.js 在应用启动前就把 .dark 打好，
-      // 比事后手动 toggle 可靠（应用自己的共享状态不会因此脱节）
-      await evalJs(`localStorage.setItem('edu-workbench:theme-pref', ${JSON.stringify(theme)}); true`)
-      await send('Page.reload')
-      await waitAppMounted(selector, 60000)
-      await waitGone('.boot', 15000)
-      await passStartupGate()
-      await waitGone('.boot', 15000)
-      // 关掉动画与过渡：截图只对"静态成品"，不对某一帧动画 —— 否则同页两次截图都不同
-      await evalJs(`(() => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'; document.head.appendChild(s); return true })()`)
-      /**
-       * 等字体与图片都就位再截。
-       *
-       * 实测：只等 300ms 时，**每轮的第一张截图**（home-light）会偶发与基线差 20%+ ——
-       * 原因是本轮用的是全新的 Chrome profile，Web 字体还在下载/替换，文字先用
-       * 回退字体排了一遍。后面的页面复用同一份缓存就没问题，于是错误看起来
-       * 只落在第一张图上，非常像"这一页真的变了"。字体 ready 是浏览器给的
-       * 权威信号，等它比加长 sleep 稳。
-       */
-      await evalJs(`(async () => {
-        if (document.fonts && document.fonts.ready) await document.fonts.ready
-        await Promise.all([...document.images].map(img => img.complete ? true : new Promise(r => {
-          img.addEventListener('load', r, { once: true })
-          img.addEventListener('error', r, { once: true })
-        })))
-        return true
-      })()`)
-      await sleep(300)
-      const shot = await send('Page.captureScreenshot', { format: 'png' })
-      const buf = Buffer.from(shot.result.data, 'base64')
-      results.push({ pageName, theme, buf })
+  for (const viewport of VIEWPORTS) {
+    await send('Page.setDeviceMetricsOverride', {
+      width: viewport.width,
+      height: viewport.height,
+      deviceScaleFactor: 1,
+      mobile: false
+    })
+    for (const [pageName, path, selector] of PAGES) {
+      for (const theme of THEMES) {
+        await send('Page.navigate', { url: DEV_ORIGIN + path })
+        await waitAppMounted(selector, 60000)
+        // 写主题偏好后整页重载：theme-init.js 在应用启动前就把 .dark 打好，
+        // 比事后手动 toggle 可靠（应用自己的共享状态不会因此脱节）
+        await evalJs(`localStorage.setItem('edu-workbench:theme-pref', ${JSON.stringify(theme)}); true`)
+        await send('Page.reload')
+        await waitAppMounted(selector, 60000)
+        await waitGone('.boot', 15000)
+        await passStartupGate()
+        await waitGone('.boot', 15000)
+        // 关掉动画与过渡：截图只对"静态成品"，不对某一帧动画 —— 否则同页两次截图都不同
+        await evalJs(`(() => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'; document.head.appendChild(s); return true })()`)
+        /**
+         * 等字体与图片都就位再截。
+         *
+         * 实测：只等 300ms 时，**每轮的第一张截图**（home-light）会偶发与基线差 20%+ ——
+         * 原因是本轮用的是全新的 Chrome profile，Web 字体还在下载/替换，文字先用
+         * 回退字体排了一遍。后面的页面复用同一份缓存就没问题，于是错误看起来
+         * 只落在第一张图上，非常像"这一页真的变了"。字体 ready 是浏览器给的
+         * 权威信号，等它比加长 sleep 稳。
+         */
+        await evalJs(`(async () => {
+          if (document.fonts && document.fonts.ready) await document.fonts.ready
+          await Promise.all([...document.images].map(img => img.complete ? true : new Promise(r => {
+            img.addEventListener('load', r, { once: true })
+            img.addEventListener('error', r, { once: true })
+          })))
+          return true
+        })()`)
+        await sleep(300)
+        const shot = await send('Page.captureScreenshot', { format: 'png' })
+        const buf = Buffer.from(shot.result.data, 'base64')
+        results.push({
+          pageName,
+          theme,
+          suffix: viewport.suffix,
+          viewport: `${viewport.width}x${viewport.height}`,
+          buf
+        })
+      }
     }
   }
 
@@ -360,18 +392,19 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true })
   const changed = []
   for (const r of results) {
-    const file = join(OUT_DIR, `${r.pageName}-${r.theme}.png`)
+    const name = `${r.pageName}-${r.theme}${r.suffix}.png`
+    const file = join(OUT_DIR, name)
     if (UPDATE) {
       writeFileSync(file, r.buf)
-      console.log(`已更新基线 ${r.pageName}-${r.theme}.png`)
+      console.log(`已更新基线 ${name}（${r.viewport}）`)
       continue
     }
     if (!existsSync(file)) {
-      changed.push(`${r.pageName}-${r.theme}（没有基线）`)
+      changed.push(`${name}（没有基线）`)
       continue
     }
     const ratio = diffRatio(decodePng(readFileSync(file)), decodePng(r.buf))
-    if (ratio > DIFF_RATIO_LIMIT) changed.push(`${r.pageName}-${r.theme}（差异 ${(ratio * 100).toFixed(2)}%）`)
+    if (ratio > DIFF_RATIO_LIMIT) changed.push(`${name}（差异 ${(ratio * 100).toFixed(2)}%）`)
   }
 
   if (UPDATE) {

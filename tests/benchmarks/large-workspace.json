@@ -1,0 +1,73 @@
+{
+  "generatedAt": "2026-10-20T08:03:41.405Z",
+  "environment": {
+    "node": "v24.16.0",
+    "platform": "win32",
+    "arch": "x64",
+    "rounds": 7
+  },
+  "fixture": {
+    "students": 300,
+    "classes": 8,
+    "attendance": 3000,
+    "scores": 1800,
+    "talks": 600,
+    "tasks": 600,
+    "focus": 150,
+    "psych": 300,
+    "warnhelp": 150,
+    "logs": 800,
+    "records": 7400
+  },
+  "cases": [
+    {
+      "name": "fixture build",
+      "iterations": 32,
+      "medianMs": 3.79,
+      "p95Ms": 4.38,
+      "maxMs": 4.38
+    },
+    {
+      "name": "student search + class filter",
+      "iterations": 32768,
+      "medianMs": 0,
+      "p95Ms": 0.01,
+      "maxMs": 0.01
+    },
+    {
+      "name": "profile record aggregation",
+      "iterations": 4096,
+      "medianMs": 0.03,
+      "p95Ms": 0.03,
+      "maxMs": 0.03
+    },
+    {
+      "name": "managed classes",
+      "iterations": 8192,
+      "medianMs": 0.02,
+      "p95Ms": 0.02,
+      "maxMs": 0.02
+    },
+    {
+      "name": "alert context",
+      "iterations": 4,
+      "medianMs": 30.47,
+      "p95Ms": 30.72,
+      "maxMs": 30.72
+    },
+    {
+      "name": "300-row import preview",
+      "iterations": 128,
+      "medianMs": 1.1,
+      "p95Ms": 1.19,
+      "maxMs": 1.19
+    },
+    {
+      "name": "backup serialization",
+      "iterations": 32,
+      "medianMs": 4.2,
+      "p95Ms": 4.46,
+      "maxMs": 4.46
+    }
+  ]
+}

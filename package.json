@@ -31,6 +31,7 @@
         "ai:model:full4b": "vite-node scripts/ai-model-full4b.mjs",
         "ai:model:full8b": "vite-node scripts/ai-model-full8b.mjs",
         "smoke": "node scripts/smoke-electron.mjs",
+        "bench:ux": "vite-node scripts/ux-benchmark.mjs",
         "visual:check": "node scripts/visual-snapshot.mjs",
         "verify": "npm run lint && npm run typecheck && npm run typecheck:strict && npm run test:run && npm run build && npm run check:bundle",
         "electron:build:alt": "vite build && electron-builder --config electron-builder.rebuild.yml",
