@@ -735,6 +735,7 @@ import { buildScoreIndex, buildZongceIndex } from '../../utils/scoreIndex'
 import { buildZongceRankMap, rankOf as zongceRankAt } from '../../utils/zongceRank'
 // 总排名（学业 / 综测 × 班级 / 专业）：一次算完整张表，这里只查表
 import { buildValueMap, buildRankMap, rankOf as totalRankAt, rankTextOf } from '../../utils/studentRank'
+import { buildTimetableCreditResolver } from '../../utils/creditResolver'
 // P1-7：课程行学分与科目状态徽标 —— 与成绩页同源判定（scoreBoard.courseState）
 import { buildCourseGroups, courseState } from '../../utils/scoreBoard'
 import { focusLevelLabel } from '../../utils/focusLevel'
@@ -1269,9 +1270,18 @@ const gpaText = computed(() => {
 // 两张表各建一份按姓名索引，索引只在成绩表本身变化时重建。
 const scoreIndex = computed(() => buildScoreIndex(store.scores))
 const zongceIndex = computed(() => buildZongceIndex(store.zongce))
+const scoreCreditResolver = computed(() => buildTimetableCreditResolver({
+  timetable: store.timetable || [],
+  classOf: (name) => store.classOf?.(name) || '',
+  fallbackTerm: store.settings?.semesterLabel || ''
+}))
 
 const academicRankMap = computed(() =>
-  buildRankMap(store.students || [], buildValueMap(store.students || [], scoreIndex.value, 'score'), 'score')
+  buildRankMap(
+    store.students || [],
+    buildValueMap(store.students || [], scoreIndex.value, 'score', scoreCreditResolver.value),
+    'score'
+  )
 )
 const zongceTotalRankMap = computed(() =>
   buildRankMap(store.students || [], buildValueMap(store.students || [], zongceIndex.value, 'zongce'), 'zongce')

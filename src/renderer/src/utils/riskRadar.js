@@ -35,6 +35,7 @@
 import { toDateStr } from './dates'
 import { attStartDate, isAbsent } from './attendanceFields'
 import { computeScoreStats } from './scoreStats'
+import { buildTimetableCreditResolver } from './creditResolver'
 import { collectByStudent } from './studentProfile'
 import { psychLevelLabel } from './psych'
 import { buildContext } from './alertRules'
@@ -236,11 +237,11 @@ export function buildRiskContextIndex (store) {
 
 // ===== 五个维度 =====
 
-function academicDim (store, student, ctx) {
+function academicDim (store, student, ctx, creditResolver) {
   const scores = collectByStudent(store.scores, student)
   if (!scores.length) return dim('academic', 1, false, '没有成绩记录')
 
-  const stats = computeScoreStats(scores)
+  const stats = computeScoreStats(scores, { creditResolver })
   let score = bandScore(FAIL_BANDS, stats.failingCount)
   const parts = [stats.failingCount ? `${stats.failingCount} 科不及格` : '没有不及格科目']
 
@@ -409,9 +410,14 @@ export function buildRiskRadar (student, store, ctx = null) {
   }
 
   const c = ctx || buildRiskContextIndex(src).get(student.id) || {}
+  const creditResolver = buildTimetableCreditResolver({
+    timetable: src.timetable || [],
+    classOf: (name) => src.classOf?.(name) || '',
+    fallbackTerm: src.settings?.semesterLabel || ''
+  })
 
   const dimensions = [
-    academicDim(src, student, c),
+    academicDim(src, student, c, creditResolver),
     attendanceDim(src, student, c),
     psychDim(src, student, c),
     disciplineDim(src, student),

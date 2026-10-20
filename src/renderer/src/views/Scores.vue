@@ -499,6 +499,7 @@ import ImportDialog from '../components/import/ImportDialog.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
+import { buildTimetableCreditResolver } from '../utils/creditResolver'
 
 const store = useAppStore()
 const route = useRoute()
@@ -549,7 +550,12 @@ const majorList = computed(() => [...new Set(store.students.map(s => s.major).fi
 // 索引按姓名建：原来这里每次全表过滤 5000 条，而下面每个统计函数都要调它，
 // 一个班级卡片就是"学生数 × 2"次全表扫描。索引只在成绩表本身变化时重建。
 const scoreIndex = computed(() => buildScoreIndex(store.scores))
-const metrics = computed(() => makeScoreMetrics(scoreIndex.value))
+const creditResolver = computed(() => buildTimetableCreditResolver({
+  timetable: store.timetable,
+  classOf: (name) => store.classOf(name),
+  fallbackTerm: store.settings?.semesterLabel || ''
+}))
+const metrics = computed(() => makeScoreMetrics(scoreIndex.value, creditResolver.value))
 const zongceIndex = computed(() => buildZongceIndex(store.zongce))
 const zongceMetrics = computed(() => makeZongceMetrics(zongceIndex.value))
 

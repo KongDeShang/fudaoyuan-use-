@@ -16,6 +16,7 @@
 import { toDateStr } from './dates'
 import { attStartDate, isAbsent } from './attendanceFields'
 import { computeScoreStats } from './scoreStats'
+import { buildTimetableCreditResolver } from './creditResolver'
 
 /**
  * 心理关键词（谈话记录中检测）
@@ -341,6 +342,11 @@ export function buildContext(store, now = Date.now()) {
   const safetyIndex = indexAssociations(store.safety)
   const scoreIndex = indexAssociations(store.scores)
   const graduateIndex = indexAssociations(store.graduate)
+  const scoreCreditResolver = buildTimetableCreditResolver({
+    timetable: store.timetable || [],
+    classOf: (name) => store.classOf?.(name) || '',
+    fallbackTerm: store.settings?.semesterLabel || ''
+  })
 
   return store.students.map(student => {
     const sid = student.id
@@ -485,7 +491,7 @@ export function buildContext(store, now = Date.now()) {
     // 于是同一个学生的「绩点」，在学生列表的预警文案里和档案抽屉里是两个数。
     // 现在都读 computeScoreStats，连"补考及格了还算不算挂科"也只有一套答案。
     const studentScores = matchesOf(scoreIndex, sid, name)
-    const scoreStats = computeScoreStats(studentScores)
+    const scoreStats = computeScoreStats(studentScores, { creditResolver: scoreCreditResolver })
     const gpa = scoreStats.gpa      // 没有任何可用成绩时是 null，而不是 0
     const failingCount = scoreStats.failingCount
     const failingSubjects = scoreStats.failingSubjects

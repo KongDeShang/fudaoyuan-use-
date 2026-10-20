@@ -63,7 +63,7 @@ export function buildZongceTermList(zongce) {
  * scoreStats 的 fullScoreOf 一样，但**没填分数的记录算成 0 分**参与平均，
  * 一条「重修中」就能把一个学生的排名分拽下来。现在整段走 aggregateRates。
  */
-export function makeScoreMetrics(index) {
+export function makeScoreMetrics(index, creditResolver) {
   const recs = (name, sem) => scoreRecsOf(index, name, sem)
 
   function pct(name, sem) {
@@ -75,7 +75,7 @@ export function makeScoreMetrics(index) {
   function avg(name, sem) {
     const list = recs(name, sem)
     if (!list.length) return null
-    const v = computeScoreStats(list).avg
+    const v = computeScoreStats(list, { creditResolver }).avg
     return v === null ? null : round1(v)
   }
   function failCount(name, sem) {
@@ -84,7 +84,7 @@ export function makeScoreMetrics(index) {
   function gpa(name, sem) {
     const list = recs(name, sem)
     if (!list.length) return null
-    return computeScoreStats(list).gpa
+    return computeScoreStats(list, { creditResolver }).gpa
   }
   return { recs, pct, avg, failCount, gpa }
 }

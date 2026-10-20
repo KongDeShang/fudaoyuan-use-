@@ -19,6 +19,7 @@
  */
 
 import { computeScoreStats } from './scoreStats'
+import { buildTimetableCreditResolver } from './creditResolver'
 import { buildScoreIndex, buildZongceIndex, scoreRecsOf } from './scoreIndex'
 import { scoreAvgOf, zongceAvgOf, buildValueMap, buildRankMap, rankOf } from './studentRank'
 import { attType, isAbsent } from './attendanceFields'
@@ -60,18 +61,26 @@ export const COMPARE_COLUMNS = [
  * 生成对比行。传入的集合来自 appStore（students/scores/zongce/attendance/talks/
  * honor/warnhelp/focus/psych）。students 的顺序即输出的顺序。
  */
-export function buildCompareRows({ students, scores, zongce, attendance, talks, honor, warnhelp, focus, psych }) {
+export function buildCompareRows({
+  students, scores, zongce, attendance, talks, honor, warnhelp, focus, psych,
+  timetable = [], settings = /** @type {any} */ ({}), classOf = null
+}) {
   const stus = students || []
+  const creditResolver = buildTimetableCreditResolver({
+    timetable,
+    classOf: classOf || ((name) => (stus.find(s => s.name === name) || {}).class || ''),
+    fallbackTerm: settings.semesterLabel || ''
+  })
   const scoreIndex = buildScoreIndex(scores || [])
   const zongceIndex = buildZongceIndex(zongce || [])
-  const scoreValues = buildValueMap(stus, scoreIndex, 'score')
+  const scoreValues = buildValueMap(stus, scoreIndex, 'score', creditResolver)
   const zongceValues = buildValueMap(stus, zongceIndex, 'zongce')
   const scoreRanks = buildRankMap(stus, scoreValues, 'score')
   const zongceRanks = buildRankMap(stus, zongceValues, 'zongce')
 
   return stus.map(stu => {
     const recs = scoreRecsOf(scoreIndex, stu.name)
-    const gpa = recs.length ? computeScoreStats(recs).gpa : null
+    const gpa = recs.length ? computeScoreStats(recs, { creditResolver }).gpa : null
 
     // 学业预警：取该生最后一条记录（录入序即最新），等级读 level/levelLabel
     const warnList = (warnhelp || []).filter(w => matches(w, stu))
@@ -91,7 +100,7 @@ export function buildCompareRows({ students, scores, zongce, attendance, talks, 
       gender: stu.gender || '',
       className: stu.class || '未分班',
       major: stu.major || '',
-      weightedAvg: scoreAvgOf(scoreIndex, stu.name),
+      weightedAvg: scoreAvgOf(scoreIndex, stu.name, creditResolver),
       gpa,
       classRankScore: rankOf(scoreRanks, stu, 'class'),
       majorRankScore: rankOf(scoreRanks, stu, 'major'),

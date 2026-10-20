@@ -186,7 +186,10 @@ const rows = computed(() => {
     honor: store.honor,
     warnhelp: store.warnhelp,
     focus: store.focus,
-    psych: store.psych
+    psych: store.psych,
+    timetable: store.timetable,
+    settings: store.settings,
+    classOf: (name) => store.classOf(name)
   })
 })
 

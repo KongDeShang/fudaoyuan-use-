@@ -35,9 +35,9 @@ import { groupKeyOf } from './zongceRank'
 import { rankWithTies } from './rankAssign'
 
 /** 某人的总学业分：全部成绩按学分加权的平均分（口径同 computeScoreStats）。 */
-export function scoreAvgOf(index, name) {
+export function scoreAvgOf(index, name, creditResolver) {
   const recs = scoreRecsOf(index, name)
-  return recs.length ? computeScoreStats(recs).avg : null
+  return recs.length ? computeScoreStats(recs, { creditResolver }).avg : null
 }
 
 /**
@@ -68,13 +68,13 @@ export function zongceAvgOf(index, name) {
  * @param {Map} index buildScoreIndex / buildZongceIndex 的结果
  * @param {'score'|'zongce'} domain
  */
-export function buildValueMap(students, index, domain) {
+export function buildValueMap(students, index, domain, creditResolver = null) {
   const map = new Map()
   for (const s of students || []) {
     const name = s && s.name
     // 同名同学取靠前的那个（老写法是 findIndex，同样是取第一个）
     if (!name || map.has(name)) continue
-    map.set(name, domain === 'zongce' ? zongceAvgOf(index, name) : scoreAvgOf(index, name))
+    map.set(name, domain === 'zongce' ? zongceAvgOf(index, name) : scoreAvgOf(index, name, creditResolver))
   }
   return map
 }

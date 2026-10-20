@@ -62,6 +62,24 @@ export function creditOf(record) {
   return Number.isFinite(c) && c > 0 ? c : 1
 }
 
+/** 成绩自带的有效学分；没有/非法时返回 null（用于区分“真的没填”和“按 1 兜底”）。 */
+function ownCreditOf(record) {
+  const c = toNum(record?.credit)
+  return Number.isFinite(c) && c > 0 ? c : null
+}
+
+/**
+ * 成绩学分：自带 > resolver（课表） > 1。
+ * @param {Object} record
+ * @param {(record:Object)=>number|null} [creditResolver]
+ */
+function resolvedCreditOf(record, creditResolver) {
+  const own = ownCreditOf(record)
+  if (own !== null) return own
+  const fromTimetable = typeof creditResolver === 'function' ? toNum(creditResolver(record)) : NaN
+  return Number.isFinite(fromTimetable) && fromTimetable > 0 ? fromTimetable : 1
+}
+
 /**
  * 及格线：得分率 60%。
  *
@@ -312,13 +330,14 @@ export function latestOf(list) {
  * 上下相邻的两个格子自相矛盾。
  *
  * @param {Object[]} list 成绩记录（score / fullScore / credit 可能是字符串）
+ * @param {{creditResolver?: (record:Object)=>number|null}} [options]
  * @returns {{
  *   count: number, sum: number, avg: number|null,
  *   passRate: number, gpa: number|null,
  *   failingCount: number, failingSubjects: string
  * }}
  */
-export function computeScoreStats(list) {
+export function computeScoreStats(list, { creditResolver } = {}) {
   const records = Array.isArray(list) ? list : []
 
   // 按科目分组（同一科目可能有首考/补考/重修多条记录）
@@ -339,7 +358,7 @@ export function computeScoreStats(list) {
   let failingCount = 0
   const failingSubjects = []
   for (const r of latest) {
-    const credit = creditOf(r)
+    const credit = resolvedCreditOf(r, creditResolver)
     sum += toNum(r.score) * credit
     credits += credit
     gpaSum += scoreToGpa(r.score) * credit
@@ -377,9 +396,10 @@ export function computeScoreStats(list) {
  * 现实中 useCrud 写出来的成绩一定有 studentName，这条不会生效。
  *
  * @param {Object[]} list 成绩记录（可含多个学生）
+ * @param {{creditResolver?: (record:Object)=>number|null}} [options]
  * @returns {number|null} 保留一位小数；一个有效学生都没有时返回 null
  */
-export function avgOfStudents(list) {
+export function avgOfStudents(list, options = {}) {
   const groups = new Map()
   for (const r of (Array.isArray(list) ? list : [])) {
     const key = r?.studentName || r?.name || null
@@ -388,7 +408,7 @@ export function avgOfStudents(list) {
   }
   const avgs = []
   for (const items of groups.values()) {
-    const v = computeScoreStats(items).avg
+    const v = computeScoreStats(items, options).avg
     if (v !== null) avgs.push(v)
   }
   if (!avgs.length) return null
