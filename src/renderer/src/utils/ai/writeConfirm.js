@@ -45,7 +45,7 @@ import { recordError } from '../rendererErrors'
 export const pendingWrites = ref([])
 
 /** 需要额外确认的高风险写入：处分、资助、直接改学生档案。 */
-const SENSITIVE_TOOLS = new Set(['createDiscipline', 'createFinance', 'updateStudentField'])
+const SENSITIVE_TOOLS = new Set(['createDiscipline', 'createFinance', 'updateStudentField', 'updateCourseSetting'])
 
 function writeMeta(plan) {
   const params = plan && plan.params ? plan.params : {}

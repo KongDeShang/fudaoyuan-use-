@@ -32,6 +32,11 @@ const FOLLOWUP_TEMPLATES = {
     { label: '班级排名', text: '按班级排一下成绩' },
     { label: '各科平均分', text: '各科平均分是多少' }
   ],
+  courses: [
+    { label: '课程学分', text: '这学期课程一共多少学分' },
+    { label: '挂科较多的课程', text: '哪些课程不及格人数最多' },
+    { label: '课程总评', text: '这门课的平时、期末和总评怎么样' }
+  ],
   attendance: [
     { label: '缺勤名单', text: '这个月谁缺勤了' },
     { label: '请假情况', text: '请假人次有多少' },

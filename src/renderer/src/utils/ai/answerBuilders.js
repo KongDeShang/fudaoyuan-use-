@@ -50,6 +50,9 @@ import {
 import { withShape } from './answerShape'
 import { resolveStudentMatches } from './studentQuery'
 import { studentProfileRefs, classRefs } from './studentRefs'
+import { normalizeCourseName } from '../courseModel'
+import { buildCourseWorkspace, buildCourseRows, buildCourseDetail } from '../courseIndex'
+import { extractStudentName } from './studentQuery'
 
 // ── 同一次拆分里出去的兄弟模块 ─────────────────────────────
 import { nameList, pickSuggest } from './answerDraft'
@@ -327,6 +330,117 @@ export function buildAttendance(store, opts) {
   return withShapeAndSteps('attendance', ctxs, opts, {
     lines, refs, containsNames: absent3.length > 0, narratable: false, steps
   })
+}
+
+/**
+ * 课程主数据：课程整体情况、某学生某门课的分项成绩、课程风险概览。
+ */
+export function buildCourses(store, opts = {}) {
+  const courses = store?.courses || []
+  const refs = [{ label: '课程视图', route: '/scores?tab=course' }]
+  if (!courses.length) {
+    return {
+      lines: ['还没有课程主数据。可以到「成绩管理 → 课程视图」新增课程，或先导入带课程名称的成绩。'],
+      refs,
+      isEmpty: true,
+      narratable: false,
+      steps: [{ role: 'observation', text: '课程集合为空', ok: false }]
+    }
+  }
+
+  const q = String(opts.question || '')
+  const qNorm = normalizeCourseName(q)
+  const settings = store.settings || {}
+  const workspace = buildCourseWorkspace({
+    courses,
+    scores: store.scores || [],
+    students: store.students || []
+  })
+  const allRows = buildCourseRows(workspace, { term: settings.semesterLabel || '' })
+  const mentioned = [...allRows]
+    .filter(c => {
+      const name = normalizeCourseName(c.name)
+      const code = normalizeCourseName(c.code)
+      return (name && qNorm.includes(name)) || (code && qNorm.includes(code))
+    })
+    .sort((a, b) => b.name.length - a.name.length)
+  const course = mentioned[0] || null
+  const studentName = extractStudentName(q, store.students || [])
+  const who = typeof studentName === 'string' ? studentName : ''
+  const steps = [{ role: 'action', thought: '读取课程主数据与成绩关联', toolId: 'courses.load' }]
+
+  if (course) {
+    const detail = buildCourseDetail(workspace, course)
+    const route = `/scores?tab=course&course=${encodeURIComponent(course.id)}`
+    const courseRefs = [{ label: `打开「${course.name}」`, route }]
+    if (who) {
+      const row = detail.rows.find(r => r.name === who)
+      if (!row) {
+        return {
+          lines: [`「${who}」不在「${course.name}」的覆盖学生里。`],
+          refs: [...refs, ...courseRefs],
+          isEmpty: true,
+          narratable: false,
+          steps: [...steps, { role: 'observation', text: '课程中找不到该学生', ok: false }]
+        }
+      }
+      const lines = [
+        `${who} · ${course.name}：${row.score === '' ? '还没有总评成绩' : `总评 ${row.score}/${row.fullScore}`}。`
+      ]
+      if (row.usualScore !== '' || row.finalScore !== '') {
+        lines.push(`平时 ${row.usualScore === '' ? '未录' : row.usualScore}，期末 ${row.finalScore === '' ? '未录' : row.finalScore}。`)
+      }
+      lines.push(`课程：${course.credit || '未填'} 学分 · ${course.assessmentMethod || '未设置考核方式'}${course.term ? ` · ${course.term}` : ''}`)
+      return {
+        lines,
+        refs: [...refs, ...courseRefs],
+        containsNames: true,
+        narratable: false,
+        steps: [...steps, { role: 'observation', text: `读取到 ${who} 的课程成绩`, ok: true }]
+      }
+    }
+    const lines = [
+      `${course.name}${course.code ? `（${course.code}）` : ''}`,
+      `${course.term || '学期待确认'} · ${course.credit || '学分未确认'} 学分 · ${course.assessmentMethod || '考核方式未设置'}${course.gradeMode === 'components' ? ` · 平时 ${course.usualWeight}% + 期末 ${course.finalWeight}%` : ''}`,
+      `覆盖 ${course.classNames.length} 个班、${detail.stats.students} 名学生；均分 ${detail.stats.avg == null ? '—' : detail.stats.avg}，及格率 ${detail.stats.passRate == null ? '—' : `${detail.stats.passRate}%`}，不及格 ${detail.stats.failCount} 人，待补分 ${detail.stats.missing} 人。`
+    ]
+    if (course.needsReview) lines.push('这门课还有学分或学期信息待人工确认。')
+    return {
+      lines,
+      refs: [...refs, ...courseRefs],
+      narratable: true,
+      steps: [...steps, { role: 'observation', text: '课程详情与统计已算出', ok: true }]
+    }
+  }
+
+  const active = allRows.filter(c => c.status === 'active')
+  if (!active.length) {
+    return {
+      lines: ['当前没有可用的课程数据。'],
+      refs,
+      isEmpty: true,
+      narratable: false,
+      steps: [...steps, { role: 'observation', text: '当前学期没有课程', ok: false }]
+    }
+  }
+  const totalCredits = Math.round(active.reduce((sum, c) => sum + (Number(c.credit) || 0), 0) * 10) / 10
+  const risky = [...active]
+    .filter(c => c.scored > 0)
+    .sort((a, b) => (b.failCount / b.scored) - (a.failCount / a.scored))
+    .slice(0, 5)
+  const lines = [
+    `${settings.semesterLabel || '当前学期'}共有 ${active.length} 门课程，合计 ${totalCredits} 学分。`,
+    `覆盖 ${new Set(active.flatMap(c => c.classNames)).size} 个班；${active.reduce((n, c) => n + c.missing, 0)} 人待补分。`
+  ]
+  if (risky.length) {
+    lines.push('不及格人数较多的课程：' + risky.map(c => `${c.name}（${c.failCount} 人）`).join('、') + '。')
+  }
+  return {
+    lines,
+    refs,
+    narratable: true,
+    steps: [...steps, { role: 'observation', text: `汇总 ${active.length} 门课程`, ok: true }]
+  }
 }
 
 /**

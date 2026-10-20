@@ -43,6 +43,7 @@ import {
 import { FOCUS_CATEGORIES } from '../constants/dict'
 import { FOCUS_LEVEL_OPTIONS } from '../focusLevel'
 import { HONOR_LEVELS, FINANCE_TYPES, FINANCE_STATUS } from '../constants/school'
+import { ASSESSMENT_METHODS, normalizeCourseName } from '../courseModel'
 
 /* ────────────────────────── 工具定义 ────────────────────────── */
 
@@ -169,6 +170,29 @@ export const WRITE_TOOLS = {
       // 的字段，既落盘又出现在详情里。
       if (!params.field) return {}
       return { [params.field]: params.value }
+    }
+  },
+  updateCourseSetting: {
+    id: 'updateCourseSetting',
+    collection: 'courses',
+    title: '修改课程设置',
+    summary: (params) => `修改课程「${params.courseName}」的${Object.keys(params).filter(k => k !== 'courseName' && k !== 'impact').map(courseFieldLabel).join('、')}`,
+    fields: [
+      { key: 'courseName', label: '课程', type: 'input' },
+      { key: 'credit', label: '学分', type: 'number' },
+      { key: 'assessmentMethod', label: '考核方式', type: 'select', options: ASSESSMENT_METHODS },
+      { key: 'usualWeight', label: '平时占比', type: 'number' },
+      { key: 'finalWeight', label: '期末占比', type: 'number' }
+    ],
+    required: ['courseName'],
+    build(store, params) {
+      const patch = {}
+      if (params.credit !== '' && params.credit != null) patch.credit = Number(params.credit)
+      if (params.assessmentMethod) patch.assessmentMethod = params.assessmentMethod
+      if (params.usualWeight !== '' && params.usualWeight != null) patch.usualWeight = Number(params.usualWeight)
+      if (params.finalWeight !== '' && params.finalWeight != null) patch.finalWeight = Number(params.finalWeight)
+      if (Object.keys(patch).some(k => k.endsWith('Weight'))) patch.gradeMode = 'components'
+      return patch
     }
   },
   createHonor: {
@@ -384,6 +408,16 @@ export const WRITE_TOOLS = {
   }
 }
 
+function courseFieldLabel(key) {
+  return {
+    credit: '学分',
+    assessmentMethod: '考核方式',
+    usualWeight: '平时占比',
+    finalWeight: '期末占比',
+    gradeMode: '成绩构成'
+  }[key] || key
+}
+
 /* ────────────────────────── 写意图检测 ────────────────────────── */
 
 /**
@@ -449,6 +483,40 @@ export function extractStudentName(question, students) {
   return null
 }
 
+/** 「把高等数学改成 4.5 学分」「高数考核方式改为开卷考试」 */
+function extractCourseSetting(question, store) {
+  const q = String(question || '')
+  if (!/学分|考核方式|考试形式|平时|期末|占比|权重/.test(q)) return null
+  if (!/改成|改为|设为|调整|更新|修改/.test(q)) return null
+  const courses = Array.isArray(store?.courses) ? store.courses : []
+  const qNorm = normalizeCourseName(q)
+  const course = [...courses]
+    .sort((a, b) => String(b.name || '').length - String(a.name || '').length)
+    .find(c => {
+      const name = normalizeCourseName(c.name)
+      const code = normalizeCourseName(c.code)
+      return (name && qNorm.includes(name)) || (code && qNorm.includes(code))
+    })
+  if (!course) return null
+
+  const params = { courseName: course.name }
+  const credit = q.match(/(\d+(?:\.\d+)?)\s*学分|学分[^\d]{0,8}(\d+(?:\.\d+)?)/)
+  if (credit) params.credit = Number(credit[1] || credit[2])
+  const method = ASSESSMENT_METHODS.find(m => q.includes(m))
+  if (method) params.assessmentMethod = method
+  const usual = q.match(/平时(?:成绩)?(?:占比|权重)?[^\d]{0,8}(\d+(?:\.\d+)?)\s*%?/)
+  const final = q.match(/期末(?:成绩)?(?:占比|权重)?[^\d]{0,8}(\d+(?:\.\d+)?)\s*%?/)
+  if (usual) {
+    params.usualWeight = Number(usual[1])
+    params.finalWeight = Math.round((100 - params.usualWeight) * 10) / 10
+  } else if (final) {
+    params.finalWeight = Number(final[1])
+    params.usualWeight = Math.round((100 - params.finalWeight) * 10) / 10
+  }
+  if (params.credit === undefined && !params.assessmentMethod && params.usualWeight === undefined) return null
+  return { tool: 'updateCourseSetting', params, missing: [] }
+}
+
 /** 取冒号/逗号后的正文（「记一下：张伟今天谈了30分钟」→「张伟今天谈了30分钟」） */
 function afterColon(q) {
   const m = q.match(/[:：,，]\s*(.+)$/)
@@ -467,6 +535,8 @@ export function detectWriteIntent(question, store) {
   const q = String(question || '').trim()
   if (!q) return null
   const students = store.students || []
+  const courseSetting = extractCourseSetting(q, store)
+  if (courseSetting) return courseSetting
 
   // ① 考勤三态优先（动词本身就是类型）
   //    注意"缺勤了几次 / 多少人请假"是**查询**不是写 —— 含统计词时一律不触发，
@@ -962,7 +1032,7 @@ export const WRITE_FIELD_WHITELIST = Object.fromEntries(
 
 /** 某个工具允许写的集合存在吗（recordEditorFields 登记过 / 内置集合） */
 export function collectionWritable(collection) {
-  if (collection === 'students' || collection === 'tasks') return true
+  if (collection === 'students' || collection === 'tasks' || collection === 'courses') return true
   return !!getRecordEditor(collection)
 }
 

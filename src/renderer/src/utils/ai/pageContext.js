@@ -84,6 +84,7 @@ export const PAGE_ASKS = {
     { label: '风险提醒', text: '有什么风险提醒吗', requiresAny: RISK_SOURCES }
   ],
   '/scores': [
+    { label: '课程情况', text: '这学期课程情况怎么样', requires: 'courses' },
     { label: '成绩分析', text: '班里的成绩情况怎么样', requires: 'scores' },
     { label: '不合格人数', text: '有多少人不及格', requires: 'scores' },
     // 这一条读的是预警帮扶记录，不是成绩 —— 别按所在页面想当然地登记成 scores

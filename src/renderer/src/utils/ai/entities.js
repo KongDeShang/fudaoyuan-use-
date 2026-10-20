@@ -73,6 +73,14 @@ export const DOMAINS = {
     label: '成绩管理', route: '/scores', collection: 'scores', askable: true,
     words: ['成绩', '分数', '得分率', '平均分', '及格', '优秀', '不及格', '挂科', '补考', '绩点', '单科', '考试']
   },
+  courses: {
+    label: '课程主数据', route: '/scores', collection: 'courses', askable: true,
+    words: [
+      '课程设置', '课程代码', '课程学分', '课程平均分', '课程及格率', '课程挂科',
+      '哪些课程', '这门课', '课程成绩', '课程情况', '课程怎么样',
+      '考核方式', '平时占比', '期末占比', '课程总评'
+    ]
+  },
   psych: {
     label: '心理摸排', route: '/psych', collection: 'psych', askable: true,
     words: ['心理', '危机', '抑郁', '焦虑', '高危', '心理测评', '摸排', '心理健康']

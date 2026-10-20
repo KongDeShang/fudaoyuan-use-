@@ -59,6 +59,21 @@ export function validateWrite(store, plan) {
     }
   }
 
+  if (plan.tool === 'updateCourseSetting') {
+    const target = (store.courses || []).find(c => String(c.name) === String(params.courseName || ''))
+    if (!target) return { ok: false, reason: `课程「${params.courseName}」不在课程主数据里`, field: 'courseName' }
+    if (params.credit !== undefined && (!Number.isFinite(Number(params.credit)) || Number(params.credit) <= 0)) {
+      return { ok: false, reason: '课程学分必须大于 0', field: 'credit' }
+    }
+    for (const key of ['usualWeight', 'finalWeight']) {
+      if (params[key] === undefined) continue
+      const n = Number(params[key])
+      if (!Number.isFinite(n) || n < 0 || n > 100) {
+        return { ok: false, reason: `${fieldLabelOf(tool, key)}必须在 0–100 之间`, field: key }
+      }
+    }
+  }
+
   // ② 关联学生必须存在（写了 studentName 的工具，名字必须能在档案里找到）
   //    任务 1 扩展后：honor/finance/leave/stay/pcontact/discipline/focus 同样按姓名关联
   if (['talks', 'attendance', 'students', 'honor', 'finance', 'leave', 'stay', 'pcontact', 'discipline', 'focus'].includes(tool.collection)) {
@@ -130,6 +145,18 @@ export function diffRecord(store, plan) {
   if (!tool) return []
   const params = plan.params || {}
 
+  if (tool.collection === 'courses') {
+    const target = (store.courses || []).find(c => String(c.name) === String(params.courseName || ''))
+    if (!target) return []
+    const patch = tool.build(store, params)
+    return Object.entries(patch).map(([k, v]) => ({
+      field: k,
+      label: (tool.fields.find(f => f.key === k) || {}).label || k,
+      old: String(target[k] ?? ''),
+      new: String(v)
+    }))
+  }
+
   // 新增类：没有旧值，给出「将新增」的字段预览
   if (tool.collection !== 'students') {
     const out = []
@@ -185,6 +212,19 @@ export function applyWrite(store, plan) {
   const params = plan.params || {}
 
   try {
+    if (tool.collection === 'courses') {
+      const target = (store.courses || []).find(c => String(c.name) === String(params.courseName || ''))
+      if (!target) return { ok: false, reason: `课程「${params.courseName}」不在课程主数据里` }
+      const patch = tool.build(store, params)
+      const undo = { collection: 'courses', recordId: target.id, patch: {} }
+      for (const [k, v] of Object.entries(patch)) {
+        undo.patch[k] = target[k]
+        target[k] = v
+      }
+      target.updatedAt = today()
+      store.markDirty('courses')
+      return { ok: true, recordId: target.id, undo, summary: tool.summary(params) }
+    }
     if (tool.collection === 'students') {
       const target = store.students.find(s => String(s.name) === params.studentName)
       if (!target) return { ok: false, reason: `学生「${params.studentName}」不在档案里` }

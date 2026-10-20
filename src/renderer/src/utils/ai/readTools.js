@@ -38,6 +38,8 @@ import {
   resolveTimetableContext, dayLessons, courseLessons, courseCredits, formatLesson
 } from '../timetableQuery'
 import { dayLabel } from '../schedule'
+import { normalizeCourseName } from '../courseModel'
+import { buildCourseWorkspace, buildCourseRows, buildCourseDetail } from '../courseIndex'
 
 /** 数字给人看的写法：算不出来时是「—」，不是 0（0 会被当成「真的是 0」） */
 function fmt(n, digits = 1) {
@@ -113,6 +115,111 @@ export const READ_TOOLS = [
           { value: st.failed, unit: '科次', label: '不及格' }
         ],
         entities: [cls]
+      })
+    }
+  },
+  {
+    id: 'course.summary',
+    label: '课程概览',
+    desc: '查一门课程的学分、考核方式、平时/期末占比、人数、均分、及格率和缺分情况',
+    params: [{ name: 'course', type: 'string', required: true, desc: '课程名称或课程代码' }],
+    keywords: ['课程学分', '课程平均分', '课程及格率', '哪些课程', '这门课', '考核方式', '平时占比', '期末占比'],
+    /** @param {ToolStore} store @param {{course?:string}} [args] */
+    run(store, { course } = {}) {
+      const name = String(course || '').trim()
+      if (!name) return fail('course.summary', '缺少课程名称')
+      const workspace = buildCourseWorkspace({
+        courses: store.courses || [],
+        scores: store.scores || [],
+        students: store.students || []
+      })
+      const rows = buildCourseRows(workspace)
+      const q = normalizeCourseName(name)
+      const hit = rows.find(c => normalizeCourseName(c.name) === q || normalizeCourseName(c.code) === q)
+        || rows.find(c => normalizeCourseName(c.name).includes(q) || normalizeCourseName(c.code).includes(q))
+      if (!hit) return fail('course.summary', `没有找到课程「${name}」`, { hint: '课程名要和课程视图里一致' })
+      const detail = buildCourseDetail(workspace, hit)
+      return ok('course.summary', {
+        text: `${hit.name}：${hit.credit || '学分未确认'} 学分，${hit.assessmentMethod || '考核方式未设置'}；覆盖 ${detail.stats.students} 人，均分 ${detail.stats.avg ?? '—'}，及格率 ${detail.stats.passRate == null ? '—' : `${detail.stats.passRate}%`}，不及格 ${detail.stats.failCount} 人，待补分 ${detail.stats.missing} 人`,
+        numbers: [
+          { value: Number(hit.credit) || 0, unit: '学分', label: '课程学分' },
+          { value: detail.stats.avg, unit: '分', label: '平均分' },
+          { value: detail.stats.passRate, unit: '%', label: '及格率' },
+          { value: detail.stats.failCount, unit: '人', label: '不及格' },
+          { value: detail.stats.missing, unit: '人', label: '待补分' }
+        ],
+        entities: [hit.name]
+      })
+    }
+  },
+  {
+    id: 'course.student',
+    label: '学生课程成绩',
+    desc: '查某名学生某门课的平时、期末、总评和是否及格',
+    params: [
+      { name: 'studentName', type: 'string', required: true, desc: '学生完整姓名' },
+      { name: 'course', type: 'string', required: true, desc: '课程名称或课程代码' }
+    ],
+    keywords: ['课程成绩', '平时成绩', '期末成绩', '课程总评', '这门课'],
+    /** @param {ToolStore} store @param {{studentName?:string, course?:string}} [args] */
+    run(store, { studentName, course } = {}) {
+      const who = String(studentName || '').trim()
+      const name = String(course || '').trim()
+      if (!who || !name) return fail('course.student', '还缺学生姓名或课程名称')
+      const workspace = buildCourseWorkspace({
+        courses: store.courses || [],
+        scores: store.scores || [],
+        students: store.students || []
+      })
+      const rows = buildCourseRows(workspace)
+      const q = normalizeCourseName(name)
+      const hit = rows.find(c => normalizeCourseName(c.name) === q || normalizeCourseName(c.code) === q)
+        || rows.find(c => normalizeCourseName(c.name).includes(q))
+      if (!hit) return fail('course.student', `没有找到课程「${name}」`)
+      const row = buildCourseDetail(workspace, hit).rows.find(r => r.name === who)
+      if (!row) return fail('course.student', `「${who}」不在「${hit.name}」的覆盖学生里`)
+      if (row.score === '') return ok('course.student', { text: `${who} 的「${hit.name}」还没有总评成绩`, entities: [who, hit.name] })
+      const parts = row.usualScore === '' && row.finalScore === '' ? '' : `平时 ${row.usualScore === '' ? '未录' : row.usualScore}，期末 ${row.finalScore === '' ? '未录' : row.finalScore}，`
+      return ok('course.student', {
+        text: `${who} 的「${hit.name}」：${parts}总评 ${row.score}/${row.fullScore}，${row.status}`,
+        numbers: [
+          { value: row.score, unit: '分', label: '总评' },
+          ...(row.usualScore !== '' ? [{ value: row.usualScore, unit: '分', label: '平时' }] : []),
+          ...(row.finalScore !== '' ? [{ value: row.finalScore, unit: '分', label: '期末' }] : [])
+        ],
+        entities: [who, hit.name]
+      })
+    }
+  },
+  {
+    id: 'course.credits',
+    label: '课程学分汇总',
+    desc: '按学期和班级汇总课程主数据中的学分，同一门课只算一次',
+    params: [
+      { name: 'className', type: 'string', required: false, desc: '班级名；不填=全部班级' },
+      { name: 'term', type: 'string', required: false, desc: '学期；不填=当前学期' }
+    ],
+    keywords: ['课程学分', '总学分', '多少学分', '课程数'],
+    /** @param {ToolStore} store @param {{className?:string, term?:string}} [args] */
+    run(store, { className, term } = {}) {
+      const cls = String(className || '').trim()
+      const targetTerm = String(term || store.settings?.semesterLabel || '').trim()
+      const workspace = buildCourseWorkspace({
+        courses: store.courses || [],
+        scores: store.scores || [],
+        students: store.students || []
+      })
+      const rows = buildCourseRows(workspace, { term: targetTerm, className: cls })
+        .filter(c => c.status === 'active')
+      if (!rows.length) return ok('course.credits', { text: '当前范围内没有课程', entities: cls ? [cls] : [] })
+      const total = Math.round(rows.reduce((sum, c) => sum + (Number(c.credit) || 0), 0) * 10) / 10
+      return ok('course.credits', {
+        text: `${cls || '全部班级'}${targetTerm ? ` · ${targetTerm}` : ''}共 ${rows.length} 门课程、${total} 学分`,
+        numbers: [
+          { value: rows.length, unit: '门', label: '课程数' },
+          { value: total, unit: '学分', label: '总学分' }
+        ],
+        entities: cls ? [cls] : []
       })
     }
   },
@@ -334,7 +441,7 @@ export const READ_TOOLS = [
 /**
  * 读工具能看到的 store 切面 —— 只列这一层真正会读的集合，不是整个 appStore。
  * 写窄一点有好处：哪天某个工具偷偷去读 `store.domestic`，类型检查会当场拦下。
- * @typedef {{students?:Array, scores?:Array, attendance?:Array, talks?:Array, tasks?:Array,
+ * @typedef {{students?:Array, courses?:Array, scores?:Array, attendance?:Array, talks?:Array, tasks?:Array,
  *   timetable?:Array, settings?:Object, classList?:Array}} ToolStore
  */
 

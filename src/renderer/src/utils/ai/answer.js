@@ -84,6 +84,7 @@ import { STATUS_WORDS, withFilterLines } from './answerFilters'
 import {
   buildStudents, buildScores, buildPsych, buildAttendance, buildGraduate,
   buildTalks, buildTasks, buildWarnhelp, buildFocus, buildAlerts, buildBrief, buildTimetable,
+  buildCourses,
   buildWorkSummary, buildSummary, buildOverview, makeCountBuilder, buildHelp, buildClarifyPerson,
   isStudentFilterQuery, mergeStudentDrafts, buildStudentRecordsAnswer, detectMissingStudent
 } from './answerBuilders'
@@ -165,6 +166,7 @@ const INTENTS = [
   // 排在记录域意图之前 —— 属性词（党员/贫困/团支书）也会命中别的域，学生语境
   // 在时按学生档案答，否则才轮到那些域
   { id: 'students', title: '学生档案筛选', match: (q, students) => isStudentFilterQuery(q, students), build: buildStudents },
+  { id: 'courses', title: '课程情况', match: termsToRegex(DOMAINS.courses.words), build: buildCourses },
   { id: 'scores', title: '成绩分布', match: termsToRegex(DOMAINS.scores.words), build: buildScores },
   { id: 'psych', title: '心理摸排', match: termsToRegex(DOMAINS.psych.words), build: buildPsych },
   { id: 'attendance', title: '考勤情况', match: termsToRegex(DOMAINS.attendance.words), build: buildAttendance },

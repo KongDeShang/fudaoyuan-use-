@@ -97,7 +97,25 @@ const LINKED_COLLECTIONS = new Set(STUDENT_COLLECTIONS.map(c => c.key))
  */
 export const COLLECTIONS = {
   students: { label: '学生档案', route: '/students', fields: STUDENT_FIELDS },
-  tasks: { label: '工作任务', route: '/tasks', fields: TASK_FIELDS }
+  tasks: { label: '工作任务', route: '/tasks', fields: TASK_FIELDS },
+  courses: {
+    label: '课程主数据',
+    route: '/scores?tab=course',
+    fields: [
+      { key: 'name', label: '课程名称' },
+      { key: 'code', label: '课程代码' },
+      { key: 'term', label: '学期' },
+      { key: 'classNames', label: '覆盖班级' },
+      { key: 'credit', label: '学分' },
+      { key: 'assessmentMethod', label: '考核方式' },
+      { key: 'gradeMode', label: '成绩构成' },
+      { key: 'usualWeight', label: '平时占比' },
+      { key: 'finalWeight', label: '期末占比' },
+      { key: 'fullScore', label: '满分' },
+      { key: 'status', label: '状态' },
+      { key: 'notes', label: '备注' }
+    ]
+  }
 }
 
 // 记录域：字段直接引用 recordEditorFields，不重抄

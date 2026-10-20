@@ -213,7 +213,7 @@ describe('快捷问法 · 时间信号', () => {
     quickAsksFor(route, QUICK_ASK_LIMIT, { store, now: new Date(`${iso}T09:00:00`) })
 
   it('不传 now 就没有时间信号 —— 否则同一份代码周一和周二给出不同清单', () => {
-    expect(quickAsksFor('/scores', QUICK_ASK_LIMIT, { store: makeStore() })[0].label).toBe('成绩分析')
+    expect(quickAsksFor('/scores', QUICK_ASK_LIMIT, { store: makeStore() })[0].label).toBe('课程情况')
     expect(on('2026-10-05')[0].label).toBe('本周待办')
   })
 

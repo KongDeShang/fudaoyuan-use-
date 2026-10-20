@@ -80,11 +80,16 @@ function makeStore(overrides = {}) {
 
   return {
     students,
+    courses: [
+      { id: 'c1', name: '高等数学（一）', term: '2025-2026学年第一学期', credit: 4, assessmentMethod: '闭卷考试', gradeMode: 'total', fullScore: 100, classNames: ['计算机1班'], status: 'active' },
+      { id: 'c2', name: '大学英语（二）', term: '2025-2026学年第一学期', credit: 3, assessmentMethod: '闭卷考试', gradeMode: 'total', fullScore: 100, classNames: ['计算机1班'], status: 'active' },
+      { id: 'c3', name: '数据结构', term: '2025-2026学年第一学期', credit: 4, assessmentMethod: '闭卷考试', gradeMode: 'total', fullScore: 100, classNames: ['计算机2班'], status: 'active' }
+    ],
     scores: [
-      { id: 'sc1', studentId: 's1', studentName: '张伟', subject: '高等数学（一）', score: 78.5, fullScore: 100 },
-      { id: 'sc2', studentId: 's2', studentName: '丁一', subject: '大学英语（二）', score: 52, fullScore: 100 },
-      { id: 'sc3', studentId: 's3', studentName: '李四', subject: '数据结构', score: 91, fullScore: 100 },
-      { id: 'sc4', studentId: 's4', studentName: '王芳', subject: '数据结构', score: 66, fullScore: 100 }
+      { id: 'sc1', studentId: 's1', studentName: '张伟', courseId: 'c1', subject: '高等数学（一）', score: 78.5, fullScore: 100 },
+      { id: 'sc2', studentId: 's2', studentName: '丁一', courseId: 'c2', subject: '大学英语（二）', score: 52, fullScore: 100 },
+      { id: 'sc3', studentId: 's3', studentName: '李四', courseId: 'c3', subject: '数据结构', score: 91, fullScore: 100 },
+      { id: 'sc4', studentId: 's4', studentName: '王芳', courseId: 'c3', subject: '数据结构', score: 66, fullScore: 100 }
     ],
     // 本月内的谈话刻意用 `${MONTH}-NN` 而不是 dayOffset(-n)：
     // 后者在月初会落到上个月，让"本月完成 N 人次"随运行日期飘。下同。
@@ -236,7 +241,7 @@ function makeStore(overrides = {}) {
 /** 一份全空的 store，用来验证"没数据"路径 */
 function emptyStore() {
   return {
-    students: [], scores: [], talks: [], tasks: [], warnhelp: [], focus: [],
+    students: [], courses: [], scores: [], talks: [], tasks: [], warnhelp: [], focus: [],
     psych: [], attendance: [], graduate: [], discipline: [], safety: [], timetable: [],
     policy: [], settings: {}
   }

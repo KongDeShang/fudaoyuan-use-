@@ -293,11 +293,11 @@ describe('writeOps.applyWrite', () => {
   })
 
   it('WRITE_TOOLS 工具齐全且字段白名单覆盖必填', () => {
-    // 任务 1 扩展后：核心 4 工具 + 领域 7 工具
+    // 任务 1 扩展后：核心 4 工具 + 领域 7 工具 + 课程设置
     expect(Object.keys(WRITE_TOOLS).sort()).toEqual([
       'createAttendance', 'createDiscipline', 'createFinance', 'createFocus',
       'createHonor', 'createLeave', 'createPcontact', 'createStay',
-      'createTalk', 'createTask', 'updateStudentField'
+      'createTalk', 'createTask', 'updateCourseSetting', 'updateStudentField'
     ])
   })
 })
