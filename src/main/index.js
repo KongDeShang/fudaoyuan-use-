@@ -16,6 +16,7 @@ const { registerAppIpc } = require('./appIpc')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
+const { registerClassArchiveIpc } = require('./classArchiveIpc')
 const { prunePreUpdateBackups, createPreUpdateGuard } = require('./preUpdateBackup')
 const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
@@ -222,6 +223,14 @@ function registerIpc() {
     currentVersion: () => app.getVersion(),
     // 备份成功写盘 → 在这里记一笔 → 更新控制器才肯放行安装（两个模块共享同一个凭据）
     preUpdateBackup
+  })
+
+  // 班级花名册档案包（2026-10）：只负责把渲染层组装好的条目打成 ZIP 并保存。
+  // ZIP 实现复用 main/zip.js，不在渲染层再引一套。
+  registerClassArchiveIpc({
+    ipcMain,
+    assertTrusted,
+    getWindow: () => mainWindow
   })
 
   // 更新前备份的过期清理（批次六 · 8a）：清掉"版本确实换过、且已超过 7 天"的旧份。

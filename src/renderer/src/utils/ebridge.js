@@ -110,6 +110,21 @@ export async function exportDiagnosticPackage(payload) {
   return await window.electronAPI.app.exportDiagnosticPackage(payload)
 }
 
+// ===== 班级花名册档案包 =====
+
+/**
+ * 保存班级花名册 ZIP。
+ *
+ * 渲染层只传已经组装好的纯条目；ZIP 容器、用户保存位置和原子写都在主进程。
+ * 浏览器预览没有这条通道，必须明确告知，而不是让按钮点了没反应。
+ */
+export async function saveClassArchive(payload) {
+  if (!window.electronAPI?.classArchive?.save) {
+    return { ok: false, error: '班级档案包只能在桌面版导出' }
+  }
+  return await window.electronAPI.classArchive.save(payload)
+}
+
 // ===== 备份操作 =====
 
 /**

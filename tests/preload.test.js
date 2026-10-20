@@ -73,7 +73,7 @@ function mainRegisteredChannels() {
   // 文件才在上面，所以它是**能一眼看完**的：preload 暴露的每个方法背后，
   // 都对应这里某一个文件里真实存在的 ipcMain.handle。
   const files = [
-    'appIpc.js', 'backupIpc.js', 'reportIpc.js', 'docsIpc.js', 'updateIpc.js',
+    'appIpc.js', 'backupIpc.js', 'classArchiveIpc.js', 'reportIpc.js', 'docsIpc.js', 'updateIpc.js',
     // 政策文件库的附件（批次七 · 7A）/ 竞赛的通知文件（7F）：policy:addFile…
     // 与 comp:addFile…。7F 起两者的实现都搬进了工厂 recordFilesIpc.js，
     // 入口文件只传参数 —— 所以下面还要把工厂里那一批按前缀展开（见后）。

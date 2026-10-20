@@ -28,6 +28,7 @@
               <el-dropdown-item command="csv">导出 CSV（Excel 表格）</el-dropdown-item>
               <el-dropdown-item command="xls">导出 Excel（.xls 带样式）</el-dropdown-item>
               <el-dropdown-item command="html">打印模板（可存 PDF）</el-dropdown-item>
+              <el-dropdown-item divided command="class-archive">导出班级花名册包（含照片）</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -242,6 +243,55 @@
          （utils/importRows 认人、store.restoreImport 回退），本页只管"打开它"。
          导入完成后学生列表是实时从 store 重算的，不需要在这里再刷新一次。 -->
     <ImportDialog v-model="importOpen" collection="students" />
+
+    <el-dialog
+      v-model="archiveOpen"
+      title="导出班级花名册包"
+      width="520px"
+      :close-on-click-modal="!archiveBusy"
+      :close-on-press-escape="!archiveBusy"
+      :show-close="!archiveBusy"
+    >
+      <p class="archive-lead">
+        生成一个班的花名册、学生照片和说明文件。照片按“学号-姓名”命名，
+        文件只保存在你选择的本地位置。
+      </p>
+      <el-form label-width="92px" class="archive-form">
+        <el-form-item label="班级">
+          <el-select v-model="archiveClass" placeholder="选择班级" style="width: 100%" :disabled="archiveBusy">
+            <el-option
+              v-for="c in archiveClassOptions"
+              :key="c.className"
+              :label="`${c.className} · ${c.total} 人 · ${c.photoCount} 张照片`"
+              :value="c.className"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="敏感字段">
+          <el-checkbox v-model="archiveIncludeSensitive" :disabled="archiveBusy">
+            包含身份证号、家庭住址、家长联系方式
+          </el-checkbox>
+          <div class="archive-tip">默认不导出；勾选后请按学校数据管理规定保管。</div>
+        </el-form-item>
+      </el-form>
+
+      <div v-if="archiveBusy" class="archive-progress" aria-live="polite">
+        <el-progress :percentage="archiveProgress" :stroke-width="8" />
+        <span>{{ archiveStage }}</span>
+      </div>
+
+      <template #footer>
+        <el-button :disabled="archiveBusy" @click="archiveOpen = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="archiveBusy"
+          :disabled="!archiveClass || !archiveClassOptions.length"
+          @click="startClassArchive"
+        >
+          开始导出
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -273,8 +323,10 @@ import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import RowMore from '../components/common/RowMore.vue'
-import { naturalCompare, warnClue, classInfoOf } from '../utils/classList'
+import { naturalCompare, warnClue, classInfoOf, managedClasses } from '../utils/classList'
 import { useWorkspaceContext } from '../utils/workspaceContext'
+import { buildClassArchive } from '../utils/classArchive'
+import { getAppVersion, saveClassArchive } from '../utils/ebridge'
 
 // keep-alive 的 include 按组件名匹配。`<script setup>` 虽然能从文件名推断出
 // "Students"，显式写死一份更稳 —— 改名或换目录时不会静默失效。
@@ -298,6 +350,12 @@ const { className: workspaceClass, setClassName: setWorkspaceClass } = useWorksp
 // 成绩、课表、心理要的是同一套，写在页面里就得抄四遍。撤销入口在对话框的结果页，
 // 以及「操作日志」里那条导入记录上（两个入口走的是同一个 store.restoreImport）。
 const importOpen = ref(false)
+const archiveOpen = ref(false)
+const archiveClass = ref('')
+const archiveIncludeSensitive = ref(false)
+const archiveBusy = ref(false)
+const archiveProgress = ref(0)
+const archiveStage = ref('')
 
 // 视图：classes = 班级卡片总览；class = 某班学生卡片
 const view = ref('classes')
@@ -435,7 +493,68 @@ function goCompare() {
 
 function onHeaderMore(cmd) {
   if (cmd === 'compare') return toggleCompareMode()
+  if (cmd === 'class-archive') return openClassArchive()
   onExport(cmd)
+}
+
+const archiveClassOptions = computed(() =>
+  managedClasses(store)
+    .filter(c => c.className && c.className !== CLASS_UNASSIGNED)
+    .map(c => ({
+      ...c,
+      photoCount: store.students
+        .filter(s => s.class === c.className)
+        .filter(s => !!getStudentPhoto(s)).length
+    }))
+)
+
+function openClassArchive() {
+  archiveIncludeSensitive.value = false
+  archiveProgress.value = 0
+  archiveStage.value = ''
+  const preferred = activeClass.value || workspaceClass.value || ''
+  archiveClass.value = archiveClassOptions.value.some(c => c.className === preferred)
+    ? preferred
+    : (archiveClassOptions.value.length === 1 ? archiveClassOptions.value[0].className : '')
+  archiveOpen.value = true
+}
+
+async function startClassArchive() {
+  if (!archiveClass.value || archiveBusy.value) return
+  archiveBusy.value = true
+  archiveProgress.value = 0
+  archiveStage.value = '读取学生与照片'
+  try {
+    const appVersion = await getAppVersion()
+    const built = await buildClassArchive({
+      store,
+      className: archiveClass.value,
+      includeSensitive: archiveIncludeSensitive.value,
+      appVersion,
+      onProgress: (percent, stage) => {
+        archiveProgress.value = Math.max(archiveProgress.value, Math.min(90, Number(percent) || 0))
+        if (stage) archiveStage.value = stage
+      }
+    })
+    if (!built.ok) throw new Error(built.error || '生成班级档案包失败')
+    archiveProgress.value = 92
+    archiveStage.value = '等待保存位置'
+    const saved = await saveClassArchive({ fileName: built.fileName, entries: built.entries })
+    if (saved?.canceled) {
+      archiveStage.value = '已取消保存'
+      return
+    }
+    if (!saved?.ok) throw new Error(saved?.error || '保存班级档案包失败')
+    archiveProgress.value = 100
+    archiveStage.value = '已导出'
+    ElMessage.success(`班级花名册包已保存到 ${saved.path}`)
+    archiveOpen.value = false
+  } catch (error) {
+    archiveStage.value = '导出失败'
+    ElMessage.error((error && error.message) || '导出班级档案包失败')
+  } finally {
+    archiveBusy.value = false
+  }
 }
 
 function onStudentMore(cmd, student) {
@@ -1130,6 +1249,34 @@ function onExport (cmd) {
 }
 .student-bulk-bar__text { font-size: 13px; color: var(--text-2); }
 .student-bulk-bar__spacer { flex: 1; }
+
+.archive-lead {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+.archive-form :deep(.el-form-item:last-child) { margin-bottom: 0; }
+.archive-tip {
+  width: 100%;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+.archive-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-sunken);
+}
+.archive-progress > span {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
 
 @media (max-width: 768px) {
   .stat-bar {
