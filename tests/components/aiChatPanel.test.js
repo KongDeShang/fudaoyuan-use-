@@ -272,7 +272,7 @@ describe('回答工具极简：只在气泡右下角留复制图标', () => {
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
 
-    const copy = w.find('.chat-msg__bubble .ans-copy-btn')
+    const copy = w.find('.chat-msg__bubble .ans-actions .ans-actions__btn[aria-label="复制"]')
     expect(copy.exists()).toBe(true)
     expect(copy.attributes('aria-label')).toBe('复制')
     expect(copy.attributes('title')).toBe('复制')

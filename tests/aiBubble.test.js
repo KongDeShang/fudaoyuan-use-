@@ -26,10 +26,10 @@ describe('AI 回答气泡', () => {
     expect(opens).toHaveLength(1)
     const bubble = tpl.indexOf('class="chat-msg__bubble"')
     const authority = tpl.indexOf('ans-block--authority')
-    const foot = tpl.indexOf('class="chat-msg__foot"')
+    const actions = tpl.indexOf('class="ans-actions"')
     expect(bubble).toBeGreaterThan(0)
     expect(bubble).toBeLessThan(authority)
-    expect(authority).toBeLessThan(foot)
+    expect(authority).toBeLessThan(actions)
   })
 
   it('气泡样式走 token（底色 / 边框 / 圆角 / 阴影），不写死颜色', () => {

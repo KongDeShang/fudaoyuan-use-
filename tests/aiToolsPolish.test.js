@@ -28,12 +28,12 @@ describe('消息工具收敛', () => {
     expect(chat).not.toContain('normalizeTask')
   })
 
-  it('报告 / 回滚收进「⋯」下拉，复制改为气泡右下角图标', () => {
-    expect(panel).toContain('aria-label="更多操作"')
+  it('报告 / 回滚收进「更多」下拉，复制改为气泡右下角图标', () => {
+    expect(panel).toContain('aria-label="更多回答操作"')
     expect(panel).toContain('onToolCommand(cmd, msg)')
     expect(panel).toContain('command="report"')
     expect(panel).toContain('command="rollback"')
-    expect(panel).toContain('class="ans-copy-btn"')
+    expect(panel).toContain('class="ans-actions__btn"')
     expect(panel).toContain('aria-label="复制"')
     expect(tpl).not.toContain('复制结论')
     // 旧的两个常驻按钮不再直接挂在模板上

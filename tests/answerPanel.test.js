@@ -97,8 +97,9 @@ describe('① 面板：正文逐行分档，读的是 shown', () => {
   it('分组小标题（「明细」）与相关页面的 hover 图标真的挂上了', () => {
     // 第 6 期起判的是**打码后**的卡片（displayCards），因为演示模式要连卡片一起遮
     expect(TPL).toContain('<div v-if="hasDetail(displayCards(msg))" class="ans-sec">明细</div>')
-    // 批次 7：相关页面收成右下角一个极小 ↗（aria-label 仍是"相关页面"，可读屏）
-    expect(TPL).toContain('aria-label="相关页面"')
+    // 相关页面收进右下角“更多回答操作”，不再是气泡外的独立一排
+    expect(TPL).toContain('aria-label="更多回答操作"')
+    expect(TPL).toContain('v-for="r in panelRefs(msg)"')
   })
 })
 

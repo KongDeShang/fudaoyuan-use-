@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path'
 /**
  * 批次 7 · 下一步建议极致极简（源码级守卫）。
  *
- * 用户口径：不要按钮森林 —— 追问/换视角合成一条淡字；相关页面缩成右下角一个 ↗。
- * 这里钉住旧的三个按钮排已经不在了、新的两条路（ans-next / ans-refs-hover）接上了。
+ * 用户口径：不要按钮森林 —— 追问/换视角合成一条淡字；相关页面与报告、回滚、
+ * 重试、继续写统一收进右下角一个“更多”动作簇。
  */
 
 const root = dirname(fileURLToPath(import.meta.url))
@@ -30,12 +30,14 @@ describe('下一步建议：只留一条淡字', () => {
     expect(tpl).not.toContain('nextStepsOf(msg).slice(1)')
   })
 
-  it('相关页面收成右下角一个带 aria-label 的 ↗，hover 才展开', () => {
-    expect(tpl).toContain('class="ans-refs-hover"')
-    expect(tpl).toContain('aria-label="相关页面"')
-    expect(panel).toMatch(/\.ans-refs-hover__list\s*\{[\s\S]*?display:\s*none/)
-    expect(panel).toContain('.ans-refs-hover:hover .ans-refs-hover__list')
-    expect(panel).toContain('.ans-refs-hover:focus-within .ans-refs-hover__list')
+  it('相关页面与低频动作统一收进右下角动作簇', () => {
+    expect(tpl).toContain('class="ans-actions"')
+    expect(tpl).toContain('aria-label="更多回答操作"')
+    expect(tpl).toContain('v-for="r in panelRefs(msg)"')
+    expect(tpl).toContain(":command=\"{ kind: 'ref', ref: r }\"")
+    expect(tpl).not.toContain('ans-refs-hover')
+    expect(panel).toMatch(/\.ans-actions\s*\{[\s\S]*?position:\s*absolute/)
+    expect(panel).toContain('.ans-actions:focus-within')
   })
 
   it('候选合并顺序：换视角在前、追问在后（后者留给批次 8 接更聪明的内容）', () => {

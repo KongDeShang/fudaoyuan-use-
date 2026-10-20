@@ -145,7 +145,7 @@
           <!-- 气泡右上角只放"这条回答怎么来的"：纠正 / 数据缺口 / 无法确认 / 依据。
                依据入口不从底部再折一层，避免和下一步建议抢同一个位置。 -->
           <div
-            v-if="msg.corrected || msg.isEmpty || (msg.isHelp && msg.tierGap) || hasEvidence(msg)"
+            v-if="!msg.failure && (msg.corrected || msg.isEmpty || (msg.isHelp && msg.tierGap) || hasEvidence(msg))"
             class="ans-bubble__meta"
           >
             <span v-if="msg.corrected" class="ans-badge ans-badge--fixed">
@@ -326,33 +326,6 @@
             <span>{{ msg.narrationLabel }}</span>
           </div>
 
-          <!-- 这一条结论对应的页面入口（批次 7：收成气泡右下角一个极小 ↗，
-               正文里不再摆一排"相关页面"）。
-               每一条意图都在算 refs，以前模板里 0 处使用 —— 用户看完数字想去看明细，
-               只能自己到侧边栏找。refs 由 answer.js 给出，指向的都是真实注册过的路由。
-               批次一之后 refs 分三种，点法各不相同（见 goRef）：
-                 · 带 studentId 的 → 就地开那个学生的档案抽屉，**不跳页**；
-                 · 带 className 的 → 跳到目标页并让它按 query 展开这个班；
-                 · 其余（栏目入口）→ 照旧 router-link。 -->
-          <div v-if="panelRefs(msg).length" class="ans-refs-hover">
-            <button type="button" class="ans-refs-hover__btn" aria-label="相关页面" title="相关页面">↗</button>
-            <div class="ans-refs-hover__list">
-              <template v-for="r in panelRefs(msg)" :key="refKey(r)">
-                <a
-                  v-if="r.studentId"
-                  v-activate
-                  class="ans-refs-hover__link"
-                  @click="goRef(r)"
-                >{{ r.label }}</a>
-                <router-link
-                  v-else
-                  :to="r.query ? { path: r.route, query: r.query } : r.route"
-                  class="ans-refs-hover__link"
-                >{{ r.label }}</router-link>
-              </template>
-            </div>
-          </div>
-
           <!-- AI 写提案确认卡（writeConfirm 链路）：
                模型/规则层**只提议、不落库** —— 用户点了「确认写入」才真的写。
                卡片上把"这次要写什么"列成 原值→新值，让用户在不离开聊天的前提下
@@ -443,7 +416,7 @@
           <!-- 下一步建议（批次 7 + Phase 18 F4）：只留一条淡字，不再有「更多」。
                相关页面已经收进右下角 ↗，不占正文。 -->
           <div
-            v-if="nextStepsOf(msg).length && !msg.failure && !msg.partial && !msg.tierGap"
+            v-if="nextStepsOf(msg).length && !msg.failure && !msg.partial && !msg.tierGap && !msg.isEmpty"
             class="ans-next"
           >
             <span class="ans-next__label">下一步建议</span>
@@ -493,49 +466,66 @@
               </span>
             </template>
           </div>
-          <!-- 复制只留一枚小图标，放在气泡右下角；文字留给读屏。 -->
-          <button
-            v-if="msg.shown || msg.authority"
-            type="button"
-            class="ans-copy-btn"
-            aria-label="复制"
-            title="复制"
-            @click="copyAnswer(msg)"
-          >
-            <el-icon><DocumentCopy /></el-icon>
-          </button>
-          </div>
-
-          <div class="chat-msg__foot">
-            <div class="chat-msg__tools">
-              <!-- 意外失败（规则层统计出错）的那一条：用当时那句原问题再问一次。 -->
-              <el-button v-if="msg.error" link size="small" :disabled="busy" @click="retryMessage(msg)">
-                <el-icon><RefreshRight /></el-icon> 重试
-              </el-button>
-              <el-button v-if="msg.truncated" link size="small" :disabled="busy" @click="continueMessage(msg)">
-                <el-icon><ArrowRight /></el-icon> 继续写
-              </el-button>
-              <!-- 批次 5：报告 / 回滚收进「⋯」下拉 —— 常驻一排太吵。
-                   「转成待办」已按用户口径移除。 -->
-              <el-dropdown
-                v-if="wantsReport(msg) || rollbackable(msg)"
-                trigger="click"
-                @command="(cmd) => onToolCommand(cmd, msg)"
+          <!-- 回答周边只留一个“复制 + 更多”的动作簇。相关页面、报告、回滚、
+               重试、继续写都进入“更多”，不再各占一个常驻图标。 -->
+          <div v-if="!msg.failure && (msg.shown || msg.authority || hasAnswerMenu(msg))" class="ans-actions">
+            <button
+              v-if="msg.shown || msg.authority"
+              type="button"
+              class="ans-actions__btn"
+              aria-label="复制"
+              title="复制"
+              @click="copyAnswer(msg)"
+            >
+              <el-icon><DocumentCopy /></el-icon>
+            </button>
+            <el-dropdown
+              v-if="hasAnswerMenu(msg)"
+              trigger="click"
+              @command="(cmd) => onToolCommand(cmd, msg)"
+            >
+              <button
+                type="button"
+                class="ans-actions__btn"
+                aria-label="更多回答操作"
+                title="更多回答操作"
               >
-                <el-button link size="small" aria-label="更多操作" title="更多操作">⋯</el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item v-if="wantsReport(msg)" command="report">
-                      <el-icon><Document /></el-icon> 查看完整报告
-                    </el-dropdown-item>
-                    <el-dropdown-item v-if="rollbackable(msg)" command="rollback">
-                      <el-icon><Back /></el-icon> 回滚到此
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </div>
+                ⋯
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="r in panelRefs(msg)"
+                    :key="refKey(r)"
+                    :command="{ kind: 'ref', ref: r }"
+                  >
+                    {{ r.label }}
+                  </el-dropdown-item>
+                  <el-dropdown-item
+                    v-if="wantsReport(msg)"
+                    :divided="panelRefs(msg).length > 0"
+                    command="report"
+                  >
+                    <el-icon><Document /></el-icon> 查看完整报告
+                  </el-dropdown-item>
+                  <el-dropdown-item
+                    v-if="rollbackable(msg)"
+                    :divided="wantsReport(msg) || panelRefs(msg).length > 0"
+                    command="rollback"
+                  >
+                    <el-icon><Back /></el-icon> 回滚到此
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="msg.error" :divided="true" command="retry">
+                    <el-icon><RefreshRight /></el-icon> 重试
+                  </el-dropdown-item>
+                  <el-dropdown-item v-if="msg.truncated" :divided="true" command="continue">
+                    <el-icon><ArrowRight /></el-icon> 继续写
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
+        </div>
         </div>
 
         <!-- 用户消息：还是原来那个单气泡 -->
@@ -1451,6 +1441,17 @@ function rollbackable(msg) {
   const last = messages.value[messages.value.length - 1]
   return !!last && Number(last.id) !== Number(msg.id)
 }
+
+/** 回答底部的低频动作是否值得给出「更多」入口。 */
+function hasAnswerMenu(msg) {
+  if (!msg) return false
+  return panelRefs(msg).length > 0 ||
+    wantsReport(msg) ||
+    rollbackable(msg) ||
+    !!msg.error ||
+    !!msg.truncated
+}
+
 async function rollback(msg) {
   const r = await rollbackTo(msg.id)
   if (r && r.ok) scrollToBottom()
@@ -1458,8 +1459,14 @@ async function rollback(msg) {
 
 /** 「⋯」下拉的命令分发（报告 / 回滚）——模板里只写 command 名，动作收在这一处 */
 function onToolCommand(cmd, msg) {
+  if (cmd && typeof cmd === 'object' && cmd.kind === 'ref') {
+    goRef(cmd.ref)
+    return
+  }
   if (cmd === 'report') openReport(msg)
   else if (cmd === 'rollback') rollback(msg)
+  else if (cmd === 'retry') retryMessage(msg)
+  else if (cmd === 'continue') continueMessage(msg)
 }
 
 /* ── 滚动跟随：对话始终停在最新 ──────────────────────────────
@@ -1878,10 +1885,6 @@ async function openReport (msg) {
 .ans-failure__detail { color: var(--text-3); }
 .ans-failure__action { color: var(--text-2); }
 
-.chat-msg__foot {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; margin-top: 4px;
-}
 .chat-turn-time {
   align-self: center;
   padding: 2px 0 6px;
@@ -1889,17 +1892,6 @@ async function openReport (msg) {
   color: var(--text-mute);
   font-variant-numeric: tabular-nums;
 }
-/* 复制/更多操作等按钮：平时隐藏，鼠标悬停消息或键盘聚焦到按钮上才显现 ——
-   它们不是每条都要用的东西，需要时就在那儿，不悬停时让正文保持干净。
-   focus-within 保证纯键盘用户 Tab 进来也能看见（不能只靠 hover）。 */
-.chat-msg__tools {
-  display: flex; align-items: center; gap: 2px;
-  opacity: 0; transition: opacity .18s ease;
-}
-.chat-msg:hover .chat-msg__tools,
-.chat-msg__tools:focus-within { opacity: 1; }
-.chat-msg__tools :deep(.el-button) { font-size: 12px; height: auto; padding: 2px 4px; color: var(--text-3); }
-.chat-msg__tools :deep(.el-button:hover) { color: var(--accent); }
 
 /* —— 结构化卡片（3c-2）：权威结论块里的"另一张摆法" ——
    配色沿用 --accent / --card-2 一套，不引入新色：卡片不是新的一层信息，
@@ -2036,53 +2028,25 @@ async function openReport (msg) {
 .ans-caliber__body { font-size: 12px; line-height: 1.6; color: var(--text-1); }
 
 
-/* 批次 7：相关页面收成气泡右下角一个极小 ↗，hover / 键盘聚焦才展开。
-   正文里不再摆一排「相关页面」，按钮森林从这一层开始消失。 */
-.ans-refs-hover { position: absolute; right: 36px; bottom: 4px; }
-.ans-refs-hover__btn {
-  border: 0; background: transparent; padding: 2px 5px;
-  font-size: 14px; line-height: 1; color: var(--text-mute);
-  cursor: pointer; border-radius: 6px;
-  opacity: 0; transition: opacity .15s ease;
+/* 回答周边：复制与“更多”共用一个极轻的动作簇。
+   相关页面、报告、回滚、重试、继续写都进入菜单，正文外侧不再另起一排工具栏。 */
+.ans-actions {
+  position: absolute; right: 8px; bottom: 2px;
+  display: inline-flex; align-items: center; gap: 1px;
+  opacity: .5; transition: opacity .15s ease;
 }
-.chat-msg__bubble:hover .ans-refs-hover__btn,
-.ans-refs-hover:focus-within .ans-refs-hover__btn { opacity: 1; }
-.ans-refs-hover__btn:hover { background: var(--accent-soft); color: var(--accent); }
-.ans-refs-hover__list {
-  position: absolute; right: 0; bottom: 100%;
-  display: none; flex-direction: column; gap: 5px;
-  min-width: 150px; padding: 7px 10px;
-  background: var(--surface-overlay); border: 1px solid var(--line);
-  border-radius: var(--r-sm); box-shadow: var(--sh);
-  z-index: 6;
-}
-.ans-refs-hover:hover .ans-refs-hover__list,
-.ans-refs-hover:focus-within .ans-refs-hover__list { display: flex; }
-.ans-refs-hover__link {
-  font-size: 12px; color: var(--text-2); text-decoration: none;
-  white-space: nowrap; cursor: pointer;
-}
-.ans-refs-hover__link:hover { color: var(--accent); text-decoration: underline; }
-@media (hover: none) { .ans-refs-hover__btn { opacity: .55; } }
-
-/* 复制：气泡右下角只留一枚极小的图标，文字给读屏。 */
-.ans-copy-btn {
-  position: absolute; right: 10px; bottom: 4px;
+.chat-msg__bubble:hover .ans-actions,
+.ans-actions:focus-within { opacity: 1; }
+.ans-actions__btn {
   width: 20px; height: 20px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: 6px; background: transparent;
   color: var(--text-mute); font-size: 14px; cursor: pointer;
-  opacity: .45;
-  transition: opacity .15s ease, background .15s ease, color .15s ease;
+  transition: background .15s ease, color .15s ease;
 }
-.chat-msg__bubble:hover .ans-copy-btn,
-.ans-copy-btn:focus-visible {
-  opacity: 1;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.ans-copy-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (hover: none) { .ans-copy-btn { opacity: .65; } }
+.ans-actions__btn:hover { background: var(--accent-soft); color: var(--accent); }
+.ans-actions__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: none) { .ans-actions { opacity: .72; } }
 
 /* 批次一 1B：正文里的姓名。**下划线要一直有**，不能只在 hover 时出现 ——
    正文里混着"成绩""谈话"这些普通词，只在悬停时才显形的链接等于没有提示，
@@ -2139,10 +2103,10 @@ async function openReport (msg) {
 .write-card__actions { display: flex; gap: 8px; }
 
 /* 下一步建议：只留一条淡字（↳ 开头），不再有「更多」。
-   它像"顺嘴一问"，不是按钮组；相关页面另走右下角 ↗。 */
+   右下角给复制/更多留出位置，避免两个区域在窄宽度下叠在一起。 */
 .ans-next {
   display: flex; align-items: baseline; gap: 6px;
-  margin-top: 10px;
+  margin-top: 10px; padding-right: 52px;
 }
 .ans-next__label { font-size: 12px; color: var(--text-mute); letter-spacing: .04em; }
 .ans-next__link {
