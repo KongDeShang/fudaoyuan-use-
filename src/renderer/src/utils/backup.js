@@ -22,6 +22,7 @@
  */
 
 import { exportPhotoBucket } from './photoStore'
+import { bootstrapCourses } from './courseMigration'
 
 export const BACKUP_VERSION = '1.0.0'
 
@@ -36,8 +37,9 @@ export const BACKUP_VERSION = '1.0.0'
  *          并把两个驼峰键名搬回下划线（见 SCHEMA_MIGRATIONS[1]）。
  * v2 → v3：删掉已撤栏目的 material / learning 两个集合
  *          （见 SCHEMA_MIGRATIONS[2]）。
+ * v3 → v4：新增 courses 课程主数据，并从旧成绩/课表生成课程、回填成绩关联。
  */
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -49,7 +51,7 @@ export const SCHEMA_VERSION = 3
 export const COLLECTION_LABELS = {
   students: '学生档案', attendance: '考勤记录', dorm: '宿舍管理', leave: '假期动向',
   pcontact: '家长联系', stay: '校外住宿', discipline: '记过处分', warnhelp: '学业预警',
-  scores: '成绩记录', zongce: '综合测评', timetable: '课表', finance: '家庭困难',
+  courses: '课程', scores: '成绩记录', zongce: '综合测评', timetable: '课表', finance: '家庭困难',
   honor: '评优榜样', comp: '科创竞赛', comp_awards: '竞赛获奖', comp_works: '科创成果',
   party: '党团发展', org: '班团组织', focus: '重点学生', psych: '心理摸排',
   meeting: '主题班会', safety: '安全事件', alumni: '往届毕业生', tasks: '工作任务',
@@ -67,7 +69,7 @@ export function labelOf(key) {
 /** 数组型集合字段。顺序即导出顺序，也是导入时的还原顺序。 */
 export const BACKUP_COLLECTIONS = [
   'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
-  'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
+  'warnhelp', 'courses', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards',
   'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
   'tasks', 'talks', 'node',
   'graduate', 'policy', 'feedSources', 'feedItems',
@@ -229,6 +231,10 @@ export const SCHEMA_MIGRATIONS = {
     delete next.material
     delete next.learning
     return next
+  },
+  3: (data) => {
+    // v4：课程主数据。只补结构与关联，旧分数、考试名称、日期和备注原样保留。
+    return bootstrapCourses(data)
   }
 }
 
@@ -319,6 +325,9 @@ export function validateBackup(data) {
     return { ok: false, error: '备份文件内容不是有效的对象' }
   }
   const recognized = BACKUP_COLLECTIONS.some(k => Array.isArray(data[k]))
+    // v1 的两个旧驼峰键还没迁移时也要算可识别，否则一份合法旧备份会先被拒。
+    || Array.isArray(data.compAwards)
+    || Array.isArray(data.compWorks)
   if (!recognized) {
     return { ok: false, error: '备份文件中未找到任何可识别的数据集合' }
   }
@@ -335,6 +344,12 @@ export function validateBackup(data) {
  * @returns {Promise<{ok: boolean, error?: string, stats: Object, migration: Object}>}
  */
 export async function applyBackup(store, data) {
+  // 先对原始文件做一次“是不是备份”的判断。迁移会补 courses=[]，如果只在
+  // 迁移后判断，任何带 schemaVersion 的陌生对象都会被这门新课程“救活”。
+  const original = validateBackup(data)
+  if (!original.ok) {
+    return { ok: false, error: original.error, stats: {}, migration: { data: null, fromVersion: 0, steps: [] } }
+  }
   const migration = migrateBackup(data)
   const check = validateBackup(migration.data)
   if (!check.ok) {

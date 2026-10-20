@@ -36,6 +36,7 @@ import {
   isDemoRecord
 } from './demoState'
 import { ROUTINE_SEED } from './taskRoutines'
+import { normalizeCourseName, courseIdFor } from './courseModel'
 
 // 兼容既有导入；真正的轻量状态在 demoState，点击生成/清理时才加载本文件。
 export {
@@ -426,6 +427,8 @@ export function generateDemoData(store, options = {}) {
     .slice(0, 8)
   const students = Array.from({ length: studentCount }, (_, i) => generateStudent(classCombos[i % classCombos.length]))
   store.students = students
+  const classNames = [...new Set(students.map(s => s.class))]
+  const curTerm = currentTermRule()
 
   // 任务：包含一些逾期的
   const tasks = Array.from({ length: 15 }, () => generateTask())
@@ -815,6 +818,35 @@ export function generateDemoData(store, options = {}) {
     ]
   }
   const SCORE_SEMS = Object.keys(SEM_COURSES)
+  const courseByKey = new Map()
+  store.courses = []
+  function ensureDemoCourse(name, term, credit) {
+    const key = `${term}\u0001${normalizeCourseName(name)}`
+    if (courseByKey.has(key)) return courseByKey.get(key)
+    const course = {
+      id: courseIdFor({ name, term }),
+      name,
+      code: '',
+      term,
+      classNames: [...classNames],
+      credit,
+      assessmentMethod: '闭卷考试',
+      gradeMode: 'total',
+      usualWeight: '',
+      finalWeight: '',
+      fullScore: 100,
+      status: 'active',
+      needsReview: false,
+      notes: '',
+      source: 'demo'
+    }
+    courseByKey.set(key, course)
+    store.courses.push(course)
+    return course
+  }
+  for (const [term, subjects] of Object.entries(SEM_COURSES)) {
+    for (const sub of subjects) ensureDemoCourse(sub.name, term, sub.credit)
+  }
   const SCORE_SEM_DATES = {
     '2024-2025学年第一学期': { exam: '2025-01-12', makeup: '2025-02-23', retake: '2025-03-28' },
     '2024-2025学年第二学期': { exam: '2025-06-29', makeup: '2025-07-20', retake: '2025-08-15' },
@@ -826,10 +858,11 @@ export function generateDemoData(store, options = {}) {
     for (const sem of SCORE_SEMS) {
       const d = SCORE_SEM_DATES[sem]
       for (const sub of SEM_COURSES[sem]) {
+        const course = ensureDemoCourse(sub.name, sem, sub.credit)
         const firstScore = rand() > 0.08 ? randInt(60, 98) : randInt(40, 58)
         const recs = [{
           id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
-          type: sub.type, credit: sub.credit,
+          type: sub.type, credit: sub.credit, courseId: course.id,
           score: String(firstScore), fullScore: '100', examName: `${sem}期末`, examType: '首考',
           status: firstScore >= 60 ? '已通过' : '不及格', date: d.exam
         }]
@@ -840,7 +873,7 @@ export function generateDemoData(store, options = {}) {
             cur = rand() < 0.85 ? randInt(60, 92) : randInt(45, 58)
             recs.push({
               id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
-              type: sub.type, credit: sub.credit,
+              type: sub.type, credit: sub.credit, courseId: course.id,
               score: String(cur), fullScore: '100', examName: `${sem}补考`, examType: '补考',
               status: cur >= 60 ? '已通过' : '不及格', date: d.makeup
             })
@@ -852,7 +885,7 @@ export function generateDemoData(store, options = {}) {
             cur = pass ? randInt(60, 92) : randInt(45, 58)
             recs.push({
               id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
-              type: sub.type, credit: sub.credit,
+              type: sub.type, credit: sub.credit, courseId: course.id,
               score: pass ? String(cur) : '', fullScore: '100',
               examName: `${sem}重修`, examType: '重修',
               status: pass ? '已通过' : '重修中', date: d.retake
@@ -863,7 +896,7 @@ export function generateDemoData(store, options = {}) {
           const rs = randInt(85, 98)
           recs.push({
             id: `score_${++counter}`, studentId: s.id, studentName: s.name, subject: sub.name,
-            type: sub.type, credit: sub.credit,
+            type: sub.type, credit: sub.credit, courseId: course.id,
             score: String(rs), fullScore: '100', examName: `${sem}重修`, examType: '重修',
             status: '已通过', date: d.retake
           })
@@ -901,8 +934,12 @@ export function generateDemoData(store, options = {}) {
   }
 
   // 课表：为每个班级生成一张示例课表（档案基础信息与课表管理页共用）
-  const classNames = [...new Set(students.map(s => s.class))]
   const TTEACHERS = ['张建国', '李慧敏', '王卫东', '刘春生', '陈志强', '杨文军', '赵淑芬', '孙国华']
+  const TT_CREDITS = {
+    高等数学: 4, 程序设计: 3, 大学英语: 3, 线性代数: 2.5, 数据结构: 4,
+    大学体育: 1, 思想政治理论: 2, 计算机网络: 3, 数据库原理: 3,
+    操作系统: 3, 创新创业实践: 1, 形势与政策: 1, 自习辅导: 0
+  }
   // 写成**元组**：[星期, 节次, 课程, 地点] —— 星/节是数字，后两项是文字。
   // 不写时它被推成 `Array<Array<string|number>>`，下面 `day * 7 + period` 就会报
   // 「算术运算的操作数不能是 string|number」（运行期其实一直是数字，是类型太宽）。
@@ -919,6 +956,7 @@ export function generateDemoData(store, options = {}) {
   store.timetable = []
   classNames.forEach((cls, ci) => {
     for (const [day, period, course, location] of TTEMPLATE) {
+      const courseMeta = ensureDemoCourse(course, curTerm.term, TT_CREDITS[course] || '')
       store.timetable.push({
         id: `tt_${++counter}`,
         className: cls,
@@ -928,6 +966,8 @@ export function generateDemoData(store, options = {}) {
         teacher: TTEACHERS[(day * 7 + period + ci) % TTEACHERS.length],
         location,
         weeks: '每周',
+        credit: TT_CREDITS[course] || '',
+        courseId: courseMeta.id,
         notes: ''
       })
     }
@@ -1375,7 +1415,6 @@ export function generateDemoData(store, options = {}) {
   // 设置
   // 学期口径取"今天所在的学期"（见 currentTermRule）：名称与开学日同源于
   // dates.js 的 TERM_RULES，所以 Timetable 的周次与 app 别处算的一定一致。
-  const curTerm = currentTermRule()
   store.settings = {
     ...store.settings,
     department: (students[0] || {}).department || '信息科学与技术学院',
@@ -1426,6 +1465,7 @@ export function generateDemoData(store, options = {}) {
     focus: store.focus.length,
     psych: store.psych.length,
     warnhelp: store.warnhelp.length,
+    courses: store.courses.length,
     scores: store.scores.length,
     zongce: store.zongce.length,
     timetable: store.timetable.length,

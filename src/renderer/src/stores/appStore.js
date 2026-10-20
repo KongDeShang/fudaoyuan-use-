@@ -35,6 +35,7 @@ export const useAppStore = defineStore('app', () => {
 
   // ===== 学业资助 =====
   const warnhelp = ref([])
+  const courses = ref([])
   const scores = ref([])
   const zongce = ref([])
   const timetable = ref([])
@@ -416,6 +417,7 @@ const settings = ref({})
         stay.value = data.stay || []
         discipline.value = data.discipline || []
         warnhelp.value = data.warnhelp || []
+        courses.value = data.courses || []
         scores.value = data.scores || []
         zongce.value = data.zongce || []
         timetable.value = data.timetable || []
@@ -487,6 +489,7 @@ const settings = ref({})
       stay: toRaw(stay.value),
       discipline: toRaw(discipline.value),
       warnhelp: toRaw(warnhelp.value),
+      courses: toRaw(courses.value),
       scores: toRaw(scores.value),
       zongce: toRaw(zongce.value),
       timetable: toRaw(timetable.value),
@@ -557,6 +560,7 @@ const settings = ref({})
     stay.value = ensureArray(data.stay)
     discipline.value = ensureArray(data.discipline)
     warnhelp.value = ensureArray(data.warnhelp)
+    courses.value = ensureArray(data.courses)
     scores.value = ensureArray(data.scores)
     zongce.value = ensureArray(data.zongce)
     timetable.value = ensureArray(data.timetable)
@@ -589,7 +593,7 @@ const settings = ref({})
     // 全量标记脏并立即写入
     const allParts = [
       'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
-      'warnhelp', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards', 'comp_works',
+      'warnhelp', 'courses', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards', 'comp_works',
       'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
       'graduate', 'alumni', 'policy', 'feedSources', 'feedItems', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts', 'workSummaries'
     ]
@@ -681,7 +685,7 @@ const settings = ref({})
    */
   const DATA_REFS = {
     students, attendance, dorm, leave, pcontact, stay, discipline, warnhelp,
-    scores, zongce, timetable, finance, honor, comp,
+    courses, scores, zongce, timetable, finance, honor, comp,
     comp_awards: compAwards, comp_works: compWorks,
     party, org, focus, psych, meeting, safety, tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems, custom,
@@ -844,7 +848,7 @@ const settings = ref({})
   return {
     // 数据
     students, attendance, dorm, leave, pcontact, stay, discipline,
-    warnhelp, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
+    warnhelp, courses, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems,

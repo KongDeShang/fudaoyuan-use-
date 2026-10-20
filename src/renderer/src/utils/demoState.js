@@ -31,7 +31,7 @@
  */
 export const DEMO_GENERATED_COLLECTIONS = [
   'students', 'tasks', 'talks', 'attendance', 'dorm', 'leave', 'pcontact', 'stay',
-  'discipline', 'node', 'focus', 'psych', 'warnhelp', 'scores', 'zongce', 'timetable',
+  'discipline', 'node', 'focus', 'psych', 'warnhelp', 'courses', 'scores', 'zongce', 'timetable',
   'honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'org', 'party', 'meeting', 'safety'
 ]
 export const DEMO_CLEARED_COLLECTIONS = [

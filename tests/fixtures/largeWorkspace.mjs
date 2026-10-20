@@ -11,6 +11,7 @@ export const DEFAULT_CLASS_COUNT = 8
 export const FIXTURE_NOW = '2026-10-20T10:00:00+08:00'
 
 const SUBJECTS = ['高等数学', '大学英语', '程序设计', '大学物理', '数据结构', '体育']
+const TERM = '2026-2027学年第一学期'
 const ATTENDANCE_TYPES = ['出勤', '出勤', '出勤', '迟到', '请假', '缺勤']
 const TASK_TITLES = ['联系家长', '整理谈话记录', '核对考勤', '学业帮扶跟进', '宿舍走访']
 const TALK_TOPICS = ['学业情况', '日常生活']
@@ -66,6 +67,22 @@ export function buildLargeWorkspace(options = {}) {
   const psych = []
   const warnhelp = []
   const logs = []
+  const courses = SUBJECTS.map((name, i) => ({
+    id: `fixture-course-${i + 1}`,
+    name,
+    code: `FIX-${i + 1}`,
+    term: TERM,
+    classNames: [...classNames],
+    credit: 2 + (i % 3),
+    assessmentMethod: '闭卷考试',
+    gradeMode: 'total',
+    usualWeight: '',
+    finalWeight: '',
+    fullScore: 100,
+    status: 'active',
+    source: 'fixture'
+  }))
+  const courseByName = new Map(courses.map(c => [c.name, c]))
 
   for (let i = 0; i < studentCount; i++) {
     const index = i + 1
@@ -127,8 +144,9 @@ export function buildLargeWorkspace(options = {}) {
         score,
         fullScore: 100,
         credit: 2 + (s % 3),
-        examName: '2026-2027学年第一学期期中',
-        term: '2026-2027学年第一学期',
+        courseId: courseByName.get(SUBJECTS[s]).id,
+        examName: `${TERM}期中`,
+        term: TERM,
         date: '2026-10-15',
         createdAt: '2026-10-15',
         source: 'fixture'
@@ -223,7 +241,7 @@ export function buildLargeWorkspace(options = {}) {
 
   return {
     version: '1.0.0',
-    schemaVersion: 3,
+    schemaVersion: 4,
     exportedAt: FIXTURE_NOW,
     _savedAt: Date.parse(FIXTURE_NOW),
     students,
@@ -234,6 +252,7 @@ export function buildLargeWorkspace(options = {}) {
     stay: [],
     discipline: [],
     warnhelp,
+    courses,
     scores,
     zongce: [],
     timetable: [],
@@ -281,6 +300,7 @@ export function fixtureStats(data) {
     classes: new Set((data?.students || []).map(s => s.class).filter(Boolean)).size,
     attendance: count('attendance'),
     scores: count('scores'),
+    courses: count('courses'),
     talks: count('talks'),
     tasks: count('tasks'),
     focus: count('focus'),
