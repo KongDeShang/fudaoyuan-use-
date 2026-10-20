@@ -34,6 +34,13 @@
       </template>
     </el-table-column>
     <el-table-column prop="attempts" label="考试" width="64" align="right" />
+    <el-table-column label="" width="76" align="right">
+      <template #default="{ row }">
+        <el-button link size="small" @click="$emit('edit-grade', row)">
+          {{ row.score === '' ? '录入' : '修改' }}
+        </el-button>
+      </template>
+    </el-table-column>
   </el-table>
 </template>
 
@@ -46,7 +53,7 @@ defineProps({
   rows: { type: Array, default: () => [] },
   emptyText: { type: String, default: '暂无学生' }
 })
-defineEmits(['open-student'])
+defineEmits(['open-student', 'edit-grade'])
 
 const store = useAppStore()
 function genderOf(name) { return store.genderOf(name) }

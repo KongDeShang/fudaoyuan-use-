@@ -63,10 +63,11 @@
         <div class="course-detail__filters">
           <el-input v-model="studentSearch" size="small" clearable placeholder="搜索学生姓名或学号" style="width: 220px" />
           <el-checkbox v-model="onlyIssues" size="small">只看缺分或不及格</el-checkbox>
+          <el-button size="small" @click="bulkOpen = true">批量录入</el-button>
           <span class="course-detail__hint">{{ filteredRows.length }} 名学生</span>
         </div>
 
-        <CourseStudentsTable :rows="filteredRows" @open-student="openStudent" />
+        <CourseStudentsTable :rows="filteredRows" @open-student="openStudent" @edit-grade="openGradeEditor" />
       </section>
     </div>
 
@@ -89,6 +90,10 @@
       :title="impactTitle"
       :lines="impactLines"
       :confirm-text="pendingChange?.type === 'merge' ? '确认合并' : '确认保存'"
+      :recalc-available="recalcAvailable"
+      :recalc-count="recalcCount"
+      :recalc="recalcChecked"
+      @update:recalc="recalcChecked = $event"
       @confirm="confirmImpact"
     />
     <CourseMergeDialog
@@ -96,6 +101,17 @@
       :source="mergeSource"
       :courses="courseRows"
       @confirm="previewMergeCourse"
+    />
+    <CourseGradeEditor
+      v-model="gradeOpen"
+      :course="selectedCourse"
+      :row="gradeRow"
+      @save="saveSingleGrade"
+    />
+    <CourseBulkEntry
+      v-model="bulkOpen"
+      :course="selectedCourse"
+      @apply="applyBulkRows"
     />
   </div>
 </template>
@@ -109,12 +125,15 @@ import { useWorkspaceClassSync, useWorkspaceContext } from '../../utils/workspac
 import { buildCourseWorkspace, buildCourseRows, buildCourseDetail, buildCourseSummary } from '../../utils/courseIndex'
 import { normalizeCourse, courseIdFor } from '../../utils/courseModel'
 import { validateCourseDraft, courseChangeImpact, courseUsage, buildCourseMergePlan } from '../../utils/courseOperations'
+import { gradePatchForCourse, recalcAutoRecord } from '../../utils/courseGradeCalc'
 import { today } from '../../utils/dates'
 import CourseList from './CourseList.vue'
 import CourseStudentsTable from './CourseStudentsTable.vue'
 import CourseEditorDialog from './CourseEditorDialog.vue'
 import CourseImpactDialog from './CourseImpactDialog.vue'
 import CourseMergeDialog from './CourseMergeDialog.vue'
+import CourseGradeEditor from './CourseGradeEditor.vue'
+import CourseBulkEntry from './CourseBulkEntry.vue'
 import EmptyState from '../feedback/EmptyState.vue'
 
 const store = useAppStore()
@@ -134,6 +153,12 @@ const impactLines = ref([])
 const pendingChange = ref(null)
 const mergeOpen = ref(false)
 const mergeSource = ref(null)
+const gradeOpen = ref(false)
+const gradeRow = ref(null)
+const bulkOpen = ref(false)
+const recalcAvailable = ref(false)
+const recalcCount = ref(0)
+const recalcChecked = ref(false)
 const courseClassOptions = computed(() => Array.isArray(classOptions.value) ? classOptions.value : [])
 
 useWorkspaceClassSync(className)
@@ -192,8 +217,126 @@ function openEditCourse() {
   editorOpen.value = true
 }
 
+function openGradeEditor(row) {
+  gradeRow.value = row
+  gradeOpen.value = true
+}
+
+function scoreRecordFromRow(course, row) {
+  return {
+    id: `score_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    studentId: row.id || '',
+    studentName: row.name,
+    className: row.className,
+    courseId: course.id,
+    subject: course.name,
+    term: course.term,
+    examName: `${course.term}课程总评`,
+    examType: '首考',
+    date: today(),
+    createdAt: today()
+  }
+}
+
+function applyGradePatchToRow(course, row, input) {
+  const checked = gradePatchForCourse(course, input)
+  if (!checked.ok) {
+    showErrors(checked.errors)
+    return null
+  }
+  const existing = row.record || null
+  if (existing) {
+    const before = { ...existing }
+    Object.assign(existing, checked.patch)
+    return { id: existing.id, before, after: { ...checked.patch } }
+  }
+  const record = { ...scoreRecordFromRow(course, row), ...checked.patch }
+  store.scores.push(record)
+  return { id: record.id, before: null, after: record }
+}
+
+function saveSingleGrade(input) {
+  const course = selectedCourse.value
+  const row = gradeRow.value
+  if (!course?.id || !row) return
+  const existing = row.record
+  const change = applyGradePatchToRow(course, row, input)
+  if (!change) return
+  store.markDirty('scores')
+  store.addLog({
+    module: '成绩',
+    action: existing ? '编辑' : '录入',
+    target: row.name,
+    studentName: row.name,
+    detail: `${course.name} · ${row.name} 的课程成绩`,
+    source: 'manual',
+    undoImport: {
+      kind: 'batch',
+      collection: 'scores',
+      journal: {
+        addedIds: existing ? [] : [change.id],
+        updated: existing ? [{ id: change.id, before: change.before }] : []
+      }
+    }
+  })
+  gradeOpen.value = false
+  ElMessage.success('成绩已保存')
+}
+
+function applyBulkRows(rows) {
+  const course = selectedCourse.value
+  if (!course?.id) return
+  const byKey = new Map()
+  for (const row of detail.value.rows) {
+    if (row.studentNo) byKey.set(String(row.studentNo).trim(), row)
+    if (row.name) byKey.set(String(row.name).trim(), row)
+  }
+  const journal = { addedIds: [], updated: [] }
+  let written = 0
+  let unmatched = 0
+  for (const item of rows) {
+    const row = byKey.get(String(item.identifier || '').trim())
+    if (!row) { unmatched++; continue }
+    const input = course.gradeMode === 'components'
+      ? { usualScore: item.usualScore, finalScore: item.finalScore, scoreMode: 'auto' }
+      : { score: item.score, scoreMode: 'total' }
+    const existing = row.record
+    const change = applyGradePatchToRow(course, row, input)
+    if (!change) continue
+    if (existing) journal.updated.push({ id: change.id, before: change.before })
+    else journal.addedIds.push(change.id)
+    written++
+  }
+  if (!written) {
+    ElMessage.warning(unmatched ? '没有匹配到学生，请检查学号或姓名' : '没有可写入的成绩')
+    return
+  }
+  store.markDirty('scores')
+  store.addLog({
+    module: '成绩',
+    action: '批量录入',
+    target: course.name,
+    detail: `${course.name}批量录入 ${written} 条成绩${unmatched ? `，${unmatched} 行未匹配` : ''}`,
+    source: 'manual',
+    undoImport: { kind: 'batch', collection: 'scores', journal }
+  })
+  bulkOpen.value = false
+  ElMessage.success(`已写入 ${written} 条${unmatched ? `，${unmatched} 行未匹配` : ''}`)
+}
+
 function showErrors(errors) {
   ElMessage.warning(errors[0] || '课程信息不完整')
+}
+
+function buildRecalcChanges(course) {
+  const changes = []
+  for (const record of store.scores) {
+    if (!record || record.courseId !== course.id || record.scoreMode === 'manual') continue
+    const after = recalcAutoRecord(course, record)
+    if (!after) continue
+    changes.push({ id: record.id, before: { ...record }, after })
+  }
+  return changes
 }
 
 function saveCourseDraft(draft) {
@@ -227,12 +370,16 @@ function saveCourseDraft(draft) {
   if (!before) return ElMessage.warning('课程已不存在，请刷新后重试')
   const next = normalizeCourse({ ...checked.course, id: before.id, updatedAt: today() })
   const impact = courseChangeImpact(before, next, { scores: store.scores, timetable: store.timetable })
-  pendingChange.value = { type: 'update', before: { ...before }, next }
+  const recalcChanges = impact.weightChanged ? buildRecalcChanges(next) : []
+  pendingChange.value = { type: 'update', before: { ...before }, next, recalcChanges }
+  recalcAvailable.value = recalcChanges.length > 0
+  recalcCount.value = recalcChanges.length
+  recalcChecked.value = false
   impactTitle.value = '确认修改课程'
   impactLines.value = [
     `涉及 ${impact.students} 名学生、${impact.records} 条成绩、${impact.classes} 个班级。`,
     ...(impact.creditChanged ? [`学分将从 ${before.credit || '未填'} 调整为 ${next.credit}，GPA、排名、预警和 AI 统计会同步使用新学分。`] : []),
-    ...(impact.weightChanged ? ['平时/期末占比将更新；本批暂不自动重算已有总评，分项重算会在下一批接入。'] : []),
+    ...(impact.weightChanged ? [`平时/期末占比将更新；有 ${recalcChanges.length} 条自动总评可在本次一并重算，手工修正的记录不会被覆盖。`] : []),
     ...(impact.assessmentChanged ? [`考核方式将调整为「${next.assessmentMethod}」。`] : []),
     '不会直接修改任何一条已有成绩分数。'
   ]
@@ -243,19 +390,37 @@ function saveCourseDraft(draft) {
 function applyCourseUpdate(pending) {
   const target = store.courses.find(c => c.id === pending.before.id)
   if (!target) return false
+  const recalcChanges = (recalcChecked.value && Array.isArray(pending.recalcChanges))
+    ? pending.recalcChanges
+    : []
   Object.assign(target, pending.next)
+  for (const item of recalcChanges) {
+    const record = store.scores.find(r => r.id === item.id)
+    if (record) Object.assign(record, item.after)
+  }
   store.markDirty('courses')
+  if (recalcChanges.length) store.markDirty('scores')
   store.addLog({
     module: '课程',
     action: '编辑课程',
     target: target.name,
-    detail: `修改课程「${target.name}」的学分、考核方式或成绩构成`,
+    detail: `修改课程「${target.name}」的学分、考核方式或成绩构成` +
+      (recalcChanges.length ? `，并重算 ${recalcChanges.length} 条自动总评` : ''),
     source: 'manual',
-    undoImport: {
-      kind: 'batch',
-      collection: 'courses',
-      journal: { addedIds: [], updated: [{ id: target.id, before: pending.before }] }
-    }
+    undoImport: recalcChanges.length
+      ? {
+          kind: 'multi',
+          label: '课程权重重算',
+          journals: {
+            courses: { addedIds: [], updated: [{ id: target.id, before: pending.before }] },
+            scores: { addedIds: [], updated: recalcChanges }
+          }
+        }
+      : {
+          kind: 'batch',
+          collection: 'courses',
+          journal: { addedIds: [], updated: [{ id: target.id, before: pending.before }] }
+        }
   })
   return true
 }
@@ -328,6 +493,9 @@ function previewMergeCourse(targetId) {
   })
   if (!plan.ok) return ElMessage.warning(plan.reason)
   mergeOpen.value = false
+  recalcAvailable.value = false
+  recalcCount.value = 0
+  recalcChecked.value = false
   pendingChange.value = { type: 'merge', plan }
   impactTitle.value = '确认合并课程'
   impactLines.value = [
@@ -390,6 +558,9 @@ function confirmImpact() {
   if (!ok) return ElMessage.warning('课程已经变化，请刷新后重试')
   impactOpen.value = false
   pendingChange.value = null
+  recalcAvailable.value = false
+  recalcCount.value = 0
+  recalcChecked.value = false
   ElMessage.success(pending.type === 'merge' ? '课程已合并' : '课程已更新')
 }
 
