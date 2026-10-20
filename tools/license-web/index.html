@@ -183,8 +183,7 @@
     <div id="issue-result-meta" class="muted"></div>
     <div class="codes-box" id="issue-codes"></div>
     <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn" id="copy-codes">复制全部码</button>
-      <button class="btn" id="copy-speech">复制发码话术</button>
+      <button class="btn primary" id="copy-codes">复制激活码</button>
       <button class="btn" id="download-codes">下载 codes.txt</button>
     </div>
   </div>
@@ -367,9 +366,6 @@
     document.getElementById('copy-codes').addEventListener('click', function () {
       copyText(state.lastResult.codes.join('\n'))
     })
-    document.getElementById('copy-speech').addEventListener('click', function () {
-      copyText(buildSpeech(state.lastResult))
-    })
     document.getElementById('download-codes').addEventListener('click', function () {
       var blob = new Blob([state.lastResult.codes.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' })
       downloadBlob(blob, 'codes-' + state.lastResult.batch + '.txt')
@@ -420,30 +416,20 @@
       showIssueResult(r)
     }).catch(function (e) { toast('签发失败：' + e.message) })
   }
-  /** 签发完成立即弹窗输出密钥，直接复制发给客户 */
+  /** 签发完成立即弹窗输出密钥（纯激活码，一行一个），直接复制发给客户 */
   function showIssueResult(r) {
     openModal(
       '<h3>签发完成 · ' + esc(r.batch) + '</h3>' +
-      '<div class="row muted">' + esc(r.tier) + ' × ' + r.count + ' 枚 ｜ 有效期至 ' + esc(r.exp) + ' ｜ 已逐枚验签并入库</div>' +
+      '<div class="row muted">' + esc(r.tier) + ' × ' + r.count + ' 枚 ｜ 有效期至 ' + esc(r.exp) + ' ｜ 已验签并入库</div>' +
       '<div class="codes-box">' + esc(r.codes.join('\n')) + '</div>' +
-      '<p class="muted" style="margin-top:8px">点击码可选中；建议用「复制发码话术」整段发给客户（含下载链接与使用说明）。</p>' +
+      '<p class="muted" style="margin-top:8px">点击码可选中；「复制激活码」= 纯码列表，一行一个，直接发给客户。</p>' +
       '<div class="modal-actions">' +
-      '<button class="btn" id="m-copy-codes">复制全部码</button>' +
-      '<button class="btn primary" id="m-copy-speech">复制发码话术</button>' +
+      '<button class="btn primary" id="m-copy-codes">复制激活码</button>' +
       '<button class="btn" id="m-close">关闭</button>' +
       '</div>'
     )
     document.getElementById('m-copy-codes').addEventListener('click', function () { copyText(r.codes.join('\n')) })
-    document.getElementById('m-copy-speech').addEventListener('click', function () { copyText(buildSpeech(r)) })
     document.getElementById('m-close').addEventListener('click', closeModal)
-  }
-  function buildSpeech(r) {
-    return '【辅导员工作平台 · 授权激活】\n' +
-      '档位：' + r.tier + ' ｜ 有效期至：' + r.exp + '\n' +
-      '下载：https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe\n' +
-      '激活码（1 码 1 台电脑，请勿传播）：\n' +
-      r.codes.join('\n') + '\n' +
-      '安装提示：若出现"未知发布者"警告，选择"仍要运行"。\n'
   }
   function copyText(t) {
     navigator.clipboard.writeText(t).then(function () { toast('已复制') }, function () {
