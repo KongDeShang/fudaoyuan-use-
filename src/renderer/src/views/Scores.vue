@@ -467,6 +467,10 @@ watch(
   tab => { if (tab === 'course') ui.activeTab = 'course' },
   { immediate: true }
 )
+watch(
+  () => ui.activeTab,
+  tab => { if (tab !== 'course') view.value = 'class' }
+)
 const examEditorRef = ref(null)
 
 const majorList = computed(() => [...new Set(store.students.map(s => s.major).filter(Boolean))].sort())
