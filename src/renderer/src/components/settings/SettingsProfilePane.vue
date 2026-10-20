@@ -20,24 +20,6 @@
             </div>
             <span class="profile-brief__edit">{{ profileFormOpen.includes('form') ? '收起 ▴' : '编辑 ▸' }}</span>
           </button>
-          <div class="profile-facts">
-            <div class="profile-facts__item">
-              <span>学校</span>
-              <strong>{{ settingsForm.school || '未填写' }}</strong>
-            </div>
-            <div class="profile-facts__item">
-              <span>学院</span>
-              <strong>{{ settingsForm.department || '未填写' }}</strong>
-            </div>
-            <div class="profile-facts__item">
-              <span>管理年级</span>
-              <strong>{{ gradeText || '未填写' }}</strong>
-            </div>
-            <div class="profile-facts__item">
-              <span>管理班级</span>
-              <strong>{{ classesText || '未填写' }}</strong>
-            </div>
-          </div>
           <el-collapse id="profile-form-panel" v-model="profileFormOpen" class="profile-collapse">
             <el-collapse-item name="form">
               <el-form label-width="76px" size="default" class="settings-form">
@@ -57,9 +39,6 @@
                     <el-radio value="男">男</el-radio>
                     <el-radio value="女">女</el-radio>
                   </el-radio-group>
-                  <span class="form-readonly" style="margin-left: 12px; font-size: 12px; color: var(--text-3)">
-                    决定对话里你的动画头像
-                  </span>
                 </el-form-item>
                 <el-form-item label="管理年级">
                   <el-select v-model="settingsForm.grade" multiple filterable allow-create default-first-option placeholder="选择管理年级（可多选）" style="width: 100%">
@@ -76,9 +55,6 @@
                     {{ classesText || '还没有登记班级' }}
                     <el-button link type="primary" size="small" @click="focusClassCard">去班级清单 ▸</el-button>
                   </span>
-                </el-form-item>
-                <el-form-item>
-                  <span class="form-autosave">{{ settingsSaveText }}</span>
                 </el-form-item>
               </el-form>
             </el-collapse-item>
@@ -189,7 +165,6 @@
           <template #header>
             <div class="card-head">
               <span class="card-title">📅 学期与摸排</span>
-              <span class="card-term-note">{{ settingsSaveText }}</span>
             </div>
           </template>
           <el-form label-width="76px" size="default" class="settings-form class-term-form">
@@ -243,9 +218,8 @@
           </template>
 
           <p class="form-readonly" style="display:block; line-height:1.7">
-            启用后，启动 / 休眠唤醒 / 离开一段时间时会要求输 4~6 位 PIN —— 挡的是
-            "顺手点开这台电脑的人"。它不加密数据（本机数据库文件仍可被 SQLite 工具直接打开），
-            所以忘了 PIN 也丢不了数据：用设置时签发的「找回码」清掉锁即可。
+            启动、唤醒或离开电脑后要求输入 4~6 位 PIN。它只挡住顺手打开电脑的人，
+            不加密数据；忘记 PIN 时，可用签发时留下的找回码解除。
           </p>
 
           <!-- 自动上锁（J2）：策略存主进程 lock.json，触发判定在 main/startup/lockTriggers.js；
@@ -271,18 +245,6 @@
             </div>
           </template>
 
-          <!-- 启动画面上的称呼（原先只能在首启那一次填，写错了没处改） -->
-          <div class="pref-row">
-            <span class="pref-row__label">启动画面上的称呼</span>
-            <el-input
-              v-model="lockNameDraft"
-              maxlength="20"
-              placeholder="可留空"
-              style="width: 200px"
-              @change="saveLockName"
-            />
-          </div>
-
           <div class="lock-actions-row">
             <el-button v-if="!lockState.pinSet" type="primary" @click="openLockForm('set')">
               启用界面锁
@@ -291,6 +253,32 @@
               <el-button @click="openLockForm('change')">修改 PIN</el-button>
               <el-button @click="openLockForm('clear')">关闭界面锁</el-button>
             </template>
+            <el-popover
+              v-model:visible="lockNameOpen"
+              placement="top-end"
+              :width="260"
+              trigger="click"
+              @hide="cancelLockName"
+            >
+              <template #reference>
+                <el-button aria-label="设置启动画面称呼">
+                  {{ lockNameDraft ? `启动称呼 · ${lockNameDraft}` : '启动称呼' }}
+                </el-button>
+              </template>
+              <div class="lock-name-pop">
+                <div class="lock-name-pop__label">启动画面上的称呼</div>
+                <el-input
+                  v-model="lockNameDraft"
+                  maxlength="20"
+                  placeholder="例如：孔老师"
+                  @keyup.enter="commitLockName"
+                />
+                <div class="lock-name-pop__actions">
+                  <el-button size="small" @click="cancelLockName">取消</el-button>
+                  <el-button size="small" type="primary" @click="commitLockName">保存</el-button>
+                </div>
+              </div>
+            </el-popover>
             <span v-if="lockState.pinSet && !lockState.hasRecovery" class="form-readonly" style="display:inline">
               这台的锁是旧版本设的，没有找回码 —— 改一次 PIN 就会补发一张。
             </span>
@@ -359,7 +347,6 @@ import { GRADES } from '../../utils/constants/dict'
 const props = defineProps({ ctx: { type: Object, required: true } })
 const {
   settingsForm,
-  settingsSaveText,
   profileFormOpen,
   toggleProfileForm,
   briefInitial,
@@ -380,6 +367,7 @@ const {
   saveLockPolicy,
   lockNameDraft,
   saveLockName,
+  resetLockNameDraft,
   lockIssuedCode,
   lockForm,
   openLockForm,
@@ -389,6 +377,7 @@ const {
 
 const classCardEl = ref(null)
 const classListOpen = ref(false)
+const lockNameOpen = ref(false)
 const classQuery = ref('')
 const classAddInputEl = ref(null)
 const studentTotal = computed(() =>
@@ -407,6 +396,14 @@ function openClassDrawer(focusAdd = false) {
       if (el && typeof el.focus === 'function') el.focus()
     })
   }
+}
+function commitLockName() {
+  saveLockName.value()
+  lockNameOpen.value = false
+}
+function cancelLockName() {
+  resetLockNameDraft.value()
+  lockNameOpen.value = false
 }
 const route = useRoute()
 const router = useRouter()
@@ -472,28 +469,6 @@ async function focusClassCard() {
   margin-left: auto; font-size: 12.5px; color: var(--accent-ink);
   font-weight: 600; white-space: nowrap; flex-shrink: 0;
 }
-.profile-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 18px;
-  padding: 2px 2px 12px;
-}
-.profile-facts__item { min-width: 0; }
-.profile-facts__item span {
-  display: block;
-  font-size: 11.5px;
-  color: var(--text-3);
-  margin-bottom: 2px;
-}
-.profile-facts__item strong {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-1);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .class-summary {
   display: flex;
   align-items: center;
@@ -531,7 +506,6 @@ async function focusClassCard() {
   margin-bottom: 12px;
 }
 .class-term-title { font-size: 13.5px; font-weight: var(--weight-sb); color: var(--text-1); }
-.class-term-note { font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .class-term-form :deep(.el-form-item:last-child) { margin-bottom: 0; }
 .class-term-hint { width: 100%; }
 .form-readonly {
@@ -547,7 +521,10 @@ async function focusClassCard() {
 }
 .pref-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
 .pref-row__label { font-size: 13.5px; color: var(--text-2); }
-.lock-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lock-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.lock-form .lock-actions-row { margin-top: 0; }
+.lock-name-pop__label { margin-bottom: 8px; font-size: 12.5px; color: var(--text-2); }
+.lock-name-pop__actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .lock-field-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lock-form { margin-top: 12px; padding: 12px; background: var(--card-2, #fafafa); border-radius: 10px; }
 .lock-form__err { color: var(--danger-ink); font-size: 12.5px; margin: 6px 0 0; min-height: 17px; }

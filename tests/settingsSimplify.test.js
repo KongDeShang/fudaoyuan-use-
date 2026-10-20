@@ -232,8 +232,8 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
 
   it('「保存学期设置」按钮已删（watch(settingsForm) 对全部字段 500ms 即改即存）', () => {
     expect(profilePane).not.toContain('保存学期设置')
-    // 留一行状态告诉用户“不用点保存”，并随保存过程显示 保存中/已保存
-    expect(profilePane).toContain('settingsSaveText')
+    expect(profilePane).not.toContain('settingsSaveText')
+    expect(profilePane).not.toContain('改动自动保存')
   })
 
   it('班级概览与学期摸排拆成两张分区', () => {
@@ -253,11 +253,18 @@ describe('B 批收尾：学期卡去按钮 / 显示卡说明折叠 / 反馈卡�
     expect(classBlock).not.toContain('visibleClassRows')
     expect(classBlock).not.toContain('查看全部')
     expect(classBlock).not.toContain('班主任')
-    expect(profilePane).toContain('profile-facts')
+    expect(profilePane).not.toContain('profile-facts')
 
     const sections = settings.slice(settings.indexOf('const SETTINGS_SECTIONS = ['), settings.indexOf('const settingsQuery'))
     expect(sections).toContain("title: '班级概览'")
     expect(sections).toContain("key: 'sec-semester'")
+  })
+
+  it('启动称呼并入界面锁动作按钮，不再单独占一行输入', () => {
+    expect(profilePane).toContain('aria-label="设置启动画面称呼"')
+    expect(profilePane).toContain('启动称呼 ·')
+    expect(profilePane).toContain('v-model:visible="lockNameOpen"')
+    expect(profilePane).not.toContain('<div class="pref-row">\n            <span class="pref-row__label">启动画面上的称呼')
   })
 
   it('显示模式整卡撤掉：演示打码进导出区，AI 思考进模型档位', () => {

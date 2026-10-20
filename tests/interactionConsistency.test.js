@@ -13,17 +13,15 @@ describe('全局交互一致性', () => {
     expect(students).not.toContain('onActivated(() => { resetPaging(); ensureObserve() })')
   })
 
-  it('设置页自动保存只显示一个轻量状态，不重复弹成功 toast', () => {
+  it('设置页自动保存不显示状态字眼，也不重复弹成功 toast', () => {
     const settings = read('views/Settings.vue')
     const profile = read('components/settings/SettingsProfilePane.vue')
-    expect(settings).toContain('settingsSaveText')
-    expect(settings).toContain("settingsSaveState.value = 'saving'")
-    expect(settings).toContain("settingsSaveState.value = 'saved'")
-    const branch = settings.match(/if \(silent\) \{[\s\S]*?\} else \{[\s\S]*?\n {2}\}/)?.[0] || ''
-    expect(branch).toContain('setTimeout')
-    expect(branch).toContain("ElMessage.success('设置已保存')")
-    expect(profile).toContain('{{ settingsSaveText }}')
-    expect(profile).not.toContain('改动自动保存，无需点按钮')
+    expect(settings).toContain('setTimeout(saveSettings, 500)')
+    expect(settings).not.toContain('settingsSaveText')
+    expect(settings).not.toContain('settingsSaveState')
+    expect(settings).not.toContain("ElMessage.success('设置已保存')")
+    expect(profile).not.toContain('settingsSaveText')
+    expect(profile).not.toContain('改动自动保存')
   })
 
   it('设置搜索命中后高亮 1–2 秒', () => {

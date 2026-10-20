@@ -166,7 +166,7 @@ const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
 // ===== 设置搜索（2.3.4）：栏内卡片定位。kw 是"用户会怎么叫它"的常见说法。 =====
 const SETTINGS_SECTIONS = [
-  { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份 保存' },
+  { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份' },
   { key: 'sec-class', tab: 'profile', title: '班级概览', kw: '班级 班级档案 名单 学生 人数' },
   { key: 'sec-semester', tab: 'profile', title: '学期与摸排', kw: '学期 摸排 心理 开学 日期 时间 周次' },
   { key: 'sec-lock', tab: 'profile', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
@@ -642,30 +642,13 @@ onMounted(async () => {
   profileFormReady = true
 })
 
-function saveSettings(silent = false) {
+function saveSettings() {
   const merged = { ...store.settings, ...settingsForm }
   // 兼容旧键：姓名统一存 userName
   if (merged.userName) merged.counselor = merged.userName
   store.settings = merged
   store.markDirty('settings')
-  if (silent) {
-    settingsSaveState.value = 'saving'
-    clearTimeout(settingsSaveTimer)
-    settingsSaveTimer = setTimeout(() => { settingsSaveState.value = 'saved' }, 260)
-  } else {
-    settingsSaveState.value = 'saved'
-    ElMessage.success('设置已保存')
-  }
 }
-
-const settingsSaveState = ref('idle')
-let settingsSaveTimer = null
-const settingsSaveText = computed(() => {
-  if (store.saveError) return '保存失败，请检查磁盘空间'
-  if (settingsSaveState.value === 'saving') return '保存中…'
-  if (settingsSaveState.value === 'saved') return '已保存'
-  return '改动自动保存'
-})
 
 // ===== 即改即存（2.3.4）：基本信息卡改动后 500ms 自动落盘，不再点「保存」 =====
 let profileFormReady = false
@@ -673,7 +656,7 @@ let profileSaveTimer = null
 watch(settingsForm, () => {
   if (!profileFormReady) return
   clearTimeout(profileSaveTimer)
-  profileSaveTimer = setTimeout(() => saveSettings(true), 500)
+  profileSaveTimer = setTimeout(saveSettings, 500)
 }, { deep: true })
 
 // 顶栏“当前学期”是同一份 settings.semesterLabel。设置页开着时从顶栏切换学期，
@@ -756,6 +739,9 @@ function saveLockName() {
   store.settings = { ...store.settings, lockName: n }
   store.markDirty('settings')
   ElMessage.success(n ? `启动画面会称呼你「${n}」` : '已清空启动画面的称呼')
+}
+function resetLockNameDraft() {
+  lockNameDraft.value = String(store.settings?.lockName || '')
 }
 
 function openLockForm(mode) {
@@ -1388,7 +1374,6 @@ const aboutPaneCtx = reactive({
  */
 const profilePaneCtx = reactive({
   settingsForm,
-  settingsSaveText,
   profileFormOpen,
   toggleProfileForm,
   briefInitial,
@@ -1409,6 +1394,7 @@ const profilePaneCtx = reactive({
   saveLockPolicy,
   lockNameDraft,
   saveLockName,
+  resetLockNameDraft,
   lockIssuedCode,
   lockForm,
   openLockForm,
