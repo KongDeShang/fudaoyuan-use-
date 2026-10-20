@@ -14,7 +14,7 @@ import { mkdtempSync } from 'node:fs'
 import {
   apiHealth, apiKeys, apiSummary, apiListCustomers, apiAddCustomer,
   apiListOrders, apiAddOrder, apiListLicenses, apiIssue, apiRenew,
-  apiRevoke, apiActivity, apiBackup, apiExport
+  apiRevoke, apiNote, apiActivity, apiBackup, apiExport
 } from '../tools/license-web/api.mjs'
 import { verifyCode, keyInfo } from '../tools/license-console/lib/signCore.mjs'
 import { readLedger, chainCheck, foldLicenses, FILES } from '../tools/license-console/lib/ledger.mjs'
@@ -215,6 +215,47 @@ describe.skipIf(!paired)('签发与台账', () => {
 
     expect(() => apiRenew(ctx, { lic, exp: '2028-06-30' })).toThrowError(/已作废/)
     expect(() => apiRevoke(ctx, { lic, reason: '再来一次' })).toThrowError(/已经作废/)
+  })
+
+  it('备注更新：apiNote 追加事件不改写历史、折叠取最新（独立目录）', () => {
+    const iso = mkdtempSync(path.join(os.tmpdir(), 'lw-note-'))
+    const myCtx = { ledgerDir: iso }
+    const issued = apiIssue(myCtx, { tier: 'standard', exp: '2027-12-31', count: 1, buyer: '苏老师', note: '旧备注' })
+    const lic = issued.firstPayload.lic
+
+    const r = apiNote(myCtx, { lic, note: '新备注：2026 秋季学期' })
+    expect(r.ok).toBe(true)
+    expect(r.note).toBe('新备注：2026 秋季学期')
+
+    // 折叠后取最新备注
+    const row = apiListLicenses(myCtx).list.find(x => x.lic === lic)
+    expect(row.note).toBe('新备注：2026 秋季学期')
+
+    // 事件流：note 是独立追加事件，issue 记录原样保留
+    const { records } = readLedger(myCtx.ledgerDir, FILES.licenses)
+    const issueEv = records.find(x => x.t === 'issue' && x.lic === lic)
+    expect(issueEv.note).toBe('旧备注')
+    expect(records.some(x => x.t === 'note' && x.lic === lic && x.note === '新备注：2026 秋季学期')).toBe(true)
+
+    // 哈希链完整
+    expect(chainCheck(myCtx.ledgerDir, FILES.licenses).ok).toBe(true)
+
+    // 不存在的码 → NOT_FOUND
+    expect(() => apiNote(myCtx, { lic: 'EW-NOTEXIST', note: 'x' })).toThrowError(/不存在/)
+    // 空备注 → BAD_ARGS
+    expect(() => apiNote(myCtx, { lic, note: '  ' })).toThrowError(/不能为空/)
+  })
+
+  it('永久激活码：exp=9999-12-31 正常签发、折叠状态 active、daysLeft 巨大', () => {
+    const iso = mkdtempSync(path.join(os.tmpdir(), 'lw-perm-'))
+    const myCtx = { ledgerDir: iso }
+    const r = apiIssue(myCtx, { tier: 'pro', exp: '9999-12-31', count: 1, buyer: '永久客户' })
+    expect(r.ok).toBe(true)
+    const lic = r.firstPayload.lic
+    const row = apiListLicenses(myCtx).list.find(x => x.lic === lic)
+    expect(row.exp).toBe('9999-12-31')
+    expect(row.status).toBe('active')
+    expect(row.daysLeft).toBeGreaterThan(36500)
   })
 
   it('台账损坏 → 所有写操作拒绝（LEDGER_CORRUPT，独立目录不污染其他用例）', () => {

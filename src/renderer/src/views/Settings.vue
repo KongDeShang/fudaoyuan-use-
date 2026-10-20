@@ -258,7 +258,7 @@ const licenseLineMeta = computed(() => {
     const info = tierStore.licenseInfo || {}
     const parts = []
     if (info.lic) parts.push(`编号 ${info.lic}`)
-    if (info.exp) parts.push(`有效期至 ${String(info.exp).slice(0, 10)}`)
+    if (info.exp) parts.push(`有效期至 ${String(info.exp) === '9999-12-31' ? '永久' : String(info.exp).slice(0, 10)}`)
     return parts.length ? parts.join(' · ') : '已激活'
   }
   if (tierStore.trial) return `全功能可用 · 还剩 ${tierStore.trialDaysLeft} 天`

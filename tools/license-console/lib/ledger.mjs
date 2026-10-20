@@ -163,6 +163,7 @@ export function foldLicenses(records) {
         orderId: r.orderId || '',
         batch: r.batch || '',
         code: r.code,
+        note: r.note || '',
         issuedAt: r.at,
         renewedAt: '',
         revokedAt: '',
@@ -174,6 +175,10 @@ export function foldLicenses(records) {
     } else if (r.t === 'revoke') {
       const s = state.get(r.lic)
       if (s) { s.revokedAt = r.at; s.revokedReason = r.reason || '' }
+    } else if (r.t === 'note') {
+      // 备注更新：追加事件，不改写旧记录（保持哈希链完整）
+      const s = state.get(r.lic)
+      if (s) { s.note = r.note || '' }
     } else {
       unknown.push(r.t)
     }

@@ -66,11 +66,11 @@ function foldOrders(records) {
   }))
 }
 
-/** 折叠 licenses 事件流 → 状态行（含计算字段：daysLeft/status；note 取最近一次 issue 事件） */
+/** 折叠 licenses 事件流 → 状态行（含计算字段：daysLeft/status；note 取最近一次 issue/note 事件） */
 function foldLicenseRows(records, today = NOW()) {
   const { state } = foldLicenses(records)
   const noteByLic = {}
-  for (const r of records) if (r.t === 'issue') noteByLic[r.lic] = r.note || ''
+  for (const r of records) if (r.t === 'issue' || r.t === 'note') noteByLic[r.lic] = r.note || ''
   const rows = []
   for (const s of state.values()) {
     const dl = daysLeft(s.exp, today)
@@ -271,6 +271,24 @@ export function apiRevoke(ctx, p = {}) {
   return { ok: true, lic, revoked: true, note: '仅台账标记，无法远程吊销；真正失效靠到期' }
 }
 
+/** 更新某枚码的备注（追加 note 事件，不改写旧记录，哈希链保持完整） */
+export function apiNote(ctx, p = {}) {
+  const lic = String(p.lic || '').trim()
+  if (!lic) bad('缺少授权编号')
+  const note = String(p.note || '').trim()
+  if (!note) bad('备注不能为空（清空请填 —）')
+
+  const { records } = readLedger(ctx.ledgerDir, FILES.licenses)
+  const { state } = foldLicenses(records)
+  if (!state.has(lic)) notFound(`授权编号 ${lic} 不存在`)
+
+  guardChain(ctx.ledgerDir)
+  appendLedger(ctx.ledgerDir, FILES.licenses, [{
+    t: 'note', lic, note, actor: ACTOR, at: nowIso()
+  }])
+  return { ok: true, lic, note }
+}
+
 /** 操作日志：四类事件合并，按 at 倒序 */
 export function apiActivity(ctx, p = {}) {
   const limit = Math.min(Number(p.limit ?? 200) || 200, 1000)
@@ -323,6 +341,7 @@ export const ROUTES = {
   'POST /api/issue': apiIssue,
   'POST /api/renew': apiRenew,
   'POST /api/revoke': apiRevoke,
+  'POST /api/note': apiNote,
   'GET /api/activity': apiActivity,
   'GET /api/backup': apiBackup,
   'GET /api/export': apiExport
