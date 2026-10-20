@@ -19,15 +19,25 @@
 
 <template>
   <div class="lock">
-    <!-- 动态视频背景：自动循环、静音、铺满全屏（素材路径走 BASE_URL，说明见 setup） -->
-    <video class="lock-bg" autoplay muted loop playsinline>
-      <source :src="lockBg" type="video/mp4">
-    </video>
+    <!-- 静态氛围背景：晨光、空气感光晕、极淡的空间纹理。无视频、无外部大图。 -->
+    <div class="lock-scene" aria-hidden="true">
+      <span class="scene-aurora scene-aurora--a" />
+      <span class="scene-aurora scene-aurora--b" />
+      <span class="scene-aurora scene-aurora--c" />
+      <span class="scene-arc scene-arc--a" />
+      <span class="scene-arc scene-arc--b" />
+      <span class="scene-grain" />
+    </div>
 
-    <!-- 左上角：应用图标 + 名称（应用级品牌，保留） -->
-    <div class="lock-brand">
-      <img :src="lockIcon" alt="辅导员工作平台">
-      <span class="lock-brand__name">辅导员工作平台</span>
+    <!-- 左侧中央：悬浮项目图标 + 品牌短句 -->
+    <div class="lock-float">
+      <div class="lock-orb">
+        <span class="orb-ring orb-ring--a" aria-hidden="true" />
+        <span class="orb-ring orb-ring--b" aria-hidden="true" />
+        <span class="orb-glow" aria-hidden="true" />
+        <BrandMark size="lg" tint="linear-gradient(145deg,#2f6bff 0%,#2ea8f8 58%,#62d6c8 100%)" />
+      </div>
+      <p class="lock-tagline">让每一次关注，都有迹可循。</p>
     </div>
 
     <!-- 右侧浅色毛玻璃卡片（卡片内只放当前身份与锁屏动作） -->
@@ -252,6 +262,7 @@ import { useAppStore } from '../../stores/appStore'
 import {
   setLockPin, verifyLockPin, verifyLockRecovery, resetLock
 } from '../../utils/ebridge'
+import BrandMark from './BrandMark.vue'
 
 /**
  * 界面锁的交互。
@@ -272,6 +283,7 @@ import {
  */
 export default {
   name: 'LockScreen',
+  components: { BrandMark },
   props: {
     hasPin: { type: Boolean, default: false },
     onboarded: { type: Boolean, default: false },
@@ -280,14 +292,6 @@ export default {
   emits: ['unlocked'],
   setup(props, { emit }) {
     const store = useAppStore()
-    /**
-     * 素材路径（P0-7）：不能写 '/lock_bg_dynamic.mp4' 这种绝对路径 ——
-     * 打包版经 file:// 加载时会按盘根解析（file:///D:/lock_bg_dynamic.mp4）→ 404，
-     * 而 dev 下正常。走 import.meta.env.BASE_URL（dev='/'，build='./'）。
-     * 源码守卫：tests/assetPaths.test.js。
-     */
-    const lockBg = import.meta.env.BASE_URL + 'lock_bg_dynamic.mp4'
-    const lockIcon = import.meta.env.BASE_URL + 'lock_app_icon.png'
     const pin = ref('')
     const pin2 = ref('')
     const pinInputEl = ref(null)
@@ -516,7 +520,6 @@ export default {
     function finish() { emit('unlocked') }
 
     return {
-      lockBg, lockIcon,
       pin, pin2, pinInputEl, pin2InputEl, activePin, mode, name, errorText, shake, busy, lockedLeft,
       recoveryCode, recoveryInput, greeting, identityInitial, identityTitle, identityMeta, timeGreeting, canEnable,
       pinCells, activePinIndex, focusPin,
@@ -532,39 +535,84 @@ export default {
   position: fixed; inset: 0; z-index: 9998;
   overflow: hidden;
   font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-  color: #eaf2ff;
+  color: #17315f;
+  background:
+    radial-gradient(ellipse at 18% 24%, rgba(78, 153, 255, 0.30), transparent 42%),
+    radial-gradient(ellipse at 76% 74%, rgba(79, 215, 199, 0.20), transparent 40%),
+    linear-gradient(135deg, #edf4ff 0%, #e3eeff 44%, #eef8ff 100%);
 }
 .lock::after {
   content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(235, 242, 255, 0.5), rgba(235, 242, 255, 0.18) 46%, rgba(235, 242, 255, 0.38)),
-    rgba(12, 26, 58, 0.08);
-  pointer-events: none;
+    linear-gradient(90deg, rgba(255,255,255,.16), rgba(255,255,255,.02) 48%, rgba(255,255,255,.22)),
+    radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(38, 76, 145, .08));
 }
 
-/* ---- 动态视频背景 ---- */
-.lock-bg {
-  position: absolute; top: 0; left: 0;
-  width: 100%; height: 100%;
-  object-fit: cover;
-  z-index: 0;
+/* ---- 静态氛围背景：没有视频，仍然有环境、光影与材质 ---- */
+.lock-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.scene-aurora {
+  position: absolute; border-radius: 50%; filter: blur(70px); opacity: .52;
+  animation: auroraFloat 12s ease-in-out infinite alternate;
+}
+.scene-aurora--a { width: 520px; height: 520px; left: -8%; top: -8%; background: radial-gradient(circle, rgba(72, 145, 255, .55), transparent 68%); }
+.scene-aurora--b { width: 620px; height: 620px; right: 8%; bottom: -18%; background: radial-gradient(circle, rgba(89, 219, 205, .42), transparent 68%); animation-delay: -4s; }
+.scene-aurora--c { width: 360px; height: 360px; left: 43%; top: 8%; background: radial-gradient(circle, rgba(255, 255, 255, .72), transparent 68%); animation-delay: -7s; }
+@keyframes auroraFloat {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(22px, -18px, 0) scale(1.08); }
+}
+.scene-arc {
+  position: absolute; border-radius: 50%;
+  border: 1px solid rgba(70, 122, 210, .13);
+  transform: rotate(-18deg);
+}
+.scene-arc--a { width: 980px; height: 980px; left: -26%; top: 8%; }
+.scene-arc--b { width: 760px; height: 760px; left: -15%; top: 21%; border-color: rgba(67, 191, 183, .12); }
+.scene-grain {
+  position: absolute; inset: 0; opacity: .20; mix-blend-mode: soft-light;
+  background-image:
+    repeating-radial-gradient(circle at 0 0, rgba(255,255,255,.55) 0 1px, transparent 1px 3px);
+  background-size: 5px 5px;
 }
 
-/* ---- 左上角品牌标识（保留） ---- */
-.lock-brand {
-  position: absolute; top: 28px; left: 32px;
-  display: flex; align-items: center; gap: 12px;
-  z-index: 20;
+/* ---- 左侧中央：悬浮图标 + 短句 ---- */
+.lock-float {
+  position: absolute; left: clamp(36px, 17vw, 230px); top: 50%;
+  transform: translateY(-50%);
+  z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 26px;
+  animation: floatIn 1s cubic-bezier(.2,.9,.3,1.05) both;
 }
-.lock-brand img {
-  width: 48px; height: 48px; border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 60, 140, 0.25);
+@keyframes floatIn { from { opacity: 0; transform: translateY(calc(-50% + 26px)) } to { opacity: 1; transform: translateY(-50%) } }
+.lock-orb {
+  position: relative; width: 184px; height: 184px; display: grid; place-items: center;
+  border-radius: 44px;
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.74), rgba(255,255,255,.28)),
+    radial-gradient(circle at 35% 25%, rgba(255,255,255,.96), rgba(208,231,255,.32));
+  border: 1px solid rgba(255,255,255,.9);
+  box-shadow:
+    0 34px 70px rgba(41, 86, 169, .22),
+    inset 0 1px 0 rgba(255,255,255,.95),
+    inset 0 -18px 34px rgba(66, 130, 220, .08);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  animation: orbFloat 7s ease-in-out infinite;
 }
-.lock-brand__name {
-  font-size: 20px; font-weight: 700; color: #1a3a6b; letter-spacing: 0;
+@keyframes orbFloat { 0%,100% { transform: translateY(0) rotate(-.4deg) } 50% { transform: translateY(-14px) rotate(.6deg) } }
+.lock-orb :deep(.bm-tile) { box-shadow: 0 18px 44px rgba(30, 105, 232, .36); }
+.orb-glow {
+  position: absolute; width: 220px; height: 220px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(74, 155, 255, .30), transparent 68%);
+  filter: blur(18px); z-index: -1;
+}
+.orb-ring { position: absolute; border-radius: 50%; pointer-events: none; }
+.orb-ring--a { inset: -24px; border: 1px solid rgba(55, 116, 220, .16); animation: orbSpin 18s linear infinite; }
+.orb-ring--b { inset: -42px; border: 1px dashed rgba(74, 193, 189, .16); animation: orbSpin 26s linear infinite reverse; }
+@keyframes orbSpin { to { transform: rotate(360deg) } }
+.lock-tagline {
+  margin: 0; font-size: 18px; font-weight: 650; letter-spacing: 2px;
+  color: #31517f; text-shadow: 0 1px 0 rgba(255,255,255,.8); white-space: nowrap;
 }
 
 /* ---- 右侧浅色透明毛玻璃卡片 ----
@@ -574,18 +622,21 @@ export default {
   --lock-card-x: 0px;
   position: absolute; top: 50%; right: clamp(16px, 6vw, 96px);
   transform: translate(var(--lock-card-x), -50%);
-  width: min(360px, calc(100vw - 32px));
+  width: min(384px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 26px 28px 24px;
+  padding: 30px 32px 28px;
   z-index: 10;
-  background: linear-gradient(160deg, rgba(235, 243, 255, 0.72), rgba(217, 235, 255, 0.68));
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 8px;
-  backdrop-filter: blur(22px) saturate(1.3);
-  -webkit-backdrop-filter: blur(22px) saturate(1.3);
-  box-shadow: 0 24px 60px rgba(30, 65, 135, 0.24);
+  background:
+    linear-gradient(155deg, rgba(255,255,255,.76), rgba(238,246,255,.58));
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  border-radius: 24px;
+  backdrop-filter: blur(28px) saturate(1.35);
+  -webkit-backdrop-filter: blur(28px) saturate(1.35);
+  box-shadow:
+    0 28px 74px rgba(26, 62, 130, 0.22),
+    inset 0 1px 0 rgba(255,255,255,.96);
   animation: cardIn .7s cubic-bezier(.2, .9, .3, 1.1) backwards;
 }
 @keyframes cardIn {
@@ -646,7 +697,7 @@ export default {
 .lock-field > input {
   width: 100%; padding: 12px 14px; font-size: 14px; color: #2c4a7c;
   background: rgba(255, 255, 255, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.95); border-radius: 8px; outline: none;
+  border: 1px solid rgba(255, 255, 255, 0.95); border-radius: 12px; outline: none;
   transition: all .2s;
 }
 .lock-field > input::placeholder { color: #7a9bc4; }
@@ -655,7 +706,7 @@ export default {
 .pin-entry {
   position: relative;
   min-height: 50px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.92);
   transition: border-color .18s, background .18s, box-shadow .18s, opacity .18s;
@@ -699,7 +750,7 @@ export default {
   display: grid;
   place-items: center;
   min-width: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   color: #17315f;
   background: rgba(255, 255, 255, 0.58);
   border: 1px solid rgba(86, 120, 190, 0.24);
@@ -734,7 +785,7 @@ export default {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 24px; font-weight: 700; letter-spacing: 0; text-align: center;
   color: #1a3a6b; background: rgba(255, 255, 255, 0.8);
-  border: 1px dashed rgba(26, 58, 107, 0.45); border-radius: 8px;
+  border: 1px dashed rgba(26, 58, 107, 0.45); border-radius: 12px;
   padding: 14px 8px; margin-bottom: 4px;
   user-select: all; -webkit-user-select: all;
 }
@@ -743,7 +794,7 @@ export default {
 /* ---- 按钮 ---- */
 .lock-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
 .lock-actions button {
-  width: 100%; padding: 13px 0; border-radius: 8px; font-size: 15px; font-weight: 600;
+  width: 100%; padding: 13px 0; border-radius: 12px; font-size: 15px; font-weight: 600;
   cursor: pointer; transition: .18s;
 }
 .lock-actions .primary.big { padding: 14px 0; font-size: 16px; letter-spacing: 0; }
@@ -763,20 +814,23 @@ export default {
 .lock-notice { margin-top: 18px; font-size: 11.5px; line-height: 1.7; color: #5a76a8; }
 .lock-notice p { margin-bottom: 8px; }
 
-@media (max-width: 760px) {
-  .lock-brand {
-    top: 18px;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-  .lock-brand img { width: 38px; height: 38px; }
-  .lock-brand__name { font-size: 17px; white-space: nowrap; }
+@media (max-width: 900px) {
+  .lock-float { left: 50%; top: 96px; transform: translateX(-50%); gap: 12px; }
+  .lock-orb { width: 112px; height: 112px; border-radius: 30px; }
+  .lock-orb :deep(.bm--lg .bm-tile) { width: 70px; height: 70px; }
+  .orb-ring--a { inset: -14px; }
+  .orb-ring--b { inset: -26px; }
+  .lock-tagline { font-size: 14px; letter-spacing: 1.2px; }
   .lock-card {
+    top: 55%;
     left: 50%;
     right: auto;
     --lock-card-x: -50%;
     width: min(360px, calc(100vw - 28px));
     padding: 22px 20px 20px;
   }
+}
+@media (max-height: 680px) {
+  .lock-float { display: none; }
 }
 </style>

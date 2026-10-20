@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>辅导员工作平台 · 界面锁预览 v2.5.0</title>
+<title>辅导员工作平台 · 界面锁预览 v2.8.0</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
@@ -12,43 +12,70 @@
     overflow: hidden;
     font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
-  body { color: #eaf2ff; }
-  .bg-video {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    z-index: 0;
+  body {
+    color: #17315f;
+    background:
+      radial-gradient(ellipse at 18% 24%, rgba(78, 153, 255, 0.30), transparent 42%),
+      radial-gradient(ellipse at 76% 74%, rgba(79, 215, 199, 0.20), transparent 40%),
+      linear-gradient(135deg, #edf4ff 0%, #e3eeff 44%, #eef8ff 100%);
   }
   .veil {
     position: fixed;
     inset: 0;
     z-index: 1;
     background:
-      linear-gradient(90deg, rgba(235, 242, 255, 0.5), rgba(235, 242, 255, 0.18) 46%, rgba(235, 242, 255, 0.38)),
-      rgba(12, 26, 58, 0.08);
+      linear-gradient(90deg, rgba(255,255,255,.16), rgba(255,255,255,.02) 48%, rgba(255,255,255,.22)),
+      radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(38, 76, 145, .08));
     pointer-events: none;
   }
-  .brand {
+  .floating-mark {
     position: absolute;
-    top: 28px;
-    left: 32px;
+    left: clamp(36px, 17vw, 230px);
+    top: 50%;
+    transform: translateY(-50%);
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 12px;
-    z-index: 20;
+    gap: 26px;
+    z-index: 5;
   }
-  .brand img {
-    width: 48px;
-    height: 48px;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 60, 140, 0.25);
+  .orb {
+    position: relative;
+    width: 184px;
+    height: 184px;
+    display: grid;
+    place-items: center;
+    border-radius: 44px;
+    background: linear-gradient(145deg, rgba(255,255,255,.74), rgba(255,255,255,.28));
+    border: 1px solid rgba(255,255,255,.9);
+    box-shadow: 0 34px 70px rgba(41,86,169,.22), inset 0 1px 0 rgba(255,255,255,.95);
+    backdrop-filter: blur(24px) saturate(1.2);
+    -webkit-backdrop-filter: blur(24px) saturate(1.2);
+    animation: orbFloat 7s ease-in-out infinite;
   }
-  .brand .name {
-    font-size: 20px;
-    font-weight: 700;
-    color: #1a3a6b;
+  .orb::before, .orb::after {
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .orb::before { inset: -24px; border: 1px solid rgba(55,116,220,.16); }
+  .orb::after { inset: -42px; border: 1px dashed rgba(74,193,189,.16); }
+  .orb img {
+    width: 104px;
+    height: 104px;
+    border-radius: 24%;
+    box-shadow: 0 18px 44px rgba(30,105,232,.36);
+  }
+  @keyframes orbFloat { 0%,100% { transform: translateY(0) rotate(-.4deg) } 50% { transform: translateY(-14px) rotate(.6deg) } }
+  .tagline {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: 2px;
+    color: #31517f;
+    white-space: nowrap;
+    text-shadow: 0 1px 0 rgba(255,255,255,.8);
   }
   .preview-tip {
     position: absolute;
@@ -70,18 +97,18 @@
     top: 50%;
     right: clamp(16px, 6vw, 96px);
     transform: translate(var(--lock-card-x), -50%);
-    width: min(360px, calc(100vw - 32px));
+    width: min(384px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 26px 28px 24px;
+    padding: 30px 32px 28px;
     z-index: 10;
-    background: linear-gradient(160deg, rgba(235, 243, 255, 0.72), rgba(217, 235, 255, 0.68));
-    border: 1px solid rgba(255, 255, 255, 0.8);
-    border-radius: 8px;
-    backdrop-filter: blur(22px) saturate(1.3);
-    -webkit-backdrop-filter: blur(22px) saturate(1.3);
-    box-shadow: 0 24px 60px rgba(30, 65, 135, 0.24);
+    background: linear-gradient(155deg, rgba(255,255,255,.76), rgba(238,246,255,.58));
+    border: 1px solid rgba(255, 255, 255, 0.94);
+    border-radius: 24px;
+    backdrop-filter: blur(28px) saturate(1.35);
+    -webkit-backdrop-filter: blur(28px) saturate(1.35);
+    box-shadow: 0 28px 74px rgba(26, 62, 130, 0.22), inset 0 1px 0 rgba(255,255,255,.96);
     animation: cardIn .7s cubic-bezier(.2, .9, .3, 1.1) backwards;
   }
   @keyframes cardIn {
@@ -278,16 +305,16 @@
   }
   .notice p { margin-bottom: 8px; }
   .is-hidden { display: none; }
-  @media (max-width: 760px) {
-    .brand {
-      top: 18px;
-      left: 50%;
-      transform: translateX(-50%);
-    }
-    .brand img { width: 38px; height: 38px; }
-    .brand .name { font-size: 17px; white-space: nowrap; }
+  @media (max-width: 900px) {
+    .floating-mark { left: 50%; top: 96px; transform: translateX(-50%); gap: 12px; }
+    .orb { width: 112px; height: 112px; border-radius: 30px; }
+    .orb img { width: 70px; height: 70px; }
+    .orb::before { inset: -14px; }
+    .orb::after { inset: -26px; }
+    .tagline { font-size: 14px; letter-spacing: 1.2px; }
     .preview-tip { display: none; }
     .lock-card {
+      top: 55%;
       left: 50%;
       right: auto;
       --lock-card-x: -50%;
@@ -298,14 +325,13 @@
 </style>
 </head>
 <body>
-  <video class="bg-video" autoplay muted loop playsinline>
-    <source src="./lock_bg_dynamic.mp4" type="video/mp4">
-  </video>
   <div class="veil"></div>
 
-  <div class="brand">
-    <img src="./lock_app_icon.png" alt="辅导员工作平台">
-    <div class="name">辅导员工作平台</div>
+  <div class="floating-mark">
+    <div class="orb">
+      <img src="./lock_app_icon.png" alt="辅导员工作平台">
+    </div>
+    <p class="tagline">让每一次关注，都有迹可循。</p>
   </div>
 
   <div class="preview-tip">预览页 · 模拟首次设置、找回码与解锁流程</div>

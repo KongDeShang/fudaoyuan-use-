@@ -208,6 +208,9 @@ async function main() {
   }
   const evalJs = async (expression) => {
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    // 页面刚 reload 时执行上下文会短暂销毁，CDP 可能回一个没有 result 的错误帧；
+    // 对轮询型调用（等元素出现）这应当当作"还没就绪"，而不是让整轮截图失败。
+    if (!r || !r.result) return undefined
     if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails))
     return r.result.result.value
   }
@@ -231,6 +234,48 @@ async function main() {
       await sleep(200)
     }
     throw new Error(`元素一直没消失：${selector}`)
+  }
+  /**
+   * 视觉回归跑的是浏览器 dev 模式，没有主进程 lock.json：
+   * 首次运行会先落在一屏「设置界面锁」，跳过之后又是「首次引导」。
+   * 这两层都不是被测页面，必须先走完，否则截到的是锁屏。
+   *
+   * 只点明确的"跳过"按钮，不伪造 onboarded 状态，也不改应用代码。
+   */
+  const passStartupGate = async (timeout = 15000) => {
+    const t0 = Date.now()
+    let clearStreak = 0
+    while (Date.now() - t0 < timeout) {
+      const state = await evalJs(`(() => {
+        const findButton = (root, text) =>
+          [...root.querySelectorAll('button')].find(b => String(b.textContent || '').includes(text))
+        const lock = document.querySelector('.lock')
+        if (lock) {
+          const skip = findButton(lock, '跳过') || findButton(lock, '进入工作台')
+          if (!skip) return 'lock-wait'
+          skip.click()
+          return 'lock'
+        }
+        const onboarding = document.querySelector('.ob')
+        if (onboarding) {
+          const skip = findButton(onboarding, '跳过引导') || findButton(onboarding, '开始使用')
+          if (!skip) return 'onboarding-wait'
+          skip.click()
+          return 'onboarding'
+        }
+        return 'clear'
+      })()`)
+      if (state === 'clear') {
+        clearStreak += 1
+        // 启动门控先渲染静态遮罩，锁屏是异步状态回来后才挂上的：
+        // 单次"没看到遮罩"可能是中间态，连续三次都没有才认为真的进了应用。
+        if (clearStreak >= 3) return
+      } else {
+        clearStreak = 0
+      }
+      await sleep(220)
+    }
+    throw new Error('启动遮罩一直没走完（锁屏或首次引导）')
   }
 
   await send('Page.enable')
@@ -263,6 +308,8 @@ async function main() {
   await send('Page.navigate', { url: DEV_ORIGIN + '/#/home' })
   await waitAppMounted('.home-view', 120000)
   await waitGone('.boot', 15000)
+  await passStartupGate()
+  await waitGone('.boot', 15000)
 
   const results = []
   for (const [pageName, path, selector] of PAGES) {
@@ -274,6 +321,8 @@ async function main() {
       await evalJs(`localStorage.setItem('edu-workbench:theme-pref', ${JSON.stringify(theme)}); true`)
       await send('Page.reload')
       await waitAppMounted(selector, 60000)
+      await waitGone('.boot', 15000)
+      await passStartupGate()
       await waitGone('.boot', 15000)
       // 关掉动画与过渡：截图只对"静态成品"，不对某一帧动画 —— 否则同页两次截图都不同
       await evalJs(`(() => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'; document.head.appendChild(s); return true })()`)

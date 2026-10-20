@@ -84,6 +84,29 @@ describe('界面锁屏：v2.5.0 输入体验与首屏说明', () => {
   })
 })
 
+describe('界面锁屏 v2.8：静态氛围背景与悬浮品牌', () => {
+  it('不再使用视频背景，也不依赖运行期大素材', () => {
+    expect(TEMPLATE).not.toContain('<video')
+    expect(TEMPLATE).not.toContain('lock_bg_dynamic')
+    expect(TEMPLATE).not.toContain('lock_app_icon')
+  })
+
+  it('左侧中央是悬浮项目图标，短句固定', () => {
+    expect(TEMPLATE).toContain('class="lock-float"')
+    expect(TEMPLATE).toContain('class="lock-orb"')
+    expect(TEMPLATE).toContain('<BrandMark')
+    expect(TEMPLATE).toContain('让每一次关注，都有迹可循。')
+  })
+
+  it('背景有环境层、光影层与材质层，而不是一块纯色', () => {
+    expect(LOCK_SCREEN).toContain('.lock-scene')
+    expect(LOCK_SCREEN).toContain('.scene-aurora')
+    expect(LOCK_SCREEN).toContain('.scene-grain')
+    expect(LOCK_SCREEN).toContain('@keyframes auroraFloat')
+    expect(LOCK_SCREEN).toContain('@keyframes orbFloat')
+  })
+})
+
 describe('界面锁：忘记 PIN 的两条路都在界面上', () => {
   it('锁屏有「忘记 PIN？」入口，且两条出路都通向 reset（一条都不许缺）', () => {
     expect(TEMPLATE).toContain('忘记 PIN？')
@@ -128,12 +151,13 @@ describe('界面锁：设置页真的能开 / 改 / 关（这是审计里"无法
 })
 
 describe('界面锁预览页：不能漂回旧流程', () => {
-  it('预览页同步到找回码流程与相对素材路径', () => {
+  it('预览页同步到新视觉与找回码流程', () => {
     expect(LOCK_PREVIEW).toContain('找回码')
     expect(LOCK_PREVIEW).toContain('PIN（4~6 位数字）')
-    expect(LOCK_PREVIEW).toContain('src="./lock_bg_dynamic.mp4"')
+    expect(LOCK_PREVIEW).toContain('class="floating-mark"')
+    expect(LOCK_PREVIEW).toContain('让每一次关注，都有迹可循。')
     expect(LOCK_PREVIEW).toContain('src="./lock_app_icon.png"')
-    expect(LOCK_PREVIEW).not.toContain('src="/lock_bg_dynamic.mp4"')
+    expect(LOCK_PREVIEW).not.toContain('lock_bg_dynamic')
     expect(LOCK_PREVIEW).not.toContain('src="/lock_app_icon.png"')
   })
 

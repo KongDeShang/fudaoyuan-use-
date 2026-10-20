@@ -89,7 +89,10 @@ export default {
 .boot {
   position: fixed; inset: 0; z-index: 9999;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: linear-gradient(165deg, #eef4ff 0%, #e7f1ff 45%, #ddeaff 100%);
+  background:
+    radial-gradient(ellipse at 18% 24%, rgba(78, 153, 255, 0.28), transparent 42%),
+    radial-gradient(ellipse at 76% 74%, rgba(79, 215, 199, 0.18), transparent 40%),
+    linear-gradient(135deg, #edf4ff 0%, #e3eeff 44%, #eef8ff 100%);
   overflow: hidden; cursor: pointer;
   color: #0b1b3a;
 }
