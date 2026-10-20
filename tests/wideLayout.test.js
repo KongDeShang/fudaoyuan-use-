@@ -25,12 +25,19 @@ describe('宽屏：外框铺满', () => {
 })
 
 describe('设置页：设置中心布局', () => {
-  it('设置页改成左侧竖导航 + 右侧单块内容画布', () => {
-    expect(settings).toContain('class="settings-sidebar"')
+  it('设置页改成轻量横页签 + 单块内容画布', () => {
+    expect(settings).not.toContain('class="settings-sidebar"')
     expect(settings).toContain('class="settings-content"')
-    expect(settings).toContain('grid-template-columns: 210px minmax(0, 1fr)')
+    expect(settings).toMatch(/\.settings-nav__group\s*\{[^}]*flex-direction:\s*row/)
     expect(settings).toMatch(/\.settings-content\s*\{[^}]*background:\s*var\(--card\)/)
     expect(settings).toContain('settings-overview')
+  })
+
+  it('个人与安全使用非对称双列 Bento，窄屏回落单列', () => {
+    expect(settings).toMatch(/\.settings-pane--profile\s*\{[^}]*grid-template-columns:\s*repeat\(2/)
+    expect(settings).toContain("'profile lock'")
+    expect(settings).toContain("'class semester'")
+    expect(settings).toMatch(/activeSettingsTab === 'profile'[^>]*settings-pane--profile/)
   })
 
 })

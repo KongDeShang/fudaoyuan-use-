@@ -40,7 +40,6 @@
     </div>
 
     <div class="settings-stack">
-      <aside class="settings-sidebar">
       <!-- 上部导航栏（批次六立、批次九并成 4 栏、M 批收成 3 栏）：把原来的两个页签（常用设置 / 系统管理）
            改成按类分栏。批次六分了 7 栏，结果是"一个控件也占一整栏"——
            显示（一个三选一）、网络（一个开关）各占一页九成留白，
@@ -55,7 +54,6 @@
           </el-radio-button>
         </el-radio-group>
       </nav>
-      </aside>
 
       <div class="settings-content">
       <div v-show="showSettingsOverview" class="settings-overview" aria-label="当前设置概览">
@@ -78,7 +76,7 @@
       </div>
 
       <!-- ── 1 常用（M 批：基本信息 / 班级与学期 / 界面锁 / 模型与联网）── -->
-      <section v-show="activeSettingsTab === 'profile'" class="settings-pane">
+      <section v-show="activeSettingsTab === 'profile'" class="settings-pane settings-pane--profile">
         <SettingsProfilePane :ctx="profilePaneCtx" />
       </section>
 
@@ -1425,13 +1423,7 @@ const profilePaneCtx = reactive({
 
 <style scoped>
 .settings-view { width: 100%; max-width: none; margin: 0; }
-.settings-stack {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
-}
-.settings-sidebar { position: sticky; top: 16px; }
+.settings-stack { display: block; }
 .settings-content {
   min-width: 0;
   padding: 20px 22px 8px;
@@ -1458,35 +1450,36 @@ const profilePaneCtx = reactive({
 .settings-search__item-title { font-size: 14px; color: var(--text-1); }
 .settings-search__item-tab { font-size: 12px; color: var(--text-3); flex: none; }
 .settings-search__empty { padding: 12px; font-size: 13px; color: var(--text-3); text-align: center; }
-/* ===== 页面内左侧导航 ===== */
+/* ===== 内容区顶部的轻量横页签 ===== */
 .settings-nav {
-  position: static;
-  margin: 0;
-  padding: 10px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line-2);
 }
-.settings-nav__group { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-.settings-nav__group :deep(.el-radio-button) { width: 100%; min-width: 0; }
+.settings-nav__group { display: flex; flex-direction: row; gap: 4px; width: 100%; }
+.settings-nav__group :deep(.el-radio-button) { flex: 1 1 0; min-width: 0; }
 .settings-nav__group :deep(.el-radio-button__inner) {
   width: 100%;
-  padding: 11px 13px;
+  padding: 10px 12px;
   border: 0 !important;
-  border-radius: 10px !important;
+  border-radius: 8px 8px 0 0 !important;
   box-shadow: none !important;
   background: transparent;
   color: var(--text-2);
-  text-align: left;
-  justify-content: flex-start;
+  text-align: center;
+  justify-content: center;
   white-space: nowrap;
+  transition: color .16s ease, background .16s ease;
 }
 .settings-nav__group :deep(.el-radio-button.is-active .el-radio-button__inner) {
   color: var(--accent-ink) !important;
-  background: var(--accent-soft) !important;
+  background: transparent !important;
+  box-shadow: inset 0 -2px 0 var(--accent) !important;
   font-weight: 600;
-  box-shadow: none !important;
 }
+.settings-nav__group :deep(.el-radio-button__inner:hover) { color: var(--text-1); background: var(--card-2) !important; }
 .settings-nav__ico { margin-right: 5px; }
 
 .settings-overview {
@@ -1526,6 +1519,19 @@ const profilePaneCtx = reactive({
 }
 
 .settings-pane { display: block; }
+.settings-pane--profile {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    'profile lock'
+    'class semester';
+  column-gap: 28px;
+  align-items: start;
+}
+.settings-pane--profile > :deep(#sec-profile) { grid-area: profile; }
+.settings-pane--profile > :deep(#sec-lock) { grid-area: lock; }
+.settings-pane--profile > :deep(#sec-class) { grid-area: class; }
+.settings-pane--profile > :deep(#sec-semester) { grid-area: semester; }
 /* 卡片退成“分区”：单块内容画布内只用标题、细线和留白组织。 */
 .settings-content :deep(.settings-card) {
   margin: 0;
@@ -1560,12 +1566,12 @@ const profilePaneCtx = reactive({
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
 @media (max-width: 900px) {
-  .settings-stack { grid-template-columns: 1fr; gap: 12px; }
-  .settings-sidebar { position: static; }
-  .settings-nav { padding: 8px; }
-  .settings-nav__group { flex-direction: row; overflow-x: auto; }
-  .settings-nav__group :deep(.el-radio-button) { width: auto; flex: 0 0 auto; }
-  .settings-nav__group :deep(.el-radio-button__inner) { text-align: center; }
+  .settings-pane--profile {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'profile' 'lock' 'class' 'semester';
+  }
+  .settings-nav__group { overflow-x: auto; }
+  .settings-nav__group :deep(.el-radio-button) { flex: 0 0 auto; }
 }
 </style>
 

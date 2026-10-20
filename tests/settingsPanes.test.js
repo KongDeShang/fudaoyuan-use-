@@ -105,13 +105,14 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     for (const k of SECTION_KEYS) expect(DECLARED_KEYS).toContain(k)
   })
 
-  it('页面内导航改为左侧竖栏，四栏占满栏宽', () => {
+  it('页面内导航改为轻量横页签，四栏占满内容宽', () => {
     const group = settings.slice(settings.indexOf('.settings-nav__group'))
     const block = group.slice(0, group.indexOf('.settings-pane'))
-    expect(block).toMatch(/flex-direction:\s*column/)
-    expect(block).toMatch(/:deep\(\.el-radio-button\)\s*\{[^}]*width:\s*100%/)
+    expect(block).toMatch(/flex-direction:\s*row/)
+    expect(block).toMatch(/:deep\(\.el-radio-button\)\s*\{[^}]*flex:\s*1/)
     expect(block).toMatch(/:deep\(\.el-radio-button__inner\)\s*\{[^}]*width:\s*100%/)
-    expect(settings).toContain('grid-template-columns: 210px minmax(0, 1fr)')
+    expect(settings).not.toContain('settings-sidebar')
+    expect(settings).toContain('border-bottom: 1px solid var(--line-2)')
   })
 
   it('设置搜索收成 10 个区块，班级与学期拆分入口', () => {
