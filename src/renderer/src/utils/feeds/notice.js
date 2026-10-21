@@ -28,7 +28,7 @@ import { push } from '../notifyCenter'
 /**
  * 一条通知的内容。没有新条目时返回 null（调用方据此不推）。
  *
- * @param {Array} rows 这一轮新入库的条目（runCheck 的 added，带 key/title/date/sourceName）
+ * @param {Array<any>} rows 这一轮新入库的条目（runCheck 的 added，带 key/title/date/sourceName）
  * @param {object} [o]
  * @param {string} [o.sourceName] 兜底的来源名（条目自己没带时用）
  */
@@ -63,6 +63,8 @@ export function feedNoticePayload(rows, { sourceName = '' } = {}) {
 }
 
 /** 推一条采集通知。返回是否真的新增（同签名重复推返回 false） */
+/** @param {any} rows
+ * @param {any} [opts] */
 export function pushFeedNotice(rows, opts) {
   const payload = feedNoticePayload(rows, opts)
   if (!payload || payload.sig === 'feed:') return false

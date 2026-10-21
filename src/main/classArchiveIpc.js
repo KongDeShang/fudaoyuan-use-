@@ -22,6 +22,7 @@ const { writeFileAtomicAsync } = require('./atomicWrite')
 const MAX_ENTRIES = 1000
 const MAX_TOTAL_BYTES = 200 * 1024 * 1024
 
+/** @param {any} v */
 function text(v) {
   return String(v == null ? '' : v).trim()
 }
@@ -30,6 +31,7 @@ function text(v) {
  * ZIP 内部路径只允许相对路径与一个普通目录层级。
  * 拒绝绝对路径、盘符、`..`、反斜杠与 NUL，避免 zip-slip。
  */
+/** @param {any} name */
 function safeEntryName(name) {
   const raw = text(name).replace(/\\/g, '/')
   if (!raw || raw.startsWith('/') || /^[a-zA-Z]:/.test(raw) || raw.includes('\0')) return ''
@@ -38,6 +40,7 @@ function safeEntryName(name) {
   return parts.join('/')
 }
 
+/** @param {any} data */
 function toBuffer(data) {
   if (typeof data === 'string') return Buffer.from(data, 'utf8')
   if (Buffer.isBuffer(data)) return data
@@ -57,7 +60,7 @@ function toBuffer(data) {
 function registerClassArchiveIpc({ ipcMain, assertTrusted, getWindow, dialogApi }) {
   const dlg = dialogApi || dialog
 
-  ipcMain.handle('class-archive:save', async (event, payload) => {
+  ipcMain.handle('class-archive:save', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     try {
       const fileName = path.basename(text(payload?.fileName || ''))

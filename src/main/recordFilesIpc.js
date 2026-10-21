@@ -53,6 +53,7 @@ const MAX_NAME_CHARS = 80
  * 两边各写一份的代价就是资料库那边漏了 `:`，于是 ADS 能绕过扩展名白名单 —— 审计 L1）。
  * 这里多做两件资料库不需要的事：去掉开头的点（`..pdf` 这类），以及按长度截断。
  */
+/** @param {any} name */
 function safeBaseName(name) {
   const base = safeFileName(path.basename(String(name || '').replace(/\\/g, '/')))
   const stripped = base.replace(/^\.+/, '') || 'file'
@@ -84,10 +85,10 @@ function registerRecordFilesIpc({
   const open = openPath || ((p) => shell.openPath(p))
   const reveal = revealPath || ((p) => shell.showItemInFolder(p))
   const filesDir = () => path.join(userDataDir(), dirName)
-  const ch = (name) => `${channelPrefix}:${name}`
+  const ch = (/** @type {string} */ name) => `${channelPrefix}:${name}`
 
   /** 把渲染层递来的 storedName 解析到这个目录里；越界或名字不合法返回 null */
-  const resolveInStore = (storedName) => {
+  const resolveInStore = (/** @type {string} */ storedName) => {
     const raw = String(storedName || '').replace(/\\/g, '/')
     if (!raw) return null
     const root = path.resolve(filesDir())

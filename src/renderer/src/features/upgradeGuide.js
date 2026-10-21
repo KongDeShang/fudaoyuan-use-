@@ -44,6 +44,7 @@ function slot() {
  * 该不该弹。没有存储（隐私模式、node 测试）时**返回 true** ——
  * 宁可多提示一次，也不要因为存不下就永远不提示（那才是静默失败）。
  */
+/** @param {any} key */
 export function shouldPrompt(key, now = Date.now(), storage = slot()) {
   if (!storage) return true
   const last = Number(storage.getItem(KEY_PREFIX + key))
@@ -52,12 +53,14 @@ export function shouldPrompt(key, now = Date.now(), storage = slot()) {
 }
 
 /** 记下"刚为这个功能弹过" */
+/** @param {any} key */
 export function markPrompted(key, now = Date.now(), storage = slot()) {
   if (!storage) return
   try { storage.setItem(KEY_PREFIX + key, String(now)) } catch (_) { /* 存不下就下次再说 */ }
 }
 
 /** 清掉某个功能的提示记录（"设置里点过升级/已升级"之后要用） */
+/** @param {any} key */
 export function clearPrompted(key, storage = slot()) {
   if (!storage) return
   try { storage.removeItem(KEY_PREFIX + key) } catch (_) { /* 同上 */ }

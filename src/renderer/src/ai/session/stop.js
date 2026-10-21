@@ -5,7 +5,7 @@ import { busy, messages } from './runtime'
 import { turnState } from './turnState'
 
 export const generating = computed(() =>
-  busy.value || messages.value.some(m => m && m.narration === 'running')
+  busy.value || messages.value.some((/** @type {any} */ m) => m && m.narration === 'running')
 )
 
 /**
@@ -20,7 +20,7 @@ export async function stopGenerating() {
   // ① 打字机/上屏：先做，它是同步的、看得见的 —— 点下去字就该全部出来
   const typing = !!turnState.typingAbort
   if (turnState.typingAbort) {
-    try { turnState.typingAbort.abort() } catch (_) { /* 已经中止过也不算错 */ }
+    try { (/** @type {any} */ (turnState.typingAbort)).abort() } catch (_) { /* 已经中止过也不算错 */ }
   }
   // ② 模型侧：规划/查询与本地润色共用同一个引擎。llmCancel 会等这一轮真的退栈
   //    再回话（见主进程 abortActiveGeneration），所以"停止后立刻再问"不会撞上并发守卫。

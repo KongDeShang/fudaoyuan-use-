@@ -14,8 +14,8 @@
 | ai-core 边界生效 | 61 个纯模块；ESLint no-restricted-imports；0 越界 | ✅ |
 | appStore.js ≤250 行 | 154 行 | ✅ |
 | chatSession.js ≤300 行 | 35 行门面 | ✅ |
-| strict 清单 ≥100 | 107 / 333（清单 107） | ✅ |
-| 全部测试绿 | 384 文件 / 5667 用例 | ✅ |
+| strict 清单 ≥100，持续目标 150 | **150 / 333**（清单 150） | ✅ |
+| 全部测试绿 | 384 文件 / 5670 用例 | ✅ |
 | E2E 绿 | Playwright 8 条 / 54.8s | ✅ |
 | 视觉绿 | 30 页 × 2 视口 × 2 主题 = 120 张 | ✅ |
 | 打包校验绿 | npm run verify（含 check:bundle） | ✅ |

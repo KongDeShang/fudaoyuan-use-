@@ -39,8 +39,10 @@ const TOOL_DONE = Object.freeze({
   'task.summary': '已完成待办汇总'
 })
 
+/** @param {any} toolId */
 function labelOf(toolId) {
-  return TOOL_LABELS[String(toolId || '')] || ''
+  const labels = /** @type {Record<string, string>} */ (TOOL_LABELS)
+  return labels[String(toolId || '')] || ''
 }
 
 /**
@@ -54,7 +56,7 @@ export function progressFromEvent(event = {}) {
 
   if (type === 'tool-start') {
     return {
-      text: TOOL_START[toolId] || '正在调用工具',
+      text: (/** @type {Record<string, string>} */ (TOOL_START))[toolId] || '正在调用工具',
       toolId,
       status: 'running'
     }
@@ -68,7 +70,7 @@ export function progressFromEvent(event = {}) {
       }
     }
     return {
-      text: TOOL_DONE[toolId] || '这一步已完成',
+      text: (/** @type {Record<string, string>} */ (TOOL_DONE))[toolId] || '这一步已完成',
       toolId,
       status: 'done'
     }

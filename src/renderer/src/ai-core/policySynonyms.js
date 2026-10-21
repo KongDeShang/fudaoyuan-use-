@@ -75,6 +75,7 @@ for (const group of POLICY_SYNONYM_GROUPS) {
 }
 
 /** 这个词所在的整组**词表**（含它自己）；不在表里就返回 null */
+/** @param {any} term */
 export function synonymsOf(term) {
   const key = String(term == null ? '' : term).toLowerCase()
   const group = GROUP_OF.get(key)
@@ -86,6 +87,7 @@ export function synonymsOf(term) {
  * `detect: false` 的组（就业/考研这类**主题**）返回 null —— 检索时能互相顶替，
  * 但「在问哪件事」上不能。
  */
+/** @param {any} term */
 export function detectSynonymsOf(term) {
   const key = String(term == null ? '' : term).toLowerCase()
   const group = GROUP_OF.get(key)
@@ -94,6 +96,7 @@ export function detectSynonymsOf(term) {
 }
 
 /** 空白切词（与 policy.js 的 parseQuery 同口径：用 \s，它含全角与不换行空格） */
+/** @param {any} text */
 function splitTerms(text) {
   return String(text == null ? '' : text).split(/\s+/).map(s => s.toLowerCase()).filter(Boolean)
 }

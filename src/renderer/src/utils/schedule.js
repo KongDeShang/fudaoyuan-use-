@@ -64,6 +64,7 @@ export function dayLabel(dayOfWeek, short = false) {
 }
 
 /** 节次 → 「第3节 10:00-10:45」；只给序号时用 `第3节` */
+/** @param {any} period */
 export function periodLabel(period) {
   const hit = PERIODS.find(p => p.value === Number(period))
   return hit ? `第${hit.value}节 ${hit.time}` : ''
@@ -73,6 +74,8 @@ export function periodLabel(period) {
  * 一格课表在文字里怎么称呼：「周一 第3节」。
  * 日志、删除确认这类要"点名是哪一节"的地方共用它。
  */
+/** @param {any} dayOfWeek
+ * @param {any} period */
 export function slotLabel(dayOfWeek, period) {
   const d = dayLabel(dayOfWeek)
   const p = PERIODS.find(x => x.value === Number(period))
@@ -87,6 +90,7 @@ export function slotLabel(dayOfWeek, period) {
  * 认不出来返回 ''（不编一个出来）—— 调用方拿空值去报"这一行认不出是哪一节"，
  * 而不是悄悄落到第 1 节。
  */
+/** @param {any} text */
 export function dayValue (text) {
   const s = String(text ?? '').trim()
   if (!s) return ''
@@ -100,6 +104,7 @@ export function dayValue (text) {
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
 
 /** 节次同上：「第3节」「第三节」「3」都认，认不出返回 '' */
+/** @param {any} text */
 export function periodValue (text) {
   const s = String(text ?? '').trim()
   if (!s) return ''

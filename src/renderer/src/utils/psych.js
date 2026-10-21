@@ -33,12 +33,14 @@
  * 注意它只在两套 schema 都存在时才写（recordEditorFields.js 的心理表单），
  * 用 `=== true` 判定，`undefined`（没这个字段）不算已缓解。
  */
+/** @param {any} p */
 export function isPsychCrisis(p) {
   if (!p || p.relieved === true) return false
   return p.level === '危机' || p.riskLevel === '高危'
 }
 
 /** 需持续观察但不构成危机的那一档（旧备份的「关注」／表单的「中危」）。 */
+/** @param {any} p */
 export function isPsychWatch(p) {
   if (!p || p.relieved === true) return false
   return p.level === '关注' || p.riskLevel === '中危'
@@ -55,6 +57,7 @@ export function isPsychWatch(p) {
  * 导入一份旧备份后，心理页每一条都显示「正常」，而首页 KPI 却正确地把它算成
  * 危机 —— 同一个数据两个页面互相打脸，正是 B2 的镜像面。
  */
+/** @param {any} p */
 export function psychLevelLabel(p) {
   if (!p) return '正常'
   return p.riskLevel || p.level || '正常'
@@ -78,6 +81,7 @@ export const PSYCH_SOURCE_SELF = '本人录入'
 export const PSYCH_SOURCE_IMPORT = '导入回收'
 
 /** 一条心理记录的来源；认不出就当本人录入 */
+/** @param {any} p */
 export function psychSourceOf(p) {
   return (p && p.source) || PSYCH_SOURCE_SELF
 }
@@ -90,6 +94,7 @@ export function psychSourceOf(p) {
  * 旧备份的「危机」映射到 danger、「关注」映射到 warning，与表单的
  * 高危/中危同色。
  */
+/** @param {any} p */
 export function psychLevelVariant(p) {
   const lv = psychLevelLabel(p)
   if (lv === '高危' || lv === '危机') return 'danger'

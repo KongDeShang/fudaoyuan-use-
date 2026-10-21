@@ -34,16 +34,17 @@
  * @returns {{gotLock: boolean}} gotLock 为 false 时调用方**不应**再注册任何东西
  */
 function createSingleInstanceGuard({ app, getWindow, onFocused }) {
-  const gotLock = app.requestSingleInstanceLock()
+  const appAny = /** @type {any} */ (app)
+  const gotLock = appAny.requestSingleInstanceLock()
 
   if (!gotLock) {
     // 第二个实例立刻退出。这里不是"弹个提示说已经有窗口了"——用户多半就是
     // 没找到那个窗口又点了一次图标，弹窗只会再多一层没用的东西。
-    app.quit()
+    appAny.quit()
     return { gotLock: false }
   }
 
-  app.on('second-instance', () => {
+  appAny.on('second-instance', () => {
     const win = getWindow()
     // 窗口可能还没建出来（第二次双击发生在首个实例刚启动、whenReady 还没跑完时），
     // 也可能已经被用户关掉了。两种都只是"没什么可叫到前面的"。

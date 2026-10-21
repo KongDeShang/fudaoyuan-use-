@@ -23,6 +23,7 @@ export const EXPRESSION_WHITELIST = Object.freeze([
 
 const SERIOUS_ACTS = new Set(['data', 'repair', 'action', 'boundary', 'fallback'])
 
+/** @param {any} value */
 export function normalizeExpressionDensity(value) {
   const v = String(value || '')
   return EXPRESSION_LEVELS.includes(v) ? v : DEFAULT_EXPRESSION_DENSITY
@@ -33,6 +34,7 @@ export function getExpressionDensity() {
   return normalizeExpressionDensity(localStorage.getItem(EXPRESSION_KEY))
 }
 
+/** @param {any} value */
 export function setExpressionDensity(value) {
   const v = normalizeExpressionDensity(value)
   if (typeof localStorage !== 'undefined') localStorage.setItem(EXPRESSION_KEY, v)
@@ -45,12 +47,14 @@ export function maxEmojiFor({ density = getExpressionDensity(), speechAct = 'dat
   return 1
 }
 
+/** @param {any} text */
 export function countWhitelistedEmoji(text) {
   const s = String(text || '')
   return EXPRESSION_WHITELIST.reduce((n, e) => n + (s.split(e).length - 1), 0)
 }
 
 /** 是不是允许出现在 AI 回答里的氛围表情。 */
+/** @param {any} emoji */
 export function isWhitelistedEmoji(emoji) {
   return EXPRESSION_WHITELIST.includes(String(emoji || ''))
 }

@@ -35,6 +35,7 @@ import { ETHNICITIES } from '../constants/dict'
 const BLANKS = /\s+/g
 
 /** 比较用的键：去空白 + 去掉结尾的「族」 */
+/** @param {any} value */
 function nationKey(value) {
   return String(value ?? '').replace(BLANKS, '').replace(/族$/, '')
 }
@@ -61,7 +62,7 @@ export function normalizeNation(raw) {
   const tidy = String(raw ?? '').replace(BLANKS, '')
   if (!tidy) return ''
   const key = tidy.replace(/族$/, '')
-  return NATION_BY_KEY.get(key) || NATION_ALIASES[key] || tidy
+  return NATION_BY_KEY.get(key) || (/** @type {Record<string, string>} */ (NATION_ALIASES))[key] || tidy
 }
 
 /**
@@ -86,6 +87,7 @@ export function normalizeGrade(raw) {
  * 绕过了 normalizeStudent（示例数据、手改的 JSON、别处直接 assign），
  * 正是体检该捞的那类。若在这里放行，体检就永远看不见它们了。
  */
+/** @param {any} value */
 export function isStandardNation(value) {
   const tidy = String(value ?? '').replace(BLANKS, '')
   return !tidy || NATION_CANON.has(tidy)
@@ -105,6 +107,7 @@ const GRADE_FORM = /^\d{4}级$/
  *
  * 因此会被捞出来的是 `2024`（漏了「级」）、`2024-2025`（学年当年级填）这一类。
  */
+/** @param {any} value */
 export function isStandardGrade(value) {
   const tidy = String(value ?? '').replace(BLANKS, '')
   return !tidy || GRADE_FORM.test(tidy)

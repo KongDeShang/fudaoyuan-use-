@@ -31,6 +31,7 @@
  * 文本常带它们，Word 打开会直接报「文件已损坏」。这里先剔除（保留 \t \n \r，
  * 它们在 XML 里合法且是正常排版字符），再走实体转义。
  */
+/** @param {any} s */
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
@@ -46,6 +47,7 @@ function esc(s) {
  * 布局：Title 大标题 → Heading1 分节标题 → 正文段落（列表项加项目符号前缀文本，
  * 不用 numbering.xml —— 最小可打开是第一优先级，样式其次）。
  */
+/** @param {{title:any, blocks:any[]}} input */
 function buildDocumentXml({ title, blocks }) {
   const ps = []
   ps.push('<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>'

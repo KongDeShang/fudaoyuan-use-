@@ -50,6 +50,7 @@ const ALLOWED_EXT = new Set([
 const MAX_BYTES = 64 * 1024 * 1024
 
 /** 取小写扩展名（不含点）；没有扩展名返回空串 */
+/** @param {any} name */
 function extOf(name) {
   const m = String(name || '').match(/\.([A-Za-z0-9]+)$/)
   return m ? m[1].toLowerCase() : ''
@@ -67,15 +68,18 @@ function extOf(name) {
  * 同一个 userData 下的 `recordFilesIpc`（政策库 / 竞赛附件）早就在做
  * `[<>:"/\\|?*] → _`，只有资料库这边漏了 —— 现在两边共用这一个函数。
  */
+/** @param {any} name */
 function safeFileName(name) {
   return String(name || '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim()
 }
 
 /** 名称里是否带着 NTFS 数据流的冒号（基线文件的 basename 不该有它） */
+/** @param {any} name */
 function hasStreamSeparator(name) {
   return String(name || '').includes(':')
 }
 
+/** @param {any} name */
 function isAllowedExt(name) {
   return ALLOWED_EXT.has(extOf(name))
 }
@@ -91,7 +95,7 @@ function registerDocsIpc({ ipcMain, assertTrusted, userDataDir, openPath }) {
   const open = openPath || ((p) => shell.openPath(p))
   const docsDir = () => path.join(userDataDir(), 'documents')
 
-  const resolveInDocs = (p) => {
+  const resolveInDocs = (/** @type {string} */ p) => {
     const root = path.resolve(docsDir())
     const target = path.resolve(String(p || ''))
     if (target === root || !target.startsWith(root + path.sep)) return null

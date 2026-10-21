@@ -39,14 +39,15 @@ export const ACTION = { pass: 'show', suspect: 'annotate', rollback: 'fallback' 
  *   authority 是 buildAuthority() 的产出（见 verifier.js）；
  *   policy.unknownNumber 是新造数字的处置，默认回退（叙述路径的口径），
  *   Agent 路径可放宽成待核实。
- * @returns {{level:'pass'|'suspect'|'rollback', action:string, reasons:string[], issues:Array}}
+ * @returns {{level:'pass'|'suspect'|'rollback', action:string, reasons:string[], issues:Array<any>}}
  */
 export function guardNarration({ text, authority, knownEntities = [], policy } = {}) {
   const { issues } = verifyNarration({ text, authority, knownEntities })
   const unknownAs = (policy && policy.unknownNumber) === 'suspect' ? 'suspect' : 'rollback'
+  const severity = /** @type {Record<string, string>} */ (SEVERITY)
   const graded = issues.map(issue => ({
     issue,
-    level: issue.kind === 'unknown-number' ? unknownAs : (SEVERITY[issue.kind] || 'rollback')
+    level: issue.kind === 'unknown-number' ? unknownAs : (severity[issue.kind] || 'rollback')
   }))
 
   const level = graded.some(g => g.level === 'rollback')
@@ -65,6 +66,7 @@ export function guardNarration({ text, authority, knownEntities = [], policy } =
  * 级别 → 界面文案。与 narrateFallbackLabel 的措辞保持一致，
  * 免得同一次回退在气泡里出现两种说法。
  */
+/** @param {any} level */
 export function guardLabel(level) {
   // 文案与 narrateFallbackLabel 一致（那条用例盯着：同一次回退不能有两种说法）。
   // 措辞是"人的说法"，不带"改写/核对/校验"这类实现词 —— 见"像人一样说话"专项。

@@ -28,6 +28,7 @@ import { toDateStr } from './dates'
  */
 
 /** 需回访、还没回访、且回访日期已过 → 逾期。日期为空不算逾期 */
+/** @param {any} talk */
 export function isFollowUpOverdue(talk, todayStr = toDateStr()) {
   if (!talk || !talk.followUp || talk.followUpDone) return false
   return !!talk.followUpDate && talk.followUpDate < todayStr
@@ -41,6 +42,7 @@ export function isFollowUpOverdue(talk, todayStr = toDateStr()) {
  * "逾期 1 天"、下午同一份数据还是 1 天，但差值其实差了十几个小时；
  * 跨到第二天又会突然多一天。两个日期相减没有这个问题。
  */
+/** @param {any} talk */
 export function followUpOverdueDays(talk, todayStr = toDateStr()) {
   if (!talk || !talk.followUpDate) return 0
   const days = Math.floor((dayStart(todayStr) - dayStart(talk.followUpDate)) / 86400000)
@@ -48,6 +50,7 @@ export function followUpOverdueDays(talk, todayStr = toDateStr()) {
 }
 
 /** 'YYYY-MM-DD' → 当天零点的毫秒数（本地时区） */
+/** @param {any} dateStr */
 function dayStart(dateStr) {
   return new Date(`${dateStr}T00:00:00`).getTime()
 }
@@ -55,7 +58,7 @@ function dayStart(dateStr) {
 /**
  * 一份谈话记录的几个数。
  *
- * @param {Array} list 记录数组（全量或筛选后的子集都行，见文件头）
+ * @param {Array<any>} list 记录数组（全量或筛选后的子集都行，见文件头）
  * @param {string} [todayStr] 今天，默认现取；测试里注入固定值
  * @returns {{total:number, month:number, followUp:number, overdue:number, students:number}}
  */

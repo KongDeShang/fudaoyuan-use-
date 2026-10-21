@@ -28,6 +28,7 @@
 
 const DIGEST_PREFIX = '更早聊过：'
 
+/** @param {any} v */
 function normQ(v) {
   return String(v == null ? '' : v).replace(/\s+/g, ' ').trim()
 }
@@ -35,7 +36,7 @@ function normQ(v) {
 /**
  * 会话里**更早**的那些问句（按时间序，**最近的排在最后**）。
  *
- * @param {Array} messages 会话消息（最后一条是「正在回答的这个提问」，不算历史）
+ * @param {Array<any>} messages 会话消息（最后一条是「正在回答的这个提问」，不算历史）
  * @param {{keepTurns?:number, maxItems?:number}} [o]
  *   keepTurns：最近多少轮已经进上下文了，不重复放进前情（默认 3，与 buildTurnHistory 一致）；
  *   maxItems：最多取几条（默认 5）
@@ -64,11 +65,13 @@ export function earlierQuestions(messages, { keepTurns = 3, maxItems = 5 } = {})
  *
  * @returns {string} 形如「更早聊过：问句一；问句二」
  */
+/** @param {any} messages */
 export function buildEarlierDigest(messages, { keepTurns = 3, maxItems = 5, maxChars = 200, itemChars = 24 } = {}) {
+  /** @type {string[]} */
+  const items = []
   const cap = Math.max(1, Number(maxChars) || 1)
   const per = Math.max(4, Number(itemChars) || 24)
   const raw = earlierQuestions(messages, { keepTurns, maxItems })
-  const items = []
   for (const q of raw) {
     const clipped = q.length > per ? q.slice(0, per) + '…' : q
     // 连着重复问同一件事，摘要里只说一次

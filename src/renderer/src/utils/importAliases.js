@@ -20,7 +20,7 @@ import { sheetAliases } from './dataSheets'
 import { matchIn } from './importer'
 import { normalizeHeader, suggestFields } from './importMapping'
 
-const norm = (v) => String(v == null ? '' : v).trim().toLowerCase()
+const norm = (/** @type {any} */ v) => String(v == null ? '' : v).trim().toLowerCase()
 
 /**
  * 某张表用户已记住的别名：`{ [field]: string[] }`。结构不对 / 没有就返回空对象。
@@ -35,7 +35,7 @@ export function userAliasesOf(settings, collection) {
   if (!byField || typeof byField !== 'object') return {}
   const out = {}
   for (const [field, list] of Object.entries(byField)) {
-    if (Array.isArray(list) && list.length) out[field] = list.map(String)
+    if (Array.isArray(list) && list.length) (/** @type {Record<string, any>} */ (out))[field] = list.map(String)
   }
   return out
 }
@@ -116,14 +116,14 @@ export function matchImportHeaderDetailed(sheet, settings, header, { exclude = [
 
   const user = userAliasesOf(settings, sheet && sheet.collection)
   for (const [field, list] of Object.entries(user)) {
-    if (list.some(raw => norm(raw) === h)) {
+    if (list.some((/** @type {any} */ raw) => norm(raw) === h)) {
       return { field, method: 'remembered', suggestion: null }
     }
   }
 
   const aliases = sheetAliases(sheet)
   const exact = Object.entries(aliases).find(([, list]) =>
-    (list || []).some(raw => normalizeHeader(raw) === normalizeHeader(header))
+    (list || []).some((/** @type {any} */ raw) => normalizeHeader(raw) === normalizeHeader(header))
   )
   if (exact) return { field: exact[0], method: 'exact', suggestion: null }
 

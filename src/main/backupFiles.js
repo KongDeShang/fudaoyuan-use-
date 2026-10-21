@@ -46,6 +46,8 @@ const LATEST_BACKUP_NAME = '最新备份.json'
 const MAX_IMPORT_BYTES = 64 * 1024 * 1024
 
 /** 把 fs 的报错翻译成用户看得懂的一句话（原始 message 只有 errno 和路径） */
+/** @param {any} error
+ * @param {any} dir */
 function readableFsError(error, dir) {
   const code = error && error.code
   if (code === 'EACCES' || code === 'EPERM') return `没有权限写入「${dir}」`
@@ -103,11 +105,14 @@ function readBackupFile(file, { fs = nodeFs } = {}) {
 }
 
 /** 把 fs 路径归一化到可比对的形式（Windows 上大小写不敏感、两种分隔符混用） */
+/** @param {any} p */
 function normalizePath(p) {
   return nodePath.resolve(String(p == null ? '' : p)).replace(/[\\/]+$/, '').toLowerCase()
 }
 
 /** 两个路径是不是同一个（比对前的归一化只有一份，见上） */
+/** @param {any} a
+ * @param {any} b */
 function samePath(a, b) {
   return normalizePath(a) === normalizePath(b)
 }
@@ -118,6 +123,7 @@ function samePath(a, b) {
  * 主线程在 await 之间是让路的。注入的假 fs 没有 promises（单测）就退回同步版
  * 包一层 —— 行为一致，只是不 yielding。
  */
+/** @param {any} file */
 async function readBackupFileAsync(file, { fs = nodeFs } = {}) {
   if (fs && fs.promises && typeof fs.promises.readFile === 'function') {
     let size

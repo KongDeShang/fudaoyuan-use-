@@ -26,7 +26,7 @@
  * · 默认排序用 `String(...)` 包一层：`label` 可能是数字（比如按周次分组
  *   的 `key`），直接 `.localeCompare` 会抛。
  *
- * @param {Array} records          记录数组
+ * @param {Array<any>} records          记录数组
  * @param {Function} keyOf         (记录) => 分组键；返回 null/undefined/'' 时
  *                                 默认归到 `key = null` 的一组，传 skipEmptyKey
  *                                 则直接跳过该条（心理台账按周/月分组就是这么做的：
@@ -38,7 +38,7 @@
  *   而不是泛指的函数（compare 默认的那个 byLabel 就是这个签名）。
  * @param {boolean} [options.skipEmptyKey] 键为空时是否跳过，默认 false
  */
-export function groupCount(records, keyOf, { labelOf = (k) => k, sort, skipEmptyKey = false } = {}) {
+export function groupCount(records, keyOf, { labelOf = (/** @type {any} */ k) => k, sort, skipEmptyKey = false } = {}) {
   const map = new Map()
   for (const r of records) {
     const k = keyOf(r)
@@ -50,4 +50,4 @@ export function groupCount(records, keyOf, { labelOf = (k) => k, sort, skipEmpty
 }
 
 /** 分组列表默认的排序：按显示文字升序（多数栏目都是这个） */
-export const byLabel = (a, b) => String(a.label).localeCompare(String(b.label))
+export const byLabel = (/** @type {any} */ a, /** @type {any} */ b) => String(a.label).localeCompare(String(b.label))

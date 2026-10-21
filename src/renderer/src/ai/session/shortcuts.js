@@ -3,6 +3,7 @@ import { aiDockOpenRequest, requestAiDock } from '../../utils/ai/dockBus'
 import { busy, inputText, lastTask } from './runtime'
 import { sendMessage } from './send'
 
+/** @param {any} text */
 export function quickAsk(text, opts = {}) {
   if (busy.value) return
   inputText.value = text
@@ -14,7 +15,7 @@ export function quickAsk(text, opts = {}) {
  * 不是把旧回答粘回来 —— 旧回答里的数字可能已经过期，重新算的才是此刻的事实。
  */
 export function continueLastTask(opts = {}) {
-  const task = lastTask.value
+  const task = /** @type {any} */ (lastTask.value)
   if (!task || !task.question) return null
   return sendMessage(task.question, opts)
 }
@@ -63,6 +64,8 @@ export function askSelected(text, opts = {}) {
  * 气泡文案写成「原话（按人排名）」而不是另造一句问话：用户看到的必须是
  * **他问过的那句 + 他点了什么**，而不是系统替他编的一个新问题。
  */
+/** @param {any} msg
+ * @param {any} lens */
 export function sendLens(msg, lens, opts = {}) {
   if (busy.value || !msg || !lens) return
   const original = msg.question || msg.content || ''

@@ -40,6 +40,7 @@ export function markBootPlayed(storage = globalThis.localStorage) {
  * 冷启动第一幕：只有"从未播过 且 用户没有关掉"才播动画；否则用静态遮罩（cover）。
  * cover 不是空窗 —— 它盖住主进程回答"要不要锁屏"的那几十毫秒，防止闪主页面。
  */
+/** @param {{played:any, animOn:any}} input */
 export function initialStage({ played, animOn }) {
   return (!played && animOn) ? 'boot' : 'cover'
 }
@@ -50,6 +51,7 @@ export function initialStage({ played, animOn }) {
  *   · 已引导 + 设了 PIN + 「启动时要求解锁」开着 → 出锁屏（enter）；
  *   · 其余（没设 PIN / 关了启动解锁）→ 直接进 —— 不再有"未设置 PIN 点击进入"那一页。
  */
+/** @param {{onboarded:any, pinSet:any, policy:any}} input */
 export function stageAfterGate({ onboarded, pinSet, policy }) {
   if (!onboarded) return 'lock'
   const startupLock = !(policy && policy.startupLock === false)

@@ -6,6 +6,7 @@ import { applyExpressionPolicy } from '../../ai-core/expressionDensity'
 import { expandCsvCard } from '../../ai-core/moduleExport'
 import { copyText } from './helpers'
 
+/** @param {any} msg */
 export async function copyAnswer(msg) {
   // 演示模式（第 6 期）：复制按钮本身就是一个出口 —— 屏幕上打了码、剪贴板里是明文，
   // 那这个开关等于没做。这里复制**打码后的那份**。
@@ -28,6 +29,7 @@ export async function copyAnswer(msg) {
  *
  * 放在这里而不是组件里，因为要读 store —— 组件不直接碰 store（同 copyAnswer）。
  */
+/** @param {any} cards */
 export function materializeReportCards(cards) {
   const list = Array.isArray(cards) ? cards : []
   if (!list.some(c => c && c.kind === 'csv')) return list

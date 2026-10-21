@@ -39,6 +39,7 @@ export async function modelsList() {
 }
 
 /** 触发下载（主进程推送 models:progress 进度） */
+/** @param {any} id */
 export async function modelsDownload(id) {
   if (!modelsAvailable()) return { ok: false, error: '浏览器模式无分发引擎' }
   try {
@@ -61,6 +62,7 @@ export async function modelsCancelDownload() {
 }
 
 /** 删除已下载模型（释放空间） */
+/** @param {any} id */
 export async function modelsDelete(id) {
   if (!modelsAvailable()) return { ok: false, error: '浏览器模式无分发引擎' }
   try {
@@ -99,6 +101,7 @@ export async function modelsOpenDir() {
 }
 
 /** 订阅下载进度：返回取消订阅函数 */
+/** @param {any} cb */
 export function onModelsProgress(cb) {
   if (!modelsAvailable()) return () => {}
   return window.electronAPI.models.onProgress(cb)

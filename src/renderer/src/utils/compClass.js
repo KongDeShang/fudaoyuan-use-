@@ -46,6 +46,7 @@ export function splitCompClass(code) {
  * 可读的类别名：'A1' → 'A 类 · 1 级'。
  * 认不出来的原样返回（空的就是空的，界面上该显示"未填"由调用方决定）。
  */
+/** @param {any} code */
 export function compClassLabel(code) {
   const raw = String(code ?? '').trim()
   const parts = splitCompClass(raw)
@@ -54,6 +55,7 @@ export function compClassLabel(code) {
 }
 
 /** 只取档位那一半：'A1' → 'A 类'。用来按大类分组或做徽标配色 */
+/** @param {any} code */
 export function compClassKind(code) {
   const parts = splitCompClass(code)
   return parts ? `${parts.letter} 类` : ''
@@ -63,12 +65,14 @@ export function compClassKind(code) {
  * 徽标的样式档：A / B / C 三档用三种颜色，认不出来的走默认档。
  * 返回的是一个后缀（`comp-class-tag--a`），配色写在样式表里。
  */
+/** @param {any} code */
 export function compClassTone(code) {
   const parts = splitCompClass(code)
   return parts ? parts.letter.toLowerCase() : 'x'
 }
 
 /** 这个编码是不是"库里认得的"形式 —— 录入时给个提示用，不拦保存 */
+/** @param {any} code */
 export function isKnownCompClass(code) {
   return splitCompClass(code) !== null
 }

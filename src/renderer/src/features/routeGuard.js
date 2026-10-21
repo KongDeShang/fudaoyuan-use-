@@ -32,7 +32,8 @@ export const DENIED_REDIRECT = '/home'
  * @returns {{allow:boolean, key?:string, fallback?:string, requiredTierName?:string, redirect?:string}}
  */
 export function featureGuardDecision(to, check) {
-  const key = to && to.meta && to.meta.featureFlag
+  const t = /** @type {any} */ (to)
+  const key = t && t.meta && t.meta.featureFlag
   if (!key) return { allow: true }
   const r = check(key)
   if (r.ok) return { allow: true }
@@ -49,14 +50,15 @@ export function featureGuardDecision(to, check) {
  * 把守卫装到 router 上。调用点在 router/index.js —— 装在**路由定义之后**，
  * 这样它拿到的是最终那张路由表。
  */
+/** @param {any} router */
 export function installFeatureGuard(router) {
-  router.beforeEach((to) => {
+  router.beforeEach((/** @type {any} */ to) => {
     const store = useTierStore()
-    const d = featureGuardDecision(to, k => store.check(k))
+    const d = featureGuardDecision(to, (/** @type {any} */ k) => store.check(k))
     if (d.allow) return true
     // 弹窗**不 await**：导航不该等一个要用户点确定的框。
     // 24 小时节流在 promptUpgrade 里，这里每次都调不会变成每次弹。
-    promptUpgrade(d.key)
+    promptUpgrade(String(d.key || ''))
     return { path: d.redirect }
   })
 }

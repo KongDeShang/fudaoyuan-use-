@@ -24,6 +24,7 @@
 const NAME_SEPARATORS = /[,，、\s]+/
 
 /** 把一个姓名字符串拆成姓名数组（去掉空项）。空值返回空数组。 */
+/** @param {any} value */
 export function splitNames(value) {
   if (!value) return []
   return String(value)
@@ -33,6 +34,7 @@ export function splitNames(value) {
 }
 
 /** 把姓名数组拼回存储格式。 */
+/** @param {any} names */
 export function joinNames(names) {
   return (names || []).filter(Boolean).join('、')
 }
@@ -49,11 +51,13 @@ export function joinNames(names) {
  */
 const TOKEN_SEPARATORS = /[,，、]+/
 
+/** @param {any} value */
 export function splitTokens(value) {
   if (!value) return []
   return String(value).split(TOKEN_SEPARATORS).map(s => s.trim()).filter(Boolean)
 }
 
+/** @param {any} tokens */
 export function joinTokens(tokens) {
   return (tokens || []).filter(Boolean).join('、')
 }

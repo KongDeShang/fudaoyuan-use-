@@ -43,6 +43,7 @@ const CRC_TABLE = (() => {
   return table
 })()
 
+/** @param {any} buf */
 function crc32(buf) {
   let c = 0xffffffff
   for (let i = 0; i < buf.length; i += 1) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8)
@@ -55,6 +56,7 @@ function crc32(buf) {
  * 注意 DOS 时间**从 1980 年起算**，且秒只有 2 秒精度。传入 1980 之前的日期时
  * 钳到 1980 —— 不钳会得到一个负数被写进无符号字段，解压出来是 2107 年。
  */
+/** @param {any} date */
 function dosDateTime(date) {
   const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date()
   const year = Math.max(1980, d.getFullYear())
@@ -159,7 +161,9 @@ function makeZip(entries, opts = {}) {
  * 只按中央目录走一遍，返回 { name, data, method } —— 不追求做一个完整解压器，
  * 但**足够把写出去的东西原样读回来**，这正是"往返验证"需要的全部。
  */
+/** @param {any} buf */
 function readZip(buf) {
+  /** @type {any[]} */
   const out = []
   // 从尾部找 EOCD（注释最长 65535，但我们从来不加注释，所以最后 22 字节就是它）
   let eocdAt = -1

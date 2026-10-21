@@ -27,6 +27,7 @@ import { downloadFile } from './studentExport'
 // 演示模式脱敏（第 6 期）：名单是要发下去、要打印的 —— 与导出档案走同一份打码
 import { demoModeOn, maskDeepForDemo } from './demoMask'
 
+/** @param {any} sheet */
 export function downloadSheetTemplate(sheet, { includeSensitive = false } = {}) {
   if (!sheet) return false
   downloadFile(`${sheet.label}导入模板.csv`, buildTemplate(sheet, includeSensitive), 'text/csv')
@@ -51,11 +52,15 @@ export function downloadSheetTemplate(sheet, { includeSensitive = false } = {}) 
  * 单独抽出来是为了**能被断言**：downloadSheetRoster 会真的触发下载（要 DOM），
  * 而「打不打码」本身是纯逻辑，两件事没理由绑在一起测。
  */
+/** @param {any} students
+ * @param {any} settings */
 export function rosterRowsFor (students, settings) {
   const rows = Array.isArray(students) ? students : []
   return demoModeOn(settings) ? maskDeepForDemo(rows) : rows
 }
 
+/** @param {any} sheet
+ * @param {any} store */
 export function downloadSheetRoster(sheet, store, values = {}) {
   if (!sheet?.roster) return false
   const { students = [], dateValue = '' } = sheet.roster.payload?.(store, values) || {}

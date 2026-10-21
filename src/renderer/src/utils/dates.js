@@ -28,6 +28,7 @@
  * 这是**深度测试用属性断言逮到的**：日期函数的输入来自导入的表格，
  * 那里 `date: null` / 空串是常态，而抛出会一路炸到某个视图的渲染里。
  */
+/** @param {any} d */
 function asDate (d) {
   if (d instanceof Date) return Number.isNaN(d.getTime()) ? new Date() : d
   if (d == null || d === '') return new Date()
@@ -210,7 +211,7 @@ export function daysUntil(dateStr, from = new Date()) {
  * @param {string} [dateStr] 默认今天
  */
 export function semesterWeekInfo(settings, dateStr = today()) {
-  const s = settings || {}
+  const s = /** @type {any} */ (settings || {})
   const week = weekOfDate(dateStr, s.semesterStart)
   return { label: s.semesterLabel || '', week, range: week ? weekRangeOf(dateStr) : null }
 }
@@ -218,6 +219,7 @@ export function semesterWeekInfo(settings, dateStr = today()) {
 /**
  * 判断是否逾期
  */
+/** @param {any} date */
 export function isOverdue(date) {
   if (!date) return false
   return new Date(date) < new Date(today())

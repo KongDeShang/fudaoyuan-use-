@@ -28,7 +28,7 @@
 export async function runFactoryResetSteps({ isElectron, resetElectron, destroyStorage, clearSession } = {}) {
   const failures = []
 
-  if (isElectron) {
+  if (isElectron && typeof resetElectron === 'function') {
     try {
       const r = await resetElectron()
       if (r && r.ok === false) {
@@ -43,7 +43,7 @@ export async function runFactoryResetSteps({ isElectron, resetElectron, destroyS
   }
 
   try {
-    await destroyStorage()
+    if (typeof destroyStorage === 'function') await destroyStorage()
   } catch (e) {
     failures.push('清空本地数据库失败：' + ((e && e.message) || e))
   }

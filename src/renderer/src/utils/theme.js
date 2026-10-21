@@ -94,8 +94,10 @@ export function applyPref(pref) {
  * 不能把第二次的过渡提前摘掉。
  */
 /** 当前挂着过渡类的定时器（模块级，而不是函数属性 —— @ts-check 认后者不存在） */
+/** @type {any} */
 let switchTimer = null
 
+/** @param {any} html */
 function withSwitchTransition(html) {
   html.classList.add('theme-switching')
   clearTimeout(switchTimer)
@@ -110,7 +112,7 @@ function withSwitchTransition(html) {
 export function watchSystem(onChange) {
   if (!window.matchMedia) return () => {}
   const mq = window.matchMedia('(prefers-color-scheme: dark)')
-  const handler = (e) => {
+  const handler = (/** @type {any} */ e) => {
     const pref = localStorage.getItem(PREF_KEY)
     if (pref === 'system') {
       withSwitchTransition(document.documentElement)

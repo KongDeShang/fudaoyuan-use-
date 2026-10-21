@@ -32,6 +32,7 @@
  */
 
 /** 日期串认不认：必须是 `YYYY-MM-DD`，而且是真实存在的一天（2月30日不算） */
+/** @param {any} value */
 function dateStr(value) {
   const s = String(value ?? '').trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''
@@ -42,6 +43,7 @@ function dateStr(value) {
   return back === s ? s : ''
 }
 
+/** @param {any} value */
 function text(value) {
   return String(value ?? '').trim()
 }
@@ -59,15 +61,16 @@ export function normalizeSchedule(raw) {
   // 一个只有结束日的日程不属于任何一天（nodeEnd 也跟着回落成空），没有任何地方
   // 读得出来它；留着它只会让"编辑一次"前后的数据形状多一种。
   const endDate = startDate ? (dateStr(src.endDate) || startDate) : ''
-  const out = {
+  const out = /** @type {any} */ ({
     title: text(src.title),
     category: text(src.category) || '其他',
     startDate,
     endDate,
     notes: text(src.notes)
-  }
+  })
   // id 原样带回：新增时由 useCrud 先补上（uid('node')），编辑时用它找到那一条
-  if (src.id) out.id = src.id
+  const srcAny = /** @type {any} */ (src)
+  if (srcAny.id) out.id = srcAny.id
   // 反过来：startDate 已经有了，旧的 date 就不再复制 —— 上面 ② 说的"落定"
   return out
 }

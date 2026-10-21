@@ -53,8 +53,9 @@ export const DATA_STAT_ITEMS = [
 ]
 
 /** 各集合的条数（只有条数，没有内容） */
+/** @param {any} store */
 export function dataStatsOf(store) {
-  const out = {}
+  const out = /** @type {Record<string, any>} */ ({})
   for (const [label, key] of DATA_STAT_ITEMS) {
     const arr = store && store[key]
     out[label] = Array.isArray(arr) ? arr.length : 0
@@ -68,6 +69,7 @@ export function dataStatsOf(store) {
  * 这几个标记是"卡在哪一层"最快能分辨出来的东西：db 没就绪、写入报错、
  * localStorage 配额降级 —— 三种表现都是"数据看起来不对"，但原因完全不同。
  */
+/** @param {any} store */
 export function storageStatusOf(store) {
   const s = store || {}
   const parts = []
@@ -91,7 +93,7 @@ export function storageStatusOf(store) {
  *   modelInfo 是模型相关的少量信息；feedback 是反馈内容（带上它 → 主进程打成「反馈包」）。
  */
 export function buildDiagnosticsPayload({
-  store, routePath = '', tierLabel = '', activated = false, modelInfo = {}, feedback = null
+  store, routePath = '', tierLabel = '', activated = false, modelInfo = {}, /** @type {any} */ feedback = /** @type {any} */ (null)
 } = {}) {
   return {
     version: APP_VERSION,
@@ -136,6 +138,7 @@ export function buildDiagnosticsPayload({
  * 存的就是能写进文本的东西，这两样都不影响读；反过来，多带一个克隆不了的
  * 代理，代价是**整个导出功能不可用**。
  */
+/** @param {any} value */
 function plain(value) {
   if (value == null) return value
   try {

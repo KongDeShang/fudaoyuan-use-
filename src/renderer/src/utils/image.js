@@ -17,6 +17,8 @@
  */
 
 /** 中心裁成正方形。纯算术，所以能单测（canvas 本身在 node 环境跑不了）。 */
+/** @param {any} iw
+ * @param {any} ih */
 export function calcThumbRect(iw, ih) {
   const side = Math.min(iw, ih)
   return { sx: (iw - side) / 2, sy: (ih - side) / 2, sw: side, sh: side }
@@ -41,6 +43,7 @@ export function compressImage(file, { size = 256, quality = 0.8 } = {}) {
         canvas.width = size
         canvas.height = size
         const ctx = canvas.getContext('2d')
+        if (!ctx) throw new Error('canvas context unavailable')
         // 先铺白底：带透明通道的 PNG 直接转 JPEG 会把透明区域画成黑色
         ctx.fillStyle = '#ffffff'
         ctx.fillRect(0, 0, size, size)

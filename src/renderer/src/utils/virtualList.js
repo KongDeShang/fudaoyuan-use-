@@ -18,6 +18,9 @@
  */
 
 /** 由高度表计算每个索引的顶部偏移（前缀和，O(n)） */
+/** @param {any} heights
+ * @param {any} itemCount
+ * @param {any} estimatedItemHeight */
 export function buildOffsets(heights, itemCount, estimatedItemHeight) {
   const offsets = new Float64Array(itemCount + 1)
   let acc = 0

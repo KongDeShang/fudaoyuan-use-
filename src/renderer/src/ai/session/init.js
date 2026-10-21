@@ -4,6 +4,7 @@ import { refreshModelPresence, refreshStatus } from './runtime'
 import { restoreConversation } from './persistence'
 import { warmUpLocalModel } from '../../utils/ai/warmup'
 
+/** @type {Promise<void>|null} */
 let initPromise = null
 export function initSession() {
   if (!initPromise) initPromise = doInit()

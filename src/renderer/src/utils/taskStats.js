@@ -71,6 +71,8 @@ export const TASK_STATUS_LABELS = { todo: '待办', doing: '进行中', done: '�
  * 本页历史上有过"顶部写着逾期 11 条、列表里一条都不标"，就是这么来的
  * （`new Date({...})` → Invalid Date → 比较恒假）。所以这个名字永远带 Task。
  */
+/** @param {any} task
+ * @param {any} [todayStr] */
 export function isTaskOverdue(task, todayStr) {
   if (!task) return false
   if (task.status === TASK_DONE) return false
@@ -83,6 +85,7 @@ export function isTaskOverdue(task, todayStr) {
 }
 
 /** 逾期多少天（未完成且已过期时才有意义；页面只在逾期行上显示它） */
+/** @param {any} task */
 export function overdueDays(task) {
   if (!task || !task.dueDate) return 0
   return Math.floor((Date.now() - new Date(task.dueDate).getTime()) / 86400000)
@@ -107,6 +110,8 @@ export const TASK_OVERDUE = 'overdue'
  * 关键在于**两个数不能各自算**：卡片上写「逾期 3」、点进去只筛出 2 条，
  * 用户会先怀疑数据坏了，而不是怀疑这里。
  */
+/** @param {any} task
+ * @param {any} key */
 export function matchesTaskFilter(task, key) {
   if (!key) return true
   if (!task) return false
@@ -148,6 +153,7 @@ export function memoOnDay(task, dateStr, todayStr = today()) {
  * （"已逾期 N 项，其中高优先级 M 项"）。放在这里是因为它和 overdue 必须
  * 出自同一次筛选，否则"其中"两个字就不成立了。
  */
+/** @param {any} list */
 export function taskOverview(list, todayStr = today()) {
   const rows = Array.isArray(list) ? list : []
   let todo = 0

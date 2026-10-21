@@ -75,11 +75,12 @@ export function useWorkspaceContext() {
   })
 
   const semesterOptions = computed(() => termOptions({
-    extra: [...TERM_OPTIONS, store.settings?.semesterLabel]
+    extra: /** @type {any} */ ([...TERM_OPTIONS, store.settings?.semesterLabel])
   }))
 
   const hasClassScope = computed(() => !!className.value)
 
+  /** @param {any} value */
   function setClassName(value) {
     className.value = value
   }
@@ -88,6 +89,7 @@ export function useWorkspaceContext() {
     className.value = ''
   }
 
+  /** @param {any} value */
   function setSemesterLabel(value) {
     semesterLabel.value = value
   }
@@ -121,7 +123,7 @@ export function useWorkspaceClassSync(target, key = 'filterClass') {
     if (isRef(target)) return String(target.value ?? '')
     return String(target?.[key] ?? '')
   }
-  const write = (value) => {
+  const write = (/** @type {any} */ value) => {
     const next = String(value ?? '')
     if (isRef(target)) target.value = next
     else if (target) target[key] = next

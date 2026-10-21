@@ -37,17 +37,19 @@ const path = require('path')
  *
  * 所以归一放在这里，两侧都走它：名单侧（readIds）与比对侧（license.js）。
  */
+/** @param {any} value */
 function normalizeLicId(value) {
   return String(value == null ? '' : value).trim().toLowerCase()
 }
 
+/** @param {any} file */
 function readIds(file) {
   try {
     const obj = JSON.parse(fs.readFileSync(file, 'utf8'))
     if (Array.isArray(obj && obj.lic)) {
       // 只认字符串（数字/对象是写坏了的条目，混进来只会让名单看起来"有一项"），
       // 然后统统归一化 —— 归一之后空串也一并滤掉
-      return obj.lic.filter((x) => typeof x === 'string').map(normalizeLicId).filter(Boolean)
+      return obj.lic.filter((/** @type {any} */ x) => typeof x === 'string').map(normalizeLicId).filter(Boolean)
     }
   } catch (_) { /* 缺失 / 半截 / 格式坏 → 当空名单，不能因此拦掉正常授权 */ }
   return []

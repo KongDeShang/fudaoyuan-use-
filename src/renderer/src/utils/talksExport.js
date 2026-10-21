@@ -26,6 +26,8 @@ export const TALK_EXPORT_HEADERS = [
 ]
 
 /** 一条谈话 → 一行。班级取学生档案（谈话记录上不存班级，班级会随分班变动）。 */
+/** @param {any} store
+ * @param {any} t */
 export function talkExportRow(store, t) {
   const s = store.studentByName(t.studentName)
   return [
@@ -38,7 +40,7 @@ export function talkExportRow(store, t) {
 /**
  * 批量装配：{ headers, rows }，可直接交给 exportCSV。
  * @param {Object} store 用来查学生班级
- * @param {Array} list **要导出的那一批**（页面给筛选结果，不是全库）
+ * @param {Array<any>} list **要导出的那一批**（页面给筛选结果，不是全库）
  */
 export function buildTalkExport(store, list) {
   return {

@@ -44,6 +44,7 @@ const QA_SYSTEM_PROMPT_PLUS = [
 ].join('\n')
 
 /** 按档位选 QA 提示：4B 用短版，其余用完整版。 */
+/** @param {any} tierId */
 function qaSystemPromptFor(tierId) {
   return String(tierId || '') === 'plus' ? QA_SYSTEM_PROMPT_PLUS : QA_SYSTEM_PROMPT
 }

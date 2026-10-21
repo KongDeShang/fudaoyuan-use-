@@ -19,7 +19,7 @@ const { collectHardware, computeRecommendation } = require('./hardware')
  *   ipcMain 只需要 handle；assertTrusted 是来源校验（trust.js）
  */
 function registerHardwareIpc({ ipcMain, assertTrusted }) {
-  ipcMain.handle('hardware:scan', async (event) => {
+  ipcMain.handle('hardware:scan', async (/** @type {any} */ event) => {
     assertTrusted(event)
     const hw = await collectHardware()
     const recommendation = computeRecommendation(hw)

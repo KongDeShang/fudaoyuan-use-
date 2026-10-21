@@ -20,10 +20,12 @@ const { writeJsonAtomic } = require('./atomicWrite')
 
 const TRIAL_FILE = 'trial.json'
 
+/** @param {any} userDataDir */
 function trialPath(userDataDir) {
   return path.join(userDataDir, TRIAL_FILE)
 }
 
+/** @param {any} userDataDir */
 function readTrial(userDataDir, fsImpl = fs) {
   try {
     const raw = JSON.parse(fsImpl.readFileSync(trialPath(userDataDir), 'utf8'))
@@ -42,6 +44,8 @@ function readTrial(userDataDir, fsImpl = fs) {
   }
 }
 
+/** @param {any} userDataDir
+ * @param {any} info */
 function writeTrial(userDataDir, info, fsImpl = fs) {
   const t = info && typeof info === 'object' ? info : {}
   const startAt = Date.parse(t.startAt)
@@ -64,6 +68,7 @@ function writeTrial(userDataDir, info, fsImpl = fs) {
   }
 }
 
+/** @param {any} userDataDir */
 function trialStatus(userDataDir, nowMs = Date.now(), fsImpl = fs) {
   const t = readTrial(userDataDir, fsImpl)
   if (!t) return { active: false, expired: false, endAt: '' }
