@@ -95,3 +95,21 @@
 - 修正 refs 映射：comp_awards / comp_works（不再用 compAwards/compWorks）。
 - 门禁：lint / 5647 tests / verify / playwright 5 / strict 棘轮通过（316 文件，71 干净）。
 - 下一步：actions slice（restoreDeleted / restoreImport / addLog），目标 ≤250 行。
+## T2-B5 · actions slice（part 4，完成）
+
+- 新增 stores/actions.js（190 行）：
+  createActions({ logs, settings, students, dataRefs, canonicalPart, markDirty })；
+  restoreDeleted / restoreImport / addLog。
+- appStore.js：351 → **154 行**，达到 T2-B5 目标（≤250）。
+- appStore 现在只负责：slice 组合、依赖注入、返回 API、测试钩子。
+- 门禁：lint / 5647 tests / typecheck / strict（317 文件，71 干净）/ verify / playwright 5 全部通过。
+
+### T2-B5 总结
+
+- records.js：31 个业务集合 ref；
+- students.js：学生索引、查询、毕业归档；
+- system.js：系统状态 refs；
+- snapshot.js：getSnapshot / restoreFromSnapshot；
+- lifecycle.js：markDirty / flush / init / migration / save / destroy；
+- actions.js：撤销删除 / 撤销导入 / 日志。
+- appStore：1412 → **154 行**（-89%）。
