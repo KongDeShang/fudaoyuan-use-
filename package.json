@@ -27,6 +27,7 @@
         "test:component": "vitest run tests/components",
         "test:e2e": "playwright test",
         "check:docs": "node scripts/check-docs.mjs",
+        "check:static-policy": "node scripts/static-guard-audit.mjs",
         "coverage:ratchet": "node scripts/coverage-ratchet.mjs",
         "ai:eval": "vite-node scripts/ai-eval.mjs",
         "ai:eval:baseline": "vite-node scripts/ai-eval.mjs --write-baseline",

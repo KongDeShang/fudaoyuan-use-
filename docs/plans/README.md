@@ -7,6 +7,7 @@
 
 - [2026Q4 起 · 工程加固与数据底座计划](active/2026Q4-foundation-plan.md)
 - [Phase 0 执行记录](active/phase-0-execution-log.md)
+- [T1 执行记录](active/t1-execution-log.md)
 
 ## 约定
 

@@ -26,3 +26,11 @@ T1-A2 将加入 _policy.test.js：除本目录与 tests/helpers 外，测试文�
 ~~~bash
 npm run test:static
 ~~~
+
+## 存量清单与预算（T1-A2）
+
+- legacy-allowlist.json：存量“读 src 源码做断言”的测试清单，当前 73 个。
+- _policy.test.js：禁止新增；清单不得有失效条目；预算只减不增（硬上限写在测试里）。
+- 审计：npm run check:static-policy；迁移/删除后跑 node scripts/static-guard-audit.mjs --update 缩小清单。
+- 目标：T1-A2 结束时降到 ≤30，并只保留真正无法行为化的不变量。
+
