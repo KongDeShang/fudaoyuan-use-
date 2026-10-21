@@ -1,24 +1,25 @@
-# 辅导员工作平台 v2.13.5 发布说明
+# 辅导员工作平台 v2.13.6 发布说明
 
-- 版本：2.13.5
-- 构建时间：2026/10/22 00:59:48
+- 版本：2.13.6
+- 构建时间：2026/10/22 02:04:00
 
 ## 安装包
-- 不含模型：edu-workbench-2.13.5-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.13.6-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 批量导入从「设置 → 数据」提升到侧栏「工作台」，设置页不再重复放入口；首次引导和首页空库引导都直接打开导入中心
-- 首次引导第二步、首页空库提示都改成“先导入学生，再补成绩/课表，最后补日常记录”的顺序，并说明当前支持 14 类数据、导入前可预览可撤销
-- 批量导入中心增加分类、搜索和“第一次用按这个顺序”的起步路径；每张卡片标出分类和现有记录数
+- AI 助手回答不再套卡片底、不再画依据左侧蓝线；去掉「数字口径」「下一步建议」「换一种说法」等标签，下一步改成一句自然的追问
+- 成绩等统计改成「按 N 条有分数的成绩计算」，不再说「已录入 N 条成绩」；筛选范围写成「下面按班级…来算」，不再单独印「筛选条件」
+- 批量导入从 14 类补到 28 类：新增待办、日程、宿舍、请假、家长联系、班会、党团、任职、重点学生、学业预警、安全事件、校外住宿、就业去向、往届毕业生
+- 设置页整理为个人资料 / 安全与隐私 / AI 与模型 / 数据与备份 / 支持与诊断五栏；界面锁独立到安全与隐私，旧 tab 链接继续可用
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.13.5 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.13.5-setup.exe release/latest.yml release/edu-workbench-2.13.5-setup.exe.blockmap \
+gh release create v2.13.6 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.13.6-setup.exe release/latest.yml release/edu-workbench-2.13.6-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
