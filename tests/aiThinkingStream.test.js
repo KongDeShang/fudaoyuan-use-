@@ -19,6 +19,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8')
 describe('思考流式接线', () => {
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
   const runtime = read('../src/renderer/src/ai/session/runtime.js')
+  const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
   const rag = read('../src/renderer/src/utils/ai/rag.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
   const conv = read('../src/renderer/src/utils/ai/conversation.js')
@@ -29,9 +30,9 @@ describe('思考流式接线', () => {
   })
 
   it('自由问答 / RAG 都把思考段增量喂进流式缓冲', () => {
-    expect(chat).toContain('const onThinkingStream = (t) => { if (turn === turnSeq) liveThinking.value += t }')
-    expect(chat).toContain('tryRagAnswer(askText, history, store, onThinkingStream, onAnswerStream)')
-    expect(chat).toContain('tryCasualChat(askText, history, onThinkingStream, onAnswerStream)')
+    expect(chat).toContain('streamThinking: (t) => { if (turn === turnSeq) liveThinking.value += t }')
+    expect(modelFallback).toContain('tryRagAnswer(askText, history, store, streamThinking, streamAnswer)')
+    expect(modelFallback).toContain('tryCasualChat(askText, history, streamThinking, streamAnswer)')
     expect(rag).toContain('onThinkingStream')
   })
 

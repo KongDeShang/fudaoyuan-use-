@@ -77,8 +77,9 @@ import { buildTurnHistory, copyText, getTimeStr } from '../../ai/session/helpers
 import { buildAssistantMessage } from '../../ai/session/message'
 import { applyReplyPlan, applyTierGap, streamFinalAnswer } from '../../ai/session/finalize'
 import { buildDirectTurn } from '../../ai/session/directTurn'
+import { runModelFallback } from '../../ai/session/modelFallback'
 import {
-  looksCasualChat, prefersFastAnswer, guardCasualText, buildCasualPrompt, cleanCasualText, isDegenerateModelText, stripCasualRedirect, trimIncompleteTail, trimUnclosedTail, trimDegenerateRepetition, stripModelMetaReasoning, limitFollowupQuestions, casualFailureText, needsHistoryContext
+  looksCasualChat, prefersFastAnswer, guardCasualText, buildCasualPrompt, cleanCasualText, isDegenerateModelText, stripCasualRedirect, trimIncompleteTail, trimUnclosedTail, trimDegenerateRepetition, stripModelMetaReasoning, limitFollowupQuestions, needsHistoryContext
 } from '../../ai/session/casual'
 import { counters } from '../../ai/session/counter'
 import { persistConversation, restoreConversation } from '../../ai/session/persistence'
@@ -778,7 +779,6 @@ export async function sendMessage(text, opts = {}) {
   //    执行链全程有算法层护栏（实体对账 / schema 校验 / 确认卡）。
   let viaModel = false
   /** 规则落 help 后，自由对话确实尝试过但没有形成可用正文 */
-  let casualEmpty = false
   /** Agent 的推理过程（第 3 期）：只有 Agent 那一支会填，其余是 null */
   let agentTrace = null
   /** 这一条是不是 **Agent（多步工具）** 答的（阶段 2：界面据此挂「本地模型思考 · 多步工具」） */
@@ -846,109 +846,23 @@ export async function sendMessage(text, opts = {}) {
   }
 
   if (answer.id === 'help' && !msgWrite && !answer.skipModel) {
-    // 真的要走模型兜底了，等待文案换成"模型"那一套；没装模型时 helper 自己会保持本机查询文案。
     enterModelWait()
-    // 多轮上下文（模块 J）：不只送用户打的字，而是带回答的**近三轮摘要**。
-    // 模型要理解"那他的成绩呢"这种指代，必须看到上一轮"谁"、以及本机答了什么。
-    // 回答正文截断到 120 字 —— 目的是"记得这轮聊了什么"，不是把整篇答案喂给模型。
-    // 不含刚 push 进去的这一条。
-    // 多轮上下文交给 buildModelHistory（与 ②c 那条路同一份，见它的注释）
-    const history = buildModelHistory()
-
-    // Agent 在最前面（第 3 期）：它能分多步，但每步都要一次生成 —— 所以只在 4B/8B 自动尝试，
-    // 而它跑不出来（档位不够 / 引擎没就绪 / 循环没给出答案）时**原样往下走**，
-    // 后续的规划与单条查询一个字都没变。
-    const agent = await budget.run(tryAgent(askText, history, { onEvent: onProgress }), () => llmCancel())
-    const planned = (agent && agent.answer) ? null : await budget.run(
-      tryModelPlan(askText, history, { msgId: counters.msg + 1 }),
-      () => llmCancel()
-    )
-    if (agent && agent.answer) {
-      answer = agent.answer
-      agentTrace = agent.trace || null
-      agentUsed = true
-      viaModel = true
-    } else if (planned && (planned.answer || planned.writeItem)) {
-      if (planned.writeItem && !planned.answer) {
-        // 只有写操作：组装写提案消息（确认卡由界面按 writeProposal 渲染）
-        const item = planned.writeItem
-        const diffText = item.diff.map(d => `${d.label}：${d.old ? `${d.old} → ` : ''}${d.new}`).join('；')
-        answer = {
-          id: 'writeProposal',
-          text: `我可以帮你${item.title}：${diffText}。\n确认后才会真正写入，不点「确认」不会改任何数据。`,
-          refs: [],
-          cards: [],
-          ids: [],
-          shapeMode: null,
-          suggest: []
-        }
-        msgWrite = item
-        // 模型提议的写操作：实体被档案纠正过就记下来（AI 比对徽标）
-        engineCorrections = planned.corrected || 0
-      } else if (planned.answer) {
-        // 查询部分（可能还带写提案，确认卡照常挂）
-        answer = planned.answer
-        msgWrite = planned.writeItem
-        engineCorrections = planned.corrected || 0
-      }
-      viaModel = true
-      planUsed = true
-    } else {
-      const qa = await budget.run(tryModelQuery(askText, history), () => llmCancel())
-      if (qa) {
-        answer = qa
-        viaModel = true
-      } else if (answer.tierGap) {
-        // v2.4（1.2 RAG）：检索本机相关记录打包给模型，让模型基于**真实片段**回答。
-        // 在纯闲聊之前 —— 有真数据可读时，先让模型读库（检索为空 / 档位不足 /
-        // 护栏判定模型编了数，都返回 null 落到纯闲聊）。
-        // 批次 3a/3b：思考段与回答段各自实时累积到忙态气泡
-        const onThinkingStream = (t) => { if (turn === turnSeq) liveThinking.value += t }
-        const onAnswerStream = (t) => { if (turn === turnSeq) liveAnswer.value += t }
-        const rag = await budget.run(
-          tryRagAnswer(askText, history, store, onThinkingStream, onAnswerStream),
-          () => llmCancel()
-        )
-        if (rag) {
-          answer = rag
-          viaModel = true
-        } else {
-          // 2.3.1 自由对话：真正的兜底 help（tierGap 旗子只在 buildHelp 的
-          // "答不了"上置；"你说的是哪位学生"这类反问不置，不会走到这里被顶掉）
-          // 才让模型直接聊 —— 且只在判定为非数据问题时（tryCasualChat 内部）。
-          const casualEligible = looksCasualChat(askText, store.students || [])
-          const chat = await budget.run(
-            tryCasualChat(askText, history, onThinkingStream, onAnswerStream),
-            () => llmCancel()
-          )
-          if (chat) {
-            answer = chat
-            viaModel = true
-          } else if (
-            casualEligible && agentPriorityEnabled() && !budget.timedOut
-            && llmState.value === 'ready'
-            && ['plus', 'strong'].includes(String(llmTierId.value || ''))
-          ) {
-            casualEmpty = true
-          }
-        }
-      }
-    }
-  }
-
-  // 自由对话试过、但模型只思考不吐正文：不再回落成“档位不够 / 去下载模型”，
-  // 换成一句承认这次没组织好、并给出更具体问法的答复。
-  if (casualEmpty && answer.id === 'help' && answer.tierGap && !answer.clarify) {
-    answer = {
-      id: 'casualFallback',
-      text: casualFailureText(),
-      refs: [],
-      cards: [],
-      ids: ['casualFallback'],
-      shapeMode: null,
-      suggest: [],
-      narratable: false
-    }
+    const fb = await runModelFallback({
+      answer, askText, store, budget, onProgress,
+      buildHistory: buildModelHistory,
+      tryAgent, tryModelPlan, tryModelQuery, tryRagAnswer, tryCasualChat,
+      agentPriorityEnabled,
+      streamThinking: (t) => { if (turn === turnSeq) liveThinking.value += t },
+      streamAnswer: (t) => { if (turn === turnSeq) liveAnswer.value += t },
+      nextMsgId: () => counters.msg + 1
+    })
+    answer = fb.answer
+    msgWrite = fb.msgWrite
+    viaModel = fb.viaModel
+    agentUsed = fb.agentUsed
+    planUsed = fb.planUsed
+    engineCorrections = fb.engineCorrections
+    agentTrace = fb.agentTrace
   }
 
   // 预算耗尽时，已经算好的本机结论仍然有效；把它标成“已完成部分”，

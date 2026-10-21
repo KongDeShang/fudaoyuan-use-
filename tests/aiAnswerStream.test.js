@@ -18,6 +18,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8')
 const chat = read('../src/renderer/src/utils/ai/chatSession.js')
 const runtime = read('../src/renderer/src/ai/session/runtime.js')
 const finalize = read('../src/renderer/src/ai/session/finalize.js')
+const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
 const rag = read('../src/renderer/src/utils/ai/rag.js')
 const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
 const conv = read('../src/renderer/src/utils/ai/conversation.js')
@@ -32,7 +33,8 @@ describe('回答正文流式', () => {
     expect(chat).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
     expect(rag).toContain('onAnswerStream')
     expect(rag).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
-    expect(chat).toContain('const onAnswerStream = (t) => { if (turn === turnSeq) liveAnswer.value += t }')
+    expect(chat).toContain('streamAnswer: (t) => { if (turn === turnSeq) liveAnswer.value += t }')
+    expect(modelFallback).toContain('tryRagAnswer(askText, history, store, streamThinking, streamAnswer)')
   })
 
   it('忙态气泡渲染 liveAnswer，并写明"完成后会核对"', () => {

@@ -165,3 +165,13 @@
 - 1 个源码守卫（aiContext）改读 directTurn.js。
 - 门禁：lint / 5647 tests / typecheck / strict / verify / playwright 5 通过。
 - 下一步：sendMessage 的模型兜底分支（Agent/Plan/Query/RAG/Casual）与失败原因段。
+## T2-B3 · 模型兜底拆分（part 4）
+
+- 新增 src/renderer/src/ai/session/modelFallback.js：
+  runModelFallback({ answer, askText, store, budget, onProgress, buildHistory, tryAgent, tryModelPlan,
+  tryModelQuery, tryRagAnswer, tryCasualChat, agentPriorityEnabled, streamThinking, streamAnswer, nextMsgId })。
+  覆盖 Agent → Plan → Query → RAG → Casual，以及 casual 空回答兜底。
+- chatSession：1227 → **1138 行**；模型函数由 chatSession 注入，避免循环依赖。
+- 恢复 enterModelWait() 调用；4 个源码守卫改读 modelFallback / 新接线。
+- 门禁：lint / 5647 tests / typecheck / strict（323 文件，71 干净）/ verify / playwright 5 通过。
+- 下一步：复杂问题 Agent 段与 failure/partial 收尾；然后 T2-B6/T3。

@@ -8,6 +8,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8')
 
 describe('真实进度接线', () => {
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+  const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
   const loop = read('../src/renderer/src/utils/ai/agentLoop.js')
 
@@ -21,7 +22,7 @@ describe('真实进度接线', () => {
     expect(chat).toContain('liveProgress')
     expect(chat).toContain('progressFromEvent(event)')
     expect(chat).toContain('{ complex: true, onEvent: onProgress }')
-    expect(chat).toContain('tryAgent(askText, history, { onEvent: onProgress })')
+    expect(modelFallback).toContain('tryAgent(askText, history, { onEvent: onProgress })')
   })
 
   it('面板把真实进度交给 waitingStatus', () => {
