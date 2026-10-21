@@ -155,3 +155,14 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - 页面从 8 扩到 16：新增 students/scores/talks/attendance/policy/comp/graduate/focus；
   两档视口 × 深浅两态 = 64 张。
 - 已跑 node scripts/visual-snapshot.mjs --update，基线刷新；visual:check 在后台复跑。
+## T1-A5 · 备份导出 → 新实例恢复（完成）
+
+- 新增 tests/e2e/backup-restore.e2e.ts：
+  1. 导入 5 名学生；
+  2. 主进程 app.evaluate 覆写 dialog.showSaveDialog，导出到临时路径；
+  3. 断言备份文件 students 数组为 5；
+  4. 关闭实例，用新 userData 启动；
+  5. 覆写 showOpenDialog，恢复备份，确认“导入成功，共恢复 5 名学生”。
+- tests/e2e/fixtures/app.ts 支持传入 userData（用于保留/隔离实例）。
+- 稳定性：--repeat-each=2 通过；单次约 10 秒。
+- 说明：覆写的是 Electron 主进程 dialog 方法，不依赖系统对话框，CI 可跑。
