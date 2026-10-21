@@ -118,7 +118,7 @@ describe('D5 · 面板与 AI 的同一个数字必须相同', () => {
 
 describe('D5 · AI 那侧不再自己算这套数（源码级）', () => {
   const src = readFileSync(
-    new URL('../src/renderer/src/utils/ai/answerBuilders.js', import.meta.url),
+    new URL('../src/renderer/src/ai-core/answerBuilders.js', import.meta.url),
     'utf8'
   )
   // 只切出 buildWorkSummary 这一段的正文（从函数头到 warnPhrase 之前）：
@@ -131,7 +131,7 @@ describe('D5 · AI 那侧不再自己算这套数（源码级）', () => {
 
   it('它确实取了 collectWorkData（唯一的那份聚合）', () => {
     expect(fn).toContain('collectWorkData(store, range)')
-    expect(src).toMatch(/import \{ collectWorkData \} from '\.\.\/workSummary'/)
+    expect(src).toMatch(/import \{ collectWorkData \} from '\.\.\/utils\/workSummary'/)
   })
 
   it('它不再自己数谈话/考勤/班会（那些判定只该留在 workSummary.js 里）', () => {

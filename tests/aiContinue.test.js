@@ -98,7 +98,7 @@ describe('续写接线（源码级）', () => {
     const { fileURLToPath } = await import('node:url')
     const { dirname, join } = await import('node:path')
     const root = dirname(fileURLToPath(import.meta.url))
-    const conv = readFileSync(join(root, '../src/renderer/src/utils/ai/conversation.js'), 'utf8')
+    const conv = readFileSync(join(root, '../src/renderer/src/ai-core/conversation.js'), 'utf8')
     expect(conv).toContain("'truncated'")
   })
 })

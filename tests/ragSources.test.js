@@ -32,7 +32,7 @@ describe('RAG 检索分组', () => {
 describe('依据接线（源码级）', () => {
   const rag = read('../src/renderer/src/utils/ai/rag.js')
   const message = read('../src/renderer/src/ai/session/message.js')
-  const conv = read('../src/renderer/src/utils/ai/conversation.js')
+  const conv = read('../src/renderer/src/ai-core/conversation.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
 
   it('rag.js 把 groups 收成 sources 并随答案返回', () => {

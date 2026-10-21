@@ -87,7 +87,7 @@ describe('复杂问题的护栏放宽：只放宽步数与候选，**不放宽�
   })
 
   it('观察预算一个字没动（宽的是"能多换一把工具"，不是"能多塞数据"）', () => {
-    expect(read('src/renderer/src/utils/ai/agentLoop.js')).toContain('DEFAULT_OBSERVATION_BUDGET = 2000')
+    expect(read('src/renderer/src/ai-core/agentLoop.js')).toContain('DEFAULT_OBSERVATION_BUDGET = 2000')
     const at = CHAT.indexOf('export async function tryAgent(')
     expect(code(CHAT.slice(at, at + 2600))).not.toContain('maxObservationChars')
     // 步数归档位表管 —— 一个数与档位放在一起，不散在调用点

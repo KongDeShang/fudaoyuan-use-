@@ -21,7 +21,7 @@ const finalize = read('../src/renderer/src/ai/session/finalize.js')
 const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
 const rag = read('../src/renderer/src/utils/ai/rag.js')
 const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
-const conv = read('../src/renderer/src/utils/ai/conversation.js')
+const conv = read('../src/renderer/src/ai-core/conversation.js')
 
 describe('回答正文流式', () => {
   it('chatSession 暴露 liveAnswer，并在每轮开始/结束时清空', () => {

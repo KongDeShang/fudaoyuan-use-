@@ -105,11 +105,11 @@ describe('③ 那几句已经被证伪的说法不许复活（审计 D1/D2）', 
     '../src/main/llm/ModelRegistry.js',
     '../src/renderer/src/utils/ai/chatSession.js',
     '../src/renderer/src/utils/ai/complexity.js',
-    '../src/renderer/src/utils/ai/agentLoop.js',
+    '../src/renderer/src/ai-core/agentLoop.js',
     '../src/renderer/src/views/Settings.vue',
     '../src/renderer/src/components/startup/Onboarding.vue',
     '../src/renderer/src/components/ai/AiChatPanel.vue',
-    '../src/renderer/src/utils/ai/answerBuilders.js'
+    '../src/renderer/src/ai-core/answerBuilders.js'
   ]
   const BANNED = [
     /只有 7B/, /只有 7B 尝试/, /低于 7B/, /档位 ≥3B/, /3B\/7B 挡位/,

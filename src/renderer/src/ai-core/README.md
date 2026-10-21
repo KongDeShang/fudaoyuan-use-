@@ -1,24 +1,78 @@
 # ai-core
 
-Headless AI 核心（T3-B6，渐进迁移中）。
+Headless AI 核心（T3-B6，61 个纯模块）。
 
 ## 边界
 
 - 只允许纯逻辑：不 import Vue、Element Plus、Pinia store、组件、Electron、llmClient。
 - 可以 import 纯工具函数（dates / normalize / 纯统计）。
 - 界面与 IPC 调用留在 utils/ai 或 components 下，通过注入进入核心。
+- 边界由 eslint.config.mjs 的 `ai-core/**` no-restricted-imports 检查。
 
-边界由 eslint.config.mjs 的 `ai-core/**` no-restricted-imports 检查。
+## 已迁入（61）
 
-## 已迁入
-
-- compoundQuestion.js
-- failureReason.js
-- invariants.js
+- agentLoop.js
+- agentTrace.js
+- aiTelemetry.js
+- alertPanel.js
+- alertRules.js
+- answer.js
+- answerBuilders.js
+- answerDraft.js
+- answerFilters.js
+- answerFollowups.js
+- answerGuard.js
+- answerLayout.js
+- answerLength.js
+- answerShape.js
 - complexity.js
+- compoundQuestion.js
+- contextResolution.js
+- conversation.js
+- conversationDirector.js
+- dataHealth.js
+- demoMask.js
+- draftsPanel.js
+- entities.js
+- expressionDensity.js
+- failureGuide.js
+- failureReason.js
+- htmlReport.js
+- invariants.js
+- logsPanel.js
+- memory.js
+- memoryExtract.js
+- modelQuery.js
+- moduleExport.js
 - narrateValidators.js
+- numberAssertions.js
+- pageContext.js
 - persona.js
+- policy.js
+- policyLibrary.js
+- policySynonyms.js
+- proactiveSuggest.js
+- progress.js
+- query.js
+- queryFilters.js
+- queryShape.js
+- quickAnswers.js
+- readTools.js
+- roleResolver.js
+- router.js
+- schema.js
+- selectionAsk.js
+- sessionSummary.js
+- studentQuery.js
+- studentRefs.js
+- styleGuard.js
+- toolResult.js
+- verifier.js
+- waitingStatus.js
+- writeDrafts.js
+- writeOps.js
+- writeTools.js
 
 ## 兼容
 
-旧路径 `utils/ai/<name>.js` 保留 re-export，调用点与测试不用改。
+旧路径 `utils/ai/<name>.js` / `utils/<name>.js` 保留 re-export，调用点与测试不用改。

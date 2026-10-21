@@ -11,7 +11,7 @@ describe('真实进度接线', () => {
   const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
   const complexAgent = read('../src/renderer/src/ai/session/complexAgent.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
-  const loop = read('../src/renderer/src/utils/ai/agentLoop.js')
+  const loop = read('../src/renderer/src/ai-core/agentLoop.js')
 
   it('Agent 在工具执行前发出 tool-start，执行后发出 tool', () => {
     expect(loop).toContain("onEvent({ type: 'tool-start'")

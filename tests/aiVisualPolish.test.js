@@ -77,7 +77,7 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(EXPRESSION_WHITELIST.length).toBeGreaterThanOrEqual(8)
     expect(EXPRESSION_WHITELIST.length).toBeLessThanOrEqual(12)
     const chat = read('../src/renderer/src/utils/ai/chatSession.js')
-    const report = read('../src/renderer/src/utils/ai/htmlReport.js')
+    const report = read('../src/renderer/src/ai-core/htmlReport.js')
     expect(chat).toContain("applyExpressionPolicy(msg.authority || '', { density: 'off' })")
     expect(report).toContain("applyExpressionPolicy(o.authority || '', { density: 'off' })")
     expect(guardStyle('先歇口气 🌙', { maxEmoji: 0 }).text).toBe('先歇口气')

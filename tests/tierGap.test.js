@@ -166,7 +166,7 @@ describe('档位话术：三条硬约束 + 一条新红线', () => {
   })
 
   it('源码里不出现 requiredTierFor —— 它对逐档深浅的功能会返回 basic（反向话术）', () => {
-    const src = readFileSync(new URL('../src/renderer/src/utils/ai/answerBuilders.js', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../src/renderer/src/ai-core/answerBuilders.js', import.meta.url), 'utf8')
     // 只查**代码**：文件里那处 `requiredTierFor` 是注释（"不用它，理由如下"），
     // 留着它是有价值的 —— 它挡住的是下一个人把它"改回去"
     const code = src.split('\n')

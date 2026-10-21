@@ -22,7 +22,7 @@ describe('思考流式接线', () => {
   const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
   const rag = read('../src/renderer/src/utils/ai/rag.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
-  const conv = read('../src/renderer/src/utils/ai/conversation.js')
+  const conv = read('../src/renderer/src/ai-core/conversation.js')
 
   it('chatSession 暴露 liveThinking，并在每轮开始时清空', () => {
     expect(runtime).toMatch(/export const liveThinking = ref\(''\)/)

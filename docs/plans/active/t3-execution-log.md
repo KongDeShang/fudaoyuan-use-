@@ -104,3 +104,14 @@
 - 只改类型注释，不改运行时逻辑；
 - strict 干净文件 72 → 101，存量待修 253 → 224；
 - 门禁：lint / typecheck / 5663 tests / verify / E2E 8 passed。
+## T3-B6 · headless ai-core（完成）
+
+- ai-core 现含 **61 个纯模块**（≥60 目标），覆盖：
+  answer / answerBuilders / answerShape / answerLayout / query / queryFilters / schema /
+  readTools / agentLoop / modelQuery / policy / policyLibrary / conversation / writeTools /
+  writeOps / demoMask / alertRules 等；
+- 旧路径全部保留 re-export 兼容层，调用点/测试不改；
+- eslint.config.mjs 的 ai-core 边界生效：禁止 Vue / Element Plus / Electron / stores /
+  components / llmClient / ebridge；实测 0 越界 import；
+- 测试 384 文件 / 5663 用例、verify、8 E2E 全绿；
+- strict 清单保持 101。

@@ -8,7 +8,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 
 describe('AI 写确认卡：对象 / 影响 / 风险 / 二次确认', () => {
   const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
-  const conv = read('src/renderer/src/utils/ai/conversation.js')
+  const conv = read('src/renderer/src/ai-core/conversation.js')
 
   it('确认卡显示目标对象、影响条数与风险提示', () => {
     expect(panel).toContain('write-card__meta')

@@ -10,7 +10,7 @@ describe('失败原因接线', () => {
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
   const message = read('../src/renderer/src/ai/session/message.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
-  const conv = read('../src/renderer/src/utils/ai/conversation.js')
+  const conv = read('../src/renderer/src/ai-core/conversation.js')
 
   it('chatSession 推断并写入 failure，埋点记录 code', () => {
     expect(chat).toContain('inferFailureCode')

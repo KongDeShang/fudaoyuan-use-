@@ -12,7 +12,7 @@ const root = new URL('..', import.meta.url)
 const read = rel => readFileSync(new URL(rel, root), 'utf8')
 const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
 const session = read('src/renderer/src/utils/ai/chatSession.js')
-const conversation = read('src/renderer/src/utils/ai/conversation.js')
+const conversation = read('src/renderer/src/ai-core/conversation.js')
 
 describe('AI 等待气泡：状态文字 + 可播报', () => {
   it('等待气泡有 role=status 和 aria-live，文字取自 waiting.text', () => {

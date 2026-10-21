@@ -298,7 +298,7 @@ describe('⑧ 民族词表也只有一份（AI 的筛选词表不许再抄一个
   // 漏掉的那 23 个（门巴族、珞巴族、基诺族……）的现象很隐蔽：档案里选得出来、
   // 按民族筛得出来，唯独对 AI 说「珞巴族的学生」它认不出 —— 而"库里还没有这个人"
   // 恰恰是最需要它去找人的时候。现在它引用 ETHNICITIES。
-  const src = readFileSync(new URL('../src/renderer/src/utils/ai/queryFilters.js', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../src/renderer/src/ai-core/queryFilters.js', import.meta.url), 'utf8')
 
   it('引用 constants/dict.js 的 ETHNICITIES', () => {
     expect(src).toContain('ETHNICITIES')

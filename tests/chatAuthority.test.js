@@ -120,7 +120,7 @@ describe('答不上来时：只有淡字，没有档位/升级出口', () => {
 
 describe('导出物照旧带这句（那是交付出去的成品，脱离应用就没有上下文）', () => {
   it('报告页的徽标还在', () => {
-    expect(read('../src/renderer/src/utils/ai/htmlReport.js')).toContain('权威结论 · 本机数据算出')
+    expect(read('../src/renderer/src/ai-core/htmlReport.js')).toContain('权威结论 · 本机数据算出')
   })
 
   it('复制结论的 Markdown 标题还在', () => {
