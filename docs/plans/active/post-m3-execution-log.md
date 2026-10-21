@@ -29,3 +29,20 @@
 ## O7 CI Action v7
 
 - workflow_dispatch run 39629255048：verify / windows-e2e / windows-package 全绿，Node 20 deprecation 警告消失。
+
+## O1 真实进程 kill 测试
+
+- 新增 tests/e2e/storage-crash.e2e.ts：导入 2000 名学生期间强制崩溃 renderer；
+- 重启同一 userData，直接读 IndexedDB _meta/col:students，断言只能是 0 或完整 2000，不允许半批；
+- --repeat-each=3 三次全绿（11.7s / 6.7s / 6.6s）。
+
+## O10 存储性能基准
+
+- 新增 scripts/bench-storage.mjs + npm run bench:data；
+- 300 名学生 / 10000 条成绩：fullSave 8.2ms、dirtySave 6.3ms、load 7.7ms；
+- 基线写入 tests/benchmarks/storage.json，超 120% 失败。
+
+## AI 班级指代澄清（体验补丁）
+
+- 「这个班 / 两个班」在无当前班级时先问具体班级并给候选；不误报“班级不存在”；
+- 新增 2 条行为测试，累计 5679（后续 O4 后 5683）。

@@ -341,6 +341,22 @@ export function answerQuestion(question, store, options = {}) {
   const quick = quickAnswer(q, s, now)
   if (quick) return quick
   const classTok = classTokens(q, s.students || [])
+  // 指代班级（「这个班」「两个班」）但没有当前班级范围：先问清是哪一班，
+  // 不要把它当成"不存在的班级"或直接甩能力清单。
+  const deicticClass = /这个班|那个班|本班|我们班|咱们班|两个班|2个班/.test(q)
+  const classNames = [...new Set((s.students || []).map(x => String(x && x.class || '').trim()).filter(Boolean))].slice(0, 4)
+  const scopedClass = String((options.context && options.context.className) || '').trim()
+  if (deicticClass && !scopedClass && !classTok.length && classNames.length) {
+    return assembleAnswer('help', '先确认班级', {
+      lines: [
+        /两个班|2个班/.test(q) ? '你想比较哪两个班？' : '你说的“这个班”具体是哪一班？',
+        '可以直接说班级名，或先在顶部切换工作范围。'
+      ],
+      suggest: classNames.map(c => ({ label: c, text: c })),
+      clarify: true,
+      narratable: false
+    })
+  }
   const unresolvedClass = findUnresolvedClass(q, s)
   const failureDraft = (guide, extra = {}) => {
     const pageSuggest = pickSuggest(options.suggest).slice(0, 1)

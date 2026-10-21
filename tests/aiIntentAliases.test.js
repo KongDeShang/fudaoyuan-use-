@@ -11,7 +11,7 @@ describe('AI 口语别名', () => {
   const store = makeStore()
 
   it('「这个班挂了几个人」→ 成绩', () => {
-    const a = answerQuestion('这个班挂了几个人', store)
+    const a = answerQuestion('这个班挂了几个人', store, { context: { className: '计算机1班' } })
     expect(a.id).toBe('scores')
     expect(a.ids).toContain('scores')
   })
@@ -20,6 +20,18 @@ describe('AI 口语别名', () => {
     const a = answerQuestion('全年级排名前十', store)
     expect(a.id).toBe('scores')
     expect(a.text).toContain('排名')
+  })
+
+  it('「两个班成绩对比」先问哪两个班，而不是甩 help', () => {
+    const a = answerQuestion('两个班成绩对比一下', store)
+    expect(a.text).toContain('哪两个班')
+    expect(a.clarify).toBe(true)
+  })
+
+  it('「这个班怎么样」先问具体班级', () => {
+    const a = answerQuestion('这个班怎么样', store)
+    expect(a.text).toContain('哪一班')
+    expect(a.clarify).toBe(true)
   })
 
   it('「今天谁没来」→ 考勤', () => {

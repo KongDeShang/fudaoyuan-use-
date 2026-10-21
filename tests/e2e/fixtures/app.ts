@@ -20,8 +20,8 @@ export interface AppContext {
  * - EDU_E2E=1：主进程跳过自动更新与托盘；
  * - lock.json onboarded=true：跳过首启引导（需要测引导的用例另行 seed）。
  */
-export async function launchApp(options: { userData?: string } = {}): Promise<AppContext> {
-  const ownsUserData = !options.userData
+export async function launchApp(options: { userData?: string, keepUserData?: boolean } = {}): Promise<AppContext> {
+  const ownsUserData = !options.userData && !options.keepUserData
   const userData = options.userData || mkdtempSync(join(tmpdir(), 'edu-workbench-e2e-'))
   mkdirSync(userData, { recursive: true })
   writeFileSync(join(userData, 'lock.json'), JSON.stringify({ onboarded: true }))
