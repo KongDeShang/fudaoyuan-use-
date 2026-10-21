@@ -471,20 +471,22 @@ const batchWorkFields = workFormFields
   .filter(f => f.key !== 'studentName')
   .map(f => (f.key === 'type' ? { ...f, required: true } : f))
 
-function onBatchAwardSubmit({ names, values }) {
+function onBatchAwardSubmit({ names, ids, values }) {
   const created = applyBatchEntry(store, {
     collection: 'comp_awards',
     names,
+    ids,
     values,
     make: (v) => ({ ...v, id: uid('caw'), createdAt: today() })
   })
   ElMessage.success(`已为 ${created.length} 名学生登记获奖`)
 }
 
-function onBatchWorkSubmit({ names, values }) {
+function onBatchWorkSubmit({ names, ids, values }) {
   const created = applyBatchEntry(store, {
     collection: 'comp_works',
     names,
+    ids,
     values,
     make: (v) => ({ ...v, id: uid('cwk'), createdAt: today() })
   })

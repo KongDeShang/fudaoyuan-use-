@@ -175,10 +175,11 @@ const batchFields = [
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
 
-function onBatchSubmit ({ names, values }) {
+function onBatchSubmit ({ names, ids, values }) {
   const created = applyBatchEntry(store, {
     collection: 'pcontact',
     names,
+    ids,
     values,
     make: (v) => ({ ...v, id: uid('pct'), createdAt: new Date().toISOString() })
   })

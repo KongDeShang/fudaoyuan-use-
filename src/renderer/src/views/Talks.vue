@@ -503,12 +503,13 @@ const batchFields = [
   { key: 'measures', label: '措施', type: 'textarea', rows: 2, placeholder: '后续措施（批量共用）' }
 ]
 
-function onBatchSubmit ({ names, values }) {
+function onBatchSubmit ({ names, ids, values }) {
   // 落地那一步统一走 applyBatchEntry：每人一条各自带姓名、id 互不相同、
   // 日志记一条汇总（带 count）—— 这三件事六个批量页面是同一份实现
   const created = applyBatchEntry(store, {
     collection: 'talks',
     names,
+    ids,
     values,
     make: (v) => normalizeTalk({ ...v, id: uid('talk') })
   })

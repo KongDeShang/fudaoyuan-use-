@@ -116,3 +116,15 @@
 - 测试 384 文件 / 5663 用例、verify、8 E2E 全绿；
 - strict 清单保持 101。
 - T2-B3 拆分后 strict 再增 2 个干净文件：**103**（清单 103，存量 230）。
+## T3-C2 · 写入路径唯一 studentId（完成）
+
+- EditorModal：同名多命中阻止提交（已有）。
+- writeOps：validate/diff/apply 统一唯一解析（已有）。
+- 批量录入补齐：
+  - BatchBar 提交时同时 emit names + ids；
+  - Comp/Honor/Org/Party/Pcontact/Talks 六个页面把 ids 透传给 applyBatchEntry；
+  - applyBatchEntry 优先按 studentId 解析，同名不再取第一个；无 id 时才按姓名唯一解析；
+  - 同名学生无 id → 抛错要求用选择器按 id 选择；
+  - 记录落库带唯一 studentId。
+- 测试：batchEntry 17 条（新增同名按 id 区分、同名无 id 拒绝）；全量 384 文件 / 5664 用例。
+- strict 103 保持；verify/E2E 8 条通过。

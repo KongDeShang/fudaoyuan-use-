@@ -60,11 +60,21 @@ describe('C5 applyBatchEntry —— 每个学生一条，各带各的姓名', ()
 
   it('同名同姓的两个人各记一条（按 id 选的名单，不是按名字去重）', () => {
     const store = fakeStore()
+    store.students = [{ id: 'd1', name: '张伟' }, { id: 'd2', name: '张伟' }]
     const created = applyBatchEntry(store, {
-      collection: 'honor', names: ['张伟', '张伟'], values: {}, make: seqMake()
+      collection: 'honor', names: ['张伟', '张伟'], ids: ['d1', 'd2'], values: {}, make: seqMake()
     })
     expect(created).toHaveLength(2)
     expect(new Set(store.honor.map(r => r.id)).size).toBe(2)
+    expect(store.honor.map(r => r.studentId)).toEqual(['d1', 'd2'])
+  })
+
+  it('只给姓名且同名学生 → 拒绝，不猜第一个', () => {
+    const store = fakeStore()
+    store.students = [{ id: 'd1', name: '张伟' }, { id: 'd2', name: '张伟' }]
+    expect(() => applyBatchEntry(store, {
+      collection: 'honor', names: ['张伟'], values: {}, make: seqMake()
+    })).toThrow(/同名/)
   })
 
   it('返回真正落库的那批记录，供提示语说对数字', () => {

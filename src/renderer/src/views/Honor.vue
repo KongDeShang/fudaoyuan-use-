@@ -229,12 +229,13 @@ const batchFields = formFields
   .filter(f => f.key !== 'studentName')
   .map(f => (f.key === 'type' ? { ...f, required: true } : f))
 
-function onBatchSubmit({ names, values }) {
+function onBatchSubmit({ names, ids, values }) {
   // 记录的形状与 useCrud 新增出来的那条一致（id + createdAt），
   // 这样批量加的和手动加的在后端、导出、统计里是同一种东西
   const created = applyBatchEntry(store, {
     collection: 'honor',
     names,
+    ids,
     values,
     make: (v) => ({ ...v, id: uid('honor'), createdAt: today() })
   })

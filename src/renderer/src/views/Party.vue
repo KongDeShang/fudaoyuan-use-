@@ -207,10 +207,11 @@ const batchFields = formFields
   .filter(f => f.key !== 'studentName')
   .map(f => (f.key === 'kind' || f.key === 'stage' ? { ...f, required: true } : f))
 
-function onBatchSubmit({ names, values }) {
+function onBatchSubmit({ names, ids, values }) {
   const created = applyBatchEntry(store, {
     collection: 'party',
     names,
+    ids,
     values,
     make: (v) => ({ ...v, id: uid('party'), createdAt: today() })
   })

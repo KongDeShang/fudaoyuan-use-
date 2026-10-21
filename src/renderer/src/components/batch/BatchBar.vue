@@ -163,6 +163,7 @@ async function submit () {
     return
   }
   const names = [...selectedNames.value]
+  const ids = [...selectedIds.value]
   try {
     await ElMessageBox.confirm(
       `将为 ${names.length} 名学生各生成 1 条记录，确认继续？`,
@@ -173,7 +174,7 @@ async function submit () {
     return // 用户取消，保留勾选与表单
   }
   const values = { ...form.value }
-  emit('submit', { names, values })
+  emit('submit', { names, ids, values })
   dialogVisible.value = false
   selectedIds.value = [] // 提交成功才清空勾选
 }

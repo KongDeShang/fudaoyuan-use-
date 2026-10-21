@@ -28,6 +28,7 @@
  */
 import { logChangeTo } from './operationLog'
 import { sortStudentsByNo } from './studentSort'
+import { resolveStudent } from './studentRelation'
 
 /** 批量选择框的学生选项。六个页面共用这一份，字段名与 BatchBar 的契约一致 */
 /** @param {any} store */
@@ -44,6 +45,7 @@ export function batchStudentOptions(store) {
  * @param {object}   o                 下面这几个字段（这一行不能省，理由见 batchUpdate）
  * @param {string}   o.collection      集合名，如 'honor'（同时用作 markDirty 的键）
  * @param {string[]} o.names           选中的学生姓名（BatchBar 从多选框给的）
+ * @param {string[]} [o.ids]           选中的 studentId（同名时靠它区分，优先于姓名）
  * @param {object}   o.values          公共字段（不含 studentName）
  * @param {Function} o.make            (record) => 完整记录；record 已带 studentName。
  *   各页在这里补 id（`uid(前缀)`）与 createdAt，形状要和 `useCrud` 新增出来的
@@ -51,13 +53,35 @@ export function batchStudentOptions(store) {
  *   编辑弹窗里会表现不同，而用户根本不知道这两条来路不同。
  * @returns {object[]} 真正落库的记录（条数 = 选中人数，供提示语用）
  */
-export function applyBatchEntry(store, { collection, names, values, make }) {
+export function applyBatchEntry(store, { collection, names, ids, values, make }) {
   const list = (Array.isArray(names) ? names : []).filter(n => n && String(n).trim())
   if (!list.length) return []
   if (typeof make !== 'function') throw new Error('applyBatchEntry：缺少 make（怎么造一条记录）')
 
+  // 优先用 BatchBar 传来的 studentId（同名也能选准）；没有 id 时才按姓名唯一解析。
+  const roster = Array.isArray(store.students) ? store.students : []
+  const resolved = list.map((name, idx) => {
+    const id = Array.isArray(ids) ? ids[idx] : ''
+    if (!roster.length) return { name, id: '' }
+    if (id) {
+      const hit = roster.find(s => String(s.id) === String(id))
+      if (!hit) throw new Error(`学生记录已不在名单里（id ${id}），请重新选择`)
+      return { name: hit.name || name, id: hit.id }
+    }
+    const r = resolveStudent(name, roster)
+    if (r.status === 'ambiguous') {
+      throw new Error(`学生「${name}」有 ${r.count} 位同名，请用学生选择器按 id 选择`)
+    }
+    if (!r.student) throw new Error(`学生「${name}」不在档案里，无法关联记录`)
+    return { name: r.student.name, id: r.student.id }
+  })
+
   // 先造齐、再落库：`make` 抛错时不会留下半批记录
-  const records = list.map(name => make({ ...values, studentName: name }))
+  const records = resolved.map(({ name, id }) => {
+    const base = /** @type {any} */ ({ ...values, studentName: name })
+    if (id) base.studentId = id
+    return make(base)
+  })
   for (const r of records) {
     if (!r || !r.id) {
       throw new Error('applyBatchEntry：make 必须返回带 id 的记录（共用 id 会让删一条连带删掉别的）')
@@ -73,9 +97,8 @@ export function applyBatchEntry(store, { collection, names, values, make }) {
     collection,
     action: '添加',
     before: /** @type {any} */ (null),
-    // 目标写成参与者名单：日志页那一行要能看出"这次批量动了谁"
-    after: { ...values, studentName: list.join('、') },
-    count: list.length
+    after: { ...values, studentName: resolved.map(r => r.name).join('、') },
+    count: resolved.length
   })
   store.markDirty(collection)
   return records
