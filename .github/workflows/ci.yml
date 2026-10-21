@@ -20,7 +20,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # 授权私钥绝不能进仓库：scripts/license-keys/private.pem 曾经被提交过
       # （commit 44b72de），而用它能签出任意档位的激活码（已实测）。
@@ -39,7 +39,7 @@ jobs:
           fi
           echo "✓ 未发现入库的私钥"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
           cache: npm
@@ -77,9 +77,9 @@ jobs:
     # unit/static/component/build 仍只在 ubuntu 跑，避免重复烧分钟数。
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
           cache: npm
@@ -120,9 +120,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
           cache: npm
@@ -134,7 +134,7 @@ jobs:
         run: npm run electron:build:win
 
       - name: 上传安装包
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: edu-workbench-windows
           path: release/*.exe
