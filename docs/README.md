@@ -10,7 +10,7 @@
 - 当前工程计划：docs/plans/active/2026Q4-foundation-plan.md
 - M3 验收记录：docs/plans/active/m3-acceptance.md
 - 决策记录：docs/adr/README.md
-- G1 决策备忘（按指示暂缓，未签字）：docs/decisions/2026Q4-data-store-options.md
+- G1 决策备忘（2026-10-21 已签字，A/B/C 暂缓）：docs/decisions/2026Q4-data-store-options.md
 - 变更日志：根目录 CHANGELOG.md
 
 ## 目录约定
@@ -23,6 +23,6 @@
 
 ## 当前状态
 
-T1 / T2 / T3 已完成至 M3；验收证据见 docs/plans/active/m3-acceptance.md。G1（记录级/SQLite/LAN sync）待签字。
+T1 / T2 / T3 已完成至 M3；验收证据见 docs/plans/active/m3-acceptance.md。G1（记录级/SQLite/LAN sync）已于 2026-10-21 签字暂缓。
 
 > 新增文档前先看本索引：长期文档放 docs/，临时计划放 docs/plans/active/，不要继续堆在根目录。

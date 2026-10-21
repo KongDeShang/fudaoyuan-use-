@@ -45,7 +45,7 @@ node scripts/visual-snapshot.mjs
 ## 4. 残余风险 / 后续
 
 - GitHub Actions run 39612042592：Ubuntu verify、Windows E2E 8 条、Windows 打包全部通过（2026-10-21）；
-- G1 决策备忘按用户指示暂缓（未签字），见 docs/decisions/2026Q4-data-store-options.md；
+- G1 已于 2026-10-21 签字确认：A/B/C 暂缓，保持 v2 本地优先存储；
 - C5 的“进程被杀”以事务失败 / 缺块回滚 / 旧 meta 保留测试等价覆盖，未做真实进程 kill；
 - strict 150 为持续目标（当前 107）。
 
@@ -58,7 +58,7 @@ node scripts/visual-snapshot.mjs
 > 署名仅用于文档归属，不表示已签署验收。
 ## 6. 后续决定
 
-- G1：按建议 **A/B/C 全部暂缓**，保持 v2 本地优先存储；未签字，但按用户指示执行。
+- G1：已于 2026-10-21 签字，**A/B/C 全部暂缓**，保持 v2 本地优先存储。
 - 真实进程 kill 测试：列入 backlog，不阻塞 M3。
 - GitHub Actions Windows E2E / 打包：由维护者推送分支并手动触发。
 ## 7. 发布
