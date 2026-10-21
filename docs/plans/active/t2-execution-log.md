@@ -146,3 +146,13 @@
 - 门禁：lint / 5647 tests / typecheck / strict（320 文件，71 干净）/ verify / playwright 5 通过。
 - 下一步：finalize 段（tierGap 话术、planConversation、打字机、落盘、trace 收尾）继续从
   sendMessage 抽出，目标单函数 <150 行。
+## T2-B3 · sendMessage 收尾拆分（part 2）
+
+- 新增 src/renderer/src/ai/session/finalize.js：
+  applyTierGap（档位话术/按钮/淡字提示）；
+  applyReplyPlan（planConversation + renderReply + 建议拒绝清理）；
+  streamFinalAnswer（打字机上屏，异常退化为整段显示）。
+- chatSession：1422 → **1349 行**；sendMessage 的档位/表达/上屏三段改为函数调用。
+- 3 个源码守卫改读 finalize.js。
+- 门禁：lint / 5647 tests / typecheck / strict / verify / playwright 5 通过。
+- 下一步：sendMessage 的规则层 + 模型兜底 + 失败原因段继续抽；目标单函数 <150 行。

@@ -37,7 +37,6 @@ import { useAppStore } from '../../stores/appStore'
 import { llmAvailable, llmStatus, llmListModels, llmGenerate, llmCancel } from '../llmClient'
 import { tryRagAnswer } from './rag'
 import { answerQuestion, assembleAnswer } from './answer'
-import { tierGapKind, tierGapLines, tierGapRemedy } from './answerBuilders'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
 import { runAgentAnswer, reconcileWithRuleAnswer } from './agentBridge'
@@ -49,14 +48,12 @@ import { candidatesFor } from './readTools'
 
 // （曾经这里有个 COMPLEX_MAX_STEPS = 4：复查发现它会把 8B（strong）的 8 步砍成 4，已删。）
 
-import { formatAgentTrace, TRACE_STEP_MS } from './agentTrace'
 // 长期记忆与前情摘要（第 4 期 4c）：记忆是用户自己说过的事，摘要是更早轮次的问句
 import { readMemory, writeMemory, memoryLines } from './memory'
 import { absorbTurn } from './memoryExtract'
 import { buildEarlierDigest } from './sessionSummary'
 // 演示模式脱敏（第 6 期）：复制结论是「离开界面」的一条路，也要走同一份打码
 import { demoNamesOf, maskTextForDemo } from '../demoMask'
-import { typewriterHTML } from '../typewriter'
 import { warmUpLocalModel } from './warmup'
 import { displayText } from './answerLayout'
 import { detectWriteIntent, expandWriteIntent } from './writeTools'
@@ -71,7 +68,6 @@ import { createTurnBudget } from './latencyBudget'
 import { progressFromEvent } from './progress'
 import { FAILURE_CODES, failureFor, inferFailureCode } from './failureReason'
 import { buildFailureGuide } from './failureGuide'
-import { isRejectingSuggestion, planConversation, renderReply } from './conversationDirector'
 import { applyExpressionPolicy } from './expressionDensity'
 import { getAnswerLength } from './answerLength'
 
@@ -82,6 +78,7 @@ import {
 } from '../../ai/session/runtime'
 import { buildTurnHistory, copyText, getTimeStr } from '../../ai/session/helpers'
 import { buildAssistantMessage } from '../../ai/session/message'
+import { applyReplyPlan, applyTierGap, streamFinalAnswer } from '../../ai/session/finalize'
 import {
   looksCasualChat, prefersFastAnswer, guardCasualText, buildCasualPrompt, cleanCasualText, isDegenerateModelText, stripCasualRedirect, trimIncompleteTail, trimUnclosedTail, trimDegenerateRepetition, stripModelMetaReasoning, limitFollowupQuestions, casualFailureText, needsHistoryContext
 } from '../../ai/session/casual'
@@ -910,15 +907,15 @@ export async function sendMessage(text, opts = {}) {
   let planUsed = false
   let engineCorrections = 0
   /** 这一条兜底是不是"答不了、原因在档位"（决定气泡下面挂不挂档位/下载出口） */
-  let tierGap = false
+  let tierGap
   /**
    * 那个出口该是哪一个（'' | 'download' | 'upgrade'）。
    * 与 `tierGap` 分开两个字段是有意的：`tierGap` 是"要不要给出口"，
    * 这个是"给哪个出口" —— 合成一个字符串会让"给了出口但动作认不出"变成静默无按钮。
    */
-  let tierGapAction = ''
+  let tierGapAction
   /** 档位话术（一行淡字提示）。批次 4 起**不再拼进正文**，由气泡底部单独渲染。 */
-  let tierGapNote = ''
+  let tierGapNote
 
   // ②c 阶段 3：规则**命中**了、但这个问题判定为复杂 → 先让本地模型真思考一遍（Agent ReAct）。
   //     方向与下面那条 ②b 相反：②b 是"规则答不了，请模型兜底"；这条是"规则答得出，
@@ -1104,58 +1101,18 @@ export async function sendMessage(text, opts = {}) {
   //    也不能为了读它在这里补一次 `await refreshStatus()`：多一个 IPC 往返，而且
   //    拿到的还是预热中间态。`noModel` 那一支不刷新（两个函数开头就短路了），
   //    所以它以 noModel 为准 —— 它在 doInit 里按"装没装模型"设定，是可靠的。
-  if (answer.tierGap) {
-    const mState = noModel.value ? 'noModel' : llmState.value
-    const kind = tierGapKind(mState)
-    // 上下文多带一个"本机当前装的是哪一档模型"：**它就是"该去下载还是该升级"的判据**
-    // （见 answerBuilders.tierGapRemedy）。不传它的后果是真实的指错路 ——
-    // 一个装了较小模型、档位本来就够的用户，会被劝去"升级到专业版"。
-    const gapCtx = {
-      tierId: opts.tierId,
-      tierLabel: opts.tierLabel,
-      modelState: mState,
-      modelTierId: llmTierId.value
-    }
-    const remedy = tierGapRemedy(gapCtx)
-    const gapLines = tierGapLines(gapCtx)
-    if (gapLines.length) {
-      // 批次 4：档位话术**不再拼进正文** —— 正文只留 buildHelp 那两三句，
-      // 这句改成一条淡字提示，由气泡底部渲染（不挤占、不带强迫感）。
-      tierGapNote = gapLines.join(' ')
-      // 按钮只在话术真的把原因指向档位/模型时给：'wait'（还在加载）那一条说的是
-      // "等一下再问"，这时摆一个出口是答非所问。分类与文案同源
-      // （tierGapKind / tierGapRemedy 都在 answerBuilders 里），不在这儿再判一遍 state。
-      tierGap = kind !== '' && kind !== 'wait'
-      // 'download' → 跳「模型与联网」自己点两下；'upgrade' → 看档位对比（产品页）。
-      // 两件事给用户的东西完全不同，所以**必须由话术那一层决定**、界面只负责照做。
-      tierGapAction = tierGap && (remedy === 'download' || remedy === 'upgrade') ? remedy : ''
-    }
-  }
-
-  // v2.7.1 · B3：事实已经定型，最后只调整“怎么说”。
-  // 不参与数字、姓名、班级和检索结果；模型回答只做工程词/客服腔清理，
-  // 规则层数据回答才会补一句自然开场，且连续五轮不重复同一种开场。
-  const plan = planConversation({
-    question: q,
-    routeDecision,
-    answer,
-    history: priorMessages,
-    viaModel,
-    context: aiContext
+  const gapInfo = applyTierGap(answer, {
+    opts,
+    modelState: noModel.value ? 'noModel' : llmState.value,
+    modelTierId: llmTierId.value
   })
-  const styledText = renderReply(answer.text, { ...plan, id: answer.id }, priorMessages, turn)
-  if (styledText && styledText !== answer.text) {
-    answer = {
-      ...answer,
-      text: styledText,
-      plain: styledText.split('\n').filter(Boolean).join('；'),
-      replyPlan: plan
-    }
-  }
-  if (isRejectingSuggestion(q) && Array.isArray(answer.suggest) && answer.suggest.length) {
-    answer = { ...answer, suggest: [] }
-  }
+  tierGap = gapInfo.tierGap
+  tierGapAction = gapInfo.tierGapAction
+  tierGapNote = gapInfo.tierGapNote
 
+  answer = applyReplyPlan(answer, {
+    q, routeDecision, history: priorMessages, viaModel, context: aiContext, turn
+  })
   // 这一轮吸收进长期记忆（第 4 期 4c）：抽的是**用户说过的**班级/学生/主题，
   // 而班级与学生必须在名册里真实存在才会被记下（见 memoryExtract 的文件头）。
   // 放在这里是因为此时的 answer 已经定型（含档位话术），shape 也才可靠。
@@ -1180,41 +1137,7 @@ export async function sendMessage(text, opts = {}) {
   waitPhase.value = 'local-data'
 
   try {
-    // 规则层先上屏（打字机）。用户在这里就已经拿到正确答案了。
-    //
-    // 打的是 `shown`（给界面看的那一份，卡片已经画过的重复行不在这里），
-    // **不是** `authority`。`authority` 在构造 msg 那一刻就已经是全文了 ——
-    // 所以别处（复制、报告）随时取它都是完整的，不必等打字机打完；
-    // 而先写全文、打完再过滤成 shown 的做法会让整段在收尾时"塌一下"重排。
-    //
-    // typewriterHTML 只认 `.content` 这一个字段，所以给它一个只写 shown 的替身 ——
-    // 这样打字机的实现不用为了字段名改一行。
-    const shownText = displayText(answer.text, answer.cards)
-    // 2.3.1 时序：先思考、后结论。思考过程逐条渐显（每 TRACE_STEP_MS 一条），
-    // 结论的打字机等它全部展开完才开始 —— 用 formatAgentTrace 数出面板实际
-    // 渲染的条目数（action 拆成 思路+调用 两行），第一条立即亮，所以等待 =
-    // 步距 × (条数 - 1)。没有思考过程的回答不等待，直接开打。
-    const thinkSteps = formatAgentTrace(msg.trace).length
-    // 打字机参数允许调用方（测试 / 无障碍路径）覆盖：charDelay 0 = 整段直接上屏
-    const tw = opts.typewriter || {}
-    await typewriterHTML({
-      get content() { return msg.shown },
-      set content(v) { msg.shown = v }
-    }, shownText, {
-      // 用户在模型还在想的时候就按过停止了（信号已中止）：不再演一遍打字机，
-      // 结论整段上屏 —— 那一句"停止"要一直算数到这一轮的结尾。
-      charDelay: tw.charDelay ?? ((ctrl.signal.aborted || streamed) ? 0 : 14),
-      maxTypedChars: tw.maxTypedChars ?? 160,
-      // 思考过程先出完（稍慢一拍），结论才开始
-      startDelay: tw.startDelay ?? (thinkSteps > 1 ? TRACE_STEP_MS * (thinkSteps - 1) : 0),
-      // 结论逐字逐段：换行 / 句末标点后停一拍，一段一段长出来
-      paragraphPause: tw.paragraphPause ?? 200,
-      signal: ctrl.signal,
-      scrollToBottom: opts.scrollToBottom
-    })
-  } catch (err) {
-    // 打字机任何意外都不能让用户失去答案 —— 直接整段上屏
-    msg.shown = displayText(answer.text, answer.cards)
+    await streamFinalAnswer({ msg, answer, ctrl, streamed, opts })
   } finally {
     busy.value = false
     waitPhase.value = 'idle'

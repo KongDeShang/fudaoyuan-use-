@@ -26,6 +26,7 @@ const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const PANEL_SRC = read(PANEL)
 const SESSION_SRC = read(SESSION)
 const MSG_SRC = read('../src/renderer/src/ai/session/message.js')
+const FINALIZE_SRC = read('../src/renderer/src/ai/session/finalize.js')
 
 const NOW = new Date('2026-10-15T10:00:00')
 
@@ -154,8 +155,8 @@ describe('③ chatSession：每条助手消息都必须给 shown', () => {
   })
 
   it('打字机写的是 shown（写 authority 就等于排版白算）', () => {
-    expect(SESSION_SRC).toContain('set content(v) { msg.shown = v }')
-    expect(SESSION_SRC).toContain('const shownText = displayText(answer.text, answer.cards)')
+    expect(FINALIZE_SRC).toContain('set content(v) { msg.shown = v }')
+    expect(FINALIZE_SRC).toContain('const shownText = displayText(answer.text, answer.cards)')
   })
 
   it('**一个都不许漏**：每个 `role: \'assistant\'` 的消息里都有 shown', () => {

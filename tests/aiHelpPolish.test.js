@@ -51,11 +51,12 @@ describe('档位话术：去承诺、去强迫、去"升级/档位"字样', () =
 
 describe('接线：话术移到气泡底部（源码级）', () => {
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+  const finalize = read('../src/renderer/src/ai/session/finalize.js')
   const conv = read('../src/renderer/src/utils/ai/conversation.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
 
   it('正文不再拼接 gapLines，而是存进 tierGapNote', () => {
-    expect(chat).toContain('tierGapNote = gapLines.join')
+    expect(finalize).toContain('tierGapNote = gapLines.join')
     expect(chat).not.toContain('answer.text = `${answer.text}\\n${gapLines')
   })
 

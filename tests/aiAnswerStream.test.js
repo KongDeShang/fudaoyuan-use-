@@ -17,6 +17,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
 const chat = read('../src/renderer/src/utils/ai/chatSession.js')
 const runtime = read('../src/renderer/src/ai/session/runtime.js')
+const finalize = read('../src/renderer/src/ai/session/finalize.js')
 const rag = read('../src/renderer/src/utils/ai/rag.js')
 const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
 const conv = read('../src/renderer/src/utils/ai/conversation.js')
@@ -42,7 +43,7 @@ describe('回答正文流式', () => {
 
   it('流式过的回答不再重演打字机', () => {
     expect(chat).toContain('const streamed = !!String(liveAnswer.value || \'\').trim()')
-    expect(chat).toContain('(ctrl.signal.aborted || streamed) ? 0 : 14')
+    expect(finalize).toContain('(ctrl.signal.aborted || streamed) ? 0 : 14')
   })
 
   it('liveAnswer 不落盘（只是生成中的临时缓冲）', () => {
