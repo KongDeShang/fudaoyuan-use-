@@ -51,7 +51,7 @@
       <!-- 健康概览：仍然保留一个总分，但数字全部来自问题清单，不再另算一套 -->
       <div class="health-hero">
         <div class="health-hero__score">
-          <el-progress type="dashboard" :percentage="scorePct" :width="132" :stroke-width="10">
+          <el-progress type="dashboard" aria-label="数据健康评分" :percentage="scorePct" :width="132" :stroke-width="10">
             <template #default="{ percentage }">
               <div class="health-hero__score-in">
                 <div class="health-hero__score-num">{{ percentage }}</div>

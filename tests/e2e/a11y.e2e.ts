@@ -1,0 +1,44 @@
+import { test, expect } from '@playwright/test'
+import { join } from 'node:path'
+import { launchApp } from './fixtures/app'
+
+const AXE = join(__dirname, '..', '..', 'node_modules', 'axe-core', 'axe.min.js')
+const PAGES = [
+  { hash: '#/ai', view: '.ai-view', label: 'AI 助手' },
+  { hash: '#/settings', view: '.settings-view', label: '设置' },
+  { hash: '#/health', view: '.health-view', label: '数据体检' },
+  { hash: '#/import-center', view: '.import-center-view', label: '批量导入' }
+]
+
+test('O5 四个核心面板没有 critical/serious a11y 违规', async () => {
+  test.setTimeout(120_000)
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    for (const item of PAGES) {
+      await page.evaluate((hash) => { window.location.hash = hash }, item.hash)
+      await expect(page.locator(item.view)).toBeVisible({ timeout: 20_000 })
+      await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' })
+      await page.waitForTimeout(100)
+      await page.addScriptTag({ path: AXE })
+      const violations = await page.evaluate(async () => {
+        const results = await (window as any).axe.run(document, {
+          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] }
+        })
+        return results.violations
+          .filter((v: any) => v.impact === 'critical' || v.impact === 'serious')
+          .map((v: any) => ({
+            id: v.id,
+            impact: v.impact,
+            help: v.help,
+            nodes: v.nodes.slice(0, 5).map((n: any) => ({ target: n.target.join(' '), html: n.html, msg: n.any && n.any[0] && n.any[0].message }))
+          }))
+      })
+      console.log('A11Y', item.label, JSON.stringify(violations, null, 2))
+      expect(violations, `${item.label} a11y: ${JSON.stringify(violations)}`).toEqual([])
+    }
+  } finally {
+    await ctx.close()
+  }
+})

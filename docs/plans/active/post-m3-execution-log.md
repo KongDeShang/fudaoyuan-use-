@@ -60,3 +60,10 @@
 - RELEASE_TOKEN 缺失时 publish job 明确 warning 并保留 artifact；
 - release.js 支持 RELEASE_SKIP_TAG=1，dry-run 不移动 tag；
 - runbook：docs/runbooks/release-automation.md。
+
+## O5 核心面板 a11y
+
+- 新增 tests/e2e/a11y.e2e.ts：AI 助手、设置、数据体检、批量导入四个页面注入 axe-core；
+- 关闭动画后跑 wcag2a/wcag2aa，critical/serious 为 0；
+- 数据体检仪表盘补 aria-label="数据健康评分"；
+- axe-core 作为 devDependency。
