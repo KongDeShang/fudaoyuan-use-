@@ -198,3 +198,27 @@
 - 2 个源码守卫改读 complexAgent.js。
 - T2-B3 主要阶段（prepare/direct/complex/model/finalize）已拆完。
 - 门禁：lint / 5647 tests / typecheck / strict（324 文件，71 干净）/ verify / playwright 5 通过。
+## T2-A1 · 8 条 E2E（完成）
+
+新增 3 条 E2E：
+
+- tests/e2e/ai-write-confirm.e2e.ts：AI 写提案 → 确认写入 → 谈话页总记录 1；
+- tests/e2e/class-archive.e2e.ts：班级档案包 → 原生保存对话框替换 → zip 落盘；
+- tests/e2e/student-rename.e2e.ts：学生改名 → 关联谈话 studentName 级联、studentId 不变。
+
+当前 8 条：home / import-ai / help / backup-restore / settings-search / ai-write-confirm /
+class-archive / student-rename；全量 **8 passed / 55.8s**（<8 分钟）。
+
+## T2-A2 · 组件测试（完成）
+
+- StudentProfileDrawer：9 it / 26 expect（既有）；
+- ImportDialog：28 it / 106 expect（既有）；
+- Settings：新增 tests/components/settingsView.test.js，1 个场景 12 个断言（四栏、搜索、切栏、清空）。
+
+## T2-A3 · Windows CI（part 1）
+
+- .github/workflows/ci.yml 新增 windows-e2e job：
+  windows-latest → npm ci（保留 Electron 二进制）→ playwright install chromium →
+  npm run build → npm run test:e2e；
+- Ubuntu job 继续承担 lint/typecheck/strict/docs/coverage/build。
+- 待补：release 时包冒烟（electron-builder + verify:package）与 PR/release 的 E2E 子集过滤。
