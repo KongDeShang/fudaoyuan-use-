@@ -15,3 +15,19 @@
 - strict：新模块加 @ts-check 并修到零错误；棘轮清单 69 → 71。
 - 门禁：npm run verify 通过；npx playwright test 5 passed。
 - 下一步：会话持久化（activeSessionId/sessionList/persist/restore/new/open/delete）迁入 ai/session/persistence.js。
+## T2-B1 · 会话持久化拆分（part 2，完成）
+
+- 新增 src/renderer/src/ai/session/persistence.js（269 行）：
+  activeSessionId / sessionList / searchSessions / activeTitle / activeTruncated /
+  ensureActiveSession / syncWriteQueue / persistConversation / restoreConversation /
+  newSession / openSession / deleteSession / clearConversation / exportConversation / rollbackTo。
+- 新增 src/renderer/src/ai/session/counter.js：msg 自增计数器，persistence 与 sendMessage 共用。
+- summarizeAnswer / buildTurnHistory 移入 helpers.js；chatSession 不再持有会话持久化。
+- chatSession.js：2350 → **1497 行**；旧 API 全部 re-export，视图与测试调用点不变。
+- 3 个源码守卫改为读 persistence.js（上下文保存、导出 Markdown 标题、本地日期文件名）。
+- 门禁：npm run verify 通过；npx playwright test 5 passed；strict 71 干净文件。
+
+### 本地环境备注
+
+- 本机 C 盘只剩 ~2GB，modelTiers 会写大文件；本地跑 test/verify 时设 TEMP/TMP=D:\temp（CI 不受影响）。
+- 这是环境问题，不是代码问题；已清理 visual 临时 Chrome profile。

@@ -69,7 +69,7 @@ describe('M10：授权到期按本地日期判', () => {
 
 describe('M9：对话导出文件名用本地日期', () => {
   it('chatSession 的导出不再用 toISOString 拼文件名', () => {
-    const src = read('src/renderer/src/utils/ai/chatSession.js')
+    const src = read('src/renderer/src/ai/session/persistence.js')
     expect(src).not.toMatch(/a\.download = `AI对话-\$\{new Date\(\)\.toISOString/)
     expect(src).toContain('AI对话-${toDateStr(new Date())}.md')
     // 与正文那句"导出时间"（本地 toLocaleString）口径一致

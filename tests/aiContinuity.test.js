@@ -51,13 +51,14 @@ describe('会话连续性：班级 / 学生 / 上一轮任务', () => {
 
 describe('继续上次与慢响应接线', () => {
   const session = read('src/renderer/src/utils/ai/chatSession.js')
+  const persistence = read('src/renderer/src/ai/session/persistence.js')
   const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
 
   it('会话层保存上下文与上一轮任务，并提供继续入口', () => {
-    expect(session).toContain('context: { ...aiContext }')
-    expect(session).toContain('lastTask: lastTask.value')
+    expect(persistence).toContain('context: { ...aiContext }')
+    expect(persistence).toContain('lastTask: lastTask.value')
     expect(session).toContain('export function continueLastTask')
-    expect(session).toContain('setAiContext(cur.context)')
+    expect(persistence).toContain('setAiContext(cur.context)')
     expect(session).toContain('contextLines(aiContext)')
   })
 

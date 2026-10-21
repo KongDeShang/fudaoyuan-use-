@@ -124,6 +124,6 @@ describe('导出物照旧带这句（那是交付出去的成品，脱离应用�
   })
 
   it('复制结论的 Markdown 标题还在', () => {
-    expect(read('../src/renderer/src/utils/ai/chatSession.js')).toContain('### 权威结论（本机数据算出）')
+    expect(read('../src/renderer/src/ai/session/persistence.js')).toContain('### 权威结论（本机数据算出）')
   })
 })
