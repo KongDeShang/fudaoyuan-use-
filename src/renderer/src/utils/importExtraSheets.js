@@ -61,7 +61,7 @@ function aliasesOf(columns) {
   return out
 }
 
-function defineSheet({ collection, label, columns, key, keyAll = true, student = false, normalize, idPrefix }) {
+function defineSheet({ collection, label, columns, key, keyAll = true, student = false, normalize = null, idPrefix }) {
   return {
     collection,
     label,
@@ -228,7 +228,7 @@ export const EXTRA_SHEETS = {
     keyAll: true,
     idPrefix: 'node',
     normalize: (raw) => {
-      const out = normalizeSchedule(raw)
+      const out = /** @type {any} */ (normalizeSchedule(raw))
       if (!out.id) out.id = uid('node')
       return out
     }
