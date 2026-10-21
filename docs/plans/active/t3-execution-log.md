@@ -128,3 +128,11 @@
   - 记录落库带唯一 studentId。
 - 测试：batchEntry 17 条（新增同名按 id 区分、同名无 id 拒绝）；全量 384 文件 / 5664 用例。
 - strict 103 保持；verify/E2E 8 条通过。
+## T3-C5 · 大样本与故障注入（part 2）
+
+- perCollectionIdb 大样本从 3000 提升到 **10000 条**：
+  - 第二次保存仍只写 scores + meta（2 个 put）；
+  - students 不重写。
+- 已有故障注入：put 失败时 _meta 不变，回读仍是上一版。
+- 进程被杀/事务中止的等价保护来自：写入 request 失败 → 旧 meta/blob 保留；v2 缺块 → 回落旧 blob。
+- 全量 384 文件 / 5664 用例；verify / E2E 8 条通过。

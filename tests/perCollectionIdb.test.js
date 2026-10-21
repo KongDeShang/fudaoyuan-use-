@@ -140,11 +140,11 @@ describe('T3-C4 按集合 IndexedDB', () => {
     idb.idbClose()
   })
 
-  it('T3-C5 大样本：第二次只写脏集合（3000 条）', async () => {
+  it('T3-C5 大样本：第二次只写脏集合（10000 条）', async () => {
     const fake = fakeIdb(undefined)
     globalThis.indexedDB = fake.api
     const idb = await freshIdb()
-    const scores = Array.from({ length: 3000 }, (_, i) => ({ id: 'sc' + i, score: i }))
+    const scores = Array.from({ length: 10000 }, (_, i) => ({ id: 'sc' + i, score: i }))
     const data = { students: [{ id: 's1', name: '张三' }], scores, _savedAt: 1 }
     await idb.idbSave(data, ['students', 'scores'])
     const before = fake.state.puts.length
