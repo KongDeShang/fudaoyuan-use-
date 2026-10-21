@@ -19,6 +19,7 @@
 | E2E 绿 | Playwright 8 条 / 54.8s | ✅ |
 | 视觉绿 | 30 页 × 2 视口 × 2 主题 = 120 张 | ✅ |
 | 打包校验绿 | npm run verify（含 check:bundle） | ✅ |
+| CI（GitHub） | run 39612042592：verify / windows-e2e / windows-package 全绿 | ✅ |
 
 ## 2. 门禁命令
 
@@ -43,7 +44,7 @@ node scripts/visual-snapshot.mjs
 
 ## 4. 残余风险 / 后续
 
-- GitHub Actions 的 Windows E2E / 打包 job 已写入 ci.yml，但本次验收只在本地跑过；
+- GitHub Actions run 39612042592：Ubuntu verify、Windows E2E 8 条、Windows 打包全部通过（2026-10-21）；
 - G1 决策备忘按用户指示暂缓（未签字），见 docs/decisions/2026Q4-data-store-options.md；
 - C5 的“进程被杀”以事务失败 / 缺块回滚 / 旧 meta 保留测试等价覆盖，未做真实进程 kill；
 - strict 150 为持续目标（当前 107）。
