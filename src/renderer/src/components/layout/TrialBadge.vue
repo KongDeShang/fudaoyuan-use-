@@ -13,7 +13,7 @@
     popper-class="trial-popover"
   >
     <template #reference>
-      <el-button link class="trial-badge" :aria-label="`试用中，剩余 ${tierStore.trialDaysLeft} 天`" title="试用状态">
+      <el-button link class="trial-badge" data-visual-mask :aria-label="`试用中，剩余 ${tierStore.trialDaysLeft} 天`" title="试用状态">
         <span class="trial-badge__dot" aria-hidden="true"></span>
         <span>试用中 · 剩 {{ tierStore.trialDaysLeft }} 天</span>
       </el-button>

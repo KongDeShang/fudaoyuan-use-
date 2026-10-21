@@ -1,0 +1,31 @@
+{
+  "version": "2.12.0",
+  "commit": "e0412dd",
+  "capturedAt": "2026-10-21T04:27:58.162Z",
+  "pages": [
+    "home",
+    "tasks",
+    "ai",
+    "dorm",
+    "leave",
+    "psych",
+    "settings",
+    "import-center",
+    "students",
+    "scores",
+    "talks",
+    "attendance",
+    "policy",
+    "comp",
+    "graduate",
+    "focus"
+  ],
+  "viewports": [
+    "1366x960",
+    "1920x1080"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ]
+}

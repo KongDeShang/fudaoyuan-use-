@@ -146,3 +146,12 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - 基线 tests/benchmarks/coverage.json：lines 93.37 / statements 93.41 / functions 86.16 / branches 82.62。
 - CI：单元测试改为 test:coverage + coverage:ratchet；新增 check:docs。
 - 门禁：coverage:ratchet 通过（回落阈值 0.5 个百分点）。
+## T1-E3 · 视觉基线 manifest / 遮罩 / 扩展（进行中）
+
+- 新增 tests/visual-baseline/manifest.json：version/commit/capturedAt/pages/viewports/themes。
+- 脚本：--update 写 manifest；check 时版本不一致只警告，不硬失败。
+- 动态遮罩：注入 [data-visual-mask]{visibility:hidden} 与通知角标隐藏；
+  AppSidebar 版本号、TrialBadge 试用徽标加 data-visual-mask。
+- 页面从 8 扩到 16：新增 students/scores/talks/attendance/policy/comp/graduate/focus；
+  两档视口 × 深浅两态 = 64 张。
+- 已跑 node scripts/visual-snapshot.mjs --update，基线刷新；visual:check 在后台复跑。

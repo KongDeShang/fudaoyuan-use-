@@ -1,5 +1,5 @@
 // @ts-check
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,6 +19,7 @@ import { inflateSync } from 'node:zlib'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = join(root, 'tests', 'visual-baseline')
+const MANIFEST = join(OUT_DIR, 'manifest.json')
 const UPDATE = process.argv.includes('--update')
 const DEV_ORIGIN = 'http://127.0.0.1:5173'
 const CUSTOM_WIDTH = Number(process.env.VISUAL_WIDTH) || 0
@@ -49,7 +50,16 @@ const PAGES = [
   ['leave', '/#/leave', '.leave-view'],
   ['psych', '/#/psych', '.psych-view'],
   ['settings', '/#/settings', '.settings-view'],
-  ['import-center', '/#/import-center', '.import-center-view']
+  ['import-center', '/#/import-center', '.import-center-view'],
+  // T1-E3：把日常最常用的 8 个列表页也纳入浅色/深色基线
+  ['students', '/#/students', '.students-view'],
+  ['scores', '/#/scores', '.scores-view'],
+  ['talks', '/#/talks', '.talks-view'],
+  ['attendance', '/#/attendance', '.attendance-view'],
+  ['policy', '/#/policy', '.policy-view'],
+  ['comp', '/#/comp', '.comp-view'],
+  ['graduate', '/#/graduate', '.graduate-view'],
+  ['focus', '/#/focus', '.focus-view']
 ]
 const THEMES = ['light', 'dark']
 /** 单个像素各通道允许的误差；超过它才算"这一像素变了" */
@@ -353,7 +363,7 @@ async function main() {
         await passStartupGate()
         await waitGone('.boot', 15000)
         // 关掉动画与过渡：截图只对"静态成品"，不对某一帧动画 —— 否则同页两次截图都不同
-        await evalJs(`(() => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}'; document.head.appendChild(s); return true })()`)
+        await evalJs(`(() => { const s = document.createElement('style'); s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}[data-visual-mask]{visibility:hidden!important}.notify-badge .el-badge__content{visibility:hidden!important}'; document.head.appendChild(s); return true })()`)
         /**
          * 等字体与图片都就位再截。
          *
@@ -391,6 +401,16 @@ async function main() {
   try { rmSync(profile, { recursive: true, force: true }) } catch (_) {}
 
   mkdirSync(OUT_DIR, { recursive: true })
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  let manifest = null
+  try { manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) } catch (_) { /* 首次没有 manifest */ }
+  if (!UPDATE) {
+    if (!manifest) console.warn('[visual] 没有 tests/visual-baseline/manifest.json，建议先跑 --update')
+    else if (manifest.version !== pkg.version) {
+      console.warn('[visual] 基线版本 ' + manifest.version + ' 与 package.json ' + pkg.version + ' 不一致（确认是否要刷新基线）')
+    }
+  }
+
   const changed = []
   for (const r of results) {
     const name = `${r.pageName}-${r.theme}${r.suffix}.png`
@@ -409,7 +429,17 @@ async function main() {
   }
 
   if (UPDATE) {
-    console.log('══ 基线已刷新 ══')
+    let commit = ''
+    try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root }).toString().trim() } catch (_) { /* 非 git 工作区 */ }
+    writeFileSync(MANIFEST, JSON.stringify({
+      version: pkg.version,
+      commit,
+      capturedAt: new Date().toISOString(),
+      pages: PAGES.map((p) => p[0]),
+      viewports: VIEWPORTS.map((v) => v.width + 'x' + v.height),
+      themes: THEMES
+    }, null, 2) + '\n')
+    console.log('══ 基线已刷新（manifest 已更新）══')
   } else if (changed.length) {
     console.error('✗ 这些页面的渲染与基线不一致：', changed.join('、'))
     console.error('   确属有意改动时，跑 node scripts/visual-snapshot.mjs --update 刷新基线')

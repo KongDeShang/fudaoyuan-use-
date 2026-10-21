@@ -133,7 +133,7 @@
         </el-icon>
       </button>
       <transition name="slide-fade">
-        <div v-show="!collapsed" class="version">v{{ appVersion }}</div>
+        <div v-show="!collapsed" class="version" data-visual-mask>v{{ appVersion }}</div>
       </transition>
     </div>
   </el-aside>

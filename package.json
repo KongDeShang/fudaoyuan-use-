@@ -41,6 +41,7 @@
         "smoke": "node scripts/smoke-electron.mjs",
         "bench:ux": "vite-node scripts/ux-benchmark.mjs",
         "visual:check": "node scripts/visual-snapshot.mjs",
+        "visual:update": "node scripts/visual-snapshot.mjs --update",
         "verify": "npm run lint && npm run typecheck && npm run typecheck:strict && npm run test:run && npm run build && npm run check:bundle",
         "electron:build:alt": "vite build && electron-builder --config electron-builder.rebuild.yml",
         "typecheck:strict": "node scripts/strict-ratchet.mjs",
