@@ -64,3 +64,14 @@
   - 故障注入：put 失败时 meta 不变，回读仍是上一版。
 - 全量 383 文件 / **5662 用例**；lint / typecheck / strict / verify / playwright 5 通过。
 - 下一步：C3 体检页歧义处理/报告导出；C6 决策备忘；T3-B6/B7；T2-A1/A2/A3。
+## T3-C6 · 数据底座决策备忘（待签字）
+
+- 新增 docs/decisions/2026Q4-data-store-options.md：
+  - 现状：v2 按集合 IDB + studentId + 备份/回滚；
+  - 三个候选：记录级 store（6–8 人周，高风险）、SQLite（8–12 人周，高风险 + 安全前置）、LAN sync（10–16 人周起，很高风险）；
+  - 建议 G1：本周期 A/B/C 全部暂缓，保持 v2；
+  - 触发重新评估的条件：≥10000 条/P95>2s、整集合卡死、多机协作、签名/加密/隐私政策完成；
+  - 待签字确认项。
+- docs/README.md 增加“待确认决策备忘”入口。
+- check-docs 通过（相对链接可解析）。
+- 下一步：T3-B6 ai-core 边界、T3-B7 strict 提升、T2-A1/A2/A3。
