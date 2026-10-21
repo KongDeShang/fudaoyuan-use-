@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
  * .vue 在这个测试环境里没有 DOM 可挂（environment: 'node'），所以读源码。
  */
 
-const read = (p) => readFileSync(new URL(`../src/renderer/src/${p}`, import.meta.url), 'utf8')
+const read = (p) => readFileSync(new URL(`../../src/renderer/src/${p}`, import.meta.url), 'utf8')
 
 const discipline = read('views/Discipline.vue')
 const focus = read('views/Focus.vue')

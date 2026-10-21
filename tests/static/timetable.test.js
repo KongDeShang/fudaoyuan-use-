@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
  * 下拉，它们必须走 `currentTermOf`（设置里填的 → 数据里最新的 → ''）——
  * 少了它，设置里没填当前学期的机器上那几处会**整个空掉**。
  */
-const read = (p) => readFileSync(new URL(`../src/renderer/src/${p}`, import.meta.url), 'utf8')
+const read = (p) => readFileSync(new URL(`../../src/renderer/src/${p}`, import.meta.url), 'utf8')
 const timetable = read('views/Timetable.vue')
 
 function stripComments(src) {

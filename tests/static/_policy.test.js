@@ -9,7 +9,7 @@ const allowPath = join(root, 'tests', 'static', 'legacy-allowlist.json')
 
 // T1-A2 的硬上限：只允许缩小，不允许调高。
 // 迁移/删除后跑 node scripts/static-guard-audit.mjs --update 缩小清单与预算。
-const HARD_CAP = 55
+const HARD_CAP = 30
 
 describe('静态守卫政策（T1-A2）', () => {
   const allow = JSON.parse(readFileSync(allowPath, 'utf8'))

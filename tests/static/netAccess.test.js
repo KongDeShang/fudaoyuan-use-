@@ -67,7 +67,7 @@ function fakeApi(state = { enabled: false, persisted: true }) {
 async function load(api) {
   vi.resetModules()
   globalThis.window = api === null ? {} : { electronAPI: api }
-  return await import('../src/renderer/src/utils/netAccess.js')
+  return await import('../../src/renderer/src/utils/netAccess.js')
 }
 
 beforeEach(() => {
@@ -191,7 +191,7 @@ describe('弹窗正文的形状：必须交 VNode，不能交渲染函数', () =
   })
 
   it('源码里不许再把函数当 message 交出去（这次踩的就是它，长的完全正常）', () => {
-    const src = readFileSync(new URL('../src/renderer/src/utils/netAccess.js', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('../../src/renderer/src/utils/netAccess.js', import.meta.url), 'utf8')
     expect(src).toMatch(/ElMessageBox\.confirm\(\s*\n?\s*netGuardMessage\(/)
     expect(src).not.toMatch(/ElMessageBox\.confirm\(\s*\(?\s*\w*\s*\)?\s*=>/)
   })

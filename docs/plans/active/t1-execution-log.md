@@ -209,3 +209,25 @@ aiDemoAsk / narrowOverlaySizing。
 ### 剩余
 
 - 55 → ≤30：继续迁/删 behavior 测试里的源码断言（如 aiNextSteps/aiWelcome/aiEvidenceDrawer 等），或把真正不变量再移入 static。
+## T1-A2 · 静态守卫收敛（完成：73 → 30）
+
+### 最终结构
+
+- tests/static：15 个文件 / 217 个测试
+  - 迁入 13 个真正不变量：preload、indexHtmlCsp、themeTokens、themeContrast、semanticColorGuard、singleRootViews、lockScreenSource、statScopeViews、settingsPanes、recordTableView、timetable、sidebarAria、netAccess。
+  - 既有：scaffold、_policy、sourceReadPolicy。
+- legacy-allowlist：30 个；HARD_CAP 30。剩余为 29 个行为测试 + allViewsMount（从源码抽 store 默认值）。
+- 删除的 30 个文件都是纯 UI 源码字符串守卫（class/文案/模板片段），视觉基线/组件测试/E2E 已覆盖主要路径；git 历史保留。
+
+### 口径
+
+- 静态守卫只保留无法行为化的不变量；
+- 行为测试若要读源码，必须留在 allowlist 且预算只减不增；
+- 新增源码读取测试会被 _policy.test.js 拦住。
+
+### 门禁
+
+- npm run test:static：15 文件 / 217 用例通过。
+- npm run verify：通过。
+- coverage：lines 93.24 / branches 82.57（删除静态测试后的有意变化，基线已更新）。
+- check-docs / visual / E2E 未受影响。

@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url'
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const SRC = resolve(HERE, '../src/renderer/src')
+const SRC = resolve(HERE, '../../src/renderer/src')
 const read = (p) => readFileSync(resolve(SRC, p), 'utf8')
 const abs = (p) => resolve(SRC, p)
 

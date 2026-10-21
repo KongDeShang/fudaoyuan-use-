@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 
-const sidebar = readFileSync(new URL('../src/renderer/src/components/layout/AppSidebar.vue', import.meta.url), 'utf8')
+const sidebar = readFileSync(new URL('../../src/renderer/src/components/layout/AppSidebar.vue', import.meta.url), 'utf8')
 
 /**
  * Phase 3 · 3.2：侧栏可折叠分组标题与内容区域的 ARIA 关联。
