@@ -84,3 +84,14 @@
 - 测试替身同时解析 slices/system.js（loading 等系统默认值）。
 - 门禁：lint / 5647 tests / verify / playwright 5 / strict 棘轮通过。
 - 下一步：lifecycle slice（markDirty/flush/init/save）与 actions slice，目标 ≤250 行。
+## T2-B5 · 生命周期 slice（part 3）
+
+- 新增 stores/lifecycle.js（274 行）：
+  createLifecycle({ refs, persistence, getSnapshot, state })；
+  markDirty / markRestored / flushNow / initStore / doInitStore /
+  saveNow / destroyStorage / retryMigration / canonicalPart。
+- 迁入：脏标记、写入防抖、装载与迁移、迁移回写、恢复出厂、重试迁移。
+- appStore.js：630 → **351 行**；只保留 slice 组合、actions、返回 API。
+- 修正 refs 映射：comp_awards / comp_works（不再用 compAwards/compWorks）。
+- 门禁：lint / 5647 tests / verify / playwright 5 / strict 棘轮通过（316 文件，71 干净）。
+- 下一步：actions slice（restoreDeleted / restoreImport / addLog），目标 ≤250 行。

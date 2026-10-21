@@ -9,16 +9,14 @@
 import { defineStore } from 'pinia'
 import { computed } from 'vue'
 import { pruneLogs } from '../utils/operationLog'
-import { migrateLoadedData } from '../utils/dataMigration'
 import { undoImportMerge } from '../utils/studentImport'
-import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBackup'
 import { removeUnusedCustomFields } from '../utils/studentCustomFields'
-import { sortStudentsByNo } from '../utils/studentSort'
 import { createPersistence } from './persistence/store'
 import { createRecordSlices } from './slices/records'
 import { createStudentSlice } from './slices/students'
 import { createSystemSlice } from './slices/system'
 import { createSnapshot } from './snapshot'
+import { createLifecycle } from './lifecycle'
 
 let persistenceRef = null
 
@@ -34,9 +32,6 @@ export const useAppStore = defineStore('app', () => {
     graduate, alumni, policy, feedSources, feedItems, workSummaries
   } = createRecordSlices()
 
-  const studentSlice = createStudentSlice({ students, alumni, markDirty })
-  const { studentNames, classList } = studentSlice
-
   const {
     settings, custom, seatPlan, logs, conversations, drafts,
     profileRequest, profileSection, globalProfileId, classFocus,
@@ -47,272 +42,6 @@ export const useAppStore = defineStore('app', () => {
     migrationResult.value && migrationResult.value.ok === false ? migrationResult.value.error || '' : ''
   )
 
-  // 写入合并：脏标记集合
-  const pendingParts = new Set()
-  let flushTimer = null
-  let studentFlushTimer = null
-  // initStore 的在途 Promise（见 initStore 的说明）
-  let _initPromise = null
-
-
-  /**
-   * 立即写入的集合（不参与写入合并）。**只有 settings**。
-   *
-   * logs 原先也在这里（评审 2.4 移出）：操作日志是高频写入 —— 一次导入可能连着记
-   * 十几条，每条都立刻走一次完整落盘（净化 + 写 IDB + 写降级副本）。移出之后它们由
-   * 同一个 0ms 防抖合并成一次写入。**审计语义不变**：flushNow 仍是下一个 tick 就跑，
-   * 不是"攒一会儿再写"。
-   */
-  const SAVE_SYNC_PARTS = new Set(['settings'])
-
-  /**
-   * 脏标记的键必须与 `getSnapshot()` 的键**同源**，否则 `saveToStorage` 里
-   * `clean[part]` 取到 undefined，等于这次改动根本没写进去。
-   *
-   * 历史上有两套写法并存：store 导出了 camelCase 别名（`compAwards`），
-   * 而快照与备份用的是下划线（`comp_awards`）。学生档案抽屉与数据体检按
-   * `section.key` 标脏，传的是 camelCase —— 于是**从这两个入口录的科创获奖/
-   * 科创成果，界面显示正常、重启后消失**。科创页自己录的反而没事，因为
-   * `Comp.vue` 的 useCrud 用的是下划线。行为不一致，所以很难被发现。
-   *
-   * 在入口处统一归一化，比要求二十多个调用点各自写对更可靠。
-   */
-  const PART_ALIAS = { compAwards: 'comp_awards', compWorks: 'comp_works' }
-  const canonicalPart = (part) => PART_ALIAS[part] || part
-
-  /**
-   * 标记某部分数据为脏
-   */
-  function markDirty(part) {
-    const key = canonicalPart(part)
-    if (key === 'students' || key === 'alumni') {
-      const target = key === 'students' ? students : alumni
-      const sorted = sortStudentsByNo(target.value)
-      if (sorted.some((student, i) => student !== target.value[i])) target.value = sorted
-    }
-    pendingParts.add(key)
-    dataRevision.value++
-    if (SAVE_SYNC_PARTS.has(key)) {
-      flushNow()
-    } else if (key === 'students') {
-      // students 专用 300ms 防抖
-      clearTimeout(studentFlushTimer)
-      studentFlushTimer = setTimeout(flushNow, 300)
-    } else if (!flushTimer) {
-      flushTimer = setTimeout(flushNow, 0)
-    }
-  }
-
-  /**
-   * 立即冲刷所有脏数据到持久化层
-   *
-   * ⚠️ 选项**只写一条 `@param`**。原先这里写了两条（一条 `{Object} [options]`
-   * 加一条 `{boolean} [options.strict]`，后来又补了一条内联形状），
-   * 结果 TS 采用前一条、只认到 `strict`，`base` 就成了"不存在的属性"。
-   * 这条规矩与其它文件里踩过的那几次是同一个：**一个参数只对应一条 `@param`**。
-   *
-   * @param {{strict?:boolean, base?:object|null, forceLs?:boolean}} [options]
-   *   forceLs：绕过降级副本的 60s 节流，这次一定把副本也落一份（saveNow 用）。
-   *   strict：写入失败时是否把错误抛给调用方。默认不抛 ——
-   *   `markDirty` 的防抖回调、`beforeunload` 的 `saveNow` 都是"发射即忘"，
-   *   没人接这个 Promise，抛出去只会变成 unhandledrejection；
-   *   但导入备份 / 恢复出厂必须抛：它们要向用户报"成功"，而以前无论写没写进去
-   *   都报成功（`saveToStorage` 内部吞掉错误、永不 reject），于是出现
-   *   「导入成功，共恢复 N 名学生」→ 重启后数据全丢。
-   *   base：合并底稿。默认由 saveToStorage 自己在主库与降级副本之间挑；
-   *   只有「刚整体改写过这份数据」的场景才从外面传进来
-   *   （见 persistMigratedData），那时调用方手里那份才是权威。
-   *
-   * @returns {Promise<void>}
-   */
-  function flushNow({ strict = false, base = null, forceLs = false } = {}) {
-    clearTimeout(flushTimer)
-    clearTimeout(studentFlushTimer)
-    flushTimer = null
-    studentFlushTimer = null
-    if (pendingParts.size === 0) return Promise.resolve()
-
-    const parts = [...pendingParts]
-    pendingParts.clear()
-
-    return persistence.save(parts, { base, forceLs }).then(
-      () => {
-        saveError.value = ''
-      },
-      (error) => {
-        console.error('[持久化] 写入失败：', error)
-        // 重新标记失败的部分，下次 flush 会再试一遍。
-        // （以前这段是死代码：saveToStorage 永不 reject，所以永远走不到这里，
-        //   而失败的 part 已经从 pendingParts 里被摘掉，就再也不会重试了。）
-        parts.forEach(p => pendingParts.add(p))
-        saveError.value = error.message || String(error)
-        if (strict) throw error
-      }
-    )
-  }
-
-  /**
-   * 从持久化层加载所有数据
-   *
-   * 用**在途 Promise** 而不是 `dbReady` 做并发守卫：`dbReady` 要等整个加载
-   * 结束才置位，而 `App.vue` 与 `Home.vue` 的 onMounted 都在这之前触发，
-   * 于是两次 `initStore()` 会同时跑两遍读盘，各拿一份快照、谁后返回谁覆盖。
-   * 期间发生的编辑会被后返回的那次整体抹掉。这里让第二次调用直接复用第一次的 Promise。
-   */
-  function initStore() {
-    if (_initPromise) return _initPromise
-    const pending = doInitStore().catch((error) => {
-      // 装载失败的信息走 dbError —— 界面上有提示条会显示它。
-      // 这里**不向调用方抛**：调用点是 App.vue / Home.vue 的 onMounted，
-      // 抛出去只会变成一个没人接的 unhandledrejection，用户什么也看不到。
-      console.error('[启动] 数据装载失败：', error)
-      // 清掉在途缓存，让后续调用能重试，而不是把一个失败的 Promise 永久钉住
-      if (_initPromise === pending) _initPromise = null
-    })
-    _initPromise = pending
-    return pending
-  }
-
-  /**
-   * 迁移前的备份钩子（批次五 · 7c；落点在评审 0.4 换过）。
-   *
-   * 落点由 utils/migrationBackup.js 决定：**首选 IndexedDB**，写不进去才退回
-   * localStorage。原先只写 localStorage 的一个键，而那个键的配额只有约 5MB ——
-   * 留底是一整份库（几百名学生，照片还是 base64）根本装不下，于是
-   * 「写留底失败 → 按契约③中止迁移」成了一条死路：用户永远升不了级。
-   *
-   * **写不成就抛**：没有退路就不动数据（契约③）。这份快照是原样的旧数据，
-   * 出问题时可以取证、可以人工恢复。
-   */
-  async function snapshotBeforeMigration({ data, from, to, steps }) {
-    await writeMigrationBackup({ data, from, to, steps })
-  }
-
-  /**
-   * 迁移成功后**整体回写**。
-   *
-   * 为什么不是"标脏改过的那几个集合"：迁移改的是**形状**，可能落在任何一个
-   * 集合上，而调用方拿不到"改了哪些"的答案（升级函数是黑盒）。所以直接往
-   * 唯一的写入漏斗里塞进全部键再冲刷一次 —— 走的仍是平时那条路
-   * （合并 → 未知键会被点名 → 两级都写失败会抛）。
-   *
-   * 不逐键调 markDirty：它在 SAVE_SYNC_PARTS 上会**立刻**冲刷，
-   * 那就把"一次整体写入"拆成了几十次单字段写入。
-   *
-   * @param {object} migratedRoot 迁移函数给出的**整份**数据（r.data）。
-   *   必须把它当合并底稿，而不是让 saveToStorage 去读库里的旧 blob：
-   *   升级函数**删掉**的根级键（v1 的 `compAwards`）不属于任何一个 part，
-   *   只靠"把 parts 合并进旧 blob"永远删不掉 —— 结果是库里同时躺着
-   *   `compAwards` 和 `comp_awards` 两份，一份是没迁完的残影。
-   *   迁移给出的是完整数据，用它当底稿才是"迁移结果即库内容"。
-   *   （探针先发现的：只改底稿挑选方式时，旧的驼峰键就留在库里了。）
-   */
-  function persistMigratedData(migratedRoot) {
-    for (const key of Object.keys(getSnapshot())) pendingParts.add(canonicalPart(key))
-    dataRevision.value++
-    return flushNow({ base: migratedRoot })
-  }
-
-  async function doInitStore() {
-    loading.value = true
-    try {
-      let data = await persistence.load()
-      let migrated = false
-      if (data) {
-        // 数据结构迁移：**在读出来之后、赋给 store 之前**跑，这里是唯一一处
-        // 同时拿得到"磁盘上那份原样数据"和"还没有被界面碰过的 store"的位置。
-        // 失败时不抛（抛出去只是没人接的 unhandledrejection），把原因交给界面。
-        const r = await migrateLoadedData(data, { backup: snapshotBeforeMigration })
-        // `data` 只对迁移流程本身有用，不进响应式状态（见 migrationResult 的说明）
-        const result = { ...r }
-        delete result.data
-        migrationResult.value = { ...result, at: Date.now() }
-        if (r.ok) {
-          data = r.data
-          migrated = r.changed
-        }
-        // 失败时 r.data 为 null，含义是"用你手里那份"，不是"数据没了"：
-        // 迁移全程在副本上做，磁盘与内存里的原数据都完好 —— 所以 `data` 保持不动。
-      } else {
-        // 全新安装：没有数据就没有"旧结构"可言。清掉上一次的结果，
-        // 免得"还没建库"时设置页显示的是上一次启动的结论。
-        migrationResult.value = null
-      }
-
-      // 留底概况先读进模块缓存（**异步**，但设置页用同步 getter 取它）：
-      // 不先读的话，设置页那张卡会因为「还不知道有没有留底」而晚一拍才出现。
-      // 读失败不影响启动 —— 设置页自己还会再读一次。
-      try { await primeMigrationBackup() } catch (_) { /* 缓存读不到就交给设置页 */ }
-      if (data) {
-        students.value = data.students || []
-        attendance.value = data.attendance || []
-        dorm.value = data.dorm || []
-        leave.value = data.leave || []
-        pcontact.value = data.pcontact || []
-        stay.value = data.stay || []
-        discipline.value = data.discipline || []
-        warnhelp.value = data.warnhelp || []
-        courses.value = data.courses || []
-        scores.value = data.scores || []
-        zongce.value = data.zongce || []
-        timetable.value = data.timetable || []
-        finance.value = data.finance || []
-        honor.value = data.honor || []
-        comp.value = data.comp || []
-        compAwards.value = data.comp_awards || []
-        compWorks.value = data.comp_works || []
-        party.value = data.party || []
-        org.value = data.org || []
-        focus.value = data.focus || []
-        psych.value = data.psych || []
-        meeting.value = data.meeting || []
-        safety.value = data.safety || []
-        tasks.value = data.tasks || []
-        talks.value = data.talks || []
-        node.value = data.node || []
-        graduate.value = data.graduate || []
-        alumni.value = data.alumni || []
-        policy.value = data.policy || []
-        feedSources.value = data.feedSources || []
-        feedItems.value = data.feedItems || []
-        settings.value = data.settings || {}
-        custom.value = data.custom || {}
-        seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
-        // 装载时顺手裁一次（批次四 · 4A）：保留天数可能已经变小，
-        // 或者这份库是几个月前导进来的。只裁内存里的这份 —— 真正的落盘
-        // 要等下一次 markDirty('logs')，免得每次启动都写一次磁盘。
-        logs.value = pruneLogs(data.logs || [], {
-          retentionDays: (data.settings || {}).logsRetentionDays
-        })
-        conversations.value = data.conversations || []
-        drafts.value = data.drafts || []
-        workSummaries.value = data.workSummaries || []
-      }
-      students.value = sortStudentsByNo(students.value)
-      alumni.value = sortStudentsByNo(alumni.value)
-      dbReady.value = true
-      // 迁移结果必须当场落盘：版本号跟着 settings 一起写下去，下次启动才不会再跑一遍。
-      // 写失败由 saveError 那条通道如实报出来（"数据未能保存"），这里不吞也不重复报。
-      if (migrated) await persistMigratedData(data).catch(() => {})
-    } catch (error) {
-      dbError.value = error.message || String(error)
-      // 抛给 initStore 的 catch 去处理（清缓存、允许重试）
-      throw error
-    } finally {
-      loading.value = false
-    }
-  }
-
-  /**
-   * 立即保存（用于 beforeunload / visibilitychange）
-   * @returns {Promise<void>}
-   */
-  function saveNow() {
-    // F1：关窗前这次强制把降级副本也落一份 —— 平时副本 60s 才同步一次，
-    // 不强制的话"关掉再打开"窗口里改的东西在副本里可能还停在 59 秒前。
-    return flushNow({ forceLs: true })
-  }
-
   const SNAPSHOT_REFS = {
     students, attendance, dorm, leave, pcontact, stay, discipline, warnhelp,
     courses, scores, zongce, timetable, finance, honor, comp,
@@ -322,13 +51,11 @@ export const useAppStore = defineStore('app', () => {
     settings, custom, seatPlan, logs, conversations, drafts, workSummaries
   }
 
+  let lifecycle = null
   const { getSnapshot, restoreFromSnapshot } = createSnapshot({
     refs: SNAPSHOT_REFS,
-    flushNow,
-    markRestored: (parts) => {
-      parts.forEach(p => pendingParts.add(p))
-      dataRevision.value++
-    }
+    flushNow: (...args) => lifecycle.flushNow(...args),
+    markRestored: (parts) => lifecycle.markRestored(parts)
   })
 
   const persistence = createPersistence({
@@ -337,33 +64,16 @@ export const useAppStore = defineStore('app', () => {
   })
   persistenceRef = persistence
 
-  /**
-   * 销毁本地存储（恢复出厂 / 彻底清除）
-   *
-   * 三步缺一不可，否则数据会"删不掉"：
-   *   1. 取消挂起的写入 —— 否则删除完成后，挂起的 flush 会把数据重新写回去
-   *   2. 关闭常开连接   —— 否则 deleteDatabase 会被永久 blocked（没有 onblocked 兜底）
-   *   3. 删除**正确的**库名 —— 历史 bug：删的是 'edu-workbench'，而真实数据在 'edu-workbench-store'
-   *
-   * @param {Object}  [options]
-   * @param {boolean} [options.clearAll=false] true 时连深浅偏好等全部 localStorage 一起清（恢复出厂语义）
-   */
-  async function destroyStorage({ clearAll = false } = {}) {
-    // 0. 作废所有在途写入
-    //
-    // 这一步才是"删不掉数据"的真正关键。只清 pendingParts 与 flushTimer
-    // 不够 —— 它们拦得住**还没开始**的写入，拦不住一个已经跑进
-    // `saveToStorage`、正卡在 `await idbLoad()` 里的写入。那一个随后会
-    // `idbSave`（把刚删掉的库重新建出来）并 `localStorage.setItem`，
-    // 于是恢复出厂 + reload 之后，学生数据又回来了。
-    persistence.invalidate()
-    pendingParts.clear()
-    clearTimeout(flushTimer)
-    clearTimeout(studentFlushTimer)
-    flushTimer = null
-    studentFlushTimer = null
-    await persistence.destroyStorage({ clearAll })
-  }
+  lifecycle = createLifecycle({
+    refs: SNAPSHOT_REFS,
+    persistence,
+    getSnapshot,
+    state: { dbReady, dbError, saveError, migrationResult, loading, dataRevision }
+  })
+  const { markDirty, flushNow, initStore, saveNow, destroyStorage, retryMigration, canonicalPart } = lifecycle
+
+  const studentSlice = createStudentSlice({ students, alumni, markDirty })
+  const { studentNames, classList } = studentSlice
 
   const DATA_REFS = SNAPSHOT_REFS
 
@@ -566,7 +276,7 @@ export const useAppStore = defineStore('app', () => {
     classList,
     studentNames,
     // 方法
-    markDirty, flushNow, saveNow, initStore,
+    markDirty, flushNow, saveNow, initStore, retryMigration,
     getSnapshot, restoreFromSnapshot, addLog, restoreDeleted, restoreImport, destroyStorage,
 
     studentLabel: studentSlice.studentLabel,
@@ -603,22 +313,6 @@ export const useAppStore = defineStore('app', () => {
     openGlobalProfile(studentId, section) {
       if (section) profileSection.value = section
       globalProfileId.value = studentId
-    },
-
-    /**
-     * 重跑一次数据结构迁移（批次五 · 7c）。
-     *
-     * 用于失败后的「重试」：把在途 Promise 清掉，让 initStore 从磁盘重新读一遍
-     * 再迁一次。之所以敢重来，是因为失败的迁移**没有动过任何数据**（见
-     * utils/dataMigration.js 的契约①）—— 重试不是"再来一次碰运气"，
-     * 而是"条件变了（比如腾出了磁盘空间、插上了 U 盘）再走一遍同样的判定"。
-     *
-     * 注意它会重新装载整个 store：调用点（App.vue 的提示条）是在启动失败态下，
-     * 此时界面上没有可丢失的编辑。
-     */
-    retryMigration() {
-      _initPromise = null
-      return initStore()
     },
 
     graduateStudents: studentSlice.graduateStudents
