@@ -23,10 +23,10 @@ ADR 记录“我们为什么这样做”，而不是“代码怎么写”。一�
 | 编号 | 标题 | 状态 | 备注 |
 |---|---|---|---|
 | 0000 | 模板 | — | 复制后改编号 |
-| 0001 | 本地优先存储 | 待写（T1-E1） | IndexedDB + localStorage 降级 |
-| 0002 | 规则层先行，模型只做叙述 | 待写（T1-E1） | answer.js / writeConfirm.js |
-| 0003 | 离线激活码与设备绑定 | 待写（T1-E1） | license.js |
-| 0004 | 档位与功能门控 | 待写（T1-E1） | featureFlags.js |
+| 0001 | [本地优先存储](0001-local-first-storage.md) | 已接受 | IndexedDB + localStorage 降级 |
+| 0002 | [规则层先行，模型只做叙述](0002-rule-first-ai.md) | 已接受 | answer.js / writeConfirm.js |
+| 0003 | [离线激活码与设备绑定](0003-offline-license.md) | 已接受 | license.js |
+| 0004 | [档位与功能门控](0004-tiering-and-gating.md) | 已接受 | featureFlags.js |
 | 0005 | 测试策略与静态守卫边界 | 待写（T1-A2） | tests/static 政策 |
 | 0006 | 数据模型 v2：studentId 与按集合存储 | 待写（T3） | 迁移与回滚 |
 | 0007 | 代码签名与更新链路 | 待写（另立 P0） | 不在本计划 |

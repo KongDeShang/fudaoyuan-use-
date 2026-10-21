@@ -104,3 +104,10 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - scripts/check-docs.mjs：根目录再出现计划文件从“警告”改为“失败”。
 - CHANGELOG Unreleased 记录归档。
 - 门禁：npm run check:docs 通过（根目录计划 0）。
+## T1-E1 · ADR 首批（完成）
+
+- docs/adr/0001-local-first-storage.md：IndexedDB + localStorage 降级、备份加密、迁移留底。
+- docs/adr/0002-rule-first-ai.md：规则层算数、模型只叙述、数字白名单、写确认。
+- docs/adr/0003-offline-license.md：RSA-SHA256 激活码、主进程权威、设备绑定、吊销。
+- docs/adr/0004-tiering-and-gating.md：单一 featureFlags、档位后缀、降级策略；注明 pro/flagship 待实现。
+- docs/adr/README.md 索引更新为“已接受”。
