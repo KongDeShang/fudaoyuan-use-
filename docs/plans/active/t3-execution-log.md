@@ -19,3 +19,20 @@
 - 说明：迁移前备份沿用 dataMigration/migrationBackup；studentId 回填本身是幂等安全写，
   写后校验由 auditStudentRelations + DataCheckPanel 重新体检承担。
 - 下一步：C2 写入路径强制 ID 审计；C3 体检页导出报告；C4 按集合 IDB。
+## T3-C2 · 写入路径唯一 studentId（part 1）
+
+- 新增 utils/studentRelation.js：
+  resolveStudent(name, students) → valid / missing / ambiguous；
+  studentTarget(store, name) 统一写路径入口。
+- EditorModal.resolveIdKeys 改用 resolveStudent：
+  - 唯一命中 → 写 studentId；
+  - 同名多命中 → 阻止提交并提示先确认具体学生；
+  - 找不到 → 仍允许手输姓名（id 留空）。
+- writeOps 的 validate / diff / apply 全部改为唯一解析：
+  - 同名学生不再取 find 第一条；
+  - talks/attendance 及其他学生关联集合统一拒绝歧义；
+  - 落库记录写唯一 studentId。
+- 测试：studentRelation 4 条；writeOps 新增同名拒绝用例；全量 382 文件 / 5656 用例。
+- strict：studentRelation 加入 ts-check，棘轮 71 → 72。
+- 门禁：lint / typecheck / test / verify / playwright 5 通过（verify 在 strict 更新后复跑）。
+- 下一步：C2 剩余 import / 批量录入路径；C3 体检页歧义处理；C4 按集合 IDB。

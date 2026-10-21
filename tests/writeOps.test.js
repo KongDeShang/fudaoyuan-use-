@@ -112,6 +112,15 @@ describe('writeOps.validateWrite', () => {
     expect(r.reason).toContain('不在档案里')
   })
 
+  it('同名学生拒绝，不猜第一个', () => {
+    const dup = makeStore()
+    dup.students = [...dup.students, { ...dup.students[0], id: 's1-copy' }]
+    const plan = { tool: 'createAttendance', params: { studentName: '张伟', type: '请假', date: '2026-10-03' } }
+    const r = validateWrite(dup, plan)
+    expect(r.ok).toBe(false)
+    expect(r.reason).toContain('同名')
+  })
+
   it('select 值域越界拒绝', () => {
     const plan = { tool: 'createAttendance', params: { studentName: '张伟', type: '旷工', date: '2026-10-03' } }
     const r = validateWrite(store, plan)

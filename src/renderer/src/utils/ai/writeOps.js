@@ -31,6 +31,7 @@ import { uid, today } from '../dates'
 import { normalizeTalk } from '../normalize/talk'
 import { normalizeTask } from '../normalize/task'
 import { WRITE_TOOLS, WRITE_FIELD_WHITELIST, collectionWritable } from './writeTools'
+import { resolveStudent } from '../studentRelation'
 
 /* ────────────────────────── ① 校验 ────────────────────────── */
 
@@ -78,8 +79,14 @@ export function validateWrite(store, plan) {
   //    任务 1 扩展后：honor/finance/leave/stay/pcontact/discipline/focus 同样按姓名关联
   if (['talks', 'attendance', 'students', 'honor', 'finance', 'leave', 'stay', 'pcontact', 'discipline', 'focus'].includes(tool.collection)) {
     const name = params.studentName
-    if (name && !store.students.some(s => String(s.name) === name)) {
-      return { ok: false, reason: `学生「${name}」不在档案里，无法关联记录`, field: 'studentName' }
+    if (name) {
+      const r = resolveStudent(name, store.students || [])
+      if (r.status === 'ambiguous') {
+        return { ok: false, reason: `学生「${name}」有 ${r.count} 位同名，请先在学生档案中确认具体是谁`, field: 'studentName' }
+      }
+      if (r.status === 'missing') {
+        return { ok: false, reason: `学生「${name}」不在档案里，无法关联记录`, field: 'studentName' }
+      }
     }
   }
 
@@ -111,8 +118,9 @@ export function validateWrite(store, plan) {
       if (!params.dorm.dormBuilding && !params.dorm.dormRoom) {
         return { ok: false, reason: '还差「新宿舍」，请补全后再说' }
       }
-      const target = store.students.find(s => String(s.name) === params.studentName)
-      if (!target) return { ok: false, reason: `学生「${params.studentName}」不在档案里`, field: 'studentName' }
+      const r = resolveStudent(params.studentName, store.students || [])
+      if (r.status === 'ambiguous') return { ok: false, reason: `学生「${params.studentName}」有 ${r.count} 位同名，请先在学生档案中确认具体是谁`, field: 'studentName' }
+      if (!r.student) return { ok: false, reason: `学生「${params.studentName}」不在档案里`, field: 'studentName' }
       return { ok: true }
     }
     const fieldKey = params.field
@@ -120,8 +128,9 @@ export function validateWrite(store, plan) {
     if (!ok) {
       return { ok: false, reason: `学生档案暂不支持由 AI 修改「${fieldKey}」这个字段`, field: 'field' }
     }
-    const target = store.students.find(s => String(s.name) === params.studentName)
-    if (!target) return { ok: false, reason: `学生「${params.studentName}」不在档案里`, field: 'studentName' }
+    const r = resolveStudent(params.studentName, store.students || [])
+    if (r.status === 'ambiguous') return { ok: false, reason: `学生「${params.studentName}」有 ${r.count} 位同名，请先在学生档案中确认具体是谁`, field: 'studentName' }
+    if (!r.student) return { ok: false, reason: `学生「${params.studentName}」不在档案里`, field: 'studentName' }
   }
 
   return { ok: true }
@@ -180,8 +189,9 @@ export function diffRecord(store, plan) {
   // 返回集并不一致：build 无条件返回楼号+房号两个键（没提到的补空串 → 清空），
   // 而这里又跳过空值不显示 → 出现"卡上只写改房号、保存却把楼号也清了"。
   // 现在两边共用 build 的输出，字段集不可能再走偏。
-  const target = store.students.find(s => String(s.name) === params.studentName)
-  if (!target) return []
+  const resolved = resolveStudent(params.studentName, store.students || [])
+  if (!resolved.student) return []
+  const target = resolved.student
   const patch = tool.build(store, params)
   const out = []
   for (const [k, v] of Object.entries(patch)) {
@@ -226,8 +236,9 @@ export function applyWrite(store, plan) {
       return { ok: true, recordId: target.id, undo, summary: tool.summary(params) }
     }
     if (tool.collection === 'students') {
-      const target = store.students.find(s => String(s.name) === params.studentName)
-      if (!target) return { ok: false, reason: `学生「${params.studentName}」不在档案里` }
+      const resolved = resolveStudent(params.studentName, store.students || [])
+      if (!resolved.student) return { ok: false, reason: `学生「${params.studentName}」不在档案里，或存在同名需先确认` }
+      const target = resolved.student
       const patch = tool.build(store, params)
       const undo = { collection: 'students', recordId: target.id, patch: {} }
       for (const [k, v] of Object.entries(patch)) {
@@ -241,19 +252,18 @@ export function applyWrite(store, plan) {
 
     // 挂到学生名下的工具（谈话/考勤）：学生必须存在，否则拒绝
     if (tool.collection === 'talks' || tool.collection === 'attendance') {
-      if (!store.students.some(s => String(s.name) === params.studentName)) {
-        return { ok: false, reason: `学生「${params.studentName}」不在档案里` }
-      }
+      const r = resolveStudent(params.studentName, store.students || [])
+      if (!r.student) return { ok: false, reason: `学生「${params.studentName}」不在档案里，或存在同名需先确认` }
     }
 
     const draft = tool.build(store, params)
     let record
     if (tool.collection === 'talks') {
-      record = normalizeTalk({ ...draft, studentName: params.studentName, studentId: (store.students.find(s => String(s.name) === params.studentName) || {}).id || '' })
+      record = normalizeTalk({ ...draft, studentName: params.studentName, studentId: (resolveStudent(params.studentName, store.students || []).student || {}).id || '' })
     } else if (tool.collection === 'tasks') {
       record = normalizeTask({ ...draft, id: uid('task') })
     } else {
-      record = { id: uid('rec'), createdAt: today(), ...draft, studentName: params.studentName, studentId: (store.students.find(s => String(s.name) === params.studentName) || {}).id || '' }
+      record = { id: uid('rec'), createdAt: today(), ...draft, studentName: params.studentName, studentId: (resolveStudent(params.studentName, store.students || []).student || {}).id || '' }
     }
     store[tool.collection].push(record)
     store.markDirty(tool.collection)

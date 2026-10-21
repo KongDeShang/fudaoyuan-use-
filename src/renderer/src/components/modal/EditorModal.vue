@@ -233,6 +233,7 @@ import { splitNames, joinNames, splitTokens, joinTokens } from '../../utils/name
 import { useFormDraft } from '../../utils/useFormDraft'
 import { resetFormTo } from '../../utils/formReset'
 import { sortStudentsByNo } from '../../utils/studentSort'
+import { resolveStudent } from '../../utils/studentRelation'
 import PhotoUpload from '../input/PhotoUpload.vue'
 import FamilyEditor from '../input/FamilyEditor.vue'
 
@@ -520,14 +521,18 @@ function close() {
  * 下一次「新增」，于是新增的空记录挂到上一个人名下。按姓名重算就没有这个残留。
  */
 function resolveIdKeys(payload) {
+  const out = { ...payload }
   for (const field of props.fields) {
     if (!field.idKey) continue
+    const r = resolveStudent(out[field.key], studentOptions.value)
+    if (r.status === 'ambiguous') {
+      return { error: `学生「${out[field.key]}」有 ${r.count} 位同名，请先在学生档案中确认具体是谁` }
+    }
     // 手输的名字（转专业、还没建档的新生）匹配不到人，写空 —— 宁可没有关联，
     // 也不要指着一个不相干的学生
-    const matched = studentOptions.value.find(s => s.name === payload[field.key])
-    payload[field.idKey] = matched ? matched.id : ''
+    out[field.idKey] = r.student ? r.student.id : ''
   }
-  return payload
+  return { payload: out }
 }
 
 async function onSubmit() {
@@ -544,7 +549,12 @@ async function onSubmit() {
     return
   }
   try {
-    emit('submit', resolveIdKeys({ ...formData }))
+    const resolved = resolveIdKeys({ ...formData })
+    if (resolved.error) {
+      ElMessage.error(resolved.error)
+      return
+    }
+    emit('submit', resolved.payload)
     draftClear()
     visible.value = false
   } finally {
