@@ -88,6 +88,54 @@
         </div>
       </div>
 
+
+      <!-- T3-C3：同名歧义逐条选人；无主记录给栏目入口，不再只报一个总数 -->
+      <el-card
+        v-if="relationPlan.ambiguousTotal || relationPlan.orphanTotal"
+        shadow="never"
+        class="health-card health-relations"
+      >
+        <template #header>
+          <div class="card-head">
+            <span class="card-title">关联预检</span>
+            <span class="card-badge badge--warn">
+              同名 {{ relationPlan.ambiguousTotal }} · 无主 {{ relationPlan.orphanTotal }}
+            </span>
+          </div>
+        </template>
+        <div v-if="ambiguousRows.length" class="relation-list">
+          <div class="relation-list__title">同名记录：按学生选择后绑定</div>
+          <div v-for="a in ambiguousRows" :key="ambiguityKey(a)" class="relation-row">
+            <span class="relation-row__label">
+              {{ collectionLabel(a.collection) }} · {{ a.name }} · 记录 {{ a.recordId }}
+            </span>
+            <el-select
+              :model-value="choiceFor(a)"
+              size="small"
+              filterable
+              placeholder="选择同名中的学生"
+              style="width: 220px"
+              @update:model-value="v => ambiguousChoices[ambiguityKey(a)] = v"
+            >
+              <el-option
+                v-for="s in candidatesForName(a.name)"
+                :key="s.id"
+                :label="s.name + (s.class ? ' · ' + s.class : '')"
+                :value="String(s.id)"
+              />
+            </el-select>
+            <el-button size="small" type="primary" plain @click="bindAmbiguous(a)">绑定</el-button>
+          </div>
+          <div v-if="relationPlan.ambiguousTotal > ambiguousRows.length" class="relation-hint">
+            仅列前 {{ ambiguousRows.length }} 条；其余 {{ relationPlan.ambiguousTotal - ambiguousRows.length }} 条见“导出问题清单”。
+          </div>
+        </div>
+        <div v-if="relationPlan.orphanTotal" class="relation-orphans">
+          <span>无主记录 {{ relationPlan.orphanTotal }} 条：姓名找不到对应学生，需到栏目里核对。</span>
+          <el-button v-if="firstOrphan" size="small" text @click="goCollection(firstOrphan)">去处理</el-button>
+        </div>
+      </el-card>
+
       <!-- 质量概览 -->
       <div v-if="qualityIssues.length" class="quality-overview" aria-label="问题严重度汇总">
         <span class="quality-overview__total">共 {{ qualitySummary.total }} 类问题</span>
@@ -185,7 +233,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { runDataHealth } from '../../utils/ai/dataHealth'
-import { backfillStudentIds, planStudentIdBackfill } from '../../utils/studentDataHealth'
+import { backfillStudentIds, bindStudentIdToRecord, planStudentIdBackfill } from '../../utils/studentDataHealth'
 import {
   analyzeDataQuality,
   applyDataQualityFix,
@@ -215,6 +263,8 @@ const expanded = ref(false)
 const repairOpen = ref(false)
 const repairResult = ref({ changed: 0, changes: [], reason: '' })
 
+const relationPlan = computed(() => planStudentIdBackfill(store))
+const ambiguousChoices = ref({})
 const qualityIssues = computed(() => quality.value.issues)
 const qualitySummary = computed(() => quality.value.summary)
 const backfillIssues = computed(() =>
@@ -248,6 +298,67 @@ const scorePct = computed(() => Math.max(
 const summaryHint = computed(() => (
   qualitySummary.value.total ? `${qualitySummary.value.total} 类问题待处理` : '未发现缺口'
 ))
+
+
+/** 同名歧义记录：只列前 10 条，完整明细仍可从导出问题清单拿到 */
+const ambiguousRows = computed(() => relationPlan.value.ambiguous.slice(0, 10))
+const firstOrphan = computed(() => relationPlan.value.orphans[0] || null)
+const COLLECTION_ROUTES = {
+  talks: '/talks', attendance: '/attendance', scores: '/scores', focus: '/focus',
+  psych: '/psych', warnhelp: '/warnhelp', finance: '/finance', honor: '/honor',
+  discipline: '/discipline', safety: '/safety', compAwards: '/comp', compWorks: '/comp',
+  party: '/party', org: '/org', pcontact: '/pcontact', stay: '/stay'
+}
+
+function candidatesForName(name) {
+  return [...(store.students || []), ...(store.alumni || [])]
+    .filter(s => String(s.name || '') === String(name || ''))
+}
+
+function ambiguityKey(entry) {
+  return entry.collection + ':' + entry.recordId
+}
+
+function choiceFor(entry) {
+  return ambiguousChoices.value[ambiguityKey(entry)] || ''
+}
+
+function routeFor(collection) {
+  return COLLECTION_ROUTES[collection] || '/health'
+}
+
+function goCollection(entry) {
+  if (!entry) return
+  router.push({ path: routeFor(entry.collection), query: { q: entry.name || '' } })
+}
+
+function bindAmbiguous(entry) {
+  const studentId = choiceFor(entry)
+  if (!studentId) {
+    ElMessage.warning('请先选择要绑定的学生')
+    return
+  }
+  try {
+    const r = bindStudentIdToRecord(store, {
+      collection: entry.collection,
+      recordId: entry.recordId,
+      studentId
+    })
+    if (r.changed) {
+      logChangeTo(store, {
+        collection: entry.collection,
+        action: '编辑',
+        count: 1,
+        detail: `数据质量：把「${entry.name}」的 1 条记录绑定到学生 ${r.name}`
+      })
+    }
+    delete ambiguousChoices.value[ambiguityKey(entry)]
+    reload()
+    ElMessage.success(r.changed ? '已绑定' : '这条记录已经绑定到该学生')
+  } catch (e) {
+    ElMessage.error(e && e.message ? e.message : '绑定失败')
+  }
+}
 
 function reload() {
   report.value = runDataHealth(store)
@@ -354,7 +465,7 @@ async function runIssueFix(issue) {
 
 function exportIssues() {
   if (!qualityIssues.value.length) return
-  downloadFile('数据质量问题清单.csv', buildQualityCsv(qualityIssues.value), 'text/csv')
+  downloadFile('数据质量问题清单.csv', buildQualityCsv(qualityIssues.value, relationPlan.value), 'text/csv')
   ElMessage.success('问题清单已导出')
 }
 
@@ -509,5 +620,39 @@ function changeText(change) {
   .hstat { text-align: left; display: flex; justify-content: space-between; }
   .quality-overview__hint { margin-left: 0; }
   .quality-issue__actions { margin-left: 0; }
+}
+
+.health-relations {
+  margin-bottom: 16px;
+}
+.relation-list__title {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  margin-bottom: 8px;
+}
+.relation-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  flex-wrap: wrap;
+}
+.relation-row__label {
+  flex: 1;
+  min-width: 220px;
+  font-size: 13px;
+}
+.relation-hint,
+.relation-orphans {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.relation-orphans {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 </style>

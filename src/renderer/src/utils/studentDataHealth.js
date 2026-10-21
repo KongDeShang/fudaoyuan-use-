@@ -251,6 +251,35 @@ export function planStudentIdBackfill(store) {
 }
 
 /**
+ * 把一条同名歧义记录显式绑定到选中的学生（T3-C3）。
+ * 只写 studentId，不改姓名；用于体检页逐条处理，不猜同名。
+ *
+ * @param {Record<string, any>} store
+ * @param {{collection:string, recordId:string, studentId:string}} input
+ * @returns {{changed:boolean, collection:string, recordId:string, name:string, studentId:string}}
+ */
+export function bindStudentIdToRecord(store, { collection, recordId, studentId }) {
+  const c = STUDENT_COLLECTIONS.find(x => x.key === collection)
+  if (!c) throw new Error(`未知的学生记录集合：${collection}`)
+  const list = store[collection] || []
+  const rec = list.find(r => String(r.id) === String(recordId))
+  if (!rec) throw new Error('记录已不在本机，请重新体检')
+  const student = [...(store.students || []), ...(store.alumni || [])]
+    .find(s => String(s.id) === String(studentId))
+  if (!student) throw new Error('选中的学生已不在档案里')
+  const before = pickKey(rec, c.idKeys)
+  rec[c.idKeys[0]] = String(studentId)
+  if (typeof store.markDirty === 'function') store.markDirty(collection)
+  return {
+    changed: String(before || '') !== String(studentId),
+    collection,
+    recordId: String(recordId),
+    name: String(student.name || pickKey(rec, c.nameKeys) || ''),
+    studentId: String(studentId)
+  }
+}
+
+/**
  * 回填：给"缺 id 或 id 失联"的记录按姓名回填 `studentId`。
  * 只有姓名唯一命中时才写；同名命中多个或找不到 → 跳过。可多次运行，幂等。
  *

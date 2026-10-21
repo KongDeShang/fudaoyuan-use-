@@ -171,6 +171,17 @@ describe('数据质量中心：问题识别', () => {
     expect(csv).toContain('严重度,类别,问题')
     expect(csv).toContain('学号未填写')
   })
+
+  it('导出报告包含同名/无主逐条明细', () => {
+    const csv = buildQualityCsv([], {
+      ambiguous: [{ collection: 'scores', recordId: 'sc1', name: '张伟', count: 2 }],
+      orphans: [{ collection: 'talks', id: 't1', name: '查无此人' }]
+    })
+    expect(csv).toContain('同名记录,集合,记录ID,学生姓名,同名人数')
+    expect(csv).toContain('scores,sc1,张伟,2')
+    expect(csv).toContain('无主记录,集合,记录ID,姓名')
+    expect(csv).toContain('talks,t1,查无此人')
+  })
 })
 
 describe('数据质量中心页面接线', () => {
@@ -184,6 +195,8 @@ describe('数据质量中心页面接线', () => {
 
   it('支持导出问题清单与安全修复，并展示修复后的变更清单', () => {
     expect(PANEL).toContain('buildQualityCsv')
+    expect(PANEL).toContain('bindStudentIdToRecord')
+    expect(PANEL).toContain('关联预检')
     expect(PANEL).toContain('downloadFile')
     expect(PANEL).toContain('applyDataQualityFix')
     expect(PANEL).toContain('repair-list')

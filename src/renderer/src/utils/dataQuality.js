@@ -606,7 +606,7 @@ function csvCell(value) {
 }
 
 /** 问题清单 CSV（带 BOM，Excel 直接打开不乱码）。 */
-export function buildQualityCsv(issues) {
+export function buildQualityCsv(issues, relations = null) {
   const rows = [['严重度', '类别', '问题', '数量', '影响', '说明', '示例']]
   for (const issue of issues || []) {
     rows.push([
@@ -618,6 +618,17 @@ export function buildQualityCsv(issues) {
       issue.detail,
       (issue.examples || []).map(e => e.label).join('；')
     ])
+  }
+  // T3-C3：把同名/无主逐条写进报告，导出后不必再回界面猜是哪几条。
+  if (relations && relations.ambiguous && relations.ambiguous.length) {
+    rows.push([''])
+    rows.push(['同名记录', '集合', '记录ID', '学生姓名', '同名人数'])
+    for (const r of relations.ambiguous) rows.push(['', r.collection, r.recordId, r.name, String(r.count)])
+  }
+  if (relations && relations.orphans && relations.orphans.length) {
+    rows.push([''])
+    rows.push(['无主记录', '集合', '记录ID', '姓名'])
+    for (const r of relations.orphans) rows.push(['', r.collection, String(r.id || ''), r.name])
   }
   return '\ufeff' + rows.map(row => row.map(csvCell).join(',')).join('\n')
 }

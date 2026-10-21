@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   auditStudentRelations,
+  bindStudentIdToRecord,
   backfillStudentIds,
   syncStudentRename,
   detachStudent
@@ -337,5 +338,29 @@ describe('T3-C1 大样本迁移', () => {
     expect(store.scores).toHaveLength(3000)
     expect(store.scores.every(x => x.studentId)).toBe(true)
     expect(auditStudentRelations(store).orphanTotal).toBe(0)
+  })
+})
+
+describe('T3-C3 逐条绑定同名记录', () => {
+  it('把记录绑定到明确选中的学生，并标脏', () => {
+    const store = makeStore({
+      students: [
+        { id: 's1', name: '张伟', class: '计算机1班' },
+        { id: 's2', name: '张伟', class: '计算机2班' }
+      ],
+      scores: [{ id: 'sc1', studentName: '张伟' }]
+    })
+    const dirty = []
+    store.markDirty = (key) => dirty.push(key)
+    const r = bindStudentIdToRecord(store, { collection: 'scores', recordId: 'sc1', studentId: 's2' })
+    expect(r.changed).toBe(true)
+    expect(store.scores[0].studentId).toBe('s2')
+    expect(dirty).toEqual(['scores'])
+  })
+
+  it('选错学生 / 记录已不在时明确报错', () => {
+    const store = makeStore({ students: [{ id: 's1', name: '张伟' }], scores: [{ id: 'sc1', studentName: '张伟' }] })
+    expect(() => bindStudentIdToRecord(store, { collection: 'scores', recordId: 'sc1', studentId: 'nope' })).toThrow(/学生/)
+    expect(() => bindStudentIdToRecord(store, { collection: 'scores', recordId: 'nope', studentId: 's1' })).toThrow(/记录/)
   })
 })

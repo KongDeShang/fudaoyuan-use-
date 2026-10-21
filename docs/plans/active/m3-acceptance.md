@@ -9,7 +9,7 @@
 | T3 出口标准 | 证据 | 结果 |
 |---|---|---|
 | 新写入记录 100% 带 studentId | EditorModal / writeOps / importRows / batchEntry（BatchBar 透传 ids） | ✅ |
-| 存量歧义有处理入口 | DataCheckPanel 问题清单 + 一键回填 + 定位；ambiguous/orphan 测试 | ✅ |
+| 存量歧义有处理入口 | DataCheckPanel 关联预检：同名逐条选人绑定、无主定位；CSV 导出完整明细 | ✅ |
 | 按集合存储稳定，迁移可回滚 | perCollectionIdb：3000 / 10000 条只写脏集合、旧 blob 双读、rollback、put 失败保留旧 meta | ✅ |
 | ai-core 边界生效 | 61 个纯模块；ESLint no-restricted-imports；0 越界 | ✅ |
 | appStore.js ≤250 行 | 154 行 | ✅ |
