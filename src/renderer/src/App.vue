@@ -45,6 +45,22 @@
           </div>
         </div>
 
+
+        <!-- O2：升级后首次发现 studentId 缺口，给一次只读预检；不自动写库 -->
+        <div v-if="studentIdPrompt && store.dbReady" class="student-id-prompt" role="status">
+          <div class="student-id-prompt__text">
+            <strong>学生关联可以再收紧一点</strong>
+            <span>
+              有 {{ studentIdPrompt.fixableTotal }} 条记录可按姓名补上关联，
+              {{ studentIdPrompt.ambiguousTotal }} 条同名待确认，
+              {{ studentIdPrompt.orphanTotal }} 条找不到学生。不会自动写入。
+            </span>
+          </div>
+          <div class="student-id-prompt__actions">
+            <el-button size="small" type="primary" plain @click="goStudentIdHealth">去体检</el-button>
+            <el-button size="small" link @click="laterStudentIdPrompt">稍后</el-button>
+          </div>
+        </div>
         <!-- 数据就绪前的骨架（J5）：initStore 读 IndexedDB 的这段先画骨架，
              避免"空态一闪再填上数据"被误读成数据丢了。就绪（或装载失败）后走正常视图。 -->
         <div v-if="!store.dbReady && !store.dbError" class="app-skeleton">
@@ -205,6 +221,8 @@ import { pushFeedNotice } from './utils/feeds/notice'
 import { snapshotAlertTrend } from './utils/alertTrend'
 import { migratePhotoAssets } from './utils/photoStore'
 import { toDateStr } from './utils/dates'
+import { planStudentIdBackfill } from './utils/studentDataHealth'
+import { dismissStudentIdPrompt, studentIdPromptDecision } from './utils/studentIdMigrationPrompt'
 
 const store = useAppStore()
 const tierStore = useTierStore()
@@ -354,6 +372,27 @@ const storageNotice = computed(() => {
 
 // ===== 迁移失败的两个出口（批次五 · 7c）=====
 const migrationBusy = ref(false)
+/** O2：首次升级的 studentId 预检（只读提醒，不自动写库） */
+const studentIdPrompt = ref(null)
+
+function checkStudentIdPrompt() {
+  try {
+    const plan = planStudentIdBackfill(store)
+    studentIdPrompt.value = studentIdPromptDecision(plan, store.settings)
+  } catch (_) {
+    studentIdPrompt.value = null
+  }
+}
+
+function goStudentIdHealth() {
+  studentIdPrompt.value = null
+  router.push('/health')
+}
+
+function laterStudentIdPrompt() {
+  if (studentIdPrompt.value) dismissStudentIdPrompt(store, studentIdPrompt.value.signature)
+  studentIdPrompt.value = null
+}
 
 /**
  * 重试迁移。`initStore` 内部吞掉异常（走 dbError / migrationError 两条通道），
@@ -528,6 +567,7 @@ onMounted(async () => {
   }
   // 数据可用时刻（J6）：dbReady 往往才是"看起来卡住"的那一段
   markBoot('dbReady')
+  checkStudentIdPrompt()
   rememberNavigationPath(route.path)
   try {
     // 写不进桶时（配额满）**不清主记录里的照片**，但这件事必须说出来 ——
@@ -791,4 +831,16 @@ watch(
   animation: app-skel 1.4s ease infinite;
 }
 @keyframes app-skel { 0% { background-position: 100% 50% } 100% { background-position: 0 50% } }
+.student-id-prompt {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 12px; padding: 10px 14px;
+  border: 1px solid var(--accent-line, var(--line)); border-radius: var(--r-sm);
+  background: var(--accent-soft, var(--card-2));
+}
+.student-id-prompt__text { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-2); }
+.student-id-prompt__text strong { font-size: 13px; color: var(--text-1); }
+.student-id-prompt__actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+@media (max-width: 720px) {
+  .student-id-prompt { align-items: flex-start; flex-direction: column; }
+}
 </style>
