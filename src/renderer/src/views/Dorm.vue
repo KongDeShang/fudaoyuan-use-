@@ -40,8 +40,10 @@
             </span>
           </div>
         </div>
-        <div v-if="room.leader" class="dorm-card__leader">
-          宿舍长：<a class="dorm-card__leader-name" v-activate @click.stop="openStudentProfile(room.leader)">{{ store.studentLabel(room.leader) }}</a>
+        <div class="dorm-card__leader">
+          宿舍长：
+          <a v-if="room.leader" class="dorm-card__leader-name" v-activate @click.stop="openStudentProfile(room.leader)">{{ store.studentLabel(room.leader) }}</a>
+          <span v-else class="dorm-card__leader-empty">未设置</span>
         </div>
         <div class="dorm-card__members">
           <span
@@ -180,7 +182,7 @@
         </el-form-item>
         <el-form-item label="涉及同学">
           <el-select v-model="safetyDraft.studentName" clearable filterable placeholder="选择宿舍成员（可空）" style="width: 100%">
-            <el-option v-for="n in memberNames(currentRoom?.members || '')" :key="n" :label="store.studentLabel(n)" :value="n" />
+            <el-option v-for="n in sortedMemberNames(currentRoom?.members || '')" :key="n" :label="store.studentLabel(n)" :value="n" />
           </el-select>
         </el-form-item>
         <el-form-item label="描述">
@@ -245,6 +247,7 @@ import { useCrud } from '../utils/useCrud'
 import { confirmDanger } from '../utils/confirmDanger'
 import { DORM_CHECK_LEVELS } from '../utils/constants/status'
 import { splitNames } from '../utils/nameList'
+import { sortStudentNamesByNo } from '../utils/studentSort'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -287,12 +290,16 @@ const buildingList = computed(() => {
 const memberNames = splitNames
 // 宿舍成员：本班学生显示（姓名 · 班级 · 性别），其他辅导员学生显示（姓名 · 辅导员：XX）
 function memberChips(room) {
-  return memberNames(room.members).map(name => {
+  return sortedMemberNames(room.members).map(name => {
     const s = store.studentByName(name)
     if (s) return { name, label: store.studentLabel(name), outsider: false }
     const c = outsiderInfo(room, name).counselor
     return { name, label: c ? `${name} · 辅导员：${c}` : `${name} · 其他辅导员`, outsider: true }
   })
+}
+function sortedMemberNames(members) {
+  const names = memberNames(members)
+  return sortStudentNamesByNo(store.students, names)
 }
 // 其他辅导员学生档案信息（存在宿舍 ext 字段，不纳入学生名单）
 function outsiderInfo(room, name) {
@@ -374,9 +381,11 @@ function sortedCleans(room) {
 }
 // 成员 + 床位
 function bedList(room) {
-  const names = memberNames(room.members)
+  const originalNames = memberNames(room.members)
+  const names = sortedMemberNames(room.members)
   const beds = room.beds || []
-  return names.map((name, i) => ({ name, bed: beds[i] || `${i + 1}号床` }))
+  const bedOf = new Map(originalNames.map((name, i) => [name, beds[i] || `${i + 1}号床`]))
+  return names.map(name => ({ name, bed: bedOf.get(name) }))
 }
 
 const filteredRooms = computed(() => {
@@ -392,7 +401,7 @@ const checkDate = ref(today())
 const allRooms = computed(() => [...store.dorm].sort((a, b) => String(a.building).localeCompare(String(b.building)) || String(a.room).localeCompare(String(b.room))))
 
 function shortMembers(room) {
-  const names = memberNames(room.members)
+  const names = sortedMemberNames(room.members)
   return names.length ? names.join('、') : '（未登记成员）'
 }
 
@@ -535,9 +544,9 @@ async function removeSafety(i) {
 <style scoped>
 .dorm-view { max-width: 1200px; margin: 0 auto; }
 .dorm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
-.dorm-card { padding: 14px 16px; border: 1px solid var(--line, #ecebe7); border-radius: 12px; background: var(--card, #fff); cursor: pointer; transition: box-shadow var(--dur-fast), border-color var(--dur-fast); }
+.dorm-card { display: flex; flex-direction: column; min-height: 190px; padding: 14px 16px; border: 1px solid var(--line, #ecebe7); border-radius: 12px; background: var(--card, #fff); cursor: pointer; transition: box-shadow var(--dur-fast), border-color var(--dur-fast); }
 .dorm-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); border-color: var(--line-2, #e5e3de); }
-.dorm-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dorm-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 44px; }
 .dorm-card__room {
   font-size: 15px; font-weight: 700; color: var(--text-1);
   display: flex; align-items: center; gap: 6px;
@@ -554,14 +563,15 @@ async function removeSafety(i) {
 .dorm-gender-tag { font-size: 12px; border-radius: 999px; padding: 2px 8px; }
 .dorm-gender-tag--male { color: var(--tag-male-ink); background: var(--tag-male-bg); }
 .dorm-gender-tag--female { color: var(--tag-female-ink); background: var(--tag-female-bg); }
-.dorm-card__leader { font-size: 12px; color: var(--text-2); margin-top: 8px; }
+.dorm-card__leader { display: flex; align-items: center; gap: 4px; min-height: 18px; margin-top: 8px; font-size: 12px; color: var(--text-2); }
 .dorm-card__leader-name { color: var(--accent, #6B8AFF); cursor: pointer; }
-.dorm-card__badges { display: flex; align-items: center; gap: 6px; }
+.dorm-card__leader-empty { color: var(--text-mute); }
+.dorm-card__badges { display: flex; flex: 1; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 6px; min-height: 20px; max-width: 64%; }
 .dorm-clean-tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .dorm-clean-tag--优 { background: var(--ok-soft); color: var(--success-ink); }
 .dorm-clean-tag--良 { background: var(--warn-soft); color: var(--warn-ink); }
 .dorm-clean-tag--差 { background: var(--danger-soft); color: var(--danger-ink); }
-.dorm-card__members { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.dorm-card__members { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; margin-top: 10px; }
 .dorm-member-tag { font-size: 12px; color: var(--text-2); background: var(--card-2, #f5f5f5); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 8px; }
 .dorm-member-tag--link { cursor: pointer; transition: color var(--dur-fast), border-color var(--dur-fast); }
 .dorm-member-tag--link:hover { color: var(--accent, #6B8AFF); border-color: var(--accent, #6B8AFF); }
@@ -570,7 +580,7 @@ async function removeSafety(i) {
 .dorm-safety-tag--device { color: var(--danger-ink); background: var(--danger-soft); }
 .dorm-safety-tag--conflict { color: var(--warn-ink); background: var(--warn-soft); }
 .dorm-member-empty, .detail-empty { font-size: 12px; color: var(--text-3); }
-.dorm-card__foot { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; }
+.dorm-card__foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 12px; }
 .dorm-card__meta { font-size: 12px; color: var(--text-mute); }
 .dorm-card__ops { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast); }
 .dorm-card:hover .dorm-card__ops { opacity: 1; }
