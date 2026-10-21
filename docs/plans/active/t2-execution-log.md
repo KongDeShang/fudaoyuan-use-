@@ -187,3 +187,14 @@
 - 2 个源码守卫改读 complexAgent.js。
 - 门禁：lint / 5647 tests / typecheck / strict（324 文件，71 干净）/ verify / playwright 5 通过。
 - T2-B3 主要阶段已拆完（prepare/direct/model/finalize）；下一步 T2-B6 headless AI core 与 T3。
+## T2-B3 · 复杂问题 Agent 拆分（part 5）
+
+- 新增 src/renderer/src/ai/session/complexAgent.js：
+  runComplexAgent({ answer, msgWrite, askText, store, budget, onProgress, agentPriorityEnabled,
+  tryAgent, buildHistory, enterModelWait })；
+  detectComplexity → tryAgent → reconcileWithRuleAnswer → 保留规则答案 refs。
+- chatSession：1138 → **1113 行**；②c 段改为一次 runComplexAgent 调用。
+- 等待阶段：模型路径保持 model 直到本轮 finally；无模型路径仍 local-data。
+- 2 个源码守卫改读 complexAgent.js。
+- T2-B3 主要阶段（prepare/direct/complex/model/finalize）已拆完。
+- 门禁：lint / 5647 tests / typecheck / strict（324 文件，71 干净）/ verify / playwright 5 通过。
