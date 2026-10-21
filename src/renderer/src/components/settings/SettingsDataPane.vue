@@ -36,13 +36,6 @@
             <span class="backup-status__text">{{ backupState.text }}</span>
           </div>
 
-          <div class="import-center-entry">
-            <span>学生、成绩、课表、奖助等栏目需要批量录入？</span>
-            <el-button link type="primary" @click="router.push('/import-center')">
-              打开批量导入中心
-            </el-button>
-          </div>
-
           <!-- 更新前备份（批次六 · 8a）：安装更新之前应用会自动留一份，
                新版本有问题时可以一键回到更新之前。 -->
           <div v-if="isElectronMode" class="pre-update-line">
@@ -336,7 +329,6 @@
 </template>
 <script setup>
 import { onBeforeUnmount, onMounted, ref, toRefs } from 'vue'
-import { useRouter } from 'vue-router'
 import { formatBytes } from '../../utils/formatBytes'
 import { MAX_LOGS } from '../../utils/operationLog'
 import DataCheckPanel from './DataCheckPanel.vue'
@@ -359,7 +351,6 @@ function onExpandRequest(event) {
 }
 onMounted(() => window.addEventListener('settings:expand', onExpandRequest))
 onBeforeUnmount(() => window.removeEventListener('settings:expand', onExpandRequest))
-const router = useRouter()
 const {
   store, isElectronMode, backupState, preUpdateLabel, preUpdateBusy, preUpdateOpen,
   preUpdateError, preUpdate, rollingBack, backupBusy, hasCustomBackupDir,
@@ -404,15 +395,6 @@ defineEmits(['update:demoMode', 'update:logsRetentionDays'])
 
 .form-tip { font-size: 12px; color: var(--text-3); margin-top: 6px; line-height: 1.6; }
 
-.import-center-entry {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-  font-size: 12.5px;
-  color: var(--text-3);
-}
 
 .data-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 /* 卡面那两个动词（备份到文件 / 从文件恢复）：并排等宽、按钮本身大一号 ——

@@ -14,7 +14,6 @@
     </div>
     <div class="settings-quick" aria-label="常用工具">
       <router-link to="/health">数据体检</router-link>
-      <router-link to="/import-center">批量导入</router-link>
       <router-link to="/models">本地模型</router-link>
       <router-link to="/help">使用指南</router-link>
     </div>

@@ -11,18 +11,23 @@ describe('批量导入中心接线', () => {
     expect(view).toContain('Object.values(DATA_SHEETS)')
     expect(view).toContain('<ImportDialog')
     expect(view).toContain(':key="activeCollection"')
+    expect(view).toContain('const CATEGORIES')
+    expect(view).toContain('第一次用，按这个顺序')
+    expect(view).toContain('import-search')
   })
 
-  it('隐藏路由从 main 注册，设置-数据里有入口', () => {
+  it('从 main 注册，侧栏工作台可见，设置里不再重复放入口', () => {
     const domain = read('domains/import-center/domain.js')
     expect(domain).toContain("id: 'import-center'")
-    expect(domain).toContain('hidden: true')
+    expect(domain).toContain("label: '批量导入'")
+    expect(domain).toContain("group: '工作台'")
+    expect(domain).not.toContain('hidden: true')
     expect(domain).toContain("path: '/import-center'")
     const main = read('main.js')
     expect(main).toContain("import './domains/import-center/domain'")
     const settings = read('components/settings/SettingsDataPane.vue')
-    expect(settings).toContain('批量导入中心')
-    expect(settings).toContain("router.push('/import-center')")
+    expect(settings).not.toContain('批量导入中心')
+    expect(settings).not.toContain("router.push('/import-center')")
   })
 
   it('各业务页接的是自己的 collection', () => {

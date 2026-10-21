@@ -9,26 +9,68 @@
     <div class="page-header">
       <div>
         <h2 class="page-title">批量导入中心</h2>
-        <p class="page-sub">从一份 CSV / Excel 批量录入记录。导入前会先预演，可对列、看提示并撤销。</p>
+        <p class="page-sub">
+          从一份 CSV / Excel 批量录入记录。导入前会先预演，可对列、看提示并撤销；当前支持 {{ sheets.length }} 类数据。
+        </p>
       </div>
       <div class="header-actions">
-        <el-button @click="router.push({ path: '/settings', query: { tab: 'data' } })">
-          返回数据设置
-        </el-button>
+        <el-button @click="router.push('/home')">返回工作台</el-button>
       </div>
     </div>
+
+    <section class="import-start" aria-label="第一次使用">
+      <div class="import-start__copy">
+        <strong>第一次用，按这个顺序</strong>
+        <span>先把人建起来，再补学业，最后补日常记录。已有记录随时可以再导。</span>
+      </div>
+      <div class="import-start__steps">
+        <button type="button" class="import-start__step" @click="openImport('students')">
+          <b>1</b> 学生名单
+        </button>
+        <button type="button" class="import-start__step" @click="openImport('scores')">
+          <b>2</b> 成绩 / 课表
+        </button>
+        <button type="button" class="import-start__step" @click="openImport('talks')">
+          <b>3</b> 谈话 / 考勤
+        </button>
+      </div>
+    </section>
 
     <div class="import-center-note">
       <el-icon><InfoFilled /></el-icon>
       <span>模板、列名映射和撤销入口与各栏目页里的导入是同一套；数据只在本机处理。</span>
     </div>
 
-    <div class="import-center-grid">
-      <el-card v-for="s in sheets" :key="s.collection" shadow="hover" class="import-center-card">
+    <div class="import-toolbar">
+      <el-input
+        v-model="query"
+        clearable
+        class="import-search"
+        placeholder="搜索数据类型，如：成绩、奖助、课表"
+        aria-label="搜索导入数据类型"
+      >
+        <template #prefix><el-icon><Search /></el-icon></template>
+      </el-input>
+      <div class="import-cats" role="group" aria-label="数据类型分类">
+        <button
+          v-for="c in categoryTabs"
+          :key="c.id"
+          type="button"
+          class="import-cat"
+          :class="{ 'is-active': category === c.id }"
+          :aria-pressed="category === c.id"
+          @click="category = c.id"
+        >{{ c.label }}</button>
+      </div>
+    </div>
+
+    <div v-if="filteredSheets.length" class="import-center-grid">
+      <el-card v-for="s in filteredSheets" :key="s.collection" shadow="hover" class="import-center-card">
         <div class="import-center-card__head">
           <div class="import-center-card__title">{{ s.label }}</div>
           <span class="import-center-card__count">{{ countOf(s.collection) }} 条</span>
         </div>
+        <span class="import-center-card__cat">{{ categoryLabel(s.collection) }}</span>
         <p>{{ descriptionOf(s.collection) }}</p>
         <div class="import-center-card__actions">
           <el-button size="small" type="primary" @click="openImport(s.collection)">
@@ -38,6 +80,14 @@
         </div>
       </el-card>
     </div>
+    <div v-else class="import-empty">
+      没有匹配的数据类型。清空搜索，或到对应栏目页直接新增记录。
+    </div>
+
+    <p class="import-center-foot">
+      以上 {{ sheets.length }} 类支持批量导入。待办、宿舍、请假、家长联系、主题班会等记录暂未开放批量导入，
+      可先在对应栏目手动新增；需要优先补哪一类，可以在「使用指南 → 反馈」里告诉我们。
+    </p>
 
     <ImportDialog
       v-if="activeCollection"
@@ -63,6 +113,8 @@ const store = useAppStore()
 const router = useRouter()
 const importOpen = ref(false)
 const activeCollection = ref('')
+const query = ref('')
+const category = ref('all')
 
 const descriptions = {
   students: '新生名单、学号、班级、联系方式与家庭信息。',
@@ -81,7 +133,31 @@ const descriptions = {
   comp_works: '论文、专利、软著等科创成果。'
 }
 
+const CATEGORIES = [
+  { id: 'base', label: '基础档案', items: ['students'] },
+  { id: 'study', label: '学业', items: ['courses', 'scores', 'timetable', 'zongce'] },
+  { id: 'daily', label: '日常记录', items: ['attendance', 'talks', 'discipline', 'psych'] },
+  { id: 'growth', label: '奖助与科创', items: ['honor', 'finance', 'comp', 'comp_awards', 'comp_works'] }
+]
+const categoryTabs = [{ id: 'all', label: '全部' }, ...CATEGORIES.map(c => ({ id: c.id, label: c.label }))]
+
 const sheets = computed(() => Object.values(DATA_SHEETS))
+const filteredSheets = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return sheets.value.filter(s => {
+    if (category.value !== 'all' && categoryOf(s.collection) !== category.value) return false
+    if (!q) return true
+    return `${s.label} ${descriptionOf(s.collection)}`.toLowerCase().includes(q)
+  })
+})
+
+function categoryOf(collection) {
+  return CATEGORIES.find(c => c.items.includes(collection))?.id || 'base'
+}
+
+function categoryLabel(collection) {
+  return CATEGORIES.find(c => c.id === categoryOf(collection))?.label || '其他'
+}
 
 function countOf(collection) {
   const list = store[collection]
@@ -104,6 +180,46 @@ function downloadTemplate(sheet) {
 
 <style scoped>
 .import-center-view { max-width: 1200px; margin: 0 auto; }
+.import-start {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.import-start__copy { display: flex; flex-direction: column; gap: 3px; min-width: 240px; }
+.import-start__copy strong { font-size: 14px; color: var(--text-1); }
+.import-start__copy span { font-size: 12px; color: var(--text-2); }
+.import-start__steps { display: flex; gap: 8px; flex-wrap: wrap; }
+.import-start__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.import-start__step b {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 11px;
+}
+.import-start__step:hover { border-color: var(--accent); color: var(--accent-ink); }
 .import-center-note {
   display: flex;
   align-items: center;
@@ -116,6 +232,27 @@ function downloadTemplate(sheet) {
   color: var(--text-2);
   font-size: 12.5px;
 }
+.import-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.import-search { max-width: 340px; }
+.import-cats { display: flex; gap: 6px; flex-wrap: wrap; }
+.import-cat {
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.import-cat.is-active { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; }
 .import-center-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -138,15 +275,36 @@ function downloadTemplate(sheet) {
   font-size: 11px;
   white-space: nowrap;
 }
+.import-center-card__cat {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--accent-ink);
+  font-size: 11px;
+}
 .import-center-card p {
   min-height: 40px;
-  margin: 10px 0 14px;
+  margin: 6px 0 14px;
   color: var(--text-3);
   font-size: 12.5px;
   line-height: 1.65;
 }
 .import-center-card__actions { display: flex; align-items: center; gap: 6px; }
+.import-empty {
+  padding: 28px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--text-3);
+  text-align: center;
+  font-size: 13px;
+}
+.import-center-foot {
+  margin: 18px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.7;
+}
 @media (max-width: 760px) {
   .import-center-grid { grid-template-columns: 1fr; }
+  .import-search { max-width: none; width: 100%; }
 }
 </style>

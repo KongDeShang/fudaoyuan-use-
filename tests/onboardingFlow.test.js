@@ -29,8 +29,9 @@ describe('J4 首次引导：任务流与模型步降级', () => {
     expect(iAI).toBeGreaterThan(iBoard)
   })
 
-  it('名单步给两条路：导入名单 / 先生成演示数据看看', () => {
-    expect(onboarding).toContain('导入学生名单')
+  it('名单步给两条路：批量导入中心 / 先生成演示数据看看', () => {
+    expect(onboarding).toContain('打开批量导入')
+    expect(onboarding).toContain("router.push('/import-center')")
     expect(onboarding).toContain('先生成演示数据看看')
   })
 

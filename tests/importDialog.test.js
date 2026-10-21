@@ -182,13 +182,13 @@ describe('F · 通用导入对话框', () => {
     expect(SRC).toMatch(/function reset\(\)/)
   })
 
-  it('首页空库引导把唯一的主动作接到正式导入', () => {
+  it('首页空库引导把主动作接到批量导入中心', () => {
     const home = read('src/renderer/src/views/Home.vue')
-    expect(home).toContain('导入正式名单')
-    expect(home).not.toContain('onboard-steps')
-    // 落到 ?import=1，由学生名单页消费后立刻抹掉（同一件事只发生一次）
-    expect(home).toMatch(/router\.push\(\{ path: '\/students', query: \{ import: '1' \} \}\)/)
+    expect(home).toContain('打开批量导入')
+    expect(home).toContain('onboard-steps')
+    expect(home).toContain("router.push('/import-center')")
 
+    // 学生页仍保留 ?import=1 的深链能力，供帮助/旧入口使用
     const students = read('src/renderer/src/views/Students.vue')
     expect(students).toMatch(/route\.query\.import/)
     expect(students).toMatch(/if \(v !== '1'\) return/)

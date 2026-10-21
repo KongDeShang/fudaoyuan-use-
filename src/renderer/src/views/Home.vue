@@ -18,13 +18,23 @@
 
     <section v-if="store.students.length === 0" class="onboard-banner">
       <div class="onboard-text">
-        <div class="onboard-title">还没有学生档案</div>
-        <div class="onboard-desc">先在设置里填学校与班级，再导入名单；只想看看效果，就用下方「演示数据」。</div>
+        <div class="onboard-title">第一步：把学生名单导进来</div>
+        <div class="onboard-desc">
+          批量导入支持学生、成绩、课表、考勤、谈话、奖助等 14 类记录；导入前先预览，导错可撤销。
+        </div>
+        <ol class="onboard-steps" aria-label="首次使用步骤">
+          <li>导入学生名单</li>
+          <li>补成绩与课表</li>
+          <li>日常记录随时补</li>
+        </ol>
       </div>
       <div class="onboard-actions">
         <el-button type="primary" @click="openImportGuide">
           <el-icon><Upload /></el-icon>
-          导入正式名单
+          打开批量导入
+        </el-button>
+        <el-button @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
+          先填学校与班级
         </el-button>
       </div>
     </section>
@@ -308,7 +318,7 @@ function focusClass(className) {
 }
 
 function openImportGuide() {
-  router.push({ path: '/students', query: { import: '1' } })
+  router.push('/import-center')
 }
 
 onMounted(() => {
@@ -399,6 +409,24 @@ onMounted(() => {
   margin-top: 4px;
   font-size: 13px;
   color: var(--text-3);
+}
+
+.onboard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.onboard-steps li::before {
+  counter-increment: step;
+  content: counter(step) ". ";
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .ws-cards {

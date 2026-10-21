@@ -25,12 +25,12 @@ describe('首页顶部轻量化', () => {
 })
 
 describe('首次空状态与首屏密度', () => {
-  it('空库压缩成一句提示，只留一个主导入动作，演示入口交给下方管理块', () => {
-    expect(home).toContain('还没有学生档案')
-    expect(home).toContain('导入正式名单')
-    expect(home).not.toContain('onboard-steps')
+  it('空库给出三步导入引导，主动作直达批量导入，演示入口交给下方管理块', () => {
+    expect(home).toContain('第一步：把学生名单导进来')
+    expect(home).toContain('打开批量导入')
+    expect(home).toContain('onboard-steps')
+    expect(home).toContain('先填学校与班级')
     expect(home).not.toContain('focusDemoCard')
-    expect(home).toContain('用下方「演示数据」')
     expect(home).toContain('<DemoWorkspaceCard />')
   })
 
