@@ -77,3 +77,11 @@
 ## O9 决策
 
 - 本周期不纳入 strict 200（可选目标）；当前 151 / 334。
+
+## v2.13.4 发布与 CI 范围
+
+- v2.13.4 tag ea76e24；5 个资产已发布；
+- tag CI 39634526781 全绿，E2E 实际运行 12 条；
+- 修正 CI 里过时的“release 全量 8 条”标签/注释；
+- 最新分支 workflow_dispatch 39635897326 全绿，verify / windows-package / windows-e2e 12 条；
+- Release workflow 39634526895 构建成功；RELEASE_TOKEN 未配置时 publish 打印 warning 并跳过。

@@ -66,4 +66,5 @@ node scripts/visual-snapshot.mjs
 - Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.4
 - 资产 5 个：版本化安装包、blockmap、latest.yml、固定名安装包、SHA256SUMS.txt；
 - tag CI run 39634526781：verify / windows-e2e 12 条 / windows-package 全绿；
+- 最新分支 CI run 39635897326 同样全绿（workflow_dispatch，标签已改为 release 全量 12 条）；
 - v2.13.3 的 39627437249、v2.13.2 的 39626055581 亦全绿；v2.13.3 / v2.13.2 / v2.13.1 / v2.13.0 / v2.12.0 及更早 Release 保留，差分包未删除。
