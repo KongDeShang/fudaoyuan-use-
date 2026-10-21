@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-10-21
+
 ### 新增
 
 - Phase 0：计划与测试脚手架（Playwright、fake-indexeddb、vue-tsc；docs/adr、CHANGELOG）。
