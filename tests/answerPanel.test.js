@@ -27,6 +27,7 @@ const PANEL_SRC = read(PANEL)
 const SESSION_SRC = read(SESSION)
 const MSG_SRC = read('../src/renderer/src/ai/session/message.js')
 const FINALIZE_SRC = read('../src/renderer/src/ai/session/finalize.js')
+const SEND_SRC = read('../src/renderer/src/ai/session/send.js')
 
 const NOW = new Date('2026-10-15T10:00:00')
 
@@ -162,7 +163,7 @@ describe('③ chatSession：每条助手消息都必须给 shown', () => {
   it('**一个都不许漏**：每个 `role: \'assistant\'` 的消息里都有 shown', () => {
     // 漏一处就是这个后果：那条气泡只剩时间戳（`v-if="msg.shown"` 为假，整块不画），
     // 而出错兜底那条恰恰是最不该消失的一句。所以这里按**构造点**逐个扫。
-    const lines = (SESSION_SRC + '\n' + MSG_SRC).split('\n')
+    const lines = (SESSION_SRC + '\n' + MSG_SRC + '\n' + SEND_SRC).split('\n')
     const sites = []
     lines.forEach((l, i) => { if (/role: 'assistant'/.test(l)) sites.push(i) })
     expect(sites.length, 'chatSession/message.js 里没有 assistant 消息了？').toBeGreaterThanOrEqual(2)

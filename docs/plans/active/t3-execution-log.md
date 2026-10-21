@@ -115,3 +115,4 @@
   components / llmClient / ebridge；实测 0 越界 import；
 - 测试 384 文件 / 5663 用例、verify、8 E2E 全绿；
 - strict 清单保持 101。
+- T2-B3 拆分后 strict 再增 2 个干净文件：**103**（清单 103，存量 230）。

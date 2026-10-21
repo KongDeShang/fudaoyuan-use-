@@ -17,7 +17,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
 
 describe('思考流式接线', () => {
-  const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+  const send = read('../src/renderer/src/ai/session/send.js')
   const runtime = read('../src/renderer/src/ai/session/runtime.js')
   const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
   const rag = read('../src/renderer/src/utils/ai/rag.js')
@@ -26,11 +26,11 @@ describe('思考流式接线', () => {
 
   it('chatSession 暴露 liveThinking，并在每轮开始时清空', () => {
     expect(runtime).toMatch(/export const liveThinking = ref\(''\)/)
-    expect(chat).toMatch(/liveThinking\.value = ''/)
+    expect(send).toMatch(/liveThinking\.value = ''/)
   })
 
   it('自由问答 / RAG 都把思考段增量喂进流式缓冲', () => {
-    expect(chat).toContain('streamThinking: (t) => { if (turn === turnSeq) liveThinking.value += t }')
+    expect(send).toContain('streamThinking: (t) => { if (turn === turnState.seq) liveThinking.value += t }')
     expect(modelFallback).toContain('tryRagAnswer(askText, history, store, streamThinking, streamAnswer)')
     expect(modelFallback).toContain('tryCasualChat(askText, history, streamThinking, streamAnswer)')
     expect(rag).toContain('onThinkingStream')

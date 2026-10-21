@@ -7,7 +7,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
 
 describe('失败原因接线', () => {
-  const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+  const chat = read('../src/renderer/src/ai/session/send.js')
   const message = read('../src/renderer/src/ai/session/message.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
   const conv = read('../src/renderer/src/ai-core/conversation.js')

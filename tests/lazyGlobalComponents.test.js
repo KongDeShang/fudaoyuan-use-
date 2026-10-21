@@ -61,13 +61,13 @@ describe('全局重组件按需加载', () => {
 
   it('chatSession 复用无重依赖的 dockBus，保持 openRequest 旧导出名不变', () => {
     const bus = read('src/renderer/src/utils/ai/dockBus.js')
-    const session = read('src/renderer/src/utils/ai/chatSession.js')
+    const session = read('src/renderer/src/ai/session/shortcuts.js')
 
     expect(bus).toContain('export const aiDockOpenRequest = ref(0)')
     expect(bus).toContain('aiDockOpenRequest.value += 1')
     expect(bus).not.toContain('element-plus')
     expect(bus).not.toContain('../llmClient')
-    expect(session).toContain("import { aiDockOpenRequest, requestAiDock } from './dockBus'")
+    expect(session).toContain("import { aiDockOpenRequest, requestAiDock } from '../../utils/ai/dockBus'")
     expect(session).toContain('export const openRequest = aiDockOpenRequest')
   })
 })

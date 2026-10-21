@@ -108,7 +108,7 @@ describe('埋点接线与敏感信息防线', () => {
   })
 
   it('聊天主链路会开始并结束一轮埋点', () => {
-    const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+    const chat = read('../src/renderer/src/ai/session/send.js')
     expect(chat).toContain('beginAiTurn')
     expect(chat).toContain('.finish(')
   })

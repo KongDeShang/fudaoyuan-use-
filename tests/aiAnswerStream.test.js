@@ -15,10 +15,11 @@ import { dirname, join } from 'node:path'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
-const chat = read('../src/renderer/src/utils/ai/chatSession.js')
 const runtime = read('../src/renderer/src/ai/session/runtime.js')
 const finalize = read('../src/renderer/src/ai/session/finalize.js')
 const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
+const modelCalls = read('../src/renderer/src/ai/session/modelCalls.js')
+const send = read('../src/renderer/src/ai/session/send.js')
 const rag = read('../src/renderer/src/utils/ai/rag.js')
 const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
 const conv = read('../src/renderer/src/ai-core/conversation.js')
@@ -26,14 +27,14 @@ const conv = read('../src/renderer/src/ai-core/conversation.js')
 describe('回答正文流式', () => {
   it('chatSession 暴露 liveAnswer，并在每轮开始/结束时清空', () => {
     expect(runtime).toMatch(/export const liveAnswer = ref\(''\)/)
-    expect((chat.match(/liveAnswer\.value = ''/g) || []).length).toBeGreaterThanOrEqual(2)
+    expect((send.match(/liveAnswer\.value = ''/g) || []).length).toBeGreaterThanOrEqual(2)
   })
 
   it('自由问答 / RAG 都接 onChunk，并接到 onAnswerStream', () => {
-    expect(chat).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
+    expect(modelCalls).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
     expect(rag).toContain('onAnswerStream')
     expect(rag).toContain('onChunk: (t) => { if (t && typeof onAnswerStream === \'function\') onAnswerStream(t) }')
-    expect(chat).toContain('streamAnswer: (t) => { if (turn === turnSeq) liveAnswer.value += t }')
+    expect(send).toContain('streamAnswer: (t) => { if (turn === turnState.seq) liveAnswer.value += t }')
     expect(modelFallback).toContain('tryRagAnswer(askText, history, store, streamThinking, streamAnswer)')
   })
 
@@ -44,7 +45,7 @@ describe('回答正文流式', () => {
   })
 
   it('流式过的回答不再重演打字机', () => {
-    expect(chat).toContain('const streamed = !!String(liveAnswer.value || \'\').trim()')
+    expect(send).toContain('const streamed = !!String(liveAnswer.value || \'\').trim()')
     expect(finalize).toContain('(ctrl.signal.aborted || streamed) ? 0 : 14')
   })
 

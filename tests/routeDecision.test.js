@@ -90,7 +90,7 @@ describe('routeQuestion 轻量路由', () => {
 
 describe('chatSession 接线', () => {
   it('先路由再作答，并把 routeDecision 写到消息与埋点', () => {
-    const src = readFileSync(join(root, '../src/renderer/src/utils/ai/chatSession.js'), 'utf8')
+    const src = readFileSync(join(root, '../src/renderer/src/ai/session/send.js'), 'utf8')
     expect(src).toContain('routeQuestion')
     expect(src).toContain('routeDecision')
     expect(src.indexOf('routeQuestion')).toBeLessThan(src.indexOf('answerQuestion(askText'))

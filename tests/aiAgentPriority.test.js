@@ -20,6 +20,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 const CHAT = read('src/renderer/src/utils/ai/chatSession.js')
 const CHAT_MSG = read('src/renderer/src/ai/session/message.js')
 const AGENT = read('src/renderer/src/ai/session/complexAgent.js')
+const MODEL = read('src/renderer/src/ai/session/modelCalls.js')
+const SEND = read('src/renderer/src/ai/session/send.js')
 /**
  * 去掉注释再断言。
  *
@@ -33,7 +35,7 @@ const MODEL_PANEL = read('src/renderer/src/components/model/ModelPanel.vue')
 
 describe('AI 思考开关：默认开', () => {
   it('数据层与界面**都用 `!== false` 读**（不是 !!/=== true —— 那会让老用户默认关）', () => {
-    expect(CHAT).toContain('store.settings && store.settings.aiAgentPriority !== false')
+    expect(MODEL).toContain('store.settings && store.settings.aiAgentPriority !== false')
     expect(MODEL_PANEL).toContain('store.settings?.aiAgentPriority !== false')
   })
 
@@ -51,8 +53,8 @@ describe('AI 思考开关：默认开', () => {
   })
 
   it('Agent 优先**排在规则答案之后**：规则答案先算好，才有可回退的底线', () => {
-    const rule = CHAT.indexOf('answer = answerQuestion(askText, store')
-    const entry = CHAT.indexOf('runComplexAgent(')
+    const rule = SEND.indexOf('answer = answerQuestion(askText, store')
+    const entry = SEND.indexOf('runComplexAgent(')
     expect(rule).toBeGreaterThan(-1)
     expect(entry).toBeGreaterThan(rule)
     expect(AGENT).toContain(GATE)
@@ -79,8 +81,8 @@ describe('复杂问题的护栏放宽：只放宽步数与候选，**不放宽�
     // 复查逮到的自己的 bug：计划写"放宽至 4"是按"默认 3 步"说的，
     // 而 agentRunner 的 TIER_STEPS 是 { plus: 3, strong: 8 } —— 能自动跑 Agent 的只有 7B，
     // 它默认 8 步。照计划写 maxSteps: 4 等于把思考预算砍掉一半，方向正好反。
-    const at = CHAT.indexOf('export async function tryAgent(')
-    const body = code(CHAT.slice(at, at + 2600))
+    const at = MODEL.indexOf('export async function tryAgent(')
+    const body = code(MODEL.slice(at, at + 2600))
     expect(body).toContain('candidatesFor(question, { complex: true })')
     expect(body).not.toContain('maxSteps')
     expect(code(CHAT)).not.toContain('COMPLEX_MAX_STEPS')
@@ -88,8 +90,8 @@ describe('复杂问题的护栏放宽：只放宽步数与候选，**不放宽�
 
   it('观察预算一个字没动（宽的是"能多换一把工具"，不是"能多塞数据"）', () => {
     expect(read('src/renderer/src/ai-core/agentLoop.js')).toContain('DEFAULT_OBSERVATION_BUDGET = 2000')
-    const at = CHAT.indexOf('export async function tryAgent(')
-    expect(code(CHAT.slice(at, at + 2600))).not.toContain('maxObservationChars')
+    const at = MODEL.indexOf('export async function tryAgent(')
+    expect(code(MODEL.slice(at, at + 2600))).not.toContain('maxObservationChars')
     // 步数归档位表管 —— 一个数与档位放在一起，不散在调用点
     expect(read('src/renderer/src/utils/ai/agentRunner.js')).toContain('strong: 8')
   })

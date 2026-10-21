@@ -76,9 +76,9 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
   it('白名单固定，复制与报告出口会去掉氛围表情', () => {
     expect(EXPRESSION_WHITELIST.length).toBeGreaterThanOrEqual(8)
     expect(EXPRESSION_WHITELIST.length).toBeLessThanOrEqual(12)
-    const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+    const actions = read('../src/renderer/src/ai/session/answerActions.js')
     const report = read('../src/renderer/src/ai-core/htmlReport.js')
-    expect(chat).toContain("applyExpressionPolicy(msg.authority || '', { density: 'off' })")
+    expect(actions).toContain("applyExpressionPolicy(msg.authority || '', { density: 'off' })")
     expect(report).toContain("applyExpressionPolicy(o.authority || '', { density: 'off' })")
     expect(guardStyle('先歇口气 🌙', { maxEmoji: 0 }).text).toBe('先歇口气')
     expect(guardStyle('先歇口气 😀 🌙', { maxEmoji: 1 }).text).toBe('先歇口气 🌙')

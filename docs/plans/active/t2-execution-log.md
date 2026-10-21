@@ -228,3 +228,17 @@ class-archive / student-rename；全量 **8 passed / 55.8s**（<8 分钟）。
 - 新增 windows-package job：仅 tag / workflow_dispatch，执行 electron:build:win + 上传 release/*.exe。
 - CI 触发增加 tags v* 与 workflow_dispatch。
 - YAML 已用 PyYAML 解析通过；尚未在 GitHub Actions 实跑。
+## T2-B3 · sendMessage 管线拆分（完成）
+
+- 新增 ai/session/ 模块：
+  - modelCalls.js：模型查询/闲聊/续写/档位/Agent/Plan/等待阶段；
+  - send.js：一次提问的完整回合管线；
+  - narrateMessage.js：叙述层；
+  - stop.js：generating + stopGenerating；
+  - init.js：initSession / doInit；
+  - answerActions.js：copyAnswer / materializeReportCards；
+  - shortcuts.js：quickAsk / continueLastTask / openRequest / askSelected / sendLens；
+  - turnState.js：轮次与中止控制器。
+- chatSession.js：1138 → **35 行**，只做 re-export 门面，达到 M3 ≤300 目标。
+- 11 个源码守卫改为读新模块；全量 5663 用例、8 E2E、verify 全绿。
+- strict 清单 101 → 103。

@@ -87,9 +87,9 @@ describe('续写接线（源码级）', () => {
     const { fileURLToPath } = await import('node:url')
     const { dirname, join } = await import('node:path')
     const root = dirname(fileURLToPath(import.meta.url))
-    const chat = readFileSync(join(root, '../src/renderer/src/utils/ai/chatSession.js'), 'utf8')
+    const modelCalls = readFileSync(join(root, '../src/renderer/src/ai/session/modelCalls.js'), 'utf8')
     const rag = readFileSync(join(root, '../src/renderer/src/utils/ai/rag.js'), 'utf8')
-    expect(chat).toContain('truncated: hitLimit')
+    expect(modelCalls).toContain('truncated: hitLimit')
     expect(rag).toContain('truncated: hitLimit')
   })
 

@@ -252,7 +252,7 @@ describe('自由对话展示清洗与历史边界', () => {
 
   it('第一次只思考不输出正文时，会静默重试一次最终成品', () => {
     const root = dirname(fileURLToPath(import.meta.url))
-    const src = readFileSync(join(root, '../src/renderer/src/utils/ai/chatSession.js'), 'utf8')
+    const src = readFileSync(join(root, '../src/renderer/src/ai/session/modelCalls.js'), 'utf8')
     expect(src).toContain('CASUAL_RETRY_SUFFIX')
     expect(src).toContain('请直接给出最终成品，不要只输出思考过程')
     expect(src).toContain('noThink: fastFirst')

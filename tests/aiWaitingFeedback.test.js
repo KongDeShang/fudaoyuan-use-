@@ -11,8 +11,8 @@ import { readFileSync } from 'node:fs'
 const root = new URL('..', import.meta.url)
 const read = rel => readFileSync(new URL(rel, root), 'utf8')
 const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
-const session = read('src/renderer/src/utils/ai/chatSession.js')
 const conversation = read('src/renderer/src/ai-core/conversation.js')
+const send = read('src/renderer/src/ai/session/send.js')
 
 describe('AI 等待气泡：状态文字 + 可播报', () => {
   it('等待气泡有 role=status 和 aria-live，文字取自 waiting.text', () => {
@@ -39,8 +39,8 @@ describe('意外失败可重试', () => {
   it('规则层统计出错的那条消息带原问题和 error 标记', () => {
     // 从出错那句话截到**它后面**第一次收尾（busy.value = false）——
     // 全局第一次出现会在文件更靠前的其它函数里，slice 会拿到空串。
-    const start = session.indexOf('抱歉，统计出错了')
-    const block = session.slice(start, session.indexOf('busy.value = false', start))
+    const start = send.indexOf('抱歉，统计出错了')
+    const block = send.slice(start, send.indexOf('busy.value = false', start))
     expect(block).toContain('question: q')
     expect(block).toContain('error: true')
   })

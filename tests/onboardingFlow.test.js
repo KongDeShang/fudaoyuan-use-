@@ -49,8 +49,8 @@ describe('J4 预热搬去首次打开 AI', () => {
     expect(read('src/renderer/src/App.vue')).not.toContain('warmUpLocalModel')
   })
   it('chatSession 在会话初始化时预热（只跑一次由 warmup 模块自己保证）', () => {
-    const cs = read('src/renderer/src/utils/ai/chatSession.js')
-    expect(cs).toContain("from './warmup'")
+    const cs = read('src/renderer/src/ai/session/init.js')
+    expect(cs).toContain("from '../../utils/ai/warmup'")
     expect(cs).toContain('warmUpLocalModel()')
   })
   it('AI 空态写明"不装模型也能用"', () => {
