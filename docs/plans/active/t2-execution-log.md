@@ -113,3 +113,16 @@
 - lifecycle.js：markDirty / flush / init / migration / save / destroy；
 - actions.js：撤销删除 / 撤销导入 / 日志。
 - appStore：1412 → **154 行**（-89%）。
+## T2-B2 · casual 文本层拆分（part 1）
+
+- 新增 src/renderer/src/ai/session/casual.js（391 行）：
+  DATA_CONTEXT_RE / WRITING_HINT_RE / METHOD_QUESTION_RE；
+  looksCasualChat / prefersFastAnswer / guardCasualText / buildCasualPrompt /
+  cleanCasualText / isDegenerateModelText / stripCasualRedirect /
+  trimIncompleteTail / trimUnclosedTail / trimDegenerateRepetition /
+  stripModelMetaReasoning / limitFollowupQuestions / casualFailureText / needsHistoryContext。
+- chatSession 只保留模型调用 tryCasualChat，纯文本函数改为 import + re-export。
+- chatSession：约 1993 → **1627 行**。
+- 门禁：lint / 5647 tests / typecheck / strict / verify / playwright 5 通过。
+- 下一步：writes 确认层（confirm/cancel/rollback/pending）拆到 ai/session/writes.js；
+  然后 T2-B3 sendMessage 管线（仍约 700 行）。
