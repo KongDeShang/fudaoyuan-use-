@@ -126,3 +126,12 @@
 - 门禁：lint / 5647 tests / typecheck / strict / verify / playwright 5 通过。
 - 下一步：writes 确认层（confirm/cancel/rollback/pending）拆到 ai/session/writes.js；
   然后 T2-B3 sendMessage 管线（仍约 700 行）。
+## T2-B2 · writes 确认层拆分（part 2，完成）
+
+- 新增 src/renderer/src/ai/session/writes.js（67 行）：
+  confirmWriteProposal / cancelWriteProposal / rollbackWriteProposal / writePending。
+- 只改消息上的 writeProposal 状态并落盘；写入执行仍在 writeConfirm。
+- chatSession：1627 → **1569 行**；旧 API 通过 re-export 保留。
+- 门禁：lint / 5647 tests / typecheck / strict / verify / playwright 5 通过。
+- T2-B2 完成（casual 文本层 + writes 确认层）。
+- 下一步：T2-B3 sendMessage 管线（仍约 700 行）。
