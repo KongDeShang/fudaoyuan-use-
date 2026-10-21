@@ -6,8 +6,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
  * - 第一次从旧库升级写全量；之后只写脏集合；
  * - v2 缺块时回落到旧 blob。
  */
-function fakeIdb(legacy) {
-  const state = { legacy, keys: new Map(), meta: null, puts: [] }
+function fakeIdb(legacy, { failPut = false } = {}) {
+  const state = { legacy, keys: new Map(), meta: null, puts: [], failPut }
   const req = (fn) => {
     const r = {}
     setTimeout(() => { try { r.result = fn(); r.onsuccess?.() } catch (e) { r.error = e; r.onerror?.() } }, 0)
@@ -30,10 +30,18 @@ function fakeIdb(legacy) {
             },
             put(value, key) {
               return req(() => {
+                if (state.failPut) throw new Error('quota exceeded')
                 if (key === '_meta') state.meta = structuredClone(value)
                 else if (String(key).startsWith('col:')) state.keys.set(String(key).slice(4), structuredClone(value))
                 else state.legacy = structuredClone(value)
                 state.puts.push({ key, value: structuredClone(value) })
+                return undefined
+              })
+            },
+            delete(key) {
+              return req(() => {
+                if (key === '_meta') state.meta = null
+                else if (String(key).startsWith('col:')) state.keys.delete(String(key).slice(4))
                 return undefined
               })
             }
@@ -115,6 +123,51 @@ describe('T3-C4 按集合 IndexedDB', () => {
     await idb.idbSave({ students: [{ id: 's1', name: '新库' }], settings: {}, _savedAt: 2 }, ['students', 'settings'])
     fake.state.keys.delete('settings')
     await expect(idb.idbLoad()).resolves.toEqual(legacy)
+    idb.idbClose()
+  })
+
+  it('T3-C4 回滚：删掉 v2 key 后回到旧 blob', async () => {
+    const legacy = { students: [{ id: 's1', name: '旧库' }], _savedAt: 1 }
+    const fake = fakeIdb(legacy)
+    globalThis.indexedDB = fake.api
+    const idb = await freshIdb()
+    await idb.idbSave({ students: [{ id: 's1', name: '新库' }], settings: {}, _savedAt: 2 }, ['students', 'settings'])
+    await expect(idb.idbStorageInfo()).resolves.toMatchObject({ version: 2, hasLegacy: true })
+    await expect(idb.idbRollbackToBlob()).resolves.toBe(true)
+    expect(fake.state.meta).toBeNull()
+    expect(fake.state.keys.size).toBe(0)
+    await expect(idb.idbLoad()).resolves.toEqual(legacy)
+    idb.idbClose()
+  })
+
+  it('T3-C5 大样本：第二次只写脏集合（3000 条）', async () => {
+    const fake = fakeIdb(undefined)
+    globalThis.indexedDB = fake.api
+    const idb = await freshIdb()
+    const scores = Array.from({ length: 3000 }, (_, i) => ({ id: 'sc' + i, score: i }))
+    const data = { students: [{ id: 's1', name: '张三' }], scores, _savedAt: 1 }
+    await idb.idbSave(data, ['students', 'scores'])
+    const before = fake.state.puts.length
+    const data2 = { ...data, scores: scores.map((s, i) => i === 0 ? { ...s, score: 999 } : s), _savedAt: 2 }
+    await idb.idbSave(data2, ['scores'])
+    expect(fake.state.puts.length - before).toBe(2) // scores + meta
+    expect(fake.state.keys.get('scores')[0].score).toBe(999)
+    expect(fake.state.keys.get('students')).toHaveLength(1)
+    idb.idbClose()
+  })
+
+  it('T3-C5 故障注入：写入失败不破坏旧库，回读仍是上一版', async () => {
+    const fake = fakeIdb(undefined)
+    globalThis.indexedDB = fake.api
+    const idb = await freshIdb()
+    const base = { students: [{ id: 's1', name: '张三' }], settings: { a: 1 }, _savedAt: 1 }
+    await idb.idbSave(base, ['students', 'settings'])
+    const metaBefore = structuredClone(fake.state.meta)
+    fake.state.failPut = true
+    await expect(idb.idbSave({ ...base, settings: { a: 2 }, _savedAt: 2 }, ['settings'])).rejects.toThrow()
+    expect(fake.state.meta).toEqual(metaBefore)
+    const loaded = await idb.idbLoad()
+    expect(loaded.settings.a).toBe(1)
     idb.idbClose()
   })
 })

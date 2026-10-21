@@ -112,6 +112,42 @@ export async function idbSave(data, parts = []) {
   }
 }
 
+
+/** 给设置页/迁移摘要用的只读信息。 */
+export async function idbStorageInfo() {
+  const idb = await idbOpen()
+  const tx = idb.transaction(IDB_STORE, 'readonly')
+  const store = tx.objectStore(IDB_STORE)
+  const meta = await reqValue(store.get(META_KEY))
+  const blob = await reqValue(store.get(LEGACY_KEY))
+  return {
+    version: meta && meta.version === VERSION ? VERSION : 1,
+    hasLegacy: !!blob,
+    parts: meta && Array.isArray(meta.parts) ? meta.parts.slice() : []
+  }
+}
+
+/**
+ * 回到旧版整库 blob：删除 v2 meta 与集合 key，保留 blob。
+ * 会丢掉升级到 v2 之后写入的增量；只由显式“回滚”操作调用。
+ * @returns {Promise<boolean>} 没有旧 blob 时返回 false（不删任何东西）
+ */
+export async function idbRollbackToBlob() {
+  const idb = await idbOpen()
+  const readTx = idb.transaction(IDB_STORE, 'readonly')
+  const readStore = readTx.objectStore(IDB_STORE)
+  const meta = await reqValue(readStore.get(META_KEY))
+  const blob = await reqValue(readStore.get(LEGACY_KEY))
+  if (!blob) return false
+  const parts = meta && Array.isArray(meta.parts) ? meta.parts : []
+  const tx = idb.transaction(IDB_STORE, 'readwrite')
+  const store = tx.objectStore(IDB_STORE)
+  const deletes = parts.map(part => reqValue(store.delete(COL_PREFIX + part)))
+  deletes.push(reqValue(store.delete(META_KEY)))
+  await Promise.all(deletes)
+  return true
+}
+
 /** 关闭常开连接（恢复出厂/切库前调用）。 */
 export function idbClose() {
   if (_idbInstance) {

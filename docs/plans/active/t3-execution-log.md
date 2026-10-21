@@ -53,3 +53,14 @@
   - storageMergeBase 的 fake IDB 支持 keyed 存储；settle 60→150ms 适配新增异步。
 - 全量 383 文件 / 5659 用例；verify / playwright 5 通过。
 - 下一步：C4 完成迁移回滚 UI/文档 + 大样本只写脏集合证明；C5 故障注入；C3 体检入口。
+## T3-C4 · 按集合 IDB 回滚 + C5 故障注入（part 2）
+
+- idb.js 新增：
+  - idbStorageInfo()：version / hasLegacy / parts，供迁移摘要与测试；
+  - idbRollbackToBlob()：删除 v2 meta 与集合 key，保留旧 blob；无旧 blob 返回 false。
+- 测试新增 3 条（tests/perCollectionIdb.test.js，共 6 条）：
+  - 回滚：v2 → 删 key → idbLoad 回到旧 blob；
+  - 3000 条大样本：第二次保存只写 scores + meta（2 个 put），students 不重写；
+  - 故障注入：put 失败时 meta 不变，回读仍是上一版。
+- 全量 383 文件 / **5662 用例**；lint / typecheck / strict / verify / playwright 5 通过。
+- 下一步：C3 体检页歧义处理/报告导出；C6 决策备忘；T3-B6/B7；T2-A1/A2/A3。
