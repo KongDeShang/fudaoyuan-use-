@@ -274,6 +274,11 @@
           选错文件、表头串了列？可以整体撤销 —— 新增的会被删掉，覆盖过的会还原成导入前的样子。
         </p>
         <p v-else class="imp-warn">这次的改动没能记进操作日志，因此不提供"一键撤销"。</p>
+        <div v-if="sheet && sheet.collection === 'students' && (result.added || result.updated)" class="imp-next">
+          <span>下一步</span>
+          <router-link to="/students">看学生名单</router-link>
+          <router-link to="/ai">去问 AI</router-link>
+        </div>
       </div>
 
       <template #footer>
@@ -1059,6 +1064,13 @@ function undo() {
   color: var(--text-mute);
   line-height: var(--lh-body);
 }
+.imp-next {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line);
+  font-size: 12px; color: var(--text-3);
+}
+.imp-next a { color: var(--accent); text-decoration: none; }
+.imp-next a:hover { text-decoration: underline; }
 .imp-warn {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
