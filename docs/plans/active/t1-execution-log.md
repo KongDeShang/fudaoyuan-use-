@@ -122,3 +122,20 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
   - 根目录计划为 0；
   - README 与 docs 下的相对 Markdown 链接存在（归档目录除外）。
 - 门禁：npm run check:docs 通过（域 33 / 可见 30）。
+## T1-D2 · 应用内使用指南 v1（完成）
+
+- 新增隐藏域 help + /help 路由（不占侧边栏）。
+- 新增 src/renderer/src/content/help/scenarios.js：5 篇场景（首次导入、谈心谈话、备份换机、模型下载、AI 提问），每篇含“何时用/步骤/结果/出错怎么办/相关页面”。
+- 新增 views/HelpCenter.vue：左侧目录 + 搜索 + 场景详情；支持 ?scenario=id 深链；不使用 v-html。
+- 入口：顶栏问号按钮、设置 → 关于 → 帮助与反馈 → 打开指南。
+- 测试：
+  - tests/helpCenter.test.js：id 唯一、步骤/结果非空、relatedRoutes 只指向真实页面、/help 路由已注册；
+  - tests/e2e/help.e2e.ts：从顶栏打开指南、切换“换电脑”场景、URL 深链正确。
+- 顺带修正：HelpCenter 去掉未定义令牌 --radius-lg；sidebarGroups 测试补 help 域导入。
+- 门禁：npm run verify 通过；npx playwright test 3 passed；helpCenter 3 tests。
+
+## T1-D1 · 设置页折叠（部分）
+
+- 现有 SettingsDataPane 已有 el-collapse（导出与模板 / 自动备份与目录 / 维护与高级）。
+- 本轮补了“使用指南”入口，未改折叠结构。
+- 仍待补：搜索命中折叠项时自动展开；错误强制展开；组件测试。

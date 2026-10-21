@@ -81,6 +81,14 @@
             <el-button type="primary" size="small" @click="openFeedback"><el-icon><ChatDotRound /></el-icon> 意见反馈</el-button>
           </div>
 
+          <div class="about-mini-row">
+            <div class="about-mini-main">
+              <span class="about-mini-title">使用指南</span>
+              <span class="about-mini-meta">第一次导入、记谈话、备份换机、模型下载、AI 提问</span>
+            </div>
+            <el-button size="small" @click="router.push('/help')"><el-icon><QuestionFilled /></el-icon> 打开指南</el-button>
+          </div>
+
           <!-- v2.5.6：收件邮箱与 AI 回答反馈移入「关于本程序 → 详细信息」，
                设置页首屏不再出现开发者专用内容。 -->
         </el-card>
@@ -247,12 +255,14 @@
 
 <script setup>
 import { toRefs } from 'vue'
+import { useRouter } from 'vue-router'
 import { relativeTime } from '../../utils/dates'
 import { formatBytes } from '../../utils/formatBytes'
 import { STRATEGY_LABELS } from '../../utils/updaterClient'
 import SettingsDetailsPanel from './SettingsDetailsPanel.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
+const router = useRouter()
 const {
   appVersion,
   isElectronMode,

@@ -51,6 +51,16 @@
       >
         演示
       </button>
+      <!-- 使用指南：任何页面都能打开；不占侧栏 -->
+      <el-button
+        link
+        class="header-icon-btn"
+        aria-label="使用指南"
+        title="使用指南"
+        @click="router.push('/help')"
+      >
+        <el-icon :size="18" aria-hidden="true"><QuestionFilled /></el-icon>
+      </el-button>
       <!-- 试用徽标（1.2）：试用中显示剩余天数，点击可转正/提前结束 -->
       <TrialBadge />
       <!-- 通知铃铛（P8）：本地扫描预警/体检生成，点击查看 → 可跳对应栏目 -->

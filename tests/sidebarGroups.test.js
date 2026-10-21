@@ -37,6 +37,7 @@ import '../src/renderer/src/domains/health/domain'
 import '../src/renderer/src/domains/ai/domain'
 import '../src/renderer/src/domains/logs/domain'
 import '../src/renderer/src/domains/models/domain'
+import '../src/renderer/src/domains/help/domain'
 import '../src/renderer/src/domains/import-center/domain'
 
 /**
