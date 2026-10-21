@@ -56,18 +56,15 @@ import { buildEarlierDigest } from './sessionSummary'
 import { demoNamesOf, maskTextForDemo } from '../demoMask'
 import { warmUpLocalModel } from './warmup'
 import { displayText } from './answerLayout'
-import { detectWriteIntent, expandWriteIntent } from './writeTools'
 import { narrateConclusion, narrateFallbackLabel, isNarrationEnabled } from './narrate'
 import { expandCsvCard } from './moduleExport'
-import { proposeWrite } from './writeConfirm'
 import { contextLines } from './contextResolution'
-import { analyzeRoles, roleClarificationFor } from './roleResolver'
+import { analyzeRoles } from './roleResolver'
 import { beginAiTurn } from './aiTelemetry'
-import { ROUTES, routeQuestion } from './router'
+import { routeQuestion } from './router'
 import { createTurnBudget } from './latencyBudget'
 import { progressFromEvent } from './progress'
-import { FAILURE_CODES, failureFor, inferFailureCode } from './failureReason'
-import { buildFailureGuide } from './failureGuide'
+import { failureFor, inferFailureCode } from './failureReason'
 import { applyExpressionPolicy } from './expressionDensity'
 import { getAnswerLength } from './answerLength'
 
@@ -79,11 +76,12 @@ import {
 import { buildTurnHistory, copyText, getTimeStr } from '../../ai/session/helpers'
 import { buildAssistantMessage } from '../../ai/session/message'
 import { applyReplyPlan, applyTierGap, streamFinalAnswer } from '../../ai/session/finalize'
+import { buildDirectTurn } from '../../ai/session/directTurn'
 import {
   looksCasualChat, prefersFastAnswer, guardCasualText, buildCasualPrompt, cleanCasualText, isDegenerateModelText, stripCasualRedirect, trimIncompleteTail, trimUnclosedTail, trimDegenerateRepetition, stripModelMetaReasoning, limitFollowupQuestions, casualFailureText, needsHistoryContext
 } from '../../ai/session/casual'
 import { counters } from '../../ai/session/counter'
-import { ensureActiveSession, persistConversation, restoreConversation } from '../../ai/session/persistence'
+import { persistConversation, restoreConversation } from '../../ai/session/persistence'
 export {
   messages, inputText, aiContext, setAiContext, lastTask, busy, waitPhase, busySince,
   liveThinking, liveAnswer, liveProgress, noModel, llmState, llmTierId, llmTag,
@@ -725,131 +723,12 @@ export async function sendMessage(text, opts = {}) {
     liveProgress.value = progressFromEvent(event)
   }
   /** 写提案项（检测到写意图时由 proposeWrite 返回；否则 null） */
-  let msgWrite = null
+  let msgWrite
   const writeItems = []
-  if (routeDecision.route === ROUTES.answer && routeDecision.directReply) {
-    answer = {
-      id: 'quickAnswer',
-      text: routeDecision.directReply,
-      refs: [],
-      cards: [],
-      ids: ['quickAnswer'],
-      shapeMode: null,
-      suggest: opts.suggest || [],
-      skipModel: true
-    }
-  }
-  if (!answer && routeDecision.intent === 'security' && routeDecision.directReply) {
-    answer = {
-      id: 'securityRefusal',
-      text: routeDecision.directReply,
-      refs: [],
-      cards: [],
-      ids: ['securityRefusal'],
-      shapeMode: null,
-      suggest: [],
-      skipModel: true
-    }
-  }
-  if (!answer && routeDecision.intent === 'system-failure') {
-    const guide = buildFailureGuide({
-      code: /模型|加载|卡住/.test(q) ? FAILURE_CODES.modelNotReady : FAILURE_CODES.toolFailed,
-      question: q,
-      store,
-      context: aiContext
-    })
-    answer = {
-      id: 'help',
-      text: guide.text,
-      refs: [],
-      cards: [],
-      ids: [],
-      shapeMode: null,
-      suggest: guide.suggest,
-      clarify: false,
-      failureGuide: guide,
-      tierGap: false,
-      skipModel: true
-    }
-  }
-  if (!answer && (routeDecision.route === ROUTES.clarify || roles.missing.length)) {
-    const guide = buildFailureGuide({
-      code: 'MISSING_CONTEXT',
-      question: opts.ask || q,
-      store,
-      context: aiContext,
-      missing: roles.missing.length ? roles.missing : routeDecision.missing
-    })
-    answer = {
-      id: 'help',
-      text: guide.text || routeDecision.directReply || roleClarificationFor(roles.missing[0]),
-      refs: [],
-      cards: [],
-      ids: [],
-      shapeMode: null,
-      suggest: guide.suggest,
-      clarify: true,
-      failureGuide: guide,
-      skipModel: true
-    }
-  }
-  if (!answer) {
-  const write = routeDecision.route === ROUTES.write ? detectWriteIntent(askText, store) : null
-  // 任务 6：批量自动录入 —— 整句能提出写意图，且一句话里点了多个学生时，
-  // 拆成多条提案逐条确认（「张伟、李四、王芳获得校级三好学生」→ 3 条荣誉）。
-  // 展开失败/不足两条就退回单条路径，行为与原来完全一致。
-  const batchWrites = write ? expandWriteIntent(askText, store.students, write) : null
-  const writes = batchWrites || (write ? [write] : [])
-  // 批量写入的提案项集合：if 块与下方消息组装块都要用（消息挂 writeProposals）
-  if (writes.length) {
-    let firstError = null
-    for (const w of writes) {
-      const it = proposeWrite(w, { msgId: counters.msg + 1, sessionId: ensureActiveSession() })
-      if (it && !it.error) writeItems.push(it)
-      else if (!firstError) firstError = (it && it.error) || '参数校验未通过'
-    }
-    if (writeItems.length) {
-      msgWrite = writeItems[0]
-      if (writeItems.length > 1) {
-        const titles = writeItems.map(i => i.title).join('、')
-        answer = {
-          id: 'writeBatch',
-          text: `识别到 ${writeItems.length} 条写入（${titles}），已为你逐条生成确认卡。\n请在下方逐条点「确认写入」，不点「确认」不会改任何数据。`,
-          refs: [],
-          cards: [],
-          ids: [],
-          shapeMode: null,
-          suggest: []
-        }
-      } else {
-        // 组装写提案消息：authority 描述要做什么，确认卡由界面按 writeProposal 渲染
-        const diffText = writeItems[0].diff.map(d => `${d.label}：${d.old ? `${d.old} → ` : ''}${d.new}`).join('；')
-        answer = {
-          id: 'writeProposal',
-          text: `我可以帮你${writeItems[0].title}：${diffText}。\n确认后才会真正写入，不点「确认」不会改任何数据。`,
-          refs: [],
-          cards: [],
-          ids: [],
-          shapeMode: null,
-          suggest: []
-        }
-      }
-    } else {
-      // 提取出了写意图但参数不全/非法：把原因如实告诉用户，不硬猜
-      answer = {
-        id: 'help',
-        text: `${firstError || '这条记录提不出完整信息'}。`,
-        refs: [],
-        cards: [],
-        ids: [],
-        shapeMode: null,
-        suggest: opts.suggest || [],
-        clarify: false
-      }
-    }
-  }
-
-  }
+  const direct = buildDirectTurn({ q, askText, roles, routeDecision, store, opts, context: aiContext })
+  answer = direct.answer
+  msgWrite = direct.msgWrite
+  for (const item of direct.writeItems) writeItems.push(item)
 
   // ② 规则层：永远先算出来，是这一层的底线答案。**不能**把用户原话直接丢给模型当 prompt ——
   //    模型只做"把已核实的结论改写成通顺中文"，不做问答。

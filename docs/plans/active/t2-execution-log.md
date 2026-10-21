@@ -156,3 +156,12 @@
 - 3 个源码守卫改读 finalize.js。
 - 门禁：lint / 5647 tests / typecheck / strict / verify / playwright 5 通过。
 - 下一步：sendMessage 的规则层 + 模型兜底 + 失败原因段继续抽；目标单函数 <150 行。
+## T2-B3 · 直答/澄清/写意图拆分（part 3）
+
+- 新增 src/renderer/src/ai/session/directTurn.js：
+  buildDirectTurn({ q, askText, roles, routeDecision, store, opts, context })；
+  覆盖 quickAnswer / securityRefusal / system-failure / clarify / 写意图（单条+批量）。
+- chatSession：1349 → **1227 行**；sendMessage 开头四段改为一次 buildDirectTurn 调用。
+- 1 个源码守卫（aiContext）改读 directTurn.js。
+- 门禁：lint / 5647 tests / typecheck / strict / verify / playwright 5 通过。
+- 下一步：sendMessage 的模型兜底分支（Agent/Plan/Query/RAG/Casual）与失败原因段。

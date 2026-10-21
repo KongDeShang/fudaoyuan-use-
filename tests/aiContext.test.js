@@ -65,6 +65,7 @@ describe('AI 指代消解', () => {
 describe('AI 上下文接线', () => {
   const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
   const session = read('src/renderer/src/utils/ai/chatSession.js')
+  const direct = read('src/renderer/src/ai/session/directTurn.js')
 
   it('输入区不再堆叠范围文字，但上下文仍会交给会话层', () => {
     expect(panel).not.toContain('class="chat-context"')
@@ -76,7 +77,7 @@ describe('AI 上下文接线', () => {
   it('发问时把上下文交给会话层，会话层在规则/模型前做指代消解', () => {
     expect(panel).toMatch(/context:\s*\{[\s\S]*className/)
     expect(session).toContain('analyzeRoles')
-    expect(session).toContain('roleClarificationFor')
+    expect(direct).toContain('roleClarificationFor')
     expect(session).toContain('contextLines(aiContext)')
     expect(session).toContain('setAiContext')
   })
