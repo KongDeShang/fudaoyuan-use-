@@ -39,3 +39,17 @@
 - appStore.js：1412 → 1322 行。
 - 门禁：npm run lint 通过；npm run test:run 380 文件 / 5647 用例通过；strict 棘轮通过。
 - 下一步：把 loadFromStorage / saveToStorage / 影子库 / 保存锁抽到 persistence/store.js，注入 getSnapshot / setStorageDegraded，appStore 只保留 setup 与 API。
+## T2-B4 · appStore 持久化层（part 2，完成）
+
+- 新增 src/renderer/src/stores/persistence/store.js（356 行）：
+  - createPersistence({ getSnapshot, setStorageDegraded })；
+  - load / save / invalidate / destroyStorage / resetState；
+  - 影子库、保存锁、写入代际、localStorage 降级副本、60s 节流、4MB 上限全部迁入。
+- appStore：
+  - 删除 1000+ 行的持久化实现；
+  - 注入 getSnapshot 与 setStorageDegraded，避免 persistence → appStore 循环；
+  - destroyStorage 改为 persistence.invalidate() + 清定时器 + persistence.destroyStorage({ clearAll })；
+  - _testResetPersistenceState 改为 persistenceRef.resetState()。
+- appStore.js：1412 → **996 行**（两刀共减 416 行）。
+- 门禁：npm run test:run 380 文件 / 5647 用例；npx playwright test 5 passed；strict 棘轮通过。
+- 说明：本机曾因磁盘紧张误删 resources/ocr 语言包，已从 git 恢复；不是代码问题。
