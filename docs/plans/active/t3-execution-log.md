@@ -136,3 +136,9 @@
 - 已有故障注入：put 失败时 _meta 不变，回读仍是上一版。
 - 进程被杀/事务中止的等价保护来自：写入 request 失败 → 旧 meta/blob 保留；v2 缺块 → 回落旧 blob。
 - 全量 384 文件 / 5664 用例；verify / E2E 8 条通过。
+## T3-C3 · 重名/无主记录处理入口（补测试）
+
+- dataQuality 新增 2 条测试：
+  - ambiguous-names 问题 manual=true，且每个例子 route='/students'；
+  - orphan-* 问题带 backfill-relations fixKey 与可定位例子。
+- DataCheckPanel 现有“导出问题清单 / 一键回填 / 定位到学生页”入口不变。

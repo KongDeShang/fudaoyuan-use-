@@ -59,7 +59,22 @@ const PAGES = [
   ['policy', '/#/policy', '.policy-view'],
   ['comp', '/#/comp', '.comp-view'],
   ['graduate', '/#/graduate', '.graduate-view'],
-  ['focus', '/#/focus', '.focus-view']
+  ['focus', '/#/focus', '.focus-view'],
+  // T2-A4：其余常用栏目一并纳入浅色/深色、常规/宽屏基线
+  ['finance', '/#/finance', '.finance-view'],
+  ['honor', '/#/honor', '.honor-view'],
+  ['discipline', '/#/discipline', '.discipline-view'],
+  ['safety', '/#/safety', '.safety-view'],
+  ['party', '/#/party', '.party-view'],
+  ['org', '/#/org', '.org-view'],
+  ['pcontact', '/#/pcontact', '.pcontact-view'],
+  ['stay', '/#/stay', '.stay-view'],
+  ['warnhelp', '/#/warnhelp', '.warnhelp-view'],
+  ['timetable', '/#/timetable', '.timetable-view'],
+  ['meeting', '/#/meeting', '.meeting-view'],
+  ['logs', '/#/logs', '.logs-view'],
+  ['health', '/#/health', '.health-view'],
+  ['help', '/#/help', '.help-view']
 ]
 const THEMES = ['light', 'dark']
 /** 单个像素各通道允许的误差；超过它才算"这一像素变了" */

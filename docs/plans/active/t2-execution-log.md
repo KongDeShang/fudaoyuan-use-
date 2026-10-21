@@ -242,3 +242,11 @@ class-archive / student-rename；全量 **8 passed / 55.8s**（<8 分钟）。
 - chatSession.js：1138 → **35 行**，只做 re-export 门面，达到 M3 ≤300 目标。
 - 11 个源码守卫改为读新模块；全量 5663 用例、8 E2E、verify 全绿。
 - strict 清单 101 → 103。
+## T2-A4 · 视觉基线扩展（完成）
+
+- PAGES 16 → **30**：新增 finance / honor / discipline / safety / party / org / pcontact /
+  stay / warnhelp / timetable / meeting / logs / health / help；
+- 每页 2 视口（1366x960、1920x1080）× 2 主题（light/dark）= **120 张快照**；
+- 动态区域继续由 data-visual-mask 遮罩（侧栏版本、试用徽标、通知徽标）；
+- node scripts/visual-snapshot.mjs --update 刷新 manifest；
+- node scripts/visual-snapshot.mjs → **120 张与基线一致**。

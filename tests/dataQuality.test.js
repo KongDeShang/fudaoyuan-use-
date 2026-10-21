@@ -194,3 +194,32 @@ describe('数据质量中心页面接线', () => {
     expect(PANEL).toContain('首版不自动合并学生、不覆盖字段')
   })
 })
+
+describe('T3-C3 重名/无主记录有处理入口', () => {
+  it('重名问题标记 manual，每个例子都能跳到学生页', () => {
+    const store = makeStore({
+      students: [
+        { id: 's1', name: '张伟', class: '计算机1班' },
+        { id: 's2', name: '张伟', class: '计算机2班' }
+      ]
+    })
+    const q = analyzeDataQuality(store)
+    const issue = q.issues.find(i => i.key === 'ambiguous-names')
+    expect(issue).toBeTruthy()
+    expect(issue.manual).toBe(true)
+    expect(issue.examples.length).toBeGreaterThan(0)
+    expect(issue.examples.every(e => e.route === '/students')).toBe(true)
+  })
+
+  it('无主记录带 backfill fixKey 与可定位例子', () => {
+    const store = makeStore({
+      students: [{ id: 's1', name: '张伟' }],
+      scores: [{ id: 'sc1', studentName: '查无此人' }]
+    })
+    const q = analyzeDataQuality(store)
+    const issue = q.issues.find(i => i.key === 'orphan-scores')
+    expect(issue).toBeTruthy()
+    expect(issue.fixKey).toBe('backfill-relations')
+    expect(issue.examples.length).toBeGreaterThan(0)
+  })
+})

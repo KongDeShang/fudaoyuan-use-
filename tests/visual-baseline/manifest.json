@@ -1,7 +1,7 @@
 {
   "version": "2.12.0",
-  "commit": "e0412dd",
-  "capturedAt": "2026-10-21T04:27:58.162Z",
+  "commit": "d9dc60f",
+  "capturedAt": "2026-10-21T08:12:26.596Z",
   "pages": [
     "home",
     "tasks",
@@ -18,7 +18,21 @@
     "policy",
     "comp",
     "graduate",
-    "focus"
+    "focus",
+    "finance",
+    "honor",
+    "discipline",
+    "safety",
+    "party",
+    "org",
+    "pcontact",
+    "stay",
+    "warnhelp",
+    "timetable",
+    "meeting",
+    "logs",
+    "health",
+    "help"
   ],
   "viewports": [
     "1366x960",
