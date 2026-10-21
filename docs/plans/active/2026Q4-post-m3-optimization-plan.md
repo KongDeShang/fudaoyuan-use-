@@ -1,8 +1,8 @@
 # M3 后优化计划 v1
 
-> 状态：**待确认（未执行）**  
-> 日期：2026-10-21  
-> 基线：T1/T2/T3 已完成，M3 与 G1 已于 2026-10-21 签字；v2.13.1 已发布  
+> 状态：**执行完成，O9 可选目标未做**  
+> 日期：2026-10-22  
+> 基线：T1/T2/T3 已完成，M3 与 G1 已于 2026-10-21 签字；执行前基线 v2.13.1  
 > 范围：真实故障覆盖、日常链路补测、可访问性、发布与性能工程  
 > 非目标：记录级 store / SQLite / LAN sync（G1 已签字暂缓）、语义检索、代码签名、静态加密、隐私政策
 
@@ -10,7 +10,7 @@
 
 - 测试：384 文件 / 5670 用例；
 - strict：150 / 333；
-- E2E：8 条，约 55 秒；
+- E2E：8 条，约 55 秒（执行后 12 条）；
 - 视觉：30 页 × 2 视口 × 2 主题 = 120 张；
 - CI：Ubuntu verify + Windows E2E + Windows 打包全绿（run 39617949813）；
 - 发布：v2.13.1，最新安装包 204 MB。
@@ -149,7 +149,7 @@
 
 - 真实 kill 测试 3 次 0 丢失；
 - 首次升级预检可用且不自动写库；
-- E2E 10 条全绿；
+- E2E 12 条全绿；
 - ImportDialog 挂载测试 ≥8 断言；
 - 4 个核心面板 a11y 0 critical/serious；
 - CI 无 deprecation 警告；
@@ -158,13 +158,30 @@
 
 ## 6. 需要拍板
 
-- [ ] 是否启动本计划（可只批 Wave A/B）
-- [ ] O5 是否允许新增 axe-core devDependency
-- [ ] O8 是否提供跨仓 token / 由维护者手动发布
-- [ ] O9 是否纳入本周期
+- [x] 启动本计划（Wave A/B/C/D 全部执行）
+- [x] O5 允许新增 axe-core devDependency
+- [x] O8 提供 workflow + dry-run；跨仓 token 未配置时由维护者手动发布
+- [ ] O9 暂不纳入本周期（可选目标，当前 strict 151 / 334）
 
 ## 7. 签字
 
 | 角色 | 结论 | 日期 |
 |---|---|---|
 | 项目负责人 |  |  |
+## 8. 执行结果（2026-10-22）
+
+| 任务 | 结果 |
+|---|---|
+| O1 真实 kill | 2000 行导入中杀 renderer，重启后只允许 0 或完整 2000；--repeat-each=3 三次通过 |
+| O2 升级预检 | studentId 缺口只读提示条 + 稍后签名；不自动写库 |
+| O3 E3/E4 | E3 成绩排名；E4 AI 写谈话 + 建待办 + 日志撤销 AI 写入 |
+| O4 ImportDialog | 轻量 stubs 挂载，9 条断言 |
+| O5 a11y | AI / 设置 / 数据体检 / 批量导入，axe wcag2a/aa 0 critical/serious；数据体检仪表盘补 aria-label |
+| O6 首次路径 | 学生导入完成页给“看名单 / 去问 AI”；首页主行动唯一 |
+| O7 CI | Action v7；workflow_dispatch 39629255048 全绿 |
+| O8 发布 | tag workflow + RELEASE_SKIP_TAG dry-run + runbook；token 未配置时跳过 publish |
+| O9 strict 200 | 未做（可选）；当前 151 / 334 |
+| O10 性能 | 10000 条成绩：fullSave 8.2ms、dirtySave 6.3ms、load 7.7ms，基线 120% 预算 |
+
+门禁：387 文件 / 5681 用例；E2E 12 条；strict 151；verify 通过。
+

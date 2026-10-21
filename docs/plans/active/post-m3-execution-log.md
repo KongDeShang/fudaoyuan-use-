@@ -67,3 +67,13 @@
 - 关闭动画后跑 wcag2a/wcag2aa，critical/serious 为 0；
 - 数据体检仪表盘补 aria-label="数据健康评分"；
 - axe-core 作为 devDependency。
+
+## O3 E4 完成
+
+- tests/e2e/talks-tasks-undo.e2e.ts：AI 写谈话 → 确认写入 → 建待办 → 日志撤销 AI 写入；
+- 断言谈话回滚到 0，手动待办保留；
+- 全量 E2E 12 条通过（1.4 分钟）。
+
+## O9 决策
+
+- 本周期不纳入 strict 200（可选目标）；当前 151 / 334。
