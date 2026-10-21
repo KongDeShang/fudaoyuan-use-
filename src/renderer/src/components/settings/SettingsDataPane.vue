@@ -111,9 +111,9 @@
                这类断言莫名变红。三个 name 必须互不相同（都写同一个会被 EP
                当成一个开关，点一个三块一起弹），也不加 accordion（三块要能同时
                开着看）。三个 item 里**不许**再嵌折叠：会提前结束上面那个片段。 -->
-          <el-collapse class="data-details">
+          <el-collapse v-model="openDetails" class="data-details">
             <!-- ① 导出与模板：三个"把数据拿出去"的按钮 + 逐条解释它们的图例 -->
-            <el-collapse-item name="export">
+            <el-collapse-item name="export" id="sec-export">
               <template #title>
                 <span class="details-title">导出与模板</span>
               </template>
@@ -146,7 +146,7 @@
 
             <!-- ② 自动备份与目录：三个按钮 + 目录 + 固定入口 + 两段说明 + 明文告警，
                  全都围绕"备份副本写去哪儿"这一个话题 -->
-            <el-collapse-item name="autobackup">
+            <el-collapse-item name="autobackup" id="sec-autobackup">
               <template #title>
                 <span class="details-title">自动备份与目录</span>
               </template>
@@ -203,7 +203,7 @@
 
             <!-- ③ 维护与高级：平时不看、要看时找得到的那一类
                  （各类记录条数 / 操作记录保留多久 / 恢复出厂） -->
-            <el-collapse-item name="maintenance">
+            <el-collapse-item name="maintenance" id="sec-maintenance">
               <template #title>
                 <span class="details-title">维护与高级</span>
               </template>
@@ -335,13 +335,30 @@
 
 </template>
 <script setup>
-import { toRefs } from 'vue'
+import { onBeforeUnmount, onMounted, ref, toRefs } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatBytes } from '../../utils/formatBytes'
 import { MAX_LOGS } from '../../utils/operationLog'
 import DataCheckPanel from './DataCheckPanel.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
+
+/**
+ * 搜索命中折叠项时自动展开：Settings.vue 的 goSection 会派发 settings:expand。
+ * 只映射三个折叠 name；其它 section 不需要展开。
+ */
+const openDetails = ref([])
+const COLLAPSE_BY_SECTION = {
+  'sec-export': 'export',
+  'sec-autobackup': 'autobackup',
+  'sec-maintenance': 'maintenance'
+}
+function onExpandRequest(event) {
+  const name = COLLAPSE_BY_SECTION[event && event.detail]
+  if (name && !openDetails.value.includes(name)) openDetails.value = [...openDetails.value, name]
+}
+onMounted(() => window.addEventListener('settings:expand', onExpandRequest))
+onBeforeUnmount(() => window.removeEventListener('settings:expand', onExpandRequest))
 const router = useRouter()
 const {
   store, isElectronMode, backupState, preUpdateLabel, preUpdateBusy, preUpdateOpen,

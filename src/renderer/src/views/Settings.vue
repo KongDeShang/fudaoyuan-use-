@@ -172,6 +172,9 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-lock', tab: 'profile', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
   { key: 'sec-models', tab: 'ai', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '换机与备份', kw: '备份 换机 导出 导入 恢复 存档' },
+  { key: 'sec-export', tab: 'data', title: '导出与模板', kw: '导出 加密 模板 演示模式 运行报告' },
+  { key: 'sec-autobackup', tab: 'data', title: '自动备份与目录', kw: '自动备份 目录 立即备份 备份目录' },
+  { key: 'sec-maintenance', tab: 'data', title: '维护与高级', kw: '恢复出厂 操作日志 保留 数据条数 维护 高级' },
   { key: 'sec-storage', tab: 'data', title: '数据与存储', kw: '存储 空间 清理 数据 体积' },
   { key: 'sec-license', tab: 'about', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
   { key: 'sec-help', tab: 'about', title: '帮助与反馈', kw: '帮助 反馈 意见 邮箱 诊断' },
@@ -192,6 +195,8 @@ function tabLabel(key) {
 function goSection(s) {
   settingsQuery.value = ''
   if (activeSettingsTab.value !== s.tab) activeSettingsTab.value = s.tab
+  // 折叠项先展开再滚动；监听在 SettingsDataPane（settings:expand）。
+  window.dispatchEvent(new CustomEvent('settings:expand', { detail: s.key }))
   nextTick(() => {
     const el = document.getElementById(s.key)
     if (!el) return

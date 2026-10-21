@@ -134,11 +134,14 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - 顺带修正：HelpCenter 去掉未定义令牌 --radius-lg；sidebarGroups 测试补 help 域导入。
 - 门禁：npm run verify 通过；npx playwright test 3 passed；helpCenter 3 tests。
 
-## T1-D1 · 设置页折叠（部分）
+## T1-D1 · 设置页折叠（完成）
 
 - 现有 SettingsDataPane 已有 el-collapse（导出与模板 / 自动备份与目录 / 维护与高级）。
 - 本轮补了“使用指南”入口，未改折叠结构。
-- 仍待补：搜索命中折叠项时自动展开；错误强制展开；组件测试。
+- 搜索命中折叠项时自动展开：Settings.vue 的 goSection 派发 settings:expand；SettingsDataPane 监听并打开对应 collapse item。
+- 搜索区新增 sec-export / sec-autobackup / sec-maintenance 三个区块（SETTINGS_SECTIONS 10 → 13），折叠项加 id。
+- E2E：tests/e2e/settings-search.e2e.ts，搜“恢复出厂” → 点“维护与高级” → “恢复出厂”按钮可见。
+- 错误强制展开未单独实现（存储/迁移错误在 App.vue 常驻提示条，不在折叠内）。
 ## T1-A3 · 覆盖率棘轮（完成）
 
 - vite coverage 增加 json-summary；reportsDirectory 固定到仓库根 coverage/。
@@ -231,3 +234,9 @@ aiDemoAsk / narrowOverlaySizing。
 - npm run verify：通过。
 - coverage：lines 93.24 / branches 82.57（删除静态测试后的有意变化，基线已更新）。
 - check-docs / visual / E2E 未受影响。
+## Round 4 收口
+
+- T1-A2 完成：73 → 30，tests/static 15 文件 / 217 测试；预算 HARD_CAP 30。
+- T1-D1 完成：设置搜索命中折叠项自动展开 + E2E。
+- 门禁：npm run verify 通过；npx playwright test 5 passed；coverage ratchet 通过（基线已按删除静态测试更新）；check-docs 通过。
+- T1 全部任务完成，下一步进入 T2 结构重构。

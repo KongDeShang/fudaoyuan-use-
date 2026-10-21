@@ -115,8 +115,8 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     expect(settings).toContain('border-bottom: 1px solid var(--line-2)')
   })
 
-  it('设置搜索收成 10 个区块，班级与学期拆分入口', () => {
-    expect(SEARCH_SECTION_KEYS).toHaveLength(10)
+  it('设置搜索区块覆盖折叠项，班级与学期拆分入口', () => {
+    expect(SEARCH_SECTION_KEYS).toHaveLength(13)
     expect(SEARCH_SECTION_KEYS).toContain('sec-class')
     expect(SEARCH_SECTION_KEYS).toContain('sec-semester')
     expect(SEARCH_SECTIONS_BLOCK).toContain("title: '班级概览'")
