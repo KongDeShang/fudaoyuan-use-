@@ -19,3 +19,13 @@
 - 导入 5 名学生 + 10 条成绩，进入成绩页，选择计算机1班；
 - 断言人次不及格、加权平均分、及格率、班级排名中的张伟/李娜。
 - E4 谈话/待办/撤销仍待补。
+
+## O4 ImportDialog 挂载测试
+
+- 新增 tests/components/importDialogMount.test.js：用轻量 dialog/select/button stubs 绕开 Element Plus 递归；
+- 覆盖学生导入初始步骤、模板/文件输入、课表范围步骤与“下一步”禁用态；
+- 不加载真实 Element Plus，避免 ElSelect 递归更新。
+
+## O7 CI Action v7
+
+- workflow_dispatch run 39629255048：verify / windows-e2e / windows-package 全绿，Node 20 deprecation 警告消失。
