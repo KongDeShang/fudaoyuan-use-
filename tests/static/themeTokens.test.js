@@ -27,7 +27,7 @@ import path from 'path'
  * 量过计算样式（探针不入库）；单测这边只做静态的、能穷尽扫描的检查。
  */
 
-const ROOT = path.resolve(__dirname, '..')
+const ROOT = path.resolve(__dirname, '..', '..')
 const RENDERER = path.join(ROOT, 'src', 'renderer')
 
 /** 注释要抹掉（抹成空白，保住行号）：注释里写 `var(--line-soft, …)` 是在**说明**

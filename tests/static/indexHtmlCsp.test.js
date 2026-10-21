@@ -18,8 +18,8 @@ import { fileURLToPath } from 'node:url'
  * 不出现。下面的"boot 脚本查的 id 必须真的存在"就是冲着这类笔误来的。
  */
 
-const SRC = fileURLToPath(new URL('../src/renderer/', import.meta.url))
-const MAIN = fileURLToPath(new URL('../src/main/index.js', import.meta.url))
+const SRC = fileURLToPath(new URL('../../src/renderer/', import.meta.url))
+const MAIN = fileURLToPath(new URL('../../src/main/index.js', import.meta.url))
 
 /** 剥掉 HTML 注释与 JS 注释：解释性文字里正引用着被禁的写法，不剥就恒真 */
 function stripComments (src) {

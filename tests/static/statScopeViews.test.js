@@ -19,10 +19,10 @@ import { readFileSync, readdirSync } from 'node:fs'
  * .vue 在这个环境里挂不起来（environment: 'node'），所以这里读源码。
  */
 
-const VIEW_DIR = new URL('../src/renderer/src/views/', import.meta.url)
+const VIEW_DIR = new URL('../../src/renderer/src/views/', import.meta.url)
 const viewSource = (file) => readFileSync(new URL(file, VIEW_DIR), 'utf8')
 
-const TAG_PATH = '../src/renderer/src/components/data-display/StatScopeTag.vue'
+const TAG_PATH = '../../src/renderer/src/components/data-display/StatScopeTag.vue'
 
 /** 每个页面：统计与列表共同的那个数据源，以及本轮之前的写法 */
 const PAGES = {

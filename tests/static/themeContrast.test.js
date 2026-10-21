@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path'
  *     拿 255,255,255 去算会得出"白底白字 1.16"的假结果。
  */
 const here = dirname(fileURLToPath(import.meta.url))
-const css = readFileSync(join(here, '../src/renderer/src/styles/tokens.css'), 'utf8')
+const css = readFileSync(join(here, '../../src/renderer/src/styles/tokens.css'), 'utf8')
 
 function pickBlock(lead) {
   for (const m of css.matchAll(new RegExp('^' + lead + '\\s*\\{', 'gm'))) {

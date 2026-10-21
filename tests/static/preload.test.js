@@ -18,7 +18,7 @@ import { join } from 'node:path'
  * 而去 grep 源码文本又验不到运行时（条件分支、拼出来的名字都可能对不上）。
  */
 
-const PRELOAD = readFileSync(new URL('../src/preload/index.js', import.meta.url), 'utf8')
+const PRELOAD = readFileSync(new URL('../../src/preload/index.js', import.meta.url), 'utf8')
 
 let exposed
 let channels
@@ -107,7 +107,7 @@ function mainRegisteredChannels() {
     'startup/lockTriggers.js'
   ]
   const set = new Set()
-  const read = (f) => readFileSync(new URL(`../src/main/${f}`, import.meta.url), 'utf8')
+  const read = (f) => readFileSync(new URL(`../../src/main/${f}`, import.meta.url), 'utf8')
   for (const f of files) {
     for (const m of read(f).matchAll(/ipcMain\.handle\(\s*['"]([^'"]+)['"]/g)) set.add(m[1])
   }
@@ -263,7 +263,7 @@ describe('渲染层用到的桥方法都在 preload 的白名单里（审计 D8�
 
   const used = (() => {
     const map = new Map()
-    const dir = new URL('../src/renderer/src', import.meta.url)
+    const dir = new URL('../../src/renderer/src', import.meta.url)
     for (const f of rendererFiles(fileURLToPath(dir))) {
       const src = stripCommentLines(readFileSync(f, 'utf8'))
       for (const m of src.matchAll(/electronAPI\s*(?:\?\.|\.)\s*([A-Za-z_$][\w$]*)\s*(?:(?:\?\.|\.)\s*([A-Za-z_$][\w$]*))?/g)) {
@@ -288,7 +288,7 @@ describe('渲染层用到的桥方法都在 preload 的白名单里（审计 D8�
   })
 
   it('不许再出现 window.api.*：那个全局名从来没有被创建过', () => {
-    const dir = new URL('../src/renderer/src', import.meta.url)
+    const dir = new URL('../../src/renderer/src', import.meta.url)
     const offenders = []
     for (const f of rendererFiles(fileURLToPath(dir))) {
       const src = stripCommentLines(readFileSync(f, 'utf8'))

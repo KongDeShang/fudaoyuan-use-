@@ -177,3 +177,35 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - 本轮完成：T1-A3、T1-A5、T1-D2、T1-E3；T1-A6 复核既有测试；T1-D1 仍为部分。
 - 门禁：npm run verify 通过；npx playwright test 4 passed；coverage:ratchet 通过；visual:check 64 张通过；check:docs 通过。
 - 剩余 T1：A2 part 2（73→≤30）、D1 搜索/错误折叠与组件测试。
+## T1-A2 · 静态守卫收敛（part 2：73 → 55）
+
+### 已迁入 tests/static（8 个真正不变量）
+
+1. preload（IPC 白名单）
+2. indexHtmlCsp（生产 CSP / 内联脚本）
+3. themeTokens（幽灵令牌）
+4. themeContrast（WCAG 对比度）
+5. semanticColorGuard（语义色 + 深浅两套 token）
+6. singleRootViews（路由视图单根）
+7. lockScreenSource（锁屏源码护栏）
+8. statScopeViews（统计与筛选同源）
+
+迁移时修正了相对路径（../src → ../../src、__dirname 上一级等）；8 个文件共 112 个测试全部通过。
+
+### 已删除（10 个纯 UI 源码字符串守卫）
+
+aiComposerPolish / aiTypographyTime / commandPaletteCombobox / commandPaletteEmpty /
+demoGlobalIndicator / appShellStatus / scoreLayoutAlignment / settingsProfileToggle /
+aiDemoAsk / narrowOverlaySizing。
+
+这些只断言 class/文案/模板片段，已被视觉基线或 AI 面板组件测试覆盖；删除后 git 历史仍可查。
+
+### 预算
+
+- legacy-allowlist：73 → 55；_policy HARD_CAP 55。
+- tests/static 现有 10 个文件 / 112 个测试，全部通过。
+- npm run verify 通过。
+
+### 剩余
+
+- 55 → ≤30：继续迁/删 behavior 测试里的源码断言（如 aiNextSteps/aiWelcome/aiEvidenceDrawer 等），或把真正不变量再移入 static。

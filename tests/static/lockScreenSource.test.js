@@ -21,14 +21,14 @@ import { fileURLToPath } from 'node:url'
  */
 
 const here = fileURLToPath(new URL('.', import.meta.url))
-const RENDERER_SRC = join(here, '..', 'src', 'renderer', 'src')
+const RENDERER_SRC = join(here, '..', '..', 'src', 'renderer', 'src')
 const read = (rel) => readFileSync(join(RENDERER_SRC, rel), 'utf8')
 
 const LOCK_SCREEN = read('components/startup/LockScreen.vue')
 const SETTINGS = read('views/Settings.vue')
 const PROFILE = read('components/settings/SettingsProfilePane.vue')
 const EBRIDGE_SRC = read('utils/ebridge.js')
-const LOCK_PREVIEW = readFileSync(join(here, '..', 'src', 'renderer', 'public', 'lock-preview.html'), 'utf8')
+const LOCK_PREVIEW = readFileSync(join(here, '..', '..', 'src', 'renderer', 'public', 'lock-preview.html'), 'utf8')
 // 取到**最后一个** </template>：组件里有若干内层 `<template v-if>`，
 // 用第一个会把切片截在 setup1 那一块里，后面那些面板根本扫不到。
 const TEMPLATE = LOCK_SCREEN.slice(
@@ -122,7 +122,7 @@ describe('界面锁：忘记 PIN 的两条路都在界面上', () => {
   })
 
   it('重置的确认口令渲染层与主进程**必须一致**（对不上就是"点了没反应"）', () => {
-    const store = readFileSync(join(here, '..', 'src', 'main', 'startup', 'lockStore.js'), 'utf8')
+    const store = readFileSync(join(here, '..', '..', 'src', 'main', 'startup', 'lockStore.js'), 'utf8')
     const m = /const RESET_CONFIRM = '([^']+)'/.exec(store)
     expect(m, '主进程没有 RESET_CONFIRM 了？').toBeTruthy()
     expect(EBRIDGE_SRC).toContain(`RESET_CONFIRM = '${m[1]}'`)
@@ -168,8 +168,8 @@ describe('界面锁预览页：不能漂回旧流程', () => {
 })
 
 describe('界面锁：preload 白名单不缺通道（否则界面点了也是白点）', () => {
-  const preload = readFileSync(join(here, '..', 'src', 'preload', 'index.js'), 'utf8')
-  const store = readFileSync(join(here, '..', 'src', 'main', 'startup', 'lockStore.js'), 'utf8')
+  const preload = readFileSync(join(here, '..', '..', 'src', 'preload', 'index.js'), 'utf8')
+  const store = readFileSync(join(here, '..', '..', 'src', 'main', 'startup', 'lockStore.js'), 'utf8')
 
   it('主进程注册的每个 lock 通道，preload 都暴露了', () => {
     const handled = [...store.matchAll(/ipcMain\.handle\('(lock:[A-Za-z]+)'/g)].map(m => m[1])

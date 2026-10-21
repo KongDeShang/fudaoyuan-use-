@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url'
  * 而这件事**没有任何测试会红**，只有在真机上点一下才看得见。
  */
 
-const SRC = fileURLToPath(new URL('../src/renderer/src/', import.meta.url))
+const SRC = fileURLToPath(new URL('../../src/renderer/src/', import.meta.url))
 const VOID = new Set(['br', 'img', 'input', 'hr', 'meta', 'link', 'source', 'area', 'col'])
 
 /** 模板的顶层节点名列表（注释与空白不算） */

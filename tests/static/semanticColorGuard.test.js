@@ -17,15 +17,15 @@ import { dirname, join } from 'node:path'
 const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
 
-const VIEWS = readdirSync(join(root, '../src/renderer/src/views'))
+const VIEWS = readdirSync(join(root, '../../src/renderer/src/views'))
   .filter((f) => f.endsWith('.vue'))
   // Health / ModelHub 是纯路由外壳（只渲染共享面板），没有自己的样式块。
-  .filter((f) => readFileSync(join(root, '../src/renderer/src/views', f), 'utf8').includes('<style'))
+  .filter((f) => readFileSync(join(root, '../../src/renderer/src/views', f), 'utf8').includes('<style'))
   .map((f) => f.replace(/\.vue$/, ''))
   .sort()
 
 function styleOf(name) {
-  const src = read(`../src/renderer/src/views/${name}.vue`)
+  const src = read(`../../src/renderer/src/views/${name}.vue`)
   const start = src.indexOf('<style')
   const end = src.lastIndexOf('</style>')
   expect(start, `${name} 没有 <style>`).toBeGreaterThan(-1)
@@ -47,7 +47,7 @@ describe('语义色 token 守卫', () => {
 })
 
 describe('token 定义：深浅两态都要有', () => {
-  const css = read('../src/renderer/src/styles/tokens.css')
+  const css = read('../../src/renderer/src/styles/tokens.css')
   const count = (name) => (css.match(new RegExp(`${name.replace(/[-]/g, '\\-')}:`, 'g')) || []).length
 
   it('新增的标签 / 图表 / 标记 token 各定义两次', () => {
