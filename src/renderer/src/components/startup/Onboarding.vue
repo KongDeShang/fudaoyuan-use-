@@ -232,7 +232,7 @@ export default {
       },
       {
         title: '② 把学生名单装进来',
-        desc: '批量导入支持学生、成绩、课表、考勤、谈话、奖助等 14 类记录；导入前先预览、可撤销。也可以先生成一份演示数据逛逛。',
+        desc: '批量导入支持学生、成绩、课表、考勤、谈话、奖助、宿舍、请假等 28 类记录；导入前先预览、可撤销。也可以先生成一份演示数据逛逛。',
         art: `<svg viewBox="0 0 200 130" width="150" height="98" fill="none"><rect x="34" y="20" width="132" height="92" rx="12" fill="#fff" stroke="rgba(22,119,255,.25)"/><rect x="48" y="34" width="42" height="10" rx="5" fill="url(#l1)"/><rect x="98" y="34" width="54" height="10" rx="5" fill="rgba(22,119,255,.18)"/><rect x="48" y="56" width="104" height="10" rx="5" fill="rgba(22,119,255,.14)"/><rect x="48" y="78" width="104" height="10" rx="5" fill="rgba(22,119,255,.14)"/><path d="M132 96 l10 10 18-22" stroke="#10b981" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="l1" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1677ff"/><stop offset="1" stop-color="#38bdf8"/></linearGradient></defs></svg>`
       },
       {

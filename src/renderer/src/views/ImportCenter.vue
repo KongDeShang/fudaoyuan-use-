@@ -85,8 +85,8 @@
     </div>
 
     <p class="import-center-foot">
-      以上 {{ sheets.length }} 类支持批量导入。待办、宿舍、请假、家长联系、主题班会等记录暂未开放批量导入，
-      可先在对应栏目手动新增；需要优先补哪一类，可以在「设置 → 帮助与反馈」里告诉我们。
+      以上 {{ sheets.length }} 类支持批量导入。
+      如果还需要政策库、信息采集等非表格数据，它们有各自的导入入口。
     </p>
 
     <ImportDialog
@@ -130,25 +130,46 @@ const descriptions = {
   honor: '奖学金、荣誉称号与获奖级别。',
   comp: '科创赛事基础信息，不挂学生。',
   comp_awards: '学生科创获奖、作者次序与获奖等级。',
-  comp_works: '论文、专利、软著等科创成果。'
+  comp_works: '论文、专利、软著等科创成果。',
+  tasks: '待办与备忘录：标题、截止日期、优先级、状态和备注。',
+  node: '日程表：学校活动、节假日、会议等安排。',
+  dorm: '宿舍楼栋、房间、成员、舍长与安全情况。',
+  leave: '离校与返校日期、去向、原因和家长知情。',
+  pcontact: '家长沟通记录：方式、主题、反馈与结果。',
+  meeting: '主题班会：时间、班级、主持人、内容与参会情况。',
+  party: '入党/入团申请、发展阶段与说明。',
+  org: '班团任职：职务、组织、起止日期。',
+  focus: '重点关注学生的类别、等级、原因与措施。',
+  warnhelp: '学业预警：类型、课程、原因、帮扶措施与状态。',
+  safety: '安全事件：类型、级别、描述、处理情况与状态。',
+  stay: '校外住宿：地址、起止日期、原因与紧急联系人。',
+  graduate: '就业去向：单位、岗位、城市、薪资与签约状态。',
+  alumni: '往届毕业生：姓名、班级、届别与毕业时间。'
 }
 
 const CATEGORIES = [
   { id: 'base', label: '基础档案', items: ['students'] },
-  { id: 'study', label: '学业', items: ['courses', 'scores', 'timetable', 'zongce'] },
-  { id: 'daily', label: '日常记录', items: ['attendance', 'talks', 'discipline', 'psych'] },
-  { id: 'growth', label: '奖助与科创', items: ['honor', 'finance', 'comp', 'comp_awards', 'comp_works'] }
+  { id: 'study', label: '学业', items: ['courses', 'scores', 'timetable', 'zongce', 'warnhelp'] },
+  { id: 'daily', label: '日常记录', items: ['attendance', 'talks', 'discipline', 'psych', 'leave', 'pcontact', 'safety', 'stay', 'dorm'] },
+  { id: 'party', label: '党团与关怀', items: ['party', 'org', 'focus', 'meeting'] },
+  { id: 'growth', label: '奖助与科创', items: ['honor', 'finance', 'comp', 'comp_awards', 'comp_works', 'graduate', 'alumni'] },
+  { id: 'work', label: '工作与日程', items: ['tasks', 'node'] }
 ]
 const categoryTabs = [{ id: 'all', label: '全部' }, ...CATEGORIES.map(c => ({ id: c.id, label: c.label }))]
 
 const sheets = computed(() => Object.values(DATA_SHEETS))
+const categoryOrder = new Map(
+  CATEGORIES.flatMap((c, ci) => c.items.map((key, ii) => [key, ci * 100 + ii]))
+)
 const filteredSheets = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return sheets.value.filter(s => {
-    if (category.value !== 'all' && categoryOf(s.collection) !== category.value) return false
-    if (!q) return true
-    return `${s.label} ${descriptionOf(s.collection)}`.toLowerCase().includes(q)
-  })
+  return sheets.value
+    .filter(s => {
+      if (category.value !== 'all' && categoryOf(s.collection) !== category.value) return false
+      if (!q) return true
+      return `${s.label} ${descriptionOf(s.collection)}`.toLowerCase().includes(q)
+    })
+    .sort((a, b) => (categoryOrder.get(a.collection) ?? 999) - (categoryOrder.get(b.collection) ?? 999))
 })
 
 function categoryOf(collection) {

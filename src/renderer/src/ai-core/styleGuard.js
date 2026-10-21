@@ -34,6 +34,9 @@ export const CUSTOMER_PHRASES = [
 
 /** @type {Array<[RegExp, string]>} */
 const REPLACEMENTS = [
+  // 2026-10-22：用户要的是事实，不是“我正在汇报”的后台腔。
+  [/^(?:查到了|我看了一下|帮你理了一下|这边看到|简单说)[，,、\s]*/g, ''],
+  [/^已录入\s*\d+\s*条[^，,。\n]*[，,]\s*/g, ''],
   [/我能直接答本机数据[：:]/g, '我平时能帮你查：'],
   [/本机数据/g, '工作台里的记录'],
   [/规则引擎/g, '工作台'],
@@ -80,6 +83,8 @@ export function styleViolations(text) {
   const out = []
   for (const term of ENGINEERING_TERMS) if (s.includes(term)) out.push(`engineering:${term}`)
   for (const phrase of CUSTOMER_PHRASES) if (s.includes(phrase)) out.push(`customer:${phrase}`)
+  if (/^(查到了|我看了一下|帮你理了一下|这边看到|简单说)/.test(s)) out.push('opening:workflow')
+  if (/已录入\s*\d+\s*条/.test(s)) out.push('opening:volume')
   if (/还需要我做什么吗/.test(s)) out.push('closing:repeat-ask')
   if (countQuestions(s) > 1) out.push('question:multiple')
   return out

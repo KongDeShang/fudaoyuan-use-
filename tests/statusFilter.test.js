@@ -128,7 +128,7 @@ describe('⑦ 成绩：不及格（分数现算）+ 率不误筛', () => {
     const store = makeStore()
     const a = answerQuestion('不及格的有几个', store)
     expect(a.plain).toContain('筛选条件：状态 不及格')
-    expect(a.plain).toContain('符合条件的有 1 条成绩')
+    expect(a.plain).toContain('按当前筛选出的 1 条有分数的成绩计算')
     expect(a.plain).toContain('涉及 1 名学生')
   })
 

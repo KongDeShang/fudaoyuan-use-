@@ -16,13 +16,13 @@ installCanvasStub()
 const Settings = (await import('../../src/renderer/src/views/Settings.vue')).default
 
 describe('Settings 页面壳', () => {
-  it('四栏导航、搜索、切栏与清空', async () => {
+  it('五栏导航、搜索、切栏与清空', async () => {
     const w = mount(Settings, { global: appGlobal() })
     await w.vm.$nextTick()
 
     expect(w.find('.settings-view').exists()).toBe(true)
     expect(w.find('.settings-nav').exists()).toBe(true)
-    expect(w.findAll('.settings-nav .el-radio-button').length).toBe(4)
+    expect(w.findAll('.settings-nav .el-radio-button').length).toBe(5)
 
     const search = w.find('.settings-search__input input')
     expect(search.exists()).toBe(true)

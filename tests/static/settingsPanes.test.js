@@ -65,9 +65,9 @@ const sectionsEnd = settings.indexOf(']', sectionsStart)
 const SEARCH_SECTIONS_BLOCK = settings.slice(sectionsStart, sectionsEnd)
 const SEARCH_SECTION_KEYS = [...SEARCH_SECTIONS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 
-describe('设置页 4 栏 · 栏与 section 一一对应', () => {
-  it('声明了 4 栏，键互不重复', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'ai', 'data', 'about'])
+describe('设置页 5 栏 · 栏与 section 一一对应', () => {
+  it('声明了 5 栏，键互不重复', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'security', 'ai', 'data', 'support'])
     expect(new Set(DECLARED_KEYS).size).toBe(DECLARED_KEYS.length)
   })
 
@@ -76,16 +76,17 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
   })
 
   it('每栏都有中文名与图标（导航条是渲染这一份，不是模板里手写死的）', () => {
-    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(4)
-    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(4)
-    expect(TABS_BLOCK).toContain("label: '个人与安全'")
+    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(5)
+    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(5)
+    expect(TABS_BLOCK).toContain("label: '个人资料'")
+    expect(TABS_BLOCK).toContain("label: '安全与隐私'")
     expect(TABS_BLOCK).toContain("label: 'AI 与模型'")
-    expect(TABS_BLOCK).toContain("label: '数据'")
-    expect(TABS_BLOCK).toContain("label: '关于本程序'")
+    expect(TABS_BLOCK).toContain("label: '数据与备份'")
+    expect(TABS_BLOCK).toContain("label: '支持与诊断'")
   })
 
   it('切栏用 v-show 而不是 v-if（v-if 会把填了一半的表单当场销毁）', () => {
-    expect(SECTION_KEYS).toHaveLength(4)
+    expect(SECTION_KEYS).toHaveLength(5)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
 
@@ -141,11 +142,11 @@ describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在',
     // 旧地址仍要落到正确的新栏，否则已发出的链接会静默回第一栏。
     expect(aliasBlock).toMatch(/models:\s*'ai'/)
     expect(aliasBlock).toMatch(/net:\s*'ai'/)
-    expect(aliasBlock).toMatch(/tier:\s*'about'/)
+    expect(aliasBlock).toMatch(/tier:\s*'support'/)
     expect(aliasBlock).toMatch(/class:\s*'profile'/)
     expect(aliasBlock).toMatch(/display:\s*'profile'/)
     expect(aliasBlock).toMatch(/common:\s*'profile'/)
-    expect(aliasBlock).toMatch(/sys:\s*'about'/)
+    expect(aliasBlock).toMatch(/sys:\s*'support'/)
     // 别名指向的必须是真栏目（写错成 'modles' 会静默回落到第一栏）
     for (const m of aliasBlock.matchAll(/'([\w-]+)'/g)) {
       expect(DECLARED_KEYS, `别名指向的 '${m[1]}' 不是一栏`).toContain(m[1])

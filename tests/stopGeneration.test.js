@@ -223,12 +223,9 @@ describe('C · 面板接线（源码级）', () => {
     expect(src).toMatch(/generating,\s*\n\s*sendMessage|stopGenerating/)
   })
 
-  it('润色那一行就地也能停（数秒的等待不该只有"等"这一个选项）', () => {
-    const block = src.slice(
-      src.indexOf("msg.narration === 'running'"),
-      src.indexOf("msg.narration === 'done'")
-    )
-    expect(block).toContain('@click="onStop"')
+  it('不再单独渲染润色停止行，统一用输入区的停止', () => {
+    expect(src).not.toContain("msg.narration === 'running'")
+    expect(src).not.toContain("msg.narration === 'done'")
   })
 
   it('什么都没停到时说一句，而不是静默', () => {

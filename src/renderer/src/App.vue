@@ -527,7 +527,7 @@ function trialNotify(r) {
       '30 天体验版试用已到期，功能已回落到基础版（你的数据全部保留）。输入激活码可立即恢复对应档位。',
       '试用到期',
       { confirmButtonText: '输入激活码', cancelButtonText: '知道了', type: 'warning' }
-    ).then(() => router.push({ path: '/settings', query: { tab: 'about' } })).catch(() => {})
+    ).then(() => router.push({ path: '/settings', query: { tab: 'support' } })).catch(() => {})
     return
   }
 }

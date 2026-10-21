@@ -314,25 +314,6 @@
               </div>
             </div>
 
-            <!-- P5 数字口径说明：统计数字是"怎么算出来的"要在数字旁边讲清楚。
-                 权威结论由本机算法算出，口径与成绩页/制度一致；这里按结论中出现的
-                 关键词挂对应口径卡（hover/点击可看）。纯展示层，不改变任何数字。 -->
-            <div v-if="caliberNotes(msg).length" class="ans-caliber">
-              <span class="ans-caliber__label">数字口径</span>
-              <el-popover
-                v-for="n in caliberNotes(msg)"
-                :key="n.key"
-                placement="top"
-                :width="280"
-                trigger="hover"
-                popper-class="ans-caliber__popper"
-              >
-                <template #reference>
-                  <span class="ans-caliber__chip">ⓘ {{ n.key }}</span>
-                </template>
-                <div class="ans-caliber__body">{{ n.note }}</div>
-              </el-popover>
-            </div>
           </div>
 
           <!-- 叙述层（本地模型润色）。三态由 msg.narration 驱动：
@@ -348,32 +329,6 @@
             <summary>看具体数字</summary>
             <div class="chat-msg__text ans-original__body">{{ msg.originalShown }}</div>
           </details>
-
-          <div v-if="msg.narration === 'running'" class="ans-block ans-block--narration">
-            <div class="ans-label">
-              <el-icon class="ans-spin"><Loading /></el-icon>
-              <span>正在把这段说得更顺…</span>
-              <!-- 就地把这一条停掉：润色要数秒，而结论在上一条块里已经能用了，
-                   用户不必为此等完（停止后这里会换成一句"已停止本地改写"）。 -->
-              <el-button link size="small" class="ans-stop" @click="onStop">停止</el-button>
-            </div>
-          </div>
-
-          <div
-            v-else-if="msg.narration === 'done' && msg.content && !msg.originalShown"
-            class="ans-block ans-block--narration"
-          >
-            <div class="ans-label">
-              <el-icon><MagicStick /></el-icon>
-              <span>换一种说法</span>
-            </div>
-            <div class="chat-msg__text">{{ displayText(msg.content) }}</div>
-          </div>
-
-          <div v-if="msg.narrationLabel" class="chat-msg__note ans-narration-note">
-            <el-icon><InfoFilled /></el-icon>
-            <span>{{ msg.narrationLabel }}</span>
-          </div>
 
           <!-- AI 写提案确认卡（writeConfirm 链路）：
                模型/规则层**只提议、不落库** —— 用户点了「确认写入」才真的写。
@@ -462,19 +417,17 @@
             </div>
           </div>
 
-          <!-- 下一步建议（批次 7 + Phase 18 F4）：只留一条淡字，不再有「更多」。
-               相关页面已经收进右下角 ↗，不占正文。 -->
+          <!-- 只留一个自然追问，不做推荐块。 -->
           <div
             v-if="nextStepsOf(msg).length && !msg.failure && !msg.partial && !msg.tierGap && !msg.isEmpty"
-            class="ans-next"
+            class="ans-followup"
           >
-            <span class="ans-next__label">下一步建议</span>
             <button
               type="button"
-              class="ans-next__link"
+              class="ans-followup__link"
               :disabled="busy"
               @click="runNextStep(msg, nextStepsOf(msg)[0])"
-            >↳ {{ nextStepsOf(msg)[0].label }}</button>
+            >{{ followUpQuestion(msg) }}</button>
           </div>
 
           <!-- 答不上来时：只留淡字说明（tierGapNote，2026-10-20 起话术不含"升级/档位"），
@@ -855,8 +808,15 @@ function displayCards (msg) { return displayValue((msg && msg.cards) || []) }
 function displayTrace (msg) { return displayValue((msg && msg.trace) || []) }
 
 function shownLines(msg) {
+  // 「筛选条件：班级 X · 性别 Y」是内部给测试/证据看的回显，不直接印在对话里。
+  // 展示时改成一句人话；authority 原样保留，复制/报表仍可追溯。
+  function naturalFilterLine(line) {
+    const hit = /^筛选条件：(.+)$/.exec(line)
+    if (!hit) return line
+    return `下面按${hit[1].split(' · ').join('、')}来算。`
+  }
   // 打码在切段之前：于是被打了码的姓名不会变成可点链接（点开会是真实学生）
-  return String((msg && msg.shown) || '').split('\n').map(displayText)
+  return String((msg && msg.shown) || '').split('\n').map(naturalFilterLine).map(displayText)
 }
 
 /**
@@ -965,48 +925,6 @@ function shortLabel (label) {
   m = /^(\d{4})-(\d{2})$/.exec(s)
   if (m) return `${Number(m[2])}月`
   return s.length > 6 ? s.slice(-6) : s
-}
-
-/* ── P5 数字口径说明 ──────────────────────────────────────────
- * 统计数字旁要讲清楚"怎么算的"。口径与成绩页 scoreStats / 综测满分 100 /
- * GPA 满绩 4.0 / 学业预警制度 全部一致（answerBuilders.js 注释里的同一套口径）。
- * 纯展示层：按权威结论里出现的关键词挂对应说明卡，不改变任何数字。
- */
-const CALIBER_DICT = [
-  {
-    key: '加权平均分',
-    keys: ['加权平均分'],
-    note: '加权平均分 = Σ(各科最新成绩 × 学分) ÷ Σ学分；同一科目取最近一次（正考/补考/重修后）的成绩计算，与成绩页一致。'
-  },
-  {
-    key: '及格率',
-    keys: ['及格率'],
-    note: '及格率 = 60 分及以上人次 ÷ 参与考试人次 × 100%；缺满分按百分制 100 计（与成绩页同一口径）。'
-  },
-  {
-    key: '优秀率',
-    keys: ['优秀率'],
-    note: '优秀率 = 85 分及以上人次 ÷ 参与考试人次 × 100%。'
-  },
-  {
-    key: '综测',
-    keys: ['综测'],
-    note: '综测为百分制，满分 100 分；平均分为各学期综测分的算术平均。'
-  },
-  {
-    key: 'GPA',
-    keys: ['绩点', 'GPA'],
-    note: 'GPA 满绩为 4.0，按成绩页 11 档绩点表换算（如 90 分以上为 4.0 档）。'
-  },
-  {
-    key: '不及格',
-    keys: ['不及格'],
-    note: '不及格按正考（首考）成绩低于 60 分计；补考/重修轮次另计，不及格门数与学业预警口径一致。'
-  }
-]
-function caliberNotes (msg) {
-  const a = String(msg?.authority || '')
-  return CALIBER_DICT.filter(d => d.keys.some(k => a.includes(k)))
 }
 
 /**
@@ -1261,6 +1179,20 @@ function nextStepsOf(msg) {
 }
 
 /** 点下一步建议：换视角走 sendLens、追问走 ask（与原来两条路完全一致） */
+function followUpQuestion(msg) {
+  const step = nextStepsOf(msg)[0]
+  if (!step) return ''
+  const label = String(step.label || '').replace(/[。！？?]+$/, '').trim()
+  if (!label) return ''
+  if (/^(要不要|需要我|是否|可以)/.test(label)) return `${label}？`
+  if (step.kind === 'lens') {
+    if (/^(和|跟|与)/.test(label)) return `要不要${label}？`
+    if (/^按/.test(label)) return `要不要${label}看看？`
+    return `要不要看看${label}？`
+  }
+  return `需要我${label}吗？`
+}
+
 function runNextStep(msg, step) {
   if (!step) return
   if (step.kind === 'lens') return lens(msg, step.lens)
@@ -1730,7 +1662,7 @@ async function openReport (msg) {
   border-radius: 14px;
   border-bottom-right-radius: 6px;
 }
-.chat-msg--assistant .chat-msg__text { background: transparent; color: var(--text-1); }
+.chat-msg--assistant .chat-msg__text { padding: 0; background: transparent; color: var(--text-1); }
 
 /* 批次 6：整条助手回答（正文 + 卡片 + 润色 + 下一步）收进**一个**气泡。
    以前只有正文那几行有底色，其余全悬在外面，整条回答看起来是碎的。
@@ -1738,11 +1670,11 @@ async function openReport (msg) {
    去掉消息头像后不再预留对话尾巴，四角保持完整圆角。 */
 .chat-msg__bubble {
   position: relative;
-  padding: 14px 16px 28px;
-  background: var(--chat-ai-bubble-bg);
-  border: 1px solid var(--chat-ai-bubble-line);
-  border-radius: var(--chat-ai-bubble-radius);
-  box-shadow: var(--chat-ai-bubble-shadow);
+  padding: 0 0 28px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .ai-panel--compact .chat-msg__bubble {
   padding: 10px 12px 26px;
@@ -1783,20 +1715,6 @@ async function openReport (msg) {
 .ans-line + .ans-line { margin-top: 6px; }
 /* 依据行的"列表感"：左侧细竖线（只挂在权威结论块里 —— 润色块本身有虚线边线，
    再叠一根竖线就乱了）。 */
-.ans-block--authority .chat-msg__text .ans-line {
-  position: relative;
-  padding-left: 11px;
-}
-.ans-block--authority .chat-msg__text .ans-line::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 2px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, rgba(79, 140, 255, 0.38), rgba(34, 211, 238, 0.16));
-}
 /* 强调数字而不是整句话变重：一句里变重的字一多，就等于没有重点 */
 .ans-num {
   font-style: normal; font-weight: 700; color: var(--accent-ink);
@@ -1834,17 +1752,6 @@ async function openReport (msg) {
 /* —— 润色块：降一档的字色 + 灰底，与上面权威结论的淡蓝底区分开。
      刻意做弱，是因为模型对并列句的改写校验拦不住（见模板顶部那段）——
      两块并排给人对照时，先看的必须是有数字那份。 —— */
-.ans-block--narration .chat-msg__text {
-  border-radius: 8px;
-  background: var(--card-2, #fafafa);
-  color: var(--text-2, #555);
-}
-.ans-block--narration .ans-label { color: var(--text-3); }
-/* 润色那一行里的「停止」：跟着标签的字号走，别用按钮的默认尺寸把这行撑高 */
-.ans-stop { margin-left: auto; font-size: 12px; height: auto; padding: 0; }
-/* 转圈：图标自带 svg，用 CSS 转它就行，不必引 el-loading 那套整页遮罩 */
-.ans-spin { animation: ans-spin 1s linear infinite; }
-@keyframes ans-spin { to { transform: rotate(360deg); } }
 
 /* AI 比对徽标（模块 A）：小号胶囊，放结论标签同一行，不另起一行占地方 */
 .ans-badge {
@@ -1891,13 +1798,12 @@ async function openReport (msg) {
 .ans-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 /* 数据卡片：玻璃拟态 + 渐变描边（与工作台大屏同一套视觉语言） */
 .ans-card {
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background:
-    linear-gradient(160deg, rgba(239, 246, 255, 0.75), rgba(255, 255, 255, 0.6)) padding-box,
-    linear-gradient(135deg, rgba(79, 140, 255, 0.3), rgba(34, 211, 238, 0.2)) border-box;
-  box-shadow: 0 6px 18px -10px rgba(37, 99, 235, 0.22);
+  padding: 10px 0;
+  border-radius: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  box-shadow: none;
 }
 /* 卡片头一行：标题 + 度量名。用 flex 而不是各自成行 —— 度量名是个短词
    （「加权平均分」），独占一行会让每张卡高出十几像素，一屏少看一条回答。 */
@@ -2005,21 +1911,6 @@ async function openReport (msg) {
 }
 .ans-card__csv-hint { font-size: 12px; color: var(--text-mute); }
 
-/* P5 数字口径说明：结论块底部一行小字卡，hover/点击看口径 */
-.ans-caliber {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line);
-}
-.ans-caliber__label { font-size: 12px; color: var(--text-3); margin-right: 2px; }
-.ans-caliber__chip {
-  cursor: help; font-size: 12px; color: var(--text-2);
-  padding: 1px 8px; border-radius: 999px;
-  border: 1px solid var(--line); background: var(--card-2);
-}
-.ans-caliber__chip:hover { color: var(--accent); border-color: var(--accent); }
-.ans-caliber__body { font-size: 12px; line-height: 1.6; color: var(--text-1); }
-
-
 /* 回答周边：复制与“更多”共用一个极轻的动作簇。
    相关页面、报告、回滚、重试、继续写都进入菜单，正文外侧不再另起一排工具栏。 */
 .ans-actions {
@@ -2094,20 +1985,14 @@ async function openReport (msg) {
 .write-card__new { color: var(--text-1); font-weight: 600; word-break: break-all; }
 .write-card__actions { display: flex; gap: 8px; }
 
-/* 下一步建议：只留一条淡字（↳ 开头），不再有「更多」。
-   右下角给复制/更多留出位置，避免两个区域在窄宽度下叠在一起。 */
-.ans-next {
-  display: flex; align-items: baseline; gap: 6px;
-  margin-top: 10px; padding-right: 52px;
+/* 自然追问：只留一行淡字，像人在问，不像系统在推荐。 */
+.ans-followup { margin-top: 10px; padding-right: 52px; }
+.ans-followup__link {
+  padding: 0; border: 0; background: transparent; cursor: pointer;
+  color: var(--accent-ink); font: inherit; font-size: 13px; text-align: left;
 }
-.ans-next__label { font-size: 12px; color: var(--text-mute); letter-spacing: .04em; }
-.ans-next__link {
-  border: 0; background: transparent; padding: 0;
-  font: inherit; font-size: 12px; color: var(--accent);
-  cursor: pointer; text-align: left;
-}
-.ans-next__link:hover { text-decoration: underline; }
-.ans-next__link:disabled { opacity: .5; cursor: default; }
+.ans-followup__link:hover { text-decoration: underline; }
+.ans-followup__link:disabled { opacity: .55; cursor: default; text-decoration: none; }
 
 /* 回答上方只留一个小三角；依据和执行过程默认收起，点开就在回答内展开。 */
 .ans-bubble__meta {
@@ -2268,29 +2153,16 @@ async function openReport (msg) {
   padding-right: 0;
 }
 
-/* 长回答进入轻阅读面板：浅底、极轻边、左侧 2px 品牌线，无气泡尾巴、无重阴影。 */
+/* 长回答也直接排在页面上：不套玻璃面板，不画左侧品牌线。 */
 .chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble {
   position: relative;
-  background: var(--chat-glass-bg);
-  border: 1px solid var(--chat-glass-line);
-  border-radius: 15px;
-  border-top-left-radius: 15px;
-  box-shadow: var(--chat-glass-shadow);
-  -webkit-backdrop-filter: var(--chat-glass-blur);
-  backdrop-filter: var(--chat-glass-blur);
-  padding: 14px 16px 12px 18px;
-}
-
-.chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  opacity: 0.55;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 0 0 28px;
 }
 
 .chat-msg--assistant .chat-msg__content--reading .ans-cards,
@@ -2312,7 +2184,6 @@ async function openReport (msg) {
 .chat-input { background: transparent; }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble,
   .chat-msg--user .chat-msg__text {
     background: var(--card-2);
     -webkit-backdrop-filter: none;

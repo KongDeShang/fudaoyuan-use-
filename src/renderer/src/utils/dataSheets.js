@@ -49,6 +49,7 @@ import {
 import { PSYCH_SOURCE_IMPORT, PSYCH_SOURCE_SELF } from './psych'
 import { normalizeCourse, courseWeightErrors, ASSESSMENT_METHODS } from './courseModel'
 import { prepareScoreCourseLinks } from './courseImport'
+import { EXTRA_SHEETS } from './importExtraSheets'
 
 /**
  * 列名同义词映射（学生名单）。
@@ -1321,6 +1322,8 @@ export const DATA_SHEETS = {
     export: COMP_AWARD_COLUMNS,
     exportSensitive: []
   },
+
+  ...EXTRA_SHEETS,
 
   comp_works: {
     collection: 'comp_works',

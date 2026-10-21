@@ -245,7 +245,7 @@ describe('answer.js · 姓名展示', () => {
 describe('answer.js · 口径', () => {
   it('成绩：分母是"有分数的记录"，并在结论里自证', () => {
     const a = answerQuestion('班里的成绩情况怎么样', makeStore())
-    expect(a.plain).toContain('已录入 4 条成绩，得分率按其中 4 条有分数的记录计算')
+    expect(a.plain).toContain('按 4 条有分数的成绩计算')
     // (78.5+52+91+66)/4 = 71.875 → 71.9%
     expect(a.plain).toContain('平均得分率 71.9%')
     // 及格 3/4，优秀 1/4
@@ -281,7 +281,7 @@ describe('answer.js · 口径', () => {
       ]
     })
     const a = answerQuestion('成绩怎么样', store)
-    expect(a.plain).toContain('得分率按其中 1 条有分数的记录计算')
+    expect(a.plain).toContain('按 1 条有分数的成绩计算')
     expect(a.plain).toContain('平均得分率 90.0%')
     expect(a.plain).toContain('没有不及格记录')
   })
@@ -321,7 +321,7 @@ describe('answer.js · 口径', () => {
     const store = makeStore({ scores: [{ id: 'sc', studentName: '张伟', score: '', fullScore: 100 }] })
     const a = answerQuestion('成绩怎么样', store)
     expect(a.narratable).toBe(false)
-    expect(a.plain).toContain('都没有填写分数')
+    expect(a.plain).toContain('还没有填分数')
   })
 
   it('成绩：没有数据时指向真实存在的页面', () => {

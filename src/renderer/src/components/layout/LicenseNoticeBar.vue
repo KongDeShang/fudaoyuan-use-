@@ -57,7 +57,7 @@ function dismiss() {
 }
 
 function goSettings() {
-  router.push({ path: '/settings', query: { tab: 'about' } })
+  router.push({ path: '/settings', query: { tab: 'support' } })
 }
 </script>
 

@@ -7,17 +7,11 @@
 <template>
   <div class="settings-view">
     <div class="page-header">
-      <h2 class="page-title">⚙️ 设置</h2>
+      <h2 class="page-title">设置</h2>
       <!-- 副标题不再罗列栏目名（导航条就在下面、四栏一目了然）：
            罗列一半会让人问"那另一半呢"。这里说的是这一页**管什么**。 -->
-      <p class="page-sub">你是谁、用哪个模型、数据放在哪儿、现在是什么档位</p>
+      <p class="page-sub">管理个人资料、数据安全与本机运行状态</p>
     </div>
-    <div class="settings-quick" aria-label="常用工具">
-      <router-link to="/health">数据体检</router-link>
-      <router-link to="/models">本地模型</router-link>
-      <router-link to="/help">使用指南</router-link>
-    </div>
-
     <!-- 设置搜索（2.3.4）：输入关键词 → 列出命中的设置卡 → 点击自动切栏并滚动高亮 -->
     <div class="settings-search">
       <el-input
@@ -63,7 +57,12 @@
       <div class="settings-content">
       <!-- ── 1 常用（M 批：基本信息 / 班级与学期 / 界面锁 / 模型与联网）── -->
       <section v-show="activeSettingsTab === 'profile'" class="settings-pane settings-pane--profile">
-        <SettingsProfilePane :ctx="profilePaneCtx" />
+        <SettingsProfilePane :ctx="profilePaneCtx" section="profile" />
+      </section>
+
+      <!-- ── 安全与隐私：界面锁从个人栏拆出，状态仍由 Settings 持有 ── -->
+      <section v-show="activeSettingsTab === 'security'" class="settings-pane">
+        <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
       </section>
 
       <!-- ── 2 AI 与模型（v2.5.6 从「常用」独立成栏）── -->
@@ -81,8 +80,8 @@
         />
       </section>
 
-      <!-- ── 3 关于 ── -->
-      <section v-show="activeSettingsTab === 'about'" class="settings-pane">
+      <!-- ── 5 支持与诊断 ── -->
+      <section v-show="activeSettingsTab === 'support'" class="settings-pane">
         <SettingsAboutPane :ctx="aboutPaneCtx" />
       </section>
       </div>
@@ -162,10 +161,11 @@ const route = useRoute()
 // 模型与联网进常用；授权、更新、反馈进关于。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
-  { key: 'profile', icon: '👤', label: '个人与安全' },
+  { key: 'profile', icon: '👤', label: '个人资料' },
+  { key: 'security', icon: '🔒', label: '安全与隐私' },
   { key: 'ai', icon: '🤖', label: 'AI 与模型' },
-  { key: 'data', icon: '💾', label: '数据' },
-  { key: 'about', icon: 'ℹ️', label: '关于本程序' }
+  { key: 'data', icon: '💾', label: '数据与备份' },
+  { key: 'support', icon: '🛟', label: '支持与诊断' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
@@ -174,16 +174,16 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份' },
   { key: 'sec-class', tab: 'profile', title: '班级概览', kw: '班级 班级档案 名单 学生 人数' },
   { key: 'sec-semester', tab: 'profile', title: '学期与摸排', kw: '学期 摸排 心理 开学 日期 时间 周次' },
-  { key: 'sec-lock', tab: 'profile', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
+  { key: 'sec-lock', tab: 'security', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
   { key: 'sec-models', tab: 'ai', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '换机与备份', kw: '备份 换机 导出 导入 恢复 存档' },
   { key: 'sec-export', tab: 'data', title: '导出与模板', kw: '导出 加密 模板 演示模式 运行报告' },
   { key: 'sec-autobackup', tab: 'data', title: '自动备份与目录', kw: '自动备份 目录 立即备份 备份目录' },
   { key: 'sec-maintenance', tab: 'data', title: '维护与高级', kw: '恢复出厂 操作日志 保留 数据条数 维护 高级' },
   { key: 'sec-storage', tab: 'data', title: '数据与存储', kw: '存储 空间 清理 数据 体积' },
-  { key: 'sec-license', tab: 'about', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
-  { key: 'sec-help', tab: 'about', title: '帮助与反馈', kw: '帮助 反馈 意见 邮箱 诊断' },
-  { key: 'sec-update', tab: 'about', title: '关于本程序', kw: '关于 版本 更新 开发者 学校 学院 版权 详细信息 诊断' }
+  { key: 'sec-license', tab: 'support', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
+  { key: 'sec-help', tab: 'support', title: '帮助与反馈', kw: '帮助 反馈 意见 邮箱 诊断' },
+  { key: 'sec-update', tab: 'support', title: '关于本程序', kw: '关于 版本 更新 开发者 学校 学院 版权 详细信息 诊断' }
 ]
 const settingsQuery = ref('')
 const filteredSections = computed(() => {
@@ -223,8 +223,9 @@ const LEGACY_TAB_ALIAS = {
   display: 'profile',
   models: 'ai',
   net: 'ai',
-  sys: 'about',
-  tier: 'about'
+  about: 'support',
+  sys: 'support',
+  tier: 'support'
 }
 function normalizeTab(raw) {
   const t = LEGACY_TAB_ALIAS[raw] || raw
@@ -1423,15 +1424,6 @@ const profilePaneCtx = reactive({
   border-radius: 18px;
   background: var(--card);
 }
-
-.settings-quick {
-  display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px;
-}
-.settings-quick a {
-  padding: 5px 12px; border: 1px solid var(--line-2); border-radius: 999px;
-  color: var(--text-2); font-size: 12px; text-decoration: none; background: var(--card-2);
-}
-.settings-quick a:hover { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
 
 /* ===== 设置搜索（2.3.4）===== */
 .settings-search { position: relative; max-width: 420px; margin-bottom: 14px; }

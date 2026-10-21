@@ -10,7 +10,7 @@
     <section class="ai-expression-setting">
       <div class="ai-expression-setting__copy">
         <div class="ai-expression-setting__title">AI 回答长度</div>
-        <p>控制回答展开多少，不改变事实和统计口径。简单问题可以一两句说清，复杂问题再补依据或下一步。</p>
+        <p>控制回答展开多少，不改变事实和计算方式。简单问题可以一两句说清，复杂问题再补依据。</p>
       </div>
       <el-radio-group v-model="answerLength" size="small" @change="saveAnswerLength">
         <el-radio-button value="short">简短</el-radio-button>

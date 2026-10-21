@@ -123,7 +123,7 @@ export function buildScores(store, opts) {
   if (!scored.length) {
     steps.push({ role: 'observation', text: `${scores.length} 条记录都没有填分数，算不出得分率`, ok: false })
     return {
-      lines: [`已录入 ${scores.length} 条成绩，但都没有填写分数，算不出得分率`, '到「成绩管理」补上分数即可'],
+      lines: [`成绩记录里还没有填分数，暂时算不出得分率`, '到「成绩管理」补上分数即可'],
       refs,
       narratable: false,
       steps
@@ -156,12 +156,13 @@ export function buildScores(store, opts) {
     scored.filter(s => isPassing(s) === false).map(s => s.studentName).filter(Boolean)
   )
 
+  // 先给计算范围，再给结果：不写"已录入 N 条成绩"这种后台口径。
+  // 筛过之后说"当前筛选出的"，避免用户把它当成全库总数。
+  const scoredBasis = isFiltered('scores', opts)
+    ? `按当前筛选出的 ${scored.length} 条有分数的成绩计算`
+    : `按 ${scored.length} 条有分数的成绩计算`
   const lines = [
-    // 「已录入」是全库口径的说法，筛过之后必须换词 —— 否则"筛选条件：班级 X"
-    // 下面跟着"已录入 5286 条成绩"，用户会以为这个班有一万多条
-    `${isFiltered('scores', opts) ? '符合条件的有' : '已录入'} ${scores.length} 条成绩，`
-      + `得分率按其中 ${scored.length} 条有分数的记录计算`
-      + (missingFull ? `（${missingFull} 条未填满分，按百分制 100 计）` : ''),
+    scoredBasis + (missingFull ? `（${missingFull} 条未填满分，按百分制 100 计）` : ''),
     `平均得分率 ${avgRate.toFixed(1)}%`,
     // wavg 为 null 说明一科有效记录都没有，但走到这里 scored 必然非空，理论到不了
     wavg == null ? '' : `学分加权平均分 ${Number(wavg.toFixed(1))}`,
@@ -489,7 +490,7 @@ export function buildTimetable(store, opts = {}) {
         steps: [...steps, { role: 'observation', text: '课表里没有有效学分', ok: false }]
       }
     }
-    const lines = [`${ctx.className}${ctx.term ? ` · ${ctx.term}` : ''}：共 ${r.total} 学分，已录入学分的 ${r.courses.length} 门课。`]
+    const lines = [`${ctx.className}${ctx.term ? ` · ${ctx.term}` : ''}：共 ${r.total} 学分，其中 ${r.courses.length} 门课有学分记录。`]
     if (r.courses.length) lines.push(r.courses.map(c => `${c.course} ${c.credit} 学分`).join('；'))
     if (r.conflicts.length) {
       lines.push(`有 ${r.conflicts.length} 门课同一学期出现不同学分，暂不计入总数：${r.conflicts.map(c => c.course).join('、')}。`)

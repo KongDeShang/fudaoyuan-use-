@@ -249,13 +249,13 @@ describe('人话占主位（档位 ≥3B 且这段过了核对）', () => {
     expect(w.find('.ans-block--narration').exists()).toBe(false)
   })
 
-  it('没上主位的老样子不变：原文在正文、人话在下面', async () => {
+  it('没上主位时不另起一块模型改写：只显示权威结论', async () => {
     messages.value = [{ ...HUMAN, humanPrimary: false, originalShown: undefined, shown: HUMAN.authority }]
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
     expect(w.find('.ans-original').exists()).toBe(false)
     expect(w.find('.ans-block--authority').text()).toContain('平均出勤率 50%')
-    expect(w.find('.ans-block--narration').exists()).toBe(true)
+    expect(w.find('.ans-block--narration').exists()).toBe(false)
   })
 })
 

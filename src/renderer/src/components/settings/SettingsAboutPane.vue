@@ -104,7 +104,7 @@
         <el-card id="sec-update" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">ℹ️ 关于本程序</span>
+              <span class="card-title">🛟 支持与诊断</span>
               <el-tag size="small" :type="updateStatusType(updateS)" effect="plain">
                 {{ updateStatusLabel }}
               </el-tag>

@@ -6,7 +6,7 @@
 
 <template>
       <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
-        <el-card id="sec-profile" shadow="never" class="settings-card profile-card">
+        <el-card v-if="section !== 'lock'" id="sec-profile" shadow="never" class="settings-card profile-card">
           <button type="button" class="profile-brief profile-brief--clickable" :aria-expanded="profileFormOpen.includes('form')" aria-controls="profile-form-panel" @click="toggleProfileForm">
             <div class="profile-brief__avatar">{{ briefInitial }}</div>
             <div class="profile-brief__info">
@@ -64,7 +64,7 @@
         <!-- ── 班级与学期（M4）──
              班级清单、班级档案、当前学期、摸排周期都是同一组"我正在带哪批学生"
              的上下文；分成两张卡只会让常用栏显得更长。 -->
-        <el-card id="sec-class" ref="classCardEl" shadow="never" class="settings-card">
+        <el-card v-if="section !== 'lock'" id="sec-class" ref="classCardEl" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🏫 班级概览</span>
@@ -161,7 +161,7 @@
           </el-drawer>
         </el-card>
 
-        <el-card id="sec-semester" shadow="never" class="settings-card">
+        <el-card v-if="section !== 'lock'" id="sec-semester" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">📅 学期与摸排</span>
@@ -209,7 +209,7 @@
              三件事的唯一出口（原先一件都没有，只剩 LockScreen 里那句
              「跳过后随时可在『设置 → 应用锁』里再开」的空承诺）。
              状态一律以主进程的 lock.json 为准（哈希只在那边算），这里只显示布尔。 -->
-        <el-card id="sec-lock" shadow="never" class="settings-card">
+        <el-card v-if="section !== 'profile'" id="sec-lock" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
               <span class="card-title">🔒 界面锁</span>
@@ -344,7 +344,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../../utils/constants/school'
 import { GRADES } from '../../utils/constants/dict'
 
-const props = defineProps({ ctx: { type: Object, required: true } })
+const props = defineProps({
+  ctx: { type: Object, required: true },
+  /** all = 兼容旧用法；profile = 只看资料；lock = 只看安全 */
+  section: { type: String, default: 'all' }
+})
 const {
   settingsForm,
   profileFormOpen,

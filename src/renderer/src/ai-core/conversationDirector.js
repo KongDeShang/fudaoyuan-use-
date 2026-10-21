@@ -15,15 +15,8 @@
 import { countQuestions, guardStyle } from './styleGuard'
 import { getExpressionDensity, maxEmojiFor } from './expressionDensity'
 
-const DATA_OPENERS = ['我看了一下，', '查到了，', '帮你理了一下，', '简单说，', '这边看到，', '先说结论，']
 const REPAIR_OPENERS = ['我没完全接住', '这句我还没接稳', '我暂时没对上']
 const SUBJECT_OPENERS = ['你问的是', '你想确认的是', '我理解你想问', '换句话说，你想查']
-const SOCIAL_IDS = new Set([
-  'help', 'quickAnswer', 'securityRefusal', 'writeProposal', 'writeBatch',
-  'casualChat', 'ragAnswer', 'greeting', 'capability', 'identity', 'usage', 'limits',
-  'classCount', 'nowTime'
-])
-
 function firstLine(text) {
   return String(text || '').split('\n').find(Boolean) || ''
 }
@@ -92,10 +85,6 @@ export function planConversation(input = {}) {
   }
 }
 
-function openingAlreadyNatural(text) {
-  return /^(我|你|查|看|帮|先|好|今天|早上|上午|下午|晚上|简单|这边|不客气|行|可以)/.test(firstLine(text))
-}
-
 /**
  * @param {string} text
  * @param {{speechAct?:string, id?:string, viaModel?:boolean}} plan
@@ -107,9 +96,7 @@ export function renderReply(text, plan = {}, history = [], seed = 0) {
   if (!s) return s
   const used = recentAssistantOpenings(history)
 
-  if (plan.speechAct === 'data' && !plan.viaModel && !SOCIAL_IDS.has(String(plan.id || '')) && !openingAlreadyNatural(s)) {
-    s = `${pickUnused(DATA_OPENERS, used, seed)}${s}`
-  } else if (/^我没完全接住/.test(s)) {
+  if (/^我没完全接住/.test(s)) {
     s = s.replace(/^我没完全接住/, pickUnused(REPAIR_OPENERS, used, seed))
   } else if (/^你问的是/.test(s)) {
     s = s.replace(/^你问的是/, pickUnused(SUBJECT_OPENERS, used, seed))

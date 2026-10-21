@@ -58,15 +58,10 @@ describe('① 面板：正文逐行分档，读的是 shown', () => {
     expect(TPL).toContain(":class=\"li === 0 ? 'ans-lead' : 'ans-line'\"")
   })
 
-  it('数字强调只加在**权威结论**里；润色块仍是纯文本', () => {
-    // `<em>` 形状精确匹配 —— 注释里也写着 `<em class="ans-num">`，按 class 数会数到两次
+  it('数字强调只加在权威结论里；不再单独渲染模型改写块', () => {
     expect((PANEL_SRC.match(/<em v-else-if="seg\.num" class="ans-num">/g) || []).length).toBe(1)
-    // 润色那两处（正在润色之后 / 已润色）都还是**整段文本**（不是分段渲染）：
-    // 润色是模型写的，往里插可点的数字等于把「数字是真算的」这件事说糊了。
-    // 第 6 期起这里过一层 `displayText`（演示模式的显示投影，见 AiChatPanel 的注释），
-    // 但那仍然是**纯文本**，不是 richSegments —— 这条不变式没有变。
-    expect((PANEL_SRC.match(/<div class="chat-msg__text">\{\{ displayText\(msg\.content\) \}\}<\/div>/g) || []).length)
-      .toBe(2)
+    expect(PANEL_SRC).not.toContain('换一种说法')
+    expect(PANEL_SRC).not.toContain('ans-block--narration')
   })
 
   it('⚠️ 面板不许出现 v-html（结论里带的是学生姓名与备注，拼 HTML 就是注入口）',

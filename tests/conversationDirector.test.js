@@ -24,6 +24,15 @@ describe('B3 自然表达与会话策略', () => {
     expect(styleViolations(r.text)).toEqual([])
   })
 
+  it('模型也带不出「查到了 / 我看了一下」这类后台开场', () => {
+    expect(guardStyle('查到了，按 4 条有分数的成绩计算，平均得分率 71.9%。').text)
+      .toBe('按 4 条有分数的成绩计算，平均得分率 71.9%。')
+    expect(guardStyle('我看了一下，按 4 条有分数的成绩计算。').text)
+      .toBe('按 4 条有分数的成绩计算。')
+    expect(guardStyle('已录入 5343 条成绩，按其中 5332 条计算。').text)
+      .toBe('按其中 5332 条计算。')
+  })
+
   it('清掉“帮你梳理查询步骤”“还有其他问题”这类客服式收尾', () => {
     const raw = '这个要回工作台查。需要我帮你梳理一下查询的步骤吗？需要我帮你定位入口吗？如果还有其他问题，也可以随时告诉我。'
     const r = guardStyle(raw)
@@ -34,36 +43,23 @@ describe('B3 自然表达与会话策略', () => {
     expect(guardStyle('先说结论。（若需调整语气可再沟通）').text).toBe('先说结论。')
   })
 
-  it('数据回答会有一句自然承接，模型回答不硬加前缀', () => {
+  it('数据回答不再自动加「我看了一下 / 查到了」前缀', () => {
     const decision = { route: 'rule-query', objects: { className: '计算机1班' } }
-    const answer = dataAnswer(decision, '已录入 4 条成绩，平均得分率 71.9%。')
+    const answer = dataAnswer(decision, '按 4 条有分数的成绩计算，平均得分率 71.9%。')
     const plan = planConversation({ routeDecision: decision, answer })
     const shown = renderReply(answer.text, { ...plan, id: answer.id }, [], 1)
-    expect(shown).toMatch(/^(我看了一下|查到了|帮你理了一下|简单说|这边看到|先说结论)，/)
-
-    const modelShown = renderReply('已录入 4 条成绩，平均得分率 71.9%。', {
-      ...plan,
-      id: 'ragAnswer',
-      viaModel: true
-    }, [], 1)
-    expect(modelShown).toBe('已录入 4 条成绩，平均得分率 71.9%。')
+    expect(shown).toBe('按 4 条有分数的成绩计算，平均得分率 71.9%。')
+    expect(shown).not.toMatch(/我看了一下|查到了|帮你理了一下/)
   })
 
-  it('连续 30 轮里，任意五轮不重复同一种数据开场', () => {
+  it('连续 30 轮数据回答都直接给事实，不堆开场白', () => {
     const decision = { route: 'rule-query', objects: { className: '计算机1班' } }
-    const history = []
-    const openings = []
     for (let i = 0; i < 30; i += 1) {
       const answer = dataAnswer(decision, `共 ${i + 1} 条记录。`)
-      const plan = planConversation({ routeDecision: decision, answer, history })
-      const shown = renderReply(answer.text, { ...plan, id: answer.id }, history, i)
-      const opening = shown.split('，')[0] + '，'
-      openings.push(opening)
-      history.push({ role: 'assistant', authority: shown })
-    }
-    expect(new Set(openings).size).toBeGreaterThanOrEqual(5)
-    for (let i = 5; i < openings.length; i += 1) {
-      expect(openings.slice(i - 5, i), `第 ${i + 1} 轮重复开场`).not.toContain(openings[i])
+      const plan = planConversation({ routeDecision: decision, answer })
+      const shown = renderReply(answer.text, { ...plan, id: answer.id }, [], i)
+      expect(shown).toBe(`共 ${i + 1} 条记录。`)
+      expect(shown).not.toMatch(/我看了一下|查到了|帮你理了一下/)
     }
   })
 

@@ -38,7 +38,7 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(panel).not.toMatch(/chat-msg--user \.chat-msg__text \{[^}]*background:\s*var\(--accent\)/)
   })
 
-  it('AI 面板、用户气泡、输入区各一层磨砂，并提供不支持滤镜的回退', () => {
+  it('用户气泡保留磨砂；助手回答不再套磨砂卡片', () => {
     const tokens = read('../src/renderer/src/styles/tokens.css')
     expect(tokens).toContain('--chat-glass-bg')
     expect(tokens).toContain('--chat-glass-blur')
@@ -47,9 +47,9 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(panel).toContain('backdrop-filter: var(--chat-glass-blur)')
     expect(panel).toContain('-webkit-backdrop-filter: var(--chat-glass-blur)')
     expect(panel).toContain('@supports not ((backdrop-filter: blur(1px))')
-    // v2.8 起输入框改为实色圆角控件；消息气泡仍保留磨砂层。
+    // 2026-10-22：助手气泡改为透明，只有用户气泡还用磨砂。
     expect((panel.match(/backdrop-filter: var\(--chat-glass-blur\)/g) || []).length)
-      .toBeGreaterThanOrEqual(4)
+      .toBeGreaterThanOrEqual(2)
     expect(panel).not.toMatch(/\.ans-card[^}]*backdrop-filter/)
   })
 

@@ -20,7 +20,7 @@
       <div class="onboard-text">
         <div class="onboard-title">第一步：把学生名单导进来</div>
         <div class="onboard-desc">
-          批量导入支持学生、成绩、课表、考勤、谈话、奖助等 14 类记录；导入前先预览，导错可撤销。
+          批量导入支持学生、成绩、课表、考勤、谈话、奖助、宿舍、请假等 28 类记录；导入前先预览，导错可撤销。
         </div>
         <ol class="onboard-steps" aria-label="首次使用步骤">
           <li>导入学生名单</li>

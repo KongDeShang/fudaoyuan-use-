@@ -73,7 +73,7 @@ describe('① 筛：条件真的作用到数字上', () => {
     const rows = store.scores.filter(s => names.has(s.studentName))
     expect(rows.length).toBe(2)
 
-    expect(a.plain).toContain(`符合条件的有 ${rows.length} 条成绩`)
+    expect(a.plain).toContain(`按当前筛选出的 ${rows.length} 条有分数的成绩计算`)
     // 张伟 78.5、丁一 52 → 平均 65.25 → 65.3%；及格 1/2
     expect(a.plain).toContain('平均得分率 65.3%')
     expect(a.plain).toContain('及格率 50%，优秀率 0%')
@@ -86,7 +86,7 @@ describe('① 筛：条件真的作用到数字上', () => {
     const store = makeStore()
     const a = answerQuestion('女生的成绩怎么样', store)
     // 李四 91、王芳 66
-    expect(a.plain).toContain('符合条件的有 2 条成绩')
+    expect(a.plain).toContain('按当前筛选出的 2 条有分数的成绩计算')
     expect(a.plain).toContain('平均得分率 78.5%')
     expect(a.plain).toContain('及格率 100%，优秀率 50%')
   })
@@ -94,7 +94,7 @@ describe('① 筛：条件真的作用到数字上', () => {
   it('班级 + 性别 同时给：两个条件是"与"不是"或"', () => {
     const store = makeStore()
     const a = answerQuestion('计算机2班女生的成绩怎么样', store)
-    expect(a.plain).toContain('符合条件的有 2 条成绩')
+    expect(a.plain).toContain('按当前筛选出的 2 条有分数的成绩计算')
     // 计算机1班也是 2 条 —— 只看条数分不出筛的是哪个班，所以还要看数字
     expect(a.plain).toContain('平均得分率 78.5%')
     expect(a.plain).not.toContain('平均得分率 65.3%')
@@ -207,7 +207,7 @@ describe('③ 用不上就说：不静默按全量答', () => {
   it('简称唯一时直接用（"1班"在只有计算机1班的库里就是它）', () => {
     const a = answerQuestion('1班的成绩怎么样', makeStore())
     expect(a.text.split('\n')[0]).toBe('筛选条件：班级 计算机1班')
-    expect(a.plain).toContain('符合条件的有 2 条成绩')
+    expect(a.plain).toContain('按当前筛选出的 2 条有分数的成绩计算')
   })
 
   it('简称不唯一时不筛，且要报出它同时对应哪几个班', () => {
@@ -217,7 +217,7 @@ describe('③ 用不上就说：不静默按全量答', () => {
     })
     const a = answerQuestion('1班的成绩怎么样', store)
     // 全库 4 条 —— 数字没变（没有猜一个班出来），猜中的概率只有一半
-    expect(a.plain).toContain('已录入 4 条成绩')
+    expect(a.plain).toContain('按 4 条有分数的成绩计算')
     expect(a.plain).toContain('「1班」同时对应 计算机1班、电子1班')
     expect(a.plain).toContain('没有按班级筛')
     // 没采用任何条件时，不该出现"筛选条件："那一行（会让人以为筛过了）
@@ -250,7 +250,7 @@ describe('③ 用不上就说：不静默按全量答', () => {
     expect(a.plain).toContain('「规则告警」里不适用')
     expect(a.plain).toContain('那里的数字为全量统计')
     // 能筛的那个确实筛了
-    expect(a.plain).toContain('符合条件的有 2 条成绩')
+    expect(a.plain).toContain('按当前筛选出的 2 条有分数的成绩计算')
   })
 
   it('任务不挂学生，所以班级条件在它上面用不了 —— 但时间是能筛的', () => {
