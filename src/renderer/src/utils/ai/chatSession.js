@@ -80,108 +80,21 @@ import { isRejectingSuggestion, planConversation, renderReply } from './conversa
 import { applyExpressionPolicy } from './expressionDensity'
 import { answerLengthInstruction, getAnswerLength } from './answerLength'
 
-/* ────────────────────────────── 状态 ────────────────────────────── */
+import {
+  messages, inputText, aiContext, setAiContext, lastTask, busy, waitPhase, busySince,
+  liveThinking, liveAnswer, liveProgress, noModel, llmState, llmTierId,
+  refreshStatus, refreshModelPresence
+} from '../../ai/session/runtime'
+import { copyText, getTimeStr } from '../../ai/session/helpers'
+export {
+  messages, inputText, aiContext, setAiContext, lastTask, busy, waitPhase, busySince,
+  liveThinking, liveAnswer, liveProgress, noModel, llmState, llmTierId, llmTag,
+  refreshStatus, refreshModelPresence
+} from '../../ai/session/runtime'
+export { copyText, getTimeStr } from '../../ai/session/helpers'
 
-export const messages = ref([])
-export const inputText = ref('')
-/**
- * 当前工作上下文（班级 / 学期 / 学生 / 页面）。由界面在挂载与路由变化时写入，
- * 指代消解和模型上下文都读这一份；不落盘。
- */
-export const aiContext = reactive({
-  className: '',
-  semesterLabel: '',
-  studentId: '',
-  studentName: '',
-  page: ''
-})
-export function setAiContext(patch = {}) {
-  for (const key of ['className', 'semesterLabel', 'studentId', 'studentName', 'page']) {
-    if (Object.prototype.hasOwnProperty.call(patch, key)) aiContext[key] = String(patch[key] || '')
-  }
-}
-/** 上一轮任务（问题 + 结论摘要），用于「继续上次那件事」。 */
-export const lastTask = ref(null)
-/** 一次提问从"算"到"上屏"的全过程是否还在进行（期间禁用输入） */
-export const busy = ref(false)
-/**
- * 本轮正处在等待的哪一段：`idle` | `local-data`（查本机数据 / 结论上屏）| `model`（本地模型兜底）。
- * 只用来挑一句等待文案，不参与任何流程分支 —— 流程仍以 busy / generating / turnSeq 为准。
- */
-export const waitPhase = ref('idle')
-/** 本轮开始时刻（毫秒时间戳）。界面用它判断"模型是不是已经加载太久了"。 */
-export const busySince = ref(0)
-/**
- * 思考过程**流式**缓冲（批次 3a）：模型还在想的时候，把 Qwen3 的思考段实时累积
- * 到这里，忙态气泡就能"边想边显示"，而不是等整段生成完才把「深度思考」折叠面板
- * 摆出来。只是过程展示，不参与任何 guard / 校验，也不落盘。
- */
-export const liveThinking = ref('')
-/**
- * 回答正文**流式**缓冲（批次 3b）：自由问答 / RAG 单次生成时，模型吐出的字实时
- * 累积到这里，忙态气泡里先看到它长出来；生成结束、护栏核对通过后，最终消息
- * 再以干净文本定型。它只是"生成中"的临时展示，不落盘、不参与任何校验结论。
- */
-export const liveAnswer = ref('')
-/** 当前真实工具步骤（只存标签，不存工具返回正文）。 */
-export const liveProgress = ref(null)
-/** 一个档位都没装（首启的常态 —— 安装包不随包带模型）：界面上把"有些复杂问题为什么答不了"直接说出来 */
-export const noModel = ref(false)
-
-/**
- * 引擎状态：idle|loading|ready|generating|failed|unavailable
- * 徽标文案刻意**不出现"在线/离线"**：这是本地模型的状态，与联网无关，
- * 而离线安装包的用户对"在线"两个字非常敏感。说清楚它是哪一层在干活即可。
- */
-export const llmState = ref('unavailable')
-
-/**
- * 本机**当前加载**的模型档位 id（light/plus/strong），'' = 还不知道。
- *
- * 为什么要单独留一份：兜底话术要分清"你装的模型太小"与"你的档位不够" ——
- * 前者去下载就能解决，后者要升级（见 answerBuilders.tierGapRemedy）。
- * 这个值来自 `llm:status` 的 `currentTierId`，**与 `llmState` 同一次 IPC 拿回来**，
- * 所以多存这一个字段不增加任何往返（原先它被丢掉了）。
- */
-export const llmTierId = ref('')
-
-export const llmTag = computed(() => {
-  switch (llmState.value) {
-    case 'ready':
-    case 'generating':
-      return { type: 'success', text: '本地模型就绪' }
-    case 'loading':
-      return { type: 'warning', text: '本地模型加载中' }
-    case 'failed':
-      return { type: 'danger', text: '本地模型不可用' }
-    default:
-      return { type: 'info', text: '内置统计应答' }
-  }
-})
-
-export async function refreshStatus() {
-  try {
-    const st = await llmStatus()
-    llmState.value = st.state
-    // 顺手记下"当前是哪一档模型"：与 state 同一次 IPC，零额外成本。
-    // 拿不到时保持原值（不要清空：一次瞬时失败会让兜底话术退回"升级"那句老话）。
-    if (st && st.currentTierId) llmTierId.value = st.currentTierId
-  } catch (_) { /* 浏览器模式等场景，保持 unavailable 即可 */ }
-}
-
-/**
- * 重算"到底有没有装模型"（noModel）。**不挂在 refreshStatus 里**：状态刷新会走
- * 热路径（每次提问都来一遍），而 llmListModels 的档位扫描开销再小也不该跟着刷；
- * 更关键的是会污染"模型就绪但该轮按 noModel 短路"的判定（tests/tierGapWiring）。
- * 只在模型列表可能变化的地方显式调：模型面板下载完成/删除、AI 助手面板挂载。
- */
-export async function refreshModelPresence() {
-  if (!llmAvailable()) return
-  try {
-    const lm = await llmListModels()
-    noModel.value = !(lm && lm.ok && (lm.tiers || []).some(t => t.installed))
-  } catch (_) { noModel.value = false }
-}
+/* 状态已抽到 src/renderer/src/ai/session/runtime.js（T2-B1 第一刀）；
+ * 这里 re-export 保持旧的 chatSession API，调用点不用改。 */
 
 let msgCounter = 0
 /** 轮次序号。每次提问自增；异步兜底（模型写查询）回来时靠它认出"我已经不是最新的了"。 */
@@ -590,28 +503,6 @@ export async function rollbackTo(msgId) {
  * 复制。用 execCommand 兜底：`navigator.clipboard` 在非安全上下文里是 undefined，
  * 而这一页在生产里可能是 file:// 载入的 —— 不兜底就是"点了没反应"，还查不出原因。
  */
-export async function copyText(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch (_) { /* 落到下面的兜底 */ }
-  try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(ta)
-    return ok
-  } catch (_) {
-    return false
-  }
-}
-
 export async function copyAnswer(msg) {
   // 演示模式（第 6 期）：复制按钮本身就是一个出口 —— 屏幕上打了码、剪贴板里是明文，
   // 那这个开关等于没做。这里复制**打码后的那份**。
@@ -639,10 +530,6 @@ export function materializeReportCards(cards) {
   if (!list.some(c => c && c.kind === 'csv')) return list
   const store = useAppStore()
   return list.map(c => (c && c.kind === 'csv' ? expandCsvCard(store, c) : c))
-}
-
-export function getTimeStr() {
-  return new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 }
 
 /* ────────────────────────────── 提问 ────────────────────────────── */

@@ -16,13 +16,14 @@ import { dirname, join } from 'node:path'
 const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
 const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+const runtime = read('../src/renderer/src/ai/session/runtime.js')
 const rag = read('../src/renderer/src/utils/ai/rag.js')
 const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
 const conv = read('../src/renderer/src/utils/ai/conversation.js')
 
 describe('回答正文流式', () => {
   it('chatSession 暴露 liveAnswer，并在每轮开始/结束时清空', () => {
-    expect(chat).toMatch(/export const liveAnswer = ref\(''\)/)
+    expect(runtime).toMatch(/export const liveAnswer = ref\(''\)/)
     expect((chat.match(/liveAnswer\.value = ''/g) || []).length).toBeGreaterThanOrEqual(2)
   })
 

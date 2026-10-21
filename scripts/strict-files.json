@@ -4,6 +4,8 @@
   "src/main/llm/chatTemplate.js",
   "src/main/policyIpc.js",
   "src/main/startup/tray.js",
+  "src/renderer/src/ai/session/helpers.js",
+  "src/renderer/src/ai/session/runtime.js",
   "src/renderer/src/domains/ai/domain.js",
   "src/renderer/src/domains/alumni/domain.js",
   "src/renderer/src/domains/attendance/domain.js",

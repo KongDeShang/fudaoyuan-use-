@@ -18,12 +18,13 @@ const read = (p) => readFileSync(join(root, p), 'utf8')
 
 describe('思考流式接线', () => {
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+  const runtime = read('../src/renderer/src/ai/session/runtime.js')
   const rag = read('../src/renderer/src/utils/ai/rag.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
   const conv = read('../src/renderer/src/utils/ai/conversation.js')
 
   it('chatSession 暴露 liveThinking，并在每轮开始时清空', () => {
-    expect(chat).toMatch(/export const liveThinking = ref\(''\)/)
+    expect(runtime).toMatch(/export const liveThinking = ref\(''\)/)
     expect(chat).toMatch(/liveThinking\.value = ''/)
   })
 
