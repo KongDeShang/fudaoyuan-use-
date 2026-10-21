@@ -1,12 +1,21 @@
 // @ts-check
 /**
- * IndexedDB 原语（T2-B4 第一刀）：连接、读、写、关闭、删除。
- * 上层 load/save/影子库仍留在 appStore，后续再抽。
+ * IndexedDB 原语（T3-C4）：按集合 key 存储 + 旧 blob 双读/回滚。
+ *
+ * v2 结构：
+ *   col:<part>  每个集合一份
+ *   _meta       { version:2, savedAt, parts:[...] }
+ *   blob        旧版整库快照，v2 不再覆盖，保留一版供回滚
+ *
+ * 首次从旧 blob 升级时写全量；之后 save(parts) 只写脏集合。
  */
 export const IDB_NAME = 'edu-workbench-store'
 export const IDB_STORE = 'data'
+const COL_PREFIX = 'col:'
+const META_KEY = '_meta'
+const LEGACY_KEY = 'blob'
+const VERSION = 2
 
-// 缓存 IDB 连接，避免每次操作都新建
 let _idbInstance = null
 let _idbOpening = null
 
@@ -18,7 +27,6 @@ function idbOpen() {
     req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE)
     req.onsuccess = () => {
       _idbInstance = req.result
-      // 监听连接关闭事件，清除缓存
       _idbInstance.onclose = () => { _idbInstance = null; _idbOpening = null }
       resolve(_idbInstance)
     }
@@ -27,54 +35,83 @@ function idbOpen() {
   return _idbOpening
 }
 
-export async function idbLoad() {
-  const idb = await idbOpen()
+function reqValue(req) {
   return new Promise((resolve, reject) => {
-    try {
-      const tx = idb.transaction(IDB_STORE, 'readonly')
-      const store = tx.objectStore(IDB_STORE)
-      const req = store.get('blob')
-      req.onsuccess = () => resolve(req.result || null)
-      req.onerror = () => reject(req.error)
-    } catch (e) {
-      // 连接可能已失效，清除缓存后重试一次
-      _idbInstance = null; _idbOpening = null
-      idbOpen().then(idb2 => {
-        const tx = idb2.transaction(IDB_STORE, 'readonly')
-        const req = tx.objectStore(IDB_STORE).get('blob')
-        req.onsuccess = () => resolve(req.result || null)
-        req.onerror = () => reject(req.error)
-      }).catch(reject)
-    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
   })
 }
 
+async function loadOnce() {
+  const idb = await idbOpen()
+  const tx = idb.transaction(IDB_STORE, 'readonly')
+  const store = tx.objectStore(IDB_STORE)
+  const meta = await reqValue(store.get(META_KEY))
+  if (meta && meta.version === VERSION && Array.isArray(meta.parts)) {
+    const out = {}
+    let complete = true
+    for (const part of meta.parts) {
+      const v = await reqValue(store.get(COL_PREFIX + part))
+      if (v === undefined || v === null) { complete = false; break }
+      out[part] = v
+    }
+    if (complete) {
+      out._savedAt = meta.savedAt
+      return out
+    }
+  }
+  // 旧版整库 blob：没有 v2 meta、或 v2 集合缺块时回滚用它
+  return (await reqValue(store.get(LEGACY_KEY))) || null
+}
+
+export async function idbLoad() {
+  try {
+    return await loadOnce()
+  } catch (e) {
+    _idbInstance = null; _idbOpening = null
+    return loadOnce()
+  }
+}
+
+async function saveOnce(data, parts) {
+  const idb = await idbOpen()
+  // 先读 meta：第一次从旧 blob 升级时必须写全量，否则其它集合在新结构里不存在
+  const readTx = idb.transaction(IDB_STORE, 'readonly')
+  const meta = await reqValue(readTx.objectStore(IDB_STORE).get(META_KEY))
+  const known = meta && meta.version === VERSION && Array.isArray(meta.parts) ? meta.parts : null
+  const allParts = [...new Set([
+    ...(known || []),
+    ...Object.keys(data).filter(k => k !== '_savedAt')
+  ])].filter(k => data[k] !== undefined)
+
+  const writeParts = known
+    ? parts.filter(p => data[p] !== undefined)
+    : allParts
+
+  const tx = idb.transaction(IDB_STORE, 'readwrite')
+  const store = tx.objectStore(IDB_STORE)
+  // 等每个 put 的 request 成功即可；不再等整条事务的 oncomplete —— 请求成功已经
+  // 证明写入进入事务，且 fake-indexeddb / 浏览器对 oncomplete 的时序并不一致。
+  const writes = []
+  for (const part of writeParts) writes.push(reqValue(store.put(data[part], COL_PREFIX + part)))
+  writes.push(reqValue(store.put({ version: VERSION, savedAt: data._savedAt, parts: allParts }, META_KEY)))
+  await Promise.all(writes)
+}
+
 /**
- * 往 IDB 里写一份。返回类型写出来，上下文类型才会带进 `new Promise` ——
- * 否则 `resolve()` 同样会被判成少一个参数（理由见上面清库那段）。
- * @param {any} data
+ * @param {any} data 完整合并结果（含未脏集合，用于 meta.parts）
+ * @param {string[]} [parts] 这次真正要写的脏集合
  * @returns {Promise<void>}
  */
-export async function idbSave(data) {
-  const idb = await idbOpen()
-  return new Promise((resolve, reject) => {
-    try {
-      const tx = idb.transaction(IDB_STORE, 'readwrite')
-      const store = tx.objectStore(IDB_STORE)
-      const req = store.put(data, 'blob')
-      req.onsuccess = () => resolve()
-      req.onerror = () => reject(req.error)
-    } catch (e) {
-      _idbInstance = null; _idbOpening = null
-      idbOpen().then(idb2 => {
-        const tx = idb2.transaction(IDB_STORE, 'readwrite')
-        const req = tx.objectStore(IDB_STORE).put(data, 'blob')
-        req.onsuccess = () => resolve()
-        req.onerror = () => reject(req.error)
-      }).catch(reject)
-    }
-  })
+export async function idbSave(data, parts = []) {
+  try {
+    await saveOnce(data, parts)
+  } catch (e) {
+    _idbInstance = null; _idbOpening = null
+    await saveOnce(data, parts)
+  }
 }
+
 /** 关闭常开连接（恢复出厂/切库前调用）。 */
 export function idbClose() {
   if (_idbInstance) {

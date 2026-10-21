@@ -249,7 +249,7 @@ function save(parts, { base = null, forceLs = false } = {}) {
     // 1. 写入 IndexedDB
     let idbError = null
     try {
-      await idbSave(data)
+      await idbSave(data, parts)
     } catch (error) {
       idbError = error
       console.error('[持久化] IndexedDB 写入失败，降级到 localStorage', error)

@@ -36,3 +36,20 @@
 - strict：studentRelation 加入 ts-check，棘轮 71 → 72。
 - 门禁：lint / typecheck / test / verify / playwright 5 通过（verify 在 strict 更新后复跑）。
 - 下一步：C2 剩余 import / 批量录入路径；C3 体检页歧义处理；C4 按集合 IDB。
+## T3-C4 · 按集合 IndexedDB（part 1）
+
+- idb.js v2 结构：
+  - col:<part> 每集合一份；
+  - _meta { version:2, savedAt, parts }；
+  - 旧 blob 不覆盖，保留一版供回滚。
+- idbLoad：优先 v2 meta + 集合 key；缺块/无 meta 回落旧 blob（双读）。
+- idbSave(data, parts)：
+  - 第一次从旧库升级写全量（否则其它集合在新结构里不存在）；
+  - 之后只写 parts 里的脏集合 + meta；
+  - 等每个 put 的 request 成功，不再依赖事务 oncomplete 时序。
+- persistence/store.js 传入本次脏集合 parts。
+- 测试：
+  - tests/perCollectionIdb.test.js：旧 blob 双读、首次全量、二次只写脏集合、旧 blob 不覆盖、缺块回落；
+  - storageMergeBase 的 fake IDB 支持 keyed 存储；settle 60→150ms 适配新增异步。
+- 全量 383 文件 / 5659 用例；verify / playwright 5 通过。
+- 下一步：C4 完成迁移回滚 UI/文档 + 大样本只写脏集合证明；C5 故障注入；C3 体检入口。

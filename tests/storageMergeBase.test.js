@@ -32,7 +32,7 @@ import { SCHEMA_VERSION } from '../src/renderer/src/utils/backup.js'
 const KEY = 'edu-workbench:data'
 
 /** 等两次防抖 flush 彻底跑完（markDirty 对非同步集合用 setTimeout(flushNow, 0)） */
-const settle = () => new Promise(r => setTimeout(r, 60))
+const settle = () => new Promise(r => setTimeout(r, 150))
 
 function fakeLocalStorage(initial = null) {
   const mem = new Map()
@@ -63,33 +63,59 @@ function fakeIndexedDB({ blob, failPut = false, getDelay = 0 } = {}) {
   // 对象。图省事直接返回同一个引用，appStore 对它的原地改动就会"看起来写成功了"，
   // 连 `put` 失败都验不出来 —— 这个假件的第一版就是这么把一条用例放过的。
   const copy = (v) => (v === undefined ? undefined : structuredClone(v))
-  const state = { blob: copy(blob), puts: [], failPut }
+  const state = { legacy: copy(blob), keys: new Map(), meta: null, puts: [], failPut }
+  // 测试读 state.blob 时，v2 的按集合 key 也要能拼回整库
+  Object.defineProperty(state, 'blob', {
+    get() {
+      if (state.meta) {
+        const out = {}
+        for (const [part, value] of state.keys) out[part] = copy(value)
+        out._savedAt = state.meta.savedAt
+        return out
+      }
+      return state.legacy
+    },
+    set(v) {
+      state.legacy = copy(v)
+      state.meta = null
+      state.keys.clear()
+    }
+  })
   const db = {
     onclose: null,
     close() { if (this.onclose) this.onclose() },
     createObjectStore() {},
     transaction() {
-      return {
-        objectStore() {
-          return {
-            get() {
-              const req = {}
-              setTimeout(() => { req.result = copy(state.blob); req.onsuccess?.() }, getDelay)
-              return req
-            },
-            put(value) {
-              const req = {}
-              setTimeout(() => {
-                if (state.failPut) { req.error = new Error('主库写不进去'); req.onerror?.(); return }
-                state.blob = copy(value)
-                state.puts.push(copy(value))
-                req.onsuccess?.()
-              }, 0)
-              return req
-            }
+      const tx = { oncomplete: null, onerror: null, objectStore() {
+        return {
+          get(key) {
+            const req = {}
+            setTimeout(() => {
+              let v
+              if (key === '_meta') v = state.meta
+              else if (String(key).startsWith('col:')) v = state.keys.get(String(key).slice(4))
+              else v = state.legacy
+              req.result = copy(v)
+              req.onsuccess?.()
+            }, getDelay)
+            return req
+          },
+          put(value, key) {
+            const req = {}
+            setTimeout(() => {
+              if (state.failPut) { req.error = new Error('主库写不进去'); req.onerror?.(); return }
+              if (key === '_meta') state.meta = copy(value)
+              else if (String(key).startsWith('col:')) state.keys.set(String(key).slice(4), copy(value))
+              else state.legacy = copy(value)
+              state.puts.push(copy(value))
+              req.onsuccess?.()
+              setTimeout(() => tx.oncomplete?.(), 0)
+            }, 0)
+            return req
           }
         }
-      }
+      } }
+      return tx
     }
   }
   let upgradeFired = false
