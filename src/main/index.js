@@ -535,7 +535,7 @@ function createWindow() {
     mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'))
   } else {
     mainWindow.loadURL(DEV_ORIGIN)
-    mainWindow.webContents.openDevTools()
+    if (!E2E) mainWindow.webContents.openDevTools()
   }
 }
 
