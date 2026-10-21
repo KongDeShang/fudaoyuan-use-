@@ -48,7 +48,8 @@ if (!versions.length) {
 
 const rootPlans = readdirSync(root).filter((f) => /PLAN/i.test(f) && f.endsWith('.md'))
 if (rootPlans.length) {
-  console.warn('[check-docs] 根目录仍有 ' + rootPlans.length + ' 份执行计划；T1-E2 迁移到 docs/plans/archive/')
+  console.error('[check-docs] 根目录仍有 ' + rootPlans.length + ' 份执行计划；请迁入 docs/plans/archive/')
+  failed++
 }
 
 console.log('[check-docs] 骨架检查完成' + (failed ? '：' + failed + ' 项失败' : '：通过'))

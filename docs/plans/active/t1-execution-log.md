@@ -97,3 +97,10 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 
 - 备份导出 → 恢复出厂/新实例 → 导入 的 E2E；涉及原生保存/打开对话框，需要 app.evaluate 覆写 dialog 或用测试专用通道，放 T2-A1 评估。
 - 第 3 条正式链路（T1-A5 计划含备份恢复）。
+## T1-E2 · 归档执行计划（完成）
+
+- 12 份根目录 *PLAN*.md 迁入 docs/plans/archive/（git mv，保留历史）。
+- docs/plans/archive/README.md：主题/状态索引；docs/plans/README.md 更新。
+- scripts/check-docs.mjs：根目录再出现计划文件从“警告”改为“失败”。
+- CHANGELOG Unreleased 记录归档。
+- 门禁：npm run check:docs 通过（根目录计划 0）。

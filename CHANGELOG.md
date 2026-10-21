@@ -7,6 +7,7 @@
 ### 新增
 
 - Phase 0：计划与测试脚手架（Playwright、fake-indexeddb、vue-tsc；docs/adr、CHANGELOG）。
+- 12 份根目录执行计划迁入 docs/plans/archive/，根目录只保留长期文档。
 
 ## [2.12.0] - 2026-10-20
 
