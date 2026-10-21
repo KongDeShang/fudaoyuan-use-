@@ -31,7 +31,8 @@ function storeDefaults () {
   // T2-B5：业务集合 ref 已迁到 slices/records.js，两处一起解析。
   // 直接写死 src 路径，静态守卫才能识别这是源码读取测试（不能靠 read() 间接藏起来）。
   const src = fs.readFileSync(path.join(ROOT, 'src/renderer/src/stores/appStore.js'), 'utf8') + '\n' +
-    fs.readFileSync(path.join(ROOT, 'src/renderer/src/stores/slices/records.js'), 'utf8')
+    fs.readFileSync(path.join(ROOT, 'src/renderer/src/stores/slices/records.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'src/renderer/src/stores/slices/system.js'), 'utf8')
   const out = { studentByName: () => null }
   const pick = (init) => {
     const t = String(init).trim()

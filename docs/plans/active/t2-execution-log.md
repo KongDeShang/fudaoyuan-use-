@@ -68,3 +68,19 @@
   - 保留显式 src 路径，静态守卫能识别，不绕过 A2 政策。
 - 门禁：npm run lint / test:run 380 文件 5647 用例 / verify / playwright 5 通过。
 - 下一步：system slice（settings/logs/conversations/drafts）、snapshot/restore slice，目标 appStore ≤250 行。
+## T2-B5 · 系统状态与快照 slice（part 2）
+
+- 新增 stores/slices/system.js：
+  settings / custom / seatPlan / logs / conversations / drafts /
+  profileRequest / profileSection / globalProfileId / classFocus /
+  dbReady / dbError / saveError / storageDegraded / migrationResult / loading / dataRevision。
+- 新增 stores/snapshot.js：createSnapshot({ refs, flushNow, markRestored })
+  - getSnapshot：按集合名 toRaw；
+  - restoreFromSnapshot：照片桶 → 数组/对象校验 → normalizeStudent → 全量标脏 → strict flush。
+- appStore：
+  - 删除 getSnapshot / restoreFromSnapshot / DATA_REFS 重复实现；
+  - SNAPSHOT_REFS 单一映射，DATA_REFS 复用它；
+  - 840 → **630 行**。
+- 测试替身同时解析 slices/system.js（loading 等系统默认值）。
+- 门禁：lint / 5647 tests / verify / playwright 5 / strict 棘轮通过。
+- 下一步：lifecycle slice（markDirty/flush/init/save）与 actions slice，目标 ≤250 行。

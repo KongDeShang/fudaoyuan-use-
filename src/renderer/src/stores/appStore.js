@@ -7,18 +7,18 @@
 
 
 import { defineStore } from 'pinia'
-import { ref, computed, toRaw } from 'vue'
-import { normalizeStudent } from '../utils/normalize'
+import { computed } from 'vue'
 import { pruneLogs } from '../utils/operationLog'
 import { migrateLoadedData } from '../utils/dataMigration'
 import { undoImportMerge } from '../utils/studentImport'
 import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBackup'
-import { importPhotoBucket } from '../utils/photoStore'
 import { removeUnusedCustomFields } from '../utils/studentCustomFields'
 import { sortStudentsByNo } from '../utils/studentSort'
 import { createPersistence } from './persistence/store'
 import { createRecordSlices } from './slices/records'
 import { createStudentSlice } from './slices/students'
+import { createSystemSlice } from './slices/system'
+import { createSnapshot } from './snapshot'
 
 let persistenceRef = null
 
@@ -37,68 +37,15 @@ export const useAppStore = defineStore('app', () => {
   const studentSlice = createStudentSlice({ students, alumni, markDirty })
   const { studentNames, classList } = studentSlice
 
-  // ===== 系统 =====
-  /**
- * 应用设置。它来自 localStorage 里的一段 JSON，字段随版本增删 ——
- * 与其现在编一份「完整」形状（明天加一个开关就得改），不如照实说是「任意字段的记录」：
- * `ref({})` 推出来的 `Ref<{}>` 会让**任何**取值都报错（`settings.value.userName` 也不行），
- * 那比不检查更糟。
- * @type {import('vue').Ref<Record<string, any>>}
- */
-const settings = ref({})
-  const custom = ref({})
-  const seatPlan = ref({ rows: 3, cols: 4, assignments: [] })
-  const logs = ref([])
-  const conversations = ref([])
-  // AI 写入草稿（模块 6）：确认卡被取消时暂存，用户可随时续填
-  const drafts = ref([])
-  // 跨页打开学生档案的请求信号（{ id, at }，Students.vue watch 后消费）
-  const profileRequest = ref(null)
-  // 跨页打开学生档案时**定位到哪个栏目**（模块 M：档案卡片点近期动态行 →
-  // 打开档案抽屉直接跳到对应记录页签。值为 RECORD_SECTIONS 的 key 或
-  // 'scores'/'zongce'，Drawer 消费后置回 ''）
-  const profileSection = ref('')
-  // 全局档案请求信号（App.vue 顶层 watch 后消费，打开全局全息档案抽屉）
-  const globalProfileId = ref('')
-  // 跨页「按这个班看学生」的信号（{ className, at }，Students.vue watch 后消费）。
-  // 首页「我的班级」那张卡片点了就该落到这个班的学生上 —— 只 push('/students')
-  // 会落到"全校学生"上，用户还得自己再筛一次，等于那张卡片没接任何东西。
-  //
-  // 与 profileRequest 同一个套路（transient 信号，不落库、不进快照）：
-  // 值是 null 表示没有待处理的请求，消费方处理完置回 null。
-  // Students.vue 那边的筛选状态是自己的 ref（不是 useViewState），
-  // 所以只能靠信号对接，不能靠共享状态直接改。
-  const classFocus = ref(null)
+  const {
+    settings, custom, seatPlan, logs, conversations, drafts,
+    profileRequest, profileSection, globalProfileId, classFocus,
+    dbReady, dbError, saveError, storageDegraded, migrationResult, loading, dataRevision
+  } = createSystemSlice()
 
-  // ===== 持久化相关 =====
-  const dbReady = ref(false)
-  const dbError = ref('')
-  // 保存失败（如两级存储都写不进去）。与 dbError（装载失败）分开，
-  // 因为两者对用户的含义不同，而且这个要在保存失败当下就提示。
-  const saveError = ref('')
-  // 降级副本（localStorage）不可用，但主库（IndexedDB）正常。
-  // 不是错误，但用户有权知道"那份备份其实已经停了"。
-  const storageDegraded = ref('')
-  // 启动时的数据结构迁移**结果**（批次五 · 7c 起，批次六 · 8c 补齐）。
-  //
-  // 7c 只留了一个错误字符串，于是界面只知道"成没成"，不知道**发生了什么**：
-  // 是根本没迁（新版数据）、是补了个版本号、还是真搬过字段 —— 这三种在
-  // "有没有出错"这一个维度上全是"没出错"，但对用户是完全不同的三件事。
-  // 设置页要如实说出来，就得把 kind 一起留下。
-  //
-  // 存的是 `migrateLoadedData` 的返回值**去掉 data**：那里面是一整份库，
-  // 界面一个字段都用不上，留在响应式状态里只是白占内存。
-  const migrationResult = ref(null)
-  // 迁移没跑成时的原因。与 dbError 分开：dbError 是"数据没读出来"，
-  // 这里是"读出来了、但没敢按新结构动它" —— 数据仍在、仍可用，
-  // 只是必须先让用户导出留底或重试，不能假装无事发生。
-  //
-  // 由 migrationResult 派生、不再单独赋值：两处各写一份，迟早会出现
-  // "结果是失败、字符串却是空的"（提示条不弹，用户以为没事）。
   const migrationError = computed(() =>
     migrationResult.value && migrationResult.value.ok === false ? migrationResult.value.error || '' : ''
   )
-  const loading = ref(true)
 
   // 写入合并：脏标记集合
   const pendingParts = new Set()
@@ -107,21 +54,6 @@ const settings = ref({})
   // initStore 的在途 Promise（见 initStore 的说明）
   let _initPromise = null
 
-  /**
-   * 业务数据版本号：每有一条数据被改动就 +1。
-   *
-   * 加它的原因是 App.vue 的通知重扫**原来 deep watch 整个 `store.$state`**：
-   * deep 会让 Vue 递归遍历全部集合的每一个字段来注册依赖（成绩 5000 条、
-   * 心理近 2000 条……），而回调里又是一次全量预警扫描。等于每次写一条记录，
-   * 都要先把几万条数据摸一遍。
-   *
-   * 挂在 `markDirty` 上是因为它是**唯一的写入漏斗**：无论走 useCrud、
-   * AI 写入工具、学生导入，还是页面里直接 `store.talks.push(...)`
-   * （Talks/Timetable/Attendance/Leave/Pcontact/Tasks 都这么写），
-   * 后面都跟着一次 markDirty —— 不跟的话那条改动本来也不会落盘，
-   * 属于另一个更严重的 bug。所以这个计数器与"数据真的变了"是同一件事。
-   */
-  const dataRevision = ref(0)
 
   /**
    * 立即写入的集合（不参与写入合并）。**只有 settings**。
@@ -381,143 +313,29 @@ const settings = ref({})
     return flushNow({ forceLs: true })
   }
 
-  /**
-   * 获取完整状态快照（用于备份）
-   */
-  function getSnapshot() {
-    return {
-      students: toRaw(students.value),
-      attendance: toRaw(attendance.value),
-      dorm: toRaw(dorm.value),
-      leave: toRaw(leave.value),
-      pcontact: toRaw(pcontact.value),
-      stay: toRaw(stay.value),
-      discipline: toRaw(discipline.value),
-      warnhelp: toRaw(warnhelp.value),
-      courses: toRaw(courses.value),
-      scores: toRaw(scores.value),
-      zongce: toRaw(zongce.value),
-      timetable: toRaw(timetable.value),
-      finance: toRaw(finance.value),
-      honor: toRaw(honor.value),
-      comp: toRaw(comp.value),
-      comp_awards: toRaw(compAwards.value),
-      comp_works: toRaw(compWorks.value),
-      party: toRaw(party.value),
-      org: toRaw(org.value),
-      focus: toRaw(focus.value),
-      psych: toRaw(psych.value),
-      meeting: toRaw(meeting.value),
-      safety: toRaw(safety.value),
-      tasks: toRaw(tasks.value),
-      talks: toRaw(talks.value),
-      node: toRaw(node.value),
-      graduate: toRaw(graduate.value),
-      alumni: toRaw(alumni.value),
-      policy: toRaw(policy.value),
-      feedSources: toRaw(feedSources.value),
-      feedItems: toRaw(feedItems.value),
-      settings: toRaw(settings.value),
-      custom: toRaw(custom.value),
-      seatPlan: toRaw(seatPlan.value),
-      logs: toRaw(logs.value),
-      conversations: toRaw(conversations.value),
-      drafts: toRaw(drafts.value),
-      workSummaries: toRaw(workSummaries.value)
-    }
+  const SNAPSHOT_REFS = {
+    students, attendance, dorm, leave, pcontact, stay, discipline, warnhelp,
+    courses, scores, zongce, timetable, finance, honor, comp,
+    comp_awards: compAwards, comp_works: compWorks,
+    party, org, focus, psych, meeting, safety, tasks, talks, node,
+    graduate, alumni, policy, feedSources, feedItems,
+    settings, custom, seatPlan, logs, conversations, drafts, workSummaries
   }
+
+  const { getSnapshot, restoreFromSnapshot } = createSnapshot({
+    refs: SNAPSHOT_REFS,
+    flushNow,
+    markRestored: (parts) => {
+      parts.forEach(p => pendingParts.add(p))
+      dataRevision.value++
+    }
+  })
 
   const persistence = createPersistence({
     getSnapshot,
     setStorageDegraded: (v) => { storageDegraded.value = v }
   })
   persistenceRef = persistence
-
-  /**
-   * 从快照恢复（用于导入备份）
-   * @returns {Promise<void>} 落盘完成才 resolve —— 导入必须等它，否则重启后数据丢失
-   */
-  function restoreFromSnapshot(snapshot) {
-    const data = snapshot || {}
-    // 照片不在 store 里，而在独立桶 wb:photos（见 utils/photoStore.js）。
-    // **先落桶、再动主数据**：写不进去（配额满）就在这里抛，导入整体中止 ——
-    // 不会出现「数据都导进来了、照片没进来」这种半截状态。
-    // 备份里一张照片都没有时 importPhotoBucket 会跳过，本机现有照片不动。
-    if (data.photos) {
-      const pr = importPhotoBucket(data.photos)
-      if (pr && pr.ok === false) {
-        throw new Error('导入失败：学生照片写入本机失败（' + (pr.error || '未知原因') + '）')
-      }
-    }
-    // 基础校验：确保数组字段确实是数组
-    const ensureArray = (v) => Array.isArray(v) ? v : []
-    const ensureObj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}
-    // 学生档案必须过一遍 normalizeStudent：旧备份（以及别处手写的 JSON）里
-    // 字段名是 student_no / class_name / home_addr 这类下划线写法，
-    // 直接入库不崩，但学生档案页会显示空白、按学号匹配会指向空值 —— 属于
-    // "看起来导入成功了，实际一半字段是瞎的"。normalizeStudent 认两套写法，
-    // 且对未知字段有 customFields 兜底，不会丢东西。
-    //
-    // 为什么只过 students、不顺手过 talks/tasks/attendance：
-    // 那三个 normalize 函数**没有兜底分支**，只保留自己认识的键，
-    // 拿它们刷一遍备份等于把用户的自定义字段静默删掉。而 alumni 里的记录
-    // 虽然也是学生形状，却额外带着 graduateBatch / graduatedAt 两个顶层键，
-    // 过一遍会被收进 customFields，往届毕业生页就读不到了。
-    students.value = sortStudentsByNo(ensureArray(data.students).map(normalizeStudent))
-    attendance.value = ensureArray(data.attendance)
-    dorm.value = ensureArray(data.dorm)
-    leave.value = ensureArray(data.leave)
-    pcontact.value = ensureArray(data.pcontact)
-    stay.value = ensureArray(data.stay)
-    discipline.value = ensureArray(data.discipline)
-    warnhelp.value = ensureArray(data.warnhelp)
-    courses.value = ensureArray(data.courses)
-    scores.value = ensureArray(data.scores)
-    zongce.value = ensureArray(data.zongce)
-    timetable.value = ensureArray(data.timetable)
-    finance.value = ensureArray(data.finance)
-    honor.value = ensureArray(data.honor)
-    comp.value = ensureArray(data.comp)
-    compAwards.value = ensureArray(data.comp_awards)
-    compWorks.value = ensureArray(data.comp_works)
-    party.value = ensureArray(data.party)
-    org.value = ensureArray(data.org)
-    focus.value = ensureArray(data.focus)
-    psych.value = ensureArray(data.psych)
-    meeting.value = ensureArray(data.meeting)
-    safety.value = ensureArray(data.safety)
-    tasks.value = ensureArray(data.tasks)
-    talks.value = ensureArray(data.talks)
-    node.value = ensureArray(data.node)
-    graduate.value = ensureArray(data.graduate)
-    alumni.value = sortStudentsByNo(ensureArray(data.alumni))
-    policy.value = ensureArray(data.policy)
-    feedSources.value = ensureArray(data.feedSources)
-    feedItems.value = ensureArray(data.feedItems)
-    settings.value = ensureObj(data.settings)
-    custom.value = ensureObj(data.custom)
-    seatPlan.value = (data.seatPlan && typeof data.seatPlan === 'object') ? data.seatPlan : { rows: 3, cols: 4, assignments: [] }
-    logs.value = ensureArray(data.logs)
-    conversations.value = ensureArray(data.conversations)
-    drafts.value = ensureArray(data.drafts)
-    workSummaries.value = ensureArray(data.workSummaries)
-    // 全量标记脏并立即写入
-    const allParts = [
-      'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
-      'warnhelp', 'courses', 'scores', 'zongce', 'timetable', 'finance', 'honor', 'comp', 'comp_awards', 'comp_works',
-      'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'tasks', 'talks', 'node',
-      'graduate', 'alumni', 'policy', 'feedSources', 'feedItems', 'settings', 'custom', 'seatPlan', 'logs', 'conversations', 'drafts', 'workSummaries'
-    ]
-    // 这里**不走 markDirty**：那会给上面每一个 part 各排一个 flush 定时器、各写一次库。
-    // 代价是绕开了 markDirty 里那次 dataRevision++，所以要在这里补一次 ——
-    // 导入备份是"所有数据都换了"，恰恰是最该触发通知重扫的一次改动。
-    // 漏掉它，导入之后预警/待办通知要等到下一次任意写操作才刷新。
-    allParts.forEach(p => pendingParts.add(p))
-    dataRevision.value++
-    // strict：导入必须等到真的落盘。写不进去就抛，让上层如实报"导入失败"，
-    // 而不是以前那样报"导入成功"却在重启后清空。
-    return flushNow({ strict: true })
-  }
 
   /**
    * 销毁本地存储（恢复出厂 / 彻底清除）
@@ -547,27 +365,7 @@ const settings = ref({})
     await persistence.destroyStorage({ clearAll })
   }
 
-  /**
-   * 集合名 → 该集合的 ref（撤销删除时要把记录放回原处）。
-   *
-   * 单独列一张表而不是从 `getSnapshot()` 推：快照给的是**值**不是 ref，
-   * 改不回去。所以这里必须手写一遍 —— 而手写的清单迟早会漏掉新集合
-   * （本项目已经栽过一次：`allParts` 漏了 `comp_works`，恢复备份后静默回退）。
-   * 防漏的办法是 `tests/restoreDeleted.test.js` 里那条断言：
-   * 快照里凡是数组的集合，这张表里都必须有。加了新集合忘了补这里，测试就红。
-   */
-  const DATA_REFS = {
-    students, attendance, dorm, leave, pcontact, stay, discipline, warnhelp,
-    courses, scores, zongce, timetable, finance, honor, comp,
-    comp_awards: compAwards, comp_works: compWorks,
-    party, org, focus, psych, meeting, safety, tasks, talks, node,
-    graduate, alumni, policy, feedSources, feedItems, custom,
-    // 下面四个不是"业务集合"，但仍然出现在快照里、也确实有删除入口
-    // （历史总结在首页面板里能删）。列进来是为了让"快照里凡是数组的都在
-    // 这张表里"这条不变量成立 —— 有了这条不变量，测试才敢写成
-    // "遍历快照"而不是一份手抄的例外名单。
-    logs, conversations, drafts, workSummaries
-  }
+  const DATA_REFS = SNAPSHOT_REFS
 
   /**
    * 撤销一次删除（B9）：把日志里存着的那条记录原样放回去。

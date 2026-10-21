@@ -35,7 +35,9 @@ import { vActivate } from '../../../src/renderer/src/utils/a11y'
 export function makeStoreState (overrides = {}) {
   const read = (rel) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8')
   // T2-B5：业务集合 ref 已迁到 slices/records.js，两处一起解析。
-  const src = read('src/renderer/src/stores/appStore.js') + '\n' + read('src/renderer/src/stores/slices/records.js')
+  const src = read('src/renderer/src/stores/appStore.js') + '\n' +
+    read('src/renderer/src/stores/slices/records.js') + '\n' +
+    read('src/renderer/src/stores/slices/system.js')
   const base = { studentByName: () => null }
   const pick = (init) => {
     const t = String(init).trim()
