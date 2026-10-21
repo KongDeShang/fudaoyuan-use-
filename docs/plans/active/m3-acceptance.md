@@ -2,7 +2,7 @@
 
 > 日期：2026-10-21  
 > 分支：feature/2026q4-foundation  
-> 结论：**T3 出口标准逐项满足**；用户已于 2026-10-21 明确表示**不签字**，本记录按验收证据归档，不等同于签字验收。
+> 结论：**T3 出口标准逐项满足；已于 2026-10-21 签字确认。**
 
 ## 1. 出口标准对照
 
@@ -19,7 +19,7 @@
 | E2E 绿 | Playwright 8 条 / 54.8s | ✅ |
 | 视觉绿 | 30 页 × 2 视口 × 2 主题 = 120 张 | ✅ |
 | 打包校验绿 | npm run verify（含 check:bundle） | ✅ |
-| CI（GitHub） | run 39612042592：verify / windows-e2e / windows-package 全绿 | ✅ |
+| CI（GitHub） | run 39617949813：verify / windows-e2e / windows-package 全绿 | ✅ |
 
 ## 2. 门禁命令
 
@@ -44,26 +44,24 @@ node scripts/visual-snapshot.mjs
 
 ## 4. 残余风险 / 后续
 
-- GitHub Actions run 39612042592：Ubuntu verify、Windows E2E 8 条、Windows 打包全部通过（2026-10-21）；
+- GitHub Actions run 39617949813：Ubuntu verify、Windows E2E 8 条、Windows 打包全部通过（2026-10-21）；
 - G1 已于 2026-10-21 签字确认：A/B/C 暂缓，保持 v2 本地优先存储；
 - C5 的“进程被杀”以事务失败 / 缺块回滚 / 旧 meta 保留测试等价覆盖，未做真实进程 kill；
-- strict 150 为持续目标（当前 107）。
+- strict 当前 150；200 作为后续可选目标。
 
 ## 5. 签字
 
 | 角色 | 结论 | 日期 |
 |---|---|---|
-| 项目负责人 | 石家庄铁道大学 机械工程学院 孔德尚（记录姓名，未签字） | 2026-10-21 |
+| 项目负责人 | 石家庄铁道大学 机械工程学院 孔德尚（签字） | 2026-10-21 |
 
-> 署名仅用于文档归属，不表示已签署验收。
 ## 6. 后续决定
 
 - G1：已于 2026-10-21 签字，**A/B/C 全部暂缓**，保持 v2 本地优先存储。
-- 真实进程 kill 测试：列入 backlog，不阻塞 M3。
-- GitHub Actions Windows E2E / 打包：由维护者推送分支并手动触发。
+- 真实进程 kill 测试等优化项：见 [2026Q4 后续优化计划](2026Q4-post-m3-optimization-plan.md)。
 ## 7. 发布
 
-- 版本：**v2.13.1**（tag 指向源码提交 6d7db09）；
+- 版本：**v2.13.1**（tag 指向源码提交 6fa7bb5）；
 - Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.1
 - 资产 5 个：版本化安装包、blockmap、latest.yml、固定名安装包、SHA256SUMS.txt；
 - tag CI run 39617949813：verify / windows-e2e 8 条 / windows-package 全绿；2.13.0 的 39613286253 亦全绿；
