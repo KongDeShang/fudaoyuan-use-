@@ -36,6 +36,17 @@ const { registerLockIpc, readLock } = require('./startup/lockStore')
 const { createLockTriggers } = require('./startup/lockTriggers')
 const { createAppTray } = require('./startup/tray')
 
+/**
+ * E2E（Playwright/Electron）钩子：只在显式 EDU_E2E=1 时生效。
+ * - EDU_USER_DATA_DIR：临时 userData，避免污染开发者数据；
+ * - 不启动自动更新、不建托盘，保证测试结束能干净退出。
+ * 打包后不认这个重定向（app.isPackaged 时忽略），避免生产环境被环境变量改数据目录。
+ */
+const E2E = process.env.EDU_E2E === '1'
+if (E2E && app && !app.isPackaged && process.env.EDU_USER_DATA_DIR) {
+  app.setPath('userData', path.resolve(process.env.EDU_USER_DATA_DIR))
+}
+
 let mainWindow
 // 阶段D · 界面锁 / 托盘后台驻留：isQuitting 区分"关到托盘"与"真退出"。
 let isQuitting = false
@@ -417,7 +428,7 @@ function registerIpc() {
   // 放在 createWindow 之前也没关系：状态存在控制器里，窗口起来后一问就有；
   // 而推送那一路在窗口还没建好时会被 emit 静默丢掉 —— 这是对的，
   // 界面自己会 invoke 一次拿全量状态。
-  updateController.start()
+  if (!E2E) updateController.start()
 }
 
 /**
@@ -606,11 +617,13 @@ if (!isPrimaryInstance) {
       createWindow()
 
       // 阶段D · 托盘后台驻留：只有托盘建好后才允许"关到后台"（见 createWindow 的 close 拦截）。
-      appTray = createAppTray({
-        getWindow: () => mainWindow,
-        onOpen: restoreMainWindow,
-        onQuit: quitFromTray
-      })
+      if (!E2E) {
+        appTray = createAppTray({
+          getWindow: () => mainWindow,
+          onOpen: restoreMainWindow,
+          onQuit: quitFromTray
+        })
+      }
     } catch (error) {
       failStartup('初始化（IPC 注册 / 建窗 / 托盘）', error)
       return

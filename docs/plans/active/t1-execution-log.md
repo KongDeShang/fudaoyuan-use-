@@ -41,3 +41,36 @@
 ### 下一步
 
 T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI”顺序迁移，目标 ≤30。
+## T1-A4 · Electron E2E 脚手架（完成）
+
+### 已完成
+
+- 主进程新增 E2E 钩子（src/main/index.js）：
+  - EDU_E2E=1 时：不启动自动更新、不建托盘；
+  - 非打包 + EDU_USER_DATA_DIR：重定向 userData，避免污染开发者数据；
+  - 打包后忽略 userData 重定向。
+- Playwright 配置：webServer 启动 vite（http://localhost:5173），reuseExistingServer 本地复用。
+- tests/e2e/fixtures/app.ts：临时 userData、写入 lock.json(onboarded)，启动 Electron，首个窗口等待 .app-container，退出时 app.exit + 清理临时目录。
+- tests/e2e/home.e2e.ts：启动 → 等待 .home-view → 断言 .app-container。
+- 删除 scaffold.e2e.ts 占位；playwright 显式加入 devDependencies。
+
+### 发现并修正
+
+1. 终端环境带 ELECTRON_RUN_AS_NODE=1，Electron 以 Node 模式启动，app 为 undefined。  
+   处理：fixture 里 delete env.ELECTRON_RUN_AS_NODE；主进程钩子加 app 存在性保护。
+2. Playwright 把 TS 转 CJS，fixtures 里 import.meta.url 报错。  
+   处理：改用 __dirname。
+3. 首次运行偶发空白页（Vite 端口就绪但页面未加载），后续 repeat-each=3 稳定。  
+   处理：webServer + 等待 .app-container；继续观察 CI flake。
+
+### 门禁
+
+| 命令 | 结果 |
+|---|---|
+| npm run verify | 通过 |
+| npx playwright test | 1 passed（1.8s） |
+| npx playwright test home.e2e.ts --repeat-each=3 | 3 passed |
+
+### 剩余
+
+- T1-A5：再补导入、备份恢复、AI 规则问答 3 条（备份恢复涉及原生保存/打开对话框，需要注入测试通道或改用非原生路径，单独评估）。
