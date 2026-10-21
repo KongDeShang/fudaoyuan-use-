@@ -222,3 +222,9 @@ class-archive / student-rename；全量 **8 passed / 55.8s**（<8 分钟）。
   npm run build → npm run test:e2e；
 - Ubuntu job 继续承担 lint/typecheck/strict/docs/coverage/build。
 - 待补：release 时包冒烟（electron-builder + verify:package）与 PR/release 的 E2E 子集过滤。
+### T2-A3 收口
+
+- windows-e2e：PR 只跑核心 4 条（home/import-ai/help/settings-search）；release/manual 跑全量 8 条。
+- 新增 windows-package job：仅 tag / workflow_dispatch，执行 electron:build:win + 上传 release/*.exe。
+- CI 触发增加 tags v* 与 workflow_dispatch。
+- YAML 已用 PyYAML 解析通过；尚未在 GitHub Actions 实跑。

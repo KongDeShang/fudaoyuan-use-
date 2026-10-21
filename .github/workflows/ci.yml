@@ -4,14 +4,17 @@
 # 「lint 全绿 + 测试全绿」这条纪律的机器版；本地对应的入口是 `npm run verify`
 # （lint + test:run + build），两者的判据一致，不会出现"本地绿、CI 红"。
 #
-# 只跑 ubuntu 一个平台：打包（NSIS、原生模块）本来就是 Windows 上的事，
-# 那一步的验证靠的是真机上的 `npm run electron:build`，不是 CI 里再跑一遍。
+# ubuntu 跑 lint/typecheck/strict/docs/coverage/build；
+# windows 跑 E2E（PR 核心 4 条、release 全量 8 条）；
+# 打包冒烟只在 tag / 手动触发时跑，避免每个 PR 都烧 NSIS 的分钟数。
 name: CI
 
 on:
   push:
     branches: [master, main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -91,9 +94,48 @@ jobs:
       - name: 构建渲染层
         run: npm run build
 
-      - name: E2E（Windows）
+      - name: E2E（PR 核心 4 条）
+        if: github.event_name == 'pull_request'
+        run: >
+          npx playwright test
+          tests/e2e/home.e2e.ts
+          tests/e2e/import-ai.e2e.ts
+          tests/e2e/help.e2e.ts
+          tests/e2e/settings-search.e2e.ts
+        env:
+          CI: '1'
+          TEMP: 'D:\temp'
+          TMP: 'D:\temp'
+
+      - name: E2E（release 全量 8 条）
+        if: github.event_name != 'pull_request'
         run: npm run test:e2e
         env:
           CI: '1'
           TEMP: 'D:\temp'
           TMP: 'D:\temp'
+
+  windows-package:
+    # T2-A3 包冒烟：只在 tag / 手动触发时跑，PR 不烧 NSIS 时间。
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 打包 Windows 安装包并校验产物
+        run: npm run electron:build:win
+
+      - name: 上传安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: edu-workbench-windows
+          path: release/*.exe
+          if-no-files-found: error
