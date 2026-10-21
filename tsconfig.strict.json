@@ -16,7 +16,9 @@
   "include": [
     "src/types/*.d.ts",
     "src/renderer/src/**/*.js",
-    "src/main/**/*.js"
+    "src/renderer/src/**/*.ts",
+    "src/main/**/*.js",
+    "src/main/**/*.ts"
   ],
   "exclude": [
     "node_modules",

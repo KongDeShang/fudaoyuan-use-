@@ -44,7 +44,7 @@ const NUMBER_RE = /^-?\d+(?:\.\d+)?\s*(?:%|％|分|门|人|次|条|项|个|天)?
  * @returns {{ kind: 'student'|'class'|'number'|'text', value: string }|null}
  *   认不出来（空、太长、多行）返回 null —— 调用方据此不显示浮层
  */
-export function classifySelection(raw, ctx = {}) {
+export function classifySelection(raw: any, ctx: any = {}) {
   const value = String(raw == null ? '' : raw).trim()
   if (!value) return null
   if (value.length > SELECTION_MAX_LEN) return null
@@ -74,7 +74,7 @@ export function classifySelection(raw, ctx = {}) {
  * @returns {{ kind, value, actions: Array<{key, label, text, mode}> }|null}
  *   认不出来返回 null
  */
-export function selectionActions(raw, ctx = {}) {
+export function selectionActions(raw: any, ctx: any = {}) {
   const hit = classifySelection(raw, ctx)
   if (!hit) return null
   const v = hit.value

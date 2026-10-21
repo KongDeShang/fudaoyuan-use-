@@ -1,0 +1,55 @@
+# M3 · 数据底座验收记录
+
+> 日期：2026-10-21  
+> 分支：feature/2026q4-foundation  
+> 结论：**T3 出口标准逐项满足，等待 G1 / 人工签字确认**。
+
+## 1. 出口标准对照
+
+| T3 出口标准 | 证据 | 结果 |
+|---|---|---|
+| 新写入记录 100% 带 studentId | EditorModal / writeOps / importRows / batchEntry（BatchBar 透传 ids） | ✅ |
+| 存量歧义有处理入口 | DataCheckPanel 问题清单 + 一键回填 + 定位；ambiguous/orphan 测试 | ✅ |
+| 按集合存储稳定，迁移可回滚 | perCollectionIdb：3000 / 10000 条只写脏集合、旧 blob 双读、rollback、put 失败保留旧 meta | ✅ |
+| ai-core 边界生效 | 61 个纯模块；ESLint no-restricted-imports；0 越界 | ✅ |
+| appStore.js ≤250 行 | 154 行 | ✅ |
+| chatSession.js ≤300 行 | 35 行门面 | ✅ |
+| strict 清单 ≥100 | 107 / 333（清单 107） | ✅ |
+| 全部测试绿 | 384 文件 / 5667 用例 | ✅ |
+| E2E 绿 | Playwright 8 条 / 54.8s | ✅ |
+| 视觉绿 | 30 页 × 2 视口 × 2 主题 = 120 张 | ✅ |
+| 打包校验绿 | npm run verify（含 check:bundle） | ✅ |
+
+## 2. 门禁命令
+
+~~~bash
+npm run lint
+npm run typecheck
+npm run typecheck:strict
+npm run test:run
+npm run verify
+npm run check:docs
+npx playwright test
+node scripts/visual-snapshot.mjs
+~~~
+
+最近一次结果：全部通过。
+
+## 3. 范围外
+
+- 语义检索（第 1 项）—— 另行决策；
+- 代码签名 / 静态加密 / 隐私政策 —— P0 另立；
+- 记录级 store / SQLite / LAN sync —— G1 决策，本周期不实施。
+
+## 4. 残余风险 / 后续
+
+- GitHub Actions 的 Windows E2E / 打包 job 已写入 ci.yml，但本次验收只在本地跑过；
+- G1 决策备忘（docs/decisions/2026Q4-data-store-options.md）仍待签字；
+- C5 的“进程被杀”以事务失败 / 缺块回滚 / 旧 meta 保留测试等价覆盖，未做真实进程 kill；
+- strict 150 为持续目标（当前 107）。
+
+## 5. 签字
+
+| 角色 | 结论 | 日期 |
+|---|---|---|
+| 项目负责人 |  |  |

@@ -28,7 +28,7 @@ const PRONOUN_REF = /(?<!其)他(?!人|们)|(?<!其)她(?!人|们)/g
  * @param {AiContext} [context]
  * @returns {ResolvedQuestion}
  */
-export function resolveQuestionContext(question, context = {}) {
+export function resolveQuestionContext(question: any, context: any = {}) {
   const original = String(question || '').trim()
   if (!original) return { question: '', needs: '', changed: false }
 
@@ -60,7 +60,7 @@ export function resolveQuestionContext(question, context = {}) {
 }
 
 /** 缺上下文时只问一个关键问题。 */
-export function clarificationFor(needs) {
+export function clarificationFor(needs: any) {
   if (needs === 'student') {
     return '你指的是哪位学生？可以说姓名，或先在学生档案里打开他。'
   }
@@ -76,7 +76,7 @@ export function clarificationFor(needs) {
  * @param {AiContext} context
  * @returns {string[]}
  */
-export function contextLines(context = {}) {
+export function contextLines(context: any = {}) {
   const out = []
   const className = String(context.className || '').trim()
   const semester = String(context.semesterLabel || '').trim()
@@ -90,7 +90,7 @@ export function contextLines(context = {}) {
 }
 
 /** 面板顶部那一行：班级 · 学期（有学生时再带姓名）。 */
-export function contextLabel(context = {}) {
+export function contextLabel(context: any = {}) {
   const className = String(context.className || '').trim() || '全部班级'
   const semester = String(context.semesterLabel || '').trim()
   const student = String(context.studentName || '').trim()

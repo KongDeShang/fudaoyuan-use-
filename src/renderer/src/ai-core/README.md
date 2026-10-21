@@ -1,6 +1,6 @@
 # ai-core
 
-Headless AI 核心（T3-B6，61 个纯模块）。
+Headless AI 核心（T3-B6，61 个纯模块；其中 10 个已 TS 化）。
 
 ## 边界
 
@@ -12,7 +12,7 @@ Headless AI 核心（T3-B6，61 个纯模块）。
 ## 已迁入（61）
 
 - agentLoop.js
-- agentTrace.js
+- agentTrace.ts
 - aiTelemetry.js
 - alertPanel.js
 - alertRules.js
@@ -25,9 +25,9 @@ Headless AI 核心（T3-B6，61 个纯模块）。
 - answerLayout.js
 - answerLength.js
 - answerShape.js
-- complexity.js
-- compoundQuestion.js
-- contextResolution.js
+- complexity.ts
+- compoundQuestion.ts
+- contextResolution.ts
 - conversation.js
 - conversationDirector.js
 - dataHealth.js
@@ -36,18 +36,18 @@ Headless AI 核心（T3-B6，61 个纯模块）。
 - entities.js
 - expressionDensity.js
 - failureGuide.js
-- failureReason.js
+- failureReason.ts
 - htmlReport.js
-- invariants.js
+- invariants.ts
 - logsPanel.js
 - memory.js
 - memoryExtract.js
 - modelQuery.js
 - moduleExport.js
-- narrateValidators.js
-- numberAssertions.js
+- narrateValidators.ts
+- numberAssertions.ts
 - pageContext.js
-- persona.js
+- persona.ts
 - policy.js
 - policyLibrary.js
 - policySynonyms.js
@@ -61,7 +61,7 @@ Headless AI 核心（T3-B6，61 个纯模块）。
 - roleResolver.js
 - router.js
 - schema.js
-- selectionAsk.js
+- selectionAsk.ts
 - sessionSummary.js
 - studentQuery.js
 - studentRefs.js

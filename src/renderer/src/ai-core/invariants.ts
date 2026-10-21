@@ -24,7 +24,7 @@ const COUNT_UNITS = new Set(['人', '名', '次', '条', '门', '个', '小时',
  * @param {Array<any>} assertions extractAssertions() 的产出
  * @returns {{violations: Array<{kind:string, raw:string, detail:string}>}}
  */
-export function checkInvariants(assertions) {
+export function checkInvariants(assertions: any) {
   const violations = []
   for (const a of Array.isArray(assertions) ? assertions : []) {
     if (!Number.isFinite(a.value)) continue

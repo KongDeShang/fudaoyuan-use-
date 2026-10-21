@@ -40,7 +40,7 @@ const CLOSE = ['好，有需要再叫我。', '行，先忙。需要时我还在
 
 /** @param {any[]} list
  * @param {number} [seed] */
-function pick(list, seed = 0) {
+function pick(list: any, seed: any = 0) {
   if (!Array.isArray(list) || !list.length) return ''
   const n = Math.abs(Number(seed) || 0)
   return list[n % list.length]
@@ -51,7 +51,7 @@ function pick(list, seed = 0) {
  * @param {string} intent
  * @param {{hour?:number, className?:string, seed?:number}} [opts]
  */
-export function fixedReplyFor(intent, opts = {}) {
+export function fixedReplyFor(intent: any, opts: any = {}) {
   const hour = Number.isFinite(opts.hour) ? Number(opts.hour) : new Date().getHours()
   const className = String(opts.className || '').trim()
   const branch = className ? `还按${className}这个范围看吗？` : ''
@@ -88,7 +88,7 @@ const EMOTION_SYSTEM_FAILURE = /读取失败|模型没|模型卡|卡住|没回�
  * 系统故障类问题不在这里“共情”，交给失败原因层。
  * @param {string} question
  */
-export function emotionalReplyFor(question) {
+export function emotionalReplyFor(question: any) {
   const q = String(question || '').trim()
   if (!q || EMOTION_SYSTEM_FAILURE.test(q)) return ''
   if (/累死了|太累|好累|疲惫/.test(q)) {
@@ -117,7 +117,7 @@ export function emotionalReplyFor(question) {
 
 /** 失败原因的自然表达：只做轻量连接，不改变原因和动作。 */
 /** @param {any} failure */
-export function humanizeFailure(failure) {
+export function humanizeFailure(failure: any) {
   if (!failure || typeof failure !== 'object') return ''
   const title = String(failure.title || '').trim()
   const detail = String(failure.detail || '').trim()

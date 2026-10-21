@@ -325,3 +325,17 @@ describe('detachStudent', () => {
     })
   })
 })
+
+describe('T3-C1 大样本迁移', () => {
+  it('300 名学生 / 3000 条记录：0 丢失，全部回填 studentId', () => {
+    const students = Array.from({ length: 300 }, (_, i) => ({ id: 's' + i, name: '学生' + i }))
+    const scores = Array.from({ length: 3000 }, (_, i) => ({ id: 'sc' + i, studentName: '学生' + (i % 300) }))
+    const store = makeStore({ students, scores })
+    const r = backfillStudentIds(store)
+    expect(r.fixed).toBe(3000)
+    expect(r.ambiguousSkipped).toBe(0)
+    expect(store.scores).toHaveLength(3000)
+    expect(store.scores.every(x => x.studentId)).toBe(true)
+    expect(auditStudentRelations(store).orphanTotal).toBe(0)
+  })
+})

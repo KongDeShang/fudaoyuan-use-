@@ -30,7 +30,7 @@ export const UNITS = [
 const NUM_RE = /-?\d+(?:\.\d+)?/g
 
 /** 拆句：数字的「上下文」就是它所在的那一句 */
-export function splitSentences(text) {
+export function splitSentences(text: any) {
   return String(text || '')
     .split(/[。！？；\n]/)
     .map(s => s.trim())
@@ -38,7 +38,7 @@ export function splitSentences(text) {
 }
 
 /** 紧跟在数字后面的单位（没有就返回空串） */
-function unitAfter(text, end) {
+function unitAfter(text: any, end: any) {
   // **先跳过空白**：中文里「30 人」「3 个百分点」几乎总是带一个空格，
   // 不跳的话单位全是空串 —— 而单位核对正是这一层存在的理由（15% 与 15 人）。
   const rest = String(text).slice(end, end + 8).replace(/^[\s\u3000]+/, '')
@@ -47,7 +47,7 @@ function unitAfter(text, end) {
 }
 
 /** 数字所在的那一句 */
-function sentenceOf(text, index) {
+function sentenceOf(text: any, index: any) {
   const s = String(text)
   let start = 0
   for (let i = index - 1; i >= 0; i--) {
@@ -64,7 +64,7 @@ function sentenceOf(text, index) {
  * 抽出全部数字断言。
  * @returns {Array<{raw:string, value:number, unit:string, sentence:string, index:number}>}
  */
-export function extractAssertions(text) {
+export function extractAssertions(text: any) {
   const s = String(text || '')
   const out = []
   NUM_RE.lastIndex = 0
@@ -88,7 +88,7 @@ export const DOWN_WORDS = ['下降', '减少', '降低', '下滑', '回落', '�
 export const FLAT_WORDS = ['持平', '不变', '持平', '没有变化']
 
 /** 一句话里的方向。同时出现相反方向时返回 ''（说不清就不判，宁可不判也不误判）。 */
-export function directionIn(sentence) {
+export function directionIn(sentence: any) {
   const s = String(sentence || '')
   const up = UP_WORDS.some(w => s.includes(w))
   const down = DOWN_WORDS.some(w => s.includes(w))

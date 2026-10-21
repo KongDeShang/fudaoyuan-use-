@@ -50,6 +50,7 @@ function checkedFiles() {
   for (const r of SCAN_ROOTS) {
     for (const f of walk(join(ROOT, r))) {
       if (f.endsWith('.d.ts')) { out.push(rel(f)); continue }
+      if (f.endsWith('.ts')) { out.push(rel(f)); continue }
       if (!f.endsWith('.js')) continue
       if (readFileSync(f, 'utf8').slice(0, 2000).includes('@ts-check')) out.push(rel(f))
     }

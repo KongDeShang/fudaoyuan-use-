@@ -45,7 +45,7 @@ const TREND_WORDS = [
  * @param {{range?:any, class?:any, gender?:any, status?:any, student?:Record<string, any>}|null} [filters]
  * @returns {number}
  */
-export function countConditions(filters) {
+export function countConditions(filters: any) {
   if (!filters || typeof filters !== 'object') return 0
   let n = 0
   if (filters.range) n += 1
@@ -64,8 +64,8 @@ export function countConditions(filters) {
 }
 
 /** 命中到哪几个维度（给测试与排查用：能说出"因为哪几条"，而不是只给一个布尔） */
-const COMPARE_HITS = (/** @type {string} */ q) => COMPARE_WORDS.filter(w => q.includes(w))
-const TREND_HITS = (/** @type {string} */ q) => TREND_WORDS.filter(w => q.includes(w))
+const COMPARE_HITS = (q: string) => COMPARE_WORDS.filter(w => q.includes(w))
+const TREND_HITS = (q: string) => TREND_WORDS.filter(w => q.includes(w))
 
 /**
  * 判定一句话是不是"复杂问题"。
@@ -77,7 +77,7 @@ const TREND_HITS = (/** @type {string} */ q) => TREND_WORDS.filter(w => q.includ
  * @returns {{complex:boolean, reason:string, reasons:string[]}}
  *   reasons 是命中的维度（可能不止一条），reason 是它们的合句（给日志/排查看）。
  */
-export function detectComplexity(question, ctx = {}) {
+export function detectComplexity(question: any, ctx: any = {}) {
   const q = String(question == null ? '' : question)
   const ids = Array.isArray(ctx.ids) ? ctx.ids : []
   const reasons = []

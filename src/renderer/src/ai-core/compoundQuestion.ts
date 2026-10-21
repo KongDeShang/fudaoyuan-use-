@@ -17,7 +17,7 @@ const FILLER = /^(你好|您好|谢谢|麻烦了|请问|想问|帮我看|帮我�
 const CONJUNCTION = /以及|还有|顺便|另外|同时|接着|然后/
 
 /** @param {string} text */
-function clean(text) {
+function clean(text: any) {
   return String(text || '')
     .replace(/^[，,；;。！？!?\s]+|[，,；;。！？!?\s]+$/g, '')
     .trim()
@@ -31,7 +31,7 @@ function clean(text) {
  * @param {(clause:string) => boolean} [matches]
  * @returns {string[]}
  */
-export function splitQuestionClauses(question, matches) {
+export function splitQuestionClauses(question: any, matches: any) {
   const text = String(question || '').trim()
   if (!text) return []
   const first = text.split(/[，,；;。！？!?]/).map(clean).filter(Boolean)
@@ -63,7 +63,7 @@ export function splitQuestionClauses(question, matches) {
  * @param {(clause:string) => boolean} matches
  * @returns {string[]}
  */
-export function findUncoveredClauses(question, matches) {
+export function findUncoveredClauses(question: any, matches: any) {
   const clauses = splitQuestionClauses(question, matches)
   if (clauses.length < 2) return []
   return clauses.filter(clause => !matches(clause))

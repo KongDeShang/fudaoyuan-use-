@@ -19,9 +19,18 @@
 /** 一条过程文字在面板里的显示上限（面板是给人扫一眼的，不是日志） */
 const DEFAULT_MAX_CHARS = 160
 /** 面板最多显示几条（多了折叠起来也只是看着像有内容） */
+export type TraceStep = {
+  role: 'action'|'observation'|'notice'
+  thought?: string
+  toolId?: string
+  args?: Record<string, any>
+  text?: string
+  ok?: boolean
+}
+
 const DEFAULT_MAX_ITEMS = 12
 
-function clip(text, max) {
+function clip(text: any, max: any) {
   const s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim()
   return s.length > max ? s.slice(0, max) + '…' : s
 }
@@ -43,7 +52,7 @@ function clip(text, max) {
  * @typedef {{role:'action'|'observation'|'notice', thought?:string, toolId?:string,
  *   args?:Record<string, any>, text?:string, ok?:boolean}} TraceStep
  */
-export function formatAgentTrace(transcript, { maxItems = DEFAULT_MAX_ITEMS, maxChars = DEFAULT_MAX_CHARS } = {}) {
+export function formatAgentTrace(transcript: any, { maxItems = DEFAULT_MAX_ITEMS, maxChars = DEFAULT_MAX_CHARS }: any = {}) {
   const items = []
   for (const t of Array.isArray(transcript) ? transcript : []) {
     if (!t || typeof t !== 'object') continue
@@ -164,16 +173,16 @@ const ACTION_PHRASES = {
 }
 
 /** toolId → 一句人话 */
-function toolPhrase(toolId) {
+function toolPhrase(toolId: any) {
   const s = String(toolId == null ? '' : toolId).trim()
   if (!s) return '查了相关数据'
-  if (ACTION_PHRASES[s]) return ACTION_PHRASES[s]
+  if ((ACTION_PHRASES as any)[s]) return (ACTION_PHRASES as any)[s]
   const dot = s.lastIndexOf('.')
   if (dot <= 0) return '查了相关数据'
   const prefix = s.slice(0, dot)
   const verb = s.slice(dot + 1)
-  const meta = INTENT_META[prefix]
-  if (meta && TOOL_VERBS[verb]) return `${TOOL_VERBS[verb]}${meta.domain}`
+  const meta = (INTENT_META as any)[prefix]
+  if (meta && (TOOL_VERBS as any)[verb]) return `${(TOOL_VERBS as any)[verb]}${meta.domain}`
   if (meta) return `查了${meta.domain}`
   return '查了相关数据'
 }
@@ -202,14 +211,14 @@ const QUESTION_CLIP = 24
  * 没接住的 help 就如实说"未命中内置规则、已尝试模型兜底"，不假装统计完成。
  *
  * @param {string} [question] 用户原话（意图识别步引用，截断展示）
- * @param {Object} [answer] 成型后的 answer（含 id / ids / text / cards / shapeMode）
+ * @param {any} [answer] 成型后的 answer（含 id / ids / text / cards / shapeMode）
  * @returns {Array} 可直接落进消息 trace 字段的过程记录
  */
-export function traceForAnswer(question = '', answer = {}) {
+export function traceForAnswer(question: any = '', answer: any = {}) {
   const q = clip(String(question == null ? '' : question).trim(), QUESTION_CLIP)
   const cards = Array.isArray(answer.cards) ? answer.cards.filter(Boolean) : []
   const ids = Array.isArray(answer.ids) && answer.ids.length ? answer.ids : (answer.id ? [answer.id] : [])
-  const metas = ids.map(id => INTENT_META[id]).filter(Boolean)
+  const metas = ids.map((id: any) => (INTENT_META as any)[id]).filter(Boolean)
   const shape = answer.shapeMode
   const id = ids[0] || answer.id || ''
   // 这一轮真算出来的结论行（answer.text 由同一组 lines 派生，天然真实）
@@ -272,7 +281,7 @@ export function traceForAnswer(question = '', answer = {}) {
     toolId: 'planner'
   })
   if (metas.length > 1) {
-    const domains = metas.map(m => m.domain).join('、')
+    const domains = metas.map((m: any) => m.domain).join('、')
     steps.push({
       role: 'action',
       thought: `同时调出本机${domains}，按条件筛出记录逐个核对`,
@@ -307,15 +316,15 @@ export function traceForAnswer(question = '', answer = {}) {
     ? `已整理成 ${cards.length} 张数据卡片${cardNames(cards)}`
     : '数据核对完毕'
   steps.push({ role: 'notice', text: cardText })
-  if (shape && SHAPE_LABEL[shape]) {
-    steps.push({ role: 'notice', text: `已按「${SHAPE_LABEL[shape]}」视角汇总同一批数据` })
+  if (shape && (SHAPE_LABEL as any)[shape]) {
+    steps.push({ role: 'notice', text: `已按「${(SHAPE_LABEL as any)[shape]}」视角汇总同一批数据` })
   }
   return steps
 }
 
 /** 卡片标题摘要：最多列两张，多了用「等 N」收尾 —— 有标题才有话，没有就不说 */
-function cardNames(cards) {
-  const titles = cards.map(c => (c && c.title) || '').filter(Boolean)
+function cardNames(cards: any) {
+  const titles = cards.map((c: any) => (c && c.title) || '').filter(Boolean)
   if (!titles.length) return ''
   const head = titles.slice(0, 2).join('、')
   return titles.length > 2 ? `（${head} 等 ${titles.length} 张）` : `（${head}）`
@@ -325,6 +334,6 @@ function cardNames(cards) {
  * @deprecated 2.3.1 起请用 traceForAnswer —— 它按真实答案生成，步骤不再千篇一律。
  * 保留导出名仅为兼容旧引用（本项目内已全部切换）。
  */
-export function minimalTraceFor(answer = {}) {
+export function minimalTraceFor(answer: any = {}) {
   return traceForAnswer('', answer)
 }

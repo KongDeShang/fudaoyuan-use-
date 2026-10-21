@@ -8,6 +8,7 @@
 - 设计系统：根目录 DESIGN.md
 - 发布流程：根目录 RELEASE_GUIDE.md
 - 当前工程计划：docs/plans/active/2026Q4-foundation-plan.md
+- M3 验收记录：docs/plans/active/m3-acceptance.md
 - 决策记录：docs/adr/README.md
 - 待确认决策备忘：docs/decisions/2026Q4-data-store-options.md
 - 变更日志：根目录 CHANGELOG.md
@@ -22,6 +23,6 @@
 
 ## 当前状态
 
-Phase 0：计划与测试脚手架。产品代码未改动。
+T1 / T2 / T3 已完成至 M3；验收证据见 docs/plans/active/m3-acceptance.md。G1（记录级/SQLite/LAN sync）待签字。
 
 > 新增文档前先看本索引：长期文档放 docs/，临时计划放 docs/plans/active/，不要继续堆在根目录。

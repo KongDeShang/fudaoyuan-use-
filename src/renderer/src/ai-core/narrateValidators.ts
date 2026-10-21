@@ -21,14 +21,14 @@
 
 /** 从文本中提取数字集合（用于"数字不变量"断言） */
 /** @param {string} text */
-export function extractNumbers(text) {
+export function extractNumbers(text: any) {
   const matches = String(text || '').match(/-?\d+(?:\.\d+)?/g)
   return matches ? Array.from(new Set(matches)) : []
 }
 
 /** 压缩小模型常见的循环重复输出：找到首个长句的第二次出现位置并截断 */
 /** @param {string} text */
-export function dedupeLoop(text) {
+export function dedupeLoop(text: any) {
   const t = String(text || '').trim()
   if (t.length <= 60) return t
   const firstClause = t.slice(0, 40)
@@ -42,7 +42,7 @@ export function dedupeLoop(text) {
  * @param {string} conclusion 原结论纯文本
  * @param {string} generated  模型生成文本
  */
-export function verifyNumbersSubset(conclusion, generated) {
+export function verifyNumbersSubset(conclusion: any, generated: any) {
   const src = new Set(extractNumbers(conclusion))
   const gen = extractNumbers(generated)
   const violated = gen.filter((n) => !src.has(n))
@@ -79,7 +79,7 @@ export function verifyNumbersSubset(conclusion, generated) {
  * @param {string} text 已 normalizeNarrated 的文本
  * @returns {{ok: boolean, reason: string, hit: string}}
  */
-export function verifyNarrationShape(text) {
+export function verifyNarrationShape(text: any) {
   const s = String(text || '').trim()
   const compact = s.replace(/[\s，。、；：…·'"（）()【】]/g, '')
   if (compact.length < 8) return { ok: false, reason: 'shape-empty', hit: compact }
@@ -123,7 +123,7 @@ const PROMPT_ECHO_MARKERS = [
  * @param {string} text 已 normalizeNarrated 的文本
  * @returns {{ok: boolean, reason: string, hit: string}}
  */
-export function verifyNotPromptEcho(text) {
+export function verifyNotPromptEcho(text: any) {
   const s = String(text || '')
   const hit = PROMPT_ECHO_MARKERS.filter(m => s.includes(m))
   if (hit.length) {
@@ -155,7 +155,7 @@ export function verifyNotPromptEcho(text) {
  * @param {{ maxChars?: number }} [opts] maxChars = 这一档一次大约能吐多少字
  * @returns {{ok: boolean, reason: string, hit: string}}
  */
-export function verifyNarrationComplete(text, { maxChars = 0 } = {}) {
+export function verifyNarrationComplete(text: any, { maxChars = 0 } = {}) {
   const s = String(text || '').trim()
   if (!s) return { ok: false, reason: 'shape-empty', hit: '' }
   if (/[。！？…；][”’"）)】」』\s]*$/.test(s)) return { ok: true, reason: '', hit: '' }
@@ -188,7 +188,7 @@ export function verifyNarrationComplete(text, { maxChars = 0 } = {}) {
  *
  * @param {string} text
  */
-export function normalizeNarrated(text) {
+export function normalizeNarrated(text: any) {
   const s = String(text || '')
   // 先剥离模型对 prompt 的复读段（"…改写结果"之后才是真正回答）
   const echoIdx = s.lastIndexOf('改写结果')

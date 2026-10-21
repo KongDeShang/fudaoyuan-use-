@@ -13,6 +13,13 @@
 - 新增应用内使用指南（5 篇场景，顶栏/设置入口，支持深链与搜索）。
 - CI 增加覆盖率棘轮与文档一致性检查。
 - E2E 覆盖备份导出与新实例恢复。
+- T1/T2/T3 完成：设置页折叠与搜索、应用内指南、chatSession 拆到 35 行门面、
+  appStore 领域 slice（154 行）、headless ai-core（61 个纯模块，10 个 TS 化）。
+- 按集合 IndexedDB v2：只写脏集合、旧 blob 双读、storageInfo / rollback；
+  3000 / 10000 条大样本与写入失败回滚测试。
+- studentId 强制：编辑器 / AI 写工具 / 导入 / 批量录入；同名必须按 id 选择。
+- 视觉基线扩到 30 页 × 2 视口 × 2 主题（120 张）；Windows E2E / 打包 CI job。
+- strict 棘轮 107；M3 验收记录见 docs/plans/active/m3-acceptance.md。
 
 ## [2.12.0] - 2026-10-20
 

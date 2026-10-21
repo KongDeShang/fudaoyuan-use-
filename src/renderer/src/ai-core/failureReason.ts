@@ -107,9 +107,9 @@ const MAP = Object.freeze({
 })
 
 /** @param {string} code */
-export function failureFor(code) {
+export function failureFor(code: any) {
   const key = String(code || '')
-  const hit = /** @type {Record<string, any>} */ (MAP)[key]
+  const hit = (MAP as any)[key]
   if (!hit) return null
   return { code: key, ...hit }
 }
@@ -118,7 +118,7 @@ export function failureFor(code) {
  * 从当前回答上下文推断一个失败原因。没有失败就返回空串。
  * @param {{answer?:object, route?:string, missing?:string[], timedOut?:boolean, toolFailed?:boolean, modelState?:string}} [ctx]
  */
-export function inferFailureCode(ctx = {}) {
+export function inferFailureCode(ctx: any = {}) {
   /** @type {Record<string, any>} */
   const answer = ctx.answer || {}
   if (ctx.toolFailed) return FAILURE_CODES.toolFailed

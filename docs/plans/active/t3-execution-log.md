@@ -142,3 +142,17 @@
   - ambiguous-names 问题 manual=true，且每个例子 route='/students'；
   - orphan-* 问题带 backfill-relations fixKey 与可定位例子。
 - DataCheckPanel 现有“导出问题清单 / 一键回填 / 定位到学生页”入口不变。
+## T3-B7 · TS 核心（10 个模块）
+
+- 10 个 ai-core 纯模块由 .js 改为 .ts：
+  invariants / complexity / narrateValidators / persona / compoundQuestion /
+  failureReason / numberAssertions / selectionAsk / contextResolution / agentTrace；
+- 补显式参数类型、TraceStep 导出类型、索引签名 cast；运行时逻辑不变；
+- tsconfig.strict 与 strict-ratchet 现在同时扫 .js（@ts-check）与 .ts；
+- strict：97 → **107**（清单 107，存量 226）；
+- 全量 5667 用例、verify、8 E2E 全绿。
+
+## T3-C1 · 300/3000 大样本迁移测试
+
+- 新增 300 名学生 / 3000 条记录唯一姓名回填：
+  fixed=3000、ambiguousSkipped=0、orphanTotal=0、条数不变。
