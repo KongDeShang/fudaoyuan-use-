@@ -19,6 +19,7 @@ import { sortClasses } from '../utils/classList'
 import { importPhotoBucket } from '../utils/photoStore'
 import { removeUnusedCustomFields } from '../utils/studentCustomFields'
 import { sortStudentsByNo } from '../utils/studentSort'
+import { idbClose, idbDelete, idbLoad, idbSave } from './persistence/idb'
 
 /**
  * 全局应用状态
@@ -652,28 +653,10 @@ const settings = ref({})
     _lastLsWriteAt = 0
 
     // 2. 关闭常开连接
-    if (_idbInstance) {
-      try { _idbInstance.close() } catch (_) { /* 连接已失效，忽略 */ }
-    }
-    _idbInstance = null
-    _idbOpening = null
+    idbClose()
 
     // 3. 删除正确的库
-    // `/** @type {Promise<void>} */` 不是装饰：不给的话 TS 从 `new Promise` 推出来的是
-    // `Promise<unknown>`，于是 `resolve()`（不带值）被判成「少一个参数」。
-    // 这里全是「做完就算」的场景，标清楚比每处 resolve 塞一个 undefined 干净。
-    await /** @type {Promise<void>} */ (new Promise((resolve) => {
-      let req
-      try {
-        req = indexedDB.deleteDatabase(IDB_NAME)
-      } catch (_) {
-        resolve()
-        return
-      }
-      req.onsuccess = () => resolve()
-      req.onerror = () => resolve()
-      req.onblocked = () => resolve() // 仍被占用时不阻塞流程，下面 reload 会重试
-    }))
+    await idbDelete()
 
     // 4. 清除降级副本
     try {
@@ -1020,79 +1003,6 @@ const STORAGE_KEY = 'edu-workbench:data'
 // 常量本身搬到了 utils/migrationBackup.js —— 设置页要读同一个键，
 // 两处各写一个字符串的话，改了一处另一处只会静默地变成"本机没有留底"。
 // 只保留**最近一次**：每次真迁移前覆盖，不堆积（历史上迁过几次已由版本号回答）。
-const IDB_NAME = 'edu-workbench-store'
-const IDB_STORE = 'data'
-
-// 缓存 IDB 连接，避免每次操作都新建
-let _idbInstance = null
-let _idbOpening = null
-
-function idbOpen() {
-  if (_idbInstance) return Promise.resolve(_idbInstance)
-  if (_idbOpening) return _idbOpening
-  _idbOpening = new Promise((resolve, reject) => {
-    const req = indexedDB.open(IDB_NAME, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE)
-    req.onsuccess = () => {
-      _idbInstance = req.result
-      // 监听连接关闭事件，清除缓存
-      _idbInstance.onclose = () => { _idbInstance = null; _idbOpening = null }
-      resolve(_idbInstance)
-    }
-    req.onerror = () => { _idbOpening = null; reject(req.error) }
-  })
-  return _idbOpening
-}
-
-async function idbLoad() {
-  const idb = await idbOpen()
-  return new Promise((resolve, reject) => {
-    try {
-      const tx = idb.transaction(IDB_STORE, 'readonly')
-      const store = tx.objectStore(IDB_STORE)
-      const req = store.get('blob')
-      req.onsuccess = () => resolve(req.result || null)
-      req.onerror = () => reject(req.error)
-    } catch (e) {
-      // 连接可能已失效，清除缓存后重试一次
-      _idbInstance = null; _idbOpening = null
-      idbOpen().then(idb2 => {
-        const tx = idb2.transaction(IDB_STORE, 'readonly')
-        const req = tx.objectStore(IDB_STORE).get('blob')
-        req.onsuccess = () => resolve(req.result || null)
-        req.onerror = () => reject(req.error)
-      }).catch(reject)
-    }
-  })
-}
-
-/**
- * 往 IDB 里写一份。返回类型写出来，上下文类型才会带进 `new Promise` ——
- * 否则 `resolve()` 同样会被判成少一个参数（理由见上面清库那段）。
- * @param {any} data
- * @returns {Promise<void>}
- */
-async function idbSave(data) {
-  const idb = await idbOpen()
-  return new Promise((resolve, reject) => {
-    try {
-      const tx = idb.transaction(IDB_STORE, 'readwrite')
-      const store = tx.objectStore(IDB_STORE)
-      const req = store.put(data, 'blob')
-      req.onsuccess = () => resolve()
-      req.onerror = () => reject(req.error)
-    } catch (e) {
-      _idbInstance = null; _idbOpening = null
-      idbOpen().then(idb2 => {
-        const tx = idb2.transaction(IDB_STORE, 'readwrite')
-        const req = tx.objectStore(IDB_STORE).put(data, 'blob')
-        req.onsuccess = () => resolve()
-        req.onerror = () => reject(req.error)
-      }).catch(reject)
-    }
-  })
-}
-
 // 保存锁，防止并发 flush 竞态
 let _saveLock = Promise.resolve()
 

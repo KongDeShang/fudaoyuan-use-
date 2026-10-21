@@ -31,3 +31,11 @@
 
 - 本机 C 盘只剩 ~2GB，modelTiers 会写大文件；本地跑 test/verify 时设 TEMP/TMP=D:\temp（CI 不受影响）。
 - 这是环境问题，不是代码问题；已清理 visual 临时 Chrome profile。
+## T2-B4 · appStore 持久化层（part 1）
+
+- 新增 src/renderer/src/stores/persistence/idb.js（@ts-check）：
+  IDB_NAME / IDB_STORE、idbOpen、idbLoad、idbSave、idbClose、idbDelete。
+- appStore 删除本地 IDB 原语；destroyStorage 改为 idbClose + idbDelete。
+- appStore.js：1412 → 1322 行。
+- 门禁：npm run lint 通过；npm run test:run 380 文件 / 5647 用例通过；strict 棘轮通过。
+- 下一步：把 loadFromStorage / saveToStorage / 影子库 / 保存锁抽到 persistence/store.js，注入 getSnapshot / setStorageDegraded，appStore 只保留 setup 与 API。
