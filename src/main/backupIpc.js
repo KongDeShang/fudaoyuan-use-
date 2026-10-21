@@ -88,7 +88,7 @@ function todayStr() {
 function resolveBackupDir(input, defaultRoot) {
   const raw = String(input || '').trim()
   if (!raw) return { ok: true, dir: path.join(defaultRoot, 'backups') }
-  if (!path.isAbsolute(raw)) return { ok: false, error: `备份目录必须是绝对路径：${raw}` }
+  if (!path.isAbsolute(raw) && !path.win32.isAbsolute(raw)) return { ok: false, error: `备份目录必须是绝对路径：${raw}` }
   return { ok: true, dir: raw }
 }
 

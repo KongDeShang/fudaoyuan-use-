@@ -54,7 +54,7 @@ const MAX_NAME_CHARS = 80
  * 这里多做两件资料库不需要的事：去掉开头的点（`..pdf` 这类），以及按长度截断。
  */
 function safeBaseName(name) {
-  const base = safeFileName(path.basename(String(name || '')))
+  const base = safeFileName(path.basename(String(name || '').replace(/\\/g, '/')))
   const stripped = base.replace(/^\.+/, '') || 'file'
   if (stripped.length <= MAX_NAME_CHARS) return stripped
   const ext = extOf(stripped)
@@ -88,7 +88,7 @@ function registerRecordFilesIpc({
 
   /** 把渲染层递来的 storedName 解析到这个目录里；越界或名字不合法返回 null */
   const resolveInStore = (storedName) => {
-    const raw = String(storedName || '')
+    const raw = String(storedName || '').replace(/\\/g, '/')
     if (!raw) return null
     const root = path.resolve(filesDir())
     const target = path.resolve(path.join(root, raw))
@@ -98,7 +98,7 @@ function registerRecordFilesIpc({
 
   ipcMain.handle(ch('addFile'), async (event, payload) => {
     assertTrusted(event)
-    const name = path.basename(String((payload && payload.name) || ''))
+    const name = path.basename(String((payload && payload.name) || '').replace(/\\/g, '/'))
     if (!name || name === '.' || name === '..') throw new Error('文件名无效')
     if (!isAllowedExt(name)) {
       throw new Error(`不支持的文件类型：${extOf(name) ? '.' + extOf(name) : '（无扩展名）'}`)

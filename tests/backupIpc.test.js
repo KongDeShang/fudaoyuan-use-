@@ -196,7 +196,7 @@ describe('backup:autoExport 只往"用户亲手选过"的目录写', () => {
     expect(fs.existsSync(path.join(picked, LATEST_BACKUP_NAME))).toBe(true)
   })
 
-  it('大小写 / 末尾分隔符不同也算同一个目录（Windows 上这是同一个地方）', async () => {
+  it.skipIf(process.platform !== 'win32')('大小写 / 末尾分隔符不同也算同一个目录（Windows 上这是同一个地方）', async () => {
     const picked = tmpDir('picked')
     const { h } = setup({ trustedDir: picked })
     expect((await autoExport(h, { dir: picked.toUpperCase() })).ok).toBe(true)
