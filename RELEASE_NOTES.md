@@ -1,25 +1,24 @@
-# 辅导员工作平台 v2.13.4 发布说明
+# 辅导员工作平台 v2.13.5 发布说明
 
-- 版本：2.13.4
-- 构建时间：2026/10/22 00:24:23
+- 版本：2.13.5
+- 构建时间：2026/10/22 00:59:48
 
 ## 安装包
-- 不含模型：edu-workbench-2.13.4-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.13.5-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 升级后第一次启动会只读检查学生关联缺口，有缺口时在页面上给出提示条，可直接进入数据体检；不会自动改任何数据
-- 学生名单导入完成后直接给出“看学生名单 / 去问 AI”两个下一步，首次使用少绕一圈
-- 数据体检仪表盘补上可读名称；AI 助手、设置、数据体检、批量导入四个页面通过 WCAG A/AA critical/serious 自动检查
-- 补上导入写入中途进程崩溃的恢复测试：重启后学生集合要么为空、要么是完整一批，不会留下半批数据
+- 批量导入从「设置 → 数据」提升到侧栏「工作台」，设置页不再重复放入口；首次引导和首页空库引导都直接打开导入中心
+- 首次引导第二步、首页空库提示都改成“先导入学生，再补成绩/课表，最后补日常记录”的顺序，并说明当前支持 14 类数据、导入前可预览可撤销
+- 批量导入中心增加分类、搜索和“第一次用按这个顺序”的起步路径；每张卡片标出分类和现有记录数
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.13.4 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.13.4-setup.exe release/latest.yml release/edu-workbench-2.13.4-setup.exe.blockmap \
+gh release create v2.13.5 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.13.5-setup.exe release/latest.yml release/edu-workbench-2.13.5-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
