@@ -1,0 +1,69 @@
+name: Release
+
+# O8：tag 后自动构建并发布到公开 release 仓。
+# 需要仓库 secret RELEASE_TOKEN（对 KongDeShang/fudaoyuan-releases 有 repo 权限）。
+# 没有 token 时仍会构建并上传 workflow artifact，publish job 明确跳过。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只构建，不创建 Release'
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
+      - name: Build release artifacts
+        run: npm run release
+        env:
+          RELEASE_SKIP_TAG: '1'
+          TEMP: 'D:\temp'
+          TMP: 'D:\temp'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-release
+          path: |
+            release/edu-workbench-*-setup.exe
+            release/edu-workbench-*-setup.exe.blockmap
+            release/edu-workbench-setup.exe
+            release/latest.yml
+            release/SHA256SUMS.txt
+            RELEASE_NOTES.md
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || inputs.dry_run == false
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows-release
+          path: release
+      - name: Publish
+        shell: bash
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASE_TOKEN 未配置，跳过发布；安装包已在 workflow artifact 中。"
+            exit 0
+          fi
+          VERSION=$(node -p "require('./package.json').version")
+          gh release create "v$VERSION" --repo KongDeShang/fudaoyuan-releases \
+            --title "辅导员工作平台 v$VERSION" --notes-file RELEASE_NOTES.md \
+            "release/edu-workbench-$VERSION-setup.exe" \
+            release/latest.yml \
+            "release/edu-workbench-$VERSION-setup.exe.blockmap" \
+            release/edu-workbench-setup.exe release/SHA256SUMS.txt

@@ -7,6 +7,7 @@
 - 产品与架构总览：根目录 README.md
 - 设计系统：根目录 DESIGN.md
 - 发布流程：根目录 RELEASE_GUIDE.md
+- 发布自动化：docs/runbooks/release-automation.md
 - 当前工程计划：docs/plans/active/2026Q4-foundation-plan.md
 - M3 验收记录：docs/plans/active/m3-acceptance.md
 - M3 后优化计划：docs/plans/active/2026Q4-post-m3-optimization-plan.md

@@ -52,3 +52,11 @@
 - 学生导入结果页增加“下一步：看学生名单 / 去问 AI”；
 - 首页空态主行动仍只有「导入正式名单」，演示数据为次级按钮；
 - 不改导入完成前的步骤，避免影响已有导入流。
+
+## O8 发布自动化
+
+- 新增 .github/workflows/release.yml：tag 构建 5 个资产并发布到 fudaoyuan-releases；
+- workflow_dispatch dry_run 默认只构建、不创建 Release；
+- RELEASE_TOKEN 缺失时 publish job 明确 warning 并保留 artifact；
+- release.js 支持 RELEASE_SKIP_TAG=1，dry-run 不移动 tag；
+- runbook：docs/runbooks/release-automation.md。

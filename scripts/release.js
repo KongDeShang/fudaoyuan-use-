@@ -276,7 +276,7 @@ console.log('RELEASE_NOTES.md 已生成')
  * 已存在同名 tag 时：指向当前 HEAD → 跳过（幂等重跑）；指向别处 → **中止**
  * （意味着这次的包与 tag 指向的代码不是同一份，不能静默续跑）。
  */
-if (!notesOnly) {
+if (!notesOnly && process.env.RELEASE_SKIP_TAG !== '1') {
   const tag = `v${VERSION}`
   const git = (args2) => spawnSync('git', args2, { cwd: root, encoding: 'utf8' })
   const head = git(['rev-parse', 'HEAD']).stdout.trim()
