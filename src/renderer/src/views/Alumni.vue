@@ -97,6 +97,7 @@
 import { ref, computed } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { useGroupDrill } from '../utils/useGroupDrill'
+import { sortStudentsByNo } from '../utils/studentSort'
 import { sortClasses, UNKNOWN_CLASS } from '../utils/classList'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -158,7 +159,7 @@ const groups = computed(() => {
 
 const detailRecords = computed(() => {
   const g = classGroups.value.find(x => x.className === drillIn.value)
-  return [...(g?.records || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  return sortStudentsByNo(g?.records || [])
 })
 
 /**

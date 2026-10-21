@@ -232,6 +232,7 @@ import { useAppStore } from '../../stores/appStore'
 import { splitNames, joinNames, splitTokens, joinTokens } from '../../utils/nameList'
 import { useFormDraft } from '../../utils/useFormDraft'
 import { resetFormTo } from '../../utils/formReset'
+import { sortStudentsByNo } from '../../utils/studentSort'
 import PhotoUpload from '../input/PhotoUpload.vue'
 import FamilyEditor from '../input/FamilyEditor.vue'
 
@@ -246,7 +247,7 @@ const studentOptions = computed(() => {
     seen.add(s.name)
     out.push(s)
   }
-  return out.sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh'))
+  return sortStudentsByNo(out)
 })
 
 const props = defineProps({

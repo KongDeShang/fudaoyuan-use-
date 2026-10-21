@@ -176,7 +176,12 @@ describe('C5 空名单与出错时不留半批', () => {
 
 describe('C5 batchStudentOptions —— 六个页面共用的一份学生选项', () => {
   it('映射出 BatchBar 要的四个字段，缺失的班级/性别退成空串', () => {
-    const store = { students: [{ id: 's1', name: '张伟', class: '计科1班', gender: '男' }, { id: 's2', name: '李娜' }] }
+    const store = {
+      students: [
+        { id: 's2', name: '李娜', studentNo: '20240002' },
+        { id: 's1', name: '张伟', studentNo: '20240001', class: '计科1班', gender: '男' }
+      ]
+    }
     expect(batchStudentOptions(store)).toEqual([
       { id: 's1', name: '张伟', class: '计科1班', gender: '男' },
       { id: 's2', name: '李娜', class: '', gender: '' }

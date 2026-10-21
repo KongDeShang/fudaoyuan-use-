@@ -27,10 +27,11 @@
  * 落库**：中途出错时不会留下"前 20 个人已经进去了、后 20 个没有"的半批。
  */
 import { logChangeTo } from './operationLog'
+import { sortStudentsByNo } from './studentSort'
 
 /** 批量选择框的学生选项。六个页面共用这一份，字段名与 BatchBar 的契约一致 */
 export function batchStudentOptions(store) {
-  return (store.students || []).map(s => ({
+  return sortStudentsByNo(store.students).map(s => ({
     id: s.id, name: s.name, class: s.class || '', gender: s.gender || ''
   }))
 }

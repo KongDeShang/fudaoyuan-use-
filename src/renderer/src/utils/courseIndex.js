@@ -20,6 +20,7 @@ import {
 } from './courseModel'
 import { latestOf, isRecordPassed, toNum } from './scoreStats'
 import { termRank } from './term'
+import { compareStudentsByNo } from './studentSort'
 
 const round1 = (n) => Math.round((n + Number.EPSILON) * 10) / 10
 
@@ -193,11 +194,7 @@ export function buildCourseDetail(workspace, course, { className = '' } = {}) {
       attempts: attempts.length,
       record: rec
     }
-  }).sort((a, b) => {
-    const cr = a.className.localeCompare(b.className, 'zh')
-    if (cr) return cr
-    return a.name.localeCompare(b.name, 'zh')
-  })
+  }).sort(compareStudentsByNo)
 
   const scoredRows = rows.filter(r => r.score !== '' && Number.isFinite(toNum(r.score)))
   const passed = scoredRows.filter(r => isRecordPassed(r.record)).length

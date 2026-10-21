@@ -18,6 +18,7 @@ import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBa
 import { sortClasses } from '../utils/classList'
 import { importPhotoBucket } from '../utils/photoStore'
 import { removeUnusedCustomFields } from '../utils/studentCustomFields'
+import { sortStudentsByNo } from '../utils/studentSort'
 
 /**
  * 全局应用状态
@@ -255,6 +256,11 @@ const settings = ref({})
    */
   function markDirty(part) {
     const key = canonicalPart(part)
+    if (key === 'students' || key === 'alumni') {
+      const target = key === 'students' ? students : alumni
+      const sorted = sortStudentsByNo(target.value)
+      if (sorted.some((student, i) => student !== target.value[i])) target.value = sorted
+    }
     pendingParts.add(key)
     dataRevision.value++
     if (SAVE_SYNC_PARTS.has(key)) {
@@ -453,6 +459,8 @@ const settings = ref({})
         drafts.value = data.drafts || []
         workSummaries.value = data.workSummaries || []
       }
+      students.value = sortStudentsByNo(students.value)
+      alumni.value = sortStudentsByNo(alumni.value)
       dbReady.value = true
       // 迁移结果必须当场落盘：版本号跟着 settings 一起写下去，下次启动才不会再跑一遍。
       // 写失败由 saveError 那条通道如实报出来（"数据未能保存"），这里不吞也不重复报。
@@ -552,7 +560,7 @@ const settings = ref({})
     // 拿它们刷一遍备份等于把用户的自定义字段静默删掉。而 alumni 里的记录
     // 虽然也是学生形状，却额外带着 graduateBatch / graduatedAt 两个顶层键，
     // 过一遍会被收进 customFields，往届毕业生页就读不到了。
-    students.value = ensureArray(data.students).map(normalizeStudent)
+    students.value = sortStudentsByNo(ensureArray(data.students).map(normalizeStudent))
     attendance.value = ensureArray(data.attendance)
     dorm.value = ensureArray(data.dorm)
     leave.value = ensureArray(data.leave)
@@ -579,7 +587,7 @@ const settings = ref({})
     talks.value = ensureArray(data.talks)
     node.value = ensureArray(data.node)
     graduate.value = ensureArray(data.graduate)
-    alumni.value = ensureArray(data.alumni)
+    alumni.value = sortStudentsByNo(ensureArray(data.alumni))
     policy.value = ensureArray(data.policy)
     feedSources.value = ensureArray(data.feedSources)
     feedItems.value = ensureArray(data.feedItems)

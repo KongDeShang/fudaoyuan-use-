@@ -68,7 +68,11 @@ function seedDeleteLog(store, { collection, record, index }) {
 describe('A · 撤销删除（store.restoreDeleted）', () => {
   it('按删除时的下标插回原位，而不是甩到末尾', () => {
     const store = useAppStore()
-    store.students = [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }, { id: 'c', name: '丙' }]
+    store.students = [
+      { id: 'a', name: '甲', studentNo: '2024001' },
+      { id: 'b', name: '乙', studentNo: '2024002' },
+      { id: 'c', name: '丙', studentNo: '2024003' }
+    ]
     // 删掉中间那个
     const gone = store.students.splice(1, 1)[0]
     const logId = seedDeleteLog(store, { collection: 'students', record: gone, index: 1 })
@@ -81,9 +85,9 @@ describe('A · 撤销删除（store.restoreDeleted）', () => {
 
   it('位置越界（中间又删了别的）就追加到末尾，不吞掉', () => {
     const store = useAppStore()
-    store.students = [{ id: 'a', name: '甲' }]
+    store.students = [{ id: 'a', name: '甲', studentNo: '2024001' }]
     const logId = seedDeleteLog(store, {
-      collection: 'students', record: { id: 'z', name: '被删的' }, index: 47
+      collection: 'students', record: { id: 'z', name: '被删的', studentNo: '2024099' }, index: 47
     })
 
     expect(store.restoreDeleted(logId).ok).toBe(true)

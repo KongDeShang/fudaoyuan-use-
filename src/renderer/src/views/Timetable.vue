@@ -111,6 +111,7 @@ import { DAYS, PERIODS, DAY_OPTIONS, PERIOD_OPTIONS, slotLabel } from '../utils/
 import { termOf, termForDate, termOptions as termOptionList, termsInUse, currentTermOf } from '../utils/term'
 import { useWorkspaceContext, useWorkspaceClassSync } from '../utils/workspaceContext'
 import { useCrud } from '../utils/useCrud'
+import { sortStudentNamesByNo } from '../utils/studentSort'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { buildCourseIndex, findCourseForScore } from '../utils/courseModel'
@@ -217,10 +218,8 @@ const classList = computed(() => store.classList || [])
 
 // 学生筛选：选项跟随当前班级；选学生自动联动班级
 const studentOptions = computed(() => {
-  const names = store.students
-    .filter(s => !selectedClass.value || s.class === selectedClass.value)
-    .map(s => s.name)
-  return [...new Set(names)].sort()
+  const students = store.students.filter(s => !selectedClass.value || s.class === selectedClass.value)
+  return sortStudentNamesByNo(students, students.map(s => s.name))
 })
 watch(selectedClass, () => {
   if (selectedStudent.value) {

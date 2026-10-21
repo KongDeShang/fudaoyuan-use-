@@ -277,6 +277,7 @@ import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPer
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
+import { sortStudentsByNo } from '../utils/studentSort'
 import { useWorkspaceClassSync, useWorkspaceContext } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -413,9 +414,7 @@ function onBatchSubmit({ patch }) {
 }
 
 const studentOptions = computed(() => {
-  return store.students
-    .filter(s => s.status === '在读')
-    .sort((a, b) => String(a.class).localeCompare(String(b.class), 'zh') || a.name.localeCompare(b.name, 'zh'))
+  return sortStudentsByNo(store.students.filter(s => s.status === '在读'))
 })
 
 const selectedStudent = computed(() => {
