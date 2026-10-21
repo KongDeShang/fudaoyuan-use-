@@ -75,3 +75,16 @@
 - docs/README.md 增加“待确认决策备忘”入口。
 - check-docs 通过（相对链接可解析）。
 - 下一步：T3-B6 ai-core 边界、T3-B7 strict 提升、T2-A1/A2/A3。
+## T3-B7 · strict 棘轮 72 → 101（完成 M3 的 100 目标）
+
+- 选取 29 个 1–2 个 strict 错误的纯函数/工具文件，补参数注释、泛型与必要 cast：
+  - main：dirSize、smtpStore、trust；
+  - features：featureFlags、useFeature；
+  - ai：answerLength、complexity、compoundQuestion、failureReason、invariants、
+    narrateValidators、persona、styleGuard、warmup；
+  - utils：batchEntry、constants/school、feeds/autoCheck、focusLevel、formReset、
+    formatBytes、graduateStats、ipcError、normalize/talk、normalize/task、pinyin、
+    policyRefs、taskAgenda、typewriter、warnhelp。
+- 只改类型注释/cast，不改运行时逻辑。
+- strict 干净文件：**72 → 101**；存量待修 253 → 224；清单 101。
+- 门禁：lint / typecheck / 5663 tests / verify / playwright 8 passed 全绿。

@@ -119,6 +119,7 @@ export function guardStyle(text, opts = {}) {
 }
 
 /** 面向测试/诊断的汇总：只返回仍然存在的问题，替换掉的不算。 */
+/** @param {string} text */
 export function remainingStyleIssues(text) {
   return styleViolations(guardStyle(text).text)
 }

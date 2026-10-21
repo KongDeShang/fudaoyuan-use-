@@ -16,6 +16,7 @@
 const FILLER = /^(你好|您好|谢谢|麻烦了|请问|想问|帮我看|帮我查|看看|怎么样|如何|呢|吗|都怎么样|情况如何)$/
 const CONJUNCTION = /以及|还有|顺便|另外|同时|接着|然后/
 
+/** @param {string} text */
 function clean(text) {
   return String(text || '')
     .replace(/^[，,；;。！？!?\s]+|[，,；;。！？!?\s]+$/g, '')

@@ -38,6 +38,8 @@ const GREETING_EVENING = [
 const THANKS = ['不客气，还需要查什么直接说。', '不客气，有需要继续叫我。']
 const CLOSE = ['好，有需要再叫我。', '行，先忙。需要时我还在。']
 
+/** @param {any[]} list
+ * @param {number} [seed] */
 function pick(list, seed = 0) {
   if (!Array.isArray(list) || !list.length) return ''
   const n = Math.abs(Number(seed) || 0)
@@ -114,6 +116,7 @@ export function emotionalReplyFor(question) {
 }
 
 /** 失败原因的自然表达：只做轻量连接，不改变原因和动作。 */
+/** @param {any} failure */
 export function humanizeFailure(failure) {
   if (!failure || typeof failure !== 'object') return ''
   const title = String(failure.title || '').trim()

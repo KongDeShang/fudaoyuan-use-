@@ -43,6 +43,7 @@
 export const NOT_EMPLOYED_STATUSES = ['待就业', '未就业']
 
 /** 这条记录算不算"落实去向" */
+/** @param {string} status */
 export function isEmployed(status) {
   return !NOT_EMPLOYED_STATUSES.includes(status)
 }
@@ -59,6 +60,7 @@ export function isEmployed(status) {
  *   rate 是**整数百分数**；total 为 0 时返回 0（不是 NaN）——
  *   页面上会显示成「0%」，AI 侧则在更早一步就判了空数据、根本走不到这里。
  */
+/** @param {any[]} list */
 export function employmentStats(list) {
   const rows = Array.isArray(list) ? list : []
   const total = rows.length

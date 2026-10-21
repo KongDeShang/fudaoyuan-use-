@@ -20,12 +20,14 @@
  */
 
 /** 从文本中提取数字集合（用于"数字不变量"断言） */
+/** @param {string} text */
 export function extractNumbers(text) {
   const matches = String(text || '').match(/-?\d+(?:\.\d+)?/g)
   return matches ? Array.from(new Set(matches)) : []
 }
 
 /** 压缩小模型常见的循环重复输出：找到首个长句的第二次出现位置并截断 */
+/** @param {string} text */
 export function dedupeLoop(text) {
   const t = String(text || '').trim()
   if (t.length <= 60) return t

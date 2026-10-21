@@ -29,6 +29,7 @@
 /** `Error invoking remote method 'docs:addFile': Error: 真正的意思` → 真正的意思 */
 const INVOKE_WRAP = /^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/
 
+/** @param {any} e */
 export function readableIpcError(e) {
   // 只认"字符串"与"带 message 的对象"两种。
   //

@@ -21,6 +21,8 @@
  * 两个对象都是 Vue 的响应式对象，`delete` 与赋值在 Proxy 底下都是响应式的，
  * 所以这一步既改了值、也会把依赖它的模板唤醒。
  */
+/** @param {any} target
+ * @param {any} source */
 export function resetFormTo(target, source) {
   if (!target) return target
   for (const key of Object.keys(target)) delete target[key]

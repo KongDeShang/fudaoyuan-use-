@@ -30,7 +30,7 @@ import { matchCategory } from './policy'
  * 这个模块有没有政策依据可指。
  *
  * @param {{policyCategory?: string}} domain 域定义（见 domains/registry.js）
- * @param {Array} records 政策库里的记录
+ * @param {Array<any>} records 政策库里的记录
  * @returns {{category: string, count: number, to: object}|null}
  *   `null` 表示**这一页不该出现这个入口**（没声明分类，或这一类下一份都没有）
  */

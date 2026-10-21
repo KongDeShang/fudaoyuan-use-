@@ -25,6 +25,7 @@
  * 取有效位数：不追求固定小数位，而是让数字落在 3～4 位有效数字之间 ——
  * "1.23 GB" / "50.4 MB" / "470 MB" 都好读，而 "470.0 MB" 这种尾巴没有信息量。
  */
+/** @param {number} n */
 function trim(n) {
   if (n >= 100) return n.toFixed(0)
   if (n >= 10) return n.toFixed(1)

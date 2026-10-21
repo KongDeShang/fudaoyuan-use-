@@ -27,6 +27,7 @@ const FILE_NAME = 'feedback-smtp.json'
  * secure 缺省 true（465 隐式 TLS 是国内邮箱服务商的默认）。
  * @returns {{ok:boolean, cfg?:{host:string,port:number,secure:boolean,user:string,pass:string}, error?:string}}
  */
+/** @param {any} raw */
 function normalizeSmtp(raw) {
   const host = String((raw && raw.host) || '').trim()
   const user = String((raw && raw.user) || '').trim()
@@ -61,6 +62,7 @@ function createSmtpStore({ userDataDir, fs = require('fs'), path = require('path
   }
 
   /** 保存前校验；成功返回掩码状态，失败返回错误文案。 */
+  /** @param {any} raw */
   function save(raw) {
     const n = normalizeSmtp(raw)
     if (!n.ok) return { ok: false, error: n.error }

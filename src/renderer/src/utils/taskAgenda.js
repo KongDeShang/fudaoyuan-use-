@@ -27,8 +27,8 @@ export const AGENDA_NEAR_DAYS = 7
 /** "更远"这一桶最多放几条，超出丢弃（那条完整的日程列表仍在页面"查看全部"里） */
 export const AGENDA_LATER_LIMIT = 12
 
-const scheduleItem = (n) => ({ kind: 'schedule', ...n })
-const memoItem = (t) => ({ kind: 'memo', ...t })
+const scheduleItem = (/** @type {any} */ n) => ({ kind: 'schedule', ...n })
+const memoItem = (/** @type {any} */ t) => ({ kind: 'memo', ...t })
 
 /**
  * @param {string} dateStr 候选日期（开始日或截止日）

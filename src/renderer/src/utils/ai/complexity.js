@@ -64,8 +64,8 @@ export function countConditions(filters) {
 }
 
 /** 命中到哪几个维度（给测试与排查用：能说出"因为哪几条"，而不是只给一个布尔） */
-const COMPARE_HITS = (q) => COMPARE_WORDS.filter(w => q.includes(w))
-const TREND_HITS = (q) => TREND_WORDS.filter(w => q.includes(w))
+const COMPARE_HITS = (/** @type {string} */ q) => COMPARE_WORDS.filter(w => q.includes(w))
+const TREND_HITS = (/** @type {string} */ q) => TREND_WORDS.filter(w => q.includes(w))
 
 /**
  * 判定一句话是不是"复杂问题"。

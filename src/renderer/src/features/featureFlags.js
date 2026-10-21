@@ -56,7 +56,7 @@ export const TIER_NAMES = {
  */
 function from(fromTier, level = 'full') {
   const i = TIER_IDS.indexOf(fromTier)
-  const out = {}
+  const out = /** @type {Record<string, any>} */ ({})
   TIER_IDS.forEach((t, j) => { out[t] = j >= i ? level : null })
   return out
 }
@@ -264,6 +264,7 @@ export const FEATURE_FLAGS = [
 const BY_KEY = new Map(FEATURE_FLAGS.map(f => [f.key, f]))
 
 /** 按 key 取开关定义；不认识的 key 返回 null（调用方必须处理，不许静默当"有"） */
+/** @param {string} key */
 export function featureOf(key) {
   return BY_KEY.get(key) || null
 }

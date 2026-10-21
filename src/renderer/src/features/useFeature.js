@@ -35,11 +35,13 @@ import { promptUpgrade } from './upgradeGuide'
  * 判定只有 tierStore 一处 —— 界面把这份判定注进 registry 的 getMenus，
  * 而不是让 registry 自己去认档位（它是纯注册表，不认识 Pinia）。
  */
+/** @param {any} flag */
 export function visibleByTier(flag) {
   if (!flag) return true
   return useTierStore().can(flag)
 }
 
+/** @param {string} key */
 export function useFeature(key) {
   const tier = useTierStore()
   const c = computed(() => tier.check(key))

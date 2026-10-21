@@ -30,6 +30,7 @@ import { logChangeTo } from './operationLog'
 import { sortStudentsByNo } from './studentSort'
 
 /** 批量选择框的学生选项。六个页面共用这一份，字段名与 BatchBar 的契约一致 */
+/** @param {any} store */
 export function batchStudentOptions(store) {
   return sortStudentsByNo(store.students).map(s => ({
     id: s.id, name: s.name, class: s.class || '', gender: s.gender || ''
@@ -71,7 +72,7 @@ export function applyBatchEntry(store, { collection, names, values, make }) {
   logChangeTo(store, {
     collection,
     action: '添加',
-    before: null,
+    before: /** @type {any} */ (null),
     // 目标写成参与者名单：日志页那一行要能看出"这次批量动了谁"
     after: { ...values, studentName: list.join('、') },
     count: list.length

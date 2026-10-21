@@ -18,7 +18,7 @@
  */
 function dirSize(dir, fs = require('fs'), path = require('path'), maxDepth = Infinity) {
   let total = 0
-  const walk = (d, depth) => {
+  const walk = (/** @type {string} */ d, /** @type {number} */ depth) => {
     let names
     try {
       names = fs.readdirSync(d, { withFileTypes: true })

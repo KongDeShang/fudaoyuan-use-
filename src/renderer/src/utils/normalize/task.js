@@ -12,6 +12,7 @@
  */
 import { uid, today } from '../dates'
 
+/** @param {any} raw */
 export function normalizeTask(raw) {
   return {
     id: raw.id || uid('task'),

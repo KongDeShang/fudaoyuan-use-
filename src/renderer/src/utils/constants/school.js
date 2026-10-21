@@ -87,6 +87,7 @@ export const HONOR_LEVELS = ['院级', '校级', '国家级']
  *  - 一等奖学金 / 二等奖学金 / 单项奖学金 → 校级；
  *  - 其余荣誉 → 院级 / 校级。
  */
+/** @param {string} type */
 export function honorLevelOptions(type) {
   if (type === '国家奖学金') return ['国家级']
   if (type === '一等奖学金' || type === '二等奖学金' || type === '单项奖学金') return ['校级']
@@ -150,6 +151,7 @@ export function financeStatusOptions() {
  *  - 助学金 → 国家励志 / A/B/C 类助学金；
  *  - 其余 → 特别困难 / 困难 / 一般困难。
  */
+/** @param {string} type */
 export function financeLevelOptions(type) {
   if (type === '贫困认定') return POVERTY_LEVELS
   if (type === '助学金') return SCHOLARSHIP_LEVELS

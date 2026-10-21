@@ -12,6 +12,7 @@
  */
 import { uid, today } from '../dates'
 
+/** @param {any} raw */
 export function normalizeTalk(raw) {
   return {
     id: raw.id || uid('talk'),
@@ -38,6 +39,7 @@ export function normalizeTalk(raw) {
  * 甚至「true/false」这些字符串。不归一的话，导入一行「否」会存成**真值字符串**
  * —— `talkStats` 按 truthy 数「待回访」，一条明明不用回访的谈话会被当成待回访。
  */
+/** @param {any} v */
 function asBool(v) {
   if (typeof v === 'boolean') return v
   const s = String(v ?? '').trim().toLowerCase()

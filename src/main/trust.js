@@ -76,6 +76,8 @@ function createAssertTrusted({ isPackaged, devOrigin = DEV_ORIGIN } = {}) {
  * 大小写与短名（8.3）不做处理：Windows 上路径比较本身就有这两处不确定性，
  * 而这里防的是"跑到目录外面去"，宁严勿宽（大小写不同只会被拒，不会放行）。
  */
+/** @param {string} target
+ * @param {string} dir */
 function isInsideDir(target, dir) {
   if (!target || !dir) return false
   const d = path.resolve(String(dir))

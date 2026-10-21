@@ -16,6 +16,7 @@ export const ANSWER_LENGTH_KEY = 'edu-workbench:ai-answer-length'
 export const ANSWER_LENGTH_LEVELS = Object.freeze(['short', 'standard', 'detailed'])
 export const DEFAULT_ANSWER_LENGTH = 'standard'
 
+/** @param {any} value */
 export function normalizeAnswerLength(value) {
   const v = String(value || '')
   return ANSWER_LENGTH_LEVELS.includes(v) ? v : DEFAULT_ANSWER_LENGTH
@@ -26,6 +27,7 @@ export function getAnswerLength() {
   return normalizeAnswerLength(localStorage.getItem(ANSWER_LENGTH_KEY))
 }
 
+/** @param {any} value */
 export function setAnswerLength(value) {
   const v = normalizeAnswerLength(value)
   if (typeof localStorage !== 'undefined') localStorage.setItem(ANSWER_LENGTH_KEY, v)

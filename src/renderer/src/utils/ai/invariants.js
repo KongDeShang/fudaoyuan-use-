@@ -21,7 +21,7 @@ const PERCENT_UNITS = new Set(['%', '％'])
 const COUNT_UNITS = new Set(['人', '名', '次', '条', '门', '个', '小时', '分钟', '天', '周', '节', '元', '岁', '届', '次/人'])
 
 /**
- * @param {Array} assertions extractAssertions() 的产出
+ * @param {Array<any>} assertions extractAssertions() 的产出
  * @returns {{violations: Array<{kind:string, raw:string, detail:string}>}}
  */
 export function checkInvariants(assertions) {

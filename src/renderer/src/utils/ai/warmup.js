@@ -28,7 +28,7 @@ export function warmUpLocalModel() {
   setTimeout(async () => {
     try {
       const lm = await llmListModels()
-      const installed = !!(lm && lm.ok && (lm.tiers || []).some(t => t.installed))
+      const installed = !!(lm && lm.ok && (lm.tiers || []).some((/** @type {any} */ t) => t.installed))
       if (!installed) return
       await llmLoad()
     } catch (_) {

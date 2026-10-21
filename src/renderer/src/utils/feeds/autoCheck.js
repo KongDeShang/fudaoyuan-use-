@@ -28,6 +28,7 @@ import { validateRule } from './extract'
  * 规则不完整的源不算 —— 它在 isDue 里也会被挡掉（那边同样调 validateRule），
  * 两处口径必须一致。这里单独判一次是为了不因为一条半成品源就白开一个钟。
  */
+/** @param {any[]} sources */
 export function hasAutoSources(sources) {
   return (Array.isArray(sources) ? sources : []).some((s) => s && s.enabled && validateRule(s).ok)
 }

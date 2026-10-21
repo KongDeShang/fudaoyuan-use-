@@ -109,7 +109,7 @@ const MAP = Object.freeze({
 /** @param {string} code */
 export function failureFor(code) {
   const key = String(code || '')
-  const hit = MAP[key]
+  const hit = /** @type {Record<string, any>} */ (MAP)[key]
   if (!hit) return null
   return { code: key, ...hit }
 }

@@ -53,7 +53,7 @@ export function tokenizeHTML(html) {
     tokens.push({ type: 'text', content: html.slice(lastIdx) })
   }
 
-  return tokens
+  return /** @type {any} */ (tokens)
 }
 
 /**

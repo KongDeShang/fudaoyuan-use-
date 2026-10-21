@@ -22,12 +22,14 @@ import { WARN_RED, WARN_YELLOW } from './constants/status'
  * 预警等级名称（黄色预警 / 红色预警）。
  * 阈值与 constants/status.js 的红黄定义、demo.js 的示例分布一致。
  */
+/** @param {any} record */
 export function warnLevelLabel(record) {
   const c = parseFloat(record && record.failCredits)
   return !Number.isNaN(c) && c >= 10 ? WARN_RED : WARN_YELLOW
 }
 
 /** 是不是红色（≥10 学分）。等价于 warnLevelLabel(r) === WARN_RED，读起来更直白。 */
+/** @param {any} record */
 export function isRedWarn(record) {
   return warnLevelLabel(record) === WARN_RED
 }

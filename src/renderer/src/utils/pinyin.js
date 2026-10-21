@@ -98,6 +98,7 @@ for (const [ch, pinyin] of Object.entries(SURNAME_MAP)) {
  * 只认 SURNAME_MAP 里那约 400 个字，其余汉字**不给它编一个声母**。
  * 见下面未收录分支的说明 —— 搜错比搜不到更糟。
  */
+/** @param {string} char */
 function getInitial(char) {
   if (/[a-zA-Z]/.test(char)) return char.toLowerCase()
 
@@ -124,6 +125,7 @@ const INITIALS_CACHE_MAX = 2000
 /**
  * 拼音首字母缩写
  */
+/** @param {string} str */
 export function toPinyinInitials(str) {
   if (!str) return ''
   const cached = initialsCache.get(str)

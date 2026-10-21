@@ -13,6 +13,7 @@
  * 只把"给用户看"的地方换成中文 —— 用户看到"L1"会问这是什么意思，
  * 看到"一级关注"就明白是几级、要不要盯。
  */
+/** @param {string} level */
 export function focusLevelLabel(level) {
   if (level === 'L1') return '一级关注'
   if (level === 'L2') return '二级关注'
