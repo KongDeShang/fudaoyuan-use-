@@ -73,8 +73,8 @@ colors:
   dark-chat-ai-bubble-shadow: "0 1px 2px rgba(0,0,0,0.18)"
 
 typography:
-  font-sans: "'Plus Jakarta Sans', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui, sans-serif"
-  font-display: "'Plus Jakarta Sans', 'HarmonyOS Sans SC', system-ui, sans-serif"
+  font-sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif"
+  font-display: "'Kaiti SC', 'STKaiti', 'PingFang SC', sans-serif"
   font-mono: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace"
 
   display:

@@ -111,3 +111,14 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - docs/adr/0003-offline-license.md：RSA-SHA256 激活码、主进程权威、设备绑定、吊销。
 - docs/adr/0004-tiering-and-gating.md：单一 featureFlags、档位后缀、降级策略；注明 pro/flagship 待实现。
 - docs/adr/README.md 索引更新为“已接受”。
+## T1-E4 · check-docs（完成）
+
+- README：修正 32 → 30 个可见入口（33 域/3 隐藏），加 module-count/domain-count 标记。
+- DESIGN.md：字体改为与 tokens.css 一致的系统字体栈（原 Plus Jakarta 并未随包）。
+- scripts/check-docs.mjs 扩展为：
+  - package.json / CHANGELOG / RELEASE_NOTES 版本一致；
+  - README 计数与 main.js 域导入、domain.js hidden 实际值一致；
+  - DESIGN.md font-sans/font-display 与 tokens.css 归一化比较；
+  - 根目录计划为 0；
+  - README 与 docs 下的相对 Markdown 链接存在（归档目录除外）。
+- 门禁：npm run check:docs 通过（域 33 / 可见 30）。

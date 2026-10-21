@@ -9,6 +9,7 @@
 - Phase 0：计划与测试脚手架（Playwright、fake-indexeddb、vue-tsc；docs/adr、CHANGELOG）。
 - 12 份根目录执行计划迁入 docs/plans/archive/，根目录只保留长期文档。
 - 新增 4 篇 ADR：本地优先存储、规则层先行、离线授权、档位门控。
+- 文档检查扩展到版本、模块计数、字体与相对链接。
 
 ## [2.12.0] - 2026-10-20
 
