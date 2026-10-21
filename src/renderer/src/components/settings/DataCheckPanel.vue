@@ -185,7 +185,7 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { runDataHealth } from '../../utils/ai/dataHealth'
-import { backfillStudentIds } from '../../utils/studentDataHealth'
+import { backfillStudentIds, planStudentIdBackfill } from '../../utils/studentDataHealth'
 import {
   analyzeDataQuality,
   applyDataQualityFix,
@@ -221,9 +221,6 @@ const backfillIssues = computed(() =>
   qualityIssues.value.filter(issue => issue.fixKey === 'backfill-relations')
 )
 const canBackfill = computed(() => backfillIssues.value.length > 0)
-const backfillCount = computed(() =>
-  backfillIssues.value.reduce((n, issue) => n + issue.count, 0)
-)
 const qualityGrade = computed(() => {
   const summary = qualitySummary.value
   if (!summary.total) return '数据质量良好'
@@ -275,11 +272,23 @@ function showRepair(result) {
  * 否则用户会以为它把同名的也乱接上了。
  */
 async function runBackfill() {
-  const n = backfillCount.value
+  const plan = planStudentIdBackfill(store)
+  const n = plan.fixableTotal
+  if (!n) {
+    showRepair({
+      changed: 0,
+      changes: [],
+      reason: plan.ambiguousTotal || plan.orphanTotal
+        ? `没有可安全回填的记录：${plan.ambiguousTotal} 条因重名需手工选择，${plan.orphanTotal} 条找不到对应学生。`
+        : '没有可安全回填的记录。'
+    })
+    return
+  }
   try {
     await ElMessageBox.confirm(
       `将按姓名把 ${n} 条缺少关联的学生记录接回对应的学生档案。` +
-      '重名的记录会自动跳过、不会乱接。确定继续吗？',
+      (plan.ambiguousTotal ? `另有 ${plan.ambiguousTotal} 条重名记录会跳过、不会乱接。` : '') +
+      '确定继续吗？',
       '一键回填学生关联',
       { type: 'warning', confirmButtonText: '开始回填', cancelButtonText: '取消' }
     )

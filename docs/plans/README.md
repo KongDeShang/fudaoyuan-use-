@@ -9,6 +9,7 @@
 - [Phase 0 执行记录](active/phase-0-execution-log.md)
 - [T1 执行记录](active/t1-execution-log.md)
 - [T2 执行记录](active/t2-execution-log.md)
+- [T3 执行记录](active/t3-execution-log.md)
 
 ## 约定
 

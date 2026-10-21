@@ -164,6 +164,93 @@ export function auditStudentRelations(store) {
 }
 
 /**
+ * 迁移预检（T3-C1）：只读，不写库。
+ * 把每条关联记录分成：已有效 / 可按唯一姓名回填 / 同名歧义 / 无主。
+ * 与 backfillStudentIds 的判定口径一致，但返回可导出的明细，供用户先确认再写。
+ *
+ * @returns {{
+ *   totalRecords:number, studentCount:number, validTotal:number, missingIdTotal:number,
+ *   fixableTotal:number, ambiguousTotal:number, orphanTotal:number,
+ *   collections:Object, fixes:Array, ambiguous:Array, orphans:Array
+ * }}
+ */
+export function planStudentIdBackfill(store) {
+  const students = store.students || []
+  const { nameIndex, idSet } = buildIndexes(students, store.alumni)
+  const collections = {}
+  const fixes = []
+  const ambiguous = []
+  const orphans = []
+  let totalRecords = 0
+  let validTotal = 0
+  let missingIdTotal = 0
+  let fixableTotal = 0
+  let ambiguousTotal = 0
+  let orphanTotal = 0
+
+  for (const c of STUDENT_COLLECTIONS) {
+    const list = store[c.key] || []
+    let valid = 0
+    let missingId = 0
+    let fixable = 0
+    let ambiguousCount = 0
+    let orphan = 0
+    for (const rec of list) {
+      totalRecords++
+      const id = pickKey(rec, c.idKeys)
+      const name = pickKey(rec, c.nameKeys)
+      if (!id) missingId++
+      if (id && idSet.has(String(id))) {
+        valid++
+        validTotal++
+        continue
+      }
+      const cands = name ? nameIndex.get(String(name)) : null
+      if (cands && cands.length === 1) {
+        fixable++
+        fixableTotal++
+        fixes.push({
+          collection: c.key,
+          recordId: String(rec.id || ''),
+          name,
+          before: id ? String(id) : '',
+          after: String(cands[0].id)
+        })
+      } else if (cands && cands.length > 1) {
+        ambiguousCount++
+        ambiguousTotal++
+        ambiguous.push({
+          collection: c.key,
+          recordId: String(rec.id || ''),
+          name,
+          count: cands.length
+        })
+      } else {
+        orphan++
+        orphanTotal++
+        orphans.push({ collection: c.key, name, id: rec.id || '' })
+      }
+    }
+    missingIdTotal += missingId
+    collections[c.key] = { total: list.length, valid, missingId, fixable, ambiguous: ambiguousCount, orphan }
+  }
+
+  return {
+    totalRecords,
+    studentCount: students.length,
+    validTotal,
+    missingIdTotal,
+    fixableTotal,
+    ambiguousTotal,
+    orphanTotal,
+    collections,
+    fixes,
+    ambiguous,
+    orphans
+  }
+}
+
+/**
  * 回填：给"缺 id 或 id 失联"的记录按姓名回填 `studentId`。
  * 只有姓名唯一命中时才写；同名命中多个或找不到 → 跳过。可多次运行，幂等。
  *
