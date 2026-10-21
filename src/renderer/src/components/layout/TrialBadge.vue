@@ -19,7 +19,7 @@
       </el-button>
     </template>
     <div class="trial-popover__body">
-      <div class="trial-popover__title">30 天旗舰版全功能试用</div>
+      <div class="trial-popover__title">{{ trialOfferTitle }}</div>
       <div class="trial-popover__meta">
         <div>开始：{{ fmtDate(tierStore.trialInfo?.startAt) }}</div>
         <div>结束：{{ fmtDate(tierStore.trialInfo?.endAt) }}</div>
@@ -38,9 +38,11 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { useTierStore } from '../../features/tierStore'
+import { TRIAL_TIER, tierName } from '../../features/tierService'
 
 const tierStore = useTierStore()
 const router = useRouter()
+const trialOfferTitle = `30 天${tierName(TRIAL_TIER)}全功能试用`
 
 function fmtDate(iso) {
   if (!iso) return '—'

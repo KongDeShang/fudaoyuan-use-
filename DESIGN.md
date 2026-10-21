@@ -67,7 +67,7 @@ colors:
   dark-text-1: "#e8eefb"
   dark-text-2: "#a7b5cf"
   dark-text-3: "#8899b4"
-  dark-text-mute: "#768196"
+  dark-text-mute: "#808BA0"   # 浮层底 #191b24 上约 5.00:1，仍弱于 text-3
   dark-chat-ai-bubble-bg: "rgba(255,255,255,0.05)"
   dark-chat-ai-bubble-line: "rgba(255,255,255,0.08)"
   dark-chat-ai-bubble-shadow: "0 1px 2px rgba(0,0,0,0.18)"

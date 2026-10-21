@@ -2,7 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { TIERS } from '../src/main/llm/ModelRegistry.js'
 import { FEATURE_FLAGS } from '../src/renderer/src/features/featureFlags.js'
-import { MODEL_TIER_BY_LEVEL, MODEL_TIER_NAMES, MODEL_TIER_ORDER } from '../src/renderer/src/features/tierService.js'
+import {
+  MODEL_TIER_BY_LEVEL,
+  MODEL_TIER_NAMES,
+  MODEL_TIER_ORDER,
+  TRIAL_TIER
+} from '../src/renderer/src/features/tierService.js'
 import { LEVEL_LABELS } from '../src/renderer/src/utils/tierDoc.js'
 import { maxStepsFor, agentAutoTier } from '../src/renderer/src/utils/ai/agentRunner.js'
 
@@ -144,4 +149,14 @@ describe('④ 「只有强档跑 Agent」这个说法与代码相反（审计 D2
     expect(maxStepsFor('nope')).toBe(0)
   })
 
+})
+
+describe('⑤ 试用文案与真实试用档位一致', () => {
+  it('试用徽章从 TRIAL_TIER 派生档位名，不再硬编码旗舰版', () => {
+    const badge = read('../src/renderer/src/components/layout/TrialBadge.vue')
+    expect(TRIAL_TIER).toBe('standard')
+    expect(badge).toContain('tierName(TRIAL_TIER)')
+    expect(badge).toContain('{{ trialOfferTitle }}')
+    expect(badge).not.toMatch(/30 天(?:旗舰版|标准版)全功能试用/)
+  })
 })

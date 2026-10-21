@@ -87,5 +87,16 @@ describe('配色对比度：文字必须过 4.5:1（WCAG AA）', () => {
         expect(r, `${label} ${t} 对 AI 气泡底只有 ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
       }
     })
+
+    it(label + '：弹窗与抽屉浮层底上的文字色也达标', () => {
+      const bg = toRgb(map['--bg'], map)
+      const overlay = toRgb(map['--surface-overlay'], map, bg)
+      expect(overlay, label + ' 的 --surface-overlay 解析不出来').toBeTruthy()
+      for (const t of ['--text-1', '--text-2', '--text-3', '--text-mute']) {
+        const c = toRgb(map[t], map, bg)
+        const r = contrast(c, overlay)
+        expect(r, `${label} ${t} 对浮层底只有 ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
   }
 })
