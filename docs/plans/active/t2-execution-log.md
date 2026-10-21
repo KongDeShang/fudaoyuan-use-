@@ -175,3 +175,15 @@
 - 恢复 enterModelWait() 调用；4 个源码守卫改读 modelFallback / 新接线。
 - 门禁：lint / 5647 tests / typecheck / strict（323 文件，71 干净）/ verify / playwright 5 通过。
 - 下一步：复杂问题 Agent 段与 failure/partial 收尾；然后 T2-B6/T3。
+## T2-B3 · 复杂问题 Agent 拆分（part 5）
+
+- 新增 src/renderer/src/ai/session/complexAgent.js：
+  runComplexAgent({ answer, msgWrite, askText, store, budget, onProgress, agentPriorityEnabled,
+  tryAgent, buildHistory, enterModelWait })；
+  detectComplexity → tryAgent → reconcileWithRuleAnswer → 保留规则答案 refs。
+- chatSession：1138 → **1113 行**。
+- 等待阶段改为：模型路径保持 model 直到本轮 finally，不再在打字机前提前回 local-data；
+  无模型路径仍是 local-data。
+- 2 个源码守卫改读 complexAgent.js。
+- 门禁：lint / 5647 tests / typecheck / strict（324 文件，71 干净）/ verify / playwright 5 通过。
+- T2-B3 主要阶段已拆完（prepare/direct/model/finalize）；下一步 T2-B6 headless AI core 与 T3。

@@ -9,6 +9,7 @@ const read = (p) => readFileSync(join(root, p), 'utf8')
 describe('真实进度接线', () => {
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
   const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
+  const complexAgent = read('../src/renderer/src/ai/session/complexAgent.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
   const loop = read('../src/renderer/src/utils/ai/agentLoop.js')
 
@@ -21,7 +22,7 @@ describe('真实进度接线', () => {
   it('chatSession 把 onEvent 转成 liveProgress，并传给 Agent', () => {
     expect(chat).toContain('liveProgress')
     expect(chat).toContain('progressFromEvent(event)')
-    expect(chat).toContain('{ complex: true, onEvent: onProgress }')
+    expect(complexAgent).toContain('{ complex: true, onEvent: onProgress }')
     expect(modelFallback).toContain('tryAgent(askText, history, { onEvent: onProgress })')
   })
 

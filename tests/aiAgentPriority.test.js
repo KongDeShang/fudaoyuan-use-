@@ -19,6 +19,7 @@ const ROOT = path.resolve(__dirname, '..')
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 const CHAT = read('src/renderer/src/utils/ai/chatSession.js')
 const CHAT_MSG = read('src/renderer/src/ai/session/message.js')
+const AGENT = read('src/renderer/src/ai/session/complexAgent.js')
 /**
  * 去掉注释再断言。
  *
@@ -51,15 +52,16 @@ describe('AI 思考开关：默认开', () => {
 
   it('Agent 优先**排在规则答案之后**：规则答案先算好，才有可回退的底线', () => {
     const rule = CHAT.indexOf('answer = answerQuestion(askText, store')
-    const entry = CHAT.indexOf(GATE)
+    const entry = CHAT.indexOf('runComplexAgent(')
     expect(rule).toBeGreaterThan(-1)
     expect(entry).toBeGreaterThan(rule)
+    expect(AGENT).toContain(GATE)
   })
 
   it('进 Agent 之前先过判定器，出来之后过第二份底稿（简单问题不绕路 / 对不上就回退）', () => {
-    const at = CHAT.indexOf(GATE)
+    const at = AGENT.indexOf(GATE)
     expect(at).toBeGreaterThan(-1)
-    const body = CHAT.slice(at, at + 1800)
+    const body = AGENT.slice(at, at + 1800)
     expect(body).toContain('detectComplexity(')
     expect(body).toContain('tryAgent(')
     expect(body).toContain('reconcileWithRuleAnswer(')
@@ -70,7 +72,7 @@ describe('AI 思考开关：默认开', () => {
 
 describe('复杂问题的护栏放宽：只放宽步数与候选，**不放宽上下文预算**', () => {
   it('②c 调用 tryAgent 时带 complex: true（否则放宽那一档永远走不到）', () => {
-    expect(CHAT).toContain('tryAgent(askText, buildModelHistory(), { complex: true, onEvent: onProgress })')
+    expect(AGENT).toContain('tryAgent(askText, buildHistory(), { complex: true, onEvent: onProgress })')
   })
 
   it('tryAgent 只在 complex 时传 candidates，**不动步数**（7B 默认本来就是 8 步）', () => {
@@ -98,7 +100,7 @@ describe('复查逮到的两个自己的 bug（回归）', () => {
     // 规则层先识别写意图，那时 answer 是 id='writeProposal' 的确认卡文案，`answer.ids` 为空 ——
     // 但它照样满足"不是 help"。少了这两道排除，一句带三四个条件的写请求会被判成复杂，
     // Agent 于是把**确认卡那段话**顶掉，而卡片还挂在消息上 —— 用户看到"一段闲聊"配"确认写入"的卡。
-    expect(CHAT).toContain('answer.id !== \'help\' && answer.id !== \'writeProposal\' && !msgWrite && agentPriorityEnabled()')
+    expect(AGENT).toContain('answer.id !== \'help\' && answer.id !== \'writeProposal\' && !msgWrite && agentPriorityEnabled()')
   })
 
   it('三句工程说明**已全部撤掉**（"像人一样说话"专项）', () => {
@@ -119,15 +121,15 @@ describe('复查逮到的两个自己的 bug（回归）', () => {
 
 describe('时间预算与页面链接（阶段 3 复查补上，P2 改为共享轮次预算）', () => {
   it('②c 那条路受总预算约束：超时要回退并掐断在途生成', () => {
-    const at = CHAT.indexOf(GATE)
-    const body = CHAT.slice(at, at + 2200)
+    const at = AGENT.indexOf(GATE)
+    const body = AGENT.slice(at, at + 2200)
     expect(body).toContain('budget.run(')
     // 超时时要真去掐断在途生成 —— 否则用户已经看到答案，模型还在后台烧 CPU
     expect(body).toContain('llmCancel()')
   })
 
   it('接管 Agent 答案时保留规则答案的 refs（页面链接不该被换掉）', () => {
-    const at = CHAT.indexOf(GATE)
-    expect(CHAT.slice(at, at + 2200)).toContain('refs: ruleRefs')
+    const at = AGENT.indexOf(GATE)
+    expect(AGENT.slice(at, at + 2200)).toContain('refs: ruleRefs')
   })
 })

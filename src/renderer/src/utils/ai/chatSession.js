@@ -39,11 +39,9 @@ import { tryRagAnswer } from './rag'
 import { answerQuestion, assembleAnswer } from './answer'
 import { runModelQuery, buildQueryPrompt } from './modelQuery'
 import { buildPlanPrompt, parsePlan, reconcileEntities, validatePlan, executePlan } from './planning'
-import { runAgentAnswer, reconcileWithRuleAnswer } from './agentBridge'
+import { runAgentAnswer } from './agentBridge'
 import { agentAutoTier } from './agentRunner'
 // 复杂问题判定（阶段 3）："值不值得让模型真想一遍"的闸门 + 第二份底稿的核对
-import { detectComplexity } from './complexity'
-import { extractQueryFilters } from './queryFilters'
 import { candidatesFor } from './readTools'
 
 // （曾经这里有个 COMPLEX_MAX_STEPS = 4：复查发现它会把 8B（strong）的 8 步砍成 4，已删。）
@@ -78,6 +76,7 @@ import { buildAssistantMessage } from '../../ai/session/message'
 import { applyReplyPlan, applyTierGap, streamFinalAnswer } from '../../ai/session/finalize'
 import { buildDirectTurn } from '../../ai/session/directTurn'
 import { runModelFallback } from '../../ai/session/modelFallback'
+import { runComplexAgent } from '../../ai/session/complexAgent'
 import {
   looksCasualChat, prefersFastAnswer, guardCasualText, buildCasualPrompt, cleanCasualText, isDegenerateModelText, stripCasualRedirect, trimIncompleteTail, trimUnclosedTail, trimDegenerateRepetition, stripModelMetaReasoning, limitFollowupQuestions, needsHistoryContext
 } from '../../ai/session/casual'
@@ -810,39 +809,15 @@ export async function sendMessage(text, opts = {}) {
   //    Agent 就会把**写确认卡的那段话**顶掉，而卡片还挂在消息上（msgWrite 仍为真）——
   //    用户看到的是"模型的一段闲聊"配一张"确认写入"的卡，两边说的不是一件事。
   //    写操作本来就该走它自己那条路（确认卡 + 算法层 schema 校验），不许被 Agent 抢。
-  if (answer.id !== 'help' && answer.id !== 'writeProposal' && !msgWrite && agentPriorityEnabled()) {
-    const appStore = useAppStore()
-    const question = askText
-    const cx = detectComplexity(question, {
-      ids: answer.ids,
-      filters: extractQueryFilters(question, { students: appStore.students || [] })
-    })
-    if (cx.complex) {
-      const knownNames = (appStore.students || []).map(s => s && s.name).filter(Boolean)
-      // complex: true —— 这是判定器挑出来的复杂问题，放宽步数与候选（见 tryAgent 的注释）
-      // 超时/异常都收敛成 null（= 跑不出来），下面原样用规则答案；
-      // onTimeout 里真去掐断在途生成，否则用户已经看到答案、模型还在后台烧 CPU。
-      enterModelWait()
-      const agent = await budget.run(
-        tryAgent(askText, buildModelHistory(), { complex: true, onEvent: onProgress }),
-        () => llmCancel()
-      )
-      if (agent && agent.answer) {
-        const rule = reconcileWithRuleAnswer(agent.answer.text, answer.text, knownNames)
-        if (rule.ok) {
-          // 接管 Agent 的答案，但**留下规则答案的 refs**（"打开考勤管理"这类页面链接）：
-          // Agent 的工具层只回事实、不回链接，直接替换会让这一条从"可点进去"变成"只能看"。
-          const ruleRefs = Array.isArray(answer.refs) ? answer.refs : []
-          answer = ruleRefs.length ? { ...agent.answer, refs: ruleRefs } : agent.answer
-          agentTrace = agent.trace || null
-          agentUsed = true
-          viaModel = true
-        }
-        // 对账不过就**什么都不做**：answer 仍是规则答案，只是白想了一遍。
-        // 过程也**不硬塞**给这条消息 —— 显示一段"模型想过但没被采用"的过程，
-        // 会让用户以为结论是模型给的。宁可这条消息的过程仍由规则层交代。
-      }
-    }
+  const complex = await runComplexAgent({
+    answer, msgWrite, askText, store, budget, onProgress,
+    agentPriorityEnabled, tryAgent, buildHistory: buildModelHistory, enterModelWait
+  })
+  if (complex) {
+    answer = complex.answer
+    agentTrace = complex.agentTrace
+    agentUsed = complex.agentUsed
+    viaModel = complex.viaModel
   }
 
   if (answer.id === 'help' && !msgWrite && !answer.skipModel) {
@@ -925,9 +900,6 @@ export async function sendMessage(text, opts = {}) {
 
   traceTurn.markFirstFeedback()
   messages.value.push(msg)
-
-  // 模型兜底已经结束，接下来的等待是"结论在上屏"，文案回到本机查询那一句。
-  waitPhase.value = 'local-data'
 
   try {
     await streamFinalAnswer({ msg, answer, ctrl, streamed, opts })
