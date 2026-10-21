@@ -87,5 +87,19 @@ export default [
   {
     files: ['src/renderer/src/views/**/*.vue'],
     rules: { 'vue/multi-word-component-names': 'off' }
+  },
+
+  {
+    // T3-B6：headless AI core 不许依赖界面/运行时。核心只留纯逻辑，
+    // 需要 store/IPC 时由调用方注入。
+    files: ['src/renderer/src/ai-core/**/*.js'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['vue', 'element-plus', 'electron'], message: 'ai-core 不许依赖界面框架/Electron' },
+          { group: ['**/stores/**', '**/components/**', '**/llmClient*', '**/ebridge*'], message: 'ai-core 不许依赖 store/组件/IPC' }
+        ]
+      }]
+    }
   }
 ]

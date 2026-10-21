@@ -88,3 +88,19 @@
 - 只改类型注释/cast，不改运行时逻辑。
 - strict 干净文件：**72 → 101**；存量待修 253 → 224；清单 101。
 - 门禁：lint / typecheck / 5663 tests / verify / playwright 8 passed 全绿。
+## T3-B6 · headless ai-core（part 1）
+
+- 新建 src/renderer/src/ai-core/，先迁入 6 个零依赖纯模块：
+  compoundQuestion / failureReason / invariants / complexity / narrateValidators / persona。
+- 旧路径 utils/ai/<name>.js 保留 re-export 兼容层；调用点与测试不改。
+- eslint.config.mjs 增加 ai-core 边界：
+  禁止 import vue / element-plus / electron / stores / components / llmClient / ebridge。
+- 目标最终 60 个纯模块；本周期先建立边界与首批迁移，后续按依赖图继续。
+- lint / 5663 tests / strict 101 通过。
+
+## T3-B7 · strict 72 → 101（完成 M3 的 100 目标）
+
+- 29 个 1–2 错误的纯函数/工具文件补参数注释、泛型与必要 cast；
+- 只改类型注释，不改运行时逻辑；
+- strict 干净文件 72 → 101，存量待修 253 → 224；
+- 门禁：lint / typecheck / 5663 tests / verify / E2E 8 passed。
