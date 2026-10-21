@@ -146,7 +146,7 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - 基线 tests/benchmarks/coverage.json：lines 93.37 / statements 93.41 / functions 86.16 / branches 82.62。
 - CI：单元测试改为 test:coverage + coverage:ratchet；新增 check:docs。
 - 门禁：coverage:ratchet 通过（回落阈值 0.5 个百分点）。
-## T1-E3 · 视觉基线 manifest / 遮罩 / 扩展（进行中）
+## T1-E3 · 视觉基线 manifest / 遮罩 / 扩展（完成）
 
 - 新增 tests/visual-baseline/manifest.json：version/commit/capturedAt/pages/viewports/themes。
 - 脚本：--update 写 manifest；check 时版本不一致只警告，不硬失败。
@@ -154,7 +154,8 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
   AppSidebar 版本号、TrialBadge 试用徽标加 data-visual-mask。
 - 页面从 8 扩到 16：新增 students/scores/talks/attendance/policy/comp/graduate/focus；
   两档视口 × 深浅两态 = 64 张。
-- 已跑 node scripts/visual-snapshot.mjs --update，基线刷新；visual:check 在后台复跑。
+- 已跑 node scripts/visual-snapshot.mjs --update，基线刷新；visual:check 64 张全部通过。
+- package.json 增加 visual:update 脚本。
 ## T1-A5 · 备份导出 → 新实例恢复（完成）
 
 - 新增 tests/e2e/backup-restore.e2e.ts：
@@ -166,3 +167,13 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - tests/e2e/fixtures/app.ts 支持传入 userData（用于保留/隔离实例）。
 - 稳定性：--repeat-each=2 通过；单次约 10 秒。
 - 说明：覆写的是 Electron 主进程 dialog 方法，不依赖系统对话框，CI 可跑。
+## T1-A6 · AiChatPanel 组件测试（已完成，沿用既有）
+
+- tests/components/aiChatPanel.test.js 已覆盖：推理过程接线、演示模式打码、来源徽标、空回答换说法、输入区、失败/部分结果、人话主位等。
+- 本轮复核通过；不重复造测试。
+
+## Round 2 收口
+
+- 本轮完成：T1-A3、T1-A5、T1-D2、T1-E3；T1-A6 复核既有测试；T1-D1 仍为部分。
+- 门禁：npm run verify 通过；npx playwright test 4 passed；coverage:ratchet 通过；visual:check 64 张通过；check:docs 通过。
+- 剩余 T1：A2 part 2（73→≤30）、D1 搜索/错误折叠与组件测试。
