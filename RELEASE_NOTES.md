@@ -1,24 +1,25 @@
-# 辅导员工作平台 v2.13.1 发布说明
+# 辅导员工作平台 v2.13.2 发布说明
 
-- 版本：2.13.1
-- 构建时间：2026/10/21 22:27:44
+- 版本：2.13.2
+- 构建时间：2026/10/21 23:25:46
 
 ## 安装包
-- 不含模型：edu-workbench-2.13.1-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.13.2-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 数据质量中心新增「关联预检」：同名记录可以逐条选择学生并绑定，不再只给一个总数；无主记录给出对应栏目入口
-- 导出问题清单补齐同名/无主明细（集合、记录 ID、姓名、同名人数），导出后不必再回界面找是哪几条
-- 类型检查继续收紧：strict 干净文件从 107 提升到 150，覆盖主进程、AI 核心与常用工具；运行时行为不变
+- AI 助手首页更好找入口：6 条示例问法、模型与设置、使用指南，以及学生档案 / 成绩考勤 / 待办预警三个快捷入口
+- AI 助手支持“挂了几个人”“全年级排名前十”“今天谁没来”等常见口语说法，分别落到成绩和考勤
+- 侧栏底部新增明确的“设置”入口；设置页顶部集中提供数据体检、批量导入、本地模型、使用指南
+- 首页“生成演示数据”降为次级按钮，不再和“导入正式名单”抢主行动
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.13.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.13.1-setup.exe release/latest.yml release/edu-workbench-2.13.1-setup.exe.blockmap \
+gh release create v2.13.2 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.13.2-setup.exe release/latest.yml release/edu-workbench-2.13.2-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
