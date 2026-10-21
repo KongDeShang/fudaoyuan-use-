@@ -61,8 +61,8 @@ node scripts/visual-snapshot.mjs
 - 真实进程 kill 测试等优化项：见 [2026Q4 后续优化计划](2026Q4-post-m3-optimization-plan.md)。
 ## 7. 发布
 
-- 版本：**v2.13.2**（tag 指向源码提交 b5856ab）；
-- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.2
+- 版本：**v2.13.3**（tag 指向源码提交待定）；
+- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.3
 - 资产 5 个：版本化安装包、blockmap、latest.yml、固定名安装包、SHA256SUMS.txt；
-- tag CI run 39626055581：verify / windows-e2e 8 条 / windows-package 全绿；v2.13.1 的 39617949813 亦全绿。
-- v2.13.1 / v2.13.0 / v2.12.0 及更早 Release 保留，差分包未删除。
+- tag CI：v2.13.2 的 39626055581、v2.13.1 的 39617949813 全绿；v2.13.3 重跑后更新。
+- v2.13.2 / v2.13.1 / v2.13.0 / v2.12.0 及更早 Release 保留，差分包未删除。
