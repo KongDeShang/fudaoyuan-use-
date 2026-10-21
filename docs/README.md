@@ -1,0 +1,26 @@
+# 文档索引
+
+本目录是项目的长期文档入口。执行计划在 docs/plans/，决策记录在 docs/adr/，发布与运维手册在 docs/runbooks/（待补）。
+
+## 从哪里开始
+
+- 产品与架构总览：根目录 README.md
+- 设计系统：根目录 DESIGN.md
+- 发布流程：根目录 RELEASE_GUIDE.md
+- 当前工程计划：docs/plans/active/2026Q4-foundation-plan.md
+- 决策记录：docs/adr/README.md
+- 变更日志：根目录 CHANGELOG.md
+
+## 目录约定
+
+- docs/adr/：架构决策记录（ADR），一号一决策，状态可追溯。
+- docs/plans/active/：正在执行的计划；完成后移入 archive/。
+- docs/plans/archive/：历史执行计划，保留上下文，不再修改。
+- docs/runbooks/：发布、密钥轮换、数据恢复等操作手册（T1/E 阶段补）。
+- docs/eval/：AI 评测方法、题库来源、人工盲测记录（后续补）。
+
+## 当前状态
+
+Phase 0：计划与测试脚手架。产品代码未改动。
+
+> 新增文档前先看本索引：长期文档放 docs/，临时计划放 docs/plans/active/，不要继续堆在根目录。

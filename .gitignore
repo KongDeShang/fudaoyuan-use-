@@ -88,6 +88,12 @@ out/
 # Coverage
 coverage/
 
+# Playwright / E2E artifacts
+tests/e2e/report/
+tests/e2e/artifacts/
+playwright-report/
+test-results/
+
 # Cache
 .eslintcache
 .vite/
