@@ -31,7 +31,7 @@ describe('RAG 检索分组', () => {
 
 describe('依据接线（源码级）', () => {
   const rag = read('../src/renderer/src/utils/ai/rag.js')
-  const chat = read('../src/renderer/src/utils/ai/chatSession.js')
+  const message = read('../src/renderer/src/ai/session/message.js')
   const conv = read('../src/renderer/src/utils/ai/conversation.js')
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
 
@@ -41,7 +41,7 @@ describe('依据接线（源码级）', () => {
   })
 
   it('消息带 sources，且落盘白名单/读回净化都有它', () => {
-    expect(chat).toContain('sources: Array.isArray(answer.sources)')
+    expect(message).toContain('sources: Array.isArray(answer.sources)')
     expect(conv).toContain("'sources'")
     expect(conv).toContain('sanitizeSources(out.sources)')
     expect(conv).toContain('sanitizeSources(m.sources)')

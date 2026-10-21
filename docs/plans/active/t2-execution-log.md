@@ -135,3 +135,14 @@
 - 门禁：lint / 5647 tests / typecheck / strict / verify / playwright 5 通过。
 - T2-B2 完成（casual 文本层 + writes 确认层）。
 - 下一步：T2-B3 sendMessage 管线（仍约 700 行）。
+## T2-B3 · sendMessage 消息组装拆分（part 1）
+
+- 新增 src/renderer/src/ai/session/message.js（170 行）：
+  buildAssistantMessage({ id, answer, msgWrite, writeItems, turn, routeDecision, askText, q, opts,
+  agentTrace, viaModel, agentUsed, planUsed, engineCorrections, tierGap, tierGapAction, tierGapNote, failure })。
+  只做字段拼装，不读写 store、不 await；id 由调用方自增后传入。
+- chatSession：1569 → **1422 行**；sendMessage 里的 150 行消息构造变成一次函数调用。
+- 4 个源码守卫改读 message.js（MODEL_* 常量、authority/shown、failure、sources）。
+- 门禁：lint / 5647 tests / typecheck / strict（320 文件，71 干净）/ verify / playwright 5 通过。
+- 下一步：finalize 段（tierGap 话术、planConversation、打字机、落盘、trace 收尾）继续从
+  sendMessage 抽出，目标单函数 <150 行。

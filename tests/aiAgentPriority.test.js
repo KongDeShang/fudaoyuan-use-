@@ -18,6 +18,7 @@ import path from 'node:path'
 const ROOT = path.resolve(__dirname, '..')
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 const CHAT = read('src/renderer/src/utils/ai/chatSession.js')
+const CHAT_MSG = read('src/renderer/src/ai/session/message.js')
 /**
  * 去掉注释再断言。
  *
@@ -103,13 +104,13 @@ describe('复查逮到的两个自己的 bug（回归）', () => {
   it('三句工程说明**已全部撤掉**（"像人一样说话"专项）', () => {
     // 原先它们写的是"模型写了查询语句，数字仍由本机算出"这类话 —— 摆在回答下方像免责声明。
     // 现在三条常量都是空串：数字仍然全部由本机算（铁律没变），只是不再逐条印出来。
-    expect(CHAT).toContain("const MODEL_QUERY_NOTE = ''")
-    expect(CHAT).toContain("const MODEL_AGENT_NOTE = ''")
-    expect(CHAT).toContain("const MODEL_PLAN_NOTE = ''")
-    expect(CHAT).toContain('agentUsed ? MODEL_AGENT_NOTE :')
+    expect(CHAT_MSG).toContain("const MODEL_QUERY_NOTE = ''")
+    expect(CHAT_MSG).toContain("const MODEL_AGENT_NOTE = ''")
+    expect(CHAT_MSG).toContain("const MODEL_PLAN_NOTE = ''")
+    expect(CHAT_MSG).toContain('agentUsed ? MODEL_AGENT_NOTE :')
     // 旧话术一个字都不该留下（这些是用户可见的工程说明）。
     // 先去注释：注释里**故意**留了旧话术来解释撤掉的是什么。
-    const codeOnly = CHAT.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
+    const codeOnly = CHAT_MSG.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^[ \t]*\/\/.*$/gm, '')
     for (const word of ['模型写了查询语句', '模型分多步查了本机数据', '数字仍由本机算出', '查询数字与写入校验仍由本机完成']) {
       expect(codeOnly, word).not.toContain(word)
     }

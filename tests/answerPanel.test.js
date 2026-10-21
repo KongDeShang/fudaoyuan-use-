@@ -25,6 +25,7 @@ const SESSION = '../src/renderer/src/utils/ai/chatSession.js'
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const PANEL_SRC = read(PANEL)
 const SESSION_SRC = read(SESSION)
+const MSG_SRC = read('../src/renderer/src/ai/session/message.js')
 
 const NOW = new Date('2026-10-15T10:00:00')
 
@@ -148,8 +149,8 @@ describe('② 卡片：抑制正文那一行的依据，界面真的画出来了
 
 describe('③ chatSession：每条助手消息都必须给 shown', () => {
   it('构造消息时 authority 给**全文**、shown 另开一个字段', () => {
-    expect(SESSION_SRC).toContain('authority: answer.text')
-    expect(SESSION_SRC).toMatch(/\bshown: '',/)
+    expect(MSG_SRC).toContain('authority: answer.text')
+    expect(MSG_SRC).toMatch(/\bshown: '',/)
   })
 
   it('打字机写的是 shown（写 authority 就等于排版白算）', () => {
@@ -160,10 +161,10 @@ describe('③ chatSession：每条助手消息都必须给 shown', () => {
   it('**一个都不许漏**：每个 `role: \'assistant\'` 的消息里都有 shown', () => {
     // 漏一处就是这个后果：那条气泡只剩时间戳（`v-if="msg.shown"` 为假，整块不画），
     // 而出错兜底那条恰恰是最不该消失的一句。所以这里按**构造点**逐个扫。
-    const lines = SESSION_SRC.split('\n')
+    const lines = (SESSION_SRC + '\n' + MSG_SRC).split('\n')
     const sites = []
     lines.forEach((l, i) => { if (/role: 'assistant'/.test(l)) sites.push(i) })
-    expect(sites.length, 'chatSession 里没有 assistant 消息了？').toBeGreaterThanOrEqual(2)
+    expect(sites.length, 'chatSession/message.js 里没有 assistant 消息了？').toBeGreaterThanOrEqual(2)
     for (const at of sites) {
       const block = lines.slice(at, at + 60).join('\n')
       expect(block, `第 ${at + 1} 行那条助手消息没给 shown`).toMatch(/\n\s*shown:/)
