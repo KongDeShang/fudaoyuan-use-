@@ -61,3 +61,10 @@ node scripts/visual-snapshot.mjs
 - G1：按建议 **A/B/C 全部暂缓**，保持 v2 本地优先存储；未签字，但按用户指示执行。
 - 真实进程 kill 测试：列入 backlog，不阻塞 M3。
 - GitHub Actions Windows E2E / 打包：由维护者推送分支并手动触发。
+## 7. 发布
+
+- 版本：**v2.13.0**（tag 指向源码提交 d0267d3）；
+- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.0
+- 资产 5 个：版本化安装包、blockmap、latest.yml、固定名安装包、SHA256SUMS.txt；
+- tag CI run 39613286253：verify / windows-e2e 8 条 / windows-package 全绿；
+- v2.12.0 及更早 Release 保留，差分包未删除。
