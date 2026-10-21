@@ -46,8 +46,8 @@ node scripts/visual-snapshot.mjs
 
 - GitHub Actions run 39617949813：Ubuntu verify、Windows E2E 8 条、Windows 打包全部通过（2026-10-21）；
 - G1 已于 2026-10-21 签字确认：A/B/C 暂缓，保持 v2 本地优先存储；
-- C5 的“进程被杀”以事务失败 / 缺块回滚 / 旧 meta 保留测试等价覆盖，未做真实进程 kill；
-- strict 当前 150；200 作为后续可选目标。
+- C5 的“进程被杀”已在 2026-10-22 补上真实 renderer kill：2000 行导入中断，重启后只允许 0 或完整 2000，连续 3 次通过；
+- strict 当前 151；200 作为后续可选目标。
 
 ## 5. 签字
 
@@ -58,11 +58,12 @@ node scripts/visual-snapshot.mjs
 ## 6. 后续决定
 
 - G1：已于 2026-10-21 签字，**A/B/C 全部暂缓**，保持 v2 本地优先存储。
-- 真实进程 kill 测试等优化项：见 [2026Q4 后续优化计划](2026Q4-post-m3-optimization-plan.md)。
+- 真实进程 kill 测试等优化项：见 [2026Q4 后续优化计划](2026Q4-post-m3-optimization-plan.md)，计划已于 2026-10-22 执行完成并签字。
+
 ## 7. 发布
 
-- 版本：**v2.13.3**（tag 指向源码提交 25d06f3）；
-- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.3
+- 版本：**v2.13.4**（tag 指向源码提交 ea76e24）；
+- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.4
 - 资产 5 个：版本化安装包、blockmap、latest.yml、固定名安装包、SHA256SUMS.txt；
-- tag CI run 39627437249：verify / windows-e2e 8 条 / windows-package 全绿；v2.13.2 的 39626055581 亦全绿。
-- v2.13.2 / v2.13.1 / v2.13.0 / v2.12.0 及更早 Release 保留，差分包未删除。
+- tag CI run 39634526781：verify / windows-e2e 12 条 / windows-package 全绿；
+- v2.13.3 的 39627437249、v2.13.2 的 39626055581 亦全绿；v2.13.3 / v2.13.2 / v2.13.1 / v2.13.0 / v2.12.0 及更早 Release 保留，差分包未删除。

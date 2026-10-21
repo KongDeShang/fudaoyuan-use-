@@ -179,7 +179,7 @@
 | O4 ImportDialog | 轻量 stubs 挂载，9 条断言 |
 | O5 a11y | AI / 设置 / 数据体检 / 批量导入，axe wcag2a/aa 0 critical/serious；数据体检仪表盘补 aria-label |
 | O6 首次路径 | 学生导入完成页给“看名单 / 去问 AI”；首页主行动唯一 |
-| O7 CI | Action v7；workflow_dispatch 39629255048 全绿 |
+| O7 CI | Action v7；tag run 39634526781 全绿，release 全量 12 条 E2E |
 | O8 发布 | tag workflow + RELEASE_SKIP_TAG dry-run + runbook；token 未配置时跳过 publish |
 | O9 strict 200 | 未做（可选）；当前 151 / 334 |
 | O10 性能 | 10000 条成绩：fullSave 8.2ms、dirtySave 6.3ms、load 7.7ms，基线 120% 预算 |
