@@ -63,8 +63,8 @@ node scripts/visual-snapshot.mjs
 - GitHub Actions Windows E2E / 打包：由维护者推送分支并手动触发。
 ## 7. 发布
 
-- 版本：**v2.13.0**（tag 指向源码提交 d0267d3）；
-- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.0
+- 版本：**v2.13.1**（tag 指向源码提交 6d7db09）；
+- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.13.1
 - 资产 5 个：版本化安装包、blockmap、latest.yml、固定名安装包、SHA256SUMS.txt；
-- tag CI run 39613286253：verify / windows-e2e 8 条 / windows-package 全绿；
-- v2.12.0 及更早 Release 保留，差分包未删除。
+- tag CI 重跑后应覆盖 verify / windows-e2e 8 条 / windows-package；此前 2.13.0 的 39613286253 已全绿；
+- v2.13.0 / v2.12.0 及更早 Release 保留，差分包未删除。
