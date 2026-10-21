@@ -131,6 +131,7 @@
   "src/renderer/src/utils/sidebarGroupState.js",
   "src/renderer/src/utils/startupFlow.js",
   "src/renderer/src/utils/studentCustomFields.js",
+  "src/renderer/src/utils/studentIdMigrationPrompt.js",
   "src/renderer/src/utils/studentImport.js",
   "src/renderer/src/utils/studentRelation.js",
   "src/renderer/src/utils/talksExport.js",
