@@ -83,13 +83,16 @@ export default defineConfig({
     environment: 'node',
     coverage: {
       provider: 'v8',
+      // vitest 的 root 是 src/renderer；报告统一落到仓库根 coverage/，
+      // 这样 scripts/coverage-ratchet.mjs 与 CI 只认一个位置。
+      reportsDirectory: resolve(projectRoot, 'coverage'),
       // 覆盖率只算**逻辑**，不算 .vue 与样式。理由：整天在看的是
       // "哪段判定还没被测到"，组件覆盖率本来就靠抽查界面；把 30 个 .vue
       // 一起算进来，只会让这个数掉到两成、从此没人再看它一眼。
       // 路径相对 vite 的 root（src/renderer），所以主进程要写成 ../main。
       include: ['src/**/*.js', '../main/**/*.js', '../preload/**/*.js'],
       exclude: ['src/utils/demo.js'], // 演示数据生成器，测它等于测自己造的假数据
-      reporter: ['text-summary', 'text']
+      reporter: ['text-summary', 'text', 'json-summary']
     }
   }
 })

@@ -15,7 +15,11 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const summaryPath = join(root, 'coverage', 'coverage-summary.json')
+const summaryCandidates = [
+  join(root, 'coverage', 'coverage-summary.json'),
+  join(root, 'src', 'renderer', 'coverage', 'coverage-summary.json')
+]
+const summaryPath = summaryCandidates.find((p) => existsSync(p)) || summaryCandidates[0]
 const baselinePath = join(root, 'tests', 'benchmarks', 'coverage.json')
 const UPDATE = process.argv.includes('--update')
 const METRICS = ['lines', 'statements', 'functions', 'branches']

@@ -57,8 +57,14 @@ jobs:
       - name: Strict 类型棘轮
         run: npm run typecheck:strict
 
-      - name: 单元测试
-        run: npm run test:run
+      - name: 文档一致性
+        run: npm run check:docs
+
+      - name: 单元测试 + 覆盖率
+        run: npm run test:coverage
+
+      - name: 覆盖率棘轮
+        run: npm run coverage:ratchet
 
       - name: 构建（确认产物能出来）
         run: npm run build

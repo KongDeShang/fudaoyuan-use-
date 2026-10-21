@@ -139,3 +139,10 @@ T1-A2 part 2：按“安全/配置 → 路由/档位 → 主题/布局 → AI UI
 - 现有 SettingsDataPane 已有 el-collapse（导出与模板 / 自动备份与目录 / 维护与高级）。
 - 本轮补了“使用指南”入口，未改折叠结构。
 - 仍待补：搜索命中折叠项时自动展开；错误强制展开；组件测试。
+## T1-A3 · 覆盖率棘轮（完成）
+
+- vite coverage 增加 json-summary；reportsDirectory 固定到仓库根 coverage/。
+- scripts/coverage-ratchet.mjs 兼容根 coverage/ 与 src/renderer/coverage/ 两个位置。
+- 基线 tests/benchmarks/coverage.json：lines 93.37 / statements 93.41 / functions 86.16 / branches 82.62。
+- CI：单元测试改为 test:coverage + coverage:ratchet；新增 check:docs。
+- 门禁：coverage:ratchet 通过（回落阈值 0.5 个百分点）。

@@ -1,0 +1,9 @@
+{
+  "updatedAt": "2026-10-21T04:23:54.750Z",
+  "metrics": {
+    "lines": 93.37,
+    "statements": 93.41,
+    "functions": 86.16,
+    "branches": 82.62
+  }
+}
