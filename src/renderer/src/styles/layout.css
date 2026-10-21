@@ -251,6 +251,21 @@
 }
 .collapsed .aside-footer { justify-content: center; }
 
+.aside-tool-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 32px; height: 32px; padding: 0 8px;
+  border: none; background: transparent; border-radius: var(--r-xs, 6px);
+  color: var(--sidebar-text-3, var(--text-3)); cursor: pointer;
+  font: inherit; font-size: 12px;
+}
+.aside-tool-btn:hover {
+  background: var(--sidebar-hover, rgba(255,255,255,.08));
+  color: var(--sidebar-text);
+}
+.aside-tool-btn__label { white-space: nowrap; }
+.collapsed .aside-tool-btn { padding: 0; }
+.collapsed .aside-tool-btn__label { display: none; }
+
 .collapse-btn {
   display: flex; align-items: center; justify-content: center;
   width: 32px; height: 32px; border: none; background: transparent;

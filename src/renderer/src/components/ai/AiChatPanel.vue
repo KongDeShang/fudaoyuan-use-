@@ -101,6 +101,23 @@
           <button type="button" class="chat-welcome__memory-link" @click="useMemoryHint">接着问</button>
           <button type="button" class="chat-welcome__memory-link is-quiet" @click="clearMemoryHint">不用记了</button>
         </div>
+        <div class="chat-welcome__status">
+          <span>{{ noModel ? '规则引擎在线' : llmTag.text }}</span>
+          <span class="chat-welcome__status-sep">·</span>
+          <router-link :to="{ path: '/settings', query: { tab: 'profile' } }">模型与设置</router-link>
+          <router-link to="/help">使用指南</router-link>
+        </div>
+        <div class="chat-welcome__paths" aria-label="常用入口">
+          <router-link class="chat-welcome__path" to="/students">
+            <strong>学生档案</strong><span>名单、画像、关联记录</span>
+          </router-link>
+          <router-link class="chat-welcome__path" to="/scores">
+            <strong>成绩与考勤</strong><span>班级排名、异常名单</span>
+          </router-link>
+          <router-link class="chat-welcome__path" to="/tasks">
+            <strong>待办与预警</strong><span>今天先处理哪几件</span>
+          </router-link>
+        </div>
         <div v-if="noModel" class="chat-welcome__notice">
           <el-icon><InfoFilled /></el-icon>
           <!-- J4：把"能力边界"说在前面 —— 不装模型不等于不能用（规则问答照常），
@@ -643,7 +660,7 @@ import { useAppStore } from '../../stores/appStore'
 import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
-  messages, inputText, busy, noModel, activeTruncated, generating,
+  messages, inputText, busy, noModel, activeTruncated, generating, llmTag,
   waitPhase, busySince, llmState, liveThinking, liveAnswer, liveProgress,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
@@ -1012,7 +1029,7 @@ const asks = computed(() => quickAsksFor(
 ))
 const welcomeExamples = computed(() => {
   const list = asks.value.length ? asks.value : DEFAULT_QUICK_ASKS
-  return list.slice(0, 3)
+  return list.slice(0, 6)
 })
 
 /* ── 批次 8：开场个性化 ───────────────────────────────────────
@@ -1667,6 +1684,28 @@ async function openReport (msg) {
   cursor: pointer;
 }
 .chat-welcome__proactive-dismiss:hover { color: var(--text-2); text-decoration: underline; }
+
+.chat-welcome__status {
+  display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+  margin: 0 0 14px; font-size: 12px; color: var(--text-3);
+}
+.chat-welcome__status a { color: var(--accent); text-decoration: none; }
+.chat-welcome__status a:hover { text-decoration: underline; }
+.chat-welcome__status-sep { color: var(--line-2); }
+.chat-welcome__paths {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  width: min(620px, 100%); margin: 0 auto 16px; text-align: left;
+}
+.chat-welcome__path {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--card-2); color: var(--text-2); text-decoration: none;
+  transition: border-color .15s, background .15s;
+}
+.chat-welcome__path:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.chat-welcome__path strong { font-size: 13px; color: var(--text-1); }
+.chat-welcome__path span { font-size: 12px; color: var(--text-3); }
+@media (max-width: 680px) { .chat-welcome__paths { grid-template-columns: 1fr; } }
 
 .chat-welcome__notice {
   display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
@@ -2372,7 +2411,7 @@ async function openReport (msg) {
 }
 
 /* ⑤ 空态：招呼语大一点、居中 */
-.chat-welcome { text-align: center; padding: 24px 8px; }
+.chat-welcome { text-align: center; padding: 24px 8px; margin-block: auto; }
 
 /* ⑦ 折叠的原结论：一条安静的细线，别做成第二张卡 */
 .ans-original { margin-top: 10px; }

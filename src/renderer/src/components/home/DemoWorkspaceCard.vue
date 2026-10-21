@@ -35,8 +35,8 @@
     <div class="demo-workspace-card__actions">
       <el-button
         size="small"
-        :type="demoActive ? 'warning' : 'primary'"
-        :plain="demoActive"
+        :type="demoActive ? 'warning' : 'default'"
+        plain
         :loading="demoBusy"
         @click="generate"
       >

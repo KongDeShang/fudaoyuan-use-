@@ -71,7 +71,7 @@ export const DOMAINS = {
   },
   scores: {
     label: '成绩管理', route: '/scores', collection: 'scores', askable: true,
-    words: ['成绩', '分数', '得分率', '平均分', '及格', '优秀', '不及格', '挂科', '补考', '绩点', '单科', '考试']
+    words: ['成绩', '分数', '得分率', '平均分', '及格', '优秀', '不及格', '挂科', '挂了几', '挂了多少', '补考', '绩点', '单科', '考试', '排名前', '前十', '前几']
   },
   courses: {
     label: '课程主数据', route: '/scores', collection: 'courses', askable: true,
@@ -87,7 +87,7 @@ export const DOMAINS = {
   },
   attendance: {
     label: '考勤管理', route: '/attendance', collection: 'attendance', askable: true,
-    words: ['考勤', '出勤', '出勤率', '缺勤', '旷课', '迟到', '早退']
+    words: ['考勤', '出勤', '出勤率', '缺勤', '旷课', '迟到', '早退', '没来', '未到', '谁没来']
   },
   graduate: {
     label: '毕业生就业', route: '/graduate', collection: 'graduate', askable: true,

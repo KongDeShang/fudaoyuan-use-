@@ -120,6 +120,16 @@
     <!-- 侧边栏底部 -->
     <div class="aside-footer">
       <button
+        class="aside-tool-btn"
+        type="button"
+        aria-label="设置"
+        title="设置（模型、备份、外观）"
+        @click="go('/settings')"
+      >
+        <el-icon :size="16" aria-hidden="true"><Setting /></el-icon>
+        <span v-show="!collapsed" class="aside-tool-btn__label">设置</span>
+      </button>
+      <button
         class="collapse-btn"
         :class="{ 'collapse-btn--rotated': collapsed }"
         type="button"

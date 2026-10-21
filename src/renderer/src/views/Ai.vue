@@ -9,6 +9,12 @@
     <div class="page-header">
       <h2 class="page-title">AI 助手</h2>
       <div class="header-actions">
+        <el-button size="small" plain @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
+          <el-icon><Setting /></el-icon> 模型与设置
+        </el-button>
+        <el-button size="small" plain @click="router.push('/help')">
+          <el-icon><QuestionFilled /></el-icon> 使用指南
+        </el-button>
         <AiSessionMenu />
         <!-- 会话现在会落盘（跟着 appStore 的三层持久化），所以必须给它一个出口：
              存了却清不掉，等于把"我随口问的话"永久写进本机，用户没有反悔的机会。

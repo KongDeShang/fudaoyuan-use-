@@ -12,6 +12,12 @@
            罗列一半会让人问"那另一半呢"。这里说的是这一页**管什么**。 -->
       <p class="page-sub">你是谁、用哪个模型、数据放在哪儿、现在是什么档位</p>
     </div>
+    <div class="settings-quick" aria-label="常用工具">
+      <router-link to="/health">数据体检</router-link>
+      <router-link to="/import-center">批量导入</router-link>
+      <router-link to="/models">本地模型</router-link>
+      <router-link to="/help">使用指南</router-link>
+    </div>
 
     <!-- 设置搜索（2.3.4）：输入关键词 → 列出命中的设置卡 → 点击自动切栏并滚动高亮 -->
     <div class="settings-search">
@@ -1418,6 +1424,15 @@ const profilePaneCtx = reactive({
   border-radius: 18px;
   background: var(--card);
 }
+
+.settings-quick {
+  display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px;
+}
+.settings-quick a {
+  padding: 5px 12px; border: 1px solid var(--line-2); border-radius: 999px;
+  color: var(--text-2); font-size: 12px; text-decoration: none; background: var(--card-2);
+}
+.settings-quick a:hover { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
 
 /* ===== 设置搜索（2.3.4）===== */
 .settings-search { position: relative; max-width: 420px; margin-bottom: 14px; }
