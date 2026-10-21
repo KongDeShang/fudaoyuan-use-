@@ -53,3 +53,18 @@
 - appStore.js：1412 → **996 行**（两刀共减 416 行）。
 - 门禁：npm run test:run 380 文件 / 5647 用例；npx playwright test 5 passed；strict 棘轮通过。
 - 说明：本机曾因磁盘紧张误删 resources/ocr 语言包，已从 git 恢复；不是代码问题。
+## T2-B5 · appStore 领域 slice（part 1）
+
+- 新增 src/renderer/src/stores/slices/records.js：
+  - 31 个业务集合 ref（students / attendance / ... / workSummaries）；
+  - appStore 解构后继续按原集合名返回、快照与持久化不变。
+- 新增 src/renderer/src/stores/slices/students.js：
+  - studentNameIndex / enrolledNameIndex / studentNames / classList；
+  - studentLabel / studentByName / classOf / genderOf；
+  - graduateStudents（注入 students/alumni/markDirty）。
+- appStore.js：996 → **840 行**；返回 API 保持不变（studentLabel 等改为 slice 引用）。
+- 测试替身：
+  - tests/components/helpers/mountView.js 与 allViewsMount.test.js 同时解析 appStore.js + slices/records.js；
+  - 保留显式 src 路径，静态守卫能识别，不绕过 A2 政策。
+- 门禁：npm run lint / test:run 380 文件 5647 用例 / verify / playwright 5 通过。
+- 下一步：system slice（settings/logs/conversations/drafts）、snapshot/restore slice，目标 appStore ≤250 行。

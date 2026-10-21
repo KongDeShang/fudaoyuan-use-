@@ -28,7 +28,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
  * 从源码抽之后，store 新增一个集合，这里自动跟上。
  */
 function storeDefaults () {
-  const src = fs.readFileSync(path.join(ROOT, 'src/renderer/src/stores/appStore.js'), 'utf8')
+  // T2-B5：业务集合 ref 已迁到 slices/records.js，两处一起解析。
+  // 直接写死 src 路径，静态守卫才能识别这是源码读取测试（不能靠 read() 间接藏起来）。
+  const src = fs.readFileSync(path.join(ROOT, 'src/renderer/src/stores/appStore.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'src/renderer/src/stores/slices/records.js'), 'utf8')
   const out = { studentByName: () => null }
   const pick = (init) => {
     const t = String(init).trim()
@@ -41,7 +44,11 @@ function storeDefaults () {
     if (t.startsWith('[') || t.startsWith('{')) return []   // 带初值的数组/对象，空着即可
     return null
   }
-  for (const m of src.matchAll(/const (\w+) = ref\(([^)]*)\)/g)) out[m[1]] = pick(m[2])
+  // 两种写法都认：`const x = ref([])`（appStore）与 `x: ref([])`（slices/records.js）。
+  for (const m of src.matchAll(/(?:const (\w+) = ref\(([^)]*)\)|(\w+): ref\(([^)]*)\))/g)) {
+    const name = m[1] || m[3]
+    out[name] = pick(m[2] != null ? m[2] : m[4])
+  }
   return out
 }
 const base = storeDefaults()

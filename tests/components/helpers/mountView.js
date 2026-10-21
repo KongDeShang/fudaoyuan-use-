@@ -33,7 +33,9 @@ import { vActivate } from '../../../src/renderer/src/utils/a11y'
  * 而这个助手正是被 jsdom 测试文件加载的（踩过一次）。
  */
 export function makeStoreState (overrides = {}) {
-  const src = fs.readFileSync(path.join(process.cwd(), 'src/renderer/src/stores/appStore.js'), 'utf8')
+  const read = (rel) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8')
+  // T2-B5：业务集合 ref 已迁到 slices/records.js，两处一起解析。
+  const src = read('src/renderer/src/stores/appStore.js') + '\n' + read('src/renderer/src/stores/slices/records.js')
   const base = { studentByName: () => null }
   const pick = (init) => {
     const t = String(init).trim()
@@ -46,7 +48,11 @@ export function makeStoreState (overrides = {}) {
     if (t.startsWith('[') || t.startsWith('{')) return []   // 带初值的数组/对象，空着即可
     return null
   }
-  for (const m of src.matchAll(/const (\w+) = ref\(([^)]*)\)/g)) base[m[1]] = pick(m[2])
+  // 两种写法都认：`const x = ref([])`（appStore）与 `x: ref([])`（slices/records.js）。
+  for (const m of src.matchAll(/(?:const (\w+) = ref\(([^)]*)\)|(\w+): ref\(([^)]*)\))/g)) {
+    const name = m[1] || m[3]
+    base[name] = pick(m[2] != null ? m[2] : m[4])
+  }
   Object.assign(base, overrides)
   return new Proxy(base, {
     get (t, k) { return k in t ? t[k] : () => undefined },

@@ -13,13 +13,12 @@ import { pruneLogs } from '../utils/operationLog'
 import { migrateLoadedData } from '../utils/dataMigration'
 import { undoImportMerge } from '../utils/studentImport'
 import { writeMigrationBackup, primeMigrationBackup } from '../utils/migrationBackup'
-// 班级清单的自然序（classList 用的那一条）。classList.js 不认识 store ——
-// 它的函数都收 store 当参数，所以这里引它不会形成循环依赖。
-import { sortClasses } from '../utils/classList'
 import { importPhotoBucket } from '../utils/photoStore'
 import { removeUnusedCustomFields } from '../utils/studentCustomFields'
 import { sortStudentsByNo } from '../utils/studentSort'
 import { createPersistence } from './persistence/store'
+import { createRecordSlices } from './slices/records'
+import { createStudentSlice } from './slices/students'
 
 let persistenceRef = null
 
@@ -28,120 +27,15 @@ let persistenceRef = null
  * 参考辅导员平台 DB 容器 + 矿山智工 appStore
  */
 export const useAppStore = defineStore('app', () => {
-  // ===== 学生事务 =====
-  const students = ref([])
-  const attendance = ref([])
-  const dorm = ref([])
-  const leave = ref([])
-  const pcontact = ref([])
-  const stay = ref([])
-  const discipline = ref([])
+  const {
+    students, attendance, dorm, leave, pcontact, stay, discipline,
+    warnhelp, courses, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
+    party, org, focus, psych, meeting, safety, tasks, talks, node,
+    graduate, alumni, policy, feedSources, feedItems, workSummaries
+  } = createRecordSlices()
 
-  // ===== 学业资助 =====
-  const warnhelp = ref([])
-  const courses = ref([])
-  const scores = ref([])
-  const zongce = ref([])
-  const timetable = ref([])
-  const finance = ref([])
-  const honor = ref([])
-  const comp = ref([])
-  const compAwards = ref([])
-  const compWorks = ref([])
-
-  // ===== 党团关怀 =====
-  const party = ref([])
-  const org = ref([])
-  const focus = ref([])
-  const psych = ref([])
-  const meeting = ref([])
-  const safety = ref([])
-
-  // ===== 工作管理 =====
-  const tasks = ref([])
-  const talks = ref([])
-  const node = ref([])
-
-  // ===== 工作总结历史（1.3）：生成过的月度/学期总结，可回看/复用/删除 =====
-  const workSummaries = ref([])
-
-  /**
-   * 学生姓名 → 档案 的索引（C2）。
-   *
-   * `studentByName` 原来每次 `students.value.find(...) || alumni.value.find(...)`，
-   * 而它被十几个页面在**渲染路径上**按行调用（`AvatarChip` 每个头像一次、
-   * `classOf(name)`/`genderOf(name)` 每行一次）。一个几百行、每行两个头像的表格，
-   * 一次渲染就是上千次线性扫描。
-   *
-   * 用 computed 而不是手工维护的缓存：students / alumni 变化时它会自动失效重建，
-   * 不需要每个写入口（导入、毕业归档、恢复出厂、演示数据）都记得去更新索引 ——
-   * 手工缓存的典型结局是某条路径忘了刷新，于是"某个学生的名字显示成原名"，
-   * 而且只在特定操作之后复现。索引只在两张表本身变化时重建，不是每次查询。
-   *
-   * 优先级与原来的 `find` 完全一致：先在在读生里找，找不到才查往届；
-   * 同名重复时取**表里靠前的那条**（`if (!map.has(...))` 保住"先到先得"）。
-   */
-  const studentNameIndex = computed(() => {
-    const map = new Map()
-    for (const s of students.value) if (s?.name && !map.has(s.name)) map.set(s.name, s)
-    for (const s of alumni.value) if (s?.name && !map.has(s.name)) map.set(s.name, s)
-    return map
-  })
-  /** 只看在读生的索引 —— `studentLabel` 刻意不查往届，用同一套语义单列一份 */
-  const enrolledNameIndex = computed(() => {
-    const map = new Map()
-    for (const s of students.value) if (s?.name && !map.has(s.name)) map.set(s.name, s)
-    return map
-  })
-  /**
-   * 全部姓名，**长的在前**（批次一：AI 结论正文里把姓名变成可点的链接要用它）。
-   *
-   * 从上面同一个索引派生，而不是另扫一遍名单 —— 两处各扫一遍的话，
-   * 「正文里能点的名字」和「studentByName 认识的姓名」迟早不是同一批。
-   * 长的在前是正确性要求，理由见 utils/ai/studentRefs.js 的 buildNameIndex。
-   * 单字姓名不进这里（链接错了比没有链接糟，同一处注释里有详情）。
-   */
-  const studentNames = computed(() =>
-    [...studentNameIndex.value.keys()].filter(n => n.length >= 2).sort((a, b) => b.length - a.length)
-  )
-
-  /**
-   * 全部班级名（去重、按名称排序）。
-   *
-   * 这段原来在 **14 个页面**里各抄了一份逐字相同的 `computed`
-   * （`[...new Set(store.students.map(s => s.class).filter(Boolean))].sort()`）；
-   * 同理 `classOf` 抄了 17 份、`genderOf` 抄了 4 份。抄十几遍的东西，
-   * 改一次（比如"哪些班名算有效"的规则变了）就要改十几处，漏一处就是
-   * "某个页面的班级下拉里多一个点进去空白的班"。收进 store，语义只有一个来源。
-   *
-   * 只取在读生（与各处原实现一致）：往届生的班级不进筛选项，
-   * 否则毕业归档之后筛选下拉里会冒出一批点进去没有记录的班级。
-   *
-   * 2026-10-06 换成 sortClasses（自然序）：原来是裸 `.sort()` —— **字符串排序**，
-   * 于是「计算机10班」排在「计算机2班」前面。这个下拉出现在十几个筛选区里，
-   * 每次找班级都要在错位的顺序里翻。
-   */
-  const classList = computed(() =>
-    sortClasses([...new Set(students.value.map(s => s.class).filter(Boolean))])
-  )
-
-  // ===== 就业资料 =====
-  const graduate = ref([])
-  // 往届毕业生档案（毕业归档：从 students 移入，按届别组织）
-  const alumni = ref([])
-  const policy = ref([])
-  // 信息采集源（批次八 · 10a）：用户自己配的规则（列表页地址 + 选择器 + 编码）。
-  // **默认一条都没有** —— 计划里那句"选择性安装：默认不装任何源"就是靠这个成立的：
-  // 不预置任何 URL，也就不会有一个"一装就失败"的内置源在列表里躺着。
-  const feedSources = ref([])
-  // 采集到的新条目（批次八 · 10b）。一条 = 某次检查里**第一次**见到的标题+日期，
-  // 以及用户对它做过什么（status）。已经见过的条目不在这里重复出现 ——
-  // 「同一页面重复抓取不产生重复提醒」就落在这里，而不是靠界面去过滤。
-  //
-  // 与 feedSources 分两张表：源是**配置**（用户手写、条数少、永远留着），
-  // 条目是**流水**（自动产生、会堆积、用户可以归档/忽略）。合成一张的话，
-  // "删掉这条源"与"这条源曾抓到过哪些通知"就没法各管各的了。
-  const feedItems = ref([])
+  const studentSlice = createStudentSlice({ students, alumni, markDirty })
+  const { studentNames, classList } = studentSlice
 
   // ===== 系统 =====
   /**
@@ -877,39 +771,10 @@ const settings = ref({})
     markDirty, flushNow, saveNow, initStore,
     getSnapshot, restoreFromSnapshot, addLog, restoreDeleted, restoreImport, destroyStorage,
 
-    /**
-     * 学生姓名统一标识：姓名 · 班级 · 性别（查不到学生时只显示原名）
-     */
-    studentLabel(name) {
-      if (!name) return ''
-      const s = enrolledNameIndex.value.get(name)
-      if (!s) return name
-      return [s.name, s.class, s.gender].filter(Boolean).join(' · ')
-    },
-    /**
-     * 按姓名查学生档案（找不到返回 null）
-     *
-     * 走索引后是 O(1)。查询语义没变：在读生优先，其次往届。
-     */
-    studentByName(name) {
-      if (!name) return null
-      return studentNameIndex.value.get(name) || null
-    },
-    /**
-     * 姓名 → 班级 / 性别（查不到、或没填，一律返回空串）。
-     *
-     * 这两个原来在 17 个 / 4 个页面里各自抄了一份逐字相同的本地函数
-     * （`store.studentByName(name)?.class || ''`），走的是上边同一个索引。
-     * 收进 store 后语义只有一个来源，调用方也少一层 `?.`。
-     */
-    classOf(name) {
-      if (!name) return ''
-      return studentNameIndex.value.get(name)?.class || ''
-    },
-    genderOf(name) {
-      if (!name) return ''
-      return studentNameIndex.value.get(name)?.gender || ''
-    },
+    studentLabel: studentSlice.studentLabel,
+    studentByName: studentSlice.studentByName,
+    classOf: studentSlice.classOf,
+    genderOf: studentSlice.genderOf,
     /**
      * 跨页面打开学生档案：其他模块点击学生姓名时调用，
      * 学生档案页 watch 到 profileRequest 后自动打开对应档案抽屉。
@@ -958,33 +823,9 @@ const settings = ref({})
       return initStore()
     },
 
-    /**
-     * 毕业归档：把选定班级的学生档案从在校生移入往届毕业生（alumni），
-     * 按届别标记（如 2026届）。关联数据（成绩/荣誉/宿舍等）按学生姓名
-     * 自动关联，不随移动；alumni 中的学生仍可通过 studentByName 解析。
-     * @param {string[]} classNames 班级名列表
-     * @param {string} batchLabel 届别标签（如 "2026届"）
-     * @returns {number} 移动的学生人数
-     */
-    graduateStudents(classNames, batchLabel) {
-      const set = new Set(classNames.filter(Boolean))
-      if (!set.size) return 0
-      const moving = students.value.filter(s => set.has(s.class))
-      if (!moving.length) return 0
-      const ids = new Set(moving.map(s => s.id))
-      students.value = students.value.filter(s => !ids.has(s.id))
-      const now = new Date().toISOString().slice(0, 10)
-      moving.forEach(s => {
-        alumni.value.push({ ...s, status: '毕业', graduateBatch: batchLabel || '往届', graduatedAt: now })
-      })
-      markDirty('students')
-      markDirty('alumni')
-      return moving.length
-    }
+    graduateStudents: studentSlice.graduateStudents
   }
 })
-
-// ===== 持久化层（三级降级：IndexedDB → localStorage → 内存） =====
 
 /**
  * 测试钩子：影子库是 persistence 闭包里的状态，用例之间需要重置。
