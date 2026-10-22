@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { launchApp } from './fixtures/app'
 
-test('设置搜索命中折叠项时自动展开', async () => {
+test('设置搜索命中分区并切到对应页', async () => {
   const ctx = await launchApp()
   const page = ctx.page
   try {
@@ -11,11 +11,11 @@ test('设置搜索命中折叠项时自动展开', async () => {
 
     const search = page.getByPlaceholder(/搜索设置项/)
     await search.fill('恢复出厂')
-    const hit = page.locator('.settings-search__item', { hasText: '高级维护' })
+    const hit = page.locator('.settings-search__item', { hasText: '支持' })
     await expect(hit).toBeVisible()
     await hit.click()
 
-    await expect(page.getByRole('button', { name: '恢复出厂' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '恢复出厂设置' })).toBeVisible()
   } finally {
     await ctx.close()
   }

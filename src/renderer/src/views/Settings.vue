@@ -12,7 +12,7 @@
           <el-input
             v-model="settingsQuery"
             clearable
-            placeholder="搜索设置项，如：备份、模型、邮箱…"
+            placeholder="搜索设置项，如：备份、模型"
             aria-label="搜索设置项"
             class="settings-search__input"
           >
@@ -72,6 +72,7 @@
           <span>界面锁只保护本机访问，不改变数据存储位置。</span>
         </div>
         <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
+        <NetPanel />
       </section>
 
       <section v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" role="tabpanel" :aria-labelledby="'settings-tab-btn-ai'" class="settings-pane">
@@ -84,35 +85,22 @@
 
       <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" role="tabpanel" :aria-labelledby="'settings-tab-btn-data'" class="settings-pane">
         <div class="settings-section-heading">
-          <h3>数据与备份</h3>
-          <span>备份、恢复、导出和本机数据位置都集中在这里。</span>
+          <h3>数据</h3>
+          <span>备份、恢复、存储位置与数据健康。</span>
         </div>
-        <SettingsDataPane
-          :ctx="dataPaneCtx"
-          @update:demo-mode="demoMode = $event"
-          @update:logs-retention-days="logsRetentionDays = $event"
-        />
+        <SettingsDataPane :ctx="dataPaneCtx" />
       </section>
 
       <section v-show="activeSettingsTab === 'support'" id="settings-tab-support" role="tabpanel" :aria-labelledby="'settings-tab-btn-support'" class="settings-pane">
         <div class="settings-section-heading">
-          <h3>支持与关于本程序</h3>
-          <span>数据体检、更新、授权、帮助反馈和开发者信息。</span>
+          <h3>关于</h3>
+          <span>授权、诊断、使用指南、软件更新与开发者信息。</span>
         </div>
-        <DataCheckPanel collapsed />
         <SettingsAboutPane :ctx="aboutPaneCtx" />
       </section>
       </div>
     </div>
 
-    <!-- 意见反馈（批次四 · 4B）：正文拼装与校验都在 utils/feedback.js 里 -->
-    <FeedbackDialog
-      v-model:visible="feedbackVisible"
-      :app-info="feedbackAppInfo"
-      :email="feedbackEmail"
-      :on-save-package="saveFeedbackPackage"
-      @update:email="saveFeedbackEmail"
-    />
   </div>
 </template>
 
@@ -127,6 +115,7 @@ import { demoModeOn } from '../utils/demoMask'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '../components/common/PageHeader.vue'
+import NetPanel from '../components/settings/NetPanel.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { exportBackupFlow, importBackupFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
@@ -139,11 +128,8 @@ import { relativeTime, TERM_OPTIONS } from '../utils/dates'
 import { termOptions } from '../utils/term'
 import { APP_VERSION, LANDING_URL } from '../utils/version'
 import { LOG_RETENTION_DEFAULT, pruneLogs } from '../utils/operationLog'
-import { DEFAULT_FEEDBACK_EMAIL } from '../utils/feedback'
-import { dataStatsOf, buildDiagnosticsPayload } from '../utils/diagnosticsExport'
-import { exportDiagnosticPackage } from '../utils/ebridge'
+import { dataStatsOf } from '../utils/diagnosticsExport'
 import { useTierStore } from '../features/tierStore'
-import FeedbackDialog from '../components/feedback/FeedbackDialog.vue'
 import { managedClasses, classInfoOf, classInfoPatch, toClassNameList } from '../utils/classList'
 // 批次六：「本地模型」「数据体检」从侧边栏搬进设置页（批次九并栏后分别在
 // 第 2 栏「模型与联网」与第 3 栏「数据与备份」）。
@@ -154,7 +140,6 @@ import SettingsAiPane from '../components/settings/SettingsAiPane.vue'
 import SettingsDataPane from '../components/settings/SettingsDataPane.vue'
 import SettingsAboutPane from '../components/settings/SettingsAboutPane.vue'
 import SettingsProfilePane from '../components/settings/SettingsProfilePane.vue'
-import DataCheckPanel from '../components/settings/DataCheckPanel.vue'
 import { ensureNet } from '../utils/netAccess'
 import {
   updateState,
@@ -185,8 +170,8 @@ const SETTINGS_TABS = [
   { key: 'profile', label: '个人资料与班级', icon: 'User' },
   { key: 'security', label: '安全与隐私', icon: 'Lock' },
   { key: 'ai', label: 'AI 与模型', icon: 'Cpu' },
-  { key: 'data', label: '数据与备份', icon: 'FolderOpened' },
-  { key: 'support', label: '支持与关于', icon: 'QuestionFilled' }
+  { key: 'data', label: '数据', icon: 'FolderOpened' },
+  { key: 'support', label: '关于', icon: 'QuestionFilled' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
@@ -196,15 +181,15 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-class', tab: 'profile', title: '班级概览', kw: '班级 班级档案 名单 学生 人数' },
   { key: 'sec-semester', tab: 'profile', title: '学期与摸排', kw: '学期 摸排 心理 开学 日期 时间 周次' },
   { key: 'sec-lock', tab: 'security', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
-  { key: 'sec-models', tab: 'ai', title: '模型与联网', kw: '模型 本地模型 AI 联网 网络 下载 连接' },
-  { key: 'sec-backup', tab: 'data', title: '换机与备份', kw: '备份 换机 导出 导入 恢复 存档' },
-  { key: 'sec-export', tab: 'data', title: '导出与迁移', kw: '导出 加密 模板 演示模式 运行报告' },
-  { key: 'sec-autobackup', tab: 'data', title: '自动备份', kw: '自动备份 目录 立即备份 备份目录' },
-  { key: 'sec-maintenance', tab: 'data', title: '高级维护', kw: '恢复出厂 操作日志 保留 数据条数 维护 高级' },
-  { key: 'sec-storage', tab: 'data', title: '存储位置', kw: '存储 空间 清理 数据 体积' },
+  { key: 'sec-models', tab: 'ai', title: '本地模型', kw: '模型 本地模型 AI 下载 连接' },
+  { key: 'sec-backup', tab: 'data', title: '备份与恢复', kw: '备份 换机 导出 导入 恢复 存档' },
+  { key: 'sec-storage', tab: 'data', title: '数据存储位置', kw: '存储 空间 清理 数据 体积' },
+  { key: 'sec-health', tab: 'data', title: '数据健康', kw: '数据体检 重复 学生 缺失 质量' },
   { key: 'sec-license', tab: 'support', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
-  { key: 'sec-help', tab: 'support', title: '支持与诊断', kw: '帮助 反馈 意见 邮箱 诊断 环境 错误' },
-  { key: 'sec-update', tab: 'support', title: '软件更新', kw: '关于 版本 更新 开发者 学校 学院 版权 详细信息 诊断' }
+  { key: 'sec-support', tab: 'support', title: '支持', kw: '帮助 反馈 诊断 环境 错误 微信 邮箱 开发者 恢复出厂' },
+  { key: 'sec-guide', tab: 'support', title: '使用指南', kw: '指南 帮助 教程 导入 谈话 备份' },
+  { key: 'sec-update', tab: 'support', title: '软件更新', kw: '关于 版本 更新 检查更新' },
+  { key: 'sec-details', tab: 'support', title: '详情', kw: '版本 开发者 版权 信息' }
 ]
 const settingsQuery = ref('')
 const filteredSections = computed(() => {
@@ -276,15 +261,11 @@ function selectSettingsTab(key) {
     delete query.section
     router.replace({ query })
   }
-  nextTick(() => document.querySelector('.settings-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 }
 // 地址栏里的 tab 变了（含页内自己 push）就跟着切。
 // 单列设置不再隐藏其他分区，地址栏只负责把页面滚到对应分区。
-function scrollToSettingsTab(raw, behavior = 'smooth') {
-  const tab = normalizeTab(raw)
-  nextTick(() => {
-    document.getElementById(`settings-tab-${tab}`)?.scrollIntoView({ behavior, block: 'start' })
-  })
+function scrollToSettingsTab(raw) {
+  activeSettingsTab.value = normalizeTab(raw)
 }
 function focusSection(key) {
   const section = SETTINGS_SECTIONS.find(s => s.key === key)
@@ -699,7 +680,6 @@ onMounted(async () => {
       psychPeriod: saved.psychPeriod || 'month'
     })
     logsRetentionDays.value = Number(saved.logsRetentionDays) || LOG_RETENTION_DEFAULT
-    feedbackEmail.value = String(saved.feedbackEmail || DEFAULT_FEEDBACK_EMAIL)
   }
   appVersion.value = await getAppVersion()
   // 默认备份目录由主进程决定（userData/backups），要问一次才显示得出来。
@@ -1211,44 +1191,6 @@ async function exportDiagnosticsInfo() {
   }
 }
 
-/* ── 帮助与反馈（批次四 · 4B / 4C） ─────────────────────────────── */
-
-const feedbackVisible = ref(false)
-const feedbackEmail = ref(DEFAULT_FEEDBACK_EMAIL)
-
-function saveFeedbackEmailDirect() {
-  const email = String(feedbackEmail.value || '').trim()
-  feedbackEmail.value = email
-  store.settings = { ...store.settings, feedbackEmail: email }
-  store.markDirty('settings')
-  ElMessage.success(email ? '接收邮箱已保存' : '已清空接收邮箱（反馈无法直发）')
-}
-
-/* ── AI 回答反馈记录（2.3.1） ──────────────────────────────────── */
-
-const feedbackList = computed(() => {
-  const list = Array.isArray(store.settings.feedbackList) ? store.settings.feedbackList : []
-  return list.slice().reverse()
-})
-
-function removeFeedback(f) {
-  const list = Array.isArray(store.settings.feedbackList) ? store.settings.feedbackList : []
-  store.settings = {
-    ...store.settings,
-    feedbackList: list.filter(x => !(String(x.id) === String(f.id) && x.time === f.time))
-  }
-  store.markDirty('settings')
-  ElMessage.success('已撤回这条标记')
-}
-
-async function copyFeedbackJson() {
-  try {
-    await navigator.clipboard.writeText(JSON.stringify(feedbackList.value, null, 2))
-    ElMessage.success('已复制 JSON，可粘贴给开发者做回归用例')
-  } catch (e) {
-    ElMessage.error(`复制失败：${(e && e.message) || e}`)
-  }
-}
 
 /** 隐藏入口：连点版本号 5 次解锁。解锁状态只存在内存里（重开又藏起来） */
 const advancedUnlocked = ref(false)
@@ -1263,61 +1205,10 @@ function tapVersion() {
   }
 }
 
-/** 反馈对话框里自动填的那一段环境信息（都是应用自己知道的，不让用户手打） */
-const feedbackAppInfo = computed(() => ({
-  应用版本: `v${appVersion.value}`,
-  档位: tierStore.tierLabel,
-  运行环境: isElectronMode ? 'Electron 桌面端' : '浏览器',
-  当前页面: route.path
-}))
-
-async function copyEnvInfo() {
-  const info = {
-    ...feedbackAppInfo.value,
-    数据位置: storagePathText.value || '读取中',
-    存储状态: storageStatus.value || '未知'
-  }
-  const text = Object.entries(info).map(([k, v]) => `${k}：${v}`).join('\n')
-  try {
-    await navigator.clipboard.writeText(text)
-    ElMessage.success('环境信息已复制')
-  } catch {
-    ElMessage.error('复制失败，请手动选择环境信息')
-  }
-}
-
-function openFeedback() {
-  feedbackVisible.value = true
-}
-
-/**
- * 反馈对话框里的邮箱改完写回设置（批次六：输入框从设置页搬进了对话框）。
- * 这里同时更新本地的 feedbackEmail —— 它既是对话框 :email 的来源，
- * 也是"值没变就别吭声"的比较对象；只写 store 的话，下次打开对话框
- * 会拿旧 prop 把用户刚填的地址覆盖回去。
- */
-function saveFeedbackEmail(v) {
-  const email = String(v || '').trim()
-  if (email === feedbackEmail.value) return
-  feedbackEmail.value = email
-  store.settings = { ...store.settings, feedbackEmail: email }
-  store.markDirty('settings')
-  ElMessage.success(email ? '接收邮箱已保存' : '已清空接收邮箱（只能用「保存反馈包」）')
-}
 
 
-/** 反馈对话框的「保存反馈包」（4B 的备选通道）：反馈 + 截图 + 诊断信息一个 zip */
-async function saveFeedbackPackage({ text, screenshots, includeDiagnostics }) {
-  const r = await exportDiagnosticPackage(buildDiagnosticsPayload({
-    store,
-    routePath: route.path,
-    tierLabel: tierStore.tierLabel,
-    activated: tierStore.activated,
-    feedback: { text, screenshots, includeDiagnostics: includeDiagnostics !== false }
-  }))
-  if (r?.ok) await openPath(r.dir)
-  return r
-}
+
+
 
 async function factoryReset() {
   // 先把"会清什么 / 会留什么"从主进程取回来（清单本体在 appIpc，界面只显示）——
@@ -1413,7 +1304,6 @@ const dataPaneCtx = reactive({
   exportEncryptedData,
   downloadTemplate,
   exportDiagnosticsInfo,
-  copyEnvInfo,
   runBackupNow,
   chooseBackupDir,
   resetBackupDir,
@@ -1432,7 +1322,6 @@ const dataPaneCtx = reactive({
  */
 const aboutPaneCtx = reactive({
   appVersion,
-  copyEnvInfo,
   isElectronMode,
   licenseBadgeClass,
   licenseBadgeText,
@@ -1445,8 +1334,7 @@ const aboutPaneCtx = reactive({
   licenseError,
   licenseActivating,
   submitLicense,
-  feedbackEmail,
-  openFeedback,
+  factoryReset,
   updateS,
   updateStatusType,
   updateStatusLabel,
@@ -1460,11 +1348,7 @@ const aboutPaneCtx = reactive({
   changeStrategy,
   strategyHint,
   advancedUnlocked,
-  feedbackList,
-  tapVersion,
-  saveFeedbackEmailDirect,
-  removeFeedback,
-  copyFeedbackJson
+  tapVersion
 })
 
 /**
@@ -1611,7 +1495,7 @@ const profilePaneCtx = reactive({
   flex-direction: column;
 }
 /* 卡片退成“分区”：单块内容画布内只用标题、细线和留白组织。 */
-.settings-content :deep(.settings-card) {
+.settings-content :deep(.settings-card) { scroll-margin-top: 132px;
   margin: 0;
   border: 0;
   border-radius: 0;

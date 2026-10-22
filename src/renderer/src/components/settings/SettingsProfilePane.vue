@@ -78,15 +78,34 @@
             这里登记的班级会出现在首页和全站的班级筛选里；从学生名单带进来的班名会自动出现在这里。
           </p>
 
-          <div class="class-summary">
-            <span v-if="classRows.length">班级、名单和档案统一在管理面板中维护。</span>
-            <span v-else>还没有班级，可以从这里添加或导入学生名单。</span>
-            <div class="class-summary__actions">
-              <el-button @click="openClassDrawer(false)">管理全部班级</el-button>
-              <el-button type="primary" @click="openClassDrawer(true)">
-                <el-icon><Plus /></el-icon> 添加班级
+          <div class="class-banners">
+            <div v-for="c in classRows" :key="c.className" class="class-banner">
+              <div class="class-banner__main">
+                <span class="class-banner__name">{{ c.className }}</span>
+                <span v-if="!c.registered" class="class-banner__tag">未登记</span>
+              </div>
+              <span class="class-banner__count">{{ c.total }} 人</span>
+              <el-button link type="primary" size="small" @click="openClassInfo(c)">
+                {{ c.registered ? '档案' : '登记' }}
+              </el-button>
+              <el-button v-if="c.registered" link type="info" size="small" @click="unregisterClass(c.className)">
+                取消登记
               </el-button>
             </div>
+            <div v-if="!classRows.length" class="class-banner class-banner--empty">
+              暂无班级，先在下面添加，或从学生名单导入。
+            </div>
+          </div>
+
+          <div class="class-add-inline">
+            <el-input
+              v-model="newClassName"
+              placeholder="班名，如 2024级计算机1班"
+              maxlength="40"
+              class="class-add__input"
+              @keyup.enter="addClass"
+            />
+            <el-button type="primary" @click="addClass">添加班级</el-button>
           </div>
 
           <!-- 班级档案：备注 / 标签。成员**不在**这里维护 ——
@@ -117,48 +136,6 @@
             </template>
           </el-dialog>
 
-          <el-drawer v-model="classListOpen" title="班级管理" size="440px" append-to-body>
-            <el-input
-              v-model="classQuery"
-              clearable
-              placeholder="搜索班级名称"
-              aria-label="搜索班级名称"
-              class="class-drawer__search"
-            >
-              <template #prefix><el-icon><Search /></el-icon></template>
-            </el-input>
-            <div class="class-add class-add--drawer">
-              <el-input
-                ref="classAddInputEl"
-                v-model="newClassName"
-                placeholder="班名，如 2024级计算机1班"
-                maxlength="40"
-                class="class-add__input"
-                @keyup.enter="addClass"
-              />
-              <el-button type="primary" @click="addClass">添加</el-button>
-            </div>
-            <div class="class-drawer__list">
-              <div v-for="c in drawerClassRows" :key="c.className" class="class-drawer__row">
-                <div class="class-drawer__main">
-                  <span class="class-row__name">{{ c.className }}</span>
-                  <span v-if="!c.registered" class="class-row__tag">未登记</span>
-                </div>
-                <span class="class-row__count">{{ c.total }} 人</span>
-                <el-button link type="primary" size="small" @click="openClassInfo(c)">
-                  {{ c.registered ? '档案' : '登记' }}
-                </el-button>
-                <el-button
-                  v-if="c.registered"
-                  link
-                  type="info"
-                  size="small"
-                  @click="unregisterClass(c.className)"
-                >取消登记</el-button>
-              </div>
-              <div v-if="!drawerClassRows.length" class="class-rows__empty">没有匹配的班级</div>
-            </div>
-          </el-drawer>
         </el-card>
 
         <el-card v-if="section !== 'lock'" id="sec-semester" shadow="never" class="settings-card">
@@ -213,46 +190,46 @@
           <template #header>
             <div class="card-head">
               <span class="card-title">界面锁</span>
-              <span class="card-badge">{{ lockState.pinSet ? '已开启' : '未开启' }}</span>
+              <span class="card-badge" :class="{ 'card-badge--on': lockState.pinSet }">{{ lockState.pinSet ? '已开启' : '未开启' }}</span>
             </div>
           </template>
 
-          <p class="form-readonly" style="display:block; line-height:1.7">
-            启动、唤醒或离开电脑后要求输入 4~6 位 PIN。它只挡住顺手打开电脑的人，
-            不加密数据；忘记 PIN 时，可用签发时留下的找回码解除。
-          </p>
+          <div class="lock-hero" :class="{ 'is-on': lockState.pinSet }">
+            <div class="lock-hero__icon"><el-icon><Lock /></el-icon></div>
+            <div class="lock-hero__copy">
+              <strong>{{ lockState.pinSet ? '界面锁已开启' : '界面锁未开启' }}</strong>
+              <span>启动、唤醒或离开电脑后要求输入 4~6 位 PIN。它只挡住顺手打开电脑的人，不加密数据；忘记 PIN 时可用找回码解除。</span>
+            </div>
+            <el-button v-if="!lockState.pinSet" type="primary" @click="openLockForm('set')">启用界面锁</el-button>
+          </div>
 
-          <!-- 自动上锁（J2）：策略存主进程 lock.json，触发判定在 main/startup/lockTriggers.js；
-               没设 PIN 时不显示（策略此时无意义） -->
           <template v-if="lockState.pinSet">
-            <div class="pref-row">
-              <span class="pref-row__label">启动时要求解锁</span>
-              <el-switch v-model="lockPolicy.startupLock" aria-label="启动时要求解锁" @change="saveLockPolicy" />
-            </div>
-            <div class="pref-row">
-              <span class="pref-row__label">休眠 / 唤醒后锁定</span>
-              <el-switch v-model="lockPolicy.lockOnResume" aria-label="休眠或唤醒后锁定" @change="saveLockPolicy" />
-            </div>
-            <div class="pref-row">
-              <span class="pref-row__label">离开后自动锁定</span>
-              <el-select v-model="lockPolicy.idleMinutes" style="width: 130px" @change="saveLockPolicy">
-                <el-option :value="0" label="关闭" />
-                <el-option :value="5" label="5 分钟" />
-                <el-option :value="10" label="10 分钟" />
-                <el-option :value="15" label="15 分钟" />
-                <el-option :value="30" label="30 分钟" />
-              </el-select>
+            <div class="lock-settings">
+              <div class="lock-settings__title">自动上锁</div>
+              <div class="pref-row">
+                <span class="pref-row__label">启动时要求解锁</span>
+                <el-switch v-model="lockPolicy.startupLock" aria-label="启动时要求解锁" @change="saveLockPolicy" />
+              </div>
+              <div class="pref-row">
+                <span class="pref-row__label">休眠 / 唤醒后锁定</span>
+                <el-switch v-model="lockPolicy.lockOnResume" aria-label="休眠或唤醒后锁定" @change="saveLockPolicy" />
+              </div>
+              <div class="pref-row">
+                <span class="pref-row__label">离开后自动锁定</span>
+                <el-select v-model="lockPolicy.idleMinutes" style="width: 130px" @change="saveLockPolicy">
+                  <el-option :value="0" label="关闭" />
+                  <el-option :value="5" label="5 分钟" />
+                  <el-option :value="10" label="10 分钟" />
+                  <el-option :value="15" label="15 分钟" />
+                  <el-option :value="30" label="30 分钟" />
+                </el-select>
+              </div>
             </div>
           </template>
 
-          <div class="lock-actions-row">
-            <el-button v-if="!lockState.pinSet" type="primary" @click="openLockForm('set')">
-              启用界面锁
-            </el-button>
-            <template v-else>
+          <div v-if="lockState.pinSet" class="lock-actions-row">
               <el-button @click="openLockForm('change')">修改 PIN</el-button>
               <el-button @click="openLockForm('clear')">关闭界面锁</el-button>
-            </template>
             <el-popover
               v-model:visible="lockNameOpen"
               placement="top-end"
@@ -380,27 +357,10 @@ const {
 } = toRefs(props.ctx)
 
 const classCardEl = ref(null)
-const classListOpen = ref(false)
 const lockNameOpen = ref(false)
-const classQuery = ref('')
-const classAddInputEl = ref(null)
 const studentTotal = computed(() =>
   classRows.value.reduce((sum, c) => sum + (Number(c.total) || 0), 0)
 )
-const drawerClassRows = computed(() => {
-  const q = String(classQuery.value || '').trim().toLowerCase()
-  if (!q) return classRows.value
-  return classRows.value.filter(c => String(c.className || '').toLowerCase().includes(q))
-})
-function openClassDrawer(focusAdd = false) {
-  classListOpen.value = true
-  if (focusAdd) {
-    nextTick(() => {
-      const el = classAddInputEl.value
-      if (el && typeof el.focus === 'function') el.focus()
-    })
-  }
-}
 function commitLockName() {
   saveLockName.value()
   lockNameOpen.value = false
@@ -542,4 +502,39 @@ async function focusClassCard() {
 }
 .lock-issued p { margin: 0 0 4px; font-size: 12.5px; color: var(--text-2); }
 .lock-issued p:last-child { margin-bottom: 0; }
+.card-badge--on { color: var(--ok); background: var(--ok-soft, var(--accent-soft)); }
+.lock-hero {
+  display: flex; align-items: center; gap: 14px;
+  padding: 16px; margin-bottom: 14px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: linear-gradient(135deg, var(--card-2), var(--card));
+}
+.lock-hero.is-on { border-color: var(--accent-line); background: linear-gradient(135deg, var(--accent-soft), var(--card)); }
+.lock-hero__icon {
+  width: 42px; height: 42px; border-radius: 12px;
+  display: grid; place-items: center; flex: none;
+  background: var(--card); color: var(--text-3); border: 1px solid var(--line);
+}
+.lock-hero.is-on .lock-hero__icon { color: var(--accent-ink); border-color: var(--accent-line); }
+.lock-hero__copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.lock-hero__copy strong { font-size: 14px; color: var(--text-1); }
+.lock-hero__copy span { font-size: 12px; color: var(--text-3); line-height: 1.6; }
+.lock-settings {
+  margin-bottom: 14px; padding: 4px 14px;
+  border: 1px solid var(--line-2); border-radius: 12px; background: var(--card-2);
+}
+.lock-settings__title { padding: 10px 0 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; color: var(--text-3); }
+.class-banners { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
+.class-banner {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--card-2); font-size: 12.5px;
+}
+.class-banner__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.class-banner__name { color: var(--text-1); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.class-banner__tag { font-size: 11px; color: var(--warn-ink); background: var(--warn-soft); border-radius: 99px; padding: 1px 7px; }
+.class-banner__count { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.class-banner--empty { color: var(--text-3); justify-content: center; border-style: dashed; background: transparent; }
+.class-add-inline { display: flex; gap: 8px; align-items: center; }
+.class-add-inline .class-add__input { max-width: 320px; }
 </style>

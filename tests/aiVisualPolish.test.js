@@ -63,13 +63,6 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(reason).not.toContain('换个问法')
   })
 
-  it('设置保存后标注立即生效，并给 5 秒撤销', () => {
-    const settings = read('../src/renderer/src/components/settings/SettingsAiPane.vue')
-    expect(settings).toContain('保存后立即生效')
-    expect(settings).toContain('applyUndo')
-    expect(settings).toContain('5000')
-  })
-
   it('会话支持重命名，且只有一个状态源', () => {
     const menu = read('../src/renderer/src/components/ai/AiSessionMenu.vue')
     const persistence = read('../src/renderer/src/ai/session/persistence.js')
@@ -109,12 +102,10 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(guardStyle('先歇口气 😀 🌙', { maxEmoji: 1 }).text).toBe('先歇口气 🌙')
   })
 
-  it('设置页提供关闭 / 轻量 / 适中三档', () => {
+  it('设置页只保留模型管理，不再堆表达密度档位', () => {
     const settings = read('../src/renderer/src/components/settings/SettingsAiPane.vue')
-    expect(settings).toContain('AI 表达密度')
-    expect(settings).toContain('value="off"')
-    expect(settings).toContain('value="light"')
-    expect(settings).toContain('value="medium"')
-    expect(settings).toContain('功能图标始终保留')
+    expect(settings).toContain('<ModelPanel')
+    expect(settings).not.toContain('AI 表达密度')
+    expect(settings).not.toContain('value="light"')
   })
 })

@@ -220,6 +220,9 @@ describe('AiChatPanel：输入区与状态闭环', () => {
     await w.vm.$nextTick()
     expect(w.find('.ans-next').exists()).toBe(false)
     expect(w.find('.ans-tier-hint').exists()).toBe(false)
+    expect(w.text()).not.toContain('这次等得有点久')
+    expect(w.text()).not.toContain('模型分析先停下了')
+    expect(w.find('.ans-retry-icon[aria-label="再试一次"]').exists()).toBe(true)
   })
 
   it('不可重试的失败不再印“下一步：换个问法”', async () => {

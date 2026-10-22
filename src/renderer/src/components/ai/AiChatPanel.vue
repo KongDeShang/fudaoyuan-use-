@@ -429,29 +429,47 @@
           <div v-if="msg.note && !msg.failure" class="chat-msg__note">
             <el-icon><InfoFilled /></el-icon>{{ msg.note }}
           </div>
-          <div v-if="msg.failure" class="ans-failure">
-            <el-icon><InfoFilled /></el-icon>
-            <template v-if="msg.failure.draft">
-              <!-- 空回答不原样重发：把原问题预填回输入框，用户改一句再发。 -->
-              <span class="ans-failure__detail">{{ msg.failure.detail }}</span>
-              <el-button
-                v-if="msg.failure.actionLabel"
-                link
-                size="small"
-                :disabled="busy"
-                @click="draftRetry(msg)"
-              >{{ msg.failure.actionLabel }}</el-button>
-            </template>
-            <template v-else>
-              <span class="ans-failure__title">{{ msg.failure.title }}</span>
-              <span class="ans-failure__detail">{{ msg.failure.detail }}</span>
-              <el-button
-                v-if="msg.failure.retryable"
-                link
-                size="small"
+          <div
+            v-if="msg.failure"
+            class="ans-failure"
+            :class="{ 'ans-failure--compact': msg.failure.code === 'TIMEOUT' }"
+          >
+            <template v-if="msg.failure.code === 'TIMEOUT'">
+              <button
+                type="button"
+                class="ans-retry-icon"
+                :aria-label="msg.failure.actionLabel || '重试'"
+                :title="msg.failure.actionLabel || '重试'"
                 :disabled="busy"
                 @click="retryMessage(msg)"
-              >{{ msg.failure.actionLabel || '重试' }}</el-button>
+              >
+                <el-icon><RefreshRight /></el-icon>
+              </button>
+            </template>
+            <template v-else>
+              <el-icon><InfoFilled /></el-icon>
+              <template v-if="msg.failure.draft">
+                <!-- 空回答不原样重发：把原问题预填回输入框，用户改一句再发。 -->
+                <span class="ans-failure__detail">{{ msg.failure.detail }}</span>
+                <el-button
+                  v-if="msg.failure.actionLabel"
+                  link
+                  size="small"
+                  :disabled="busy"
+                  @click="draftRetry(msg)"
+                >{{ msg.failure.actionLabel }}</el-button>
+              </template>
+              <template v-else>
+                <span class="ans-failure__title">{{ msg.failure.title }}</span>
+                <span class="ans-failure__detail">{{ msg.failure.detail }}</span>
+                <el-button
+                  v-if="msg.failure.retryable"
+                  link
+                  size="small"
+                  :disabled="busy"
+                  @click="retryMessage(msg)"
+                >{{ msg.failure.actionLabel || '重试' }}</el-button>
+              </template>
             </template>
           </div>
           <!-- 回答周边只留一个“复制 + 更多”的动作簇。相关页面、报告、回滚、
@@ -1651,10 +1669,8 @@ async function openReport (msg) {
 }
 .chat-msg--assistant .chat-msg__text { padding: 0; background: transparent; color: var(--text-1); }
 
-/* 批次 6：整条助手回答（正文 + 卡片 + 润色 + 下一步）收进**一个**气泡。
-   以前只有正文那几行有底色，其余全悬在外面，整条回答看起来是碎的。
-   底色 / 边框 / 圆角 / 阴影全部走 tokens.css 的 --chat-ai-bubble-*，深浅两态各一套。
-   去掉消息头像后不再预留对话尾巴，四角保持完整圆角。 */
+/* 助手回答直接铺在会话背景上：不再套气泡。保留少量纵向留白，
+   让正文、卡片和回答操作仍属于同一轮回答。 */
 .chat-msg__bubble {
   position: relative;
   padding: 0 0 28px;
@@ -1665,7 +1681,7 @@ async function openReport (msg) {
 }
 .ai-panel--compact .chat-msg__bubble {
   padding: 10px 12px 26px;
-  border-radius: 14px;
+  border-radius: 0;
 }
 
 /* 搜索命中：气泡描边（accent 色）。**必须放在 .chat-msg__content 原规则之后** ——
@@ -1765,6 +1781,35 @@ async function openReport (msg) {
   margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line);
   font-size: 12px; color: var(--text-3); line-height: 1.55;
 }
+.ans-failure--compact {
+  justify-content: flex-end;
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+.ans-retry-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 15px;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.ans-retry-icon:hover:not(:disabled) {
+  color: var(--text-1);
+  background: var(--card-2);
+}
+.ans-retry-icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ans-retry-icon:disabled { cursor: default; opacity: .45; }
 .ans-failure .el-icon { align-self: center; color: var(--warn-ink, var(--text-3)); }
 .ans-failure__title { font-weight: 400; color: var(--text-2); }
 .ans-failure__detail { color: var(--text-3); }
@@ -2128,25 +2173,25 @@ async function openReport (msg) {
   background: transparent;
 }
 
-/* 短回答不套面板：只是正文 + 时间，不再像一只大气泡。 */
+/* 短回答直接排在背景上，不套面板。 */
 .chat-msg--assistant .chat-msg__content:not(.chat-msg__content--reading) .chat-msg__bubble {
-  background: var(--chat-ai-bubble-bg);
-  border: 1px solid var(--chat-ai-bubble-line);
-  box-shadow: var(--chat-ai-bubble-shadow);
-  padding: 14px 16px 30px;
-  border-radius: var(--chat-ai-bubble-radius);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 14px 0 30px;
+  border-radius: 0;
 }
 
-/* 长回答也直接排在页面上：不套玻璃面板，不画左侧品牌线。 */
+/* 长回答同样直接排在面板上：无背景、无边框、无阴影。 */
 .chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble {
   position: relative;
-  background: var(--chat-ai-bubble-bg);
-  border: 1px solid var(--chat-ai-bubble-line);
-  border-radius: var(--chat-ai-bubble-radius);
-  box-shadow: var(--chat-ai-bubble-shadow);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  padding: 14px 16px 30px;
+  padding: 14px 0 30px;
 }
 
 .chat-msg--assistant .chat-msg__content--reading .ans-cards,

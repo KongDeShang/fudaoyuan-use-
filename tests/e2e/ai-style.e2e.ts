@@ -20,7 +20,7 @@ async function importSheet(page, label, file) {
   await page.getByRole('button', { name: '完成' }).click()
 }
 
-test('AI 回答使用圆润整块气泡，没有侧边蓝线和内部标签，统计范围写成自然句', async () => {
+test('AI 回答直接铺在面板上，没有气泡、侧边蓝线和内部标签，统计范围写成自然句', async () => {
   const ctx = await launchApp()
   const page = ctx.page
   try {
@@ -50,11 +50,10 @@ test('AI 回答使用圆润整块气泡，没有侧边蓝线和内部标签，�
         shadow: s.boxShadow
       }
     })
-    expect(style.bg).not.toBe('rgba(0, 0, 0, 0)')
-    expect(style.border).toBeGreaterThan(0)
-    expect(style.border).toBeLessThanOrEqual(2)
-    expect(style.radius).toBeGreaterThanOrEqual(14)
-    expect(style.shadow).not.toBe('none')
+    expect(style.bg).toBe('rgba(0, 0, 0, 0)')
+    expect(style.border).toBe(0)
+    expect(style.radius).toBe(0)
+    expect(style.shadow).toBe('none')
 
     const lineBefore = await answer.locator('.ans-line').first().evaluate((el) => getComputedStyle(el, '::before').content)
     expect(lineBefore).toBe('none')

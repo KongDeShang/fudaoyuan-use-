@@ -22,6 +22,7 @@ describe('AI 回答表面', () => {
     expect(block).toMatch(/border:\s*0/)
     expect(block).toContain('box-shadow: none')
     expect(block).not.toContain('--chat-ai-bubble')
+    expect(panel).not.toContain('var(--chat-ai-bubble-bg)')
   })
 
   it('依据行没有左侧竖线', () => {

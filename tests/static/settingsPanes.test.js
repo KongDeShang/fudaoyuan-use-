@@ -81,8 +81,8 @@ describe('设置页 5 栏 · 栏与 section 一一对应', () => {
     expect(TABS_BLOCK).toContain("label: '个人资料与班级'")
     expect(TABS_BLOCK).toContain("label: '安全与隐私'")
     expect(TABS_BLOCK).toContain("label: 'AI 与模型'")
-    expect(TABS_BLOCK).toContain("label: '数据与备份'")
-    expect(TABS_BLOCK).toContain("label: '支持与关于'")
+    expect(TABS_BLOCK).toContain("label: '数据'")
+    expect(TABS_BLOCK).toContain("label: '关于'")
   })
 
   it('五个分区同时渲染，只隐藏不销毁正在编辑的表单', () => {
@@ -218,37 +218,17 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(router).not.toContain("path: '/trial-preview'")
   })
 
-  it('「一键导出诊断包」撤了（与反馈对话框里的"附带诊断信息"、导出诊断信息是三处同一件事）', () => {
+  it('设置页只留一个错误诊断导出，不再有反馈发送模式', () => {
     expect(code).not.toContain('exportPackage')
-    expect(code).not.toContain('exportingPackage')
-    // 反馈包里那份诊断照旧：走的是同一个 payload 构造函数
-    expect(code).toContain('saveFeedbackPackage')
-    expect(code).toContain('buildDiagnosticsPayload')
-  })
-
-  it('反馈对话框：发件 SMTP 设置卡在对话框里（2.3.4 E5 用户自备 SMTP），授权码只进主进程', () => {
-    // 1.4 曾由应用内置中继直发（授权码硬编码随包分发，2.3.4 E5 撤销）；
-    // E5 起首次发反馈在对话框里填自己的 SMTP（存本机 userData，主进程持有），
-    // 对话框有授权码输入框是**有意的**——但渲染层不许自己持久化它。
-    const dlg = read('components/feedback/FeedbackDialog.vue')
-    expect(dlg).not.toContain('接收反馈的邮箱')
-    expect(dlg).not.toContain("$emit('update:email'")
-    expect(dlg).toContain('授权码')
-    expect(dlg).toContain('feedbackGetSmtpStatus')
-    expect(dlg).toContain('feedbackSaveSmtp')
-    expect(dlg).toContain('发送验证码')
-    expect(dlg).toContain('feedbackSendCode')
-    expect(dlg).toContain('feedbackVerifyCode')
-    expect(dlg).toContain('includeDiagnostics')
-    expect(dlg).toContain('连接网络并发送')
-    // 授权码不许落渲染层存储（status 掩码 / 只写不读回的守卫在 feedbackIpc/smtpStore 的用例里）
-    expect(dlg).not.toContain('localStorage')
-    expect(dlg).not.toContain('sessionStorage')
-    // 设置页承载接收邮箱；主进程侧不再有内置中继凭据
-    expect(code).toContain('saveFeedbackEmailDirect')
-    expect(code).not.toContain('saveSmtpConfig')
-    expect(code).not.toContain('SMTP 服务器')
-    expect(code).not.toContain('授权码')
+    expect(code).not.toContain('saveFeedbackPackage')
+    expect(code).not.toContain('buildDiagnosticsPayload')
+    expect(code).not.toContain('FeedbackDialog')
+    expect(code).not.toContain('openFeedback')
+    const about = read('components/settings/SettingsAboutPane.vue')
+    expect(about).toContain('错误诊断导出')
+    expect(about).toContain('exportDiagnosticsInfo')
+    expect(about).not.toContain('意见反馈')
+    expect(about).not.toContain('SMTP')
   })
 
   it('「提前结束试用」两个入口都没了（一年点不到一次的事不占卡面）', () => {
@@ -264,86 +244,42 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     // v2.5.7：AI 栏独立成 SettingsAiPane；组件本体仍是同一个（不是复制一份）
     expect(settings).toContain('<SettingsAiPane />')
     const aiPane = read('components/settings/SettingsAiPane.vue')
-    expect(aiPane).toContain('<ModelPanel />')
-    expect(aiPane).toContain('<NetPanel />')
-    // 2026-10-22：数据体检从「数据」栏移到「支持与诊断」，数据栏只留备份与存储。
-    expect(settings).toMatch(/<DataCheckPanel\b[^>]*\/>/)
+    expect(aiPane).toContain('<ModelPanel')
+    // 联网开关移到安全栏
+    expect(settings).toContain('<NetPanel />')
+    expect(aiPane).not.toContain('<NetPanel />')
+    // 数据体检留在数据栏，支持/关于栏不再承载
+    expect(dataPane).toContain('<DataCheckPanel')
     expect(template).toContain('id="settings-tab-support"')
-    expect(dataPane).not.toContain('DataCheckPanel')
+    expect(settings).not.toContain('<DataCheckPanel')
     // 面板本体确实存在（不是只写了标签没建文件）
     expect(existsSync(abs('components/model/ModelPanel.vue'))).toBe(true)
     expect(existsSync(abs('components/settings/DataCheckPanel.vue'))).toBe(true)
-    // 支持与诊断改为状态行：诊断包、环境信息、反馈、指南各一行；更新独立成“软件更新”
     const about = read('components/settings/SettingsAboutPane.vue')
-    expect(about).toContain('支持与诊断')
-    expect(about).toContain('导出诊断包')
-    expect(about).toContain('复制环境信息')
-    expect(about).toContain('软件更新')
+    expect(about).toContain('联系开发者')
+    expect(about).toContain('复制微信')
+    expect(about).toContain('复制邮箱')
+    expect(about).toContain('恢复出厂设置')
+    expect(about).toContain('runUpdatePrimary')
     const dataCheck = read('components/settings/DataCheckPanel.vue')
     expect(dataCheck).toContain('合并重复')
     expect(dataCheck).toContain('duplicateStudentGroups')
-    expect(dataPane).toContain('检查备份')
-    expect(settings).toContain('validateBackup')
+    expect(dataPane).toContain('备份到文件')
+    expect(dataPane).toContain('从文件恢复')
     expect(settings).toContain('settings-search__item-sep')
   })
 })
 
 describe('批次六 · 两处"出场条件"必须说得出理由', () => {
-  it('升级留底不再独占一张卡，只在数据与存储里有东西时露一行', () => {
-    expect(template).not.toContain('id="sec-migrate"')
-    expect(settings).not.toContain('showMigrationCard')
-    expect(settings).not.toContain('recheckMigration')
-
-    const storage = dataPaneTemplate.slice(
-      dataPaneTemplate.indexOf('id="sec-storage"'),
-      dataPaneTemplate.indexOf('</el-card>', dataPaneTemplate.indexOf('id="sec-storage"'))
-    )
-    expect(storage).toContain('v-if="showMigrationBackupRow"')
-    expect(storage).toContain('{{ migrationBackupText }}')
-    expect(storage).toContain('@click="exportMigrationBackup"')
-    expect(storage).toContain('@click="clearMigrationBackupAsk"')
-
-    const c = settings.slice(settings.indexOf('const showMigrationBackupRow'), settings.indexOf('async function loadMigrationBackup'))
-    // 只因为"升级前自动留底"有东西或异常才出现；迁移失败的重试与当前数据导出在 App.vue 顶部提示条。
-    expect(c).toContain("migrationBackup.value.reason !== 'none'")
-    // 先用模块缓存同步取一次，别等 onMounted —— 否则会先画出来再抹掉
-    // （落点 0.4 换成 IndexedDB 之后，只有缓存能同步给值）
-    expect(settings).toMatch(/const migrationBackup = ref\(peekMigrationBackupInfo\(\)\)/)
-
-    const app = read('App.vue')
-    expect(app).toContain('store.migrationError')
-    expect(app).toContain('retryMigration')
-    expect(app).toContain('导出数据留底')
-  })
-
-  it('换机与备份卡：卡面留两个动词 + 更新前备份那一行（后路不能被折进详情）', () => {
-    expect(dataPaneTemplate).toContain('data-actions--primary')
-    expect(dataPaneTemplate).toContain('togglePreUpdate')
-    expect(dataPaneTemplate).toContain('{{ preUpdateLabel }}')
-    // 列表默认收起，但那一行话是卡面上的
-    expect(settings).toMatch(/const preUpdateOpen = ref\(false\)/)
-    // 恢复出厂在详情最底下，不跟"备份到文件"并排
-    const details = dataPaneTemplate.slice(
-      dataPaneTemplate.indexOf('data-details'),
-      dataPaneTemplate.indexOf('</el-card>', dataPaneTemplate.indexOf('data-details'))
-    )
-    expect(details).toContain('danger-block')
-    expect(details.indexOf('danger-block')).toBeGreaterThan(details.indexOf('log-retention'))
-  })
-
-  it('卡面上的状态行只指向卡面上看得见的按钮（截图复查抓到的：还说"点上面的「立即备份一次」"）', () => {
-    // 批次六把这排平铺的按钮收进「详情与更多操作」之后，「上次自动备份：还没备份过 ——
-    // 也可以点上面的「立即备份一次」」这句话就成了"让人去找一个折起来的按钮"。
-    // 这类错误测试断言不到（文案在 JS 里，按钮在模板里），只有看图才看得见 ——
-    // 所以这条守的是"**那句话不许再提这个名字**"，而不是按钮本身。
-    const details = dataPaneTemplate.slice(
-      dataPaneTemplate.indexOf('data-details'),
-      dataPaneTemplate.indexOf('</el-collapse>', dataPaneTemplate.indexOf('data-details'))
-    )
-    expect(details).toContain('立即备份一次') // 按钮还在，只是折进去了
-    const idle0 = settings.slice(settings.indexOf('上次自动备份：还没备份过'))
-    const line = idle0.slice(0, idle0.indexOf('\n'))
-    expect(line).not.toContain('立即备份一次')
-    expect(line).toContain('备份到文件') // 指的是卡面上真有的那一个
+  it('数据栏只剩备份/恢复、存储位置、数据健康三块', () => {
+    expect(dataPaneTemplate).toContain('id="sec-backup"')
+    expect(dataPaneTemplate).toContain('备份到文件')
+    expect(dataPaneTemplate).toContain('从文件恢复')
+    expect(dataPaneTemplate).toContain('id="sec-storage"')
+    expect(dataPaneTemplate).toContain('id="sec-health"')
+    expect(dataPaneTemplate).toContain('<DataCheckPanel')
+    expect(dataPaneTemplate).not.toContain('自动备份')
+    expect(dataPaneTemplate).not.toContain('导出加密备份')
+    expect(dataPaneTemplate).not.toContain('恢复出厂')
   })
 })

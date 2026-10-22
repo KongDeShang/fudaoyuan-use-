@@ -60,12 +60,10 @@ describe('AI 回答长度偏好', () => {
     expect(detailed).not.toContain('三到五句')
   })
 
-  it('设置页有清晰的长度入口', () => {
+  it('设置页不再放回答长度入口，避免把风格偏好当核心设置', () => {
     const src = readFileSync(join(root, '../src/renderer/src/components/settings/SettingsAiPane.vue'), 'utf8')
-    expect(src).toContain('AI 回答长度')
-    expect(src).toContain('简短')
-    expect(src).toContain('标准')
-    expect(src).toContain('详细')
+    expect(src).not.toContain('AI 回答长度')
+    expect(src).toContain('<ModelPanel')
   })
 
   it('输入区保持极简：回答长度只在设置页切换，不再堆在输入框上方', () => {
