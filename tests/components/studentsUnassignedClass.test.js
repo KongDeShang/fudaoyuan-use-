@@ -84,6 +84,6 @@ describe('学生页：「未分班」分组点得进去（审计 M18）', () => 
     const w = mountStudents()
     await w.vm.$nextTick()
     // 空库落在班级总览视图上，引导语在那里（与我改的那处是同一份措辞的两个位置）
-    expect(w.text()).toContain('去设置导入学生名单')
+    expect(w.text()).toContain('导入学生名单')
   })
 })

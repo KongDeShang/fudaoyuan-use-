@@ -159,6 +159,12 @@ describe('批次六 · 两个域隐去侧边栏入口（不是删域）', () => 
     expect(routePaths).toContain('/health')
   })
 
+  it('批量导入不占侧栏，但路由仍在（引导/命令面板/业务页要用）', () => {
+    expect(allPaths).not.toContain('/import-center')
+    expect(getDomains().map(d => d.id)).toContain('import-center')
+    expect(routePaths).toContain('/import-center')
+  })
+
   it('「系统」这一组还有 操作日志 / 设置，没有因为撤两行变成空组', () => {
     const sys = getMenus().find(g => g.name === '系统')
     expect(sys, '没有「系统」这一组').toBeTruthy()

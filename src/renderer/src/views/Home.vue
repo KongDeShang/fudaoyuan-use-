@@ -33,17 +33,18 @@
           <el-icon><Upload /></el-icon>
           打开批量导入
         </el-button>
-        <el-button @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
+        <el-button link :loading="demoBusy" @click="startDemo">先看演示数据</el-button>
+        <el-button link @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
           先填学校与班级
         </el-button>
       </div>
     </section>
 
-    <DemoWorkspaceCard />
+    <DemoWorkspaceCard v-if="store.students.length" />
 
     <AiPromptBar v-if="aiChatOk" />
 
-    <section class="ws-cards" aria-label="工作台关键状态">
+    <section v-if="store.students.length" class="ws-cards" aria-label="工作台关键状态">
       <button
         v-for="item in kpiItems"
         :key="item.label"
@@ -62,7 +63,7 @@
       </button>
     </section>
 
-    <section class="home-grid">
+    <section v-if="hasDashboardData" class="home-grid">
       <article class="home-panel home-panel--tasks">
         <header class="panel-head">
           <div>
@@ -227,6 +228,7 @@ import { managedClasses } from '../utils/classList'
 import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
+import { generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 
@@ -234,6 +236,14 @@ const store = useAppStore()
 const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)
+const demoBusy = ref(false)
+const hasDashboardData = computed(() =>
+  store.students.length > 0 ||
+  todayTasks.value.length > 0 ||
+  recentTalks.value.length > 0 ||
+  riskAlerts.value.length > 0 ||
+  myClasses.value.length > 0
+)
 
 const myClasses = computed(() => managedClasses(store))
 
@@ -319,6 +329,16 @@ function focusClass(className) {
 
 function openImportGuide() {
   router.push('/import-center')
+}
+
+async function startDemo() {
+  if (demoBusy.value) return
+  demoBusy.value = true
+  try {
+    await generateDemoWorkspace(store)
+  } finally {
+    demoBusy.value = false
+  }
 }
 
 onMounted(() => {

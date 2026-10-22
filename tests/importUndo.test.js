@@ -349,7 +349,7 @@ describe('D · 页面接线', () => {
   it('学生页与成绩页挂的是同一个对话框，页面自己不再做导入', () => {
     for (const [view, collection] of [['Students', 'students'], ['Scores', 'scores']]) {
       const src = read(`src/renderer/src/views/${view}.vue`)
-      expect(src, `${view}.vue 应当挂载共用的 ImportDialog`).toMatch(new RegExp(`<ImportDialog v-model="importOpen" collection="${collection}" />`))
+      expect(src, `${view}.vue 应当挂载共用的导入入口`).toMatch(new RegExp(`<ImportAction[^>]*collection="${collection}"`))
       expect(src, `${view}.vue 不该自己解析/落库/撤销`).not.toMatch(/mergeStudents\(store\.students|undoImportMerge|importFromFile/)
     }
   })

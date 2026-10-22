@@ -6,16 +6,16 @@
 
 <template>
   <div class="students-view">
-    <div class="page-header">
-      <h2 class="page-title">学生档案</h2>
-      <div class="header-actions">
-        <SearchBox v-model="searchQuery" :placeholder="view === 'classes' ? '搜索班级…' : '搜索姓名/学号/班级…'" style="width: 260px" />
+    <PageHeader title="学生档案" />
+    <ListToolbar :summary="store.students.length ? '共 ' + store.students.length + ' 名学生' : ''">
+      <template #search>
+        <SearchBox v-model="searchQuery" :placeholder="view === 'classes' ? '搜索班级…' : '搜索姓名/学号/班级…'" style="width: 100%" />
+      </template>
+      <template #actions>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 添加学生
         </el-button>
-        <el-button @click="openImport">
-          <el-icon><Upload /></el-icon> 导入
-        </el-button>
+        <ImportAction ref="importActionRef" collection="students" @done="onImported" />
         <el-dropdown trigger="click" @command="onHeaderMore">
           <el-button>
             更多
@@ -32,11 +32,11 @@
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-      </div>
-    </div>
+      </template>
+    </ListToolbar>
 
     <!-- 统计条 -->
-    <div class="stat-bar">
+    <div v-if="store.students.length" class="stat-bar">
       <div class="stat-item">
         <span class="stat-value">{{ store.students.length }}</span>
         <span class="stat-label">全部学生</span>
@@ -80,7 +80,7 @@
       <div v-if="!classCards.length" style="grid-column: 1/-1; padding: 40px 0">
         <EmptyState icon="User" title="暂无班级数据">
           <template #action>
-            <el-button type="primary" size="small" @click="goImport">去设置导入学生名单</el-button>
+            <el-button type="primary" size="small" @click="goImport">导入学生名单</el-button>
           </template>
         </EmptyState>
       </div>
@@ -192,10 +192,10 @@
              整个库没有学生 → 教他怎么导入；
              只是这个分组/搜索没匹配上 → 指回班级总览，别让他以为名单丢了。 -->
         <EmptyState v-if="!store.students.length" icon="User" title="暂无学生数据"
-          :guide="['先在「设置 → 基本信息」里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
+          :guide="['先在个人资料里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
         >
           <template #action>
-            <el-button type="primary" size="small" @click="goImport">去设置导入学生名单</el-button>
+            <el-button type="primary" size="small" @click="goImport">导入学生名单</el-button>
           </template>
         </EmptyState>
         <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
@@ -242,8 +242,6 @@
     <!-- 导入：选文件 → 对列 → 预演 → 落入。落库与撤销都在对话框里
          （utils/importRows 认人、store.restoreImport 回退），本页只管"打开它"。
          导入完成后学生列表是实时从 store 重算的，不需要在这里再刷新一次。 -->
-    <ImportDialog v-model="importOpen" collection="students" />
-
     <el-dialog
       v-model="archiveOpen"
       title="导出班级花名册包"
@@ -338,7 +336,9 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
-import ImportDialog from '../components/import/ImportDialog.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
+import ImportAction from '../components/common/ImportAction.vue'
 import RowMore from '../components/common/RowMore.vue'
 import { naturalCompare, warnClue, classInfoOf, managedClasses } from '../utils/classList'
 import { useWorkspaceContext } from '../utils/workspaceContext'
@@ -370,7 +370,7 @@ const { className: workspaceClass, setClassName: setWorkspaceClass } = useWorksp
 // 导入对话框（通用组件，批次 2）：学生这一份不再单独写解析/预演/撤销那一套 ——
 // 成绩、课表、心理要的是同一套，写在页面里就得抄四遍。撤销入口在对话框的结果页，
 // 以及「操作日志」里那条导入记录上（两个入口走的是同一个 store.restoreImport）。
-const importOpen = ref(false)
+const importActionRef = ref(null)
 const archiveOpen = ref(false)
 const archiveClass = ref('')
 const archiveIncludeSensitive = ref(false)
@@ -387,7 +387,7 @@ const activeClass = ref('')
  *
  * 原先分组用 `s.class || '未分班'`、过滤用 `s.class === filterClass.value` ——
  * 于是点「未分班」那张卡片进来的是**空列表**（没填班级的学生，`class` 是空串，
- * 永远不等于 `'未分班'`），还配着"暂无学生数据 / 去设置导入学生名单"的空态，
+ * 永远不等于 `'未分班'`），还配着"暂无学生数据 / 导入学生名单"的空态，
  * 把"这个分组没匹配上"说成了"整个库没有学生"。两个口径各写一遍就会这样分家，
  * 所以只留一个函数。
  */
@@ -427,9 +427,14 @@ function openClass(className) {
   view.value = 'class'
   if (className && className !== CLASS_UNASSIGNED) setWorkspaceClass(className)
 }
-/** 空态「下一步」（2.3.1）：还没有班级/学生时，去设置页「数据与备份」下载导入模板 */
+/** 空态主动作：还没有班级/学生时，直接打开本页导入，不再绕去设置。 */
 function goImport() {
-  router.push({ path: '/settings', query: { tab: 'data' } })
+  importActionRef.value?.open()
+}
+
+function onImported() {
+  // 导入完成后 store 已响应式更新，这里只负责把页头搜索清掉，避免新名单被旧条件挡住。
+  searchQuery.value = ''
 }
 function backToClasses() {
   activeClass.value = ''
@@ -454,7 +459,7 @@ watch(workspaceClass, (className) => {
 /**
  * 「有学生、但这个视图里一条都没匹配上」时的空态文案（审计 M18）。
  *
- * 这时说"暂无学生数据 / 去设置导入学生名单"是**指错方向**：名单就在库里，
+ * 这时说"暂无学生数据 / 导入学生名单"是**指错方向**：名单就在库里，
  * 用户照着这句话去重新导入一次，只会把同一批数据再导一遍。
  */
 const emptyGroupTitle = computed(() => (filterClass.value
@@ -484,9 +489,14 @@ watch(() => store.classFocus, (v) => {
 // 用 query 而不是再加一个 store 信号：这是一次性的页面参数（刷新、从历史前进
 // 后退也都讲得通），而 store 信号得记得手动清空，忘了就会反复弹。打开后立刻把
 // 它从地址里抹掉，同一件事只发生一次。
+let pendingImport = false
+onMounted(() => {
+  if (pendingImport) importActionRef.value?.open()
+})
 watch(() => route.query.import, (v) => {
   if (v !== '1') return
-  importOpen.value = true
+  pendingImport = true
+  importActionRef.value?.open()
   const q = { ...route.query }
   delete q.import
   router.replace({ path: route.path, query: q })
@@ -1023,9 +1033,6 @@ function recentDynamics(student) {
  * 稀疏名单清空字段…… 三件事各栽过一次，详见 utils/importRows.js 的文件头），
  * 而成绩/课表/心理压根没有人替它们写第二遍 —— 于是那些表只能一条一条手输。
  */
-function openImport() {
-  importOpen.value = true
-}
 
 // P15：导出多样化（JSON / CSV / Excel / 打印 HTML）
 function onExport (cmd) {

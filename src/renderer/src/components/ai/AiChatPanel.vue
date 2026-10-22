@@ -463,9 +463,6 @@
                 :disabled="busy"
                 @click="retryMessage(msg)"
               >{{ msg.failure.actionLabel || '重试' }}</el-button>
-              <span v-else-if="msg.failure.actionLabel" class="ans-failure__action">
-                下一步：{{ msg.failure.actionLabel }}
-              </span>
             </template>
           </div>
           <!-- 回答周边只留一个“复制 + 更多”的动作簇。相关页面、报告、回滚、
@@ -1705,13 +1702,13 @@ async function openReport (msg) {
    依据（其余行）：14px，左侧细竖线串成列表 —— 多行依据不再是一坨平铺文字，
    每一条都看得见边界。字号只用 16/14 两档，层级靠字重、字色、竖线与数字拉。 */
 .ans-lead {
-  font-size: 15px; font-weight: 600; color: var(--text-1);
-  line-height: 1.65;
+  font-size: 14px; font-weight: 400; color: var(--text-1);
+  line-height: 1.7;
 }
 .ans-line {
   font-size: 14px; color: var(--text-2); line-height: 1.7;
 }
-.ans-lead + .ans-line { margin-top: 8px; }
+.ans-lead + .ans-line { margin-top: 6px; }
 .ans-line + .ans-line { margin-top: 6px; }
 /* 依据行的"列表感"：左侧细竖线（只挂在权威结论块里 —— 润色块本身有虚线边线，
    再叠一根竖线就乱了）。 */
@@ -1721,7 +1718,7 @@ async function openReport (msg) {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 0 10px rgba(79, 140, 255, 0.22);
 }
-.ai-panel--compact .ans-lead { font-size: 15px; line-height: 1.65; }
+.ai-panel--compact .ans-lead { font-size: 14px; font-weight: 400; line-height: 1.7; }
 .ai-panel--compact .ans-line { font-size: 14px; line-height: 1.7; }
 
 /* —— 分组小标题（批次八）——
@@ -1780,7 +1777,7 @@ async function openReport (msg) {
   font-size: 12px; color: var(--text-3); line-height: 1.55;
 }
 .ans-failure .el-icon { align-self: center; color: var(--warn-ink, var(--text-3)); }
-.ans-failure__title { font-weight: 600; color: var(--text-2); }
+.ans-failure__title { font-weight: 400; color: var(--text-2); }
 .ans-failure__detail { color: var(--text-3); }
 .ans-failure__action { color: var(--text-2); }
 
@@ -2206,7 +2203,7 @@ async function openReport (msg) {
   padding: 0;
 }
 .ans-block--authority .chat-msg__text { max-width: 700px; font-size: 15px; line-height: 1.75; }
-.ans-block--authority .ans-lead { font-size: 15px; font-weight: 600; line-height: 1.6; }
+.ans-block--authority .ans-lead { font-size: 14px; font-weight: 400; line-height: 1.7; }
 
 /* ④ 输入条：贴底的圆角框，聚焦时只加深描边（不要发光） */
 .chat-input {

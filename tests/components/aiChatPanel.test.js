@@ -167,7 +167,7 @@ describe('AiChatPanel：不再有来源徽标（"像人一样说话"专项）', 
   })
 })
 
-describe('AiChatPanel：空回答的“换个说法”', () => {
+describe('AiChatPanel：空回答的“改一下问题”', () => {
   it('把原问题预填回输入框，而不是原样重发', async () => {
     messages.value = [{
       ...MSG,
@@ -175,19 +175,19 @@ describe('AiChatPanel：空回答的“换个说法”', () => {
       failure: {
         code: 'CASUAL_EMPTY',
         title: '这次没答好',
-        detail: '先在输入框里改一改，再发送。',
-        actionLabel: '换个说法',
+        detail: '在输入框里改一改，再发送。',
+        actionLabel: '改一下问题',
         retryable: false,
         draft: true
       }
     }]
     const w = mount(AiChatPanel, MOUNT_OPTS)
     await w.vm.$nextTick()
-    const btn = w.findAll('button').find(b => b.text().includes('换个说法'))
+    const btn = w.findAll('button').find(b => b.text().includes('改一下问题'))
     expect(btn).toBeTruthy()
     await btn.trigger('click')
     expect(inputText.value).toBe('学生挂科后怎么谈')
-    expect(w.text()).toContain('先在输入框里改一改')
+    expect(w.text()).toContain('在输入框里改一改')
     // draft 分支不重复印标题；标题只在普通失败里出现。
     expect(w.text()).not.toContain('这次没答好')
   })
@@ -220,6 +220,24 @@ describe('AiChatPanel：输入区与状态闭环', () => {
     await w.vm.$nextTick()
     expect(w.find('.ans-next').exists()).toBe(false)
     expect(w.find('.ans-tier-hint').exists()).toBe(false)
+  })
+
+  it('不可重试的失败不再印“下一步：换个问法”', async () => {
+    messages.value = [{
+      ...MSG,
+      failure: {
+        code: 'UNPARSED',
+        title: '这句我没接稳',
+        detail: '你可以直接问「计算机1班这周谁没来」这类问题。',
+        actionLabel: '换个问法',
+        retryable: false
+      }
+    }]
+    const w = mount(AiChatPanel, MOUNT_OPTS)
+    await w.vm.$nextTick()
+    expect(w.text()).not.toContain('下一步')
+    expect(w.text()).not.toContain('换个问法')
+    expect(w.text()).toContain('这句我没接稳')
   })
 })
 

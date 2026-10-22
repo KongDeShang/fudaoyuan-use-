@@ -6,10 +6,12 @@
 
 <template>
   <div class="talks-view">
-    <div class="page-header">
-      <h2 class="page-title">谈心谈话</h2>
-      <div class="header-actions">
-        <SearchBox v-model="ui.searchQuery" placeholder="搜索学生/主题/内容…" style="width: 200px" />
+    <PageHeader title="谈心谈话" />
+    <ListToolbar>
+      <template #search>
+        <SearchBox v-model="ui.searchQuery" placeholder="搜索学生/主题/内容…" style="width: 100%" />
+      </template>
+      <template #filters>
         <el-popover v-model:visible="filterOpen" placement="bottom-end" :width="320" trigger="click">
           <template #reference>
             <el-button>
@@ -43,9 +45,12 @@
             </div>
           </div>
         </el-popover>
+      </template>
+      <template #actions>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增谈话
         </el-button>
+        <ImportAction collection="talks" @done="onImported" />
         <el-dropdown trigger="click" @command="onHeaderMore">
           <el-button>更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
           <template #dropdown>
@@ -53,15 +58,12 @@
               <el-dropdown-item command="export">
                 <el-icon><Download /></el-icon> {{ hasFilter ? '导出筛选结果' : '导出记录' }}
               </el-dropdown-item>
-              <el-dropdown-item command="import">
-                <el-icon><Upload /></el-icon> 导入谈话
-              </el-dropdown-item>
               <el-dropdown-item command="template">下载导入模板</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-      </div>
-    </div>
+      </template>
+    </ListToolbar>
 
     <!-- P9：谈话分析面板（默认折叠） -->
     <DataPanel
@@ -241,7 +243,6 @@
         </el-button>
       </template>
     </EditorModal>
-    <ImportDialog v-model="importOpen" collection="talks" />
   </div>
 </template>
 
@@ -273,7 +274,9 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
-import ImportDialog from '../components/import/ImportDialog.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
+import ImportAction from '../components/common/ImportAction.vue'
 import RowMore from '../components/common/RowMore.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
@@ -282,8 +285,10 @@ const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
 
-const importOpen = ref(false)
-function openImport() { importOpen.value = true }
+function onImported() {
+  // store 已是响应式的，导入完成后统计与列表会自己刷新。
+}
+
 function downloadTemplate() {
   if (downloadSheetTemplate(DATA_SHEETS.talks)) ElMessage.success('模板已下载')
 }
@@ -353,7 +358,6 @@ const filterCount = computed(() => [ui.filterClass, ui.filterWay, dateRange.valu
 
 function onHeaderMore(cmd) {
   if (cmd === 'export') return onExportTalks()
-  if (cmd === 'import') return openImport()
   if (cmd === 'template') return downloadTemplate()
 }
 

@@ -192,7 +192,7 @@ describe('F · 通用导入对话框', () => {
     const students = read('src/renderer/src/views/Students.vue')
     expect(students).toMatch(/route\.query\.import/)
     expect(students).toMatch(/if \(v !== '1'\) return/)
-    expect(students).toMatch(/importOpen\.value = true/)
+    expect(students).toMatch(/importActionRef\.value\?\.open\(\)/)
     expect(students).toMatch(/delete q\.import/)
   })
 

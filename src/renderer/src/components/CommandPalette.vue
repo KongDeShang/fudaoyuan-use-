@@ -154,6 +154,7 @@ const CONTENT_SOURCE_LIMIT = 3
 const BASE_COMMAND_ITEMS = [
   { label: '新建任务', hint: '打开工作任务', icon: 'Plus', action: () => router.push('/tasks') },
   { label: '记一次谈话', hint: '打开谈心谈话', icon: 'ChatDotRound', action: () => router.push('/talks') },
+  { label: '批量导入', hint: '学生 / 成绩 / 日常记录', icon: 'Upload', action: () => router.push('/import-center') },
   { label: '生成演示数据', hint: '240 名学生 · 8 个班', icon: 'MagicStick', action: genDemo },
   { label: '清除演示数据', hint: '只删除演示数据', icon: 'Delete', action: clearDemo },
   { label: '导出备份', hint: '全部数据到本地文件', icon: 'Download', action: doExport },

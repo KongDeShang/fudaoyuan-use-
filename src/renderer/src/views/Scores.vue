@@ -6,44 +6,57 @@
 
 <template>
   <div class="scores-view">
-    <div class="page-header">
-      <h2 class="page-title">成绩管理</h2>
-      <div class="header-actions">
-        <el-button v-if="ui.activeTab === 'academic'" @click="onExportScores">
-          <el-icon><Download /></el-icon> 导出成绩
-        </el-button>
+    <PageHeader title="成绩管理" />
+    <ListToolbar>
+      <template #filters>
+        <el-select v-if="ui.activeTab === 'academic'" v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 240px">
+          <el-option label="总成绩（全部学期）" value="" />
+          <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
+        </el-select>
+        <el-select v-if="ui.activeTab === 'academic' && view === 'major'" v-model="academicMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 200px">
+          <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+        </el-select>
+        <el-select v-if="ui.activeTab === 'zongce'" v-model="zongceCardTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
+          <el-option label="总成绩（全部学期）" value="" />
+          <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
+        </el-select>
+        <el-select v-if="ui.activeTab === 'zongce' && view === 'major'" v-model="zongceMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 200px">
+          <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
+        </el-select>
+      </template>
+      <template #actions>
         <el-button v-if="ui.activeTab === 'academic'" type="primary" @click="openAddScore">
           <el-icon><Plus /></el-icon> 录入成绩
-        </el-button>
-        <!-- 一门课 300 条成绩，一条一条录是不现实的（这一页以前也只能这么录） -->
-        <el-button v-if="ui.activeTab === 'academic'" @click="openImport">
-          <el-icon><Upload /></el-icon> 导入成绩
-        </el-button>
-        <el-button v-if="ui.activeTab === 'academic'" link type="primary" @click="downloadScoreTemplate">
-          下载模板
-        </el-button>
-        <el-button v-if="ui.activeTab === 'academic'" @click="openAddExam">
-          <el-icon><DocumentAdd /></el-icon> 新建考试
         </el-button>
         <el-button v-else-if="ui.activeTab === 'zongce'" type="primary" @click="openAddZongce">
           <el-icon><Plus /></el-icon> 录入综测
         </el-button>
-      </div>
-    </div>
+        <ImportAction v-if="ui.activeTab === 'academic'" collection="scores" @done="onImported" />
+        <ImportAction v-if="ui.activeTab === 'zongce'" collection="zongce" @done="onImported" />
+        <el-dropdown v-if="ui.activeTab === 'academic'" trigger="click" @command="onHeaderMore">
+          <el-button>更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="export"><el-icon><Download /></el-icon> 导出成绩</el-dropdown-item>
+              <el-dropdown-item command="template">下载导入模板</el-dropdown-item>
+              <el-dropdown-item divided command="exam">新建考试</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-dropdown v-else-if="ui.activeTab === 'zongce'" trigger="click" @command="onHeaderMore">
+          <el-button>更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="zongce-template">下载综测模板</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </template>
+    </ListToolbar>
 
     <el-tabs v-model="ui.activeTab" class="score-tabs">
       <!-- 学业成绩 -->
       <el-tab-pane label="学业成绩" name="academic">
-        <div class="filter-row">
-          <el-select v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 260px">
-            <el-option label="总成绩（全部学期）" value="" />
-            <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
-          </el-select>
-          <el-select v-if="view === 'major'" v-model="academicMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
-            <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
-          </el-select>
-        </div>
-
         <div class="score-master">
           <ScoreClassNav
             :items="academicNavItems"
@@ -127,20 +140,6 @@
 
       <!-- 综测成绩 -->
       <el-tab-pane label="综测成绩" name="zongce">
-        <div class="filter-row">
-          <el-select v-model="zongceCardTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 220px">
-            <el-option label="总成绩（全部学期）" value="" />
-            <el-option v-for="t in zongceTermList" :key="t" :label="t" :value="t" />
-          </el-select>
-          <el-select v-if="view === 'major'" v-model="zongceMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 220px">
-            <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
-          </el-select>
-          <el-button size="small" @click="zongceImportOpen = true">
-            <el-icon><Upload /></el-icon> 导入综测
-          </el-button>
-          <el-button link size="small" type="primary" @click="downloadZongceTemplate">模板</el-button>
-        </div>
-
         <div class="score-master">
           <ScoreClassNav
             :items="zongceNavItems"
@@ -389,11 +388,6 @@
     <EditorModal ref="examEditorRef" title="新建考试" :fields="examFormFields" :model-value="examFormData" @submit="onExamSubmit" />
     <!-- 综测成绩录入弹窗 -->
     <EditorModal ref="zongceEditorRef" :title="zongceEditingId ? '编辑综测成绩' : '录入综测成绩'" :fields="zongceFormFields" :model-value="zongceFormData" width="640px" @submit="onZongceSubmit" />
-    <ImportDialog v-model="zongceImportOpen" collection="zongce" />
-
-    <!-- 批量导入成绩：与「学生名单」用的是同一个对话框，只是换了一份声明
-         （谁 + 哪一科 + 哪次考试 三个一起才认作一条成绩，见 utils/dataSheets.js） -->
-    <ImportDialog v-model="importOpen" collection="scores" />
   </div>
 </template>
 
@@ -421,7 +415,9 @@ import {
 import { ZONGCE_GRADES, ZONGCE_DIMENSIONS, ZONGCE_TOTAL_MAX } from '../utils/constants/status'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
-import ImportDialog from '../components/import/ImportDialog.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
+import ImportAction from '../components/common/ImportAction.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import ScoreClassNav from '../components/scores/ScoreClassNav.vue'
 import CourseView from '../components/scores/CourseView.vue'
@@ -689,10 +685,10 @@ function scoreStatusTag(status) {
 
 // 批量导入成绩（批次 2）。录一学期的成绩是"300 人 × 若干科"，手输不现实；
 // 表头对列、预演、失败行明细、一键撤销都在共用对话框里。
-const importOpen = ref(false)
-function openImport() {
-  importOpen.value = true
+function onImported() {
+  // store 已响应式更新，列表和统计会自己刷新。
 }
+
 function downloadScoreTemplate() {
   if (downloadSheetTemplate(DATA_SHEETS.scores)) ElMessage.success('模板已下载')
 }
@@ -733,7 +729,6 @@ function openScoreDetail(row) {
 
 const zongceDetailOpen = ref(false)
 const zongceDetailName = ref('')
-const zongceImportOpen = ref(false)
 const zongceDetailRows = computed(() => store.zongce.filter(z => z.studentName === zongceDetailName.value))
 function openZongceDetail(row) {
   zongceDetailName.value = row.name
@@ -749,6 +744,13 @@ function zongceDimsText(row) {
     .map(([label, value]) => `${label} ${value}`)
     .join(' · ')
 }
+function onHeaderMore(cmd) {
+  if (cmd === 'export') return onExportScores()
+  if (cmd === 'template') return downloadScoreTemplate()
+  if (cmd === 'exam') return openAddExam()
+  if (cmd === 'zongce-template') return downloadZongceTemplate()
+}
+
 function downloadZongceTemplate() {
   if (downloadSheetTemplate(DATA_SHEETS.zongce)) ElMessage.success('模板已下载')
 }

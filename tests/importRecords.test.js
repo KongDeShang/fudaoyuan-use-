@@ -233,7 +233,7 @@ describe('三条入口接到同一套对话框（源码级）', () => {
   const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 
-  it('考勤 / 谈话 / 处分页都挂 ImportDialog，且 collection 各指各的', () => {
+  it('考勤 / 谈话 / 处分页都挂共用导入入口，且 collection 各指各的', () => {
     const views = {
       'src/renderer/src/views/Attendance.vue': 'attendance',
       'src/renderer/src/views/Talks.vue': 'talks',
@@ -241,7 +241,7 @@ describe('三条入口接到同一套对话框（源码级）', () => {
     }
     for (const [file, collection] of Object.entries(views)) {
       const src = read(file)
-      expect(src, `${file} 少了 ImportDialog`).toContain('ImportDialog')
+      expect(src, `${file} 少了共用导入入口`).toMatch(/ImportDialog|ImportAction/)
       expect(src, `${file} 的 collection 没指向 ${collection}`)
         .toMatch(new RegExp(`collection="${collection}"`))
       expect(src, `${file} 少了下载模板入口`).toMatch(/downloadSheetTemplate\(DATA_SHEETS\./)

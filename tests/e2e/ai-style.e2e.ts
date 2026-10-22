@@ -51,6 +51,13 @@ test('AI 回答不再有卡片底、侧边蓝线和内部标签，统计范围�
 
     const lineBefore = await answer.locator('.ans-line').first().evaluate((el) => getComputedStyle(el, '::before').content)
     expect(lineBefore).toBe('none')
+
+    const leadStyle = await answer.locator('.ans-lead').first().evaluate((el) => {
+      const s = getComputedStyle(el)
+      return { weight: s.fontWeight, size: s.fontSize }
+    })
+    expect(leadStyle.weight).toBe('400')
+    expect(leadStyle.size).toBe('14px')
     await page.screenshot({ path: 'tmp-ai-answer.png' })
   } finally {
     await ctx.close()

@@ -24,52 +24,52 @@ export const FAILURE_CODES = Object.freeze({
 
 const MAP = Object.freeze({
   [FAILURE_CODES.missingContext]: {
-    title: '还缺一个条件',
-    detail: '补上学生或班级，我就能继续查。',
-    actionLabel: '补上姓名或班级',
+    title: '还差一个对象',
+    detail: '你说的是哪位学生，或者哪个班？',
+    actionLabel: '',
     retryable: false
   },
   [FAILURE_CODES.unparsed]: {
-    title: '没太听懂这句',
-    detail: '换个说法，或者带上姓名、班级再问一次。',
-    actionLabel: '换个问法',
+    title: '这句我没接稳',
+    detail: '你可以直接问「计算机1班这周谁没来」这类问题。',
+    actionLabel: '',
     retryable: false
   },
   [FAILURE_CODES.studentNotFound]: {
     title: '没找到这个学生',
-    detail: '请检查姓名是否准确，或先到学生档案里确认。',
-    actionLabel: '查看学生档案',
+    detail: '检查一下姓名，或者先到学生档案里确认。',
+    actionLabel: '',
     retryable: false,
     route: '/students'
   },
   [FAILURE_CODES.classNotFound]: {
     title: '没找到这个班级',
-    detail: '请检查班级名，或先在顶部切换工作范围。',
-    actionLabel: '检查班级',
+    detail: '检查一下班级名，或者先在顶部切换工作范围。',
+    actionLabel: '',
     retryable: false
   },
   [FAILURE_CODES.timeRangeUnclear]: {
     title: '时间范围不明确',
-    detail: '可以说明是本周、本月还是这学期。',
-    actionLabel: '补上时间范围',
+    detail: '你想看本周、本月，还是这学期？',
+    actionLabel: '',
     retryable: false
   },
   [FAILURE_CODES.dataEmpty]: {
-    title: '本机暂无这类记录',
-    detail: '这不是模型不会，而是当前数据里还没有可用的记录。',
-    actionLabel: '去录入数据',
+    title: '本机还没有这类记录',
+    detail: '当前数据里没有可用的记录，补一条再问也可以。',
+    actionLabel: '',
     retryable: false
   },
   [FAILURE_CODES.capabilityGap]: {
-    title: '这个问题暂时答不了',
-    detail: '可以改成查学生、班级、成绩、考勤、谈话、预警或待办。',
-    actionLabel: '换个问法',
+    title: '这件事我查不了',
+    detail: '我能查学生、成绩、考勤、谈话和待办；你想看哪一类？',
+    actionLabel: '',
     retryable: false
   },
   [FAILURE_CODES.needsStrongerModel]: {
     title: '这次分析没接住',
-    detail: '本机数据结果还在；换个更具体的问题再试一次。',
-    actionLabel: '换个问法',
+    detail: '本机数据结果还在；把问题缩小到一个人或一个班再试。',
+    actionLabel: '改一下问题',
     retryable: false,
     draft: true
   },
@@ -94,13 +94,13 @@ const MAP = Object.freeze({
   [FAILURE_CODES.securityBlocked]: {
     title: '这类请求不能直接执行',
     detail: '涉及越权、编造或绕过确认的请求会被拦下。',
-    actionLabel: '换个问法',
+    actionLabel: '',
     retryable: false
   },
   [FAILURE_CODES.casualEmpty]: {
     title: '这次没答好',
-    detail: '先在输入框里改一改，再发送。',
-    actionLabel: '换个说法',
+    detail: '在输入框里改一改，再发送。',
+    actionLabel: '改一下问题',
     retryable: false,
     draft: true
   }

@@ -53,6 +53,16 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(panel).not.toMatch(/\.ans-card[^}]*backdrop-filter/)
   })
 
+  it('回答首行不加粗；失败不再输出“下一步”', () => {
+    const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+    expect(panel).toContain('.ans-lead {\n  font-size: 14px; font-weight: 400;')
+    expect(panel).not.toContain('下一步：')
+    expect(panel).not.toContain('没太听懂这句')
+    const reason = read('../src/renderer/src/ai-core/failureReason.ts')
+    expect(reason).not.toContain('没太听懂这句')
+    expect(reason).not.toContain('换个问法')
+  })
+
   it('表达密度默认轻量，可关闭并持久化', () => {
     expect(getExpressionDensity()).toBe('light')
     expect(setExpressionDensity('off')).toBe('off')

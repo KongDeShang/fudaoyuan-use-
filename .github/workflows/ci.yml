@@ -5,7 +5,7 @@
 # （lint + test:run + build），两者的判据一致，不会出现"本地绿、CI 红"。
 #
 # ubuntu 跑 lint/typecheck/strict/docs/coverage/build；
-# windows 跑 E2E（PR 核心 4 条、release 全量 14 条）；
+# windows 跑 E2E（PR 核心 4 条、release 全量 15 条）；
 # 打包冒烟只在 tag / 手动触发时跑，避免每个 PR 都烧 NSIS 的分钟数。
 name: CI
 
@@ -73,7 +73,7 @@ jobs:
         run: npm run build
 
   windows-e2e:
-    # T2-A3：PR 跑核心 4 条；tag/手动触发跑全量 12 条（含 O1/E3/E4/O5/导入类型/AI 表面）。
+    # T2-A3：PR 跑核心 4 条；tag/手动触发跑全量 15 条（含 O1/E3/E4/O5/导入类型/导入入口/AI 表面）。
     # unit/static/component/build 仍只在 ubuntu 跑，避免重复烧分钟数。
     runs-on: windows-latest
     steps:
@@ -107,7 +107,7 @@ jobs:
           TEMP: 'D:\temp'
           TMP: 'D:\temp'
 
-      - name: E2E（release 全量 14 条）
+      - name: E2E（release 全量 15 条）
         if: github.event_name != 'pull_request'
         run: npm run test:e2e
         env:

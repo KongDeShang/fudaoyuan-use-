@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest'
 import { FAILURE_CODES, failureFor, inferFailureCode } from '../src/renderer/src/utils/ai/failureReason.js'
 
 describe('失败原因统一出口', () => {
-  it('所有枚举都有标题、说明和动作', () => {
+  it('所有枚举都有标题和说明；可重试/可改写的才给动作', () => {
     for (const code of Object.values(FAILURE_CODES)) {
       const f = failureFor(code)
       expect(f.code).toBe(code)
       expect(f.title).toBeTruthy()
       expect(f.detail).toBeTruthy()
-      expect(f.actionLabel).toBeTruthy()
+      if (f.retryable || f.draft) expect(f.actionLabel).toBeTruthy()
     }
   })
 
@@ -33,7 +33,7 @@ describe('失败原因统一出口', () => {
     expect(f.title).toBe('这次没答好')
     expect(f.retryable).toBe(false)
     expect(f.draft).toBe(true)
-    expect(f.actionLabel).toBe('换个说法')
+    expect(f.actionLabel).toBe('改一下问题')
   })
 
   it('超时提示说人话，不出现“时间上限 / 模型部分 / 本机结果”', () => {
@@ -44,10 +44,10 @@ describe('失败原因统一出口', () => {
     expect(`${f.title}${f.detail}`).not.toMatch(/时间上限|模型部分|本机结果/)
   })
 
-  it('档位接不住时给“换个问法”，不推下载或升级', () => {
+  it('档位接不住时让用户缩小问题，不推下载或升级', () => {
     const f = failureFor(FAILURE_CODES.needsStrongerModel)
     expect(f.title).toBe('这次分析没接住')
-    expect(f.actionLabel).toBe('换个问法')
+    expect(f.actionLabel).toBe('改一下问题')
     expect(f.draft).toBe(true)
     expect(f.retryable).toBe(false)
     expect(`${f.title}${f.detail}${f.actionLabel}`).not.toMatch(/下载|升级|模型档位/)

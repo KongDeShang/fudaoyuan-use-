@@ -9,9 +9,9 @@
 import { registerDomain } from '../registry'
 
 /**
- * 批量导入中心：首次建档的统一入口。
- * 2026-10-22 从「设置 → 数据」提升到侧边栏「工作台」：
- * 首次使用时用户先看到的是工作台，不该先学会进设置找导入。
+ * 批量导入中心：全量类型的独立页面，不占侧边栏。
+ * 2026-10-22 二次调整：导入是任务，不是常驻目的地。
+ * 入口放在首次引导、首页空库、学生页导入和命令面板；
  * 各栏目页仍保留就近导入。
  */
 registerDomain({
@@ -20,6 +20,7 @@ registerDomain({
   icon: 'Upload',
   group: '工作台',
   order: 4,
+  hidden: true,
   routes: [
     {
       path: '/import-center',
