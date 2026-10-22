@@ -193,7 +193,7 @@
           :guide="['先在个人资料里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
         >
           <template #action>
-            <ImportAction collection="students" label="导入学生名单" type="primary" size="small" @done="onImported" />
+            <el-button type="primary" size="small" @click="emptyImportOpen = true">导入学生名单</el-button>
           </template>
         </EmptyState>
         <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
@@ -217,7 +217,7 @@
         description="先导入一份学生名单，后续成绩、考勤、谈话和班级记录都会围绕这批学生自动组织。"
       >
         <template #action>
-          <ImportAction collection="students" label="导入学生名单" type="primary" @done="onImported" />
+          <el-button type="primary" @click="emptyImportOpen = true">导入学生名单</el-button>
         </template>
       </EmptyState>
     </div>
@@ -244,6 +244,8 @@
     />
 
     <!-- 全息档案 -->
+    <ImportDialog v-model="emptyImportOpen" collection="students" @done="onImported" />
+
     <StudentProfileDrawer
       v-model="profileOpen"
       :student-id="profileStudentId"
@@ -348,6 +350,7 @@ import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
+import ImportDialog from '../components/import/ImportDialog.vue'
 import RowMore from '../components/common/RowMore.vue'
 import { naturalCompare, warnClue, classInfoOf, managedClasses } from '../utils/classList'
 import { useWorkspaceContext } from '../utils/workspaceContext'
@@ -380,6 +383,7 @@ const { className: workspaceClass, setClassName: setWorkspaceClass } = useWorksp
 // 成绩、课表、心理要的是同一套，写在页面里就得抄四遍。撤销入口在对话框的结果页，
 // 以及「操作日志」里那条导入记录上（两个入口走的是同一个 store.restoreImport）。
 const importActionRef = ref(null)
+const emptyImportOpen = ref(false)
 const archiveOpen = ref(false)
 const archiveClass = ref('')
 const archiveIncludeSensitive = ref(false)
