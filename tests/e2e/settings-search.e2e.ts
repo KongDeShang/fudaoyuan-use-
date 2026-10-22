@@ -11,7 +11,7 @@ test('设置搜索命中折叠项时自动展开', async () => {
 
     const search = page.getByPlaceholder(/搜索设置项/)
     await search.fill('恢复出厂')
-    const hit = page.locator('.settings-search__item', { hasText: '维护与高级' })
+    const hit = page.locator('.settings-search__item', { hasText: '高级维护' })
     await expect(hit).toBeVisible()
     await hit.click()
 
