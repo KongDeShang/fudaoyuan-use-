@@ -1,24 +1,24 @@
-# 辅导员工作平台 v2.14.1 发布说明
+# 辅导员工作平台 v2.14.2 发布说明
 
-- 版本：2.14.1
-- 构建时间：2026/10/22 15:12:32
+- 版本：2.14.2
+- 构建时间：2026/10/22 17:16:06
 
 ## 安装包
-- 不含模型：edu-workbench-2.14.1-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.14.2-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 筛选看得见：成绩、谈话、考勤在工具栏显示生效条件、结果条数和一键清除；空态复述当前筛选
-- 支持与诊断改成状态行：导出诊断包、复制环境信息、意见反馈、使用指南；软件更新独立成组
-- 入口文案修正：锁屏、AI 快速回答、帮助场景不再指旧设置路径；最后一个卡片 emoji 已清理
+- 重复学生可在数据体检里对比并合并：补空字段、转移关联记录、保留可撤销快照
+- 换机与备份新增「检查备份」：只读校验文件、解密、版本迁移与恢复后差异，不改动数据
+- AI 在当前班级范围下能正确解析「这个班」，成绩/考勤/谈话等复合问题不再误报班级不存在
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.14.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.14.1-setup.exe release/latest.yml release/edu-workbench-2.14.1-setup.exe.blockmap \
+gh release create v2.14.2 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.14.2-setup.exe release/latest.yml release/edu-workbench-2.14.2-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
