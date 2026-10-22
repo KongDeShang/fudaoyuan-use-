@@ -25,19 +25,19 @@ describe('首页顶部轻量化', () => {
 })
 
 describe('首次空状态与首屏密度', () => {
-  it('空库给出三步导入引导，主动作直达批量导入，演示入口收成文字链', () => {
-    expect(home).toContain('第一步：把学生名单导进来')
-    expect(home).toContain('打开批量导入')
-    expect(home).toContain('onboard-steps')
-    expect(home).toContain('先看演示数据')
-    expect(home).toContain('先填学校与班级')
+  it('空库给出三步导入引导，主动作直达批量导入，演示入口保持次级', () => {
+    expect(home).toContain('先把你的工作台搭起来')
+    expect(home).toContain('导入学生名单')
+    expect(home).toContain('home-onboarding__steps')
+    expect(home).toContain('生成演示数据')
+    expect(home).toContain('先设置学校与班级')
     expect(home).not.toContain('focusDemoCard')
     expect(home).toContain('<DemoWorkspaceCard v-if="store.students.length" />')
   })
 
-  it('KPI 最多 4 项，首页班级默认最多 6 个', () => {
-    expect(home).toContain('v-for="item in kpiItems"')
-    expect(home).toContain('myClasses.slice(0, 6)')
+  it('KPI 只展示非零项，首页班级默认最多 4 个', () => {
+    expect(home).toContain('v-for="item in visibleKpiItems"')
+    expect(home).toContain('myClasses.slice(0, 4)')
     expect(home).toContain('全部班级')
   })
 

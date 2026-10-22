@@ -8,45 +8,58 @@
   <div class="home-view">
     <section class="home-brief">
       <div class="home-brief__head">
-        <h1 class="home-brief__date">{{ todayDateStr }}</h1>
-        <span class="home-brief__greeting">{{ greeting }}，{{ store.settings?.userName || '今天也辛苦了' }}</span>
+        <span class="home-brief__date">{{ todayDateStr }}</span>
+        <h1 class="home-brief__greeting">{{ greeting }}，{{ store.settings?.userName || '今天也辛苦了' }}</h1>
       </div>
       <p class="home-brief__quote">
         {{ dailyQuote.text }}<span class="home-brief__by">— {{ dailyQuote.by }}</span>
       </p>
     </section>
 
-    <section v-if="store.students.length === 0" class="onboard-banner">
-      <div class="onboard-text">
-        <div class="onboard-title">第一步：把学生名单导进来</div>
-        <div class="onboard-desc">
-          批量导入支持学生、成绩、课表、考勤、谈话、奖助、宿舍、请假等 28 类记录；导入前先预览，导错可撤销。
-        </div>
-        <ol class="onboard-steps" aria-label="首次使用步骤">
-          <li>导入学生名单</li>
-          <li>补成绩与课表</li>
-          <li>日常记录随时补</li>
+    <section v-if="store.students.length === 0" class="home-onboarding">
+      <div class="home-onboarding__main">
+        <p class="home-eyebrow">开始使用</p>
+        <h2>先把你的工作台搭起来</h2>
+        <p class="home-onboarding__desc">
+          从学生名单开始，成绩、考勤、谈话和班级记录会围绕同一批学生自动组织起来。
+        </p>
+        <ol class="home-onboarding__steps" aria-label="首次使用步骤">
+          <li><span>01</span>导入学生名单</li>
+          <li><span>02</span>补充成绩与课表</li>
+          <li><span>03</span>日常记录随时补</li>
         </ol>
+        <div class="home-onboarding__actions">
+          <el-button type="primary" @click="openImportGuide">
+            <el-icon><Upload /></el-icon>
+            导入学生名单
+          </el-button>
+          <el-button :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
+          <button class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
+            先设置学校与班级
+          </button>
+        </div>
       </div>
-      <div class="onboard-actions">
-        <el-button type="primary" @click="openImportGuide">
-          <el-icon><Upload /></el-icon>
-          打开批量导入
-        </el-button>
-        <el-button link :loading="demoBusy" @click="startDemo">先看演示数据</el-button>
-        <el-button link @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
-          先填学校与班级
-        </el-button>
-      </div>
+      <aside class="home-onboarding__preview" aria-label="完成后可以使用的内容">
+        <p class="home-onboarding__preview-title">完成后你会看到</p>
+        <div v-for="item in onboardingBenefits" :key="item.title" class="home-benefit">
+          <span class="home-benefit__icon">
+            <el-icon><component :is="item.icon" /></el-icon>
+          </span>
+          <span>
+            <strong>{{ item.title }}</strong>
+            <small>{{ item.desc }}</small>
+          </span>
+        </div>
+      </aside>
     </section>
 
     <DemoWorkspaceCard v-if="store.students.length" />
 
-    <AiPromptBar v-if="aiChatOk" />
+    <AiPromptBar v-if="aiChatOk && store.students.length" />
 
-    <section v-if="store.students.length" class="ws-cards" aria-label="工作台关键状态">
+    <section v-if="visibleKpiItems.length" class="ws-cards" aria-label="工作台关键状态">
       <button
-        v-for="item in kpiItems"
+        v-for="item in visibleKpiItems"
         :key="item.label"
         class="ws-cap"
         type="button"
@@ -166,19 +179,20 @@
           <el-button size="small" text @click="navigate('/students')">全部班级</el-button>
         </header>
 
-        <ClassGrid v-if="myClasses.length" class="home-classes">
-          <ClassCard
-            v-for="item in myClasses.slice(0, 6)"
+        <div v-if="myClasses.length" class="home-class-list">
+          <button
+            v-for="(item, index) in myClasses.slice(0, 4)"
             :key="item.className"
-            v-activate
-            :name="item.className"
-            :count="item.total"
-            :male="item.male"
-            :female="item.female"
-            :focus="item.focus"
+            class="home-class-item"
+            :class="`is-tone-${(index % 4) + 1}`"
+            type="button"
             @click="focusClass(item.className)"
-          />
-        </ClassGrid>
+          >
+            <span class="home-class-item__dot" />
+            <span class="home-class-item__name">{{ item.className }}</span>
+            <span class="home-class-item__count">{{ item.total }} 人</span>
+          </button>
+        </div>
         <div v-else class="empty-note">
           <el-icon><User /></el-icon>
           <span>在设置或学生档案里登记班级后，这里会出现常用入口。</span>
@@ -186,7 +200,7 @@
       </article>
     </section>
 
-    <section class="quick-actions" aria-label="快捷操作">
+    <section v-if="store.students.length" class="quick-actions" aria-label="快捷操作">
       <button class="quick-action quick-action--primary" type="button" @click="navigate('/talks')">
         <el-icon><ChatDotRound /></el-icon>
         <span>记谈话</span>
@@ -229,14 +243,18 @@ import WorkSummaryPanel from '../components/work/WorkSummaryPanel.vue'
 import AiPromptBar from '../components/home/AiPromptBar.vue'
 import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
 import { generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
-import ClassCard from '../components/class/ClassCard.vue'
-import ClassGrid from '../components/class/ClassGrid.vue'
 
 const store = useAppStore()
 const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)
 const demoBusy = ref(false)
+const onboardingBenefits = [
+  { icon: 'Calendar', title: '今日行动', desc: '待办、预警和数据缺口集中在一处' },
+  { icon: 'UserFilled', title: '班级概览', desc: '人数、重点关注和最近动态一眼可见' },
+  { icon: 'ChatDotRound', title: '学生画像', desc: '档案、谈话与记录自动归到同一名学生' },
+  { icon: 'MagicStick', title: 'AI 助手', desc: '直接问班级、成绩、考勤和待办情况' }
+]
 const hasDashboardData = computed(() =>
   store.students.length > 0 ||
   todayTasks.value.length > 0 ||
@@ -266,6 +284,14 @@ const dailyQuote = computed(() => {
   tickDependency()
   return quoteOf()
 })
+
+const visibleKpiItems = computed(() =>
+  kpiItems.value.filter((item) => {
+    if (typeof item.trend === 'number' && item.trend !== 0) return true
+    const numbers = String(item.value ?? '').match(/\d+/g) || []
+    return numbers.some((n) => Number(n) > 0)
+  })
+)
 
 const todoText = computed(() => {
   if (!todayTasks.value.length) return '今日无待办'
@@ -348,39 +374,46 @@ onMounted(() => {
 
 <style scoped>
 .home-view {
-  max-width: 1400px;
+  width: 100%;
+  max-width: var(--content-max);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 
 .home-brief {
-  padding: 4px 2px 0;
+  padding: 4px 2px 2px;
 }
 .home-brief__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-bottom: 4px;
+  gap: 8px 14px;
+  margin-bottom: 6px;
 }
 
 .home-brief__date {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.25;
-  font-weight: 750;
-  letter-spacing: -0.01em;
-  color: var(--text-1);
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card-2);
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .home-brief__greeting {
   margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-3);
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
 }
 
 .home-brief__quote {
@@ -388,7 +421,7 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.6;
   color: var(--text-3);
 }
@@ -398,61 +431,136 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.onboard-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.onboard-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 16px 18px;
+.home-onboarding {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, .8fr);
+  gap: 0;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--sh-xs);
+  border-radius: 22px;
+  box-shadow: var(--sh-sm);
+  overflow: hidden;
 }
 
-.onboard-title {
-  font-size: 15px;
+.home-onboarding__main {
+  padding: 34px 36px 32px;
+}
+
+.home-eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent-ink);
+  font-size: 12px;
   font-weight: 700;
+  letter-spacing: .12em;
+}
+
+.home-onboarding__main h2 {
+  margin: 0;
   color: var(--text-1);
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 650;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
 }
 
-.onboard-desc {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--text-3);
+.home-onboarding__desc {
+  max-width: 620px;
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.7;
 }
 
-.onboard-steps {
+.home-onboarding__steps {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 8px 0 0;
+  gap: 8px 24px;
+  margin: 22px 0 0;
   padding: 0;
   list-style: none;
-  counter-reset: step;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-2);
 }
-.onboard-steps li::before {
-  counter-increment: step;
-  content: counter(step) ". ";
-  color: var(--accent);
+.home-onboarding__steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.home-onboarding__steps span {
+  color: var(--accent-ink);
+  font-size: 11.5px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-onboarding__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 26px;
+}
+.home-text-action {
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.home-text-action:hover { color: var(--accent-ink); text-decoration: underline; }
+
+.home-onboarding__preview {
+  padding: 30px 28px;
+  background:
+    linear-gradient(180deg, rgba(232,240,249,.66), rgba(245,249,253,.45)),
+    var(--card-2);
+  border-left: 1px solid var(--line);
+}
+.home-onboarding__preview-title {
+  margin: 0 0 18px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+.home-benefit {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line-2);
+}
+.home-benefit:first-of-type { border-top: 0; padding-top: 0; }
+.home-benefit__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--accent-ink);
+}
+.home-benefit strong {
+  display: block;
+  color: var(--text-1);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.home-benefit small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .ws-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 
 .ws-cap {
@@ -460,20 +568,20 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
   min-width: 0;
-  min-height: 96px;
-  padding: 14px;
+  min-height: 100px;
+  padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--card);
   text-align: left;
   cursor: pointer;
-  box-shadow: var(--sh-xs);
+  box-shadow: none;
   transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 .ws-cap:hover {
   border-color: var(--accent-line);
-  background: var(--accent-soft);
+  background: var(--card-2);
 }
 
 .ws-cap__icon {
@@ -498,8 +606,8 @@ onMounted(() => {
 }
 
 .ws-cap__value {
-  font-size: 24px;
-  font-weight: 800;
+  font-size: 26px;
+  font-weight: 700;
   color: var(--text-1);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -515,17 +623,17 @@ onMounted(() => {
 
 .home-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, .82fr);
+  gap: 16px;
 }
 
 .home-panel {
   min-width: 0;
-  padding: 16px;
+  padding: 20px;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  box-shadow: var(--sh-xs);
+  box-shadow: none;
 }
 
 .panel-head {
@@ -538,7 +646,8 @@ onMounted(() => {
 
 .panel-head h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
+  font-weight: 650;
   color: var(--text-1);
 }
 
@@ -677,6 +786,56 @@ onMounted(() => {
   white-space: nowrap;
 }
 
+.home-class-list {
+  display: grid;
+  gap: 8px;
+}
+.home-class-item {
+  --class-tone: #4F7EAA;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.home-class-item.is-tone-1 { --class-tone: #4F7EAA; }
+.home-class-item.is-tone-2 { --class-tone: #4F8F87; }
+.home-class-item.is-tone-3 { --class-tone: #A17C55; }
+.home-class-item.is-tone-4 { --class-tone: #7B739D; }
+.home-class-item:hover {
+  border-color: var(--line);
+  background: var(--card);
+}
+.home-class-item__dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--class-tone);
+}
+.home-class-item__name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.home-class-item__count {
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .empty-note {
   display: flex;
   align-items: center;
@@ -685,7 +844,7 @@ onMounted(() => {
   padding: 14px;
   color: var(--text-3);
   background: var(--card-2);
-  border: 1px dashed var(--line);
+  border: 1px solid var(--line-2);
   border-radius: var(--r-sm);
   font-size: 13px;
 }
@@ -693,7 +852,7 @@ onMounted(() => {
 .quick-actions {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 
 .quick-action {
@@ -701,24 +860,31 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 48px;
+  min-height: 50px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--card);
   color: var(--text-2);
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .quick-action--primary {
   border-color: var(--accent-line);
-  background: var(--accent-soft);
+  background: var(--card-2);
   color: var(--accent-ink);
 }
 
 @media (max-width: 1200px) {
   .ws-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-onboarding {
+    grid-template-columns: 1fr;
+  }
+  .home-onboarding__preview {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
 }
 
@@ -734,11 +900,13 @@ onMounted(() => {
 }
 
 @media (max-width: 640px) {
-  .onboard-banner,
-  .onboard-actions,
-  .onboard-actions .el-button {
+  .home-onboarding__main,
+  .home-onboarding__preview {
+    padding: 24px 20px;
+  }
+  .home-onboarding__actions,
+  .home-onboarding__actions .el-button {
     width: 100%;
-    margin-left: 0;
   }
 
   .ws-cards,
