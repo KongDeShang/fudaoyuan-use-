@@ -75,9 +75,9 @@ describe('设置页 5 栏 · 栏与 section 一一对应', () => {
     expect(SECTION_KEYS).toEqual(DECLARED_KEYS)
   })
 
-  it('每栏都有中文名，设置页不再依赖 emoji 导航图标', () => {
+  it('每栏都有中文名，导航图标用 Element 图标而不是 emoji', () => {
     expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(5)
-    expect(TABS_BLOCK).not.toContain('icon:')
+    expect(TABS_BLOCK).toContain('icon:')
     expect(TABS_BLOCK).toContain("label: '个人资料与班级'")
     expect(TABS_BLOCK).toContain("label: '安全与隐私'")
     expect(TABS_BLOCK).toContain("label: 'AI 与模型'")
@@ -85,18 +85,18 @@ describe('设置页 5 栏 · 栏与 section 一一对应', () => {
     expect(TABS_BLOCK).toContain("label: '支持与关于'")
   })
 
-  it('五个分区同时渲染，不因切换隐藏而销毁正在编辑的表单', () => {
+  it('五个分区同时渲染，只隐藏不销毁正在编辑的表单', () => {
     expect(SECTION_KEYS).toHaveLength(5)
-    expect(template).not.toMatch(/v-show="activeSettingsTab/)
+    expect(template).toMatch(/v-show="activeSettingsTab/)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
 
-  it('设置页使用单列分区，不恢复横向分栏或旧 tabs', () => {
-    expect(template).not.toContain('class="settings-nav"')
+  it('设置页使用左侧分区导航，不恢复旧 tabs', () => {
+    expect(template).toContain('class="settings-nav"')
     expect(template).not.toContain('el-radio-group v-model="activeSettingsTab"')
     expect(template).not.toContain('<el-tabs')
     expect(template).not.toContain('<el-tab-pane')
-    expect(settings).toContain('.settings-pane + .settings-pane')
+    expect(settings).toContain('.settings-nav__item.is-active')
   })
 
   it('栏目键全部来自 SETTINGS_TABS，页面里不再有第二份手写清单', () => {

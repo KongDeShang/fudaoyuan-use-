@@ -41,37 +41,47 @@
     </div>
 
     <div class="settings-stack">
+      <nav class="settings-nav" aria-label="设置分区">
+        <button
+          v-for="tab in SETTINGS_TABS"
+          :key="tab.key"
+          type="button"
+          class="settings-nav__item"
+          :class="{ 'is-active': activeSettingsTab === tab.key }"
+          :aria-current="activeSettingsTab === tab.key ? 'page' : undefined"
+          @click="selectSettingsTab(tab.key)"
+        >
+          <el-icon><component :is="tab.icon" /></el-icon>
+          <span>{{ tab.label }}</span>
+        </button>
+      </nav>
       <div class="settings-content">
-      <section id="settings-tab-profile" class="settings-pane settings-pane--profile">
+      <section v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" class="settings-pane settings-pane--profile">
         <div class="settings-section-heading">
-          <p>工作范围</p>
           <h3>个人资料、班级与学期</h3>
           <span>决定首页问候、班级筛选和全站默认工作范围。</span>
         </div>
         <SettingsProfilePane :ctx="profilePaneCtx" section="profile" />
       </section>
 
-      <section id="settings-tab-security" class="settings-pane">
+      <section v-show="activeSettingsTab === 'security'" id="settings-tab-security" class="settings-pane">
         <div class="settings-section-heading">
-          <p>安全</p>
           <h3>安全与隐私</h3>
           <span>界面锁只保护本机访问，不改变数据存储位置。</span>
         </div>
         <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
       </section>
 
-      <section id="settings-tab-ai" class="settings-pane">
+      <section v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" class="settings-pane">
         <div class="settings-section-heading">
-          <p>本机能力</p>
           <h3>AI 与模型</h3>
           <span>管理本地模型、联网权限和回答方式。</span>
         </div>
         <SettingsAiPane />
       </section>
 
-      <section id="settings-tab-data" class="settings-pane">
+      <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" class="settings-pane">
         <div class="settings-section-heading">
-          <p>数据</p>
           <h3>数据与备份</h3>
           <span>备份、恢复、导出和本机数据位置都集中在这里。</span>
         </div>
@@ -82,9 +92,8 @@
         />
       </section>
 
-      <section id="settings-tab-support" class="settings-pane">
+      <section v-show="activeSettingsTab === 'support'" id="settings-tab-support" class="settings-pane">
         <div class="settings-section-heading">
-          <p>支持</p>
           <h3>支持与关于本程序</h3>
           <span>数据体检、更新、授权、帮助反馈和开发者信息。</span>
         </div>
@@ -114,7 +123,7 @@ import { formatBytes } from '../utils/formatBytes'
 // 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
 import { demoModeOn } from '../utils/demoMask'
 import { getRuntimeErrors } from '../utils/rendererErrors'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { exportBackupFlow, importBackupFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
@@ -158,6 +167,7 @@ import {
 
 const store = useAppStore()
 const route = useRoute()
+const router = useRouter()
 
 // ===== 设置页结构（批次六立 · 批次九并成 4 栏 · M 批收成 3 栏）=====
 // 原先是一个 el-tabs（常用设置 / 系统管理），内容按"是哪一批加进来的"堆在
@@ -169,11 +179,11 @@ const route = useRoute()
 // 模型与联网进常用；授权、更新、反馈进关于。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
-  { key: 'profile', label: '个人资料与班级' },
-  { key: 'security', label: '安全与隐私' },
-  { key: 'ai', label: 'AI 与模型' },
-  { key: 'data', label: '数据与备份' },
-  { key: 'support', label: '支持与关于' }
+  { key: 'profile', label: '个人资料与班级', icon: 'User' },
+  { key: 'security', label: '安全与隐私', icon: 'Lock' },
+  { key: 'ai', label: 'AI 与模型', icon: 'Cpu' },
+  { key: 'data', label: '数据与备份', icon: 'FolderOpened' },
+  { key: 'support', label: '支持与关于', icon: 'QuestionFilled' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
@@ -241,6 +251,12 @@ function normalizeTab(raw) {
 }
 
 const activeSettingsTab = ref(normalizeTab(route.query.tab))
+function selectSettingsTab(key) {
+  const tab = normalizeTab(key)
+  if (activeSettingsTab.value !== tab) activeSettingsTab.value = tab
+  if (route.query.tab !== tab) router.replace({ query: { ...route.query, tab } })
+  nextTick(() => document.querySelector('.settings-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+}
 // 地址栏里的 tab 变了（含页内自己 push）就跟着切。
 // 单列设置不再隐藏其他分区，地址栏只负责把页面滚到对应分区。
 function scrollToSettingsTab(raw, behavior = 'smooth') {
@@ -1458,7 +1474,46 @@ const profilePaneCtx = reactive({
 
 <style scoped>
 .settings-view { width: 100%; max-width: var(--content-max-reading); margin: 0 auto; }
-.settings-stack { display: block; }
+.settings-stack {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.settings-nav {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-xs);
+}
+.settings-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 10px 11px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.settings-nav__item:hover { background: var(--card-2); color: var(--text-1); }
+.settings-nav__item.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+.settings-nav__item .el-icon { font-size: 16px; flex: none; }
 .settings-content {
   min-width: 0;
   padding: 0;
@@ -1564,6 +1619,14 @@ const profilePaneCtx = reactive({
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .settings-page-header { margin-bottom: 18px; }
 @media (max-width: 900px) {
+  .settings-stack { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .settings-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 6px;
+  }
+  .settings-nav__item { width: auto; white-space: nowrap; padding: 8px 10px; }
   .settings-pane { padding: 20px; }
   .settings-search { max-width: none; }
 }

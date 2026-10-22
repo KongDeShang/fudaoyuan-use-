@@ -25,12 +25,13 @@ describe('宽屏：外框铺满', () => {
 })
 
 describe('设置页：设置中心布局', () => {
-  it('设置页使用单列分区画布，不再有横向导航或双栏骨架', () => {
+  it('设置页使用左侧分区导航 + 单块内容画布', () => {
     expect(settings).not.toContain('class="settings-sidebar"')
     expect(settings).toContain('class="settings-content"')
-    expect(settings).not.toContain('class="settings-nav"')
+    expect(settings).toContain('class="settings-nav"')
     expect(settings).toMatch(/\.settings-content\s*\{[^}]*background:\s*transparent/)
     expect(settings).toMatch(/\.settings-pane\s*\{[^}]*background:\s*var\(--card\)/)
+    expect(settings).toContain('grid-template-columns: 210px minmax(0, 1fr)')
     expect(settings).not.toContain('settings-overview')
   })
 
