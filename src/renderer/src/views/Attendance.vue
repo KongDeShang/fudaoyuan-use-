@@ -6,23 +6,30 @@
 
 <template>
   <div class="attendance-view">
-    <div class="page-header">
-      <h2 class="page-title">考勤管理</h2>
-      <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-  </el-select>
-        <el-select
-          v-model="selectedStudentId"
-          filterable
-          clearable
-          placeholder="选择学生" aria-label="选择学生"
-          size="small"
-          style="width: 230px"
-          @change="onStudentChange"
-        >
-          <el-option v-for="s in studentOptions" :key="s.id" :label="`${s.name} · ${s.class}`" :value="s.id" />
-        </el-select>
+    <PageHeader title="考勤管理" />
+    <ListToolbar>
+      <template #filters>
+        <FilterBar :chips="attFilterChips" :summary="attFilterSummary" @remove="removeAttFilter" @clear="clearAttFilters">
+          <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+            <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+          </el-select>
+          <el-select
+            v-model="selectedStudentId"
+            filterable
+            clearable
+            placeholder="选择学生" aria-label="选择学生"
+            size="small"
+            style="width: 230px"
+            @change="onStudentChange"
+          >
+            <el-option v-for="s in studentOptions" :key="s.id" :label="`${s.name} · ${s.class}`" :value="s.id" />
+          </el-select>
+          <el-select v-model="filterType" placeholder="类型" aria-label="类型" clearable size="small" style="width: 110px">
+            <el-option v-for="t in ATT_TYPES" :key="t" :label="t" :value="t" />
+          </el-select>
+        </FilterBar>
+      </template>
+      <template #actions>
         <div class="week-nav">
           <el-button size="small" aria-label="上一周" title="上一周" @click="shiftWeek(-1)">
             <el-icon aria-hidden="true"><ArrowLeft /></el-icon>
@@ -32,11 +39,6 @@
             <el-icon aria-hidden="true"><ArrowRight /></el-icon>
           </el-button>
         </div>
-        <el-select v-model="filterType" placeholder="类型" aria-label="类型" clearable size="small" style="width: 110px">
-          <el-option v-for="t in ATT_TYPES" :key="t" :label="t" :value="t" />
-        </el-select>
-        <!-- 按钮文案必须和下面提示语（第 41 行）以及 openTimeLeave 的注释用同一个说法。
-             原来写的是「请连续多天假」，是从别处抄串行的错字，用户看不出这按钮干嘛的。 -->
         <el-button type="primary" size="small" @click="openTimeLeave">
           <el-icon><Calendar /></el-icon> 按时间段请假
         </el-button>
@@ -44,8 +46,8 @@
           <el-icon><Upload /></el-icon> 导入考勤
         </el-button>
         <el-button size="small" link type="primary" @click="downloadTemplate">下载模板</el-button>
-      </div>
-    </div>
+      </template>
+    </ListToolbar>
 
     <!-- P9：考勤数据分析面板（默认折叠，不占首屏） -->
     <DataPanel
@@ -282,6 +284,9 @@ import { useWorkspaceClassSync, useWorkspaceContext } from '../utils/workspaceCo
 import { applyBatchUpdate } from '../utils/batchUpdate'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
+import FilterBar from '../components/common/FilterBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import RecordTable from '../components/table/RecordTable.vue'
@@ -312,6 +317,28 @@ useWorkspaceClassSync(filterClass)
 const selectedStudentId = ref('')
 const selectedDate = ref(today())
 const filterType = ref('')
+
+const attFilterChips = computed(() => {
+  const out = []
+  if (filterClass.value) out.push({ key: 'class', label: `班级：${filterClass.value}` })
+  if (selectedStudentId.value) {
+    const s = studentOptions.value.find(x => x.id === selectedStudentId.value)
+    out.push({ key: 'student', label: `学生：${s ? s.name : '已选学生'}` })
+  }
+  if (filterType.value) out.push({ key: 'type', label: `类型：${filterType.value}` })
+  return out
+})
+const attFilterSummary = computed(() => `共 ${(store.attendance || []).length} 条 · 筛选后 ${filteredRecords.value.length} 条`)
+function removeAttFilter(key) {
+  if (key === 'class') filterClass.value = ''
+  if (key === 'student') { selectedStudentId.value = ''; onStudentChange() }
+  if (key === 'type') filterType.value = ''
+}
+function clearAttFilters() {
+  removeAttFilter('class')
+  removeAttFilter('student')
+  removeAttFilter('type')
+}
 
 // 命令面板「看某学生的考勤」：带学生名进入，直接定位到该学生。
 watch(() => route.query.student, (name) => {

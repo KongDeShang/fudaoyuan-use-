@@ -6,8 +6,10 @@
 
 <template>
   <div class="filter-bar">
+    <div v-if="scope" class="filter-bar__scope">{{ scope }}</div>
     <div class="filter-bar__controls"><slot /></div>
-    <div v-if="chips.length" class="filter-bar__chips">
+    <div v-if="chips.length || summary" class="filter-bar__meta">
+      <div class="filter-bar__chips">
       <button
         v-for="chip in chips"
         :key="chip.key"
@@ -18,14 +20,18 @@
       >
         {{ chip.label }}<span aria-hidden="true">×</span>
       </button>
-      <button type="button" class="filter-bar__clear" @click="$emit('clear')">清除筛选</button>
+        <button v-if="chips.length" type="button" class="filter-bar__clear" @click="$emit('clear')">清除筛选</button>
+      </div>
+      <span v-if="summary" class="filter-bar__summary" aria-live="polite">{{ summary }}</span>
     </div>
   </div>
 </template>
 
 <script setup>
 defineProps({
-  chips: { type: Array, default: () => [] }
+  chips: { type: Array, default: () => [] },
+  summary: { type: String, default: '' },
+  scope: { type: String, default: '' }
 })
 defineEmits(['remove', 'clear'])
 </script>
@@ -33,7 +39,10 @@ defineEmits(['remove', 'clear'])
 <style scoped>
 .filter-bar { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .filter-bar__controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.filter-bar__scope { font-size: 12px; color: var(--text-3); }
+.filter-bar__meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .filter-bar__chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.filter-bar__summary { font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .filter-bar__chip {
   display: inline-flex;
   align-items: center;

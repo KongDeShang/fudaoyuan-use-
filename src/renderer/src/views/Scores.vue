@@ -9,7 +9,7 @@
     <PageHeader title="成绩管理" />
     <ListToolbar>
       <template #filters>
-        <FilterBar :chips="scoreFilterChips" @remove="removeScoreFilter" @clear="clearScoreFilters">
+        <FilterBar :chips="scoreFilterChips" :summary="scoreFilterSummary" @remove="removeScoreFilter" @clear="clearScoreFilters">
         <el-select v-if="ui.activeTab === 'academic'" v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 240px">
           <el-option label="总成绩（全部学期）" value="" />
           <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
@@ -705,6 +705,14 @@ const scoreFilterChips = computed(() => {
     if (view.value === 'major' && gpaMajor.value) out.push({ key: 'major', label: `专业：${gpaMajor.value}` })
   }
   return out
+})
+
+const scoreFilterSummary = computed(() => {
+  if (!scoreFilterChips.value.length) return ''
+  if (ui.activeTab === 'academic') return `当前 ${view.value === 'major' ? academicMajorRows.value.length : classAcademicRanks.value.length} 条排名`
+  if (ui.activeTab === 'zongce') return `当前 ${view.value === 'major' ? zongceMajorRows.value.length : classZongceRanks.value.length} 条排名`
+  if (ui.activeTab === 'gpa') return `当前 ${view.value === 'major' ? gpaMajorRows.value.length : classAcademicRanks.value.length} 条排名`
+  return ''
 })
 
 function removeScoreFilter(key) {

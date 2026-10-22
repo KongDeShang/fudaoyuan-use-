@@ -12,6 +12,7 @@
         <SearchBox v-model="ui.searchQuery" placeholder="搜索学生/主题/内容…" style="width: 100%" />
       </template>
       <template #filters>
+        <FilterBar :chips="talkFilterChips" :summary="talkFilterSummary" @remove="removeTalkFilter" @clear="clearFilters">
         <el-popover v-model:visible="filterOpen" placement="bottom-end" :width="320" trigger="click">
           <template #reference>
             <el-button>
@@ -45,6 +46,7 @@
             </div>
           </div>
         </el-popover>
+        </FilterBar>
       </template>
       <template #actions>
         <el-button type="primary" @click="openAdd">
@@ -267,6 +269,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
+import FilterBar from '../components/common/FilterBar.vue'
 import ExportMenu from '../components/common/ExportMenu.vue'
 import RowMore from '../components/common/RowMore.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
@@ -337,6 +340,22 @@ const scopeFilters = computed(() => [
   { label: '关键词', value: ui.searchQuery.trim() },
   { label: '日期', value: dateRangeText.value }
 ])
+const talkFilterChips = computed(() => {
+  const out = []
+  if (ui.filterClass) out.push({ key: 'class', label: `班级：${ui.filterClass}` })
+  if (ui.filterWay) out.push({ key: 'way', label: `方式：${ui.filterWay}` })
+  if (ui.searchQuery.trim()) out.push({ key: 'keyword', label: `搜索：${ui.searchQuery.trim()}` })
+  if (dateRangeText.value) out.push({ key: 'date', label: `日期：${dateRangeText.value}` })
+  return out
+})
+const talkFilterSummary = computed(() => `共 ${(store.talks || []).length} 条 · 筛选后 ${filteredTalks.value.length} 条`)
+function removeTalkFilter(key) {
+  if (key === 'class') ui.filterClass = ''
+  if (key === 'way') ui.filterWay = ''
+  if (key === 'keyword') ui.searchQuery = ''
+  if (key === 'date') dateRange.value = []
+}
+
 function clearFilters() {
   ui.filterClass = ''
   ui.filterWay = ''

@@ -34,10 +34,13 @@ describe('统一页面骨架组件', () => {
 
   it('FilterBar 显示条件并可移除/清空', async () => {
     const w = mount(FilterBar, {
-      props: { chips: [{ key: 'semester', label: '学期：2026 秋' }] },
+      props: { chips: [{ key: 'semester', label: '学期：2026 秋' }], summary: '共 20 条 · 筛选后 8 条', scope: '当前范围：计算机1班' },
       global: appGlobal()
     })
     expect(w.text()).toContain('学期：2026 秋')
+    expect(w.text()).toContain('当前范围：计算机1班')
+    expect(w.find('.filter-bar__summary').attributes('aria-live')).toBe('polite')
+    expect(w.text()).toContain('共 20 条 · 筛选后 8 条')
     await w.find('.filter-bar__chip').trigger('click')
     expect(w.emitted('remove')[0]).toEqual(['semester'])
     await w.find('.filter-bar__clear').trigger('click')
