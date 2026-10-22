@@ -21,7 +21,7 @@
     <section class="import-start" aria-label="第一次使用">
       <div class="import-start__copy">
         <strong>第一次用，按这个顺序</strong>
-        <span>先把人建起来，再补学业，最后补日常记录。已有记录随时可以再导。</span>
+        <span>先把人建起来，再补学业，最后补日常记录。模板、列映射与撤销都在本机完成。</span>
       </div>
       <div class="import-start__steps">
         <button type="button" class="import-start__step" @click="openImport('students')">
@@ -35,11 +35,6 @@
         </button>
       </div>
     </section>
-
-    <div class="import-center-note">
-      <el-icon><InfoFilled /></el-icon>
-      <span>模板、列名映射和撤销入口与各栏目页里的导入是同一套；数据只在本机处理。</span>
-    </div>
 
     <div class="import-toolbar">
       <el-input
@@ -65,7 +60,7 @@
     </div>
 
     <div v-if="visibleSheets.length" class="import-center-grid">
-      <el-card v-for="s in visibleSheets" :key="s.collection" shadow="hover" class="import-center-card">
+      <el-card v-for="s in visibleSheets" :key="s.collection" shadow="never" class="import-center-card">
         <div class="import-center-card__head">
           <div class="import-center-card__title">{{ s.label }}</div>
           <span class="import-center-card__count">{{ countOf(s.collection) }} 条</span>
@@ -212,31 +207,32 @@ function downloadTemplate(sheet) {
 </script>
 
 <style scoped>
-.import-center-view { max-width: 1200px; margin: 0 auto; }
+.import-center-view { width: 100%; max-width: var(--content-max-reading); margin: 0 auto; }
 .import-start {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  margin: 0 0 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--accent-line);
-  border-radius: 12px;
-  background: var(--accent-soft);
+  margin: 0 0 20px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-xs);
 }
 .import-start__copy { display: flex; flex-direction: column; gap: 3px; min-width: 240px; }
-.import-start__copy strong { font-size: 14px; color: var(--text-1); }
-.import-start__copy span { font-size: 12px; color: var(--text-2); }
+.import-start__copy strong { font-size: 16px; color: var(--text-1); }
+.import-start__copy span { font-size: 12.5px; color: var(--text-3); line-height: 1.55; }
 .import-start__steps { display: flex; gap: 8px; flex-wrap: wrap; }
 .import-start__step {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 12px;
-  border: 1px solid var(--accent-line);
-  border-radius: 999px;
-  background: var(--card);
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card-2);
   color: var(--text-1);
   font: inherit;
   font-size: 12px;
@@ -252,26 +248,14 @@ function downloadTemplate(sheet) {
   color: var(--accent-contrast);
   font-size: 11px;
 }
-.import-start__step:hover { border-color: var(--accent); color: var(--accent-ink); }
-.import-center-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid var(--accent-line);
-  border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--text-2);
-  font-size: 12.5px;
-}
+.import-start__step:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
 .import-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin-bottom: 18px;
 }
 .import-search { max-width: 340px; }
 .import-cats { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -289,17 +273,23 @@ function downloadTemplate(sheet) {
 .import-center-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
-.import-center-card { border-radius: 14px; }
-.import-center-card :deep(.el-card__body) { padding: 16px 18px; }
+.import-center-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: none;
+  transition: border-color .16s ease, background .16s ease;
+}
+.import-center-card:hover { border-color: var(--accent-line); background: var(--card-2); }
+.import-center-card :deep(.el-card__body) { padding: 18px 20px; }
 .import-center-card__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-.import-center-card__title { font-size: 15px; font-weight: 650; color: var(--text-1); }
+.import-center-card__title { font-size: 16px; font-weight: 650; color: var(--text-1); }
 .import-center-card__count {
   padding: 2px 8px;
   border-radius: 99px;
@@ -324,8 +314,9 @@ function downloadTemplate(sheet) {
 .import-center-card__actions { display: flex; align-items: center; gap: 6px; }
 .import-empty {
   padding: 28px 16px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--card);
   color: var(--text-3);
   text-align: center;
   font-size: 13px;
