@@ -1,23 +1,25 @@
-# 辅导员工作平台 v2.13.10 发布说明
+# 辅导员工作平台 v2.13.11 发布说明
 
-- 版本：2.13.10
-- 构建时间：2026/10/22 11:43:13
+- 版本：2.13.11
+- 构建时间：2026/10/22 12:23:02
 
 ## 安装包
-- 不含模型：edu-workbench-2.13.10-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.13.11-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 成绩页统一筛选条：学期/专业条件以 chips 显示，可单个移除或一键清除
-- 谈话页导出收进统一导出菜单；设置卡片标题去掉 emoji，回到同一套线性图标与文字层级
+- 锁屏保留原有氛围背景和左右构图，放大并右移项目图标，漂浮动作更自然
+- 锁屏右侧卡片改为身份区与操作区，PIN 使用单一圆润胶囊，4–6 位输入不再被六个固定小格误导
+- 首次进入按称呼、设置 PIN、找回码三步完成；称呼统一显示为“老师”，并处理空称呼和重复后缀
+- 找回码支持一键复制和手动抄写兜底，找回 PIN、重置界面锁和连续输错倒计时继续保持清楚可恢复
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.13.10 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.13.10-setup.exe release/latest.yml release/edu-workbench-2.13.10-setup.exe.blockmap \
+gh release create v2.13.11 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.13.11-setup.exe release/latest.yml release/edu-workbench-2.13.11-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
