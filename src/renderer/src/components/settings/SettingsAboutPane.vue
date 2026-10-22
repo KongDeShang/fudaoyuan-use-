@@ -138,7 +138,7 @@ import { copyText } from '../../ai/session/helpers'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
 const router = useRouter()
-const DEVELOPER_WECHAT = 'KongDeShang'
+const DEVELOPER_WECHAT = 'KDS18808748782'
 const DEVELOPER_EMAIL = '3081554731@qq.com'
 
 const {

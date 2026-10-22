@@ -1,22 +1,22 @@
-# 辅导员工作平台 v2.16.1 发布说明
+# 辅导员工作平台 v2.16.2 发布说明
 
-- 版本：2.16.1
-- 构建时间：2026/10/22 23:30:40
+- 版本：2.16.2
+- 构建时间：2026/10/22 23:41:38
 
 ## 安装包
-- 不含模型：edu-workbench-2.16.1-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.16.2-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 设置的最后一轮收口：切 Tab 不再把页头滚走，软件更新只保留检查更新，数据/关于文案与截图对齐
+- 关于页更新开发者微信与邮箱，复制按钮直接复制真实联系方式
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.16.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.16.1-setup.exe release/latest.yml release/edu-workbench-2.16.1-setup.exe.blockmap \
+gh release create v2.16.2 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.16.2-setup.exe release/latest.yml release/edu-workbench-2.16.2-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 

@@ -259,6 +259,8 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(about).toContain('联系开发者')
     expect(about).toContain('复制微信')
     expect(about).toContain('复制邮箱')
+    expect(about).toContain('KDS18808748782')
+    expect(about).toContain('3081554731@qq.com')
     expect(about).toContain('恢复出厂设置')
     expect(about).toContain('checkUpdateNow')
     const dataCheck = read('components/settings/DataCheckPanel.vue')
