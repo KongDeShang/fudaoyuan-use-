@@ -17,7 +17,7 @@
 
 import { ElMessage, ElMessageBox, ElLoading } from 'element-plus'
 import {
-  buildBackupPayload, applyBackup, analyzeBackup, labelOf, hasAnyRows,
+  buildBackupPayload, applyBackup, analyzeBackup, labelOf, hasAnyRows, migrateBackup, validateBackup,
   withBackupFailure, withoutBackupFailure, BACKUP_VERSION
 } from './backup'
 import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
@@ -311,6 +311,60 @@ export function buildImportReport(store, data, { action = '导入' } = {}) {
  * 导入备份（明文或加密都走这里）。会覆盖当前数据。
  * @param {Object} store
  */
+export async function validateBackupFlow(store) {
+  try {
+    let source
+    if (isElectron()) {
+      const result = await importBackupNative()
+      if (result?.canceled) return
+      if (!result?.ok) {
+        ElMessage.error('检查失败：无法读取文件')
+        return
+      }
+      source = result.data
+    } else {
+      const file = await pickFile()
+      try { source = JSON.parse(await file.text()) } catch (_) {
+        ElMessage.error('检查失败：文件不是有效的 JSON')
+        return
+      }
+    }
+    let data = source
+    if (isEncryptedBackup(source)) {
+      const password = await askPassword('该文件是加密备份，请输入导出时设置的口令。')
+      data = await decryptBackup(source, password)
+    }
+    const original = validateBackup(data)
+    if (!original.ok) {
+      ElMessage.error('这份文件不能作为备份恢复：' + original.error)
+      return
+    }
+    const migrated = migrateBackup(data)
+    const check = validateBackup(migrated.data)
+    if (!check.ok) {
+      ElMessage.error('备份迁移后仍不可用：' + check.error)
+      return
+    }
+    const incoming = analyzeBackup(migrated.data)
+    const current = analyzeBackup(buildBackupPayload(store))
+    const missing = incoming.missing.length
+      ? '<p><b>缺少：</b>' + incoming.missing.join('、') + '。恢复后这些栏目会为空。</p>'
+      : ''
+    const steps = migrated.steps?.length
+      ? '<p><b>版本升级：</b>v' + migrated.fromVersion + ' → 当前版本（' + migrated.steps.length + ' 步）。</p>'
+      : ''
+    await ElMessageBox.alert(
+      '<p><b>可以恢复。</b>这份备份包含 ' + (incoming.stats.students || 0) + ' 名学生、' + incoming.total + ' 条记录；' +
+      '当前本机是 ' + (current.stats.students || 0) + ' 名学生、' + current.total + ' 条记录。</p>' + steps + missing +
+      '<p>本次只检查，没有改动任何数据。</p>',
+      '备份检查',
+      { dangerouslyUseHTMLString: true, confirmButtonText: '知道了' }
+    )
+  } catch (err) {
+    if (!isCancel(err)) ElMessage.error('检查失败：' + (err?.message || err))
+  }
+}
+
 export async function importBackupFlow(store) {
   try {
     let source

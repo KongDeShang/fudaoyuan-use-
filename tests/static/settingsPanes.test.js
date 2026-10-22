@@ -282,6 +282,8 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     const dataCheck = read('components/settings/DataCheckPanel.vue')
     expect(dataCheck).toContain('合并重复')
     expect(dataCheck).toContain('duplicateStudentGroups')
+    expect(dataPane).toContain('检查备份')
+    expect(settings).toContain('validateBackup')
   })
 })
 

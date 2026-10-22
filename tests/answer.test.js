@@ -819,3 +819,12 @@ describe('answer.js · 兜底的可点出口（E4 澄清式兜底）', () => {
     }
   })
 })
+
+describe('复合问题与指代', () => {
+  it('当前班级范围能解析「这个班」，并拆成成绩+考勤', () => {
+    const a = answerQuestion('帮我看这个班成绩和考勤', makeStore(), { context: { className: '计算机1班' } })
+    expect(a.text).not.toContain('没有找到这个班级')
+    expect(a.text).toContain('按当前筛选出的')
+    expect(a.text).toContain('考勤')
+  })
+})

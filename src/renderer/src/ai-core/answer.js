@@ -332,7 +332,7 @@ function runIntent(intent, store, opts) {
  *   类型检查把它当成一个不存在的标识符报了出来：**JSDoc 里的名字也会过时**。）
  */
 export function answerQuestion(question, store, options = {}) {
-  const q = String(question || '')
+  let q = String(question || '')
   const s = store || {}
   // 隐私开关已删除：姓名一律不脱敏（数据纯本机）。参数保留仅为兼容旧调用。
   const now = options.now || new Date()
@@ -340,12 +340,18 @@ export function answerQuestion(question, store, options = {}) {
   // 纯本地零模型，命中即返回，不进意图表、不进 help 兜底。
   const quick = quickAnswer(q, s, now)
   if (quick) return quick
-  const classTok = classTokens(q, s.students || [])
+  let classTok = classTokens(q, s.students || [])
   // 指代班级（「这个班」「两个班」）但没有当前班级范围：先问清是哪一班，
   // 不要把它当成"不存在的班级"或直接甩能力清单。
   const deicticClass = /这个班|那个班|本班|我们班|咱们班|两个班|2个班/.test(q)
   const classNames = [...new Set((s.students || []).map(x => String(x && x.class || '').trim()).filter(Boolean))].slice(0, 4)
   const scopedClass = String((options.context && options.context.className) || '').trim()
+  // 已经选了工作范围时，把「这个班/本班/我们班」落成具体班名：
+  // 后面的取数、辨班和复合问题拆分都读这一句，不能只让澄清分支知道上下文。
+  if (scopedClass && /这个班|本班|我们班|咱们班/.test(q)) {
+    q = q.replace(/这个班|本班|我们班|咱们班/g, scopedClass)
+    classTok = classTokens(q, s.students || [])
+  }
   if (deicticClass && !scopedClass && !classTok.length && classNames.length) {
     return assembleAnswer('help', '先确认班级', {
       lines: [

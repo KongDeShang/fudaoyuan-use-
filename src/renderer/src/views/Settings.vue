@@ -116,7 +116,7 @@ import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute } from 'vue-router'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
-import { exportBackupFlow, importBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
+import { exportBackupFlow, importBackupFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
 import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
 import { backupStateOf } from '../utils/backup'
 import { migrationBackupInfo, peekMigrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
@@ -844,6 +844,10 @@ function importData() {
   return importBackupFlow(store)
 }
 
+function validateBackup() {
+  return validateBackupFlow(store)
+}
+
 // ===== 数据与存储（批次五 · 7b）=====
 const storageInfo = ref(null)
 const storageBusy = ref(false)
@@ -1353,6 +1357,7 @@ const dataPaneCtx = reactive({
   demoMode,
   exportData,
   importData,
+  validateBackup,
   togglePreUpdate,
   loadPreUpdateBackups,
   preUpdateDateText,

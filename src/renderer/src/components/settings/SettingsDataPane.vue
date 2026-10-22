@@ -28,6 +28,7 @@
           <div class="data-actions data-actions--primary">
             <el-button type="primary" @click="exportData"><el-icon><Download /></el-icon> 备份到文件</el-button>
             <el-button @click="importData"><el-icon><Upload /></el-icon> 从文件恢复</el-button>
+            <el-button @click="validateBackup"><el-icon><CircleCheck /></el-icon> 检查备份</el-button>
           </div>
 
           <div class="backup-status" :class="`backup-status--${backupState.tone}`">
@@ -311,7 +312,7 @@ const {
   preUpdateError, preUpdate, rollingBack, backupBusy, hasCustomBackupDir,
   backupDirDisplay, dataStats, logsRetentionDays, storageInfo, storagePathText,
   storageBusy, storageError, showMigrationBackupRow, migrationBackupText,
-  migrationBackup, migrationBackupBusy, demoMode, exportData, importData,
+  migrationBackup, migrationBackupBusy, demoMode, exportData, importData, validateBackup,
   togglePreUpdate, loadPreUpdateBackups, preUpdateDateText, preUpdateVersionText,
   rollbackTo, exportEncryptedData, downloadTemplate, exportDiagnosticsInfo,
   runBackupNow, chooseBackupDir, resetBackupDir, saveLogsRetention, factoryReset,
