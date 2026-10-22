@@ -254,7 +254,7 @@ const notes = [
   '```',
   '',
   '- 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；',
-  '- 缺 .blockmap → 差分下载静默退化成全量下载（215MB，用户白下）；',
+  `- 缺 .blockmap → 差分下载静默退化成全量下载（约 ${exe.length ? Math.round(exeBytes / 1024 / 1024) : '完整包'}MB，用户白下）；`,
   '- 缺固定名安装包 → 落地页“始终下载最新”链接 404；',
   '- 缺 SHA256SUMS.txt → 用户无法在下载前核对安装包；',
   '- **不要删除旧版本的 Release** —— 旧 blockmap 是差分下载的另一半。',

@@ -30,7 +30,7 @@ npm run electron:dev
 # 构建生产版本（仅前端产物到 dist/）
 npm run build
 
-# 打包 Windows 安装包到 release/（不含模型，约 250MB）
+# 打包 Windows 安装包到 release/（不含模型，约 200MB）
 npm run electron:build:win
 
 # 校验与测试
