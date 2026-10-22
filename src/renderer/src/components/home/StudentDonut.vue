@@ -7,7 +7,7 @@
 <template>
   <el-card class="section-card" shadow="hover">
     <template #header>
-      <span class="card-title">👥 学生分布</span>
+      <span class="card-title">学生分布</span>
     </template>
     <div class="donut-container">
       <div ref="donutRef" class="donut-chart" />

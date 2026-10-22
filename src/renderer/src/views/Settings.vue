@@ -189,8 +189,8 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-maintenance', tab: 'data', title: '高级维护', kw: '恢复出厂 操作日志 保留 数据条数 维护 高级' },
   { key: 'sec-storage', tab: 'data', title: '存储位置', kw: '存储 空间 清理 数据 体积' },
   { key: 'sec-license', tab: 'support', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
-  { key: 'sec-help', tab: 'support', title: '帮助与反馈', kw: '帮助 反馈 意见 邮箱 诊断' },
-  { key: 'sec-update', tab: 'support', title: '关于本程序', kw: '关于 版本 更新 开发者 学校 学院 版权 详细信息 诊断' }
+  { key: 'sec-help', tab: 'support', title: '支持与诊断', kw: '帮助 反馈 意见 邮箱 诊断 环境 错误' },
+  { key: 'sec-update', tab: 'support', title: '软件更新', kw: '关于 版本 更新 开发者 学校 学院 版权 详细信息 诊断' }
 ]
 const settingsQuery = ref('')
 const filteredSections = computed(() => {
@@ -1220,6 +1220,21 @@ const feedbackAppInfo = computed(() => ({
   当前页面: route.path
 }))
 
+async function copyEnvInfo() {
+  const info = {
+    ...feedbackAppInfo.value,
+    数据位置: storagePathText.value || '读取中',
+    存储状态: storageStatus.value || '未知'
+  }
+  const text = Object.entries(info).map(([k, v]) => `${k}：${v}`).join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('环境信息已复制')
+  } catch {
+    ElMessage.error('复制失败，请手动选择环境信息')
+  }
+}
+
 function openFeedback() {
   feedbackVisible.value = true
 }
@@ -1346,6 +1361,7 @@ const dataPaneCtx = reactive({
   exportEncryptedData,
   downloadTemplate,
   exportDiagnosticsInfo,
+  copyEnvInfo,
   runBackupNow,
   chooseBackupDir,
   resetBackupDir,
@@ -1364,6 +1380,7 @@ const dataPaneCtx = reactive({
  */
 const aboutPaneCtx = reactive({
   appVersion,
+  copyEnvInfo,
   isElectronMode,
   licenseBadgeClass,
   licenseBadgeText,

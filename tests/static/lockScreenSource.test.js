@@ -39,7 +39,7 @@ const TEMPLATE = LOCK_SCREEN.slice(
 describe('界面锁：不许再承诺不存在的东西', () => {
   it('LockScreen 里没有「设置 → 应用锁」（那个栏目从来没实现过）', () => {
     expect(LOCK_SCREEN).not.toContain('设置 → 应用锁')
-    expect(LOCK_SCREEN, '改成承诺一个真实存在的位置').toContain('设置 → 基本信息 → 界面锁')
+    expect(LOCK_SCREEN, '改成承诺一个真实存在的位置').toContain('设置 → 安全与隐私 → 界面锁')
   })
 
   it('全渲染层只有一处「应用锁」字样，且它确实存在（设置卡 id = sec-lock）', () => {
@@ -172,7 +172,7 @@ describe('界面锁预览页：不能漂回旧流程', () => {
 
   it('预览页不再承诺旧的「设置 → 应用锁」入口', () => {
     expect(LOCK_PREVIEW).not.toContain('设置 → 应用锁')
-    expect(LOCK_PREVIEW).toContain('设置 → 基本信息 → 界面锁')
+    expect(LOCK_PREVIEW).toContain('设置 → 安全与隐私 → 界面锁')
   })
 })
 

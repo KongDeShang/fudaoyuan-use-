@@ -273,6 +273,12 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     // 面板本体确实存在（不是只写了标签没建文件）
     expect(existsSync(abs('components/model/ModelPanel.vue'))).toBe(true)
     expect(existsSync(abs('components/settings/DataCheckPanel.vue'))).toBe(true)
+    // 支持与诊断改为状态行：诊断包、环境信息、反馈、指南各一行；更新独立成“软件更新”
+    const about = read('components/settings/SettingsAboutPane.vue')
+    expect(about).toContain('支持与诊断')
+    expect(about).toContain('导出诊断包')
+    expect(about).toContain('复制环境信息')
+    expect(about).toContain('软件更新')
   })
 })
 

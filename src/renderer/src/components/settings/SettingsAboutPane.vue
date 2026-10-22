@@ -70,9 +70,25 @@
         <el-card id="sec-help" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">帮助与反馈</span>
+              <span class="card-title">支持与诊断</span>
             </div>
           </template>
+          <div class="about-mini-row">
+            <div class="about-mini-main">
+              <span class="about-mini-title">导出诊断包</span>
+              <span class="about-mini-meta">版本、存储位置与数据统计；排查问题时发给支持</span>
+            </div>
+            <el-button size="small" @click="exportDiagnosticsInfo"><el-icon><Download /></el-icon> 导出</el-button>
+          </div>
+
+          <div class="about-mini-row">
+            <div class="about-mini-main">
+              <span class="about-mini-title">复制环境信息</span>
+              <span class="about-mini-meta">版本、运行环境、数据位置；报障时粘贴给支持</span>
+            </div>
+            <el-button size="small" @click="copyEnvInfo"><el-icon><DocumentCopy /></el-icon> 复制</el-button>
+          </div>
+
           <div class="about-mini-row">
             <div class="about-mini-main">
               <span class="about-mini-title">意见反馈</span>
@@ -104,7 +120,7 @@
         <el-card id="sec-update" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">支持与诊断</span>
+              <span class="card-title">软件更新</span>
               <el-tag size="small" :type="updateStatusType(updateS)" effect="plain">
                 {{ updateStatusLabel }}
               </el-tag>
@@ -279,6 +295,8 @@ const {
   submitLicense,
   feedbackEmail,
   openFeedback,
+  exportDiagnosticsInfo,
+  copyEnvInfo,
   updateS,
   updateStatusType,
   updateStatusLabel,

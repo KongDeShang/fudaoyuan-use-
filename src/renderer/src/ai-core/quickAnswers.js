@@ -132,7 +132,7 @@ export function quickAnswer(question, store, now = new Date()) {
     const dept = String((store && store.settings && store.settings.department) || '').trim()
     if (!nm) {
       return assembleAnswer('identity', '你是谁', {
-        lines: ['我还不认识你。去「设置 → 基本信息」填一下姓名，我就能叫出你的名字。'],
+        lines: ['我还不认识你。去「设置 → 个人资料」填一下姓名，我就能叫出你的名字。'],
         refs: [],
         narratable: false
       })

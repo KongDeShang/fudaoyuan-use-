@@ -56,9 +56,9 @@ export const HELP_SCENARIOS = [
     when: '换机、重装、系统盘将满',
     intro: '数据只在本机；换机前必须先备份，卸载重装不会自动带走。',
     steps: [
-      { text: '打开「设置 → 数据」', route: '/settings?tab=data', routeLabel: '打开' },
+      { text: '打开「设置 → 数据与备份」', route: '/settings?tab=data', routeLabel: '打开' },
       { text: '点「备份到文件」，选一个你能找到的位置；需要带走时再用「导出加密备份」。' },
-      { text: '把备份文件拷到新电脑；新机安装后打开「设置 → 数据」。' },
+      { text: '把备份文件拷到新电脑；新机安装后打开「设置 → 数据与备份」。' },
       { text: '点「从文件恢复」，确认导入报告后写入。' }
     ],
     result: '新电脑上的学生、成绩、考勤、谈话等记录与备份时一致。',
