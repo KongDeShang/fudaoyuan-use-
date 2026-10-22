@@ -75,7 +75,7 @@ export const useAppStore = defineStore('app', () => {
 
   const DATA_REFS = SNAPSHOT_REFS
 
-  const { restoreDeleted, restoreImport, addLog } = createActions({
+  const { restoreDeleted, restoreImport, restoreMerge, addLog } = createActions({
     logs, settings, students, dataRefs: DATA_REFS, canonicalPart, markDirty
   })
 
@@ -102,7 +102,7 @@ export const useAppStore = defineStore('app', () => {
     studentNames,
     // 方法
     markDirty, flushNow, saveNow, initStore, retryMigration,
-    getSnapshot, restoreFromSnapshot, addLog, restoreDeleted, restoreImport, destroyStorage,
+    getSnapshot, restoreFromSnapshot, addLog, restoreDeleted, restoreImport, restoreMerge, destroyStorage,
 
     studentLabel: studentSlice.studentLabel,
     studentByName: studentSlice.studentByName,

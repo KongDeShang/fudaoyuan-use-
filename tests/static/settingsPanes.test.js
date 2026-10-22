@@ -279,6 +279,9 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(about).toContain('导出诊断包')
     expect(about).toContain('复制环境信息')
     expect(about).toContain('软件更新')
+    const dataCheck = read('components/settings/DataCheckPanel.vue')
+    expect(dataCheck).toContain('合并重复')
+    expect(dataCheck).toContain('duplicateStudentGroups')
   })
 })
 

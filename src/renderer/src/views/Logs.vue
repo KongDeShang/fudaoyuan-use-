@@ -82,7 +82,7 @@
                   <!-- 这一行上挂着快照（删除）或台账（导入）时标出来：
                        不然"哪条能撤"要一行行点开看 -->
                   <span
-                    v-if="log.undoDelete || log.undoImport"
+                    v-if="log.undoDelete || log.undoImport || log.mergeUndo"
                     class="log-item__undo"
                     :class="{ 'log-item__undo--done': log.restoredAt }"
                   >{{ log.restoredAt ? '已撤销' : '可撤销' }}</span>
@@ -123,6 +123,19 @@
                       这条删除留了快照，可以把「{{ log.target || '这条记录' }}」连同当时的全部字段原样放回去。
                     </span>
                     <el-button size="small" type="primary" plain @click.stop="undoDelete(log)">撤销删除</el-button>
+                  </template>
+                </div>
+
+                <div v-else-if="log.mergeUndo" class="log-undo">
+                  <span v-if="log.restoredAt" class="log-undo__done">
+                    已撤销合并：重复档案与关联记录已还原（{{ formatFullTime(log.restoredAt) }}）。
+                  </span>
+                  <template v-else>
+                    <span class="log-undo__text">
+                      这次合并保留了重复档案、主档案与关联记录的快照，可以整体撤销 ——
+                      重复档案会放回原位置。
+                    </span>
+                    <el-button size="small" type="primary" plain @click.stop="undoMerge(log)">撤销合并</el-button>
                   </template>
                 </div>
 
@@ -346,6 +359,15 @@ function undoDelete(log) {
  * 而失败的原因（记录已经被删掉/改过）是要如实报出来的，不是让用户在
  * "确定要撤销吗"上再点一次。回退细节都在 `store.restoreImport`。
  */
+function undoMerge(log) {
+  const r = store.restoreMerge(log.id)
+  if (!r || !r.ok) {
+    ElMessage.warning((r && r.reason) || '撤销合并失败')
+    return
+  }
+  ElMessage.success(`已撤销合并：恢复 ${r.restoredStudents} 份档案、${r.restoredRecords} 条关联记录`)
+}
+
 function undoImport(log) {
   const r = store.restoreImport(log.id)
   if (!r || !r.ok) {

@@ -172,6 +172,7 @@
                   plain
                   @click="runIssueFix(issue)"
                 >安全修复</el-button>
+                <el-button v-if="isDuplicateIssue(issue)" size="small" type="warning" plain @click="openMerge">合并重复</el-button>
                 <el-button size="small" text @click="locateIssue(issue)">去核对</el-button>
               </div>
             </div>
@@ -204,6 +205,26 @@
     </div>
 
     <!-- 修复结果：每一项都列出来，用户不用去日志里猜改了什么 -->
+    <el-dialog v-model="mergeOpen" title="合并重复学生" width="720px">
+      <p class="merge-lead">选择一个主档案。其余档案的关联记录会转到主档案，重复档案与合并前的字段会留下可撤销快照。</p>
+      <div v-if="!mergeGroups.length" class="merge-empty">没有可合并的重复学生。</div>
+      <div v-for="g in mergeGroups" :key="g.key" class="merge-group">
+        <div class="merge-group__head">
+          <span class="merge-group__label">{{ g.label }}</span>
+          <span class="merge-group__count">{{ g.students.length }} 份</span>
+        </div>
+        <el-radio-group v-model="mergeChoices[g.key]" class="merge-group__choices">
+          <el-radio v-for="student in g.students" :key="student.id" :value="student.id">
+            {{ describeStudent(student) }}
+          </el-radio>
+        </el-radio-group>
+        <div class="merge-group__foot">
+          <span>保留所选档案，合并其余 {{ g.students.length - 1 }} 份。</span>
+          <el-button size="small" type="primary" plain @click="confirmMerge(g)">合并</el-button>
+        </div>
+      </div>
+    </el-dialog>
+
     <el-dialog v-model="repairOpen" title="修复结果" width="560px">
       <p v-if="repairResult.changed" class="repair-lead">
         已修改 {{ repairResult.changed }} 项。以下是这次变更的清单：
@@ -242,6 +263,7 @@ import {
   SEVERITY_LABELS
 } from '../../utils/dataQuality'
 import { logChangeTo } from '../../utils/operationLog'
+import { buildStudentMergePlan, applyStudentMergePlan, duplicateStudentGroups } from '../../utils/studentMerge'
 import { downloadFile } from '../../utils/studentExport'
 import EmptyState from '../../components/feedback/EmptyState.vue'
 
@@ -262,6 +284,9 @@ const quality = ref(analyzeDataQuality(store))
 const expanded = ref(false)
 const repairOpen = ref(false)
 const repairResult = ref({ changed: 0, changes: [], reason: '' })
+const mergeOpen = ref(false)
+const mergeGroups = ref([])
+const mergeChoices = ref({})
 
 const relationPlan = computed(() => planStudentIdBackfill(store))
 const ambiguousChoices = ref({})
@@ -308,6 +333,77 @@ const COLLECTION_ROUTES = {
   psych: '/psych', warnhelp: '/warnhelp', finance: '/finance', honor: '/honor',
   discipline: '/discipline', safety: '/safety', compAwards: '/comp', compWorks: '/comp',
   party: '/party', org: '/org', pcontact: '/pcontact', stay: '/stay'
+}
+
+function isDuplicateIssue(issue) {
+  return !!issue && String(issue.key || '').startsWith('duplicate-')
+}
+
+function openMerge() {
+  mergeGroups.value = duplicateStudentGroups(store)
+  const next = {}
+  for (const g of mergeGroups.value) next[g.key] = g.students[0]?.id || ''
+  mergeChoices.value = next
+  mergeOpen.value = true
+}
+
+function describeStudent(student) {
+  return [student.name || '未填姓名', student.studentNo ? '学号 ' + student.studentNo : '', student.class || '未分班']
+    .filter(Boolean)
+    .join(' · ')
+}
+
+async function confirmMerge(group) {
+  const primaryId = mergeChoices.value[group.key] || group.students[0]?.id
+  const dupIds = group.students.map(s => s.id).filter(id => id !== primaryId)
+  if (!primaryId || !dupIds.length) return
+  const plan = buildStudentMergePlan(store, primaryId, dupIds)
+  if (!plan.ok) {
+    ElMessage.warning(plan.reason || '无法合并')
+    return
+  }
+  const primary = group.students.find(s => s.id === primaryId)
+  try {
+    await ElMessageBox.confirm(
+      `保留「${primary?.name || '主档案'}」，合并 ${dupIds.length} 份重复档案；` +
+      `会影响 ${plan.reassigned} 条关联记录，另有 ${plan.ambiguous} 条同名无主记录需要人工核对。` +
+      ' 合并操作可以在操作日志里整体撤销。',
+      '确认合并重复学生',
+      { confirmButtonText: '合并', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch (_) {
+    return
+  }
+  const beforeStudents = (store.students || []).map(s => JSON.parse(JSON.stringify(s)))
+  const result = applyStudentMergePlan(store, plan)
+  if (!result.ok) {
+    ElMessage.error(result.reason || '合并失败')
+    return
+  }
+  const beforePrimary = beforeStudents.find(s => s.id === primaryId)
+  const duplicates = dupIds.map(id => ({
+    record: beforeStudents.find(s => s.id === id),
+    index: beforeStudents.findIndex(s => s.id === id)
+  })).filter(x => x.record)
+  logChangeTo(store, {
+    collection: 'students',
+    action: '编辑',
+    count: dupIds.length,
+    detail: `合并重复学生：「${primary?.name || '主档案'}」保留，合并 ${dupIds.length} 份`,
+    extra: {
+      mergeUndo: {
+        primaryId,
+        primaryBefore: beforePrimary,
+        duplicates,
+        related: plan.related
+      }
+    }
+  })
+  quality.value = analyzeDataQuality(store)
+  report.value = runDataHealth(store)
+  mergeGroups.value = duplicateStudentGroups(store)
+  ElMessage.success(`已合并 ${dupIds.length} 份档案，关联 ${result.reassigned} 条记录`)
+  if (!mergeGroups.value.length) mergeOpen.value = false
 }
 
 function candidatesForName(name) {
@@ -655,4 +751,13 @@ function changeText(change) {
   justify-content: space-between;
   gap: 8px;
 }
+.merge-lead { margin: 0 0 14px; font-size: 13px; color: var(--text-2); line-height: 1.65; }
+.merge-empty { padding: 16px; color: var(--text-3); text-align: center; }
+.merge-group { padding: 12px 0; border-top: 1px solid var(--line-2); }
+.merge-group:first-of-type { border-top: 0; }
+.merge-group__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.merge-group__label { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.merge-group__count { font-size: 12px; color: var(--text-3); }
+.merge-group__choices { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 8px; }
+.merge-group__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text-3); }
 </style>

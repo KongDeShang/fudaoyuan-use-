@@ -167,6 +167,57 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
    * 保留天数裁一边。裁剪放在**写入这一处**，是因为它是唯一保证会经过的地方 ——
    * 分散到"读的时候裁一次、导出的时候再裁一次"，迟早有一条路忘了裁。
    */
+  /**
+   * 撤销一次重复学生合并：把重复档案放回原位置，主档案与关联记录恢复原样。
+   * @param {string} logId
+   */
+  function restoreMerge(logId) {
+    const log = logs.value.find(l => l && l.id === logId)
+    const u = log && log.mergeUndo
+    if (!u || !u.primaryBefore) {
+      return { ok: false, reason: '这条日志里没有可撤销的合并台账' }
+    }
+    const studentRef = dataRefs[canonicalPart('students')]
+    if (!studentRef || !Array.isArray(studentRef.value)) {
+      return { ok: false, reason: '找不到学生集合，无法撤销合并' }
+    }
+    const list = studentRef.value
+    // 先恢复重复学生，再恢复主档案和关联记录
+    let restoredStudents = 0
+    for (const item of (u.duplicates || [])) {
+      if (!item || !item.record || !item.record.id) continue
+      if (list.some(s => s && s.id === item.record.id)) continue
+      const at = Number.isInteger(item.index) ? Math.min(Math.max(item.index, 0), list.length) : list.length
+      list.splice(at, 0, item.record)
+      restoredStudents += 1
+    }
+    const primary = list.find(s => s && s.id === u.primaryId)
+    if (primary) Object.assign(primary, u.primaryBefore)
+    else if (u.primaryBefore) list.push(u.primaryBefore)
+    let restoredRecords = 0
+    for (const group of (u.related || [])) {
+      const target = dataRefs[canonicalPart(group.collection)]
+      if (!target || !Array.isArray(target.value)) continue
+      for (const item of (group.records || [])) {
+        const rec = target.value.find(r => r && r.id === item.id)
+        if (!rec || !item.before) continue
+        Object.assign(rec, item.before)
+        restoredRecords += 1
+      }
+      markDirty(canonicalPart(group.collection))
+    }
+    markDirty(canonicalPart('students'))
+    log.restoredAt = new Date().toISOString()
+    markDirty('logs')
+    addLog({
+      module: log.module,
+      action: '恢复',
+      detail: `撤销合并：恢复 ${restoredStudents} 份重复档案、${restoredRecords} 条关联记录`,
+      source: 'manual'
+    })
+    return { ok: true, restoredStudents, restoredRecords }
+  }
+
   function addLog(entry, options = {}) {
     const log = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -185,5 +236,5 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
     return log
   }
 
-  return { restoreDeleted, restoreImport, addLog }
+  return { restoreDeleted, restoreImport, restoreMerge, addLog }
 }
