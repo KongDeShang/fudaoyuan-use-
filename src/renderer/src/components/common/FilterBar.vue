@@ -7,7 +7,7 @@
 <template>
   <div class="filter-bar">
     <div v-if="scope" class="filter-bar__scope">{{ scope }}</div>
-    <div class="filter-bar__controls"><slot /></div>
+    <div class="filter-bar__controls"><slot /><slot name="presets" /></div>
     <div v-if="chips.length || summary" class="filter-bar__meta">
       <div class="filter-bar__chips">
       <button

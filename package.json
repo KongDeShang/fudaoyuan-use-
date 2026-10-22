@@ -1,6 +1,6 @@
 {
   "name": "edu-workbench",
-  "version": "2.14.3",
+  "version": "2.14.4",
   "description": "辅导员工作平台 - 融合辅导员/班主任工作精华的 Vue 3 全功能平台",
   "main": "src/main/index.js",
   "scripts": {

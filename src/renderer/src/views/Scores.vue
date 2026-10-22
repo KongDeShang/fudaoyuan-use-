@@ -24,6 +24,9 @@
         <el-select v-if="ui.activeTab === 'zongce' && view === 'major'" v-model="zongceMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 200px">
           <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
         </el-select>
+          <template #presets>
+            <FilterPresets scope="scores" :ui="ui" :keys="['activeTab', 'filterSemester', 'filterExam']" />
+          </template>
         </FilterBar>
       </template>
       <template #actions>
@@ -421,6 +424,7 @@ import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
 import FilterBar from '../components/common/FilterBar.vue'
+import FilterPresets from '../components/common/FilterPresets.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import ScoreClassNav from '../components/scores/ScoreClassNav.vue'
 import CourseView from '../components/scores/CourseView.vue'

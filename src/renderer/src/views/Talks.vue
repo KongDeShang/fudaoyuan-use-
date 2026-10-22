@@ -46,6 +46,9 @@
             </div>
           </div>
         </el-popover>
+          <template #presets>
+            <FilterPresets scope="talks" :ui="ui" :keys="['filterClass', 'filterWay', 'searchQuery']" />
+          </template>
         </FilterBar>
       </template>
       <template #actions>
@@ -270,6 +273,7 @@ import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
 import FilterBar from '../components/common/FilterBar.vue'
+import FilterPresets from '../components/common/FilterPresets.vue'
 import ExportMenu from '../components/common/ExportMenu.vue'
 import RowMore from '../components/common/RowMore.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'

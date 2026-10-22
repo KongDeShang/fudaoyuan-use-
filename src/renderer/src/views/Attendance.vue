@@ -27,6 +27,9 @@
           <el-select v-model="filterType" placeholder="类型" aria-label="类型" clearable size="small" style="width: 110px">
             <el-option v-for="t in ATT_TYPES" :key="t" :label="t" :value="t" />
           </el-select>
+          <template #presets>
+            <FilterPresets scope="attendance" :ui="attPresetUi" :keys="['filterClass', 'filterType']" />
+          </template>
         </FilterBar>
       </template>
       <template #actions>
@@ -287,6 +290,7 @@ import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import FilterBar from '../components/common/FilterBar.vue'
+import FilterPresets from '../components/common/FilterPresets.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import RecordTable from '../components/table/RecordTable.vue'
@@ -317,6 +321,15 @@ useWorkspaceClassSync(filterClass)
 const selectedStudentId = ref('')
 const selectedDate = ref(today())
 const filterType = ref('')
+
+// 常用视图组件按对象读写；考勤的筛选是独立 ref，用一个轻量访问器桥接，
+// 不复制第二份筛选状态。
+const attPresetUi = {
+  get filterClass() { return filterClass.value },
+  set filterClass(v) { filterClass.value = v },
+  get filterType() { return filterType.value },
+  set filterType(v) { filterType.value = v }
+}
 
 const attFilterChips = computed(() => {
   const out = []
