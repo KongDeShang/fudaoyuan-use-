@@ -193,7 +193,7 @@
           :guide="['先在个人资料里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
         >
           <template #action>
-            <el-button type="primary" size="small" @click="goImport">导入学生名单</el-button>
+            <ImportAction collection="students" label="导入学生名单" type="primary" size="small" @done="onImported" />
           </template>
         </EmptyState>
         <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
@@ -217,7 +217,7 @@
         description="先导入一份学生名单，后续成绩、考勤、谈话和班级记录都会围绕这批学生自动组织。"
       >
         <template #action>
-          <el-button type="primary" @click="goImport">导入学生名单</el-button>
+          <ImportAction collection="students" label="导入学生名单" type="primary" @done="onImported" />
         </template>
       </EmptyState>
     </div>
@@ -433,9 +433,6 @@ function openClass(className) {
   if (className && className !== CLASS_UNASSIGNED) setWorkspaceClass(className)
 }
 /** 空态主动作：还没有班级/学生时，直接打开本页导入，不再绕去设置。 */
-function goImport() {
-  importActionRef.value?.open()
-}
 
 function onImported() {
   // 导入完成后 store 已响应式更新，这里只负责把页头搜索清掉，避免新名单被旧条件挡住。

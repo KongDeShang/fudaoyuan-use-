@@ -5,7 +5,7 @@
  * ================================================== */
 
 <template>
-  <el-button v-if="sheet" @click="open">
+  <el-button v-if="sheet" :type="type" :size="size" @click="open">
     <el-icon><Upload /></el-icon>
     {{ label }}
   </el-button>
@@ -26,7 +26,9 @@ import ImportDialog from '../import/ImportDialog.vue'
 
 const props = defineProps({
   collection: { type: String, required: true },
-  label: { type: String, default: '导入' }
+  label: { type: String, default: '导入' },
+  type: { type: String, default: '' },
+  size: { type: String, default: '' }
 })
 const emit = defineEmits(['done'])
 

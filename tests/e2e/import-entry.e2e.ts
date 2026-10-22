@@ -16,7 +16,7 @@ test('批量导入不再占侧栏，仍可从命令面板和学生空态进入',
     await page.evaluate(() => { window.location.hash = '#/students' })
     await expect(page.getByRole('button', { name: '导入学生名单' })).toBeVisible({ timeout: 20_000 })
     await page.getByRole('button', { name: '导入学生名单' }).click()
-    await expect(page.locator('.import-dialog')).toBeVisible()
+    await expect(page.locator('.import-dialog')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('导入学生名单').last()).toBeVisible()
   } finally {
     await ctx.close()

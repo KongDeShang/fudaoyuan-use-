@@ -1,23 +1,22 @@
-# 辅导员工作平台 v2.14.4 发布说明
+# 辅导员工作平台 v2.14.5 发布说明
 
-- 版本：2.14.4
-- 构建时间：2026/10/22 17:53:08
+- 版本：2.14.5
+- 构建时间：2026/10/22 18:22:04
 
 ## 安装包
-- 不含模型：edu-workbench-2.14.4-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.14.5-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 成绩、谈话、考勤新增「常用视图」：把当前筛选命名保存，下次一键切回；切页回来筛选项不丢
-- 空态补读屏播报（status / aria-live），列表空态统一由同一个组件呈现
+- 学生空态的「导入学生名单」改为直接打开导入对话框，不再依赖页头按钮是否已就绪
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.14.4 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.14.4-setup.exe release/latest.yml release/edu-workbench-2.14.4-setup.exe.blockmap \
+gh release create v2.14.5 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.14.5-setup.exe release/latest.yml release/edu-workbench-2.14.5-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
