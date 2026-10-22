@@ -8,7 +8,7 @@
   <el-card shadow="never" class="settings-card net-card">
     <template #header>
       <div class="net-card__head">
-        <span class="net-card__title">🌐 连接外部网络</span>
+        <span class="net-card__title">连接外部网络</span>
         <el-tag :type="on ? 'success' : 'info'" size="small" effect="light">
           {{ on ? '已允许' : '已关闭' }}
         </el-tag>

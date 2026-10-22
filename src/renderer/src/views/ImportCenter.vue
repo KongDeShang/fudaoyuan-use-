@@ -36,6 +36,19 @@
       </div>
     </section>
 
+    <section v-if="recentImports.length" class="import-history" aria-label="最近导入">
+      <div class="import-history__head">
+        <strong>最近导入</strong>
+        <span>每次导入都记在操作日志里，可在这里直接撤销。</span>
+      </div>
+      <div v-for="log in recentImports" :key="log.id" class="import-history__row">
+        <span class="import-history__time">{{ shortTime(log.timestamp) }}</span>
+        <span class="import-history__what">{{ log.module || '导入' }}<template v-if="log.count"> · {{ log.count }} 条</template></span>
+        <el-button v-if="log.undoImport && !log.restoredAt" size="small" link type="primary" @click="undoImport(log)">撤销</el-button>
+        <span v-else-if="log.restoredAt" class="import-history__done">已撤销</span>
+      </div>
+    </section>
+
     <div class="import-toolbar">
       <el-input
         v-model="query"
@@ -108,6 +121,23 @@ import { downloadSheetTemplate } from '../utils/sheetDownload'
 import ImportDialog from '../components/import/ImportDialog.vue'
 
 defineOptions({ name: 'ImportCenter' })
+
+const recentImports = computed(() =>
+  (store.logs || []).filter(l => l && l.action === '导入').slice(0, 6)
+)
+
+function shortTime(value) {
+  const d = value ? new Date(value) : null
+  return d && !Number.isNaN(d.getTime())
+    ? d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : ''
+}
+
+function undoImport(log) {
+  const r = store.restoreImport(log.id)
+  if (!r || !r.ok) ElMessage.warning((r && r.reason) || '撤销失败')
+  else ElMessage.success('已撤销这次导入')
+}
 
 const store = useAppStore()
 const router = useRouter()
@@ -334,4 +364,12 @@ function downloadTemplate(sheet) {
   .import-center-grid { grid-template-columns: 1fr; }
   .import-search { max-width: none; width: 100%; }
 }
+.import-history { margin: 12px 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card); }
+.import-history__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.import-history__head strong { font-size: 13px; color: var(--text-1); }
+.import-history__head span { font-size: 12px; color: var(--text-3); }
+.import-history__row { display: flex; align-items: center; gap: 12px; padding: 5px 0; font-size: 12px; border-top: 1px solid var(--line-2); }
+.import-history__time { color: var(--text-3); white-space: nowrap; }
+.import-history__what { flex: 1; min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-history__done { color: var(--text-3); }
 </style>

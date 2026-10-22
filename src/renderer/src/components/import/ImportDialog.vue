@@ -103,6 +103,10 @@
             <span class="imp-map__method" :class="`is-${col.mappedBy || 'unmatched'}`">{{ methodLabel(col) }}</span>
           </div>
         </div>
+        <div v-if="missingRequired.length" class="imp-precheck">
+          <strong>还缺必填列：</strong>{{ missingRequired.map(f => f.label).join('、') }}。
+          请把对应的原始列指向这些字段；没有它们，预演会把这些行跳过。
+        </div>
         <div v-if="newFieldCandidates.length" class="imp-newfield-banner">
           <div>
             <strong>有 {{ newFieldCandidates.length }} 列应用中还没有对应字段</strong>
@@ -261,6 +265,9 @@
           跳过的 {{ result.skipped }} 行没有入库。按「上一步」能看到每一行的原因，
           关掉对话框后也可以在操作日志里找到这次导入。
         </p>
+        <el-button v-if="result.skippedRows && result.skippedRows.length" size="small" @click="exportSkippedRows">
+          导出跳过行 CSV
+        </el-button>
         <p v-if="result.blank" class="imp-hint">
           另 {{ result.blank }} 行空行没有导入（什么都没填）。
         </p>
@@ -293,7 +300,7 @@
         </template>
         <template v-else>
           <el-button @click="back">上一步</el-button>
-          <el-button v-if="step === 'map'" type="primary" @click="goPreview">下一步</el-button>
+          <el-button v-if="step === 'map'" type="primary" :disabled="missingRequired.length > 0" @click="goPreview">下一步</el-button>
           <el-button v-else type="primary" :disabled="!canImport" @click="doImport">
             确认导入 {{ preview.added + preview.updated }} 条
           </el-button>
@@ -371,6 +378,7 @@
  * （台账挂在日志上，落了盘），这样关掉这个页面之后仍然撤得回来。
  */
 import { computed, reactive, ref, watch } from 'vue'
+import { exportCSV } from '../../utils/exportSheets'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { getSheet, sheetFieldOptions } from '../../utils/dataSheets'
@@ -602,6 +610,12 @@ const parsed = computed(() => {
  * 文件里自己写了这两列、却与本次选的不一致的行，在这里被报出来并丢掉 —— 见
  * utils/importScope.js 里那段"为什么不让任何一方说了算"。
  */
+const missingRequired = computed(() => {
+  if (!sheet.value || !Array.isArray(sheet.value.fields)) return []
+  const mappedKeys = new Set(columns.map(c => c.field).filter(f => f && !String(f).startsWith('cf_')))
+  return sheet.value.fields.filter(f => f.required && !mappedKeys.has(f.key))
+})
+
 const mapped = computed(() => {
   const { rows, lines, errors } = parsed.value
   const scoped = applyScope(rows, lines, scopeFields.value, scopeValues, store)
@@ -890,6 +904,12 @@ async function onFile(e) {
  * 文件里的班级/学期与本次选的不一致的行）也要进"跳过"这个数。
  * 只算在别处、不报在这里，用户看到的数字就与真正入库的条数对不上。
  */
+function exportSkippedRows() {
+  const rows = (result.value.skippedRows || []).map(r => [r.line || '', r.reason || r.message || ''])
+  if (!rows.length) return
+  exportCSV('导入跳过行.csv', ['行号', '原因'], rows)
+}
+
 function addParseErrors(stat, errors) {
   if (!errors || !errors.length) return
   stat.skipped += errors.length
@@ -1171,6 +1191,7 @@ function undo() {
 
 /* 批次 B：新字段统一审批 */
 .imp-newfield { display: flex; flex-direction: column; gap: var(--sp-3); }
+.imp-precheck { margin: 10px 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-soft); border: 1px solid var(--warn-line); font-size: 12px; line-height: 1.6; color: var(--text-2); }
 .imp-newfield-banner {
   display: flex;
   align-items: center;

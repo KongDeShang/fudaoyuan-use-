@@ -63,6 +63,13 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(reason).not.toContain('换个问法')
   })
 
+  it('设置保存后标注立即生效，并给 5 秒撤销', () => {
+    const settings = read('../src/renderer/src/components/settings/SettingsAiPane.vue')
+    expect(settings).toContain('保存后立即生效')
+    expect(settings).toContain('applyUndo')
+    expect(settings).toContain('5000')
+  })
+
   it('表达密度默认轻量，可关闭并持久化', () => {
     expect(getExpressionDensity()).toBe('light')
     expect(setExpressionDensity('off')).toBe('off')

@@ -1,22 +1,24 @@
-# 辅导员工作平台 v2.14.7 发布说明
+# 辅导员工作平台 v2.14.8 发布说明
 
-- 版本：2.14.7
-- 构建时间：2026/10/22 18:48:25
+- 版本：2.14.8
+- 构建时间：2026/10/22 20:27:44
 
 ## 安装包
-- 不含模型：edu-workbench-2.14.7-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.14.8-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 学生空态导入改为页面内直接挂载导入对话框，彻底去掉对页头按钮的依赖
+- AI 回答长度/表达密度标注保存后立即生效，并给 5 秒撤销；设置搜索显示“分区 › 设置项”
+- 导入中心显示最近导入与撤销入口；结果页可导出跳过行 CSV；对列页缺必填列时阻止预演
+- 28 类导入模板全部跑通“下发 → 解析 → 对列”契约，网络卡标题去掉最后一个 emoji
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.14.7 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.14.7-setup.exe release/latest.yml release/edu-workbench-2.14.7-setup.exe.blockmap \
+gh release create v2.14.8 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.14.8-setup.exe release/latest.yml release/edu-workbench-2.14.8-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 

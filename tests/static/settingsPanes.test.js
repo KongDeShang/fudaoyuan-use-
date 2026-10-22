@@ -284,6 +284,7 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(dataCheck).toContain('duplicateStudentGroups')
     expect(dataPane).toContain('检查备份')
     expect(settings).toContain('validateBackup')
+    expect(settings).toContain('settings-search__item-sep')
   })
 })
 

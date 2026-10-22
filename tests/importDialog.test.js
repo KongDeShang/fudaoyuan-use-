@@ -109,6 +109,12 @@ describe('F · 通用导入对话框', () => {
     expect(calls.join('\n')).toMatch(/journal: true/)
   })
 
+  it('跳过行可以导出 CSV，改完再导', () => {
+    expect(SRC).toContain('导出跳过行 CSV')
+    expect(SRC).toContain('exportSkippedRows')
+    expect(SRC).toContain('导入跳过行.csv')
+  })
+
   it('预演给出新增/更新/跳过三个数，并把跳过的行连行号一起列出来', () => {
     expect(SRC).toMatch(/preview\.added/)
     expect(SRC).toMatch(/preview\.updated/)

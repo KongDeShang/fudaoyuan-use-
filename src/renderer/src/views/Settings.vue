@@ -32,8 +32,9 @@
           class="settings-search__item"
           @click="goSection(s)"
         >
-          <span class="settings-search__item-title">{{ s.title }}</span>
           <span class="settings-search__item-tab">{{ tabLabel(s.tab) }}</span>
+          <span class="settings-search__item-sep" aria-hidden="true">›</span>
+          <span class="settings-search__item-title">{{ s.title }}</span>
         </button>
         <div v-if="!filteredSections.length" class="settings-search__empty">没有匹配的设置项</div>
       </div>
@@ -1480,8 +1481,9 @@ const profilePaneCtx = reactive({
   background: transparent; cursor: pointer; font: inherit; text-align: left;
 }
 .settings-search__item:hover { background: var(--accent-soft, rgba(107,138,255,0.12)); }
-.settings-search__item-title { font-size: 14px; color: var(--text-1); }
+.settings-search__item-title { font-size: 14px; color: var(--text-1); flex: 1; }
 .settings-search__item-tab { font-size: 12px; color: var(--text-3); flex: none; }
+.settings-search__item-sep { font-size: 12px; color: var(--text-mute); flex: none; }
 .settings-search__empty { padding: 12px; font-size: 13px; color: var(--text-3); text-align: center; }
 .settings-pane {
   display: block;
