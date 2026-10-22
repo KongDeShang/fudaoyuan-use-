@@ -72,7 +72,7 @@ async function submit() {
 .ai-bar__input::placeholder { color: var(--text-3, #888); }
 .ai-bar__send {
   flex: none; padding: 7px 16px; border: none; border-radius: 9px;
-  background: var(--accent, #3B5BDB); color: #fff;
+  background: var(--accent, #3B5BDB); color: var(--accent-contrast);
   font-size: 13px; font-weight: 600; cursor: pointer;
 }
 .ai-bar__send[disabled] { opacity: .5; cursor: default; }

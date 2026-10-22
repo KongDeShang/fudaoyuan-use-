@@ -263,7 +263,7 @@ async function exportAs(kind) {
 .ws-history { border-top: 1px dashed var(--line); padding-top: 10px; }
 .ws-history__title { font-size: 13px; color: var(--text-2, #606266); margin-bottom: 8px; }
 .ws-history__empty { font-size: 12px; color: var(--text-3, #909399); }
-.ws-history__row { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px; border-bottom: 1px solid #f2f3f5; }
+.ws-history__row { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px; border-bottom: 1px solid var(--line-2); }
 .ws-history__meta { min-width: 0; }
 .ws-history__name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-history__time { font-size: 11px; color: var(--text-3, #909399); }

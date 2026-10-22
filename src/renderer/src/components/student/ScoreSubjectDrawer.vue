@@ -92,7 +92,7 @@ function gpaOfScore(score) {
 .st-item:last-child { border-left-color: transparent; padding-bottom: 0; }
 .st-item::before {
   content: ''; position: absolute; left: -5px; top: 4px;
-  width: 8px; height: 8px; border-radius: 999px; background: var(--accent, #6B8AFF); border: 2px solid #fff;
+  width: 8px; height: 8px; border-radius: 999px; background: var(--accent, #6B8AFF); border: 2px solid var(--card);
 }
 .st-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .st-exam { font-size: 13px; font-weight: 600; color: var(--text-1); }

@@ -227,11 +227,11 @@
           <template v-if="lockState.pinSet">
             <div class="pref-row">
               <span class="pref-row__label">启动时要求解锁</span>
-              <el-switch v-model="lockPolicy.startupLock" @change="saveLockPolicy" />
+              <el-switch v-model="lockPolicy.startupLock" aria-label="启动时要求解锁" @change="saveLockPolicy" />
             </div>
             <div class="pref-row">
               <span class="pref-row__label">休眠 / 唤醒后锁定</span>
-              <el-switch v-model="lockPolicy.lockOnResume" @change="saveLockPolicy" />
+              <el-switch v-model="lockPolicy.lockOnResume" aria-label="休眠或唤醒后锁定" @change="saveLockPolicy" />
             </div>
             <div class="pref-row">
               <span class="pref-row__label">离开后自动锁定</span>

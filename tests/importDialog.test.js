@@ -184,8 +184,9 @@ describe('F · 通用导入对话框', () => {
 
   it('首页空库引导把主动作接到批量导入中心', () => {
     const home = read('src/renderer/src/views/Home.vue')
-    expect(home).toContain('打开批量导入')
-    expect(home).toContain('onboard-steps')
+    expect(home).toContain('导入学生名单')
+    expect(home).toContain('home-onboarding')
+    expect(home).toContain('function openImportGuide()')
     expect(home).toContain("router.push('/import-center')")
 
     // 学生页仍保留 ?import=1 的深链能力，供帮助/旧入口使用

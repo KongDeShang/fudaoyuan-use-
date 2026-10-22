@@ -13,8 +13,8 @@ const settings = read('src/renderer/src/views/Settings.vue')
 const aiView = read('src/renderer/src/views/Ai.vue')
 
 describe('宽屏：外框铺满', () => {
-  it('设置页不再固定 920px 居中', () => {
-    expect(settings).toMatch(/\.settings-view\s*\{[^}]*max-width:\s*none/)
+  it('设置页使用单列可读宽度，不再固定 920px', () => {
+    expect(settings).toMatch(/\.settings-view\s*\{[^}]*max-width:\s*var\(--content-max-reading\)/)
     expect(settings).not.toContain('max-width: 920px')
   })
 
@@ -25,11 +25,12 @@ describe('宽屏：外框铺满', () => {
 })
 
 describe('设置页：设置中心布局', () => {
-  it('设置页改成轻量横页签 + 单块内容画布', () => {
+  it('设置页使用单列分区画布，不再有横向导航或双栏骨架', () => {
     expect(settings).not.toContain('class="settings-sidebar"')
     expect(settings).toContain('class="settings-content"')
-    expect(settings).toMatch(/\.settings-nav__group\s*\{[^}]*flex-direction:\s*row/)
-    expect(settings).toMatch(/\.settings-content\s*\{[^}]*background:\s*var\(--card\)/)
+    expect(settings).not.toContain('class="settings-nav"')
+    expect(settings).toMatch(/\.settings-content\s*\{[^}]*background:\s*transparent/)
+    expect(settings).toMatch(/\.settings-pane\s*\{[^}]*background:\s*var\(--card\)/)
     expect(settings).not.toContain('settings-overview')
   })
 
@@ -38,7 +39,8 @@ describe('设置页：设置中心布局', () => {
     expect(settings).toMatch(/\.settings-pane--profile\s*\{[^}]*flex-direction:\s*column/)
     expect(settings).not.toMatch(/\.settings-pane--profile\s*\{[^}]*grid-template-columns/)
     expect(settings).not.toContain("'profile semester'")
-    expect(settings).toMatch(/activeSettingsTab === 'profile'[^>]*settings-pane--profile/)
+    expect(settings).toContain('id="settings-tab-profile"')
+    expect(settings).toContain('settings-pane--profile')
   })
 
 })

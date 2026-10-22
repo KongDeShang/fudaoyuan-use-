@@ -1,7 +1,7 @@
 ---
 version: 1.0
 name: edu-workbench-design-system
-description: "辅导员工作平台设计系统 — 融合 Linear 的极简暗色仪表盘、Stripe 的专业数据密集排版、Notion 的内容友好卡片体系。面向高校辅导员/班主任的桌面端管理工具，核心场景：学生档案、考勤点名、成绩分析、谈话记录、预警看板。纯白底 + 深靛蓝品牌色（单一方案）+ 浅色/深色两态全覆盖。"
+description: "辅导员工作平台设计系统 — 冷蓝灰画布、深海蓝品牌色与暖白纸感表面。面向高校辅导员/班主任的桌面端管理工具，核心场景：学生档案、考勤点名、成绩分析、谈话记录、预警看板。单一主视觉 + 浅色/深色两态全覆盖。"
 
 # ============================================================
 # 设计系统：辅导员工作平台
@@ -9,66 +9,64 @@ description: "辅导员工作平台设计系统 — 融合 Linear 的极简暗�
 # ============================================================
 
 colors:
-  # === 主色（v2.9 品牌深靛蓝；值必须与 src/renderer/src/styles/tokens.css 的 --accent* 一致） ===
-  # 唯一配色：纯白底 + 深靛蓝品牌色（浅色方案；深色方案写在 tokens.css 的 :root.dark，
-  # 主色转为 #6B8AFF，由 <html class="dark"> 切换）
-  pure-accent: "#3B5BDB"
-  pure-accent-hover: "#4A6AE6"
-  pure-accent-active: "#2E4AC4"
-  pure-accent-soft: "rgba(59,91,219,0.08)"
-  pure-accent-line: "rgba(59,91,219,0.22)"
-  pure-signal: "#666666"
-  pure-signal-soft: "rgba(102,102,102,0.08)"
-  pure-signal-line: "rgba(102,102,102,0.2)"
+  # === 主色（冷蓝灰画布 + 深海蓝品牌色；值必须与 tokens.css 一致） ===
+  pure-accent: "#1F4F7A"
+  pure-accent-hover: "#173E5F"
+  pure-accent-active: "#12334F"
+  pure-accent-soft: "rgba(31,79,122,0.09)"
+  pure-accent-line: "rgba(31,79,122,0.22)"
+  pure-signal: "#2B7F78"
+  pure-signal-soft: "rgba(43,127,120,0.09)"
+  pure-signal-line: "rgba(43,127,120,0.22)"
 
   # === 语义色 ===
-  danger: "#F87171"
-  warn: "#FBBF24"
-  ok: "#34D399"
-  info: "#6B8AFF"
-  danger-soft: "rgba(248,113,113,0.1)"
-  warn-soft: "rgba(251,191,36,0.1)"
-  ok-soft: "rgba(52,211,153,0.1)"
-  info-soft: "rgba(107,138,255,0.1)"
-  danger-line: "rgba(248,113,113,0.25)"
-  warn-line: "rgba(251,191,36,0.25)"
-  ok-line: "rgba(52,211,153,0.25)"
-  info-line: "rgba(107,138,255,0.25)"
-  danger-ink: "#b33431"
-  warn-ink: "#8a5d0a"
-  success-ink: "#0b7a51"
-  info-ink: "#3d5f9c"
+  danger: "#C94D4D"
+  warn: "#B27B28"
+  ok: "#2C796D"
+  info: "#2F6E9E"
+  danger-soft: "rgba(201,77,77,0.10)"
+  warn-soft: "rgba(178,123,40,0.10)"
+  ok-soft: "rgba(44,121,109,0.10)"
+  info-soft: "rgba(47,110,158,0.10)"
+  danger-line: "rgba(201,77,77,0.24)"
+  warn-line: "rgba(178,123,40,0.24)"
+  ok-line: "rgba(44,121,109,0.24)"
+  info-line: "rgba(47,110,158,0.24)"
+  danger-ink: "#A63D3D"
+  warn-ink: "#825C18"
+  success-ink: "#2A7267"
+  info-ink: "#2F6E9E"
 
   # === 表面与边界（浅色模式） ===
-  canvas: "#f5f5f7"
+  canvas: "#F3F6FA"
   card: "#ffffff"
-  card-2: "#fafafa"
-  line: "#e5e5e5"
-  line-2: "#f0f0f0"
+  card-2: "#F8FAFC"
+  line: "#DDE5EF"
+  line-2: "#EAF0F6"
 
   # === 文字层级 ===
-  text-1: "#111111"
-  text-2: "#444444"
-  text-3: "#6e6e6e"
-  text-mute: "#707070"   # 白底 4.95:1 / AI 气泡底 4.66:1，最浅一档也过 WCAG AA
+  text-1: "#142033"
+  text-2: "#334155"
+  text-3: "#5B6B7F"
+  text-mute: "#667085"
 
   # === AI 回答气泡（v2.5.5）—— 整条回答一块底，圆润、有质感 ===
-  chat-ai-bubble-bg: "#f7f8fb"
-  chat-ai-bubble-line: "rgba(59,91,219,0.08)"
+  chat-ai-bubble-bg: "#F7F9FC"
+  chat-ai-bubble-line: "rgba(31,79,122,0.09)"
   chat-ai-bubble-radius: "16px"
   chat-ai-bubble-corner: "6px"   # 左上角收小，给头像那边留"对话尾巴"
   chat-ai-bubble-shadow: "0 1px 3px rgba(0,0,0,0.05)"
 
   # === 深色模式覆盖 ===
-  dark-canvas: "#0a0b14"
-  dark-card: "rgba(255,255,255,0.04)"
-  dark-card-2: "rgba(255,255,255,0.06)"
-  dark-line: "rgba(255,255,255,0.08)"
-  dark-text-1: "#e8eefb"
-  dark-text-2: "#a7b5cf"
-  dark-text-3: "#8899b4"
-  dark-text-mute: "#808BA0"   # 浮层底 #191b24 上约 5.00:1，仍弱于 text-3
-  dark-chat-ai-bubble-bg: "rgba(255,255,255,0.05)"
+  dark-canvas: "#111722"
+  dark-card: "#18212C"
+  dark-card-2: "#1D2834"
+  dark-line: "#2B3948"
+  dark-text-1: "#F1F5F9"
+  dark-text-2: "#C5D0DC"
+  dark-text-3: "#A7B4C5"
+  dark-text-mute: "#8A98AA"
+  dark-chat-ai-bubble-bg: "#202B38"
   dark-chat-ai-bubble-line: "rgba(255,255,255,0.08)"
   dark-chat-ai-bubble-shadow: "0 1px 2px rgba(0,0,0,0.18)"
 
@@ -83,13 +81,13 @@ typography:
     lineHeight: 1.2
     letterSpacing: -0.5px
   h1:
-    fontSize: 24px
-    fontWeight: 700
-    lineHeight: 1.3
+    fontSize: 28px
+    fontWeight: 600
+    lineHeight: 1.25
     letterSpacing: -0.3px
   h2:
-    fontSize: 20px
-    fontWeight: 700
+    fontSize: 19px
+    fontWeight: 600
     lineHeight: 1.35
   h3:
     fontSize: 16px
@@ -117,11 +115,11 @@ typography:
     lineHeight: 1.2
 
 rounded:
-  xs: 4px
-  sm: 8px
-  md: 12px
-  lg: 16px
-  xl: 18px
+  xs: 7px
+  sm: 10px
+  md: 14px
+  lg: 18px
+  xl: 20px
   xxl: 24px
   pill: 999px
 
@@ -140,11 +138,11 @@ spacing:
   section: 48px
 
 shadows:
-  xs: "0 1px 2px rgba(0,0,0,.06)"
-  sm: "0 1px 3px rgba(0,0,0,.08)"
-  md: "0 2px 8px rgba(0,0,0,.1)"
-  lg: "0 4px 16px rgba(0,0,0,.12)"
-  xl: "0 8px 32px rgba(0,0,0,.16)"
+  xs: "0 1px 2px rgba(20,32,51,.04)"
+  sm: "0 2px 8px rgba(20,32,51,.05)"
+  md: "0 8px 24px rgba(20,32,51,.06)"
+  lg: "0 16px 40px rgba(20,32,51,.08)"
+  xl: "0 24px 64px rgba(20,32,51,.11)"
   card-hover: "0 2px 12px rgba(0,0,0,.08)"
 
 motion:
@@ -244,7 +242,7 @@ components:
 
   # --- 侧边栏 ---
   sidebar:
-    width: "240px"
+    width: "232px"
     width-collapsed: "68px"
     backgroundColor: "var(--sidebar-bg)"
     border-right: "1px solid {colors.line}"
@@ -335,12 +333,12 @@ components:
 # ============================================================
 layout:
   sidebar:
-    width: 240px
+    width: 232px
     width-collapsed: 68px
     breakpoint-collapse: 768px
   content:
-    max-width: 1400px
-    padding: "24px"
+    max-width: 1600px
+    padding: "24px 28px 48px"
   grid:
     gutter: 16px
     columns: 12

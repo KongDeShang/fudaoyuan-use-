@@ -133,17 +133,16 @@
   border-radius: 50%;
   background: var(--group-tone, var(--accent));
 }
-.nav-group-title.is-tone-blue { --group-tone: #4F7EAA; background: rgba(79,126,170,.07); }
-.nav-group-title.is-tone-teal { --group-tone: #4F8F87; background: rgba(79,143,135,.07); }
-.nav-group-title.is-tone-sand { --group-tone: #A17C55; background: rgba(161,124,85,.07); }
-.nav-group-title.is-tone-lavender { --group-tone: #7B739D; background: rgba(123,115,157,.07); }
-.nav-group-title.is-tone-slate { --group-tone: #667A91; background: rgba(102,122,145,.07); }
+.nav-group-title.is-tone-blue { --group-tone: var(--tone-blue); background: color-mix(in srgb, var(--tone-blue) 7%, transparent); }
+.nav-group-title.is-tone-teal { --group-tone: var(--tone-teal); background: color-mix(in srgb, var(--tone-teal) 7%, transparent); }
+.nav-group-title.is-tone-sand { --group-tone: var(--tone-sand); background: color-mix(in srgb, var(--tone-sand) 7%, transparent); }
+.nav-group-title.is-tone-lavender { --group-tone: var(--tone-lavender); background: color-mix(in srgb, var(--tone-lavender) 7%, transparent); }
+.nav-group-title.is-tone-slate { --group-tone: var(--tone-slate); background: color-mix(in srgb, var(--tone-slate) 7%, transparent); }
 :root.dark .nav-group-title.is-tone-blue { background: rgba(126,168,216,.08); }
 :root.dark .nav-group-title.is-tone-teal { background: rgba(90,184,173,.08); }
 :root.dark .nav-group-title.is-tone-sand { background: rgba(227,181,94,.07); }
 :root.dark .nav-group-title.is-tone-lavender { background: rgba(169,151,207,.08); }
 :root.dark .nav-group-title.is-tone-slate { background: rgba(148,163,184,.07); }
-}
 
 .nav-group-arrow {
   display: inline-block; margin-left: auto; font-size: 14px; font-weight: 700;

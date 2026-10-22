@@ -128,6 +128,11 @@
   --signal: #2B7F78;
   --signal-soft: rgba(43,127,120,0.09);
   --signal-line: rgba(43,127,120,0.22);
+  --tone-blue: #4F7EAA;
+  --tone-teal: #4F8F87;
+  --tone-sand: #A17C55;
+  --tone-lavender: #7B739D;
+  --tone-slate: #667A91;
 
   --bg: #F3F6FA;
   --bg-sunken: #EAF0F6;
@@ -166,8 +171,8 @@
   --text-mute: #667085;
 
   --danger: #C94D4D;
-  --success-ink: #2C796D;
-  --warn-ink: #8A6520;
+  --success-ink: #2A7267;
+  --warn-ink: #825C18;
   --danger-ink: #A63D3D;
   --info-ink: #2F6E9E;
   /* 「主色当文字用」的那一档（与上面几个 -ink 同一族）。原来的写法是 9 处
@@ -238,11 +243,17 @@
   --accent-active: #6592C2;
   --accent-soft: rgba(126,168,216,0.14);
   --accent-line: rgba(126,168,216,0.28);
-  --accent-contrast: #ffffff;
+  /* 深色档的主色是浅蓝，填充按钮必须改用深色墨字；继续用白色只有约 2.4:1。 */
+  --accent-contrast: #101923;
 
   --signal: #5AB8AD;
   --signal-soft: rgba(90,184,173,0.14);
   --signal-line: rgba(90,184,173,0.28);
+  --tone-blue: #7EA8D8;
+  --tone-teal: #5AB8AD;
+  --tone-sand: #E3B55E;
+  --tone-lavender: #A997CF;
+  --tone-slate: #94A3B8;
 
   --bg: #111722;
   --bg-sunken: #0D131C;
@@ -360,6 +371,9 @@
 
 /* ===== 深色模式 Element Plus 覆盖 ===== */
 :root.dark {
+  /* Element Plus 的实心按钮统一取 --el-color-white 作为文字色。深色档的
+     主色/语义色都是浅色面，因此这里把“按钮上的白色”改接深墨色。 */
+  --el-color-white: var(--accent-contrast);
   --el-bg-color: var(--card);
   --el-bg-color-overlay: var(--surface-overlay);
   --el-bg-color-page: var(--bg);

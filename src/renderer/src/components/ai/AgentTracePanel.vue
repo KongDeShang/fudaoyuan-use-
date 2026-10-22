@@ -122,31 +122,31 @@ onUnmounted(() => {
   font-size: 11px;
   padding: 0 6px;
   border-radius: 999px;
-  color: #64748b;
-  background: rgba(100, 116, 139, 0.12);
+  color: var(--text-3);
+  background: var(--card-2);
 }
 .agent-trace__source--model {
-  color: #7c3aed;
-  background: rgba(124, 58, 237, 0.12);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
 }
 .agent-trace__badge {
   font-size: 11px;
   font-weight: 700;
-  color: #2563eb;
-  background: rgba(79, 140, 255, 0.14);
+  color: var(--info-ink);
+  background: var(--info-soft);
   padding: 1px 8px;
   border-radius: 999px;
 }
 .agent-trace__count {
   font-size: 11px;
-  color: #64748b;
+  color: var(--text-3);
 }
 .agent-trace__arrow {
   margin-left: auto;
   width: 8px;
   height: 8px;
-  border-right: 2px solid #94a3b8;
-  border-bottom: 2px solid #94a3b8;
+  border-right: 2px solid var(--text-3);
+  border-bottom: 2px solid var(--text-3);
   transform: rotate(45deg) translateY(-2px);
   transition: transform 0.2s ease;
 }
@@ -208,22 +208,17 @@ onUnmounted(() => {
   height: 16px;
   margin-top: 1px;
   border-radius: 50%;
-  background: #fff;
-  color: #4f8cff;
+  background: var(--card);
+  color: var(--accent);
   font-size: 10px;
   box-shadow: 0 0 0 2px rgba(79, 140, 255, 0.2), 0 0 8px rgba(79, 140, 255, 0.35);
 }
-.agent-trace__item--action .agent-trace__node {
-  color: #22d3ee;
-  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.22), 0 0 8px rgba(34, 211, 238, 0.3);
-}
+.agent-trace__item--action .agent-trace__node { color: var(--signal); }
 .agent-trace__item--notice .agent-trace__node {
-  color: #b45309;
-  box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.18), 0 0 8px rgba(180, 83, 9, 0.2);
+  color: var(--warn-ink);
 }
 .agent-trace__item.is-fail .agent-trace__node {
-  color: #dc2626;
-  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2), 0 0 8px rgba(220, 38, 38, 0.25);
+  color: var(--danger-ink);
 }
 .agent-trace__body {
   display: flex;
@@ -234,23 +229,23 @@ onUnmounted(() => {
   flex-shrink: 0;
   font-size: 11px;
   font-weight: 600;
-  color: #475569;
+  color: var(--text-2);
 }
 .agent-trace__text {
   word-break: break-word;
-  color: #334155;
+  color: var(--text-2);
 }
 .agent-trace__item--thought .agent-trace__text {
   font-style: italic;
-  color: #2563eb;
+  color: var(--accent-ink);
 }
 .agent-trace__item--action .agent-trace__text {
-  color: #0f766e;
+  color: var(--success-ink);
 }
 .agent-trace__item--notice .agent-trace__text {
-  color: #b45309;
+  color: var(--warn-ink);
 }
 .agent-trace__item.is-fail .agent-trace__text {
-  color: #b91c1c;
+  color: var(--danger-ink);
 }
 </style>

@@ -24,6 +24,23 @@ const VIEWS = readdirSync(join(root, '../../src/renderer/src/views'))
   .map((f) => f.replace(/\.vue$/, ''))
   .sort()
 
+function componentStyles(dir, out = []) {
+  for (const name of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, name.name)
+    if (name.isDirectory()) {
+      // 启动/锁屏是固定画布，不参与工作台深浅色系统。
+      if (name.name === 'startup') continue
+      componentStyles(full, out)
+    } else if (name.name.endsWith('.vue')) {
+      const src = readFileSync(full, 'utf8')
+      if (src.includes('<style')) out.push({ path: full, src })
+    }
+  }
+  return out
+}
+
+const COMPONENTS = componentStyles(join(root, '../../src/renderer/src/components'))
+
 function styleOf(name) {
   const src = read(`../../src/renderer/src/views/${name}.vue`)
   const start = src.indexOf('<style')
@@ -44,6 +61,20 @@ describe('语义色 token 守卫', () => {
       expect(bare, `${name}: ${bare.join(', ')}`).toEqual([])
     })
   }
+
+  it('非启动画面组件也不写死十六进制颜色', () => {
+    const offenders = []
+    for (const { path: file, src } of COMPONENTS) {
+      const start = src.indexOf('<style')
+      const end = src.lastIndexOf('</style>')
+      const cleaned = src.slice(start, end)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/var\([^)]*\)/g, '')
+      const bare = [...cleaned.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0])
+      if (bare.length) offenders.push(`${file}: ${[...new Set(bare)].join(', ')}`)
+    }
+    expect(offenders).toEqual([])
+  })
 })
 
 describe('token 定义：深浅两态都要有', () => {

@@ -76,8 +76,12 @@ const genderClass = computed(() => {
 })
 
 const avatarBg = computed(() => {
-  if (effGender.value === '男') return 'linear-gradient(135deg, #6B8AFF, #8BA3FF)'
-  if (effGender.value === '女') return 'linear-gradient(135deg, #F87171, #FCA5A5)'
+  if (effGender.value === '男') {
+    return 'linear-gradient(135deg, var(--tag-male-ink), color-mix(in srgb, var(--tag-male-ink) 72%, var(--card)))'
+  }
+  if (effGender.value === '女') {
+    return 'linear-gradient(135deg, var(--tag-female-ink), color-mix(in srgb, var(--tag-female-ink) 72%, var(--card)))'
+  }
   return 'var(--accent-soft, rgba(107,138,255,0.15))'
 })
 </script>
@@ -98,7 +102,7 @@ const avatarBg = computed(() => {
   justify-content: center;
   font-size: 12px;
   font-weight: 600;
-  color: #fff;
+  color: var(--accent-contrast);
   flex-shrink: 0;
   overflow: hidden;
   transition: transform var(--dur-fast);

@@ -232,8 +232,8 @@ describe('ClassCard：能被放进 <transition mode="out-in"> 的视图里', () 
 })
 
 describe('班级卡片不再各页一份', () => {
-  // 成绩管理已改为课程视图同款的“左班级导航 + 右排名”，不再使用班级卡片。
-  const PAGES = ['Students', 'Discipline', 'Warnhelp']
+  // 成绩、学生都已改为“左班级导航 + 右内容”的紧凑结构，不再使用班级卡片。
+  const PAGES = ['Discipline', 'Warnhelp']
 
   it('仍使用班级卡片的页面都用共享的 ClassGrid + ClassCard', () => {
     for (const p of PAGES) {
@@ -270,6 +270,13 @@ describe('班级卡片不再各页一份', () => {
     // 概念 A 起首页班级区收敛成右侧「今日状态」栏里的一个入口胶囊（点击进学生页），不再铺整张 ClassGrid
     expect(home).toContain('ws-cap')
     expect(home).toContain('managedClasses(store)')
+  })
+
+  it('学生页使用紧凑班级导航，不再退回大块班级卡墙', () => {
+    const students = read('views/Students.vue')
+    expect(students).toContain('students-class-rail')
+    expect(students).toContain('students-class-item')
+    expect(students).not.toContain('<ClassCard')
   })
 })
 

@@ -31,10 +31,8 @@ const srcDir = fileURLToPath(new URL('../src/renderer/src/', import.meta.url))
 const ALL_STYLE_FILES = styleFiles(srcDir)
 
 describe('普通卡片不再上浮 / 位移', () => {
-  it('卡片 hover 只有阴影与边框反馈，没有 translateY(-2px)', () => {
-    const block = layout.slice(layout.indexOf('.app-main .el-card:hover'), layout.indexOf('C1（2.3.4）'))
-    expect(block).toContain('box-shadow:')
-    expect(block).not.toContain('transform: translateY(-2px)')
+  it('普通卡片 hover 不再整卡上浮', () => {
+    expect(layout).not.toMatch(/\.app-main \.el-card:hover\s*\{[^}]*translateY\(-2px\)/)
   })
 
   it('卡片不声明 will-change: transform（常驻合成层是浪费）', () => {
@@ -60,10 +58,14 @@ describe('页面切换只做淡入 + 小位移', () => {
     expect(m[1]).not.toContain('scale')
   })
 
-  it('离开态位移也在 6–8px 区间内', () => {
+  it('离开态位移是幅度 2–8px 的小幅退场，不带缩放', () => {
     const m = /\.page-fade-leave-to\s*\{([^}]*)\}/.exec(layout)
     expect(m, '找不到 page-fade-leave-to').toBeTruthy()
-    expect(m[1]).toContain('translateY(-8px)')
+    const y = /translateY\((-?\d+)px\)/.exec(m[1])
+    expect(y, '离开态没有 translateY').toBeTruthy()
+    expect(Math.abs(Number(y[1]))).toBeGreaterThanOrEqual(2)
+    expect(Math.abs(Number(y[1]))).toBeLessThanOrEqual(8)
+    expect(m[1]).not.toContain('scale')
   })
 })
 

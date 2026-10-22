@@ -43,14 +43,14 @@ const full = computed(() => compClassLabel(props.code))
   padding: 1px 8px;
   font-size: 11px;
   font-weight: 600;
-  color: #fff;
-  background: linear-gradient(135deg, #6B8AFF, #8BA3FF);
+  color: var(--accent-contrast);
+  background: var(--accent);
   border-radius: 999px;
   vertical-align: 2px;
   white-space: nowrap;
 }
 /* 三档底色。认不出编码时不加档位类，落在上面那个默认色上 */
-.comp-class-tag--b { background: linear-gradient(135deg, #3FBFA0, #62D2B6); }
-.comp-class-tag--c { background: linear-gradient(135deg, #E0A34E, #F0BE74); }
+.comp-class-tag--b { background: var(--signal); }
+.comp-class-tag--c { background: var(--warn); }
 .comp-class-tag__label { margin-left: 6px; font-weight: 500; opacity: .92; }
 </style>

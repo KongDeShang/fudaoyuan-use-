@@ -21,6 +21,7 @@
         :loading="busy"
         active-text="允许"
         inactive-text="不连接"
+        aria-label="允许连接外部网络"
         @change="toggle"
       />
       <span class="net-row__hint">

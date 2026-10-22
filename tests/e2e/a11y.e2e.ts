@@ -4,14 +4,18 @@ import { launchApp } from './fixtures/app'
 
 const AXE = join(__dirname, '..', '..', 'node_modules', 'axe-core', 'axe.min.js')
 const PAGES = [
+  { hash: '#/home', view: '.home-view', label: '首页' },
   { hash: '#/ai', view: '.ai-view', label: 'AI 助手' },
   { hash: '#/settings', view: '.settings-view', label: '设置' },
+  { hash: '#/students', view: '.students-view', label: '学生档案' },
+  { hash: '#/tasks', view: '.tasks-view', label: '工作任务' },
+  { hash: '#/scores', view: '.scores-view', label: '成绩管理' },
   { hash: '#/health', view: '.health-view', label: '数据体检' },
   { hash: '#/import-center', view: '.import-center-view', label: '批量导入' }
 ]
 
-test('O5 四个核心面板没有 critical/serious a11y 违规', async () => {
-  test.setTimeout(120_000)
+test('O5 八个核心面板没有 critical/serious a11y 违规', async () => {
+  test.setTimeout(180_000)
   const ctx = await launchApp()
   const page = ctx.page
   try {

@@ -20,12 +20,15 @@ const here = dirname(fileURLToPath(import.meta.url))
 const css = readFileSync(join(here, '../../src/renderer/src/styles/tokens.css'), 'utf8')
 
 function pickBlock(lead) {
+  let base = null
   for (const m of css.matchAll(new RegExp('^' + lead + '\\s*\\{', 'gm'))) {
     const start = m.index
     const end = css.indexOf('}', start)
     const map = {}
     for (const d of css.slice(start, end).matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) map[d[1]] = d[2].trim()
-    if (map['--bg']) return map   // 有 --bg 的那个块才是配色块
+    if (!base) base = map
+    // 有 --bg 的那个块才是配色块；前面的基础变量块要先合并进来。
+    if (map['--bg']) return { ...base, ...map }
   }
   return null
 }
@@ -96,6 +99,28 @@ describe('配色对比度：文字必须过 4.5:1（WCAG AA）', () => {
         const c = toRgb(map[t], map, bg)
         const r = contrast(c, overlay)
         expect(r, `${label} ${t} 对浮层底只有 ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    it(label + '：主按钮文字对主色填充底达标', () => {
+      const accent = toRgb(map['--accent'], map)
+      const contrastColor = toRgb(map['--accent-contrast'], map, accent)
+      expect(accent, label + ' 的 --accent 解析不出来').toBeTruthy()
+      expect(contrastColor, label + ' 的 --accent-contrast 解析不出来').toBeTruthy()
+      const r = contrast(contrastColor, accent)
+      expect(r, `${label} 主按钮文字只有 ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+    })
+
+    it(label + '：语义标签墨色对自身柔化底达标', () => {
+      const base = toRgb(map['--card-2'], map, toRgb(map['--bg'], map))
+      for (const tone of ['danger', 'warn', 'ok', 'info']) {
+        const inkToken = tone === 'ok' ? '--success-ink' : `--${tone}-ink`
+        const ink = toRgb(map[inkToken], map, base)
+        const soft = toRgb(map[`--${tone}-soft`], map, base)
+        expect(ink, `${label} ${inkToken} 解析不出来`).toBeTruthy()
+        expect(soft, `${label} --${tone}-soft 解析不出来`).toBeTruthy()
+        const r = contrast(ink, soft)
+        expect(r, `${label} ${tone} 标签只有 ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
       }
     })
   }

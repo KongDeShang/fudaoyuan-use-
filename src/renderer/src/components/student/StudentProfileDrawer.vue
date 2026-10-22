@@ -1911,7 +1911,7 @@ function scoreClass(record) {
 /* 模块 M：从档案卡片动态行点进来时，短暂高亮目标栏目记录 */
 .rec--flash {
   animation: recFlash 1.6s ease;
-  border-color: #409eff;
+  border-color: var(--accent);
 }
 .rec--focus {
   border-color: var(--accent, #6b8aff);
@@ -1934,7 +1934,7 @@ function scoreClass(record) {
 .rec__source:hover { text-decoration: underline; text-underline-offset: 2px; }
 .rec__source:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 @keyframes recFlash {
-  0%, 60% { background: rgba(64, 158, 255, 0.14); }
+  0%, 60% { background: var(--accent-soft); }
   100% { background: var(--card, #fff); }
 }
 
@@ -1975,7 +1975,7 @@ function scoreClass(record) {
   cursor: pointer;
   transition: background .12s;
 }
-.score-row:hover { background: rgba(107,138,255,.04); }
+.score-row:hover { background: var(--accent-soft); }
 
 .score-row__subject { font-weight: 500; color: var(--text-1); width: 110px; flex-shrink: 0; }
 .score-row__credit { font-size: 11px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 1px 8px; border-radius: 999px; flex-shrink: 0; }
@@ -1984,9 +1984,9 @@ function scoreClass(record) {
 .score-row__date { color: var(--text-mute); font-size: 12px; width: 88px; }
 /* P1-7 科目状态徽标：色块 + 文字双通道（不只看颜色） */
 .score-row__state { font-size: 11px; padding: 1px 8px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; }
-.score-row__state.is-success { color: #389e0d; background: rgba(82,196,26,.12); }
-.score-row__state.is-danger { color: var(--danger-ink, #b33431); background: rgba(248,113,113,.12); }
-.score-row__state.is-warning { color: #b45309; background: rgba(250,173,20,.14); }
+.score-row__state.is-success { color: var(--success-ink); background: var(--ok-soft); }
+.score-row__state.is-danger { color: var(--danger-ink); background: var(--danger-soft); }
+.score-row__state.is-warning { color: var(--warn-ink); background: var(--warn-soft); }
 .score-row__value { font-weight: 600; color: var(--text-1); width: 90px; text-align: right; }
 /* 不及格要一眼看得出来：列表里 48/100 和 93/100 长得一样的话，
    "不及格 1" 这个统计数字指向哪一行就得自己去数 */

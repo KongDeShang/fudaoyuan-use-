@@ -89,7 +89,7 @@ watch(() => props.events, () => { active.value = [] })
   transition: all .15s;
 }
 .tlv-chip:hover { border-color: var(--accent); color: var(--accent); }
-.tlv-chip--on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tlv-chip--on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 .tlv-chip--clear { color: var(--text-3, #777); }
 .tlv-year { margin-bottom: 18px; }
 .tlv-year__head {

@@ -513,9 +513,7 @@ onMounted(() => {
 
 .home-onboarding__preview {
   padding: 30px 28px;
-  background:
-    linear-gradient(180deg, rgba(232,240,249,.66), rgba(245,249,253,.45)),
-    var(--card-2);
+  background: var(--bg-sunken);
   border-left: 1px solid var(--line);
 }
 .home-onboarding__preview-title {
@@ -791,7 +789,7 @@ onMounted(() => {
   gap: 8px;
 }
 .home-class-item {
-  --class-tone: #4F7EAA;
+  --class-tone: var(--tone-blue);
   display: flex;
   align-items: center;
   gap: 9px;
@@ -805,10 +803,10 @@ onMounted(() => {
   text-align: left;
   cursor: pointer;
 }
-.home-class-item.is-tone-1 { --class-tone: #4F7EAA; }
-.home-class-item.is-tone-2 { --class-tone: #4F8F87; }
-.home-class-item.is-tone-3 { --class-tone: #A17C55; }
-.home-class-item.is-tone-4 { --class-tone: #7B739D; }
+.home-class-item.is-tone-1 { --class-tone: var(--tone-blue); }
+.home-class-item.is-tone-2 { --class-tone: var(--tone-teal); }
+.home-class-item.is-tone-3 { --class-tone: var(--tone-sand); }
+.home-class-item.is-tone-4 { --class-tone: var(--tone-lavender); }
 .home-class-item:hover {
   border-color: var(--line);
   background: var(--card);

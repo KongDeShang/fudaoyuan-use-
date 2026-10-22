@@ -1746,7 +1746,7 @@ async function openReport (msg) {
 }
 /* 四条来源徽标的样式（--plan/--query/--agent/--rule）随徽标一起删掉了：
    没有元素再用它们。留着只会让人以为"这一版还在标来源"。 */
-.ans-badge--fixed { color: #b45309; background: rgba(245, 158, 11, 0.16); }
+.ans-badge--fixed { color: var(--warn-ink); background: var(--warn-soft); }
 .ans-badge--gap { color: var(--accent-ink); background: var(--accent-soft); }
 .ans-badge--unknown { color: var(--text-3); background: var(--card-2); }
 
@@ -2239,7 +2239,7 @@ async function openReport (msg) {
   background: var(--card-2);
 }
 .chat-composer__send {
-  color: #fff;
+  color: var(--accent-contrast);
   background: var(--accent);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 30%, transparent);
 }
