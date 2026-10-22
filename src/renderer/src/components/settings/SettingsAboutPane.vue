@@ -107,11 +107,10 @@
       </div>
       <el-button
         size="small"
-        :type="updatePrimaryType"
-        :loading="updatePrimaryLoading"
-        :disabled="updatePrimaryDisabled"
-        @click="runUpdatePrimary"
-      >{{ updatePrimaryLabel }}</el-button>
+        :loading="updateBusy"
+        :disabled="updateBusy"
+        @click="checkUpdateNow"
+      >检查更新</el-button>
     </div>
     <el-alert v-if="updateErrorText" :title="updateErrorText" type="error" :closable="false" show-icon class="update-error" />
   </el-card>
@@ -159,11 +158,8 @@ const {
   updateS,
   updateStatusType,
   updateStatusLabel,
-  updatePrimaryType,
-  updatePrimaryLabel,
-  updatePrimaryLoading,
-  updatePrimaryDisabled,
-  runUpdatePrimary,
+  checkUpdateNow,
+  updateBusy,
   updateErrorText,
   advancedUnlocked,
   tapVersion,

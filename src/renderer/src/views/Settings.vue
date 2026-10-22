@@ -1343,6 +1343,8 @@ const aboutPaneCtx = reactive({
   updatePrimaryLoading,
   updatePrimaryDisabled,
   runUpdatePrimary,
+  checkUpdateNow,
+  updateBusy,
   updateErrorText,
   strategyBusy,
   changeStrategy,

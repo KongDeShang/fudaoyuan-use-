@@ -1,24 +1,22 @@
-# 辅导员工作平台 v2.16.0 发布说明
+# 辅导员工作平台 v2.16.1 发布说明
 
-- 版本：2.16.0
-- 构建时间：2026/10/22 23:14:43
+- 版本：2.16.1
+- 构建时间：2026/10/22 23:30:40
 
 ## 安装包
-- 不含模型：edu-workbench-2.16.0-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.16.1-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 设置页重新收口：顶部横向分区、班级概览改为小条幅、界面锁改为状态卡、联网移入安全
-- 数据栏只留备份/恢复、存储位置、数据健康；删除加密导出、自动备份、维护统计等低频入口
-- AI 栏只留本地模型管理；关于栏收口为授权、诊断导出、复制开发者联系方式、使用指南、恢复出厂、检查更新与详情
+- 设置的最后一轮收口：切 Tab 不再把页头滚走，软件更新只保留检查更新，数据/关于文案与截图对齐
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.16.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.16.0-setup.exe release/latest.yml release/edu-workbench-2.16.0-setup.exe.blockmap \
+gh release create v2.16.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.16.1-setup.exe release/latest.yml release/edu-workbench-2.16.1-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 

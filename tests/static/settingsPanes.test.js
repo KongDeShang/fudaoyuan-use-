@@ -260,7 +260,7 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(about).toContain('复制微信')
     expect(about).toContain('复制邮箱')
     expect(about).toContain('恢复出厂设置')
-    expect(about).toContain('runUpdatePrimary')
+    expect(about).toContain('checkUpdateNow')
     const dataCheck = read('components/settings/DataCheckPanel.vue')
     expect(dataCheck).toContain('合并重复')
     expect(dataCheck).toContain('duplicateStudentGroups')
