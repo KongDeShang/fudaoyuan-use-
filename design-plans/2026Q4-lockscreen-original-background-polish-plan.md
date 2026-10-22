@@ -614,6 +614,7 @@
 - `npm run verify`：通过
 - `npm run build`：通过
 - `npm run smoke`：通过
+- `npm run test:e2e`：15 passed（真实 Electron，含启动、核心页面、AI、导入、设置与存储回归）
 - 预览页人工检查：`1700×960`、`1024×768`
 - 背景保留守卫：通过
 
