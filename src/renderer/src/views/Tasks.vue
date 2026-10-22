@@ -933,47 +933,49 @@ function toggleTask(task) {
 
 <style scoped>
 .tasks-view {
-  max-width: 1200px;
+  width: 100%;
+  max-width: var(--content-max-wide);
   margin: 0 auto;
 }
 
-.page-tabs { margin-left: 24px; }
+.page-tabs { margin-left: 20px; }
 .page-tabs :deep(.el-tabs__header) { margin-bottom: 0; }
 
 /* 日历 */
-.schedule-layout { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 16px; align-items: start; }
+.schedule-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
 .schedule-layout__main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .schedule-agenda { min-width: 0; position: sticky; top: 16px; }
 .schedule-calendar-card { margin-bottom: 0; }
 .calendar-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .calendar-header__nav { display: flex; align-items: center; gap: 4px; }
 .calendar-header__tools { display: flex; align-items: center; gap: 10px; }
-.calendar-title { font-size: 17px; font-weight: 700; color: var(--text-1); letter-spacing: 0.5px; }
-.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; background: transparent; border-radius: 14px; }
+.calendar-title { font-size: 20px; font-weight: 650; color: var(--text-1); letter-spacing: -0.01em; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; background: transparent; border-radius: 16px; }
 .calendar-day-header { padding: 8px 0 4px; text-align: center; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .calendar-day-header--weekend { color: var(--danger-ink, #b33431); }
-.calendar-cell { background: var(--card, #fff); border: 1px solid var(--line-2); border-radius: 14px; padding: 6px 8px; min-height: 78px; cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); display: flex; flex-direction: column; overflow: hidden; }
-.calendar-cell:hover { border-color: var(--accent-line); background: var(--card-2); }
+.calendar-cell { background: var(--card-2); border: 1px solid transparent; border-radius: 14px; padding: 8px 9px; min-height: 92px; cursor: pointer; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); display: flex; flex-direction: column; overflow: hidden; }
+.calendar-cell:hover { border-color: var(--line-strong); background: var(--card); }
 .calendar-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* P1-8：事件区固定收在格子内 —— 事件再多也只显示前几条 +「+N」，
    超出的部分裁掉而不是把整行格子撑高（参差错位）。长标题由
    .calendar-event 的 nowrap + ellipsis 兜底，hover 有 title 提示全文。 */
 .calendar-events { flex: 1; min-height: 0; overflow: hidden; }
-.calendar-cell--weekend { background: var(--card-2, #fafaf8); }
+.calendar-cell--weekend { background: color-mix(in srgb, var(--card-2) 72%, var(--bg-sunken)); }
 /* 今天不再给整格上色，只留一圈低调品牌描边；视觉标识只有那个圆形日期。 */
-.calendar-cell--today { border-color: var(--accent-line); }
+.calendar-cell--today { border-color: var(--accent-line); background: var(--accent-soft); }
 /* 选中日：与"今天"的圆形日期标识并存，给一圈可见的描边；点日期后知道议程停在哪天。 */
-.calendar-cell--selected { border-color: var(--accent-line); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.calendar-cell--selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .calendar-cell--other { opacity: 0.35; cursor: default; }
 .calendar-cell--other:hover { border-color: var(--line-2); background: var(--card); }
 .calendar-date-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.calendar-date { font-size: 13px; color: var(--text-2); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+.calendar-date { font-size: 12.5px; color: var(--text-2); width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
 .calendar-date--today {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-ink);
   font-weight: 700;
 }
-.calendar-event { font-size: 11px; border-radius: 4px; padding: 2px 6px 2px 8px; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); line-height: 16px; border-left: 3px solid var(--text-mute); background: var(--card-2); }
+.calendar-event { font-size: 11.5px; border-radius: 7px; padding: 3px 7px; margin-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); line-height: 17px; border-left: 2px solid var(--text-mute); background: var(--card); }
 .calendar-event--holiday { background: var(--danger-soft); color: var(--danger-ink); border-left-color: var(--danger-ink); }
 .calendar-event--exam { background: var(--warn-soft); color: var(--warn-ink); border-left-color: var(--warn-ink); }
 .calendar-event--activity { background: var(--info-soft); color: var(--info-ink); border-left-color: var(--info-ink); }
@@ -1005,14 +1007,14 @@ function toggleTask(task) {
 .agenda-group + .agenda-group { margin-top: 10px; }
 .agenda-group__date { font-size: 12px; color: var(--text-mute); margin-bottom: 4px; }
 .agenda-list { display: flex; flex-direction: column; gap: 6px; }
-.agenda-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--r-md); background: var(--card-2); }
+.agenda-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 10px 11px; border-radius: var(--r-sm); background: var(--card-2); }
 .agenda-item__body { min-width: 0; display: grid; gap: 2px; }
 .agenda-item__title { font-size: 13px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agenda-item__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-3); }
 .agenda-item__done { color: var(--success-ink, #3b9a55); }
 .agenda-item__actions { flex: 0 0 auto; display: flex; gap: 2px; }
 .agenda-item--memo { border-left: 3px solid var(--text-mute); }
-.agenda-empty { padding: 14px; border: 1px dashed var(--line); border-radius: var(--r-md); color: var(--text-mute); font-size: 12px; }
+.agenda-empty { padding: 14px; border: 1px solid var(--line-2); border-radius: var(--r-sm); color: var(--text-mute); font-size: 12px; }
 .agenda-more { margin-top: 14px; border-top: 1px solid var(--line-2); padding-top: 8px; }
 .agenda-all { margin-top: 8px; }
 
@@ -1083,24 +1085,24 @@ function toggleTask(task) {
 .day-item__meta { font-size: 12px; color: var(--text-3); margin-top: 1px; display: flex; gap: 8px; }
 
 /* 备忘录 */
-.task-stats { display: flex; gap: 8px; margin-bottom: 16px; }
+.task-stats { display: flex; gap: 10px; margin-bottom: 16px; }
 /* 统计卡是**按钮**：能点就得能聚焦、能被读屏认出来（原先只是四个 div，
    看着像可点、其实点不动）。外观仍是一行数字 + 标签，去掉了按钮的默认底色边框 */
 .task-stat {
   display: flex; align-items: baseline; gap: 6px;
-  padding: 6px 12px; border: 1px solid transparent; border-radius: 10px;
-  background: transparent; cursor: pointer; font: inherit; text-align: left;
+  padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--card); cursor: pointer; font: inherit; text-align: left;
   transition: background var(--dur-fast), border-color var(--dur-fast);
 }
-.task-stat:hover { background: var(--card-2, #fafafa); }
+.task-stat:hover { background: var(--card-2); }
 .task-stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.task-stat--active { background: var(--accent-soft, rgba(107,138,255,0.1)); border-color: var(--accent); }
+.task-stat--active { background: var(--accent-soft); border-color: var(--accent-line); }
 .task-stat--alert .task-stat__value { color: var(--danger-ink, #b33431); }
 .task-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }
 .task-stat__label { font-size: 13px; color: var(--text-3); }
 .task-list { display: flex; flex-direction: column; gap: 6px; }
-.task-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--r-sm, 8px); transition: background var(--dur-fast); }
-.task-item:hover { background: var(--card-2, #fafafa); }
+.task-item { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: var(--r-sm); border-bottom: 1px solid var(--line-2); transition: background var(--dur-fast); }
+.task-item:hover { background: var(--card-2); }
 .task-item--done { opacity: 0.6; }
 .task-item--done .task-title { text-decoration: line-through; }
 .task-item--overdue { background: rgba(248, 113, 113, 0.04); }

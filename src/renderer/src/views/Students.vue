@@ -9,7 +9,7 @@
     <PageHeader title="学生档案" />
     <ListToolbar :summary="store.students.length ? '共 ' + store.students.length + ' 名学生' : ''">
       <template #search>
-        <SearchBox v-model="searchQuery" :placeholder="view === 'classes' ? '搜索班级…' : '搜索姓名/学号/班级…'" style="width: 100%" />
+        <SearchBox v-model="searchQuery" placeholder="搜索姓名/学号/班级…" style="width: 100%" />
       </template>
       <template #actions>
         <el-button type="primary" @click="openAdd">
@@ -59,62 +59,60 @@
       </div>
     </div>
 
-    <!-- 班级卡片视图：以班级分类总览。卡片与栅格都是共享组件
-         （components/class/），本页只提供数据 —— 这也是全站第一次
-         把「10 个班」而不是「300 个学生」摆在第一屏上。 -->
-    <ClassGrid v-if="view === 'classes'">
-      <ClassCard
-        v-for="g in classCards"
-        :key="g.className"
-        v-activate
-        :name="g.className"
-        :count="g.students.length"
-        :male="g.male"
-        :female="g.female"
-        :focus="g.focus"
-        :clue="g.clue"
-        ok-text="一切正常"
-        :head-teacher="g.headTeacher"
-        @click="openClass(g.className)"
-      />
-      <div v-if="!classCards.length" style="grid-column: 1/-1; padding: 40px 0">
-        <EmptyState icon="User" title="暂无班级数据">
-          <template #action>
-            <el-button type="primary" size="small" @click="goImport">导入学生名单</el-button>
-          </template>
-        </EmptyState>
-      </div>
-    </ClassGrid>
-
-    <!-- 班级视图：返回 + 筛选 + 该班学生卡片 -->
-    <template v-else>
-      <div class="class-view-bar">
-        <el-button link @click="backToClasses">
-          <el-icon><ArrowLeft /></el-icon> 全部班级
-        </el-button>
-        <span class="class-view-title">{{ activeClass }}</span>
-      </div>
-
-      <!-- 筛选 -->
-      <div class="view-tabs">
-        <div class="view-filters">
-          <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
-            <!-- 原先只列了 4 档，而表单/导入用的是 ENROLL_STATUS 的 9 档 ——
-                按学籍筛「结业/肄业/转学/开除/保留学籍」的学生，在这里选不出来。
-                筛选比的是 s.status === filterStatus（见 filteredStudents），
-                所以值域必须与那个常量同源。 -->
-            <el-option v-for="s in ENROLL_STATUS" :key="s" :label="s" :value="s" />
-          </el-select>
-          <el-select v-model="filterFocus" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 130px">
-            <el-option label="重点关注" value="any" />
-            <el-option label="心理危机" value="crisis" />
-            <el-option label="无关注" value="none" />
-          </el-select>
-          <el-select v-model="filterTag" placeholder="画像标签" aria-label="画像标签" clearable size="small" style="width: 140px">
-            <el-option v-for="t in TAG_DEFS" :key="t.key" :label="t.label" :value="t.key" />
-          </el-select>
+    <div v-if="store.students.length" class="students-layout">
+      <aside class="students-class-rail" aria-label="班级导航">
+        <div class="students-class-rail__head">
+          <span>班级</span>
+          <span>{{ classCards.length }}</span>
         </div>
-      </div>
+        <button
+          class="students-class-item"
+          :class="{ 'is-active': !activeClass }"
+          type="button"
+          @click="backToClasses"
+        >
+          <span class="students-class-item__dot" />
+          <span class="students-class-item__name">全部学生</span>
+          <span class="students-class-item__count">{{ store.students.length }}</span>
+        </button>
+        <button
+          v-for="g in classCards"
+          :key="g.className"
+          class="students-class-item"
+          :class="{ 'is-active': activeClass === g.className }"
+          type="button"
+          @click="openClass(g.className)"
+        >
+          <span class="students-class-item__dot" />
+          <span class="students-class-item__name">{{ g.className }}</span>
+          <span class="students-class-item__count">{{ g.students.length }}</span>
+        </button>
+      </aside>
+
+      <section class="students-main">
+        <div class="class-view-bar">
+          <div>
+            <span class="class-view-title">{{ activeClass || '全部学生' }}</span>
+            <span class="class-view-sub">{{ filteredStudents.length }} 人 · {{ activeCount }} 人在读</span>
+          </div>
+        </div>
+
+        <!-- 筛选 -->
+        <div class="view-tabs">
+          <div class="view-filters">
+            <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
+              <el-option v-for="s in ENROLL_STATUS" :key="s" :label="s" :value="s" />
+            </el-select>
+            <el-select v-model="filterFocus" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 130px">
+              <el-option label="重点关注" value="any" />
+              <el-option label="心理危机" value="crisis" />
+              <el-option label="无关注" value="none" />
+            </el-select>
+            <el-select v-model="filterTag" placeholder="画像标签" aria-label="画像标签" clearable size="small" style="width: 140px">
+              <el-option v-for="t in TAG_DEFS" :key="t.key" :label="t.label" :value="t.key" />
+            </el-select>
+          </div>
+        </div>
 
     <!-- 卡片视图：唯一视图。点卡片看全息档案，编辑/删除收进卡片角落 -->
     <div class="card-grid">
@@ -146,7 +144,7 @@
               {{ focusLevelLabel(getFocusLevel(student)) }}
             </el-tag>
             <el-tag v-if="isCrisis(student)" type="danger" size="small" effect="dark">危机</el-tag>
-            <StatusBadge :label="student.status" :variant="statusVariant(student.status)" />
+            <StatusBadge v-if="student.status" :label="student.status" :variant="statusVariant(student.status)" />
           </div>
           <div class="student-card__tags student-card__tags--portrait">
             <template v-for="t in tagsOf(student)" :key="t.key">
@@ -200,7 +198,7 @@
         </EmptyState>
         <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
           <template #action>
-            <el-button size="small" @click="backToClasses">返回班级总览</el-button>
+            <el-button size="small" @click="backToClasses">查看全部学生</el-button>
           </template>
         </EmptyState>
       </div>
@@ -209,7 +207,20 @@
            哨兵在卡片耗尽时不再增高，避免空转。 -->
       <div v-if="renderedCount < filteredStudents.length" ref="loadMoreEl" style="grid-column: 1/-1; height: 1px"></div>
     </div>
-    </template>
+      </section>
+    </div>
+
+    <div v-else class="students-empty">
+      <EmptyState
+        icon="User"
+        title="学生档案还是空的"
+        description="先导入一份学生名单，后续成绩、考勤、谈话和班级记录都会围绕这批学生自动组织。"
+      >
+        <template #action>
+          <el-button type="primary" @click="goImport">导入学生名单</el-button>
+        </template>
+      </EmptyState>
+    </div>
 
     <div v-if="compareMode" class="student-bulk-bar">
       <span class="student-bulk-bar__text">
@@ -334,8 +345,6 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue'
-import ClassCard from '../components/class/ClassCard.vue'
-import ClassGrid from '../components/class/ClassGrid.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
@@ -379,8 +388,6 @@ const archiveBusy = ref(false)
 const archiveProgress = ref(0)
 const archiveStage = ref('')
 
-// 视图：classes = 班级卡片总览；class = 某班学生卡片
-const view = ref('classes')
 const activeClass = ref('')
 /**
  * 分组键：**分组与过滤必须是同一个函数**（审计 M18）。
@@ -405,7 +412,6 @@ const classCards = computed(() => {
     if (getFocusLevel(s) || isCrisis(s)) g.focus++
   })
   return [...map.values()]
-    .filter(g => !searchQuery.value.trim() || g.className.includes(searchQuery.value.trim()))
     // sortClasses 而不是 localeCompare：字符串排序会把「计算机10班」排在
     // 「计算机2班」前面（'1' < '2'）。
     .sort((a, b) => naturalCompare(a.className, b.className))
@@ -424,7 +430,6 @@ function tagsOf (student) {
 function openClass(className) {
   activeClass.value = className
   filterClass.value = className
-  view.value = 'class'
   if (className && className !== CLASS_UNASSIGNED) setWorkspaceClass(className)
 }
 /** 空态主动作：还没有班级/学生时，直接打开本页导入，不再绕去设置。 */
@@ -439,21 +444,17 @@ function onImported() {
 function backToClasses() {
   activeClass.value = ''
   filterClass.value = ''
-  view.value = 'classes'
   setWorkspaceClass('')
 }
 
 // 顶栏切班时，学生页跟着落到那个班；清空范围时回到班级总览。
 watch(workspaceClass, (className) => {
   if (className) {
-    if (activeClass.value !== className || view.value !== 'class') openClass(className)
+    if (activeClass.value !== className) openClass(className)
     return
   }
-  if (view.value === 'class') {
-    activeClass.value = ''
-    filterClass.value = ''
-    view.value = 'classes'
-  }
+  activeClass.value = ''
+  filterClass.value = ''
 })
 
 /**
@@ -1068,7 +1069,7 @@ function onExport (cmd) {
 
 <style scoped>
 .students-view {
-  max-width: 1400px;
+  max-width: var(--content-max-wide);
   margin: 0 auto;
 }
 
@@ -1077,12 +1078,12 @@ function onExport (cmd) {
 /* 统计条 */
 .stat-bar {
   display: flex;
-  gap: 24px;
-  padding: 12px 20px;
-  background: var(--card, #fff);
+  gap: 28px;
+  padding: 14px 18px;
+  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: var(--r-sm, 8px);
-  margin-bottom: 16px;
+  border-radius: var(--r-md);
+  margin-bottom: 18px;
 }
 
 .stat-item {
@@ -1092,8 +1093,8 @@ function onExport (cmd) {
 }
 
 .stat-value {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 650;
   color: var(--text-1);
 }
 
@@ -1105,6 +1106,83 @@ function onExport (cmd) {
 
 .text-warn { color: var(--warn-ink, #8a5d0a); }
 .text-danger { color: var(--danger-ink, #b33431); }
+
+.students-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.students-class-rail {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
+.students-class-rail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+.students-class-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.students-class-item:hover { background: var(--card-2); }
+.students-class-item.is-active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.students-class-item__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: .72;
+}
+.students-class-item__name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.students-class-item__count {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.students-main { min-width: 0; }
+.students-empty {
+  padding: 18px 0 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+}
 
 /* 视图切换（保留筛选区） */
 .view-tabs {
@@ -1125,14 +1203,15 @@ function onExport (cmd) {
 /* 班级卡片视图的栅格与卡片样式于 2026-10-06 删除 —— 换成共享的 ClassGrid +
    ClassCard（components/class/），本页此前那一份与另外三个页面逐字相同。 */
 
-.class-view-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
-.class-view-title { font-size: 15px; font-weight: 600; color: var(--text-1); }
+.class-view-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.class-view-title { font-size: 20px; font-weight: 650; color: var(--text-1); }
+.class-view-sub { display: block; margin-top: 3px; font-size: 12.5px; color: var(--text-3); }
 
 /* 卡片视图 */
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
 }
 
 .cv-badge { margin-left: 4px; transform: translateY(-1px); }
@@ -1141,7 +1220,8 @@ function onExport (cmd) {
 .student-card {
   cursor: pointer;
   position: relative;
-  transition: box-shadow var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
+  border-radius: var(--r-lg);
+  transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
   overflow: hidden;
 }
 /* v2.9 档案袋记忆点：左侧性别色条，扫一眼识别性别 */
@@ -1149,15 +1229,15 @@ function onExport (cmd) {
   content: '';
   position: absolute;
   left: 0; top: 0; bottom: 0;
-  width: 4px;
+  width: 3px;
   background: var(--accent);
-  opacity: 0.9;
+  opacity: 0.7;
 }
 .student-card--female::before { background: var(--tag-female-ink); }
 .student-card--male::before { background: var(--accent); }
 .student-card:hover {
-  border-color: var(--accent);
-  box-shadow: var(--sh);
+  border-color: var(--accent-line);
+  box-shadow: var(--sh-sm);
 }
 
 /* 编辑/删除收进卡片右下角，平时淡出，hover 才显形 —— 卡片的主交互是"看档案" */
@@ -1195,7 +1275,7 @@ function onExport (cmd) {
   font-size: 17px;
   font-weight: 600;
   color: var(--text-1);
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   letter-spacing: 0.02em;
 }
 
@@ -1331,5 +1411,13 @@ function onExport (cmd) {
     flex-wrap: wrap;
   }
   .student-bulk-bar__spacer { display: none; }
+  .students-layout { grid-template-columns: 1fr; }
+  .students-class-rail {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .students-class-rail__head { display: none; }
+  .students-class-item { flex: 0 0 auto; width: auto; }
 }
 </style>

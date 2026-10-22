@@ -33,10 +33,10 @@ function mountStudents () {
 }
 
 describe('学生页：「未分班」分组点得进去（审计 M18）', () => {
-  it('班级总览里有一张「未分班」卡片（没填班级的学生自成一档）', async () => {
+  it('班级导航里有「未分班」入口（没填班级的学生自成一档）', async () => {
     const w = mountStudents()
     await w.vm.$nextTick()
-    const titles = w.findAll('.class-card').map(c => c.text())
+    const titles = w.findAll('.students-class-item').map(c => c.text())
     expect(titles.join('|')).toContain('未分班')
   })
 
@@ -44,9 +44,8 @@ describe('学生页：「未分班」分组点得进去（审计 M18）', () => 
     const w = mountStudents()
     await w.vm.$nextTick()
 
-    // 找到写着「未分班」的那张卡片里的按钮/卡片本体并点它
-    const card = w.findAll('.class-card').find(c => c.text().includes('未分班'))
-    expect(card, '没找到「未分班」卡片').toBeTruthy()
+    const card = w.findAll('.students-class-item').find(c => c.text().includes('未分班'))
+    expect(card, '没找到「未分班」入口').toBeTruthy()
     await card.trigger('click')
     await w.vm.$nextTick()
 
@@ -64,7 +63,7 @@ describe('学生页：「未分班」分组点得进去（审计 M18）', () => 
     const w = mountStudents()
     await w.vm.$nextTick()
     // 进「未分班」，再用搜索把它筛空 —— 这就是"名单还在，只是这一屏没人"
-    const card = w.findAll('.class-card').find(c => c.text().includes('未分班'))
+    const card = w.findAll('.students-class-item').find(c => c.text().includes('未分班'))
     expect(card).toBeTruthy()
     await card.trigger('click')
     await w.vm.$nextTick()
@@ -76,7 +75,7 @@ describe('学生页：「未分班」分组点得进去（审计 M18）', () => 
     expect(text).not.toContain('去设置导入学生名单')
     // 而要说清"是这个分组/条件没匹配上"，并给一条回得去的路
     expect(text).toContain('没有符合条件的学生')
-    expect(text).toContain('返回班级总览')
+    expect(text).toContain('查看全部学生')
   })
 
   it('整个库真的没有学生时，那句导入引导必须还在（新装用户）', async () => {

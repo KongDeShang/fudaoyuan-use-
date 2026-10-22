@@ -904,12 +904,12 @@ function onExamSubmit(data) {
 </script>
 
 <style scoped>
-.scores-view { max-width: 1200px; margin: 0 auto; }
+.scores-view { width: 100%; max-width: var(--content-max-wide); margin: 0 auto; }
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
-.score-tabs { margin-bottom: 4px; }
-.score-stats { display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; }
-.score-stat { display: flex; align-items: baseline; gap: 6px; }
+.score-tabs { margin-bottom: 12px; }
+.score-stats { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+.score-stat { display: flex; align-items: baseline; gap: 6px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--card-2); }
 .score-stat__value { font-size: 24px; font-weight: 700; color: var(--text-1); }
 .score-stat__value--fail { color: var(--danger-ink, #c0392b); }
 .score-stat__label { font-size: 13px; color: var(--text-3); }
@@ -917,16 +917,17 @@ function onExamSubmit(data) {
 
 .score-master {
   display: grid;
-  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(210px, 240px) minmax(0, 1fr);
+  gap: 18px;
   align-items: start;
 }
 .score-master__panel {
   min-width: 0;
-  padding: 16px;
+  padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--r-lg);
   background: var(--card);
+  box-shadow: var(--sh-xs);
 }
 .score-panel-head {
   display: flex;
@@ -935,7 +936,7 @@ function onExamSubmit(data) {
   gap: 12px;
   margin-bottom: 14px;
 }
-.score-panel-head h3 { margin: 0; font-size: 18px; color: var(--text-1); }
+.score-panel-head h3 { margin: 0; font-size: 20px; font-weight: 650; color: var(--text-1); }
 .score-panel-head p { margin: 4px 0 0; color: var(--text-3); font-size: 12px; }
 @media (max-width: 980px) {
   .score-master { grid-template-columns: 1fr; }
@@ -949,8 +950,8 @@ function onExamSubmit(data) {
 .detail-fail-badge { font-size: 12px; color: var(--danger-ink, #c0392b); background: rgba(217,48,48,.08); padding: 3px 10px; border-radius: 999px; }
 .detail-back { margin-left: auto; }
 .course-list { display: flex; flex-direction: column; gap: 10px; }
-.course-item { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: all .15s; }
-.course-item:hover { border-color: var(--accent, #6B8AFF); background: rgba(107,138,255,.04); }
+.course-item { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-sm); cursor: pointer; transition: border-color .16s, background .16s; }
+.course-item:hover { border-color: var(--accent-line); background: var(--accent-soft); }
 .course-item__main { display: flex; align-items: center; gap: 10px; }
 .course-item__subject { font-size: 14px; font-weight: 600; color: var(--text-1); }
 .course-item__meta { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--text-2); }

@@ -42,19 +42,19 @@ defineEmits(['select-class', 'select-major'])
 .score-class-nav {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
   max-height: 620px;
   overflow: auto;
   padding: 10px;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--card) 86%, transparent);
+  border-radius: var(--r-lg);
+  background: var(--card);
 }
 .score-class-nav__head {
   display: flex;
   justify-content: space-between;
-  padding: 2px 4px 5px;
+  padding: 3px 7px 7px;
   color: var(--text-3);
   font-size: 11px;
 }
@@ -63,22 +63,23 @@ defineEmits(['select-class', 'select-major'])
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 3px 8px;
-  padding: 10px 11px;
+  min-height: 48px;
+  padding: 9px 10px;
   border: 1px solid transparent;
-  border-radius: 12px;
-  background: var(--card-2);
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--text-1);
   text-align: left;
   cursor: pointer;
   transition: border-color .16s, background .16s;
 }
-.score-class-nav__item:hover { border-color: var(--line-strong); background: var(--card); }
+.score-class-nav__item:hover { border-color: var(--line); background: var(--card-2); }
 .score-class-nav__item.is-active {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
-  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
 }
 .score-class-nav__name { min-width: 0; font-size: 13px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .score-class-nav__value { color: var(--text-1); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .score-class-nav__meta { grid-column: 1 / -1; color: var(--text-3); font-size: 10.5px; line-height: 1.4; }
-.score-class-nav__major { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 10px; }
+.score-class-nav__major { margin-top: 5px; border-top: 1px solid var(--line-2); border-radius: var(--r-sm); }
 </style>
