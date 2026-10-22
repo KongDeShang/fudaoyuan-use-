@@ -31,15 +31,16 @@ defineProps({
   align-items: flex-start;
   gap: 16px;
 }
-.unified-page-header__main { min-width: 0; }
+.unified-page-header__main { min-width: 0; flex: 1; }
 .unified-page-header__titleline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .unified-page-header__status {
   font-size: 12px;
   line-height: 20px;
   color: var(--text-3);
-  padding: 0 8px;
+  padding: 1px 9px;
   border-radius: 999px;
   background: var(--card-2);
+  border: 1px solid var(--line);
 }
 @media (max-width: 720px) {
   .unified-page-header { flex-direction: column; align-items: stretch; }

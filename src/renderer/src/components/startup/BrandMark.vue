@@ -26,7 +26,7 @@
 export default {
   name: 'BrandMark',
   props: {
-    size: { type: String, default: 'md' }, // sm | md | lg
+    size: { type: String, default: 'md' }, // xs | sm | md | lg
     tint: { type: String, default: 'linear-gradient(135deg,#1677ff,#38bdf8)' }
   }
 }
@@ -48,9 +48,10 @@ export default {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: linear-gradient(120deg, transparent 38%, rgba(255,255,255,.55) 50%, transparent 62%);
   transform: translateX(-140%);
-  animation: bmSheen 3.2s ease-in-out infinite;
+  animation: bmSheen 3.2s ease-in-out 1;
 }
 @keyframes bmSheen { 55%,100% { transform: translateX(140%) } }
+.bm--xs .bm-tile { width: 28px; height: 28px; border-radius: 8px }
 .bm--sm .bm-tile { width: 44px; height: 44px }
 .bm--md .bm-tile { width: 64px; height: 64px }
 .bm--lg .bm-tile { width: 104px; height: 104px }

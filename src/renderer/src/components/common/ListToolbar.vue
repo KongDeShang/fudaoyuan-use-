@@ -31,11 +31,11 @@ defineProps({
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 .list-toolbar__left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .list-toolbar__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.list-toolbar__search { min-width: 220px; }
+.list-toolbar__search { min-width: 240px; }
 .list-toolbar__meta {
   display: flex;
   align-items: center;

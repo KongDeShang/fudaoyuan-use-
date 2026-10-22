@@ -8,7 +8,7 @@
  * 窄屏导航状态（Phase 1 · 1.1）。
  *
  * 应用最小窗口宽度是 768px（src/main/index.js），DESIGN.md 也把 768px 定为
- * 侧边栏响应式断点。这个断点上，桌面侧栏的「240px 常驻 / 68px 折叠」不再成立：
+ * 侧边栏响应式断点。这个断点上，桌面侧栏的「232px 常驻 / 68px 折叠」不再成立：
  * 768px 下没有空间同时放侧栏和内容，侧栏应当变成按需打开的抽屉。
  *
  * 为什么这里要把两件事分开：
@@ -56,9 +56,9 @@ export function useResponsiveNav() {
 
   /**
    * 交给 el-aside 的宽度。窄屏下布局由 styles/layout.css 的 `!important` 强制，
-   * 这里仍给 240 保持语义一致，避免未来移除 CSS 覆盖时出现宽度跳变。
+   * 这里仍给 232 保持语义一致，避免未来移除 CSS 覆盖时出现宽度跳变。
    */
-  const width = computed(() => (isMobile.value ? '240px' : desktopCollapsed.value ? '68px' : '240px'))
+  const width = computed(() => (isMobile.value ? '232px' : desktopCollapsed.value ? '68px' : '232px'))
 
   function toggleCollapse() {
     if (isMobile.value) mobileNavOpen.value = !mobileNavOpen.value

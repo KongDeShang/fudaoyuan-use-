@@ -32,6 +32,11 @@
         <el-icon :size="16" aria-hidden="true"><ArrowLeft /></el-icon>
         <span>返回</span>
       </el-button>
+      <BrandMark
+        class="header-brand-mark"
+        size="xs"
+        tint="linear-gradient(145deg,#1F4F7A,#2B7F78)"
+      />
       <el-breadcrumb separator="/">
         <el-breadcrumb-item :to="{ path: '/home' }">首页</el-breadcrumb-item>
         <el-breadcrumb-item v-if="currentPageLabel">{{ currentPageLabel }}</el-breadcrumb-item>
@@ -175,6 +180,7 @@ import {
 } from '../../utils/notifyCenter'
 import { previousPagePath } from '../../utils/navigationHistory'
 import PolicyRefLink from '../policy/PolicyRefLink.vue'
+import BrandMark from '../startup/BrandMark.vue'
 import TrialBadge from './TrialBadge.vue'
 import WorkspaceScope from './WorkspaceScope.vue'
 import { useResponsiveNav } from './useResponsiveNav'

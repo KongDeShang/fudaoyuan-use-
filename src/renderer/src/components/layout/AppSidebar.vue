@@ -52,7 +52,10 @@
         <div
           v-show="!collapsed"
           class="nav-group-title"
-          :class="{ 'nav-group-title--collapsed': collapsedGroups.has(group.name) }"
+          :class="[
+            groupTone(group.name),
+            { 'nav-group-title--collapsed': collapsedGroups.has(group.name) }
+          ]"
           role="button"
           :aria-expanded="!collapsedGroups.has(group.name)"
            :aria-controls="groupId(group.name)"
@@ -231,6 +234,12 @@ const visibleGroups = computed(() => {
 
 function toggleGroup(name) {
   sidebarView.collapsedGroups = toggleCollapsedGroup(sidebarView.collapsedGroups, name)
+}
+
+const GROUP_TONES = ['is-tone-blue', 'is-tone-teal', 'is-tone-sand', 'is-tone-lavender', 'is-tone-slate']
+function groupTone(name) {
+  const index = allGroups.value.findIndex(group => group.name === name)
+  return GROUP_TONES[(index < 0 ? 0 : index) % GROUP_TONES.length]
 }
 
 /** 分组标题与内容区域的稳定 id（去除非文字字符，中文保留） */

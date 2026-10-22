@@ -7,7 +7,7 @@
 <template>
   <div class="empty-state">
     <div class="empty-state__icon">
-      <el-icon :size="48" color="var(--text-mute)"><component :is="icon" /></el-icon>
+      <el-icon :size="26" color="var(--accent-ink)"><component :is="icon" /></el-icon>
     </div>
     <div class="empty-state__title">{{ title }}</div>
     <div v-if="description" class="empty-state__desc">{{ description }}</div>
@@ -38,9 +38,9 @@ defineProps({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 48px 24px;
+  padding: 40px 24px;
   text-align: center;
-  animation: empty-fade-in 0.4s var(--ease) both;
+  animation: empty-fade-in 0.22s var(--ease) both;
   /* 空态经常是「整个网格列表为空」的替代品，直接落在网格容器里。
      不写这行，它就跟一张卡片一样只占一个格子（230px 宽的卡片格），
      缩在左上角、右边空一大片 —— 2026-10-06 目视复查时发现的，全仓库
@@ -52,27 +52,33 @@ defineProps({
 }
 
 @keyframes empty-fade-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .empty-state__icon {
-  margin-bottom: 16px;
-  opacity: 0.5;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--card-2);
 }
 
 .empty-state__title {
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 600;
-  color: var(--text-2);
+  color: var(--text-1);
   margin-bottom: 8px;
 }
 
 .empty-state__desc {
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--text-3);
-  max-width: 320px;
-  line-height: 1.5;
+  max-width: 340px;
+  line-height: 1.6;
 }
 
 .empty-state__action {
@@ -105,8 +111,8 @@ defineProps({
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--el-color-primary-light-9, rgba(64, 158, 255, 0.12));
-  color: var(--el-color-primary, #409eff);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
   font-size: 11px;
   line-height: 18px;
   text-align: center;
