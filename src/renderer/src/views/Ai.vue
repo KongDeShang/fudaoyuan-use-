@@ -9,7 +9,7 @@
     <div class="page-header">
       <h2 class="page-title">AI 助手</h2>
       <div class="header-actions">
-        <el-button size="small" plain @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
+        <el-button size="small" plain @click="router.push({ path: '/settings', query: { tab: 'ai' } })">
           <el-icon><Setting /></el-icon> 模型与设置
         </el-button>
         <el-button size="small" plain @click="router.push('/help')">
@@ -29,7 +29,7 @@
       </div>
     </div>
 
-    <el-card shadow="hover" class="chat-card">
+    <el-card shadow="never" class="chat-card">
       <AiChatPanel />
     </el-card>
   </div>
@@ -83,6 +83,10 @@ onMounted(async () => {
   --el-fill-color-blank: var(--card-2);
   --el-fill-color-light: var(--card-2);
   height: calc(100vh - 180px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .chat-card :deep(.el-card__body) { height: 100%; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 </style>

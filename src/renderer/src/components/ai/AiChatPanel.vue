@@ -104,19 +104,8 @@
         <div class="chat-welcome__status">
           <span>{{ noModel ? '规则引擎在线' : llmTag.text }}</span>
           <span class="chat-welcome__status-sep">·</span>
-          <router-link :to="{ path: '/settings', query: { tab: 'profile' } }">模型与设置</router-link>
+          <router-link :to="{ path: '/settings', query: { tab: 'ai' } }">模型与设置</router-link>
           <router-link to="/help">使用指南</router-link>
-        </div>
-        <div class="chat-welcome__paths" aria-label="常用入口">
-          <router-link class="chat-welcome__path" to="/students">
-            <strong>学生档案</strong><span>名单、画像、关联记录</span>
-          </router-link>
-          <router-link class="chat-welcome__path" to="/scores">
-            <strong>成绩与考勤</strong><span>班级排名、异常名单</span>
-          </router-link>
-          <router-link class="chat-welcome__path" to="/tasks">
-            <strong>待办与预警</strong><span>今天先处理哪几件</span>
-          </router-link>
         </div>
         <div v-if="noModel" class="chat-welcome__notice">
           <el-icon><InfoFilled /></el-icon>
@@ -124,7 +113,7 @@
                下载也不再是"引导里催着做的事"，而是一个随时可以做的升级。 -->
           <strong>不装模型也能用</strong>：学生查询、统计、预警问答由规则引擎直接回答。
           装本地模型后增加：复杂分析、自然语言改数据 —— 随时可在设置里下载；
-          <router-link :to="{ path: '/settings', query: { tab: 'profile' } }">
+          <router-link :to="{ path: '/settings', query: { tab: 'ai' } }">
             下载本地模型
           </router-link>
         </div>
@@ -1494,7 +1483,7 @@ async function openReport (msg) {
 }
 .chat-jump-latest:hover { transform: translateY(-1px); }
 
-.chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 20px; }
+.chat-messages { flex: 1; overflow-y: auto; padding: 16px 0 24px; display: flex; flex-direction: column; gap: 24px; }
 .ai-panel--compact .chat-messages { padding: 12px; gap: 16px; }
 
 /* 截断提示：一条贴在列表顶部的横条。用 warn 令牌而不是 accent ——
@@ -1508,30 +1497,31 @@ async function openReport (msg) {
 .chat-truncated .el-icon { flex-shrink: 0; }
 
 .chat-welcome {
-  animation: welcome-fade-in 0.5s var(--ease) both}
+  animation: welcome-fade-in 0.24s var(--ease) both}
 .ai-panel--compact .chat-welcome { padding: 20px 8px; }
-@keyframes welcome-fade-in { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-.chat-welcome__title { font-size: 18px; font-weight: 700; color: var(--text-1); margin-bottom: 8px; }
-.chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.6; margin-bottom: 16px; }
+@keyframes welcome-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.chat-welcome__title { font-size: 24px; font-weight: 650; color: var(--text-1); margin-bottom: 8px; }
+.chat-welcome__desc { font-size: 14px; color: var(--text-3); line-height: 1.65; margin-bottom: 18px; }
 .ai-panel--compact .chat-welcome__desc { font-size: 14px; margin-bottom: 10px; }
 .chat-welcome__examples {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
+  gap: 6px 14px;
   margin: -4px 0 16px;
 }
 .chat-welcome__example {
-  padding: 6px 11px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card-2);
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
 }
-.chat-welcome__example:hover { color: var(--accent); border-color: var(--accent-line); }
+.chat-welcome__example:hover { color: var(--accent-ink); border-bottom-color: var(--accent-line); }
 .chat-welcome__example:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 批次 8：开场个性化 —— 上次聊到 / 常问记忆 */
@@ -1716,7 +1706,6 @@ async function openReport (msg) {
 .ans-num {
   font-style: normal; font-weight: 700; color: var(--accent-ink);
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 10px rgba(79, 140, 255, 0.22);
 }
 .ai-panel--compact .ans-lead { font-size: 14px; font-weight: 400; line-height: 1.7; }
 .ai-panel--compact .ans-line { font-size: 14px; line-height: 1.7; }
@@ -2125,9 +2114,7 @@ async function openReport (msg) {
   line-height: var(--lh-body, 1.66);
 }
 
-.chat-msg--assistant .chat-msg__content {
-  max-width: min(1040px, 92%);
-}
+.chat-msg--assistant .chat-msg__content { max-width: min(1040px, 92%); }
 
 .chat-msg--assistant .chat-msg__content--data {
   max-width: 100%;
@@ -2143,23 +2130,23 @@ async function openReport (msg) {
 
 /* 短回答不套面板：只是正文 + 时间，不再像一只大气泡。 */
 .chat-msg--assistant .chat-msg__content:not(.chat-msg__content--reading) .chat-msg__bubble {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding-left: 0;
-  padding-right: 0;
+  background: var(--chat-ai-bubble-bg);
+  border: 1px solid var(--chat-ai-bubble-line);
+  box-shadow: var(--chat-ai-bubble-shadow);
+  padding: 14px 16px 30px;
+  border-radius: var(--chat-ai-bubble-radius);
 }
 
 /* 长回答也直接排在页面上：不套玻璃面板，不画左侧品牌线。 */
 .chat-msg--assistant .chat-msg__content--reading .chat-msg__bubble {
   position: relative;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  background: var(--chat-ai-bubble-bg);
+  border: 1px solid var(--chat-ai-bubble-line);
+  border-radius: var(--chat-ai-bubble-radius);
+  box-shadow: var(--chat-ai-bubble-shadow);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  padding: 0 0 28px;
+  padding: 14px 16px 30px;
 }
 
 .chat-msg--assistant .chat-msg__content--reading .ans-cards,
