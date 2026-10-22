@@ -13,6 +13,7 @@
 - M3 验收记录：docs/plans/active/m3-acceptance.md
 - M3 后优化计划：docs/plans/active/2026Q4-post-m3-optimization-plan.md
 - AI 表达 / 导入类型 / 设置控制台：docs/plans/active/2026Q4-ai-import-ui-refinement.md
+- 体验完善 v2（入口/首屏/设置/导入/AI）：docs/plans/active/2026Q4-experience-polish-v2-plan.md
 - 决策记录：docs/adr/README.md
 - G1 决策备忘（2026-10-21 已签字，A/B/C 暂缓）：docs/decisions/2026Q4-data-store-options.md
 - 变更日志：根目录 CHANGELOG.md
