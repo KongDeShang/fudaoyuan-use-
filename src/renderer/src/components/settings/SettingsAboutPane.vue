@@ -17,7 +17,7 @@
         <el-card id="sec-license" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">🔑 授权与升级</span>
+              <span class="card-title">授权与升级</span>
               <span class="card-badge" :class="licenseBadgeClass">{{ licenseBadgeText }}</span>
             </div>
           </template>
@@ -70,7 +70,7 @@
         <el-card id="sec-help" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">💬 帮助与反馈</span>
+              <span class="card-title">帮助与反馈</span>
             </div>
           </template>
           <div class="about-mini-row">
@@ -104,7 +104,7 @@
         <el-card id="sec-update" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">🛟 支持与诊断</span>
+              <span class="card-title">支持与诊断</span>
               <el-tag size="small" :type="updateStatusType(updateS)" effect="plain">
                 {{ updateStatusLabel }}
               </el-tag>

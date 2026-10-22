@@ -100,7 +100,7 @@ describe('页面接线（源码级）', () => {
   })
 
   it('按钮就写它将要做什么：有筛选时说"导出筛选结果"', () => {
-    expect(src).toMatch(/\{\{ hasFilter \? '导出筛选结果' : '导出记录' \}\}/)
+    expect(src).toMatch(/label: hasFilter\.value \? '导出筛选结果' : '导出记录'/)
     // 空态与导出按钮共用同一个"有没有筛选"的判据（两处各判一次必然分家）
     expect(src).toContain('const hasFilter = computed(() => scopeFilters.value.some(f => f.value))')
   })

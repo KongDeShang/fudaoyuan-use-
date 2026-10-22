@@ -67,7 +67,7 @@
         <el-card v-if="section !== 'lock'" id="sec-class" ref="classCardEl" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">🏫 班级概览</span>
+              <span class="card-title">班级概览</span>
               <span class="card-badge">{{ classRows.length }} 个班 · {{ studentTotal }} 名学生</span>
             </div>
           </template>
@@ -164,7 +164,7 @@
         <el-card v-if="section !== 'lock'" id="sec-semester" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">📅 学期与摸排</span>
+              <span class="card-title">学期与摸排</span>
             </div>
           </template>
           <el-form label-width="76px" size="default" class="settings-form class-term-form">
@@ -212,7 +212,7 @@
         <el-card v-if="section !== 'profile'" id="sec-lock" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">🔒 界面锁</span>
+              <span class="card-title">界面锁</span>
               <span class="card-badge">{{ lockState.pinSet ? '已开启' : '未开启' }}</span>
             </div>
           </template>

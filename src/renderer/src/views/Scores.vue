@@ -9,6 +9,7 @@
     <PageHeader title="成绩管理" />
     <ListToolbar>
       <template #filters>
+        <FilterBar :chips="scoreFilterChips" @remove="removeScoreFilter" @clear="clearScoreFilters">
         <el-select v-if="ui.activeTab === 'academic'" v-model="ui.filterSemester" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 240px">
           <el-option label="总成绩（全部学期）" value="" />
           <el-option v-for="t in semesterList" :key="t" :label="t" :value="t" />
@@ -23,6 +24,7 @@
         <el-select v-if="ui.activeTab === 'zongce' && view === 'major'" v-model="zongceMajor" placeholder="选择专业" aria-label="选择专业" size="small" style="width: 200px">
           <el-option v-for="m in majorList" :key="m" :label="m" :value="m" />
         </el-select>
+        </FilterBar>
       </template>
       <template #actions>
         <el-button v-if="ui.activeTab === 'academic'" type="primary" @click="openAddScore">
@@ -418,6 +420,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
+import FilterBar from '../components/common/FilterBar.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import ScoreClassNav from '../components/scores/ScoreClassNav.vue'
 import CourseView from '../components/scores/CourseView.vue'
@@ -687,6 +690,38 @@ function scoreStatusTag(status) {
 // 表头对列、预演、失败行明细、一键撤销都在共用对话框里。
 function onImported() {
   // store 已响应式更新，列表和统计会自己刷新。
+}
+
+const scoreFilterChips = computed(() => {
+  const out = []
+  if (ui.activeTab === 'academic') {
+    if (ui.filterSemester) out.push({ key: 'semester', label: `学期：${ui.filterSemester}` })
+    if (view.value === 'major' && academicMajor.value) out.push({ key: 'major', label: `专业：${academicMajor.value}` })
+  } else if (ui.activeTab === 'zongce') {
+    if (zongceCardTerm.value) out.push({ key: 'semester', label: `学期：${zongceCardTerm.value}` })
+    if (view.value === 'major' && zongceMajor.value) out.push({ key: 'major', label: `专业：${zongceMajor.value}` })
+  } else if (ui.activeTab === 'gpa') {
+    if (gpaSemester.value) out.push({ key: 'semester', label: `学期：${gpaSemester.value}` })
+    if (view.value === 'major' && gpaMajor.value) out.push({ key: 'major', label: `专业：${gpaMajor.value}` })
+  }
+  return out
+})
+
+function removeScoreFilter(key) {
+  if (key === 'semester') {
+    if (ui.activeTab === 'academic') ui.filterSemester = ''
+    else if (ui.activeTab === 'zongce') zongceCardTerm.value = ''
+    else if (ui.activeTab === 'gpa') gpaSemester.value = ''
+  } else if (key === 'major') {
+    if (ui.activeTab === 'academic') academicMajor.value = ''
+    else if (ui.activeTab === 'zongce') zongceMajor.value = ''
+    else if (ui.activeTab === 'gpa') gpaMajor.value = ''
+  }
+}
+
+function clearScoreFilters() {
+  removeScoreFilter('semester')
+  removeScoreFilter('major')
 }
 
 function downloadScoreTemplate() {

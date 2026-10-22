@@ -5,6 +5,7 @@ import { appGlobal } from './helpers/mountView.js'
 import PageHeader from '../../src/renderer/src/components/common/PageHeader.vue'
 import ListToolbar from '../../src/renderer/src/components/common/ListToolbar.vue'
 import ExportMenu from '../../src/renderer/src/components/common/ExportMenu.vue'
+import FilterBar from '../../src/renderer/src/components/common/FilterBar.vue'
 
 describe('统一页面骨架组件', () => {
   it('PageHeader 标题、状态、说明各就位', () => {
@@ -29,6 +30,18 @@ describe('统一页面骨架组件', () => {
     expect(w.find('.stub-search').exists()).toBe(true)
     expect(w.find('.stub-action').exists()).toBe(true)
     expect(w.text()).toContain('共 5 条')
+  })
+
+  it('FilterBar 显示条件并可移除/清空', async () => {
+    const w = mount(FilterBar, {
+      props: { chips: [{ key: 'semester', label: '学期：2026 秋' }] },
+      global: appGlobal()
+    })
+    expect(w.text()).toContain('学期：2026 秋')
+    await w.find('.filter-bar__chip').trigger('click')
+    expect(w.emitted('remove')[0]).toEqual(['semester'])
+    await w.find('.filter-bar__clear').trigger('click')
+    expect(w.emitted('clear')).toBeTruthy()
   })
 
   it('ExportMenu 把菜单项交给统一导出入口', async () => {

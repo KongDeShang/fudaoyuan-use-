@@ -51,17 +51,7 @@
           <el-icon><Plus /></el-icon> 新增谈话
         </el-button>
         <ImportAction collection="talks" @done="onImported" />
-        <el-dropdown trigger="click" @command="onHeaderMore">
-          <el-button>更多 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="export">
-                <el-icon><Download /></el-icon> {{ hasFilter ? '导出筛选结果' : '导出记录' }}
-              </el-dropdown-item>
-              <el-dropdown-item command="template">下载导入模板</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <ExportMenu :items="talkExportItems" @command="onHeaderMore" />
       </template>
     </ListToolbar>
 
@@ -277,6 +267,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
+import ExportMenu from '../components/common/ExportMenu.vue'
 import RowMore from '../components/common/RowMore.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
@@ -355,6 +346,11 @@ function clearFilters() {
 /** 有没有生效中的筛选项 —— 空态文案用它把"一条都没有"与"筛掉了"分开 */
 const hasFilter = computed(() => scopeFilters.value.some(f => f.value))
 const filterCount = computed(() => [ui.filterClass, ui.filterWay, dateRange.value].filter(Boolean).length)
+
+const talkExportItems = computed(() => [
+  { command: 'export', label: hasFilter.value ? '导出筛选结果' : '导出记录' },
+  { command: 'template', label: '下载导入模板', divided: true }
+])
 
 function onHeaderMore(cmd) {
   if (cmd === 'export') return onExportTalks()
