@@ -53,6 +53,12 @@ const PIN_LABEL = 'PIN（4~6 位数字）'
 const inputBy = (w, label) => w.findAll('input').find(i => i.attributes('aria-label') === label)
 const buttonBy = (w, re) => w.findAll('button').find(b => re.test(b.text()))
 
+async function reachPinSetup(wrapper) {
+  await inputBy(wrapper, '称呼').setValue('孔德尚')
+  await buttonBy(wrapper, /^继续$/).trigger('click')
+  await wrapper.vm.$nextTick()
+}
+
 describe('界面锁屏：首启设置必须先交出找回码', () => {
   it('设 PIN 成功 → 先显示找回码，**确认抄下之后**才进入', async () => {
     globalThis.__lock.setLockPin = async () => ({ ok: true, pinSet: true, recoveryCode: 'K7M2P9QR' })
@@ -61,18 +67,22 @@ describe('界面锁屏：首启设置必须先交出找回码', () => {
       global: appGlobal()
     })
 
+    await reachPinSetup(wrapper)
     await inputBy(wrapper, PIN_LABEL).setValue('1357')
+    await buttonBy(wrapper, /^继续$/).trigger('click')
+    await wrapper.vm.$nextTick()
     const again = wrapper.findAll('input').find(i => i.attributes('aria-label') === '再输一次 PIN')
     await again.setValue('1357')
-    await buttonBy(wrapper, /启用并进入/).trigger('click')
+    await buttonBy(wrapper, /启用界面锁并继续/).trigger('click')
     await wrapper.vm.$nextTick()
 
     // 找回码上了屏，而且**还没**放行
     expect(wrapper.text()).toContain('K7M2P9QR')
     expect(wrapper.text()).toContain('只显示这一次')
+    expect(globalThis.__store.settings.lockName).toBe('孔德尚')
     expect(wrapper.emitted('unlocked'), '没确认抄下就放行 = 把找回码丢了').toBeUndefined()
 
-    await buttonBy(wrapper, /我已抄下/).trigger('click')
+    await buttonBy(wrapper, /我已保存/).trigger('click')
     expect(wrapper.emitted('unlocked')).toBeTruthy()
   })
 
@@ -83,7 +93,10 @@ describe('界面锁屏：首启设置必须先交出找回码', () => {
       props: { hasPin: false, onboarded: false, hasRecovery: false },
       global: appGlobal()
     })
+    await reachPinSetup(wrapper)
     await inputBy(wrapper, PIN_LABEL).setValue('1357')
+    await buttonBy(wrapper, /^继续$/).trigger('click')
+    await wrapper.vm.$nextTick()
     await wrapper.findAll('input').find(i => i.attributes('aria-label') === '再输一次 PIN').setValue('2468')
     await wrapper.vm.$nextTick()
 
@@ -95,27 +108,53 @@ describe('界面锁屏：首启设置必须先交出找回码', () => {
     expect(setLockPin).not.toHaveBeenCalled()
     expect(wrapper.emitted('unlocked')).toBeUndefined()
   })
+
+  it('找回码可以复制，并在按钮上给出短暂反馈', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    })
+    wrapper = mount(LockScreen, {
+      props: { hasPin: false, onboarded: false, hasRecovery: false },
+      global: appGlobal()
+    })
+    wrapper.vm.recoveryCode = 'K7M2-P9QR'
+    wrapper.vm.mode = 'issued'
+    await wrapper.vm.$nextTick()
+
+    await buttonBy(wrapper, /^复制$/).trigger('click')
+    await wrapper.vm.$nextTick()
+    await Promise.resolve()
+
+    expect(writeText).toHaveBeenCalledWith('K7M2-P9QR')
+    expect(buttonBy(wrapper, /已复制/)).toBeTruthy()
+    delete navigator.clipboard
+    delete window.isSecureContext
+  })
 })
 
 describe('界面锁屏：退避期说"等 N 秒"，不说"密码错了"', () => {
-  it('已设 PIN 时显示 6 个键盘输入格，数字输入会同步到格子里', async () => {
+  it('已设 PIN 时使用单个胶囊，数字输入显示为圆点', async () => {
     wrapper = mount(LockScreen, {
       props: { hasPin: true, onboarded: true, hasRecovery: true },
       global: appGlobal()
     })
 
-    const entry = wrapper.find('[data-testid="enter-pin-cells"]')
-    expect(entry.findAll('.pin-cell')).toHaveLength(6)
+    const entry = wrapper.find('[data-testid="enter-pin-capsule"]')
+    expect(entry.exists()).toBe(true)
+    expect(entry.findAll('.pin-cell')).toHaveLength(0)
 
     await inputBy(wrapper, PIN_LABEL).setValue('1357x90')
     await wrapper.vm.$nextTick()
     expect(wrapper.vm.pin).toBe('135790')
-    expect(entry.findAll('.pin-cell.is-filled')).toHaveLength(6)
+    expect(entry.findAll('.pin-dots i')).toHaveLength(6)
 
     await inputBy(wrapper, PIN_LABEL).setValue('1357')
     await wrapper.vm.$nextTick()
     expect(wrapper.vm.pin).toBe('1357')
-    expect(entry.findAll('.pin-cell.is-filled')).toHaveLength(4)
+    expect(entry.findAll('.pin-dots i')).toHaveLength(4)
   })
 
   it('Enter 可直接解锁，仍走主进程 PIN 校验', async () => {
@@ -169,6 +208,31 @@ describe('界面锁屏：身份问候', () => {
 
     expect(wrapper.text()).toContain('欢迎回来，孔老师')
     expect(wrapper.text()).toContain('石家庄铁道大学 · 机械工程学院')
+  })
+
+  it('普通姓名统一追加老师，已有老师时不重复', async () => {
+    globalThis.__store = {
+      settings: { lockName: '孔德尚', school: '石家庄铁道大学' },
+      markDirty: vi.fn()
+    }
+    wrapper = mount(LockScreen, {
+      props: { hasPin: true, onboarded: true, hasRecovery: true },
+      global: appGlobal()
+    })
+    expect(wrapper.text()).toContain('欢迎回来，孔德尚老师')
+    expect(wrapper.text()).not.toContain('孔德尚老师老师')
+    wrapper.unmount()
+
+    globalThis.__store = {
+      settings: { lockName: '孔德尚老师', school: '石家庄铁道大学' },
+      markDirty: vi.fn()
+    }
+    wrapper = mount(LockScreen, {
+      props: { hasPin: true, onboarded: true, hasRecovery: true },
+      global: appGlobal()
+    })
+    expect(wrapper.text()).toContain('欢迎回来，孔德尚老师')
+    expect(wrapper.text()).not.toContain('孔德尚老师老师')
   })
 
   it('没有身份资料时使用产品名兜底', () => {

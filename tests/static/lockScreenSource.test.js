@@ -70,9 +70,10 @@ describe('界面锁屏：那几处死代码已经清掉', () => {
 })
 
 describe('界面锁屏：v2.5.0 输入体验与首屏说明', () => {
-  it('PIN 是键盘驱动的分格输入，不新增屏幕数字键盘', () => {
-    expect(TEMPLATE).toContain('class="pin-entry"')
-    expect(TEMPLATE).toContain('data-testid="enter-pin-cells"')
+  it('PIN 是键盘驱动的单胶囊输入，不新增屏幕数字键盘', () => {
+    expect(TEMPLATE).toContain('class="pin-capsule"')
+    expect(TEMPLATE).toContain('data-testid="enter-pin-capsule"')
+    expect(TEMPLATE).not.toContain('class="pin-entry"')
     expect(TEMPLATE).not.toMatch(/<button[^>]*>\s*[0-9]\s*<\/button>/)
     expect(TEMPLATE).not.toContain('pin-keypad')
   })
@@ -104,6 +105,14 @@ describe('界面锁屏 v2.8：静态氛围背景与悬浮品牌', () => {
     expect(LOCK_SCREEN).toContain('.scene-grain')
     expect(LOCK_SCREEN).toContain('@keyframes auroraFloat')
     expect(LOCK_SCREEN).toContain('@keyframes orbFloat')
+  })
+
+  it('保留原背景，只放大并右移图标，同时增加可见的漂浮幅度', () => {
+    expect(LOCK_SCREEN).toContain('left: clamp(260px, 24vw, 620px)')
+    expect(LOCK_SCREEN).toContain('width: 228px')
+    expect(LOCK_SCREEN).toContain('width: 136px')
+    expect(LOCK_SCREEN).toContain('translateY(-19px)')
+    expect(LOCK_SCREEN).toContain('rgba(72, 145, 255, .55)')
   })
 })
 
