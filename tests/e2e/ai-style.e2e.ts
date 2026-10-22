@@ -20,7 +20,7 @@ async function importSheet(page, label, file) {
   await page.getByRole('button', { name: '完成' }).click()
 }
 
-test('AI 回答不再有卡片底、侧边蓝线和内部标签，统计范围写成自然句', async () => {
+test('AI 回答使用圆润整块气泡，没有侧边蓝线和内部标签，统计范围写成自然句', async () => {
   const ctx = await launchApp()
   const page = ctx.page
   try {
@@ -43,11 +43,18 @@ test('AI 回答不再有卡片底、侧边蓝线和内部标签，统计范围�
     const bubble = answer.locator('.chat-msg__bubble').first()
     const style = await bubble.evaluate((el) => {
       const s = getComputedStyle(el)
-      return { bg: s.backgroundColor, border: s.borderTopWidth, shadow: s.boxShadow }
+      return {
+        bg: s.backgroundColor,
+        border: parseFloat(s.borderTopWidth),
+        radius: parseFloat(s.borderTopLeftRadius),
+        shadow: s.boxShadow
+      }
     })
-    expect(style.bg).toBe('rgba(0, 0, 0, 0)')
-    expect(style.border).toBe('0px')
-    expect(style.shadow).toBe('none')
+    expect(style.bg).not.toBe('rgba(0, 0, 0, 0)')
+    expect(style.border).toBeGreaterThan(0)
+    expect(style.border).toBeLessThanOrEqual(2)
+    expect(style.radius).toBeGreaterThanOrEqual(14)
+    expect(style.shadow).not.toBe('none')
 
     const lineBefore = await answer.locator('.ans-line').first().evaluate((el) => getComputedStyle(el, '::before').content)
     expect(lineBefore).toBe('none')

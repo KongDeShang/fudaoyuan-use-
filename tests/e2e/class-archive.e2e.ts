@@ -29,7 +29,7 @@ test('班级档案包：选班级导出 zip，原生保存对话框可替换', a
 
     await page.evaluate(() => { window.location.hash = '#/students' })
     await expect(page.locator('.students-view')).toBeVisible()
-    await page.getByRole('button', { name: '更多' }).click()
+    await page.getByRole('button', { name: '更多', exact: true }).click()
     await page.getByText('导出班级花名册包（含照片）').click()
     await expect(page.getByText('导出班级花名册包', { exact: true })).toBeVisible()
 

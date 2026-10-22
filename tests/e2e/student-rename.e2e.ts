@@ -61,7 +61,7 @@ test('学生改名：关联谈话的 studentName 级联更新，studentId 不变
 
     await page.evaluate(() => { window.location.hash = '#/students' })
     await expect(page.locator('.students-view')).toBeVisible()
-    await page.locator('.class-card', { hasText: '计算机1班' }).click()
+    await page.locator('.students-class-item', { hasText: '计算机1班' }).click()
     const card = page.locator('.student-card', { hasText: '张伟' }).first()
     await expect(card).toBeVisible()
     await card.hover()
