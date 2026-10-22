@@ -5,7 +5,7 @@
  * ================================================== */
 
 <template>
-  <div class="empty-state">
+  <div class="empty-state" role="status" aria-live="polite">
     <div class="empty-state__icon">
       <el-icon :size="26" color="var(--accent-ink)"><component :is="icon" /></el-icon>
     </div>
