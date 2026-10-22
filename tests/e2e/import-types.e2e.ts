@@ -11,6 +11,7 @@ test('E5 新增待办类型可批量导入并在工作任务里看到', async ()
     await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
     await page.evaluate(() => { window.location.hash = '#/import-center' })
     await expect(page.locator('.import-center-view')).toBeVisible()
+    await page.getByRole('button', { name: '查看全部 28 类' }).click()
 
     const title = page.locator('.import-center-card__title', { hasText: /^待办$/ })
     const card = page.locator('.import-center-card').filter({ has: title })

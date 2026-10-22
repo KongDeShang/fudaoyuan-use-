@@ -64,8 +64,8 @@
       </div>
     </div>
 
-    <div v-if="filteredSheets.length" class="import-center-grid">
-      <el-card v-for="s in filteredSheets" :key="s.collection" shadow="hover" class="import-center-card">
+    <div v-if="visibleSheets.length" class="import-center-grid">
+      <el-card v-for="s in visibleSheets" :key="s.collection" shadow="hover" class="import-center-card">
         <div class="import-center-card__head">
           <div class="import-center-card__title">{{ s.label }}</div>
           <span class="import-center-card__count">{{ countOf(s.collection) }} 条</span>
@@ -82,6 +82,11 @@
     </div>
     <div v-else class="import-empty">
       没有匹配的数据类型。清空搜索，或到对应栏目页直接新增记录。
+    </div>
+
+    <div v-if="!showAll && !query && category === 'all' && filteredSheets.length > visibleSheets.length" class="import-more">
+      <el-button @click="showAll = true">查看全部 {{ sheets.length }} 类</el-button>
+      <span>常用的先放在这里，不常用的按需展开。</span>
     </div>
 
     <p class="import-center-foot">
@@ -115,6 +120,8 @@ const importOpen = ref(false)
 const activeCollection = ref('')
 const query = ref('')
 const category = ref('all')
+const showAll = ref(false)
+const RECOMMENDED = ['students', 'scores', 'timetable']
 
 const descriptions = {
   students: '新生名单、学号、班级、联系方式与家庭信息。',
@@ -170,6 +177,11 @@ const filteredSheets = computed(() => {
       return `${s.label} ${descriptionOf(s.collection)}`.toLowerCase().includes(q)
     })
     .sort((a, b) => (categoryOrder.get(a.collection) ?? 999) - (categoryOrder.get(b.collection) ?? 999))
+})
+const visibleSheets = computed(() => {
+  if (showAll.value || query.value || category.value !== 'all') return filteredSheets.value
+  const byKey = new Map(filteredSheets.value.map(s => [s.collection, s]))
+  return RECOMMENDED.map(k => byKey.get(k)).filter(Boolean)
 })
 
 function categoryOf(collection) {
@@ -318,6 +330,9 @@ function downloadTemplate(sheet) {
   text-align: center;
   font-size: 13px;
 }
+.import-more { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.import-more span { font-size: 12px; color: var(--text-3); }
+
 .import-center-foot {
   margin: 18px 0 0;
   color: var(--text-3);
