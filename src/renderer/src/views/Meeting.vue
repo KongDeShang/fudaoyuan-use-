@@ -6,18 +6,20 @@
 
 <template>
   <div class="meeting-view">
-    <div class="page-header">
-      <h2 class="page-title">主题班会</h2>
-      <div class="header-actions">
-        <el-radio-group v-model="meetType" size="small" style="margin-right: 8px">
-          <el-radio-button value="全部">全部</el-radio-button>
-          <el-radio-button v-for="t in MEETING_TYPES" :key="t" :value="t">{{ t }}</el-radio-button>
-        </el-radio-group>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增班会
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="主题班会" />
+    <ListToolbar>
+      <template #filters>
+          <el-radio-group v-model="meetType" size="small" style="margin-right: 8px">
+                    <el-radio-button value="全部">全部</el-radio-button>
+                    <el-radio-button v-for="t in MEETING_TYPES" :key="t" :value="t">{{ t }}</el-radio-button>
+                  </el-radio-group>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增班会
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <!-- 班级分类卡片 -->
     <ClassGrid v-if="!drillIn" class="meet-groups">
@@ -79,6 +81,8 @@ import { MEETING_TYPES } from '../utils/constants/status'
 import { sortClasses, UNKNOWN_CLASS, classInfoOf } from '../utils/classList'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'

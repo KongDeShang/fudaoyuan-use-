@@ -6,22 +6,24 @@
 
 <template>
   <div class="graduate-view">
-    <div class="page-header">
-      <h2 class="page-title">毕业生就业</h2>
-      <div class="header-actions">
-  <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-  </el-select>
-        <el-select v-model="filterStatus" placeholder="就业状态" aria-label="就业状态" clearable size="small" style="width: 140px">
-          <!-- 原先就地抄了 5 档，而 GRADUATE_STATUS 是 6 档 —— 漏了「未就业」，
-               于是表单/导入/AI 写进去的「未就业」记录在这个筛选里选不出来。 -->
-          <el-option v-for="s in GRADUATE_STATUS" :key="s" :label="s" :value="s" />
-        </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增记录
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="毕业生就业" />
+    <ListToolbar>
+      <template #filters>
+          <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+              <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+            </el-select>
+          <el-select v-model="filterStatus" placeholder="就业状态" aria-label="就业状态" clearable size="small" style="width: 140px">
+                    <!-- 原先就地抄了 5 档，而 GRADUATE_STATUS 是 6 档 —— 漏了「未就业」，
+                         于是表单/导入/AI 写进去的「未就业」记录在这个筛选里选不出来。 -->
+                    <el-option v-for="s in GRADUATE_STATUS" :key="s" :label="s" :value="s" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增记录
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <!-- 统计：与下面的记录列表同一份数据（都读 filteredRecords）——筛到某个班 /
          某个状态，这几个数就是**这批人**的；生效中的条件由 StatScopeTag 写在脸上 -->
@@ -80,6 +82,8 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()

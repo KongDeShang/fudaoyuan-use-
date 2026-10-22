@@ -70,6 +70,14 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(settings).toContain('5000')
   })
 
+  it('会话支持重命名，且只有一个状态源', () => {
+    const menu = read('../src/renderer/src/components/ai/AiSessionMenu.vue')
+    const persistence = read('../src/renderer/src/ai/session/persistence.js')
+    expect(menu).toContain('onRename')
+    expect(menu).toContain('重命名会话')
+    expect(persistence).toContain('export function renameSession')
+  })
+
   it('表达密度默认轻量，可关闭并持久化', () => {
     expect(getExpressionDensity()).toBe('light')
     expect(setExpressionDensity('off')).toBe('off')

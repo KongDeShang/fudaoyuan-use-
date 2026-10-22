@@ -6,22 +6,24 @@
 
 <template>
   <div class="warnhelp-view">
-    <div class="page-header">
-      <h2 class="page-title">学业预警</h2>
-      <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-        </el-select>
-        <el-select v-model="filterLevel" placeholder="预警等级" aria-label="预警等级" clearable size="small" style="width: 130px">
-          <!-- 筛选的值必须是 levelLabel() 的返回值（下面的 scopedRecords 就是这么比的）。
-               就地写两份字面量的代价：改名一处，筛选立刻"什么都筛不出来"，且不报错 -->
-          <el-option v-for="l in WARN_LEVELS" :key="l" :label="l" :value="l" />
-        </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增预警
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="学业预警" />
+    <ListToolbar>
+      <template #filters>
+          <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+                    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+                  </el-select>
+          <el-select v-model="filterLevel" placeholder="预警等级" aria-label="预警等级" clearable size="small" style="width: 130px">
+                    <!-- 筛选的值必须是 levelLabel() 的返回值（下面的 scopedRecords 就是这么比的）。
+                         就地写两份字面量的代价：改名一处，筛选立刻"什么都筛不出来"，且不报错 -->
+                    <el-option v-for="l in WARN_LEVELS" :key="l" :label="l" :value="l" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增预警
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <!-- 统计：与下面的班级卡片同口径（都读 scopedRecords），筛选一变就跟着变；
          生效中的条件由 StatScopeTag 写在脸上 -->
@@ -158,6 +160,8 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'

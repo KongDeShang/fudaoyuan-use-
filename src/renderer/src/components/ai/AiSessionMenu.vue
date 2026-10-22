@@ -66,6 +66,16 @@
             </span>
           </button>
           <el-button
+            class="ai-sessions__rename"
+            link
+            size="small"
+            :disabled="busy"
+            :aria-label="`重命名会话：${s.title}`"
+            @click.stop="onRename(s)"
+          >
+            <el-icon><EditPen /></el-icon>
+          </el-button>
+          <el-button
             class="ai-sessions__del"
             link
             size="small"
@@ -107,7 +117,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import {
   activeSessionId, activeTitle, sessionList, searchSessions, busy,
-  newSession, openSession, deleteSession
+  newSession, openSession, deleteSession, renameSession
 } from '../../utils/ai/chatSession'
 import { MAX_SESSIONS } from '../../utils/ai/conversation'
 import { readMemory, writeMemory, clearMemory } from '../../utils/ai/memory'
@@ -160,6 +170,18 @@ function onOpen(id) {
 function writeMemoryBack(next) {
   store.settings = writeMemory(store.settings, next)
   store.markDirty('settings')
+}
+
+async function onRename(s) {
+  try {
+    const { value } = await ElMessageBox.prompt('给这个会话起个名字。', '重命名会话', {
+      inputValue: s.title,
+      inputValidator: v => (String(v || '').trim() ? true : '名字不能为空'),
+      confirmButtonText: '保存',
+      cancelButtonText: '取消'
+    })
+    if (renameSession(s.id, value)) ElMessage.success('会话已重命名')
+  } catch (_) { /* 取消 */ }
 }
 
 async function onDelete(s) {

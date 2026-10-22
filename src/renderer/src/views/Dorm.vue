@@ -6,23 +6,25 @@
 
 <template>
   <div class="dorm-view">
-    <div class="page-header">
-      <h2 class="page-title">宿舍管理</h2>
-      <div class="header-actions">
-        <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-        </el-select>
-        <el-select v-model="ui.filterBuilding" placeholder="楼栋" aria-label="楼栋" clearable size="small" style="width: 120px">
-          <el-option v-for="b in buildingList" :key="b" :label="b" :value="b" />
-        </el-select>
-        <el-button type="primary" @click="openCheck">
-          <el-icon><Stamp /></el-icon> 卫生检查
-        </el-button>
-        <el-button @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增宿舍
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="宿舍管理" />
+    <ListToolbar>
+      <template #filters>
+          <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+                    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+                  </el-select>
+          <el-select v-model="ui.filterBuilding" placeholder="楼栋" aria-label="楼栋" clearable size="small" style="width: 120px">
+                    <el-option v-for="b in buildingList" :key="b" :label="b" :value="b" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openCheck">
+                    <el-icon><Stamp /></el-icon> 卫生检查
+                  </el-button>
+          <el-button @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增宿舍
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <div v-if="filteredRooms.length" class="dorm-grid">
       <div v-for="room in filteredRooms" :key="room.id" class="dorm-card" v-activate @click="openDetail(room)">
@@ -250,6 +252,8 @@ import { splitNames } from '../utils/nameList'
 import { sortStudentNamesByNo } from '../utils/studentSort'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()

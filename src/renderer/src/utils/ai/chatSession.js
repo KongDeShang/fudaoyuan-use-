@@ -26,7 +26,7 @@ export {
 export {
   activeSessionId, sessionList, searchSessions, activeTitle, activeTruncated,
   ensureActiveSession, syncWriteQueue, persistConversation, restoreConversation,
-  newSession, openSession, deleteSession, clearConversation, exportConversation, rollbackTo
+  newSession, openSession, deleteSession, renameSession, clearConversation, exportConversation, rollbackTo
 } from '../../ai/session/persistence'
 export { generating, stopGenerating } from '../../ai/session/stop'
 export { initSession } from '../../ai/session/init'

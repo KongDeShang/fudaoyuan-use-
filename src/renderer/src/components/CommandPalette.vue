@@ -310,7 +310,8 @@ const CONTENT_SEARCH_SOURCES = [
   { key: 'graduate', group: '毕业生就业', to: '/graduate', icon: 'Promotion', label: ['studentName', 'name', 'company'], hint: ['position', 'city', 'status'] },
   { key: 'alumni', group: '往届毕业生', to: '/alumni', icon: 'Avatar', label: ['studentName', 'name', 'company'], hint: ['grade', 'major', 'phone'] },
   { key: 'policy', group: '政策文件', to: '/policy', icon: 'Reading', label: ['title', 'category'], hint: ['summary', 'content'] },
-  { key: 'feedItems', group: '采集条目', to: '/feeds', icon: 'Download', label: ['title', 'sourceName'], hint: ['date', 'url', 'status'] }
+  { key: 'feedItems', group: '采集条目', to: '/feeds', icon: 'Download', label: ['title', 'sourceName'], hint: ['date', 'url', 'status'] },
+  { key: 'logs', group: '操作日志', to: '/logs', icon: 'Tickets', label: ['module', 'target', 'detail'], hint: ['action', 'actor', 'timestamp'] }
 ]
 
 // ===== 内容搜索（谈话 / 任务 / 考勤 / 宿舍 / 心理 / 政策等） =====

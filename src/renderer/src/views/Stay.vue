@@ -6,21 +6,23 @@
 
 <template>
   <div class="stay-view">
-    <div class="page-header">
-      <h2 class="page-title">校外住宿</h2>
-      <div class="header-actions">
-        <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-        </el-select>
-        <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
-          <!-- value 必须是 stayStatusLabel() 的返回值（下面按它筛），label 是给人看的 -->
-          <el-option v-for="o in STAY_STATUS_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
-        </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增记录
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="校外住宿" />
+    <ListToolbar>
+      <template #filters>
+          <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+                    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+                  </el-select>
+          <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
+                    <!-- value 必须是 stayStatusLabel() 的返回值（下面按它筛），label 是给人看的 -->
+                    <el-option v-for="o in STAY_STATUS_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增记录
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <el-card shadow="hover">
       <div v-if="filteredRecords.length" class="stay-list">
@@ -87,6 +89,8 @@ import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 
 const store = useAppStore()

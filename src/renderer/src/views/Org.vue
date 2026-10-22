@@ -6,21 +6,23 @@
 
 <template>
   <div class="org-view">
-    <div class="page-header">
-      <h2 class="page-title">班团组织</h2>
-      <div class="header-actions">
-        <el-radio-group v-model="ui.viewMode" size="small" style="margin-right: 8px">
-          <el-radio-button value="class">按班级</el-radio-button>
-          <el-radio-button value="position">按职务</el-radio-button>
-        </el-radio-group>
-        <el-select v-if="ui.viewMode === 'position' && !ui.drillIn" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-        </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增任职
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="班团组织" />
+    <ListToolbar>
+      <template #filters>
+          <el-radio-group v-model="ui.viewMode" size="small" style="margin-right: 8px">
+                    <el-radio-button value="class">按班级</el-radio-button>
+                    <el-radio-button value="position">按职务</el-radio-button>
+                  </el-radio-group>
+          <el-select v-if="ui.viewMode === 'position' && !ui.drillIn" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+                    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增任职
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <!-- C5：批量登记任职（多选学生 → 同一批班委/团干） -->
     <BatchBar
@@ -98,6 +100,8 @@ import { ORG_POSITIONS } from '../utils/constants/school'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'

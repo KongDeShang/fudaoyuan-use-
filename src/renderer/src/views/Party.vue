@@ -6,20 +6,22 @@
 
 <template>
   <div class="party-view">
-    <div class="page-header">
-      <h2 class="page-title">党团发展</h2>
-      <div class="header-actions">
-  <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-  </el-select>
-        <el-select v-model="filterStage" placeholder="阶段" aria-label="阶段" clearable size="small" style="width: 140px">
-          <el-option v-for="s in stages" :key="s" :label="s" :value="s" />
-        </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增记录
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="党团发展" />
+    <ListToolbar>
+      <template #filters>
+          <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+              <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+            </el-select>
+          <el-select v-model="filterStage" placeholder="阶段" aria-label="阶段" clearable size="small" style="width: 140px">
+                    <el-option v-for="s in stages" :key="s" :label="s" :value="s" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增记录
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <!-- C5：批量登记党团阶段（多选学生 → 同一次发展的同一阶段） -->
     <BatchBar
@@ -161,6 +163,8 @@ import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/sta
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'

@@ -6,21 +6,23 @@
 
 <template>
   <div class="pcontact-view">
-    <div class="page-header">
-      <h2 class="page-title">家长联系</h2>
-      <div class="header-actions">
-        <!-- 同往届毕业生页：占位文案不是可访问名 -->
-        <el-input v-model="ui.searchName" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 180px">
-          <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
-        </el-input>
-        <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-          <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-        </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增记录
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="家长联系" />
+    <ListToolbar>
+      <template #filters>
+          <!-- 同往届毕业生页：占位文案不是可访问名 -->
+          <el-input v-model="ui.searchName" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 180px">
+                    <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
+                  </el-input>
+          <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+                    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增记录
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <!-- P11：批量登记家长联系（多选学生 → 同一次沟通记录） -->
     <BatchBar
@@ -133,6 +135,8 @@ import { useGroupDrill } from '../utils/useGroupDrill'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import { uid } from '../utils/dates'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'

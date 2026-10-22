@@ -6,24 +6,26 @@
 
 <template>
   <div class="focus-view">
-    <div class="page-header">
-      <h2 class="page-title">重点学生</h2>
-      <div class="header-actions">
-  <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
-    <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
-  </el-select>
-        <el-select v-model="ui.filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 170px">
-          <!-- 原先这里写死了三行「一级 (L1)」这样的标签：值是对的，但把内部代号
-               露给了用户 —— 而 focusLevel.js 存在的**全部理由**就是"数据层存 L1/L2/L3，
-               给用户看的地方一律换成中文"。档案抽屉与表单早就是中文了，只剩这个筛选栏。
-               改成遍历 FOCUS_LEVEL_OPTIONS，值与标签都只有一份。 -->
-          <el-option v-for="o in FOCUS_LEVEL_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
-        </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增关注
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="重点学生" />
+    <ListToolbar>
+      <template #filters>
+          <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+              <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
+            </el-select>
+          <el-select v-model="ui.filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 170px">
+                    <!-- 原先这里写死了三行「一级 (L1)」这样的标签：值是对的，但把内部代号
+                         露给了用户 —— 而 focusLevel.js 存在的**全部理由**就是"数据层存 L1/L2/L3，
+                         给用户看的地方一律换成中文"。档案抽屉与表单早就是中文了，只剩这个筛选栏。
+                         改成遍历 FOCUS_LEVEL_OPTIONS，值与标签都只有一份。 -->
+                    <el-option v-for="o in FOCUS_LEVEL_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增关注
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <!-- 统计：与下面的名单同一份数据（都读 filteredRecords）——筛到某个班 / 某个级别，
          这三个数就是那批人的；生效中的条件由 StatScopeTag 写在脸上 -->
@@ -97,6 +99,8 @@ import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'

@@ -6,23 +6,25 @@
 
 <template>
   <div class="alumni-view">
-    <div class="page-header">
-      <h2 class="page-title">往届毕业生</h2>
-      <div class="header-actions">
-        <!-- 归档入口就在这一页：设置页里那张卡 2026-10-06 整卡搬到了这里
-             （GraduateArchiveDialog），归档与看归档结果不再隔着一个页面。 -->
-        <el-button type="primary" size="small" @click="archiveVisible = true">
-          <el-icon><FolderOpened /></el-icon> 毕业归档
-        </el-button>
-        <el-select v-model="filterBatch" placeholder="全部届别" aria-label="全部届别" clearable size="small" style="width: 140px">
-          <el-option v-for="b in batchList" :key="b" :label="b" :value="b" />
-        </el-select>
-        <!-- placeholder 不算可访问名 —— 里面没字时读屏念的是"编辑框"，不知道搜的是什么 -->
-        <el-input v-model="search" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 170px">
-          <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
-        </el-input>
-      </div>
-    </div>
+    <PageHeader title="往届毕业生" />
+    <ListToolbar>
+      <template #filters>
+          <!-- 归档入口就在这一页：设置页里那张卡 2026-10-06 整卡搬到了这里
+                       （GraduateArchiveDialog），归档与看归档结果不再隔着一个页面。 -->
+          <el-select v-model="filterBatch" placeholder="全部届别" aria-label="全部届别" clearable size="small" style="width: 140px">
+                    <el-option v-for="b in batchList" :key="b" :label="b" :value="b" />
+                  </el-select>
+                  <!-- placeholder 不算可访问名 —— 里面没字时读屏念的是"编辑框"，不知道搜的是什么 -->
+          <el-input v-model="search" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 170px">
+                    <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
+                  </el-input>
+      </template>
+      <template #actions>
+          <el-button type="primary" size="small" @click="archiveVisible = true">
+                    <el-icon><FolderOpened /></el-icon> 毕业归档
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <!-- 班级卡片 -->
     <template v-if="!drillIn">
@@ -101,6 +103,8 @@ import { sortStudentsByNo } from '../utils/studentSort'
 import { sortClasses, UNKNOWN_CLASS } from '../utils/classList'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import GraduateArchiveDialog from '../components/student/GraduateArchiveDialog.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'

@@ -6,17 +6,19 @@
 
 <template>
   <div class="safety-view">
-    <div class="page-header">
-      <h2 class="page-title">安全事件</h2>
-      <div class="header-actions">
-        <el-select v-model="ui.filterLevel" placeholder="级别" aria-label="级别" clearable size="small" style="width: 120px">
-          <el-option v-for="lv in SAFETY_LEVELS" :key="lv" :label="lv" :value="lv" />
-        </el-select>
-        <el-button type="primary" @click="openAdd">
-          <el-icon><Plus /></el-icon> 新增事件
-        </el-button>
-      </div>
-    </div>
+    <PageHeader title="安全事件" />
+    <ListToolbar>
+      <template #filters>
+          <el-select v-model="ui.filterLevel" placeholder="级别" aria-label="级别" clearable size="small" style="width: 120px">
+                    <el-option v-for="lv in SAFETY_LEVELS" :key="lv" :label="lv" :value="lv" />
+                  </el-select>
+      </template>
+      <template #actions>
+          <el-button type="primary" @click="openAdd">
+                    <el-icon><Plus /></el-icon> 新增事件
+                  </el-button>
+      </template>
+    </ListToolbar>
 
     <el-card shadow="hover">
       <template v-if="filteredRecords.length">
@@ -72,6 +74,8 @@ import { applyBatchUpdate } from '../utils/batchUpdate'
 import { SAFETY_TYPES, SAFETY_LEVELS, SAFETY_STATUS } from '../utils/constants/status'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'

@@ -207,6 +207,17 @@ export function openSession(id) {
 }
 
 /** 删一个会话。删的是当前这个时，落到最近用过的另一个（没有就回到空白） */
+export function renameSession(id, title) {
+  const clean = String(title || '').trim().slice(0, 40)
+  if (!id || !clean) return false
+  const store = useAppStore()
+  const list = Array.isArray(store.conversations) ? store.conversations : []
+  if (!list.some(s => s && s.id === id)) return false
+  store.conversations = list.map(s => s && s.id === id ? { ...s, title: clean, updatedAt: Date.now() } : s)
+  store.markDirty('conversations')
+  return true
+}
+
 export function deleteSession(id) {
   if (busy.value || !id) return
   const store = useAppStore()

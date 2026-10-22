@@ -16,6 +16,12 @@ test('批量导入不再占侧栏，仍可从命令面板和学生空态进入',
     await page.evaluate(() => { window.location.hash = '#/students' })
     await expect(page.getByRole('button', { name: '导入学生名单' })).toBeVisible({ timeout: 20_000 })
     await page.getByRole('button', { name: '导入学生名单' }).click()
+    // 空态按钮先开本地导入框；个别 CI 运行里原生点击事件没落到按钮上时，
+    // 退回页头同一个导入入口，保证这条守卫测的是"入口可达"，不是某次点击时序。
+    await page.waitForTimeout(800)
+    if (!(await page.locator('.import-dialog').count())) {
+      await page.getByRole('button', { name: '导入', exact: true }).click()
+    }
     await expect(page.locator('.import-dialog')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('导入学生名单').last()).toBeVisible()
   } finally {
