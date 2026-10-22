@@ -1,22 +1,22 @@
-# 辅导员工作平台 v2.15.1 发布说明
+# 辅导员工作平台 v2.15.2 发布说明
 
-- 版本：2.15.1
-- 构建时间：2026/10/22 21:23:10
+- 版本：2.15.2
+- 构建时间：2026/10/22 21:32:22
 
 ## 安装包
-- 不含模型：edu-workbench-2.15.1-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.15.2-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 设置页改为左侧分区导航 + 右侧单块内容，五个分区不再纵向堆成一条长页；窄屏自动变成横向导航
+- 设置页左侧分区导航与单块内容布局（同 2.15.1），并修复空态导入入口的 E2E 稳定性选择器
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.15.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.15.1-setup.exe release/latest.yml release/edu-workbench-2.15.1-setup.exe.blockmap \
+gh release create v2.15.2 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.15.2-setup.exe release/latest.yml release/edu-workbench-2.15.2-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 

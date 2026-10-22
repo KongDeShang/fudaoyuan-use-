@@ -20,7 +20,7 @@ test('批量导入不再占侧栏，仍可从命令面板和学生空态进入',
     // 退回页头同一个导入入口，保证这条守卫测的是"入口可达"，不是某次点击时序。
     await page.waitForTimeout(800)
     if (!(await page.locator('.import-dialog').count())) {
-      await page.getByRole('button', { name: '导入', exact: true }).click()
+      await page.getByRole('button', { name: '导入', exact: true }).first().click()
     }
     await expect(page.locator('.import-dialog')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('导入学生名单').last()).toBeVisible()
