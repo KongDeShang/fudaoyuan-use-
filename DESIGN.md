@@ -73,7 +73,9 @@ colors:
 typography:
   font-sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif"
   font-display: "'Kaiti SC', 'STKaiti', 'PingFang SC', sans-serif"
-  font-mono: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace"
+  font-mono: "'Cascadia Code', 'SFMono-Regular', 'Consolas', 'Liberation Mono', monospace"
+
+  # 不随安装包分发 Web 字体；中文使用系统字体，等宽数字使用系统等宽回退。
 
   display:
     fontSize: 32px

@@ -27,7 +27,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
     "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --font-display: "Kaiti SC", "STKaiti", "PingFang SC", sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
+  --font-mono: "Cascadia Code", "SFMono-Regular", "Consolas", "Liberation Mono", monospace;
   --fs-display: 32px;
   --fs-h1: 28px;
   --fs-h2: 19px;
@@ -367,6 +367,10 @@
   --el-border-radius-base: var(--r-sm);
   --el-border-radius-small: var(--r-xs);
   --el-border-radius-round: var(--r-pill);
+  --el-box-shadow: var(--sh);
+  --el-box-shadow-light: var(--sh-sm);
+  --el-box-shadow-lighter: var(--sh-xs);
+  --el-box-shadow-dark: var(--sh-lg);
 }
 
 /* ===== 深色模式 Element Plus 覆盖 ===== */
@@ -385,6 +389,10 @@
   --el-border-color-light: var(--line-2);
   --el-fill-color-blank: var(--card);
   --el-fill-color-light: var(--card-2);
+  --el-box-shadow: var(--sh);
+  --el-box-shadow-light: var(--sh-sm);
+  --el-box-shadow-lighter: var(--sh-xs);
+  --el-box-shadow-dark: var(--sh-lg);
   /* 抽屉与弹窗取的是 --el-bg-color（不是 ...-overlay），所以要点名接过来，
      否则深色下它们是 4% 的半透明白，底下的页面会透出来 */
   --el-drawer-bg-color: var(--surface-overlay);
@@ -576,6 +584,17 @@ button:focus-visible,
 /* ② 数字对齐 */
 .tabular-nums,
 .stat-card__value,
+.stat-value,
+.grad-stat__value,
+.focus-stat__value,
+.score-stat__value,
+.talk-stat__value,
+.warn-stat__value,
+.attend-stat__value,
+.task-stat__value,
+.dp-kpi__value,
+.dp-bar-row__value,
+.stat-grid__value,
 .el-table { font-variant-numeric: tabular-nums; }
 
 /* ③ 浮层阴影层级 */
