@@ -13,7 +13,8 @@
 - M3 验收记录：docs/plans/active/m3-acceptance.md
 - M3 后优化计划：docs/plans/active/2026Q4-post-m3-optimization-plan.md
 - AI 表达 / 导入类型 / 设置控制台：docs/plans/active/2026Q4-ai-import-ui-refinement.md
-- 体验完善 v2（入口/首屏/设置/导入/AI）：docs/plans/active/2026Q4-experience-polish-v2-plan.md
+- 体验完善 v3（视觉收口后的功能与交互收尾）：docs/plans/active/2026Q4-experience-polish-v3-plan.md
+- 体验完善 v2（历史稿，48 项）：docs/plans/active/2026Q4-experience-polish-v2-plan.md
 - 决策记录：docs/adr/README.md
 - G1 决策备忘（2026-10-21 已签字，A/B/C 暂缓）：docs/decisions/2026Q4-data-store-options.md
 - 变更日志：根目录 CHANGELOG.md
@@ -29,6 +30,6 @@
 
 ## 当前状态
 
-T1 / T2 / T3 已完成至 M3，M3 与 G1 均于 2026-10-21 签字；M3 后优化计划于 2026-10-22 执行完成并签字。当前发布 v2.13.10；批量导入不占侧栏、首屏只放推荐 3 类；学生/成绩/谈话统一页头与工具栏，成绩筛选 chips 与谈话统一导出已落地。
+T1 / T2 / T3 已完成至 M3，M3 与 G1 均于 2026-10-21 签字；M3 后优化计划于 2026-10-22 执行完成并签字。当前发布 v2.14.0；V0–V8 视觉系统已完成，批量导入不占侧栏，学生/成绩/谈话统一页头与工具栏。下一步按体验完善 v3 收口功能与交互。
 
 > 新增文档前先看本索引：长期文档放 docs/，临时计划放 docs/plans/active/，不要继续堆在根目录。
