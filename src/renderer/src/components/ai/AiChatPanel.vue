@@ -104,7 +104,7 @@
         <div class="chat-welcome__status">
           <span>{{ noModel ? '规则引擎在线' : llmTag.text }}</span>
           <span class="chat-welcome__status-sep">·</span>
-          <router-link :to="{ path: '/settings', query: { tab: 'ai' } }">模型与设置</router-link>
+          <router-link :to="{ path: '/settings', query: { tab: 'ai', section: 'sec-models' } }">模型与设置</router-link>
           <router-link to="/help">使用指南</router-link>
         </div>
         <div v-if="noModel" class="chat-welcome__notice">
@@ -113,7 +113,7 @@
                下载也不再是"引导里催着做的事"，而是一个随时可以做的升级。 -->
           <strong>不装模型也能用</strong>：学生查询、统计、预警问答由规则引擎直接回答。
           装本地模型后增加：复杂分析、自然语言改数据 —— 随时可在设置里下载；
-          <router-link :to="{ path: '/settings', query: { tab: 'ai' } }">
+          <router-link :to="{ path: '/settings', query: { tab: 'ai', section: 'sec-models' } }">
             下载本地模型
           </router-link>
         </div>

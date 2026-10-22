@@ -91,12 +91,12 @@ describe('设置页 5 栏 · 栏与 section 一一对应', () => {
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
 
-  it('设置页使用左侧分区导航，不恢复旧 tabs', () => {
-    expect(template).toContain('class="settings-nav"')
+  it('设置页使用顶部横向 Tab，不恢复旧 tabs', () => {
+    expect(template).toContain('class="settings-tabs"')
     expect(template).not.toContain('el-radio-group v-model="activeSettingsTab"')
     expect(template).not.toContain('<el-tabs')
     expect(template).not.toContain('<el-tab-pane')
-    expect(settings).toContain('.settings-nav__item.is-active')
+    expect(settings).toContain('.settings-tab.is-active')
   })
 
   it('栏目键全部来自 SETTINGS_TABS，页面里不再有第二份手写清单', () => {
@@ -150,7 +150,7 @@ describe('设置页 4 栏 · 别的页面跳进来的 ?tab= 必须真的存在',
   })
 
   it('地址栏里的 tab 变了要跟着切（页内 push 也要生效）', () => {
-    expect(settings).toMatch(/watch\(\(\) => route\.query\.tab/)
+    expect(settings).toMatch(/watch\(\(\) => \[route\.query\.tab, route\.query\.section\]/)
   })
 
   it('全仓每个 `path: \'/settings\', query: { tab: … }` 指的都是真栏目', () => {

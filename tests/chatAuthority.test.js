@@ -109,7 +109,7 @@ describe('答不上来时：只有淡字，没有档位/升级出口', () => {
     const start = TPL.indexOf('chat-welcome__notice')
     const block = TPL.slice(start, TPL.indexOf('</div>', start))
     // 模型与联网已经迁到独立的「AI 与模型」设置分区。
-    expect(block).toContain("query: { tab: 'ai' }")
+    expect(block).toContain("query: { tab: 'ai', section: 'sec-models' }")
     expect(block).toContain('下载本地模型')
     expect(block).not.toContain('升级档位')
     expect(block).not.toContain('showTierDoc')

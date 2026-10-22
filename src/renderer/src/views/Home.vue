@@ -34,7 +34,7 @@
             导入学生名单
           </el-button>
           <el-button :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
-          <button class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile' } })">
+          <button class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile', section: 'sec-profile' } })">
             先设置学校与班级
           </button>
         </div>

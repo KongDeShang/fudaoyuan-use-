@@ -5,7 +5,7 @@ import { appGlobal, installCanvasStub, installElectronApi, makeStoreState } from
 
 /**
  * T2-A2：Settings 组件行为（≥8 个断言）。
- * 只测页面壳：分区导航、搜索命中、切换定位与清空恢复。
+ * 只测页面壳：顶部 Tab、搜索命中、切换定位与清空恢复。
  * 具体每个 pane 的字段行为由 settingsPanes / DataCheckPanel 等测试覆盖。
  */
 const state = makeStoreState({ students: [], settings: { userName: '王老师' } })
@@ -16,13 +16,13 @@ installCanvasStub()
 const Settings = (await import('../../src/renderer/src/views/Settings.vue')).default
 
 describe('Settings 页面壳', () => {
-  it('左侧分区导航、搜索与清空', async () => {
+  it('顶部横向 Tab、搜索与清空', async () => {
     const w = mount(Settings, { global: appGlobal() })
     await w.vm.$nextTick()
 
     expect(w.find('.settings-view').exists()).toBe(true)
-    expect(w.find('.settings-nav').exists()).toBe(true)
-    expect(w.findAll('.settings-nav__item').length).toBe(5)
+    expect(w.find('.settings-tabs').exists()).toBe(true)
+    expect(w.findAll('.settings-tab').length).toBe(5)
     expect(w.findAll('.settings-pane').length).toBe(5)
     expect(w.findAll('.settings-section-heading').length).toBe(5)
     expect(w.find('#settings-tab-profile').isVisible()).toBe(true)
@@ -44,7 +44,7 @@ describe('Settings 页面壳', () => {
     await w.vm.$nextTick()
     await w.vm.$nextTick()
     expect(w.find('#settings-tab-data').exists()).toBe(true)
-    expect(w.find('.settings-nav__item.is-active').text()).toContain('数据与备份')
+    expect(w.find('.settings-tab.is-active').text()).toContain('数据与备份')
     expect(w.find('#settings-tab-data').attributes('style') || '').not.toContain('display: none')
     expect(w.find('#settings-tab-data').element.style.display).not.toBe('none')
     expect(w.find('#sec-backup').exists()).toBe(true)

@@ -57,7 +57,7 @@ function dismiss() {
 }
 
 function goSettings() {
-  router.push({ path: '/settings', query: { tab: 'support' } })
+  router.push({ path: '/settings', query: { tab: 'support', section: 'sec-license' } })
 }
 </script>
 

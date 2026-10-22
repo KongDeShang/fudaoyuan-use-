@@ -59,7 +59,7 @@ function fmtDate(iso) {
  * 顺手接上了它 —— 见 Settings.vue 的 tabFromQuery / 对 route.query.tab 的 watch。
  */
 function goUpgrade() {
-  router.push({ path: '/settings', query: { tab: 'support' } })
+  router.push({ path: '/settings', query: { tab: 'support', section: 'sec-license' } })
 }
 </script>
 

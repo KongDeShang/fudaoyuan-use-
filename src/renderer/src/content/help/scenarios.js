@@ -56,7 +56,7 @@ export const HELP_SCENARIOS = [
     when: '换机、重装、系统盘将满',
     intro: '数据只在本机；换机前必须先备份，卸载重装不会自动带走。',
     steps: [
-      { text: '打开「设置 → 数据与备份」', route: '/settings?tab=data', routeLabel: '打开' },
+      { text: '打开「设置 → 数据与备份」', route: '/settings?tab=data&section=sec-backup', routeLabel: '打开' },
       { text: '点「备份到文件」，选一个你能找到的位置；需要带走时再用「导出加密备份」。' },
       { text: '把备份文件拷到新电脑；新机安装后打开「设置 → 数据与备份」。' },
       { text: '点「从文件恢复」，确认导入报告后写入。' }
@@ -67,7 +67,7 @@ export const HELP_SCENARIOS = [
       { symptom: '恢复后发现少了最近的数据', action: '备份是整体替换；恢复前先确认这份备份的时间点。' }
     ],
     relatedRoutes: [
-      { path: '/settings?tab=data', label: '设置 · 数据' },
+      { path: '/settings?tab=data&section=sec-backup', label: '设置 · 数据' },
       { path: '/import-center', label: '批量导入中心' }
     ]
   },
@@ -78,7 +78,7 @@ export const HELP_SCENARIOS = [
     when: '想用复杂分析、自然语言改数据；或不装模型也能用规则问答',
     intro: '模型跑在本机，下载后断网也能用；不装模型时学生查询、统计、预警仍可用。',
     steps: [
-      { text: '打开「设置 → AI 与模型」', route: '/settings?tab=ai', routeLabel: '打开' },
+      { text: '打开「设置 → AI 与模型」', route: '/settings?tab=ai&section=sec-models', routeLabel: '打开' },
       { text: '在「模型与联网」里点「检测我的电脑」，按推荐选 4B 或 8B。' },
       { text: '点下载，等待校验完成；下载期间可以继续用其他页面。' },
       { text: '回到「AI 助手」提问，模型就绪后复杂问题会走本地模型。' }
@@ -89,7 +89,7 @@ export const HELP_SCENARIOS = [
       { symptom: '提示档位不支持', action: '基础版不含 AI；标准版起可用，见「授权与升级」。' }
     ],
     relatedRoutes: [
-      { path: '/settings?tab=ai', label: '设置 · AI 与模型' },
+      { path: '/settings?tab=ai&section=sec-models', label: '设置 · AI 与模型' },
       { path: '/ai', label: 'AI 助手' }
     ]
   },

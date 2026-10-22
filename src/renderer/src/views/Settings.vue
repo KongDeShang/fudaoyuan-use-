@@ -6,57 +6,59 @@
 
 <template>
   <div class="settings-view">
-    <div class="page-header settings-page-header">
-      <div>
-        <h2 class="page-title">设置</h2>
-        <!-- 副标题不再罗列栏目名，只说这一页负责管理什么。 -->
-        <p class="page-sub">管理个人资料、工作范围、数据安全与本机运行状态</p>
-      </div>
-    </div>
-    <!-- 设置搜索（2.3.4）：输入关键词 → 列出命中的设置卡 → 点击自动切栏并滚动高亮 -->
-    <div class="settings-search">
-      <el-input
-        v-model="settingsQuery"
-        clearable
-        placeholder="搜索设置项，如：备份、模型、邮箱、自动更新…"
-        aria-label="搜索设置项"
-        class="settings-search__input"
+    <PageHeader title="设置" subtitle="管理个人资料、工作范围、数据安全与本机运行状态">
+      <template #actions>
+        <div class="settings-search">
+          <el-input
+            v-model="settingsQuery"
+            clearable
+            placeholder="搜索设置项，如：备份、模型、邮箱…"
+            aria-label="搜索设置项"
+            class="settings-search__input"
+          >
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+          <div v-if="settingsQuery.trim()" class="settings-search__results">
+            <button
+              v-for="item in filteredSections"
+              :key="item.key"
+              type="button"
+              class="settings-search__item"
+              @click="goSection(item)"
+            >
+              <span class="settings-search__item-tab">{{ tabLabel(item.tab) }}</span>
+              <span class="settings-search__item-sep" aria-hidden="true">›</span>
+              <span class="settings-search__item-title">{{ item.title }}</span>
+            </button>
+            <div v-if="!filteredSections.length" class="settings-search__empty">没有匹配的设置项</div>
+          </div>
+        </div>
+      </template>
+    </PageHeader>
+
+    <div class="settings-tabs" role="tablist" aria-label="设置分区">
+      <button
+        v-for="(tab, index) in SETTINGS_TABS"
+        :id="'settings-tab-btn-' + tab.key"
+        :key="tab.key"
+        type="button"
+        role="tab"
+        class="settings-tab"
+        :class="{ 'is-active': activeSettingsTab === tab.key }"
+        :aria-selected="activeSettingsTab === tab.key"
+        :aria-controls="'settings-tab-' + tab.key"
+        :tabindex="activeSettingsTab === tab.key ? 0 : -1"
+        @click="selectSettingsTab(tab.key)"
+        @keydown="onTabKeydown($event, index)"
       >
-        <template #prefix><el-icon><Search /></el-icon></template>
-      </el-input>
-      <div v-if="settingsQuery.trim()" class="settings-search__results">
-        <button
-          v-for="s in filteredSections"
-          :key="s.key"
-          type="button"
-          class="settings-search__item"
-          @click="goSection(s)"
-        >
-          <span class="settings-search__item-tab">{{ tabLabel(s.tab) }}</span>
-          <span class="settings-search__item-sep" aria-hidden="true">›</span>
-          <span class="settings-search__item-title">{{ s.title }}</span>
-        </button>
-        <div v-if="!filteredSections.length" class="settings-search__empty">没有匹配的设置项</div>
-      </div>
+        <el-icon><component :is="tab.icon" /></el-icon>
+        <span>{{ tab.label }}</span>
+      </button>
     </div>
 
     <div class="settings-stack">
-      <nav class="settings-nav" aria-label="设置分区">
-        <button
-          v-for="tab in SETTINGS_TABS"
-          :key="tab.key"
-          type="button"
-          class="settings-nav__item"
-          :class="{ 'is-active': activeSettingsTab === tab.key }"
-          :aria-current="activeSettingsTab === tab.key ? 'page' : undefined"
-          @click="selectSettingsTab(tab.key)"
-        >
-          <el-icon><component :is="tab.icon" /></el-icon>
-          <span>{{ tab.label }}</span>
-        </button>
-      </nav>
       <div class="settings-content">
-      <section v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" class="settings-pane settings-pane--profile">
+      <section v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" role="tabpanel" :aria-labelledby="'settings-tab-btn-profile'" class="settings-pane settings-pane--profile">
         <div class="settings-section-heading">
           <h3>个人资料、班级与学期</h3>
           <span>决定首页问候、班级筛选和全站默认工作范围。</span>
@@ -64,7 +66,7 @@
         <SettingsProfilePane :ctx="profilePaneCtx" section="profile" />
       </section>
 
-      <section v-show="activeSettingsTab === 'security'" id="settings-tab-security" class="settings-pane">
+      <section v-show="activeSettingsTab === 'security'" id="settings-tab-security" role="tabpanel" :aria-labelledby="'settings-tab-btn-security'" class="settings-pane">
         <div class="settings-section-heading">
           <h3>安全与隐私</h3>
           <span>界面锁只保护本机访问，不改变数据存储位置。</span>
@@ -72,7 +74,7 @@
         <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
       </section>
 
-      <section v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" class="settings-pane">
+      <section v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" role="tabpanel" :aria-labelledby="'settings-tab-btn-ai'" class="settings-pane">
         <div class="settings-section-heading">
           <h3>AI 与模型</h3>
           <span>管理本地模型、联网权限和回答方式。</span>
@@ -80,7 +82,7 @@
         <SettingsAiPane />
       </section>
 
-      <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" class="settings-pane">
+      <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" role="tabpanel" :aria-labelledby="'settings-tab-btn-data'" class="settings-pane">
         <div class="settings-section-heading">
           <h3>数据与备份</h3>
           <span>备份、恢复、导出和本机数据位置都集中在这里。</span>
@@ -92,7 +94,7 @@
         />
       </section>
 
-      <section v-show="activeSettingsTab === 'support'" id="settings-tab-support" class="settings-pane">
+      <section v-show="activeSettingsTab === 'support'" id="settings-tab-support" role="tabpanel" :aria-labelledby="'settings-tab-btn-support'" class="settings-pane">
         <div class="settings-section-heading">
           <h3>支持与关于本程序</h3>
           <span>数据体检、更新、授权、帮助反馈和开发者信息。</span>
@@ -124,6 +126,7 @@ import { formatBytes } from '../utils/formatBytes'
 import { demoModeOn } from '../utils/demoMask'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute, useRouter } from 'vue-router'
+import PageHeader from '../components/common/PageHeader.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { exportBackupFlow, importBackupFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
@@ -251,10 +254,28 @@ function normalizeTab(raw) {
 }
 
 const activeSettingsTab = ref(normalizeTab(route.query.tab))
+function onTabKeydown(event, index) {
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  event.preventDefault()
+  let next = index
+  if (event.key === 'ArrowLeft') next = (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
+  if (event.key === 'ArrowRight') next = (index + 1) % SETTINGS_TABS.length
+  if (event.key === 'Home') next = 0
+  if (event.key === 'End') next = SETTINGS_TABS.length - 1
+  const tab = SETTINGS_TABS[next]
+  selectSettingsTab(tab.key)
+  nextTick(() => document.getElementById('settings-tab-btn-' + tab.key)?.focus())
+}
+
 function selectSettingsTab(key) {
   const tab = normalizeTab(key)
   if (activeSettingsTab.value !== tab) activeSettingsTab.value = tab
-  if (route.query.tab !== tab) router.replace({ query: { ...route.query, tab } })
+  if (route.query.tab !== tab || route.query.section) {
+    const query = { ...route.query, tab }
+    delete query.section
+    router.replace({ query })
+  }
   nextTick(() => document.querySelector('.settings-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 }
 // 地址栏里的 tab 变了（含页内自己 push）就跟着切。
@@ -265,12 +286,21 @@ function scrollToSettingsTab(raw, behavior = 'smooth') {
     document.getElementById(`settings-tab-${tab}`)?.scrollIntoView({ behavior, block: 'start' })
   })
 }
-watch(() => route.query.tab, (t) => {
+function focusSection(key) {
+  const section = SETTINGS_SECTIONS.find(s => s.key === key)
+  if (!section) return
+  activeSettingsTab.value = normalizeTab(section.tab)
+  nextTick(() => goSection(section))
+}
+
+watch(() => [route.query.tab, route.query.section], ([t, section]) => {
   activeSettingsTab.value = normalizeTab(t)
-  if (t) scrollToSettingsTab(t)
-})
+  if (section) focusSection(section)
+  else if (t) scrollToSettingsTab(t)
+}, { immediate: true })
 onMounted(() => {
-  if (route.query.tab) scrollToSettingsTab(route.query.tab, 'auto')
+  if (route.query.section) focusSection(route.query.section)
+  else if (route.query.tab) scrollToSettingsTab(route.query.tab, 'auto')
 })
 
 const profileFormOpen = ref([])
@@ -1475,45 +1505,41 @@ const profilePaneCtx = reactive({
 <style scoped>
 .settings-view { width: 100%; max-width: var(--content-max-reading); margin: 0 auto; }
 .settings-stack {
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 20px;
+  display: block;
   align-items: start;
 }
-.settings-nav {
+.settings-tabs {
   position: sticky;
-  top: 16px;
+  top: 0;
+  z-index: 12;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--card);
-  box-shadow: var(--sh-xs);
+  gap: 2px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  overflow-x: auto;
 }
-.settings-nav__item {
+.settings-tab {
   display: flex;
   align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 10px 11px;
+  gap: 7px;
+  padding: 11px 14px;
   border: 0;
-  border-radius: 9px;
+  border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--text-2);
+  color: var(--text-3);
   font: inherit;
   font-size: 13px;
-  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
-.settings-nav__item:hover { background: var(--card-2); color: var(--text-1); }
-.settings-nav__item.is-active {
-  background: var(--accent-soft);
+.settings-tab:hover { color: var(--text-1); }
+.settings-tab.is-active {
   color: var(--accent-ink);
+  border-bottom-color: var(--accent);
   font-weight: 650;
 }
-.settings-nav__item .el-icon { font-size: 16px; flex: none; }
+.settings-tab .el-icon { font-size: 15px; flex: none; }
 .settings-content {
   min-width: 0;
   padding: 0;
@@ -1522,7 +1548,7 @@ const profilePaneCtx = reactive({
 }
 
 /* ===== 设置搜索（2.3.4）===== */
-.settings-search { position: relative; max-width: 420px; margin-bottom: 14px; }
+.settings-search { position: relative; width: 300px; max-width: 100%; margin: 0; }
 .settings-search__results {
   position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30;
   max-height: 320px; overflow-y: auto;
@@ -1619,16 +1645,10 @@ const profilePaneCtx = reactive({
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .settings-page-header { margin-bottom: 18px; }
 @media (max-width: 900px) {
-  .settings-stack { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .settings-nav {
-    position: static;
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 6px;
-  }
-  .settings-nav__item { width: auto; white-space: nowrap; padding: 8px 10px; }
+  .settings-tabs { position: static; }
+  .settings-tab { padding: 10px 11px; }
   .settings-pane { padding: 20px; }
-  .settings-search { max-width: none; }
+  .settings-search { width: 100%; max-width: none; }
 }
 </style>
 
