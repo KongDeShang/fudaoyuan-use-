@@ -62,8 +62,8 @@ node scripts/visual-snapshot.mjs
 
 ## 7. 发布
 
-- 版本：**v2.14.0**（tag 指向源码提交 7c9234e）；
-- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.14.0
+- 版本：**v2.14.1**（tag 指向源码提交 2c6e011）；
+- Release：https://github.com/KongDeShang/fudaoyuan-releases/releases/tag/v2.14.1
 - 资产 5 个：版本化安装包、blockmap、latest.yml、固定名安装包、SHA256SUMS.txt；
-- tag CI run 39728346497：verify（390 文件 / 5706 项）/ windows-e2e 17 条 / windows-package 全绿；
+- tag CI run 39738978929：verify（390 文件 / 5706 项）/ windows-e2e 18 条 / windows-package 全绿；
 - v2.13.10 的 39718415013、v2.13.9 的 39715502699、v2.13.8 的 39713778599、v2.13.7 的 39707047514、v2.13.6 的 39649412830、v2.13.5 的 39639825596 同样全绿；v2.13.10 / v2.13.9 / v2.13.8 / v2.13.7 / v2.13.6 / v2.13.5 / v2.13.4 / v2.13.3 / v2.13.2 / v2.13.1 / v2.13.0 / v2.12.0 及更早 Release 保留，差分包未删除。
