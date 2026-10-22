@@ -218,6 +218,35 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
     return { ok: true, restoredStudents, restoredRecords }
   }
 
+  /** 撤销批量删除：把每条按原位置放回。 */
+  function restoreBatchDelete(logId) {
+    const log = logs.value.find(l => l && l.id === logId)
+    const u = log && log.undoBatchDelete
+    if (!u || !u.collection) return { ok: false, reason: '这条日志里没有可撤销的批量删除' }
+    const target = dataRefs[canonicalPart(u.collection)]
+    if (!target || !Array.isArray(target.value)) return { ok: false, reason: '找不到数据集合，无法撤销' }
+    let restored = 0
+    const list = target.value
+    for (const item of (u.records || [])) {
+      if (!item || !item.record || !item.record.id) continue
+      if (list.some(r => r && r.id === item.record.id)) continue
+      const at = Number.isInteger(item.index) ? Math.min(Math.max(item.index, 0), list.length) : list.length
+      list.splice(at, 0, item.record)
+      restored += 1
+    }
+    if (!restored) return { ok: false, reason: '这些记录已经恢复过了' }
+    markDirty(canonicalPart(u.collection))
+    log.restoredAt = new Date().toISOString()
+    markDirty('logs')
+    addLog({
+      module: log.module,
+      action: '恢复',
+      detail: '撤销批量删除：恢复 ' + restored + ' 条记录',
+      source: 'manual'
+    })
+    return { ok: true, restored }
+  }
+
   function addLog(entry, options = {}) {
     const log = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -236,5 +265,5 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
     return log
   }
 
-  return { restoreDeleted, restoreImport, restoreMerge, addLog }
+  return { restoreDeleted, restoreImport, restoreMerge, restoreBatchDelete, addLog }
 }

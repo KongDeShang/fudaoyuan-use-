@@ -61,7 +61,9 @@
         :count="selectedIds.length"
         :fields="batchFields"
         label="处分记录"
+        deletable
         @submit="onBatchSubmit"
+        @delete="onBatchDelete"
         @clear="recordTableRef?.clear()"
         @select-page="recordTableRef?.selectPage()"
         @select-all="recordTableRef?.selectFiltered()"
@@ -160,13 +162,14 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useCrud } from '../utils/useCrud'
 import { useViewState } from '../utils/useViewState'
 import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { DISCIPLINE_TYPES, DISCIPLINE_REFLECTION, DISCIPLINE_STATUS } from '../utils/constants/status'
 import { applyBatchUpdate } from '../utils/batchUpdate'
+import { batchDeleteRecords } from '../utils/batchDelete'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
@@ -318,6 +321,25 @@ function onBatchSubmit({ patch }) {
   )
   recordTableRef.value?.clear()
 }
+async function onBatchDelete() {
+  if (!selectedIds.value.length) return
+  try {
+    await ElMessageBox.confirm(
+      `将删除选中的 ${selectedIds.value.length} 条处分记录；操作日志里可整体撤销。`,
+      '确认批量删除',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch (_) { return }
+  const r = batchDeleteRecords(store, 'discipline', selectedIds.value, { label: '处分记录' })
+  if (!r.ok) {
+    ElMessage.warning(r.reason || '没有可删除的记录')
+    return
+  }
+  recordTableRef.value?.clear()
+  selectedIds.value = []
+  ElMessage.success(`已删除 ${r.deleted} 条处分记录，可在操作日志撤销`)
+}
+
 </script>
 
 <style scoped>

@@ -18,6 +18,9 @@
         <el-button size="small" type="primary" :disabled="!count" @click="openDialog">
           <el-icon><EditPen /></el-icon> 批量修改
         </el-button>
+        <el-button v-if="deletable" size="small" type="danger" plain :disabled="!count" @click="emit('delete')">
+          <el-icon><Delete /></el-icon> 删除选中
+        </el-button>
         <el-button v-if="count" size="small" @click="emit('clear')">清除选择</el-button>
       </div>
     </div>
@@ -82,9 +85,10 @@ const props = defineProps({
   /** 这类记录叫什么（「考勤记录」），只用在文案里 */
   label: { type: String, default: '记录' },
   /** 量词（「条」／「节」） */
-  unit: { type: String, default: '条' }
+  unit: { type: String, default: '条' },
+  deletable: { type: Boolean, default: false }
 })
-const emit = defineEmits(['submit', 'clear', 'select-page', 'select-all'])
+const emit = defineEmits(['submit', 'clear', 'select-page', 'select-all', 'delete'])
 
 const dialogVisible = ref(false)
 const form = ref({})

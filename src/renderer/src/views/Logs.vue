@@ -82,7 +82,7 @@
                   <!-- 这一行上挂着快照（删除）或台账（导入）时标出来：
                        不然"哪条能撤"要一行行点开看 -->
                   <span
-                    v-if="log.undoDelete || log.undoImport || log.mergeUndo"
+                    v-if="log.undoDelete || log.undoImport || log.mergeUndo || log.undoBatchDelete"
                     class="log-item__undo"
                     :class="{ 'log-item__undo--done': log.restoredAt }"
                   >{{ log.restoredAt ? '已撤销' : '可撤销' }}</span>
@@ -123,6 +123,18 @@
                       这条删除留了快照，可以把「{{ log.target || '这条记录' }}」连同当时的全部字段原样放回去。
                     </span>
                     <el-button size="small" type="primary" plain @click.stop="undoDelete(log)">撤销删除</el-button>
+                  </template>
+                </div>
+
+                <div v-else-if="log.undoBatchDelete" class="log-undo">
+                  <span v-if="log.restoredAt" class="log-undo__done">
+                    已撤销批量删除：记录已按原位置放回（{{ formatFullTime(log.restoredAt) }}）。
+                  </span>
+                  <template v-else>
+                    <span class="log-undo__text">
+                      这次批量删除留了每条记录的快照，可以整体撤销。
+                    </span>
+                    <el-button size="small" type="primary" plain @click.stop="undoBatchDelete(log)">撤销批量删除</el-button>
                   </template>
                 </div>
 
@@ -359,6 +371,15 @@ function undoDelete(log) {
  * 而失败的原因（记录已经被删掉/改过）是要如实报出来的，不是让用户在
  * "确定要撤销吗"上再点一次。回退细节都在 `store.restoreImport`。
  */
+function undoBatchDelete(log) {
+  const r = store.restoreBatchDelete(log.id)
+  if (!r || !r.ok) {
+    ElMessage.warning((r && r.reason) || '撤销批量删除失败')
+    return
+  }
+  ElMessage.success(`已恢复 ${r.restored} 条记录`)
+}
+
 function undoMerge(log) {
   const r = store.restoreMerge(log.id)
   if (!r || !r.ok) {
