@@ -1,23 +1,23 @@
-# 辅导员工作平台 v2.13.9 发布说明
+# 辅导员工作平台 v2.13.10 发布说明
 
-- 版本：2.13.9
-- 构建时间：2026/10/22 11:11:31
+- 版本：2.13.10
+- 构建时间：2026/10/22 11:43:13
 
 ## 安装包
-- 不含模型：edu-workbench-2.13.9-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.13.10-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 批量导入首屏只放学生名单、成绩、课表三类，其余类型收进“查看全部 28 类”；搜索或切分类时自动展开
-- 数据类型卡仍显示现有条数，常用类型不再被 28 张卡淹没
+- 成绩页统一筛选条：学期/专业条件以 chips 显示，可单个移除或一键清除
+- 谈话页导出收进统一导出菜单；设置卡片标题去掉 emoji，回到同一套线性图标与文字层级
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.13.9 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.13.9-setup.exe release/latest.yml release/edu-workbench-2.13.9-setup.exe.blockmap \
+gh release create v2.13.10 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.13.10-setup.exe release/latest.yml release/edu-workbench-2.13.10-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
