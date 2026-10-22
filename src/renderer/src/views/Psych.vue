@@ -6,25 +6,24 @@
 
 <template>
   <div class="psych-view">
-    <div class="page-header">
-      <h2 class="page-title">心理摸排</h2>
-      <div class="header-actions">
-        <el-radio-group v-model="ui.viewMode" size="small" style="margin-right: 8px">
+    <PageHeader title="心理摸排" />
+    <ListToolbar>
+      <template #filters>
+        <el-radio-group v-model="ui.viewMode" size="small">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="period">按时间节点</el-radio-button>
         </el-radio-group>
-        <el-tag v-if="!ui.level1" size="small" effect="plain" style="margin-right: 8px">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
-        <!-- 班级筛选在两种视图下都生效（先按班级收窄、再按时间/班级分组），
-             所以两种视图都得能看见它。原先只在「按班级」视图里画这个下拉，
-             切到「按时间节点」后筛选仍在 `scopedRecords` 里生效却看不见了。 -->
+        <el-tag v-if="!ui.level1" size="small" effect="plain">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
         <el-select v-if="!ui.level1" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
+      </template>
+      <template #actions>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增摸排
         </el-button>
-      </div>
-    </div>
+      </template>
+    </ListToolbar>
 
     <!-- P9：心理摸排分析面板（默认折叠） -->
     <DataPanel
@@ -197,6 +196,8 @@ import { downloadSheetRoster } from '../utils/sheetDownload'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import DataPanel from '../components/analysis/DataPanel.vue'
 import EditorModal from '../components/modal/EditorModal.vue'

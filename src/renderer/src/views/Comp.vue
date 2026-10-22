@@ -6,14 +6,16 @@
 
 <template>
   <div class="comp-view">
-    <div class="page-header">
-      <h2 class="page-title">科创竞赛</h2>
-      <div class="header-actions">
+    <PageHeader title="科创竞赛" />
+    <ListToolbar>
+      <template #filters>
         <el-radio-group v-model="viewTab" size="small" @change="switchTab">
           <el-radio-button value="competitions">赛事</el-radio-button>
           <el-radio-button value="awards">获奖</el-radio-button>
           <el-radio-button value="works">成果</el-radio-button>
         </el-radio-group>
+      </template>
+      <template #actions>
         <el-button size="small" @click="importOpen = true">
           <el-icon><Upload /></el-icon> 导入
         </el-button>
@@ -21,8 +23,8 @@
         <el-button type="primary" @click="viewTab === 'competitions' ? openAddComp() : viewTab === 'awards' ? openAddAward() : openAddWork()">
           <el-icon><Plus /></el-icon> {{ viewTab === 'competitions' ? '新增赛事' : viewTab === 'awards' ? '新增获奖' : '新增成果' }}
         </el-button>
-      </div>
-    </div>
+      </template>
+    </ListToolbar>
 
     <!-- 赛事列表 -->
     <el-card v-if="viewTab === 'competitions'" shadow="hover">
@@ -279,6 +281,8 @@ import {
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import ActiveFilterTag from '../components/data-display/ActiveFilterTag.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'

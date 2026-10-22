@@ -6,11 +6,9 @@
 
 <template>
   <div class="timetable-view">
-    <div class="page-header">
-      <h2 class="page-title">课表管理</h2>
-      <div class="header-actions">
-        <!-- 学期放在班级左边：它是外一层的范围（「这一学期、这个班的那张表」）。
-             课表按学期分开存之后，不在页头先选学期，同一个班的课会跨学期混在一格里。 -->
+    <PageHeader title="课表管理" />
+    <ListToolbar>
+      <template #filters>
         <el-select v-model="selectedTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 200px">
           <el-option v-for="t in termChoices" :key="t" :label="t" :value="t" />
         </el-select>
@@ -20,13 +18,14 @@
         <el-select v-model="selectedStudent" placeholder="选择学生" aria-label="选择学生" size="small" style="width: 180px" clearable>
           <el-option v-for="n in studentOptions" :key="n" :label="n" :value="n" />
         </el-select>
-        <!-- 一个班的课表 50 来格，每学期都要重导一遍；手输不现实 -->
+      </template>
+      <template #actions>
         <el-button size="small" @click="openImport">
           <el-icon><Upload /></el-icon> 导入课表
         </el-button>
         <el-button size="small" link type="primary" @click="downloadTemplate">下载模板</el-button>
-      </div>
-    </div>
+      </template>
+    </ListToolbar>
 
     <div v-if="selectedClass" class="schedule-wrap">
       <div class="schedule-bar">
@@ -116,6 +115,8 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { buildCourseIndex, findCourseForScore } from '../utils/courseModel'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 

@@ -6,9 +6,9 @@
 
 <template>
   <div class="finance-view">
-    <div class="page-header">
-      <h2 class="page-title">家庭困难</h2>
-      <div class="header-actions">
+    <PageHeader title="家庭困难" />
+    <ListToolbar>
+      <template #filters>
         <el-select v-model="ui.filterTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
@@ -16,6 +16,8 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
+      </template>
+      <template #actions>
         <el-button size="small" @click="importOpen = true">
           <el-icon><Upload /></el-icon> 导入
         </el-button>
@@ -23,8 +25,8 @@
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增记录
         </el-button>
-      </div>
-    </div>
+      </template>
+    </ListToolbar>
 
     <!-- 分组卡片 -->
     <ClassGrid v-if="!ui.drillIn" class="finance-groups">
@@ -130,6 +132,8 @@ import ClassGrid from '../components/class/ClassGrid.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'

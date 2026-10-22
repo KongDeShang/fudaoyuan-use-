@@ -6,18 +6,18 @@
 
 <template>
   <div class="discipline-view">
-    <div class="page-header">
-      <h2 class="page-title">记过处分</h2>
-      <div class="header-actions">
+    <PageHeader title="记过处分" />
+    <ListToolbar>
+      <template #filters>
         <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
-        <!-- 两态（D4）：卡片回答"哪个班有处分"，表格回答"哪几条记错了、要一起改"。
-             300 人规模下要改的往往是具体几条，卡片要翻三层抽屉才够得着。 -->
         <el-radio-group v-model="ui.viewMode" size="small" class="view-switch">
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="all">全部记录</el-radio-button>
         </el-radio-group>
+      </template>
+      <template #actions>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增处分
         </el-button>
@@ -25,8 +25,8 @@
           <el-icon><Upload /></el-icon> 导入处分
         </el-button>
         <el-button link type="primary" @click="downloadTemplate">下载模板</el-button>
-      </div>
-    </div>
+      </template>
+    </ListToolbar>
 
     <!-- 态一：班级卡片。卡片与栅格都是共享组件（components/class/），
          本页只声明"这个栏目多给哪几个数"（处分条数 + 最近一次）。
@@ -170,6 +170,8 @@ import { applyBatchUpdate } from '../utils/batchUpdate'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import PageHeader from '../components/common/PageHeader.vue'
+import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'

@@ -57,3 +57,4 @@ describe('统一页面骨架组件', () => {
     expect(w.emitted('command')[0]).toEqual(['csv'])
   })
 })
+
