@@ -129,3 +129,8 @@ src/renderer/components.d.ts
 # vite 开发日志
 vite-dev.txt
 build/icon.png.bak
+
+# 本地设计预览进程与一次性视觉 QA 输出
+design-plans/.vite-pid
+tmp-ai-*.png
+tmp-ai-*.mjs

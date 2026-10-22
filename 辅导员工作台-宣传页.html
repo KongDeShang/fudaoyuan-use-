@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>辅导员工作台 · 正式发布</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: "PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+    background: radial-gradient(1200px 600px at 15% -10%, #1E4E8C 0%, transparent 55%),
+                radial-gradient(900px 500px at 90% 20%, #14508F 0%, transparent 50%),
+                linear-gradient(160deg, #081A33 0%, #0B2A55 45%, #0A1F3F 100%);
+    color:#EAF3FF;
+    min-height:100vh;
+  }
+  .page { max-width:960px; margin:0 auto; padding:28px 20px 40px; }
+  /* 顶部角标 */
+  .topbar { display:flex; justify-content:space-between; align-items:center; font-size:13px; letter-spacing:1px; color:#9FC4EA; }
+  .topbar b { color:#fff; font-size:15px; letter-spacing:2px; }
+  .badge-r { border:1px solid #3D7CBE; border-radius:999px; padding:4px 12px; color:#BFE0FF; }
+  /* 主标题 */
+  .hero { text-align:center; margin:34px 0 14px; }
+  .hero .kicker { font-size:13px; color:#7FB6EA; letter-spacing:4px; }
+  .hero h1 { font-size:40px; font-weight:800; letter-spacing:3px; margin:10px 0 6px;
+    background:linear-gradient(90deg,#fff,#BFE0FF); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .hero .ver { display:inline-block; margin-top:10px; font-size:13px; color:#BFE0FF; border:1px solid #3D7CBE; border-radius:999px; padding:4px 14px; letter-spacing:2px; }
+  .slogan { text-align:center; font-size:16px; color:#D6EBFF; letter-spacing:2px; margin:18px 0 30px; }
+  .slogan span { color:#7CC4FF; }
+  /* 左右两栏 */
+  .cols { display:flex; gap:14px; flex-wrap:wrap; }
+  .col { flex:1 1 300px; background:rgba(255,255,255,0.05); border:1px solid rgba(122,183,255,0.22); border-radius:14px; padding:18px 18px 14px; }
+  .col h3 { font-size:15px; letter-spacing:2px; color:#fff; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+  .col h3::before { content:""; width:4px; height:14px; background:#4DA3FF; border-radius:2px; }
+  .col ul { list-style:none; }
+  .col li { font-size:14px; line-height:1.75; color:#D9ECFF; padding-left:16px; position:relative; margin-bottom:4px; }
+  .col li::before { content:"·"; position:absolute; left:2px; color:#7CC4FF; font-weight:700; }
+  .pain h3 { color:#FFD9A8; }
+  .pain h3::before { background:#FFB45E; }
+  /* 数据四格 */
+  .stats { display:flex; gap:12px; flex-wrap:wrap; margin:24px 0; }
+  .stat { flex:1 1 180px; text-align:center; background:linear-gradient(180deg, rgba(77,163,255,0.16), rgba(77,163,255,0.05)); border:1px solid rgba(122,183,255,0.3); border-radius:12px; padding:16px 8px 12px; }
+  .stat .n { font-size:28px; font-weight:800; color:#7CC4FF; letter-spacing:1px; }
+  .stat .t { font-size:13px; color:#BFE0FF; margin-top:4px; letter-spacing:1px; }
+  /* 功能六宫格 */
+  .sec-title { font-size:16px; letter-spacing:2px; color:#fff; margin:28px 0 14px; text-align:center; }
+  .sec-title::after { content:""; display:block; width:44px; height:3px; background:#4DA3FF; margin:8px auto 0; border-radius:2px; }
+  .grid { display:flex; gap:12px; flex-wrap:wrap; }
+  .cell { flex:1 1 240px; background:rgba(255,255,255,0.05); border:1px solid rgba(122,183,255,0.2); border-radius:12px; padding:16px; }
+  .cell .ic { width:30px; height:30px; border-radius:8px; background:linear-gradient(135deg,#2E6BB0,#4DA3FF); display:flex; align-items:center; justify-content:center; margin-bottom:10px; }
+  .cell .ic svg { width:16px; height:16px; }
+  .cell b { font-size:15px; color:#fff; letter-spacing:1px; }
+  .cell p { font-size:13px; color:#BFE0FF; margin-top:5px; line-height:1.6; }
+  /* 特性竖列 */
+  .feature-row { display:flex; gap:12px; flex-wrap:wrap; margin:24px 0; }
+  .feat { flex:1 1 220px; background:rgba(77,163,255,0.12); border:1px solid rgba(122,183,255,0.32); border-radius:12px; padding:14px 16px; font-size:13px; color:#D9ECFF; line-height:1.9; letter-spacing:1px; }
+  .feat b { color:#7CC4FF; font-size:14px; display:block; margin-bottom:4px; }
+  /* AI 明细 */
+  .ai-card { background:linear-gradient(160deg, rgba(77,163,255,0.18), rgba(20,80,143,0.12)); border:1px solid rgba(122,183,255,0.35); border-radius:14px; padding:18px; margin:10px 0 24px; }
+  .ai-card h3 { font-size:15px; color:#fff; letter-spacing:2px; margin-bottom:12px; }
+  .ai-list { display:flex; gap:10px; flex-wrap:wrap; }
+  .ai-item { flex:1 1 190px; background:rgba(8,26,51,0.5); border:1px solid rgba(122,183,255,0.22); border-radius:10px; padding:10px 12px; }
+  .ai-item b { display:block; font-size:13px; color:#7CC4FF; margin-bottom:3px; }
+  .ai-item span { font-size:12px; color:#BFE0FF; line-height:1.6; }
+  /* CTA */
+  .cta { text-align:center; margin:26px 0 14px; font-size:17px; letter-spacing:2px; color:#fff; }
+  .cta span { color:#FFD9A8; }
+  .triple { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin:16px 0 22px; }
+  .triple .t { flex:1 1 200px; max-width:260px; text-align:center; font-size:14px; color:#D6EBFF; letter-spacing:1px; padding:12px 10px; border:1px solid rgba(122,183,255,0.25); border-radius:10px; background:rgba(255,255,255,0.04); }
+  /* 四真 */
+  .truths { display:flex; gap:26px; justify-content:center; flex-wrap:wrap; margin:18px 0 10px; font-size:15px; letter-spacing:3px; color:#7CC4FF; }
+  .truths span::before { content:"真"; font-size:12px; color:#FFD9A8; margin-right:6px; }
+  .footer { text-align:center; font-size:14px; letter-spacing:3px; color:#9FC4EA; padding-top:14px; border-top:1px solid rgba(122,183,255,0.2); margin-top:8px; }
+  .footer b { color:#7CC4FF; }
+  @media (max-width:520px) {
+    .hero h1 { font-size:30px; }
+    .cols { flex-direction:column; }
+    .stat { flex:1 1 44%; }
+    .triple .t { flex:1 1 100%; max-width:none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="topbar">
+    <div><b>辅导员工作台</b></div>
+    <div class="badge-r">辅导员必备 · AI 助手</div>
+  </div>
+
+  <div class="hero">
+    <div class="kicker">正式发布</div>
+    <h1>辅导员工作台</h1>
+    <div class="ver">V2.12 · 本地部署</div>
+  </div>
+  <div class="slogan">让留档有闭环 · 让表格有归处 · <span>让每个学生都有完整档案</span></div>
+
+  <div class="cols">
+    <div class="col">
+      <h3>核心能力</h3>
+      <ul>
+        <li>学生全生命周期管理：入学建档到毕业交接，一人一档</li>
+        <li>智能 AI 助手：问一句，查学生、算成绩、写通知</li>
+        <li>数据一体化：学生/成绩/谈话/资助/党团，互通归一</li>
+        <li>本地化部署：数据不出电脑，断网也能用</li>
+      </ul>
+    </div>
+    <div class="col pain">
+      <h3>辅导员的痛点，我们懂</h3>
+      <ul>
+        <li>台账乱、表格多，留档全靠手工 → 一个软件全收拢</li>
+        <li>AI 助手加持，日常事务效率倍增</li>
+        <li>关键事项提醒，谈话回访不遗漏</li>
+        <li>记录自动归档，迎检留档有闭环</li>
+        <li>数据本地存储，学生隐私不出门</li>
+        <li>一键档案包，毕业交接不慌乱</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="n">30+</div><div class="t">业务模块</div></div>
+    <div class="stat"><div class="n">100%</div><div class="t">本地离线</div></div>
+    <div class="stat"><div class="n">0</div><div class="t">数据上传</div></div>
+    <div class="stat"><div class="n">一人一档</div><div class="t">终身留存</div></div>
+  </div>
+
+  <div class="sec-title">功能模块</div>
+  <div class="grid">
+    <div class="cell"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></div><b>学生档案中心</b><p>学籍 / 照片 / 奖惩 / 家庭信息，一处归档</p></div>
+    <div class="cell"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M4 20V4"/><path d="M4 20h16"/><rect x="7" y="12" width="3" height="5"/><rect x="12" y="8" width="3" height="9"/><rect x="17" y="14" width="3" height="3"/></svg></div><b>成绩管理</b><p>分项成绩、自动总评、班级排名</p></div>
+    <div class="cell"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 3l8 4v5c0 4-3.4 7-8 9-4.6-2-8-5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></div><b>谈话与回访</b><p>记录留痕，回访提醒不遗漏</p></div>
+    <div class="cell"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="6" width="16" height="14"/><path d="M8 6V4h8v2"/><path d="M8 12h8M8 16h5"/></svg></div><b>考勤与请假</b><p>缺勤汇总，一键导出</p></div>
+    <div class="cell"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5l3 2"/></svg></div><b>AI 智能助手</b><p>问一句，查、算、写</p></div>
+    <div class="cell"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/></svg></div><b>政策与资料库</b><p>政策文件归档，随时点开</p></div>
+  </div>
+
+  <div class="feature-row">
+    <div class="feat"><b>模型本地部署</b>一键安装 · 断网可用</div>
+    <div class="feat"><b>数据不出电脑</b>隐私留在这台机器</div>
+    <div class="feat"><b>Windows 双端</b>激活码开通 · 备份恢复</div>
+  </div>
+
+  <div class="ai-card">
+    <h3>AI 助手 · 你的带班搭子</h3>
+    <div class="ai-list">
+      <div class="ai-item"><b>智能问答</b><span>政策、学生数据实时查</span></div>
+      <div class="ai-item"><b>数据分析</b><span>成绩、考勤自动算</span></div>
+      <div class="ai-item"><b>通知写作</b><span>通知、提醒一键写</span></div>
+      <div class="ai-item"><b>留档生成</b><span>谈话记录自动归档</span></div>
+    </div>
+  </div>
+
+  <div class="cta">新学期，用辅导员工作台开启<span>智慧带班</span>新模式！</div>
+  <div class="triple">
+    <div class="t">告别纸质本</div>
+    <div class="t">告别乱表格</div>
+    <div class="t">告别繁琐留档</div>
+  </div>
+  <div class="truths">
+    <span>本地</span><span>离线</span><span>留档</span><span>闭环</span>
+  </div>
+  <div class="footer">数据不出电脑 · <b>断网也能用</b></div>
+
+</div>
+</body>
+</html>
