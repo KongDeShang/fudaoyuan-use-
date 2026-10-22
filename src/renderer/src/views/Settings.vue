@@ -6,11 +6,12 @@
 
 <template>
   <div class="settings-view">
-    <div class="page-header">
-      <h2 class="page-title">设置</h2>
-      <!-- 副标题不再罗列栏目名（导航条就在下面、四栏一目了然）：
-           罗列一半会让人问"那另一半呢"。这里说的是这一页**管什么**。 -->
-      <p class="page-sub">管理个人资料、数据安全与本机运行状态</p>
+    <div class="page-header settings-page-header">
+      <div>
+        <h2 class="page-title">设置</h2>
+        <!-- 副标题不再罗列栏目名，只说这一页负责管理什么。 -->
+        <p class="page-sub">管理个人资料、工作范围、数据安全与本机运行状态</p>
+      </div>
     </div>
     <!-- 设置搜索（2.3.4）：输入关键词 → 列出命中的设置卡 → 点击自动切栏并滚动高亮 -->
     <div class="settings-search">
@@ -39,40 +40,40 @@
     </div>
 
     <div class="settings-stack">
-      <!-- 上部导航栏（批次六立、批次九并成 4 栏、M 批收成 3 栏）：把原来的两个页签（常用设置 / 系统管理）
-           改成按类分栏。批次六分了 7 栏，结果是"一个控件也占一整栏"——
-           显示（一个三选一）、网络（一个开关）各占一页九成留白，
-           而「数据与备份」一栏塞了四块内容。批次九按"用户想干什么"并成 4 栏。
-           M 批继续把模型与联网并进「常用」，授权 / 更新 / 反馈并进「关于」。
-           用 el-radio-group + el-radio-button 拉成等宽分段控件，比另造一套页签样式更贴本页。
-           每栏一个 <section v-show>：切换不重建 DOM（表单里填了一半的东西不会丢）。 -->
-      <nav class="settings-nav" aria-label="设置分类">
-        <el-radio-group v-model="activeSettingsTab" class="settings-nav__group">
-          <el-radio-button v-for="t in SETTINGS_TABS" :key="t.key" :value="t.key">
-            <span class="settings-nav__ico">{{ t.icon }}</span>{{ t.label }}
-          </el-radio-button>
-        </el-radio-group>
-      </nav>
-
       <div class="settings-content">
-      <!-- ── 1 常用（M 批：基本信息 / 班级与学期 / 界面锁 / 模型与联网）── -->
-      <section v-show="activeSettingsTab === 'profile'" class="settings-pane settings-pane--profile">
+      <section id="settings-tab-profile" class="settings-pane settings-pane--profile">
+        <div class="settings-section-heading">
+          <p>工作范围</p>
+          <h3>个人资料、班级与学期</h3>
+          <span>决定首页问候、班级筛选和全站默认工作范围。</span>
+        </div>
         <SettingsProfilePane :ctx="profilePaneCtx" section="profile" />
       </section>
 
-      <!-- ── 安全与隐私：界面锁从个人栏拆出，状态仍由 Settings 持有 ── -->
-      <section v-show="activeSettingsTab === 'security'" class="settings-pane">
+      <section id="settings-tab-security" class="settings-pane">
+        <div class="settings-section-heading">
+          <p>安全</p>
+          <h3>安全与隐私</h3>
+          <span>界面锁只保护本机访问，不改变数据存储位置。</span>
+        </div>
         <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
       </section>
 
-      <!-- ── 2 AI 与模型（v2.5.6 从「常用」独立成栏）── -->
-      <section v-show="activeSettingsTab === 'ai'" class="settings-pane">
+      <section id="settings-tab-ai" class="settings-pane">
+        <div class="settings-section-heading">
+          <p>本机能力</p>
+          <h3>AI 与模型</h3>
+          <span>管理本地模型、联网权限和回答方式。</span>
+        </div>
         <SettingsAiPane />
       </section>
 
-      <!-- ── 2 数据 ── -->
-            <!-- ── 2 数据（v2.5.7：模板已独立成 SettingsDataPane）── -->
-      <section v-show="activeSettingsTab === 'data'" class="settings-pane">
+      <section id="settings-tab-data" class="settings-pane">
+        <div class="settings-section-heading">
+          <p>数据</p>
+          <h3>数据与备份</h3>
+          <span>备份、恢复、导出和本机数据位置都集中在这里。</span>
+        </div>
         <SettingsDataPane
           :ctx="dataPaneCtx"
           @update:demo-mode="demoMode = $event"
@@ -80,8 +81,12 @@
         />
       </section>
 
-      <!-- ── 5 支持与诊断 ── -->
-      <section v-show="activeSettingsTab === 'support'" class="settings-pane">
+      <section id="settings-tab-support" class="settings-pane">
+        <div class="settings-section-heading">
+          <p>支持</p>
+          <h3>支持与关于本程序</h3>
+          <span>数据体检、更新、授权、帮助反馈和开发者信息。</span>
+        </div>
         <DataCheckPanel collapsed />
         <SettingsAboutPane :ctx="aboutPaneCtx" />
       </section>
@@ -163,11 +168,11 @@ const route = useRoute()
 // 模型与联网进常用；授权、更新、反馈进关于。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
-  { key: 'profile', icon: '👤', label: '个人资料' },
-  { key: 'security', icon: '🔒', label: '安全与隐私' },
-  { key: 'ai', icon: '🤖', label: 'AI 与模型' },
-  { key: 'data', icon: '💾', label: '数据与备份' },
-  { key: 'support', icon: '🛟', label: '支持与诊断' }
+  { key: 'profile', label: '个人资料与班级' },
+  { key: 'security', label: '安全与隐私' },
+  { key: 'ai', label: 'AI 与模型' },
+  { key: 'data', label: '数据与备份' },
+  { key: 'support', label: '支持与关于' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 
@@ -236,8 +241,20 @@ function normalizeTab(raw) {
 
 const activeSettingsTab = ref(normalizeTab(route.query.tab))
 // 地址栏里的 tab 变了（含页内自己 push）就跟着切。
-// 导航条与页面用的是同一份状态：改 ref 就是改高亮，两边不需要各自同步。
-watch(() => route.query.tab, (t) => { activeSettingsTab.value = normalizeTab(t) })
+// 单列设置不再隐藏其他分区，地址栏只负责把页面滚到对应分区。
+function scrollToSettingsTab(raw, behavior = 'smooth') {
+  const tab = normalizeTab(raw)
+  nextTick(() => {
+    document.getElementById(`settings-tab-${tab}`)?.scrollIntoView({ behavior, block: 'start' })
+  })
+}
+watch(() => route.query.tab, (t) => {
+  activeSettingsTab.value = normalizeTab(t)
+  if (t) scrollToSettingsTab(t)
+})
+onMounted(() => {
+  if (route.query.tab) scrollToSettingsTab(route.query.tab, 'auto')
+})
 
 const profileFormOpen = ref([])
 function toggleProfileForm() {
@@ -1417,14 +1434,13 @@ const profilePaneCtx = reactive({
 </script>
 
 <style scoped>
-.settings-view { width: 100%; max-width: none; margin: 0; }
+.settings-view { width: 100%; max-width: var(--content-max-reading); margin: 0 auto; }
 .settings-stack { display: block; }
 .settings-content {
   min-width: 0;
-  padding: 20px 22px 8px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--card);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 /* ===== 设置搜索（2.3.4）===== */
@@ -1445,39 +1461,41 @@ const profilePaneCtx = reactive({
 .settings-search__item-title { font-size: 14px; color: var(--text-1); }
 .settings-search__item-tab { font-size: 12px; color: var(--text-3); flex: none; }
 .settings-search__empty { padding: 12px; font-size: 13px; color: var(--text-3); text-align: center; }
-/* ===== 内容区顶部的轻量横页签 ===== */
-.settings-nav {
-  margin: 0 0 12px;
-  padding: 0;
-  background: transparent;
-  border: 0;
+.settings-pane {
+  display: block;
+  padding: 24px 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  box-shadow: var(--sh-xs);
+}
+.settings-pane + .settings-pane { margin-top: 20px; }
+.settings-section-heading {
+  margin-bottom: 18px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--line-2);
 }
-.settings-nav__group { display: flex; flex-direction: row; gap: 4px; width: 100%; }
-.settings-nav__group :deep(.el-radio-button) { flex: 1 1 0; min-width: 0; }
-.settings-nav__group :deep(.el-radio-button__inner) {
-  width: 100%;
-  padding: 10px 12px;
-  border: 0 !important;
-  border-radius: 8px 8px 0 0 !important;
-  box-shadow: none !important;
-  background: transparent;
-  color: var(--text-2);
-  text-align: center;
-  justify-content: center;
-  white-space: nowrap;
-  transition: color .16s ease, background .16s ease;
+.settings-section-heading p {
+  margin: 0 0 5px;
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .1em;
 }
-.settings-nav__group :deep(.el-radio-button.is-active .el-radio-button__inner) {
-  color: var(--accent-ink) !important;
-  background: transparent !important;
-  box-shadow: inset 0 -2px 0 var(--accent) !important;
-  font-weight: 600;
+.settings-section-heading h3 {
+  margin: 0;
+  color: var(--text-1);
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.35;
 }
-.settings-nav__group :deep(.el-radio-button__inner:hover) { color: var(--text-1); background: var(--card-2) !important; }
-.settings-nav__ico { margin-right: 5px; }
-
-.settings-pane { display: block; }
+.settings-section-heading span {
+  display: block;
+  margin-top: 5px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.55;
+}
 .settings-pane--profile {
   display: flex;
   flex-direction: column;
@@ -1520,10 +1538,10 @@ const profilePaneCtx = reactive({
 
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
-.page-sub { font-size: 13px; color: var(--text-3); margin: 0; }
+.settings-page-header { margin-bottom: 18px; }
 @media (max-width: 900px) {
-  .settings-nav__group { overflow-x: auto; }
-  .settings-nav__group :deep(.el-radio-button) { flex: 0 0 auto; }
+  .settings-pane { padding: 20px; }
+  .settings-search { max-width: none; }
 }
 </style>
 

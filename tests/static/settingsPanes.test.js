@@ -59,7 +59,7 @@ const tabsEnd = settings.indexOf(']', tabsStart)
 const TABS_BLOCK = settings.slice(tabsStart, tabsEnd)
 const DECLARED_KEYS = [...TABS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 /** 模板里每个 `v-show="activeSettingsTab === 'x'"` 的 section（按出现顺序） */
-const SECTION_KEYS = [...template.matchAll(/v-show="activeSettingsTab === '([\w-]+)'"/g)].map(m => m[1])
+const SECTION_KEYS = [...template.matchAll(/id="settings-tab-([\w-]+)"/g)].map(m => m[1])
 const sectionsStart = settings.indexOf('const SETTINGS_SECTIONS = [')
 const sectionsEnd = settings.indexOf(']', sectionsStart)
 const SEARCH_SECTIONS_BLOCK = settings.slice(sectionsStart, sectionsEnd)
@@ -71,34 +71,32 @@ describe('设置页 5 栏 · 栏与 section 一一对应', () => {
     expect(new Set(DECLARED_KEYS).size).toBe(DECLARED_KEYS.length)
   })
 
-  it('每一栏都有一个 section，顺序与声明一致（少一个 = 点进去空白）', () => {
+  it('每一栏都有一个单列分区，顺序与声明一致（少一个 = 找不到落点）', () => {
     expect(SECTION_KEYS).toEqual(DECLARED_KEYS)
   })
 
-  it('每栏都有中文名与图标（导航条是渲染这一份，不是模板里手写死的）', () => {
+  it('每栏都有中文名，设置页不再依赖 emoji 导航图标', () => {
     expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(5)
-    expect([...TABS_BLOCK.matchAll(/icon:\s*'([^']+)'/g)]).toHaveLength(5)
-    expect(TABS_BLOCK).toContain("label: '个人资料'")
+    expect(TABS_BLOCK).not.toContain('icon:')
+    expect(TABS_BLOCK).toContain("label: '个人资料与班级'")
     expect(TABS_BLOCK).toContain("label: '安全与隐私'")
     expect(TABS_BLOCK).toContain("label: 'AI 与模型'")
     expect(TABS_BLOCK).toContain("label: '数据与备份'")
-    expect(TABS_BLOCK).toContain("label: '支持与诊断'")
+    expect(TABS_BLOCK).toContain("label: '支持与关于'")
   })
 
-  it('切栏用 v-show 而不是 v-if（v-if 会把填了一半的表单当场销毁）', () => {
+  it('五个分区同时渲染，不因切换隐藏而销毁正在编辑的表单', () => {
     expect(SECTION_KEYS).toHaveLength(5)
+    expect(template).not.toMatch(/v-show="activeSettingsTab/)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
 
-  it('导航条是 el-radio-group + el-radio-button（键盘可达由 EP 提供，不自己写按钮）', () => {
-    const nav = template.slice(template.indexOf('<nav class="settings-nav"'), template.indexOf('</nav>'))
-    expect(nav).toContain('<el-radio-group')
-    expect(nav).toContain('<el-radio-button')
-    expect(nav).toContain('v-model="activeSettingsTab"')
-    expect(nav).toContain(':value="t.key"')
-    // 旧的两层 tabs 结构不许回来
+  it('设置页使用单列分区，不恢复横向分栏或旧 tabs', () => {
+    expect(template).not.toContain('class="settings-nav"')
+    expect(template).not.toContain('el-radio-group v-model="activeSettingsTab"')
     expect(template).not.toContain('<el-tabs')
     expect(template).not.toContain('<el-tab-pane')
+    expect(settings).toContain('.settings-pane + .settings-pane')
   })
 
   it('栏目键全部来自 SETTINGS_TABS，页面里不再有第二份手写清单', () => {
@@ -106,14 +104,11 @@ describe('设置页 5 栏 · 栏与 section 一一对应', () => {
     for (const k of SECTION_KEYS) expect(DECLARED_KEYS).toContain(k)
   })
 
-  it('页面内导航改为轻量横页签，四栏占满内容宽', () => {
-    const group = settings.slice(settings.indexOf('.settings-nav__group'))
-    const block = group.slice(0, group.indexOf('.settings-pane'))
-    expect(block).toMatch(/flex-direction:\s*row/)
-    expect(block).toMatch(/:deep\(\.el-radio-button\)\s*\{[^}]*flex:\s*1/)
-    expect(block).toMatch(/:deep\(\.el-radio-button__inner\)\s*\{[^}]*width:\s*100%/)
+  it('页面使用居中单列，分区之间有明确节奏', () => {
+    expect(settings).toMatch(/max-width:\s*var\(--content-max-reading\)/)
+    expect(settings).toContain('.settings-section-heading')
     expect(settings).not.toContain('settings-sidebar')
-    expect(settings).toContain('border-bottom: 1px solid var(--line-2)')
+    expect(settings).toContain('margin-top: 20px')
   })
 
   it('设置搜索区块覆盖折叠项，班级与学期拆分入口', () => {
@@ -273,7 +268,7 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(aiPane).toContain('<NetPanel />')
     // 2026-10-22：数据体检从「数据」栏移到「支持与诊断」，数据栏只留备份与存储。
     expect(settings).toMatch(/<DataCheckPanel\b[^>]*\/>/)
-    expect(settings).toContain("activeSettingsTab === 'support'")
+    expect(template).toContain('id="settings-tab-support"')
     expect(dataPane).not.toContain('DataCheckPanel')
     // 面板本体确实存在（不是只写了标签没建文件）
     expect(existsSync(abs('components/model/ModelPanel.vue'))).toBe(true)
