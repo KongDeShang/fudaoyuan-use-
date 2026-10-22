@@ -1,25 +1,23 @@
-# 辅导员工作平台 v2.13.8 发布说明
+# 辅导员工作平台 v2.13.9 发布说明
 
-- 版本：2.13.8
-- 构建时间：2026/10/22 10:48:40
+- 版本：2.13.9
+- 构建时间：2026/10/22 11:11:31
 
 ## 安装包
-- 不含模型：edu-workbench-2.13.8-setup.exe（约 204MB）
+- 不含模型：edu-workbench-2.13.9-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 批量导入不再占侧栏：首次引导、首页、学生页导入、命令面板和顶栏更多仍可进入，学生空态直接打开导入
-- 首页空库把演示数据收成文字链，隐藏全 0 统计和四块空面板；有数据后再恢复工作台
-- AI 回答首行不再加粗；失败文案改成缺什么问什么，不再出现“没太听懂”“换个说法”“下一步：换个问法”
-- 学生、成绩、谈话统一页头与工具栏：搜索、筛选、主操作、导入、更多在固定位置；导入统一走同一个入口
+- 批量导入首屏只放学生名单、成绩、课表三类，其余类型收进“查看全部 28 类”；搜索或切分类时自动展开
+- 数据类型卡仍显示现有条数，常用类型不再被 28 张卡淹没
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v2.13.8 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-2.13.8-setup.exe release/latest.yml release/edu-workbench-2.13.8-setup.exe.blockmap \
+gh release create v2.13.9 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-2.13.9-setup.exe release/latest.yml release/edu-workbench-2.13.9-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
