@@ -21,8 +21,7 @@
         <el-card id="sec-backup" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">💾 换机与备份</span>
-              <span class="card-badge">{{ store.students.length }} 名学生</span>
+              <span class="card-title">换机与备份</span>
             </div>
           </template>
 
@@ -108,7 +107,7 @@
             <!-- ① 导出与模板：三个"把数据拿出去"的按钮 + 逐条解释它们的图例 -->
             <el-collapse-item name="export" id="sec-export">
               <template #title>
-                <span class="details-title">导出与模板</span>
+                <span class="details-title">导出与迁移</span>
               </template>
 
               <div class="data-actions data-actions--grid">
@@ -125,23 +124,14 @@
                 <el-switch :model-value="demoMode" @update:model-value="$emit('update:demoMode', $event)" aria-label="导出档案时给敏感信息打码" />
               </div>
 
-              <!-- F3：这几个按钮以前只有一句"备份与迁移功能已整合于此"，
-                   用户分不清"导出全部数据"和"导出加密备份"有什么区别、
-                   更不知道"导入模板"根本不是备份（拿它去恢复只会得到一张空表）。 -->
-              <ul class="data-legend">
-                <li><b>备份到文件</b>：明文 JSON，含全部记录。<span class="data-legend__use">换机、留档</span></li>
-                <li><b>导出加密备份</b>：口令加密后的 JSON，可放 U 盘/网盘。<span class="data-legend__use">口令丢失无法恢复</span></li>
-                <li><b>从文件恢复</b>：从上面两种文件恢复，<span class="data-legend__use">整体替换</span>当前数据（导入前会列出将被清空的栏目）</li>
-                <li><b>下载导入模板</b>：批量录入学生用的 <b>CSV 空表</b>，不是备份，不能用来恢复</li>
-                <li><b>导出运行报告</b>：出问题时给开发者看。生成一份 <b>txt</b>，只记版本、占用和报错，<span class="data-legend__use">没有任何学生信息，可以放心发出去</span></li>
-              </ul>
+              <p class="data-hint">加密备份需要口令；导入模板不是备份，不能用来恢复。</p>
             </el-collapse-item>
 
             <!-- ② 自动备份与目录：三个按钮 + 目录 + 固定入口 + 两段说明 + 明文告警，
                  全都围绕"备份副本写去哪儿"这一个话题 -->
             <el-collapse-item name="autobackup" id="sec-autobackup">
               <template #title>
-                <span class="details-title">自动备份与目录</span>
+                <span class="details-title">自动备份</span>
               </template>
 
               <!-- 自动备份：F1 目录可配置 + F2 固定入口 + F5 失败可见 -->
@@ -161,18 +151,7 @@
                   <span class="backup-row__label">备份目录</span>
                   <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
                 </div>
-                <div class="backup-row">
-                  <span class="backup-row__label">最新的一份</span>
-                  <span class="backup-row__value">
-                    这个文件夹里有个固定名字的文件（<code>最新备份.json</code>），永远指向刚备份好的那一份，不用去认时间
-                  </span>
-                </div>
-
-                <div class="form-tip">
-                  每 7 天自动备份一次，最多留 <b>20 份</b>。只会清理本应用自己写出的备份文件
-                  （<code>辅导员工作平台-自动备份-*.json</code>），这个文件夹里你自己的文件不会动。
-                  数据本体仍存在应用数据目录里 —— 这里改的只是"备份副本放在哪儿"。
-                </div>
+                <p class="data-hint">每 7 天自动备份，最多留 20 份；只清理本应用写出的文件。</p>
 
                 <!--
                   自动备份刻意**不加密**，这里必须说清为什么、以及该怎么办。
@@ -185,12 +164,7 @@
                   往外带的需求交给带口令的「导出加密备份」—— 那里用户在场、能输口令，
                   密钥来自他的记忆，而不是这台机器。
                 -->
-                <el-alert class="backup-pii-tip" type="warning" :closable="false" show-icon>
-                  <template #title>自动备份是<b>明文</b>文件</template>
-                  里面含学号、身份证号、心理摸排等学生信息，请指向本机磁盘或只有你能看到的位置。
-                  要放进 U 盘 / 网盘或发给别人，请改用上面的<b>「导出加密备份」</b>——
-                  它带口令，口令丢失则无法恢复。
-                </el-alert>
+                <p class="data-hint data-hint--warn">自动备份是明文文件，含学生信息；带出门请用「导出加密备份」。</p>
               </div>
             </el-collapse-item>
 
@@ -198,7 +172,7 @@
                  （各类记录条数 / 操作记录保留多久 / 恢复出厂） -->
             <el-collapse-item name="maintenance" id="sec-maintenance">
               <template #title>
-                <span class="details-title">维护与高级</span>
+                <span class="details-title">高级维护</span>
               </template>
 
               <div class="data-stats">
@@ -238,7 +212,7 @@
         <el-card id="sec-storage" shadow="never" class="settings-card">
           <template #header>
             <div class="card-head">
-              <span class="card-title">💽 数据与存储</span>
+              <span class="card-title">存储位置</span>
               <span v-if="storageInfo" class="card-badge">共 {{ formatBytes(storageInfo.totalBytes) }}</span>
             </div>
           </template>
@@ -302,36 +276,17 @@
                 </div>
               </div>
 
-              <div class="backup-row" style="margin-top: 12px">
-                <span class="backup-row__label">备份目录</span>
-                <span class="backup-row__value" :title="backupDirDisplay">{{ backupDirDisplay }}</span>
-              </div>
-
-              <el-alert class="storage-keep-tip" type="info" :closable="false" show-icon>
-                <template #title>卸载软件<b>不会</b>删除数据</template>
-                学生档案、谈话记录、设置全部存在上面这个「数据位置」里，它是系统给每个用户分开的用户目录，
-                不在安装目录内。卸载、重装、换新版本安装包都不会动它。
-                真要清空数据，请用上一张卡「维护与高级」里的「恢复出厂」（有二次确认）；
-                清空前建议先「备份到文件」留一份。
-              </el-alert>
+              <p class="storage-keep-tip">卸载或重装软件不会删除这里的文件。</p>
             </el-collapse-item>
           </el-collapse>
         </el-card>
 
-        <!-- 数据体检（批次六：从侧边栏搬来，第 3 栏）。
-             与 /health 那一页是同一个组件（components/settings/DataCheckPanel.vue）——
-             一条 Alt+9 之外的入口。三条既有入口（Alt+9、通知中心的跳转、AI 问答的
-             体检意图）都还指着 /health 那条路由，所以这里嵌一份，而不是把路由挪过来。
-             批次九：设置页这一份传 `collapsed`（收成一行摘要，点开才画圆环），
-             `/health` 那一页不传 ⇒ 保持完整展开 —— 默认值 false 就是这条边界。 -->
-        <DataCheckPanel collapsed />
 
 </template>
 <script setup>
 import { onBeforeUnmount, onMounted, ref, toRefs } from 'vue'
 import { formatBytes } from '../../utils/formatBytes'
 import { MAX_LOGS } from '../../utils/operationLog'
-import DataCheckPanel from './DataCheckPanel.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
 
@@ -352,7 +307,7 @@ function onExpandRequest(event) {
 onMounted(() => window.addEventListener('settings:expand', onExpandRequest))
 onBeforeUnmount(() => window.removeEventListener('settings:expand', onExpandRequest))
 const {
-  store, isElectronMode, backupState, preUpdateLabel, preUpdateBusy, preUpdateOpen,
+  isElectronMode, backupState, preUpdateLabel, preUpdateBusy, preUpdateOpen,
   preUpdateError, preUpdate, rollingBack, backupBusy, hasCustomBackupDir,
   backupDirDisplay, dataStats, logsRetentionDays, storageInfo, storagePathText,
   storageBusy, storageError, showMigrationBackupRow, migrationBackupText,
@@ -461,6 +416,9 @@ defineEmits(['update:demoMode', 'update:logsRetentionDays'])
 .backup-block__actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .backup-block__actions :deep(.el-button) { margin: 0; }
 
+.data-hint { margin: 10px 0 0; font-size: 12.5px; color: var(--text-3); line-height: 1.6; }
+.data-hint--warn { color: var(--warn-ink); }
+
 .backup-status {
   display: flex; align-items: center; gap: 8px;
   padding: 9px 12px; border-radius: 9px; margin-bottom: 12px;
@@ -536,9 +494,7 @@ defineEmits(['update:demoMode', 'update:logsRetentionDays'])
 }
 .storage-item__name { font-size: 12px; color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
 .storage-item__size { font-size: 12.5px; font-weight: 700; color: var(--text-1); flex-shrink: 0; }
-.storage-keep-tip { margin-top: 12px; }
-.storage-keep-tip :deep(.el-alert__title) { font-size: 12.5px; }
-.storage-keep-tip :deep(.el-alert__content) { font-size: 12.5px; line-height: 1.65; }
+.storage-keep-tip { margin: 12px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
 
 .data-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 12px; }
 .data-stat-item {

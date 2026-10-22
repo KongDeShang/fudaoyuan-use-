@@ -271,9 +271,10 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     const aiPane = read('components/settings/SettingsAiPane.vue')
     expect(aiPane).toContain('<ModelPanel />')
     expect(aiPane).toContain('<NetPanel />')
-    // 设置页这边带 `collapsed`（批次九把数据体检收成一行），所以按正则匹配开标签；
-    // 上面 health 那一条逐字钉住 `<DataCheckPanel />` 恰好是"`/health` 没被收起"的反向证据。
-    expect(dataPane).toMatch(/<DataCheckPanel\b[^>]*\/>/)
+    // 2026-10-22：数据体检从「数据」栏移到「支持与诊断」，数据栏只留备份与存储。
+    expect(settings).toMatch(/<DataCheckPanel\b[^>]*\/>/)
+    expect(settings).toContain("activeSettingsTab === 'support'")
+    expect(dataPane).not.toContain('DataCheckPanel')
     // 面板本体确实存在（不是只写了标签没建文件）
     expect(existsSync(abs('components/model/ModelPanel.vue'))).toBe(true)
     expect(existsSync(abs('components/settings/DataCheckPanel.vue'))).toBe(true)
