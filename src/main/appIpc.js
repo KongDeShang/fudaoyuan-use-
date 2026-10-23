@@ -27,60 +27,49 @@ const { listCrashReports, crashReportsDir } = require('./crashGuard')
 const { buildDiagnosticPackage, scrubErrors } = require('./diagnosticPackage')
 
 /**
- * 恢复出厂时**保留**的目录 / 文件。
+ * 恢复出厂时保留的身份与授权文件。
  *
- * models 刻意保留：恢复出厂清的是**业务数据**，而模型是可执行资源、不是数据。
- * 用户点这个按钮的意图是清空学生数据，不是删掉自己下的那份 1.1GB 模型 ——
- * 业务数据有导出和二次确认，模型只能重新下载，弱网/内网机器上可能根本下不回来。
- * 删除入口在「本地模型」页单独提供（models:delete），不该藏在一个叫"恢复出厂"的按钮里。
- * 附带说明：档位偏好 model-pref.json 会被清掉，那属于无害降级（回到自动选档），不特殊处理。
+ * 这三个文件都不属于业务数据：
+ *   · license.json：已购授权和设备绑定；
+ *   · trial.json：试用台账，防止通过重置反复获得试用；
+ *   · update-source.json：部署方配置的更新通道；
+ *   · revoked.json：吊销名单覆盖，删掉等于让已失效授权重新生效。
  *
- * diagnostics 也保留：它是刚生成的诊断报告，清掉只会让用户失去刚导出的东西；
- * 它本来就在 userData 下，用户想删自己删。
- *
- * ⚠️ backups 必须保留 —— 这是在修一条**真正的数据全丢路径**，不是顺手加的。
- * 这个列表原先没有 backups，而下面的循环会删掉 userData 下所有不在列表里的东西，
- * 于是 userData/backups/（最新备份 + 自动备份轮转 20 份 + 全部 pre-update-*.bak）
- * 会与业务数据在**同一次点击**里一起消失：用户手里的数据没了，本机仅存的
- * 救援副本也没了。而确认框只说"清除所有数据"，不会告诉他还删了备份。
- *
- * 语义上这是自洽的：「恢复出厂 = 清空业务数据（IndexedDB / 本地存储）」，
- * 而**备份是救援副本、模型是可执行资源、授权是用户买来的凭据**，三者都不属于"业务数据"。
- * 真要连备份一起清，用户可以在备份卡里逐份删，或直接删 userData 目录 ——
- * 那是两个各自独立、说得清后果的动作，不该藏在一个按钮里。
- *
- * ⚠️ license.json 同样必须保留。它原先不在列表里，于是「恢复出厂」会**顺手把授权删掉**：
- * 用户（或客服指导他）点一次，已购买的档位就没了，得重新输入激活码。
- * 而"恢复出厂"在故障排查里是**常用建议**（数据坏了先重置一次）——
- * 让一个排障动作产生"授权丢失"这种新工单，是最不划算的。
- * 授权落盘的位置与"每次读都重新验签"见 license.js；它不是学生数据，也没有"清掉"的语义。
- *
- * ⚠️ **documents / policy-files / comp-files 也必须保留**（审计 L2）。
- * 这三个目录装的是**用户自己导进来的文件**：资料库的 PDF、政策库与竞赛的附件。
- * 它们原先不在列表里，而这个循环会删掉 userData 下所有不在列表里的东西 ——
- * 于是「恢复出厂」把用户导入的原始材料一起清了，而且**没有任何办法找回**：
- * `recordFilesIpc` 明确写着"附件不进备份包"（备份里只有数据记录，没有文件本体），
- * 回收站也不保证有。清掉的是别处不存在的东西，这与"清空业务数据"不是一回事。
- * 删除入口在各自页面上单独提供（docs:deleteFile / policy:deleteFile / comp:deleteFile）。
+ * 其余 userData 内容全部清除，包括模型、备份、附件、日志、诊断和界面锁。
+ * 用户自选的外部备份目录若在 userData 内，主进程会在执行前列为受保护目录；
+ * 位于 userData 之外时本来就不在删除范围内。
  */
 const FACTORY_RESET_KEEP = [
-  'IndexedDB', 'Local Storage', 'Session Storage',
-  'models', 'diagnostics', 'backups', 'license.json',
-  // 用户自己导进来的文件（不可再生）
-  'documents', 'policy-files', 'comp-files'
+  'license.json',
+  'trial.json',
+  'update-source.json',
+  'revoked.json'
 ]
 
 /**
  * 恢复出厂**会清掉**什么、**保留**什么 —— 给界面上的确认框用（不额外读磁盘）。
  *
- * 为什么要把这件事说出来：上面每一条"保留"都是**用户最怕丢的东西**
- * （备份、授权、自己导进来的材料），而按钮上的字是"清除所有数据"。
- * 不写清楚，用户只能在"可能丢材料"和"不敢重置"之间猜 —— 而这个按钮
- * 恰恰是故障排查时的常用建议。
+ * 恢复出厂的语义是"回到刚安装的工作台"，但授权与试用台账必须保留，
+ * 否则重置会变成丢失已购授权或重复领取试用的入口。
  */
 const FACTORY_RESET_SUMMARY = {
-  clears: ['学生名单与各类业务记录', '操作日志与统计', '界面设置与偏好', '未完成的草稿'],
-  keeps: ['备份文件（含最新备份与轮转副本）', '本地模型（可单独删除）', '授权（激活码）', '自己导入的资料与附件']
+  clears: [
+    '学生名单与全部业务记录',
+    '设置、界面偏好与工作范围',
+    'AI 会话、草稿与记忆',
+    '本机下载的模型',
+    '应用管理的自动备份与更新前备份',
+    '导入的附件、照片与资料原件',
+    '日志、诊断报告、缓存和临时文件',
+    '界面锁、找回码与 onboarding 状态'
+  ],
+  keeps: [
+    '已激活授权与设备绑定',
+    '试用台账',
+    '软件更新源配置',
+    '程序安装文件',
+    '外部备份目录中的用户文件'
+  ]
 }
 
 /**
@@ -105,6 +94,58 @@ const STORAGE_CLEANUP_DIRS = Object.freeze({
 /** 诊断报告落点 */
 function diagnosticsDir(userDataDir) {
   return defaultPath.join(userDataDir, 'diagnostics')
+}
+
+/** 递归数文件条数；目录不存在或读不动时返回 null，让界面显示“无法统计”。 */
+function countFiles(dir, fs, path) {
+  let total = 0
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        const nested = countFiles(full, fs, path)
+        if (nested == null) return null
+        total += nested
+      } else if (entry.isFile()) {
+        total += 1
+      }
+    }
+    return total
+  } catch (error) {
+    return error && error.code === 'ENOENT' ? 0 : null
+  }
+}
+
+/**
+ * 用户亲手选过的备份目录若位于 userData 内，返回它的一级目录名。
+ * 恢复出厂会跳过这一项，避免把用户自己的文件夹当成应用数据递归删除。
+ */
+function protectedBackupTopLevel(userData, fs, path) {
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(userData, 'backup-dir.json'), 'utf8'))
+    const dir = String(config && config.dir || '').trim()
+    if (!dir || !path.isAbsolute(dir)) return ''
+    const rel = path.relative(userData, path.resolve(dir))
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return ''
+    return rel.split(path.sep).filter(Boolean)[0] || ''
+  } catch (_) {
+    return ''
+  }
+}
+
+/** 恢复出厂影响预览里可由主进程统计的那部分。 */
+function factoryResetStats(userData, fs, path) {
+  const count = name => countFiles(path.join(userData, name), fs, path)
+  const attachmentDirs = ['documents', 'policy-files', 'comp-files', 'photos', 'attachments']
+  const attachmentCounts = attachmentDirs.map(count)
+  return {
+    models: count('models'),
+    backups: count('backups'),
+    diagnostics: count('diagnostics'),
+    attachments: attachmentCounts.some(value => value == null)
+      ? null
+      : attachmentCounts.reduce((sum, value) => sum + value, 0)
+  }
 }
 
 /**
@@ -288,8 +329,10 @@ function registerAppIpc({
     assertTrusted(event)
     const userData = app.getPath('userData')
     const failed = []
+    const protectedTopLevel = protectedBackupTopLevel(userData, fs, path)
+    const keep = new Set([...FACTORY_RESET_KEEP, protectedTopLevel].filter(Boolean))
     for (const name of fs.readdirSync(userData)) {
-      if (FACTORY_RESET_KEEP.includes(name)) continue
+      if (keep.has(name)) continue
       const full = path.join(userData, name)
       try {
         if (fs.statSync(full).isDirectory()) fs.rmSync(full, { recursive: true, force: true })
@@ -313,7 +356,12 @@ function registerAppIpc({
    */
   ipcMain.handle('app:factoryResetInfo', async (event) => {
     assertTrusted(event)
-    return { ok: true, ...FACTORY_RESET_SUMMARY }
+    const userData = app.getPath('userData')
+    return {
+      ok: true,
+      ...FACTORY_RESET_SUMMARY,
+      stats: factoryResetStats(userData, fs, path)
+    }
   })
 
   /**

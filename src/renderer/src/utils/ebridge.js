@@ -82,14 +82,15 @@ export async function factoryResetElectron() {
 /**
  * 恢复出厂"会清什么 / 会留什么"（审计 L2）。拿不到就回空数组 ——
  * 界面据此退回到不含清单的那句老文案，而不是自己编一份出来。
- * @returns {Promise<{clears: string[], keeps: string[]}>}
+ * @returns {Promise<{clears: string[], keeps: string[], stats: object|null}>}
  */
 export async function factoryResetInfo() {
-  if (!window.electronAPI?.app?.factoryResetInfo) return { clears: [], keeps: [] }
+  if (!window.electronAPI?.app?.factoryResetInfo) return { clears: [], keeps: [], stats: null }
   const r = await window.electronAPI.app.factoryResetInfo()
   return {
     clears: Array.isArray(r && r.clears) ? r.clears : [],
-    keeps: Array.isArray(r && r.keeps) ? r.keeps : []
+    keeps: Array.isArray(r && r.keeps) ? r.keeps : [],
+    stats: r && r.stats && typeof r.stats === 'object' ? r.stats : null
   }
 }
 

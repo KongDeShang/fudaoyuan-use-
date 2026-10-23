@@ -154,6 +154,17 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(settings).not.toContain("title: '使用指南'")
   })
 
+  it('重置页独立展示删除与保留边界，并提供先备份和危险确认', () => {
+    const reset = read('components/settings/SettingsResetPane.vue')
+    expect(reset).toContain('将删除')
+    expect(reset).toContain('将保留')
+    expect(reset).toContain('先备份')
+    expect(reset).toContain('恢复出厂设置')
+    expect(settings).toContain("key: 'reset'")
+    expect(settings).toContain('ElMessageBox.prompt')
+    expect(settings).toContain('删除全部')
+  })
+
   it('搜索高亮能命中子组件里的卡片（规则不能留在 scoped 里）', () => {
     const globalStyle = settings.slice(settings.lastIndexOf('<style>'))
     expect(globalStyle).toContain('.settings-card--flash')

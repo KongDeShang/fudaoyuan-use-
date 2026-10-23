@@ -1176,19 +1176,41 @@ function tapVersion() {
 
 
 async function factoryReset() {
-  // 先把"会清什么 / 会留什么"从主进程取回来（清单本体在 appIpc，界面只显示）——
-  // 原先只有一句"清除所有数据，此操作不可撤销"，而那句话**不准确**：备份、授权、
-  // 模型、用户自己导进来的资料都留着。含糊的措辞让用户最需要重置时不敢按，
-  // 或者按了之后以为附件也没了（审计 L2）。
   const info = await factoryResetInfo()
-  const keepLine = info.keeps.length ? `\n\n会保留：${info.keeps.join('、')}。` : ''
-  const clearLine = info.clears.length ? `\n\n会清除：${info.clears.join('、')}。` : ''
-  // 只有「确认框」该被 catch 吞掉：用户点「取消」时 EP 会 reject，那是正常路径。
+  const studentCount = Array.isArray(store.students) ? store.students.length : 0
+  const recordCount = Object.entries(dataStats.value || {}).reduce((sum, [label, value]) => {
+    if (label === '学生档案') return sum
+    return sum + (Number(value) || 0)
+  }, 0)
+  const countLabel = (value) => Number.isFinite(value) ? String(value) : '无法统计'
+  const stats = info.stats || {}
+  const clearLines = [
+    `学生 ${countLabel(studentCount)} 人`,
+    `业务记录 ${countLabel(recordCount)} 条`,
+    `本机模型 ${countLabel(stats.models)} 个`,
+    `自动备份 ${countLabel(stats.backups)} 份`,
+    `附件与资料 ${countLabel(stats.attachments)} 个`,
+    `日志与诊断 ${countLabel(stats.diagnostics)} 个`
+  ]
+  const keepLines = info.keeps.length ? info.keeps.join('、') : '已激活授权与设备绑定'
+  const message = [
+    '将删除：',
+    ...clearLines.map(line => `· ${line}`),
+    '',
+    `将保留：${keepLines}。`,
+    '',
+    '外部备份目录中的用户文件不会被递归删除。',
+    '请输入「删除全部」确认执行：'
+  ].join('\n')
+
   try {
-    await ElMessageBox.confirm(`恢复出厂${clearLine}${keepLine}\n\n此操作不可撤销，确定继续吗？`, '恢复出厂', {
+    await ElMessageBox.prompt(message, '恢复出厂设置', {
       type: 'error',
-      confirmButtonText: '确定恢复',
-      cancelButtonText: '取消'
+      confirmButtonText: '永久删除',
+      cancelButtonText: '取消',
+      inputPlaceholder: '删除全部',
+      inputPattern: /^删除全部$/,
+      inputErrorMessage: '请输入「删除全部」四个字'
     })
   } catch (_) {
     return
@@ -1288,6 +1310,7 @@ const dataPaneCtx = reactive({
  */
 const aboutPaneCtx = reactive({
   store,
+  dataStats,
   appVersion,
   isElectronMode,
   licenseBadgeClass,
@@ -1302,6 +1325,7 @@ const aboutPaneCtx = reactive({
   licenseError,
   licenseActivating,
   submitLicense,
+  exportData,
   factoryReset,
   updateS,
   updateStatusType,

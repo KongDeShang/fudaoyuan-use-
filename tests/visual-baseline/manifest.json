@@ -1,7 +1,7 @@
 {
   "version": "3.0.0",
-  "commit": "6906a97",
-  "capturedAt": "2026-10-23T04:42:47.645Z",
+  "commit": "a617e3e",
+  "capturedAt": "2026-10-23T04:48:10.186Z",
   "pages": [
     "home",
     "tasks",
@@ -13,6 +13,7 @@
     "settings-security",
     "settings-data",
     "settings-about",
+    "settings-reset",
     "import-center",
     "students",
     "scores",

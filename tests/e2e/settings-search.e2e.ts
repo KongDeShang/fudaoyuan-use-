@@ -86,3 +86,26 @@ test('关于页反馈合并为一个完整弹窗', async () => {
     await ctx.close()
   }
 })
+
+test('恢复出厂先展示影响预览，并要求输入删除全部', async () => {
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => { window.location.hash = '#/settings?tab=reset' })
+    await expect(page.locator('.settings-view')).toBeVisible()
+    await expect(page.getByText('将删除', { exact: true })).toBeVisible()
+    await expect(page.getByText('将保留', { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: '恢复出厂设置' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('学生')
+    await expect(dialog).toContainText('业务记录')
+    await expect(dialog.getByPlaceholder('删除全部')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '永久删除' })).toBeVisible()
+    await dialog.getByRole('button', { name: '取消' }).click()
+  } finally {
+    await ctx.close()
+  }
+})

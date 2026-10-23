@@ -115,48 +115,55 @@ describe('app:openPath：只放行数据目录内的路径', () => {
   })
 })
 
-describe('app:factoryReset：删业务数据、留模型，且删不掉的要报出来', () => {
-  it('保留名单里的目录原样留下（models 是资源不是数据）', async () => {
+describe('app:factoryReset：清到初始工作台，只保留授权与试用台账，删不掉的要报出来', () => {
+  it('业务数据、模型、备份、附件、日志与界面锁全部清除，授权、试用与更新源原样保留', async () => {
     const userData = tmpDir()
-    for (const name of FACTORY_RESET_KEEP) {
-      fs.mkdirSync(path.join(userData, name), { recursive: true })
-      fs.writeFileSync(path.join(userData, name, 'keep.txt'), 'x')
+    const keepFiles = {
+      'license.json': { activated: true, tier: 'standard' },
+      'trial.json': { startAt: '2026-01-01T00:00:00.000Z', endAt: '2026-01-31T00:00:00.000Z' },
+      'update-source.json': { url: 'https://updates.example.com/' },
+      'revoked.json': ['revoked-license']
     }
-    // 几个该被删的：IndexedDB 里是学生数据，reports 是导出物，root 级的散文件
-    fs.mkdirSync(path.join(userData, 'reports'), { recursive: true })
-    fs.writeFileSync(path.join(userData, 'reports', 'r.html'), 'x')
+    for (const [name, data] of Object.entries(keepFiles)) {
+      fs.writeFileSync(path.join(userData, name), JSON.stringify(data))
+    }
+    const removeDirs = ['IndexedDB', 'Local Storage', 'models', 'backups', 'diagnostics', 'documents', 'policy-files', 'comp-files', 'Cache']
+    for (const name of removeDirs) {
+      fs.mkdirSync(path.join(userData, name), { recursive: true })
+      fs.writeFileSync(path.join(userData, name, 'remove.txt'), 'x')
+    }
+    fs.writeFileSync(path.join(userData, 'lock.json'), JSON.stringify({ pinSet: true }))
     fs.writeFileSync(path.join(userData, 'model-pref.json'), '{}')
-    fs.writeFileSync(path.join(userData, 'stray.txt'), 'x')
 
     const c = setup({ userData })
     expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
 
-    for (const name of FACTORY_RESET_KEEP) {
-      expect(fs.existsSync(path.join(userData, name)), `${name} 不该被删`).toBe(true)
-      expect(fs.existsSync(path.join(userData, name, 'keep.txt')), `${name} 的内容不该被删`).toBe(true)
+    for (const [name, data] of Object.entries(keepFiles)) {
+      expect(JSON.parse(fs.readFileSync(path.join(userData, name), 'utf8'))).toEqual(data)
     }
-    expect(fs.existsSync(path.join(userData, 'reports'))).toBe(false)
+    for (const name of removeDirs) {
+      expect(fs.existsSync(path.join(userData, name)), `${name} 应该被删除`).toBe(false)
+    }
+    expect(fs.existsSync(path.join(userData, 'lock.json'))).toBe(false)
     expect(fs.existsSync(path.join(userData, 'model-pref.json'))).toBe(false)
-    expect(fs.existsSync(path.join(userData, 'stray.txt'))).toBe(false)
   })
 
-  /**
-   * 上面那条循环是**跟着 FACTORY_RESET_KEEP 走的** —— 谁把某一项从名单里删掉，
-   * 那条断言就跟着少一条，测试照样绿。所以"保留备份"这件事必须单独钉一次：
-   * 它防的是一条真正的数据全丢路径（数据没了、本机仅存的救援副本也没了）。
-   */
-  it('backups 里的救援副本必须留下 —— 恢复出厂不该连备份一起删', async () => {
+  it('应用管理的 backups 会清除，但用户自选且位于 userData 内的备份目录不递归删除', async () => {
     const userData = tmpDir()
-    // 真实布局：userData/backups/ 下既有自动备份，也有更新前备份
     fs.mkdirSync(path.join(userData, 'backups'), { recursive: true })
     fs.writeFileSync(path.join(userData, 'backups', '最新备份.json'), '{}')
-    fs.writeFileSync(path.join(userData, 'backups', 'pre-update-2.0.0-20260101.bak'), '{}')
+    const custom = path.join(userData, '我的备份')
+    fs.mkdirSync(custom, { recursive: true })
+    fs.writeFileSync(path.join(custom, '辅导员工作平台-自动备份-20260101.json'), '{"private":true}')
+    fs.writeFileSync(path.join(userData, 'backup-dir.json'), JSON.stringify({ dir: custom }))
 
     const c = setup({ userData })
     expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
 
-    expect(fs.existsSync(path.join(userData, 'backups', '最新备份.json')), '自动备份不该被删').toBe(true)
-    expect(fs.existsSync(path.join(userData, 'backups', 'pre-update-2.0.0-20260101.bak')), '更新前备份不该被删').toBe(true)  })
+    expect(fs.existsSync(path.join(userData, 'backups')), '应用管理的备份应清除').toBe(false)
+    expect(fs.readFileSync(path.join(custom, '辅导员工作平台-自动备份-20260101.json'), 'utf8')).toContain('private')
+    expect(fs.existsSync(path.join(userData, 'backup-dir.json')), '备份目录配置属于设置，应清除').toBe(false)
+  })
 
   /**
    * license.json 也必须单独钉一次，两个原因：
@@ -180,14 +187,7 @@ describe('app:factoryReset：删业务数据、留模型，且删不掉的要报
     expect(JSON.parse(fs.readFileSync(p, 'utf8')).tier).toBe('standard')
   })
 
-  /**
-   * 审计 L2：用户**自己导进来**的文件不能跟着一起清掉。
-   *
-   * 这三个目录（资料库 documents / 政策库 policy-files / 竞赛 comp-files）装的是
-   * PDF、通知原件这类**别处不存在**的东西 —— 备份包里明确不含附件（只备份数据记录），
-   * 删掉就是永久丢失。所以单独钉一次，而且用**真实布局**（带文件，不是空目录）。
-   */
-  it('用户导入的资料与附件必须留下（备份里没有它们，删了就找不回）', async () => {
+  it('用户导入的资料与附件属于业务数据，恢复出厂时一并清除', async () => {
     const userData = tmpDir()
     const layout = {
       documents: ['报告.pdf'],
@@ -198,18 +198,13 @@ describe('app:factoryReset：删业务数据、留模型，且删不掉的要报
       fs.mkdirSync(path.join(userData, dir), { recursive: true })
       for (const f of files) fs.writeFileSync(path.join(userData, dir, f), 'x')
     }
-    // 对照：一个不该留下的目录
-    fs.mkdirSync(path.join(userData, 'reports'), { recursive: true })
-
     const c = setup({ userData })
     expect(await c.call('app:factoryReset')).toEqual({ ok: true, failed: [] })
 
     for (const [dir, files] of Object.entries(layout)) {
-      for (const f of files) {
-        expect(fs.existsSync(path.join(userData, dir, f)), `${dir}/${f} 被删了`).toBe(true)
-      }
+      expect(fs.existsSync(path.join(userData, dir)), `${dir} 应被删除`).toBe(false)
+      expect(files.length).toBeGreaterThan(0)
     }
-    expect(fs.existsSync(path.join(userData, 'reports'))).toBe(false)
   })
 
   it('恢复出厂的"会清 / 会留"清单是主进程给的，界面照着说（不再只有一句含糊的"清除所有数据"）', async () => {
@@ -217,13 +212,28 @@ describe('app:factoryReset：删业务数据、留模型，且删不掉的要报
     const info = await c.call('app:factoryResetInfo')
     expect(info.ok).toBe(true)
     expect(info.clears.join('|')).toContain('学生')
-    // 四类"用户最怕丢的东西"都要在保留清单里说清楚
     const keeps = info.keeps.join('|')
-    for (const must of ['备份', '模型', '授权', '资料']) expect(keeps, must).toContain(must)
-    // 清单与真正保留的目录必须对得上（documents 等三项在 KEEP 里）
-    for (const name of ['documents', 'policy-files', 'comp-files', 'backups', 'models', 'license.json']) {
+    for (const must of ['授权', '试用', '更新源', '外部备份']) expect(keeps, must).toContain(must)
+    for (const name of ['license.json', 'trial.json', 'update-source.json', 'revoked.json']) {
       expect(FACTORY_RESET_KEEP).toContain(name)
     }
+    expect(info.stats).toHaveProperty('models')
+    expect(info.stats).toHaveProperty('backups')
+  })
+
+  it('影响预览返回真实文件数量', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'models'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'models', '4b.gguf'), 'x')
+    fs.writeFileSync(path.join(userData, 'models', '8b.gguf'), 'x')
+    fs.mkdirSync(path.join(userData, 'backups'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'backups', 'one.json'), 'x')
+    fs.mkdirSync(path.join(userData, 'diagnostics'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'diagnostics', 'one.txt'), 'x')
+
+    const c = setup({ userData })
+    const info = await c.call('app:factoryResetInfo')
+    expect(info.stats).toMatchObject({ models: 2, backups: 1, diagnostics: 1, attachments: 0 })
   })
 
   it('删不掉的进 failed 并返回 ok:false（以前是空 catch，静默算成功）', async () => {
