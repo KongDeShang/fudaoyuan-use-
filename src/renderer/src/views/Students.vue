@@ -101,22 +101,53 @@
           </el-radio-group>
         </div>
 
-        <!-- 筛选 -->
-        <div class="view-tabs">
-          <div class="view-filters">
-            <el-select v-model="filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
-              <el-option v-for="s in ENROLL_STATUS" :key="s" :label="s" :value="s" />
-            </el-select>
-            <el-select v-model="filterFocus" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 130px">
-              <el-option label="重点关注" value="any" />
-              <el-option label="心理危机" value="crisis" />
-              <el-option label="无关注" value="none" />
-            </el-select>
-            <el-select v-model="filterTag" placeholder="画像标签" aria-label="画像标签" clearable size="small" style="width: 140px">
-              <el-option v-for="t in TAG_DEFS" :key="t.key" :label="t.label" :value="t.key" />
-            </el-select>
-          </div>
-        </div>
+        <FilterBar
+          class="student-filter-bar"
+          :chips="studentFilterChips"
+          :summary="`显示 ${filteredStudents.length} / ${store.students.length} 人`"
+          @remove="removeStudentFilter"
+          @clear="clearStudentFilters"
+        >
+          <el-popover
+            v-model:visible="filterOpen"
+            trigger="click"
+            placement="bottom-start"
+            :width="320"
+          >
+            <template #reference>
+              <el-button>
+                筛选
+                <span v-if="studentFilterCount" class="student-filter-count">{{ studentFilterCount }}</span>
+              </el-button>
+            </template>
+            <div class="student-filter-popover">
+              <label class="student-filter-field">
+                <span>学籍状态</span>
+                <el-select v-model="filterStatus" placeholder="全部状态" clearable>
+                  <el-option v-for="s in ENROLL_STATUS" :key="s" :label="s" :value="s" />
+                </el-select>
+              </label>
+              <label class="student-filter-field">
+                <span>关注级别</span>
+                <el-select v-model="filterFocus" placeholder="全部关注" clearable>
+                  <el-option label="重点关注" value="any" />
+                  <el-option label="心理危机" value="crisis" />
+                  <el-option label="无关注" value="none" />
+                </el-select>
+              </label>
+              <label class="student-filter-field">
+                <span>画像标签</span>
+                <el-select v-model="filterTag" placeholder="全部标签" clearable>
+                  <el-option v-for="t in TAG_DEFS" :key="t.key" :label="t.label" :value="t.key" />
+                </el-select>
+              </label>
+              <div class="student-filter-popover__footer">
+                <el-button link :disabled="!studentFilterCount" @click="clearStudentFilters">清除全部</el-button>
+                <el-button type="primary" size="small" @click="filterOpen = false">完成</el-button>
+              </div>
+            </div>
+          </el-popover>
+        </FilterBar>
 
         <template v-if="filteredStudents.length">
           <div v-if="viewMode === 'list'" class="student-list-view">
@@ -400,6 +431,7 @@ import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue
 import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
+import FilterBar from '../components/common/FilterBar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import RowMore from '../components/common/RowMore.vue'
@@ -432,6 +464,7 @@ const STUDENT_VIEW_KEY = 'edu-workbench.students.view'
 const viewMode = ref(readStudentViewMode())
 const LIST_PAGE_SIZE = 50
 const listPage = ref(1)
+const filterOpen = ref(false)
 const { className: workspaceClass, setClassName: setWorkspaceClass } = useWorkspaceContext()
 
 function readStudentViewMode () {
@@ -982,6 +1015,40 @@ const pagedStudents = computed(() => {
   return filteredStudents.value.slice(start, start + LIST_PAGE_SIZE)
 })
 
+const studentFilterCount = computed(() =>
+  [filterStatus.value, filterFocus.value, filterTag.value].filter(Boolean).length
+)
+
+const studentFilterChips = computed(() => {
+  const out = []
+  if (filterStatus.value) out.push({ key: 'status', label: `状态：${filterStatus.value}` })
+  if (filterFocus.value) {
+    const label = {
+      any: '重点关注',
+      crisis: '心理危机',
+      none: '无关注'
+    }[filterFocus.value] || filterFocus.value
+    out.push({ key: 'focus', label: `关注：${label}` })
+  }
+  if (filterTag.value) {
+    const tag = TAG_DEFS.find(t => t.key === filterTag.value)
+    out.push({ key: 'tag', label: `标签：${tag?.label || filterTag.value}` })
+  }
+  return out
+})
+
+function removeStudentFilter (key) {
+  if (key === 'status') filterStatus.value = ''
+  if (key === 'focus') filterFocus.value = ''
+  if (key === 'tag') filterTag.value = ''
+}
+
+function clearStudentFilters () {
+  filterStatus.value = ''
+  filterFocus.value = ''
+  filterTag.value = ''
+}
+
 function studentIdentity (student) {
   return {
     id: student.id,
@@ -1283,20 +1350,38 @@ function onExport (cmd) {
   background: var(--card);
 }
 
-/* 视图切换（保留筛选区） */
-.view-tabs {
-  display: flex;
+.student-filter-bar { margin-bottom: 14px; }
+.student-filter-count {
+  display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.student-filter-popover {
+  display: grid;
   gap: 12px;
 }
-
-.view-filters {
+.student-filter-field {
+  display: grid;
+  gap: 5px;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.student-filter-field :deep(.el-select) { width: 100%; }
+.student-filter-popover__footer {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 4px;
+  border-top: 1px solid var(--line-2);
 }
 
 /* 班级卡片视图的栅格与卡片样式于 2026-10-06 删除 —— 换成共享的 ClassGrid +
@@ -1426,10 +1511,6 @@ function onExport (cmd) {
     gap: 16px;
   }
 
-  .view-tabs {
-    flex-direction: column;
-    align-items: flex-start;
-  }
   .student-bulk-bar {
     width: 100%;
     border-radius: 14px;

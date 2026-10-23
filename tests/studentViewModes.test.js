@@ -30,4 +30,14 @@ describe('学生页：名单优先、卡片可选', () => {
     const resetWatch = students.slice(students.indexOf('watch([filterClass'), students.indexOf('watch(() => filteredStudents.value.length'))
     expect(resetWatch).not.toContain('viewMode')
   })
+
+  it('状态/关注/标签收进统一筛选入口，并保留可移除胶囊', () => {
+    expect(students).toContain("import FilterBar from '../components/common/FilterBar.vue'")
+    expect(students).toContain('<FilterBar')
+    expect(students).toContain('const studentFilterChips = computed')
+    expect(students).toContain('@remove="removeStudentFilter"')
+    expect(students).toContain('clearStudentFilters')
+    expect(students).toContain('筛选\n                <span v-if="studentFilterCount"')
+    expect(students).not.toContain('class="view-filters"')
+  })
 })
