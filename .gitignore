@@ -41,6 +41,7 @@ desktop.ini
 
 # Temp
 .tmp-*/
+tmp-review/
 *.tmp
 *.log
 # 审计报告目录里的抓取残渣（.tmp-extract-*.txt 之类）
