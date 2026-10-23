@@ -139,12 +139,14 @@ describe('界面锁：忘记 PIN 的两条路都在界面上', () => {
 })
 
 describe('界面锁：设置页真的能开 / 改 / 关（这是审计里"无法修改"的那一条）', () => {
-  it('三个动作各有入口，且都调的是主进程那两个（带旧 PIN）的通道', () => {
+  it('开启、修改、关闭都收进同一个管理弹窗，且调用主进程带旧 PIN 的通道', () => {
     expect(SETTINGS).toContain('openLockForm')          // 表单状态机
     expect(SETTINGS).toContain('setLockPin')
     expect(SETTINGS).toContain('clearLockPin')          // 这条以前全库零调用
-    expect(PROFILE).toContain("openLockForm('change')")
-    expect(PROFILE).toContain("openLockForm('clear')")
+    expect(PROFILE).toContain('openLockManager')
+    expect(PROFILE).toContain("startLockMode('change')")
+    expect(PROFILE).toContain("startLockMode('clear')")
+    expect(PROFILE).toContain('lockManageOpen')
   })
 
   it('退避期如实显示成"等 N 秒"（不许一律说成 PIN 不正确）', () => {
@@ -153,9 +155,11 @@ describe('界面锁：设置页真的能开 / 改 / 关（这是审计里"无法
     expect(LOCK_SCREEN).toContain('请等待')
   })
 
-  it('启动画面上的称呼在设置页可改（原先只在首启能填，写错没处改）', () => {
-    expect(SETTINGS).toContain('lockNameDraft')
-    expect(SETTINGS).toContain('saveLockName')
+  it('启动画面称呼由账号姓名生成，设置页不再保留独立编辑入口', () => {
+    expect(SETTINGS).not.toContain('lockNameDraft')
+    expect(SETTINGS).not.toContain('saveLockName')
+    expect(PROFILE).not.toContain('启动称呼')
+    expect(LOCK_SCREEN).toContain("`${n}老师`")
   })
 })
 

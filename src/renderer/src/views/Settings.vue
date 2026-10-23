@@ -741,7 +741,6 @@ const lockState = ref({ pinSet: false, onboarded: false, hasRecovery: false })
 const lockPolicy = ref({ startupLock: true, lockOnResume: true, idleMinutes: 10 })
 const lockForm = ref({ mode: '', currentPin: '', pin: '', pin2: '', error: '', busy: false })
 const lockIssuedCode = ref('')
-const lockNameDraft = ref(String((store.settings && store.settings.lockName) || ''))
 
 async function refreshLockState() {
   try {
@@ -765,18 +764,6 @@ async function saveLockPolicy() {
   } else {
     ElMessage.error('保存失败，请重试')
   }
-}
-
-/** 启动画面上的称呼（只作标识、不参与鉴权，与首启那个输入框同一份数据） */
-function saveLockName() {
-  const n = String(lockNameDraft.value || '').trim()
-  if (String(store.settings?.lockName || '') === n) return
-  store.settings = { ...store.settings, lockName: n }
-  store.markDirty('settings')
-  ElMessage.success(n ? `启动画面会称呼你「${n}」` : '已清空启动画面的称呼')
-}
-function resetLockNameDraft() {
-  lockNameDraft.value = String(store.settings?.lockName || '')
 }
 
 function openLockForm(mode) {
@@ -1354,9 +1341,6 @@ const profilePaneCtx = reactive({
   lockState,
   lockPolicy,
   saveLockPolicy,
-  lockNameDraft,
-  saveLockName,
-  resetLockNameDraft,
   lockIssuedCode,
   lockForm,
   openLockForm,

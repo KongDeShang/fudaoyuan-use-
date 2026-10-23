@@ -20,3 +20,26 @@ test('设置搜索命中分区并切到对应页', async () => {
     await ctx.close()
   }
 })
+
+test('界面锁只保留一个管理入口，设置与恢复在同一弹窗', async () => {
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => { window.location.hash = '#/settings?tab=security' })
+    await expect(page.locator('.settings-view')).toBeVisible()
+
+    const lockRow = page.locator('.settings-row', { hasText: '界面锁' })
+    await expect(lockRow).toBeVisible()
+    await expect(lockRow).toContainText('未开启')
+    await expect(lockRow).not.toContainText('启动称呼')
+
+    await lockRow.getByRole('button', { name: '管理界面锁' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('设置访问 PIN')
+    await expect(dialog).toContainText('关闭')
+  } finally {
+    await ctx.close()
+  }
+})

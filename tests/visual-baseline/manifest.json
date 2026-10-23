@@ -1,7 +1,7 @@
 {
   "version": "3.0.0",
-  "commit": "d38568a",
-  "capturedAt": "2026-10-23T04:29:07.338Z",
+  "commit": "7f32c68",
+  "capturedAt": "2026-10-23T04:32:31.162Z",
   "pages": [
     "home",
     "tasks",
@@ -10,6 +10,7 @@
     "leave",
     "psych",
     "settings",
+    "settings-security",
     "import-center",
     "students",
     "scores",

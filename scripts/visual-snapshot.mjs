@@ -55,6 +55,7 @@ const ALL_PAGES = [
   ['leave', '/#/leave', '.leave-view'],
   ['psych', '/#/psych', '.psych-view'],
   ['settings', '/#/settings', '.settings-view'],
+  ['settings-security', '/#/settings?tab=security', '.settings-view'],
   ['import-center', '/#/import-center', '.import-center-view'],
   // T1-E3：把日常最常用的 8 个列表页也纳入浅色/深色基线
   ['students', '/#/students', '.students-view'],

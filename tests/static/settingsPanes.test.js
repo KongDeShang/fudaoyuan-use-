@@ -135,6 +135,14 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(profilePane).not.toContain('headTeacher')
   })
 
+  it('界面锁只保留状态行和一个管理弹窗，启动称呼不再单独编辑', () => {
+    expect(profilePane).toContain('label="界面锁"')
+    expect(profilePane).toContain('lockManageOpen')
+    expect(profilePane).toContain('锁定时机')
+    expect(profilePane).toContain('PIN 与恢复')
+    expect(profilePane).not.toContain('启动称呼')
+  })
+
   it('搜索高亮能命中子组件里的卡片（规则不能留在 scoped 里）', () => {
     const globalStyle = settings.slice(settings.lastIndexOf('<style>'))
     expect(globalStyle).toContain('.settings-card--flash')

@@ -194,131 +194,118 @@
              「跳过后随时可在『设置 → 应用锁』里再开」的空承诺）。
              状态一律以主进程的 lock.json 为准（哈希只在那边算），这里只显示布尔。 -->
         <el-card v-if="section !== 'profile'" id="sec-lock" shadow="never" class="settings-card">
-          <template #header>
-            <div class="card-head">
-              <span class="card-title">界面锁</span>
-              <span class="card-badge" :class="{ 'card-badge--on': lockState.pinSet }">{{ lockState.pinSet ? '已开启' : '未开启' }}</span>
-            </div>
-          </template>
+          <SettingsRow
+            label="界面锁"
+            description="启动、唤醒或离开电脑后要求输入 4~6 位 PIN；只保护本机访问，不加密数据。"
+            :value="lockState.pinSet ? '已开启' : '未开启'"
+            :action-label="lockState.pinSet ? '管理' : '开启'"
+            action-aria-label="管理界面锁"
+            @action="openLockManager"
+          />
 
-          <div class="lock-hero" :class="{ 'is-on': lockState.pinSet }">
-            <div class="lock-hero__icon"><el-icon><Lock /></el-icon></div>
-            <div class="lock-hero__copy">
-              <strong>{{ lockState.pinSet ? '界面锁已开启' : '界面锁未开启' }}</strong>
-              <span>启动、唤醒或离开电脑后要求输入 4~6 位 PIN。它只挡住顺手打开电脑的人，不加密数据；忘记 PIN 时可用找回码解除。</span>
-            </div>
-            <el-button v-if="!lockState.pinSet" type="primary" @click="openLockForm('set')">启用界面锁</el-button>
-          </div>
-
-          <template v-if="lockState.pinSet">
-            <div class="lock-settings">
-              <div class="lock-settings__title">自动上锁</div>
-              <div class="pref-row">
-                <span class="pref-row__label">启动时要求解锁</span>
-                <el-switch v-model="lockPolicy.startupLock" aria-label="启动时要求解锁" @change="saveLockPolicy" />
-              </div>
-              <div class="pref-row">
-                <span class="pref-row__label">休眠 / 唤醒后锁定</span>
-                <el-switch v-model="lockPolicy.lockOnResume" aria-label="休眠或唤醒后锁定" @change="saveLockPolicy" />
-              </div>
-              <div class="pref-row">
-                <span class="pref-row__label">离开后自动锁定</span>
-                <el-select v-model="lockPolicy.idleMinutes" style="width: 130px" @change="saveLockPolicy">
-                  <el-option :value="0" label="关闭" />
-                  <el-option :value="5" label="5 分钟" />
-                  <el-option :value="10" label="10 分钟" />
-                  <el-option :value="15" label="15 分钟" />
-                  <el-option :value="30" label="30 分钟" />
-                </el-select>
-              </div>
-            </div>
-          </template>
-
-          <div v-if="lockState.pinSet" class="lock-actions-row">
-              <el-button @click="openLockForm('change')">修改 PIN</el-button>
-              <el-button @click="openLockForm('clear')">关闭界面锁</el-button>
-            <el-popover
-              v-model:visible="lockNameOpen"
-              placement="top-end"
-              :width="260"
-              trigger="click"
-              @hide="cancelLockName"
-            >
-              <template #reference>
-                <el-button aria-label="设置启动画面称呼">
-                  {{ lockNameDraft ? `启动称呼 · ${lockNameDraft}` : '启动称呼' }}
-                </el-button>
-              </template>
-              <div class="lock-name-pop">
-                <div class="lock-name-pop__label">启动画面上的称呼</div>
-                <el-input
-                  v-model="lockNameDraft"
-                  maxlength="20"
-                  placeholder="例如：孔老师"
-                  @keyup.enter="commitLockName"
-                />
-                <div class="lock-name-pop__actions">
-                  <el-button size="small" @click="cancelLockName">取消</el-button>
-                  <el-button size="small" type="primary" @click="commitLockName">保存</el-button>
+          <el-dialog
+            v-model="lockManageOpen"
+            :title="lockForm.mode === 'set' ? '开启界面锁' : '界面锁'"
+            width="520px"
+            append-to-body
+            destroy-on-close
+            @closed="resetLockManager"
+          >
+            <div class="lock-manager">
+              <div class="lock-manager__status" :class="{ 'is-on': lockState.pinSet }">
+                <span class="lock-manager__icon"><el-icon><Lock /></el-icon></span>
+                <div>
+                  <strong>{{ lockState.pinSet ? '本机访问已受保护' : '尚未设置访问 PIN' }}</strong>
+                  <p>{{ lockState.pinSet ? '输入正确 PIN 后才能进入工作台。' : '设置后，启动或唤醒电脑时会先看到锁屏。' }}</p>
                 </div>
               </div>
-            </el-popover>
-            <span v-if="lockState.pinSet && !lockState.hasRecovery" class="form-readonly" style="display:inline">
-              这台的锁是旧版本设的，没有找回码 —— 改一次 PIN 就会补发一张。
-            </span>
-          </div>
 
-          <!-- 找回码：只在主进程刚签发的那一次显示（之后只剩哈希，取不回来） -->
-          <div v-if="lockIssuedCode" class="lock-issued">
-            <p>新的找回码（<strong>只显示这一次</strong>，请抄下来放好）：<code>{{ lockIssuedCode }}</code></p>
-            <p>忘记 PIN 时用它清掉界面锁，学生数据、谈话记录一条都不会动。</p>
-            <el-button link size="small" @click="lockIssuedCode = ''">我已抄下，收起</el-button>
-          </div>
+              <section v-if="lockState.pinSet" class="lock-manager__section">
+                <div class="lock-manager__section-title">锁定时机</div>
+                <div class="pref-row">
+                  <span class="pref-row__label">启动时要求解锁</span>
+                  <el-switch v-model="lockPolicy.startupLock" aria-label="启动时要求解锁" @change="saveLockPolicy" />
+                </div>
+                <div class="pref-row">
+                  <span class="pref-row__label">休眠 / 唤醒后锁定</span>
+                  <el-switch v-model="lockPolicy.lockOnResume" aria-label="休眠或唤醒后锁定" @change="saveLockPolicy" />
+                </div>
+                <div class="pref-row">
+                  <span class="pref-row__label">离开后自动锁定</span>
+                  <el-select v-model="lockPolicy.idleMinutes" style="width: 130px" aria-label="离开后自动锁定时间" @change="saveLockPolicy">
+                    <el-option :value="0" label="关闭" />
+                    <el-option :value="5" label="5 分钟" />
+                    <el-option :value="10" label="10 分钟" />
+                    <el-option :value="15" label="15 分钟" />
+                    <el-option :value="30" label="30 分钟" />
+                  </el-select>
+                </div>
+              </section>
 
-          <!-- 表单：三种模式共用一套字段（set / change / clear） -->
-          <div v-if="lockForm.mode" class="lock-form">
-            <div v-if="lockForm.mode !== 'set'" class="lock-field-row">
-              <el-input
-                v-model="lockForm.currentPin"
-                type="password"
-                inputmode="numeric"
-                maxlength="6"
-                placeholder="当前 PIN"
-                style="width: 160px"
-              />
-              <span class="form-readonly" style="display:inline">
-                {{ lockForm.mode === 'clear' ? '确认身份后才会摘掉这把锁' : '换 PIN 要先验旧 PIN' }}
-              </span>
+              <section v-if="lockState.pinSet && !lockForm.mode" class="lock-manager__section">
+                <div class="lock-manager__section-title">PIN 与恢复</div>
+                <div class="lock-manager__actions">
+                  <el-button @click="startLockMode('change')">修改 PIN</el-button>
+                  <el-button type="danger" plain @click="startLockMode('clear')">关闭界面锁</el-button>
+                </div>
+                <p v-if="!lockState.hasRecovery" class="lock-manager__hint">
+                  当前锁由旧版本设置，没有找回码。修改一次 PIN 后会补发一张。
+                </p>
+                <p v-else class="lock-manager__hint">
+                  找回码只在设置或修改 PIN 时显示一次。忘记 PIN 时可据此解除界面锁，学生数据不会受影响。
+                </p>
+              </section>
+
+              <section v-if="lockForm.mode" class="lock-form">
+                <div class="lock-manager__section-title">
+                  {{ lockForm.mode === 'set' ? '设置访问 PIN' : lockForm.mode === 'change' ? '修改 PIN' : '关闭界面锁' }}
+                </div>
+                <div v-if="lockForm.mode !== 'set'" class="lock-field-row">
+                  <el-input
+                    v-model="lockForm.currentPin"
+                    type="password"
+                    inputmode="numeric"
+                    maxlength="6"
+                    placeholder="当前 PIN"
+                  />
+                </div>
+                <div v-if="lockForm.mode !== 'clear'" class="lock-field-row">
+                  <el-input
+                    v-model="lockForm.pin"
+                    type="password"
+                    inputmode="numeric"
+                    maxlength="6"
+                    placeholder="新 PIN（4~6 位数字）"
+                  />
+                  <el-input
+                    v-model="lockForm.pin2"
+                    type="password"
+                    inputmode="numeric"
+                    maxlength="6"
+                    placeholder="再输一次"
+                    @keyup.enter="submitLockForm"
+                  />
+                </div>
+                <p class="lock-form__err" role="alert">{{ lockForm.error }}</p>
+              </section>
+
+              <div v-if="lockIssuedCode" class="lock-issued">
+                <p>新的找回码（<strong>只显示这一次</strong>，请抄下来放好）：<code>{{ lockIssuedCode }}</code></p>
+                <p>忘记 PIN 时用它清掉界面锁，学生数据、谈话记录一条都不会动。</p>
+                <el-button link size="small" @click="lockIssuedCode = ''">我已抄下，收起</el-button>
+              </div>
             </div>
-            <div v-if="lockForm.mode !== 'clear'" class="lock-field-row" style="margin-top:8px">
-              <el-input
-                v-model="lockForm.pin"
-                type="password"
-                inputmode="numeric"
-                maxlength="6"
-                placeholder="新 PIN（4~6 位数字）"
-                style="width: 160px"
-              />
-              <el-input
-                v-model="lockForm.pin2"
-                type="password"
-                inputmode="numeric"
-                maxlength="6"
-                placeholder="再输一次"
-                style="width: 160px"
-              />
-            </div>
-            <p class="lock-form__err">{{ lockForm.error }}</p>
-            <div class="lock-actions-row">
-              <el-button size="small" type="primary" :loading="lockForm.busy" @click="submitLockForm">
-                确认
-              </el-button>
-              <el-button size="small" :disabled="lockForm.busy" @click="closeLockForm">取消</el-button>
-              <span v-if="lockForm.mode !== 'clear'" class="form-readonly" style="display:inline">
-                确认后会给你一张新的找回码
-              </span>
-            </div>
-          </div>
+
+            <template #footer>
+              <el-button :disabled="lockForm.busy" @click="lockManageOpen = false">关闭</el-button>
+              <template v-if="lockForm.mode">
+                <el-button :disabled="lockForm.busy" @click="closeLockForm">取消</el-button>
+                <el-button type="primary" :loading="lockForm.busy" @click="submitLockForm">
+                  {{ lockForm.mode === 'clear' ? '确认关闭' : '确认保存' }}
+                </el-button>
+              </template>
+            </template>
+          </el-dialog>
         </el-card>
 </template>
 
@@ -352,9 +339,6 @@ const {
   lockState,
   lockPolicy,
   saveLockPolicy,
-  lockNameDraft,
-  saveLockName,
-  resetLockNameDraft,
   lockIssuedCode,
   lockForm,
   openLockForm,
@@ -363,8 +347,8 @@ const {
 } = toRefs(props.ctx)
 
 const classCardEl = ref(null)
-const lockNameOpen = ref(false)
 const addClassOpen = ref(false)
+const lockManageOpen = ref(false)
 const profileMeta = computed(() => {
   const place = [settingsForm.value.school, settingsForm.value.department].filter(Boolean).join(' · ')
   const scope = [gradeText.value, classesText.value].filter(Boolean).join(' · ')
@@ -383,13 +367,16 @@ function handleClassCommand(command, row) {
   if (command === 'open') openClassInfo.value(row)
   if (command === 'unregister') unregisterClass.value(row.className)
 }
-function commitLockName() {
-  saveLockName.value()
-  lockNameOpen.value = false
+function openLockManager() {
+  if (lockState.value.pinSet) closeLockForm.value()
+  else openLockForm.value('set')
+  lockManageOpen.value = true
 }
-function cancelLockName() {
-  resetLockNameDraft.value()
-  lockNameOpen.value = false
+function startLockMode(mode) {
+  openLockForm.value(mode)
+}
+function resetLockManager() {
+  closeLockForm.value()
 }
 const route = useRoute()
 const router = useRouter()
@@ -480,12 +467,9 @@ async function focusClassCard() {
 }
 .pref-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
 .pref-row__label { font-size: 13.5px; color: var(--text-2); }
-.lock-actions-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
-.lock-form .lock-actions-row { margin-top: 0; }
-.lock-name-pop__label { margin-bottom: 8px; font-size: 12.5px; color: var(--text-2); }
-.lock-name-pop__actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
-.lock-field-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.lock-form { margin-top: 12px; padding: 12px; background: var(--card-2, #fafafa); border-radius: 10px; }
+.lock-field-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.lock-field-row :deep(.el-input) { flex: 1 1 180px; }
+.lock-form { margin-top: 4px; padding: 14px; background: var(--card-2); border-radius: var(--r-md); }
 .lock-form__err { color: var(--danger-ink); font-size: 12.5px; margin: 6px 0 0; min-height: 17px; }
 .lock-issued {
   margin-top: 12px; padding: 10px 12px; border-radius: 10px;
@@ -497,28 +481,38 @@ async function focusClassCard() {
 }
 .lock-issued p { margin: 0 0 4px; font-size: 12.5px; color: var(--text-2); }
 .lock-issued p:last-child { margin-bottom: 0; }
-.card-badge--on { color: var(--ok); background: var(--ok-soft, var(--accent-soft)); }
-.lock-hero {
-  display: flex; align-items: center; gap: 14px;
-  padding: 16px; margin-bottom: 14px;
-  border: 1px solid var(--line); border-radius: 14px;
-  background: linear-gradient(135deg, var(--card-2), var(--card));
+.lock-manager { display: flex; flex-direction: column; gap: 14px; }
+.lock-manager__status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--card-2);
 }
-.lock-hero.is-on { border-color: var(--accent-line); background: linear-gradient(135deg, var(--accent-soft), var(--card)); }
-.lock-hero__icon {
-  width: 42px; height: 42px; border-radius: 12px;
-  display: grid; place-items: center; flex: none;
-  background: var(--card); color: var(--text-3); border: 1px solid var(--line);
+.lock-manager__status.is-on { border-color: var(--accent-line); background: var(--accent-soft); }
+.lock-manager__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--accent-ink);
 }
-.lock-hero.is-on .lock-hero__icon { color: var(--accent-ink); border-color: var(--accent-line); }
-.lock-hero__copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.lock-hero__copy strong { font-size: 14px; color: var(--text-1); }
-.lock-hero__copy span { font-size: 12px; color: var(--text-3); line-height: 1.6; }
-.lock-settings {
-  margin-bottom: 14px; padding: 4px 14px;
-  border: 1px solid var(--line-2); border-radius: 12px; background: var(--card-2);
+.lock-manager__status strong { color: var(--text-1); font-size: var(--fs-sm); }
+.lock-manager__status p { margin: 3px 0 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.55; }
+.lock-manager__section { padding-top: 2px; }
+.lock-manager__section-title {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: var(--weight-sb);
+  letter-spacing: .04em;
 }
-.lock-settings__title { padding: 10px 0 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; color: var(--text-3); }
+.lock-manager__actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.lock-manager__hint { margin: 10px 0 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.6; }
 .class-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
