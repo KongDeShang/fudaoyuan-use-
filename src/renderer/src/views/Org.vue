@@ -55,30 +55,29 @@
              scopedRecords），但那个下拉只在分组页画 —— 标出来才能清掉 -->
         <ActiveFilterTag label="班级" :value="ui.drillIn ? ui.filterClass : ''" @clear="ui.filterClass = ''" />
       </div>
-      <el-card shadow="hover">
-        <div v-if="detailRecords.length" class="org-student-grid">
-          <div
-            v-for="record in detailRecords"
-            :key="record.id"
-            class="org-student-card"
-            :title="`查看 ${record.studentName} 的档案`"
-            v-activate @click="goProfile(record)"
-          >
-            <AvatarChip :name="record.studentName" size="large" />
-            <div class="org-student-card__role">{{ record.position }}</div>
-            <div class="org-student-card__org">{{ record.org || '' }}</div>
-            <div class="org-student-card__term">{{ record.startDate }} → {{ record.endDate || '至今' }}</div>
-            <StatusBadge :label="record.endDate ? '已卸任' : '在任'" :variant="record.endDate ? 'default' : 'success'" />
-            <div class="org-student-card__actions" @click.stop>
-              <el-button link size="small" @click="openEdit(record)">编辑</el-button>
-              <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
-            </div>
-          </div>
-        </div>
-        <EmptyState v-else icon="UserFilled" title="暂无任职记录" description="该分组暂无任职记录">
-          <template #action><el-button type="primary" @click="openAdd">新增任职</el-button></template>
-        </EmptyState>
-      </el-card>
+      <div v-if="detailRecords.length" class="org-student-grid">
+        <StudentIdentityCard
+          v-for="record in detailRecords"
+          :key="record.id"
+          :identity="studentIdentityOf(record)"
+          :status-text="record.endDate ? '已卸任' : '在任'"
+          :status-tone="record.endDate ? 'neutral' : 'success'"
+          @open="goProfile(record)"
+        >
+          <template #detail>
+            {{ record.position }} · {{ record.org || '未填组织' }} · {{ record.startDate }} → {{ record.endDate || '至今' }}
+          </template>
+          <template #actions>
+            <RowMore label="更多任职操作" @command="(cmd) => onRecordMore(cmd, record)">
+              <el-dropdown-item command="edit">编辑任职</el-dropdown-item>
+              <el-dropdown-item command="delete">删除任职</el-dropdown-item>
+            </RowMore>
+          </template>
+        </StudentIdentityCard>
+      </div>
+      <EmptyState v-else icon="UserFilled" title="暂无任职记录" description="该分组暂无任职记录">
+        <template #action><el-button type="primary" @click="openAdd">新增任职</el-button></template>
+      </EmptyState>
     </template>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑任职' : '新增任职'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
@@ -97,8 +96,8 @@ import { useCrud } from '../utils/useCrud'
 import { uid, today } from '../utils/dates'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { ORG_POSITIONS } from '../utils/constants/school'
-import AvatarChip from '../components/input/AvatarChip.vue'
-import StatusBadge from '../components/data-display/StatusBadge.vue'
+import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
+import RowMore from '../components/common/RowMore.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
@@ -107,7 +106,7 @@ import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
-import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
+import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -121,6 +120,22 @@ const router = useRouter()
 function goProfile(record) {
   const stu = store.studentByName(record.studentName)
   router.push({ path: '/students', query: { profile: stu ? stu.id : record.studentName } })
+}
+
+function studentIdentityOf(record) {
+  const stu = store.studentByName(record.studentName)
+  return {
+    name: record.studentName,
+    className: record.className || stu?.class || '',
+    studentNo: stu?.studentNo || '',
+    gender: stu?.gender || '',
+    photo: stu?.photo || ''
+  }
+}
+
+function onRecordMore(cmd, record) {
+  if (cmd === 'edit') openEdit(record)
+  if (cmd === 'delete') confirmDelete(record)
 }
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
@@ -193,17 +208,14 @@ const detailRecords = computed(() => {
  */
 const classStatsMap = computed(() => classStats(store))
 function cardProps(g, isClass) {
-  if (!isClass) return { name: g.label, count: g.count, countLabel: '人' }
+  if (!isClass) return { name: g.label, count: g.count, countLabel: '人', variant: 'group' }
   const st = classStatsMap.value.get(g.key) || EMPTY_STATS
   return {
     name: g.key,
     count: st.total,
     countLabel: '人',
-    male: st.male,
-    female: st.female,
-    focus: st.focus,
-    extraChips: [{ text: `任职 ${g.count} 条` }],
-    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+    statusText: `任职 ${g.count} 条`,
+    statusTone: 'info'
   }
 }
 
@@ -223,30 +235,10 @@ function cardProps(g, isClass) {
 /* 详情学生卡片 */
 .org-student-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(248px, 280px));
   gap: 12px;
+  justify-content: start;
 }
-.org-student-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 16px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  text-align: center;
-  transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
-}
-.org-student-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  border-color: var(--accent);
-}
-.org-student-card__role { font-size: 14px; font-weight: 600; color: var(--accent); }
-.org-student-card__org { font-size: 12px; color: var(--text-3); }
-.org-student-card__term { font-size: 12px; color: var(--text-2); }
-.org-student-card__actions { display: flex; gap: 4px; margin-top: 4px; }
 
 /* .org-groups / .org-group-card 于 2026-10-07 删除：换成共享的
    ClassGrid + ClassCard（本页此前那份与另外七页逐字相同）。 */

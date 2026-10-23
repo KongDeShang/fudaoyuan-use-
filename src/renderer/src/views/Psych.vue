@@ -51,15 +51,21 @@
       <div v-if="showPending && pendingList.length" class="psych-pending">
         <div class="psych-pending__tip">以下学生本期尚未摸排，点击卡片直接补录：</div>
         <div class="psych-student-grid">
-          <div
+          <StudentIdentityCard
             v-for="s in pendingList"
             :key="s.id"
-            class="psych-student-card psych-student-card--pending"
-            v-activate @click="openAddFor(s.name)"
-          >
-            <AvatarChip :name="s.name" />
-            <span class="pending-badge">待摸排</span>
-          </div>
+            variant="compact"
+            :identity="{
+              name: s.name,
+              className: s.class,
+              studentNo: s.studentNo,
+              gender: s.gender,
+              photo: s.photo
+            }"
+            status-text="待摸排"
+            status-tone="warning"
+            @open="openAddFor(s.name)"
+          />
         </div>
       </div>
       <ClassGrid class="psych-groups">
@@ -204,9 +210,10 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
-import { classStats, classInfoOf, EMPTY_STATS, classNameOf, classGroupSort } from '../utils/classList'
+import { classStats, EMPTY_STATS, classNameOf, classGroupSort } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -467,17 +474,14 @@ const groups2 = computed(() => {
  */
 const classStatsMap = computed(() => classStats(store))
 function cardProps(g, isClass) {
-  if (!isClass) return { name: g.label, count: g.count, countLabel: '人次' }
+  if (!isClass) return { name: g.label, count: g.count, countLabel: '人次', variant: 'group' }
   const st = classStatsMap.value.get(g.key) || EMPTY_STATS
   return {
     name: g.key,
     count: st.total,
     countLabel: '人',
-    male: st.male,
-    female: st.female,
-    focus: st.focus,
-    extraChips: [{ text: `摸排 ${g.count} 人次` }],
-    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+    statusText: `摸排 ${g.count} 人次`,
+    statusTone: 'info'
   }
 }
 
@@ -547,7 +551,6 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 .psych-period-bar__done b { color: var(--accent, #3a7afe); font-size: 15px; }
 .psych-pending { margin-bottom: 12px; }
 .psych-pending__tip { font-size: 12px; color: var(--text-3); margin-bottom: 8px; }
-.psych-student-card--pending { border-style: dashed; }
 .pending-badge {
   padding: 2px 8px;
   border-radius: 999px;
@@ -568,25 +571,10 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 /* 学生卡片 */
 .psych-student-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 248px));
   gap: 12px;
+  justify-content: start;
 }
-.psych-student-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 14px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
-}
-.psych-student-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  border-color: var(--accent);
-}
-.psych-student-card__info { display: none; }
 
 /* 心情晴雨表徽章 */
 .mood-badge {

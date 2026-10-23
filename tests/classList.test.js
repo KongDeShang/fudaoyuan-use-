@@ -306,20 +306,20 @@ describe('B 族八个分组页也用同一张卡片', () => {
     }
   })
 
-  it('按班级分的那一层：大数字是花名册人数，本栏目自己的数挂成一条 chip', () => {
+  it('按班级分的那一层：大数字是花名册人数，本栏目自己的数只占一条状态', () => {
     // 这六页的班名来自学生档案，查得到人数；Meeting/Alumni 的班名是记录里
     // 手填/归档时的字面量，查不到也不能瞎写一个「0 人」（见各自 cardProps 的注释）。
     for (const p of ['Psych', 'Finance', 'Honor', 'Comp', 'Org']) {
       const src = read(`views/${p}.vue`)
       expect(src, `${p}.vue 应当用 classStats 取班级人数`).toContain('classStats(store)')
-      expect(src, `${p}.vue 的卡片应当把本栏目的数挂成 chip`)
-        .toMatch(/extraChips: \[\{ text: `[^`]*\$\{g\.count\}/)
+      expect(src, `${p}.vue 的卡片应当把本栏目的数收敛成 statusText`)
+        .toMatch(/statusText: `[^`]*\$\{g\.count\}/)
     }
     // 党团这一页的分组来自 useGroupDrill，组上没有 count 字段 —— 那条
     // 「每名学生只留最新一条」的流程让 records.length 本身就是团员人数。
     const party = read('views/Party.vue')
     expect(party).toContain('classStats(store)')
-    expect(party).toMatch(/extraChips: \[\{ text: `[^`]*\$\{g\.records\.length\}/)
+    expect(party).toMatch(/statusText: `[^`]*\$\{g\.records\.length\}/)
     for (const p of ['Meeting', 'Alumni']) {
       const src = read(`views/${p}.vue`)
       expect(src, `${p}.vue 不该去查花名册人数`).not.toContain('classStats(store)')

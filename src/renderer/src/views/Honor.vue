@@ -147,7 +147,7 @@ import ClassGrid from '../components/class/ClassGrid.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
-import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
+import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 const importOpen = ref(false)
@@ -273,17 +273,14 @@ const activeRecords = computed(() => {
  */
 const classStatsMap = computed(() => classStats(store))
 function cardProps(g, isClass) {
-  if (!isClass) return { name: g.label, count: g.count, countLabel: '人次' }
+  if (!isClass) return { name: g.label, count: g.count, countLabel: '人次', variant: 'group' }
   const st = classStatsMap.value.get(g.key) || EMPTY_STATS
   return {
     name: g.key,
     count: st.total,
     countLabel: '人',
-    male: st.male,
-    female: st.female,
-    focus: st.focus,
-    extraChips: [{ text: `荣誉 ${g.count} 人次` }],
-    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+    statusText: `荣誉 ${g.count} 人次`,
+    statusTone: 'success'
   }
 }
 

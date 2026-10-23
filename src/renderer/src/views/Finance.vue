@@ -125,7 +125,7 @@ import { termOf as termOfAny, termOptions as termOptionList, termsInUse } from '
 import { useViewState } from '../utils/useViewState'
 import { useCrud } from '../utils/useCrud'
 import { applyBatchUpdate } from '../utils/batchUpdate'
-import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
+import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 import { FINANCE_TYPES, POVERTY_LEVEL_LABELS, POVERTY_BASIS, financeLevelOptions, financeStatusOptions } from '../utils/constants/school'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
@@ -251,17 +251,14 @@ const activeRecords = computed(() => {
  */
 const classStatsMap = computed(() => classStats(store))
 function cardProps(g, isClass) {
-  if (!isClass) return { name: g.label, count: g.count, countLabel: '条记录' }
+  if (!isClass) return { name: g.label, count: g.count, countLabel: '条记录', variant: 'group' }
   const st = classStatsMap.value.get(g.key) || EMPTY_STATS
   return {
     name: g.key,
     count: st.total,
     countLabel: '人',
-    male: st.male,
-    female: st.female,
-    focus: st.focus,
-    extraChips: [{ text: `困难记录 ${g.count} 条` }],
-    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+    statusText: `困难记录 ${g.count} 条`,
+    statusTone: 'info'
   }
 }
 

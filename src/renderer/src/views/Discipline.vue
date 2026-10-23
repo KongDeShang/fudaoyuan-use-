@@ -40,12 +40,9 @@
           v-activate
           :name="g.className"
           :count="g.total"
-          :male="g.male"
-          :female="g.female"
-          :focus="g.focus"
-          :extra-chips="[{ text: `处分 ${g.records.length} 条` }]"
-          :clue="g.lastDate ? `最近处分 ${g.lastDate}` : ''"
-          :head-teacher="g.headTeacher"
+          :status-text="[g.focus ? `关注 ${g.focus}` : '', `处分 ${g.records.length} 条`].filter(Boolean).join(' · ')"
+          :status-tone="g.focus ? 'danger' : 'neutral'"
+          :tone-seed="g.className"
           @click="openClass(g.className)"
         />
       </ClassGrid>
@@ -180,7 +177,7 @@ import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
-import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
+import { classStats, EMPTY_STATS } from '../utils/classList'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
@@ -250,8 +247,7 @@ const {
 const classStatsMap = computed(() => classStats(store))
 const classCards = computed(() => classGroups.value.map(g => ({
   ...(classStatsMap.value.get(g.className) || EMPTY_STATS),
-  ...g,
-  headTeacher: classInfoOf(store, g.className).headTeacher || ''
+  ...g
 })))
 
 // ===== 态二：全部记录（表格 + 批量改）=====

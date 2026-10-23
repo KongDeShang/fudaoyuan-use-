@@ -157,7 +157,7 @@ import { useAppStore } from '../stores/appStore'
 import { uid, today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
-import { sortClasses, classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
+import { sortClasses, classStats, EMPTY_STATS } from '../utils/classList'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
@@ -296,11 +296,8 @@ function cardProps(g) {
     name: g.className,
     count: st.total,
     countLabel: '人',
-    male: st.male,
-    female: st.female,
-    focus: st.focus,
-    extraChips: [{ text: `团员 ${g.records.length} 人` }],
-    headTeacher: classInfoOf(store, g.className).headTeacher || ''
+    statusText: `团员 ${g.records.length} 人`,
+    statusTone: 'info'
   }
 }
 

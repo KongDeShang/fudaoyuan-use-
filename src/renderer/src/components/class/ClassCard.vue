@@ -7,101 +7,66 @@
 <template>
   <div
     class="class-card"
-    :class="{ 'class-card--empty': count === 0 }"
+    :class="[
+      `class-card--${variant}`,
+      { 'class-card--empty': empty || count === 0 }
+    ]"
     role="button"
     :aria-label="ariaLabel"
     v-activate
     @click="$emit('click')"
   >
-    <span class="class-card__bar" :style="{ background: accent }" aria-hidden="true"></span>
+    <span class="class-card__tab" :style="{ background: accent }" aria-hidden="true"></span>
 
     <div class="class-card__head">
-      <span class="class-card__dot" :style="{ background: accent }" aria-hidden="true"></span>
-      <span class="class-card__name">{{ name }}</span>
-      <span v-if="badge" class="class-card__badge" :class="'is-' + badgeTone">{{ badge }}</span>
+      <span class="class-card__name" :title="name">{{ name }}</span>
+      <span class="class-card__count">
+        <strong>{{ count }}</strong>
+        <span>{{ countLabel }}</span>
+      </span>
     </div>
 
-    <div class="class-card__body">
-      <div class="class-card__num-wrap">
-        <span class="class-card__num">{{ count }}</span>
-        <span class="class-card__unit">{{ countLabel }}</span>
-      </div>
-    </div>
-
-    <!-- 男女 / 重点关注：由组件统一算，不给每个页面自己拼的机会。 -->
-    <div v-if="chips.length" class="class-card__chips">
-      <span
-        v-for="c in chips"
-        :key="c.text"
-        class="class-card__chip"
-        :class="c.tone ? 'is-' + c.tone : ''"
-      >{{ c.text }}</span>
-    </div>
-
-    <div v-if="clue || okText" class="class-card__clue" :class="{ 'is-ok': !clue }">
-      {{ clue || okText }}
-    </div>
-
-    <div v-if="headTeacher || registered === false" class="class-card__foot">
-      <span v-if="headTeacher" class="class-card__teacher">班主任 {{ headTeacher }}</span>
-      <span v-if="registered === false" class="class-card__tag">未登记</span>
+    <div v-if="statusText" class="class-card__status" :class="`is-${statusTone}`">
+      {{ statusText }}
     </div>
   </div>
 </template>
 
 <script setup>
-/**
- * 班级卡片 —— 全站唯一的一张。
- *
- * 纯展示组件，不认识 store：人数 / 男女 / 关注由调用方从 `utils/classList.js`
- * 的 `classStats()` 取好传进来。每个班按班名稳定取一个低调"身份色"
- * （顶部色条 + 班名色点），性别只在文字 chip 里出现，不画比例图。
- * hover 只改边框，不上浮（与全站动效降噪一致）。
- */
 import { computed } from 'vue'
-
-/** 班级身份色：低饱和、深浅主题下都看得清的一小组色，按班名哈希稳定取一个 */
-const CLASS_PALETTE = ['#5B8DEF', '#8A63D2', '#2FA48C', '#D9822B', '#C75B7A', '#3B82A0']
 
 const props = defineProps({
   name: { type: String, required: true },
   count: { type: Number, default: 0 },
   countLabel: { type: String, default: '人' },
-  male: { type: Number, default: 0 },
-  female: { type: Number, default: 0 },
-  focus: { type: Number, default: 0 },
-  extraChips: { type: Array, default: () => [] },
-  badge: { type: String, default: '' },
-  badgeTone: { type: String, default: 'danger' },
-  clue: { type: String, default: '' },
-  okText: { type: String, default: '' },
-  headTeacher: { type: String, default: '' },
-  registered: { type: Boolean, default: null }
+  variant: { type: String, default: 'class' },
+  statusText: { type: String, default: '' },
+  statusTone: { type: String, default: 'neutral' },
+  toneSeed: { type: String, default: '' },
+  empty: { type: Boolean, default: false }
 })
 
 defineEmits(['click'])
 
-/** 班名 → 0..N 的稳定哈希，换页、刷新、排序都不会变 */
+const CLASS_TONES = [
+  'var(--class-tone-1)',
+  'var(--class-tone-2)',
+  'var(--class-tone-3)',
+  'var(--class-tone-4)',
+  'var(--class-tone-5)',
+  'var(--class-tone-6)'
+]
+
 const accent = computed(() => {
   let h = 0
-  for (const ch of String(props.name || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0
-  return CLASS_PALETTE[h % CLASS_PALETTE.length]
-})
-
-const chips = computed(() => {
-  const out = []
-  if (props.male) out.push({ text: `男 ${props.male}` })
-  if (props.female) out.push({ text: `女 ${props.female}` })
-  if (props.focus) out.push({ text: `关注 ${props.focus}`, tone: 'danger' })
-  return [...out, ...props.extraChips.filter(Boolean)]
+  for (const ch of String(props.toneSeed || props.name || '')) h = (h * 31 + ch.codePointAt(0)) >>> 0
+  return CLASS_TONES[h % CLASS_TONES.length]
 })
 
 const ariaLabel = computed(() => {
   const parts = [`${props.name}，${props.count} ${props.countLabel}`]
-  for (const c of chips.value) parts.push(c.text)
-  if (props.clue) parts.push(props.clue)
-  if (props.headTeacher) parts.push(`班主任 ${props.headTeacher}`)
-  if (props.registered === false) parts.push('未登记')
+  if (props.statusText) parts.push(props.statusText)
+  if (props.empty || props.count === 0) parts.push('空')
   return parts.join('，')
 })
 </script>
@@ -109,82 +74,115 @@ const ariaLabel = computed(() => {
 <style scoped>
 .class-card {
   position: relative;
-  padding: 16px 18px;
-  background: var(--card, #fff);
-  border: 1px solid var(--line, #e5e3de);
-  border-radius: var(--r-md, 16px);
+  min-height: 112px;
+  padding: 18px 18px 15px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 9px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
   cursor: pointer;
   overflow: hidden;
-  transition: border-color var(--dur, .2s) var(--ease, cubic-bezier(.32,.72,0,1)),
-              box-shadow var(--dur, .2s) var(--ease, cubic-bezier(.32,.72,0,1));
+  box-shadow: inset 0 1px 0 var(--card-hi, transparent);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
 }
+
 .class-card:hover {
-  border-color: var(--accent-line, rgba(59,91,219,.22));
-  box-shadow: 0 2px 10px rgba(0,0,0,.05);
+  border-color: var(--accent-line);
+  box-shadow: var(--sh-sm);
+  background: var(--card-grad);
 }
+
 .class-card:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* 顶部 4px 身份色条：与卡片左缘贴合，随圆角一起裁掉尖角 */
-.class-card__bar {
-  position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
-  background: var(--accent);
+.class-card__tab {
+  position: absolute;
+  top: 0;
+  left: 18px;
+  width: 34px;
+  height: 3px;
+  border-radius: 0 0 var(--r-pill) var(--r-pill);
+}
+
+.class-card--group .class-card__tab {
+  left: 16px;
+  width: 22px;
+  opacity: .7;
 }
 
 .class-card__head {
-  display: flex; align-items: center; gap: 7px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
 }
-.class-card__dot {
-  flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%;
-  background: var(--accent);
-}
-.class-card__name {
-  font-size: 14.5px; font-weight: 700; color: var(--text-1);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.class-card__badge {
-  flex-shrink: 0; margin-left: auto; font-size: 11.5px; padding: 2px 8px;
-  border-radius: var(--r-pill, 999px);
-  color: var(--danger-ink); background: var(--danger-soft);
-}
-.class-card__badge.is-warn { color: var(--warn-ink); background: var(--warn-soft); }
-.class-card__badge.is-ok { color: var(--success-ink); background: var(--ok-soft); }
 
-.class-card__body { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
-.class-card__num-wrap { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
-.class-card__num {
-  font-size: 28px; font-weight: 800; color: var(--text-1); line-height: 1.1;
+.class-card__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-1);
+  font-size: 16px;
+  font-weight: var(--weight-sb);
+  line-height: 1.35;
+}
+
+.class-card__count {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.class-card__count strong {
+  color: var(--text-1);
+  font-size: 24px;
+  font-weight: var(--weight-bd);
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.class-card__unit { font-size: 12.5px; color: var(--text-3); }
-.class-card--empty .class-card__num { color: var(--text-mute); }
 
-.class-card__chips { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
-.class-card__chip {
-  font-size: 11.5px; color: var(--text-2);
-  background: var(--card-2); padding: 2px 9px;
-  border-radius: var(--r-pill, 999px);
+.class-card__status {
+  align-self: end;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.4;
 }
-.class-card__chip.is-danger { color: var(--danger-ink); background: var(--danger-soft); }
-.class-card__chip.is-warn { color: var(--warn-ink); background: var(--warn-soft); }
-.class-card__chip.is-ok { color: var(--success-ink); background: var(--ok-soft); }
-.class-card__chip.is-mute { color: var(--text-mute); }
 
-.class-card__clue {
-  margin-top: 8px; font-size: 12px; color: var(--text-2);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.class-card__clue.is-ok { color: var(--success-ink); }
+.class-card__status.is-danger { color: var(--danger-ink); }
+.class-card__status.is-warning { color: var(--warn-ink); }
+.class-card__status.is-success { color: var(--success-ink); }
+.class-card__status.is-info { color: var(--info-ink); }
 
-.class-card__foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  margin-top: 8px; font-size: 12px; color: var(--text-mute);
+.class-card--empty .class-card__name,
+.class-card--empty .class-card__count strong {
+  color: var(--text-mute);
 }
-.class-card__teacher { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.class-card__tag {
-  flex-shrink: 0; padding: 1px 7px; border-radius: var(--r-pill, 999px);
-  color: var(--warn-ink); background: var(--warn-soft);
+
+.class-card--empty {
+  border-style: dashed;
+}
+
+@media (max-width: 720px) {
+  .class-card {
+    min-height: 104px;
+    padding-inline: 15px;
+  }
 }
 </style>

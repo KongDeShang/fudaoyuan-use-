@@ -95,6 +95,10 @@
             <span class="class-view-title">{{ activeClass || '全部学生' }}</span>
             <span class="class-view-sub">{{ filteredStudents.length }} 人 · {{ activeCount }} 人在读</span>
           </div>
+          <el-radio-group v-model="viewMode" size="small" aria-label="学生视图">
+            <el-radio-button value="list">名单</el-radio-button>
+            <el-radio-button value="cards">档案卡片</el-radio-button>
+          </el-radio-group>
         </div>
 
         <!-- 筛选 -->
@@ -114,99 +118,145 @@
           </div>
         </div>
 
-    <!-- 卡片视图：唯一视图。点卡片看全息档案，编辑/删除收进卡片角落 -->
-    <div class="card-grid">
-      <el-card
-        v-for="student in visibleStudents"
-        :key="student.id"
-        class="student-card"
-        :class="{ 'student-card--picked': compareSel.includes(student.id), 'student-card--male': student.gender === '男', 'student-card--female': student.gender === '女' }"
-        shadow="hover"
-        @click="compareMode ? toggleComparePick(student.id) : openProfile(student)"
-      >
-        <div v-if="compareMode" class="student-card__pick" @click.stop>
-          <el-checkbox
-            :model-value="compareSel.includes(student.id)"
-            @change="toggleComparePick(student.id)"
-            :aria-label="`对比勾选 ${student.name}`"
-          >对比</el-checkbox>
-        </div>
-        <div class="student-card__header">
-          <AvatarChip
-            :name="student.name"
-            :gender="student.gender"
-            :photo="getStudentPhoto(student)"
-            size="large"
-            :show-info="false"
-          />
-          <div class="student-card__tags">
-            <el-tag v-if="getFocusLevel(student)" :type="focusTagType(student)" size="small" effect="plain">
-              {{ focusLevelLabel(getFocusLevel(student)) }}
-            </el-tag>
-            <el-tag v-if="isCrisis(student)" type="danger" size="small" effect="dark">危机</el-tag>
-            <StatusBadge v-if="student.status" :label="student.status" :variant="statusVariant(student.status)" />
+        <template v-if="filteredStudents.length">
+          <div v-if="viewMode === 'list'" class="student-list-view">
+            <el-table
+              :data="pagedStudents"
+              row-key="id"
+              class="student-list-table"
+              :row-class-name="() => 'student-list-row'"
+              @row-click="onStudentRowClick"
+            >
+              <el-table-column v-if="compareMode" width="42">
+                <template #default="{ row }">
+                  <el-checkbox
+                    :model-value="compareSel.includes(row.id)"
+                    :aria-label="`对比勾选 ${row.name}`"
+                    @click.stop
+                    @change="toggleComparePick(row.id)"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="学生" min-width="180">
+                <template #default="{ row }">
+                  <div class="student-list-person">
+                    <AvatarChip
+                      :name="row.name"
+                      :gender="row.gender"
+                      :photo="getStudentPhoto(row)"
+                      size="default"
+                      :show-info="false"
+                    />
+                    <div>
+                      <div class="student-list-person__name">{{ row.name }}</div>
+                      <div class="student-list-person__meta">{{ row.studentNo || '未填学号' }}</div>
+                    </div>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="班级" min-width="140">
+                <template #default="{ row }">{{ classKeyOf(row) }}</template>
+              </el-table-column>
+              <el-table-column label="状态 / 关注" min-width="150">
+                <template #default="{ row }">
+                  <div class="student-list-status">
+                    <StatusBadge v-if="row.status" :label="row.status" :variant="statusVariant(row.status)" size="small" />
+                    <StatusBadge
+                      v-if="isCrisis(row)"
+                      label="心理危机"
+                      variant="danger"
+                      size="small"
+                    />
+                    <StatusBadge
+                      v-else-if="getFocusLevel(row)"
+                      :label="focusLevelLabel(getFocusLevel(row))"
+                      variant="warning"
+                      size="small"
+                    />
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="最近动态" min-width="220">
+                <template #default="{ row }">
+                  <span class="student-list-recent">{{ recentText(row) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column width="54" align="right">
+                <template #default="{ row }">
+                  <div @click.stop>
+                    <RowMore label="更多学生操作" @command="(cmd) => onStudentMore(cmd, row)">
+                      <el-dropdown-item command="edit">编辑学生</el-dropdown-item>
+                      <el-dropdown-item command="delete">删除学生</el-dropdown-item>
+                    </RowMore>
+                  </div>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div v-if="filteredStudents.length > LIST_PAGE_SIZE" class="student-list-pager">
+              <el-pagination
+                v-model:current-page="listPage"
+                :page-size="LIST_PAGE_SIZE"
+                :total="filteredStudents.length"
+                layout="prev, pager, next"
+                background
+                small
+              />
+            </div>
           </div>
-          <div class="student-card__tags student-card__tags--portrait">
-            <template v-for="t in tagsOf(student)" :key="t.key">
-              <el-tag :type="t.type" size="small" effect="light">{{ t.label }}</el-tag>
+
+          <div v-else class="card-grid">
+            <StudentIdentityCard
+              v-for="student in visibleStudents"
+              :key="student.id"
+              class="student-card"
+              :identity="studentIdentity(student)"
+              :status-text="cardStatusText(student)"
+              :status-tone="cardStatusTone(student)"
+              @open="onStudentCardOpen"
+            >
+              <template #detail>
+                {{ recentText(student) }}
+              </template>
+              <template #actions>
+                <el-checkbox
+                  v-if="compareMode"
+                  :model-value="compareSel.includes(student.id)"
+                  :aria-label="`对比勾选 ${student.name}`"
+                  @click.stop
+                  @change="toggleComparePick(student.id)"
+                />
+                <RowMore
+                  v-else
+                  label="更多学生操作"
+                  @command="(cmd) => onStudentMore(cmd, student)"
+                >
+                  <el-dropdown-item command="edit">编辑学生</el-dropdown-item>
+                  <el-dropdown-item command="delete">删除学生</el-dropdown-item>
+                </RowMore>
+              </template>
+            </StudentIdentityCard>
+            <div
+              v-if="renderedCount < filteredStudents.length"
+              ref="loadMoreEl"
+              class="card-grid__sentinel"
+            ></div>
+          </div>
+        </template>
+
+        <div v-else class="student-list-empty">
+          <EmptyState v-if="!store.students.length" icon="User" title="暂无学生数据"
+            :guide="['先在个人资料里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
+          >
+            <template #action>
+              <el-button type="primary" size="small" @click="emptyImportOpen = true">导入学生名单</el-button>
             </template>
-          </div>
-        </div>
-        <div class="student-card__info">
-          <div class="student-card__name">
-            {{ student.name }}
-            <span v-if="student.gender" class="student-card__gender">{{ student.gender }}</span>
-          </div>
-          <div class="student-card__meta">{{ student.studentNo || '（未填学号）' }}</div>
-          <!-- P1-9：班级上下文由顶部班级 tab 提供，卡片里的班级·专业弱化
-              为更轻的一行（信息保留，只是不再抢视线） -->
-          <div class="student-card__meta student-card__meta--class">{{ [student.class, student.major].filter(Boolean).join(' · ') || '（未填班级）' }}</div>
-          <div class="student-card__talk">
-            <template v-if="recentDynamics(student).length">
-              <div
-                v-for="(d, i) in recentDynamics(student)"
-                :key="i"
-                class="student-card__dyn student-card__dyn--clickable"
-                title="打开档案定位到这条记录"
-                v-activate @click.stop="openProfileAt(student, d.section)"
-              >
-                <span class="student-card__dyn-date">{{ d.date }}</span>
-                <span class="student-card__dyn-title">{{ d.sectionLabel }} · {{ d.title }}</span>
-              </div>
+          </EmptyState>
+          <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
+            <template #action>
+              <el-button size="small" @click="backToClasses">查看全部学生</el-button>
             </template>
-            <span v-else class="student-card__dyn-empty">暂无近期动态</span>
-          </div>
+          </EmptyState>
         </div>
-        <!-- @click.stop：卡片本身是"看档案"，这两个按钮不该跟着一起触发 -->
-        <div class="student-card__ops" @click.stop>
-          <el-button link size="small" @click="openEdit(student)">编辑</el-button>
-          <RowMore label="更多学生操作" @command="(cmd) => onStudentMore(cmd, student)">
-            <el-dropdown-item command="delete">删除学生</el-dropdown-item>
-          </RowMore>
-        </div>
-      </el-card>
-      <div v-if="!filteredStudents.length" style="grid-column: 1/-1; padding: 40px 0">
-        <!-- 两种"空"必须说成两句不同的话（审计 M18）：
-             整个库没有学生 → 教他怎么导入；
-             只是这个分组/搜索没匹配上 → 指回班级总览，别让他以为名单丢了。 -->
-        <EmptyState v-if="!store.students.length" icon="User" title="暂无学生数据"
-          :guide="['先在个人资料里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
-        >
-          <template #action>
-            <el-button type="primary" size="small" @click="emptyImportOpen = true">导入学生名单</el-button>
-          </template>
-        </EmptyState>
-        <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
-          <template #action>
-            <el-button size="small" @click="backToClasses">查看全部学生</el-button>
-          </template>
-        </EmptyState>
-      </div>
-      <!-- 虚拟滚动/分页（模块 F）：卡片网格只渲染前 N 张，滚到底由哨兵触发追加。
-           240 人全量渲染会让首屏和滚动一起卡；分页后每次只画 60 张，体感跟手。
-           哨兵在卡片耗尽时不再增高，避免空转。 -->
-      <div v-if="renderedCount < filteredStudents.length" ref="loadMoreEl" style="grid-column: 1/-1; height: 1px"></div>
-    </div>
       </section>
     </div>
 
@@ -347,12 +397,13 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import StudentProfileDrawer from '../components/student/StudentProfileDrawer.vue'
+import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import ImportAction from '../components/common/ImportAction.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import RowMore from '../components/common/RowMore.vue'
-import { naturalCompare, warnClue, classInfoOf, managedClasses } from '../utils/classList'
+import { naturalCompare, managedClasses } from '../utils/classList'
 import { useWorkspaceContext } from '../utils/workspaceContext'
 import { buildClassArchive } from '../utils/classArchive'
 import {
@@ -377,7 +428,27 @@ const filterClass = ref('')
 const filterStatus = ref('')
 const filterFocus = ref('')
 const filterTag = ref('')
+const STUDENT_VIEW_KEY = 'edu-workbench.students.view'
+const viewMode = ref(readStudentViewMode())
+const LIST_PAGE_SIZE = 50
+const listPage = ref(1)
 const { className: workspaceClass, setClassName: setWorkspaceClass } = useWorkspaceContext()
+
+function readStudentViewMode () {
+  try {
+    return localStorage.getItem(STUDENT_VIEW_KEY) === 'cards' ? 'cards' : 'list'
+  } catch {
+    return 'list'
+  }
+}
+
+watch(viewMode, (value) => {
+  try {
+    localStorage.setItem(STUDENT_VIEW_KEY, value)
+  } catch {
+    // 隐私模式或存储受限时保持本次会话内切换即可。
+  }
+})
 
 // 导入对话框（通用组件，批次 2）：学生这一份不再单独写解析/预演/撤销那一套 ——
 // 成绩、课表、心理要的是同一套，写在页面里就得抄四遍。撤销入口在对话框的结果页，
@@ -419,18 +490,7 @@ const classCards = computed(() => {
     // sortClasses 而不是 localeCompare：字符串排序会把「计算机10班」排在
     // 「计算机2班」前面（'1' < '2'）。
     .sort((a, b) => naturalCompare(a.className, b.className))
-    // 线索与班主任在**分组之后**一次算好，不在模板里逐张卡片查 —— 模板里
-    // 调 warnClue 会在每次重渲染时把 warnhelp 全表过滤十遍。
-    .map(g => ({
-      ...g,
-      clue: warnClue(store, g.className),
-      headTeacher: classInfoOf(store, g.className).headTeacher || ''
-    }))
 })
-// P14：画像标签（最多 4 个）
-function tagsOf (student) {
-  return studentTags(store, student).slice(0, 4)
-}
 function openClass(className) {
   activeClass.value = className
   filterClass.value = className
@@ -594,18 +654,13 @@ async function startClassArchive() {
 }
 
 function onStudentMore(cmd, student) {
+  if (cmd === 'edit') openEdit(student)
   if (cmd === 'delete') confirmDelete(student)
 }
 
 function openProfile(student) {
   profileStudentId.value = student.id
   profileOpen.value = true
-}
-
-// 模块 M：从卡片动态行进入 —— 打开档案抽屉并定位到对应栏目页签
-function openProfileAt(student, section) {
-  if (section) store.profileSection = section
-  openProfile(student)
 }
 
 // 其他模块（宿舍管理等）点击学生姓名 → requestProfile → 此处自动打开档案
@@ -922,6 +977,52 @@ const filteredStudents = computed(() => {
   return list
 })
 
+const pagedStudents = computed(() => {
+  const start = (listPage.value - 1) * LIST_PAGE_SIZE
+  return filteredStudents.value.slice(start, start + LIST_PAGE_SIZE)
+})
+
+function studentIdentity (student) {
+  return {
+    id: student.id,
+    name: student.name,
+    gender: student.gender,
+    photo: getStudentPhoto(student),
+    className: classKeyOf(student),
+    studentNo: student.studentNo || ''
+  }
+}
+
+function cardStatusText (student) {
+  if (isCrisis(student)) return '心理危机'
+  const level = getFocusLevel(student)
+  if (level) return focusLevelLabel(level)
+  return student.status || ''
+}
+
+function cardStatusTone (student) {
+  if (isCrisis(student)) return 'danger'
+  if (getFocusLevel(student)) return 'warning'
+  return statusVariant(student.status)
+}
+
+function recentText (student) {
+  const d = recentDynamics(student)[0]
+  return d ? `${d.date} · ${d.sectionLabel} · ${d.title}` : '暂无近期动态'
+}
+
+function onStudentCardOpen (identity) {
+  const student = store.students.find(s => s.id === identity?.id || s.name === identity?.name)
+  if (!student) return
+  if (compareMode.value) toggleComparePick(student.id)
+  else openProfile(student)
+}
+
+function onStudentRowClick (row) {
+  if (compareMode.value) toggleComparePick(row.id)
+  else openProfile(row)
+}
+
 // ===== 虚拟滚动 / 分页（模块 F）=====
 // 只渲染前 CARD_PAGE_SIZE 张，底部哨兵进入视口就追加一页；筛选/班级/搜索变化时
 // 回到第一页。keep-alive 下每次激活也从第一页开始（onActivated），
@@ -961,9 +1062,14 @@ function ensureObserve() {
  */
 watch([filterClass, filterStatus, filterFocus, filterTag, searchQuery], () => {
   resetPaging()
+  listPage.value = 1
   ensureObserve()
 })
-watch(() => filteredStudents.value.length, () => { ensureObserve() })
+watch(() => filteredStudents.value.length, (length) => {
+  const pages = Math.max(1, Math.ceil(length / LIST_PAGE_SIZE))
+  if (listPage.value > pages) listPage.value = pages
+  ensureObserve()
+})
 
 onMounted(() => {
   // 「带着 query 挂载」的那条路要在这里补一次（见上面 watch 的说明）
@@ -1011,14 +1117,6 @@ function getFocusLevel(student) {
 
 function isCrisis(student) {
   return crisisIndex.value.has(student)
-}
-
-function focusTagType(student) {
-  if (isCrisis(student)) return 'danger'
-  const level = getFocusLevel(student)
-  if (level === 'L1') return 'danger'
-  if (level === 'L2') return 'warning'
-  return 'info'
 }
 
 function recentDynamics(student) {
@@ -1208,139 +1306,65 @@ function onExport (cmd) {
 .class-view-title { font-size: 20px; font-weight: 650; color: var(--text-1); }
 .class-view-sub { display: block; margin-top: 3px; font-size: 12.5px; color: var(--text-3); }
 
-/* 卡片视图 */
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 14px;
-}
-
-.cv-badge { margin-left: 4px; transform: translateY(-1px); }
-.student-card--picked { border-color: var(--accent-line) !important; box-shadow: 0 0 0 1px var(--accent-line); }
-.student-card__pick { position: absolute; top: 8px; right: 8px; z-index: 2; }
-.student-card {
-  cursor: pointer;
-  position: relative;
+/* 名单视图：300 人规模下的默认主视图 */
+.student-list-view {
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
-  overflow: hidden;
+  overflow: auto;
+  background: var(--card);
 }
-/* v2.9 档案袋记忆点：左侧性别色条，扫一眼识别性别 */
-.student-card::before {
-  content: '';
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 3px;
-  background: var(--accent);
-  opacity: 0.7;
-}
-.student-card--female::before { background: var(--tag-female-ink); }
-.student-card--male::before { background: var(--accent); }
-.student-card:hover {
-  border-color: var(--accent-line);
-  box-shadow: var(--sh-sm);
-}
-
-/* 编辑/删除收进卡片右下角，平时淡出，hover 才显形 —— 卡片的主交互是"看档案" */
-.student-card__ops {
+.student-list-table { width: 100%; min-width: 720px; }
+.student-list-table :deep(.student-list-row) { cursor: pointer; }
+.student-list-person {
   display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 4px;
-  opacity: 0;
-  transition: opacity var(--dur-fast);
-}
-.student-card:hover .student-card__ops,
-.student-card__ops:focus-within {
-  opacity: 1;
-}
-
-.student-card__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.student-card__tags {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.student-card__name {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--text-1);
-  font-family: var(--font-sans);
-  letter-spacing: 0.02em;
-}
-
-.student-card__gender {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-3);
-}
-
-.student-card__meta {
-  font-size: 13px;
-  color: var(--text-3);
-  margin-top: 2px;
-}
-.student-card__meta--class {
-  font-size: 11px;
-  color: var(--text-mute);
-}
-
-.student-card__talk {
-  font-size: 12px;
-  color: var(--text-mute);
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line-2);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.student-card__dyn {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
-
-/* 模块 M：动态行可点击，hover 给出"可点"反馈 */
-.student-card__dyn--clickable {
-  cursor: pointer;
-  border-radius: 6px;
-  padding: 2px 4px;
-  margin: 0 -4px;
-  transition: background 0.15s;
+.student-list-person__name {
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
 }
-.student-card__dyn--clickable:hover {
-  background: rgba(64, 158, 255, 0.1);
-}
-
-.student-card__dyn-date {
-  flex-shrink: 0;
-  font-size: 11px;
+.student-list-person__meta {
   color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
-
-.student-card__dyn-title {
+.student-list-status {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.student-list-recent {
+  display: block;
   overflow: hidden;
+  color: var(--text-2);
+  font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-2);
 }
+.student-list-pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line-2);
+}
+.student-list-empty { padding: 32px 0; }
 
-.student-card__dyn-empty {
-  color: var(--text-mute);
+/* 档案卡片：身份卡只负责“这是谁”，记录与管理动作不再铺满卡面 */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(248px, 280px));
+  gap: 12px;
+  justify-content: start;
+}
+.student-card { width: 100%; }
+.card-grid__sentinel {
+  grid-column: 1 / -1;
+  height: 1px;
 }
 
 .student-bulk-bar {
@@ -1420,5 +1444,12 @@ function onExport (cmd) {
   }
   .students-class-rail__head { display: none; }
   .students-class-item { flex: 0 0 auto; width: auto; }
+  .class-view-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
 }
 </style>

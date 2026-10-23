@@ -32,7 +32,7 @@ const props = defineProps({
   name: { type: String, required: true },
   gender: { type: String, default: '' },
   sub: { type: String, default: '' },
-  size: { type: String, default: 'default' }, // small, default, large
+  size: { type: String, default: 'default' }, // small, default, large, xlarge
   showInfo: { type: Boolean, default: true },
   // 显式传入时优先；不传时按姓名从学生档案自动读取照片。
   // 只有两种来源都没有，才回落到姓氏首字。
@@ -110,6 +110,7 @@ const avatarBg = computed(() => {
 .avatar-chip:hover .avatar-chip__avatar { transform: scale(1.08); }
 .avatar-chip--small .avatar-chip__avatar { width: 24px; height: 24px; font-size: 10px; }
 .avatar-chip--large .avatar-chip__avatar { width: 40px; height: 40px; font-size: 14px; }
+.avatar-chip--xlarge .avatar-chip__avatar { width: 46px; height: 46px; font-size: 15px; }
 
 .avatar-chip__photo {
   width: 100%;

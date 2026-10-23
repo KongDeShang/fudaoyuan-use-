@@ -61,13 +61,9 @@
         v-activate
         :name="g.className"
         :count="g.total"
-        :male="g.male"
-        :female="g.female"
-        :focus="g.focus"
-        :badge="g.red ? `红 ${g.red}` : ''"
-        :extra-chips="warnChips(g)"
-        :clue="g.lastDate ? `最近预警 ${g.lastDate}` : ''"
-        :head-teacher="g.headTeacher"
+        :status-text="warnStatus(g)"
+        :status-tone="g.red ? 'danger' : (g.yellow ? 'warning' : 'neutral')"
+        :tone-seed="g.className"
         @click="openClass(g.className)"
       />
     </ClassGrid>
@@ -165,7 +161,7 @@ import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
-import { classStats, classInfoOf, EMPTY_STATS } from '../utils/classList'
+import { classStats, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -296,8 +292,7 @@ const {
 const classStatsMap = computed(() => classStats(store))
 const classCards = computed(() => classGroups.value.map(g => ({
   ...(classStatsMap.value.get(g.className) || EMPTY_STATS),
-  ...g,
-  headTeacher: classInfoOf(store, g.className).headTeacher || ''
+  ...g
 })))
 
 /**
@@ -305,10 +300,9 @@ const classCards = computed(() => classGroups.value.map(g => ({
  * （badge），因为红预警是这张卡片上唯一需要立刻行动的数，值得占最显眼的位置。
  * 上一版把红同时写成胶囊和一条 chip，同一个数在一张卡片上出现两遍。
  */
-function warnChips(g) {
-  const chips = [{ text: `预警 ${g.records.length} 人` }]
-  if (g.yellow) chips.push({ text: `黄 ${g.yellow}`, tone: 'warn' })
-  return chips
+function warnStatus(g) {
+  const levels = [g.red ? `红 ${g.red}` : '', g.yellow ? `黄 ${g.yellow}` : ''].filter(Boolean)
+  return [`预警 ${g.records?.length || 0} 条`, levels.join(' / ')].filter(Boolean).join(' · ')
 }
 </script>
 

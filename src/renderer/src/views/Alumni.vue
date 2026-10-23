@@ -60,19 +60,22 @@
         <span class="sub-back__title">{{ drillIn }} · 毕业生档案</span>
       </div>
       <div class="alumni-student-grid">
-        <div
+        <StudentIdentityCard
           v-for="s in detailRecords"
           :key="s.id"
-          class="alumni-student-card"
-          v-activate @click="openProfile(s)"
+          :identity="{
+            name: s.name,
+            className: s.class,
+            studentNo: s.studentNo,
+            gender: s.gender,
+            photo: s.photo
+          }"
+          :status-text="s.graduateBatch || '往届'"
+          status-tone="info"
+          @open="openProfile(s)"
         >
-          <AvatarChip :name="s.name" size="large" />
-          <div class="alumni-student-card__info">
-            <div class="alumni-student-card__batch">{{ s.graduateBatch || '往届' }}</div>
-            <div class="alumni-student-card__date">毕业归档：{{ s.graduatedAt || '-' }}</div>
-          </div>
-          <div class="alumni-student-card__arrow"><el-icon><ArrowRight /></el-icon></div>
-        </div>
+          <template #detail>毕业归档：{{ s.graduatedAt || '-' }}</template>
+        </StudentIdentityCard>
         <!-- 班级里"一个人都没有"与"搜索词把人都筛掉了"也是两件事：这个班明明有
              毕业生，只是没匹配上那个词，说成「该班级暂无毕业生」就是错的。 -->
         <EmptyState
@@ -101,7 +104,7 @@ import { useAppStore } from '../stores/appStore'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { sortStudentsByNo } from '../utils/studentSort'
 import { sortClasses, UNKNOWN_CLASS } from '../utils/classList'
-import AvatarChip from '../components/input/AvatarChip.vue'
+import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
@@ -179,8 +182,8 @@ function cardProps(g) {
     name: g.className,
     count: g.records.length,
     countLabel: '人',
-    badge: g.batch || '',
-    badgeTone: 'warn'
+    statusText: g.batch || '',
+    statusTone: 'info'
   }
 }
 
@@ -200,30 +203,8 @@ function openProfile(s) {
 
 .alumni-student-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(248px, 280px));
   gap: 12px;
+  justify-content: start;
 }
-.alumni-student-card {
-  background: var(--card, #fff);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 14px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  transition: box-shadow var(--dur-fast), border-color var(--dur-fast);
-}
-.alumni-student-card:hover {
-  box-shadow: 0 2px 10px rgba(0,0,0,.06);
-  border-color: var(--accent);
-}
-.alumni-student-card__info { flex: 1; min-width: 0; }
-.alumni-student-card__batch {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--warn-ink);
-}
-.alumni-student-card__date { font-size: 12px; color: var(--text-3); margin-top: 2px; }
-.alumni-student-card__arrow { color: var(--text-mute); }
 </style>

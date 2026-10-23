@@ -78,7 +78,7 @@ import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
 import { MEETING_TYPES } from '../utils/constants/status'
-import { sortClasses, UNKNOWN_CLASS, classInfoOf } from '../utils/classList'
+import { sortClasses, UNKNOWN_CLASS } from '../utils/classList'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import PageHeader from '../components/common/PageHeader.vue'
@@ -158,8 +158,8 @@ function cardProps(g) {
     name: g.className,
     count: g.records.length,
     countLabel: '次',
-    extraChips: g.lastDate ? [{ text: `最近 ${g.lastDate}` }] : [],
-    headTeacher: classInfoOf(store, g.className).headTeacher || ''
+    statusText: g.lastDate ? `最近 ${g.lastDate}` : '',
+    statusTone: 'neutral'
   }
 }
 </script>

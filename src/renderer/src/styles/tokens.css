@@ -199,6 +199,13 @@
   --chart-6: #5D7092;
   --chart-best-bg: rgba(91,143,249,0.10);
   --chart-best-line: #5B8FF9;
+  /* 班级/分组身份色：只做短页签，不承担风险状态语义 */
+  --class-tone-1: #4F7EAA;
+  --class-tone-2: #7B739D;
+  --class-tone-3: #4F8F87;
+  --class-tone-4: #A17C55;
+  --class-tone-5: #A35F73;
+  --class-tone-6: #667A91;
   --marker-now-from: #ff9d2e;
   --marker-now-to: #ffd24d;
   --marker-now-ink: #e08a00;
@@ -317,6 +324,12 @@
   --chart-6: #8FA3C4;
   --chart-best-bg: rgba(123,167,255,0.14);
   --chart-best-line: #7BA7FF;
+  --class-tone-1: #7EA8D8;
+  --class-tone-2: #B0A2D6;
+  --class-tone-3: #6FC4B9;
+  --class-tone-4: #D6AA72;
+  --class-tone-5: #E49AB0;
+  --class-tone-6: #95AAC2;
   --marker-now-from: #ffb25e;
   --marker-now-to: #ffe08a;
   --marker-now-ink: #ffc65c;

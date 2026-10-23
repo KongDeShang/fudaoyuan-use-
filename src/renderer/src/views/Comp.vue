@@ -293,7 +293,7 @@ import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
-import { classStats, classInfoOf, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
+import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
 const store = useAppStore()
 
@@ -530,17 +530,14 @@ const activeRecords = computed(() => {
  */
 const classStatsMap = computed(() => classStats(store))
 function cardProps(g, isClass, word, unit = '人次') {
-  if (!isClass) return { name: g.label, count: g.count, countLabel: unit }
+  if (!isClass) return { name: g.label, count: g.count, countLabel: unit, variant: 'group' }
   const st = classStatsMap.value.get(g.key) || EMPTY_STATS
   return {
     name: g.key,
     count: st.total,
     countLabel: '人',
-    male: st.male,
-    female: st.female,
-    focus: st.focus,
-    extraChips: [{ text: `${word} ${g.count} ${unit}` }],
-    headTeacher: classInfoOf(store, g.key).headTeacher || ''
+    statusText: `${word} ${g.count} ${unit}`,
+    statusTone: 'info'
   }
 }
 
