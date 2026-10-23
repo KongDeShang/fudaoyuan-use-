@@ -1287,10 +1287,12 @@ const dataPaneCtx = reactive({
  * 父组件状态。子组件只负责呈现，状态仍由 Settings 统一持有。
  */
 const aboutPaneCtx = reactive({
+  store,
   appVersion,
   isElectronMode,
   licenseBadgeClass,
   licenseBadgeText,
+  licenseActivated: computed(() => tierStore.activated),
   tierLabel,
   licenseLineMeta,
   licenseDialogVisible,

@@ -64,3 +64,25 @@ test('数据栏提供批量导入和存储明细，清理动作只落在安全�
     await ctx.close()
   }
 })
+
+test('关于页反馈合并为一个完整弹窗', async () => {
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => { window.location.hash = '#/settings?tab=support' })
+    await expect(page.locator('.settings-view')).toBeVisible()
+    await expect(page.getByText('关于本程序', { exact: true })).toBeVisible()
+    await expect(page.getByText('使用指南', { exact: true })).toHaveCount(0)
+
+    await page.getByRole('button', { name: '打开反馈' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('问题反馈')
+    await expect(dialog).toContainText('优化建议')
+    await expect(dialog).toContainText('应用版本与当前页面')
+    await expect(dialog.getByRole('button', { name: '导出反馈包' })).toBeVisible()
+  } finally {
+    await ctx.close()
+  }
+})

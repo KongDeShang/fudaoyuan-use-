@@ -143,6 +143,17 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(profilePane).not.toContain('启动称呼')
   })
 
+  it('关于页固定为授权、更新、反馈、关于本程序四块，指南只留问号入口', () => {
+    const about = read('components/settings/SettingsAboutPane.vue')
+    expect((about.match(/<el-card/g) || [])).toHaveLength(4)
+    expect(about).toContain('授权与升级')
+    expect(about).toContain('软件更新')
+    expect(about).toContain('问题反馈与优化建议')
+    expect(about).toContain('关于本程序')
+    expect(about).not.toContain('使用指南')
+    expect(settings).not.toContain("title: '使用指南'")
+  })
+
   it('搜索高亮能命中子组件里的卡片（规则不能留在 scoped 里）', () => {
     const globalStyle = settings.slice(settings.lastIndexOf('<style>'))
     expect(globalStyle).toContain('.settings-card--flash')
@@ -249,9 +260,9 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(code).not.toContain('FeedbackDialog')
     expect(code).not.toContain('openFeedback')
     const about = read('components/settings/SettingsAboutPane.vue')
-    expect(about).toContain('错误诊断导出')
-    expect(about).toContain('exportDiagnosticsInfo')
-    expect(about).toContain('反馈与建议')
+    expect(about).toContain('问题反馈与优化建议')
+    expect(about).toContain('exportDiagnosticPackage')
+    expect(about).toContain('反馈包')
     expect(about).not.toContain('SMTP')
   })
 
@@ -280,9 +291,8 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(existsSync(abs('components/model/ModelPanel.vue'))).toBe(true)
     expect(existsSync(abs('components/settings/DataCheckPanel.vue'))).toBe(true)
     const about = read('components/settings/SettingsAboutPane.vue')
-    expect(about).toContain('联系开发者')
-    expect(about).toContain('复制微信')
-    expect(about).toContain('复制邮箱')
+    expect(about).toContain('复制开发者微信')
+    expect(about).toContain('复制开发者邮箱')
     expect(about).toContain('KDS18808748782')
     expect(about).toContain('3081554731@qq.com')
     expect(about).not.toContain('恢复出厂设置')

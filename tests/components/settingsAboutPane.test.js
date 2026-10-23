@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { reactive } from 'vue'
+import { appGlobal } from './helpers/mountView.js'
+
+const exportDiagnosticPackage = vi.fn(async () => ({ ok: true, dir: 'C:/diagnostics' }))
+const openPath = vi.fn(async () => undefined)
+
+vi.mock('../../src/renderer/src/utils/ebridge.js', async () => {
+  const actual = await vi.importActual('../../src/renderer/src/utils/ebridge.js')
+  return { ...actual, exportDiagnosticPackage, openPath }
+})
+
+const { default: SettingsAboutPane } = await import('../../src/renderer/src/components/settings/SettingsAboutPane.vue')
+
+function makeCtx() {
+  return reactive({
+    store: {
+      logs: [],
+      settings: { userName: '王老师' },
+      students: [],
+      tasks: [],
+      talks: [],
+      dbReady: true
+    },
+    appVersion: '3.0.0',
+    isElectronMode: true,
+    licenseBadgeClass: '',
+    licenseBadgeText: '标准版 · 已激活',
+    tierLabel: '标准版',
+    licenseActivated: true,
+    licenseLineMeta: '有效期至 2027-10-23',
+    licenseDialogVisible: false,
+    licenseHint: '',
+    goUpgrade: vi.fn(),
+    licenseCode: '',
+    licenseError: '',
+    licenseActivating: false,
+    submitLicense: vi.fn(),
+    updateS: {
+      currentVersion: '3.0.0',
+      status: 'up-to-date',
+      strategy: 'auto',
+      available: null
+    },
+    updateStatusType: 'info',
+    updateStatusLabel: '已是最新版本',
+    checkUpdateNow: vi.fn(),
+    updateBusy: false,
+    updateErrorText: '',
+    strategyBusy: false,
+    strategyHint: '每 24 小时最多检查一次',
+    changeStrategy: vi.fn(),
+    advancedUnlocked: false,
+    tapVersion: vi.fn()
+  })
+}
+
+describe('设置页关于栏目', () => {
+  it('反馈弹窗只填正文即可导出，并尊重诊断信息开关', async () => {
+    const wrapper = mount(SettingsAboutPane, {
+      props: { ctx: makeCtx() },
+      global: appGlobal(),
+      attachTo: document.body
+    })
+    await wrapper.find('button[aria-label="打开反馈"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    const textarea = document.querySelector('textarea[aria-label="反馈内容"]')
+    expect(textarea).toBeTruthy()
+    textarea.value = '导入学生后，返回工作台会短暂显示空列表。'
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+
+    const diagnosticsSwitch = document.querySelector('.feedback-carry .el-switch')
+    expect(diagnosticsSwitch).toBeTruthy()
+    diagnosticsSwitch.click()
+    await wrapper.vm.$nextTick()
+
+    const exportButton = [...document.querySelectorAll('button')].find(button => button.textContent.includes('导出反馈包'))
+    expect(exportButton).toBeTruthy()
+    exportButton.click()
+    await vi.waitFor(() => expect(exportDiagnosticPackage).toHaveBeenCalled())
+
+    const payload = exportDiagnosticPackage.mock.calls[0][0]
+    expect(payload.feedback.text).toContain('导入学生后')
+    expect(payload.feedback.includeDiagnostics).toBe(false)
+    wrapper.unmount()
+  })
+})

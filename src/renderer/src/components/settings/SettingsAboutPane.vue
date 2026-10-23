@@ -49,52 +49,79 @@
       <div class="card-head"><span class="card-title">反馈</span></div>
     </template>
 
-    <div class="about-row">
-      <div class="about-row__main">
-        <span class="about-row__title">错误诊断导出</span>
-        <span class="about-row__meta">版本、存储位置、最近错误与数据统计；排查问题时发给开发者</span>
-      </div>
-      <el-button size="small" @click="exportDiagnosticsInfo"><el-icon><Download /></el-icon> 导出</el-button>
-    </div>
+    <SettingsRow
+      label="问题反馈与优化建议"
+      description="写下遇到的问题、想要的功能或数据异常；导出前会先说明会携带哪些信息"
+      value="离线反馈包"
+      action-label="打开反馈"
+      action-aria-label="打开反馈"
+      @action="feedbackOpen = true"
+    />
 
-    <div class="about-row">
-      <div class="about-row__main">
-        <span class="about-row__title">联系开发者</span>
-        <span class="about-row__meta">微信：{{ DEVELOPER_WECHAT }} · 邮箱：{{ DEVELOPER_EMAIL }}</span>
-      </div>
-      <div class="about-row__actions">
-        <el-button size="small" @click="copyContact(DEVELOPER_WECHAT, '微信号')">复制微信</el-button>
-        <el-button size="small" @click="copyContact(DEVELOPER_EMAIL, '邮箱')">复制邮箱</el-button>
-      </div>
-    </div>
+    <el-dialog
+      v-model="feedbackOpen"
+      title="反馈"
+      width="720px"
+      append-to-body
+      destroy-on-close
+      class="feedback-dialog"
+    >
+      <div class="feedback-dialog__body">
+        <p class="feedback-intro">说清楚发生了什么即可。不要填写学生真实姓名、学号、成绩或谈话内容。</p>
 
-    <div class="about-row">
-      <div class="about-row__main">
-        <span class="about-row__title">反馈与建议</span>
-        <span class="about-row__meta">问题、功能建议或数据异常；导出前可查看随附信息</span>
-      </div>
-      <el-button type="primary" size="small" @click="feedbackOpen = true">打开反馈</el-button>
-    </div>
+        <el-radio-group v-model="feedbackKind" class="feedback-kind" aria-label="反馈类型">
+          <el-radio-button value="问题反馈">问题反馈</el-radio-button>
+          <el-radio-button value="优化建议">优化建议</el-radio-button>
+        </el-radio-group>
 
-    <el-dialog v-model="feedbackOpen" title="反馈" width="640px" append-to-body>
-      <p class="feedback-tip">请勿填写学生真实姓名、学号、成绩或谈话内容。诊断信息只包含版本、环境和脱敏日志。</p>
-      <el-radio-group v-model="feedbackKind" size="small" class="feedback-kind">
-        <el-radio-button value="问题反馈">问题反馈</el-radio-button>
-        <el-radio-button value="优化建议">优化建议</el-radio-button>
-      </el-radio-group>
-      <el-input
-        v-model="feedbackText"
-        type="textarea"
-        :rows="8"
-        maxlength="1000"
-        show-word-limit
-        :placeholder="feedbackKind === '问题反馈' ? '什么时候、在哪个页面、点了什么、出现了什么' : '你希望改哪里、现在为什么不顺手、期望变成什么样'"
-      />
-      <div class="feedback-actions">
-        <el-button @click="copyFeedback">复制反馈内容</el-button>
-        <el-button @click="exportDiagnosticsInfo">导出诊断信息</el-button>
-        <el-button type="primary" @click="copyFeedback">复制并关闭</el-button>
+        <div class="feedback-field">
+          <div class="feedback-field__head">
+            <span>想说的话</span>
+            <span>请勿填写学生隐私</span>
+          </div>
+          <el-input
+            v-model="feedbackText"
+            type="textarea"
+            :rows="7"
+            maxlength="1000"
+            show-word-limit
+            aria-label="反馈内容"
+            :placeholder="feedbackKind === '问题反馈'
+              ? '什么时候、在哪个页面、点了什么、出现了什么'
+              : '你希望改哪里、现在为什么不顺手、期望变成什么样'"
+          />
+        </div>
+
+        <div class="feedback-contact">
+          <el-input v-model="feedbackEmail" placeholder="邮箱（选填，用于回复）" aria-label="反馈邮箱" />
+          <el-input v-model="feedbackWechat" placeholder="微信（选填）" aria-label="反馈微信" />
+        </div>
+
+        <div class="feedback-carry">
+          <div class="feedback-carry__row">
+            <span>应用版本与当前页面</span>
+            <b>始终包含</b>
+          </div>
+          <div class="feedback-carry__row">
+            <span>诊断信息</span>
+            <el-switch v-model="feedbackIncludeDiagnostics" aria-label="随反馈附带诊断信息" />
+          </div>
+          <p>诊断信息只含版本、页面、运行环境和脱敏日志，不含学生业务记录。</p>
+        </div>
+
+        <div class="feedback-contact-actions">
+          <el-button link @click="copyContact(DEVELOPER_EMAIL, '邮箱')">复制开发者邮箱</el-button>
+          <el-button link @click="copyContact(DEVELOPER_WECHAT, '微信')">复制开发者微信</el-button>
+        </div>
       </div>
+
+      <template #footer>
+        <el-button @click="feedbackOpen = false">取消</el-button>
+        <el-button @click="copyFeedback">复制内容</el-button>
+        <el-button type="primary" :loading="feedbackBusy" @click="exportFeedback">
+          导出反馈包
+        </el-button>
+      </template>
     </el-dialog>
   </el-card>
 
@@ -137,30 +164,42 @@
 
   <el-card id="sec-details" shadow="never" class="settings-card">
     <template #header>
-    <div class="card-head"><span class="card-title">关于本程序</span></div>
+      <div class="card-head"><span class="card-title">关于本程序</span></div>
     </template>
-    <div class="detail-row">
-      <span>版本</span>
-      <button type="button" class="detail-version" title="连点 5 次打开高级入口" @click="tapVersion">v{{ appVersion }}</button>
-      <el-tag v-if="advancedUnlocked" size="small" type="warning" effect="plain">高级入口已解锁</el-tag>
-    </div>
-    <div class="detail-row"><span>开发者</span><b>石家庄铁道大学 · 机械工程学院 · 孔德尚</b></div>
-    <div class="detail-row"><span>版权</span><b>Copyright © 2026 保留所有权利</b></div>
-    <div class="detail-row"><span>运行方式</span><b>{{ isElectronMode ? '桌面端 · 本机数据' : '网页预览 · 浏览器本地数据' }}</b></div>
+    <SettingsRow
+      label="版本"
+      :description="advancedUnlocked ? '高级入口已解锁' : '连点版本号 5 次可打开高级入口'"
+    >
+      <template #value>
+        <button type="button" class="detail-version" title="连点 5 次打开高级入口" @click="tapVersion">v{{ appVersion }}</button>
+      </template>
+    </SettingsRow>
+    <SettingsRow label="开发者" value="石家庄铁道大学 · 机械工程学院 · 孔德尚" />
+    <SettingsRow label="版权" value="Copyright © 2026 保留所有权利" />
+    <SettingsRow label="运行方式" :value="isElectronMode ? '桌面端 · 本机数据' : '网页预览 · 浏览器本地数据'" />
   </el-card>
 </template>
 
 <script setup>
 import { ref, toRefs } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRoute } from 'vue-router'
 import { copyText } from '../../ai/session/helpers'
+import { buildDiagnosticsPayload } from '../../utils/diagnosticsExport'
+import { exportDiagnosticPackage, openPath } from '../../utils/ebridge'
+import SettingsRow from './SettingsRow.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
+const route = useRoute()
 const DEVELOPER_WECHAT = 'KDS18808748782'
 const DEVELOPER_EMAIL = '3081554731@qq.com'
 const feedbackOpen = ref(false)
 const feedbackKind = ref('问题反馈')
 const feedbackText = ref('')
+const feedbackEmail = ref('')
+const feedbackWechat = ref('')
+const feedbackIncludeDiagnostics = ref(true)
+const feedbackBusy = ref(false)
 
 const {
   appVersion,
@@ -186,8 +225,7 @@ const {
   strategyHint,
   changeStrategy,
   advancedUnlocked,
-  tapVersion,
-  exportDiagnosticsInfo
+  tapVersion
 } = toRefs(props.ctx)
 
 async function copyContact(value, label) {
@@ -201,13 +239,63 @@ async function copyFeedback() {
     ElMessage.warning('先写下需要反馈的内容')
     return
   }
-  const text = `【${feedbackKind.value}】\n${feedbackText.value.trim()}\n\n版本：v${props.ctx.appVersion}\n方式：${props.ctx.isElectronMode ? '桌面端' : '网页预览'}`
+  const text = feedbackSummary()
   if (!(await copyText(text))) {
     ElMessage.error('复制失败，请手动选择')
     return
   }
   ElMessage.success('反馈内容已复制')
-  feedbackOpen.value = false
+}
+
+function feedbackSummary() {
+  const contact = [
+    feedbackEmail.value.trim() ? `邮箱：${feedbackEmail.value.trim()}` : '',
+    feedbackWechat.value.trim() ? `微信：${feedbackWechat.value.trim()}` : ''
+  ].filter(Boolean)
+  return [
+    `【${feedbackKind.value}】`,
+    feedbackText.value.trim(),
+    '',
+    `应用版本：v${props.ctx.appVersion}`,
+    `当前页面：${route.path}`,
+    `诊断信息：${feedbackIncludeDiagnostics.value ? '包含' : '不包含'}`,
+    ...contact
+  ].join('\n')
+}
+
+async function exportFeedback() {
+  if (!feedbackText.value.trim()) {
+    ElMessage.warning('先写下需要反馈的内容')
+    return
+  }
+  feedbackBusy.value = true
+  try {
+    const payload = buildDiagnosticsPayload({
+      store: props.ctx.store,
+      routePath: route.path,
+      tierLabel: props.ctx.tierLabel,
+      activated: props.ctx.licenseActivated === true,
+      feedback: {
+        text: feedbackSummary(),
+        includeDiagnostics: feedbackIncludeDiagnostics.value
+      }
+    })
+    const result = await exportDiagnosticPackage(payload)
+    if (!result?.ok) {
+      ElMessage.error(`导出失败：${result?.error || '请稍后重试'}`)
+      return
+    }
+    await openPath(result.dir)
+    ElMessage.success('反馈包已导出')
+    feedbackOpen.value = false
+    feedbackText.value = ''
+    feedbackEmail.value = ''
+    feedbackWechat.value = ''
+  } catch (error) {
+    ElMessage.error(`导出失败：${error?.message || error}`)
+  } finally {
+    feedbackBusy.value = false
+  }
 }
 </script>
 
@@ -235,15 +323,58 @@ async function copyFeedback() {
 .about-row__meta { font-size: 12px; color: var(--text-3); line-height: 1.6; }
 .about-row__actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .about-note { margin: 10px 0 2px; font-size: 12px; color: var(--text-3); line-height: 1.6; }
-.detail-row { display: flex; align-items: baseline; gap: 18px; padding: 8px 0; font-size: 12.5px; border-bottom: 1px solid var(--line-2); }
-.detail-row:last-child { border-bottom: 0; }
-.detail-row > span { width: 66px; color: var(--text-3); flex: none; }
-.detail-row > b { font-weight: 500; color: var(--text-2); }
-.detail-version { border: 0; background: transparent; padding: 0; color: var(--text-2); font: inherit; cursor: default; }
+.detail-version {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  cursor: default;
+}
 .license-dialog__tip { font-size: 12px; color: var(--text-3); line-height: 1.6; margin: 0 0 10px; }
 .license-dialog__error { margin-top: 8px; font-size: 12px; color: var(--danger-ink); }
 .update-error { margin-top: 8px; }
-.feedback-tip { margin: 0 0 10px; color: var(--text-3); font-size: 12.5px; line-height: 1.6; }
-.feedback-kind { margin-bottom: 10px; }
-.feedback-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.feedback-dialog__body { display: flex; flex-direction: column; gap: 14px; }
+.feedback-intro { margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.65; }
+.feedback-kind { align-self: flex-start; }
+.feedback-field {
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--card-2);
+}
+.feedback-field__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--weight-md);
+}
+.feedback-field__head span:last-child { color: var(--text-mute); font-weight: var(--weight-rg); }
+.feedback-contact { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.feedback-carry {
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+}
+.feedback-carry__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.feedback-carry__row b { color: var(--text-3); font-size: var(--fs-2xs); font-weight: var(--weight-md); }
+.feedback-carry p { margin: 6px 0 0; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.55; }
+.feedback-contact-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
+
+@media (max-width: 680px) {
+  .feedback-contact { grid-template-columns: 1fr; }
+}
 </style>
