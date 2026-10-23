@@ -74,6 +74,8 @@ test('关于页反馈合并为一个完整弹窗', async () => {
     await expect(page.locator('.settings-view')).toBeVisible()
     await expect(page.getByText('关于本程序', { exact: true })).toBeVisible()
     await expect(page.getByText('使用指南', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('当前版本', { exact: true })).toBeVisible()
+    await expect(page.getByText('更新详情', { exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: '打开反馈' }).click()
     const dialog = page.getByRole('dialog')

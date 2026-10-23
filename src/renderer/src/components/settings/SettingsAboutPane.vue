@@ -129,37 +129,48 @@
     <template #header>
       <div class="card-head">
         <span class="card-title">软件更新</span>
-        <span class="card-badge" :class="{ 'card-badge--warn': updateStatusType === 'warning' }">{{ updateStatusLabel }}</span>
       </div>
     </template>
-    <div class="about-row">
-      <div class="about-row__main">
-        <span class="about-row__title">当前版本 v{{ updateS.currentVersion || appVersion }}</span>
-        <span class="about-row__meta">
-          {{ updateStatusLabel }}
-          <template v-if="updateS.available"> · 可更新到 v{{ updateS.available.version }}</template>
-        </span>
-      </div>
-      <el-button
-        size="small"
-        :loading="updateBusy"
-        :disabled="updateBusy"
-        @click="checkUpdateNow"
-      >检查更新</el-button>
-    </div>
-    <div class="about-row">
-      <div class="about-row__main">
-        <span class="about-row__title">自动检查并下载</span>
-        <span class="about-row__meta">{{ strategyHint || '每 24 小时最多检查一次；安装始终由你确认' }}</span>
-      </div>
-      <el-switch
-        :model-value="updateS.strategy === 'auto'"
-        :loading="strategyBusy"
-        aria-label="自动检查并下载更新"
-        @change="(value) => changeStrategy(value ? 'auto' : 'notify')"
-      />
-    </div>
+
+    <SettingsRow
+      label="当前版本"
+      :description="updateDescription"
+      :value="updateStatusLabel"
+    >
+      <template #action>
+        <div class="update-actions">
+          <el-switch
+            :model-value="updateS.strategy === 'auto'"
+            :loading="strategyBusy"
+            aria-label="自动检查并下载更新"
+            @change="(value) => changeStrategy(value ? 'auto' : 'notify')"
+          />
+          <el-button
+            size="small"
+            :loading="updatePrimaryLoading"
+            :disabled="updatePrimaryDisabled"
+            @click="runUpdatePrimary"
+          >{{ updatePrimaryLabel }}</el-button>
+        </div>
+      </template>
+    </SettingsRow>
+
     <el-alert v-if="updateErrorText" :title="updateErrorText" type="error" :closable="false" show-icon class="update-error" />
+
+    <el-collapse class="update-details">
+      <el-collapse-item title="更新详情" name="details">
+        <SettingsRow label="最近检查" :value="updateCheckedAtText" />
+        <SettingsRow label="更新源" :value="updateSourceText" />
+        <SettingsRow label="安装方式" value="下载完成后由你确认，不会自动重启" />
+        <div v-if="updateS.history?.length" class="update-history">
+          <div class="update-history__title">最近记录</div>
+          <div v-for="(item, index) in updateS.history" :key="`${item.at}-${index}`" class="update-history__row">
+            <span>{{ item.action }}</span>
+            <time>{{ relativeTime(item.at) }}</time>
+          </div>
+        </div>
+      </el-collapse-item>
+    </el-collapse>
   </el-card>
 
   <el-card id="sec-details" shadow="never" class="settings-card">
@@ -181,10 +192,11 @@
 </template>
 
 <script setup>
-import { ref, toRefs } from 'vue'
+import { computed, ref, toRefs } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { copyText } from '../../ai/session/helpers'
+import { relativeTime } from '../../utils/dates'
 import { buildDiagnosticsPayload } from '../../utils/diagnosticsExport'
 import { exportDiagnosticPackage, openPath } from '../../utils/ebridge'
 import SettingsRow from './SettingsRow.vue'
@@ -216,17 +228,39 @@ const {
   licenseActivating,
   submitLicense,
   updateS,
-  updateStatusType,
   updateStatusLabel,
-  checkUpdateNow,
-  updateBusy,
+  updatePrimaryLabel,
+  updatePrimaryLoading,
+  updatePrimaryDisabled,
+  runUpdatePrimary,
   updateErrorText,
   strategyBusy,
-  strategyHint,
   changeStrategy,
   advancedUnlocked,
   tapVersion
 } = toRefs(props.ctx)
+
+const updateDescription = computed(() => {
+  const version = updateS.value.currentVersion || props.ctx.appVersion
+  const strategy = updateS.value.strategy === 'auto'
+    ? '每 24 小时自动检查并下载，安装前确认'
+    : updateS.value.strategy === 'notify'
+      ? '发现更新后询问，手动决定是否下载'
+      : '自动更新已关闭，可随时手动检查'
+  return `当前 v${version} · ${strategy}`
+})
+
+const updateCheckedAtText = computed(() =>
+  updateS.value.checkedAt ? relativeTime(updateS.value.checkedAt) : '尚未检查'
+)
+
+const updateSourceText = computed(() => {
+  const source = updateS.value.source || {}
+  if (!source.ok) return source.detail || '当前安装包没有可用更新源'
+  if (source.origin === 'builtin') return '安装包内置更新源'
+  if (source.url) return source.url
+  return source.file || '安装包内置更新源'
+})
 
 async function copyContact(value, label) {
   const ok = await copyText(value)
@@ -335,6 +369,28 @@ async function exportFeedback() {
 .license-dialog__tip { font-size: 12px; color: var(--text-3); line-height: 1.6; margin: 0 0 10px; }
 .license-dialog__error { margin-top: 8px; font-size: 12px; color: var(--danger-ink); }
 .update-error { margin-top: 8px; }
+.update-actions { display: flex; align-items: center; gap: 10px; }
+.update-details { margin-top: 8px; border-top: 1px solid var(--line-2); }
+.update-details :deep(.el-collapse-item__header) {
+  min-height: 42px;
+  padding: 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  background: transparent;
+}
+.update-details :deep(.el-collapse-item__wrap) { background: transparent; }
+.update-details :deep(.el-collapse-item__content) { padding-bottom: 10px; }
+.update-history { padding-top: 8px; border-top: 1px solid var(--line-2); }
+.update-history__title { margin-bottom: 6px; color: var(--text-3); font-size: var(--fs-2xs); }
+.update-history__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+}
+.update-history__row time { color: var(--text-mute); white-space: nowrap; }
 .feedback-dialog__body { display: flex; flex-direction: column; gap: 14px; }
 .feedback-intro { margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.65; }
 .feedback-kind { align-self: flex-start; }

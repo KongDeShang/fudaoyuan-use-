@@ -307,7 +307,7 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(about).toContain('KDS18808748782')
     expect(about).toContain('3081554731@qq.com')
     expect(about).not.toContain('恢复出厂设置')
-    expect(about).toContain('checkUpdateNow')
+    expect(about).toContain('runUpdatePrimary')
     expect(read('components/settings/SettingsResetPane.vue')).toContain('恢复出厂设置')
     const dataCheck = read('components/settings/DataCheckPanel.vue')
     expect(dataCheck).toContain('合并重复')

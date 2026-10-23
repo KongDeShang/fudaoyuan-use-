@@ -58,6 +58,8 @@ const HISTORY_MAX = 5
 
 /** 启动后多久检查（计划要求可配延迟；固定 10 秒够错开启动时的模型预热与数据装载） */
 const STARTUP_DELAY_MS = 10000
+/** 自动检查节流窗口：应用反复启动也最多每日一次 */
+const AUTO_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 /** 偏好文件（策略 + 跳过版本 + 历史）。放在 userData 下，与 model-pref.json 同类：机器偏好，不是业务数据 */
 const PREF_FILE = 'update-pref.json'
@@ -195,6 +197,7 @@ function createUpdateController({
   let strategy = STRATEGIES.includes(pref.strategy) ? pref.strategy : DEFAULT_STRATEGY
   let skipVersion = typeof pref.skipVersion === 'string' ? pref.skipVersion : ''
   let history = Array.isArray(pref.history) ? pref.history.slice(0, HISTORY_MAX) : []
+  let lastAutoCheckAt = typeof pref.lastAutoCheckAt === 'string' ? pref.lastAutoCheckAt : ''
   let timer = null
 
   /**
@@ -245,6 +248,7 @@ function createUpdateController({
     progress: null,    // { percent, transferred, total, bytesPerSecond }
     error: '',
     checkedAt: '',
+    lastAutoCheckAt,
     // 更新源这件事照实说：能更新就是 app-update.yml 的路径，不能就是原因。
     // 配了自建源时额外带上 url 与「这个地址是谁给的」，以及 http 的加密提醒 ——
     // 用户有权知道这份包是从哪台服务器上更新下来的。
@@ -288,6 +292,11 @@ function createUpdateController({
     }
   }
 
+  function persistPref() {
+    if (!prefFile) return
+    writePref(prefFile, { strategy, skipVersion, history, lastAutoCheckAt }, fs)
+  }
+
   function remember(action, version) {
     // version 只在**这次动作真的关于某个版本**时才带上。以前统一回落成
     // currentVersion，于是"策略改为 notify"这类条目后面也挂着一个 v1.0.0，
@@ -295,7 +304,7 @@ function createUpdateController({
     const entry = { at: now().toISOString(), action }
     if (version) entry.version = version
     history = [entry, ...history].slice(0, HISTORY_MAX)
-    if (prefFile) writePref(prefFile, { strategy, skipVersion, history }, fs)
+    persistPref()
   }
 
   // ── updater 事件接线 ───────────────────────────────────────────────
@@ -447,6 +456,13 @@ function createUpdateController({
       publish()
       return { ok: false, reason: 'no-source', error: source.detail, state: snapshot() }
     }
+    const attemptedAt = now().toISOString()
+    state.checkedAt = attemptedAt
+    if (!manual) {
+      lastAutoCheckAt = attemptedAt
+      state.lastAutoCheckAt = lastAutoCheckAt
+      persistPref()
+    }
     // 「连接外部网络」关着就不发请求（批次八 · 8B）。
     // 位置在 source.ok **之后**：一个根本没配更新地址的包该报 no-source，
     // 报 net-off 会让人以为"打开开关就有更新了"。
@@ -554,16 +570,38 @@ function createUpdateController({
     }
   }
 
-  /** 启动时的自动检查：延迟 10 秒，且**到点再判一次策略**（用户可能在这 10 秒里关掉了） */
-  function start() {
+  /**
+   * 下一次自动检查的等待时间。
+   *
+   * - 从未检查过：启动延迟 10 秒，错开模型预热与数据装载；
+   * - 24 小时内检查过：等到窗口结束；
+   * - 超时：再等 10 秒。
+   */
+  function nextAutoDelayMs() {
+    const last = Date.parse(lastAutoCheckAt)
+    if (!Number.isFinite(last)) return STARTUP_DELAY_MS
+    const remaining = AUTO_CHECK_INTERVAL_MS - Math.max(0, now().getTime() - last)
+    return Math.max(STARTUP_DELAY_MS, remaining)
+  }
+
+  /** 安排下一次自动检查；到点后再判一次策略（用户可能已关闭）。 */
+  function scheduleNextAutoCheck() {
     cancelTimer()
-    if (strategy === 'off') return
+    if (strategy === 'off' || !source.ok) return
     timer = schedule(() => {
       timer = null
       if (strategy === 'off') return
-      check({ manual: false })
-    }, STARTUP_DELAY_MS)
+      Promise.resolve(check({ manual: false }))
+        .catch(() => {})
+        .finally(() => {
+          if (strategy !== 'off' && source.ok) scheduleNextAutoCheck()
+        })
+    }, nextAutoDelayMs())
     if (timer && typeof timer.unref === 'function') timer.unref()
+  }
+
+  function start() {
+    scheduleNextAutoCheck()
   }
 
   function cancelTimer() {
@@ -609,5 +647,6 @@ module.exports = {
   DEFAULT_STRATEGY,
   HISTORY_MAX,
   STARTUP_DELAY_MS,
+  AUTO_CHECK_INTERVAL_MS,
   PREF_FILE
 }

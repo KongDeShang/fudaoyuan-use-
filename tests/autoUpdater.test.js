@@ -2,7 +2,14 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { createUpdateController, detectSource, toPlainNotes, HISTORY_MAX, STARTUP_DELAY_MS } from '../src/main/autoUpdater.js'
+import {
+  createUpdateController,
+  detectSource,
+  toPlainNotes,
+  HISTORY_MAX,
+  STARTUP_DELAY_MS,
+  AUTO_CHECK_INTERVAL_MS
+} from '../src/main/autoUpdater.js'
 
 /**
  * 批次五 · 7d：自动更新的状态机与三档策略。
@@ -450,18 +457,105 @@ describe('偏好持久化与历史', () => {
 })
 
 describe('启动检查与状态推送', () => {
-  it('start() 在 10 秒后查一次', async () => {
-    const fired = []
+  it('start() 从未检查时延迟 10 秒，检查后把下一次排到 24 小时后', async () => {
+    const timers = []
     const updater = fakeUpdater()
     const { controller } = setup({
       updater,
-      setTimeout: (fn, ms) => { fired.push(ms); fn(); return { unref() {} } }
+      setTimeout: (fn, ms) => {
+        timers.push({ fn, ms })
+        return { unref() {} }
+      }
     })
     controller.start()
-    expect(fired).toEqual([STARTUP_DELAY_MS])
-    // fn 是同步调的，check 是 async —— 让微任务跑完
-    await Promise.resolve()
+    expect(timers).toHaveLength(1)
+    expect(timers[0].ms).toBe(STARTUP_DELAY_MS)
+
+    timers[0].fn()
+    await vi.waitFor(() => expect(updater.checkCalls).toBe(1))
+    await vi.waitFor(() => expect(timers.length).toBe(2))
+    expect(timers[1].ms).toBeGreaterThan(23 * 60 * 60 * 1000)
+    expect(timers[1].ms).toBeLessThanOrEqual(AUTO_CHECK_INTERVAL_MS)
     expect(updater.checkCalls).toBe(1)
+  })
+
+  it('24 小时内已自动检查过：启动后等到剩余窗口，不重复请求', () => {
+    const userData = tmpDir()
+    const nowMs = new Date('2026-10-23T12:00:00.000Z').getTime()
+    fs.writeFileSync(path.join(userData, 'update-pref.json'), JSON.stringify({
+      strategy: 'auto',
+      lastAutoCheckAt: new Date(nowMs - 60 * 60 * 1000).toISOString()
+    }))
+    const timers = []
+    const { controller, updater } = setup({
+      userData,
+      now: () => new Date(nowMs),
+      setTimeout: (fn, ms) => {
+        timers.push({ fn, ms })
+        return { unref() {} }
+      }
+    })
+    controller.start()
+    expect(timers).toHaveLength(1)
+    expect(timers[0].ms).toBe(23 * 60 * 60 * 1000)
+    expect(updater.checkCalls).toBe(0)
+  })
+
+  it('超过 24 小时：只等启动延迟，自动检查后写回 lastAutoCheckAt', async () => {
+    const userData = tmpDir()
+    const nowMs = new Date('2026-10-23T12:00:00.000Z').getTime()
+    fs.writeFileSync(path.join(userData, 'update-pref.json'), JSON.stringify({
+      strategy: 'auto',
+      lastAutoCheckAt: new Date(nowMs - AUTO_CHECK_INTERVAL_MS - 1).toISOString()
+    }))
+    const timers = []
+    const { controller, updater } = setup({
+      userData,
+      now: () => new Date(nowMs),
+      setTimeout: (fn, ms) => {
+        timers.push({ fn, ms })
+        return { unref() {} }
+      }
+    })
+    controller.start()
+    expect(timers[0].ms).toBe(STARTUP_DELAY_MS)
+    timers[0].fn()
+    await vi.waitFor(() => expect(updater.checkCalls).toBe(1))
+    const saved = JSON.parse(fs.readFileSync(path.join(userData, 'update-pref.json'), 'utf8'))
+    expect(saved.lastAutoCheckAt).toBe(new Date(nowMs).toISOString())
+  })
+
+  it('手动检查不受 24 小时窗口限制', async () => {
+    const userData = tmpDir()
+    const nowMs = new Date('2026-10-23T12:00:00.000Z').getTime()
+    fs.writeFileSync(path.join(userData, 'update-pref.json'), JSON.stringify({
+      strategy: 'auto',
+      lastAutoCheckAt: new Date(nowMs - 60 * 1000).toISOString()
+    }))
+    const { controller, updater } = setup({ userData, now: () => new Date(nowMs) })
+    const result = await controller.check({ manual: true })
+    expect(result.ok).toBe(true)
+    expect(updater.checkCalls).toBe(1)
+  })
+
+  it('网络关闭时自动检查不请求更新，但仍消耗当天窗口，不会每 10 秒重试', async () => {
+    const timers = []
+    const updater = fakeUpdater()
+    const nowMs = new Date('2026-10-23T12:00:00.000Z').getTime()
+    const { controller } = setup({
+      updater,
+      now: () => new Date(nowMs),
+      netGuard: { refuseIfOff: () => ({ ok: false, reason: 'net-off', error: '未允许联网' }) },
+      setTimeout: (fn, ms) => {
+        timers.push({ fn, ms })
+        return { unref() {} }
+      }
+    })
+    controller.start()
+    timers[0].fn()
+    await vi.waitFor(() => expect(timers.length).toBeGreaterThan(1))
+    expect(updater.checkCalls).toBe(0)
+    expect(timers[1].ms).toBe(AUTO_CHECK_INTERVAL_MS)
   })
 
   it('状态变化会推给界面（不只是存在控制器里）', () => {
