@@ -63,41 +63,57 @@
             </div>
           </template>
 
-          <!-- 批次九：三行压成一句。原先那三行里，「未登记」「认领」这两个词
-               在下面那份班级清单的按钮上本来就会写，卡面先说一遍等于让人先学一遍术语。 -->
           <p class="card-hint">
-            这里登记的班级会出现在首页和全站的班级筛选里；从学生名单带进来的班名会自动出现在这里。
+            点击班级打开档案；当前班级只从顶栏工作范围切换。
           </p>
 
-          <div class="class-banners">
-            <div v-for="c in classRows" :key="c.className" class="class-banner">
-              <div class="class-banner__main">
-                <span class="class-banner__name">{{ c.className }}</span>
-                <span v-if="!c.registered" class="class-banner__tag">未登记</span>
-              </div>
-              <span class="class-banner__count">{{ c.total }} 人</span>
-              <el-button link type="primary" size="small" @click="openClassInfo(c)">
-                {{ c.registered ? '档案' : '登记' }}
-              </el-button>
-              <el-button v-if="c.registered" link type="info" size="small" @click="unregisterClass(c.className)">
-                取消登记
-              </el-button>
+          <div class="class-grid">
+            <div v-for="c in classRows" :key="c.className" class="class-chip">
+              <button type="button" class="class-chip__main" @click="openClassInfo(c)">
+                <span class="class-chip__status" :class="{ 'is-unregistered': !c.registered }" aria-hidden="true"></span>
+                <span class="class-chip__name" :title="c.className">{{ c.className }}</span>
+                <span class="class-chip__count">{{ c.total }} 人</span>
+              </button>
+              <el-dropdown
+                v-if="c.registered"
+                trigger="click"
+                placement="bottom-end"
+                @command="command => handleClassCommand(command, c)"
+              >
+                <button type="button" class="class-chip__more" :aria-label="`${c.className}的更多操作`">
+                  <el-icon><MoreFilled /></el-icon>
+                </button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="open">打开档案</el-dropdown-item>
+                    <el-dropdown-item command="unregister" divided>取消登记</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
-            <div v-if="!classRows.length" class="class-banner class-banner--empty">
-              暂无班级，先在下面添加，或从学生名单导入。
+            <div v-if="!classRows.length" class="class-grid__empty">
+              暂无班级。可以从学生名单导入，或先添加一个空班。
             </div>
           </div>
 
-          <div class="class-add-inline">
-            <el-input
-              v-model="newClassName"
-              placeholder="班名，如 2024级计算机1班"
-              maxlength="40"
-              class="class-add__input"
-              @keyup.enter="addClass"
-            />
-            <el-button type="primary" @click="addClass">添加班级</el-button>
-          </div>
+          <el-popover v-model:visible="addClassOpen" placement="bottom-start" :width="320" trigger="click">
+            <template #reference>
+              <el-button class="class-add-button" @click="addClassOpen = !addClassOpen">添加班级</el-button>
+            </template>
+            <div class="class-add-popover">
+              <div class="class-add-popover__label">班级名称</div>
+              <el-input
+                v-model="newClassName"
+                placeholder="如 2024级计算机1班"
+                maxlength="40"
+                @keyup.enter="submitAddClass"
+              />
+              <div class="class-add-popover__actions">
+                <el-button size="small" @click="addClassOpen = false">取消</el-button>
+                <el-button size="small" type="primary" :disabled="!newClassName.trim()" @click="submitAddClass">添加</el-button>
+              </div>
+            </div>
+          </el-popover>
 
           <!-- 班级档案：备注 / 标签。成员**不在**这里维护 ——
                班级成员永远从学生实时算（见 utils/classList.js 顶部），
@@ -136,11 +152,11 @@
             </div>
           </template>
           <el-form label-width="76px" size="default" class="settings-form class-term-form">
-            <el-form-item label="当前学期">
-              <el-select v-model="settingsForm.semesterLabel" placeholder="选择学年学期" style="width: 100%">
-                <el-option v-for="opt in semesterOptions" :key="opt" :label="opt" :value="opt" />
-              </el-select>
-            </el-form-item>
+            <SettingsRow
+              label="当前学期"
+              description="由页面顶部的「工作范围」统一切换"
+              :value="settingsForm.semesterLabel || '未设置'"
+            />
             <el-form-item label="开学日期">
               <el-date-picker
                 v-model="settingsForm.semesterStart"
@@ -333,7 +349,6 @@ const {
   classTagOptions,
   openClassInfo,
   saveClassInfo,
-  semesterOptions,
   lockState,
   lockPolicy,
   saveLockPolicy,
@@ -349,6 +364,7 @@ const {
 
 const classCardEl = ref(null)
 const lockNameOpen = ref(false)
+const addClassOpen = ref(false)
 const profileMeta = computed(() => {
   const place = [settingsForm.value.school, settingsForm.value.department].filter(Boolean).join(' · ')
   const scope = [gradeText.value, classesText.value].filter(Boolean).join(' · ')
@@ -357,6 +373,16 @@ const profileMeta = computed(() => {
 const studentTotal = computed(() =>
   classRows.value.reduce((sum, c) => sum + (Number(c.total) || 0), 0)
 )
+function submitAddClass() {
+  const name = String(newClassName.value || '').trim()
+  if (!name) return
+  addClass.value()
+  if (!String(newClassName.value || '').trim()) addClassOpen.value = false
+}
+function handleClassCommand(command, row) {
+  if (command === 'open') openClassInfo.value(row)
+  if (command === 'unregister') unregisterClass.value(row.className)
+}
 function commitLockName() {
   saveLockName.value()
   lockNameOpen.value = false
@@ -493,17 +519,99 @@ async function focusClassCard() {
   border: 1px solid var(--line-2); border-radius: 12px; background: var(--card-2);
 }
 .lock-settings__title { padding: 10px 0 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .08em; color: var(--text-3); }
-.class-banners { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 10px; }
-.class-banner {
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 12px; border: 1px solid var(--line-2); border-radius: 10px;
-  background: var(--card-2); font-size: 12.5px;
+.class-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin: 6px 0 12px;
 }
-.class-banner__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.class-banner__name { color: var(--text-1); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.class-banner__tag { font-size: 11px; color: var(--warn-ink); background: var(--warn-soft); border-radius: 99px; padding: 1px 7px; }
-.class-banner__count { font-size: 12px; color: var(--text-3); white-space: nowrap; }
-.class-banner--empty { color: var(--text-3); justify-content: center; border-style: dashed; background: transparent; }
-.class-add-inline { display: flex; gap: 8px; align-items: center; }
-.class-add-inline .class-add__input { max-width: 320px; }
+.class-chip {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.class-chip:hover {
+  border-color: var(--accent-line);
+  background: var(--card);
+}
+.class-chip__main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.class-chip__status {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+}
+.class-chip__status.is-unregistered {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+.class-chip__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--fs-xs);
+  font-weight: var(--weight-sb);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.class-chip__count {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.class-chip__more {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  border: 0;
+  border-left: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+.class-chip__more:hover { color: var(--accent-ink); background: var(--accent-soft); }
+.class-grid__empty {
+  grid-column: 1 / -1;
+  padding: 18px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+.class-add-button { margin-top: 2px; }
+.class-add-popover__label {
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+.class-add-popover__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
 </style>

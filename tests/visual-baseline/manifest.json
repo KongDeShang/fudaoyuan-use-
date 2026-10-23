@@ -1,7 +1,7 @@
 {
-  "version": "2.16.2",
-  "commit": "294c4b9",
-  "capturedAt": "2026-10-22T15:29:12.129Z",
+  "version": "3.0.0",
+  "commit": "d38568a",
+  "capturedAt": "2026-10-23T04:29:07.338Z",
   "pages": [
     "home",
     "tasks",

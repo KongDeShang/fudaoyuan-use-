@@ -113,8 +113,7 @@ import { backupStateOf } from '../utils/backup'
 import { migrationBackupInfo, peekMigrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
 import { runFactoryResetSteps } from '../utils/factoryReset'
 import { readableIpcError } from '../utils/ipcError'
-import { relativeTime, TERM_OPTIONS } from '../utils/dates'
-import { termOptions } from '../utils/term'
+import { relativeTime } from '../utils/dates'
 import { APP_VERSION, LANDING_URL } from '../utils/version'
 import { LOG_RETENTION_DEFAULT, pruneLogs } from '../utils/operationLog'
 import { dataStatsOf } from '../utils/diagnosticsExport'
@@ -503,18 +502,6 @@ const storageStatus = computed(() => {
   return parts.join('；')
 })
 
-// 当前学期选项：统一取自 utils/term.js（`2025-2026学年第一学期`）。
-//
-// 这里以前按"当前年份 ±2 × 秋/春"自己造名字 —— 这是第四套学期命名，
-// 而且造出来的值和 app 其它地方（成绩、预警、学期推断）全都对不上。
-//
-// 现在按「今年」现算，而不是抄 dates.js 那份写死的表：那张表止于 2027-08-29，
-// 之后**老师连"当前学期"都选不了** —— 而课表周次、成绩按学期筛、学期推断
-// 全读这个值。表里那六个学期仍作为历史值并进来（老库里的值不该从下拉消失）。
-const semesterOptions = computed(() => termOptions({
-  extra: [...TERM_OPTIONS, store.settings?.semesterLabel]
-}))
-
 // 兼容旧版逗号字符串与新版数组
 function toArr(v) {
   if (Array.isArray(v)) return v
@@ -563,7 +550,7 @@ const classesText = computed(() => {
 // 三件事都落在一个地方：
 //   · `settings.classes`  —— 登记清单（原来只在身份表单里，全站只被侧边栏
 //     那行摘要读过，既不能新建也不能删）
-//   · `settings.classInfo` —— 每班的班主任 / 备注 / 标签
+//   · `settings.classInfo` —— 每班的备注 / 标签
 //   · 班级成员              —— **不落库**，永远从学生表实时算（同 utils/classList.js）
 //
 // 不新增持久化集合的原因见计划 D1：新增集合要同步 18 处清单 + 一次
@@ -571,11 +558,8 @@ const classesText = computed(() => {
 
 const newClassName = ref('')
 
-/** 班级行：登记清单 ∪ 学生里出现过的班名，带人数与班主任 */
-const classRows = computed(() => managedClasses(store).map(c => ({
-  ...c,
-  headTeacher: classInfoOf(store, c.className).headTeacher || ''
-})))
+/** 班级行：登记清单 ∪ 学生里出现过的班名，带实时人数。 */
+const classRows = computed(() => managedClasses(store))
 
 /** 标签的可选值：所有班级已经用过的标签 —— 同一件事别让人手打两遍 */
 const classTagOptions = computed(() => {
@@ -584,7 +568,7 @@ const classTagOptions = computed(() => {
 })
 
 /** 直接写 store.settings（不走 settingsForm，也不点保存按钮）——
- *  加一个班、补一个班主任都是**当下就生效**的小事，没有"填一半先别存"的语义。 */
+ *  加一个班、补一条班级档案都是**当下就生效**的小事。 */
 function writeSettings(patch) {
   store.settings = { ...store.settings, ...patch }
   store.markDirty('settings')
@@ -633,13 +617,12 @@ const classInfoOpen = ref(false)
 // 键用 `notes` 不是 `note`：这里就是一条备注（与 Party 那个"说明 note 并存 notes"
 // 的语义无关），单数 note 已被 enums.test.js ⑥ 那道棘轮禁掉——当初 org/graduate
 // 就是因为写了 note 而读的时候读 notes，填了不显示。
-const classInfoForm = reactive({ className: '', headTeacher: '', notes: '', tags: [] })
+const classInfoForm = reactive({ className: '', notes: '', tags: [] })
 
 function openClassInfo(row) {
   const info = classInfoOf(store, row.className)
   Object.assign(classInfoForm, {
     className: row.className,
-    headTeacher: info.headTeacher || '',
     notes: info.notes || '',
     tags: Array.isArray(info.tags) ? [...info.tags] : []
   })
@@ -650,12 +633,10 @@ function saveClassInfo() {
   const name = classInfoForm.className
   if (!name) return
   const next = classInfoPatch(store, name, {
-    headTeacher: classInfoForm.headTeacher.trim(),
     notes: classInfoForm.notes.trim(),
     tags: classInfoForm.tags
   })
-  // 顺手把"还没登记但填了档案"的班登记进来 —— 用户在这个框里填了班主任，
-  // 意思显然是他管这个班，不该还要他再去点一次「添加班级」。
+  // 打开档案就表示辅导员在管理这个班；保存后顺手完成登记，避免多一步。
   const list = toClassNameList(next.classes)
   const classes = list.includes(name) ? list : [...list, name]
   writeSettings({ classes, classInfo: next.classInfo })
@@ -1370,7 +1351,6 @@ const profilePaneCtx = reactive({
   classTagOptions,
   openClassInfo,
   saveClassInfo,
-  semesterOptions,
   lockState,
   lockPolicy,
   saveLockPolicy,

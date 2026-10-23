@@ -103,5 +103,8 @@ describe('全局工作范围', () => {
     expect(read('views/Students.vue')).toContain('useWorkspaceContext')
     expect(read('views/Scores.vue')).toContain('useWorkspaceContext')
     expect(read('views/Settings.vue')).toContain('store.settings?.semesterLabel')
+    const settingsProfile = read('components/settings/SettingsProfilePane.vue')
+    expect(settingsProfile).not.toContain('v-model="settingsForm.semesterLabel"')
+    expect(settingsProfile).toContain('由页面顶部的「工作范围」统一切换')
   })
 })

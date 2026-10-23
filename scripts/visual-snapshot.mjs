@@ -25,6 +25,10 @@ const DEV_ORIGIN = 'http://127.0.0.1:5173'
 const CUSTOM_WIDTH = Number(process.env.VISUAL_WIDTH) || 0
 const CUSTOM_HEIGHT = Number(process.env.VISUAL_HEIGHT) || 0
 const CUSTOM_SUFFIX = String(process.env.VISUAL_SUFFIX || '')
+const PAGE_FILTER = String(process.env.VISUAL_PAGES || '')
+  .split(',')
+  .map(name => name.trim())
+  .filter(Boolean)
 /**
  * 默认同时检查普通桌面与宽屏。显式传 VISUAL_WIDTH/HEIGHT 时只跑那一档，
  * 方便临时定位某个断点；正式门禁应保留两档。
@@ -41,7 +45,7 @@ const WINDOW_HEIGHT = Math.max(...VIEWPORTS.map(v => v.height))
 let CHILD = null
 let VITE = null
 
-const PAGES = [
+const ALL_PAGES = [
   // 本项目是 hash 路由（createWebHashHistory），全页加载要带 #/ 才能落到对应页面
   ['home', '/#/home', '.home-view'],
   ['tasks', '/#/tasks', '.schedule-layout'],
@@ -77,6 +81,9 @@ const PAGES = [
   ['health', '/#/health', '.health-view'],
   ['help', '/#/help', '.help-view']
 ]
+const PAGES = PAGE_FILTER.length
+  ? ALL_PAGES.filter(([name]) => PAGE_FILTER.includes(name))
+  : ALL_PAGES
 const THEMES = ['light', 'dark']
 /** 单个像素各通道允许的误差；超过它才算"这一像素变了" */
 const PIXEL_TOLERANCE = 3
@@ -451,7 +458,9 @@ async function main() {
       version: pkg.version,
       commit,
       capturedAt: new Date().toISOString(),
-      pages: PAGES.map((p) => p[0]),
+      // 定向刷新时不能把 manifest 缩成只含本轮页面；
+      // 清单描述的是完整基线集合，不是本次截图范围。
+      pages: ALL_PAGES.map((p) => p[0]),
       viewports: VIEWPORTS.map((v) => v.width + 'x' + v.height),
       themes: THEMES
     }, null, 2) + '\n')

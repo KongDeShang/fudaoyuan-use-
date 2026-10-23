@@ -126,6 +126,15 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(SEARCH_SECTIONS_BLOCK).toContain("title: '学期与摸排'")
   })
 
+  it('班级概览使用紧凑网格，工作范围只从顶栏切换', () => {
+    expect(profilePane).toContain('class-grid')
+    expect(profilePane).toContain('@click="openClassInfo(c)"')
+    expect(profilePane).toContain('class-chip__more')
+    expect(profilePane).toContain('由页面顶部的「工作范围」统一切换')
+    expect(profilePane).not.toContain('v-model="settingsForm.semesterLabel"')
+    expect(profilePane).not.toContain('headTeacher')
+  })
+
   it('搜索高亮能命中子组件里的卡片（规则不能留在 scoped 里）', () => {
     const globalStyle = settings.slice(settings.lastIndexOf('<style>'))
     expect(globalStyle).toContain('.settings-card--flash')
