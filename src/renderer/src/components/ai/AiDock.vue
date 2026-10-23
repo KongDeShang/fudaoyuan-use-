@@ -37,7 +37,7 @@
     <el-drawer
       v-model="open"
       direction="rtl"
-      :size="440"
+      :size="drawerSize"
       class="ai-drawer"
       :modal="false"
       modal-class="ai-drawer-mask"
@@ -72,6 +72,20 @@
         </div>
       </template>
 
+      <div
+        class="ai-dock__resize"
+        role="separator"
+        aria-orientation="vertical"
+        :aria-label="`调整 AI 助手宽度，当前 ${dockWidth} 像素`"
+        :aria-valuemin="DOCK_MIN_WIDTH"
+        :aria-valuemax="DOCK_MAX_WIDTH"
+        :aria-valuenow="dockWidth"
+        tabindex="0"
+        title="拖动调整宽度，双击恢复默认"
+        @pointerdown="startResize"
+        @dblclick="resetWidth"
+        @keydown="onResizeKeydown"
+      ></div>
       <AiChatPanel v-if="sessionReady" compact />
       <div v-else-if="sessionState === 'loading'" class="ai-dock__state" role="status" aria-busy="true">
         <el-icon class="is-loading" aria-hidden="true"><Loading /></el-icon>
@@ -105,6 +119,15 @@
 import { ref, computed, watch, watchEffect, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { aiDockOpenRequest } from '../../utils/ai/dockBus'
+import {
+  DOCK_DEFAULT_WIDTH,
+  DOCK_MIN_WIDTH,
+  DOCK_MAX_WIDTH,
+  clampDockWidth,
+  nextDockWidth,
+  readDockWidth,
+  writeDockWidth
+} from '../../utils/dockWidth'
 
 // 抽屉内部的会话列表/聊天面板依赖整套 chatSession；悬浮球本身不能把它们带进首屏。
 const AiChatPanel = defineAsyncComponent(() => import('./AiChatPanel.vue'))
@@ -118,10 +141,29 @@ const sessionState = ref('idle') // 'idle' | 'loading' | 'error'
 const sessionError = ref('')
 const messageCount = ref(0)
 const llmTag = ref({ type: 'info', text: '' })
+const dockWidth = ref(readDockWidth())
+const viewportWidth = ref(typeof window === 'undefined' ? 1366 : window.innerWidth)
 let stopSessionSync = () => {}
+let resizeStartX = 0
+let resizeStartWidth = DOCK_DEFAULT_WIDTH
+let resizing = false
+const onViewportResize = () => { viewportWidth.value = window.innerWidth }
 const route = useRoute()
 
 const onAiPage = computed(() => route.path === '/ai')
+const drawerSize = computed(() => {
+  const width = clampDockWidth(dockWidth.value)
+  if (viewportWidth.value < 760) {
+    return `${Math.max(280, Math.min(Math.round(viewportWidth.value * 0.92), width))}px`
+  }
+  return `${width}px`
+})
+
+watch(dockWidth, (width) => {
+  const safe = clampDockWidth(width)
+  if (safe !== width) dockWidth.value = safe
+  else writeDockWidth(safe)
+})
 
 // 走进 `/ai` 页时把抽屉收起来。不这么做的话，抽屉是 teleport 到 body 的，
 // 换路由不会关它 —— 用户会在整页助手旁边再多一个左半边一样的抽屉，
@@ -203,6 +245,41 @@ function focusInput() {
   document.querySelector('.ai-drawer textarea')?.focus()
 }
 
+function startResize (event) {
+  if (event.button !== 0 || viewportWidth.value < 760) return
+  event.preventDefault()
+  resizing = true
+  resizeStartX = event.clientX
+  resizeStartWidth = dockWidth.value
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+  window.addEventListener('pointermove', onResizeMove)
+  window.addEventListener('pointerup', stopResize, { once: true })
+}
+
+function onResizeMove (event) {
+  if (!resizing) return
+  dockWidth.value = clampDockWidth(resizeStartWidth + resizeStartX - event.clientX)
+}
+
+function stopResize () {
+  resizing = false
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  window.removeEventListener('pointermove', onResizeMove)
+}
+
+function resetWidth () {
+  dockWidth.value = DOCK_DEFAULT_WIDTH
+}
+
+function onResizeKeydown (event) {
+  const next = nextDockWidth(dockWidth.value, event.key)
+  if (next === dockWidth.value && !['Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  dockWidth.value = next
+}
+
 function onKeydown(e) {
   const hit = ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'j' || e.key === 'J'))
     || (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'k' || e.key === 'K'))
@@ -215,8 +292,11 @@ function onKeydown(e) {
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => window.addEventListener('resize', onViewportResize))
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', onViewportResize)
+  stopResize()
   stopSessionSync()
 })
 </script>
@@ -238,6 +318,34 @@ onBeforeUnmount(() => {
    默认 `nowrap` 时挤不下就直接顶出去（徽标被裁掉半截），所以让它换行，
    并靠右对齐 —— 换行后的第二行仍然贴着右边，看起来还是"这一组按钮"。 */
 .ai-drawer__tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.ai-dock__resize {
+  position: absolute;
+  z-index: 8;
+  inset: 0 auto 0 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ai-dock__resize::after {
+  content: "";
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  left: 3px;
+  width: 2px;
+  border-radius: var(--r-pill);
+  background: var(--accent-line);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.ai-dock__resize:hover::after,
+.ai-dock__resize:focus-visible::after {
+  opacity: 1;
+}
+.ai-dock__resize:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .ai-dock__state {
   flex: 1;
   display: flex;
@@ -252,13 +360,16 @@ onBeforeUnmount(() => {
 .ai-dock__state--error { color: var(--danger-ink, #b33431); }
 .ai-dock__state-title { font-weight: 600; }
 .ai-dock__state-desc { font-size: 12.5px; color: var(--text-3, #888); }
+@media (max-width: 759px) {
+  .ai-dock__resize { display: none; }
+}
 </style>
 
 <style>
 /* 抽屉把 body 的留白去掉，让面板自己撑满 —— scoped 到不了 el-drawer 的
    内部节点（它 append 到 body），所以这一段不加 scoped。选择器带上 .ai-drawer
    这个自有类名，避免殃及其它抽屉。 */
-.ai-drawer .el-drawer__body { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.ai-drawer .el-drawer__body { position: relative; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 .ai-drawer .el-drawer__header { margin-bottom: 0; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 
 /* 透明拦截层：不着色（页面要能读），但仍然吃点击（页面按钮不该被误触）。
