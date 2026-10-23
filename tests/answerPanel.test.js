@@ -21,6 +21,7 @@ import { makeStore } from './fixtures/aiStore.js'
  */
 
 const PANEL = '../src/renderer/src/components/ai/AiChatPanel.vue'
+const CHART = '../src/renderer/src/components/ai/AiAnswerChart.vue'
 const SESSION = '../src/renderer/src/utils/ai/chatSession.js'
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const PANEL_SRC = read(PANEL)
@@ -104,17 +105,19 @@ describe('① 面板：正文逐行分档，读的是 shown', () => {
 
 describe('② 卡片：抑制正文那一行的依据，界面真的画出来了', () => {
   it('名次 / 样本量 / 度量名三样都在模板里（少画一样，正文就少一行信息）', () => {
-    expect(TPL).toContain('class="ans-card__rank"')
-    expect(TPL).toContain('class="ans-card__meta"')
+    const chart = read(CHART)
+    expect(chart).toContain('hasRank')
+    expect(chart).toContain('row.rank')
+    expect(chart).toContain('row.meta')
     expect(TPL).toContain('class="ans-card__metric"')
-    // 名次与样本量是按**行**画的；度量名按卡片
-    expect(TPL).toMatch(/v-if="r\.rank != null"/)
-    expect(TPL).toMatch(/v-if="r\.meta"/)
+    // 名次与样本量随数据表保留；度量名按卡片
+    expect(chart).toMatch(/v-if="hasRank"/)
+    expect(chart).toMatch(/v-if="row\.meta"/)
     expect(TPL).toMatch(/v-if="c\.metric"/)
   })
 
   it('卡片标题可以被藏，度量名**不跟着藏**（藏了就是让界面对不上自己的话）', () => {
-    const head = TPL.slice(TPL.indexOf('ans-card__head'), TPL.indexOf('ans-card__bars'))
+    const head = TPL.slice(TPL.indexOf('ans-card__head'), TPL.indexOf('<AiAnswerChart'))
     expect(head).toMatch(/v-if="showCardTitle\(msg\)"/)
     const metric = /<span v-if="c\.metric"/.exec(head)
     expect(metric, '度量名没了？').toBeTruthy()
@@ -124,10 +127,11 @@ describe('② 卡片：抑制正文那一行的依据，界面真的画出来了
     expect(titleDiv[0]).not.toContain('ans-card__metric')
   })
 
-  it('名次列由**卡片**定（整列加出来的），不是逐行判 —— 逐行判会让同一张卡错位', () => {
-    expect(TPL).toContain(':class="barClass(c)"')
-    expect(PANEL_SRC).toMatch(/function barClass \(c\) \{/)
-    expect(rule(PANEL_SRC, '.ans-card__bars--rank')).toContain('grid-template-columns')
+  it('名次与样本量在图表的可展开数据表中仍完整可读', () => {
+    const chart = read(CHART)
+    expect(chart).toContain('<summary>查看数据</summary>')
+    expect(chart).toContain('<th v-if="hasRank">名次</th>')
+    expect(chart).toContain('{{ row.rank ?? \'-\' }}')
   })
 
   it('卡片里数字是最重的一档：14px/700/最深字色，名字让到次一档', () => {

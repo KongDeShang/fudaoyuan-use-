@@ -260,41 +260,13 @@
                   <span v-if="c.metric" class="ans-card__metric">{{ c.metric }}</span>
                 </div>
 
-                <div v-if="c.kind === 'bars'" class="ans-card__bars" :class="barClass(c)">
-                  <div v-for="(r, ri) in bubbleBars(c)" :key="ri" class="ans-card__row">
-                    <!-- 名次列。排名卡片才画（`renderRank` 逐行带了 `rank`）；
-                        `answerLayout` 正是靠"卡片画了名次"才敢把正文里那个
-                        `1. ` 一起省掉 —— 少画一列，屏幕上就会少一个名次。 -->
-                    <span v-if="r.rank != null" class="ans-card__rank">{{ r.rank }}</span>
-                    <span class="ans-card__label" :title="r.label">
-                      <span class="ans-card__name">{{ r.label }}</span>
-                      <!-- 样本量（「3 个班」）。同样是抑制正文那一行的前提条件之一。 -->
-                      <span v-if="r.meta" class="ans-card__meta">{{ r.meta }}</span>
-                    </span>
-                    <span class="ans-card__track">
-                      <span class="ans-card__fill" :style="{ width: barWidth(bubbleBars(c), r.value) }" />
-                    </span>
-                    <span class="ans-card__num">{{ r.text }}</span>
-                  </div>
-                </div>
-
-                <div v-else-if="c.kind === 'trend'" class="ans-card__cols">
-                  <div v-for="(p, pi) in bubblePoints(c)" :key="pi" class="ans-card__col">
-                    <span
-                      class="ans-card__colbar"
-                      :style="{ height: colHeight(bubblePoints(c), p.value) }"
-                      :title="p.label + ' ' + p.text"
-                    />
-                    <span class="ans-card__collabel">{{ shortLabel(p.label) }}</span>
-                  </div>
-                </div>
-
+                <AiAnswerChart v-if="c.kind === 'bars' || c.kind === 'trend'" :card="c" />
                 <!-- 模块导出的完整 CSV：正文里只有 6 行预览，剩下的几百行在报告页。
                      气泡里**不画**那份 CSV（几十万字符会把消息区拖死），
                      但要说清"去哪看、有多少行"—— 只留一张空卡片等于没说。 -->
                 <div v-else-if="c.kind === 'csv'" class="ans-card__csv">
                   <span class="ans-card__csv-rows">完整 CSV · {{ c.rows }} 行</span>
-                  <span class="ans-card__csv-hint">点下面的「导出报告页」，在浏览器里整段复制到表格软件</span>
+                  <span class="ans-card__csv-hint">完整内容保留在本次回答中，可用下方复制动作取出</span>
                 </div>
 
                 <div v-if="c.delta" class="ans-card__delta">{{ c.delta }}</div>
@@ -508,15 +480,8 @@
                     {{ r.label }}
                   </el-dropdown-item>
                   <el-dropdown-item
-                    v-if="wantsReport(msg)"
-                    :divided="panelRefs(msg).length > 0"
-                    command="report"
-                  >
-                    <el-icon><Document /></el-icon> 查看完整报告
-                  </el-dropdown-item>
-                  <el-dropdown-item
                     v-if="rollbackable(msg)"
-                    :divided="wantsReport(msg) || panelRefs(msg).length > 0"
+                    :divided="panelRefs(msg).length > 0"
                     command="rollback"
                   >
                     <el-icon><Back /></el-icon> 回滚到此
@@ -621,17 +586,15 @@ import {
   waitPhase, busySince, llmState, liveThinking, liveAnswer, liveProgress,
   sendMessage, quickAsk, sendLens, copyAnswer, initSession, refreshModelPresence,
   confirmWriteProposal, cancelWriteProposal, rollbackWriteProposal, writePending,
-  stopGenerating, materializeReportCards, rollbackTo, continueMessage, openSession,
+  stopGenerating, rollbackTo, continueMessage, openSession,
   setAiContext
 } from '../../utils/ai/chatSession'
 import { waitingStatus } from '../../utils/ai/waitingStatus'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { quickAsksFor, DEFAULT_QUICK_ASKS, QUICK_ASK_LIMIT } from '../../utils/ai/pageContext'
 import { buildProactiveSuggestions, dismissSuggestion } from '../../utils/ai/proactiveSuggest'
-import { shapeLenses, bubbleBars, bubblePoints, bubbleNote } from '../../utils/ai/answerShape'
+import { shapeLenses, bubbleNote } from '../../utils/ai/answerShape'
 import { splitNumbers, cardTitleRedundant, hasDetail } from '../../utils/ai/answerLayout'
-import { buildHtmlReport, wantsReport } from '../../utils/ai/htmlReport'
-import { openReportNative } from '../../utils/ebridge'
 import { useTierStore } from '../../features/tierStore'
 // 批次 8：开场「上次聊到」与常问记忆外显
 import { loadSessions } from '../../utils/ai/conversation'
@@ -639,6 +602,7 @@ import { readMemory, forget, writeMemory } from '../../utils/ai/memory'
 // 推理过程面板（第 3 期收尾）：已抽成独立组件 —— 它只认一个 prop，
 // 于是能**不带任何 mock** 挂起来测（AiChatPanel 自己要拖进路由/store/element-plus 一大串）
 import AgentTracePanel from './AgentTracePanel.vue'
+import AiAnswerChart from './AiAnswerChart.vue'
 // 演示模式脱敏（第 6 期）：报告页是「离开界面」的出口之一
 import { demoNamesOf, maskTextForDemo, maskStringsForDemo } from '../../utils/demoMask'
 import { useWorkspaceContext } from '../../utils/workspaceContext'
@@ -888,47 +852,6 @@ function goRef(r) {
   if (!r) return
   if (r.studentId) { store.openGlobalProfile(String(r.studentId), r.section || ''); return }
   if (r.route) router.push(r.query ? { path: r.route, query: r.query } : r.route)
-}
-
-/* ── 卡片柱子的长度（3c-2）──────────────────────────────────────
- * 一律**从 0 起算**，不做"从最小值起算"的放大：两个班 79.2 / 80 分画出来
- * 几乎一样长，这是实话 —— 那 0.8 分本来就该看着一样长，差值是文字在说。
- * 为了一根好看的柱子把 32.8 倍差距画出来，是在用一个正确数字做一张骗人的图。
- * 最小 3% 是为了让"很小但不为零"的柱子还看得见（0 就是 0，不给柱）。
- */
-function maxValue (list) {
-  const nums = (list || []).map(x => x.value).filter(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
-  return nums.length ? Math.max(...nums) : 0
-}
-function barWidth (rows, value) {
-  const max = maxValue(rows)
-  if (!max || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '0%'
-  return Math.max(3, Math.min(100, Math.round(value / max * 100))) + '%'
-}
-function colHeight (points, value) {
-  const max = maxValue(points)
-  if (!max || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '0%'
-  return Math.max(4, Math.min(100, Math.round(value / max * 100))) + '%'
-}
-/**
- * 柱状行的列模板（批次八）。**名次列是整列加出来的**，只有排名卡片有，
- * 所以只能写在容器上、按卡片定，不能按行判 —— `display: contents` 下
- * 同一张卡的每一行共用同一套列，一行带名次一行不带就会错位。
- * 判据取第一行：`renderRank` 要么逐行都带 `rank`，要么一行都不带。
- */
-function barClass (c) {
-  const rows = bubbleBars(c)
-  return rows.length && rows[0].rank != null ? 'ans-card__bars--rank' : ''
-}
-
-/** 轴上只留够认年月的部分：2026-10 → 10 月，2026-10-03 → 10-03，别把一列挤成一团 */
-function shortLabel (label) {
-  const s = String(label || '')
-  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
-  if (m) return `${Number(m[2])}-${m[3]}`
-  m = /^(\d{4})-(\d{2})$/.exec(s)
-  if (m) return `${Number(m[2])}月`
-  return s.length > 6 ? s.slice(-6) : s
 }
 
 /**
@@ -1357,7 +1280,6 @@ function rollbackable(msg) {
 function hasAnswerMenu(msg) {
   if (!msg) return false
   return panelRefs(msg).length > 0 ||
-    wantsReport(msg) ||
     rollbackable(msg) ||
     !!msg.error ||
     !!msg.truncated
@@ -1374,8 +1296,7 @@ function onToolCommand(cmd, msg) {
     goRef(cmd.ref)
     return
   }
-  if (cmd === 'report') openReport(msg)
-  else if (cmd === 'rollback') rollback(msg)
+  if (cmd === 'rollback') rollback(msg)
   else if (cmd === 'retry') retryMessage(msg)
   else if (cmd === 'continue') continueMessage(msg)
 }
@@ -1390,64 +1311,6 @@ function onScroll() {
   atBottom.value = el.scrollTop + el.clientHeight >= el.scrollHeight - 48
 }
 
-/* ── HTML 报告页（模块 2）──────────────────────────────────────
- * 把这条回答渲染成完整 HTML，再打开给人看。
- *
- * 两条路，桌面端优先走主进程：
- *   ① Electron（打包后的真实场景）：`report:open` 落盘到 userData/reports 后
- *      交给系统默认浏览器。**这条是唯一在包里能通的路** —— 主进程的
- *      setWindowOpenHandler 只放行 http/https/mailto，原来那句
- *      `window.open(blobUrl)` 会被 deny，退回 <a target=_blank> 也一样被拦，
- *      于是"导出报告页"在交付的包里点了完全没反应。落盘还额外换来可存档、
- *      可转发、链接不会因 revoke 失效。
- *   ② 浏览器 dev / web 模式：没有 IPC 通道，仍走 Blob URL（那条路在浏览器里是好的）。
- *      Blob URL 延时回收：新窗口可能还在加载，立刻 revoke 会让它白屏。 */
-async function openReport (msg) {
-  const question = msg.question || msg.content || ''
-  // 演示模式（第 6 期）：把名册里的姓名交给报告页，让它把正文与卡片里的姓名打掉。
-  // 报告是要打印/存档/发出去的东西 —— 录屏时点「查看完整报告」就带出明文，
-  // 是这个开关存在的理由之一。
-  const html = buildHtmlReport({
-    demoNames: demoNamesOf(store),
-    question,
-    authority: msg.authority,
-    // 模块导出的卡片只记了模块 id：CSV 正文在**这一刻**按当前数据现生成
-    // （见 chatSession.materializeReportCards）。
-    cards: materializeReportCards(msg.cards),
-    refs: msg.refs,
-    // 引擎抽到的视角决定报告按哪种版式摆（排名/对比/分布/时间线）。
-    // 不传也不会画错（matchShape 返回 null 时走逐卡渲染），但用户点开报告
-    // 是想看"那次排名的样子"，而不只是一张没摆过的大图。
-    shapeMode: msg.shapeMode,
-    time: msg.time
-  })
-
-  const native = await openReportNative({ html, name: question })
-  if (native.ok) {
-    ElMessage.success('报告已用浏览器打开')
-    return
-  }
-  if (native.reason !== 'no-electron') {
-    // 已经落到盘上但打不开时，路径要告诉用户，否则他以为报告丢了
-    ElMessage.error(native.error || '导出报告失败')
-    if (native.path) ElMessage.info(`报告已保存到：${native.path}`)
-    return
-  }
-
-  const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const w = window.open(url, '_blank')
-  if (!w) {
-    const a = document.createElement('a')
-    a.href = url
-    a.target = '_blank'
-    a.rel = 'noopener'
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-  }
-  setTimeout(() => URL.revokeObjectURL(url), 60000)
-}
 </script>
 
 <style scoped>

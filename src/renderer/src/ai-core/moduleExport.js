@@ -142,7 +142,7 @@ export function buildModuleExport (store, opts) {
   const lines = [`${spec.title} · 模块导出（本机数据算出）`]
   lines.push(`共 ${r.rows} 条记录，CSV 已生成：`)
   const preview = r.csv.split('\n').slice(0, 6).join('\n')
-  lines.push('```csv\n' + preview + (r.rows > 5 ? `\n…（共 ${r.rows} 行，完整内容见「查看完整报告」）` : '') + '\n```')
+  lines.push('```csv\n' + preview + (r.rows > 5 ? `\n…（共 ${r.rows} 行，完整内容可直接从本次回答复制）` : '') + '\n```')
   lines.push('完整 CSV 在「导出报告页」里（浏览器中可整段复制到表格软件）。')
   return { lines, refs: [], cards: [csvCard(id, spec.title, r.rows)], narratable: true }
 }

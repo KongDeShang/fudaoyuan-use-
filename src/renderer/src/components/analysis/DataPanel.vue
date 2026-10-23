@@ -24,16 +24,7 @@
 
       <!-- 对比条形（纯 CSS，零依赖） -->
       <div v-if="bars.length" class="dp-bars">
-        <div v-for="b in bars" :key="b.label" class="dp-bar-row">
-          <span class="dp-bar-row__name" :title="b.label">{{ b.label }}</span>
-          <div class="dp-bar-row__track">
-            <div
-              class="dp-bar-row__fill"
-              :style="{ width: pct(b.value) + '%', background: b.color || 'var(--el-color-primary)' }"
-            />
-          </div>
-          <span class="dp-bar-row__value">{{ b.valueText }}</span>
-        </div>
+        <AiAnswerChart v-if="open" :card="chartCard" />
         <div v-if="barLegend" class="dp-bar-legend">{{ barLegend }}</div>
       </div>
 
@@ -52,6 +43,7 @@
  * 默认折叠成一行标题 + 摘要 tag，点开才展开 —— 不占业务区首屏。
  */
 import { ref, computed } from 'vue'
+import AiAnswerChart from '../ai/AiAnswerChart.vue'
 
 const props = defineProps({
   title: { type: String, default: '数据分析' },
@@ -63,18 +55,16 @@ const props = defineProps({
 
 const open = ref(false)
 
-const maxValue = computed(() => {
-  let m = 0
-  for (const b of props.bars) {
-    const v = Number(b.value) || 0
-    if (v > m) m = v
-  }
-  return m || 1
-})
+const chartCard = computed(() => ({
+  kind: 'bars',
+  title: props.title,
+  rows: props.bars.map(bar => ({
+    label: bar.label,
+    value: Number(bar.value) || 0,
+    text: bar.valueText || String(bar.value ?? '')
+  }))
+}))
 
-function pct (v) {
-  return Math.max(0, Math.min(100, ((Number(v) || 0) / maxValue.value) * 100))
-}
 </script>
 
 <style scoped>
