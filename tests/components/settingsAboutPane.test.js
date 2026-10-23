@@ -24,7 +24,7 @@ function makeCtx() {
       talks: [],
       dbReady: true
     },
-    appVersion: '3.0.0',
+    appVersion: '3.1.0',
     isElectronMode: true,
     licenseBadgeClass: '',
     licenseBadgeText: '标准版 · 已激活',
@@ -39,7 +39,7 @@ function makeCtx() {
     licenseActivating: false,
     submitLicense: vi.fn(),
     updateS: {
-      currentVersion: '3.0.0',
+      currentVersion: '3.1.0',
       status: 'up-to-date',
       strategy: 'auto',
       available: null

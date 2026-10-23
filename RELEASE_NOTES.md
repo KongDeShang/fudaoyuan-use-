@@ -1,29 +1,31 @@
-# 辅导员工作平台 v3.0.0 发布说明
+# 辅导员工作平台 v3.1.0 发布说明
 
-- 版本：3.0.0
-- 构建时间：2026/10/23 11:22:28
+- 版本：3.1.0
+- 构建时间：2026/10/23 13:22:14
 
 ## 安装包
-- 不含模型：edu-workbench-3.0.0-setup.exe（约 204MB）
+- 不含模型：edu-workbench-3.1.0-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 班级卡改为紧凑档案夹，学生卡统一为身份卡；学生页默认名单并保留档案卡片视图
-- 学生状态、关注和画像筛选收进统一入口，已选条件可逐个移除或一键清空
-- 心理摸排默认按高危/观察/一般分层；考勤新增周异常热力图；谈话页优先显示逾期与待回访学生
-- AI 抽屉支持 420–720px 拖拽调宽，记住宽度并支持键盘微调、双击恢复默认
-- AI 长回答直接留在聊天正文，删除独立完整报告入口；回答中的柱状图和趋势图改为可交互图表，附文字结论和数据表
-- 待办完成、工作范围切换和 AI 回答增加克制的状态反馈，并完整尊重“减少动态效果”设置
-- 统一浮层阴影、动态数字对齐和班级身份色 token，清理未使用的 GSAP 依赖
-- 本轮不改变现有业务字段和数据口径，升级后原数据继续可用
+- 设置页改为六栏单列结构：资料、安全、AI、数据、关于、重置，栏目内标题不再重复
+- 班级概览改为紧凑网格；当前班级和学期只从顶栏工作范围切换
+- 界面锁收成一个状态行和一个管理弹窗，锁定策略、修改 PIN、关闭与找回码同处完成
+- 数据栏新增批量导入入口和存储明细抽屉；缓存、诊断支持安全分项清理
+- 反馈合并为一个完整入口，可填写问题或建议并导出离线反馈包
+- 恢复出厂会清除业务数据、设置、模型、备份、附件、日志和界面锁，同时保留授权、试用台账、更新源和外部备份
+- 自动更新改为每 24 小时最多检查一次并后台下载，安装始终由用户确认
+- 设置变更写入操作日志；搜索可以直接检查更新、备份、打开数据目录、修改 PIN 等常用动作
+- 安全与 AI 栏目支持带影响预览的恢复默认；全量 E2E、键盘、缩放和深浅色视觉回归通过
+- 不改变现有业务字段和数据口径，升级后原数据继续可用
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v3.0.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-3.0.0-setup.exe release/latest.yml release/edu-workbench-3.0.0-setup.exe.blockmap \
+gh release create v3.1.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-3.1.0-setup.exe release/latest.yml release/edu-workbench-3.1.0-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 

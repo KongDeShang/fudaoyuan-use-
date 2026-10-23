@@ -9,13 +9,13 @@
     <div class="family-editor__count">
       <span class="family-editor__count-label">家庭人数</span>
       <el-input-number
-        v-model="data.count"
+        :model-value="countValue"
         :min="0"
         :max="30"
         :controls="false"
         placeholder="含本人"
         style="width: 110px"
-        @change="sync"
+        @update:model-value="setCount"
       />
       <span class="family-editor__count-hint">含本人</span>
     </div>
@@ -73,7 +73,7 @@
  * 组件内部持有一份深拷贝副本，编辑时逐次 emit 新对象给父级；
  * 不直接改父级对象，避免「编辑一半取消」污染原学生数据。
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 
 const ROLES = ['父亲', '母亲', '哥哥', '姐姐', '妹妹', '弟弟', '爷爷', '奶奶', '外公', '外婆', '监护人', '其他']
@@ -95,6 +95,22 @@ function normalize(v) {
 }
 
 const data = ref(normalize(props.modelValue))
+
+/**
+ * 空字符串在业务数据里表示“没填”，但 ElInputNumber 只接受 number / null。
+ * 直接在组件里做一层适配，避免把 '' 塞进数字输入触发运行时 prop 警告。
+ */
+const countValue = computed(() => {
+  const raw = data.value.count
+  if (raw === '' || raw == null) return undefined
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : undefined
+})
+
+function setCount(value) {
+  data.value.count = value == null ? '' : value
+  sync()
+}
 
 /**
  * 自己 emit 出去的那个对象。
