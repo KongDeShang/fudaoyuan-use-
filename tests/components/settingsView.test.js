@@ -70,6 +70,14 @@ describe('Settings 页面壳', () => {
     expect(w.find('.settings-tab.is-active').text()).toContain('安全')
     expect(w.find('.settings-tabs__indicator').attributes('style')).toContain('translateX(100%)')
 
+    const securityTabButton = w.findAll('.settings-tab').find(tab => tab.text().includes('安全'))
+    await securityTabButton.trigger('keydown', { key: 'End' })
+    await w.vm.$nextTick()
+    expect(w.find('.settings-tab.is-active').text()).toContain('重置')
+    await w.find('.settings-tab.is-active').trigger('keydown', { key: 'Home' })
+    await w.vm.$nextTick()
+    expect(w.find('.settings-tab.is-active').text()).toContain('资料')
+
     await search.setValue('')
     await w.vm.$nextTick()
     expect(w.find('.settings-search__results').exists()).toBe(false)
