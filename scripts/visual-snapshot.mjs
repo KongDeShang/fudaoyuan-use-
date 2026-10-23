@@ -24,12 +24,13 @@ const UPDATE = process.argv.includes('--update')
 const DEV_ORIGIN = 'http://127.0.0.1:5173'
 const CUSTOM_WIDTH = Number(process.env.VISUAL_WIDTH) || 0
 const CUSTOM_HEIGHT = Number(process.env.VISUAL_HEIGHT) || 0
+const CUSTOM_SUFFIX = String(process.env.VISUAL_SUFFIX || '')
 /**
  * 默认同时检查普通桌面与宽屏。显式传 VISUAL_WIDTH/HEIGHT 时只跑那一档，
  * 方便临时定位某个断点；正式门禁应保留两档。
  */
 const VIEWPORTS = CUSTOM_WIDTH && CUSTOM_HEIGHT
-  ? [{ width: CUSTOM_WIDTH, height: CUSTOM_HEIGHT, suffix: '' }]
+  ? [{ width: CUSTOM_WIDTH, height: CUSTOM_HEIGHT, suffix: CUSTOM_SUFFIX }]
   : [
       { width: 1366, height: 960, suffix: '' },
       { width: 1920, height: 1080, suffix: '-wide' }
