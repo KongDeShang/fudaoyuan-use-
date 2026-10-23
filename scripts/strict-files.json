@@ -101,7 +101,6 @@
   "src/renderer/src/utils/echartsSlim.js",
   "src/renderer/src/utils/factoryReset.js",
   "src/renderer/src/utils/feeds/autoCheck.js",
-  "src/renderer/src/utils/feeds/notice.js",
   "src/renderer/src/utils/floatingLayer.js",
   "src/renderer/src/utils/focusLevel.js",
   "src/renderer/src/utils/formReset.js",

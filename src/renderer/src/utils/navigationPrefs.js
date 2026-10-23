@@ -91,7 +91,10 @@ export function groupMenusForSidebar(groups, settings) {
   const originalRank = new Map(originalItems.map((item, i) => [cleanPath(item?.path), i]))
   const decoratedGroups = (groups || []).map(group => ({
     ...group,
-    items: (group.items || []).map(item => decorateItem(item, prefs))
+    // sidebarHidden：只从侧栏拿掉，命令面板/Alt+数字/标题仍由 getMenus 提供。
+    items: (group.items || [])
+      .filter(item => !item?.sidebarHidden)
+      .map(item => decorateItem(item, prefs))
   }))
   const decoratedItems = flattenMenuGroups(decoratedGroups)
   const picked = new Set()

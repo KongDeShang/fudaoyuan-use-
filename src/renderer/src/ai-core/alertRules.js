@@ -230,7 +230,7 @@ export const DEFAULT_RULES = [
     severity: 'info',
     category: 'activity',
     // 数据缺口桶（J3）：这是"还没录数据"，不是"学生有风险"——导入名单即命中 N 条。
-    // 首页计数把它与风险分开显示，通知铃铛也不收（见 notifyCenter.scanNotifications）。
+    // 首页计数把它与风险分开显示；v3.1.1 起通知铃铛已移除。
     bucket: 'gap',
     enabled: true,
     threshold: 60,

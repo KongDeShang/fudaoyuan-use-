@@ -105,11 +105,24 @@
 
 /* ===== 导航分组 ===== */
 .nav-groups {
-  flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 8px;
+  flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 8px; position: relative;
 }
 .nav-groups::-webkit-scrollbar { width: 3px; }
 .nav-groups::-webkit-scrollbar-track { background: transparent; }
 .nav-groups::-webkit-scrollbar-thumb { background: var(--sidebar-text-3); border-radius: 99px; }
+
+/* 滑动选中指示：一个 pill 跟着当前项走；top/height 由 AppSidebar 量出来 */
+.nav-active-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--sidebar-active-bar, var(--accent));
+  z-index: 1;
+  pointer-events: none;
+  transition: transform .18s var(--ease), height .18s var(--ease), opacity .18s var(--ease);
+}
 
 .nav-group-title {
   font-size: 11px; font-weight: 600;
@@ -176,30 +189,13 @@
   font-weight: 600;
 }
 
-/* ---- 活跃指示条容器 ---- */
-.nav-active-track {
-  position: absolute; left: 0; top: 0; bottom: 0;
-  width: 3px; overflow: hidden; border-radius: 0 2px 2px 0;
-}
-
-/* ---- 活跃指示条（一次性进入动画） ---- */
-.nav-active-bar {
-  position: absolute; inset: 15% 0;
-  border-radius: 0 3px 3px 0;
-  background: var(--sidebar-active-bar, var(--accent));
-  animation: active-bar-enter 0.3s var(--ease, cubic-bezier(.32,.72,0,1));
-}
-@keyframes active-bar-enter {
-  0%   { transform: scaleY(0); opacity: 0; }
-  100% { transform: scaleY(1); opacity: 1; }
-}
-
 /* ---- 图标 ---- */
 .nav-icon-wrap {
   display: flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; flex-shrink: 0;
-  transition: color .16s ease;
+  transition: color .16s ease, transform .14s var(--ease);
 }
+.nav-item:hover .nav-icon-wrap { transform: scale(1.06); }
 
 .nav-label {
   flex: 1;
@@ -265,9 +261,23 @@
   background: var(--sidebar-hover, rgba(255,255,255,.08));
   color: var(--sidebar-text);
 }
-.aside-tool-btn__label { white-space: nowrap; }
+.aside-tool-btn .el-icon { transition: transform .16s var(--ease); }
+.aside-tool-btn:hover .el-icon { transform: rotate(8deg); }
+.aside-tool-btn.is-active {
+  color: var(--accent);
+  background: var(--accent-soft, rgba(31,79,122,.09));
+}
+.aside-tool-btn.is-active::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: translateY(13px);
+}
+.aside-tool-btn { position: relative; }
 .collapsed .aside-tool-btn { padding: 0; }
-.collapsed .aside-tool-btn__label { display: none; }
 
 .collapse-btn {
   display: flex; align-items: center; justify-content: center;

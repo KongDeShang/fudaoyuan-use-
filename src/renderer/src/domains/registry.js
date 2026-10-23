@@ -28,6 +28,9 @@ const domains = []
  *   与"把视图从 domain 摘出去、手写进 router/index.js"的区别：那样做这个域
  *   就不再算一个域了（`domainAt()`、政策分类、快捷键表都找不到它），
  *   而这里只是不占侧边栏那一行 —— 路由、Alt+9、通知中心跳转全都照旧。
+ * @param {boolean} [def.sidebarHidden=false] - **只不进侧栏，命令面板/标题/快捷键仍能找到**
+ *   适合"侧栏已经有更自然入口"的页面（例如设置：侧栏底部齿轮）。
+ *   与 hidden 的区别：hidden 之后 getMenus 不再返回它，命令面板也搜不到。
  * @param {string} [def.featureFlag] - 这个模块整页属于哪一档（评审 0.8）。填了之后：
  *   ① 它下面的路由自动带上 `meta.featureFlag`，路由守卫据此拦截；
  *   ② 侧边栏/命令面板在当前档位不够时**不列出**这个入口（点了又被弹回来更困惑）。
@@ -96,7 +99,8 @@ export function getMenus({ allow } = {}) {
       icon: d.icon,
       badge: d.badge ? d.badge() : null,
       pin: false,
-      featureFlag: d.featureFlag || null
+      featureFlag: d.featureFlag || null,
+      sidebarHidden: d.sidebarHidden === true
     })
   }
   // 因档位被滤空的组不能留：那会渲染成一个只有标题的栏。

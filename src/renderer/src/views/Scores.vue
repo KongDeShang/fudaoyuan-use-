@@ -84,7 +84,7 @@
                 <div class="score-stat"><span class="score-stat__value">{{ pct(classAcademicStats.passRate) }}</span><span class="score-stat__label">及格率</span></div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+                <el-table v-if="classAcademicRanks.length" :data="classAcademicRanks" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openScoreDetail">
                   <el-table-column label="排名" width="70">
                     <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
                   </el-table-column>
@@ -116,7 +116,7 @@
                 </div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+                <el-table v-if="academicMajorRows.length" :data="academicMajorRows" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openScoreDetail">
                   <el-table-column label="排名" width="70">
                     <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
                   </el-table-column>
@@ -166,7 +166,7 @@
                 <div class="score-stat"><span class="score-stat__value">{{ classZongceStats.maxTotal }}</span><span class="score-stat__label">最高分</span></div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="classZongceRanks.length" :data="classZongceRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
+                <el-table v-if="classZongceRanks.length" :data="classZongceRanks" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openZongceDetail">
                   <el-table-column label="排名" width="70">
                     <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
                   </el-table-column>
@@ -193,7 +193,7 @@
                 </div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="zongceMajorRows.length" :data="zongceMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openZongceDetail">
+                <el-table v-if="zongceMajorRows.length" :data="zongceMajorRows" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openZongceDetail">
                   <el-table-column label="排名" width="70">
                     <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
                   </el-table-column>
@@ -246,7 +246,7 @@
                 </div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="classGpaRanks.length" :data="classGpaRanks" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+                <el-table v-if="classGpaRanks.length" :data="classGpaRanks" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openScoreDetail">
                   <el-table-column label="排名" width="70">
                     <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
                   </el-table-column>
@@ -272,7 +272,7 @@
                 </div>
               </div>
               <el-card shadow="never">
-                <el-table v-if="gpaMajorRows.length" :data="gpaMajorRows" stripe style="width: 100%" max-height="560" row-class-name="clickable-row" @row-click="openScoreDetail">
+                <el-table v-if="gpaMajorRows.length" :data="gpaMajorRows" stripe style="width: 100%" :max-height="scoreRankMaxHeight" row-class-name="clickable-row" @row-click="openScoreDetail">
                   <el-table-column label="排名" width="70">
                     <template #default="{ row }"><span class="rank-badge" :class="{ 'rank-badge--top': row.rank <= 3 }">{{ row.rank }}</span></template>
                   </el-table-column>
@@ -398,7 +398,7 @@
 
 <script setup>
 defineOptions({ name: 'Scores' })
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
@@ -475,6 +475,20 @@ watch(
   tab => { if (tab !== 'course') view.value = 'class' }
 )
 const examEditorRef = ref(null)
+
+/**
+ * 排名表高度跟随视口，而不是写死 560：
+ * 900px 屏下 560 只露 8 行，下面留一大块空白；1024×768 更短。
+ * 360 是下限（保证至少几行），760 是上限（避免超长表格吃掉整页）。
+ */
+const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 900)
+function syncViewportHeight() { viewportHeight.value = window.innerHeight }
+onMounted(() => {
+  syncViewportHeight()
+  window.addEventListener('resize', syncViewportHeight)
+})
+onBeforeUnmount(() => window.removeEventListener('resize', syncViewportHeight))
+const scoreRankMaxHeight = computed(() => Math.max(360, Math.min(760, viewportHeight.value - 280)))
 
 const majorList = computed(() => [...new Set(store.students.map(s => s.major).filter(Boolean))].sort())
 

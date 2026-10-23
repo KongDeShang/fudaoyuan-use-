@@ -1,0 +1,54 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * v3.1.1 UI 修补的静态守卫。
+ *
+ * 只钉“结构性事实”，不钉像素：
+ *   · 设置只从侧栏拿掉，domain 仍注册；
+ *   · 谈话页班级条在优先跟进之前；
+ *   · 成绩排名表不再写死 560；
+ *   · 顶栏没有铃铛/通知弹层；
+ *   · 反馈不再有“问题反馈/优化建议”radio，且有截图区。
+ */
+
+const src = (path) => readFileSync(fileURLToPath(new URL('../../src/renderer/src/' + path, import.meta.url)), 'utf8')
+
+describe('v3.1.1 UI 修补静态守卫', () => {
+  it('设置域标记 sidebarHidden，侧栏不再重复一行设置', () => {
+    expect(src('domains/settings/domain.js')).toContain('sidebarHidden: true')
+  })
+
+  it('谈话页按班级条在优先跟进之前', () => {
+    const talks = src('views/Talks.vue')
+    const strip = talks.indexOf('talk-class-strip')
+    const board = talks.indexOf('talk-followup-board')
+    expect(strip).toBeGreaterThan(-1)
+    expect(board).toBeGreaterThan(-1)
+    expect(strip).toBeLessThan(board)
+  })
+
+  it('成绩排名表不再写死 max-height=560', () => {
+    const scores = src('views/Scores.vue')
+    // 排名表（带 clickable-row 的 6 张）不再写死；详情抽屉那张可保留 560
+    expect(scores).not.toContain('max-height="560" row-class-name="clickable-row"')
+    expect(scores).toContain('scoreRankMaxHeight')
+    expect((scores.match(/:max-height="scoreRankMaxHeight"/g) || []).length).toBeGreaterThanOrEqual(6)
+  })
+
+  it('顶栏没有通知铃铛/弹层', () => {
+    const header = src('components/layout/AppHeader.vue')
+    expect(header).not.toContain('notify-panel')
+    expect(header).not.toContain('<Bell')
+    expect(header).not.toContain('notifyCenter')
+  })
+
+  it('反馈合并为单表单，并提供截图区', () => {
+    const about = src('components/settings/SettingsAboutPane.vue')
+    expect(about).not.toContain('feedbackKind')
+    expect(about).not.toContain('feedback-kind')
+    expect(about).toContain('feedback-shots')
+    expect(about).toContain('screenshots: [...feedbackScreenshots.value]')
+  })
+})

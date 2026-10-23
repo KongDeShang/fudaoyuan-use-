@@ -103,6 +103,43 @@
       </div>
     </div>
 
+    <!-- 按班级浏览：放在优先跟进上方，压成一行横向班级条；
+         不再铺一屏大卡片，优先跟进的人始终在首屏可见。 -->
+    <section v-if="classGroups.length" class="talk-class-strip" aria-label="按班级浏览">
+      <div class="talk-class-strip__head">
+        <span class="talk-class-strip__title">按班级浏览</span>
+        <span class="talk-class-strip__hint">点班级查看该班学生</span>
+      </div>
+      <div class="talk-class-strip__list">
+        <button
+          v-for="g in classGroups"
+          :key="g.className"
+          class="talk-class-chip"
+          :class="{ 'is-active': ui.filterClass === g.className }"
+          type="button"
+          @click="openClass(g.className)"
+        >
+          <span class="talk-class-chip__name">{{ g.className }}</span>
+          <span class="talk-class-chip__meta">{{ g.students.length }} 人 · {{ g.records.length }} 次</span>
+        </button>
+      </div>
+    </section>
+    <!-- 两种"空"分开说：一条都没有，与"筛掉了"。上面那排统计与 StatScopeTag 也
+         都归零了，三个信号说的是同一件事，文案不能反而说成"暂无谈话记录"——
+         那会让人以为记录没了（或者又去新增一条重复的）。 -->
+    <EmptyState
+      v-else
+      icon="ChatDotRound"
+      :title="hasFilter ? '没有符合筛选条件的谈话记录' : '暂无谈话记录'"
+      :description="hasFilter ? '清掉筛选条件，或换个日期区间看看' : '点击上方按钮新增谈话记录'"
+      :guide="hasFilter ? [] : ['谈话记录支持从「学生档案」导入历史数据', '也可以点下面的按钮手动新增第一条', '记录会自动算入学生的近期动态与预警']"
+    >
+      <template #action>
+        <el-button v-if="hasFilter" @click="clearFilters">清除筛选</el-button>
+        <el-button type="primary" @click="openAdd">新增谈话</el-button>
+      </template>
+    </EmptyState>
+
     <section v-if="followupRows.length" class="talk-followup-board">
       <div class="talk-followup-board__head">
         <div>
@@ -132,43 +169,6 @@
         </StudentIdentityCard>
       </div>
     </section>
-
-    <!-- 班级卡片 -->
-    <div v-if="classGroups.length" class="talk-groups-wrap">
-      <div class="talk-groups-title">按班级浏览</div>
-      <div class="talk-groups">
-      <div
-        v-for="g in classGroups"
-        :key="g.className"
-        class="talk-card"
-        v-activate @click="openClass(g.className)"
-      >
-        <div class="talk-card__head">
-          <span class="talk-card__name">{{ g.className }}</span>
-        </div>
-        <div class="talk-card__stats">
-          <span class="talk-card__stat">谈话 {{ g.records.length }} 次</span>
-          <span class="talk-card__stat">学生 {{ g.students.length }} 人</span>
-        </div>
-        <div class="talk-card__last">最近谈话 {{ g.lastDate }}</div>
-      </div>
-      </div>
-    </div>
-    <!-- 两种"空"分开说：一条都没有，与"筛掉了"。上面那排统计与 StatScopeTag 也
-         都归零了，三个信号说的是同一件事，文案不能反而说成"暂无谈话记录"——
-         那会让人以为记录没了（或者又去新增一条重复的）。 -->
-    <EmptyState
-      v-else
-      icon="ChatDotRound"
-      :title="hasFilter ? '没有符合筛选条件的谈话记录' : '暂无谈话记录'"
-      :description="hasFilter ? '清掉筛选条件，或换个日期区间看看' : '点击上方按钮新增谈话记录'"
-      :guide="hasFilter ? [] : ['谈话记录支持从「学生档案」导入历史数据', '也可以点下面的按钮手动新增第一条', '记录会自动算入学生的近期动态与预警']"
-    >
-      <template #action>
-        <el-button v-if="hasFilter" @click="clearFilters">清除筛选</el-button>
-        <el-button type="primary" @click="openAdd">新增谈话</el-button>
-      </template>
-    </EmptyState>
 
     <!-- 班级抽屉：学生列表 -->
     <el-drawer v-model="classDrawer" :title="classDrawerName" size="420px">
@@ -687,23 +687,52 @@ async function confirmDelete(talk) {
   gap: 8px;
   justify-content: start;
 }
-.talk-groups-wrap { margin-top: 16px; }
-.talk-groups-title {
+.talk-class-strip { margin: 2px 0 14px; }
+.talk-class-strip__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   margin-bottom: 8px;
-  color: var(--text-3);
+}
+.talk-class-strip__title {
+  color: var(--text-2);
   font-size: 12.5px;
   font-weight: 600;
 }
-
-/* 班级卡片 */
-.talk-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.talk-card { padding: 14px 16px; background: var(--card, #fff); border: 1px solid var(--line, #e5e3de); border-radius: var(--r-lg, 12px); cursor: pointer; transition: box-shadow .15s, border-color .15s; }
-.talk-card:hover { box-shadow: 0 6px 18px rgba(0,0,0,.07); border-color: var(--accent, #6B8AFF); }
-.talk-card__head { display: flex; align-items: center; justify-content: space-between; }
-.talk-card__name { font-size: 15px; font-weight: 700; color: var(--text-1); }
-.talk-card__stats { display: flex; gap: 12px; margin-top: 10px; }
-.talk-card__stat { font-size: 12px; color: var(--text-2); background: var(--card-2, #f6f5f2); padding: 3px 10px; border-radius: 999px; }
-.talk-card__last { margin-top: 10px; font-size: 12px; color: var(--text-mute); }
+.talk-class-strip__hint { color: var(--text-mute); font-size: 11.5px; }
+.talk-class-strip__list {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+.talk-class-chip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 8px);
+  background: var(--card, #fff);
+  color: var(--text-1);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: border-color .14s var(--ease), background .14s var(--ease);
+}
+.talk-class-chip:hover {
+  border-color: var(--accent-line, var(--accent));
+  background: var(--accent-soft);
+}
+.talk-class-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.talk-class-chip__name { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.talk-class-chip__meta { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
 
 /* 班级抽屉学生列表 */
 .talk-student-list { display: flex; flex-direction: column; gap: 6px; }

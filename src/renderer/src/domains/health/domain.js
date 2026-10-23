@@ -14,7 +14,7 @@ import { registerDomain } from '../registry'
  *
  * `hidden` 只表示"不占侧边栏那一行"，三条既有入口因此**一个都不用改**：
  *   · Alt+9（App.vue 的快捷键表末位 '/health'）
- *   · 通知中心「数据体检发现 N 类缺口」点进来（notifyCenter → AppHeader 的 router.push）
+ *   · 设置-数据里的「数据体检」面板；首页「数据缺口」行
  *   · AI 问答里的「数据体检」意图（出文字报告，不跳页）
  */
 registerDomain({

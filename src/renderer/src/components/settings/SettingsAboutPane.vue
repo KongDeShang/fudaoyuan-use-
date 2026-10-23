@@ -67,12 +67,10 @@
       class="feedback-dialog"
     >
       <div class="feedback-dialog__body">
-        <p class="feedback-intro">说清楚发生了什么即可。不要填写学生真实姓名、学号、成绩或谈话内容。</p>
-
-        <el-radio-group v-model="feedbackKind" class="feedback-kind" aria-label="反馈类型">
-          <el-radio-button value="问题反馈">问题反馈</el-radio-button>
-          <el-radio-button value="优化建议">优化建议</el-radio-button>
-        </el-radio-group>
+        <p class="feedback-intro">
+          问题反馈与优化建议都写在这里：说清楚发生了什么，或你希望改哪里。
+          不要填写学生真实姓名、学号、成绩或谈话内容。
+        </p>
 
         <div class="feedback-field">
           <div class="feedback-field__head">
@@ -86,10 +84,44 @@
             maxlength="1000"
             show-word-limit
             aria-label="反馈内容"
-            :placeholder="feedbackKind === '问题反馈'
-              ? '什么时候、在哪个页面、点了什么、出现了什么'
-              : '你希望改哪里、现在为什么不顺手、期望变成什么样'"
+            placeholder="遇到什么问题 / 想改成什么样：什么时候、在哪个页面、点了什么、期望怎样"
           />
+        </div>
+
+        <div class="feedback-shots" @dragover.prevent @drop.prevent="onDropScreenshots">
+          <div class="feedback-shots__head">
+            <span>截图（选填）</span>
+            <span>{{ feedbackScreenshots.length }} / {{ MAX_SCREENSHOTS }}</span>
+          </div>
+          <div class="feedback-shots__grid">
+            <figure v-for="(src, i) in feedbackScreenshots" :key="i" class="feedback-shot">
+              <img :src="src" :alt="`截图 ${i + 1}`" />
+              <button
+                type="button"
+                class="feedback-shot__remove"
+                :aria-label="`移除截图 ${i + 1}`"
+                @click="removeScreenshot(i)"
+              >×</button>
+            </figure>
+            <button
+              v-if="feedbackScreenshots.length < MAX_SCREENSHOTS"
+              type="button"
+              class="feedback-shot-add"
+              @click="pickScreenshots"
+            >
+              <el-icon><Plus /></el-icon>
+              <span>添加截图</span>
+            </button>
+          </div>
+          <input
+            ref="shotsInput"
+            class="feedback-shots__input"
+            type="file"
+            accept="image/*"
+            multiple
+            @change="onScreenshotInput"
+          />
+          <p>最多 {{ MAX_SCREENSHOTS }} 张、单张 3MB；不要截到学生姓名、学号、成绩或谈话内容。</p>
         </div>
 
         <div class="feedback-contact">
@@ -199,6 +231,7 @@ import { copyText } from '../../ai/session/helpers'
 import { relativeTime } from '../../utils/dates'
 import { buildDiagnosticsPayload } from '../../utils/diagnosticsExport'
 import { exportDiagnosticPackage, openPath } from '../../utils/ebridge'
+import { MAX_SCREENSHOTS, canAddScreenshot } from '../../utils/feedback'
 import SettingsRow from './SettingsRow.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
@@ -206,11 +239,12 @@ const route = useRoute()
 const DEVELOPER_WECHAT = 'KDS18808748782'
 const DEVELOPER_EMAIL = '3081554731@qq.com'
 const feedbackOpen = ref(false)
-const feedbackKind = ref('问题反馈')
 const feedbackText = ref('')
 const feedbackEmail = ref('')
 const feedbackWechat = ref('')
 const feedbackIncludeDiagnostics = ref(true)
+const feedbackScreenshots = ref([])
+const shotsInput = ref(null)
 const feedbackBusy = ref(false)
 
 const {
@@ -268,6 +302,85 @@ async function copyContact(value, label) {
   else ElMessage.error('复制失败，请手动选择')
 }
 
+function pickScreenshots() {
+  shotsInput.value?.click()
+}
+
+function onScreenshotInput(event) {
+  const files = [...(event.target?.files || [])]
+  if (event.target) event.target.value = ''
+  void addScreenshots(files)
+}
+
+function onDropScreenshots(event) {
+  const files = [...(event.dataTransfer?.files || [])]
+  void addScreenshots(files)
+}
+
+function removeScreenshot(index) {
+  feedbackScreenshots.value.splice(index, 1)
+}
+
+async function addScreenshots(files) {
+  for (const file of files) {
+    const check = canAddScreenshot(file, feedbackScreenshots.value)
+    if (!check.ok) {
+      ElMessage.warning(check.error)
+      continue
+    }
+    try {
+      feedbackScreenshots.value.push(await compressScreenshot(file))
+    } catch (error) {
+      ElMessage.error(`截图读取失败：${error?.message || error}`)
+    }
+  }
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('图片格式无法识别'))
+    img.src = src
+  })
+}
+
+/**
+ * 小图原样保留；大图压到最长边 1600px / JPEG 0.85。
+ * 反馈包里图片是 base64，不压的话 5 张手机截图就能把包撑到几十 MB。
+ * canvas 不可用（测试环境）时直接回退原图，不能让“附截图”变成必失败。
+ */
+async function compressScreenshot(file) {
+  const original = await readAsDataUrl(file)
+  if (file.size <= 600 * 1024) return original
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return original
+  try {
+    const img = await loadImage(original)
+    const maxEdge = 1600
+    const edge = Math.max(img.naturalWidth || img.width || 1, img.naturalHeight || img.height || 1)
+    const scale = Math.min(1, maxEdge / edge)
+    if (scale >= 1) return original
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale))
+    canvas.height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale))
+    const context = canvas.getContext('2d')
+    if (!context) return original
+    context.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.85)
+  } catch (_) {
+    return original
+  }
+}
+
 async function copyFeedback() {
   if (!feedbackText.value.trim()) {
     ElMessage.warning('先写下需要反馈的内容')
@@ -287,12 +400,13 @@ function feedbackSummary() {
     feedbackWechat.value.trim() ? `微信：${feedbackWechat.value.trim()}` : ''
   ].filter(Boolean)
   return [
-    `【${feedbackKind.value}】`,
+    '【问题反馈与优化建议】',
     feedbackText.value.trim(),
     '',
     `应用版本：v${props.ctx.appVersion}`,
     `当前页面：${route.path}`,
     `诊断信息：${feedbackIncludeDiagnostics.value ? '包含' : '不包含'}`,
+    `截图：${feedbackScreenshots.value.length} 张`,
     ...contact
   ].join('\n')
 }
@@ -311,7 +425,8 @@ async function exportFeedback() {
       activated: props.ctx.licenseActivated === true,
       feedback: {
         text: feedbackSummary(),
-        includeDiagnostics: feedbackIncludeDiagnostics.value
+        includeDiagnostics: feedbackIncludeDiagnostics.value,
+        screenshots: [...feedbackScreenshots.value]
       }
     })
     const result = await exportDiagnosticPackage(payload)
@@ -325,6 +440,7 @@ async function exportFeedback() {
     feedbackText.value = ''
     feedbackEmail.value = ''
     feedbackWechat.value = ''
+    feedbackScreenshots.value = []
   } catch (error) {
     ElMessage.error(`导出失败：${error?.message || error}`)
   } finally {
@@ -400,7 +516,68 @@ onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAc
 .update-history__row time { color: var(--text-mute); white-space: nowrap; }
 .feedback-dialog__body { display: flex; flex-direction: column; gap: 14px; }
 .feedback-intro { margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.65; }
-.feedback-kind { align-self: flex-start; }
+.feedback-shots {
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+}
+.feedback-shots__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--weight-md);
+}
+.feedback-shots__head span:last-child { color: var(--text-mute); font-weight: var(--weight-rg); }
+.feedback-shots__grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.feedback-shot {
+  position: relative;
+  width: 88px;
+  height: 66px;
+  margin: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--card-2);
+}
+.feedback-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.feedback-shot__remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .55);
+  color: var(--el-color-white);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.feedback-shot-add {
+  width: 88px;
+  height: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.feedback-shot-add:hover { border-color: var(--accent); color: var(--accent); }
+.feedback-shots__input { display: none; }
+.feedback-shots p { margin: 8px 0 0; color: var(--text-mute); font-size: 11.5px; line-height: 1.5; }
 .feedback-field {
   padding: 12px;
   border: 1px solid var(--line-2);

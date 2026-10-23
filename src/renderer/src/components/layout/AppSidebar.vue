@@ -46,7 +46,14 @@
     </transition>
 
     <!-- 分组导航 -->
-    <nav class="nav-groups">
+    <nav ref="navGroupsRef" class="nav-groups">
+      <!-- 滑动选中指示：一个 pill 跟着当前项走，而不是每项各闪一下背景 -->
+      <div
+        v-if="activePill"
+        class="nav-active-pill"
+        :style="{ transform: `translateY(${activePill.top}px)`, height: `${activePill.height}px` }"
+        aria-hidden="true"
+      />
       <template v-for="(group) in visibleGroups" :key="group.name">
         <!-- 分组标题（可折叠） -->
         <div
@@ -84,10 +91,7 @@
               @mouseenter="hoveredItem = item.path"
               @mouseleave="hoveredItem = ''"
             >
-              <!-- 活跃指示条 -->
-              <div class="nav-active-track">
-                <div v-if="route.path === item.path" class="nav-active-bar" />
-              </div>
+              <!-- 活跃指示条已抽成 nav-groups 顶部的滑动 pill -->
               <div class="nav-icon-wrap">
                 <el-icon :size="18"><component :is="item.icon" /></el-icon>
               </div>
@@ -124,13 +128,13 @@
     <div class="aside-footer">
       <button
         class="aside-tool-btn"
+        :class="{ 'is-active': route.path === '/settings' }"
         type="button"
         aria-label="设置"
         title="设置（模型、备份、外观）"
         @click="go('/settings')"
       >
-        <el-icon :size="16" aria-hidden="true"><Setting /></el-icon>
-        <span v-show="!collapsed" class="aside-tool-btn__label">设置</span>
+        <el-icon :size="18" aria-hidden="true"><Setting /></el-icon>
       </button>
       <button
         class="collapse-btn"
@@ -163,7 +167,7 @@
  * 样式不在这里：.app-aside / .nav-item / .collapsed .nav-item 这些是全局的，
  * 见 styles/layout.css 顶部关于"为什么不能 scoped"的说明。
  */
-import { ref, computed, watch, nextTick, onMounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMenus } from '../../domains/registry'
 import { visibleByTier } from '../../features/useFeature'
@@ -190,6 +194,55 @@ const navQuery = ref('')
 const sidebarView = useViewState('appSidebar', { collapsedGroups: [] })
 const hoveredItem = ref('')
 const appVersion = ref(APP_VERSION)
+const navGroupsRef = ref(null)
+/** 当前活动项的滑动指示：top/height 相对 .nav-groups 内容区 */
+const activePill = ref(null)
+let pillRaf = 0
+let pillTimer = null
+
+function syncActivePill() {
+  const nav = navGroupsRef.value
+  if (!nav) {
+    activePill.value = null
+    return
+  }
+  const active = nav.querySelector('.nav-item.active')
+  if (!active || !active.offsetHeight) {
+    activePill.value = null
+    return
+  }
+  const navRect = nav.getBoundingClientRect()
+  const rect = active.getBoundingClientRect()
+  activePill.value = {
+    top: Math.round(rect.top - navRect.top + nav.scrollTop),
+    height: Math.round(rect.height)
+  }
+}
+
+function schedulePill() {
+  if (typeof window === 'undefined') return
+  if (typeof requestAnimationFrame !== 'function') {
+    syncActivePill()
+    return
+  }
+  cancelAnimationFrame(pillRaf)
+  pillRaf = requestAnimationFrame(() => {
+    syncActivePill()
+    // TransitionExpand 高度动画约 200ms；结束后再量一次，避免 pill 停在中间
+    clearTimeout(pillTimer)
+    pillTimer = setTimeout(syncActivePill, 260)
+  })
+}
+
+onMounted(() => {
+  schedulePill()
+  window.addEventListener('resize', schedulePill)
+})
+onBeforeUnmount(() => {
+  cancelAnimationFrame(pillRaf)
+  clearTimeout(pillTimer)
+  window.removeEventListener('resize', schedulePill)
+})
 
 onMounted(async () => {
   appVersion.value = await getAppVersion()
@@ -264,6 +317,13 @@ watch(() => route.path, (path) => {
   if (!currentGroup) return
   sidebarView.collapsedGroups = ensureGroupExpanded(sidebarView.collapsedGroups, currentGroup.name)
 })
+
+// 路由/搜索/折叠/分组展开都会改变活动项位置；量一次 pill，动画交给 CSS。
+watch(
+  () => [route.path, navQuery.value, collapsed.value, sidebarView.collapsedGroups],
+  schedulePill,
+  { deep: true }
+)
 
 // 分组可能随档位或注册变化而消失；持久化里留下旧名字会让设置越来越脏。
 watch(visibleGroupNames, (names) => {

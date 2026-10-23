@@ -66,13 +66,11 @@ describe('模板里的图标名都得是 @element-plus/icons-vue 真有的', () 
     expect([...new Set(detail)]).toEqual([])
   })
 
-  it('未读圆点不再依赖图标名（改成自己画的点了）', () => {
+  it('顶栏不再有通知铃铛/未读圆点', () => {
     const header = stripComments(readFileSync(`${ROOT}components/layout/AppHeader.vue`, 'utf8'))
-    expect(header).toContain('class="notify-item__dot"')
-    expect(header).not.toMatch(/<el-icon[^>]*notify-item__dot/)
-    // 点得有大小，不然 span 是 0×0 看不见
-    const css = header.slice(header.indexOf('.notify-item__dot'))
-    expect(css.slice(0, 200)).toMatch(/width:\s*8px/)
-    expect(css.slice(0, 200)).toMatch(/border-radius:\s*50%/)
+    // v3.1.1：铃铛、通知弹层、未读圆点一起移除；预警回首页工作台。
+    expect(header).not.toContain('notify-item__dot')
+    expect(header).not.toContain('notify-panel')
+    expect(header).not.toContain('<Bell')
   })
 })

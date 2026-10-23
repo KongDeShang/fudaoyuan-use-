@@ -213,11 +213,9 @@ import { rememberScrollPosition, scrollPositionFor } from './utils/scrollMemory'
 import AsyncLayer from './components/AsyncLayer.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
-import { scanNotifications, desktopNotify } from './utils/notifyCenter'
 import { createFeedAutoCheck } from './utils/feeds/autoCheck'
 import { refreshNetState, startNetWatch, netEnabled, ensureNet } from './utils/netAccess'
 import { FAIL_ALERT_STREAK, failAdvice } from './utils/feeds/runCheck'
-import { pushFeedNotice } from './utils/feeds/notice'
 import { snapshotAlertTrend } from './utils/alertTrend'
 import { migratePhotoAssets } from './utils/photoStore'
 import { toDateStr } from './utils/dates'
@@ -286,13 +284,6 @@ const feedAutoCheck = createFeedAutoCheck({
    */
   onSummary(summary, reason) {
     if (reason === 'manual') return
-
-    // 铃铛里记一条（批次八 · 10c）。这一条**与"人现在在哪一页"无关**：
-    // 它是一份日志，用户十分钟后回到首页才需要知道刚才发生了什么，
-    // 而下面那两句提示是"当场"说的话。两者判据不同，所以不写在同一个 if 里。
-    if (summary.added > 0) {
-      pushFeedNotice((summary.results || []).flatMap(r => r.added || []))
-    }
 
     if (route.path === '/feeds') return
     if (summary.added > 0) {
@@ -587,11 +578,10 @@ onMounted(async () => {
   // 自动采集（批次八 · 10b）：必须在 initStore **之后** —— 至少要先知道
   // 有没有开着自动检查的源，才知道该不该把主进程那个钟武装起来。
   feedAutoCheck.start()
-  // P8：启动扫描一次通知（预警命中 / 数据体检），本次新增的弹桌面通知
+  // P8：启动快照一次预警趋势（首页“较上月”用）；通知铃铛已在 v3.1.1 移除
   try {
-    scanNotifications(store).forEach(n => desktopNotify(n.title, n.body))
     snapshotAlertTrend(store)
-  } catch (_) { /* 通知扫描失败不阻塞启动 */ }
+  } catch (_) { /* 快照失败不阻塞启动 */ }
 })
 
 // P13：全局快捷键 —— ? 或 Ctrl+/ 打开快捷键帮助
@@ -702,7 +692,7 @@ function onGlobalKeydown (e) {
   }
 }
 
-// P8：业务数据变化后节流重扫通知（学生/谈话/成绩/预警等任一集合变更都会触发）
+// P8：业务数据变化后节流刷新预警趋势（学生/谈话/成绩/预警等任一集合变更都会触发）
 //
 // 盯的是 store 的 `dataRevision` 而不是 `store.$state`。原来的写法是
 // `watch(() => store.$state, cb, { deep: true })`：deep 让 Vue 递归遍历
@@ -712,6 +702,8 @@ function onGlobalKeydown (e) {
 // dataRevision 由 store 的 markDirty 递增，而 markDirty 是数据写入的唯一漏斗
 // （见 appStore 里那段说明）。用它当信号，依赖注册是 O(1) 的一次数字读取，
 // 触发时机与原来等价。
+//
+// v3.1.1：通知铃铛/桌面通知已移除，这里只保留趋势快照。
 let rescanTimer = null
 watch(
   () => store.dataRevision,
@@ -719,7 +711,6 @@ watch(
     clearTimeout(rescanTimer)
     rescanTimer = setTimeout(() => {
       try {
-        scanNotifications(store).forEach(n => desktopNotify(n.title, n.body))
         snapshotAlertTrend(store)
       } catch (_) { /* 同上 */ }
     }, 4000)
@@ -730,7 +721,6 @@ watch(
 // 要跟着新的一天走 —— 否则挂托盘过夜后，界面停在昨天的数字上（用户实测）。
 watch(todayTick, () => {
   try {
-    scanNotifications(store).forEach(n => desktopNotify(n.title, n.body))
     snapshotAlertTrend(store)
   } catch (_) { /* 与 dataRevision 那条同一纪律：失败不阻塞界面 */ }
 })

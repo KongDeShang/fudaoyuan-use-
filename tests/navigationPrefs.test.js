@@ -44,6 +44,26 @@ describe('侧边栏导航偏好：只认真实置顶，不自动抽取最近访�
     expect(pathsOf(groups)).toEqual(['/scores', '/home', '/tasks', '/students'])
   })
 
+  it('sidebarHidden 只从侧栏移除，命令面板与快捷键仍保留', () => {
+    const groups = [
+      ...baseGroups,
+      {
+        name: '系统',
+        items: [
+          { path: '/settings', label: '设置', icon: 'Setting', sidebarHidden: true },
+          { path: '/logs', label: '操作日志', icon: 'List' }
+        ]
+      }
+    ]
+
+    const sidebar = groupMenusForSidebar(groups, {})
+    expect(pathsOf(sidebar)).not.toContain('/settings')
+    expect(pathsOf(sidebar)).toContain('/logs')
+    // 命令面板/Alt+数字读的是不筛 sidebarHidden 的那一份
+    expect(flattenMenusByNavigationPreference(groups, {}).map(i => i.path)).toContain('/settings')
+    expect(navigationShortcutItems(groups, {}, 6).map(i => i.path)).toContain('/settings')
+  })
+
   it('取消置顶后入口回到 registry 原分组，顺序不被最近访问改写', () => {
     const groups = groupMenusForSidebar(baseGroups, {
       navPinnedRoutes: [],
