@@ -16,7 +16,7 @@ describe('批量导入中心接线', () => {
     expect(view).toContain('import-search')
   })
 
-  it('从 main 注册，路由保留但不占侧栏，设置里不再重复放入口', () => {
+  it('从 main 注册，路由保留但不占侧栏，设置数据栏提供统一入口', () => {
     const domain = read('domains/import-center/domain.js')
     expect(domain).toContain("id: 'import-center'")
     expect(domain).toContain("label: '批量导入'")
@@ -26,8 +26,8 @@ describe('批量导入中心接线', () => {
     const main = read('main.js')
     expect(main).toContain("import './domains/import-center/domain'")
     const settings = read('components/settings/SettingsDataPane.vue')
-    expect(settings).not.toContain('批量导入中心')
-    expect(settings).not.toContain("router.push('/import-center')")
+    expect(settings).toContain('id="sec-import"')
+    expect(settings).toContain("router.push('/import-center')")
   })
 
   it('各业务页接的是自己的 collection', () => {

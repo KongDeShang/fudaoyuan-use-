@@ -46,7 +46,7 @@
 
   <el-card id="sec-support" shadow="never" class="settings-card">
     <template #header>
-      <div class="card-head"><span class="card-title">支持</span></div>
+      <div class="card-head"><span class="card-title">反馈</span></div>
     </template>
 
     <div class="about-row">
@@ -68,26 +68,34 @@
       </div>
     </div>
 
-    <div class="about-row about-row--danger">
-      <div class="about-row__main">
-        <span class="about-row__title">恢复出厂设置</span>
-        <span class="about-row__meta">清空本机全部学生与记录；操作不可撤销，请先备份到文件</span>
-      </div>
-      <el-button type="danger" plain size="small" @click="factoryReset">恢复出厂设置</el-button>
-    </div>
-  </el-card>
-
-  <el-card id="sec-guide" shadow="never" class="settings-card">
-    <template #header>
-      <div class="card-head"><span class="card-title">使用指南</span></div>
-    </template>
     <div class="about-row">
       <div class="about-row__main">
-        <span class="about-row__title">第一次导入、记谈话、备份换机、模型下载与 AI 提问</span>
-        <span class="about-row__meta">按场景给出步骤，不在这里重复设置项说明</span>
+        <span class="about-row__title">反馈与建议</span>
+        <span class="about-row__meta">问题、功能建议或数据异常；导出前可查看随附信息</span>
       </div>
-      <el-button size="small" @click="router.push('/help')"><el-icon><QuestionFilled /></el-icon> 打开指南</el-button>
+      <el-button type="primary" size="small" @click="feedbackOpen = true">打开反馈</el-button>
     </div>
+
+    <el-dialog v-model="feedbackOpen" title="反馈" width="640px" append-to-body>
+      <p class="feedback-tip">请勿填写学生真实姓名、学号、成绩或谈话内容。诊断信息只包含版本、环境和脱敏日志。</p>
+      <el-radio-group v-model="feedbackKind" size="small" class="feedback-kind">
+        <el-radio-button value="问题反馈">问题反馈</el-radio-button>
+        <el-radio-button value="优化建议">优化建议</el-radio-button>
+      </el-radio-group>
+      <el-input
+        v-model="feedbackText"
+        type="textarea"
+        :rows="8"
+        maxlength="1000"
+        show-word-limit
+        :placeholder="feedbackKind === '问题反馈' ? '什么时候、在哪个页面、点了什么、出现了什么' : '你希望改哪里、现在为什么不顺手、期望变成什么样'"
+      />
+      <div class="feedback-actions">
+        <el-button @click="copyFeedback">复制反馈内容</el-button>
+        <el-button @click="exportDiagnosticsInfo">导出诊断信息</el-button>
+        <el-button type="primary" @click="copyFeedback">复制并关闭</el-button>
+      </div>
+    </el-dialog>
   </el-card>
 
   <el-card id="sec-update" shadow="never" class="settings-card">
@@ -112,12 +120,24 @@
         @click="checkUpdateNow"
       >检查更新</el-button>
     </div>
+    <div class="about-row">
+      <div class="about-row__main">
+        <span class="about-row__title">自动检查并下载</span>
+        <span class="about-row__meta">{{ strategyHint || '每 24 小时最多检查一次；安装始终由你确认' }}</span>
+      </div>
+      <el-switch
+        :model-value="updateS.strategy === 'auto'"
+        :loading="strategyBusy"
+        aria-label="自动检查并下载更新"
+        @change="(value) => changeStrategy(value ? 'auto' : 'notify')"
+      />
+    </div>
     <el-alert v-if="updateErrorText" :title="updateErrorText" type="error" :closable="false" show-icon class="update-error" />
   </el-card>
 
   <el-card id="sec-details" shadow="never" class="settings-card">
     <template #header>
-      <div class="card-head"><span class="card-title">详情</span></div>
+    <div class="card-head"><span class="card-title">关于本程序</span></div>
     </template>
     <div class="detail-row">
       <span>版本</span>
@@ -131,15 +151,16 @@
 </template>
 
 <script setup>
-import { toRefs } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, toRefs } from 'vue'
 import { ElMessage } from 'element-plus'
 import { copyText } from '../../ai/session/helpers'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
-const router = useRouter()
 const DEVELOPER_WECHAT = 'KDS18808748782'
 const DEVELOPER_EMAIL = '3081554731@qq.com'
+const feedbackOpen = ref(false)
+const feedbackKind = ref('问题反馈')
+const feedbackText = ref('')
 
 const {
   appVersion,
@@ -161,16 +182,32 @@ const {
   checkUpdateNow,
   updateBusy,
   updateErrorText,
+  strategyBusy,
+  strategyHint,
+  changeStrategy,
   advancedUnlocked,
   tapVersion,
-  exportDiagnosticsInfo,
-  factoryReset
+  exportDiagnosticsInfo
 } = toRefs(props.ctx)
 
 async function copyContact(value, label) {
   const ok = await copyText(value)
   if (ok) ElMessage.success(label + '已复制')
   else ElMessage.error('复制失败，请手动选择')
+}
+
+async function copyFeedback() {
+  if (!feedbackText.value.trim()) {
+    ElMessage.warning('先写下需要反馈的内容')
+    return
+  }
+  const text = `【${feedbackKind.value}】\n${feedbackText.value.trim()}\n\n版本：v${props.ctx.appVersion}\n方式：${props.ctx.isElectronMode ? '桌面端' : '网页预览'}`
+  if (!(await copyText(text))) {
+    ElMessage.error('复制失败，请手动选择')
+    return
+  }
+  ElMessage.success('反馈内容已复制')
+  feedbackOpen.value = false
 }
 </script>
 
@@ -206,4 +243,7 @@ async function copyContact(value, label) {
 .license-dialog__tip { font-size: 12px; color: var(--text-3); line-height: 1.6; margin: 0 0 10px; }
 .license-dialog__error { margin-top: 8px; font-size: 12px; color: var(--danger-ink); }
 .update-error { margin-top: 8px; }
+.feedback-tip { margin: 0 0 10px; color: var(--text-3); font-size: 12.5px; line-height: 1.6; }
+.feedback-kind { margin-bottom: 10px; }
+.feedback-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 </style>

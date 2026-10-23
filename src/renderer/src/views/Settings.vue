@@ -36,7 +36,12 @@
       </template>
     </PageHeader>
 
-    <div class="settings-tabs" role="tablist" aria-label="设置分区">
+    <div class="settings-tabs" role="tablist" aria-label="设置分区" aria-orientation="horizontal">
+      <span
+        class="settings-tabs__indicator"
+        aria-hidden="true"
+        :style="{ transform: `translateX(${activeSettingsTabIndex * 100}%)` }"
+      ></span>
       <button
         v-for="(tab, index) in SETTINGS_TABS"
         :id="'settings-tab-btn-' + tab.key"
@@ -58,46 +63,30 @@
 
     <div class="settings-stack">
       <div class="settings-content">
-      <section v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" role="tabpanel" :aria-labelledby="'settings-tab-btn-profile'" class="settings-pane settings-pane--profile">
-        <div class="settings-section-heading">
-          <h3>个人资料、班级与学期</h3>
-          <span>决定首页问候、班级筛选和全站默认工作范围。</span>
-        </div>
-        <SettingsProfilePane :ctx="profilePaneCtx" section="profile" />
-      </section>
+        <section v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" role="tabpanel" :aria-labelledby="'settings-tab-btn-profile'" class="settings-pane settings-pane--profile">
+          <SettingsProfilePane :ctx="profilePaneCtx" section="profile" />
+        </section>
 
-      <section v-show="activeSettingsTab === 'security'" id="settings-tab-security" role="tabpanel" :aria-labelledby="'settings-tab-btn-security'" class="settings-pane">
-        <div class="settings-section-heading">
-          <h3>安全与隐私</h3>
-          <span>界面锁只保护本机访问，不改变数据存储位置。</span>
-        </div>
-        <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
-        <NetPanel />
-      </section>
+        <section v-show="activeSettingsTab === 'security'" id="settings-tab-security" role="tabpanel" :aria-labelledby="'settings-tab-btn-security'" class="settings-pane">
+          <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
+          <NetPanel />
+        </section>
 
-      <section v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" role="tabpanel" :aria-labelledby="'settings-tab-btn-ai'" class="settings-pane">
-        <div class="settings-section-heading">
-          <h3>AI 与模型</h3>
-          <span>管理本地模型、联网权限和回答方式。</span>
-        </div>
-        <SettingsAiPane />
-      </section>
+        <section v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" role="tabpanel" :aria-labelledby="'settings-tab-btn-ai'" class="settings-pane">
+          <SettingsAiPane />
+        </section>
 
-      <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" role="tabpanel" :aria-labelledby="'settings-tab-btn-data'" class="settings-pane">
-        <div class="settings-section-heading">
-          <h3>数据</h3>
-          <span>备份、恢复、存储位置与数据健康。</span>
-        </div>
-        <SettingsDataPane :ctx="dataPaneCtx" />
-      </section>
+        <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" role="tabpanel" :aria-labelledby="'settings-tab-btn-data'" class="settings-pane">
+          <SettingsDataPane :ctx="dataPaneCtx" />
+        </section>
 
-      <section v-show="activeSettingsTab === 'support'" id="settings-tab-support" role="tabpanel" :aria-labelledby="'settings-tab-btn-support'" class="settings-pane">
-        <div class="settings-section-heading">
-          <h3>关于</h3>
-          <span>授权、诊断、使用指南、软件更新与开发者信息。</span>
-        </div>
-        <SettingsAboutPane :ctx="aboutPaneCtx" />
-      </section>
+        <section v-show="activeSettingsTab === 'support'" id="settings-tab-support" role="tabpanel" :aria-labelledby="'settings-tab-btn-support'" class="settings-pane">
+          <SettingsAboutPane :ctx="aboutPaneCtx" />
+        </section>
+
+        <section v-show="activeSettingsTab === 'reset'" id="settings-tab-reset" role="tabpanel" :aria-labelledby="'settings-tab-btn-reset'" class="settings-pane">
+          <SettingsResetPane :ctx="aboutPaneCtx" />
+        </section>
       </div>
     </div>
 
@@ -140,6 +129,7 @@ import SettingsAiPane from '../components/settings/SettingsAiPane.vue'
 import SettingsDataPane from '../components/settings/SettingsDataPane.vue'
 import SettingsAboutPane from '../components/settings/SettingsAboutPane.vue'
 import SettingsProfilePane from '../components/settings/SettingsProfilePane.vue'
+import SettingsResetPane from '../components/settings/SettingsResetPane.vue'
 import { ensureNet } from '../utils/netAccess'
 import {
   updateState,
@@ -167,13 +157,15 @@ const router = useRouter()
 // 模型与联网进常用；授权、更新、反馈进关于。
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
-  { key: 'profile', label: '个人资料与班级', icon: 'User' },
-  { key: 'security', label: '安全与隐私', icon: 'Lock' },
-  { key: 'ai', label: 'AI 与模型', icon: 'Cpu' },
+  { key: 'profile', label: '资料', icon: 'User' },
+  { key: 'security', label: '安全', icon: 'Lock' },
+  { key: 'ai', label: 'AI', icon: 'Cpu' },
   { key: 'data', label: '数据', icon: 'FolderOpened' },
-  { key: 'support', label: '关于', icon: 'QuestionFilled' }
+  { key: 'support', label: '关于', icon: 'QuestionFilled' },
+  { key: 'reset', label: '重置', icon: 'RefreshLeft' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
+const activeSettingsTabIndex = computed(() => Math.max(0, SETTINGS_TAB_KEYS.indexOf(activeSettingsTab.value)))
 
 // ===== 设置搜索（2.3.4）：栏内卡片定位。kw 是"用户会怎么叫它"的常见说法。 =====
 const SETTINGS_SECTIONS = [
@@ -183,13 +175,14 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-lock', tab: 'security', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
   { key: 'sec-models', tab: 'ai', title: '本地模型', kw: '模型 本地模型 AI 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '备份与恢复', kw: '备份 换机 导出 导入 恢复 存档' },
+  { key: 'sec-import', tab: 'data', title: '批量导入', kw: '批量导入 Excel CSV 学生名单 成绩 课表', action: '/import-center' },
   { key: 'sec-storage', tab: 'data', title: '数据存储位置', kw: '存储 空间 清理 数据 体积' },
   { key: 'sec-health', tab: 'data', title: '数据健康', kw: '数据体检 重复 学生 缺失 质量' },
   { key: 'sec-license', tab: 'support', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
-  { key: 'sec-support', tab: 'support', title: '支持', kw: '帮助 反馈 诊断 环境 错误 微信 邮箱 开发者 恢复出厂' },
-  { key: 'sec-guide', tab: 'support', title: '使用指南', kw: '指南 帮助 教程 导入 谈话 备份' },
+  { key: 'sec-support', tab: 'support', title: '反馈', kw: '帮助 反馈 诊断 环境 错误 微信 邮箱 开发者' },
   { key: 'sec-update', tab: 'support', title: '软件更新', kw: '关于 版本 更新 检查更新' },
-  { key: 'sec-details', tab: 'support', title: '详情', kw: '版本 开发者 版权 信息' }
+  { key: 'sec-details', tab: 'support', title: '关于本程序', kw: '版本 开发者 版权 信息' },
+  { key: 'sec-reset', tab: 'reset', title: '恢复出厂设置', kw: '重置 清空 删除 全部数据 恢复初始' }
 ]
 const settingsQuery = ref('')
 const filteredSections = computed(() => {
@@ -205,6 +198,10 @@ function tabLabel(key) {
 }
 function goSection(s) {
   settingsQuery.value = ''
+  if (s.action) {
+    router.push(s.action)
+    return
+  }
   if (activeSettingsTab.value !== s.tab) activeSettingsTab.value = s.tab
   // 折叠项先展开再滚动；监听在 SettingsDataPane（settings:expand）。
   window.dispatchEvent(new CustomEvent('settings:expand', { detail: s.key }))
@@ -1347,8 +1344,8 @@ const aboutPaneCtx = reactive({
   updateBusy,
   updateErrorText,
   strategyBusy,
-  changeStrategy,
   strategyHint,
+  changeStrategy,
   advancedUnlocked,
   tapVersion
 })
@@ -1398,20 +1395,42 @@ const profilePaneCtx = reactive({
   position: sticky;
   top: 0;
   z-index: 12;
-  display: flex;
-  gap: 2px;
-  margin: 0 0 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(92px, 1fr));
+  gap: 0;
+  width: min(760px, 100%);
+  margin: 0 auto 18px;
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--bg-sunken);
+  box-shadow: inset 0 1px 2px rgba(20, 32, 51, .025);
   overflow-x: auto;
+  scrollbar-width: none;
+}
+.settings-tabs::-webkit-scrollbar { display: none; }
+.settings-tabs__indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 6);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  box-shadow: var(--sh-xs), 0 0 0 1px rgba(20, 32, 51, .025);
+  transition: transform 180ms var(--ease);
+  pointer-events: none;
 }
 .settings-tab {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  padding: 11px 14px;
+  min-height: 38px;
+  padding: 8px 12px;
   border: 0;
-  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--text-3);
   font: inherit;
@@ -1422,8 +1441,7 @@ const profilePaneCtx = reactive({
 .settings-tab:hover { color: var(--text-1); }
 .settings-tab.is-active {
   color: var(--accent-ink);
-  border-bottom-color: var(--accent);
-  font-weight: 650;
+  font-weight: var(--weight-sb);
 }
 .settings-tab .el-icon { font-size: 15px; flex: none; }
 .settings-content {
@@ -1458,35 +1476,9 @@ const profilePaneCtx = reactive({
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--card);
-  box-shadow: var(--sh-xs);
+  box-shadow: none;
 }
 .settings-pane + .settings-pane { margin-top: 20px; }
-.settings-section-heading {
-  margin-bottom: 18px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line-2);
-}
-.settings-section-heading p {
-  margin: 0 0 5px;
-  color: var(--accent-ink);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: .1em;
-}
-.settings-section-heading h3 {
-  margin: 0;
-  color: var(--text-1);
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.35;
-}
-.settings-section-heading span {
-  display: block;
-  margin-top: 5px;
-  color: var(--text-3);
-  font-size: 13px;
-  line-height: 1.55;
-}
 .settings-pane--profile {
   display: flex;
   flex-direction: column;
@@ -1535,6 +1527,9 @@ const profilePaneCtx = reactive({
   .settings-tab { padding: 10px 11px; }
   .settings-pane { padding: 20px; }
   .settings-search { width: 100%; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-tabs__indicator { transition: none; }
 }
 </style>
 

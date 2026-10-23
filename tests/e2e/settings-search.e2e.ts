@@ -11,7 +11,7 @@ test('设置搜索命中分区并切到对应页', async () => {
 
     const search = page.getByPlaceholder(/搜索设置项/)
     await search.fill('恢复出厂')
-    const hit = page.locator('.settings-search__item', { hasText: '支持' })
+    const hit = page.locator('.settings-search__item', { hasText: '重置' })
     await expect(hit).toBeVisible()
     await hit.click()
 

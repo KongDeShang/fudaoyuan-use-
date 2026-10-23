@@ -5,62 +5,53 @@
  * ================================================== */
 
 <template>
-      <!-- 身份信息：摘要条常驻，编辑表单折叠展开 -->
-        <el-card v-if="section !== 'lock'" id="sec-profile" shadow="never" class="settings-card profile-card">
-          <button type="button" class="profile-brief profile-brief--clickable" :aria-expanded="profileFormOpen.includes('form')" aria-controls="profile-form-panel" @click="toggleProfileForm">
-            <div class="profile-brief__avatar">{{ briefInitial }}</div>
-            <div class="profile-brief__info">
-              <div class="profile-brief__name">{{ settingsForm.userName || '未设置姓名' }}</div>
-              <div class="profile-brief__meta">
-                {{ [settingsForm.school, settingsForm.department].filter(Boolean).join(' · ') || '学校 · 学院' }}
-              </div>
-              <div class="profile-brief__scope">
-                管理：{{ gradeText || '—' }} {{ classesText || '—' }}
-              </div>
-            </div>
-            <span class="profile-brief__edit">{{ profileFormOpen.includes('form') ? '收起 ▴' : '编辑 ▸' }}</span>
-          </button>
-          <el-collapse id="profile-form-panel" v-model="profileFormOpen" class="profile-collapse">
-            <el-collapse-item name="form">
-              <el-form label-width="76px" size="default" class="settings-form">
-                <el-form-item label="学校">
-                  <el-input v-model="settingsForm.school" placeholder="学校名称" />
-                </el-form-item>
-                <el-form-item label="学院">
-                  <el-select v-model="settingsForm.department" filterable clearable placeholder="选择学院" style="width: 100%">
-                    <el-option v-for="d in SCHOOL_DEPARTMENTS" :key="d" :label="d" :value="d" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="姓名">
-                  <el-input v-model="settingsForm.userName" placeholder="您的姓名" />
-                </el-form-item>
-                <el-form-item label="性别">
-                  <el-radio-group v-model="settingsForm.userGender">
-                    <el-radio value="男">男</el-radio>
-                    <el-radio value="女">女</el-radio>
-                  </el-radio-group>
-                </el-form-item>
-                <el-form-item label="管理年级">
-                  <el-select v-model="settingsForm.grade" multiple filterable allow-create default-first-option placeholder="选择管理年级（可多选）" style="width: 100%">
-                    <el-option v-for="g in GRADES" :key="g" :label="g" :value="g" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="管理班级">
-                  <!-- 这里原先是一个多选下拉（选项来自 store.classList，即"学生表里
-                       出现过的班名"）—— 那个下拉**只能选已经存在的班**，新建的班
-                       根本选不出来，allow-create 存进去之后也没有任何地方能改它。
-                       改成只读一行 + 指向下面的「班级清单」：新建、改名、登记班主任
-                       都归那一张卡管，一处编辑。 -->
-                  <span class="form-readonly">
-                    {{ classesText || '还没有登记班级' }}
-                    <el-button link type="primary" size="small" @click="focusClassCard">去班级清单 ▸</el-button>
-                  </span>
-                </el-form-item>
-              </el-form>
-            </el-collapse-item>
-          </el-collapse>
+  <el-card v-if="section !== 'lock'" id="sec-profile" shadow="never" class="settings-card profile-card">
+    <SettingsRow
+      label="个人资料"
+      :description="profileMeta"
+      :value="settingsForm.userName || '未填写姓名'"
+      :action-label="profileFormOpen.includes('form') ? '收起' : '编辑'"
+      :expanded="profileFormOpen.includes('form')"
+      action-aria-label="编辑个人资料"
+      @action="toggleProfileForm"
+    />
 
-        </el-card>
+    <el-collapse id="profile-form-panel" v-model="profileFormOpen" class="profile-collapse">
+      <el-collapse-item name="form">
+        <el-form label-width="76px" size="default" class="settings-form">
+          <el-form-item label="学校">
+            <el-input v-model="settingsForm.school" placeholder="学校名称" />
+          </el-form-item>
+          <el-form-item label="学院">
+            <el-select v-model="settingsForm.department" filterable clearable placeholder="选择学院" style="width: 100%">
+              <el-option v-for="d in SCHOOL_DEPARTMENTS" :key="d" :label="d" :value="d" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="姓名">
+            <el-input v-model="settingsForm.userName" placeholder="您的姓名" />
+          </el-form-item>
+          <el-form-item label="性别">
+            <el-radio-group v-model="settingsForm.userGender">
+              <el-radio value="男">男</el-radio>
+              <el-radio value="女">女</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <el-form-item label="管理年级">
+            <el-select v-model="settingsForm.grade" multiple filterable allow-create default-first-option placeholder="选择管理年级（可多选）" style="width: 100%">
+              <el-option v-for="g in GRADES" :key="g" :label="g" :value="g" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="管理班级">
+            <!-- 班级的新建、登记和档案维护统一由下方「班级概览」负责，这里只做入口。 -->
+            <span class="form-readonly">
+              {{ classesText || '还没有登记班级' }}
+              <el-button link type="primary" size="small" @click="focusClassCard">去班级概览 ▸</el-button>
+            </span>
+          </el-form-item>
+        </el-form>
+      </el-collapse-item>
+    </el-collapse>
+  </el-card>
         <!-- ── 班级与学期（M4）──
              班级清单、班级档案、当前学期、摸排周期都是同一组"我正在带哪批学生"
              的上下文；分成两张卡只会让常用栏显得更长。 -->
@@ -320,6 +311,7 @@ import { ref, computed, nextTick, toRefs } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../../utils/constants/school'
 import { GRADES } from '../../utils/constants/dict'
+import SettingsRow from './SettingsRow.vue'
 
 const props = defineProps({
   ctx: { type: Object, required: true },
@@ -330,7 +322,6 @@ const {
   settingsForm,
   profileFormOpen,
   toggleProfileForm,
-  briefInitial,
   gradeText,
   classesText,
   classRows,
@@ -358,6 +349,11 @@ const {
 
 const classCardEl = ref(null)
 const lockNameOpen = ref(false)
+const profileMeta = computed(() => {
+  const place = [settingsForm.value.school, settingsForm.value.department].filter(Boolean).join(' · ')
+  const scope = [gradeText.value, classesText.value].filter(Boolean).join(' · ')
+  return [place, scope].filter(Boolean).join(' · ') || '补充学校、学院和负责范围'
+})
 const studentTotal = computed(() =>
   classRows.value.reduce((sum, c) => sum + (Number(c.total) || 0), 0)
 )
@@ -404,35 +400,8 @@ async function focusClassCard() {
 }
 .profile-card :deep(.el-collapse) { border: none; }
 .profile-card :deep(.el-collapse-item__wrap) { border: none; }
-.profile-collapse { margin-top: 14px; }
+.profile-collapse { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line-2); }
 .profile-collapse :deep(.el-collapse-item__header) { display: none; }
-.profile-brief {
-  display: flex; align-items: center; gap: 14px;
-  padding: 14px 16px; margin-bottom: 16px;
-  border-radius: 12px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--line-2);
-}
-.profile-brief--clickable {
-  cursor: pointer; transition: box-shadow .2s, border-color .15s;
-  font: inherit; color: inherit; text-align: left; width: 100%;
-}
-.profile-brief--clickable:hover { box-shadow: 0 2px 10px rgba(0,0,0,.05); }
-.profile-brief__avatar {
-  width: 48px; height: 48px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent, #6B8AFF), var(--signal, #22D3EE));
-  color: var(--accent-contrast); font-size: 20px; font-weight: 700;
-}
-.profile-brief__info { min-width: 0; }
-.profile-brief__name { font-size: 16px; font-weight: 700; color: var(--text-1); }
-.profile-brief__meta { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
-.profile-brief__scope { font-size: 12px; color: var(--accent-ink); margin-top: 3px; }
-.profile-brief__edit {
-  margin-left: auto; font-size: 12.5px; color: var(--accent-ink);
-  font-weight: 600; white-space: nowrap; flex-shrink: 0;
-}
 .class-summary {
   display: flex;
   align-items: center;

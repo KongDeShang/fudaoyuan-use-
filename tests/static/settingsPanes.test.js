@@ -65,9 +65,9 @@ const sectionsEnd = settings.indexOf(']', sectionsStart)
 const SEARCH_SECTIONS_BLOCK = settings.slice(sectionsStart, sectionsEnd)
 const SEARCH_SECTION_KEYS = [...SEARCH_SECTIONS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 
-describe('设置页 5 栏 · 栏与 section 一一对应', () => {
-  it('声明了 5 栏，键互不重复', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'security', 'ai', 'data', 'support'])
+describe('设置页 6 栏 · 栏与 section 一一对应', () => {
+  it('声明了 6 栏，键互不重复', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'security', 'ai', 'data', 'support', 'reset'])
     expect(new Set(DECLARED_KEYS).size).toBe(DECLARED_KEYS.length)
   })
 
@@ -76,17 +76,18 @@ describe('设置页 5 栏 · 栏与 section 一一对应', () => {
   })
 
   it('每栏都有中文名，导航图标用 Element 图标而不是 emoji', () => {
-    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(5)
+    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(6)
     expect(TABS_BLOCK).toContain('icon:')
-    expect(TABS_BLOCK).toContain("label: '个人资料与班级'")
-    expect(TABS_BLOCK).toContain("label: '安全与隐私'")
-    expect(TABS_BLOCK).toContain("label: 'AI 与模型'")
+    expect(TABS_BLOCK).toContain("label: '资料'")
+    expect(TABS_BLOCK).toContain("label: '安全'")
+    expect(TABS_BLOCK).toContain("label: 'AI'")
     expect(TABS_BLOCK).toContain("label: '数据'")
     expect(TABS_BLOCK).toContain("label: '关于'")
+    expect(TABS_BLOCK).toContain("label: '重置'")
   })
 
-  it('五个分区同时渲染，只隐藏不销毁正在编辑的表单', () => {
-    expect(SECTION_KEYS).toHaveLength(5)
+  it('六个分区同时渲染，只隐藏不销毁正在编辑的表单', () => {
+    expect(SECTION_KEYS).toHaveLength(6)
     expect(template).toMatch(/v-show="activeSettingsTab/)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
@@ -106,15 +107,21 @@ describe('设置页 5 栏 · 栏与 section 一一对应', () => {
 
   it('页面使用居中单列，分区之间有明确节奏', () => {
     expect(settings).toMatch(/max-width:\s*var\(--content-max-reading\)/)
-    expect(settings).toContain('.settings-section-heading')
+    expect(settings).not.toContain('.settings-section-heading')
     expect(settings).not.toContain('settings-sidebar')
-    expect(settings).toContain('margin-top: 20px')
+    expect(settings).toContain('width: min(760px, 100%)')
+    expect(settings).toContain('grid-template-columns: repeat(6, minmax(92px, 1fr))')
+    expect(settings).toContain('.settings-tabs__indicator')
+    expect(profilePane).toContain('<SettingsRow')
+    expect(profilePane).toContain('profileMeta')
   })
 
   it('设置搜索区块覆盖折叠项，班级与学期拆分入口', () => {
-    expect(SEARCH_SECTION_KEYS).toHaveLength(13)
+    expect(SEARCH_SECTION_KEYS).toHaveLength(14)
     expect(SEARCH_SECTION_KEYS).toContain('sec-class')
     expect(SEARCH_SECTION_KEYS).toContain('sec-semester')
+    expect(SEARCH_SECTION_KEYS).toContain('sec-import')
+    expect(SEARCH_SECTION_KEYS).toContain('sec-reset')
     expect(SEARCH_SECTIONS_BLOCK).toContain("title: '班级概览'")
     expect(SEARCH_SECTIONS_BLOCK).toContain("title: '学期与摸排'")
   })
@@ -218,7 +225,7 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(router).not.toContain("path: '/trial-preview'")
   })
 
-  it('设置页只留一个错误诊断导出，不再有反馈发送模式', () => {
+  it('设置页反馈与诊断入口不再恢复旧的 SMTP 发送模式', () => {
     expect(code).not.toContain('exportPackage')
     expect(code).not.toContain('saveFeedbackPackage')
     expect(code).not.toContain('buildDiagnosticsPayload')
@@ -227,7 +234,7 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     const about = read('components/settings/SettingsAboutPane.vue')
     expect(about).toContain('错误诊断导出')
     expect(about).toContain('exportDiagnosticsInfo')
-    expect(about).not.toContain('意见反馈')
+    expect(about).toContain('反馈与建议')
     expect(about).not.toContain('SMTP')
   })
 
@@ -261,8 +268,9 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(about).toContain('复制邮箱')
     expect(about).toContain('KDS18808748782')
     expect(about).toContain('3081554731@qq.com')
-    expect(about).toContain('恢复出厂设置')
+    expect(about).not.toContain('恢复出厂设置')
     expect(about).toContain('checkUpdateNow')
+    expect(read('components/settings/SettingsResetPane.vue')).toContain('恢复出厂设置')
     const dataCheck = read('components/settings/DataCheckPanel.vue')
     expect(dataCheck).toContain('合并重复')
     expect(dataCheck).toContain('duplicateStudentGroups')
@@ -272,8 +280,10 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
   })
 })
 
-describe('批次六 · 两处"出场条件"必须说得出理由', () => {
-  it('数据栏只剩备份/恢复、存储位置、数据健康三块', () => {
+describe('设置页 · 数据栏入口与危险操作分层', () => {
+  it('数据栏包含批量导入与三块数据管理，不直接承载恢复出厂动作', () => {
+    expect(dataPaneTemplate).toContain('id="sec-import"')
+    expect(dataPaneTemplate).toContain('打开导入中心')
     expect(dataPaneTemplate).toContain('id="sec-backup"')
     expect(dataPaneTemplate).toContain('备份到文件')
     expect(dataPaneTemplate).toContain('从文件恢复')
@@ -282,6 +292,6 @@ describe('批次六 · 两处"出场条件"必须说得出理由', () => {
     expect(dataPaneTemplate).toContain('<DataCheckPanel')
     expect(dataPaneTemplate).not.toContain('自动备份')
     expect(dataPaneTemplate).not.toContain('导出加密备份')
-    expect(dataPaneTemplate).not.toContain('恢复出厂')
+    expect(dataPaneTemplate).not.toContain('factoryReset')
   })
 })

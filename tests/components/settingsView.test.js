@@ -22,9 +22,10 @@ describe('Settings 页面壳', () => {
 
     expect(w.find('.settings-view').exists()).toBe(true)
     expect(w.find('.settings-tabs').exists()).toBe(true)
-    expect(w.findAll('.settings-tab').length).toBe(5)
-    expect(w.findAll('.settings-pane').length).toBe(5)
-    expect(w.findAll('.settings-section-heading').length).toBe(5)
+    expect(w.findAll('.settings-tab').length).toBe(6)
+    expect(w.findAll('.settings-pane').length).toBe(6)
+    expect(w.findAll('.settings-section-heading').length).toBe(0)
+    expect(w.find('.settings-tabs__indicator').exists()).toBe(true)
     expect(w.find('#settings-tab-profile').isVisible()).toBe(true)
     expect(w.find('#settings-tab-data').isVisible()).toBe(false)
 
@@ -48,6 +49,12 @@ describe('Settings 页面壳', () => {
     expect(w.find('#settings-tab-data').attributes('style') || '').not.toContain('display: none')
     expect(w.find('#settings-tab-data').element.style.display).not.toBe('none')
     expect(w.find('#sec-backup').exists()).toBe(true)
+
+    const securityTab = w.findAll('.settings-tab').find(tab => tab.text().includes('安全'))
+    await securityTab.trigger('click')
+    await w.vm.$nextTick()
+    expect(w.find('.settings-tab.is-active').text()).toContain('安全')
+    expect(w.find('.settings-tabs__indicator').attributes('style')).toContain('translateX(100%)')
 
     await search.setValue('')
     await w.vm.$nextTick()
