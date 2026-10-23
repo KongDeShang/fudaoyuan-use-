@@ -44,11 +44,19 @@ describe('v3.1.1 UI 修补静态守卫', () => {
     expect(header).not.toContain('notifyCenter')
   })
 
-  it('反馈合并为单表单，并提供截图区', () => {
+  it('反馈合并为单表单，并提供共享截图组件', () => {
     const about = src('components/settings/SettingsAboutPane.vue')
     expect(about).not.toContain('feedbackKind')
     expect(about).not.toContain('feedback-kind')
-    expect(about).toContain('feedback-shots')
+    expect(about).toContain('<FeedbackScreenshots v-model="feedbackScreenshots" />')
     expect(about).toContain('screenshots: [...feedbackScreenshots.value]')
+    const shots = src('components/feedback/FeedbackScreenshots.vue')
+    expect(shots).toContain('feedback-shots')
+    expect(shots).toContain('canAddScreenshot')
+
+    const dialog = src('components/feedback/FeedbackDialog.vue')
+    expect(dialog).toContain('<FeedbackScreenshots v-model="form.screenshots" />')
+    expect(dialog).toContain('screenshots: [...form.screenshots]')
+    expect(dialog).toContain('screenshotCount: form.screenshots.length')
   })
 })

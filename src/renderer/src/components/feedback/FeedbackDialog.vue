@@ -104,6 +104,9 @@
           <div class="fb__hint">请不要填写学生的真实姓名、学号等信息 —— 这段文字会原样发出去。</div>
         </el-form-item>
 
+        <FeedbackScreenshots v-model="form.screenshots" />
+        <div class="fb__hint">截图只随「保存反馈包」保存；邮件直发不带图。</div>
+
         <el-form-item>
           <el-checkbox v-model="form.includeDiagnostics">
             附带诊断包（应用版本、脱敏后的操作日志、报错记录）
@@ -164,6 +167,7 @@ import {
 import { ensureNet } from '../../utils/netAccess'
 import { isElectron } from '../../utils/ebridge'
 import { useAppStore } from '../../stores/appStore'
+import FeedbackScreenshots from './FeedbackScreenshots.vue'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -177,7 +181,7 @@ const emit = defineEmits(['update:visible', 'sent'])
 
 const store = useAppStore()
 const form = reactive({
-  email: '', code: '', description: '', includeDiagnostics: true, errorText: ''
+  email: '', code: '', description: '', includeDiagnostics: true, errorText: '', screenshots: []
 })
 const errors = reactive({ email: '', code: '', description: '' })
 const codeState = ref('idle') // idle | sent | verified
@@ -219,6 +223,7 @@ watch(() => props.visible, (v) => {
   form.code = ''
   form.errorText = String(props.errorText || '')
   form.description = ''
+  form.screenshots = []
   codeState.value = 'idle'
   errors.email = errors.code = errors.description = ''
   // 打开时探一次发件邮箱配置：没配过就直接把设置卡摊开，别等用户点了发送再弹
@@ -363,7 +368,8 @@ function bodyText() {
     contact: String(form.email || '').trim(), // 已验证邮箱即回访联系方式
     appInfo: props.appInfo,
     errorText: form.errorText.trim(),
-    hasDiagnostics: form.includeDiagnostics
+    hasDiagnostics: form.includeDiagnostics,
+    screenshotCount: form.screenshots.length
   })
 }
 
@@ -413,6 +419,7 @@ async function savePackage() {
   try {
     const r = await props.onSavePackage({
       text: bodyText(),
+      screenshots: [...form.screenshots],
       includeDiagnostics: form.includeDiagnostics,
       meta: { type: '其它' }
     })
