@@ -103,8 +103,40 @@
       </div>
     </div>
 
+    <section v-if="followupRows.length" class="talk-followup-board">
+      <div class="talk-followup-board__head">
+        <div>
+          <h2>优先跟进</h2>
+          <p>按学生聚合最近谈话，先看逾期与待回访。</p>
+        </div>
+        <span>{{ followupRows.length }} 名学生</span>
+      </div>
+      <div class="talk-followup-grid">
+        <StudentIdentityCard
+          v-for="row in followupRows"
+          :key="row.studentName"
+          variant="compact"
+          :identity="{
+            name: row.studentName,
+            className: store.classOf(row.studentName),
+            studentNo: store.studentByName(row.studentName)?.studentNo,
+            gender: store.genderOf(row.studentName)
+          }"
+          :status-text="row.statusText"
+          :status-tone="row.statusTone"
+          @open="openStudent(row.studentName)"
+        >
+          <template #detail>
+            最近谈话 {{ row.latest.date }} · {{ row.latest.topic || row.latest.content || '未填主题' }} · 共 {{ row.count }} 次
+          </template>
+        </StudentIdentityCard>
+      </div>
+    </section>
+
     <!-- 班级卡片 -->
-    <div v-if="classGroups.length" class="talk-groups">
+    <div v-if="classGroups.length" class="talk-groups-wrap">
+      <div class="talk-groups-title">按班级浏览</div>
+      <div class="talk-groups">
       <div
         v-for="g in classGroups"
         :key="g.className"
@@ -119,6 +151,7 @@
           <span class="talk-card__stat">学生 {{ g.students.length }} 人</span>
         </div>
         <div class="talk-card__last">最近谈话 {{ g.lastDate }}</div>
+      </div>
       </div>
     </div>
     <!-- 两种"空"分开说：一条都没有，与"筛掉了"。上面那排统计与 StatScopeTag 也
@@ -276,6 +309,7 @@ import FilterBar from '../components/common/FilterBar.vue'
 import FilterPresets from '../components/common/FilterPresets.vue'
 import ExportMenu from '../components/common/ExportMenu.vue'
 import RowMore from '../components/common/RowMore.vue'
+import StudentIdentityCard from '../components/student/StudentIdentityCard.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 
@@ -443,6 +477,32 @@ const filteredTalks = computed(() => {
 // 一份（utils/talksStats.js），传哪个范围进来就算哪个范围。
 const stat = computed(() => talkStats(filteredTalks.value))
 
+const followupRows = computed(() => {
+  const map = new Map()
+  for (const talk of filteredTalks.value) {
+    if (!talk.studentName) continue
+    const row = map.get(talk.studentName) || { studentName: talk.studentName, records: [] }
+    row.records.push(talk)
+    map.set(talk.studentName, row)
+  }
+  return [...map.values()].map(row => {
+    const latest = row.records[0]
+    const overdue = row.records.some(isFollowUpOverdue)
+    const pending = row.records.some(t => t.followUp && !t.followUpDone)
+    const overdueDays = overdue ? Math.max(...row.records.map(followUpOverdueDays).filter(n => n > 0)) : 0
+    return {
+      ...row,
+      latest,
+      count: row.records.length,
+      rank: overdue ? 0 : pending ? 1 : 2,
+      statusText: overdue ? `逾期 ${overdueDays} 天` : pending ? '待回访' : '最近',
+      statusTone: overdue ? 'danger' : pending ? 'warning' : 'info'
+    }
+  }).sort((a, b) =>
+    a.rank - b.rank || String(b.latest.date).localeCompare(String(a.latest.date))
+  )
+})
+
 // 班级卡片 → 班级抽屉 → 学生抽屉：骨架在 useGroupDrill 里。
 // 本页的分组基于**已筛选的结果**（班级 / 方式 / 日期区间 / 搜索词都算），
 // 所以直接把 filteredTalks 当数据源，不再单独传分组级筛选。
@@ -591,6 +651,49 @@ async function confirmDelete(talk) {
 .talk-stat__label { font-size: 12px; color: var(--text-3); margin-top: 2px; }
 .text-warn { color: var(--warn-ink, #8a5d0a); }
 .text-danger { color: var(--danger-ink, #b33431); }
+
+.talk-followup-board {
+  margin: 14px 0 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card-2);
+}
+.talk-followup-board__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.talk-followup-board__head h2 {
+  margin: 0;
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 650;
+}
+.talk-followup-board__head p {
+  margin: 3px 0 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.talk-followup-board__head > span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.talk-followup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 280px));
+  gap: 8px;
+  justify-content: start;
+}
+.talk-groups-wrap { margin-top: 16px; }
+.talk-groups-title {
+  margin-bottom: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  font-weight: 600;
+}
 
 /* 班级卡片 */
 .talk-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }

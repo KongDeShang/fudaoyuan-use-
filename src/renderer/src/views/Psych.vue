@@ -10,6 +10,7 @@
     <ListToolbar>
       <template #filters>
         <el-radio-group v-model="ui.viewMode" size="small">
+          <el-radio-button value="risk">风险分层</el-radio-button>
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="period">按时间节点</el-radio-button>
         </el-radio-group>
@@ -34,8 +35,38 @@
       bar-legend="班级摸排覆盖率：已摸排人数 / 班级总人数"
     />
 
+    <div v-if="ui.viewMode === 'risk'" class="psych-risk-board">
+      <section v-for="column in riskColumns" :key="column.key" class="psych-risk-col">
+        <header class="psych-risk-col__head">
+          <span>{{ column.label }}</span>
+          <b>{{ column.records.length }}</b>
+        </header>
+        <div class="psych-risk-col__list">
+          <StudentIdentityCard
+            v-for="record in column.records"
+            :key="record.id"
+            variant="compact"
+            :identity="{
+              name: record.studentName,
+              className: store.classOf(record.studentName),
+              studentNo: store.studentByName(record.studentName)?.studentNo,
+              gender: store.genderOf(record.studentName)
+            }"
+            :status-text="psychLevelLabel(record)"
+            :status-tone="psychLevelVariant(record)"
+            @open="openTimeline(record)"
+          >
+            <template #detail>
+              {{ record.date }} · {{ record.mood || '晴' }}<template v-if="record.assessment"> · {{ record.assessment }}</template>
+            </template>
+          </StudentIdentityCard>
+          <p v-if="!column.records.length" class="psych-risk-col__empty">暂无</p>
+        </div>
+      </section>
+    </div>
+
     <!-- 一级卡片：按班级视图=班级卡片；按时间节点视图=节点卡片 -->
-    <template v-if="!ui.level1">
+    <template v-else-if="!ui.level1">
       <div class="psych-period-bar">
         <span class="psych-period-bar__label">本期（{{ currentPeriodLabel }}）</span>
         <span class="psych-period-bar__done">已摸排 <b>{{ screenedCount }}</b> 人</span>
@@ -190,7 +221,7 @@ import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { applyBatchUpdate } from '../utils/batchUpdate'
-import { psychLevelLabel, psychLevelVariant, psychSourceOf, PSYCH_SOURCE_SELF } from '../utils/psych'
+import { isPsychCrisis, isPsychWatch, psychLevelLabel, psychLevelVariant, psychSourceOf, PSYCH_SOURCE_SELF } from '../utils/psych'
 import { PSYCH_RISK_LEVELS, PSYCH_MOODS } from '../utils/constants/status'
 import { PSYCH_FOCUS_CATEGORIES } from '../utils/riskRadar'
 import { PSYCH_SCALES } from '../utils/constants/dict'
@@ -219,7 +250,7 @@ const store = useAppStore()
 
 // 视图状态走共享存储（模块 B）：跨「按班级/按时间节点」双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性），不要解构成普通变量。drawerOpen / showPending 是临时 UI 态，保持本地。
-const ui = useViewState('psych', { viewMode: 'class', filterClass: '', level1: '', level2: '', studentFocus: null })
+const ui = useViewState('psych', { viewMode: 'risk', filterClass: '', level1: '', level2: '', studentFocus: null })
 useWorkspaceClassSync(ui)
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
@@ -419,6 +450,29 @@ const scopedRecords = computed(() => {
   return list
 })
 
+const riskColumns = computed(() => {
+  const latest = new Map()
+  for (const record of scopedRecords.value) {
+    const key = record.studentId || record.studentName
+    const prev = latest.get(key)
+    if (!prev || String(record.date || '') > String(prev.date || '')) latest.set(key, record)
+  }
+  const columns = [
+    { key: 'high', label: '高危', records: [] },
+    { key: 'watch', label: '观察', records: [] },
+    { key: 'normal', label: '一般', records: [] }
+  ]
+  for (const record of latest.values()) {
+    if (isPsychCrisis(record)) columns[0].records.push(record)
+    else if (isPsychWatch(record)) columns[1].records.push(record)
+    else columns[2].records.push(record)
+  }
+  for (const col of columns) {
+    col.records.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+  }
+  return columns
+})
+
 // 一级卡片
 const groups = computed(() => {
   const byClass = ui.viewMode === 'class'
@@ -533,6 +587,39 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 <style scoped>
 .psych-view { max-width: 1200px; margin: 0 auto; }
 
+.psych-risk-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.psych-risk-col {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card-2);
+}
+.psych-risk-col__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.psych-risk-col__head b {
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+.psych-risk-col__list { display: grid; gap: 8px; }
+.psych-risk-col__empty {
+  margin: 4px;
+  color: var(--text-mute);
+  font-size: 12.5px;
+}
+
 /* 本期摸排进度条 */
 .psych-period-bar {
   display: flex;
@@ -608,4 +695,8 @@ function moodEmoji(mood) { return MOOD_MAP[mood] || '😊' }
 .psych-tl-actions { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
 /* 来源推到最左，编辑/删除两个按钮留在右边：一行里先看清"这条是怎么来的" */
 .psych-tl-source { margin-right: auto; font-size: 12px; color: var(--text-mute); }
+
+@media (max-width: 900px) {
+  .psych-risk-board { grid-template-columns: 1fr; }
+}
 </style>

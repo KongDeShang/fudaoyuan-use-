@@ -84,6 +84,36 @@
       <span class="attend-stats__hint">{{ selectedStudent ? `「${selectedStudent.name}」全部异常记录` : '全部学生异常记录' }}</span>
     </div>
 
+    <el-card shadow="hover" class="attend-heat-card">
+      <template #header>
+        <div class="schedule-card__head">
+          <span>本周异常热力图</span>
+          <span class="schedule-card__week">{{ filterClass || '全部班级' }} · 点击格子看名单</span>
+        </div>
+      </template>
+      <div class="attend-heat-grid">
+        <div class="attend-heat-corner">节次 \ 星期</div>
+        <div v-for="day in WEEK_DAYS" :key="`heat-${day.value}`" class="attend-heat-head">
+          {{ day.label }}
+        </div>
+        <template v-for="row in heatGrid" :key="row.period.value">
+          <div class="attend-heat-period">第 {{ row.period.value }} 节</div>
+          <button
+            v-for="day in WEEK_DAYS"
+            :key="`heat-${row.period.value}-${day.value}`"
+            type="button"
+            class="attend-heat-cell"
+            :class="`is-level-${heatLevel(row.cells[day.value - 1].count)}`"
+            :aria-label="`${day.label}第 ${row.period.value} 节，${row.cells[day.value - 1].count} 条异常`"
+            @click="openHeatCell(row, day)"
+          >
+            <span class="attend-heat-cell__count">{{ row.cells[day.value - 1].count || '·' }}</span>
+          </button>
+        </template>
+      </div>
+      <p class="attend-heat-insight">{{ heatInsight }}</p>
+    </el-card>
+
     <!-- 班级考勤课表：每节课显示请假人数，点击查看名单 -->
     <el-card shadow="hover" class="schedule-card class-schedule-card">
       <template #header>
@@ -563,6 +593,55 @@ function cellOf(day, period) {
   return classGrid.value ? classGrid.value[`${day}-${period}`] : null
 }
 
+const heatGrid = computed(() => {
+  const days = WEEK_DAYS.value
+  const records = (store.attendance || []).filter(a => {
+    if (selectedStudentId.value) return a.studentId === selectedStudentId.value
+    if (filterClass.value) return (a.className || store.classOf(a.studentName)) === filterClass.value
+    return true
+  })
+  return PERIODS.map(period => ({
+    period,
+    cells: days.map(day => {
+      const matched = records.filter(record => {
+        if (day.date < attStartDate(record) || day.date > attEndDate(record)) return false
+        const start = attStartPeriod(record) ?? 1
+        const end = attEndPeriod(record) ?? PERIODS.length
+        return period.value >= start && period.value <= end
+      })
+      return { count: matched.length, records: matched }
+    })
+  }))
+})
+
+function heatLevel(count) {
+  const max = Math.max(1, ...heatGrid.value.flatMap(row => row.cells.map(cell => cell.count)))
+  if (!count) return 0
+  if (count >= Math.ceil(max * 0.75)) return 3
+  if (count >= Math.ceil(max * 0.35)) return 2
+  return 1
+}
+
+const heatInsight = computed(() => {
+  let best = null
+  for (const row of heatGrid.value) {
+    row.cells.forEach((cell, index) => {
+      if (!best || cell.count > best.count) best = { count: cell.count, period: row.period.value, day: WEEK_DAYS.value[index] }
+    })
+  }
+  if (!best?.count) return '本周还没有异常记录。'
+  return `本周异常最集中在${best.day.label}第 ${best.period} 节，共 ${best.count} 条。`
+})
+
+function openHeatCell (row, day) {
+  const cell = row.cells[day.value - 1]
+  if (!cell.count) return
+  lessonDialogRecords.value = [...cell.records].sort((a, b) =>
+    String(attStartDate(b)).localeCompare(String(attStartDate(a))))
+  lessonDialogTitle.value = `${day.label} 第${row.period.value}节 · ${cell.count} 条异常`
+  lessonDialog.value = true
+}
+
 // ---- 班级课表：点击有异常的格子，查看具体学生名单 ----
 const lessonDialog = ref(false)
 const lessonDialogRecords = ref([])
@@ -792,6 +871,43 @@ function onStudentChange() {
 
 <style scoped>
 .attendance-view { max-width: 1200px; margin: 0 auto; }
+
+.attend-heat-card { margin-bottom: 16px; }
+.attend-heat-grid {
+  display: grid;
+  grid-template-columns: 86px repeat(7, minmax(44px, 1fr));
+  gap: 5px;
+}
+.attend-heat-corner,
+.attend-heat-head,
+.attend-heat-period {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.attend-heat-corner { justify-content: flex-start; }
+.attend-heat-cell {
+  min-height: 34px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+  color: var(--text-mute);
+  font: inherit;
+  cursor: pointer;
+}
+.attend-heat-cell.is-level-1 { background: var(--warn-soft); color: var(--warn-ink); }
+.attend-heat-cell.is-level-2 { background: var(--danger-soft); color: var(--danger-ink); }
+.attend-heat-cell.is-level-3 { background: var(--danger-line); color: var(--danger-ink); font-weight: 700; }
+.attend-heat-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.attend-heat-cell__count { font-variant-numeric: tabular-nums; }
+.attend-heat-insight {
+  margin: 10px 2px 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
 
 /* 页头（.page-header / .page-title / .header-actions）由 styles/tokens.css 全局提供，
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
