@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { registerAppIpc, FACTORY_RESET_KEEP, diagnosticsDir } from '../src/main/appIpc.js'
+import { registerAppIpc, FACTORY_RESET_KEEP, STORAGE_CLEANUP_DIRS, diagnosticsDir } from '../src/main/appIpc.js'
 import { crashReportsDir } from '../src/main/crashGuard.js'
 import { readZip } from '../src/main/zip.js'
 import { ATTACHMENT_DIR, ATTACHMENT_EXT } from '../src/main/feedbackIpc.js'
@@ -360,6 +360,47 @@ describe('app:storageInfo：数据目录的路径与占用', () => {
     const c = setup({ userData })
     const r = await c.call('app:storageInfo')
     expect(r).toMatchObject({ ok: true, totalBytes: 0, entries: [] })
+  })
+})
+
+describe('app:cleanupStorageCategory：只清理白名单里的可再生数据', () => {
+  it('缓存与诊断可分别清理，业务库、模型和备份原样保留', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'Cache'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'Cache', 'cache.bin'), Buffer.alloc(1024))
+    fs.mkdirSync(path.join(userData, 'diagnostics'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'diagnostics', 'report.txt'), Buffer.alloc(2048))
+    for (const name of ['IndexedDB', 'models', 'backups']) {
+      fs.mkdirSync(path.join(userData, name), { recursive: true })
+      fs.writeFileSync(path.join(userData, name, 'keep.bin'), Buffer.alloc(4096))
+    }
+
+    const c = setup({ userData })
+    const cache = await c.call('app:cleanupStorageCategory', 'cache')
+    expect(cache).toMatchObject({ ok: true, removedBytes: 1024 })
+    expect(fs.existsSync(path.join(userData, 'Cache'))).toBe(false)
+    expect(fs.existsSync(path.join(userData, 'diagnostics'))).toBe(true)
+
+    const diagnostics = await c.call('app:cleanupStorageCategory', 'diagnostics')
+    expect(diagnostics).toMatchObject({ ok: true, removedBytes: 2048 })
+    expect(fs.existsSync(path.join(userData, 'diagnostics'))).toBe(false)
+    for (const name of ['IndexedDB', 'models', 'backups']) {
+      expect(fs.existsSync(path.join(userData, name, 'keep.bin'))).toBe(true)
+    }
+  })
+
+  it('未知类别直接拒绝，不把白名单外的目录交给渲染层', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'IndexedDB'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'IndexedDB', 'keep.bin'), 'keep')
+    const c = setup({ userData })
+
+    const result = await c.call('app:cleanupStorageCategory', '../')
+    expect(result.ok).toBe(false)
+    expect(result.error).toMatch(/不支持/)
+    expect(fs.existsSync(path.join(userData, 'IndexedDB', 'keep.bin'))).toBe(true)
+    expect(STORAGE_CLEANUP_DIRS.cache).toContain('Cache')
+    expect(STORAGE_CLEANUP_DIRS.diagnostics).toEqual(['diagnostics'])
   })
 })
 

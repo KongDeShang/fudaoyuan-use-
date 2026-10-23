@@ -14,6 +14,7 @@ installElectronApi()
 installCanvasStub()
 
 const Settings = (await import('../../src/renderer/src/views/Settings.vue')).default
+const { default: SettingsRow } = await import('../../src/renderer/src/components/settings/SettingsRow.vue')
 
 describe('Settings 页面壳', () => {
   it('顶部横向 Tab、搜索与清空', async () => {
@@ -26,6 +27,10 @@ describe('Settings 页面壳', () => {
     expect(w.findAll('.settings-pane').length).toBe(6)
     expect(w.findAll('.settings-section-heading').length).toBe(0)
     expect(w.find('.settings-tabs__indicator').exists()).toBe(true)
+    for (const row of w.findAllComponents(SettingsRow)) {
+      expect(typeof row.props('description')).toBe('string')
+      expect(typeof row.props('value')).toBe('string')
+    }
     expect(w.find('#settings-tab-profile').isVisible()).toBe(true)
     expect(w.find('#settings-tab-data').isVisible()).toBe(false)
 

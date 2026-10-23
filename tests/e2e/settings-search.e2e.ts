@@ -43,3 +43,24 @@ test('界面锁只保留一个管理入口，设置与恢复在同一弹窗', as
     await ctx.close()
   }
 })
+
+test('数据栏提供批量导入和存储明细，清理动作只落在安全类别', async () => {
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => { window.location.hash = '#/settings?tab=data' })
+    await expect(page.locator('.settings-view')).toBeVisible()
+
+    await expect(page.getByRole('button', { name: '打开批量导入中心' })).toBeVisible()
+    await page.getByRole('button', { name: '查看数据明细' }).click()
+
+    const drawer = page.getByRole('dialog')
+    await expect(drawer).toBeVisible()
+    await expect(drawer).toContainText('学生与业务记录')
+    await expect(drawer).toContainText('缓存与临时文件')
+    await expect(drawer.getByRole('button', { name: /^清理/ })).toHaveCount(2)
+  } finally {
+    await ctx.close()
+  }
+})

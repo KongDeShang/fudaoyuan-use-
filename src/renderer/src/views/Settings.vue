@@ -97,7 +97,7 @@
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, chooseBackupDirNative, factoryResetElectron, factoryResetInfo, exportDiagnostics, openPath, getLockState, setLockPin, clearLockPin, setLockPolicy } from '../utils/ebridge'
+import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, cleanupStorageCategory, chooseBackupDirNative, factoryResetElectron, factoryResetInfo, exportDiagnostics, openPath, getLockState, setLockPin, clearLockPin, setLockPolicy } from '../utils/ebridge'
 import { formatBytes } from '../utils/formatBytes'
 // 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
 import { demoModeOn } from '../utils/demoMask'
@@ -175,7 +175,7 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-models', tab: 'ai', title: '本地模型', kw: '模型 本地模型 AI 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '备份与恢复', kw: '备份 换机 导出 导入 恢复 存档' },
   { key: 'sec-import', tab: 'data', title: '批量导入', kw: '批量导入 Excel CSV 学生名单 成绩 课表', action: '/import-center' },
-  { key: 'sec-storage', tab: 'data', title: '数据存储位置', kw: '存储 空间 清理 数据 体积' },
+  { key: 'sec-storage', tab: 'data', title: '数据存储位置', kw: '存储 空间 清理 缓存 临时文件 诊断 清空缓存 数据 体积' },
   { key: 'sec-health', tab: 'data', title: '数据健康', kw: '数据体检 重复 学生 缺失 质量' },
   { key: 'sec-license', tab: 'support', title: '授权与升级', kw: '授权 档位 升级 会员 密钥 激活 挡位' },
   { key: 'sec-support', tab: 'support', title: '反馈', kw: '帮助 反馈 诊断 环境 错误 微信 邮箱 开发者' },
@@ -1278,6 +1278,7 @@ const dataPaneCtx = reactive({
   exportMigrationBackup,
   clearMigrationBackupAsk,
   loadStorageInfo,
+  cleanupStorageCategory,
   storageLabel
 })
 

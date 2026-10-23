@@ -49,6 +49,14 @@ export async function getStorageInfo() {
   return await window.electronAPI.app.storageInfo()
 }
 
+/** 数据明细中的安全分项清理；白名单与路径拼接都在主进程。 */
+export async function cleanupStorageCategory(category) {
+  if (!window.electronAPI?.app?.cleanupStorageCategory) {
+    return { ok: false, error: '网页预览模式不支持清理本机数据' }
+  }
+  return await window.electronAPI.app.cleanupStorageCategory(category)
+}
+
 /**
  * 打开外部路径
  */

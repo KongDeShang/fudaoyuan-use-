@@ -22,6 +22,7 @@
           class="settings-row__button"
           :aria-label="actionAriaLabel || `${actionLabel}：${label}`"
           :aria-expanded="expanded == null ? undefined : String(expanded)"
+          :disabled="disabled"
           @click="$emit('action')"
         >
           <span>{{ actionLabel }}</span>
@@ -47,7 +48,8 @@ defineProps({
     validator: value => ['normal', 'warning', 'danger'].includes(value)
   },
   clickable: { type: Boolean, default: false },
-  expanded: { type: Boolean, default: null }
+  expanded: { type: Boolean, default: null },
+  disabled: { type: Boolean, default: false }
 })
 
 defineEmits(['action'])
@@ -112,6 +114,12 @@ defineEmits(['action'])
   background: var(--accent-soft);
   color: var(--accent-hover);
 }
+.settings-row__button:disabled {
+  color: var(--text-mute);
+  cursor: not-allowed;
+  opacity: .7;
+}
+.settings-row__button:disabled:hover { background: transparent; }
 .settings-row__button .el-icon { font-size: 13px; }
 .settings-row.is-warning .settings-row__label { color: var(--warn-ink); }
 .settings-row.is-danger .settings-row__label { color: var(--danger-ink); }

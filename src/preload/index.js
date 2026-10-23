@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // 数据目录占用（批次五 · 7b）：设置页「数据与存储」显示路径与体积明细。
     // 只读目录本身，不读文件内容。
     storageInfo: () => ipcRenderer.invoke('app:storageInfo'),
+    // 数据明细中只允许安全类别的分项清理（缓存 / 诊断）。目录白名单在主进程。
+    cleanupStorageCategory: (category) => ipcRenderer.invoke('app:cleanupStorageCategory', category),
     openPath: (p) => ipcRenderer.invoke('app:openPath', p),
     factoryReset: () => ipcRenderer.invoke('app:factoryReset'),
     // 恢复出厂会清什么 / 会留什么：确认框照着它说话（清单本体在主进程 appIpc）

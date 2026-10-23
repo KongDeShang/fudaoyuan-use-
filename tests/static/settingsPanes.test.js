@@ -311,4 +311,15 @@ describe('设置页 · 数据栏入口与危险操作分层', () => {
     expect(dataPaneTemplate).not.toContain('导出加密备份')
     expect(dataPaneTemplate).not.toContain('factoryReset')
   })
+
+  it('数据明细按类别显示，直接清理只开放缓存与诊断', () => {
+    expect(dataPaneTemplate).toContain('storageCategories')
+    expect(dataPane).toContain("label: '学生与业务记录'")
+    expect(dataPane).toContain("label: '缓存与临时文件'")
+    expect(dataPane).toContain('cleanable: true')
+    expect(dataPane).toContain('cleanupStorageCategory')
+    expect(dataPane).toContain("key: 'cache'")
+    expect(dataPane).toContain("key: 'diagnostics'")
+    expect(dataPane).toContain('外部备份目录只显示路径')
+  })
 })

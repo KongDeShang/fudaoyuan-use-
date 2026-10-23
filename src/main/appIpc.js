@@ -83,6 +83,25 @@ const FACTORY_RESET_SUMMARY = {
   keeps: ['备份文件（含最新备份与轮转副本）', '本地模型（可单独删除）', '授权（激活码）', '自己导入的资料与附件']
 }
 
+/**
+ * 设置页数据明细里允许直接清理的类别。
+ *
+ * 这里只收“丢了也会自动重建”的目录。学生数据、附件、模型和备份必须走各自
+ * 的确认流程；把它们混进一个“清理缓存”按钮里，是最容易造成不可逆误删的写法。
+ */
+const STORAGE_CLEANUP_DIRS = Object.freeze({
+  cache: [
+    'Cache',
+    'Code Cache',
+    'GPUCache',
+    'DawnCache',
+    'DawnGraphiteCache',
+    'DawnWebGPUCache',
+    'ShaderCache'
+  ],
+  diagnostics: ['diagnostics']
+})
+
 /** 诊断报告落点 */
 function diagnosticsDir(userDataDir) {
   return defaultPath.join(userDataDir, 'diagnostics')
@@ -227,6 +246,35 @@ function registerAppIpc({
     return { ok: true, userDataDir: userData, totalBytes, entries: list }
   })
 
+  /**
+   * 数据明细里的分项清理。
+   *
+   * `category` 只能命中上面的白名单；路径由主进程拼，渲染层不能传任意目录。
+   * 删除失败逐项返回，不把“部分成功”说成整体成功。
+   */
+  ipcMain.handle('app:cleanupStorageCategory', async (event, category) => {
+    assertTrusted(event)
+    const names = STORAGE_CLEANUP_DIRS[String(category || '')]
+    if (!names) return { ok: false, error: '这一类数据不支持在这里直接清理' }
+
+    const userData = app.getPath('userData')
+    let removedBytes = 0
+    const failed = []
+    for (const name of names) {
+      const full = path.join(userData, name)
+      try {
+        if (!fs.existsSync(full)) continue
+        removedBytes += summarizeDir(full, { fs, path }).totalBytes
+        fs.rmSync(full, { recursive: true, force: true })
+      } catch (error) {
+        failed.push({ name, error: String((error && error.message) || error) })
+      }
+    }
+    return failed.length
+      ? { ok: false, failed, removedBytes, error: '部分缓存文件正在使用，未能全部清理' }
+      : { ok: true, removedBytes }
+  })
+
   ipcMain.handle('app:openPath', async (event, p) => {
     assertTrusted(event)
     const userData = path.resolve(app.getPath('userData'))
@@ -349,4 +397,10 @@ function registerAppIpc({
   })
 }
 
-module.exports = { registerAppIpc, FACTORY_RESET_KEEP, FACTORY_RESET_SUMMARY, diagnosticsDir }
+module.exports = {
+  registerAppIpc,
+  FACTORY_RESET_KEEP,
+  FACTORY_RESET_SUMMARY,
+  STORAGE_CLEANUP_DIRS,
+  diagnosticsDir
+}

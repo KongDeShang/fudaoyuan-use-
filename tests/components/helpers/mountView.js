@@ -159,6 +159,10 @@ export function installElectronApi () {
       calls.push(path.replace(/^\./, ''))
       // 订阅式（onXxx）：给一个退订函数 —— onBeforeUnmount 里会被调用
       if (/^on[A-Z]/.test(name)) return () => undefined
+      // 设置页会把这两个结果直接绑定到文本属性；继续返回“万能数组”会让
+      // Vue 把它当成对象 / 函数塞进 description，产生与真实桥无关的 prop 警告。
+      if (path === '.app.userDataPath') return ''
+      if (path === '.app.storageInfo') return { ok: false, error: '测试环境未提供目录统计' }
       return result()
     }
   })
