@@ -1103,8 +1103,33 @@ function toggleTask(task) {
 .task-list { display: flex; flex-direction: column; gap: 6px; }
 .task-item { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: var(--r-sm); border-bottom: 1px solid var(--line-2); transition: background var(--dur-fast); }
 .task-item:hover { background: var(--card-2); }
-.task-item--done { opacity: 0.6; }
-.task-item--done .task-title { text-decoration: line-through; }
+.task-item--done {
+  opacity: 0.64;
+  animation: task-done-sink 180ms var(--ease);
+}
+.task-item--done .task-title {
+  position: relative;
+  text-decoration: none;
+}
+.task-item--done .task-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1px;
+  background: currentColor;
+  transform-origin: left;
+  animation: task-done-strike 180ms var(--ease);
+}
+@keyframes task-done-strike {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes task-done-sink {
+  from { transform: translateY(-2px); }
+  to { transform: translateY(2px); }
+}
 .task-item--overdue { background: rgba(248, 113, 113, 0.04); }
 .task-content { flex: 1; min-width: 0; }
 .task-title { font-size: 14px; font-weight: 500; color: var(--text-1); margin-bottom: 4px; }

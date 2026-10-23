@@ -20,8 +20,12 @@
         :title="fullLabel"
       >
         <span class="workspace-scope__dot" :class="{ 'is-class': hasClassScope }" aria-hidden="true" />
-        <span class="workspace-scope__class">{{ className || '全部班级' }}</span>
-        <span class="workspace-scope__term">{{ shortSemester }}</span>
+        <Transition name="scope-swap" mode="out-in">
+          <span :key="className || 'all'" class="workspace-scope__class">{{ className || '全部班级' }}</span>
+        </Transition>
+        <Transition name="scope-swap" mode="out-in">
+          <span :key="shortSemester || 'term'" class="workspace-scope__term">{{ shortSemester }}</span>
+        </Transition>
         <el-icon class="workspace-scope__chevron" aria-hidden="true"><ArrowDown /></el-icon>
       </button>
     </template>
@@ -164,6 +168,12 @@ function clearClass() {
   flex: 0 0 auto;
   color: var(--text-3);
 }
+.scope-swap-enter-active,
+.scope-swap-leave-active {
+  transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+}
+.scope-swap-enter-from { opacity: 0; transform: translateY(3px); }
+.scope-swap-leave-to { opacity: 0; transform: translateY(-3px); }
 .workspace-scope__chevron {
   flex: 0 0 auto;
   color: var(--text-mute);

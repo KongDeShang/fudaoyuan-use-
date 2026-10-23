@@ -1738,7 +1738,19 @@ async function openReport (msg) {
 }
 
 /* —— 回答块：整条回答已经有气泡底（批次 6），权威结论不再叠第二层底色 —— */
-.ans-block { margin-bottom: 8px; }
+.ans-block {
+  margin-bottom: 8px;
+  animation: ans-reveal 220ms var(--ease) both;
+}
+.ans-block:nth-child(2) { animation-delay: 40ms; }
+.ans-block:nth-child(3) { animation-delay: 80ms; }
+@keyframes ans-reveal {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ans-block { animation: none; }
+}
 .ans-block--authority .chat-msg__text {
   border-radius: 0;
   background: transparent;
