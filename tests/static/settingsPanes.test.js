@@ -165,6 +165,19 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(settings).toContain('删除全部')
   })
 
+  it('设置变更写入现有操作日志，敏感字段被白名单挡在外面', () => {
+    const start = settings.indexOf('const SETTINGS_LOG_FIELDS')
+    const end = settings.indexOf(']', start)
+    const whitelist = settings.slice(start, end)
+    expect(settings).toContain('logChangeTo')
+    expect(settings).toContain('collection: \'settings\'')
+    expect(settings).toContain('settings-recent')
+    expect(whitelist).not.toContain("'pin'")
+    expect(whitelist).not.toContain('recoveryCode')
+    expect(whitelist).not.toContain('license')
+    expect(read('views/Logs.vue')).toContain('route.query.module')
+  })
+
   it('搜索高亮能命中子组件里的卡片（规则不能留在 scoped 里）', () => {
     const globalStyle = settings.slice(settings.lastIndexOf('<style>'))
     expect(globalStyle).toContain('.settings-card--flash')

@@ -115,6 +115,7 @@ const EXTRA_MODULE_LABELS = {
   node: '日程表',
   seatPlan: '座位表',
   custom: '自定义字段',
+  settings: '设置',
   conversations: 'AI 对话记录',
   drafts: '写入草稿'
 }

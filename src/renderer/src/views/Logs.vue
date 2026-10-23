@@ -204,6 +204,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshLeft, Delete, Search, ArrowDown } from '@element-plus/icons-vue'
@@ -217,6 +218,7 @@ import { useFeature } from '../features/useFeature'
 import { confirmDanger } from '../utils/confirmDanger'
 
 const store = useAppStore()
+const route = useRoute()
 
 /**
  * 档位：`logs.audit` 基础版是 'basic'（只有"谁改了哪条"，没有字段级明细），
@@ -242,7 +244,7 @@ const RANGES = [
 ]
 
 const keyword = ref('')
-const filterModule = ref('')
+const filterModule = ref(typeof route.query.module === 'string' ? route.query.module : '')
 const filterAction = ref('')
 const filterRange = ref('all')
 const expandedId = ref('')

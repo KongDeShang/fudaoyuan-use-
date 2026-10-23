@@ -80,6 +80,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { netEnabled, refreshNetState, netState, setNetEnabled } from '../../utils/netAccess'
+import { useAppStore } from '../../stores/appStore'
+import { logChangeTo } from '../../utils/operationLog'
 
 /**
  * 设置页「模型与联网」栏里的第一张卡（批次八 · 8A 立，批次九并栏后搬到这里）。
@@ -101,6 +103,7 @@ const USES = [
 const on = computed(() => netEnabled())
 const persisted = computed(() => netState().persisted)
 const busy = ref(false)
+const store = useAppStore()
 
 onMounted(() => { refreshNetState() })
 
@@ -109,6 +112,16 @@ async function toggle(next) {
   try {
     const ok = await setNetEnabled(next === true)
     if (!ok) ElMessage.error('没能改过来，请再试一次')
+    else {
+      logChangeTo(store, {
+        collection: 'settings',
+        action: '配置',
+        source: 'settings',
+        before: { networkEnabled: on.value !== true },
+        after: { networkEnabled: on.value === true },
+        detail: `${next === true ? '允许' : '关闭'}连接外部网络`
+      })
+    }
   } finally {
     busy.value = false
   }

@@ -18,6 +18,14 @@ const { default: SettingsRow } = await import('../../src/renderer/src/components
 
 describe('Settings 页面壳', () => {
   it('顶部横向 Tab、搜索与清空', async () => {
+    state.logs = [{
+      id: 'settings-log-1',
+      timestamp: new Date().toISOString(),
+      module: '设置',
+      action: '配置',
+      detail: '修改个人资料与工作范围',
+      source: 'settings'
+    }]
     const w = mount(Settings, { global: appGlobal() })
     await w.vm.$nextTick()
 
@@ -27,6 +35,7 @@ describe('Settings 页面壳', () => {
     expect(w.findAll('.settings-pane').length).toBe(6)
     expect(w.findAll('.settings-section-heading').length).toBe(0)
     expect(w.find('.settings-tabs__indicator').exists()).toBe(true)
+    expect(w.find('.settings-recent').text()).toContain('修改个人资料与工作范围')
     for (const row of w.findAllComponents(SettingsRow)) {
       expect(typeof row.props('description')).toBe('string')
       expect(typeof row.props('value')).toBe('string')

@@ -431,6 +431,7 @@ import {
 import { ensureNet } from '../../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
 import { refreshModelPresence } from '../../utils/ai/chatSession'
+import { logChangeTo } from '../../utils/operationLog'
 
 const store = useAppStore()
 
@@ -447,8 +448,17 @@ const narrationEnabled = ref(true)
 const agentFirst = computed({
   get: () => store.settings?.aiAgentPriority !== false,
   set: (v) => {
+    const before = store.settings?.aiAgentPriority !== false
     store.settings = { ...store.settings, aiAgentPriority: !!v }
     store.markDirty('settings')
+    logChangeTo(store, {
+      collection: 'settings',
+      action: '配置',
+      source: 'settings',
+      before: { aiAgentPriority: before },
+      after: { aiAgentPriority: !!v },
+      detail: `${v ? '开启' : '关闭'} AI 深度思考优先`
+    })
   }
 })
 
@@ -664,12 +674,20 @@ function log(action, detail) {
 }
 
 async function switchTo(id) {
+  const previousTier = currentTierId.value
   switching.value = id
   try {
     const r = await llmSwitchModel(id)
     if (r && r.ok) {
       ElMessage.success('已切换到 ' + ((r.info && r.info.name) || id))
-      log('配置', `切换本地模型档位：${(r.info && r.info.name) || id}`)
+      logChangeTo(store, {
+        collection: 'settings',
+        action: '配置',
+        source: 'settings',
+        before: { modelTier: previousTier || '' },
+        after: { modelTier: id },
+        detail: '切换本地模型档位'
+      })
     } else {
       const err = (r && r.error) || '未知原因'
       ElMessage.error('切换档位失败：' + err)
@@ -962,6 +980,14 @@ async function loadNow() {
 
 function onToggleNarration(val) {
   setNarrationEnabled(val)
+  logChangeTo(store, {
+    collection: 'settings',
+    action: '配置',
+    source: 'settings',
+    before: { narrationEnabled: !val },
+    after: { narrationEnabled: !!val },
+    detail: `${val ? '开启' : '关闭'} AI 自然表达`
+  })
   // 拨一下开关**同时**改了两件事，提示语就得把两件都说了：
   // ① 叙述层（关了之后 AI 助手只给规则层结论，不再多一块润色文本）；
   // ② 启动预热（见模板里的注释）。只说②的话，用户按着「润色」两个字拨，

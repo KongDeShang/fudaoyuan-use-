@@ -111,3 +111,26 @@ test('恢复出厂先展示影响预览，并要求输入删除全部', async ()
     await ctx.close()
   }
 })
+
+test('设置变更进入操作日志，最近修改可直达设置筛选', async () => {
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => { window.location.hash = '#/settings?tab=profile' })
+    await expect(page.locator('.settings-view')).toBeVisible()
+
+    await page.getByRole('button', { name: '编辑个人资料' }).click()
+    await page.getByPlaceholder('您的姓名').fill('测试老师')
+
+    const recent = page.locator('.settings-recent')
+    await expect(recent).toBeVisible({ timeout: 10_000 })
+    await expect(recent).toContainText('修改个人资料与工作范围')
+    await recent.click()
+
+    await expect(page.locator('.logs-view')).toBeVisible()
+    await expect(page.locator('.log-list')).toContainText('修改个人资料与工作范围')
+  } finally {
+    await ctx.close()
+  }
+})

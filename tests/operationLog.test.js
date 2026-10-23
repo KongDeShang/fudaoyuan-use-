@@ -30,6 +30,7 @@ describe('模块名归一：认不出来就原样吐回去，不编一个"其它
   it('DOMAINS 没覆盖的几个由补充表补上', () => {
     expect(moduleLabelOf('comp_works')).toBe('科创成果')
     expect(moduleLabelOf('node')).toBe('日程表')
+    expect(moduleLabelOf('settings')).toBe('设置')
   })
 
   it('不认识的集合名原样返回 —— "其它"会让两条不同的日志看起来像同一个模块', () => {

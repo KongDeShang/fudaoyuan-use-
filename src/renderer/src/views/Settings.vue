@@ -61,6 +61,14 @@
       </button>
     </div>
 
+    <button v-if="latestSettingsLog" type="button" class="settings-recent" @click="openSettingsLog">
+      <el-icon aria-hidden="true"><Clock /></el-icon>
+      <span>最近修改</span>
+      <b>{{ latestSettingsLog.detail || latestSettingsLog.target }}</b>
+      <time>{{ relativeTime(latestSettingsLog.timestamp) }}</time>
+      <span class="settings-recent__more">查看日志 ›</span>
+    </button>
+
     <div class="settings-stack">
       <div class="settings-content">
         <section v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" role="tabpanel" :aria-labelledby="'settings-tab-btn-profile'" class="settings-pane settings-pane--profile">
@@ -115,7 +123,7 @@ import { runFactoryResetSteps } from '../utils/factoryReset'
 import { readableIpcError } from '../utils/ipcError'
 import { relativeTime } from '../utils/dates'
 import { APP_VERSION, LANDING_URL } from '../utils/version'
-import { LOG_RETENTION_DEFAULT, pruneLogs } from '../utils/operationLog'
+import { LOG_RETENTION_DEFAULT, pruneLogs, logChangeTo, diffObjects } from '../utils/operationLog'
 import { dataStatsOf } from '../utils/diagnosticsExport'
 import { useTierStore } from '../features/tierStore'
 import { managedClasses, classInfoOf, classInfoPatch, toClassNameList } from '../utils/classList'
@@ -184,6 +192,9 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-reset', tab: 'reset', title: '恢复出厂设置', kw: '重置 清空 删除 全部数据 恢复初始' }
 ]
 const settingsQuery = ref('')
+const latestSettingsLog = computed(() =>
+  (Array.isArray(store.logs) ? store.logs : []).find(log => log && log.module === '设置')
+)
 const filteredSections = computed(() => {
   const q = String(settingsQuery.value || '').trim().toLowerCase()
   if (!q) return []
@@ -194,6 +205,9 @@ const filteredSections = computed(() => {
 })
 function tabLabel(key) {
   return SETTINGS_TABS.find(t => t.key === key)?.label || key
+}
+function openSettingsLog() {
+  router.push({ path: '/logs', query: { module: '设置' } })
 }
 function goSection(s) {
   settingsQuery.value = ''
@@ -451,12 +465,20 @@ function runUpdatePrimary() {
  * strategy，而状态没变（主进程拒绝了）。这就是不绑本地 ref 的理由。
  */
 async function changeStrategy(value) {
+  const previousStrategy = updateS.value.strategy
   strategyBusy.value = true
   updateError.value = ''
   try {
     const r = await setUpdateStrategy(value)
     if (!r.ok) ElMessage.error(r.error || '更新方式没改成')
-    else ElMessage.success('更新方式已改为「' + ((STRATEGY_LABELS.find(o => o.value === value) || {}).label || value) + '」')
+    else {
+      logSettingsChange(
+        { updateStrategy: previousStrategy },
+        { updateStrategy: value },
+        '修改软件更新策略'
+      )
+      ElMessage.success('更新方式已改为「' + ((STRATEGY_LABELS.find(o => o.value === value) || {}).label || value) + '」')
+    }
   } finally {
     strategyBusy.value = false
   }
@@ -478,13 +500,15 @@ const dataStats = computed(() => dataStatsOf(store))
 const logsRetentionDays = ref(LOG_RETENTION_DEFAULT)
 
 function saveLogsRetention(days) {
+  const before = store.settings
   const merged = { ...store.settings, logsRetentionDays: Number(days) || LOG_RETENTION_DEFAULT }
   store.settings = merged
-  const before = (store.logs || []).length
+  const logsBefore = (store.logs || []).length
   store.logs = pruneLogs(store.logs || [], { retentionDays: merged.logsRetentionDays })
   store.markDirty('logs')
   store.markDirty('settings')
-  const removed = before - store.logs.length
+  logSettingsChange(before, merged, `修改日志保留天数：${merged.logsRetentionDays} 天`)
+  const removed = logsBefore - store.logs.length
   ElMessage.success(removed > 0 ? `保留天数已改为 ${merged.logsRetentionDays} 天，清理掉 ${removed} 条旧日志` : `保留天数已改为 ${merged.logsRetentionDays} 天`)
 }
 
@@ -528,6 +552,50 @@ const settingsForm = reactive({
   psychPeriod: 'month'
 })
 
+/**
+ * 设置日志只取白名单字段。PIN、找回码、激活码、SMTP 授权码等值永远不进来，
+ * 即使未来有人顺手把整份 settings 传进来，也会在这里被剥掉。
+ */
+const SETTINGS_LOG_FIELDS = [
+  'school', 'department', 'userName', 'counselor', 'userGender', 'grade',
+  'classes', 'classInfo', 'semesterLabel', 'semesterStart', 'psychPeriod',
+  'demoMode', 'backupDir', 'logsRetentionDays', 'aiAgentPriority',
+  'narrationEnabled', 'networkEnabled', 'lockEnabled', 'lockChanged', 'lockPolicy', 'updateStrategy'
+]
+
+function pickSettingsForLog(source) {
+  const out = {}
+  for (const key of SETTINGS_LOG_FIELDS) {
+    if (source && source[key] !== undefined) out[key] = source[key]
+  }
+  return out
+}
+
+function logSettingsChange(before, after, detail) {
+  const previous = pickSettingsForLog(before)
+  const next = pickSettingsForLog(after)
+  if (!diffObjects(previous, next, { collection: 'settings' }).length) return false
+  const latest = Array.isArray(store.logs) ? store.logs[0] : null
+  const latestAt = latest ? new Date(latest.timestamp).getTime() : 0
+  if (
+    latest &&
+    latest.module === '设置' &&
+    latest.detail === detail &&
+    Number.isFinite(latestAt) &&
+    Date.now() - latestAt < 5000
+  ) {
+    return false
+  }
+  return logChangeTo(store, {
+    collection: 'settings',
+    action: '配置',
+    source: 'settings',
+    before: previous,
+    after: next,
+    detail
+  })
+}
+
 // ===== 预警规则：整块逻辑已随卡片一起撤掉（批次六）=====
 // 卡片为什么撤，模板「显示」那一栏的注释写了完整理由（那些开关写进的
 // settings.alertRules.disabled 全项目没有一个读者）。这里不再留半套代码：
@@ -569,9 +637,11 @@ const classTagOptions = computed(() => {
 
 /** 直接写 store.settings（不走 settingsForm，也不点保存按钮）——
  *  加一个班、补一条班级档案都是**当下就生效**的小事。 */
-function writeSettings(patch) {
+function writeSettings(patch, detail = '修改设置') {
+  const before = store.settings
   store.settings = { ...store.settings, ...patch }
   store.markDirty('settings')
+  logSettingsChange(before, store.settings, detail)
 }
 
 function addClass() {
@@ -582,7 +652,7 @@ function addClass() {
     ElMessage.info(`「${name}」已经在清单里了`)
     return
   }
-  writeSettings({ classes: [...list, name] })
+  writeSettings({ classes: [...list, name] }, `新增班级：${name}`)
   newClassName.value = ''
   ElMessage.success(`已添加「${name}」`)
 }
@@ -608,7 +678,7 @@ async function unregisterClass(className) {
   const list = toClassNameList(store.settings?.classes).filter(c => c !== className)
   const info = { ...(store.settings?.classInfo || {}) }
   delete info[className]
-  writeSettings({ classes: list, classInfo: info })
+  writeSettings({ classes: list, classInfo: info }, `取消班级登记：${className}`)
   ElMessage.success('已取消登记')
 }
 
@@ -639,7 +709,7 @@ function saveClassInfo() {
   // 打开档案就表示辅导员在管理这个班；保存后顺手完成登记，避免多一步。
   const list = toClassNameList(next.classes)
   const classes = list.includes(name) ? list : [...list, name]
-  writeSettings({ classes, classInfo: next.classInfo })
+  writeSettings({ classes, classInfo: next.classInfo }, `修改班级档案：${name}`)
   classInfoOpen.value = false
   ElMessage.success('班级档案已保存')
 }
@@ -678,11 +748,13 @@ onMounted(async () => {
 })
 
 function saveSettings() {
+  const before = store.settings
   const merged = { ...store.settings, ...settingsForm }
   // 兼容旧键：姓名统一存 userName
   if (merged.userName) merged.counselor = merged.userName
   store.settings = merged
   store.markDirty('settings')
+  logSettingsChange(before, merged, '修改个人资料与工作范围')
 }
 
 // ===== 即改即存（2.3.4）：基本信息卡改动后 500ms 自动落盘，不再点「保存」 =====
@@ -716,8 +788,10 @@ watch(() => store.settings?.semesterLabel, (value) => {
 const demoMode = computed({
   get: () => demoModeOn(store.settings),
   set: (v) => {
+    const before = store.settings
     store.settings = { ...store.settings, demoMode: !!v }
     store.markDirty('settings')
+    logSettingsChange(before, store.settings, `演示模式${v ? '开启' : '关闭'}`)
   }
 })
 
@@ -757,9 +831,11 @@ async function refreshLockState() {
 
 /** 自动上锁策略（J2）：改动即保存到主进程（触发判定在主进程侧现读现用） */
 async function saveLockPolicy() {
+  const before = { lockPolicy: { ...lockPolicy.value } }
   const r = await setLockPolicy({ ...lockPolicy.value })
   if (r && r.ok) {
     lockPolicy.value = { ...lockPolicy.value, ...(r.policy || {}) }
+    logSettingsChange(before, { lockPolicy: lockPolicy.value }, '修改界面锁定时策略')
     ElMessage.success('自动锁定设置已保存')
   } else {
     ElMessage.error('保存失败，请重试')
@@ -789,6 +865,7 @@ function lockLockedText(res) {
 
 async function submitLockForm() {
   const f = lockForm.value
+  const mode = f.mode
   const isSet = f.mode === 'set' || f.mode === 'change'
   if (isSet) {
     if (!/^\d{4,6}$/.test(f.pin)) { f.error = 'PIN 需为 4-6 位数字'; return }
@@ -808,6 +885,11 @@ async function submitLockForm() {
       lockIssuedCode.value = r.recoveryCode || ''
       await refreshLockState()
       closeLockForm()
+      logSettingsChange(
+        mode === 'clear' ? { lockEnabled: true } : { lockEnabled: mode === 'change' },
+        mode === 'clear' ? { lockEnabled: false } : { lockEnabled: true, lockChanged: true },
+        mode === 'clear' ? '关闭界面锁' : mode === 'change' ? '修改界面锁 PIN' : '开启界面锁'
+      )
       ElMessage.success(f.mode === 'clear' ? '界面锁已关闭' : (f.mode === 'change' ? 'PIN 已修改' : '界面锁已开启'))
       return
     }
@@ -937,6 +1019,7 @@ const backupState = computed(() => {
 })
 
 async function chooseBackupDir() {
+  const before = store.settings
   const r = await chooseBackupDirNative()
   if (r?.canceled) return
   if (!r?.ok) {
@@ -945,6 +1028,7 @@ async function chooseBackupDir() {
   }
   store.settings = { ...store.settings, backupDir: r.dir }
   store.markDirty('settings')
+  logSettingsChange(before, store.settings, '修改备份目录')
   ElMessage.success(`备份目录已改为：${r.dir}`)
 }
 
@@ -967,10 +1051,12 @@ async function resetBackupDir() {
   } catch (_) {
     return // 取消：什么都不做
   }
+  const before = store.settings
   const next = { ...store.settings }
   delete next.backupDir
   store.settings = next
   store.markDirty('settings')
+  logSettingsChange(before, next, '恢复默认备份目录')
   ElMessage.success('已恢复为默认备份目录')
 }
 
@@ -1435,6 +1521,34 @@ const profilePaneCtx = reactive({
   font-weight: var(--weight-sb);
 }
 .settings-tab .el-icon { font-size: 15px; flex: none; }
+.settings-recent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(760px, 100%);
+  min-height: 34px;
+  margin: -8px auto 14px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  text-align: left;
+  cursor: pointer;
+}
+.settings-recent:hover { background: var(--accent-soft); color: var(--text-2); }
+.settings-recent b {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-weight: var(--weight-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-recent time { margin-left: auto; color: var(--text-mute); white-space: nowrap; }
+.settings-recent__more { color: var(--accent-ink); white-space: nowrap; }
 .settings-content {
   min-width: 0;
   padding: 0;
