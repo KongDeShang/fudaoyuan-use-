@@ -101,7 +101,7 @@
 </template>
 
 <script setup>
-import { computed, ref, toRefs } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, toRefs } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatBytes } from '../../utils/formatBytes'
@@ -237,6 +237,13 @@ async function cleanupCategory(item) {
     cleanupBusy.value = ''
   }
 }
+
+function onSettingsAction(event) {
+  if (event?.detail?.name === 'open-storage') storageDrawer.value = true
+}
+
+onMounted(() => window.addEventListener('settings:action', onSettingsAction))
+onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAction))
 </script>
 
 <style scoped>

@@ -56,6 +56,7 @@ const ALL_PAGES = [
   ['psych', '/#/psych', '.psych-view'],
   ['settings', '/#/settings', '.settings-view'],
   ['settings-security', '/#/settings?tab=security', '.settings-view'],
+  ['settings-ai', '/#/settings?tab=ai', '.settings-view'],
   ['settings-data', '/#/settings?tab=data', '.settings-view'],
   ['settings-about', '/#/settings?tab=support', '.settings-view'],
   ['settings-reset', '/#/settings?tab=reset', '.settings-view'],

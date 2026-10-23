@@ -310,7 +310,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, toRefs } from 'vue'
+import { ref, computed, nextTick, onBeforeUnmount, onMounted, toRefs } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../../utils/constants/school'
 import { GRADES } from '../../utils/constants/dict'
@@ -386,6 +386,19 @@ async function focusClassCard() {
   const el = classCardEl.value?.$el || classCardEl.value
   if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
+
+function onSettingsAction(event) {
+  const name = event?.detail?.name
+  if (name === 'open-lock') openLockManager()
+  if (name === 'focus-class') focusClassCard()
+  if (name === 'add-class') {
+    focusClassCard()
+    addClassOpen.value = true
+  }
+}
+
+onMounted(() => window.addEventListener('settings:action', onSettingsAction))
+onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAction))
 </script>
 
 <style scoped>

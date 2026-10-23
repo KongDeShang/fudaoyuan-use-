@@ -192,7 +192,7 @@
 </template>
 
 <script setup>
-import { computed, ref, toRefs } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, toRefs } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { copyText } from '../../ai/session/helpers'
@@ -331,6 +331,13 @@ async function exportFeedback() {
     feedbackBusy.value = false
   }
 }
+
+function onSettingsAction(event) {
+  if (event?.detail?.name === 'open-feedback') feedbackOpen.value = true
+}
+
+onMounted(() => window.addEventListener('settings:action', onSettingsAction))
+onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAction))
 </script>
 
 <style scoped>

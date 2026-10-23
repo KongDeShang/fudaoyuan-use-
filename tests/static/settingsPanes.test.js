@@ -117,11 +117,14 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
   })
 
   it('设置搜索区块覆盖折叠项，班级与学期拆分入口', () => {
-    expect(SEARCH_SECTION_KEYS).toHaveLength(14)
+    expect(SEARCH_SECTION_KEYS).toHaveLength(26)
     expect(SEARCH_SECTION_KEYS).toContain('sec-class')
     expect(SEARCH_SECTION_KEYS).toContain('sec-semester')
     expect(SEARCH_SECTION_KEYS).toContain('sec-import')
     expect(SEARCH_SECTION_KEYS).toContain('sec-reset')
+    expect(SEARCH_SECTION_KEYS).toContain('action-check-update')
+    expect(SEARCH_SECTION_KEYS).toContain('action-open-lock')
+    expect(SEARCH_SECTION_KEYS).toContain('action-storage-details')
     expect(SEARCH_SECTIONS_BLOCK).toContain("title: '班级概览'")
     expect(SEARCH_SECTIONS_BLOCK).toContain("title: '学期与摸排'")
   })
@@ -176,6 +179,20 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(whitelist).not.toContain('recoveryCode')
     expect(whitelist).not.toContain('license')
     expect(read('views/Logs.vue')).toContain('route.query.module')
+  })
+
+  it('搜索能直达动作，恢复默认只开放安全与 AI', () => {
+    const actions = [...SEARCH_SECTIONS_BLOCK.matchAll(/actionName:\s*'([^']+)'/g)].map(m => m[1])
+    expect(actions.length).toBeGreaterThanOrEqual(10)
+    expect(actions).toContain('check-update')
+    expect(actions).toContain('open-data-dir')
+    expect(actions).toContain('open-lock')
+    expect(actions).toContain('restore-security')
+    expect(actions).toContain('restore-ai')
+    expect(settings).toContain('const SECTION_RESET_INFO')
+    expect(settings).toContain('恢复本节默认')
+    expect(settings).not.toMatch(/tab:\s*'data'[\s\S]{0,80}restore-/)
+    expect(settings).not.toMatch(/tab:\s*'reset'[\s\S]{0,80}restore-/)
   })
 
   it('搜索高亮能命中子组件里的卡片（规则不能留在 scoped 里）', () => {

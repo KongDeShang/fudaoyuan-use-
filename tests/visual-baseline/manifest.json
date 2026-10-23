@@ -1,7 +1,7 @@
 {
   "version": "3.0.0",
-  "commit": "bbeb589",
-  "capturedAt": "2026-10-23T04:52:43.700Z",
+  "commit": "aa2e866",
+  "capturedAt": "2026-10-23T05:07:15.256Z",
   "pages": [
     "home",
     "tasks",
@@ -11,6 +11,7 @@
     "psych",
     "settings",
     "settings-security",
+    "settings-ai",
     "settings-data",
     "settings-about",
     "settings-reset",

@@ -69,6 +69,11 @@
       <span class="settings-recent__more">查看日志 ›</span>
     </button>
 
+    <div v-if="currentSectionReset" class="settings-section-reset">
+      <span>{{ currentSectionReset.label }}栏支持恢复默认设置</span>
+      <button type="button" @click="restoreCurrentSection">恢复本节默认</button>
+    </div>
+
     <div class="settings-stack">
       <div class="settings-content">
         <section v-show="activeSettingsTab === 'profile'" id="settings-tab-profile" role="tabpanel" :aria-labelledby="'settings-tab-btn-profile'" class="settings-pane settings-pane--profile">
@@ -138,6 +143,7 @@ import SettingsAboutPane from '../components/settings/SettingsAboutPane.vue'
 import SettingsProfilePane from '../components/settings/SettingsProfilePane.vue'
 import SettingsResetPane from '../components/settings/SettingsResetPane.vue'
 import { ensureNet } from '../utils/netAccess'
+import { isNarrationEnabled, setNarrationEnabled } from '../utils/ai/narrate'
 import {
   updateState,
   updateStatusText,
@@ -189,7 +195,19 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-support', tab: 'support', title: '反馈', kw: '帮助 反馈 诊断 环境 错误 微信 邮箱 开发者' },
   { key: 'sec-update', tab: 'support', title: '软件更新', kw: '关于 版本 更新 检查更新' },
   { key: 'sec-details', tab: 'support', title: '关于本程序', kw: '版本 开发者 版权 信息' },
-  { key: 'sec-reset', tab: 'reset', title: '恢复出厂设置', kw: '重置 清空 删除 全部数据 恢复初始' }
+  { key: 'sec-reset', tab: 'reset', title: '恢复出厂设置', kw: '重置 清空 删除 全部数据 恢复初始' },
+  { key: 'action-check-update', tab: 'support', title: '检查软件更新', kw: '检查更新 新版本 升级', actionName: 'check-update' },
+  { key: 'action-install-update', tab: 'support', title: '下载或安装更新', kw: '下载更新 安装更新 重启安装', actionName: 'update-primary' },
+  { key: 'action-backup', tab: 'data', title: '备份到文件', kw: '备份 导出 换机 存档', actionName: 'backup-export' },
+  { key: 'action-restore', tab: 'data', title: '从文件恢复', kw: '恢复 导入 备份文件', actionName: 'backup-import' },
+  { key: 'action-open-data-dir', tab: 'data', title: '打开数据目录', kw: '打开文件夹 数据目录 存储位置', actionName: 'open-data-dir' },
+  { key: 'action-storage-details', tab: 'data', title: '查看数据明细', kw: '清空缓存 清理缓存 存储明细 临时文件 诊断', actionName: 'open-storage' },
+  { key: 'action-open-lock', tab: 'security', title: '管理界面锁 / 修改 PIN', kw: '修改 PIN 关闭界面锁 找回码 安全', actionName: 'open-lock' },
+  { key: 'action-open-feedback', tab: 'support', title: '打开反馈', kw: '反馈 建议 问题 诊断 联系开发者', actionName: 'open-feedback' },
+  { key: 'action-add-class', tab: 'profile', title: '添加班级', kw: '添加班级 新建班级 班级名单', actionName: 'add-class' },
+  { key: 'action-recent-log', tab: 'profile', title: '查看设置修改记录', kw: '最近修改 操作日志 设置历史', actionName: 'recent-log' },
+  { key: 'action-restore-security', tab: 'security', title: '恢复安全设置默认', kw: '恢复本节默认 恢复默认 界面锁 锁定时机', actionName: 'restore-security' },
+  { key: 'action-restore-ai', tab: 'ai', title: '恢复 AI 设置默认', kw: '恢复本节默认 恢复默认 AI 深度思考 自然表达', actionName: 'restore-ai' }
 ]
 const settingsQuery = ref('')
 const latestSettingsLog = computed(() =>
@@ -215,6 +233,11 @@ function goSection(s) {
     router.push(s.action)
     return
   }
+  if (s.actionName) {
+    if (activeSettingsTab.value !== s.tab) activeSettingsTab.value = s.tab
+    nextTick(() => runSearchAction(s.actionName))
+    return
+  }
   if (activeSettingsTab.value !== s.tab) activeSettingsTab.value = s.tab
   // 折叠项先展开再滚动；监听在 SettingsDataPane（settings:expand）。
   window.dispatchEvent(new CustomEvent('settings:expand', { detail: s.key }))
@@ -224,6 +247,73 @@ function goSection(s) {
     el.scrollIntoView({ behavior: 'smooth', block: 'start' })
     el.classList.add('settings-card--flash')
     setTimeout(() => el.classList.remove('settings-card--flash'), 2000)
+  })
+}
+
+function dispatchSettingsAction(name) {
+  window.dispatchEvent(new CustomEvent('settings:action', { detail: { name } }))
+}
+
+function runSearchAction(name) {
+  if (name === 'check-update') return checkUpdateNow()
+  if (name === 'update-primary') return runUpdatePrimary()
+  if (name === 'backup-export') return exportData()
+  if (name === 'backup-import') return importData()
+  if (name === 'open-data-dir') return openDataDir()
+  if (name === 'open-storage') return dispatchSettingsAction('open-storage')
+  if (name === 'open-lock') return dispatchSettingsAction('open-lock')
+  if (name === 'open-feedback') return dispatchSettingsAction('open-feedback')
+  if (name === 'add-class') return dispatchSettingsAction('add-class')
+  if (name === 'recent-log') return openSettingsLog()
+  if (name === 'restore-security') return restoreSecurityDefaults()
+  if (name === 'restore-ai') return restoreAiDefaults()
+}
+
+function restoreCurrentSection() {
+  if (activeSettingsTab.value === 'security') return restoreSecurityDefaults()
+  if (activeSettingsTab.value === 'ai') return restoreAiDefaults()
+}
+
+async function confirmRestoreDefaults(section) {
+  try {
+    await ElMessageBox.confirm(
+      `将恢复以下 ${section.label} 设置：\n\n${section.changes.map(item => `· ${item}`).join('\n')}\n\n不会影响学生数据、授权或其他栏目。`,
+      `恢复${section.label}默认设置`,
+      { type: 'warning', confirmButtonText: '恢复默认', cancelButtonText: '取消' }
+    )
+    return true
+  } catch (_) {
+    return false
+  }
+}
+
+async function restoreSecurityDefaults() {
+  const section = SECTION_RESET_INFO.security
+  if (!(await confirmRestoreDefaults(section))) return
+  const before = { lockPolicy: { ...lockPolicy.value } }
+  const next = { startupLock: true, lockOnResume: true, idleMinutes: 10 }
+  const result = await setLockPolicy(next)
+  if (!result?.ok) {
+    ElMessage.error('恢复安全设置失败，请重试')
+    return
+  }
+  lockPolicy.value = { ...next, ...(result.policy || {}) }
+  logSettingsChange(before, { lockPolicy: lockPolicy.value }, '恢复安全设置默认')
+  ElMessage.success('安全设置已恢复默认')
+}
+
+function restoreAiDefaults() {
+  return confirmRestoreDefaults(SECTION_RESET_INFO.ai).then((confirmed) => {
+    if (!confirmed) return
+    const before = {
+      aiAgentPriority: store.settings?.aiAgentPriority !== false,
+      narrationEnabled: isNarrationEnabled()
+    }
+    store.settings = { ...store.settings, aiAgentPriority: true }
+    store.markDirty('settings')
+    setNarrationEnabled(true)
+    logSettingsChange(before, { aiAgentPriority: true, narrationEnabled: true }, '恢复 AI 设置默认')
+    ElMessage.success('AI 设置已恢复默认')
   })
 }
 
@@ -249,6 +339,17 @@ function normalizeTab(raw) {
 }
 
 const activeSettingsTab = ref(normalizeTab(route.query.tab))
+const SECTION_RESET_INFO = {
+  security: {
+    label: '安全',
+    changes: ['启动时要求解锁：开启', '休眠 / 唤醒后锁定：开启', '离开后自动锁定：10 分钟']
+  },
+  ai: {
+    label: 'AI',
+    changes: ['AI 深度思考优先：开启', 'AI 自然表达：开启']
+  }
+}
+const currentSectionReset = computed(() => SECTION_RESET_INFO[activeSettingsTab.value] || null)
 function onTabKeydown(event, index) {
   const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
   if (!keys.includes(event.key)) return
@@ -1549,6 +1650,25 @@ const profilePaneCtx = reactive({
 }
 .settings-recent time { margin-left: auto; color: var(--text-mute); white-space: nowrap; }
 .settings-recent__more { color: var(--accent-ink); white-space: nowrap; }
+.settings-section-reset {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: min(760px, 100%);
+  margin: -8px auto 14px;
+  color: var(--text-mute);
+  font-size: var(--fs-2xs);
+}
+.settings-section-reset button {
+  padding: 3px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.settings-section-reset button:hover { text-decoration: underline; }
 .settings-content {
   min-width: 0;
   padding: 0;

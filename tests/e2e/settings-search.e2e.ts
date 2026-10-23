@@ -134,3 +134,41 @@ test('设置变更进入操作日志，最近修改可直达设置筛选', async
     await ctx.close()
   }
 })
+
+test('设置搜索可直接执行动作，而不是停在栏目页', async () => {
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => { window.location.hash = '#/settings' })
+    await expect(page.locator('.settings-view')).toBeVisible()
+
+    const search = page.getByPlaceholder(/搜索设置项/)
+    await search.fill('修改 PIN')
+    const hit = page.locator('.settings-search__item', { hasText: '管理界面锁' })
+    await expect(hit).toBeVisible()
+    await hit.click()
+    await expect(page.getByRole('dialog')).toContainText('设置访问 PIN')
+  } finally {
+    await ctx.close()
+  }
+})
+
+test('安全与 AI 栏目提供带预览的分区恢复默认', async () => {
+  const ctx = await launchApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(() => { window.location.hash = '#/settings?tab=security' })
+    await expect(page.locator('.settings-view')).toBeVisible()
+    await expect(page.getByRole('button', { name: '恢复本节默认' })).toBeVisible()
+
+    await page.getByRole('button', { name: '恢复本节默认' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('启动时要求解锁')
+    await expect(dialog).toContainText('不会影响学生数据')
+    await dialog.getByRole('button', { name: '取消' }).click()
+  } finally {
+    await ctx.close()
+  }
+})
