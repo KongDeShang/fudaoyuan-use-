@@ -871,18 +871,24 @@ function onExportCommand(cmd) {
   const raw = demo ? maskNameForDemo(student.value.name) : (student.value.name || student.value.studentNo)
   const name = safeFilename(raw)
   if (cmd === 'materials') {
-    const records = profile.value?.records || {}
     const owners = []
+    const seen = new Set()
     const add = (ownerType, list) => {
       for (const r of Array.isArray(list) ? list : []) {
-        if (r && r.id && r.subjectType !== 'class') owners.push({ ownerType, ownerId: r.id })
+        if (!r || !r.id || r.studentName !== student.value.name || r.subjectType === 'class') continue
+        const key = `${ownerType}|${r.id}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        owners.push({ ownerType, ownerId: r.id })
       }
     }
-    add('honor', records.honor)
-    add('finance', records.finance)
-    add('comp.award', records.compAwards)
-    add('comp.work', records.compWorks)
-    add('party', records.party)
+    // 直接按集合收集，而不是从 profile.records 取：profile 只展示部分栏目，
+    // 科创成果等材料也必须进“一人一档”包。
+    add('honor', store.honor)
+    add('finance', store.finance)
+    add('comp.award', store.comp_awards)
+    add('comp.work', store.comp_works)
+    add('party', store.party)
     const entries = packageEntriesForOwners(store, owners)
     exportMaterialsPackage({
       fileName: `${name}-材料包.zip`,
