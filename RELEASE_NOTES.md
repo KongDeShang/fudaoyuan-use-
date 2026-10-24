@@ -1,31 +1,27 @@
-# 辅导员工作平台 v3.1.0 发布说明
+# 辅导员工作平台 v3.1.1 发布说明
 
-- 版本：3.1.0
-- 构建时间：2026/10/23 13:22:14
+- 版本：3.1.1
+- 构建时间：2026/10/24 14:18:55
 
 ## 安装包
-- 不含模型：edu-workbench-3.1.0-setup.exe（约 204MB）
+- 不含模型：edu-workbench-3.1.1-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 设置页改为六栏单列结构：资料、安全、AI、数据、关于、重置，栏目内标题不再重复
-- 班级概览改为紧凑网格；当前班级和学期只从顶栏工作范围切换
-- 界面锁收成一个状态行和一个管理弹窗，锁定策略、修改 PIN、关闭与找回码同处完成
-- 数据栏新增批量导入入口和存储明细抽屉；缓存、诊断支持安全分项清理
-- 反馈合并为一个完整入口，可填写问题或建议并导出离线反馈包
-- 恢复出厂会清除业务数据、设置、模型、备份、附件、日志和界面锁，同时保留授权、试用台账、更新源和外部备份
-- 自动更新改为每 24 小时最多检查一次并后台下载，安装始终由用户确认
-- 设置变更写入操作日志；搜索可以直接检查更新、备份、打开数据目录、修改 PIN 等常用动作
-- 安全与 AI 栏目支持带影响预览的恢复默认；全量 E2E、键盘、缩放和深浅色视觉回归通过
+- 侧栏设置入口收进左下角齿轮，侧栏切换增加滑动选中指示；设置仍可用 Ctrl+K 或深链打开
+- 谈心谈话把「按班级浏览」移到「优先跟进」上方，并压成一行横向班级条
+- 成绩排名表高度跟随窗口大小，不再固定为 560 像素
+- 反馈合并问题与建议，可附最多 5 张截图；设置页与错误反馈弹窗共用同一截图入口，截图随反馈包导出
+- 移除顶栏通知铃铛和通知弹层；预警在首页工作台查看，数据体检在设置-数据查看，采集失败在信息采集页查看
 - 不改变现有业务字段和数据口径，升级后原数据继续可用
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v3.1.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-3.1.0-setup.exe release/latest.yml release/edu-workbench-3.1.0-setup.exe.blockmap \
+gh release create v3.1.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-3.1.1-setup.exe release/latest.yml release/edu-workbench-3.1.1-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
