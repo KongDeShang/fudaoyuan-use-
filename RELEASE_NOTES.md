@@ -1,27 +1,30 @@
-# 辅导员工作平台 v3.1.1 发布说明
+# 辅导员工作平台 v3.2.0 发布说明
 
-- 版本：3.1.1
-- 构建时间：2026/10/24 14:18:55
+- 版本：3.2.0
+- 构建时间：2026/10/24 23:47:05
 
 ## 安装包
-- 不含模型：edu-workbench-3.1.1-setup.exe（约 204MB）
+- 不含模型：edu-workbench-3.2.0-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 侧栏设置入口收进左下角齿轮，侧栏切换增加滑动选中指示；设置仍可用 Ctrl+K 或深链打开
-- 谈心谈话把「按班级浏览」移到「优先跟进」上方，并压成一行横向班级条
-- 成绩排名表高度跟随窗口大小，不再固定为 560 像素
-- 反馈合并问题与建议，可附最多 5 张截图；设置页与错误反馈弹窗共用同一截图入口，截图随反馈包导出
-- 移除顶栏通知铃铛和通知弹层；预警在首页工作台查看，数据体检在设置-数据查看，采集失败在信息采集页查看
-- 不改变现有业务字段和数据口径，升级后原数据继续可用
+- 评优、竞赛获奖/成果、资助、党团阶段和主题班会记录可上传图片或文件材料，按分类展示并提示材料是否齐全
+- 新增班级评议批次：维护评议日期、小组成员、评议材料和关联学生记录，支持批量关联本班记录
+- 新增党团会议记录：支部委员会、党员大会、团支委会、团员大会和主题党日等会议可单独保存材料
+- 新增班级荣誉登记：优秀班集体、先进班级、文明班级等按班级保存，不混入学生个人荣誉
+- 学生档案可导出“一人一档材料包”，评议批次、班级荣誉和党团会议可导出对应材料包
+- 竞赛获奖与成果可导出 CSV，并附带队友备注
+- 完整备份改为一个 ZIP：包含全部业务数据、设置偏好、上传材料、报告导出和界面偏好；自动备份只保留最新一份完整包
+- 设置栏、侧栏动效、开机动画、空库恢复入口和 AI 历史恢复继续收口；升级后旧数据自动迁移到 schema v7
+- 不改变已有业务字段含义，旧备份仍可导入；材料包只导出当前附件，不包含数据库和设置
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v3.1.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-3.1.1-setup.exe release/latest.yml release/edu-workbench-3.1.1-setup.exe.blockmap \
+gh release create v3.2.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-3.2.0-setup.exe release/latest.yml release/edu-workbench-3.2.0-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
