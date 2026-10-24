@@ -30,6 +30,7 @@ directories:
 files:
   - src/main/**/*
   - src/preload/**/*
+  - src/shared/**/*
   - dist/**/*
   - package.json
   # —— 生产依赖（node_modules）是**整体**打包的，不靠上面的正面 glob ——

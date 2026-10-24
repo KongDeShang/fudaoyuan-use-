@@ -81,7 +81,6 @@
   "src/renderer/src/features/routeGuard.js",
   "src/renderer/src/features/upgradeGuide.js",
   "src/renderer/src/features/useFeature.js",
-  "src/renderer/src/main.js",
   "src/renderer/src/router/index.js",
   "src/renderer/src/utils/ai/chatSession.js",
   "src/renderer/src/utils/ai/dockBus.js",

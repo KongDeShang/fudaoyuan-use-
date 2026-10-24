@@ -9,6 +9,7 @@
 
 const { app, BrowserWindow, ipcMain, shell, dialog, powerMonitor, session } = require('electron')
 const path = require('path')
+const { getProductEdition, validateProductEditions } = require('../shared/productEdition')
 const { createAssertTrusted, DEV_ORIGIN } = require('./trust')
 const { createSingleInstanceGuard } = require('./singleInstance')
 const { registerCrashGuard, formatCrashReport, writeCrashReport, crashReportsDir } = require('./crashGuard')
@@ -36,6 +37,10 @@ const { registerLockIpc, readLock } = require('./startup/lockStore')
 const { createLockTriggers } = require('./startup/lockTriggers')
 const { createAppTray } = require('./startup/tray')
 
+const PRODUCT_CONFIG = getProductEdition(process.env.EDU_APP_EDITION)
+const PRODUCT_CONFIG_VALID = validateProductEditions()
+if (!PRODUCT_CONFIG_VALID.ok) throw new Error(PRODUCT_CONFIG_VALID.reason)
+
 /**
  * E2E（Playwright/Electron）钩子：只在显式 EDU_E2E=1 时生效。
  * - EDU_USER_DATA_DIR：临时 userData，避免污染开发者数据；
@@ -43,8 +48,14 @@ const { createAppTray } = require('./startup/tray')
  * 打包后不认这个重定向（app.isPackaged 时忽略），避免生产环境被环境变量改数据目录。
  */
 const E2E = process.env.EDU_E2E === '1'
+app.setName(PRODUCT_CONFIG.productName)
+const hasCliUserDataDir = process.argv.some(arg => String(arg).startsWith('--user-data-dir='))
+const smokeUsesTemporaryProfile = process.env.EDU_SMOKE === '1' || process.env.EDU_SMOKE === '2'
 if (E2E && app && !app.isPackaged && process.env.EDU_USER_DATA_DIR) {
   app.setPath('userData', path.resolve(process.env.EDU_USER_DATA_DIR))
+} else if (!(hasCliUserDataDir && smokeUsesTemporaryProfile)) {
+  // 产品身份只从 shared/product-editions.json 取；两个产品绝不落到同一 userData。
+  app.setPath('userData', path.join(app.getPath('appData'), PRODUCT_CONFIG.userDataName))
 }
 
 let mainWindow
@@ -533,9 +544,12 @@ function createWindow() {
   mainWindow.on('hide', () => { hiddenAt = Date.now() })
 
   if (app.isPackaged) {
-    mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'))
+    mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', PRODUCT_CONFIG.rendererEntry))
   } else {
-    mainWindow.loadURL(DEV_ORIGIN)
+    const devEntry = PRODUCT_CONFIG.rendererEntry === 'index.html'
+      ? DEV_ORIGIN
+      : `${DEV_ORIGIN}/${PRODUCT_CONFIG.rendererEntry}`
+    mainWindow.loadURL(devEntry)
     if (!E2E) mainWindow.webContents.openDevTools()
   }
 }

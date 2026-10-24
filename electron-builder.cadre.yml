@@ -1,0 +1,25 @@
+extends: ./electron-builder.yml
+
+appId: com.edu.workbench.cadre
+productName: 本地班干部工作平台
+
+directories:
+  output: release-cadre
+
+extraMetadata:
+  main: src/main/cadre.js
+
+publish:
+  provider: generic
+  url: https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest/download/
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: "class-cadre-workbench-${version}-setup.${ext}"
+
+nsis:
+  shortcutName: 本地班干部工作平台

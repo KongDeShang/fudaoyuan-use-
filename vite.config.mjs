@@ -14,6 +14,7 @@ const productEdition = String(process.env.EDU_APP_EDITION || 'counselor').trim()
 if (!['counselor', 'cadre'].includes(productEdition)) {
   throw new Error(`未知 EDU_APP_EDITION：${productEdition}`)
 }
+const rendererHtml = productEdition === 'cadre' ? 'cadre.html' : 'index.html'
 
 export default defineConfig({
   plugins: [
@@ -36,6 +37,7 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
+      input: resolve(projectRoot, 'src/renderer', rendererHtml),
       output: {
         manualChunks(id) {
           const rest = id.replace(/\\/g, '/').split('node_modules/')[1]

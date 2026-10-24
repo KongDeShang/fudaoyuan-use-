@@ -30,7 +30,7 @@ describe('product edition configuration', () => {
       userDataName: 'class-cadre-workbench',
       rendererEntry: 'cadre.html'
     })
-    for (const key of ['appId', 'userDataName', 'releaseRepo', 'updateYml', 'rendererEntry']) {
+    for (const key of ['appId', 'userDataName', 'releaseRepo', 'updateBaseUrl', 'rendererEntry']) {
       expect(counselor[key]).not.toBe(cadre[key])
     }
   })

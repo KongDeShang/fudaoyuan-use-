@@ -5,7 +5,9 @@
   "main": "src/main/index.js",
   "scripts": {
     "dev": "vite",
+    "dev:cadre": "node scripts/run-vite-edition.mjs cadre",
     "build": "vite build",
+    "build:cadre": "node scripts/run-vite-edition.mjs cadre build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p tsconfig.json",
@@ -17,6 +19,7 @@
     "release": "node scripts/release.js",
     "electron:build": "vite build && electron-builder --config electron-builder.yml",
     "electron:build:win": "vite build && electron-builder --config electron-builder.yml --win && npm run verify:package -- release",
+    "electron:build:cadre": "npm run build:cadre && electron-builder --config electron-builder.cadre.yml --win",
     "electron:build:mac": "vite build && electron-builder --config electron-builder.yml --mac",
     "cleanup:release": "node scripts/cleanup-release-workspace.mjs",
     "test": "vitest",

@@ -6,6 +6,7 @@
     "appId": "com.edu.workbench",
     "userDataName": "edu-workbench",
     "releaseRepo": "KongDeShang/fudaoyuan-releases",
+    "updateBaseUrl": "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/",
     "updateYml": "latest.yml",
     "rendererEntry": "index.html"
   },
@@ -16,7 +17,8 @@
     "appId": "com.edu.workbench.cadre",
     "userDataName": "class-cadre-workbench",
     "releaseRepo": "KongDeShang/fudaoyuan-cadre-releases",
-    "updateYml": "cadre-latest.yml",
+    "updateBaseUrl": "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest/download/",
+    "updateYml": "latest.yml",
     "rendererEntry": "cadre.html"
   }
 }

@@ -54,10 +54,11 @@ const releaseNotes = read('RELEASE_NOTES.md')
 const notesVersion = (releaseNotes.match(/v(\d+\.\d+\.\d+)/) || [])[1]
 if (notesVersion && notesVersion !== pkg.version) fail('RELEASE_NOTES 版本 ' + notesVersion + ' 与 package.json ' + pkg.version + ' 不一致')
 
-// 模块数：从 main.js 的 side-effect import + 各 domain.js 的 hidden 推导
-const mainSource = read('src/renderer/src/main.js')
-const domainIds = [...mainSource.matchAll(/import '\.\/domains\/([^']+)\/domain'/g)].map((m) => m[1])
-if (!domainIds.length) fail('main.js 没有解析到域注册 import')
+// 模块数：从共享域注册清单 + 各 domain.js 的 hidden 推导。
+// 辅导员端和班委端分开构建，但域注册只保留这一份。
+const domainRegistrySource = read('src/renderer/src/registerDomains.js')
+const domainIds = [...domainRegistrySource.matchAll(/import '\.\/domains\/([^']+)\/domain'/g)].map((m) => m[1])
+if (!domainIds.length) fail('registerDomains.js 没有解析到域注册 import')
 let hidden = 0
 for (const id of domainIds) {
   const rel = 'src/renderer/src/domains/' + id + '/domain.js'
