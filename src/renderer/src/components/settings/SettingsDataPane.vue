@@ -47,48 +47,55 @@
       </div>
     </template>
 
-    <SettingsRow
-      label="本机数据"
-      :description="storagePathText || '正在读取本机数据目录'"
-      :value="storageInfo?.ok ? formatBytes(storageInfo.totalBytes) : storageBusy ? '统计中…' : '不可用'"
-      :action-label="storageBusy ? '统计中…' : '查看明细'"
-      action-aria-label="查看数据明细"
-      :disabled="storageBusy"
-      @action="storageDrawer = true"
-    />
+    <button
+      type="button"
+      class="storage-toggle"
+      :aria-expanded="String(storageOpen)"
+      aria-controls="storage-details"
+      @click="storageOpen = !storageOpen"
+    >
+      <span class="storage-toggle__pill">数据明细</span>
+      <span class="storage-toggle__summary">
+        {{ storageInfo?.ok ? `${storageCategories.length} 类 · ${formatBytes(storageInfo.totalBytes)}` : storageBusy ? '统计中…' : '暂不可用' }}
+      </span>
+      <el-icon class="storage-toggle__chevron" aria-hidden="true"><ArrowDown /></el-icon>
+    </button>
+
+    <div v-show="storageOpen" id="storage-details" class="storage-details">
+      <p class="storage-path">{{ storagePathText || '正在读取本机数据目录' }}</p>
+
+      <div class="storage-pills">
+        <button
+          v-for="item in storageCategories"
+          :key="item.key"
+          type="button"
+          class="storage-pill"
+          :class="{ 'is-clean': item.action === 'cleanup', 'is-disabled': !item.available }"
+          :title="item.hint"
+          :aria-label="`${item.label}：${item.actionLabel}`"
+          :disabled="!item.available || cleanupBusy === item.key"
+          @click="runCategoryAction(item)"
+        >
+          <span class="storage-pill__name">{{ item.label }}</span>
+          <span class="storage-pill__value">{{ item.value }}</span>
+          <span class="storage-pill__action">{{ cleanupBusy === item.key ? '清理中…' : item.actionLabel }}</span>
+        </button>
+      </div>
+
+      <p class="data-note">
+        绿色胶囊是“去对应的管理页”，红色胶囊才会真正清理。学生与业务记录、附件、模型和备份不会被顺手删除；外部备份目录只显示路径。
+      </p>
+
+      <div class="storage-actions">
+        <el-button :disabled="!isElectronMode || storageBusy || !storagePathText" @click="openDataDir">打开数据目录</el-button>
+        <el-button :loading="storageBusy" @click="reloadStorage">重新统计</el-button>
+      </div>
+    </div>
 
     <p v-if="!isElectronMode" class="data-note">网页预览版的数据保存在浏览器本地，安装版可查看文件明细。</p>
     <p v-else-if="storageError" class="storage-error">{{ storageError }}</p>
-    <p v-else class="data-note">卸载或重装软件不会删除这里的文件。</p>
+    <p v-else-if="!storageOpen" class="data-note">卸载或重装软件不会删除这里的文件。</p>
   </el-card>
-
-  <el-drawer v-model="storageDrawer" title="数据明细" size="520px" append-to-body>
-    <div class="storage-detail-summary">
-      <span>本机数据总计</span>
-      <strong>{{ storageInfo?.ok ? formatBytes(storageInfo.totalBytes) : '无法统计' }}</strong>
-    </div>
-    <div class="storage-detail-list">
-      <SettingsRow
-        v-for="item in storageCategories"
-        :key="item.key"
-        :label="item.label"
-        :description="item.hint"
-        :value="item.value"
-        :action-label="item.cleanable && item.available ? (cleanupBusy === item.key ? '清理中…' : '清理') : ''"
-        :action-aria-label="`清理${item.label}`"
-        :tone="item.cleanable ? 'warning' : 'normal'"
-        :disabled="!!cleanupBusy || !item.available"
-        @action="cleanupCategory(item)"
-      />
-    </div>
-    <p class="data-note">
-      学生与业务记录、附件、模型和备份不能在“清理缓存”里顺手删除。外部备份目录只显示路径，不会被递归处理。
-    </p>
-    <div class="storage-drawer__actions">
-      <el-button :disabled="!isElectronMode || storageBusy || !storagePathText" @click="openDataDir">打开文件夹</el-button>
-      <el-button :loading="storageBusy" @click="reloadStorage">重新统计</el-button>
-    </div>
-  </el-drawer>
 
   <el-card id="sec-health" shadow="never" class="settings-card">
     <template #header>
@@ -105,12 +112,13 @@ import { computed, onBeforeUnmount, onMounted, ref, toRefs } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { formatBytes } from '../../utils/formatBytes'
+import { openPath } from '../../utils/ebridge'
 import DataCheckPanel from './DataCheckPanel.vue'
 import SettingsRow from './SettingsRow.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
 const router = useRouter()
-const storageDrawer = ref(false)
+const storageOpen = ref(false)
 const cleanupBusy = ref('')
 const {
   isElectronMode, backupState, storageInfo, storagePathText, storageBusy, storageError,
@@ -143,56 +151,75 @@ const storageCategories = computed(() => {
     {
       key: 'business',
       label: '学生与业务记录',
-      hint: '学生、成绩、考勤、谈话、心理等业务库；只能走数据体检或恢复出厂',
+      hint: '学生、成绩、考勤、谈话、心理等业务库；去数据体检查看缺口与重复',
       value: `${businessCount.value} 条 · ${sizeOf(['IndexedDB', 'Local Storage'])}`,
+      action: 'route',
+      to: '/health',
+      actionLabel: '去数据体检',
       cleanable: false,
-      available
+      available: true
     },
     {
       key: 'attachments',
       label: '照片与附件',
-      hint: '用户导入的原始材料与应用生成文件；孤立附件需先做数据体检',
+      hint: '用户导入的原始材料与应用生成文件；打开数据目录逐项查看',
       value: sizeOf(['documents', 'policy-files', 'comp-files', 'photos', 'attachments']),
+      action: 'open',
+      dir: '',
+      actionLabel: '打开目录',
       cleanable: false,
       available
     },
     {
       key: 'ai-sessions',
       label: 'AI 会话',
-      hint: '对话历史与记忆和业务库共用存储，不在这里直接抹掉',
+      hint: '对话历史与记忆和业务库共用存储；去 AI 助手查看会话',
       value: '随业务库',
+      action: 'route',
+      to: '/ai',
+      actionLabel: '去 AI 助手',
       cleanable: false,
-      available
+      available: true
     },
     {
       key: 'models',
       label: '本地模型',
-      hint: '已下载的 4B / 8B 模型权重；在 AI 栏逐档管理',
+      hint: '已下载的 4B / 8B 模型权重；在 AI 设置里逐档管理',
       value: sizeOf(['models']),
+      action: 'settings-ai',
+      actionLabel: '管理模型',
       cleanable: false,
-      available
+      available: true
     },
     {
       key: 'backups',
       label: '自动备份与更新前备份',
-      hint: '应用管理的安全副本；必须逐份确认，外部目录不处理',
+      hint: '应用管理的安全副本；打开备份目录逐份确认',
       value: sizeOf(['backups']),
+      action: 'open',
+      dir: 'backups',
+      actionLabel: '打开备份目录',
       cleanable: false,
       available
     },
     {
       key: 'logs',
       label: '日志与操作记录',
-      hint: '按设置的保留期自动清理；不提供一键全部删除',
+      hint: '按设置的保留期自动清理；去操作日志查看',
       value: sizeOf(['logs']),
+      action: 'route',
+      to: '/logs',
+      actionLabel: '查看日志',
       cleanable: false,
-      available
+      available: true
     },
     {
       key: 'diagnostics',
       label: '诊断报告',
       hint: '定位问题后可以安全重新生成',
       value: sizeOf(['diagnostics']),
+      action: 'cleanup',
+      actionLabel: '清理',
       cleanable: true,
       available
     },
@@ -201,6 +228,8 @@ const storageCategories = computed(() => {
       label: '缓存与临时文件',
       hint: 'Chromium / GPU 缓存，删除后会自动重建',
       value: sizeOf(['Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'ShaderCache']),
+      action: 'cleanup',
+      actionLabel: '清理',
       cleanable: true,
       available
     }
@@ -209,6 +238,32 @@ const storageCategories = computed(() => {
 
 async function reloadStorage() {
   await loadStorageInfo.value()
+}
+
+async function openStorageFolder(dir = '') {
+  const base = String(storagePathText.value || '').trim()
+  if (!base) {
+    ElMessage.warning('还没有拿到数据目录路径')
+    return
+  }
+  const sep = base.includes('\\') ? '\\' : '/'
+  const target = dir ? `${base.replace(/[\\/]+$/, '')}${sep}${dir}` : base
+  const error = await openPath(target)
+  if (!error) return
+  // 备份目录可能尚未创建；回落到数据根目录，至少让用户能自己看。
+  if (dir) {
+    const fallbackError = await openPath(base)
+    if (!fallbackError) return
+  }
+  ElMessage.error(`打开目录失败：${error}`)
+}
+
+function runCategoryAction(item) {
+  if (!item.available || cleanupBusy.value) return
+  if (item.action === 'cleanup') return cleanupCategory(item)
+  if (item.action === 'route') return router.push(item.to)
+  if (item.action === 'settings-ai') return router.push({ path: '/settings', query: { tab: 'ai' } })
+  if (item.action === 'open') return openStorageFolder(item.dir)
 }
 
 async function cleanupCategory(item) {
@@ -239,11 +294,21 @@ async function cleanupCategory(item) {
 }
 
 function onSettingsAction(event) {
-  if (event?.detail?.name === 'open-storage') storageDrawer.value = true
+  if (event?.detail?.name === 'open-storage') storageOpen.value = true
 }
 
-onMounted(() => window.addEventListener('settings:action', onSettingsAction))
-onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAction))
+function onSettingsExpand(event) {
+  if (['sec-storage', 'action-storage-details'].includes(event?.detail)) storageOpen.value = true
+}
+
+onMounted(() => {
+  window.addEventListener('settings:action', onSettingsAction)
+  window.addEventListener('settings:expand', onSettingsExpand)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('settings:action', onSettingsAction)
+  window.removeEventListener('settings:expand', onSettingsExpand)
+})
 </script>
 
 <style scoped>
@@ -271,29 +336,71 @@ onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAc
 .data-actions :deep(.el-button) { flex: 1 1 160px; margin: 0; }
 .data-note { font-size: 12px; color: var(--text-3); margin: 12px 0 0; line-height: 1.7; }
 .storage-error { margin-top: 10px; font-size: 12px; color: var(--danger-ink); }
-.storage-detail-summary {
+.storage-toggle {
+  width: 100%;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 8px;
-  padding: 12px 14px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
   border: 1px solid var(--line-2);
   border-radius: var(--r-md);
   background: var(--card-2);
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
-.storage-detail-summary span { color: var(--text-3); font-size: var(--fs-xs); }
-.storage-detail-summary strong {
-  color: var(--text-1);
-  font-size: var(--fs-h3);
-  font-variant-numeric: tabular-nums;
+.storage-toggle:hover { border-color: var(--accent-line, var(--accent)); }
+.storage-toggle__pill {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--fs-2xs);
+  font-weight: var(--weight-md);
 }
-.storage-detail-list { display: grid; gap: 0; }
-.storage-drawer__actions {
+.storage-toggle__summary { flex: 1; min-width: 0; color: var(--text-3); font-size: var(--fs-xs); }
+.storage-toggle__chevron { flex: none; transition: transform var(--dur-fast) var(--ease); }
+.storage-toggle[aria-expanded="true"] .storage-toggle__chevron { transform: rotate(180deg); }
+.storage-details { margin-top: 10px; }
+.storage-path {
+  margin: 0 0 10px;
+  color: var(--text-mute);
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  word-break: break-all;
+}
+.storage-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.storage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.storage-pill:hover { border-color: var(--accent); }
+.storage-pill.is-clean { border-color: color-mix(in srgb, var(--danger-ink) 26%, var(--line-2)); }
+.storage-pill.is-clean .storage-pill__action { color: var(--danger-ink); }
+.storage-pill.is-disabled { opacity: .55; cursor: not-allowed; }
+.storage-pill.is-disabled:hover { border-color: var(--line-2); transform: none; }
+.storage-pill__name { color: var(--text-1); font-weight: var(--weight-md); }
+.storage-pill__value { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.storage-pill__action { color: var(--accent-ink); font-weight: var(--weight-md); }
+.storage-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 12px;
   flex-wrap: wrap;
 }
 </style>

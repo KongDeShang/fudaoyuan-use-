@@ -65,9 +65,9 @@ const sectionsEnd = settings.indexOf(']', sectionsStart)
 const SEARCH_SECTIONS_BLOCK = settings.slice(sectionsStart, sectionsEnd)
 const SEARCH_SECTION_KEYS = [...SEARCH_SECTIONS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 
-describe('设置页 6 栏 · 栏与 section 一一对应', () => {
-  it('声明了 6 栏，键互不重复', () => {
-    expect(DECLARED_KEYS).toEqual(['profile', 'security', 'ai', 'data', 'support', 'reset'])
+describe('设置页 4 栏 · 栏与 section 一一对应', () => {
+  it('声明了 4 栏，键互不重复', () => {
+    expect(DECLARED_KEYS).toEqual(['profile', 'data', 'ai', 'support'])
     expect(new Set(DECLARED_KEYS).size).toBe(DECLARED_KEYS.length)
   })
 
@@ -76,18 +76,16 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
   })
 
   it('每栏都有中文名，导航图标用 Element 图标而不是 emoji', () => {
-    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(6)
+    expect([...TABS_BLOCK.matchAll(/label:\s*'([^']+)'/g)]).toHaveLength(4)
     expect(TABS_BLOCK).toContain('icon:')
     expect(TABS_BLOCK).toContain("label: '资料'")
-    expect(TABS_BLOCK).toContain("label: '安全'")
+    expect(TABS_BLOCK).toContain("label: '安全与数据'")
     expect(TABS_BLOCK).toContain("label: 'AI'")
-    expect(TABS_BLOCK).toContain("label: '数据'")
     expect(TABS_BLOCK).toContain("label: '关于'")
-    expect(TABS_BLOCK).toContain("label: '重置'")
   })
 
-  it('六个分区同时渲染，只隐藏不销毁正在编辑的表单', () => {
-    expect(SECTION_KEYS).toHaveLength(6)
+  it('四个分区同时渲染，只隐藏不销毁正在编辑的表单', () => {
+    expect(SECTION_KEYS).toHaveLength(4)
     expect(template).toMatch(/v-show="activeSettingsTab/)
     expect(template).not.toMatch(/v-if="activeSettingsTab/)
   })
@@ -110,17 +108,18 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(settings).not.toContain('.settings-section-heading')
     expect(settings).not.toContain('settings-sidebar')
     expect(settings).toContain('width: min(760px, 100%)')
-    expect(settings).toContain('grid-template-columns: repeat(6, minmax(92px, 1fr))')
+    expect(settings).toContain('grid-template-columns: repeat(4, minmax(92px, 1fr))')
     expect(settings).toContain('.settings-tabs__indicator')
     expect(profilePane).toContain('<SettingsRow')
     expect(profilePane).toContain('profileMeta')
   })
 
   it('设置搜索区块覆盖折叠项，班级与学期拆分入口', () => {
-    expect(SEARCH_SECTION_KEYS).toHaveLength(26)
+    expect(SEARCH_SECTION_KEYS).toHaveLength(27)
     expect(SEARCH_SECTION_KEYS).toContain('sec-class')
     expect(SEARCH_SECTION_KEYS).toContain('sec-semester')
     expect(SEARCH_SECTION_KEYS).toContain('sec-import')
+    expect(SEARCH_SECTION_KEYS).toContain('sec-net')
     expect(SEARCH_SECTION_KEYS).toContain('sec-reset')
     expect(SEARCH_SECTION_KEYS).toContain('action-check-update')
     expect(SEARCH_SECTION_KEYS).toContain('action-open-lock')
@@ -146,24 +145,28 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(profilePane).not.toContain('启动称呼')
   })
 
-  it('关于页固定为授权、更新、反馈、关于本程序四块，指南只留问号入口', () => {
+  it('关于页固定为授权、更新、重置、反馈、关于本程序五块，指南只留问号入口', () => {
     const about = read('components/settings/SettingsAboutPane.vue')
-    expect((about.match(/<el-card/g) || [])).toHaveLength(4)
+    expect((about.match(/<el-card/g) || [])).toHaveLength(5)
     expect(about).toContain('授权与升级')
     expect(about).toContain('软件更新')
     expect(about).toContain('问题反馈与优化建议')
+    expect(about).toContain('恢复出厂设置')
     expect(about).toContain('关于本程序')
     expect(about).not.toContain('使用指南')
     expect(settings).not.toContain("title: '使用指南'")
   })
 
-  it('重置页独立展示删除与保留边界，并提供先备份和危险确认', () => {
-    const reset = read('components/settings/SettingsResetPane.vue')
-    expect(reset).toContain('将删除')
-    expect(reset).toContain('将保留')
-    expect(reset).toContain('先备份')
-    expect(reset).toContain('恢复出厂设置')
-    expect(settings).toContain("key: 'reset'")
+  it('重置入口只留在关于页，位于软件更新与关于本程序之间，并保留危险确认', () => {
+    const about = read('components/settings/SettingsAboutPane.vue')
+    const updateAt = about.indexOf('id="sec-update"')
+    const resetAt = about.indexOf('id="sec-reset"')
+    const detailsAt = about.indexOf('id="sec-details"')
+    expect(updateAt).toBeGreaterThan(-1)
+    expect(resetAt).toBeGreaterThan(updateAt)
+    expect(detailsAt).toBeGreaterThan(resetAt)
+    expect(about).toContain('factoryReset')
+    expect(settings).not.toContain("key: 'reset'")
     expect(settings).toContain('ElMessageBox.prompt')
     expect(settings).toContain('删除全部')
   })
@@ -191,7 +194,6 @@ describe('设置页 6 栏 · 栏与 section 一一对应', () => {
     expect(actions).toContain('restore-ai')
     expect(settings).toContain('const SECTION_RESET_INFO')
     expect(settings).toContain('恢复本节默认')
-    expect(settings).not.toMatch(/tab:\s*'data'[\s\S]{0,80}restore-/)
     expect(settings).not.toMatch(/tab:\s*'reset'[\s\S]{0,80}restore-/)
   })
 
@@ -336,9 +338,8 @@ describe('批次六撤掉的东西不许悄悄回来', () => {
     expect(about).toContain('复制开发者邮箱')
     expect(about).toContain('KDS18808748782')
     expect(about).toContain('3081554731@qq.com')
-    expect(about).not.toContain('恢复出厂设置')
+    expect(about).toContain('恢复出厂设置')
     expect(about).toContain('runUpdatePrimary')
-    expect(read('components/settings/SettingsResetPane.vue')).toContain('恢复出厂设置')
     const dataCheck = read('components/settings/DataCheckPanel.vue')
     expect(dataCheck).toContain('合并重复')
     expect(dataCheck).toContain('duplicateStudentGroups')
@@ -363,14 +364,19 @@ describe('设置页 · 数据栏入口与危险操作分层', () => {
     expect(dataPaneTemplate).not.toContain('factoryReset')
   })
 
-  it('数据明细按类别显示，直接清理只开放缓存与诊断', () => {
+  it('数据明细用下拉小胶囊，每类都有真实动作', () => {
     expect(dataPaneTemplate).toContain('storageCategories')
+    expect(dataPaneTemplate).toContain('storage-toggle')
+    expect(dataPaneTemplate).toContain('storage-pill')
+    expect(dataPaneTemplate).toContain('storageOpen')
     expect(dataPane).toContain("label: '学生与业务记录'")
     expect(dataPane).toContain("label: '缓存与临时文件'")
     expect(dataPane).toContain('cleanable: true')
     expect(dataPane).toContain('cleanupStorageCategory')
     expect(dataPane).toContain("key: 'cache'")
     expect(dataPane).toContain("key: 'diagnostics'")
+    expect(dataPane).toContain("actionLabel: '去数据体检'")
+    expect(dataPane).toContain("actionLabel: '打开备份目录'")
     expect(dataPane).toContain('外部备份目录只显示路径')
   })
 })

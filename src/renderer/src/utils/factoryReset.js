@@ -28,6 +28,17 @@
 export async function runFactoryResetSteps({ isElectron, resetElectron, destroyStorage, clearSession } = {}) {
   const failures = []
 
+  // 先关连接、作废在途写入、清两级存储，再让主进程删 userData。
+  // 反过来（先删目录、再 destroyStorage）会留下两个坑：
+  //   1. Chromium 还可能握着 IndexedDB / Local Storage 的文件句柄，主进程删到一半失败；
+  //   2. destroyStorage 晚一步执行，可能在已删目录上重建库或把内存数据写回去。
+  // 这个顺序与“不可逆”匹配：先让应用停止持有数据，再删文件。
+  try {
+    if (typeof destroyStorage === 'function') await destroyStorage()
+  } catch (e) {
+    failures.push('清空本地数据库失败：' + ((e && e.message) || e))
+  }
+
   if (isElectron && typeof resetElectron === 'function') {
     try {
       const r = await resetElectron()
@@ -40,12 +51,6 @@ export async function runFactoryResetSteps({ isElectron, resetElectron, destroyS
     } catch (e) {
       failures.push('删除数据目录里的文件失败：' + ((e && e.message) || e))
     }
-  }
-
-  try {
-    if (typeof destroyStorage === 'function') await destroyStorage()
-  } catch (e) {
-    failures.push('清空本地数据库失败：' + ((e && e.message) || e))
   }
 
   // 会话存储清不掉不影响数据安全（它只在本次会话内有效），所以失败不记账

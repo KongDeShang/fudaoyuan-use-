@@ -11,7 +11,7 @@ test('设置搜索命中分区并切到对应页', async () => {
 
     const search = page.getByPlaceholder(/搜索设置项/)
     await search.fill('恢复出厂')
-    const hit = page.locator('.settings-search__item', { hasText: '重置' })
+    const hit = page.locator('.settings-search__item', { hasText: '恢复出厂设置' })
     await expect(hit).toBeVisible()
     await hit.click()
 
@@ -29,7 +29,7 @@ test('界面锁只保留一个管理入口，设置与恢复在同一弹窗', as
     await page.evaluate(() => { window.location.hash = '#/settings?tab=security' })
     await expect(page.locator('.settings-view')).toBeVisible()
 
-    const lockRow = page.locator('.settings-row', { hasText: '界面锁' })
+    const lockRow = page.locator('.settings-row').filter({ has: page.getByText('界面锁', { exact: true }) })
     await expect(lockRow).toBeVisible()
     await expect(lockRow).toContainText('未开启')
     await expect(lockRow).not.toContainText('启动称呼')
@@ -53,13 +53,16 @@ test('数据栏提供批量导入和存储明细，清理动作只落在安全�
     await expect(page.locator('.settings-view')).toBeVisible()
 
     await expect(page.getByRole('button', { name: '打开批量导入中心' })).toBeVisible()
-    await page.getByRole('button', { name: '查看数据明细' }).click()
+    await page.getByRole('button', { name: /数据明细/ }).click()
 
-    const drawer = page.getByRole('dialog')
-    await expect(drawer).toBeVisible()
-    await expect(drawer).toContainText('学生与业务记录')
-    await expect(drawer).toContainText('缓存与临时文件')
-    await expect(drawer.getByRole('button', { name: /^清理/ })).toHaveCount(2)
+    const details = page.locator('#storage-details')
+    await expect(details).toBeVisible()
+    await expect(details).toContainText('学生与业务记录')
+    await expect(details).toContainText('缓存与临时文件')
+    await expect(details.locator('.storage-pill.is-clean')).toHaveCount(2)
+
+    await details.getByRole('button', { name: '学生与业务记录：去数据体检' }).click()
+    await expect(page).toHaveURL(/#\/health/)
   } finally {
     await ctx.close()
   }
@@ -94,14 +97,16 @@ test('恢复出厂先展示影响预览，并要求输入删除全部', async ()
   const page = ctx.page
   try {
     await expect(page.locator('.home-view')).toBeVisible({ timeout: 30_000 })
-    await page.evaluate(() => { window.location.hash = '#/settings?tab=reset' })
+    await page.evaluate(() => { window.location.hash = '#/settings?tab=support' })
     await expect(page.locator('.settings-view')).toBeVisible()
-    await expect(page.getByText('将删除', { exact: true })).toBeVisible()
-    await expect(page.getByText('将保留', { exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: '恢复出厂设置' }).click()
+    const resetButton = page.getByRole('button', { name: '恢复出厂设置' })
+    await expect(resetButton).toBeVisible()
+    await resetButton.click()
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('将删除')
+    await expect(dialog).toContainText('将保留')
     await expect(dialog).toContainText('学生')
     await expect(dialog).toContainText('业务记录')
     await expect(dialog.getByPlaceholder('删除全部')).toBeVisible()

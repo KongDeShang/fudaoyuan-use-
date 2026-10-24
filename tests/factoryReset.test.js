@@ -83,6 +83,16 @@ describe('恢复出厂：每一步的失败都要如实收进 failures', () => {
     expect(failures).toEqual([])
   })
 
+  it('顺序：先停住本地存储，再让主进程删目录', async () => {
+    const order = []
+    await runFactoryResetSteps({
+      isElectron: true,
+      destroyStorage: async () => { order.push('storage') },
+      resetElectron: async () => { order.push('electron'); return okReset() }
+    })
+    expect(order).toEqual(['storage', 'electron'])
+  })
+
   it('两步都失败 → 两条都留着，不互相顶掉', async () => {
     const { failures } = await runFactoryResetSteps({
       isElectron: true,
@@ -90,7 +100,7 @@ describe('恢复出厂：每一步的失败都要如实收进 failures', () => {
       destroyStorage: async () => { throw new Error('磁盘只读') }
     })
     expect(failures).toHaveLength(2)
-    expect(failures[0]).toBe('x')
-    expect(failures[1]).toContain('磁盘只读')
+    expect(failures[0]).toContain('磁盘只读')
+    expect(failures[1]).toBe('x')
   })
 })

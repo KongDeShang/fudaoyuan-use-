@@ -34,29 +34,34 @@ function makeCtx() {
 }
 
 describe('设置页数据栏', () => {
-  it('默认只显示批量导入和一条数据存储状态', () => {
+  it('默认只显示批量导入和折叠的数据明细，不铺开一屏', async () => {
     const wrapper = mount(SettingsDataPane, { props: { ctx: makeCtx() }, global: appGlobal() })
     const rows = wrapper.findAllComponents(SettingsRow)
-    expect(rows).toHaveLength(2)
+    expect(rows).toHaveLength(1)
     expect(rows[0].props('label')).toContain('Excel')
-    expect(rows[1].props('label')).toBe('本机数据')
-    expect(rows[1].props('value')).toBe('8.00 KB')
+    expect(wrapper.find('.storage-toggle').exists()).toBe(true)
+    expect(wrapper.find('#storage-details').isVisible()).toBe(false)
+    wrapper.unmount()
   })
 
-  it('数据明细按类别显示，只允许缓存和诊断执行清理', async () => {
+  it('展开后是八个小胶囊，清理只落在缓存和诊断', async () => {
     const wrapper = mount(SettingsDataPane, { props: { ctx: makeCtx() }, global: appGlobal(), attachTo: document.body })
-    await wrapper.findAllComponents(SettingsRow)[1].vm.$emit('action')
+    await wrapper.find('.storage-toggle').trigger('click')
     await wrapper.vm.$nextTick()
 
-    const rows = wrapper.findAllComponents(SettingsRow)
-    const labels = rows.map(row => row.props('label'))
-    expect(labels).toContain('学生与业务记录')
-    expect(labels).toContain('缓存与临时文件')
+    const pills = wrapper.findAll('.storage-pill')
+    expect(pills).toHaveLength(8)
+    const text = pills.map(pill => pill.text())
+    expect(text.some(t => t.includes('学生与业务记录'))).toBe(true)
+    expect(text.some(t => t.includes('缓存与临时文件'))).toBe(true)
 
-    const cache = rows.find(row => row.props('label') === '缓存与临时文件')
-    const business = rows.find(row => row.props('label') === '学生与业务记录')
-    expect(cache.props('actionLabel')).toBe('清理')
-    expect(business.props('actionLabel')).toBe('')
+    const clean = wrapper.findAll('.storage-pill.is-clean')
+    expect(clean).toHaveLength(2)
+    expect(clean.map(pill => pill.text()).join(' ')).toContain('诊断报告')
+    expect(clean.map(pill => pill.text()).join(' ')).toContain('缓存与临时文件')
+
+    const business = pills.find(pill => pill.text().includes('学生与业务记录'))
+    expect(business.text()).toContain('去数据体检')
     wrapper.unmount()
   })
 })

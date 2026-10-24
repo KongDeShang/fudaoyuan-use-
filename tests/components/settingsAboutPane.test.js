@@ -26,6 +26,7 @@ function makeCtx() {
     },
     appVersion: '3.1.0',
     isElectronMode: true,
+    factoryReset: vi.fn(),
     licenseBadgeClass: '',
     licenseBadgeText: '标准版 · 已激活',
     tierLabel: '标准版',
@@ -86,6 +87,29 @@ describe('设置页关于栏目', () => {
     const payload = exportDiagnosticPackage.mock.calls[0][0]
     expect(payload.feedback.text).toContain('导入学生后')
     expect(payload.feedback.includeDiagnostics).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('恢复出厂设置收在软件更新和关于本程序之间，点击直接进入重置', async () => {
+    const wrapper = mount(SettingsAboutPane, {
+      props: { ctx: makeCtx() },
+      global: appGlobal(),
+      attachTo: document.body
+    })
+    await wrapper.vm.$nextTick()
+
+    const resetButton = wrapper.find('button[aria-label="恢复出厂设置"]')
+    expect(resetButton.exists()).toBe(true)
+    await resetButton.trigger('click')
+    expect(wrapper.props('ctx').factoryReset).toHaveBeenCalledTimes(1)
+
+    const cards = wrapper.findAll('.settings-card')
+    const updateIndex = cards.findIndex(card => card.text().includes('软件更新'))
+    const resetIndex = cards.findIndex(card => card.text().includes('恢复出厂设置'))
+    const aboutIndex = cards.findIndex(card => card.text().includes('关于本程序'))
+    expect(updateIndex).toBeGreaterThan(-1)
+    expect(resetIndex).toBe(updateIndex + 1)
+    expect(aboutIndex).toBe(resetIndex + 1)
     wrapper.unmount()
   })
 })

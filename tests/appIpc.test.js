@@ -59,7 +59,7 @@ function collector() {
   }
 }
 
-function setup({ userData, opened = [], now } = {}) {
+function setup({ userData, opened = [], now, session } = {}) {
   const c = collector()
   registerAppIpc({
     ipcMain: c.ipcMain,
@@ -75,6 +75,7 @@ function setup({ userData, opened = [], now } = {}) {
     },
     shell: { openPath: async (p) => { opened.push(p) } },
     dialog: {},
+    session,
     userDataDir: () => userData,
     now: now || (() => new Date('2026-10-04T08:00:00.000Z'))
   })
@@ -262,6 +263,66 @@ describe('app:factoryReset：清到初始工作台，只保留授权与试用台
     expect(result.failed[0].error).toMatch(/EPERM/)
     // 删得掉的仍然要删掉：一项失败不该让整轮中止
     expect(fs.existsSync(path.join(userData, 'ok.txt'))).toBe(false)
+  })
+
+  it('session 清掉逻辑数据后，Chromium 运行时目录删不掉不算失败', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'IndexedDB'), { recursive: true })
+    fs.mkdirSync(path.join(userData, 'Cache'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'students-keep.txt'), 'x')
+
+    const calls = { storage: 0, cache: 0 }
+    const session = {
+      defaultSession: {
+        clearStorageData: async () => { calls.storage++ },
+        clearCache: async () => { calls.cache++ }
+      }
+    }
+    const realRm = fs.rmSync
+    fs.rmSync = (p, opts) => {
+      if (/[/\\](IndexedDB|Cache)$/.test(String(p))) {
+        const e = new Error('EBUSY: resource busy'); e.code = 'EBUSY'; throw e
+      }
+      return realRm(p, opts)
+    }
+    let result
+    try {
+      const c = setup({ userData, session })
+      result = await c.call('app:factoryReset')
+    } finally {
+      fs.rmSync = realRm
+    }
+
+    expect(calls).toEqual({ storage: 1, cache: 1 })
+    expect(result).toEqual({ ok: true, failed: [] })
+    expect(fs.existsSync(path.join(userData, 'students-keep.txt'))).toBe(false)
+  })
+
+  it('session 没清成功时，运行时目录删除失败仍要如实报', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'IndexedDB'), { recursive: true })
+    const session = {
+      defaultSession: {
+        clearStorageData: async () => { throw new Error('session 不可用') },
+        clearCache: async () => {}
+      }
+    }
+    const realRm = fs.rmSync
+    fs.rmSync = (p, opts) => {
+      if (/[/\\]IndexedDB$/.test(String(p))) {
+        const e = new Error('EBUSY: resource busy'); e.code = 'EBUSY'; throw e
+      }
+      return realRm(p, opts)
+    }
+    let result
+    try {
+      const c = setup({ userData, session })
+      result = await c.call('app:factoryReset')
+    } finally {
+      fs.rmSync = realRm
+    }
+    expect(result.ok).toBe(false)
+    expect(result.failed[0].name).toBe('IndexedDB')
   })
 
   it('空的数据目录不抛（全新安装第一次点这个按钮）', async () => {

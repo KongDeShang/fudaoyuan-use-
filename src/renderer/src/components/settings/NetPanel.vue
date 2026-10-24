@@ -5,7 +5,7 @@
  * ================================================== */
 
 <template>
-  <el-card shadow="never" class="settings-card net-card">
+  <el-card id="sec-net" shadow="never" class="settings-card net-card">
     <template #header>
       <div class="net-card__head">
         <span class="net-card__title">连接外部网络</span>

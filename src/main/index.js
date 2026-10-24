@@ -7,7 +7,7 @@
 
 
 
-const { app, BrowserWindow, ipcMain, shell, dialog, powerMonitor } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog, powerMonitor, session } = require('electron')
 const path = require('path')
 const { createAssertTrusted, DEV_ORIGIN } = require('./trust')
 const { createSingleInstanceGuard } = require('./singleInstance')
@@ -219,6 +219,7 @@ function registerIpc() {
     app,
     shell,
     dialog,
+    session,
     userDataDir: () => app.getPath('userData')
   })
 

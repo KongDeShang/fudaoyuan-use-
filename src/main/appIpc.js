@@ -91,6 +91,23 @@ const STORAGE_CLEANUP_DIRS = Object.freeze({
   diagnostics: ['diagnostics']
 })
 
+/**
+ * Chromium 自己会重建的运行时文件。恢复出厂时它们通常正被 Chromium 持有，
+ * Windows 删不掉；只要 session.clearStorageData() 已经把逻辑数据清掉，
+ * 这些文件留着不会把学生/业务记录带回来，不该让用户看到“重置没完成”。
+ *
+ * 注意：IndexedDB / Local Storage / Session Storage / WebStorage 只有在
+ * `storageCleared === true` 时才算安全项；clearStorageData 失败时仍按失败报，
+ * 不能把真正的业务库删除失败吞掉。
+ */
+const RESET_RUNTIME_ONLY = new Set([
+  'Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache',
+  'DawnWebGPUCache', 'ShaderCache', 'GrShaderCache', 'Dictionaries',
+  'DIPS', 'DIPS-wal', 'Network', 'Session Storage', 'Shared Dictionary',
+  'WebStorage', 'IndexedDB', 'Local Storage', 'lockfile',
+  'declarative_performance_observer.db', 'declarative_performance_observer.db-journal'
+])
+
 /** 诊断报告落点 */
 function diagnosticsDir(userDataDir) {
   return defaultPath.join(userDataDir, 'diagnostics')
@@ -232,6 +249,7 @@ function registerAppIpc({
   app,
   shell,
   dialog,
+  session,
   fs = defaultFs,
   path = defaultPath,
   userDataDir,
@@ -322,7 +340,9 @@ function registerAppIpc({
     // 闸门在 trust.js 的 isInsideDir：比到分隔符，否则 ".../userData-evil"
     // 这类同前缀的兄弟目录会被判为"在里面"（前缀比较是路径校验最经典的洞）。
     if (!isInsideDir(p, userData)) throw new Error('路径越界')
-    await shell.openPath(path.resolve(String(p || '')))
+    // shell.openPath 返回空串表示成功、非空表示系统打不开的原因；吞掉它，
+    // 界面就永远不知道“打开目录”到底成没成（备份子目录尚未创建时尤其常见）。
+    return await shell.openPath(path.resolve(String(p || '')))
   })
 
   ipcMain.handle('app:factoryReset', async (event) => {
@@ -331,6 +351,21 @@ function registerAppIpc({
     const failed = []
     const protectedTopLevel = protectedBackupTopLevel(userData, fs, path)
     const keep = new Set([...FACTORY_RESET_KEEP, protectedTopLevel].filter(Boolean))
+
+    // 先让 Electron 自己清一遍 Cookie / LocalStorage / IndexedDB / SessionStorage
+    // 与 HTTP 缓存。只靠渲染层 destroyStorage 清不掉 Chromium 持有的 Cache/Network
+    // 等目录，主进程随后 rmSync 会大面积 EBUSY（实测 18 项），用户只看到“重置没完成”。
+    let storageCleared = false
+    try {
+      if (session && session.defaultSession) {
+        await session.defaultSession.clearStorageData()
+        await session.defaultSession.clearCache()
+        storageCleared = true
+      }
+    } catch (_) {
+      // 清不掉就仍按真实失败报；不能因为这一步异常就把锁着的业务库当成“可忽略”。
+    }
+
     for (const name of fs.readdirSync(userData)) {
       if (keep.has(name)) continue
       const full = path.join(userData, name)
@@ -343,7 +378,9 @@ function registerAppIpc({
         failed.push({ name, error: String((error && error.message) || error) })
       }
     }
-    return failed.length ? { ok: false, failed } : { ok: true, failed: [] }
+
+    const fatal = storageCleared ? failed.filter(item => !RESET_RUNTIME_ONLY.has(item.name)) : failed
+    return fatal.length ? { ok: false, failed: fatal } : { ok: true, failed: [] }
   })
 
   /**

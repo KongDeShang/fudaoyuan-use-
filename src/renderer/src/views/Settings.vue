@@ -80,25 +80,18 @@
           <SettingsProfilePane :ctx="profilePaneCtx" section="profile" />
         </section>
 
-        <section v-show="activeSettingsTab === 'security'" id="settings-tab-security" role="tabpanel" :aria-labelledby="'settings-tab-btn-security'" class="settings-pane">
+        <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" role="tabpanel" :aria-labelledby="'settings-tab-btn-data'" class="settings-pane">
           <SettingsProfilePane :ctx="profilePaneCtx" section="lock" />
           <NetPanel />
+          <SettingsDataPane :ctx="dataPaneCtx" />
         </section>
 
         <section v-show="activeSettingsTab === 'ai'" id="settings-tab-ai" role="tabpanel" :aria-labelledby="'settings-tab-btn-ai'" class="settings-pane">
           <SettingsAiPane />
         </section>
 
-        <section v-show="activeSettingsTab === 'data'" id="settings-tab-data" role="tabpanel" :aria-labelledby="'settings-tab-btn-data'" class="settings-pane">
-          <SettingsDataPane :ctx="dataPaneCtx" />
-        </section>
-
         <section v-show="activeSettingsTab === 'support'" id="settings-tab-support" role="tabpanel" :aria-labelledby="'settings-tab-btn-support'" class="settings-pane">
           <SettingsAboutPane :ctx="aboutPaneCtx" />
-        </section>
-
-        <section v-show="activeSettingsTab === 'reset'" id="settings-tab-reset" role="tabpanel" :aria-labelledby="'settings-tab-btn-reset'" class="settings-pane">
-          <SettingsResetPane :ctx="aboutPaneCtx" />
         </section>
       </div>
     </div>
@@ -141,7 +134,6 @@ import SettingsAiPane from '../components/settings/SettingsAiPane.vue'
 import SettingsDataPane from '../components/settings/SettingsDataPane.vue'
 import SettingsAboutPane from '../components/settings/SettingsAboutPane.vue'
 import SettingsProfilePane from '../components/settings/SettingsProfilePane.vue'
-import SettingsResetPane from '../components/settings/SettingsResetPane.vue'
 import { ensureNet } from '../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../utils/ai/narrate'
 import {
@@ -171,11 +163,9 @@ const router = useRouter()
 // 栏目键与文案只写在这里，模板按数组渲染：加一栏不用改两处。
 const SETTINGS_TABS = [
   { key: 'profile', label: '资料', icon: 'User' },
-  { key: 'security', label: '安全', icon: 'Lock' },
+  { key: 'data', label: '安全与数据', icon: 'Lock' },
   { key: 'ai', label: 'AI', icon: 'Cpu' },
-  { key: 'data', label: '数据', icon: 'FolderOpened' },
-  { key: 'support', label: '关于', icon: 'QuestionFilled' },
-  { key: 'reset', label: '重置', icon: 'RefreshLeft' }
+  { key: 'support', label: '关于', icon: 'QuestionFilled' }
 ]
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
 const activeSettingsTabIndex = computed(() => Math.max(0, SETTINGS_TAB_KEYS.indexOf(activeSettingsTab.value)))
@@ -185,7 +175,8 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-profile', tab: 'profile', title: '基本信息', kw: '姓名 学校 学院 性别 年级 班级 身份' },
   { key: 'sec-class', tab: 'profile', title: '班级概览', kw: '班级 班级档案 名单 学生 人数' },
   { key: 'sec-semester', tab: 'profile', title: '学期与摸排', kw: '学期 摸排 心理 开学 日期 时间 周次' },
-  { key: 'sec-lock', tab: 'security', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
+  { key: 'sec-lock', tab: 'data', title: '界面锁', kw: '界面锁 锁屏 PIN 密码 找回码 安全 启动密码 上锁' },
+  { key: 'sec-net', tab: 'data', title: '连接外部网络', kw: '网络 联网 外部网络 连接 开关 采集' },
   { key: 'sec-models', tab: 'ai', title: '本地模型', kw: '模型 本地模型 AI 下载 连接' },
   { key: 'sec-backup', tab: 'data', title: '备份与恢复', kw: '备份 换机 导出 导入 恢复 存档' },
   { key: 'sec-import', tab: 'data', title: '批量导入', kw: '批量导入 Excel CSV 学生名单 成绩 课表', action: '/import-center' },
@@ -195,7 +186,7 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-support', tab: 'support', title: '反馈', kw: '帮助 反馈 诊断 环境 错误 微信 邮箱 开发者' },
   { key: 'sec-update', tab: 'support', title: '软件更新', kw: '关于 版本 更新 检查更新' },
   { key: 'sec-details', tab: 'support', title: '关于本程序', kw: '版本 开发者 版权 信息' },
-  { key: 'sec-reset', tab: 'reset', title: '恢复出厂设置', kw: '重置 清空 删除 全部数据 恢复初始' },
+  { key: 'sec-reset', tab: 'support', title: '恢复出厂设置', kw: '重置 清空 删除 全部数据 恢复初始' },
   { key: 'action-check-update', tab: 'support', title: '检查软件更新', kw: '检查更新 新版本 升级', actionName: 'check-update' },
   { key: 'action-install-update', tab: 'support', title: '下载或安装更新', kw: '下载更新 安装更新 重启安装', actionName: 'update-primary' },
   { key: 'action-backup', tab: 'data', title: '备份到文件', kw: '备份 导出 换机 存档', actionName: 'backup-export' },
@@ -206,7 +197,7 @@ const SETTINGS_SECTIONS = [
   { key: 'action-open-feedback', tab: 'support', title: '打开反馈', kw: '反馈 建议 问题 诊断 联系开发者', actionName: 'open-feedback' },
   { key: 'action-add-class', tab: 'profile', title: '添加班级', kw: '添加班级 新建班级 班级名单', actionName: 'add-class' },
   { key: 'action-recent-log', tab: 'profile', title: '查看设置修改记录', kw: '最近修改 操作日志 设置历史', actionName: 'recent-log' },
-  { key: 'action-restore-security', tab: 'security', title: '恢复安全设置默认', kw: '恢复本节默认 恢复默认 界面锁 锁定时机', actionName: 'restore-security' },
+  { key: 'action-restore-security', tab: 'data', title: '恢复安全设置默认', kw: '恢复本节默认 恢复默认 界面锁 锁定时机', actionName: 'restore-security' },
   { key: 'action-restore-ai', tab: 'ai', title: '恢复 AI 设置默认', kw: '恢复本节默认 恢复默认 AI 深度思考 自然表达', actionName: 'restore-ai' }
 ]
 const settingsQuery = ref('')
@@ -270,7 +261,7 @@ function runSearchAction(name) {
 }
 
 function restoreCurrentSection() {
-  if (activeSettingsTab.value === 'security') return restoreSecurityDefaults()
+  if (activeSettingsTab.value === 'data' || activeSettingsTab.value === 'security') return restoreSecurityDefaults()
   if (activeSettingsTab.value === 'ai') return restoreAiDefaults()
 }
 
@@ -329,6 +320,8 @@ const LEGACY_TAB_ALIAS = {
   display: 'profile',
   models: 'ai',
   net: 'ai',
+  security: 'data',
+  reset: 'support',
   about: 'support',
   sys: 'support',
   tier: 'support'
@@ -339,11 +332,13 @@ function normalizeTab(raw) {
 }
 
 const activeSettingsTab = ref(normalizeTab(route.query.tab))
+const SECURITY_RESET_INFO = {
+  label: '安全',
+  changes: ['启动时要求解锁：开启', '休眠 / 唤醒后锁定：开启', '离开后自动锁定：10 分钟']
+}
 const SECTION_RESET_INFO = {
-  security: {
-    label: '安全',
-    changes: ['启动时要求解锁：开启', '休眠 / 唤醒后锁定：开启', '离开后自动锁定：10 分钟']
-  },
+  data: SECURITY_RESET_INFO,
+  security: SECURITY_RESET_INFO,
   ai: {
     label: 'AI',
     changes: ['AI 深度思考优先：开启', 'AI 自然表达：开启']
@@ -1363,7 +1358,15 @@ function tapVersion() {
 
 
 async function factoryReset() {
-  const info = await factoryResetInfo()
+  // 读取占用统计失败不该把“重置”整个卡死：先拿到能拿到的，拿不到就按未知走，
+  // 后面删除结果仍然逐项回报。原来这里直接 await，IPC 一抖用户点按钮就毫无反应。
+  let info = { stats: {}, keeps: ['已激活授权与设备绑定', '试用台账', '软件更新源配置'] }
+  try {
+    const loaded = await factoryResetInfo()
+    if (loaded && typeof loaded === 'object') info = { ...info, ...loaded }
+  } catch (error) {
+    ElMessage.warning(`读取重置范围失败，仍会继续清理：${readableIpcError(error)}`)
+  }
   const studentCount = Array.isArray(store.students) ? store.students.length : 0
   const recordCount = Object.entries(dataStats.value || {}).reduce((sum, [label, value]) => {
     if (label === '学生档案') return sum
@@ -1410,12 +1413,18 @@ async function factoryReset() {
   // 清除浏览器存储必须走 store.destroyStorage()：它会先取消挂起的写入、关闭常开连接，
   // 再删除**正确的**库名（'edu-workbench-store'）。此前直接 deleteDatabase('edu-workbench')
   // —— 删错了库，且真实数据仍在，刷新后被 loadFromStorage 重新读回。
-  const { failures } = await runFactoryResetSteps({
-    isElectron: isElectronMode,
-    resetElectron: factoryResetElectron,
-    destroyStorage: () => store.destroyStorage({ clearAll: true }),
-    clearSession: () => sessionStorage.clear()
-  })
+  let failures
+  try {
+    const result = await runFactoryResetSteps({
+      isElectron: isElectronMode,
+      resetElectron: factoryResetElectron,
+      destroyStorage: () => store.destroyStorage({ clearAll: true }),
+      clearSession: () => sessionStorage.clear()
+    })
+    failures = Array.isArray(result?.failures) ? result.failures : []
+  } catch (error) {
+    failures = [`恢复出厂执行中断：${error?.message || error}`]
+  }
 
   if (failures.length) {
     // 不 reload：先让用户看见这份清单（reload 会把提示一起冲掉）。
@@ -1574,7 +1583,7 @@ const profilePaneCtx = reactive({
   top: 0;
   z-index: 12;
   display: grid;
-  grid-template-columns: repeat(6, minmax(92px, 1fr));
+  grid-template-columns: repeat(4, minmax(92px, 1fr));
   gap: 0;
   width: min(760px, 100%);
   margin: 0 auto 18px;
@@ -1592,7 +1601,7 @@ const profilePaneCtx = reactive({
   top: 4px;
   bottom: 4px;
   left: 4px;
-  width: calc((100% - 8px) / 6);
+  width: calc((100% - 8px) / 4);
   border-radius: var(--r-pill);
   background: var(--card);
   box-shadow: var(--sh-xs), 0 0 0 1px rgba(20, 32, 51, .025);

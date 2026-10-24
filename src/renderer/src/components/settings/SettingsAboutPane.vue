@@ -171,6 +171,17 @@
     </el-collapse>
   </el-card>
 
+  <el-card id="sec-reset" shadow="never" class="settings-card">
+    <SettingsRow
+      label="恢复出厂设置"
+      description="清除本机数据、模型、备份、附件与界面锁；保留已激活授权与试用记录。"
+      action-label="恢复出厂设置"
+      action-aria-label="恢复出厂设置"
+      tone="danger"
+      @action="factoryReset"
+    />
+  </el-card>
+
   <el-card id="sec-details" shadow="never" class="settings-card">
     <template #header>
       <div class="card-head"><span class="card-title">关于本程序</span></div>
@@ -236,7 +247,8 @@ const {
   strategyBusy,
   changeStrategy,
   advancedUnlocked,
-  tapVersion
+  tapVersion,
+  factoryReset
 } = toRefs(props.ctx)
 
 const updateDescription = computed(() => {
