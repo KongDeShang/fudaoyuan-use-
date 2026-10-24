@@ -267,6 +267,16 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
       const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)
       const file = path.join(targetDir, `辅导员工作平台-完整备份-${stamp}.zip`)
       await fs.promises.writeFile(file, buffer)
+      // 自动归档只保留最近 5 份；手工导出的文件名不同，不会被这里轮转。
+      try {
+        const keep = fs.readdirSync(targetDir)
+          .filter(n => n.startsWith('辅导员工作平台-完整备份-') && n.endsWith('.zip'))
+          .map(n => ({ n, t: fs.statSync(path.join(targetDir, n)).mtimeMs }))
+          .sort((a, b) => b.t - a.t)
+        for (const item of keep.slice(5)) {
+          try { fs.unlinkSync(path.join(targetDir, item.n)) } catch (_) {}
+        }
+      } catch (_) {}
       return { ok: true, dir: targetDir, path: file, stats }
     } catch (error) {
       return { ok: false, error: error && error.message ? error.message : String(error) }

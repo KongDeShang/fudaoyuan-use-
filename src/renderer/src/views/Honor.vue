@@ -87,6 +87,7 @@
               <span v-if="termOf(record)" class="honor-item__term">{{ termOf(record) }}</span>
             </div>
             <div class="honor-item__actions" @click.stop>
+              <AttachmentCountButton owner-type="honor" :owner-id="record.id" hide-when-empty @open="openHonorMaterials(record)" />
               <el-button link size="small" @click="openEdit(record)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
             </div>

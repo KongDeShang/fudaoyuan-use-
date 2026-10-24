@@ -1,5 +1,6 @@
 <template>
   <el-button
+    v-if="count || !hideWhenEmpty"
     class="att-count-btn"
     link
     size="small"
@@ -22,7 +23,8 @@ import { missingCategories } from '../../utils/attachments/policy'
 
 const props = defineProps({
   ownerType: { type: String, required: true },
-  ownerId: { type: String, required: true }
+  ownerId: { type: String, required: true },
+  hideWhenEmpty: { type: Boolean, default: false }
 })
 defineEmits(['open'])
 const store = useAppStore()

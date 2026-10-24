@@ -5,7 +5,16 @@
  * ================================================== */
 
 <template>
-  <section class="att-panel" :class="{ 'att-panel--compact': compact }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop" @paste.prevent="onPaste">
+  <section
+    class="att-panel"
+    :class="{ 'att-panel--compact': compact }"
+    :aria-busy="uploading"
+    tabindex="0"
+    @dragover.prevent="dragging = true"
+    @dragleave.prevent="dragging = false"
+    @drop.prevent="onDrop"
+    @paste.prevent="onPaste"
+  >
     <header class="att-head">
       <div class="att-head__main">
         <h3 class="att-title">
@@ -74,7 +83,7 @@
       class="att-empty"
     >
       <el-icon><Paperclip /></el-icon>
-      <span>还没有材料。照片、证书、申请表都可以放这里。</span>
+      <span>还没有材料。点右上角上传，或把照片/文件拖进来。</span>
     </div>
 
     <div v-else class="att-grid">
@@ -289,7 +298,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.att-panel { display: flex; flex-direction: column; gap: 10px; }
+.att-panel { display: flex; flex-direction: column; gap: 10px; outline: none; }
+.att-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .att-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .att-head__main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .att-head__actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

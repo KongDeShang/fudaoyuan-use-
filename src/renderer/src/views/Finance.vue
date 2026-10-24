@@ -227,6 +227,7 @@ const tableColumns = [
   { key: 'termLabel', label: '学期', width: 150, formatter: termOf }
 ]
 const rowActions = [
+  { key: 'materials', label: '材料', handler: row => openFinanceMaterials(row) },
   { key: 'timeline', label: '时间线', handler: row => openTimeline(row.studentName) },
   { key: 'edit', label: '编辑', handler: row => openEdit(row) },
   { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }

@@ -144,6 +144,7 @@
                 <span v-if="termOf(record)" class="comp-item__term">{{ termOf(record) }}</span>
               </div>
               <div class="comp-item__actions" @click.stop>
+                <AttachmentCountButton owner-type="comp.award" :owner-id="record.id" hide-when-empty @open="openAwardMaterials(record)" />
                 <el-button link size="small" @click="openEditAward(record)">编辑</el-button>
                 <el-button link size="small" type="danger" @click="confirmDeleteAward(record)">删除</el-button>
               </div>
@@ -223,6 +224,7 @@
                 <span v-if="worksTermOf(record)" class="comp-item__term">{{ worksTermOf(record) }}</span>
               </div>
               <div class="comp-item__actions" @click.stop>
+                <AttachmentCountButton owner-type="comp.work" :owner-id="record.id" hide-when-empty @open="openWorkMaterials(record)" />
                 <el-button link size="small" @click="openEditWork(record)">编辑</el-button>
                 <el-button link size="small" type="danger" @click="confirmDeleteWork(record)">删除</el-button>
               </div>
@@ -651,6 +653,30 @@ function openCompMaterials(record) {
     record.kind,
     record.detail
   ].filter(Boolean))
+}
+
+function openAwardMaterials(record) {
+  openCompMaterials({
+    ownerType: 'comp.award',
+    ownerId: record.id,
+    title: record.compName,
+    date: record.date,
+    term: termOf(record),
+    kind: '竞赛获奖',
+    detail: awardLabel(record)
+  })
+}
+
+function openWorkMaterials(record) {
+  openCompMaterials({
+    ownerType: 'comp.work',
+    ownerId: record.id,
+    title: record.title,
+    date: record.date,
+    term: worksTermOf(record),
+    kind: record.type || '科创成果',
+    detail: workLabel(record)
+  })
 }
 </script>
 

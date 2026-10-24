@@ -2,7 +2,7 @@
   <el-drawer
     :model-value="modelValue"
     :title="title || '记录材料'"
-    size="560px"
+    size="min(560px, 92vw)"
     append-to-body
     class="rmd"
     @update:model-value="$emit('update:modelValue', $event)"

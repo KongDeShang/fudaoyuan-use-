@@ -69,6 +69,7 @@
           </div>
           <StatusBadge :label="record.stage" :variant="stageVariant(record.stage)" />
           <div class="party-item__actions" @click.stop>
+            <AttachmentCountButton owner-type="party" :owner-id="record.id" hide-when-empty @open="openPartyMaterials(record)" />
             <el-button link size="small" @click="openEdit(record)">编辑</el-button>
             <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
           </div>
