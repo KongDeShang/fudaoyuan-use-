@@ -86,6 +86,30 @@ export const ATTACHMENT_POLICIES = {
     ],
     required: ['meetingPhoto', 'meetingRecord'],
     sensitive: false
+  },
+  reviewRound: {
+    label: '班级评议材料',
+    categories: [
+      { value: 'reviewPhoto', label: '评议照片' },
+      { value: 'committeeSheet', label: '小组签到/签名' },
+      { value: 'reviewRecord', label: '评议记录' },
+      { value: 'publicity', label: '公示材料' },
+      { value: 'other', label: '其他' }
+    ],
+    required: ['reviewPhoto', 'committeeSheet', 'reviewRecord'],
+    sensitive: true
+  },
+  partyMeeting: {
+    label: '党团会议材料',
+    categories: [
+      { value: 'meetingPhoto', label: '会议照片' },
+      { value: 'signIn', label: '签到表' },
+      { value: 'meetingRecord', label: '会议记录' },
+      { value: 'resolution', label: '决议/纪要' },
+      { value: 'other', label: '其他' }
+    ],
+    required: ['meetingPhoto', 'meetingRecord'],
+    sensitive: true
   }
 }
 

@@ -7,6 +7,13 @@
 <template>
   <div class="party-view">
     <PageHeader title="党团发展" />
+    <div class="party-section-switch">
+      <el-radio-group v-model="pageSection" size="small">
+        <el-radio-button value="records">发展记录</el-radio-button>
+        <el-radio-button value="meetings">会议记录</el-radio-button>
+      </el-radio-group>
+    </div>
+    <template v-if="pageSection === 'records'">
     <ListToolbar>
       <template #filters>
           <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
@@ -160,6 +167,8 @@
       :title="materialsTitle"
       :meta="materialsMeta"
     />
+    </template>
+    <PartyMeetingsPanel v-else />
   </div>
 </template>
 
@@ -180,6 +189,7 @@ import AttachmentCountButton from '../components/attachments/AttachmentCountButt
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
 import { hasMissingMaterials } from '../utils/attachments/filter'
+import PartyMeetingsPanel from '../components/party/PartyMeetingsPanel.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
@@ -196,6 +206,7 @@ const filterStage = ref('')
 // 抽屉（recordEditorFields）与演示数据（demo.js）用的是同一份，
 // 页面上那个阶段筛选条也按它做"进行到第几阶段"的判断。
 const activeKind = ref('党员发展')
+const pageSection = ref('records')
 const stages = computed(() => (activeKind.value === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES))
 
 // 切换 tab 时清空阶段筛选，新记录默认属于当前 tab 类别
@@ -369,6 +380,7 @@ function stageVariant(s) {
 
 <style scoped>
 .party-view { max-width: 1200px; margin: 0 auto; }
+.party-section-switch { margin-bottom: 12px; }
 .party-tabs { margin-bottom: 4px; }
 .party-pipeline {
   display: flex; gap: 0; margin-bottom: 20px; position: relative;

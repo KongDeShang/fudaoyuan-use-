@@ -50,6 +50,9 @@
       <div class="sub-back">
         <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ ui.viewMode === 'class' ? '班级列表' : '等级列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
+        <el-button v-if="ui.viewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
+          评议批次 {{ reviewRoundCount ? `(${reviewRoundCount})` : '' }}
+        </el-button>
       </div>
       <el-card shadow="hover">
         <template v-if="activeRecords.length">
@@ -105,6 +108,7 @@
               <AttachmentCountButton owner-type="finance" :owner-id="r.id" @open="openFinanceMaterials(r)" />
             </div>
             <div v-if="r.type === '贫困认定' && r.basis" class="finance-tl-line">认定依据：{{ r.basis }}</div>
+            <div v-if="r.roundId" class="finance-tl-line">评议：{{ roundLabel(store, r.roundId) || '已删除的评议批次' }}</div>
             <div v-if="r.amount" class="finance-tl-line">金额：¥{{ r.amount.toLocaleString() }}</div>
             <div v-if="r.reason" class="finance-tl-reason">{{ r.reason }}</div>
             <div v-if="r.notes" class="finance-tl-notes">{{ r.notes }}</div>
@@ -120,6 +124,12 @@
       :owner-id="materialsOwnerId"
       :title="materialsTitle"
       :meta="materialsMeta"
+    />
+    <ReviewRoundsDrawer
+      v-model="reviewRoundsOpen"
+      module="finance"
+      :class-name="ui.viewMode === 'class' ? ui.drillIn : ''"
+      :term="ui.filterTerm"
     />
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
@@ -148,6 +158,8 @@ import AttachmentCountButton from '../components/attachments/AttachmentCountButt
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
 import { hasMissingMaterials } from '../utils/attachments/filter'
+import { roundLabel, roundsFor } from '../utils/reviewRounds'
+import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -197,9 +209,21 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   subject: '奖助记录',
   describe: (r) => [r.studentName, r.type].filter(Boolean).join(' · '),
   defaults: () => ({
-    studentName: '', type: '贫困认定', level: '', basis: '', amount: 0, date: today(), term: '', reason: '', status: '已认定', notes: ''
+    studentName: '', type: '贫困认定', level: '', basis: '', amount: 0, date: today(), term: '', reason: '', status: '已认定', notes: '', roundId: ''
   })
 })
+
+const financeRounds = computed(() => roundsFor(store, {
+  module: 'finance',
+  className: ui.viewMode === 'class' ? ui.drillIn : '',
+  term: ui.filterTerm
+}))
+const reviewRoundsOpen = ref(false)
+const reviewRoundCount = computed(() => roundsFor(store, {
+  module: 'finance',
+  className: ui.viewMode === 'class' ? ui.drillIn : '',
+  term: ui.filterTerm
+}).length)
 
 // level 的选项随 type 联动：贫困认定 → A等/B等/C等；助学金 → 国家励志/A/B/C 类助学金
 const formFields = [
@@ -211,6 +235,7 @@ const formFields = [
   { key: 'amount', label: '金额', type: 'number', min: 0, step: 100 },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
+  { key: 'roundId', label: '所属评议', type: 'select', options: () => financeRounds.value.map(r => ({ label: r.title, value: r.id })), placeholder: '选填：关联班级评议批次' },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2 },
   { key: 'status', label: '状态', type: 'select', options: (form) => financeStatusOptions(form.type) },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }

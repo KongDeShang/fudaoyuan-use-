@@ -38,6 +38,8 @@ export function createRecordSlices() {
     feedSources: ref([]),
     feedItems: ref([]),
     workSummaries: ref([]),
-    attachments: ref([])
+    attachments: ref([]),
+    reviewRounds: ref([]),
+    partyMeetings: ref([])
   }
 }

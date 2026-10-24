@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import { linkedRecords, roundLabel, roundsFor, roundMaterialStats } from '../src/renderer/src/utils/reviewRounds.js'
+import { missingCategories } from '../src/renderer/src/utils/attachments/policy.js'
+import { SCHEMA_MIGRATIONS, SCHEMA_VERSION } from '../src/renderer/src/utils/backup.js'
+
+const store = {
+  reviewRounds: [
+    { id: 'r1', module: 'honor', className: 'A班', term: '2026春', title: '国家励志评议', reviewDate: '2026-04-01' },
+    { id: 'r2', module: 'honor', className: 'A班', term: '2026秋', title: '国家奖学金评议', reviewDate: '2026-10-01' },
+    { id: 'r3', module: 'finance', className: 'A班', term: '2026秋', title: '助学金评议', reviewDate: '2026-10-02' }
+  ],
+  honor: [{ id: 'h1', studentName: '张三', title: '国家奖学金', roundId: 'r2' }],
+  finance: [{ id: 'f1', studentName: '李四', type: '助学金', roundId: 'r3' }],
+  attachments: [
+    { id: 'a1', ownerType: 'reviewRound', ownerId: 'r2', category: 'reviewPhoto', name: 'a.jpg', deletedAt: '' },
+    { id: 'a2', ownerType: 'reviewRound', ownerId: 'r2', category: 'committeeSheet', name: 'b.jpg', deletedAt: '' },
+    { id: 'a3', ownerType: 'reviewRound', ownerId: 'r2', category: 'reviewRecord', name: 'c.pdf', deletedAt: '' },
+    { id: 'a4', ownerType: 'reviewRound', ownerId: 'r2', category: 'reviewRecord', name: 'old.pdf', deletedAt: '2026-01-01' }
+  ]
+}
+
+describe('reviewRounds', () => {
+  it('按模块/班级/学期过滤，并按日期倒序', () => {
+    expect(roundsFor(store, { module: 'honor', className: 'A班', term: '2026秋' }).map(r => r.id)).toEqual(['r2'])
+    expect(roundsFor(store, { module: 'honor', className: 'A班' }).map(r => r.id)).toEqual(['r2', 'r1'])
+    expect(roundsFor(store, { module: 'finance' }).map(r => r.id)).toEqual(['r3'])
+  })
+
+  it('标签、关联记录和材料完整度都只看当前批次', () => {
+    expect(roundLabel(store, 'r2')).toBe('国家奖学金评议 · 2026-10-01')
+    expect(linkedRecords(store, 'r2').map(r => r.id)).toEqual(['h1'])
+    expect(roundMaterialStats(store, 'r2')).toMatchObject({ count: 3, complete: true })
+    expect(missingCategories('reviewRound', store.attachments.filter(a => !a.deletedAt))).toEqual([])
+    expect(roundMaterialStats(store, 'r1').missing.map(m => m.label)).toEqual(['评议照片', '小组签到/签名', '评议记录'])
+  })
+
+  it('v5→v6 只补两个空集合，不动已有数据', () => {
+    expect(SCHEMA_VERSION).toBe(6)
+    expect(typeof SCHEMA_MIGRATIONS[5]).toBe('function')
+    const out = SCHEMA_MIGRATIONS[5]({ students: [{ id: 's1' }] })
+    expect(out.reviewRounds).toEqual([])
+    expect(out.partyMeetings).toEqual([])
+    expect(out.students).toHaveLength(1)
+  })
+})

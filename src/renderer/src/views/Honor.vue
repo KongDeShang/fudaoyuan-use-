@@ -62,6 +62,9 @@
              组内列表再被 detailTerm 收窄），而它的下拉只在分组页画。
              不标出来的话，用户只看到"组里有 3 条"，而实际有 8 条。 -->
         <ActiveFilterTag label="学期" :value="ui.drillIn ? ui.filterTerm : ''" @clear="ui.filterTerm = ''" />
+        <el-button v-if="ui.viewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
+          评议批次 {{ reviewRoundCount ? `(${reviewRoundCount})` : '' }}
+        </el-button>
         <el-select v-model="ui.detailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
@@ -115,6 +118,7 @@
               <AttachmentCountButton :owner-type="'honor'" :owner-id="r.id" @open="openHonorMaterials(r)" />
             </div>
             <div v-if="honorTypeLine(r)" class="honor-tl-line">{{ honorTypeLine(r) }}</div>
+            <div v-if="r.roundId" class="honor-tl-line">评议：{{ roundLabel(store, r.roundId) || '已删除的评议批次' }}</div>
             <div v-if="r.issuer" class="honor-tl-line">颁发单位：{{ r.issuer }}</div>
             <div v-if="r.notes" class="honor-tl-notes">{{ r.notes }}</div>
           </div>
@@ -131,6 +135,12 @@
       :owner-id="materialsOwnerId"
       :title="materialsTitle"
       :meta="materialsMeta"
+    />
+    <ReviewRoundsDrawer
+      v-model="reviewRoundsOpen"
+      module="honor"
+      :class-name="ui.viewMode === 'class' ? ui.drillIn : ''"
+      :term="ui.detailTerm || ui.filterTerm"
     />
   </div>
 </template>
@@ -161,6 +171,8 @@ import AttachmentCountButton from '../components/attachments/AttachmentCountButt
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
 import { hasMissingMaterials } from '../utils/attachments/filter'
+import { roundLabel, roundsFor } from '../utils/reviewRounds'
+import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
@@ -204,6 +216,12 @@ const scopedHonor = computed(() => {
   return list
 })
 const onlyMissingMaterials = ref(false)
+const reviewRoundsOpen = ref(false)
+const reviewRoundCount = computed(() => roundsFor(store, {
+  module: 'honor',
+  className: ui.drillIn && ui.viewMode === 'class' ? ui.drillIn : '',
+  term: ui.detailTerm || ui.filterTerm
+}).length)
 
 // 切换视图时清空钻取状态与「组内学期」。
 // filterTerm 不动：它是分组**之前**的筛选，两种视图（按班级/按奖项）下都成立，
@@ -227,9 +245,15 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   describe: (r) => [store.studentLabel(r.studentName), r.title || r.subtype || r.type].filter(Boolean).join(' · '),
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的「${record.title || record.subtype || record.type}」吗？`,
   defaults: {
-    studentName: '', title: '', type: '优秀团员', subtype: '', level: '', date: today(), term: '', issuer: '', notes: ''
+    studentName: '', title: '', type: '优秀团员', subtype: '', level: '', date: today(), term: '', issuer: '', notes: '', roundId: ''
   }
 })
+
+const honorRounds = computed(() => roundsFor(store, {
+  module: 'honor',
+  className: ui.drillIn && ui.viewMode === 'class' ? ui.drillIn : '',
+  term: ui.detailTerm || ui.filterTerm
+}))
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
@@ -239,6 +263,7 @@ const formFields = [
   { key: 'title', label: '荣誉名称', type: 'input', placeholder: '如：国家奖学金 / 精神文明奖学金' },
   { key: 'date', label: '获奖日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
+  { key: 'roundId', label: '所属评议', type: 'select', options: () => honorRounds.value.map(r => ({ label: r.title, value: r.id })), placeholder: '选填：关联班级评议批次' },
   { key: 'issuer', label: '颁发单位', type: 'input', placeholder: '颁发单位' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]

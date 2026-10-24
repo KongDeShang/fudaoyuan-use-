@@ -36,7 +36,8 @@ export const DEMO_GENERATED_COLLECTIONS = [
 ]
 export const DEMO_CLEARED_COLLECTIONS = [
   'alumni', 'graduate', 'policy', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments'
+  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments',
+  'reviewRounds', 'partyMeetings'
 ]
 export const DEMO_GENERATED_OBJECTS = ['settings']
 export const DEMO_CLEARED_OBJECTS = ['custom', 'seatPlan']

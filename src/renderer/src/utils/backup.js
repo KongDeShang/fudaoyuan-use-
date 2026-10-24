@@ -40,8 +40,9 @@ export const BACKUP_VERSION = '1.0.0'
  *          （见 SCHEMA_MIGRATIONS[2]）。
  * v3 → v4：新增 courses 课程主数据，并从旧成绩/课表生成课程、回填成绩关联。
  * v4 → v5：新增 attachments 记录材料元数据（文件二进制在 userData/attachments）。
+ * v5 → v6：新增 reviewRounds 班级评议批次与 partyMeetings 党团会议事件。
  */
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -60,6 +61,7 @@ export const COLLECTION_LABELS = {
   talks: '谈话记录', node: '日程表', graduate: '毕业生就业', policy: '政策文件',
   feedSources: '信息采集源', feedItems: '采集到的新条目', logs: '操作日志', conversations: 'AI 对话记录',
   drafts: 'AI 写入草稿', workSummaries: '工作总结', attachments: '记录材料',
+  reviewRounds: '班级评议批次', partyMeetings: '党团会议记录',
   settings: '系统设置', custom: '自定义字段', seatPlan: '座位表', photos: '学生照片'
 }
 
@@ -75,7 +77,7 @@ export const BACKUP_COLLECTIONS = [
   'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
   'tasks', 'talks', 'node',
   'graduate', 'policy', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments'
+  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments', 'reviewRounds', 'partyMeetings'
 ]
 
 /** 对象型字段 */
@@ -246,6 +248,13 @@ export const SCHEMA_MIGRATIONS = {
     // 文件二进制在 userData/attachments，由完整备份 ZIP 负责；JSON 备份只带元数据。
     const next = { ...data }
     if (!Array.isArray(next.attachments)) next.attachments = []
+    return next
+  },
+  5: (data) => {
+    // v6：班级评议批次与党团会议事件。旧库只补空数组。
+    const next = { ...data }
+    if (!Array.isArray(next.reviewRounds)) next.reviewRounds = []
+    if (!Array.isArray(next.partyMeetings)) next.partyMeetings = []
     return next
   }
 }

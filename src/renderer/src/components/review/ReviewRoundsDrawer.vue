@@ -1,0 +1,261 @@
+<template>
+  <el-drawer
+    :model-value="modelValue"
+    :title="`${module === 'honor' ? '评优' : '资助'}评议批次`"
+    size="min(760px, 94vw)"
+    append-to-body
+    @update:model-value="$emit('update:modelValue', $event)"
+  >
+    <div class="rr">
+      <div class="rr-top">
+        <div>
+          <div class="rr-context">{{ className || '全部班级' }}<span v-if="term"> · {{ term }}</span></div>
+          <div class="rr-sub">一个批次保存这一次评议的照片、签到、记录和小组名单。</div>
+        </div>
+        <el-button type="primary" size="small" @click="startCreate">新建评议批次</el-button>
+      </div>
+
+      <div v-if="!rounds.length && !editingId && !isNew" class="rr-empty">
+        <el-icon><Document /></el-icon>
+        <span>还没有评议批次。新建一个，再上传评议照片和小组名单。</span>
+      </div>
+
+      <div v-else class="rr-layout">
+        <div class="rr-list">
+          <button
+            v-for="r in rounds"
+            :key="r.id"
+            type="button"
+            class="rr-card"
+            :class="{ 'is-active': r.id === editingId }"
+            @click="selectRound(r)"
+          >
+            <span class="rr-card__title">{{ r.title }}</span>
+            <span class="rr-card__meta">{{ r.reviewDate || '未填日期' }} · {{ r.status || '草稿' }}</span>
+            <span class="rr-card__meta">{{ (r.committeeMembers || []).length }} 名成员 · 材料 {{ statsOf(r.id).count }}</span>
+            <span v-if="statsOf(r.id).missing.length" class="rr-card__missing">缺 {{ statsOf(r.id).missing.map(m => m.label).join('、') }}</span>
+          </button>
+        </div>
+
+        <div v-if="editingId || isNew" class="rr-form">
+          <div class="rr-form__head">
+            <strong>{{ isNew ? '新建评议批次' : '编辑评议批次' }}</strong>
+            <el-button link size="small" type="danger" :disabled="isNew" @click="removeRound">删除批次</el-button>
+          </div>
+          <el-form label-width="82px" label-position="right">
+            <el-form-item label="标题">
+              <el-input v-model="form.title" placeholder="如：2026 年国家励志奖学金班级评议" />
+            </el-form-item>
+            <el-form-item label="评议日期">
+              <el-date-picker v-model="form.reviewDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+            </el-form-item>
+            <el-form-item label="状态">
+              <el-select v-model="form.status" style="width: 100%">
+                <el-option label="草稿" value="draft" />
+                <el-option label="已评议" value="reviewed" />
+                <el-option label="已归档" value="archived" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="小组成员">
+              <div class="rr-members">
+                <div v-for="(m, i) in form.committeeMembers" :key="i" class="rr-member">
+                  <el-input v-model="m.name" placeholder="姓名" />
+                  <el-input v-model="m.role" placeholder="角色（组长/学生代表）" />
+                  <el-button link size="small" type="danger" @click="form.committeeMembers.splice(i, 1)">移除</el-button>
+                </div>
+                <el-button link size="small" type="primary" @click="form.committeeMembers.push({ name: '', role: '' })">+ 添加成员</el-button>
+              </div>
+            </el-form-item>
+            <el-form-item label="备注">
+              <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="评议范围、公示时间等" />
+            </el-form-item>
+            <div class="rr-actions">
+              <el-button size="small" @click="cancelEdit">取消</el-button>
+              <el-button size="small" type="primary" @click="saveRound">保存批次</el-button>
+            </div>
+          </el-form>
+
+          <template v-if="!isNew">
+            <el-divider content-position="left">评议材料</el-divider>
+            <AttachmentPanel owner-type="reviewRound" :owner-id="editingId" compact />
+            <el-divider content-position="left">关联学生记录</el-divider>
+            <div v-if="linked.length" class="rr-linked">
+              <div v-for="r in linked" :key="r._collection + r.id" class="rr-linked__row">
+                <span>{{ r.studentName || '未填学生' }} · {{ r.title || r.type || r.stage || '记录' }}</span>
+                <span class="rr-linked__meta">{{ r.status || '' }}</span>
+              </div>
+            </div>
+            <el-empty v-else description="还没有学生记录关联到这个批次；在荣誉/资助记录里选择“所属评议”。" :image-size="60" />
+          </template>
+        </div>
+      </div>
+    </div>
+  </el-drawer>
+</template>
+
+<script setup>
+import { computed, reactive, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Document } from '@element-plus/icons-vue'
+import { useAppStore } from '../../stores/appStore'
+import { today, uid } from '../../utils/dates'
+import { logChangeTo } from '../../utils/operationLog'
+import { confirmDanger } from '../../utils/confirmDanger'
+import { linkedRecords, roundMaterialStats, roundsFor } from '../../utils/reviewRounds'
+import AttachmentPanel from '../attachments/AttachmentPanel.vue'
+
+const props = defineProps({
+  modelValue: { type: Boolean, default: false },
+  module: { type: String, required: true },
+  className: { type: String, default: '' },
+  term: { type: String, default: '' }
+})
+defineEmits(['update:modelValue'])
+
+const store = useAppStore()
+const editingId = ref('')
+const isNew = ref(false)
+const form = reactive(emptyForm())
+
+function emptyForm() {
+  return {
+    title: '',
+    reviewDate: today(),
+    status: 'draft',
+    committeeMembers: [],
+    notes: ''
+  }
+}
+
+const rounds = computed(() => roundsFor(store, {
+  module: props.module, className: props.className, term: props.term
+}))
+const linked = computed(() => linkedRecords(store, editingId.value))
+const statsOf = (id) => roundMaterialStats(store, id)
+
+function selectRound(r) {
+  editingId.value = r.id
+  isNew.value = false
+  Object.assign(form, {
+    title: r.title || '',
+    reviewDate: r.reviewDate || today(),
+    status: r.status || 'draft',
+    committeeMembers: (r.committeeMembers || []).map(m => ({ ...m })),
+    notes: r.notes || ''
+  })
+}
+
+function startCreate() {
+  editingId.value = ''
+  isNew.value = true
+  Object.assign(form, emptyForm())
+}
+
+function cancelEdit() {
+  editingId.value = ''
+  isNew.value = false
+  Object.assign(form, emptyForm())
+}
+
+function saveRound() {
+  if (!String(form.title || '').trim()) {
+    ElMessage.warning('先填一个评议标题')
+    return
+  }
+  const payload = {
+    title: String(form.title).trim(),
+    reviewDate: form.reviewDate || today(),
+    status: form.status || 'draft',
+    committeeMembers: form.committeeMembers
+      .map(m => ({ name: String(m.name || '').trim(), role: String(m.role || '').trim() }))
+      .filter(m => m.name),
+    notes: String(form.notes || ''),
+    module: props.module,
+    className: props.className,
+    term: props.term,
+    scope: 'class',
+    updatedAt: new Date().toISOString()
+  }
+  if (isNew.value || !editingId.value) {
+    const record = { id: uid('rr'), createdAt: new Date().toISOString(), ...payload }
+    store.reviewRounds.push(record)
+    editingId.value = record.id
+    isNew.value = false
+    store.markDirty('reviewRounds')
+    logChangeTo(store, { collection: 'reviewRounds', action: '添加', after: record, detail: `新建评议批次：${record.title}` })
+    ElMessage.success('评议批次已创建')
+    return
+  }
+  const current = store.reviewRounds.find(r => r && r.id === editingId.value)
+  if (!current) return
+  const before = { ...current }
+  Object.assign(current, payload)
+  store.markDirty('reviewRounds')
+  logChangeTo(store, { collection: 'reviewRounds', action: '编辑', before, after: { ...current }, detail: `编辑评议批次：${current.title}` })
+  ElMessage.success('评议批次已保存')
+}
+
+async function removeRound() {
+  if (!editingId.value) return
+  const current = store.reviewRounds.find(r => r && r.id === editingId.value)
+  if (!current) return
+  const rows = linked.value
+  const ok = await confirmDanger(
+    `将删除评议批次「${current.title}」。${rows.length ? `有 ${rows.length} 条学生记录关联它，删除后会取消关联。` : '批次里的材料会进入材料回收站。'}`,
+    '确认删除评议批次'
+  )
+  if (!ok) return
+  for (const r of rows) {
+    const target = store[r._collection]?.find(x => x && x.id === r.id)
+    if (target) target.roundId = ''
+  }
+  const idx = store.reviewRounds.findIndex(r => r && r.id === editingId.value)
+  if (idx >= 0) store.reviewRounds.splice(idx, 1)
+  for (const att of Array.isArray(store.attachments) ? store.attachments : []) {
+    if (att.ownerType === 'reviewRound' && att.ownerId === current.id && !att.deletedAt) {
+      att.deletedAt = new Date().toISOString()
+    }
+  }
+  store.markDirty('reviewRounds')
+  store.markDirty('attachments')
+  if (rows.length) store.markDirty('honor')
+  if (rows.length) store.markDirty('finance')
+  logChangeTo(store, { collection: 'reviewRounds', action: '删除', before: current, detail: `删除评议批次：${current.title}` })
+  cancelEdit()
+  ElMessage.success('评议批次已删除')
+}
+
+watch(() => props.modelValue, (v) => {
+  if (!v) return
+  const first = rounds.value[0]
+  if (first && !rounds.value.some(r => r.id === editingId.value)) selectRound(first)
+  else if (!first) startCreate()
+})
+</script>
+
+<style scoped>
+.rr { display: flex; flex-direction: column; gap: 14px; }
+.rr-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rr-context { font-size: 14px; font-weight: 700; color: var(--text-1); }
+.rr-sub { margin-top: 4px; font-size: 12px; color: var(--text-3); }
+.rr-empty { display: flex; align-items: center; gap: 8px; padding: 20px 0; color: var(--text-3); font-size: 13px; }
+.rr-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; align-items: start; }
+.rr-list { display: flex; flex-direction: column; gap: 8px; }
+.rr-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); background: var(--card); cursor: pointer; }
+.rr-card.is-active { border-color: var(--accent); background: var(--accent-soft, rgba(79,124,255,.08)); }
+.rr-card__title { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.rr-card__meta { font-size: 11px; color: var(--text-3); }
+.rr-card__missing { font-size: 11px; color: var(--warn); }
+.rr-form { min-width: 0; }
+.rr-form__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.rr-members { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.rr-member { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 6px; align-items: center; }
+.rr-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.rr-linked { display: flex; flex-direction: column; gap: 4px; }
+.rr-linked__row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); padding: 4px 0; border-bottom: 1px solid var(--line); }
+.rr-linked__meta { color: var(--text-3); }
+@media (max-width: 700px) {
+  .rr-layout { grid-template-columns: 1fr; }
+  .rr-list { max-height: 180px; overflow: auto; }
+}
+</style>

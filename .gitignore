@@ -138,6 +138,7 @@ tmp-ai-*.mjs
 
 # Electron E2E / smoke 失败时留在工作区的临时 userData
 .e2e-userdata*
+.e2e-v2-*
 .e2e-ai-history-*
 .e2e-backup-*
 .e2e-archive-*

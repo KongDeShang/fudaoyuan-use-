@@ -27,7 +27,8 @@ export const useAppStore = defineStore('app', () => {
     students, attendance, dorm, leave, pcontact, stay, discipline,
     warnhelp, courses, scores, zongce, timetable, finance, honor, comp, compAwards, compWorks,
     party, org, focus, psych, meeting, safety, tasks, talks, node,
-    graduate, alumni, policy, feedSources, feedItems, workSummaries, attachments
+    graduate, alumni, policy, feedSources, feedItems, workSummaries, attachments,
+    reviewRounds, partyMeetings
   } = createRecordSlices()
 
   const {
@@ -46,7 +47,8 @@ export const useAppStore = defineStore('app', () => {
     comp_awards: compAwards, comp_works: compWorks,
     party, org, focus, psych, meeting, safety, tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
-    settings, custom, seatPlan, logs, conversations, drafts, workSummaries, attachments
+    settings, custom, seatPlan, logs, conversations, drafts, workSummaries, attachments,
+    reviewRounds, partyMeetings
   }
 
   let lifecycle = null
@@ -87,7 +89,7 @@ export const useAppStore = defineStore('app', () => {
     tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
     settings, custom, seatPlan, logs, conversations, drafts, workSummaries,
-    attachments,
+    attachments, reviewRounds, partyMeetings,
     // 别名
     comp_awards: compAwards,
     comp_works: compWorks,

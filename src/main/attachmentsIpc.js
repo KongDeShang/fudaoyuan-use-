@@ -27,8 +27,11 @@ const { shell } = require('electron')
 const { isAllowedExt, extOf, MAX_BYTES } = require('./docsIpc')
 const { isInsideDir } = require('./trust')
 
-/** 只允许这六类记录挂材料；v2 再扩 reviewRound/partyMeeting。 */
-const OWNER_TYPES = new Set(['comp.award', 'comp.work', 'honor', 'finance', 'party', 'meeting'])
+/** 只允许这八类记录挂材料；v3 再扩班级荣誉。 */
+const OWNER_TYPES = new Set([
+  'comp.award', 'comp.work', 'honor', 'finance', 'party', 'meeting',
+  'reviewRound', 'partyMeeting'
+])
 /** 一条记录最多 30 个文件 / 200MB，防止一次上传把磁盘和备份拖垮。 */
 const MAX_FILES_PER_OWNER = 30
 const MAX_BYTES_PER_OWNER = 200 * 1024 * 1024

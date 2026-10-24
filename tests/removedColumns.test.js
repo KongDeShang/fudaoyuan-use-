@@ -34,10 +34,11 @@ describe('备份清单里不再有这两个集合', () => {
 
 describe('v2 → v3 迁移把两个集合从老库里删掉', () => {
   it('SCHEMA_VERSION 与迁移表没有脱节（升了版本就必须补函数）', () => {
-    expect(SCHEMA_VERSION).toBe(5)
+    expect(SCHEMA_VERSION).toBe(6)
     expect(typeof SCHEMA_MIGRATIONS[2]).toBe('function')
     expect(typeof SCHEMA_MIGRATIONS[3]).toBe('function')
     expect(typeof SCHEMA_MIGRATIONS[4]).toBe('function')
+    expect(typeof SCHEMA_MIGRATIONS[5]).toBe('function')
   })
 
   it('跑一遍就没了，再跑一遍结果一样（幂等是迁移的硬契约）', () => {
@@ -49,7 +50,7 @@ describe('v2 → v3 迁移把两个集合从老库里删掉', () => {
     }
     const once = migrateBackup(v2)
     // v2 的文件只差最后一步；迁移是"从它自己的版本往上爬"，不是每次从头跑一遍
-    expect(once.steps).toEqual(['v2→v3', 'v3→v4', 'v4→v5'])
+    expect(once.steps).toEqual(['v2→v3', 'v3→v4', 'v4→v5', 'v5→v6'])
     expect(once.data.schemaVersion).toBe(SCHEMA_VERSION)
     for (const key of REMOVED) expect(once.data[key], `${key} 没被删掉`).toBeUndefined()
     expect(once.data.students).toEqual([{ id: 's1' }])   // 别人的数据一个字节不动
