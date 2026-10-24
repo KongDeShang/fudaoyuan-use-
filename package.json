@@ -22,7 +22,7 @@
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:unit": "vitest run tests/unit --passWithNoTests",
+    "test:unit": "vitest run tests",
     "test:static": "vitest run tests/static",
     "test:component": "vitest run tests/components",
     "test:e2e": "playwright test",

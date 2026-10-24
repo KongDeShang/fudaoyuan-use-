@@ -21,6 +21,10 @@ export default [
       // 这个目录是旧流程留下的产物目录，删掉目录之后这一行也可以删。
       'release-online/**',
       'node_modules/**',
+      // 本地多代理 worktree 可能包含完整安装包与第三方 OCR 产物。
+      // 这不是产品源码，不能进入全仓 lint；但 .gitignore 仍需在忽略列表里
+      // 明确标出来，因此这里不依赖 Git 的忽略状态。
+      '.agents/**',
       '.tmp-*/**',
       // 2.3 OCR：resources/ocr 下是第三方压缩产物（tesseract worker/core/语言包），
       // 从 node_modules 拷进来做离线资源，不是本仓库代码，跳过 lint

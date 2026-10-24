@@ -77,6 +77,8 @@ tools/license-console/ledger/
 # AI 助手（WorkBuddy）的本地工作日志：内容是某天某台机器上的一次性结论，
 # 还可能带其它项目的路径与信息，进仓库只有干扰（2.3.4 G3 移出）。
 .workbuddy/
+# 本地多代理工作区包含完整 worktree 与构建产物，不是产品源码。
+.agents/
 
 # Environment
 .env
