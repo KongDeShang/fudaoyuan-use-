@@ -179,7 +179,7 @@ describe('备份结构版本与迁移（G10）', () => {
     const r = migrateBackup({ students: [] })
     expect(r.fromVersion).toBe(1)
     expect(r.data.schemaVersion).toBe(SCHEMA_VERSION)
-    expect(r.steps).toEqual(['v1→v2', 'v2→v3', 'v3→v4'])
+    expect(r.steps).toEqual(['v1→v2', 'v2→v3', 'v3→v4', 'v4→v5'])
   })
 
   it('v1 的驼峰键名搬成下划线（否则导入后这两个集合会"凭空消失"）', () => {

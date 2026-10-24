@@ -15,6 +15,9 @@
           <el-select v-model="filterStage" placeholder="阶段" aria-label="阶段" clearable size="small" style="width: 140px">
                     <el-option v-for="s in stages" :key="s" :label="s" :value="s" />
                   </el-select>
+          <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+            材料待补
+          </el-button>
       </template>
       <template #actions>
           <el-button type="primary" @click="openAdd">
@@ -135,6 +138,7 @@
                      这个抽屉里看得到 —— 所以抽屉里必须能改能删，否则录错了日期
                      或选错了阶段就永远改不掉：页面上找不到那一条。 -->
                 <div class="honor-tl-actions">
+                  <AttachmentCountButton owner-type="party" :owner-id="r.id" @open="openPartyMaterials(r)" />
                   <el-button link size="small" @click="openEdit(r)">编辑</el-button>
                   <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
                 </div>
@@ -147,6 +151,14 @@
       </div>
       <EmptyState v-else icon="Flag" title="暂无阶段记录" description="该学生还没有发展记录" />
     </el-drawer>
+
+    <RecordMaterialsDrawer
+      v-model="materialsOpen"
+      :owner-type="materialsOwnerType"
+      :owner-id="materialsOwnerId"
+      :title="materialsTitle"
+      :meta="materialsMeta"
+    />
   </div>
 </template>
 
@@ -163,6 +175,10 @@ import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/sta
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
+import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { hasMissingMaterials } from '../utils/attachments/filter'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
@@ -226,6 +242,7 @@ const filteredRecords = computed(() => {
   let list = latestList.value
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
   if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'party', r.id))
   /**
    * ⚠️ **先复制再排序**（审计 U4）。
    *
@@ -282,8 +299,11 @@ const leagueGroups = computed(() => {
 })
 const leagueRecords = computed(() => {
   const g = leagueClassGroups.value.find(x => x.className === leagueDrillIn.value)
-  return [...(g?.records || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  let list = g?.records || []
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'party', r.id))
+  return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+const onlyMissingMaterials = ref(false)
 
 /**
  * 卡片的入参：大数字是**班级人数**（花名册口径，与另外七页一致），
@@ -314,6 +334,22 @@ const studentTimeline = computed(() => {
 function openTimeline(name) {
   timelineStudent.value = name
   timelineOpen.value = true
+}
+
+const {
+  open: materialsOpen,
+  ownerType: materialsOwnerType,
+  ownerId: materialsOwnerId,
+  title: materialsTitle,
+  meta: materialsMeta,
+  openMaterials
+} = useMaterialsDrawer()
+
+function openPartyMaterials(record) {
+  openMaterials('party', record, [record.stage, record.kind].filter(Boolean).join(' · '), [
+    record.date || '',
+    record.note || ''
+  ].filter(Boolean))
 }
 
 const currentStageIdx = computed(() => {

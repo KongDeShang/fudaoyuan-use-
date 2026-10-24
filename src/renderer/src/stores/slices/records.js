@@ -37,6 +37,7 @@ export function createRecordSlices() {
     policy: ref([]),
     feedSources: ref([]),
     feedItems: ref([]),
-    workSummaries: ref([])
+    workSummaries: ref([]),
+    attachments: ref([])
   }
 }

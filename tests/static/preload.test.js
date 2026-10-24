@@ -73,7 +73,7 @@ function mainRegisteredChannels() {
   // 文件才在上面，所以它是**能一眼看完**的：preload 暴露的每个方法背后，
   // 都对应这里某一个文件里真实存在的 ipcMain.handle。
   const files = [
-    'appIpc.js', 'backupIpc.js', 'classArchiveIpc.js', 'reportIpc.js', 'docsIpc.js', 'updateIpc.js',
+    'appIpc.js', 'backupIpc.js', 'backupArchive.js', 'classArchiveIpc.js', 'reportIpc.js', 'docsIpc.js', 'attachmentsIpc.js', 'updateIpc.js',
     // 政策文件库的附件（批次七 · 7A）/ 竞赛的通知文件（7F）：policy:addFile…
     // 与 comp:addFile…。7F 起两者的实现都搬进了工厂 recordFilesIpc.js，
     // 入口文件只传参数 —— 所以下面还要把工厂里那一批按前缀展开（见后）。
@@ -123,6 +123,14 @@ function mainRegisteredChannels() {
     expect(m, `${entry} 里找不到 channelPrefix，展开工厂通道的锚点失效了`).toBeTruthy()
     for (const n of names) set.add(`${m[1]}:${n}`)
   }
+  // 记录材料（v1）用的是自己的 ch() 前缀，不是 recordFilesIpc 工厂。
+  const attachmentNames = [...read('attachmentsIpc.js')
+    .matchAll(/ipcMain\.handle\(\s*ch\(\s*'([^']+)'\s*\)/g)].map(m => m[1])
+  for (const n of attachmentNames) set.add(`attachments:${n}`)
+  // 完整 ZIP 备份的四个通道也是拼出来的。
+  const archiveNames = [...read('backupArchive.js')
+    .matchAll(/ipcMain\.handle\(\s*ch\(\s*'([^']+)'\s*\)/g)].map(m => m[1])
+  for (const n of archiveNames) set.add(`backup:${n}`)
   return set
 }
 

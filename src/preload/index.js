@@ -96,6 +96,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   backup: {
     export: (payload, options) => ipcRenderer.invoke('backup:export', payload, options),
     import: () => ipcRenderer.invoke('backup:import'),
+    exportArchive: (payload, options) => ipcRenderer.invoke('backup:exportArchive', payload, options),
+    autoExportArchive: (payload, options) => ipcRenderer.invoke('backup:autoExportArchive', payload, options),
+    importArchive: () => ipcRenderer.invoke('backup:importArchive'),
+    commitArchive: (payload) => ipcRenderer.invoke('backup:commitArchive', payload),
+    discardArchive: (payload) => ipcRenderer.invoke('backup:discardArchive', payload),
     // options.dir 是用户设的备份目录（空 = 默认 userData/backups）
     autoExport: (payload, options) => ipcRenderer.invoke('backup:autoExport', payload, options),
     chooseDir: () => ipcRenderer.invoke('backup:chooseDir'),
@@ -130,6 +135,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     open: (payload) => ipcRenderer.invoke('docs:open', payload),
     deleteFile: (payload) => ipcRenderer.invoke('docs:delete', payload),
     readAll: () => ipcRenderer.invoke('docs:readAll')
+  },
+
+  // 记录材料（v1）：一条业务记录多个附件。
+  // 只认 owner 和 storedName，不认绝对路径。
+  attachments: {
+    addFile: (payload) => ipcRenderer.invoke('attachments:addFile', payload),
+    readFile: (payload) => ipcRenderer.invoke('attachments:readFile', payload),
+    openFile: (payload) => ipcRenderer.invoke('attachments:openFile', payload),
+    revealFile: (payload) => ipcRenderer.invoke('attachments:revealFile', payload),
+    deleteFile: (payload) => ipcRenderer.invoke('attachments:deleteFile', payload),
+    restoreFile: (payload) => ipcRenderer.invoke('attachments:restoreFile', payload),
+    purgeFile: (payload) => ipcRenderer.invoke('attachments:purgeFile', payload),
+    listPresent: () => ipcRenderer.invoke('attachments:listPresent'),
+    purgeTrash: (payload) => ipcRenderer.invoke('attachments:purgeTrash', payload)
   },
 
   // 政策文件库的附件（批次七 · 7A / 7C）。只认 storedName（主进程生成的那个落盘名），

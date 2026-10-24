@@ -21,7 +21,9 @@ import {
   withBackupFailure, withoutBackupFailure, BACKUP_VERSION
 } from './backup'
 import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
-import { isElectron, exportBackupNative, importBackupNative, autoExportBackupNative } from './ebridge'
+import { isElectron, exportBackupNative, importBackupNative, autoExportBackupNative,
+  exportBackupArchiveNative, autoExportBackupArchiveNative, importBackupArchiveNative,
+  commitBackupArchiveNative, discardBackupArchiveNative } from './ebridge'
 import { toDateStr } from './dates'
 import { readableIpcError } from './ipcError'
 import { migrationBackupPayload, readMigrationBackup } from './migrationBackup'
@@ -365,6 +367,91 @@ export async function validateBackupFlow(store) {
   }
 }
 
+/**
+ * 完整备份（含附件/资料文件）。与 JSON 备份并存：
+ *   · JSON = 仅数据，体积小、旧版也能导入；
+ *   · ZIP = 数据 + attachments/documents/旧附件目录，换机用这个。
+ */
+export async function exportArchiveFlow(store) {
+  if (!isElectron()) {
+    ElMessage.info('网页预览版不能导出完整材料归档，请在安装版里操作')
+    return { ok: false, error: '非 Electron 环境' }
+  }
+  const payload = buildBackupPayload(store)
+  const filename = `辅导员工作平台-完整备份-${toDateStr()}.zip`
+  let result
+  try {
+    result = await exportBackupArchiveNative(payload, { filename })
+  } catch (e) {
+    ElMessage.error('完整备份失败：' + readableIpcError(e))
+    return { ok: false, error: readableIpcError(e) }
+  }
+  if (result?.canceled) return { ok: false, canceled: true }
+  if (!result?.ok) {
+    ElMessage.error('完整备份失败：' + (result?.error || '未知原因'))
+    return result
+  }
+  recordExport(store, { encrypted: false })
+  ElMessage.success(`完整备份已保存：${result.path || ''}`)
+  return result
+}
+
+/**
+ * 从完整 ZIP 恢复：先解到临时目录，确认导入数据成功后才搬文件。
+ * 用户取消确认 → 丢弃暂存目录，现有数据一个字节不动。
+ */
+export async function importArchiveFlow(store) {
+  if (!isElectron()) {
+    ElMessage.info('网页预览版不能导入完整材料归档，请在安装版里操作')
+    return
+  }
+  let picked
+  try {
+    picked = await importBackupArchiveNative()
+  } catch (e) {
+    ElMessage.error('读取完整备份失败：' + readableIpcError(e))
+    return
+  }
+  if (picked?.canceled) return
+  if (!picked?.ok || !picked?.data) {
+    ElMessage.error('读取完整备份失败：' + (picked?.error || '文件不完整'))
+    return
+  }
+  const stagingId = picked.stagingId
+  let applied = false
+  try {
+    await ElMessageBox.confirm(buildImportReport(store, picked.data), '导入完整备份前请确认', {
+      type: 'warning',
+      dangerouslyUseHTMLString: true,
+      confirmButtonText: '确定导入',
+      cancelButtonText: '取消'
+    })
+    const result = await applyBackup(store, picked.data)
+    if (!result.ok) {
+      ElMessage.error('导入失败：' + result.error)
+      return
+    }
+    applied = true
+    recordImport(store, result.stats)
+    const committed = await commitBackupArchiveNative(stagingId)
+    if (!committed || committed.ok === false) {
+      ElMessage.warning('数据已恢复，但材料文件未能全部落位：' + (committed?.error || '请重试'))
+    } else {
+      const migratedNote = result.migration?.steps?.length
+        ? `（已从 v${result.migration.fromVersion} 备份升级）`
+        : ''
+      ElMessage.success(`完整备份已恢复，共 ${result.stats.students} 名学生${migratedNote}`)
+    }
+    if (Array.isArray(picked.missing) && picked.missing.length) {
+      ElMessage.warning(`有 ${picked.missing.length} 份材料文件不在 ZIP 里，恢复后会显示“文件不在本机”`)
+    }
+  } catch (err) {
+    if (!isCancel(err)) ElMessage.error('导入失败：' + (err?.message || err))
+  } finally {
+    if (!applied) await discardBackupArchiveNative(stagingId).catch(() => {})
+  }
+}
+
 export async function importBackupFlow(store) {
   try {
     let source
@@ -464,6 +551,29 @@ export async function autoBackupFlow(store) {
   if (!hasAnyRows(payload)) return { ok: false, skipped: true, reason: 'empty' }
 
   const dir = store.settings?.backupDir || ''
+  // 有材料时自动备份必须走完整 ZIP，否则“自动备份成功”会悄悄丢掉所有附件。
+  if (isElectron() && Array.isArray(store.attachments) && store.attachments.length) {
+    let archiveResult
+    try {
+      archiveResult = await autoExportBackupArchiveNative(payload, { dir })
+    } catch (e) {
+      const error = readableIpcError(e)
+      store.settings = withBackupFailure(store.settings, error)
+      store.markDirty('settings')
+      return { ok: false, error, dir }
+    }
+    if (archiveResult?.ok) {
+      recordExport(store, { encrypted: false })
+      store.settings = withoutBackupFailure(store.settings)
+      store.markDirty('settings')
+      return { ok: true, path: archiveResult.path, dir: archiveResult.dir }
+    }
+    if (archiveResult?.canceled) return { ok: false, canceled: true }
+    const error = archiveResult?.error || '未知原因'
+    store.settings = withBackupFailure(store.settings, error)
+    store.markDirty('settings')
+    return { ok: false, error, dir: archiveResult?.dir || dir }
+  }
   if (isElectron()) {
     let result
     try {

@@ -30,11 +30,14 @@
     </template>
 
     <div class="data-actions">
-      <el-button type="primary" @click="exportData"><el-icon><Download /></el-icon> 备份到文件</el-button>
-      <el-button @click="importData"><el-icon><Upload /></el-icon> 从文件恢复</el-button>
+      <el-button type="primary" @click="exportArchiveData"><el-icon><Download /></el-icon> 完整备份（含材料）</el-button>
+      <el-button @click="importArchiveData"><el-icon><Upload /></el-icon> 从完整备份恢复</el-button>
+      <el-button @click="exportData">仅数据 JSON</el-button>
+      <el-button @click="importData">从 JSON 恢复</el-button>
     </div>
 
     <p class="data-note">
+      完整备份把材料/资料文件一起装进 ZIP；JSON 只含数据，换机时材料不会跟着走。
       每次安装更新前，应用会先留一份更新前备份；这份备份随数据目录一起保留。
     </p>
   </el-card>
@@ -122,7 +125,8 @@ const storageOpen = ref(false)
 const cleanupBusy = ref('')
 const {
   isElectronMode, backupState, storageInfo, storagePathText, storageBusy, storageError,
-  exportData, importData, openDataDir, dataStats, loadStorageInfo, cleanupStorageCategory
+  exportData, importData, exportArchiveData, importArchiveData,
+  openDataDir, dataStats, loadStorageInfo, cleanupStorageCategory
 } = toRefs(props.ctx)
 
 const storageEntries = computed(() => {

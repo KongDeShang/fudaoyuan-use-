@@ -38,8 +38,9 @@ export const BACKUP_VERSION = '1.0.0'
  * v2 → v3：删掉已撤栏目的 material / learning 两个集合
  *          （见 SCHEMA_MIGRATIONS[2]）。
  * v3 → v4：新增 courses 课程主数据，并从旧成绩/课表生成课程、回填成绩关联。
+ * v4 → v5：新增 attachments 记录材料元数据（文件二进制在 userData/attachments）。
  */
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -57,7 +58,7 @@ export const COLLECTION_LABELS = {
   meeting: '主题班会', safety: '安全事件', alumni: '往届毕业生', tasks: '工作任务',
   talks: '谈话记录', node: '日程表', graduate: '毕业生就业', policy: '政策文件',
   feedSources: '信息采集源', feedItems: '采集到的新条目', logs: '操作日志', conversations: 'AI 对话记录',
-  drafts: 'AI 写入草稿', workSummaries: '工作总结',
+  drafts: 'AI 写入草稿', workSummaries: '工作总结', attachments: '记录材料',
   settings: '系统设置', custom: '自定义字段', seatPlan: '座位表', photos: '学生照片'
 }
 
@@ -73,7 +74,7 @@ export const BACKUP_COLLECTIONS = [
   'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
   'tasks', 'talks', 'node',
   'graduate', 'policy', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts', 'workSummaries'
+  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments'
 ]
 
 /** 对象型字段 */
@@ -235,6 +236,13 @@ export const SCHEMA_MIGRATIONS = {
   3: (data) => {
     // v4：课程主数据。只补结构与关联，旧分数、考试名称、日期和备注原样保留。
     return bootstrapCourses(data)
+  },
+  4: (data) => {
+    // v5：记录材料元数据。旧库没有这个集合；只补空数组，不替用户造数据。
+    // 文件二进制在 userData/attachments，由完整备份 ZIP 负责；JSON 备份只带元数据。
+    const next = { ...data }
+    if (!Array.isArray(next.attachments)) next.attachments = []
+    return next
   }
 }
 

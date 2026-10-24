@@ -13,6 +13,9 @@
                     <el-radio-button value="全部">全部</el-radio-button>
                     <el-radio-button v-for="t in MEETING_TYPES" :key="t" :value="t">{{ t }}</el-radio-button>
                   </el-radio-group>
+          <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+            材料待补
+          </el-button>
       </template>
       <template #actions>
           <el-button type="primary" @click="openAdd">
@@ -49,6 +52,7 @@
                 <div class="honor-tl-top">
                   <span class="honor-tl-title">{{ record.title }}</span>
                   <StatusBadge :label="record.type || '辅导员主题班会'" :variant="(record.type || '辅导员主题班会') === '团日活动' ? 'warning' : 'success'" />
+                  <AttachmentCountButton owner-type="meeting" :owner-id="record.id" @open="openMeetingMaterials(record)" />
                 </div>
                 <div class="honor-tl-line">{{ record.date }} <span v-if="record.host">· 主持人：{{ record.host }}</span></div>
                 <div v-if="record.content" class="honor-tl-notes">{{ record.content }}</div>
@@ -65,6 +69,13 @@
           <template #action><el-button type="primary" @click="openAdd">新增班会</el-button></template>
         </EmptyState>
       </el-card>
+      <RecordMaterialsDrawer
+        v-model="materialsOpen"
+        :owner-type="materialsOwnerType"
+        :owner-id="materialsOwnerId"
+        :title="materialsTitle"
+        :meta="materialsMeta"
+      />
     </template>
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑班会' : '新增班会'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
@@ -86,6 +97,10 @@ import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
+import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
+import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { hasMissingMaterials } from '../utils/attachments/filter'
 
 const store = useAppStore()
 
@@ -116,8 +131,10 @@ const drillIn = ref('')
 const scopedRecords = computed(() => {
   let list = [...store.meeting]
   if (meetType.value !== '全部') list = list.filter(r => (r.type || '辅导员主题班会') === meetType.value)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'meeting', r.id))
   return list
 })
+const onlyMissingMaterials = ref(false)
 
 /**
  * 分组骨架走 useGroupDrill —— 与其他分组页同一份实现。
@@ -144,6 +161,22 @@ const detailRecords = computed(() => {
   const g = classGroups.value.find(x => x.className === drillIn.value)
   return [...(g?.records || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+
+const {
+  open: materialsOpen,
+  ownerType: materialsOwnerType,
+  ownerId: materialsOwnerId,
+  title: materialsTitle,
+  meta: materialsMeta,
+  openMaterials
+} = useMaterialsDrawer()
+
+function openMeetingMaterials(record) {
+  openMaterials('meeting', record, record.title, [
+    `${record.date || '未填日期'} · ${record.class || '未填班级'}`,
+    record.type || '辅导员主题班会'
+  ].filter(Boolean))
+}
 
 /**
  * 卡片的入参。

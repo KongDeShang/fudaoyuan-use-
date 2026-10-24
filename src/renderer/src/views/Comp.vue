@@ -82,6 +82,9 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="comp">按赛事</el-radio-button>
         </el-radio-group>
+        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+          材料待补
+        </el-button>
       </div>
 
       <!-- C5：批量登记获奖（多选学生 → 同一场比赛的同一档次） -->
@@ -163,6 +166,9 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="type">按成果类型</el-radio-button>
         </el-radio-group>
+        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+          材料待补
+        </el-button>
       </div>
 
       <!-- C5：批量登记成果（多选学生 → 同一类成果） -->
@@ -245,6 +251,7 @@
                 <CompClassTag v-if="r.kind === '竞赛获奖' && compClassOf(r.title)" :code="compClassOf(r.title)" />
               </span>
               <StatusBadge :label="r.kind" :variant="r.kind === '竞赛获奖' ? 'success' : 'info'" />
+              <AttachmentCountButton :owner-type="r.ownerType" :owner-id="r.ownerId" @open="openCompMaterials(r)" />
             </div>
             <div class="honor-tl-line">{{ r.detail }}</div>
             <div v-if="r.notes" class="honor-tl-notes">{{ r.notes }}</div>
@@ -258,6 +265,13 @@
          改的是 store.comp 里那条记录本身，列表上的徽标与两个小标会自动跟着变，
          所以这里不需要再听什么事件。 -->
     <CompDetailDrawer v-model="compDetailOpen" :record="compDetailRecord" />
+    <RecordMaterialsDrawer
+      v-model="materialsOpen"
+      :owner-type="materialsOwnerType"
+      :owner-id="materialsOwnerId"
+      :title="materialsTitle"
+      :meta="materialsMeta"
+    />
 
     <EditorModal ref="compEditorRef" :title="editingCompId ? '编辑赛事' : '新增赛事'" :fields="compFormFields" :model-value="compFormData" @submit="onCompSubmit" />
     <EditorModal ref="awardEditorRef" :title="editingAwardId ? '编辑获奖' : '新增获奖'" :fields="awardFormFields" :model-value="awardFormData" @submit="onAwardSubmit" />
@@ -288,6 +302,10 @@ import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import CompClassTag from '../components/comp/CompClassTag.vue'
 import CompDetailDrawer from '../components/comp/CompDetailDrawer.vue'
+import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
+import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { hasMissingMaterials } from '../utils/attachments/filter'
 import ImportDialog from '../components/import/ImportDialog.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
@@ -370,8 +388,10 @@ const termOptions = computed(() => termOptionList({ extra: termsInUse('compAward
 const scopedAwards = computed(() => {
   let list = store.comp_awards
   if (filterTerm.value) list = list.filter(r => termOf(r) === filterTerm.value)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'comp.award', r.id))
   return list
 })
+const onlyMissingMaterials = ref(false)
 
 // 奖项展示：国家级 · 一等奖
 function awardLabel(record) {
@@ -552,6 +572,7 @@ const worksTermOptions = computed(() => termOptionList({ extra: termsInUse('comp
 const scopedWorks = computed(() => {
   let list = store.comp_works
   if (worksFilterTerm.value) list = list.filter(r => worksTermOf(r) === worksFilterTerm.value)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'comp.work', r.id))
   return list
 })
 const worksClassGroups = computed(() => groupCount(scopedWorks.value, classKey, { sort: classGroupSort }))
@@ -587,6 +608,8 @@ const timelineRecords = computed(() => {
   const s = timelineStudent.value
   const awards = store.comp_awards.filter(r => r.studentName === s).map(r => ({
     id: `a_${r.id}`,
+    ownerType: 'comp.award',
+    ownerId: r.id,
     date: r.date,
     term: termOfAny('compAwards', r),
     kind: '竞赛获奖',
@@ -596,6 +619,8 @@ const timelineRecords = computed(() => {
   }))
   const works = store.comp_works.filter(r => r.studentName === s).map(r => ({
     id: `w_${r.id}`,
+    ownerType: 'comp.work',
+    ownerId: r.id,
     date: r.date,
     term: termOfAny('compWorks', r),
     kind: r.type,
@@ -610,6 +635,23 @@ const timelineTitle = computed(() => {
   if (!s) return `${timelineStudent.value || ''} 科创时间线`
   return `${s.name} · ${s.class} · ${s.gender === '女' ? '女' : '男'} 科创时间线`
 })
+
+const {
+  open: materialsOpen,
+  ownerType: materialsOwnerType,
+  ownerId: materialsOwnerId,
+  title: materialsTitle,
+  meta: materialsMeta,
+  openMaterials
+} = useMaterialsDrawer()
+
+function openCompMaterials(record) {
+  openMaterials(record.ownerType, { id: record.ownerId }, record.title, [
+    `${record.date || '未填日期'} · ${record.term || '未分学期'}`,
+    record.kind,
+    record.detail
+  ].filter(Boolean))
+}
 </script>
 
 <style scoped>

@@ -16,6 +16,9 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
+        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+          材料待补
+        </el-button>
       </template>
       <template #actions>
         <el-button size="small" @click="importOpen = true">
@@ -99,6 +102,7 @@
             <div class="finance-tl-top">
               <span class="finance-tl-type">{{ r.type }} · {{ levelLabel(r) }}</span>
               <StatusBadge :label="r.status || '已认定'" :variant="r.status === '已认定' ? 'success' : 'info'" />
+              <AttachmentCountButton owner-type="finance" :owner-id="r.id" @open="openFinanceMaterials(r)" />
             </div>
             <div v-if="r.type === '贫困认定' && r.basis" class="finance-tl-line">认定依据：{{ r.basis }}</div>
             <div v-if="r.amount" class="finance-tl-line">金额：¥{{ r.amount.toLocaleString() }}</div>
@@ -109,6 +113,14 @@
       </el-timeline>
       <EmptyState v-else icon="Money" title="暂无资助记录" description="该学生还没有家庭困难相关记录" />
     </el-drawer>
+
+    <RecordMaterialsDrawer
+      v-model="materialsOpen"
+      :owner-type="materialsOwnerType"
+      :owner-id="materialsOwnerId"
+      :title="materialsTitle"
+      :meta="materialsMeta"
+    />
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
     <ImportDialog v-model="importOpen" collection="finance" />
@@ -132,6 +144,10 @@ import ClassGrid from '../components/class/ClassGrid.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
+import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { hasMissingMaterials } from '../utils/attachments/filter'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -168,8 +184,10 @@ const termOptions = computed(() => termOptionList({ extra: termsInUse('finance',
 const scopedFinance = computed(() => {
   let list = store.finance
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'finance', r.id))
   return list
 })
+const onlyMissingMaterials = ref(false)
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'finance',
@@ -314,6 +332,22 @@ const timelineTitle = computed(() => {
   if (!s) return timelineStudent.value || '资助时间线'
   return `${s.name} · ${s.class} · ${s.gender === '女' ? '女' : '男'} 资助时间线`
 })
+
+const {
+  open: materialsOpen,
+  ownerType: materialsOwnerType,
+  ownerId: materialsOwnerId,
+  title: materialsTitle,
+  meta: materialsMeta,
+  openMaterials
+} = useMaterialsDrawer()
+
+function openFinanceMaterials(record) {
+  openMaterials('finance', record, [record.type, levelLabel(record)].filter(Boolean).join(' · '), [
+    `${record.date || '未填日期'} · ${termOf(record) || '未分学期'}`,
+    record.status || ''
+  ].filter(Boolean))
+}
 </script>
 
 <style scoped>

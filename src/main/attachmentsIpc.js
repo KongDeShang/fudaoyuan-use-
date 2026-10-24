@@ -1,0 +1,300 @@
+/* ==================================================
+ * 辅导员工作平台 edu-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+/**
+ * 记录材料（附件）的主进程落盘层。
+ *
+ * 与政策/竞赛附件的区别：
+ *   · 这里的 owner 是**一条业务记录**（荣誉/竞赛/资助/党团/班会），不是整个模块；
+ *   · 一条记录可以挂多个文件，所以目录按 owner 分开，元数据在渲染层 store；
+ *   · 删除只是移到 `attachments-trash/`，30 天内可恢复；记录删除不硬删文件；
+ *   · 文件不返回绝对路径，打开/定位都由主进程拼。
+ *
+ * 目录：
+ *   userData/attachments/<ownerType>/<ownerId>/<uuid>.<ext>
+ *   userData/attachments-trash/<ownerType>/<ownerId>/<uuid>.<ext>
+ *
+ * 白名单、64MB、文件名净化取自 docsIpc —— 一整套规则只有一个实现。
+ */
+const path = require('path')
+const fs = require('fs')
+const { randomUUID, createHash } = require('crypto')
+const { shell } = require('electron')
+const { isAllowedExt, extOf, MAX_BYTES } = require('./docsIpc')
+const { isInsideDir } = require('./trust')
+
+/** 只允许这六类记录挂材料；v2 再扩 reviewRound/partyMeeting。 */
+const OWNER_TYPES = new Set(['comp.award', 'comp.work', 'honor', 'finance', 'party', 'meeting'])
+/** 一条记录最多 30 个文件 / 200MB，防止一次上传把磁盘和备份拖垮。 */
+const MAX_FILES_PER_OWNER = 30
+const MAX_BYTES_PER_OWNER = 200 * 1024 * 1024
+/** ownerId 只允许稳定 id 字符，不能带路径分隔符。 */
+const OWNER_ID_RE = /^[A-Za-z0-9_-]{1,80}$/
+/** 附件落盘用 uuid 名：显示名在元数据里，目录被误发时不泄露学生姓名。 */
+const SAFE_EXT_RE = /^[A-Za-z0-9]+$/
+
+/** @param {string} name */
+function safeDisplayName(name) {
+  const base = path.basename(String(name || '').replace(/\\/g, '/'))
+  const cleaned = base.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim()
+  return cleaned || 'file'
+}
+
+/** @param {string} root @param {string} target */
+function isInside(root, target) {
+  return isInsideDir(target, root)
+}
+
+/**
+ * @param {Object} deps
+ * @param {import('electron').IpcMain} deps.ipcMain
+ * @param {(event:any, channel?:string) => void} deps.assertTrusted
+ * @param {() => string} deps.userDataDir
+ * @param {(p:string) => Promise<string>} [deps.openPath]
+ * @param {(p:string) => void} [deps.revealPath]
+ */
+function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath, revealPath }) {
+  const open = openPath || ((p) => shell.openPath(p))
+  const reveal = revealPath || ((p) => shell.showItemInFolder(p))
+  const root = () => path.join(userDataDir(), 'attachments')
+  const trashRoot = () => path.join(userDataDir(), 'attachments-trash')
+  const ch = (/** @type {string} */ name) => `attachments:${name}`
+
+  /** @param {string} ownerType @param {string} ownerId */
+  function ownerDir(ownerType, ownerId) {
+    if (!OWNER_TYPES.has(ownerType)) throw new Error('不支持的记录类型')
+    if (!OWNER_ID_RE.test(String(ownerId || ''))) throw new Error('记录 id 无效')
+    return path.join(root(), ownerType, String(ownerId))
+  }
+
+  /** 把相对 storedName 解析到 attachments/ 内；越界、绝对路径都返回 null。 */
+  function resolveStored(/** @type {string} */ storedName) {
+    const raw = String(storedName || '').replace(/\\/g, '/')
+    if (!raw || raw.startsWith('/') || /^[A-Za-z]:/.test(raw) || raw.split('/').includes('..')) return null
+    const target = path.resolve(root(), raw)
+    return isInside(root(), target) ? target : null
+  }
+
+  function resolveTrash(/** @type {string} */ storedName) {
+    const raw = String(storedName || '').replace(/\\/g, '/')
+    if (!raw || raw.startsWith('/') || /^[A-Za-z]:/.test(raw) || raw.split('/').includes('..')) return null
+    const target = path.resolve(trashRoot(), raw)
+    return isInside(trashRoot(), target) ? target : null
+  }
+
+  /** 统计 owner 目录中真实文件数与总字节；不跟随符号链接。 */
+  function ownerStats(ownerDirPath) {
+    let files = 0
+    let bytes = 0
+    const stack = [ownerDirPath]
+    while (stack.length) {
+      const dir = stack.pop()
+      if (!dir || !fs.existsSync(dir)) continue
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) stack.push(full)
+        else if (entry.isFile()) {
+          files += 1
+          try { bytes += fs.statSync(full).size } catch (_) {}
+        }
+      }
+    }
+    return { files, bytes }
+  }
+
+  ipcMain.handle(ch('addFile'), async (event, payload) => {
+    assertTrusted(event, 'attachments:addFile')
+    const ownerType = String(payload && payload.ownerType || '')
+    const ownerId = String(payload && payload.ownerId || '')
+    const name = safeDisplayName(payload && payload.name)
+    const ext = extOf(name)
+    if (!isAllowedExt(name) || !SAFE_EXT_RE.test(ext)) {
+      throw new Error(`不支持的文件类型：${ext ? '.' + ext : '（无扩展名）'}`)
+    }
+    const raw = payload && payload.buffer
+    if (!raw) throw new Error('缺少文件内容')
+    let data
+    try {
+      data = Buffer.from(raw)
+    } catch (error) {
+      throw new Error('文件内容无效', { cause: error })
+    }
+    if (!data.length) throw new Error('文件是空的')
+    if (data.length > MAX_BYTES) throw new Error(`文件过大（上限 ${MAX_BYTES / 1024 / 1024}MB）`)
+
+    const dir = ownerDir(ownerType, ownerId)
+    const stats = ownerStats(dir)
+    if (stats.files >= MAX_FILES_PER_OWNER) {
+      throw new Error(`这条记录已有 ${MAX_FILES_PER_OWNER} 个材料，请先清理或合并`)
+    }
+    if (stats.bytes + data.length > MAX_BYTES_PER_OWNER) {
+      throw new Error(`这条记录的材料超过 ${MAX_BYTES_PER_OWNER / 1024 / 1024}MB，请先清理`)
+    }
+
+    const storedName = `${ownerType}/${ownerId}/${randomUUID()}.${ext}`
+    const target = resolveStored(storedName)
+    if (!target) throw new Error('路径越界')
+    await fs.promises.mkdir(path.dirname(target), { recursive: true })
+    const temp = target + '.part'
+    try {
+      await fs.promises.writeFile(temp, data)
+      await fs.promises.rename(temp, target)
+    } catch (error) {
+      try { await fs.promises.unlink(temp) } catch (_) {}
+      throw error
+    }
+    const sha256 = createHash('sha256').update(data).digest('hex')
+    return { ok: true, storedName, name, ext, bytes: data.length, sha256 }
+  })
+
+  ipcMain.handle(ch('readFile'), async (event, payload) => {
+    assertTrusted(event, 'attachments:readFile')
+    const target = resolveStored(payload && payload.storedName)
+    if (!target) throw new Error('路径越界')
+    if (!isAllowedExt(target)) throw new Error('不支持的文件类型')
+    let stat
+    try { stat = await fs.promises.stat(target) } catch (error) {
+      throw new Error('文件已不在本机（可能被手动删除或清理过）', { cause: error })
+    }
+    if (!stat.isFile()) throw new Error('附件不是文件')
+    if (stat.size > MAX_BYTES) {
+      throw new Error(`文件过大（${Math.round(stat.size / 1024 / 1024)}MB），无法内嵌预览`)
+    }
+    const data = await fs.promises.readFile(target)
+    return { ok: true, data, size: data.length, ext: extOf(target) }
+  })
+
+  ipcMain.handle(ch('openFile'), async (event, payload) => {
+    assertTrusted(event, 'attachments:openFile')
+    const target = resolveStored(payload && payload.storedName)
+    if (!target) throw new Error('路径越界')
+    if (!isAllowedExt(target)) throw new Error('不支持的文件类型，已拒绝打开')
+    if (!fs.existsSync(target)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
+    const err = await open(target)
+    if (err) throw new Error(String(err))
+    return { ok: true }
+  })
+
+  ipcMain.handle(ch('revealFile'), async (event, payload) => {
+    assertTrusted(event, 'attachments:revealFile')
+    const target = resolveStored(payload && payload.storedName)
+    if (!target) throw new Error('路径越界')
+    if (!fs.existsSync(target)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
+    reveal(target)
+    return { ok: true }
+  })
+
+  /**
+   * 删除 = 移到 attachments-trash；元数据由渲染层软删除。
+   * 不 unlink，保证 30 天内可恢复。
+   */
+  ipcMain.handle(ch('deleteFile'), async (event, payload) => {
+    assertTrusted(event, 'attachments:deleteFile')
+    const storedName = String(payload && payload.storedName || '')
+    const target = resolveStored(storedName)
+    if (!target) throw new Error('路径越界')
+    if (!fs.existsSync(target)) throw new Error('文件已不在本机（可能被手动删除或清理过）')
+    const trash = resolveTrash(storedName)
+    if (!trash) throw new Error('路径越界')
+    await fs.promises.mkdir(path.dirname(trash), { recursive: true })
+    let dest = trash
+    if (fs.existsSync(dest)) dest = `${trash}.${Date.now()}`
+    try {
+      await fs.promises.rename(target, dest)
+    } catch (_) {
+      await fs.promises.copyFile(target, dest)
+      await fs.promises.unlink(target)
+    }
+    return { ok: true, storedName }
+  })
+
+  ipcMain.handle(ch('restoreFile'), async (event, payload) => {
+    assertTrusted(event, 'attachments:restoreFile')
+    const storedName = String(payload && payload.storedName || '')
+    const target = resolveStored(storedName)
+    const trash = resolveTrash(storedName)
+    if (!target || !trash) throw new Error('路径越界')
+    if (fs.existsSync(target)) throw new Error('原位置已有同名文件，无法自动恢复')
+    if (!fs.existsSync(trash)) throw new Error('回收站里没有这个文件')
+    await fs.promises.mkdir(path.dirname(target), { recursive: true })
+    try {
+      await fs.promises.rename(trash, target)
+    } catch (_) {
+      await fs.promises.copyFile(trash, target)
+      await fs.promises.unlink(trash)
+    }
+    return { ok: true, storedName }
+  })
+
+  /** 只给 30 天清理用：直接 unlink，不进 trash。 */
+  ipcMain.handle(ch('purgeFile'), async (event, payload) => {
+    assertTrusted(event, 'attachments:purgeFile')
+    const target = resolveStored(payload && payload.storedName)
+    if (!target) throw new Error('路径越界')
+    try {
+      await fs.promises.unlink(target)
+    } catch (error) {
+      if (error && error.code !== 'ENOENT') throw error
+    }
+    return { ok: true }
+  })
+
+  /**
+   * 渲染层拿这份“实际存在”清单做缺失判断；不理解元数据，也不返回绝对路径。
+   * 只列 attachments/ 根下真实文件，不列 trash。
+   */
+  ipcMain.handle(ch('listPresent'), async (event) => {
+    assertTrusted(event, 'attachments:listPresent')
+    const base = root()
+    if (!fs.existsSync(base)) return []
+    const out = []
+    const stack = [base]
+    while (stack.length) {
+      const dir = stack.pop()
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) stack.push(full)
+        else if (entry.isFile()) out.push(path.relative(base, full).replace(/\\/g, '/'))
+      }
+    }
+    return out
+  })
+
+  /** 启动/手动清理：只删 30 天前的 trash 文件；返回删除数量。 */
+  ipcMain.handle(ch('purgeTrash'), async (event, payload) => {
+    assertTrusted(event, 'attachments:purgeTrash')
+    const before = Number(payload && payload.beforeMs) || (Date.now() - 30 * 24 * 60 * 60 * 1000)
+    const base = trashRoot()
+    if (!fs.existsSync(base)) return { ok: true, removed: 0 }
+    let removed = 0
+    const stack = [base]
+    while (stack.length) {
+      const dir = stack.pop()
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) stack.push(full)
+        else if (entry.isFile()) {
+          try {
+            if (fs.statSync(full).mtimeMs < before) {
+              fs.unlinkSync(full)
+              removed += 1
+            }
+          } catch (_) {}
+        }
+      }
+    }
+    return { ok: true, removed }
+  })
+}
+
+module.exports = {
+  registerAttachmentsIpc,
+  OWNER_TYPES,
+  MAX_FILES_PER_OWNER,
+  MAX_BYTES_PER_OWNER,
+  OWNER_ID_RE
+}

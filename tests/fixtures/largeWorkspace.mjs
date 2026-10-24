@@ -241,7 +241,7 @@ export function buildLargeWorkspace(options = {}) {
 
   return {
     version: '1.0.0',
-    schemaVersion: 4,
+    schemaVersion: 5,
     exportedAt: FIXTURE_NOW,
     _savedAt: Date.parse(FIXTURE_NOW),
     students,
@@ -279,6 +279,7 @@ export function buildLargeWorkspace(options = {}) {
     conversations: [],
     drafts: [],
     workSummaries: [],
+    attachments: [],
     settings: {
       userName: '测试辅导员',
       grade: '2026',

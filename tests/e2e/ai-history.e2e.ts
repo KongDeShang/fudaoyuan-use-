@@ -1,11 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launchApp } from './fixtures/app'
 
 test('AI 会话在完全退出后重新进入仍能看到历史', async () => {
-  const userData = mkdtempSync(join(tmpdir(), 'edu-ai-history-'))
+  const userData = mkdtempSync(join(process.cwd(), '.e2e-ai-history-'))
   const first = await launchApp({ userData, keepUserData: true })
   try {
     await expect(first.page.locator('.home-view')).toBeVisible({ timeout: 30_000 })

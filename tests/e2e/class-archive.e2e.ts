@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test'
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launchApp } from './fixtures/app'
 
@@ -19,7 +18,7 @@ async function importStudents(page) {
 }
 
 test('班级档案包：选班级导出 zip，原生保存对话框可替换', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'edu-workbench-archive-'))
+  const dir = mkdtempSync(join(process.cwd(), '.e2e-archive-'))
   const zipPath = join(dir, '计算机1班.zip')
   const ctx = await launchApp()
   const page = ctx.page

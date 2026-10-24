@@ -16,6 +16,9 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="type">按荣誉奖项</el-radio-button>
         </el-radio-group>
+        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+          材料待补
+        </el-button>
       </template>
       <template #actions>
         <el-button size="small" @click="importOpen = true">
@@ -108,6 +111,7 @@
             <div class="honor-tl-top">
               <span class="honor-tl-title">{{ honorName(r) }}</span>
               <StatusBadge :label="r.level || r.type" variant="success" />
+              <AttachmentCountButton :owner-type="'honor'" :owner-id="r.id" @open="openHonorMaterials(r)" />
             </div>
             <div v-if="honorTypeLine(r)" class="honor-tl-line">{{ honorTypeLine(r) }}</div>
             <div v-if="r.issuer" class="honor-tl-line">颁发单位：{{ r.issuer }}</div>
@@ -120,6 +124,13 @@
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑荣誉' : '新增荣誉'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
     <ImportDialog v-model="importOpen" collection="honor" />
+    <RecordMaterialsDrawer
+      v-model="materialsOpen"
+      :owner-type="materialsOwnerType"
+      :owner-id="materialsOwnerId"
+      :title="materialsTitle"
+      :meta="materialsMeta"
+    />
   </div>
 </template>
 
@@ -145,6 +156,10 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
+import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
+import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { hasMissingMaterials } from '../utils/attachments/filter'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
@@ -184,8 +199,10 @@ const termOptions = computed(() => termOptionList({ extra: termsInUse('honor', s
 const scopedHonor = computed(() => {
   let list = store.honor
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'honor', r.id))
   return list
 })
+const onlyMissingMaterials = ref(false)
 
 // 切换视图时清空钻取状态与「组内学期」。
 // filterTerm 不动：它是分组**之前**的筛选，两种视图（按班级/按奖项）下都成立，
@@ -308,6 +325,22 @@ const timelineTitle = computed(() => {
   if (!s) return timelineStudent.value || '荣誉时间线'
   return `${s.name} · ${s.class} · ${s.gender === '女' ? '女' : '男'} 荣誉时间线`
 })
+
+const {
+  open: materialsOpen,
+  ownerType: materialsOwnerType,
+  ownerId: materialsOwnerId,
+  title: materialsTitle,
+  meta: materialsMeta,
+  openMaterials
+} = useMaterialsDrawer()
+
+function openHonorMaterials(record) {
+  openMaterials('honor', record, honorName(record), [
+    `${record.date || '未填日期'} · ${termOf(record) || '未分学期'}`,
+    [record.level, record.type].filter(Boolean).join(' · ')
+  ].filter(Boolean))
+}
 </script>
 
 <style scoped>

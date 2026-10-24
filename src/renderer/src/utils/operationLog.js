@@ -117,7 +117,8 @@ const EXTRA_MODULE_LABELS = {
   custom: '自定义字段',
   settings: '设置',
   conversations: 'AI 对话记录',
-  drafts: '写入草稿'
+  drafts: '写入草稿',
+  attachments: '记录材料'
 }
 
 const DOMAIN_LABELS = (() => {

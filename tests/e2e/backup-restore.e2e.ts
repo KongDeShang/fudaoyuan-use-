@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launchApp } from './fixtures/app'
 
@@ -25,11 +24,11 @@ async function importStudents(page) {
 async function openDataSettings(page) {
   await page.evaluate(() => { window.location.hash = '#/settings?tab=data' })
   await expect(page.locator('.settings-view')).toBeVisible()
-  await expect(page.getByRole('button', { name: '备份到文件' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '仅数据 JSON' })).toBeVisible()
 }
 
 test('导出备份后在新实例恢复 5 名学生', async () => {
-  const backupDir = mkdtempSync(join(tmpdir(), 'edu-workbench-backup-'))
+  const backupDir = mkdtempSync(join(process.cwd(), '.e2e-backup-'))
   const backupPath = join(backupDir, 'backup.json')
   const first = await launchApp()
   try {
@@ -41,7 +40,7 @@ test('导出备份后在新实例恢复 5 名学生', async () => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: p })
     }, backupPath)
 
-    await first.page.getByRole('button', { name: '备份到文件' }).click()
+    await first.page.getByRole('button', { name: '仅数据 JSON' }).click()
     await expect.poll(() => existsSync(backupPath), { timeout: 15_000 }).toBe(true)
 
     const data = JSON.parse(readFileSync(backupPath, 'utf8'))
@@ -59,7 +58,7 @@ test('导出备份后在新实例恢复 5 名学生', async () => {
     }, backupPath)
     await openDataSettings(second.page)
 
-    await second.page.getByRole('button', { name: '从文件恢复' }).click()
+    await second.page.getByRole('button', { name: '从 JSON 恢复' }).click()
     await expect(second.page.getByText('导入前请确认', { exact: true })).toBeVisible()
     await second.page.getByRole('button', { name: '确定导入' }).click()
     await expect(second.page.getByText(/导入成功，共恢复 5 名学生/)).toBeVisible({ timeout: 30_000 })

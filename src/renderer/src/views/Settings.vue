@@ -113,7 +113,7 @@ import PageHeader from '../components/common/PageHeader.vue'
 import NetPanel from '../components/settings/NetPanel.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
-import { exportBackupFlow, importBackupFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
+import { exportBackupFlow, importBackupFlow, exportArchiveFlow, importArchiveFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
 import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
 import { backupStateOf } from '../utils/backup'
 import { migrationBackupInfo, peekMigrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
@@ -1014,6 +1014,14 @@ function importData() {
   return importBackupFlow(store)
 }
 
+function exportArchiveData() {
+  return exportArchiveFlow(store)
+}
+
+function importArchiveData() {
+  return importArchiveFlow(store)
+}
+
 function validateBackup() {
   return validateBackupFlow(store)
 }
@@ -1478,6 +1486,8 @@ const dataPaneCtx = reactive({
   demoMode,
   exportData,
   importData,
+  exportArchiveData,
+  importArchiveData,
   validateBackup,
   togglePreUpdate,
   loadPreUpdateBackups,
@@ -1522,6 +1532,9 @@ const aboutPaneCtx = reactive({
   licenseActivating,
   submitLicense,
   exportData,
+  importData,
+  exportArchiveData,
+  importArchiveData,
   factoryReset,
   updateS,
   updateStatusType,
