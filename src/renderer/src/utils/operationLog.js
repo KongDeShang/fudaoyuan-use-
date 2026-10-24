@@ -70,7 +70,7 @@ export const LOG_ACTIONS = ['添加', '编辑', '删除', '配置', '导入', '�
   '替换附件', '提取正文']
 
 /** 不进 diff 的内部键：每次保存都在变，进来只会把真正的改动淹掉 */
-const SKIP_FIELDS = new Set(['id', 'createdAt', 'updatedAt'])
+const SKIP_FIELDS = new Set(['id', 'createdAt', 'updatedAt', 'revision'])
 
 /**
  * 常见字段的中文名。

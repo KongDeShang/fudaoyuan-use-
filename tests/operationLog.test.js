@@ -65,10 +65,10 @@ describe('diffObjects：字段级差异', () => {
     expect(d[0]).toMatchObject({ field: 'level', old: 'L2', new: 'L1' })
   })
 
-  it('id / createdAt / updatedAt 不算改动（每次保存都在变）', () => {
+  it('id / createdAt / updatedAt / revision 不算改动（内部元数据不是业务编辑）', () => {
     const d = diffObjects(
-      { id: 'a', createdAt: '2026-01-01', updatedAt: '2026-01-01', level: 'L1' },
-      { id: 'a', createdAt: '2026-01-01', updatedAt: '2026-09-09', level: 'L1' }
+      { id: 'a', createdAt: '2026-01-01', updatedAt: '2026-01-01', revision: 1, level: 'L1' },
+      { id: 'a', createdAt: '2026-01-01', updatedAt: '2026-09-09', revision: 2, level: 'L1' }
     )
     expect(d).toEqual([])
   })

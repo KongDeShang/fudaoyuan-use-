@@ -1,0 +1,601 @@
+// @ts-check
+
+import { buildLogEntry } from '../utils/operationLog'
+
+/**
+ * @typedef {Record<string, any>} BusinessRecord
+ * @typedef {{
+ *   type?: 'create'|'update'|'delete'|'restore',
+ *   collection?: string,
+ *   id?: string,
+ *   record?: BusinessRecord,
+ *   patch?: BusinessRecord,
+ *   expectedRevision?: number,
+ *   versionId?: string,
+ *   reason?: string
+ * }} MutationInput
+ * @typedef {{
+ *   ok: boolean,
+ *   record: BusinessRecord|null,
+ *   operationId: string|null,
+ *   revision: number|null,
+ *   changed: boolean,
+ *   conflict: Record<string, any>|null,
+ *   versionId?: string
+ * }} MutationResult
+ * @typedef {{
+ *   operationId: string,
+ *   recordId: string,
+ *   action: '添加'|'编辑'|'删除'|'恢复',
+ *   actor: string,
+ *   role: string,
+ *   deviceId: string,
+ *   timestamp: string,
+ *   revision: number,
+ *   syncStatus: 'pending',
+ *   reason: string
+ * } & Record<string, any>} AuditEntry
+ * @typedef {{
+ *   versionId: string,
+ *   collection: string,
+ *   id: string,
+ *   index: number,
+ *   record: BusinessRecord,
+ *   deletedAt: string,
+ *   operationId: string
+ * }} Tombstone
+ * @typedef {{
+ *   result?: MutationResult,
+ *   failure?: MutationResult,
+ *   audit?: AuditEntry|null,
+ *   touched?: string,
+ *   rollback?: (()=>void)|null
+ * }} ExecutionStep
+ */
+
+/**
+ * 统一业务写入契约。
+ *
+ * 这一层只负责“一次写入应该产生什么”，不直接认识 Vue 页面或 useCrud：
+ * - 每次真实修改返回 operationId 与记录级 revision；
+ * - 空修改不推进 revision，也不生成审计；
+ * - 删除先进入本层回收站，可按原位置恢复；
+ * - applyBatch 任一步冲突时回滚整批；
+ * - 审计里不保留敏感字段值，只留字段名与“已隐藏”标记。
+ *
+ * C2/C3 会通过 adapter 把现有 store 接进来；C4 再把本层结果接入独立
+ * change-log / outbox。用户可见的 store.logs 不是同步流水。
+ */
+
+export const DEFAULT_SENSITIVE_FIELD_PATTERN =
+  /(password|passwd|pin|token|secret|authorization|license|sync.?key|id.?card|identity|phone|mobile|email|address|bank|medical|diagnosis|health|counsel|content|notes?|remarks?|description)/i
+
+let fallbackSequence = 0
+
+function defaultOperationId() {
+  const uuid = globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
+    : ''
+  if (uuid) return `op-${uuid}`
+  fallbackSequence += 1
+  return `op-${Date.now().toString(36)}-${fallbackSequence.toString(36)}`
+}
+
+/** @template T @param {T} value @returns {T} */
+function clone(value) {
+  if (value == null || typeof value !== 'object') return value
+  try {
+    return structuredClone(value)
+  } catch (_) {
+    try {
+      return JSON.parse(JSON.stringify(value))
+    } catch (_) {
+      return /** @type {T} */ (Array.isArray(value) ? value.slice() : { ...value })
+    }
+  }
+}
+
+/** @param {BusinessRecord|null|undefined} record @returns {number} */
+function revisionOf(record) {
+  const value = Number(record && record.revision)
+  return Number.isInteger(value) && value > 0 ? value : 0
+}
+
+/** @param {BusinessRecord} target @param {BusinessRecord} snapshot */
+function restoreOwnProperties(target, snapshot) {
+  for (const key of Object.keys(target)) {
+    if (!Object.prototype.hasOwnProperty.call(snapshot, key)) delete target[key]
+  }
+  Object.assign(target, clone(snapshot))
+}
+
+/** @param {string} code @param {string} message @param {Record<string, any>} [details] */
+function conflict(code, message, details = {}) {
+  return { code, message, ...details }
+}
+
+/**
+ * @param {string} code
+ * @param {string} message
+ * @param {BusinessRecord|null} [record]
+ * @param {number|null} [revision]
+ * @param {Record<string, any>} [details]
+ * @returns {MutationResult}
+ */
+function failure(code, message, record = null, revision = null, details = {}) {
+  return {
+    ok: false,
+    record,
+    operationId: null,
+    revision,
+    changed: false,
+    conflict: conflict(code, message, details)
+  }
+}
+
+/** @param {any} a @param {any} b @returns {boolean} */
+function sameBlank(a, b) {
+  /** @param {any} value */
+  const blank = value => value === '' || value === undefined || value === null
+  return blank(a) && blank(b)
+}
+
+/** @param {any} a @param {any} b @returns {boolean} */
+function sameScalar(a, b) {
+  if (sameBlank(a, b)) return true
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    try {
+      return JSON.stringify(a) === JSON.stringify(b)
+    } catch (_) {
+      return a === b
+    }
+  }
+  return a === b
+}
+
+/**
+ * @param {{
+ *   getCollection: (name:string) => any[]|undefined,
+ *   markDirty?: (name:string) => void,
+ *   actor?: string,
+ *   role?: string,
+ *   deviceId?: string,
+ *   now?: () => Date|string|number,
+ *   createOperationId?: () => string,
+ *   createVersionId?: (operationId:string) => string,
+ *   sensitiveFieldPattern?: RegExp
+ * }} options
+ */
+export function createMutationService(options) {
+  if (!options || typeof options.getCollection !== 'function') {
+    throw new Error('createMutationService 需要 getCollection')
+  }
+
+  const getCollection = options.getCollection
+  const markDirty = typeof options.markDirty === 'function' ? options.markDirty : () => {}
+  const actor = String(options.actor || '本机用户')
+  const role = String(options.role || 'local')
+  const deviceId = String(options.deviceId || 'local-device')
+  const now = typeof options.now === 'function' ? options.now : () => new Date()
+  const createOperationId = typeof options.createOperationId === 'function'
+    ? options.createOperationId
+    : defaultOperationId
+  const createVersionId = typeof options.createVersionId === 'function'
+    ? options.createVersionId
+    : (/** @type {string} */ operationId) => `version-${operationId}`
+  const sensitivePattern = options.sensitiveFieldPattern instanceof RegExp
+    ? options.sensitiveFieldPattern
+    : DEFAULT_SENSITIVE_FIELD_PATTERN
+
+  /** @type {AuditEntry[]} */
+  const audit = []
+  /** @type {Tombstone[]} */
+  const recycleBin = []
+
+  function nowIso() {
+    const value = now()
+    const date = value instanceof Date ? value : new Date(value)
+    return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString()
+  }
+
+  /** @param {string} field @returns {boolean} */
+  function isSensitiveField(field) {
+    sensitivePattern.lastIndex = 0
+    return sensitivePattern.test(String(field || ''))
+  }
+
+  /** @param {AuditEntry} entry @returns {AuditEntry} */
+  function redactAudit(entry) {
+    const out = { ...entry }
+    if (Array.isArray(entry.diff)) {
+      out.diff = entry.diff.map(item => {
+        if (!isSensitiveField(item.field)) return { ...item }
+        return {
+          ...item,
+          old: '[已隐藏]',
+          new: '[已隐藏]',
+          redacted: true
+        }
+      })
+    }
+    for (const side of ['before', 'after']) {
+      if (!entry[side] || typeof entry[side] !== 'object') continue
+      out[side] = { ...entry[side] }
+      for (const key of Object.keys(out[side])) {
+        if (isSensitiveField(key)) out[side][key] = '[已隐藏]'
+      }
+    }
+    return out
+  }
+
+  /**
+   * @param {{operationId:string, collection:string, action:string, recordId:string,
+   *   revision:number, before?:object, after?:object, reason?:string, extra?:object}} input
+   */
+  function buildAudit({ operationId, collection, action, recordId, revision, before, after, reason, extra }) {
+    const base = buildLogEntry({ collection, action, before, after })
+    return redactAudit(/** @type {AuditEntry} */ ({
+      ...base,
+      operationId,
+      collection,
+      recordId,
+      actor,
+      role,
+      deviceId,
+      timestamp: nowIso(),
+      revision,
+      syncStatus: 'pending',
+      reason: String(reason || ''),
+      ...(extra || {})
+    }))
+  }
+
+  /**
+   * @param {string} collection
+   * @param {string|undefined} id
+   * @returns {{list: BusinessRecord[], index:number, record:BusinessRecord}|null}
+   */
+  function find(collection, id) {
+    const list = getCollection(collection)
+    if (!Array.isArray(list)) return null
+    const index = list.findIndex(record => record && String(record.id) === String(id))
+    return index < 0 ? null : { list, index, record: list[index] }
+  }
+
+  /** @param {MutationInput} input @returns {ExecutionStep} */
+  function executeCreate(input) {
+    const collection = String(input.collection || '')
+    const list = getCollection(collection)
+    if (!Array.isArray(list)) {
+      return { failure: failure('collection-not-found', `数据集合不存在：${collection || '（空）'}`) }
+    }
+    if (!input.record || typeof input.record !== 'object' || Array.isArray(input.record)) {
+      return { failure: failure('record-required', '新增记录必须是一个对象') }
+    }
+    const id = String(input.record.id || '').trim()
+    if (!id) return { failure: failure('record-id-required', '新增记录必须有稳定 id') }
+    if (list.some(record => record && String(record.id) === id)) {
+      return { failure: failure('duplicate-record-id', '记录 id 已存在', null, null, { id }) }
+    }
+
+    const operationId = String(createOperationId())
+    const record = { ...clone(input.record), revision: 1 }
+    const index = list.length
+    list.push(record)
+    const auditEntry = buildAudit({
+      operationId,
+      collection,
+      action: '添加',
+      recordId: id,
+      revision: 1,
+      after: record,
+      reason: input.reason
+    })
+    return {
+      result: { ok: true, record, operationId, revision: 1, changed: true, conflict: null },
+      audit: auditEntry,
+      touched: collection,
+      rollback: () => {
+        const at = list.findIndex(item => item === record)
+        if (at >= 0) list.splice(at, 1)
+        else if (index < list.length) list.splice(index, 1)
+      }
+    }
+  }
+
+  /** @param {MutationInput} input @returns {ExecutionStep} */
+  function executeUpdate(input) {
+    const collection = String(input.collection || '')
+    const hit = find(collection, input.id)
+    if (!hit) {
+      if (!Array.isArray(getCollection(collection))) {
+        return { failure: failure('collection-not-found', `数据集合不存在：${collection || '（空）'}`) }
+      }
+      return { failure: failure('record-not-found', '记录不存在或已被删除') }
+    }
+    if (!input.patch || typeof input.patch !== 'object' || Array.isArray(input.patch)) {
+      return { failure: failure('patch-required', '更新必须提供对象形式的 patch', hit.record, revisionOf(hit.record)) }
+    }
+
+    const before = clone(hit.record)
+    const currentRevision = revisionOf(hit.record)
+    if (input.expectedRevision != null && Number(input.expectedRevision) !== currentRevision) {
+      return {
+        failure: failure('revision-mismatch', '记录已被其它操作修改，请刷新后再试', hit.record, currentRevision, {
+          expected: Number(input.expectedRevision),
+          actual: currentRevision
+        })
+      }
+    }
+
+    const patch = /** @type {BusinessRecord} */ (input.patch)
+    const changedFields = Object.keys(patch).filter(key => !sameScalar(hit.record[key], patch[key]))
+    if (!changedFields.length) {
+      return {
+        result: {
+          ok: true,
+          record: hit.record,
+          operationId: null,
+          revision: currentRevision,
+          changed: false,
+          conflict: null
+        },
+        audit: null,
+        touched: '',
+        rollback: null
+      }
+    }
+
+    const operationId = String(createOperationId())
+    const nextRevision = currentRevision + 1
+    for (const key of changedFields) hit.record[key] = clone(patch[key])
+    hit.record.revision = nextRevision
+    const after = clone(hit.record)
+    const auditEntry = buildAudit({
+      operationId,
+      collection,
+      action: '编辑',
+      recordId: String(hit.record.id),
+      revision: nextRevision,
+      before,
+      after,
+      reason: input.reason
+    })
+    return {
+      result: {
+        ok: true,
+        record: hit.record,
+        operationId,
+        revision: nextRevision,
+        changed: true,
+        conflict: null
+      },
+      audit: auditEntry,
+      touched: collection,
+      rollback: () => restoreOwnProperties(hit.record, before)
+    }
+  }
+
+  /** @param {MutationInput} input @returns {ExecutionStep} */
+  function executeDelete(input) {
+    const collection = String(input.collection || '')
+    const hit = find(collection, input.id)
+    if (!hit) {
+      if (!Array.isArray(getCollection(collection))) {
+        return { failure: failure('collection-not-found', `数据集合不存在：${collection || '（空）'}`) }
+      }
+      return { failure: failure('record-not-found', '记录不存在或已被删除') }
+    }
+
+    const currentRevision = revisionOf(hit.record)
+    if (input.expectedRevision != null && Number(input.expectedRevision) !== currentRevision) {
+      return {
+        failure: failure('revision-mismatch', '记录已被其它操作修改，请刷新后再试', hit.record, currentRevision, {
+          expected: Number(input.expectedRevision),
+          actual: currentRevision
+        })
+      }
+    }
+
+    const operationId = String(createOperationId())
+    const versionId = String(createVersionId(operationId))
+    const snapshot = clone(hit.record)
+    const nextRevision = currentRevision + 1
+    hit.list.splice(hit.index, 1)
+    const tombstone = {
+      versionId,
+      collection,
+      id: String(hit.record.id),
+      index: hit.index,
+      record: { ...snapshot, revision: nextRevision },
+      deletedAt: nowIso(),
+      operationId
+    }
+    recycleBin.push(tombstone)
+    const auditEntry = buildAudit({
+      operationId,
+      collection,
+      action: '删除',
+      recordId: tombstone.id,
+      revision: nextRevision,
+      before: snapshot,
+      reason: input.reason,
+      extra: { versionId }
+    })
+    return {
+      result: {
+        ok: true,
+        record: tombstone.record,
+        operationId,
+        revision: nextRevision,
+        versionId,
+        changed: true,
+        conflict: null
+      },
+      audit: auditEntry,
+      touched: collection,
+      rollback: () => {
+        hit.list.splice(hit.index, 0, hit.record)
+        const at = recycleBin.findIndex(item => item.versionId === versionId)
+        if (at >= 0) recycleBin.splice(at, 1)
+      }
+    }
+  }
+
+  /** @param {MutationInput} input @returns {ExecutionStep} */
+  function executeRestore(input) {
+    const collection = String(input.collection || '')
+    const list = getCollection(collection)
+    if (!Array.isArray(list)) {
+      return { failure: failure('collection-not-found', `数据集合不存在：${collection || '（空）'}`) }
+    }
+    if (list.some(record => record && String(record.id) === String(input.id))) {
+      return { failure: failure('record-already-active', '这条记录已经在列表中，无需恢复') }
+    }
+    const at = recycleBin.findIndex(item =>
+      item.collection === collection &&
+      item.id === String(input.id) &&
+      (!input.versionId || item.versionId === String(input.versionId))
+    )
+    if (at < 0) return { failure: failure('recycle-record-not-found', '回收站里找不到这条记录') }
+
+    const operationId = String(createOperationId())
+    const tombstone = recycleBin[at]
+    const restored = clone(tombstone.record)
+    restored.revision = revisionOf(tombstone.record) + 1
+    const insertAt = Math.min(Math.max(Number(tombstone.index) || 0, 0), list.length)
+    list.splice(insertAt, 0, restored)
+    recycleBin.splice(at, 1)
+    const auditEntry = buildAudit({
+      operationId,
+      collection,
+      action: '恢复',
+      recordId: String(restored.id),
+      revision: restored.revision,
+      after: restored,
+      reason: input.reason,
+      extra: { versionId: tombstone.versionId }
+    })
+    return {
+      result: {
+        ok: true,
+        record: restored,
+        operationId,
+        revision: restored.revision,
+        versionId: tombstone.versionId,
+        changed: true,
+        conflict: null
+      },
+      audit: auditEntry,
+      touched: collection,
+      rollback: () => {
+        const activeAt = list.findIndex(item => item === restored)
+        if (activeAt >= 0) list.splice(activeAt, 1)
+        recycleBin.splice(at, 0, tombstone)
+      }
+    }
+  }
+
+  /** @param {MutationInput} input @returns {ExecutionStep} */
+  function execute(input) {
+    const type = String(input && input.type || '')
+    if (type === 'create') return executeCreate(input)
+    if (type === 'update') return executeUpdate(input)
+    if (type === 'delete') return executeDelete(input)
+    if (type === 'restore') return executeRestore(input)
+    return { failure: failure('invalid-operation-type', `不认识的写入类型：${type || '（空）'}`) }
+  }
+
+  /** @param {ExecutionStep} step @returns {MutationResult} */
+  function commit(step) {
+    if (!step.result) return step.failure || failure('mutation-failed', '写入没有返回结果')
+    if (step.audit) audit.push(step.audit)
+    if (step.touched) markDirty(step.touched)
+    return step.result
+  }
+
+  /** @param {MutationInput} input @returns {MutationResult} */
+  function createRecord(input) {
+    return commit(execute({ ...input, type: 'create' }))
+  }
+
+  /** @param {MutationInput} input @returns {MutationResult} */
+  function updateRecord(input) {
+    return commit(execute({ ...input, type: 'update' }))
+  }
+
+  /** @param {MutationInput} input @returns {MutationResult} */
+  function deleteRecord(input) {
+    return commit(execute({ ...input, type: 'delete' }))
+  }
+
+  /** @param {MutationInput} input @returns {MutationResult} */
+  function restoreRecord(input) {
+    return commit(execute({ ...input, type: 'restore' }))
+  }
+
+  /**
+   * @param {MutationInput[]} operations
+   * @param {{reason?:string}} [options]
+   */
+  function applyBatch(operations, options = {}) {
+    if (!Array.isArray(operations)) {
+      return failure('operations-required', '批量写入需要操作数组')
+    }
+    /** @type {ExecutionStep[]} */
+    const completed = []
+    /** @type {Array<()=>void>} */
+    const rollbacks = []
+    const touched = new Set()
+    for (const operation of operations) {
+      let step
+      try {
+        step = execute(operation)
+      } catch (error) {
+        for (let i = rollbacks.length - 1; i >= 0; i -= 1) rollbacks[i]()
+        return {
+          ...failure('mutation-failed', error && error.message ? error.message : '批量写入失败'),
+          results: completed.map(item => item.result),
+          rollback: { rolledBackOperations: rollbacks.length }
+        }
+      }
+      if (step.failure) {
+        for (let i = rollbacks.length - 1; i >= 0; i -= 1) rollbacks[i]()
+        return {
+          ...step.failure,
+          results: completed.map(item => item.result),
+          rollback: { rolledBackOperations: rollbacks.length }
+        }
+      }
+      const result = /** @type {MutationResult} */ (step.result)
+      completed.push(step)
+      if (step.rollback) rollbacks.push(step.rollback)
+      if (result.changed && step.touched) touched.add(step.touched)
+    }
+    for (const step of completed) {
+      if (step.audit) {
+        audit.push({ ...step.audit, reason: String(options.reason || step.audit.reason || '') })
+      }
+    }
+    for (const collection of touched) markDirty(collection)
+    const results = completed.map(step => /** @type {MutationResult} */ (step.result))
+    return {
+      ok: true,
+      results,
+      operationIds: results.map(result => result.operationId).filter(Boolean),
+      revisions: results.map(result => ({ revision: result.revision, recordId: result.record && result.record.id })),
+      changed: results.some(result => result.changed),
+      conflict: null
+    }
+  }
+
+  return {
+    createRecord,
+    updateRecord,
+    deleteRecord,
+    restoreRecord,
+    applyBatch,
+    auditEntries: () => audit.map(item => clone(item)),
+    recycleBin: () => recycleBin.map(item => clone(item))
+  }
+}
