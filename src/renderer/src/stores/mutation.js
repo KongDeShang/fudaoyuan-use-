@@ -568,7 +568,7 @@ export function createMutationService(options) {
 
   /**
    * @param {MutationInput[]} operations
-   * @param {{reason?:string}} [options]
+   * @param {{reason?:string, notifyAudit?:boolean}} [options]
    */
   function applyBatch(operations, options = {}) {
     if (!Array.isArray(operations)) {
@@ -608,7 +608,7 @@ export function createMutationService(options) {
       if (step.audit) {
         const entry = { ...step.audit, reason: String(options.reason || step.audit.reason || '') }
         audit.push(entry)
-        notifyAudit(entry)
+        if (options.notifyAudit !== false) notifyAudit(entry)
       }
     }
     for (const collection of touched) markDirty(collection)

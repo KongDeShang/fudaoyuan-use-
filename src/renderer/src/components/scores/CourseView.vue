@@ -126,6 +126,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
+import { createMutationService } from '../../stores/mutation'
 import { useWorkspaceClassSync, useWorkspaceContext } from '../../utils/workspaceContext'
 import { buildCourseWorkspace, buildCourseRows, buildCourseDetail, buildCourseSummary } from '../../utils/courseIndex'
 import { normalizeCourse, courseIdFor } from '../../utils/courseModel'
@@ -144,6 +145,14 @@ import ImportDialog from '../import/ImportDialog.vue'
 import EmptyState from '../feedback/EmptyState.vue'
 
 const store = useAppStore()
+const mutation = store.mutations || createMutationService({
+  getCollection: name => store[name],
+  markDirty: part => store.markDirty?.(part),
+  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+  role: () => 'local',
+  deviceId: () => 'local-browser',
+  onAudit: entry => store.addLog?.(entry)
+})
 const route = useRoute()
 const { semesterLabel } = useWorkspaceContext()
 const { classOptions } = useWorkspaceContext()
@@ -286,7 +295,7 @@ function scoreRecordFromRow(course, row) {
   }
 }
 
-function applyGradePatchToRow(course, row, input) {
+function planGradeChange(course, row, input) {
   const checked = gradePatchForCourse(course, input)
   if (!checked.ok) {
     showErrors(checked.errors)
@@ -295,12 +304,24 @@ function applyGradePatchToRow(course, row, input) {
   const existing = row.record || null
   if (existing) {
     const before = { ...existing }
-    Object.assign(existing, checked.patch)
-    return { id: existing.id, before, after: { ...checked.patch } }
+    return {
+      existing: true,
+      operation: {
+        type: 'update',
+        collection: 'scores',
+        id: existing.id,
+        patch: checked.patch,
+        expectedRevision: existing.revision
+      },
+      journal: { id: existing.id, before }
+    }
   }
   const record = { ...scoreRecordFromRow(course, row), ...checked.patch }
-  store.scores.push(record)
-  return { id: record.id, before: null, after: record }
+  return {
+    existing: false,
+    operation: { type: 'create', collection: 'scores', record },
+    journal: { id: record.id, before: null }
+  }
 }
 
 function saveSingleGrade(input) {
@@ -308,25 +329,27 @@ function saveSingleGrade(input) {
   const row = gradeRow.value
   if (!course?.id || !row) return
   const existing = row.record
-  const change = applyGradePatchToRow(course, row, input)
+  const change = planGradeChange(course, row, input)
   if (!change) return
-  store.markDirty('scores')
-  store.addLog({
-    module: '成绩',
+  const auditExtra = {
     action: existing ? '编辑' : '录入',
-    target: row.name,
-    studentName: row.name,
     detail: `${course.name} · ${row.name} 的课程成绩`,
-    source: 'manual',
     undoImport: {
       kind: 'batch',
       collection: 'scores',
       journal: {
-        addedIds: existing ? [] : [change.id],
-        updated: existing ? [{ id: change.id, before: change.before }] : []
+        addedIds: existing ? [] : [change.journal.id],
+        updated: existing ? [change.journal] : []
       }
     }
-  })
+  }
+  const result = existing
+    ? mutation.updateRecord({ ...change.operation, auditExtra, reason: 'course:grade-edit' })
+    : mutation.createRecord({ ...change.operation, auditExtra, reason: 'course:grade-create' })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '成绩保存失败')
+    return
+  }
   gradeOpen.value = false
   ElMessage.success('成绩已保存')
 }
@@ -340,6 +363,7 @@ function applyBulkRows(rows) {
     if (row.name) byKey.set(String(row.name).trim(), row)
   }
   const journal = { addedIds: [], updated: [] }
+  const operations = []
   let written = 0
   let unmatched = 0
   for (const item of rows) {
@@ -349,23 +373,29 @@ function applyBulkRows(rows) {
       ? { usualScore: item.usualScore, finalScore: item.finalScore, scoreMode: 'auto' }
       : { score: item.score, scoreMode: 'total' }
     const existing = row.record
-    const change = applyGradePatchToRow(course, row, input)
+    const change = planGradeChange(course, row, input)
     if (!change) continue
-    if (existing) journal.updated.push({ id: change.id, before: change.before })
-    else journal.addedIds.push(change.id)
+    operations.push(change.operation)
+    if (existing) journal.updated.push(change.journal)
+    else journal.addedIds.push(change.journal.id)
     written++
   }
   if (!written) {
     ElMessage.warning(unmatched ? '没有匹配到学生，请检查学号或姓名' : '没有可写入的成绩')
     return
   }
-  store.markDirty('scores')
+  const result = mutation.applyBatch(operations, { notifyAudit: false, reason: 'course:grade-bulk' })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '批量成绩写入失败')
+    return
+  }
   store.addLog({
     module: '成绩',
     action: '批量录入',
     target: course.name,
     detail: `${course.name}批量录入 ${written} 条成绩${unmatched ? `，${unmatched} 行未匹配` : ''}`,
     source: 'manual',
+    operationIds: result.operationIds,
     undoImport: { kind: 'batch', collection: 'scores', journal }
   })
   bulkOpen.value = false
@@ -399,15 +429,16 @@ function saveCourseDraft(draft) {
       createdAt: today(),
       updatedAt: today()
     })
-    store.courses.push(record)
-    store.markDirty('courses')
-    store.addLog({
-      module: '课程',
-      action: '新增课程',
-      target: record.name,
-      detail: `新增课程「${record.name}」`,
-      source: 'manual'
+    const result = mutation.createRecord({
+      collection: 'courses',
+      record,
+      reason: 'course:create',
+      auditExtra: {
+        action: '新增课程',
+        detail: `新增课程「${record.name}」`
+      }
     })
+    if (!result.ok) return ElMessage.error(result.conflict?.message || '课程新增失败')
     selectedId.value = record.id
     editorOpen.value = false
     ElMessage.success('课程已新增')
@@ -436,38 +467,48 @@ function saveCourseDraft(draft) {
 }
 
 function applyCourseUpdate(pending) {
-  const target = store.courses.find(c => c.id === pending.before.id)
-  if (!target) return false
   const recalcChanges = (recalcChecked.value && Array.isArray(pending.recalcChanges))
     ? pending.recalcChanges
     : []
-  Object.assign(target, pending.next)
-  for (const item of recalcChanges) {
-    const record = store.scores.find(r => r.id === item.id)
-    if (record) Object.assign(record, item.after)
-  }
-  store.markDirty('courses')
-  if (recalcChanges.length) store.markDirty('scores')
+  const operations = [
+    {
+      type: 'update',
+      collection: 'courses',
+      id: pending.before.id,
+      patch: pending.next,
+      expectedRevision: pending.before.revision
+    },
+    ...recalcChanges.map(item => ({
+      type: 'update',
+      collection: 'scores',
+      id: item.id,
+      patch: item.after,
+      expectedRevision: item.before.revision
+    }))
+  ]
+  const result = mutation.applyBatch(operations, { notifyAudit: false, reason: 'course:update' })
+  if (!result.ok) return false
   store.addLog({
     module: '课程',
     action: '编辑课程',
-    target: target.name,
-    detail: `修改课程「${target.name}」的学分、考核方式或成绩构成` +
+    target: pending.next.name,
+    detail: `修改课程「${pending.next.name}」的学分、考核方式或成绩构成` +
       (recalcChanges.length ? `，并重算 ${recalcChanges.length} 条自动总评` : ''),
     source: 'manual',
+    operationIds: result.operationIds,
     undoImport: recalcChanges.length
       ? {
           kind: 'multi',
           label: '课程权重重算',
           journals: {
-            courses: { addedIds: [], updated: [{ id: target.id, before: pending.before }] },
+            courses: { addedIds: [], updated: [{ id: pending.before.id, before: pending.before }] },
             scores: { addedIds: [], updated: recalcChanges }
           }
         }
       : {
           kind: 'batch',
           collection: 'courses',
-          journal: { addedIds: [], updated: [{ id: target.id, before: pending.before }] }
+          journal: { addedIds: [], updated: [{ id: pending.before.id, before: pending.before }] }
         }
   })
   return true
@@ -482,22 +523,23 @@ async function archiveSelectedCourse() {
     '归档课程',
     { type: 'warning', confirmButtonText: '归档', cancelButtonText: '取消' }
   )
-  const index = store.courses.findIndex(c => c.id === course.id)
-  const before = { ...store.courses[index] }
-  store.courses[index] = { ...before, status: 'archived', updatedAt: today() }
-  store.markDirty('courses')
-  store.addLog({
-    module: '课程',
-    action: '归档课程',
-    target: before.name,
-    detail: `归档课程「${before.name}」`,
-    source: 'manual',
-    undoImport: {
-      kind: 'batch',
-      collection: 'courses',
-      journal: { addedIds: [], updated: [{ id: before.id, before }] }
+  const result = mutation.updateRecord({
+    collection: 'courses',
+    id: course.id,
+    patch: { status: 'archived', updatedAt: today() },
+    expectedRevision: course.revision,
+    reason: 'course:archive',
+    auditExtra: {
+      action: '归档课程',
+      detail: `归档课程「${course.name}」`,
+      undoImport: {
+        kind: 'batch',
+        collection: 'courses',
+        journal: { addedIds: [], updated: [{ id: course.id, before: { ...course } }] }
+      }
     }
   })
+  if (!result.ok) return ElMessage.error(result.conflict?.message || '课程归档失败')
   ElMessage.success('课程已归档')
 }
 
@@ -516,17 +558,18 @@ async function deleteSelectedCourse() {
   )
   const index = store.courses.findIndex(c => c.id === course.id)
   if (index < 0) return
-  const before = { ...store.courses[index] }
-  store.courses.splice(index, 1)
-  store.markDirty('courses')
-  store.addLog({
-    module: '课程',
-    action: '删除课程',
-    target: before.name,
-    detail: `删除课程「${before.name}」`,
-    source: 'manual',
-    undoDelete: { collection: 'courses', record: before, index }
+  const result = mutation.deleteRecord({
+    collection: 'courses',
+    id: course.id,
+    expectedRevision: course.revision,
+    reason: 'course:delete',
+    auditExtra: {
+      action: '删除课程',
+      detail: `删除课程「${course.name}」`,
+      undoDelete: { collection: 'courses', record: { ...course }, index }
+    }
   })
+  if (!result.ok) return ElMessage.error(result.conflict?.message || '课程删除失败')
   selectedId.value = ''
   ElMessage.success('课程已删除')
 }
@@ -555,28 +598,45 @@ function previewMergeCourse(targetId) {
 }
 
 function applyCourseMerge(plan) {
-  const source = store.courses.find(c => c.id === plan.sourceBefore.id)
-  const target = store.courses.find(c => c.id === plan.targetBefore.id)
-  if (!source || !target) return false
-  Object.assign(source, plan.sourceAfter, { updatedAt: today() })
-  Object.assign(target, plan.targetAfter, { updatedAt: today() })
-  for (const item of plan.changedScores) {
-    const row = store.scores.find(r => r.id === item.id)
-    if (row) Object.assign(row, item.after)
-  }
-  for (const item of plan.changedTimetable) {
-    const row = store.timetable.find(r => r.id === item.id)
-    if (row) Object.assign(row, item.after)
-  }
-  store.markDirty('courses')
-  store.markDirty('scores')
-  store.markDirty('timetable')
+  const operations = [
+    {
+      type: 'update',
+      collection: 'courses',
+      id: plan.sourceBefore.id,
+      patch: { ...plan.sourceAfter, updatedAt: today() },
+      expectedRevision: plan.sourceBefore.revision
+    },
+    {
+      type: 'update',
+      collection: 'courses',
+      id: plan.targetBefore.id,
+      patch: { ...plan.targetAfter, updatedAt: today() },
+      expectedRevision: plan.targetBefore.revision
+    },
+    ...plan.changedScores.map(item => ({
+      type: 'update',
+      collection: 'scores',
+      id: item.id,
+      patch: item.after,
+      expectedRevision: item.before.revision
+    })),
+    ...plan.changedTimetable.map(item => ({
+      type: 'update',
+      collection: 'timetable',
+      id: item.id,
+      patch: item.after,
+      expectedRevision: item.before.revision
+    }))
+  ]
+  const result = mutation.applyBatch(operations, { notifyAudit: false, reason: 'course:merge' })
+  if (!result.ok) return false
   store.addLog({
     module: '课程',
     action: '合并课程',
-    target: source.name,
-    detail: `课程「${source.name}」合并到「${target.name}」`,
+    target: plan.sourceBefore.name,
+    detail: `课程「${plan.sourceBefore.name}」合并到「${plan.targetBefore.name}」`,
     source: 'manual',
+    operationIds: result.operationIds,
     undoImport: {
       kind: 'multi',
       label: '课程合并',
@@ -584,8 +644,8 @@ function applyCourseMerge(plan) {
         courses: {
           addedIds: [],
           updated: [
-            { id: source.id, before: plan.sourceBefore },
-            { id: target.id, before: plan.targetBefore }
+            { id: plan.sourceBefore.id, before: plan.sourceBefore },
+            { id: plan.targetBefore.id, before: plan.targetBefore }
           ]
         },
         scores: { addedIds: [], updated: plan.changedScores },
@@ -593,7 +653,7 @@ function applyCourseMerge(plan) {
       }
     }
   })
-  selectedId.value = target.id
+  selectedId.value = plan.targetBefore.id
   return true
 }
 

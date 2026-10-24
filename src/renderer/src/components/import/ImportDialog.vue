@@ -388,6 +388,7 @@ import { customFieldsOf, stageCustomFields } from '../../utils/studentCustomFiel
 import { mergeRows } from '../../utils/importRows'
 import { analyzeStudentImportConflicts, resolveConflictRows } from '../../utils/studentImport'
 import { logChangeTo } from '../../utils/operationLog'
+import { createMutationService } from '../../stores/mutation'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
 import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
 import {
@@ -402,6 +403,14 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'done'])
 
 const store = useAppStore()
+const mutation = store.mutations || createMutationService({
+  getCollection: name => store[name],
+  markDirty: part => store.markDirty?.(part),
+  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+  role: () => 'local',
+  deviceId: () => 'local-browser',
+  onAudit: entry => store.addLog?.(entry)
+})
 const sheet = computed(() => getSheet(props.collection))
 const title = computed(() => `导入${sheet.value ? sheet.value.label : ''}`)
 const accept = '.csv,.xlsx,.xls,.json'
@@ -943,6 +952,13 @@ async function doImport() {
     ? sheet.value.prepare(rawRows, { store })
     : { rows: rawRows, newCourses: [], errors: [] }
   if (prepared.newCourses?.length) {
+    const duplicate = prepared.newCourses.find(course =>
+      (store.courses || []).some(existing => existing && existing.id === course.id)
+    )
+    if (duplicate) {
+      ElMessage.error(`课程「${duplicate.name || duplicate.id}」已存在，请刷新后重试`)
+      return
+    }
     try {
       await ElMessageBox.confirm(
         `这份成绩表里有 ${prepared.newCourses.length} 门课程还不在课程主数据中。确认后会先新建这些课程，并把它们标记为“待审核”。`,
@@ -993,11 +1009,18 @@ async function doImport() {
 
   let courseUndo = null
   if (prepared.newCourses?.length && stat.added + stat.updated > 0) {
-    store.courses.push(...prepared.newCourses)
-    store.markDirty('courses')
+    const courseResult = mutation.applyBatch(
+      prepared.newCourses.map(record => ({ type: 'create', collection: 'courses', record })),
+      { notifyAudit: false, reason: 'import:new-courses' }
+    )
+    if (!courseResult.ok) {
+      ElMessage.error(courseResult.conflict?.message || '新建课程失败')
+      return
+    }
     courseUndo = {
       kind: 'multi',
       label: '成绩导入',
+      operationIds: courseResult.operationIds,
       journals: {
         courses: { addedIds: prepared.newCourses.map(c => c.id), updated: [] },
         ...(stat.undo ? { scores: stat.undo } : {})

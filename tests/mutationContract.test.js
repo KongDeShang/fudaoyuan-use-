@@ -206,6 +206,28 @@ describe('mutation contract · 批处理原子性', () => {
     expect(service.auditEntries()).toHaveLength(2)
   })
 
+  it('批量操作可只保留内部审计，不逐条推送用户日志', () => {
+    const audited = []
+    const collections = { focus: [{ id: 'f1', studentName: '张伟', level: 'L1', revision: 1 }] }
+    const service = createMutationService({
+      getCollection: name => collections[name],
+      onAudit: entry => audited.push(entry)
+    })
+    const result = service.applyBatch([
+      {
+        type: 'update',
+        collection: 'focus',
+        id: 'f1',
+        patch: { level: 'L2' },
+        expectedRevision: 1
+      }
+    ], { notifyAudit: false })
+
+    expect(result.ok).toBe(true)
+    expect(audited).toEqual([])
+    expect(service.auditEntries()).toHaveLength(1)
+  })
+
   it('后续操作冲突时整批回滚，不留下半截记录或审计', () => {
     const first = { id: 'f1', studentName: '张伟', level: 'L1', revision: 1 }
     const { collections, dirty, service } = makeService({ focus: [first] })
