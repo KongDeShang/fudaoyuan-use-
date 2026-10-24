@@ -843,7 +843,7 @@ export function buildBrief(store, opts) {
   const focusL1 = (store.focus || []).filter(f => f.level === 'L1')
   const pc = (store.pcontact || []).filter(inR)
   const dis = (store.discipline || []).filter(inR)
-  const hon = (store.honor || []).filter(inR)
+  const hon = (store.honor || []).filter(r => r && r.subjectType !== 'class').filter(inR)
   const attTypeCount = (k) => attendance.filter(a => (a.type || a.status) === k).length
   const classes = new Set(students.map(s => s.class).filter(Boolean)).size
   const covered = new Set(talks.map(t => t.studentName).filter(Boolean)).size

@@ -35,11 +35,24 @@ describe('reviewRounds', () => {
   })
 
   it('v5→v6 只补两个空集合，不动已有数据', () => {
-    expect(SCHEMA_VERSION).toBe(6)
+    expect(SCHEMA_VERSION).toBe(7)
     expect(typeof SCHEMA_MIGRATIONS[5]).toBe('function')
     const out = SCHEMA_MIGRATIONS[5]({ students: [{ id: 's1' }] })
     expect(out.reviewRounds).toEqual([])
     expect(out.partyMeetings).toEqual([])
     expect(out.students).toHaveLength(1)
+  })
+
+  it('v6→v7 旧荣誉默认个人，班级荣誉保持', () => {
+    expect(typeof SCHEMA_MIGRATIONS[6]).toBe('function')
+    const out = SCHEMA_MIGRATIONS[6]({
+      honor: [
+        { id: 'h1', studentName: '张三' },
+        { id: 'h2', subjectType: 'class', className: 'A班' }
+      ]
+    })
+    expect(out.honor[0].subjectType).toBe('personal')
+    expect(out.honor[1].subjectType).toBe('class')
+    expect(out.honor[1].className).toBe('A班')
   })
 })

@@ -25,6 +25,7 @@
           <el-icon><Upload /></el-icon> 导入
         </el-button>
         <el-button link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
+        <el-button size="small" @click="classHonorOpen = true">班级荣誉 {{ classHonorCount ? `(${classHonorCount})` : '' }}</el-button>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增荣誉
         </el-button>
@@ -142,6 +143,7 @@
       :class-name="ui.viewMode === 'class' ? ui.drillIn : ''"
       :term="ui.detailTerm || ui.filterTerm"
     />
+    <ClassHonorsDrawer v-model="classHonorOpen" />
   </div>
 </template>
 
@@ -173,6 +175,7 @@ import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
 import { hasMissingMaterials } from '../utils/attachments/filter'
 import { roundLabel, roundsFor } from '../utils/reviewRounds'
 import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
+import ClassHonorsDrawer from '../components/honor/ClassHonorsDrawer.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
@@ -210,12 +213,14 @@ const termOf = (record) => termOfAny('honor', record)
 // 学期下拉 = 数据里出现过的 ∪ 按「今年」现算的（后者保证本学期一定选得到）
 const termOptions = computed(() => termOptionList({ extra: termsInUse('honor', store.honor) }))
 const scopedHonor = computed(() => {
-  let list = store.honor
+  let list = store.honor.filter(r => r && r.subjectType !== 'class')
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
   if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'honor', r.id))
   return list
 })
 const onlyMissingMaterials = ref(false)
+const classHonorOpen = ref(false)
+const classHonorCount = computed(() => store.honor.filter(r => r && r.subjectType === 'class').length)
 const reviewRoundsOpen = ref(false)
 const reviewRoundCount = computed(() => roundsFor(store, {
   module: 'honor',
@@ -245,7 +250,7 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   describe: (r) => [store.studentLabel(r.studentName), r.title || r.subtype || r.type].filter(Boolean).join(' · '),
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的「${record.title || record.subtype || record.type}」吗？`,
   defaults: {
-    studentName: '', title: '', type: '优秀团员', subtype: '', level: '', date: today(), term: '', issuer: '', notes: '', roundId: ''
+    subjectType: 'personal', studentName: '', title: '', type: '优秀团员', subtype: '', level: '', date: today(), term: '', issuer: '', notes: '', roundId: ''
   }
 })
 
@@ -343,7 +348,7 @@ function openTimeline(name) {
 const timelineRecords = computed(() => {
   if (!timelineStudent.value) return []
   return store.honor
-    .filter(r => r.studentName === timelineStudent.value)
+    .filter(r => r && r.subjectType !== 'class' && r.studentName === timelineStudent.value)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
 })
 const timelineTitle = computed(() => {

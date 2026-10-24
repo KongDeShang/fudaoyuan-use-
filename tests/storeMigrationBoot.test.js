@@ -137,7 +137,7 @@ describe('迁移结论会留在 store 上（批次六 · 8c）', () => {
     expect(store.migrationResult.kind).toBe('migrated')
     expect(store.migrationResult.from).toBe(1)
     expect(store.migrationResult.to).toBe(SCHEMA_VERSION)
-    expect(store.migrationResult.steps).toEqual(['v1→v2', 'v2→v3', 'v3→v4', 'v4→v5', 'v5→v6'])
+    expect(store.migrationResult.steps).toEqual(['v1→v2', 'v2→v3', 'v3→v4', 'v4→v5', 'v5→v6', 'v6→v7'])
     expect(store.migrationResult.at).toBeGreaterThan(0)
   })
 

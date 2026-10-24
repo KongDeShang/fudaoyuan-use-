@@ -41,8 +41,9 @@ export const BACKUP_VERSION = '1.0.0'
  * v3 → v4：新增 courses 课程主数据，并从旧成绩/课表生成课程、回填成绩关联。
  * v4 → v5：新增 attachments 记录材料元数据（文件二进制在 userData/attachments）。
  * v5 → v6：新增 reviewRounds 班级评议批次与 partyMeetings 党团会议事件。
+ * v6 → v7：荣誉记录区分个人/班级，旧荣誉补 subjectType=personal。
  */
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -255,6 +256,17 @@ export const SCHEMA_MIGRATIONS = {
     const next = { ...data }
     if (!Array.isArray(next.reviewRounds)) next.reviewRounds = []
     if (!Array.isArray(next.partyMeetings)) next.partyMeetings = []
+    return next
+  },
+  6: (data) => {
+    // v7：旧荣誉没有 subjectType，按个人荣誉处理；班级荣誉由 v3 UI 写入。
+    const next = { ...data }
+    if (Array.isArray(next.honor)) {
+      next.honor = next.honor.map(r => {
+        if (!r || typeof r !== 'object' || r.subjectType) return r
+        return { ...r, subjectType: 'personal' }
+      })
+    }
     return next
   }
 }

@@ -241,7 +241,7 @@ export function buildLargeWorkspace(options = {}) {
 
   return {
     version: '1.0.0',
-    schemaVersion: 6,
+    schemaVersion: 7,
     exportedAt: FIXTURE_NOW,
     _savedAt: Date.parse(FIXTURE_NOW),
     students,
