@@ -104,7 +104,7 @@
 <script setup>
 import { ref, computed, reactive, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
-import { createMutationService } from '../stores/mutation'
+import { getMutationService } from '../stores/mutation'
 import { ElMessage } from 'element-plus'
 import { uid, today, weekOfDate } from '../utils/dates'
 import { DAYS, PERIODS, DAY_OPTIONS, PERIOD_OPTIONS, slotLabel } from '../utils/schedule'
@@ -122,14 +122,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 
 const store = useAppStore()
-const mutation = store.mutations || createMutationService({
-  getCollection: name => store[name],
-  markDirty: part => store.markDirty?.(part),
-  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-  role: () => 'local',
-  deviceId: () => 'local-browser',
-  onAudit: entry => store.addLog?.(entry)
-})
+const mutation = getMutationService(store)
 const selectedClass = ref('')
 useWorkspaceClassSync(selectedClass)
 const { semesterLabel: workspaceSemester } = useWorkspaceContext()

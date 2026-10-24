@@ -29,7 +29,7 @@
 import { logChangeTo } from './operationLog'
 import { sortStudentsByNo } from './studentSort'
 import { resolveStudent } from './studentRelation'
-import { createMutationService } from '../stores/mutation'
+import { getMutationService } from '../stores/mutation'
 
 /** 批量选择框的学生选项。六个页面共用这一份，字段名与 BatchBar 的契约一致 */
 /** @param {any} store */
@@ -92,14 +92,7 @@ export function applyBatchEntry(store, { collection, names, ids, values, make })
   if (!Array.isArray(target)) {
     throw new Error(`applyBatchEntry：数据集合 ${collection} 不存在`)
   }
-  const mutation = store.mutations || createMutationService({
-    getCollection: name => store[name],
-    markDirty: part => store.markDirty?.(part),
-    actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-    role: () => 'local',
-    deviceId: () => 'local-browser',
-    onAudit: entry => store.addLog?.(entry)
-  })
+  const mutation = getMutationService(store)
   const applied = /** @type {{
    *   ok: boolean,
    *   conflict?: { message?: string },

@@ -312,7 +312,7 @@ import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPer
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
- import { createMutationService } from '../stores/mutation'
+ import { getMutationService } from '../stores/mutation'
 import { sortStudentsByNo } from '../utils/studentSort'
 import { useWorkspaceClassSync, useWorkspaceContext } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
@@ -331,14 +331,7 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
- const mutation = store.mutations || createMutationService({
-   getCollection: name => store[name],
-   markDirty: part => store.markDirty?.(part),
-   actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-   role: () => 'local',
-   deviceId: () => 'local-browser',
-   onAudit: entry => store.addLog?.(entry)
- })
+ const mutation = getMutationService(store)
 const route = useRoute()
 const router = useRouter()
 const { setClassName: setWorkspaceClass } = useWorkspaceContext()

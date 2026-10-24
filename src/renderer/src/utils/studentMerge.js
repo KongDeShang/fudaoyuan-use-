@@ -5,6 +5,8 @@
  * ================================================== */
 // @ts-check
 
+import { getMutationService } from '../stores/mutation'
+
 /**
  * 重复学生：识别与合并。
  *
@@ -148,18 +150,42 @@ export function applyStudentMergePlan(store, plan) {
     related: plan.related
   }
 
-  Object.assign(primary, plan.primaryAfter)
+  const mutation = getMutationService(store)
+  /** @type {Array<Record<string, any>>} */
+  const operations = [{
+    type: 'update',
+    collection: 'students',
+    id: primary.id,
+    patch: plan.primaryAfter,
+    expectedRevision: primary.revision
+  }]
   for (const group of plan.related) {
     const list = Array.isArray(store[group.collection]) ? store[group.collection] : []
     for (const item of group.records) {
       const rec = list.find(r => r && r.id === item.id)
-      if (rec && item.after) Object.assign(rec, item.after)
+      if (rec && item.after) {
+        operations.push({
+          type: 'update',
+          collection: group.collection,
+          id: rec.id,
+          patch: item.after,
+          expectedRevision: rec.revision
+        })
+      }
     }
-    store.markDirty(group.collection)
   }
 
-  const dupIds = new Set(plan.duplicates.map(d => d.id))
-  store.students = (store.students || []).filter(s => !s || !dupIds.has(s.id))
-  store.markDirty('students')
+  for (const duplicate of plan.duplicates) {
+    const current = (store.students || []).find(s => s && s.id === duplicate.id)
+    if (!current) continue
+    operations.push({
+      type: 'delete',
+      collection: 'students',
+      id: current.id,
+      expectedRevision: current.revision
+    })
+  }
+  const applied = mutation.applyBatch(operations, { notifyAudit: false, reason: 'students:merge' })
+  if (!applied.ok) return { ok: false, reason: applied.conflict?.message || '合并写入失败' }
   return { ok: true, before, reassigned: plan.reassigned, ambiguous: plan.ambiguous }
 }

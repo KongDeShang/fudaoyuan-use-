@@ -724,7 +724,7 @@ import {
 } from '../../utils/studentProfile'
 import { isAbsent } from '../../utils/attendanceFields'
 import { getRecordEditor } from '../../utils/recordEditorFields'
-import { logChangeTo } from '../../utils/operationLog'
+import { getMutationService } from '../../stores/mutation'
 import { isFloatingLayer } from '../../utils/floatingLayer'
 import { uid, today, semesterWeekInfo } from '../../utils/dates'
 import { termOf, currentTermOf } from '../../utils/term'
@@ -774,6 +774,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'edit', 'closed'])
 
 const store = useAppStore()
+const mutation = getMutationService(store)
 
 /**
  * 「画像」页属于标准版起（开关表 student.profile，评审 0.8）。
@@ -893,35 +894,28 @@ function submitRecord(data) {
   if (editState.editingId) {
     const idx = (store[key] || []).findIndex(r => r.id === editState.editingId)
     if (idx >= 0) {
-      const prev = { ...store[key][idx] }
-      Object.assign(store[key][idx], payload, { updatedAt: new Date().toISOString() })
-      // 抽屉里这条保存路径不走 useCrud，日志要在这里单独补一条 ——
-      // 否则「从档案里改的记录」在操作日志里查不到，而那正是辅导员最常走的路。
-      logDraft(key, { action: '编辑', before: prev, after: { ...store[key][idx] } })
+      const result = mutation.updateRecord({
+        collection: key,
+        id: editState.editingId,
+        patch: { ...payload, updatedAt: new Date().toISOString() },
+        expectedRevision: store[key][idx].revision,
+        reason: 'student-profile:update'
+      })
+      if (!result.ok) return ElMessage.error(result.conflict?.message || '更新失败')
+    } else {
+      return ElMessage.error('这条记录已不存在，可能已在别处被删除')
     }
     ElMessage.success('已更新')
   } else {
     const created = { ...payload, id: uid(String(key).slice(0, 6)) }
-    store[key].push(created)
-    logDraft(key, { action: '添加', after: created })
+    const result = mutation.createRecord({
+      collection: key,
+      record: created,
+      reason: 'student-profile:create'
+    })
+    if (!result.ok) return ElMessage.error(result.conflict?.message || '添加失败')
     ElMessage.success('已添加')
   }
-  store.markDirty(key)
-}
-
-/**
- * 记一条档案内的记录增删改（走统一入口，编辑没改动就不记）。
- *
- * ⚠️ **集合名必须由调用方传进来**（审计 M22）。原先这里读的是
- * `editState.collection` —— 那是"编辑弹窗当前打开的是哪个域"，
- * 只有 `openAddRecord` / `openEditRecord` 会设置它。而删除记录走的是**行上的按钮**，
- * 从来不经过弹窗：于是删除的日志要么写着**上一次编辑过的那个域**，要么是空串
- * （刚打开抽屉就删一条时）。后果不是"少一条日志"，而是**一次真实的数据删除
- * 在审计上成了无名记录** —— 操作日志的"模块"列空白，按模块筛也筛不到它。
- * 改成位置参数（而不是再给一个带默认值的可选项）：漏传会在调用处一眼看出来。
- */
-function logDraft(collection, { action, before, after }) {
-  logChangeTo(store, { collection, action, before, after })
 }
 
 async function deleteRecord(section, record) {
@@ -930,16 +924,25 @@ async function deleteRecord(section, record) {
   if (!editor || !Array.isArray(store[key])) return
   try {
     await ElMessageBox.confirm(
-      `确定删除这条${editor.title || '记录'}吗？`,
+      `确定删除这条${editor.title || '记录'}吗？误删可在操作日志撤销。`,
       '删除记录',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
     )
     const idx = store[key].findIndex(r => r.id === record.id)
     if (idx >= 0) {
-      store[key].splice(idx, 1)
-      // 集合名显式传 key：删除不经过编辑弹窗，editState.collection 在这里不可信（审计 M22）
-      logDraft(key, { action: '删除', before: record })
-      store.markDirty(key)
+      const snapshot = (() => {
+        try { return JSON.parse(JSON.stringify(record)) } catch (_) { return null }
+      })()
+      const result = mutation.deleteRecord({
+        collection: key,
+        id: record.id,
+        expectedRevision: record.revision,
+        reason: 'student-profile:delete',
+        auditExtra: snapshot
+          ? { undoDelete: { collection: key, record: snapshot, index: idx } }
+          : undefined
+      })
+      if (!result.ok) return ElMessage.error(result.conflict?.message || '删除失败')
       ElMessage.success('已删除')
     }
   } catch (_) {}

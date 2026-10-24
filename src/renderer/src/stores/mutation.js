@@ -633,3 +633,24 @@ export function createMutationService(options) {
     recycleBin: () => recycleBin.map(item => clone(item))
   }
 }
+
+/**
+ * 页面测试和旧 store 适配入口：已有 mutation 服务时直接复用，否则创建本地服务。
+ * 必须校验 applyBatch 的形状：组件测试的 Proxy 会把任意未知属性伪装成函数。
+ *
+ * @param {Record<string, any>} store
+ */
+export function getMutationService(store) {
+  const current = store && store.mutations
+  if (current && typeof current.applyBatch === 'function' && typeof current.createRecord === 'function') {
+    return current
+  }
+  return createMutationService({
+    getCollection: name => store[name],
+    markDirty: part => store.markDirty?.(part),
+    actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+    role: () => 'local',
+    deviceId: () => 'local-browser',
+    onAudit: entry => store.addLog?.(entry)
+  })
+}

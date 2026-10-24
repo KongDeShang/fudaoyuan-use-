@@ -15,6 +15,7 @@
  */
 
 import { toDateStr } from '../../src/renderer/src/utils/dates.js'
+import { createMutationService } from '../../src/renderer/src/stores/mutation.js'
 
 /** 相对今天的日期字符串，让用例不随运行日期漂移 */
 function dayOffset(n) {
@@ -78,7 +79,7 @@ function makeStore(overrides = {}) {
       ] } }
   ]
 
-  return {
+  const store = {
     students,
     courses: [
       { id: 'c1', name: '高等数学（一）', term: '2025-2026学年第一学期', credit: 4, assessmentMethod: '闭卷考试', gradeMode: 'total', fullScore: 100, classNames: ['计算机1班'], status: 'active' },
@@ -236,6 +237,15 @@ function makeStore(overrides = {}) {
     settings: {},
     ...overrides
   }
+  store.mutations = createMutationService({
+    getCollection: name => store[name],
+    markDirty: part => store.markDirty?.(part),
+    actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+    role: () => 'local',
+    deviceId: () => 'local-browser',
+    onAudit: entry => store.addLog?.(entry)
+  })
+  return store
 }
 
 /** 一份全空的 store，用来验证"没数据"路径 */

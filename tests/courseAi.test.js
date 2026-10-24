@@ -3,11 +3,12 @@ import { answerQuestion } from '../src/renderer/src/utils/ai/answer.js'
 import { findTool } from '../src/renderer/src/utils/ai/readTools.js'
 import { detectWriteIntent } from '../src/renderer/src/utils/ai/writeTools.js'
 import { validateWrite, diffRecord, applyWrite } from '../src/renderer/src/utils/ai/writeOps.js'
+import { getMutationService } from '../src/renderer/src/stores/mutation.js'
 
 const TERM = '2025-2026学年第一学期'
 
 function store() {
-  return {
+  const s = {
     students: [
       { id: 's1', name: '张三', class: '计算机1班', gender: '男', status: '在读' },
       { id: 's2', name: '李四', class: '计算机1班', gender: '女', status: '在读' }
@@ -23,6 +24,8 @@ function store() {
     markDirty: () => {},
     addLog: () => {}
   }
+  s.mutations = getMutationService(s)
+  return s
 }
 
 describe('AI 课程查询', () => {

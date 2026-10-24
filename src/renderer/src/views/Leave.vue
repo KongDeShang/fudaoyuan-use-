@@ -218,7 +218,7 @@ import { confirmDanger } from '../utils/confirmDanger'
 import { useViewState } from '../utils/useViewState'
 import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
- import { createMutationService } from '../stores/mutation'
+ import { getMutationService } from '../stores/mutation'
 import { LEAVE_STATUS, LEAVE_HOLIDAYS, LEAVE_TRANSPORTS, LEAVE_ARRIVE } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -230,14 +230,7 @@ import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
- const mutation = store.mutations || createMutationService({
-   getCollection: name => store[name],
-   markDirty: part => store.markDirty?.(part),
-   actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-   role: () => 'local',
-   deviceId: () => 'local-browser',
-   onAudit: entry => store.addLog?.(entry)
- })
+ const mutation = getMutationService(store)
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('leave', { filterClass: '', filterStatus: '', filterHoliday: '' })

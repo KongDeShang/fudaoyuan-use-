@@ -11,7 +11,7 @@ import { ElMessage } from 'element-plus'
 import { uid, today } from './dates'
 import { describeTarget } from './operationLog'
 import { confirmDanger } from './confirmDanger'
-import { createMutationService } from '../stores/mutation'
+import { getMutationService } from '../stores/mutation'
 
 /**
  * 列表页的「增 / 改 / 删」样板。
@@ -72,14 +72,7 @@ export function useCrud(store, {
 
   const makeDefaults = () => (typeof defaults === 'function' ? defaults() : { ...defaults })
   const list = () => store[collection] || []
-  const mutation = store.mutations || createMutationService({
-    getCollection: name => store[name],
-    markDirty: part => store.markDirty?.(part),
-    actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-    role: () => 'local',
-    deviceId: () => 'local-browser',
-    onAudit: entry => store.addLog?.(entry)
-  })
+  const mutation = getMutationService(store)
 
   const formData = reactive(makeDefaults())
 

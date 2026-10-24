@@ -292,7 +292,7 @@ import { exportCSV } from '../utils/exportSheets'
 import { buildTalkExport, talkExportSummary } from '../utils/talksExport'
 import { pinyinMatch } from '../utils/pinyin'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
-import { createMutationService } from '../stores/mutation'
+import { getMutationService } from '../stores/mutation'
 import { talkStats, isFollowUpOverdue, followUpOverdueDays } from '../utils/talksStats'
 import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import SearchBox from '../components/input/SearchBox.vue'
@@ -314,14 +314,7 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
-const mutation = store.mutations || createMutationService({
-  getCollection: name => store[name],
-  markDirty: part => store.markDirty?.(part),
-  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-  role: () => 'local',
-  deviceId: () => 'local-browser',
-  onAudit: entry => store.addLog?.(entry)
-})
+const mutation = getMutationService(store)
 const route = useRoute()
 const router = useRouter()
 
@@ -537,9 +530,14 @@ function tlType(talk) {
 
 // 回访逾期判断在 utils/talksStats.js（顶部统计的「回访逾期」也是同一个判定）
 function markFollowUpDone(talk) {
-  talk.followUpDone = true
-  talk.followUpDoneDate = toDateStr()
-  store.markDirty('talks')
+  const result = mutation.updateRecord({
+    collection: 'talks',
+    id: talk.id,
+    patch: { followUpDone: true, followUpDoneDate: toDateStr() },
+    expectedRevision: talk.revision,
+    reason: 'talks:follow-up-done'
+  })
+  if (!result.ok) return ElMessage.error(result.conflict?.message || '回访状态更新失败')
   ElMessage.success('已标记回访完成')
 }
 

@@ -24,8 +24,10 @@ import { toDateStr, toMonthStr, shiftMonth, relativeTime } from '../utils/dates'
 import { tickDependency } from './nowTick'
 import { isPsychCrisis } from '../utils/psych'
 import { isTaskOverdue, taskOverview, overdueDays, TASK_DONE } from '../utils/taskStats'
+import { getMutationService } from '../stores/mutation'
 
 export function useDashboard(store) {
+  const mutation = getMutationService(store)
   // ===== 时间 =====
   const greeting = computed(() => {
     tickDependency() // 时间推进时重算（判定仍走实时时间）
@@ -317,9 +319,14 @@ export function useDashboard(store) {
 
   /** 勾选/取消今日待办。写回 completedAt 并落盘。 */
   function toggleTask(task) {
-    task.status = task.status === 'done' ? 'todo' : 'done'
-    task.completedAt = task.status === 'done' ? toDateStr() : ''
-    store.markDirty('tasks')
+    const status = task.status === 'done' ? 'todo' : 'done'
+    mutation.updateRecord({
+      collection: 'tasks',
+      id: task.id,
+      patch: { status, completedAt: status === 'done' ? toDateStr() : '' },
+      expectedRevision: task.revision,
+      reason: 'dashboard:toggle-task'
+    })
   }
 
   return {

@@ -51,7 +51,7 @@ describe('批次 3 · applyBatchUpdate —— 只动选中的那几条', () => {
       collection: 'attendance', ids: ['a1'], patch: { reason: '已补请假条' }
     })
     expect(store.attendance[0]).toEqual({
-      ...RECS()[0], reason: '已补请假条'
+      ...RECS()[0], reason: '已补请假条', revision: 1
     })
   })
 

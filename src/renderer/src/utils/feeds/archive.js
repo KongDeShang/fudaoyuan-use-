@@ -32,7 +32,7 @@
 import { uid, today } from '../dates'
 import { logChangeTo } from '../operationLog'
 import { CATEGORY_UNCLASSIFIED } from '../policy'
-import { createMutationService } from '../../stores/mutation'
+import { getMutationService } from '../../stores/mutation'
 
 /**
  * 归档之后去哪儿找它。
@@ -121,14 +121,7 @@ export function archiveFeedItem(store, item, { sourceName = '' } = {}) {
   }
   // 采集条目那一侧：状态改成已归档，并记下落在库里的是哪一条。
   const feedItem = (store.feedItems || []).find((x) => x && x.id === item.id)
-  const mutation = store.mutations || createMutationService({
-    getCollection: name => store[name],
-    markDirty: part => store.markDirty?.(part),
-    actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-    role: () => 'local',
-    deviceId: () => 'local-browser',
-    onAudit: entry => store.addLog?.(entry)
-  })
+  const mutation = getMutationService(store)
   /** @type {Array<Record<string, any>>} */
   const operations = [{ type: 'create', collection: 'policy', record }]
   if (feedItem) {

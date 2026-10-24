@@ -429,7 +429,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
-import { createMutationService } from '../stores/mutation'
+import { getMutationService } from '../stores/mutation'
 import { ElMessage } from 'element-plus'
 import { confirmDanger } from '../utils/confirmDanger'
 import { today, toDateStr } from '../utils/dates'
@@ -454,14 +454,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import RowMore from '../components/common/RowMore.vue'
 
 const store = useAppStore()
-const mutation = store.mutations || createMutationService({
-  getCollection: name => store[name],
-  markDirty: part => store.markDirty?.(part),
-  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-  role: () => 'local',
-  deviceId: () => 'local-browser',
-  onAudit: entry => store.addLog?.(entry)
-})
+const mutation = getMutationService(store)
 const route = useRoute()
 const router = useRouter()
 const tab = ref('schedule')
@@ -943,9 +936,15 @@ function prioVariant(p) {
 }
 
 function toggleTask(task) {
-  task.status = task.status === 'done' ? 'todo' : 'done'
-  task.completedAt = task.status === 'done' ? new Date().toISOString() : ''
-  store.markDirty('tasks')
+  const status = task.status === 'done' ? 'todo' : 'done'
+  const result = mutation.updateRecord({
+    collection: 'tasks',
+    id: task.id,
+    patch: { status, completedAt: status === 'done' ? new Date().toISOString() : '' },
+    expectedRevision: task.revision,
+    reason: 'tasks:toggle'
+  })
+  if (!result.ok) ElMessage.error(result.conflict?.message || '任务状态更新失败')
 }
 
 /**

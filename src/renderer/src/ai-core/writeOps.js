@@ -16,15 +16,14 @@
  * ── 为什么是纯函数 ────────────────────────────────────────────
  * validateWrite / diffRecord 不碰 window、不碰 store 的响应式细节，
  * 给一组数据就能断言 —— 和 narrateValidators 一样，是整套「可审计 AI」
- * 里最容易测、最该测密的部分。applyWrite 只做两件确定的事：
- * push 记录 / Object.assign 字段，然后 markDirty。
+ * 里最容易测、最该测密的部分。applyWrite 只把计划的字段补丁或新记录交给
+ * 统一 mutation 层，operationId、revision 和失败回滚都由那一层负责。
  *
  * ── 与 useCrud 的关系 ─────────────────────────────────────────
  * 页面手动增改走 useCrud（带弹窗表单）。AI 写操作**不走 useCrud**：
  * 它的数据来自自然语言提取，没有表单可弹，也没有「编辑中」状态 ——
- * 走的是「确认卡 → applyWrite」这条更短的链路。落库方式完全一致
- * （store[collection] + markDirty），所以三层持久化与全端同步
- * 一份都不用重写。
+ * 走的是「确认卡 → applyWrite」这条更短的链路，但落库仍经过同一个
+ * mutation 服务；AI 只是另一个调用方，不拥有第二套写库方式。
  */
 
 import { uid, today } from '../utils/dates'
@@ -222,17 +221,24 @@ export function applyWrite(store, plan) {
   const params = plan.params || {}
 
   try {
+    const mutation = store.mutations
+    if (!mutation) return { ok: false, reason: '写入服务尚未就绪' }
     if (tool.collection === 'courses') {
       const target = (store.courses || []).find(c => String(c.name) === String(params.courseName || ''))
       if (!target) return { ok: false, reason: `课程「${params.courseName}」不在课程主数据里` }
       const patch = tool.build(store, params)
       const undo = { collection: 'courses', recordId: target.id, patch: {} }
-      for (const [k, v] of Object.entries(patch)) {
+      for (const k of Object.keys(patch)) {
         undo.patch[k] = target[k]
-        target[k] = v
       }
-      target.updatedAt = today()
-      store.markDirty('courses')
+      const applied = mutation.applyBatch([{
+        type: 'update',
+        collection: 'courses',
+        id: target.id,
+        patch: { ...patch, updatedAt: today() },
+        expectedRevision: target.revision
+      }], { notifyAudit: false, reason: 'ai-write:update-course' })
+      if (!applied.ok) return { ok: false, reason: applied.conflict?.message || 'AI 写入失败' }
       return { ok: true, recordId: target.id, undo, summary: tool.summary(params) }
     }
     if (tool.collection === 'students') {
@@ -241,12 +247,17 @@ export function applyWrite(store, plan) {
       const target = resolved.student
       const patch = tool.build(store, params)
       const undo = { collection: 'students', recordId: target.id, patch: {} }
-      for (const [k, v] of Object.entries(patch)) {
+      for (const k of Object.keys(patch)) {
         undo.patch[k] = target[k]
-        target[k] = v
       }
-      target.updatedAt = today()
-      store.markDirty('students')
+      const applied = mutation.applyBatch([{
+        type: 'update',
+        collection: 'students',
+        id: target.id,
+        patch: { ...patch, updatedAt: today() },
+        expectedRevision: target.revision
+      }], { notifyAudit: false, reason: 'ai-write:update-student' })
+      if (!applied.ok) return { ok: false, reason: applied.conflict?.message || 'AI 写入失败' }
       return { ok: true, recordId: target.id, undo, summary: tool.summary(params) }
     }
 
@@ -265,12 +276,17 @@ export function applyWrite(store, plan) {
     } else {
       record = { id: uid('rec'), createdAt: today(), ...draft, studentName: params.studentName, studentId: (resolveStudent(params.studentName, store.students || []).student || {}).id || '' }
     }
-    store[tool.collection].push(record)
-    store.markDirty(tool.collection)
+    const applied = mutation.applyBatch([{
+      type: 'create',
+      collection: tool.collection,
+      record
+    }], { notifyAudit: false, reason: 'ai-write:create' })
+    if (!applied.ok) return { ok: false, reason: applied.conflict?.message || 'AI 写入失败' }
+    const saved = applied.results[0].record
     return {
       ok: true,
-      recordId: record.id,
-      undo: { collection: tool.collection, recordId: record.id, patch: null },
+      recordId: saved.id,
+      undo: { collection: tool.collection, recordId: saved.id, patch: null },
       summary: tool.summary(params)
     }
   } catch (err) {

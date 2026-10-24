@@ -126,7 +126,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
-import { createMutationService } from '../../stores/mutation'
+import { getMutationService } from '../../stores/mutation'
 import { useWorkspaceClassSync, useWorkspaceContext } from '../../utils/workspaceContext'
 import { buildCourseWorkspace, buildCourseRows, buildCourseDetail, buildCourseSummary } from '../../utils/courseIndex'
 import { normalizeCourse, courseIdFor } from '../../utils/courseModel'
@@ -145,14 +145,7 @@ import ImportDialog from '../import/ImportDialog.vue'
 import EmptyState from '../feedback/EmptyState.vue'
 
 const store = useAppStore()
-const mutation = store.mutations || createMutationService({
-  getCollection: name => store[name],
-  markDirty: part => store.markDirty?.(part),
-  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-  role: () => 'local',
-  deviceId: () => 'local-browser',
-  onAudit: entry => store.addLog?.(entry)
-})
+const mutation = getMutationService(store)
 const route = useRoute()
 const { semesterLabel } = useWorkspaceContext()
 const { classOptions } = useWorkspaceContext()

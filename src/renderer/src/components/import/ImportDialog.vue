@@ -388,7 +388,7 @@ import { customFieldsOf, stageCustomFields } from '../../utils/studentCustomFiel
 import { mergeRows } from '../../utils/importRows'
 import { analyzeStudentImportConflicts, resolveConflictRows } from '../../utils/studentImport'
 import { logChangeTo } from '../../utils/operationLog'
-import { createMutationService } from '../../stores/mutation'
+import { getMutationService } from '../../stores/mutation'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
 import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
 import {
@@ -403,14 +403,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'done'])
 
 const store = useAppStore()
-const mutation = store.mutations || createMutationService({
-  getCollection: name => store[name],
-  markDirty: part => store.markDirty?.(part),
-  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-  role: () => 'local',
-  deviceId: () => 'local-browser',
-  onAudit: entry => store.addLog?.(entry)
-})
+const mutation = getMutationService(store)
 const sheet = computed(() => getSheet(props.collection))
 const title = computed(() => `导入${sheet.value ? sheet.value.label : ''}`)
 const accept = '.csv,.xlsx,.xls,.json'

@@ -30,6 +30,7 @@
  * 全是现成的，另写一份必然漂移。
  */
 import { logChangeTo, diffObjects } from './operationLog'
+import { getMutationService } from '../stores/mutation'
 
 /** 台账快照：深拷贝（同 useCrud 的删除快照 / importRows 的 snapshot） */
 function snapshot(record) {
@@ -126,8 +127,19 @@ export function applyBatchUpdate(store, { collection, ids, patch, label, fieldLa
     updated: plan.map(p => ({ id: p.record.id, before: p.snapshot }))
   }
 
-  // 算齐了才落库
-  for (const p of plan) Object.assign(p.record, patch)
+  const mutation = getMutationService(store)
+  const applied = mutation.applyBatch(
+    plan.map(p => ({
+      type: 'update',
+      collection,
+      id: p.record.id,
+      patch,
+      expectedRevision: p.record.revision
+    })),
+    { notifyAudit: false, reason: 'batch-update' }
+  )
+  if (!applied.ok) throw new Error(applied.conflict?.message || '批量修改失败')
+  const records = applied.results.map(item => item.record)
 
   const text = detail || batchUpdateDetail({
     label, count: plan.length, patch, fieldLabel
@@ -142,8 +154,10 @@ export function applyBatchUpdate(store, { collection, ids, patch, label, fieldLa
     after,
     count: plan.length,
     detail: text,
-    extra: { undoImport: { collection, journal, kind: 'batch' } }
+    extra: {
+      operationIds: applied.operationIds,
+      undoImport: { collection, journal, kind: 'batch' }
+    }
   })
-  store.markDirty(collection)
-  return { updated: plan.length, records: plan.map(p => p.record), missing, changed: true }
+  return { updated: plan.length, records, missing, changed: true }
 }

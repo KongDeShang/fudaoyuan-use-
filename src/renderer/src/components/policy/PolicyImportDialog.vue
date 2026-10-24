@@ -166,7 +166,7 @@ import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { uid, today } from '../../utils/dates'
-import { createMutationService } from '../../stores/mutation'
+import { getMutationService } from '../../stores/mutation'
 import { readableIpcError } from '../../utils/ipcError'
 import { addPolicyFile } from '../../utils/ebridge'
 import { parseDocumentFile, unsupportedNote } from '../../utils/docParser'
@@ -178,14 +178,7 @@ import {
 const emit = defineEmits(['saved', 'close'])
 
 const store = useAppStore()
-const mutation = store.mutations || createMutationService({
-  getCollection: name => store[name],
-  markDirty: part => store.markDirty?.(part),
-  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
-  role: () => 'local',
-  deviceId: () => 'local-browser',
-  onAudit: entry => store.addLog?.(entry)
-})
+const mutation = getMutationService(store)
 const visible = ref(false)
 const fileInput = ref(null)
 const formRef = ref(null)
