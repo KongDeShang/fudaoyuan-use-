@@ -213,7 +213,7 @@ import { recordPageNavigation } from './utils/navigationHistory'
 import { rememberScrollPosition, scrollPositionFor } from './utils/scrollMemory'
 import AsyncLayer from './components/AsyncLayer.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
+import { autoBackupFlow, exportArchiveFlow } from './utils/backupFlow'
 import { createFeedAutoCheck } from './utils/feeds/autoCheck'
 import { refreshNetState, startNetWatch, netEnabled, ensureNet } from './utils/netAccess'
 import { FAIL_ALERT_STREAK, failAdvice } from './utils/feeds/runCheck'
@@ -404,7 +404,7 @@ async function retryMigration() {
 
 /** 导出数据留底：复用设置页那条导出链路（含加密、落盘等待、失败提示） */
 function exportDataForSafety() {
-  return exportBackupFlow(store)
+  return exportArchiveFlow(store)
 }
 
 window.addEventListener('keydown', onGlobalKeydown)

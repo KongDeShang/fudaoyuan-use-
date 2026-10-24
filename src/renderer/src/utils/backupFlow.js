@@ -11,7 +11,8 @@
  *
  * 为什么单独抽一层：Backup.vue 与 Settings.vue 此前各写了一份导出/导入流程，
  * 这正是批次一里"导入不落盘"和"字段集不一致"两个缺陷的来源。
- * 现在两个页面只调用 exportBackupFlow / importBackupFlow，
+ * 现在主路径只调用 exportArchiveFlow / importArchiveFlow：一个完整 ZIP 带走全部数据。
+ * 旧版 JSON 导出/导入仍保留函数，只给历史文件兼容；设置页不再提供 JSON 导出。
  * 新增能力（比如加密）只在一个地方落地。
  */
 
@@ -21,7 +22,7 @@ import {
   withBackupFailure, withoutBackupFailure, BACKUP_VERSION
 } from './backup'
 import { encryptBackup, decryptBackup, isEncryptedBackup, MIN_PASSWORD_LENGTH } from './crypto'
-import { isElectron, exportBackupNative, importBackupNative, autoExportBackupNative,
+import { isElectron, exportBackupNative, importBackupNative,
   exportBackupArchiveNative, autoExportBackupArchiveNative, importBackupArchiveNative,
   commitBackupArchiveNative, discardBackupArchiveNative } from './ebridge'
 import { toDateStr } from './dates'
@@ -378,7 +379,8 @@ export async function exportArchiveFlow(store) {
     return { ok: false, error: '非 Electron 环境' }
   }
   const payload = buildBackupPayload(store)
-  const filename = `辅导员工作平台-完整备份-${toDateStr()}.zip`
+  // 默认就给同一个文件名：用户不必每次生成一份新副本；要留历史可以自己在保存框改名。
+  const filename = '辅导员工作平台-完整备份.zip'
   let result
   try {
     result = await exportBackupArchiveNative(payload, { filename })
@@ -538,74 +540,38 @@ export async function importBackupFlow(store) {
 export async function autoBackupFlow(store) {
   const payload = buildBackupPayload(store)
 
-  // 空库**不备份**（批次六 · 8b）。
-  //
-  // 自动备份的意义是"留一份能恢复的数据"。库是空的时候写出去的那一份什么也恢复不了，
-  // 却会**覆盖掉「最新备份.json」里唯一的一份真数据** —— 而这恰恰是三种真实情况下
-  // 会发生的事：首次启动、userData 被清理、IndexedDB 损坏读不出来。
-  // 后两种正是「旧数据检测」（8b）要去救人的场景，那个文件是它唯一能救的东西。
-  // 也就是说：不设这道守卫，"自动备份"会在用户最需要备份的那一刻亲手毁掉备份。
-  //
-  // 只挡**自动**这一条路。手动「立即备份一次」走的是 exportBackupFlow：
-  // 那是用户自己点的，他要一个空的文件就给他一个空的文件。
+  // 空库不备份：写一份空包只会覆盖掉唯一一份真备份。
+  // 手动完整备份是用户自己点的，空库也允许他导出一份完整包。
   if (!hasAnyRows(payload)) return { ok: false, skipped: true, reason: 'empty' }
 
   const dir = store.settings?.backupDir || ''
-  // 有材料时自动备份必须走完整 ZIP，否则“自动备份成功”会悄悄丢掉所有附件。
-  if (isElectron() && Array.isArray(store.attachments) && store.attachments.length) {
-    let archiveResult
-    try {
-      archiveResult = await autoExportBackupArchiveNative(payload, { dir })
-    } catch (e) {
-      const error = readableIpcError(e)
-      store.settings = withBackupFailure(store.settings, error)
-      store.markDirty('settings')
-      return { ok: false, error, dir }
-    }
-    if (archiveResult?.ok) {
-      recordExport(store, { encrypted: false })
-      store.settings = withoutBackupFailure(store.settings)
-      store.markDirty('settings')
-      return { ok: true, path: archiveResult.path, dir: archiveResult.dir }
-    }
-    if (archiveResult?.canceled) return { ok: false, canceled: true }
-    const error = archiveResult?.error || '未知原因'
+  if (!isElectron()) {
+    // 网页预览没有主进程文件系统，不能生成“含所有附件”的完整包；
+    // 与其写一份缺材料的 JSON 冒充备份，不如明说这一步只在安装版可用。
+    return { ok: false, skipped: true, reason: 'browser' }
+  }
+
+  // 桌面端自动备份永远写一个完整 ZIP（同名覆盖），不再按有无附件切换格式，
+  // 也不保留时间戳副本。userData/backups 里只有一份应用管理的自动备份。
+  let archiveResult
+  try {
+    archiveResult = await autoExportBackupArchiveNative(payload, { dir })
+  } catch (e) {
+    const error = readableIpcError(e)
     store.settings = withBackupFailure(store.settings, error)
     store.markDirty('settings')
-    return { ok: false, error, dir: archiveResult?.dir || dir }
+    return { ok: false, error, dir }
   }
-  if (isElectron()) {
-    let result
-    try {
-      result = await autoExportBackupNative(payload, { dir })
-    } catch (e) {
-      // IPC 本身失败（通道没注册、参数克隆不了、主进程抛异常）在这里**就地收口**。
-      // 不收的话它会穿过本函数冒到调用方，而 App.vue 那边只有一句 console.warn ——
-      // 那正是"自动备份从第一天起就没成功过、界面上零痕迹"的成因（A9）。
-      const error = readableIpcError(e)
-      store.settings = withBackupFailure(store.settings, error)
-      store.markDirty('settings')
-      return { ok: false, error, dir }
-    }
-    if (result?.ok) {
-      recordExport(store, { encrypted: false })
-      store.settings = withoutBackupFailure(store.settings)
-      store.markDirty('settings')
-      return { ok: true, path: result.path, dir: result.dir }
-    }
-    // 用户主动关掉对话框之类不算失败，不该在设置页留一条红字。
-    if (result?.canceled) return { ok: false, canceled: true }
-    const error = result?.error || '未知原因'
-    store.settings = withBackupFailure(store.settings, error)
+  if (archiveResult?.ok) {
+    recordExport(store, { encrypted: false })
+    store.settings = withoutBackupFailure(store.settings)
     store.markDirty('settings')
-    return { ok: false, error, dir: result?.dir || dir }
+    return { ok: true, path: archiveResult.path, dir: archiveResult.dir }
   }
-  // 浏览器降级：直接触发下载
-  const date = toDateStr()
-  download(`辅导员工作平台-自动备份-${date}.json`, JSON.stringify(payload, null, 2))
-  recordExport(store, { encrypted: false })
-  store.settings = withoutBackupFailure(store.settings)
+  if (archiveResult?.canceled) return { ok: false, canceled: true }
+  const error = archiveResult?.error || '未知原因'
+  store.settings = withBackupFailure(store.settings, error)
   store.markDirty('settings')
-  return { ok: true, path: '下载目录', dir: '浏览器下载目录' }
+  return { ok: false, error, dir: archiveResult?.dir || dir }
 }
 

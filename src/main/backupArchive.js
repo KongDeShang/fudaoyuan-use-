@@ -22,12 +22,22 @@ const crypto = require('crypto')
 const { makeZip, readZip } = require('./zip')
 const { isInsideDir } = require('./trust')
 
-const ARCHIVE_DIRS = ['attachments', 'documents', 'comp-files', 'policy-files']
+const ARCHIVE_DIRS = [
+  'attachments',
+  'documents',
+  'comp-files',
+  'policy-files',
+  'photos',
+  'reports',
+  'exports',
+  'logs'
+]
 const MAX_ARCHIVE_BYTES = 500 * 1024 * 1024
 const MAX_ARCHIVE_FILES = 5000
 const MANIFEST_NAME = 'manifest.json'
 const DATA_NAME = 'backup.json'
 const STAGING_ROOT = '.backup-import'
+const AUTO_BACKUP_NAME = '最新完整备份.zip'
 
 function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex')
@@ -78,10 +88,13 @@ function buildArchive({ userDataDir, payload, now = new Date() }) {
   }
   const manifest = {
     format: 'edu-workbench-archive',
-    version: 1,
+    version: 2,
     exportedAt: now.toISOString(),
     files: manifestFiles,
-    totalBytes: total
+    totalBytes: total,
+    // 这些是应用运行时可重新生成/下载的内容，不进入换机包；
+    // 业务数据、设置偏好、上传的原始文件都在 backup.json 或 ARCHIVE_DIRS 里。
+    excluded: ['models', 'backups', 'attachments-trash', 'diagnostics', 'cache-runtime']
   }
   entries.push({ name: DATA_NAME, data: JSON.stringify(payload, null, 2) })
   entries.push({ name: MANIFEST_NAME, data: JSON.stringify(manifest, null, 2) })
@@ -264,17 +277,18 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
       const targetDir = path.resolve(dir)
       const { buffer, stats } = buildArchive({ userDataDir: userDataDir(), payload })
       fs.mkdirSync(targetDir, { recursive: true })
-      const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)
-      const file = path.join(targetDir, `辅导员工作平台-完整备份-${stamp}.zip`)
-      await fs.promises.writeFile(file, buffer)
-      // 自动归档只保留最近 5 份；手工导出的文件名不同，不会被这里轮转。
+      // 只保留一份自动完整备份：同名原子替换，不再生成时间戳副本。
+      const file = path.join(targetDir, AUTO_BACKUP_NAME)
+      const temp = file + '.part'
+      await fs.promises.writeFile(temp, buffer)
+      await fs.promises.rename(temp, file)
+      // 旧版自动备份是「最新备份.json + 时间戳 JSON」，现在只保留这一份完整 ZIP。
+      // 只清应用自己的旧命名；用户在同一个目录里手工放的其它文件不动。
       try {
-        const keep = fs.readdirSync(targetDir)
-          .filter(n => n.startsWith('辅导员工作平台-完整备份-') && n.endsWith('.zip'))
-          .map(n => ({ n, t: fs.statSync(path.join(targetDir, n)).mtimeMs }))
-          .sort((a, b) => b.t - a.t)
-        for (const item of keep.slice(5)) {
-          try { fs.unlinkSync(path.join(targetDir, item.n)) } catch (_) {}
+        for (const name of fs.readdirSync(targetDir)) {
+          if (name === '最新备份.json' || (name.startsWith('辅导员工作平台-自动备份-') && name.endsWith('.json'))) {
+            try { fs.unlinkSync(path.join(targetDir, name)) } catch (_) {}
+          }
         }
       } catch (_) {}
       return { ok: true, dir: targetDir, path: file, stats }

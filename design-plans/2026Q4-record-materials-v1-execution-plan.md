@@ -14,14 +14,16 @@
 - schema v5 + `attachments` 集合 + 旧 v4 迁移；
 - `AttachmentPanel` / `RecordMaterialsDrawer` / `AttachmentCountButton` / `attachmentPolicy`；
 - Comp、Honor、Finance、Party、Meeting 时间线材料入口和“材料待补”筛选；
-- 完整备份 ZIP（`backup.json` + `manifest.json` + attachments/documents/comp-files/policy-files）；
-- 自动备份有附件时走 ZIP；恢复先进暂存，确认数据导入后落文件；
+- 完整备份 ZIP 现在包含 `backup.json`、`manifest.json`、attachments/documents/comp-files/policy-files/photos/reports/exports/logs，以及 localStorage 界面偏好；
+- 恢复先解到暂存目录，确认数据导入成功后才替换正式文件；
+- 自动完整备份固定为 `最新完整备份.zip`，同名覆盖，不再保留时间戳副本或旧版 `最新备份.json`；
+- 手动完整备份只有一个入口；旧版 JSON 只保留导入兼容；
 - 30 天清理 + App 启动触发；
 - 新增 E2E：班会材料上传/重开、完整 ZIP 导出/导入、恢复后材料仍在。
 
 验收证据：
 
-- `npm run test:run`：412 文件 / 5756 通过（19 skipped）；
+- `npm run test:run`：414 文件 / 5759 通过（19 skipped）；
 - `npm run test:e2e`：30 通过；
 - `npm run visual:check`：140 张一致；
 - `npm run smoke`：两次启动均通过；
@@ -32,7 +34,8 @@
 - v1 没有做全应用回收站；只有当前记录范围的“最近删除”+操作日志撤销，30 天文件保留；
 - v1 没有做 `reviewRounds`、`partyMeetings`、`roundId`、班级荣誉 `subjectType`（按蓝图 v2/v3）；
 - 更新前备份仍是 JSON（手工完整 ZIP 已覆盖材料）；如果要求更新回滚也带材料，需要把 `preUpdateBackup` 升级为 ZIP，另开一刀；
-- 自动 ZIP 归档保留最近 5 份自动备份，手工导出的完整 ZIP 不参与轮转。
+- 自动完整备份只有一份；更新前安全副本是另一条回滚链，仍单独保留；
+- AI 模型权重、Chromium 运行时缓存、授权/锁文件不放进换机包：前者可重新下载，后两者属于设备安全状态。
 
 ## 1. 这一刀到底做什么
 

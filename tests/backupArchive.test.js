@@ -27,17 +27,19 @@ describe('完整备份归档', () => {
     fs.writeFileSync(path.join(userData, 'documents', 'a.txt'), 'doc')
     fs.mkdirSync(path.join(userData, 'comp-files'), { recursive: true })
     fs.writeFileSync(path.join(userData, 'comp-files', 'n.pdf'), 'notice')
+    fs.mkdirSync(path.join(userData, 'photos'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'photos', 'p.jpg'), 'photo')
 
     const made = buildArchive({ userDataDir: userData, payload })
-    expect(made.stats.files).toBe(3)
-    expect(made.manifest.files.length).toBe(3)
+    expect(made.stats.files).toBe(4)
+    expect(made.manifest.files.length).toBe(4)
     expect(made.manifest.files.map(f => f.name).sort()).toEqual([
-      'attachments/honor/h1/x.pdf', 'comp-files/n.pdf', 'documents/a.txt'
+      'attachments/honor/h1/x.pdf', 'comp-files/n.pdf', 'documents/a.txt', 'photos/p.jpg'
     ])
 
     const staged = stageArchive({ buffer: made.buffer, userDataDir: userData })
     expect(staged.data.schemaVersion).toBe(5)
-    expect(staged.stats.files).toBe(3)
+    expect(staged.stats.files).toBe(4)
     expect(fs.existsSync(path.join(userData, '.backup-import', staged.stagingId, 'attachments/honor/h1/x.pdf'))).toBe(true)
 
     // 正式目录已有旧文件：commit 应替换成归档里的版本

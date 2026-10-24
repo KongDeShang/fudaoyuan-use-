@@ -23,6 +23,7 @@
 
 import { exportPhotoBucket } from './photoStore'
 import { bootstrapCourses } from './courseMigration'
+import { collectLocalPreferences, applyLocalPreferences } from './localPreferences'
 
 export const BACKUP_VERSION = '1.0.0'
 
@@ -195,6 +196,9 @@ export function buildBackupPayload(store) {
   // 不带上它，导出的备份换台机器就只剩一堆没有头像的档案，而导入报告也不会提
   // （评审 0.3）。代价是备份会变大（每张约 15~25KB），这是「不丢照片」的必要成本。
   payload.photos = exportPhotoBucket()
+  // 主题、AI 回答长度、侧栏折叠、表格列宽、筛选预设、编辑器模板、草稿等
+  // 纯 localStorage 偏好也属于“换机带走”的一部分。
+  payload.localPreferences = collectLocalPreferences()
   return JSON.parse(JSON.stringify(payload))
 }
 
@@ -366,5 +370,7 @@ export async function applyBackup(store, data) {
 
   const { stats } = analyzeBackup(migration.data)
   await store.restoreFromSnapshot(migration.data)
+  // 界面偏好不在 store 里，必须单独写回；旧备份没有这一段就不动现有偏好。
+  applyLocalPreferences(migration.data.localPreferences)
   return { ok: true, stats, migration }
 }
