@@ -30,7 +30,7 @@
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  transition: width 0.35s cubic-bezier(.32,.72,0,1);
+  transition: width 0.24s cubic-bezier(.32,.72,0,1);
   overflow: hidden;
   position: relative;
 }
@@ -121,7 +121,7 @@
   background: var(--sidebar-active-bar, var(--accent));
   z-index: 1;
   pointer-events: none;
-  transition: transform .18s var(--ease), height .18s var(--ease), opacity .18s var(--ease);
+  transition: transform .12s var(--ease), height .12s var(--ease), opacity .12s var(--ease);
 }
 
 .nav-group-title {
@@ -159,7 +159,7 @@
 
 .nav-group-arrow {
   display: inline-block; margin-left: auto; font-size: 14px; font-weight: 700;
-  transition: transform .18s var(--ease);
+  transition: transform .14s var(--ease);
   transform: rotate(90deg);
 }
 .nav-group-title--collapsed .nav-group-arrow { transform: rotate(0deg); }
@@ -172,7 +172,7 @@
   padding: 9px 12px; border-radius: var(--r-sm, 10px);
   cursor: pointer; color: var(--sidebar-text-2, var(--text-2));
   font-size: 14px; white-space: nowrap; position: relative;
-  transition: background .16s ease, color .16s ease;
+  transition: background .12s ease, color .12s ease;
 }
 .collapsed .nav-item { justify-content: center; padding: 9px 0; }
 
@@ -193,16 +193,18 @@
 .nav-icon-wrap {
   display: flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; flex-shrink: 0;
-  transition: color .16s ease, transform .14s var(--ease);
+  transition: color .12s ease, transform .12s var(--ease);
 }
-.nav-item:hover .nav-icon-wrap { transform: scale(1.06); }
+.nav-item:hover .nav-icon-wrap { transform: scale(1.08); }
 
 .nav-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: transform .12s var(--ease);
 }
+.nav-item:hover .nav-label { transform: translateX(1px); }
 
 .nav-pin-btn {
   display: flex; align-items: center; justify-content: center;
@@ -339,8 +341,8 @@
 /* ===== 通用过渡 ===== */
 
 /* 页面切换：淡入 + 极小幅位移（≤8px），不做大幅上浮与缩放 */
-.page-fade-enter-active { transition: opacity .2s var(--ease), transform .2s var(--ease); }
-.page-fade-leave-active { transition: opacity .14s ease, transform .14s ease; }
+.page-fade-enter-active { transition: opacity .14s var(--ease), transform .14s var(--ease); }
+.page-fade-leave-active { transition: opacity .09s ease, transform .09s ease; }
 .page-fade-enter-from { opacity: 0; transform: translateY(6px); }
 .page-fade-leave-to   { opacity: 0; transform: translateY(-4px); }
 

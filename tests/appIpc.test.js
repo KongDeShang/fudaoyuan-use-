@@ -89,6 +89,15 @@ describe('app:version / app:userDataPath', () => {
     expect(await c.call('app:version')).toBe('1.1.0')
     expect(await c.call('app:userDataPath')).toBe(userData)
   })
+
+  it('bootInfo 同一次主进程返回同一个 id，供开机动画区分重载', async () => {
+    const c = setup({ userData: tmpDir() })
+    const a = await c.call('app:bootInfo')
+    const b = await c.call('app:bootInfo')
+    expect(typeof a.id).toBe('string')
+    expect(a.id.length).toBeGreaterThan(0)
+    expect(b.id).toBe(a.id)
+  })
 })
 
 describe('app:openPath：只放行数据目录内的路径', () => {

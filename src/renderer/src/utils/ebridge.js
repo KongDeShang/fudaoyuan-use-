@@ -30,6 +30,20 @@ export async function getAppVersion() {
 }
 
 /**
+ * 本次主进程的启动 id（只用于判断要不要播开机动画）。
+ * 浏览器预览没有主进程，返回空串 —— 不播动画，也不写“已播”标记。
+ */
+export async function getBootInfo() {
+  if (!window.electronAPI?.app?.bootInfo) return { id: '' }
+  try {
+    const info = await window.electronAPI.app.bootInfo()
+    return { id: String(info?.id || '') }
+  } catch (_) {
+    return { id: '' }
+  }
+}
+
+/**
  * 获取用户数据路径
  */
 export async function getUserDataPath() {

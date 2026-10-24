@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   initialStage, stageAfterGate, readStartupAnimPref, readBootPlayed, markBootPlayed,
-  STARTUP_ANIM_KEY, BOOT_PLAYED_KEY
+  STARTUP_ANIM_KEY, BOOT_PLAYED_KEY, readLastBootId, markLastBootId, shouldPlayBoot
 } from '../src/renderer/src/utils/startupFlow.js'
 
 /**
@@ -45,6 +45,31 @@ describe('stageAfterGate（要不要过锁屏）', () => {
   })
   it('已引导 + 有 PIN + 关掉启动解锁 → 直接进', () => {
     expect(stageAfterGate({ onboarded: true, pinSet: true, policy: { startupLock: false, idleMinutes: 10 } })).toBe('done')
+  })
+})
+
+describe('bootId：完全退出才重播，后台/重载不重播', () => {
+  it('新进程（bootId 变了）→ 播', () => {
+    expect(shouldPlayBoot({ bootId: 'pid-2', animOn: true, lastBootId: 'pid-1' })).toBe(true)
+  })
+
+  it('同一进程（后台还原 / reload）→ 不播', () => {
+    expect(shouldPlayBoot({ bootId: 'pid-1', animOn: true, lastBootId: 'pid-1' })).toBe(false)
+  })
+
+  it('用户关掉动画 / 浏览器没有 bootId → 不播', () => {
+    expect(shouldPlayBoot({ bootId: 'pid-2', animOn: false, lastBootId: '' })).toBe(false)
+    expect(shouldPlayBoot({ bootId: '', animOn: true, lastBootId: '' })).toBe(false)
+  })
+
+  it('lastBootId 能写能读，坏存储不抛', () => {
+    const s = fakeStorage()
+    expect(readLastBootId(s)).toBe('')
+    markLastBootId('pid-9', s)
+    expect(readLastBootId(s)).toBe('pid-9')
+    const broken = { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('denied') } }
+    expect(readLastBootId(broken)).toBe('')
+    expect(() => markLastBootId('x', broken)).not.toThrow()
   })
 })
 

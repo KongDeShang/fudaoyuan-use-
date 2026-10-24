@@ -43,7 +43,8 @@ export default {
   name: 'BootSplash',
   components: { BrandMark },
   props: {
-    // true = 托盘热还原的短版（约 1.3s）；false = 冷启动完整版（约 2.6s）
+    // true = 托盘热还原的短版；false = 冷启动完整版
+    // 完整版从 2.6s 收到 1.8s：动画仍完整出现，但不把每次启动拖成三秒。
     quick: { type: Boolean, default: false }
   },
   emits: ['done'],
@@ -51,7 +52,7 @@ export default {
     const pct = ref(0)
     let timer = null
     let raf = null
-    const DURATION = props.quick ? 1300 : 2600
+    const DURATION = props.quick ? 900 : 1800
 
     function start() {
       const t0 = performance.now()

@@ -88,7 +88,8 @@
               :title="collapsed ? item.label : ''"
               v-activate
               @click="go(item.path)"
-              @mouseenter="hoveredItem = item.path"
+              @mouseenter="onItemEnter(item.path)"
+              @focus="prefetch(item.path)"
               @mouseleave="hoveredItem = ''"
             >
               <!-- 活跃指示条已抽成 nav-groups 顶部的滑动 pill -->
@@ -230,7 +231,7 @@ function schedulePill() {
     syncActivePill()
     // TransitionExpand 高度动画约 200ms；结束后再量一次，避免 pill 停在中间
     clearTimeout(pillTimer)
-    pillTimer = setTimeout(syncActivePill, 260)
+    pillTimer = setTimeout(syncActivePill, 220)
   })
 }
 
@@ -304,6 +305,30 @@ function groupId(name) {
 function go(path) {
   router.push(path)
   closeMobileNav()
+}
+
+// 悬停/聚焦时预取目标路由的异步 chunk：点击后不再等 chunk 下载，
+// 这是"切换灵敏"最直接的一半（另一半是缩短 page-fade）。
+const prefetched = new Set()
+function prefetch(path) {
+  if (!path || prefetched.has(path)) return
+  prefetched.add(path)
+  try {
+    const resolved = router.resolve(path)
+    for (const record of resolved.matched) {
+      const comp = record.components?.default
+      if (typeof comp === 'function') {
+        Promise.resolve(comp()).catch(() => prefetched.delete(path))
+      }
+    }
+  } catch (_) {
+    prefetched.delete(path)
+  }
+}
+
+function onItemEnter(path) {
+  hoveredItem.value = path
+  prefetch(path)
 }
 
 function togglePinned(item) {

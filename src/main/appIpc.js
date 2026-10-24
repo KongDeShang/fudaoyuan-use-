@@ -27,6 +27,12 @@ const { listCrashReports, crashReportsDir } = require('./crashGuard')
 const { buildDiagnosticPackage, scrubErrors } = require('./diagnosticPackage')
 
 /**
+ * 本次主进程的启动 id。渲染层用它区分「全新启动」与「窗口/页面重载」：
+ * 同一次进程内重载不重播开机动画，完全退出再打开才重播。E2E 返回空串跳过动画。
+ */
+const APP_BOOT_ID = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+
+/**
  * 恢复出厂时保留的身份与授权文件。
  *
  * 这三个文件都不属于业务数据：
@@ -258,6 +264,11 @@ function registerAppIpc({
   ipcMain.handle('app:version', (event) => {
     assertTrusted(event)
     return app.getVersion()
+  })
+
+  ipcMain.handle('app:bootInfo', (event) => {
+    assertTrusted(event)
+    return { id: process.env.EDU_E2E === '1' ? '' : APP_BOOT_ID }
   })
 
   ipcMain.handle('app:userDataPath', (event) => {

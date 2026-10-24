@@ -7,7 +7,7 @@
 <template>
   <el-dialog
     v-model="visible"
-    title="发现可以恢复的数据"
+    title="发现可以恢复的最新备份"
     width="640px"
     append-to-body
     :close-on-click-modal="false"
@@ -15,13 +15,12 @@
     class="recover-dlg"
   >
     <p class="rec__lead">
-      这个工作台现在是<b>空的</b>，但在本应用的备份目录里找到了
-      <b>{{ items.length }}</b> 份本应用写过的备份文件。要恢复哪一份？
+      这个工作台现在是<b>空的</b>，但在本应用的备份目录里找到了可以恢复的备份。
+      这里只指向<b>最新的一份</b>，更旧的不会再逐份列出。
     </p>
 
-    <!-- 文件清单：每一项都是磁盘上一个真实文件。
-         「读不出来」也列在这里并写明原因 —— 那是"文件坏了"，不是"没有文件"，
-         两者对用户的含义完全不同。 -->
+    <!-- 只展示最新一份：用户要的是“把最近的状态找回来”，不是在一堆文件里做选择。
+         概况来自这份文件的真实内容，读不出来也如实说。 -->
     <div class="rec__list">
       <div v-for="it in items" :key="it.token" class="rec__item">
         <div class="rec__head">
@@ -47,17 +46,8 @@
       恢复会<b>整体替换</b>当前数据（现在是空的，所以只会填进去）。
       点「恢复这份」之后还会再让你确认一次，那里会列出这一份里到底有什么。
     </p>
-    <!-- 两句话说的是两件事，计数也必须是两个：truncated 是"扫描没读到"，
-         hidden 是"你点过忽略"。拿 total - items.length 当 truncated 用的话，
-         点一下忽略就会冒出一句"还有 1 份更旧的没有列出来" —— 一句会让人
-         白等一个文件的假话。 -->
-    <p v-if="truncated > 0" class="rec__tip">
-      另外还有 <b>{{ truncated }}</b> 份更旧的没有列出来 ——
-      这里的文件是保量轮转的，最旧的那些会被自动清理。
-    </p>
-    <p v-if="hidden > 0" class="rec__tip">
-      另有 <b>{{ hidden }}</b> 份是你之前点过「忽略」的。
-      <el-button size="small" text @click="showAllIgnored">重新显示</el-button>
+    <p v-if="olderCount > 0" class="rec__tip">
+      另外还有 <b>{{ olderCount }}</b> 份更旧的备份留在目录里，不在这里逐一列出。
     </p>
     <p v-if="dirs.length > 1" class="rec__tip rec__tip--dim">
       找过这两个地方：{{ dirs.join('；') }}
@@ -95,7 +85,7 @@ import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { formatBytes } from '../utils/formatBytes'
 import { toDateStr } from '../utils/dates'
-import { scanForRecovery, restoreFromRecovery, dismissCandidate, clearDismissed, kindLabel, summarizeText } from '../utils/recoveryFlow'
+import { scanForRecovery, restoreFromRecovery, dismissCandidate, kindLabel, summarizeText } from '../utils/recoveryFlow'
 
 const props = defineProps({
   store: { type: Object, required: true }
@@ -105,11 +95,8 @@ const visible = ref(false)
 const busy = ref(false)
 const items = ref([])
 const dirs = ref([])
-/** 扫描因为超上限而**没读到**的条数（与"被忽略"是两回事，见模板里的说明） */
-const truncated = ref(0)
-/** 被用户点过「忽略」的条数。忽略一下就要加一 —— 否则那句"另有 N 份"永远不出现，
- *  而用户明明刚亲手藏掉一份，对话框却表现得像磁盘上只有这些。 */
-const hidden = ref(0)
+/** 比最新一份更旧的份数：只用于一句说明，不再逐份列表 */
+const olderCount = ref(0)
 /** 只查一次：这个组件的 check() 由 App.vue 在数据装载完之后调用 */
 let checked = false
 
@@ -133,9 +120,12 @@ async function check() {
   const r = await scanForRecovery(props.store)
   if (!r.ok) return r
   dirs.value = r.dirs || []
-  truncated.value = r.truncated || 0
-  hidden.value = r.hidden || 0
-  items.value = r.items || []
+  // 只看最新一份：按修改时间降序，取第一条；更旧的只报个数，不再逐份展示。
+  const candidates = (r.items || [])
+    .slice()
+    .sort((a, b) => (Number(b.mtimeMs) || 0) - (Number(a.mtimeMs) || 0))
+  items.value = candidates.slice(0, 1)
+  olderCount.value = Math.max(0, candidates.length - 1)
   // 一份都没有（或者全被忽略过）就不弹一个空框 —— 那不叫"不静默"，那叫骚扰。
   if (items.value.length) visible.value = true
   return r
@@ -160,15 +150,7 @@ function ignore(item) {
     ElMessage.warning('这台机器上记不住"忽略"，下次启动可能还会问你一次')
   }
   items.value = items.value.filter(i => i.token !== item.token)
-  hidden.value += 1
   if (!items.value.length) visible.value = false
-}
-
-function showAllIgnored() {
-  clearDismissed()
-  hidden.value = 0
-  checked = false
-  check()
 }
 
 defineExpose({ check })

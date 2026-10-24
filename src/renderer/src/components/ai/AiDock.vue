@@ -189,6 +189,9 @@ async function ensureSession() {
   sessionError.value = ''
   try {
     const mod = await import('../../utils/ai/chatSession')
+    // 抽屉先恢复上一次会话，再挂 AiChatPanel：只 import 不 init 的话，
+    // 面板首次挂载前抽屉已经显示空态，用户会以为历史没了（记录其实在会话菜单里）。
+    await mod.initSession?.()
     sessionModule.value = mod
     // 头部只需要两个轻量投影；避免在模板里直接触碰动态模块中的嵌套 ref。
     stopSessionSync()

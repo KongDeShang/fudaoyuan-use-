@@ -23,53 +23,60 @@ import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import BootSplash from './BootSplash.vue'
 import LockScreen from './LockScreen.vue'
 import Onboarding from './Onboarding.vue'
-import { getLockState, markOnboarded, onLockRequested, notifyLockPrepared } from '../../utils/ebridge'
-import { readStartupAnimPref, readBootPlayed, markBootPlayed, initialStage, stageAfterGate } from '../../utils/startupFlow'
+import { getBootInfo, getLockState, markOnboarded, onLockRequested, notifyLockPrepared } from '../../utils/ebridge'
+import { readStartupAnimPref, readLastBootId, markLastBootId, shouldPlayBoot, stageAfterGate } from '../../utils/startupFlow'
 
 /**
  * 启动门控（阶段D；J1/J2 重构）——编排启动链路：
- *   开机动画（**只在首次安装出现一次**）→ 界面锁（只在需要时）→ （首次）引导 → 进入。
+ *   开机动画（**每完成一次新启动一次**，后台还原/页面重载不重播）→ 界面锁（只在需要时）
+ *   → （首次）引导 → 进入。
  *
- * 三条行为变更（对应三条用户抱怨）：
- *   · 开机动画每次启动都播 → 改为只播一次（localStorage 标志），托盘还原不再重播；
- *     之后的冷启动用一层静态遮罩盖住判定期，不闪主页面。
- *   · 锁屏每次启动必过（没设 PIN 也出"点击进入"页）→ 改为按策略：没 PIN / 关了
- *     「启动时要求解锁」就直接进。
- *   · 运行期上锁（休眠唤醒 / 离开超时 / 托盘还原）由主进程推 `lock:requested`，
- *     这里挂遮罩并回 `prepared`（主进程在等它，先锁后显）。
+ * 开机动画的判定不靠“播过就永远不播”，而是比较主进程的 bootId：
+ *   · 完全退出后再打开、更新后重启 → 新进程、新 bootId → 播；
+ *   · 应用还在托盘/后台，只是窗口重新显示 → 同一个 bootId → 不播；
+ *   · 同一次进程内 location.reload() → 同一 bootId → 不播；
+ *   · 设置里关掉、浏览器预览（没有 bootId）→ 不播。
+ * 判定期间用静态遮罩盖住，不闪主页面。
  */
 export default {
   name: 'StartupGate',
   components: { BootSplash, LockScreen, Onboarding },
   setup() {
-    const stage = ref(initialStage({ played: readBootPlayed(), animOn: readStartupAnimPref() }))
+    // 先盖遮罩，等 bootId + lock:get 回来后再决定是播动画还是直接判门控。
+    const stage = ref('cover')
     // hasRecovery：这一台机器的界面锁有没有找回码（老的 lock.json 没有）。
     // 锁屏上"忘记 PIN"面板据此决定要不要指路「用找回码」——
     // 没有码却摆一个找回码输入框，等于把用户往死路上引。
     const lockState = ref({ pinSet: false, onboarded: false, hasRecovery: false, policy: null })
     let lockResolved = false
+    let bootId = ''
     let offLockRequested = () => {}
 
     function applyGateFromState() {
       stage.value = stageAfterGate(lockState.value)
     }
 
-    /**
-     * 等 lock:get 回来。注意**动画在播时不切幕**——切了就把首启动画截断了；
-     * 这一判等 onBootDone 来走（cover/其它态则当场判）。
-     */
     async function resolveGate() {
       if (lockResolved) return
-      lockState.value = await getLockState()
+      const [lock, boot] = await Promise.all([getLockState(), getBootInfo()])
+      lockState.value = lock
+      bootId = String(boot?.id || '')
+      const play = shouldPlayBoot({
+        bootId,
+        animOn: readStartupAnimPref(),
+        lastBootId: readLastBootId()
+      })
       lockResolved = true
-      // 老用户升级上来的：lock.json 里 onboarded 已是 true —— 这不是"第一次打开"，
-      // 不补播开机动画（J1 的"只出现一次"包含升级这一次）
-      if (stage.value === 'boot' && lockState.value.onboarded) markBootPlayed()
-      if (stage.value !== 'boot') applyGateFromState()
+      if (play) {
+        stage.value = 'boot'
+        return
+      }
+      markLastBootId(bootId)
+      applyGateFromState()
     }
 
     function onBootDone() {
-      markBootPlayed()
+      markLastBootId(bootId)
       // lock:get 正常早已回来；万一没回（极罕见），先停在遮罩等它
       if (lockResolved) applyGateFromState()
       else stage.value = 'cover'

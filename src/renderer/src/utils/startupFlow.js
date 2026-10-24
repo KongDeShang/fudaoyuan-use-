@@ -14,12 +14,12 @@
  * 抽成纯函数后（tests/startupFlow.test.js）改行为先改测试。
  *
  * 两个键：
- *   · STARTUP_ANIM_KEY：用户在设置里的"要不要那一次开机动画"（历史键，沿用）；
- *   · BOOT_PLAYED_KEY：动画**是否已经播过**（J1）——播过一次就永久跳过，
- *     之后冷启动直接用静态遮罩盖住判定期的几十毫秒，不闪主页面、也不重播。
+ *   · STARTUP_ANIM_KEY：用户在设置里的"要不要开机动画"（历史键，沿用）；
+ *   · LAST_BOOT_ID_KEY：上一次播过动画的主进程 bootId —— 同一个进程内重载/后台
+ *     还原不重播，完全退出后再启动（新 bootId）才重播。
  */
-
 export const STARTUP_ANIM_KEY = 'edu-workbench:startupAnim'
+/** 旧版"只播一次"标志：保留读写函数兼容旧数据/旧测试，新链路不再依赖它 */
 export const BOOT_PLAYED_KEY = 'edu-workbench:bootAnimPlayed'
 
 /** 设置里是否允许播放开机动画（缺省允许；'off' 表示用户明确关掉） */
@@ -27,18 +27,45 @@ export function readStartupAnimPref(storage = globalThis.localStorage) {
   try { return storage.getItem(STARTUP_ANIM_KEY) !== 'off' } catch (_) { return true }
 }
 
-/** 动画是否已经播过（J1 的"只播一次"标志） */
+/** @deprecated 旧版一次性标志；新链路用 shouldPlayBoot + LAST_BOOT_ID_KEY */
 export function readBootPlayed(storage = globalThis.localStorage) {
   try { return storage.getItem(BOOT_PLAYED_KEY) === '1' } catch (_) { return false }
 }
 
+/** @deprecated 旧版一次性标志；新链路用 markLastBootId */
 export function markBootPlayed(storage = globalThis.localStorage) {
   try { storage.setItem(BOOT_PLAYED_KEY, '1') } catch (_) { /* 写不进：本次会话仍算播过 */ }
 }
 
+/** 上一次已播过动画的主进程启动 id */
+export const LAST_BOOT_ID_KEY = 'edu-workbench:lastBootId'
+
+export function readLastBootId(storage = globalThis.localStorage) {
+  try { return String(storage.getItem(LAST_BOOT_ID_KEY) || '') } catch (_) { return '' }
+}
+
+/** @param {string} id @param {Storage} [storage] */
+export function markLastBootId(id, storage = globalThis.localStorage) {
+  try {
+    if (id) storage.setItem(LAST_BOOT_ID_KEY, String(id))
+  } catch (_) { /* 写不进：下次启动会多播一次，不影响功能 */ }
+}
+
 /**
- * 冷启动第一幕：只有"从未播过 且 用户没有关掉"才播动画；否则用静态遮罩（cover）。
- * cover 不是空窗 —— 它盖住主进程回答"要不要锁屏"的那几十毫秒，防止闪主页面。
+ * 是否播开机动画（新的真实语义）：
+ *   · 同一次主进程内重载 / 后台还原 → 不播（bootId 没变）；
+ *   · 完全退出后重新打开、或更新后重启 → 播（新进程 = 新 bootId）；
+ *   · 用户关掉了动画 → 不播；浏览器预览没有 bootId → 不播。
+ */
+/** @param {{bootId?:string, animOn?:boolean, lastBootId?:string}} input */
+export function shouldPlayBoot({ bootId, animOn, lastBootId }) {
+  if (!bootId || animOn === false) return false
+  return String(lastBootId || '') !== String(bootId)
+}
+
+/**
+ * 冷启动第一幕（旧版纯函数，保留兼容/测试）：只有"从未播过 且 用户没有关掉"
+ * 才播动画；否则用静态遮罩（cover）。新链路用 shouldPlayBoot + bootInfo。
  */
 /** @param {{played:any, animOn:any}} input */
 export function initialStage({ played, animOn }) {

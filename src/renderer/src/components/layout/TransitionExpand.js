@@ -34,12 +34,12 @@ export default {
             el.style.overflow = 'hidden'
           },
           onEnter(el, done) {
-            el.style.transition = 'height 0.3s cubic-bezier(.32,.72,0,1), opacity 0.25s ease'
+            el.style.transition = 'height 0.2s cubic-bezier(.32,.72,0,1), opacity 0.16s ease'
             requestAnimationFrame(() => {
               el.style.height = el.scrollHeight + 'px'
               el.style.opacity = '1'
             })
-            setTimeout(done, 300)
+            setTimeout(done, 200)
           },
           onAfterEnter(el) {
             el.style.height = ''
@@ -48,12 +48,12 @@ export default {
           onLeave(el, done) {
             el.style.height = el.scrollHeight + 'px'
             el.style.overflow = 'hidden'
-            el.style.transition = 'height 0.25s cubic-bezier(.4,0,.2,1), opacity 0.2s ease'
+            el.style.transition = 'height 0.18s cubic-bezier(.4,0,.2,1), opacity 0.14s ease'
             requestAnimationFrame(() => {
               el.style.height = '0'
               el.style.opacity = '0'
             })
-            setTimeout(done, 250)
+            setTimeout(done, 180)
           },
           onAfterLeave(el) {
             el.style.height = ''
