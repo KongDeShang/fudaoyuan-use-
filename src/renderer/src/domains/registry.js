@@ -14,6 +14,22 @@
 const domains = []
 
 /**
+ * 当前构建的产品形态。
+ *
+ * `__APP_EDITION__` 由 Vite 在构建期注入；单测里也由 Vite 注入默认值。
+ * 直接调用 registry 的 Node 脚本若没有注入，则回落到辅导员端。
+ */
+function currentEdition() {
+  return typeof __APP_EDITION__ === 'string' ? __APP_EDITION__ : 'counselor'
+}
+
+/** 未声明 editions 的域默认两端可见；显式声明后只列在对应产品中。 */
+export function domainVisibleForEdition(def, edition = currentEdition()) {
+  const editions = def && Array.isArray(def.editions) ? def.editions : null
+  return !editions || editions.includes(edition)
+}
+
+/**
  * 注册一个业务域
  * @param {Object} def - 域定义
  * @param {string} def.id - 域 ID（唯一标识）
@@ -31,6 +47,7 @@ const domains = []
  * @param {boolean} [def.sidebarHidden=false] - **只不进侧栏，命令面板/标题/快捷键仍能找到**
  *   适合"侧栏已经有更自然入口"的页面（例如设置：侧栏底部齿轮）。
  *   与 hidden 的区别：hidden 之后 getMenus 不再返回它，命令面板也搜不到。
+ * @param {string[]} [def.editions] - 这个域可见的产品形态。未声明时两端都可见。
  * @param {string} [def.featureFlag] - 这个模块整页属于哪一档（评审 0.8）。填了之后：
  *   ① 它下面的路由自动带上 `meta.featureFlag`，路由守卫据此拦截；
  *   ② 侧边栏/命令面板在当前档位不够时**不列出**这个入口（点了又被弹回来更困惑）。
@@ -62,8 +79,8 @@ export function registerDomain(def) {
 /**
  * 获取所有域（按 group + order 排序）
  */
-export function getDomains() {
-  return [...domains].sort((a, b) => {
+export function getDomains({ edition = currentEdition() } = {}) {
+  return domains.filter(d => domainVisibleForEdition(d, edition)).sort((a, b) => {
     const groupOrder = getGroupOrder(a.group) - getGroupOrder(b.group)
     if (groupOrder !== 0) return groupOrder
     return (a.order || 0) - (b.order || 0)
@@ -79,11 +96,12 @@ export function getDomains() {
  * @param {object}   [opts]
  * @param {Function} [opts.allow] 当前档位下这个 featureFlag 可不可见。不传 = 全部可见
  *   （registry 不认识档位 store：判定只有 tierStore 一处，界面把它注进来）。
+ * @param {string}   [opts.edition] 当前产品形态；不传时使用构建期注入值。
  */
-export function getMenus({ allow } = {}) {
+export function getMenus({ allow, edition = currentEdition() } = {}) {
   const groups = new Map()
   const canSee = typeof allow === 'function' ? allow : () => true
-  for (const d of getDomains()) {
+  for (const d of getDomains({ edition })) {
     // hidden 的域不出现在侧边栏（设置页里已经有一份同样的入口，占两行只会让人
     // 以为侧边栏那个和设置里那个不是一回事）。
     if (d.hidden) continue
@@ -114,16 +132,16 @@ export function getMenus({ allow } = {}) {
  * 认的是 `/${id}`，与 getMenus 给的菜单 path 是同一个口径 —— 两处各算一遍，
  * 迟早有一处会认不出某个域的入口。
  */
-export function domainAt(path) {
+export function domainAt(path, { edition = currentEdition() } = {}) {
   const p = String(path || '')
-  return getDomains().find(d => `/${d.id}` === p) || null
+  return getDomains({ edition }).find(d => `/${d.id}` === p) || null
 }
 
 /**
  * 获取所有路由（供 Router 使用）
  */
-export function getRoutes() {
-  return domains.flatMap(d => (d.routes || []).map(r => {
+export function getRoutes({ edition = currentEdition() } = {}) {
+  return getDomains({ edition }).flatMap(d => (d.routes || []).map(r => {
     // 域上声明了 featureFlag 的，路由自动带上 meta —— 守卫按它拦（评审 0.8）。
     // 路由自己写的 meta 优先：同一个域里个别路由要单独网开一面时用得上。
     if (!d.featureFlag) return r

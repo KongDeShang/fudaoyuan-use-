@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { getMenus, getDomains, getRoutes } from '../src/renderer/src/domains/registry.js'
+import { getMenus, getDomains, getRoutes, domainAt } from '../src/renderer/src/domains/registry.js'
 
 // 域注册是 side-effect import（与 main.js 里那一串同构）。测试里也要自己引一遍，
 // 否则 registry 的 domains 是空的，getMenus() 返回 []，下面的断言全部"因为没数据"
@@ -127,6 +127,28 @@ describe('D4 · 政策与信息 独立成组', () => {
     expect(declared.length).toBeGreaterThan(20)
     const registered = getDomains().map(d => d.id)
     expect([...registered].sort()).toEqual([...declared].sort())
+  })
+})
+
+describe('双产品 edition 过滤', () => {
+  it('辅导员端保留全部产品能力，班委端排除辅导员专属域', () => {
+    const counselor = getDomains({ edition: 'counselor' }).map(d => d.id)
+    const cadre = getDomains({ edition: 'cadre' }).map(d => d.id)
+
+    expect(counselor).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
+    expect(cadre).not.toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
+    expect(cadre).toEqual(expect.arrayContaining(['students', 'attendance', 'ai', 'help', 'logs', 'import-center']))
+  })
+
+  it('班委端菜单与路由都不会泄漏辅导员专属入口', () => {
+    const menuPaths = getMenus({ edition: 'cadre' }).flatMap(g => g.items.map(i => i.path))
+    const routePaths = getRoutes({ edition: 'cadre' }).map(r => r.path)
+    expect(menuPaths).not.toContain('/policy')
+    expect(menuPaths).not.toContain('/feeds')
+    expect(routePaths).not.toContain('/policy')
+    expect(routePaths).not.toContain('/feeds')
+    expect(domainAt('/policy', { edition: 'cadre' })).toBe(null)
+    expect(domainAt('/students', { edition: 'cadre' })?.id).toBe('students')
   })
 })
 

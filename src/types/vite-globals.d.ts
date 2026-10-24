@@ -14,3 +14,4 @@
  * 新增 define 时**记得在这里补一行**：漏了不影响运行，只会在类型检查里冒出来。
  */
 declare const __APP_VERSION__: string
+declare const __APP_EDITION__: string

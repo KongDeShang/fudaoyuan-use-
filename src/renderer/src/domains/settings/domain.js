@@ -13,6 +13,7 @@ registerDomain({
   label: '设置',
   icon: 'Setting',
   group: '系统',
+  editions: ['counselor'],
   // 侧栏底部已有齿轮；侧栏里不再重复一行“设置”。
   // 命令面板 / 页面标题 / 深链仍然能找到它（sidebarHidden 只影响侧栏）。
   sidebarHidden: true,

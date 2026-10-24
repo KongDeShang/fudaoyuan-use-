@@ -22,6 +22,7 @@ registerDomain({
   label: '数据体检',
   icon: 'FirstAidKit',
   group: '系统',
+  editions: ['counselor'],
   order: 2,
   hidden: true,
   routes: [

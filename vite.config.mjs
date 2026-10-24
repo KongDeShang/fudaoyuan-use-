@@ -10,6 +10,10 @@ import { readFileSync } from 'fs'
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 
 const pkg = JSON.parse(readFileSync(resolve(projectRoot, 'package.json'), 'utf-8'))
+const productEdition = String(process.env.EDU_APP_EDITION || 'counselor').trim()
+if (!['counselor', 'cadre'].includes(productEdition)) {
+  throw new Error(`未知 EDU_APP_EDITION：${productEdition}`)
+}
 
 export default defineConfig({
   plugins: [
@@ -24,7 +28,8 @@ export default defineConfig({
   root: 'src/renderer',
   base: './',
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version)
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_EDITION__: JSON.stringify(productEdition)
   },
   build: {
     outDir: '../../dist',
