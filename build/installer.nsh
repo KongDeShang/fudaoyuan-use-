@@ -21,27 +21,22 @@
 ;
 ; ② **不要定义 customFinishPage**。assistedInstaller.nsh 里那是 if/else：
 ;    一旦检测到 customFinishPage，它自带的 StartApp + MUI_FINISHPAGE_RUN
-;    （也就是 electron-builder.yml 里 runAfterFinish: true 那个「运行 辅导员工作平台」
+;    （也就是 electron-builder.yml 里 runAfterFinish: true 那个「运行当前产品」
 ;    勾选框）就整段被跳过。在完成页上多写一句话的代价，是装完不再自动启动 ——
 ;    那条承诺写在配置里，比这值钱。
 ;
 ; ③ 文案**只描述一种发行形态**。曾经有"离线包 / 在线包"两份，向导共用这一个文件
-;    以免两份文案分叉；现在只有一份（理由见 electron-builder.yml 文件头），
+;    以免两份文案分叉；现在两个产品共用这一份，
 ;    所以这里更不该出现"带不带模型""装得慢、占地方"这类话 ——
 ;    那属于发布说明，不属于向导。
 ;
-; ④ **数据目录是 `edu-workbench`，不是「辅导员工作平台」—— 别按 exe 名字去改。**
-;    Electron 的 userData 是 `%APPDATA%\<app.getName()>`，而 `app.getName()` 读的是
-;    **asar 里那份 package.json** 的 `productName || name`。打包出来那份实测是
-;    `{"name":"edu-workbench"}`，**没有** productName —— electron-builder.yml 里的
-;    `productName: 辅导员工作平台` 只管安装包和 exe 起名，不参与 getName。
-;    所以真实数据在 `%APPDATA%\edu-workbench\`。本机实测：backups/、reports/、
-;    llm-verify.json、IndexedDB/ 全在那儿，而 `%APPDATA%\辅导员工作平台\` **从来没被
-;    创建过**。本文件下面两处早先写的都是后者 —— 向导于是指着一个不存在的文件夹
-;    让用户去备份、去放心：他打开一看没有，轻则以为数据已经被卸载删了，重则
-;    自己把别的东西当数据清了。两处已改成实际目录。
-;    要把目录真改成中文名，得先给 package.json 加 productName，**再**把老用户
-;    写在 edu-workbench 里的数据搬过去 —— 那是数据迁移，不是改一行字。
+; ④ **产品名与数据目录都必须来自构建身份，不能在向导里写死。**
+;    产品名用 `${PRODUCT_NAME}`；数据目录用 `${APP_FILENAME}`。后者由
+;    electron-builder 从最终 package.json 的 name 生成，主进程实际使用的目录则
+;    来自 product-editions.json 的 userDataName。打包配置的 extraMetadata.name、
+;    productEdition 的 userDataName 和本文件里的 `${APP_FILENAME}` 必须一致。
+;    早先这里写死过辅导员中文名，指向一个不存在的目录；现在由构建配置和
+;    verify-package 的真实产物检查共同守住，不能靠复制一份文件来区分产品。
 ;
 ; 说的只有一件事：**数据不在安装目录里**。卸载时用户最大的顾虑就是丢数据，
 ; 而这句话由 7a 的 deleteAppDataOnUninstall: false 兜着（见两份 yml 里那条 ⚠️ 注释）。
@@ -78,8 +73,8 @@
 !include "LogicLib.nsh"
 
 !macro customWelcomePage
-  !define MUI_WELCOMEPAGE_TITLE "安装 辅导员工作平台"
-  !define MUI_WELCOMEPAGE_TEXT  "本向导会把「辅导员工作平台」装到这台电脑上。安装位置可以自己选。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）存在这个文件夹里：$\r$\n$\r$\n    $APPDATA\edu-workbench$\r$\n$\r$\n它不在安装目录里 —— 卸载、重装、换一个安装位置都不会动它。$\r$\n真要清空数据，请打开应用，在「设置 → 恢复出厂」里操作。"
+  !define MUI_WELCOMEPAGE_TITLE "安装 ${PRODUCT_NAME}"
+  !define MUI_WELCOMEPAGE_TEXT  "本向导会把「${PRODUCT_NAME}」装到这台电脑上。安装位置可以自己选。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）存在这个文件夹里：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n$\r$\n它不在安装目录里 —— 卸载、重装、换一个安装位置都不会动它。$\r$\n真要清空数据，请打开应用，在「设置 → 恢复出厂」里操作。"
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 
@@ -103,7 +98,7 @@
   UninstPage custom un.eduPurgePageCreate un.eduPurgePageLeave
 
   Function un.eduPurgePageCreate
-    !insertmacro MUI_HEADER_TEXT "卸载 辅导员工作平台" "只删程序，你的数据留着"
+    !insertmacro MUI_HEADER_TEXT "卸载 ${PRODUCT_NAME}" "只删程序，你的数据留着"
 
     ; 1018 是这套安装程序里其余自定义页（安装模式页）用的同一块画布，300×160 单位左右
     nsDialogs::Create 1018
@@ -112,7 +107,7 @@
       Abort
     ${EndIf}
 
-    ${NSD_CreateLabel} 0u 0u 300u 80u "卸载只会删掉程序本身。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）留在这个文件夹里，不会被删：$\r$\n$\r$\n    $APPDATA\edu-workbench$\r$\n$\r$\n要清空数据，请重新装回应用，在「设置 → 恢复出厂」里操作。"
+    ${NSD_CreateLabel} 0u 0u 300u 80u "卸载只会删掉程序本身。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）留在这个文件夹里，不会被删：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n$\r$\n要清空数据，请重新装回应用，在「设置 → 恢复出厂」里操作。"
     Pop $1
 
     ${NSD_CreateCheckbox} 0u 88u 300u 14u "同时删除所有用户数据（学生档案、谈话记录、设置），删后无法恢复"
@@ -132,7 +127,7 @@
     ${EndIf}
 
     ; 勾了才问第二遍。默认按钮是「否」（MB_DEFBUTTON2），回车误按不会删数据。
-    MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "确定要同时删除所有用户数据吗？$\r$\n$\r$\n学生档案、谈话记录、设置都会被删掉，删完无法恢复。$\r$\n只是想重装的话，请点「否」。$\r$\n$\r$\n    $APPDATA\edu-workbench" IDNO un_eduPurgeKeep
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "确定要同时删除所有用户数据吗？$\r$\n$\r$\n学生档案、谈话记录、设置都会被删掉，删完无法恢复。$\r$\n只是想重装的话，请点「否」。$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}" IDNO un_eduPurgeKeep
     StrCpy $eduPurgeUserData "1"
     Return
 
@@ -149,13 +144,13 @@
 ; 把变量置成 "1" 才会进这里，其余一切路径（静默卸载、升级时的静默卸载）都不进。
 !macro customUnInstall
   ${If} $eduPurgeUserData == "1"
-    RMDir /r "$APPDATA\edu-workbench"
-    RMDir "$APPDATA\edu-workbench"   ; 空壳也收掉（里面还有东西时这条会失败，正好留给下面查）
+    RMDir /r "$APPDATA\${APP_FILENAME}"
+    RMDir "$APPDATA\${APP_FILENAME}"   ; 空壳也收掉（里面还有东西时这条会失败，正好留给下面查）
 
     ; 删干净了没有？没干净就**说出来**，别一声不吭地当删过了
-    IfFileExists "$APPDATA\edu-workbench\*.*" un_eduPurgeStuck un_eduPurgeDone
+    IfFileExists "$APPDATA\${APP_FILENAME}\*.*" un_eduPurgeStuck un_eduPurgeDone
     un_eduPurgeStuck:
-      MessageBox MB_ICONEXCLAMATION "数据没有删干净。$\r$\n$\r$\n可能是「辅导员工作平台」还在运行，或者里面的文件被别的程序占着。$\r$\n请关掉它，再手动删除这个文件夹：$\r$\n$\r$\n    $APPDATA\edu-workbench"
+      MessageBox MB_ICONEXCLAMATION "数据没有删干净。$\r$\n$\r$\n可能是「${PRODUCT_NAME}」还在运行，或者里面的文件被别的程序占着。$\r$\n请关掉它，再手动删除这个文件夹：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}"
     un_eduPurgeDone:
   ${EndIf}
 !macroend

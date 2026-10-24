@@ -8,6 +8,7 @@
     "releaseRepo": "KongDeShang/fudaoyuan-releases",
     "updateBaseUrl": "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/",
     "updateYml": "latest.yml",
+    "mainEntry": "src/main/index.js",
     "rendererEntry": "index.html"
   },
   "cadre": {
@@ -19,6 +20,7 @@
     "releaseRepo": "KongDeShang/fudaoyuan-cadre-releases",
     "updateBaseUrl": "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest/download/",
     "updateYml": "latest.yml",
+    "mainEntry": "src/main/cadre.js",
     "rendererEntry": "cadre.html"
   }
 }

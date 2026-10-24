@@ -22,15 +22,17 @@ describe('product edition configuration', () => {
       productName: '辅导员工作平台',
       appId: 'com.edu.workbench',
       userDataName: 'edu-workbench',
+      mainEntry: 'src/main/index.js',
       rendererEntry: 'index.html'
     })
     expect(cadre).toMatchObject({
       productName: '本地班干部工作平台',
       appId: 'com.edu.workbench.cadre',
       userDataName: 'class-cadre-workbench',
+      mainEntry: 'src/main/cadre.js',
       rendererEntry: 'cadre.html'
     })
-    for (const key of ['appId', 'userDataName', 'releaseRepo', 'updateBaseUrl', 'rendererEntry']) {
+    for (const key of ['appId', 'userDataName', 'releaseRepo', 'updateBaseUrl', 'mainEntry', 'rendererEntry']) {
       expect(counselor[key]).not.toBe(cadre[key])
     }
   })

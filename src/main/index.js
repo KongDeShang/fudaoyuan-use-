@@ -481,7 +481,7 @@ function createWindow() {
     height: 900,
     minWidth: 768,
     minHeight: 600,
-    title: '辅导员工作平台',
+    title: PRODUCT_CONFIG.productName,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
       contextIsolation: true,
@@ -634,6 +634,7 @@ if (!isPrimaryInstance) {
       // 阶段D · 托盘后台驻留：只有托盘建好后才允许"关到后台"（见 createWindow 的 close 拦截）。
       if (!E2E) {
         appTray = createAppTray({
+          productName: PRODUCT_CONFIG.productName,
           getWindow: () => mainWindow,
           onOpen: restoreMainWindow,
           onQuit: quitFromTray

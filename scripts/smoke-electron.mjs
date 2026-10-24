@@ -26,6 +26,15 @@ import os from 'node:os'
 
 const require = createRequire(import.meta.url)
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const argv = process.argv.slice(2)
+const optionValue = (name) => {
+  const prefix = `${name}=`
+  const hit = argv.find(arg => arg.startsWith(prefix))
+  return hit ? hit.slice(prefix.length) : ''
+}
+const strictPackage = argv.includes('--strict-package')
+const stageTemp = argv.includes('--stage-temp')
+const expectedTitle = optionValue('--expect-title')
 /**
  * 探测目标：优先**打包产物**（那才是用户拿到的东西），没有就打开发模式。
  *
@@ -37,8 +46,9 @@ function packagedExe () {
   // 输出目录可以指定：默认 `release/win-unpacked`（正式打包的落点）。
   // 也可以给别的（例如 `release-rebuild/win-unpacked`）——那样能在**不动正式产物**的前提下
   // 验一份全新的包。用法：`npm run smoke -- release-rebuild` 或 EDU_PACKAGE_DIR=… 
-  const outDir = process.argv[2] || process.env.EDU_PACKAGE_DIR || 'release'
-  const dir = path.join(root, outDir, 'win-unpacked')
+  const positional = argv.filter(arg => !arg.startsWith('--'))
+  const outDir = positional[0] || process.env.EDU_PACKAGE_DIR || 'release'
+  const dir = path.join(path.isAbsolute(outDir) ? outDir : path.join(root, outDir), 'win-unpacked')
   try {
     const exe = fs.readdirSync(dir).find(f => f.toLowerCase().endsWith('.exe'))
     return exe ? path.join(dir, exe) : null
@@ -139,7 +149,21 @@ const marker = 'smoke-' + Date.now()
 let failed = 0
 console.log('冒烟目录：' + dir)
 
-const exe = packagedExe()
+const detectedExe = packagedExe()
+let exe = detectedExe
+let stagedPackageRoot = ''
+if (exe && stageTemp) {
+  try {
+    stagedPackageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'edu-smoke-package-'))
+    const stagedUnpacked = path.join(stagedPackageRoot, 'win-unpacked')
+    fs.cpSync(path.dirname(exe), stagedUnpacked, { recursive: true })
+    exe = path.join(stagedUnpacked, path.basename(exe))
+    console.log('为保证临时安装器/可执行文件能运行，已复制到系统临时目录：' + stagedPackageRoot)
+  } catch (error) {
+    console.log('x 复制打包产物到系统临时目录失败：' + ((error && error.message) || String(error)))
+    process.exit(1)
+  }
+}
 let target = {}
 let vite = null
 async function useDevMode (why) {
@@ -156,6 +180,10 @@ if (exe) {
   console.log('目标：打包产物 ' + exe)
   target = { exe, args: ['--user-data-dir=' + dir] }
 } else {
+  if (strictPackage) {
+    console.log('x 严格打包验证没找到 release/win-unpacked 下的 exe')
+    process.exit(1)
+  }
   await useDevMode('目标：开发模式（没找到 release/win-unpacked —— 想验打包产物就先 npm run electron:build）')
 }
 
@@ -167,8 +195,12 @@ if (!first.report && exe) {
   // 与其报一句看不懂的失败，不如说清原因并**回退到开发模式**把后面几项验完。
   let mtime = ''
   try { mtime = fs.statSync(exe).mtime.toISOString() } catch (_) {}
-  await useDevMode('  ! 打包产物没有回应自检（构建于 ' + mtime + '）—— 它比这份代码旧。')
-  first = await launch('1', dir, { EDU_SMOKE: '1', EDU_SMOKE_MARKER: marker }, target)
+  if (strictPackage) {
+    console.log('  ! 严格打包验证不会回退到开发服务器（产物构建于 ' + mtime + '）')
+  } else {
+    await useDevMode('  ! 打包产物没有回应自检（构建于 ' + mtime + '）—— 它比这份代码旧。')
+    first = await launch('1', dir, { EDU_SMOKE: '1', EDU_SMOKE_MARKER: marker }, target)
+  }
 }
 if (!first.report) {
   failed += 1
@@ -181,6 +213,10 @@ if (!first.report) {
   console.log('  ' + (c.rendered ? 'OK' : 'NO') + ' 渲染出内容（不是白窗口）')
   console.log('  ' + (c.wroteMarker ? 'OK' : 'NO') + ' 存储可写')
   if (!c.rendered || !c.wroteMarker) failed += 1
+  if (expectedTitle && c.title !== expectedTitle) {
+    failed += 1
+    console.log(`  x 标题不符合当前产品：实际「${c.title}」，期望「${expectedTitle}」`)
+  }
   if (first.report.error) console.log('  ! ' + first.report.error)
 }
 
@@ -197,6 +233,10 @@ if (!second.report) {
   console.log('  重启后读到：' + JSON.stringify(c.got))
   console.log('  ' + (c.persisted ? 'OK' : 'NO') + ' 数据在重启后还在')
   if (!c.persisted) failed += 1
+  if (expectedTitle && c.title !== expectedTitle) {
+    failed += 1
+    console.log(`  x 重启后标题不符合当前产品：实际「${c.title}」，期望「${expectedTitle}」`)
+  }
   if (second.report.error) console.log('  ! ' + second.report.error)
 }
 
@@ -207,6 +247,9 @@ console.log('')
 console.log('Electron ' + versions.electron + ' · Chromium ' + versions.chrome)
 if (process.env.EDU_SMOKE_KEEP === '1') console.log('（按 EDU_SMOKE_KEEP=1 保留了目录）')
 else { try { fs.rmSync(dir, { recursive: true, force: true }) } catch (_) {} }
+if (stagedPackageRoot && process.env.EDU_SMOKE_KEEP !== '1') {
+  try { fs.rmSync(stagedPackageRoot, { recursive: true, force: true }) } catch (_) {}
+}
 console.log('')
 console.log(failed ? '冒烟未通过：' + failed + ' 项' : '冒烟通过')
 process.exit(failed ? 1 : 0)

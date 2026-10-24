@@ -25,6 +25,7 @@ const REQUIRED_FIELDS = [
   'releaseRepo',
   'updateBaseUrl',
   'updateYml',
+  'mainEntry',
   'rendererEntry'
 ]
 
@@ -53,7 +54,7 @@ function validateProductEditions() {
   }
   if (missing.length) return { ok: false, reason: `产品配置缺少字段：${missing.join('、')}` }
 
-  const uniqueFields = ['appId', 'userDataName', 'releaseRepo', 'updateBaseUrl', 'rendererEntry']
+  const uniqueFields = ['appId', 'userDataName', 'releaseRepo', 'updateBaseUrl', 'mainEntry', 'rendererEntry']
   const conflicts = []
   for (const field of uniqueFields) {
     const values = listProductEditions().map(item => item[field])

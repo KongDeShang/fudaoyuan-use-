@@ -1,6 +1,6 @@
 # 项目稳定化、双产品底座与体验收口计划
 
-> 状态：**执行中（批次 A 完成；批次 B 骨架完成，NSIS 安装包待处理；批次 C 未开工）**
+> 状态：**执行中（批次 A、B 完成；批次 C 未开工）**
 >
 > 编写日期：2026-10-25
 >
@@ -44,10 +44,10 @@
 
 | 项目 | 当前证据 |
 |---|---|
-| 测试 | `npm run test:run`：410 个测试文件、5768 项全部通过 |
+| 测试 | `npm run test:run`：413 个测试文件、5782 项全部通过 |
 | 覆盖率 | 行 93.18%、函数 85.78%、分支 82.43% |
 | 视觉 | `npm run visual:check`：140 张快照通过 |
-| Bundle | 首屏 JS gzip 352.6 KB，预算 700 KB；CSS 60.6 KB，预算 100 KB |
+| Bundle | 首屏 JS gzip 350.1 KB，预算 700 KB；CSS 60.6 KB，预算 100 KB |
 | 类型 | `npm run typecheck` 通过；strict 棘轮通过 |
 | 静态边界 | `npm run check:static-policy`：30 / 30 通过 |
 | 源码 lint | `npx eslint src tests scripts` 通过 |
@@ -59,7 +59,7 @@
 
 | 缺口 | 证据 | 影响 |
 |---|---|---|
-| 双产品尚未落地 | `src/renderer/src/apps/`、`src/main/cadre/`、`src/shared/`、`cadre.html`、`electron-builder.cadre.yml` 均不存在 | 无法独立构建、安装、升级或隔离数据 |
+| 班委业务尚未开工 | 当前只有独立产品外壳、构建和空工作区骨架，尚未创建真实班级与业务页面 | 不能把“构建隔离完成”误当成“班委端产品完成” |
 | Edition 尚未接入 | `domains/registry.js` 不接收 edition；`vite.config.mjs` 只注入版本 | 无法按产品过滤菜单、路由和能力 |
 | 旧产品口径残留 | `featureFlags.js` 仍有 `role.cadre`“专业版受限账号” | 与“独立班干部工作平台”冲突 |
 | G1 决策冲突 | G1 已签字暂缓 LAN sync；新班委计划又包含 LAN sync | 同步开发缺少新的正式授权 |
@@ -255,7 +255,7 @@
   - [x] 两版 package 的 appId、userData、更新源、安装包名不同；
   - [x] 不共享同一份数据库；
   - [x] 现有发布校验继续约束辅导员端。
-  - [ ] NSIS 安装包生成通过（当前本机执行安装器阶段返回 `ERR_ELECTRON_BUILDER_CANNOT_EXECUTE`）。
+- [x] NSIS 安装包生成通过。
 - 验证：builder config 测试、两版 `vite build`、包内容检查。
 - 依赖：B1、B2。
 - 规模：M。
@@ -265,8 +265,18 @@
 - [x] 辅导员端全量回归无行为变化
 - [x] cadre 前端构建与 `win-unpacked` 产物生成
 - [x] 两个安装包身份隔离
-- [ ] cadre NSIS 安装器与更新资产验证
-- [ ] 人工签字确认 D1、D2、D3
+- [x] cadre NSIS 安装器与更新资产验证
+- [x] 按“开工”指令采用 D1、D2、D3 默认方案；LAN sync 仍暂缓
+
+验证证据（2026-10-25）：
+
+- `npm run verify`：413 个文件 / 5782 项通过，严格类型棘轮通过；
+- 辅导员端：`release/edu-workbench-3.1.1-setup.exe`、blockmap、`latest.yml` 生成，产物校验通过；
+- 班委端：`release-cadre/class-cadre-workbench-3.1.1-setup.exe`、blockmap、`latest.yml` 生成，产物校验通过；
+- 两端 `win-unpacked/resources/app-update.yml` 各自指向独立更新源；
+- 班委包内 `name = class-cadre-workbench`、`main = src/main/cadre.js`；
+- 两端严格打包冒烟通过，重启后本地存储仍在，标题分别为“辅导员工作平台”“本地班干部工作平台”；
+- 本机 `D:` 盘会拒绝 NSIS 临时安装器和未打包 Electron 可执行文件；构建器已改为在系统临时目录完成 NSIS 产物后回填，最终发布目录不变。
 
 ### 批次 C：统一 mutation 与变更基础
 

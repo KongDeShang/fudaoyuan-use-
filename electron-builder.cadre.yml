@@ -7,6 +7,8 @@ directories:
   output: release-cadre
 
 extraMetadata:
+  name: class-cadre-workbench
+  description: 本地班干部工作平台 - 单班协作、离线记录与班级档案交接
   main: src/main/cadre.js
 
 publish:

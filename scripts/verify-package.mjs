@@ -7,8 +7,8 @@
  * 而安装界面一切正常。2026-10-03 那次重打包就是因为"release 目录落后于 HEAD"
  * 才补做的（见问题清单 §0h）。之后再改代码，这两件事又会悄悄分家，所以用脚本钉住。
  *
- * 用法：node scripts/verify-package.mjs [目录…]
- *   目录省略时默认验 release。
+ * 用法：node scripts/verify-package.mjs [目录…] [--edition=cadre] [--config=…]
+ *   目录省略时默认验 release；默认产品是 counselor。
  *
  * 注意（踩过的坑）：
  *   · 不要用 `npx asar` —— 那条路会**静默失败**（不报错也不输出），
@@ -47,6 +47,19 @@ try {
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 const argv = process.argv.slice(2)
+const optionValue = (name) => {
+  const prefix = `${name}=`
+  const hit = argv.find(arg => arg.startsWith(prefix))
+  return hit ? hit.slice(prefix.length) : ''
+}
+const editionName = optionValue('--edition') || 'counselor'
+const editions = JSON.parse(readFileSync(join(root, 'src/shared/product-editions.json'), 'utf8'))
+const edition = editions[editionName]
+if (!edition) {
+  console.error(`未知产品 edition：${editionName}`)
+  process.exit(2)
+}
+const configName = optionValue('--config') || (editionName === 'cadre' ? 'electron-builder.cadre.yml' : 'electron-builder.yml')
 const dirs = argv.filter(a => !a.startsWith('--'))
 if (!dirs.length) dirs.push('release')
 
@@ -201,36 +214,32 @@ for (const dir of dirs) {
     if (!ocrResourceFiles.some(p => p.endsWith('.wasm'))) missingOcrResources.push('core/*.wasm')
     if (!ocrResourceFiles.some(p => p.endsWith('.wasm.js'))) missingOcrResources.push('core/*.wasm.js')
     report('resources/ocr 离线 worker、中英语言包与 WASM core 齐全', missingOcrResources)
-    // 4) 向导里指给用户看的数据目录，必须等于**包里这份** package.json 的 app 名。
+    // 4) 向导里的数据目录必须来自构建期的 APP_FILENAME，并与当前产品配置一致。
     //
-    //    Electron 的 userData 是 `%APPDATA%\<app.getName()>`，而 app.getName() 读的
-    //    正是包里那个 package.json 的 `productName || name`。build/installer.nsh 的
-    //    两页欢迎文字把这个目录写给用户看（让他按那儿去备份、去放心），所以两者
-    //    必须对得上。2026-10-05 发现真漏过：那两页写的是 exe 的名字（辅导员工作平台），
-    //    包里的 name 却是 edu-workbench（没有 productName）—— 向导把一个**不存在
-    //    的文件夹**指给用户，而他打开找不到，只会以为卸载已经删掉了数据。
-    //    单元测试钉的是源码、构建日志对此一声不吭，所以要在真产物上再钉一遍。
+    //    electron-builder 会把 package.json 的 name 传给 NSIS 的 APP_FILENAME；
+    //    主进程则从 product-editions.json 的 userDataName 设置 userData。两者不一致
+    //    时，向导会把一个不存在的目录指给用户，而卸载清数据也可能命中错误位置。
     //    注释行（行首 ;）不算 —— 只有真会被 makensis 编进去的行才算数。
     const nsh = readFileSync(join(root, 'build', 'installer.nsh'), 'utf-8')
       .split(/\r?\n/).filter(l => !/^\s*;/.test(l)).join('\n')
-    //    目录名取到**下一个路径分隔符**为止：删完回头查那一句写的是
-    //    `IfFileExists "$APPDATA\edu-workbench\*.*"`，不收住就会把 `\*.*` 也当成目录名，
-    //    报一条"向导写的是 edu-workbench、edu-workbench\*.*"的假失败（2026-10-05 这次）。
-    //    收在这里正是想要的语义：指到那个目录**里面**算对，指到别的目录才失败。
-    //    ⚠️ tests/builderConfigs.test.js 里那条同名判据是它的孪生兄弟（那条只扫宏体，
-    //    这条扫整份文件去掉注释行），改一条记得看另一条。
-    const named = [...nsh.matchAll(/\$APPDATA\\([^\s$"\\]+)/g)].map(m => m[1])
+    //    ⚠️ tests/builderConfigs.test.js 里那条判据是它的孪生兄弟。
+    const named = [...nsh.matchAll(/\$APPDATA\\(?:\$\{APP_FILENAME\}|[^\s$"\\]+)/g)].map(m => m[0])
     const packed = JSON.parse(readFileSync(join(unpack, 'package.json'), 'utf-8'))
-    const appName = packed.productName || packed.name
+    const appName = packed.name
     if (!named.length) {
       console.log('  ✗ 向导里没找到 $APPDATA 后面的目录名 —— 判据失效，不能当成通过'); failed++
-    } else if (named.some(n => n !== appName)) {
-      console.log(`  ✗ 向导写的数据目录与包里的 app 名不一致：向导写的是 ${[...new Set(named)].join('、')}，包里是 ${appName}`)
-      console.log('      用户会被指到一个不存在的文件夹去找自己的数据。要么改 build/installer.nsh，')
-      console.log('      要么（真要改 app 名）先给 package.json 加 productName，再把老数据搬过去。')
+    } else if (named.some(n => n !== '$APPDATA\\${APP_FILENAME}')) {
+      console.log(`  ✗ 向导写死了数据目录：${[...new Set(named)].join('、')}`)
+      console.log('      必须使用构建期 APP_FILENAME，否则两个产品会共用一个向导或指错目录。')
+      failed++
+    } else if (appName !== edition.userDataName) {
+      console.log(`  ✗ 包内 app 名与产品配置不一致：包里是 ${appName}，配置要求 ${edition.userDataName}`)
+      failed++
+    } else if (packed.main !== edition.mainEntry) {
+      console.log(`  ✗ 包内主进程入口与产品配置不一致：包里是 ${packed.main}，配置要求 ${edition.mainEntry}`)
       failed++
     } else {
-      console.log(`  ✓ 向导写的数据目录 = 包里的 app 名（${appName}）`)
+      console.log(`  ✓ 向导数据目录使用 APP_FILENAME；包内 app 名与主进程入口符合 ${editionName}`)
     }
 
     // 5) 授权公钥：**包里内置的那份**必须与本机私钥配对。
@@ -304,19 +313,19 @@ for (const dir of dirs) {
   //    判据用 mtime：src/renderer 下只要有文件比 dist/index.html 新，这份 dist
   //    就不是当前源码的产物（vite build 每次都会重写 dist/index.html）。
   //    git checkout 刷新 mtime 只会误报一次，代价是重 build 一遍 —— 宁可误报。
-  const distIndex = join(root, 'dist', 'index.html')
+  const distIndex = join(root, 'dist', edition.rendererEntry)
   if (!existsSync(distIndex)) {
-    console.log('  ✗ 找不到 dist/index.html —— 还没构建，先 npm run build')
+    console.log(`  ✗ 找不到 dist/${edition.rendererEntry} —— 还没构建当前产品`)
     failed++
   } else {
     const distTime = statSync(distIndex).mtimeMs
     const srcTime = newestMtime(join(root, 'src', 'renderer'))
     if (srcTime > distTime) {
-      console.log('  ✗ 渲染层源码比 dist 新 —— dist 是改代码之前构建的，要重新 npm run build')
-      console.log('      源码最新 ' + new Date(srcTime).toISOString() + ' > dist/index.html ' + new Date(distTime).toISOString())
+      console.log('  ✗ 渲染层源码比 dist 新 —— dist 是改代码之前构建的，要重新构建当前产品')
+      console.log(`      源码最新 ${new Date(srcTime).toISOString()} > dist/${edition.rendererEntry} ${new Date(distTime).toISOString()}`)
       failed++
     } else {
-      console.log('  ✓ 渲染层源码早于 dist（dist 是改完之后构建的）')
+      console.log(`  ✓ 渲染层源码早于 dist（dist/${edition.rendererEntry} 是改完之后构建的）`)
     }
   }
   // 8) 更新源：resources/app-update.yml 必须在，而且指向配置里那个仓库。
@@ -330,26 +339,30 @@ for (const dir of dirs) {
   //    和配置比对而不是只看存在：repo 写错同样拉不到元数据，而那种包连
   //    "没有内置更新地址"都不会说，只会一直报 error。
   const updPath = join(root, dir, 'win-unpacked', 'resources', 'app-update.yml')
-  const cfgPath = join(root, 'electron-builder.yml')
+  const cfgPath = join(root, configName)
   if (!existsSync(updPath)) {
     console.log('  ✗ 缺 resources/app-update.yml —— 这个包没有内置更新地址，装上去永远不会自动更新')
-    console.log('      检查 electron-builder.yml 的 publish 段是否还在（它被注释掉过一次，就是这个后果）')
+    console.log(`      检查 ${configName} 的 publish 段是否还在`)
     failed++
   } else {
     const want = (yaml.load(readFileSync(cfgPath, 'utf-8')) || {}).publish || {}
     const got = yaml.load(readFileSync(updPath, 'utf-8')) || {}
     const bad = []
     if (got.provider !== want.provider) bad.push(`provider 包里是 ${got.provider}、配置里是 ${want.provider}`)
-    if (got.owner !== want.owner) bad.push(`owner 包里是 ${got.owner}、配置里是 ${want.owner}`)
-    if (got.repo !== want.repo) bad.push(`repo 包里是 ${got.repo}、配置里是 ${want.repo}`)
+    if (want.provider === 'generic') {
+      if (got.url !== want.url) bad.push(`url 包里是 ${got.url}、配置里是 ${want.url}`)
+    } else {
+      if (got.owner !== want.owner) bad.push(`owner 包里是 ${got.owner}、配置里是 ${want.owner}`)
+      if (got.repo !== want.repo) bad.push(`repo 包里是 ${got.repo}、配置里是 ${want.repo}`)
+    }
     if (bad.length) {
-      console.log(`  ✗ 更新源与 electron-builder.yml 的 publish 不一致：${bad.join('；')}`)
+      console.log(`  ✗ 更新源与 ${configName} 的 publish 不一致：${bad.join('；')}`)
       failed++
     } else {
       const src = got.provider === 'generic'
         ? `${got.provider} ${got.url}`
         : `${got.provider} ${got.owner}/${got.repo}`
-      console.log(`  ✓ 更新源 = ${src}（与 electron-builder.yml 一致）`)
+      console.log(`  ✓ 更新源 = ${src}（与 ${configName} 一致）`)
     }
   }
 }

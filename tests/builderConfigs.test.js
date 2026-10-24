@@ -163,7 +163,7 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
     const b = raw()
     expect([b[0], b[1], b[2]]).toEqual([0xef, 0xbb, 0xbf])
     // 顺带确认它确实是 UTF-8：BOM 摘掉之后解不出错，且看得出是中文
-    expect(b.slice(3).toString('utf-8')).toContain('辅导员工作平台')
+    expect(b.slice(3).toString('utf-8')).toContain('安装 ${PRODUCT_NAME}')
   })
 
   it('两个宏都在，且**没有** customFinishPage（那会让装完不再自动启动）', () => {
@@ -260,26 +260,18 @@ describe('安装/卸载向导的文字（批次六 · 8d）', () => {
    * 注：宏体之外的注释里也会出现 `$APPDATA`（比如 build/installer.nsh 顶部的说明），
    * 所以只扫宏体。
    */
-  it('向导里的数据目录 = Electron 的 app.getName()（要改 app 名得先搬数据）', () => {
+  it('向导里的数据目录来自打包时的 APP_FILENAME（辅导员端仍是 edu-workbench）', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'))
-    // 与 Electron 取 app.getName() 同一条规则：productName 优先，其次 name
-    const appName = pkg.productName || pkg.name
+    const appName = pkg.name
     const body = ['customWelcomePage', 'customUnWelcomePage', 'customUnInstall']
       .map((n) => macroBody(n) || '').join('')
-    // 目录名取到**下一个路径分隔符**为止：删完回头查那一句写的是
-    // `"$APPDATA\edu-workbench\*.*"`，不收住就会把 `\*.*` 一起匹配进来。
-    // 收在这里是想要的语义：指到那个目录**里面**（或它的子路径）算对，指到别的目录才失败。
-    const found = body.match(/\$APPDATA\\[^\s$"\\]+/g) || []
-    // 动手删的那一句也必须钉住：那次实机验证（临时探针，不入库）是把**这个字面量**
-    // 换成沙盒路径再编译一份来跑的 —— 它一旦写岔，探针就改不动它，
-    // 于是"删的是哪条路"这件事在实机那条路上没人看着。
-    expect(macroBody('customUnInstall') || '').toContain(`$APPDATA\\${appName}`)
-    // 一处都没匹配到说明下面那个循环恒真 —— 先让这条失败（现在三个宏加起来 7 处，
-    // 门槛压在 2 上是故意的：将来有人把路径抽成一个变量、字面量只剩一处，这条不该平白失败）
-    expect(found.length, '几个宏里都没找到 $APPDATA 后面的目录名').toBeGreaterThanOrEqual(2)
-    for (const dir of found) {
-      expect(dir, `向导写的目录不是 app.getName()（=${appName}）`).toBe(`$APPDATA\\${appName}`)
-    }
+    const paths = body.match(/\$APPDATA\\(?:\$\{APP_FILENAME\}|[^\s$"\\]+)/g) || []
+    expect(paths.length).toBeGreaterThanOrEqual(2)
+    expect(paths.every(p => p === '$APPDATA\\${APP_FILENAME}')).toBe(true)
+    expect(macroBody('customUnInstall')).toContain('RMDir /r "$APPDATA\\${APP_FILENAME}"')
+    // 基础配置没有 extraMetadata.name，所以 APP_FILENAME 必然是 package.json 的 name。
+    expect(load().extraMetadata?.name).toBeUndefined()
+    expect(appName).toBe('edu-workbench')
   })
 
   it('文案是中文，向导语言就必须含 zh_CN（否则会出现中英混搭）', () => {

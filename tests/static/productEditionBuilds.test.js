@@ -26,14 +26,30 @@ describe('双产品构建入口', () => {
     expect(config.appId).toBe(cadre.appId)
     expect(config.productName).toBe(cadre.productName)
     expect(config.publish.url).toBe(cadre.updateBaseUrl)
-    expect(config.extraMetadata.main).toBe('src/main/cadre.js')
+    expect(config.extraMetadata.name).toBe(cadre.userDataName)
+    expect(config.extraMetadata.description).toContain(cadre.productName)
+    expect(config.extraMetadata.main).toBe(cadre.mainEntry)
     expect(config.directories.output).toBe('release-cadre')
+  })
+
+  it('安装向导从构建身份读取产品名和数据目录，不写死辅导员端', () => {
+    const nsh = read(path.join('build', 'installer.nsh'))
+    expect(nsh).toContain('安装 ${PRODUCT_NAME}')
+    expect(nsh).toContain('$APPDATA\\${APP_FILENAME}')
+    expect(nsh).not.toContain('$APPDATA\\edu-workbench')
+  })
+
+  it('主进程窗口与托盘标题读取当前产品身份', () => {
+    expect(read('src/main/index.js')).toContain('title: PRODUCT_CONFIG.productName')
+    expect(read('src/main/index.js')).toContain('productName: PRODUCT_CONFIG.productName')
+    expect(read('src/main/startup/tray.js')).toContain('${label} · 已驻留后台，点击打开')
   })
 
   it('package scripts 能分别开发、构建和打包两个产品', () => {
     expect(pkg.scripts['dev:cadre']).toContain('cadre')
     expect(pkg.scripts['build:cadre']).toContain('cadre')
-    expect(pkg.scripts['electron:build:cadre']).toContain('electron-builder.cadre.yml')
+    expect(pkg.scripts['electron:build:cadre']).toContain('build-windows-installer.mjs cadre')
+    expect(read('scripts/build-windows-installer.mjs')).toContain("config: 'electron-builder.cadre.yml'")
   })
 
   it('打包文件包含共享产品配置', () => {

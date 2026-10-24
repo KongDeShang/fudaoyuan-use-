@@ -28,12 +28,14 @@ const path = require('path')
 
 /**
  * @param {Object}   options
+ * @param {string}   options.productName      当前产品显示名
  * @param {()=>any}  options.getWindow        取主窗口（可能为 null / 已销毁）
  * @param {Function} options.onOpen           还原窗口（由调用方定义：按需先锁 → show+focus）
  * @param {Function} options.onQuit           真正退出
  * @returns {import('electron').Tray}
  */
-function createAppTray({ getWindow, onOpen, onQuit }) {
+function createAppTray({ productName, getWindow, onOpen, onQuit }) {
+  const label = String(productName || '').trim() || '应用'
   let icon
   try {
     icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'))
@@ -48,11 +50,11 @@ function createAppTray({ getWindow, onOpen, onQuit }) {
   }
 
   const tray = new Tray(icon)
-  tray.setToolTip('辅导员工作平台 · 已驻留后台，点击打开')
+  tray.setToolTip(`${label} · 已驻留后台，点击打开`)
 
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: '打开辅导员工作平台', click: () => onOpen() },
+      { label: `打开${label}`, click: () => onOpen() },
       { type: 'separator' },
       { label: '退出', click: () => onQuit() }
     ])
