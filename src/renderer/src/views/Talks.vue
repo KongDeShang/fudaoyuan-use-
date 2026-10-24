@@ -291,8 +291,8 @@ import { TALK_WAYS } from '../utils/constants/status'
 import { exportCSV } from '../utils/exportSheets'
 import { buildTalkExport, talkExportSummary } from '../utils/talksExport'
 import { pinyinMatch } from '../utils/pinyin'
-import { logChangeTo } from '../utils/operationLog'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
+import { createMutationService } from '../stores/mutation'
 import { talkStats, isFollowUpOverdue, followUpOverdueDays } from '../utils/talksStats'
 import StatScopeTag from '../components/data-display/StatScopeTag.vue'
 import SearchBox from '../components/input/SearchBox.vue'
@@ -314,6 +314,14 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
+const mutation = store.mutations || createMutationService({
+  getCollection: name => store[name],
+  markDirty: part => store.markDirty?.(part),
+  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+  role: () => 'local',
+  deviceId: () => 'local-browser',
+  onAudit: entry => store.addLog?.(entry)
+})
 const route = useRoute()
 const router = useRouter()
 
@@ -602,19 +610,29 @@ function onBatchSubmit ({ names, ids, values }) {
 function onSubmit(data) {
   if (editingId.value) {
     const idx = store.talks.findIndex(t => t.id === editingId.value)
-    if (idx >= 0) {
-      const prev = { ...store.talks[idx] }
-      Object.assign(store.talks[idx], data, { updatedAt: new Date().toISOString() })
-      logChangeTo(store, { collection: 'talks', action: '编辑', before: prev, after: { ...store.talks[idx] } })
+    if (idx < 0) {
+      ElMessage.error('这条谈话记录已不存在，可能已在别处被删除')
+      return
     }
+    const result = mutation.updateRecord({
+      collection: 'talks',
+      id: editingId.value,
+      patch: { ...data, updatedAt: new Date().toISOString() },
+      expectedRevision: store.talks[idx].revision,
+      reason: 'talks:update'
+    })
+    if (!result.ok) return ElMessage.error(result.conflict?.message || '谈话记录更新失败')
     ElMessage.success('谈话记录已更新')
   } else {
     const created = normalizeTalk({ ...data, id: uid('talk') })
-    store.talks.push(created)
-    logChangeTo(store, { collection: 'talks', action: '添加', after: created })
+    const result = mutation.createRecord({
+      collection: 'talks',
+      record: created,
+      reason: 'talks:create'
+    })
+    if (!result.ok) return ElMessage.error(result.conflict?.message || '谈话记录添加失败')
     ElMessage.success('谈话记录已添加')
   }
-  store.markDirty('talks')
 }
 
 // 草稿 footer 的取消/保存走 EditorModal 暴露的关闭与提交
@@ -624,13 +642,23 @@ function submitEditor() { editorRef.value?.submit?.() }
 async function confirmDelete(talk) {
   const who = talk.studentName || '未关联学生'
   const what = talk.topic || talk.date || '谈话记录'
-  const text = `将删除「${who} · ${what}」。删除后不能从操作日志撤销；需要留档请先导出。`
+  const text = `将删除「${who} · ${what}」。误删可以在「操作日志」里撤销。`
   if (!await confirmDanger(text, '删除谈话记录', { confirmButtonText: '删除' })) return
   const idx = store.talks.findIndex(t => t.id === talk.id)
   if (idx >= 0) {
-    store.talks.splice(idx, 1)
-    logChangeTo(store, { collection: 'talks', action: '删除', before: talk })
-    store.markDirty('talks')
+    const snapshot = (() => {
+      try { return JSON.parse(JSON.stringify(talk)) } catch (_) { return null }
+    })()
+    const result = mutation.deleteRecord({
+      collection: 'talks',
+      id: talk.id,
+      expectedRevision: talk.revision,
+      reason: 'talks:delete',
+      auditExtra: snapshot
+        ? { undoDelete: { collection: 'talks', record: snapshot, index: idx } }
+        : undefined
+    })
+    if (!result.ok) return ElMessage.error(result.conflict?.message || '谈话记录删除失败')
     ElMessage.success('已删除')
   }
 }

@@ -135,15 +135,16 @@ describe('④ 附件没存下就不许硬存记录', () => {
     expect(block).not.toContain('store.policy.push')
   })
 
-  it('先落盘、再写记录（顺序反了就会留下指向空文件的记录）', () => {
+  it('先落盘、再通过 mutation 写记录（顺序反了就会留下指向空文件的记录）', () => {
     const src = read(DIALOG)
-    expect(src.indexOf('addPolicyFile')).toBeLessThan(src.indexOf('store.policy.push'))
+    expect(src.indexOf('addPolicyFile')).toBeLessThan(src.indexOf('mutation.createRecord'))
   })
 
-  it('入库会写操作日志并标脏（不然退出时这批导入不落盘）', () => {
+  it('入库走 mutation，由统一写入层负责审计和标脏', () => {
     const src = read(DIALOG)
-    expect(src).toMatch(/logChangeTo\(store, \{ collection: 'policy'/)
-    expect(src).toMatch(/store\.markDirty\('policy'\)/)
+    expect(src).toContain("collection: 'policy'")
+    expect(src).toContain("auditExtra: { action: '导入' }")
+    expect(src).not.toContain('store.policy.push')
   })
 })
 

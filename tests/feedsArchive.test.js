@@ -112,7 +112,7 @@ describe('归档：政策库里真的多了一条', () => {
     const keys = Object.keys(store.policy[0]).sort()
     expect(keys).toEqual([
       'category', 'content', 'createdAt', 'date', 'docNo', 'effectiveDate', 'id',
-      'issuer', 'notes', 'sourceUrl', 'status', 'summary', 'tags', 'title'
+      'issuer', 'notes', 'revision', 'sourceUrl', 'status', 'summary', 'tags', 'title'
     ].sort())
   })
 

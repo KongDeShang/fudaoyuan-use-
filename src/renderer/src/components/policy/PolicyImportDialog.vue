@@ -166,7 +166,7 @@ import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { uid, today } from '../../utils/dates'
-import { logChangeTo } from '../../utils/operationLog'
+import { createMutationService } from '../../stores/mutation'
 import { readableIpcError } from '../../utils/ipcError'
 import { addPolicyFile } from '../../utils/ebridge'
 import { parseDocumentFile, unsupportedNote } from '../../utils/docParser'
@@ -178,6 +178,14 @@ import {
 const emit = defineEmits(['saved', 'close'])
 
 const store = useAppStore()
+const mutation = store.mutations || createMutationService({
+  getCollection: name => store[name],
+  markDirty: part => store.markDirty?.(part),
+  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+  role: () => 'local',
+  deviceId: () => 'local-browser',
+  onAudit: entry => store.addLog?.(entry)
+})
 const visible = ref(false)
 const fileInput = ref(null)
 const formRef = ref(null)
@@ -370,11 +378,18 @@ async function onSave() {
       parsed,
       createdAt: today()
     }
-    store.policy.push(record)
-    logChangeTo(store, { collection: 'policy', action: '导入', after: record })
-    store.markDirty('policy')
-    ElMessage.success(`已入库：${record.title}`)
-    emit('saved', record)
+    const result = mutation.createRecord({
+      collection: 'policy',
+      record,
+      reason: 'policy:import',
+      auditExtra: { action: '导入' }
+    })
+    if (!result.ok) {
+      ElMessage.error(result.conflict?.message || '政策入库失败')
+      return
+    }
+    ElMessage.success(`已入库：${result.record.title}`)
+    emit('saved', result.record)
     visible.value = false
   } catch (err) {
     ElMessage.error('保存失败：' + readableIpcError(err))
