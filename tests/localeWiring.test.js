@@ -51,21 +51,21 @@ const FILES = walk(SRC).map((f) => ({
 describe('EP 语言包：zhCn 真的交给了 Element Plus', () => {
   it('语言包取自 element-plus 自带的那一份，不是自己手写的', () => {
     const hit = FILES.filter((f) => /from\s+['"]element-plus\/es\/locale\/lang\/zh-cn['"]/.test(f.text))
-    expect(hit.map((f) => f.rel)).toEqual(['src/renderer/src/main.js'])
+    expect(hit.map((f) => f.rel)).toEqual(['src/renderer/src/app/bootstrap.js'])
   })
 
   it('它被**传给** EP（`locale: zhCn`），而不只是 import 进来放着', () => {
-    const main = FILES.find((f) => f.rel === 'src/renderer/src/main.js')
+    const main = FILES.find((f) => f.rel === 'src/renderer/src/app/bootstrap.js')
     expect(main).toBeTruthy()
     expect(main.text).toMatch(/locale:\s*zhCn/)
   })
 
   it('交给 EP 的这一层必须是**根**（服务类组件挂在 body 上，只看根那一份）', () => {
-    const main = FILES.find((f) => f.rel === 'src/renderer/src/main.js')
+    const main = FILES.find((f) => f.rel === 'src/renderer/src/app/bootstrap.js')
     // ElConfigProvider 包在 App 外面：树内组件靠 provide，ElMessage/ElMessageBox
     // 这类挂在 body 上的服务靠 EP 模块级那份全局 config（第一个挂载的 provider
     // 就是它）。包在某个视图里 = 换个页面又变回英文。
-    expect(main.text).toMatch(/h\(ElConfigProvider,\s*\{\s*locale:\s*zhCn\s*\},\s*\{\s*default:\s*\(\)\s*=>\s*h\(App\)\s*\}\s*\)/)
+    expect(main.text).toMatch(/h\(ElConfigProvider,\s*\{\s*locale:\s*zhCn\s*\},\s*\{\s*default:\s*\(\)\s*=>\s*h\(RootComponent\)\s*\}\s*\)/)
     expect(main.text).toMatch(/createApp\(Root\)/)
   })
 

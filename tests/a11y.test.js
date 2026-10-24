@@ -234,8 +234,8 @@ describe('源码守卫：可点击的非按钮元素都挂了 v-activate', () =>
     expect(misses).toEqual([])
   })
 
-  it('指令确实在 main.js 里全局注册了（漏注册 = 所有 v-activate 静默失效）', () => {
-    const main = readFileSync(join(RENDERER_SRC, 'main.js'), 'utf8')
-    expect(main).toMatch(/app\.directive\(\s*'activate'/)
+  it('共享启动层确实全局注册了 v-activate（漏注册 = 所有 v-activate 静默失效）', () => {
+    const bootstrap = readFileSync(join(RENDERER_SRC, 'app/bootstrap.js'), 'utf8')
+    expect(bootstrap).toMatch(/app\.directive\(\s*'activate'/)
   })
 })

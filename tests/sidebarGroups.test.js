@@ -118,12 +118,12 @@ describe('D4 · 政策与信息 独立成组', () => {
     }
   })
 
-  it('main.js 引的域与注册上的域一一对应（漏一个 = 菜单少一项，且不报错）', () => {
-    const main = readFileSync(
-      new URL('../src/renderer/src/main.js', import.meta.url),
+  it('共享域注册清单与注册上的域一一对应（漏一个 = 菜单少一项，且不报错）', () => {
+    const registrySource = readFileSync(
+      new URL('../src/renderer/src/registerDomains.js', import.meta.url),
       'utf8'
     )
-    const declared = [...main.matchAll(/import '\.\/domains\/([\w-]+)\/domain'/g)].map(m => m[1])
+    const declared = [...registrySource.matchAll(/import '\.\/domains\/([\w-]+)\/domain'/g)].map(m => m[1])
     expect(declared.length).toBeGreaterThan(20)
     const registered = getDomains().map(d => d.id)
     expect([...registered].sort()).toEqual([...declared].sort())

@@ -52,7 +52,7 @@ describe('资料库真的有入口了', () => {
     expect(domain).toContain("path: '/docs'")
     expect(domain).toContain('views/Docs.vue')
     // 域是靠 side-effect import 生效的 —— 少这一行，页面存在但菜单里没有
-    expect(read('src/renderer/src/main.js')).toContain("import './domains/docs/domain'")
+    expect(read('src/renderer/src/registerDomains.js')).toContain("import './domains/docs/domain'")
   })
 })
 

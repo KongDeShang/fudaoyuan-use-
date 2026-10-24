@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="本地班干部工作平台 · 单班协作 · 数据仅存本机">
+  <meta name="application-name" content="本地班干部工作平台">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>本地班干部工作平台</title>
+  <script src="/theme-init.js"></script>
+  <style>
+    .boot-splash {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      background: #ffffff;
+      color: #142033;
+      font-family: system-ui, sans-serif;
+    }
+    .boot-splash__title { font-size: 18px; font-weight: 600; }
+    .boot-splash__hint { margin-top: 8px; color: #667085; font-size: 13px; }
+    html.dark .boot-splash { background: #111722; color: #f1f5f9; }
+    html.dark .boot-splash__hint { color: #a7b4c5; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="boot-splash">
+      <div>
+        <div class="boot-splash__title">本地班干部工作平台</div>
+        <div class="boot-splash__hint">正在打开单班工作区…</div>
+      </div>
+    </div>
+  </div>
+  <script src="/splash-hint.js"></script>
+  <script type="module" src="/src/entries/cadre.js"></script>
+</body>
+</html>
