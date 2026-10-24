@@ -7,7 +7,7 @@ import { removeUnusedCustomFields } from '../utils/studentCustomFields'
  * 撤销删除 / 撤销导入 / 操作日志（T2-B5 part 4）。
  * 注入 refs、DATA_REFS、markDirty、canonicalPart，不反向依赖 appStore。
  */
-export function createActions({ logs, settings, students, dataRefs, canonicalPart, markDirty }) {
+export function createActions({ logs, settings, students, dataRefs, canonicalPart, markDirty, getMutations }) {
   /**
    * 撤销一次删除（B9）：把日志里存着的那条记录原样放回去。
    *
@@ -31,6 +31,25 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
     if (!u || !u.collection || !u.record) {
       return { ok: false, reason: '这条日志里没有可恢复的记录' }
     }
+    const mutations = typeof getMutations === 'function' ? getMutations() : null
+    if (mutations && u.versionId) {
+      const result = mutations.restoreRecord({
+        collection: u.collection,
+        id: u.record.id,
+        versionId: u.versionId,
+        reason: '撤销删除'
+      })
+      if (result.ok) {
+        log.restoredAt = new Date().toISOString()
+        markDirty('logs')
+        return { ok: true }
+      }
+      // 应用重启后内存中的 mutation 回收站已消失；日志里的快照仍然可恢复，
+      // 所以只有“回收站找不到”才回退旧路径，其它冲突必须如实返回。
+      if (!result.conflict || result.conflict.code !== 'recycle-record-not-found') {
+        return { ok: false, reason: result.conflict?.message || '恢复失败' }
+      }
+    }
     const target = dataRefs[canonicalPart(u.collection)]
     if (!target || !Array.isArray(target.value)) {
       return { ok: false, reason: `找不到数据集合 ${u.collection}，无法恢复` }
@@ -42,7 +61,10 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
     const at = Number.isInteger(u.index)
       ? Math.min(Math.max(u.index, 0), target.value.length)
       : target.value.length
-    target.value.splice(at, 0, u.record)
+    const restored = u.record.revision
+      ? { ...u.record, revision: Number(u.record.revision) + 1 }
+      : u.record
+    target.value.splice(at, 0, restored)
     markDirty(canonicalPart(u.collection))
     // 在这条删除日志上盖个戳：日志页据此把「撤销删除」换成「已撤销」。
     // 不盖的话按钮会一直在，再点一次只会得到一句"这条记录已经在列表里了" ——

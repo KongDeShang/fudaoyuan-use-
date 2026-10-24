@@ -9,8 +9,9 @@
 import { ref, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import { uid, today } from './dates'
-import { logChangeTo, describeTarget } from './operationLog'
+import { describeTarget } from './operationLog'
 import { confirmDanger } from './confirmDanger'
+import { createMutationService } from '../stores/mutation'
 
 /**
  * 列表页的「增 / 改 / 删」样板。
@@ -71,6 +72,14 @@ export function useCrud(store, {
 
   const makeDefaults = () => (typeof defaults === 'function' ? defaults() : { ...defaults })
   const list = () => store[collection] || []
+  const mutation = store.mutations || createMutationService({
+    getCollection: name => store[name],
+    markDirty: part => store.markDirty?.(part),
+    actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+    role: () => 'local',
+    deviceId: () => 'local-browser',
+    onAudit: entry => store.addLog?.(entry)
+  })
 
   const formData = reactive(makeDefaults())
 
@@ -131,25 +140,6 @@ export function useCrud(store, {
    * 各有语义，一刀切会动到不该动的地方。学生档案走 mapCreate →
    * normalizeStudent，那边本来就 trim，这里再过一遍是幂等的。
    */
-  /**
-   * 记一条操作日志。
-   *
-   * 为什么写在这里、而不是让 26 个视图各自调一次：日志页从上线起就写着
-   * 「操作会自动记录」，而**一个视图都没写过** —— 手动增删改一百条记录，
-   * 日志页一条都不显示。放在 useCrud 这一处，"自动记录"才真的自动。
-   */
-  /**
-   * ⚠️ 参数形状必须写成**可选**：不写 JSDoc 时 TS 把这四个都当成必填，
-   * 于是 `logChange({ action, after })` 这种只给一半的调用会报
-   * 「缺少 before / extra」—— 而它们在"新增"与"删除"两条路上本来就各缺一些。
-   * @param {{action?:string, before?:object, after?:object, extra?:object}} entry
-   *   （不能写成 `[entry]`：**解构参数在函数声明里不能是可选的**（TS2463）。
-   *   属性都是可选的，那才是这条注释要解决的问题。）
-   */
-  function logChange({ action, before, after, extra }) {
-    logChangeTo(store, { collection, action, before, after, extra })
-  }
-
   function trimStrings(data) {
     const out = {}
     for (const [key, value] of Object.entries(data)) {
@@ -179,21 +169,33 @@ export function useCrud(store, {
       // 规范化函数按它自己的字段表砍掉（砍掉的话编辑就再也不写 updatedAt 了）。
       const shaped = mapUpdate ? mapUpdate({ ...data }, record) : data
       const patch = touch ? { ...shaped, updatedAt: new Date().toISOString() } : shaped
-      Object.assign(record, patch)
-      // after 在级联回调**之前**取：onAfterUpdate 会改 record（改名级联），
-      // 但那属于"这次编辑的连带效果"，日志要记的是用户在弹窗里改了什么。
-      const after = { ...record }
-      onAfterUpdate?.(record, prev)
-      logChange({ action: '编辑', before: prev, after })
+      const result = mutation.updateRecord({
+        collection,
+        id: record.id,
+        patch,
+        expectedRevision: record.revision,
+        reason: 'useCrud:edit'
+      })
+      if (!result.ok) {
+        ElMessage.error(result.conflict?.message || '更新失败')
+        return
+      }
+      onAfterUpdate?.(result.record, prev)
       ElMessage.success(messages.updated || '已更新')
     } else {
       const draft = { ...data, id: uid(idPrefix) }
       const created = mapCreate ? mapCreate(draft) : { ...draft, createdAt: today() }
-      store[collection].push(created)
-      logChange({ action: '添加', after: created })
+      const result = mutation.createRecord({
+        collection,
+        record: created,
+        reason: 'useCrud:create'
+      })
+      if (!result.ok) {
+        ElMessage.error(result.conflict?.message || '添加失败')
+        return
+      }
       ElMessage.success(messages.added || '已添加')
     }
-    store.markDirty(collection)
   }
 
   /** 这条记录在确认框里叫什么（「3号楼 202」）。推不出来就返回空串，不编。 */
@@ -266,13 +268,19 @@ export function useCrud(store, {
       }
     })()
     const who = nameOf(record)
-    store[collection].splice(idx, 1)
-    logChange({
-      action: '删除',
-      before: record,
-      extra: snapshot ? { undoDelete: { collection, record: snapshot, index: idx } } : undefined
+    const result = mutation.deleteRecord({
+      collection,
+      id: record.id,
+      expectedRevision: record.revision,
+      reason: 'useCrud:delete',
+      auditExtra: snapshot
+        ? { undoDelete: { collection, record: snapshot, index: idx } }
+        : undefined
     })
-    store.markDirty(collection)
+    if (!result.ok) {
+      ElMessage.error(result.conflict?.message || '删除失败')
+      return
+    }
     // 提示里带上名字：连删几条时，光看「已删除」不知道刚删掉的是哪一条。
     ElMessage.success(messages.deleted || `已删除${who ? `「${who}」` : ''}，可在「操作日志」里撤销`)
     try {

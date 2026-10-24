@@ -15,6 +15,8 @@ import { createSystemSlice } from './slices/system'
 import { createSnapshot } from './snapshot'
 import { createLifecycle } from './lifecycle'
 import { createActions } from './actions'
+import { createMutationService } from './mutation'
+import { useTierStore } from '../features/tierStore'
 
 let persistenceRef = null
 
@@ -75,8 +77,27 @@ export const useAppStore = defineStore('app', () => {
 
   const DATA_REFS = SNAPSHOT_REFS
 
+  let mutations = null
   const { restoreDeleted, restoreImport, restoreMerge, restoreBatchDelete, addLog } = createActions({
-    logs, settings, students, dataRefs: DATA_REFS, canonicalPart, markDirty
+    logs,
+    settings,
+    students,
+    dataRefs: DATA_REFS,
+    canonicalPart,
+    markDirty,
+    getMutations: () => mutations
+  })
+  const tierStore = useTierStore()
+  mutations = createMutationService({
+    getCollection(name) {
+      const target = DATA_REFS[canonicalPart(name)]
+      return target && Array.isArray(target.value) ? target.value : undefined
+    },
+    markDirty,
+    actor: () => settings.value?.userName || settings.value?.counselor || '本机用户',
+    role: () => (typeof __APP_EDITION__ === 'string' ? __APP_EDITION__ : 'counselor'),
+    deviceId: () => tierStore.trialInfo?.deviceId || 'local-browser',
+    onAudit: entry => addLog(entry)
   })
 
   return {
@@ -102,7 +123,7 @@ export const useAppStore = defineStore('app', () => {
     studentNames,
     // 方法
     markDirty, flushNow, saveNow, initStore, retryMigration,
-    getSnapshot, restoreFromSnapshot, addLog, restoreDeleted, restoreImport, restoreMerge, restoreBatchDelete, destroyStorage,
+    getSnapshot, restoreFromSnapshot, addLog, mutations, restoreDeleted, restoreImport, restoreMerge, restoreBatchDelete, destroyStorage,
 
     studentLabel: studentSlice.studentLabel,
     studentByName: studentSlice.studentByName,

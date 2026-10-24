@@ -12,7 +12,8 @@ import { buildLogEntry } from '../utils/operationLog'
  *   patch?: BusinessRecord,
  *   expectedRevision?: number,
  *   versionId?: string,
- *   reason?: string
+ *   reason?: string,
+ *   auditExtra?: Record<string, any>
  * }} MutationInput
  * @typedef {{
  *   ok: boolean,
@@ -157,13 +158,14 @@ function sameScalar(a, b) {
  * @param {{
  *   getCollection: (name:string) => any[]|undefined,
  *   markDirty?: (name:string) => void,
- *   actor?: string,
- *   role?: string,
- *   deviceId?: string,
+ *   actor?: string|(()=>string),
+ *   role?: string|(()=>string),
+ *   deviceId?: string|(()=>string),
  *   now?: () => Date|string|number,
  *   createOperationId?: () => string,
  *   createVersionId?: (operationId:string) => string,
- *   sensitiveFieldPattern?: RegExp
+ *   sensitiveFieldPattern?: RegExp,
+ *   onAudit?: (entry:AuditEntry) => void
  * }} options
  */
 export function createMutationService(options) {
@@ -173,9 +175,13 @@ export function createMutationService(options) {
 
   const getCollection = options.getCollection
   const markDirty = typeof options.markDirty === 'function' ? options.markDirty : () => {}
-  const actor = String(options.actor || '本机用户')
-  const role = String(options.role || 'local')
-  const deviceId = String(options.deviceId || 'local-device')
+  const resolve = (/** @type {any} */ value, /** @type {string} */ fallback) => {
+    const resolved = typeof value === 'function' ? value() : value
+    return String(resolved || fallback)
+  }
+  const actorOf = () => resolve(options.actor, '本机用户')
+  const roleOf = () => resolve(options.role, 'local')
+  const deviceIdOf = () => resolve(options.deviceId, 'local-device')
   const now = typeof options.now === 'function' ? options.now : () => new Date()
   const createOperationId = typeof options.createOperationId === 'function'
     ? options.createOperationId
@@ -186,6 +192,7 @@ export function createMutationService(options) {
   const sensitivePattern = options.sensitiveFieldPattern instanceof RegExp
     ? options.sensitiveFieldPattern
     : DEFAULT_SENSITIVE_FIELD_PATTERN
+  const onAudit = typeof options.onAudit === 'function' ? options.onAudit : null
 
   /** @type {AuditEntry[]} */
   const audit = []
@@ -239,9 +246,9 @@ export function createMutationService(options) {
       operationId,
       collection,
       recordId,
-      actor,
-      role,
-      deviceId,
+      actor: actorOf(),
+      role: roleOf(),
+      deviceId: deviceIdOf(),
       timestamp: nowIso(),
       revision,
       syncStatus: 'pending',
@@ -289,7 +296,8 @@ export function createMutationService(options) {
       recordId: id,
       revision: 1,
       after: record,
-      reason: input.reason
+      reason: input.reason,
+      extra: input.auditExtra
     })
     return {
       result: { ok: true, record, operationId, revision: 1, changed: true, conflict: null },
@@ -359,7 +367,8 @@ export function createMutationService(options) {
       revision: nextRevision,
       before,
       after,
-      reason: input.reason
+      reason: input.reason,
+      extra: input.auditExtra
     })
     return {
       result: {
@@ -412,6 +421,16 @@ export function createMutationService(options) {
       operationId
     }
     recycleBin.push(tombstone)
+    const auditExtra = input.auditExtra && typeof input.auditExtra === 'object'
+      ? clone(input.auditExtra)
+      : {}
+    if (auditExtra.undoDelete && typeof auditExtra.undoDelete === 'object') {
+      auditExtra.undoDelete = {
+        ...auditExtra.undoDelete,
+        versionId,
+        record: { ...(auditExtra.undoDelete.record || snapshot), revision: nextRevision }
+      }
+    }
     const auditEntry = buildAudit({
       operationId,
       collection,
@@ -420,7 +439,7 @@ export function createMutationService(options) {
       revision: nextRevision,
       before: snapshot,
       reason: input.reason,
-      extra: { versionId }
+      extra: { ...auditExtra, versionId }
     })
     return {
       result: {
@@ -474,7 +493,7 @@ export function createMutationService(options) {
       revision: restored.revision,
       after: restored,
       reason: input.reason,
-      extra: { versionId: tombstone.versionId }
+      extra: { ...(input.auditExtra || {}), versionId: tombstone.versionId }
     })
     return {
       result: {
@@ -509,9 +528,22 @@ export function createMutationService(options) {
   /** @param {ExecutionStep} step @returns {MutationResult} */
   function commit(step) {
     if (!step.result) return step.failure || failure('mutation-failed', '写入没有返回结果')
-    if (step.audit) audit.push(step.audit)
+    if (step.audit) {
+      audit.push(step.audit)
+      notifyAudit(step.audit)
+    }
     if (step.touched) markDirty(step.touched)
     return step.result
+  }
+
+  /** @param {AuditEntry} entry */
+  function notifyAudit(entry) {
+    if (!onAudit) return
+    try {
+      onAudit(clone(entry))
+    } catch (error) {
+      console.error('[mutation] 审计回调失败', error)
+    }
   }
 
   /** @param {MutationInput} input @returns {MutationResult} */
@@ -574,7 +606,9 @@ export function createMutationService(options) {
     }
     for (const step of completed) {
       if (step.audit) {
-        audit.push({ ...step.audit, reason: String(options.reason || step.audit.reason || '') })
+        const entry = { ...step.audit, reason: String(options.reason || step.audit.reason || '') }
+        audit.push(entry)
+        notifyAudit(entry)
       }
     }
     for (const collection of touched) markDirty(collection)
