@@ -10,6 +10,8 @@
     title="导入政策文件"
     width="720px"
     :close-on-click-modal="false"
+    :close-on-press-escape="!saving"
+    :show-close="!saving"
     destroy-on-close
     @close="$emit('close')"
   >
@@ -155,7 +157,7 @@
     </div>
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
+      <el-button :disabled="saving" @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="onSave">保存入库</el-button>
     </template>
   </el-dialog>
@@ -163,12 +165,13 @@
 
 <script setup>
 import { ref, reactive, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { uid, today } from '../../utils/dates'
 import { getMutationService } from '../../stores/mutation'
 import { readableIpcError } from '../../utils/ipcError'
 import { addPolicyFile } from '../../utils/ebridge'
+import { createImportRecoveryPoint } from '../../utils/importRecovery'
 import { parseDocumentFile, unsupportedNote } from '../../utils/docParser'
 import {
   POLICY_CATEGORIES, POLICY_STATUSES, MAX_ATTACH_MB,
@@ -313,6 +316,31 @@ function clearFile() {
   resetParse()
 }
 
+async function requestImportRecovery() {
+  const recovery = await createImportRecoveryPoint(store)
+  if (recovery.ok) return recovery
+  if (!recovery.browser) {
+    await ElMessageBox.alert(
+      `政策入库已中止，现有数据没有改变。自动备份失败：${recovery.error || '未知原因'}。`
+      + '请先到「设置 → 安全与数据」检查备份目录和磁盘空间，再重新导入。',
+      '未能创建导入前恢复点',
+      { type: 'error', confirmButtonText: '知道了' }
+    ).catch(() => {})
+    return null
+  }
+  try {
+    await ElMessageBox.confirm(
+      '浏览器预览模式不能自动创建本机恢复点。正式使用时请用桌面版导入；'
+      + '如果只是预览界面，可以继续，但这次入库无法从恢复点整体找回。',
+      '没有自动恢复点',
+      { type: 'warning', confirmButtonText: '仅在预览中继续', cancelButtonText: '取消入库' }
+    )
+  } catch (_) {
+    return null
+  }
+  return { ...recovery, accepted: true }
+}
+
 /**
  * 入库。
  *
@@ -322,6 +350,7 @@ function clearFile() {
  * 而界面不会撒谎。
  */
 async function onSave() {
+  if (saving.value) return
   if (!formRef.value) return
   try {
     await formRef.value.validate()
@@ -330,6 +359,8 @@ async function onSave() {
   }
   saving.value = true
   try {
+    const recovery = await requestImportRecovery()
+    if (!recovery) return
     let attached = null
     if (file.value) {
       const buf = await file.value.arrayBuffer()
@@ -381,7 +412,10 @@ async function onSave() {
       ElMessage.error(result.conflict?.message || '政策入库失败')
       return
     }
-    ElMessage.success(`已入库：${result.record.title}`)
+    ElMessage.success(
+      `已入库：${result.record.title}`
+      + (recovery.ok ? '（已在导入前自动备份）' : '（浏览器预览模式，无自动恢复点）')
+    )
     emit('saved', result.record)
     visible.value = false
   } catch (err) {

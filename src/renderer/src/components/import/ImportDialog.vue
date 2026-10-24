@@ -15,6 +15,8 @@
       width="620px"
       class="import-dialog"
       :close-on-click-modal="false"
+      :close-on-press-escape="!importing"
+      :show-close="!importing"
       @update:model-value="v => emit('update:modelValue', v)"
       @closed="reset"
     >
@@ -261,6 +263,12 @@
         <p class="imp-done">
           导入完成：新增 {{ result.added }} 条、更新 {{ result.updated }} 条<template v-if="result.skipped">，跳过 {{ result.skipped }} 行</template>。
         </p>
+        <p v-if="importRecovery?.ok" class="imp-hint">
+          导入前恢复点：{{ importRecovery.path || importRecovery.dir }}
+        </p>
+        <p v-else-if="importRecovery?.browser && importRecovery.accepted" class="imp-warn">
+          浏览器预览模式没有自动恢复点。正式使用请在桌面版完成导入。
+        </p>
         <p v-if="result.skipped && result.skippedRows" class="imp-warn">
           跳过的 {{ result.skipped }} 行没有入库。按「上一步」能看到每一行的原因，
           关掉对话框后也可以在操作日志里找到这次导入。
@@ -299,9 +307,9 @@
           <el-button @click="close">{{ step === 'result' ? '完成' : '取消' }}</el-button>
         </template>
         <template v-else>
-          <el-button @click="back">上一步</el-button>
+          <el-button :disabled="importing" @click="back">上一步</el-button>
           <el-button v-if="step === 'map'" type="primary" :disabled="missingRequired.length > 0" @click="goPreview">下一步</el-button>
-          <el-button v-else type="primary" :disabled="!canImport" @click="doImport">
+          <el-button v-else type="primary" :loading="importing" :disabled="!canImport" @click="doImport">
             确认导入 {{ preview.added + preview.updated }} 条
           </el-button>
         </template>
@@ -389,6 +397,7 @@ import { mergeRows } from '../../utils/importRows'
 import { analyzeStudentImportConflicts, resolveConflictRows } from '../../utils/studentImport'
 import { logChangeTo } from '../../utils/operationLog'
 import { getMutationService } from '../../stores/mutation'
+import { createImportRecoveryPoint } from '../../utils/importRecovery'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
 import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
 import {
@@ -466,6 +475,8 @@ const columns = reactive([])
 const result = ref({ added: 0, updated: 0, skipped: 0, skippedRows: [] })
 const logId = ref('')
 const conflictChoices = reactive({})
+const importing = ref(false)
+const importRecovery = ref(null)
 
 function scopeOptionsOf(f) {
   return optionsByKey.value[f.key] || []
@@ -703,7 +714,7 @@ const emptyHintText = computed(() => sheet.value?.emptyHint
 /** 预演那句"会发生什么"：有范围的表要说清覆盖的是哪一块 */
 const coverageText = computed(() => {
   const willWrite = preview.value.added + preview.value.updated
-  const tail = '确认后会记一条「导入」日志，导错了可以在操作日志里整体撤销。'
+  const tail = '确认后会先自动备份当前数据，再记一条「导入」日志；导错了可以在操作日志里整体撤销。'
   if (!scopeFields.value.length) return `共 ${totalRows.value} 行。${tail}`
   // 末句不再写死「空着的格子不会导入，也不会删掉已有的课」—— 那是课表的说法。
   // 范围管的是"能覆盖谁"：范围外的记录根本不参与认人，对每张有范围的表都成立。
@@ -725,6 +736,7 @@ function reset() {
   columns.splice(0, columns.length)
   result.value = { added: 0, updated: 0, skipped: 0, skippedRows: [] }
   logId.value = ''
+  importRecovery.value = null
   newFields.open = false
   newFields.rows = []
   newFields.stagedSettings = null
@@ -939,6 +951,49 @@ function target() {
 }
 
 async function doImport() {
+  if (importing.value) return
+  importing.value = true
+  try {
+    return await runImport()
+  } finally {
+    importing.value = false
+  }
+}
+
+/**
+ * 写库前必须拿到桌面版的恢复点。浏览器预览没有这条能力，只能明确降级并让
+ * 用户二次确认；桌面版失败则原地中止，现有数据一条都不动。
+ */
+async function ensureImportRecovery() {
+  const recovery = await createImportRecoveryPoint(store)
+  if (recovery.ok) {
+    importRecovery.value = recovery
+    return true
+  }
+  if (!recovery.browser) {
+    await ElMessageBox.alert(
+      `导入已中止，现有数据没有改变。自动备份失败：${recovery.error || '未知原因'}。`
+      + '请先到「设置 → 安全与数据」检查备份目录和磁盘空间，再重新导入。',
+      '未能创建导入前恢复点',
+      { type: 'error', confirmButtonText: '知道了' }
+    ).catch(() => {})
+    return false
+  }
+  try {
+    await ElMessageBox.confirm(
+      '浏览器预览模式不能自动创建本机恢复点。正式使用时请用桌面版导入；'
+      + '如果只是预览界面，可以继续，但这次导入无法从恢复点整体找回。',
+      '没有自动恢复点',
+      { type: 'warning', confirmButtonText: '仅在预览中继续', cancelButtonText: '取消导入' }
+    )
+  } catch (_) {
+    return false
+  }
+  importRecovery.value = { ...recovery, accepted: true }
+  return true
+}
+
+async function runImport() {
   const resolvedRows = resolved.value
   const rawRows = resolvedRows.rows.map((row, i) => ({ ...row, __line: resolvedRows.lines[i] }))
   const prepared = typeof sheet.value?.prepare === 'function'
@@ -962,6 +1017,7 @@ async function doImport() {
       return
     }
   }
+  if (!await ensureImportRecovery()) return
   // journal:true → 这次导入的台账（新增了哪些 id、覆盖了哪些记录的原样）。撤销靠它；
   // 没它就只能"再导一份对的"，新增的那些还留在库里。
   const stat = mergeRows(target(), prepared.rows.map(({ __line, ...row }) => row), {
@@ -1099,6 +1155,7 @@ function undo() {
   font-size: var(--fs-xs);
   color: var(--text-mute);
   line-height: var(--lh-body);
+  overflow-wrap: anywhere;
 }
 .imp-next {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
