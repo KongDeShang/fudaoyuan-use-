@@ -19,6 +19,7 @@
         <el-button size="small" @click="importOpen = true">
           <el-icon><Upload /></el-icon> 导入
         </el-button>
+        <el-button size="small" @click="exportCurrentCsv">导出</el-button>
         <el-button link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
         <el-button type="primary" @click="viewTab === 'competitions' ? openAddComp() : viewTab === 'awards' ? openAddAward() : openAddWork()">
           <el-icon><Plus /></el-icon> {{ viewTab === 'competitions' ? '新增赛事' : viewTab === 'awards' ? '新增获奖' : '新增成果' }}
@@ -312,6 +313,7 @@ import ImportDialog from '../components/import/ImportDialog.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
+import { exportCSV } from '../utils/exportSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
 
@@ -330,6 +332,25 @@ const importCollection = computed(() => (
 const importSheet = computed(() => DATA_SHEETS[importCollection.value] || null)
 function downloadImportTemplate() {
   if (importSheet.value && downloadSheetTemplate(importSheet.value)) ElMessage.success('模板已下载')
+}
+
+/** 当前页签导出：获奖/成果额外带上队友备注。 */
+function exportCurrentCsv() {
+  const sheet = importSheet.value
+  if (!sheet) return
+  const records = viewTab.value === 'competitions'
+    ? store.comp
+    : viewTab.value === 'awards' ? scopedAwards.value : scopedWorks.value
+  const extra = viewTab.value === 'awards' || viewTab.value === 'works'
+    ? [{ key: 'teammates', label: '队友备注' }]
+    : []
+  const fields = [...(sheet.export || []), ...extra]
+  exportCSV(
+    sheet.label,
+    fields.map(f => f.label),
+    (records || []).map(r => fields.map(f => r[f.key] ?? ''))
+  )
+  ElMessage.success(`已导出 ${records.length} 条${sheet.label}`)
 }
 
 // ===== 赛事详情（批次七 · 7F）=====

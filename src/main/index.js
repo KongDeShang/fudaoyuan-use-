@@ -330,7 +330,8 @@ function registerIpc() {
   registerAttachmentsIpc({
     ipcMain,
     assertTrusted,
-    userDataDir: () => app.getPath('userData')
+    userDataDir: () => app.getPath('userData'),
+    dialog
   })
 
   // 政策文件库的附件（批次七 · 7A）。与资料库**刻意分目录**：

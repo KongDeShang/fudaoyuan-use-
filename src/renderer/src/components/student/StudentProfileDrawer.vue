@@ -81,6 +81,7 @@
                 <el-dropdown-item command="md">导出 Markdown</el-dropdown-item>
                 <el-dropdown-item command="json">导出 JSON</el-dropdown-item>
                 <el-dropdown-item command="all">导出全部（MD + JSON）</el-dropdown-item>
+                <el-dropdown-item command="materials" divided>导出材料包（含附件）</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -729,6 +730,7 @@ import { isFloatingLayer } from '../../utils/floatingLayer'
 import { uid, today, semesterWeekInfo } from '../../utils/dates'
 import { termOf, currentTermOf } from '../../utils/term'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
+import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
 // 演示模式脱敏（第 6 期）：导出是「离开界面」的路径之一，必须与屏幕上同一套打码
 import { demoModeOn, maskNameForDemo } from '../../utils/demoMask'
 import { isPassing, isExcellent } from '../../utils/scoreStats'
@@ -868,6 +870,36 @@ function onExportCommand(cmd) {
   // 演示模式下**文件名也要打码**：它会留在下载记录与屏幕共享的标题栏里。
   const raw = demo ? maskNameForDemo(student.value.name) : (student.value.name || student.value.studentNo)
   const name = safeFilename(raw)
+  if (cmd === 'materials') {
+    const records = profile.value?.records || {}
+    const owners = []
+    const add = (ownerType, list) => {
+      for (const r of Array.isArray(list) ? list : []) {
+        if (r && r.id && r.subjectType !== 'class') owners.push({ ownerType, ownerId: r.id })
+      }
+    }
+    add('honor', records.honor)
+    add('finance', records.finance)
+    add('comp.award', records.compAwards)
+    add('comp.work', records.compWorks)
+    add('party', records.party)
+    const entries = packageEntriesForOwners(store, owners)
+    exportMaterialsPackage({
+      fileName: `${name}-材料包.zip`,
+      entries,
+      summary: {
+        type: 'studentMaterials',
+        student: {
+          name: demo ? maskNameForDemo(student.value.name) : student.value.name,
+          studentNo: student.value.studentNo,
+          className: student.value.class
+        },
+        records: owners.length,
+        note: '一人一档材料包：只包含个人记录当前挂载的附件，不包含班级评议照片。'
+      }
+    })
+    return
+  }
   if (cmd === 'md') downloadFile(`${name}-档案.md`, buildStudentMarkdown(student.value, profile.value, { demo }), 'text/markdown')
   else if (cmd === 'json') downloadFile(`${name}-档案.json`, buildStudentJson(student.value, profile.value, { demo }), 'application/json')
   else exportStudentArchive(student.value, profile.value, { demo })

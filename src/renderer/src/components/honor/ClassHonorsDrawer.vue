@@ -39,7 +39,10 @@
         <div v-if="isNew || editingId" class="ch-form">
           <div class="ch-form__head">
             <strong>{{ isNew ? '新增班级荣誉' : '编辑班级荣誉' }}</strong>
-            <el-button v-if="!isNew" link size="small" type="danger" @click="removeHonor">删除荣誉</el-button>
+            <div class="ch-head-actions">
+              <el-button v-if="!isNew" link size="small" @click="exportHonor">导出荣誉包</el-button>
+              <el-button v-if="!isNew" link size="small" type="danger" @click="removeHonor">删除荣誉</el-button>
+            </div>
           </div>
           <el-form label-width="82px" label-position="right">
             <el-form-item label="班级">
@@ -96,6 +99,7 @@ import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
 import { missingCategories } from '../../utils/attachments/policy'
+import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
 
 defineProps({ modelValue: { type: Boolean, default: false } })
@@ -217,6 +221,26 @@ async function removeHonor() {
   cancelEdit()
   ElMessage.success('班级荣誉已删除')
 }
+
+async function exportHonor() {
+  const current = store.honor.find(r => r && r.id === editingId.value)
+  if (!current) return
+  await exportMaterialsPackage({
+    fileName: `${current.className || '班级'} ${current.title || '班级荣誉'}-荣誉包.zip`,
+    entries: packageEntriesForOwners(store, [{ ownerType: 'honor', ownerId: current.id }]),
+    summary: {
+      type: 'classHonor',
+      className: current.className,
+      title: current.title,
+      honorType: current.type,
+      level: current.level,
+      date: current.date,
+      term: current.term,
+      issuer: current.issuer,
+      notes: current.notes || ''
+    }
+  })
+}
 </script>
 
 <style scoped>
@@ -234,6 +258,7 @@ async function removeHonor() {
 .ch-card__meta { font-size: 11px; color: var(--text-3); }
 .ch-form { min-width: 0; }
 .ch-form__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.ch-head-actions { display: flex; align-items: center; gap: 4px; }
 .ch-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 700px) {
   .ch-layout { grid-template-columns: 1fr; }

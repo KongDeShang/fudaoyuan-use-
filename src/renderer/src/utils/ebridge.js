@@ -337,6 +337,11 @@ export async function purgeAttachmentFile(payload) {
   return await window.electronAPI.attachments.purgeFile(payload)
 }
 
+export async function exportAttachmentPackage(payload) {
+  if (!window.electronAPI?.attachments?.exportPackage) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.exportPackage(payload)
+}
+
 export async function listPresentAttachments() {
   if (!window.electronAPI?.attachments?.listPresent) return []
   return await window.electronAPI.attachments.listPresent()

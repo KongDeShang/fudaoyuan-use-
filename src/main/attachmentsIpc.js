@@ -24,8 +24,9 @@ const path = require('path')
 const fs = require('fs')
 const { randomUUID, createHash } = require('crypto')
 const { shell } = require('electron')
-const { isAllowedExt, extOf, MAX_BYTES } = require('./docsIpc')
+const { isAllowedExt, extOf, MAX_BYTES, safeFileName } = require('./docsIpc')
 const { isInsideDir } = require('./trust')
+const { makeZip } = require('./zip')
 
 /** 只允许这八类记录挂材料；v3 再扩班级荣誉。 */
 const OWNER_TYPES = new Set([
@@ -59,8 +60,9 @@ function isInside(root, target) {
  * @param {() => string} deps.userDataDir
  * @param {(p:string) => Promise<string>} [deps.openPath]
  * @param {(p:string) => void} [deps.revealPath]
+ * @param {{ showSaveDialog?: Function }} [deps.dialog]
  */
-function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath, revealPath }) {
+function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath, revealPath, dialog }) {
   const open = openPath || ((p) => shell.openPath(p))
   const reveal = revealPath || ((p) => shell.showItemInFolder(p))
   const root = () => path.join(userDataDir(), 'attachments')
@@ -265,6 +267,94 @@ function registerAttachmentsIpc({ ipcMain, assertTrusted, userDataDir, openPath,
       }
     }
     return out
+  })
+
+  /**
+   * 导出“一人一档 / 评议包”这类材料包。
+   * 渲染层只传附件元数据与说明，不传绝对路径；主进程重新解析并校验后再装 ZIP。
+   */
+  ipcMain.handle(ch('exportPackage'), async (event, payload) => {
+    assertTrusted(event, 'attachments:exportPackage')
+    const data = payload && typeof payload === 'object' ? payload : {}
+    const rawEntries = Array.isArray(data.entries) ? data.entries : []
+    if (rawEntries.length > 500) throw new Error('材料包条目过多（最多 500 个文件）')
+    if (!dialog || typeof dialog.showSaveDialog !== 'function') throw new Error('当前环境不支持材料包导出')
+
+    const zipEntries = []
+    const exported = []
+    const missing = []
+    const usedNames = new Set()
+    let totalBytes = 0
+    for (const item of rawEntries) {
+      const ownerType = String(item && item.ownerType || '')
+      const ownerId = String(item && item.ownerId || '')
+      if (!OWNER_TYPES.has(ownerType) || !OWNER_ID_RE.test(ownerId)) continue
+      const storedName = String(item && item.storedName || '')
+      const target = resolveStored(storedName)
+      if (!target || !fs.existsSync(target)) {
+        missing.push({ name: String(item && item.name || '未命名文件'), ownerType, ownerId })
+        continue
+      }
+      let stat
+      try { stat = fs.statSync(target) } catch (_) { stat = null }
+      if (!stat || !stat.isFile()) {
+        missing.push({ name: String(item && item.name || '未命名文件'), ownerType, ownerId })
+        continue
+      }
+      if (totalBytes + stat.size > MAX_BYTES * 8) throw new Error('材料包超过 512MB，请分批导出')
+      let entryName = `材料/${ownerType}/${ownerId}/${safeFileName(item.name || path.basename(target))}`
+      let suffix = 2
+      while (usedNames.has(entryName)) {
+        const ext = path.extname(entryName)
+        entryName = `${entryName.slice(0, entryName.length - ext.length)}-${suffix}${ext}`
+        suffix += 1
+      }
+      usedNames.add(entryName)
+      const buffer = fs.readFileSync(target)
+      totalBytes += buffer.length
+      zipEntries.push({ name: entryName, data: buffer })
+      exported.push({
+        name: String(item.name || path.basename(target)),
+        category: String(item.category || ''),
+        ownerType,
+        ownerId,
+        file: entryName
+      })
+    }
+
+    const summary = data.summary && typeof data.summary === 'object' ? data.summary : {}
+    const readme = {
+      format: 'edu-workbench-material-package',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      ...summary,
+      files: exported,
+      missing
+    }
+    zipEntries.unshift({
+      name: '说明.json',
+      data: JSON.stringify(readme, null, 2)
+    })
+    zipEntries.unshift({
+      name: '说明.txt',
+      data: [
+        '辅导员工作平台 · 材料包',
+        `导出时间：${new Date().toLocaleString()}`,
+        `文件：${exported.length} 个${missing.length ? `（缺失 ${missing.length} 个）` : ''}`,
+        '说明.json 里有每条材料的归属与分类。',
+        ''
+      ].join('\n')
+    })
+    const buffer = makeZip(zipEntries)
+    const defaultName = safeFileName(data.fileName || '材料包.zip')
+    const save = await dialog.showSaveDialog({
+      title: '导出材料包',
+      defaultPath: defaultName.endsWith('.zip') ? defaultName : `${defaultName}.zip`,
+      filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }]
+    })
+    if (!save || save.canceled || !save.filePath) return { ok: false, canceled: true }
+    await fs.promises.writeFile(save.filePath, buffer)
+    return { ok: true, path: save.filePath, files: exported.length, missing, bytes: buffer.length }
   })
 
   /** 启动/手动清理：只删 30 天前的 trash 文件；返回删除数量。 */

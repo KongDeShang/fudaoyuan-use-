@@ -40,7 +40,10 @@
         <div v-if="editingId || isNew" class="rr-form">
           <div class="rr-form__head">
             <strong>{{ isNew ? '新建评议批次' : '编辑评议批次' }}</strong>
-            <el-button link size="small" type="danger" :disabled="isNew" @click="removeRound">删除批次</el-button>
+            <div class="rr-head-actions">
+              <el-button v-if="!isNew" link size="small" @click="exportRound">导出评议包</el-button>
+              <el-button link size="small" type="danger" :disabled="isNew" @click="removeRound">删除批次</el-button>
+            </div>
           </div>
           <el-form label-width="82px" label-position="right">
             <el-form-item label="标题">
@@ -102,6 +105,7 @@ import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
 import { linkedRecords, roundMaterialStats, roundsFor } from '../../utils/reviewRounds'
+import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
 
 const props = defineProps({
@@ -195,8 +199,34 @@ function saveRound() {
   ElMessage.success('评议批次已保存')
 }
 
-async function removeRound() {
-  if (!editingId.value) return
+async function exportRound() {
+  const current = store.reviewRounds.find(r => r && r.id === editingId.value)
+  if (!current) return
+  const entries = packageEntriesForOwners(store, [{ ownerType: 'reviewRound', ownerId: current.id }])
+  await exportMaterialsPackage({
+    fileName: `${current.className || '班级'} ${current.title || '评议'}-评议包.zip`,
+    entries,
+    summary: {
+      type: 'reviewRound',
+      title: current.title,
+      module: current.module,
+      className: current.className,
+      term: current.term,
+      reviewDate: current.reviewDate,
+      status: current.status,
+      committeeMembers: current.committeeMembers || [],
+      notes: current.notes || '',
+      linkedRecords: linked.value.map(r => ({
+        collection: r._collection,
+        studentName: r.studentName,
+        title: r.title || r.type || r.stage || '',
+        roundId: r.roundId
+      }))
+    }
+  })
+}
+
+async function removeRound() {  if (!editingId.value) return
   const current = store.reviewRounds.find(r => r && r.id === editingId.value)
   if (!current) return
   const rows = linked.value
@@ -248,6 +278,7 @@ watch(() => props.modelValue, (v) => {
 .rr-card__missing { font-size: 11px; color: var(--warn); }
 .rr-form { min-width: 0; }
 .rr-form__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.rr-head-actions { display: flex; align-items: center; gap: 4px; }
 .rr-members { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .rr-member { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 6px; align-items: center; }
 .rr-actions { display: flex; justify-content: flex-end; gap: 8px; }

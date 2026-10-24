@@ -148,6 +148,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     restoreFile: (payload) => ipcRenderer.invoke('attachments:restoreFile', payload),
     purgeFile: (payload) => ipcRenderer.invoke('attachments:purgeFile', payload),
     listPresent: () => ipcRenderer.invoke('attachments:listPresent'),
+    exportPackage: (payload) => ipcRenderer.invoke('attachments:exportPackage', payload),
     purgeTrash: (payload) => ipcRenderer.invoke('attachments:purgeTrash', payload)
   },
 

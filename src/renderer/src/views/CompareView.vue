@@ -183,7 +183,7 @@ const rows = computed(() => {
     zongce: store.zongce,
     attendance: store.attendance,
     talks: store.talks,
-    honor: store.honor,
+    honor: store.honor.filter(r => r && r.subjectType !== 'class'),
     warnhelp: store.warnhelp,
     focus: store.focus,
     psych: store.psych,
