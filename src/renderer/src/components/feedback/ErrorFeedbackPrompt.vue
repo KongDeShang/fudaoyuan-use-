@@ -32,13 +32,15 @@
     </template>
   </el-dialog>
 
-  <FeedbackDialog
+  <SupportFeedbackDialog
     v-model:visible="feedbackVisible"
-    title="反馈问题"
+    :store="store"
+    :app-version="APP_VERSION"
+    :tier-label="tierStore.tierLabel"
+    :activated="tierStore.activated"
+    :route-path="route.path"
     :error-text="message"
-    :app-info="appInfo"
-    :email="feedbackEmail"
-    :on-save-package="saveFeedbackPackage"
+    title="反馈问题"
   />
 </template>
 
@@ -60,7 +62,7 @@
  * 所以：一次会话一次，可勾"不再提示"，并且按钮里同时给出**两条**出口
  * （导诊断信息 / 写反馈），而不是只有一个"确定"。
  */
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
@@ -68,9 +70,8 @@ import { useTierStore } from '../../features/tierStore'
 import { subscribeErrors } from '../../utils/rendererErrors'
 import { buildDiagnosticsPayload } from '../../utils/diagnosticsExport'
 import { exportDiagnosticPackage, isElectron, openPath } from '../../utils/ebridge'
-import { DEFAULT_FEEDBACK_EMAIL } from '../../utils/feedback'
 import { APP_VERSION } from '../../utils/version'
-import FeedbackDialog from './FeedbackDialog.vue'
+import SupportFeedbackDialog from './SupportFeedbackDialog.vue'
 
 const store = useAppStore()
 const tierStore = useTierStore()
@@ -84,20 +85,6 @@ const neverAgain = ref(false)
 const message = ref('')
 /** 一次会话只弹一次：不然后面每来一条错误都会再弹 */
 let shownThisSession = false
-
-const feedbackEmail = computed(() => String(store.settings?.feedbackEmail || DEFAULT_FEEDBACK_EMAIL))
-
-/**
- * 随反馈一起交给主进程的环境摘要。
- * 全是**应用自己知道**的东西 —— 让用户手打"我用的是什么版本"既麻烦又不准。
- */
-const appInfo = computed(() => ({
-  应用版本: `v${APP_VERSION}`,
-  档位: tierStore.tierLabel,
-  运行环境: isElectronMode ? 'Electron 桌面端' : '浏览器',
-  系统: String(navigator.platform || '').trim(),
-  当前页面: route.path
-}))
 
 let unsubscribe = null
 
@@ -153,24 +140,6 @@ async function exportDiagnostics() {
   }
 }
 
-/**
- * 反馈对话框的「保存反馈包」回调。
- *
- * `includeDiagnostics` 由用户在对话框里勾选，是**真的**在决定包里有什么：
- * 不勾 → 包里只有 `反馈.txt` 和截图，一个系统信息文件都不带。
- * 把它做成"勾不勾都一样"的话，那个复选框就是一句假话。
- */
-async function saveFeedbackPackage({ text, screenshots, includeDiagnostics }) {
-  const r = await exportDiagnosticPackage(buildDiagnosticsPayload({
-    store,
-    routePath: route.path,
-    tierLabel: tierStore.tierLabel,
-    activated: tierStore.activated,
-    feedback: { text, screenshots, includeDiagnostics: includeDiagnostics !== false }
-  }))
-  if (r?.ok) await openPath(r.dir)
-  return r
-}
 </script>
 
 <style scoped>

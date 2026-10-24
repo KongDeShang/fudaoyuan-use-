@@ -49,6 +49,10 @@ export const FEEDBACK_TYPES = ['功能异常', '数据问题', '界面显示', '
  */
 export const DEFAULT_FEEDBACK_EMAIL = '3081554731@qq.com'
 
+/** 开发者对外公开的联系方式；设置页与错误弹窗共用，避免两处分别维护。 */
+export const DEVELOPER_EMAIL = DEFAULT_FEEDBACK_EMAIL
+export const DEVELOPER_WECHAT = 'KDS18808748782'
+
 /**
  * 按邮箱域名自动匹配常见 SMTP 服务器（发件用用户自己的邮箱，尽量少填）。
  * 认不出的域名返回空 host，由用户手动填。

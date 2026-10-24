@@ -58,69 +58,14 @@
       @action="feedbackOpen = true"
     />
 
-    <el-dialog
-      v-model="feedbackOpen"
-      title="反馈"
-      width="720px"
-      append-to-body
-      destroy-on-close
-      class="feedback-dialog"
-    >
-      <div class="feedback-dialog__body">
-        <p class="feedback-intro">
-          问题反馈与优化建议都写在这里：说清楚发生了什么，或你希望改哪里。
-          不要填写学生真实姓名、学号、成绩或谈话内容。
-        </p>
-
-        <div class="feedback-field">
-          <div class="feedback-field__head">
-            <span>想说的话</span>
-            <span>请勿填写学生隐私</span>
-          </div>
-          <el-input
-            v-model="feedbackText"
-            type="textarea"
-            :rows="7"
-            maxlength="1000"
-            show-word-limit
-            aria-label="反馈内容"
-            placeholder="遇到什么问题 / 想改成什么样：什么时候、在哪个页面、点了什么、期望怎样"
-          />
-        </div>
-
-        <FeedbackScreenshots v-model="feedbackScreenshots" />
-
-        <div class="feedback-contact">
-          <el-input v-model="feedbackEmail" placeholder="邮箱（选填，用于回复）" aria-label="反馈邮箱" />
-          <el-input v-model="feedbackWechat" placeholder="微信（选填）" aria-label="反馈微信" />
-        </div>
-
-        <div class="feedback-carry">
-          <div class="feedback-carry__row">
-            <span>应用版本与当前页面</span>
-            <b>始终包含</b>
-          </div>
-          <div class="feedback-carry__row">
-            <span>诊断信息</span>
-            <el-switch v-model="feedbackIncludeDiagnostics" aria-label="随反馈附带诊断信息" />
-          </div>
-          <p>诊断信息只含版本、页面、运行环境和脱敏日志，不含学生业务记录。</p>
-        </div>
-
-        <div class="feedback-contact-actions">
-          <el-button link @click="copyContact(DEVELOPER_EMAIL, '邮箱')">复制开发者邮箱</el-button>
-          <el-button link @click="copyContact(DEVELOPER_WECHAT, '微信')">复制开发者微信</el-button>
-        </div>
-      </div>
-
-      <template #footer>
-        <el-button @click="feedbackOpen = false">取消</el-button>
-        <el-button @click="copyFeedback">复制内容</el-button>
-        <el-button type="primary" :loading="feedbackBusy" @click="exportFeedback">
-          导出反馈包
-        </el-button>
-      </template>
-    </el-dialog>
+    <SupportFeedbackDialog
+      v-model:visible="feedbackOpen"
+      :store="props.ctx.store"
+      :app-version="String(appVersion || '')"
+      :tier-label="String(tierLabel || '')"
+      :activated="props.ctx.licenseActivated === true"
+      :route-path="route.path"
+    />
   </el-card>
 
   <el-card id="sec-update" shadow="never" class="settings-card">
@@ -202,26 +147,14 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, toRefs } from 'vue'
-import { ElMessage } from 'element-plus'
 import { useRoute } from 'vue-router'
-import { copyText } from '../../ai/session/helpers'
 import { relativeTime } from '../../utils/dates'
-import { buildDiagnosticsPayload } from '../../utils/diagnosticsExport'
-import { exportDiagnosticPackage, openPath } from '../../utils/ebridge'
 import SettingsRow from './SettingsRow.vue'
-import FeedbackScreenshots from '../feedback/FeedbackScreenshots.vue'
+import SupportFeedbackDialog from '../feedback/SupportFeedbackDialog.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
 const route = useRoute()
-const DEVELOPER_WECHAT = 'KDS18808748782'
-const DEVELOPER_EMAIL = '3081554731@qq.com'
 const feedbackOpen = ref(false)
-const feedbackText = ref('')
-const feedbackEmail = ref('')
-const feedbackWechat = ref('')
-const feedbackIncludeDiagnostics = ref(true)
-const feedbackScreenshots = ref([])
-const feedbackBusy = ref(false)
 
 const {
   appVersion,
@@ -272,79 +205,6 @@ const updateSourceText = computed(() => {
   if (source.url) return source.url
   return source.file || '安装包内置更新源'
 })
-
-async function copyContact(value, label) {
-  const ok = await copyText(value)
-  if (ok) ElMessage.success(label + '已复制')
-  else ElMessage.error('复制失败，请手动选择')
-}
-
-async function copyFeedback() {
-  if (!feedbackText.value.trim()) {
-    ElMessage.warning('先写下需要反馈的内容')
-    return
-  }
-  const text = feedbackSummary()
-  if (!(await copyText(text))) {
-    ElMessage.error('复制失败，请手动选择')
-    return
-  }
-  ElMessage.success('反馈内容已复制')
-}
-
-function feedbackSummary() {
-  const contact = [
-    feedbackEmail.value.trim() ? `邮箱：${feedbackEmail.value.trim()}` : '',
-    feedbackWechat.value.trim() ? `微信：${feedbackWechat.value.trim()}` : ''
-  ].filter(Boolean)
-  return [
-    '【问题反馈与优化建议】',
-    feedbackText.value.trim(),
-    '',
-    `应用版本：v${props.ctx.appVersion}`,
-    `当前页面：${route.path}`,
-    `诊断信息：${feedbackIncludeDiagnostics.value ? '包含' : '不包含'}`,
-    `截图：${feedbackScreenshots.value.length} 张`,
-    ...contact
-  ].join('\n')
-}
-
-async function exportFeedback() {
-  if (!feedbackText.value.trim()) {
-    ElMessage.warning('先写下需要反馈的内容')
-    return
-  }
-  feedbackBusy.value = true
-  try {
-    const payload = buildDiagnosticsPayload({
-      store: props.ctx.store,
-      routePath: route.path,
-      tierLabel: props.ctx.tierLabel,
-      activated: props.ctx.licenseActivated === true,
-      feedback: {
-        text: feedbackSummary(),
-        includeDiagnostics: feedbackIncludeDiagnostics.value,
-        screenshots: [...feedbackScreenshots.value]
-      }
-    })
-    const result = await exportDiagnosticPackage(payload)
-    if (!result?.ok) {
-      ElMessage.error(`导出失败：${result?.error || '请稍后重试'}`)
-      return
-    }
-    await openPath(result.dir)
-    ElMessage.success('反馈包已导出')
-    feedbackOpen.value = false
-    feedbackText.value = ''
-    feedbackEmail.value = ''
-    feedbackWechat.value = ''
-    feedbackScreenshots.value = []
-  } catch (error) {
-    ElMessage.error(`导出失败：${error?.message || error}`)
-  } finally {
-    feedbackBusy.value = false
-  }
-}
 
 function onSettingsAction(event) {
   if (event?.detail?.name === 'open-feedback') feedbackOpen.value = true
@@ -412,45 +272,4 @@ onBeforeUnmount(() => window.removeEventListener('settings:action', onSettingsAc
   font-size: var(--fs-2xs);
 }
 .update-history__row time { color: var(--text-mute); white-space: nowrap; }
-.feedback-dialog__body { display: flex; flex-direction: column; gap: 14px; }
-.feedback-intro { margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.65; }
-.feedback-field {
-  padding: 12px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-md);
-  background: var(--card-2);
-}
-.feedback-field__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  font-weight: var(--weight-md);
-}
-.feedback-field__head span:last-child { color: var(--text-mute); font-weight: var(--weight-rg); }
-.feedback-contact { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.feedback-carry {
-  padding: 12px 14px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-md);
-}
-.feedback-carry__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 32px;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-}
-.feedback-carry__row b { color: var(--text-3); font-size: var(--fs-2xs); font-weight: var(--weight-md); }
-.feedback-carry p { margin: 6px 0 0; color: var(--text-3); font-size: var(--fs-2xs); line-height: 1.55; }
-.feedback-contact-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
-
-@media (max-width: 680px) {
-  .feedback-contact { grid-template-columns: 1fr; }
-}
 </style>
