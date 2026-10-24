@@ -74,6 +74,7 @@
         </el-form-item>
       </el-form>
       <div class="pm-actions">
+        <el-button v-if="editingId" size="small" @click="exportMeeting">导出会议包</el-button>
         <el-button v-if="editingId" size="small" type="danger" plain @click="removeMeeting">删除会议</el-button>
         <span class="pm-spacer"></span>
         <el-button size="small" @click="editorOpen = false">取消</el-button>
@@ -97,6 +98,7 @@ import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
 import { missingCategories } from '../../utils/attachments/policy'
+import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
 
 const MEETING_KINDS = ['支部委员会', '党员大会', '团支委会', '团员大会', '主题党日', '团日活动', '其他']
@@ -197,8 +199,30 @@ function saveMeeting() {
   ElMessage.success('会议已保存')
 }
 
-async function removeMeeting() {
+async function exportMeeting() {
   const current = store.partyMeetings.find(x => x && x.id === editingId.value)
+  if (!current) return
+  await exportMaterialsPackage({
+    fileName: `${current.date || '未填日期'} ${current.title || '党团会议'}-会议包.zip`,
+    entries: packageEntriesForOwners(store, [{ ownerType: 'partyMeeting', ownerId: current.id }]),
+    summary: {
+      type: 'partyMeeting',
+      meetingType: current.type,
+      title: current.title,
+      date: current.date,
+      branch: current.branch,
+      host: current.host,
+      expectedCount: current.expectedCount,
+      actualCount: current.actualCount,
+      attendeeNames: current.attendeeNames,
+      agenda: current.agenda,
+      resolution: current.resolution,
+      notes: current.notes || ''
+    }
+  })
+}
+
+async function removeMeeting() {  const current = store.partyMeetings.find(x => x && x.id === editingId.value)
   if (!current) return
   if (!await confirmDanger(`将删除会议「${current.title}」。其材料会进入材料回收站，30 天内可恢复。`, '确认删除党团会议')) return
   for (const att of Array.isArray(store.attachments) ? store.attachments : []) {

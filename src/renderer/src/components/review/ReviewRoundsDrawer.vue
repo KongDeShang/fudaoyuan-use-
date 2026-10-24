@@ -89,6 +89,21 @@
               </div>
             </div>
             <el-empty v-else description="还没有学生记录关联到这个批次；在荣誉/资助记录里选择“所属评议”。" :image-size="60" />
+
+            <el-divider content-position="left">待关联学生记录</el-divider>
+            <div v-if="candidates.length" class="rr-candidates">
+              <el-checkbox-group v-model="selectedIds">
+                <el-checkbox v-for="r in candidates" :key="r.id" :label="r.id" :value="r.id" class="rr-candidate">
+                  {{ r.studentName || '未填学生' }} · {{ r.title || r.type || r.stage || '记录' }}
+                </el-checkbox>
+              </el-checkbox-group>
+              <div class="rr-candidate-actions">
+                <el-button size="small" :disabled="!selectedIds.length" @click="linkSelected">
+                  关联选中（{{ selectedIds.length }}）
+                </el-button>
+              </div>
+            </div>
+            <el-empty v-else description="本班当前没有待关联的记录。" :image-size="60" />
           </template>
         </div>
       </div>
@@ -106,6 +121,8 @@ import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
 import { linkedRecords, roundMaterialStats, roundsFor } from '../../utils/reviewRounds'
 import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
+import { classNameOf } from '../../utils/classList'
+import { termOf as termOfAny } from '../../utils/term'
 import AttachmentPanel from '../attachments/AttachmentPanel.vue'
 
 const props = defineProps({
@@ -119,6 +136,7 @@ defineEmits(['update:modelValue'])
 const store = useAppStore()
 const editingId = ref('')
 const isNew = ref(false)
+const selectedIds = ref([])
 const form = reactive(emptyForm())
 
 function emptyForm() {
@@ -137,9 +155,48 @@ const rounds = computed(() => roundsFor(store, {
 const linked = computed(() => linkedRecords(store, editingId.value))
 const statsOf = (id) => roundMaterialStats(store, id)
 
+const candidates = computed(() => {
+  const round = store.reviewRounds.find(r => r && r.id === editingId.value)
+  if (!round) return []
+  const collection = round.module === 'honor' ? 'honor' : 'finance'
+  const list = Array.isArray(store[collection]) ? store[collection] : []
+  return list.filter(r => {
+    if (!r || !r.id || r.roundId || r.subjectType === 'class') return false
+    if (round.className) {
+      const cls = classNameOf(store, r.studentName)
+      if ((cls || '') !== round.className) return false
+    }
+    if (round.term) {
+      const term = termOfAny(collection, r)
+      if (term && term !== round.term) return false
+    }
+    return true
+  }).slice(0, 80)
+})
+
+function linkSelected() {
+  const round = store.reviewRounds.find(r => r && r.id === editingId.value)
+  if (!round || !selectedIds.value.length) return
+  const collection = round.module === 'honor' ? 'honor' : 'finance'
+  let count = 0
+  for (const id of selectedIds.value) {
+    const record = store[collection].find(r => r && r.id === id)
+    if (!record || record.roundId) continue
+    record.roundId = round.id
+    count += 1
+  }
+  if (count) {
+    store.markDirty(collection)
+    logChangeTo(store, { collection, action: '编辑', detail: `批量关联 ${count} 条记录到评议批次：${round.title}` })
+    ElMessage.success(`已关联 ${count} 条记录`)
+  }
+  selectedIds.value = []
+}
+
 function selectRound(r) {
   editingId.value = r.id
   isNew.value = false
+  selectedIds.value = []
   Object.assign(form, {
     title: r.title || '',
     reviewDate: r.reviewDate || today(),
@@ -152,12 +209,14 @@ function selectRound(r) {
 function startCreate() {
   editingId.value = ''
   isNew.value = true
+  selectedIds.value = []
   Object.assign(form, emptyForm())
 }
 
 function cancelEdit() {
   editingId.value = ''
   isNew.value = false
+  selectedIds.value = []
   Object.assign(form, emptyForm())
 }
 
@@ -285,6 +344,9 @@ watch(() => props.modelValue, (v) => {
 .rr-linked { display: flex; flex-direction: column; gap: 4px; }
 .rr-linked__row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-2); padding: 4px 0; border-bottom: 1px solid var(--line); }
 .rr-linked__meta { color: var(--text-3); }
+.rr-candidates { display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow: auto; }
+.rr-candidate { height: 26px; }
+.rr-candidate-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 700px) {
   .rr-layout { grid-template-columns: 1fr; }
   .rr-list { max-height: 180px; overflow: auto; }
