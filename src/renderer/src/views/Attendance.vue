@@ -312,6 +312,7 @@ import { ATT_TYPES, attType, attStartDate, attEndDate, attStartPeriod, attEndPer
 import { PERIODS, PERIOD_OPTIONS } from '../utils/schedule'
 import { termOf, currentTermOf } from '../utils/term'
 import { useCrud } from '../utils/useCrud'
+ import { createMutationService } from '../stores/mutation'
 import { sortStudentsByNo } from '../utils/studentSort'
 import { useWorkspaceClassSync, useWorkspaceContext } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
@@ -330,6 +331,14 @@ import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
+ const mutation = store.mutations || createMutationService({
+   getCollection: name => store[name],
+   markDirty: part => store.markDirty?.(part),
+   actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+   role: () => 'local',
+   deviceId: () => 'local-browser',
+   onAudit: entry => store.addLog?.(entry)
+ })
 const route = useRoute()
 const router = useRouter()
 const { setClassName: setWorkspaceClass } = useWorkspaceContext()
@@ -732,8 +741,28 @@ function onBulkSubmit(data) {
     dayOfWeek: l.day,
     createdAt: today()
   }))
-  store.attendance.push(...rows)
-  store.markDirty('attendance')
+   const result = mutation.applyBatch(
+     rows.map(record => ({ type: 'create', collection: 'attendance', record })),
+     { notifyAudit: false, reason: 'attendance:bulk' }
+   )
+   if (!result.ok) {
+     ElMessage.error(result.conflict?.message || '批量考勤登记失败')
+     return
+   }
+   store.addLog({
+     module: '考勤',
+     action: '批量登记',
+     target: selectedStudent.value.name,
+     count: rows.length,
+     detail: `为${selectedStudent.value.name}登记 ${rows.length} 节课的${type}`,
+     source: 'manual',
+     operationIds: result.operationIds,
+     undoImport: {
+       kind: 'batch',
+       collection: 'attendance',
+       journal: { addedIds: rows.map(row => row.id), updated: [] }
+     }
+   })
   selectedLessons.value = []
   ElMessage.success(`已为 ${rows.length} 节课登记${type}`)
 }

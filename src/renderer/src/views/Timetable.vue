@@ -104,6 +104,7 @@
 <script setup>
 import { ref, computed, reactive, watch } from 'vue'
 import { useAppStore } from '../stores/appStore'
+import { createMutationService } from '../stores/mutation'
 import { ElMessage } from 'element-plus'
 import { uid, today, weekOfDate } from '../utils/dates'
 import { DAYS, PERIODS, DAY_OPTIONS, PERIOD_OPTIONS, slotLabel } from '../utils/schedule'
@@ -121,6 +122,14 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
 
 const store = useAppStore()
+const mutation = store.mutations || createMutationService({
+  getCollection: name => store[name],
+  markDirty: part => store.markDirty?.(part),
+  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+  role: () => 'local',
+  deviceId: () => 'local-browser',
+  onAudit: entry => store.addLog?.(entry)
+})
 const selectedClass = ref('')
 useWorkspaceClassSync(selectedClass)
 const { semesterLabel: workspaceSemester } = useWorkspaceContext()
@@ -356,14 +365,42 @@ async function onSubmit(data) {
   )
   if (editingId.value) {
     const idx = store.timetable.findIndex(t => t.id === editingId.value)
-    if (idx >= 0) Object.assign(store.timetable[idx], payload, { updatedAt: new Date().toISOString() })
+    if (idx < 0) {
+      ElMessage.error('这节课程已不存在，可能已在别处被删除')
+      return
+    }
+    const result = mutation.updateRecord({
+      collection: 'timetable',
+      id: editingId.value,
+      patch: { ...payload, updatedAt: new Date().toISOString() },
+      expectedRevision: store.timetable[idx].revision,
+      reason: 'timetable:update'
+    })
+    if (!result.ok) {
+      ElMessage.error(result.conflict?.message || '课程更新失败')
+      return
+    }
     ElMessage.success(`课程已更新${elsewhere}`)
   } else {
-    if (dup) Object.assign(dup, payload)
-    else store.timetable.push({ ...payload, id: uid('tt') })
+    const result = dup
+      ? mutation.updateRecord({
+          collection: 'timetable',
+          id: dup.id,
+          patch: payload,
+          expectedRevision: dup.revision,
+          reason: 'timetable:overwrite-slot'
+        })
+      : mutation.createRecord({
+          collection: 'timetable',
+          record: { ...payload, id: uid('tt') },
+          reason: 'timetable:create'
+        })
+    if (!result.ok) {
+      ElMessage.error(result.conflict?.message || '课程添加失败')
+      return
+    }
     ElMessage.success(`课程已添加${elsewhere}`)
   }
-  store.markDirty('timetable')
 }
 
 // 批量导入课表（批次 4b）。一个班一个学期就是 50 来格，每学期都要重导一遍，

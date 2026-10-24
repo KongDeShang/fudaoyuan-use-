@@ -218,6 +218,7 @@ import { confirmDanger } from '../utils/confirmDanger'
 import { useViewState } from '../utils/useViewState'
 import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { applyBatchUpdate } from '../utils/batchUpdate'
+ import { createMutationService } from '../stores/mutation'
 import { LEAVE_STATUS, LEAVE_HOLIDAYS, LEAVE_TRANSPORTS, LEAVE_ARRIVE } from '../utils/constants/status'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
@@ -229,6 +230,14 @@ import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
+ const mutation = store.mutations || createMutationService({
+   getCollection: name => store[name],
+   markDirty: part => store.markDirty?.(part),
+   actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+   role: () => 'local',
+   deviceId: () => 'local-browser',
+   onAudit: entry => store.addLog?.(entry)
+ })
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('leave', { filterClass: '', filterStatus: '', filterHoliday: '' })
@@ -526,21 +535,46 @@ function saveBatch() {
     ElMessage.warning('返校日期不能早于离校日期')
     return
   }
-  let n = 0
+  const records = []
   for (const name of d.studentName) {
     if (store.leave.some(r => r.studentName === name && r.holiday === d.holiday)) continue // 同一假期已有记录则跳过
     const s = store.studentByName(name)
-    const base = { id: `leave_${Date.now()}_${n}`, studentId: s?.id || '', studentName: name, holiday: d.holiday, status: d.status, parentKnown: d.parentKnown, notes: '' }
+    const base = { id: `leave_${Date.now()}_${records.length}`, studentId: s?.id || '', studentName: name, holiday: d.holiday, status: d.status, parentKnown: d.parentKnown, notes: '' }
     if (d.status === '留校') {
-      store.leave.push({ ...base, leaveDate: '', returnDate: '', destination: '', transport: '', homeAddress: '', arriveHome: '', arriveTime: '', stayReason: d.stayReason, stayPeriod: d.stayPeriod })
+      records.push({ ...base, leaveDate: '', returnDate: '', destination: '', transport: '', homeAddress: '', arriveHome: '', arriveTime: '', stayReason: d.stayReason, stayPeriod: d.stayPeriod })
     } else {
-      store.leave.push({ ...base, leaveDate: d.leaveDate, returnDate: d.returnDate, destination: d.destination, transport: d.transport, homeAddress: d.homeAddress, arriveHome: d.arriveHome, arriveTime: d.arriveTime, stayReason: '', stayPeriod: '' })
+      records.push({ ...base, leaveDate: d.leaveDate, returnDate: d.returnDate, destination: d.destination, transport: d.transport, homeAddress: d.homeAddress, arriveHome: d.arriveHome, arriveTime: d.arriveTime, stayReason: '', stayPeriod: '' })
     }
-    n++
   }
-  store.markDirty('leave')
+  if (!records.length) {
+    ElMessage.info('这些学生在本次假期里已有记录，没有新增')
+    batchDialog.value = false
+    return
+  }
+  const result = mutation.applyBatch(
+    records.map(record => ({ type: 'create', collection: 'leave', record })),
+    { notifyAudit: false, reason: 'leave:batch-create' }
+  )
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '批量生成假期记录失败')
+    return
+  }
+  store.addLog({
+    module: '请假动向',
+    action: '批量添加',
+    target: d.holiday,
+    count: records.length,
+    detail: `${d.holiday}：为 ${records.length} 名学生生成${d.status}记录`,
+    source: 'manual',
+    operationIds: result.operationIds,
+    undoImport: {
+      kind: 'batch',
+      collection: 'leave',
+      journal: { addedIds: records.map(record => record.id), updated: [] }
+    }
+  })
   batchDialog.value = false
-  ElMessage.success(`已为 ${n} 名学生生成记录`)
+  ElMessage.success(`已为 ${records.length} 名学生生成记录`)
 }
 
 function statusVariant(s) {

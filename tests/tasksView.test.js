@@ -176,8 +176,9 @@ describe('例行清单', () => {
   it('一键生成：写进 store.node 并标脏', () => {
     expect(SRC).toContain('@click="generateRoutines"')
     expect(SRC).toContain('generateRoutineNodes(routines.value, win, store.node)')
-    expect(SRC).toContain('store.node.push(...nodes)')
-    expect(SRC).toContain("store.markDirty('node')")
+    expect(SRC).toContain("nodes.map(record => ({ type: 'create', collection: 'node', record }))")
+    expect(SRC).toContain('mutation.applyBatch')
+    expect(SRC).not.toContain('store.node.push(...nodes)')
   })
 
   it('演示工作区里由学期事项模板生成的日程继续带 demo 标记，确保能一键清干净', () => {

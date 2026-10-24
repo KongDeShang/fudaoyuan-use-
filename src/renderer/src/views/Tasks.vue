@@ -429,6 +429,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
+import { createMutationService } from '../stores/mutation'
 import { ElMessage } from 'element-plus'
 import { confirmDanger } from '../utils/confirmDanger'
 import { today, toDateStr } from '../utils/dates'
@@ -453,6 +454,14 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import RowMore from '../components/common/RowMore.vue'
 
 const store = useAppStore()
+const mutation = store.mutations || createMutationService({
+  getCollection: name => store[name],
+  markDirty: part => store.markDirty?.(part),
+  actor: () => store.settings?.userName || store.settings?.counselor || '本机用户',
+  role: () => 'local',
+  deviceId: () => 'local-browser',
+  onAudit: entry => store.addLog?.(entry)
+})
 const route = useRoute()
 const router = useRouter()
 const tab = ref('schedule')
@@ -793,8 +802,28 @@ function generateRoutines() {
       : '模板里没有落在本学期的事项')
     return
   }
-  store.node.push(...nodes)
-  store.markDirty('node')
+  const result = mutation.applyBatch(
+    nodes.map(record => ({ type: 'create', collection: 'node', record })),
+    { notifyAudit: false, reason: 'tasks:generate-routines' }
+  )
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '生成日程失败')
+    return
+  }
+  store.addLog({
+    module: '日程表',
+    action: '生成日程',
+    target: '本学期例行日程',
+    count: nodes.length,
+    detail: `按模板生成本学期日程 ${nodes.length} 条` + (skipped ? `，跳过已存在 ${skipped} 条` : ''),
+    source: 'manual',
+    operationIds: result.operationIds,
+    undoImport: {
+      kind: 'batch',
+      collection: 'node',
+      journal: { addedIds: nodes.map(record => record.id), updated: [] }
+    }
+  })
   ElMessage.success(skipped
     ? `已生成 ${nodes.length} 条日程，另有 ${skipped} 条已存在`
     : `已生成 ${nodes.length} 条日程`)
