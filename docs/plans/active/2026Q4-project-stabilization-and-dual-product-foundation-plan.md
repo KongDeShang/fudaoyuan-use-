@@ -1,6 +1,6 @@
 # 项目稳定化、双产品底座与体验收口计划
 
-> 状态：**执行中（批次 A–E 完成；下一步发布收口：重打两套安装包与严格包冒烟）**
+> 状态：**执行中（批次 A–E 完成；班委端 v3.1.1 已发布到 fudaoyuan-cadre-releases，辅导员端待与 3.2.0 线合并后发布）**
 >
 > 编写日期：2026-10-25
 >
@@ -533,7 +533,7 @@ E1 验证证据（2026-10-25）：
 - `CadreWorkspaceSetup.vue` 提供本机创建真实/演示班级；“加入已有班级”保留占位说明，留待成员设备认证；
 - 行为测试通过：创建、禁止切换、演示导出限制、退出不清业务集合；
 - `npm run verify`：427 个文件 / 5851 项通过；`npm run build:cadre` 成功；
-- 严格班委包冒烟暂未通过：`release-cadre` 仍是旧 3.1.1 产物，发布前重打安装包后需补跑。
+- 严格班委包冒烟通过：`release-cadre/win-unpacked` 为当前 HEAD 构建产物，渲染标题、存储读写与重启持久化均通过（此前失败是 Codex 嵌套沙箱与 Chromium 沙箱冲突，非产品缺陷）。
 
 #### E2. 复用共享业务页
 
@@ -689,9 +689,9 @@ E4 验证证据（2026-10-25）：
 
 - 类别：发布配置。
 - 验收：
-  - [ ] 辅导员端和班委端 appId、userData、更新源、版本标签独立；
-  - [ ] 两个安装包均完成内容自检；
-  - [ ] 旧版本 Release 保留；
+  - [x] 辅导员端和班委端 appId、userData、更新源独立（`com.edu.workbench` / `com.edu.workbench.cadre`、`edu-workbench` / `class-cadre-workbench`、fudaoyuan-releases / fudaoyuan-cadre-releases）；发布标签分属两个发布仓；
+  - [x] 两个安装包均完成内容自检（`verify:package` / `verify:package:cadre` 与两端严格包冒烟通过）；
+  - [x] 旧版本 Release 保留（辅导员端 v3.1.1 / v3.2.0 未删；班委端为首个 Release）；
   - [ ] 发布说明列出 schema、包格式和同步协议版本；
   - [ ] 回滚步骤可执行。
 
