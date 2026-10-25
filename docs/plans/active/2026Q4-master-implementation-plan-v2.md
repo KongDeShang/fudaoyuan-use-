@@ -26,6 +26,7 @@
 5. **上交/接收筛选**：班委/班长 → 辅导员走双向筛选——班委选择上交哪些信息，辅导员选择接收哪些信息，辅导员也可主动下发。
 6. **重构起点**：先重写总纲与计划，再动代码；班级评议排在 classId + 同步底座之后。
 7. **三条底线**：本地优先、离线可用；数字由结构化工具计算，AI 只建议不写库；同仓库双产品共享业务核心，不复制业务页。
+8. **G1 门控**：局域网同步仍受 G1 决策门控（2026-10-21 签字暂缓）。Phase 2-2 开工前必须在 M3 确认点由用户签字放行；未放行则先完成 Phase 2-1（classId）与 Phase 3 的离线部分。
 
 ---
 
@@ -135,6 +136,16 @@ Phase 0 → Phase 1 → Phase 2-1(classId) → Phase 2-2(LAN 同步) → Phase 3
                                                               ↘ Phase 4 / Phase 5 可并行评估
 ```
 
+### 4.1 开工前必须解决的事项（前置清单）
+
+| ID | 前置项 | 说明 | 责任人/来源 |
+|---|---|---|---|
+| PRE-1 | CI 配额/权限 | GitHub Actions 13 次启动即失败；恢复前发布走本地证据链 | P0-1 |
+| PRE-2 | G1 签字放行 LAN 同步 | Phase 2-2 开工前必须由用户签字；未放行则同步后置 | M3 |
+| PRE-3 | 代码签名证书 | P1-1 需要证书采购/生成 | M1 |
+| PRE-4 | 更新源/自建下载源 | 双端 latest.yml 与下载源确认 | P0-4 / M1 |
+| PRE-5 | 旧数据现状确认 | 班级评议增量迁移前确认现有 `reviewRounds`/材料分类存量 | Phase 3 数据任务 |
+
 ---
 
 ## 5. Phase 0 · 治理收口（0.5–1.5 天）
@@ -209,6 +220,8 @@ restoreRecord({ collection, id, versionId, reason })
 - 静态门禁：业务集合禁止直接 push/splice/赋值。
 
 ### 7.3 P2-2 局域网增量同步（2–4 天）
+
+> **前置：G1 签字放行**（见 4.1 PRE-2）。未放行时本任务整体后置到 M3 之后，其余任务继续。
 
 **拓扑（三层）：**
 
@@ -310,7 +323,30 @@ cadreHandoffBatch = {
 - 增量迁移：只加字段，保留现有备份/导入/还原流程；
 - 不删除“导入旧版 JSON”等现有能力（旧计划该假设作废）。
 
-### 8.3 命令层
+**存量数据迁移（增量，非无兼容基线）：**
+
+1. `reviewRounds` 新字段补默认值：`participants=[]`、`reviewType='综合评优'`、`decision=''`、`deletedAt=null`、`copiedFromRoundId=null` 等；
+2. `reviewType` 从旧 `module`（honor/finance）映射，不删旧字段；
+3. participants 回填：按 `roundId` 反查记录，有 `studentId` 按学生去重；无 `studentId` 不按姓名静默合并，标 `identityPending` 进“待确认学生”；
+4. 旧材料分类显示映射（不改元数据）：`reviewPhoto→现场照片`、`committeeSheet→评议表/签到`、`reviewRecord→评议记录`；
+5. 迁移幂等：同一份数据迁移两次结果一致；迁移前自动备份；失败保留原库。
+
+### 8.3 记录详情入口修复（Phase 3 前置任务 C0）
+
+当前缺陷：`Honor.vue` 行点击进时间线；`Finance.vue` 表格行不响应点击；`Comp.vue` 获奖/成果行进时间线；`Party/Meeting` 同。
+
+修复：
+
+- 新增通用 `RecordDetailDrawer.vue`（props：collection/recordId/modelValue；材料区复用 AttachmentPanel）；
+- 评优/家庭困难/竞赛获奖/成果/党团/班会点行开详情，操作区保留“详情”按钮；
+- 时间线改为明确动作，不再抢占整行点击；
+- `RecordTable` 增加 `row-click`，复选框/行内按钮不触发行点击；
+- 赛事继续用现有 `CompDetailDrawer`；
+- 详情展示：关键字段、材料画廊、所属评议及跳转、学生时间线、编辑/删除；
+- 键盘 Enter 打开、关闭后焦点回到触发行、返回保留滚动位置；
+- 验收：全部列表点行可开详情 + 键盘 + 返回焦点。
+
+### 8.4 命令层
 
 ```js
 createRound(store, payload, ctx)
@@ -326,7 +362,7 @@ archiveRound / reopenRound / syncParticipantsFromRecords / buildReviewIntegrity
 - 校验 edition 上下文与单班范围；批内 studentId 唯一；一条记录一个 roundId；
 - 幂等；批量一次命令一次保存；`expectedRevision` 冲突拦截；保存失败不报成功。
 
-### 8.4 状态机与门禁
+### 8.5 状态机与门禁
 
 | 命令 | 草稿 | 已评议 | 已归档 | 回收站 |
 |---|---|---|---|---|
@@ -343,7 +379,7 @@ archiveRound / reopenRound / syncParticipantsFromRecords / buildReviewIntegrity
 - 永久删除清空 `roundId`、材料进回收站、写 `syncTombstones`；
 - 名单变化：新增学生显式补入（默认未参加），转出/改名不回写快照。
 
-### 8.5 材料分类
+### 8.6 材料分类
 
 ```text
 applicationSummary（可选）/ reviewSheet（必需）/ scenePhoto（必需）/ publicity（必需）/ reviewRecord（可选）/ other
@@ -354,7 +390,7 @@ finance: application/proof/approval/other
 - 图片缩略图 + 灯箱；PDF 文件卡；缺项直补；上传队列逐文件进度、失败单独重试；
 - 缩略图主进程缓存，灯箱按需读原图。
 
-### 8.6 页面与交互（沿用 v1.3 规范）
+### 8.7 页面与交互（沿用 v1.3 规范）
 
 - 页头：唯一主操作 + 保存状态 + 身份/同步状态；检查条“准备归档？还差 N 项”；
 - 两栏：左批次时间线（280–320px）、右详情（≥640px）；≤1024 两级；
@@ -363,7 +399,7 @@ finance: application/proof/approval/other
 - 记录详情抽屉：行点击/详情按钮开详情，时间线另设按钮，关闭焦点回到触发行；
 - 键盘：Enter 开详情、Space 选中、Esc 关层、←/→ 切图；125%/150%、深色、`prefers-reduced-motion`。
 
-### 8.7 评议包固定结构
+### 8.8 评议包固定结构
 
 ```text
 <班级>-<学期>-<评议名称>/
@@ -379,7 +415,7 @@ finance: application/proof/approval/other
 - 导出前预览人数/材料/缺失；CSV 注入防护；ZIP 路径校验；数量/体积/磁盘限制；
 - 班委端导出本班评议包；辅导员端可导出全部班级汇总包。
 
-### 8.8 验收矩阵（评议部分）
+### 8.9 验收矩阵（评议部分）
 
 | 场景 | 必须通过 |
 |---|---|
@@ -397,9 +433,53 @@ finance: application/proof/approval/other
 | 评议包 | 固定目录、CSV 安全、缺失清单 |
 | 双端视图 | 辅导员按评议/按班级 + 汇总；班委单班 |
 
+### 8.10 任务分解（逐一执行顺序）
+
+| ID | 任务 | 主要文件 | 预估 | 依赖 | 验收 |
+|---|---|---|---|---|---|
+| C0 | 记录详情入口 | `components/record/RecordDetailDrawer.vue`、`Honor.vue`、`Finance.vue`、`Comp.vue`、`Party.vue`、`Meeting.vue`、`RecordTable.vue` | 1 天 | 无 | 点行开详情、键盘、焦点返回 |
+| C1 | 数据模型与迁移 | `reviewRounds` 新字段、`utils/backup.js` 增量迁移、`reviewRounds.js` 重写、迁移 fixture | 1–2 天 | Phase 2-1 classId | 迁移幂等、旧数据不丢、旧分类映射正确 |
+| C2 | 命令层 | `utils/review/commands.js`（含 actor/scope/revision 冲突、soft-delete/复制） | 1–2 天 | C1 | 单测全过、幂等、FORBIDDEN/CONFLICT |
+| C3 | 独立评议页 | `domains/reviews/domain.js`、`main.js` import、`views/Reviews.vue`、批次时间线/学生表/材料画廊/回收站/复制设置 | 3–4 天 | C2 | B0 垂直链路 + 空态/窄屏/检查条 |
+| C4 | 数据互通 | 关联/生成/移动/取消/软删除/恢复/永久删除；荣誉/资助表单不再直改 roundId | 2 天 | C3 | 双向关联、移动、学生生命周期 |
+| C5 | 双视图与汇总 | Honor/Finance 按评议/按班级 + 未归入评议；辅导员跨班汇总 | 2 天 | C4 | 分组/计数/深链/空态 |
+| C6 | 评议包与安全 | `main/attachmentsIpc.js` 固定 path、CSV 注入/ZIP 路径/体积限制、导出预览 | 1–2 天 | C3 | 固定目录、安全检查、缺失清单 |
+| C7 | 双端适配 | editions 声明、单班上下文、班长标记、上交/接收界面 | 1–2 天 | Phase 2-2 | 双端口径一致、越界拒绝 |
+| C8 | 回归与收口 | E2E、视觉、双端冒烟、CHANGELOG | 1–2 天 | C1–C7 | verify 全绿、双端冒烟 |
+
+阶段内顺序：`C0 → C1 → C2 → C3 → C4 → C5 → C6`；`C7` 依赖 Phase 2-2，可并行准备 UI；`C8` 收尾。
+
 ---
 
-## 9. 同步与数据协议（跨阶段约束）
+## 9. Phase 4 与 Phase 5 任务明细
+
+### 9.1 Phase 4 · 其他 P3/P4 能力（逐项确认）
+
+| ID | 任务 | 范围 | 验收 |
+|---|---|---|---|
+| P3-1 | 预警引擎增强 | 归因→时序→组合→优先级/动作 | 口径修正测试通过，不再“按条不按天” |
+| P3-2 | 语义检索 | 本地向量索引，模糊召回；数字查询仍走结构化工具 | 召回对比达到设定基线，不破坏离线 |
+| P3-3 | 班级画像 | 班级趋势看板，与预警引擎共用 buildContext | 看板数据与结构化查询一致 |
+| P3-4 | 数据库 revisit | 十万级基准后再决定 SQLite | 基准报告 + 决策 ADR |
+| P3-6 | 能力审计与性能常态化 | 双端回归 + bench/bundle 硬指标 | 指标入 CI，不漂移 |
+| P4-1 | 数据层 | 照片落盘防回写、flush 只序列化 dirty 集合、统一虚拟滚动、keep-alive 内存量化 | 内存/写放大指标下降 |
+| P4-2 | AI 与规则 | buildContext 索引缓存、口径 bug、embedding 选型、流式早停 | 评测与延迟基线 |
+| P4-3 | 同步协议 | 冲突模型先行、幂等/重放边界、附件 SHA256 复用 | 与 Phase 2-2 协议一致 |
+| P4-4 | 主进程可靠性 | 备份/导出流式、异常退出一致性、托盘模型释放 | 崩溃注入测试 |
+| P4-5 | 工程质量 | fast-check 属性测试、三类故障注入、十万级 + 内存 + TTI 基准 | 基准报告入库 |
+
+### 9.2 Phase 5 · 单安装包改造（v3.6.0，建议）
+
+1. 安装向导增加“选择角色”（辅导员/班干部）；
+2. 共享部分只放一份（模型运行时 dll/.node），按角色只解对应资源；
+3. 装后沿用各自 `userData`、更新源、Release；禁止安装后切换角色；
+4. 旧包继续可更新，新包作为统一入口；
+5. 先行 ADR + 修改 AGENTS/架构文档，再动安装器代码；
+6. 验收：干净机器安装选两角色各自可用、更新源正确、数据目录隔离、体积增量可控。
+
+---
+
+## 10. 同步与数据协议（跨阶段约束）
 
 - 传操作不传整库；操作不可变；operationId 幂等；每设备独立 sequence；对端确认后移出 outbox；
 - 同字段冲突人工处理；外班设备不能握手；设备撤销立即生效；
@@ -408,7 +488,7 @@ finance: application/proof/approval/other
 
 ---
 
-## 10. 安全与合规
+## 11. 安全与合规
 
 - 代码签名（三条 fuse）；
 - 隐私政策：本地/出网边界、脱敏；
@@ -420,7 +500,7 @@ finance: application/proof/approval/other
 
 ---
 
-## 11. 测试与门禁
+## 12. 测试与门禁
 
 - 单元：命令/migration/integrity/同步协议状态机/inScope/share 状态机；
 - 组件：评议页、详情抽屉、学生表、材料画廊、上交/接收列表、回收站、复制设置、身份/单班上下文；
@@ -431,7 +511,7 @@ finance: application/proof/approval/other
 
 ---
 
-## 12. 里程碑与用户确认点
+## 13. 里程碑与用户确认点
 
 | 里程碑 | 位置 | 确认内容 |
 |---|---|---|
@@ -443,7 +523,7 @@ finance: application/proof/approval/other
 
 ---
 
-## 13. 风险登记
+## 14. 风险登记
 
 | 风险 | 等级 | 应对 |
 |---|---|---|
@@ -460,7 +540,7 @@ finance: application/proof/approval/other
 
 ---
 
-## 14. 停线与回滚
+## 15. 停线与回滚
 
 - 任一里程碑验收不通过：停止，回到上一确认点；
 - 双端任一回归失败：该批次不进下一批；
@@ -469,7 +549,7 @@ finance: application/proof/approval/other
 
 ---
 
-## 15. 发布版本映射
+## 16. 发布版本映射
 
 | 阶段 | 版本 | 说明 |
 |---|---|---|
@@ -481,11 +561,11 @@ finance: application/proof/approval/other
 
 ---
 
-## 16. 完成定义（DoD）与执行约定
+## 17. 完成定义（DoD）与执行约定
 
 每个阶段完成必须满足：
 
-- 代码可用，主路径无控制台错误；不新增旧数据兼容分支；
+- 代码可用，主路径无控制台错误；存量迁移按 8.2 规则，不新增与计划无关的兼容分支；
 - 角色/单班差异通过 edition 上下文和 capability 表达，不在业务页散写判断；
 - 所有业务写入走 mutation（operationId/revision/outbox）；
 - 单元/E2E/视觉/静态门禁通过；`npm run verify` 通过；
@@ -495,15 +575,15 @@ finance: application/proof/approval/other
 
 执行约定：
 
-1. 按 Phase 0 → 1 → 2 → 3 → 4/5 连续推进，阶段边界汇报；
-2. 不每阶段停下等确认；只在产品口径无法从本计划推导、不可恢复失败、需要发布授权时暂停；
-3. 阶段间不重置工作区，不把半成品合入主线；
+1. 按第 20 节总任务清单逐一执行，Phase 边界汇报；
+2. 不每任务停下等确认；只在 PRE 项需要用户决策、产品口径无法从本计划推导、不可恢复失败、需要发布授权时暂停；
+3. 任务间不重置工作区，每个任务独立提交，不把半成品合入主线；
 4. 发布动作单独确认；
-5. 全部阶段通过 DoD 才算任务完成。
+5. 全部任务通过 DoD 才算任务完成。
 
 ---
 
-## 17. 文档同步清单（本计划变更时同步）
+## 18. 文档同步清单（本计划变更时同步）
 
 - `AGENTS.md`
 - `docs/architecture/dual-product-boundaries.md`
@@ -513,7 +593,7 @@ finance: application/proof/approval/other
 
 ---
 
-## 18. 开工前确认清单
+## 19. 开工前确认清单
 
 - [ ] 定位 B（双端对等 + 数据单向）成立；
 - [ ] 单安装包 + 安装时选角色，装后独立更新/数据；
@@ -522,4 +602,29 @@ finance: application/proof/approval/other
 - [ ] 班级评议排在 Phase 2（classId + 同步）之后；
 - [ ] Phase 0 先恢复 CI/分支/版本/单一事实源；
 - [ ] Phase 1 完成签名/隐私/加密/诊断/自检/两档；
+- [ ] PRE-2：G1 签字放行局域网同步（未放行则 Phase 2-2 后置到 M3）；
+- [ ] PRE-3：代码签名证书来源确认；
+- [ ] PRE-4：双端更新源/下载源确认；
 - [ ] 执行约定：阶段边界汇报，不每阶段停；发布单独确认。
+
+---
+
+## 20. 总任务清单（逐一执行顺序）
+
+```text
+Phase 0  P0-1 → P0-2 → P0-3 → P0-4
+Phase 1  P1-1 → P1-2 → P1-3 → P1-4 → P1-5 → P1-6（+ 诊断二选一）
+Phase 2  P2-1(classId) → 写入收口(C1) → P2-2(LAN 同步，需 G1 放行)
+Phase 3  C0 → C1 → C2 → C3(B0 垂直链路先行) → C4 → C5 → C6 → C7(依赖 P2-2) → C8
+Phase 4  P3-1 → P3-2 → P3-3 → P3-4 → P3-6 → P4-1 → P4-2 → P4-3 → P4-4 → P4-5（逐项确认）
+Phase 5  单安装包改造（ADR → AGENTS/架构 → 安装器 → 验收）
+```
+
+执行规则：
+
+1. 按上述顺序逐一完成，每个任务独立提交、独立验证；
+2. 任务完成 = 该任务验收项全部通过 + 门禁通过（lint/typecheck/test/静态/视觉按任务相关子集）；
+3. 任务之间不跨做、不并行合并提交；
+4. 每完成一个 Phase 在边界汇报：改动文件、验证命令、结果、风险、下一任务；
+5. 不每任务停下来等确认；只在 PRE 项需要用户决策、出现本计划无法推导的产品口径、不可恢复失败、需要发布授权时暂停；
+6. 全部任务通过 DoD 后任务结束，发布动作单独确认。
