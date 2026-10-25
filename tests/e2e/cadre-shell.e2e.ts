@@ -12,8 +12,29 @@ test('首次创建单班工作区后进入共享学生页', async () => {
     await page.getByRole('button', { name: '创建工作区' }).click()
     await expect(page.locator('.cadre-bound__name')).toHaveText('机械2401班')
     await expect(page.locator('.nav-groups')).toBeVisible()
-    await page.locator('.nav-item[aria-label="学生"]').click()
+    await page.getByRole('link', { name: '学生档案' }).click()
     await expect(page.locator('.students-view, .view')).toBeVisible({ timeout: 15_000 })
+  } finally {
+    await ctx.close()
+  }
+})
+
+
+test('班委端设置里能找到软件更新', async () => {
+  const ctx = await launchCadreApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
+    await page.getByPlaceholder('例如：机械2401班').fill('机械2402班')
+    await page.getByRole('button', { name: '创建工作区' }).click()
+    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2402班')
+
+    await page.locator('button[aria-label="设置"]').click()
+    await expect(page.getByRole('tab', { name: '关于' })).toBeVisible()
+    await page.getByRole('tab', { name: '关于' }).click()
+    await expect(page.getByRole('tab', { name: '关于' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByText('软件更新', { exact: true })).toBeVisible()
+    await expect(page.getByRole('tabpanel', { name: '关于' }).getByRole('button', { name: /检查更新/ })).toBeVisible()
   } finally {
     await ctx.close()
   }

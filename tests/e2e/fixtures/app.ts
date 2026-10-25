@@ -1,6 +1,7 @@
 import { _electron as electron } from 'playwright'
 import type { ElectronApplication, Page } from 'playwright'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 // Playwright 把 TS 转成 CJS，不能用 import.meta；__dirname 稳定指向 tests/e2e/fixtures。
@@ -83,6 +84,7 @@ export async function launchCadreApp(options: { userData?: string, keepUserData?
     env: {
       ...env,
       EDU_E2E: '1',
+      EDU_DEV_ORIGIN: 'http://localhost:5174',
       EDU_USER_DATA_DIR: userData,
       ELECTRON_DISABLE_SECURITY_WARNINGS: 'true'
     }

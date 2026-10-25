@@ -16,8 +16,8 @@
  */
 const path = require('path')
 
-/** 开发模式的渲染页地址（vite dev server） */
-const DEV_ORIGIN = 'http://localhost:5173'
+/** 开发模式的渲染页地址（vite dev server）。CI 两个产品各起一个端口。 */
+const DEV_ORIGIN = process.env.EDU_DEV_ORIGIN || 'http://localhost:5173'
 
 /**
  * 这个 URL 是不是可信的渲染页。
