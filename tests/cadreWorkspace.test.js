@@ -41,6 +41,17 @@ describe('E1 · 单班工作区', () => {
     expect(store.settings.cadreWorkspace.classId).toBe(first.classId)
   })
 
+  it('退出后重建会得到新的 classId，旧数据仍保留', () => {
+    const store = makeStore()
+    store.students = [{ id: 's1', class: '机械2401班' }]
+    const ws = useCadreWorkspace(store)
+    const first = ws.createWorkspace({ name: '机械2401班' }).workspace.classId
+    ws.clearWorkspace()
+    const second = ws.createWorkspace({ name: '机械2401班' }).workspace.classId
+    expect(second).not.toBe(first)
+    expect(store.students).toHaveLength(1)
+  })
+
   it('退出只解绑工作区，不删除业务集合', () => {
     const store = makeStore()
     store.students = [{ id: 's1' }]

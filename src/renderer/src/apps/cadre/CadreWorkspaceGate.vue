@@ -42,8 +42,9 @@ onMounted(() => {
 async function confirmLeave() {
   try {
     await ElMessageBox.confirm(
-      '退出前请先备份：退出只会解绑本机班级工作区，不会删除已存在的业务数据；'
-      + '后续真正清理班级上下文时会在界面里再确认一次范围。',
+      '退出只会解除本机的班级绑定，不会删除学生、记录、附件或设置。'
+      + '需要清理本机数据时，请先在设置里备份，再使用数据清理/恢复出厂；'
+      + '重新创建班级不会自动把旧班级的记录归到新班。',
       '退出班级',
       { type: 'warning', confirmButtonText: '退出班级', cancelButtonText: '取消' }
     )
