@@ -1,25 +1,25 @@
 # 班级评议与学生数据互通计划（v3.3.0 / schema v8）
 
-> 状态：**计划稿 v0.5，待确认；未开工**  
+> 状态：**计划稿 v0.6，待确认；未开工**  
 > 基线：`v3.2.0`（tag `v3.2.0`，提交 `6b535bd`）  
 > 目标版本：`3.3.0`  
-> 目标 schema：`v8`  
+> 目标 schema：`v8`（新基线）  
 > 建议分支：`feat/class-review-v1`  
 > 关联设计：`design-plans/2026Q4-record-materials-v1~v4-execution-plan.md`
 
 ---
 
-## 0. 本版修订（v0.5）
+## 0. 本版修订（v0.6）
 
-v0.5 在 v0.4 基础上补实现前必须钉死的兼容和验收细节：
+v0.6 按产品当前阶段做减法：**不兼容旧数据，不保留旧版 JSON 导入**。当前产品尚无真实用户，不需要为测试库和历史格式承担复杂度。
 
-1. 旧评议材料分类 `reviewPhoto/committeeSheet/reviewRecord` 的显示映射与完整度判断，不批量改写旧元数据；
-2. “按班级”的班级口径：已关联记录用批次班级，未归入记录用当前班级，软删除批次不混入未归入；
-3. v7 备份、迁移幂等、v8 回滚和旧版打开 v8 数据的验证；
-4. 性能/可访问性验收：300 人虚拟滚动、缩略图懒加载、125%/150%、键盘、屏幕阅读器；
-5. 评议包导出前预览、导出后打开文件夹；复制设置只复制配置。
+1. 删除旧评议材料分类映射、旧 `module` 兼容、旧 `studentId` 回填和旧 `term` 兼容；
+2. 删除 v7→v8 数据迁移/回填/迁移测试，`v8` 作为新基线；
+3. 删除“导入旧版 JSON”入口和兼容流程；只支持当前版本的完整 ZIP 备份；
+4. 删除旧 `viewMode` 状态兼容；新页面直接使用 `review / class`；
+5. 保留 v0.5 的功能、体验、软删除、复制设置、固定评议包、发布回滚和测试设计，但不再为历史数据写适配层。
 
-v0.4 已补的用户体验内容包括：唯一主操作、可归档检查条、批量学生操作、材料缩略图/灯箱/缺项直补、只做入口不重复管理、深链返回、空态引导、保存/失败/防重复反馈、视觉层级和体验优先级。
+v0.5 已补的页面上下文、按评议/按班级、命令幂等、归档锁、材料画廊、唯一主操作、可归档检查条、评议包预览、125%/150% 和键盘验收继续保留。
 
 ---
 
@@ -62,7 +62,7 @@ v0.4 已补的用户体验内容包括：唯一主操作、可归档检查条、
 5. 荣誉/资助记录与评议的关联、移动、取消、生成。
 6. 评优榜样、家庭困难 `按评议 / 按班级` 双视图和“未归入评议”。
 7. 学生详情中的“所属评议”深链。
-8. schema v8 迁移和完整备份兼容。
+8. schema v8 新基线；不兼容旧库、旧 JSON 备份。
 9. 评议包导出、材料可见性、E2E/视觉回归。
 
 ### 本次不做
@@ -73,6 +73,9 @@ v0.4 已补的用户体验内容包括：唯一主操作、可归档检查条、
 - 不做评议结果自动批量生成正式记录（第一阶段只做逐人确认）；
 - 不把评议现场照片复制到每个学生；
 - 不改变现有荣誉/资助字段的业务含义；
+- **不做旧数据兼容**：不迁移 v7 的 `reviewRounds`/attachments、不补旧 `studentId`、不映射旧材料分类；
+- **不做旧版 JSON 导入**：设置页移除“导入旧版 JSON”；只支持当前完整 ZIP；
+- **不做旧 `viewMode` 兼容**：新页面直接以 `review` 为默认视图；
 - **不做“评议现场模式”**：v3.3.0 不新增全屏现场点名/逐人下一步的独立交互；现场操作仍放在学生表内，后续单独评估；
 - **不做大而全的评议仪表盘**：不堆图表，只保留“下一步 + 完成度 + 关键计数”；
 - **不在评优/贫困认定页重复评议管理**：两页只做分组、入口、个人材料和深链；
@@ -191,9 +194,8 @@ registerDomain({
 学期口径：
 
 - 以 `reviewRounds.term` 为节点；
-- 旧批次 `term` 为空时，按 `reviewDate` 推导学期；
-- 仍然无法推导的归入 `未分学期` 节点；
-- 页面筛选使用 `term` 原值，不自动改写旧数据；
+- 新建评议的班级/学期直接使用输入值，不做旧数据推导；
+- 页面筛选使用 `term` 原值；空学期显示“未分学期”；
 - 班级列表 = `store.classList` ∪ 现有评议批次中出现的班级 ∪ `未分班`。
 
 ---
@@ -220,8 +222,7 @@ registerDomain({
       className,     // 评议时快照
       status,        // 参加 / 请假 / 未参加
       result,        // 本次评议结论/意见
-      remark,        // 备注
-      identityPending // 旧数据无法确认 studentId 时为 true
+      remark         // 备注
     }
   ],
   resultSummary,
@@ -233,10 +234,7 @@ registerDomain({
   copiedFromRoundId, // 从哪次评议复制设置，便于审计
   notes,
   createdAt,
-  updatedAt,
-
-  // 兼容字段：旧批次仍有 module=honor/finance
-  module
+  updatedAt
 }
 ```
 
@@ -273,10 +271,11 @@ registerDomain({
 
 ### 4.2.2 关联记录的字段规则
 
-- `honor.studentId` / `finance.studentId` 如果已有则直接使用；
-- 旧记录只有姓名时，不静默猜测，标 `identityPending`，由用户在“待确认学生”中绑定；
+- 新荣誉/资助记录必须带 `studentId`，不再从姓名反推；
+- `studentId` 是学生唯一键，姓名只用于显示；
 - 一条记录只能绑定一个 `roundId`；
-- 记录换评议时不修改 `participants.result`，只在 UI 标“记录已移出/已移入”。
+- 记录换评议时不修改 `participants.result`，只在 UI 标“记录已移出/已移入”；
+- 找不到 `studentId` 的新记录不允许关联评议，先完成学生选择。
 
 ### 4.3 材料
 
@@ -297,38 +296,9 @@ applicationSummary  学生申请表汇总（可选）
 reviewSheet         班级评议表（必需）
 scenePhoto          评议现场照片（必需）
 publicity           结果公示截图（必需）
-reviewRecord        评议记录（可选，兼容旧分类）
+reviewRecord        评议记录（可选）
 other               其他
 ```
-
-### 4.3.1 旧材料分类兼容
-
-v3.2 已有 `reviewRound` 材料使用旧值：
-
-```text
-reviewPhoto      现场照片
-committeeSheet  小组签到/评议表
-reviewRecord    评议记录
-```
-
-不能直接改元数据里的分类值，否则旧批次会显示成“其他”或判为缺失。
-
-兼容规则：
-
-| 旧值 | 新显示/归类 | 是否满足新必需项 |
-|---|---|---|
-| `reviewPhoto` | 现场照片 | 满足 `scenePhoto` |
-| `committeeSheet` | 评议表/签到 | 满足 `reviewSheet` |
-| `reviewRecord` | 评议记录 | 保留为可选项，不影响必需项 |
-| 新 `scenePhoto` | 现场照片 | 满足 |
-| 新 `reviewSheet` | 评议表 | 满足 |
-| 新 `publicity` | 结果公示 | 满足 |
-
-- 读取时建立旧值→新值的显示映射；
-- 新上传只用新分类；
-- 完整性判断同时接受旧值和新值；
-- 迁移不批量改写附件分类，避免误改和不可逆；
-- 评议包按映射后目录归档，旧 `committeeSheet` 放入 `02-评议表/`，旧 `reviewPhoto` 放入 `03-现场照片/`。
 
 学生个人分类：
 
@@ -380,8 +350,7 @@ draft（草稿）
 - “已评议”锁学生和结果，不锁材料；
 - “已归档”全锁；解锁需二次确认并写操作日志；
 - 删除批次仅用于误建；删除前展示影响；
-- 归档后拒绝：新增/移除学生、改结果、关联/移动/生成记录；只允许查看和导出；
-- 旧 `module=honor/finance` 仅作兼容展示，新 UI 使用 `reviewType`；迁移时按 module 生成默认 `reviewType`。
+- 归档后拒绝：新增/移除学生、改结果、关联/移动/生成记录；只允许查看和导出。
 
 ### 5.1.1 软删除与回收站
 
@@ -478,7 +447,7 @@ draft（草稿）
 - 指向不存在评议的 `roundId`；
 - 评议中重复 studentId；
 - 已关联记录但 participant 缺失；
-- studentId 缺失的旧记录；
+- 新数据里 studentId 缺失的异常记录；
 - participant 对应学生已删除。
 
 在评议页顶部提示“发现 N 项待确认”，用户点击后逐项处理。
@@ -597,7 +566,6 @@ draft（草稿）
 | 转班 | 历史评议按快照班级，不跟着转 |
 | 合并 | 按 studentId 合并同批次 participants，去重 |
 | 删除 | participants 保留快照，显示“学生已删除” |
-| 旧记录无 studentId | 标 `identityPending`，要求人工确认，不按姓名静默合并 |
 
 ---
 
@@ -740,14 +708,12 @@ extra: {
 - 所有批次管理统一在独立班级评议页，避免用户不知道在哪操作；
 - 顶部入口显示当前班级/学期最近评议状态，而不是只给一个裸链接。
 
-**当前视图状态兼容：**
+**视图基线：**
 
-- `Honor.vue` 现在持久化 `viewMode: 'class' | 'type'`；
-- `Finance.vue` 现在持久化 `viewMode: 'class' | 'level'`；
-- 新增 `review` 模式，保留旧 `type`/`level` 作为第三视图或筛选；
-- 不要把已保存的 `class/type/level` 强制改成 `review`，否则升级后用户会以为视图被重置；
-- 新用户默认 `review`；旧用户保留上次视图，若保存值不可识别则回退 `review`；
-- `useViewState` 的 key 不变，避免清空已有筛选/钻取状态。
+- 不读取旧 `viewMode` 状态；新版本直接以 `review` 为默认视图；
+- 保留 `class` 作为辅助视图；原 `type`/`level` 作为筛选条件，不再作为主视图；
+- `useViewState` 的 key 可以按新基线重建，不承担旧状态迁移；
+- 测试库/开发库中的旧视图状态直接忽略。
 
 ### 8.1.1 “按班级”的口径
 
@@ -821,7 +787,7 @@ extra: {
 
 - 行展开显示个人证书/申请表缩略图；
 - 操作：关联记录 / 生成记录 / 查看记录；
-- 筛选：全部 / 未出结果 / 未关联记录 / 材料待补 / 身份待确认；
+- 筛选：全部 / 未出结果 / 未关联记录 / 材料待补；
 - 表头固定、姓名列固定；
 - 批量：标记参加/请假/未参加、批量关联已有记录；
 - 批量生成正式记录放到第二阶段，不默认开放；
@@ -988,7 +954,6 @@ extra: {
 其他状态：
 
 - 没有可复制的历史评议：按钮置灰并说明“本班还没有可复制的评议”，不要静默无反应；
-- 身份待确认：黄色行标记，行内“确认学生”，不强制跳转设置；
 - 记录已删除：学生行标“记录已删除”，保留生成入口；
 - 记录已移出：提示“已移至其他评议”，提供跳转；
 - 保存失败：顶部保留错误条，操作按钮可重试，不显示成功 toast；
@@ -1097,7 +1062,7 @@ roundMaterialStats(store, roundId)
 
 ---
 
-## 9. 迁移与备份
+## 9. schema 与备份
 
 ### 9.0 当前项目现状与改造落点
 
@@ -1107,52 +1072,54 @@ roundMaterialStats(store, roundId)
 |---|---|---|
 | 菜单/路由由 `domains/registry` 自动生成 | 不能手写 router/sidebar | 新增 `domains/reviews/domain.js`，main.js import |
 | `ReviewRoundsDrawer` 嵌在 Honor/Finance 班级钻取里 | 与新独立页重复 | 移除两页管理入口，抽表单/批次组件 |
-| `reviewRounds` 只有 module/className/term/title/status/committee/notes | 缺参与学生、软删除、复制来源 | schema v8 加字段，旧字段保留 |
+| `reviewRounds` 现有字段不包含 participants/软删除/复制来源 | 需要新字段 | schema v8 直接定义新结构，不保留旧字段 |
 | `honor`/`finance` 已有 `roundId` | 不需要新关联表 | 继续单向关联，反向用 selector |
-| `reviewRounds.js` 查询按 module/class/term | 独立页需要跨 module/学期 | 新增 reviewType/group selectors，旧函数兼容 |
-| `Honor.vue viewMode=class/type`、`Finance.vue viewMode=class/level` | 不能硬改成两视图 | 新增 review，保留旧值兼容 |
-| `attachments/policy` reviewRound 旧分类 `reviewPhoto/committeeSheet/reviewRecord` | 直接改名会丢材料 | 显示映射，不批量改元数据 |
-| `backup.js` 当前 schema v7 | 需迁移 | 升 v8，加 `[7]` 迁移函数 |
+| `reviewRounds.js` 查询按 module/class/term | 独立页需要 reviewType/学期 | 重写 selector，不保留旧函数兼容 |
+| `Honor.vue viewMode=class/type`、`Finance.vue viewMode=class/level` | 旧视图状态不再使用 | 直接改为 review/class，旧持久值忽略 |
+| `attachments/policy` reviewRound 旧分类 `reviewPhoto/committeeSheet/reviewRecord` | 旧分类不再支持 | 新 policy 使用新分类，不做映射 |
+| `backup.js` 当前 schema v7 | 不迁移旧库 | v8 作为新基线，旧备份/旧 JSON 不支持 |
 | `logChangeTo.before/after` 只存变化字段 | 不能直接还原多集合 | 用 `extra.undoSteps` 存显式快照 |
 | 附件主进程 `exportPackage` 目前固定 `材料/<ownerType>/<ownerId>` | 不能生成固定评议包目录 | 增加受校验的 `path` 条目 |
-| 完整备份已含 attachments/reviewRounds | 不用新目录 | 只升 schema 字段 |
+| 完整备份已含 attachments/reviewRounds | 不用新目录 | 只加 schema 字段 |
 
 改造原则：
 
 - 新独立页不复用 `ReviewRoundsDrawer` 的抽屉外壳，只复用表单/批次数据逻辑；
-- 不删除旧 `reviewRounds` 数据；只补字段和参与者；
-- 不改旧材料分类值；只做显示映射；
-- 不改变 Honor/Finance 现有字段含义；只新增视图；
-- 新页面和旧页面共用同一个 store 与 command 层，不做第二份状态。
+- **不读取旧 `reviewRounds` 数据**；开发/测试库在验证前清空重建；
+- **不映射旧材料分类**；新 policy 只接受新分类；
+- 不保留旧 `viewMode`；新页面直接使用新基线；
+- 新页面和旧页面共用同一个 store 与 command 层，不做第二份状态；
+- 旧版 JSON 导入入口和兼容函数删除，设置页只保留完整 ZIP 备份/恢复。
 
-### v7 → v8
+### v8 新基线
 
-1. `reviewRounds.participants = []`（已有数据）；
-2. 新增 `reviewType='综合评优'`、`resultSummary=''`、`publicityDate=''`、`reviewedAt/archivedAt`、`deletedAt=null`、`deletedReason=''`、`copiedFromRoundId=null`；
-3. 从已有 `roundId` 记录反推 participants：
-   - 有 studentId：按学生去重；
-   - 没有 studentId：尽量唯一匹配姓名，匹配不到则 `identityPending=true`；
-4. 不自动生成记录；
-5. 不自动删除/合并任何记录；
-6. 迁移前照现有流程写迁移备份。
+当前产品没有真实用户，v3.3.0 不提供 v7→v8 数据迁移：
 
-迁移还必须满足：
+1. `SCHEMA_VERSION=8`，`reviewRounds` 直接按新结构创建；
+2. 新记录默认字段：
+   - `participants: []`
+   - `reviewType: '综合评优'`
+   - `deletedAt: null`、`deletedReason: ''`
+   - `copiedFromRoundId: null`
+3. 新 `participants.studentId` 必填；没有 studentId 的记录不能关联评议；
+4. 不写旧数据回填、不写旧 material 映射、不写旧 viewMode 迁移；
+5. 开发/测试库升级前直接清空 `userData` 中的旧评议/附件，或重新建库；
+6. 旧 v7 JSON、旧 v7 ZIP 不作为支持范围；设置页移除“导入旧版 JSON”。
 
-- **幂等**：同一份 v7 数据迁移两次结果一致；
-- 旧 `module=honor/finance` 映射到 `reviewType`，但不删除旧字段；
-- 旧 `term` 为空不强行写值，只让页面归入“未分学期”；
-- 已关联记录但无法确定学生的，保留姓名快照，不阻断批次打开；
-- 迁移后运行完整性扫描，把问题写入结果摘要，不抛异常；
-- 迁移前写 v7 备份；迁移失败保留原库；
-- 用真实旧 fixture 覆盖：有 roundId、无 studentId、重复学生、空 term、已删除记录。
+如果测试时遇到旧库：
+
+- 不尝试原地兼容；
+- 记录一条“旧版数据不支持”的明确错误；
+- 让用户使用新版完整备份恢复，或在新版本重新建库；
+- 发布前清理测试 userData，确保没有旧 schema 残留。
 
 ### 备份
 
-- 完整 ZIP 自动包含 `reviewRounds.participants` 和新字段；
-- 评议材料仍在 `attachments/`；
-- 评议包导出复用 v4 的 `attachments:exportPackage`；
-- `SCHEMA_VERSION` 升到 8，旧备份导入时自动迁移；
-- 不新增第二套材料目录。
+- 完整 ZIP 只包含当前 v8 的 `reviewRounds` 新字段和 attachments；
+- 评议包复用 v4 的 `attachments:exportPackage`，增加固定路径；
+- 不支持旧 v7 备份自动迁移；
+- 不新增第二套材料目录；
+- 备份/恢复的验收以 v8 → v8 往返为准。
 
 ### 9.1 预计影响模块
 
@@ -1169,15 +1136,17 @@ src/renderer/src/components/review/ReviewRoundsDrawer.vue
                                                  拆出可复用表单/批次组件
 src/renderer/src/components/student/StudentProfileDrawer.vue
                                                  所属评议深链
-src/renderer/src/utils/reviewRounds.js            现有查询/统计兼容
+src/renderer/src/utils/reviewRounds.js            重写查询/统计
 src/renderer/src/utils/review/commands.js         新命令层（含软删除/复制）
 src/renderer/src/utils/review/selectors.js        按评议/学生/未归入派生
 src/renderer/src/utils/review/package.js          评议包固定结构组装
-src/renderer/src/utils/backup.js                  schema v8 + 迁移
+src/renderer/src/utils/backup.js                  schema v8 新基线
 src/renderer/src/utils/operationLog.js            多集合 undoSteps（复用现有 extra）
-src/renderer/src/utils/attachments/policy.js      评议/个人/竞赛/班会材料策略 + 旧分类映射
+src/renderer/src/utils/attachments/policy.js      新评议/个人/竞赛/班会材料策略
+src/renderer/src/components/settings/SettingsDataPane.vue
+                                                        移除“导入旧版 JSON”
 src/main/attachmentsIpc.js                        exportPackage 支持固定 path
-tests/*                                           commands/迁移/组件/E2E/视觉
+tests/*                                           commands/组件/E2E/视觉（不含旧数据迁移）
 ```
 
 不需要改 `router/index.js` 或 `AppSidebar.vue`：当前项目由 domain registry 自动生成，两者只负责消费 `getRoutes()` / `getMenus()`。直接改它们会和现有架构打架。
@@ -1186,13 +1155,12 @@ tests/*                                           commands/迁移/组件/E2E/视
 
 ### 9.2 回滚与数据保护
 
-- 发布前沿用现有更新前备份；升级到 v3.3.0 前保存 v7 完整备份；
-- 迁移前写独立迁移备份，失败保留原库；
-- 数据库迁移只加字段/补 participants，不删旧字段、不改旧分类、不删除材料；
-- 应用降级到 v3.2.0 时，v8 新增字段应被旧版忽略，但不得在旧版中保存覆盖 v8 数据；发布前在临时 userData 验证一次；
-- 若迁移后发现问题，优先恢复迁移前备份，不手工改库；
-- 旧备份导入仍按 v7→v8 自动迁移；
-- 发布后保留旧版 Release 与 blockmap，不能删除。
+- v3.3.0 不承诺旧版数据回滚；v8 是单向新基线；
+- 发布前清理测试 userData，禁止带着旧 `reviewRounds`/attachments 打正式包；
+- 发布前用全新 userData 走一遍完整启动、备份、恢复；
+- 如需撤销发布，只回退应用版本和安装包；不要试图让 v3.2.0 读取 v8 新数据；
+- 新版本自己的完整 ZIP 备份/恢复必须通过；备份只支持 v8→v8；
+- 不保留旧数据迁移分支，也不为旧 JSON 做兜底。
 
 ---
 
@@ -1200,14 +1168,14 @@ tests/*                                           commands/迁移/组件/E2E/视
 
 ### 切片 A：数据与命令层
 
-- schema v8 + migration；
+- schema v8 新基线（不写 v7 迁移）；
 - `review/commands.js` + 纯函数单测；
 - 完整性扫描；
-- 旧数据回填 participants；
+- 新数据 participants 默认结构；
 - `softDeleteRound / restoreRound / purgeRound`；
 - `copyRoundSettings`。
 
-验收：单元测试、旧库迁移、备份导入、回收站命令、复制设置命令。
+验收：单元测试、全新库启动、v8 备份往返、回收站命令、复制设置命令。
 
 ### 切片 B：独立评议页
 
@@ -1238,7 +1206,7 @@ tests/*                                           commands/迁移/组件/E2E/视
 - 荣誉/资助详情深链；
 - 评议入口横幅。
 
-验收：分组、计数、深链、空态、旧数据。
+验收：分组、计数、深链、空态、全新 v8 数据。
 
 ### 切片 E：收尾
 
@@ -1251,7 +1219,7 @@ tests/*                                           commands/迁移/组件/E2E/视
 ### 切片依赖与门禁
 
 ```text
-A（数据/命令/迁移）
+A（数据/命令/新基线）
   ↓
 B（独立评议页）
   ↓
@@ -1262,23 +1230,23 @@ D（评优/贫困认定双视图）
 E（收尾、材料策略、导出、回归）
 ```
 
-- A 未通过迁移/命令单测，不进入 B；
+- A 未通过命令单测/全新库启动，不进入 B；
 - B 未通过空态/新建/归档/窄屏，不进入 C；
 - C 未通过移动/删除/学生生命周期，不进入 D；
-- D 未通过分组/深链/旧数据，不进入 E；
+- D 未通过分组/深链/空态，不进入 E；
 - E 的竞赛/班会策略可以单独回滚，不阻塞评议核心；
-- 每个切片都必须保留旧数据可打开、旧备份可导入；
+- 每个切片都必须在全新 v8 userData 上可运行；
 - 不采用“先合一半 UI、数据层后补”的顺序。
 
 ### 进入发布的条件
 
-- schema v8 迁移和回滚路径通过；
+- schema v8 新基线可用，不依赖旧数据迁移；
 - 命令层单测覆盖幂等、冲突、失败；
 - E2E 主链路通过；
 - 视觉基线覆盖新页面；
 - 空态、主操作/检查条、材料预览、深链返回、125%/150% 和键盘检查通过；
-- 完整备份导入导出通过；
-- 旧 v7 数据在升级后仍能查看；
+- v8 完整备份导入导出通过；
+- 全新安装启动为空库、无旧版 JSON 入口；
 - 文档、CHANGELOG、release notes 更新；
 - 未经确认不推送、不合并、不发布。
 
@@ -1303,7 +1271,6 @@ E（收尾、材料策略、导出、回归）
 | 学生改名/转班 | 历史快照不变，仍按 studentId 关联 |
 | 学生删除 | participant 快照保留，可读 |
 | 移除有记录的学生 | 必须确认“取消关联并移出”，不能静默删记录 |
-| 身份待确认 | 不按姓名静默合并，可人工绑定 |
 | 记录移动到其他评议 | 原批次显示已移出，新批次出现，不重复 |
 | 保存失败 | 明示“已修改但保存失败”，可重试，不报成功 |
 | 顶栏范围与深链 | 深链优先，班级栏不反向改顶栏 |
@@ -1318,18 +1285,16 @@ E（收尾、材料策略、导出、回归）
 | 上下文返回 | 从学生/评优/贫困认定进入后能回到原筛选/滚动位置 |
 | 未保存离开 | 切换范围有提示或自动保存状态明确 |
 | 缩放/键盘 | 125%/150% 不挤压；Tab/Enter/Esc/方向键可用 |
-| 旧数据 | v7 备份导入后不丢记录，旧批次可打开 |
-| 旧材料分类 | `reviewPhoto/committeeSheet/reviewRecord` 仍显示并计入对应必需项 |
-| 回滚 | v7 备份、旧版打开 v8 数据、旧 Release 保留 |
-| 备份 | 完整 ZIP 导入后评议、学生、材料保留 |
+| 全新安装 | 空库可直接新建评议，不出现旧版 JSON 入口 |
+| 备份 | 当前 v8 完整 ZIP 导入后评议、学生、材料保留 |
 
 ### 测试分层
 
-- 纯函数：commands、migration、integrity、soft-delete/restore、旧分类映射；
+- 纯函数：commands、integrity、soft-delete/restore、selectors；
 - 组件：评议批次列表、学生表、材料画廊、关联弹窗、回收站、复制设置、空态/检查条；
 - E2E：新建评议 → 带学生 → 关联荣誉 → 生成记录 → 归档 → 在荣誉页按评议查看；复制设置；软删除/恢复；导出评议包；深链返回；
 - 视觉：评议页、评优页按评议、贫困认定页按评议、学生详情、空态、125%/150%；
-- 回归：v7 数据、完整备份、材料包/评议包、旧分类、回滚。
+- 回归：全新 v8 库、v8 完整备份、材料包/评议包。
 
 ---
 
@@ -1346,7 +1311,7 @@ E（收尾、材料策略、导出、回归）
 7. 已归档只读，解锁需二次确认；
 8. 评议现场照片/评议表/公示只挂批次，不复制到学生；
 9. 材料图片直接缩略图，PDF 文件卡，所有文件可在评议详情打开；
-10. schema v8，旧数据迁移不自动改业务字段；
+10. schema v8 新基线；不兼容旧库、旧 JSON 备份，不做 v7 迁移；
 11. 评议批次默认归档，误删进回收站，30 天内可恢复；永久删除才解除记录关联；
 12. 新建评议可复制本班上学期评议设置，不复制学生/结果/材料；
 13. 评议包固定目录和内容，包含说明 JSON、结果 CSV、批次材料、学生材料、缺失清单；
@@ -1380,6 +1345,7 @@ E（收尾、材料策略、导出、回归）
 - [ ] 评优/贫困认定不重复管理，只做分组和入口；
 - [ ] 深链返回保留上下文；
 - [ ] 空态引导、保存反馈、防重复、缩放/键盘验收；
+- [ ] 不兼容旧数据；移除“导入旧版 JSON”；只支持 v8 完整 ZIP；
 - [ ] 不做“评议现场模式”；
 - [ ] 目标版本 `3.3.0`、schema v8、切片 A–E 验收门禁。
 
@@ -1389,7 +1355,6 @@ E（收尾、材料策略、导出、回归）
 
 - **重复记录**：严格一条记录一个 roundId，移动需确认；
 - **悬挂关联**：roundId 失效按未归入评议展示，启动扫描提示；
-- **姓名匹配风险**：旧数据缺 studentId 时标 identityPending，不静默合并；
 - **材料重复**：批次材料与个人材料分 owner，不复制；
 - **归档后误改**：状态锁 + 解锁确认 + 操作日志；
 - **大班级性能**：学生表虚拟滚动/分页，材料缩略图懒加载；
@@ -1398,7 +1363,8 @@ E（收尾、材料策略、导出、回归）
 - **上下文冲突**：深链、顶栏、页面筛选三层来源必须按优先级固定，班级栏不反向改顶栏；
 - **范围蔓延**：竞赛/班会材料调整单独切片，不能拖住评议核心；
 - **多窗口/重复点击**：命令幂等 + 保存中禁用按钮，防止重复关联/生成；
-- **旧数据身份错配**：缺 studentId 只标待确认，不按姓名静默合并；
+- **测试库残留**：发布前必须清理旧 userData；新包不负责读取旧 `reviewRounds`/attachments；
+- **软删除悬挂**：软删除的评议仍保留 roundId，Honor/Finance 必须显示“所属评议已删除”，不能误判为未归入；
 - **软删除悬挂**：软删除的评议仍保留 roundId，Honor/Finance 必须显示“所属评议已删除”，不能误判为未归入；
 - **永久删除误操作**：二次确认 + 影响预览，材料进回收站，不可一键撤销；
 - **复制来源失效**：来源批次已删除/归档时提示，不复制失效配置；
