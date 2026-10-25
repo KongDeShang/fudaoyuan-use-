@@ -1,14 +1,14 @@
 extends: ./electron-builder.yml
 
 appId: com.edu.workbench.cadre
-productName: 本地班干部工作平台
+productName: 班干部工作平台
 
 directories:
   output: release-cadre
 
 extraMetadata:
   name: class-cadre-workbench
-  description: 本地班干部工作平台 - 单班协作、离线记录与班级档案交接
+  description: 班干部工作平台 - 单班协作、离线记录与班级档案交接
   main: src/main/cadre.js
 
 publish:
@@ -24,4 +24,4 @@ win:
   artifactName: "class-cadre-workbench-${version}-setup.${ext}"
 
 nsis:
-  shortcutName: 本地班干部工作平台
+  shortcutName: 班干部工作平台

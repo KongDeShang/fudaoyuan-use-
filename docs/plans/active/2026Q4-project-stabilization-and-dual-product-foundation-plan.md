@@ -275,7 +275,7 @@
 - 班委端：`release-cadre/class-cadre-workbench-3.1.1-setup.exe`、blockmap、`latest.yml` 生成，产物校验通过；
 - 两端 `win-unpacked/resources/app-update.yml` 各自指向独立更新源；
 - 班委包内 `name = class-cadre-workbench`、`main = src/main/cadre.js`；
-- 两端严格打包冒烟通过，重启后本地存储仍在，标题分别为“辅导员工作平台”“本地班干部工作平台”；
+- 两端严格打包冒烟通过，重启后本地存储仍在，标题分别为“辅导员工作平台”“班干部工作平台”；
 - 本机 `D:` 盘会拒绝 NSIS 临时安装器和未打包 Electron 可执行文件；构建器已改为在系统临时目录完成 NSIS 产物后回填，最终发布目录不变。
 
 ### 批次 C：统一 mutation 与变更基础

@@ -21,6 +21,9 @@ export default [
       // 遗留：不再有"离线包"这种形态（理由见 electron-builder.yml 文件头）。
       // 这个目录是旧流程留下的产物目录，删掉目录之后这一行也可以删。
       'release-online/**',
+      // Playwright E2E 的产物目录（trace / 报告 / 失败上下文），不是产品源码。
+      'tests/e2e/report/**',
+      'tests/e2e/artifacts/**',
       'node_modules/**',
       // 本地多代理 worktree 可能包含完整安装包与第三方 OCR 产物。
       // 这不是产品源码，不能进入全仓 lint；但 .gitignore 仍需在忽略列表里

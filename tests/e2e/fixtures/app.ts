@@ -90,7 +90,7 @@ export async function launchCadreApp(options: { userData?: string, keepUserData?
   const page = await app.firstWindow()
   page.on('pageerror', (err) => console.log('[pageerror]', err.message))
   try {
-    await page.waitForSelector('.cadre-app', { timeout: 30_000 })
+    await page.waitForSelector('.app-container', { timeout: 30_000 })
   } catch (err) {
     console.log('[e2e] url after timeout:', page.url())
     throw err

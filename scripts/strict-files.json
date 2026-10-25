@@ -47,6 +47,8 @@
   "src/renderer/src/domains/ai/domain.js",
   "src/renderer/src/domains/alumni/domain.js",
   "src/renderer/src/domains/attendance/domain.js",
+  "src/renderer/src/domains/cadre-export/domain.js",
+  "src/renderer/src/domains/cadre-members/domain.js",
   "src/renderer/src/domains/comp/domain.js",
   "src/renderer/src/domains/discipline/domain.js",
   "src/renderer/src/domains/docs/domain.js",

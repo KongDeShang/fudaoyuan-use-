@@ -18,7 +18,7 @@
 - 体验完善 v3（视觉收口后的功能与交互收尾）：docs/plans/active/2026Q4-experience-polish-v3-plan.md
 - 体验完善 v2（历史稿，48 项）：docs/plans/active/2026Q4-experience-polish-v2-plan.md
 - 项目稳定化与双产品底座计划：docs/plans/active/2026Q4-project-stabilization-and-dual-product-foundation-plan.md
-- 本地班干部工作平台计划：design-plans/2026Q4-local-class-cadre-workbench-plan.md
+- 班干部工作平台计划：design-plans/2026Q4-local-class-cadre-workbench-plan.md
 - 决策记录：docs/adr/README.md
 - G1 决策备忘（2026-10-21 已签字，A/B/C 暂缓）：docs/decisions/2026Q4-data-store-options.md
 - 变更日志：根目录 CHANGELOG.md

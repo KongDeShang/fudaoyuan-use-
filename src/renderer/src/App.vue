@@ -69,7 +69,8 @@
           </div>
           <p class="sr-only" role="status">正在加载本地数据…</p>
         </div>
-        <router-view v-else v-slot="{ Component }">
+        <CadreWorkspaceGate v-else>
+          <router-view v-slot="{ Component }">
           <transition name="page-fade" mode="out-in">
             <!-- 只缓存列表页：筛选词、视图模式在来回切页后保留，
                  而详情/设置这类页每次都重新挂载。31 个视图全常驻内存代价太大，
@@ -78,7 +79,8 @@
               <component :is="Component" />
             </keep-alive>
           </transition>
-        </router-view>
+          </router-view>
+        </CadreWorkspaceGate>
       </el-main>
     </el-container>
   </el-container>
@@ -202,6 +204,7 @@ import ErrorFeedbackPrompt from './components/feedback/ErrorFeedbackPrompt.vue'
 import UpdateDialog from './components/update/UpdateDialog.vue'
 import RecoveryPrompt from './components/RecoveryPrompt.vue'
 import StartupGate from './components/startup/StartupGate.vue'
+import CadreWorkspaceGate from './apps/cadre/CadreWorkspaceGate.vue'
 import { startUpdateWatch } from './utils/updaterClient'
 import { startNowTick, stopNowTick, today as todayTick } from './utils/nowTick'
 import { markBoot } from './utils/bootTiming'

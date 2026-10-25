@@ -20,12 +20,20 @@ describe('双产品构建入口', () => {
     expect(read('src/main/cadre.js')).toContain("EDU_APP_EDITION = 'cadre'")
   })
 
-  it('班委外壳复用共享路由，并隐藏跨班筛选', () => {
-    const app = read('src/renderer/src/apps/cadre/CadreApp.vue')
-    expect(app).toContain('<router-view')
-    expect(app).toContain("path: '/students'")
-    expect(app).toContain("path: '/talks'")
-    expect(app).toContain('aria-label="班级"')
+  it('班委外壳复用辅导员端外壳，并锁定单班工作区', () => {
+    const entry = read('src/renderer/src/entries/cadre.js')
+    expect(entry).toContain("import App from '../App.vue'")
+    expect(entry).toContain('bootstrapApp(App)')
+    const ctx = read('src/renderer/src/utils/workspaceContext.js')
+    expect(ctx).toContain('cadreWorkspaceClassName')
+    expect(ctx).toContain("__APP_EDITION__ === 'cadre'")
+    const scope = read('src/renderer/src/components/layout/WorkspaceScope.vue')
+    expect(scope).toContain('isCadre')
+  })
+
+  it('班委端独有域（成员设备/交接导出）只对班委端可见', () => {
+    expect(read('src/renderer/src/domains/cadre-members/domain.js')).toContain("editions: ['cadre']")
+    expect(read('src/renderer/src/domains/cadre-export/domain.js')).toContain("editions: ['cadre']")
   })
 
   it('班委打包配置与唯一产品配置一致', () => {

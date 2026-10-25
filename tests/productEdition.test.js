@@ -26,7 +26,7 @@ describe('product edition configuration', () => {
       rendererEntry: 'index.html'
     })
     expect(cadre).toMatchObject({
-      productName: '本地班干部工作平台',
+      productName: '班干部工作平台',
       appId: 'com.edu.workbench.cadre',
       userDataName: 'class-cadre-workbench',
       mainEntry: 'src/main/cadre.js',

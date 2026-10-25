@@ -39,6 +39,8 @@ import '../src/renderer/src/domains/logs/domain'
 import '../src/renderer/src/domains/models/domain'
 import '../src/renderer/src/domains/help/domain'
 import '../src/renderer/src/domains/import-center/domain'
+import '../src/renderer/src/domains/cadre-members/domain'
+import '../src/renderer/src/domains/cadre-export/domain'
 
 /**
  * 侧边栏分组（审查 D4）。
@@ -125,7 +127,10 @@ describe('D4 · 政策与信息 独立成组', () => {
     )
     const declared = [...registrySource.matchAll(/import '\.\/domains\/([\w-]+)\/domain'/g)].map(m => m[1])
     expect(declared.length).toBeGreaterThan(20)
-    const registered = getDomains().map(d => d.id)
+    const registered = new Set([
+      ...getDomains({ edition: 'counselor' }).map(d => d.id),
+      ...getDomains({ edition: 'cadre' }).map(d => d.id)
+    ])
     expect([...registered].sort()).toEqual([...declared].sort())
   })
 })
@@ -136,7 +141,8 @@ describe('双产品 edition 过滤', () => {
     const cadre = getDomains({ edition: 'cadre' }).map(d => d.id)
 
     expect(counselor).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
-    expect(cadre).not.toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
+    expect(cadre).not.toEqual(expect.arrayContaining(['policy', 'feeds']))
+    expect(cadre).toEqual(expect.arrayContaining(['health', 'settings', 'cadre-members', 'cadre-export']))
     expect(cadre).toEqual(expect.arrayContaining(['students', 'attendance', 'ai', 'help', 'logs', 'import-center']))
   })
 

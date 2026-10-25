@@ -36,8 +36,9 @@
         <span class="workspace-pop__hint">只选一次，全站页面默认跟随</span>
       </div>
 
-      <label class="workspace-pop__label" for="workspace-scope-class">当前班级</label>
+      <label v-if="!isCadre" class="workspace-pop__label" for="workspace-scope-class">当前班级</label>
       <el-select
+        v-if="!isCadre"
         id="workspace-scope-class"
         :model-value="className"
         placeholder="全部班级"
@@ -63,7 +64,7 @@
       </p>
 
       <div class="workspace-pop__foot">
-        <el-button link size="small" :disabled="!hasClassScope" @click="clearClass">
+        <el-button v-if="!isCadre" link size="small" :disabled="!hasClassScope" @click="clearClass">
           只看全部班级
         </el-button>
       </div>
@@ -77,6 +78,7 @@ import { ElMessageBox } from 'element-plus'
 import { useWorkspaceContext } from '../../utils/workspaceContext'
 
 const open = ref(false)
+const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
 const {
   className,
   semesterLabel,

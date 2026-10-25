@@ -13,7 +13,7 @@
   },
   "cadre": {
     "edition": "cadre",
-    "productName": "本地班干部工作平台",
+    "productName": "班干部工作平台",
     "shortName": "班干部工作台",
     "appId": "com.edu.workbench.cadre",
     "userDataName": "class-cadre-workbench",

@@ -1,0 +1,67 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
+<template>
+  <slot v-if="!isCadre" />
+  <CadreWorkspaceSetup v-else-if="!hasWorkspace" :create="createWorkspace" />
+  <div v-else class="cadre-bound">
+    <div class="cadre-bound__bar">
+      <span class="cadre-bound__name">{{ workspace.name }}</span>
+      <el-tag
+        :type="workspace.source === 'demo' ? 'warning' : 'success'"
+        effect="plain"
+        size="small"
+      >
+        {{ workspace.source === 'demo' ? '演示班' : '真实班' }}
+      </el-tag>
+      <el-button link type="warning" size="small" @click="confirmLeave">退出班级</el-button>
+    </div>
+    <slot />
+  </div>
+</template>
+
+<script setup>
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useAppStore } from '../../stores/appStore'
+import { useCadreWorkspace } from './cadreWorkspace'
+import CadreWorkspaceSetup from './CadreWorkspaceSetup.vue'
+
+const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+const store = useAppStore()
+const { workspace, hasWorkspace, createWorkspace, clearWorkspace } = useCadreWorkspace(store)
+
+async function confirmLeave() {
+  try {
+    await ElMessageBox.confirm(
+      '退出前请先备份：退出只会解绑本机班级工作区，不会删除已存在的业务数据；'
+      + '后续真正清理班级上下文时会在界面里再确认一次范围。',
+      '退出班级',
+      { type: 'warning', confirmButtonText: '退出班级', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
+  clearWorkspace()
+  ElMessage.success('已退出班级工作区')
+}
+</script>
+
+<style scoped>
+.cadre-bound__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card);
+}
+.cadre-bound__name {
+  color: var(--text-1);
+  font-weight: 600;
+}
+</style>
