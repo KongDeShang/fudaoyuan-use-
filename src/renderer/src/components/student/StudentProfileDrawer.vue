@@ -352,49 +352,12 @@
 
         <!-- 概览 -->
         <el-tab-pane label="概览" name="overview">
-          <div class="stat-grid">
-            <div class="stat-grid__item">
-              <div class="stat-grid__value">{{ talkCount }}</div>
-              <div class="stat-grid__label">谈心谈话</div>
-            </div>
-            <div class="stat-grid__item">
-              <div class="stat-grid__value" :class="{ 'is-warn': absentCount > 0 }">{{ absentCount }}</div>
-              <div class="stat-grid__label">缺勤次数</div>
-            </div>
-            <div class="stat-grid__item">
-              <div class="stat-grid__value">{{ avgScoreText }}</div>
-              <div class="stat-grid__label">平均分</div>
-            </div>
-            <div class="stat-grid__item">
-              <div class="stat-grid__value" :class="{ 'is-warn': profile.counts.warnhelp > 0 }">
-                {{ profile.counts.warnhelp }}
-              </div>
-              <div class="stat-grid__label">学业预警</div>
-            </div>
-            <div class="stat-grid__item">
-              <div class="stat-grid__value">{{ profile.counts.honor }}</div>
-              <div class="stat-grid__label">荣誉奖励</div>
-            </div>
-            <div class="stat-grid__item">
-              <div class="stat-grid__value" :class="{ 'is-danger': profile.counts.discipline > 0 }">
-                {{ profile.counts.discipline }}
-              </div>
-              <div class="stat-grid__label">处分记录</div>
-            </div>
-          </div>
-
-          <h3 class="section-title">近期动态</h3>
-          <div v-if="profile.timeline.length" class="timeline">
-            <div v-for="(item, i) in profile.timeline" :key="i" class="timeline__item">
-              <div class="timeline__date">{{ item.date }}</div>
-              <div class="timeline__body">
-                <span class="timeline__kind">{{ item.sectionLabel }}</span>
-                <span class="timeline__title">{{ item.title }}</span>
-                <span v-if="item.text" class="timeline__text">{{ item.text }}</span>
-              </div>
-            </div>
-          </div>
-          <EmptyState v-else icon="Clock" title="暂无带日期的记录" />
+          <StudentProfileOverview
+            :talk-count="talkCount"
+            :absent-count="absentCount"
+            :avg-score-text="avgScoreText"
+            :profile="profile"
+          />
         </el-tab-pane>
 
         <!-- 基础信息 -->
@@ -712,6 +675,7 @@
  */
 import { ref, computed, watch, reactive, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useAppStore } from '../../stores/appStore'
+import StudentProfileOverview from './StudentProfileOverview.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useFeature } from '../../features/useFeature'
 import {
