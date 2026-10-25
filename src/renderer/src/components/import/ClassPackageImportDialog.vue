@@ -108,6 +108,7 @@ async function choose() {
         if (key in modules) modules[key] = await decryptBackup(modules[key], String(value || ''))
       }
     } catch (error) {
+      if (error === 'cancel' || error === 'close') return
       ElMessage.error(error?.message || '口令错误或包已损坏')
       return
     }

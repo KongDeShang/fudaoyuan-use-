@@ -81,7 +81,13 @@ async function doExport() {
         const { value } = await ElMessageBox.prompt(
           '本次导出包含心理摸排等敏感模块，将用口令加密。请设置至少 6 位口令，并务必记住。',
           '设置敏感模块口令',
-          { inputType: 'password', inputPlaceholder: '请输入口令', confirmButtonText: '加密导出', cancelButtonText: '取消' }
+          {
+            inputType: 'password',
+            inputPlaceholder: '请输入至少 6 位口令',
+            confirmButtonText: '加密导出',
+            cancelButtonText: '取消',
+            inputValidator: value => (String(value || '').length >= 6) || '口令至少 6 位'
+          }
         )
         password = String(value || '')
       } catch (_) {
@@ -112,6 +118,8 @@ async function doExport() {
     })
     if (!result.ok) ElMessage.error(result.error || '导出失败')
     else ElMessage.success(`已导出：${result.path}`)
+  } catch (error) {
+    ElMessage.error(error?.message || '导出失败，请重试')
   } finally {
     exporting.value = false
   }
