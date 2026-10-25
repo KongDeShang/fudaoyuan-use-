@@ -10,10 +10,13 @@
  * 校验、生成哈希清单、ZIP 与原子写；渲染层传不进磁盘路径。
  */
 const path = require('path')
+const fs = require('fs')
 const { dialog } = require('electron')
-const { makeZip } = require('../zip')
+const { makeZip, readZip } = require('../zip')
 const { writeFileAtomicAsync } = require('../atomicWrite')
-const { buildClassPackageEntries } = require('./classPackage')
+const {
+  buildClassPackageEntries, validateClassPackageEntries
+} = require('./classPackage')
 
 const MAX_ENTRIES = 1000
 const MAX_TOTAL_BYTES = 200 * 1024 * 1024
@@ -60,6 +63,39 @@ function registerClassPackageIpc({ ipcMain, assertTrusted, getWindow, dialogApi 
       const zip = makeZip(built.entries)
       await writeFileAtomicAsync(result.filePath, zip)
       return { ok: true, path: result.filePath }
+    } catch (error) {
+      return { ok: false, error: (error && error.message) || String(error) }
+    }
+  })
+
+  ipcMain.handle('class-package:open', async (/** @type {any} */ event) => {
+    assertTrusted(event)
+    try {
+      const result = await dlg.showOpenDialog(getWindow(), {
+        title: '选择班级交接包',
+        filters: [{ name: '班级交接包', extensions: ['ewclass'] }],
+        properties: ['openFile']
+      })
+      if (result.canceled || !result.filePaths?.length) return { ok: false, canceled: true }
+      const filePath = result.filePaths[0]
+      const stat = await fs.promises.stat(filePath)
+      if (stat.size > MAX_TOTAL_BYTES) return { ok: false, error: '班级包超过 200MB' }
+      const buffer = await fs.promises.readFile(filePath)
+      const entries = readZip(buffer)
+      const checked = validateClassPackageEntries(entries)
+      if (!checked.ok) return { ok: false, error: checked.reason || '班级包校验失败' }
+
+      const modules = /** @type {Record<string, any>} */ ({})
+      for (const entry of entries) {
+        if (!entry.name.startsWith('data/') || !entry.name.endsWith('.json')) continue
+        const moduleName = entry.name.slice('data/'.length, -'.json'.length)
+        try {
+          modules[moduleName] = JSON.parse(entry.data.toString('utf8'))
+        } catch (_) {
+          return { ok: false, error: `模块 ${moduleName} 不是有效 JSON` }
+        }
+      }
+      return { ok: true, path: filePath, manifest: checked.manifest, modules }
     } catch (error) {
       return { ok: false, error: (error && error.message) || String(error) }
     }

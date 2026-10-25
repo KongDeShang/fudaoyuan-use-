@@ -156,6 +156,14 @@ export async function saveClassPackage(payload) {
   return await window.electronAPI.classPackage.save(payload)
 }
 
+/** 选择并打开一个 `.ewclass` 班级交接包（主进程先校验哈希再返回数据） */
+export async function openClassPackage() {
+  if (!window.electronAPI?.classPackage?.open) {
+    return { ok: false, canceled: true, error: '班级交接包只能在桌面版导入' }
+  }
+  return await window.electronAPI.classPackage.open()
+}
+
 // ===== 备份操作 =====
 
 /**

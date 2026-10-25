@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { createMutationService } from '../src/renderer/src/stores/mutation.js'
+import {
+  applyClassPackageImport,
+  buildClassPackageImport
+} from '../src/renderer/src/utils/cadre/classPackageImport.js'
+
+function payload() {
+  return {
+    manifest: {
+      packageId: 'pkg-1',
+      moduleList: ['students', 'talks'],
+      className: '计算机1班'
+    },
+    modules: {
+      students: [{ id: 's1', name: '张三', class: '计算机1班' }],
+      talks: [{ id: 't1', studentId: 's1', studentName: '张三', content: '谈话' }]
+    }
+  }
+}
+
+describe('D4 · 班级包导入计划', () => {
+  it('预览在副本上生成，计划阶段不改正式集合', () => {
+    const store = { students: [], talks: [], attendance: [] }
+    const plan = buildClassPackageImport(store, payload().manifest, payload().modules)
+
+    expect(plan.operations).toHaveLength(2)
+    expect(plan.modules).toEqual([
+      expect.objectContaining({ collection: 'students', added: 1 }),
+      expect.objectContaining({ collection: 'talks', added: 1 })
+    ])
+    expect(store.students).toEqual([])
+    expect(store.talks).toEqual([])
+  })
+
+  it('同一 packageId 原子写入后重放不重复', () => {
+    const store = { students: [], talks: [] }
+    const mutations = createMutationService({
+      getCollection: name => store[name],
+      markDirty: () => {}
+    })
+    store.mutations = mutations
+    const p = payload()
+    const plan = buildClassPackageImport(store, p.manifest, p.modules)
+    const first = applyClassPackageImport(store, plan)
+    const second = applyClassPackageImport(store, buildClassPackageImport(store, p.manifest, p.modules))
+
+    expect(first.ok).toBe(true)
+    expect(second.ok).toBe(true)
+    expect(second.changed).toBe(false)
+    expect(store.students).toHaveLength(1)
+    expect(store.talks).toHaveLength(1)
+  })
+
+  it('能识别包内学生缺失的关联记录为建议删除，但不自动删', () => {
+    const store = {
+      students: [],
+      talks: [
+        { id: 't0', studentId: 's1', studentName: '张三', content: '包内已缺失的旧谈话' },
+        { id: 't2', studentId: 's2', studentName: '李四', content: '别班记录' }
+      ]
+    }
+    const p = payload()
+    const plan = buildClassPackageImport(store, p.manifest, p.modules)
+
+    expect(plan.suggestedDeletes).toEqual([expect.objectContaining({ id: 't0', collection: 'talks' })])
+    expect(plan.operations.some(op => op.type === 'delete')).toBe(false)
+  })
+
+  it('学生模块的新字段进入审批清单', () => {
+    const store = { students: [], talks: [] }
+    const p = payload()
+    p.modules.students[0].customTalent = '编程'
+    const plan = buildClassPackageImport(store, p.manifest, p.modules)
+
+    expect(plan.unknownFields).toEqual([expect.objectContaining({
+      recordId: 's1',
+      fields: ['customTalent']
+    })])
+  })
+})

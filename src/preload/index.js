@@ -118,7 +118,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // `.ewclass` 班级交接包：manifest + 模块 JSON + SHA256SUMS。
   classPackage: {
-    save: (payload) => ipcRenderer.invoke('class-package:save', payload)
+    save: (payload) => ipcRenderer.invoke('class-package:save', payload),
+    open: () => ipcRenderer.invoke('class-package:open')
   },
 
   // AI 报告页：主进程写进 userData/reports 再交给系统浏览器打开。

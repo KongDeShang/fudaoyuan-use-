@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { registerClassPackageIpc } from '../src/main/cadre/classPackageIpc.js'
 import { buildClassPackageEntries, SCHEMA_VERSION } from '../src/main/cadre/classPackage.js'
-import { readZip } from '../src/main/zip.js'
+import { makeZip, readZip } from '../src/main/zip.js'
 
 let tmpDir
 
@@ -48,6 +48,16 @@ function harness({ canceled = false } = {}) {
   return { handler, assertTrusted }
 }
 
+function openHarness(filePath) {
+  let handler = null
+  const ipcMain = { handle: (channel, fn) => { if (channel === 'class-package:open') handler = fn } }
+  const dialogApi = {
+    showOpenDialog: vi.fn(async () => ({ canceled: !filePath, filePaths: filePath ? [filePath] : [] }))
+  }
+  registerClassPackageIpc({ ipcMain, assertTrusted: vi.fn(), getWindow: () => null, dialogApi })
+  return { handler, dialogApi }
+}
+
 describe('class-package IPC', () => {
   it('只接受 .ewclass 文件名，并复用现有 ZIP 与原子写', async () => {
     const { handler, assertTrusted } = harness()
@@ -79,5 +89,18 @@ describe('class-package IPC', () => {
     const built = buildClassPackageEntries(payload())
     expect(built.ok).toBe(true)
     expect(built.entries.some(entry => /license|model|\.bin$/i.test(entry.name))).toBe(false)
+  })
+
+  it('打开 .ewclass 时校验哈希并解析出 manifest 与模块', async () => {
+    const built = buildClassPackageEntries(payload())
+    const zip = readZip(makeZip(built.entries))
+    const filePath = path.join(tmpDir, 'roundtrip.ewclass')
+    fs.writeFileSync(filePath, makeZip(built.entries))
+    const { handler } = openHarness(filePath)
+    const r = await handler({ sender: {} }, undefined)
+    expect(r.ok).toBe(true)
+    expect(r.manifest.packageId).toBe('pkg-1')
+    expect(r.modules.students).toEqual([{ id: 's1', name: '张三' }])
+    expect(zip.length).toBe(built.entries.length)
   })
 })
