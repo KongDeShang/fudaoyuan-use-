@@ -36,30 +36,7 @@
       </template>
     </PageHeader>
 
-    <div class="settings-tabs" role="tablist" aria-label="设置分区" aria-orientation="horizontal">
-      <span
-        class="settings-tabs__indicator"
-        aria-hidden="true"
-        :style="{ transform: `translateX(${activeSettingsTabIndex * 100}%)` }"
-      ></span>
-      <button
-        v-for="(tab, index) in SETTINGS_TABS"
-        :id="'settings-tab-btn-' + tab.key"
-        :key="tab.key"
-        type="button"
-        role="tab"
-        class="settings-tab"
-        :class="{ 'is-active': activeSettingsTab === tab.key }"
-        :aria-selected="activeSettingsTab === tab.key"
-        :aria-controls="'settings-tab-' + tab.key"
-        :tabindex="activeSettingsTab === tab.key ? 0 : -1"
-        @click="selectSettingsTab(tab.key)"
-        @keydown="onTabKeydown($event, index)"
-      >
-        <el-icon><component :is="tab.icon" /></el-icon>
-        <span>{{ tab.label }}</span>
-      </button>
-    </div>
+    <SettingsTabs :tabs="SETTINGS_TABS" :active="activeSettingsTab" @select="selectSettingsTab" />
 
     <button v-if="latestSettingsLog" type="button" class="settings-recent" @click="openSettingsLog">
       <el-icon aria-hidden="true"><Clock /></el-icon>
@@ -135,6 +112,7 @@ import SettingsAiPane from '../components/settings/SettingsAiPane.vue'
 import SettingsDataPane from '../components/settings/SettingsDataPane.vue'
 import SettingsAboutPane from '../components/settings/SettingsAboutPane.vue'
 import SettingsProfilePane from '../components/settings/SettingsProfilePane.vue'
+import SettingsTabs from '../components/settings/SettingsTabs.vue'
 import { ensureNet } from '../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../utils/ai/narrate'
 import {
@@ -167,7 +145,6 @@ const router = useRouter()
 import { SETTINGS_TABS, SETTINGS_SECTIONS } from '../components/settings/settingsCatalog'
 
 const SETTINGS_TAB_KEYS = SETTINGS_TABS.map(t => t.key)
-const activeSettingsTabIndex = computed(() => Math.max(0, SETTINGS_TAB_KEYS.indexOf(activeSettingsTab.value)))
 
 // ===== 设置搜索（2.3.4）：栏内卡片定位。kw 是"用户会怎么叫它"的常见说法。 =====
 const settingsQuery = ref('')
@@ -319,19 +296,6 @@ const SECTION_RESET_INFO = {
   }
 }
 const currentSectionReset = computed(() => SECTION_RESET_INFO[activeSettingsTab.value] || null)
-function onTabKeydown(event, index) {
-  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
-  if (!keys.includes(event.key)) return
-  event.preventDefault()
-  let next = index
-  if (event.key === 'ArrowLeft') next = (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
-  if (event.key === 'ArrowRight') next = (index + 1) % SETTINGS_TABS.length
-  if (event.key === 'Home') next = 0
-  if (event.key === 'End') next = SETTINGS_TABS.length - 1
-  const tab = SETTINGS_TABS[next]
-  selectSettingsTab(tab.key)
-  nextTick(() => document.getElementById('settings-tab-btn-' + tab.key)?.focus())
-}
 
 function selectSettingsTab(key) {
   const tab = normalizeTab(key)
@@ -1567,59 +1531,6 @@ const profilePaneCtx = reactive({
   display: block;
   align-items: start;
 }
-.settings-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 12;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(92px, 1fr));
-  gap: 0;
-  width: min(760px, 100%);
-  margin: 0 auto 18px;
-  padding: 4px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-pill);
-  background: var(--bg-sunken);
-  box-shadow: inset 0 1px 2px rgba(20, 32, 51, .025);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.settings-tabs::-webkit-scrollbar { display: none; }
-.settings-tabs__indicator {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  width: calc((100% - 8px) / 4);
-  border-radius: var(--r-pill);
-  background: var(--card);
-  box-shadow: var(--sh-xs), 0 0 0 1px rgba(20, 32, 51, .025);
-  transition: transform 180ms var(--ease);
-  pointer-events: none;
-}
-.settings-tab {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 8px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.settings-tab:hover { color: var(--text-1); }
-.settings-tab.is-active {
-  color: var(--accent-ink);
-  font-weight: var(--weight-sb);
-}
-.settings-tab .el-icon { font-size: 15px; flex: none; }
 .settings-recent {
   display: flex;
   align-items: center;
@@ -1746,13 +1657,10 @@ const profilePaneCtx = reactive({
    这里不再重复声明 —— 抄多份必然漂移（本页此前与全局就不一致）。 */
 .settings-page-header { margin-bottom: 18px; }
 @media (max-width: 900px) {
-  .settings-tabs { position: static; }
-  .settings-tab { padding: 10px 11px; }
   .settings-pane { padding: 20px; }
   .settings-search { width: 100%; max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .settings-tabs__indicator { transition: none; }
 }
 </style>
 

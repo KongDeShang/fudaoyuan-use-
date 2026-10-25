@@ -39,6 +39,7 @@ const template = settings.slice(0, settings.indexOf('<script setup>'))
 const dataPane = read('components/settings/SettingsDataPane.vue')
 const dataPaneTemplate = dataPane.slice(0, dataPane.indexOf('<script setup>'))
 const profilePane = read('components/settings/SettingsProfilePane.vue')
+const tabsComponent = read('components/settings/SettingsTabs.vue')
 
 /**
  * 注释抹成空白（保住行号）。
@@ -92,11 +93,11 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
   })
 
   it('设置页使用顶部横向 Tab，不恢复旧 tabs', () => {
-    expect(template).toContain('class="settings-tabs"')
+    expect(tabsComponent).toContain('class="settings-tabs"')
     expect(template).not.toContain('el-radio-group v-model="activeSettingsTab"')
     expect(template).not.toContain('<el-tabs')
     expect(template).not.toContain('<el-tab-pane')
-    expect(settings).toContain('.settings-tab.is-active')
+    expect(tabsComponent).toContain('.settings-tab.is-active')
   })
 
   it('栏目键全部来自 SETTINGS_TABS，页面里不再有第二份手写清单', () => {
@@ -108,9 +109,9 @@ describe('设置页 4 栏 · 栏与 section 一一对应', () => {
     expect(settings).toMatch(/max-width:\s*var\(--content-max-reading\)/)
     expect(settings).not.toContain('.settings-section-heading')
     expect(settings).not.toContain('settings-sidebar')
-    expect(settings).toContain('width: min(760px, 100%)')
-    expect(settings).toContain('grid-template-columns: repeat(4, minmax(92px, 1fr))')
-    expect(settings).toContain('.settings-tabs__indicator')
+    expect(tabsComponent).toContain('width: min(760px, 100%)')
+    expect(tabsComponent).toContain('grid-template-columns: repeat(4, minmax(92px, 1fr))')
+    expect(tabsComponent).toContain('.settings-tabs__indicator')
     expect(profilePane).toContain('<SettingsRow')
     expect(profilePane).toContain('profileMeta')
   })
