@@ -166,6 +166,13 @@ npm run lint / typecheck / test:run / check:docs / check:bundle / visual:check
 Electron 双端 smoke
 ```
 
+### 任务细节
+
+- **P0-1**：`git log --oneline -20` 核查 Actions 配置（`.github/workflows/`）与仓库 Settings；确认 billing/spending 限制；恢复后触发一次 tag 全绿；失败时保留本地证据链流程（verify+E2E+视觉+双端冒烟）并记录 runbook。
+- **P0-2**：`git status`/`git branch -a` 盘点 `codex/2026q4-batch-a-stabilization` 领先提交；逐个推送或归并；结束后远端与本地一致。
+- **P0-3**：定唯一主线（建议 `main`）；`git tag` 核对 3.0–3.3 指向；文档版本（`package.json`、`docs/README.md`、CHANGELOG）三处一致；漂移 tag 归档说明。
+- **P0-4**：扫描 `package.json` 之外写死版本号/产品名的位置；统一读取 `package.json` + `src/shared/product-editions.json`；`docs/README.md` 指向唯一计划入口（本文件）。
+
 ---
 
 ## 6. Phase 1 · 信任、安全与合规（1–2 天）
@@ -178,6 +185,15 @@ Electron 双端 smoke
 | P1-4 | 诊断包可审查 | 反馈前预览清单 | 敏感字段绝不入包 |
 | P1-5 | 启动自检 | 异常退出 + 恢复点提示 | 「恢复/继续/导出留底」可选 |
 | P1-6 | 档位收敛两档 | `TIER_IDS = basic/standard`；pro/flagship 并入 standard；删除 `role.cadre`；旧码映射 standard；班委端恢复档位/试用 UI | 双端两档、旧激活码不失效 |
+
+### 任务细节
+
+- **P1-1**：购买/生成代码签名证书；`electron-builder` 签名配置 + 三条 fuse；干净 Windows 虚拟机验证 SmartScreen 不拦截；证书私钥保管 runbook。
+- **P1-2**：成文隐私政策（本地存储范围、出网点：更新/模型下载/反馈；脱敏口径）；挂到「设置 → 关于」与安装向导；诊断与反馈入口同步引用。
+- **P1-3**：四类加密策略（敏感模块字段、完整备份 ZIP、`.ewclass`、诊断包）默认加密 + 密钥找回码；导出界面标注加密状态。
+- **P1-4**：诊断包导出前预览清单（文件、模块、是否含日志/学生数据）；敏感字段白名单校验；测试断言“关闭诊断后包里不含诊断文件”。
+- **P1-5**：启动检测异常退出标记 + 恢复点存在时提示「恢复/继续/导出留底」；三选项 E2E。
+- **P1-6**：`features/featureFlags.js`/`tierService.js`/`tierStore.js`/`tierDoc` 收敛 `basic/standard`；`pro/flagship` 能力并入 standard；删除 `role.cadre`；旧 `pro/flagship/team` 激活码映射 standard；班委端恢复档位与试用 UI；同步 modelAccess/测试/文档。
 
 ### 附加：诊断模块二选一
 
@@ -276,6 +292,12 @@ cadreHandoffBatch = {
 **断网：** 本地照常工作；恢复连接后补同步；顶部同步状态 `已同步/同步中/未连接/有 N 条冲突/待接收 N 条`。
 
 **验收：** 2/4/8 设备、班内全量互传、班长裁定、断线续传、冲突人工处理、上交/接收双向筛选、越界拒绝。
+
+### 任务细节
+
+- **P2-1 classId**：改 `cadreWorkspace` 结构与创建/迁移逻辑；`.ewclass` manifest 改 classId；页面筛选改 classId；同名班/改名/重建 E2E；旧工作区一次性迁移（备份先行）。
+- **写入收口**：`ClassHonorsDrawer.vue`、`PartyMeetingsPanel.vue`、`ReviewRoundsDrawer.vue`、`WorkSummaryPanel.vue` 四个组件全部改走 mutation；加静态门禁（业务集合禁 push/splice）；补 operationId/revision/墓碑测试。
+- **P2-2 同步**：`src/main/cadre/` 新增/完善 `syncDiscovery/syncAuth/syncServer/syncProtocol/syncStore/classPackage`；渲染层 `apps/cadre/` 新增 `CadreSyncCenter/CadreSyncDiff/CadreConflictResolver/CadreHandoffCenter`；协议状态机纯函数 + 2/4/8 设备 E2E + 断线续传 + 越界拒绝；班长权威与交接批次按 7.3 语义实现。
 
 ---
 
@@ -575,7 +597,7 @@ finance: application/proof/approval/other
 
 执行约定：
 
-1. 按第 20 节总任务清单逐一执行，Phase 边界汇报；
+1. 按第 21 节六个大批次 B1→B6 执行；批内按第 20 节任务顺序逐一完成，批次边界汇报；
 2. 不每任务停下等确认；只在 PRE 项需要用户决策、产品口径无法从本计划推导、不可恢复失败、需要发布授权时暂停；
 3. 任务间不重置工作区，每个任务独立提交，不把半成品合入主线；
 4. 发布动作单独确认；
@@ -628,3 +650,61 @@ Phase 5  单安装包改造（ADR → AGENTS/架构 → 安装器 → 验收）
 4. 每完成一个 Phase 在边界汇报：改动文件、验证命令、结果、风险、下一任务；
 5. 不每任务停下来等确认；只在 PRE 项需要用户决策、出现本计划无法推导的产品口径、不可恢复失败、需要发布授权时暂停；
 6. 全部任务通过 DoD 后任务结束，发布动作单独确认。
+
+---
+
+## 21. 大批次划分（B1–B6）
+
+任务按六个大批次执行；批内任务逐一完成，批间不重置工作区。
+
+| 批次 | 包含 | 预估 | 版本 | 前置 |
+|---|---|---|---|---|
+| B1 | Phase 0 + Phase 1 | 1.5–3.5 天 | v3.3.4 | PRE-1/3/4 |
+| B2 | Phase 2-1 + 写入收口 | 2–3 天 | v3.4.0 | B1 |
+| B3 | Phase 2-2 局域网同步 | 2–4 天 | v3.5.0 | B2 + G1 放行 |
+| B4 | Phase 3 班级评议 C0–C8 | 12–16 天 | v3.5.x / v3.6 | B3（C7 依赖 B3；C0–C6 可在 B2 后并行准备） |
+| B5 | Phase 4 P3/P4 | 逐项 | 3.x | 逐项确认 |
+| B6 | Phase 5 单安装包 | 待 ADR | v3.6.0 | B1–B4 验收通过 |
+
+### B1 · 治理与信任合规
+
+- 目标：恢复可信门禁、单一事实源、信任合规、两档收敛。
+- 准入：PRE-1（CI 权限核查）、PRE-3（证书）、PRE-4（更新源）确认。
+- 退出：CI 一次 tag 全绿；分支无积压；版本/文档一致；签名/隐私/加密/诊断/自检/两档六件事有测试背书；v3.3.4 发布准备就绪。
+
+### B2 · 数据底座（classId + 写入收口）
+
+- 目标：业务数据可以唯一标识、可以生成同步基线。
+- 准入：B1 通过。
+- 退出：同名班/改名/重建 E2E 通过；四个直写组件改走 mutation；静态门禁拦截直写；v3.4.0 发布准备就绪。
+
+### B3 · 局域网同步
+
+- 目标：班内一致 + 班长权威 + 上交/接收筛选。
+- 准入：B2 通过 + G1 签字放行（PRE-2）。
+- 退出：2/4/8 设备、断线续传、冲突人工处理、班长裁定、交接批次双向筛选、越界拒绝全过；v3.5.0 发布准备就绪。
+
+### B4 · 班级评议双端
+
+- 目标：班级评议在两端完整可用，数据随 B3 同步上交。
+- 准入：B3 通过（C0–C6 可在 B2 后开始设计/开发，联调等 B3）。
+- 退出：8.9 验收矩阵全过 + 双端冒烟 + 评议迁移幂等；版本按 16 节映射发布。
+
+### B5 · 能力增强（逐项）
+
+- 目标：预警增强、语义检索、班级画像、数据库 revisit、能力审计与性能常态化、深度优化。
+- 准入：逐项用户确认（M4）。
+- 退出：单项验收 + 全量回归 + 指标入库。
+
+### B6 · 单安装包改造
+
+- 目标：一个安装包、安装时选角色、装后独立更新/数据。
+- 准入：B1–B4 验收通过 + ADR + AGENTS/架构文档修订。
+- 退出：干净机器安装选两角色各自可用、更新源正确、数据目录隔离、体积增量可控。
+
+批内提交约定：
+
+- 每个任务独立 commit；任务验收 + 门禁通过后才进入下一任务；
+- 批次退出前跑一次全量 `npm run verify` + 双端冒烟；
+- 批次边界向用户汇报：改动文件、验证命令、结果、风险、下一批次；
+- 批次内遇到 PRE 级决策或不可恢复失败时暂停并汇报。
