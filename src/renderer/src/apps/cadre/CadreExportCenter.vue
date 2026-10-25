@@ -1,0 +1,105 @@
+<template>
+  <div class="cadre-export">
+    <h3>班级交接导出</h3>
+    <p v-if="workspace.source === 'demo'" class="cadre-export__warn">演示班级不能导出正式交接包。</p>
+    <div class="cadre-export__form">
+      <el-radio-group v-model="mode">
+        <el-radio value="full">完整班级</el-radio>
+        <el-radio value="single">单个模块</el-radio>
+      </el-radio-group>
+      <el-select v-if="mode === 'single'" v-model="module" placeholder="选择模块" style="width: 220px">
+        <el-option v-for="m in MODULES" :key="m" :label="m" :value="m" />
+      </el-select>
+      <el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" />
+      <el-button type="primary" :disabled="!canExport" @click="doExport">导出 .ewclass</el-button>
+    </div>
+    <p class="cadre-export__hint">正式导入以 .ewclass 为准；Excel 仅用于人工查看。</p>
+  </div>
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useAppStore } from '../../stores/appStore'
+import { useCadreWorkspace } from './cadreWorkspace'
+import { saveClassPackage } from '../../utils/ebridge'
+import { uid, today } from '../../utils/dates'
+
+const MODULES = ['students', 'talks', 'attendance', 'leave', 'dorm', 'psych', 'discipline', 'finance', 'honor']
+const store = useAppStore()
+const { workspace, canExport } = useCadreWorkspace(store)
+const mode = ref('full')
+const module = ref('students')
+const range = ref(null)
+const exporting = ref(false)
+
+function studentIds() {
+  const cls = workspace.value?.name
+  const students = cls
+    ? (store.students || []).filter(s => s && s.class === cls)
+    : []
+  return new Set(students.map(s => String(s.id)).filter(Boolean))
+}
+
+function inRange(record) {
+  const [from, to] = range.value || []
+  const date = record?.date || record?.createdAt || ''
+  if (!from && !to) return true
+  if (!date) return !from && !to
+  return (!from || String(date) >= from) && (!to || String(date) <= to)
+}
+
+function buildModules() {
+  const ids = studentIds()
+  const list = mode.value === 'full' ? MODULES : [module.value]
+  const modules = {}
+  for (const key of list) {
+    if (key === 'students') {
+      modules.students = (store.students || [])
+        .filter(s => s && s.class === workspace.value?.name)
+      continue
+    }
+    modules[key] = (store[key] || []).filter(record =>
+      record && inRange(record) && (record.studentId ? ids.has(String(record.studentId)) : false)
+    )
+  }
+  return modules
+}
+
+async function doExport() {
+  if (!canExport.value || exporting.value) return
+  exporting.value = true
+  try {
+    const modules = buildModules()
+    const manifest = {
+      schemaVersion: 1,
+      packageId: uid('pkg'),
+      classId: `class-${workspace.value.name}`,
+      sourceDevice: '本机',
+      exportedBy: store.settings?.userName || '本机用户',
+      exportedAt: new Date().toISOString(),
+      timeRange: { from: range.value?.[0] || '', to: range.value?.[1] || '' },
+      moduleList: Object.keys(modules),
+      recordCounts: Object.fromEntries(Object.entries(modules).map(([k, v]) => [k, v.length])),
+      attachments: []
+    }
+    const result = await saveClassPackage({
+      fileName: `${workspace.value.name}_${today()}.ewclass`,
+      manifest,
+      modules
+    })
+    if (!result.ok) ElMessage.error(result.error || '导出失败')
+    else ElMessage.success(`已导出：${result.path}`)
+  } finally {
+    exporting.value = false
+  }
+}
+</script>
+
+<style scoped>
+.cadre-export { padding: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); }
+.cadre-export h3 { margin: 0 0 12px; font-size: 16px; }
+.cadre-export__form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.cadre-export__warn { color: var(--warn-ink); font-size: var(--fs-sm); }
+.cadre-export__hint { color: var(--text-3); font-size: var(--fs-xs); margin: 12px 0 0; }
+</style>

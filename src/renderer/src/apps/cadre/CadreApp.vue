@@ -31,6 +31,8 @@
             :class="{ 'is-active': route.path === page.path }"
             @click="router.push(page.path)"
           >{{ page.label }}</button>
+          <button type="button" class="cadre-app__nav-item" :class="{ 'is-active': panel === 'members' }" @click="openPanel('members')">成员设备</button>
+          <button type="button" class="cadre-app__nav-item" :class="{ 'is-active': panel === 'export' }" @click="openPanel('export')">交接导出</button>
           <el-button class="cadre-app__leave" link type="warning" @click="confirmLeave">退出班级</el-button>
         </nav>
         <section class="cadre-app__workspace">
@@ -43,24 +45,29 @@
             show-icon
           />
         </section>
-        <router-view class="cadre-app__view" />
+        <CadreMembersDevices v-if="panel === 'members'" />
+        <CadreExportCenter v-else-if="panel === 'export'" />
+        <router-view v-else class="cadre-app__view" />
       </template>
     </main>
   </div>
 </template>
 
 <script setup>
-import { watch } from 'vue'
+import { ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import CadreWorkspaceSetup from './CadreWorkspaceSetup.vue'
+import CadreMembersDevices from './CadreMembersDevices.vue'
+import CadreExportCenter from './CadreExportCenter.vue'
 import { useCadreWorkspace } from './cadreWorkspace'
 
 const store = useAppStore()
 const { workspace, createWorkspace, clearWorkspace } = useCadreWorkspace(store)
 const route = useRoute()
 const router = useRouter()
+const panel = ref('')
 const pages = [
   { path: '/students', label: '学生' },
   { path: '/talks', label: '谈话' },
@@ -75,6 +82,11 @@ watch(() => workspace.value?.name, (name) => {
   if (name && !pages.some(page => route.path === page.path)) router.replace('/students')
 }, { immediate: true })
 
+function openPanel(name) {
+  panel.value = name
+  router.replace('/students')
+}
+
 async function confirmLeave() {
   try {
     await ElMessageBox.confirm(
@@ -87,6 +99,7 @@ async function confirmLeave() {
     return
   }
   clearWorkspace()
+  panel.value = ''
   ElMessage.success('已退出班级工作区')
 }
 </script>
