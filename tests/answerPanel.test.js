@@ -22,11 +22,13 @@ import { makeStore } from './fixtures/aiStore.js'
 
 const PANEL = '../src/renderer/src/components/ai/AiChatPanel.vue'
 const LIST = '../src/renderer/src/components/ai/AiMessageList.vue'
+const EVIDENCE = '../src/renderer/src/components/ai/AiEvidencePanel.vue'
 const CHART = '../src/renderer/src/components/ai/AiAnswerChart.vue'
 const SESSION = '../src/renderer/src/utils/ai/chatSession.js'
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
-// 消息气泡的模板与样式已抽到 AiMessageList：两边一起读，断言原样
-const PANEL_SRC = read(PANEL) + read(LIST)
+// 消息气泡的模板与样式已抽到 AiMessageList，证据面板又抽到 AiEvidencePanel：
+// 三份一起读，断言原样
+const PANEL_SRC = read(PANEL) + read(LIST) + read(EVIDENCE)
 const SESSION_SRC = read(SESSION)
 const MSG_SRC = read('../src/renderer/src/ai/session/message.js')
 const FINALIZE_SRC = read('../src/renderer/src/ai/session/finalize.js')

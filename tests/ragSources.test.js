@@ -33,9 +33,11 @@ describe('依据接线（源码级）', () => {
   const rag = read('../src/renderer/src/utils/ai/rag.js')
   const message = read('../src/renderer/src/ai/session/message.js')
   const conv = read('../src/renderer/src/ai-core/conversation.js')
-  // 证据展开的模板已抽到 AiMessageList：两边一起读，断言原样
+  // 证据展开的模板已抽到 AiMessageList，ans-evidence 块又抽到 AiEvidencePanel：
+  // 三个文件一起读，断言原样
   const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue') +
-    read('../src/renderer/src/components/ai/AiMessageList.vue')
+    read('../src/renderer/src/components/ai/AiMessageList.vue') +
+    read('../src/renderer/src/components/ai/AiEvidencePanel.vue')
 
   it('rag.js 把 groups 收成 sources 并随答案返回', () => {
     expect(rag).toContain('const sources = (retrieved.groups')

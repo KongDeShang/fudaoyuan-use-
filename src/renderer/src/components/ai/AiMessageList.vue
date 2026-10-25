@@ -53,40 +53,9 @@
             <span v-else-if="msg.isEmpty" class="ans-badge ans-badge--gap">本机暂无这类记录</span>
             <span v-else-if="msg.isHelp && msg.tierGap" class="ans-badge ans-badge--unknown">这条暂时无法确认</span>
           </div>
-          <div
-            v-if="hasEvidence(msg) && isEvidenceOpen(msg)"
-            class="ans-evidence"
-            role="region"
-            aria-label="证据与执行过程"
-          >
-            <section v-if="msg.sources && msg.sources.length" class="ans-evidence__section">
-              <div class="ans-evidence__title">依据</div>
-              <div v-for="s in msg.sources" :key="s.label" class="ans-sources__group">
-                <div class="ans-sources__item">{{ s.label }} · {{ s.count }} 条</div>
-                <ul v-if="s.items && s.items.length" class="ans-sources__snippets">
-                  <li v-for="(t, i) in s.items" :key="i">{{ t }}</li>
-                </ul>
-              </div>
-            </section>
-            <section v-if="msg.trace && msg.trace.length" class="ans-evidence__section">
-              <div class="ans-evidence__title">执行过程</div>
-              <AgentTracePanel :trace="displayTrace(msg)" :source="msg.traceSource || 'rule'" />
-            </section>
-            <section v-if="panelRefs(msg).length" class="ans-evidence__section">
-              <div class="ans-evidence__title">相关页面</div>
-              <div class="ans-evidence__links">
-                <template v-for="r in panelRefs(msg)" :key="refKey(r)">
-                  <a v-if="r.studentId" v-activate class="ans-evidence__link" @click="goRef(r)">{{ r.label }}</a>
-                  <router-link
-                    v-else
-                    v-activate
-                    :to="r.query ? { path: r.route, query: r.query } : r.route"
-                    class="ans-evidence__link"
-                  >{{ r.label }}</router-link>
-                </template>
-              </div>
-            </section>
-          </div>
+          <!-- 证据与执行过程折叠面板（依据/执行过程/相关页面三节）已抽到
+               AiEvidencePanel：只传 msg 与 ctx，helper 仍回到父组件的状态。 -->
+          <AiEvidencePanel :msg="msg" :ctx="ctx" />
           <div v-if="msg.shown" class="ans-block ans-block--authority">
             <!-- 正文（批次八重排）。三层意思，都在这一小块里：
                  ① **逐行渲染**：`shownLines` 给的是 `msg.shown`（`answerLayout`
@@ -417,9 +386,7 @@
 </template>
 
 <script setup>
-// 推理过程面板（第 3 期收尾）：已抽成独立组件 —— 它只认一个 prop，
-// 于是能**不带任何 mock** 挂起来测（AiChatPanel 自己要拖进路由/store/element-plus 一大串）
-import AgentTracePanel from './AgentTracePanel.vue'
+import AiEvidencePanel from './AiEvidencePanel.vue'
 import AiAnswerChart from './AiAnswerChart.vue'
 
 /**
@@ -433,6 +400,10 @@ import AiAnswerChart from './AiAnswerChart.vue'
  *    （证据展开、滚动容器、路由/store、演示打码都还住在 AiChatPanel 里）。
  * 状态变化怎么传回来：这些函数读的是父组件的 ref/reactive，本组件的渲染
  * effect 会跟着它们建立依赖，所以父组件状态一变，这里照常重渲染。
+ *
+ * 其中「证据与执行过程」折叠面板（ans-evidence 块，依据/执行过程/相关页面
+ * 三节）进一步抽到了 AiEvidencePanel（props 只有 msg/ctx，ctx 原样下传）；
+ * 本组件只留小三角入口（ans-disclosure）与展开状态。
  */
 const props = defineProps({
   messages: { type: Array, default: () => [] },
@@ -448,7 +419,7 @@ const props = defineProps({
 // ctx 里的帮手摊开成本地名字（模板逐字不动）
 const {
   isHit, isTurnStart, isEvidenceOpen, toggleEvidence, hasEvidence,
-  displayTrace, panelRefs, refKey, goRef, goStudent,
+  panelRefs, refKey, goStudent,
   shownLines, richSegments, displayText, displayCards,
   hasDetail, showCardTitle, bubbleNote,
   writeCardStatus, writeStatusText, writePending,
@@ -869,43 +840,6 @@ const {
   transition: transform .15s ease;
 }
 .ans-disclosure__glyph.is-open { transform: rotate(180deg); }
-.ans-evidence {
-  margin: 2px 0 8px;
-  padding: 8px 10px;
-  max-height: 360px;
-  overflow-y: auto;
-  background: var(--card-2);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.ans-evidence__section + .ans-evidence__section {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--line-2);
-}
-.ans-evidence__title {
-  margin-bottom: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.ans-evidence__links { display: flex; flex-wrap: wrap; gap: 4px 10px; }
-.ans-evidence__link {
-  font-size: 12px;
-  color: var(--accent);
-  text-decoration: none;
-  cursor: pointer;
-}
-.ans-evidence__link:hover { text-decoration: underline; }
-.ans-sources-pop__body {
-  display: flex; flex-direction: column; gap: 8px;
-  max-height: 360px; overflow-y: auto;
-}
-.ans-sources-pop__title { font-size: 12px; color: var(--text-2); }
-.ans-sources__group { display: flex; flex-direction: column; gap: 2px; }
-.ans-sources__item { font-size: 12px; color: var(--text-3); }
-.ans-sources__snippets { margin: 0; padding-left: 14px; }
-.ans-sources__snippets li { font-size: 12px; color: var(--text-mute); line-height: 1.5; overflow-wrap: break-word; }
 /* 答不上来时的档位提示（批次 4）。原来是一个虚线主色底的"按钮块"，
    压迫感太强；现在压成气泡底部一行淡字 + 一个小链接，像"顺带提一句"。 */
 .ans-tier-hint {

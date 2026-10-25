@@ -74,9 +74,11 @@ const MOUNT_OPTS = {
   shallow: true,
   global: {
     stubs: {
-      // 多轮消息渲染已抽到 AiMessageList：shallow 默认会把它也替掉，
-      // 气泡里的断言（证据展开/写卡/失败块）都在那个组件里，必须放行。
+      // 多轮消息渲染已抽到 AiMessageList，证据面板又抽到 AiEvidencePanel：
+      // shallow 默认会把它们也替掉，气泡里的断言（证据展开/写卡/失败块）
+      // 都在那两层组件里，必须放行。
       'AiMessageList': false,
+      'AiEvidencePanel': false,
       'el-button': { template: '<button><slot /></button>' },
       'el-icon': { template: '<i><slot /></i>' },
       'el-input': { template: '<input />' },
