@@ -12,6 +12,7 @@
 - 发布自动化：docs/runbooks/release-automation.md
 - 批量导入类型覆盖审计：docs/audits/2026-10-22-import-types.md
 - 当前工程计划：docs/plans/active/2026Q4-foundation-plan.md
+- v3.3.1 后稳定化与班委边界计划：docs/plans/active/2026Q4-v3.3.1-stabilization-hardening-plan.md
 - M3 验收记录：docs/plans/active/m3-acceptance.md
 - M3 后优化计划：docs/plans/active/2026Q4-post-m3-optimization-plan.md
 - AI 表达 / 导入类型 / 设置控制台：docs/plans/active/2026Q4-ai-import-ui-refinement.md
