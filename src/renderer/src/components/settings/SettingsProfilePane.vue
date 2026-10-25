@@ -59,23 +59,23 @@
           <template #header>
             <div class="card-head">
               <span class="card-title">班级概览</span>
-              <span class="card-badge">{{ classRows.length }} 个班 · {{ studentTotal }} 名学生</span>
+              <span class="card-badge">{{ classRowsView.length }} 个班 · {{ studentTotal }} 名学生</span>
             </div>
           </template>
 
           <p class="card-hint">
-            点击班级打开档案；当前班级只从顶栏工作范围切换。
+            {{ isCadre ? '班委端只绑定当前班级；班级档案可查看，不能新增或取消登记。' : '点击班级打开档案；当前班级只从顶栏工作范围切换。' }}
           </p>
 
           <div class="class-grid">
-            <div v-for="c in classRows" :key="c.className" class="class-chip">
+            <div v-for="c in classRowsView" :key="c.className" class="class-chip">
               <button type="button" class="class-chip__main" @click="openClassInfo(c)">
                 <span class="class-chip__status" :class="{ 'is-unregistered': !c.registered }" aria-hidden="true"></span>
                 <span class="class-chip__name" :title="c.className">{{ c.className }}</span>
                 <span class="class-chip__count">{{ c.total }} 人</span>
               </button>
               <el-dropdown
-                v-if="c.registered"
+                v-if="c.registered && !isCadre"
                 trigger="click"
                 placement="bottom-end"
                 @command="command => handleClassCommand(command, c)"
@@ -91,12 +91,12 @@
                 </template>
               </el-dropdown>
             </div>
-            <div v-if="!classRows.length" class="class-grid__empty">
-              暂无班级。可以从学生名单导入，或先添加一个空班。
+            <div v-if="!classRowsView.length" class="class-grid__empty">
+              {{ isCadre ? '当前班级还没有学生；导入名单后会显示在这里。' : '暂无班级。可以从学生名单导入，或先添加一个空班。' }}
             </div>
           </div>
 
-          <el-popover v-model:visible="addClassOpen" placement="bottom-start" :width="320" trigger="click">
+          <el-popover v-if="!isCadre" v-model:visible="addClassOpen" placement="bottom-start" :width="320" trigger="click">
             <template #reference>
               <el-button class="class-add-button" @click="addClassOpen = !addClassOpen">添加班级</el-button>
             </template>
@@ -322,6 +322,8 @@ const props = defineProps({
   section: { type: String, default: 'all' }
 })
 const {
+  isCadre,
+  cadreClassName,
   settingsForm,
   profileFormOpen,
   toggleProfileForm,
@@ -354,8 +356,16 @@ const profileMeta = computed(() => {
   const scope = [gradeText.value, classesText.value].filter(Boolean).join(' · ')
   return [place, scope].filter(Boolean).join(' · ') || '补充学校、学院和负责范围'
 })
+const classRowsView = computed(() => {
+  const rows = Array.isArray(classRows.value) ? classRows.value : []
+  if (!isCadre.value) return rows
+  const name = String(cadreClassName.value || '').trim()
+  if (!name) return []
+  const current = rows.filter(c => c.className === name)
+  return current.length ? current : [{ className: name, registered: true, total: 0 }]
+})
 const studentTotal = computed(() =>
-  classRows.value.reduce((sum, c) => sum + (Number(c.total) || 0), 0)
+  classRowsView.value.reduce((sum, c) => sum + (Number(c.total) || 0), 0)
 )
 function submitAddClass() {
   const name = String(newClassName.value || '').trim()

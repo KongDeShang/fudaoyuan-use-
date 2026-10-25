@@ -136,24 +136,33 @@ describe('D4 · 政策与信息 独立成组', () => {
 })
 
 describe('双产品 edition 过滤', () => {
-  it('辅导员端保留全部产品能力，班委端排除辅导员专属域', () => {
+  it('班委端保持与辅导员端完整功能一致，只多出班委协作域', () => {
     const counselor = getDomains({ edition: 'counselor' }).map(d => d.id)
     const cadre = getDomains({ edition: 'cadre' }).map(d => d.id)
 
     expect(counselor).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings']))
-    expect(cadre).not.toEqual(expect.arrayContaining(['policy', 'feeds']))
-    expect(cadre).toEqual(expect.arrayContaining(['health', 'settings', 'cadre-members', 'cadre-export']))
+    expect(cadre).toEqual(expect.arrayContaining(counselor))
+    expect(cadre).toEqual(expect.arrayContaining(['policy', 'feeds', 'health', 'settings', 'cadre-members', 'cadre-export']))
     expect(cadre).toEqual(expect.arrayContaining(['students', 'attendance', 'ai', 'help', 'logs', 'import-center']))
+    expect(counselor).not.toEqual(expect.arrayContaining(['cadre-members', 'cadre-export']))
   })
 
-  it('班委端菜单与路由都不会泄漏辅导员专属入口', () => {
+  it('班委端设置保留共享能力，但班级管理锁定单班', () => {
+    const settings = readFileSync(new URL('../src/renderer/src/views/Settings.vue', import.meta.url), 'utf8')
+    const pane = readFileSync(new URL('../src/renderer/src/components/settings/SettingsProfilePane.vue', import.meta.url), 'utf8')
+    expect(settings).toContain('isCadreEdition')
+    expect(settings).toContain("s.actionName === 'add-class'")
+    expect(pane).toContain('v-if="!isCadre"')
+    expect(pane).toContain('c.registered && !isCadre')
+    expect(pane).toContain('班委端只绑定当前班级')
+  })
+
+  it('班委端菜单与路由包含共享能力，并保留班委协作入口', () => {
     const menuPaths = getMenus({ edition: 'cadre' }).flatMap(g => g.items.map(i => i.path))
     const routePaths = getRoutes({ edition: 'cadre' }).map(r => r.path)
-    expect(menuPaths).not.toContain('/policy')
-    expect(menuPaths).not.toContain('/feeds')
-    expect(routePaths).not.toContain('/policy')
-    expect(routePaths).not.toContain('/feeds')
-    expect(domainAt('/policy', { edition: 'cadre' })).toBe(null)
+    expect(menuPaths).toEqual(expect.arrayContaining(['/policy', '/feeds', '/students', '/cadre-members', '/cadre-export']))
+    expect(routePaths).toEqual(expect.arrayContaining(['/policy', '/feeds', '/students', '/cadre-members', '/cadre-export']))
+    expect(domainAt('/policy', { edition: 'cadre' })?.id).toBe('policy')
     expect(domainAt('/students', { edition: 'cadre' })?.id).toBe('students')
   })
 })

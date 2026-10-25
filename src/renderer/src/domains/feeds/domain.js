@@ -21,7 +21,6 @@ registerDomain({
   label: '信息采集',
   icon: 'Download',
   group: '政策与信息',
-  editions: ['counselor'],
   routes: [
     {
       path: '/feeds',

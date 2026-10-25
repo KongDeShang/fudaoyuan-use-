@@ -107,6 +107,7 @@ import { isElectron, getAppVersion, getUserDataPath, getStorageInfo, cleanupStor
 import { formatBytes } from '../utils/formatBytes'
 // 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
 import { demoModeOn } from '../utils/demoMask'
+import { cadreWorkspaceClassName } from '../utils/workspaceContext'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '../components/common/PageHeader.vue'
@@ -149,6 +150,8 @@ import {
 } from '../utils/updaterClient'
 
 const store = useAppStore()
+const isCadreEdition = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+const cadreClassName = computed(() => cadreWorkspaceClassName(store.settings))
 const route = useRoute()
 const router = useRouter()
 
@@ -208,6 +211,7 @@ const filteredSections = computed(() => {
   const q = String(settingsQuery.value || '').trim().toLowerCase()
   if (!q) return []
   return SETTINGS_SECTIONS.filter(s => {
+    if (isCadreEdition && s.actionName === 'add-class') return false
     const hay = `${s.title} ${s.kw}`.toLowerCase()
     return q.split(/\s+/).every(part => hay.includes(part))
   })
@@ -254,7 +258,10 @@ function runSearchAction(name) {
   if (name === 'open-storage') return dispatchSettingsAction('open-storage')
   if (name === 'open-lock') return dispatchSettingsAction('open-lock')
   if (name === 'open-feedback') return dispatchSettingsAction('open-feedback')
-  if (name === 'add-class') return dispatchSettingsAction('add-class')
+  if (name === 'add-class') {
+    if (isCadreEdition) return
+    return dispatchSettingsAction('add-class')
+  }
   if (name === 'recent-log') return openSettingsLog()
   if (name === 'restore-security') return restoreSecurityDefaults()
   if (name === 'restore-ai') return restoreAiDefaults()
@@ -1559,6 +1566,8 @@ const aboutPaneCtx = reactive({
  * classRows 与 lock 状态。拆成组件后状态仍由 Settings 持有，避免出现两份真相。
  */
 const profilePaneCtx = reactive({
+  isCadre: isCadreEdition,
+  cadreClassName,
   settingsForm,
   profileFormOpen,
   toggleProfileForm,
