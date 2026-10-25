@@ -36,6 +36,10 @@ export function createSnapshot({ refs, flushNow, markRestored }) {
     refs.alumni.value = sortStudentsByNo(ensureArray(data.alumni))
     refs.settings.value = ensureObj(data.settings)
     refs.custom.value = ensureObj(data.custom)
+    refs.syncState.value = ensureObj(data.syncState)
+    if (!Array.isArray(refs.syncState.value.changes)) refs.syncState.value.changes = []
+    if (!Array.isArray(refs.syncState.value.outbox)) refs.syncState.value.outbox = []
+    refs.syncState.value.schemaVersion = 1
     refs.seatPlan.value = (data.seatPlan && typeof data.seatPlan === 'object')
       ? data.seatPlan
       : { rows: 3, cols: 4, assignments: [] }

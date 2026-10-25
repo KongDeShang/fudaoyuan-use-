@@ -12,6 +12,8 @@ import { buildLogEntry } from '../utils/operationLog'
  *   patch?: BusinessRecord,
  *   expectedRevision?: number,
  *   versionId?: string,
+ *   operationId?: string,
+ *   batchId?: string,
  *   reason?: string,
  *   auditExtra?: Record<string, any>
  * }} MutationInput
@@ -22,6 +24,7 @@ import { buildLogEntry } from '../utils/operationLog'
  *   revision: number|null,
  *   changed: boolean,
  *   conflict: Record<string, any>|null,
+ *   duplicate?: boolean,
  *   versionId?: string
  * }} MutationResult
  * @typedef {{
@@ -45,6 +48,43 @@ import { buildLogEntry } from '../utils/operationLog'
  *   deletedAt: string,
  *   operationId: string
  * }} Tombstone
+ * @typedef {{
+ *   schemaVersion: 1,
+ *   changeId: string,
+ *   operationId: string,
+ *   batchId: string,
+ *   collection: string,
+ *   recordId: string,
+ *   action: 'create'|'update'|'delete'|'restore',
+ *   revision: number,
+ *   previousRevision: number,
+ *   actor: string,
+ *   role: string,
+ *   deviceId: string,
+ *   timestamp: string,
+ *   reason: string,
+ *   fields: Array<Record<string, any>>,
+ *   deleted: boolean,
+ *   versionId: string,
+ *   syncStatus: 'pending'|'synced'
+ * }} ChangeEntry
+ * @typedef {{
+ *   schemaVersion: 1,
+ *   id: string,
+ *   changeId: string,
+ *   operationId: string,
+ *   batchId: string,
+ *   collection: string,
+ *   recordId: string,
+ *   action: 'create'|'update'|'delete'|'restore',
+ *   revision: number,
+ *   deleted: boolean,
+ *   versionId: string,
+ *   status: 'pending'|'synced',
+ *   enqueuedAt: string,
+ *   syncedAt?: string,
+ *   attempts: number
+ * }} OutboxEntry
  * @typedef {{
  *   result?: MutationResult,
  *   failure?: MutationResult,
@@ -165,7 +205,9 @@ function sameScalar(a, b) {
  *   createOperationId?: () => string,
  *   createVersionId?: (operationId:string) => string,
  *   sensitiveFieldPattern?: RegExp,
- *   onAudit?: (entry:AuditEntry) => void
+ *   onAudit?: (entry:AuditEntry) => void,
+ *   getSyncState?: () => Record<string, any>|null|undefined,
+ *   onSyncDirty?: () => void
  * }} options
  */
 export function createMutationService(options) {
@@ -193,11 +235,28 @@ export function createMutationService(options) {
     ? options.sensitiveFieldPattern
     : DEFAULT_SENSITIVE_FIELD_PATTERN
   const onAudit = typeof options.onAudit === 'function' ? options.onAudit : null
+  const getExternalSyncState = typeof options.getSyncState === 'function' ? options.getSyncState : null
+  const onSyncDirty = typeof options.onSyncDirty === 'function' ? options.onSyncDirty : () => {}
 
   /** @type {AuditEntry[]} */
   const audit = []
   /** @type {Tombstone[]} */
   const recycleBin = []
+  const memorySyncState = { schemaVersion: 1, changes: [], outbox: [] }
+
+  function syncState() {
+    let state
+    try {
+      state = getExternalSyncState ? getExternalSyncState() : memorySyncState
+    } catch (_) {
+      state = memorySyncState
+    }
+    if (!state || typeof state !== 'object' || Array.isArray(state)) state = memorySyncState
+    state.schemaVersion = 1
+    if (!Array.isArray(state.changes)) state.changes = []
+    if (!Array.isArray(state.outbox)) state.outbox = []
+    return state
+  }
 
   function nowIso() {
     const value = now()
@@ -257,6 +316,89 @@ export function createMutationService(options) {
     }))
   }
 
+  /** @param {string} action @returns {ChangeEntry['action']} */
+  function journalAction(action) {
+    if (action === '添加') return 'create'
+    if (action === '删除') return 'delete'
+    if (action === '恢复') return 'restore'
+    return 'update'
+  }
+
+  /** @param {any[]} list @param {any} value */
+  function appendValue(list, value) {
+    list.push(value)
+  }
+
+  /**
+   * 单独维护同步流水，不从用户可见、可裁剪的 store.logs 反推。
+   * fields 直接取已经脱敏的审计 diff，不保存整条 before/after。
+   *
+   * @param {AuditEntry} entry
+   * @param {string} [batchId]
+   */
+  function appendJournal(entry, batchId = '') {
+    const state = syncState()
+    const changes = /** @type {any[]} */ (state.changes)
+    if (changes.some(change => change && change.operationId === entry.operationId)) return
+    const action = journalAction(entry.action)
+    const previousRevision = action === 'create'
+      ? 0
+      : Math.max(0, Number(entry.revision || 0) - 1)
+    const change = /** @type {ChangeEntry} */ ({
+      schemaVersion: 1,
+      changeId: entry.operationId,
+      operationId: entry.operationId,
+      batchId: String(batchId || ''),
+      collection: entry.collection,
+      recordId: String(entry.recordId || ''),
+      action,
+      revision: Number(entry.revision || 0),
+      previousRevision,
+      actor: entry.actor,
+      role: entry.role,
+      deviceId: entry.deviceId,
+      timestamp: entry.timestamp,
+      reason: entry.reason || '',
+      fields: clone(Array.isArray(entry.diff) ? entry.diff : []),
+      deleted: action === 'delete',
+      versionId: String(entry.versionId || ''),
+      syncStatus: 'pending'
+    })
+    const outbox = /** @type {OutboxEntry} */ ({
+      schemaVersion: 1,
+      id: `outbox-${entry.operationId}`,
+      changeId: change.changeId,
+      operationId: change.operationId,
+      batchId: change.batchId,
+      collection: change.collection,
+      recordId: change.recordId,
+      action: change.action,
+      revision: change.revision,
+      deleted: change.deleted,
+      versionId: change.versionId,
+      status: 'pending',
+      enqueuedAt: change.timestamp,
+      attempts: 0
+    })
+    appendValue(changes, change)
+    appendValue(/** @type {OutboxEntry[]} */ (state.outbox), outbox)
+  }
+
+  /** @param {ChangeEntry} change @returns {MutationResult} */
+  function duplicateResult(change) {
+    const hit = find(change.collection, change.recordId)
+    return {
+      ok: true,
+      record: hit ? hit.record : null,
+      operationId: change.operationId,
+      revision: change.revision,
+      changed: false,
+      conflict: null,
+      duplicate: true,
+      ...(change.versionId ? { versionId: change.versionId } : {})
+    }
+  }
+
   /**
    * @param {string} collection
    * @param {string|undefined} id
@@ -267,6 +409,11 @@ export function createMutationService(options) {
     if (!Array.isArray(list)) return null
     const index = list.findIndex(record => record && String(record.id) === String(id))
     return index < 0 ? null : { list, index, record: list[index] }
+  }
+
+  /** @param {MutationInput} input @returns {string} */
+  function operationIdOf(input) {
+    return String(input.operationId || createOperationId())
   }
 
   /** @param {MutationInput} input @returns {ExecutionStep} */
@@ -285,7 +432,7 @@ export function createMutationService(options) {
       return { failure: failure('duplicate-record-id', '记录 id 已存在', null, null, { id }) }
     }
 
-    const operationId = String(createOperationId())
+    const operationId = operationIdOf(input)
     const record = { ...clone(input.record), revision: 1 }
     const index = list.length
     list.push(record)
@@ -354,7 +501,7 @@ export function createMutationService(options) {
       }
     }
 
-    const operationId = String(createOperationId())
+    const operationId = operationIdOf(input)
     const nextRevision = currentRevision + 1
     for (const key of changedFields) hit.record[key] = clone(patch[key])
     hit.record.revision = nextRevision
@@ -406,7 +553,7 @@ export function createMutationService(options) {
       }
     }
 
-    const operationId = String(createOperationId())
+    const operationId = operationIdOf(input)
     const versionId = String(createVersionId(operationId))
     const snapshot = clone(hit.record)
     const nextRevision = currentRevision + 1
@@ -478,7 +625,7 @@ export function createMutationService(options) {
     )
     if (at < 0) return { failure: failure('recycle-record-not-found', '回收站里找不到这条记录') }
 
-    const operationId = String(createOperationId())
+    const operationId = operationIdOf(input)
     const tombstone = recycleBin[at]
     const restored = clone(tombstone.record)
     restored.revision = revisionOf(tombstone.record) + 1
@@ -517,6 +664,30 @@ export function createMutationService(options) {
 
   /** @param {MutationInput} input @returns {ExecutionStep} */
   function execute(input) {
+    const explicitOperationId = String(input && input.operationId || '')
+    if (explicitOperationId) {
+      /** @type {ChangeEntry|null} */
+      let change = null
+      for (const item of /** @type {ChangeEntry[]} */ (syncState().changes)) {
+        if (item && item.operationId === explicitOperationId) {
+          change = item
+          break
+        }
+      }
+      if (change) {
+        const suppliedCollection = String(input.collection || '')
+        const suppliedType = String(input.type || '')
+        if ((suppliedCollection && change.collection !== suppliedCollection) ||
+            (suppliedType && change.action !== suppliedType)) {
+          return {
+            failure: failure('operation-id-conflict', 'operationId 已被另一条不同操作占用', null, null, {
+              operationId: explicitOperationId
+            })
+          }
+        }
+        return { result: duplicateResult(change), audit: null, touched: '', rollback: null }
+      }
+    }
     const type = String(input && input.type || '')
     if (type === 'create') return executeCreate(input)
     if (type === 'update') return executeUpdate(input)
@@ -526,10 +697,12 @@ export function createMutationService(options) {
   }
 
   /** @param {ExecutionStep} step @returns {MutationResult} */
-  function commit(step) {
+  function commit(step, batchId = '') {
     if (!step.result) return step.failure || failure('mutation-failed', '写入没有返回结果')
     if (step.audit) {
       audit.push(step.audit)
+      appendJournal(step.audit, batchId)
+      notifySyncDirty()
       notifyAudit(step.audit)
     }
     if (step.touched) markDirty(step.touched)
@@ -546,29 +719,37 @@ export function createMutationService(options) {
     }
   }
 
+  function notifySyncDirty() {
+    try {
+      onSyncDirty()
+    } catch (error) {
+      console.error('[mutation] 同步流水标脏失败', error)
+    }
+  }
+
   /** @param {MutationInput} input @returns {MutationResult} */
   function createRecord(input) {
-    return commit(execute({ ...input, type: 'create' }))
+    return commit(execute({ ...input, type: 'create' }), input.batchId || '')
   }
 
   /** @param {MutationInput} input @returns {MutationResult} */
   function updateRecord(input) {
-    return commit(execute({ ...input, type: 'update' }))
+    return commit(execute({ ...input, type: 'update' }), input.batchId || '')
   }
 
   /** @param {MutationInput} input @returns {MutationResult} */
   function deleteRecord(input) {
-    return commit(execute({ ...input, type: 'delete' }))
+    return commit(execute({ ...input, type: 'delete' }), input.batchId || '')
   }
 
   /** @param {MutationInput} input @returns {MutationResult} */
   function restoreRecord(input) {
-    return commit(execute({ ...input, type: 'restore' }))
+    return commit(execute({ ...input, type: 'restore' }), input.batchId || '')
   }
 
   /**
    * @param {MutationInput[]} operations
-   * @param {{reason?:string, notifyAudit?:boolean}} [options]
+   * @param {{reason?:string, notifyAudit?:boolean, batchId?:string}} [options]
    */
   function applyBatch(operations, options = {}) {
     if (!Array.isArray(operations)) {
@@ -579,7 +760,20 @@ export function createMutationService(options) {
     /** @type {Array<()=>void>} */
     const rollbacks = []
     const touched = new Set()
+    const batchId = String(options.batchId || '')
+    const pendingIds = new Set()
     for (const operation of operations) {
+      const explicitId = String(operation && operation.operationId || '')
+      if (explicitId && pendingIds.has(explicitId)) {
+        for (let i = rollbacks.length - 1; i >= 0; i -= 1) rollbacks[i]()
+        return {
+          ...failure('operation-id-conflict', '同一批写入里不能重复使用 operationId', null, null, {
+            operationId: explicitId
+          }),
+          results: completed.map(item => item.result),
+          rollback: { rolledBackOperations: rollbacks.length }
+        }
+      }
       let step
       try {
         step = execute(operation)
@@ -600,6 +794,7 @@ export function createMutationService(options) {
         }
       }
       const result = /** @type {MutationResult} */ (step.result)
+      if (result.operationId) pendingIds.add(result.operationId)
       completed.push(step)
       if (step.rollback) rollbacks.push(step.rollback)
       if (result.changed && step.touched) touched.add(step.touched)
@@ -608,9 +803,11 @@ export function createMutationService(options) {
       if (step.audit) {
         const entry = { ...step.audit, reason: String(options.reason || step.audit.reason || '') }
         audit.push(entry)
+        appendJournal(entry, batchId)
         if (options.notifyAudit !== false) notifyAudit(entry)
       }
     }
+    if (completed.some(step => step.audit)) notifySyncDirty()
     for (const collection of touched) markDirty(collection)
     const results = completed.map(step => /** @type {MutationResult} */ (step.result))
     return {
@@ -623,6 +820,32 @@ export function createMutationService(options) {
     }
   }
 
+  /**
+   * 第一阶段只做本地确认，不联网。把同步成功后的引用标成已确认，
+   * 让后续同步适配层不需要改动用户可见日志。
+   *
+   * @param {string[]} operationIds
+   * @param {{syncedAt?:string}} [options]
+   */
+  function markOutboxSynced(operationIds, options = {}) {
+    const ids = new Set((Array.isArray(operationIds) ? operationIds : []).map(String))
+    if (!ids.size) return { ok: false, count: 0 }
+    const state = syncState()
+    const at = String(options.syncedAt || nowIso())
+    let count = 0
+    for (const item of /** @type {OutboxEntry[]} */ (state.outbox)) {
+      if (!item || !ids.has(String(item.operationId)) || item.status === 'synced') continue
+      item.status = 'synced'
+      item.syncedAt = at
+      count += 1
+    }
+    for (const change of /** @type {ChangeEntry[]} */ (state.changes)) {
+      if (change && ids.has(String(change.operationId))) change.syncStatus = 'synced'
+    }
+    if (count) notifySyncDirty()
+    return { ok: count > 0, count }
+  }
+
   return {
     createRecord,
     updateRecord,
@@ -630,7 +853,11 @@ export function createMutationService(options) {
     restoreRecord,
     applyBatch,
     auditEntries: () => audit.map(item => clone(item)),
-    recycleBin: () => recycleBin.map(item => clone(item))
+    recycleBin: () => recycleBin.map(item => clone(item)),
+    changeLog: () => clone(syncState().changes || []),
+    outbox: () => clone(syncState().outbox || []),
+    syncState: () => clone(syncState()),
+    markOutboxSynced
   }
 }
 

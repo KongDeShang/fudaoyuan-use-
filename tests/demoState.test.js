@@ -24,6 +24,6 @@ describe('演示数据轻量状态', () => {
     expect(DEMO_COLLECTION_PARTITION.generatedCollections).toContain('students')
     expect(DEMO_COLLECTION_PARTITION.clearedCollections).toContain('alumni')
     expect(DEMO_COLLECTION_PARTITION.generatedObjects).toEqual(['settings'])
-    expect(DEMO_COLLECTION_PARTITION.clearedObjects).toEqual(['custom', 'seatPlan'])
+    expect(DEMO_COLLECTION_PARTITION.clearedObjects).toEqual(['custom', 'seatPlan', 'syncState'])
   })
 })

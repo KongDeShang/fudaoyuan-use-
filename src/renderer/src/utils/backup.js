@@ -38,8 +38,9 @@ export const BACKUP_VERSION = '1.0.0'
  * v2 → v3：删掉已撤栏目的 material / learning 两个集合
  *          （见 SCHEMA_MIGRATIONS[2]）。
  * v3 → v4：新增 courses 课程主数据，并从旧成绩/课表生成课程、回填成绩关联。
+ * v4 → v5：新增 syncState 独立变更流水与 outbox；旧库补空结构，不改业务数据。
  */
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -58,7 +59,8 @@ export const COLLECTION_LABELS = {
   talks: '谈话记录', node: '日程表', graduate: '毕业生就业', policy: '政策文件',
   feedSources: '信息采集源', feedItems: '采集到的新条目', logs: '操作日志', conversations: 'AI 对话记录',
   drafts: 'AI 写入草稿', workSummaries: '工作总结',
-  settings: '系统设置', custom: '自定义字段', seatPlan: '座位表', photos: '学生照片'
+  settings: '系统设置', custom: '自定义字段', seatPlan: '座位表',
+  syncState: '本机变更流水', photos: '学生照片'
 }
 
 /** 取中文名，表里没有就退回键名 */
@@ -77,7 +79,7 @@ export const BACKUP_COLLECTIONS = [
 ]
 
 /** 对象型字段 */
-export const BACKUP_OBJECTS = ['settings', 'custom', 'seatPlan']
+export const BACKUP_OBJECTS = ['settings', 'custom', 'seatPlan', 'syncState']
 
 /**
  * 「库里到底有没有用户录进去的东西」—— 判断时只看这些集合。
@@ -235,6 +237,15 @@ export const SCHEMA_MIGRATIONS = {
   3: (data) => {
     // v4：课程主数据。只补结构与关联，旧分数、考试名称、日期和备注原样保留。
     return bootstrapCourses(data)
+  },
+  4: (data) => {
+    // v5：同步流水与用户可见日志分开保存。旧库没有这份结构时只补空容器，
+    // 不尝试从可能已被裁掉的 logs 反推历史操作。
+    const next = { ...data }
+    if (!next.syncState || typeof next.syncState !== 'object' || Array.isArray(next.syncState)) {
+      next.syncState = { schemaVersion: 1, changes: [], outbox: [] }
+    }
+    return next
   }
 }
 

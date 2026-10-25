@@ -241,7 +241,7 @@ export function buildLargeWorkspace(options = {}) {
 
   return {
     version: '1.0.0',
-    schemaVersion: 4,
+    schemaVersion: 5,
     exportedAt: FIXTURE_NOW,
     _savedAt: Date.parse(FIXTURE_NOW),
     students,
@@ -288,6 +288,7 @@ export function buildLargeWorkspace(options = {}) {
     },
     custom: {},
     seatPlan: { rows: 3, cols: 4, assignments: [] },
+    syncState: { schemaVersion: 1, changes: [], outbox: [] },
     photos: {}
   }
 }

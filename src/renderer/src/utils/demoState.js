@@ -39,7 +39,7 @@ export const DEMO_CLEARED_COLLECTIONS = [
   'logs', 'conversations', 'drafts', 'workSummaries'
 ]
 export const DEMO_GENERATED_OBJECTS = ['settings']
-export const DEMO_CLEARED_OBJECTS = ['custom', 'seatPlan']
+export const DEMO_CLEARED_OBJECTS = ['custom', 'seatPlan', 'syncState']
 
 // 只在测试与自检里用得到，导出是为了让“划分成立”这件事可被断言
 export const DEMO_COLLECTION_PARTITION = {

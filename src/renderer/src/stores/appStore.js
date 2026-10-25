@@ -33,7 +33,7 @@ export const useAppStore = defineStore('app', () => {
   } = createRecordSlices()
 
   const {
-    settings, custom, seatPlan, logs, conversations, drafts,
+    settings, custom, seatPlan, logs, syncState, conversations, drafts,
     profileRequest, profileSection, globalProfileId, classFocus,
     dbReady, dbError, saveError, storageDegraded, migrationResult, loading, dataRevision
   } = createSystemSlice()
@@ -48,7 +48,7 @@ export const useAppStore = defineStore('app', () => {
     comp_awards: compAwards, comp_works: compWorks,
     party, org, focus, psych, meeting, safety, tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
-    settings, custom, seatPlan, logs, conversations, drafts, workSummaries
+    settings, custom, seatPlan, logs, syncState, conversations, drafts, workSummaries
   }
 
   let lifecycle = null
@@ -97,7 +97,9 @@ export const useAppStore = defineStore('app', () => {
     actor: () => settings.value?.userName || settings.value?.counselor || '本机用户',
     role: () => (typeof __APP_EDITION__ === 'string' ? __APP_EDITION__ : 'counselor'),
     deviceId: () => tierStore.trialInfo?.deviceId || 'local-browser',
-    onAudit: entry => addLog(entry)
+    onAudit: entry => addLog(entry),
+    getSyncState: () => syncState.value,
+    onSyncDirty: () => markDirty('syncState')
   })
 
   return {
@@ -107,7 +109,7 @@ export const useAppStore = defineStore('app', () => {
     party, org, focus, psych, meeting, safety,
     tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
-    settings, custom, seatPlan, logs, conversations, drafts, workSummaries,
+    settings, custom, seatPlan, logs, syncState, conversations, drafts, workSummaries,
     // 别名
     comp_awards: compAwards,
     comp_works: compWorks,

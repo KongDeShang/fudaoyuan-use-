@@ -1,6 +1,6 @@
 # 项目稳定化、双产品底座与体验收口计划
 
-> 状态：**执行中（批次 A、B、C1、C2、C3a–d、D1 完成；下一步 C4 与原子导入批次）**
+> 状态：**执行中（批次 A、B、C1–C4、D1 完成；下一步原子导入批次 D2）**
 >
 > 编写日期：2026-10-25
 >
@@ -44,10 +44,10 @@
 
 | 项目 | 当前证据 |
 |---|---|
-| 测试 | `npm run test:run`：421 个测试文件、5817 项全部通过 |
+| 测试 | `npm run test:run`：422 个测试文件、5825 项全部通过 |
 | 覆盖率 | 行 93.18%、函数 85.78%、分支 82.43% |
 | 视觉 | `npm run visual:check`：140 张快照通过 |
-| Bundle | 首屏 JS gzip 353.2 KB，预算 700 KB；CSS 60.6 KB，预算 100 KB |
+| Bundle | 首屏 JS gzip 354.2 KB，预算 700 KB；CSS 60.6 KB，预算 100 KB |
 | 类型 | `npm run typecheck` 通过；strict 棘轮通过 |
 | 静态边界 | `npm run check:static-policy`：30 / 30 通过 |
 | 源码 lint | `npx eslint src tests scripts` 通过 |
@@ -363,21 +363,36 @@ C3d 验证证据（2026-10-25）：
   - outbox 为未来同步准备；
   - 删除产生 tombstone 或独立回收站记录。
 - 验收：
-  - [ ] 用户日志与同步变更分离；
-  - [ ] operationId 幂等；
-  - [ ] revision 单调；
-  - [ ] 删除可恢复且能区分“未删除/已删除”；
-  - [ ] 敏感字段不进入 change-log。
+  - [x] 用户日志与同步变更分离；
+  - [x] operationId 幂等；
+  - [x] revision 单调；
+  - [x] 删除可恢复且能区分“未删除/已删除”；
+  - [x] 敏感字段不进入 change-log。
 - 验证：幂等、重放、迁移、备份恢复测试。
 - 依赖：C2、C3a–d。
 - 规模：M。
+
+C4 验证证据（2026-10-25）：
+
+- mutation 生成独立 `syncState.changeLog` 与 `outbox`，用户可见、可裁剪的 `logs` 不再承担同步流水；
+- 固定 `operationId` 重放不重复推进 revision、不重复追加 outbox；同一 ID 被不同操作复用时明确冲突；
+- 批量写入带统一 `batchId`，整批重放保持幂等；
+- change-log 只保存已脱敏字段差异和引用元数据，不保存敏感字段原值；
+- 删除流水带 `deleted` 与 `versionId`，回收站恢复语义保持；
+- 数据结构升到 v5，v4 旧库/旧备份只补空 `syncState`，业务数据不动；
+- 备份往返保留独立流水；演示数据会清空同步流水，不污染示例工作区；
+- `npm run verify`：422 个文件 / 5825 项通过；
+- 两条 Electron E2E 通过：导入后 AI 查询、导出备份后跨实例恢复；
+- 视觉 140 张一致，Electron 重启后持久化冒烟通过。
+
+边界说明：`outbox` 当前只在本机记录待同步状态，不包含网络传输、设备认证或冲突协议；局域网同步仍受 G1 决策门控。
 
 #### Checkpoint C：写入底座
 
 - [ ] 目标业务集合全部经过 mutation
 - [ ] 静态守卫发现直接写入即失败
 - [ ] 两个产品均可离线写入和恢复
-- [x] 现有 5807 项测试、视觉和 Bundle 门禁持续通过
+- [x] 现有 5825 项测试、视觉和 Bundle 门禁持续通过
 - [ ] 人工评审 operationId、revision、tombstone 和 outbox 语义
 
 ### 批次 D：导入安全与 `.ewclass`
