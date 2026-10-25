@@ -1,25 +1,26 @@
-# 辅导员工作平台 v3.3.1 发布说明
+# 辅导员工作平台 v3.3.2 发布说明
 
-- 版本：3.3.1
-- 构建时间：2026/10/25 17:02:55
+- 版本：3.3.2
+- 构建时间：2026/10/25 18:54:45
 
 ## 安装包
-- 不含模型：edu-workbench-3.3.1-setup.exe（约 204MB）
+- 不含模型：edu-workbench-3.3.2-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 班委端产品更名「班干部工作平台」，窗口标题、安装包与快捷方式同步更新
-- 班委端全面复用辅导员端外壳：侧栏、顶栏、命令面板、AI 助手等交互与辅导员端一致
-- 班委端锁定单班工作区，顶栏只显示当前绑定班级；未绑定班级时先创建单班工作区
-- 班委端新增「成员设备」「交接导出」入口；设置、数据体检对班委端开放
+- 班委端与辅导员端功能对齐：政策智库、信息采集等共享能力在班委端可用
+- 班委工作区生成稳定 classId，交接包使用工作区主键，旧工作区自动补一次
+- 班级荣誉、党团会议、评议批次和工作总结统一经过可审计写入层，删除支持撤销
+- 诊断证据链路接线：界面错误、网络和启动轨迹由主进程统一脱敏落盘
+- 班委设置保留完整能力，但班级管理锁定当前单班，不能新增或取消登记
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v3.3.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-3.3.1-setup.exe release/latest.yml release/edu-workbench-3.3.1-setup.exe.blockmap \
+gh release create v3.3.2 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-3.3.2-setup.exe release/latest.yml release/edu-workbench-3.3.2-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
