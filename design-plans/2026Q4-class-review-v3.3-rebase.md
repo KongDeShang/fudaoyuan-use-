@@ -1,6 +1,6 @@
 # 班级评议双端计划 v2.0 —— 重锚纪要
 
-> 状态：**草稿待确认**（确认后替代 `2026Q4-class-review-v3.3-plan.md` v1.3 中所有冲突部分）
+> 状态：**已整合进 `docs/plans/active/2026Q4-master-implementation-plan-v2.md`（Phase 3 第 8 章）**；本纪要作为修订记录保留。
 >
 > 基线：**v3.3.3**（辅导员端与班委端均已发布）
 >

@@ -1,6 +1,6 @@
 # 班级评议与学生数据互通计划（v3.3.0 / schema v8）
 
-> 状态：**计划稿 v1.3，已被 `2026Q4-class-review-v3.3-rebase.md` 重锚；冲突处以重锚纪要为准**  
+> 状态：**计划稿 v1.3，已被 `2026Q4-class-review-v3.3-rebase.md` 重锚，并已整合进主仓库 `docs/plans/active/2026Q4-master-implementation-plan-v2.md`；冲突处以整合文档为准**  
 > 基线：`v3.2.0`（tag `v3.2.0`，提交 `6b535bd`）  
 > 目标版本：`3.3.0`  
 > 目标 schema：`v8`（新基线）  
