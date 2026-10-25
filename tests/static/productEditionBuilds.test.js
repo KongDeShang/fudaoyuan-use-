@@ -20,6 +20,14 @@ describe('双产品构建入口', () => {
     expect(read('src/main/cadre.js')).toContain("EDU_APP_EDITION = 'cadre'")
   })
 
+  it('班委外壳复用共享路由，并隐藏跨班筛选', () => {
+    const app = read('src/renderer/src/apps/cadre/CadreApp.vue')
+    expect(app).toContain('<router-view')
+    expect(app).toContain("path: '/students'")
+    expect(app).toContain("path: '/talks'")
+    expect(app).toContain('aria-label="班级"')
+  })
+
   it('班委打包配置与唯一产品配置一致', () => {
     const config = yaml.load(read('electron-builder.cadre.yml'))
     const cadre = editions.cadre

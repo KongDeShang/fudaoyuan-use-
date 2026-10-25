@@ -21,30 +21,59 @@
 
     <main class="cadre-app__main">
       <CadreWorkspaceSetup v-if="!workspace" :create="createWorkspace" />
-      <section v-else class="cadre-app__welcome">
-        <h2>{{ workspace.name }}</h2>
-        <p>班级工作区已绑定。学生与业务页面将在下一批接入，当前不复制共享业务页面。</p>
-        <el-alert
-          v-if="workspace.source === 'demo'"
-          title="演示班级不能导出正式交接包"
-          type="warning"
-          :closable="false"
-          show-icon
-        />
-        <el-button class="cadre-app__leave" @click="confirmLeave">退出班级</el-button>
-      </section>
+      <template v-else>
+        <nav class="cadre-app__nav" aria-label="班委工作区">
+          <button
+            v-for="page in pages"
+            :key="page.path"
+            type="button"
+            class="cadre-app__nav-item"
+            :class="{ 'is-active': route.path === page.path }"
+            @click="router.push(page.path)"
+          >{{ page.label }}</button>
+          <el-button class="cadre-app__leave" link type="warning" @click="confirmLeave">退出班级</el-button>
+        </nav>
+        <section class="cadre-app__workspace">
+          <h2>{{ workspace.name }}</h2>
+          <el-alert
+            v-if="workspace.source === 'demo'"
+            title="演示班级不能导出正式交接包"
+            type="warning"
+            :closable="false"
+            show-icon
+          />
+        </section>
+        <router-view class="cadre-app__view" />
+      </template>
     </main>
   </div>
 </template>
 
 <script setup>
+import { watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
 import CadreWorkspaceSetup from './CadreWorkspaceSetup.vue'
 import { useCadreWorkspace } from './cadreWorkspace'
 
 const store = useAppStore()
 const { workspace, createWorkspace, clearWorkspace } = useCadreWorkspace(store)
+const route = useRoute()
+const router = useRouter()
+const pages = [
+  { path: '/students', label: '学生' },
+  { path: '/talks', label: '谈话' },
+  { path: '/attendance', label: '考勤' },
+  { path: '/leave', label: '请假' },
+  { path: '/dorm', label: '宿舍' },
+  { path: '/psych', label: '心理' },
+  { path: '/tasks', label: '待办' }
+]
+
+watch(() => workspace.value?.name, (name) => {
+  if (name && !pages.some(page => route.path === page.path)) router.replace('/students')
+}, { immediate: true })
 
 async function confirmLeave() {
   try {
@@ -88,10 +117,44 @@ async function confirmLeave() {
   line-height: 1.25;
 }
 .cadre-app__main {
-  max-width: 900px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 32px 24px;
 }
+.cadre-app__nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.cadre-app__nav-item {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.cadre-app__nav-item.is-active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.cadre-app__workspace {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.cadre-app__workspace h2 { margin: 0; font-size: 19px; }
+.cadre-app__view { min-height: 480px; }
+.cadre-app__leave { flex: 0 0 auto; }
+/* 班委版不显示跨班筛选：共享页面复用同一份组件，仅由外壳隐藏。 */
+.cadre-app :deep(.el-select[aria-label="班级"]) { display: none; }
 .cadre-app__welcome {
   padding: 24px;
   border: 1px solid var(--line);
