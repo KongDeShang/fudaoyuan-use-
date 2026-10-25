@@ -42,3 +42,26 @@ test('班委端设置里能找到软件更新', async () => {
     await ctx.close()
   }
 })
+
+
+test('班委端可以维护成员并打开交接导出', async () => {
+  const ctx = await launchCadreApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
+    await page.getByPlaceholder('例如：机械2401班').fill('机械2403班')
+    await page.getByRole('button', { name: '创建工作区' }).click()
+    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2403班')
+
+    await page.getByRole('link', { name: '成员设备' }).click()
+    await page.getByPlaceholder('成员姓名').fill('张同学')
+    await page.getByRole('button', { name: '添加成员' }).click()
+    await expect(page.getByText('张同学').first()).toBeVisible()
+
+    await page.getByRole('link', { name: '交接导出' }).click()
+    await expect(page.getByRole('heading', { name: '班级交接导出' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '导出 .ewclass' })).toBeVisible()
+  } finally {
+    await ctx.close()
+  }
+})
