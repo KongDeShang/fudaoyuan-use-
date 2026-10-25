@@ -77,5 +77,18 @@ describe('D4 · 班级包导入计划', () => {
       recordId: 's1',
       fields: ['customTalent']
     })])
+    expect(plan.operations.find(op => op.collection === 'students').record.customTalent).toBeUndefined()
+  })
+
+  it('批准后的新字段才进入新增记录', () => {
+    const store = { students: [], talks: [] }
+    const p = payload()
+    p.modules.students[0].customTalent = '编程'
+    const plan = buildClassPackageImport(store, p.manifest, p.modules, {
+      allowedUnknownFields: new Set(['customTalent'])
+    })
+
+    expect(plan.unknownFields).toEqual([expect.objectContaining({ fields: ['customTalent'] })])
+    expect(plan.operations.find(op => op.collection === 'students').record.customTalent).toBe('编程')
   })
 })

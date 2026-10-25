@@ -14,6 +14,7 @@
         </p>
       </div>
       <div class="header-actions">
+        <el-button type="primary" plain @click="classPackageDialog?.open()">导入班级交接包</el-button>
         <el-button @click="router.push('/home')">返回工作台</el-button>
       </div>
     </div>
@@ -114,6 +115,7 @@
       v-model="importOpen"
       :collection="activeCollection"
     />
+    <ClassPackageImportDialog ref="classPackageDialog" />
   </div>
 </template>
 
@@ -125,6 +127,7 @@ import { useAppStore } from '../stores/appStore'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import ImportDialog from '../components/import/ImportDialog.vue'
+import ClassPackageImportDialog from '../components/import/ClassPackageImportDialog.vue'
 
 defineOptions({ name: 'ImportCenter' })
 
@@ -137,7 +140,9 @@ const loggedBatchIds = computed(() => new Set(
 const durableOnlyImports = computed(() => {
   const batches = Array.isArray(store.syncState?.batches) ? store.syncState.batches : []
   return batches
-    .filter(batch => batch && batch.kind === 'import' && !loggedBatchIds.value.has(String(batch.batchId)))
+    .filter(batch => batch
+      && (batch.kind === 'import' || batch.kind === 'class-package')
+      && !loggedBatchIds.value.has(String(batch.batchId)))
     .slice(0, 6)
 })
 
@@ -164,6 +169,7 @@ const store = useAppStore()
 const router = useRouter()
 const importOpen = ref(false)
 const activeCollection = ref('')
+const classPackageDialog = ref(null)
 const query = ref('')
 const category = ref('all')
 const showAll = ref(false)

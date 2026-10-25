@@ -16,6 +16,8 @@ describe('批量导入中心接线', () => {
     expect(view).toContain('import-search')
     expect(view).toContain('durableOnlyImports')
     expect(view).toContain('store.restoreImportBatch(batch.batchId)')
+    expect(view).toContain('ClassPackageImportDialog')
+    expect(view).toContain('导入班级交接包')
   })
 
   it('从 main 注册，路由保留但不占侧栏，设置数据栏提供统一入口', () => {

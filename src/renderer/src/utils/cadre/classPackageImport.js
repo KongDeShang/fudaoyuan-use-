@@ -36,8 +36,11 @@ function knownFieldKeys(collection) {
  * @param {any} manifest
  * @param {Record<string, any>} modules
  */
-export function buildClassPackageImport(store, manifest, modules = {}) {
+export function buildClassPackageImport(store, manifest, modules = {}, options = {}) {
   const packageId = String(manifest?.packageId || '')
+  const allowedUnknownFields = options.allowedUnknownFields instanceof Set
+    ? options.allowedUnknownFields
+    : new Set()
   const operations = []
   const journals = {}
   const modulesPreview = []
@@ -58,7 +61,13 @@ export function buildClassPackageImport(store, manifest, modules = {}) {
     let updatedCount = 0
     let skipped = 0
 
-    for (const row of rows) {
+    const studentKnown = collection === 'students' ? knownFieldKeys(collection) : null
+    for (const rawRow of rows) {
+      const row = collection === 'students' && studentKnown
+        ? Object.fromEntries(Object.entries(rawRow || {}).filter(([key]) =>
+          META_KEYS.has(key) || String(key).startsWith('cf_') || studentKnown.has(key) || allowedUnknownFields.has(key)
+        ))
+        : rawRow
       if (!row || !row.id) {
         skipped += 1
         continue
@@ -150,6 +159,7 @@ export function buildClassPackageImport(store, manifest, modules = {}) {
   return {
     batchId: `pkg:${packageId}`,
     packageId,
+    sourceLabel: `${manifest?.exportedBy || '未知导出人'} · ${manifest?.exportedAt || ''}`,
     operations,
     journals,
     modules: modulesPreview,
@@ -173,7 +183,7 @@ export function applyClassPackageImport(store, plan) {
     notifyAudit: false,
     batchJournal: {
       kind: 'class-package',
-      label: '班级交接包',
+      label: `班级交接包（${plan.sourceLabel}）`,
       journals: plan.journals
     }
   })
