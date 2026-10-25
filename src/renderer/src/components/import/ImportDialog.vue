@@ -393,11 +393,12 @@ import { getSheet, sheetFieldOptions } from '../../utils/dataSheets'
 import { readTable, mapRows } from '../../utils/importer'
 import { clearAliases, matchImportHeaderDetailed, rememberAlias, userAliasesOf } from '../../utils/importAliases'
 import { customFieldsOf, stageCustomFields } from '../../utils/studentCustomFields'
-import { mergeRows } from '../../utils/importRows'
+import { mergeRows, planRows } from '../../utils/importRows'
 import { analyzeStudentImportConflicts, resolveConflictRows } from '../../utils/studentImport'
 import { logChangeTo } from '../../utils/operationLog'
 import { getMutationService } from '../../stores/mutation'
 import { createImportRecoveryPoint } from '../../utils/importRecovery'
+import { uid } from '../../utils/dates'
 import { downloadSheetRoster, downloadSheetTemplate } from '../../utils/sheetDownload'
 import { asScheduleGrid, parseScheduleGrid } from '../../utils/scheduleGrid'
 import {
@@ -477,6 +478,7 @@ const logId = ref('')
 const conflictChoices = reactive({})
 const importing = ref(false)
 const importRecovery = ref(null)
+const pendingImportBatchId = ref('')
 
 function scopeOptionsOf(f) {
   return optionsByKey.value[f.key] || []
@@ -737,6 +739,7 @@ function reset() {
   result.value = { added: 0, updated: 0, skipped: 0, skippedRows: [] }
   logId.value = ''
   importRecovery.value = null
+  pendingImportBatchId.value = ''
   newFields.open = false
   newFields.rows = []
   newFields.stagedSettings = null
@@ -1018,9 +1021,10 @@ async function runImport() {
     }
   }
   if (!await ensureImportRecovery()) return
-  // journal:true → 这次导入的台账（新增了哪些 id、覆盖了哪些记录的原样）。撤销靠它；
-  // 没它就只能"再导一份对的"，新增的那些还留在库里。
-  const stat = mergeRows(target(), prepared.rows.map(({ __line, ...row }) => row), {
+  // 先在纯数据副本上跑与预演同一套 mergeRows，再把差异统一交给 mutation。
+  // 这一步不触碰正式集合；后面的成绩、课程等跨集合写入要么一起成功，要么一起回滚。
+  const plan = planRows(target(), prepared.rows.map(({ __line, ...row }) => row), {
+    collection: props.collection,
     sheet: sheet.value,
     students: store.students,
     journal: true,
@@ -1028,6 +1032,7 @@ async function runImport() {
     lines: resolvedRows.lines,
     inScope: inScope.value
   })
+  const stat = plan.stat
   addParseErrors(stat, mapped.value.errors)
   addParseErrors(stat, (prepared.errors || []).map(e => ({ line: e.line, message: e.message })))
   stat.conflicts = conflicts.value.length
@@ -1044,6 +1049,51 @@ async function runImport() {
   const usedCreatedKeys = newFields.createdKeys.filter(key =>
     columns.some(c => c.field === key)
   )
+  if (stat.undo && usedCreatedKeys.length) stat.undo.customFieldsCreated = usedCreatedKeys
+
+  const journals = {
+    ...(stat.undo ? { [props.collection]: stat.undo } : {})
+  }
+  const operations = []
+  if (prepared.newCourses?.length && stat.added + stat.updated > 0) {
+    journals.courses = {
+      addedIds: prepared.newCourses.map(course => course.id),
+      updated: []
+    }
+    operations.push(...prepared.newCourses.map(record => ({
+      type: 'create',
+      collection: 'courses',
+      record
+    })))
+  }
+  operations.push(...plan.operations)
+
+  const batchId = pendingImportBatchId.value || uid('import-batch')
+  pendingImportBatchId.value = batchId
+  const batchOperations = operations.map((operation, index) => ({
+    ...operation,
+    operationId: `${batchId}:${index + 1}`
+  }))
+  if (!batchOperations.length) {
+    ElMessage.error('没有生成可执行的导入变更，现有数据没有改变')
+    return
+  }
+  const applied = mutation.applyBatch(batchOperations, {
+    batchId,
+    reason: `import:${props.collection}`,
+    notifyAudit: false,
+    batchJournal: {
+      kind: 'import',
+      label: `${sheet.value.label}导入`,
+      journals
+    }
+  })
+  if (!applied.ok) {
+    ElMessage.error(applied.conflict?.message || '导入失败，现有数据没有改变')
+    return
+  }
+
+  // 数据批次确认成功后才保存字段定义；批次失败时设置页也不应出现新字段。
   if (newFields.stagedSettings) {
     const keptDefinitions = customFieldsOf(newFields.stagedSettings).filter(f =>
       !newFields.createdKeys.includes(f.key) || usedCreatedKeys.includes(f.key)
@@ -1054,30 +1104,6 @@ async function runImport() {
     }
     store.markDirty('settings')
   }
-  if (stat.undo && usedCreatedKeys.length) stat.undo.customFieldsCreated = usedCreatedKeys
-
-  let courseUndo = null
-  if (prepared.newCourses?.length && stat.added + stat.updated > 0) {
-    const courseResult = mutation.applyBatch(
-      prepared.newCourses.map(record => ({ type: 'create', collection: 'courses', record })),
-      { notifyAudit: false, reason: 'import:new-courses' }
-    )
-    if (!courseResult.ok) {
-      ElMessage.error(courseResult.conflict?.message || '新建课程失败')
-      return
-    }
-    courseUndo = {
-      kind: 'multi',
-      label: '成绩导入',
-      operationIds: courseResult.operationIds,
-      journals: {
-        courses: { addedIds: prepared.newCourses.map(c => c.id), updated: [] },
-        ...(stat.undo ? { scores: stat.undo } : {})
-      }
-    }
-  }
-
-  store.markDirty(props.collection)
   rememberMappedColumns()
 
   const summary = `新增 ${stat.added} 条，更新 ${stat.updated} 条`
@@ -1091,9 +1117,13 @@ async function runImport() {
     count: stat.added + stat.updated,
     source: 'import',
     detail: `${sheet.value.label}导入（${fileName.value}）${scopeSuffix.value}：${summary}`,
-    extra: courseUndo
-      ? { undoImport: courseUndo }
-      : (stat.undo ? { undoImport: { collection: props.collection, journal: stat.undo } } : undefined)
+    extra: {
+      importBatchId: batchId,
+      batchOperationIds: applied.operationIds,
+      undoImport: prepared.newCourses?.length
+        ? { kind: 'multi', label: '成绩导入', journals }
+        : { collection: props.collection, journal: stat.undo }
+    }
   })
 
   result.value = stat

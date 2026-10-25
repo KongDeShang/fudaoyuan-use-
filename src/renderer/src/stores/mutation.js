@@ -86,6 +86,17 @@ import { buildLogEntry } from '../utils/operationLog'
  *   attempts: number
  * }} OutboxEntry
  * @typedef {{
+ *   schemaVersion: 1,
+ *   batchId: string,
+ *   kind: string,
+ *   label: string,
+ *   operationIds: string[],
+ *   journals: Record<string, any>,
+ *   actor: string,
+ *   timestamp: string,
+ *   restoredAt?: string
+ * }} SyncBatch
+ * @typedef {{
  *   result?: MutationResult,
  *   failure?: MutationResult,
  *   audit?: AuditEntry|null,
@@ -242,7 +253,7 @@ export function createMutationService(options) {
   const audit = []
   /** @type {Tombstone[]} */
   const recycleBin = []
-  const memorySyncState = { schemaVersion: 1, changes: [], outbox: [] }
+  const memorySyncState = { schemaVersion: 1, changes: [], outbox: [], batches: [] }
 
   function syncState() {
     let state
@@ -255,6 +266,7 @@ export function createMutationService(options) {
     state.schemaVersion = 1
     if (!Array.isArray(state.changes)) state.changes = []
     if (!Array.isArray(state.outbox)) state.outbox = []
+    if (!Array.isArray(state.batches)) state.batches = []
     return state
   }
 
@@ -382,6 +394,26 @@ export function createMutationService(options) {
     })
     appendValue(changes, change)
     appendValue(/** @type {OutboxEntry[]} */ (state.outbox), outbox)
+  }
+
+  /**
+   * @param {{batchId:string, kind?:string, label?:string, operationIds:string[],
+   *   journals?:Record<string, any>, timestamp?:string}} input
+   */
+  function appendBatch(input) {
+    const state = syncState()
+    const batches = /** @type {SyncBatch[]} */ (state.batches)
+    if (batches.some(batch => batch && batch.batchId === input.batchId)) return
+    appendValue(batches, /** @type {SyncBatch} */ ({
+      schemaVersion: 1,
+      batchId: input.batchId,
+      kind: String(input.kind || 'batch'),
+      label: String(input.label || ''),
+      operationIds: [...input.operationIds],
+      journals: clone(input.journals || {}),
+      actor: actorOf(),
+      timestamp: String(input.timestamp || nowIso())
+    }))
   }
 
   /** @param {ChangeEntry} change @returns {MutationResult} */
@@ -749,7 +781,8 @@ export function createMutationService(options) {
 
   /**
    * @param {MutationInput[]} operations
-   * @param {{reason?:string, notifyAudit?:boolean, batchId?:string}} [options]
+   * @param {{reason?:string, notifyAudit?:boolean, batchId?:string,
+   *   batchJournal?:{kind?:string,label?:string,journals?:Record<string, any>}}} [options]
    */
   function applyBatch(operations, options = {}) {
     if (!Array.isArray(operations)) {
@@ -799,6 +832,7 @@ export function createMutationService(options) {
       if (step.rollback) rollbacks.push(step.rollback)
       if (result.changed && step.touched) touched.add(step.touched)
     }
+    const results = completed.map(step => /** @type {MutationResult} */ (step.result))
     for (const step of completed) {
       if (step.audit) {
         const entry = { ...step.audit, reason: String(options.reason || step.audit.reason || '') }
@@ -807,11 +841,22 @@ export function createMutationService(options) {
         if (options.notifyAudit !== false) notifyAudit(entry)
       }
     }
+    if (batchId && options.batchJournal) {
+      appendBatch({
+        batchId,
+        kind: options.batchJournal.kind,
+        label: options.batchJournal.label,
+        journals: options.batchJournal.journals,
+        operationIds: results
+          .map(result => result.operationId)
+          .filter((operationId) => typeof operationId === 'string')
+      })
+    }
     if (completed.some(step => step.audit)) notifySyncDirty()
     for (const collection of touched) markDirty(collection)
-    const results = completed.map(step => /** @type {MutationResult} */ (step.result))
     return {
       ok: true,
+      batchId,
       results,
       operationIds: results.map(result => result.operationId).filter(Boolean),
       revisions: results.map(result => ({ revision: result.revision, recordId: result.record && result.record.id })),
@@ -857,6 +902,7 @@ export function createMutationService(options) {
     changeLog: () => clone(syncState().changes || []),
     outbox: () => clone(syncState().outbox || []),
     syncState: () => clone(syncState()),
+    batches: () => clone(syncState().batches || []),
     markOutboxSynced
   }
 }

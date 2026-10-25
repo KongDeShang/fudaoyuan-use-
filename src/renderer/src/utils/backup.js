@@ -243,7 +243,7 @@ export const SCHEMA_MIGRATIONS = {
     // 不尝试从可能已被裁掉的 logs 反推历史操作。
     const next = { ...data }
     if (!next.syncState || typeof next.syncState !== 'object' || Array.isArray(next.syncState)) {
-      next.syncState = { schemaVersion: 1, changes: [], outbox: [] }
+      next.syncState = { schemaVersion: 1, changes: [], outbox: [], batches: [] }
     }
     return next
   }

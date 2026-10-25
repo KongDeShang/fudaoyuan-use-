@@ -36,16 +36,22 @@
       </div>
     </section>
 
-    <section v-if="recentImports.length" class="import-history" aria-label="最近导入">
+    <section v-if="recentImports.length || durableOnlyImports.length" class="import-history" aria-label="最近导入">
       <div class="import-history__head">
         <strong>最近导入</strong>
-        <span>每次导入都记在操作日志里，可在这里直接撤销。</span>
+        <span>操作日志被裁剪后，本机导入批次仍保留在这里，可继续撤销。</span>
       </div>
       <div v-for="log in recentImports" :key="log.id" class="import-history__row">
         <span class="import-history__time">{{ shortTime(log.timestamp) }}</span>
         <span class="import-history__what">{{ log.module || '导入' }}<template v-if="log.count"> · {{ log.count }} 条</template></span>
         <el-button v-if="log.undoImport && !log.restoredAt" size="small" link type="primary" @click="undoImport(log)">撤销</el-button>
         <span v-else-if="log.restoredAt" class="import-history__done">已撤销</span>
+      </div>
+      <div v-for="batch in durableOnlyImports" :key="batch.batchId" class="import-history__row">
+        <span class="import-history__time">{{ shortTime(batch.timestamp) }}</span>
+        <span class="import-history__what">{{ batch.label || '数据导入' }} · {{ (batch.operationIds || []).length }} 项</span>
+        <el-button v-if="!batch.restoredAt" size="small" link type="primary" @click="undoImportBatch(batch)">撤销</el-button>
+        <span v-else class="import-history__done">已撤销</span>
       </div>
     </section>
 
@@ -125,6 +131,15 @@ defineOptions({ name: 'ImportCenter' })
 const recentImports = computed(() =>
   (store.logs || []).filter(l => l && l.action === '导入').slice(0, 6)
 )
+const loggedBatchIds = computed(() => new Set(
+  recentImports.value.map(log => log.importBatchId).filter(Boolean).map(String)
+))
+const durableOnlyImports = computed(() => {
+  const batches = Array.isArray(store.syncState?.batches) ? store.syncState.batches : []
+  return batches
+    .filter(batch => batch && batch.kind === 'import' && !loggedBatchIds.value.has(String(batch.batchId)))
+    .slice(0, 6)
+})
 
 function shortTime(value) {
   const d = value ? new Date(value) : null
@@ -137,6 +152,12 @@ function undoImport(log) {
   const r = store.restoreImport(log.id)
   if (!r || !r.ok) ElMessage.warning((r && r.reason) || '撤销失败')
   else ElMessage.success('已撤销这次导入')
+}
+
+function undoImportBatch(batch) {
+  const r = store.restoreImportBatch(batch.batchId)
+  if (!r || !r.ok) ElMessage.warning((r && r.reason) || '撤销失败')
+  else ElMessage.success('已按本机批次台账撤销这次导入')
 }
 
 const store = useAppStore()

@@ -10,7 +10,7 @@ export function createSystemSlice() {
     custom: ref({}),
     seatPlan: ref({ rows: 3, cols: 4, assignments: [] }),
     logs: ref([]),
-    syncState: ref({ schemaVersion: 1, changes: [], outbox: [] }),
+    syncState: ref({ schemaVersion: 1, changes: [], outbox: [], batches: [] }),
     conversations: ref([]),
     drafts: ref([]),
     profileRequest: ref(null),

@@ -114,6 +114,42 @@ describe('C4 · 独立 change-log 与 outbox', () => {
     expect(syncState.outbox.map(item => item.batchId)).toEqual(['import-1', 'import-1'])
   })
 
+  it('批量回退台账单独保存，不改动 change-log 的脱敏字段', () => {
+    const { service } = setup()
+    const result = service.applyBatch([
+      {
+        type: 'create',
+        collection: 'students',
+        operationId: 'batch-op-1',
+        record: { id: 's1', name: '张三', phone: '13800138000' }
+      }
+    ], {
+      batchId: 'batch-1',
+      batchJournal: {
+        kind: 'import',
+        label: '学生名单导入',
+        journals: {
+          students: { addedIds: ['s1'], updated: [] }
+        }
+      }
+    })
+
+    expect(result).toMatchObject({ ok: true, batchId: 'batch-1', changed: true })
+    expect(service.batches()).toEqual([{
+      schemaVersion: 1,
+      batchId: 'batch-1',
+      kind: 'import',
+      label: '学生名单导入',
+      operationIds: ['batch-op-1'],
+      journals: {
+        students: { addedIds: ['s1'], updated: [] }
+      },
+      actor: '王老师',
+      timestamp: '2026-10-25T03:00:00.000Z'
+    }])
+    expect(JSON.stringify(service.changeLog())).not.toContain('13800138000')
+  })
+
   it('删除流水明确标记 deleted，并可从回收站恢复', () => {
     const { service } = setup()
     service.createRecord({
@@ -175,7 +211,7 @@ describe('C4 · 独立 change-log 与 outbox', () => {
     expect(SCHEMA_VERSION).toBe(5)
     expect(migrated.data.schemaVersion).toBe(5)
     expect(migrated.data.students).toEqual(old.students)
-    expect(migrated.data.syncState).toEqual({ schemaVersion: 1, changes: [], outbox: [] })
+    expect(migrated.data.syncState).toEqual({ schemaVersion: 1, changes: [], outbox: [], batches: [] })
   })
 
   it('备份往返保留独立同步流水', async () => {

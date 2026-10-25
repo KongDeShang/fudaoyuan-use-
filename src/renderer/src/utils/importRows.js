@@ -261,6 +261,90 @@ export function mergeRows(target, rows, options = {}) {
   return stat
 }
 
+/** @param {any} before @param {any} after @returns {boolean} */
+function samePlannedValue(before, after) {
+  if (before === after) return true
+  if (before == null || after == null) return false
+  if (typeof before !== 'object' || typeof after !== 'object') return false
+  try {
+    return JSON.stringify(before) === JSON.stringify(after)
+  } catch (_) {
+    return false
+  }
+}
+
+/**
+ * 在副本上生成导入计划。
+ *
+ * 真正的合并规则仍由 mergeRows 执行，这里只把合并前后两份纯数据比较成 mutation
+ * operations。正式集合在调用 applyBatch 前一个字节都不动。
+ *
+ * @param {Object[]} target
+ * @param {Object[]} rows
+ * @param {Object} [options] 与 mergeRows 相同
+ * @returns {{operations:Object[], stat:Object, records:Object[]}}
+ */
+export function planRows(target, rows, options = {}) {
+  let work
+  try {
+    work = JSON.parse(JSON.stringify(Array.isArray(target) ? target : []))
+  } catch (_) {
+    work = (Array.isArray(target) ? target : []).map(record => ({ ...record }))
+  }
+  const stat = mergeRows(work, rows, { ...options, dryRun: false, journal: true })
+  const beforeById = new Map(
+    (Array.isArray(target) ? target : [])
+      .filter(record => record && record.id)
+      .map(record => [String(record.id), record])
+  )
+  const afterById = new Map(
+    work.filter(record => record && record.id).map(record => [String(record.id), record])
+  )
+  /** @type {Object[]} */
+  const operations = []
+
+  for (const record of (Array.isArray(target) ? target : [])) {
+    if (!record || !record.id) continue
+    const id = String(record.id)
+    const after = afterById.get(id)
+    if (!after) {
+      operations.push({
+        type: 'delete',
+        collection: String(options.collection || ''),
+        id,
+        expectedRevision: record.revision
+      })
+      continue
+    }
+    const patch = {}
+    const keys = new Set([...Object.keys(record), ...Object.keys(after)])
+    for (const key of keys) {
+      if (key === 'revision') continue
+      if (!samePlannedValue(record[key], after[key])) patch[key] = after[key]
+    }
+    if (Object.keys(patch).length) {
+      operations.push({
+        type: 'update',
+        collection: String(options.collection || ''),
+        id,
+        patch,
+        expectedRevision: record.revision
+      })
+    }
+  }
+
+  for (const record of work) {
+    if (!record || !record.id || beforeById.has(String(record.id))) continue
+    operations.push({
+      type: 'create',
+      collection: String(options.collection || ''),
+      record
+    })
+  }
+
+  return { operations, stat, records: work }
+}
+
 /**
  * 撤销一次导入：把新增的删掉、把被覆盖的还原成导入前的样子。
  *

@@ -14,6 +14,8 @@ describe('批量导入中心接线', () => {
     expect(view).toContain('const CATEGORIES')
     expect(view).toContain('第一次用，按这个顺序')
     expect(view).toContain('import-search')
+    expect(view).toContain('durableOnlyImports')
+    expect(view).toContain('store.restoreImportBatch(batch.batchId)')
   })
 
   it('从 main 注册，路由保留但不占侧栏，设置数据栏提供统一入口', () => {

@@ -7,7 +7,9 @@ import { removeUnusedCustomFields } from '../utils/studentCustomFields'
  * 撤销删除 / 撤销导入 / 操作日志（T2-B5 part 4）。
  * 注入 refs、DATA_REFS、markDirty、canonicalPart，不反向依赖 appStore。
  */
-export function createActions({ logs, settings, students, dataRefs, canonicalPart, markDirty, getMutations }) {
+export function createActions({
+  logs, settings, students, dataRefs, canonicalPart, markDirty, getMutations, getSyncState
+}) {
   /**
    * 撤销一次删除（B9）：把日志里存着的那条记录原样放回去。
    *
@@ -98,7 +100,44 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
    */
   function restoreImport(logId) {
     const log = logs.value.find(l => l && l.id === logId)
-    const u = log && log.undoImport
+    if (!log) return { ok: false, reason: '找不到这条导入记录' }
+    const batchId = String(log.importBatchId || '')
+    const state = typeof getSyncState === 'function' ? getSyncState() : null
+    const batch = batchId && Array.isArray(state?.batches)
+      ? state.batches.find(item => item && item.batchId === batchId)
+      : null
+    const u = log.undoImport || (batch ? {
+      kind: batch.kind,
+      label: batch.label,
+      journals: batch.journals
+    } : null)
+    return restoreImportJournal(u, { log, batch })
+  }
+
+  /**
+   * 不依赖用户日志是否仍被保留，直接按本地批次台账回退。
+   * @param {string} batchId
+   */
+  function restoreImportBatch(batchId) {
+    const state = typeof getSyncState === 'function' ? getSyncState() : null
+    const batch = Array.isArray(state?.batches)
+      ? state.batches.find(item => item && item.batchId === batchId)
+      : null
+    if (!batch) return { ok: false, reason: '本机找不到这次导入的回退凭据' }
+    if (batch.restoredAt) return { ok: false, reason: '这次导入已经撤销过' }
+    return restoreImportJournal({
+      kind: batch.kind,
+      label: batch.label,
+      journals: batch.journals
+    }, { batch })
+  }
+
+  /**
+   * @param {any} u
+   * @param {{log?:any, batch?:any}} [refs]
+   */
+  function restoreImportJournal(u, refs = {}) {
+    const { log = null, batch = null } = refs
     // 「批量修改」留的也是这个形状的台账（见 utils/batchUpdate.js），只是
     // 没有新增、只还原被覆盖的字段。文案要跟着它对上，别把一次批量改动
     // 说成"导入" —— 用户没导入过任何东西。
@@ -157,10 +196,17 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
     }
     // 同 restoreDeleted：盖戳 → 日志页把按钮换成「已撤销」，不然再点一次只会
     // 得到一句"已经不在了"，明明成功了却看起来像没成功。
-    log.restoredAt = new Date().toISOString()
-    markDirty('logs')
+    const now = new Date().toISOString()
+    if (log) {
+      log.restoredAt = now
+      markDirty('logs')
+    }
+    if (batch) {
+      batch.restoredAt = now
+      markDirty('syncState')
+    }
     addLog({
-      module: log.module,
+      module: log?.module || '数据导入',
       action: '恢复',
       detail: u.kind === 'multi'
         ? `撤销${u.label || '跨集合操作'}：删掉新增 ${removed} 条、还原 ${restored} 条` +
@@ -287,5 +333,5 @@ export function createActions({ logs, settings, students, dataRefs, canonicalPar
     return log
   }
 
-  return { restoreDeleted, restoreImport, restoreMerge, restoreBatchDelete, addLog }
+  return { restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, addLog }
 }

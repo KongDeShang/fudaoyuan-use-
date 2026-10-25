@@ -80,6 +80,14 @@ describe('F · 通用导入对话框', () => {
     expect(SRC).toMatch(/新字段定义只在真正导入时落库/)
   })
 
+  it('先完成跨集合原子批次，再保存新字段定义', () => {
+    const applyAt = SRC.indexOf('const applied = mutation.applyBatch(batchOperations')
+    const settingsAt = SRC.indexOf('数据批次确认成功后才保存字段定义')
+    expect(applyAt).toBeGreaterThan(-1)
+    expect(settingsAt).toBeGreaterThan(applyAt)
+    expect(SRC.slice(applyAt, settingsAt)).toContain("if (!applied.ok)")
+  })
+
   it('预演页会显示非致命警告，且不把警告说成跳过', () => {
     expect(SRC).toContain('preview.warnings')
     expect(SRC).toContain('不妨碍导入')
@@ -97,16 +105,14 @@ describe('F · 通用导入对话框', () => {
     expect(SRC).toMatch(/有 \{\{ unmatched\.length \}\} 列没有导入：\{\{ unmatched\.join\('、'\) \}\}/)
   })
 
-  it('预演与真跑只差 dryRun / journal 两个开关，不是另算一套数字', () => {
-    const calls = [...SRC.matchAll(/mergeRows\(([\s\S]*?)\)\n/g)].map(m => m[1].replace(/\s+/g, ' '))
-    expect(calls.length, '应当恰好两处 mergeRows 调用').toBe(2)
-    const shape = calls.map(c => c
-      .replace(/target\(\), .*?, \{ sheet:/, 'target(), ROWS, { sheet:')
-      .replace(/dryRun: true|journal: true/g, 'X')
-      .replace(/, *,/g, ','))
-    expect(shape[0], `预演：${calls[0]}`).toBe(shape[1])
-    expect(calls.join('\n')).toMatch(/dryRun: true/)
-    expect(calls.join('\n')).toMatch(/journal: true/)
+  it('预演用 dryRun，真跑用同一套 mergeRows 生成副本计划', () => {
+    const previewAt = SRC.indexOf('const stat = mergeRows(target(), resolvedRows.rows, {')
+    const planAt = SRC.indexOf('const plan = planRows(target(), prepared.rows.map')
+    expect(previewAt).toBeGreaterThan(-1)
+    expect(planAt).toBeGreaterThan(previewAt)
+    expect(SRC.slice(previewAt, planAt)).toContain('dryRun: true')
+    expect(SRC.slice(planAt)).toContain('journal: true')
+    expect(SRC).toContain('const applied = mutation.applyBatch(batchOperations')
   })
 
   it('跳过行可以导出 CSV，改完再导', () => {

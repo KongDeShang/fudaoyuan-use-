@@ -284,6 +284,34 @@ describe('C · store.restoreImport：日志页那条路', () => {
     expect(store.settings.studentCustomFields).toEqual([])
   })
 
+  it('用户日志被裁剪后，仍可按持久化 importBatchId 撤销', () => {
+    const store = useAppStore()
+    const stat = mergeStudents(store.students, [
+      { studentNo: '2024001', name: '张三' }
+    ], { journal: true })
+    store.syncState.batches = [{
+      schemaVersion: 1,
+      batchId: 'import-durable-1',
+      kind: 'import',
+      label: '学生名单导入',
+      operationIds: ['op-1'],
+      journals: { students: stat.undo },
+      actor: '王老师',
+      timestamp: '2026-10-25T00:00:00.000Z'
+    }]
+    store.logs = []
+
+    const r = store.restoreImportBatch('import-durable-1')
+
+    expect(r.ok).toBe(true)
+    expect(store.students).toEqual([])
+    expect(store.syncState.batches[0].restoredAt).toBeTruthy()
+    expect(store.restoreImportBatch('import-durable-1')).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('已经撤销过')
+    })
+  })
+
   it('撤销导入不会删掉已被其他学生手工填过值的新字段', () => {
     const store = useAppStore()
     store.settings = { studentCustomFields: [{ key: 'cf_new', label: '特长' }] }
@@ -325,17 +353,20 @@ describe('D · 页面接线', () => {
   const dialog = read('src/renderer/src/components/import/ImportDialog.vue')
   const logs = read('src/renderer/src/views/Logs.vue')
 
-  it('导入走 journal:true，并把台账挂到一条「导入」日志上', () => {
-    expect(dialog).toMatch(/mergeRows\(target\(\), prepared\.rows\.map[\s\S]*?sheet: sheet\.value,[\s\S]*?students: store\.students,[\s\S]*?journal: true,[\s\S]*?detail: true,[\s\S]*?lines: resolvedRows\.lines,[\s\S]*?inScope: inScope\.value[\s\S]*?\}\)/)
+  it('导入在副本上生成 journal，并把台账挂到一条「导入」日志上', () => {
+    expect(dialog).toMatch(/planRows\(target\(\), prepared\.rows\.map[\s\S]*?sheet: sheet\.value,[\s\S]*?students: store\.students,[\s\S]*?journal: true,[\s\S]*?detail: true,[\s\S]*?lines: resolvedRows\.lines,[\s\S]*?inScope: inScope\.value[\s\S]*?\}\)/)
+    expect(dialog).toContain('mutation.applyBatch(batchOperations')
+    expect(dialog).toContain('batchJournal:')
     expect(dialog).toMatch(/action: '导入'/)
     expect(dialog).toMatch(/source: 'import'/)
     expect(dialog).toContain('kind: \'multi\'')
     expect(dialog).toContain('label: \'成绩导入\'')
-    expect(dialog).toContain('scores: stat.undo')
+    expect(dialog).toContain('[props.collection]: stat.undo')
   })
 
-  it('落库后标脏，撤销走 store.restoreImport（不是在这里自己改数组）', () => {
-    expect(dialog).toMatch(/store\.markDirty\(props\.collection\)/)
+  it('落库走原子批次，撤销走 store.restoreImport（不是在这里自己改数组）', () => {
+    expect(dialog).toContain('mutation.applyBatch(batchOperations')
+    expect(dialog).toContain('batchId,')
     expect(dialog).toMatch(/const r = store\.restoreImport\(logId\.value\)/)
     expect(dialog, '自己改数组 = 两条路两套逻辑').not.toMatch(/undoImportMerge/)
     // 撤销入口就在结果那一步上，用户不必先关对话框再去日志页翻

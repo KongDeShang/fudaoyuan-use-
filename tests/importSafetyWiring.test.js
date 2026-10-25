@@ -11,7 +11,7 @@ describe('D1 · 导入前恢复点接线', () => {
     const runStart = src.indexOf('async function runImport()')
     const run = src.slice(runStart, src.indexOf('/** 导入成功后把这次对上的表头记下来'))
     const recoveryAt = run.indexOf('if (!await ensureImportRecovery()) return')
-    const writeAt = run.indexOf('const stat = mergeRows(')
+    const writeAt = run.indexOf('const plan = planRows(')
 
     expect(src).toContain("import { createImportRecoveryPoint } from '../../utils/importRecovery'")
     expect(src).toContain('async function ensureImportRecovery()')

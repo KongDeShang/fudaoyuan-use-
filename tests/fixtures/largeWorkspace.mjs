@@ -288,7 +288,7 @@ export function buildLargeWorkspace(options = {}) {
     },
     custom: {},
     seatPlan: { rows: 3, cols: 4, assignments: [] },
-    syncState: { schemaVersion: 1, changes: [], outbox: [] },
+    syncState: { schemaVersion: 1, changes: [], outbox: [], batches: [] },
     photos: {}
   }
 }

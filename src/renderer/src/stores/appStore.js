@@ -78,14 +78,17 @@ export const useAppStore = defineStore('app', () => {
   const DATA_REFS = SNAPSHOT_REFS
 
   let mutations = null
-  const { restoreDeleted, restoreImport, restoreMerge, restoreBatchDelete, addLog } = createActions({
+  const {
+    restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, addLog
+  } = createActions({
     logs,
     settings,
     students,
     dataRefs: DATA_REFS,
     canonicalPart,
     markDirty,
-    getMutations: () => mutations
+    getMutations: () => mutations,
+    getSyncState: () => syncState.value
   })
   const tierStore = useTierStore()
   mutations = createMutationService({
@@ -125,7 +128,7 @@ export const useAppStore = defineStore('app', () => {
     studentNames,
     // 方法
     markDirty, flushNow, saveNow, initStore, retryMigration,
-    getSnapshot, restoreFromSnapshot, addLog, mutations, restoreDeleted, restoreImport, restoreMerge, restoreBatchDelete, destroyStorage,
+    getSnapshot, restoreFromSnapshot, addLog, mutations, restoreDeleted, restoreImport, restoreImportBatch, restoreMerge, restoreBatchDelete, destroyStorage,
 
     studentLabel: studentSlice.studentLabel,
     studentByName: studentSlice.studentByName,
