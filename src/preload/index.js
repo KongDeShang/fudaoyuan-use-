@@ -116,6 +116,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     save: (payload) => ipcRenderer.invoke('class-archive:save', payload)
   },
 
+  // `.ewclass` 班级交接包：manifest + 模块 JSON + SHA256SUMS。
+  classPackage: {
+    save: (payload) => ipcRenderer.invoke('class-package:save', payload)
+  },
+
   // AI 报告页：主进程写进 userData/reports 再交给系统浏览器打开。
   // 打包后 blob: 被 setWindowOpenHandler 拦掉，渲染层没有别的路能打开窗外页面。
   // exportDoc（1.3 工作总结）：docx/md 落盘 userData/exports 后系统打开。

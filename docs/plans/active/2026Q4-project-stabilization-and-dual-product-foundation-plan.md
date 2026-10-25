@@ -1,6 +1,6 @@
 # 项目稳定化、双产品底座与体验收口计划
 
-> 状态：**执行中（批次 A、B、C1–C4、D1–D2 完成；下一步 `.ewclass` 包定义 D3）**
+> 状态：**执行中（批次 A、B、C1–C4、D1–D3 完成；下一步辅导员端班级包导入 D4）**
 >
 > 编写日期：2026-10-25
 >
@@ -44,7 +44,7 @@
 
 | 项目 | 当前证据 |
 |---|---|
-| 测试 | `npm run test:run`：423 个测试文件、5832 项全部通过 |
+| 测试 | `npm run test:run`：425 个测试文件、5842 项全部通过 |
 | 覆盖率 | 行 93.18%、函数 85.78%、分支 82.43% |
 | 视觉 | `npm run visual:check`：140 张快照通过 |
 | Bundle | 首屏 JS gzip 354.9 KB，预算 700 KB；CSS 60.6 KB，预算 100 KB |
@@ -457,12 +457,24 @@ D2 验证证据（2026-10-25）：
   - manifest、schemaVersion、packageId、classId、来源设备、导出人、时间范围、模块清单、记录数、附件清单、SHA256SUMS；
   - 复用现有 ZIP 和原子写。
 - 验收：
-  - [ ] 坏包、路径穿越、哈希不符均不进入业务层；
-  - [ ] 包格式版本不兼容时明确拒绝；
-  - [ ] 不含授权、密钥和模型文件。
+  - [x] 坏包、路径穿越、哈希不符均不进入业务层；
+  - [x] 包格式版本不兼容时明确拒绝；
+  - [x] 不含授权、密钥和模型文件。
 - 验证：schema 单测、恶意包测试、跨平台路径测试。
 - 依赖：C4。
 - 规模：M。
+
+D3 验证证据（2026-10-25）：
+
+- `src/main/cadre/classPackage.js`：manifest、schemaVersion、packageId、classId、来源设备、导出人、时间范围、模块清单、记录数量、附件清单与 SHA256SUMS 的结构和校验；
+- 包内只允许 `manifest.json`、`SHA256SUMS`、`data/<模块>.json` 三层固定路径；路径穿越、绝对路径、盘符和 `..` 直接拒绝；
+- 逐项 SHA256 覆盖 manifest 与每个数据模块；篡改、缺失文件、清单不一致均拒绝进入业务层；
+- schemaVersion 不兼容时明确拒绝；`license/key/model/llm/可执行文件` 等不得携带；
+- `src/main/cadre/classPackageIpc.js` 复用现有 ZIP 与原子写，只接受 `.ewclass` 文件名并限制条目数与 200MB；
+- preload 暴露 `classPackage.save`，渲染层经 `ebridge.saveClassPackage` 调用；
+- 包 schema、恶意包、跨平台路径和 IPC 落盘定向测试通过；
+- `npm run verify`：425 个文件 / 5842 项通过；
+- Electron 冒烟通过，文档检查与 30 项静态边界通过。
 
 #### D4. 辅导员端班级包导入
 

@@ -18,6 +18,7 @@ const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } =
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
 const { registerClassArchiveIpc } = require('./classArchiveIpc')
+const { registerClassPackageIpc } = require('./cadre/classPackageIpc')
 const { prunePreUpdateBackups, createPreUpdateGuard } = require('./preUpdateBackup')
 const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
@@ -251,6 +252,13 @@ function registerIpc() {
   // 班级花名册档案包（2026-10）：只负责把渲染层组装好的条目打成 ZIP 并保存。
   // ZIP 实现复用 main/zip.js，不在渲染层再引一套。
   registerClassArchiveIpc({
+    ipcMain,
+    assertTrusted,
+    getWindow: () => mainWindow
+  })
+
+  // `.ewclass` 班级交接包：独立于花名册 ZIP，校验与哈希在 cadre/classPackage.js。
+  registerClassPackageIpc({
     ipcMain,
     assertTrusted,
     getWindow: () => mainWindow

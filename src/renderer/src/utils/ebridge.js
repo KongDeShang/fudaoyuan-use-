@@ -148,6 +148,14 @@ export async function saveClassArchive(payload) {
   return await window.electronAPI.classArchive.save(payload)
 }
 
+/** 保存 `.ewclass` 班级交接包（桌面版专用，主进程校验与原子写） */
+export async function saveClassPackage(payload) {
+  if (!window.electronAPI?.classPackage?.save) {
+    return { ok: false, error: '班级交接包只能在桌面版导出' }
+  }
+  return await window.electronAPI.classPackage.save(payload)
+}
+
 // ===== 备份操作 =====
 
 /**
