@@ -1,27 +1,25 @@
 # 辅导员工作平台 v3.3.1 发布说明
 
 - 版本：3.3.1
-- 构建时间：2026/10/25 15:19:03
+- 构建时间：2026/10/25 17:02:55
 
 ## 安装包
-- 不含模型：edu-workbench-3.3.0-setup.exe（约 204MB）
+- 不含模型：edu-workbench-3.3.1-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 新增班委端产品「班干部工作平台」：一个安装绑定一个班级，离线记录日常事务，并与辅导员端按统一格式交接
-- 班委端复用辅导员端的共享业务页面，数据只锁定当前班级；区分本机操作人与设备，退出班级前提示备份
-- 班委端可导出加密班级交接包（.ewclass），敏感模块单独加密；辅导员端可备份、预览、逐项批准并原子导入
-- 所有业务写入统一经过可审计的数据写入层：空修改不再留痕，失败写入保留原数据，写入历史与用户日志分离保存
-- 表格导入改为原子批次提交：先在副本预演，任一失败整批回滚，重放不会重复导入；导入前自动创建本机恢复点
-- 升级后旧数据自动迁移到 schema v8，旧备份仍可导入
+- 班委端产品更名「班干部工作平台」，窗口标题、安装包与快捷方式同步更新
+- 班委端全面复用辅导员端外壳：侧栏、顶栏、命令面板、AI 助手等交互与辅导员端一致
+- 班委端锁定单班工作区，顶栏只显示当前绑定班级；未绑定班级时先创建单班工作区
+- 班委端新增「成员设备」「交接导出」入口；设置、数据体检对班委端开放
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v3.3.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-3.3.0-setup.exe release/latest.yml release/edu-workbench-3.3.0-setup.exe.blockmap \
+gh release create v3.3.1 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-3.3.1-setup.exe release/latest.yml release/edu-workbench-3.3.1-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
