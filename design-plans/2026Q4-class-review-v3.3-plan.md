@@ -100,6 +100,28 @@ v0.4 已补的用户体验内容包括：唯一主操作、可归档检查条、
 
 路由：`/reviews`。
 
+当前项目已经用 `domains/registry` 生成菜单和路由，**不要直接改 `AppSidebar.vue` 或手写 router 路由**：
+
+```text
+src/renderer/src/domains/reviews/domain.js   新增域
+src/renderer/src/main.js                     增加 side-effect import
+```
+
+`domain.js` 声明：
+
+```js
+registerDomain({
+  id: 'reviews',
+  label: '班级评议',
+  icon: 'Notebook',
+  group: '学业与资助',
+  order: 25,
+  routes: [{ path: '/reviews', name: 'Reviews', component: () => import('../../views/Reviews.vue') }]
+})
+```
+
+侧栏、路由、命令面板和标题会由 `getMenus()` / `getRoutes()` 自动接管；`main.js` 必须实际 import 该 domain，否则注册不会发生。
+
 ### 3.2 荣誉/贫困认定页
 
 两页只保留入口，不嵌入批次管理：
@@ -122,6 +144,8 @@ v0.4 已补的用户体验内容包括：唯一主操作、可归档检查条、
 ```
 
 跳到 `/reviews?batch=批次id`。
+
+当前 `Honor.vue` / `Finance.vue` 的班级钻取页里已经有 `ReviewRoundsDrawer` 的“评议批次”按钮和抽屉。v3.3 要**移除这两处批次管理入口**，只保留进入独立班级评议页的入口，避免同一功能两套管理路径；`ReviewRoundsDrawer` 可拆成独立页面内的表单/详情组件复用。
 
 ### 3.3 班级评议页
 
@@ -659,6 +683,22 @@ buildReviewIntegrity(store)
 - 永久删除不提供一键撤销；软删除可在回收站恢复；
 - 如果现有日志结构无法容纳多集合快照，扩展现有 `undo` 数据，不新建一套日志系统。
 
+当前 `logChangeTo` 的 `before/after` 只保留变化字段，不是整条记录快照；多集合撤销需要把显式的 `undoSteps` 放进 `extra`：
+
+```js
+extra: {
+  undoSteps: [
+    { collection: 'honor', id: 'h1', before: { roundId: '' }, after: { roundId: 'r1' } },
+    { collection: 'reviewRounds', id: 'r1', before: { participants: [...] }, after: {...} }
+  ]
+}
+```
+
+- 不要假设 `before/after` 能还原整条记录；
+- 批量变更只写一条日志，`undoSteps` 按记录逐项恢复；
+- 日志导出时保留这些 undo 数据（现有约定：`undo` 不进普通导出）；
+- 撤销失败要提示“部分已恢复”，不能报整体成功。
+
 ---
 
 ## 8. 页面与 UI 设计
@@ -699,6 +739,15 @@ buildReviewIntegrity(store)
 - 不在两页重复“新建/编辑/归档/回收站”等评议管理动作；
 - 所有批次管理统一在独立班级评议页，避免用户不知道在哪操作；
 - 顶部入口显示当前班级/学期最近评议状态，而不是只给一个裸链接。
+
+**当前视图状态兼容：**
+
+- `Honor.vue` 现在持久化 `viewMode: 'class' | 'type'`；
+- `Finance.vue` 现在持久化 `viewMode: 'class' | 'level'`；
+- 新增 `review` 模式，保留旧 `type`/`level` 作为第三视图或筛选；
+- 不要把已保存的 `class/type/level` 强制改成 `review`，否则升级后用户会以为视图被重置；
+- 新用户默认 `review`；旧用户保留上次视图，若保存值不可识别则回退 `review`；
+- `useViewState` 的 key 不变，避免清空已有筛选/钻取状态。
 
 ### 8.1.1 “按班级”的口径
 
@@ -1050,6 +1099,32 @@ roundMaterialStats(store, roundId)
 
 ## 9. 迁移与备份
 
+### 9.0 当前项目现状与改造落点
+
+当前代码不是空白页，以下现状会直接约束实现：
+
+| 现状 | 影响 | 改造方式 |
+|---|---|---|
+| 菜单/路由由 `domains/registry` 自动生成 | 不能手写 router/sidebar | 新增 `domains/reviews/domain.js`，main.js import |
+| `ReviewRoundsDrawer` 嵌在 Honor/Finance 班级钻取里 | 与新独立页重复 | 移除两页管理入口，抽表单/批次组件 |
+| `reviewRounds` 只有 module/className/term/title/status/committee/notes | 缺参与学生、软删除、复制来源 | schema v8 加字段，旧字段保留 |
+| `honor`/`finance` 已有 `roundId` | 不需要新关联表 | 继续单向关联，反向用 selector |
+| `reviewRounds.js` 查询按 module/class/term | 独立页需要跨 module/学期 | 新增 reviewType/group selectors，旧函数兼容 |
+| `Honor.vue viewMode=class/type`、`Finance.vue viewMode=class/level` | 不能硬改成两视图 | 新增 review，保留旧值兼容 |
+| `attachments/policy` reviewRound 旧分类 `reviewPhoto/committeeSheet/reviewRecord` | 直接改名会丢材料 | 显示映射，不批量改元数据 |
+| `backup.js` 当前 schema v7 | 需迁移 | 升 v8，加 `[7]` 迁移函数 |
+| `logChangeTo.before/after` 只存变化字段 | 不能直接还原多集合 | 用 `extra.undoSteps` 存显式快照 |
+| 附件主进程 `exportPackage` 目前固定 `材料/<ownerType>/<ownerId>` | 不能生成固定评议包目录 | 增加受校验的 `path` 条目 |
+| 完整备份已含 attachments/reviewRounds | 不用新目录 | 只升 schema 字段 |
+
+改造原则：
+
+- 新独立页不复用 `ReviewRoundsDrawer` 的抽屉外壳，只复用表单/批次数据逻辑；
+- 不删除旧 `reviewRounds` 数据；只补字段和参与者；
+- 不改旧材料分类值；只做显示映射；
+- 不改变 Honor/Finance 现有字段含义；只新增视图；
+- 新页面和旧页面共用同一个 store 与 command 层，不做第二份状态。
+
 ### v7 → v8
 
 1. `reviewRounds.participants = []`（已有数据）；
@@ -1084,26 +1159,28 @@ roundMaterialStats(store, roundId)
 实施时优先改动这些位置：
 
 ```text
-src/renderer/src/router/index.js                新增 /reviews
-src/renderer/src/components/layout/AppSidebar.vue
-                                                侧栏入口
-src/renderer/src/views/Honor.vue                按评议/按班级双视图 + 入口
-src/renderer/src/views/Finance.vue              同上
-src/renderer/src/views/ReviewPage.vue           新独立页面
-src/renderer/src/components/review/*            批次详情/学生表/材料画廊
+src/renderer/src/domains/reviews/domain.js       新增独立域（菜单/路由）
+src/renderer/src/main.js                          import 该 domain
+src/renderer/src/views/Reviews.vue                新独立页面
+src/renderer/src/views/Honor.vue                  按评议/按班级双视图 + 入口
+src/renderer/src/views/Finance.vue                同上
+src/renderer/src/components/review/*              批次详情/学生表/材料画廊
 src/renderer/src/components/review/ReviewRoundsDrawer.vue
-                                                升级或拆出可复用组件
+                                                 拆出可复用表单/批次组件
 src/renderer/src/components/student/StudentProfileDrawer.vue
-                                                所属评议深链
-src/renderer/src/utils/reviewRounds.js          现有查询/统计
-src/renderer/src/utils/review/commands.js       新命令层（含软删除/复制）
-src/renderer/src/utils/review/selectors.js      按评议/学生/未归入派生
-src/renderer/src/utils/review/package.js        评议包固定结构组装
-src/renderer/src/utils/backup.js                schema v8 + 迁移
-src/renderer/src/utils/attachments/policy.js    评议/个人/竞赛/班会材料策略 + 旧分类映射
-src/main/attachmentsIpc.js                       exportPackage 支持固定 path
-tests/*                                          commands/迁移/组件/E2E/视觉
+                                                 所属评议深链
+src/renderer/src/utils/reviewRounds.js            现有查询/统计兼容
+src/renderer/src/utils/review/commands.js         新命令层（含软删除/复制）
+src/renderer/src/utils/review/selectors.js        按评议/学生/未归入派生
+src/renderer/src/utils/review/package.js          评议包固定结构组装
+src/renderer/src/utils/backup.js                  schema v8 + 迁移
+src/renderer/src/utils/operationLog.js            多集合 undoSteps（复用现有 extra）
+src/renderer/src/utils/attachments/policy.js      评议/个人/竞赛/班会材料策略 + 旧分类映射
+src/main/attachmentsIpc.js                        exportPackage 支持固定 path
+tests/*                                           commands/迁移/组件/E2E/视觉
 ```
+
+不需要改 `router/index.js` 或 `AppSidebar.vue`：当前项目由 domain registry 自动生成，两者只负责消费 `getRoutes()` / `getMenus()`。直接改它们会和现有架构打架。
 
 不应把评议逻辑再写回 `Honor.vue` / `Finance.vue` 的模板里；两个页面只做分组展示和入口。
 
