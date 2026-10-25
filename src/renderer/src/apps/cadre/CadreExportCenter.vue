@@ -28,7 +28,7 @@ import { encryptBackup } from '../../utils/crypto'
 
 const MODULES = ['students', 'talks', 'attendance', 'leave', 'dorm', 'psych', 'discipline', 'finance', 'honor']
 const store = useAppStore()
-const { workspace, canExport } = useCadreWorkspace(store)
+const { workspace, canExport, ensureClassId } = useCadreWorkspace(store)
 const mode = ref('full')
 const module = ref('students')
 const range = ref(null)
@@ -72,6 +72,12 @@ async function doExport() {
   if (!canExport.value || exporting.value) return
   exporting.value = true
   try {
+    ensureClassId()
+    const classId = String(workspace.value?.classId || '')
+    if (!classId) {
+      ElMessage.error('班级工作区缺少主键，请重新创建工作区')
+      return
+    }
     const modules = buildModules()
     const recordCounts = Object.fromEntries(Object.entries(modules).map(([k, v]) => [k, v.length]))
     const sensitiveModules = Object.keys(modules).filter(key => SENSITIVE_MODULES.includes(key))
@@ -100,7 +106,7 @@ async function doExport() {
     const manifest = {
       schemaVersion: 1,
       packageId: uid('pkg'),
-      classId: `class-${workspace.value.name}`,
+      classId,
       sourceDevice: '本机',
       exportedBy: store.settings?.userName || '本机用户',
       exportedAt: new Date().toISOString(),

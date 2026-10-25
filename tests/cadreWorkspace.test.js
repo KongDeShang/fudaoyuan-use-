@@ -10,7 +10,9 @@ describe('E1 · 单班工作区', () => {
   it('创建真实班级后不能切换第二个班', () => {
     const store = makeStore()
     const ws = useCadreWorkspace(store)
-    expect(ws.createWorkspace({ name: '机械2401班', source: 'real' })).toMatchObject({ ok: true })
+    const created = ws.createWorkspace({ name: '机械2401班', source: 'real' })
+    expect(created).toMatchObject({ ok: true })
+    expect(created.workspace.classId).toMatch(/^cls_/)
     expect(ws.hasWorkspace.value).toBe(true)
     expect(ws.canExport.value).toBe(true)
     expect(ws.createWorkspace({ name: '另一个班' })).toMatchObject({
@@ -26,6 +28,17 @@ describe('E1 · 单班工作区', () => {
     ws.createWorkspace({ name: '演示班', source: 'demo' })
     expect(ws.workspace.value.source).toBe('demo')
     expect(ws.canExport.value).toBe(false)
+  })
+
+  it('旧版只有班名的工作区会一次性补上稳定 classId', () => {
+    const store = makeStore()
+    store.settings.cadreWorkspace = { name: '机械2401班', source: 'real', createdAt: '2026-10-20T00:00:00.000Z' }
+    const ws = useCadreWorkspace(store)
+    const first = ws.ensureClassId()
+    const second = ws.ensureClassId()
+    expect(first.classId).toMatch(/^cls_/)
+    expect(second.classId).toBe(first.classId)
+    expect(store.settings.cadreWorkspace.classId).toBe(first.classId)
   })
 
   it('退出只解绑工作区，不删除业务集合', () => {

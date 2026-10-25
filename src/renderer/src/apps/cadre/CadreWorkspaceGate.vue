@@ -24,6 +24,7 @@
 </template>
 
 <script setup>
+import { onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { useCadreWorkspace } from './cadreWorkspace'
@@ -31,7 +32,12 @@ import CadreWorkspaceSetup from './CadreWorkspaceSetup.vue'
 
 const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
 const store = useAppStore()
-const { workspace, hasWorkspace, createWorkspace, clearWorkspace } = useCadreWorkspace(store)
+const { workspace, hasWorkspace, createWorkspace, ensureClassId, clearWorkspace } = useCadreWorkspace(store)
+
+onMounted(() => {
+  // 旧版工作区只有班名；在进入任何页面之前补一次稳定主键。
+  ensureClassId()
+})
 
 async function confirmLeave() {
   try {

@@ -9,6 +9,14 @@ import { computed } from 'vue'
 
 const KEY = 'cadreWorkspace'
 
+/** 生成永不复用的班级主键；旧工作区迁移也走这里。 */
+export function newClassId() {
+  const uuid = globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  return `cls_${uuid}`
+}
+
 /**
  * 单班工作区状态。一个安装实例只绑定一个班级，状态随 settings 持久化。
  *
@@ -37,12 +45,20 @@ export function useCadreWorkspace(store) {
     if (!className) return { ok: false, reason: '请填写班级名称' }
     if (hasWorkspace.value) return { ok: false, reason: '当前实例已经绑定班级，不能切换第二个班' }
     const workspaceValue = {
+      classId: newClassId(),
       name: className,
       source: source === 'demo' ? 'demo' : 'real',
       createdAt: new Date().toISOString()
     }
     write(workspaceValue)
     return { ok: true, workspace: workspaceValue }
+  }
+
+  /** 旧版只有班名的工作区：一次性补上稳定 classId，之后不再改。 */
+  function ensureClassId() {
+    const current = workspace.value
+    if (!current || current.classId) return current
+    return write({ ...current, classId: newClassId() })
   }
 
   function clearWorkspace() {
@@ -53,5 +69,5 @@ export function useCadreWorkspace(store) {
     return { ok: true }
   }
 
-  return { workspace, hasWorkspace, canExport, createWorkspace, clearWorkspace }
+  return { workspace, hasWorkspace, canExport, createWorkspace, ensureClassId, clearWorkspace }
 }

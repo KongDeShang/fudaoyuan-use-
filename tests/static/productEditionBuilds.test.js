@@ -31,6 +31,14 @@ describe('双产品构建入口', () => {
     expect(scope).toContain('isCadre')
   })
 
+  it('班委交接导出使用工作区稳定 classId，而不是班名派生', () => {
+    const center = read('src/renderer/src/apps/cadre/CadreExportCenter.vue')
+    expect(center).toContain('ensureClassId')
+    expect(center).toContain('const classId = String(workspace.value?.classId')
+    expect(center).toContain('classId,')
+    expect(center).not.toContain('class-${workspace.value.name}')
+  })
+
   it('班委端独有域（成员设备/交接导出）只对班委端可见', () => {
     expect(read('src/renderer/src/domains/cadre-members/domain.js')).toContain("editions: ['cadre']")
     expect(read('src/renderer/src/domains/cadre-export/domain.js')).toContain("editions: ['cadre']")
