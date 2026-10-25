@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { launchApp } from './fixtures/app'
+import { launchApp, launchCadreApp } from './fixtures/app'
 
 const VIEWPORTS = [
   { width: 1024, height: 768, label: '1024×768' },
@@ -81,6 +81,38 @@ test('125% / 150% 缩放下核心页面仍不产生全局横向溢出', async ()
     await ctx.app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(1)
     })
+  } finally {
+    await ctx.close()
+  }
+})
+
+test('班委端在 1024 / 1366 / 1920 下没有全局横向溢出', async () => {
+  test.setTimeout(180_000)
+  const ctx = await launchCadreApp()
+  const page = ctx.page
+  try {
+    await expect(page.locator('.app-container')).toBeVisible({ timeout: 30_000 })
+    await page.getByPlaceholder('例如：机械2401班').fill('机械2404班')
+    await page.getByRole('button', { name: '创建工作区' }).click()
+    await expect(page.locator('.cadre-bound__name')).toHaveText('机械2404班')
+    for (const viewport of [
+      { width: 1024, height: 768, label: '1024×768' },
+      { width: 1366, height: 960, label: '1366×960' },
+      { width: 1920, height: 1080, label: '1920×1080' }
+    ]) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
+      for (const [hash, label] of [['#/students', '学生档案'], ['#/settings', '设置'], ['#/policy', '政策智库'], ['#/feeds', '信息采集']]) {
+        await page.evaluate((h) => { window.location.hash = h }, hash)
+        await page.waitForTimeout(250)
+        const overflow = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+          bodyScrollWidth: document.body.scrollWidth
+        }))
+        expect(overflow.scrollWidth, viewport.label + ' ' + label + ' 根节点横向溢出：' + JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.clientWidth + 1)
+        expect(overflow.bodyScrollWidth, viewport.label + ' ' + label + ' body 横向溢出：' + JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.clientWidth + 1)
+      }
+    }
   } finally {
     await ctx.close()
   }

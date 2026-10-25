@@ -34,6 +34,7 @@ const read = (p) => readFileSync(resolve(SRC, p), 'utf8')
 const abs = (p) => resolve(SRC, p)
 
 const settings = read('views/Settings.vue')
+const catalog = read('components/settings/settingsCatalog.js')
 const template = settings.slice(0, settings.indexOf('<script setup>'))
 const dataPane = read('components/settings/SettingsDataPane.vue')
 const dataPaneTemplate = dataPane.slice(0, dataPane.indexOf('<script setup>'))
@@ -54,15 +55,15 @@ const stripComments = (t) => t
 const code = stripComments(settings)
 
 /** `const SETTINGS_TABS = [...]` 里声明的栏（键与顺序） */
-const tabsStart = settings.indexOf('const SETTINGS_TABS = [')
-const tabsEnd = settings.indexOf(']', tabsStart)
-const TABS_BLOCK = settings.slice(tabsStart, tabsEnd)
+const tabsStart = catalog.indexOf('SETTINGS_TABS = [')
+const tabsEnd = catalog.indexOf(']', tabsStart)
+const TABS_BLOCK = catalog.slice(tabsStart, tabsEnd)
 const DECLARED_KEYS = [...TABS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 /** 模板里每个 `v-show="activeSettingsTab === 'x'"` 的 section（按出现顺序） */
 const SECTION_KEYS = [...template.matchAll(/id="settings-tab-([\w-]+)"/g)].map(m => m[1])
-const sectionsStart = settings.indexOf('const SETTINGS_SECTIONS = [')
-const sectionsEnd = settings.indexOf(']', sectionsStart)
-const SEARCH_SECTIONS_BLOCK = settings.slice(sectionsStart, sectionsEnd)
+const sectionsStart = catalog.indexOf('SETTINGS_SECTIONS = [')
+const sectionsEnd = catalog.indexOf(']', sectionsStart)
+const SEARCH_SECTIONS_BLOCK = catalog.slice(sectionsStart, sectionsEnd)
 const SEARCH_SECTION_KEYS = [...SEARCH_SECTIONS_BLOCK.matchAll(/key:\s*'([\w-]+)'/g)].map(m => m[1])
 
 describe('设置页 4 栏 · 栏与 section 一一对应', () => {

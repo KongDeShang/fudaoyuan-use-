@@ -17,7 +17,7 @@
       >
         {{ workspace.source === 'demo' ? '演示班' : '真实班' }}
       </el-tag>
-      <el-button link type="warning" size="small" @click="confirmLeave">退出班级</el-button>
+      <el-button link type="warning" size="small" class="cadre-leave" @click="confirmLeave">退出班级</el-button>
     </div>
     <slot />
   </div>
@@ -70,5 +70,8 @@ async function confirmLeave() {
 .cadre-bound__name {
   color: var(--text-1);
   font-weight: 600;
+}
+.cadre-bound :deep(.cadre-leave) {
+  color: var(--warn-ink);
 }
 </style>

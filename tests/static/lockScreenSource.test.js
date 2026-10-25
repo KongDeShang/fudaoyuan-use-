@@ -26,6 +26,7 @@ const read = (rel) => readFileSync(join(RENDERER_SRC, rel), 'utf8')
 
 const LOCK_SCREEN = read('components/startup/LockScreen.vue')
 const SETTINGS = read('views/Settings.vue')
+const SETTINGS_CATALOG = read('components/settings/settingsCatalog.js')
 const PROFILE = read('components/settings/SettingsProfilePane.vue')
 const EBRIDGE_SRC = read('utils/ebridge.js')
 const LOCK_PREVIEW = readFileSync(join(here, '..', '..', 'src', 'renderer', 'public', 'lock-preview.html'), 'utf8')
@@ -46,7 +47,7 @@ describe('界面锁：不许再承诺不存在的东西', () => {
     expect(PROFILE).toContain('id="sec-lock"')
     expect(PROFILE).toContain('界面锁')
     // 设置搜索里也要找得到（否则等于"藏起来了"）
-    expect(SETTINGS).toMatch(/sec-lock[\s\S]{0,120}锁/)
+    expect(SETTINGS_CATALOG).toMatch(/sec-lock[\s\S]{0,120}锁/)
   })
 })
 
