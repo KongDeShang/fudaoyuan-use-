@@ -365,7 +365,7 @@ describe('C · 各页接线（源码级）', () => {
       name: '历史总结',
       file: 'src/renderer/src/components/work/WorkSummaryPanel.vue',
       fn: 'async function removeHistory(',
-      act: 'store.workSummaries = list.filter'
+      act: "mutation.deleteRecord({"
     },
     {
       name: '赛事通知文件',

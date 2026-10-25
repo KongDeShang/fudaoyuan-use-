@@ -116,6 +116,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Document } from '@element-plus/icons-vue'
 import { useAppStore } from '../../stores/appStore'
+import { getMutationService } from '../../stores/mutation'
 import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
@@ -134,6 +135,7 @@ const props = defineProps({
 defineEmits(['update:modelValue'])
 
 const store = useAppStore()
+const mutation = getMutationService(store)
 const editingId = ref('')
 const isNew = ref(false)
 const selectedIds = ref([])
@@ -241,20 +243,32 @@ function saveRound() {
   }
   if (isNew.value || !editingId.value) {
     const record = { id: uid('rr'), createdAt: new Date().toISOString(), ...payload }
-    store.reviewRounds.push(record)
-    editingId.value = record.id
+    const result = mutation.createRecord({ collection: 'reviewRounds', record, reason: 'review-round:create' })
+    if (!result.ok) {
+      ElMessage.error(result.conflict?.message || '评议批次创建失败')
+      return
+    }
+    editingId.value = result.record.id
     isNew.value = false
-    store.markDirty('reviewRounds')
-    logChangeTo(store, { collection: 'reviewRounds', action: '添加', after: record, detail: `新建评议批次：${record.title}` })
+    logChangeTo(store, { collection: 'reviewRounds', action: '添加', after: result.record, detail: `新建评议批次：${result.record.title}` })
     ElMessage.success('评议批次已创建')
     return
   }
   const current = store.reviewRounds.find(r => r && r.id === editingId.value)
   if (!current) return
   const before = { ...current }
-  Object.assign(current, payload)
-  store.markDirty('reviewRounds')
-  logChangeTo(store, { collection: 'reviewRounds', action: '编辑', before, after: { ...current }, detail: `编辑评议批次：${current.title}` })
+  const result = mutation.updateRecord({
+    collection: 'reviewRounds',
+    id: current.id,
+    patch: payload,
+    expectedRevision: current.revision,
+    reason: 'review-round:edit'
+  })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '评议批次保存失败')
+    return
+  }
+  logChangeTo(store, { collection: 'reviewRounds', action: '编辑', before, after: { ...result.record }, detail: `编辑评议批次：${result.record.title}` })
   ElMessage.success('评议批次已保存')
 }
 
@@ -294,21 +308,42 @@ async function removeRound() {  if (!editingId.value) return
     '确认删除评议批次'
   )
   if (!ok) return
+  const now = new Date().toISOString()
+  const operations = []
   for (const r of rows) {
     const target = store[r._collection]?.find(x => x && x.id === r.id)
-    if (target) target.roundId = ''
-  }
-  const idx = store.reviewRounds.findIndex(r => r && r.id === editingId.value)
-  if (idx >= 0) store.reviewRounds.splice(idx, 1)
-  for (const att of Array.isArray(store.attachments) ? store.attachments : []) {
-    if (att.ownerType === 'reviewRound' && att.ownerId === current.id && !att.deletedAt) {
-      att.deletedAt = new Date().toISOString()
+    if (target) {
+      operations.push({
+        type: 'update',
+        collection: r._collection,
+        id: target.id,
+        patch: { roundId: '' },
+        expectedRevision: target.revision
+      })
     }
   }
-  store.markDirty('reviewRounds')
-  store.markDirty('attachments')
-  if (rows.length) store.markDirty('honor')
-  if (rows.length) store.markDirty('finance')
+  for (const att of Array.isArray(store.attachments) ? store.attachments : []) {
+    if (att.ownerType === 'reviewRound' && att.ownerId === current.id && !att.deletedAt) {
+      operations.push({
+        type: 'update',
+        collection: 'attachments',
+        id: att.id,
+        patch: { deletedAt: now },
+        expectedRevision: att.revision
+      })
+    }
+  }
+  operations.push({
+    type: 'delete',
+    collection: 'reviewRounds',
+    id: current.id,
+    expectedRevision: current.revision
+  })
+  const result = mutation.applyBatch(operations, { reason: 'review-round:delete' })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '评议批次删除失败')
+    return
+  }
   logChangeTo(store, { collection: 'reviewRounds', action: '删除', before: current, detail: `删除评议批次：${current.title}` })
   cancelEdit()
   ElMessage.success('评议批次已删除')

@@ -94,6 +94,7 @@ import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Notebook } from '@element-plus/icons-vue'
 import { useAppStore } from '../../stores/appStore'
+import { getMutationService } from '../../stores/mutation'
 import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
@@ -103,6 +104,7 @@ import AttachmentPanel from '../attachments/AttachmentPanel.vue'
 
 const MEETING_KINDS = ['支部委员会', '党员大会', '团支委会', '团员大会', '主题党日', '团日活动', '其他']
 const store = useAppStore()
+const mutation = getMutationService(store)
 const editorOpen = ref(false)
 const editingId = ref('')
 const form = reactive(emptyForm())
@@ -183,19 +185,31 @@ function saveMeeting() {
   }
   if (!editingId.value) {
     const record = { id: uid('pm'), createdAt: new Date().toISOString(), ...payload }
-    store.partyMeetings.push(record)
-    editingId.value = record.id
-    store.markDirty('partyMeetings')
-    logChangeTo(store, { collection: 'partyMeetings', action: '添加', after: record, detail: `新增党团会议：${record.title}` })
+    const result = mutation.createRecord({ collection: 'partyMeetings', record, reason: 'party-meeting:create' })
+    if (!result.ok) {
+      ElMessage.error(result.conflict?.message || '会议创建失败')
+      return
+    }
+    editingId.value = result.record.id
+    logChangeTo(store, { collection: 'partyMeetings', action: '添加', after: result.record, detail: `新增党团会议：${result.record.title}` })
     ElMessage.success('会议已创建，可以继续添加材料')
     return
   }
   const current = store.partyMeetings.find(x => x && x.id === editingId.value)
   if (!current) return
   const before = { ...current }
-  Object.assign(current, payload)
-  store.markDirty('partyMeetings')
-  logChangeTo(store, { collection: 'partyMeetings', action: '编辑', before, after: { ...current }, detail: `编辑党团会议：${current.title}` })
+  const result = mutation.updateRecord({
+    collection: 'partyMeetings',
+    id: current.id,
+    patch: payload,
+    expectedRevision: current.revision,
+    reason: 'party-meeting:edit'
+  })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '会议保存失败')
+    return
+  }
+  logChangeTo(store, { collection: 'partyMeetings', action: '编辑', before, after: { ...result.record }, detail: `编辑党团会议：${result.record.title}` })
   ElMessage.success('会议已保存')
 }
 
@@ -225,15 +239,30 @@ async function exportMeeting() {
 async function removeMeeting() {  const current = store.partyMeetings.find(x => x && x.id === editingId.value)
   if (!current) return
   if (!await confirmDanger(`将删除会议「${current.title}」。其材料会进入材料回收站，30 天内可恢复。`, '确认删除党团会议')) return
+  const now = new Date().toISOString()
+  const operations = []
   for (const att of Array.isArray(store.attachments) ? store.attachments : []) {
     if (att.ownerType === 'partyMeeting' && att.ownerId === current.id && !att.deletedAt) {
-      att.deletedAt = new Date().toISOString()
+      operations.push({
+        type: 'update',
+        collection: 'attachments',
+        id: att.id,
+        patch: { deletedAt: now },
+        expectedRevision: att.revision
+      })
     }
   }
-  const idx = store.partyMeetings.findIndex(x => x && x.id === current.id)
-  if (idx >= 0) store.partyMeetings.splice(idx, 1)
-  store.markDirty('partyMeetings')
-  store.markDirty('attachments')
+  operations.push({
+    type: 'delete',
+    collection: 'partyMeetings',
+    id: current.id,
+    expectedRevision: current.revision
+  })
+  const result = mutation.applyBatch(operations, { reason: 'party-meeting:delete' })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '会议删除失败')
+    return
+  }
   logChangeTo(store, { collection: 'partyMeetings', action: '删除', before: current, detail: `删除党团会议：${current.title}` })
   editorOpen.value = false
   ElMessage.success('会议已删除')

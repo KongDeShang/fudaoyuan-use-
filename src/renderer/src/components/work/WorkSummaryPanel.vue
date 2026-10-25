@@ -109,6 +109,7 @@
 import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
+import { getMutationService } from '../../stores/mutation'
 import { collectWorkData, buildSummary, monthRange, semesterRange, summaryToMarkdown } from '../../utils/workSummary'
 import { exportSummaryNative } from '../../utils/ebridge'
 import { confirmDanger } from '../../utils/confirmDanger'
@@ -118,6 +119,7 @@ defineProps({ modelValue: Boolean })
 defineEmits(['update:modelValue'])
 
 const store = useAppStore()
+const mutation = getMutationService(store)
 const mode = ref('month')
 const generating = ref(false)
 const summary = ref(null)
@@ -168,7 +170,12 @@ function saveHistory() {
     range: currentRange.value || null,
     createdAt: new Date().toLocaleString('zh-CN', { hour12: false })
   }
-  store.workSummaries = [...(store.workSummaries || []), rec]
+  const result = mutation.createRecord({ collection: 'workSummaries', record: rec, reason: 'work-summary:create' })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '总结保存失败')
+    return
+  }
+  store.markDirty?.('workSummaries')
   /**
    * ⚠️ **键名不能省。** 写成无参 `markDirty()` 时，`canonicalPart(undefined)`
    * 得到 `undefined` 这个"集合名"，`saveToStorage` 发现快照里没有它、就
@@ -179,7 +186,6 @@ function saveHistory() {
    * 同样的坑全库只有这一处（grep `markDirty()` 无参只剩这两行），
    * tests/workSummaryPanel.test.js 盯着它。
    */
-  store.markDirty?.('workSummaries')
   ElMessage.success('已保存到历史总结')
 }
 
@@ -206,7 +212,17 @@ async function removeHistory(h) {
   try {
     snapshot = JSON.parse(JSON.stringify(h))
   } catch (_) { /* 循环引用之类没法序列化：不留快照，也不因此挡住删除 */ }
-  store.workSummaries = list.filter(x => x.id !== h.id)
+  const result = mutation.deleteRecord({
+    collection: 'workSummaries',
+    id: h.id,
+    expectedRevision: h.revision,
+    reason: 'work-summary:delete'
+  })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '历史总结删除失败')
+    return
+  }
+  store.markDirty?.('workSummaries')
   // 与 useCrud 的删除同规矩：留一份快照进日志，日志页那个「撤销删除」才找得回来。
   logChangeTo(store, {
     collection: 'workSummaries',
@@ -216,7 +232,6 @@ async function removeHistory(h) {
       ? { undoDelete: { collection: 'workSummaries', record: snapshot, index: idx } }
       : undefined
   })
-  store.markDirty?.('workSummaries')
   ElMessage.success(`已删除「${h.title || '未命名'}」，可在「操作日志」里撤销`)
 }
 

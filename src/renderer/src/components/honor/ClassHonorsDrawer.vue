@@ -95,6 +95,7 @@ import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Trophy } from '@element-plus/icons-vue'
 import { useAppStore } from '../../stores/appStore'
+import { getMutationService } from '../../stores/mutation'
 import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
@@ -108,6 +109,7 @@ defineEmits(['update:modelValue'])
 const CLASS_HONOR_TYPES = ['优秀班集体', '先进班级', '文明班级', '优良学风班', '其他']
 const LEVELS = ['校级', '院级', '市级', '省级', '国家级', '其他']
 const store = useAppStore()
+const mutation = getMutationService(store)
 const isNew = ref(false)
 const editingId = ref('')
 const form = reactive(emptyForm())
@@ -187,20 +189,32 @@ function saveHonor() {
   }
   if (!editingId.value) {
     const record = { id: uid('honor'), createdAt: new Date().toISOString(), ...payload }
-    store.honor.push(record)
-    editingId.value = record.id
+    const result = mutation.createRecord({ collection: 'honor', record, reason: 'class-honor:create' })
+    if (!result.ok) {
+      ElMessage.error(result.conflict?.message || '班级荣誉创建失败')
+      return
+    }
+    editingId.value = result.record.id
     isNew.value = false
-    store.markDirty('honor')
-    logChangeTo(store, { collection: 'honor', action: '添加', after: record, detail: `新增班级荣誉：${record.className} ${record.title}` })
+    logChangeTo(store, { collection: 'honor', action: '添加', after: result.record, detail: `新增班级荣誉：${result.record.className} ${result.record.title}` })
     ElMessage.success('班级荣誉已创建，可以继续添加材料')
     return
   }
   const current = store.honor.find(r => r && r.id === editingId.value)
   if (!current) return
   const before = { ...current }
-  Object.assign(current, payload)
-  store.markDirty('honor')
-  logChangeTo(store, { collection: 'honor', action: '编辑', before, after: { ...current }, detail: `编辑班级荣誉：${current.className} ${current.title}` })
+  const result = mutation.updateRecord({
+    collection: 'honor',
+    id: current.id,
+    patch: payload,
+    expectedRevision: current.revision,
+    reason: 'class-honor:edit'
+  })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '班级荣誉保存失败')
+    return
+  }
+  logChangeTo(store, { collection: 'honor', action: '编辑', before, after: { ...result.record }, detail: `编辑班级荣誉：${result.record.className} ${result.record.title}` })
   ElMessage.success('班级荣誉已保存')
 }
 
@@ -208,15 +222,30 @@ async function removeHonor() {
   const current = store.honor.find(r => r && r.id === editingId.value)
   if (!current) return
   if (!await confirmDanger(`将删除「${current.className} · ${current.title}」。材料会进入当前记录回收站。`, '确认删除班级荣誉')) return
+  const now = new Date().toISOString()
+  const operations = []
   for (const att of Array.isArray(store.attachments) ? store.attachments : []) {
     if (att.ownerType === 'honor' && att.ownerId === current.id && !att.deletedAt) {
-      att.deletedAt = new Date().toISOString()
+      operations.push({
+        type: 'update',
+        collection: 'attachments',
+        id: att.id,
+        patch: { deletedAt: now },
+        expectedRevision: att.revision
+      })
     }
   }
-  const idx = store.honor.findIndex(r => r && r.id === current.id)
-  if (idx >= 0) store.honor.splice(idx, 1)
-  store.markDirty('honor')
-  store.markDirty('attachments')
+  operations.push({
+    type: 'delete',
+    collection: 'honor',
+    id: current.id,
+    expectedRevision: current.revision
+  })
+  const result = mutation.applyBatch(operations, { reason: 'class-honor:delete' })
+  if (!result.ok) {
+    ElMessage.error(result.conflict?.message || '班级荣誉删除失败')
+    return
+  }
   logChangeTo(store, { collection: 'honor', action: '删除', before: current, detail: `删除班级荣誉：${current.className} ${current.title}` })
   cancelEdit()
   ElMessage.success('班级荣誉已删除')
