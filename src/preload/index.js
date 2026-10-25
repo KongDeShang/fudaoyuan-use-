@@ -35,6 +35,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   resourcesPath: process.resourcesPath,
   isElectron: true,
 
+  // 诊断事件（错误证据 / 网络 / 启动轨迹）。主进程负责脱敏和落盘。
+  diag: {
+    error: (payload) => ipcRenderer.invoke('diag:error', payload),
+    format: (payload) => ipcRenderer.invoke('diag:error-format', payload),
+    event: (payload) => ipcRenderer.invoke('diag:event', payload),
+    network: (payload) => ipcRenderer.invoke('diag:network', payload),
+    networkSnapshot: () => ipcRenderer.invoke('diag:network-snapshot'),
+    startup: (payload) => ipcRenderer.invoke('diag:startup', payload),
+    summary: () => ipcRenderer.invoke('diag:summary'),
+    location: () => ipcRenderer.invoke('diag:location'),
+    export: () => ipcRenderer.invoke('diag:export'),
+    clear: () => ipcRenderer.invoke('diag:clear')
+  },
+
   // 应用信息
   app: {
     version: () => ipcRenderer.invoke('app:version'),

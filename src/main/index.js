@@ -35,6 +35,7 @@ const { registerNetIpc } = require('./netIpc')
 const { registerLicenseIpc } = require('./licenseIpc')
 const { licenseStatus, localDate } = require('./license')
 const { registerFeedbackIpc } = require('./feedbackIpc')
+const { createDiagnostics, registerDiagnosticsIpc } = require('./diag')
 const { registerHardwareIpc } = require('./hardwareIpc')
 const { registerLockIpc, readLock } = require('./startup/lockStore')
 const { createLockTriggers } = require('./startup/lockTriggers')
@@ -227,6 +228,9 @@ function registerIpc() {
   // 应用信息：版本 / 数据目录 / 打开路径 / 恢复出厂 / 导出诊断 —— 实现见 main/appIpc.js。
   // 拆出去的理由与 backupIpc / reportIpc / docsIpc 相同：探针与单测要能注册
   // **同一份实现**，验的是真的路径闸门与真的删除循环，而不是一份抄来的副本。
+  const diagnostics = createDiagnostics({ userDataDir: app.getPath('userData') })
+  registerDiagnosticsIpc({ ipcMain, kit: diagnostics, assertTrusted })
+
   registerAppIpc({
     ipcMain,
     assertTrusted,

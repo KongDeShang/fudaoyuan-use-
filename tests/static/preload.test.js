@@ -104,7 +104,9 @@ function mainRegisteredChannels() {
     // 注册在 src/main/startup/lockStore.js。
     'startup/lockStore.js',
     // 界面锁的触发源（J2）：lock:prepared 回执注册在 src/main/startup/lockTriggers.js。
-    'startup/lockTriggers.js'
+    'startup/lockTriggers.js',
+    // 诊断套件：diag:error / network / startup / export 等。工厂用 handle(channel) 拼通道。
+    'diag/index.js'
   ]
   const set = new Set()
   const read = (f) => readFileSync(new URL(`../../src/main/${f}`, import.meta.url), 'utf8')
@@ -123,6 +125,8 @@ function mainRegisteredChannels() {
     expect(m, `${entry} 里找不到 channelPrefix，展开工厂通道的锚点失效了`).toBeTruthy()
     for (const n of names) set.add(`${m[1]}:${n}`)
   }
+  // 诊断套件用本地 handle(channel) 包装，不直接 ipcMain.handle，按前缀展开。
+  for (const m of read('diag/index.js').matchAll(/handle\(\s*'([^']+)'/g)) set.add(m[1])
   // 记录材料（v1）用的是自己的 ch() 前缀，不是 recordFilesIpc 工厂。
   const attachmentNames = [...read('attachmentsIpc.js')
     .matchAll(/ipcMain\.handle\(\s*ch\(\s*'([^']+)'\s*\)/g)].map(m => m[1])

@@ -161,6 +161,8 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, provide, de
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from './stores/appStore'
 import { useTierStore } from './features/tierStore'
+import { APP_VERSION } from './utils/version'
+import { installDiagnostics } from './utils/diagnostics/client'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppHeader from './components/layout/AppHeader.vue'
 import LicenseNoticeBar from './components/layout/LicenseNoticeBar.vue'
@@ -233,6 +235,7 @@ const router = useRouter()
 const { isMobile, mobileNavOpen, closeMobileNav } = useResponsiveNav()
 /** 旧数据检测的弹窗（批次六 · 8b）：装载完之后由 onMounted 调它的 check() */
 const recoveryPrompt = ref(null)
+let stopDiagnostics = null
 
 /**
  * 批次二 · 2C：选中文本问 AI 的开关（标准版+，降级策略 hide）。
@@ -542,6 +545,11 @@ function stopTrialWatch() {
 }
 
 onMounted(async () => {
+  // 诊断事件只做转发；脱敏和落盘都在主进程。浏览器模式下客户端自己退化为内存环。
+  stopDiagnostics = installDiagnostics({
+    getRoute: () => route.fullPath,
+    getVersion: () => APP_VERSION
+  })
   // 首屏打点（J6）：挂载完成时刻
   markBoot('vueMounted')
   // 时间轮询（J3）：日期 / 问候 / 逾期 / 预警的"按天"结论靠它跨天刷新
@@ -777,6 +785,8 @@ const onVisibilityChange = () => {
 window.addEventListener('beforeunload', onBeforeUnload)
 document.addEventListener('visibilitychange', onVisibilityChange)
 onBeforeUnmount(() => {
+  stopDiagnostics?.()
+  stopDiagnostics = null
   stopTrialWatch()
   // 时间轮询（J3）：卸了就不该再转
   stopNowTick()

@@ -39,6 +39,22 @@ describe('双产品构建入口', () => {
     expect(center).not.toContain('class-${workspace.value.name}')
   })
 
+  it('材料业务写入经过 mutation，不直接改 store 集合', () => {
+    const files = [
+      'src/renderer/src/components/honor/ClassHonorsDrawer.vue',
+      'src/renderer/src/components/party/PartyMeetingsPanel.vue',
+      'src/renderer/src/components/review/ReviewRoundsDrawer.vue',
+      'src/renderer/src/components/work/WorkSummaryPanel.vue'
+    ]
+    for (const file of files) {
+      const src = read(file)
+      const collections = '(honor|partyMeetings|reviewRounds|workSummaries)'
+      expect(src, file).toContain('getMutationService')
+      expect(src, file).not.toMatch(new RegExp(`store\\.${collections}\\.(push|splice)`))
+      expect(src, file).not.toMatch(new RegExp(`store\\.${collections}\\s*=`))
+    }
+  })
+
   it('班委端独有域（成员设备/交接导出）只对班委端可见', () => {
     expect(read('src/renderer/src/domains/cadre-members/domain.js')).toContain("editions: ['cadre']")
     expect(read('src/renderer/src/domains/cadre-export/domain.js')).toContain("editions: ['cadre']")
