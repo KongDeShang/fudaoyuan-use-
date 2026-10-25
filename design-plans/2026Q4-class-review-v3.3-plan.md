@@ -1,6 +1,6 @@
 # 班级评议与学生数据互通计划（v3.3.0 / schema v8）
 
-> 状态：**计划稿 v1.1，待确认；未开工**  
+> 状态：**计划稿 v1.2，待确认；未开工**  
 > 基线：`v3.2.0`（tag `v3.2.0`，提交 `6b535bd`）  
 > 目标版本：`3.3.0`  
 > 目标 schema：`v8`（新基线）  
@@ -9,17 +9,18 @@
 
 ---
 
-## 0. 本版修订（v1.1）
+## 0. 本版修订（v1.2）
 
-v1.1 补一个产品边界决策：**v3.3.0 只做辅导员版，不做半成品班委版**。
+v1.2 按最新产品口径重写角色边界：
 
-1. 当前项目有 `role.cadre` 功能开关，但没有账号、角色、班级范围和同步能力；
-2. v3.3.0 不启用该开关，不做本地“角色切换”假权限；
-3. 班级评议的数据和命令按“辅导员是唯一权威”设计；
-4. 班委版留到 v3.4 以后，与账号/权限/同步一起做，不能靠前端隐藏按钮；
-5. 现在只预留能力矩阵，不增加新的 schema 字段。
+1. **班委版和辅导员版功能完全一致**：建评议、带名单、填决策、传材料、关联/生成荣誉资助、导出评议包、回收站，两个角色都全量可用；
+2. 差别只在**数据范围**：班委只能操作自己负责的班级，辅导员看全部班级并做汇总；
+3. 部署方式：**各自电脑 + 局域网同步**；身份采用**本地选择身份 + 班级范围**，不引入账号密码；
+4. 新增局域网同步模块：辅导员设备作中枢，班委设备接入，同步评议/记录/学生名单/附件，冲突走 `updatedAt` + 冲突清单；
+5. `role.cadre` 作为角色功能开关启用，`sync.lan` 作为同步功能开关启用；
+6. 权限的本质是**范围过滤 + 命令层校验**，不是功能开关或 UI 隐藏。
 
-v1.0 的 DoD、执行约定、UI 规范继续有效。
+v1.1 的“不做假权限”改述为：**本地身份选择不是安全边界，仅用于产品分工和范围过滤；真正防篡改留到账号体系（v3.4+）**。v1.0 的 DoD、执行约定继续有效。
 
 ---
 
@@ -66,12 +67,14 @@ v1.0 的 DoD、执行约定、UI 规范继续有效。
 9. schema v8 新基线；不兼容旧库、旧 JSON 备份。
 10. 评议包导出、材料可见性、E2E/视觉回归。
 11. 材料缩略图缓存、上传队列、复制设置自动建议、两栏评议页。
+12. 辅导员/班委双角色：功能一致，班级范围过滤，辅导员跨班汇总。
+13. 局域网同步：辅导员中枢 + 班委节点，评议/记录/学生/附件同步与冲突清单。
 
 ### 本次不做
 
+- 不做账号密码、统一认证和防篡改权限（本地身份选择只是分工）；
+- 不做公网/服务器部署，同步只走局域网；
 - 不做评议在线审批流；
-- 不做多人协同/权限；
-- **不做班委版**：v3.3.0 不启用 `role.cadre`、不做本地角色切换、不做假权限；
 - 不做 OCR 自动识别评议表；
 - 不做评议结果自动批量生成正式记录（第一阶段只做逐人确认）；
 - 不把评议现场照片复制到每个学生；
@@ -89,39 +92,65 @@ v1.0 的 DoD、执行约定、UI 规范继续有效。
 
 ### 2.1 辅导员版 / 班委版边界
 
-结论：**v3.3.0 只做辅导员版；班委版单独排期，不混进本次。**
+结论：**两个角色功能完全一致，只差数据范围和汇总能力。**
 
-当前项目实际情况：
-
-- `features/featureFlags.js` 已有 `role.cadre` 开关，但从 `main.js` 到页面没有任何角色/账号实现；
-- 当前是本地离线单用户应用，没有登录、班级范围、审计身份和服务端权限；
-- 只靠隐藏按钮或本地“角色切换”做班委版，等于没有权限；
-- 因此本次不启用 `role.cadre`，不显示“班委入口”，不做假权限。
-
-产品边界：
-
-| 能力 | 辅导员版（v3.3） | 班委版（未来） |
+| 维度 | 辅导员版 | 班委版 |
 |---|---|---|
-| 新建/编辑/归档评议 | 允许 | 不允许 |
-| 查看班级/参与学生 | 全部 | 仅被分配的班级/学期 |
-| 标记参加/请假 | 允许 | 允许 |
-| 设置 `decision` | 允许 | 不允许 |
-| 上传现场照片/评议表 | 允许 | 允许，仅限被分配批次 |
-| 关联/生成荣誉/资助 | 允许 | 不允许 |
-| 导出评议包/删除 | 允许 | 不允许 |
-| 查看其他班级/敏感材料 | 允许 | 不允许 |
+| 建评议/编辑/归档 | 全部班级 | 自己负责的班级 |
+| 参与学生/decision | 全部班级 | 自己负责的班级 |
+| 材料上传/画廊 | 全部班级 | 自己负责的班级 |
+| 关联/生成荣誉资助 | 全部班级 | 自己负责的班级 |
+| 评议包导出/回收站 | 全部班级 | 自己负责的班级 |
+| 查看其他班级 | 允许 | 不允许 |
+| 跨班汇总/全校导出 | 允许 | 不允许 |
+| 身份/班级范围设置 | 管理员职责 | 只选自己负责的班级 |
 
-未来班委版的前提（v3.4+，不是本次）：
+核心原则：
 
-1. 真正的账号/设备身份，不是本地开关；
-2. 班级/学期范围授权；
-3. 角色-能力表在命令层校验，不在 UI 层假装；
-4. 审计记录带 `actorRole/actorId`；
-5. LAN 同步或服务端同步，解决多端并发；
-6. 辅导员审批/收回权限；
-7. 班委只看/填自己负责的评议，不导出全包。
+- 权限不是功能开关，是**范围过滤**：同一套页面、同一套命令，校验 `className/term` 是否落在当前角色范围内；
+- 命令层必须校验范围，UI 隐藏只是体验，不是权限；
+- 操作日志记录 `actorRole / actorId`，班委操作和辅导员操作同样可追溯；
+- 班委能做的，辅导员在本班范围内都能做；辅导员额外有跨班汇总；
+- 本地身份选择不是安全边界，只用于产品分工；真正防篡改的账号体系留到 v3.4+。
 
-**近期过渡方案**：如果现在就需要班委协助，不发布“班委版”，由辅导员导出《材料收集清单》，班委线下补齐材料，辅导员统一上传/核对；不承诺角色权限，也不让班委接触完整评议数据。
+身份与范围（本地）：
+
+```js
+roleProfile = {
+  id,                // 本机身份 id
+  name,              // 显示名，如“24安全1班 班长 张伟”
+  role: 'counselor' | 'cadre',
+  classes: [],       // 班委：负责班级；辅导员：[] 表示全部
+  deviceId           // 同步用的设备标识
+}
+```
+
+- 进入应用可选身份/切换身份，切换后页面只加载角色范围内的数据；
+- 班委选择班级范围；辅导员默认全部；
+- `role.cadre` 功能开关控制“班委身份”是否可选，`sync.lan` 控制同步功能是否可见；
+- 不设密码；需要防篡改时升级到账号体系。
+
+### 2.2 局域网同步（各自电脑）
+
+辅导员设备是**中枢（hub）**，班委设备是**节点（peer）**，同一局域网内交换数据。
+
+```text
+班委电脑 A ──┐
+班委电脑 B ──┼── 辅导员电脑（中枢，汇总） ── 备份/导出
+班委电脑 C ──┘
+```
+
+规则：
+
+- 中枢设备固定为一台辅导员电脑；首次配对显示 6 位配对码，节点输入后建立连接；
+- 同步走局域网 HTTP，不经过公网；数据传输用本机 token，不做明文外发；
+- 同步内容：`reviewRounds`、`honor`、`finance`、`students`（本班范围）、附件文件、删除墓碑；
+- 节点只向中枢提交**自己范围内的数据**；中枢下发其范围内数据；节点之间不直接互通；
+- 记录级冲突：以 `updatedAt` 为准，冲突不静默覆盖，进“同步冲突”清单人工处理；
+- 附件按文件内容哈希去重传输，缺哪个传哪个；
+- 顶部显示同步状态：`已同步 · 3 分钟前 / 同步中 / 未连接 / 有 2 条冲突`；
+- 不联网、断网时继续本地工作，恢复连接后补同步；
+- 辅导员的跨班汇总始终以中枢合并后的数据为准。
 
 ---
 
@@ -379,6 +408,38 @@ reviewRound 1 ── N attachments
 | 个人材料 | record 的 attachments |
 | 评议现场材料 | reviewRound 的 attachments |
 
+### 4.5 角色范围与同步字段
+
+双角色 + 局域网同步需要每条业务记录能回答“谁改的、哪台设备改的、什么时候改的”：
+
+```js
+// reviewRounds / honor / finance 每条记录追加
+updatedAt,                       // 已有，同步比较用
+updatedBy: {
+  actorId,      // roleProfile.id
+  actorRole,    // counselor | cadre
+  deviceId      // 本机设备标识
+}
+```
+
+- `students` 同步时同样带 `updatedAt/updatedBy`；
+- 删除不立即物理删除，用 `deletedAt` 软删除；永久删除后写入 `syncTombstones` 传播；
+- 新增集合：
+
+```js
+settings.roleProfile = { id, name, role, classes: [], deviceId }
+settings.syncPeers = [{ id, name, role, classes, deviceId, lastSeenAt }]
+syncTombstones = [{ collection, id, deletedAt, deviceId }]
+```
+
+范围规则：
+
+- `inScope(actor, className)`：辅导员恒真；班委仅当 `className ∈ classes`；
+- 所有命令先过 `inScope`，不过的返回 `FORBIDDEN`，不静默忽略；
+- 选择器只返回角色范围内的记录；节点设备不存储范围外数据；
+- 中枢设备存储全部数据，负责跨班汇总；
+- 汇总/跨班导出只在辅导员角色可见。
+
 ---
 
 ## 5. 状态机与一致性
@@ -497,7 +558,9 @@ draft（草稿）
 8. 软删除保留 `roundId` 和 participants；永久删除才清空 `roundId` 并移除批次材料；
 9. 评议材料和个人材料不互相复制；
 10. 有正式记录的学生不能直接移除 participant，必须先“解除关联”或确认“连同记录移出评议”；
-11. “未参加”学生如果有关联正式记录，UI 必须提示冲突，不自动删除记录。
+11. “未参加”学生如果有关联正式记录，UI 必须提示冲突，不自动删除记录；
+12. 所有命令先过 `inScope(actor, className)`：班委只能读写负责班级，越界返回 `FORBIDDEN`；
+13. 同步后中枢全量、节点只有范围内数据；删除通过 `deletedAt`/`syncTombstones` 传播，不复活。
 
 ### 5.2.1 移除参与学生
 
@@ -656,34 +719,42 @@ draft（草稿）
 
 ```js
 createRound(store, payload)
-updateRound(store, roundId, patch)
-addParticipants(store, roundId, students)
-removeParticipant(store, roundId, studentId)
-setParticipantStatus(store, roundId, studentId, status)
-setParticipantDecision(store, roundId, studentId, decision)
-bulkSetParticipantDecision(store, roundId, entries)
-setParticipantResult(store, roundId, studentId, result)
-linkRecordToRound(store, collection, recordId, roundId)
-moveRecordToRound(store, collection, recordId, toRoundId)
-unlinkRecord(store, collection, recordId)
-createRecordFromParticipant(store, roundId, studentId, collection, payload)
-softDeleteRound(store, roundId, reason)
-restoreRound(store, roundId)
-purgeRound(store, roundId)
-copyRoundSettings(store, sourceRoundId, targetTerm)
-archiveRound(store, roundId)
-reopenRound(store, roundId)
-syncParticipantsFromRecords(store, roundId)
-buildReviewIntegrity(store)
+createRound(store, payload, actor)
+updateRound(store, roundId, patch, actor)
+addParticipants(store, roundId, students, actor)
+removeParticipant(store, roundId, studentId, actor)
+setParticipantStatus(store, roundId, studentId, status, actor)
+setParticipantDecision(store, roundId, studentId, decision, actor)
+bulkSetParticipantDecision(store, roundId, entries, actor)
+setParticipantResult(store, roundId, studentId, result, actor)
+linkRecordToRound(store, collection, recordId, roundId, actor)
+moveRecordToRound(store, collection, recordId, toRoundId, actor)
+unlinkRecord(store, collection, recordId, actor)
+createRecordFromParticipant(store, roundId, studentId, collection, payload, actor)
+softDeleteRound(store, roundId, reason, actor)
+restoreRound(store, roundId, actor)
+purgeRound(store, roundId, actor)
+copyRoundSettings(store, sourceRoundId, targetTerm, actor)
+archiveRound(store, roundId, actor)
+reopenRound(store, roundId, actor)
+syncParticipantsFromRecords(store, roundId, actor)
+buildReviewIntegrity(store, { scope, actor } = {})
+// 同步与角色
+pairPeer(store, code)
+syncPull(store)
+syncPush(store)
+listSyncConflicts(store)
+resolveSyncConflict(store, conflictId, keep)
 ```
 
 每个命令：
 
-1. 校验；
-2. 修改相关集合；
-3. `markDirty` 对应集合；
-4. `logChangeTo` 一条日志；
-5. 返回受影响数量。
+1. 校验范围 `inScope(actor, className)`，不过返回 `FORBIDDEN`；
+2. 校验字段和状态；
+3. 修改相关集合并写 `updatedAt/updatedBy`；
+4. `markDirty` 对应集合；
+5. `logChangeTo` 一条日志（带 actor）；
+6. 返回受影响数量。
 
 页面不直接改其他集合；**不使用 watcher 做双向同步**，避免循环和不可追踪的状态变化。
 
@@ -694,7 +765,7 @@ buildReviewIntegrity(store)
 ```js
 {
   ok: boolean,
-  code: 'OK' | 'NOT_FOUND' | 'CONFLICT' | 'LOCKED' | 'INVALID' | 'DUPLICATE',
+  code: 'OK' | 'NOT_FOUND' | 'CONFLICT' | 'LOCKED' | 'INVALID' | 'DUPLICATE' | 'FORBIDDEN' | 'OFFLINE',
   changed: number,
   data?: any,
   message?: string
@@ -798,6 +869,18 @@ extra: {
 - 读取/导入时做结构校验，缺失字段补默认值，不抛整页错误；
 - 写入前做一次完整性校验，失败返回 `INVALID` 和具体字段；
 - 不把 `participants` 数组写成对象或 JSON 字符串。
+
+### 7.6 局域网同步语义
+
+- 同步单位是**整条记录**（reviewRound / honor / finance / student），比较 `updatedAt`；
+- 中枢保存全量，节点只保存范围内数据；节点提交时中枢校验其 `classes`，越界记录拒绝并报告；
+- 同一记录两端都改过：`updatedAt` 新者胜；败者保留在冲突清单，不静默丢弃；
+- 冲突清单条目：`{ collection, id, local, remote, localAt, remoteAt }`，人工选择保留本机/远端后重算关联；
+- 软删除以 `deletedAt` 为准传播；永久删除通过 `syncTombstones` 传播，避免删除“复活”；
+- 附件按内容哈希传输：先交换元数据清单，缺的文件从持有端拉取，不重传同名不同内容的文件；
+- 同步期间不阻塞本地操作；同步完成后重跑 `buildReviewIntegrity`，把悬挂关联列入提示；
+- 断网不报错：显示“未连接”，本地照常写；恢复连接后补同步；
+- 中枢汇总（跨班统计、全校导出）只在辅导员角色可见，班委节点没有汇总入口。
 
 ---
 
@@ -1264,7 +1347,7 @@ roundMaterialStats(store, roundId)
 ```text
 ┌ 页面头 ───────────────────────────────────────────────┐
 │ 学业与资助 / 班级评议                                  │
-│ 班级评议                         [保存中] [更多] [主操作] │
+│ 班级评议       [班委 · 24安全1班] [已同步·3分钟前] [保存] │
 │ 24安全1班 · 2026-2027-1 · 2 次评议                      │
 ├ 可归档检查条 ──────────────────────────────────────────┤
 │ 准备归档？还差 2 项   ✓学生名单  ✓评议表  !现场照片 ...  │
@@ -1285,6 +1368,16 @@ roundMaterialStats(store, roundId)
 - 左栏滚动独立，页面头/检查条不跟着滚走；
 - 右栏内容用分隔线分组，不套多层卡片；
 - 空数据时保留页面头，内容区给下一步，不整页空白。
+
+角色与同步：
+
+- 首次启动进入“选择身份”：辅导员 / 班委（班委再选负责班级），可随时在头像菜单切换；
+- 页面头常驻身份标签和同步状态：`班委 · 24安全1班 · 已同步 3 分钟前`；
+- 班委角色下班级选择器只出现自己负责的班级，其余班级不显示、不加载；
+- 辅导员角色显示“全部班级”和跨班汇总入口；
+- 同步冲突出现时，同步状态变黄“有 2 条冲突”，点击进入冲突清单；
+- 同步状态点击可手动“立即同步”；断网时显示“未连接”，不弹阻断框；
+- 身份切换会重新加载当前角色可见范围，不保留上一个身份的页面状态。
 
 ### 8.13 记录详情抽屉
 
@@ -1381,6 +1474,7 @@ roundMaterialStats(store, roundId)
 | 保存失败 | 顶部错误条 + 行内重试 | 不显示成功 toast，不静默 |
 | 上传失败 | 文件卡红色状态 | 只重试该文件 |
 | 冲突 | 对话框列出差异 | 刷新/覆盖二选一，不自动覆盖 |
+| 同步中/未连接 | 顶部状态：同步中 / 未连接 / 有 2 条冲突 | 断网不阻断本地操作，可手动立即同步 |
 | 演示模式 | 姓名/照片打码 | 导出同样打码 |
 
 统一文案：
@@ -1429,7 +1523,7 @@ roundMaterialStats(store, roundId)
 | `backup.js` 当前 schema v7 | 不迁移旧库 | v8 作为新基线，旧备份/旧 JSON 不支持 |
 | `logChangeTo.before/after` 只存变化字段 | 不能直接还原多集合 | 用 `extra.undoSteps` 存显式快照 |
 | 附件主进程 `exportPackage` 目前固定 `材料/<ownerType>/<ownerId>` | 不能生成固定评议包目录 | 增加受校验的 `path` 条目 |
-| `features/featureFlags.js` 有 `role.cadre`，但没有账号/角色/范围校验 | 不能靠开关做班委权限 | v3.3 保持关闭，v3.4 与账号/同步一起做 |
+| `features/featureFlags.js` 有 `role.cadre` / `sync.lan`，但无角色/范围/同步实现 | 双角色和局域网同步都要从零建 | v3.3 实现身份/范围过滤 + 局域网同步，开关按实现启用 |
 | 完整备份已含 attachments/reviewRounds | 不用新目录 | 只加 schema 字段 |
 
 改造原则：
@@ -1469,6 +1563,7 @@ roundMaterialStats(store, roundId)
 - 评议包复用 v4 的 `attachments:exportPackage`，增加固定路径；
 - 不支持旧 v7 备份自动迁移；
 - 不新增第二套材料目录；
+- 完整 ZIP 同时包含 `settings.roleProfile / settings.syncPeers / syncTombstones`；
 - 备份/恢复的验收以 v8 → v8 往返为准。
 
 ### 9.1 预计影响模块
@@ -1500,8 +1595,12 @@ src/renderer/src/utils/review/package.js          评议包固定结构组装
 src/renderer/src/utils/backup.js                  schema v8 新基线
 src/renderer/src/utils/operationLog.js            多集合 undoSteps（复用现有 extra）
 src/renderer/src/utils/attachments/policy.js      新评议/个人/竞赛/班会材料策略
+src/renderer/src/utils/roles.js                   roleProfile / inScope / FORBIDDEN
+src/renderer/src/utils/sync/*.js                  局域网同步客户端逻辑
+src/main/lanSync.js                               中枢 HTTP 服务/节点接入/附件传输
 src/renderer/src/components/settings/SettingsDataPane.vue
                                                         移除“导入旧版 JSON”
+src/renderer/src/components/layout/RoleSwitcher.vue      身份/班级范围切换
 src/main/attachmentsIpc.js                        exportPackage 支持固定 path
 tests/*                                           commands/组件/E2E/视觉（不含旧数据迁移）
 tests/static/singleRootViews.test.js              Reviews.vue 单根节点
@@ -1541,12 +1640,23 @@ scripts/check-docs.mjs                            README 域计数校验
 
 - schema v8 新基线（不写 v7 迁移）；
 - `review/commands.js` + 纯函数单测；
+- `updatedBy/updatedAt`、`inScope(actor, className)`、`FORBIDDEN`；
 - 完整性扫描；
 - 新数据 participants 默认结构（含 decision）；
 - `softDeleteRound / restoreRound / purgeRound`；
 - `copyRoundSettings`。
 
-验收：单元测试、全新库启动、v8 备份往返、回收站命令、复制设置命令。
+验收：单元测试、全新库启动、v8 备份往返、回收站命令、复制设置命令、范围过滤命令。
+
+### 切片 R：身份与范围
+
+- `settings.roleProfile`（辅导员/班委 + 班级范围 + 设备 id）；
+- 首次启动选择身份、头像菜单切换；
+- 班委只加载/显示负责班级；辅导员全部班级 + 汇总入口；
+- 命令层范围校验接入所有评议/荣誉/资助命令；
+- 操作日志带 `actorRole/actorId`。
+
+验收：两种身份功能一致；班委看不到范围外数据；命令越界返回 `FORBIDDEN`。
 
 ### 切片 B：独立评议页
 
@@ -1559,7 +1669,8 @@ scripts/check-docs.mjs                            README 域计数校验
 - 唯一主操作、可归档检查条、批量操作/未完成筛选；
 - 材料上传和画廊（缩略图/灯箱/PDF/缺项直补）；
 - “回收站”入口、恢复/永久删除；
-- “从上次评议复制”自动建议。
+- “从上次评议复制”自动建议；
+- 身份标签、同步状态、班委班级范围选择。
 
 验收：垂直链路先验收，再做空态、新建、编辑、归档、窄屏、回收站、复制设置、主操作/检查条、材料预览。
 
@@ -1568,7 +1679,7 @@ scripts/check-docs.mjs                            README 域计数校验
 - 从荣誉/资助关联评议；
 - 从评议生成荣誉/资助；
 - 移动、取消、软删除、恢复、永久删除；
-- 完整校验和操作日志。
+- 完整校验和操作日志（带 actor）。
 
 验收：双向关联、移动、删除/恢复、学生改名/删除。
 
@@ -1577,9 +1688,10 @@ scripts/check-docs.mjs                            README 域计数校验
 - 按评议 / 按班级；
 - 未归入评议；
 - 荣誉/资助详情深链；
-- 评议入口横幅。
+- 评议入口横幅；
+- 辅导员跨班汇总视图。
 
-验收：分组、计数、深链、空态、全新 v8 数据。
+验收：分组、计数、深链、空态、全新 v8 数据、汇总。
 
 ### 切片 E：收尾
 
@@ -1589,28 +1701,47 @@ scripts/check-docs.mjs                            README 域计数校验
 - 125%/150%、键盘、空态、视觉层级验收；
 - E2E、视觉、备份、性能。
 
+### 切片 S：局域网同步
+
+- 中枢（辅导员设备）/节点（班委设备）模式；
+- 6 位配对码 + 局域网 token；
+- 增量同步：reviewRounds / honor / finance / students（范围内）/ 附件哈希清单；
+- `syncTombstones` 删除传播；
+- 冲突清单与人工解决；
+- 断网继续本地工作，恢复后补同步；
+- 顶部同步状态和“立即同步”；
+- 中枢跨班汇总只读来源。
+
+验收：双机同步往返、冲突、断网恢复、越界拒绝、附件传输、汇总正确。
+
 ### 切片依赖与门禁
 
 ```text
 0（记录详情入口，可独立验证）
   ↓
-A（数据/命令/新基线）
+A（数据/命令/新基线 + 范围）
+  ↓
+R（身份与范围） ← A 的范围命令
   ↓
 B（独立评议页）
   ↓
 C（关联/生成/移动）
   ↓
-D（评优/贫困认定双视图）
+D（评优/贫困认定双视图 + 汇总）
   ↓
 E（收尾、材料策略、导出、回归）
+  ↓
+S（局域网同步）
 ```
 
 - 切片 0 未通过点击/键盘/返回，不进入 A；
-- A 未通过命令单测/全新库启动，不进入 B；
+- A 未通过命令单测/全新库启动/范围校验，不进入 R；
+- R 未通过身份切换/越界拒绝，不进入 B；
 - B 未通过空态/新建/归档/窄屏，不进入 C；
 - C 未通过移动/删除/学生生命周期，不进入 D；
-- D 未通过分组/深链/空态，不进入 E；
+- D 未通过分组/深链/空态/汇总，不进入 E；
 - E 的竞赛/班会策略可以单独回滚，不阻塞评议核心；
+- S 未通过双机同步/冲突/断网，不算任务完成；
 - 每个切片都必须在全新 v8 userData 上可运行；
 - 不采用“先合一半 UI、数据层后补”的顺序。
 
@@ -1624,7 +1755,8 @@ E（收尾、材料策略、导出、回归）
 - 空态、主操作/检查条、材料预览、深链返回、125%/150% 和键盘检查通过；
 - v8 完整备份导入导出通过；
 - 全新安装启动为空库、无旧版 JSON 入口；
-- v3.3 只出现辅导员视图，无班委入口/角色切换，`role.cadre` 未启用；
+- v3.3 提供辅导员/班委身份选择、班级范围过滤、跨班汇总和局域网同步；`role.cadre` / `sync.lan` 按实现启用；
+- 双机同步（配对、往返、冲突、断网、附件、越界拒绝）通过；
 - README 的 module-count/domain-count 与新增 reviews 域一致，`npm run check:docs` 通过；
 - 文档、CHANGELOG、release notes 更新；
 - 未经确认不推送、不合并、不发布。
@@ -1676,14 +1808,16 @@ E（收尾、材料策略、导出、回归）
 | 未保存离开 | 切换范围有提示或自动保存状态明确 |
 | 缩放/键盘 | 125%/150% 不挤压；Tab/Enter/Esc/方向键可用 |
 | 全新安装 | 空库可直接新建评议，不出现旧版 JSON 入口 |
-| 角色边界 | v3.3 无班委入口/角色切换，`role.cadre` 不启用 |
+| 角色边界 | 班委/辅导员功能一致；班委只在本班范围，辅导员全班级 + 汇总 |
+| 局域网同步 | 中枢/节点配对、增量同步、附件传输、冲突清单 |
 | 备份 | 当前 v8 完整 ZIP 导入后评议、学生、材料保留 |
 
 ### 测试分层
 
-- 纯函数：commands、integrity、soft-delete/restore、selectors、rosterDiff；
-- 组件：RecordDetailDrawer、评议批次列表、学生表、材料画廊、关联弹窗、回收站、复制设置、空态/检查条；
-- E2E：评优/困难/竞赛/党团/班会点行开详情；新建评议 → 带学生 → 关联荣誉 → 生成记录 → 归档 → 在荣誉页按评议查看；复制设置；软删除/恢复；导出评议包；深链返回；名单补入；
+- 纯函数：commands、integrity、soft-delete/restore、selectors、rosterDiff、inScope；
+- 组件：RecordDetailDrawer、评议批次列表、学生表、材料画廊、关联弹窗、回收站、复制设置、空态/检查条、身份切换；
+- E2E：评优/困难/竞赛/党团/班会点行开详情；新建评议 → 带学生 → 关联荣誉 → 生成记录 → 归档 → 在荣誉页按评议查看；复制设置；软删除/恢复；导出评议包；深链返回；名单补入；班委越界拒绝；
+- 同步：双机配对、增量往返、冲突解决、断网恢复、附件传输、中枢汇总；
 - 安全：CSV 注入、ZIP 路径穿越、体积/数量限制；
 - 视觉：记录详情、评议页、评优页按评议、贫困认定页按评议、学生详情、空态、125%/150%；
 - 回归：全新 v8 库、v8 完整备份、材料包/评议包。
@@ -1720,11 +1854,14 @@ E（收尾、材料策略、导出、回归）
 24. 评议页两栏、只保留“按评议/按班级”两个主视图；
 25. 名单变化显式检查，新增学生不自动加入；
 26. 命令串行、批量一次保存、保存失败不报成功、`updatedAt` 冲突提示；
-27. 评议包 CSV 注入/ZIP 路径/文件数量与体积安全检查。
+27. 评议包 CSV 注入/ZIP 路径/文件数量与体积安全检查；
+28. 班委/辅导员功能一致，区别只在班级范围和汇总；
+29. 身份本地选择 + 班级范围，命令层 `inScope` 校验；
+30. 各自电脑局域网同步：辅导员中枢、班委节点、冲突清单、断网续传。
 
 ## 12.1 开工前确认清单
 
-请逐项确认；确认后按 **切片 0 → A → E** 连续推进，按 15 节约定只在产品决策冲突、不可恢复失败或发布授权时暂停。
+请逐项确认；确认后按 **切片 0 → A → R → B → C → D → E → S** 连续推进，按 15 节约定只在产品决策冲突、不可恢复失败或发布授权时暂停。
 
 - [ ] 前置修复：记录详情入口可点击，评优/困难/竞赛/党团/班会都能点行开详情，时间线不抢整行；
 - [ ] 准入字段 `decision` 结构化，完成度可统计；
@@ -1756,9 +1893,11 @@ E（收尾、材料策略、导出、回归）
 - [ ] 并发/批量/保存失败/冲突按 7.4 验收；
 - [ ] 评议包 CSV 注入、ZIP 路径、体积限制按 8.11 验收；
 - 不兼容旧数据；移除“导入旧版 JSON”；只支持 v8 完整 ZIP；
-- [ ] v3.3 只做辅导员版；不启用 `role.cadre`，不做本地角色切换或班委入口；
+- [ ] 辅导员/班委功能一致；班委限本班范围，辅导员全班级 + 跨班汇总；
+- [ ] 本地身份选择 + 班级范围，命令层 `inScope` 校验，不靠 UI 隐藏；
+- [ ] 局域网同步：中枢/节点配对、增量同步、附件、冲突清单、断网可继续本地工作；
 - [ ] 不做“评议现场模式”；
-- [ ] 目标版本 `3.3.0`、schema v8、切片 0–E 验收门禁。
+- [ ] 目标版本 `3.3.0`、schema v8、切片 0–S 验收门禁。
 
 ---
 
@@ -1776,7 +1915,12 @@ E（收尾、材料策略、导出、回归）
 - **多窗口/重复点击**：命令幂等 + 保存中禁用按钮，防止重复关联/生成；
 - **批量保存覆盖**：批量决策一次命令、一次保存；并发冲突用 `updatedAt` 拦截；
 - **名单错位**：新增/转出/改名不自动同步，必须经“检查本班名单”确认；
-- **角色错觉**：`role.cadre` 只是功能开关，不是权限；v3.3 不显示班委入口，避免用户以为可以安全委派；
+- **角色范围泄漏**：班委节点只能读写自己负责的班级；中枢同步时再次校验 `classes`，越界数据拒绝；
+- **本地身份不可信**：身份选择不是防篡改边界，防篡改留给账号体系（v3.4+），文档和 UI 明示；
+- **同步冲突**：同一记录双端修改只按 `updatedAt` 判胜，败者进冲突清单，不静默丢；
+- **删除复活**：永久删除必须走 `syncTombstones`，否则旧节点会重新推送已删数据；
+- **时钟偏移**：`updatedAt` 以修改方本地时间为主，冲突清单人工兜底，不依赖时钟完全一致；
+- **局域网暴露**：同步端口只监听局域网并带 token，不对外网开放，不把学生隐私发公网；
 - **测试库残留**：发布前必须清理旧 userData；新包不负责读取旧 `reviewRounds`/attachments；
 - **软删除悬挂**：软删除的评议仍保留 roundId，Honor/Finance 必须显示“所属评议已删除”，不能误判为未归入；
 - **永久删除误操作**：二次确认 + 影响预览，材料进回收站，不可一键撤销；
@@ -1798,7 +1942,7 @@ E（收尾、材料策略、导出、回归）
 
 - 功能可用，主路径无控制台错误；
 - 不新增旧数据/旧版 JSON 兼容分支；
-- 不新增班委角色入口、假权限或本地角色切换；
+- 角色范围只在命令层 `inScope` 校验，不靠 UI 隐藏；
 - 不把 `reviewRounds` 逻辑复制进 Honor/Finance；
 - 修改的文件有必要的 `@ts-check`/类型注释，不引入类型错误；
 - 无未处理的 Promise rejection，保存失败有可见反馈。
@@ -1809,7 +1953,8 @@ E（收尾、材料策略、导出、回归）
 - E2E 覆盖该切片主路径和至少一个失败/空态；
 - 视觉基线覆盖新增页面/抽屉/状态；
 - `npm run test:run` 相关套件通过；
-- 权限/隐私/导出安全用例通过。
+- 权限/隐私/导出安全用例通过；
+- 切片 S：双机配对、同步往返、冲突、断网恢复、越界拒绝、附件传输用例通过。
 
 **体验**
 
@@ -1836,7 +1981,7 @@ E（收尾、材料策略、导出、回归）
 用户确认本计划后：
 
 1. 先做**切片 0：记录详情入口**，可独立提交、独立验收；
-2. 按 0 → A → B（先 B0 垂直链路）→ C → D → E 连续推进；
+2. 按 0 → A → R → B（先 B0 垂直链路）→ C → D → E → S 连续推进；
 3. 每个切片完成后汇报：改动文件、验证命令、结果、风险、下一片；
 4. **不每个切片都停下来等确认**；只有以下情况暂停：
    - 产品口径出现无法从本计划推导的选择；
@@ -1849,6 +1994,6 @@ E（收尾、材料策略、导出、回归）
 
 ## 16. 下一步
 
-本文件确认后，按切片 0 → A → E 顺序实施；先修复记录详情入口，再跑通评议垂直链路，每个切片独立验证，不一次性改完整个模块。
+本文件确认后，按切片 0 → A → R → B → C → D → E → S 顺序实施；先修复记录详情入口，再跑通评议垂直链路，最后接通局域网同步，每个切片独立验证，不一次性改完整个模块。
 
 **当前只写计划，没有改业务代码。**
