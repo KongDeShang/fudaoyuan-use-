@@ -12,6 +12,7 @@
 - 发布自动化：docs/runbooks/release-automation.md
 - 批量导入类型覆盖审计：docs/audits/2026-10-22-import-types.md
 - 当前工程计划：docs/plans/active/2026Q4-foundation-plan.md
+- 产品策略与优化升级总纲 v2（重定位稿，唯一汇总文档，待确认后开工）：docs/plans/active/2026Q4-product-strategy-and-master-plan-v2.md
 - v3.3.1 后稳定化与班委边界计划：docs/plans/active/2026Q4-v3.3.1-stabilization-hardening-plan.md
 - M3 验收记录：docs/plans/active/m3-acceptance.md
 - M3 后优化计划：docs/plans/active/2026Q4-post-m3-optimization-plan.md
