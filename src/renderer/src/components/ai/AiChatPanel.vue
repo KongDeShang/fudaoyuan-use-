@@ -64,60 +64,22 @@
       </div>
 
       <div v-if="!messages.length" class="chat-welcome">
-        <div class="chat-welcome__title">{{ welcomeGreeting }}</div>
-        <div class="chat-welcome__desc">直接问本机数据：学生、成绩、考勤、谈话、预警、待办。</div>
-        <div
-          v-if="welcomeExamples.length && !proactiveItems.length"
-          class="chat-welcome__examples"
-          aria-label="试试这样问"
-        >
-          <button
-            v-for="q in welcomeExamples"
-            :key="q.text"
-            type="button"
-            class="chat-welcome__example"
-            @click="ask(q.text)"
-          >{{ q.label || q.text }}</button>
-        </div>
-        <div v-if="proactiveItems.length" class="chat-welcome__proactive" aria-label="今天值得关注">
-          <div class="chat-welcome__proactive-head">今天值得关注</div>
-          <div v-for="item in proactiveItems" :key="item.id" class="chat-welcome__proactive-item">
-            <button type="button" class="chat-welcome__proactive-main" @click="ask(item.ask)">
-              <span class="chat-welcome__proactive-title">{{ item.title }}</span>
-              <span class="chat-welcome__proactive-detail">{{ item.detail }}</span>
-            </button>
-            <button type="button" class="chat-welcome__proactive-dismiss" @click="dismissProactive(item.id)">
-              不再提醒
-            </button>
-          </div>
-        </div>
-        <!-- 批次 8：记得上次聊到哪 —— 点一下就接着那个会话 -->
-        <button v-if="lastSession" type="button" class="chat-welcome__last" @click="openLastSession">
-          上次聊到：{{ lastSession.title }}
-        </button>
-        <!-- 批次 8：常问记忆外显（只放欢迎块，不往每条回答下面刷） -->
-        <div v-if="memoryHint" class="chat-welcome__memory">
-          <span>我记得你常关注「{{ memoryHint.value }}」</span>
-          <button type="button" class="chat-welcome__memory-link" @click="useMemoryHint">接着问</button>
-          <button type="button" class="chat-welcome__memory-link is-quiet" @click="clearMemoryHint">不用记了</button>
-        </div>
-        <div class="chat-welcome__status">
-          <span>{{ noModel ? '规则引擎在线' : llmTag.text }}</span>
-          <span class="chat-welcome__status-sep">·</span>
-          <router-link :to="{ path: '/settings', query: { tab: 'ai', section: 'sec-models' } }">模型与设置</router-link>
-          <router-link to="/help">使用指南</router-link>
-        </div>
-        <div v-if="noModel" class="chat-welcome__notice">
-          <el-icon><InfoFilled /></el-icon>
-          <!-- J4：把"能力边界"说在前面 —— 不装模型不等于不能用（规则问答照常），
-               下载也不再是"引导里催着做的事"，而是一个随时可以做的升级。 -->
-          <strong>不装模型也能用</strong>：学生查询、统计、预警问答由规则引擎直接回答。
-          装本地模型后增加：复杂分析、自然语言改数据 —— 随时可在设置里下载；
-          <router-link :to="{ path: '/settings', query: { tab: 'ai', section: 'sec-models' } }">
-            下载本地模型
-          </router-link>
-        </div>
+        <AiChatWelcome
+          :welcome-greeting="welcomeGreeting"
+          :welcome-examples="welcomeExamples"
+          :proactive-items="proactiveItems"
+          :last-session="lastSession"
+          :memory-hint="memoryHint"
+          :no-model="noModel"
+          :llm-tag="llmTag"
+          @ask="ask"
+          @dismiss="dismissProactive"
+          @open-session="openLastSession"
+          @use-memory="useMemoryHint"
+          @clear-memory="clearMemoryHint"
+        />
       </div>
+
 
       <template v-for="(msg, msgIndex) in messages" :key="msg.id">
       <div v-if="isTurnStart(msg, msgIndex)" class="chat-turn-time">{{ msg.time }}</div>
@@ -579,6 +541,7 @@ import { ref, reactive, computed, watch, watchEffect, onMounted, onUnmounted, ne
 
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../../stores/appStore'
+import AiChatWelcome from './AiChatWelcome.vue'
 import { useFeature } from '../../features/useFeature'
 import { buildNameIndex, linkifyNames } from '../../utils/ai/studentRefs'
 import {
