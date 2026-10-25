@@ -13,6 +13,8 @@
 - 批量导入类型覆盖审计：docs/audits/2026-10-22-import-types.md
 - 当前工程计划：docs/plans/active/2026Q4-foundation-plan.md
 - 产品策略与优化升级总纲 v2（重定位稿，唯一汇总文档，待确认后开工）：docs/plans/active/2026Q4-product-strategy-and-master-plan-v2.md
+- 2026Q4 整体实施计划 v2（总纲 + 班级评议重锚整合，唯一执行文档，待确认）：docs/plans/active/2026Q4-master-implementation-plan-v2.md
+- 班级评议计划重锚纪要（v1.3 冲突修正，在 design-plans）：design-plans/2026Q4-class-review-v3.3-rebase.md
 - v3.3.1 后稳定化与班委边界计划：docs/plans/active/2026Q4-v3.3.1-stabilization-hardening-plan.md
 - M3 验收记录：docs/plans/active/m3-acceptance.md
 - M3 后优化计划：docs/plans/active/2026Q4-post-m3-optimization-plan.md
