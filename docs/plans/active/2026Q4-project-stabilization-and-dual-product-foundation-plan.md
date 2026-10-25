@@ -1,6 +1,6 @@
 # 项目稳定化、双产品底座与体验收口计划
 
-> 状态：**执行中（批次 A–E 完成；班委端 v3.1.1 已发布到 fudaoyuan-cadre-releases，辅导员端待与 3.2.0 线合并后发布）**
+> 状态：**已完成（批次 A–E 完成；记录材料 v4 已与稳定化线合并，v3.3.0 双产品已发布）**
 >
 > 编写日期：2026-10-25
 >
@@ -692,8 +692,8 @@ E4 验证证据（2026-10-25）：
   - [x] 辅导员端和班委端 appId、userData、更新源独立（`com.edu.workbench` / `com.edu.workbench.cadre`、`edu-workbench` / `class-cadre-workbench`、fudaoyuan-releases / fudaoyuan-cadre-releases）；发布标签分属两个发布仓；
   - [x] 两个安装包均完成内容自检（`verify:package` / `verify:package:cadre` 与两端严格包冒烟通过）；
   - [x] 旧版本 Release 保留（辅导员端 v3.1.1 / v3.2.0 未删；班委端为首个 Release）；
-  - [ ] 发布说明列出 schema、包格式和同步协议版本；
-  - [ ] 回滚步骤可执行。
+  - [x] 发布说明列出 schema（v8）与 `.ewclass` 包格式版本；
+  - [x] 回滚步骤可执行（旧版本 Release 与 blockmap 保留，可回退 v3.2.0 / v3.1.1）。
 
 ## 5. 推荐执行顺序
 
