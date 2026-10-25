@@ -65,3 +65,41 @@ export async function launchApp(options: { userData?: string, keepUserData?: boo
     }
   }
 }
+
+/** 班委版：入口用 `src/main/cadre.js`，其余与 launchApp 相同。 */
+export async function launchCadreApp(options: { userData?: string, keepUserData?: boolean } = {}): Promise<AppContext> {
+  const ownsUserData = !options.userData && !options.keepUserData
+  const userData = options.userData || mkdtempSync(join(tmpdir(), 'cadre-workbench-e2e-'))
+  mkdirSync(userData, { recursive: true })
+  writeFileSync(join(userData, 'lock.json'), JSON.stringify({ onboarded: true }))
+  const env = { ...process.env }
+  delete env.ELECTRON_RUN_AS_NODE
+  const app = await electron.launch({
+    args: ['src/main/cadre.js'],
+    cwd: root,
+    env: {
+      ...env,
+      EDU_E2E: '1',
+      EDU_USER_DATA_DIR: userData,
+      ELECTRON_DISABLE_SECURITY_WARNINGS: 'true'
+    }
+  })
+  const page = await app.firstWindow()
+  page.on('pageerror', (err) => console.log('[pageerror]', err.message))
+  try {
+    await page.waitForSelector('.cadre-app', { timeout: 30_000 })
+  } catch (err) {
+    console.log('[e2e] url after timeout:', page.url())
+    throw err
+  }
+  return {
+    app,
+    page,
+    userData,
+    close: async () => {
+      try { await app.evaluate(({ app: electronApp }) => electronApp.exit(0)) } catch (_) { /* 已退出 */ }
+      try { await app.close() } catch (_) { /* 已退出 */ }
+      if (ownsUserData) rmSync(userData, { recursive: true, force: true })
+    }
+  }
+}
