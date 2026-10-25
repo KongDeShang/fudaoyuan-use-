@@ -26,7 +26,7 @@
 └───────────────────┘     └────────────────────────┘
 ```
 
-这不是两套业务系统，而是一套业务核心加两个产品外壳。
+这不是两套业务系统，而是一套共享业务核心 + 可共享的应用外壳 + 两个独立产品身份。班干部端除单班工作区和必要产品设置外，业务能力与辅导员端保持一致；它可以复用 App.vue、Settings.vue、侧栏、顶栏和命令面板，不要求维护第二套外壳。
 
 ## 2. 目录所有权
 
@@ -35,6 +35,7 @@
 以下区域默认同时服务两个产品：
 
 ```text
+src/renderer/src/App.vue                共享应用外壳（允许两端复用）
 src/renderer/src/views/                 业务页面
 src/renderer/src/components/            通用组件
 src/renderer/src/domains/               业务域
@@ -55,51 +56,46 @@ src/main/atomicWrite.js                 原子写
 - 必须检查班委端单班上下文是否成立。
 - 不得为了班委端临时需求改变所有用户的业务语义。
 
-### 2.2 辅导员端专属
+### 2.2 产品级差异
 
-辅导员端专属能力包括但不限于：
+两个产品只在“单班/多班”和产品身份上产生差异；政策智库、信息采集、数据体检、AI、导入导出等共享能力默认两端都可用。
 
-- 授权、档位、试用
-- 跨班管理
-- 政策智库
-- 信息采集
-- 辅导员专属数据体检
-- 多班统计
+产品级差异包括：
 
-这些能力：
+- 跨班管理、多班统计和跨班筛选
+- 授权、试用与档位在产品配置中的取值
+- 产品名称、appId、userData、安装包、更新源和 Release
+- 班委端的单班上下文、成员设备、交接导出和同步专属流程
 
-- 放在现有业务域中。
-- 在域定义声明 `editions: ['counselor']`。
+这些差异：
+
+- 放在现有业务域或产品配置中。
+- 通过 edition 声明、capability 或单班上下文表达。
 - 通过 registry 过滤菜单和路由。
 - 不在班委业务页里写隐藏逻辑。
 
 ### 2.3 班委端专属
 
-建议目录：
+共享外壳统一放在 `App.vue`、`components/layout/` 和 `Settings.vue`；班委端只新增“单班上下文 + 班委协作”文件：
 
 ```text
 src/renderer/src/apps/cadre/
-  CadreApp.vue
-  CadreHome.vue
+  CadreWorkspaceGate.vue
   CadreWorkspaceSetup.vue
-  CadreMembers.vue
-  CadreDevices.vue
+  CadreMembersDevices.vue
+  CadreExportCenter.vue
   CadreSyncCenter.vue
   CadreSyncDiff.vue
   CadreConflictResolver.vue
-  CadreExportCenter.vue
-  CadreAi.vue
-  CadreSettings.vue
 ```
 
 这些文件只能承担：
 
-- 班委版应用外壳
-- 单班工作区流程
+- 单班工作区创建、锁定、退出提示
 - 成员和设备管理
 - 同步和冲突界面
 - 交给辅导员的导出界面
-- 班委版设置
+- 班委端必要的产品设置项（通过共享 Settings 的能力插槽/条件配置，不复制整页）
 
 这些文件不得：
 
@@ -107,6 +103,8 @@ src/renderer/src/apps/cadre/
 - 重写通用 CRUD。
 - 重写 AI 会话。
 - 重写导入字段映射。
+- 复制整套 `Settings.vue`。
+- 在共享业务页散写班委判断。
 
 ### 2.4 班委协作主进程
 
@@ -198,7 +196,7 @@ src/shared/productEdition.js
 | 班委端需要 AI | 复用 `AiChatPanel.vue`、`ai-core`、`main/llm` |
 | 班委端需要备份 | 复用 `backupIpc.js`、`backupFlow.js` |
 | 班委端需要导出 ZIP | 复用 `zip.js`、`atomicWrite.js` |
-| 班委端需要不同导航 | 新建班委外壳，不复制业务页 |
+| 班委端需要单班状态 | 在共享外壳中注入单班上下文，不复制业务页 |
 
 ### 4.2 错误复用
 
