@@ -53,6 +53,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { openClassPackage } from '../../utils/ebridge'
 import { createImportRecoveryPoint } from '../../utils/importRecovery'
+import { decryptBackup } from '../../utils/crypto'
 import {
   applyClassPackageImport, buildClassPackageImport
 } from '../../utils/cadre/classPackageImport'
@@ -95,7 +96,23 @@ async function choose() {
     if (!opened.canceled) ElMessage.error(opened.error || '班级包读取失败')
     return
   }
-  pkg.value = { manifest: opened.manifest, modules: opened.modules }
+  const modules = { ...opened.modules }
+  if (opened.manifest.encrypted && Array.isArray(opened.manifest.sensitiveModules)) {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        '这个班级包包含加密的敏感模块，请输入导出时设置的口令。',
+        '输入口令',
+        { inputType: 'password', inputPlaceholder: '请输入口令', confirmButtonText: '解密', cancelButtonText: '取消' }
+      )
+      for (const key of opened.manifest.sensitiveModules) {
+        if (key in modules) modules[key] = await decryptBackup(modules[key], String(value || ''))
+      }
+    } catch (error) {
+      ElMessage.error(error?.message || '口令错误或包已损坏')
+      return
+    }
+  }
+  pkg.value = { manifest: opened.manifest, modules }
   approvedKeys.value = []
   refreshPlan()
 }

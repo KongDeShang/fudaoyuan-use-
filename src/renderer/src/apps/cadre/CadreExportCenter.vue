@@ -19,11 +19,12 @@
 
 <script setup>
 import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { useCadreWorkspace } from './cadreWorkspace'
 import { saveClassPackage } from '../../utils/ebridge'
 import { uid, today } from '../../utils/dates'
+import { encryptBackup } from '../../utils/crypto'
 
 const MODULES = ['students', 'talks', 'attendance', 'leave', 'dorm', 'psych', 'discipline', 'finance', 'honor']
 const store = useAppStore()
@@ -32,6 +33,7 @@ const mode = ref('full')
 const module = ref('students')
 const range = ref(null)
 const exporting = ref(false)
+const SENSITIVE_MODULES = ['psych']
 
 function studentIds() {
   const cls = workspace.value?.name
@@ -71,6 +73,24 @@ async function doExport() {
   exporting.value = true
   try {
     const modules = buildModules()
+    const recordCounts = Object.fromEntries(Object.entries(modules).map(([k, v]) => [k, v.length]))
+    const sensitiveModules = Object.keys(modules).filter(key => SENSITIVE_MODULES.includes(key))
+    let password = ''
+    if (sensitiveModules.length) {
+      try {
+        const { value } = await ElMessageBox.prompt(
+          '本次导出包含心理摸排等敏感模块，将用口令加密。请设置至少 6 位口令，并务必记住。',
+          '设置敏感模块口令',
+          { inputType: 'password', inputPlaceholder: '请输入口令', confirmButtonText: '加密导出', cancelButtonText: '取消' }
+        )
+        password = String(value || '')
+      } catch (_) {
+        return
+      }
+      for (const key of sensitiveModules) {
+        modules[key] = await encryptBackup(modules[key], password)
+      }
+    }
     const manifest = {
       schemaVersion: 1,
       packageId: uid('pkg'),
@@ -80,8 +100,10 @@ async function doExport() {
       exportedAt: new Date().toISOString(),
       timeRange: { from: range.value?.[0] || '', to: range.value?.[1] || '' },
       moduleList: Object.keys(modules),
-      recordCounts: Object.fromEntries(Object.entries(modules).map(([k, v]) => [k, v.length])),
-      attachments: []
+      recordCounts,
+      attachments: [],
+      encrypted: sensitiveModules.length > 0,
+      sensitiveModules
     }
     const result = await saveClassPackage({
       fileName: `${workspace.value.name}_${today()}.ewclass`,
