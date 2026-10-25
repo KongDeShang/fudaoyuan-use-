@@ -55,6 +55,14 @@ describe('双产品构建入口', () => {
     }
   })
 
+  it('评议能力两端共享，评议组件不做产品判断', () => {
+    expect(read('src/renderer/src/views/Honor.vue')).toContain('ReviewRoundsDrawer')
+    expect(read('src/renderer/src/views/Finance.vue')).toContain('ReviewRoundsDrawer')
+    const drawer = read('src/renderer/src/components/review/ReviewRoundsDrawer.vue')
+    expect(drawer).not.toContain('__APP_EDITION__')
+    expect(drawer).not.toContain('isCadre')
+  })
+
   it('班委端独有域（成员设备/交接导出）只对班委端可见', () => {
     expect(read('src/renderer/src/domains/cadre-members/domain.js')).toContain("editions: ['cadre']")
     expect(read('src/renderer/src/domains/cadre-export/domain.js')).toContain("editions: ['cadre']")
