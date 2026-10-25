@@ -44,7 +44,7 @@
 
 | 项目 | 当前证据 |
 |---|---|
-| 测试 | `npm run test:run`：427 个测试文件、5851 项全部通过 |
+| 测试 | `npm run test:run`：427 个测试文件、5852 项全部通过 |
 | 覆盖率 | 行 93.18%、函数 85.78%、分支 82.43% |
 | 视觉 | `npm run visual:check`：140 张快照通过 |
 | Bundle | 首屏 JS gzip 354.9 KB，预算 700 KB；CSS 60.6 KB，预算 100 KB |
@@ -547,6 +547,12 @@ E1 验证证据（2026-10-25）：
 - 验证：路由/上下文测试、关键页面 E2E。
 - 依赖：E1、B2。
 - 规模：M。
+
+E2 进展（2026-10-25）：
+
+- `useWorkspaceContext` 在班委版改为只读 `settings.cadreWorkspace.name`，`setClassName` 拒绝切到其它班级；
+- `useWorkspaceClassSync` 会把共享页面的 `filterClass` 同步回当前单班，任何跨班修改都会回退；
+- 已通过行为测试与全量门禁；共享页路由接入、隐藏跨班筛选和关键页 E2E 仍未完成，因此本批不勾选。
 
 #### E3. 成员与设备身份
 

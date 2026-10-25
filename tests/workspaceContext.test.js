@@ -4,6 +4,7 @@ import { effectScope, nextTick, reactive, ref } from 'vue'
 import { readFileSync } from 'node:fs'
 import { useAppStore } from '../src/renderer/src/stores/appStore'
 import {
+  cadreWorkspaceClassName,
   useWorkspaceContext,
   useWorkspaceClassSync
 } from '../src/renderer/src/utils/workspaceContext'
@@ -106,5 +107,13 @@ describe('全局工作范围', () => {
     const settingsProfile = read('components/settings/SettingsProfilePane.vue')
     expect(settingsProfile).not.toContain('v-model="settingsForm.semesterLabel"')
     expect(settingsProfile).toContain('由页面顶部的「工作范围」统一切换')
+  })
+
+  it('班委版从 cadreWorkspace 取单班名，而不是 workspaceClass', () => {
+    expect(cadreWorkspaceClassName({
+      cadreWorkspace: { name: '机械2401班', source: 'real' },
+      workspaceClass: '别的班'
+    })).toBe('机械2401班')
+    expect(cadreWorkspaceClassName(null)).toBe('')
   })
 })

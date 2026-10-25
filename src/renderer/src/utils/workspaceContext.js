@@ -21,6 +21,17 @@ import { useAppStore } from '../stores/appStore'
 import { TERM_OPTIONS } from './dates'
 import { termOptions } from './term'
 
+/** 班委版只认单班工作区，不复用“全部班级”的自由范围。 */
+function isCadreEdition() {
+  return typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+}
+
+/** @param {Record<string, any>|null|undefined} settings */
+export function cadreWorkspaceClassName(settings) {
+  const value = settings && settings.cadreWorkspace
+  return value && typeof value === 'object' ? String(value.name || '') : ''
+}
+
 /**
  * 写 settings 的唯一入口。只改 settings，不碰任何业务集合。
  * @param {ReturnType<typeof useAppStore>} store
@@ -47,6 +58,9 @@ export function useWorkspaceContext() {
   const store = useAppStore()
 
   const classOptions = computed(() => store.classList || [])
+  const cadreClassName = computed(() => isCadreEdition()
+    ? cadreWorkspaceClassName(store.settings)
+    : String(store.settings?.workspaceClass || '').trim())
 
   /**
    * 保存的班名可能在改名 / 归档后失效。读的时候做一次校验，失效值不回显；
@@ -54,11 +68,13 @@ export function useWorkspaceContext() {
    */
   const className = computed({
     get: () => {
-      const saved = String(store.settings?.workspaceClass || '').trim()
+      const saved = cadreClassName.value
+      if (isCadreEdition()) return saved
       return saved && classOptions.value.includes(saved) ? saved : ''
     },
     set: (value) => {
       const next = String(value || '').trim()
+      if (isCadreEdition()) return
       if (next && !classOptions.value.includes(next)) return
       if (next === className.value) return
       patchSettings(store, { workspaceClass: next })
