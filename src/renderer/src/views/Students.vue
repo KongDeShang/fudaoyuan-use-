@@ -53,14 +53,16 @@
         <span class="stat-value text-danger">{{ crisisStudents.length }}</span>
         <span class="stat-label">心理危机</span>
       </div>
-      <div class="stat-item">
+      <!-- 班委端单班工作区不展示「班级数」这类跨班统计 -->
+      <div v-if="showClassSummary" class="stat-item">
         <span class="stat-value">{{ store.classList.length }}</span>
         <span class="stat-label">班级数</span>
       </div>
     </div>
 
     <div v-if="store.students.length" class="students-layout">
-      <aside class="students-class-rail" aria-label="班级导航">
+      <!-- 班委端只有一个班，没有可切换的班级导航 -->
+      <aside v-if="canPickClass" class="students-class-rail" aria-label="班级导航">
         <div class="students-class-rail__head">
           <span>班级</span>
           <span>{{ classCards.length }}</span>
@@ -92,7 +94,7 @@
       <section class="students-main">
         <div class="class-view-bar">
           <div>
-            <span class="class-view-title">{{ activeClass || '全部学生' }}</span>
+            <span class="class-view-title">{{ activeClass || (singleClass ? (workspaceClass || '本班学生') : '全部学生') }}</span>
             <span class="class-view-sub">{{ filteredStudents.length }} 人 · {{ activeCount }} 人在读</span>
           </div>
           <el-radio-group v-model="viewMode" size="small" aria-label="学生视图">
@@ -276,10 +278,12 @@
 
         <div v-else class="student-list-empty">
           <EmptyState v-if="!store.students.length" icon="User" title="暂无学生数据"
-            :guide="['先在个人资料里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
+            :guide="singleClass
+              ? ['从 Excel / CSV 导入本班学生名单', '导入完成后这里会自动出现本班全部学生']
+              : ['先在个人资料里填好自己的身份信息', '点下面的按钮，从 Excel / CSV 导入学生名单', '导入完成后这里会自动出现全部学生']"
           >
             <template #action>
-              <el-button type="primary" size="small" @click="emptyImportOpen = true">导入学生名单</el-button>
+              <el-button type="primary" size="small" @click="emptyImportOpen = true">{{ singleClass ? '导入本班学生名单' : '导入学生名单' }}</el-button>
             </template>
           </EmptyState>
           <EmptyState v-else icon="User" :title="emptyGroupTitle" :guide="emptyGroupGuide">
@@ -294,11 +298,13 @@
     <div v-else class="students-empty">
       <EmptyState
         icon="User"
-        title="学生档案还是空的"
-        description="先导入一份学生名单，后续成绩、考勤、谈话和班级记录都会围绕这批学生自动组织。"
+        :title="singleClass ? '本班还没有学生' : '学生档案还是空的'"
+        :description="singleClass
+          ? '导入本班学生名单，后续成绩、考勤、谈话和班级记录都会围绕这批学生自动组织。'
+          : '先导入一份学生名单，后续成绩、考勤、谈话和班级记录都会围绕这批学生自动组织。'"
       >
         <template #action>
-          <el-button type="primary" @click="emptyImportOpen = true">导入学生名单</el-button>
+          <el-button type="primary" @click="emptyImportOpen = true">{{ singleClass ? '导入本班学生名单' : '导入学生名单' }}</el-button>
         </template>
       </EmptyState>
     </div>
@@ -465,7 +471,8 @@ const viewMode = ref(readStudentViewMode())
 const LIST_PAGE_SIZE = 50
 const listPage = ref(1)
 const filterOpen = ref(false)
-const { className: workspaceClass, setClassName: setWorkspaceClass } = useWorkspaceContext()
+// 单班能力：班委端隐藏班级导航与「班级数」，列表天然就是当前班（R8）
+const { className: workspaceClass, setClassName: setWorkspaceClass, singleClass, canPickClass, showClassSummary } = useWorkspaceContext()
 
 function readStudentViewMode () {
   try {

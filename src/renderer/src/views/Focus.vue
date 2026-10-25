@@ -9,7 +9,7 @@
     <PageHeader title="重点学生" />
     <ListToolbar>
       <template #filters>
-          <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
               <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
             </el-select>
           <el-select v-model="ui.filterLevel" placeholder="关注级别" aria-label="关注级别" clearable size="small" style="width: 170px">
@@ -107,7 +107,7 @@ import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 
 const store = useAppStore()
 const ui = useViewState('focus', { filterClass: '', filterLevel: '' })
-useWorkspaceClassSync(ui)
+const { canPickClass } = useWorkspaceClassSync(ui)
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'focus',

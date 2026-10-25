@@ -13,7 +13,7 @@
                     <el-radio-button value="class">按班级</el-radio-button>
                     <el-radio-button value="position">按职务</el-radio-button>
                   </el-radio-group>
-          <el-select v-if="ui.viewMode === 'position' && !ui.drillIn" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass && ui.viewMode === 'position' && !ui.drillIn" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
                     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
                   </el-select>
       </template>
@@ -113,7 +113,7 @@ const store = useAppStore()
 // 视图状态走共享存储（模块 B）：跨「按班级/按等级」等双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性），不要解构成普通变量 —— 解构是一次性快照。
 const ui = useViewState('org', { viewMode: 'class', drillIn: '', filterClass: '' })
-useWorkspaceClassSync(ui)
+const { canPickClass } = useWorkspaceClassSync(ui)
 const router = useRouter()
 
 // 点击学生 → 跳转学生档案并自动打开档案抽屉

@@ -5,7 +5,8 @@
  * ================================================== */
 
 <template>
-  <el-card id="sec-license" shadow="never" class="settings-card">
+  <!-- 班委端不提供授权与升级（R8）：整卡隐藏，激活/升级流程仍由辅导员端承担 -->
+  <el-card v-if="!isCadre" id="sec-license" shadow="never" class="settings-card">
     <template #header>
       <div class="card-head">
         <span class="card-title">授权与升级</span>
@@ -116,7 +117,8 @@
     </el-collapse>
   </el-card>
 
-  <el-card id="sec-reset" shadow="never" class="settings-card">
+  <!-- 班委端不提供恢复出厂（R8）：清理本机数据走「退出班级 + 数据栏备份」路径 -->
+  <el-card v-if="!isCadre" id="sec-reset" shadow="never" class="settings-card">
     <SettingsRow
       label="恢复出厂设置"
       description="清除本机数据、模型、备份、附件与界面锁；保留已激活授权与试用记录。"
@@ -159,6 +161,7 @@ const feedbackOpen = ref(false)
 const {
   appVersion,
   isElectronMode,
+  isCadre,
   licenseBadgeClass,
   licenseBadgeText,
   tierLabel,

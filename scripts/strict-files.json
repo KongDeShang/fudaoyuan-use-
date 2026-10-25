@@ -44,6 +44,7 @@
   "src/renderer/src/ai/session/shortcuts.js",
   "src/renderer/src/ai/session/stop.js",
   "src/renderer/src/ai/session/turnState.js",
+  "src/renderer/src/components/settings/settingsCatalog.js",
   "src/renderer/src/domains/ai/domain.js",
   "src/renderer/src/domains/alumni/domain.js",
   "src/renderer/src/domains/attendance/domain.js",

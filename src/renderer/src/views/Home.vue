@@ -19,22 +19,24 @@
     <section v-if="store.students.length === 0" class="home-onboarding">
       <div class="home-onboarding__main">
         <p class="home-eyebrow">开始使用</p>
-        <h2>先把你的工作台搭起来</h2>
+        <h2>{{ singleClass ? '先把本班的工作台搭起来' : '先把你的工作台搭起来' }}</h2>
         <p class="home-onboarding__desc">
-          从学生名单开始，成绩、考勤、谈话和班级记录会围绕同一批学生自动组织起来。
+          {{ singleClass
+            ? '从本班学生名单开始，成绩、考勤、谈话和班级记录会围绕同一批学生自动组织起来。'
+            : '从学生名单开始，成绩、考勤、谈话和班级记录会围绕同一批学生自动组织起来。' }}
         </p>
         <ol class="home-onboarding__steps" aria-label="首次使用步骤">
-          <li><span>01</span>导入学生名单</li>
+          <li><span>01</span>{{ singleClass ? '导入本班学生名单' : '导入学生名单' }}</li>
           <li><span>02</span>补充成绩与课表</li>
           <li><span>03</span>日常记录随时补</li>
         </ol>
         <div class="home-onboarding__actions">
           <el-button type="primary" @click="openImportGuide">
             <el-icon><Upload /></el-icon>
-            导入学生名单
+            {{ singleClass ? '导入本班学生名单' : '导入学生名单' }}
           </el-button>
-          <el-button :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
-          <button class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile', section: 'sec-profile' } })">
+          <el-button v-if="!singleClass" :loading="demoBusy" @click="startDemo">生成演示数据</el-button>
+          <button v-if="!singleClass" class="home-text-action" type="button" @click="router.push({ path: '/settings', query: { tab: 'profile', section: 'sec-profile' } })">
             先设置学校与班级
           </button>
         </div>
@@ -53,7 +55,8 @@
       </aside>
     </section>
 
-    <DemoWorkspaceCard v-if="store.students.length" />
+    <!-- 班委端单班工作区：演示数据会生成 8 个班，属于多班内容，不提供 -->
+    <DemoWorkspaceCard v-if="store.students.length && !singleClass" />
 
     <AiPromptBar v-if="aiChatOk && store.students.length" />
 
@@ -170,7 +173,8 @@
         </div>
       </article>
 
-      <article class="home-panel home-panel--classes">
+      <!-- 班委端只有当前班：不展示跨班「我的班级」卡片与「全部班级」入口 -->
+      <article v-if="showClassSummary" class="home-panel home-panel--classes">
         <header class="panel-head">
           <div>
             <h2>我的班级</h2>
@@ -236,6 +240,9 @@ import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { useFeature } from '../features/useFeature'
 import { useDashboard } from '../utils/useDashboard'
+import { useWorkspaceContext } from '../utils/workspaceContext'
+import { isAbsent, attStartDate } from '../utils/attendanceFields'
+import { toDateStr } from '../utils/dates'
 import { quoteOf } from '../utils/quotes'
 import { tickDependency } from '../utils/nowTick'
 import { managedClasses } from '../utils/classList'
@@ -245,6 +252,8 @@ import DemoWorkspaceCard from '../components/home/DemoWorkspaceCard.vue'
 import { generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
 
 const store = useAppStore()
+// 单班能力：班委端只展示当前班工作台，隐藏跨班卡片与多班统计（R8）。
+const { singleClass, showClassSummary } = useWorkspaceContext()
 const { ok: aiChatOk } = useFeature('ai.chat')
 const router = useRouter()
 const workSummaryVisible = ref(false)
@@ -285,13 +294,77 @@ const dailyQuote = computed(() => {
   return quoteOf()
 })
 
-const visibleKpiItems = computed(() =>
-  kpiItems.value.filter((item) => {
+/** 本周一～周日（本地时区），「本周考勤」卡片只数这一段 */
+function currentWeekRange() {
+  const now = new Date()
+  const offset = (now.getDay() + 6) % 7 // 周一=0
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset)
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
+  return { from: toDateStr(monday), to: toDateStr(sunday) }
+}
+
+/**
+ * 班委端单班工作台的四张关键状态（R8）：人数、本周考勤、待办、待谈话。
+ * 全部只读当前班自己的数据，不出现「逾期未办 / 重点学生 / 心理危机」这类
+ * 跨班汇总口径；即使数值是 0 也常驻，让工作台结构稳定。
+ */
+const cadreKpiItems = computed(() => {
+  tickDependency()
+  const week = currentWeekRange()
+  const absentThisWeek = (store.attendance || []).filter(a => {
+    const d = attStartDate(a)
+    return d >= week.from && d <= week.to && isAbsent(a)
+  }).length
+  const openTasks = (store.tasks || []).filter(t => t && t.status !== 'done').length
+  const pendingTalks = (store.talks || []).filter(t => t && t.followUp && !t.followUpDone).length
+  return [
+    {
+      label: '人数',
+      value: store.students.length,
+      icon: 'User',
+      color: 'var(--accent-ink)',
+      bg: 'var(--accent-soft)',
+      sub: '当前班级在册学生',
+      to: '/students'
+    },
+    {
+      label: '本周考勤',
+      value: absentThisWeek,
+      icon: 'Calendar',
+      color: absentThisWeek > 0 ? 'var(--warn-ink)' : 'var(--text-3)',
+      bg: absentThisWeek > 0 ? 'var(--warn-soft)' : 'var(--card-2)',
+      sub: '本周缺勤人次',
+      to: '/attendance'
+    },
+    {
+      label: '待办',
+      value: openTasks,
+      icon: 'List',
+      color: 'var(--info-ink)',
+      bg: 'var(--info-soft)',
+      sub: '未完成任务',
+      to: '/tasks'
+    },
+    {
+      label: '待谈话',
+      value: pendingTalks,
+      icon: 'ChatDotRound',
+      color: pendingTalks > 0 ? 'var(--warn-ink)' : 'var(--text-3)',
+      bg: pendingTalks > 0 ? 'var(--warn-soft)' : 'var(--card-2)',
+      sub: '待回访谈话',
+      to: '/talks'
+    }
+  ]
+})
+
+const visibleKpiItems = computed(() => {
+  if (singleClass) return cadreKpiItems.value
+  return kpiItems.value.filter((item) => {
     if (typeof item.trend === 'number' && item.trend !== 0) return true
     const numbers = String(item.value ?? '').match(/\d+/g) || []
     return numbers.some((n) => Number(n) > 0)
   })
-)
+})
 
 const todoText = computed(() => {
   if (!todayTasks.value.length) return '今日无待办'
@@ -323,6 +396,7 @@ function navigate(path) {
 }
 
 function kpiSub(item) {
+  if (item.sub) return item.sub
   if (typeof item.trend !== 'number') return item.to ? '点击查看明细' : '当前状态'
   if (item.trend === 0) return '与上月持平'
   return item.trend > 0 ? `较上月 +${item.trend}%` : `较上月 ${item.trend}%`

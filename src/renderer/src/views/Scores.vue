@@ -64,6 +64,7 @@
       <el-tab-pane label="学业成绩" name="academic">
         <div class="score-master">
           <ScoreClassNav
+            v-if="canPickClass"
             :items="academicNavItems"
             :selected-class="classDrawerName"
             :major-active="view === 'major'"
@@ -147,6 +148,7 @@
       <el-tab-pane label="综测成绩" name="zongce">
         <div class="score-master">
           <ScoreClassNav
+            v-if="canPickClass"
             :items="zongceNavItems"
             :selected-class="classDrawerName"
             :major-active="view === 'major'"
@@ -231,6 +233,7 @@
 
         <div class="score-master">
           <ScoreClassNav
+            v-if="canPickClass"
             :items="gpaNavItems"
             :selected-class="classDrawerName"
             :major-active="view === 'major'"
@@ -435,11 +438,12 @@ import { buildCreditResolvers } from '../utils/creditResolver'
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
-const classOptions = computed(() => Array.isArray(store.classList) ? store.classList : [])
+// 班委端候选班只有当前班一个（utils/workspaceContext 的单班口径），
+// 班级导航随之只剩当前班；导航本身由 canPickClass 隐藏（R8）。
+const { semesterLabel: workspaceSemester, classOptions, canPickClass } = useWorkspaceContext()
 
 // 成绩页状态走共享存储（模块 E）：切页回来视角与学期筛选不丢。
 const ui = useViewState('scores', { activeTab: 'academic', filterExam: '', filterSemester: '' })
-const { semesterLabel: workspaceSemester } = useWorkspaceContext()
 
 // 当前页签与学期筛选都在 ui（上面的 useViewState）里 —— 这一层**不能再有**同名的
 // 本地 ref：页面切到综测/绩点页时，模板读的却是那份永不更新的本地 ref，

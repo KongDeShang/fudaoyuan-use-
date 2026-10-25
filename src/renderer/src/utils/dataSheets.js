@@ -50,6 +50,7 @@ import { PSYCH_SOURCE_IMPORT, PSYCH_SOURCE_SELF } from './psych'
 import { normalizeCourse, courseWeightErrors, ASSESSMENT_METHODS } from './courseModel'
 import { prepareScoreCourseLinks } from './courseImport'
 import { EXTRA_SHEETS } from './importExtraSheets'
+import { classScopeOptions, cadreWorkspaceClassName } from './workspaceContext'
 
 /**
  * 列名同义词映射（学生名单）。
@@ -1141,7 +1142,11 @@ export const DATA_SHEETS = {
         key: 'className',
         label: '班级',
         required: true,
-        options: (store) => store.classList || []
+        // 班委端单班工作区：候选只有绑定班（与页面下拉同一份口径 utils/workspaceContext）
+        options: (store) => classScopeOptions(store),
+        // 单班锁定：值由工作区上下文给，导入界面不提供班级选择。
+        // 辅导员端没有 cadreWorkspace 设置，返回空串 —— 照旧手选。
+        lockedTo: (store) => cadreWorkspaceClassName(store.settings)
       },
       {
         key: 'term',

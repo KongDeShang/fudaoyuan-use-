@@ -15,7 +15,7 @@
           <el-radio-button value="period">按时间节点</el-radio-button>
         </el-radio-group>
         <el-tag v-if="!ui.level1" size="small" effect="plain">{{ granularity === 'week' ? '摸排周期：按周' : '摸排周期：按月' }}</el-tag>
-        <el-select v-if="!ui.level1" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+        <el-select v-if="canPickClass && !ui.level1" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
           <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
         </el-select>
       </template>
@@ -251,7 +251,7 @@ const store = useAppStore()
 // 视图状态走共享存储（模块 B）：跨「按班级/按时间节点」双视图一致、切页回来不丢。
 // 一律用 ui.xxx（reactive 属性），不要解构成普通变量。drawerOpen / showPending 是临时 UI 态，保持本地。
 const ui = useViewState('psych', { viewMode: 'risk', filterClass: '', level1: '', level2: '', studentFocus: null })
-useWorkspaceClassSync(ui)
+const { canPickClass } = useWorkspaceClassSync(ui)
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openAddFor, openEdit, onSubmit, confirmDelete } = useCrud(store, {

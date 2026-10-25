@@ -70,6 +70,16 @@ function buildModules() {
 
 async function doExport() {
   if (!canExport.value || exporting.value) return
+  // R8：导出前提示先在辅导员端备份，避免交接包导入覆盖辅导员端现有数据。
+  try {
+    await ElMessageBox.confirm(
+      '导出前请先在辅导员端完成数据备份。确认已在辅导员端备份现有数据，再继续导出交接包。',
+      '导出前提示',
+      { type: 'warning', confirmButtonText: '已备份，继续导出', cancelButtonText: '取消' }
+    )
+  } catch (_) {
+    return
+  }
   exporting.value = true
   try {
     ensureClassId()

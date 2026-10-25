@@ -9,7 +9,7 @@
     <PageHeader title="毕业生就业" />
     <ListToolbar>
       <template #filters>
-          <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
               <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
             </el-select>
           <el-select v-model="filterStatus" placeholder="就业状态" aria-label="就业状态" clearable size="small" style="width: 140px">
@@ -89,7 +89,7 @@ import EditorModal from '../components/modal/EditorModal.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
-useWorkspaceClassSync(filterClass)
+const { canPickClass } = useWorkspaceClassSync(filterClass)
 const filterStatus = ref('')
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {

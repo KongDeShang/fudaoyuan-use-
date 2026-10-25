@@ -32,7 +32,8 @@ describe('首次空状态与首屏密度', () => {
     expect(home).toContain('生成演示数据')
     expect(home).toContain('先设置学校与班级')
     expect(home).not.toContain('focusDemoCard')
-    expect(home).toContain('<DemoWorkspaceCard v-if="store.students.length" />')
+    // R8：演示数据会生成 8 个班，班委端单班工作区不提供（能力开关 singleClass）
+    expect(home).toContain('<DemoWorkspaceCard v-if="store.students.length && !singleClass" />')
   })
 
   it('KPI 只展示非零项，首页班级默认最多 4 个', () => {

@@ -46,7 +46,9 @@
           </div>
           <el-form label-width="82px" label-position="right">
             <el-form-item label="班级">
-              <el-select v-model="form.className" filterable allow-create default-first-option style="width: 100%" placeholder="选择或输入班级">
+              <!-- 班委端单班工作区：荣誉固定记在绑定班，不提供班级选择 -->
+              <span v-if="singleClass" class="ch-locked-class">{{ form.className || '未绑定班级' }}</span>
+              <el-select v-else v-model="form.className" filterable allow-create default-first-option style="width: 100%" placeholder="选择或输入班级">
                 <el-option v-for="c in classOptions" :key="c" :label="c" :value="c" />
               </el-select>
             </el-form-item>
@@ -96,6 +98,7 @@ import { ElMessage } from 'element-plus'
 import { Trophy } from '@element-plus/icons-vue'
 import { useAppStore } from '../../stores/appStore'
 import { getMutationService } from '../../stores/mutation'
+import { useWorkspaceCapabilities, cadreWorkspaceClassName, classScopeOptions } from '../../utils/workspaceContext'
 import { today, uid } from '../../utils/dates'
 import { logChangeTo } from '../../utils/operationLog'
 import { confirmDanger } from '../../utils/confirmDanger'
@@ -110,6 +113,8 @@ const CLASS_HONOR_TYPES = ['优秀班集体', '先进班级', '文明班级', '�
 const LEVELS = ['校级', '院级', '市级', '省级', '国家级', '其他']
 const store = useAppStore()
 const mutation = getMutationService(store)
+const { singleClass } = useWorkspaceCapabilities()
+const boundClassName = computed(() => cadreWorkspaceClassName(store.settings))
 const isNew = ref(false)
 const editingId = ref('')
 const form = reactive(emptyForm())
@@ -131,7 +136,8 @@ const items = computed(() => (Array.isArray(store.honor) ? store.honor : [])
   .filter(r => r && r.subjectType === 'class')
   .slice()
   .sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))))
-const classOptions = computed(() => (Array.isArray(store.classList) ? store.classList : []).filter(Boolean))
+// 班委端候选只有绑定班（classScopeOptions 单班口径）；辅导员端照旧
+const classOptions = computed(() => classScopeOptions(store).filter(Boolean))
 
 function statsOf(id) {
   const list = (Array.isArray(store.attachments) ? store.attachments : [])
@@ -142,7 +148,8 @@ function statsOf(id) {
 function startCreate() {
   editingId.value = ''
   isNew.value = true
-  Object.assign(form, emptyForm())
+  // 班委端新荣誉默认落在绑定班；辅导员端照旧手动选择
+  Object.assign(form, { ...emptyForm(), className: singleClass ? boundClassName.value : '' })
 }
 
 function openEdit(record) {
@@ -275,6 +282,7 @@ async function exportHonor() {
 <style scoped>
 .ch { display: flex; flex-direction: column; gap: 14px; }
 .ch-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ch-locked-class { display: inline-block; padding: 2px 10px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .ch-title { font-size: 14px; font-weight: 700; color: var(--text-1); }
 .ch-sub { margin-top: 4px; font-size: 12px; color: var(--text-3); }
 .ch-empty { display: flex; align-items: center; gap: 8px; padding: 20px 0; color: var(--text-3); font-size: 13px; }

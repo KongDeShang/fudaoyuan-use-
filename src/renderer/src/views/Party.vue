@@ -16,7 +16,7 @@
     <template v-if="pageSection === 'records'">
     <ListToolbar>
       <template #filters>
-          <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass && activeKind === '党员发展'" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
               <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
             </el-select>
           <el-select v-model="filterStage" placeholder="阶段" aria-label="阶段" clearable size="small" style="width: 140px">
@@ -179,6 +179,7 @@ import { useAppStore } from '../stores/appStore'
 import { uid, today } from '../utils/dates'
 import { useCrud } from '../utils/useCrud'
 import { useGroupDrill } from '../utils/useGroupDrill'
+import { useWorkspaceClassSync } from '../utils/workspaceContext'
 import { sortClasses, classStats, EMPTY_STATS } from '../utils/classList'
 import { applyBatchEntry, batchStudentOptions } from '../utils/batchEntry'
 import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/status'
@@ -200,6 +201,8 @@ import ClassGrid from '../components/class/ClassGrid.vue'
 const store = useAppStore()
 
 const filterClass = ref('')
+// 班委端固定当前班（能力开关 canPickClass 同时隐藏上面的班级下拉）
+const { canPickClass } = useWorkspaceClassSync(filterClass)
 const filterStage = ref('')
 
 // 党员发展 / 团员发展 两条流程。阶段词表来自 constants/status.js ——

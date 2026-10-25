@@ -10,7 +10,7 @@
     <ListToolbar>
       <template #filters>
         <FilterBar :chips="attFilterChips" :summary="attFilterSummary" @remove="removeAttFilter" @clear="clearAttFilters">
-          <el-select v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
             <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
           </el-select>
           <el-select
@@ -343,7 +343,7 @@ function downloadTemplate() {
 }
 
 const filterClass = ref('')
-useWorkspaceClassSync(filterClass)
+const { canPickClass } = useWorkspaceClassSync(filterClass)
 
 // （类型枚举 ATT_TYPES 已挪到 utils/attendanceFields.js，与预警规则、记录编辑器共用一份）
 

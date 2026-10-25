@@ -22,11 +22,12 @@
       <el-form-item label="选择班级">
         <el-collapse style="width: 100%" class="grad-collapse">
           <el-collapse-item
-            :title="classes.length ? `已选 ${classes.length} 个班（点击调整）` : `点击展开勾选毕业班级（共 ${store.classList.length} 个班）`"
+            :title="classes.length ? `已选 ${classes.length} 个班（点击调整）` : `点击展开勾选毕业班级（共 ${gradClassOptions.length} 个班）`"
             name="classes"
           >
+            <!-- 班委端单班工作区：候选只有绑定班（classScopeOptions），默认已勾选 -->
             <el-checkbox-group v-model="classes" class="grad-classes">
-              <el-checkbox v-for="c in store.classList" :key="c" :label="c" :value="c" />
+              <el-checkbox v-for="c in gradClassOptions" :key="c" :label="c" :value="c" />
             </el-checkbox-group>
           </el-collapse-item>
         </el-collapse>
@@ -58,14 +59,18 @@
  * 底层写入口没变：`store.graduateStudents(classNames, batchLabel)`（唯一写入口，
  * 它负责改 status / graduateBatch / graduatedAt 并同时标脏 students 与 alumni）。
  */
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
+import { classScopeOptions, cadreWorkspaceClassName, useWorkspaceCapabilities } from '../../utils/workspaceContext'
 
-defineProps({ modelValue: Boolean })
+const props = defineProps({ modelValue: Boolean })
 const emit = defineEmits(['update:modelValue'])
 
 const store = useAppStore()
+// 班委端单班工作区：候选只有绑定班，打开时默认勾选当前班
+const { singleClass } = useWorkspaceCapabilities()
+const gradClassOptions = computed(() => classScopeOptions(store))
 
 const batch = ref('')
 const classes = ref([])
@@ -74,9 +79,13 @@ const classes = ref([])
  *  下次打开时折叠面板是收起的（勾选看不见），点「确认毕业并归档」会把
  *  上一轮挑的班一起归掉 —— 界面看起来什么都没选。 */
 function reset() {
-  classes.value = []
+  const bound = singleClass ? cadreWorkspaceClassName(store.settings) : ''
+  classes.value = bound ? [bound] : []
   batch.value = ''
 }
+
+// 打开时也走一遍 reset：班委端打开即勾选当前班，辅导员端保持空白待选。
+watch(() => props.modelValue, v => { if (v) reset() })
 
 function confirmGraduate() {
   if (!classes.value.length) {

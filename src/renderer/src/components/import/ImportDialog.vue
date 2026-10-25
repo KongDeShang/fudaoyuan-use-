@@ -29,7 +29,11 @@
         <div class="imp-scope">
           <div v-for="f in scopeFields" :key="f.key" class="imp-scope__row">
             <span class="imp-scope__label">{{ f.label }}</span>
-            <el-select v-model="scopeValues[f.key]" filterable size="small" class="imp-scope__sel" :placeholder="`选择${f.label}`">
+            <!-- 单班工作区锁定的范围（如班委端的课表班级）：只展示当前班，不提供选择 -->
+            <span v-if="scopeLockedValue(f)" class="imp-scope__locked" :title="`固定为：${scopeLabelOf(f, scopeLockedValue(f))}`">
+              {{ scopeLabelOf(f, scopeLockedValue(f)) }}
+            </span>
+            <el-select v-else v-model="scopeValues[f.key]" filterable size="small" class="imp-scope__sel" :placeholder="`选择${f.label}`">
               <!-- 值是机器用的（课表的学期、心理的期次键 '2026-10'），
                    印出来的名由声明的 format 转（与旁边那句话、冲突提示同一份转换） -->
               <el-option v-for="v in scopeOptionsOf(f)" :key="v" :label="scopeLabelOf(f, v)" :value="v" />
@@ -484,9 +488,23 @@ function scopeOptionsOf(f) {
   return optionsByKey.value[f.key] || []
 }
 
+/**
+ * 范围栏被单班工作区锁定时的值（班委端课表班级 = 绑定班）。
+ * 声明里 `lockedTo(store)` 返回空串 = 不锁定（辅导员端照旧手选）。
+ */
+function scopeLockedValue(f) {
+  if (!f || typeof f.lockedTo !== 'function') return ''
+  return String(f.lockedTo(store) || '')
+}
+
 /** 范围里那些"有默认值"的栏（学期的默认是设置里的当前学期）：没选过就填上 */
 function fillScopeDefaults() {
   for (const f of scopeFields.value) {
+    const locked = scopeLockedValue(f)
+    if (locked) {
+      scopeValues[f.key] = locked
+      continue
+    }
     if (String(scopeValues[f.key] ?? '').trim()) continue
     scopeValues[f.key] = typeof f.default === 'function' ? (f.default(store) || '') : ''
   }
@@ -1231,6 +1249,16 @@ function undo() {
   grid-template-columns: 64px 1fr;
   align-items: center;
   gap: var(--sp-2);
+}
+.imp-scope__locked {
+  min-width: 0;
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .imp-scope__label {
   font-size: var(--fs-xs);

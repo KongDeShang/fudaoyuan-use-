@@ -21,7 +21,7 @@
       >
         <span class="workspace-scope__dot" :class="{ 'is-class': hasClassScope }" aria-hidden="true" />
         <Transition name="scope-swap" mode="out-in">
-          <span :key="className || 'all'" class="workspace-scope__class">{{ className || '全部班级' }}</span>
+          <span :key="className || 'all'" class="workspace-scope__class">{{ className || (isCadre ? '未绑定班级' : '全部班级') }}</span>
         </Transition>
         <Transition name="scope-swap" mode="out-in">
           <span :key="shortSemester || 'term'" class="workspace-scope__term">{{ shortSemester }}</span>
@@ -33,12 +33,16 @@
     <div class="workspace-pop">
       <div class="workspace-pop__head">
         <span class="workspace-pop__title">工作范围</span>
-        <span class="workspace-pop__hint">只选一次，全站页面默认跟随</span>
+        <span class="workspace-pop__hint">{{ isCadre ? '班级由工作区固定，学期可切换' : '只选一次，全站页面默认跟随' }}</span>
       </div>
 
-      <label v-if="!isCadre" class="workspace-pop__label" for="workspace-scope-class">当前班级</label>
+      <div v-if="isCadre" class="workspace-pop__fixed">
+        <span class="workspace-pop__fixed-label">当前班级</span>
+        <span class="workspace-pop__fixed-value">{{ className || '未绑定班级' }}</span>
+      </div>
+      <template v-else>
+      <label class="workspace-pop__label" for="workspace-scope-class">当前班级</label>
       <el-select
-        v-if="!isCadre"
         id="workspace-scope-class"
         :model-value="className"
         placeholder="全部班级"
@@ -48,6 +52,7 @@
         <el-option label="全部班级" value="" />
         <el-option v-for="c in classOptions" :key="c" :label="c" :value="c" />
       </el-select>
+      </template>
 
       <label class="workspace-pop__label" for="workspace-scope-term">当前学期</label>
       <el-select
@@ -90,7 +95,7 @@ const {
   setSemesterLabel
 } = useWorkspaceContext()
 
-const fullLabel = computed(() => `${className.value || '全部班级'} · ${semesterLabel.value || '未设置学期'}`)
+const fullLabel = computed(() => `${className.value || (isCadre ? '未绑定班级' : '全部班级')} · ${semesterLabel.value || '未设置学期'}`)
 
 /** 顶栏只显示缩短后的学期，完整值仍放在 title 与弹层里。 */
 const shortSemester = computed(() => {
@@ -196,6 +201,26 @@ function clearClass() {
   margin: 10px 0 6px;
   font-size: 12px;
   color: var(--text-2);
+}
+.workspace-pop__fixed {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 6px;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--card-2);
+}
+.workspace-pop__fixed-label { font-size: 12px; color: var(--text-2); }
+.workspace-pop__fixed-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
 }
 .workspace-pop__note {
   margin: 8px 0 0;

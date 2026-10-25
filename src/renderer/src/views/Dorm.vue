@@ -9,7 +9,7 @@
     <PageHeader title="宿舍管理" />
     <ListToolbar>
       <template #filters>
-          <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
                     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
                   </el-select>
           <el-select v-model="ui.filterBuilding" placeholder="楼栋" aria-label="楼栋" clearable size="small" style="width: 120px">
@@ -260,7 +260,7 @@ const store = useAppStore()
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('dorm', { filterClass: '', filterBuilding: '' })
-useWorkspaceClassSync(ui)
+const { canPickClass } = useWorkspaceClassSync(ui)
 const router = useRouter()
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {

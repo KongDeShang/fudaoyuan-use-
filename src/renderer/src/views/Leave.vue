@@ -12,7 +12,7 @@
           <el-select v-model="ui.filterHoliday" placeholder="假期" aria-label="假期" clearable size="small" style="width: 130px">
                     <el-option v-for="h in holidayList" :key="h" :label="h" :value="h" />
                   </el-select>
-          <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
                     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
                   </el-select>
           <el-select v-model="ui.filterStatus" placeholder="状态" aria-label="状态" clearable size="small" style="width: 120px">
@@ -234,7 +234,7 @@ const store = useAppStore()
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('leave', { filterClass: '', filterStatus: '', filterHoliday: '' })
-useWorkspaceClassSync(ui)
+const { canPickClass } = useWorkspaceClassSync(ui)
 
 // 内置假期→放假时间段（起止日期）
 const HOLIDAY_RANGES = {

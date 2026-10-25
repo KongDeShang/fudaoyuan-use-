@@ -182,6 +182,7 @@ import {
   pruneCollapsedGroups,
   toggleCollapsedGroup
 } from '../../utils/sidebarGroupState'
+import { cadreWorkspaceClassName, useWorkspaceCapabilities } from '../../utils/workspaceContext'
 import TransitionExpand from './TransitionExpand'
 import { useResponsiveNav } from './useResponsiveNav'
 
@@ -260,7 +261,13 @@ const userName = computed(() => store.settings?.userName || store.settings?.coun
 const school = computed(() => store.settings?.school || '')
 const department = computed(() => store.settings?.department || '')
 const userNameInitial = computed(() => (userName.value || '?').slice(0, 1))
+// 班委端是单班工作区：摘要只写当前班，不出现「N 个班」这类多班内容。
+const singleClassCap = useWorkspaceCapabilities()
 const manageSummary = computed(() => {
+  if (singleClassCap.singleClass) {
+    const name = cadreWorkspaceClassName(store.settings)
+    return name ? `当前班：${name}` : '未绑定班级'
+  }
   const grades = toArr(store.settings?.grade)
   const classes = toArr(store.settings?.classes)
   const g = grades.length ? grades.join('、') : ''

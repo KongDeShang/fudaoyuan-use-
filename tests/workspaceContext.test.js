@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs'
 import { useAppStore } from '../src/renderer/src/stores/appStore'
 import {
   cadreWorkspaceClassName,
+  cadreWorkspaceClassId,
+  classScopeOptions,
+  useWorkspaceCapabilities,
   useWorkspaceContext,
   useWorkspaceClassSync
 } from '../src/renderer/src/utils/workspaceContext'
@@ -115,5 +118,34 @@ describe('全局工作范围', () => {
       workspaceClass: '别的班'
     })).toBe('机械2401班')
     expect(cadreWorkspaceClassName(null)).toBe('')
+  })
+
+  it('班委版工作区主键取 classId，缺省为空串', () => {
+    expect(cadreWorkspaceClassId({
+      cadreWorkspace: { classId: 'cls_1', name: '机械2401班' }
+    })).toBe('cls_1')
+    expect(cadreWorkspaceClassId({ cadreWorkspace: { name: '旧版只有班名' } })).toBe('')
+    expect(cadreWorkspaceClassId(null)).toBe('')
+  })
+})
+
+describe('单班能力开关（R8）', () => {
+  it('辅导员端构建：多班控件全部开放（本测试文件按默认 counselor 构建运行）', () => {
+    const cap = useWorkspaceCapabilities()
+    expect(cap.singleClass).toBe(false)
+    expect(cap.canPickClass).toBe(true)
+    expect(cap.showClassSummary).toBe(true)
+  })
+
+  it('辅导员端：classScopeOptions 返回 store.classList', () => {
+    const storeLike = { classList: ['计算机1班', '计算机2班'] }
+    expect(classScopeOptions(storeLike)).toEqual(['计算机1班', '计算机2班'])
+  })
+
+  it('useWorkspaceContext 同时带出能力开关（页面只消费能力，不判断产品名）', () => {
+    const ctx = useWorkspaceContext()
+    expect(typeof ctx.canPickClass).toBe('boolean')
+    expect(typeof ctx.singleClass).toBe('boolean')
+    expect(typeof ctx.showClassSummary).toBe('boolean')
   })
 })

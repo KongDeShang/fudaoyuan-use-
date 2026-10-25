@@ -13,7 +13,7 @@
           <el-input v-model="ui.searchName" placeholder="搜索学生姓名" aria-label="搜索学生姓名" clearable size="small" style="width: 180px">
                     <template #prefix><el-icon aria-hidden="true"><Search /></el-icon></template>
                   </el-input>
-          <el-select v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
+          <el-select v-if="canPickClass" v-model="ui.filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
                     <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
                   </el-select>
       </template>
@@ -146,7 +146,7 @@ const store = useAppStore()
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('pcontact', { filterClass: '', searchName: '' })
-useWorkspaceClassSync(ui)
+const { canPickClass } = useWorkspaceClassSync(ui)
 
 // date 默认取当天 —— **必须是函数、每次调用现算**。写成模块级常量时，`today()`
 // 只在 import 那次求值，软件开着不关，隔天新增出的记录日期仍停在"开机那天"。

@@ -12,7 +12,7 @@
         <el-select v-model="selectedTerm" placeholder="选择学期" aria-label="选择学期" size="small" style="width: 200px">
           <el-option v-for="t in termChoices" :key="t" :label="t" :value="t" />
         </el-select>
-        <el-select v-model="selectedClass" placeholder="选择班级" aria-label="选择班级" size="small" style="width: 220px">
+        <el-select v-if="canPickClass" v-model="selectedClass" placeholder="选择班级" aria-label="选择班级" size="small" style="width: 220px">
           <el-option v-for="c in classList" :key="c" :label="c" :value="c" />
         </el-select>
         <el-select v-model="selectedStudent" placeholder="选择学生" aria-label="选择学生" size="small" style="width: 180px" clearable>
@@ -124,7 +124,7 @@ import ImportDialog from '../components/import/ImportDialog.vue'
 const store = useAppStore()
 const mutation = getMutationService(store)
 const selectedClass = ref('')
-useWorkspaceClassSync(selectedClass)
+const { canPickClass } = useWorkspaceClassSync(selectedClass)
 const { semesterLabel: workspaceSemester } = useWorkspaceContext()
 const selectedStudent = ref('')
 const editorRef = ref(null)

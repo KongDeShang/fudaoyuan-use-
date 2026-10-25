@@ -21,7 +21,7 @@
           </template>
           <div class="talk-filter-pop">
             <label class="talk-filter-pop__label">班级</label>
-            <el-select v-model="ui.filterClass" placeholder="全部班级" clearable size="small" style="width: 100%">
+            <el-select v-if="canPickClass" v-model="ui.filterClass" placeholder="全部班级" clearable size="small" style="width: 100%">
               <el-option v-for="c in store.classList" :key="c" :label="c" :value="c" />
             </el-select>
             <label class="talk-filter-pop__label">谈话方式</label>
@@ -328,7 +328,7 @@ function downloadTemplate() {
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('talks', { filterClass: '', searchQuery: '', filterWay: '' })
-useWorkspaceClassSync(ui)
+const { canPickClass } = useWorkspaceClassSync(ui)
 
 // 命令面板带关键词跳转：读一次 q 初始化搜索词，消费完清掉，避免刷新后一直锁着筛选
 watch(() => route.query.q, (q) => {

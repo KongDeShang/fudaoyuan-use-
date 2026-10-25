@@ -5,7 +5,8 @@
         <el-option label="全部学期" value="" />
         <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
       </el-select>
-      <el-select v-model="className" size="small" aria-label="课程班级" style="width: 160px">
+      <!-- 班委端单班工作区：课程列表默认当前班，不提供「全部班级」切换 -->
+      <el-select v-if="canPickClass" v-model="className" size="small" aria-label="课程班级" style="width: 160px">
         <el-option label="全部班级" value="" />
         <el-option v-for="c in courseClassOptions" :key="c" :label="c" :value="c" />
       </el-select>
@@ -172,7 +173,7 @@ const recalcCount = ref(0)
 const recalcChecked = ref(false)
 const courseClassOptions = computed(() => Array.isArray(classOptions.value) ? classOptions.value : [])
 
-useWorkspaceClassSync(className)
+const { canPickClass } = useWorkspaceClassSync(className)
 watch(semesterLabel, next => { if (!term.value) term.value = next })
 
 const workspace = computed(() => buildCourseWorkspace({

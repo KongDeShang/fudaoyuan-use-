@@ -22,7 +22,7 @@ import { TERM_OPTIONS } from './dates'
 import { termOptions } from './term'
 
 /** 班委版只认单班工作区，不复用“全部班级”的自由范围。 */
-function isCadreEdition() {
+export function isCadreEdition() {
   return typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
 }
 
@@ -30,6 +30,46 @@ function isCadreEdition() {
 export function cadreWorkspaceClassName(settings) {
   const value = settings && settings.cadreWorkspace
   return value && typeof value === 'object' ? String(value.name || '') : ''
+}
+
+/** @param {Record<string, any>|null|undefined} settings */
+export function cadreWorkspaceClassId(settings) {
+  const value = settings && settings.cadreWorkspace
+  return value && typeof value === 'object' ? String(value.classId || '') : ''
+}
+
+/**
+ * 单班能力开关（R8）：业务页面只消费这些能力，不自己判断产品名。
+ *
+ * 编辑的是**构建期常量**，返回普通布尔值（不是 ref），模板里直接用；
+ * edition 由构建注入，一次构建里不会变。
+ */
+export function useWorkspaceCapabilities() {
+  const cadre = isCadreEdition()
+  return {
+    /** 单班工作区：一个实例只绑定一个班，页面默认就是当前班 */
+    singleClass: cadre,
+    /** 是否渲染班级筛选 / 切换 / 跨班统计这类多班控件 */
+    canPickClass: !cadre,
+    /** 是否展示跨班汇总（首页「我的班级」、班级数等） */
+    showClassSummary: !cadre
+  }
+}
+
+/**
+ * 「班级下拉该给哪些候选」的一份口径。
+ *
+ * 班委端返回绑定班级一个值（或空数组）；辅导员端返回 store.classList。
+ * 课表导入范围（utils/dataSheets.js）与全局上下文共用这一份，
+ * 这样班委端任何班级下拉都只剩当前班，不会再出现第二份手写清单。
+ * @param {Record<string, any>} store
+ */
+export function classScopeOptions(store) {
+  if (isCadreEdition()) {
+    const name = cadreWorkspaceClassName(store?.settings)
+    return name ? [name] : []
+  }
+  return Array.isArray(store?.classList) ? store.classList : []
 }
 
 /**
@@ -57,7 +97,8 @@ function patchSettings(store, patch) {
 export function useWorkspaceContext() {
   const store = useAppStore()
 
-  const classOptions = computed(() => store.classList || [])
+  // 班委端只有一个候选班（绑定班），辅导员端是学生里出现过的全部班级。
+  const classOptions = computed(() => classScopeOptions(store))
   const cadreClassName = computed(() => isCadreEdition()
     ? cadreWorkspaceClassName(store.settings)
     : String(store.settings?.workspaceClass || '').trim())
@@ -118,7 +159,8 @@ export function useWorkspaceContext() {
     hasClassScope,
     setClassName,
     clearClassName,
-    setSemesterLabel
+    setSemesterLabel,
+    ...useWorkspaceCapabilities()
   }
 }
 
@@ -156,10 +198,19 @@ export function useWorkspaceClassSync(target, key = 'filterClass') {
     applyingFromContext = false
   }, { flush: 'sync' })
 
-  watch(read, (value) => {
-    if (applyingFromContext) return
-    if (String(value || '') !== ctx.className.value) ctx.className.value = value
-  }, { flush: 'sync' })
+  if (isCadreEdition()) {
+    // 班委端：班级是单班工作区边界，不是可清空的筛选器。
+    // 「清除筛选」、常用视图或旧预设把页面筛选清空时，立刻拉回绑定班，
+    // 保证列表默认当前班且不会因为清筛选掉出单班范围。
+    watch(read, (value) => {
+      if (String(value ?? '') !== ctx.className.value) write(ctx.className.value)
+    }, { flush: 'sync' })
+  } else {
+    watch(read, (value) => {
+      if (applyingFromContext) return
+      if (String(value || '') !== ctx.className.value) ctx.className.value = value
+    }, { flush: 'sync' })
+  }
 
   return ctx
 }
