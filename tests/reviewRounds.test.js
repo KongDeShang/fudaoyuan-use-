@@ -34,18 +34,18 @@ describe('reviewRounds', () => {
     expect(roundMaterialStats(store, 'r1').missing.map(m => m.label)).toEqual(['评议照片', '小组签到/签名', '评议记录'])
   })
 
-  it('v5→v6 只补两个空集合，不动已有数据', () => {
-    expect(SCHEMA_VERSION).toBe(7)
-    expect(typeof SCHEMA_MIGRATIONS[5]).toBe('function')
-    const out = SCHEMA_MIGRATIONS[5]({ students: [{ id: 's1' }] })
+  it('v6→v7 只补两个空集合，不动已有数据', () => {
+    expect(SCHEMA_VERSION).toBe(8)
+    expect(typeof SCHEMA_MIGRATIONS[6]).toBe('function')
+    const out = SCHEMA_MIGRATIONS[6]({ students: [{ id: 's1' }] })
     expect(out.reviewRounds).toEqual([])
     expect(out.partyMeetings).toEqual([])
     expect(out.students).toHaveLength(1)
   })
 
-  it('v6→v7 旧荣誉默认个人，班级荣誉保持', () => {
-    expect(typeof SCHEMA_MIGRATIONS[6]).toBe('function')
-    const out = SCHEMA_MIGRATIONS[6]({
+  it('v7→v8 旧荣誉默认个人，班级荣誉保持', () => {
+    expect(typeof SCHEMA_MIGRATIONS[7]).toBe('function')
+    const out = SCHEMA_MIGRATIONS[7]({
       honor: [
         { id: 'h1', studentName: '张三' },
         { id: 'h2', subjectType: 'class', className: 'A班' }
