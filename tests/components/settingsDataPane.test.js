@@ -26,6 +26,8 @@ function makeCtx() {
     storageError: '',
     exportData: vi.fn(),
     importData: vi.fn(),
+    exportArchiveData: vi.fn(),
+    importArchiveData: vi.fn(),
     openDataDir: vi.fn(),
     dataStats: { 学生档案: 240, 成绩记录: 1200 },
     loadStorageInfo: vi.fn(),

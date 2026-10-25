@@ -16,12 +16,16 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="type">按荣誉奖项</el-radio-button>
         </el-radio-group>
+        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+          材料待补
+        </el-button>
       </template>
       <template #actions>
         <el-button size="small" @click="importOpen = true">
           <el-icon><Upload /></el-icon> 导入
         </el-button>
         <el-button link size="small" type="primary" @click="downloadImportTemplate">模板</el-button>
+        <el-button size="small" @click="classHonorOpen = true">班级荣誉 {{ classHonorCount ? `(${classHonorCount})` : '' }}</el-button>
         <el-button type="primary" @click="openAdd">
           <el-icon><Plus /></el-icon> 新增荣誉
         </el-button>
@@ -59,6 +63,9 @@
              组内列表再被 detailTerm 收窄），而它的下拉只在分组页画。
              不标出来的话，用户只看到"组里有 3 条"，而实际有 8 条。 -->
         <ActiveFilterTag label="学期" :value="ui.drillIn ? ui.filterTerm : ''" @clear="ui.filterTerm = ''" />
+        <el-button v-if="ui.viewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
+          评议批次 {{ reviewRoundCount ? `(${reviewRoundCount})` : '' }}
+        </el-button>
         <el-select v-model="ui.detailTerm" placeholder="学期" aria-label="学期" clearable size="small" style="width: 200px; margin-left: auto">
           <el-option v-for="t in termOptions" :key="t" :label="t" :value="t" />
         </el-select>
@@ -84,6 +91,7 @@
               <span v-if="termOf(record)" class="honor-item__term">{{ termOf(record) }}</span>
             </div>
             <div class="honor-item__actions" @click.stop>
+              <AttachmentCountButton owner-type="honor" :owner-id="record.id" hide-when-empty @open="openHonorMaterials(record)" />
               <el-button link size="small" @click="openEdit(record)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
             </div>
@@ -108,8 +116,10 @@
             <div class="honor-tl-top">
               <span class="honor-tl-title">{{ honorName(r) }}</span>
               <StatusBadge :label="r.level || r.type" variant="success" />
+              <AttachmentCountButton :owner-type="'honor'" :owner-id="r.id" @open="openHonorMaterials(r)" />
             </div>
             <div v-if="honorTypeLine(r)" class="honor-tl-line">{{ honorTypeLine(r) }}</div>
+            <div v-if="r.roundId" class="honor-tl-line">评议：{{ roundLabel(store, r.roundId) || '已删除的评议批次' }}</div>
             <div v-if="r.issuer" class="honor-tl-line">颁发单位：{{ r.issuer }}</div>
             <div v-if="r.notes" class="honor-tl-notes">{{ r.notes }}</div>
           </div>
@@ -120,6 +130,20 @@
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑荣誉' : '新增荣誉'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
     <ImportDialog v-model="importOpen" collection="honor" />
+    <RecordMaterialsDrawer
+      v-model="materialsOpen"
+      :owner-type="materialsOwnerType"
+      :owner-id="materialsOwnerId"
+      :title="materialsTitle"
+      :meta="materialsMeta"
+    />
+    <ReviewRoundsDrawer
+      v-model="reviewRoundsOpen"
+      module="honor"
+      :class-name="ui.viewMode === 'class' ? ui.drillIn : ''"
+      :term="ui.detailTerm || ui.filterTerm"
+    />
+    <ClassHonorsDrawer v-model="classHonorOpen" />
   </div>
 </template>
 
@@ -145,6 +169,13 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
+import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
+import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { hasMissingMaterials } from '../utils/attachments/filter'
+import { roundLabel, roundsFor } from '../utils/reviewRounds'
+import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
+import ClassHonorsDrawer from '../components/honor/ClassHonorsDrawer.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
@@ -182,10 +213,20 @@ const termOf = (record) => termOfAny('honor', record)
 // 学期下拉 = 数据里出现过的 ∪ 按「今年」现算的（后者保证本学期一定选得到）
 const termOptions = computed(() => termOptionList({ extra: termsInUse('honor', store.honor) }))
 const scopedHonor = computed(() => {
-  let list = store.honor
+  let list = store.honor.filter(r => r && r.subjectType !== 'class')
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'honor', r.id))
   return list
 })
+const onlyMissingMaterials = ref(false)
+const classHonorOpen = ref(false)
+const classHonorCount = computed(() => store.honor.filter(r => r && r.subjectType === 'class').length)
+const reviewRoundsOpen = ref(false)
+const reviewRoundCount = computed(() => roundsFor(store, {
+  module: 'honor',
+  className: ui.drillIn && ui.viewMode === 'class' ? ui.drillIn : '',
+  term: ui.detailTerm || ui.filterTerm
+}).length)
 
 // 切换视图时清空钻取状态与「组内学期」。
 // filterTerm 不动：它是分组**之前**的筛选，两种视图（按班级/按奖项）下都成立，
@@ -209,9 +250,15 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   describe: (r) => [store.studentLabel(r.studentName), r.title || r.subtype || r.type].filter(Boolean).join(' · '),
   confirmText: (record) => `确定删除 ${store.studentLabel(record.studentName)} 的「${record.title || record.subtype || record.type}」吗？`,
   defaults: {
-    studentName: '', title: '', type: '优秀团员', subtype: '', level: '', date: today(), term: '', issuer: '', notes: ''
+    subjectType: 'personal', studentName: '', title: '', type: '优秀团员', subtype: '', level: '', date: today(), term: '', issuer: '', notes: '', roundId: ''
   }
 })
+
+const honorRounds = computed(() => roundsFor(store, {
+  module: 'honor',
+  className: ui.drillIn && ui.viewMode === 'class' ? ui.drillIn : '',
+  term: ui.detailTerm || ui.filterTerm
+}))
 
 const formFields = [
   { key: 'studentName', label: '学生', type: 'student', idKey: 'studentId' },
@@ -221,6 +268,7 @@ const formFields = [
   { key: 'title', label: '荣誉名称', type: 'input', placeholder: '如：国家奖学金 / 精神文明奖学金' },
   { key: 'date', label: '获奖日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
+  { key: 'roundId', label: '所属评议', type: 'select', options: () => honorRounds.value.map(r => ({ label: r.title, value: r.id })), placeholder: '选填：关联班级评议批次' },
   { key: 'issuer', label: '颁发单位', type: 'input', placeholder: '颁发单位' },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
 ]
@@ -300,7 +348,7 @@ function openTimeline(name) {
 const timelineRecords = computed(() => {
   if (!timelineStudent.value) return []
   return store.honor
-    .filter(r => r.studentName === timelineStudent.value)
+    .filter(r => r && r.subjectType !== 'class' && r.studentName === timelineStudent.value)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)))
 })
 const timelineTitle = computed(() => {
@@ -308,6 +356,22 @@ const timelineTitle = computed(() => {
   if (!s) return timelineStudent.value || '荣誉时间线'
   return `${s.name} · ${s.class} · ${s.gender === '女' ? '女' : '男'} 荣誉时间线`
 })
+
+const {
+  open: materialsOpen,
+  ownerType: materialsOwnerType,
+  ownerId: materialsOwnerId,
+  title: materialsTitle,
+  meta: materialsMeta,
+  openMaterials
+} = useMaterialsDrawer()
+
+function openHonorMaterials(record) {
+  openMaterials('honor', record, honorName(record), [
+    `${record.date || '未填日期'} · ${termOf(record) || '未分学期'}`,
+    [record.level, record.type].filter(Boolean).join(' · ')
+  ].filter(Boolean))
+}
 </script>
 
 <style scoped>

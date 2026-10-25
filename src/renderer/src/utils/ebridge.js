@@ -182,6 +182,31 @@ export async function importBackupNative() {
   return await window.electronAPI.backup.import()
 }
 
+export async function exportBackupArchiveNative(payload, options) {
+  if (!window.electronAPI?.backup?.exportArchive) return { ok: false, canceled: true, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.exportArchive(payload, options)
+}
+
+export async function autoExportBackupArchiveNative(payload, options) {
+  if (!window.electronAPI?.backup?.autoExportArchive) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.autoExportArchive(payload, options)
+}
+
+export async function importBackupArchiveNative() {
+  if (!window.electronAPI?.backup?.importArchive) return { ok: false, canceled: true, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.importArchive()
+}
+
+export async function commitBackupArchiveNative(stagingId) {
+  if (!window.electronAPI?.backup?.commitArchive) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.commitArchive({ stagingId })
+}
+
+export async function discardBackupArchiveNative(stagingId) {
+  if (!window.electronAPI?.backup?.discardArchive) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.backup.discardArchive({ stagingId })
+}
+
 /**
  * 自动备份（静默）：写入备份目录，无对话框。
  *
@@ -288,6 +313,59 @@ export async function deleteDocFile(payload) {
 export async function readAllDocs() {
   if (!window.electronAPI?.docs?.readAll) return []
   return await window.electronAPI.docs.readAll()
+}
+
+// ===== 记录材料（v1） =====
+// 与 policy/comp 附件一样：非 Electron 环境返回 {ok:false,error}，不抛。
+
+export async function addAttachmentFile(payload) {
+  if (!window.electronAPI?.attachments?.addFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.addFile(payload)
+}
+
+export async function readAttachmentFile(payload) {
+  if (!window.electronAPI?.attachments?.readFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.readFile(payload)
+}
+
+export async function openAttachmentFile(payload) {
+  if (!window.electronAPI?.attachments?.openFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.openFile(payload)
+}
+
+export async function revealAttachmentFile(payload) {
+  if (!window.electronAPI?.attachments?.revealFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.revealFile(payload)
+}
+
+export async function deleteAttachmentFile(payload) {
+  if (!window.electronAPI?.attachments?.deleteFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.deleteFile(payload)
+}
+
+export async function restoreAttachmentFile(payload) {
+  if (!window.electronAPI?.attachments?.restoreFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.restoreFile(payload)
+}
+
+export async function purgeAttachmentFile(payload) {
+  if (!window.electronAPI?.attachments?.purgeFile) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.purgeFile(payload)
+}
+
+export async function exportAttachmentPackage(payload) {
+  if (!window.electronAPI?.attachments?.exportPackage) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.exportPackage(payload)
+}
+
+export async function listPresentAttachments() {
+  if (!window.electronAPI?.attachments?.listPresent) return []
+  return await window.electronAPI.attachments.listPresent()
+}
+
+export async function purgeAttachmentTrash(payload) {
+  if (!window.electronAPI?.attachments?.purgeTrash) return { ok: false, error: '非 Electron 环境' }
+  return await window.electronAPI.attachments.purgeTrash(payload)
 }
 
 // ===== 政策文件库的附件（批次七 · 7A）=====

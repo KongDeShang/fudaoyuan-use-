@@ -231,6 +231,9 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
         refs.conversations.value = data.conversations || []
         refs.drafts.value = data.drafts || []
         refs.workSummaries.value = data.workSummaries || []
+        refs.attachments.value = data.attachments || []
+        refs.reviewRounds.value = data.reviewRounds || []
+        refs.partyMeetings.value = data.partyMeetings || []
       }
       refs.students.value = sortStudentsByNo(refs.students.value)
       refs.alumni.value = sortStudentsByNo(refs.alumni.value)

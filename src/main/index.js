@@ -17,11 +17,13 @@ const { registerAppIpc } = require('./appIpc')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
+const { registerBackupArchiveIpc } = require('./backupArchive')
 const { registerClassArchiveIpc } = require('./classArchiveIpc')
 const { registerClassPackageIpc } = require('./cadre/classPackageIpc')
 const { prunePreUpdateBackups, createPreUpdateGuard } = require('./preUpdateBackup')
 const { registerReportIpc } = require('./reportIpc')
 const { registerDocsIpc } = require('./docsIpc')
+const { registerAttachmentsIpc } = require('./attachmentsIpc')
 const { registerPolicyIpc } = require('./policyIpc')
 const { registerCompIpc } = require('./compIpc')
 const { registerFeedsIpc } = require('./feeds/fetcher')
@@ -249,6 +251,15 @@ function registerIpc() {
     preUpdateBackup
   })
 
+  // 完整备份 ZIP：JSON + attachments/documents/旧附件目录。凭证同上。
+  registerBackupArchiveIpc({
+    ipcMain,
+    assertTrusted,
+    dialog,
+    getWindow: () => mainWindow,
+    userDataDir: () => app.getPath('userData')
+  })
+
   // 班级花名册档案包（2026-10）：只负责把渲染层组装好的条目打成 ZIP 并保存。
   // ZIP 实现复用 main/zip.js，不在渲染层再引一套。
   registerClassArchiveIpc({
@@ -332,6 +343,14 @@ function registerIpc() {
     ipcMain,
     assertTrusted,
     userDataDir: () => app.getPath('userData')
+  })
+
+  // 记录材料（v1）：按业务记录分目录；删除只移入 attachments-trash。
+  registerAttachmentsIpc({
+    ipcMain,
+    assertTrusted,
+    userDataDir: () => app.getPath('userData'),
+    dialog
   })
 
   // 政策文件库的附件（批次七 · 7A）。与资料库**刻意分目录**：

@@ -16,6 +16,9 @@
           <el-radio-button value="class">按班级</el-radio-button>
           <el-radio-button value="level">按评定等级</el-radio-button>
         </el-radio-group>
+        <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+          材料待补
+        </el-button>
       </template>
       <template #actions>
         <el-button size="small" @click="importOpen = true">
@@ -47,6 +50,9 @@
       <div class="sub-back">
         <el-button link @click="ui.drillIn = ''"><el-icon><ArrowLeft /></el-icon> 返回{{ ui.viewMode === 'class' ? '班级列表' : '等级列表' }}</el-button>
         <span class="sub-back__title">{{ drillTitle }}</span>
+        <el-button v-if="ui.viewMode === 'class'" size="small" @click="reviewRoundsOpen = true">
+          评议批次 {{ reviewRoundCount ? `(${reviewRoundCount})` : '' }}
+        </el-button>
       </div>
       <el-card shadow="hover">
         <template v-if="activeRecords.length">
@@ -99,8 +105,10 @@
             <div class="finance-tl-top">
               <span class="finance-tl-type">{{ r.type }} · {{ levelLabel(r) }}</span>
               <StatusBadge :label="r.status || '已认定'" :variant="r.status === '已认定' ? 'success' : 'info'" />
+              <AttachmentCountButton owner-type="finance" :owner-id="r.id" @open="openFinanceMaterials(r)" />
             </div>
             <div v-if="r.type === '贫困认定' && r.basis" class="finance-tl-line">认定依据：{{ r.basis }}</div>
+            <div v-if="r.roundId" class="finance-tl-line">评议：{{ roundLabel(store, r.roundId) || '已删除的评议批次' }}</div>
             <div v-if="r.amount" class="finance-tl-line">金额：¥{{ r.amount.toLocaleString() }}</div>
             <div v-if="r.reason" class="finance-tl-reason">{{ r.reason }}</div>
             <div v-if="r.notes" class="finance-tl-notes">{{ r.notes }}</div>
@@ -109,6 +117,20 @@
       </el-timeline>
       <EmptyState v-else icon="Money" title="暂无资助记录" description="该学生还没有家庭困难相关记录" />
     </el-drawer>
+
+    <RecordMaterialsDrawer
+      v-model="materialsOpen"
+      :owner-type="materialsOwnerType"
+      :owner-id="materialsOwnerId"
+      :title="materialsTitle"
+      :meta="materialsMeta"
+    />
+    <ReviewRoundsDrawer
+      v-model="reviewRoundsOpen"
+      module="finance"
+      :class-name="ui.viewMode === 'class' ? ui.drillIn : ''"
+      :term="ui.filterTerm"
+    />
 
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
     <ImportDialog v-model="importOpen" collection="finance" />
@@ -132,6 +154,12 @@ import ClassGrid from '../components/class/ClassGrid.vue'
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
+import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { hasMissingMaterials } from '../utils/attachments/filter'
+import { roundLabel, roundsFor } from '../utils/reviewRounds'
+import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
@@ -168,8 +196,10 @@ const termOptions = computed(() => termOptionList({ extra: termsInUse('finance',
 const scopedFinance = computed(() => {
   let list = store.finance
   if (ui.filterTerm) list = list.filter(r => termOf(r) === ui.filterTerm)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'finance', r.id))
   return list
 })
+const onlyMissingMaterials = ref(false)
 
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {
   collection: 'finance',
@@ -179,9 +209,21 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   subject: '奖助记录',
   describe: (r) => [r.studentName, r.type].filter(Boolean).join(' · '),
   defaults: () => ({
-    studentName: '', type: '贫困认定', level: '', basis: '', amount: 0, date: today(), term: '', reason: '', status: '已认定', notes: ''
+    studentName: '', type: '贫困认定', level: '', basis: '', amount: 0, date: today(), term: '', reason: '', status: '已认定', notes: '', roundId: ''
   })
 })
+
+const financeRounds = computed(() => roundsFor(store, {
+  module: 'finance',
+  className: ui.viewMode === 'class' ? ui.drillIn : '',
+  term: ui.filterTerm
+}))
+const reviewRoundsOpen = ref(false)
+const reviewRoundCount = computed(() => roundsFor(store, {
+  module: 'finance',
+  className: ui.viewMode === 'class' ? ui.drillIn : '',
+  term: ui.filterTerm
+}).length)
 
 // level 的选项随 type 联动：贫困认定 → A等/B等/C等；助学金 → 国家励志/A/B/C 类助学金
 const formFields = [
@@ -193,6 +235,7 @@ const formFields = [
   { key: 'amount', label: '金额', type: 'number', min: 0, step: 100 },
   { key: 'date', label: '日期', type: 'date' },
   { key: 'term', label: '学期', type: 'select', options: () => termOptionList(), placeholder: '留空按日期自动推断' },
+  { key: 'roundId', label: '所属评议', type: 'select', options: () => financeRounds.value.map(r => ({ label: r.title, value: r.id })), placeholder: '选填：关联班级评议批次' },
   { key: 'reason', label: '原因', type: 'textarea', rows: 2 },
   { key: 'status', label: '状态', type: 'select', options: (form) => financeStatusOptions(form.type) },
   { key: 'notes', label: '备注', type: 'textarea', rows: 2 }
@@ -209,6 +252,7 @@ const tableColumns = [
   { key: 'termLabel', label: '学期', width: 150, formatter: termOf }
 ]
 const rowActions = [
+  { key: 'materials', label: '材料', handler: row => openFinanceMaterials(row) },
   { key: 'timeline', label: '时间线', handler: row => openTimeline(row.studentName) },
   { key: 'edit', label: '编辑', handler: row => openEdit(row) },
   { key: 'delete', label: '删除', type: 'danger', handler: row => confirmDelete(row) }
@@ -314,6 +358,22 @@ const timelineTitle = computed(() => {
   if (!s) return timelineStudent.value || '资助时间线'
   return `${s.name} · ${s.class} · ${s.gender === '女' ? '女' : '男'} 资助时间线`
 })
+
+const {
+  open: materialsOpen,
+  ownerType: materialsOwnerType,
+  ownerId: materialsOwnerId,
+  title: materialsTitle,
+  meta: materialsMeta,
+  openMaterials
+} = useMaterialsDrawer()
+
+function openFinanceMaterials(record) {
+  openMaterials('finance', record, [record.type, levelLabel(record)].filter(Boolean).join(' · '), [
+    `${record.date || '未填日期'} · ${termOf(record) || '未分学期'}`,
+    record.status || ''
+  ].filter(Boolean))
+}
 </script>
 
 <style scoped>

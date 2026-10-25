@@ -94,7 +94,7 @@ export function collectWorkData(store, range) {
   const topics = [...topicCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
 
   // ── 奖惩：荣誉人次 / 处分人次（记录日期在范围内的）
-  const honorInR = (s.honor || []).filter(inR)
+  const honorInR = (s.honor || []).filter(r => r && r.subjectType !== 'class').filter(inR)
   const disciplineInR = (s.discipline || []).filter(inR)
 
   // ── 班会 / 团日

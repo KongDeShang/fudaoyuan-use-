@@ -205,6 +205,7 @@ import StartupGate from './components/startup/StartupGate.vue'
 import { startUpdateWatch } from './utils/updaterClient'
 import { startNowTick, stopNowTick, today as todayTick } from './utils/nowTick'
 import { markBoot } from './utils/bootTiming'
+import { cleanupDeletedAttachments } from './utils/attachments/cleanup'
 import { useFeature, visibleByTier } from './features/useFeature'
 import { getMenus } from './domains/registry'
 import { menuPathSet, navigationShortcutItems, recordNavigationVisit } from './utils/navigationPrefs'
@@ -212,7 +213,7 @@ import { recordPageNavigation } from './utils/navigationHistory'
 import { rememberScrollPosition, scrollPositionFor } from './utils/scrollMemory'
 import AsyncLayer from './components/AsyncLayer.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { autoBackupFlow, exportBackupFlow } from './utils/backupFlow'
+import { autoBackupFlow, exportArchiveFlow } from './utils/backupFlow'
 import { createFeedAutoCheck } from './utils/feeds/autoCheck'
 import { refreshNetState, startNetWatch, netEnabled, ensureNet } from './utils/netAccess'
 import { FAIL_ALERT_STREAK, failAdvice } from './utils/feeds/runCheck'
@@ -403,7 +404,7 @@ async function retryMigration() {
 
 /** 导出数据留底：复用设置页那条导出链路（含加密、落盘等待、失败提示） */
 function exportDataForSafety() {
-  return exportBackupFlow(store)
+  return exportArchiveFlow(store)
 }
 
 window.addEventListener('keydown', onGlobalKeydown)
@@ -558,6 +559,8 @@ onMounted(async () => {
   }
   // 数据可用时刻（J6）：dbReady 往往才是"看起来卡住"的那一段
   markBoot('dbReady')
+  // 记录材料 30 天清理：只处理已软删除到期的附件；不 await 启动。
+  void cleanupDeletedAttachments(store)
   checkStudentIdPrompt()
   rememberNavigationPath(route.path)
   try {

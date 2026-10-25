@@ -113,7 +113,7 @@ import PageHeader from '../components/common/PageHeader.vue'
 import NetPanel from '../components/settings/NetPanel.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
-import { exportBackupFlow, importBackupFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
+import { exportBackupFlow, importBackupFlow, exportArchiveFlow, importArchiveFlow, validateBackupFlow, autoBackupFlow, exportMigrationBackupFlow } from '../utils/backupFlow'
 import { listPreUpdateBackups, rollbackFromPreUpdate } from '../utils/preUpdateBackup'
 import { backupStateOf } from '../utils/backup'
 import { migrationBackupInfo, peekMigrationBackupInfo, clearMigrationBackup } from '../utils/migrationBackup'
@@ -189,8 +189,8 @@ const SETTINGS_SECTIONS = [
   { key: 'sec-reset', tab: 'support', title: '恢复出厂设置', kw: '重置 清空 删除 全部数据 恢复初始' },
   { key: 'action-check-update', tab: 'support', title: '检查软件更新', kw: '检查更新 新版本 升级', actionName: 'check-update' },
   { key: 'action-install-update', tab: 'support', title: '下载或安装更新', kw: '下载更新 安装更新 重启安装', actionName: 'update-primary' },
-  { key: 'action-backup', tab: 'data', title: '备份到文件', kw: '备份 导出 换机 存档', actionName: 'backup-export' },
-  { key: 'action-restore', tab: 'data', title: '从文件恢复', kw: '恢复 导入 备份文件', actionName: 'backup-import' },
+  { key: 'action-backup', tab: 'data', title: '完整备份', kw: '备份 导出 换机 存档', actionName: 'backup-export' },
+  { key: 'action-restore', tab: 'data', title: '从完整备份恢复', kw: '恢复 导入 备份文件', actionName: 'backup-import' },
   { key: 'action-open-data-dir', tab: 'data', title: '打开数据目录', kw: '打开文件夹 数据目录 存储位置', actionName: 'open-data-dir' },
   { key: 'action-storage-details', tab: 'data', title: '查看数据明细', kw: '清空缓存 清理缓存 存储明细 临时文件 诊断', actionName: 'open-storage' },
   { key: 'action-open-lock', tab: 'security', title: '管理界面锁 / 修改 PIN', kw: '修改 PIN 关闭界面锁 找回码 安全', actionName: 'open-lock' },
@@ -249,7 +249,7 @@ function runSearchAction(name) {
   if (name === 'check-update') return checkUpdateNow()
   if (name === 'update-primary') return runUpdatePrimary()
   if (name === 'backup-export') return exportData()
-  if (name === 'backup-import') return importData()
+  if (name === 'backup-import') return importArchiveData()
   if (name === 'open-data-dir') return openDataDir()
   if (name === 'open-storage') return dispatchSettingsAction('open-storage')
   if (name === 'open-lock') return dispatchSettingsAction('open-lock')
@@ -1003,7 +1003,7 @@ refreshLockState()
 // 导出/导入流程统一在 utils/backupFlow.js（含加密、口令、落盘等待），
 // 此前本页与备份页各写一份，正是"字段集不一致 + 导入不落盘"两个缺陷的来源。
 function exportData() {
-  return exportBackupFlow(store)
+  return exportArchiveFlow(store)
 }
 
 function exportEncryptedData() {
@@ -1012,6 +1012,14 @@ function exportEncryptedData() {
 
 function importData() {
   return importBackupFlow(store)
+}
+
+function exportArchiveData() {
+  return exportData()
+}
+
+function importArchiveData() {
+  return importArchiveFlow(store)
 }
 
 function validateBackup() {
@@ -1109,7 +1117,7 @@ const backupState = computed(() => {
     // 指向的按钮得是**卡面上真看得见**的那一个：批次六把原先那排平铺的按钮收进
     // 「详情与更多操作」之后，这句话还在说"点上面的「立即备份一次」"—— 那个按钮
     // 已经折起来了，人照着点只会找不到（截图复查抓到的）。
-    return { tone: 'idle', text: '上次自动备份：还没备份过 —— 距上次成功超过 7 天会自动备份；想现在留一份，点上面的「备份到文件」' }
+    return { tone: 'idle', text: '上次自动备份：还没备份过 —— 距上次成功超过 7 天会自动备份；想现在留一份，点上面的「完整备份（含全部数据）」' }
   }
   return { tone: 'ok', text: `上次自动备份：${relativeTime(s.lastBackupAt)} ✅` }
 })
@@ -1478,6 +1486,8 @@ const dataPaneCtx = reactive({
   demoMode,
   exportData,
   importData,
+  exportArchiveData,
+  importArchiveData,
   validateBackup,
   togglePreUpdate,
   loadPreUpdateBackups,
@@ -1522,6 +1532,9 @@ const aboutPaneCtx = reactive({
   licenseActivating,
   submitLicense,
   exportData,
+  importData,
+  exportArchiveData,
+  importArchiveData,
   factoryReset,
   updateS,
   updateStatusType,

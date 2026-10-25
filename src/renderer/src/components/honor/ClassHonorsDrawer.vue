@@ -1,0 +1,267 @@
+<template>
+  <el-drawer
+    :model-value="modelValue"
+    title="班级荣誉"
+    size="min(760px, 94vw)"
+    append-to-body
+    @update:model-value="$emit('update:modelValue', $event)"
+  >
+    <div class="ch">
+      <div class="ch-top">
+        <div>
+          <div class="ch-title">班级集体荣誉</div>
+          <div class="ch-sub">优秀班集体、先进班级等按班级登记；材料挂在班级荣誉本身，不复制到学生个人。</div>
+        </div>
+        <el-button type="primary" size="small" @click="startCreate">新增班级荣誉</el-button>
+      </div>
+
+      <div v-if="!items.length && !editingId && !isNew" class="ch-empty">
+        <el-icon><Trophy /></el-icon>
+        <span>还没有班级荣誉记录。</span>
+      </div>
+      <div v-else class="ch-layout">
+        <div class="ch-list">
+          <button
+            v-for="r in items"
+            :key="r.id"
+            type="button"
+            class="ch-card"
+            :class="{ 'is-active': r.id === editingId }"
+            @click="openEdit(r)"
+          >
+            <span class="ch-card__class">{{ r.className || '未填班级' }}</span>
+            <span class="ch-card__title">{{ r.title || r.type || '班级荣誉' }}</span>
+            <span class="ch-card__meta">{{ r.date || '未填日期' }} · {{ r.level || r.type || '未定级别' }}</span>
+            <span class="ch-card__meta">材料 {{ statsOf(r.id).count }}<template v-if="statsOf(r.id).missing.length"> · 缺 {{ statsOf(r.id).missing.map(x => x.label).join('、') }}</template></span>
+          </button>
+        </div>
+
+        <div v-if="isNew || editingId" class="ch-form">
+          <div class="ch-form__head">
+            <strong>{{ isNew ? '新增班级荣誉' : '编辑班级荣誉' }}</strong>
+            <div class="ch-head-actions">
+              <el-button v-if="!isNew" link size="small" @click="exportHonor">导出荣誉包</el-button>
+              <el-button v-if="!isNew" link size="small" type="danger" @click="removeHonor">删除荣誉</el-button>
+            </div>
+          </div>
+          <el-form label-width="82px" label-position="right">
+            <el-form-item label="班级">
+              <el-select v-model="form.className" filterable allow-create default-first-option style="width: 100%" placeholder="选择或输入班级">
+                <el-option v-for="c in classOptions" :key="c" :label="c" :value="c" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="荣誉类型">
+              <el-select v-model="form.type" style="width: 100%">
+                <el-option v-for="t in CLASS_HONOR_TYPES" :key="t" :label="t" :value="t" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="荣誉名称">
+              <el-input v-model="form.title" placeholder="如：2026 年优秀班集体" />
+            </el-form-item>
+            <el-form-item label="级别">
+              <el-select v-model="form.level" style="width: 100%">
+                <el-option v-for="l in LEVELS" :key="l" :label="l" :value="l" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="日期">
+              <el-date-picker v-model="form.date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+            </el-form-item>
+            <el-form-item label="学期">
+              <el-input v-model="form.term" placeholder="如：2026秋，可留空" />
+            </el-form-item>
+            <el-form-item label="颁发单位">
+              <el-input v-model="form.issuer" placeholder="颁发单位" />
+            </el-form-item>
+            <el-form-item label="备注">
+              <el-input v-model="form.notes" type="textarea" :rows="2" />
+            </el-form-item>
+          </el-form>
+          <div class="ch-actions">
+            <el-button size="small" @click="cancelEdit">取消</el-button>
+            <el-button size="small" type="primary" @click="saveHonor">保存</el-button>
+          </div>
+          <template v-if="editingId">
+            <el-divider content-position="left">班级荣誉材料</el-divider>
+            <AttachmentPanel owner-type="honor" :owner-id="editingId" compact />
+          </template>
+        </div>
+      </div>
+    </div>
+  </el-drawer>
+</template>
+
+<script setup>
+import { computed, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Trophy } from '@element-plus/icons-vue'
+import { useAppStore } from '../../stores/appStore'
+import { today, uid } from '../../utils/dates'
+import { logChangeTo } from '../../utils/operationLog'
+import { confirmDanger } from '../../utils/confirmDanger'
+import { missingCategories } from '../../utils/attachments/policy'
+import { packageEntriesForOwners, exportMaterialsPackage } from '../../utils/materialsPackage'
+import AttachmentPanel from '../attachments/AttachmentPanel.vue'
+
+defineProps({ modelValue: { type: Boolean, default: false } })
+defineEmits(['update:modelValue'])
+
+const CLASS_HONOR_TYPES = ['优秀班集体', '先进班级', '文明班级', '优良学风班', '其他']
+const LEVELS = ['校级', '院级', '市级', '省级', '国家级', '其他']
+const store = useAppStore()
+const isNew = ref(false)
+const editingId = ref('')
+const form = reactive(emptyForm())
+
+function emptyForm() {
+  return {
+    className: '',
+    type: '优秀班集体',
+    title: '',
+    level: '校级',
+    date: today(),
+    term: '',
+    issuer: '',
+    notes: ''
+  }
+}
+
+const items = computed(() => (Array.isArray(store.honor) ? store.honor : [])
+  .filter(r => r && r.subjectType === 'class')
+  .slice()
+  .sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))))
+const classOptions = computed(() => (Array.isArray(store.classList) ? store.classList : []).filter(Boolean))
+
+function statsOf(id) {
+  const list = (Array.isArray(store.attachments) ? store.attachments : [])
+    .filter(a => a && a.ownerType === 'honor' && a.ownerId === id && !a.deletedAt)
+  return { count: list.length, missing: missingCategories('honor', list) }
+}
+
+function startCreate() {
+  editingId.value = ''
+  isNew.value = true
+  Object.assign(form, emptyForm())
+}
+
+function openEdit(record) {
+  editingId.value = record.id
+  isNew.value = false
+  Object.assign(form, {
+    className: record.className || '',
+    type: record.type || '优秀班集体',
+    title: record.title || '',
+    level: record.level || '校级',
+    date: record.date || today(),
+    term: record.term || '',
+    issuer: record.issuer || '',
+    notes: record.notes || ''
+  })
+}
+
+function cancelEdit() {
+  editingId.value = ''
+  isNew.value = false
+  Object.assign(form, emptyForm())
+}
+
+function saveHonor() {
+  if (!String(form.className || '').trim()) {
+    ElMessage.warning('先选一个班级')
+    return
+  }
+  if (!String(form.title || '').trim()) {
+    ElMessage.warning('先填荣誉名称')
+    return
+  }
+  const payload = {
+    subjectType: 'class',
+    className: String(form.className).trim(),
+    type: form.type || '优秀班集体',
+    title: String(form.title).trim(),
+    level: form.level || '校级',
+    date: form.date || today(),
+    term: String(form.term || '').trim(),
+    issuer: String(form.issuer || '').trim(),
+    notes: String(form.notes || ''),
+    updatedAt: new Date().toISOString()
+  }
+  if (!editingId.value) {
+    const record = { id: uid('honor'), createdAt: new Date().toISOString(), ...payload }
+    store.honor.push(record)
+    editingId.value = record.id
+    isNew.value = false
+    store.markDirty('honor')
+    logChangeTo(store, { collection: 'honor', action: '添加', after: record, detail: `新增班级荣誉：${record.className} ${record.title}` })
+    ElMessage.success('班级荣誉已创建，可以继续添加材料')
+    return
+  }
+  const current = store.honor.find(r => r && r.id === editingId.value)
+  if (!current) return
+  const before = { ...current }
+  Object.assign(current, payload)
+  store.markDirty('honor')
+  logChangeTo(store, { collection: 'honor', action: '编辑', before, after: { ...current }, detail: `编辑班级荣誉：${current.className} ${current.title}` })
+  ElMessage.success('班级荣誉已保存')
+}
+
+async function removeHonor() {
+  const current = store.honor.find(r => r && r.id === editingId.value)
+  if (!current) return
+  if (!await confirmDanger(`将删除「${current.className} · ${current.title}」。材料会进入当前记录回收站。`, '确认删除班级荣誉')) return
+  for (const att of Array.isArray(store.attachments) ? store.attachments : []) {
+    if (att.ownerType === 'honor' && att.ownerId === current.id && !att.deletedAt) {
+      att.deletedAt = new Date().toISOString()
+    }
+  }
+  const idx = store.honor.findIndex(r => r && r.id === current.id)
+  if (idx >= 0) store.honor.splice(idx, 1)
+  store.markDirty('honor')
+  store.markDirty('attachments')
+  logChangeTo(store, { collection: 'honor', action: '删除', before: current, detail: `删除班级荣誉：${current.className} ${current.title}` })
+  cancelEdit()
+  ElMessage.success('班级荣誉已删除')
+}
+
+async function exportHonor() {
+  const current = store.honor.find(r => r && r.id === editingId.value)
+  if (!current) return
+  await exportMaterialsPackage({
+    fileName: `${current.className || '班级'} ${current.title || '班级荣誉'}-荣誉包.zip`,
+    entries: packageEntriesForOwners(store, [{ ownerType: 'honor', ownerId: current.id }]),
+    summary: {
+      type: 'classHonor',
+      className: current.className,
+      title: current.title,
+      honorType: current.type,
+      level: current.level,
+      date: current.date,
+      term: current.term,
+      issuer: current.issuer,
+      notes: current.notes || ''
+    }
+  })
+}
+</script>
+
+<style scoped>
+.ch { display: flex; flex-direction: column; gap: 14px; }
+.ch-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ch-title { font-size: 14px; font-weight: 700; color: var(--text-1); }
+.ch-sub { margin-top: 4px; font-size: 12px; color: var(--text-3); }
+.ch-empty { display: flex; align-items: center; gap: 8px; padding: 20px 0; color: var(--text-3); font-size: 13px; }
+.ch-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+.ch-list { display: flex; flex-direction: column; gap: 8px; }
+.ch-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); background: var(--card); cursor: pointer; }
+.ch-card.is-active { border-color: var(--accent); background: var(--accent-soft, rgba(79,124,255,.08)); }
+.ch-card__class { font-size: 11px; color: var(--accent); }
+.ch-card__title { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.ch-card__meta { font-size: 11px; color: var(--text-3); }
+.ch-form { min-width: 0; }
+.ch-form__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.ch-head-actions { display: flex; align-items: center; gap: 4px; }
+.ch-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 700px) {
+  .ch-layout { grid-template-columns: 1fr; }
+  .ch-list { max-height: 180px; overflow: auto; }
+}
+</style>

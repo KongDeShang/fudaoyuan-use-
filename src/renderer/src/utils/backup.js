@@ -23,6 +23,7 @@
 
 import { exportPhotoBucket } from './photoStore'
 import { bootstrapCourses } from './courseMigration'
+import { collectLocalPreferences, applyLocalPreferences } from './localPreferences'
 
 export const BACKUP_VERSION = '1.0.0'
 
@@ -39,8 +40,11 @@ export const BACKUP_VERSION = '1.0.0'
  *          （见 SCHEMA_MIGRATIONS[2]）。
  * v3 → v4：新增 courses 课程主数据，并从旧成绩/课表生成课程、回填成绩关联。
  * v4 → v5：新增 syncState 独立变更流水与 outbox；旧库补空结构，不改业务数据。
+ * v5 → v6：新增 attachments 记录材料元数据（文件二进制在 userData/attachments）。
+ * v6 → v7：新增 reviewRounds 班级评议批次与 partyMeetings 党团会议事件。
+ * v7 → v8：荣誉记录区分个人/班级，旧荣誉补 subjectType=personal。
  */
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 8
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -60,7 +64,8 @@ export const COLLECTION_LABELS = {
   feedSources: '信息采集源', feedItems: '采集到的新条目', logs: '操作日志', conversations: 'AI 对话记录',
   drafts: 'AI 写入草稿', workSummaries: '工作总结',
   settings: '系统设置', custom: '自定义字段', seatPlan: '座位表',
-  syncState: '本机变更流水', photos: '学生照片'
+  syncState: '本机变更流水', attachments: '记录材料',
+  reviewRounds: '班级评议批次', partyMeetings: '党团会议记录', photos: '学生照片'
 }
 
 /** 取中文名，表里没有就退回键名 */
@@ -75,7 +80,7 @@ export const BACKUP_COLLECTIONS = [
   'party', 'org', 'focus', 'psych', 'meeting', 'safety', 'comp_works', 'alumni',
   'tasks', 'talks', 'node',
   'graduate', 'policy', 'feedSources', 'feedItems',
-  'logs', 'conversations', 'drafts', 'workSummaries'
+  'logs', 'conversations', 'drafts', 'workSummaries', 'attachments', 'reviewRounds', 'partyMeetings'
 ]
 
 /** 对象型字段 */
@@ -196,6 +201,9 @@ export function buildBackupPayload(store) {
   // 不带上它，导出的备份换台机器就只剩一堆没有头像的档案，而导入报告也不会提
   // （评审 0.3）。代价是备份会变大（每张约 15~25KB），这是「不丢照片」的必要成本。
   payload.photos = exportPhotoBucket()
+  // 主题、AI 回答长度、侧栏折叠、表格列宽、筛选预设、编辑器模板、草稿等
+  // 纯 localStorage 偏好也属于“换机带走”的一部分。
+  payload.localPreferences = collectLocalPreferences()
   return JSON.parse(JSON.stringify(payload))
 }
 
@@ -244,6 +252,31 @@ export const SCHEMA_MIGRATIONS = {
     const next = { ...data }
     if (!next.syncState || typeof next.syncState !== 'object' || Array.isArray(next.syncState)) {
       next.syncState = { schemaVersion: 1, changes: [], outbox: [], batches: [] }
+    }
+    return next
+  },
+  5: (data) => {
+    // v6：记录材料元数据。旧库没有这个集合；只补空数组，不替用户造数据。
+    // 文件二进制在 userData/attachments，由完整备份 ZIP 负责；JSON 备份只带元数据。
+    const next = { ...data }
+    if (!Array.isArray(next.attachments)) next.attachments = []
+    return next
+  },
+  6: (data) => {
+    // v7：班级评议批次与党团会议事件。旧库只补空数组。
+    const next = { ...data }
+    if (!Array.isArray(next.reviewRounds)) next.reviewRounds = []
+    if (!Array.isArray(next.partyMeetings)) next.partyMeetings = []
+    return next
+  },
+  7: (data) => {
+    // v8：旧荣誉没有 subjectType，按个人荣誉处理；班级荣誉由 v3 UI 写入。
+    const next = { ...data }
+    if (Array.isArray(next.honor)) {
+      next.honor = next.honor.map(r => {
+        if (!r || typeof r !== 'object' || r.subjectType) return r
+        return { ...r, subjectType: 'personal' }
+      })
     }
     return next
   }
@@ -369,5 +402,7 @@ export async function applyBackup(store, data) {
 
   const { stats } = analyzeBackup(migration.data)
   await store.restoreFromSnapshot(migration.data)
+  // 界面偏好不在 store 里，必须单独写回；旧备份没有这一段就不动现有偏好。
+  applyLocalPreferences(migration.data.localPreferences)
   return { ok: true, stats, migration }
 }

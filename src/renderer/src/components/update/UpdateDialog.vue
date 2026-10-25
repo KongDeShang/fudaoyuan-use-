@@ -193,7 +193,7 @@ async function restartNow() {
       if (r.reason === 'backup-failed') {
         ElMessage.error({
           message: `更新前备份没有成功，已取消安装：${r.error}。` +
-            '可以再点一次「重启安装」，或先在「设置 → 数据与备份」里点「备份到文件」手动留一份。',
+            '可以再点一次「重启安装」，或先在「设置 → 安全与数据」里点「完整备份（含全部数据）」手动留一份。',
           duration: 8000
         })
       } else {

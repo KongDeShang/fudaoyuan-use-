@@ -7,6 +7,13 @@
 <template>
   <div class="party-view">
     <PageHeader title="党团发展" />
+    <div class="party-section-switch">
+      <el-radio-group v-model="pageSection" size="small">
+        <el-radio-button value="records">发展记录</el-radio-button>
+        <el-radio-button value="meetings">会议记录</el-radio-button>
+      </el-radio-group>
+    </div>
+    <template v-if="pageSection === 'records'">
     <ListToolbar>
       <template #filters>
           <el-select v-if="activeKind === '党员发展'" v-model="filterClass" placeholder="班级" aria-label="班级" clearable size="small" style="width: 130px">
@@ -15,6 +22,9 @@
           <el-select v-model="filterStage" placeholder="阶段" aria-label="阶段" clearable size="small" style="width: 140px">
                     <el-option v-for="s in stages" :key="s" :label="s" :value="s" />
                   </el-select>
+          <el-button size="small" :type="onlyMissingMaterials ? 'primary' : ''" plain @click="onlyMissingMaterials = !onlyMissingMaterials">
+            材料待补
+          </el-button>
       </template>
       <template #actions>
           <el-button type="primary" @click="openAdd">
@@ -66,6 +76,7 @@
           </div>
           <StatusBadge :label="record.stage" :variant="stageVariant(record.stage)" />
           <div class="party-item__actions" @click.stop>
+            <AttachmentCountButton owner-type="party" :owner-id="record.id" hide-when-empty @open="openPartyMaterials(record)" />
             <el-button link size="small" @click="openEdit(record)">编辑</el-button>
             <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
           </div>
@@ -135,6 +146,7 @@
                      这个抽屉里看得到 —— 所以抽屉里必须能改能删，否则录错了日期
                      或选错了阶段就永远改不掉：页面上找不到那一条。 -->
                 <div class="honor-tl-actions">
+                  <AttachmentCountButton owner-type="party" :owner-id="r.id" @open="openPartyMaterials(r)" />
                   <el-button link size="small" @click="openEdit(r)">编辑</el-button>
                   <el-button link size="small" type="danger" @click="confirmDelete(r)">删除</el-button>
                 </div>
@@ -147,6 +159,16 @@
       </div>
       <EmptyState v-else icon="Flag" title="暂无阶段记录" description="该学生还没有发展记录" />
     </el-drawer>
+
+    <RecordMaterialsDrawer
+      v-model="materialsOpen"
+      :owner-type="materialsOwnerType"
+      :owner-id="materialsOwnerId"
+      :title="materialsTitle"
+      :meta="materialsMeta"
+    />
+    </template>
+    <PartyMeetingsPanel v-else />
   </div>
 </template>
 
@@ -163,6 +185,11 @@ import { PARTY_KINDS, PARTY_STAGES, LEAGUE_STAGES } from '../utils/constants/sta
 import AvatarChip from '../components/input/AvatarChip.vue'
 import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
+import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
+import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
+import { hasMissingMaterials } from '../utils/attachments/filter'
+import PartyMeetingsPanel from '../components/party/PartyMeetingsPanel.vue'
 import PageHeader from '../components/common/PageHeader.vue'
 import ListToolbar from '../components/common/ListToolbar.vue'
 import BatchBar from '../components/batch/BatchBar.vue'
@@ -179,6 +206,7 @@ const filterStage = ref('')
 // 抽屉（recordEditorFields）与演示数据（demo.js）用的是同一份，
 // 页面上那个阶段筛选条也按它做"进行到第几阶段"的判断。
 const activeKind = ref('党员发展')
+const pageSection = ref('records')
 const stages = computed(() => (activeKind.value === '团员发展' ? LEAGUE_STAGES : PARTY_STAGES))
 
 // 切换 tab 时清空阶段筛选，新记录默认属于当前 tab 类别
@@ -226,6 +254,7 @@ const filteredRecords = computed(() => {
   let list = latestList.value
   if (filterStage.value) list = list.filter(r => r.stage === filterStage.value)
   if (filterClass.value) list = list.filter(r => store.classOf(r.studentName) === filterClass.value)
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'party', r.id))
   /**
    * ⚠️ **先复制再排序**（审计 U4）。
    *
@@ -282,8 +311,11 @@ const leagueGroups = computed(() => {
 })
 const leagueRecords = computed(() => {
   const g = leagueClassGroups.value.find(x => x.className === leagueDrillIn.value)
-  return [...(g?.records || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  let list = g?.records || []
+  if (onlyMissingMaterials.value) list = list.filter(r => hasMissingMaterials(store, 'party', r.id))
+  return [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)))
 })
+const onlyMissingMaterials = ref(false)
 
 /**
  * 卡片的入参：大数字是**班级人数**（花名册口径，与另外七页一致），
@@ -316,6 +348,22 @@ function openTimeline(name) {
   timelineOpen.value = true
 }
 
+const {
+  open: materialsOpen,
+  ownerType: materialsOwnerType,
+  ownerId: materialsOwnerId,
+  title: materialsTitle,
+  meta: materialsMeta,
+  openMaterials
+} = useMaterialsDrawer()
+
+function openPartyMaterials(record) {
+  openMaterials('party', record, [record.stage, record.kind].filter(Boolean).join(' · '), [
+    record.date || '',
+    record.note || ''
+  ].filter(Boolean))
+}
+
 const currentStageIdx = computed(() => {
   if (!allLatest.value.length) return -1
   const latest = allLatest.value[0]
@@ -332,6 +380,7 @@ function stageVariant(s) {
 
 <style scoped>
 .party-view { max-width: 1200px; margin: 0 auto; }
+.party-section-switch { margin-bottom: 12px; }
 .party-tabs { margin-bottom: 4px; }
 .party-pipeline {
   display: flex; gap: 0; margin-bottom: 20px; position: relative;

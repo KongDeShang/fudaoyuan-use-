@@ -22,7 +22,6 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 
 const require = createRequire(import.meta.url)
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -114,7 +113,7 @@ async function launch (phase, dir, extraEnv, target = {}) {
   // 报错却像「Electron 没装好」（Cannot read properties of undefined (reading 'isPackaged')）。
   // 这个变量在外层环境里根本看不见，只有把它删掉才拿得到真正的 Electron 运行时。
   delete env.ELECTRON_RUN_AS_NODE
-  const child = spawn(target.exe || electronPath, target.args || [root, '--user-data-dir=' + dir], {
+  const child = spawn(target.exe || electronPath, target.args || [root, '--user-data-dir=' + dir, '--no-sandbox'], {
     env,
     stdio: ['ignore', 'pipe', 'pipe']
   })
@@ -144,7 +143,8 @@ async function launch (phase, dir, extraEnv, target = {}) {
   return { report, out }
 }
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'edu-smoke-'))
+// 当前 Windows 受限环境禁止 Electron 子进程写系统临时目录；放到工作区并由结尾清理。
+const dir = fs.mkdtempSync(path.join(root, '.smoke-'))
 const marker = 'smoke-' + Date.now()
 let failed = 0
 console.log('冒烟目录：' + dir)

@@ -15,11 +15,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('../src/renderer/src/utils/ebridge.js', () => ({
   // 都必须是 vi.fn：返回普通箭头函数就没法 mockReturnValue / 断言调用参数
   isElectron: vi.fn(() => true),
-  autoExportBackupNative: vi.fn()
+  autoExportBackupArchiveNative: vi.fn()
 }))
 
 const { autoBackupFlow } = await import('../src/renderer/src/utils/backupFlow.js')
-const { isElectron, autoExportBackupNative } = await import('../src/renderer/src/utils/ebridge.js')
+const { isElectron, autoExportBackupArchiveNative } = await import('../src/renderer/src/utils/ebridge.js')
 const { backupStateOf } = await import('../src/renderer/src/utils/backup.js')
 
 /**
@@ -44,20 +44,20 @@ describe('autoBackupFlow', () => {
   })
 
   it('把 settings.backupDir 传给主进程（F1）', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/最新备份.json', dir: 'D:/bak' })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: true, path: 'D:/bak/最新备份.json', dir: 'D:/bak' })
     const store = fakeStore({ backupDir: 'D:/bak' })
     await autoBackupFlow(store)
-    expect(autoExportBackupNative).toHaveBeenCalledWith(expect.anything(), { dir: 'D:/bak' })
+    expect(autoExportBackupArchiveNative).toHaveBeenCalledWith(expect.anything(), { dir: 'D:/bak' })
   })
 
   it('没设目录时传空串（主进程据此用默认 userData/backups）', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: true })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: true })
     await autoBackupFlow(fakeStore({}))
-    expect(autoExportBackupNative).toHaveBeenCalledWith(expect.anything(), { dir: '' })
+    expect(autoExportBackupArchiveNative).toHaveBeenCalledWith(expect.anything(), { dir: '' })
   })
 
   it('失败时把原因写进 settings 并标脏（F5）', async () => {
-    autoExportBackupNative.mockResolvedValue({
+    autoExportBackupArchiveNative.mockResolvedValue({
       ok: false, dir: 'E:\\', error: '没有权限写入「E:\\」'
     })
     const store = fakeStore({ backupDir: 'E:\\' })
@@ -72,7 +72,7 @@ describe('autoBackupFlow', () => {
   })
 
   it('失败但主进程没给原因：兜个"未知原因"，不能写进去一个空字符串', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: false })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: false })
     const store = fakeStore({})
     const r = await autoBackupFlow(store)
     expect(r.error).toBe('未知原因')
@@ -80,7 +80,7 @@ describe('autoBackupFlow', () => {
   })
 
   it('用户取消不算失败，不写失败痕迹', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: false, canceled: true })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: false, canceled: true })
     const store = fakeStore({})
     const r = await autoBackupFlow(store)
     expect(r.canceled).toBe(true)
@@ -89,7 +89,7 @@ describe('autoBackupFlow', () => {
   })
 
   it('一次成功之后，之前的失败痕迹被清掉（且不再判为失败）', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json', dir: 'D:/bak' })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json', dir: 'D:/bak' })
     const store = fakeStore({
       backupDir: 'D:/bak',
       lastBackupError: '磁盘空间不足，写不进「D:/bak」',
@@ -104,7 +104,7 @@ describe('autoBackupFlow', () => {
   })
 
   it('成功时同样记 lastBackupAt（首页「备份状态」读的就是它）', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
     const store = fakeStore({})
     const r = await autoBackupFlow(store)
     expect(r.ok).toBe(true)
@@ -121,7 +121,7 @@ describe('autoBackupFlow', () => {
    * 于是"自动备份从第一天起就没成功过"，而界面上一切正常。
    */
   it('IPC 抛异常（克隆失败）时：就地收口成失败记录，不冒出去', async () => {
-    autoExportBackupNative.mockRejectedValue(
+    autoExportBackupArchiveNative.mockRejectedValue(
       new Error('An object could not be cloned.')
     )
     const store = fakeStore({ backupDir: 'D:/bak' })
@@ -134,7 +134,7 @@ describe('autoBackupFlow', () => {
   })
 
   it('IPC 抛的是别的异常时，原样把 message 记下来（不吞成"未知原因"）', async () => {
-    autoExportBackupNative.mockRejectedValue(new Error('No handler registered for x'))
+    autoExportBackupArchiveNative.mockRejectedValue(new Error('No handler registered for x'))
     const r = await autoBackupFlow(fakeStore({}))
     expect(r.error).toBe('No handler registered for x')
   })
@@ -153,19 +153,19 @@ describe('autoBackupFlow', () => {
    * 与之配套的另一半在 App.vue：skipped 不当失败报，也**不算备份成功**。
    */
   it('空库不写（否则会覆盖掉「最新备份.json」里唯一的那份真数据）', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/最新备份.json' })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: true, path: 'D:/bak/最新备份.json' })
     const store = fakeStore({}, { students: [] })
     const r = await autoBackupFlow(store)
 
     expect(r).toMatchObject({ ok: false, skipped: true, reason: 'empty' })
-    expect(autoExportBackupNative).not.toHaveBeenCalled()   // 一个字节都没写
+    expect(autoExportBackupArchiveNative).not.toHaveBeenCalled()   // 一个字节都没写
     expect(store.settings.lastBackupAt).toBeUndefined()      // 也不算"备份过"
     expect(store.settings.lastBackupFailedAt).toBeUndefined() // 更不是"失败"
     expect(backupStateOf(store.settings).failing).toBe(false)
   })
 
   it('但"只看日志、AI 对话"不算有数据 —— 它们不是用户录进去的东西', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
     const store = fakeStore({}, { students: [] })
     store.logs = [{ id: 'l1' }]
     store.conversations = [{ id: 'c1' }]
@@ -174,11 +174,11 @@ describe('autoBackupFlow', () => {
   })
 
   it('只要有一条真数据就照常备份（守卫不能宽到把正常备份也挡掉）', async () => {
-    autoExportBackupNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
+    autoExportBackupArchiveNative.mockResolvedValue({ ok: true, path: 'D:/bak/x.json' })
     const store = fakeStore({}, { students: [] })
     store.talks = [{ id: 't1' }]
     const r = await autoBackupFlow(store)
     expect(r.ok).toBe(true)
-    expect(autoExportBackupNative).toHaveBeenCalledTimes(1)
+    expect(autoExportBackupArchiveNative).toHaveBeenCalledTimes(1)
   })
 })

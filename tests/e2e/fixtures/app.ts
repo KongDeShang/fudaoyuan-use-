@@ -1,7 +1,6 @@
 import { _electron as electron } from 'playwright'
 import type { ElectronApplication, Page } from 'playwright'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 // Playwright 把 TS 转成 CJS，不能用 import.meta；__dirname 稳定指向 tests/e2e/fixtures。
@@ -22,7 +21,9 @@ export interface AppContext {
  */
 export async function launchApp(options: { userData?: string, keepUserData?: boolean } = {}): Promise<AppContext> {
   const ownsUserData = !options.userData && !options.keepUserData
-  const userData = options.userData || mkdtempSync(join(tmpdir(), 'edu-workbench-e2e-'))
+  // 当前 Windows 受限环境禁止 Electron 子进程写系统临时目录；放在仓库工作区里，
+  // 由 ownsUserData 在 close 时清理。显式传入的 userData 仍按调用方路径使用。
+  const userData = options.userData || mkdtempSync(join(root, '.e2e-userdata-'))
   mkdirSync(userData, { recursive: true })
   writeFileSync(join(userData, 'lock.json'), JSON.stringify({ onboarded: true }))
 
@@ -31,7 +32,9 @@ export async function launchApp(options: { userData?: string, keepUserData?: boo
   delete env.ELECTRON_RUN_AS_NODE
 
   const app = await electron.launch({
-    args: ['.'],
+    // 当前 Windows 受限环境会让 Electron 的 Chromium 沙箱直接崩；
+    // 只影响 E2E 进程，打包产物仍保留默认沙箱。
+    args: ['.', '--no-sandbox'],
     cwd: root,
     env: {
       ...env,

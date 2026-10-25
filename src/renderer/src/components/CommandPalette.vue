@@ -122,7 +122,7 @@ import { getMenus } from '../domains/registry'
 import { useFeature, visibleByTier } from '../features/useFeature'
 import { flattenMenusByNavigationPreference, navigationRecentRoutes } from '../utils/navigationPrefs'
 import { pinyinMatch } from '../utils/pinyin'
-import { exportBackupFlow } from '../utils/backupFlow'
+import { exportArchiveFlow } from '../utils/backupFlow'
 import { clearDemoWorkspace, generateDemoWorkspace } from '../utils/demoWorkspaceFlow'
 import { useWorkspaceContext } from '../utils/workspaceContext'
 
@@ -214,7 +214,7 @@ async function clearDemo() {
 
 async function doExport() {
   close()
-  await exportBackupFlow(store)
+  await exportArchiveFlow(store)
 }
 
 // ===== 页面 =====
