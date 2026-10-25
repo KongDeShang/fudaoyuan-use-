@@ -1,30 +1,27 @@
 # 辅导员工作平台 v3.3.0 发布说明
 
 - 版本：3.3.0
-- 构建时间：2026/10/24 23:47:05
+- 构建时间：2026/10/25 15:19:03
 
 ## 安装包
-- 不含模型：edu-workbench-3.2.0-setup.exe（约 204MB）
+- 不含模型：edu-workbench-3.3.0-setup.exe（约 204MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
 
 ## 本次变更
-- 评优、竞赛获奖/成果、资助、党团阶段和主题班会记录可上传图片或文件材料，按分类展示并提示材料是否齐全
-- 新增班级评议批次：维护评议日期、小组成员、评议材料和关联学生记录，支持批量关联本班记录
-- 新增党团会议记录：支部委员会、党员大会、团支委会、团员大会和主题党日等会议可单独保存材料
-- 新增班级荣誉登记：优秀班集体、先进班级、文明班级等按班级保存，不混入学生个人荣誉
-- 学生档案可导出“一人一档材料包”，评议批次、班级荣誉和党团会议可导出对应材料包
-- 竞赛获奖与成果可导出 CSV，并附带队友备注
-- 完整备份改为一个 ZIP：包含全部业务数据、设置偏好、上传材料、报告导出和界面偏好；自动备份只保留最新一份完整包
-- 设置栏、侧栏动效、开机动画、空库恢复入口和 AI 历史恢复继续收口；升级后旧数据自动迁移到 schema v7
-- 不改变已有业务字段含义，旧备份仍可导入；材料包只导出当前附件，不包含数据库和设置
+- 新增班委端产品「本地班干部工作平台」：一个安装绑定一个班级，离线记录日常事务，并与辅导员端按统一格式交接
+- 班委端复用辅导员端的共享业务页面，数据只锁定当前班级；区分本机操作人与设备，退出班级前提示备份
+- 班委端可导出加密班级交接包（.ewclass），敏感模块单独加密；辅导员端可备份、预览、逐项批准并原子导入
+- 所有业务写入统一经过可审计的数据写入层：空修改不再留痕，失败写入保留原数据，写入历史与用户日志分离保存
+- 表格导入改为原子批次提交：先在副本预演，任一失败整批回滚，重放不会重复导入；导入前自动创建本机恢复点
+- 升级后旧数据自动迁移到 schema v8，旧备份仍可导入
 
 ## 更新源（GitHub Releases）
 把版本化安装包、blockmap、latest.yml、固定名安装包和 SHA256SUMS 五个资产一起上传到 KongDeShang/fudaoyuan-releases 的 Release：
 
 ```
-gh release create v3.2.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
-  release/edu-workbench-3.2.0-setup.exe release/latest.yml release/edu-workbench-3.2.0-setup.exe.blockmap \
+gh release create v3.3.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELEASE_NOTES.md \
+  release/edu-workbench-3.3.0-setup.exe release/latest.yml release/edu-workbench-3.3.0-setup.exe.blockmap \
   release/edu-workbench-setup.exe release/SHA256SUMS.txt
 ```
 
