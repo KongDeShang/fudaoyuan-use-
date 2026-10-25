@@ -19,7 +19,9 @@ describe('关键状态微交互', () => {
   })
 
   it('AI 新回答分段出现，并尊重 reduced-motion', () => {
-    const ai = read('src/renderer/src/components/ai/AiChatPanel.vue')
+    // 消息动画随模板抽到 AiMessageList：两边一起读，断言原样
+    const ai = read('src/renderer/src/components/ai/AiChatPanel.vue') +
+      read('src/renderer/src/components/ai/AiMessageList.vue')
     expect(ai).toContain('@keyframes ans-reveal')
     expect(ai).toContain('prefers-reduced-motion: reduce')
   })

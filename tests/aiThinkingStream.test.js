@@ -21,7 +21,9 @@ describe('思考流式接线', () => {
   const runtime = read('../src/renderer/src/ai/session/runtime.js')
   const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
   const rag = read('../src/renderer/src/utils/ai/rag.js')
-  const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+  // 忙态渲染在 AiMessageList 里：两边一起读，断言原样
+  const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue') +
+    read('../src/renderer/src/components/ai/AiMessageList.vue')
   const conv = read('../src/renderer/src/ai-core/conversation.js')
 
   it('chatSession 暴露 liveThinking，并在每轮开始时清空', () => {

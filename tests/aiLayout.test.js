@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs'
  */
 
 const PANEL = '../src/renderer/src/components/ai/AiChatPanel.vue'
+const LIST = '../src/renderer/src/components/ai/AiMessageList.vue'
 const VIEW = '../src/renderer/src/views/Ai.vue'
 const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8')
 
@@ -30,7 +31,8 @@ describe('AI 助手页：铺满内容区', () => {
 })
 
 describe('聊天面板：外框铺满，正文按阅读宽度收放', () => {
-  const src = read(PANEL)
+  // 消息气泡的限宽样式随模板抽到了 AiMessageList：两边一起读，守卫不变
+  const src = read(PANEL) + read(LIST)
 
   it('会话框架铺满内容区，不再用 920/880/820 固定限宽', () => {
     expect(src).toMatch(/\.chat-inner\s*\{[^}]*max-width:\s*none/)

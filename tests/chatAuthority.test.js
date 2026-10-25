@@ -19,8 +19,12 @@ import { readFileSync } from 'node:fs'
  */
 
 const PANEL = '../src/renderer/src/components/ai/AiChatPanel.vue'
+const LIST = '../src/renderer/src/components/ai/AiMessageList.vue'
+const WELCOME = '../src/renderer/src/components/ai/AiChatWelcome.vue'
 const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const PANEL_SRC = read(PANEL)
+const LIST_SRC = read(LIST)
+const WELCOME_SRC = read(WELCOME)
 
 /**
  * 模板部分（去掉 HTML 注释）：数"界面上画出来的字"，注释里提多少次都不算。
@@ -38,11 +42,15 @@ function templateOf (src) {
   return src.slice(open + '<template>'.length, close).replace(/<!--[\s\S]*?-->/g, '')
 }
 const TPL = templateOf(PANEL_SRC)
+const LIST_TPL = templateOf(LIST_SRC)
 
 describe('页面级说明已删除，只留必要工具', () => {
   it('不再显示“回答都由本机数据算出”整页说明', () => {
     expect(TPL).not.toContain('本机数据算出')
     expect(TPL).not.toContain('默认不联网、不上传')
+    // 消息气泡已抽到 AiMessageList：同样的两条不得出现在那里
+    expect(LIST_TPL).not.toContain('本机数据算出')
+    expect(LIST_TPL).not.toContain('默认不联网、不上传')
     expect(PANEL_SRC).not.toContain('chat-authority-note')
   })
 
@@ -61,10 +69,11 @@ describe('每条回答头上的徽标：一个都没少', () => {
     // 演进：最早"没徽标就不画" → 阶段 2 加了四态来源徽标、于是无条件常驻 →
     // 现在"像人一样说话"专项把来源徽标**整批撤掉**，这一行自然又回到条件渲染：
     // 唯一可能冒出来的是"已按档案纠正 N 处"（那条说的是用户的数据被改过，必须说）。
-    expect(PANEL_SRC).toContain('class="ans-bubble__meta"')
-    expect(PANEL_SRC).toContain('v-if="msg.corrected"')
-    expect(PANEL_SRC).toContain('v-else-if="msg.isEmpty"')
-    expect(PANEL_SRC).toContain('v-else-if="msg.isHelp && msg.tierGap"')
+    // 消息气泡已抽到 AiMessageList：这几行都在那个组件里
+    expect(LIST_SRC).toContain('class="ans-bubble__meta"')
+    expect(LIST_SRC).toContain('v-if="msg.corrected"')
+    expect(LIST_SRC).toContain('v-else-if="msg.isEmpty"')
+    expect(LIST_SRC).toContain('v-else-if="msg.isHelp && msg.tierGap"')
   })
 
   it('来源徽标已**整批撤掉**（本机规则引擎 / 模型查询 / 模型规划 / 本地模型思考 一个字都不该回来）', () => {
@@ -72,7 +81,8 @@ describe('每条回答头上的徽标：一个都没少', () => {
     // 想知道这段怎么来的 → 看思考过程面板。
     // 先去注释再查：这条注释**故意**列了这些词（写清撤的是什么），
     // 直接查源码会把注释里那几个词当成"又回来了"。
-    const codeOnly = PANEL_SRC.replace(/<!--[\s\S]*?-->/g, '').replace(/^[ \t]*\/\/.*$/gm, '')
+    // 消息区已抽到 AiMessageList：两个文件一起查，守卫不回退
+    const codeOnly = (PANEL_SRC + LIST_SRC).replace(/<!--[\s\S]*?-->/g, '').replace(/^[ \t]*\/\/.*$/gm, '')
     for (const word of ['本机规则引擎', '模型查询 · 算法核验', '模型规划 · 算法核验', '本地模型思考', '算法核验']) {
       expect(codeOnly, '又出现了工程字眼：' + word).not.toContain(word)
     }
@@ -83,10 +93,10 @@ describe('每条回答头上的徽标：一个都没少', () => {
 describe('答不上来时：只有淡字，没有档位/升级出口', () => {
   it('淡字挂的是 msg.tierGapNote —— **不是** msg.isHelp（那个 id 被三种 help 共用）', () => {
     const marker = 'v-if="msg.tierGapNote"'
-    expect(TPL).toContain(marker)
+    expect(LIST_TPL).toContain(marker)
     // 2026-10-20 起不再渲染"换更强的本地模型 / 看档位对比"出口。
     // 先剥注释再查：注释里故意写了这些词（写清撤掉的是什么）。
-    const code = TPL.replace(/<!--[\s\S]*?-->/g, '')
+    const code = LIST_TPL.replace(/<!--[\s\S]*?-->/g, '')
     expect(code).not.toContain('看档位对比')
     expect(code).not.toContain('goDownloadModel')
     expect(code).not.toContain('showTierDoc')
@@ -106,8 +116,9 @@ describe('答不上来时：只有淡字，没有档位/升级出口', () => {
   })
 
   it('noModel 的欢迎提示只留下载入口，不再强迫升级', () => {
-    const start = TPL.indexOf('chat-welcome__notice')
-    const block = TPL.slice(start, TPL.indexOf('</div>', start))
+    // 欢迎块连同这条提示已抽到 AiChatWelcome（面板里只剩对它的引用）
+    const start = WELCOME_SRC.indexOf('chat-welcome__notice')
+    const block = WELCOME_SRC.slice(start, WELCOME_SRC.indexOf('</div>', start))
     // 模型与联网已经迁到独立的「AI 与模型」设置分区。
     expect(block).toContain("query: { tab: 'ai', section: 'sec-models' }")
     expect(block).toContain('下载本地模型')
@@ -116,7 +127,7 @@ describe('答不上来时：只有淡字，没有档位/升级出口', () => {
   })
 
   it('不写「挡位」（错别字不该进用户可见文案）', () => {
-    expect(TPL.includes('挡位'), '模板里出现了「挡位」').toBe(false)
+    expect(TPL.includes('挡位') || LIST_TPL.includes('挡位'), '模板里出现了「挡位」').toBe(false)
   })
 })
 

@@ -53,7 +53,9 @@ describe('接线：话术移到气泡底部（源码级）', () => {
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
   const finalize = read('../src/renderer/src/ai/session/finalize.js')
   const conv = read('../src/renderer/src/ai-core/conversation.js')
-  const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+  // tierGapNote 淡字随消息模板抽到 AiMessageList：两边一起读，断言原样
+  const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue') +
+    read('../src/renderer/src/components/ai/AiMessageList.vue')
 
   it('正文不再拼接 gapLines，而是存进 tierGapNote', () => {
     expect(finalize).toContain('tierGapNote = gapLines.join')

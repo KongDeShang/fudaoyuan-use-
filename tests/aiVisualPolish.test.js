@@ -13,6 +13,9 @@ import { guardStyle } from '../src/renderer/src/utils/ai/styleGuard.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
+// 消息区模板与样式已抽到 AiMessageList：两边一起读，断言原样
+const chatSources = read('../src/renderer/src/components/ai/AiChatPanel.vue') +
+  read('../src/renderer/src/components/ai/AiMessageList.vue')
 
 describe('B6 用户气泡、磨砂与表达密度', () => {
   const memory = new Map()
@@ -32,7 +35,7 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
       expect(tokens).toContain(name)
       expect(tokens.split(name).length - 1).toBeGreaterThanOrEqual(2)
     }
-    const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+    const panel = chatSources
     expect(panel).toContain('background: var(--chat-user-bg)')
     expect(panel).toContain('background: var(--chat-user-glass-bg)')
     expect(panel).not.toMatch(/chat-msg--user \.chat-msg__text \{[^}]*background:\s*var\(--accent\)/)
@@ -43,7 +46,7 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
     expect(tokens).toContain('--chat-glass-bg')
     expect(tokens).toContain('--chat-glass-blur')
     expect(tokens).toContain('--chat-glass-highlight')
-    const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+    const panel = chatSources
     expect(panel).toContain('backdrop-filter: var(--chat-glass-blur)')
     expect(panel).toContain('-webkit-backdrop-filter: var(--chat-glass-blur)')
     expect(panel).toContain('@supports not ((backdrop-filter: blur(1px))')
@@ -54,7 +57,7 @@ describe('B6 用户气泡、磨砂与表达密度', () => {
   })
 
   it('回答首行不加粗；失败不再输出“下一步”', () => {
-    const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+    const panel = chatSources
     expect(panel).toContain('.ans-lead {\n  font-size: 14px; font-weight: 400;')
     expect(panel).not.toContain('下一步：')
     expect(panel).not.toContain('没太听懂这句')

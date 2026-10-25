@@ -10,7 +10,9 @@ import { readFileSync } from 'node:fs'
 
 const root = new URL('..', import.meta.url)
 const read = rel => readFileSync(new URL(rel, root), 'utf8')
-const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
+// 等待气泡与消息模板已抽到 AiMessageList：两边一起读，断言原样
+const panel = read('src/renderer/src/components/ai/AiChatPanel.vue') +
+  read('src/renderer/src/components/ai/AiMessageList.vue')
 const conversation = read('src/renderer/src/ai-core/conversation.js')
 const send = read('src/renderer/src/ai/session/send.js')
 

@@ -55,6 +55,7 @@ describe('J4 预热搬去首次打开 AI', () => {
     expect(cs).toContain('warmUpLocalModel()')
   })
   it('AI 空态写明"不装模型也能用"', () => {
-    expect(read('src/renderer/src/components/ai/AiChatPanel.vue')).toContain('不装模型也能用')
+    // 空态欢迎块已抽到 AiChatWelcome（面板里只剩对它的引用）
+    expect(read('src/renderer/src/components/ai/AiChatWelcome.vue')).toContain('不装模型也能用')
   })
 })

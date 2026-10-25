@@ -109,6 +109,7 @@ describe('③ 那几句已经被证伪的说法不许复活（审计 D1/D2）', 
     '../src/renderer/src/views/Settings.vue',
     '../src/renderer/src/components/startup/Onboarding.vue',
     '../src/renderer/src/components/ai/AiChatPanel.vue',
+    '../src/renderer/src/components/ai/AiMessageList.vue',
     '../src/renderer/src/ai-core/answerBuilders.js'
   ]
   const BANNED = [

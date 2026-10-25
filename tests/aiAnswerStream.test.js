@@ -21,7 +21,9 @@ const modelFallback = read('../src/renderer/src/ai/session/modelFallback.js')
 const modelCalls = read('../src/renderer/src/ai/session/modelCalls.js')
 const send = read('../src/renderer/src/ai/session/send.js')
 const rag = read('../src/renderer/src/utils/ai/rag.js')
-const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+// 忙态气泡已抽到 AiMessageList：两边一起读，断言原样
+const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue') +
+  read('../src/renderer/src/components/ai/AiMessageList.vue')
 const conv = read('../src/renderer/src/ai-core/conversation.js')
 
 describe('回答正文流式', () => {

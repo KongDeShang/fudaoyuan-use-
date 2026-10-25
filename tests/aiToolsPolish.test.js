@@ -17,8 +17,12 @@ const root = dirname(fileURLToPath(import.meta.url))
 const read = (p) => readFileSync(join(root, p), 'utf8')
 
 describe('消息工具收敛', () => {
-  const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
-  const tpl = panel.slice(0, panel.lastIndexOf('</template>'))
+  // 消息区模板已抽到 AiMessageList：两边一起读，断言原样
+  const panelSrc = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+  const listSrc = read('../src/renderer/src/components/ai/AiMessageList.vue')
+  const panel = panelSrc + listSrc
+  const tpl = panelSrc.slice(0, panelSrc.lastIndexOf('</template>')) +
+    listSrc.slice(0, listSrc.lastIndexOf('</template>'))
   const chat = read('../src/renderer/src/utils/ai/chatSession.js')
 
   it('「转成待办」从界面与 chatSession 彻底移除', () => {

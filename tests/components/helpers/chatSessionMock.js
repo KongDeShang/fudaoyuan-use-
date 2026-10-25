@@ -21,6 +21,7 @@ export const llmState = ref('unavailable')
 export const llmTag = ref({ type: 'info', text: '内置统计应答' })
 export const liveThinking = ref('')
 export const liveAnswer = ref('')
+export const liveProgress = ref(null)
 export const lastTask = ref(null)
 
 export const sendMessage = vi.fn(async () => {})
@@ -55,5 +56,6 @@ export function resetChatSessionMock() {
   llmTag.value = { type: 'info', text: '内置统计应答' }
   liveThinking.value = ''
   liveAnswer.value = ''
+  liveProgress.value = null
   lastTask.value = null
 }

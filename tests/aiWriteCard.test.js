@@ -7,7 +7,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 
 describe('AI 写确认卡：对象 / 影响 / 风险 / 二次确认', () => {
-  const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
+  // 写提案确认卡的模板已抽到 AiMessageList：两边一起读，断言原样
+  const panel = read('src/renderer/src/components/ai/AiChatPanel.vue') +
+    read('src/renderer/src/components/ai/AiMessageList.vue')
   const conv = read('src/renderer/src/ai-core/conversation.js')
 
   it('确认卡显示目标对象、影响条数与风险提示', () => {

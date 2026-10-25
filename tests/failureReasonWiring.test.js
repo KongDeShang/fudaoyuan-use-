@@ -9,7 +9,9 @@ const read = (p) => readFileSync(join(root, p), 'utf8')
 describe('失败原因接线', () => {
   const chat = read('../src/renderer/src/ai/session/send.js')
   const message = read('../src/renderer/src/ai/session/message.js')
-  const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue')
+  // 失败块的模板已抽到 AiMessageList：两边一起读，断言原样
+  const panel = read('../src/renderer/src/components/ai/AiChatPanel.vue') +
+    read('../src/renderer/src/components/ai/AiMessageList.vue')
   const conv = read('../src/renderer/src/ai-core/conversation.js')
 
   it('chatSession 推断并写入 failure，埋点记录 code', () => {

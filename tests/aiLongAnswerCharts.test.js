@@ -6,7 +6,9 @@ const read = rel => readFileSync(new URL(rel, root), 'utf8')
 const has = rel => existsSync(new URL(rel, root))
 
 describe('AI 长回答与聊天内图表', () => {
-  const panel = read('src/renderer/src/components/ai/AiChatPanel.vue')
+  // 回答图表随消息模板抽到 AiMessageList：两边一起读，断言原样
+  const panel = read('src/renderer/src/components/ai/AiChatPanel.vue') +
+    read('src/renderer/src/components/ai/AiMessageList.vue')
 
   it('聊天不再提供独立完整报告入口', () => {
     expect(panel).not.toContain('查看完整报告')
