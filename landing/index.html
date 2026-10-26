@@ -988,7 +988,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <a class="navlink" href="#pain">痛点</a>
       <a class="navlink" href="#matrix">产品矩阵</a>
       <a class="navlink" href="#scenarios">场景</a>
-      <a class="navlink" href="#features">能力</a>
       <a class="navlink" href="#ai">AI</a>
       <a class="navlink" href="#whylocal">为什么本机</a>
       <a class="navlink" href="#tiers">档位</a>
@@ -1262,23 +1261,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 </div></section>
 
 <!-- 班干部协作 -->
-<!-- 核心能力 -->
-<section id="features" aria-labelledby="features-title"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">CORE ABILITIES</div>
-    <h2 id="features-title">每天都要用到的，<span class="g2">就这几件</span></h2>
-    <p>33 个功能模块里的主干——辅导员与班干部共用同一套业务核心，只是口径不同。</p>
-  </div>
-  <div class="feat rv">
-    <div class="card tilt reveal" style="--d:0s"><span class="feat-no">01</span><h3>学生档案 · 一人一档</h3><p>成绩、考勤、谈话、荣誉、资助按时间线串进一个人；<b>一人一档材料包</b>随记录走，导出即用。</p></div>
-    <div class="card tilt reveal" style="--d:.07s"><span class="feat-no">02</span><h3>成绩与考勤 · 统一口径</h3><p>成绩、考勤、预警、待办一个口径：辅导员看全校多班多学期，<b>班干部只看本班</b>。</p></div>
-    <div class="card tilt reveal" style="--d:.14s"><span class="feat-no">03</span><h3>谈话与预警 · 留痕到人</h3><p>谈话记录带时间与内容；预警名单由规则<b>自动生成</b>，待办跟进到具体的人。</p></div>
-    <div class="card tilt reveal" style="--d:.21s"><span class="feat-no">04</span><h3>班级评议 · 一个批次一本账</h3><p>建批次、列名单、签到与现场照片；材料清单自动核对，<b>缺谁的、缺哪份一屏列出</b>。</p></div>
-    <div class="card tilt reveal" style="--d:.28s"><span class="feat-no">05</span><h3>材料归档 · 一键成包</h3><p>资助、党团、荣誉、评议材料统一归档；导入导出、备份恢复、<b>数据健康检查</b>随用随有。</p></div>
-    <div class="card tilt reveal" style="--d:.35s"><span class="feat-no">06</span><h3>交接 · .ewclass</h3><p>班干部按周期把新增记录与材料打包为 <b>.ewclass</b>；辅导员端接收增量，预览、去重、归档维护，可整批撤销。</p></div>
-  </div>
-</div></section>
-
 <!-- AI 工作方式 -->
 <section id="ai" aria-labelledby="ai-title"><div class="wrap">
   <div class="s-head reveal">
@@ -1519,7 +1501,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="foot-links">
       <b>快速了解</b>
       <a href="#matrix">产品矩阵</a>
-      <a href="#features">核心能力</a>
       <a href="#ai">AI 工作方式</a>
       <a href="#scenarios">两边的一天</a>
       <a href="#tiers">授权档位</a>
@@ -1558,7 +1539,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     var h = doc.documentElement, sc = h.scrollTop/(h.scrollHeight-h.clientHeight)||0
     bar.style.width = (sc*100)+'%'
     nav.classList.toggle('scrolled', h.scrollTop > 30)
-    var ids = ['pain','matrix','scenarios','features','ai','whylocal','team','tiers','activate','versions'], cur=''
+    var ids = ['pain','matrix','scenarios','ai','whylocal','team','tiers','activate','versions'], cur=''
     for (var i=0;i<ids.length;i++){ var el=doc.getElementById(ids[i]); if(el && el.getBoundingClientRect().top <= h.clientHeight*0.4) cur=ids[i] }
     doc.querySelectorAll('.navlink').forEach(function(a){
       a.classList.toggle('active', a.getAttribute('href')==='#'+cur)
