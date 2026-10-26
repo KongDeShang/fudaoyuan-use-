@@ -1,26 +1,28 @@
 {
-  "counselor": {
-    "edition": "counselor",
-    "productName": "辅导员工作平台",
-    "shortName": "辅导员工作台",
-    "appId": "com.edu.workbench",
-    "userDataName": "edu-workbench",
-    "releaseRepo": "KongDeShang/fudaoyuan-releases",
-    "updateBaseUrl": "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/",
-    "updateYml": "latest.yml",
-    "mainEntry": "src/main/index.js",
-    "rendererEntry": "index.html"
-  },
-  "cadre": {
-    "edition": "cadre",
-    "productName": "班干部工作平台",
-    "shortName": "班干部工作台",
-    "appId": "com.edu.workbench.cadre",
-    "userDataName": "class-cadre-workbench",
-    "releaseRepo": "KongDeShang/fudaoyuan-cadre-releases",
-    "updateBaseUrl": "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest/download/",
-    "updateYml": "latest.yml",
-    "mainEntry": "src/main/cadre.js",
-    "rendererEntry": "cadre.html"
-  }
+    "counselor":  {
+                      "edition":  "counselor",
+                      "productName":  "辅导员工作平台",
+                      "shortName":  "辅导员工作台",
+                      "appId":  "com.edu.workbench",
+                      "userDataName":  "edu-workbench",
+                      "releaseRepo":  "KongDeShang/fudaoyuan-releases",
+                      "updateBaseUrl":  "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/",
+                      "updateYml":  "latest.yml",
+                      "mainEntry":  "src/main/index.js",
+                      "rendererEntry":  "index.html",
+                      "rendererDir":  "dist"
+                  },
+    "cadre":  {
+                  "edition":  "cadre",
+                  "productName":  "班干部工作平台",
+                  "shortName":  "班干部工作台",
+                  "appId":  "com.edu.workbench.cadre",
+                  "userDataName":  "class-cadre-workbench",
+                  "releaseRepo":  "KongDeShang/fudaoyuan-cadre-releases",
+                  "updateBaseUrl":  "https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest/download/",
+                  "updateYml":  "latest.yml",
+                  "mainEntry":  "src/main/cadre.js",
+                  "rendererEntry":  "cadre.html",
+                  "rendererDir":  "dist-cadre"
+              }
 }

@@ -20,6 +20,7 @@
     "release": "node scripts/release.js",
     "electron:build": "vite build && electron-builder --config electron-builder.yml",
     "electron:build:win": "vite build && node scripts/build-windows-installer.mjs counselor && npm run verify:package",
+    "electron:build:unified": "node scripts/build-windows-installer.mjs unified && npm run verify:package",
     "electron:build:cadre": "npm run build:cadre && node scripts/build-windows-installer.mjs cadre && npm run verify:package:cadre",
     "electron:build:mac": "vite build && electron-builder --config electron-builder.yml --mac",
     "cleanup:release": "node scripts/cleanup-release-workspace.mjs",

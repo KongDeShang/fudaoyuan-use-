@@ -76,6 +76,54 @@
   !define MUI_WELCOMEPAGE_TITLE "安装 ${PRODUCT_NAME}"
   !define MUI_WELCOMEPAGE_TEXT  "本向导会把「${PRODUCT_NAME}」装到这台电脑上。安装位置可以自己选。$\r$\n$\r$\n你的数据（学生档案、谈话记录、设置）存在这个文件夹里：$\r$\n$\r$\n    $APPDATA\${APP_FILENAME}$\r$\n$\r$\n它不在安装目录里 —— 卸载、重装、换一个安装位置都不会动它。$\r$\n真要清空数据，请打开应用，在「设置 → 恢复出厂」里操作。"
   !insertmacro MUI_PAGE_WELCOME
+
+  ; ADR-010：安装时选角色（辅导员 / 班干部）。选定后写入安装目录 edition.json，
+  ; 主进程启动时按它取产品身份、userData 目录与更新源；装后不可在应用内切换。
+  Var /GLOBAL eduEditionRole   ; "cadre" 或 "counselor"
+  Var /GLOBAL eduRoleCadre
+  Var /GLOBAL eduRoleCounselor
+
+  Page custom eduRolePageCreate eduRolePageLeave
+
+  Function eduRolePageCreate
+    !insertmacro MUI_HEADER_TEXT "选择角色" "装成哪个产品，这一页定，装后不可在应用内切换"
+    nsDialogs::Create 1018
+    Pop $0
+    ${If} $0 == error
+      Abort
+    ${EndIf}
+
+    ${NSD_CreateLabel} 0u 0u 300u 36u "本安装包包含两个产品。请选择这台电脑上要使用的角色：$\r$\n换角色需要卸载后重装（你的数据不会被删）。"
+    Pop $1
+
+    ${NSD_CreateRadioButton} 0u 44u 300u 14u "辅导员工作平台 —— 管理多个班级，汇总各班的评议与交接数据"
+    Pop $eduRoleCounselor
+    ${NSD_CreateRadioButton} 0u 66u 300u 14u "班干部工作平台 —— 只服务一个班，登记本班记录并交给辅导员"
+    Pop $eduRoleCadre
+
+    ; 默认选辅导员（与未选时的兜底一致）
+    ${NSD_SetState} $eduRoleCounselor ${BST_CHECKED}
+    StrCpy $eduEditionRole "counselor"
+
+    nsDialogs::Show
+  FunctionEnd
+
+  Function eduRolePageLeave
+    ${NSD_GetState} $eduRoleCadre $0
+    ${If} $0 == ${BST_CHECKED}
+      StrCpy $eduEditionRole "cadre"
+    ${Else}
+      StrCpy $eduEditionRole "counselor"
+    ${EndIf}
+  FunctionEnd
+!macroend
+
+; 安装目录确定之后（customInstall 在安装 section 里、文件复制之前），把角色写进
+; 安装目录下的 edition.json。主进程启动时读它决定产品身份。
+!macro customInstall
+  FileOpen $0 "$INSTDIR\edition.json" w
+  FileWrite $0 '{"edition":"$eduEditionRole"}'
+  FileClose $0
 !macroend
 
 ; ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@ export default [
   {
     ignores: [
       'dist/**',
+      'dist-cadre/**',
       'release/**',
       'release-cadre/**',
       // `release-rebuild/` 是"打到别处"的第二份产物（见 electron-builder.rebuild.yml）。

@@ -4,6 +4,7 @@ node_modules/
 
 # Build output
 dist/
+dist-cadre/
 release/
 release-cadre/
 # 遗留：不再有"离线包/在线包"两种形态（理由见 electron-builder.yml 文件头）。

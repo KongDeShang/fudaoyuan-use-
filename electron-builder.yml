@@ -32,6 +32,9 @@ files:
   - src/preload/**/*
   - src/shared/**/*
   - dist/**/*
+  # ADR-010：单安装包同时携带班委端渲染产物（构建统一包时由 build-windows-installer.mjs 生成）；
+  # 双包构建（旧路径）没有这个目录，多写一条正面 glob 只是匹配 0 个文件，无副作用。
+  - dist-cadre/**/*
   - package.json
   # —— 生产依赖（node_modules）是**整体**打包的，不靠上面的正面 glob ——
   # 读 app-builder-lib 源码确认：platformPackager.js 走 getNodeModuleFileMatcher()，

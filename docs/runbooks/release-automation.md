@@ -47,6 +47,18 @@ npm run sign:win -- -Dir release -Timestamp http://timestamp.digicert.com   # �
 - 在发布流程里用 `signtool` 或 `Set-AuthenticodeSignature -TimestampServer` 签名并盖时间戳；
 - 干净 Windows 机器验证 SmartScreen 不拦截后才可发布。
 
+## 单安装包（ADR-010）
+
+统一入口构建：
+
+```bash
+npm run electron:build:unified   # 双端渲染产物 + 一个 NSIS 安装包
+```
+
+- 安装向导「选择角色」页把角色写进安装目录 `edition.json`；主进程据此决定产品身份、userData 目录、渲染入口（`dist/` 或 `dist-cadre/`）与更新源；
+- 统一包发布到辅导员 release 仓；装后的自动更新两端各走各的 `latest.yml`（辅导员 → `fudaoyuan-releases`，班干部 → `fudaoyuan-cadre-releases`），不锁同一版本号；
+- 旧双包构建路径（`electron:build:win` / `electron:build:cadre`）保留，存量安装照常更新。
+
 ## 回滚
 
 - 不删除任何旧 Release；

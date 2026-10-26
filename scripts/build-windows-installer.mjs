@@ -33,7 +33,32 @@ const products = {
   }
 }
 
-const product = products[editionName]
+/**
+ * ADR-010 统一包：先出班委端渲染产物到 dist-cadre，再出辅导员端到 dist，
+ * 然后只跑一次 counselor 配置的 electron-builder —— 一个安装包同时携带双端入口，
+ * 安装向导选角色、主进程按 edition.json 决定加载哪份。
+ */
+const isUnified = editionName === 'unified'
+if (isUnified) {
+  const runVite = (edition) => {
+    const viteBin = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js')
+    const r = spawnSync(process.execPath, [viteBin, 'build'], {
+      cwd: root,
+      stdio: 'inherit',
+      env: { ...process.env, EDU_APP_EDITION: edition }
+    })
+    if (r.status !== 0) process.exit(r.status == null ? 1 : r.status)
+  }
+  console.log('\n## 构建班委端渲染产物（dist-cadre）')
+  runVite('cadre')
+  const cadreDist = path.join(root, 'dist-cadre')
+  if (fs.existsSync(cadreDist)) fs.rmSync(cadreDist, { recursive: true, force: true })
+  fs.renameSync(path.join(root, 'dist'), cadreDist)
+  console.log('\n## 构建辅导员端渲染产物（dist）')
+  runVite('counselor')
+}
+
+const product = isUnified ? products.counselor : products[editionName]
 if (!product) {
   console.error(`未知产品 edition：${editionName}`)
   process.exit(2)

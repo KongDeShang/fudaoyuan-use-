@@ -40,8 +40,10 @@ const { registerHardwareIpc } = require('./hardwareIpc')
 const { registerLockIpc, readLock } = require('./startup/lockStore')
 const { createLockTriggers } = require('./startup/lockTriggers')
 const { createAppTray } = require('./startup/tray')
+const { resolveEdition } = require('./edition')
 
-const PRODUCT_CONFIG = getProductEdition(process.env.EDU_APP_EDITION)
+// ADR-010：单安装包按安装目录的 edition.json 取角色；环境变量优先（开发/构建期身份）。
+const PRODUCT_CONFIG = getProductEdition(resolveEdition())
 const PRODUCT_CONFIG_VALID = validateProductEditions()
 if (!PRODUCT_CONFIG_VALID.ok) throw new Error(PRODUCT_CONFIG_VALID.reason)
 
@@ -575,7 +577,9 @@ function createWindow() {
   mainWindow.on('hide', () => { hiddenAt = Date.now() })
 
   if (app.isPackaged) {
-    mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', PRODUCT_CONFIG.rendererEntry))
+    // ADR-010：单安装包按角色加载对应 edition 的渲染目录（dist / dist-cadre）
+    const rendererDir = PRODUCT_CONFIG.rendererDir || 'dist'
+    mainWindow.loadFile(path.join(__dirname, '..', '..', rendererDir, PRODUCT_CONFIG.rendererEntry))
   } else {
     const devEntry = PRODUCT_CONFIG.rendererEntry === 'index.html'
       ? DEV_ORIGIN
