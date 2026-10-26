@@ -144,7 +144,17 @@
     <SettingsRow label="开发者" value="石家庄铁道大学 · 机械工程学院 · 孔德尚" />
     <SettingsRow label="版权" value="Copyright © 2026 保留所有权利" />
     <SettingsRow label="运行方式" :value="isElectronMode ? '桌面端 · 本机数据' : '网页预览 · 浏览器本地数据'" />
+    <SettingsRow
+      label="隐私政策"
+      description="数据保存在哪里、什么情况下会联网、诊断与加密的默认做法"
+      value="本地优先 · 不上传学生数据"
+      action-label="查看"
+      action-aria-label="查看隐私政策"
+      @action="privacyOpen = true"
+    />
   </el-card>
+
+  <PrivacyPolicyDialog v-model="privacyOpen" />
 </template>
 
 <script setup>
@@ -153,10 +163,12 @@ import { useRoute } from 'vue-router'
 import { relativeTime } from '../../utils/dates'
 import SettingsRow from './SettingsRow.vue'
 import SupportFeedbackDialog from '../feedback/SupportFeedbackDialog.vue'
+import PrivacyPolicyDialog from './PrivacyPolicyDialog.vue'
 
 const props = defineProps({ ctx: { type: Object, required: true } })
 const route = useRoute()
 const feedbackOpen = ref(false)
+const privacyOpen = ref(false)
 
 const {
   appVersion,
