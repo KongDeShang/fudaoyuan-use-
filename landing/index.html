@@ -2159,6 +2159,29 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .do-step:not(:last-child)::after{content:"";display:block;width:24px;height:1px;right:-12px;top:50%;border:0;border-radius:0;background:linear-gradient(90deg,rgba(22,119,255,.04),rgba(22,119,255,.32));box-shadow:none;font-size:0;transform:translateY(-50%)}
 .do-step:not(:last-child)::before{content:"";position:absolute;right:-13px;top:50%;width:5px;height:5px;border-top:1.5px solid rgba(22,119,255,.55);border-right:1.5px solid rgba(22,119,255,.55);transform:translateY(-50%) rotate(45deg);z-index:2}
 @media(max-width:760px){.do-step:not(:last-child)::before{display:none}}
+
+/* 开始步骤：纵向时间线，替代三张卡 */
+.start-timeline{position:relative;max-width:900px;margin:0 auto;padding-left:72px}
+.start-timeline::before{content:"";position:absolute;left:20px;top:8px;bottom:72px;width:1px;background:linear-gradient(180deg,rgba(22,119,255,.05),rgba(22,119,255,.3) 18%,rgba(15,184,230,.22) 58%,rgba(16,185,129,.2) 82%,rgba(22,119,255,.04))}
+.start-step{position:relative;padding-bottom:34px}
+.start-step:last-of-type{padding-bottom:20px}
+.ss-num{position:absolute;left:-72px;top:0;display:grid;place-items:center;width:41px;height:41px;border-radius:50%;border:1px solid rgba(22,119,255,.24);background:#fff;color:var(--brand-text);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;font-weight:800;box-shadow:0 0 0 5px rgba(255,255,255,.55),0 6px 16px rgba(16,88,180,.07)}
+.start-step:nth-child(2) .ss-num{border-color:rgba(15,184,230,.28);color:#0788ad}
+.start-step:nth-child(3) .ss-num{border-color:rgba(16,185,129,.28);color:#07866a}
+.ss-meta{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;letter-spacing:.14em;color:#7f93aa}
+.ss-body h3{margin-top:5px;font-size:20px;line-height:1.4;letter-spacing:-.03em;color:var(--ink)}
+.ss-body p{margin-top:6px;max-width:680px;font-size:13.5px;line-height:1.8;color:var(--ink2)}
+.start-cta{display:inline-flex;align-items:center;gap:8px;margin-top:2px;font-size:12.5px;font-weight:700;color:var(--brand-text);letter-spacing:.01em;border-bottom:1px solid rgba(22,119,255,.25);padding-bottom:2px;transition:gap .2s,border-color .2s}
+.start-cta:hover{gap:12px;border-color:var(--brand)}
+.start-cta span{font-size:14px;line-height:1}
+@media(max-width:700px){
+  .start-timeline{padding-left:52px}
+  .start-timeline::before{left:16px;bottom:60px}
+  .ss-num{left:-52px;width:33px;height:33px;font-size:9.5px;box-shadow:0 0 0 4px rgba(255,255,255,.55)}
+  .start-step{padding-bottom:28px}
+  .ss-body h3{font-size:18px}
+  .ss-body p{font-size:12.5px}
+}
 </style>
 </head>
 <body>
@@ -2653,11 +2676,34 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <h2 id="activate-title">怎么开始 · 怎么升级</h2>
     <p>一个安装包，装时选角色；装后数据目录与更新源各自独立。</p>
   </div>
-  <div class="steps rv">
-    <div class="step reveal" style="--d:0s"><div class="n">STEP 1</div><h3>下载安装，装时选角色</h3><p>下载<b>统一安装包</b>，安装时选「辅导员工作平台」（管全校）或「班干部工作平台」（管单班）；装后是两个独立应用。</p></div>
-    <div class="step reveal" style="--d:.08s"><div class="n">STEP 2</div><h3>先用 30 天</h3><p>首装即享 30 天标准版全功能试用；<b>基础版永久免费</b>，随时可留。</p></div>
-    <div class="step reveal" style="--d:.16s"><div class="n">STEP 3</div><h3>激活 / 升级</h3><p>需要标准版时购买激活码，应用内粘贴即激活、绑定本机；<b>双端各自检查各自更新</b>，互不影响。</p></div>
+  <div class="start-timeline rv">
+    <div class="start-step reveal" style="--d:0s">
+      <span class="ss-num">01</span>
+      <div class="ss-body">
+        <span class="ss-meta">INSTALL</span>
+        <h3>下载安装，装时选角色</h3>
+        <p>下载统一安装包，安装时选「辅导员工作平台」（管全校）或「班干部工作平台」（管单班）；装后是两个独立应用。</p>
+      </div>
+    </div>
+    <div class="start-step reveal" style="--d:.08s">
+      <span class="ss-num">02</span>
+      <div class="ss-body">
+        <span class="ss-meta">TRY</span>
+        <h3>先用 30 天</h3>
+        <p>首装即享 30 天标准版全功能；之后基础版继续可用，随时可留。</p>
+      </div>
+    </div>
+    <div class="start-step reveal" style="--d:.16s">
+      <span class="ss-num">03</span>
+      <div class="ss-body">
+        <span class="ss-meta">ACTIVATE</span>
+        <h3>激活 / 升级</h3>
+        <p>需要标准版时，用激活码在应用内激活、绑定本机；双端各自检查更新，互不影响。</p>
+      </div>
+    </div>
+    <a class="start-cta" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">下载统一安装包 <span aria-hidden="true">→</span></a>
   </div>
+
   <div class="faq">
     <div class="qa reveal">
       <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a1">两个平台是什么关系？<span class="qi" aria-hidden="true">+</span></button></h4>
