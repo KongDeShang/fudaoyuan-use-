@@ -2388,6 +2388,27 @@ section[aria-labelledby="cta-title"]{padding:64px 0 88px}
   #faq .qa .a{padding-left:38px}
   #faq .qa.open .a{padding-left:38px}
 }
+
+/* 极简页脚 */
+footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid rgba(22,119,255,.1)}
+.foot-min{max-width:900px;margin:0 auto;text-align:center}
+.fm-line{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;font-size:11px;line-height:1.8;color:var(--ink3)}
+.fm-line + .fm-line{margin-top:8px}
+.fm-main{gap:20px;font-size:12px;color:var(--ink2)}
+.fm-main b{font-size:13px;font-weight:700;color:var(--ink)}
+.fm-main span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--brand-text);background:rgba(22,119,255,.06);border-radius:4px;padding:2px 5px}
+.fm-line a{color:var(--ink2);transition:color .2s}
+.fm-line a:hover{color:var(--brand)}
+.fm-copy{margin-top:14px;font-size:9.5px;color:#9aabc0}
+@media(max-width:700px){
+  footer{padding:28px 0 22px}
+  .fm-line{gap:9px;font-size:10px}
+  .fm-main{gap:12px}
+  .fm-copy{font-size:9px}
+}
+
+.fm-line{display:block}
+.fm-main{display:flex}
 </style>
 </head>
 <body>
@@ -2945,29 +2966,17 @@ section[aria-labelledby="cta-title"]{padding:64px 0 88px}
 </main>
 
 <footer>
-  <div class="wrap foot">
-    <div class="foot-brand">
-      <div class="brand"><span class="logo">教</span> 教育工作台 <span class="foot-ver">v4.0.0</span></div>
-      <p class="foot-tag">学生工作，一台电脑管到底。</p>
-      <p class="foot-sub">辅导员管全校，班干部管单班。数据不出本机，AI 也装在本机。</p>
-      <div class="foot-contact"><span>微信 KDS18808748782</span><a href="mailto:3081554731@qq.com">3081554731@qq.com</a></div>
-    </div>
-    <div class="foot-col">
-      <b>了解</b>
+  <div class="wrap foot-min">
+    <div class="fm-line fm-main">
+      <b>教育工作台</b><span>v4.0.0</span>
       <a href="#matrix">产品矩阵</a>
       <a href="#ai">AI 工作方式</a>
       <a href="#tiers">授权档位</a>
+      <a href="#faq">常见问题</a>
     </div>
-    <div class="foot-col">
-      <b>获取</b>
-      <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-unified-setup.exe" target="_blank" rel="noopener">下载统一安装包</a>
-      <a href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" target="_blank" rel="noopener">班干部端更新源</a>
-      <a href="mailto:3081554731@qq.com">反馈与升级</a>
-    </div>
-  </div>
-  <div class="wrap foot-base">
-    <span>© 2026 孔德尚 · 石家庄铁道大学机械工程学院</span>
-    <span>教育工作台 v4.0.0 · 本机运行 · 离线可用</span>
+    <div class="fm-line">联系 / 反馈 / 升级 · 微信 KDS18808748782 · <a href="mailto:3081554731@qq.com">3081554731@qq.com</a></div>
+    <div class="fm-line">项目托管于 <a href="https://github.com/KongDeShang/fudaoyuan-releases" target="_blank" rel="noopener">GitHub</a> · 如下载缓慢或更新失败，请优化网络环境或使用镜像加速。</div>
+    <div class="fm-copy">© 2026 孔德尚 · 石家庄铁道大学机械工程学院</div>
   </div>
 </footer>
 
