@@ -432,7 +432,7 @@ import { ensureNet } from '../../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
 import { refreshModelPresence } from '../../utils/ai/chatSession'
 import { logChangeTo } from '../../utils/operationLog'
-import { editionPersona } from '../../ai-core/persona'
+import { editionPersona } from '../../utils/ai/persona'
 
 const store = useAppStore()
 
