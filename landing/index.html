@@ -2311,6 +2311,21 @@ section[aria-labelledby="cta-title"]{padding-top:48px}
 .cs-grid b{font-size:9px}
 .cs-grid span{font-size:11.5px;color:#d1e5f3}
 .cta-steps p{font-size:9.5px;color:#84a0b8}
+
+/* 激活与升级 */
+#activate{padding:64px 0 40px}
+.act-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:1040px;margin:0 auto}
+.act-card{padding:24px 24px 26px;border:1px solid rgba(22,119,255,.12);border-radius:18px;background:rgba(255,255,255,.76);box-shadow:0 14px 36px rgba(16,88,180,.06);transition:transform .25s,border-color .25s,box-shadow .25s}
+.act-card:hover{transform:translateY(-3px);border-color:rgba(22,119,255,.28);box-shadow:0 20px 44px rgba(16,88,180,.1)}
+.act-step{display:inline-block;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;font-weight:700;letter-spacing:.12em;color:var(--brand-text);margin-bottom:12px}
+.act-card h3{font-size:17px;letter-spacing:-.02em;color:var(--ink);margin-bottom:7px}
+.act-card p{font-size:12.5px;line-height:1.8;color:var(--ink2)}
+.act-card:nth-child(2) .act-step{color:#0788ad}
+.act-card:nth-child(3) .act-step{color:#07866a}
+@media(max-width:800px){
+  #activate{padding:42px 0 30px}
+  .act-grid{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -2796,6 +2811,32 @@ section[aria-labelledby="cta-title"]{padding-top:48px}
   </div>
   <p class="tiers-note reveal">统一安装包，安装时选角色；档位功能来自产品真实开关表。本地模型可选档位由授权决定，具体使用哪档看电脑配置。高版本包含低版本全部功能。</p>
 
+</div></section>
+
+<!-- 怎么激活 -->
+<section id="activate" aria-labelledby="activate-title"><div class="wrap">
+  <div class="s-head reveal">
+    <div class="s-eyebrow">GET STARTED</div>
+    <h2 id="activate-title">怎么激活 · 怎么升级</h2>
+    <p>激活码是离线签发的，按「档位 + 有效期 + 席位」打包，无法篡改。</p>
+  </div>
+  <div class="act-grid rv">
+    <div class="act-card reveal" style="--d:0s">
+      <span class="act-step">STEP 1</span>
+      <h3>拿到激活码</h3>
+      <p>向开发者购买对应档位，会发给你一个该档位的激活码（含有效期与席位）。</p>
+    </div>
+    <div class="act-card reveal" style="--d:.08s">
+      <span class="act-step">STEP 2</span>
+      <h3>应用内激活</h3>
+      <p>打开应用 → 激活 / 授权 → 粘贴激活码。激活码绑定本机，防止拷贝账号白拿档位。</p>
+    </div>
+    <div class="act-card reveal" style="--d:.16s">
+      <span class="act-step">STEP 3</span>
+      <h3>升级档位</h3>
+      <p>想升更高档，联系开发者重发一个更高档激活码，应用内重新激活即可覆盖。</p>
+    </div>
+  </div>
 </div></section>
 
 <!-- 收尾 CTA -->
