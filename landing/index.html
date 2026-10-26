@@ -815,6 +815,40 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
 /* 标题保持清晰：不做裁切/缩放，只跟随章节整体位移 */
 .s-head.reveal h2{clip-path:none!important;transform:none!important;transition:none!important}
+
+/* 产品矩阵：从信息卡升级为产品封面 */
+.matrix-grid{gap:22px}
+.mcard{--c:#1677ff;--cg:rgba(22,119,255,.12);padding:28px 28px 24px;border-radius:22px;border:1px solid rgba(22,119,255,.12);background:radial-gradient(460px 240px at 92% -12%,rgba(22,119,255,.15),transparent 62%),linear-gradient(180deg,#fff 0%,#f5faff 100%);box-shadow:0 2px 0 rgba(255,255,255,.9) inset,0 24px 56px rgba(16,88,180,.08);overflow:hidden}
+.mcard--cadre{--c:#10b981;--cg:rgba(16,185,129,.13);border-color:rgba(16,185,129,.16);background:radial-gradient(460px 240px at 92% -12%,rgba(16,185,129,.13),transparent 62%),linear-gradient(180deg,#fff 0%,#f6fffb 100%)}
+.mcard::before{content:"";position:absolute;left:28px;top:0;width:74px;height:3px;border-radius:0 0 4px 4px;background:linear-gradient(90deg,var(--c),rgba(255,255,255,0));box-shadow:0 0 18px var(--cg)}
+.mcard::after{content:"01";position:absolute;right:14px;bottom:0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:112px;line-height:.85;font-weight:900;letter-spacing:-.09em;color:var(--cg);pointer-events:none;z-index:0}
+.mcard--cadre::after{content:"02"}
+.mcard>*{position:relative;z-index:1}
+.mcard .flag{top:24px;right:24px;background:rgba(255,255,255,.72);border-color:color-mix(in srgb,var(--c) 30%,transparent);color:var(--c);box-shadow:0 4px 14px var(--cg)}
+.mcard h3{display:flex;align-items:center;gap:12px;padding-right:92px;font-size:24px;letter-spacing:-.035em;line-height:1.25}
+.mcard h3::before{content:"辅";flex:none;width:40px;height:40px;display:inline-grid;place-items:center;border-radius:13px;background:rgba(22,119,255,.1);border:1px solid rgba(22,119,255,.16);color:var(--brand-text);font-size:15px;font-weight:900;letter-spacing:0}
+.mcard--cadre h3::before{content:"班";background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.2);color:#0b8a6a}
+.mcard .who{margin:4px 0 14px 52px;font-size:12.5px;color:var(--ink3)}
+.mcard dl{gap:0;margin-top:2px}
+.mrow{padding:9px 0;border-top:1px solid rgba(22,119,255,.08)}
+.mrow:first-child{border-top:0;padding-top:4px}
+.mrow dt{font-size:11px;letter-spacing:.02em;color:var(--ink3)}
+.mrow dd{font-size:12.5px;line-height:1.7}
+.mcard .tags{margin-top:16px}
+.mcard .tag{background:rgba(255,255,255,.65);border-color:rgba(22,119,255,.14);font-size:11.5px;padding:3px 10px}
+.mcard--cadre .tag{border-color:rgba(16,185,129,.16)}
+.mcard .dl{margin-top:auto;padding-top:18px;display:flex;flex-direction:column;gap:8px}
+.mcard .dl .btn{width:100%;justify-content:center;padding:12px 18px;border-radius:11px;background:linear-gradient(100deg,#064fc2,#1677ff 62%,#0fb8e6);box-shadow:0 12px 26px rgba(22,119,255,.26)}
+.mcard--cadre .dl .btn{background:linear-gradient(100deg,#087d61,#10b981 62%,#0fb8e6);box-shadow:0 12px 26px rgba(16,185,129,.24)}
+.mcard .hint{text-align:center;font-size:10.5px;color:var(--ink3)}
+.mcard:hover{border-color:color-mix(in srgb,var(--c) 42%,transparent);box-shadow:0 2px 0 rgba(255,255,255,.9) inset,0 30px 70px rgba(16,88,180,.14)}
+@media(max-width:600px){
+  .mcard{padding:24px 20px 20px}
+  .mcard h3{font-size:21px;padding-right:70px}
+  .mcard h3::before{width:35px;height:35px;border-radius:11px}
+  .mcard .who{margin-left:47px}
+  .mcard::after{font-size:86px}
+}
 </style>
 </head>
 <body>
