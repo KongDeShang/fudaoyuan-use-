@@ -1969,6 +1969,55 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .dp-actions{align-items:flex-start;flex-direction:column;gap:7px}
   .dp-head{align-items:flex-start;flex-direction:column;gap:4px}
 }
+
+/* 一键部署：开放式主视觉，不再套一层卡片 */
+.deploy-open{max-width:1000px;margin:34px auto 0;text-align:center;position:relative}
+.do-kicker{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.16em;color:#7f93aa}
+.deploy-open h3{margin-top:9px;font-size:clamp(26px,2.8vw,34px);line-height:1.3;letter-spacing:-.04em;color:var(--ink)}
+.deploy-open h3 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.deploy-open>p{margin-top:8px;font-size:13px;color:var(--ink3)}
+.do-steps{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:22px;flex-wrap:wrap}
+.do-step{display:flex;align-items:center;gap:9px;text-align:left;padding:5px 2px}
+.do-step>span{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;border:1px solid rgba(22,119,255,.18);color:var(--brand-text);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;background:rgba(255,255,255,.55)}
+.do-step b{display:block;font-size:12px;line-height:1.3;color:var(--ink)}
+.do-step small{display:block;font-size:9.5px;color:var(--ink3);margin-top:2px}
+.do-steps>i{font-style:normal;color:#a9bdd6;font-size:13px}
+.do-picker{display:flex;align-items:stretch;justify-content:center;gap:8px;margin-top:22px;flex-wrap:wrap}
+.do-label{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.1em;color:var(--ink3);align-self:center;margin-right:3px}
+.do-model{display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid rgba(22,119,255,.14);border-radius:10px;background:rgba(255,255,255,.5);text-align:left;min-width:232px;position:relative}
+.do-model.is-active{border-color:rgba(22,119,255,.34);background:rgba(255,255,255,.82);box-shadow:0 10px 24px rgba(16,88,180,.07)}
+.do-radio{width:13px;height:13px;border-radius:50%;border:1px solid rgba(22,119,255,.25);background:#fff;flex:none}
+.do-model.is-active .do-radio{border:4px solid var(--brand);box-shadow:0 0 0 3px rgba(22,119,255,.08)}
+.do-model b{display:block;font-size:12px;line-height:1.35;color:var(--ink)}
+.do-model small{display:block;margin-top:2px;font-size:9.5px;color:var(--ink3)}
+.do-model em{position:absolute;right:10px;top:9px;font-style:normal;font-size:8px;color:var(--brand-text);background:rgba(22,119,255,.08);border-radius:4px;padding:2px 5px}
+.do-cta-row{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:24px}
+.do-cta{display:inline-flex;align-items:center;gap:18px;padding:12px 28px;border-radius:10px;background:linear-gradient(115deg,#1268e8,#0f8fe6);color:#fff;font-size:13px;font-weight:700;box-shadow:0 14px 30px rgba(22,119,255,.22);letter-spacing:.01em}
+.do-cta b{font-weight:400;font-size:17px;line-height:1}
+.do-note{font-size:9.5px;color:var(--ink3)}
+@media(max-width:760px){
+  .deploy-open{margin-top:26px}
+  .do-steps{gap:7px}
+  .do-steps>i{display:none}
+  .do-step{width:100%;justify-content:center}
+  .do-picker{flex-direction:column;align-items:stretch;gap:7px}
+  .do-label{text-align:center;margin-bottom:2px}
+  .do-model{width:100%}
+}
+
+/* 部署区与下一段之间收紧，并提升小字可读性 */
+#whylocal{padding-bottom:48px}
+#tiers{padding-top:48px}
+.do-kicker{font-size:9px;color:#6f849b}
+.do-step small{font-size:10px}
+.do-label{font-size:9.5px;color:#687e96}
+.do-model b{font-size:12.5px}
+.do-model small{font-size:10.5px;color:#687e96}
+.do-note{font-size:10.5px;color:#687e96}
+@media(max-width:700px){
+  #whylocal{padding-bottom:32px}
+  #tiers{padding-top:32px}
+}
 </style>
 </head>
 <body>
@@ -2386,33 +2435,29 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     </div>
   </div>
 
-  <div class="deploy-shell reveal">
-    <div class="dp-head"><span class="dp-live"><i></i>本机模型 · 一键部署</span><span class="dp-offline">模型只下载一次 · 之后完全离线</span></div>
-    <div class="dp-body">
-      <div class="dp-left">
-        <span class="dp-label">选择模型</span>
-        <div class="dp-model is-selected">
-          <span class="dp-radio"></span>
-          <div class="dp-model__copy"><b>增强档 <em>Qwen3-4B</em></b><small>约 2.3GB · ≥8GB 内存</small><p>日常查询、润色、规划 · 适合大多数电脑</p></div>
-          <span class="dp-badge">推荐</span>
-        </div>
-        <div class="dp-model">
-          <span class="dp-radio"></span>
-          <div class="dp-model__copy"><b>强力档 <em>Qwen3-8B</em></b><small>约 4.7GB · ≥16GB 内存</small><p>多步推理、复杂查询、长文写作 · 适合深度使用</p></div>
-        </div>
-      </div>
-      <div class="dp-right">
-        <span class="dp-label">部署流程</span>
-        <div class="dp-steps">
-          <div class="dp-step is-done"><span>01</span><div><b>检测配置</b><small>自动识别内存与可用空间</small></div><i>✓</i></div>
-          <div class="dp-step is-active"><span>02</span><div><b>下载模型</b><small>按需下载，只下一次</small></div><i></i></div>
-          <div class="dp-step"><span>03</span><div><b>本机启动</b><small>装好即离线运行</small></div><i></i></div>
-        </div>
-        <div class="dp-progress"><i></i></div>
-        <div class="dp-actions"><span class="dp-cta">一键部署 <b>→</b></span><span class="dp-hint">不用命令行 · 不用配环境</span></div>
-      </div>
+  <div class="deploy-open reveal">
+    <span class="do-kicker">ONE-CLICK LOCAL AI</span>
+    <h3>不用配环境，<span>点一下就能跑。</span></h3>
+    <p>自动检测内存，推荐合适档位；下载、启动一次完成。</p>
+
+    <div class="do-steps">
+      <div class="do-step"><span>01</span><div><b>检测配置</b><small>自动识别内存与空间</small></div></div>
+      <i aria-hidden="true">→</i>
+      <div class="do-step"><span>02</span><div><b>下载模型</b><small>只下载一次</small></div></div>
+      <i aria-hidden="true">→</i>
+      <div class="do-step"><span>03</span><div><b>本机运行</b><small>装好即完全离线</small></div></div>
     </div>
-    <div class="dp-foot">模型和数据都留在本机 · 装好后断网也能用</div>
+
+    <div class="do-picker">
+      <span class="do-label">选择模型</span>
+      <div class="do-model is-active"><span class="do-radio"></span><div><b>增强档 Qwen3-4B</b><small>约 2.3GB · ≥8GB 内存</small></div><em>推荐</em></div>
+      <div class="do-model"><span class="do-radio"></span><div><b>强力档 Qwen3-8B</b><small>约 4.7GB · ≥16GB 内存</small></div></div>
+    </div>
+
+    <div class="do-cta-row">
+      <span class="do-cta">一键部署 <b>→</b></span>
+      <span class="do-note">不用命令行 · 不用配环境 · 模型和数据都留在本机</span>
+    </div>
   </div>
 
 </div></section>
