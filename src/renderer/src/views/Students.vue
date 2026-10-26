@@ -269,7 +269,7 @@
               </template>
             </StudentIdentityCard>
             <div
-              v-if="renderedCount < filteredStudents.length"
+              v-if="hasMore"
               ref="loadMoreEl"
               class="card-grid__sentinel"
             ></div>
@@ -411,7 +411,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onActivated, nextTick } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { ElMessage } from 'element-plus'
@@ -426,6 +426,7 @@ import { isPsychCrisis } from '../utils/psych'
 import { customFieldsOf } from '../utils/studentCustomFields'
 import { buildFirstMatchIndex, buildFlagIndex } from '../utils/studentIndex'
 import { focusLevelLabel } from '../utils/focusLevel'
+import { useIncrementalList } from '../utils/useIncrementalList'
 import { GENDER, POLITICS, GRADES, ETHNICITIES } from '../utils/constants/dict'
 import { ENROLL_STATUS, HUKOU_TYPES } from '../utils/constants/status'
 import SearchBox from '../components/input/SearchBox.vue'
@@ -1099,27 +1100,17 @@ function onStudentRowClick (row) {
 
 // ===== 虚拟滚动 / 分页（模块 F）=====
 // 只渲染前 CARD_PAGE_SIZE 张，底部哨兵进入视口就追加一页；筛选/班级/搜索变化时
-// 回到第一页。keep-alive 下每次激活也从第一页开始（onActivated），
-// 避免"上次滚到底、这次进来直接渲染 240 张"。
+// 回到第一页。渲染窗口与哨兵生命周期统一由 useIncrementalList 管理（见该文件说明），
+// 本页只保留两条 watch：筛选条件变化复位、结果集大小变化只重连不动页码。
 const CARD_PAGE_SIZE = 60
-const renderedCount = ref(CARD_PAGE_SIZE)
-const visibleStudents = computed(() => filteredStudents.value.slice(0, renderedCount.value))
-const loadMoreEl = ref(null)
-let loadMoreObserver = null
+const {
+  visible: visibleStudents,
+  hasMore,
+  sentinel: loadMoreEl,
+  reset: resetPaging,
+  ensureObserve
+} = useIncrementalList(filteredStudents, { pageSize: CARD_PAGE_SIZE })
 
-function resetPaging() {
-  renderedCount.value = CARD_PAGE_SIZE
-}
-// 哨兵可能因"结果 ≤ 一页"而没渲染出来；结果一变又要从头数 ——
-// 每次筛选变化后重连观察器，避免"哨兵出现了却没人看它"。
-function ensureObserve() {
-  nextTick(() => {
-    if (loadMoreEl.value && loadMoreObserver) {
-      loadMoreObserver.disconnect()
-      loadMoreObserver.observe(loadMoreEl.value)
-    }
-  })
-}
 /**
  * 分页复位与哨兵重连（审计 U5）。
  *
@@ -1152,19 +1143,7 @@ onMounted(() => {
     pendingEditId.value = ''
     if (st) openEdit(st)
   }
-  if (typeof IntersectionObserver === 'undefined') return
-  loadMoreObserver = new IntersectionObserver((entries) => {
-    for (const en of entries) {
-      if (en.isIntersecting && renderedCount.value < filteredStudents.value.length) {
-        renderedCount.value = Math.min(renderedCount.value + CARD_PAGE_SIZE, filteredStudents.value.length)
-      }
-    }
-  }, { rootMargin: '200px 0px' })
-  ensureObserve()
 })
-// 回到本页时不重置已渲染页数：筛选条件与滚动位置都由 keep-alive / 外壳记忆保留，
-// 只重连底部哨兵。真正换筛选条件时由上面那条 watch 回到第一页。
-onActivated(() => { ensureObserve() })
 
 // ===== 辅助函数 =====
 function statusVariant(status) {

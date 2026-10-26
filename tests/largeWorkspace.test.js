@@ -83,13 +83,17 @@ describe('large workspace fixture', () => {
       new URL('../src/renderer/src/views/Students.vue', import.meta.url),
       'utf8'
     )
+    const incremental = readFileSync(
+      new URL('../src/renderer/src/utils/useIncrementalList.js', import.meta.url),
+      'utf8'
+    )
     const logs = readFileSync(
       new URL('../src/renderer/src/views/Logs.vue', import.meta.url),
       'utf8'
     )
     expect(students).toContain('const CARD_PAGE_SIZE = 60')
-    expect(students).toContain('const visibleStudents = computed')
-    expect(students).toContain('IntersectionObserver')
+    expect(students).toContain('useIncrementalList(filteredStudents')
+    expect(incremental).toContain('IntersectionObserver')
     expect(logs).toContain('<VirtualList')
   })
 })

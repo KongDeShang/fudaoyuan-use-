@@ -16,7 +16,7 @@ describe('学生页：名单优先、卡片可选', () => {
     expect(students).toContain('const LIST_PAGE_SIZE = 50')
     expect(students).toContain('const CARD_PAGE_SIZE = 60')
     expect(students).toContain(':page-size="LIST_PAGE_SIZE"')
-    expect(students).toContain('renderedCount.value + CARD_PAGE_SIZE')
+    expect(students).toContain('useIncrementalList(filteredStudents, { pageSize: CARD_PAGE_SIZE })')
   })
 
   it('卡片复用学生身份卡，不再在页面内堆记录和管理按钮', () => {
