@@ -1692,6 +1692,38 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .ai-example{align-self:flex-start;margin-top:16px;padding:7px 10px 7px 7px;border:0;border-radius:9px;background:linear-gradient(135deg,rgba(22,119,255,.06),rgba(15,184,230,.035));box-shadow:inset 0 0 0 1px rgba(22,119,255,.08);font-size:11px;color:var(--ink2)}
 .ai-example::before{content:"问";display:grid;place-items:center;width:18px;height:18px;border-radius:50%;margin-right:7px;background:#fff;color:var(--brand-text);font-size:8px;font-weight:800;box-shadow:0 2px 6px rgba(16,88,180,.1);flex:none}
 .ai-chips span{background:rgba(255,255,255,.7);border-color:rgba(22,119,255,.1);font-size:9.5px}
+
+/* AI 独立深色控制台，和前后浅色内容形成强对比 */
+.ai-shell{background:radial-gradient(680px 300px at 86% -8%,rgba(0,183,255,.2),transparent 65%),radial-gradient(520px 300px at 8% 110%,rgba(57,91,255,.12),transparent 70%),linear-gradient(145deg,#07121f,#0a1a2c 55%,#071321);border-color:rgba(110,200,255,.2);box-shadow:0 34px 80px rgba(3,20,45,.3),inset 0 1px 0 rgba(255,255,255,.07);color:#dceeff}
+.ai-shell::before{background:linear-gradient(90deg,#38d9ff,rgba(56,145,255,.5),transparent);box-shadow:0 0 20px rgba(56,217,255,.35)}
+.ai-shell::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(110,200,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(110,200,255,.045) 1px,transparent 1px);background-size:36px 36px;pointer-events:none;mask-image:radial-gradient(70% 80% at 50% 0%,#000,transparent 80%)}
+.ai-shell__bar{position:relative;z-index:1;background:rgba(3,12,23,.35);border-bottom-color:rgba(110,200,255,.12)}
+.ai-live{color:#8fb3cb}.ai-live i{background:#38d9ff;box-shadow:0 0 0 4px rgba(56,217,255,.1)}
+.ai-route{color:#6ed8ff}
+.ai-flow,.ai-chips,.ai-models{position:relative;z-index:1}
+.ai-step:hover{background:linear-gradient(180deg,rgba(56,217,255,.06),transparent 75%)}
+.ai-step + .ai-step{border-left-color:rgba(110,200,255,.12)}
+.ai-no{border-color:rgba(110,216,255,.3);color:#6ed8ff}
+.ai-tag{color:#718eaa}
+.ai-icon{background:rgba(56,217,255,.07);border-color:rgba(110,200,255,.16);color:#6ed8ff}
+.ai-step h3{color:#eef8ff}
+.ai-step p{color:#92acc2}
+.ai-example{background:linear-gradient(135deg,rgba(56,217,255,.09),rgba(56,145,255,.04));box-shadow:inset 0 0 0 1px rgba(110,200,255,.13);color:#bdd8e8}
+.ai-example::before{background:#0b1c2e;color:#6ed8ff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.ai-chips{background:rgba(3,12,23,.28);border-top-color:rgba(110,200,255,.12)}
+.ai-chips span{background:rgba(255,255,255,.03);border-color:rgba(110,200,255,.12);color:#8fa9bf}
+.ai-chips span::before{background:#38d9ff}
+.ai-models{max-width:none;margin:0;padding:20px 22px 18px;border-top:1px solid rgba(110,200,255,.12);background:rgba(3,12,23,.25)}
+.ai-models__head b{color:#dceeff}
+.ai-models__head small{color:#718eaa}
+.model-option{background:rgba(255,255,255,.035);border-color:rgba(110,200,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.model-option:hover{border-color:rgba(110,216,255,.4);box-shadow:0 16px 34px rgba(0,0,0,.25)}
+.model-option.is-rec{background:linear-gradient(145deg,rgba(56,217,255,.08),rgba(255,255,255,.025));border-color:rgba(110,216,255,.4);box-shadow:0 0 0 1px rgba(56,217,255,.08),0 18px 38px rgba(0,0,0,.22)}
+.model-option.is-rec::after{border-color:#38d9ff;background:#38d9ff;box-shadow:inset 0 0 0 3px #0a1a2c}
+.mo-tier{color:#7f9cb5}.mo-top b{color:#eef8ff}.mo-badge{color:#6ed8ff;background:rgba(56,217,255,.1)}
+.mo-spec{color:#718eaa}.mo-use{color:#aac5d9}.mo-meter{background:rgba(110,200,255,.1)}.mo-foot{color:#718eaa}
+.ai-model-note{color:#718eaa;text-align:left;margin-left:4px}
+@media(max-width:760px){.ai-shell::after{background-size:28px 28px}}
 </style>
 </head>
 <body>
@@ -2047,7 +2079,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 <section id="ai" aria-labelledby="ai-title"><div class="wrap">
   <div class="s-head reveal">
     <div class="s-eyebrow">AI ON YOUR LAPTOP</div>
-    <h2 id="ai-title">查数、找缺口、写材料，<span class="g2">一句话的事。</span></h2>
+    <h2 id="ai-title">查数、写材料、找缺口，<span class="g2">开口就行。</span></h2>
     <p>用平时说话的方式提问；数字由本机数据算，材料由本机 AI 起草。改数据，仍然你点头。</p>
   </div>
   <div class="ai-shell reveal">
@@ -2073,7 +2105,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       </div>
     </div>
     <div class="ai-chips"><span>本机离线可用</span><span>来源可追溯</span><span>改数据先确认</span><span>整批可撤销</span></div>
-  </div>
 
   <div class="ai-models reveal">
     <div class="ai-models__head"><b>选一个适合这台电脑的模型</b><small>按需下载 · 装好后完全离线</small></div>
@@ -2094,6 +2125,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       </div>
     </div>
     <p class="ai-model-note">模型按需下载，装好后完全离线；内存越大、档位越高，回答质量越好。</p>
+  </div>
   </div>
 </div></section>
 
