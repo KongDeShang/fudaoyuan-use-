@@ -19,6 +19,10 @@
         <div class="diff__kpi">{{ (status?.sessions || []).length }}</div>
         <div class="diff__label">已配对设备</div>
       </div>
+      <div class="diff__card">
+        <div class="diff__kpi">{{ conflictsCount }}</div>
+        <div class="diff__label">待处理冲突</div>
+      </div>
     </div>
 
     <section class="diff__section">
@@ -55,7 +59,9 @@
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   running: { type: Boolean, default: false },
   status: { type: Object, default: null },
   peers: { type: Array, default: () => [] },
@@ -66,6 +72,7 @@ defineProps({
 })
 
 const emit = defineEmits(['toggle-monitor'])
+const conflictsCount = computed(() => (props.status?.conflicts || []).length)
 </script>
 
 <style scoped>

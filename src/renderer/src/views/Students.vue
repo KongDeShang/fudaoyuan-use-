@@ -759,7 +759,8 @@ const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDele
   confirmText: (s) => `确定删除学生「${s.name}」吗？他的谈话、考勤、成绩等记录会保留，`
     + '但会与该学生脱钩（不再出现在他的档案里）；如果住宿舍，床位也会空出来。'
     + '在「操作日志」里可以撤销这次删除，但只能把学生本人放回来，'
-    + '已经脱钩的记录不会自动重新挂上。',
+    + '已经脱钩的记录不会自动重新挂上。'
+    + (singleClass ? '删除只影响本班；建议先导出 .ewclass 交给辅导员再删。' : ''),
   confirmOptions: { confirmButtonText: '删除', cancelButtonText: '取消' },
   mapCreate: (draft) => normalizeStudent(draft),
   // 改名级联：学生姓名变了，所有挂在他名下的记录 studentName 一起同步
