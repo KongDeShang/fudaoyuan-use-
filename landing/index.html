@@ -1405,6 +1405,10 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .tu-progress{margin-top:10px}
 .tu-role{padding:7px 8px}
 .tu-side-note{padding-top:10px}
+
+.tu-avatar.a{background:rgba(245,158,11,.1);color:#8a5d0a}
+.tu-avatar.t{background:rgba(124,108,240,.1);color:#6656cf}
+.tu-change .tu-idle{color:var(--ink3);font-weight:600;font-size:8.5px}
 </style>
 </head>
 <body>
@@ -1719,7 +1723,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
         <div class="tu-role"><span class="tu-dot c"></span><div><b>学委</b><small>学习考勤</small></div><em>在线</em></div>
         <div class="tu-role"><span class="tu-dot v"></span><div><b>心理委员</b><small>心理记录</small></div><em>在线</em></div>
         <div class="tu-role"><span class="tu-dot a"></span><div><b>卫生委员</b><small>卫生检查</small></div><em>在线</em></div>
-        <div class="tu-role"><span class="tu-dot t"></span><div><b>生活委员</b><small>班级事务</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot t"></span><div><b>生活委员</b><small>贫困认定</small></div><em>在线</em></div>
         <span class="tu-side-note">数据留在各自电脑 · 只交换增量</span>
       </aside>
       <div class="tu-rail" aria-hidden="true"><span>双向</span><i class="up"></i><i class="down"></i></div>
@@ -1738,7 +1742,9 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
           <div class="tu-change"><span class="tu-avatar">团</span><div><b>团日活动</b><small>团支书 → 班长</small></div><em>+3</em></div>
           <div class="tu-change"><span class="tu-avatar c">学</span><div><b>学习考勤</b><small>学委 → 班长</small></div><em>+2</em></div>
           <div class="tu-change"><span class="tu-avatar v">心</span><div><b>心理记录</b><small>心理委员 → 班长</small></div><em>+1</em></div>
-          <div class="tu-more"><span class="tu-more__dot"></span><div><b>其他班委</b><small>卫生、生活 · 在线</small></div><em>2 台</em></div>
+          <div class="tu-change"><span class="tu-avatar a">卫</span><div><b>卫生检查</b><small>卫生委员 · 在线</small></div><em class="tu-idle">在线</em></div>
+          <div class="tu-change"><span class="tu-avatar c">学</span><div><b>成绩存档</b><small>学委 · 在线</small></div><em class="tu-idle">在线</em></div>
+          <div class="tu-change"><span class="tu-avatar t">生</span><div><b>贫困认定</b><small>生活委员 · 在线</small></div><em class="tu-idle">在线</em></div>
         </div>
         <div class="tu-progress">
           <div class="tu-progress__head"><span>本次增量</span><b>6 / 6 已汇总</b></div>
