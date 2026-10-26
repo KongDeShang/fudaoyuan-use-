@@ -1453,6 +1453,44 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .team-head .s-eyebrow{font-size:10px;letter-spacing:2.2px}
   .team-head .s-eyebrow::before,.team-head .s-eyebrow::after{width:18px}
 }
+
+/* 界面读法 + 离线交接：收束成一条信息带 */
+.team-footer{display:grid;grid-template-columns:1.25fr 1px 1fr;align-items:center;gap:22px;max-width:960px;margin:-2px auto 0;padding:16px 20px;border:1px solid rgba(22,119,255,.12);border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.8),rgba(245,251,255,.62));box-shadow:0 12px 30px rgba(16,88,180,.06);backdrop-filter:blur(12px)}
+.tf-label{display:block;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;letter-spacing:.12em;color:var(--ink3)}
+.tf-route{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:7px}
+.tf-route span{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--ink3);white-space:nowrap}
+.tf-route b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:rgba(22,119,255,.07);border:1px solid rgba(22,119,255,.1);color:var(--brand-text);font-size:8.5px;font-weight:800}
+.tf-route i{font-style:normal;color:var(--line2);font-size:12px}
+.tf-divider{width:1px;height:50px;background:linear-gradient(180deg,transparent,rgba(22,119,255,.18),transparent)}
+.tf-offline{display:flex;align-items:center;gap:10px}
+.tf-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(22,119,255,.07);border:1px solid rgba(22,119,255,.12);color:var(--brand-text);font-size:17px;flex:none}
+.tf-offline b{display:block;margin-top:3px;font-size:11.5px;color:var(--ink)}
+.tf-offline code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;color:var(--brand-text);background:rgba(22,119,255,.07);border-radius:4px;padding:1px 4px}
+.tf-offline small{display:block;margin-top:3px;font-size:9px;color:var(--ink3)}
+@media(max-width:760px){
+  .team-footer{grid-template-columns:1fr;gap:14px;padding:16px}
+  .tf-divider{width:100%;height:1px;background:linear-gradient(90deg,transparent,rgba(22,119,255,.16),transparent)}
+  .tf-route{gap:6px}
+}
+
+/* 收束信息带：更清晰的字号与顶部光条 */
+.team-footer{position:relative;padding:18px 22px;border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.88),rgba(244,250,255,.7));box-shadow:0 16px 36px rgba(16,88,180,.07);overflow:hidden}
+.team-footer::before{content:"";position:absolute;left:22px;top:0;width:120px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#1677ff,rgba(15,184,230,.4),transparent)}
+.tf-label{font-size:9px;letter-spacing:.1em;color:#7084a0}
+.tf-route{gap:10px;margin-top:8px}
+.tf-route span{font-size:12px;color:var(--ink2)}
+.tf-route b{width:20px;height:20px;border-radius:6px;font-size:9px}
+.tf-route i{font-size:13px;color:#a9bdd6}
+.tf-divider{height:56px}
+.tf-icon{width:38px;height:38px;border-radius:11px;font-size:18px}
+.tf-offline b{font-size:12.5px;margin-top:4px}
+.tf-offline code{font-size:11px}
+.tf-offline small{font-size:10px;margin-top:4px}
+@media(max-width:760px){
+  .team-footer{padding:16px}
+  .team-footer::before{left:16px;width:80px}
+  .tf-route{gap:8px}
+}
 </style>
 </head>
 <body>
@@ -1798,9 +1836,21 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       </main>
     </div>
   </div>
-  <p class="tu-caption reveal">左边是各自的电脑，右边是班长汇总后的班级数据；中间只同步改动。</p>
-
-  <p class="team-note reveal">不在一起时，用 <b>.ewclass 增量交接包</b>：导入前预览、逐项合并、可整批撤销。</p>
+  <div class="team-footer reveal">
+    <div class="tf-guide">
+      <span class="tf-label">界面结构</span>
+      <div class="tf-route">
+        <span><b>左</b>各自的电脑</span><i>→</i>
+        <span><b>中</b>只同步改动</span><i>→</i>
+        <span><b>右</b>班长汇总后的班级数据</span>
+      </div>
+    </div>
+    <span class="tf-divider" aria-hidden="true"></span>
+    <div class="tf-offline">
+      <span class="tf-icon" aria-hidden="true">⇄</span>
+      <div><span class="tf-label">不在一起时</span><b><code>.ewclass</code> 增量交接包</b><small>导入前预览 · 逐项合并 · 可整批撤销</small></div>
+    </div>
+  </div>
 </div></section>
 
 <!-- AI 工作方式 -->
