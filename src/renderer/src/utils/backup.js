@@ -43,8 +43,10 @@ export const BACKUP_VERSION = '1.0.0'
  * v5 → v6：新增 attachments 记录材料元数据（文件二进制在 userData/attachments）。
  * v6 → v7：新增 reviewRounds 班级评议批次与 partyMeetings 党团会议事件。
  * v7 → v8：荣誉记录区分个人/班级，旧荣誉补 subjectType=personal。
+ * v8 → v9：评议批次补 reviewType/participants/decision 相关字段，并按其
+ *          roundId 从荣誉/资助记录回填参与学生快照（无 studentId 标 identityPending）。
  */
-export const SCHEMA_VERSION = 8
+export const SCHEMA_VERSION = 9
 
 /**
  * 集合的中文名 —— 只此一份。
@@ -279,7 +281,72 @@ export const SCHEMA_MIGRATIONS = {
       })
     }
     return next
+  },
+  8: (data) => {
+    // v9：评议批次的数据模型补全（§8.2）。participants 从已关联的荣誉/资助
+    // 记录回填为「参加」快照；没有 studentId 的记录不按姓名静默合并，标
+    // identityPending 进「待确认学生」。旧 module 字段保留，只映射出 reviewType。
+    const next = { ...data }
+    if (Array.isArray(next.reviewRounds)) {
+      const honor = Array.isArray(next.honor) ? next.honor : []
+      const finance = Array.isArray(next.finance) ? next.finance : []
+      next.reviewRounds = next.reviewRounds.map(round => {
+        if (!round || typeof round !== 'object') return round
+        const reviewType = String(round.reviewType || (round.module === 'finance' ? '资助' : '评优'))
+        const participants = Array.isArray(round.participants)
+          ? round.participants
+          : backfillParticipants(round.id, [...honor, ...finance])
+        return {
+          ...round,
+          reviewType,
+          participants,
+          resultSummary: String(round.resultSummary || ''),
+          publicityDate: String(round.publicityDate || ''),
+          reviewedAt: round.reviewedAt || null,
+          archivedAt: round.archivedAt || null,
+          deletedAt: round.deletedAt || null,
+          deletedReason: String(round.deletedReason || ''),
+          copiedFromRoundId: round.copiedFromRoundId || null,
+          updatedBy: round.updatedBy || null
+        }
+      })
+    }
+    return next
   }
+}
+
+/**
+ * 评议批次参与学生回填（§8.2 存量迁移）。按 roundId 反查荣誉/资助记录：
+ * 有 studentId 按学生去重；没有 studentId 时保留姓名快照并标 identityPending，
+ * 绝不按姓名静默合并。幂等：同一批数据跑两次结果一致（重复 id 被去重）。
+ *
+ * @param {string} roundId
+ * @param {Array<any>} records 已关联的荣誉/资助记录
+ * @returns {Array<Record<string, any>>}
+ */
+export function backfillParticipants(roundId, records) {
+  const seen = new Set()
+  const out = []
+  for (const r of Array.isArray(records) ? records : []) {
+    if (!r || r.roundId !== roundId) continue
+    const studentId = String(r.studentId || '')
+    const name = String(r.studentName || r.name || '').trim()
+    const key = studentId || name
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      studentId,
+      studentNo: String(r.studentNo || ''),
+      name,
+      className: String(r.className || ''),
+      status: '参加',
+      decision: '',
+      result: '',
+      remark: '',
+      ...(studentId ? {} : { identityPending: true })
+    })
+  }
+  return out
 }
 
 /**

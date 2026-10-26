@@ -208,8 +208,8 @@ describe('C4 · 独立 change-log 与 outbox', () => {
     }
     const migrated = migrateBackup(old)
 
-    expect(SCHEMA_VERSION).toBe(8)
-    expect(migrated.data.schemaVersion).toBe(8)
+    expect(SCHEMA_VERSION).toBe(9)
+    expect(migrated.data.schemaVersion).toBe(9)
     expect(migrated.data.students).toEqual(old.students)
     expect(migrated.data.syncState).toEqual({ schemaVersion: 1, changes: [], outbox: [], batches: [] })
   })

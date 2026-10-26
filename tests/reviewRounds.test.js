@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { linkedRecords, roundLabel, roundsFor, roundMaterialStats } from '../src/renderer/src/utils/reviewRounds.js'
+import {
+  linkedRecords, participantsOf, roundLabel, roundsFor, roundMaterialStats, syncParticipantsFromRecords
+} from '../src/renderer/src/utils/reviewRounds.js'
 import { missingCategories } from '../src/renderer/src/utils/attachments/policy.js'
 import { SCHEMA_MIGRATIONS, SCHEMA_VERSION } from '../src/renderer/src/utils/backup.js'
 
@@ -35,7 +37,7 @@ describe('reviewRounds', () => {
   })
 
   it('v6→v7 只补两个空集合，不动已有数据', () => {
-    expect(SCHEMA_VERSION).toBe(8)
+    expect(SCHEMA_VERSION).toBe(9)
     expect(typeof SCHEMA_MIGRATIONS[6]).toBe('function')
     const out = SCHEMA_MIGRATIONS[6]({ students: [{ id: 's1' }] })
     expect(out.reviewRounds).toEqual([])
@@ -54,5 +56,16 @@ describe('reviewRounds', () => {
     expect(out.honor[0].subjectType).toBe('personal')
     expect(out.honor[1].subjectType).toBe('class')
     expect(out.honor[1].className).toBe('A班')
+  })
+
+  it('participantsOf 读快照，缺失时按已关联记录回填；syncParticipantsFromRecords 可重算', () => {
+    expect(participantsOf(store, 'r2')).toEqual([
+      expect.objectContaining({ name: '张三', identityPending: true, status: '参加' })
+    ])
+    expect(syncParticipantsFromRecords(store, 'r3')).toEqual([
+      expect.objectContaining({ name: '李四', identityPending: true })
+    ])
+    const withSnapshot = { ...store, reviewRounds: [{ id: 'r2', participants: [{ studentId: 's1', name: '张三' }] }] }
+    expect(participantsOf(withSnapshot, 'r2')).toEqual([{ studentId: 's1', name: '张三' }])
   })
 })
