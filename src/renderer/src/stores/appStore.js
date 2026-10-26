@@ -34,7 +34,7 @@ export const useAppStore = defineStore('app', () => {
   } = createRecordSlices()
 
   const {
-    settings, custom, seatPlan, logs, syncState, conversations, drafts,
+    settings, custom, seatPlan, cryptoVault, logs, syncState, conversations, drafts,
     profileRequest, profileSection, globalProfileId, classFocus,
     dbReady, dbError, saveError, storageDegraded, migrationResult, loading, dataRevision
   } = createSystemSlice()
@@ -49,7 +49,7 @@ export const useAppStore = defineStore('app', () => {
     comp_awards: compAwards, comp_works: compWorks,
     party, org, focus, psych, meeting, safety, tasks, talks, node,
     graduate, alumni, policy, feedSources, feedItems,
-    settings, custom, seatPlan, logs, syncState, conversations, drafts, workSummaries, attachments,
+    settings, custom, seatPlan, cryptoVault, logs, syncState, conversations, drafts, workSummaries, attachments,
     reviewRounds, partyMeetings
   }
 

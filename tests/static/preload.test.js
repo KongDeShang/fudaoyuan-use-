@@ -90,6 +90,8 @@ function mainRegisteredChannels() {
     // 哪个源到期、页面怎么解析仍在渲染层 —— 见 main/feeds/scheduler.js 的文件头。
     'feeds/scheduler.js',
     'llm/llmEngine.js', 'llm/modelManager.js',
+    // 语义检索（B2-1）：embedding:status / embedding:embed，bge 随包只读。
+    'llm/embeddingEngine.js',
     // 离线激活码（1.1）：license:status / license:activate（RSA 验签在主进程）。
     'licenseIpc.js',
     // 硬件检测（2.4）：hardware:scan —— 模型中心与试用预览页共用。

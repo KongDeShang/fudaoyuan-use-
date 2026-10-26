@@ -44,11 +44,14 @@ describe('备份字段集', () => {
     const store = useAppStore()
     const snapshotKeys = new Set(Object.keys(store.getSnapshot()))
     const backupKeys = new Set([...BACKUP_COLLECTIONS, ...BACKUP_OBJECTS])
+    // 静态加密凭据（ADR-013）是持久化内部状态，不是业务数据：快照里有它，
+    // 但备份**故意不导**（备份是明文，导出包裹后的 DEK 无意义且会混淆恢复语义）。
+    const internalOnly = new Set(['cryptoVault'])
 
     // 防空转：两个空集合比差值也"相等"。store 起不来时这条会先炸。
     expect(snapshotKeys.size).toBeGreaterThan(25)
 
-    const 只在快照里 = [...snapshotKeys].filter(k => !backupKeys.has(k))
+    const 只在快照里 = [...snapshotKeys].filter(k => !backupKeys.has(k) && !internalOnly.has(k))
     const 只在备份里 = [...backupKeys].filter(k => !snapshotKeys.has(k))
 
     // 报出具体差集，别只给一句 toEqual 失败

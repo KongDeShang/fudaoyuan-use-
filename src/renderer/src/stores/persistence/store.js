@@ -1,6 +1,14 @@
 // @ts-check
 import { idbClose, idbDelete, idbLoad, idbSave } from './idb'
 import { stripStudentsForPersistence } from '../../utils/photoStore'
+import {
+  STATIC_SENSITIVE_COLLECTIONS,
+  isStaticVault,
+  isEncryptedCollection,
+  unlockStaticVault,
+  encryptCollection,
+  decryptCollection
+} from '../../utils/staticCrypto'
 
 /**
  * 三级降级持久化（T2-B4 part 2）：IndexedDB → localStorage → 内存。
@@ -44,6 +52,13 @@ let _shadowData = null
 /** 影子库是否可用：只有**本次装载**（loadFromStorage）或一次成功落盘后才为真。
  *  恢复出厂清掉；两份存储都读不出来时它保持假 —— 那时正确的做法仍是拒绝写入。 */
 let _shadowReady = false
+/**
+ * 静态加密会话状态（ADR-013）：vault 是落盘的"包裹后的 DEK + 校验文"，
+ * _dek 是解锁后在内存里的数据加密密钥。两者配合：开启/解锁后落盘才加密，
+ * 锁定态（vault 在、_dek 不在）拒绝写敏感集合，也不返回敏感明文。
+ */
+let _vault = null
+let _dek = null
 
 /**
  * 降级副本（localStorage）的最小写入间隔。
@@ -114,6 +129,25 @@ async function load() {
   // F1：装载结果就是影子库的初稿（chosen 已是存储里读出的纯 JSON，可直接当底稿改写）
   _shadowData = chosen || {}
   _shadowReady = true
+  // 静态加密（ADR-013）：锁定态不把敏感明文交给上层，也不改写影子库里的密文。
+  // 上层收到 { locked:true } 后应引导输入口令，再调 unlockStaticEncryption 取回明文。
+  const vault = _shadowData && _shadowData.cryptoVault
+  if (vault && isStaticVault(vault) && vault.enabled) {
+    _vault = vault
+    if (!_dek) {
+      const locked = { ..._shadowData, locked: true }
+      for (const key of STATIC_SENSITIVE_COLLECTIONS) locked[key] = []
+      return locked
+    }
+    const unlocked = { ..._shadowData, locked: false }
+    for (const key of STATIC_SENSITIVE_COLLECTIONS) {
+      if (isEncryptedCollection(unlocked[key])) {
+        unlocked[key] = await decryptCollection(_dek, unlocked[key])
+      }
+    }
+    _shadowData = unlocked
+    return unlocked
+  }
   return chosen
 }
 
@@ -242,6 +276,12 @@ function save(parts, { base = null, forceLs = false } = {}) {
         clean[part] = value
       }
       data[part] = clean[part]
+      // 静态加密（ADR-013）：敏感集合在落盘前加密；锁定态拒绝写敏感数据。
+      if (STATIC_SENSITIVE_COLLECTIONS.includes(part)) {
+        const enabled = !!_vault && isStaticVault(_vault) && _vault.enabled
+        if (enabled && !_dek) throw new Error('本机数据已锁定，请先解锁后再保存')
+        if (enabled && _dek) data[part] = await encryptCollection(_dek, clean[part])
+      }
     }
     if (unknown.length) {
       console.error('[持久化] 未知集合名，已跳过：', unknown.join('、'))
@@ -339,6 +379,8 @@ function invalidate() {
   _shadowData = null
   _shadowReady = false
   _lastLsWriteAt = 0
+  _vault = null
+  _dek = null
 }
 
 /** 关闭连接、删除 IndexedDB、清降级副本。调用前先 invalidate()。 */
@@ -356,7 +398,47 @@ function resetState() {
   _shadowReady = false
   _lastLsWriteAt = 0
   _newestKnownAt = 0
+  _vault = null
+  _dek = null
 }
 
-  return { load, save, invalidate, destroyStorage, resetState }
+/** 是否处于"已开启加密但本会话尚未解锁"的锁定态。 */
+function isStaticLocked() {
+  return !!(_vault && isStaticVault(_vault) && _vault.enabled && !_dek)
+}
+
+/**
+ * 设置加密会话（由上层在开启/关闭/解锁时调用）。vault 是落盘的凭据，
+ * dek 是内存中的数据密钥。两者都传 null 即清除会话（关闭加密）。
+ * @param {Object|null} vault
+ * @param {CryptoKey|null} [dek]
+ */
+function setEncryptionSession(vault, dek = null) {
+  _vault = vault || null
+  _dek = dek || null
+}
+
+/**
+ * 用口令解锁本机加密数据：验证口令 → 解出 DEK → 解密影子库里的敏感集合，
+ * 返回完整明文（供上层重新装载 refs）。不落盘（磁盘上仍是密文，下次保存会重加密）。
+ * @param {string} passphrase
+ * @returns {Promise<Object>} 完整明文数据对象
+ */
+async function unlockStaticEncryption(passphrase) {
+  if (!(_vault && isStaticVault(_vault) && _vault.enabled)) {
+    throw new Error('本机未开启数据加密')
+  }
+  const dek = await unlockStaticVault(_vault, passphrase)
+  _dek = dek
+  const unlocked = { ...(_shadowData || {}), locked: false }
+  for (const key of STATIC_SENSITIVE_COLLECTIONS) {
+    if (isEncryptedCollection(unlocked[key])) {
+      unlocked[key] = await decryptCollection(dek, unlocked[key])
+    }
+  }
+  _shadowData = unlocked
+  return unlocked
+}
+
+  return { load, save, invalidate, destroyStorage, resetState, isStaticLocked, setEncryptionSession, unlockStaticEncryption }
 }

@@ -220,6 +220,7 @@ export function createLifecycle({ refs, persistence, getSnapshot, state }) {
         refs.feedItems.value = data.feedItems || []
         refs.settings.value = data.settings || {}
         refs.custom.value = data.custom || {}
+        refs.cryptoVault.value = (data.cryptoVault && typeof data.cryptoVault === 'object') ? data.cryptoVault : {}
         refs.syncState.value = data.syncState || { schemaVersion: 1, changes: [], outbox: [], batches: [] }
         refs.seatPlan.value = data.seatPlan || { rows: 3, cols: 4, assignments: [] }
         // 装载时顺手裁一次（批次四 · 4A）：保留天数可能已经变小，
