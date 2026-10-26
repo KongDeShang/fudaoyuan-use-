@@ -14,9 +14,10 @@
  */
 
 import { toDateStr } from '../utils/dates'
-import { absentDaysInMonth, attStartDate, isAbsent } from '../utils/attendanceFields'
+import { absentDaysInMonth, attEndDate, attStartDate, isAbsent } from '../utils/attendanceFields'
 import { computeScoreStats } from '../utils/scoreStats'
 import { buildCreditResolvers } from '../utils/creditResolver'
+import { termOf, termRank } from '../utils/term'
 
 /**
  * 心理关键词（谈话记录中检测）
@@ -275,6 +276,13 @@ function daysSince(dateStr, now) {
   return Math.floor((now - t) / (1000 * 60 * 60 * 24))
 }
 
+/** 某一学期的 GPA（只算该学期成绩，复用 computeScoreStats 的同一套口径）。 */
+function gpaOfTerm(scores, termLabel, creditOptions) {
+  const subset = (Array.isArray(scores) ? scores : []).filter(s => termOf('scores', s) === termLabel)
+  if (!subset.length) return null
+  return computeScoreStats(subset, creditOptions).gpa
+}
+
 /**
  * 把「挂在学生上的记录」按 studentId / studentName 建一次索引。
  *
@@ -526,6 +534,62 @@ export function buildContext(store, now = Date.now()) {
     const isGraduating = !isNaN(grade) && (new Date().getFullYear() - grade >= eduYears - 1)
     const hasCareerPlan = hasAssociation(graduateIndex, sid, name)
 
+    // ── 派生字段（P3-1 · T1.1）：时序与趋势，只加不改，供新时序规则与 why 使用 ──
+    const DAY_MS = 24 * 60 * 60 * 1000
+    const talkCount30 = talks.filter(t => {
+      const d = daysSince(t.date, now)
+      return d >= 0 && d < 30
+    }).length
+    const talkCountPrev30 = talks.filter(t => {
+      const d = daysSince(t.date, now)
+      return d >= 30 && d < 60
+    }).length
+
+    // 心理关键词 90 天窗口：保留旧 hasPsychKeywords 语义，只补带日期的计数。
+    const KEYWORD_WINDOW_MS = 90 * DAY_MS
+    let keywordHits90 = 0
+    let keywordLastDate = ''
+    for (const t of talks) {
+      const d = parseLocalDate(t.date)
+      if (!Number.isFinite(d) || now - d > KEYWORD_WINDOW_MS) continue
+      const content = [t.topic, t.content, t.assessment, t.measures].filter(Boolean).join(' ')
+      if (PSYCH_KEYWORDS.some(kw => content.includes(kw))) {
+        keywordHits90 += 1
+        if (!keywordLastDate || String(t.date) > keywordLastDate) keywordLastDate = String(t.date)
+      }
+    }
+    const talks90 = talks.filter(t => {
+      const d = parseLocalDate(t.date)
+      return Number.isFinite(d) && now - d <= KEYWORD_WINDOW_MS
+    }).length
+    const keywordDensity90 = talks90 > 0
+      ? Math.round((keywordHits90 / talks90) * 100) / 100
+      : 0
+
+    // 学期 GPA：最近两学期，复用 scoreCreditOptions。
+    const scoreTerms = [...new Set(studentScores.map(s => termOf('scores', s)).filter(Boolean))]
+      .sort((a, b) => termRank(b) - termRank(a))
+    const termGpa = scoreTerms.length ? gpaOfTerm(studentScores, scoreTerms[0], scoreCreditOptions) : null
+    const prevTermGpa = scoreTerms.length >= 2 ? gpaOfTerm(studentScores, scoreTerms[1], scoreCreditOptions) : null
+    const gpaDrop = (termGpa != null && prevTermGpa != null)
+      ? Math.round((prevTermGpa - termGpa) * 100) / 100
+      : null
+
+    // 连续缺勤的日历天数跨度（与条数 consecutiveAbsent 并存，不改旧口径）。
+    const absenceSpans = []
+    for (const a of studentAttendance) {
+      if (!isAbsent(a)) continue
+      const start = parseLocalDate(attStartDate(a))
+      const end = parseLocalDate(attEndDate(a))
+      if (!Number.isFinite(start)) continue
+      const span = Math.floor(((Number.isFinite(end) ? end : start) - start) / DAY_MS) + 1
+      absenceSpans.push({ end: Number.isFinite(end) ? end : start, span: Math.max(1, span) })
+    }
+    absenceSpans.sort((a, b) => b.end - a.end)
+    const lastAbsentSpan = absenceSpans.length ? absenceSpans[0].span : 0
+    const priorAbsentSpan = absenceSpans.length > 1 ? absenceSpans[1].span : 0
+    const lastAbsentEnd = absenceSpans.length ? toDateStr(new Date(absenceSpans[0].end)) : ''
+
     return {
       id: sid,
       name,
@@ -557,7 +621,18 @@ export function buildContext(store, now = Date.now()) {
       daysSinceLastRecord,
       hasRecord,
       isGraduating,
-      hasCareerPlan
+      hasCareerPlan,
+      talkCount30,
+      talkCountPrev30,
+      keywordHits90,
+      keywordLastDate,
+      keywordDensity90,
+      termGpa,
+      prevTermGpa,
+      gpaDrop,
+      lastAbsentSpan,
+      priorAbsentSpan,
+      lastAbsentEnd
     }
   })
 }

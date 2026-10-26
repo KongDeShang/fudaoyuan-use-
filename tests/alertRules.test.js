@@ -87,6 +87,61 @@ describe('规则的元数据', () => {
   })
 })
 
+describe('派生字段（P3-1 · T1.1）：时序与趋势', () => {
+  it('talkCount30 / talkCountPrev30：按 30 天窗口分桶', () => {
+    const store = makeStore({
+      students: [student()],
+      talks: [
+        { studentName: '张伟', date: daysAgo(1), content: 'a' },
+        { studentName: '张伟', date: daysAgo(2), content: 'b' },
+        { studentName: '张伟', date: daysAgo(40), content: 'c' },
+        { studentName: '张伟', date: daysAgo(100), content: 'd' }
+      ]
+    })
+    const ctx = buildContext(store)[0]
+    expect(ctx.talkCount30).toBe(2)
+    expect(ctx.talkCountPrev30).toBe(1)
+  })
+
+  it('关键词 90 天窗口：旧记录不再计入 keywordHits90，但保留 hasPsychKeywords', () => {
+    const store = makeStore({
+      students: [student()],
+      talks: [
+        { studentName: '张伟', date: daysAgo(10), content: '最近焦虑失眠' },
+        { studentName: '张伟', date: daysAgo(20), content: '又失眠' },
+        { studentName: '张伟', date: daysAgo(100), content: '很久前焦虑' }
+      ]
+    })
+    const ctx = buildContext(store)[0]
+    expect(ctx.keywordHits90).toBe(2)
+    expect(ctx.keywordLastDate).toBe(daysAgo(10))
+    expect(ctx.keywordDensity90).toBe(1)
+    expect(ctx.hasPsychKeywords).toBe(true) // 旧字段保留
+  })
+
+  it('缺勤跨度：跨天按日历天数，lastAbsentSpan/priorAbsentSpan/lastAbsentEnd 派生', () => {
+    const store = makeStore({
+      students: [student()],
+      attendance: [
+        { studentId: 'stu_1', type: '缺勤', startDate: daysAgo(2), endDate: daysAgo(1) },
+        { studentId: 'stu_1', type: '缺勤', startDate: daysAgo(10), endDate: daysAgo(8) }
+      ]
+    })
+    const ctx = buildContext(store)[0]
+    expect(ctx.lastAbsentSpan).toBe(2)
+    expect(ctx.priorAbsentSpan).toBe(3)
+    expect(ctx.lastAbsentEnd).toBe(daysAgo(1))
+  })
+
+  it('无成绩时 termGpa / prevTermGpa / gpaDrop 为 null，不抛错', () => {
+    const store = makeStore({ students: [student()] })
+    const ctx = buildContext(store)[0]
+    expect(ctx.termGpa).toBeNull()
+    expect(ctx.prevTermGpa).toBeNull()
+    expect(ctx.gpaDrop).toBeNull()
+  })
+})
+
 describe('重点关注（psych-l1 / no-talk-l1 / no-talk-l2）', () => {
   it('回归：关注页写入的记录只有 studentName，一级心理关注必须仍然报出来', () => {
     // 这就是 Focus.vue 的 defaults 写出来的形状：没有 studentId
