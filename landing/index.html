@@ -1302,16 +1302,11 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 @keyframes railDown{0%{top:calc(100% - 24px);opacity:0}15%{opacity:1}85%{opacity:1}100%{top:54px;opacity:0}}
 .tu-caption{max-width:800px;margin:-10px auto 22px;text-align:center;font-size:12px;line-height:1.7;color:var(--ink3)}
 .tu-caption b{color:var(--brand-text)}
-.team-points{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:1040px;margin:0 auto 18px}
-.team-points>div{padding:14px 16px;border:1px solid rgba(22,119,255,.12);border-radius:12px;background:rgba(255,255,255,.62);display:flex;flex-direction:column;gap:3px}
-.team-points b{font-size:12.5px;color:var(--ink)}
-.team-points span{font-size:11px;color:var(--ink3)}
 .team-note{margin-top:0}
 @media(max-width:760px){
   .tu-body{grid-template-columns:1fr}
   .tu-rail{display:none}
   .tu-caption{margin-top:10px}
-  .team-points{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){.tu-rail i{animation:none;display:none}}
 
@@ -1805,11 +1800,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   </div>
   <p class="tu-caption reveal">左边是各自的电脑，右边是班长汇总后的班级数据；中间只同步改动。</p>
 
-  <div class="team-points reveal">
-    <div><b>各自记</b><span>不共用账号，每人只改自己那块</span></div>
-    <div><b>传增量</b><span>不传整库，断网回网继续</span></div>
-    <div><b>人定冲突</b><span>不静默覆盖，处理结果留痕</span></div>
-  </div>
   <p class="team-note reveal">不在一起时，用 <b>.ewclass 增量交接包</b>：导入前预览、逐项合并、可整批撤销。</p>
 </div></section>
 
