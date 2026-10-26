@@ -38,7 +38,7 @@ import { computeScoreStats } from './scoreStats'
 import { buildCreditResolvers } from './creditResolver'
 import { collectByStudent } from './studentProfile'
 import { psychLevelLabel } from './psych'
-import { buildContext } from './alertRules'
+import { getAlertContextIndex } from './alertContext'
 
 // ===== 维度表 =====
 //
@@ -222,11 +222,8 @@ function dim (key, score, known, reason) {
  * Map 传进来，别每个维度现算一次。
  */
 export function buildRiskContextIndex (store) {
-  const src = store || {}
   try {
-    const index = new Map()
-    for (const ctx of buildContext(src)) index.set(ctx.id, ctx)
-    return index
+    return getAlertContextIndex(store)
   } catch (_) {
     // 集合缺失（例如只看校友、或数据还没装载完）不该让整页崩掉：
     // 退成空索引，各维度按"没有上下文"算，界面照常出。
