@@ -2269,6 +2269,16 @@ section[aria-labelledby="cta-title"]{padding-top:48px}
   .qs-flow b{width:22px;height:22px}
   .qs-note{font-size:9.5px}
 }
+
+/* 把“从选档到开始”并进 CTA 内部 */
+.cta-card .quick-start{max-width:760px;margin:26px auto 0;padding:20px 0 0;border-top:1px solid rgba(22,119,255,.12);background:none}
+.cta-card .qs-label{font-size:8.5px}
+.cta-card .qs-flow{margin-top:11px}
+.cta-card .qs-flow span{font-size:12px}
+.cta-card .qs-flow b{width:22px;height:22px;font-size:8.5px}
+.cta-card .qs-note{font-size:9.5px}
+#tiers{padding-bottom:52px}
+@media(max-width:700px){.cta-card .quick-start{margin-top:20px;padding-top:16px}.cta-card .qs-flow span{font-size:11px}}
 </style>
 </head>
 <body>
@@ -2754,7 +2764,16 @@ section[aria-labelledby="cta-title"]{padding-top:48px}
   </div>
   <p class="tiers-note reveal">统一安装包，安装时选角色；档位功能来自产品真实开关表。本地模型可选档位由授权决定，具体使用哪档看电脑配置。高版本包含低版本全部功能。</p>
 
-  <div class="quick-start reveal">
+</div></section>
+
+<!-- 收尾 CTA -->
+<section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
+  <h2 id="cta-title">学生工作，一台电脑管到底</h2>
+  <p>33 个模块全开。<b>数据不出本机，AI 也装在本机。</b><br />一个安装包装两个平台，装时选角色。</p>
+  <div class="cta-actions">
+    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a>
+      </div>
+        <div class="quick-start reveal">
     <span class="qs-label">从选档到开始</span>
     <div class="qs-flow">
       <span><b>01</b>下载安装包</span><i>→</i>
@@ -2764,15 +2783,6 @@ section[aria-labelledby="cta-title"]{padding-top:48px}
     </div>
     <p class="qs-note">激活码在应用内粘贴，绑定本机；升级不迁移数据。</p>
   </div>
-</div></section>
-
-<!-- 收尾 CTA -->
-<section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
-  <h2 id="cta-title">学生工作，一台电脑管到底</h2>
-  <p>基础版永久免费，33 个模块全开。<b>数据不出本机，AI 只写提案。</b><br />一个安装包装两个平台，装时选角色；首装享 30 天标准版全功能试用。</p>
-  <div class="cta-actions">
-    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载统一安装包</a>
-      </div>
 </div></div></section>
 
   <section id="faq" aria-label="常见问题"><div class="wrap">
