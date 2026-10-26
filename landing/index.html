@@ -2154,6 +2154,11 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 @media(max-width:760px){.do-step:not(:last-child)::after{display:none}}
 
 .do-step:not(:last-child)::after{width:24px;height:24px;right:-12px;font-size:15px;color:#0a5bd6;border-color:rgba(22,119,255,.26);box-shadow:0 4px 10px rgba(16,88,180,.1)}
+
+/* 箭头改成细线 + 小箭头，不再用圆形按钮 */
+.do-step:not(:last-child)::after{content:"";display:block;width:24px;height:1px;right:-12px;top:50%;border:0;border-radius:0;background:linear-gradient(90deg,rgba(22,119,255,.04),rgba(22,119,255,.32));box-shadow:none;font-size:0;transform:translateY(-50%)}
+.do-step:not(:last-child)::before{content:"";position:absolute;right:-13px;top:50%;width:5px;height:5px;border-top:1.5px solid rgba(22,119,255,.55);border-right:1.5px solid rgba(22,119,255,.55);transform:translateY(-50%) rotate(45deg);z-index:2}
+@media(max-width:760px){.do-step:not(:last-child)::before{display:none}}
 </style>
 </head>
 <body>
