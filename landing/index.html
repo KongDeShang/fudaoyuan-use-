@@ -1438,6 +1438,26 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .team-lead{font-size:12.5px!important}
   .team-head .s-eyebrow::before,.team-head .s-eyebrow::after{width:18px}
 }
+
+/* 与全站章节标题统一，不再做超大独立标题 */
+.team-head{max-width:1040px;margin:0 auto 30px;padding:0}
+.team-head::before{display:none}
+.team-head .s-eyebrow{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:3px;color:var(--brand-text);text-transform:uppercase}
+.team-head .s-eyebrow::before,.team-head .s-eyebrow::after{content:"";display:block;position:absolute;top:50%;width:26px;height:1px;background:var(--brand);opacity:.5}
+.team-head .s-eyebrow::before{left:-34px}.team-head .s-eyebrow::after{right:-34px;left:auto}
+.team-head h2{font-size:clamp(28px,3.2vw,38px);font-weight:800;line-height:1.28;letter-spacing:-.8px;color:var(--ink);background:none;-webkit-text-fill-color:currentColor;margin-top:14px}
+.team-head h2 .g2{-webkit-text-fill-color:transparent;color:transparent;background:var(--grad);-webkit-background-clip:text;background-clip:text}
+.team-subtitle{margin-top:10px!important;font-size:clamp(16px,1.8vw,20px)!important;line-height:1.45!important;font-weight:700!important;letter-spacing:-.015em;color:var(--ink)!important;max-width:none!important}
+.team-subtitle span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.team-lead{margin:9px auto 0!important;max-width:1040px!important;font-size:13px!important;line-height:1.75!important;color:var(--ink2)!important}
+.team-head__copy::after{display:none}
+@media(max-width:600px){
+  .team-head h2{font-size:28px}
+  .team-subtitle{font-size:16px!important}
+  .team-lead{font-size:12.5px!important}
+  .team-head .s-eyebrow{font-size:10px;letter-spacing:2.2px}
+  .team-head .s-eyebrow::before,.team-head .s-eyebrow::after{width:18px}
+}
 </style>
 </head>
 <body>
@@ -1730,7 +1750,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   <div class="team-head reveal">
     <div class="team-head__copy">
       <div class="s-eyebrow">TEAM &amp; LAN SYNC</div>
-      <h2 id="team-title">班委局域网协同</h2>
+      <h2 id="team-title">班委<span class="g2">局域网协同</span></h2>
       <p class="team-subtitle">各记各的，<span>也能共同维护同一份班级数据。</span></p>
       <p class="team-lead">班长、团支书、学委、心理委员、卫生委员……各管自己那块，在各自电脑上记；同一个 Wi-Fi 下只同步改动，最后由班长汇总。</p>
     </div>
