@@ -707,6 +707,23 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .reveal,.hero .reveal:not(h1){opacity:1!important;transform:none!important;filter:none!important;transition:none!important}
   .pain-card{opacity:1!important;animation:none!important}
 }
+
+/* 分层滚动编排：文字先、卡片后；每项按 DOM 顺序递进 */
+.rv .reveal.in,.reveal.in{transition-delay:calc(var(--d,0s) + var(--seq,0s))}
+.reveal{transition-duration:var(--dur,.9s)}
+.s-head.reveal{--dur:.8s}
+.card.reveal,.mcard.reveal,.why-card.reveal,.pstep.reveal,.scene.reveal,.rm-card.reveal,.tier.reveal,.step.reveal,.ver-card.reveal{--dur:1.05s}
+.cta-card.reveal{--dur:1.2s}
+@media(prefers-reduced-motion:no-preference){
+  .s-head.reveal h2{clip-path:inset(0 0 100% 0);transform:translateY(18px);transition:clip-path .85s cubic-bezier(.2,.7,.3,1),transform .85s cubic-bezier(.2,.7,.3,1);transition-delay:calc(var(--seq,0s) + .05s)}
+  .s-head.reveal.in h2{clip-path:inset(0 0 0 0);transform:none}
+  .hero-orbs{translate:0 var(--sy,0)}
+}
+.pain-collage.in .pain-card{opacity:1;animation:painCardIn .8s both,painFloat 8s ease-in-out infinite;animation-delay:calc(var(--i,0)*.06s),calc(.8s + var(--i,0)*.06s + var(--d,0s))}
+@keyframes painCardIn{from{opacity:0;translate:0 30px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){
+  .s-head.reveal h2{clip-path:none!important;transform:none!important;transition:none!important}
+}
 </style>
 </head>
 <body>
@@ -1279,7 +1296,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   </div>
 </footer>
 
-<noscript><style>.reveal,.hero .reveal:not(h1),.pain-card{opacity:1!important;transform:none!important;filter:none!important}.s-eyebrow::before,.s-eyebrow::after{transform:none!important}.pain-card{animation:none!important}</style></noscript>
+<noscript><style>.reveal,.hero .reveal:not(h1),.pain-card{opacity:1!important;transform:none!important;filter:none!important}.s-eyebrow::before,.s-eyebrow::after{transform:none!important}.s-head h2{clip-path:none!important;transform:none!important}.pain-card{animation:none!important}</style></noscript>
 
 <script>
 (function(){
@@ -1459,6 +1476,29 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     })
     hero.addEventListener('mouseleave', function(){ orbs.style.transform = '' })
   }
+})();
+</script>
+
+<script>
+(function(){
+  var REDUCE = window.matchMedia && window.matchMedia('(prefers-reduced-motion:reduce)').matches
+  if (REDUCE) return
+  document.querySelectorAll('main section').forEach(function(sec){
+    if (sec.id === 'hero') return
+    var items = sec.querySelectorAll('.reveal')
+    items.forEach(function(el, i){ el.style.setProperty('--seq', (i * 0.035).toFixed(3) + 's') })
+  })
+  var orbs = document.querySelector('.hero-orbs')
+  var grid = document.querySelector('.hero-grid')
+  var ticking = false
+  function fx(){
+    var y = window.scrollY || 0
+    if (orbs) orbs.style.setProperty('--sy', (Math.min(y, 1200) * .05).toFixed(1) + 'px')
+    if (grid) grid.style.backgroundPositionY = (y * .16).toFixed(1) + 'px'
+    ticking = false
+  }
+  window.addEventListener('scroll', function(){ if (!ticking) { ticking = true; requestAnimationFrame(fx) } }, {passive:true})
+  fx()
 })();
 </script>
 </body>
