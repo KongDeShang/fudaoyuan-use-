@@ -100,6 +100,15 @@ function validateManifest(manifest) {
     }
   }
 
+  // 记录级勾选（可选）：空 = 整个模块；给定 = 只交这些记录。
+  const recordIds = isObject(manifest.recordIds) ? manifest.recordIds : {}
+  for (const [moduleName, ids] of Object.entries(recordIds)) {
+    if (!modules.includes(moduleName)) return { ok: false, reason: `recordIds 里有未声明模块：${moduleName}` }
+    if (!Array.isArray(ids) || ids.some((/** @type {any} */ id) => typeof id !== 'string' || !id)) {
+      return { ok: false, reason: `模块 ${moduleName} 的 recordIds 不合法` }
+    }
+  }
+
   const attachments = Array.isArray(manifest.attachments) ? manifest.attachments : []
   for (const item of attachments) {
     const name = text(item && item.name)

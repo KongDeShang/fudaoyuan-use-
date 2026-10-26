@@ -13,12 +13,21 @@
       <el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" />
       <el-button type="primary" :disabled="!canExport" @click="doExport">导出 .ewclass</el-button>
     </div>
+    <div v-if="mode === 'single'" class="cadre-export__records">
+      <div class="cadre-export__records-title">勾选记录（不勾 = 导出该模块全部）</div>
+      <el-checkbox-group v-model="selectedIds" class="cadre-export__records-list">
+        <el-checkbox v-for="r in currentModuleRecords" :key="r.id" :label="r.id" :value="r.id">
+          {{ recordLabel(r) }}
+        </el-checkbox>
+      </el-checkbox-group>
+      <p class="cadre-export__hint">已勾 {{ selectedIds.length }} 条（当前模块，共 {{ currentModuleRecords.length }} 条）</p>
+    </div>
     <p class="cadre-export__hint">正式导入以 .ewclass 为准；Excel 仅用于人工查看。</p>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore } from '../../stores/appStore'
 import { useCadreWorkspace } from './cadreWorkspace'
@@ -32,6 +41,7 @@ const { workspace, canExport, ensureClassId } = useCadreWorkspace(store)
 const mode = ref('full')
 const module = ref('students')
 const range = ref(null)
+const selectedIds = ref([])
 const exporting = ref(false)
 const SENSITIVE_MODULES = ['psych']
 
@@ -51,19 +61,35 @@ function inRange(record) {
   return (!from || String(date) >= from) && (!to || String(date) <= to)
 }
 
-function buildModules() {
+function filterRecords(key) {
+  if (key === 'students') {
+    return (store.students || []).filter(s => s && s.class === workspace.value?.name)
+  }
   const ids = studentIds()
+  return (store[key] || []).filter(record =>
+    record && inRange(record) && (record.studentId ? ids.has(String(record.studentId)) : false)
+  )
+}
+
+const currentModuleRecords = computed(() => filterRecords(module.value))
+
+function recordLabel(record) {
+  const name = record?.studentName || record?.name || ''
+  const title = record?.title || record?.type || record?.stage || record?.studentNo || ''
+  const date = String(record?.date || '').slice(0, 10)
+  return [name, title, date].filter(Boolean).join(' · ') || String(record?.id || '')
+}
+
+function buildModules() {
   const list = mode.value === 'full' ? MODULES : [module.value]
+  const selected = new Set(selectedIds.value.map(String))
   const modules = {}
   for (const key of list) {
-    if (key === 'students') {
-      modules.students = (store.students || [])
-        .filter(s => s && s.class === workspace.value?.name)
-      continue
+    let records = filterRecords(key)
+    if (mode.value === 'single' && selected.size) {
+      records = records.filter(r => selected.has(String(r.id)))
     }
-    modules[key] = (store[key] || []).filter(record =>
-      record && inRange(record) && (record.studentId ? ids.has(String(record.studentId)) : false)
-    )
+    modules[key] = records
   }
   return modules
 }
@@ -123,6 +149,9 @@ async function doExport() {
       timeRange: { from: range.value?.[0] || '', to: range.value?.[1] || '' },
       moduleList: Object.keys(modules),
       recordCounts,
+      recordIds: mode.value === 'single' && selectedIds.value.length
+        ? { [module.value]: selectedIds.value }
+        : {},
       attachments: [],
       encrypted: sensitiveModules.length > 0,
       sensitiveModules
@@ -148,4 +177,7 @@ async function doExport() {
 .cadre-export__form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .cadre-export__warn { color: var(--warn-ink); font-size: var(--fs-sm); }
 .cadre-export__hint { color: var(--text-3); font-size: var(--fs-xs); margin: 12px 0 0; }
+.cadre-export__records { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+.cadre-export__records-title { font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; margin-bottom: 8px; }
+.cadre-export__records-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
 </style>

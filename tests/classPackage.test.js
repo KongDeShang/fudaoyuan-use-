@@ -39,6 +39,23 @@ describe('D3 · .ewclass 包定义与校验', () => {
     expect(r.ok).toBe(true)
   })
 
+  it('记录级勾选（recordIds）合法可过，未知模块 / 非字符串 id 拒绝', () => {
+    const ok = validateManifest(manifest({
+      moduleList: ['students', 'talks'],
+      recordCounts: { students: 2, talks: 1 },
+      recordIds: { students: ['s1', 's2'], talks: ['t1'] }
+    }))
+    expect(ok.ok).toBe(true)
+
+    expect(validateManifest(manifest({
+      recordIds: { scores: ['sc1'] }
+    }))).toMatchObject({ ok: false, reason: expect.stringContaining('未声明模块') })
+
+    expect(validateManifest(manifest({
+      recordIds: { students: [123] }
+    }))).toMatchObject({ ok: false, reason: expect.stringContaining('recordIds 不合法') })
+  })
+
   it('合法包可往返：哈希清单覆盖 manifest 与每个数据模块', () => {
     const built = buildClassPackageEntries({ manifest: manifest(), modules: modules() })
     expect(built.ok).toBe(true)
