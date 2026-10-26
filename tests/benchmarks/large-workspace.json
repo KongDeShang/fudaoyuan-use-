@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-20T08:17:54.329Z",
+  "generatedAt": "2026-10-26T18:44:54.243Z",
   "environment": {
     "node": "v24.16.0",
     "platform": "win32",
@@ -11,6 +11,7 @@
     "classes": 8,
     "attendance": 3000,
     "scores": 1800,
+    "courses": 6,
     "talks": 600,
     "tasks": 600,
     "focus": 150,
@@ -23,51 +24,51 @@
     {
       "name": "fixture build",
       "iterations": 32,
-      "medianMs": 3.75,
-      "p95Ms": 3.76,
-      "maxMs": 3.76
+      "medianMs": 3.57,
+      "p95Ms": 3.65,
+      "maxMs": 3.65
     },
     {
       "name": "student search + class filter",
       "iterations": 32768,
-      "medianMs": 0,
+      "medianMs": 0.01,
       "p95Ms": 0.01,
       "maxMs": 0.01
     },
     {
       "name": "profile record aggregation",
       "iterations": 2048,
-      "medianMs": 0.03,
-      "p95Ms": 0.04,
-      "maxMs": 0.04
+      "medianMs": 0.04,
+      "p95Ms": 0.05,
+      "maxMs": 0.05
     },
     {
       "name": "managed classes",
-      "iterations": 4096,
+      "iterations": 8192,
       "medianMs": 0.02,
       "p95Ms": 0.02,
       "maxMs": 0.02
     },
     {
       "name": "alert context",
-      "iterations": 32,
-      "medianMs": 2.83,
-      "p95Ms": 3.12,
-      "maxMs": 3.12
+      "iterations": 16,
+      "medianMs": 7.29,
+      "p95Ms": 7.94,
+      "maxMs": 7.94
     },
     {
       "name": "300-row import preview",
       "iterations": 128,
-      "medianMs": 1.14,
-      "p95Ms": 1.18,
-      "maxMs": 1.18
+      "medianMs": 1.18,
+      "p95Ms": 1.19,
+      "maxMs": 1.19
     },
     {
       "name": "backup serialization",
-      "iterations": 32,
-      "medianMs": 4.15,
-      "p95Ms": 4.21,
-      "maxMs": 4.21
+      "iterations": 16,
+      "medianMs": 4.43,
+      "p95Ms": 4.97,
+      "maxMs": 4.97
     }
   ]
 }

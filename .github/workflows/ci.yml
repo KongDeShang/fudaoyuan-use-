@@ -65,8 +65,20 @@ jobs:
         continue-on-error: true
         run: npm run bench:data
 
+      - name: UX / 规则延迟基准（大型工作区，回归 >10% 告警）
+        # 与存储基准同理：瞬时值会受 runner 争用影响，硬门禁在本机空闲时跑。
+        continue-on-error: true
+        run: npm run bench:ux
+
       - name: 构建（确认产物能出来）
         run: npm run build
+
+      - name: 首屏 bundle 护栏（重型解析器不得进首屏）
+        run: npm run check:bundle
+
+      - name: 班委版构建（双端回归）
+        # 同一仓库两产品形态：辅导员端 build 之后必须再证班委端也出得了产物。
+        run: npm run build:cadre
 
   windows-e2e:
     runs-on: self-hosted
