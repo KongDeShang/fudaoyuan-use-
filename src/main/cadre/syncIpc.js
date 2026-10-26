@@ -26,10 +26,15 @@ const APPLY_TIMEOUT_MS = 15000
  *   ipcMain: any,
  *   assertTrusted: (event:any)=>void,
  *   getWindow: ()=>any,
- *   userDataDir: string
+ *   userDataDir: string,
+ *   recordEvent?: (event:any)=>void
  * }} deps
  */
-function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }) {
+function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir, recordEvent }) {
+  // B3-3：同步事件入诊断日志（尽力而为，绝不因写日志打断同步）。
+  const logEvent = typeof recordEvent === 'function'
+    ? (/** @type {any} */ event) => { try { recordEvent({ feature: 'cadre-sync', ...event }) } catch (_) {} }
+    : () => {}
   /** 入站操作回执：requestId -> resolve/reject（渲染层 apply 完回填） */
   const pendingApplies = new Map()
   /** 本机 wire 操作缓存：供 `/pull` 服务增量（渲染层 set-outbox 时刷新） */
@@ -85,6 +90,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
       name: String((payload && payload.name) || ''),
       isMonitor: (payload && payload.isMonitor) === true
     })
+    logEvent({ operation: 'init', level: 'info', message: `绑定班级 ${runtime.getClassId() || '(未绑定)'} · ${(result.identity && result.identity.name) || '未命名'}` })
     return { ...result, status: runtime.status() }
   })
 
@@ -96,7 +102,9 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
   ipcMain.handle('cadre-sync:start', async (/** @type {any} */ event, /** @type {any} */ payload) => {
     assertTrusted(event)
     const port = Number((payload && payload.port) || 0)
-    return await runtime.start(port)
+    const result = /** @type {any} */ (await runtime.start(port))
+    logEvent({ operation: 'start', level: result.ok ? 'info' : 'error', message: result.ok ? `同步服务已启动 ${result.address && result.address.port}` : (result.reason || '启动失败') })
+    return result
   })
 
   ipcMain.handle('cadre-sync:stop', async (/** @type {any} */ event) => {
@@ -133,6 +141,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
         name: String(result.body.hub.name || '')
       })
     }
+    logEvent({ operation: 'pair', level: result.ok ? 'info' : 'warn', message: result.ok ? `与 ${result.body && result.body.hub && result.body.hub.deviceId} 配对成功` : (result.reason || '配对失败') })
     return result
   })
 
@@ -143,7 +152,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
     const peer = peerAuth(host, port)
     const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
     if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
-    return await pushTo({
+    const result = await pushTo({
       host,
       port,
       payload: {
@@ -153,6 +162,10 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
         operations: Array.isArray((payload && payload.operations)) ? payload.operations : []
       }
     })
+    const applied = result.ok && result.body ? result.body.applied : 0
+    const conflicts = result.ok && result.body ? (result.body.conflicts || []).length : 0
+    logEvent({ operation: 'push', level: result.ok ? 'info' : 'error', message: result.ok ? `推送 ${applied} 条，冲突 ${conflicts} 条` : (result.reason || '推送失败') })
+    return result
   })
 
   ipcMain.handle('cadre-sync:pull', async (/** @type {any} */ event, /** @type {any} */ payload) => {
@@ -162,7 +175,7 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
     const peer = peerAuth(host, port)
     const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
     if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
-    return await pullFrom({
+    const result = await pullFrom({
       host,
       port,
       payload: {
@@ -172,6 +185,9 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
         cursors: (payload && payload.cursors && typeof payload.cursors === 'object') ? payload.cursors : {}
       }
     })
+    const count = result.ok && result.body && Array.isArray(result.body.operations) ? result.body.operations.length : 0
+    logEvent({ operation: 'pull', level: result.ok ? 'info' : 'error', message: result.ok ? `拉取 ${count} 条增量` : (result.reason || '拉取失败') })
+    return result
   })
 
   ipcMain.handle('cadre-sync:set-outbox', (/** @type {any} */ event, /** @type {any} */ payload) => {

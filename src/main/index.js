@@ -292,7 +292,8 @@ function registerIpc() {
     ipcMain,
     assertTrusted,
     getWindow: () => mainWindow,
-    userDataDir: app.getPath('userData')
+    userDataDir: app.getPath('userData'),
+    recordEvent: diagnostics.recordEvent
   })
 
   // 更新前备份的过期清理（批次六 · 8a）：清掉"版本确实换过、且已超过 7 天"的旧份。
