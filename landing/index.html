@@ -724,6 +724,33 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 @media(prefers-reduced-motion:reduce){
   .s-head.reveal h2{clip-path:none!important;transform:none!important;transition:none!important}
 }
+
+/* 作品标题：放大 + 弹性入场 */
+.hero-work{font-size:clamp(28px,2.75vw,42px)}
+.hero-work__title,.hero-work__roles{display:inline-block;transform-origin:50% 72%;will-change:transform}
+.hero-work__roles{font-size:.58em}
+.hero-work::after{width:92px;height:2.5px}
+@keyframes workPop{0%{transform:translateY(24px) scale(.8)}55%{transform:translateY(-8px) scale(1.08)}78%{transform:translateY(2px) scale(.985)}100%{transform:none}}
+@keyframes workPopSoft{0%{transform:translateY(16px) scale(.9)}60%{transform:translateY(-4px) scale(1.035)}100%{transform:none}}
+@media(prefers-reduced-motion:no-preference){
+  .hero-work.in .hero-work__title{animation:workPop .9s cubic-bezier(.34,1.56,.64,1) .62s both}
+  .hero-work.in .hero-work__roles{animation:workPopSoft .9s cubic-bezier(.34,1.56,.64,1) .72s both}
+}
+@media(max-width:700px){
+  .hero-work{font-size:clamp(24px,5.2vw,32px)}
+  .hero-work::after{width:70px}
+}
+@media(max-width:600px){
+  .hero-work{font-size:28px}
+  .hero-work__roles{font-size:.62em}
+  .hero-work::after{width:58px}
+}
+@media(prefers-reduced-motion:reduce){
+  .hero-work__title,.hero-work__roles{animation:none!important}
+}
+
+/* 入场保持清晰：不用大模糊，避免滚动时糊成一片 */
+.reveal,.hero .reveal:not(h1){filter:none!important}
 </style>
 </head>
 <body>
