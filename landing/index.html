@@ -3,24 +3,41 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>教育工作台 · 辅导员与班干部的离线工作平台</title>
-<meta name="description" content="教育工作台：高校辅导员与班干部的离线工作平台。班级评议、材料凭证、学生档案、AI 统计问答全部本机运行，班干部一键上交、辅导员逐项入库，数据不出电脑。" />
+<title>学生工作，一台电脑管到底｜辅导员工作平台 · 班干部工作平台 v3.6.0</title>
+<meta name="description" content="本机运行、离线可用的学生工作平台：辅导员管全校、班干部管单班。档案、成绩、考勤、谈话、预警、评议、材料归档一人一档，.ewclass 班级交接；数据不出本机，AI 只写提案。v3.6.0，双端独立安装、独立更新。" />
+<meta name="keywords" content="学生工作,辅导员工作平台,班干部工作平台,本机,离线,本地AI,学生档案,班级评议,材料归档,班级交接,ewclass" />
+<meta name="author" content="孔德尚" />
+<meta name="robots" content="index,follow" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="教育工作台" />
+<meta property="og:locale" content="zh_CN" />
+<meta property="og:title" content="学生工作，一台电脑管到底｜辅导员工作平台 · 班干部工作平台" />
+<meta property="og:description" content="辅导员管全校，班干部管单班；数据不出本机，AI 只写提案。本机运行、离线可用，v3.6.0 双端独立更新。" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="学生工作，一台电脑管到底｜辅导员工作平台 · 班干部工作平台" />
+<meta name="twitter:description" content="辅导员管全校，班干部管单班；数据不出本机，AI 只写提案。本机运行、离线可用，v3.6.0。" />
+<meta name="theme-color" content="#081430" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%230a5bd3'/%3E%3Cstop%20offset='1'%20stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='url(%23g)'/%3E%3Ctext%20x='32'%20y='45'%20font-size='34'%20text-anchor='middle'%20fill='%23fff'%20font-family='PingFang%20SC,Microsoft%20YaHei,sans-serif'%3E教%3C/text%3E%3C/svg%3E" />
 <!--
-  辅导员工作平台 · 推荐 / 下载 / 授权介绍页（蓝白高级版）
-  单文件、零外部依赖：粒子星网 / 辉光跟随 / 磁性按钮 / 3D产品窗 / 打字机 / 数字滚动 / 滚动显现 / 跑马灯。
-  下载直链：始终指向 releases/latest（下载最新安装包，无需改版本号）。
-  档位功能对比表来自项目源码 featureFlags.js（真实开关表）。
-  开发者：石家庄铁道大学 机械工程学院 孔德尚 · Copyright © 2026
+  教育工作台 · 产品宣传页（单文件、零外部依赖）
+  辅导员工作平台（多班 / 多学期 / 全校口径）× 班干部工作平台（单班 / 独立安装更新数据）
+  视觉：深色 hero + 粒子星网 + 渐变 + 卡片 tilt + 滚动 reveal + 跑马灯
+  下载：双端各自 Release（releases/latest）；统一安装包标注「规划中」
+  可访问性：skip link / landmark / aria / 键盘可导航 / prefers-reduced-motion
+  开发者：石家庄铁道大学 机械工程学院 孔德尚 · Copyright © 2026 · v3.6.0
 -->
 <style>
 :root{
   --bg:#eef4ff; --bg2:#f7fbff;
   --panel:rgba(255,255,255,.78); --panel2:rgba(255,255,255,.92);
-  --ink:#0b1b3a; --ink2:#42547a; --ink3:#87a0c8;
+  --ink:#0b1b3a; --ink2:#42547a; --ink3:#58739e;
   --line:rgba(22,119,255,.13); --line2:rgba(22,119,255,.3);
-  --brand:#1677ff; --cyan:#0fb8e6; --sky:#38bdf8; --teal:#10b981; --amber:#f59e0b;
-  --grad:linear-gradient(120deg,#1677ff,#38bdf8,#22d3ee);
-  --gradbtn:linear-gradient(120deg,#1677ff,#2ea8f8);
+  --brand:#1677ff; --brand-text:#0a5bd3;
+  --cyan:#0fb8e6; --sky:#38bdf8; --teal:#10b981; --amber:#f59e0b;
+  --grad:linear-gradient(120deg,#0a5bd3,#1268e0,#1677ff);
+  --gradbtn:linear-gradient(120deg,#0a5bd3,#1268e0);
+  --grad-sky:linear-gradient(100deg,#2ea8f8,#6cc9fb,#a5ddfe);
+  --hero-1:#050d22; --hero-2:#0a1734; --hero-3:#0d1f45;
   --radius:20px; --r2:14px;
   --shadow:0 18px 46px rgba(16,88,180,.14);
   --shadow-soft:0 10px 26px rgba(16,88,180,.08);
@@ -29,9 +46,14 @@
 html{scroll-behavior:smooth}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--bg);line-height:1.66;-webkit-font-smoothing:antialiased;overflow-x:hidden;letter-spacing:.01em}
 a{text-decoration:none;color:inherit}
-::selection{background:rgba(22,119,255,.18)}
+::selection{background:rgba(22,119,255,.2)}
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
 section{scroll-margin-top:78px;position:relative;padding:96px 0}
+button{font-family:inherit}
+:focus-visible{outline:3px solid var(--brand-text);outline-offset:2px;border-radius:6px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip-link{position:fixed;top:-70px;left:16px;z-index:200;background:var(--brand-text);color:#fff;padding:12px 20px;border-radius:0 0 12px 12px;font-weight:700;font-size:14px;transition:top .2s}
+.skip-link:focus{top:0}
 
 /* 全局氛围：浅蓝白底 + 柔和蓝光 + 细颗粒 */
 .bg-aurora{position:fixed;inset:0;z-index:-1;pointer-events:none;
@@ -42,1056 +64,932 @@ section{scroll-margin-top:78px;position:relative;padding:96px 0}
     radial-gradient(480px 380px at 12% 90%, rgba(56,189,248,.12), transparent 55%),
     linear-gradient(180deg,#f3f8ff,#eaf3ff)}
 .bg-aurora::after{content:"";position:absolute;inset:0;opacity:.4;mix-blend-mode:multiply;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");}
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E")}
 
 /* 鼠标辉光跟随 */
-#glow{position:fixed;top:0;left:0;width:560px;height:560px;border-radius:50%;pointer-events:none;z-index:5;mix-blend-mode:multiply;opacity:.28;transform:translate(-50%,-50%);
-  background:radial-gradient(circle,rgba(22,119,255,.28),rgba(56,189,248,.16) 35%,transparent 70%)}
+#glow{position:fixed;top:0;left:0;width:560px;height:560px;border-radius:50%;pointer-events:none;z-index:5;opacity:.22;transform:translate(-50%,-50%);
+  background:radial-gradient(circle,rgba(59,130,246,.26),rgba(56,189,248,.14) 35%,transparent 70%)}
 @media (hover:none){#glow{display:none}}
 
-/* 顶栏 */
-.nav{position:fixed;top:0;left:0;right:0;z-index:60;transition:.3s}
-.nav.scrolled{background:rgba(255,255,255,.78);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);box-shadow:0 8px 26px rgba(16,88,180,.08)}
+/* 顶栏：hero 上透明深色字，滚下后白色玻璃 */
+.nav{position:fixed;top:0;left:0;right:0;z-index:60;transition:background .3s,box-shadow .3s;--ni:#eef4ff;--ni2:#b9cdf0}
 .nav .wrap{display:flex;align-items:center;justify-content:space-between;height:68px}
-.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:17px;letter-spacing:.02em;color:var(--ink)}
+.nav.scrolled{--ni:var(--ink);--ni2:var(--ink2);background:rgba(255,255,255,.82);backdrop-filter:blur(16px);border-bottom:1px solid var(--line);box-shadow:0 8px 26px rgba(16,88,180,.08)}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:17px;letter-spacing:.02em;color:var(--ni)}
 .brand .logo{width:34px;height:34px;border-radius:11px;background:var(--gradbtn);display:grid;place-items:center;font-size:17px;color:#fff;box-shadow:0 6px 20px rgba(22,119,255,.4);position:relative;overflow:hidden}
 .brand .logo::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 40%,rgba(255,255,255,.5) 50%,transparent 60%);transform:translateX(-120%);animation:shimmer 4s linear infinite}
 @keyframes shimmer{60%,100%{transform:translateX(120%)}}
-.nav-links{display:flex;align-items:center;gap:26px;font-size:14px;color:var(--ink2)}
+.nav-links{display:flex;align-items:center;gap:22px;font-size:14px;color:var(--ni2)}
 .nav-links a.navlink{position:relative;padding:6px 2px;transition:color .2s}
-.nav-links a.navlink:hover{color:var(--brand)}
-.nav-links a.navlink.active{color:var(--brand)}
-.nav-links a.navlink.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--gradbtn);box-shadow:0 0 10px rgba(22,119,255,.6)}
+.nav-links a.navlink:hover{color:var(--ni)}
+.nav-links a.navlink.active{color:var(--ni);font-weight:700}
+.nav-links a.navlink.active::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:2px;border-radius:2px;background:var(--gradbtn);box-shadow:0 0 10px rgba(22,119,255,.6)}
 
 /* 按钮 */
-.btn{position:relative;display:inline-flex;align-items:center;gap:9px;font-size:14px;font-weight:700;padding:10px 20px;border-radius:12px;cursor:pointer;white-space:nowrap;border:1px solid var(--line2);color:var(--ink);background:rgba(255,255,255,.7);transition:transform .2s,box-shadow .25s,border-color .2s,background .2s;overflow:hidden;will-change:transform}
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:9px;font-size:14px;font-weight:700;padding:10px 20px;border-radius:12px;cursor:pointer;white-space:nowrap;border:1px solid var(--line2);color:var(--ink);background:rgba(255,255,255,.72);transition:transform .2s,box-shadow .25s,border-color .2s,background .2s;overflow:hidden;will-change:transform}
 .btn:hover{transform:translateY(-2px);border-color:var(--brand);box-shadow:0 14px 34px rgba(22,119,255,.22);background:#fff}
+.btn:active{transform:translateY(0) scale(.985)}
 .btn--primary{background:var(--gradbtn);color:#fff;border:none;box-shadow:0 10px 30px rgba(22,119,255,.34)}
 .btn--primary:hover{box-shadow:0 16px 42px rgba(56,189,248,.4);background:var(--gradbtn)}
 .btn--ghost{background:rgba(255,255,255,.75);backdrop-filter:blur(8px)}
+.btn--sm{padding:9px 16px;font-size:13px;border-radius:10px}
 .btn::after{content:"";position:absolute;top:0;left:-130%;width:55%;height:100%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-20deg);transition:left .55s}
 .btn:hover::after{left:135%}
 .ripple{position:absolute;border-radius:50%;background:rgba(22,119,255,.25);transform:scale(0);animation:rip .6s ease-out;pointer-events:none}
 @keyframes rip{to{transform:scale(3.2);opacity:0}}
 
-/* ===== HERO ===== */
-.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:120px 0 60px;overflow:hidden}
+/* ===== HERO（深色） ===== */
+.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:128px 0 70px;overflow:hidden;color:#eaf2ff;
+  background:
+    radial-gradient(1200px 700px at 70% -10%, rgba(46,168,248,.22), transparent 55%),
+    radial-gradient(900px 600px at 12% 18%, rgba(124,58,237,.16), transparent 55%),
+    linear-gradient(180deg,var(--hero-1),var(--hero-2) 55%,var(--hero-3))}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:140px;background:linear-gradient(180deg,transparent,var(--bg));pointer-events:none;z-index:1}
 #particles{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
-.hero-grid{position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:linear-gradient(rgba(22,119,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(22,119,255,.07) 1px,transparent 1px);background-size:64px 64px;-webkit-mask-image:radial-gradient(80% 70% at 50% 30%,#000,transparent 78%);mask-image:radial-gradient(80% 70% at 50% 30%,#000,transparent 78%)}
-.hero-top{position:relative;z-index:2;text-align:center;max-width:780px;margin:0 auto}
-.kicker{display:inline-flex;align-items:center;gap:9px;font-size:13px;color:var(--brand);background:rgba(22,119,255,.08);border:1px solid rgba(22,119,255,.22);padding:7px 16px;border-radius:999px;letter-spacing:.35em;padding-left:20px;padding-right:20px;font-weight:600}
+.hero-grid{position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:linear-gradient(rgba(140,180,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(140,180,255,.07) 1px,transparent 1px);background-size:64px 64px;-webkit-mask-image:radial-gradient(80% 70% at 50% 30%,#000,transparent 78%);mask-image:radial-gradient(80% 70% at 50% 30%,#000,transparent 78%)}
+.hero-orbs{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.hero-orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.3;animation:orbFloat 12s ease-in-out infinite}
+.hero-orb.o1{width:300px;height:300px;background:#3b82f6;top:10%;left:10%}
+.hero-orb.o2{width:240px;height:240px;background:#8b5cf6;top:20%;right:15%;animation-delay:-3s}
+.hero-orb.o3{width:180px;height:180px;background:#22d3ee;bottom:20%;left:30%;animation-delay:-6s}
+@keyframes orbFloat{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(30px,-20px) scale(1.05)}66%{transform:translate(-20px,15px) scale(.95)}}
+.hero-top{position:relative;z-index:2;text-align:center;max-width:1040px;margin:0 auto;width:100%}
+.kicker{display:inline-flex;align-items:center;gap:9px;font-size:13px;font-weight:600;letter-spacing:.14em;padding:7px 18px;border-radius:999px;color:#bfdcff;background:rgba(56,140,255,.12);border:1px solid rgba(140,180,255,.35);box-shadow:0 8px 22px rgba(2,8,24,.35)}
 .kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 0 rgba(16,185,129,.6);animation:pulse 2.2s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 9px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}
-.hero h1{font-size:66px;line-height:1.05;font-weight:800;letter-spacing:-1.5px;margin:26px 0 0;color:var(--ink)}
-.hero h1 .g{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 6px 26px rgba(22,119,255,.25))}
-.hero .sub{margin:22px auto 0;max-width:720px;font-size:16px;color:var(--ink2)}
-.hero .sub b{color:var(--ink);font-weight:600}
-.type-line{margin-top:44px;font-size:15.5px;color:var(--ink2);display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap}
-.type-line .w{color:var(--brand);font-weight:700;text-shadow:0 0 20px rgba(22,119,255,.3)}
-.type-cursor{display:inline-block;width:2px;height:18px;background:var(--brand);margin-left:3px;animation:blink 1s steps(2) infinite}
+.hero h1{font-size:clamp(32px,5.2vw,72px);line-height:1.12;font-weight:800;letter-spacing:-2px;margin:28px auto 0;color:#f4f8ff;text-wrap:balance}
+.hero h1 .g{background:var(--grad-sky);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 8px 30px rgba(46,168,248,.35))}
+.hero .sub{margin:22px auto 0;max-width:760px;font-size:19px;color:#b9cdf0;line-height:1.8}
+.hero .sub b{color:#fff;font-weight:700}
+.hero-def{margin:14px auto 0;max-width:760px;font-size:14.5px;line-height:1.8;color:#93acd6}
+.hero-def u{text-decoration:none;border-bottom:1.5px dashed rgba(140,180,255,.5);padding-bottom:1px;color:#b9cdf0}
+.type-line{margin-top:20px;font-size:15px;color:#8fa8d2;display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap}
+.type-line .w{color:#7cc4ff;font-weight:700;text-shadow:0 0 20px rgba(46,168,248,.4)}
+.type-cursor{display:inline-block;width:2px;height:18px;background:#7cc4ff;margin-left:3px;animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
-.hero .cta{margin-top:32px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
-.hero .btn--primary{padding:15px 34px;font-size:16px;border-radius:14px}
-.hero .btn--ghost{padding:15px 26px;font-size:15px}
-.hero-stats{display:flex;justify-content:center;gap:10px;margin-top:40px;flex-wrap:wrap}
-.stat{min-width:150px;padding:14px 20px;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(6px);box-shadow:var(--shadow-soft)}
-.stat b{display:block;font-size:30px;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.5px}
-.stat span{font-size:12.5px;color:var(--ink3)}
+.hero .cta{margin-top:34px;display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.hero .cta .btn{padding:15px 30px;font-size:15.5px;border-radius:14px}
+.hero .btn--ghost{background:rgba(255,255,255,.08);border:1px solid rgba(160,190,255,.45);color:#eaf2ff;backdrop-filter:blur(8px)}
+.hero .btn--ghost:hover{background:rgba(255,255,255,.16);border-color:#fff;box-shadow:0 14px 34px rgba(2,8,24,.4)}
+.hero .btn:focus-visible{outline-color:#8fd0ff}
+.hero-stats{display:flex;justify-content:center;gap:12px;margin-top:44px;flex-wrap:wrap}
+.hero .stat{min-width:150px;padding:16px 22px;text-align:center;background:rgba(16,40,90,.5);border:1px solid rgba(120,165,255,.22);border-radius:16px;backdrop-filter:blur(10px);box-shadow:0 12px 34px rgba(2,8,24,.35);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+.hero .stat:hover{transform:scale(1.05)}
+.hero .stat b{display:block;font-size:30px;font-weight:800;background:var(--grad-sky);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.5px}
+.hero .stat span{font-size:12.5px;color:#9fb8e2}
 
-/* ===== Hero 产品模型窗口（今日概览 · AI 数据大屏） ===== */
-.stage{position:relative;z-index:2;margin:28px auto 0;max-width:880px;perspective:1400px}
-.win{position:relative;border-radius:22px;border:1px solid rgba(22,119,255,.16);background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.7));backdrop-filter:blur(14px);box-shadow:0 40px 80px rgba(16,88,180,.2),inset 0 1px 0 rgba(255,255,255,.9);overflow:hidden;transform-style:preserve-3d;will-change:transform}
-.win-bar{display:flex;align-items:center;gap:8px;padding:14px 18px;border-bottom:1px solid var(--line);background:rgba(22,119,255,.03)}
+/* Hero 产品模型窗口（今日概览 · AI 数据大屏） */
+.stage{position:relative;z-index:2;margin:54px auto 0;max-width:880px;perspective:1400px}
+.win{position:relative;border-radius:22px;border:1px solid rgba(255,255,255,.85);background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(255,255,255,.82));backdrop-filter:blur(14px);box-shadow:0 40px 90px rgba(2,8,24,.45),inset 0 1px 0 rgba(255,255,255,.9);overflow:hidden;transform-style:preserve-3d;will-change:transform}
+.win-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.75)}
 .win-bar i{width:11px;height:11px;border-radius:50%}
 .win-bar .r{background:#ff5f57}.win-bar .y{background:#febc2e}.win-bar .g{background:#28c840}
-.win-bar .addr{margin-left:12px;flex:1;font-size:12px;color:var(--ink2);text-align:center;background:rgba(22,119,255,.04);border:1px solid var(--line);border-radius:8px;padding:4px 12px;font-weight:600}
-.win-body{display:grid;grid-template-columns:200px 1fr;min-height:400px}
-.win-side{border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:6px;background:rgba(22,119,255,.02)}
+.win-bar .addr{margin-left:12px;flex:1;font-size:11.5px;color:var(--ink3);text-align:center;background:rgba(22,119,255,.04);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-weight:600}
+.win-body{display:grid;grid-template-columns:200px 1fr;min-height:420px}
+.win-side{border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:6px;background:rgba(22,119,255,.02)}
 .win-side .si{font-size:13px;color:var(--ink2);padding:9px 12px;border-radius:9px;display:flex;align-items:center;gap:9px}
 .win-side .si.on{color:#fff;background:var(--gradbtn);box-shadow:0 6px 18px rgba(22,119,255,.3);font-weight:600}
-.win-main{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.win-main{padding:22px 24px;display:flex;flex-direction:column;gap:14px}
 .kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.kpi{background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:13px;padding:12px 14px;box-shadow:var(--shadow-soft)}
-.kpi b{display:block;font-size:22px;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.kpi{background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:13px;padding:13px 15px;box-shadow:var(--shadow-soft)}
+.kpi b{display:block;font-size:23px;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .kpi span{font-size:11.5px;color:var(--ink3)}
-.chat-demo{flex:1;display:flex;flex-direction:column;gap:10px;background:rgba(238,244,255,.7);border:1px solid var(--line);border-radius:16px;padding:16px}
-.bubble{max-width:82%;font-size:13.5px;line-height:1.7;padding:10px 14px;border-radius:14px;animation:pop .4s ease}
-.bubble.ai{background:linear-gradient(120deg,rgba(22,119,255,.12),rgba(56,189,248,.1));border:1px solid rgba(22,119,255,.22);color:var(--ink);align-self:flex-start;border-bottom-left-radius:4px}
+.chat-demo{flex:1;display:flex;flex-direction:column;gap:10px;justify-content:flex-end;background:rgba(238,244,255,.7);border:1px solid var(--line);border-radius:16px;padding:16px}
+.bubble{max-width:84%;font-size:13px;line-height:1.7;padding:10px 14px;border-radius:14px;animation:pop .4s ease}
+.bubble.ai{background:linear-gradient(120deg,rgba(22,119,255,.1),rgba(56,189,248,.08));border:1px solid rgba(22,119,255,.22);color:var(--ink);align-self:flex-start;border-bottom-left-radius:4px}
 .bubble.me{background:#fff;border:1px solid var(--line);color:var(--ink);box-shadow:var(--shadow-soft);align-self:flex-end;border-bottom-right-radius:4px}
-.typing-dots{display:inline-flex;gap:4px}
-.typing-dots i{width:6px;height:6px;border-radius:50%;background:var(--brand);animation:td 1.2s infinite}
-.typing-dots i:nth-child(2){animation-delay:.2s}.typing-dots i:nth-child(3){animation-delay:.4s}
-@keyframes td{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+.bubble .meta{display:block;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(22,119,255,.25);font-size:11px;color:var(--ink3)}
+.chat-demo .bubble:empty{display:none}
 @keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .chat-input{margin-top:auto;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.9);border:1px solid var(--line2);border-radius:12px;padding:10px 12px}
-.chat-input .ph{font-size:13px;color:var(--ink3);flex:1}
+.chat-input .ph{font-size:13px;color:var(--ink3);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-input .ph.typing{color:var(--ink);font-weight:600}
 .chat-input .go{font-size:12px;color:#fff;background:var(--gradbtn);border-radius:8px;padding:6px 12px;font-weight:700;box-shadow:0 4px 12px rgba(22,119,255,.3)}
-.float-chip{position:absolute;z-index:3;font-size:12.5px;color:var(--brand);background:rgba(255,255,255,.9);border:1px solid var(--line2);border-radius:12px;padding:9px 14px;backdrop-filter:blur(8px);box-shadow:var(--shadow);display:flex;align-items:center;gap:8px;font-weight:600}
+.float-chip{position:absolute;z-index:3;font-size:12px;color:var(--brand);background:rgba(255,255,255,.95);border:1px solid rgba(255,255,255,.9);border-radius:12px;padding:9px 14px;backdrop-filter:blur(10px);box-shadow:0 14px 32px rgba(2,8,24,.35);display:flex;align-items:center;gap:8px;font-weight:600}
 .float-chip .gl{width:8px;height:8px;border-radius:50%;box-shadow:0 0 10px currentColor}
 .fc1{top:-16px;left:-30px;color:#10b981}.fc1 .gl{background:#10b981}
 .fc2{bottom:24px;left:-46px;color:#1677ff}.fc2 .gl{background:#1677ff}
 .fc3{top:40%;right:-38px;color:#f59e0b}.fc3 .gl{background:#f59e0b}
-@media (max-width:720px){.win-body{grid-template-columns:1fr}.win-side{display:none}.float-chip{display:none}.kpi-row{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:720px){.win-body{grid-template-columns:1fr}.win-side{display:none}.float-chip{display:none}.stage .win-body{min-height:400px}.stage .win-main{padding:14px}.stage .kpi{padding:10px 8px}.stage .kpi b{font-size:19px;white-space:nowrap}.stage .kpi span{font-size:10px;white-space:nowrap}}
 
-.scroll-hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:2;color:var(--ink3);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:6px;opacity:.85}
-.scroll-hint .mouse{width:22px;height:34px;border:2px solid var(--ink3);border-radius:12px;position:relative}
-.scroll-hint .mouse::after{content:"";position:absolute;left:50%;top:6px;width:4px;height:8px;margin-left:-2px;border-radius:4px;background:var(--brand);animation:wheel 1.6s infinite}
+.scroll-hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:2;color:#8fa8d2;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:6px;opacity:.85}
+.scroll-hint .mouse{width:22px;height:34px;border:2px solid #8fa8d2;border-radius:12px;position:relative}
+.scroll-hint .mouse::after{content:"";position:absolute;left:50%;top:6px;width:4px;height:8px;margin-left:-2px;border-radius:4px;background:#7cc4ff;animation:wheel 1.6s infinite}
 @keyframes wheel{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(10px)}}
 
 /* 跑马灯 */
 .marquee{position:relative;z-index:2;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;overflow:hidden;background:rgba(255,255,255,.55);backdrop-filter:blur(6px)}
-.marquee .track{display:flex;gap:44px;white-space:nowrap;animation:scroll 30s linear infinite;width:max-content}
-.marquee .track span{font-size:14px;color:var(--ink2);display:flex;align-items:center;gap:10px;font-weight:600}
-.marquee .track span::before{content:"✦";color:var(--brand);font-size:11px}
+.marquee .track{display:flex;width:max-content;animation:scroll 32s linear infinite}
+.mq-half{display:flex;align-items:center;gap:44px;padding-right:44px;white-space:nowrap}
+.mq-half span{font-size:14px;color:var(--ink2);display:flex;align-items:center;gap:10px;font-weight:600}
+.mq-half span::before{content:"✦";color:var(--brand);font-size:11px}
 @keyframes scroll{to{transform:translateX(-50%)}}
 
 /* 区块标题 */
-.s-head{text-align:center;max-width:720px;margin:0 auto 54px}
-.s-eyebrow{font-size:12px;font-weight:700;letter-spacing:3px;color:var(--brand);text-transform:uppercase;display:inline-block;position:relative}
+.s-head{text-align:center;max-width:760px;margin:0 auto 54px}
+.s-eyebrow{font-size:11.5px;font-weight:700;letter-spacing:3px;color:var(--brand-text);text-transform:uppercase;display:inline-block;position:relative}
 .s-eyebrow::before,.s-eyebrow::after{content:"";position:absolute;top:50%;width:26px;height:1px;background:var(--brand);opacity:.5}
 .s-eyebrow::before{left:-34px}.s-eyebrow::after{right:-34px}
-.s-head h2{font-size:40px;font-weight:800;letter-spacing:-.5px;margin-top:14px;line-height:1.15;color:var(--ink)}
-.s-head p{margin-top:14px;color:var(--ink2);font-size:16px}
+.s-head h2{font-size:clamp(27px,3.2vw,38px);font-weight:800;letter-spacing:-.8px;margin-top:14px;line-height:1.28;color:var(--ink)}
+.s-head p{margin-top:14px;color:var(--ink2);font-size:15px;line-height:1.8}
+.g2{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 
-/* 特性卡片（玻璃 + 跟随光斑 + 3D 倾斜） */
-.feat{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;perspective:1200px}
-.feat .card{padding:22px 20px;display:flex;flex-direction:column;gap:8px}
-.feat .card .ic{margin-bottom:6px}
-.feat .card h3{font-size:15.5px;line-height:1.45}
-.feat .card p{font-size:12.5px;line-height:1.65;color:var(--ink2)}
-.card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:28px 24px;overflow:hidden;transform-style:preserve-3d;will-change:transform;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:border-color .25s,transform .18s}
-
-/* 痛点卡片 */
-.pain-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-/* 痛点：左右两块面板，整齐对仗 */
-.pain-panels{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:980px;margin:0 auto}
-.pain-panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px 26px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft)}
-.pain-panel__h{display:flex;align-items:center;gap:10px;padding-bottom:12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
-.pain-panel__h b{font-size:15px;color:var(--ink)}
-.pain-panel ul{list-style:none}
-.pain-panel li{display:flex;flex-direction:column;gap:2px;padding:11px 0;border-bottom:1px dashed rgba(22,119,255,.14)}
-.pain-panel li:last-child{border-bottom:none}
-.pain-panel li b{font-size:13.5px;color:var(--ink);font-weight:700}
-.pain-panel li span{font-size:12.5px;color:var(--ink2);line-height:1.6}
-/* 痛点 → 产品回答 表 */
-.pain-table-wrap{max-width:960px;margin:0 auto;overflow-x:auto;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:var(--shadow)}
-.pain-table{width:100%;border-collapse:collapse;min-width:560px}
-.pain-table th{padding:12px 20px;background:rgba(22,119,255,.07);font-size:13px;font-weight:800;color:#1e3a6e;text-align:left}
-.pain-table td{padding:12px 20px;font-size:13.5px;color:var(--ink);border-top:1px solid rgba(22,119,255,.08);line-height:1.65}
-.pain-table td:first-child{width:46%;color:var(--ink2)}
-.pain-table td:last-child{font-weight:600}
-.pain-table tbody tr:hover td{background:rgba(22,119,255,.04)}
-@media (max-width:600px){.pain-table td{font-size:12.5px;padding:10px 14px}.pain-table th{padding:10px 14px;font-size:12.5px}}
-.pain-card{background:linear-gradient(135deg,rgba(255,255,255,.85),rgba(255,255,255,.6));border:1px solid var(--line);border-radius:16px;padding:22px 20px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:all .25s;position:relative;overflow:hidden}
-.pain-card:hover{border-color:rgba(245,158,11,.4);transform:translateY(-3px);box-shadow:0 16px 36px rgba(245,158,11,.12)}
-.pain-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#f59e0b,#fbbf24);opacity:.6}
-.pain-ic{font-size:28px;margin-bottom:12px}
-.pain-card h4{font-size:15px;font-weight:700;color:var(--ink);margin-bottom:8px;line-height:1.4}
-.pain-card p{font-size:13px;color:var(--ink2);line-height:1.65}
-.pain-solution{margin-top:32px;padding:28px 32px;border-radius:18px;background:linear-gradient(120deg,rgba(22,119,255,.08),rgba(56,189,248,.06));border:1px solid rgba(22,119,255,.2);text-align:center;position:relative}
+/* 痛点 */
+.pain-showcase{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:44px;align-items:center;max-width:1060px;margin:0 auto}
+.pain-quotes{display:grid;gap:16px}
+.pain-quotes div{border-left:3px solid rgba(22,119,255,.45);padding:6px 0 6px 18px}
+.pain-quotes b{display:block;font-size:17px;color:var(--ink);letter-spacing:-.2px}
+.pain-quotes span{display:block;font-size:13px;color:var(--ink2);margin-top:3px;line-height:1.7}
+.pain-stack{position:relative;min-height:440px}
+.pain-note{position:absolute;width:258px;padding:14px 16px;border-radius:14px;background:#fff;border:1px solid var(--line);box-shadow:0 22px 48px rgba(16,88,180,.16);display:flex;flex-direction:column;gap:4px;animation:noteFloat 6s ease-in-out infinite}
+.pain-note b{font-size:15px;line-height:1.4;color:var(--ink)}
+.pain-note span:last-child{font-size:12px;line-height:1.55;color:var(--ink3)}
+.pain-note .note-tag{align-self:flex-start;font-size:10.5px;font-weight:800;letter-spacing:.08em;color:var(--brand);background:rgba(22,119,255,.08);border:1px solid rgba(22,119,255,.22);border-radius:999px;padding:1px 8px}
+.note-a{top:0;left:0;transform:rotate(-6deg)}
+.note-b{top:104px;right:0;transform:rotate(5deg);animation-delay:-2s}
+.note-c{bottom:62px;left:16px;transform:rotate(4deg);animation-delay:-4s}
+.note-d{bottom:-6px;right:18px;transform:rotate(-4deg);animation-delay:-1s}
+@keyframes noteFloat{50%{translate:0 -8px}}
+.pain-solution{margin-top:44px;padding:28px 32px;border-radius:18px;background:linear-gradient(120deg,rgba(22,119,255,.08),rgba(56,189,248,.06));border:1px solid rgba(22,119,255,.2);text-align:center;position:relative}
 .pain-solution p{font-size:16px;color:var(--ink);line-height:1.8}
 .pain-solution .arrow{display:inline-block;font-size:24px;margin-right:10px;color:var(--brand);animation:arrowBounce 1.5s ease-in-out infinite}
 @keyframes arrowBounce{0%,100%{transform:translateX(0)}50%{transform:translateX(6px)}}
+.pain-solution u{text-decoration:none;border-bottom:1.5px dashed rgba(22,119,255,.45);padding-bottom:1px}
 
-/* hero 定位句 */
-.hero-pos{margin-top:18px;font-size:15.5px;color:var(--ink);font-weight:600;line-height:1.7}
-.hero-pos u{color:var(--brand);text-decoration:none;border-bottom:2px solid rgba(22,119,255,.35)}
+/* 产品矩阵 */
+.matrix-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;perspective:1200px;align-items:stretch}
+.mcard{position:relative;background:linear-gradient(180deg,#fff 0%,#f6faff 100%);border:1px solid var(--line);border-radius:18px;padding:30px 26px 26px;display:flex;flex-direction:column;gap:6px;box-shadow:0 12px 30px rgba(16,88,180,.07);overflow:hidden;transform-style:preserve-3d;will-change:transform;transition:border-color .25s,box-shadow .25s,transform .18s}
+.mcard:hover{border-color:rgba(22,119,255,.45);box-shadow:0 22px 48px rgba(16,88,180,.16);transform:translateY(-4px)}
+.mcard::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:var(--gradbtn);opacity:.9}
+.mcard--cadre::before{background:linear-gradient(90deg,#10b981,#0fb8e6)}
+.mcard .flag{position:absolute;top:22px;right:22px;font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--brand-text);background:rgba(22,119,255,.08);border:1px solid rgba(22,119,255,.25);border-radius:999px;padding:3px 10px}
+.mcard--cadre .flag{color:#0b8a6a;background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3)}
+.mcard h3{font-size:21px;font-weight:800;color:var(--ink);letter-spacing:-.3px;padding-right:96px}
+.mcard .who{font-size:12.5px;color:var(--ink3);margin:2px 0 12px}
+.mcard dl{margin:4px 0 0;display:grid;gap:9px}
+.mrow{display:grid;grid-template-columns:84px 1fr;gap:12px;font-size:13px;line-height:1.7}
+.mrow dt{color:var(--ink3);font-weight:600}
+.mrow dd{color:var(--ink2)}
+.mrow dd b{color:var(--ink)}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tag{border:1px solid var(--line2);border-radius:999px;padding:3px 11px;font-size:12px;color:var(--ink2);background:rgba(22,119,255,.05)}
+.mcard .dl{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.mtx-wrap{margin-top:40px;overflow-x:auto;border-radius:18px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);box-shadow:var(--shadow)}
+.mtx{width:100%;border-collapse:collapse;min-width:660px;table-layout:fixed}
+.mtx th,.mtx td{padding:14px 16px;text-align:left;font-size:13px;border-bottom:1px solid rgba(22,119,255,.08);vertical-align:top;line-height:1.75}
+.mtx th:first-child,.mtx td:first-child{width:23%}
+.mtx thead th{background:rgba(22,119,255,.06);color:#1e3a6e;font-weight:800;font-size:13.5px}
+.mtx thead th:first-child{border-top-left-radius:12px}
+.mtx thead th:last-child{border-top-right-radius:12px}
+.mtx td:first-child{color:#1e3a6e;font-weight:700}
+.mtx tbody tr:last-child td{border-bottom:none}
+.mtx td.col-hl{background:rgba(22,119,255,.05)}
+.mtx tfoot td{color:var(--ink3);font-size:12px;background:rgba(22,119,255,.03);border-bottom:none;border-radius:0 0 12px 12px}
+.ewflow{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:36px}
+.ew-step{position:relative;background:var(--panel);border:1px dashed var(--line2);border-radius:16px;padding:22px 20px;box-shadow:var(--shadow-soft)}
+.ew-step .n{font-size:12px;font-weight:800;color:var(--brand-text);letter-spacing:1px;margin-bottom:8px}
+.ew-step h4{font-size:15.5px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.ew-step p{font-size:13px;color:var(--ink2);line-height:1.7}
+.ew-step:not(:last-child)::after{content:"→";position:absolute;right:-15px;top:50%;transform:translateY(-50%);color:var(--brand);font-size:20px;font-weight:800;z-index:2}
+.plan-note{margin-top:28px;display:flex;gap:10px;align-items:flex-start;justify-content:center;max-width:860px;margin-left:auto;margin-right:auto;padding:16px 22px;border-radius:14px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.32);font-size:13.5px;color:var(--ink2);line-height:1.75;text-align:left}
+.plan-note b{color:#b45309;white-space:nowrap}
+.badge-plan{flex:none;font-size:11px;font-weight:800;color:#b45309;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);border-radius:999px;padding:3px 10px;letter-spacing:.08em;margin-top:1px}
 
-/* 定位对比：不是学校系统，是私人助手 */
-.pos-divider{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:stretch;max-width:860px;margin:0 auto}
-.pos-side{border-radius:18px;padding:26px 24px;position:relative;overflow:hidden;transition:transform .25s,box-shadow .25s}
-.pos-side:hover{transform:translateY(-3px)}
-.pos-school{background:rgba(148,163,184,.06);border:1px solid rgba(148,163,184,.28)}
-.pos-school .pos-ic{opacity:.6;filter:grayscale(.4)}
-.pos-school h4,.pos-school p{color:var(--ink3)}
-.pos-mine{background:linear-gradient(135deg,rgba(22,119,255,.14),rgba(56,189,248,.08));border:1px solid rgba(22,119,255,.45);box-shadow:0 14px 34px rgba(16,88,180,.15)}
-.pos-mine::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--gradbtn);opacity:.9;box-shadow:0 0 14px rgba(56,189,248,.6)}
-.pos-ic{font-size:28px;margin-bottom:12px}
-.pos-side h4{font-size:16px;font-weight:800;color:var(--ink);margin-bottom:10px}
-.pos-side p{font-size:13.5px;color:var(--ink2);line-height:1.7}
-.pos-vs{align-self:center;justify-self:center;font-size:13px;font-weight:800;letter-spacing:1px;color:var(--brand);background:rgba(22,119,255,.1);border:1px solid rgba(22,119,255,.35);border-radius:999px;padding:9px 12px;white-space:nowrap}
+/* 特性卡片（玻璃 + 跟随光斑 + 3D 倾斜） */
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;perspective:1200px}
+.card{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(247,251,255,.78));border:1px solid var(--line);border-radius:16px;padding:26px 22px;overflow:hidden;transform-style:preserve-3d;will-change:transform;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:border-color .25s,transform .18s}
 .card::before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,rgba(22,119,255,.08),rgba(56,189,248,.05));opacity:0;transition:.3s}
 .card::after{content:"";position:absolute;inset:0;background:radial-gradient(320px at var(--mx,50%) var(--my,50%),rgba(22,119,255,.16),transparent 70%);opacity:0;transition:opacity .25s;pointer-events:none}
-.card:hover{border-color:rgba(22,119,255,.5);box-shadow:0 22px 48px rgba(16,88,180,.16)}
+.card:hover{border-color:rgba(22,119,255,.45);box-shadow:0 22px 48px rgba(16,88,180,.16)}
 .card:hover::before{opacity:1}
 .card:hover::after{opacity:1}
 .card>*{position:relative}
-.card .ic{width:46px;height:46px;border-radius:13px;background:linear-gradient(120deg,rgba(22,119,255,.14),rgba(56,189,248,.12));border:1px solid rgba(22,119,255,.3);display:grid;place-items:center;font-size:22px;margin-bottom:16px}
-.card h3{font-size:17px;font-weight:800;margin-bottom:8px;color:var(--ink)}
-.card p{font-size:13.5px;color:var(--ink2)}
+.feat-no{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:11px;font-size:12.5px;font-weight:800;letter-spacing:.08em;color:var(--brand-text);background:rgba(22,119,255,.07);border:1px solid rgba(22,119,255,.18);margin-bottom:14px;transition:transform .4s cubic-bezier(.34,1.56,.64,1)}
+.card:hover .feat-no{transform:scale(1.15) rotate(-6deg)}
+.card h3{font-size:16.5px;font-weight:800;margin-bottom:8px;color:var(--ink);letter-spacing:-.2px;line-height:1.45}
+.card p{font-size:13px;color:var(--ink2);line-height:1.78}
+.card p b{color:var(--brand-text)}
 
-/* 模型 */
-.models{display:grid;grid-template-columns:repeat(2,1fr);gap:20px;perspective:1200px;max-width:860px;margin:0 auto}
-.model{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:26px 24px;position:relative;overflow:hidden;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transform-style:preserve-3d;will-change:transform;transition:border-color .25s,transform .18s}
+/* AI 工作方式 */
+.pipe{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;perspective:1200px;max-width:1060px;margin:0 auto}
+.pstep{position:relative;background:linear-gradient(180deg,#fff,#f6faff);border:1px solid var(--line);border-radius:16px;padding:24px 20px;box-shadow:0 12px 30px rgba(16,88,180,.07);transition:border-color .25s,transform .2s,box-shadow .25s;transform-style:preserve-3d;will-change:transform}
+.pstep:hover{border-color:rgba(22,119,255,.4);transform:translateY(-4px);box-shadow:0 20px 44px rgba(16,88,180,.14)}
+.pstep .n{display:inline-block;font-size:12px;font-weight:800;color:#fff;background:var(--gradbtn);border-radius:9px;padding:3px 10px;letter-spacing:.08em;margin-bottom:12px}
+.pstep h3{font-size:15.5px;font-weight:800;color:var(--ink);margin-bottom:8px}
+.pstep p{font-size:13px;color:var(--ink2);line-height:1.75}
+.pstep p b{color:var(--brand-text)}
+.pstep:not(:last-child)::after{content:"→";position:absolute;right:-13px;top:50%;transform:translateY(-50%);color:var(--brand);font-size:18px;font-weight:800;z-index:2}
+.models{display:grid;grid-template-columns:repeat(2,1fr);gap:20px;perspective:1200px;max-width:840px;margin:40px auto 0}
+.model{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 24px;position:relative;overflow:hidden;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transform-style:preserve-3d;will-change:transform;transition:border-color .25s,transform .18s}
 .model:hover{border-color:rgba(22,119,255,.5);box-shadow:0 22px 48px rgba(16,88,180,.16)}
 .model .band{position:absolute;top:0;left:0;right:0;height:4px;background:var(--gradbtn);opacity:.9;box-shadow:0 0 16px rgba(56,189,248,.7)}
-.model .pop{position:absolute;top:14px;right:16px;font-size:11px;font-weight:700;color:#fff;background:var(--gradbtn);border-radius:999px;padding:3px 10px;box-shadow:0 4px 12px rgba(22,119,255,.3)}
 .model h3{font-size:18px;font-weight:800;display:flex;align-items:baseline;gap:10px;color:var(--ink)}
 .model .m-name{font-size:12.5px;color:var(--ink3);font-weight:500}
 .model .spec{font-size:13px;color:var(--ink2);margin:6px 0 16px}
 .meter{height:6px;border-radius:6px;background:rgba(22,119,255,.12);overflow:hidden;margin-bottom:18px}
-.meter i{display:block;height:100%;border-radius:6px;background:var(--gradbtn);transition:width 1.2s cubic-bezier(.2,.7,.3,1);box-shadow:0 0 12px rgba(56,189,248,.5)}
+.meter i{display:block;height:100%;border-radius:6px;background:var(--gradbtn);box-shadow:0 0 12px rgba(56,189,248,.5)}
 .model ul{list-style:none;font-size:14px;color:var(--ink)}
 .model li{padding:6px 0;display:flex;align-items:center;gap:9px;border-top:1px dashed rgba(22,119,255,.16)}
 .model li::before{content:"✓";color:var(--teal);font-weight:700;flex:none}
-.model .pick{display:inline-block;margin-top:14px;font-size:12.5px;color:var(--brand);font-weight:700}
+.model .pick{display:inline-block;margin-top:14px;font-size:12.5px;color:var(--brand-text);font-weight:700}
+.models-note{max-width:760px;margin:26px auto 0;text-align:center;font-size:13px;color:var(--ink3);line-height:1.8}
+
+/* 为什么本地 */
+.why-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.why-card{background:linear-gradient(180deg,#fff,#f8fbff);border:1px solid var(--line);border-radius:16px;padding:24px 20px;backdrop-filter:blur(8px);box-shadow:0 12px 30px rgba(16,88,180,.07);transition:all .25s;position:relative;overflow:hidden}
+.why-card:hover{border-color:rgba(22,119,255,.5);transform:translateY(-4px);box-shadow:0 20px 44px rgba(16,88,180,.16)}
+.why-num{font-size:11.5px;letter-spacing:.2em;font-weight:800;color:var(--brand-text);margin-bottom:10px}
+.why-card h4{font-size:16px;font-weight:700;color:var(--ink);margin-bottom:8px}
+.why-card p{font-size:13px;color:var(--ink2);line-height:1.78}
+.why-card p b{color:var(--brand-text)}
+
+/* 场景 */
+.scenes{display:flex;flex-direction:column;gap:14px;max-width:780px;margin:0 auto}
+.scene{display:grid;grid-template-columns:90px 1fr;gap:20px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 24px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:all .25s;position:relative}
+.scene:hover{border-color:rgba(22,119,255,.4);transform:translateX(6px)}
+.scene-time{font-family:"SF Mono",Consolas,Menlo,monospace;font-size:13px;font-weight:800;color:var(--brand-text);background:rgba(22,119,255,.08);padding:8px 12px;border-radius:10px;text-align:center;letter-spacing:-.5px;justify-self:start}
+.scene-body h4{font-size:16px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.scene-body p{font-size:14px;color:var(--ink2);line-height:1.7}
+.scene-body p b{color:var(--brand-text)}
+
+/* 班干部协作 */
+.roadmap{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;max-width:1040px;margin:0 auto}
+.rm-card{position:relative;background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px 22px;box-shadow:0 12px 30px rgba(16,88,180,.07);display:flex;flex-direction:column;gap:8px;transition:transform .2s,box-shadow .25s,border-color .2s}
+.rm-card:hover{transform:translateY(-3px);box-shadow:0 20px 44px rgba(16,88,180,.13);border-color:rgba(22,119,255,.3)}
+.rm-card h3{font-size:17px;letter-spacing:-.2px;color:var(--ink)}
+.rm-card p{font-size:13px;color:var(--ink2);line-height:1.75}
+.rm-card ul{list-style:none;margin-top:auto;border-top:1px dashed var(--line);padding-top:12px;display:grid;gap:6px}
+.rm-card li{font-size:12px;color:var(--ink2);display:flex;gap:7px;line-height:1.6}
+.rm-card li::before{content:"·";color:var(--brand);font-weight:800}
+.note{max-width:720px;margin:22px auto 0;text-align:center;color:var(--ink2);font-size:13px}
 
 /* 档位 */
-.tiers{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;perspective:1400px;align-items:stretch}
-.tier{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px 18px 20px;text-align:center;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:transform .18s,box-shadow .25s,border-color .25s;transform-style:preserve-3d;will-change:transform;position:relative;display:flex;flex-direction:column}
+.tiers{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;perspective:1400px;align-items:stretch;max-width:860px;margin:0 auto}
+.tier{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:28px 24px 24px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:transform .18s,box-shadow .25s,border-color .25s;transform-style:preserve-3d;will-change:transform;position:relative;display:flex;flex-direction:column;text-align:left}
 .tier:hover{transform:translateY(-4px);box-shadow:0 22px 44px rgba(16,88,180,.18);border-color:rgba(22,119,255,.5)}
-.tier--featured{border-color:rgba(22,119,255,.2)}
-.tier--featured .flag{color:var(--brand);background:rgba(22,119,255,.08);padding:3px 12px;border-radius:999px;display:inline-block;margin-bottom:8px;letter-spacing:.5px;font-weight:800}
-.tier .flag{font-size:12px;font-weight:800;color:var(--brand);margin-bottom:8px;letter-spacing:.5px;display:inline-block;align-self:center}
-.tier .best{align-self:center}
-.tier h4{font-size:17px;font-weight:800;color:var(--ink);margin-bottom:2px}
-.tier .id{font-size:11px;color:var(--ink3);margin:3px 0 12px}
-.tier .role{font-size:12.5px;color:var(--ink2);flex:1;line-height:1.6;margin-bottom:14px;display:flex;align-items:center;justify-content:center}
-.tier .best{display:inline-block;font-size:12px;font-weight:700;color:var(--brand);background:rgba(22,119,255,.1);border:1px solid rgba(22,119,255,.25);padding:5px 12px;border-radius:999px;margin-top:auto}
-
-/* 对比表 */
-.cmp-wrap{margin-top:56px;overflow-x:auto;border-radius:18px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(8px);box-shadow:var(--shadow)}
-.cmp{width:100%;border-collapse:collapse;min-width:840px;table-layout:fixed}
-.cmp th,.cmp td{padding:13px 0;text-align:center;font-size:13px;border-bottom:1px solid rgba(22,119,255,.08);transition:background .2s}
-.cmp th:first-child,.cmp td:first-child{width:42%;padding-left:18px;padding-right:12px;text-align:left}
-.cmp th:first-child,.cmp td:first-child{position:sticky;left:0;z-index:2;background:#fbfdff}
-.cmp thead th:first-child{background:#eef4ff}
-.cmp tbody tr:nth-child(even) td:first-child{background:#f5faff}
-.cmp tbody tr:hover td:first-child{background:#e9f2ff}
-.cmp th:not(:first-child),.cmp td:not(:first-child){width:14.5%}
-.cmp thead th{background:rgba(22,119,255,.06);color:#1e3a6e;font-weight:700;white-space:nowrap;cursor:default;position:relative;font-size:13.5px}
-.cmp thead th:first-child{border-top-left-radius:12px}
-.cmp thead th:last-child{border-top-right-radius:12px}
-.cmp thead th:hover{background:rgba(22,119,255,.1)}
-.cmp tbody tr:hover td{background:rgba(22,119,255,.09)}
-.cmp tbody tr:nth-child(even) td{background:rgba(255,255,255,.4)}
-.cmp tbody tr:nth-child(even):hover td{background:rgba(22,119,255,.06)}
-.cmp td.row-name{text-align:left;color:#1e3a6e;font-weight:600;white-space:nowrap;padding-left:18px}
-.cmp td .grp{display:inline-block;font-size:10.5px;font-weight:700;margin-right:8px;padding:2px 8px;border-radius:6px;letter-spacing:.3px}
-.cmp .grp-basic{background:#eef2ff;color:#4338ca}
-.cmp .grp-std{background:#ecfdf5;color:#047857}
-.cmp .grp-pro{background:#fff7ed;color:#c2410c}
-.cmp .grp-flag{background:#fef2f2;color:#dc2626}
-.cmp .yes{color:#10b981;font-weight:800;font-size:15px}
-.cmp .lvl{color:var(--brand);font-weight:700;white-space:nowrap;font-size:12.5px}
-.cmp .no{color:#c7d3e8;font-size:15px}
-.cmp tbody td.col-hl{background:rgba(22,119,255,.06) !important}
-.cmp tbody tr:nth-child(even) td.col-hl{background:rgba(22,119,255,.08) !important}
-.cmp tfoot td{text-align:center;color:var(--ink3);font-size:12px;padding:18px;border-bottom:none;background:rgba(22,119,255,.03)}
+.tier--featured{background:linear-gradient(160deg,#ffffff 0%,#f2f8ff 100%);border-color:rgba(22,119,255,.25)}
+.tier--featured::after{content:"热门";position:absolute;top:20px;right:20px;font-size:10px;font-weight:800;color:#fff;background:var(--gradbtn);padding:3px 10px;border-radius:999px;letter-spacing:.12em;box-shadow:0 6px 16px rgba(22,119,255,.3)}
+.tier .flag{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--brand-text);background:rgba(22,119,255,.08);border:1px solid rgba(22,119,255,.2);border-radius:999px;padding:4px 12px;margin-bottom:8px;align-self:flex-start}
+.tier h4{font-size:22px;font-weight:800;color:var(--ink);margin-bottom:2px;letter-spacing:-.3px}
+.tier .id{font-size:10.5px;color:var(--ink3);letter-spacing:.18em;text-transform:uppercase;margin-bottom:10px}
+.tier .role{font-size:13px;color:var(--ink2);line-height:1.7;margin-bottom:14px}
+.tier-feats{list-style:none;display:grid;gap:8px;border-top:1px solid var(--line);padding-top:16px;margin-bottom:18px}
+.tier-feats li{font-size:12.5px;color:var(--ink2);display:flex;gap:8px;line-height:1.6}
+.tier-feats li::before{content:"✓";color:var(--teal);font-weight:800;flex:none}
+.tier .best{font-size:11.5px;font-weight:700;color:var(--brand-text);margin-bottom:16px}
+.tier-dl{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto}
+.tiers-note{max-width:760px;margin:26px auto 0;text-align:center;font-size:13px;color:var(--ink3);line-height:1.8}
 
 /* 步骤 / FAQ */
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;perspective:1200px}
-.step{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:28px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:transform .2s,border-color .25s;position:relative;overflow:hidden}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:transform .2s,border-color .25s;position:relative;overflow:hidden}
 .step:hover{border-color:rgba(22,119,255,.5);transform:translateY(-3px)}
-.step .n{font-size:12.5px;font-weight:800;color:var(--brand);letter-spacing:1px;margin-bottom:10px}
+.step .n{font-size:12.5px;font-weight:800;color:var(--brand-text);letter-spacing:1px;margin-bottom:10px}
 .step h3{font-size:16px;margin-bottom:8px;color:var(--ink)}
-.step p{font-size:13.5px;color:var(--ink2)}
+.step p{font-size:13.5px;color:var(--ink2);line-height:1.75}
 .faq{max-width:820px;margin:44px auto 0;display:grid;gap:14px}
-.qa{border:1px solid var(--line);border-radius:14px;padding:18px 22px;background:var(--panel);cursor:pointer;transition:border-color .2s,background .2s;box-shadow:var(--shadow-soft)}
+.qa{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);overflow:hidden;transition:border-color .2s,background .2s;box-shadow:var(--shadow-soft)}
 .qa:hover{border-color:rgba(22,119,255,.4);background:#fff}
-.qa h4{font-size:15px;margin-bottom:6px;color:var(--ink);display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:700}
-.qa h4::after{content:"+";color:var(--brand);font-weight:700;transition:transform .25s;font-size:17px}
-.qa.open h4::after{transform:rotate(45deg)}
-.qa .a{font-size:13.5px;color:var(--ink2);max-height:0;overflow:hidden;transition:max-height .32s ease}
-.qa.open .a{max-height:140px;padding-top:6px}
+.qa-btn{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;background:none;border:0;font:inherit;color:var(--ink);padding:18px 22px;cursor:pointer;text-align:left;font-size:15px;font-weight:700}
+.qa-btn .qi{color:var(--brand-text);font-weight:800;font-size:17px;transition:transform .25s;flex:none}
+.qa.open .qi{transform:rotate(45deg)}
+.qa .a{font-size:13.5px;color:var(--ink2);max-height:0;overflow:hidden;transition:max-height .32s ease;padding:0 22px;line-height:1.8}
+.qa.open .a{max-height:240px;padding:0 22px 18px}
 
-/* CTA（蓝渐变炫酷条） */
-.cta-card{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:52px 48px;text-align:center;position:relative;overflow:hidden;box-shadow:var(--shadow)}
-.cta-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:var(--gradbtn)}
-.cta-card h2{font-size:28px;font-weight:800;color:var(--ink);margin:0 0 12px;letter-spacing:-.5px}
-.cta-card p{color:var(--ink2);font-size:15px;max-width:560px;margin:0 auto 28px;line-height:1.7}
-.cta-card p b{color:var(--brand);font-weight:700}
-.cta-card .cta-actions{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
-.cta-card .btn--primary{padding:14px 34px;font-size:15px;border-radius:12px}
-.cta-card .btn{padding:14px 28px;font-size:15px;border-radius:12px}
+/* 版本与更新 */
+.ver-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;max-width:1040px;margin:0 auto}
+.ver-card{position:relative;background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px 22px;box-shadow:0 12px 30px rgba(16,88,180,.07);display:flex;flex-direction:column;gap:8px;transition:transform .2s,box-shadow .25s,border-color .2s}
+.ver-card:hover{transform:translateY(-3px);box-shadow:0 20px 44px rgba(16,88,180,.13);border-color:rgba(22,119,255,.3)}
+.ver-card h3{font-size:16.5px;letter-spacing:-.2px;color:var(--ink)}
+.ver-v{font-size:12px;font-weight:800;color:#fff;background:var(--gradbtn);border-radius:999px;padding:3px 12px;align-self:flex-start;letter-spacing:.06em}
+.ver-card p{font-size:13px;color:var(--ink2);line-height:1.75;flex:1}
+.ver-src{display:block;font-family:"SF Mono",Consolas,Menlo,monospace;font-size:11.5px;color:var(--ink3);background:rgba(22,119,255,.05);border:1px solid var(--line);border-radius:8px;padding:6px 10px;word-break:break-all;line-height:1.6}
+.ver-card a{font-size:13px;font-weight:700;color:var(--brand-text)}
+.ver-card a:hover{text-decoration:underline}
+.ver-card--plan{border-color:rgba(245,158,11,.3);background:linear-gradient(180deg,#fff,#fffaf0)}
+.ver-note{max-width:760px;margin:24px auto 0;text-align:center;font-size:13px;color:var(--ink3);line-height:1.8}
 
-footer{border-top:1px solid var(--line);padding:44px 0 52px;text-align:center;color:var(--ink3);font-size:13px;background:rgba(255,255,255,.5)}
-footer a{color:var(--ink2)} footer a:hover{color:var(--brand)}
-footer .row{display:flex;gap:20px;justify-content:center;margin-bottom:14px;flex-wrap:wrap;font-size:13.5px;color:var(--ink2)}
+/* 收尾 CTA（深色） */
+.cta-dark{background:
+  radial-gradient(700px 400px at 85% -20%, rgba(46,168,248,.32), transparent 60%),
+  linear-gradient(135deg,#081430,#0d1f45 55%,#0a1734);
+  border:1px solid rgba(120,165,255,.25);border-radius:24px;padding:56px 48px;text-align:center;position:relative;overflow:hidden;box-shadow:0 40px 90px rgba(5,13,34,.4)}
+.cta-dark h2{font-size:clamp(26px,3.2vw,36px);font-weight:800;color:#fff;margin:0 0 12px;letter-spacing:-.6px}
+.cta-dark p{color:#b9cdf0;font-size:14.5px;max-width:600px;margin:0 auto 30px;line-height:1.8}
+.cta-dark p b{color:#fff;font-weight:700}
+.cta-actions{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+.cta-dark .btn{padding:14px 30px;font-size:15px;border-radius:13px}
+.cta-dark .btn--ghost{background:rgba(255,255,255,.08);border:1px solid rgba(160,190,255,.45);color:#eaf2ff;backdrop-filter:blur(8px)}
+.cta-dark .btn--ghost:hover{background:rgba(255,255,255,.16);border-color:#fff}
+.cta-dark .btn:focus-visible{outline-color:#8fd0ff}
+
+/* 页脚 */
+footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gradient(180deg,#fff,#f6faff);font-size:13px}
+.foot{display:grid;grid-template-columns:1.15fr .8fr .9fr 1.1fr;gap:28px;align-items:start}
+.foot-brand .brand{font-size:16px;color:var(--ink)}
+.foot-brand p{margin-top:10px;font-size:12.5px;color:var(--ink3);line-height:1.8}
+.foot-links{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink2)}
+.foot-links b{font-size:11.5px;letter-spacing:.14em;color:var(--ink3);font-weight:800;margin-bottom:2px;text-transform:uppercase}
+.foot-links a{color:var(--ink2);transition:all .2s}
+.foot-links a:hover{color:var(--brand);transform:translateY(-2px)}
+.foot-note{font-size:11.5px;color:var(--ink3);margin-top:4px;line-height:1.7}
+.foot-base{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:34px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
+.foot-base a{color:var(--ink2)}
+.foot-base a:hover{color:var(--brand)}
 
 /* 滚动显现 + 错落 */
 .reveal{opacity:0;transform:translateY(28px);transition:opacity .7s cubic-bezier(.2,.7,.3,1),transform .7s cubic-bezier(.2,.7,.3,1)}
 .reveal.in{opacity:1;transform:none}
 .rv .reveal.in{transition-delay:var(--d,0s)}
 
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}#particles,#glow{display:none}}
-
-/* Why Local */
-.why-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-.why-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px 20px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:all .25s;position:relative;overflow:hidden}
-.why-card:hover{border-color:rgba(22,119,255,.5);transform:translateY(-4px);box-shadow:0 20px 44px rgba(16,88,180,.16)}
-.why-num{font-size:36px;font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-1px;margin-bottom:10px;line-height:1;opacity:.8}
-.why-card h4{font-size:16px;font-weight:700;color:var(--ink);margin-bottom:8px}
-.why-card p{font-size:13.5px;color:var(--ink2);line-height:1.7}
-
-/* Scenarios / Timeline */
-.scenes{display:flex;flex-direction:column;gap:14px;max-width:780px;margin:0 auto}
-.scene{display:grid;grid-template-columns:90px 1fr;gap:20px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 24px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:all .25s;position:relative}
-.scene:hover{border-color:rgba(22,119,255,.4);transform:translateX(6px)}
-.scene-time{font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:800;color:var(--brand);background:rgba(22,119,255,.08);padding:8px 12px;border-radius:10px;text-align:center;letter-spacing:-.5px}
-.scene-body h4{font-size:16px;font-weight:700;color:var(--ink);margin-bottom:6px}
-.scene-body p{font-size:14px;color:var(--ink2);line-height:1.7}
-
-/* About / Developer Story */
-.about-card{max-width:760px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:44px 52px;backdrop-filter:blur(10px);box-shadow:var(--shadow);position:relative;overflow:hidden}
-.about-card::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--gradbtn)}
-.about-label{font-size:12px;font-weight:700;letter-spacing:2px;color:var(--brand);text-transform:uppercase;margin-bottom:8px}
-.about-text h3{font-size:22px;font-weight:800;color:var(--ink);margin-bottom:14px;line-height:1.3}
-.about-text p{font-size:14.5px;color:var(--ink2);line-height:1.85;margin-bottom:10px}
-.about-sign{margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);font-size:13.5px;color:var(--ink3);font-style:italic}
-
-@media (max-width:960px){.feat,.models,.steps{grid-template-columns:1fr 1fr}.tiers{grid-template-columns:repeat(2,1fr)}.hero h1{font-size:46px}.nav-links a.navlink{display:none}.why-grid{grid-template-columns:1fr 1fr}.pain-grid{grid-template-columns:1fr 1fr}}
-@media (max-width:600px){.feat,.models,.steps,.tiers,.pos-divider{grid-template-columns:1fr}.hero h1{font-size:36px}.hero .sub{font-size:16px}.hero-stats .stat{min-width:44%}.why-grid{grid-template-columns:1fr}.pain-grid{grid-template-columns:1fr}.scene{grid-template-columns:1fr;gap:10px}.scene-time{display:inline-block;width:auto}.about-card{grid-template-columns:1fr;text-align:center}.about-avatar{margin:0 auto}}
-
-/* ===== 灵动交互增强 ===== */
-
-/* 功能卡片图标弹跳 */
-.card .ic{transition:transform .4s cubic-bezier(.34,1.56,.64,1);display:inline-block}
-.card:hover .ic{transform:scale(1.15) rotate(-6deg)}
-
-/* 模型卡片进度条发光脉冲 */
-.meter i{position:relative}
-.meter i::after{content:"";position:absolute;top:0;right:0;bottom:0;width:20px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7));animation:meterShine 2s ease-in-out infinite}
-@keyframes meterShine{0%,100%{transform:translateX(-100%);opacity:0}50%{opacity:1}}
-
-/* 导航栏滚动收缩 */
-.nav{transition:all .3s cubic-bezier(.4,0,.2,1)}
-.nav.scrolled{backdrop-filter:blur(16px);padding:10px 0;border-bottom:1px solid var(--line);box-shadow:0 4px 24px rgba(22,119,255,.08)}
-.nav.scrolled .nav-logo{transform:scale(.95)}
-
-/* 卡片悬浮微光扫过 */
-.card::before,.model::before,.tier::before,.pain-card::before,.why-item::before{content:"";position:absolute;top:0;left:-100%;width:50%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);transform:skewX(-15deg);transition:left .8s ease;pointer-events:none;z-index:1}
-.card:hover::before,.model:hover::before,.tier:hover::before,.pain-card:hover::before,.why-item:hover::before{left:150%}
-
-/* 浮动装饰元素 */
-.float-deco{position:absolute;pointer-events:none;border-radius:50%;filter:blur(40px);opacity:.5;animation:floatY 8s ease-in-out infinite}
-@keyframes floatY{0%,100%{transform:translateY(0)}50%{transform:translateY(-20px)}}
-
-/* Hero 装饰球 */
-.hero-orbs{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.hero-orb{position:absolute;border-radius:50%;filter:blur(60px);opacity:.35;animation:orbFloat 12s ease-in-out infinite}
-.hero-orb.o1{width:300px;height:300px;background:#60a5fa;top:10%;left:10%;animation-delay:0s}
-.hero-orb.o2{width:240px;height:240px;background:#a78bfa;top:20%;right:15%;animation-delay:-3s}
-.hero-orb.o3{width:180px;height:180px;background:#38bdf8;bottom:20%;left:30%;animation-delay:-6s}
-@keyframes orbFloat{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(30px,-20px) scale(1.05)}66%{transform:translate(-20px,15px) scale(.95)}}
-
-/* 按钮下划线滑入 */
-.nav-links a{position:relative}
-.nav-links a::after{content:"";position:absolute;bottom:-4px;left:50%;width:0;height:2px;background:var(--gradbtn);transition:all .3s cubic-bezier(.4,0,.2,1);transform:translateX(-50%);border-radius:2px}
-.nav-links a:hover::after{width:100%}
-
-/* 场景时间轴圆点脉冲 */
-.scene-time{position:relative;z-index:1}
-.scene-time::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:var(--brand);opacity:.2;animation:pulseRing 2s ease-in-out infinite;z-index:-1}
-@keyframes pulseRing{0%,100%{transform:scale(1);opacity:.2}50%{transform:scale(1.3);opacity:0}}
-
-/* CTA 按钮呼吸光 */
-.btn--primary{position:relative;overflow:hidden}
-.btn--primary::before{content:"";position:absolute;inset:-2px;background:var(--gradbtn);border-radius:inherit;z-index:-1;filter:blur(8px);opacity:0;transition:opacity .3s}
-.btn--primary:hover::before{opacity:.6;animation:btnGlow 2s ease-in-out infinite}
-@keyframes btnGlow{0%,100%{opacity:.4}50%{opacity:.8}}
-
-/* 链接悬浮上移 */
-footer a{transition:all .2s}
-footer a:hover{transform:translateY(-2px)}
-
-/* 数据统计卡片悬浮缩放 */
-.stat{transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
-.stat:hover{transform:scale(1.05)}
-.stat b{transition:text-shadow .3s}
-.stat:hover b{text-shadow:0 0 20px rgba(22,119,255,.4)}
-
-/* 对比表行悬浮微动画 */
-.cmp tbody tr td{transition:all .2s}
-.cmp tbody tr:hover td{transform:scale(1.01)}
-.cmp .yes{transition:transform .3s cubic-bezier(.34,1.56,.64,1);font-weight:800}
-
-/* 价格数字跳动准备 */
-.tier h4{transition:transform .3s}
-.tier:hover h4{transform:scale(1.05)}
-.tier .best{transition:all .3s}
-.tier:hover .best{transform:translateY(-2px);box-shadow:0 6px 16px rgba(22,119,255,.2)}
-
-/* FAQ 图标旋转 */
-.qa h4::after{transition:transform .3s}
-.qa.open h4::after{transform:rotate(180deg)}
-
-/* 滚动指示器发光脉冲 */
-#progress{transition:box-shadow .3s}
-
-/* 打字机光标 */
-.type-cursor::after{content:"|";animation:blink 1s step-end infinite;color:var(--brand);font-weight:300}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
-/* ===== v3 新增组件样式（沿用蓝白体系） ===== */
-.trial-badge{display:inline-block;margin-left:8px;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.22);font-size:11px;font-weight:700;letter-spacing:.05em}
-.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:12px;align-items:stretch;max-width:980px;margin:0 auto}
-.flow-step{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 22px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);position:relative}
-.flow-step .fn{display:inline-block;font-size:12px;font-weight:800;color:#fff;background:var(--gradbtn);border-radius:999px;padding:3px 12px;margin-bottom:12px;box-shadow:0 6px 16px rgba(22,119,255,.3)}
-.flow-step h4{font-size:16px;font-weight:800;color:var(--ink);margin-bottom:8px}
-.flow-step p{font-size:13.5px;color:var(--ink2);line-height:1.7}
-.flow-arrow{align-self:center;justify-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--brand)}
-.flow-arrow b{font-size:19px;line-height:1;font-weight:800}
-.flow-arrow span{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);white-space:nowrap}
-.flow-note{margin-top:26px;text-align:center;font-size:15.5px;color:var(--ink);font-weight:600}
-.flow-note b{color:var(--brand)}
-.roles-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:960px;margin:0 auto}
-.role-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:30px 28px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);position:relative;overflow:hidden}
-.role-card::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;background:var(--gradbtn);opacity:.9}
-.role-card.cadre::before{background:linear-gradient(90deg,#10b981,#38bdf8)}
-.role-card h3{font-size:19px;font-weight:800;color:var(--ink);margin-bottom:6px}
-.role-card .sub{font-size:12.5px;color:var(--ink3);margin-bottom:16px}
-.role-card ul{list-style:none}
-.role-card li{padding:7px 0;font-size:14px;color:var(--ink);display:flex;gap:9px;align-items:flex-start;border-top:1px dashed rgba(22,119,255,.16)}
-.role-card li::before{content:"✓";color:var(--teal);font-weight:700;flex:none}
-.roles-note{max-width:820px;margin:22px auto 0;text-align:center;font-size:13.5px;color:var(--ink3)}
-.pain-tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 9px;border-radius:6px;margin-bottom:6px;letter-spacing:.3px}
-.pain-tag.c{background:#eef4ff;color:#1677ff}
-.pain-tag.b{background:#ecfdf5;color:#047857}
-.trust-panel{max-width:860px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:34px 38px;backdrop-filter:blur(8px);box-shadow:var(--shadow);display:grid;grid-template-columns:1fr 1fr;gap:8px 34px}
-.trust-panel .tr{display:flex;gap:11px;align-items:flex-start;padding:9px 0;border-bottom:1px dashed rgba(22,119,255,.14)}
-.trust-panel .tr b{display:block;font-size:14.5px;color:var(--ink)}
-.trust-panel .tr span{font-size:12.5px;color:var(--ink2)}
-.trust-panel .tr .ic{font-size:19px;line-height:1.4}
-.honest-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:900px;margin:0 auto}
-.honest-col{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 26px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft)}
-.honest-col h4{font-size:16px;font-weight:800;margin-bottom:12px;color:var(--ink);display:flex;align-items:center;gap:9px}
-.honest-col ul{list-style:none}
-.honest-col li{padding:6px 0;font-size:13.5px;color:var(--ink2);line-height:1.6}
-.honest-col li::before{content:"·";color:var(--brand);font-weight:800;margin-right:8px}
-.honest-col.yes{border-color:rgba(16,185,129,.35)}
-.honest-col.no{border-color:rgba(245,158,11,.35)}
-.honest-note{margin-top:20px;text-align:center;font-size:14px;color:var(--ink2);font-weight:600}
-/* 功能清单 × 档位对比表 */
-.spec-wrap{max-width:980px;margin:28px auto 0;overflow-x:auto;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:var(--shadow)}
-.spec-table{width:100%;border-collapse:collapse;min-width:620px}
-.spec-table thead th{padding:12px 16px;background:rgba(22,119,255,.07);font-size:13px;font-weight:800;color:#1e3a6e;text-align:left;position:sticky;top:0}
-.spec-table thead th:nth-child(2),.spec-table thead th:nth-child(3){text-align:center;width:120px}
-.spec-table tbody td{padding:9px 16px;font-size:13px;color:var(--ink);border-bottom:1px solid rgba(22,119,255,.07)}
-.spec-table tbody tr:hover td{background:rgba(22,119,255,.04)}
-.spec-table tbody tr.grp td{background:rgba(22,119,255,.06);font-weight:800;font-size:12px;letter-spacing:.06em;color:var(--ink2);padding:8px 16px}
-.spec-table td.yes{text-align:center;color:var(--teal);font-weight:800}
-.spec-table td.no{text-align:center;color:#c7d3e8}
-.spec-table td.lvl{text-align:center;color:var(--brand);font-weight:700;font-size:12.5px}
-.spec-table td.plan{text-align:center;color:#b26a00;font-weight:700;font-size:12.5px}
-.trial-line{margin-top:18px;text-align:center;font-size:14px;color:var(--brand);font-weight:700}
-
-/* ===== AI 展示：左对话样例 + 右要点 ===== */
-.ai-wrap{display:grid;grid-template-columns:1.05fr 0.95fr;gap:20px;max-width:1020px;margin:0 auto;align-items:start}
-.ai-demo{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
-.ai-demo__q{align-self:flex-end;max-width:88%;background:#fff;border:1px solid var(--line);border-radius:14px 14px 4px 14px;padding:10px 14px;font-size:13.5px;font-weight:600;color:var(--ink);box-shadow:var(--shadow-soft)}
-.ai-demo__a{background:linear-gradient(120deg,rgba(22,119,255,.09),rgba(56,189,248,.07));border:1px solid rgba(22,119,255,.22);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
-.ai-demo__a p{margin:0;font-size:13.5px;line-height:1.75;color:var(--ink)}
-.ai-demo__a b{color:var(--brand)}
-.ai-ev{display:flex;flex-wrap:wrap;gap:6px}
-.ai-ev__chip{font-size:11px;font-weight:700;color:#1677ff;background:rgba(22,119,255,.1);border:1px solid rgba(22,119,255,.25);border-radius:999px;padding:3px 10px}
-.ai-act{display:flex;flex-wrap:wrap;gap:8px}
-.ai-act button{border:1px solid rgba(22,119,255,.35);background:#fff;color:var(--brand);font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer;transition:.2s}
-.ai-act button:hover{background:rgba(22,119,255,.08)}
-.ai-act button.ghost{background:transparent;border-style:dashed;color:var(--ink2)}
-.ai-points{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.ai-point{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 15px;box-shadow:var(--shadow-soft);display:flex;flex-direction:column;gap:5px}
-.ai-point b{font-size:13.5px;color:var(--ink);font-weight:800}
-.ai-point span{font-size:12px;color:var(--ink2);line-height:1.6}
-
-/* 评议四步：四列 */
-.steps--4{grid-template-columns:repeat(4,1fr)}
-@media (max-width:1080px){.steps--4{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:960px){.ai-wrap{grid-template-columns:1fr}.ai-points{grid-template-columns:1fr 1fr}}
-@media (max-width:600px){.steps--4{grid-template-columns:1fr}.ai-points{grid-template-columns:1fr}}
-
-/* ===== Hero 双窗口演示：两个独立平台 + 双向交接包 ===== */
-.stage{max-width:1060px}
-.duo{display:grid;grid-template-columns:1fr 76px 1fr;gap:8px;align-items:stretch;margin-top:10px}
-.duo .win{border-radius:16px;box-shadow:0 26px 60px rgba(16,88,180,.16),inset 0 1px 0 rgba(255,255,255,.9);min-height:0}
-.stage .float-chip{display:none}
-.duo .win-body{grid-template-columns:140px 1fr;min-height:400px}
-.duo .win-side{padding:14px 8px;gap:4px}
-.duo .win-side .si{font-size:11.5px;padding:7px 8px;gap:6px}
-.duo .win-main{padding:14px;gap:10px}
-.duo .chat-demo{padding:12px;gap:8px}
-.duo .bubble{font-size:12px;padding:8px 10px}
-.duo .chat-input{padding:8px 10px}
-.duo .chat-input .ph{font-size:11.5px}
-.duo .chat-input .go{font-size:11.5px;padding:5px 10px}
-.duo .kpi-row{gap:8px}
-.duo .kpi{padding:9px 10px}
-.duo .kpi b{font-size:15px;white-space:nowrap}
-.duo .kpi span{font-size:10.5px;white-space:nowrap}
-/* 左窗（班干部端）：纵向排布 */
-.duo .win-body.duo-body{display:flex;flex-direction:column;gap:10px;padding:12px 14px;min-height:400px;grid-template-columns:none}
-.mini-log{background:rgba(238,244,255,.75);border:1px solid var(--line);border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:4px}
-.win--cadre .duo-body{display:flex;flex-direction:column;gap:10px;min-height:0;padding:14px 14px 16px;grid-template-columns:none}
-.win--cadre .win-bar{padding:10px 12px;gap:6px}
-.win--cadre .win-bar i{width:9px;height:9px}
-.win--cadre .addr{font-size:11.5px;padding:3px 10px;margin-left:8px}
-.win--cadre .kpi{padding:9px 10px;border-radius:10px}
-.win--cadre .kpi b{font-size:16px}
-.win--cadre .kpi span{font-size:10.5px}
-.mini-log{background:rgba(238,244,255,.75);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:5px}
-.mini-log__t{font-size:10.5px;font-weight:800;letter-spacing:.08em;color:var(--ink3)}
-.mini-log__row{font-size:11.5px;color:var(--ink2);line-height:1.5}
-.mini-log__warn{font-size:11px;font-weight:700;color:#b26a00;background:rgba(245,158,11,.12);border-radius:6px;padding:4px 7px;margin-top:2px}
-.duo-go{margin-top:auto;text-align:center;font-size:12px;font-weight:800;color:#fff;background:var(--gradbtn);border-radius:10px;padding:9px 10px;box-shadow:0 8px 18px rgba(22,119,255,.28)}
-.mini-progress{background:rgba(238,244,255,.75);border:1px solid var(--line);border-radius:12px;padding:9px 11px}
-.mini-progress__t{display:flex;justify-content:space-between;font-size:11px;color:var(--ink3);font-weight:700;margin-bottom:6px}
-.mini-progress__t b{color:var(--brand)}
-.mini-progress__bar{height:6px;border-radius:999px;background:rgba(22,119,255,.14);overflow:hidden}
-.mini-progress__bar i{display:block;height:100%;border-radius:999px;background:var(--gradbtn)}
-.duo-link{display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--brand);text-align:center}
-.duo-link .pkg{font-size:10.5px;font-weight:800;line-height:1.45;color:#1677ff;background:rgba(22,119,255,.09);border:1px dashed rgba(22,119,255,.45);border-radius:9px;padding:6px 8px;white-space:nowrap}
-.duo-link .arrow{font-size:19px;line-height:1;animation:arrowBounce 1.5s ease-in-out infinite}
-.duo-link .t{font-size:10.5px;font-weight:700;color:var(--ink3);letter-spacing:.14em}
-.duo-note{margin:20px auto 0;max-width:760px;text-align:center;font-size:13.5px;line-height:1.8;color:var(--ink2)}
-.duo-note b{color:var(--brand);font-weight:800}
-/* 悬浮标签让开窗口：右上角之外 */
-.stage .fc3{top:-18px;right:-18px}
-@media (max-width:900px){
-  .duo{grid-template-columns:1fr;gap:10px}
-  .duo-link{flex-direction:row;justify-content:center;gap:10px}
-  .duo-link .arrow{transform:rotate(90deg);animation:none}
-  .stage .fc3{right:-10px;top:-14px}
+/* 减少动态效果：关粒子/辉光/跑马灯/显现动画 */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+  .reveal{opacity:1;transform:none}
+  #particles,#glow,.hero-orbs,.hero-grid{display:none}
+  .marquee .track{animation:none}
+  .mq-half.dup{display:none}
+  .pain-note{animation:none}
 }
 
-@media (max-width:960px){.flow{grid-template-columns:1fr}.flow-arrow{transform:rotate(90deg)}.roles-grid,.honest-grid,.trust-panel,.pain-panels,.ai-wrap{grid-template-columns:1fr}}
-@media (max-width:720px){
-  .duo .win-body{grid-template-columns:1fr}
-  .duo .win-side{display:none}
-  .duo .win-body,.duo .win-body.duo-body{min-height:0}
-  .duo .win{min-height:0}
+/* 响应式 */
+@media (max-width:960px){
+  .feat,.models,.steps{grid-template-columns:1fr 1fr}
+  .why-grid{grid-template-columns:1fr 1fr}
+  .pipe{grid-template-columns:1fr 1fr}
+  .pstep:nth-child(2)::after{display:none}
+  .matrix-grid{grid-template-columns:1fr}
+  .ver-grid{grid-template-columns:1fr}
+  .hero h1{font-size:46px}
+  .nav-links a.navlink{display:none}
+  .pain-showcase{grid-template-columns:1fr;gap:26px}
+  .pain-quotes{max-width:560px;margin:0 auto}
+  .pain-stack{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0;width:100%;max-width:560px;margin:8px auto 0}
+  .pain-note{position:static;width:auto;animation:none}
+  .note-a,.note-b,.note-c,.note-d{transform:none}
+  .roadmap{grid-template-columns:1fr}
 }
+@media (max-width:900px){.foot{grid-template-columns:1fr 1fr;gap:20px}.foot-brand{grid-column:1/-1}}
 @media (max-width:600px){
-  .kicker{letter-spacing:.12em;font-size:12px;padding:6px 14px}
-  .sticky-dl{display:none}
-  .s-head h2{font-size:30px}
-  .hero h1{font-size:34px}
-  .ai-points{grid-template-columns:1fr}
+  .feat,.models,.steps,.tiers,.why-grid{grid-template-columns:1fr}
+  .pipe{grid-template-columns:1fr}
+  .pstep::after{display:none}
+  .ewflow{grid-template-columns:1fr}
+  .ew-step::after{display:none}
+  .hero{padding-top:104px}
+  .hero h1{font-size:31px;letter-spacing:-1px}
+  .hero .sub{font-size:15.5px}
+  .hero-def{font-size:13.5px}
+  .kicker{letter-spacing:.05em;font-size:11.5px;padding:6px 12px}
+  .hero .cta .btn{width:100%;max-width:340px}
+  .hero-stats .stat{min-width:44%}
+  .hero-stats .stat b{font-size:26px}
+  .pain-stack{grid-template-columns:1fr}
+  .note-d{display:none}
+  .foot{grid-template-columns:1fr}
+  .scene{grid-template-columns:1fr;gap:10px}
+  .scene-time{justify-self:start}
+  .stage .win-main{padding:14px}
+  .mcard h3{padding-right:0}
+  .cta-dark{padding:40px 22px}
+  .plan-note{flex-direction:column;gap:8px}
 }
-/* 排版细节：标题两端对齐、表格斑马纹 */
-.s-head h2,.hero h1{text-wrap:balance}
-.spec-table tbody tr:not(.grp):nth-child(even) td{background:rgba(22,119,255,.025)}
-
-/* ===== 转化增强：常驻下载条 + Hero CTA 强化 ===== */
-.sticky-dl{position:fixed;left:0;right:0;bottom:0;z-index:80;transform:translateY(110%);transition:transform .4s cubic-bezier(.2,.8,.2,1);background:rgba(255,255,255,.92);backdrop-filter:blur(18px);border-top:1px solid var(--line);box-shadow:0 -12px 40px rgba(16,88,180,.14)}
-.sticky-dl.show{transform:translateY(0)}
-.sticky-dl .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;max-width:1120px;margin:0 auto}
-.sticky-dl .sd-info{display:flex;flex-direction:column;line-height:1.35}
-.sticky-dl .sd-info b{font-size:14.5px;color:var(--ink);font-weight:800}
-.sticky-dl .sd-info span{font-size:12px;color:var(--ink3);margin-top:2px}
-.sticky-dl .sd-cta{display:flex;align-items:center;gap:10px}
-.sticky-dl .sd-cta .btn{padding:11px 22px;font-size:14px}
-.sticky-dl .sd-trust{display:flex;gap:14px;font-size:11.5px;color:var(--ink3);white-space:nowrap}
-.sticky-dl .sd-trust i{color:var(--teal);font-style:normal;font-weight:800;margin-right:3px}
-@media (max-width:760px){.sticky-dl .sd-trust{display:none}.sticky-dl .sd-info span{display:none}}
-@media (max-width:520px){.sticky-dl .wrap{flex-direction:column;gap:8px;padding:10px 16px}.sticky-dl .sd-info{text-align:center}}
-
-/* Hero CTA 强化 */
-.hero .cta{margin-top:28px}
-.hero-slogan{margin:18px auto 0;max-width:760px;font-size:20px;line-height:1.6;color:var(--ink);font-weight:600}
-.hero-slogan b{color:var(--brand);font-weight:800}
-.hero-values{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:860px;margin:22px auto 0}
-.hero-values .hv{background:rgba(255,255,255,.72);border:1px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft)}
-.hero-values .hv b{display:block;font-size:13px;color:var(--brand);font-weight:800;margin-bottom:4px}
-.hero-values .hv span{font-size:12.5px;color:var(--ink2);line-height:1.6}
-@media (max-width:760px){.hero-values{grid-template-columns:1fr}}
-.hero h1{letter-spacing:-2px}
-.cta-meta{margin-top:14px;display:flex;justify-content:center;gap:22px;flex-wrap:wrap;font-size:12.5px;color:var(--ink3)}
-.cta-meta span{display:inline-flex;align-items:center;gap:5px}
-.cta-meta i{color:var(--teal);font-weight:800;font-style:normal}
-.cta-meta .sep{color:var(--line2)}
-.dl-links{margin-top:10px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:12.5px}
-.dl-links a{color:var(--brand);font-weight:600;text-decoration:none;border-bottom:1px dashed rgba(22,119,255,.4);padding-bottom:1px;transition:color .2s}
-.dl-links a:hover{color:var(--cyan)}
-
-/* 档位卡内 CTA */
-.tier .tier-dl{margin-top:16px;width:100%}
-.tier .tier-dl .btn{width:100%;justify-content:center}
-.tier .best{margin-bottom:14px}
 </style>
 </head>
 <body>
-<div class="bg-aurora"></div>
-<div id="glow"></div>
-<div id="progress" style="position:fixed;top:0;left:0;height:3px;width:0;background:var(--gradbtn);z-index:99;box-shadow:0 0 14px rgba(22,119,255,.6)"></div>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<div class="bg-aurora" aria-hidden="true"></div>
+<div id="glow" aria-hidden="true"></div>
+<div id="progress" aria-hidden="true" style="position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,#2ea8f8,#0a5bd3);z-index:99;box-shadow:0 0 14px rgba(46,168,248,.6)"></div>
 
-<nav class="nav" id="nav"><div class="wrap">
-  <div class="brand"><span class="logo">教</span> 教育工作台</div>
-  <div class="nav-links">
-    <a class="navlink" href="#flow">数据一条线</a>
-    <a class="navlink" href="#roles">两个平台</a>
-    <a class="navlink" href="#features">能力</a>
-    <a class="navlink" href="#review">班级评议</a>
-    <a class="navlink" href="#ai">AI 与可信</a>
-    <a class="navlink" href="#security">安全</a>
-    <a class="navlink" href="#tiers">功能与档位</a>
-    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载</a>
+<header class="nav" id="nav">
+  <div class="wrap">
+    <div class="brand"><span class="logo">教</span> 教育工作台</div>
+    <nav class="nav-links" aria-label="主导航">
+      <a class="navlink" href="#pain">痛点</a>
+      <a class="navlink" href="#matrix">产品矩阵</a>
+      <a class="navlink" href="#features">能力</a>
+      <a class="navlink" href="#ai">AI</a>
+      <a class="navlink" href="#whylocal">为什么本机</a>
+      <a class="navlink" href="#scenarios">场景</a>
+      <a class="navlink" href="#tiers">档位</a>
+      <a class="navlink" href="#versions">版本</a>
+      <a class="btn btn--primary" href="#matrix" aria-label="免费下载：选择辅导员端或班干部端">免费下载</a>
+    </nav>
   </div>
-</div></nav>
+</header>
 
-<!-- HERO -->
-<header class="hero" id="hero">
-  <canvas id="particles"></canvas>
-  <div class="hero-grid"></div>
-  <div class="hero-orbs">
+<main id="main">
+
+<!-- HERO（深色） -->
+<section class="hero" id="hero" aria-labelledby="hero-title">
+  <canvas id="particles" aria-hidden="true"></canvas>
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="hero-orbs" aria-hidden="true">
     <div class="hero-orb o1"></div>
     <div class="hero-orb o2"></div>
     <div class="hero-orb o3"></div>
   </div>
 
   <div class="hero-top">
-    <div class="kicker reveal"><span class="dot"></span>数据不出电脑 · 本地大模型 · 无账号 · 基础版永久免费</div>
-    <h1 class="reveal">高校学生工作的<br />本机智能工作台</h1>
-    <p class="hero-slogan reveal">辅导员管多班，班干部管单班；<b>数据留在本机，AI 听人指挥。</b></p>
-    <div class="hero-values reveal">
-      <div class="hv"><b>辅导员</b><span>从表格、材料、谈话、汇报里解放出来</span></div>
-      <div class="hv"><b>班干部</b><span>从微信群和纸质账本里解放出来</span></div>
-      <div class="hv"><b>AI</b><span>会查数、会写，但不会乱改台账的助手</span></div>
-    </div>
+    <div class="kicker reveal"><span class="dot"></span>本机运行 · 离线可用 · 双平台 v3.6.0</div>
+    <h1 id="hero-title" class="reveal">学生工作，<br /><span class="g">一台电脑管到底</span></h1>
+    <p class="sub reveal"><b>辅导员管全校，班干部管单班</b>；数据不出本机，AI 只写提案。</p>
+    <p class="hero-def reveal">两个完整产品，同一个业务核心：各自独立安装、独立更新、独立数据目录；班级与学院之间用 <u>.ewclass 交接包</u>，不再靠 U 盘和聊天记录传材料。</p>
+    <div class="type-line reveal" aria-label="AI 演示提问示例">问 AI：<span class="w" id="typeword">哪个班缺勤率最高？</span><span class="type-cursor" aria-hidden="true"></span></div>
     <div class="cta reveal">
-      <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载 Windows 版</a>
-      <a class="btn btn--ghost" href="#tiers">查看功能与档位</a>
+      <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载辅导员工作平台（打开 GitHub Release 页）">⬇ 辅导员端下载</a>
+      <a class="btn btn--ghost" href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" aria-label="下载班干部工作平台（打开 GitHub Release 页）">⬇ 班干部端下载</a>
+      <a class="btn btn--ghost" href="#matrix">先看两个产品</a>
     </div>
-    <div class="cta-meta reveal">
-      <span><i>✓</i> 约 200 MB · 含 AI 框架</span>
-      <span class="sep">·</span>
-      <span><i>✓</i> 数据只存本机</span>
+    <div class="hero-stats reveal" role="list" aria-label="关键数据">
+      <div class="stat" role="listitem"><b data-n="33" data-suffix="+">33+</b><span>功能模块</span></div>
+      <div class="stat" role="listitem"><b data-n="100" data-suffix="%">100%</b><span>数据留在本机</span></div>
+      <div class="stat" role="listitem"><b data-n="2" data-suffix="">2</b><span>个独立安装包</span></div>
+      <div class="stat" role="listitem"><b data-n="0" data-suffix="">0</b><span>云端依赖 · 离线可用</span></div>
     </div>
-    <div class="dl-links reveal">
-      <span>下载慢？</span>
-      <a href="https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>镜像加速下载</a>
-      <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">查看版本与更新记录 →</a>
-    </div>
-    <div class="hero-stats reveal">
-      <div class="stat"><b data-n="33">33</b><span>功能模块</span></div>
-      <div class="stat"><b data-n="2">2</b><span>授权档位</span></div>
-      <div class="stat"><b data-n="100" data-suffix="%">100%</b><span>离线运行</span></div>
-      <div class="stat"><b data-n="0">0</b><span>数据上传</span></div>
-    </div>
-    <div class="type-line reveal"><span>直接问：</span><span class="w" id="typeword"></span><span class="type-cursor"></span></div>
   </div>
 
-  <!-- 产品演示：两个独立平台，交接包双向（下发 + 上交） -->
-  <div class="stage reveal" id="stage">
-    <div class="float-chip fc1"><span class="gl"></span> 班级评议 · 一本账</div>
-    <div class="float-chip fc2"><span class="gl"></span> 数据统计 · 一条线</div>
-    <div class="float-chip fc3"><span class="gl"></span> 材料凭证 · 随记录走</div>
-    <div class="duo">
-      <div class="win tilt" aria-label="班干部工作平台演示">
-        <div class="win-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span class="addr">班干部工作平台 · 本班</span></div>
-        <div class="win-body duo-body">
+  <!-- 产品模型窗口：辅导员工作台 · 全校总览 -->
+  <div class="stage reveal" id="stage" aria-hidden="true">
+    <div class="float-chip fc1"><span class="gl"></span> 学业预警 · 实时</div>
+    <div class="float-chip fc2"><span class="gl"></span> 结构化查询 · 可溯源</div>
+    <div class="float-chip fc3"><span class="gl"></span> 写入需确认 · 先提案</div>
+    <div class="win" id="win">
+      <div class="win-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span class="addr">辅导员工作平台 · 全校总览</span></div>
+      <div class="win-body">
+        <div class="win-side">
+          <span class="si on">◆ 工作台</span><span class="si">👥 学生</span><span class="si">🗳 评议</span><span class="si">📚 材料</span><span class="si">⚙ 设置</span>
+        </div>
+        <div class="win-main">
           <div class="kpi-row">
-            <div class="kpi"><b>42</b><span>本班人数</span></div>
-            <div class="kpi"><b>96%</b><span>本周考勤</span></div>
-            <div class="kpi"><b>3</b><span>待办</span></div>
+            <div class="kpi"><b>3</b><span>个班 · 待收材料</span></div>
+            <div class="kpi"><b>2</b><span>场 · 本周评议</span></div>
+            <div class="kpi"><b>5</b><span>人 · 重点预警</span></div>
           </div>
-          <div class="mini-log">
-            <div class="mini-log__t">辅导员下发</div>
-            <div class="mini-log__row">10 月评优评议 · 材料清单 3 类</div>
-            <div class="mini-log__row">截止 10-28 · 需 6 份证书</div>
-          </div>
-          <div class="mini-log">
-            <div class="mini-log__t">本班已登记</div>
-            <div class="mini-log__row">查寝 42 人 · 谈话 2 条</div>
-            <div class="mini-log__warn">评议材料还差 2 份证书</div>
-          </div>
-          <div class="mini-progress">
-            <div class="mini-progress__t"><span>评议材料</span><b>4 / 6 已收</b></div>
-            <div class="mini-progress__bar"><i style="width:66%"></i></div>
-          </div>
-          <div class="duo-go">一键上交班级数据</div>
-        </div>
-      </div>
-      <div class="duo-link" aria-hidden="true">
-        <span class="pkg">.ewclass<br />双向交接包</span>
-        <span class="arrow">⇄</span>
-        <span class="t">下发 · 上交</span>
-      </div>
-      <div class="win tilt" id="win" aria-label="辅导员工作平台演示">
-        <div class="win-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span class="addr">辅导员工作平台 · 工作台</span></div>
-        <div class="win-body">
-          <div class="win-side">
-            <span class="si on">◆ 工作台</span><span class="si">👥 学生</span><span class="si">🗳 评议</span><span class="si">📚 政策库</span><span class="si">⚙ 设置</span>
-          </div>
-          <div class="win-main">
-            <div class="kpi-row">
-              <div class="kpi"><b>3 班</b><span>待收材料</span></div>
-              <div class="kpi"><b>02</b><span>重点预警</span></div>
-              <div class="kpi"><b>4 班</b><span>我的班级</span></div>
-            </div>
-            <div class="chat-demo">
-              <div class="bubble ai">早，我来帮你盘点今天的班级情况。</div>
-              <div class="bubble me" id="demoQ">谁能查谁挂科最多？</div>
-              <div class="bubble ai" id="demoA"></div>
-              <div class="chat-input"><span class="ph" id="demoPh">问 AI，也查得到…</span><span class="go">发送</span></div>
-            </div>
+          <div class="chat-demo">
+            <div class="bubble ai">早，我帮你盘点今天的班级情况。<span class="meta">数据来源：成绩表 / 谈话记录 · 截至今天</span></div>
+            <div class="bubble me" id="demoQ"></div>
+            <div class="bubble ai" id="demoA"></div>
+            <div class="chat-input"><span class="ph" id="askText">问 AI，也查得到…</span><span class="go">发送</span></div>
           </div>
         </div>
       </div>
     </div>
-    <p class="duo-note">装的是<b>同一个安装包</b>，装时选角色——装好是<b>两个独立平台</b>：辅导员下发评议批次与材料清单，班干部上交记录和材料，<b>每月数据融合归档</b>。</p>
   </div>
 
-  <div class="scroll-hint"><span class="mouse"></span>向下滚动</div>
-</header>
+  <div class="scroll-hint" aria-hidden="true"><span class="mouse"></span>向下滚动</div>
+</section>
 
 <!-- 跑马灯 -->
-<div class="marquee"><div class="track" id="mq">
-    <span>本地大模型</span><span>离线运行</span><span>33个功能模块</span><span>班级评议</span><span>材料凭证</span><span>数据一条线</span><span>班干部登记辅导员汇总</span><span>AI 查数不猜</span><span>加密交接包</span><span>数据不出电脑</span><span>教育工作台</span>
-    <span>本地大模型</span><span>离线运行</span><span>33个功能模块</span><span>班级评议</span><span>材料凭证</span><span>数据一条线</span><span>班干部登记辅导员汇总</span><span>AI 查数不猜</span><span>加密交接包</span><span>数据不出电脑</span><span>教育工作台</span>
-  </div></div>
+<div class="marquee" aria-hidden="true"><div class="track" id="mq">
+  <div class="mq-half">
+    <span>本机运行</span><span>离线可用</span><span>学生档案</span><span>成绩</span><span>考勤</span><span>谈话</span><span>预警</span><span>待办</span><span>资助</span><span>党团</span><span>荣誉</span><span>班级评议</span><span>材料归档</span><span>一人一档材料包</span><span>导入导出</span><span>备份恢复</span><span>数据健康</span><span>.ewclass 班级交接</span><span>AI 只写提案</span><span>v3.6.0</span>
+  </div>
+  <div class="mq-half dup">
+    <span>本机运行</span><span>离线可用</span><span>学生档案</span><span>成绩</span><span>考勤</span><span>谈话</span><span>预警</span><span>待办</span><span>资助</span><span>党团</span><span>荣誉</span><span>班级评议</span><span>材料归档</span><span>一人一档材料包</span><span>导入导出</span><span>备份恢复</span><span>数据健康</span><span>.ewclass 班级交接</span><span>AI 只写提案</span><span>v3.6.0</span>
+  </div>
+</div></div>
 
-<!-- 数据一条线 -->
-<section id="flow"><div class="wrap">
+<!-- 痛点共鸣 -->
+<section id="pain" aria-labelledby="pain-title"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">ONE LINE</div>
-    <h2>一条交接线，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">双向都留痕</span></h2>
-    <p>辅导员下发评议批次与材料清单，班干部登记、上交；辅导员核对后按月融合归档。全程在本机，每一笔都有记录。</p>
+    <div class="s-eyebrow">DO YOU RELATE</div>
+    <h2 id="pain-title">这些场景，<span class="g2">你中了几个？</span></h2>
+    <p>表格、材料、谈话、交接——每个环节都在漏时间。</p>
   </div>
-  <div class="flow">
-    <div class="flow-step tilt reveal" style="--d:0s"><span class="fn">01</span><h4>辅导员下发</h4><p>建评议批次、定材料清单，一键推给班干部；截止时间与缺项要求，直接写进任务里。</p></div>
-    <div class="flow-arrow"><b>⇄</b><span>交接包</span></div>
-    <div class="flow-step tilt reveal" style="--d:.1s"><span class="fn">02</span><h4>班干部记录 / 上交</h4><p>本班日常随手记，照片证书随记录存；一键打包 <b>.ewclass</b>，清单与校验和可查，缺什么当场提醒。</p></div>
-    <div class="flow-arrow"><b>⇄</b><span>交接包</span></div>
-    <div class="flow-step tilt reveal" style="--d:.2s"><span class="fn">03</span><h4>辅导员核对 / 归档</h4><p>先自动备份，再逐项预览批准；<b>每月新数据融合归档</b>，重复记录自动去重，不满意整批撤销。</p></div>
-  </div>
-  <p class="flow-note">下发与上交都走同一个交接包，两端各自确认——<b>数据的方向清清楚楚</b>。</p>
-</div></section>
-
-<!-- 两个平台 -->
-<section id="roles"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">TWO DESKS</div>
-    <h2>辅导员管多班，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">班干部管单班</span></h2>
-    <p>装的是同一个包，装时选角色；数据目录分开、更新各自独立，互不打扰。</p>
-  </div>
-  <div class="roles-grid">
-    <div class="role-card tilt reveal" style="--d:0s">
-      <h3>辅导员工作平台</h3>
-      <div class="sub">高校辅导员 · 一个人带几百个学生，事情多、材料多、汇报多</div>
-      <ul>
-        <li>多班学生档案 / 成绩 / 考勤，一处查全</li>
-        <li>评议批次、材料凭证、一人一档归档</li>
-        <li>接收班干部上交，逐项预览、批准入库</li>
-        <li>AI 跨班统计、写总结与汇报</li>
-        <li>所带班级一张表，随时导出</li>
-      </ul>
+  <div class="pain-showcase reveal">
+    <div class="pain-quotes">
+      <div><b>「成绩表改到第 7 版」</b><span>没人知道哪一版是对的，发通知前还得手工核一遍。</span></div>
+      <div><b>「材料还差 3 份」</b><span>证书照片散在群聊和邮箱里，挨个催、挨个确认。</span></div>
+      <div><b>「谈话全在脑子里」</b><span>学期末写总结，只记得聊过，不记得聊了什么。</span></div>
+      <div><b>「换班干部了」</b><span>名单、材料、账号散在各处，交接靠 U 盘和运气。</span></div>
     </div>
-    <div class="role-card cadre tilt reveal" style="--d:.1s">
-      <h3>班干部工作平台</h3>
-      <div class="sub">班委成员 · 负责记录、汇总，把班级增量交给辅导员</div>
-      <ul>
-        <li>一个安装只绑定一个班</li>
-        <li>日常记录 + 照片凭证，当天随手记</li>
-        <li>一键打包上交，交没交清楚</li>
-        <li>本班范围内查、算、写</li>
-        <li>评议、综测材料按批次收齐</li>
-      </ul>
+    <div class="pain-stack" aria-hidden="true">
+      <div class="pain-note note-a"><span class="note-tag">Excel</span><b>通知名单_最终版(真).xlsx</b><span>改到第 7 版，没人知道哪版是对的</span></div>
+      <div class="pain-note note-b"><span class="note-tag">微信群</span><b>99+ 条未读</b><span>“材料还差谁？” 没人回</span></div>
+      <div class="pain-note note-c"><span class="note-tag">评议</span><b>材料还差 2 份</b><span>张三、李四的获奖证书</span></div>
+      <div class="pain-note note-d"><span class="note-tag">交接</span><b>U 盘里的旧文件</b><span>上个班干部走了，材料找不到了</span></div>
     </div>
-  </div>
-  <p class="roles-note">两个平台功能完整一致，差异只在“管几个班”和“数据往哪交”。</p>
-</div></section>
-
-<!-- 解决的痛点 -->
-<section id="pain"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">PROBLEMS &amp; ANSWERS</div>
-    <h2>解决的痛点，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">一条一条对得上</span></h2>
-    <p>不是再叠一个系统，而是把两边的老问题各自收掉。</p>
-  </div>
-  <div class="pain-table-wrap reveal">
-    <table class="pain-table">
-      <thead><tr><th>辅导员痛点</th><th>产品回答</th></tr></thead>
-      <tbody>
-        <tr><td>学生信息散在表格和微信里</td><td>一个本机工作台，学生全档案</td></tr>
-        <tr><td>材料要到评优 / 评奖 / 评议才想起</td><td>记录级材料、评议批次、一人一档导出</td></tr>
-        <tr><td>AI 不敢用，怕写错台账</td><td>先查数、后提案、人确认再落库</td></tr>
-        <tr><td>数据不能上云</td><td>全部本机，断网可用</td></tr>
-        <tr><td>班干部的数据回不来</td><td>.ewclass 交接，原子导入，可撤销</td></tr>
-      </tbody>
-    </table>
   </div>
   <div class="pain-solution reveal">
-    <span class="arrow">→</span>
-    <p><b>教育工作台</b> 就是为这两边各自做的。<br />辅导员从表格材料里解放，班干部从微信群和纸质账本里解放——<u>数据留在本机，AI 听人指挥</u>。</p>
+    <span class="arrow" aria-hidden="true">→</span>
+    <p><b>辅导员工作平台</b>与<b>班干部工作平台</b>，把这些事各自收掉：<br />辅导员管全校、班干部管单班，<u>数据只留在本机</u>，班级之间走 .ewclass。</p>
   </div>
 </div></section>
 
-<!-- 能力矩阵 -->
-<section id="features"><div class="wrap">
+<!-- 产品矩阵 -->
+<section id="matrix" aria-labelledby="matrix-title"><div class="wrap">
+  <div class="s-head reveal">
+    <div class="s-eyebrow">TWO PRODUCTS · ONE CORE</div>
+    <h2 id="matrix-title">两个平台，各自独立；<span class="g2">一个核心</span></h2>
+    <p>同一个仓库共享业务核心，两个完整产品：独立安装、独立更新、独立数据，互不串数据、互不串更新。</p>
+  </div>
+  <div class="matrix-grid rv">
+    <div class="mcard tilt reveal" style="--d:0s">
+      <div class="flag">全校口径</div>
+      <h3>辅导员工作平台</h3>
+      <div class="who">给辅导员、学院学工使用</div>
+      <dl>
+        <div class="mrow"><dt>班级范围</dt><dd>多班、多学期、<b>全校口径</b>；跨班统计与排名。</dd></div>
+        <div class="mrow"><dt>安装与更新</dt><dd><b>独立安装包</b>、独立更新源。</dd></div>
+        <div class="mrow"><dt>数据</dt><dd>本机独立数据目录，与班干部端互不读写。</dd></div>
+        <div class="mrow"><dt>与班委端</dt><dd>下发评议任务与材料清单；接收 <b>.ewclass</b>，预览、逐项批准、可整批撤销。</dd></div>
+      </dl>
+      <div class="tags"><span class="tag">学生档案</span><span class="tag">成绩</span><span class="tag">考勤</span><span class="tag">谈话</span><span class="tag">预警</span><span class="tag">待办</span><span class="tag">资助</span><span class="tag">党团</span><span class="tag">荣誉</span><span class="tag">班级评议</span><span class="tag">材料归档</span></div>
+      <div class="dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载辅导员工作平台（打开 GitHub Release 页）">⬇ 下载辅导员端</a></div>
+    </div>
+    <div class="mcard mcard--cadre tilt reveal" style="--d:.08s">
+      <div class="flag">单班工作区</div>
+      <h3>班干部工作平台</h3>
+      <div class="who">给班长、团支书、学习委员等使用</div>
+      <dl>
+        <div class="mrow"><dt>班级范围</dt><dd>一个实例只绑定<b>一个班级</b>，不提供跨班切换；当前班级就是工作区边界。</dd></div>
+        <div class="mrow"><dt>安装与更新</dt><dd><b>独立安装包</b>、独立更新源。</dd></div>
+        <div class="mrow"><dt>数据</dt><dd>本机独立数据目录，与辅导员端互不读写。</dd></div>
+        <div class="mrow"><dt>与辅导员端</dt><dd>照清单收材料，一键打包上交 <b>.ewclass</b>；删除只能作「建议删除」。</dd></div>
+      </dl>
+      <div class="tags"><span class="tag">学生档案</span><span class="tag">成绩</span><span class="tag">考勤</span><span class="tag">谈话</span><span class="tag">待办</span><span class="tag">班级评议</span><span class="tag">材料归档</span><span class="tag">一人一档材料包</span></div>
+      <div class="dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" aria-label="下载班干部工作平台（打开 GitHub Release 页）">⬇ 下载班干部端</a></div>
+    </div>
+  </div>
+
+  <div class="mtx-wrap reveal">
+    <table class="mtx" id="mtx">
+      <caption class="sr-only">辅导员工作平台与班干部工作平台对比</caption>
+      <thead><tr>
+        <th scope="col">维度</th><th scope="col" data-c="0">辅导员工作平台</th><th scope="col" data-c="1">班干部工作平台</th>
+      </tr></thead>
+      <tbody>
+        <tr><th scope="row">班级范围</th><td>多班、多学期、全校口径</td><td>单班：一个实例只绑定一个班级</td></tr>
+        <tr><th scope="row">数据目录</th><td>本机独立目录，与班干部端互不读写</td><td>本机独立目录，与辅导员端互不读写</td></tr>
+        <tr><th scope="row">安装包</th><td>独立安装包（辅导员端）</td><td>独立安装包（班干部端）</td></tr>
+        <tr><th scope="row">更新源</th><td>独立 Release，应用内各自检查更新</td><td>独立 Release，应用内各自检查更新</td></tr>
+        <tr><th scope="row">业务核心</th><td>同一仓库、同一套业务核心</td><td>同一仓库、同一套业务核心</td></tr>
+        <tr><th scope="row">与对端的协作</th><td>下发评议任务与材料清单；接收 .ewclass，预览、逐项批准、可整批撤销</td><td>照清单收材料；打包上交 .ewclass；删除只能作「建议删除」</td></tr>
+        <tr><th scope="row">适合谁</th><td>辅导员、学院学工：年级与学院的日常、统计、归档</td><td>班长、团支书、学委等：本班记录与材料收集</td></tr>
+        <tr><th scope="row">统一安装包</th><td>规划中：一个安装包、安装时选角色</td><td>同左；上线前仍为两个独立安装包</td></tr>
+      </tbody>
+      <tfoot><tr><td colspan="3">两端共用同一业务核心：界面、规则与模块一致，差异只在班级口径、安装包、数据目录与更新源。</td></tr></tfoot>
+    </table>
+  </div>
+
+  <div class="ewflow rv">
+    <div class="ew-step reveal" style="--d:0s"><div class="n">STEP 1</div><h4>辅导员下发</h4><p>下发评议任务与材料清单，截止时间和缺项一眼看清。</p></div>
+    <div class="ew-step reveal" style="--d:.08s"><div class="n">STEP 2</div><h4>班干部打包上交</h4><p>照单收齐后一键打包 <b>.ewclass</b>，谁交了谁没交一屏可见。</p></div>
+    <div class="ew-step reveal" style="--d:.16s"><div class="n">STEP 3</div><h4>辅导员批准入库</h4><p>先自动备份，再预览、去重、冲突检测、逐项批准，可整批撤销。</p></div>
+  </div>
+
+  <div class="plan-note reveal">
+    <span class="badge-plan">规划中</span>
+    <span>当前分发形态是<b>两个独立安装包</b>；「一个安装包、安装时选角色」是规划中的收敛方向，上线前不承诺时间。装后仍各自独立更新、独立数据。</span>
+  </div>
+</div></section>
+
+<!-- 核心能力 -->
+<section id="features" aria-labelledby="features-title"><div class="wrap">
   <div class="s-head reveal">
     <div class="s-eyebrow">CORE ABILITIES</div>
-    <h2>33 个模块，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">把班级日常一次管全</span></h2>
-    <p>记、交、收、查、算、写——每一件事都比以前少一步。</p>
+    <h2 id="features-title">每天都要用到的，<span class="g2">就这几件</span></h2>
+    <p>33 个功能模块里的主干——辅导员与班干部共用同一套业务核心，只是口径不同。</p>
   </div>
   <div class="feat rv">
-    <div class="card tilt reveal" style="--d:0s"><div class="ic">📥</div><h3>评议收材料</h3><p>批次下发、统一收；缺哪类、缺谁的，一屏看清。</p></div>
-    <div class="card tilt reveal" style="--d:.07s"><div class="ic">🧮</div><h3>一句话统计</h3><p>数字来自真实记录，10 秒出结果，每条带出处。</p></div>
-    <div class="card tilt reveal" style="--d:.14s"><div class="ic">👥</div><h3>学生档案</h3><p>成绩、谈话、荣誉、材料一页看全，记录可进详情。</p></div>
-    <div class="card tilt reveal" style="--d:.21s"><div class="ic">📚</div><h3>政策检索</h3><p>语义检索 + 原文出处；官网通知还能自动采集。</p></div>
-    <div class="card tilt reveal" style="--d:.28s"><div class="ic">✍️</div><h3>AI 写总结</h3><p>基于本学期真实数据起草，报告可打印、可导出。</p></div>
-    <div class="card tilt reveal" style="--d:.35s"><div class="ic">🖼</div><h3>材料凭证</h3><p>照片证书随记录存，缩略图、灯箱、缺项直补。</p></div>
-    <div class="card tilt reveal" style="--d:.42s"><div class="ic">📜</div><h3>操作日志</h3><p>谁在何时改了哪条、从什么改成什么，细到字段。</p></div>
-    <div class="card tilt reveal" style="--d:.49s"><div class="ic">💾</div><h3>备份恢复</h3><p>加密备份一键恢复；导入先备份、可整批撤销。</p></div>
+    <div class="card tilt reveal" style="--d:0s"><span class="feat-no">01</span><h3>学生档案 · 一人一档</h3><p>成绩、考勤、谈话、荣誉、资助按时间线串进一个人；<b>一人一档材料包</b>随记录走，导出即用。</p></div>
+    <div class="card tilt reveal" style="--d:.07s"><span class="feat-no">02</span><h3>成绩与考勤 · 统一口径</h3><p>成绩、考勤、预警、待办一个口径：辅导员看全校多班多学期，<b>班干部只看本班</b>。</p></div>
+    <div class="card tilt reveal" style="--d:.14s"><span class="feat-no">03</span><h3>谈话与预警 · 留痕到人</h3><p>谈话记录带时间与内容；预警名单由规则<b>自动生成</b>，待办跟进到具体的人。</p></div>
+    <div class="card tilt reveal" style="--d:.21s"><span class="feat-no">04</span><h3>班级评议 · 一个批次一本账</h3><p>建批次、列名单、签到与现场照片；材料清单自动核对，<b>缺谁的、缺哪份一屏列出</b>。</p></div>
+    <div class="card tilt reveal" style="--d:.28s"><span class="feat-no">05</span><h3>材料归档 · 一键成包</h3><p>资助、党团、荣誉、评议材料统一归档；导入导出、备份恢复、<b>数据健康检查</b>随用随有。</p></div>
+    <div class="card tilt reveal" style="--d:.35s"><span class="feat-no">06</span><h3>交接 · .ewclass</h3><p>辅导员下发批次与清单，班干部打包上交 <b>.ewclass</b>；导入前备份、预览、逐项批准，可整批撤销。</p></div>
   </div>
 </div></section>
 
-<!-- 班级评议专题 -->
-<section id="review" style="background:linear-gradient(180deg,transparent,rgba(22,119,255,.04),transparent)"><div class="wrap">
+<!-- AI 工作方式 -->
+<section id="ai" aria-labelledby="ai-title"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">CLASS REVIEW</div>
-    <h2>每一次班级评议，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">都能留档；材料清单，一次核对完</span></h2>
-    <p>评优、资助的每一场评议：批次、名单、材料、结果，一个地方管到底。</p>
+    <div class="s-eyebrow">AI WRITES PROPOSALS</div>
+    <h2 id="ai-title">AI 先查数，<span class="g2">只写提案，不直接改台账</span></h2>
+    <p>数字由结构化查询计算，模型只负责叙述；写入必须经你逐条确认。</p>
   </div>
-  <div class="steps steps--4">
-    <div class="step reveal" style="--d:0s"><div class="n">STEP 1</div><h3>建批次 · 留底</h3><p>评议日期、小组成员、现场照片、签到一次建好——这场评议从此有档案。</p></div>
-    <div class="step reveal" style="--d:.08s"><div class="n">STEP 2</div><h3>列清单 · 收材料</h3><p>按评议类型列出材料清单；齐全度实时显示，<b>缺什么、缺谁的</b>一眼看到。</p></div>
-    <div class="step reveal" style="--d:.16s"><div class="n">STEP 3</div><h3>关联记录</h3><p>荣誉、资助记录归入所属评议；<b>未归入的单独列出</b>，漏了谁不必靠记性。</p></div>
-    <div class="step reveal" style="--d:.24s"><div class="n">STEP 4</div><h3>归档 · 可查</h3><p>一个批次一个材料包，导出即交、随班交接；详情里互相跳转，随时回查。</p></div>
-  </div>
-  <div class="pain-solution reveal" style="margin-top:34px">
-    <p>荣誉、资助详情里能直接跳回所属评议；学生时间线里，看得见每一次评议记录。<b>漏了谁、缺了什么，页面上写着，不用靠记性。</b></p>
-  </div>
-</div></section>
-
-<!-- AI 与可信 -->
-<section id="ai"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">TRUSTED AI</div>
-    <h2>AI 先查数，再说话<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">——每句都有依据</span></h2>
-    <p>回答不是模型编的：先查你的真实记录，再给答案，并附上依据与截止时间。</p>
-  </div>
-  <div class="ai-wrap">
-    <div class="ai-demo reveal">
-      <div class="ai-demo__q">机自 2401 班谁挂科最多？</div>
-      <div class="ai-demo__a">
-        <p>本学期挂科 2 门以上共 <b>3 人</b>：张某（3 门）、李某（2 门）、王某（2 门），已全部列入学业预警。</p>
-        <div class="ai-ev">
-          <span class="ai-ev__chip">依据：成绩记录 3 条</span>
-          <span class="ai-ev__chip">数据截止 2026-10-20</span>
-          <span class="ai-ev__chip">工具：结构化查询</span>
-        </div>
-        <div class="ai-act">
-          <button type="button">生成谈话建议</button>
-          <button type="button">导出预警名单</button>
-          <button type="button" class="ghost">查看依据明细</button>
-        </div>
-      </div>
-    </div>
-    <div class="ai-points reveal">
-      <div class="ai-point"><b>数字不靠模型猜</b><span>结构化查询负责算数，模型只组织语言。</span></div>
-      <div class="ai-point"><b>每条回答带依据</b><span>记录、字段、截止时间可点开核对；无数据就明说。</span></div>
-      <div class="ai-point"><b>写数据先确认</b><span>AI 只出“待确认”清单，你点头才落库，错了可撤销。</span></div>
-      <div class="ai-point"><b>支持多轮追问</b><span>“那再按班级排一下”——顺着上下文继续问，不用重说。</span></div>
-      <div class="ai-point"><b>报告与总结</b><span>HTML 报告带卡片可打印，学期总结基于真实数据起草。</span></div>
-      <div class="ai-point"><b>断网也能用</b><span>模型在本机运行，4B / 8B 按电脑配置自选。</span></div>
-    </div>
-  </div>
-</div></section>
-
-<!-- 本地模型 -->
-<section id="models"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">LOCAL LLM</div>
-    <h2>本地大模型，两档自选</h2>
-    <p>模型按需下载到本机，装好后完全离线。<b>授权决定能不能下，电脑配置决定用哪档</b>。</p>
+  <div class="pipe rv">
+    <div class="pstep reveal" style="--d:0s"><span class="n">01</span><h3>先查规则</h3><p>问题先过规则库与字段字典，<b>能直接查的绝不“编”</b>。</p></div>
+    <div class="pstep reveal" style="--d:.08s"><span class="n">02</span><h3>数字用查询算</h3><p>排名、缺勤、材料缺口由<b>结构化查询工具</b>计算，模型不心算统计数字。</p></div>
+    <div class="pstep reveal" style="--d:.16s"><span class="n">03</span><h3>模型只叙述</h3><p>把结果讲成人话，标注记录来源与<b>数据截止时间</b>；没数据就直说没有。</p></div>
+    <div class="pstep reveal" style="--d:.24s"><span class="n">04</span><h3>写入先提案</h3><p>AI 的修改只是「<b>待确认变更</b>」清单，你确认后才落库，全程留痕、可撤销。</p></div>
   </div>
   <div class="models rv">
     <div class="model tilt reveal" style="--d:0s"><div class="band"></div>
-      <h3>增强档 <span class="m-name">Qwen3-4B-Instruct</span></h3>
+      <h3>增强档 <span class="m-name">Qwen3-4B</span></h3>
       <div class="spec">约 2.3GB · ≥8GB 内存</div>
-      <div class="meter"><i data-w="66%"></i></div>
+      <div class="meter"><i style="width:66%"></i></div>
       <ul><li>润色 + 规划 / 查询能力</li><li>Qwen3 原生 32K 上下文、带思考模式</li><li>推荐档</li></ul>
       <span class="pick">适合：日常够用</span>
     </div>
     <div class="model tilt reveal" style="--d:.16s"><div class="band"></div>
-      <h3>强力档 <span class="m-name">Qwen3-8B-Instruct</span></h3>
+      <h3>强力档 <span class="m-name">Qwen3-8B</span></h3>
       <div class="spec">约 4.7GB · ≥16GB 内存</div>
-      <div class="meter"><i data-w="100%"></i></div>
+      <div class="meter"><i style="width:100%"></i></div>
       <ul><li>推理能力最强</li><li>复杂问题分步思考、多步查数据</li><li>长查询链 / 复杂写操作</li></ul>
-      <span class="pick">适合：深度使用 AI（Agent 多步思考）</span>
+      <span class="pick">适合：深度使用 AI（多步推理）</span>
+    </div>
+  </div>
+  <p class="models-note reveal">模型按需下载，装好后完全离线；选哪个档看电脑配置：内存越大、档位越高，回答质量越好。</p>
+</div></section>
+
+<!-- 为什么要本地部署 -->
+<section id="whylocal" aria-labelledby="whylocal-title"><div class="wrap">
+  <div class="s-head reveal">
+    <div class="s-eyebrow">WHY LOCAL</div>
+    <h2 id="whylocal-title">为什么必须<span class="g2">留在本机</span>？</h2>
+    <p>学生数据一旦离开这台电脑，风险就不由你控制了。</p>
+  </div>
+  <div class="why-grid rv">
+    <div class="why-card reveal" style="--d:0s">
+      <div class="why-num">01</div>
+      <h4>敏感数据不离开本机</h4>
+      <p>成绩、家庭经济、心理状态、处分记录<b>只存本机</b>，从架构上消除“平台泄露”风险。</p>
+    </div>
+    <div class="why-card reveal" style="--d:.08s">
+      <div class="why-num">02</div>
+      <h4>AI 也不联网</h4>
+      <p>4B/8B <b>本地模型</b>在你自己电脑上推理，一句话都不外传；断网时 AI 照常回答。</p>
+    </div>
+    <div class="why-card reveal" style="--d:.16s">
+      <div class="why-num">03</div>
+      <h4>没网也能干活</h4>
+      <p>查档案、做统计、问 AI、收材料<b>全部离线可用</b>；办公室网差、下乡走访都不耽误。</p>
+    </div>
+    <div class="why-card reveal" style="--d:.24s">
+      <div class="why-num">04</div>
+      <h4>合规天然成立</h4>
+      <p>不上云、不签第三方数据处理协议；<b>加密备份</b>存 U 盘，交接用 .ewclass，Excel 只用于人工查看。</p>
     </div>
   </div>
 </div></section>
 
-<!-- 安全与隐私 -->
-<section id="security"><div class="wrap">
+<!-- 真实工作场景 -->
+<section id="scenarios" aria-labelledby="scenarios-title" style="background:linear-gradient(180deg,transparent,rgba(22,119,255,.04),transparent)"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">SECURITY</div>
-    <h2>数据只在你电脑上，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">交接有方向，两端有确认</span></h2>
-    <p>学生成绩、家庭情况、心理记录——任何一项泄露都是事故。从架构上，就不给它发生的机会。</p>
+    <div class="s-eyebrow">REAL SCENARIOS</div>
+    <h2 id="scenarios-title">装上之后，<span class="g2">一天变成这样</span></h2>
+    <p>辅导员在办公室汇总，班干部在班里记录——各自少走一步。</p>
   </div>
-  <div class="trust-panel reveal">
-    <div class="tr"><span class="ic">🗄</span><div><b>本地存储</b><span>数据在本机 IndexedDB，无后端、无云端。</span></div></div>
-    <div class="tr"><span class="ic">🔐</span><div><b>加密备份</b><span>完整备份口令加密，U 盘带走也放心。</span></div></div>
-    <div class="tr"><span class="ic">🧾</span><div><b>离线激活</b><span>RSA 离线验签激活码，不联网、不回传。</span></div></div>
-    <div class="tr"><span class="ic">🕵</span><div><b>无账号 · 无遥测</b><span>不注册、不采集使用数据，装完就是你的。</span></div></div>
-    <div class="tr"><span class="ic">🤝</span><div><b>交接可控</b><span>上交什么、接收什么，两端各自确认。</span></div></div>
-    <div class="tr"><span class="ic">🧹</span><div><b>随时出厂</b><span>一键恢复出厂；卸载默认不删数据。</span></div></div>
+  <div class="scenes">
+    <div class="scene reveal">
+      <div class="scene-time">08:30</div>
+      <div class="scene-body">
+        <h4>辅导员：一打开，今天的事一目了然</h4>
+        <p>今日概览自动盘点：<b>几个待办、几个预警、谁缺勤、谁还没交材料</b>。不用翻好几个群、好几个表，心里先有个数。</p>
+      </div>
+    </div>
+    <div class="scene reveal" style="--d:.08s">
+      <div class="scene-time">10:00</div>
+      <div class="scene-body">
+        <h4>辅导员：领导要数据，10 秒出结果</h4>
+        <p>“咱们年级这学期挂科情况怎么样？” 不用拉透视表，<b>直接问：「统计各班级挂科人数排名」</b>，数字由结构化查询算出、带出处，还能导出报告。</p>
+      </div>
+    </div>
+    <div class="scene reveal" style="--d:.16s">
+      <div class="scene-time">14:00</div>
+      <div class="scene-body">
+        <h4>班干部：照着材料清单收，缺项当场补</h4>
+        <p>评议批次下发到本班，<b>材料清单和截止时间都写清楚</b>；收齐一键打包 .ewclass 上交，谁交了谁没交，一屏可见。</p>
+      </div>
+    </div>
+    <div class="scene reveal" style="--d:.24s">
+      <div class="scene-time">16:00</div>
+      <div class="scene-body">
+        <h4>辅导员：收到交接包，逐项批准入库</h4>
+        <p>先自动备份，再逐项预览：每条记录、每个新字段，<b>你点头才入库</b>；不满意整批撤销，像没发生过一样。</p>
+      </div>
+    </div>
+    <div class="scene reveal" style="--d:.32s">
+      <div class="scene-time">21:00</div>
+      <div class="scene-body">
+        <h4>辅导员：写材料，AI 先出一版提案</h4>
+        <p>期末总结、学生鉴定，<b>让 AI 基于本学期真实数据起草</b>，生成的是待确认提案，你确认后才写入或导出，省下的时间早点休息。</p>
+      </div>
+    </div>
   </div>
 </div></section>
 
-<!-- 功能清单 × 档位对比（合并原「诚实清单」与「档位」） -->
-<section id="tiers"><div class="wrap">
+<!-- 班干部协作 -->
+<section id="team" aria-labelledby="team-title" style="background:linear-gradient(180deg,rgba(22,119,255,.05),transparent)"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">FEATURES &amp; TIERS</div>
-    <h2>全部功能清单，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">对照两档一看便知</span></h2>
-    <p>数据量不分档、升降级零迁移；标「规划中」的能力上线前不卖。</p>
+    <div class="s-eyebrow">TEAM &amp; LAN SYNC</div>
+    <h2 id="team-title">一个班，几个班干部一起维护</h2>
+    <p>班长、团支书、学委各管一块，各自电脑上记；同一局域网内按操作增量同步，不用来回发文件。</p>
   </div>
+  <div class="roadmap">
+    <div class="rm-card reveal" style="--d:0s">
+      <h3>各管一块，各记各的</h3>
+      <p>把班干部成员和各自的电脑加进同一个班级工作区，谁负责哪块各自记；每条记录带操作人和设备。</p>
+      <ul>
+        <li>成员与设备单独管理</li>
+        <li>一台设备丢了可单独撤销</li>
+        <li>每个人只改自己负责的内容</li>
+      </ul>
+    </div>
+    <div class="rm-card reveal" style="--d:.08s">
+      <h3>同一个 Wi-Fi，点一下同步</h3>
+      <p>几台电脑连同一个局域网，点「立即同步」只传改动的那几条记录，不传整库；不经过服务器，也不依赖外网。</p>
+      <ul>
+        <li>按操作合并，不是整库覆盖</li>
+        <li>断网了，回到网内继续</li>
+        <li>办公室内就能用</li>
+      </ul>
+    </div>
+    <div class="rm-card reveal" style="--d:.16s">
+      <h3>撞车了，人来定</h3>
+      <p>同一条记录被两个人改了同一个字段，不静默覆盖：冲突单独列出来，人选一边，处理结果留痕。</p>
+      <ul>
+        <li>同字段冲突进人工处理</li>
+        <li>修改 / 删除冲突同样处理</li>
+        <li>每次处理都写进日志</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note reveal">不在一起时，用 <b>.ewclass 交接包</b>：导入前预览、逐项批准、可整批撤销。</p>
+</div></section>
 
+<!-- 授权档位 -->
+<section id="tiers" aria-labelledby="tiers-title"><div class="wrap">
+  <div class="s-head reveal">
+    <div class="s-eyebrow">TIER</div>
+    <h2 id="tiers-title">两档，够用就好</h2>
+    <p>数据量不分档，升降级零迁移；激活码按「档位 + 有效期 + 席位」离线签发。</p>
+  </div>
   <div class="tiers rv">
-    <div class="tier tilt reveal" style="--d:0s"><div class="flag">免费</div><h4>基础版</h4><div class="id">basic</div><div class="role">33 个模块全开——档案、记录、统计、预警、备份恢复。不是 Demo，日常管理够用。</div><span class="best">免费 · 永久</span><div class="tier-dl"><a class="btn btn--ghost" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载</a></div></div>
-    <div class="tier tier--featured tilt reveal" style="--d:.06s"><div class="flag">热门</div><h4>标准版</h4><div class="id">standard</div><div class="role">基础版全部能力 + AI 问答与聚合查询、政策语义检索、学生画像、自动更新等满血能力。</div><span class="best">性价比最高</span><div class="tier-dl"><a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载试用 30 天</a></div></div>
+    <div class="tier tilt reveal" style="--d:0s"><div class="flag">免费</div><h4>基础版</h4><div class="id">basic</div><div class="role">33 个模块全开，不是试用版；辅导员端与班干部端都是装好就能用。</div>
+      <ul class="tier-feats">
+        <li>学生档案 / 记录 / 统计 / 预警</li>
+        <li>班级评议批次 + 材料凭证</li>
+        <li>.ewclass 双向交接包</li>
+        <li>加密备份 / 恢复</li>
+      </ul>
+      <div class="best">免费 · 永久</div>
+      <div class="tier-dl">
+        <a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载辅导员端基础版（打开 GitHub Release 页）">辅导员端</a>
+        <a class="btn btn--sm" href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" aria-label="下载班干部端基础版（打开 GitHub Release 页）">班干部端</a>
+      </div>
+    </div>
+    <div class="tier tier--featured tilt reveal" style="--d:.06s"><div class="flag">热门</div><h4>标准版</h4><div class="id">standard</div><div class="role">基础版全部能力，加 AI、政策检索与局域网多人协作；首次安装试用 30 天。</div>
+      <ul class="tier-feats">
+        <li>AI 问答 / 聚合查询（附依据）</li>
+        <li>政策语义检索 + 自动采集</li>
+        <li>学生画像 / 风险雷达</li>
+        <li>HTML 报告 / 学期总结起草</li>
+        <li>局域网多机同步（多班干部协作）</li>
+        <li>自动更新</li>
+      </ul>
+      <div class="best">首次安装试用 30 天</div>
+      <div class="tier-dl">
+        <a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载辅导员端标准版试用（打开 GitHub Release 页）">辅导员端</a>
+        <a class="btn btn--sm" href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" aria-label="下载班干部端标准版试用（打开 GitHub Release 页）">班干部端</a>
+      </div>
+    </div>
   </div>
-
-  <div class="spec-wrap reveal">
-    <table class="spec-table">
-      <thead><tr><th>功能</th><th>基础版</th><th>标准版</th></tr></thead>
-      <tbody>
-        <tr class="grp"><td colspan="3">学生与班级</td></tr>
-        <tr><td>学生档案 / 在册管理</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>班级管理（辅导员多班 / 班干部单班）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>班委成员与设备</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>毕业归档 / 往届名录</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>数据统计 / 学业预警</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr class="grp"><td colspan="3">日常记录</td></tr>
-        <tr><td>考勤 / 请假 / 宿舍 / 留宿</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>处分 / 安全 / 预警帮助</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>谈心谈话 / 家长联系</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>班会 / 党团 / 组织</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>成绩 / 课表</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr class="grp"><td colspan="3">评议与材料</td></tr>
-        <tr><td>评优评议批次（批次 / 名单 / 结果）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>资助评议 / 困难认定</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>荣誉 / 竞赛获奖 / 成果记录</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>材料凭证（照片证书 / 缺项提示 / 材料包）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>操作日志（字段级 diff）</td><td class="lvl">基础列表</td><td class="yes">✓ 完整</td></tr>
-        <tr class="grp"><td colspan="3">AI 能力</td></tr>
-        <tr><td>AI 问答（本地模型，断网可用）</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr><td>聚合查询（跨班 / 跨人比较）</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr><td>HTML 报告 / 可打印</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr><td>学生画像 / 风险雷达</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr><td>政策语义检索 / 自动采集</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr><td>自然语言写改（先确认后落库）</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr><td>学期总结起草</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr><td>本地模型 4B / 8B 自选</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr><td>自动更新</td><td class="no">—</td><td class="yes">✓</td></tr>
-        <tr class="grp"><td colspan="3">交接与数据</td></tr>
-        <tr><td>.ewclass 双向交接包（下发 / 上交）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>表格导入 / 导出（预览 / 去重 / 可撤销）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>加密完整备份 / 恢复</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr class="grp"><td colspan="3">系统</td></tr>
-        <tr><td>离线激活 / 设备绑定</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>锁屏 / 隐私模式</td><td class="yes">✓</td><td class="yes">✓</td></tr>
-        <tr><td>局域网多机实时同步</td><td class="plan">规划中</td><td class="plan">规划中</td></tr>
-        <tr><td>手机移动端</td><td class="plan">规划中</td><td class="plan">规划中</td></tr>
-        <tr><td>校内集中部署（需自备服务器）</td><td class="no">—</td><td class="yes">✓</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="trial-line">首次安装送 30 天标准版全功能试用 · 试用到期落回基础版，数据不动</p>
-  <p class="honest-note">标「规划中」的能力上线前不卖；不做的只有一件：<b>云端账号与多端云同步</b>——数据不出本机是底线。</p>
+  <p class="tiers-note reveal">档位功能来自产品真实开关表；本地模型可选档位由授权决定，具体使用哪档看电脑配置。高版本包含低版本全部功能。</p>
 </div></section>
 
-<!-- 激活与 FAQ -->
-<section id="activate"><div class="wrap">
+<!-- 怎么开始 -->
+<section id="activate" aria-labelledby="activate-title"><div class="wrap">
   <div class="s-head reveal">
     <div class="s-eyebrow">GET STARTED</div>
-    <h2>怎么开始 · 怎么升级</h2>
-    <p>下载统一包，安装时选角色，即可使用。标准版激活码离线签发，无法篡改。</p>
+    <h2 id="activate-title">怎么开始 · 怎么升级</h2>
+    <p>两个安装包，装哪个用哪个；数据目录与更新源各自独立。</p>
   </div>
   <div class="steps rv">
-    <div class="step reveal" style="--d:0s"><div class="n">STEP 1</div><h3>下载安装</h3><p>下载统一安装包，安装时选「辅导员工作平台」或「班干部工作平台」。</p></div>
-    <div class="step reveal" style="--d:.08s"><div class="n">STEP 2</div><h3>先用 30 天</h3><p>首装即享 30 天标准版全功能试用；基础版永久免费，随时可留。</p></div>
-    <div class="step reveal" style="--d:.16s"><div class="n">STEP 3</div><h3>激活 / 升级</h3><p>需要标准版时购买激活码，应用内粘贴即激活，绑定本机；升级重发高档码即可。</p></div>
+    <div class="step reveal" style="--d:0s"><div class="n">STEP 1</div><h3>选端下载安装</h3><p>辅导员下载辅导员端、班干部下载班干部端——<b>两个独立安装包</b>，装哪个用哪个。</p></div>
+    <div class="step reveal" style="--d:.08s"><div class="n">STEP 2</div><h3>先用 30 天</h3><p>首装即享 30 天标准版全功能试用；<b>基础版永久免费</b>，随时可留。</p></div>
+    <div class="step reveal" style="--d:.16s"><div class="n">STEP 3</div><h3>激活 / 升级</h3><p>需要标准版时购买激活码，应用内粘贴即激活、绑定本机；<b>双端各自检查各自更新</b>，互不影响。</p></div>
   </div>
   <div class="faq">
-    <div class="qa reveal"><h4>两个平台装哪个？</h4><p class="a">一个安装包，安装时选角色；换角色需卸载重装，数据不会被删。</p></div>
-    <div class="qa reveal"><h4>班干部和辅导员怎么交接？</h4><p class="a">交接包是双向的：辅导员下发评议批次与材料清单，班干部上交记录与材料；两边各自确认，辅导员核对后按月融合归档。</p></div>
-    <div class="qa reveal"><h4>激活码能多台电脑用吗？</h4><p class="a">激活码会绑定第一台激活它的设备；标准版按席位授权，每个席位一个码，各自绑定各自机器。</p></div>
-    <div class="qa reveal"><h4>试用期结束会怎样？</h4><p class="a">自动落回基础版，数据不动；随时激活即恢复标准版能力。</p></div>
-    <div class="qa reveal"><h4>AI 会把学生数据传出去吗？</h4><p class="a">不会。模型与数据都在本机，应用无账号、无遥测，一句话都不会外传。</p></div>
-    <div class="qa reveal"><h4>和学校系统冲突吗？</h4><p class="a">不冲突：学校系统管全校流程与归档，它管你和你们班的日常效率，互补不替代。</p></div>
-    <div class="qa reveal"><h4>班干部端和辅导员端功能一样吗？</h4><p class="a">功能完整一致；差异只在“管几个班”和“数据往哪交”。</p></div>
-    <div class="qa reveal"><h4>电脑坏了 / 换电脑怎么办？</h4><p class="a">加密备份一键恢复；重装系统后在同一台机器可用原码重新激活。</p></div>
+    <div class="qa reveal">
+      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a1">两个平台是什么关系？<span class="qi" aria-hidden="true">+</span></button></h4>
+      <p class="a" id="faq-a1">同一个仓库、同一套业务核心的两个完整产品。各自独立安装包、数据目录、更新源；不是套餐开关，也不是隐藏页面。</p>
+    </div>
+    <div class="qa reveal">
+      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a2">班干部的数据怎么到辅导员手里？<span class="qi" aria-hidden="true">+</span></button></h4>
+      <p class="a" id="faq-a2">走 .ewclass 交接包：班干部打包上交，辅导员先自动备份，再预览、去重、冲突检测、逐项批准入库，可整批撤销。Excel 只用于人工查看。</p>
+    </div>
+    <div class="qa reveal">
+      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a3">AI 会不会改错我的台账？<span class="qi" aria-hidden="true">+</span></button></h4>
+      <p class="a" id="faq-a3">不会。数字来自结构化查询，模型只负责叙述；写入只生成「待确认变更」清单，你逐条确认才落库，而且每一步都有日志、可撤销。</p>
+    </div>
+    <div class="qa reveal">
+      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a4">需要联网吗？<span class="qi" aria-hidden="true">+</span></button></h4>
+      <p class="a" id="faq-a4">不需要。全程本机运行、离线可用；AI 用本地 4B/8B 模型，局域网协作也不走外网。</p>
+    </div>
+    <div class="qa reveal">
+      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a5">和学校系统冲突吗？<span class="qi" aria-hidden="true">+</span></button></h4>
+      <p class="a" id="faq-a5">不冲突。学校系统管全校流程与归档；这两个平台管你手头的日常效率，数据只在你电脑上，两者互补。</p>
+    </div>
+    <div class="qa reveal">
+      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a6">班委端为什么不能切班？<span class="qi" aria-hidden="true">+</span></button></h4>
+      <p class="a" id="faq-a6">班委端一个实例只绑定一个班级，当前班级就是工作区边界；退出班级前会提示备份。跨班、跨学期管理是辅导员端的口径。</p>
+    </div>
+    <div class="qa reveal">
+      <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a7">换电脑 / 重装系统怎么办？<span class="qi" aria-hidden="true">+</span></button></h4>
+      <p class="a" id="faq-a7">加密备份一键恢复；重装后在同一台机器可用原激活码重新激活，数据不受影响。</p>
+    </div>
   </div>
+</div></section>
+
+<!-- 版本与更新 -->
+<section id="versions" aria-labelledby="versions-title"><div class="wrap">
+  <div class="s-head reveal">
+    <div class="s-eyebrow">VERSION &amp; UPDATES</div>
+    <h2 id="versions-title">版本与更新</h2>
+    <p>当前版本 v3.6.0。辅导员端与班干部端各有独立更新源：各自检查、各自更新，互不影响。</p>
+  </div>
+  <div class="ver-grid rv">
+    <div class="ver-card reveal" style="--d:0s">
+      <span class="ver-v">v3.6.0</span>
+      <h3>辅导员工作平台</h3>
+      <p>多班、多学期、全校口径。应用内「检查更新」指向辅导员端 Release，更新只作用于本端数据目录。</p>
+      <span class="ver-src">github.com/KongDeShang/fudaoyuan-releases</span>
+      <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener" aria-label="查看辅导员工作平台 Release 页（新窗口打开）">查看 Release ↗</a>
+    </div>
+    <div class="ver-card reveal" style="--d:.08s">
+      <span class="ver-v">v3.6.0</span>
+      <h3>班干部工作平台</h3>
+      <p>单班工作区。应用内「检查更新」指向班干部端 Release，更新只作用于本端数据目录。</p>
+      <span class="ver-src">github.com/KongDeShang/fudaoyuan-cadre-releases</span>
+      <a href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" target="_blank" rel="noopener" aria-label="查看班干部工作平台 Release 页（新窗口打开）">查看 Release ↗</a>
+    </div>
+    <div class="ver-card ver-card--plan reveal" style="--d:.16s">
+      <span class="badge-plan">规划中</span>
+      <h3>统一安装包</h3>
+      <p>「一个安装包、安装时选角色」是规划中的分发收敛方向；装后仍各自独立更新、独立数据。当前两个安装包不变。</p>
+      <span class="ver-src">分发形态改造落地前，双端维持独立安装与独立更新</span>
+    </div>
+  </div>
+  <p class="ver-note reveal">更新不串数据：两端数据目录互不读写，旧数据始终可读；如下载缓慢，请优化网络环境或使用镜像加速。</p>
 </div></section>
 
 <!-- 收尾 CTA -->
-<section><div class="wrap"><div class="cta-card reveal">
-  <h2>今天就把班级台账搬进自己电脑</h2>
-  <p>基础版永久免费，装完选角色即用；先试用 <b>30 天标准版全部能力</b>，不喜欢停在基础版就好。</p>
+<section aria-labelledby="cta-title"><div class="wrap"><div class="cta-dark reveal">
+  <h2 id="cta-title">学生工作，一台电脑管到底</h2>
+  <p>基础版永久免费，33 个模块全开。<b>数据不出本机，AI 只写提案。</b><br />两个安装包，装哪个用哪个；首装享 30 天标准版全功能试用。</p>
   <div class="cta-actions">
-    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载 · 装时选角色</a>
-    <a class="btn" href="https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>镜像加速</a>
+    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载辅导员工作平台（打开 GitHub Release 页）">⬇ 辅导员端下载</a>
+    <a class="btn btn--ghost" href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" aria-label="下载班干部工作平台（打开 GitHub Release 页）">⬇ 班干部端下载</a>
+    <a class="btn btn--ghost" href="#versions">查看版本与更新</a>
   </div>
 </div></div></section>
 
-<!-- 开发者故事 -->
-<section id="about"><div class="wrap">
-  <div class="about-card reveal">
-    <div class="about-text">
-      <div class="about-label">关于项目</div>
-      <h3>从一线需求里长出来的工具</h3>
-      <p>教育工作台由石家庄铁道大学机械工程学院 <b>孔德尚</b>（学生干部 / 项目开发者）牵头开发，辅导员 <b>苏康</b> 老师全程参与需求打磨与功能设计。</p>
-      <p>项目从真实的学工场景出发：数据散在各个 Excel 里不好查、评议材料收不齐、政策文件找起来麻烦、AI 工具不敢碰学生数据…… 这些都是辅导员与班干部日常工作中实实在在的痛点。</p>
-      <p>于是我们认真把它做成了一个完整的产品：33 个功能模块、班级评议全流程、材料凭证、本地大模型、政策智库、加密备份…… 所有功能都围绕一个原则 —— <b>数据存本地，安全是底线</b>。</p>
-      <p>如果你是辅导员或班干部，希望这个工具能帮你省点时间、少点重复劳动。有任何想法和建议，欢迎随时交流。</p>
-      <div class="about-sign">— 孔德尚 · 石家庄铁道大学机械工程学院（项目开发者）</div>
-    </div>
-  </div>
-</div></section>
+</main>
 
 <footer>
-  <div class="row">
-    <span>教育工作台 · 辅导员工作平台 / 班干部工作平台 · v3.6.0</span>
-    <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">更新与版本</a>
-    <a href="#flow">数据一条线</a>
-    <a href="#tiers">授权档位</a>
-    <a href="#ai">AI 与可信</a>
-    <a href="#tiers">功能与档位</a>
+  <div class="wrap foot">
+    <div class="foot-brand">
+      <div class="brand"><span class="logo">教</span> 教育工作台</div>
+      <p>辅导员管全校，班干部管单班<br />数据不出本机 · AI 只写提案 · v3.6.0</p>
+    </div>
+    <div class="foot-links">
+      <b>快速了解</b>
+      <a href="#matrix">产品矩阵</a>
+      <a href="#features">核心能力</a>
+      <a href="#ai">AI 工作方式</a>
+      <a href="#scenarios">两边的一天</a>
+      <a href="#tiers">授权档位</a>
+    </div>
+    <div class="foot-links">
+      <b>下载与更新</b>
+      <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">辅导员端 Release</a>
+      <a href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" target="_blank" rel="noopener">班干部端 Release</a>
+      <a href="#versions">版本与更新</a>
+      <a href="#activate">怎么开始</a>
+    </div>
+    <div class="foot-links">
+      <b>联系开发者</b>
+      <span>微信：KDS18808748782</span>
+      <a href="mailto:3081554731@qq.com">邮箱：3081554731@qq.com</a>
+      <span class="foot-note">反馈问题、购买激活码或升级档位，都可以通过以上方式联系。</span>
+    </div>
   </div>
-  <div>联系 / 咨询 / 购买 / 升级档位 · 邮箱：<a href="mailto:3081554731@qq.com">3081554731@qq.com</a></div>
-  <div style="margin-top:8px">项目托管于 GitHub · 如下载缓慢或更新失败，请优化网络环境或使用镜像加速。</div>
+  <div class="wrap foot-base">
+    <span>© 2026 孔德尚 · 石家庄铁道大学机械工程学院</span>
+    <span>辅导员工作平台 / 班干部工作平台 · v3.6.0</span>
+    <span>学生工作，一台电脑管到底</span>
+  </div>
 </footer>
 
-<!-- 常驻下载条：滚动超过 Hero 后出现，任何位置都能一键下载 -->
-<div class="sticky-dl" id="stickyDl" aria-hidden="true">
-  <div class="wrap">
-    <div class="sd-info">
-      <b>教育工作台 · 辅导员 + 班干部 双平台</b>
-      <span>约 200 MB · 无需注册 · 数据只存本机</span>
-    </div>
-    <div class="sd-trust">
-      <span><i>✓</i> 离线运行</span>
-      <span><i>✓</i> 无遥测</span>
-      <span><i>✓</i> 加密备份</span>
-    </div>
-    <div class="sd-cta">
-      <a class="btn btn--ghost" href="https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>镜像</a>
-      <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载</a>
-    </div>
-  </div>
-</div>
+<noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
 
 <script>
 (function(){
   var REDUCE = window.matchMedia && window.matchMedia('(prefers-reduced-motion:reduce)').matches
   var doc = document, w = window, fine = w.matchMedia('(pointer:fine)').matches
 
-  /* 进度条 + 导航态 */
+  /* 进度条 + 导航态 + scrollspy */
   var bar = doc.getElementById('progress'), nav = doc.getElementById('nav')
   function onScroll(){
     var h = doc.documentElement, sc = h.scrollTop/(h.scrollHeight-h.clientHeight)||0
     bar.style.width = (sc*100)+'%'
     nav.classList.toggle('scrolled', h.scrollTop > 30)
-    // 常驻下载条：滚过 Hero 后出现，页尾（开发者故事）处隐藏以免遮挡
-    var sticky = doc.getElementById('stickyDl')
-    if(sticky){
-      var showAfter = Math.min(640, h.clientHeight*0.9)
-      var atBottom = (h.scrollHeight - h.scrollTop - h.clientHeight) < 520
-      sticky.classList.toggle('show', h.scrollTop > showAfter && !atBottom)
-    }
-    // scrollspy
-    var ids = ['flow','roles','pain','features','review','ai','models','security','honest','tiers','activate'], cur=''
+    var ids = ['pain','matrix','features','ai','whylocal','scenarios','team','tiers','activate','versions'], cur=''
     for (var i=0;i<ids.length;i++){ var el=doc.getElementById(ids[i]); if(el && el.getBoundingClientRect().top <= h.clientHeight*0.4) cur=ids[i] }
     doc.querySelectorAll('.navlink').forEach(function(a){
       a.classList.toggle('active', a.getAttribute('href')==='#'+cur)
@@ -1108,22 +1006,25 @@ footer a:hover{transform:translateY(-2px)}
 
   /* 数字滚动 */
   var counts = doc.querySelectorAll('.stat b')
-  function countUp(el){ var target=+el.getAttribute('data-n')||0, suf=el.getAttribute('data-suffix')||'', t0=performance.now(), dur=1500
+  function countUp(el){
+    if(REDUCE){ el.textContent = (+el.getAttribute('data-n')||0)+(el.getAttribute('data-suffix')||''); return }
+    var target=+el.getAttribute('data-n')||0, suf=el.getAttribute('data-suffix')||'', t0=performance.now(), dur=1500
     function tick(now){ var p=Math.min((now-t0)/dur,1), e=1-Math.pow(1-p,3); el.textContent=Math.round(target*e)+suf; if(p<1) requestAnimationFrame(tick) }
-    requestAnimationFrame(tick) }
+    requestAnimationFrame(tick)
+  }
   var cio = ('IntersectionObserver' in w) ? new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ cio.unobserve(e.target); countUp(e.target) } }) },{threshold:.4}) : null
   counts.forEach(function(e){ cio ? cio.observe(e) : countUp(e) })
 
   /* 打字机 */
-  var words=['谁能查谁挂科最多','哪个班缺勤率最高','写一段期末总结','查一下学生档案','资助政策怎么申请','要一条工作建议','盘点今天的班级情况']
+  var words=['哪个班缺勤率最高？','评议材料还差谁？','谁能查谁挂科最多？','写一段期末总结','查学生档案','生成谈话建议']
   var tw=doc.getElementById('typeword'), wi=0, ci=0, del=false
   function type(){
     var word=words[wi]
-    if(!del){ ci++; if(ci===word.length+1){ del=true; return setTimeout(type,1500) } }
+    if(!del){ ci++; if(ci===word.length+1){ del=true; return setTimeout(type,1600) } }
     else { ci--; if(ci===0){ del=false; wi=(wi+1)%words.length } }
-    tw.textContent=word.slice(0,ci); setTimeout(type, del?45:95)
+    tw.textContent=word.slice(0,ci); setTimeout(type, del?40:95)
   }
-  if(REDUCE){ tw.textContent=words[0] } else { setTimeout(type,500) }
+  if(tw){ if(REDUCE){ tw.textContent=words[0] } else { setTimeout(type,600) } }
 
   /* 辉光跟随 */
   var glow=doc.getElementById('glow')
@@ -1133,23 +1034,24 @@ footer a:hover{transform:translateY(-2px)}
     ;(function gg(){ glow.style.left=gx+'px'; glow.style.top=gy+'px'; requestAnimationFrame(gg) })()
   }
 
-  /* 粒子星网（连到鼠标）—— 浅色底用品牌蓝 */
-  var cv=doc.getElementById('particles'), ctx=cv.getContext('2d'), P=[], running=false, mx=-9999, my=-9999
-  function size(){ cv.width=cv.offsetWidth; cv.height=cv.offsetHeight }
-  function initP(){ var n=Math.min(80, Math.floor(cv.width*cv.height/15000)); P=[]; for(var i=0;i<n;i++) P.push({x:Math.random()*cv.width,y:Math.random()*cv.height,vx:(Math.random()-.5)*.5,vy:(Math.random()-.5)*.5,r:Math.random()*1.5+.4}) }
-  function draw(){
-    ctx.clearRect(0,0,cv.width,cv.height)
-    for(var i=0;i<P.length;i++){ var p=P[i]; p.x+=p.vx; p.y+=p.vy; if(p.x<0||p.x>cv.width)p.vx*=-1; if(p.y<0||p.y>cv.height)p.vy*=-1
-      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fillStyle='rgba(22,119,255,.4)'; ctx.fill() }
-    for(var i=0;i<P.length;i++){ for(var j=i+1;j<P.length;j++){ var a=P[i],b=P[j],d=Math.hypot(a.x-b.x,a.y-b.y); if(d<100){ ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.strokeStyle='rgba(22,119,255,'+(0.22*(1-d/100))+')'; ctx.lineWidth=1; ctx.stroke() } }
-      var dm=Math.hypot(P[i].x-mx,P[i].y-my); if(dm<120){ ctx.beginPath(); ctx.moveTo(P[i].x,P[i].y); ctx.lineTo(mx,my); ctx.strokeStyle='rgba(22,119,255,'+(0.35*(1-dm/120))+')'; ctx.lineWidth=1; ctx.stroke() } }
+  /* 粒子星网（连到鼠标）—— 深色 hero 用亮蓝粒子 */
+  var cv=doc.getElementById('particles'), ctx=cv&&cv.getContext('2d'), P=[], running=false, mx=-9999, my=-9999
+  if(cv){
+    var hero=doc.getElementById('hero')
+    function size(){ cv.width=cv.offsetWidth; cv.height=cv.offsetHeight }
+    function initP(){ var n=Math.min(90, Math.floor(cv.width*cv.height/14000)); P=[]; for(var i=0;i<n;i++) P.push({x:Math.random()*cv.width,y:Math.random()*cv.height,vx:(Math.random()-.5)*.5,vy:(Math.random()-.5)*.5,r:Math.random()*1.5+.4}) }
+    function draw(){
+      ctx.clearRect(0,0,cv.width,cv.height)
+      for(var i=0;i<P.length;i++){ var p=P[i]; p.x+=p.vx; p.y+=p.vy; if(p.x<0||p.x>cv.width)p.vx*=-1; if(p.y<0||p.y>cv.height)p.vy*=-1
+        ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7); ctx.fillStyle='rgba(140,175,255,.5)'; ctx.fill() }
+      for(var i=0;i<P.length;i++){ for(var j=i+1;j<P.length;j++){ var a=P[i],b=P[j],d=Math.hypot(a.x-b.x,a.y-b.y); if(d<110){ ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.strokeStyle='rgba(140,175,255,'+(0.20*(1-d/110))+')'; ctx.lineWidth=1; ctx.stroke() } }
+        var dm=Math.hypot(P[i].x-mx,P[i].y-my); if(dm<130){ ctx.beginPath(); ctx.moveTo(P[i].x,P[i].y); ctx.lineTo(mx,my); ctx.strokeStyle='rgba(160,190,255,'+(0.32*(1-dm/130))+')'; ctx.lineWidth=1; ctx.stroke() } } }
+    function loop(){ if(!running) return; draw(); requestAnimationFrame(loop) }
+    hero.addEventListener('mousemove', function(e){ mx=e.clientX; my=e.clientY })
+    var pio=('IntersectionObserver' in w) ? new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ if(!running){running=true;initP();size();loop()} } else { running=false; ctx.clearRect(0,0,cv.width,cv.height) } }) },{threshold:.02}) : null
+    if(REDUCE || !pio){ cv.style.display='none' } else { size(); pio.observe(hero) }
+    w.addEventListener('resize', function(){ if(running) initP() })
   }
-  function loop(){ if(!running) return; draw(); requestAnimationFrame(loop) }
-  var hero=doc.getElementById('hero')
-  hero.addEventListener('mousemove', function(e){ mx=e.clientX; my=e.clientY })
-  var pio=('IntersectionObserver' in w) ? new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ if(!running){running=true;initP();size();loop()} } else { running=false; ctx.clearRect(0,0,cv.width,cv.height) } }) },{threshold:.02}) : null
-  if(REDUCE || !pio){ cv.style.display='none' } else { size(); pio.observe(hero) }
-  w.addEventListener('resize', function(){ if(running) initP() })
 
   /* 3D 倾斜 */
   var tilts=doc.querySelectorAll('.tilt')
@@ -1162,36 +1064,58 @@ footer a:hover{transform:translateY(-2px)}
     })
   }
 
-  /* Hero 产品窗：两个窗口同样倾斜（不区分大小/主次） */
-  var wins=doc.querySelectorAll('.duo .win'), stage=doc.getElementById('stage'), chips=doc.querySelectorAll('.float-chip')
-  if(fine && !REDUCE){
+  /* Hero 产品窗：3D 倾斜 + 视差 */
+  var win=doc.getElementById('win'), stage=doc.getElementById('stage'), chips=doc.querySelectorAll('.float-chip')
+  if(fine && !REDUCE && stage){
     stage.addEventListener('mousemove', function(e){
       var r=stage.getBoundingClientRect(), px=(e.clientX-r.left)/r.width-.5, py=(e.clientY-r.top)/r.height-.5
-      wins.forEach(function(w){ w.style.transform='rotateY('+(px*7)+'deg) rotateX('+(-py*6)+'deg)' })
+      win.style.transform='rotateY('+(px*7)+'deg) rotateX('+(-py*6)+'deg)'
       chips.forEach(function(c,idx){ var f=(idx%2?1:-1); c.style.transform='translate('+(px*18*f)+'px,'+(py*12*f)+'px)' })
     })
-    stage.addEventListener('mouseleave', function(){ wins.forEach(function(w){ w.style.transform='' }); chips.forEach(function(c){c.style.transform=''}) })
+    stage.addEventListener('mouseleave', function(){ win.style.transform=''; chips.forEach(function(c){c.style.transform=''}) })
   }
 
-  /* Hero 对话演示：循环问答 */
+  /* Hero 对话演示：输入框打字 → 发送成气泡 → AI 逐字回答 */
   if(!REDUCE){
-    var QA=[['谁能查谁挂科最多？','根据 2024-2025 第一学期成绩，机自 2401 班有 3 人挂科 2 门以上，已列入预警名单。要我一并生成本周谈话建议吗？'],
-      ['哪个班缺勤率最高？','近 30 天各班平均缺勤率 4.2%，最高的 机自 2403 班为 9.6%。已按天拆好，可以导出明细。'],
-      ['写一段期末总结','可以。要 200 字以内、面向年级大会的辅导员学期总结，我基于本学期数据起草。'],
-      ['查学生档案','好的，请告诉我学号或姓名；本机档案已就绪，可直接检索。']]
-    var qi=0, ai=doc.getElementById('demoA'), q=doc.getElementById('demoQ'), ph=doc.getElementById('demoPh')
+    var QA=[['谁能查谁挂科最多？','按 2024-2025 第一学期成绩：机自 2401 班 3 人挂科 2 门以上，已列入预警名单（来自结构化查询，数据截至今天）。'],
+      ['哪个班缺勤率最高？','近 30 天各班平均缺勤率 4.2%，最高的机自 2403 班为 9.6%。已按天拆好，可以导出明细。'],
+      ['评议材料还差谁？','本批共 6 份已收 4 份，还差张三、李四的获奖证书；要不要发一条提醒给班干部？'],
+      ['把 3 人谈话建议写进档案','已生成 3 条待确认变更：每条带操作人、字段前后值，可整批撤销。你确认后才写入。'],
+      ['写一段期末总结','可以。要 200 字以内、面向年级大会的学期总结，我基于本学期数据起草提案。']]
+    var qi=0, ai=doc.getElementById('demoA'), q=doc.getElementById('demoQ'), inp=doc.getElementById('askText')
+    var placeholder='问 AI，也查得到…'
+    function typeAsk(text, done){
+      if(!inp){ done(); return }
+      inp.textContent=''
+      inp.classList.add('typing')
+      var j=0
+      var ti=setInterval(function(){
+        j++; inp.textContent=text.slice(0,j)
+        if(j>=text.length){ clearInterval(ti); setTimeout(done, 420) }
+      }, 55)
+    }
     function cycle(){
-      ai.textContent=''; var cur=QA[qi%QA.length]; qi++
-      q.textContent=cur[0]
-      var k=0
-      var it=setInterval(function(){
-        k++; ai.textContent=cur[1].slice(0,k)
-        if(k>=cur[1].length){ clearInterval(it); setTimeout(function(){ cycle() }, 4200) }
-      }, 34)
-      if(qi>0){ var p=QA[(qi-1+QA.length)%QA.length]; ph.textContent='再说说 '+(p[0]||'') }
+      if(ai) ai.textContent=''; var cur=QA[qi%QA.length]; qi++
+      typeAsk(cur[0], function(){
+        if(q){ q.textContent=cur[0] }
+        if(inp){ inp.textContent=placeholder; inp.classList.remove('typing') }
+        var k=0
+        var it=setInterval(function(){
+          k++; if(ai) ai.textContent=cur[1].slice(0,k)
+          if(k>=cur[1].length){ clearInterval(it); setTimeout(function(){ cycle() }, 4200) }
+        }, 30)
+      })
     }
     setTimeout(cycle, 1800)
   }
+
+  /* 产品矩阵表列高亮 */
+  var thead=doc.querySelectorAll('#mtx thead th[data-c]')
+  function highlight(c){
+    doc.querySelectorAll('#mtx tbody tr').forEach(function(r){ for(var i=1;i<r.cells.length;i++){ var cd=r.cells[i]; cd.classList.toggle('col-hl', i-1===c) } })
+  }
+  thead.forEach(function(th){ th.addEventListener('mouseenter', function(){ highlight(+th.getAttribute('data-c')) }); th.addEventListener('mouseleave', function(){ highlight(-1) }) })
+  highlight(-1)
 
   /* 磁性按钮 */
   if(fine && !REDUCE){
@@ -1208,9 +1132,11 @@ footer a:hover{transform:translateY(-2px)}
   })})
 
   /* FAQ */
-  doc.querySelectorAll('.qa').forEach(function(q){ q.addEventListener('click', function(){ q.classList.toggle('open') }) })
+  doc.querySelectorAll('.qa').forEach(function(wrap){
+    var btn=wrap.querySelector('.qa-btn')
+    if(btn) btn.addEventListener('click', function(){ var open=wrap.classList.toggle('open'); btn.setAttribute('aria-expanded', open?'true':'false') })
+  })
 })()
 </script>
-
 </body>
 </html>
