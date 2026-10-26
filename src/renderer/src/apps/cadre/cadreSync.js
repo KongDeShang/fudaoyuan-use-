@@ -68,6 +68,7 @@ export function toIncomingMutations(operations, sourceDeviceId) {
     operationId: String(op && op.operationId || ''),
     record: (op && op.action === 'create') ? op.record : undefined,
     patch: (op && op.action === 'update') ? op.record : undefined,
+    originDeviceId: sourceDeviceId,
     reason: `同步自设备 ${sourceDeviceId || '未知'}`
   }))
 }
@@ -115,30 +116,75 @@ export function maxSequenceByDevice(operations) {
  * @returns {{toApply:any[], conflicts:any[]}}
  */
 export function detectLocalConflicts(store, operations, sourceDeviceId) {
-  const pending = (store && store.mutations && typeof store.mutations.outbox === 'function'
-    ? store.mutations.outbox()
-    : []).filter((/** @type {any} */ item) => item && item.status === 'pending')
-  const pendingKeys = new Set(pending.map((/** @type {any} */ item) =>
-    `${String(item.collection)}/${String(item.recordId)}`))
+  // 本地「未同步」的改动按记录归类到字段名：只有双方动了**同一个字段**才算冲突，
+  // 各改各的字段不应被误判（ADR-011：字段级合并，非记录级）。
+  const pendingChanges = (store && store.mutations && typeof store.mutations.changeLog === 'function'
+    ? store.mutations.changeLog()
+    : []).filter((/** @type {any} */ item) => item && item.syncStatus === 'pending')
+  const pendingFieldsByKey = new Map()
+  for (const change of pendingChanges) {
+    const key = `${String(change.collection)}/${String(change.recordId)}`
+    if (!pendingFieldsByKey.has(key)) pendingFieldsByKey.set(key, new Set())
+    for (const f of Array.isArray(change.fields) ? change.fields : []) {
+      if (f && f.field) pendingFieldsByKey.get(key).add(String(f.field))
+    }
+  }
+
+  const META_KEYS = new Set(['id', '_id', 'revision', '_rev', '_deletedAt', 'createdAt', 'updatedAt'])
 
   const toApply = []
   const conflicts = []
   for (const op of Array.isArray(operations) ? operations : []) {
     const key = `${String(op && op.collection)}/${String(op && op.recordId)}`
-    const localPending = pendingKeys.has(key)
-    if (localPending) {
-      conflicts.push({
-        collection: String(op && op.collection),
-        recordId: String(op && op.recordId),
-        field: op && op.field,
-        local: collectionOf(store, String(op && op.collection))
-          .find((/** @type {any} */ r) => r && String(r.id) === String(op && op.recordId)) || null,
-        remote: op && op.record,
-        peerDeviceId: sourceDeviceId
-      })
-    } else {
+    const local = collectionOf(store, String(op && op.collection))
+      .find((/** @type {any} */ r) => r && String(r.id) === String(op && op.recordId)) || null
+    const remote = op && op.record && typeof op.record === 'object' ? op.record : null
+    const pendingFields = pendingFieldsByKey.get(key) || new Set()
+
+    // create 没有本地旧记录可冲突，直接应用（幂等由 operationId 兜底）。
+    if (op && op.action === 'create') {
       toApply.push(op)
+      continue
     }
+    // delete：本地这条记录还有未同步改动时不能删，进冲突。
+    if (op && op.action === 'delete') {
+      if (pendingFields.size) {
+        conflicts.push({
+          collection: String(op.collection),
+          recordId: String(op.recordId),
+          field: '（本地有未同步改动）',
+          local,
+          remote,
+          peerDeviceId: sourceDeviceId
+        })
+      } else {
+        toApply.push(op)
+      }
+      continue
+    }
+    // update：差异字段 ∩ 本地未同步字段 = 真正冲突字段。
+    if (local && remote) {
+      const conflictFields = []
+      const keys = new Set([...Object.keys(local), ...Object.keys(remote)])
+      for (const k of keys) {
+        if (META_KEYS.has(k)) continue
+        if (JSON.stringify(local[k]) !== JSON.stringify(remote[k]) && pendingFields.has(k)) {
+          conflictFields.push(k)
+        }
+      }
+      if (conflictFields.length) {
+        conflicts.push({
+          collection: String(op.collection),
+          recordId: String(op.recordId),
+          field: conflictFields.join('、'),
+          local,
+          remote,
+          peerDeviceId: sourceDeviceId
+        })
+        continue
+      }
+    }
+    toApply.push(op)
   }
   return { toApply, conflicts }
 }

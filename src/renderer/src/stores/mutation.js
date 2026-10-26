@@ -15,6 +15,9 @@ import { buildLogEntry } from '../utils/operationLog'
  *   operationId?: string,
  *   batchId?: string,
  *   reason?: string,
+ *   originDeviceId?: string,
+ *   originActor?: string,
+ *   originRole?: string,
  *   auditExtra?: Record<string, any>
  * }} MutationInput
  * @typedef {{
@@ -66,6 +69,9 @@ import { buildLogEntry } from '../utils/operationLog'
  *   fields: Array<Record<string, any>>,
  *   deleted: boolean,
  *   versionId: string,
+ *   originDeviceId?: string,
+ *   originActor?: string,
+ *   originRole?: string,
  *   sequence?: number,
  *   syncStatus: 'pending'|'synced'
  * }} ChangeEntry
@@ -311,9 +317,13 @@ export function createMutationService(options) {
 
   /**
    * @param {{operationId:string, collection:string, action:string, recordId:string,
-   *   revision:number, before?:object, after?:object, reason?:string, extra?:object}} input
+   *   revision:number, before?:object, after?:object, reason?:string, extra?:object,
+   *   originDeviceId?:string, originActor?:string, originRole?:string}} input
    */
-  function buildAudit({ operationId, collection, action, recordId, revision, before, after, reason, extra }) {
+  function buildAudit({
+    operationId, collection, action, recordId, revision, before, after, reason, extra,
+    originDeviceId = '', originActor = '', originRole = ''
+  }) {
     const base = buildLogEntry({ collection, action, before, after })
     return redactAudit(/** @type {AuditEntry} */ ({
       ...base,
@@ -327,6 +337,9 @@ export function createMutationService(options) {
       revision,
       syncStatus: 'pending',
       reason: String(reason || ''),
+      originDeviceId: String(originDeviceId || ''),
+      originActor: String(originActor || ''),
+      originRole: String(originRole || ''),
       ...(extra || {})
     }))
   }
@@ -379,6 +392,9 @@ export function createMutationService(options) {
       fields: clone(Array.isArray(entry.diff) ? entry.diff : []),
       deleted: action === 'delete',
       versionId: String(entry.versionId || ''),
+      originDeviceId: String(entry.originDeviceId || ''),
+      originActor: String(entry.originActor || ''),
+      originRole: String(entry.originRole || ''),
       sequence,
       syncStatus: 'pending'
     })
@@ -483,6 +499,9 @@ export function createMutationService(options) {
       revision: 1,
       after: record,
       reason: input.reason,
+      originDeviceId: input.originDeviceId,
+      originActor: input.originActor,
+      originRole: input.originRole,
       extra: input.auditExtra
     })
     return {
@@ -554,6 +573,9 @@ export function createMutationService(options) {
       before,
       after,
       reason: input.reason,
+      originDeviceId: input.originDeviceId,
+      originActor: input.originActor,
+      originRole: input.originRole,
       extra: input.auditExtra
     })
     return {
@@ -625,6 +647,9 @@ export function createMutationService(options) {
       revision: nextRevision,
       before: snapshot,
       reason: input.reason,
+      originDeviceId: input.originDeviceId,
+      originActor: input.originActor,
+      originRole: input.originRole,
       extra: { ...auditExtra, versionId }
     })
     return {
@@ -679,6 +704,9 @@ export function createMutationService(options) {
       revision: restored.revision,
       after: restored,
       reason: input.reason,
+      originDeviceId: input.originDeviceId,
+      originActor: input.originActor,
+      originRole: input.originRole,
       extra: { ...(input.auditExtra || {}), versionId: tombstone.versionId }
     })
     return {

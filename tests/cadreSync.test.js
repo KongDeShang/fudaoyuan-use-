@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   applyIncomingOperations, buildConflictResolution, buildWireOperations,
-  maxSequenceByDevice, toIncomingMutations
+  detectLocalConflicts, maxSequenceByDevice, toIncomingMutations
 } from '../src/renderer/src/apps/cadre/cadreSync.js'
 
 describe('班内同步渲染层纯逻辑（ADR-011）', () => {
@@ -34,6 +34,39 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
     expect(mutations[0]).toMatchObject({ type: 'create', operationId: 'op-1', record: { id: 's1' } })
     expect(mutations[1]).toMatchObject({ type: 'update', patch: { name: '张三丰' } })
     expect(mutations[2]).toMatchObject({ type: 'delete', id: 's2' })
+    expect(mutations[0].originDeviceId).toBe('dev-b')
+  })
+
+  it('detectLocalConflicts：字段级检测，各改各的不误判，同字段/删除才算冲突', () => {
+    const store = {
+      students: [{ id: 's1', name: '张三', phone: '111', note: 'a' }],
+      mutations: {
+        changeLog: () => [
+          { collection: 'students', recordId: 's1', syncStatus: 'pending', fields: [{ field: 'name' }] }
+        ]
+      }
+    }
+    // 本地改了 name，远端只改 phone → 不冲突
+    const noConflict = detectLocalConflicts(store, [
+      { operationId: 'op-1', collection: 'students', recordId: 's1', action: 'update', record: { id: 's1', name: '张三', phone: '222' } }
+    ], 'dev-b')
+    expect(noConflict.conflicts).toHaveLength(0)
+    expect(noConflict.toApply).toHaveLength(1)
+
+    // 本地改了 name，远端也改 name → 冲突
+    const conflict = detectLocalConflicts(store, [
+      { operationId: 'op-2', collection: 'students', recordId: 's1', action: 'update', record: { id: 's1', name: '张三三', phone: '111' } }
+    ], 'dev-b')
+    expect(conflict.conflicts).toHaveLength(1)
+    expect(conflict.conflicts[0]).toMatchObject({ field: 'name', peerDeviceId: 'dev-b' })
+
+    // create 永远先应用；delete 在本地有未同步改动时进冲突
+    const mixed = detectLocalConflicts(store, [
+      { operationId: 'op-3', collection: 'students', recordId: 's2', action: 'create', record: { id: 's2', name: '李四' } },
+      { operationId: 'op-4', collection: 'students', recordId: 's1', action: 'delete' }
+    ], 'dev-b')
+    expect(mixed.toApply.map(o => o.action)).toEqual(['create'])
+    expect(mixed.conflicts).toHaveLength(1)
   })
 
   it('applyIncomingOperations 经 mutation.applyBatch 落地，缺失服务时如实报错', () => {
