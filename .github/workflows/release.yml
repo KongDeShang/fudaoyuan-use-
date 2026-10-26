@@ -1,13 +1,17 @@
-﻿name: Release
+name: Release
 
-# O8锛歵ag 鍚庤嚜鍔ㄦ瀯寤哄苟鍙戝竷鍒板叕寮€ release 浠撱€?# 闇€瑕佷粨搴?secret RELEASE_TOKEN锛堝 KongDeShang/fudaoyuan-releases 鏈?repo 鏉冮檺锛夈€?# 娌℃湁 token 鏃朵粛浼氭瀯寤哄苟涓婁紶 workflow artifact锛宲ublish job 鏄庣‘璺宠繃銆?
+# tag 后自动构建并发布到公开 release 仓。
+# 需要仓库 secret RELEASE_TOKEN（对 KongDeShang/fudaoyuan-releases 有 repo 权限）。
+# 没有 token 时仍会构建并上传 workflow artifact，publish job 明确跳过。
+# 自托管 runner 执行；checkout 走部署密钥 SSH。
+
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       dry_run:
-        description: '鍙瀯寤猴紝涓嶅垱寤?Release'
+        description: '只构建，不创建 Release'
         type: boolean
         default: true
 
@@ -16,8 +20,8 @@ jobs:
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
-      with:
-        ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
+        with:
+          ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
       - run: npm ci
       - name: Build release artifacts
         run: npm run release
@@ -52,15 +56,14 @@ jobs:
           name: windows-release
           path: release
       - name: Publish
-        shell: bash
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::RELEASE_TOKEN 鏈厤缃紝璺宠繃鍙戝竷锛涘畨瑁呭寘宸插湪 workflow artifact 涓€?
+            echo "::warning::RELEASE_TOKEN 未配置，跳过发布；安装包已在 workflow artifact 中。"
             exit 0
           fi
           VERSION=$(node -p "require('./package.json').version")
           gh release create "v$VERSION" --repo KongDeShang/fudaoyuan-releases \
-            --title "杈呭鍛樺伐浣滃钩鍙?v$VERSION" --notes-file RELEASE_NOTES.md \
+            --title "辅导员工作平台 v$VERSION" --notes-file RELEASE_NOTES.md \
             "release/edu-workbench-$VERSION-setup.exe" \
             release/latest.yml \
             "release/edu-workbench-$VERSION-setup.exe.blockmap" \

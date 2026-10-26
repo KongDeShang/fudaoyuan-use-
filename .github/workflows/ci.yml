@@ -1,8 +1,7 @@
-﻿# 涓や欢鐪熼敊鐨勫畧闂細lint 涓庡崟娴嬨€?#
-# 浠撳簱宸叉湁杩滅锛圞ongDeShang/fudaoyuan-use-.锛夛紝杩欎唤宸ヤ綔娴佸氨鏄?# 銆宭int 鍏ㄧ豢 + 娴嬭瘯鍏ㄧ豢銆嶈繖鏉＄邯寰嬬殑鏈哄櫒鐗堬紱鏈湴瀵瑰簲鐨勫叆鍙ｆ槸 `npm run verify`
-# 锛坙int + test:run + build锛夛紝涓よ€呯殑鍒ゆ嵁涓€鑷达紝涓嶄細鍑虹幇"鏈湴缁裤€丆I 绾?銆?#
-# 鑷墭绠?runner 璺戝叏閮?job锛圙itHub Actions 璁¤垂涓嶅彲鐢ㄦ椂锛屾湰鏈烘壙鎷?CI锛夛細
-# verify 鐢?bash shell锛圙it for Windows锛夛紝windows-e2e / windows-package 鐢ㄩ粯璁?pwsh銆?name: CI
+# CI：lint + 单测 + E2E + 打包。
+# 自托管 runner（本机 win-runner-01）执行全部 job，绕开 GitHub Actions 计费。
+# checkout 走部署密钥 SSH（本机到 github.com 的 443 不稳定）。
+name: CI
 
 on:
   push:
@@ -22,19 +21,15 @@ jobs:
         with:
           ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
 
-      # 鎺堟潈绉侀挜缁濅笉鑳借繘浠撳簱锛歴cripts/license-keys/private.pem 鏇剧粡琚彁浜よ繃
-      # 锛坈ommit 44b72de锛夛紝鑰岀敤瀹冭兘绛惧嚭浠绘剰妗ｄ綅鐨勬縺娲荤爜锛堝凡瀹炴祴锛夈€?      # 杩欐潯鏄簨鍚庣殑闂搁棬 鈥斺€?.gitignore 鍙嫤寰椾綇"杩樻病琚窡韪?鐨勬枃浠讹紝
-      # 鎷︿笉浣?`git add -f`锛屼篃鎷︿笉浣忓埆浜哄湪鑷繁鐨勫垎鏀笂鎻愪氦銆?      # 鏀惧湪鏈€鍓嶉潰锛氳繖涓€姝ュ嚑涔庝笉鑰楁椂锛屽け璐ュ緱瓒婃棭瓒婂ソ銆?      #
-      # 蹇呴』鎺掗櫎 .github锛氫笅闈㈣繖鏉″懡浠ょ殑鏂囨湰鏈韩灏卞惈閭ｄ釜鍏抽敭瀛楋紝涓嶆帓闄ょ殑璇?      # 瀹冧細鍖归厤鍒拌嚜宸辨墍鍦ㄧ殑杩欎釜鏂囦欢锛屼簬鏄?*姘歌繙澶辫触**銆傦紙鍐欐垚姝ｅ垯缁曞紑鍚屾牱鍙锛?      # 浣嗛偅瑕佽鑰呰嚜宸卞幓鎺?涓轰粈涔堣繖閲屼笉鑳界洿鍐?鈥斺€旀帓闄ょ洰褰曟槸鐪嬪緱鎳傜殑鍋氭硶銆傦級
-      - name: 绂佹绉侀挜鍏ュ簱
+      - name: 禁止私钥入库
         run: |
           if git grep -n "BEGIN PRIVATE KEY" -- . ':!.github'; then
-            echo "::error::浠撳簱閲屽嚭鐜颁簡绉侀挜銆傝浠庣储寮曠Щ闄わ紝骞惰疆鎹㈠瘑閽ワ紙绂荤嚎楠岀鏃犳硶鍚婇攢锛夈€?
+            echo "::error::仓库里出现了私钥。请从索引移除，并轮换密钥（离线验签无法吊销）。"
             exit 1
           fi
-          echo "鉁?鏈彂鐜板叆搴撶殑绉侀挜"
+          echo "OK: 未发现入库的私钥"
 
-      # 鑷墭绠?runner 浣跨敤鏈哄櫒涓婄殑 Node锛?nvmrc 涓庣郴缁熺増鏈竴鑷达級锛屼笉鍐嶄笅杞?Node 宸ュ叿閾俱€?      # electron 鐨勪簩杩涘埗鏈変竴鐧惧鍏嗭紝鑰岃繖閲岀殑娴嬭瘯鍏ㄩ儴璺戝湪 node 鐜閲屻€?      # 涓€鏉￠兘涓嶉渶瑕佺湡鐨勫惎鍔?Electron銆傝烦杩囦笅杞斤紝CI 浠庡嚑鍒嗛挓鍙樺嚑鍗佺銆?      - name: 瀹夎渚濊禆
+      - name: 安装依赖
         run: npm ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
@@ -45,33 +40,38 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
-      - name: Strict 绫诲瀷妫樿疆
+      - name: Strict 类型棘轮
         run: npm run typecheck:strict
 
-      - name: 鏂囨。涓€鑷存€?        run: npm run check:docs
+      - name: 文档一致性
+        run: npm run check:docs
 
-      - name: 鍗曞厓娴嬭瘯 + 瑕嗙洊鐜?        run: npm run test:coverage
+      - name: 单元测试 + 覆盖率
+        run: npm run test:coverage
 
-      - name: 瑕嗙洊鐜囨杞?        run: npm run coverage:ratchet
+      - name: 覆盖率棘轮
+        run: npm run coverage:ratchet
 
-      - name: 鏋勫缓锛堢‘璁や骇鐗╄兘鍑烘潵锛?        run: npm run build
+      - name: 构建（确认产物能出来）
+        run: npm run build
 
   windows-e2e:
-    # T2-A3锛歅R 璺戞牳蹇?4 鏉★紱tag/鎵嬪姩瑙﹀彂璺戝叏閲?15 鏉★紙鍚?O1/E3/E4/O5/瀵煎叆绫诲瀷/瀵煎叆鍏ュ彛/AI 琛ㄩ潰锛夈€?    # unit/static/component/build 浠嶅彧鍦?ubuntu 璺戯紝閬垮厤閲嶅鐑у垎閽熸暟銆?    runs-on: self-hosted
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
         with:
           ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
 
-      # 杩欓噷**涓嶈兘**璺宠繃 Electron 浜岃繘鍒讹細Playwright 瑕佺湡鐨勫惎鍔?Electron銆?      - name: 瀹夎渚濊禆
+      - name: 安装依赖
         run: npm ci
 
-      - name: 瀹夎 Playwright Chromium
+      - name: 安装 Playwright Chromium
         run: npx playwright install chromium
 
-      - name: 鏋勫缓娓叉煋灞?        run: npm run build
+      - name: 构建渲染层
+        run: npm run build
 
-      - name: E2E锛圥R 鏍稿績 4 鏉★級
+      - name: E2E（PR 核心 4 条）
         if: github.event_name == 'pull_request'
         run: >
           npx playwright test
@@ -84,7 +84,7 @@ jobs:
           TEMP: 'D:\temp'
           TMP: 'D:\temp'
 
-      - name: E2E锛坮elease 鍏ㄩ噺 18 鏉★級
+      - name: E2E（release 全量）
         if: github.event_name != 'pull_request'
         run: npm run test:e2e
         env:
@@ -93,20 +93,21 @@ jobs:
           TMP: 'D:\temp'
 
   windows-package:
-    # T2-A3 鍖呭啋鐑燂細鍙湪 tag / 鎵嬪姩瑙﹀彂鏃惰窇锛孭R 涓嶇儳 NSIS 鏃堕棿銆?    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
         with:
           ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
 
-      - name: 瀹夎渚濊禆
+      - name: 安装依赖
         run: npm ci
 
-      - name: 鎵撳寘 Windows 瀹夎鍖呭苟鏍￠獙浜х墿
+      - name: 打包 Windows 安装包并校验产物
         run: npm run electron:build:win
 
-      - name: 涓婁紶瀹夎鍖?        uses: actions/upload-artifact@v7
+      - name: 上传安装包
+        uses: actions/upload-artifact@v7
         with:
           name: edu-workbench-windows
           path: release/*.exe
