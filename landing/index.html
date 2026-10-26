@@ -492,6 +492,30 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .hero .sub{font-size:16px}
   .hero-def{font-size:14px;padding:0 20px;max-width:calc(100% - 8px)}
 }
+
+/* 首屏最终排版：一行大标题、一行副题、四枚长胶囊 */
+.hero h1{font-size:min(5.9vw,64px);line-height:1.16;letter-spacing:-.06em;white-space:nowrap;margin:34px auto 0}
+.hero .sub{max-width:1100px;font-size:clamp(17px,1.7vw,20px);line-height:1.7;white-space:nowrap;margin:20px auto 0}
+.hero-def{margin-top:16px}
+.hero .cta{margin-top:26px}
+.hero-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:calc(100% - 48px);max-width:1040px;margin:34px auto 0;padding:0;border:0}
+.hero .stat{flex:1 1 200px;min-width:0;display:flex;align-items:baseline;justify-content:center;gap:7px;padding:12px 18px;border-radius:999px;background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.95);box-shadow:0 8px 22px rgba(16,88,180,.07)}
+.hero .stat b{display:inline;font-size:22px;line-height:1.1;letter-spacing:-.03em}
+.hero .stat span{display:inline;margin:0;font-size:12px;line-height:1.3;color:var(--ink3);white-space:nowrap}
+.type-line{margin:28px auto 0;width:max-content;max-width:calc(100% - 32px);padding:8px 18px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.62);font-size:14px;color:var(--ink3);box-shadow:0 6px 18px rgba(16,88,180,.05)}
+.stage{margin-top:22px}
+@media(max-width:560px){
+  .hero h1{white-space:normal;font-size:clamp(31px,7.6vw,42px);letter-spacing:-.045em}
+  .hero .sub{white-space:normal;font-size:16px}
+  .hero .stat{flex:1 1 150px}
+}
+.h1-comma{display:inline-block;margin-right:-.25em}
+
+.mobile-break{display:none}
+@media(max-width:560px){
+  .hero h1,.hero .sub{padding-left:18px;padding-right:18px}
+  .mobile-break{display:block}
+}
 </style>
 </head>
 <body>
@@ -531,10 +555,9 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
   <div class="hero-top">
     <div class="kicker reveal"><span class="dot"></span><span class="kicker-full">统一安装包 · 装时选角色 · 本机运行 · 离线可用 · v3.6.0</span><span class="kicker-short">统一安装包 · 装时选角色 · 离线可用 · v3.6.0</span></div>
-    <h1 id="hero-title" class="reveal">别让<span class="hl">表格和材料</span>，<br /><span class="g">把学生工作挤没了。</span></h1>
-    <p class="sub reveal">把档案、考勤、谈话、评议收进一台电脑，<br /><b>把时间还给学生。</b></p>
+    <h1 id="hero-title" class="reveal">别让<span class="hl">表格和材料</span><span class="h1-comma">，</span><br class="mobile-break" /><span class="g">把学生工作挤没了。</span></h1>
+    <p class="sub reveal">把档案、考勤、谈话、评议收进一台电脑，<br class="mobile-break" /><b>把时间还给学生。</b></p>
     <p class="hero-def reveal"><span class="def-row">辅导员端管多班，班干部端管单班。</span><span class="def-row"><b>数据留在本机，AI 也在本机</b>；找文件、查数据，不再翻聊天记录。</span></p>
-    <div class="type-line reveal" aria-label="AI 演示提问示例">问 AI：<span class="w" id="typeword">哪个班缺勤率最高？</span><span class="type-cursor" aria-hidden="true"></span></div>
     <div class="cta reveal">
       <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载 Windows 版</a>
       <a class="btn btn--ghost" href="#matrix">先看两个产品</a>
@@ -546,6 +569,8 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <div class="stat" role="listitem"><b data-n="0" data-suffix="">0</b><span>云端依赖 · 离线可用</span></div>
     </div>
   </div>
+
+    <div class="type-line reveal" aria-label="AI 演示提问示例">问 AI：<span class="w" id="typeword">评议材料还差谁？</span><span class="type-cursor" aria-hidden="true"></span></div>
 
   <!-- 产品模型窗口：辅导员工作台 · 全校总览 -->
   <div class="stage reveal" id="stage" aria-hidden="true">
@@ -1042,7 +1067,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   var counts = doc.querySelectorAll('.stat b')
   function countUp(el){
     if(REDUCE){ el.textContent = (+el.getAttribute('data-n')||0)+(el.getAttribute('data-suffix')||''); return }
-    var target=+el.getAttribute('data-n')||0, suf=el.getAttribute('data-suffix')||'', t0=performance.now(), dur=1500
+    var target=+el.getAttribute('data-n')||0, suf=el.getAttribute('data-suffix')||'', t0=performance.now(), dur=900
     function tick(now){ var p=Math.min((now-t0)/dur,1), e=1-Math.pow(1-p,3); el.textContent=Math.round(target*e)+suf; if(p<1) requestAnimationFrame(tick) }
     requestAnimationFrame(tick)
   }
@@ -1050,7 +1075,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   counts.forEach(function(e){ cio ? cio.observe(e) : countUp(e) })
 
   /* 打字机 */
-  var words=['哪个班缺勤率最高？','评议材料还差谁？','谁能查谁挂科最多？','写一段期末总结','查学生档案','生成谈话建议']
+  var words=['评议材料还差谁？','哪个班缺勤率最高？','谁能查谁挂科最多？','写一段期末总结','查学生档案','生成谈话建议']
   var tw=doc.getElementById('typeword'), wi=0, ci=0, del=false
   function type(){
     var word=words[wi]
