@@ -751,6 +751,24 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
 /* 入场保持清晰：不用大模糊，避免滚动时糊成一片 */
 .reveal,.hero .reveal:not(h1){filter:none!important}
+
+/* 作品标题逐字呼吸/跳跃 */
+.hero-work__title,.hero-work__roles{white-space:nowrap}
+.hero-work .char{display:inline-block;white-space:pre;transform-origin:50% 85%;animation:charJump 2.3s ease-in-out infinite;animation-delay:calc(var(--ci,0)*.07s);animation-play-state:paused;will-change:transform}
+.hero-work.in .char{animation-play-state:running}
+@keyframes charJump{0%,100%{transform:translateY(0) rotate(0)}28%{transform:translateY(-5px) rotate(-1.2deg)}52%{transform:translateY(1px) rotate(.5deg)}72%{transform:translateY(-1.5px) rotate(-.3deg)}}
+@media(max-width:600px){
+  .hero-work .char{animation-duration:2s}
+}
+@media(prefers-reduced-motion:reduce){
+  .hero-work .char{animation:none!important}
+}
+
+/* 角色名用更轻的波，标题更活 */
+.hero-work__title .char{animation-duration:2.1s}
+.hero-work__roles .char{animation-name:charJumpSoft;animation-duration:2.25s}
+@keyframes charJump{0%,100%{transform:translateY(0) rotate(0) scale(1)}28%{transform:translateY(-7px) rotate(-1.6deg) scale(1.045)}52%{transform:translateY(1px) rotate(.6deg) scale(.995)}72%{transform:translateY(-2px) rotate(-.4deg) scale(1.01)}}
+@keyframes charJumpSoft{0%,100%{transform:translateY(0)}30%{transform:translateY(-4px) rotate(-.8deg)}58%{transform:translateY(1px)}76%{transform:translateY(-1.5px)}}
 </style>
 </head>
 <body>
@@ -797,7 +815,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载 Windows 版</a>
       <a class="btn btn--ghost" href="#matrix">先看两个产品</a>
     </div>
-    <p class="hero-work reveal"><span class="hero-work__title">教育工作台</span><span class="hero-work__dash">——</span><span class="hero-work__roles">辅导员工作台 / 班干部工作台</span></p>
+    <p class="hero-work reveal" aria-label="教育工作台——辅导员工作台 / 班干部工作台"><span class="hero-work__title" aria-hidden="true">教育工作台</span><span class="hero-work__dash" aria-hidden="true">——</span><span class="hero-work__roles" aria-hidden="true">辅导员工作台 / 班干部工作台</span></p>
     <div class="hero-stats reveal" role="list" aria-label="关键数据">
       <div class="stat" role="listitem"><b data-n="33" data-suffix="+">33+</b><span>功能模块</span></div>
       <div class="stat" role="listitem"><b data-n="100" data-suffix="%">100%</b><span>数据留在本机</span></div>
@@ -1526,6 +1544,25 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   }
   window.addEventListener('scroll', function(){ if (!ticking) { ticking = true; requestAnimationFrame(fx) } }, {passive:true})
   fx()
+})();
+</script>
+
+<script>
+(function(){
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion:reduce)').matches) return
+  var els = document.querySelectorAll('.hero-work__title,.hero-work__roles')
+  var index = 0
+  els.forEach(function(el){
+    var text = el.textContent
+    el.textContent = ''
+    Array.from(text).forEach(function(ch){
+      var span = document.createElement('span')
+      span.className = 'char'
+      span.style.setProperty('--ci', index++)
+      span.textContent = ch === ' ' ? '\u00A0' : ch
+      el.appendChild(span)
+    })
+  })
 })();
 </script>
 </body>
