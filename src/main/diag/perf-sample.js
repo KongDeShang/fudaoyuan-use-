@@ -29,6 +29,7 @@ function memorySample() {
 function startPerfSampler(recordEvent, options = {}) {
   const record = typeof recordEvent === 'function' ? recordEvent : () => {}
   const intervalMs = Math.max(60 * 1000, Number(options.intervalMs) || DEFAULT_INTERVAL_MS)
+  /** @type {ReturnType<typeof setInterval>|null} */
   let timer = null
 
   function sample() {

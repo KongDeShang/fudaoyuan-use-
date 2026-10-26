@@ -18,7 +18,7 @@ const SENSITIVE_LABELS = { psych: '心理摸排', talks: '谈心谈话', discipl
  */
 export function recordSensitiveRead(studentName, domains = []) {
   const labels = (Array.isArray(domains) ? domains : [])
-    .map(d => SENSITIVE_LABELS[d] || '')
+    .map(d => SENSITIVE_LABELS[/** @type {keyof typeof SENSITIVE_LABELS} */ (d)] || '')
     .filter(Boolean)
   if (!labels.length) return
   const name = String(studentName || '').trim().slice(0, 32)
