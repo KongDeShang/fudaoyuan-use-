@@ -643,10 +643,12 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 }
 
 /* 下载按钮下方：作品名称，弱一级 */
-.hero-work{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:14px auto 0;font-size:12.5px;line-height:1.6;letter-spacing:.04em;color:var(--ink3);text-align:center}
-.hero-work span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;letter-spacing:.16em;color:var(--brand-text);font-weight:600}
-.hero-work span::after{content:"/";margin-left:8px;color:var(--line2);font-weight:400}
-@media(max-width:600px){.hero-work{font-size:11.5px;margin-top:12px;padding:0 18px}.hero-work span{font-size:9.5px}}
+.hero-work{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0;margin:16px auto 0;font-size:clamp(18px,1.45vw,22px);line-height:1.5;letter-spacing:.01em;color:var(--ink2);text-align:center;text-wrap:balance}
+.hero-work__title{color:var(--ink);font-weight:800;letter-spacing:-.02em}
+.hero-work__dash{margin:0 .28em;color:var(--line2);font-weight:400}
+.hero-work__roles{color:var(--brand-text);font-weight:600;font-size:.88em;letter-spacing:.02em}
+@media(max-width:700px){.hero-work{font-size:17px;margin-top:14px;padding:0 18px;line-height:1.55}}
+@media(max-width:600px){.hero-work{font-size:16px;flex-direction:column;gap:2px}.hero-work__dash{display:none}.hero-work__roles{font-size:.9em}}
 </style>
 </head>
 <body>
@@ -693,7 +695,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载 Windows 版</a>
       <a class="btn btn--ghost" href="#matrix">先看两个产品</a>
     </div>
-    <p class="hero-work reveal"><span>作品名称</span>学生工作双端智能工作台</p>
+    <p class="hero-work reveal"><span class="hero-work__title">教育工作台</span><span class="hero-work__dash">——</span><span class="hero-work__roles">辅导员工作台 / 班干部工作台</span></p>
     <div class="hero-stats reveal" role="list" aria-label="关键数据">
       <div class="stat" role="listitem"><b data-n="33" data-suffix="+">33+</b><span>功能模块</span></div>
       <div class="stat" role="listitem"><b data-n="100" data-suffix="%">100%</b><span>数据留在本机</span></div>
