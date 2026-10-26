@@ -137,7 +137,7 @@ edu-workbench/
 
 ## 功能模块
 
-<!-- module-count: 32 -->
+<!-- module-count: 33 -->
 <!-- domain-count: 37 -->
 
 32 个可见页面（36 个域，4 个隐藏入口：本地模型、数据体检、使用指南、批量导入），按侧栏分组（与 `src/renderer/src/domains/` 下的域一一对应）；其中「设置」不占侧栏一行，从侧栏底部齿轮进入：
