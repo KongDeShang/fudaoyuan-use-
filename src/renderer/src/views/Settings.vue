@@ -85,6 +85,7 @@ import { formatBytes } from '../utils/formatBytes'
 // 演示模式脱敏（第 6 期）：开关的判据只有 demoModeOn 一处，导出点也读它
 import { demoModeOn } from '../utils/demoMask'
 import { cadreWorkspaceClassName } from '../utils/workspaceContext'
+import { useCadreWorkspace } from '../apps/cadre/cadreWorkspace'
 import { getRuntimeErrors } from '../utils/rendererErrors'
 import { useRoute, useRouter } from 'vue-router'
 import PageHeader from '../components/common/PageHeader.vue'
@@ -129,6 +130,7 @@ import {
 
 const store = useAppStore()
 const isCadreEdition = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+const cadreWorkspace = useCadreWorkspace(store)
 const cadreClassName = computed(() => cadreWorkspaceClassName(store.settings))
 const route = useRoute()
 const router = useRouter()
@@ -1502,6 +1504,10 @@ const aboutPaneCtx = reactive({
 const profilePaneCtx = reactive({
   isCadre: isCadreEdition,
   cadreClassName,
+  cadreProfile: computed(() => cadreWorkspace.workspace.value?.profile || { name: '', studentNo: '', position: '' }),
+  setCadreProfile: (/** @type {any} */ profile) => cadreWorkspace.setProfile(profile),
+  cadreIsMonitor: computed(() => cadreWorkspace.workspace.value?.isMonitor === true),
+  setCadreMonitor: (/** @type {boolean} */ on) => cadreWorkspace.setMonitor(on),
   settingsForm,
   profileFormOpen,
   toggleProfileForm,

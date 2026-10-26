@@ -5,7 +5,7 @@
  * ================================================== */
 
 <template>
-  <el-card v-if="section !== 'lock'" id="sec-profile" shadow="never" class="settings-card profile-card">
+  <el-card v-if="section !== 'lock' && !isCadre" id="sec-profile" shadow="never" class="settings-card profile-card">
     <SettingsRow
       label="个人资料"
       :description="profileMeta"
@@ -47,6 +47,56 @@
               {{ classesText || '还没有登记班级' }}
               <el-button link type="primary" size="small" @click="focusClassCard">去班级概览 ▸</el-button>
             </span>
+          </el-form-item>
+        </el-form>
+      </el-collapse-item>
+    </el-collapse>
+  </el-card>
+  <!-- 班干部端：个人资料只有姓名/学号/班级职务/班长主节点，与工作区同一份事实源 -->
+  <el-card v-if="section !== 'lock' && isCadre" id="sec-profile" shadow="never" class="settings-card profile-card">
+    <SettingsRow
+      label="个人资料"
+      description="本机身份会随班内同步一起标记到数据来源，班长是冲突裁定的权威节点。"
+      :value="cadreProfile.name || '未填写姓名'"
+      :action-label="profileFormOpen.includes('form') ? '收起' : '编辑'"
+      :expanded="profileFormOpen.includes('form')"
+      action-aria-label="编辑个人资料"
+      @action="toggleProfileForm"
+    />
+    <el-collapse v-model="profileFormOpen" class="profile-collapse">
+      <el-collapse-item name="form">
+        <el-form label-width="76px" size="default" class="settings-form">
+          <el-form-item label="姓名">
+            <el-input
+              :model-value="cadreProfile.name"
+              placeholder="你的姓名"
+              @update:model-value="v => setCadreProfile({ ...cadreProfile, name: v })"
+            />
+          </el-form-item>
+          <el-form-item label="学号">
+            <el-input
+              :model-value="cadreProfile.studentNo"
+              placeholder="你的学号"
+              @update:model-value="v => setCadreProfile({ ...cadreProfile, studentNo: v })"
+            />
+          </el-form-item>
+          <el-form-item label="班级职务">
+            <el-select
+              :model-value="cadreProfile.position"
+              placeholder="选择职务"
+              style="width: 100%"
+              @update:model-value="v => setCadreProfile({ ...cadreProfile, position: v })"
+            >
+              <el-option v-for="p in CADRE_POSITIONS" :key="p" :label="p" :value="p" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="班长主节点">
+            <el-switch
+              :model-value="cadreIsMonitor"
+              active-text="本机是班长"
+              @update:model-value="setCadreMonitor"
+            />
+            <div class="form-tip">班长是班内同步的权威节点，一个班只应有一台班长节点。</div>
           </el-form-item>
         </el-form>
       </el-collapse-item>
@@ -314,6 +364,7 @@ import { ref, computed, nextTick, onBeforeUnmount, onMounted, toRefs } from 'vue
 import { useRoute, useRouter } from 'vue-router'
 import { SCHOOL_DEPARTMENTS } from '../../utils/constants/school'
 import { GRADES } from '../../utils/constants/dict'
+import { CADRE_POSITIONS } from '../../utils/constants/status'
 import SettingsRow from './SettingsRow.vue'
 
 const props = defineProps({
@@ -324,6 +375,10 @@ const props = defineProps({
 const {
   isCadre,
   cadreClassName,
+  cadreProfile,
+  setCadreProfile,
+  cadreIsMonitor,
+  setCadreMonitor,
   settingsForm,
   profileFormOpen,
   toggleProfileForm,
