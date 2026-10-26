@@ -226,6 +226,7 @@ import { refreshNetState, startNetWatch, netEnabled, ensureNet } from './utils/n
 import { FAIL_ALERT_STREAK, failAdvice } from './utils/feeds/runCheck'
 import { snapshotAlertTrend } from './utils/alertTrend'
 import { initPhotos, migratePhotoAssets } from './utils/photoStore'
+import { runAutomatedHealth } from './utils/dataHealthAutomation'
 import { toDateStr } from './utils/dates'
 import { KEEP_ALIVE_VIEWS } from './utils/keepAliveBudget'
 import { planStudentIdBackfill } from './utils/studentDataHealth'
@@ -585,6 +586,19 @@ onMounted(async () => {
     const pr = migratePhotoAssets(store)
     if (pr && pr.ok === false) ElMessage.warning(pr.error || '照片整理失败，照片仍留在档案里')
   } catch (_) { /* 迁移失败不阻塞启动；写不进去的情况已由上面那条提示覆盖 */ }
+  // B1-1：启动自动体检（防抖，别和启动其它动作抢 CPU）；只在**新增**高优先级问题时提示。
+  // 签名记在 localStorage（UI 状态），首次只记基线、不打扰。
+  setTimeout(() => {
+    try {
+      const health = runAutomatedHealth(
+        store,
+        typeof localStorage !== 'undefined' ? localStorage : null
+      )
+      if (health.notify) {
+        ElMessage.info(`数据体检发现 ${health.summary.high} 类高优先级问题，可在「设置-数据质量」查看和处理`)
+      }
+    } catch (_) { /* 体检失败不阻塞启动 */ }
+  }, 1200)
   // 旧数据检测（批次六 · 8b）：必须在 initStore **之后**、且不 await 它的结果 ——
   // 它要判的就是"装载完的库里有没有东西"。库里有数据时它什么都不做（连扫描都不发）。
   recoveryPrompt.value?.check()

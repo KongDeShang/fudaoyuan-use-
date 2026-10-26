@@ -122,6 +122,7 @@
   "src/renderer/src/utils/constants/duties.js",
   "src/renderer/src/utils/constants/school.js",
   "src/renderer/src/utils/constants/status.js",
+  "src/renderer/src/utils/dataHealthAutomation.js",
   "src/renderer/src/utils/demoState.js",
   "src/renderer/src/utils/demoWorkspaceFlow.js",
   "src/renderer/src/utils/diagnosticsExport.js",
