@@ -2221,11 +2221,11 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   var tw=doc.getElementById('typeword'), wi=0, ci=0, del=false
   function type(){
     var word=words[wi]
-    if(!del){ ci++; if(ci===word.length+1){ del=true; return setTimeout(type,1600) } }
+    if(!del){ ci++; if(ci===word.length+1){ del=true; return setTimeout(type,1100) } }
     else { ci--; if(ci===0){ del=false; wi=(wi+1)%words.length } }
-    tw.textContent=word.slice(0,ci); setTimeout(type, del?40:95)
+    tw.textContent=word.slice(0,ci); setTimeout(type, del?26:55)
   }
-  if(tw){ if(REDUCE){ tw.textContent=words[0] } else { setTimeout(type,2600) } }
+  if(tw){ if(REDUCE){ tw.textContent=words[0] } else { setTimeout(type,1000) } }
 
   /* 辉光跟随 */
   var glow=doc.getElementById('glow')
@@ -2292,8 +2292,8 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       var j=0
       var ti=setInterval(function(){
         j++; inp.textContent=text.slice(0,j)
-        if(j>=text.length){ clearInterval(ti); setTimeout(done, 420) }
-      }, 55)
+        if(j>=text.length){ clearInterval(ti); setTimeout(done, 240) }
+      }, 30)
     }
     function cycle(){
       if(ai) ai.textContent=''; var cur=QA[qi%QA.length]; qi++
@@ -2303,11 +2303,11 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
         var k=0
         var it=setInterval(function(){
           k++; if(ai) ai.textContent=cur[1].slice(0,k)
-          if(k>=cur[1].length){ clearInterval(it); setTimeout(function(){ cycle() }, 4200) }
-        }, 30)
+          if(k>=cur[1].length){ clearInterval(it); setTimeout(function(){ cycle() }, 2600) }
+        }, 17)
       })
     }
-    setTimeout(cycle, 1800)
+    setTimeout(cycle, 900)
   }
 
   /* 磁性按钮 */
