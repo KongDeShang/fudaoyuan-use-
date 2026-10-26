@@ -676,6 +676,37 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 }
 @keyframes painCardIn{from{opacity:0}to{opacity:1}}
 @keyframes chipFloat{50%{translate:0 -6px}}
+
+/* ===== 更强的滚动编排：大幅位移、缩放与模糊 ===== */
+.reveal{opacity:0;transform:translate3d(var(--rx,0),var(--ry,54px),0) scale(var(--sc,1));filter:blur(8px);transition:opacity .9s cubic-bezier(.2,.7,.3,1),transform .95s cubic-bezier(.2,.7,.3,1),filter .9s cubic-bezier(.2,.7,.3,1);will-change:opacity,transform,filter}
+.reveal.in{opacity:1;transform:none;filter:none}
+.hero h1.reveal{--ry:64px;filter:none}
+.hero .reveal:not(h1){transform:translate3d(0,46px,0) scale(.985);filter:blur(9px)}
+.hero .reveal.in{transform:none;filter:none}
+#pain .s-head.reveal{--ry:70px;--sc:.98}
+#pain .pain-collage.reveal{--ry:120px;--sc:.92}
+#matrix .s-head.reveal{--ry:60px}
+#matrix .mcard.reveal:nth-child(1){--rx:-86px;--ry:24px;--sc:.96}
+#matrix .mcard.reveal:nth-child(2){--rx:86px;--ry:24px;--sc:.96}
+#matrix .mtx-wrap.reveal{--ry:92px;--sc:.95}
+#features .s-head.reveal{--ry:60px}
+#features .card.reveal:nth-child(odd){--rx:-34px;--ry:92px;--sc:.94}
+#features .card.reveal:nth-child(even){--rx:34px;--ry:92px;--sc:.94}
+#ai .pstep.reveal{--ry:82px;--sc:.96}
+#ai .model.reveal{--ry:74px;--sc:.95}
+#whylocal .why-card.reveal{--ry:86px;--sc:.96}
+#scenarios .scene.reveal{--rx:-54px;--ry:30px}
+#scenarios .scene.reveal:nth-child(even){--rx:54px}
+#team .rm-card.reveal{--ry:86px;--sc:.95}
+#tiers .tier.reveal{--ry:104px;--sc:.94}
+#tiers .tier.reveal:nth-child(2){--ry:124px;--sc:.92}
+#activate .step.reveal{--ry:84px;--sc:.96}
+#versions .ver-card.reveal{--ry:74px;--sc:.96}
+.cta-card.reveal{--ry:112px;--sc:.93}
+@media(prefers-reduced-motion:reduce){
+  .reveal,.hero .reveal:not(h1){opacity:1!important;transform:none!important;filter:none!important;transition:none!important}
+  .pain-card{opacity:1!important;animation:none!important}
+}
 </style>
 </head>
 <body>
