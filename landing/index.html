@@ -2222,7 +2222,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <a class="navlink" href="#ai">AI</a>
       <a class="navlink" href="#whylocal">为什么本机</a>
       <a class="navlink" href="#tiers">档位</a>
-      <a class="navlink" href="#versions">版本</a>
       <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（安装时选择角色）">免费下载</a>
     </nav>
   </div>
@@ -2767,31 +2766,8 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   <p>基础版永久免费，33 个模块全开。<b>数据不出本机，AI 只写提案。</b><br />一个安装包装两个平台，装时选角色；首装享 30 天标准版全功能试用。</p>
   <div class="cta-actions">
     <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载统一安装包</a>
-    <a class="btn" href="#versions">查看版本与更新</a>
-  </div>
+      </div>
 </div></div></section>
-
-<!-- 版本与更新 -->
-<section id="versions" aria-labelledby="versions-title"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">VERSION &amp; UPDATES</div>
-    <h2 id="versions-title">版本与更新</h2>
-    <p>当前版本 v4.0.0。统一安装包，安装时选角色；装后数据目录与更新源各自独立。</p>
-  </div>
-  <div class="ver-list rv">
-    <div class="ver-row ver-row--now reveal">
-      <div class="vr-head"><span class="badge-now">当前</span><h3>统一安装包</h3><small>v4.0.0</small></div>
-      <div class="vr-body"><p>一个安装包，安装时选「辅导员工作平台」或「班干部工作平台」；装后即单一产品，各自独立数据目录与更新源。</p><span class="ver-src">安装时选择角色 · 安装包同时包含两端</span></div>
-      <a class="vr-link" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener" aria-label="下载统一安装包（打开 GitHub Release 页，新窗口打开）">下载统一安装包 ↗</a>
-    </div>
-    <div class="ver-row reveal" style="--d:.08s">
-      <div class="vr-head"><span class="ver-v">v4.0.0</span><h3>班干部工作平台</h3></div>
-      <div class="vr-body"><p>单班工作区。应用内「检查更新」指向班干部端 Release，更新只作用于本端数据目录。</p><span class="ver-src">github.com/KongDeShang/fudaoyuan-cadre-releases</span></div>
-      <a class="vr-link" href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" target="_blank" rel="noopener" aria-label="查看班干部工作平台 Release 页（新窗口打开）">查看 Release ↗</a>
-    </div>
-  </div>
-  <p class="ver-note reveal">更新不串数据：各端数据目录互不读写，旧数据始终可读；班干部端更新源见上方。如下载缓慢，请优化网络环境或使用镜像加速。</p>
-</div></section>
 
 </main>
 
@@ -2813,7 +2789,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">统一安装包下载</a>
       <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">辅导员端更新源</a>
       <a href="https://github.com/KongDeShang/fudaoyuan-cadre-releases/releases/latest" target="_blank" rel="noopener">班干部端更新源</a>
-      <a href="#versions">版本与更新</a>
     </div>
     <div class="foot-links">
       <b>联系开发者</b>
@@ -2842,7 +2817,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     var h = doc.documentElement, sc = h.scrollTop/(h.scrollHeight-h.clientHeight)||0
     bar.style.width = (sc*100)+'%'
     nav.classList.toggle('scrolled', h.scrollTop > 30)
-    var ids = ['pain','matrix','scenarios','team','ai','whylocal','tiers','activate','versions'], cur=''
+    var ids = ['pain','matrix','scenarios','team','ai','whylocal','tiers','activate'], cur=''
     for (var i=0;i<ids.length;i++){ var el=doc.getElementById(ids[i]); if(el && el.getBoundingClientRect().top <= h.clientHeight*0.4) cur=ids[i] }
     doc.querySelectorAll('.navlink').forEach(function(a){
       a.classList.toggle('active', a.getAttribute('href')==='#'+cur)
