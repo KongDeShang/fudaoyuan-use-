@@ -451,6 +451,31 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .cta-card{padding:40px 22px}
   .now-note{flex-direction:column;gap:8px}
 }
+
+/* ===== 原版视觉的克制打磨：只调节奏与细节 ===== */
+.hero{padding-top:108px;padding-bottom:56px}
+.hero h1{margin-top:24px}
+.hero .sub{margin-top:18px}
+.hero-def{margin-top:12px}
+.type-line{margin-top:16px}
+.hero .cta{margin-top:28px}
+.hero-stats{margin-top:30px}
+.stage{margin-top:34px}
+.hero .stat{min-width:140px;padding:14px 18px}
+.hero .stat b{font-variant-numeric:tabular-nums}
+.s-head h2{text-wrap:balance}
+.card p,.why-card p,.pstep p,.pain-quotes span{text-wrap:pretty}
+.kicker-short{display:none}
+@media(max-width:680px){
+  .win-body{grid-template-columns:1fr}
+  .win-side{display:none}
+  .stage{max-width:600px;margin-left:auto;margin-right:auto}
+}
+@media(max-width:600px){
+  .kicker-full{display:none}
+  .kicker-short{display:inline}
+  .hero .kicker{font-size:10px;letter-spacing:.02em;padding:6px 10px;white-space:nowrap}
+}
 </style>
 </head>
 <body>
@@ -489,7 +514,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   </div>
 
   <div class="hero-top">
-    <div class="kicker reveal"><span class="dot"></span>统一安装包 · 装时选角色 · 本机运行 · 离线可用 · v3.6.0</div>
+    <div class="kicker reveal"><span class="dot"></span><span class="kicker-full">统一安装包 · 装时选角色 · 本机运行 · 离线可用 · v3.6.0</span><span class="kicker-short">统一安装包 · 装时选角色 · 离线可用 · v3.6.0</span></div>
     <h1 id="hero-title" class="reveal">别让表格和材料，<br /><span class="g">把学生工作挤没了。</span></h1>
     <p class="sub reveal">把档案、考勤、谈话、评议收进一台电脑，<br />把时间还给学生。</p>
     <p class="hero-def reveal"><span>辅导员端管多班，班干部端管单班。</span><span>数据留在本机，AI 也在本机；</span><span>找文件，查数据，不再翻聊天记录。</span></p>
