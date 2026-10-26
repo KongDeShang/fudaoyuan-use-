@@ -17,6 +17,10 @@ function deps(overrides = {}) {
       conflicts: []
     }),
     operationsSince: cursors => [{ operationId: 'op-x', sequence: Number(cursors['dev-a'] || 0) + 1 }],
+    listAttachments: async () => [{ sha256: 'a'.repeat(64), name: '证书.jpg' }],
+    readAttachment: async sha256 => (sha256 === 'a'.repeat(64)
+      ? { ok: true, sha256, name: '证书.jpg', data: 'abc' }
+      : { ok: false, reason: '附件不存在' }),
     ...overrides
   }
 }
@@ -84,5 +88,29 @@ describe('局域网 HTTP 传输路由（ADR-011）', () => {
 
   it('未知端点 404', async () => {
     expect((await routeRequest(deps(), { method: 'POST', url: '/nope' })).status).toBe(404)
+  })
+
+  it('attachments/list：鉴权后返回清单；attachments/get 按 sha256 取字节', async () => {
+    const list = await routeRequest(deps(), {
+      method: 'POST', url: '/attachments/list', body: { deviceId: 'dev-a', classId: 'cls_1', token: 'good' }
+    })
+    expect(list.status).toBe(200)
+    expect(list.body.manifest).toHaveLength(1)
+
+    const get = await routeRequest(deps(), {
+      method: 'POST', url: '/attachments/get', body: { deviceId: 'dev-a', classId: 'cls_1', token: 'good', sha256: 'a'.repeat(64) }
+    })
+    expect(get.status).toBe(200)
+    expect(get.body).toMatchObject({ ok: true, name: '证书.jpg', data: 'abc' })
+
+    const miss = await routeRequest(deps(), {
+      method: 'POST', url: '/attachments/get', body: { deviceId: 'dev-a', classId: 'cls_1', token: 'good', sha256: 'b'.repeat(64) }
+    })
+    expect(miss.status).toBe(404)
+
+    const denied = await routeRequest(deps(), {
+      method: 'POST', url: '/attachments/list', body: { deviceId: 'dev-a', classId: 'cls_1', token: 'bad' }
+    })
+    expect(denied.status).toBe(401)
   })
 })

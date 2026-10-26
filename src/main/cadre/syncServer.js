@@ -30,7 +30,9 @@ function text(v) {
  *   pair: (body:any)=> Promise<any>|any,
  *   authorize: (body:any)=> Promise<any>|any,
  *   applyOperations: (operations:any[], sourceDeviceId:string)=> Promise<any>|any,
- *   operationsSince: (cursors:Record<string, number>)=> Promise<any>|any
+ *   operationsSince: (cursors:Record<string, number>)=> Promise<any>|any,
+ *   listAttachments: ()=> Promise<any>|any,
+ *   readAttachment: (sha256:string)=> Promise<any>|any
  * }} deps
  * @param {{method?:string, url?:string, body?:any}} req
  * @returns {Promise<{status:number, body:any}>}
@@ -81,6 +83,23 @@ async function routeRequest(deps, req) {
     const cursors = body.cursors && typeof body.cursors === 'object' ? body.cursors : {}
     const operations = await deps.operationsSince(cursors)
     return { status: 200, body: { ok: true, operations } }
+  }
+
+  if (method === 'POST' && pathname === '/attachments/list') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    const manifest = await deps.listAttachments()
+    return { status: 200, body: { ok: true, manifest } }
+  }
+
+  if (method === 'POST' && pathname === '/attachments/get') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    const item = await deps.readAttachment(text(body.sha256))
+    if (!item || item.ok !== true) {
+      return { status: 404, body: { ok: false, reason: (item && item.reason) || '附件不存在' } }
+    }
+    return { status: 200, body: item }
   }
 
   return { status: 404, body: { ok: false, reason: '未知端点' } }

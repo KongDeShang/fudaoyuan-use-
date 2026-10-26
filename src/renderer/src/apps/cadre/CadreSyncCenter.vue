@@ -67,11 +67,15 @@ import {
   applyIncomingOperations, buildConflictResolution, buildWireOperations,
   detectLocalConflicts, maxSequenceByDevice
 } from './cadreSync'
+import { manifestOf, missingSha256s } from './syncAttachments'
 import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
   cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncResolveConflict,
-  cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus, cadreSyncApplyResult, onCadreSyncIncoming
+  cadreSyncSetOutbox, cadreSyncSetAttachments, cadreSyncListAttachments, cadreSyncGetAttachment,
+  cadreSyncStart, cadreSyncStatus, cadreSyncApplyResult, onCadreSyncIncoming
 } from '../../utils/cadreSyncBridge'
+import { addAttachmentFile } from '../../utils/ebridge'
+import { uid } from '../../utils/dates'
 import CadreSyncDiff from './CadreSyncDiff.vue'
 import CadreConflictResolver from './CadreConflictResolver.vue'
 import CadreHandoffCenter from './CadreHandoffCenter.vue'
@@ -197,6 +201,57 @@ async function joinPeer() {
   }
 }
 
+function b64ToBytes(b64) {
+  const bin = atob(String(b64 || ''))
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i)
+  return bytes
+}
+
+/** 附件按 SHA256 去重拉取：本地没有的才向对端取，已有一律不重传。 */
+async function syncAttachments(target) {
+  const local = Array.isArray(store.attachments) ? store.attachments : []
+  await cadreSyncSetAttachments(manifestOf(local))
+  const listed = await cadreSyncListAttachments({ host: target.host, port: target.port, peerDeviceId: target.deviceId })
+  const remoteManifest = (listed.ok && listed.body && Array.isArray(listed.body.manifest)) ? listed.body.manifest : []
+  if (!remoteManifest.length) return 0
+  let fetched = 0
+  for (const sha of missingSha256s(local, remoteManifest)) {
+    const got = await cadreSyncGetAttachment({
+      host: target.host, port: target.port, peerDeviceId: target.deviceId, sha256: sha
+    })
+    if (!got.ok || !got.body || got.body.ok !== true || !got.body.data) continue
+    const saved = await addAttachmentFile({
+      ownerType: got.body.ownerType,
+      ownerId: got.body.ownerId,
+      name: got.body.name,
+      buffer: b64ToBytes(got.body.data)
+    })
+    if (!saved || saved.ok !== true) continue
+    const meta = {
+      id: uid('att'),
+      ownerType: String(got.body.ownerType || ''),
+      ownerId: String(got.body.ownerId || ''),
+      category: String(got.body.category || 'other'),
+      name: String(got.body.name || ''),
+      storedName: String(saved.storedName || ''),
+      ext: String(saved.ext || ''),
+      bytes: Number(got.body.bytes) || 0,
+      sha256: sha,
+      caption: '',
+      sensitive: got.body.sensitive === true,
+      sort: local.length + 1,
+      addedAt: new Date().toISOString(),
+      addedBy: 'sync',
+      deletedAt: null
+    }
+    store.attachments.push(meta)
+    fetched += 1
+  }
+  if (fetched) store.markDirty('attachments')
+  return fetched
+}
+
 async function syncNow(peer) {
   syncing.value = true
   try {
@@ -227,7 +282,8 @@ async function syncNow(peer) {
     })
     if (pushed.ok && Array.isArray(pushed.body?.ack)) {
       store.mutations?.markOutboxSynced?.(pushed.body.ack)
-      lastResult.value = `同步完成：接收 ${(pulled.body?.operations || []).length} 条，送达 ${pushed.body.ack.length} 条`
+      const attFetched = await syncAttachments(target)
+      lastResult.value = `同步完成：接收 ${(pulled.body?.operations || []).length} 条，送达 ${pushed.body.ack.length} 条，附件 ${attFetched} 个`
     } else {
       lastResult.value = pushed.reason || pushed.body?.reason || '同步未完成'
     }

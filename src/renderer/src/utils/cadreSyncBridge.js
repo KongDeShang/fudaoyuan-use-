@@ -66,6 +66,24 @@ export async function cadreSyncSetOutbox(operations) {
   return await api().setOutbox({ operations })
 }
 
+/** @param {any[]} manifest */
+export async function cadreSyncSetAttachments(manifest) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().setAttachments({ manifest })
+}
+
+/** @param {any} payload */
+export async function cadreSyncListAttachments(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().listAttachments(payload)
+}
+
+/** @param {any} payload */
+export async function cadreSyncGetAttachment(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().getAttachment(payload)
+}
+
 /** @param {{remoteDeviceId:string, sequence:number}} payload */
 export async function cadreSyncAdvanceCursor(payload) {
   if (!api()) return { ok: false, reason: 'no-electron' }

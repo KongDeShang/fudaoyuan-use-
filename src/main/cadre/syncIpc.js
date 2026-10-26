@@ -6,7 +6,8 @@
 // @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
 
 const { createSyncRuntime } = require('./syncRuntime')
-const { pairWith, pullFrom, pushTo } = require('./syncClient')
+const { pairWith, pullFrom, pushTo, listAttachments, getAttachment } = require('./syncClient')
+const { createSyncAttachmentStore } = require('./syncAttachmentStore')
 const dgram = require('dgram')
 const { createDiscovery, DEFAULT_PORT } = require('./syncDiscovery')
 
@@ -33,6 +34,8 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
   const pendingApplies = new Map()
   /** 本机 wire 操作缓存：供 `/pull` 服务增量（渲染层 set-outbox 时刷新） */
   let outboxCache = /** @type {any[]} */ ([])
+  /** 本机附件清单 + 按 sha256 读文件：供 `/attachments/*` 服务 */
+  const attachmentStore = createSyncAttachmentStore({ dir: userDataDir })
 
   /** @param {any[]} operations @param {string} sourceDeviceId */
   function applyViaRenderer(operations, sourceDeviceId) {
@@ -59,7 +62,8 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
     deviceId: '',
     applyOperations: (operations, sourceDeviceId) => applyViaRenderer(operations, sourceDeviceId),
     operationsSince: async (cursors) => outboxCache.filter(op =>
-      Number(op && op.sequence) > Number((cursors && cursors[op.deviceId]) || 0))
+      Number(op && op.sequence) > Number((cursors && cursors[op.deviceId]) || 0)),
+    attachments: attachmentStore
   })
 
   /** @param {string} host @param {number} port */
@@ -174,6 +178,44 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
     assertTrusted(event)
     outboxCache = Array.isArray((payload && payload.operations)) ? payload.operations : []
     return { ok: true, count: outboxCache.length }
+  })
+
+  ipcMain.handle('cadre-sync:set-attachments', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    return attachmentStore.setManifest((payload && payload.manifest) || [])
+  })
+
+  ipcMain.handle('cadre-sync:list-attachments', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peer = peerAuth(host, port)
+    const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
+    if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
+    return await listAttachments({
+      host,
+      port,
+      payload: { deviceId: peer.deviceId, classId: peer.classId, token: session.token }
+    })
+  })
+
+  ipcMain.handle('cadre-sync:get-attachment', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peer = peerAuth(host, port)
+    const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
+    if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
+    return await getAttachment({
+      host,
+      port,
+      payload: {
+        deviceId: peer.deviceId,
+        classId: peer.classId,
+        token: session.token,
+        sha256: String((payload && payload.sha256) || '')
+      }
+    })
   })
 
   ipcMain.handle('cadre-sync:advance-cursor', (/** @type {any} */ event, /** @type {any} */ payload) => {

@@ -29,7 +29,8 @@ function text(v) {
  *   now?: ()=>string,
  *   http?: any,
  *   applyOperations?: (operations:any[], sourceDeviceId:string)=> Promise<any>,
- *   operationsSince?: (cursors:Record<string, number>)=> Promise<any[]>
+ *   operationsSince?: (cursors:Record<string, number>)=> Promise<any[]>,
+ *   attachments?: { list: ()=> Promise<any[]>|any[], read: (sha256:string)=> Promise<any>|any }
  * }} options
  */
 function createSyncRuntime(options) {
@@ -70,6 +71,10 @@ function createSyncRuntime(options) {
 
   const applyOperations = options.applyOperations || fallbackApply
   const operationsSince = options.operationsSince || fallbackSince
+  const attachments = options.attachments || {
+    list: async () => [],
+    read: async () => ({ ok: false, reason: '无附件服务' })
+  }
 
   /** @param {{classId:string, name:string, isMonitor:boolean}} input */
   function init({ classId, name, isMonitor }) {
@@ -172,7 +177,9 @@ function createSyncRuntime(options) {
       pair,
       authorize: auth,
       applyOperations: applyAndAck,
-      operationsSince
+      operationsSince,
+      listAttachments: attachments.list,
+      readAttachment: attachments.read
     }
   }
 

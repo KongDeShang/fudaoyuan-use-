@@ -83,4 +83,16 @@ function pullFrom(options) {
   return requestJson({ ...options, pathname: '/pull' })
 }
 
-module.exports = { requestJson, pairWith, pushTo, pullFrom }
+/** 拉对端的附件清单（按 sha256 去重后的元数据）。 */
+/** @param {any} options */
+function listAttachments(options) {
+  return requestJson({ ...options, pathname: '/attachments/list' })
+}
+
+/** 按 sha256 取单个附件字节（base64）。 */
+/** @param {any} options */
+function getAttachment(options) {
+  return requestJson({ ...options, pathname: '/attachments/get' })
+}
+
+module.exports = { requestJson, pairWith, pushTo, pullFrom, listAttachments, getAttachment }
