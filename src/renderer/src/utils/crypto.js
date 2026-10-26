@@ -231,3 +231,9 @@ export async function decryptBackup(envelope, password) {
   }
   return payload
 }
+
+/**
+ * 供静态加密（utils/staticCrypto.js）复用的底层原语 —— 避免 PBKDF2/AES-GCM
+ * 与 base64 约定在两处漂移。这里只暴露"无业务含义"的工具函数，不改备份语义。
+ */
+export { randomBytes, toBase64, fromBase64, deriveKey }

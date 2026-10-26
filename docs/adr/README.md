@@ -35,3 +35,4 @@ ADR 记录“我们为什么这样做”，而不是“代码怎么写”。一�
 | 0010 | [单安装包 + 安装时选角色](0010-single-installer-role-selection.md) | 已接受 | NSIS 角色页 + 运行时身份 + 双更新源 |
 | 0011 | [局域网增量同步协议](0011-lan-incremental-sync.md) | 已接受 | 传操作不传库 + 班长权威 |
 | 0012 | [数据存储维持 IndexedDB（十万级基准）](0012-data-store-100k-benchmark.md) | 已接受 | 10 万条无拐点，不迁 SQLite |
+| 0013 | [敏感集合本地静态加密](0013-static-encryption-at-rest.md) | 已接受 | 口令派生 DEK/KEK，持久化层收口 |
