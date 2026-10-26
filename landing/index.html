@@ -1010,6 +1010,21 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .team-head h2{font-size:28px}
   .team-note{width:auto;border-radius:14px;text-align:left}
 }
+
+/* 班委版协同：故事线 + 大字主张 */
+.team-head{grid-template-columns:minmax(0,1fr) minmax(260px,300px);gap:38px;align-items:end}
+.team-live{padding:18px;background:linear-gradient(150deg,rgba(255,255,255,.84),rgba(236,247,255,.7));border-color:rgba(22,119,255,.16);box-shadow:0 16px 38px rgba(16,88,180,.08)}
+.team-live__quote{display:block;margin-top:9px;font-size:20px;line-height:1.45;letter-spacing:-.035em;font-weight:900;color:var(--ink)}
+.team-live__quote em{font-style:normal;background:linear-gradient(100deg,#0752c7,#1677ff 55%,#0fb8e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.team-live small{display:block;margin-top:7px}
+.team-route{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;max-width:1040px;margin:0 auto 20px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;letter-spacing:.08em;color:var(--ink3)}
+.team-route span{padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.6);border:1px solid rgba(22,119,255,.12)}
+.team-route i{font-style:normal;color:var(--line2);font-size:13px}
+@media(max-width:860px){.team-head{grid-template-columns:1fr}.team-live{width:100%}}
+@media(max-width:600px){.team-route{font-size:9px;gap:5px}.team-live__quote{font-size:19px}}
+
+.team-head .s-eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.12em;color:var(--brand-text)}
+.team-head .s-eyebrow span{font-size:9px;letter-spacing:.14em;color:var(--ink3);margin-left:8px;font-weight:600}
 </style>
 </head>
 <body>
@@ -1301,16 +1316,18 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 <section id="team" aria-labelledby="team-title" style="background:linear-gradient(180deg,rgba(22,119,255,.05),transparent)"><div class="wrap">
   <div class="team-head reveal">
     <div class="team-head__copy">
-      <div class="s-eyebrow">TEAM &amp; LAN SYNC</div>
+      <div class="s-eyebrow">班委版协同 <span>TEAM &amp; LAN SYNC</span></div>
       <h2 id="team-title">一个班，几个人，<span class="g2">各记一块。</span></h2>
-      <p>班长、团支书、学委各管自己那块，在各自电脑上记；同一个 Wi-Fi 下按操作增量同步，不用来回发文件。</p>
+      <p>不是把账号借来借去。班长、团支书、学委各管一块，各自电脑上记；同一个 Wi-Fi 下只同步改动，改重了人来定。</p>
     </div>
     <div class="team-live" aria-hidden="true">
-      <span class="team-live__eyebrow"><i></i>同一个班 · 同一个局域网</span>
+      <span class="team-live__eyebrow"><i></i>同一个班 · 各自电脑</span>
+      <strong class="team-live__quote">各记各的，<em>也能合到一本账。</em></strong>
       <div class="team-roles"><span>班长</span><span>团支书</span><span>学委</span></div>
-      <small>各自电脑 · 按操作增量同步</small>
+      <small>不共用一个账号 · 按操作增量同步</small>
     </div>
   </div>
+  <div class="team-route" aria-hidden="true"><span>分工</span><i>→</i><span>增量同步</span><i>→</i><span>冲突确认</span><i>→</i><span>.ewclass 交接</span></div>
   <div class="roadmap">
     <article class="rm-card rm-card--members reveal" style="--d:0s">
       <div class="rm-top"><span class="rm-no">01</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span></div>
