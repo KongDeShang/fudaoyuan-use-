@@ -69,6 +69,9 @@ scripts/license-keys/
 *.pem
 !src/main/license-public*.pem
 
+# 代码签名测试证书私钥绝不入库（与 license-keys 同规则）；正式证书放外部保险箱。
+scripts/signing/
+
 # 授权台账（tools/license-console/ledger/）：里面是**客户名、订单与金额**，
 # 绝不能进源码仓 —— 那是别人的生意信息。它应当是一个**独立的私有仓**：
 #   cd tools/license-console/ledger && git init && git remote add origin <私有台账仓>

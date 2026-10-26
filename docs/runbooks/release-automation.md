@@ -27,6 +27,26 @@ RELEASE_SKIP_TAG=1 npm run release
 会构建并生成 `release/latest.yml`、`SHA256SUMS.txt`、`RELEASE_NOTES.md`，但**不打 tag**。
 检查 5 个资产后再手动发布。
 
+## 代码签名（P1-1）
+
+**过渡阶段（当前）**：自签测试证书。
+
+```bash
+npm run make:test-cert          # 生成 scripts/signing/test-code-sign.pfx（gitignore，绝不入库）
+npm run sign:win -- -Dir release\win-unpacked    # 给解包产物签名（.exe/.dll）
+npm run sign:win -- -Dir release -Timestamp http://timestamp.digicert.com   # 给安装包签名并盖时间戳
+```
+
+- 口令默认 `ew-test-cert`，可用环境变量 `EW_TEST_CERT_PASSWORD` 覆盖；
+- 自签证书在干净机器上仍会提示“未知发布者”，仅用于验证签名链路；
+- `Get-AuthenticodeSignature` 能读到签名者 `CN=Edu-Workbench Test` 即链路正常。
+
+**正式阶段**：换 OV/EV 证书后：
+
+- 把正式 PFX 放在仓库外保险箱，通过环境变量注入路径与口令；
+- 在发布流程里用 `signtool` 或 `Set-AuthenticodeSignature -TimestampServer` 签名并盖时间戳；
+- 干净 Windows 机器验证 SmartScreen 不拦截后才可发布。
+
 ## 回滚
 
 - 不删除任何旧 Release；

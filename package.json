@@ -23,6 +23,8 @@
     "electron:build:cadre": "npm run build:cadre && node scripts/build-windows-installer.mjs cadre && npm run verify:package:cadre",
     "electron:build:mac": "vite build && electron-builder --config electron-builder.yml --mac",
     "cleanup:release": "node scripts/cleanup-release-workspace.mjs",
+    "make:test-cert": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/make-test-cert.ps1",
+    "sign:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sign-windows.ps1",
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
