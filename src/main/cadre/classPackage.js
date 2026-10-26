@@ -79,6 +79,10 @@ function validateManifest(manifest) {
   for (const field of ['packageId', 'classId', 'sourceDevice', 'exportedBy', 'exportedAt']) {
     if (!text(manifest[field])) return { ok: false, reason: `manifest 缺少必填字段：${field}` }
   }
+  // 方向：up = 班委上交辅导员（默认）；down = 辅导员下发给某班（班委只读接收）。
+  if (manifest.direction !== undefined && !['up', 'down'].includes(manifest.direction)) {
+    return { ok: false, reason: `不支持的交接方向：${text(manifest.direction)}` }
+  }
   if (!isObject(manifest.timeRange)) return { ok: false, reason: 'manifest.timeRange 必须是对象' }
   if (!Array.isArray(manifest.moduleList)) return { ok: false, reason: 'manifest.moduleList 必须是数组' }
 

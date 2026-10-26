@@ -56,6 +56,12 @@ describe('D3 · .ewclass 包定义与校验', () => {
     }))).toMatchObject({ ok: false, reason: expect.stringContaining('recordIds 不合法') })
   })
 
+  it('交接方向：up/down 合法，其他值拒绝', () => {
+    expect(validateManifest(manifest({ direction: 'down' })).ok).toBe(true)
+    expect(validateManifest(manifest({ direction: 'up' })).ok).toBe(true)
+    expect(validateManifest(manifest({ direction: 'sideways' })).ok).toBe(false)
+  })
+
   it('合法包可往返：哈希清单覆盖 manifest 与每个数据模块', () => {
     const built = buildClassPackageEntries({ manifest: manifest(), modules: modules() })
     expect(built.ok).toBe(true)
