@@ -23,7 +23,7 @@ import { FEATURE_FLAGS, TIER_IDS } from '../src/renderer/src/features/featureFla
 
 describe('档位序', () => {
   it('序号即档次高低，高版本包含低版本', () => {
-    expect(TIER_RANK).toEqual({ basic: 0, standard: 1, pro: 2, flagship: 3 })
+    expect(TIER_RANK).toEqual({ basic: 0, standard: 1 })
   })
 
   it('没有授权时算基础版；体验版（30 天试用）给标准版全开', () => {
@@ -61,15 +61,14 @@ describe('核心开关一览：逐行核对', () => {
     ['policy.autoFetch', 'basic'],
     ['logs.audit', 'basic'],
     ['update.auto', 'standard'],
-    ['sync.lan', 'pro'],
-    ['role.cadre', 'pro'],
-    ['sync.mobile', 'pro'],
-    ['server.model', 'flagship']
+    ['sync.lan', 'standard'],
+    ['sync.mobile', 'standard'],
+    ['server.model', 'standard']
   ]
 
   it.each(FROM_TIER)('%s 从「%s」起有', (key, min) => {
     expect(requiredTierFor(key)).toBe(min)
-    for (const t of ['basic', 'standard', 'pro', 'flagship']) {
+    for (const t of ['basic', 'standard']) {
       const expected = TIER_RANK[t] >= TIER_RANK[min]
       expect(hasFeature(t, key), `${key} @ ${t}`).toBe(expected)
     }
@@ -80,7 +79,6 @@ describe('核心开关一览：逐行核对', () => {
     // 基础版没有 AI；标准版起 4B 默认、8B 可选，所以上限统一是 unlimited。
     expect(levelOf('basic', 'ai.modelTier')).toBeNull()
     expect(levelOf('standard', 'ai.modelTier')).toBe('unlimited')
-    expect(levelOf('pro', 'ai.modelTier')).toBe('unlimited')
     expect(bestLevelOf('ai.modelTier')).toBe('unlimited')
     // 政策采集：基础版手动，标准版起自动
     expect(levelOf('basic', 'policy.autoFetch')).toBe('manual')
@@ -111,7 +109,7 @@ describe('checkFeature：界面拿到的每一样都在一处拼好', () => {
   })
 
   it('认不出的开关名当作**没有**，不是当作有', () => {
-    const c = checkFeature('flagship', 'ai.不存在的功能')
+    const c = checkFeature('standard', 'ai.不存在的功能')
     expect(c.ok).toBe(false)
     expect(c.flag).toBeNull()
     // 反过来说：打错的开关名会表现为"这个功能在最高档也没开" ——
@@ -124,8 +122,8 @@ describe('checkFeature：界面拿到的每一样都在一处拼好', () => {
     expect(on).toEqual(['policy.autoFetch', 'logs.audit'])
   })
 
-  it('旗舰版全开', () => {
-    expect(featureMatrix('flagship').every(x => x.ok)).toBe(true)
+  it('标准版全开', () => {
+    expect(featureMatrix('standard').every(x => x.ok)).toBe(true)
   })
 })
 

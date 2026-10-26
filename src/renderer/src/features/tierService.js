@@ -23,8 +23,8 @@ import { FEATURE_FLAGS, TIER_IDS, TIER_NAMES, featureOf } from './featureFlags'
 /** 档位序号：数字大的包含数字小的（高版本包含低版本） */
 export const TIER_RANK = Object.fromEntries(TIER_IDS.map((id, i) => [id, i]))
 
-/** 旧版本遗留的档位名。team 曾短暂存在，统一归并到 pro。 */
-export const LEGACY_TIER_ALIAS = Object.freeze({ team: 'pro' })
+/** 旧版本遗留的档位名：team/pro/flagship 统一归并到 standard（两档收敛，旧码不失效）。 */
+export const LEGACY_TIER_ALIAS = Object.freeze({ team: 'standard', pro: 'standard', flagship: 'standard' })
 
 /** 没有授权信息时算哪个档位。基础版 = 完整的运维工具，不是"什么都干不了" */
 export const DEFAULT_TIER = 'basic'
@@ -32,8 +32,7 @@ export const DEFAULT_TIER = 'basic'
 /**
  * 体验版（30 天试用）给到的档位：**标准版全开**。
  *
- * 试用期只开放标准版，不把专业版/旗舰版的协作与校内部署能力送出去。
- * 标准版本身已经包含完整 AI（`ai.nlWrite` 也从标准版起）、4B/8B 模型；
+ * 试用期开放完整标准版（AI、协作、校内部署等满血能力）。
  * 试用结束回落基础版，数据不迁移。
  *
  * ⚠️ 主进程模型闸门还要读 `trialActive`，否则试用过期仍能下载模型。
@@ -130,7 +129,7 @@ export function modelTierName(id) {
 
 /**
  * 这个授权档位**最多**能下到哪一档模型。
- * @param {string} tier 授权档位 id（basic/standard/pro/flagship；team 会归一化到 pro）
+ * @param {string} tier 授权档位 id（basic/standard；team/pro/flagship 归一化到 standard）
  * @returns {string|null} 'plus'|'strong'；档位认不出返回 null（调用方不猜）
  */
 export function maxModelTierFor(tier) {

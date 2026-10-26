@@ -28,15 +28,13 @@ import { featureKeys } from '../src/renderer/src/features/featureFlags.js'
  *     接它之前要先做出那条手动路径（或把降级策略改成 hide 并说明）。
  * 功能尚未开发（表里先占位，等着第 4/6 期落地）：
  *   · ai.rag           —— 语义检索尚无实现（第 4 期：先关键词+同义词，再上向量）。
- *   · sync.lan         —— 局域网同步：专业版能力，当前没有任何同步实现。
- *   · role.cadre       —— 班干部受限账号：专业版能力，当前没有角色体系。
- *   · sync.mobile      —— 手机移动端：专业版能力，当前没有移动端实现。
- *   · server.model     —— 校内自部署模型：旗舰版能力，当前只有本机模型。
+ *   · sync.lan         —— 局域网同步：标准版能力，当前没有任何同步实现。
+ *   · sync.mobile      —— 手机移动端：标准版能力，当前没有移动端实现。
+ *   · server.model     —— 校内自部署模型：标准版能力，当前只有本机模型。
  */
 const UNWIRED = [
   'ai.htmlReport', // 2.3.4 G8：它唯一的"接线"在零引用的 FeatureGate.vue 注释示例里，组件删除后归位为未接线
   'ai.rag',
-  'role.cadre',
   'sync.lan',
   'sync.mobile',
   'server.model',

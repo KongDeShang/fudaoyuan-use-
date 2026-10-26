@@ -171,8 +171,8 @@ describe('试用钩子（1.2）', () => {
   it('转正：激活成功 → 关试用、isPaid=true、档位 = 授权档位', async () => {
     const api = {
       license: {
-        status: vi.fn().mockResolvedValue({ activated: true, tier: 'pro', licenseInfo: { lic: 'EW-TEST', exp: '2027-01-01' } }),
-        activate: vi.fn().mockResolvedValue({ ok: true, activated: true, tier: 'pro', licenseInfo: { lic: 'EW-TEST', exp: '2027-01-01' } }),
+        status: vi.fn().mockResolvedValue({ activated: true, tier: 'standard', licenseInfo: { lic: 'EW-TEST', exp: '2027-01-01' } }),
+        activate: vi.fn().mockResolvedValue({ ok: true, activated: true, tier: 'standard', licenseInfo: { lic: 'EW-TEST', exp: '2027-01-01' } }),
         device: vi.fn().mockResolvedValue({ ok: true, fingerprint: 'dev-A' })
       }
     }
@@ -183,7 +183,7 @@ describe('试用钩子（1.2）', () => {
     expect(s.isPaid).toBe(true)
     expect(s.trial).toBe(false)
     expect(s.trialInfo.expired).toBe(true) // 转正后剩余天数作废，历史 used 保留
-    expect(s.tier).toBe('pro')
+    expect(s.tier).toBe('standard')
   })
 
   it('换机作废后 checkTrialNow 给出 device-changed 与解释文案', () => {

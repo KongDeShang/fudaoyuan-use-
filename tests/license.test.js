@@ -72,10 +72,10 @@ describe('license · 验签', () => {
     expect(r.reason).toMatch(/档位/)
   })
 
-  it('旧 team 授权码可继续验签，并归一化为 pro', () => {
+  it('旧 team 授权码可继续验签，并归一化为 standard', () => {
     const r = verifyLicense(makeCode({ ...goodPayload, tier: 'team' }), { pubPem: publicKey, nowIso: () => NOW })
     expect(r.ok).toBe(true)
-    expect(r.tier).toBe('pro')
+    expect(r.tier).toBe('standard')
   })
 
   it('seat < 1 → 拒绝', () => {

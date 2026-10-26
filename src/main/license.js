@@ -47,10 +47,10 @@ const LICENSE_FILE = 'license.json'
  *
  * 主进程是 CJS（package.json 的 type=commonjs），import 不了渲染层的 ESM 模块，
  * 这份清单只能手抄 —— 由 `tests/tierDoc.test.js` 按源码文本比对兜住。
- * 原先这里少一个 `flagship`（4 档 vs 5 档），就是那次比对逮出来的。
+ * 两档收敛：原 pro/flagship/team 激活码由 LEGACY_TIER_ALIAS 归一化到 standard，不失效。
  */
-const VALID_TIERS = ['basic', 'standard', 'pro', 'flagship']
-const LEGACY_TIER_ALIAS = { team: 'pro' }
+const VALID_TIERS = ['basic', 'standard']
+const LEGACY_TIER_ALIAS = { team: 'standard', pro: 'standard', flagship: 'standard' }
 
 /** 内置公钥。genkeys 生成一次后提交（scripts/license-keys/private.pem 永不入库） */
 let PUBLIC_PEM = null

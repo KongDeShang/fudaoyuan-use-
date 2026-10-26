@@ -886,9 +886,9 @@ function registerModelsIpc({ ipcMain, assertTrusted, release, netGuard = null, g
     // 顺序要紧：先看"是不是本来就不会下"，再看网络开关（理由见 isDownloading）。
     if (isDownloading()) return { ok: false, error: '已有模型正在下载，请稍候' }
     // 档位闸门（评审 0.8）。顺序与上面同理：**「本来就不该下」要先于「要不要问用户联网」**
-    // —— 一个基础版用户点 8B，该听到的是「需要专业版」，而不是先被问一句要不要联网。
+    // —— 一个基础版用户点 8B，该听到的是「需要标准版」，而不是先被问一句要不要联网。
     // 判据只看主进程里验过签的 license.json；拿不到状态（未注入/读取失败）时按未激活算，
-    // 也就是给到试用额度、仍不给 pro 以上。
+    // 也就是给到试用额度、仍不给 standard 以上。
     if (typeof getLicenseStatus === 'function') {
       let license
       try { license = getLicenseStatus() } catch (_) { /* 读不到就按未激活算（见下面 license || {}） */ }

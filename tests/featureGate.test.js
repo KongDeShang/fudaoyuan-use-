@@ -42,15 +42,15 @@ beforeEach(() => {
 })
 
 describe('档位状态', () => {
-  it('体验版（30 天试用）给标准版全开，不送专业版协作能力', () => {
+  it('体验版（30 天试用）给标准版全开（含协作与校内部署）', () => {
     const store = useTierStore()
     expect(store.trial).toBe(true)
     expect(store.effectiveTier).toBe('standard')
     expect(store.tierLabel).toBe('标准版')
     expect(store.can('ai.precisionJump')).toBe(true)
     expect(store.can('ai.advancedQuery')).toBe(true)
-    // 体验版不送专业版的协作能力
-    expect(store.can('sync.lan')).toBe(false)
+    // 两档收敛后协作能力并入标准版，试用期可用
+    expect(store.can('sync.lan')).toBe(true)
     // 自然语言改数据已经下放到标准版，试用期可用
     expect(store.can('ai.nlWrite')).toBe(true)
     // 标准版 4B 默认、8B 可选，所以模型上限统一为 unlimited
@@ -77,24 +77,24 @@ describe('档位状态', () => {
     globalThis.localStorage = storage
     try {
       const store = useTierStore()
-      expect(store.setTier('pro')).toBe(true)
-      expect(store.tier).toBe('pro')
-      expect(storage.getItem('edu-workbench:tier')).toBe('pro')
+      expect(store.setTier('standard')).toBe(true)
+      expect(store.tier).toBe('standard')
+      expect(storage.getItem('edu-workbench:tier')).toBe('standard')
       expect(store.setTier('免费')).toBe(false)
-      expect(store.tier).toBe('pro')
+      expect(store.tier).toBe('standard')
     } finally {
       delete globalThis.localStorage
     }
   })
 
-  it('旧本地档位 team 读取时归一化为 pro', () => {
+  it('旧本地档位 team/pro/flagship 读取时归一化为 standard', () => {
     const storage = fakeStorage()
     storage.setItem('edu-workbench:tier', 'team')
     globalThis.localStorage = storage
     try {
       setActivePinia(createPinia())
       const store = useTierStore()
-      expect(store.tier).toBe('pro')
+      expect(store.tier).toBe('standard')
     } finally {
       delete globalThis.localStorage
     }
@@ -102,10 +102,10 @@ describe('档位状态', () => {
 
   it('授权信息喂进来就切档位（B1 验签后由主进程调这一脚）', () => {
     const store = useTierStore()
-    store.setLicense({ ok: true, tier: 'pro' })
+    store.setLicense({ ok: true, tier: 'standard' })
     store.setTrial(false)
     expect(store.activated).toBe(true)
-    expect(store.effectiveTier).toBe('pro')
+    expect(store.effectiveTier).toBe('standard')
     store.setLicense(null)
     expect(store.activated).toBe(false)
   })

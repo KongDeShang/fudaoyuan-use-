@@ -38,7 +38,7 @@ const PUBLIC_KEY = join(ROOT, 'src', 'main', 'license-public.pem')
  * 生成端少一档 → 那一档的激活码根本造不出来；验签端少一档 → 造出来了也激活不了。
  * 三处口径由 `tests/tierDoc.test.js` 按源码文本比对钉住。
  */
-const VALID_TIERS = ['basic', 'standard', 'pro', 'flagship']
+const VALID_TIERS = ['basic', 'standard']
 
 export { VALID_TIERS }
 

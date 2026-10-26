@@ -15,9 +15,9 @@
  * 能用、那个页面不能用"，而两边都不报错。
  *
  * ── 三个已确认的产品原则（改代码前先读）────────────────────────
- *   · **高版本包含低版本**：专业版 = 标准版 + 协作，旗舰版 = 专业版 + 校内模型。
+ *   · **高版本包含低版本**：标准版 = 基础版 + AI/协作/校内模型等满血能力。
  *     所以每个功能的 `tiers` 必是**后缀**（见 from()），这条有不变量用例钉着 ——
- *     哪天有人把某功能的旗舰版关掉、专业版开着，那是定价体系塌了，不是配置。
+ *     哪天有人把某功能的基础版开着、标准版关掉，那是定价体系塌了，不是配置。
  *   · **基础版完整可用**：它是完整的运维工具（档案 CRUD、手动记录、导出、
  *     备份恢复），不是 Demo。所以基础版缺的只有 AI / 高级功能，没有"数据少一半"。
  *   · **数据不分档**：差异在功能、不在数据量。升降级零数据迁移 ——
@@ -35,18 +35,16 @@
  * 界面按它决定画什么，**不许**在这里之外另写一套"哪些功能能用"的判断。
  */
 
-/** 档位 id（顺序即档次高低，见 tierService 的 TIER_RANK） */
-export const TIER_IDS = ['basic', 'standard', 'pro', 'flagship']
+/** 档位 id（顺序即档次高低，见 tierService 的 TIER_RANK）；两档：基础版 + 标准版（满血） */
+export const TIER_IDS = ['basic', 'standard']
 
 /**
- * 档位中文名（用户拍板：免费版→基础版、校级版→旗舰版）。
- * 「免费」两个字不写进产品名 —— 对外报价时"基础版"比"免费版"好讲。
+ * 档位中文名（用户拍板：基础版 / 标准版）。
+ * 原四档收敛：pro/flagship 能力并入 standard，旧激活码由 LEGACY_TIER_ALIAS 归一化。
  */
 export const TIER_NAMES = {
   basic: '基础版',
-  standard: '标准版',
-  pro: '专业版',
-  flagship: '旗舰版'
+  standard: '标准版'
 }
 
 /**
@@ -222,36 +220,27 @@ export const FEATURE_FLAGS = [
     name: '局域网同步',
     desc: '几台电脑在同一个局域网里直连同步数据',
     category: '协作',
-    tiers: from('pro'),
+    tiers: from('standard'),
     fallback: 'hide',
-    upgradeHint: '升级到专业版，几台电脑可以局域网直连同步'
-  },
-  {
-    key: 'role.cadre',
-    name: '班干部角色',
-    desc: '给班干部开受限账号，只能填自己负责的那部分',
-    category: '协作',
-    tiers: from('pro'),
-    fallback: 'hide',
-    upgradeHint: '升级到专业版，可以给班干部开受限账号'
+    upgradeHint: '升级到标准版，几台电脑可以局域网直连同步'
   },
   {
     key: 'sync.mobile',
     name: '手机移动端',
     desc: '在手机上查看学生、考勤和待办，与桌面端同步',
     category: '协作',
-    tiers: from('pro'),
+    tiers: from('standard'),
     fallback: 'hide',
-    upgradeHint: '升级到专业版，可以在手机上继续处理学生工作'
+    upgradeHint: '升级到标准版，可以在手机上继续处理学生工作'
   },
   {
     key: 'server.model',
     name: '校内自部署模型',
     desc: '由学校自己的服务器提供模型推理与统一管理',
     category: '部署',
-    tiers: from('flagship'),
+    tiers: from('standard'),
     fallback: 'hide',
-    upgradeHint: '升级到旗舰版，可以在校内服务器部署模型'
+    upgradeHint: '升级到标准版，可以在校内服务器部署模型'
   }
 ]
 

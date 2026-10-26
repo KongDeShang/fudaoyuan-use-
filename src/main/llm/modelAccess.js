@@ -26,12 +26,12 @@
  * 本文件**不 import electron**（照 netGuard.js 的做法）：它要能在 node 里直接测。
  */
 
-/** 与 renderer/features/featureFlags.js 的 TIER_IDS 同序（高包含低） */
-const TIER_RANK = { basic: 0, standard: 1, pro: 2, flagship: 3 }
+/** 与 renderer/features/featureFlags.js 的 TIER_IDS 同序（高包含低）；两档收敛 */
+const TIER_RANK = { basic: 0, standard: 1 }
 const TIER_NAME = {
-  basic: '基础版', standard: '标准版', pro: '专业版', flagship: '旗舰版'
+  basic: '基础版', standard: '标准版'
 }
-const LEGACY_TIER_ALIAS = { team: 'pro' }
+const LEGACY_TIER_ALIAS = { team: 'standard', pro: 'standard', flagship: 'standard' }
 
 /**
  * 每个模型档位要求的最低授权档位 —— 与开关表里的 ai.modelTier 同口径

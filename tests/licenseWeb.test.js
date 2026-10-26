@@ -134,9 +134,9 @@ describe.skipIf(!paired)('签发与台账', () => {
 
   it('订单档位与签发档位不一致 → 拒绝，台账零写入', () => {
     const before = licCount()
-    apiAddOrder(ctx, { customerId: 'C-001', tier: 'pro', seats: 1 })
-    expect(() => apiIssue(ctx, { tier: 'standard', exp: '2027-12-31', count: 1, orderId: 'O-002' }))
-      .toThrowError(/档位是 pro/)
+    apiAddOrder(ctx, { customerId: 'C-001', tier: 'standard', seats: 1 })
+    expect(() => apiIssue(ctx, { tier: 'basic', exp: '2027-12-31', count: 1, orderId: 'O-002' }))
+      .toThrowError(/档位是 standard/)
     expect(licCount()).toBe(before)
   })
 
@@ -249,7 +249,7 @@ describe.skipIf(!paired)('签发与台账', () => {
   it('永久激活码：exp=9999-12-31 正常签发、折叠状态 active、daysLeft 巨大', () => {
     const iso = mkdtempSync(path.join(os.tmpdir(), 'lw-perm-'))
     const myCtx = { ledgerDir: iso }
-    const r = apiIssue(myCtx, { tier: 'pro', exp: '9999-12-31', count: 1, buyer: '永久客户' })
+    const r = apiIssue(myCtx, { tier: 'standard', exp: '9999-12-31', count: 1, buyer: '永久客户' })
     expect(r.ok).toBe(true)
     const lic = r.firstPayload.lic
     const row = apiListLicenses(myCtx).list.find(x => x.lic === lic)
