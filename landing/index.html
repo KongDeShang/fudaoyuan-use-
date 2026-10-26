@@ -2204,6 +2204,16 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .ver-row{grid-template-columns:1fr;gap:9px;padding:18px 4px}
   .vr-link{justify-self:start}
 }
+
+/* FAQ 移到最后一屏 */
+#faq{padding-top:48px;padding-bottom:64px}
+#faq .faq{margin:0 auto}
+@media(max-width:700px){#faq{padding-top:32px;padding-bottom:40px}}
+
+.faq-title{max-width:820px;margin:0 auto 16px;display:flex;align-items:center;gap:10px}
+.faq-title span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.16em;color:var(--brand-text)}
+.faq-title b{font-size:15px;font-weight:700;color:var(--ink);letter-spacing:-.02em}
+.faq-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(22,119,255,.14),transparent)}
 </style>
 </head>
 <body>
@@ -2724,6 +2734,19 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     </div>
   </div>
 
+</div></section>
+
+<!-- 收尾 CTA -->
+<section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
+  <h2 id="cta-title">学生工作，一台电脑管到底</h2>
+  <p>基础版永久免费，33 个模块全开。<b>数据不出本机，AI 只写提案。</b><br />一个安装包装两个平台，装时选角色；首装享 30 天标准版全功能试用。</p>
+  <div class="cta-actions">
+    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载统一安装包</a>
+      </div>
+</div></div></section>
+
+  <section id="faq" aria-label="常见问题"><div class="wrap">
+  <div class="faq-title reveal"><span>FAQ</span><b>常见问题</b></div>
   <div class="faq">
     <div class="qa reveal">
       <h4><button type="button" class="qa-btn" aria-expanded="false" aria-controls="faq-a1">两个平台是什么关系？<span class="qi" aria-hidden="true">+</span></button></h4>
@@ -2758,16 +2781,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <p class="a" id="faq-a8">加密备份一键恢复；重装后在同一台机器可用原激活码重新激活，数据不受影响。</p>
     </div>
   </div>
-</div></section>
-
-<!-- 收尾 CTA -->
-<section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
-  <h2 id="cta-title">学生工作，一台电脑管到底</h2>
-  <p>基础版永久免费，33 个模块全开。<b>数据不出本机，AI 只写提案。</b><br />一个安装包装两个平台，装时选角色；首装享 30 天标准版全功能试用。</p>
-  <div class="cta-actions">
-    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载统一安装包</a>
-      </div>
-</div></div></section>
+  </div></section>
 
 </main>
 
