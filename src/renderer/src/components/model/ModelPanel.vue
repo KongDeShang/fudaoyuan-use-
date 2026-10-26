@@ -432,6 +432,7 @@ import { ensureNet } from '../../utils/netAccess'
 import { isNarrationEnabled, setNarrationEnabled } from '../../utils/ai/narrate'
 import { refreshModelPresence } from '../../utils/ai/chatSession'
 import { logChangeTo } from '../../utils/operationLog'
+import { editionPersona } from '../../ai-core/persona'
 
 const store = useAppStore()
 
@@ -893,9 +894,10 @@ const trialOutput = ref('')
 const trialRunning = ref(false)
 const trialStopped = ref(false)
 
-/** 测试用系统提示：把模型当辅导员助手，让它直接回答用户的问题 */
+/** 测试用系统提示：按端把模型当本平台的助手，让它直接回答用户的问题 */
 function buildTestPrompt(question) {
-  return '你是辅导员工作平台的 AI 辅导员助手，擅长学生管理、数据分析与文案写作。请直接、清楚、有条理地回答下面的问题：\n\n' + question
+  const persona = editionPersona()
+  return `你是${persona.platformName}的 AI 助手，面向${persona.audience}，擅长学生管理、数据分析与文案写作。请直接、清楚、有条理地回答下面的问题：\n\n${question}`
 }
 
 async function stopTrial() {

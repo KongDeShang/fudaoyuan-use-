@@ -41,6 +41,20 @@ function getProductEdition(value) {
   return Object.freeze({ ...config })
 }
 
+/**
+ * AI 人设按产品形态区分的称呼（产品语气层，主进程提示词与评测共用）。
+ *
+ * 辅导员端面向老师，班委端面向同学；平台名跟随产品身份，不在提示词里写死
+ * 「辅导员工作平台」—— 否则班委端的 AI 会自称辅导员的助手。
+ */
+function aiPersonaFor(value) {
+  const edition = normalizeProductEdition(value)
+  if (edition === 'cadre') {
+    return Object.freeze({ platformName: '班干部工作平台', audience: '班级班干部', honorific: '同学' })
+  }
+  return Object.freeze({ platformName: '辅导员工作平台', audience: '高校辅导员', honorific: '老师' })
+}
+
 function listProductEditions() {
   return EDITION_ORDER.map(getProductEdition)
 }
@@ -68,6 +82,7 @@ module.exports = {
   DEFAULT_EDITION,
   normalizeProductEdition,
   getProductEdition,
+  aiPersonaFor,
   listProductEditions,
   validateProductEditions
 }

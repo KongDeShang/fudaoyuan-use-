@@ -31,6 +31,8 @@ const ModelRegistry = require('./ModelRegistry')
 const ModelSession = require('./ModelSession')
 const { qaSystemPromptFor } = require('./qaPrompt')
 const { buildChatPrompt } = require('./chatTemplate')
+const { aiPersonaFor } = require('../../shared/productEdition')
+const { resolveEdition } = require('../edition')
 // 模型搜索根的唯一定义在 modelManager（见下方 modelRoots 委托说明）。
 // 只取函数，不构成循环依赖：modelManager 不 require 本文件。
 const { modelRoots } = require('./modelManager')
@@ -142,15 +144,25 @@ let modelInfo = null
  * verifyNumbersSubset 的覆盖范围内 —— 较小模型完全可能把"计算机1班"写成"计算机2班"，
  * 且数字校验、形状校验全过。prompt 层拦不住全部，但这是成本最低的一道。
  */
-const SYSTEM_PROMPT = [
-  '你是辅导员工作平台内置的本地叙述助手。',
-  '你的唯一任务：把用户给出的已经核实的结论，改写成 2-4 句通顺的中文，给高校辅导员看。',
-  '硬性要求：',
-  '1. 禁止新增任何数字、姓名、班级、日期、百分比或结论之外的事实；',
-  '2. 原结论中的数字、姓名、班级必须原样保留，一字不改；',
-  '3. 不得改变原结论的含义，不得输出"根据分析""综上所述"等前缀；',
-  '4. 只输出改写后的文字本身。'
-].join('\n')
+/** 当前产品形态（模块内缓存一次：运行期不会在辅导员/班委之间切换）。 */
+let _persona = null
+function currentPersona() {
+  if (!_persona) _persona = aiPersonaFor(resolveEdition())
+  return _persona
+}
+
+/** @param {ReturnType<typeof aiPersonaFor>} persona */
+function narratePrompt(persona) {
+  return [
+    `你是${persona.platformName}内置的本地叙述助手。`,
+    `你的唯一任务：把用户给出的已经核实的结论，改写成 2-4 句通顺的中文，给${persona.audience}看。`,
+    '硬性要求：',
+    '1. 禁止新增任何数字、姓名、班级、日期、百分比或结论之外的事实；',
+    '2. 原结论中的数字、姓名、班级必须原样保留，一字不改；',
+    '3. 不得改变原结论的含义，不得输出"根据分析""综上所述"等前缀；',
+    '4. 只输出改写后的文字本身。'
+  ].join('\n')
+}
 
 /**
  * 自由问答专用系统提示（mode='qa'）。
@@ -166,13 +178,14 @@ const SYSTEM_PROMPT = [
  * 这些任务的指令完全写在 user prompt 里（"把问题转成一条 JSON 查询，只输出 JSON"、
  * "输出行动计划"），系统提示只需要"照做"，绝不能像叙述提示那样反过来压住它。
  */
-const STRUCTURED_SYSTEM_PROMPT =
-  '你是辅导员工作平台的内置本地助手。请严格按照用户给出的指令输出，不要额外发挥，不要重复指令本身。'
+/** @param {ReturnType<typeof aiPersonaFor>} persona */
+function structuredPrompt(persona) {
+  return `你是${persona.platformName}的内置本地助手。请严格按照用户给出的指令输出，不要额外发挥，不要重复指令本身。`
+}
 
 /** 生成模式 → 系统提示。'narrate' 是历史默认，未显式指定的调用方沿用旧行为。 */
-const MODE_SYSTEM_PROMPTS = {
-  narrate: SYSTEM_PROMPT,
-  structured: STRUCTURED_SYSTEM_PROMPT
+function modePrompt(mode, persona) {
+  return mode === 'structured' ? structuredPrompt(persona) : narratePrompt(persona)
 }
 
 /**
@@ -276,9 +289,10 @@ async function generate(prompt, onChunk, signal, mode = 'narrate', onThinking, n
   const started = Date.now()
   try {
     const tierId = (session && session.tierId) || currentTierId
+    const persona = currentPersona()
     const systemPrompt = mode === 'qa'
-      ? qaSystemPromptFor(tierId)
-      : (MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT)
+      ? qaSystemPromptFor(tierId, resolveEdition())
+      : modePrompt(mode, persona)
     const built = buildChatPrompt(prompt, systemPrompt, { noThink })
     const tier = /** @type {any} */ (session).tier
     // 自由问答要尽量给足输出额度，但不能让「提示词 + 输出」超上下文窗（超了
@@ -604,7 +618,7 @@ function registerLlmIpc({ ipcMain, assertTrusted }) {
     let r
     try {
       // mode 是 IPC 载荷里来的字符串；`generate` 声明的是三个字面量的联合。
-      // 引擎对认不出的值本来就容错（`MODE_SYSTEM_PROMPTS[mode] || SYSTEM_PROMPT`），
+      // 引擎对认不出的值本来就容错（modePrompt 对非 structured 一律回落到叙述提示），
       // 所以这里标注一下类型，不额外加校验分支。
       r = await generate(prompt, send, controller.signal, /** @type {any} */ (mode), sendThinking, noThink)
     } finally {
@@ -713,8 +727,9 @@ async function runSelfVerify() {
 }
 
 function buildNarrateTestPrompt(conclusion) {
+  const persona = currentPersona()
   return [
-    '你是辅导员工作平台的数据叙述助理。请把下面这段已经核实的结论，逐条复述要点，改写成几句通顺的中文说明，给高校辅导员看。',
+    `你是${persona.platformName}的数据叙述助理。请把下面这段已经核实的结论，逐条复述要点，改写成几句通顺的中文说明，给${persona.audience}看。`,
     '要求：只润色表达、逐条复述，禁止新增、删减或改写任何数字、姓名、班级、日期、比例等事实；原结论中的数字与姓名必须原样保留。',
     '重要：不要使用任何序号、编号或项目符号（如 加括号的编号、第一、其一），直接按要点自然连成通顺的话。',
     '重要：不要提到原结论中没有的任何学生、班级或数值。',

@@ -41,6 +41,7 @@ import {
 } from './narrateValidators'
 import { buildAuthority, applyPlaceholders } from './verifier'
 import { guardNarration } from './answerGuard'
+import { editionPersona } from '../../ai-core/persona'
 
 /** HTML 转纯文本（去掉标签与空白压缩），供 prompt 使用 */
 export function htmlToText(html) {
@@ -115,8 +116,9 @@ function cacheSet(key, value) {
 export function buildNarratePrompt(conclusionText) {
   const text = String(conclusionText || '').trim()
   if (!text) return ''
+  const persona = editionPersona()
   return [
-    '你是辅导员工作平台的数据叙述助理。请把下面这段已经核实的统计结论，逐条复述要点，改写成几句通顺的中文说明，给高校辅导员看。',
+    `你是${persona.platformName}的数据叙述助理。请把下面这段已经核实的统计结论，逐条复述要点，改写成几句通顺的中文说明，给${persona.audience}看。`,
     '语气像一个熟悉学生工作的同事：自然、简洁、有分寸；不用客服腔，不堆术语，不写大标题，也不要为了显得热情而加多余感叹。',
     '要求：只润色表达、逐条复述，禁止新增、删减或改写任何数字、姓名、班级、日期、比例等事实；原结论中的数字与姓名必须原样保留。',
     '重要：不要使用任何序号、编号或项目符号（如 加括号的编号、第一、其一），直接按要点自然连成通顺的话。',

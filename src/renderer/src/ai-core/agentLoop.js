@@ -38,6 +38,7 @@
  */
 import { candidatesFor, runTool } from './readTools'
 import { toObservation } from '../utils/ai/toolResult'
+import { editionPersona } from './persona'
 
 /** 兜底轮数（调用方没按档位传时用）。按档位的值见 agentRunner 的 TIER_STEPS。 */
 export const DEFAULT_MAX_STEPS = 3
@@ -51,7 +52,7 @@ export const DEFAULT_OBSERVATION_BUDGET = 2000
  */
 export function buildAgentStepPrompt(question, { transcript = [], candidates = [] } = {}) {
   const lines = []
-  lines.push('你是辅导员工作平台的助手。为了回答用户的问题，你可以分几步调用下面这些工具；')
+  lines.push(`你是${editionPersona().platformName}的助手。为了回答用户的问题，你可以分几步调用下面这些工具；`)
   lines.push('每一步**只输出一个 JSON**，不要解释、不要输出多个 JSON。')
   lines.push('')
   lines.push('可用工具：')

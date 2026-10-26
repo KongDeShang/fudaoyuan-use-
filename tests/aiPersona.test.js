@@ -3,7 +3,8 @@ import {
   PERSONA,
   fixedReplyFor,
   emotionalReplyFor,
-  humanizeFailure
+  humanizeFailure,
+  editionPersona
 } from '../src/renderer/src/utils/ai/persona.js'
 
 describe('对话人格与活人感', () => {
@@ -43,5 +44,18 @@ describe('对话人格与活人感', () => {
     const s = humanizeFailure(f)
     expect(s).toContain('还缺一个条件')
     expect(s).toContain('补上学生或班级')
+  })
+
+  it('AI 人设按产品形态区分：辅导员端是老师，班委端是同学', () => {
+    expect(editionPersona('counselor')).toEqual({
+      platformName: '辅导员工作平台',
+      audience: '高校辅导员',
+      honorific: '老师'
+    })
+    expect(editionPersona('cadre')).toEqual({
+      platformName: '班干部工作平台',
+      audience: '班级班干部',
+      honorific: '同学'
+    })
   })
 })

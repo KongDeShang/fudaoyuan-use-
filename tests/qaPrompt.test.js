@@ -37,4 +37,16 @@ describe('本地问答系统提示（4B/8B 共用）', () => {
     expect(qaSystemPromptFor('strong')).toBe(QA_SYSTEM_PROMPT)
     expect(qaSystemPromptFor('light')).toBe(QA_SYSTEM_PROMPT)
   })
+
+  it('班委端系统提示改口：平台与受众跟随产品形态，不再自称辅导员', () => {
+    const cadre = qaSystemPromptFor('strong', 'cadre')
+    expect(cadre).toContain('班干部工作平台')
+    expect(cadre).toContain('班级班干部')
+    expect(cadre).not.toContain('辅导员工作平台')
+    expect(cadre).not.toContain('高校辅导员')
+
+    const cadrePlus = qaSystemPromptFor('plus', 'cadre')
+    expect(cadrePlus).toContain('班干部工作平台')
+    expect(cadrePlus).not.toContain('辅导员工作平台')
+  })
 })

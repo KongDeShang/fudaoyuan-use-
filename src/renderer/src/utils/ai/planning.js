@@ -32,6 +32,7 @@ import { validateQuery, runModelQuery } from './modelQuery'
 import { COLLECTIONS } from './schema'
 import { WRITE_TOOLS } from './writeTools'
 import { proposeWrite } from './writeConfirm'
+import { editionPersona } from '../../ai-core/persona'
 
 /* ────────────────────────────── 提示词 ────────────────────────────── */
 
@@ -50,7 +51,7 @@ import { proposeWrite } from './writeConfirm'
  */
 export function buildPlanPrompt(question, history = []) {
   const lines = []
-  lines.push('你是辅导员工作平台的规划助手。把用户问题拆成一份可执行的行动计划，只输出 JSON，不要解释。')
+  lines.push(`你是${editionPersona().platformName}的规划助手。把用户问题拆成一份可执行的行动计划，只输出 JSON，不要解释。`)
   lines.push('输出格式：{"plan":{"queries":[...],"write":null}}')
   lines.push('queries 的每个元素是查询对象；write 是写对象，没有写需求就写 null。')
   lines.push('查询可用操作与参数：')
