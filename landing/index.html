@@ -2117,6 +2117,32 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .do-picker__head span{display:block;margin-top:3px}
   .dm-name{font-size:19px}
 }
+
+/* 档位：更像产品定价，而不是两张功能表 */
+.tiers{max-width:920px;gap:20px}
+.tier{padding:30px 28px 26px;border-radius:22px;background:rgba(255,255,255,.82);border-color:rgba(22,119,255,.12)}
+.tier--featured{background:radial-gradient(420px 220px at 92% 0%,rgba(15,184,230,.1),transparent 65%),linear-gradient(160deg,rgba(255,255,255,.96),rgba(236,247,255,.82));border-color:rgba(22,119,255,.28);box-shadow:0 24px 54px rgba(16,88,180,.1)}
+.tier--featured::after{display:none}
+.tier--featured::before{content:"";position:absolute;left:28px;top:0;width:72px;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,#1677ff,rgba(15,184,230,.35),transparent)}
+.tier .flag{font-size:10px;letter-spacing:.12em;padding:4px 10px;margin-bottom:12px}
+.tier--featured .flag{color:#fff;background:var(--gradbtn);border-color:transparent;box-shadow:0 6px 14px rgba(22,119,255,.2)}
+.tier h4{font-size:26px;letter-spacing:-.04em;margin-bottom:3px}
+.tier .id{font-size:9px;letter-spacing:.2em;margin-bottom:12px}
+.tier .role{font-size:13.5px;line-height:1.75;margin-bottom:0;min-height:50px}
+.tier-price{display:flex;align-items:baseline;gap:8px;margin:18px 0 0;padding-top:16px;border-top:1px solid rgba(22,119,255,.1)}
+.tier-price b{font-size:30px;font-weight:800;letter-spacing:-.05em;color:var(--ink);line-height:1}
+.tier--featured .tier-price b{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tier-price span{font-size:11.5px;color:var(--ink3)}
+.tier-feats{border-top:0;padding-top:14px;margin-top:4px;margin-bottom:22px;gap:9px}
+.tier-feats li{font-size:13px}
+.tier-dl .btn{width:100%;justify-content:center;padding:11px 16px;font-size:12.5px}
+.tier-dl .hint{font-size:10.5px;line-height:1.6}
+.tiers-note{max-width:820px;font-size:12.5px;line-height:1.8}
+@media(max-width:700px){
+  .tier{padding:24px 20px}
+  .tier h4{font-size:24px}
+  .tier .role{min-height:0}
+}
 </style>
 </head>
 <body>
@@ -2574,31 +2600,30 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 <!-- 授权档位 -->
 <section id="tiers" aria-labelledby="tiers-title"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">TIER</div>
-    <h2 id="tiers-title">两档，够用就好</h2>
-    <p>数据量不分档，升降级零迁移；激活码按「档位 + 有效期 + 席位」离线签发。</p>
+    <div class="s-eyebrow">PLANS</div>
+    <h2 id="tiers-title">免费用，<span class="g2">按需升级。</span></h2>
+    <p>基础版永久免费；标准版先试用 30 天。升降级不迁移数据，激活码离线签发。</p>
   </div>
   <div class="tiers rv">
     <div class="tier tilt reveal" style="--d:0s"><div class="flag">免费</div><h4>基础版</h4><div class="id">basic</div><div class="role">33 个模块全开，不是试用版；辅导员端与班干部端都是装好就能用。</div>
+      <div class="tier-price"><b>¥0</b><span>永久免费</span></div>
       <ul class="tier-feats">
         <li>学生档案 / 记录 / 统计 / 预警</li>
         <li>班级评议批次 + 材料凭证</li>
         <li>.ewclass 双向交接包</li>
         <li>加密备份 / 恢复</li>
       </ul>
-      <div class="best">免费 · 永久</div>
       <div class="tier-dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a><span class="hint">安装时选择「辅导员工作平台」或「班干部工作平台」</span></div>
     </div>
     <div class="tier tier--featured tilt reveal" style="--d:.06s"><div class="flag">热门</div><h4>标准版</h4><div class="id">standard</div><div class="role">基础版全部能力，加 AI、政策检索与局域网多人协作；首次安装试用 30 天。</div>
+      <div class="tier-price"><b>30 天</b><span>首次安装免费试用</span></div>
       <ul class="tier-feats">
         <li>AI 问答 / 聚合查询（附依据）</li>
         <li>政策语义检索 + 自动采集</li>
         <li>学生画像 / 风险雷达</li>
-        <li>HTML 报告 / 学期总结起草</li>
         <li>局域网多机同步（多班干部协作）</li>
         <li>自动更新</li>
       </ul>
-      <div class="best">首次安装试用 30 天</div>
       <div class="tier-dl"><a class="btn btn--primary btn--sm" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="下载统一安装包（打开 GitHub Release 页）">⬇ 下载统一安装包</a><span class="hint">安装时选择「辅导员工作平台」或「班干部工作平台」</span></div>
     </div>
   </div>
