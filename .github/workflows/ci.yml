@@ -70,6 +70,11 @@ jobs:
         continue-on-error: true
         run: npm run bench:ux
 
+      - name: AI 单轮对话评测（路由/档位回归）
+        # 评测是回归信号、不是硬门禁；本地发版前仍以本机 npm run ai:eval 为准。
+        continue-on-error: true
+        run: npm run ai:eval
+
       - name: 构建（确认产物能出来）
         run: npm run build
 
