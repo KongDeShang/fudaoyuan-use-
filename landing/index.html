@@ -1840,6 +1840,44 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
 /* 给 AI 区一层柔和白色，和上方浅色内容衔接 */
 #ai{background:radial-gradient(ellipse 82% 62% at 50% 42%,#fff 0%,rgba(255,255,255,.9) 38%,rgba(255,255,255,.45) 62%,rgba(255,255,255,0) 78%)}
+
+/* 本地部署：云端与本机两栏对照，不再用四行表格 */
+.local-split{display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);gap:16px;max-width:1040px;margin:0 auto;align-items:stretch}
+.ls-col{padding:24px;border-radius:18px;border:1px solid rgba(22,119,255,.12);position:relative;overflow:hidden}
+.ls-col--cloud{background:linear-gradient(160deg,#fbfaf9,#f7f7f6);border-color:rgba(100,110,125,.14)}
+.ls-col--local{background:radial-gradient(420px 220px at 92% 0%,rgba(15,184,230,.1),transparent 68%),linear-gradient(160deg,rgba(255,255,255,.94),rgba(236,248,255,.82));border-color:rgba(22,119,255,.2);box-shadow:0 18px 44px rgba(16,88,180,.08)}
+.ls-col--local::before{content:"";position:absolute;left:24px;top:0;width:70px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#1677ff,rgba(15,184,230,.35),transparent)}
+.ls-kicker{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;letter-spacing:.14em}
+.ls-col--cloud .ls-kicker{color:#9a938c}
+.ls-col--local .ls-kicker{color:var(--brand-text)}
+.ls-col h3{margin-top:8px;font-size:21px;letter-spacing:-.035em}
+.ls-col--cloud h3{color:#5e6570}
+.ls-col--local h3{color:var(--ink)}
+.ls-col ul{list-style:none;display:grid;gap:13px;margin-top:18px}
+.ls-col li{position:relative;padding-left:16px}
+.ls-col li::before{content:"";position:absolute;left:0;top:6px;width:5px;height:5px;border-radius:50%}
+.ls-col--cloud li::before{background:#c4c8ce}
+.ls-col--local li::before{background:var(--teal);box-shadow:0 0 0 3px rgba(16,185,129,.1)}
+.ls-col li b{display:block;font-size:13px;line-height:1.45}
+.ls-col--cloud li b{color:#5e6570;font-weight:600}
+.ls-col--local li b{color:var(--ink);font-weight:700}
+.ls-col li span{display:block;margin-top:2px;font-size:10.5px;line-height:1.65}
+.ls-col--cloud li span{color:#8b9098}
+.ls-col--local li span{color:var(--ink3)}
+.ls-switch{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;position:relative}
+.ls-switch::before{content:"";position:absolute;top:12%;bottom:12%;width:1px;background:linear-gradient(180deg,transparent,rgba(22,119,255,.18),transparent)}
+.ls-switch span{font-size:8.5px;letter-spacing:.08em;color:var(--ink3);background:#fff;padding:3px 0;position:relative;z-index:1}
+.ls-switch i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff;border:1px solid rgba(22,119,255,.2);color:var(--brand-text);font-style:normal;font-size:14px;box-shadow:0 4px 12px rgba(16,88,180,.08);position:relative;z-index:1}
+@media(max-width:760px){
+  .local-split{grid-template-columns:1fr;gap:10px}
+  .ls-col{padding:20px}
+  .ls-switch{flex-direction:row;gap:10px;height:26px}
+  .ls-switch::before{top:50%;left:20%;right:20%;bottom:auto;width:auto;height:1px;background:linear-gradient(90deg,transparent,rgba(22,119,255,.18),transparent)}
+  .ls-switch i{transform:rotate(90deg)}
+}
+
+.ls-col li b{font-size:13.5px}
+.ls-col li span{font-size:11.5px}
 </style>
 </head>
 <body>
@@ -2233,26 +2271,27 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <p>不调用云端大模型：学生数据留在本机，4B/8B 模型也部署在本机。</p>
   </div>
 
-  <div class="local-compare rv">
-    <div class="lc-row reveal">
-      <div class="lc-pain"><span class="lc-tag">担心</span><b>学生信息不敢传给云端 AI</b><small>心理、家庭、处分记录，一旦上传就不由你控制。</small></div>
-      <span class="lc-arrow" aria-hidden="true">→</span>
-      <div class="lc-fix"><span class="lc-tag">本机</span><b>数据只在这台电脑读写</b><small>不上传、不出局域网，从架构上不留云端副本。</small></div>
+  <div class="local-split reveal">
+    <div class="ls-col ls-col--cloud">
+      <span class="ls-kicker">CLOUD AI</span>
+      <h3>把 AI 交给云端</h3>
+      <ul>
+        <li><b>学生信息要上传</b><span>心理、家庭、处分记录，离开电脑就不由你控制。</span></li>
+        <li><b>断网就罢工</b><span>网差、下乡、临时断网，云端助手立刻不可用。</span></li>
+        <li><b>部署不在自己手里</b><span>模型、参数、环境都由平台决定。</span></li>
+        <li><b>协议说不清</b><span>数据存哪、留多久、谁能看，都不可控。</span></li>
+      </ul>
     </div>
-    <div class="lc-row reveal" style="--d:.06s">
-      <div class="lc-pain"><span class="lc-tag">担心</span><b>办公室断网，AI 就罢工</b><small>网差、下乡、临时断网，云端助手立刻不可用。</small></div>
-      <span class="lc-arrow" aria-hidden="true">→</span>
-      <div class="lc-fix"><span class="lc-tag">本机</span><b>模型也在本机，断网照常回答</b><small>4B/8B 在本机推理，提问和数据都不出电脑。</small></div>
-    </div>
-    <div class="lc-row reveal" style="--d:.12s">
-      <div class="lc-pain"><span class="lc-tag">担心</span><b>自己部署大模型太折腾</b><small>装环境、配参数、找模型，普通老师很难搞定。</small></div>
-      <span class="lc-arrow" aria-hidden="true">→</span>
-      <div class="lc-fix"><span class="lc-tag">本机</span><b>一键检测、下载、启动</b><small>按内存推荐 4B/8B，不用命令行，也不用配环境。</small></div>
-    </div>
-    <div class="lc-row reveal" style="--d:.18s">
-      <div class="lc-pain"><span class="lc-tag">担心</span><b>云端协议说不清</b><small>学生数据上传后存哪、留多久、谁能看，都不可控。</small></div>
-      <span class="lc-arrow" aria-hidden="true">→</span>
-      <div class="lc-fix"><span class="lc-tag">本机</span><b>不上云，合规天然成立</b><small>不签第三方数据处理协议；备份加密，交接走 <b>.ewclass</b>。</small></div>
+    <div class="ls-switch" aria-hidden="true"><span>换成</span><i>→</i></div>
+    <div class="ls-col ls-col--local">
+      <span class="ls-kicker">ON-DEVICE</span>
+      <h3>把 AI 装进本机</h3>
+      <ul>
+        <li><b>数据只在这台电脑</b><span>不上传、不出局域网，没有云端副本。</span></li>
+        <li><b>模型也在本机</b><span>4B / 8B 本机推理，断网照常回答。</span></li>
+        <li><b>一键部署</b><span>检测配置、下载模型、直接启动。</span></li>
+        <li><b>合规天然成立</b><span>不签第三方协议，备份加密，交接走 .ewclass。</span></li>
+      </ul>
     </div>
   </div>
 
