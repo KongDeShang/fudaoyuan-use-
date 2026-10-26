@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // 一键导出诊断包（批次四 · 4C）：一个 zip，含环境 + 脱敏后的操作日志 +
     // 界面报错 + 条数统计 + 配置摘要。脱敏在主进程做（见 main/desensitize.js）。
     exportDiagnosticPackage: (payload) => ipcRenderer.invoke('app:exportDiagnosticPackage', payload),
+    diagnosticPackagePreview: (payload) => ipcRenderer.invoke('app:diagnosticPackagePreview', payload),
     // 意见反馈 SMTP 直发（1.4；2.3.4 E5 起发件凭据为用户自备，存本机 userData）：
     // getSmtpStatus 返回掩码状态（不含授权码）；saveSmtp 只写不读回。
     feedbackGetSmtpStatus: () => ipcRenderer.invoke('feedback:getSmtpStatus'),

@@ -24,7 +24,7 @@ const os = require('os')
 const { isInsideDir } = require('./trust')
 const { buildDiagnosticsReport, summarizeDir, diagnosticsFileName, tailLines } = require('./diagnostics')
 const { listCrashReports, crashReportsDir } = require('./crashGuard')
-const { buildDiagnosticPackage, scrubErrors } = require('./diagnosticPackage')
+const { buildDiagnosticPackage, buildReadme, scrubErrors } = require('./diagnosticPackage')
 
 /**
  * 本次主进程的启动 id。渲染层用它区分「全新启动」与「窗口/页面重载」：
@@ -500,6 +500,24 @@ function registerAppIpc({
     while (fs.existsSync(file)) file = path.join(dir, fileName.replace(/\.zip$/, `-${i++}.zip`))
     fs.writeFileSync(file, buffer)
     return { ok: true, path: file, dir, bytes: buffer.length }
+  })
+
+  /**
+   * 诊断包预览（P1-4 / 愿景 F2）：导出前把「包里有什么 / 没有什么」给渲染层，
+   * 让用户在确认导出前先看到清单 —— 而不是导出完了才发现里面装了什么。
+   * 复用 buildReadme（与打包时同一份内容，不另抄清单）。
+   */
+  ipcMain.handle('app:diagnosticPackagePreview', (event, payload) => {
+    assertTrusted(event)
+    const p = payload && typeof payload === 'object' ? payload : {}
+    const readme = buildReadme({
+      version: app.getVersion(),
+      tierLabel: p.tierLabel,
+      now: now(),
+      withFeedback: !!(p.feedback && typeof p.feedback === 'object'),
+      screenshotCount: Array.isArray(p.screenshots) ? p.screenshots.length : 0
+    })
+    return { ok: true, readme }
   })
 }
 

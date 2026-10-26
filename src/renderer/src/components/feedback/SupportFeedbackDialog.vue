@@ -84,10 +84,10 @@
 
 <script setup>
 import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { copyText } from '../../ai/session/helpers'
 import { buildDiagnosticsPayload } from '../../utils/diagnosticsExport'
-import { exportDiagnosticPackage, openPath } from '../../utils/ebridge'
+import { diagnosticPackagePreview, exportDiagnosticPackage, openPath } from '../../utils/ebridge'
 import {
   DEVELOPER_EMAIL,
   DEVELOPER_WECHAT,
@@ -195,6 +195,19 @@ async function exportFeedback() {
         screenshots: [...screenshots.value]
       }
     })
+    // P1-4 / F2：导出前先看清单 —— 用户在按下确认前就知道包里有什么、没什么。
+    const preview = await diagnosticPackagePreview(payload)
+    if (preview?.ok && preview.readme) {
+      try {
+        await ElMessageBox.confirm(preview.readme, '诊断包内容预览', {
+          confirmButtonText: '确认导出',
+          cancelButtonText: '取消',
+          type: 'info'
+        })
+      } catch (_) {
+        return // 用户取消导出
+      }
+    }
     const result = await exportDiagnosticPackage(payload)
     if (!result?.ok) {
       ElMessage.error(`导出失败：${result?.error || '请稍后重试'}`)

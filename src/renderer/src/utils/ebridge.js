@@ -133,6 +133,12 @@ export async function exportDiagnosticPackage(payload) {
   return await window.electronAPI.app.exportDiagnosticPackage(payload)
 }
 
+/** 诊断包预览：导出前拿「包里有什么 / 没有什么」的清单（复用主进程 buildReadme）。 */
+export async function diagnosticPackagePreview(payload) {
+  if (!window.electronAPI?.app?.diagnosticPackagePreview) return { ok: false, readme: '' }
+  return await window.electronAPI.app.diagnosticPackagePreview(payload)
+}
+
 // ===== 班级花名册档案包 =====
 
 /**
