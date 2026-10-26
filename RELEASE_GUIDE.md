@@ -69,6 +69,18 @@ SHA256SUMS.txt
 
 > 校验不过会直接失败（fail closed），不要跳过。构建输出目录保持 ASCII（现在是 `D:\edu-workbench\release`，正常）。
 
+### 4.1 发布前视觉与文档检查（每个版本都要做）
+
+发版前刷新视觉基线和文档一致性，防止基线漂移、文档与代码脱节：
+
+```bash
+npm run visual:update   # 把视觉快照基线刷新到当前 UI（改过界面就必须做）
+npm run check:docs      # 校验 README 域数 / 版本 / 链接 / 字体 一致性
+npm run check:static-policy   # 静态策略审计（30/30 才过）
+```
+
+三者全绿后再走构建与上传。`visual:update` 会让 `tests/visual-baseline/` 出现一批改动，属正常，需一并提交。
+
 ---
 
 ## 5. 提交源码
