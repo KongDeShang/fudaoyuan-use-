@@ -514,7 +514,7 @@ export default {
       return n ? `欢迎回来，${n}` : '欢迎回来'
     })
     const identityInitial = computed(() => {
-      const source = displayName.value || '辅导员工作平台'
+      const source = displayName.value || productName
       return source.slice(0, 1)
     })
 

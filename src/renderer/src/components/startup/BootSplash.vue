@@ -22,8 +22,8 @@
         </div>
       </div>
 
-      <h1 class="boot-title"><span>辅导员工作平台</span></h1>
-      <p class="boot-sub">edu-workbench · 辅导员专用离线 AI 工作台</p>
+      <h1 class="boot-title"><span>{{ bootTitle }}</span></h1>
+      <p class="boot-sub">{{ bootSub }}</p>
 
       <div class="boot-load">
         <div class="bar"><i :style="{ width: pct + '%' }"></i></div>
@@ -50,6 +50,12 @@ export default {
   emits: ['done'],
   setup(props, { emit }) {
     const pct = ref(0)
+    // 开机动画按产品形态区分：班委端不再显示「辅导员工作平台」。
+    const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+    const bootTitle = isCadre ? '班干部工作平台' : '辅导员工作平台'
+    const bootSub = isCadre
+      ? 'class-cadre-workbench · 班干部专用离线 AI 工作台'
+      : 'edu-workbench · 辅导员专用离线 AI 工作台'
     let timer = null
     let raf = null
     const DURATION = props.quick ? 900 : 1800
@@ -81,7 +87,7 @@ export default {
     }
     onMounted(start)
     onBeforeUnmount(stop)
-    return { pct, skip }
+    return { pct, skip, bootTitle, bootSub }
   }
 }
 </script>
