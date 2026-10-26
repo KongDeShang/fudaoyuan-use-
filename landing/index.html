@@ -1620,6 +1620,55 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 /* 再增加纵向呼吸，避免压得太扁 */
 .tu-body{min-height:450px}
 .tu-role{padding:10px 8px}
+
+/* AI 区：把四步流水线收成三件事，模型改成选择器 */
+.ai-shell{position:relative;max-width:1040px;margin:0 auto;border-radius:22px;border:1px solid rgba(22,119,255,.13);background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(247,252,255,.78));box-shadow:0 2px 0 rgba(255,255,255,.9) inset,0 24px 54px rgba(16,88,180,.08);backdrop-filter:blur(14px);overflow:hidden}
+.ai-shell::before{content:"";position:absolute;left:24px;top:0;width:120px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#1677ff,rgba(15,184,230,.4),transparent)}
+.ai-shell__bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 22px;border-bottom:1px solid rgba(22,119,255,.09);background:rgba(255,255,255,.54)}
+.ai-live{display:inline-flex;align-items:center;gap:7px;font-size:10px;font-weight:700;color:var(--ink3);letter-spacing:.03em}
+.ai-live i{width:6px;height:6px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(16,185,129,.12);animation:pulse 2.2s infinite}
+.ai-route{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.1em;color:var(--brand-text)}
+.ai-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.ai-step{position:relative;padding:24px 26px 26px}
+.ai-step + .ai-step{border-left:1px solid rgba(22,119,255,.09)}
+.ai-step:not(:last-child)::after{content:"→";position:absolute;right:-8px;top:47%;z-index:2;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#fff;border:1px solid rgba(22,119,255,.14);color:var(--brand-text);font-size:10px}
+.ai-step__top{display:flex;align-items:center;gap:8px;margin-bottom:13px}
+.ai-no{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:rgba(22,119,255,.08);color:var(--brand-text);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;font-weight:800}
+.ai-tag{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;letter-spacing:.1em;color:var(--ink3)}
+.ai-step h3{font-size:17px;line-height:1.35;letter-spacing:-.02em;color:var(--ink);margin-bottom:7px}
+.ai-step p{font-size:12.5px;line-height:1.75;color:var(--ink2)}
+.ai-chips{display:flex;gap:8px;flex-wrap:wrap;padding:13px 22px;border-top:1px solid rgba(22,119,255,.09);background:rgba(245,251,255,.55)}
+.ai-chips span{display:inline-flex;align-items:center;gap:5px;font-size:9.5px;color:var(--ink3);background:rgba(255,255,255,.65);border:1px solid rgba(22,119,255,.1);border-radius:6px;padding:3px 7px}
+.ai-chips span::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--teal)}
+.ai-models{max-width:1040px;margin:20px auto 0}
+.ai-models__head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:0 4px;margin-bottom:10px}
+.ai-models__head b{font-size:13px;color:var(--ink)}
+.ai-models__head small{font-size:10px;color:var(--ink3)}
+.model-options{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.model-option{position:relative;padding:17px 18px 15px;border:1px solid rgba(22,119,255,.12);border-radius:15px;background:rgba(255,255,255,.66);transition:transform .3s,border-color .3s,box-shadow .3s}
+.model-option:hover{transform:translateY(-2px);border-color:rgba(22,119,255,.3);box-shadow:0 14px 30px rgba(16,88,180,.08)}
+.model-option.is-rec{border-color:rgba(22,119,255,.28);background:linear-gradient(145deg,rgba(255,255,255,.9),rgba(237,247,255,.72))}
+.model-option.is-rec::after{content:"";position:absolute;right:16px;top:16px;width:10px;height:10px;border-radius:50%;border:1px solid var(--brand);box-shadow:inset 0 0 0 3px #fff;background:var(--brand)}
+.mo-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-right:24px}
+.mo-tier{font-size:10px;color:var(--ink3)}
+.mo-top b{font-size:15px;letter-spacing:-.02em;color:var(--ink)}
+.mo-badge{font-size:8px;font-weight:700;color:var(--brand-text);background:rgba(22,119,255,.08);border-radius:4px;padding:2px 5px}
+.mo-spec{margin-top:6px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9.5px;color:var(--ink3)}
+.mo-use{margin-top:10px;font-size:11.5px;color:var(--ink2)}
+.mo-meter{height:3px;border-radius:3px;background:rgba(22,119,255,.08);margin-top:11px;overflow:hidden}
+.mo-meter i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#0fb8e6,#1677ff)}
+.mo-foot{margin-top:7px;font-size:9.5px;color:var(--ink3)}
+.ai-model-note{margin:12px 4px 0;font-size:10.5px;line-height:1.7;color:var(--ink3);text-align:center}
+@media(max-width:900px){
+  .ai-flow{grid-template-columns:1fr}
+  .ai-step + .ai-step{border-left:0;border-top:1px solid rgba(22,119,255,.09)}
+  .ai-step:not(:last-child)::after{right:18px;top:auto;bottom:-8px;content:"↓"}
+}
+@media(max-width:700px){
+  .model-options{grid-template-columns:1fr}
+  .ai-models__head{display:block}
+  .ai-models__head small{display:block;margin-top:4px}
+}
 </style>
 </head>
 <body>
@@ -1976,31 +2025,50 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   <div class="s-head reveal">
     <div class="s-eyebrow">AI WRITES PROPOSALS</div>
     <h2 id="ai-title">AI 先查数，<span class="g2">只写提案，不直接改台账</span></h2>
-    <p>数字由结构化查询计算，模型只负责叙述；写入必须经你逐条确认。</p>
+    <p>AI 只做三件事：查数、解释、写提案；写入必须由你逐条确认。</p>
   </div>
-  <div class="pipe rv">
-    <div class="pstep reveal" style="--d:0s"><span class="n">01</span><h3>先查规则</h3><p>问题先过规则库与字段字典，<b>能直接查的绝不“编”</b>。</p></div>
-    <div class="pstep reveal" style="--d:.08s"><span class="n">02</span><h3>数字用查询算</h3><p>排名、缺勤、材料缺口由<b>结构化查询工具</b>计算，模型不心算统计数字。</p></div>
-    <div class="pstep reveal" style="--d:.16s"><span class="n">03</span><h3>模型只叙述</h3><p>把结果讲成人话，标注记录来源与<b>数据截止时间</b>；没数据就直说没有。</p></div>
-    <div class="pstep reveal" style="--d:.24s"><span class="n">04</span><h3>写入先提案</h3><p>AI 的修改只是「<b>待确认变更</b>」清单，你确认后才落库，全程留痕、可撤销。</p></div>
-  </div>
-  <div class="models rv">
-    <div class="model tilt reveal" style="--d:0s"><div class="band"></div>
-      <h3>增强档 <span class="m-name">Qwen3-4B</span></h3>
-      <div class="spec">约 2.3GB · ≥8GB 内存</div>
-      <div class="meter"><i style="width:66%"></i></div>
-      <ul><li>润色 + 规划 / 查询能力</li><li>Qwen3 原生 32K 上下文、带思考模式</li><li>推荐档</li></ul>
-      <span class="pick">适合：日常够用</span>
+  <div class="ai-shell reveal">
+    <div class="ai-shell__bar"><span class="ai-live"><i></i>本机 AI · 不联网</span><span class="ai-route">查数 / 解释 / 提案</span></div>
+    <div class="ai-flow">
+      <div class="ai-step reveal" style="--d:0s">
+        <div class="ai-step__top"><span class="ai-no">01</span><span class="ai-tag">规则</span></div>
+        <h3>先查规则</h3>
+        <p>问题先过规则库与字段字典；能直接查的直接查，查不到就直说没有。</p>
+      </div>
+      <div class="ai-step reveal" style="--d:.08s">
+        <div class="ai-step__top"><span class="ai-no">02</span><span class="ai-tag">查询</span></div>
+        <h3>数字用查询算</h3>
+        <p>排名、缺勤、材料缺口由结构化查询工具计算，模型不心算统计数字。</p>
+      </div>
+      <div class="ai-step reveal" style="--d:.16s">
+        <div class="ai-step__top"><span class="ai-no">03</span><span class="ai-tag">提案</span></div>
+        <h3>只写提案，不直接改</h3>
+        <p>修改先进入「待确认变更」，带字段前后值与来源；你确认后才入库，可整批撤销。</p>
+      </div>
     </div>
-    <div class="model tilt reveal" style="--d:.16s"><div class="band"></div>
-      <h3>强力档 <span class="m-name">Qwen3-8B</span></h3>
-      <div class="spec">约 4.7GB · ≥16GB 内存</div>
-      <div class="meter"><i style="width:100%"></i></div>
-      <ul><li>推理能力最强</li><li>复杂问题分步思考、多步查数据</li><li>长查询链 / 复杂写操作</li></ul>
-      <span class="pick">适合：深度使用 AI（多步推理）</span>
-    </div>
+    <div class="ai-chips"><span>来源可追溯</span><span>标注数据截止时间</span><span>逐条确认</span><span>整批可撤销</span></div>
   </div>
-  <p class="models-note reveal">模型按需下载，装好后完全离线；选哪个档看电脑配置：内存越大、档位越高，回答质量越好。</p>
+
+  <div class="ai-models reveal">
+    <div class="ai-models__head"><b>选一个适合这台电脑的模型</b><small>按需下载 · 装好后完全离线</small></div>
+    <div class="model-options">
+      <div class="model-option is-rec">
+        <div class="mo-top"><span class="mo-tier">增强档</span><b>Qwen3-4B</b><span class="mo-badge">推荐</span></div>
+        <div class="mo-spec">约 2.3GB · ≥8GB 内存</div>
+        <div class="mo-use">日常查询、润色、规划</div>
+        <div class="mo-meter"><i style="width:66%"></i></div>
+        <div class="mo-foot">适合大多数电脑</div>
+      </div>
+      <div class="model-option">
+        <div class="mo-top"><span class="mo-tier">强力档</span><b>Qwen3-8B</b></div>
+        <div class="mo-spec">约 4.7GB · ≥16GB 内存</div>
+        <div class="mo-use">多步推理、复杂查询、长文写作</div>
+        <div class="mo-meter"><i style="width:100%"></i></div>
+        <div class="mo-foot">适合深度使用 AI</div>
+      </div>
+    </div>
+    <p class="ai-model-note">模型按需下载，装好后完全离线；内存越大、档位越高，回答质量越好。</p>
+  </div>
 </div></section>
 
 <!-- 为什么要本地部署 -->
