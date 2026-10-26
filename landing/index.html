@@ -553,7 +553,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 }
 
 /* ===== 痛点：散乱卡片墙 ===== */
-#pain{background:linear-gradient(180deg,rgba(255,255,255,.35),transparent 26%,rgba(22,119,255,.035))}
+#pain{background:transparent}
 #pain .s-head{margin-bottom:30px}
 .pain-collage{position:relative;max-width:1120px;margin:20px auto 0;min-height:1240px}
 .pain-collage::before{content:"";position:absolute;inset:-20px 0;background-image:radial-gradient(rgba(22,119,255,.13) 1px,transparent 1px);background-size:24px 24px;opacity:.55;pointer-events:none;-webkit-mask-image:radial-gradient(60% 60% at 50% 48%,#000,transparent 72%);mask-image:radial-gradient(60% 60% at 50% 48%,#000,transparent 72%)}
@@ -812,6 +812,9 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 @media(prefers-reduced-motion:reduce){
   .pain-solution::before,.ps-pipe i{animation:none}
 }
+
+/* 标题保持清晰：不做裁切/缩放，只跟随章节整体位移 */
+.s-head.reveal h2{clip-path:none!important;transform:none!important;transition:none!important}
 </style>
 </head>
 <body>
