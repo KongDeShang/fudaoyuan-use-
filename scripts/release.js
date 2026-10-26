@@ -48,6 +48,11 @@ const OUT = 'release'
 
 const argv = process.argv.slice(2)
 const notesOnly = argv.includes('--notes-only')
+// 方案 A：共享核心版本号 + 独立发布节奏。--counselor / --cadre 只发对应产品；都不带则两端都发。
+const onlyCounselor = argv.includes('--counselor')
+const onlyCadre = argv.includes('--cadre')
+const releaseCounselor = !onlyCadre
+const releaseCadre = !onlyCounselor
 
 function run(cmd, args, opts = {}) {
   console.log(`\n> ${cmd} ${args.join(' ')}`)
@@ -110,8 +115,8 @@ if (notesOnly) {
   //   release/          辅导员更新包（辅导员端自动更新链）
   //   release-cadre/    班干部更新包（班干部端自动更新链）
   run('npm', ['run', 'electron:build:unified'])
-  run('npm', ['run', 'electron:build:win'])
-  run('npm', ['run', 'electron:build:cadre'])
+  if (releaseCounselor) run('npm', ['run', 'electron:build:win'])
+  if (releaseCadre) run('npm', ['run', 'electron:build:cadre'])
 }
 
 // ── 3. latest.yml + 校验和 ─────────────────────────────
@@ -371,6 +376,6 @@ if (!notesOnly && process.env.RELEASE_SKIP_TAG !== '1') {
 console.log(notesOnly ? '══ 完成（只重出了发布说明）══' : '══ 完成 ══')
 console.log('发布物：')
 console.log(`  - release-unified/（统一安装包，首次安装选角色）`)
-console.log(`  - ${OUT}/（辅导员更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
-console.log(`  - release-cadre/（班干部更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
+if (releaseCounselor) console.log(`  - ${OUT}/（辅导员更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
+if (releaseCadre) console.log(`  - release-cadre/（班干部更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
 console.log('  - RELEASE_NOTES.md')
