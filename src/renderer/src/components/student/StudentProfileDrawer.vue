@@ -709,6 +709,7 @@ import { isAbsent } from '../../utils/attendanceFields'
 import { getRecordEditor } from '../../utils/recordEditorFields'
 import { getMutationService } from '../../stores/mutation'
 import { isFloatingLayer } from '../../utils/floatingLayer'
+import { recordSensitiveRead } from '../../utils/sensitiveAccess'
 import { uid, today, semesterWeekInfo } from '../../utils/dates'
 import { termOf, currentTermOf } from '../../utils/term'
 import { exportStudentArchive, downloadFile, buildStudentMarkdown, buildStudentJson, safeFilename } from '../../utils/studentExport'
@@ -1223,7 +1224,11 @@ function consumeSection() {
   nextTick(() => jumpToSection(sec))
 }
 watch([() => props.modelValue, () => store.profileSection], ([open]) => {
-  if (open) consumeSection()
+  if (open) {
+    consumeSection()
+    // B4-2：打开学生全息档案即记录一次敏感域只读审计（不记原文）。
+    recordSensitiveRead(student.value?.name || '', ['psych', 'talks', 'discipline'])
+  }
 })
 
 const statusVariant = computed(() => {
