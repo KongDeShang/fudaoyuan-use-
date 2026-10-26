@@ -2085,6 +2085,38 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .do-model{padding:15px 14px}
   .do-byline{font-size:10.5px;align-items:flex-start;text-align:left}
 }
+
+/* 模型选择：真正的选项卡，而不是两条横条 */
+.do-picker{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:1000px;margin:30px auto 0;text-align:left}
+.do-picker__head{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:2px}
+.do-picker__head b{font-size:13.5px;color:var(--ink)}
+.do-picker__head span{font-size:10.5px;color:var(--ink3)}
+.do-model{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:18px 20px;border:1px solid rgba(22,119,255,.13);border-radius:15px;background:rgba(255,255,255,.58);min-width:0;width:100%;position:relative;transition:border-color .25s,box-shadow .25s,transform .25s}
+.do-model:hover{transform:translateY(-2px);border-color:rgba(22,119,255,.26);box-shadow:0 14px 30px rgba(16,88,180,.07)}
+.do-model.is-active{border-color:rgba(22,119,255,.36);background:linear-gradient(145deg,rgba(255,255,255,.96),rgba(237,248,255,.82));box-shadow:0 16px 38px rgba(16,88,180,.09),inset 0 0 0 1px rgba(22,119,255,.05)}
+.do-model.is-active::before{content:"";position:absolute;left:20px;top:0;width:52px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#1677ff,rgba(15,184,230,.3))}
+.dm-head{display:flex;align-items:center;gap:8px}
+.dm-tier{font-size:10px;letter-spacing:.04em;color:var(--ink3)}
+.dm-rec{font-size:8.5px;font-weight:700;color:var(--brand-text);background:rgba(22,119,255,.08);border:1px solid rgba(22,119,255,.12);border-radius:4px;padding:2px 5px}
+.dm-radio{margin-left:auto;width:17px;height:17px;border-radius:50%;border:1px solid rgba(22,119,255,.28);background:#fff;flex:none}
+.do-model.is-active .dm-radio{border:4px solid var(--brand);box-shadow:0 0 0 3px rgba(22,119,255,.08)}
+.dm-name{margin-top:8px;font-size:20px;font-weight:800;letter-spacing:-.035em;color:var(--ink)}
+.dm-spec{margin-top:3px;font-size:11.5px;color:var(--ink3)}
+.dm-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:11px}
+.dm-tags span{font-size:10px;color:var(--ink2);background:rgba(22,119,255,.035);border:1px solid rgba(22,119,255,.08);border-radius:5px;padding:2px 6px}
+.dm-meter{display:flex;align-items:center;gap:7px;margin-top:auto;padding-top:14px}
+.dm-meter>span{font-size:8.5px;color:var(--ink3);white-space:nowrap}
+.dm-meter b{flex:1;height:3px;border-radius:3px;background:rgba(22,119,255,.08);overflow:hidden}
+.dm-meter b i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#0fb8e6,#1677ff)}
+.dm-meter em{font-style:normal;font-size:8.5px;color:var(--ink3)}
+.dm-foot{margin-top:6px;font-size:9.5px;color:var(--ink3)}
+.do-byline{font-size:12px;margin-top:24px}
+@media(max-width:760px){
+  .do-picker{grid-template-columns:1fr;margin-top:22px}
+  .do-picker__head{display:block}
+  .do-picker__head span{display:block;margin-top:3px}
+  .dm-name{font-size:19px}
+}
 </style>
 </head>
 <body>
@@ -2514,9 +2546,23 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     </div>
 
     <div class="do-picker">
-      <span class="do-label">选择模型</span>
-      <div class="do-model is-active"><span class="do-radio"></span><div><b>增强档 Qwen3-4B</b><small>约 2.3GB · ≥8GB 内存</small></div><em>推荐</em></div>
-      <div class="do-model"><span class="do-radio"></span><div><b>强力档 Qwen3-8B</b><small>约 4.7GB · ≥16GB 内存</small></div></div>
+      <div class="do-picker__head"><b>选择本机模型</b><span>按内存选档 · 装好后完全离线</span></div>
+      <div class="do-model is-active">
+        <div class="dm-head"><span class="dm-tier">增强档</span><span class="dm-rec">推荐</span><span class="dm-radio"></span></div>
+        <div class="dm-name">Qwen3-4B</div>
+        <div class="dm-spec">下载约 2.3GB · 内存 ≥8GB</div>
+        <div class="dm-tags"><span>日常查询</span><span>润色</span><span>规划</span></div>
+        <div class="dm-meter"><span>资源</span><b><i style="width:66%"></i></b><em>轻量</em></div>
+        <div class="dm-foot">适合大多数电脑</div>
+      </div>
+      <div class="do-model">
+        <div class="dm-head"><span class="dm-tier">强力档</span><span class="dm-radio"></span></div>
+        <div class="dm-name">Qwen3-8B</div>
+        <div class="dm-spec">下载约 4.7GB · 内存 ≥16GB</div>
+        <div class="dm-tags"><span>多步推理</span><span>复杂查询</span><span>长文写作</span></div>
+        <div class="dm-meter"><span>资源</span><b><i style="width:100%"></i></b><em>较高</em></div>
+        <div class="dm-foot">适合 16GB 以上、深度使用</div>
+      </div>
     </div>
 
     <div class="do-byline"><span>✓</span>一键部署由安装向导完成 · 不用命令行 · 不用配环境 · 模型和数据都留在本机</div>
