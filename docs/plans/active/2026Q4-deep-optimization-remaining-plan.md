@@ -1,12 +1,28 @@
 # 2026Q4 剩余深度优化执行计划
 
-- 状态：**执行中**
+- 状态：**执行中（本轮已完成 B1-1/B3-2/B3-3/B4-2/B5-1/B7-2/B2-2；B1-3/B7-3 核对已具备）**
 - 日期：2026-10-27
 - 基线：v4.1.0 已发布；已完成 A 线（A-1–A-6）、B3-4 传输加密、B2-2 AI 评测入 CI、核对现状 0-1–0-5
 - 关联：`2026Q4-deep-optimization-plan.md`（总纲 v2）、`AGENTS.md`
 - 范围：S3–S6 的剩余深度优化，按域逐项可确认、可分批。
 
-> 执行备注（2026-10-27）：B1-1 已完成（启动自动体检 + 新高优先级问题提示，`utils/dataHealthAutomation.js`）；B1-3 经核对已具备（日志页关键字检索已覆盖模块/操作/对象/操作人/diff 值，回收站经日志快照撤销），无需重复实现。
+> 执行备注（2026-10-27）：
+> - B1-1 已完成：启动自动体检 + 新高优先级问题提示（`utils/dataHealthAutomation.js`）。
+> - B1-3 已具备：日志页关键字检索已覆盖模块/操作/对象/操作人/diff 值，回收站经日志快照撤销。
+> - B3-2 已完成：已配对设备可撤销，吊销会话 token（syncIpc/preload/bridge/SyncCenter 全链）。
+> - B3-3 已完成：同步事件（init/start/pair/push/pull/revoke）入诊断日志。
+> - B4-2 已完成：学生全息档案打开时记录敏感域只读审计（`utils/sensitiveAccess.js`）。
+> - B5-1 已完成：主进程轻量内存采样入诊断日志（`diag/perf-sample.js`）。
+> - B7-2 已完成：跨学期成绩趋势聚合（`utils/semesterTrend.js`，复用 computeScoreStats/termOf）。
+> - B7-3 已具备：导入智能映射（importMapping 建议 + importAliases 记住叫法）已实现。
+> - B2-2 已完成：AI 评测补 forbidden/contains 答案级检查（防泄露 + 必含数字）。
+
+剩余未完成项与阻塞：
+- B2-1 embedding：需下载约 50MB bge GGUF 做 spike，未擅自下载。
+- B4-1 本地静态加密：需产品决策（口令/忘记口令/换机恢复）。
+- B2-3 / B3-1 / B1-2 / B7-1：架构级改动（buildContext 增量、附件分块续传、关联查询索引、画像→建议），建议单独分批。
+- B6-1 strict 204 清零、B6-2 E2E 稳定化：规模大/依赖环境，建议单独排期。
+- B5-2 崩溃符号化、B6-3 口径清理：低价值/口径模糊，建议收敛后处理。
 
 ## 0. 已完成基线（不重复）
 
