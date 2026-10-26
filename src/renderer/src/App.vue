@@ -227,6 +227,7 @@ import { FAIL_ALERT_STREAK, failAdvice } from './utils/feeds/runCheck'
 import { snapshotAlertTrend } from './utils/alertTrend'
 import { migratePhotoAssets } from './utils/photoStore'
 import { toDateStr } from './utils/dates'
+import { KEEP_ALIVE_VIEWS } from './utils/keepAliveBudget'
 import { planStudentIdBackfill } from './utils/studentDataHealth'
 import { dismissStudentIdPrompt, studentIdPromptDecision } from './utils/studentIdMigrationPrompt'
 
@@ -451,10 +452,10 @@ function onGlobalEdit(student) {
   router.push({ path: '/students', query: student ? { edit: student.id } : {} })
 }
 
-// keep-alive 白名单（按 <script setup> 里 defineOptions 的组件名匹配）
-// 2.3.1（P2）：列表页来回切页时保留筛选词、滚动位置、视图模式。
-// 只缓存"数据量大、状态多、回来不想重算"的视图；Settings/Detail 类每次重挂载。
-const KEEP_ALIVE_VIEWS = ['Students', 'Scores', 'Talks', 'Warnhelp', 'Attendance']
+// keep-alive 白名单（按 <script setup> 里 defineOptions 的组件名匹配）。
+// 单一事实源与内存预算都在 utils/keepAliveBudget.js：只缓存"数据量大、状态多、
+// 回来不想重算"的列表页，Settings/Detail 类每次重挂载。往白名单加名字 = 多常驻
+// 一个列表页的内存，必须同时想清楚预算是否还兜得住。
 
 const mainRef = ref(null)
 
