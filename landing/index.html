@@ -1783,6 +1783,39 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 #ai{padding-bottom:52px}
 #whylocal{padding-top:48px}
 @media(max-width:700px){#ai{padding-bottom:32px}#whylocal{padding-top:32px}}
+
+/* 本机部署：先讲担心，再讲本机做法，最后一键部署 */
+.local-compare{max-width:1040px;margin:0 auto;border-top:1px solid rgba(22,119,255,.12)}
+.lc-row{display:grid;grid-template-columns:minmax(0,1fr) 42px minmax(0,1fr);align-items:center;gap:18px;padding:17px 4px;border-bottom:1px solid rgba(22,119,255,.1)}
+.lc-pain,.lc-fix{min-width:0}
+.lc-tag{display:inline-block;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;font-weight:700;letter-spacing:.08em;margin-bottom:4px}
+.lc-pain .lc-tag{color:#a16207}
+.lc-fix .lc-tag{color:var(--brand-text)}
+.lc-pain b,.lc-fix b{display:block;font-size:13.5px;line-height:1.5;color:var(--ink)}
+.lc-pain b{color:#5e6d80;font-weight:600}
+.lc-pain small,.lc-fix small{display:block;margin-top:3px;font-size:10.5px;line-height:1.65;color:var(--ink3)}
+.lc-fix small b{display:inline;font-size:inherit;color:var(--brand-text);font-weight:700}
+.lc-arrow{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid rgba(22,119,255,.14);color:var(--brand-text);font-size:13px;justify-self:center;background:rgba(255,255,255,.55)}
+.local-deploy{max-width:1040px;margin:26px auto 0;padding:22px 24px;border-radius:18px;border:1px solid rgba(22,119,255,.18);background:radial-gradient(520px 200px at 92% 0%,rgba(15,184,230,.1),transparent 68%),linear-gradient(135deg,rgba(255,255,255,.9),rgba(237,248,255,.74));box-shadow:0 18px 42px rgba(16,88,180,.08);position:relative;overflow:hidden}
+.local-deploy::before{content:"";position:absolute;left:24px;top:0;width:96px;height:2px;border-radius:0 0 2px 2px;background:linear-gradient(90deg,#1677ff,rgba(15,184,230,.35),transparent)}
+.ld-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ld-badge{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--brand-text);background:rgba(22,119,255,.07);border:1px solid rgba(22,119,255,.12);border-radius:5px;padding:3px 7px}
+.ld-badge::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--brand);box-shadow:0 0 0 3px rgba(22,119,255,.1)}
+.ld-once{font-size:9px;color:var(--ink3)}
+.local-deploy h3{margin-top:10px;font-size:22px;letter-spacing:-.035em;color:var(--ink)}
+.local-deploy p{margin-top:6px;max-width:620px;font-size:12.5px;line-height:1.75;color:var(--ink2)}
+.ld-steps{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.ld-steps span{font-size:9.5px;color:var(--ink3);background:rgba(255,255,255,.7);border:1px solid rgba(22,119,255,.1);border-radius:6px;padding:4px 8px}
+.ld-steps i{font-style:normal;color:#a9bdd6;font-size:11px}
+.ai-models{margin-top:30px}
+@media(max-width:760px){
+  .lc-row{grid-template-columns:1fr;gap:7px;padding:15px 2px}
+  .lc-arrow{transform:rotate(90deg);justify-self:start;width:22px;height:22px;font-size:11px;margin-left:2px}
+  .local-deploy{padding:18px}
+  .local-deploy h3{font-size:20px}
+}
+
+.lc-arrow{border-color:rgba(22,119,255,.24);background:#fff;color:#0a5bd6;font-size:16px;box-shadow:0 2px 8px rgba(16,88,180,.08)}
 </style>
 </head>
 <body>
@@ -2171,33 +2204,42 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 <!-- 为什么要本地部署 -->
 <section id="whylocal" aria-labelledby="whylocal-title"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">WHY LOCAL</div>
-    <h2 id="whylocal-title">为什么必须<span class="g2">留在本机</span>？</h2>
-    <p>学生数据一旦离开这台电脑，风险就不由你控制了。</p>
+    <div class="s-eyebrow">LOCAL BY DESIGN</div>
+    <h2 id="whylocal-title">数据不出门，<span class="g2">AI 也装在本机。</span></h2>
+    <p>不调用云端大模型：学生数据留在本机，4B/8B 模型也部署在本机。</p>
   </div>
-  <div class="why-grid rv">
-    <div class="why-card reveal" style="--d:0s">
-      <div class="why-num">01</div>
-      <h4>敏感数据不离开本机</h4>
-      <p>成绩、家庭经济、心理状态、处分记录<b>只存本机</b>，从架构上消除“平台泄露”风险。</p>
+
+  <div class="local-compare rv">
+    <div class="lc-row reveal">
+      <div class="lc-pain"><span class="lc-tag">担心</span><b>学生信息不敢传给云端 AI</b><small>心理、家庭、处分记录，一旦上传就不由你控制。</small></div>
+      <span class="lc-arrow" aria-hidden="true">→</span>
+      <div class="lc-fix"><span class="lc-tag">本机</span><b>数据只在这台电脑读写</b><small>不上传、不出局域网，从架构上不留云端副本。</small></div>
     </div>
-    <div class="why-card reveal" style="--d:.08s">
-      <div class="why-num">02</div>
-      <h4>AI 也不联网</h4>
-      <p>4B/8B <b>本地模型</b>在你自己电脑上推理，一句话都不外传；断网时 AI 照常回答。</p>
+    <div class="lc-row reveal" style="--d:.06s">
+      <div class="lc-pain"><span class="lc-tag">担心</span><b>办公室断网，AI 就罢工</b><small>网差、下乡、临时断网，云端助手立刻不可用。</small></div>
+      <span class="lc-arrow" aria-hidden="true">→</span>
+      <div class="lc-fix"><span class="lc-tag">本机</span><b>模型也在本机，断网照常回答</b><small>4B/8B 在本机推理，提问和数据都不出电脑。</small></div>
     </div>
-    <div class="why-card reveal" style="--d:.16s">
-      <div class="why-num">03</div>
-      <h4>没网也能干活</h4>
-      <p>查档案、做统计、问 AI、收材料<b>全部离线可用</b>；办公室网差、下乡走访都不耽误。</p>
+    <div class="lc-row reveal" style="--d:.12s">
+      <div class="lc-pain"><span class="lc-tag">担心</span><b>自己部署大模型太折腾</b><small>装环境、配参数、找模型，普通老师很难搞定。</small></div>
+      <span class="lc-arrow" aria-hidden="true">→</span>
+      <div class="lc-fix"><span class="lc-tag">本机</span><b>一键检测、下载、启动</b><small>按内存推荐 4B/8B，不用命令行，也不用配环境。</small></div>
     </div>
-    <div class="why-card reveal" style="--d:.24s">
-      <div class="why-num">04</div>
-      <h4>合规天然成立</h4>
-      <p>不上云、不签第三方数据处理协议；<b>加密备份</b>存 U 盘，交接用 .ewclass，Excel 只用于人工查看。</p>
+    <div class="lc-row reveal" style="--d:.18s">
+      <div class="lc-pain"><span class="lc-tag">担心</span><b>云端协议说不清</b><small>学生数据上传后存哪、留多久、谁能看，都不可控。</small></div>
+      <span class="lc-arrow" aria-hidden="true">→</span>
+      <div class="lc-fix"><span class="lc-tag">本机</span><b>不上云，合规天然成立</b><small>不签第三方数据处理协议；备份加密，交接走 <b>.ewclass</b>。</small></div>
     </div>
   </div>
-  <div class="ai-models reveal">
+
+  <div class="local-deploy reveal">
+    <div class="ld-top"><span class="ld-badge">一键部署</span><span class="ld-once">模型只下载一次 · 之后完全离线</span></div>
+    <h3>把大模型装进这台电脑</h3>
+    <p>自动检测内存，推荐 4B / 8B；下载完直接启动，不用命令行、不用配环境。</p>
+    <div class="ld-steps"><span>检测配置</span><i>→</i><span>下载模型</span><i>→</i><span>本机运行</span></div>
+  </div>
+
+    <div class="ai-models reveal">
     <div class="ai-models__head"><b>选一个适合这台电脑的模型</b><small>按需下载 · 装好后完全离线</small></div>
     <div class="model-options">
       <div class="model-option is-rec">
