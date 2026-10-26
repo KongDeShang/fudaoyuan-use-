@@ -147,6 +147,7 @@
   "src/renderer/src/utils/normalize/talk.js",
   "src/renderer/src/utils/normalize/task.js",
   "src/renderer/src/utils/pdfView.js",
+  "src/renderer/src/utils/photoDb.js",
   "src/renderer/src/utils/pinyin.js",
   "src/renderer/src/utils/policyRefs.js",
   "src/renderer/src/utils/psych.js",

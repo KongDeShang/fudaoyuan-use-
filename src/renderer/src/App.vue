@@ -225,7 +225,7 @@ import { createFeedAutoCheck } from './utils/feeds/autoCheck'
 import { refreshNetState, startNetWatch, netEnabled, ensureNet } from './utils/netAccess'
 import { FAIL_ALERT_STREAK, failAdvice } from './utils/feeds/runCheck'
 import { snapshotAlertTrend } from './utils/alertTrend'
-import { migratePhotoAssets } from './utils/photoStore'
+import { initPhotos, migratePhotoAssets } from './utils/photoStore'
 import { toDateStr } from './utils/dates'
 import { KEEP_ALIVE_VIEWS } from './utils/keepAliveBudget'
 import { planStudentIdBackfill } from './utils/studentDataHealth'
@@ -578,6 +578,8 @@ onMounted(async () => {
   checkStudentIdPrompt()
   rememberNavigationPath(route.path)
   try {
+    // A-5：先把照片桶从 IndexedDB 装进内存缓存，再跑内联照片迁移。
+    await initPhotos()
     // 写不进桶时（配额满）**不清主记录里的照片**，但这件事必须说出来 ——
     // 否则用户看到的是「照片某天自己没了」（评审 0.3）。
     const pr = migratePhotoAssets(store)

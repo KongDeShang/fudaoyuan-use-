@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createPersistence } from '../src/renderer/src/stores/persistence/store.js'
+import { getPhoto } from '../src/renderer/src/utils/photoStore.js'
 
 /**
  * P4-1 照片落盘防回写的接线测试：persistence.save 收到带内联照片的学生集合时，
@@ -97,7 +98,36 @@ describe('persistence.save：学生照片落盘前剥进独立桶', () => {
     expect(stored._savedAt).toBeTypeOf('number')
   })
 
-  it('写不进桶时 photo 留在主记录里，绝不静默丢照片', async () => {
+  it('localStorage 配额满但有 IndexedDB 时，照片进缓存、主记录照常剥离', async () => {
+    const mem = new Map()
+    globalThis.localStorage = {
+      getItem: k => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => {
+        if (k === 'wb:photos') {
+          const e = new Error('quota exceeded')
+          e.name = 'QuotaExceededError'
+          throw e
+        }
+        mem.set(k, String(v))
+      },
+      removeItem: k => mem.delete(k),
+      clear: () => mem.clear()
+    }
+
+    const persistence = createPersistence({
+      getSnapshot: () => ({ students: [{ id: 's1', name: '甲', photo: PHOTO }] }),
+      setStorageDegraded: () => {}
+    })
+
+    await persistence.save(['students'], { forceLs: true })
+
+    const stored = JSON.parse(globalThis.localStorage.getItem(DATA_KEY))
+    expect(stored.students[0].photo).toBe('')
+    expect(getPhoto('s1')).toBe(PHOTO)
+  })
+
+  it('两条存储路都不通时 photo 留在主记录里，绝不静默丢照片', async () => {
+    delete globalThis.indexedDB
     const mem = new Map()
     globalThis.localStorage = {
       getItem: k => (mem.has(k) ? mem.get(k) : null),

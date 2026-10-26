@@ -9,8 +9,9 @@
 /**
  * P16 照片与主数据分离
  *
- * 头像/照片从学生主记录（IndexedDB）剥离，存进独立 localStorage 桶
- * wb:photos（{ studentId → dataURL }），主记录只保留引用。
+ * 头像/照片从学生主记录剥离，存进独立桶（{ studentId → dataURL }），主记录只保留引用。
+ * A-5 起：主存迁到独立 IndexedDB（edu-workbench-photos），localStorage 的 wb:photos
+ * 保留为「尽力镜像 + 旧数据迁移源」，不再受 5MB 配额限制；读取仍走同步内存缓存。
  *
  * 现状：**桶的唯一写入方是启动时的 migratePhotoAssets**。新上传的照片先落在主记录的
  * photo 字段（编辑器字段类型 'photo'），下次启动由迁移搬进桶并清空主记录 ——
@@ -25,6 +26,8 @@
  *   ③ 桶不在任何备份里 —— 换机/恢复后头像全丢，导入报告也不提。
  * 现在：写失败返回原因、清字段只在写成功之后、桶随备份导出并可整体导入。
  */
+import { loadPhotos, savePhotos } from './photoDb'
+
 const KEY = 'wb:photos'
 
 /**
@@ -74,6 +77,49 @@ function loadAll () {
   return cache
 }
 
+/** 从 localStorage 读一次旧桶（A-5 迁移源）；读不出/半截 JSON 都当空桶。 */
+function readLocalBucket () {
+  const ls = storage()
+  try {
+    const parsed = JSON.parse((ls && ls.getItem(KEY)) || '{}')
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+  } catch (_) {}
+  return {}
+}
+
+/**
+ * 启动时把整桶装进内存缓存（A-5）。
+ *
+ * 优先读 IndexedDB；IndexedDB 为空时从 localStorage 迁移一次并回写 IndexedDB。
+ * 之后 `getPhoto` 这类同步 API 直接读缓存，不再受 localStorage 5MB 配额限制。
+ * 幂等：多次调用复用同一个在途 Promise。
+ * @returns {Promise<void>}
+ */
+let _initPromise = null
+export function initPhotos () {
+  if (_initPromise) return _initPromise
+  _initPromise = (async () => {
+    cacheOwner = storage()
+    if (typeof indexedDB === 'undefined') {
+      loadAll()
+      return
+    }
+    const fromDb = await loadPhotos()
+    if (fromDb) {
+      cache = fromDb
+      return
+    }
+    const fromLs = readLocalBucket()
+    cache = fromLs
+    if (Object.keys(fromLs).length) await savePhotos(fromLs)
+  })().catch((_) => {
+    // 读 IndexedDB 失败也回落到 localStorage，别让启动卡死
+    cache = readLocalBucket()
+    _initPromise = null
+  })
+  return _initPromise
+}
+
 /**
  * 写桶。**返回成败，不吞异常** —— 调用方必须知道这次到底写进去没有。
  * 返回写成带可选字段的**单一形状**，不写「真/假两个形状的联合」——
@@ -82,22 +128,33 @@ function loadAll () {
  * @returns {{ok:boolean, error?:string}}
  */
 function saveAll (map) {
-  const ls = storage()
+  let lsError = null
   try {
-    if (!ls) throw new Error('本机存储不可用')
-    ls.setItem(KEY, JSON.stringify(map))
-    // 只有真写进去了才更新缓存：写失败时缓存必须保持「最后一次已知落盘的样子」。
-    // **owner 也要一起写**，否则下一次读会认为缓存不是这个 storage 的，白读一遍。
-    cache = map
-    cacheOwner = ls
-    return { ok: true }
+    const ls = storage()
+    if (ls) ls.setItem(KEY, JSON.stringify(map))
   } catch (e) {
-    const name = e && e.name
-    const quota = name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED'
-    return {
-      ok: false,
-      error: quota ? '本机存储空间不足（localStorage 配额已满），照片没有保存' : ((e && e.message) || String(e))
-    }
+    lsError = e
+  }
+  if (typeof indexedDB !== 'undefined') {
+    // IndexedDB 主存：异步落盘；内存缓存先行，保证同步读立即可用。
+    cache = map
+    cacheOwner = storage()
+    savePhotos(map).catch(() => {})
+    return { ok: true }
+  }
+  if (!lsError) {
+    cache = map
+    cacheOwner = storage()
+    return { ok: true }
+  }
+  // 两条落盘路都不通：缓存保持最后一次已知落盘的样子，不能假装写进去了。
+  const name = lsError && lsError.name
+  const quota = name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED'
+  return {
+    ok: false,
+    error: quota
+      ? '本机存储空间不足（localStorage 配额已满），照片没有保存'
+      : ((lsError && lsError.message) || String(lsError))
   }
 }
 
