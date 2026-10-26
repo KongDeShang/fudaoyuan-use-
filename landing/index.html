@@ -860,12 +860,28 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
 /* 痛点之后顺势引出本平台，并收紧上下距离 */
 #pain .pain-solution{margin-top:14px}
-#pain{padding-bottom:24px}
-#matrix{padding-top:30px}
+#pain{padding-bottom:34px}
+#matrix{padding-top:38px}
 @media(max-width:700px){
   #pain .pain-solution{margin-top:10px}
-  #pain{padding-bottom:20px}
-  #matrix{padding-top:24px}
+  #pain{padding-bottom:24px}
+  #matrix{padding-top:28px}
+}
+
+/* 痛点收束：先承接情绪，再引出平台 */
+.pain-turn{position:relative;max-width:860px;margin:22px auto 0;text-align:center;padding:0 20px}
+.pain-turn::before{content:"";display:block;width:1px;height:34px;margin:0 auto 14px;background:linear-gradient(180deg,transparent,rgba(22,119,255,.45))}
+.pt-kicker{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;letter-spacing:.18em;color:var(--brand-text)}
+.pain-turn h3{margin:10px 0 0;font-size:clamp(30px,3vw,42px);line-height:1.25;letter-spacing:-.045em;font-weight:900;color:var(--ink)}
+.pain-turn h3 span{background:linear-gradient(100deg,#0752c7,#1677ff 55%,#0fb8e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pain-turn p{margin:10px 0 0;font-size:14px;line-height:1.7;color:var(--ink3)}
+.pt-link{display:inline-flex;align-items:center;gap:7px;margin-top:14px;font-size:11.5px;font-weight:700;color:var(--brand-text);letter-spacing:.02em;text-decoration:none;border-bottom:1px solid rgba(22,119,255,.24);padding-bottom:2px;transition:gap .2s,border-color .2s}
+.pt-link:hover{gap:11px;border-color:var(--brand)}
+.pt-link span{font-size:14px;line-height:1}
+@media(max-width:600px){
+  .pain-turn{padding:0 18px}
+  .pain-turn h3{font-size:28px}
+  .pain-turn p{font-size:13px}
 }
 </style>
 </head>
@@ -1038,27 +1054,20 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <span>身份证、家庭、心理记录，转发失控</span>
     </div>
   </div>
-  <div class="pain-solution reveal">
-    <div class="ps-copy">
-      <span class="ps-eyebrow">THE FIX · 把漏点收掉</span>
-      <h3>漏点的答案：<span>教育工作台。</span></h3>
-      <p>辅导员端管多班，班干部端管单班；数据只留在本机，班级之间走 <b>.ewclass</b>。</p>
-    </div>
-    <div class="ps-flow" aria-hidden="true">
-      <div class="ps-node ps-node--counselor"><span>辅导员端</span><small>多班 · 全校口径</small></div>
-      <div class="ps-pipe"><em>.ewclass</em><i></i></div>
-      <div class="ps-node ps-node--cadre"><span>班干部端</span><small>单班 · 本机工作区</small></div>
-    </div>
-    <div class="ps-tags"><span>数据不出本机</span><span>两端独立更新</span><span>离线可用</span></div>
+  <div class="pain-turn reveal">
+    <span class="pt-kicker">问题不在你</span>
+    <h3>不是你不努力，<span>是工具太散。</span></h3>
+    <p>把散落的工作，收进一个台面。</p>
+    <a class="pt-link" href="#matrix">看教育工作台怎么收 <span aria-hidden="true">↓</span></a>
   </div>
 </div></section>
 
 <!-- 产品矩阵 -->
 <section id="matrix" aria-labelledby="matrix-title"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">TWO PRODUCTS · ONE CORE</div>
-    <h2 id="matrix-title">两个平台，各自独立；<span class="g2">一个核心</span></h2>
-    <p>同一个仓库共享业务核心，两个完整产品：<b>一个安装包、装时选角色</b>，装后各自独立更新、独立数据，互不串数据、互不串更新。</p>
+    <div class="s-eyebrow">ONE DESK · TWO ROLES</div>
+    <h2 id="matrix-title">教育工作台：<span class="g2">一个台面，两端分工</span></h2>
+    <p>辅导员端管多班，班干部端管单班；<b>一个安装包、装时选角色</b>，装后数据与更新各自独立。班级之间用 <b>.ewclass</b> 交接，不靠 U 盘和聊天记录。</p>
   </div>
   <div class="matrix-grid rv">
     <div class="mcard tilt reveal" style="--d:0s">
