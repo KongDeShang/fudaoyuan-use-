@@ -54,7 +54,11 @@ export const DEFAULT_RULES = [
     threshold: null,
     condition: (ctx) => ctx.focusLevel === 'L1' && PSYCH_CATEGORIES.includes(ctx.focusCategory),
     message: (ctx) => `${ctx.name} 为一级心理关注学生，请及时谈话`,
-    suggestion: '立即安排谈话，联系心理咨询中心'
+    suggestion: '立即安排谈话，联系心理咨询中心',
+    why: (ctx) => [
+      `重点关注等级 L1，类别「${ctx.focusCategory}」`,
+      ctx.hasTalk ? `最近一次谈话在 ${ctx.daysSinceLastTalk} 天前` : '至今没有谈话记录'
+    ]
   },
   {
     id: 'study-warning',
@@ -67,7 +71,8 @@ export const DEFAULT_RULES = [
     // 预警类型是可选的（栏目页的记录可以不填），空的时候不能留一对空括号 ——
     // 面板上会显示成"学业预警中（）"，看着像渲染坏了。
     message: (ctx) => `${ctx.name} 学业预警中${ctx.warnType ? `（${ctx.warnType}）` : ''}`,
-    suggestion: '安排学业帮扶，联系任课教师了解情况'
+    suggestion: '安排学业帮扶，联系任课教师了解情况',
+    why: (ctx) => [`学业预警状态「${ctx.warnStatus}」${ctx.warnType ? `，类型「${ctx.warnType}」` : ''}`]
   },
   {
     id: 'gpa-low',
@@ -84,7 +89,8 @@ export const DEFAULT_RULES = [
       return ctx.gpa != null && ctx.gpa < t
     },
     message: (ctx) => `${ctx.name} 绩点 ${ctx.gpa}，低于警戒线`,
-    suggestion: '建议安排学业帮扶，关注学习状态'
+    suggestion: '建议安排学业帮扶，关注学习状态',
+    why: (ctx) => [`绩点 ${ctx.gpa}（低于警戒线）`]
   },
   {
     id: 'score-failing',
@@ -95,7 +101,8 @@ export const DEFAULT_RULES = [
     threshold: null,
     condition: (ctx) => ctx.failingCount > 0,
     message: (ctx) => `${ctx.name} 有 ${ctx.failingCount} 科不及格（${ctx.failingSubjects}）`,
-    suggestion: '安排学业帮扶，联系任课教师'
+    suggestion: '安排学业帮扶，联系任课教师',
+    why: (ctx) => [`${ctx.failingCount} 科不及格：${ctx.failingSubjects}`]
   },
 
   // ===== 谈话类 =====
@@ -113,7 +120,11 @@ export const DEFAULT_RULES = [
     message: (ctx) => (ctx.hasTalk
       ? `${ctx.name} 一级关注学生已 ${ctx.daysSinceLastTalk} 天未谈话`
       : `${ctx.name} 是一级关注学生，至今没有谈话记录`),
-    suggestion: '请立即安排谈话'
+    suggestion: '请立即安排谈话',
+    why: (ctx) => [
+      '一级关注学生',
+      ctx.hasTalk ? `距上次谈话已 ${ctx.daysSinceLastTalk} 天` : '从未谈话'
+    ]
   },
   {
     id: 'no-talk-l2',
@@ -129,7 +140,11 @@ export const DEFAULT_RULES = [
     message: (ctx) => (ctx.hasTalk
       ? `${ctx.name} 二级关注学生已 ${ctx.daysSinceLastTalk} 天未谈话`
       : `${ctx.name} 是二级关注学生，至今没有谈话记录`),
-    suggestion: '请尽快安排谈话'
+    suggestion: '请尽快安排谈话',
+    why: (ctx) => [
+      '二级关注学生',
+      ctx.hasTalk ? `距上次谈话已 ${ctx.daysSinceLastTalk} 天` : '从未谈话'
+    ]
   },
   {
     id: 'talk-follow-overdue',
@@ -140,7 +155,8 @@ export const DEFAULT_RULES = [
     threshold: null,
     condition: (ctx) => ctx.hasOverdueFollowUp,
     message: (ctx) => `${ctx.name} 谈话回访已逾期 ${ctx.followUpOverdueDays} 天`,
-    suggestion: '请尽快完成回访并记录'
+    suggestion: '请尽快完成回访并记录',
+    why: (ctx) => [`回访逾期 ${ctx.followUpOverdueDays} 天`]
   },
   {
     id: 'psych-keyword',
@@ -151,7 +167,8 @@ export const DEFAULT_RULES = [
     threshold: null,
     condition: (ctx) => ctx.hasPsychKeywords,
     message: (ctx) => `${ctx.name} 近期谈话中出现心理关键词：${ctx.matchedKeywords}`,
-    suggestion: '请重点关注，联系心理咨询中心评估'
+    suggestion: '请重点关注，联系心理咨询中心评估',
+    why: (ctx) => [`近期谈话命中心理关键词：${ctx.matchedKeywords}`]
   },
   {
     id: 'family-keyword',
@@ -162,7 +179,8 @@ export const DEFAULT_RULES = [
     threshold: null,
     condition: (ctx) => ctx.hasFamilyKeywords,
     message: (ctx) => `${ctx.name} 近期谈话中出现家庭危机关键词：${ctx.matchedFamilyKeywords}`,
-    suggestion: '了解家庭情况，必要时联系家长'
+    suggestion: '了解家庭情况，必要时联系家长',
+    why: (ctx) => [`近期谈话命中家庭危机关键词：${ctx.matchedFamilyKeywords}`]
   },
 
   // ===== 考勤类 =====
@@ -178,7 +196,11 @@ export const DEFAULT_RULES = [
       return ctx.consecutiveAbsent >= t
     },
     message: (ctx) => `${ctx.name} 连续缺勤 ${ctx.consecutiveAbsent} 天`,
-    suggestion: '请立即联系学生确认情况'
+    suggestion: '请立即联系学生确认情况',
+    why: (ctx) => [
+      `连续缺勤 ${ctx.consecutiveAbsent} 次`,
+      `本月缺勤 ${ctx.monthAbsentDays} 天`
+    ]
   },
   {
     id: 'attendance-low-rate',
@@ -197,7 +219,8 @@ export const DEFAULT_RULES = [
       return ctx.monthAbsenceRate >= 0 && ctx.monthAbsenceRate > t
     },
     message: (ctx) => `${ctx.name} 本月缺勤占比 ${ctx.monthAbsenceRate}%`,
-    suggestion: '关注缺勤情况，了解缺勤原因'
+    suggestion: '关注缺勤情况，了解缺勤原因',
+    why: (ctx) => [`本月缺勤占比 ${ctx.monthAbsenceRate}%`]
   },
 
   // ===== 安全/处分 =====
@@ -221,7 +244,8 @@ export const DEFAULT_RULES = [
     threshold: null,
     condition: (ctx) => ctx.hasUnresolvedSafety,
     message: (ctx) => `${ctx.name} 关联安全事件未处理完毕`,
-    suggestion: '请尽快处理并记录处理结果'
+    suggestion: '请尽快处理并记录处理结果',
+    why: () => ['存在未处理完毕的安全事件']
   },
 
   // ===== 综合 =====
@@ -250,7 +274,8 @@ export const DEFAULT_RULES = [
     threshold: null,
     condition: (ctx) => ctx.isGraduating && !ctx.hasCareerPlan,
     message: (ctx) => `${ctx.name} 为毕业班学生，尚未登记就业意向`,
-    suggestion: '了解就业意向，提供就业指导'
+    suggestion: '了解就业意向，提供就业指导',
+    why: () => ['毕业班学生尚未登记就业意向']
   }
 ]
 
@@ -654,6 +679,10 @@ export function scanAlerts(store, options = {}) {
       if (rule.enabled === false) continue
       try {
         if (rule.condition(ctx, settings)) {
+          let why = []
+          if (typeof rule.why === 'function') {
+            try { why = Array.isArray(rule.why(ctx)) ? rule.why(ctx) : [] } catch (_) { why = [] }
+          }
           alerts.push({
             id: `${rule.id}::${ctx.id}`,
             ruleId: rule.id,
@@ -665,7 +694,8 @@ export function scanAlerts(store, options = {}) {
             studentId: ctx.id,
             studentName: ctx.name,
             message: rule.message(ctx),
-            suggestion: rule.suggestion
+            suggestion: rule.suggestion,
+            why
           })
         }
       } catch (_) {

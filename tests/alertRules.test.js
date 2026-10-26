@@ -142,6 +142,30 @@ describe('派生字段（P3-1 · T1.1）：时序与趋势', () => {
   })
 })
 
+describe('规则 why（P3-1 · T1.3）：归因与哨兵防护', () => {
+  it('critical 规则带归因，且不把 999 哨兵印进 why', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }]
+    })
+    const alerts = scanAlerts(store)
+    const l1 = alerts.find(a => a.ruleId === 'psych-l1')
+    expect(l1.why).toEqual(['重点关注等级 L1，类别「心理」', '至今没有谈话记录'])
+    expect(JSON.stringify(l1.why)).not.toContain('999')
+  })
+
+  it('warning 规则带归因，info 规则不带 why', () => {
+    const store = makeStore({
+      students: [student()],
+      discipline: [{ studentId: 'stu_1', type: '警告', status: '生效中' }],
+      scores: [{ studentId: 'stu_1', subject: '高等数学', score: 70, fullScore: 100 }]
+    })
+    const alerts = scanAlerts(store)
+    const discipline = alerts.find(a => a.ruleId === 'discipline-active')
+    expect(discipline.why).toEqual([])
+  })
+})
+
 describe('重点关注（psych-l1 / no-talk-l1 / no-talk-l2）', () => {
   it('回归：关注页写入的记录只有 studentName，一级心理关注必须仍然报出来', () => {
     // 这就是 Focus.vue 的 defaults 写出来的形状：没有 studentId
