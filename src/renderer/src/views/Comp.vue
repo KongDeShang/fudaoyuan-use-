@@ -128,8 +128,8 @@
               v-for="record in activeRecords"
               :key="record.id"
               class="comp-item"
-              title="点击查看该学生获奖与成果时间线"
-              v-activate @click="openTimeline(record.studentName)"
+              title="点击查看获奖详情"
+              v-activate @click="openAwardDetail(record)"
             >
               <AvatarChip :name="record.studentName" size="small" />
               <span v-if="record.authorOrder" class="author-tag">{{ record.authorOrder }}</span>
@@ -146,6 +146,8 @@
               </div>
               <div class="comp-item__actions" @click.stop>
                 <AttachmentCountButton owner-type="comp.award" :owner-id="record.id" hide-when-empty @open="openAwardMaterials(record)" />
+                <el-button link size="small" @click="openAwardDetail(record)">详情</el-button>
+                <el-button link size="small" @click="openTimeline(record.studentName)">时间线</el-button>
                 <el-button link size="small" @click="openEditAward(record)">编辑</el-button>
                 <el-button link size="small" type="danger" @click="confirmDeleteAward(record)">删除</el-button>
               </div>
@@ -212,8 +214,8 @@
               v-for="record in activeWorks"
               :key="record.id"
               class="comp-item"
-              title="点击查看该学生获奖与成果时间线"
-              v-activate @click="openTimeline(record.studentName)"
+              title="点击查看成果详情"
+              v-activate @click="openWorkDetail(record)"
             >
               <AvatarChip :name="record.studentName" size="small" />
               <div class="comp-item__info">
@@ -226,6 +228,8 @@
               </div>
               <div class="comp-item__actions" @click.stop>
                 <AttachmentCountButton owner-type="comp.work" :owner-id="record.id" hide-when-empty @open="openWorkMaterials(record)" />
+                <el-button link size="small" @click="openWorkDetail(record)">详情</el-button>
+                <el-button link size="small" @click="openTimeline(record.studentName)">时间线</el-button>
                 <el-button link size="small" @click="openEditWork(record)">编辑</el-button>
                 <el-button link size="small" type="danger" @click="confirmDeleteWork(record)">删除</el-button>
               </div>
@@ -237,6 +241,21 @@
         </el-card>
       </template>
     </template>
+
+    <!-- 获奖/成果记录详情抽屉 -->
+    <RecordDetailDrawer
+      v-model="detailOpen"
+      :collection="detailCollection"
+      :record-id="detailRecord?.id || ''"
+      :record="detailRecord"
+      :title="detailKind === 'award' ? '获奖详情' : '成果详情'"
+      :headline="detailKind === 'award' ? (detailRecord?.compName || '') : (detailRecord?.title || '')"
+      :student-name="detailRecord?.studentName || ''"
+      :fields="detailFields"
+      @open-timeline="detailRecord && openTimeline(detailRecord.studentName)"
+      @edit="detailKind === 'award' ? detailRecord && openEditAward(detailRecord) : detailRecord && openEditWork(detailRecord)"
+      @delete="detailKind === 'award' ? detailRecord && confirmDeleteAward(detailRecord) : detailRecord && confirmDeleteWork(detailRecord)"
+    />
 
     <!-- 学生获奖与成果时间线抽屉 -->
     <el-drawer v-model="timelineOpen" :title="timelineTitle" size="480px">
@@ -305,6 +324,7 @@ import BatchBar from '../components/batch/BatchBar.vue'
 import EditorModal from '../components/modal/EditorModal.vue'
 import CompClassTag from '../components/comp/CompClassTag.vue'
 import CompDetailDrawer from '../components/comp/CompDetailDrawer.vue'
+import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
@@ -361,6 +381,38 @@ const compDetailRecord = ref(null)
 function openCompDetail(record) {
   compDetailRecord.value = record
   compDetailOpen.value = true
+}
+
+// ===== 获奖/成果记录详情（C0 详情入口）=====
+const detailOpen = ref(false)
+const detailRecord = ref(null)
+const detailKind = ref('award')
+const awardDetailFields = [
+  { key: 'compName', label: '竞赛/项目' },
+  { key: 'type', label: '奖项类型' },
+  { key: 'level', label: '奖项等级' },
+  { key: 'authorOrder', label: '作者次序' },
+  { key: 'date', label: '日期' },
+  { key: 'notes', label: '备注' }
+]
+const workDetailFields = [
+  { key: 'title', label: '成果名称' },
+  { key: 'workType', label: '成果类型' },
+  { key: 'authorOrder', label: '作者次序' },
+  { key: 'date', label: '日期' },
+  { key: 'notes', label: '备注' }
+]
+const detailFields = computed(() => (detailKind.value === 'award' ? awardDetailFields : workDetailFields))
+const detailCollection = computed(() => (detailKind.value === 'award' ? 'comp.award' : 'comp.work'))
+function openAwardDetail(record) {
+  detailKind.value = 'award'
+  detailRecord.value = record
+  detailOpen.value = true
+}
+function openWorkDetail(record) {
+  detailKind.value = 'work'
+  detailRecord.value = record
+  detailOpen.value = true
 }
 
 // 获奖双视图

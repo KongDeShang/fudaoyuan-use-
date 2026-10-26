@@ -74,6 +74,7 @@
             :row-actions="rowActions"
             :page-size="200"
             empty-text="没有符合条件的奖助记录"
+            @row-click="openDetail"
           >
             <template #col:studentName="{ row }">
               <AvatarChip :name="row.studentName || ''" :gender="store.genderOf(row.studentName)" size="small" />
@@ -91,6 +92,25 @@
         </EmptyState>
       </el-card>
     </template>
+
+    <!-- 奖助记录详情抽屉 -->
+    <RecordDetailDrawer
+      v-model="detailOpen"
+      collection="finance"
+      :record-id="detailRecord?.id || ''"
+      :record="detailRecord"
+      title="奖助详情"
+      :headline="detailRecord ? (detailRecord.type || '奖助记录') : ''"
+      :student-name="detailRecord?.studentName || ''"
+      :badge="detailRecord?.status || detailRecord?.type || ''"
+      :fields="detailFields"
+      :round-text="detailRecord?.roundId ? (roundLabel(store, detailRecord.roundId) || '所属评议已删除') : '未归入评议'"
+      :can-jump="!!detailRecord?.roundId"
+      @open-review="openReviewOf(detailRecord)"
+      @open-timeline="detailRecord && openTimeline(detailRecord.studentName)"
+      @edit="detailRecord && openEdit(detailRecord)"
+      @delete="detailRecord && confirmDelete(detailRecord)"
+    />
 
     <!-- 学生资助时间线抽屉 -->
     <el-drawer v-model="timelineOpen" :title="timelineTitle" size="480px">
@@ -140,6 +160,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore'
 import { groupCount } from '../utils/group'
 import { today } from '../utils/dates'
@@ -166,10 +187,12 @@ import EditorModal from '../components/modal/EditorModal.vue'
 import RecordTable from '../components/table/RecordTable.vue'
 import BatchUpdateBar from '../components/batch/BatchUpdateBar.vue'
 import ImportDialog from '../components/import/ImportDialog.vue'
+import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 
 const store = useAppStore()
+const router = useRouter()
 const importOpen = ref(false)
 function downloadImportTemplate() {
   if (downloadSheetTemplate(DATA_SHEETS.finance)) ElMessage.success('模板已下载')
@@ -252,6 +275,7 @@ const tableColumns = [
   { key: 'termLabel', label: '学期', width: 150, formatter: termOf }
 ]
 const rowActions = [
+  { key: 'detail', label: '详情', handler: row => openDetail(row) },
   { key: 'materials', label: '材料', handler: row => openFinanceMaterials(row) },
   { key: 'timeline', label: '时间线', handler: row => openTimeline(row.studentName) },
   { key: 'edit', label: '编辑', handler: row => openEdit(row) },
@@ -373,6 +397,28 @@ function openFinanceMaterials(record) {
     `${record.date || '未填日期'} · ${termOf(record) || '未分学期'}`,
     record.status || ''
   ].filter(Boolean))
+}
+
+// 记录详情（C0）：点行/「详情」打开，可跳所属评议与学生时间线
+const detailOpen = ref(false)
+const detailRecord = ref(null)
+const detailFields = [
+  { key: 'type', label: '类型' },
+  { key: 'level', label: '等级' },
+  { key: 'basis', label: '认定依据' },
+  { key: 'amount', label: '金额' },
+  { key: 'status', label: '状态' },
+  { key: 'date', label: '日期' },
+  { key: 'notes', label: '备注' }
+]
+function openDetail(record) {
+  detailRecord.value = record
+  detailOpen.value = true
+}
+function openReviewOf(record) {
+  if (!record?.roundId) return
+  router.push({ path: '/reviews', query: { batch: record.roundId } })
+  detailOpen.value = false
 }
 </script>
 

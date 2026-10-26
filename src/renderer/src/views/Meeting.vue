@@ -58,6 +58,7 @@
                 <div v-if="record.content" class="honor-tl-notes">{{ record.content }}</div>
                 <div v-if="record.attend" class="honor-tl-notes">出勤：{{ record.attend }}</div>
                 <div class="meet-item__actions" style="margin-top: 8px">
+                  <el-button link size="small" @click="openDetail(record)">详情</el-button>
                   <el-button link size="small" @click="openEdit(record)">编辑</el-button>
                   <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
                 </div>
@@ -75,6 +76,18 @@
         :owner-id="materialsOwnerId"
         :title="materialsTitle"
         :meta="materialsMeta"
+      />
+      <RecordDetailDrawer
+        v-model="detailOpen"
+        collection="meeting"
+        :record-id="detailRecord?.id || ''"
+        :record="detailRecord"
+        title="班会详情"
+        :headline="detailRecord?.title || '班会'"
+        :badge="detailRecord?.type || ''"
+        :fields="detailFields"
+        @edit="detailRecord && openEdit(detailRecord)"
+        @delete="detailRecord && confirmDelete(detailRecord)"
       />
     </template>
 
@@ -99,10 +112,27 @@ import ClassCard from '../components/class/ClassCard.vue'
 import ClassGrid from '../components/class/ClassGrid.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
 import { hasMissingMaterials } from '../utils/attachments/filter'
 
 const store = useAppStore()
+
+// 记录详情（C0）
+const detailOpen = ref(false)
+const detailRecord = ref(null)
+const detailFields = [
+  { key: 'title', label: '主题' },
+  { key: 'type', label: '类型' },
+  { key: 'date', label: '日期' },
+  { key: 'host', label: '主持人' },
+  { key: 'attend', label: '出勤' },
+  { key: 'content', label: '内容' }
+]
+function openDetail(record) {
+  detailRecord.value = record
+  detailOpen.value = true
+}
 
 // date 默认取当天，所以用函数形式，每次「新增」重新求值
 const { editorRef, editingId, formData, openAdd, openEdit, onSubmit, confirmDelete } = useCrud(store, {

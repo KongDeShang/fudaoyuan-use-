@@ -70,6 +70,7 @@
       @selection-change="onSelectionChange"
       @sort-change="onSortChange"
       @header-dragend="onHeaderDragEnd"
+      @row-click="onRowClick"
     >
       <!-- 全应用第一张带多选列的表格（此前 `el-table` 只出现在成绩页，
            七张都是纯展示、无 type="selection"）。宽度给 46 是为了不挤压第一列。
@@ -201,7 +202,13 @@ const props = defineProps({
   /** C5：给表格体验偏好一个持久化落点；不传则只在当前实例内生效。 */
   stateKey: { type: String, default: '' }
 })
-const emit = defineEmits(['update:selected'])
+const emit = defineEmits(['update:selected', 'row-click'])
+
+/** 行点击：复选框/行尾操作列不触发行点击（详情入口与选择器互不干扰）。 */
+function onRowClick(row, column) {
+  if (column && (column.type === 'selection' || column.property === '__actions')) return
+  emit('row-click', row)
+}
 
 const tableRef = ref(null)
 let syncingSelection = false

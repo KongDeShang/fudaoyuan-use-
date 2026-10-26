@@ -68,7 +68,7 @@
 
     <el-card v-if="activeKind === '党员发展'" shadow="hover">
       <div v-if="filteredRecords.length" class="party-list">
-        <div v-for="record in filteredRecords" :key="record.id" class="party-item party-item--clickable" v-activate @click="openTimeline(record.studentName)">
+        <div v-for="record in filteredRecords" :key="record.id" class="party-item party-item--clickable" v-activate @click="openDetail(record)">
           <AvatarChip :name="record.studentName" size="small" />
           <div class="party-item__info">
             <div class="party-item__stage">{{ record.stage }} · {{ record.date }}</div>
@@ -77,6 +77,8 @@
           <StatusBadge :label="record.stage" :variant="stageVariant(record.stage)" />
           <div class="party-item__actions" @click.stop>
             <AttachmentCountButton owner-type="party" :owner-id="record.id" hide-when-empty @open="openPartyMaterials(record)" />
+            <el-button link size="small" @click="openDetail(record)">详情</el-button>
+            <el-button link size="small" @click="openTimeline(record.studentName)">时间线</el-button>
             <el-button link size="small" @click="openEdit(record)">编辑</el-button>
             <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
           </div>
@@ -134,6 +136,22 @@
     <EditorModal ref="editorRef" :title="editingId ? '编辑记录' : '新增记录'" :fields="formFields" :model-value="formData" @submit="onSubmit" />
 
     <!-- 学生阶段时间线抽屉 -->
+    <!-- 党团记录详情抽屉 -->
+    <RecordDetailDrawer
+      v-model="detailOpen"
+      collection="party"
+      :record-id="detailRecord?.id || ''"
+      :record="detailRecord"
+      title="党团记录详情"
+      :headline="detailRecord?.stage || '党团记录'"
+      :student-name="detailRecord?.studentName || ''"
+      :badge="detailRecord?.stage || ''"
+      :fields="detailFields"
+      @open-timeline="detailRecord && openTimeline(detailRecord.studentName)"
+      @edit="detailRecord && openEdit(detailRecord)"
+      @delete="detailRecord && confirmDelete(detailRecord)"
+    />
+
     <el-drawer v-model="timelineOpen" size="440px" :title="timelineTitle">
       <div v-if="studentTimeline.length" class="honor-tl-list">
         <el-timeline>
@@ -188,6 +206,7 @@ import StatusBadge from '../components/data-display/StatusBadge.vue'
 import EmptyState from '../components/feedback/EmptyState.vue'
 import AttachmentCountButton from '../components/attachments/AttachmentCountButton.vue'
 import RecordMaterialsDrawer from '../components/attachments/RecordMaterialsDrawer.vue'
+import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import { useMaterialsDrawer } from '../utils/attachments/useMaterialsDrawer'
 import { hasMissingMaterials } from '../utils/attachments/filter'
 import PartyMeetingsPanel from '../components/party/PartyMeetingsPanel.vue'
@@ -349,6 +368,20 @@ const studentTimeline = computed(() => {
 function openTimeline(name) {
   timelineStudent.value = name
   timelineOpen.value = true
+}
+
+// 记录详情（C0）：点行/「详情」打开
+const detailOpen = ref(false)
+const detailRecord = ref(null)
+const detailFields = [
+  { key: 'stage', label: '阶段' },
+  { key: 'kind', label: '类别' },
+  { key: 'date', label: '日期' },
+  { key: 'note', label: '备注' }
+]
+function openDetail(record) {
+  detailRecord.value = record
+  detailOpen.value = true
 }
 
 const {

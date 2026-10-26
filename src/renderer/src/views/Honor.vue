@@ -76,8 +76,8 @@
             v-for="record in activeRecords"
             :key="record.id"
             class="honor-item"
-            title="点击查看该学生荣誉时间线"
-            v-activate @click="openTimeline(record.studentName)"
+            title="点击查看荣誉详情"
+            v-activate @click="openDetail(record)"
           >
             <AvatarChip :name="record.studentName" size="small" />
             <div class="honor-item__info">
@@ -92,6 +92,8 @@
             </div>
             <div class="honor-item__actions" @click.stop>
               <AttachmentCountButton owner-type="honor" :owner-id="record.id" hide-when-empty @open="openHonorMaterials(record)" />
+              <el-button link size="small" @click="openDetail(record)">详情</el-button>
+              <el-button link size="small" @click="openTimeline(record.studentName)">时间线</el-button>
               <el-button link size="small" @click="openEdit(record)">编辑</el-button>
               <el-button link size="small" type="danger" @click="confirmDelete(record)">删除</el-button>
             </div>
@@ -102,6 +104,26 @@
         </EmptyState>
       </el-card>
     </template>
+
+    <!-- 荣誉记录详情抽屉 -->
+    <RecordDetailDrawer
+      v-model="detailOpen"
+      collection="honor"
+      :record-id="detailRecord?.id || ''"
+      :record="detailRecord"
+      title="荣誉详情"
+      :headline="detailRecord ? honorName(detailRecord) : ''"
+      :student-name="detailRecord?.studentName || ''"
+      :badge="detailRecord?.level || detailRecord?.type || ''"
+      badge-variant="success"
+      :fields="detailFields"
+      :round-text="detailRecord?.roundId ? (roundLabel(store, detailRecord.roundId) || '所属评议已删除') : '未归入评议'"
+      :can-jump="!!detailRecord?.roundId"
+      @open-review="openReviewOf(detailRecord)"
+      @open-timeline="detailRecord && openTimeline(detailRecord.studentName)"
+      @edit="detailRecord && openEdit(detailRecord)"
+      @delete="detailRecord && confirmDelete(detailRecord)"
+    />
 
     <!-- 学生荣誉时间线抽屉 -->
     <el-drawer v-model="timelineOpen" :title="timelineTitle" size="480px">
@@ -176,12 +198,35 @@ import { hasMissingMaterials } from '../utils/attachments/filter'
 import { roundLabel, roundsFor } from '../utils/reviewRounds'
 import ReviewRoundsDrawer from '../components/review/ReviewRoundsDrawer.vue'
 import ClassHonorsDrawer from '../components/honor/ClassHonorsDrawer.vue'
+import RecordDetailDrawer from '../components/record/RecordDetailDrawer.vue'
 import { DATA_SHEETS } from '../utils/dataSheets'
 import { downloadSheetTemplate } from '../utils/sheetDownload'
 import { classStats, classGroupSort, classNameOf, EMPTY_STATS } from '../utils/classList'
+import { useRouter } from 'vue-router'
 
 const store = useAppStore()
+const router = useRouter()
 const importOpen = ref(false)
+const detailOpen = ref(false)
+const detailRecord = ref(null)
+const detailFields = [
+  { key: 'type', label: '类型' },
+  { key: 'subtype', label: '子类' },
+  { key: 'level', label: '等级' },
+  { key: 'date', label: '日期' },
+  { key: 'term', label: '学期' },
+  { key: 'issuer', label: '颁发单位' },
+  { key: 'notes', label: '备注' }
+]
+function openDetail(record) {
+  detailRecord.value = record
+  detailOpen.value = true
+}
+function openReviewOf(record) {
+  if (!record?.roundId) return
+  router.push({ path: '/reviews', query: { batch: record.roundId } })
+  detailOpen.value = false
+}
 function downloadImportTemplate() {
   if (downloadSheetTemplate(DATA_SHEETS.honor)) ElMessage.success('模板已下载')
 }
