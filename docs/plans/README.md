@@ -5,6 +5,7 @@
 
 ## 当前计划
 
+- [2026Q4 剩余任务计划](active/2026Q4-remaining-tasks-plan.md)
 - [2026Q4 起 · 工程加固与数据底座计划](active/2026Q4-foundation-plan.md)
 - [v3.3.1 后稳定化与班委边界收口计划](active/2026Q4-v3.3.1-stabilization-hardening-plan.md)
 - [M3 后优化计划](active/2026Q4-post-m3-optimization-plan.md)
