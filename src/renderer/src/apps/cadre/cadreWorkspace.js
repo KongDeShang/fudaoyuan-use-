@@ -38,9 +38,9 @@ export function useCadreWorkspace(store) {
   }
 
   /**
-   * @param {{name?:string, source?:string}} [input]
+   * @param {{name?:string, source?:string, isMonitor?:boolean}} [input]
    */
-  function createWorkspace({ name, source = 'real' } = {}) {
+  function createWorkspace({ name, source = 'real', isMonitor = false } = {}) {
     const className = String(name || '').trim()
     if (!className) return { ok: false, reason: '请填写班级名称' }
     if (hasWorkspace.value) return { ok: false, reason: '当前实例已经绑定班级，不能切换第二个班' }
@@ -48,6 +48,7 @@ export function useCadreWorkspace(store) {
       classId: newClassId(),
       name: className,
       source: source === 'demo' ? 'demo' : 'real',
+      isMonitor: isMonitor === true,
       createdAt: new Date().toISOString()
     }
     write(workspaceValue)
@@ -69,5 +70,21 @@ export function useCadreWorkspace(store) {
     return { ok: true }
   }
 
-  return { workspace, hasWorkspace, canExport, createWorkspace, ensureClassId, clearWorkspace }
+  /** 班长节点是班内权威：冲突以班长为准，同步进程以班长为节点。 */
+  function setMonitor(on) {
+    const current = workspace.value
+    if (!current) return { ok: false, reason: '尚未创建班级工作区' }
+    write({ ...current, isMonitor: on === true })
+    return { ok: true }
+  }
+
+  return {
+    workspace,
+    hasWorkspace,
+    canExport,
+    createWorkspace,
+    ensureClassId,
+    clearWorkspace,
+    setMonitor
+  }
 }

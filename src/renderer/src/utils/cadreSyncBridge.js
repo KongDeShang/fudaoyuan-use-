@@ -1,0 +1,106 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+/**
+ * 班内同步的渲染层桥（ADR-011）。只封装 `window.electronAPI.cadreSync`，
+ * 非 Electron 环境一律回退到「不可用」的明确结果，不让按钮点了没反应。
+ */
+
+function api() {
+  return /** @type {any} */ (window.electronAPI?.cadreSync)
+}
+
+/** @param {any} payload */
+export async function cadreSyncInit(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().init(payload)
+}
+
+export async function cadreSyncStatus() {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().status()
+}
+
+/** @param {{port?:number}} [payload] */
+export async function cadreSyncStart(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().start(payload || {})
+}
+
+export async function cadreSyncStop() {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().stop()
+}
+
+/** @param {{ttlMs?:number}} [payload] */
+export async function cadreSyncGeneratePairCode(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().generatePairCode(payload || {})
+}
+
+/** @param {any} payload */
+export async function cadreSyncPair(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().pair(payload)
+}
+
+/** @param {any} payload */
+export async function cadreSyncPush(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().push(payload)
+}
+
+/** @param {any} payload */
+export async function cadreSyncPull(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().pull(payload)
+}
+
+/** @param {any[]} operations */
+export async function cadreSyncSetOutbox(operations) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().setOutbox({ operations })
+}
+
+/** @param {{remoteDeviceId:string, sequence:number}} payload */
+export async function cadreSyncAdvanceCursor(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().advanceCursor(payload)
+}
+
+/** @param {{discoveryPort?:number, httpPort?:number}} [payload] */
+export async function cadreSyncDiscover(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().discover(payload || {})
+}
+
+/** @param {any} payload */
+export async function cadreSyncConflict(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().conflict(payload)
+}
+
+/** @param {{id:string, resolution:string}} payload */
+export async function cadreSyncResolveConflict(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().resolveConflict(payload)
+}
+
+/** @param {{requestId:string, result:any}} payload */
+export async function cadreSyncApplyResult(payload) {
+  if (!api()) return { ok: false, reason: 'no-electron' }
+  return await api().applyResult(payload)
+}
+
+/**
+ * 订阅主进程推来的入站操作，返回退订函数。
+ * @param {(payload:any)=>void} cb
+ */
+export function onCadreSyncIncoming(cb) {
+  if (!api() || !api().onIncoming) return () => {}
+  return api().onIncoming(cb)
+}

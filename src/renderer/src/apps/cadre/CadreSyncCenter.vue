@@ -1,0 +1,270 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+
+<template>
+  <div class="sync">
+    <div v-if="!hasWorkspace" class="sync__empty">请先创建班级工作区，再使用班内同步。</div>
+
+    <template v-else>
+      <section class="sync__bar">
+        <div class="sync__who">
+          <span class="sync__name">{{ workspace.name }}</span>
+          <el-tag :type="isMonitor ? 'primary' : 'info'" effect="plain" size="small">
+            {{ isMonitor ? '班长节点' : '普通班委' }}
+          </el-tag>
+        </div>
+        <div class="sync__actions">
+          <el-button :loading="syncing" type="primary" @click="syncNow()">立即同步</el-button>
+          <el-button :disabled="!isMonitor" @click="openPairCode">生成配对码</el-button>
+          <el-button @click="discover()">发现同班设备</el-button>
+        </div>
+      </section>
+
+      <el-tabs v-model="tab">
+        <el-tab-pane label="同步状态" name="status">
+          <CadreSyncDiff
+            :running="running"
+            :status="status"
+            :peers="peers"
+            :pending="pendingCount"
+            :last-result="lastResult"
+            :monitor="isMonitor"
+            :pair-code="pairCode"
+            @toggle-monitor="toggleMonitor"
+          />
+        </el-tab-pane>
+        <el-tab-pane label="本班冲突" name="conflicts">
+          <CadreConflictResolver :conflicts="status?.conflicts || []" @resolve="resolveConflict" />
+        </el-tab-pane>
+        <el-tab-pane label="上交 / 接收" name="handoff">
+          <CadreHandoffCenter :workspace="workspace" />
+        </el-tab-pane>
+      </el-tabs>
+
+      <section class="sync__manual">
+        <p class="sync__manual-title">手动连接同班设备</p>
+        <div class="sync__manual-row">
+          <el-input v-model="manualHost" placeholder="对方局域网地址，如 192.168.1.9" style="width: 240px" />
+          <el-input v-model="manualPort" placeholder="端口" style="width: 110px" />
+          <el-input v-model="joinCode" placeholder="对方显示的 6 位配对码" style="width: 150px" />
+          <el-button :loading="joining" :disabled="!manualHost || !joinCode" @click="joinPeer">连接并配对</el-button>
+        </div>
+      </section>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useAppStore } from '../../stores/appStore'
+import { useTierStore } from '../../features/tierStore'
+import { useCadreWorkspace } from './cadreWorkspace'
+import {
+  applyIncomingOperations, buildWireOperations, detectLocalConflicts, maxSequenceByDevice
+} from './cadreSync'
+import {
+  cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
+  cadreSyncInit, cadreSyncPair, cadreSyncPull, cadreSyncPush, cadreSyncResolveConflict,
+  cadreSyncSetOutbox, cadreSyncStart, cadreSyncStatus, cadreSyncApplyResult, onCadreSyncIncoming
+} from '../../utils/cadreSyncBridge'
+import CadreSyncDiff from './CadreSyncDiff.vue'
+import CadreConflictResolver from './CadreConflictResolver.vue'
+import CadreHandoffCenter from './CadreHandoffCenter.vue'
+
+const store = useAppStore()
+const tier = useTierStore()
+const { workspace, hasWorkspace, setMonitor } = useCadreWorkspace(store)
+
+const tab = ref('status')
+const running = ref(false)
+const status = ref(null)
+const peers = ref([])
+const pairCode = ref('')
+const manualHost = ref('')
+const manualPort = ref('')
+const joinCode = ref('')
+const joining = ref(false)
+const syncing = ref(false)
+const lastResult = ref('')
+
+const deviceId = computed(() => tier.trialInfo?.deviceId || 'local-device')
+const classId = computed(() => String(workspace.value?.classId || ''))
+const isMonitor = computed(() => workspace.value?.isMonitor === true)
+const deviceName = computed(() => String(store.settings?.userName || '本机'))
+const pendingCount = computed(() => (store.mutations?.outbox?.() || []).filter(o => o.status === 'pending').length)
+
+let unsubIncoming = null
+
+async function refreshStatus() {
+  const result = await cadreSyncStatus()
+  if (result.ok && result.status) status.value = result.status
+}
+
+async function refreshOutbox() {
+  await cadreSyncSetOutbox(buildWireOperations(store, deviceId.value))
+}
+
+async function receiveIncoming(operations, sourceDeviceId) {
+  const { toApply, conflicts } = detectLocalConflicts(store, operations, sourceDeviceId)
+  for (const conflict of conflicts) {
+    await cadreSyncConflict(conflict)
+  }
+  const applied = applyIncomingOperations(store, toApply, sourceDeviceId)
+  const byDevice = maxSequenceByDevice(operations)
+  for (const [dev, sequence] of Object.entries(byDevice)) {
+    await cadreSyncAdvanceCursor({ remoteDeviceId: dev, sequence })
+  }
+  await refreshStatus()
+  if (conflicts.length) {
+    lastResult.value = `收到 ${operations.length} 条，其中 ${conflicts.length} 条与本地改动冲突，已进本班冲突清单`
+  } else if (applied.ok) {
+    lastResult.value = `已接收 ${operations.length} 条操作`
+  }
+  return applied
+}
+
+onMounted(async () => {
+  if (!hasWorkspace.value) return
+  await cadreSyncInit({
+    deviceId: deviceId.value,
+    classId: classId.value,
+    name: deviceName.value,
+    isMonitor: isMonitor.value
+  })
+  unsubIncoming = onCadreSyncIncoming(async (payload) => {
+    let result
+    try {
+      result = await receiveIncoming(payload?.operations || [], payload?.sourceDeviceId || '')
+    } catch (error) {
+      result = { ok: false, reason: error?.message || String(error) }
+    }
+    await cadreSyncApplyResult({ requestId: payload?.requestId || '', result })
+  })
+  await refreshOutbox()
+  const started = await cadreSyncStart({ port: 0 })
+  running.value = !!(started && started.ok)
+  await refreshStatus()
+})
+
+onBeforeUnmount(() => {
+  if (unsubIncoming) unsubIncoming()
+})
+
+async function openPairCode() {
+  if (!running.value) {
+    const started = await cadreSyncStart({ port: 0 })
+    running.value = !!(started && started.ok)
+  }
+  const result = await cadreSyncGeneratePairCode({ ttlMs: 5 * 60 * 1000 })
+  if (result.ok) pairCode.value = result.code
+}
+
+async function discover() {
+  const result = await cadreSyncDiscover({ httpPort: status.value?.address?.port || 0 })
+  peers.value = result.ok ? (result.peers || []) : []
+  ElMessage.success(`发现 ${peers.value.length} 台同班设备`)
+}
+
+async function joinPeer() {
+  joining.value = true
+  try {
+    const result = await cadreSyncPair({
+      host: manualHost.value.trim(),
+      port: Number(manualPort.value) || 41234,
+      deviceId: deviceId.value,
+      classId: classId.value,
+      name: deviceName.value,
+      isMonitor: isMonitor.value,
+      pairCode: joinCode.value.trim()
+    })
+    if (result.ok) {
+      joinCode.value = ''
+      ElMessage.success('已与该设备配对')
+    } else {
+      ElMessage.error(result.reason || result.body?.reason || '配对失败')
+    }
+  } finally {
+    joining.value = false
+  }
+}
+
+async function syncNow(peer) {
+  syncing.value = true
+  try {
+    await refreshOutbox()
+    const target = peer || (manualHost.value.trim()
+      ? { host: manualHost.value.trim(), port: Number(manualPort.value) || 41234, deviceId: manualHost.value.trim() }
+      : null)
+    if (!target) {
+      ElMessage.warning('请先连接或发现一台同班设备')
+      return
+    }
+    const statusNow = await cadreSyncStatus()
+    const cursors = (statusNow.ok && statusNow.status && statusNow.status.cursors) || {}
+    const pulled = await cadreSyncPull({
+      host: target.host,
+      port: target.port,
+      peerDeviceId: target.deviceId,
+      cursors
+    })
+    if (pulled.ok && Array.isArray(pulled.body?.operations)) {
+      await receiveIncoming(pulled.body.operations, target.deviceId)
+    }
+    const pushed = await cadreSyncPush({
+      host: target.host,
+      port: target.port,
+      peerDeviceId: target.deviceId,
+      operations: buildWireOperations(store, deviceId.value)
+    })
+    if (pushed.ok && Array.isArray(pushed.body?.ack)) {
+      store.mutations?.markOutboxSynced?.(pushed.body.ack)
+      lastResult.value = `同步完成：接收 ${(pulled.body?.operations || []).length} 条，送达 ${pushed.body.ack.length} 条`
+    } else {
+      lastResult.value = pushed.reason || pushed.body?.reason || '同步未完成'
+    }
+    await refreshStatus()
+  } catch (error) {
+    lastResult.value = error?.message || String(error)
+  } finally {
+    syncing.value = false
+  }
+}
+
+async function toggleMonitor(on) {
+  setMonitor(on)
+  await cadreSyncInit({
+    deviceId: deviceId.value,
+    classId: classId.value,
+    name: deviceName.value,
+    isMonitor: on
+  })
+  await refreshStatus()
+}
+
+async function resolveConflict(id, resolution) {
+  const result = await cadreSyncResolveConflict({ id, resolution })
+  if (result.ok) ElMessage.success('已裁定')
+  else ElMessage.error(result.reason || '裁定失败')
+  await refreshStatus()
+}
+</script>
+
+<style scoped>
+.sync { display: flex; flex-direction: column; gap: 14px; }
+.sync__empty { padding: 24px; color: var(--text-3); text-align: center; }
+.sync__bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-lg);
+  background: var(--card);
+}
+.sync__who { display: flex; align-items: center; gap: 8px; }
+.sync__name { font-weight: 700; color: var(--text-1); }
+.sync__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sync__manual { padding: 14px; border: 1px dashed var(--line-2); border-radius: var(--r-lg); }
+.sync__manual-title { margin: 0 0 10px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
+.sync__manual-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+</style>

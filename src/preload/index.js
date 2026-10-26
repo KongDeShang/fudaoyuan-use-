@@ -143,6 +143,26 @@ contextBridge.exposeInMainWorld('electronAPI', {
     open: () => ipcRenderer.invoke('class-package:open')
   },
 
+  // 班内局域网增量同步（ADR-011）。网络/密钥/游标在主进程，这里只有白名单方法；
+  // 入站操作由主进程推给渲染层（onIncoming），渲染层经 mutation 落地后回执 applyResult。
+  cadreSync: {
+    init: (payload) => ipcRenderer.invoke('cadre-sync:init', payload),
+    status: () => ipcRenderer.invoke('cadre-sync:status'),
+    start: (payload) => ipcRenderer.invoke('cadre-sync:start', payload),
+    stop: () => ipcRenderer.invoke('cadre-sync:stop'),
+    generatePairCode: (payload) => ipcRenderer.invoke('cadre-sync:generate-pair-code', payload),
+    pair: (payload) => ipcRenderer.invoke('cadre-sync:pair', payload),
+    push: (payload) => ipcRenderer.invoke('cadre-sync:push', payload),
+    pull: (payload) => ipcRenderer.invoke('cadre-sync:pull', payload),
+    setOutbox: (payload) => ipcRenderer.invoke('cadre-sync:set-outbox', payload),
+    advanceCursor: (payload) => ipcRenderer.invoke('cadre-sync:advance-cursor', payload),
+    discover: (payload) => ipcRenderer.invoke('cadre-sync:discover', payload),
+    conflict: (payload) => ipcRenderer.invoke('cadre-sync:conflict', payload),
+    resolveConflict: (payload) => ipcRenderer.invoke('cadre-sync:resolve-conflict', payload),
+    applyResult: (payload) => ipcRenderer.invoke('cadre-sync:apply-result', payload),
+    onIncoming: (cb) => subscribe('cadre-sync:incoming', cb)
+  },
+
   // AI 报告页：主进程写进 userData/reports 再交给系统浏览器打开。
   // 打包后 blob: 被 setWindowOpenHandler 拦掉，渲染层没有别的路能打开窗外页面。
   // exportDoc（1.3 工作总结）：docx/md 落盘 userData/exports 后系统打开。

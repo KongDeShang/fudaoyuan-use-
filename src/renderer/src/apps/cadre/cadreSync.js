@@ -1,0 +1,144 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+/**
+ * 班内同步的渲染层纯逻辑（ADR-011）。
+ *
+ * 只做三件事，全部可脱离 Electron 测：
+ * 1. 把本机 outbox 变成可上线的 wire 操作（create/update 带当前记录快照）；
+ * 2. 把入站 wire 操作映射成 mutation.applyBatch 的输入（保留 operationId 幂等）；
+ * 3. 按操作归并出「每个设备推进到的最大 sequence」。
+ */
+
+/** @param {any} store @param {string} collection */
+function collectionOf(store, collection) {
+  const value = store && store[collection]
+  return Array.isArray(value) ? value : []
+}
+
+/**
+ * 从 outbox 取待同步操作，拼出 wire 操作。create/update/restore 都带上当前
+ * 记录快照（outbox 的 fields 是脱敏 diff，不够在另一端重建记录）。
+ *
+ * @param {any} store
+ * @param {string} deviceId
+ */
+export function buildWireOperations(store, deviceId) {
+  const outbox = store && store.mutations && typeof store.mutations.outbox === 'function'
+    ? store.mutations.outbox()
+    : []
+  return outbox
+    .filter((/** @type {any} */ item) => item && item.status === 'pending' && Number(item.sequence) > 0)
+    .map((/** @type {any} */ item) => {
+      const record = (item.action === 'create' || item.action === 'update' || item.action === 'restore')
+        ? collectionOf(store, item.collection).find((/** @type {any} */ r) =>
+          r && String(r.id) === String(item.recordId)) || null
+        : null
+      return {
+        operationId: String(item.operationId),
+        deviceId,
+        sequence: Number(item.sequence) || 0,
+        collection: String(item.collection),
+        recordId: String(item.recordId),
+        action: String(item.action),
+        record: record || undefined,
+        deletedAt: item.action === 'delete' ? String(item.deletedAt || item.enqueuedAt || '') : undefined,
+        revision: Number(item.revision) || 0,
+        timestamp: String(item.enqueuedAt || '')
+      }
+    })
+}
+
+/**
+ * 入站 wire 操作 → mutation.applyBatch 输入。保留原 operationId 以保证幂等；
+ * 动作名原样映射（mutation 的 execute 认 create/update/delete/restore）。
+ *
+ * @param {any[]} operations
+ * @param {string} sourceDeviceId
+ */
+export function toIncomingMutations(operations, sourceDeviceId) {
+  return (Array.isArray(operations) ? operations : []).map((/** @type {any} */ op) => ({
+    type: String(op && op.action || ''),
+    collection: String(op && op.collection || ''),
+    id: String(op && op.recordId || ''),
+    operationId: String(op && op.operationId || ''),
+    record: (op && op.action === 'create') ? op.record : undefined,
+    patch: (op && op.action === 'update') ? op.record : undefined,
+    reason: `同步自设备 ${sourceDeviceId || '未知'}`
+  }))
+}
+
+/**
+ * 把入站操作经 mutation 落地（统一写入/审计/幂等）。
+ * @param {any} store
+ * @param {any[]} operations
+ * @param {string} sourceDeviceId
+ */
+export function applyIncomingOperations(store, operations, sourceDeviceId) {
+  const mutations = store && store.mutations
+  if (!mutations || typeof mutations.applyBatch !== 'function') {
+    return { ok: false, reason: 'no-mutation-service' }
+  }
+  return mutations.applyBatch(toIncomingMutations(operations, sourceDeviceId), {
+    reason: '局域网同步',
+    notifyAudit: false
+  })
+}
+
+/**
+ * 按设备归并出「已收到的最大 sequence」。
+ * @param {any[]} operations
+ * @returns {Record<string, number>}
+ */
+export function maxSequenceByDevice(operations) {
+  const out = /** @type {Record<string, number>} */ ({})
+  for (const op of Array.isArray(operations) ? operations : []) {
+    const deviceId = String(op && op.deviceId || '')
+    const sequence = Number(op && op.sequence) || 0
+    if (!deviceId || !sequence) continue
+    out[deviceId] = Math.max(out[deviceId] || 0, sequence)
+  }
+  return out
+}
+
+/**
+ * 入站冲突检测：某条记录的本地 outbox 还有未同步改动时，不直接覆盖，
+ * 把它挑出来进「本班冲突」清单等人工裁定（ADR-011：同字段双端修改人工处理）。
+ *
+ * @param {any} store
+ * @param {any[]} operations
+ * @param {string} sourceDeviceId
+ * @returns {{toApply:any[], conflicts:any[]}}
+ */
+export function detectLocalConflicts(store, operations, sourceDeviceId) {
+  const pending = (store && store.mutations && typeof store.mutations.outbox === 'function'
+    ? store.mutations.outbox()
+    : []).filter((/** @type {any} */ item) => item && item.status === 'pending')
+  const pendingKeys = new Set(pending.map((/** @type {any} */ item) =>
+    `${String(item.collection)}/${String(item.recordId)}`))
+
+  const toApply = []
+  const conflicts = []
+  for (const op of Array.isArray(operations) ? operations : []) {
+    const key = `${String(op && op.collection)}/${String(op && op.recordId)}`
+    const localPending = pendingKeys.has(key)
+    if (localPending) {
+      conflicts.push({
+        collection: String(op && op.collection),
+        recordId: String(op && op.recordId),
+        field: op && op.field,
+        local: collectionOf(store, String(op && op.collection))
+          .find((/** @type {any} */ r) => r && String(r.id) === String(op && op.recordId)) || null,
+        remote: op && op.record,
+        peerDeviceId: sourceDeviceId
+      })
+    } else {
+      toApply.push(op)
+    }
+  }
+  return { toApply, conflicts }
+}

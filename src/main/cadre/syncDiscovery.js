@@ -102,7 +102,12 @@ function createDiscovery(options) {
 
   function announce() {
     const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-    const encoded = encodeDiscovery({ ...identity, classId, port, nonce })
+    const encoded = encodeDiscovery({
+      ...identity,
+      classId,
+      port: Number(identity.port) || port,
+      nonce
+    })
     if (!encoded.ok || !encoded.buffer) return { ok: false, reason: encoded.reason }
     socket.send(encoded.buffer, port, broadcastAddress, () => {})
     return { ok: true, nonce }

@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from 'vitest'
+import {
+  applyIncomingOperations, buildWireOperations, maxSequenceByDevice, toIncomingMutations
+} from '../src/renderer/src/apps/cadre/cadreSync.js'
+
+describe('班内同步渲染层纯逻辑（ADR-011）', () => {
+  it('buildWireOperations：只取 pending 且有 sequence 的 outbox，create/update 带记录快照', () => {
+    const store = {
+      students: [{ id: 's1', name: '张三', revision: 2 }],
+      mutations: {
+        outbox: () => [
+          { operationId: 'op-1', collection: 'students', recordId: 's1', action: 'create', status: 'pending', sequence: 1, revision: 1, enqueuedAt: 't1' },
+          { operationId: 'op-2', collection: 'students', recordId: 's1', action: 'update', status: 'pending', sequence: 2, revision: 2, enqueuedAt: 't2' },
+          { operationId: 'op-3', collection: 'students', recordId: 's2', action: 'delete', status: 'pending', sequence: 3, revision: 3, enqueuedAt: 't3' },
+          { operationId: 'op-4', collection: 'students', recordId: 's1', action: 'update', status: 'synced', sequence: 4, revision: 3, enqueuedAt: 't4' }
+        ]
+      }
+    }
+    const wires = buildWireOperations(store, 'dev-a')
+    expect(wires).toHaveLength(3)
+    expect(wires[0]).toMatchObject({ operationId: 'op-1', action: 'create', record: { name: '张三' } })
+    expect(wires[1]).toMatchObject({ operationId: 'op-2', action: 'update', record: { name: '张三' } })
+    expect(wires[2]).toMatchObject({ operationId: 'op-3', action: 'delete' })
+    expect(wires[2].record).toBeUndefined()
+  })
+
+  it('toIncomingMutations：保留 operationId，动作映射正确', () => {
+    const mutations = toIncomingMutations([
+      { operationId: 'op-1', collection: 'students', recordId: 's1', action: 'create', record: { id: 's1' } },
+      { operationId: 'op-2', collection: 'students', recordId: 's1', action: 'update', record: { id: 's1', name: '张三丰' } },
+      { operationId: 'op-3', collection: 'students', recordId: 's2', action: 'delete' }
+    ], 'dev-b')
+    expect(mutations[0]).toMatchObject({ type: 'create', operationId: 'op-1', record: { id: 's1' } })
+    expect(mutations[1]).toMatchObject({ type: 'update', patch: { name: '张三丰' } })
+    expect(mutations[2]).toMatchObject({ type: 'delete', id: 's2' })
+  })
+
+  it('applyIncomingOperations 经 mutation.applyBatch 落地，缺失服务时如实报错', () => {
+    const applyBatch = vi.fn(() => ({ ok: true, changed: true }))
+    const store = { mutations: { applyBatch } }
+    const result = applyIncomingOperations(store, [
+      { operationId: 'op-1', collection: 'students', recordId: 's1', action: 'create', record: { id: 's1' } }
+    ], 'dev-b')
+    expect(result.ok).toBe(true)
+    expect(applyBatch).toHaveBeenCalledTimes(1)
+    expect(applyBatch.mock.calls[0][1]).toMatchObject({ reason: '局域网同步', notifyAudit: false })
+
+    expect(applyIncomingOperations({}, [], 'dev-b')).toEqual({ ok: false, reason: 'no-mutation-service' })
+  })
+
+  it('maxSequenceByDevice：按设备取最大 sequence', () => {
+    const result = maxSequenceByDevice([
+      { deviceId: 'dev-a', sequence: 2 },
+      { deviceId: 'dev-a', sequence: 5 },
+      { deviceId: 'dev-b', sequence: 3 }
+    ])
+    expect(result).toEqual({ 'dev-a': 5, 'dev-b': 3 })
+  })
+})

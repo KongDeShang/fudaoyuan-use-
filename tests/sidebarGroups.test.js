@@ -41,6 +41,7 @@ import '../src/renderer/src/domains/help/domain'
 import '../src/renderer/src/domains/import-center/domain'
 import '../src/renderer/src/domains/cadre-members/domain'
 import '../src/renderer/src/domains/cadre-export/domain'
+import '../src/renderer/src/domains/cadre-sync/domain'
 import '../src/renderer/src/domains/reviews/domain'
 
 /**

@@ -7,6 +7,8 @@
 
 const { createSyncRuntime } = require('./syncRuntime')
 const { pairWith, pullFrom, pushTo } = require('./syncClient')
+const dgram = require('dgram')
+const { createDiscovery, DEFAULT_PORT } = require('./syncDiscovery')
 
 /**
  * 班内同步的 IPC 门面（ADR-011）。
@@ -172,6 +174,67 @@ function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }
     assertTrusted(event)
     outboxCache = Array.isArray((payload && payload.operations)) ? payload.operations : []
     return { ok: true, count: outboxCache.length }
+  })
+
+  ipcMain.handle('cadre-sync:advance-cursor', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const deviceId = String((payload && payload.remoteDeviceId) || '')
+    const sequence = Number((payload && payload.sequence) || 0)
+    if (!deviceId || sequence <= 0) return { ok: false, reason: '缺少设备或游标' }
+    const result = runtime.store.advanceCursor(deviceId, sequence)
+    return { ok: true, ...result }
+  })
+
+  ipcMain.handle('cadre-sync:discover', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const discoveryPort = Number((payload && payload.discoveryPort) || DEFAULT_PORT)
+    const httpPort = Number((payload && payload.httpPort) || 0)
+    const classId = runtime.getClassId()
+    if (!classId) return { ok: false, reason: '尚未绑定班级工作区' }
+    const socket = dgram.createSocket('udp4')
+    const peers = /** @type {any[]} */ ([])
+    const discovery = createDiscovery({
+      socket,
+      classId,
+      port: discoveryPort,
+      identity: { ...runtime.getIdentity(), port: httpPort }
+    })
+    discovery.onPeer((/** @type {any} */ peer, /** @type {any} */ rinfo) => {
+      if (!peers.some(item => item.deviceId === peer.deviceId)) {
+        peers.push({ ...peer, address: rinfo && rinfo.address ? rinfo.address : '' })
+      }
+    })
+    await new Promise((/** @type {(r:any)=>void} */ resolve) => {
+      discovery.start()
+      // 发现窗口：先广播自己，再收一会儿；局域网小，2.5s 足够且不打扰。
+      discovery.announce()
+      setTimeout(() => {
+        discovery.stop()
+        resolve(null)
+      }, 2500)
+    })
+    return { ok: true, peers }
+  })
+
+  ipcMain.handle('cadre-sync:conflict', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    return runtime.store.enqueueConflict({
+      collection: String((payload && payload.collection) || ''),
+      recordId: String((payload && payload.recordId) || ''),
+      field: (payload && payload.field) || undefined,
+      local: (payload && payload.local) || null,
+      remote: (payload && payload.remote) || null,
+      base: (payload && payload.base) || null,
+      peerDeviceId: String((payload && payload.peerDeviceId) || '')
+    })
+  })
+
+  ipcMain.handle('cadre-sync:resolve-conflict', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    return runtime.store.resolveConflict(
+      String((payload && payload.id) || ''),
+      /** @type {'local'|'remote'|'merge'} */ (String((payload && payload.resolution) || ''))
+    )
   })
 
   ipcMain.handle('cadre-sync:apply-result', (/** @type {any} */ event, /** @type {any} */ payload) => {
