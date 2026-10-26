@@ -192,7 +192,8 @@ export function apiIssue(ctx, p = {}) {
   const exp = p.exp
   const seat = Number(p.seat ?? 1)
   const count = Number(p.count ?? 1)
-  const v = validateIssue({ tier, exp, seat, count })
+  const product = p.product || 'counselor'
+  const v = validateIssue({ tier, exp, seat, count, product })
   if (!v.ok) bad('参数有问题：' + v.errors.join('；'))
 
   // 选了订单 → 订单必须存在，且档位与本次签发一致（防签错档）
@@ -208,7 +209,7 @@ export function apiIssue(ctx, p = {}) {
   const at = nowIso()
   const made = []
   for (let i = 0; i < count; i++) {
-    const m = issueOne({ tier, exp, seat })
+    const m = issueOne({ tier, exp, seat, product })
     const check = verifyCode(m.code)
     if (!check.ok) {
       throw Object.assign(new Error(`第 ${i + 1} 枚验签失败：${check.reason} —— 整批不落库`), { code: 'INTERNAL' })

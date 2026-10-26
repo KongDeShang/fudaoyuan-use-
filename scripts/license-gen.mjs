@@ -39,8 +39,9 @@ const PUBLIC_KEY = join(ROOT, 'src', 'main', 'license-public.pem')
  * 三处口径由 `tests/tierDoc.test.js` 按源码文本比对钉住。
  */
 const VALID_TIERS = ['basic', 'standard']
+const VALID_PRODUCTS = ['counselor', 'cadre']
 
-export { VALID_TIERS }
+export { VALID_TIERS, VALID_PRODUCTS }
 
 function base64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -73,8 +74,9 @@ function generateKeys() {
   console.log(`公钥已生成（随包内置验签）：${PUBLIC_KEY}`)
 }
 
-function makeCode({ tier, exp, seat, iss }) {
+function makeCode({ tier, exp, seat, iss, product }) {
   if (!VALID_TIERS.includes(tier)) throw new Error(`档位非法：${tier}（合法：${VALID_TIERS.join('/')}）`)
+  if (!VALID_PRODUCTS.includes(product)) throw new Error(`产品非法：${product}（合法：${VALID_PRODUCTS.join('/')}）`)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(exp)) throw new Error(`exp 格式应为 YYYY-MM-DD：${exp}`)
   if (!Number.isInteger(seat) || seat < 1) throw new Error(`seat 应为 ≥1 的整数：${seat}`)
   if (!existsSync(PRIVATE_KEY)) {
@@ -82,7 +84,7 @@ function makeCode({ tier, exp, seat, iss }) {
     process.exit(1)
   }
   const privateKey = readFileSync(PRIVATE_KEY, 'utf8')
-  const payload = { lic: `EW-${randomBytes(3).toString('hex').toUpperCase()}`, tier, exp, seat, iss: iss || 'edu-workbench', iat: nowIso(), ver: 1 }
+  const payload = { lic: `EW-${randomBytes(3).toString('hex').toUpperCase()}`, tier, exp, seat, iss: iss || 'edu-workbench', product, iat: nowIso(), ver: 1 }
   const pbuf = Buffer.from(JSON.stringify(payload), 'utf8')
   const sig = createSign('RSA-SHA256').update(pbuf).sign(privateKey)
   return `${base64url(pbuf)}.${base64url(sig)}`
@@ -99,14 +101,15 @@ function gen(argv) {
   const seat = Number(opt.seat) || 1
   const count = Math.min(Number(opt.count) || 1, 200)
   const iss = opt.iss
+  const product = opt.product || 'counselor'
   const codes = []
-  for (let i = 0; i < count; i++) codes.push(segment(makeCode({ tier, exp, seat, iss })))
+  for (let i = 0; i < count; i++) codes.push(segment(makeCode({ tier, exp, seat, iss, product })))
   const body = codes.join('\n')
   // 同时给一个可复制的校验（payload 本身 base64url 解码成 JSON 供核对）
   const first = codes[0].replace(/-/g, '')
   const [p] = first.split('.')
   const json = Buffer.from(p, 'base64').toString('utf8')
-  console.log(`已生成 ${count} 个激活码（tier=${tier}, exp=${exp}, seat=${seat}）\n`)
+  console.log(`已生成 ${count} 个激活码（product=${product}, tier=${tier}, exp=${exp}, seat=${seat}）\n`)
   console.log(body)
   console.log(`\n首码载荷核对：${json}`)
 }

@@ -310,6 +310,7 @@ function registerIpc() {
     ipcMain,
     assertTrusted,
     userDataDir: () => app.getPath('userData'),
+    product: PRODUCT_CONFIG.edition,
     // ⚠️ 必须是**本地**日期串：激活码的 exp 是本地语义的 YYYY-MM-DD，
     // 而 `toISOString().slice(0,10)` 是 UTC —— 东八区凌晨会让已过期的授权多用 8 小时。
     // 见 license.localDate 的说明（backupIpc / preUpdateBackup 都记过这条）。

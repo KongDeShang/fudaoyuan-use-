@@ -51,6 +51,8 @@ const LICENSE_FILE = 'license.json'
  */
 const VALID_TIERS = ['basic', 'standard']
 const LEGACY_TIER_ALIAS = { team: 'standard', pro: 'standard', flagship: 'standard' }
+/** 合法产品。激活码必须带 product；旧码（无 product）一律作废。 */
+const VALID_PRODUCTS = ['counselor', 'cadre']
 
 /** 内置公钥。genkeys 生成一次后提交（scripts/license-keys/private.pem 永不入库） */
 let PUBLIC_PEM = null
@@ -128,10 +130,14 @@ function verifyLicense(code, deps = {}) {
 
   // 结构校验：缺字段/类型错的直接拒，不给后续步骤机会
   if (!payload || typeof payload !== 'object') return { ok: false, reason: '激活码内容不完整' }
-  const { lic, tier, exp, seat, iss, iat, ver } = payload
+  const { lic, tier, exp, seat, iss, iat, ver, product } = payload
   if (typeof lic !== 'string' || !lic) return { ok: false, reason: '激活码缺少授权编号' }
   if (typeof exp !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(exp)) return { ok: false, reason: '激活码缺少有效期' }
   if (!Number.isInteger(seat) || seat < 1) return { ok: false, reason: '激活码设备数非法' }
+  // 产品标识：旧版激活码没有 product 字段，一律作废（不作任何兼容映射）。
+  if (!VALID_PRODUCTS.includes(product)) {
+    return { ok: false, reason: '激活码缺少产品标识（旧版激活码已作废，请重新获取）' }
+  }
 
   // 签名校验：载荷一个字节都不能改。
   // 注意 update 的是**解码后的原始载荷字节**（生成器签名时签的就是它），
@@ -153,6 +159,7 @@ function verifyLicense(code, deps = {}) {
   return {
     ok: true,
     tier: normalizedTier,
+    product,
     licenseInfo: { lic, exp, seat, iss, iat, ver }
   }
 }
@@ -178,7 +185,7 @@ function licensePath(userDataDir) {
  * 唯一权威是签名。
  *
  * @param {{fsImpl?:any, pubPem?:string, nowIso?:() => string, revoked?:any,
- *   device?:any}} [deps]
+ *   device?:any, product?:string}} [deps]
  *   测试注入用，与 activateLicense 同一套
  */
 function loadLicense(userDataDir, deps = {}) {
@@ -207,6 +214,16 @@ function loadLicense(userDataDir, deps = {}) {
   if (!v.ok) {
     // 到期就是到期（按自然日重算），改文件里的 exp 也改不了这个结论
     return { activated: false, reason: v.reason, needsReactivation: true, filePath: p }
+  }
+  // 产品绑定：当前产品与激活码里的 product 不一致 = 跨产品误用（例如把辅导员码
+  // 输到班干部端）。deps.product 缺省（测试/旧调用）不校验。
+  if (deps.product && v.product !== deps.product) {
+    return {
+      activated: false,
+      reason: '此激活码属于另一个产品，请使用当前产品的激活码',
+      needsReactivation: true,
+      filePath: p
+    }
   }
   // 设备绑定：新授权激活时记录了本机设备指纹。若这份授权已绑定"其他机器"，
   // 则视为未激活 —— 防"把已激活的 userData 目录拷到别的电脑直接生效"。
@@ -283,13 +300,16 @@ function saveLicense(userDataDir, tier, licenseInfo, fsImpl = fs, code = '', dev
 
 /**
  * 激活入口：验签通过 → 落盘（含本机设备绑定） → 返回结果。
- * @param {{fsImpl?:any, pubPem?:string, nowIso?:() => string, device?:any}} [deps] device 测试可注入；
+ * @param {{fsImpl?:any, pubPem?:string, nowIso?:() => string, device?:any, product?:string}} [deps] device 测试可注入；
  *                         缺省则现场采集本机设备身份
  * @returns {{ok:boolean, tier?:string, licenseInfo?:object, filePath?:string, reason?:string}}
  */
 function activateLicense(userDataDir, code, deps = {}) {
   const v = verifyLicense(code, deps)
   if (!v.ok) return { ok: false, reason: v.reason }
+  if (deps.product && v.product !== deps.product) {
+    return { ok: false, reason: '激活码产品不符，请使用当前产品的激活码' }
+  }
   const device = deps.device || deviceIdentity()
   return saveLicense(userDataDir, v.tier, v.licenseInfo, deps.fsImpl || fs, code, device)
 }
@@ -322,5 +342,5 @@ function licenseStatus(userDataDir, deps = {}) {
 
 module.exports = {
   verifyLicense, normalizeCode, activateLicense, licenseStatus, loadLicense, saveLicense,
-  licensePath, VALID_TIERS, LICENSE_FILE, localDate
+  licensePath, VALID_TIERS, VALID_PRODUCTS, LICENSE_FILE, localDate
 }

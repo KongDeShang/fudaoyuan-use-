@@ -30,7 +30,7 @@ function makeCode(payload, opts = {}) {
 }
 
 const NOW = '2026-10-06'
-const goodPayload = { lic: 'EW-ABC123', tier: 'standard', exp: '2027-10-05', seat: 1, iss: 'edu-workbench', iat: '2026-10-06', ver: 1 }
+const goodPayload = { lic: 'EW-ABC123', tier: 'standard', exp: '2027-10-05', seat: 1, iss: 'edu-workbench', iat: '2026-10-06', ver: 1, product: 'counselor' }
 
 describe('license · 验签', () => {
   it('合法激活码验签通过并还原档位/授权信息', () => {
@@ -76,6 +76,23 @@ describe('license · 验签', () => {
     const r = verifyLicense(makeCode({ ...goodPayload, tier: 'team' }), { pubPem: publicKey, nowIso: () => NOW })
     expect(r.ok).toBe(true)
     expect(r.tier).toBe('standard')
+  })
+
+  it('无 product 的旧版激活码 → 作废', () => {
+    const { product, ...legacy } = goodPayload
+    const r = verifyLicense(makeCode(legacy), { pubPem: publicKey, nowIso: () => NOW })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toMatch(/作废|产品标识/)
+  })
+
+  it('跨产品激活码 → 拒绝（counselor 安装不认 cadre 码）', () => {
+    const r = verifyLicense(makeCode({ ...goodPayload, product: 'cadre' }), { pubPem: publicKey, nowIso: () => NOW })
+    expect(r.ok).toBe(true)
+    expect(r.product).toBe('cadre')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ew-lic-product-'))
+    const st = activateLicense(dir, makeCode({ ...goodPayload, product: 'cadre' }), { pubPem: publicKey, nowIso: () => NOW, product: 'counselor' })
+    expect(st.ok).toBe(false)
+    expect(st.reason).toMatch(/产品/)
   })
 
   it('seat < 1 → 拒绝', () => {

@@ -17,7 +17,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 // 签发逻辑的唯一实现（见上）
-import { makeCode, VALID_TIERS, segment } from '../../../scripts/license-gen.mjs'
+import { makeCode, VALID_TIERS, VALID_PRODUCTS, segment } from '../../../scripts/license-gen.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const ROOT = path.resolve(HERE, '..', '..', '..')
@@ -26,6 +26,7 @@ export const PUB_PATH = path.join(ROOT, 'src', 'main', 'license-public.pem')
 export const PRIV_PATH = path.join(ROOT, 'scripts', 'license-keys', 'private.pem')
 
 export const TIERS = VALID_TIERS
+export const PRODUCTS = VALID_PRODUCTS
 export const MAX_BATCH = 200
 
 /* ────────────────────────── base64url ────────────────────────── */
@@ -64,9 +65,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
  * 签发前的业务校验。`makeCode` 自己也会校验档位/日期格式/席位，
  * 这里补的是它**不判**的那几条（尤其是"别签出一枚出生就过期的码"）。
  */
-export function validateIssue({ tier, exp, seat, count }, today = new Date().toISOString().slice(0, 10)) {
+export function validateIssue({ tier, exp, seat, count, product = 'counselor' }, today = new Date().toISOString().slice(0, 10)) {
   const errors = []
   if (!TIERS.includes(tier)) errors.push(`档位非法：${tier}（合法：${TIERS.join('/')}）`)
+  if (!PRODUCTS.includes(product)) errors.push(`产品非法：${product}（合法：${PRODUCTS.join('/')}）`)
   if (!DATE_RE.test(String(exp || ''))) errors.push(`有效期格式应为 YYYY-MM-DD：${exp}`)
   else if (String(exp) < today) errors.push(`有效期 ${exp} 早于今天（${today}）—— 会签出一枚出生就过期的码`)
   if (!Number.isInteger(seat) || seat < 1) errors.push(`席位应为 ≥1 的整数：${seat}`)
@@ -82,8 +84,8 @@ export function validateIssue({ tier, exp, seat, count }, today = new Date().toI
  *
  * @returns {{code:string, payload:object, segmented:string}}
  */
-export function issueOne({ tier, exp, seat, iss, nowIso }) {
-  const code = makeCode({ tier, exp, seat, iss })
+export function issueOne({ tier, exp, seat, iss, nowIso, product = 'counselor' }) {
+  const code = makeCode({ tier, exp, seat, iss, product })
   const payload = decodePayload(code)
   if (nowIso) payload.iat = nowIso // 仅测试用：makeCode 内部取的是当天
   return { code, payload, segmented: segment(code) }

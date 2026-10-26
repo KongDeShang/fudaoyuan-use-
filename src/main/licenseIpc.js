@@ -21,11 +21,11 @@ const { activateLicense, licenseStatus } = require('./license')
 const { writeTrial } = require('./trial')
 const { deviceIdentity, sameDevice } = require('./deviceId')
 
-function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
+function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso, product }) {
   ipcMain.handle('license:status', (event) => {
     assertTrusted(event)
     try {
-      return licenseStatus(userDataDir())
+      return licenseStatus(userDataDir(), { product })
     } catch (error) {
       return { activated: false, tier: 'basic', reason: `授权状态读取失败：${(error && error.message) || error}` }
     }
@@ -39,7 +39,7 @@ function registerLicenseIpc({ ipcMain, assertTrusted, userDataDir, nowIso }) {
     if (!clean) return { ok: false, reason: '激活码为空' }
     if (clean.length > 4096) return { ok: false, reason: '激活码过长，请检查粘贴内容' }
     try {
-      return activateLicense(userDataDir(), clean, { nowIso })
+      return activateLicense(userDataDir(), clean, { nowIso, product })
     } catch (error) {
       return { ok: false, reason: `激活失败：${(error && error.message) || error}` }
     }

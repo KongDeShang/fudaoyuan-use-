@@ -150,7 +150,7 @@ function cmdSelfcheck() {
   const rows = []
   let bad = 0
   for (let i = 0; i < n; i++) {
-    const { code, payload } = issueOne({ tier: flags.tier || 'standard', exp, seat: 1 })
+    const { code, payload } = issueOne({ tier: flags.tier || 'standard', exp, seat: 1, product: flags.product })
     const v = verifyCode(code)
     if (!v.ok) bad++
     rows.push([payload.lic, payload.tier, payload.exp, v.ok ? C.green('验签通过') : C.red(v.reason)])
@@ -169,13 +169,14 @@ function cmdIssue() {
   const exp = flags.exp
   const seat = Number(flags.seat || 1)
   const count = Number(flags.count || 1)
-  const v = validateIssue({ tier, exp, seat, count })
+  const product = flags.product || 'counselor'
+  const v = validateIssue({ tier, exp, seat, count, product })
   if (!v.ok) die('参数有问题：\n  ' + v.errors.join('\n  '))
 
   const batch = batchId(today(), nextBatchSeq())
   const at = nowIso()
   const made = []
-  for (let i = 0; i < count; i++) made.push({ ...issueOne({ tier, exp, seat }), at })
+  for (let i = 0; i < count; i++) made.push({ ...issueOne({ tier, exp, seat, product }), at })
 
   const entries = made.map(m => ({
     t: 'issue',
