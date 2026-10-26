@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import {
-  retrieveRelevant, buildRagContext, guardRagNumbers
+  retrieveRelevant, buildRagContext, guardRagNumbers, guardRagClaims
 } from '../src/renderer/src/utils/ai/rag'
 
 /** 一份小样本 store：3 名学生 + 谈话/考勤/成绩各几条 */
@@ -112,6 +112,20 @@ describe('guardRagNumbers：数字护栏', () => {
     expect(guardRagNumbers('张三平均分 88 分', ctx)).toBe(false)
     expect(guardRagNumbers('缺勤 60%', ctx)).toBe(false)
     expect(guardRagNumbers('15 人未回访', ctx)).toBe(false)
+  })
+})
+
+describe('guardRagClaims：声明级护栏（P3-2-5）', () => {
+  const ctx = '张三高数 61 分、英语 45 分，谈话 1 条'
+  const roster = ['张三', '李四', '王五']
+  it('数字可溯源 + 只提片段里的学生 → 通过', () => {
+    expect(guardRagClaims('张三高数 61 分', ctx, roster)).toBe(true)
+  })
+  it('提到检索片段之外的在册学生 → 判幻觉弃用', () => {
+    expect(guardRagClaims('李四高数 61 分', ctx, roster)).toBe(false)
+  })
+  it('用户原问里提到的学生不算越界', () => {
+    expect(guardRagClaims('李四高数 61 分', ctx, roster, '李四最近怎么样')).toBe(true)
   })
 })
 

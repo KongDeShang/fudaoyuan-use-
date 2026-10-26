@@ -251,6 +251,26 @@ export function guardRagNumbers(answer, context) {
 }
 
 /**
+ * ④ 护栏升级（P3-2-5）：数字溯源 + 姓名溯源。
+ * 回答里出现的任何「在册学生姓名」，都必须能在喂给模型的片段（或用户原问）里找到；
+ * 提到一个检索片段之外的学生 = 判定模型编了对象 → 整体弃用。
+ *
+ * @param {string} answer 模型回答
+ * @param {string} context 喂给模型的片段
+ * @param {string[]} knownNames 全库在册学生姓名
+ * @param {string} [question] 用户原问（其自身提到的姓名也算合法）
+ * @returns {boolean} 通过 = true
+ */
+export function guardRagClaims(answer, context, knownNames = [], question = '') {
+  if (!guardRagNumbers(answer, context)) return false
+  const hay = `${context}\n${question || ''}`
+  for (const name of (Array.isArray(knownNames) ? knownNames : []).map(String).filter(Boolean)) {
+    if (answer.includes(name) && !hay.includes(name)) return false
+  }
+  return true
+}
+
+/**
  * ③ 生成（1.2.3）：RAG 回答 —— 检索 → 打包 → 模型基于片段回答。
  *
  * @param {string} question
@@ -324,7 +344,8 @@ export async function tryRagAnswer(question, history = [], store, onThinkingStre
   if (!raw) return null
 
   // 护栏：数字必须能溯源（编了数就不信这条回答）
-  if (!guardRagNumbers(raw, context)) return null
+  const knownNames = Array.isArray(store?.students) ? store.students.map((/** @type {any} */ s) => s?.name).filter(Boolean) : []
+  if (!guardRagClaims(raw, context, knownNames, question)) return null
 
   return {
     ...assembleAnswer('ragAnswer', '数据问答', {
