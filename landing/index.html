@@ -1669,6 +1669,15 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .ai-models__head{display:block}
   .ai-models__head small{display:block;margin-top:4px}
 }
+
+/* 功能示例：让“能做什么”一眼可见 */
+.ai-step{display:flex;flex-direction:column}
+.ai-step p{flex:1}
+.ai-example{display:inline-flex;align-items:center;align-self:flex-start;margin-top:14px;padding:7px 10px;border-radius:8px;background:rgba(22,119,255,.05);border:1px solid rgba(22,119,255,.1);font-size:10.5px;line-height:1.4;color:var(--ink2)}
+.ai-example::before{content:"›";margin-right:6px;color:var(--brand-text);font-weight:800}
+
+.ai-step:not(:last-child)::after{display:none}
+.ai-example::before{display:none}
 </style>
 </head>
 <body>
@@ -2023,30 +2032,33 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 <!-- AI 工作方式 -->
 <section id="ai" aria-labelledby="ai-title"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">AI WRITES PROPOSALS</div>
-    <h2 id="ai-title">AI 先查数，<span class="g2">只写提案，不直接改台账</span></h2>
-    <p>AI 只做三件事：查数、解释、写提案；写入必须由你逐条确认。</p>
+    <div class="s-eyebrow">AI ON YOUR LAPTOP</div>
+    <h2 id="ai-title">查数、找缺口、写材料，<span class="g2">一句话的事。</span></h2>
+    <p>用平时说话的方式提问；数字由本机数据算，材料由本机 AI 起草。改数据，仍然你点头。</p>
   </div>
   <div class="ai-shell reveal">
-    <div class="ai-shell__bar"><span class="ai-live"><i></i>本机 AI · 不联网</span><span class="ai-route">查数 / 解释 / 提案</span></div>
+    <div class="ai-shell__bar"><span class="ai-live"><i></i>本机 AI · 不联网</span><span class="ai-route">查数 / 写材料 / 找缺口</span></div>
     <div class="ai-flow">
       <div class="ai-step reveal" style="--d:0s">
-        <div class="ai-step__top"><span class="ai-no">01</span><span class="ai-tag">规则</span></div>
-        <h3>先查规则</h3>
-        <p>问题先过规则库与字段字典；能直接查的直接查，查不到就直说没有。</p>
+        <div class="ai-step__top"><span class="ai-no">01</span><span class="ai-tag">查数</span></div>
+        <h3>问一句，直接给结果</h3>
+        <p>排名、缺勤、挂科、材料缺口，用自然语言问；数字由结构化查询算，带来源和截止时间。</p>
+        <div class="ai-example">“哪个班挂科最多？”</div>
       </div>
       <div class="ai-step reveal" style="--d:.08s">
-        <div class="ai-step__top"><span class="ai-no">02</span><span class="ai-tag">查询</span></div>
-        <h3>数字用查询算</h3>
-        <p>排名、缺勤、材料缺口由结构化查询工具计算，模型不心算统计数字。</p>
+        <div class="ai-step__top"><span class="ai-no">02</span><span class="ai-tag">写材料</span></div>
+        <h3>说一声，直接出草稿</h3>
+        <p>期末总结、学生鉴定、谈话提纲、通知草稿，基于本机真实记录起草，不用从空白开始。</p>
+        <div class="ai-example">“写一段期末总结”</div>
       </div>
       <div class="ai-step reveal" style="--d:.16s">
-        <div class="ai-step__top"><span class="ai-no">03</span><span class="ai-tag">提案</span></div>
-        <h3>只写提案，不直接改</h3>
-        <p>修改先进入「待确认变更」，带字段前后值与来源；你确认后才入库，可整批撤销。</p>
+        <div class="ai-step__top"><span class="ai-no">03</span><span class="ai-tag">找缺口</span></div>
+        <h3>缺什么，一屏列出来</h3>
+        <p>谁还没交材料、哪些预警要跟进、今天有哪些待办；直接列到人，能接着处理。</p>
+        <div class="ai-example">“评议材料还差谁？”</div>
       </div>
     </div>
-    <div class="ai-chips"><span>来源可追溯</span><span>标注数据截止时间</span><span>逐条确认</span><span>整批可撤销</span></div>
+    <div class="ai-chips"><span>本机离线可用</span><span>来源可追溯</span><span>改数据先确认</span><span>整批可撤销</span></div>
   </div>
 
   <div class="ai-models reveal">
