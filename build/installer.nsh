@@ -120,9 +120,14 @@
 
 ; 安装目录确定之后（customInstall 在安装 section 里、文件复制之前），把角色写进
 ; 安装目录下的 edition.json。主进程启动时读它决定产品身份。
+; 静默安装（/S）不经过角色页，变量为空 —— 一律落 counselor（与主进程兜底一致）。
 !macro customInstall
   FileOpen $0 "$INSTDIR\edition.json" w
-  FileWrite $0 '{"edition":"$eduEditionRole"}'
+  ${If} $eduEditionRole == "cadre"
+    FileWrite $0 '{"edition":"cadre"}'
+  ${Else}
+    FileWrite $0 '{"edition":"counselor"}'
+  ${EndIf}
   FileClose $0
 !macroend
 
