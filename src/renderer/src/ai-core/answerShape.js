@@ -106,13 +106,13 @@ const METRIC_LIBRARY = {
     additive: true,
     of: (rows) => rows.filter(r => isPassing(r) === false).length
   },
-  // 本月出勤率：记录来自 buildContext 的 ctx（见 buildAttendance），
+  // 本月缺勤占比：记录来自 buildContext 的 ctx（见 buildAttendance），
   // 没本月记录的 ctx 是 -1 —— **不参与平均**，否则"没有记录"会被算成 0%。
   attRate: {
-    label: '本月出勤率',
+    label: '本月缺勤占比',
     unit: '%',
     of: (rows) => {
-      const vals = rows.map(c => c.monthAttendanceRate).filter(v => Number.isFinite(v) && v >= 0)
+      const vals = rows.map(c => c.monthAbsenceRate).filter(v => Number.isFinite(v) && v >= 0)
       return vals.length ? round1(vals.reduce((a, b) => a + b, 0) / vals.length) : null
     }
   },

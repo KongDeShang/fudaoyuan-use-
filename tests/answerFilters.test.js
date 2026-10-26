@@ -230,7 +230,7 @@ describe('③ 用不上就说：不静默按全量答', () => {
     const store = makeStore()
     const b = answerQuestion('这个月考勤怎么样', store)
     // 与基线逐字相同：这条路径上什么都没变
-    expect(b.plain).toContain('本月有考勤记录的学生 2 名，平均出勤率 50%')
+    expect(b.plain).toContain('本月有考勤记录的学生 2 名，平均缺勤占比 50%')
     expect(b.plain).not.toContain('⚠️')
   })
 

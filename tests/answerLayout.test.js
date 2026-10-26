@@ -218,7 +218,7 @@ describe('② displayLines：只抑制"卡片里画得出来"的那些行', () =
     // 把"一张卡才抑制"放宽成"标题不重名才抑制"。
     expect(new Set(a.cards.map((c) => c.title)).size).toBe(1)
     // 分得开三张卡的是 metric，界面上是这么印的（见 AiChatPanel 的 .ans-card__metric）
-    expect(a.cards.map((c) => c.metric)).toEqual(['加权平均分', '本月出勤率', undefined])
+    expect(a.cards.map((c) => c.metric)).toEqual(['加权平均分', '本月缺勤占比', undefined])
   })
 
   it('csv 卡（rows 是个**数字**）不许把渲染带崩', () => {

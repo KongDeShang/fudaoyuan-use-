@@ -530,13 +530,13 @@ describe('⚠️ 与 P2 预警规则同源', () => {
     }
   })
 
-  it('指标卡上的出勤率就是预警面板那个数（同一个口径，不各算各的）', () => {
+  it('指标卡上的缺勤占比就是预警面板那个数（同一个口径，不各算各的）', () => {
     const ctx = buildRiskContextIndex(store).get(ding.id)
     const profile = buildStudentProfile(ding, store)
     const cards = buildProfileMetrics(ding, store, { profile, ctx })
     const att = cards.find(c => c.key === 'attendance')
-    expect(att.value).toBe(String(ctx.monthAttendanceRate))
-    expect(att.note).toContain(`本月缺勤 ${ctx.monthAbsentDays} 天`)
+    expect(att.value).toBe(String(ctx.monthAbsentDays))
+    expect(att.note).toContain(`缺勤占比 ${ctx.monthAbsenceRate}%`)
   })
 
   it('集合缺失时不抛错，退回"没有依据"而不是崩掉整页', () => {
@@ -711,10 +711,10 @@ describe('六宫格指标卡', () => {
     expect(card.note).toMatch(/^GPA /)
   })
 
-  it('考勤卡：数值是出勤率，副行写本月缺勤几次', () => {
+  it('考勤卡：数值是本月缺勤天数，副行写缺勤占比', () => {
     const card = cardsFor('丁一').find(c => c.key === 'attendance')
-    expect(card.unit).toBe('%')
-    expect(card.note).toContain('本月缺勤')
+    expect(card.unit).toBe('天')
+    expect(card.note).toContain('缺勤占比')
   })
 
   it('谈话卡：次数 + 最近一次日期', () => {

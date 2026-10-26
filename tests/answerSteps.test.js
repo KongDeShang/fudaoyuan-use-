@@ -27,19 +27,19 @@ describe('规则路径真实足迹', () => {
     expect(Array.isArray(a.steps)).toBe(true)
     const t = textsOf(a.steps)
     expect(t).toContain('本月有考勤记录的学生 2 名')
-    expect(t).toContain('平均出勤率 = 50%')
-    expect(t).toContain('低于 80% 的 1 名')
+    expect(t).toContain('平均缺勤占比 = 50%')
+    expect(t).toContain('高于 20% 的 1 名')
     expect(t).toContain('连续缺勤 3 次及以上的 1 名')
     // 同一批数字必须也在结论正文里（逐字一致，不是各说各的）
-    expect(a.plain).toContain('本月有考勤记录的学生 2 名，平均出勤率 50%')
-    expect(a.plain).toContain('出勤率低于 80% 的有 1 名')
+    expect(a.plain).toContain('本月有考勤记录的学生 2 名，平均缺勤占比 50%')
+    expect(a.plain).toContain('缺勤占比高于 20% 的有 1 名')
   })
 
   it('考勤：第一步记的是做过什么，不是想到了什么', () => {
     const a = answerQuestion('这个月考勤怎么样', makeStore())
     expect(a.steps[0].role).toBe('action')
     expect(a.steps[0].toolId).toBe('attendance.context')
-    expect(a.steps[0].thought).toContain('出勤率')
+    expect(a.steps[0].thought).toContain('缺勤占比')
   })
 
   it('考勤：空库时如实说没有记录，不假装算过', () => {
@@ -69,7 +69,7 @@ describe('规则路径真实足迹', () => {
     const items = formatAgentTrace(a.steps)
     expect(items.length).toBeGreaterThanOrEqual(3)
     expect(items[0].kind).toBe('thought')
-    expect(items[0].text).toContain('出勤率')
+    expect(items[0].text).toContain('缺勤占比')
     expect(items.some(i => i.kind === 'observation')).toBe(true)
   })
 

@@ -181,7 +181,7 @@ export const DEFAULT_RULES = [
   },
   {
     id: 'attendance-low-rate',
-    name: '本月出勤率偏低',
+    name: '本月缺勤占比偏高',
     severity: 'warning',
     category: 'attendance',
     // ⚠️ 已下线（J3）：现行的考勤只记录**异常**（请假/缺勤/迟到），从不写"到校"，
@@ -190,13 +190,13 @@ export const DEFAULT_RULES = [
     // 规则与上下文字段都保留（画像页用 monthAbsentDays 按天分档），但不再产生预警；
     // 若将来开始记录"到校"，把口径修正后再启用。
     enabled: false,
-    threshold: 80,
+    threshold: 20,
     condition: (ctx, settings) => {
-      const t = settings?.alertRules?.attendanceRateThreshold ?? 80
-      return ctx.monthAttendanceRate >= 0 && ctx.monthAttendanceRate < t
+      const t = settings?.alertRules?.absenceRateThreshold ?? 20
+      return ctx.monthAbsenceRate >= 0 && ctx.monthAbsenceRate > t
     },
-    message: (ctx) => `${ctx.name} 本月出勤率 ${ctx.monthAttendanceRate}%`,
-    suggestion: '关注出勤情况，了解缺勤原因'
+    message: (ctx) => `${ctx.name} 本月缺勤占比 ${ctx.monthAbsenceRate}%`,
+    suggestion: '关注缺勤情况，了解缺勤原因'
   },
 
   // ===== 安全/处分 =====
@@ -462,6 +462,11 @@ export function buildContext(store, now = Date.now()) {
     const monthAttendanceRate = monthAttendCount > 0
       ? Math.round((1 - monthAbsent / monthAttendCount) * 100)
       : -1
+    // 缺勤占比 = 本月异常记录里「缺勤」占多少（%）。出勤率名不副实：分母是异常
+    // 条数不是「应出勤」，所以对用户展示统一用这个诚实的数，不再说「出勤率」。
+    const monthAbsenceRate = monthAttendCount > 0
+      ? Math.round((monthAbsent / monthAttendCount) * 100)
+      : -1
 
     // 处分（同样要兼容只有 studentName 的记录，理由见上面 focus 那段）
     //
@@ -534,6 +539,7 @@ export function buildContext(store, now = Date.now()) {
       hasTalk,
       consecutiveAbsent,
       monthAttendanceRate,
+      monthAbsenceRate,
       monthAbsent,
       monthAbsentDays,
       monthAttendCount,

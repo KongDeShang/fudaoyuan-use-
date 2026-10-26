@@ -645,7 +645,7 @@ export function buildProfileMetrics (student, store, opts = {}) {
     d => d.status !== '已撤销' && d.status !== '已到期'
   )
 
-  const rate = Number(ctx.monthAttendanceRate)
+  const rate = Number(ctx.monthAbsenceRate)
   const monthAbsent = Number(ctx.monthAbsentDays) || 0
 
   // 单位只在真有数的时候才挂上去。没数的时候值是 '—'，再接一个单位就成了
@@ -677,12 +677,11 @@ export function buildProfileMetrics (student, store, opts = {}) {
     {
       key: 'attendance',
       label: '考勤',
-      value: rate >= 0 ? String(rate) : '—',
-      unit: unitIf(rate >= 0, '%'),
-      // 出勤率这个口径的说明见 alertRules.buildContext：写入方只登记异常，
-      // 所以它是"异常里非缺勤的占比"。这里沿用全应用统一的那个数、那个叫法 ——
-      // 画像页自己换一套算法的话，它和预警面板会指着同一个学生说两个数。
-      note: `本月缺勤 ${monthAbsent} 天`,
+      value: monthAbsent > 0 ? String(monthAbsent) : (rate >= 0 ? '0' : '—'),
+      unit: unitIf(monthAbsent > 0, '天'),
+      // 缺勤占比 = 本月异常记录里缺勤占多少（不是出勤率：写入方只登记异常，没有
+      // "到校"记录，分母不是"应出勤"）。这里沿用 buildContext 的 monthAbsenceRate。
+      note: rate >= 0 ? `缺勤占比 ${rate}%` : '尚无考勤记录',
       tone: toneOf('attendance')
     },
     {

@@ -40,7 +40,7 @@ const FOLLOWUP_TEMPLATES = {
   attendance: [
     { label: '缺勤名单', text: '这个月谁缺勤了' },
     { label: '请假情况', text: '请假人次有多少' },
-    { label: '出勤率', text: '各班出勤率怎么样' }
+    { label: '缺勤占比', text: '各班缺勤占比怎么样' }
   ],
   talks: [
     { label: '待回访名单', text: '哪些学生待回访' },

@@ -398,10 +398,10 @@ describe('answer.js · 口径', () => {
     expect(s.rate).toBe(60)   // 5 人里 3 人落实（已签约/升学/灵活就业）
   })
 
-  it('考勤：复用 buildContext 的月出勤率与连续缺勤', () => {
+  it('考勤：复用 buildContext 的月缺勤占比与连续缺勤', () => {
     const a = answerQuestion('这个月考勤怎么样', makeStore())
-    // s1 有 1 条出勤 → 100%；s2 有 3 条全缺 → 0%
-    expect(a.plain).toContain('本月有考勤记录的学生 2 名，平均出勤率 50%')
+    // s1 有 1 条异常（非缺勤）→ 缺勤占比 0%；s2 有 3 条全缺 → 100%
+    expect(a.plain).toContain('本月有考勤记录的学生 2 名，平均缺勤占比 50%')
     expect(a.plain).toContain('连续缺勤 3 次及以上的有 1 名')
   })
 
@@ -467,7 +467,7 @@ describe('answer.js · 多意图合并', () => {
     expect(a.id).toBe('scores')
     // 两块内容都在，不是只有成绩
     expect(a.plain).toContain('平均得分率')
-    expect(a.plain).toContain('平均出勤率')
+    expect(a.plain).toContain('平均缺勤占比')
     // 标题把两块都列出来，用户看得出这是两件事的回答
     expect(a.title).toContain('成绩')
     expect(a.title).toContain('考勤')
@@ -554,7 +554,7 @@ describe('answer.js · 多意图合并', () => {
     const a = answerQuestion('班里的成绩情况怎么样', makeStore())
     expect(a.id).toBe('scores')
     expect(a.title).toBe('成绩分布') // 只有一块时不加分隔符
-    expect(a.plain).not.toContain('出勤率')
+    expect(a.plain).not.toContain('缺勤占比')
   })
 
   it('某个意图算崩时，其余部分的结论仍然给出来', () => {

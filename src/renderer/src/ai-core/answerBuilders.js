@@ -262,15 +262,15 @@ export function buildAttendance(store, opts) {
   // 所以思考过程面板零改动就能渲染。规则：**只写这次真做过的事**，
   // 且每个数字都必须与下面的结论逐字一致 —— 改一个词就是编数字。
   /** @type {import('./agentTrace').TraceStep[]} */
-  const steps = [{ role: 'action', thought: '按本月汇总每名学生的出勤率', toolId: 'attendance.context' }]
-  const trackedAll = allCtxs.filter(c => c.monthAttendanceRate >= 0)
+  const steps = [{ role: 'action', thought: '按本月汇总每名学生的缺勤占比', toolId: 'attendance.context' }]
+  const trackedAll = allCtxs.filter(c => c.monthAbsenceRate >= 0)
   if (!trackedAll.length) {
     steps.push({ role: 'observation', text: '本月一条考勤记录都没有', ok: false })
     return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false, steps }
   }
   steps.push({ role: 'observation', text: `本月有考勤记录的学生 ${trackedAll.length} 名`, ok: true })
-  // buildContext 算的是**每个学生**的本月出勤率，所以按班级/性别筛它，
-  // 是"把已经算好的结果按人挑一遍"，不会动到任何口径（不是重算一遍出勤率）。
+  // buildContext 算的是**每个学生**的本月缺勤占比，所以按班级/性别筛它，
+  // 是"把已经算好的结果按人挑一遍"，不会动到任何口径（不是重算一遍缺勤占比）。
   // 但时间维度筛不了：这个意图的口径天生就是"本月"（见 FILTER_SPECS.scoped），
   // 用户说"上个月的考勤"时不会静默按本月答，会走"条件用不上"的明说路径。
   const active = activeFiltersFor('attendance', opts)
@@ -296,18 +296,18 @@ export function buildAttendance(store, opts) {
       ok: true
     })
   }
-  const tracked = ctxs.filter(c => c.monthAttendanceRate >= 0)
+  const tracked = ctxs.filter(c => c.monthAbsenceRate >= 0)
   if (!tracked.length) {
     steps.push({ role: 'observation', text: '筛剩下的这批人本月一条考勤都没有', ok: false })
     return { lines: ['本月还没有考勤记录，请先到「考勤管理」录入'], refs, isEmpty: true, narratable: false, steps }
   }
-  const avg = Math.round(tracked.reduce((acc, c) => acc + c.monthAttendanceRate, 0) / tracked.length)
+  const avg = Math.round(tracked.reduce((acc, c) => acc + c.monthAbsenceRate, 0) / tracked.length)
   const absent3 = ctxs.filter(c => c.consecutiveAbsent >= 3)
-  const low = ctxs.filter(c => c.monthAttendanceRate >= 0 && c.monthAttendanceRate < 80)
+  const high = ctxs.filter(c => c.monthAbsenceRate >= 0 && c.monthAbsenceRate > 20)
 
   const lines = [
-    `本月有考勤记录的学生 ${tracked.length} 名，平均出勤率 ${avg}%`,
-    `出勤率低于 80% 的有 ${low.length} 名`
+    `本月有考勤记录的学生 ${tracked.length} 名，平均缺勤占比 ${avg}%`,
+    `缺勤占比高于 20% 的有 ${high.length} 名`
   ]
   const sampleNote = smallSampleNote(tracked.length, '名学生', 10)
   if (sampleNote) lines.push(sampleNote)
@@ -320,13 +320,13 @@ export function buildAttendance(store, opts) {
   } else {
     lines.push('没有连续缺勤 3 次及以上的学生')
   }
-  steps.push({ role: 'observation', text: `平均出勤率 = ${avg}%`, ok: true })
+  steps.push({ role: 'observation', text: `平均缺勤占比 = ${avg}%`, ok: true })
   steps.push({
     role: 'observation',
-    text: `低于 80% 的 ${low.length} 名；连续缺勤 3 次及以上的 ${absent3.length} 名`,
+    text: `高于 20% 的 ${high.length} 名；连续缺勤 3 次及以上的 ${absent3.length} 名`,
     ok: true
   })
-  // 形态吃的是 ctxs（每个学生一条），不是考勤记录 —— 出勤率这个口径在
+  // 形态吃的是 ctxs（每个学生一条），不是考勤记录 —— 缺勤占比这个口径在
   // buildContext 里，这里只按班级/性别/排名把已经算好的结果重排一遍
   return withShapeAndSteps('attendance', ctxs, opts, {
     lines, refs, containsNames: absent3.length > 0, narratable: false, steps

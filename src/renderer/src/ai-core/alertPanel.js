@@ -42,7 +42,7 @@ export const RULE_DESCRIPTIONS = {
   'psych-keyword': '近期谈话记录中出现心理关键词（焦虑、抑郁、失眠、自残等）',
   'family-keyword': '近期谈话记录中出现家庭危机关键词（单亲、孤儿、家暴、经济困难等）',
   'attendance-absent': '连续缺勤达到 3 天（默认，可在设置调整）',
-  'attendance-low-rate': '本月出勤率低于 80%（默认，可在设置调整）',
+  'attendance-low-rate': '本月缺勤占比高于 20%（默认，可在设置调整）',
   'discipline-active': '当前有在处（未解除）的处分记录',
   'safety-unresolved': '关联安全事件未处理完毕',
   'no-activity-60': '超过 60 天没有任何谈话或考勤记录',
