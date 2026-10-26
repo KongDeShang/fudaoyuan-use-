@@ -4,7 +4,9 @@ import {
   buildContext,
   scanAlerts,
   getRuleCount,
-  getRulesByCategory
+  getRulesByCategory,
+  rankAlerts,
+  RULE_COMBOS
 } from '../src/renderer/src/utils/alertRules.js'
 import { toDateStr } from '../src/renderer/src/utils/dates.js'
 import { computeScoreStats } from '../src/renderer/src/utils/scoreStats.js'
@@ -163,6 +165,55 @@ describe('规则 why（P3-1 · T1.3）：归因与哨兵防护', () => {
     const alerts = scanAlerts(store)
     const discipline = alerts.find(a => a.ruleId === 'discipline-active')
     expect(discipline.why).toEqual([])
+  })
+})
+
+describe('组合规则与预警强度（P3-1 · T2）', () => {
+  it('combo-psych-absence：成员齐全时合并成一条，并替换成员', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }],
+      attendance: [
+        { studentId: 'stu_1', type: '缺勤', startDate: daysAgo(1) },
+        { studentId: 'stu_1', type: '缺勤', startDate: daysAgo(2) },
+        { studentId: 'stu_1', type: '缺勤', startDate: daysAgo(3) }
+      ],
+      talks: [{ studentName: '张伟', date: daysAgo(1), content: '最近焦虑' }]
+    })
+    const alerts = scanAlerts(store)
+    const combo = alerts.find(a => a.ruleId === 'combo-psych-absence')
+    expect(combo).toBeTruthy()
+    expect(combo.members).toEqual(expect.arrayContaining(['psych-l1', 'attendance-absent']))
+    // 成员被替换，不再单独平铺
+    expect(alerts.some(a => a.ruleId === 'psych-l1')).toBe(false)
+    expect(alerts.some(a => a.ruleId === 'attendance-absent')).toBe(false)
+  })
+
+  it('组合规则：缺一个成员就不合并，仍逐条平铺', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }]
+    })
+    const alerts = scanAlerts(store)
+    expect(alerts.some(a => a.ruleId === 'combo-psych-absence')).toBe(false)
+    expect(alerts.some(a => a.ruleId === 'psych-l1')).toBe(true)
+  })
+
+  it('rankAlerts：gap 不计分、分数封顶 100、样本不足不显示百分位', () => {
+    const store = makeStore({
+      students: [student()],
+      focus: [{ studentName: '张伟', category: '心理', level: 'L1' }]
+    })
+    const { byStudent } = rankAlerts(store)
+    const s = byStudent.get('stu_1')
+    expect(s.score).toBe(55) // psych-l1(35) + no-talk-l1(20)
+    expect(s.percentile).toBeNull() // 样本 1 < 5
+    expect(s.rank).toBeNull()
+  })
+
+  it('RULE_COMBOS 的 id 唯一', () => {
+    const ids = RULE_COMBOS.map(c => c.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 })
 

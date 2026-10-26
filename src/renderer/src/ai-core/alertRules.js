@@ -351,6 +351,64 @@ export const DEFAULT_RULES = [
 ]
 
 /**
+ * 组合规则（P3-1 · T2.1）：同一名学生同时命中多条时，合并成一条，不逐条平铺。
+ * `when` 必须全命中；`anyOf`（可选）至少命中一条；命中后替换成员（replaces 语义）。
+ */
+export const RULE_COMBOS = [
+  {
+    id: 'combo-psych-absence',
+    name: '心理关注 + 连续缺勤',
+    severity: 'critical',
+    category: 'psychology',
+    when: ['psych-l1', 'attendance-absent'],
+    extraWhen: (ctx) => ctx.keywordHits90 > 0,
+    message: (ctx) => `${ctx.name} 心理关注叠加连续缺勤 ${ctx.consecutiveAbsent} 次`,
+    suggestion: '今天内完成谈话，并同步心理咨询中心',
+    why: (ctx) => [
+      '一级心理关注叠加连续缺勤',
+      `近 90 天心理关键词命中 ${ctx.keywordHits90} 次`
+    ]
+  },
+  {
+    id: 'combo-family-psych',
+    name: '家庭危机 + 心理信号',
+    severity: 'critical',
+    category: 'psychology',
+    when: ['family-keyword', 'psych-keyword'],
+    message: (ctx) => `${ctx.name} 家庭危机叠加心理信号，需重点关注`,
+    suggestion: '尽快谈话，评估是否需要转介心理咨询中心',
+    why: (ctx) => [
+      `家庭危机关键词：${ctx.matchedFamilyKeywords}`,
+      `心理关键词：${ctx.matchedKeywords}`
+    ]
+  },
+  {
+    id: 'combo-academic-multi',
+    name: '学业多重预警',
+    severity: 'warning',
+    category: 'academic',
+    when: ['study-warning'],
+    anyOf: ['gpa-low', 'score-failing', 'gpa-drop'],
+    message: (ctx) => `${ctx.name} 学业预警叠加其他学业信号`,
+    suggestion: '安排学业帮扶，全面了解学业困难',
+    why: (ctx) => [
+      ctx.warnType ? `学业预警：${ctx.warnType}` : '学业预警',
+      ctx.failingCount ? `${ctx.failingCount} 科不及格` : ''
+    ].filter(Boolean)
+  },
+  {
+    id: 'combo-safety-discipline',
+    name: '安全事件未结 + 在处处分',
+    severity: 'critical',
+    category: 'safety',
+    when: ['safety-unresolved', 'discipline-active'],
+    message: (ctx) => `${ctx.name} 安全事件未处理完毕，且当前有在处处分`,
+    suggestion: '立即处理安全事件并同步处分情况',
+    why: () => ['安全事件未处理完毕', '当前有在处处分']
+  }
+]
+
+/**
  * 把 'YYYY-MM-DD' 按**本地时区**解析成时间戳。
  *
  * 为什么不能直接用 `new Date('YYYY-MM-DD')`：它在 Node / 浏览器里按 **UTC 00:00**
@@ -775,11 +833,108 @@ export function scanAlerts(store, options = {}) {
     }
   }
 
+  // ── 组合规则（T2.1）：同生多命中合并成一条，替换成员 ──
+  const hitsByStudent = new Map()
+  for (const alert of alerts) {
+    if (!hitsByStudent.has(alert.studentId)) hitsByStudent.set(alert.studentId, new Set())
+    hitsByStudent.get(alert.studentId).add(alert.ruleId)
+  }
+  const replaced = new Set()
+  for (const ctx of contexts) {
+    const hitSet = hitsByStudent.get(ctx.id) || new Set()
+    for (const combo of RULE_COMBOS) {
+      const when = combo.when || []
+      if (!when.every(rid => hitSet.has(rid))) continue
+      if (combo.anyOf && !combo.anyOf.some(rid => hitSet.has(rid))) continue
+      if (typeof combo.extraWhen === 'function') {
+        try { if (!combo.extraWhen(ctx)) continue } catch (_) { continue }
+      }
+      const members = [...when, ...(combo.anyOf || [])].filter(rid => hitSet.has(rid))
+      alerts.push({
+        id: `${combo.id}::${ctx.id}`,
+        ruleId: combo.id,
+        ruleName: combo.name,
+        severity: combo.severity,
+        category: combo.category,
+        bucket: 'risk',
+        studentId: ctx.id,
+        studentName: ctx.name,
+        message: combo.message(ctx),
+        suggestion: combo.suggestion,
+        why: typeof combo.why === 'function' ? combo.why(ctx) : [],
+        members
+      })
+      for (const rid of members) replaced.add(`${rid}::${ctx.id}`)
+    }
+  }
+  const merged = alerts.filter(alert => !replaced.has(alert.id))
+
   // 按严重度排序
   const severityOrder = { critical: 0, warning: 1, info: 2 }
-  alerts.sort((a, b) => (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3))
+  merged.sort((a, b) => (severityOrder[a.severity] ?? 3) - (severityOrder[b.severity] ?? 3))
 
-  return alerts
+  return merged
+}
+
+/** 预警强度权重（P3-1 · T2.2）：只用于排序，不是画像的 1–5 综合等级。 */
+export const RISK_WEIGHTS = {
+  'psych-l1': 35,
+  'psych-keyword': 30,
+  'psych-keyword-escalation': 35,
+  'attendance-absent': 25,
+  'safety-unresolved': 30,
+  'score-failing': 15,
+  'gpa-low': 15,
+  'gpa-drop': 15,
+  'no-talk-l1': 20,
+  'no-talk-l2': 12,
+  'talk-follow-overdue': 10,
+  'talk-frequency-decline': 12,
+  'family-keyword': 20,
+  'discipline-active': 10,
+  'study-warning': 15,
+  'attendance-escalation': 15,
+  'combo-psych-absence': 45,
+  'combo-family-psych': 45,
+  'combo-safety-discipline': 40,
+  'combo-academic-multi': 25
+}
+
+/**
+ * 预警强度排序（T2.2）：0–100 只作「先看谁」，不称「风险等级」。
+ * gap 桶（数据缺口）不计分；样本 <5 时不显示百分位。
+ *
+ * @param {object} store
+ * @param {object} [options]
+ * @returns {{alerts:any[], byStudent:Map<string, {score:number, hits:any[], percentile:number|null, rank:number|null}>}}
+ */
+export function rankAlerts(store, options = {}) {
+  const alerts = scanAlerts(store, options)
+  const byStudent = new Map()
+  for (const alert of alerts) {
+    if (alert.bucket === 'gap') continue
+    const weight = RISK_WEIGHTS[alert.ruleId] || 0
+    if (!weight) continue
+    if (!byStudent.has(alert.studentId)) byStudent.set(alert.studentId, { score: 0, hits: [] })
+    const entry = byStudent.get(alert.studentId)
+    entry.score += weight
+    entry.hits.push(alert)
+  }
+  const scored = [...byStudent.entries()]
+    .map(([studentId, entry]) => ({ studentId, ...entry, score: Math.min(100, entry.score) }))
+    .sort((a, b) => b.score - a.score)
+  const n = scored.length
+  const out = new Map()
+  scored.forEach((item, i) => {
+    out.set(item.studentId, {
+      studentId: item.studentId,
+      score: item.score,
+      hits: item.hits,
+      percentile: n >= 5 ? Math.round((1 - i / n) * 100) : null,
+      rank: n >= 5 ? i + 1 : null
+    })
+  })
+  return { alerts, byStudent: out }
 }
 
 /**
