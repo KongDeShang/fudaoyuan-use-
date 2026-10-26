@@ -1288,6 +1288,34 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .lan-orbit,.lan-star__lines path,.lan-core::before,.lan-core__kicker i,.ld-status{animation:none}
   .lan-star__packets{display:none}
 }
+
+/* 班委协同：一张能读懂的同步界面 */
+.team-ui{max-width:1040px}
+.tu-body{grid-template-columns:228px 54px minmax(0,1fr)}
+.tu-rail{position:relative;border-left:1px solid rgba(22,119,255,.12);border-right:1px solid rgba(22,119,255,.12);background:rgba(247,252,255,.5)}
+.tu-rail span{position:absolute;left:50%;top:12px;transform:translateX(-50%);white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;letter-spacing:.06em;color:var(--brand-text);writing-mode:vertical-rl}
+.tu-rail::before{content:"";position:absolute;left:50%;top:54px;bottom:24px;width:1px;background:linear-gradient(180deg,rgba(22,119,255,.06),rgba(22,119,255,.3),rgba(22,119,255,.06))}
+.tu-rail i{position:absolute;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:var(--brand);box-shadow:0 0 8px rgba(22,119,255,.8)}
+.tu-rail i.up{animation:railUp 2.6s linear infinite}
+.tu-rail i.down{background:var(--teal);animation:railDown 3s linear infinite}
+@keyframes railUp{0%{top:54px;opacity:0}15%{opacity:1}85%{opacity:1}100%{top:calc(100% - 24px);opacity:0}}
+@keyframes railDown{0%{top:calc(100% - 24px);opacity:0}15%{opacity:1}85%{opacity:1}100%{top:54px;opacity:0}}
+.tu-caption{max-width:800px;margin:-10px auto 22px;text-align:center;font-size:12px;line-height:1.7;color:var(--ink3)}
+.tu-caption b{color:var(--brand-text)}
+.team-points{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:1040px;margin:0 auto 18px}
+.team-points>div{padding:14px 16px;border:1px solid rgba(22,119,255,.12);border-radius:12px;background:rgba(255,255,255,.62);display:flex;flex-direction:column;gap:3px}
+.team-points b{font-size:12.5px;color:var(--ink)}
+.team-points span{font-size:11px;color:var(--ink3)}
+.team-note{margin-top:0}
+@media(max-width:760px){
+  .tu-body{grid-template-columns:1fr}
+  .tu-rail{display:none}
+  .tu-caption{margin-top:10px}
+  .team-points{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.tu-rail i{animation:none;display:none}}
+
+.tu-rail span{writing-mode:horizontal-tb;top:10px;font-size:8px;color:var(--brand-text);background:rgba(255,255,255,.8);border:1px solid rgba(22,119,255,.12);border-radius:4px;padding:2px 4px;z-index:2}
 </style>
 </head>
 <body>
@@ -1586,58 +1614,43 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="team-flags" aria-hidden="true"><span>同一 Wi-Fi</span><span>只传增量</span><span>班长主节点</span></div>
   </div>
 
-  <div class="lan-star reveal" role="img" aria-label="团支书、学委、心理委员、卫生委员、生活委员各自一台电脑，在同一个局域网内与班长的主数据双向同步增量">
-    <div class="lan-orbit" aria-hidden="true"></div>
-    <svg class="lan-star__lines" viewBox="0 0 1000 400" fill="none" preserveAspectRatio="none" aria-hidden="true">
-      <path id="rs-p1" d="M220 54 C 320 54 350 130 385 165"/>
-      <path id="rs-p2" d="M780 54 C 680 54 650 130 615 165"/>
-      <path id="rs-p3" d="M200 190 C 290 190 330 195 385 200"/>
-      <path id="rs-p4" d="M800 190 C 710 190 670 195 615 200"/>
-      <path id="rs-p5" d="M500 330 C 500 300 500 285 500 265"/>
-      <g class="lan-star__packets">
-        <circle r="3.5" class="pk-a"><animateMotion dur="3.4s" repeatCount="indefinite"><mpath href="#rs-p1"/></animateMotion></circle>
-        <circle r="3.5" class="pk-b"><animateMotion dur="4s" begin="1s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#rs-p1"/></animateMotion></circle>
-        <circle r="3.5" class="pk-a c"><animateMotion dur="3.8s" begin=".5s" repeatCount="indefinite"><mpath href="#rs-p2"/></animateMotion></circle>
-        <circle r="3.5" class="pk-b c"><animateMotion dur="4.4s" begin="1.6s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#rs-p2"/></animateMotion></circle>
-        <circle r="3.5" class="pk-a v"><animateMotion dur="3.6s" begin="1.2s" repeatCount="indefinite"><mpath href="#rs-p3"/></animateMotion></circle>
-        <circle r="3.5" class="pk-b v"><animateMotion dur="4.2s" begin=".3s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#rs-p3"/></animateMotion></circle>
-        <circle r="3.5" class="pk-a a"><animateMotion dur="4s" begin=".8s" repeatCount="indefinite"><mpath href="#rs-p4"/></animateMotion></circle>
-        <circle r="3.5" class="pk-b a"><animateMotion dur="4.6s" begin="2s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#rs-p4"/></animateMotion></circle>
-        <circle r="3.5" class="pk-a t"><animateMotion dur="3s" begin=".2s" repeatCount="indefinite"><mpath href="#rs-p5"/></animateMotion></circle>
-        <circle r="3.5" class="pk-b t"><animateMotion dur="3.8s" begin="1.4s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#rs-p5"/></animateMotion></circle>
-      </g>
-    </svg>
-
-    <div class="lan-core">
-      <span class="lan-core__kicker"><i></i>主节点 · 同一个 Wi-Fi</span>
-      <b>班长主数据</b>
-      <p>已汇总 6 条改动</p>
-      <div class="lan-core__chips"><span>双向增量</span><span>不共用账号</span><span class="warn">1 条冲突</span></div>
+  <div class="team-ui reveal" role="img" aria-label="班委版协同界面：左侧是班长、团支书、学委、心理委员、卫生委员、生活委员各自的电脑，右侧是班长汇总后的班级主数据，中间只双向同步增量">
+    <div class="tu-bar">
+      <span class="tu-dots"><i></i><i></i><i></i></span>
+      <b>班委版协同</b>
+      <span class="tu-status"><i></i>同一 Wi-Fi · 6 台在线</span>
     </div>
-
-    <div class="lan-role r1"><span class="ld-status"></span><div><b>团支书</b><small>团日活动 · +3</small></div></div>
-    <div class="lan-role r2"><span class="ld-status c"></span><div><b>学委</b><small>学习考勤 · +2</small></div></div>
-    <div class="lan-role r3"><span class="ld-status v"></span><div><b>心理委员</b><small>心理记录 · +1</small></div></div>
-    <div class="lan-role r4"><span class="ld-status a"></span><div><b>卫生委员</b><small>卫生检查 · 在线</small></div></div>
-    <div class="lan-role r5"><span class="ld-status t"></span><div><b>生活委员</b><small>班级事务 · 在线</small></div></div>
+    <div class="tu-body">
+      <aside class="tu-side">
+        <span class="tu-label">班委电脑 · 各自记录</span>
+        <div class="tu-role is-main"><span class="tu-dot"></span><div><b>班长</b><small>主节点 · 汇总</small></div><em>主数据</em></div>
+        <div class="tu-role"><span class="tu-dot"></span><div><b>团支书</b><small>团日活动</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot c"></span><div><b>学委</b><small>学习考勤</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot v"></span><div><b>心理委员</b><small>心理记录</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot a"></span><div><b>卫生委员</b><small>卫生检查</small></div><em>在线</em></div>
+        <div class="tu-role"><span class="tu-dot t"></span><div><b>生活委员</b><small>班级事务</small></div><em>在线</em></div>
+      </aside>
+      <div class="tu-rail" aria-hidden="true"><span>双向</span><i class="up"></i><i class="down"></i></div>
+      <main class="tu-main">
+        <div class="tu-mainhead">
+          <div><span class="tu-label">班长电脑 · 班级主数据</span><h3>本次汇总</h3></div>
+          <span class="tu-sync">只传增量<i></i></span>
+        </div>
+        <div class="tu-changes">
+          <div class="tu-change"><span class="tu-avatar">团</span><div><b>团日活动</b><small>团支书 → 班长</small></div><em>+3</em></div>
+          <div class="tu-change"><span class="tu-avatar c">学</span><div><b>学习考勤</b><small>学委 → 班长</small></div><em>+2</em></div>
+          <div class="tu-change"><span class="tu-avatar v">心</span><div><b>心理记录</b><small>心理委员 → 班长</small></div><em>+1</em></div>
+        </div>
+        <div class="tu-foot"><span class="tu-conflict"><i></i>1 条字段冲突待确认</span><span class="tu-count">已汇总 6 条改动</span></div>
+      </main>
+    </div>
   </div>
+  <p class="tu-caption reveal">左边是班委各自的电脑，右边是班长汇总后的班级数据；中间只同步改动。</p>
 
-  <div class="roadmap">
-    <article class="rm-card rm-card--members reveal" style="--d:0s">
-      <div class="rm-top"><span class="rm-no">01</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span></div>
-      <h3>每人一台电脑，各记自己那块</h3>
-      <p>班长、团支书、学委、心理委员、卫生委员……各自记，成员和设备单独管理；每条记录带操作人，人走了、设备丢了都能单独撤销。</p>
-    </article>
-    <article class="rm-card rm-card--sync reveal" style="--d:.08s">
-      <div class="rm-top"><span class="rm-no">02</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12A9 9 0 0 1 18.5 5.8L21 8"/><path d="M21 3v5h-5"/></svg></span></div>
-      <h3>只在同一 Wi-Fi 传增量</h3>
-      <p>其他人的改动按操作同步到班长，不传整库、不共用账号；不经过服务器，断网后回到网内继续。</p>
-    </article>
-    <article class="rm-card rm-card--conflict reveal" style="--d:.16s">
-      <div class="rm-top"><span class="rm-no">03</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 7.8 7.5 9.5 4.3-1.7 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m8.8 12 2.1 2.1 4.4-4.4"/></svg></span></div>
-      <h3>改重了，人来定</h3>
-      <p>同一个字段被两个人改过，不静默覆盖；冲突单独列出，人选一边，处理结果留痕。</p>
-    </article>
+  <div class="team-points reveal">
+    <div><b>各自记</b><span>不共用账号，每人只改自己那块</span></div>
+    <div><b>传增量</b><span>不传整库，断网回网继续</span></div>
+    <div><b>人定冲突</b><span>不静默覆盖，处理结果留痕</span></div>
   </div>
   <p class="team-note reveal">不在一起时，用 <b>.ewclass 增量交接包</b>：导入前预览、逐项合并、可整批撤销。</p>
 </div></section>
