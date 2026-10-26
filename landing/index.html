@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>别让表格和材料，把学生工作挤没了｜辅导员工作平台 · 班干部工作平台 v4.0.0</title>
-<meta name="description" content="本机运行、离线可用的学生工作平台：辅导员端管多班，班干部端管单班。档案、成绩、考勤、谈话、评议、材料一人一档；数据留在本机，AI 也在本机，找文件、查数据不用再翻聊天记录。一个安装包，装时选角色。v4.0.0。" />
+<title>别让表格和材料，把学生工作挤没了｜辅导员工作平台 · 班干部工作平台 v4.1.0</title>
+<meta name="description" content="本机运行、离线可用的学生工作平台：辅导员端管多班，班干部端管单班。档案、成绩、考勤、谈话、评议、材料一人一档；数据留在本机，AI 也在本机，找文件、查数据不用再翻聊天记录。一个安装包，装时选角色。v4.1.0。" />
 <meta name="keywords" content="学生工作,辅导员工作平台,班干部工作平台,本机,离线,本地AI,学生档案,班级评议,材料归档,班级交接,ewclass" />
 <meta name="author" content="孔德尚" />
 <meta name="robots" content="index,follow" />
@@ -12,10 +12,10 @@
 <meta property="og:site_name" content="教育工作台" />
 <meta property="og:locale" content="zh_CN" />
 <meta property="og:title" content="别让表格和材料，把学生工作挤没了｜辅导员工作平台 · 班干部工作平台" />
-<meta property="og:description" content="辅导员端管多班，班干部端管单班；数据留在本机，AI 也在本机。一个安装包，装时选角色，本机运行、离线可用，v4.0.0。" />
+<meta property="og:description" content="辅导员端管多班，班干部端管单班；数据留在本机，AI 也在本机。一个安装包，装时选角色，本机运行、离线可用，v4.1.0。" />
 <meta name="twitter:card" content="summary" />
 <meta name="twitter:title" content="别让表格和材料，把学生工作挤没了｜辅导员工作平台 · 班干部工作平台" />
-<meta name="twitter:description" content="辅导员端管多班，班干部端管单班；数据留在本机，AI 也在本机。一个安装包，装时选角色，本机运行、离线可用，v4.0.0。" />
+<meta name="twitter:description" content="辅导员端管多班，班干部端管单班；数据留在本机，AI 也在本机。一个安装包，装时选角色，本机运行、离线可用，v4.1.0。" />
 <meta name="theme-color" content="#eef4ff" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='1'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%230a5bd3'/%3E%3Cstop%20offset='1'%20stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='url(%23g)'/%3E%3Ctext%20x='32'%20y='45'%20font-size='34'%20text-anchor='middle'%20fill='%23fff'%20font-family='PingFang%20SC,Microsoft%20YaHei,sans-serif'%3E教%3C/text%3E%3C/svg%3E" />
 <!--
@@ -24,7 +24,7 @@
   分发：一个统一安装包，安装时选角色；装后双端独立更新、独立数据
   视觉：粒子星网 + 渐变 + 卡片 tilt + 滚动 reveal + 跑马灯
   可访问性：skip link / landmark / aria / 键盘可导航 / prefers-reduced-motion
-  开发者：石家庄铁道大学 机械工程学院 孔德尚 · Copyright © 2026 · v4.0.0
+  开发者：石家庄铁道大学 机械工程学院 孔德尚 · Copyright © 2026 · v4.1.0
 -->
 <style>
 :root{
@@ -2430,6 +2430,24 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
   .about-right{border-left:0;border-top:1px solid rgba(22,119,255,.12);padding-left:0;padding-top:20px}
   .about-right p{font-size:12.5px}
 }
+
+/* 关于项目：压缩重复信息，强化人物与正文层次 */
+.about-left h2 span{background:linear-gradient(100deg,#1677ff,#0fb8e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.about-person{display:flex;align-items:center;gap:10px;margin-top:34px}
+.about-avatar{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#1677ff,#0fb8e6);color:#fff;font-size:14px;font-weight:800;box-shadow:0 8px 18px rgba(22,119,255,.18);flex:none}
+.about-person b{display:block;font-size:12px;color:var(--ink)}
+.about-person small{display:block;margin-top:2px;font-size:9.5px;line-height:1.5;color:var(--ink3)}
+.about-role,.about-sign{display:none}
+.about-right{max-width:560px;border-left:1px solid rgba(22,119,255,.12);padding-left:42px}
+.about-right p{font-size:13.5px;line-height:1.95;color:var(--ink2);margin-bottom:14px}
+.about-right p:last-child{margin-bottom:0}
+.about-right a{color:var(--brand-text);font-weight:700;border-bottom:1px solid rgba(22,119,255,.22);padding-bottom:1px}
+.about-right a:hover{border-color:var(--brand)}
+@media(max-width:800px){
+  .about-person{margin-top:18px}
+  .about-right{padding-left:0;padding-top:20px;border-left:0;border-top:1px solid rgba(22,119,255,.12)}
+  .about-right p{font-size:12.5px}
+}
 </style>
 </head>
 <body>
@@ -2466,7 +2484,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
   </div>
 
   <div class="hero-top">
-    <div class="kicker reveal"><span class="dot"></span><span class="kicker-full">统一安装包 · 装时选角色 · 本机运行 · 离线可用 · v4.0.0</span><span class="kicker-short">统一安装包 · 装时选角色 · 离线可用 · v4.0.0</span></div>
+    <div class="kicker reveal"><span class="dot"></span><span class="kicker-full">统一安装包 · 装时选角色 · 本机运行 · 离线可用 · v4.1.0</span><span class="kicker-short">统一安装包 · 装时选角色 · 离线可用 · v4.1.0</span></div>
     <h1 id="hero-title" class="reveal">别让<span class="hl">表格和材料</span><span class="h1-comma">，</span><br class="mobile-break" /><span class="g">把学生工作挤没了。</span></h1>
     <p class="sub reveal">把档案、考勤、谈话、评议收进一台电脑，<br class="mobile-break" /><b>把时间还给学生。</b></p>
     <p class="hero-def reveal"><span class="def-row">辅导员端管多班，班干部端管单班。</span><span class="def-row"><b>数据留在本机，AI 也在本机</b>；找文件、查数据，不再翻聊天记录。</span></p>
@@ -2519,10 +2537,10 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
 <!-- 跑马灯 -->
 <div class="marquee" aria-hidden="true"><div class="track" id="mq">
   <div class="mq-half">
-    <span>本机运行</span><span>离线可用</span><span>学生档案</span><span>成绩</span><span>考勤</span><span>谈话</span><span>预警</span><span>待办</span><span>资助</span><span>党团</span><span>荣誉</span><span>班级评议</span><span>材料归档</span><span>一人一档材料包</span><span>导入导出</span><span>备份恢复</span><span>数据健康</span><span>.ewclass 班级交接</span><span>AI 只写提案</span><span>v4.0.0</span>
+    <span>本机运行</span><span>离线可用</span><span>学生档案</span><span>成绩</span><span>考勤</span><span>谈话</span><span>预警</span><span>待办</span><span>资助</span><span>党团</span><span>荣誉</span><span>班级评议</span><span>材料归档</span><span>一人一档材料包</span><span>导入导出</span><span>备份恢复</span><span>数据健康</span><span>.ewclass 班级交接</span><span>AI 只写提案</span><span>v4.1.0</span>
   </div>
   <div class="mq-half dup">
-    <span>本机运行</span><span>离线可用</span><span>学生档案</span><span>成绩</span><span>考勤</span><span>谈话</span><span>预警</span><span>待办</span><span>资助</span><span>党团</span><span>荣誉</span><span>班级评议</span><span>材料归档</span><span>一人一档材料包</span><span>导入导出</span><span>备份恢复</span><span>数据健康</span><span>.ewclass 班级交接</span><span>AI 只写提案</span><span>v4.0.0</span>
+    <span>本机运行</span><span>离线可用</span><span>学生档案</span><span>成绩</span><span>考勤</span><span>谈话</span><span>预警</span><span>待办</span><span>资助</span><span>党团</span><span>荣誉</span><span>班级评议</span><span>材料归档</span><span>一人一档材料包</span><span>导入导出</span><span>备份恢复</span><span>数据健康</span><span>.ewclass 班级交接</span><span>AI 只写提案</span><span>v4.1.0</span>
   </div>
 </div></div>
 
@@ -2922,15 +2940,14 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
   <div class="about-split reveal">
     <div class="about-left">
       <span class="about-kicker">关于项目</span>
-      <h2 id="about-title">从一线需求里<br />长出来的工具</h2>
-      <p class="about-role">孔德尚<br /><span>石家庄铁道大学机械工程学院 · 项目开发者</span></p>
+      <h2 id="about-title">从一线需求里<br /><span>长出来的工具</span></h2>
+      <div class="about-person"><span class="about-avatar">孔</span><div><b>孔德尚</b><small>石家庄铁道大学机械工程学院 · 项目开发者</small></div></div>
     </div>
     <div class="about-right">
-      <p>教育工作台（辅导员端 / 班干部端）由石家庄铁道大学机械工程学院 <b>孔德尚</b>（学生干部 / 项目开发者）牵头开发，辅导员 <b>苏康</b> 老师全程参与需求打磨与功能设计。</p>
-      <p>项目从真实的学工场景出发：数据散在各个 Excel 里不好查、政策文件找起来麻烦、云端 AI 工具不敢碰学生数据……这些都是辅导员日常工作中实实在在的痛点。</p>
-      <p>于是我们认真把它做成了一个完整的产品：33 个功能模块、本地大模型、政策智库、加密备份……所有功能都围绕一个原则——<b>数据存本地，安全是底线。</b></p>
-      <p>如果你是辅导员，希望这个工具能帮你省点时间、少点重复劳动。有任何想法和建议，欢迎随时交流。</p>
-      <p class="about-sign">—— 孔德尚 · 石家庄铁道大学机械工程学院（项目开发者）</p>
+      <p>这个项目由我牵头，苏康老师全程参与需求打磨与功能设计。</p>
+      <p>它面对的都是具体麻烦：数据散在各个 Excel 里、政策文件找起来费劲、云端 AI 不敢碰学生数据。</p>
+      <p>所以我们把它做成了一个完整的产品：33 个功能模块、本机大模型、政策智库、加密备份。所有功能只围绕一件事——<b>数据存本地，安全是底线。</b></p>
+      <p>如果它能帮你省一点时间、少一点重复劳动，就值得。有想法，欢迎 <a href="mailto:3081554731@qq.com">写封邮件</a>。</p>
     </div>
   </div>
 </div></section>
@@ -2963,7 +2980,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
 
 <!-- 收尾 CTA -->
 <section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
-  <span class="cta-kicker">本机运行 · 离线可用 · v4.0.0</span>
+  <span class="cta-kicker">本机运行 · 离线可用 · v4.1.0</span>
   <h2 id="cta-title">学生工作，不该散在群和表里。</h2>
   <p>档案、考勤、评议、材料与 AI 都装进一台电脑；把时间，还给学生。</p>
   <div class="cta-actions">
@@ -3007,7 +3024,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
 <footer>
   <div class="wrap foot-min">
     <div class="fm-line fm-main">
-      <b>教育工作台</b><span>v4.0.0</span>
+      <b>教育工作台</b><span>v4.1.0</span>
       <a href="#matrix">产品矩阵</a>
       <a href="#ai">AI 工作方式</a>
       <a href="#tiers">授权档位</a>
