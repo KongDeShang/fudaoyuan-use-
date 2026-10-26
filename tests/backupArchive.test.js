@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -88,5 +88,42 @@ describe('buildArchiveToFile：流式写盘（P4-4）', () => {
     expect(names).toContain('manifest.json')
     expect(names).toContain('documents/a.txt')
     expect(JSON.parse(entries.find(e => e.name === 'backup.json').data.toString()).schemaVersion).toBe(5)
+  })
+})
+
+describe('buildArchiveToFile：三类故障注入（P4-5）', () => {
+  it('读取失败：文件读不出来 → 抛错，且不留下半截 .part', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'documents'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'documents', 'a.txt'), 'doc')
+    const out = path.join(userData, 'out.zip')
+
+    const spy = vi.spyOn(fs.promises, 'readFile').mockRejectedValueOnce(new Error('磁盘读取失败'))
+    try {
+      await expect(buildArchiveToFile({ userDataDir: userData, payload, filePath: out }))
+        .rejects.toThrow('磁盘读取失败')
+      expect(fs.existsSync(out)).toBe(false)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('写入失败：目标目录不存在 → 抛错，不挂起', async () => {
+    const userData = tmpDir()
+    fs.mkdirSync(path.join(userData, 'documents'), { recursive: true })
+    fs.writeFileSync(path.join(userData, 'documents', 'a.txt'), 'doc')
+    const out = path.join(userData, '不存在的目录', 'out.zip')
+
+    await expect(buildArchiveToFile({ userDataDir: userData, payload, filePath: out }))
+      .rejects.toThrow()
+  })
+
+  it('数据无法序列化（BigInt）→ 在写盘前就拒绝，不留下半截文件', async () => {
+    const userData = tmpDir()
+    const out = path.join(userData, 'out.zip')
+    const badPayload = { schemaVersion: 5, students: [{ id: 's1', big: 123n }] }
+    await expect(buildArchiveToFile({ userDataDir: userData, payload: badPayload, filePath: out }))
+      .rejects.toThrow()
+    expect(fs.existsSync(out)).toBe(false)
   })
 })

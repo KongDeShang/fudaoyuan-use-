@@ -55,7 +55,15 @@ async function main() {
     return idbSave(data, ['scores'])
   })
   const load = await measure(() => idbLoad())
-  const current = { fullSave, dirtySave, load, records: data.scores.length, students: data.students.length, measuredAt: new Date().toISOString() }
+  // 装载之后立刻取一次堆占用：这是「十万级数据常住内存」的量级，给内存预算一个
+  // 可入库的参照。只报告、不设硬门禁 —— 堆占用随 Node 版本与 GC 时机波动，
+  // 硬门禁会让自托管 runner 误红（延迟门禁那三列才是稳定的回归信号）。
+  const heapUsedMb = Math.round((process.memoryUsage().heapUsed / 1024 / 1024) * 10) / 10
+  const current = {
+    fullSave, dirtySave, load, heapUsedMb,
+    records: data.scores.length, students: data.students.length,
+    measuredAt: new Date().toISOString()
+  }
   console.log(JSON.stringify(current, null, 2))
   const baselineFile = SCALE >= 100000 ? SCALE_BASELINE : BASELINE
   if (UPDATE || !existsSync(baselineFile)) {

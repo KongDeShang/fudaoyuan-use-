@@ -192,20 +192,20 @@ async function makeZipToFile(entries, filePath, opts = {}) {
   const now = opts.now instanceof Date ? opts.now : new Date()
   const dt = dosDateTime(now)
   const level = Number.isInteger(opts.level) ? opts.level : 6
-  const ws = fs.createWriteStream(filePath)
+  const fh = await fs.promises.open(filePath, 'w')
   const centrals = []
   let offset = 0
   let count = 0
   let totalBytes = 0
 
-  const write = (buf) => {
-    if (!ws.write(buf)) return new Promise((resolve) => ws.once('drain', resolve))
-    return Promise.resolve()
+  // FileHandle.write 可能只写一部分（POSIX），逐段写到写完为止。
+  const write = async (buf) => {
+    let written = 0
+    while (written < buf.length) {
+      const { bytesWritten } = await fh.write(buf, written, buf.length - written)
+      written += bytesWritten
+    }
   }
-  const finish = new Promise((resolve, reject) => {
-    ws.on('finish', resolve)
-    ws.on('error', reject)
-  })
 
   try {
     for await (const entry of entries) {
@@ -230,11 +230,10 @@ async function makeZipToFile(entries, filePath, opts = {}) {
     await write(centralBuf)
     const eocd = buildEocd(count, centralBuf.length, offset)
     await write(eocd)
-    ws.end()
-    await finish
+    await fh.close()
     return { count, totalBytes, bytes: offset + centralBuf.length + eocd.length }
   } catch (error) {
-    ws.destroy()
+    try { await fh.close() } catch (_) {}
     throw error
   }
 }

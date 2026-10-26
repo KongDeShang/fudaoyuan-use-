@@ -1,8 +1,9 @@
 {
-  "fullSave": 8.2,
-  "dirtySave": 6.3,
-  "load": 7.7,
+  "fullSave": 8.4,
+  "dirtySave": 9.2,
+  "load": 6.4,
+  "heapUsedMb": 49.9,
   "records": 10000,
   "students": 300,
-  "measuredAt": "2026-10-21T15:57:51.029Z"
+  "measuredAt": "2026-10-26T18:42:31.828Z"
 }

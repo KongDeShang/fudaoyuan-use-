@@ -164,8 +164,14 @@ async function buildArchiveToFile({ userDataDir, payload, now = new Date(), pass
     yield { name: MANIFEST_NAME, data: JSON.stringify(manifest, null, 2) }
   }
 
-  const r = await makeZipToFile(entries(), filePath, { level: 6, now })
-  return { manifest, stats: { files: manifestFiles.length, bytes: total }, ...r }
+  try {
+    const r = await makeZipToFile(entries(), filePath, { level: 6, now })
+    return { manifest, stats: { files: manifestFiles.length, bytes: total }, ...r }
+  } catch (error) {
+    // 失败时清掉写了一半的 .part：调用方若还要原子 rename，不能留一个半截包。
+    try { fs.rmSync(filePath, { force: true }) } catch (_) {}
+    throw error
+  }
 }
 
 function stagingPath(userDataDir, stagingId) {
