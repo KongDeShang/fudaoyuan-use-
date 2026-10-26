@@ -1579,6 +1579,25 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .tm-key{font-size:7.5px;letter-spacing:.1em}
   .tm-row p{font-size:11.5px}
 }
+
+/* 说明并入产品窗口底部，成为状态栏而不是外部脚注 */
+.tu-statusbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:9px 18px;border-top:1px solid rgba(22,119,255,.1);background:rgba(248,252,255,.72);flex-wrap:wrap}
+.tu-legend{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.tu-legend span{font-size:9.5px;color:var(--ink3);white-space:nowrap}
+.tu-legend b{font-size:8.5px;font-weight:800;color:var(--brand-text);margin-right:3px}
+.tu-legend i{width:2px;height:2px;border-radius:50%;background:#b8c8da}
+.tu-offline{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.tu-offline span{font-size:8px;letter-spacing:.08em;color:#8798b0;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.tu-offline code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--brand-text);background:rgba(22,119,255,.06);border:1px solid rgba(22,119,255,.1);border-radius:3px;padding:1px 4px}
+.tu-offline em{font-style:normal;font-size:8.5px;color:var(--ink3)}
+@media(max-width:760px){.tu-statusbar{padding:8px 12px;gap:7px}.tu-offline em{display:none}}
+
+.tu-statusbar{padding:10px 18px}
+.tu-legend span{font-size:10.5px}
+.tu-legend b{font-size:9px}
+.tu-offline span{font-size:8.5px}
+.tu-offline code{font-size:9.5px;padding:2px 5px}
+.tu-offline em{font-size:9px}
 </style>
 </head>
 <body>
@@ -1923,15 +1942,9 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
         <div class="tu-conflict-row"><span class="tu-alert">!</span><div><b>1 条字段冲突待确认</b><small>心理记录 · 选择保留哪一边后才会入库</small></div><em>待确认</em></div>
       </main>
     </div>
-  </div>
-  <div class="team-meta reveal">
-    <div class="tm-row">
-      <span class="tm-key">STRUCTURE</span>
-      <p><b>左</b>各自的电脑 <i>→</i> <b>中</b>只同步改动 <i>→</i> <b>右</b>班长汇总后的班级数据</p>
-    </div>
-    <div class="tm-row">
-      <span class="tm-key tm-key--offline">OFFLINE</span>
-      <p>不在一起时，用 <code>.ewclass</code> 增量交接包 <em>预览 · 合并 · 可撤销</em></p>
+    <div class="tu-statusbar">
+      <div class="tu-legend"><span><b>左</b>各自电脑</span><i></i><span><b>中</b>只同步改动</span><i></i><span><b>右</b>班长汇总</span></div>
+      <div class="tu-offline"><span>离线交接</span><code>.ewclass</code><em>预览 · 合并 · 可撤销</em></div>
     </div>
   </div>
 </div></section>
