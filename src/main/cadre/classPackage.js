@@ -21,7 +21,8 @@ const ALLOWED_MODULES = [
   'students', 'attendance', 'dorm', 'leave', 'pcontact', 'stay', 'discipline',
   'warnhelp', 'courses', 'scores', 'zongce', 'timetable', 'finance', 'honor',
   'comp', 'comp_awards', 'comp_works', 'party', 'org', 'focus', 'psych', 'meeting',
-  'safety', 'tasks', 'talks', 'node', 'graduate', 'alumni', 'workSummaries'
+  'safety', 'tasks', 'talks', 'node', 'graduate', 'alumni', 'workSummaries',
+  'reviewRounds'
 ]
 
 const FORBIDDEN_NAME_RE = /(^|[/\\])(\.git|\.svn|node_modules|__MACOSX)([/\\]|$)/i

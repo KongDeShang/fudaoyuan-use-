@@ -30,6 +30,15 @@ function modules() {
 }
 
 describe('D3 · .ewclass 包定义与校验', () => {
+  it('评议批次（reviewRounds）在白名单内，可随包交接', () => {
+    const m = manifest({
+      moduleList: ['reviewRounds'],
+      recordCounts: { reviewRounds: 1 }
+    })
+    const r = validateManifest(m)
+    expect(r.ok).toBe(true)
+  })
+
   it('合法包可往返：哈希清单覆盖 manifest 与每个数据模块', () => {
     const built = buildClassPackageEntries({ manifest: manifest(), modules: modules() })
     expect(built.ok).toBe(true)
