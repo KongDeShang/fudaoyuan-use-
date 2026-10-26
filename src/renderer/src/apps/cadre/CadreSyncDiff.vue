@@ -35,7 +35,11 @@
 
     <section class="diff__section">
       <h4>发现到的同班设备</h4>
-      <el-empty v-if="!peers.length" description="尚未发现其他设备" :image-size="56" />
+      <el-empty
+        v-if="!peers.length"
+        :description="monitor ? '尚未发现其他班委设备，等待成员加入' : '尚未发现班长设备，请确认班长已开启同步'"
+        :image-size="56"
+      />
       <div v-for="peer in peers" :key="peer.deviceId" class="diff__peer">
         <span class="diff__peer-name">{{ peer.name || peer.deviceId }}</span>
         <el-tag v-if="peer.isMonitor" type="primary" effect="plain" size="small">班长</el-tag>

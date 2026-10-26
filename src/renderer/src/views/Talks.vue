@@ -66,7 +66,9 @@
       :brief="panelBrief"
       :kpis="panelKpis"
       :bars="panelBars"
-      bar-legend="班级对比：条长=谈话人次，数值=人次 / 覆盖学生数"
+      :bar-legend="singleClass
+        ? '本班时间趋势：条长=谈话人次，数值=人次 / 覆盖学生数'
+        : '班级对比：条长=谈话人次，数值=人次 / 覆盖学生数'"
     />
 
     <!-- P11：批量登记谈话（多选学生 → 同一次谈话内容） -->
@@ -328,7 +330,7 @@ function downloadTemplate() {
 
 // 筛选状态走共享存储（模块 E）：切页回来筛选不丢。一律用 ui.xxx（reactive 属性）。
 const ui = useViewState('talks', { filterClass: '', searchQuery: '', filterWay: '' })
-const { canPickClass } = useWorkspaceClassSync(ui)
+const { canPickClass, singleClass } = useWorkspaceClassSync(ui)
 
 // 命令面板带关键词跳转：读一次 q 初始化搜索词，消费完清掉，避免刷新后一直锁着筛选
 watch(() => route.query.q, (q) => {
@@ -432,6 +434,19 @@ const panelKpis = computed(() => [
 ])
 
 const panelBars = computed(() => {
+  // 班委端单班：没有第二个班可对比，改成「本班时间趋势」。
+  if (singleClass) {
+    const map = new Map()
+    for (const t of store.talks || []) {
+      const month = String(t.date || '').slice(0, 7) || '无日期'
+      if (!map.has(month)) map.set(month, { label: month, count: 0, names: new Set() })
+      map.get(month).count++
+      map.get(month).names.add(t.studentName)
+    }
+    return [...map.values()]
+      .sort((a, b) => a.label.localeCompare(b.label))
+      .map(g => ({ label: g.label, value: g.count, valueText: `${g.count} / ${g.names.size}` }))
+  }
   const map = new Map()
   for (const t of store.talks || []) {
     const cls = store.classOf(t.studentName) || '未分班'
