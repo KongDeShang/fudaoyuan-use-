@@ -103,11 +103,14 @@ if (notesOnly) {
   // （用新私钥签的码在旧公钥的包里一律验签失败），没必要等四分钟构建完才发现。
   run('node', ['scripts/check-license-keys.js'])
 
-  console.log('══ 2/3 构建安装包 + 产物校验 ══')
+  console.log('══ 2/3 构建三产物（统一包 + 辅导员更新包 + 班干部更新包）══')
   console.log('── 不含模型，模型在「本地模型」页下载 ──')
-  // ADR-010：发布统一包（安装时选角色，发到辅导员 release 仓作统一入口），
-  // 同时构建班委端独立更新包（存量班委端安装走 cadence 更新源，两个更新源保持独立）。
+  // ADR-010 + 愿景 A3：三产物。
+  //   release-unified/  统一包（教育工作台，首次安装选角色，只下载不参与自动更新）
+  //   release/          辅导员更新包（辅导员端自动更新链）
+  //   release-cadre/    班干部更新包（班干部端自动更新链）
   run('npm', ['run', 'electron:build:unified'])
+  run('npm', ['run', 'electron:build:win'])
   run('npm', ['run', 'electron:build:cadre'])
 }
 
@@ -279,6 +282,10 @@ const notes = [
   '- 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到',
   '  `%APPDATA%\\edu-workbench\\models\\<档位>\\` 手动安装（目录名是 package.json 的 name）。',
   '',
+  '## 统一包（首次安装）',
+  `- 统一包：\`release-unified/edu-workbench-${VERSION}-setup.exe\`（品牌「教育工作台」，安装时选角色）。`,
+  '- 首次安装用统一包；装后自动更新走各自产品更新包（辅导员/班干部），不再走统一包。',
+  '',
   '## 本次变更',
   ...changesFor(VERSION).map((line) => `- ${line}`),
   '',
@@ -363,6 +370,7 @@ if (!notesOnly && process.env.RELEASE_SKIP_TAG !== '1') {
 
 console.log(notesOnly ? '══ 完成（只重出了发布说明）══' : '══ 完成 ══')
 console.log('发布物：')
-console.log(`  - ${OUT}/（统一安装包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
-console.log(`  - release-cadre/（班委端独立更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
+console.log(`  - release-unified/（统一安装包，首次安装选角色）`)
+console.log(`  - ${OUT}/（辅导员更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
+console.log(`  - release-cadre/（班干部更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
 console.log('  - RELEASE_NOTES.md')
