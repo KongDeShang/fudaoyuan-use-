@@ -124,7 +124,12 @@ function buildCentralHeader({ nameBuf, method, crc, body, raw, dt, offset }) {
   return central
 }
 
-/** EOCD（22 字节）。 */
+/**
+ * EOCD（22 字节）。
+ * @param {number} count
+ * @param {number} centralSize
+ * @param {number} centralOffset
+ */
 function buildEocd(count, centralSize, centralOffset) {
   const eocd = Buffer.alloc(22)
   eocd.writeUInt32LE(SIG_EOCD, 0)
@@ -149,7 +154,7 @@ function makeZip(entries, opts = {}) {
   const list = Array.isArray(entries) ? entries : []
   const now = opts.now instanceof Date ? opts.now : new Date()
   const dt = dosDateTime(now)
-  const level = Number.isInteger(opts.level) ? opts.level : 9
+  const level = typeof opts.level === 'number' && Number.isInteger(opts.level) ? opts.level : 9
 
   const locals = []
   const centrals = []
@@ -191,7 +196,7 @@ function makeZip(entries, opts = {}) {
 async function makeZipToFile(entries, filePath, opts = {}) {
   const now = opts.now instanceof Date ? opts.now : new Date()
   const dt = dosDateTime(now)
-  const level = Number.isInteger(opts.level) ? opts.level : 6
+  const level = typeof opts.level === 'number' && Number.isInteger(opts.level) ? opts.level : 6
   const fh = await fs.promises.open(filePath, 'w')
   const centrals = []
   let offset = 0
@@ -199,6 +204,7 @@ async function makeZipToFile(entries, filePath, opts = {}) {
   let totalBytes = 0
 
   // FileHandle.write 可能只写一部分（POSIX），逐段写到写完为止。
+  /** @param {Buffer} buf */
   const write = async (buf) => {
     let written = 0
     while (written < buf.length) {

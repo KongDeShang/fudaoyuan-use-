@@ -37,7 +37,11 @@ function isFresh(store, now) {
     cachedContexts !== null && cachedIndex !== null
 }
 
-/** 重算并同时重建「按 id 的 Map 索引」，两者同生共灭，避免每个消费方各建一遍。 */
+/**
+ * 重算并同时重建「按 id 的 Map 索引」，两者同生共灭，避免每个消费方各建一遍。
+ * @param {any} store
+ * @param {number} now
+ */
 function rebuild(store, now) {
   cachedContexts = buildContext(store, now)
   cachedIndex = new Map()
