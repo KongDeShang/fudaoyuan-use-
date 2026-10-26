@@ -1,0 +1,9 @@
+extends: ./electron-builder.yml
+
+# ADR-010 / 愿景 A2：统一包（教育工作台）只做「首次安装 + 选角色」。
+# 安装向导显示「教育工作台」；装后运行时名称由安装目录 edition.json 按角色决定
+# （辅导员工作平台 / 班干部工作平台）。
+productName: 教育工作台
+
+nsis:
+  shortcutName: 教育工作台

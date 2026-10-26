@@ -32,7 +32,7 @@ const products = {
     output: 'release-cadre'
   },
   unified: {
-    config: 'electron-builder.yml',
+    config: 'electron-builder.unified.yml',
     output: 'release-unified'
   }
 }
