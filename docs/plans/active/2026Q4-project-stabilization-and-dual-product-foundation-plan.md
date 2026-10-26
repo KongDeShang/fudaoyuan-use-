@@ -1,6 +1,6 @@
 # 项目稳定化、双产品底座与体验收口计划
 
-> 2026-10-25 后续决策：班委端采用共享 `App.vue` / `Settings.vue` 外壳（方案 B）；本计划中 `CadreApp.vue` / `CadreSettings.vue` 的历史实施要求已被 `docs/plans/active/2026Q4-v3.3.1-stabilization-hardening-plan.md` 取代。班委端仍是独立安装、独立更新、独立 userData 的完整应用，功能与辅导员端一致，只保留单班和必要产品差异。
+> 2026-10-25 后续决策：班委端采用共享 `App.vue` / `Settings.vue` 外壳（方案 B）；本计划中 `CadreApp.vue` / `CadreSettings.vue` 的历史实施要求已被 `docs/plans/archive/2026Q4-v3.3.1-stabilization-hardening-plan.md` 取代。班委端仍是独立安装、独立更新、独立 userData 的完整应用，功能与辅导员端一致，只保留单班和必要产品差异。
 >
 > 状态：**已完成（批次 A–E 完成；记录材料 v4 已合并；班委端更名「班干部工作平台」并统一到辅导员端外壳，v3.3.1 双产品已发布）**
 >
@@ -153,7 +153,7 @@
 #### A4. 修复文档门禁与版本索引
 
 - 类别：仓库治理。
-- 预计文件：`docs/plans/active/2026Q4-alert-engine-depth-plan.md`、`scripts/check-docs.mjs`、`docs/README.md`。
+- 预计文件：`docs/plans/archive/2026Q4-alert-engine-depth-plan.md`、`scripts/check-docs.mjs`、`docs/README.md`。
 - 动作：
   - 将 `file:///D:/...` 链接改为仓库相对链接；
   - 如保留绝对链接，检查器必须明确支持 `file:` 协议；

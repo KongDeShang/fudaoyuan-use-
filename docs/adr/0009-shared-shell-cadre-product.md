@@ -3,7 +3,7 @@
 - 状态：已接受
 - 日期：2026-10-25
 - 决策者：产品负责人（用户确认方案 B）
-- 关联：`AGENTS.md`、`docs/architecture/dual-product-boundaries.md`、`docs/plans/active/2026Q4-v3.3.1-stabilization-hardening-plan.md`
+- 关联：`AGENTS.md`、`docs/architecture/dual-product-boundaries.md`、`docs/plans/archive/2026Q4-v3.3.1-stabilization-hardening-plan.md`
 
 ## 背景
 

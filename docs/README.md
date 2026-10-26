@@ -11,15 +11,15 @@
 - 发布流程：根目录 RELEASE_GUIDE.md
 - 发布自动化：docs/runbooks/release-automation.md
 - 批量导入类型覆盖审计：docs/audits/2026-10-22-import-types.md
-- 当前工程计划：docs/plans/active/2026Q4-foundation-plan.md
+- 当前工程计划：docs/plans/active/2026Q4-remaining-tasks-plan.md
 - 产品策略与优化升级总纲 v2（重定位稿，唯一汇总文档，待确认后开工）：docs/plans/active/2026Q4-product-strategy-and-master-plan-v2.md
 - 产品愿景与总体计划（最新蓝图：教育工作台 + 两产品 + 角色×档位 + 三产物）：docs/plans/active/2026Q4-product-vision-and-master-plan.md
 - 实施落地细化计划（六阶段任务拆解 + 文件级落点 + 门禁，待确认后开工）：docs/plans/active/2026Q4-vision-implementation-plan.md
 - 2026Q4 整体实施计划 v2（总纲 + 班级评议重锚整合，唯一执行文档，待确认）：docs/plans/active/2026Q4-master-implementation-plan-v2.md
 - 班级评议计划重锚纪要（v1.3 冲突修正，在 design-plans）：design-plans/2026Q4-class-review-v3.3-rebase.md
-- v3.3.1 后稳定化与班委边界计划：docs/plans/active/2026Q4-v3.3.1-stabilization-hardening-plan.md
-- M3 验收记录：docs/plans/active/m3-acceptance.md
-- M3 后优化计划：docs/plans/active/2026Q4-post-m3-optimization-plan.md
+- v3.3.1 后稳定化与班委边界计划：docs/plans/archive/2026Q4-v3.3.1-stabilization-hardening-plan.md
+- M3 验收记录：docs/plans/archive/m3-acceptance.md
+- M3 后优化计划：docs/plans/archive/2026Q4-post-m3-optimization-plan.md
 - AI 表达 / 导入类型 / 设置控制台：docs/plans/active/2026Q4-ai-import-ui-refinement.md
 - 体验完善 v3（视觉收口后的功能与交互收尾）：docs/plans/active/2026Q4-experience-polish-v3-plan.md
 - 体验完善 v2（历史稿，48 项）：docs/plans/active/2026Q4-experience-polish-v2-plan.md

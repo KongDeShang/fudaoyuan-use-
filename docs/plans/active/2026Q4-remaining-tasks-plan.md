@@ -29,7 +29,7 @@
 
 | ID | 任务 | 内容 | 验收 |
 |---|---|---|---|
-| P3-1 | 预警引擎深度增强 | 整合 `2026Q4-alert-engine-depth-plan.md`（归因 why / 时序 4 规则 / 组合 combo / 优先级 riskScore / 动作 autoActions），见下方「P3-1 整合」 | 按子计划 T1→T3 验收 |
+| P3-1 | 预警引擎深度增强 | 整合 `docs/plans/archive/2026Q4-alert-engine-depth-plan.md`（归因 why / 时序 4 规则 / 组合 combo / 优先级 riskScore / 动作 autoActions），见下方「P3-1 整合」 | 按子计划 T1→T3 验收 |
 | P3-2 | 语义检索（规则增强 + embedding） | 见下方「P3-2 完整链路」：路由 → 查询构造 → 混合检索 → 重排 → 上下文 → 千问 → 校验 | 端到端答案质量达标、数字走工具、三档降级、两端一致 |
 | P3-3 | 班级画像 | 班级趋势看板，与预警引擎共用 buildContext | 看板数字与结构化查询一致 |
 | P3-4 | 数据库 revisit | 十万级基准后再决定是否 SQLite | 基准报告 + 决策 ADR |
@@ -42,7 +42,7 @@
 
 ### P3-1 预警引擎深度增强（整合 alert-engine-depth-plan）
 
-来源：`docs/plans/active/2026Q4-alert-engine-depth-plan.md`（已定稿未开工）。本计划不再另写 P3-1，以它为准。三个批次：
+来源：`docs/plans/archive/2026Q4-alert-engine-depth-plan.md`（已定稿未开工）。本计划不再另写 P3-1，以它为准。三个批次：
 
 - **T1 归因与时序**：`buildContext` 加 11 个派生字段（`talkCount30/termGpa/gpaDrop/lastAbsentSpan` 等）、心理关键词 90 天窗口、每条规则加 `why`、新增 4 条时序规则（15→19）。
 - **T2 组合与优先级**：`RULE_COMBOS` 4 组（替换成员、保留 `members`）、`rankAlerts` 输出 0–100「预警强度」（只在档案抽屉显示，不称「等级」、首页不展示）。

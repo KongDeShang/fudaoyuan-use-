@@ -8,7 +8,7 @@
 > - `docs/plans/active/2026Q4-product-strategy-and-master-plan-v2.md`（总纲重定位稿）
 > - `design-plans/2026Q4-class-review-v3.3-rebase.md`（班级评议计划重锚纪要）
 > - `design-plans/2026Q4-class-review-v3.3-plan.md` v1.3（保留的 UI/交互规范）
-> - `docs/plans/active/2026Q4-v3.3.1-stabilization-hardening-plan.md`（现状审计）
+> - `docs/plans/archive/2026Q4-v3.3.1-stabilization-hardening-plan.md`（现状审计）
 > - `docs/architecture/dual-product-boundaries.md`（架构边界）
 >
 > 定位：**双端对等 + 数据单向**。班干部把班级做清楚，辅导员把全校管明白；辅导员端是正式数据最终源。

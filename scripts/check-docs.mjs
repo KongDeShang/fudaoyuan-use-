@@ -34,7 +34,7 @@ const required = [
   'docs/README.md',
   'docs/adr/README.md',
   'docs/plans/README.md',
-  'docs/plans/active/2026Q4-foundation-plan.md'
+  'docs/plans/active/2026Q4-remaining-tasks-plan.md'
 ]
 for (const rel of required) {
   if (!existsSync(join(root, rel))) fail('缺少文件：' + rel)

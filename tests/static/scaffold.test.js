@@ -14,7 +14,7 @@ describe('tests/static 脚手架', () => {
     for (const rel of [
       'docs/README.md',
       'docs/adr/README.md',
-      'docs/plans/active/2026Q4-foundation-plan.md',
+      'docs/plans/active/2026Q4-remaining-tasks-plan.md',
       'CHANGELOG.md',
       'playwright.config.ts'
     ]) {

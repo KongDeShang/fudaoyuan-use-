@@ -6,14 +6,15 @@
 ## 当前计划
 
 - [2026Q4 剩余任务计划](active/2026Q4-remaining-tasks-plan.md)
-- [2026Q4 起 · 工程加固与数据底座计划](active/2026Q4-foundation-plan.md)
-- [v3.3.1 后稳定化与班委边界收口计划](active/2026Q4-v3.3.1-stabilization-hardening-plan.md)
-- [M3 后优化计划](active/2026Q4-post-m3-optimization-plan.md)
-- [M3 验收记录](active/m3-acceptance.md)
-- [Phase 0 执行记录](active/phase-0-execution-log.md)
-- [T1 执行记录](active/t1-execution-log.md)
-- [T2 执行记录](active/t2-execution-log.md)
-- [T3 执行记录](active/t3-execution-log.md)
+- [2026Q4 整体实施计划 v2](active/2026Q4-master-implementation-plan-v2.md)
+- [产品策略与优化升级总纲 v2](active/2026Q4-product-strategy-and-master-plan-v2.md)
+- [产品愿景与总体计划](active/2026Q4-product-vision-and-master-plan.md)
+- [实施落地细化计划](active/2026Q4-vision-implementation-plan.md)
+- [体验完善 v3](active/2026Q4-experience-polish-v3-plan.md)
+- [AI 表达 / 导入类型 / 设置控制台](active/2026Q4-ai-import-ui-refinement.md)
+- [项目稳定化与双产品底座计划](active/2026Q4-project-stabilization-and-dual-product-foundation-plan.md)
+
+已完成的计划（工程加固数据底座、班委边界收口、M3 验收、预警引擎深度增强、Phase 0/T1/T2/T3 执行记录等）已移入 [archive/](archive/README.md)。
 
 ## 约定
 

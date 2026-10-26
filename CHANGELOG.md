@@ -458,7 +458,7 @@
   3000 / 10000 条大样本与写入失败回滚测试。
 - studentId 强制：编辑器 / AI 写工具 / 导入 / 批量录入；同名必须按 id 选择。
 - 视觉基线扩到 30 页 × 2 视口 × 2 主题（120 张）；Windows E2E / 打包 CI job。
-- strict 棘轮 107；M3 验收记录见 docs/plans/active/m3-acceptance.md。
+- strict 棘轮 107；M3 验收记录见 docs/plans/archive/m3-acceptance.md。
 
 ## [2.12.0] - 2026-10-20
 
