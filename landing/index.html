@@ -914,6 +914,32 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .ewflow-head span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;letter-spacing:.16em;color:var(--brand-text)}
 .ewflow-head h3{margin-top:8px;font-size:clamp(18px,1.8vw,22px);font-weight:700;letter-spacing:-.02em;color:var(--ink)}
 @media(max-width:600px){.ewflow-head{margin-top:24px}.ewflow-head h3{font-size:17px}}
+
+/* 交接流程：产品级步骤轨道 */
+.ewflow{grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:28px;align-items:stretch}
+.ew-step{--c:#10b981;--cg:rgba(16,185,129,.12);position:relative;padding:22px 24px 24px;border-radius:20px;border:1px solid rgba(16,185,129,.17);background:radial-gradient(380px 180px at 96% 0%,var(--cg),transparent 64%),linear-gradient(180deg,#fff,#f8fffc);box-shadow:0 2px 0 rgba(255,255,255,.9) inset,0 18px 42px rgba(16,88,180,.07);overflow:visible;transition:transform .35s cubic-bezier(.34,1.56,.64,1),box-shadow .35s,border-color .35s}
+.ew-step--2{--c:#0fb8e6;--cg:rgba(15,184,230,.12);border-color:rgba(15,184,230,.18);background:radial-gradient(380px 180px at 96% 0%,var(--cg),transparent 64%),linear-gradient(180deg,#fff,#f7fdff)}
+.ew-step--3{--c:#1677ff;--cg:rgba(22,119,255,.12);border-color:rgba(22,119,255,.18);background:radial-gradient(380px 180px at 96% 0%,var(--cg),transparent 64%),linear-gradient(180deg,#fff,#f7fbff)}
+.ew-step::before{content:"";position:absolute;left:24px;top:0;width:62px;height:3px;border-radius:0 0 3px 3px;background:linear-gradient(90deg,var(--c),transparent);box-shadow:0 0 16px var(--cg)}
+.ew-step:hover{transform:translateY(-4px);border-color:var(--c);box-shadow:0 24px 54px rgba(16,88,180,.12)}
+.ew-step:not(:last-child)::after{content:none}
+.ew-step__top{display:flex;align-items:center;gap:10px;margin-bottom:15px}
+.ew-step .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--cg);border:1px solid rgba(255,255,255,.8);color:var(--c);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10.5px;font-weight:800;letter-spacing:.06em;padding:0;margin:0}
+.ew-role{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9.5px;letter-spacing:.13em;color:var(--ink3)}
+.ew-icon{display:grid;place-items:center;width:38px;height:38px;margin-left:auto;border-radius:11px;background:rgba(255,255,255,.72);border:1px solid rgba(22,119,255,.12);color:var(--c);box-shadow:0 6px 16px rgba(16,88,180,.06)}
+.ew-icon svg{width:19px;height:19px}
+.ew-step h4{font-size:17px;line-height:1.35;letter-spacing:-.02em;margin:0 0 7px;color:var(--ink)}
+.ew-step p{font-size:12.5px;line-height:1.75;color:var(--ink2)}
+.ew-arrow{position:absolute;right:-31px;top:50%;transform:translateY(-50%);z-index:3;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#fff;border:1px solid rgba(22,119,255,.18);color:var(--brand-text);font-size:15px;box-shadow:0 6px 16px rgba(16,88,180,.1);animation:ewArrow 2.6s ease-in-out infinite}
+@keyframes ewArrow{0%,100%{transform:translate(0,-50%)}50%{transform:translate(4px,-50%)}}
+@media(max-width:980px){
+  .ewflow{grid-template-columns:1fr;gap:14px}
+  .ew-arrow{display:none}
+  .ew-step{padding:20px 22px}
+}
+@media(prefers-reduced-motion:reduce){
+  .ew-arrow{animation:none}
+}
 </style>
 </head>
 <body>
@@ -1136,9 +1162,23 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <h3>从班干部到辅导员，按周期归档新增数据</h3>
   </div>
   <div class="ewflow rv">
-    <div class="ew-step reveal" style="--d:0s"><div class="n">STEP 1</div><h4>本期新增，先收齐</h4><p>本周期新增的学生记录、评议材料、名单变动，在班干部端收齐；缺谁、缺哪份一屏看清。</p></div>
-    <div class="ew-step reveal" style="--d:.08s"><div class="n">STEP 2</div><h4>打包增量 .ewclass</h4><p>只打包本期新增与变更，文件名带班级和周期，按约定时间交给辅导员。</p></div>
-    <div class="ew-step reveal" style="--d:.16s"><div class="n">STEP 3</div><h4>辅导员归档维护</h4><p>接收增量包，先自动备份，再预览、去重、冲突处理；归档后继续维护本班档案，可整批撤销。</p></div>
+    <div class="ew-step ew-step--1 reveal" style="--d:0s">
+      <div class="ew-step__top"><span class="n">01</span><span class="ew-role">班干部端</span><span class="ew-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6"/><path d="M9 2.8h6A1.2 1.2 0 0 1 16.2 4v16.2A1.8 1.8 0 0 1 14.4 22H9.6a1.8 1.8 0 0 1-1.8-1.8V4A1.2 1.2 0 0 1 9 2.8Z"/><path d="m9.5 13.2 1.8 1.8 3.6-4.1"/></svg></span></div>
+      <h4>本期新增，先收齐</h4>
+      <p>本周期新增的学生记录、评议材料、名单变动，在班干部端收齐；缺谁、缺哪份一屏看清。</p>
+      <span class="ew-arrow" aria-hidden="true">→</span>
+    </div>
+    <div class="ew-step ew-step--2 reveal" style="--d:.08s">
+      <div class="ew-step__top"><span class="n">02</span><span class="ew-role">增量交接包</span><span class="ew-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 21v-9"/></svg></span></div>
+      <h4>打包增量 .ewclass</h4>
+      <p>只打包本期新增与变更，文件名带班级和周期，按约定时间交给辅导员。</p>
+      <span class="ew-arrow" aria-hidden="true">→</span>
+    </div>
+    <div class="ew-step ew-step--3 reveal" style="--d:.16s">
+      <div class="ew-step__top"><span class="n">03</span><span class="ew-role">辅导员端</span><span class="ew-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M5 7v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7"/><path d="M3 4h18v3H3z"/><path d="M10 12h4"/></svg></span></div>
+      <h4>辅导员归档维护</h4>
+      <p>接收增量包，先自动备份，再预览、去重、冲突处理；归档后继续维护本班档案，可整批撤销。</p>
+    </div>
   </div>
 
 </div></section>
