@@ -130,7 +130,9 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   module: { type: String, required: true },
   className: { type: String, default: '' },
-  term: { type: String, default: '' }
+  term: { type: String, default: '' },
+  /** 打开时直接定位到这个批次（评议总览页从 ?batch= 跳入） */
+  initialRoundId: { type: String, default: '' }
 })
 defineEmits(['update:modelValue'])
 
@@ -351,6 +353,10 @@ async function removeRound() {  if (!editingId.value) return
 
 watch(() => props.modelValue, (v) => {
   if (!v) return
+  if (props.initialRoundId) {
+    const target = rounds.value.find(r => r.id === props.initialRoundId)
+    if (target) { selectRound(target); return }
+  }
   const first = rounds.value[0]
   if (first && !rounds.value.some(r => r.id === editingId.value)) selectRound(first)
   else if (!first) startCreate()

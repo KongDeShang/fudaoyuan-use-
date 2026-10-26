@@ -72,6 +72,7 @@
   "src/renderer/src/domains/pcontact/domain.js",
   "src/renderer/src/domains/policy/domain.js",
   "src/renderer/src/domains/psych/domain.js",
+  "src/renderer/src/domains/reviews/domain.js",
   "src/renderer/src/domains/safety/domain.js",
   "src/renderer/src/domains/scores/domain.js",
   "src/renderer/src/domains/settings/domain.js",
