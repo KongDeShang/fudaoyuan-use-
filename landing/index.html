@@ -1359,6 +1359,32 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .tu-headmeta__copy b{display:block;font-size:9.5px;line-height:1.3;color:var(--ink);white-space:nowrap}
 .tu-headmeta__copy small{display:block;font-size:8.5px;color:var(--ink3);white-space:nowrap}
 @media(max-width:760px){.tu-headmeta__copy{display:none}.tu-headright{gap:6px}}
+
+/* 左侧所有班委电脑挂在同一条局域网总线上 */
+.tu-side{position:relative}
+.tu-lan-spine{position:absolute;left:22px;top:39px;bottom:48px;width:1px;background:linear-gradient(180deg,rgba(22,119,255,.04),rgba(22,119,255,.3),rgba(16,185,129,.22),rgba(22,119,255,.04));z-index:0}
+.tu-lan-spine i{position:absolute;left:-2px;width:5px;height:5px;border-radius:50%;background:var(--brand);box-shadow:0 0 8px rgba(22,119,255,.8)}
+.tu-lan-spine i.up{animation:lanSpineUp 3.2s linear infinite}
+.tu-lan-spine i.down{background:var(--teal);animation:lanSpineDown 3.6s linear infinite}
+@keyframes lanSpineUp{0%{top:100%;opacity:0}15%{opacity:1}85%{opacity:1}100%{top:0;opacity:0}}
+@keyframes lanSpineDown{0%{top:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{top:100%;opacity:0}}
+.tu-role{position:relative;z-index:1}
+@media(prefers-reduced-motion:reduce){.tu-lan-spine i{animation:none;display:none}}
+
+/* 顶栏里的局域网总线：六台设备互联 */
+.tu-lanbus{display:flex;align-items:center;gap:8px;margin-left:18px}
+.tu-lanbus>span{display:flex;align-items:center;gap:5px;font-size:8px;color:var(--brand-text);white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.04em}
+.tu-lanbus>span i{width:5px;height:5px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 3px rgba(16,185,129,.12);animation:pulse 2s infinite}
+.tu-lanbus__rail{position:relative;width:104px;height:1px;background:linear-gradient(90deg,transparent,rgba(22,119,255,.28),rgba(22,119,255,.28),transparent)}
+.tu-lanbus__rail b{position:absolute;top:-2px;width:5px;height:5px;border-radius:50%;background:rgba(22,119,255,.38);transform:translateX(-50%)}
+.tu-lanbus__rail b:nth-child(1){left:4%}.tu-lanbus__rail b:nth-child(2){left:22%}.tu-lanbus__rail b:nth-child(3){left:40%}.tu-lanbus__rail b:nth-child(4){left:58%}.tu-lanbus__rail b:nth-child(5){left:76%}.tu-lanbus__rail b:nth-child(6){left:96%}
+.tu-lanbus__rail em{position:absolute;top:-2px;width:5px;height:5px;border-radius:50%;background:var(--brand);box-shadow:0 0 7px rgba(22,119,255,.9)}
+.tu-lanbus__rail .p1{animation:busRight 2.4s linear infinite}
+.tu-lanbus__rail .p2{background:var(--teal);animation:busLeft 2.8s linear infinite}
+@keyframes busRight{0%{left:4%;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:96%;opacity:0}}
+@keyframes busLeft{0%{left:96%;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:4%;opacity:0}}
+@media(max-width:760px){.tu-lanbus{margin-left:8px}.tu-lanbus>span{display:none}.tu-lanbus__rail{width:64px}}
+@media(prefers-reduced-motion:reduce){.tu-lanbus__rail em,.tu-lanbus>span i{animation:none;display:none}}
 </style>
 </head>
 <body>
@@ -1661,11 +1687,13 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="tu-bar">
       <span class="tu-dots"><i></i><i></i><i></i></span>
       <b>班委版协同</b>
+      <div class="tu-lanbus" aria-hidden="true"><span><i></i>局域网互联</span><div class="tu-lanbus__rail"><b></b><b></b><b></b><b></b><b></b><b></b><em class="p1"></em><em class="p2"></em></div></div>
       <span class="tu-status"><i></i>同一 Wi-Fi · 6 台在线</span>
     </div>
     <div class="tu-body">
       <aside class="tu-side">
-        <span class="tu-label">班委电脑 · 各自记录</span>
+        <span class="tu-label">班委电脑 · 同一局域网</span>
+        <div class="tu-lan-spine" aria-hidden="true"><i class="up"></i><i class="down"></i></div>
         <div class="tu-role is-main"><span class="tu-dot"></span><div><b>班长</b><small>主节点 · 汇总</small></div><em>主数据</em></div>
         <div class="tu-role"><span class="tu-dot"></span><div><b>团支书</b><small>团日活动</small></div><em>在线</em></div>
         <div class="tu-role"><span class="tu-dot c"></span><div><b>学委</b><small>学习考勤</small></div><em>在线</em></div>
