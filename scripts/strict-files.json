@@ -105,6 +105,7 @@
   "src/renderer/src/utils/ai/chatSession.js",
   "src/renderer/src/utils/ai/dockBus.js",
   "src/renderer/src/utils/ai/latencyBudget.js",
+  "src/renderer/src/utils/ai/policyIndex.js",
   "src/renderer/src/utils/ai/warmup.js",
   "src/renderer/src/utils/alertContext.js",
   "src/renderer/src/utils/batchEntry.js",
