@@ -1878,6 +1878,24 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
 .ls-col li b{font-size:13.5px}
 .ls-col li span{font-size:11.5px}
+
+/* 对照区：图标、结论、检查标记 */
+.ls-col{padding:26px}
+.ls-head{display:flex;align-items:flex-start;gap:12px}
+.ls-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#f1f1ef;border:1px solid rgba(100,110,125,.12);color:#8a8f98;flex:none}
+.ls-icon svg{width:19px;height:19px}
+.ls-icon--local{background:rgba(22,119,255,.07);border-color:rgba(22,119,255,.13);color:var(--brand-text)}
+.ls-kicker{display:block;font-size:8px;letter-spacing:.14em}
+.ls-col h3{margin-top:4px;font-size:22px}
+.ls-col ul{margin-top:20px;gap:14px}
+.ls-col--local li{padding-left:20px}
+.ls-col--local li::before{content:"✓";display:grid;place-items:center;top:2px;width:13px;height:13px;border-radius:50%;background:rgba(16,185,129,.12);color:#07866a;font-size:7px;font-weight:900;box-shadow:none}
+.ls-result{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:20px;padding-top:12px;border-top:1px solid rgba(100,110,125,.12);font-size:9.5px;color:#8b9098}
+.ls-result b{font-size:10.5px;font-weight:700;color:#5e6570}
+.ls-result--local{border-top-color:rgba(22,119,255,.12)}
+.ls-result--local b{color:var(--brand-text)}
+.ls-switch span{background:#fff;border:1px solid rgba(22,119,255,.12);border-radius:5px;padding:3px 5px;font-size:8px}
+.ls-switch i{width:34px;height:34px;font-size:15px}
 </style>
 </head>
 <body>
@@ -2273,25 +2291,25 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
   <div class="local-split reveal">
     <div class="ls-col ls-col--cloud">
-      <span class="ls-kicker">CLOUD AI</span>
-      <h3>把 AI 交给云端</h3>
+      <div class="ls-head"><span class="ls-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .7-7.9A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9Z"/></svg></span><div><span class="ls-kicker">CLOUD AI</span><h3>把 AI 交给云端</h3></div></div>
       <ul>
         <li><b>学生信息要上传</b><span>心理、家庭、处分记录，离开电脑就不由你控制。</span></li>
         <li><b>断网就罢工</b><span>网差、下乡、临时断网，云端助手立刻不可用。</span></li>
         <li><b>部署不在自己手里</b><span>模型、参数、环境都由平台决定。</span></li>
         <li><b>协议说不清</b><span>数据存哪、留多久、谁能看，都不可控。</span></li>
       </ul>
+      <div class="ls-result"><span>结果</span><b>数据离开这台电脑</b></div>
     </div>
     <div class="ls-switch" aria-hidden="true"><span>换成</span><i>→</i></div>
     <div class="ls-col ls-col--local">
-      <span class="ls-kicker">ON-DEVICE</span>
-      <h3>把 AI 装进本机</h3>
+      <div class="ls-head"><span class="ls-icon ls-icon--local" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M2 19h20M9 17h6"/></svg></span><div><span class="ls-kicker">ON-DEVICE</span><h3>把 AI 装进本机</h3></div></div>
       <ul>
         <li><b>数据只在这台电脑</b><span>不上传、不出局域网，没有云端副本。</span></li>
         <li><b>模型也在本机</b><span>4B / 8B 本机推理，断网照常回答。</span></li>
         <li><b>一键部署</b><span>检测配置、下载模型、直接启动。</span></li>
         <li><b>合规天然成立</b><span>不签第三方协议，备份加密，交接走 .ewclass。</span></li>
       </ul>
+      <div class="ls-result ls-result--local"><span>结果</span><b>数据和模型都留在本机</b></div>
     </div>
   </div>
 
