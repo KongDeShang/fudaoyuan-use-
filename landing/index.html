@@ -899,6 +899,17 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .pain-turn{margin-top:12px;padding-left:18px}
   .pain-turn h3{font-size:24px}
 }
+
+/* 先介绍产品与能力，再落到两个工作端 */
+#matrix .s-head{margin-bottom:26px}
+.matrix-split{display:flex;align-items:center;justify-content:center;gap:12px;max-width:860px;margin:0 auto 22px;padding:0 24px;font-size:12px;color:var(--ink3);text-align:center;flex-wrap:wrap}
+.matrix-split::before,.matrix-split::after{content:"";flex:1;min-width:36px;height:1px;background:linear-gradient(90deg,transparent,rgba(22,119,255,.22),transparent)}
+.matrix-split span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;letter-spacing:.14em;color:var(--brand-text)}
+.matrix-split b{font-weight:700;color:var(--ink);letter-spacing:.01em}
+@media(max-width:600px){
+  .matrix-split{gap:6px;font-size:11px;padding:0 18px}
+  .matrix-split::before,.matrix-split::after{min-width:16px}
+}
 </style>
 </head>
 <body>
@@ -1075,17 +1086,18 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <h3>不是你不努力，<span>是每天要打开的地方太多。</span></h3>
     <p>学生一个表、材料一个群、记录在脑子里。</p>
     <p class="pt-solve">教育工作台，把它们收回一个台面。</p>
-    <a class="pt-link" href="#matrix">看看两端怎么分工 <span aria-hidden="true">↓</span></a>
+    <a class="pt-link" href="#matrix">认识教育工作台 <span aria-hidden="true">↓</span></a>
   </div>
 </div></section>
 
 <!-- 产品矩阵 -->
 <section id="matrix" aria-labelledby="matrix-title"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">ONE DESK · TWO ROLES</div>
-    <h2 id="matrix-title">一个教育工作台，<span class="g2">两个独立工作端</span></h2>
-    <p>辅导员端看多班，班干部端守单班。<b>一个安装包、装时选角色</b>；数据各留各的电脑，材料用 <b>.ewclass</b> 交接。</p>
+    <div class="s-eyebrow">MEET THE PRODUCT</div>
+    <h2 id="matrix-title">教育工作台：<span class="g2">学生工作，收进一台电脑。</span></h2>
+    <p>档案、成绩、考勤、谈话、预警、评议、材料，一人一档；数据留在本机，断网也能用。</p>
   </div>
+  <div class="matrix-split reveal"><span>同一套能力</span><b>装时选角色，分成两个独立工作端</b></div>
   <div class="matrix-grid rv">
     <div class="mcard tilt reveal" style="--d:0s">
       <div class="flag">全校口径</div>
