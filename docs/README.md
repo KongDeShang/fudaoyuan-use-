@@ -45,4 +45,6 @@ T1 / T2 / T3 已完成至 M3，M3 与 G1 均于 2026-10-21 签字；v3.3.3 已�
 
 2026Q4 剩余任务已推进（分支 `codex/2026q4-batch-a-stabilization`）：**局域网同步已落地**（配对/会话/撤销、UDP 发现、HTTP 传输、附件 SHA256 去重、多设备 E2E），不再受 G1 门控；**班级评议 C1–C8 完成**（数据模型迁移、命令层状态机、参与学生、数据互通、评议包安全）；**预警引擎深度增强完成**（归因 why、关键词 90 天窗口、4 条时序规则、组合规则、预警强度、规则动作）；**语义检索已搭好**（政策/帮助 BM25 索引、混合检索、声明级护栏；embedding 随包接线完成，真实模型 spike 待下载后验证）；出勤率口径改「缺勤占比」。未完成项与逐项确认见 `docs/plans/active/2026Q4-remaining-tasks-plan.md`。
 
+**v4.0.0 已就绪待发布**：版本号三处（package.json / CHANGELOG / RELEASE_NOTES）与推广页一致；数据层照片防回写、流式备份/导出、长列表统一增量渲染、keep-alive 内存预算、AI 索引缓存与考勤口径收口、双产品边界门禁、推广页校验与 bench/bundle 入 CI 均已完成；`npm run verify` 全绿（6060 项测试），counselor/cadre/unified 三产物打包与 verify:package、双端冒烟、140 张视觉基线全部通过。剩余仅 R-3（打 tag 并推送两个发布仓的 Release），需产品负责人授权。
+
 > 新增文档前先看本索引：长期文档放 docs/，临时计划放 docs/plans/active/，不要继续堆在根目录。
