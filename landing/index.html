@@ -1113,6 +1113,47 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 @media(prefers-reduced-motion:reduce){
   .lan-drop i,.lan-bus::after,.lan-hub::before,.ld-status{animation:none}
 }
+
+/* 班长主节点：多人增量汇总，不是共享工作区 */
+.team-head h2{font-size:clamp(30px,3.2vw,40px)}
+.team-flags{justify-content:center}
+.lan-stage.lan-radial{position:relative;height:410px;max-width:1040px;margin:0 auto 26px;border:1px solid rgba(22,119,255,.12);border-radius:24px;background:radial-gradient(480px 280px at 50% 48%,rgba(22,119,255,.1),transparent 68%),linear-gradient(135deg,rgba(255,255,255,.74),rgba(238,248,255,.56));box-shadow:0 2px 0 rgba(255,255,255,.9) inset,0 24px 54px rgba(16,88,180,.08);backdrop-filter:blur(14px);overflow:hidden}
+.lan-radial::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(22,119,255,.12) 1px,transparent 1px);background-size:22px 22px;opacity:.3;-webkit-mask-image:radial-gradient(60% 70% at 50% 50%,#000,transparent 76%);mask-image:radial-gradient(60% 70% at 50% 50%,#000,transparent 76%);pointer-events:none}
+.lan-spokes{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.lan-spokes path{stroke:rgba(22,119,255,.27);stroke-width:1.3;stroke-dasharray:5 7;animation:lanDash 7s linear infinite}
+.lan-spokes path:nth-child(2){stroke:rgba(15,184,230,.25);animation-delay:-2s}.lan-spokes path:nth-child(3){stroke:rgba(16,185,129,.24);animation-delay:-3s}.lan-spokes path:nth-child(4){stroke:rgba(245,158,11,.25);animation-delay:-1s}.lan-spokes path:nth-child(5){stroke:rgba(124,108,240,.24);animation-delay:-4s}
+.lan-packets circle{fill:var(--brand);filter:drop-shadow(0 0 6px rgba(22,119,255,.8))}
+.lan-packets circle:nth-child(2){fill:var(--cyan)}.lan-packets circle:nth-child(3){fill:var(--teal)}.lan-packets circle:nth-child(4){fill:var(--amber)}.lan-packets circle:nth-child(5){fill:#7c6cf0}
+.lan-peer{position:absolute;z-index:2;width:178px;padding:10px 12px;border-radius:11px;border:1px solid rgba(22,119,255,.13);background:rgba(255,255,255,.84);box-shadow:0 10px 24px rgba(16,88,180,.07);display:flex;align-items:center;gap:8px;transition:transform .3s,box-shadow .3s}
+.lan-peer:hover{transform:translateY(-3px);box-shadow:0 16px 30px rgba(16,88,180,.12)}
+.lan-peer b{display:block;font-size:11.5px;line-height:1.3;color:var(--ink)}
+.lan-peer small{display:block;font-size:9.5px;color:var(--ink3)}
+.lan-p1{left:4%;top:26px}.lan-p2{right:4%;top:26px}.lan-p3{left:2%;top:156px}.lan-p4{right:2%;top:156px}.lan-p5{left:50%;bottom:18px;transform:translateX(-50%)}
+.lan-p5:hover{transform:translateX(-50%) translateY(-3px)}
+.ld-status.c{background:var(--brand)}.ld-status.v{background:var(--teal)}.ld-status.a{background:var(--amber)}.ld-status.t{background:#7c6cf0}
+.lan-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:300px;padding:20px 22px;border-radius:18px;border:1px solid rgba(22,119,255,.24);background:linear-gradient(145deg,rgba(255,255,255,.97),rgba(232,246,255,.88));box-shadow:0 24px 54px rgba(16,88,180,.15),0 0 0 7px rgba(22,119,255,.04);text-align:center}
+.lan-core::before{content:"";position:absolute;inset:-9px;border-radius:24px;border:1px solid rgba(22,119,255,.1);animation:hubPulse 3.4s ease-in-out infinite;pointer-events:none}
+.lan-core__kicker{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;letter-spacing:.14em;color:var(--brand-text)}
+.lan-core b{display:block;margin-top:5px;font-size:25px;letter-spacing:-.04em;color:var(--ink)}
+.lan-core p{margin-top:4px;font-size:10.5px;line-height:1.6;color:var(--ink3)}
+.lan-core__chips{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.lan-core__chips span{font-size:8.5px;color:var(--ink3);background:rgba(255,255,255,.65);border:1px solid rgba(22,119,255,.12);border-radius:5px;padding:2px 5px}
+@media(max-width:900px){
+  .lan-stage.lan-radial{height:auto;display:flex;flex-direction:column;gap:10px;padding:16px}
+  .lan-spokes{display:none}
+  .lan-peer{position:static;width:auto;transform:none}
+  .lan-p5:hover{transform:none}
+  .lan-core{position:static;transform:none;width:auto;order:-1}
+  .lan-core::before{display:none}
+}
+@media(max-width:600px){
+  .lan-stage.lan-radial{padding:12px}
+  .lan-core b{font-size:22px}
+}
+@media(prefers-reduced-motion:reduce){
+  .lan-spokes path,.lan-core::before,.ld-status{animation:none}
+  .lan-packets{display:none}
+}
 </style>
 </head>
 <body>
@@ -1405,43 +1446,50 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   <div class="team-head reveal">
     <div class="team-head__copy">
       <div class="s-eyebrow">班委版协同 <span>TEAM &amp; LAN SYNC</span></div>
-      <h2 id="team-title">各记各的，<span class="g2">也能合成一本账。</span></h2>
-      <p>班委版协同：班长、团支书、学委各管一块，在各自电脑上记；同一个 Wi-Fi 下按操作增量同步，改重了人来定。</p>
+      <h2 id="team-title">一个班，<span class="g2">不止三个班委。</span></h2>
+      <p>班长是主节点，团支书、学委、心理委员、卫生委员、生活委员……各记各的；同一个局域网里，增量汇总成同一份班级数据。</p>
     </div>
-    <div class="team-flags" aria-hidden="true"><span>同一 Wi-Fi</span><span>按操作增量</span><span>不需服务器</span></div>
+    <div class="team-flags" aria-hidden="true"><span>同一 Wi-Fi</span><span>班长主节点</span><span>增量汇总</span></div>
   </div>
 
-  <div class="lan-stage reveal" role="img" aria-label="班长、团支书、学委的电脑在同一局域网内，把增量记录同步到班级工作区">
-    <div class="lan-devices">
-      <div class="lan-device ld1"><span class="ld-status"></span><div><b>班长</b><small>学生记录</small></div><em>在线</em></div>
-      <div class="lan-device ld2"><span class="ld-status"></span><div><b>团支书</b><small>团日活动</small></div><em>在线</em></div>
-      <div class="lan-device ld3"><span class="ld-status"></span><div><b>学委</b><small>学习考勤</small></div><em>在线</em></div>
-    </div>
-    <div class="lan-wires" aria-hidden="true">
-      <span class="lan-drop d1"><i></i></span>
-      <span class="lan-drop d2"><i></i></span>
-      <span class="lan-drop d3"><i></i></span>
-      <span class="lan-bus"></span>
-      <span class="lan-hub-line"><i></i></span>
-    </div>
-    <div class="lan-hub">
-      <span class="lan-hub__eyebrow">同一个班 · 本机数据</span>
-      <b>班级工作区</b>
-      <p>只收改动的记录，不传整库</p>
-      <div class="lan-hub__chips"><span>增量同步</span><span>冲突留痕</span><span>.ewclass 可导出</span></div>
+  <div class="lan-stage lan-radial reveal" role="img" aria-label="班长作为主节点，团支书、学委、心理委员、卫生委员、生活委员各自维护本机记录，在局域网内把增量汇总成同一份班级数据">
+    <svg class="lan-spokes" viewBox="0 0 1000 400" fill="none" preserveAspectRatio="none" aria-hidden="true">
+      <path id="ls-p1" d="M220 70 C 310 70 340 160 390 190"/>
+      <path id="ls-p2" d="M780 70 C 690 70 660 160 610 190"/>
+      <path id="ls-p3" d="M210 190 C 300 190 330 195 390 200"/>
+      <path id="ls-p4" d="M790 190 C 700 190 670 195 610 200"/>
+      <path id="ls-p5" d="M500 330 C 500 300 500 285 500 265"/>
+      <g class="lan-packets">
+        <circle r="4"><animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#ls-p1"/></animateMotion></circle>
+        <circle r="4"><animateMotion dur="3.6s" begin=".8s" repeatCount="indefinite"><mpath href="#ls-p2"/></animateMotion></circle>
+        <circle r="4"><animateMotion dur="3.4s" begin="1.4s" repeatCount="indefinite"><mpath href="#ls-p3"/></animateMotion></circle>
+        <circle r="4"><animateMotion dur="3.8s" begin=".4s" repeatCount="indefinite"><mpath href="#ls-p4"/></animateMotion></circle>
+        <circle r="4"><animateMotion dur="2.8s" begin="1.2s" repeatCount="indefinite"><mpath href="#ls-p5"/></animateMotion></circle>
+      </g>
+    </svg>
+    <div class="lan-peer lan-p1"><span class="ld-status"></span><div><b>团支书</b><small>团日活动</small></div></div>
+    <div class="lan-peer lan-p2"><span class="ld-status c"></span><div><b>学委</b><small>学习考勤</small></div></div>
+    <div class="lan-peer lan-p3"><span class="ld-status v"></span><div><b>心理委员</b><small>心理记录</small></div></div>
+    <div class="lan-peer lan-p4"><span class="ld-status a"></span><div><b>卫生委员</b><small>卫生检查</small></div></div>
+    <div class="lan-peer lan-p5"><span class="ld-status t"></span><div><b>生活委员</b><small>班级事务</small></div></div>
+    <div class="lan-core">
+      <span class="lan-core__kicker">主节点</span>
+      <b>班长</b>
+      <p>汇总增量，维护同一份班级数据</p>
+      <div class="lan-core__chips"><span>增量汇总</span><span>冲突确认</span><span>不共用账号</span></div>
     </div>
   </div>
 
   <div class="roadmap">
     <article class="rm-card rm-card--members reveal" style="--d:0s">
       <div class="rm-top"><span class="rm-no">01</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span></div>
-      <h3>各自记，不共用账号</h3>
-      <p>成员和设备单独管理，谁负责哪块各自记；每条记录带操作人和设备，人走了、设备丢了都能单独撤销。</p>
+      <h3>每人一台电脑，各记自己那块</h3>
+      <p>班长、团支书、学委、心理委员、卫生委员……各自记，成员和设备单独管理；每条记录带操作人，人走了、设备丢了都能单独撤销。</p>
     </article>
     <article class="rm-card rm-card--sync reveal" style="--d:.08s">
       <div class="rm-top"><span class="rm-no">02</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12A9 9 0 0 1 18.5 5.8L21 8"/><path d="M21 3v5h-5"/></svg></span></div>
-      <h3>点一下，只同步改动</h3>
-      <p>几台电脑在同一个局域网，按操作合并；不传整库、不经过服务器，断网后回到网内继续。</p>
+      <h3>班长主节点，只汇总增量</h3>
+      <p>其他人的改动按操作同步到班长，不传整库、不共用账号；不经过服务器，断网后回到网内继续。</p>
     </article>
     <article class="rm-card rm-card--conflict reveal" style="--d:.16s">
       <div class="rm-top"><span class="rm-no">03</span><span class="rm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 7.8 7.5 9.5 4.3-1.7 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m8.8 12 2.1 2.1 4.4-4.4"/></svg></span></div>
