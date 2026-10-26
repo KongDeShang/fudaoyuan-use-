@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  applyIncomingOperations, buildWireOperations, maxSequenceByDevice, toIncomingMutations
+  applyIncomingOperations, buildConflictResolution, buildWireOperations,
+  maxSequenceByDevice, toIncomingMutations
 } from '../src/renderer/src/apps/cadre/cadreSync.js'
 
 describe('班内同步渲染层纯逻辑（ADR-011）', () => {
@@ -55,5 +56,21 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
       { deviceId: 'dev-b', sequence: 3 }
     ])
     expect(result).toEqual({ 'dev-a': 5, 'dev-b': 3 })
+  })
+
+  it('buildConflictResolution：local 不写，remote 覆盖，merge 只补本地空字段', () => {
+    const conflict = {
+      collection: 'students',
+      recordId: 's1',
+      local: { id: 's1', name: '张三丰', phone: '', note: null },
+      remote: { id: 's1', name: '张三三', phone: '138', note: '远程备注' }
+    }
+    expect(buildConflictResolution({}, conflict, 'local')).toBeNull()
+    expect(buildConflictResolution({}, conflict, 'remote')).toEqual({
+      collection: 'students', id: 's1', patch: { name: '张三三', phone: '138', note: '远程备注' }
+    })
+    expect(buildConflictResolution({}, conflict, 'merge')).toEqual({
+      collection: 'students', id: 's1', patch: { phone: '138', note: '远程备注' }
+    })
   })
 })

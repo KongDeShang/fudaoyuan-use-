@@ -64,7 +64,8 @@ import { useAppStore } from '../../stores/appStore'
 import { useTierStore } from '../../features/tierStore'
 import { useCadreWorkspace } from './cadreWorkspace'
 import {
-  applyIncomingOperations, buildWireOperations, detectLocalConflicts, maxSequenceByDevice
+  applyIncomingOperations, buildConflictResolution, buildWireOperations,
+  detectLocalConflicts, maxSequenceByDevice
 } from './cadreSync'
 import {
   cadreSyncAdvanceCursor, cadreSyncConflict, cadreSyncDiscover, cadreSyncGeneratePairCode,
@@ -111,7 +112,11 @@ async function refreshOutbox() {
 async function receiveIncoming(operations, sourceDeviceId) {
   const { toApply, conflicts } = detectLocalConflicts(store, operations, sourceDeviceId)
   for (const conflict of conflicts) {
-    await cadreSyncConflict(conflict)
+    const enqueued = await cadreSyncConflict(conflict)
+    // 班长权威（ADR-011）：班长节点上的冲突以本机为准，直接裁定为 local。
+    if (isMonitor.value && enqueued.ok && enqueued.conflict) {
+      await cadreSyncResolveConflict({ id: enqueued.conflict.id, resolution: 'local' })
+    }
   }
   const applied = applyIncomingOperations(store, toApply, sourceDeviceId)
   const byDevice = maxSequenceByDevice(operations)
@@ -246,6 +251,24 @@ async function toggleMonitor(on) {
 }
 
 async function resolveConflict(id, resolution) {
+  const conflict = (status.value?.conflicts || []).find(c => c.id === id)
+  if (!conflict) {
+    ElMessage.error('冲突不存在')
+    return
+  }
+  if (resolution !== 'local') {
+    const input = buildConflictResolution(store, conflict, resolution)
+    if (input) {
+      const applied = store.mutations?.applyBatch?.(
+        [{ type: 'update', collection: input.collection, id: input.id, patch: input.patch }],
+        { reason: '冲突裁定', notifyAudit: false }
+      )
+      if (!applied || !applied.ok) {
+        ElMessage.error('冲突写入失败')
+        return
+      }
+    }
+  }
   const result = await cadreSyncResolveConflict({ id, resolution })
   if (result.ok) ElMessage.success('已裁定')
   else ElMessage.error(result.reason || '裁定失败')

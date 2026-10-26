@@ -142,3 +142,42 @@ export function detectLocalConflicts(store, operations, sourceDeviceId) {
   }
   return { toApply, conflicts }
 }
+
+/**
+ * 冲突裁定 → mutation 输入。
+ * - local：保留本地，不产生写入；
+ * - remote：以远端为准，用远端记录整体更新（覆盖本地值）；
+ * - merge：首版合并启发式 —— 保留本地值，只把本地为空的字段用远端补上。
+ *
+ * @param {any} store
+ * @param {any} conflict
+ * @param {'local'|'remote'|'merge'} resolution
+ * @returns {{collection:string, id:string, patch?:any}|null} 需要写入时返回 update 输入；无需写入返回 null
+ */
+export function buildConflictResolution(store, conflict, resolution) {
+  const collection = String(conflict && conflict.collection || '')
+  const id = String(conflict && conflict.recordId || '')
+  if (!collection || !id) return null
+  const local = (conflict && conflict.local && typeof conflict.local === 'object') ? conflict.local : {}
+  const remote = (conflict && conflict.remote && typeof conflict.remote === 'object') ? conflict.remote : null
+  const META_KEYS = new Set(['id', '_id', 'revision', '_rev', '_deletedAt', 'createdAt', 'updatedAt'])
+  const patchOf = (/** @type {Record<string, any>} */ record) => {
+    const patch = { ...record }
+    for (const key of Object.keys(patch)) if (META_KEYS.has(key)) delete patch[key]
+    return patch
+  }
+  if (resolution === 'local') return null
+  if (resolution === 'remote') {
+    return remote ? { collection, id, patch: patchOf(remote) } : null
+  }
+  if (resolution === 'merge') {
+    if (!remote) return null
+    const patch = patchOf(remote)
+    for (const key of Object.keys(patch)) {
+      const localValue = local[key]
+      if (localValue !== undefined && localValue !== null && localValue !== '') delete patch[key]
+    }
+    return Object.keys(patch).length ? { collection, id, patch } : null
+  }
+  return null
+}
