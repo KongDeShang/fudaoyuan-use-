@@ -311,20 +311,22 @@ export const METRICS = {
   },
 
   /* ── 考勤 ── */
-  attendanceAvgRate: {
-    label: '平均出勤率',
+  attendanceAvgAbsence: {
+    label: '平均缺勤占比',
     collection: 'attendance',
     value: '百分数，整数',
-    formula: 'mean(monthAttendanceRate)',
-    denominator: 'N = 本月有考勤记录的学生数（monthAttendanceRate >= 0 的）',
-    note: '**不在这里重算**：口径来自 alertRules.buildContext —— 自己数一遍会立刻和告警规则对不上。'
+    formula: 'mean(monthAbsenceRate)',
+    denominator: 'N = 本月有考勤记录的学生数（monthAbsenceRate >= 0 的）',
+    note: '**不在这里重算**：口径来自 alertRules.buildContext 的 monthAbsenceRate（缺勤占比）。'
+      + '写入方只登记异常（缺勤/请假/迟到），分母是「本月异常条数」而不是「应出勤」，'
+      + '所以叫「缺勤占比」而非「出勤率」—— 与答案层 answerBuilders 同一套口径。'
   },
-  attendanceLow: {
-    label: '出勤率低于 80% 的学生数',
+  attendanceHighAbsence: {
+    label: '缺勤占比高于 20% 的学生数',
     collection: 'attendance',
     value: '人数',
-    formula: 'count(0 <= monthAttendanceRate < 80)',
-    denominator: '同 attendanceAvgRate 的分母（仅本月有记录者）'
+    formula: 'count(monthAbsenceRate > 20)',
+    denominator: '同 attendanceAvgAbsence 的分母（仅本月有记录者）'
   },
   attendanceAbsent3: {
     label: '连续缺勤 3 次及以上人数',

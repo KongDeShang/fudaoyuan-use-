@@ -24,4 +24,11 @@ describe('预警上下文统一缓存（O-5）', () => {
     const index = getAlertContextIndex(store(3), new Date('2026-10-27T12:00:00').getTime())
     expect(index.get('s1').name).toBe('张三')
   })
+
+  it('索引与上下文同缓存：同一 revision/日期内复用同一个 Map（不重建）', () => {
+    const a = store(4)
+    const first = getAlertContextIndex(a, new Date('2026-10-27T12:00:00').getTime())
+    const second = getAlertContextIndex(a, new Date('2026-10-27T12:00:00').getTime())
+    expect(second).toBe(first)
+  })
 })

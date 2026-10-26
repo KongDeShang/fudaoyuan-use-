@@ -101,6 +101,9 @@ export async function sendMessage(text, opts = {}) {
       })
       busy.value = false
       waitPhase.value = 'idle'
+      // 这一轮的信号还没进入打字机就结束了：清掉，别让下一次「停止」对着一份
+      // 从未用过、也不会再有字出来的信号谎报 typing=true（与正常收尾的 finally 同口径）。
+      if (turnState.typingAbort === ctrl) turnState.typingAbort = null
       traceTurn.finish({
         route: 'error',
         engine: 'rule',
