@@ -37,6 +37,7 @@ const { registerLicenseIpc } = require('./licenseIpc')
 const { licenseStatus, localDate } = require('./license')
 const { registerFeedbackIpc } = require('./feedbackIpc')
 const { createDiagnostics, registerDiagnosticsIpc } = require('./diag')
+const { startPerfSampler } = require('./diag/perf-sample')
 const { registerHardwareIpc } = require('./hardwareIpc')
 const { registerLockIpc, readLock } = require('./startup/lockStore')
 const { createLockTriggers } = require('./startup/lockTriggers')
@@ -236,6 +237,8 @@ function registerIpc() {
   // **同一份实现**，验的是真的路径闸门与真的删除循环，而不是一份抄来的副本。
   const diagnostics = createDiagnostics({ userDataDir: app.getPath('userData') })
   registerDiagnosticsIpc({ ipcMain, kit: diagnostics, assertTrusted })
+  // B5-1：启动后开始轻量内存采样（进诊断日志，不阻塞退出）。
+  startPerfSampler(diagnostics.recordEvent).start()
 
   registerAppIpc({
     ipcMain,
