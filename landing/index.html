@@ -154,11 +154,25 @@ section{scroll-margin-top:78px;position:relative;padding:96px 0}
 .s-head p{margin-top:14px;color:var(--ink2);font-size:16px}
 
 /* 特性卡片（玻璃 + 跟随光斑 + 3D 倾斜） */
-.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;perspective:1200px}
+.feat{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;perspective:1200px}
+.feat .card{padding:22px 20px;display:flex;flex-direction:column;gap:8px}
+.feat .card .ic{margin-bottom:6px}
+.feat .card h3{font-size:15.5px;line-height:1.45}
+.feat .card p{font-size:12.5px;line-height:1.65;color:var(--ink2)}
 .card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:28px 24px;overflow:hidden;transform-style:preserve-3d;will-change:transform;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:border-color .25s,transform .18s}
 
 /* 痛点卡片 */
 .pain-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+/* 痛点：左右两块面板，整齐对仗 */
+.pain-panels{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:980px;margin:0 auto}
+.pain-panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px 26px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft)}
+.pain-panel__h{display:flex;align-items:center;gap:10px;padding-bottom:12px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.pain-panel__h b{font-size:15px;color:var(--ink)}
+.pain-panel ul{list-style:none}
+.pain-panel li{display:flex;flex-direction:column;gap:2px;padding:11px 0;border-bottom:1px dashed rgba(22,119,255,.14)}
+.pain-panel li:last-child{border-bottom:none}
+.pain-panel li b{font-size:13.5px;color:var(--ink);font-weight:700}
+.pain-panel li span{font-size:12.5px;color:var(--ink2);line-height:1.6}
 .pain-card{background:linear-gradient(135deg,rgba(255,255,255,.85),rgba(255,255,255,.6));border:1px solid var(--line);border-radius:16px;padding:22px 20px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);transition:all .25s;position:relative;overflow:hidden}
 .pain-card:hover{border-color:rgba(245,158,11,.4);transform:translateY(-3px);box-shadow:0 16px 36px rgba(245,158,11,.12)}
 .pain-card::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#f59e0b,#fbbf24);opacity:.6}
@@ -219,7 +233,8 @@ section{scroll-margin-top:78px;position:relative;padding:96px 0}
 .tier:hover{transform:translateY(-4px);box-shadow:0 22px 44px rgba(16,88,180,.18);border-color:rgba(22,119,255,.5)}
 .tier--featured{border-color:rgba(22,119,255,.2)}
 .tier--featured .flag{color:var(--brand);background:rgba(22,119,255,.08);padding:3px 12px;border-radius:999px;display:inline-block;margin-bottom:8px;letter-spacing:.5px;font-weight:800}
-.tier .flag{font-size:12px;font-weight:800;color:var(--brand);margin-bottom:8px;letter-spacing:.5px;display:inline-block}
+.tier .flag{font-size:12px;font-weight:800;color:var(--brand);margin-bottom:8px;letter-spacing:.5px;display:inline-block;align-self:center}
+.tier .best{align-self:center}
 .tier h4{font-size:17px;font-weight:800;color:var(--ink);margin-bottom:2px}
 .tier .id{font-size:11px;color:var(--ink3);margin:3px 0 12px}
 .tier .role{font-size:12.5px;color:var(--ink2);flex:1;line-height:1.6;margin-bottom:14px;display:flex;align-items:center;justify-content:center}
@@ -399,16 +414,15 @@ footer a:hover{transform:translateY(-2px)}
 .type-cursor::after{content:"|";animation:blink 1s step-end infinite;color:var(--brand);font-weight:300}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
 /* ===== v3 新增组件样式（沿用蓝白体系） ===== */
-.win-tabs{display:flex;gap:8px;padding:10px 18px 0;background:rgba(22,119,255,.03)}
-.win-tab{border:1px solid var(--line);background:rgba(255,255,255,.7);color:var(--ink2);font-size:12.5px;font-weight:700;padding:6px 14px;border-radius:999px;cursor:pointer;transition:.2s}
-.win-tab.is-on{background:var(--gradbtn);color:#fff;border-color:transparent;box-shadow:0 6px 16px rgba(22,119,255,.3)}
 .trial-badge{display:inline-block;margin-left:8px;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.22);font-size:11px;font-weight:700;letter-spacing:.05em}
 .flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:12px;align-items:stretch;max-width:980px;margin:0 auto}
 .flow-step{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 22px;backdrop-filter:blur(8px);box-shadow:var(--shadow-soft);position:relative}
 .flow-step .fn{display:inline-block;font-size:12px;font-weight:800;color:#fff;background:var(--gradbtn);border-radius:999px;padding:3px 12px;margin-bottom:12px;box-shadow:0 6px 16px rgba(22,119,255,.3)}
 .flow-step h4{font-size:16px;font-weight:800;color:var(--ink);margin-bottom:8px}
 .flow-step p{font-size:13.5px;color:var(--ink2);line-height:1.7}
-.flow-arrow{align-self:center;justify-self:center;font-size:22px;color:var(--brand);opacity:.7}
+.flow-arrow{align-self:center;justify-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--brand)}
+.flow-arrow b{font-size:19px;line-height:1;font-weight:800}
+.flow-arrow span{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--ink3);white-space:nowrap}
 .flow-note{margin-top:26px;text-align:center;font-size:15.5px;color:var(--ink);font-weight:600}
 .flow-note b{color:var(--brand)}
 .roles-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:960px;margin:0 auto}
@@ -438,8 +452,125 @@ footer a:hover{transform:translateY(-2px)}
 .honest-col.yes{border-color:rgba(16,185,129,.35)}
 .honest-col.no{border-color:rgba(245,158,11,.35)}
 .honest-note{margin-top:20px;text-align:center;font-size:14px;color:var(--ink2);font-weight:600}
+/* 功能清单 × 档位对比表 */
+.spec-wrap{max-width:980px;margin:28px auto 0;overflow-x:auto;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:var(--shadow)}
+.spec-table{width:100%;border-collapse:collapse;min-width:620px}
+.spec-table thead th{padding:12px 16px;background:rgba(22,119,255,.07);font-size:13px;font-weight:800;color:#1e3a6e;text-align:left;position:sticky;top:0}
+.spec-table thead th:nth-child(2),.spec-table thead th:nth-child(3){text-align:center;width:120px}
+.spec-table tbody td{padding:9px 16px;font-size:13px;color:var(--ink);border-bottom:1px solid rgba(22,119,255,.07)}
+.spec-table tbody tr:hover td{background:rgba(22,119,255,.04)}
+.spec-table tbody tr.grp td{background:rgba(22,119,255,.06);font-weight:800;font-size:12px;letter-spacing:.06em;color:var(--ink2);padding:8px 16px}
+.spec-table td.yes{text-align:center;color:var(--teal);font-weight:800}
+.spec-table td.no{text-align:center;color:#c7d3e8}
+.spec-table td.lvl{text-align:center;color:var(--brand);font-weight:700;font-size:12.5px}
+.spec-table td.plan{text-align:center;color:#b26a00;font-weight:700;font-size:12.5px}
 .trial-line{margin-top:18px;text-align:center;font-size:14px;color:var(--brand);font-weight:700}
+
+/* ===== AI 展示：左对话样例 + 右要点 ===== */
+.ai-wrap{display:grid;grid-template-columns:1.05fr 0.95fr;gap:20px;max-width:1020px;margin:0 auto;align-items:start}
+.ai-demo{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.ai-demo__q{align-self:flex-end;max-width:88%;background:#fff;border:1px solid var(--line);border-radius:14px 14px 4px 14px;padding:10px 14px;font-size:13.5px;font-weight:600;color:var(--ink);box-shadow:var(--shadow-soft)}
+.ai-demo__a{background:linear-gradient(120deg,rgba(22,119,255,.09),rgba(56,189,248,.07));border:1px solid rgba(22,119,255,.22);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.ai-demo__a p{margin:0;font-size:13.5px;line-height:1.75;color:var(--ink)}
+.ai-demo__a b{color:var(--brand)}
+.ai-ev{display:flex;flex-wrap:wrap;gap:6px}
+.ai-ev__chip{font-size:11px;font-weight:700;color:#1677ff;background:rgba(22,119,255,.1);border:1px solid rgba(22,119,255,.25);border-radius:999px;padding:3px 10px}
+.ai-act{display:flex;flex-wrap:wrap;gap:8px}
+.ai-act button{border:1px solid rgba(22,119,255,.35);background:#fff;color:var(--brand);font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer;transition:.2s}
+.ai-act button:hover{background:rgba(22,119,255,.08)}
+.ai-act button.ghost{background:transparent;border-style:dashed;color:var(--ink2)}
+.ai-points{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ai-point{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 15px;box-shadow:var(--shadow-soft);display:flex;flex-direction:column;gap:5px}
+.ai-point b{font-size:13.5px;color:var(--ink);font-weight:800}
+.ai-point span{font-size:12px;color:var(--ink2);line-height:1.6}
+
+/* 评议四步：四列 */
+.steps--4{grid-template-columns:repeat(4,1fr)}
+@media (max-width:1080px){.steps--4{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:960px){.ai-wrap{grid-template-columns:1fr}.ai-points{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.steps--4{grid-template-columns:1fr}.ai-points{grid-template-columns:1fr}}
+
+/* ===== Hero 双窗口演示：两个独立平台 + 双向交接包 ===== */
+.stage{max-width:1060px}
+.duo{display:grid;grid-template-columns:1fr 76px 1fr;gap:8px;align-items:stretch;margin-top:10px}
+.duo .win{border-radius:16px;box-shadow:0 26px 60px rgba(16,88,180,.16),inset 0 1px 0 rgba(255,255,255,.9);min-height:0}
+.stage .float-chip{display:none}
+.duo .win-body{grid-template-columns:140px 1fr;min-height:400px}
+.duo .win-side{padding:14px 8px;gap:4px}
+.duo .win-side .si{font-size:11.5px;padding:7px 8px;gap:6px}
+.duo .win-main{padding:14px;gap:10px}
+.duo .chat-demo{padding:12px;gap:8px}
+.duo .bubble{font-size:12px;padding:8px 10px}
+.duo .chat-input{padding:8px 10px}
+.duo .chat-input .ph{font-size:11.5px}
+.duo .chat-input .go{font-size:11.5px;padding:5px 10px}
+.duo .kpi-row{gap:8px}
+.duo .kpi{padding:9px 10px}
+.duo .kpi b{font-size:15px;white-space:nowrap}
+.duo .kpi span{font-size:10.5px;white-space:nowrap}
+/* 左窗（班委端）：纵向排布 */
+.duo .win-body.duo-body{display:flex;flex-direction:column;gap:10px;padding:12px 14px;min-height:400px;grid-template-columns:none}
+.mini-log{background:rgba(238,244,255,.75);border:1px solid var(--line);border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:4px}
+.win--cadre .duo-body{display:flex;flex-direction:column;gap:10px;min-height:0;padding:14px 14px 16px;grid-template-columns:none}
+.win--cadre .win-bar{padding:10px 12px;gap:6px}
+.win--cadre .win-bar i{width:9px;height:9px}
+.win--cadre .addr{font-size:11.5px;padding:3px 10px;margin-left:8px}
+.win--cadre .kpi{padding:9px 10px;border-radius:10px}
+.win--cadre .kpi b{font-size:16px}
+.win--cadre .kpi span{font-size:10.5px}
+.mini-log{background:rgba(238,244,255,.75);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:5px}
+.mini-log__t{font-size:10.5px;font-weight:800;letter-spacing:.08em;color:var(--ink3)}
+.mini-log__row{font-size:11.5px;color:var(--ink2);line-height:1.5}
+.mini-log__warn{font-size:11px;font-weight:700;color:#b26a00;background:rgba(245,158,11,.12);border-radius:6px;padding:4px 7px;margin-top:2px}
+.duo-go{margin-top:auto;text-align:center;font-size:12px;font-weight:800;color:#fff;background:var(--gradbtn);border-radius:10px;padding:9px 10px;box-shadow:0 8px 18px rgba(22,119,255,.28)}
+.duo-link{display:flex;flex-direction:column;align-items:center;gap:7px;color:var(--brand);text-align:center}
+.duo-link .pkg{font-size:10.5px;font-weight:800;line-height:1.45;color:#1677ff;background:rgba(22,119,255,.09);border:1px dashed rgba(22,119,255,.45);border-radius:9px;padding:6px 8px;white-space:nowrap}
+.duo-link .arrow{font-size:19px;line-height:1;animation:arrowBounce 1.5s ease-in-out infinite}
+.duo-link .t{font-size:10.5px;font-weight:700;color:var(--ink3);letter-spacing:.14em}
+.duo-note{margin:20px auto 0;max-width:760px;text-align:center;font-size:13.5px;line-height:1.8;color:var(--ink2)}
+.duo-note b{color:var(--brand);font-weight:800}
+/* 悬浮标签让开窗口：右上角之外 */
+.stage .fc3{top:-18px;right:-18px}
+@media (max-width:900px){
+  .duo{grid-template-columns:1fr;gap:10px}
+  .duo-link{flex-direction:row;justify-content:center;gap:10px}
+  .duo-link .arrow{transform:rotate(90deg);animation:none}
+  .stage .fc3{right:-10px;top:-14px}
+}
+
 @media (max-width:960px){.flow{grid-template-columns:1fr}.flow-arrow{transform:rotate(90deg)}.roles-grid,.honest-grid,.trust-panel{grid-template-columns:1fr}}
+
+/* ===== 转化增强：常驻下载条 + Hero CTA 强化 ===== */
+.sticky-dl{position:fixed;left:0;right:0;bottom:0;z-index:80;transform:translateY(110%);transition:transform .4s cubic-bezier(.2,.8,.2,1);background:rgba(255,255,255,.92);backdrop-filter:blur(18px);border-top:1px solid var(--line);box-shadow:0 -12px 40px rgba(16,88,180,.14)}
+.sticky-dl.show{transform:translateY(0)}
+.sticky-dl .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;max-width:1120px;margin:0 auto}
+.sticky-dl .sd-info{display:flex;flex-direction:column;line-height:1.35}
+.sticky-dl .sd-info b{font-size:14.5px;color:var(--ink);font-weight:800}
+.sticky-dl .sd-info span{font-size:12px;color:var(--ink3);margin-top:2px}
+.sticky-dl .sd-cta{display:flex;align-items:center;gap:10px}
+.sticky-dl .sd-cta .btn{padding:11px 22px;font-size:14px}
+.sticky-dl .sd-trust{display:flex;gap:14px;font-size:11.5px;color:var(--ink3);white-space:nowrap}
+.sticky-dl .sd-trust i{color:var(--teal);font-style:normal;font-weight:800;margin-right:3px}
+@media (max-width:760px){.sticky-dl .sd-trust{display:none}.sticky-dl .sd-info span{display:none}}
+@media (max-width:520px){.sticky-dl .wrap{flex-direction:column;gap:8px;padding:10px 16px}.sticky-dl .sd-info{text-align:center}}
+
+/* Hero CTA 强化 */
+.hero .cta{margin-top:28px}
+.hero-slogan{margin:18px auto 0;max-width:760px;font-size:20px;line-height:1.6;color:var(--ink);font-weight:600}
+.hero-slogan b{color:var(--brand);font-weight:800}
+.hero h1{letter-spacing:-2px}
+.cta-meta{margin-top:14px;display:flex;justify-content:center;gap:22px;flex-wrap:wrap;font-size:12.5px;color:var(--ink3)}
+.cta-meta span{display:inline-flex;align-items:center;gap:5px}
+.cta-meta i{color:var(--teal);font-weight:800;font-style:normal}
+.cta-meta .sep{color:var(--line2)}
+.dl-links{margin-top:10px;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:12.5px}
+.dl-links a{color:var(--brand);font-weight:600;text-decoration:none;border-bottom:1px dashed rgba(22,119,255,.4);padding-bottom:1px;transition:color .2s}
+.dl-links a:hover{color:var(--cyan)}
+
+/* 档位卡内 CTA */
+.tier .tier-dl{margin-top:16px;width:100%}
+.tier .tier-dl .btn{width:100%;justify-content:center}
+.tier .best{margin-bottom:14px}
 </style>
 </head>
 <body>
@@ -456,8 +587,8 @@ footer a:hover{transform:translateY(-2px)}
     <a class="navlink" href="#review">班级评议</a>
     <a class="navlink" href="#ai">AI 与可信</a>
     <a class="navlink" href="#security">安全</a>
-    <a class="navlink" href="#tiers">授权档位</a>
-    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">免费下载</a>
+    <a class="navlink" href="#tiers">功能与档位</a>
+    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载</a>
   </div>
 </div></nav>
 
@@ -472,15 +603,24 @@ footer a:hover{transform:translateY(-2px)}
   </div>
 
   <div class="hero-top">
-    <div class="kicker reveal"><span class="dot"></span>离线 · 本地大模型 · 无账号 · 无遥测</div>
-    <h1 class="reveal">班里的事，班委记；<br /><span class="g">全年级的事，辅导员心里有数。</span></h1>
-    <p class="sub reveal">一个安装包，装下两个工作平台——<b>班委登记、打包上交，辅导员预览、批准入库</b>。评议、材料、成绩、谈话，全程在本机，数据只走一条线。</p>
+    <div class="kicker reveal"><span class="dot"></span>数据不出电脑 · 本地大模型 · 无账号 · 基础版永久免费</div>
+    <h1 class="reveal">别让表格堆满桌面，<br />别让台账对不上账。</h1>
+    <p class="sub reveal">辅导员汇总十几个班的成绩考勤，班委记好本班的每一天——<b>评议、材料、谈话全在一个工作台</b>，查得到、算得清、导出就能交。数据只存本机，AI 本地跑，学生信息一个字都不上传。</p>
     <p class="hero-pos reveal">学校系统是档案馆，这是你的工作台——<u>一个管全校流程，一个管你们班的每一天</u>。</p>
     <div class="cta reveal">
-      <a class="btn btn--primary" href="https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe">免费下载 · 装时选角色<span class="trial-badge">30 天标准版试用</span></a>
-      <a class="btn btn--ghost" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">查看版本与更新</a>
+      <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载 Windows 版</a>
+      <a class="btn btn--ghost" href="#tiers">查看功能与档位</a>
     </div>
-    <div class="type-line reveal" style="margin-top:14px">无需注册，下载即用；安装时选「辅导员工作平台」或「班委工作平台」，装后各自独立数据目录与更新源。</div>
+    <div class="cta-meta reveal">
+      <span><i>✓</i> 约 200 MB · 含 AI 框架</span>
+      <span class="sep">·</span>
+      <span><i>✓</i> 数据只存本机</span>
+    </div>
+    <div class="dl-links reveal">
+      <span>下载慢？</span>
+      <a href="https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>镜像加速下载</a>
+      <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">查看版本与更新记录 →</a>
+    </div>
     <div class="hero-stats reveal">
       <div class="stat"><b data-n="33">33</b><span>功能模块</span></div>
       <div class="stat"><b data-n="2">2</b><span>授权档位</span></div>
@@ -490,23 +630,45 @@ footer a:hover{transform:translateY(-2px)}
     <div class="type-line reveal"><span>直接问：</span><span class="w" id="typeword"></span><span class="type-cursor"></span></div>
   </div>
 
-  <!-- 产品模型窗口：双端演示（页签切换） -->
+  <!-- 产品演示：两个独立平台，交接包双向（下发 + 上交） -->
   <div class="stage reveal" id="stage">
     <div class="float-chip fc1"><span class="gl"></span> 班级评议 · 一本账</div>
     <div class="float-chip fc2"><span class="gl"></span> 数据统计 · 一条线</div>
     <div class="float-chip fc3"><span class="gl"></span> 材料凭证 · 随记录走</div>
-    <div class="win" id="win">
-      <div class="win-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span class="addr">工作台 · 双端演示</span></div>
-      <div class="win-tabs">
-        <button type="button" class="win-tab is-on" data-pane="pane-c">辅导员工作平台</button>
-        <button type="button" class="win-tab" data-pane="pane-b">班委工作平台</button>
-      </div>
-      <div class="win-body">
-        <div class="win-side">
-          <span class="si on">◆ 工作台</span><span class="si">👥 学生</span><span class="si">🗳 评议</span><span class="si">📚 政策库</span><span class="si">⚙ 设置</span>
+    <div class="duo">
+      <div class="win tilt" aria-label="班委工作平台演示">
+        <div class="win-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span class="addr">班委工作平台 · 本班</span></div>
+        <div class="win-body duo-body">
+          <div class="kpi-row">
+            <div class="kpi"><b>42</b><span>本班人数</span></div>
+            <div class="kpi"><b>96%</b><span>本周考勤</span></div>
+            <div class="kpi"><b>3</b><span>待办</span></div>
+          </div>
+          <div class="mini-log">
+            <div class="mini-log__t">辅导员下发</div>
+            <div class="mini-log__row">10 月评优评议 · 材料清单 3 类</div>
+            <div class="mini-log__row">截止 10-28 · 需 6 份证书</div>
+          </div>
+          <div class="mini-log">
+            <div class="mini-log__t">本班已登记</div>
+            <div class="mini-log__row">查寝 42 人 · 谈话 2 条</div>
+            <div class="mini-log__warn">评议材料还差 2 份证书</div>
+          </div>
+          <div class="duo-go">一键上交班级数据</div>
         </div>
-        <div class="win-main">
-          <div class="win-pane" id="pane-c">
+      </div>
+      <div class="duo-link" aria-hidden="true">
+        <span class="pkg">.ewclass<br />双向交接包</span>
+        <span class="arrow">⇄</span>
+        <span class="t">下发 · 上交</span>
+      </div>
+      <div class="win tilt" id="win" aria-label="辅导员工作平台演示">
+        <div class="win-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span class="addr">辅导员工作平台 · 工作台</span></div>
+        <div class="win-body">
+          <div class="win-side">
+            <span class="si on">◆ 工作台</span><span class="si">👥 学生</span><span class="si">🗳 评议</span><span class="si">📚 政策库</span><span class="si">⚙ 设置</span>
+          </div>
+          <div class="win-main">
             <div class="kpi-row">
               <div class="kpi"><b>3 班</b><span>待收材料</span></div>
               <div class="kpi"><b>02</b><span>重点预警</span></div>
@@ -519,21 +681,10 @@ footer a:hover{transform:translateY(-2px)}
               <div class="chat-input"><span class="ph" id="demoPh">问 AI，也查得到…</span><span class="go">发送</span></div>
             </div>
           </div>
-          <div class="win-pane" id="pane-b" style="display:none">
-            <div class="kpi-row">
-              <div class="kpi"><b>42</b><span>本班人数</span></div>
-              <div class="kpi"><b>96%</b><span>本周考勤</span></div>
-              <div class="kpi"><b>3</b><span>待办</span></div>
-            </div>
-            <div class="chat-demo">
-              <div class="bubble ai">今天登记：查寝 42 人、谈话 2 条、班会照片 6 张。</div>
-              <div class="bubble me">评议材料还差 2 份证书，已提醒当事人。</div>
-              <div class="chat-input"><span class="ph">本班范围内问 AI…</span><span class="go">一键上交班级数据</span></div>
-            </div>
-          </div>
         </div>
       </div>
     </div>
+    <p class="duo-note">装的是<b>同一个安装包</b>，装时选角色——装好是<b>两个独立平台</b>：辅导员下发评议批次与材料清单，班委上交记录和材料，<b>每月数据融合归档</b>。</p>
   </div>
 
   <div class="scroll-hint"><span class="mouse"></span>向下滚动</div>
@@ -549,17 +700,17 @@ footer a:hover{transform:translateY(-2px)}
 <section id="flow"><div class="wrap">
   <div class="s-head reveal">
     <div class="s-eyebrow">ONE LINE</div>
-    <h2>班里的数据，只有<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">一条正确的路</span></h2>
-    <p>班委当天记，打包就上交；辅导员先备份、再批准入库。全程在本机，谁也改不了谁的数据。</p>
+    <h2>一条交接线，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">双向都留痕</span></h2>
+    <p>辅导员下发评议批次与材料清单，班委登记、上交；辅导员核对后按月融合归档。全程在本机，每一笔都有记录。</p>
   </div>
   <div class="flow">
-    <div class="flow-step tilt reveal" style="--d:0s"><span class="fn">01</span><h4>记在本班</h4><p>班委当天随手记：考勤、谈话、荣誉、班会，照片与证书随记录一起存。</p></div>
-    <div class="flow-arrow">→</div>
-    <div class="flow-step tilt reveal" style="--d:.1s"><span class="fn">02</span><h4>打包上交</h4><p>一键生成 <b>.ewclass</b> 加密交接包：带清单、带校验和，缺什么当场知道。</p></div>
-    <div class="flow-arrow">→</div>
-    <div class="flow-step tilt reveal" style="--d:.2s"><span class="fn">03</span><h4>辅导员入库</h4><p>先自动备份，再逐项预览、逐项批准，原子导入，不满意可整批撤销。</p></div>
+    <div class="flow-step tilt reveal" style="--d:0s"><span class="fn">01</span><h4>辅导员下发</h4><p>建评议批次、定材料清单，一键推给班委；截止时间与缺项要求，直接写进任务里。</p></div>
+    <div class="flow-arrow"><b>⇄</b><span>交接包</span></div>
+    <div class="flow-step tilt reveal" style="--d:.1s"><span class="fn">02</span><h4>班委记录 / 上交</h4><p>本班日常随手记，照片证书随记录存；一键打包 <b>.ewclass</b>，清单与校验和可查，缺什么当场提醒。</p></div>
+    <div class="flow-arrow"><b>⇄</b><span>交接包</span></div>
+    <div class="flow-step tilt reveal" style="--d:.2s"><span class="fn">03</span><h4>辅导员核对 / 归档</h4><p>先自动备份，再逐项预览批准；<b>每月新数据融合归档</b>，重复记录自动去重，不满意整批撤销。</p></div>
   </div>
-  <p class="flow-note">班委交什么、辅导员收什么，<b>两端各自确认，谁也改不了谁的数据</b>。</p>
+  <p class="flow-note">下发与上交都走同一个交接包，两端各自确认——<b>数据的方向清清楚楚</b>。</p>
 </div></section>
 
 <!-- 两个平台 -->
@@ -601,21 +752,31 @@ footer a:hover{transform:translateY(-2px)}
   <div class="s-head reveal">
     <div class="s-eyebrow">DO YOU RELATE</div>
     <h2>两边的日常，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">是不是这样？</span></h2>
-    <p>表格满天飞、材料收不齐、政策查不到、AI 工具不敢用……</p>
+    <p>表格满天飞、材料收不齐、交接说不清——两边的难处，其实是一件事。</p>
   </div>
-  <div class="pain-grid rv">
-    <div class="pain-card reveal" style="--d:0s"><span class="pain-tag c">辅导员</span><div class="pain-ic">🗂</div><h4>"评议材料收不齐，归档要翻一年"</h4><p>证书照片散在聊天记录里，每次评优都像重新考古。</p></div>
-    <div class="pain-card reveal" style="--d:.07s"><span class="pain-tag c">辅导员</span><div class="pain-ic">📊</div><h4>"十几个班的数据，统计一次扒半天"</h4><p>成绩表、考勤表、贫困名单散在几十个 Excel 里。</p></div>
-    <div class="pain-card reveal" style="--d:.14s"><span class="pain-tag c">辅导员</span><div class="pain-ic">📚</div><h4>"政策文件堆成山，用的时候找不到"</h4><p>评优、资助、处分、就业……真要用时翻遍群文件。</p></div>
-    <div class="pain-card reveal" style="--d:.21s"><span class="pain-tag c">辅导员</span><div class="pain-ic">🔀</div><h4>"班委交上来的表，格式五花八门"</h4><p>每次收齐之后都要重新整理一遍，才算能用。</p></div>
-    <div class="pain-card reveal" style="--d:.28s"><span class="pain-tag b">班委</span><div class="pain-ic">📝</div><h4>"考勤、谈话全靠纸质本，期末对不上账"</h4><p>期末复盘时，本子上的字自己都认不全。</p></div>
-    <div class="pain-card reveal" style="--d:.35s"><span class="pain-tag b">班委</span><div class="pain-ic">📤</div><h4>"材料交给辅导员，谁交了谁没交说不清"</h4><p>群里接龙一条接一条，最后还得一个个私聊确认。</p></div>
-    <div class="pain-card reveal" style="--d:.42s"><span class="pain-tag b">班委</span><div class="pain-ic">🧮</div><h4>"算综测、写汇报，要手动翻记录"</h4><p>一学期的大事小事，最后变成一场回忆录。</p></div>
-    <div class="pain-card reveal" style="--d:.49s"><span class="pain-tag b">班委</span><div class="pain-ic">🔐</div><h4>"怕记错、怕丢，也不敢传上网"</h4><p>学生信息是红线，云笔记不敢用，纸质又怕丢。</p></div>
+  <div class="pain-panels rv">
+    <div class="pain-panel">
+      <div class="pain-panel__h"><span class="pain-tag c">辅导员</span><b>收、查、汇总</b></div>
+      <ul>
+        <li><b>评议材料收不齐</b><span>证书照片散在聊天记录里，归档要翻一年。</span></li>
+        <li><b>多班数据统计慢</b><span>成绩、考勤、名单散在几十个 Excel 里。</span></li>
+        <li><b>班委交的表格式乱</b><span>每次收齐还要重新整理，才算能用。</span></li>
+        <li><b>政策依据找不到</b><span>真要用的时候，翻遍群文件。</span></li>
+      </ul>
+    </div>
+    <div class="pain-panel">
+      <div class="pain-panel__h"><span class="pain-tag b">班委</span><b>记、交、说清楚</b></div>
+      <ul>
+        <li><b>记录全靠纸质本</b><span>期末复盘，本子上的字自己都认不全。</span></li>
+        <li><b>交接说不清</b><span>群里接龙一条条，最后挨个私聊确认。</span></li>
+        <li><b>算综测翻记录</b><span>一学期的大事小事，变成一场回忆录。</span></li>
+        <li><b>数据不敢传上网</b><span>学生信息是红线，云笔记不敢用。</span></li>
+      </ul>
+    </div>
   </div>
   <div class="pain-solution reveal">
     <span class="arrow">→</span>
-    <p><b>教育工作台</b> 就是为这两边各自做的。<br />班委记得轻松，辅导员收得明白——<u>数据只走一条线，全程在你自己的电脑上</u>。</p>
+    <p><b>教育工作台</b> 就是为这两边各自做的。<br />班委记得轻松，辅导员收得明白——<u>交接走一条线，数据留在自己的电脑上</u>。</p>
   </div>
 </div></section>
 
@@ -623,18 +784,18 @@ footer a:hover{transform:translateY(-2px)}
 <section id="features"><div class="wrap">
   <div class="s-head reveal">
     <div class="s-eyebrow">CORE ABILITIES</div>
-    <h2>一个工作台，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">管住班级的全部日常</span></h2>
-    <p>33 个功能模块覆盖学生工作全场景。规则引擎秒回、本地模型思考——<b>每一步计算都留下真实足迹，复杂问题分步想、分步查</b>。</p>
+    <h2>33 个模块，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">把班级日常一次管全</span></h2>
+    <p>记、交、收、查、算、写——每一件事都比以前少一步。</p>
   </div>
   <div class="feat rv">
-    <div class="card tilt reveal" style="--d:0s"><div class="ic">📥</div><h3>收材料，再也不用追着问</h3><p>评议批次统一下发、统一收，<b>缺哪类当场标出来</b>，谁交了谁没交一目了然。</p></div>
-    <div class="card tilt reveal" style="--d:.07s"><div class="ic">🧮</div><h3>问一句话，统计就出来</h3><p>“谁挂科最多”“各班助学金分布”——<b>10 秒出结果，每条带出处</b>，支持导出。</p></div>
-    <div class="card tilt reveal" style="--d:.14s"><div class="ic">👥</div><h3>每个学生的档案，翻得到三年</h3><p>成绩、谈话、荣誉、材料<b>一页看全</b>，点记录进详情，跳所属评议、看时间线。</p></div>
-    <div class="card tilt reveal" style="--d:.21s"><div class="ic">📚</div><h3>政策要用的时候，搜得到</h3><p><b>语义检索 + 原文出处</b>，学校官网通知还能自动采集进来。</p></div>
-    <div class="card tilt reveal" style="--d:.28s"><div class="ic">✍️</div><h3>学期总结，AI 先出一版</h3><p>基于本学期<b>真实数据</b>起草，你改改就能交，省下时间早点休息。</p></div>
-    <div class="card tilt reveal" style="--d:.35s"><div class="ic">🖼</div><h3>照片证书，随记录走</h3><p>荣誉、竞赛、班会都挂材料，<b>缩略图即点即看</b>，大图灯箱核对。</p></div>
-    <div class="card tilt reveal" style="--d:.42s"><div class="ic">📜</div><h3>谁改了什么，日志写着</h3><p>操作留痕<b>到字段级</b>：时间、操作人、从什么改成什么，都可查。</p></div>
-    <div class="card tilt reveal" style="--d:.49s"><div class="ic">💾</div><h3>换电脑、怕丢数据，都不怕</h3><p>一键<b>加密备份</b>、一键恢复；导入导出全有预览与撤销。</p></div>
+    <div class="card tilt reveal" style="--d:0s"><div class="ic">📥</div><h3>评议收材料</h3><p>批次下发、统一收；缺哪类、缺谁的，一屏看清。</p></div>
+    <div class="card tilt reveal" style="--d:.07s"><div class="ic">🧮</div><h3>一句话统计</h3><p>数字来自真实记录，10 秒出结果，每条带出处。</p></div>
+    <div class="card tilt reveal" style="--d:.14s"><div class="ic">👥</div><h3>学生档案</h3><p>成绩、谈话、荣誉、材料一页看全，记录可进详情。</p></div>
+    <div class="card tilt reveal" style="--d:.21s"><div class="ic">📚</div><h3>政策检索</h3><p>语义检索 + 原文出处；官网通知还能自动采集。</p></div>
+    <div class="card tilt reveal" style="--d:.28s"><div class="ic">✍️</div><h3>AI 写总结</h3><p>基于本学期真实数据起草，报告可打印、可导出。</p></div>
+    <div class="card tilt reveal" style="--d:.35s"><div class="ic">🖼</div><h3>材料凭证</h3><p>照片证书随记录存，缩略图、灯箱、缺项直补。</p></div>
+    <div class="card tilt reveal" style="--d:.42s"><div class="ic">📜</div><h3>操作日志</h3><p>谁在何时改了哪条、从什么改成什么，细到字段。</p></div>
+    <div class="card tilt reveal" style="--d:.49s"><div class="ic">💾</div><h3>备份恢复</h3><p>加密备份一键恢复；导入先备份、可整批撤销。</p></div>
   </div>
 </div></section>
 
@@ -642,14 +803,14 @@ footer a:hover{transform:translateY(-2px)}
 <section id="review" style="background:linear-gradient(180deg,transparent,rgba(22,119,255,.04),transparent)"><div class="wrap">
   <div class="s-head reveal">
     <div class="s-eyebrow">CLASS REVIEW</div>
-    <h2>评议，从“拉个群收材料”<br />到<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">“一个批次一本账”</span></h2>
+    <h2>每一次班级评议，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">都能留档；材料清单，一次核对完</span></h2>
     <p>评优、资助的每一场评议：批次、名单、材料、结果，一个地方管到底。</p>
   </div>
-  <div class="steps">
-    <div class="step reveal" style="--d:0s"><div class="n">STEP 1</div><h3>建批次</h3><p>评议日期、小组成员、现场照片一次建好，这一场评议从此有据可查。</p></div>
-    <div class="step reveal" style="--d:.08s"><div class="n">STEP 2</div><h3>挂记录</h3><p>荣誉、资助记录归入所属评议；<b>未归入的单独列出</b>，漏了谁一眼看见。</p></div>
-    <div class="step reveal" style="--d:.16s"><div class="n">STEP 3</div><h3>收材料</h3><p>每类材料齐全度实时显示，<b>缺什么补什么</b>，不再靠挨个私聊。</p></div>
-    <div class="step reveal" style="--d:.24s"><div class="n">STEP 4</div><h3>归档</h3><p>一个批次一个材料包，导出即交、随班交接，档案里永远找得到。</p></div>
+  <div class="steps steps--4">
+    <div class="step reveal" style="--d:0s"><div class="n">STEP 1</div><h3>建批次 · 留底</h3><p>评议日期、小组成员、现场照片、签到一次建好——这场评议从此有档案。</p></div>
+    <div class="step reveal" style="--d:.08s"><div class="n">STEP 2</div><h3>列清单 · 收材料</h3><p>按评议类型列出材料清单；齐全度实时显示，<b>缺什么、缺谁的</b>一眼看到。</p></div>
+    <div class="step reveal" style="--d:.16s"><div class="n">STEP 3</div><h3>关联记录</h3><p>荣誉、资助记录归入所属评议；<b>未归入的单独列出</b>，漏了谁不必靠记性。</p></div>
+    <div class="step reveal" style="--d:.24s"><div class="n">STEP 4</div><h3>归档 · 可查</h3><p>一个批次一个材料包，导出即交、随班交接；详情里互相跳转，随时回查。</p></div>
   </div>
   <div class="pain-solution reveal" style="margin-top:34px">
     <p>荣誉、资助详情里能直接跳回所属评议；学生时间线里，看得见每一次评议记录。<b>漏了谁、缺了什么，页面上写着，不用靠记性。</b></p>
@@ -660,13 +821,34 @@ footer a:hover{transform:translateY(-2px)}
 <section id="ai"><div class="wrap">
   <div class="s-head reveal">
     <div class="s-eyebrow">TRUSTED AI</div>
-    <h2>AI <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">先查数，再说话</span></h2>
-    <p>回答不是模型编的：先查你的真实记录，再给你答案，并附上依据。</p>
+    <h2>AI 先查数，再说话<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">——每句都有依据</span></h2>
+    <p>回答不是模型编的：先查你的真实记录，再给答案，并附上依据与截止时间。</p>
   </div>
-  <div class="why-grid rv">
-    <div class="why-card reveal" style="--d:0s"><div class="why-num">01</div><h4>数字不靠模型猜</h4><p>全部由结构化查询从你的真实记录算出，模型只负责组织语言。</p></div>
-    <div class="why-card reveal" style="--d:.08s"><div class="why-num">02</div><h4>每条回答带依据</h4><p>哪条记录、哪个字段、截止时间——点得开、看得见，无数据时明说没有。</p></div>
-    <div class="why-card reveal" style="--d:.16s"><div class="why-num">03</div><h4>写数据先确认</h4><p>AI 只出“待确认”清单，你点头才落库；写错了也能撤销。</p></div>
+  <div class="ai-wrap">
+    <div class="ai-demo reveal">
+      <div class="ai-demo__q">机自 2401 班谁挂科最多？</div>
+      <div class="ai-demo__a">
+        <p>本学期挂科 2 门以上共 <b>3 人</b>：张某（3 门）、李某（2 门）、王某（2 门），已全部列入学业预警。</p>
+        <div class="ai-ev">
+          <span class="ai-ev__chip">依据：成绩记录 3 条</span>
+          <span class="ai-ev__chip">数据截止 2026-10-20</span>
+          <span class="ai-ev__chip">工具：结构化查询</span>
+        </div>
+        <div class="ai-act">
+          <button type="button">生成谈话建议</button>
+          <button type="button">导出预警名单</button>
+          <button type="button" class="ghost">查看依据明细</button>
+        </div>
+      </div>
+    </div>
+    <div class="ai-points reveal">
+      <div class="ai-point"><b>数字不靠模型猜</b><span>结构化查询负责算数，模型只组织语言。</span></div>
+      <div class="ai-point"><b>每条回答带依据</b><span>记录、字段、截止时间可点开核对；无数据就明说。</span></div>
+      <div class="ai-point"><b>写数据先确认</b><span>AI 只出“待确认”清单，你点头才落库，错了可撤销。</span></div>
+      <div class="ai-point"><b>支持多轮追问</b><span>“那再按班级排一下”——顺着上下文继续问，不用重说。</span></div>
+      <div class="ai-point"><b>报告与总结</b><span>HTML 报告带卡片可打印，学期总结基于真实数据起草。</span></div>
+      <div class="ai-point"><b>断网也能用</b><span>模型在本机运行，4B / 8B 按电脑配置自选。</span></div>
+    </div>
   </div>
 </div></section>
 
@@ -699,7 +881,7 @@ footer a:hover{transform:translateY(-2px)}
 <section id="security"><div class="wrap">
   <div class="s-head reveal">
     <div class="s-eyebrow">SECURITY</div>
-    <h2>数据只在你电脑上，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">交接只朝一个方向</span></h2>
+    <h2>数据只在你电脑上，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">交接有方向，两端有确认</span></h2>
     <p>学生成绩、家庭情况、心理记录——任何一项泄露都是事故。从架构上，就不给它发生的机会。</p>
   </div>
   <div class="trust-panel reveal">
@@ -712,45 +894,66 @@ footer a:hover{transform:translateY(-2px)}
   </div>
 </div></section>
 
-<!-- 诚实清单 -->
-<section id="honest"><div class="wrap">
-  <div class="s-head reveal">
-    <div class="s-eyebrow">HONEST LIST</div>
-    <h2>先把话<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">说明白</span></h2>
-    <p>不画饼。列在这里的，没有就是没有；写“规划中”的，上线前不拿来卖。</p>
-  </div>
-  <div class="honest-grid">
-    <div class="honest-col yes reveal" style="--d:0s"><h4>✅ 已经有</h4><ul>
-      <li>双端工作台：辅导员 + 班委</li>
-      <li>班级评议全流程（批次 / 名单 / 材料 / 归档）</li>
-      <li>材料凭证：照片证书随记录走</li>
-      <li>AI 结构化问答（查数不猜）</li>
-      <li>政策检索 + 通知自动采集</li>
-      <li>加密交接包（.ewclass）+ 操作日志</li>
-      <li>两档授权，基础版永久免费</li>
-    </ul></div>
-    <div class="honest-col no reveal" style="--d:.1s"><h4>⏳ 还没有 / 规划中</h4><ul>
-      <li>局域网多机实时同步（规划中）</li>
-      <li>手机端（规划中）</li>
-      <li>校内集中部署（标准版能力，需自备服务器）</li>
-      <li>云端账号与多端自动云同步（不做：数据不出本机是底线）</li>
-    </ul></div>
-  </div>
-  <p class="honest-note">如果你要的能力不在这两列里，<a href="mailto:3081554731@qq.com" style="color:var(--brand)">写邮件告诉我们</a>。</p>
-</div></section>
-
-<!-- 授权档位 -->
+<!-- 功能清单 × 档位对比（合并原「诚实清单」与「档位」） -->
 <section id="tiers"><div class="wrap">
   <div class="s-head reveal">
-    <div class="s-eyebrow">TIER</div>
-    <h2>两档，够用就好</h2>
-    <p>数据量不分档，升降级零迁移；激活码按“档位 + 有效期 + 席位”离线签发。</p>
+    <div class="s-eyebrow">FEATURES &amp; TIERS</div>
+    <h2>全部功能清单，<span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">对照两档一看便知</span></h2>
+    <p>数据量不分档、升降级零迁移；标「规划中」的能力上线前不卖。</p>
   </div>
+
   <div class="tiers rv">
-    <div class="tier tilt reveal" style="--d:0s"><div class="flag">免费</div><h4>基础版</h4><div class="id">basic</div><div class="role">33 个模块全开——档案、记录、统计、预警、备份恢复。不是 Demo，日常管理够用。</div><span class="best">免费 · 永久</span></div>
-    <div class="tier tier--featured tilt reveal" style="--d:.06s"><div class="flag">热门</div><h4>标准版</h4><div class="id">standard</div><div class="role">基础版全部能力 + AI 问答与聚合查询、政策语义检索、学生画像、班级评议总览、协作与校内部署等满血能力、自动更新。</div><span class="best">性价比最高</span></div>
+    <div class="tier tilt reveal" style="--d:0s"><div class="flag">免费</div><h4>基础版</h4><div class="id">basic</div><div class="role">33 个模块全开——档案、记录、统计、预警、备份恢复。不是 Demo，日常管理够用。</div><span class="best">免费 · 永久</span><div class="tier-dl"><a class="btn btn--ghost" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载</a></div></div>
+    <div class="tier tier--featured tilt reveal" style="--d:.06s"><div class="flag">热门</div><h4>标准版</h4><div class="id">standard</div><div class="role">基础版全部能力 + AI 问答与聚合查询、政策语义检索、学生画像、自动更新等满血能力。</div><span class="best">性价比最高</span><div class="tier-dl"><a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载试用 30 天</a></div></div>
+  </div>
+
+  <div class="spec-wrap reveal">
+    <table class="spec-table">
+      <thead><tr><th>功能</th><th>基础版</th><th>标准版</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="3">学生与班级</td></tr>
+        <tr><td>学生档案 / 在册管理</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>班级管理（辅导员多班 / 班委单班）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>班委成员与设备</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>毕业归档 / 往届名录</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>数据统计 / 学业预警</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr class="grp"><td colspan="3">日常记录</td></tr>
+        <tr><td>考勤 / 请假 / 宿舍 / 留宿</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>处分 / 安全 / 预警帮助</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>谈心谈话 / 家长联系</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>班会 / 党团 / 组织</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>成绩 / 课表</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr class="grp"><td colspan="3">评议与材料</td></tr>
+        <tr><td>评优评议批次（批次 / 名单 / 结果）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>资助评议 / 困难认定</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>荣誉 / 竞赛获奖 / 成果记录</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>材料凭证（照片证书 / 缺项提示 / 材料包）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>操作日志（字段级 diff）</td><td class="lvl">基础列表</td><td class="yes">✓ 完整</td></tr>
+        <tr class="grp"><td colspan="3">AI 能力</td></tr>
+        <tr><td>AI 问答（本地模型，断网可用）</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>聚合查询（跨班 / 跨人比较）</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>HTML 报告 / 可打印</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>学生画像 / 风险雷达</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>政策语义检索 / 自动采集</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>自然语言写改（先确认后落库）</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>学期总结起草</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>本地模型 4B / 8B 自选</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>自动更新</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr class="grp"><td colspan="3">交接与数据</td></tr>
+        <tr><td>.ewclass 双向交接包（下发 / 上交）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>表格导入 / 导出（预览 / 去重 / 可撤销）</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>加密完整备份 / 恢复</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr class="grp"><td colspan="3">系统</td></tr>
+        <tr><td>离线激活 / 设备绑定</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>锁屏 / 隐私模式</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>局域网多机实时同步</td><td class="plan">规划中</td><td class="plan">规划中</td></tr>
+        <tr><td>手机移动端</td><td class="plan">规划中</td><td class="plan">规划中</td></tr>
+        <tr><td>校内集中部署（需自备服务器）</td><td class="no">—</td><td class="yes">✓</td></tr>
+      </tbody>
+    </table>
   </div>
   <p class="trial-line">首次安装送 30 天标准版全功能试用 · 试用到期落回基础版，数据不动</p>
+  <p class="honest-note">标「规划中」的能力上线前不卖；不做的只有一件：<b>云端账号与多端云同步</b>——数据不出本机是底线。</p>
 </div></section>
 
 <!-- 激活与 FAQ -->
@@ -767,7 +970,7 @@ footer a:hover{transform:translateY(-2px)}
   </div>
   <div class="faq">
     <div class="qa reveal"><h4>两个平台装哪个？</h4><p class="a">一个安装包，安装时选角色；换角色需卸载重装，数据不会被删。</p></div>
-    <div class="qa reveal"><h4>班委的数据怎么给辅导员？</h4><p class="a">班内一键打包成 .ewclass 交接包；辅导员先备份、再预览、逐项批准导入，可整批撤销。</p></div>
+    <div class="qa reveal"><h4>班委和辅导员怎么交接？</h4><p class="a">交接包是双向的：辅导员下发评议批次与材料清单，班委上交记录与材料；两边各自确认，辅导员核对后按月融合归档。</p></div>
     <div class="qa reveal"><h4>激活码能多台电脑用吗？</h4><p class="a">激活码会绑定第一台激活它的设备；标准版按席位授权，每个席位一个码，各自绑定各自机器。</p></div>
     <div class="qa reveal"><h4>试用期结束会怎样？</h4><p class="a">自动落回基础版，数据不动；随时激活即恢复标准版能力。</p></div>
     <div class="qa reveal"><h4>AI 会把学生数据传出去吗？</h4><p class="a">不会。模型与数据都在本机，应用无账号、无遥测，一句话都不会外传。</p></div>
@@ -782,8 +985,8 @@ footer a:hover{transform:translateY(-2px)}
   <h2>今天就把班级台账搬进自己电脑</h2>
   <p>基础版永久免费，装完选角色即用；先试用 <b>30 天标准版全部能力</b>，不喜欢停在基础版就好。</p>
   <div class="cta-actions">
-    <a class="btn btn--primary" href="https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe">免费下载 · 装时选角色</a>
-    <a class="btn" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">查看版本更新</a>
+    <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载 · 装时选角色</a>
+    <a class="btn" href="https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>镜像加速</a>
   </div>
 </div></div></section>
 
@@ -808,11 +1011,31 @@ footer a:hover{transform:translateY(-2px)}
     <a href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" target="_blank" rel="noopener">更新与版本</a>
     <a href="#flow">数据一条线</a>
     <a href="#tiers">授权档位</a>
-    <a href="#honest">诚实清单</a>
+    <a href="#ai">AI 与可信</a>
+    <a href="#tiers">功能与档位</a>
   </div>
   <div>联系 / 咨询 / 购买 / 升级档位 · 邮箱：<a href="mailto:3081554731@qq.com">3081554731@qq.com</a></div>
   <div style="margin-top:8px">项目托管于 GitHub · 如下载缓慢或更新失败，请优化网络环境或使用镜像加速。</div>
 </footer>
+
+<!-- 常驻下载条：滚动超过 Hero 后出现，任何位置都能一键下载 -->
+<div class="sticky-dl" id="stickyDl" aria-hidden="true">
+  <div class="wrap">
+    <div class="sd-info">
+      <b>教育工作台 · 辅导员 + 班委 双平台</b>
+      <span>约 200 MB · 无需注册 · 数据只存本机</span>
+    </div>
+    <div class="sd-trust">
+      <span><i>✓</i> 离线运行</span>
+      <span><i>✓</i> 无遥测</span>
+      <span><i>✓</i> 加密备份</span>
+    </div>
+    <div class="sd-cta">
+      <a class="btn btn--ghost" href="https://gh-proxy.com/https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>镜像</a>
+      <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/edu-workbench-setup.exe" download>免费下载</a>
+    </div>
+  </div>
+</div>
 
 <script>
 (function(){
@@ -825,6 +1048,13 @@ footer a:hover{transform:translateY(-2px)}
     var h = doc.documentElement, sc = h.scrollTop/(h.scrollHeight-h.clientHeight)||0
     bar.style.width = (sc*100)+'%'
     nav.classList.toggle('scrolled', h.scrollTop > 30)
+    // 常驻下载条：滚过 Hero 后出现，页尾（开发者故事）处隐藏以免遮挡
+    var sticky = doc.getElementById('stickyDl')
+    if(sticky){
+      var showAfter = Math.min(640, h.clientHeight*0.9)
+      var atBottom = (h.scrollHeight - h.scrollTop - h.clientHeight) < 520
+      sticky.classList.toggle('show', h.scrollTop > showAfter && !atBottom)
+    }
     // scrollspy
     var ids = ['flow','roles','pain','features','review','ai','models','security','honest','tiers','activate'], cur=''
     for (var i=0;i<ids.length;i++){ var el=doc.getElementById(ids[i]); if(el && el.getBoundingClientRect().top <= h.clientHeight*0.4) cur=ids[i] }
@@ -897,15 +1127,15 @@ footer a:hover{transform:translateY(-2px)}
     })
   }
 
-  /* Hero 产品窗：3D 倾斜 + 视差 */
-  var win=doc.getElementById('win'), stage=doc.getElementById('stage'), chips=doc.querySelectorAll('.float-chip')
+  /* Hero 产品窗：两个窗口同样倾斜（不区分大小/主次） */
+  var wins=doc.querySelectorAll('.duo .win'), stage=doc.getElementById('stage'), chips=doc.querySelectorAll('.float-chip')
   if(fine && !REDUCE){
     stage.addEventListener('mousemove', function(e){
       var r=stage.getBoundingClientRect(), px=(e.clientX-r.left)/r.width-.5, py=(e.clientY-r.top)/r.height-.5
-      win.style.transform='rotateY('+(px*7)+'deg) rotateX('+(-py*6)+'deg)'
+      wins.forEach(function(w){ w.style.transform='rotateY('+(px*7)+'deg) rotateX('+(-py*6)+'deg)' })
       chips.forEach(function(c,idx){ var f=(idx%2?1:-1); c.style.transform='translate('+(px*18*f)+'px,'+(py*12*f)+'px)' })
     })
-    stage.addEventListener('mouseleave', function(){ win.style.transform=''; chips.forEach(function(c){c.style.transform=''}) })
+    stage.addEventListener('mouseleave', function(){ wins.forEach(function(w){ w.style.transform='' }); chips.forEach(function(c){c.style.transform=''}) })
   }
 
   /* Hero 对话演示：循环问答 */
@@ -928,14 +1158,6 @@ footer a:hover{transform:translateY(-2px)}
     setTimeout(cycle, 1800)
   }
 
-  /* 对比表列高亮 */
-  var thead=doc.querySelectorAll('#cmp thead th[data-c]')
-  function highlight(c){
-    doc.querySelectorAll('#cmp tbody tr').forEach(function(r){ for(var i=1;i<r.cells.length;i++){ var cd=r.cells[i]; cd.classList.toggle('col-hl', i-1===c) } })
-  }
-  thead.forEach(function(th){ th.addEventListener('mouseenter', function(){ highlight(+th.getAttribute('data-c')) }); th.addEventListener('mouseleave', function(){ highlight(-1) }) })
-  highlight(-1)
-
   /* 磁性按钮 */
   if(fine && !REDUCE){
     doc.querySelectorAll('.btn').forEach(function(b){
@@ -952,19 +1174,6 @@ footer a:hover{transform:translateY(-2px)}
 
   /* FAQ */
   doc.querySelectorAll('.qa').forEach(function(q){ q.addEventListener('click', function(){ q.classList.toggle('open') }) })
-})()
-</script>
-<script>
-(function(){
-  var tabs=document.querySelectorAll('.win-tab')
-  tabs.forEach(function(t){
-    t.addEventListener('click', function(){
-      tabs.forEach(function(x){ x.classList.remove('is-on') })
-      t.classList.add('is-on')
-      var id=t.getAttribute('data-pane')
-      document.querySelectorAll('.win-pane').forEach(function(p){ p.style.display = p.id===id ? '' : 'none' })
-    })
-  })
 })()
 </script>
 
