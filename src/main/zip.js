@@ -25,6 +25,7 @@
  * 没有调用方的分支。
  */
 const zlib = require('zlib')
+const fs = require('fs')
 
 const SIG_LOCAL = 0x04034b50
 const SIG_CENTRAL = 0x02014b50
@@ -66,6 +67,78 @@ function dosDateTime(date) {
 }
 
 /**
+ * 一个条目的压缩方式与 body。压不小就按 store 存：小的 JSON 文本常常"压完更大"
+ * （deflate 头尾的开销盖过收益），存原样至少不会让包比内容还大。
+ * @param {Buffer} raw
+ * @param {number} level
+ * @returns {{method:number, body:Buffer}}
+ */
+function compressEntry(raw, level) {
+  // TS 7 + @types/node 24 下 `deflateRawSync` 给的是 `Buffer<ArrayBufferLike>`，
+  // 而 raw 是 `NonSharedBuffer`（`Buffer<ArrayBuffer>`）—— 下面 `body = raw` 因此不匹配。
+  // 运行时都是普通 Buffer，标注一下类型，不改行为（与 crypto 的 iv、LlmSession 同类）。
+  const deflated = /** @type {any} */ (zlib.deflateRawSync(raw, { level }))
+  if (deflated.length >= raw.length) return { method: 0, body: raw }
+  return { method: 8, body: deflated }
+}
+
+/** 本地文件头（30 字节，不含文件名）。 */
+/** @param {{nameBuf:Buffer, method:number, crc:number, body:Buffer, raw:Buffer, dt:any}} o */
+function buildLocalHeader({ nameBuf, method, crc, body, raw, dt }) {
+  const local = Buffer.alloc(30)
+  local.writeUInt32LE(SIG_LOCAL, 0)
+  local.writeUInt16LE(20, 4)            // 需要的版本
+  local.writeUInt16LE(FLAG_UTF8, 6)
+  local.writeUInt16LE(method, 8)
+  local.writeUInt16LE(dt.time, 10)
+  local.writeUInt16LE(dt.date, 12)
+  local.writeUInt32LE(crc, 14)
+  local.writeUInt32LE(body.length, 18)
+  local.writeUInt32LE(raw.length, 22)
+  local.writeUInt16LE(nameBuf.length, 26)
+  local.writeUInt16LE(0, 28)            // 扩展字段长度
+  return local
+}
+
+/** 中央目录条目（46 字节，不含文件名）。 */
+/** @param {{nameBuf:Buffer, method:number, crc:number, body:Buffer, raw:Buffer, dt:any, offset:number}} o */
+function buildCentralHeader({ nameBuf, method, crc, body, raw, dt, offset }) {
+  const central = Buffer.alloc(46)
+  central.writeUInt32LE(SIG_CENTRAL, 0)
+  central.writeUInt16LE(20, 4)          // 制作版本
+  central.writeUInt16LE(20, 6)          // 需要的版本
+  central.writeUInt16LE(FLAG_UTF8, 8)
+  central.writeUInt16LE(method, 10)
+  central.writeUInt16LE(dt.time, 12)
+  central.writeUInt16LE(dt.date, 14)
+  central.writeUInt32LE(crc, 16)
+  central.writeUInt32LE(body.length, 20)
+  central.writeUInt32LE(raw.length, 24)
+  central.writeUInt16LE(nameBuf.length, 28)
+  central.writeUInt16LE(0, 30)          // 扩展字段
+  central.writeUInt16LE(0, 32)          // 注释
+  central.writeUInt16LE(0, 34)          // 起始磁盘号
+  central.writeUInt16LE(0, 36)          // 内部属性
+  central.writeUInt32LE(0, 38)          // 外部属性
+  central.writeUInt32LE(offset, 42)     // 本地头偏移
+  return central
+}
+
+/** EOCD（22 字节）。 */
+function buildEocd(count, centralSize, centralOffset) {
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(SIG_EOCD, 0)
+  eocd.writeUInt16LE(0, 4)                // 本磁盘号
+  eocd.writeUInt16LE(0, 6)                // 中央目录起始磁盘号
+  eocd.writeUInt16LE(count, 8)
+  eocd.writeUInt16LE(count, 10)
+  eocd.writeUInt32LE(centralSize, 12)
+  eocd.writeUInt32LE(centralOffset, 16)
+  eocd.writeUInt16LE(0, 20)               // 注释长度
+  return eocd
+}
+
+/**
  * 打一个 zip 包。
  *
  * @param {Array<{name: string, data: string|Buffer}>} entries
@@ -90,69 +163,80 @@ function makeZip(entries, opts = {}) {
       ? entry.data
       : Buffer.from(String(entry.data == null ? '' : entry.data), 'utf8')
     const crc = crc32(raw)
-
-    // 压不小就按 store 存。小的 JSON 文本常常"压完更大"（deflate 头尾的开销
-    // 盖过收益），存原样至少不会让诊断包比内容还大。
-    let method = 8
-    // TS 7 + @types/node 24 下 `deflateRawSync` 给的是 `Buffer<ArrayBufferLike>`，
-    // 而 raw 是 `NonSharedBuffer`（`Buffer<ArrayBuffer>`）—— 下面 `body = raw` 因此不匹配。
-    // 运行时都是普通 Buffer，标注一下类型，不改行为（与 crypto 的 iv、LlmSession 同类）。
-    let body = /** @type {any} */ (zlib.deflateRawSync(raw, { level }))
-    if (body.length >= raw.length) {
-      method = 0
-      body = raw
-    }
-
-    const local = Buffer.alloc(30)
-    local.writeUInt32LE(SIG_LOCAL, 0)
-    local.writeUInt16LE(20, 4)            // 需要的版本
-    local.writeUInt16LE(FLAG_UTF8, 6)
-    local.writeUInt16LE(method, 8)
-    local.writeUInt16LE(dt.time, 10)
-    local.writeUInt16LE(dt.date, 12)
-    local.writeUInt32LE(crc, 14)
-    local.writeUInt32LE(body.length, 18)
-    local.writeUInt32LE(raw.length, 22)
-    local.writeUInt16LE(nameBuf.length, 26)
-    local.writeUInt16LE(0, 28)            // 扩展字段长度
+    const { method, body } = compressEntry(raw, level)
+    const local = buildLocalHeader({ nameBuf, method, crc, body, raw, dt })
     locals.push(local, nameBuf, body)
-
-    const central = Buffer.alloc(46)
-    central.writeUInt32LE(SIG_CENTRAL, 0)
-    central.writeUInt16LE(20, 4)          // 制作版本
-    central.writeUInt16LE(20, 6)          // 需要的版本
-    central.writeUInt16LE(FLAG_UTF8, 8)
-    central.writeUInt16LE(method, 10)
-    central.writeUInt16LE(dt.time, 12)
-    central.writeUInt16LE(dt.date, 14)
-    central.writeUInt32LE(crc, 16)
-    central.writeUInt32LE(body.length, 20)
-    central.writeUInt32LE(raw.length, 24)
-    central.writeUInt16LE(nameBuf.length, 28)
-    central.writeUInt16LE(0, 30)          // 扩展字段
-    central.writeUInt16LE(0, 32)          // 注释
-    central.writeUInt16LE(0, 34)          // 起始磁盘号
-    central.writeUInt16LE(0, 36)          // 内部属性
-    central.writeUInt32LE(0, 38)          // 外部属性
-    central.writeUInt32LE(offset, 42)     // 本地头偏移
+    const central = buildCentralHeader({ nameBuf, method, crc, body, raw, dt, offset })
     centrals.push(central, nameBuf)
-
     offset += local.length + nameBuf.length + body.length
   }
 
   const centralBuf = Buffer.concat(centrals)
-  const eocd = Buffer.alloc(22)
-  const count = centrals.length / 2
-  eocd.writeUInt32LE(SIG_EOCD, 0)
-  eocd.writeUInt16LE(0, 4)                // 本磁盘号
-  eocd.writeUInt16LE(0, 6)                // 中央目录起始磁盘号
-  eocd.writeUInt16LE(count, 8)
-  eocd.writeUInt16LE(count, 10)
-  eocd.writeUInt32LE(centralBuf.length, 12)
-  eocd.writeUInt32LE(offset, 16)
-  eocd.writeUInt16LE(0, 20)               // 注释长度
-
+  const eocd = buildEocd(centrals.length / 2, centralBuf.length, offset)
   return Buffer.concat([...locals, centralBuf, eocd])
+}
+
+/**
+ * 流式打 ZIP 到文件（P4-4）。
+ *
+ * `entries` 可以是数组或**异步可迭代**：逐个条目写盘，内存只占当前一个条目的
+ * raw + 压缩 body，而不是整包。body 仍按条目缓冲以便决定 store/deflate，因此峰值
+ * 由**最大的单个条目**决定 —— 完整备份里一张照片/一份材料，而不是几百 MB 整包。
+ *
+ * @param {AsyncIterable<{name:string, data:string|Buffer}> | Array<{name:string, data:string|Buffer}>} entries
+ * @param {string} filePath
+ * @param {{ now?: Date, level?: number }} [opts]
+ * @returns {Promise<{count:number, totalBytes:number, bytes:number}>}
+ */
+async function makeZipToFile(entries, filePath, opts = {}) {
+  const now = opts.now instanceof Date ? opts.now : new Date()
+  const dt = dosDateTime(now)
+  const level = Number.isInteger(opts.level) ? opts.level : 6
+  const ws = fs.createWriteStream(filePath)
+  const centrals = []
+  let offset = 0
+  let count = 0
+  let totalBytes = 0
+
+  const write = (buf) => {
+    if (!ws.write(buf)) return new Promise((resolve) => ws.once('drain', resolve))
+    return Promise.resolve()
+  }
+  const finish = new Promise((resolve, reject) => {
+    ws.on('finish', resolve)
+    ws.on('error', reject)
+  })
+
+  try {
+    for await (const entry of entries) {
+      const name = String((entry && entry.name) || '')
+      if (!name) continue
+      const nameBuf = Buffer.from(name, 'utf8')
+      const raw = Buffer.isBuffer(entry.data)
+        ? entry.data
+        : Buffer.from(String(entry.data == null ? '' : entry.data), 'utf8')
+      const crc = crc32(raw)
+      const { method, body } = compressEntry(raw, level)
+      const local = buildLocalHeader({ nameBuf, method, crc, body, raw, dt })
+      await write(local)
+      await write(nameBuf)
+      await write(body)
+      centrals.push(buildCentralHeader({ nameBuf, method, crc, body, raw, dt, offset }), nameBuf)
+      offset += local.length + nameBuf.length + body.length
+      totalBytes += raw.length
+      count += 1
+    }
+    const centralBuf = Buffer.concat(centrals)
+    await write(centralBuf)
+    const eocd = buildEocd(count, centralBuf.length, offset)
+    await write(eocd)
+    ws.end()
+    await finish
+    return { count, totalBytes, bytes: offset + centralBuf.length + eocd.length }
+  } catch (error) {
+    ws.destroy()
+    throw error
+  }
 }
 
 /**
@@ -197,4 +281,4 @@ function readZip(buf) {
   return out
 }
 
-module.exports = { makeZip, readZip, crc32, dosDateTime }
+module.exports = { makeZip, makeZipToFile, readZip, crc32, dosDateTime }

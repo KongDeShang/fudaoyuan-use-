@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import zlib from 'node:zlib'
-import { makeZip, readZip, crc32, dosDateTime } from '../src/main/zip.js'
+import { makeZip, makeZipToFile, readZip, crc32, dosDateTime } from '../src/main/zip.js'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
 /**
  * 最小 ZIP 写入器。
@@ -115,5 +118,47 @@ describe('往返：写出去的要能原样读回来', () => {
     const body = buf.slice(30 + nameLen, 30 + nameLen + compSize)
     expect(zlib.inflateRawSync(body).toString('utf8')).toBe(payload)
     expect(uncompSize).toBe(Buffer.byteLength(payload))
+  })
+})
+
+describe('makeZipToFile：流式写盘，结果与 makeZip 一致', () => {
+  it('写出的文件能原样读回，且与 makeZip 逐字节相同', async () => {
+    const files = [
+      { name: 'README.txt', data: '这是一份说明' },
+      { name: '可压缩.txt', data: '重复的内容'.repeat(500) },
+      { name: 'tiny.bin', data: Buffer.from([0xff, 0x00, 0x7f]) }
+    ]
+    const at = new Date(2026, 9, 5, 12, 0, 0)
+    const expected = makeZip(files, { now: at, level: 6 })
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zip-stream-'))
+    const filePath = path.join(dir, 'out.zip')
+    try {
+      const r = await makeZipToFile(files, filePath, { now: at, level: 6 })
+      expect(r.count).toBe(3)
+      const onDisk = fs.readFileSync(filePath)
+      expect(onDisk.equals(expected)).toBe(true)
+      expect(readZip(onDisk).map(e => e.name)).toEqual(files.map(f => f.name))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('接受异步可迭代，逐条写出', async () => {
+    async function* entries() {
+      yield { name: 'a.txt', data: 'A' }
+      yield { name: 'b.txt', data: 'B'.repeat(100) }
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zip-stream-'))
+    const filePath = path.join(dir, 'out.zip')
+    try {
+      const r = await makeZipToFile(entries(), filePath, { now: new Date(2026, 9, 5, 12, 0, 0) })
+      expect(r.count).toBe(2)
+      const back = readZip(fs.readFileSync(filePath))
+      expect(back.map(e => e.name)).toEqual(['a.txt', 'b.txt'])
+      expect(back[0].data.toString()).toBe('A')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

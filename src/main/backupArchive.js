@@ -19,7 +19,7 @@
 const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')
-const { makeZip, readZip } = require('./zip')
+const { makeZip, makeZipToFile, readZip } = require('./zip')
 const { encryptBackupNode } = require('./backupCrypto')
 const { isInsideDir } = require('./trust')
 
@@ -109,6 +109,63 @@ function buildArchive({ userDataDir, payload, now = new Date(), password = '' })
     manifest,
     stats: { files: manifestFiles.length, bytes: total }
   }
+}
+
+/**
+ * 流式生成完整备份并直接写盘（P4-4）。
+ *
+ * 与 buildArchive 同一套格式与 manifest，区别是**不把整包堆进内存**：
+ * 文件一个接一个读、压缩、写进 `filePath`，内存峰值由最大的单个文件决定，
+ * 而不是「照片 + 材料 + 压缩产物 + 最终 buffer」一起算。调用方仍要写到
+ * `.part` 再原子 rename，崩溃中断只会留下一个 `.part`，不会出现半截的正式备份。
+ *
+ * @returns {Promise<{manifest:any, stats:{files:number,bytes:number}, count:number, totalBytes:number, bytes:number}>}
+ */
+async function buildArchiveToFile({ userDataDir, payload, now = new Date(), password = '', filePath }) {
+  const files = []
+  for (const dir of ARCHIVE_DIRS) walkFiles(path.join(userDataDir, dir), userDataDir, files)
+  if (files.length > MAX_ARCHIVE_FILES) throw new Error(`附件/资料文件超过 ${MAX_ARCHIVE_FILES} 个，请分批导出`)
+
+  let total = 0
+  const valid = []
+  for (const file of files) {
+    const rel = safeRel(file.rel)
+    if (!rel) continue
+    let size = 0
+    try { size = fs.statSync(file.full).size } catch (_) {}
+    total += size
+    valid.push({ ...file, rel })
+  }
+  if (total > MAX_ARCHIVE_BYTES) {
+    throw new Error(`完整备份超过 ${MAX_ARCHIVE_BYTES / 1024 / 1024}MB；请分批导出，或先清理不需要的材料`)
+  }
+
+  const dataEntry = password
+    ? JSON.stringify(encryptBackupNode(payload, password), null, 2)
+    : JSON.stringify(payload, null, 2)
+  const manifestFiles = []
+  const manifest = {
+    format: 'edu-workbench-archive',
+    version: 2,
+    exportedAt: now.toISOString(),
+    files: manifestFiles,
+    totalBytes: total,
+    encrypted: password ? true : false,
+    excluded: ['models', 'backups', 'attachments-trash', 'diagnostics', 'cache-runtime']
+  }
+
+  async function* entries() {
+    for (const file of valid) {
+      const data = await fs.promises.readFile(file.full)
+      manifestFiles.push({ name: file.rel, bytes: data.length, sha256: sha256(data) })
+      yield { name: file.rel, data }
+    }
+    yield { name: DATA_NAME, data: dataEntry }
+    yield { name: MANIFEST_NAME, data: JSON.stringify(manifest, null, 2) }
+  }
+
+  const r = await makeZipToFile(entries(), filePath, { level: 6, now })
+  return { manifest, stats: { files: manifestFiles.length, bytes: total }, ...r }
 }
 
 function stagingPath(userDataDir, stagingId) {
@@ -260,7 +317,6 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
     assertTrusted(event, 'backup:exportArchive')
     try {
       const password = (options && typeof options === 'object' && options.password) || ''
-      const { buffer, stats } = buildArchive({ userDataDir: userDataDir(), payload, password })
       const suggested = (options && options.filename) || `辅导员工作平台-完整备份-${new Date().toISOString().slice(0, 10)}.zip`
       const r = await dialog.showSaveDialog(getWindow(), {
         defaultPath: suggested,
@@ -268,9 +324,16 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
       })
       if (r.canceled || !r.filePath) return { ok: false, canceled: true }
       const temp = r.filePath + '.part'
-      await fs.promises.writeFile(temp, buffer)
-      await fs.promises.rename(temp, r.filePath)
-      return { ok: true, path: r.filePath, stats }
+      try {
+        const { stats } = await buildArchiveToFile({
+          userDataDir: userDataDir(), payload, password, filePath: temp
+        })
+        await fs.promises.rename(temp, r.filePath)
+        return { ok: true, path: r.filePath, stats }
+      } catch (error) {
+        try { fs.rmSync(temp, { force: true }) } catch (_) {}
+        throw error
+      }
     } catch (error) {
       return { ok: false, error: error && error.message ? error.message : String(error) }
     }
@@ -285,13 +348,19 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
     try {
       const dir = String(options && options.dir || '') || path.join(userDataDir(), 'backups')
       const targetDir = path.resolve(dir)
-      const { buffer, stats } = buildArchive({ userDataDir: userDataDir(), payload })
       fs.mkdirSync(targetDir, { recursive: true })
       // 只保留一份自动完整备份：同名原子替换，不再生成时间戳副本。
       const file = path.join(targetDir, AUTO_BACKUP_NAME)
       const temp = file + '.part'
-      await fs.promises.writeFile(temp, buffer)
-      await fs.promises.rename(temp, file)
+      let stats = { files: 0, bytes: 0 }
+      try {
+        const result = await buildArchiveToFile({ userDataDir: userDataDir(), payload, filePath: temp })
+        stats = result.stats
+        await fs.promises.rename(temp, file)
+      } catch (error) {
+        try { fs.rmSync(temp, { force: true }) } catch (_) {}
+        throw error
+      }
       // 旧版自动备份是「最新备份.json + 时间戳 JSON」，现在只保留这一份完整 ZIP。
       // 只清应用自己的旧命名；用户在同一个目录里手工放的其它文件不动。
       try {
@@ -338,6 +407,7 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
 module.exports = {
   registerBackupArchiveIpc,
   buildArchive,
+  buildArchiveToFile,
   stageArchive,
   commitArchive,
   discardArchive,
