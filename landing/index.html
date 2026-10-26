@@ -641,6 +641,12 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .pain-quote-tile b{font-size:24px}
   .pain-quote-tile .q-mark{display:none}
 }
+
+/* 下载按钮下方：作品名称，弱一级 */
+.hero-work{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:14px auto 0;font-size:12.5px;line-height:1.6;letter-spacing:.04em;color:var(--ink3);text-align:center}
+.hero-work span{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;letter-spacing:.16em;color:var(--brand-text);font-weight:600}
+.hero-work span::after{content:"/";margin-left:8px;color:var(--line2);font-weight:400}
+@media(max-width:600px){.hero-work{font-size:11.5px;margin-top:12px;padding:0 18px}.hero-work span{font-size:9.5px}}
 </style>
 </head>
 <body>
@@ -687,6 +693,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <a class="btn btn--primary" href="https://github.com/KongDeShang/fudaoyuan-releases/releases/latest" aria-label="免费下载统一安装包（打开 GitHub Release 页）">⬇ 免费下载 Windows 版</a>
       <a class="btn btn--ghost" href="#matrix">先看两个产品</a>
     </div>
+    <p class="hero-work reveal"><span>作品名称</span>学生工作双端智能工作台</p>
     <div class="hero-stats reveal" role="list" aria-label="关键数据">
       <div class="stat" role="listitem"><b data-n="33" data-suffix="+">33+</b><span>功能模块</span></div>
       <div class="stat" role="listitem"><b data-n="100" data-suffix="%">100%</b><span>数据留在本机</span></div>
