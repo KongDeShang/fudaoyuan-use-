@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import {
-  initialStage, stageAfterGate, readStartupAnimPref, readBootPlayed, markBootPlayed,
+  initialStage, stageAfterGate, nextStageAfterUnlock,
+  readStartupAnimPref, readBootPlayed, markBootPlayed,
   STARTUP_ANIM_KEY, BOOT_PLAYED_KEY, readLastBootId, markLastBootId, shouldPlayBoot
 } from '../src/renderer/src/utils/startupFlow.js'
 
@@ -45,6 +46,17 @@ describe('stageAfterGate（要不要过锁屏）', () => {
   })
   it('已引导 + 有 PIN + 关掉启动解锁 → 直接进', () => {
     expect(stageAfterGate({ onboarded: true, pinSet: true, policy: { startupLock: false, idleMinutes: 10 } })).toBe('done')
+  })
+})
+
+describe('nextStageAfterUnlock（解锁后去哪）', () => {
+  it('辅导员端首次引导 → onboarding；班干部端跳过 → done', () => {
+    expect(nextStageAfterUnlock({ onboarded: false, isCadre: false })).toBe('onboarding')
+    expect(nextStageAfterUnlock({ onboarded: false, isCadre: true })).toBe('done')
+  })
+  it('已引导一律 done', () => {
+    expect(nextStageAfterUnlock({ onboarded: true, isCadre: false })).toBe('done')
+    expect(nextStageAfterUnlock({ onboarded: true, isCadre: true })).toBe('done')
   })
 })
 

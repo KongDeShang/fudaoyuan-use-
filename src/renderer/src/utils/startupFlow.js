@@ -85,3 +85,14 @@ export function stageAfterGate({ onboarded, pinSet, policy }) {
   if (pinSet && startupLock) return 'lock'
   return 'done'
 }
+
+/**
+ * 解锁后的下一幕：首次引导 → onboarding；班干部端跳过辅导员式首启引导，
+ * 直接进（本机身份在「绑定班级」工作区引导里填，不再走学校/管理年级/装模型）。
+ * 返回 'done' 或 'onboarding'。
+ * @param {{onboarded:boolean, isCadre:boolean}} input
+ */
+export function nextStageAfterUnlock({ onboarded, isCadre }) {
+  if (onboarded) return 'done'
+  return isCadre ? 'done' : 'onboarding'
+}
