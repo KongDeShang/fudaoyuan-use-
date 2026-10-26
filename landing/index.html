@@ -769,6 +769,49 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .hero-work__roles .char{animation-name:charJumpSoft;animation-duration:2.25s}
 @keyframes charJump{0%,100%{transform:translateY(0) rotate(0) scale(1)}28%{transform:translateY(-7px) rotate(-1.6deg) scale(1.045)}52%{transform:translateY(1px) rotate(.6deg) scale(.995)}72%{transform:translateY(-2px) rotate(-.4deg) scale(1.01)}}
 @keyframes charJumpSoft{0%,100%{transform:translateY(0)}30%{transform:translateY(-4px) rotate(-.8deg)}58%{transform:translateY(1px)}76%{transform:translateY(-1.5px)}}
+
+/* 痛点收束：流动的双端链路 */
+#pain .pain-solution.reveal{--ry:80px;--sc:.96}
+.pain-solution{max-width:1040px;width:100%;margin:26px auto 0;padding:34px 38px 26px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:22px 34px;align-items:center;text-align:left;border-radius:22px;border:1px solid rgba(22,119,255,.2);background:linear-gradient(135deg,rgba(255,255,255,.9),rgba(235,246,255,.72));box-shadow:0 26px 64px rgba(16,88,180,.1),inset 0 1px 0 rgba(255,255,255,.9);backdrop-filter:blur(16px);position:relative;overflow:hidden;isolation:isolate}
+.pain-solution::before{content:"";position:absolute;top:-40%;left:-20%;width:42%;height:180%;background:linear-gradient(90deg,transparent,rgba(56,189,248,.14),transparent);transform:rotate(16deg) translateX(-130%);animation:psSweep 7s ease-in-out infinite;pointer-events:none;z-index:-1}
+@keyframes psSweep{0%,58%{transform:rotate(16deg) translateX(-130%)}100%{transform:rotate(16deg) translateX(430%)}}
+.ps-eyebrow{display:inline-flex;align-items:center;gap:9px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;letter-spacing:.16em;color:var(--brand-text)}
+.ps-eyebrow::before{content:"";width:22px;height:1px;background:linear-gradient(90deg,var(--brand),transparent)}
+.ps-copy h3{margin:10px 0 8px;font-size:clamp(23px,2.2vw,30px);line-height:1.3;letter-spacing:-.04em;font-weight:900;color:var(--ink)}
+.ps-copy h3 span{background:linear-gradient(100deg,#0752c7,#1677ff 55%,#0fb8e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ps-copy p{font-size:13.5px;line-height:1.8;color:var(--ink3)}
+.ps-copy p b{color:var(--brand-text);font-weight:800}
+.ps-flow{display:flex;align-items:center;gap:10px;min-width:0}
+.ps-node{min-width:0;padding:11px 14px;border-radius:12px;background:rgba(255,255,255,.82);border:1px solid rgba(22,119,255,.16);box-shadow:0 10px 24px rgba(16,88,180,.07);transition:transform .3s,box-shadow .3s}
+.ps-node:hover{transform:translateY(-3px);box-shadow:0 16px 30px rgba(16,88,180,.12)}
+.ps-node span{display:block;font-size:12px;font-weight:800;color:var(--ink);white-space:nowrap}
+.ps-node small{display:block;margin-top:2px;font-size:10.5px;color:var(--ink3);white-space:nowrap}
+.ps-node--counselor{border-top:2px solid #1677ff}
+.ps-node--cadre{border-top:2px solid #10b981}
+.ps-pipe{position:relative;flex:1;min-width:100px;height:1px;background:linear-gradient(90deg,rgba(22,119,255,.18),rgba(56,189,248,.55),rgba(16,185,129,.3))}
+.ps-pipe em{position:absolute;left:50%;top:-22px;transform:translateX(-50%);font-style:normal;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9.5px;letter-spacing:.04em;color:var(--brand-text);white-space:nowrap}
+.ps-pipe i{position:absolute;top:-2px;left:0;width:5px;height:5px;border-radius:50%;background:var(--brand);box-shadow:0 0 10px rgba(22,119,255,.8);animation:psTravel 2.8s linear infinite}
+@keyframes psTravel{0%{left:0;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:100%;opacity:0}}
+.ps-tags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;padding-top:4px}
+.ps-tags span{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:var(--ink3);background:rgba(255,255,255,.62);border:1px solid rgba(22,119,255,.12);border-radius:999px;padding:3px 9px}
+.ps-tags span::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--teal);box-shadow:0 0 7px rgba(16,185,129,.6)}
+@media(max-width:860px){
+  .pain-solution{grid-template-columns:1fr;gap:18px;padding:26px 22px 22px}
+  .ps-flow{width:100%}
+  .ps-tags{grid-column:auto}
+}
+@media(max-width:600px){
+  .ps-flow{gap:8px}
+  .ps-node{padding:9px 10px}
+  .ps-node span{font-size:11px}
+  .ps-node small{font-size:9.5px}
+  .ps-pipe{min-width:52px}
+  .ps-pipe em{font-size:8.5px}
+  .ps-copy h3{font-size:23px}
+}
+@media(prefers-reduced-motion:reduce){
+  .pain-solution::before,.ps-pipe i{animation:none}
+}
 </style>
 </head>
 <body>
@@ -940,9 +983,18 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <span>身份证、家庭、心理记录，转发失控</span>
     </div>
   </div>
-  <div class="pain-solution">
-    <span class="arrow" aria-hidden="true">→</span>
-    <p><b>辅导员工作平台</b>与<b>班干部工作平台</b>，把这些事各自收掉：<br />辅导员端管多班、班干部端管单班，<u>数据只留在本机</u>，班级之间走 .ewclass。</p>
+  <div class="pain-solution reveal">
+    <div class="ps-copy">
+      <span class="ps-eyebrow">THE FIX · 把漏点收掉</span>
+      <h3>辅导员端管多班，<br class="mobile-break" /><span>班干部端管单班。</span></h3>
+      <p>数据只留在本机，班级之间走 <b>.ewclass</b>；两端各自独立更新，互不串数据。</p>
+    </div>
+    <div class="ps-flow" aria-hidden="true">
+      <div class="ps-node ps-node--counselor"><span>辅导员端</span><small>多班 · 全校口径</small></div>
+      <div class="ps-pipe"><em>.ewclass</em><i></i></div>
+      <div class="ps-node ps-node--cadre"><span>班干部端</span><small>单班 · 本机工作区</small></div>
+    </div>
+    <div class="ps-tags"><span>数据不出本机</span><span>两端独立更新</span><span>离线可用</span></div>
   </div>
 </div></section>
 
