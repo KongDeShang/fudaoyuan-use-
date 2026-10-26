@@ -60,6 +60,9 @@ jobs:
         continue-on-error: true
         run: npm run coverage:ratchet
 
+      - name: 数据存储基准（1 万条成绩，基线 120% 内）
+        run: npm run bench:data
+
       - name: 构建（确认产物能出来）
         run: npm run build
 
