@@ -2345,6 +2345,27 @@ section[aria-labelledby="cta-title"]{padding:64px 0 88px}
 }
 
 .cta-card::before{position:static;display:block;width:42px;height:1px;margin:0 auto 20px;left:auto;right:auto;top:auto;background:linear-gradient(90deg,transparent,rgba(22,119,255,.45),transparent)}
+
+/* 收尾 CTA：浅色渐变底，做出质感 */
+section[aria-labelledby="cta-title"]{padding:64px 0 88px}
+.cta-card{position:relative;max-width:1040px;margin:0 auto;padding:58px 48px 54px;text-align:center;border:1px solid rgba(22,119,255,.16);border-radius:26px;background:radial-gradient(720px 320px at 84% -18%,rgba(56,189,248,.22),transparent 62%),radial-gradient(520px 300px at 6% 118%,rgba(22,119,255,.13),transparent 70%),linear-gradient(135deg,#f3f9ff,#e4f2ff 55%,#eef9ff);box-shadow:0 30px 70px rgba(16,88,180,.12),inset 0 1px 0 rgba(255,255,255,.9);overflow:hidden}
+.cta-card::before{content:"";position:absolute;inset:0;width:auto;height:auto;margin:0;background-image:linear-gradient(rgba(22,119,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(22,119,255,.04) 1px,transparent 1px);background-size:34px 34px;mask-image:radial-gradient(72% 78% at 50% 42%,#000,transparent 82%);pointer-events:none}
+.cta-card::after{content:"";position:absolute;right:-120px;bottom:-180px;width:420px;height:420px;border:1px solid rgba(22,119,255,.12);border-radius:50%;box-shadow:0 0 0 28px rgba(22,119,255,.035),0 0 0 58px rgba(22,119,255,.02);pointer-events:none}
+.cta-card>*{position:relative;z-index:1}
+.cta-kicker{display:inline-block;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.16em;color:var(--brand-text);margin-bottom:13px}
+.cta-card h2{font-size:clamp(32px,3.9vw,44px);line-height:1.28;letter-spacing:-.05em;color:var(--ink);font-weight:800;margin:0}
+.cta-card p{max-width:720px;margin:13px auto 26px;font-size:14px;line-height:1.8;color:var(--ink2)}
+.cta-actions{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.cta-card .btn{padding:13px 28px;border-radius:10px;font-size:13.5px}
+.cta-secondary{background:rgba(255,255,255,.72);border:1px solid rgba(22,119,255,.2);color:var(--ink);box-shadow:0 8px 20px rgba(16,88,180,.05);backdrop-filter:blur(6px)}
+.cta-secondary:hover{border-color:rgba(22,119,255,.4);color:var(--brand-text);background:#fff}
+@media(max-width:700px){
+  section[aria-labelledby="cta-title"]{padding:40px 0 56px}
+  .cta-card{padding:38px 22px 34px;border-radius:20px}
+  .cta-card h2{font-size:28px}
+  .cta-card p{font-size:12.5px}
+  .cta-card .btn{width:100%;max-width:280px}
+}
 </style>
 </head>
 <body>
@@ -2860,6 +2881,7 @@ section[aria-labelledby="cta-title"]{padding:64px 0 88px}
 
 <!-- 收尾 CTA -->
 <section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
+  <span class="cta-kicker">本机运行 · 离线可用 · v4.0.0</span>
   <h2 id="cta-title">学生工作，一台电脑管到底。</h2>
   <p>33 个模块全开，数据、AI 和模型都留在本机；一个安装包，装时选角色。</p>
   <div class="cta-actions">
