@@ -1,12 +1,16 @@
 # 辅导员工作平台 v4.0.0 发布说明
 
 - 版本：4.0.0
-- 构建时间：2026/10/27
+- 构建时间：2026/10/27 03:22:52
 
 ## 安装包
-- 不含模型：edu-workbench-4.0.0-setup.exe（安装时选角色：辅导员工作平台 / 班干部工作平台）
+- 不含模型：edu-workbench-4.0.0-setup.exe（约 207MB）
 - 模型在「本地模型」页下载到用户目录；断网机器可把 .gguf 拷到
   `%APPDATA%\edu-workbench\models\<档位>\` 手动安装（目录名是 package.json 的 name）。
+
+## 统一包（首次安装）
+- 统一包：`release-unified/edu-workbench-4.0.0-setup.exe`（品牌「教育工作台」，安装时选角色）。
+- 首次安装用统一包；装后自动更新走各自产品更新包（辅导员/班干部），不再走统一包。
 
 ## 本次变更
 - 班内局域网增量同步：配对码加设备会话，同班设备自动发现、增量推送，冲突按字段人工裁定，班长节点为班内权威
@@ -28,7 +32,7 @@ gh release create v4.0.0 --repo KongDeShang/fudaoyuan-releases --notes-file RELE
 ```
 
 - 缺最新版本的 latest.yml → 客户端查不到更新（状态变成 no-source）；
-- 缺 .blockmap → 差分下载静默退化成全量下载（用户白下）；
+- 缺 .blockmap → 差分下载静默退化成全量下载（约 207MB，用户白下）；
 - 缺固定名安装包 → 落地页“始终下载最新”链接 404；
 - 缺 SHA256SUMS.txt → 用户无法在下载前核对安装包；
 - **不要删除旧版本的 Release** —— 旧 blockmap 是差分下载的另一半。
