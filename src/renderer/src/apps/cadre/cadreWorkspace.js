@@ -38,20 +38,31 @@ export function useCadreWorkspace(store) {
   }
 
   /**
-   * @param {{name?:string, source?:string, isMonitor?:boolean}} [input]
+   * @param {{name?:string, source?:string, isMonitor?:boolean,
+   *   profile?:{name?:string, studentNo?:string, position?:string}}} [input]
    */
-  function createWorkspace({ name, source = 'real', isMonitor = false } = {}) {
+  function createWorkspace({ name, source = 'real', isMonitor = false, profile = {} } = {}) {
     const className = String(name || '').trim()
     if (!className) return { ok: false, reason: '请填写班级名称' }
     if (hasWorkspace.value) return { ok: false, reason: '当前实例已经绑定班级，不能切换第二个班' }
+    const profileValue = {
+      name: String(profile && profile.name || '').trim(),
+      studentNo: String(profile && profile.studentNo || '').trim(),
+      position: String(profile && profile.position || '').trim()
+    }
     const workspaceValue = {
       classId: newClassId(),
       name: className,
       source: source === 'demo' ? 'demo' : 'real',
       isMonitor: isMonitor === true,
+      profile: profileValue,
       createdAt: new Date().toISOString()
     }
-    write(workspaceValue)
+    // 姓名同步到共享的 userName：侧栏/问候语直接显示，避免班干部端「未设置姓名」。
+    const nextSettings = { ...store.settings, [KEY]: workspaceValue }
+    if (profileValue.name) nextSettings.userName = profileValue.name
+    store.settings = nextSettings
+    store.markDirty?.('settings')
     return { ok: true, workspace: workspaceValue }
   }
 
@@ -78,6 +89,26 @@ export function useCadreWorkspace(store) {
     return { ok: true }
   }
 
+  /** 完善/修改本机身份（姓名、学号、班级职务），与班内同步的来源留痕对齐。 */
+  function setProfile(profile) {
+    const current = workspace.value
+    if (!current) return { ok: false, reason: '尚未创建班级工作区' }
+    const profileValue = {
+      name: String(profile && profile.name || '').trim(),
+      studentNo: String(profile && profile.studentNo || '').trim(),
+      position: String(profile && profile.position || '').trim()
+    }
+    write({
+      ...current,
+      profile: profileValue
+    })
+    if (profileValue.name) {
+      store.settings = { ...store.settings, userName: profileValue.name }
+      store.markDirty?.('settings')
+    }
+    return { ok: true }
+  }
+
   return {
     workspace,
     hasWorkspace,
@@ -85,6 +116,7 @@ export function useCadreWorkspace(store) {
     createWorkspace,
     ensureClassId,
     clearWorkspace,
-    setMonitor
+    setMonitor,
+    setProfile
   }
 }

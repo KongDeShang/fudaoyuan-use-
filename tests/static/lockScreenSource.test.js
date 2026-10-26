@@ -160,7 +160,8 @@ describe('界面锁：设置页真的能开 / 改 / 关（这是审计里"无法
     expect(SETTINGS).not.toContain('lockNameDraft')
     expect(SETTINGS).not.toContain('saveLockName')
     expect(PROFILE).not.toContain('启动称呼')
-    expect(LOCK_SCREEN).toContain("`${n}老师`")
+    expect(LOCK_SCREEN).toContain('honorific')
+    expect(LOCK_SCREEN).toContain("`${n}${honorific.value}`")
   })
 })
 

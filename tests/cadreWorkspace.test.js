@@ -62,4 +62,32 @@ describe('E1 · 单班工作区', () => {
     expect(store.students).toHaveLength(1)
   })
 
+  it('创建时写入本机身份（姓名/学号/职务）并同步 userName，班长主节点可设', () => {
+    const store = makeStore()
+    const ws = useCadreWorkspace(store)
+    const created = ws.createWorkspace({
+      name: '机械2401班',
+      source: 'real',
+      isMonitor: true,
+      profile: { name: '张三', studentNo: '2024001', position: '班长' }
+    })
+    expect(created.ok).toBe(true)
+    expect(created.workspace).toMatchObject({
+      isMonitor: true,
+      profile: { name: '张三', studentNo: '2024001', position: '班长' }
+    })
+    expect(store.settings.userName).toBe('张三')
+  })
+
+  it('setProfile 可完善身份并同步 userName，setMonitor 切换班长节点', () => {
+    const store = makeStore()
+    const ws = useCadreWorkspace(store)
+    ws.createWorkspace({ name: '机械2401班', profile: { name: '李四', position: '学习委员' } })
+    expect(ws.setProfile({ name: '李四', studentNo: '2024002', position: '团支书' }).ok).toBe(true)
+    expect(ws.workspace.value.profile).toMatchObject({ studentNo: '2024002', position: '团支书' })
+    expect(store.settings.userName).toBe('李四')
+    expect(ws.setMonitor(true).ok).toBe(true)
+    expect(ws.workspace.value.isMonitor).toBe(true)
+  })
+
 })

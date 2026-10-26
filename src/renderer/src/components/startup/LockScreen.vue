@@ -96,7 +96,7 @@
                 aria-label="称呼"
                 @keyup.enter="nextSetupStep"
               >
-              <span class="name-entry__suffix" :class="{ 'is-muted': !name.trim() }">老师</span>
+              <span class="name-entry__suffix" :class="{ 'is-muted': !name.trim() }">{{ honorific }}</span>
             </div>
             <p v-if="name.trim()" class="field-hint">显示为：{{ displayName }}</p>
           </div>
@@ -469,10 +469,13 @@ export default {
       const userName = String((store.settings && store.settings.userName) || '').trim()
       return lockedName || userName
     })
+    const isCadre = typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre'
+    const honorific = computed(() => (isCadre ? '同学' : '老师'))
+    const productName = isCadre ? '班干部工作平台' : '辅导员工作平台'
     const displayName = computed(() => {
       const n = profileName.value
       if (!n) return ''
-      return n.endsWith('老师') ? n : `${n}老师`
+      return n.endsWith(honorific.value) ? n : `${n}${honorific.value}`
     })
     const identityMeta = computed(() => {
       if (mode.value === 'setup1' || mode.value === 'issued') {
@@ -485,7 +488,7 @@ export default {
         store.settings && store.settings.school,
         store.settings && store.settings.department
       ].map(v => String(v || '').trim()).filter(Boolean)
-      return parts.length ? parts.join(' · ') : '辅导员工作平台'
+      return parts.length ? parts.join(' · ') : productName
     })
     const timeGreeting = computed(() => {
       const h = new Date().getHours()
@@ -503,7 +506,7 @@ export default {
     })
     const identityTitle = computed(() => {
       const n = displayName.value
-      if (mode.value === 'setup1') return n ? `你好，${n}` : '欢迎使用辅导员工作台'
+      if (mode.value === 'setup1') return n ? `你好，${n}` : `欢迎使用${productName}`
       if (mode.value === 'issued') return '保存找回码'
       if (mode.value === 'recovery') return '找回界面锁'
       if (mode.value === 'resetConfirm') return '重置本机界面锁'
@@ -752,7 +755,7 @@ export default {
     return {
       pin, pin2, nameInputEl, pinInputEl, pin2InputEl, activePin, setupStep, setupSteps,
       mode, name, errorText, shake, busy, lockedLeft, copied, copyFailed,
-      recoveryCode, recoveryInput, displayName, identityInitial, identityTitle, identityMeta,
+      recoveryCode, recoveryInput, honorific, displayName, identityInitial, identityTitle, identityMeta,
       cardKicker, timeGreeting, pinValid, pinMatches, canEnable,
       focusPin, sanitizePin, sanitizePin2, clearError, nextSetupStep, skipName, backToPin, startSetup,
       unlock, confirmSetup, confirmIssued, copyRecoveryCode, openForgot, backToEnter, useRecovery,

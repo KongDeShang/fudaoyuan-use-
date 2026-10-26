@@ -21,7 +21,7 @@
               v-model="name"
               class="ob-input"
               maxlength="20"
-              placeholder="称呼（例如：孔老师）"
+              :placeholder="honorific === '老师' ? '称呼（例如：孔老师）' : '称呼（例如：张三）'"
               aria-label="称呼"
             >
             <input
@@ -110,6 +110,7 @@ export default {
   setup(props, { emit }) {
     const store = useAppStore()
     const router = useRouter()
+    const honorific = (typeof __APP_EDITION__ === 'string' && __APP_EDITION__ === 'cadre') ? '同学' : '老师'
     const step = ref(0)
     const dir = ref('right')
 
@@ -249,7 +250,7 @@ export default {
 
     return {
       step, dir, steps, next, prev, goStep, finish,
-      name, school, importStudents, makeDemo, demoBusy,
+      name, school, honorific, importStudents, makeDemo, demoBusy,
       scanning, modelInfo, unreachable, downloading, startDownload
     }
   }
