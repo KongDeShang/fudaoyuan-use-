@@ -16,7 +16,7 @@
 
 - [项目长期开发规则](AGENTS.md)
 - [双产品架构与长期维护边界](docs/architecture/dual-product-boundaries.md)
-- [班干部工作平台实施计划](design-plans/2026Q4-local-class-cadre-workbench-plan.md)
+- [2026Q4 整体实施计划 v2](docs/plans/active/2026Q4-master-implementation-plan-v2.md)
 
 其中 `AGENTS.md` 是强制规则；架构文档负责解释边界和改动落点；实施计划负责任务顺序、验收和批次门禁。
 
