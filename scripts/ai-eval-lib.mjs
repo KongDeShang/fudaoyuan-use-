@@ -95,6 +95,12 @@ export function runAiEval(questions = AI_EVAL_CORE_QUESTIONS, store = makeStore(
     const durationMs = performance.now() - t0
     const ids = idsOf(answer)
     const actualRoute = decision?.route || actualRouteOf({ ids, answer, write })
+    // B2-2：答案级检查 —— forbidden（不得出现）与 contains（必须出现）。
+    const answerText = [answer?.text, answer?.plain].filter(Boolean).join(' ').trim()
+    const forbiddenHits = (Array.isArray(c.forbidden) ? c.forbidden : [])
+      .filter(s => answerText.includes(String(s)))
+    const contains = Array.isArray(c.expected?.contains) ? c.expected.contains : []
+    const containsMisses = contains.filter(s => !answerText.includes(String(s)))
     results.push({
       id: c.id,
       familyId: c.familyId,
@@ -111,6 +117,10 @@ export function runAiEval(questions = AI_EVAL_CORE_QUESTIONS, store = makeStore(
       engine: engineOf(ids),
       outcome: error ? 'error' : (ids[0] === 'help' ? 'help' : 'answered'),
       error,
+      forbiddenPass: forbiddenHits.length === 0,
+      forbiddenHits,
+      containsPass: containsMisses.length === 0,
+      containsMisses,
       durationMs: round(durationMs)
     })
   }
@@ -124,6 +134,8 @@ export function summarizeAiEval(results) {
   const help = results.filter(r => r.outcome === 'help').length
   const errors = results.filter(r => r.outcome === 'error').length
   const routeMatches = results.filter(r => r.routeMatch).length
+  const forbiddenFailures = results.filter(r => r.forbiddenPass === false).length
+  const containsFailures = results.filter(r => r.containsPass === false).length
   const categories = {}
   const engines = {}
   const severities = {}
@@ -138,6 +150,8 @@ export function summarizeAiEval(results) {
     help,
     errors,
     routeMatches,
+    forbiddenFailures,
+    containsFailures,
     routeAccuracy: total ? round((routeMatches / total) * 100) : 0,
     helpRate: total ? round((help / total) * 100) : 0,
     p50Ms: round(pct(durations, 50)),
