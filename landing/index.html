@@ -1316,6 +1316,37 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 @media(prefers-reduced-motion:reduce){.tu-rail i{animation:none;display:none}}
 
 .tu-rail span{writing-mode:horizontal-tb;top:10px;font-size:8px;color:var(--brand-text);background:rgba(255,255,255,.8);border:1px solid rgba(22,119,255,.12);border-radius:4px;padding:2px 4px;z-index:2}
+
+/* 减少空洞，让同步状态更具体 */
+.team-ui{max-width:960px}
+.tu-body{grid-template-columns:220px 50px minmax(0,1fr)}
+.tu-side{display:flex;flex-direction:column}
+.tu-role{padding:8px 8px}
+.tu-side-note{margin-top:auto;padding:12px 4px 1px;border-top:1px dashed rgba(22,119,255,.12);font-size:8.5px;line-height:1.6;color:var(--ink3)}
+.tu-main{padding:18px 20px;gap:11px}
+.tu-changes{gap:7px}
+.tu-change{padding:9px 11px}
+.tu-progress{margin-top:auto}
+.tu-progress__head{display:flex;justify-content:space-between;align-items:center;font-size:9px;color:var(--ink3)}
+.tu-progress__head b{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--brand-text)}
+.tu-progress__bar{height:3px;border-radius:3px;background:rgba(22,119,255,.08);margin-top:6px;overflow:hidden}
+.tu-progress__bar i{display:block;height:100%;width:100%;border-radius:3px;background:linear-gradient(90deg,#0fb8e6,#1677ff);box-shadow:0 0 10px rgba(22,119,255,.4)}
+.tu-conflict-row{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:8px;border:1px solid rgba(245,158,11,.18);background:rgba(245,158,11,.07)}
+.tu-alert{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:rgba(245,158,11,.16);color:#8a5d0a;font-size:11px;font-weight:900;flex:none}
+.tu-conflict-row b{display:block;font-size:10px;color:var(--ink)}
+.tu-conflict-row small{display:block;font-size:8.5px;color:var(--ink3)}
+.tu-conflict-row em{margin-left:auto;font-style:normal;font-size:8px;color:#8a5d0a;background:rgba(245,158,11,.12);border-radius:5px;padding:2px 5px;white-space:nowrap}
+@media(max-width:760px){.tu-side-note{margin-top:10px}.tu-main{padding:14px}}
+
+/* 收紧协作区与上下文间隔 */
+#scenarios{padding-bottom:48px}
+#team{padding-top:48px;padding-bottom:36px}
+#ai{padding-top:44px}
+@media(max-width:700px){
+  #scenarios{padding-bottom:32px}
+  #team{padding-top:34px;padding-bottom:28px}
+  #ai{padding-top:32px}
+}
 </style>
 </head>
 <body>
@@ -1629,6 +1660,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
         <div class="tu-role"><span class="tu-dot v"></span><div><b>心理委员</b><small>心理记录</small></div><em>在线</em></div>
         <div class="tu-role"><span class="tu-dot a"></span><div><b>卫生委员</b><small>卫生检查</small></div><em>在线</em></div>
         <div class="tu-role"><span class="tu-dot t"></span><div><b>生活委员</b><small>班级事务</small></div><em>在线</em></div>
+        <span class="tu-side-note">数据留在各自电脑 · 只交换增量</span>
       </aside>
       <div class="tu-rail" aria-hidden="true"><span>双向</span><i class="up"></i><i class="down"></i></div>
       <main class="tu-main">
@@ -1641,7 +1673,11 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
           <div class="tu-change"><span class="tu-avatar c">学</span><div><b>学习考勤</b><small>学委 → 班长</small></div><em>+2</em></div>
           <div class="tu-change"><span class="tu-avatar v">心</span><div><b>心理记录</b><small>心理委员 → 班长</small></div><em>+1</em></div>
         </div>
-        <div class="tu-foot"><span class="tu-conflict"><i></i>1 条字段冲突待确认</span><span class="tu-count">已汇总 6 条改动</span></div>
+        <div class="tu-progress">
+          <div class="tu-progress__head"><span>本次增量</span><b>6 / 6 已汇总</b></div>
+          <div class="tu-progress__bar"><i></i></div>
+        </div>
+        <div class="tu-conflict-row"><span class="tu-alert">!</span><div><b>1 条字段冲突待确认</b><small>心理记录 · 选择保留哪一边后才会入库</small></div><em>待确认</em></div>
       </main>
     </div>
   </div>
