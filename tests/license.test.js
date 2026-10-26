@@ -79,7 +79,7 @@ describe('license · 验签', () => {
   })
 
   it('无 product 的旧版激活码 → 作废', () => {
-    const { product, ...legacy } = goodPayload
+    const { product: _product, ...legacy } = goodPayload
     const r = verifyLicense(makeCode(legacy), { pubPem: publicKey, nowIso: () => NOW })
     expect(r.ok).toBe(false)
     expect(r.reason).toMatch(/作废|产品标识/)

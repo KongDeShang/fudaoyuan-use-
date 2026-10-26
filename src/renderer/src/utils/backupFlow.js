@@ -380,7 +380,7 @@ export async function exportArchiveFlow(store) {
   }
   const payload = buildBackupPayload(store)
   // F1：完整备份默认加密（含学生隐私数据）。用户可选「不加密」。
-  let password = ''
+  let password
   try {
     await ElMessageBox.confirm('完整备份包含学生隐私数据，建议加密并设置口令。', '加密完整备份', {
       confirmButtonText: '加密备份',

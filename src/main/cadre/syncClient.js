@@ -1,0 +1,86 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+/**
+ * 班内同步的客户端：向对端发起 pair / push / pull。只走局域网，不信任 TLS。
+ *
+ * `requestJson` 注入 http 模块可测；上层只给 host+port+路径+载荷，不拼 URL 字符串。
+ */
+
+const http = require('http')
+
+const DEFAULT_TIMEOUT_MS = 8000
+
+/**
+ * @param {{
+ *   host:string, port:number, pathname:string, payload?:any,
+ *   timeoutMs?:number, http?:any
+ * }} options
+ * @returns {Promise<{ok:boolean, status?:number, reason?:string, body?:any}>}
+ */
+function requestJson(options) {
+  const httpModule = options.http || http
+  const host = String(options.host || '')
+  const port = Number(options.port) || 0
+  const timeoutMs = Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS
+  if (!host || !port) return Promise.resolve({ ok: false, reason: '缺少对端地址' })
+
+  const body = Buffer.from(JSON.stringify(options.payload === undefined ? {} : options.payload), 'utf8')
+
+  return new Promise(resolve => {
+    let settled = false
+    const finish = (/** @type {any} */ value) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    const req = httpModule.request(
+      { host, port, path: options.pathname, method: 'POST', timeout: timeoutMs,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'content-length': body.length } },
+      (/** @type {any} */ res) => {
+        /** @type {Buffer[]} */
+        const chunks = []
+        res.on('data', (/** @type {Buffer} */ chunk) => chunks.push(chunk))
+        res.on('end', () => {
+          let parsed
+          try {
+            parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+          } catch (_) {
+            finish({ ok: false, status: res.statusCode, reason: '对端返回的不是有效 JSON' })
+            return
+          }
+          finish({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, body: parsed })
+        })
+      }
+    )
+    req.on('timeout', () => { req.destroy(); finish({ ok: false, reason: '连接超时' }) })
+    req.on('error', (/** @type {any} */ error) => {
+      finish({ ok: false, reason: (error && error.message) || String(error) })
+    })
+    req.end(body)
+  })
+}
+
+/** 节点向中枢配对：输入配对码，换回 token 与中枢身份。 */
+/** @param {any} options */
+function pairWith(options) {
+  return requestJson({ ...options, pathname: '/pair' })
+}
+
+/** 把本机操作推给对端，返回 ack 与冲突。 */
+/** @param {any} options */
+function pushTo(options) {
+  return requestJson({ ...options, pathname: '/push' })
+}
+
+/** 按游标向对端拉增量操作。 */
+/** @param {any} options */
+function pullFrom(options) {
+  return requestJson({ ...options, pathname: '/pull' })
+}
+
+module.exports = { requestJson, pairWith, pushTo, pullFrom }

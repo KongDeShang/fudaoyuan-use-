@@ -66,6 +66,7 @@ import { buildLogEntry } from '../utils/operationLog'
  *   fields: Array<Record<string, any>>,
  *   deleted: boolean,
  *   versionId: string,
+ *   sequence?: number,
  *   syncStatus: 'pending'|'synced'
  * }} ChangeEntry
  * @typedef {{
@@ -80,6 +81,7 @@ import { buildLogEntry } from '../utils/operationLog'
  *   revision: number,
  *   deleted: boolean,
  *   versionId: string,
+ *   sequence?: number,
  *   status: 'pending'|'synced',
  *   enqueuedAt: string,
  *   syncedAt?: string,
@@ -253,7 +255,7 @@ export function createMutationService(options) {
   const audit = []
   /** @type {Tombstone[]} */
   const recycleBin = []
-  const memorySyncState = { schemaVersion: 1, changes: [], outbox: [], batches: [] }
+  const memorySyncState = { schemaVersion: 1, changes: [], outbox: [], batches: [], seq: 0 }
 
   function syncState() {
     let state
@@ -267,6 +269,7 @@ export function createMutationService(options) {
     if (!Array.isArray(state.changes)) state.changes = []
     if (!Array.isArray(state.outbox)) state.outbox = []
     if (!Array.isArray(state.batches)) state.batches = []
+    if (typeof state.seq !== 'number' || !Number.isFinite(state.seq)) state.seq = 0
     return state
   }
 
@@ -356,6 +359,8 @@ export function createMutationService(options) {
     const previousRevision = action === 'create'
       ? 0
       : Math.max(0, Number(entry.revision || 0) - 1)
+    state.seq = Number(state.seq || 0) + 1
+    const sequence = state.seq
     const change = /** @type {ChangeEntry} */ ({
       schemaVersion: 1,
       changeId: entry.operationId,
@@ -374,6 +379,7 @@ export function createMutationService(options) {
       fields: clone(Array.isArray(entry.diff) ? entry.diff : []),
       deleted: action === 'delete',
       versionId: String(entry.versionId || ''),
+      sequence,
       syncStatus: 'pending'
     })
     const outbox = /** @type {OutboxEntry} */ ({
@@ -388,6 +394,7 @@ export function createMutationService(options) {
       revision: change.revision,
       deleted: change.deleted,
       versionId: change.versionId,
+      sequence,
       status: 'pending',
       enqueuedAt: change.timestamp,
       attempts: 0

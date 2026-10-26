@@ -20,7 +20,7 @@ const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')
 const { makeZip, readZip } = require('./zip')
-const { encryptBackupNode, decryptBackupNode } = require('./backupCrypto')
+const { encryptBackupNode } = require('./backupCrypto')
 const { isInsideDir } = require('./trust')
 
 const ARCHIVE_DIRS = [

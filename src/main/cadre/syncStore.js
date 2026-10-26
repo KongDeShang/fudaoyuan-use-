@@ -1,0 +1,234 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+const path = require('path')
+
+/**
+ * 班内同步的本地持久化（ADR-011）：设备会话、远端游标、待裁定冲突、删除墓碑。
+ *
+ * 只做「读一份 JSON → 改内存 → 原子写回」，不碰网络。随机源与时间都注入，
+ * 测试可注入内存 fs 做往返断言。
+ */
+
+const SCHEMA_VERSION = 1
+const DEFAULT_FILE = 'cadre-sync.json'
+
+/**
+ * @param {any} value
+ * @returns {Record<string, any>} 一个可安全写的状态对象
+ */
+function normalizeState(value) {
+  const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    classId: typeof source.classId === 'string' ? source.classId : null,
+    sessions: source.sessions && typeof source.sessions === 'object' ? source.sessions : {},
+    cursors: source.cursors && typeof source.cursors === 'object' ? source.cursors : {},
+    conflicts: Array.isArray(source.conflicts) ? source.conflicts : [],
+    tombstones: source.tombstones && typeof source.tombstones === 'object' ? source.tombstones : {}
+  }
+}
+
+/**
+ * 建立一个持久化 store。fs 注入默认真实 node:fs；now 注入便于测试。
+ *
+ * @param {{
+ *   dir?: string,
+ *   fs?: { readFileSync:(p:string)=>string, writeFileSync:(p:string,d:string)=>void },
+ *   now?: ()=>string
+ * }} [options]
+ */
+function createSyncStore(options = {}) {
+  const dir = options.dir || process.cwd()
+  const file = path.join(dir, DEFAULT_FILE)
+  const nodeFs = require('fs')
+  const fs = options.fs || nodeFs
+  const now = options.now || (() => new Date().toISOString())
+
+  let state = normalizeState(null)
+
+  function load() {
+    try {
+      state = normalizeState(JSON.parse(String(fs.readFileSync(file))))
+    } catch (_) {
+      state = normalizeState(null)
+    }
+    return state
+  }
+
+  function save() {
+    fs.writeFileSync(file, JSON.stringify(state, null, 2))
+    return state
+  }
+
+  function snapshot() {
+    return JSON.parse(JSON.stringify(state))
+  }
+
+  /** 绑定/校验班级：外班设备握手直接在这里被挡掉。 */
+  /** @param {string} classId */
+  function bindClass(classId) {
+    state.classId = String(classId || '').trim() || null
+    return state.classId
+  }
+
+  /** @param {string} deviceId */
+  function getSession(deviceId) {
+    const session = state.sessions[String(deviceId || '')]
+    return session ? { ...session } : null
+  }
+
+  function listSessions() {
+    return Object.entries(state.sessions).map(([deviceId, value]) => ({ ...value, deviceId }))
+  }
+
+  /** @param {Record<string, any>} session */
+  function putSession(session) {
+    const deviceId = String(session && session.deviceId || '')
+    if (!deviceId) return { ok: false, reason: '会话缺少 deviceId' }
+    const stored = {
+      ...session,
+      deviceId,
+      classId: String(session.classId || ''),
+      token: String(session.token || ''),
+      isMonitor: session.isMonitor === true,
+      name: String(session.name || ''),
+      createdAt: String(session.createdAt || now()),
+      revokedAt: session.revokedAt ? String(session.revokedAt) : null
+    }
+    state.sessions[deviceId] = stored
+    save()
+    return { ok: true, session: { ...stored } }
+  }
+
+  /** @param {string} deviceId */
+  function revokeSession(deviceId) {
+    const session = state.sessions[String(deviceId || '')]
+    if (!session) return { ok: false, reason: '设备不存在' }
+    session.revokedAt = now()
+    save()
+    return { ok: true }
+  }
+
+  /** @param {string} deviceId */
+  function removeSession(deviceId) {
+    if (!(String(deviceId || '') in state.sessions)) return { ok: false, reason: '设备不存在' }
+    delete state.sessions[String(deviceId || '')]
+    save()
+    return { ok: true }
+  }
+
+  /** @param {string} remoteDeviceId */
+  function getCursor(remoteDeviceId) {
+    const cursor = state.cursors[String(remoteDeviceId || '')]
+    return cursor ? { ...cursor } : { sequence: 0, syncedAt: null }
+  }
+
+  /** 游标只前进不倒退；倒退调用不落盘。 */
+  /** @param {string} remoteDeviceId @param {number} sequence */
+  function advanceCursor(remoteDeviceId, sequence) {
+    const key = String(remoteDeviceId || '')
+    const value = Number(sequence) || 0
+    const current = Number(state.cursors[key]?.sequence || 0)
+    if (value <= current) return { sequence: current, changed: false }
+    state.cursors[key] = { sequence: value, syncedAt: now() }
+    save()
+    return { sequence: value, changed: true }
+  }
+
+  /**
+   * 记录一条待人工裁定的冲突。
+   * @param {{
+   *   collection:string, recordId:string, field?:string,
+   *   local:any, remote:any, base?:any, peerDeviceId:string
+   * }} input
+   */
+  function enqueueConflict(input) {
+    const id = `conflict-${now().replace(/\D/g, '')}-${Math.random().toString(36).slice(2, 8)}`
+    state.conflicts.push({
+      id,
+      status: 'open',
+      collection: String(input.collection || ''),
+      recordId: String(input.recordId || ''),
+      field: input.field === undefined ? null : String(input.field),
+      local: input.local,
+      remote: input.remote,
+      base: input.base === undefined ? null : input.base,
+      peerDeviceId: String(input.peerDeviceId || ''),
+      createdAt: now(),
+      resolvedAt: null,
+      resolution: null
+    })
+    save()
+    return { ok: true, conflict: state.conflicts[state.conflicts.length - 1] }
+  }
+
+  function listConflicts() {
+    return state.conflicts.map((/** @type {any} */ item) => ({ ...item }))
+  }
+
+  /**
+   * @param {string} id
+   * @param {'local'|'remote'|'merge'} resolution
+   */
+  function resolveConflict(id, resolution) {
+    const conflict = state.conflicts.find((/** @type {any} */ item) => item.id === id)
+    if (!conflict) return { ok: false, reason: '冲突不存在' }
+    if (!['local', 'remote', 'merge'].includes(resolution)) return { ok: false, reason: '不支持的裁定方式' }
+    conflict.status = 'resolved'
+    conflict.resolution = resolution
+    conflict.resolvedAt = now()
+    save()
+    return { ok: true, conflict: { ...conflict } }
+  }
+
+  /** 永久删除墓碑：recordKey = `${collection}/${recordId}`。 */
+  /** @param {string} collection @param {string} recordId */
+  function tombstoneKey(collection, recordId) {
+    return `${String(collection || '')}/${String(recordId || '')}`
+  }
+
+  /** @param {string} collection @param {string} recordId @param {string} operationId */
+  function addTombstone(collection, recordId, operationId) {
+    const key = tombstoneKey(collection, recordId)
+    state.tombstones[key] = {
+      deletedAt: now(),
+      operationId: String(operationId || '')
+    }
+    save()
+    return { ok: true, key }
+  }
+
+  /** @param {string} collection @param {string} recordId */
+  function isTombstoned(collection, recordId) {
+    return tombstoneKey(collection, recordId) in state.tombstones
+  }
+
+  load()
+
+  return {
+    file,
+    load,
+    save,
+    snapshot,
+    bindClass,
+    getSession,
+    listSessions,
+    putSession,
+    revokeSession,
+    removeSession,
+    getCursor,
+    advanceCursor,
+    enqueueConflict,
+    listConflicts,
+    resolveConflict,
+    addTombstone,
+    isTombstoned
+  }
+}
+
+module.exports = { createSyncStore, normalizeState, SCHEMA_VERSION }

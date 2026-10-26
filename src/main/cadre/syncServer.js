@@ -1,0 +1,172 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+/**
+ * 班内同步的局域网 HTTP 传输（ADR-011）：hello / pair / push / pull。
+ *
+ * 路由 `routeRequest` 是纯函数，业务依赖全部注入，可脱离网络直接测；
+ * `createSyncServer` 只负责把 node:http 的请求粘到同一个路由上。
+ * 传输不经过公网：默认只绑 0.0.0.0 的局域网端口，且每一次数据交换都要
+ * 重新校验 classId + token + 撤销状态，不信任上一次握手。
+ */
+
+const http = require('http')
+
+/** @param {any} v @returns {string} */
+function text(v) {
+  return String(v == null ? '' : v)
+}
+
+/**
+ * 纯路由：把一次 HTTP 请求映射成响应。`deps` 提供业务事实。
+ *
+ * @param {{
+ *   getIdentity: ()=> {deviceId:string, name?:string, isMonitor?:boolean},
+ *   getClassId: ()=> string|null,
+ *   pair: (body:any)=> Promise<any>|any,
+ *   authorize: (body:any)=> Promise<any>|any,
+ *   applyOperations: (operations:any[], sourceDeviceId:string)=> Promise<any>|any,
+ *   operationsSince: (cursors:Record<string, number>)=> Promise<any>|any
+ * }} deps
+ * @param {{method?:string, url?:string, body?:any}} req
+ * @returns {Promise<{status:number, body:any}>}
+ */
+async function routeRequest(deps, req) {
+  const method = String((req && req.method) || 'GET').toUpperCase()
+  const url = String((req && req.url) || '/')
+  const pathname = url.split('?')[0].replace(/\/+$/, '') || '/'
+  const body = req && req.body && typeof req.body === 'object' ? req.body : {}
+
+  if (method === 'GET' && pathname === '/health') {
+    return { status: 200, body: { ok: true, deviceId: deps.getIdentity().deviceId } }
+  }
+
+  if (method === 'POST' && pathname === '/hello') {
+    const classId = deps.getClassId()
+    if (classId && body.classId !== classId) {
+      return { status: 409, body: { ok: false, reason: '不同班级，拒绝连接' } }
+    }
+    return { status: 200, body: { ok: true, peer: deps.getIdentity() } }
+  }
+
+  if (method === 'POST' && pathname === '/pair') {
+    const result = await deps.pair(body)
+    if (!result.ok) return { status: 401, body: { ok: false, reason: result.reason || '配对失败' } }
+    return { status: 200, body: { ok: true, token: result.token, hub: result.hub } }
+  }
+
+  if (method === 'POST' && pathname === '/push') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    const operations = Array.isArray(body.operations) ? body.operations : []
+    const applied = await deps.applyOperations(operations, text(body.deviceId))
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        applied: applied.applied,
+        ack: applied.operationIds,
+        conflicts: applied.conflicts
+      }
+    }
+  }
+
+  if (method === 'POST' && pathname === '/pull') {
+    const auth = await deps.authorize(body)
+    if (!auth.ok) return { status: 401, body: { ok: false, reason: auth.reason } }
+    const cursors = body.cursors && typeof body.cursors === 'object' ? body.cursors : {}
+    const operations = await deps.operationsSince(cursors)
+    return { status: 200, body: { ok: true, operations } }
+  }
+
+  return { status: 404, body: { ok: false, reason: '未知端点' } }
+}
+
+/**
+ * 从 node:http 的 IncomingMessage 读 JSON body（限制大小）。
+ * @param {any} req
+ * @param {number} maxBytes
+ * @returns {Promise<any>}
+ */
+function readJsonBody(req, maxBytes = 20 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    /** @type {Buffer[]} */
+    const chunks = []
+    let size = 0
+    req.on('data', (/** @type {Buffer} */ chunk) => {
+      size += chunk.length
+      if (size > maxBytes) {
+        reject(new Error('请求体过大'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      if (!chunks.length) return resolve({})
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+      } catch (error) {
+        reject(error)
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+/**
+ * 绑定局域网 HTTP 服务。`deps` 与 routeRequest 相同，`http` 可注入便于测试。
+ *
+ * @param {{
+ *   deps: any,
+ *   host?: string,
+ *   port?: number,
+ *   http?: any,
+ *   onListening?: (address:any)=>void,
+ *   onError?: (error:any)=>void
+ * }} options
+ */
+function createSyncServer(options) {
+  const serverModule = options.http || http
+  const host = options.host || '0.0.0.0'
+  const port = Number(options.port) || 0
+
+  const server = serverModule.createServer(async (/** @type {any} */ req, /** @type {any} */ res) => {
+    try {
+      let body = {}
+      if (req.method === 'POST') body = await readJsonBody(req)
+      const result = await routeRequest(options.deps, { method: req.method, url: req.url, body })
+      const payload = Buffer.from(JSON.stringify(result.body), 'utf8')
+      res.writeHead(result.status, { 'content-type': 'application/json; charset=utf-8' })
+      res.end(payload)
+    } catch (error) {
+      const message = (error && error.message) || String(error)
+      const payload = Buffer.from(JSON.stringify({ ok: false, reason: message }), 'utf8')
+      res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
+      res.end(payload)
+    }
+  })
+
+  return {
+    server,
+    listen() {
+      return new Promise((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(port, host, () => {
+          const address = server.address()
+          if (options.onListening) options.onListening(address)
+          resolve(address)
+        })
+      })
+    },
+    close() {
+      return new Promise(resolve => server.close(() => resolve(null)))
+    }
+  }
+}
+
+module.exports = { routeRequest, readJsonBody, createSyncServer }

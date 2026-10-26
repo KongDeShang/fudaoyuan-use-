@@ -1,0 +1,236 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+const { createSyncStore } = require('./syncStore')
+const { authorize, createSession, generatePairCode, generateToken } = require('./syncAuth')
+const { applyOperation } = require('./syncProtocol')
+const { createSyncServer } = require('./syncServer')
+
+/**
+ * 班内同步运行时：把 store（会话/游标/冲突）+ 身份 + 配对码 + HTTP 服务
+ * 粘成一个可启动的实例。真正的「应用操作 / 读增量」通过注入的
+ * `applyOperations` / `operationsSince` 接渲染层 mutation（默认给一套
+ * 纯内存实现，便于脱离 Electron 做端到端测试）。
+ */
+
+/** @param {any} v @returns {string} */
+function text(v) {
+  return String(v == null ? '' : v)
+}
+
+/**
+ * @param {{
+ *   dir?: string,
+ *   deviceId: string,
+ *   now?: ()=>string,
+ *   http?: any,
+ *   applyOperations?: (operations:any[], sourceDeviceId:string)=> Promise<any>,
+ *   operationsSince?: (cursors:Record<string, number>)=> Promise<any[]>
+ * }} options
+ */
+function createSyncRuntime(options) {
+  const store = createSyncStore({ dir: options.dir, now: options.now })
+  const identity = { deviceId: text(options.deviceId), name: '', isMonitor: false }
+
+  let pairCode = ''
+  let pairExpiresAt = 0
+  /** @type {any} */
+  let server = null
+  let running = false
+
+  // 默认（无渲染层）的内存实现：只服务于测试与纯协议验证。
+  /** @type {any[]} */
+  const opLog = []
+  const records = new Map()
+  const fallbackApply = async (/** @type {any[]} */ operations, /** @type {string} */ sourceDeviceId) => {
+    const operationIds = []
+    let applied = 0
+    /** @type {any[]} */
+    const conflicts = []
+    for (const op of operations) {
+      if (!op || !op.operationId) continue
+      const key = `${text(op.collection)}/${text(op.recordId)}`
+      const current = records.get(key) || null
+      const result = applyOperation(current, op)
+      if (result.applied) {
+        applied += 1
+        records.set(key, result.record)
+      }
+      operationIds.push(op.operationId)
+      opLog.push({ ...op, sequence: Number(op.sequence) || 0, deviceId: sourceDeviceId })
+    }
+    return { applied, operationIds, conflicts }
+  }
+  const fallbackSince = async (/** @type {Record<string, number>} */ cursors) =>
+    opLog.filter(op => Number(op.sequence) > Number((cursors && cursors[op.deviceId]) || 0))
+
+  const applyOperations = options.applyOperations || fallbackApply
+  const operationsSince = options.operationsSince || fallbackSince
+
+  /** @param {{classId:string, name:string, isMonitor:boolean}} input */
+  function init({ classId, name, isMonitor }) {
+    store.bindClass(classId)
+    identity.name = text(name).slice(0, 64)
+    identity.isMonitor = isMonitor === true
+    return { ok: true, identity: { ...identity } }
+  }
+
+  function getIdentity() {
+    return { ...identity }
+  }
+
+  /** @param {string} deviceId */
+  function setDeviceId(deviceId) {
+    identity.deviceId = text(deviceId)
+    return identity.deviceId
+  }
+
+  function getClassId() {
+    return store.snapshot().classId
+  }
+
+  function generatePairCodeNow(ttlMs = 5 * 60 * 1000) {
+    pairCode = generatePairCode()
+    pairExpiresAt = Date.now() + Number(ttlMs)
+    return { ok: true, code: pairCode, expiresAt: new Date(pairExpiresAt).toISOString() }
+  }
+
+  /** @param {string} code */
+  function consumePairCode(code) {
+    if (!pairCode || !code) return false
+    if (Date.now() > pairExpiresAt) return false
+    const a = String(code)
+    const b = String(pairCode)
+    if (a.length !== b.length) return false
+    let diff = 0
+    for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+    return diff === 0
+  }
+
+  /** 中枢侧：校验配对码与班级后，为节点签发会话 token。 */
+  /** @param {any} body */
+  function pair(body) {
+    const classId = getClassId()
+    const incomingClassId = text(body && body.classId)
+    if (classId && incomingClassId !== classId) return { ok: false, reason: '班级不一致，拒绝配对' }
+    if (!consumePairCode(text(body && body.pairCode))) return { ok: false, reason: '配对码错误或已过期' }
+    const deviceId = text(body && body.deviceId)
+    if (!deviceId) return { ok: false, reason: '缺少设备标识' }
+    const token = generateToken()
+    const session = createSession(
+      {
+        deviceId,
+        classId: classId || incomingClassId,
+        isMonitor: (body && body.isMonitor) === true,
+        name: text(body && body.name)
+      },
+      token
+    )
+    store.putSession(session)
+    return { ok: true, token, hub: getIdentity() }
+  }
+
+  /** 中枢侧：校验每次数据请求的身份。 */
+  /** @param {any} body */
+  function auth(body) {
+    const session = store.getSession(text(body && body.deviceId))
+    const revoked = store.listSessions()
+      .filter(item => item.revokedAt)
+      .map(item => item.deviceId)
+    return authorize(
+      {
+        classId: text(body && body.classId),
+        deviceId: text(body && body.deviceId),
+        token: text(body && body.token)
+      },
+      session,
+      revoked
+    )
+  }
+
+  /** `/push` 依赖：应用并推进对端游标。 */
+  /** @param {any[]} operations @param {string} sourceDeviceId */
+  async function applyAndAck(operations, sourceDeviceId) {
+    const result = await applyOperations(operations, sourceDeviceId)
+    let maxSeq = 0
+    for (const op of operations) {
+      const sequence = Number(op && op.sequence) || 0
+      if (sequence > maxSeq) maxSeq = sequence
+    }
+    if (maxSeq > 0) store.advanceCursor(sourceDeviceId, maxSeq)
+    return result
+  }
+
+  function serverDeps() {
+    return {
+      getIdentity,
+      getClassId,
+      pair,
+      authorize: auth,
+      applyOperations: applyAndAck,
+      operationsSince
+    }
+  }
+
+  function start(port = 0, host = '0.0.0.0') {
+    if (server) return Promise.resolve({ ok: true, address: server.address })
+    const created = createSyncServer({
+      http: options.http,
+      deps: serverDeps(),
+      host,
+      port,
+      onListening: (/** @type {any} */ address) => { running = true }
+    })
+    server = created
+    return created.listen().then(address => {
+      running = true
+      return { ok: true, address }
+    }).catch(error => {
+      server = null
+      running = false
+      return { ok: false, reason: (error && error.message) || String(error) }
+    })
+  }
+
+  function stop() {
+    const target = server
+    server = null
+    running = false
+    if (!target) return Promise.resolve({ ok: true })
+    return target.close().then(() => ({ ok: true }))
+  }
+
+  function status() {
+    return {
+      running,
+      identity: getIdentity(),
+      classId: getClassId(),
+      hasPairCode: !!pairCode && Date.now() <= pairExpiresAt,
+      sessions: store.listSessions().map(({ token, ...rest }) => rest),
+      conflicts: store.listConflicts(),
+      cursors: store.snapshot().cursors
+    }
+  }
+
+  return {
+    init,
+    getIdentity,
+    setDeviceId,
+    getClassId,
+    generatePairCodeNow,
+    pair,
+    auth,
+    serverDeps,
+    start,
+    stop,
+    status,
+    store,
+    consumePairCode
+  }
+}
+
+module.exports = { createSyncRuntime }

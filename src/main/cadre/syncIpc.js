@@ -1,0 +1,191 @@
+/* ==================================================
+ * 班干部工作平台 class-cadre-workbench
+ * Copyright © 2026 石家庄铁道大学 机械工程学院 孔德尚
+ * 版权所有 · All rights reserved
+ * ================================================== */
+// @ts-check —— 这个文件参与 `npm run typecheck`（见 tsconfig.json 的说明）
+
+const { createSyncRuntime } = require('./syncRuntime')
+const { pairWith, pullFrom, pushTo } = require('./syncClient')
+
+/**
+ * 班内同步的 IPC 门面（ADR-011）。
+ *
+ * 分工：网络服务、配对码、会话 token、游标全在**主进程**（渲染层拿不到长期密钥）；
+ * 业务数据应用与增量读取在**渲染层**（mutation 服务）——主进程通过「入站操作」
+ * 推送把收到的操作交给渲染层落地，渲染层再把结果回执，HTTP 才能给对端一个诚实的 ack。
+ */
+
+const APPLY_TIMEOUT_MS = 15000
+
+/**
+ * @param {{
+ *   ipcMain: any,
+ *   assertTrusted: (event:any)=>void,
+ *   getWindow: ()=>any,
+ *   userDataDir: string
+ * }} deps
+ */
+function registerCadreSyncIpc({ ipcMain, assertTrusted, getWindow, userDataDir }) {
+  /** 入站操作回执：requestId -> resolve/reject（渲染层 apply 完回填） */
+  const pendingApplies = new Map()
+  /** 本机 wire 操作缓存：供 `/pull` 服务增量（渲染层 set-outbox 时刷新） */
+  let outboxCache = /** @type {any[]} */ ([])
+
+  /** @param {any[]} operations @param {string} sourceDeviceId */
+  function applyViaRenderer(operations, sourceDeviceId) {
+    const requestId = `sync-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pendingApplies.delete(requestId)
+        reject(new Error('渲染层应用同步操作超时'))
+      }, APPLY_TIMEOUT_MS)
+      pendingApplies.set(requestId, { resolve, reject, timer })
+      const window = getWindow()
+      if (!window || window.isDestroyed()) {
+        clearTimeout(timer)
+        pendingApplies.delete(requestId)
+        reject(new Error('没有可用的渲染窗口'))
+        return
+      }
+      window.webContents.send('cadre-sync:incoming', { requestId, operations, sourceDeviceId })
+    })
+  }
+
+  const runtime = createSyncRuntime({
+    dir: userDataDir,
+    deviceId: '',
+    applyOperations: (operations, sourceDeviceId) => applyViaRenderer(operations, sourceDeviceId),
+    operationsSince: async (cursors) => outboxCache.filter(op =>
+      Number(op && op.sequence) > Number((cursors && cursors[op.deviceId]) || 0))
+  })
+
+  /** @param {string} host @param {number} port */
+  function peerAuth(host, port) {
+    const classId = runtime.getClassId()
+    const deviceId = runtime.getIdentity().deviceId
+    // 会话以对端 deviceId 为键存 token（中枢/节点两侧同一个结构，见 syncRuntime）。
+    return { host, port, classId, deviceId }
+  }
+
+  ipcMain.handle('cadre-sync:init', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const deviceId = String((payload && payload.deviceId) || '')
+    if (!deviceId) return { ok: false, reason: '缺少设备标识' }
+    // 运行时 deviceId 在首次 init 时固定下来。
+    runtime.setDeviceId(deviceId)
+    const result = runtime.init({
+      classId: String((payload && payload.classId) || ''),
+      name: String((payload && payload.name) || ''),
+      isMonitor: (payload && payload.isMonitor) === true
+    })
+    return { ...result, status: runtime.status() }
+  })
+
+  ipcMain.handle('cadre-sync:status', (/** @type {any} */ event) => {
+    assertTrusted(event)
+    return { ok: true, status: runtime.status() }
+  })
+
+  ipcMain.handle('cadre-sync:start', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const port = Number((payload && payload.port) || 0)
+    return await runtime.start(port)
+  })
+
+  ipcMain.handle('cadre-sync:stop', async (/** @type {any} */ event) => {
+    assertTrusted(event)
+    return await runtime.stop()
+  })
+
+  ipcMain.handle('cadre-sync:generate-pair-code', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    return runtime.generatePairCodeNow(Number((payload && payload.ttlMs) || 5 * 60 * 1000))
+  })
+
+  ipcMain.handle('cadre-sync:pair', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const result = await pairWith({
+      host,
+      port,
+      payload: {
+        deviceId: String((payload && payload.deviceId) || ''),
+        classId: String((payload && payload.classId) || ''),
+        name: String((payload && payload.name) || ''),
+        isMonitor: (payload && payload.isMonitor) === true,
+        pairCode: String((payload && payload.pairCode) || '')
+      }
+    })
+    if (result.ok && result.body && result.body.token && result.body.hub) {
+      runtime.store.putSession({
+        deviceId: String(result.body.hub.deviceId || ''),
+        classId: String((payload && payload.classId) || ''),
+        token: String(result.body.token),
+        isMonitor: result.body.hub.isMonitor === true,
+        name: String(result.body.hub.name || '')
+      })
+    }
+    return result
+  })
+
+  ipcMain.handle('cadre-sync:push', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peer = peerAuth(host, port)
+    const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
+    if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
+    return await pushTo({
+      host,
+      port,
+      payload: {
+        deviceId: peer.deviceId,
+        classId: peer.classId,
+        token: session.token,
+        operations: Array.isArray((payload && payload.operations)) ? payload.operations : []
+      }
+    })
+  })
+
+  ipcMain.handle('cadre-sync:pull', async (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const host = String((payload && payload.host) || '')
+    const port = Number((payload && payload.port) || 0)
+    const peer = peerAuth(host, port)
+    const session = runtime.store.getSession(String((payload && payload.peerDeviceId) || ''))
+    if (!session || !session.token) return { ok: false, reason: '尚未与该设备配对' }
+    return await pullFrom({
+      host,
+      port,
+      payload: {
+        deviceId: peer.deviceId,
+        classId: peer.classId,
+        token: session.token,
+        cursors: (payload && payload.cursors && typeof payload.cursors === 'object') ? payload.cursors : {}
+      }
+    })
+  })
+
+  ipcMain.handle('cadre-sync:set-outbox', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    outboxCache = Array.isArray((payload && payload.operations)) ? payload.operations : []
+    return { ok: true, count: outboxCache.length }
+  })
+
+  ipcMain.handle('cadre-sync:apply-result', (/** @type {any} */ event, /** @type {any} */ payload) => {
+    assertTrusted(event)
+    const requestId = String((payload && payload.requestId) || '')
+    const pending = pendingApplies.get(requestId)
+    if (!pending) return { ok: false, reason: '未知的同步回执' }
+    clearTimeout(pending.timer)
+    pendingApplies.delete(requestId)
+    pending.resolve(payload && payload.result)
+    return { ok: true }
+  })
+
+  return { runtime }
+}
+
+module.exports = { registerCadreSyncIpc }
