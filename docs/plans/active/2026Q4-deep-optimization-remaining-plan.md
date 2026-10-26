@@ -16,6 +16,14 @@
 > - B7-2 已完成：跨学期成绩趋势聚合（`utils/semesterTrend.js`，复用 computeScoreStats/termOf）。
 > - B7-3 已具备：导入智能映射（importMapping 建议 + importAliases 记住叫法）已实现。
 > - B2-2 已完成：AI 评测补 forbidden/contains 答案级检查（防泄露 + 必含数字）。
+> - B2-1（embedding 落地）本轮推进：bge-small-zh-v1.5-q8_0.gguf（约 25MB）已下载到
+>   `resources/embeddings/`；spike 通过（GGUF 元数据 `bert.pooling_type=cls`，L2 归一化后
+>   近义/无关对区分明显，dispose→reload 稳定，CPU 加载约 1.2s）。模型随包
+>   （electron-builder.yml extraResources + verify-package 校验），运行时引擎
+>   `main/llm/embeddingEngine.js` + IPC + 渲染端 `utils/llmEmbedding.js` 已落地。
+>   混合检索评测（`scripts/eval-hybrid-retrieval.mjs`，真实模型）：5 条黄金集 recall@3
+>   BM25=0.8、hybrid=0.8 —— 未显著优于 BM25，按计划门禁**检索开关保持 BM25 默认**，
+>   语义召回待更大黄金集证明优势后再打开。
 
 剩余未完成项与阻塞：
 - B2-1 embedding：需下载约 50MB bge GGUF 做 spike，未擅自下载。
@@ -37,7 +45,7 @@
 
 | ID | 任务 | 工作量 | 前置 | 落点 / 要点 | 验收 |
 |---|---|---|---|---|---|
-| B2-1 | embedding 真正落地 | L | 需下载 bge-small-zh GGUF（约 50MB）到 resources/embeddings/ | 跑 spike：验证 CLS 池化 + 归一化、embedding 与千问 4B/8B 按需 load/unload；评测优于 BM25 才启用 | 满血档用 embedding，否则退回 BM25 |
+| B2-1 | embedding 真正落地 | L | 模型已下载并随包 | spike 已通过；引擎/IPC/客户端已落地；评测 hybrid≈BM25（0.8）未达启用阈值，检索保持 BM25 | 满血档用 embedding，否则退回 BM25（当前退回，能力已备好） |
 | B2-2 | 端到端评测加数字正确率 + 有出处评分 | M | 无 | ai-eval-lib 增评分：答案数字是结构化查询结果子集、事实性断言有出处 | 评测报告含正确率/出处率 |
 | B2-3 | buildContext 增量 | M | 无 | alertContext.js 按 dataRevision 只重算受影响学生 | 万级记录下增量构建在预算内 |
 

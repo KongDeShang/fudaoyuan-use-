@@ -256,6 +256,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onDone: (cb) => subscribe('llm:done', cb)
   },
 
+  // 语义检索（bge embedding，随包只读）。embed 收 { texts: string[] }。
+  embedding: {
+    status: () => ipcRenderer.invoke('embedding:status'),
+    embed: (payload) => ipcRenderer.invoke('embedding:embed', payload)
+  },
+
   // 模型分发（下载 / 删除 / 打开目录）
   models: {
     list: () => ipcRenderer.invoke('models:list'),

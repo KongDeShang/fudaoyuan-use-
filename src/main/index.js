@@ -15,6 +15,7 @@ const { createSingleInstanceGuard } = require('./singleInstance')
 const { registerCrashGuard, formatCrashReport, writeCrashReport, crashReportsDir } = require('./crashGuard')
 const { registerAppIpc } = require('./appIpc')
 const { registerLlmIpc, runSelfVerify, disposeSession, releaseTierForRemoval } = require('./llm/llmEngine')
+const { registerEmbeddingIpc } = require('./llm/embeddingEngine')
 const { registerModelsIpc } = require('./llm/modelManager')
 const { registerBackupIpc } = require('./backupIpc')
 const { registerBackupArchiveIpc } = require('./backupArchive')
@@ -420,6 +421,9 @@ function registerIpc() {
   // 本地模型引擎（node-llama-cpp，仅主进程）。
   // assertTrusted 由这里传入 —— 引擎内不再复制一份来源校验，避免同一段规则两处维护。
   registerLlmIpc({ ipcMain, assertTrusted })
+
+  // 语义检索引擎（bge embedding，随包只读）。与生成模型各自独立上下文，按需卸载。
+  registerEmbeddingIpc({ ipcMain, assertTrusted })
 
   // 模型分发。release 钩子必须接：llama.cpp 把 GGUF 内存映射在进程里，
   // 删除前不释放会话，Windows 上 rmSync 必然 EPERM。

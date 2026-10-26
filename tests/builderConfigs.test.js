@@ -41,11 +41,13 @@ describe('打包配置', () => {
     expect(url).toContain('github.com/KongDeShang/fudaoyuan-releases/releases/latest/download/')
   })
 
-  it('extraResources 只有 OCR —— **不随包带模型**', () => {
+  it('extraResources 只有 OCR + embedding —— **不随包带生成模型**', () => {
     const on = load().extraResources || []
     expect(JSON.stringify(on), 'extraResources 里出现了 models').not.toContain('models')
     // OCR 语言包（约 32MB）是功能不是模型，必须带
     expect(JSON.stringify(on)).toContain('resources/ocr')
+    // bge-small embedding（约 25MB）随包：B2-1 spike 已通过，语义检索的常备能力
+    expect(JSON.stringify(on)).toContain('resources/embeddings')
   })
 
   /**

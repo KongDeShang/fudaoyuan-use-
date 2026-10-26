@@ -1,8 +1,10 @@
 # ============================================================================
 # 辅导员工作平台 · 打包配置（**只有这一份**）
 #
-# 不含模型权重（安装包约 200MB）：模型在「本地模型」页下载到 userData/models。
+# 不含**生成模型**权重（4B/8B 仍在「本地模型」页下载到 userData/models）。
 # 内置过的 0.5B（light 档）**不再随包**，与其他档位一样走下载。
+# 唯一随包的模型是 25MB 的 bge-small-zh embedding（检索用，见 extraResources），
+# 它太小、且是「满血档语义检索」的常备能力，走下载反而是每次多一次断网风险。
 #
 # ── 为什么不再有"离线包" ────────────────────────────────────────────────
 # 曾经有第二份配置把 resources/models 里那个 469MB 的 Qwen2.5-0.5B 打进安装目录，
@@ -87,13 +89,11 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
 
-# ⚠️ **不要在这里补 models 段。** 少写它就是"不随包带模型"的全部含义；
+# ⚠️ **不要在这里补 models 段。** 少写它就是"不随包带生成模型"的全部含义；
 # 补上会让安装包凭空多出几百 MB，而那个模型买到的东西很少（见文件头）。
 # OCR 语言包不是模型（约 32MB，扫描识别的功能必备），照常携带。
-# embedding 检索的小模型（bge-small GGUF，约 50MB）计划随包（P3-2-4）。
-# 但 B2-1 spike（CLS 池化 + 双模型按需加载）尚未验证通过，当前检索走 BM25 兜底。
-# 为避免每次打包都告警「file source doesn't exist」，这里先不声明该目录；
-# spike 通过、决定启用 embedding 后再补回下面这段 extraResources。
+# embedding 检索模型（bge-small GGUF，约 25MB）随包：B2-1 spike 已通过
+# （CLS 池化 + L2 归一化 + 按需 load/unload），检索是否走 embedding 仍由评测开关决定。
 # 其余大模型（0.5GB~4.7GB）仍按需下载、绝不随包。
 extraResources:
   - from: resources/ocr
@@ -102,6 +102,10 @@ extraResources:
       - '**/*.gz'
       - 'worker.min.js'
       - 'core/**'
+  - from: resources/embeddings
+    to: embeddings
+    filter:
+      - '*.gguf'
 
 win:
   icon: build/icon.ico

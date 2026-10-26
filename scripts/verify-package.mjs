@@ -214,11 +214,11 @@ for (const dir of dirs) {
     if (!ocrResourceFiles.some(p => p.endsWith('.wasm'))) missingOcrResources.push('core/*.wasm')
     if (!ocrResourceFiles.some(p => p.endsWith('.wasm.js'))) missingOcrResources.push('core/*.wasm.js')
     report('resources/ocr 离线 worker、中英语言包与 WASM core 齐全', missingOcrResources)
-    // 3b) embedding 检索模型（P3-2-4）：B2-1 spike 通过前不随包，检索走 BM25 兜底。
+    // 3b) embedding 检索模型（P3-2-4）：B2-1 spike 已通过，bge GGUF 必须随包。
+    //     检索是否真的走 embedding 由评测开关决定，但模型本体此刻就该在包里。
     const embDir = join(root, dir, 'win-unpacked', 'resources', 'embeddings')
     const embFiles = existsSync(embDir) ? readdirSync(embDir).filter(f => f.endsWith('.gguf')) : []
-    if (embFiles.length) console.log(`  ✓ resources/embeddings 随包：${embFiles.join('、')}`)
-    else console.log('  - resources/embeddings 未随包（embedding 未启用，BM25 检索中）')
+    report('resources/embeddings 随包一个 bge GGUF', embFiles.length ? [] : ['缺少 resources/embeddings/*.gguf'])
     // 4) 向导里的数据目录必须来自构建期的 APP_FILENAME，并与当前产品配置一致。
     //
     //    electron-builder 会把 package.json 的 name 传给 NSIS 的 APP_FILENAME；

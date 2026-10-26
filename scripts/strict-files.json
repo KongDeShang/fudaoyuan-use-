@@ -141,6 +141,7 @@
   "src/renderer/src/utils/importAliases.js",
   "src/renderer/src/utils/ipcError.js",
   "src/renderer/src/utils/keepAliveBudget.js",
+  "src/renderer/src/utils/llmEmbedding.js",
   "src/renderer/src/utils/modelsClient.js",
   "src/renderer/src/utils/motion.js",
   "src/renderer/src/utils/nameList.js",
