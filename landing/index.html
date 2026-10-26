@@ -1078,6 +1078,41 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .lan-lines path,.ld-status{animation:none}
   .lan-packets{display:none}
 }
+
+/* 班委协同：居中标题 + 局域网总线动画 */
+.team-head{display:block;text-align:center;max-width:900px;margin:0 auto 26px}
+.team-head .s-eyebrow{justify-content:center}
+.team-head h2{font-size:clamp(30px,3.2vw,40px)}
+.team-head p{max-width:720px;margin-left:auto;margin-right:auto}
+.team-flags{justify-content:center;max-width:none;margin-top:14px;padding-bottom:0}
+.lan-stage{height:380px;padding:22px;display:block}
+.lan-devices{position:relative;left:auto;top:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;z-index:2}
+.lan-device{width:auto;min-width:0;padding:12px 14px}
+.lan-wires{position:absolute;inset:0;z-index:1;pointer-events:none}
+.lan-drop{position:absolute;top:94px;width:1px;height:76px;background:linear-gradient(180deg,rgba(22,119,255,.05),rgba(22,119,255,.34),rgba(22,119,255,.06))}
+.d1{left:16.7%}.d2{left:50%}.d3{left:83.3%}
+.lan-drop i{position:absolute;left:-2px;top:0;width:5px;height:5px;border-radius:50%;background:var(--brand);box-shadow:0 0 8px rgba(22,119,255,.8);animation:lanDrop 2.4s linear infinite}
+.lan-drop.d2 i{background:var(--cyan);animation-delay:-.8s}.lan-drop.d3 i{background:var(--amber);animation-delay:-1.6s}
+@keyframes lanDrop{0%{top:-4px;opacity:0}12%{opacity:1}88%{opacity:1}100%{top:100%;opacity:0}}
+.lan-bus{position:absolute;left:8%;right:8%;top:172px;height:1px;background:linear-gradient(90deg,transparent,rgba(22,119,255,.28),rgba(22,119,255,.28),transparent)}
+.lan-bus::after{content:"";position:absolute;left:0;top:-1px;width:74px;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(56,189,248,.75),transparent);filter:blur(1px);animation:lanSweep 3.4s linear infinite}
+@keyframes lanSweep{0%{left:0;opacity:0}12%{opacity:1}88%{opacity:1}100%{left:calc(100% - 74px);opacity:0}}
+.lan-hub-line{position:absolute;left:50%;top:172px;width:1px;height:34px;background:linear-gradient(180deg,rgba(22,119,255,.3),rgba(22,119,255,.06))}
+.lan-hub-line i{position:absolute;left:-2px;top:0;width:5px;height:5px;border-radius:50%;background:var(--brand);box-shadow:0 0 8px rgba(22,119,255,.8);animation:lanDrop 1.8s linear infinite}
+.lan-hub{position:absolute;left:50%;top:206px;right:auto;transform:translateX(-50%);width:min(380px,calc(100% - 48px));z-index:2}
+.lan-hub::before{content:"";position:absolute;inset:-8px;border-radius:22px;border:1px solid rgba(22,119,255,.08);pointer-events:none;animation:hubPulse 3.2s ease-in-out infinite}
+@keyframes hubPulse{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:1;transform:scale(1.015)}}
+.roadmap{margin-top:0}
+@media(max-width:900px){
+  .lan-stage{height:auto;display:flex;flex-direction:column;gap:12px;padding:16px}
+  .lan-devices{grid-template-columns:1fr}
+  .lan-wires{display:none}
+  .lan-hub{position:static;transform:none;width:auto}
+  .lan-hub::before{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .lan-drop i,.lan-bus::after,.lan-hub::before,.ld-status{animation:none}
+}
 </style>
 </head>
 <body>
@@ -1382,16 +1417,13 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <div class="lan-device ld2"><span class="ld-status"></span><div><b>团支书</b><small>团日活动</small></div><em>在线</em></div>
       <div class="lan-device ld3"><span class="ld-status"></span><div><b>学委</b><small>学习考勤</small></div><em>在线</em></div>
     </div>
-    <svg class="lan-lines" viewBox="0 0 1000 320" fill="none" preserveAspectRatio="none" aria-hidden="true">
-      <path id="lan-p1" d="M270 54 C 470 54 500 160 730 160"/>
-      <path id="lan-p2" d="M270 160 C 470 160 500 160 730 160"/>
-      <path id="lan-p3" d="M270 266 C 470 266 500 160 730 160"/>
-      <g class="lan-packets">
-        <circle r="4"><animateMotion dur="3s" repeatCount="indefinite"><mpath href="#lan-p1"/></animateMotion></circle>
-        <circle r="4"><animateMotion dur="3.4s" begin="1.1s" repeatCount="indefinite"><mpath href="#lan-p2"/></animateMotion></circle>
-        <circle r="4"><animateMotion dur="3.2s" begin=".5s" repeatCount="indefinite"><mpath href="#lan-p3"/></animateMotion></circle>
-      </g>
-    </svg>
+    <div class="lan-wires" aria-hidden="true">
+      <span class="lan-drop d1"><i></i></span>
+      <span class="lan-drop d2"><i></i></span>
+      <span class="lan-drop d3"><i></i></span>
+      <span class="lan-bus"></span>
+      <span class="lan-hub-line"><i></i></span>
+    </div>
     <div class="lan-hub">
       <span class="lan-hub__eyebrow">同一个班 · 本机数据</span>
       <b>班级工作区</b>
