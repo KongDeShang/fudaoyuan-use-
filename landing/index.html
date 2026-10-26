@@ -1510,6 +1510,23 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .team-footer{flex-direction:column;align-items:flex-start;gap:12px;padding-top:14px}
   .tf-offline{padding-left:0;border-left:0}
 }
+
+/* 结尾说明：紧凑的两行脚注，不做卡片 */
+.team-meta{max-width:780px;margin:18px auto 0;text-align:center}
+.team-meta::before{content:"";display:block;width:36px;height:1px;margin:0 auto 12px;background:linear-gradient(90deg,transparent,rgba(22,119,255,.45),transparent)}
+.tm-structure{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.tm-structure span{font-size:11px;color:var(--ink3);white-space:nowrap}
+.tm-structure b{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;font-weight:800;color:var(--brand-text);margin-right:3px}
+.tm-structure i{font-style:normal;font-size:10px;color:#b7c6d8}
+.tm-offline{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:10px;color:var(--ink3)}
+.tm-label{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8.5px;letter-spacing:.08em;color:#8798b0}
+.tm-offline code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9.5px;color:var(--brand-text);background:rgba(22,119,255,.06);border:1px solid rgba(22,119,255,.1);border-radius:4px;padding:1px 4px}
+.tm-offline em{font-style:normal;color:#9aabc0;font-size:9.5px}
+@media(max-width:600px){
+  .team-meta{margin-top:14px}
+  .tm-structure{gap:7px}.tm-structure span{font-size:10.5px}
+  .tm-offline{font-size:9.5px}
+}
 </style>
 </head>
 <body>
@@ -1855,19 +1872,9 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       </main>
     </div>
   </div>
-  <div class="team-footer reveal">
-    <div class="tf-guide">
-      <span class="tf-label">界面结构</span>
-      <div class="tf-route">
-        <span><b>左</b>各自的电脑</span><i>→</i>
-        <span><b>中</b>只同步改动</span><i>→</i>
-        <span><b>右</b>班长汇总后的班级数据</span>
-      </div>
-    </div>
-    <div class="tf-offline">
-      <span class="tf-icon" aria-hidden="true">⇄</span>
-      <div><span class="tf-label">不在一起时</span><b><code>.ewclass</code> 增量交接包</b><small>导入前预览 · 逐项合并 · 可整批撤销</small></div>
-    </div>
+  <div class="team-meta reveal">
+    <div class="tm-structure"><span><b>左</b>各自的电脑</span><i>·</i><span><b>中</b>只同步改动</span><i>·</i><span><b>右</b>班长汇总后的班级数据</span></div>
+    <div class="tm-offline"><span class="tm-label">不在一起时</span><code>.ewclass</code><span>增量交接包</span><em>预览 · 合并 · 可撤销</em></div>
   </div>
 </div></section>
 
