@@ -205,24 +205,24 @@ describe('出勤维', () => {
 
   it('本月缺勤条数分档：1–2→2、3–4→3、5–7→4、≥8→5', () => {
     // ctx 里 consecutiveAbsent 归零，单独看分档表这一层
-    expect(dimOf(radarWith(absent(0), { consecutiveAbsent: 0, monthAbsent: 0 }), 'attendance').score).toBe(1)
-    expect(dimOf(radarWith(absent(1), { consecutiveAbsent: 0, monthAbsent: 1 }), 'attendance').score).toBe(2)
-    expect(dimOf(radarWith(absent(2), { consecutiveAbsent: 0, monthAbsent: 2 }), 'attendance').score).toBe(2)
-    expect(dimOf(radarWith(absent(3), { consecutiveAbsent: 0, monthAbsent: 3 }), 'attendance').score).toBe(3)
-    expect(dimOf(radarWith(absent(4), { consecutiveAbsent: 0, monthAbsent: 4 }), 'attendance').score).toBe(3)
-    expect(dimOf(radarWith(absent(5), { consecutiveAbsent: 0, monthAbsent: 5 }), 'attendance').score).toBe(4)
-    expect(dimOf(radarWith(absent(8), { consecutiveAbsent: 0, monthAbsent: 8 }), 'attendance').score).toBe(5)
+    expect(dimOf(radarWith(absent(0), { consecutiveAbsent: 0, monthAbsentDays: 0 }), 'attendance').score).toBe(1)
+    expect(dimOf(radarWith(absent(1), { consecutiveAbsent: 0, monthAbsentDays: 1 }), 'attendance').score).toBe(2)
+    expect(dimOf(radarWith(absent(2), { consecutiveAbsent: 0, monthAbsentDays: 2 }), 'attendance').score).toBe(2)
+    expect(dimOf(radarWith(absent(3), { consecutiveAbsent: 0, monthAbsentDays: 3 }), 'attendance').score).toBe(3)
+    expect(dimOf(radarWith(absent(4), { consecutiveAbsent: 0, monthAbsentDays: 4 }), 'attendance').score).toBe(3)
+    expect(dimOf(radarWith(absent(5), { consecutiveAbsent: 0, monthAbsentDays: 5 }), 'attendance').score).toBe(4)
+    expect(dimOf(radarWith(absent(8), { consecutiveAbsent: 0, monthAbsentDays: 8 }), 'attendance').score).toBe(5)
   })
 
   it('连续缺勤达到阈值（默认 3）加一级，并且说明里写出来', () => {
-    const d = dimOf(radarWith(absent(3), { consecutiveAbsent: 3, monthAbsent: 3 }), 'attendance')
+    const d = dimOf(radarWith(absent(3), { consecutiveAbsent: 3, monthAbsentDays: 3 }), 'attendance')
     expect(d.score).toBe(4)
     expect(d.reason).toContain('连续缺勤 3')
   })
 
   it('阈值可配置，与 P2 的 attendance-absent 读同一个设置项', () => {
     const d = dimOf(
-      radarWith(absent(3), { consecutiveAbsent: 3, monthAbsent: 3 }, { alertRules: { absentThreshold: 5 } }),
+      radarWith(absent(3), { consecutiveAbsent: 3, monthAbsentDays: 3 }, { alertRules: { absentThreshold: 5 } }),
       'attendance'
     )
     expect(d.score).toBe(3) // 3 < 5，不升级
@@ -230,9 +230,9 @@ describe('出勤维', () => {
 
   it('⚠️ 缺勤条数取 ctx 的，不自己再数一遍（否则本页与预警面板会数岔）', () => {
     // 库里只放 1 条，ctx 说本月 8 条：以 ctx 为准
-    const d = dimOf(radarWith(absent(1), { consecutiveAbsent: 0, monthAbsent: 8 }), 'attendance')
+    const d = dimOf(radarWith(absent(1), { consecutiveAbsent: 0, monthAbsentDays: 8 }), 'attendance')
     expect(d.score).toBe(5)
-    expect(d.reason).toContain('本月缺勤 8 次')
+    expect(d.reason).toContain('本月缺勤 8 天')
   })
 
   it('没有 ctx 时退回本地数，用的是同一对语义函数（type/status、startDate/date 都认）', () => {
@@ -243,13 +243,13 @@ describe('出勤维', () => {
     ]
     const d = dimOf(buildRiskRadar(student(), storeOf({ students: [student()], attendance: legacy }), {}), 'attendance')
     expect(d.known).toBe(true)
-    expect(d.reason).toContain('本月缺勤 3 次')
+    expect(d.reason).toContain('本月缺勤 3 天')
   })
 
   it('上个月的缺勤不算进本月', () => {
     const old = [{ id: 'o1', studentId: 'x1', type: '缺勤', startDate: '2020-01-05' }]
     const d = dimOf(buildRiskRadar(student(), storeOf({ students: [student()], attendance: old }), {}), 'attendance')
-    expect(d.reason).toContain('本月缺勤 0 次')
+    expect(d.reason).toContain('本月缺勤 0 天')
     expect(d.score).toBe(1)
   })
 })
@@ -515,7 +515,7 @@ describe('⚠️ 与 P2 预警规则同源', () => {
     const d = dimOf(r, 'attendance')
     expect(ctx.consecutiveAbsent).toBe(3)
     expect(d.reason).toContain(`连续缺勤 ${ctx.consecutiveAbsent}`)
-    expect(d.reason).toContain(`本月缺勤 ${ctx.monthAbsent}`)
+    expect(d.reason).toContain(`本月缺勤 ${ctx.monthAbsentDays}`)
   })
 
   it('buildRiskContextIndex 与直接 buildContext 得出同一批值', () => {
@@ -524,6 +524,7 @@ describe('⚠️ 与 P2 预警规则同源', () => {
     for (const ctx of buildContext(store)) {
       const mine = index.get(ctx.id)
       expect(mine.monthAbsent).toBe(ctx.monthAbsent)
+      expect(mine.monthAbsentDays).toBe(ctx.monthAbsentDays)
       expect(mine.consecutiveAbsent).toBe(ctx.consecutiveAbsent)
       expect(mine.monthAttendanceRate).toBe(ctx.monthAttendanceRate)
     }
@@ -535,7 +536,7 @@ describe('⚠️ 与 P2 预警规则同源', () => {
     const cards = buildProfileMetrics(ding, store, { profile, ctx })
     const att = cards.find(c => c.key === 'attendance')
     expect(att.value).toBe(String(ctx.monthAttendanceRate))
-    expect(att.note).toContain(`本月缺勤 ${ctx.monthAbsent} 次`)
+    expect(att.note).toContain(`本月缺勤 ${ctx.monthAbsentDays} 天`)
   })
 
   it('集合缺失时不抛错，退回"没有依据"而不是崩掉整页', () => {

@@ -33,7 +33,7 @@
  */
 
 import { toDateStr } from './dates'
-import { attStartDate, isAbsent } from './attendanceFields'
+import { absentDaysInMonth } from './attendanceFields'
 import { computeScoreStats } from './scoreStats'
 import { buildCreditResolvers } from './creditResolver'
 import { collectByStudent } from './studentProfile'
@@ -47,7 +47,7 @@ import { buildContext } from './alertRules'
 
 export const RISK_DIMENSIONS = [
   { key: 'academic', label: '学业风险', hint: '不及格门数为主，绩点过低加权' },
-  { key: 'attendance', label: '出勤风险', hint: '本月缺勤条数，连续缺勤加权' },
+  { key: 'attendance', label: '出勤风险', hint: '本月缺勤天数，连续缺勤加权' },
   { key: 'psych', label: '心理风险', hint: '心理摸排等级与心理关注记录' },
   { key: 'discipline', label: '纪律风险', hint: '生效中的处分级别' },
   { key: 'finance', label: '经济风险', hint: '困难认定等级（A等=特别困难）' }
@@ -72,12 +72,11 @@ export const FAIL_BANDS = [
 ]
 
 /**
- * 出勤：**本月**缺勤条数 → 分。
+ * 出勤：**本月**缺勤天数 → 分。
  *
- * 数的是"记录条数"，不是"天数" —— 跨天的请假/缺勤是一条记录带
- * startDate~endDate 区间。这一点与 `buildContext` 的 monthAbsent 口径一致
- * （那里的注释也承认"条数≠天数"是个待裁决的老问题）；这里不另立一套，
- * 免得同一个学生在本页和预警面板里数出两个数。
+ * 数的是"天数"，不是"记录条数" —— 跨天的请假/缺勤是一条记录带
+ * startDate~endDate 区间。与 `buildContext` 的 monthAbsentDays 口径一致，
+ * 不另立一套，免得同一个学生在本页和预警面板里数出两个数。
  */
 export const ABSENT_BANDS = [
   { min: 8, score: 5 },
@@ -264,16 +263,14 @@ function attendanceDim (store, student, ctx) {
   const records = collectByStudent(store.attendance, student)
   if (!records.length) return dim('attendance', 1, false, '没有考勤记录')
 
-  // 本月缺勤条数**优先取 ctx**：`buildContext` 已经为出勤率数过一遍
-  // （monthAbsent / monthAttendCount 就是为此导出的），那边数的和这里要的是
-  // 同一批记录。只有 ctx 拿不到时（集合缺失、被 try/catch 兜住）才在本文件里
-  // 数一遍，用的是同一对语义读取函数（isAbsent / attStartDate），口径不变。
-  const monthAbsent = Number.isFinite(ctx?.monthAbsent)
-    ? ctx.monthAbsent
-    : records.filter(r => isAbsent(r) && String(attStartDate(r)).startsWith(toDateStr().slice(0, 7))).length
+  // 本月缺勤天数**优先取 ctx**（buildContext 已展开区间），拿不到才在本地
+  // 用同一份 absentDaysInMonth 展开，口径不变。
+  const monthAbsent = Number.isFinite(ctx?.monthAbsentDays)
+    ? ctx.monthAbsentDays
+    : absentDaysInMonth(records, toDateStr().slice(0, 7))
 
   let score = bandScore(ABSENT_BANDS, monthAbsent)
-  const parts = [`本月缺勤 ${monthAbsent} 次`]
+  const parts = [`本月缺勤 ${monthAbsent} 天`]
 
   // 连续缺勤升级：阈值与 P2 的 attendance-absent 规则读同一个设置项。
   // 用 ctx 的值而不是自己重数 —— 那条规则的口径（按日期倒序数到第一条非缺勤）
@@ -649,7 +646,7 @@ export function buildProfileMetrics (student, store, opts = {}) {
   )
 
   const rate = Number(ctx.monthAttendanceRate)
-  const monthAbsent = Number(ctx.monthAbsent) || 0
+  const monthAbsent = Number(ctx.monthAbsentDays) || 0
 
   // 单位只在真有数的时候才挂上去。没数的时候值是 '—'，再接一个单位就成了
   // 「—— 分」「—— %」，看着像渲染坏了而不是"没数据"。
@@ -685,7 +682,7 @@ export function buildProfileMetrics (student, store, opts = {}) {
       // 出勤率这个口径的说明见 alertRules.buildContext：写入方只登记异常，
       // 所以它是"异常里非缺勤的占比"。这里沿用全应用统一的那个数、那个叫法 ——
       // 画像页自己换一套算法的话，它和预警面板会指着同一个学生说两个数。
-      note: `本月缺勤 ${monthAbsent} 次`,
+      note: `本月缺勤 ${monthAbsent} 天`,
       tone: toneOf('attendance')
     },
     {

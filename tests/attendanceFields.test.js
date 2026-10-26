@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { attCovers, attRecordsOf, attStartDate, attEndDate } from '../src/renderer/src/utils/attendanceFields.js'
+import {
+  absentDaysInMonth, attCovers, attRecordsOf, attStartDate, attEndDate
+} from '../src/renderer/src/utils/attendanceFields.js'
 
 /**
  * 考勤区间判定（评审 2.3）。
@@ -81,5 +83,27 @@ describe('attRecordsOf：渲染路径上的预筛', () => {
     const byHand = all.filter(a => a.studentId === 's1' && attCovers(a, '2026-03-02', 1))
     const viaHelpers = attRecordsOf(all, 's1').filter(a => attCovers(a, '2026-03-02', 1))
     expect(viaHelpers.map(a => a.id)).toEqual(byHand.map(a => a.id))
+  })
+})
+
+describe('absentDaysInMonth：按天不按条', () => {
+  it('跨天缺勤按天数去重，只数当月日期', () => {
+    const records = [
+      { id: 'a1', type: '缺勤', startDate: '2026-03-02', endDate: '2026-03-05' },
+      { id: 'a2', type: '缺勤', startDate: '2026-03-04', endDate: '2026-03-04' }, // 与 a1 重叠
+      { id: 'a3', type: '缺勤', startDate: '2026-02-28', endDate: '2026-03-01' }, // 跨月，只算 3 月 1 日
+      { id: 'a4', type: '请假', startDate: '2026-03-06', endDate: '2026-03-10' }  // 请假不算缺勤
+    ]
+    // 3/1、3/2、3/3、3/4、3/5 = 5 天
+    expect(absentDaysInMonth(records, '2026-03')).toBe(5)
+    expect(absentDaysInMonth(records, '2026-02')).toBe(1)
+  })
+
+  it('旧 schema（status/date）与脏数据都不抛', () => {
+    expect(absentDaysInMonth([
+      { id: 'x', status: '缺勤', date: '2026-03-01' }
+    ], '2026-03')).toBe(1)
+    expect(absentDaysInMonth([{ id: 'y', type: '缺勤', startDate: 'not-a-date' }], '2026-03')).toBe(0)
+    expect(absentDaysInMonth(null, '2026-03')).toBe(0)
   })
 })

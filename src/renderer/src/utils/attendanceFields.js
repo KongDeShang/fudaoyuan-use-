@@ -135,3 +135,40 @@ export function attReason(r) {
 export function isAbsent(r) {
   return attType(r) === '缺勤'
 }
+
+/**
+ * 本月缺勤**天数**（跨天请假/缺勤是一条记录带 startDate~endDate 区间，
+ * 展开成逐日集合后去重；只数落在指定月份里的日期）。
+ *
+ * 这是「按天不按条」的唯一实现：风险雷达与预警上下文都用它，别再各自
+ * 用 `filter(isAbsent).length` 数记录条数 —— 那会把跨 5 天的请假算成 1 次。
+ *
+ * @param {Array<any>} records
+ * @param {string} monthPrefix 'YYYY-MM'
+ * @returns {number}
+ */
+export function absentDaysInMonth(records, monthPrefix) {
+  const prefix = String(monthPrefix || '')
+  if (!/^\d{4}-\d{2}$/.test(prefix)) return 0
+  const days = new Set()
+  for (const r of Array.isArray(records) ? records : []) {
+    if (!isAbsent(r)) continue
+    const startStr = String(attStartDate(r) || '').slice(0, 10)
+    const endStr = String(attEndDate(r) || startStr).slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startStr)) continue
+    const start = new Date(`${startStr}T00:00:00Z`)
+    let end = new Date(`${/^\d{4}-\d{2}-\d{2}$/.test(endStr) ? endStr : startStr}T00:00:00Z`)
+    if (Number.isNaN(start.getTime())) continue
+    if (Number.isNaN(end.getTime()) || end < start) end = new Date(start)
+    // 一条异常记录不可能合法地跨好几年；封顶防止脏数据把循环拖爆。
+    const cursor = new Date(start)
+    let steps = 0
+    while (cursor <= end && steps < 400) {
+      const key = cursor.toISOString().slice(0, 10)
+      if (key.slice(0, 7) === prefix) days.add(key)
+      cursor.setUTCDate(cursor.getUTCDate() + 1)
+      steps += 1
+    }
+  }
+  return days.size
+}

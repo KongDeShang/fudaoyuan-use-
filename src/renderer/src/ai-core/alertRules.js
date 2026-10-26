@@ -14,7 +14,7 @@
  */
 
 import { toDateStr } from '../utils/dates'
-import { attStartDate, isAbsent } from '../utils/attendanceFields'
+import { absentDaysInMonth, attStartDate, isAbsent } from '../utils/attendanceFields'
 import { computeScoreStats } from '../utils/scoreStats'
 import { buildCreditResolvers } from '../utils/creditResolver'
 
@@ -187,7 +187,7 @@ export const DEFAULT_RULES = [
     // ⚠️ 已下线（J3）：现行的考勤只记录**异常**（请假/缺勤/迟到），从不写"到校"，
     // 所以 monthAttendanceRate 的分母是"异常记录条数"而不是"应出勤" —— 它不是出勤率。
     // 这会批量误报：一条缺勤 = 出勤率 0%（用户实测 240 人名单 → 240 条"出勤率偏低"）。
-    // 规则与上下文字段都保留（画像页等处仍在用 monthAbsent），但不再产生预警；
+    // 规则与上下文字段都保留（画像页用 monthAbsentDays 按天分档），但不再产生预警；
     // 若将来开始记录"到校"，把口径修正后再启用。
     enabled: false,
     threshold: 80,
@@ -453,9 +453,11 @@ export function buildContext(store, now = Date.now()) {
     // 已单独记录待裁决 —— 这里刻意不做任何"顺手修正"，避免把口径改掉。
     const monthAttend = studentAttendance.filter(a => attStartDate(a).startsWith(thisMonth))
     const monthAbsent = monthAttend.filter(isAbsent).length
-    // 本月考勤**条数**（分母）。`monthAbsent` 与它一起导出：画像页的风险雷达要
-    // 按"本月缺勤几条"分档，而它必须和这里的 monthAttendanceRate 数的是同一批
-    // 记录 —— 让调用方自己再 filter 一遍，就多出一份会漂的拷贝。
+    // 「按天不按条」：跨天请假/缺勤展开成逐日集合，只数本月天数（风险雷达分档用）。
+    const monthAbsentDays = absentDaysInMonth(monthAttend, thisMonth)
+    // 本月考勤**条数**（分母）。`monthAbsent` 保留给出勤率的条数口径；
+    // `monthAbsentDays`（见上）是画像页按天分档用的那个数，两者分别导出，
+    // 避免"天数/条数"混在一个字段里。
     const monthAttendCount = monthAttend.length
     const monthAttendanceRate = monthAttendCount > 0
       ? Math.round((1 - monthAbsent / monthAttendCount) * 100)
@@ -533,6 +535,7 @@ export function buildContext(store, now = Date.now()) {
       consecutiveAbsent,
       monthAttendanceRate,
       monthAbsent,
+      monthAbsentDays,
       monthAttendCount,
       hasActiveDiscipline,
       hasUnresolvedSafety,
