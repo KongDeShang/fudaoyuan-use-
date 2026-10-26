@@ -1754,6 +1754,12 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 .mo-tier{color:var(--ink3)}.mo-top b{color:var(--ink)}.mo-badge{color:var(--brand-text);background:rgba(22,119,255,.08)}
 .mo-spec{color:var(--ink3)}.mo-use{color:var(--ink2)}.mo-meter{background:rgba(22,119,255,.08)}.mo-foot{color:var(--ink3)}
 .ai-model-note{color:var(--ink3);text-align:center;margin-left:0}
+
+/* 模型选择从能力面板中剥离，成为独立区块 */
+.ai-models{max-width:1040px;margin:20px auto 0;padding:0;border-top:0;background:none}
+.ai-models__head{padding:0 4px;margin-bottom:10px}
+.model-option{background:rgba(255,255,255,.68);border-color:rgba(22,119,255,.12)}
+.ai-model-note{text-align:center;margin:10px 4px 0}
 </style>
 </head>
 <body>
@@ -2135,6 +2141,7 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       </div>
     </div>
     <div class="ai-chips"><span>本机离线可用</span><span>来源可追溯</span><span>改数据先确认</span><span>整批可撤销</span></div>
+  </div>
 
   <div class="ai-models reveal">
     <div class="ai-models__head"><b>选一个适合这台电脑的模型</b><small>按需下载 · 装好后完全离线</small></div>
@@ -2155,7 +2162,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       </div>
     </div>
     <p class="ai-model-note">模型按需下载，装好后完全离线；内存越大、档位越高，回答质量越好。</p>
-  </div>
   </div>
 </div></section>
 
