@@ -1,12 +1,8 @@
-# 两件真错的守门：lint 与单测。
-#
-# 仓库已有远端（KongDeShang/fudaoyuan-use-.），这份工作流就是
-# 「lint 全绿 + 测试全绿」这条纪律的机器版；本地对应的入口是 `npm run verify`
-# （lint + test:run + build），两者的判据一致，不会出现"本地绿、CI 红"。
-#
-# 自托管 runner 跑全部 job（GitHub Actions 计费不可用时，本机承担 CI）：
-# verify 用 bash shell（Git for Windows），windows-e2e / windows-package 用默认 pwsh。
-name: CI
+﻿# 涓や欢鐪熼敊鐨勫畧闂細lint 涓庡崟娴嬨€?#
+# 浠撳簱宸叉湁杩滅锛圞ongDeShang/fudaoyuan-use-.锛夛紝杩欎唤宸ヤ綔娴佸氨鏄?# 銆宭int 鍏ㄧ豢 + 娴嬭瘯鍏ㄧ豢銆嶈繖鏉＄邯寰嬬殑鏈哄櫒鐗堬紱鏈湴瀵瑰簲鐨勫叆鍙ｆ槸 `npm run verify`
+# 锛坙int + test:run + build锛夛紝涓よ€呯殑鍒ゆ嵁涓€鑷达紝涓嶄細鍑虹幇"鏈湴缁裤€丆I 绾?銆?#
+# 鑷墭绠?runner 璺戝叏閮?job锛圙itHub Actions 璁¤垂涓嶅彲鐢ㄦ椂锛屾湰鏈烘壙鎷?CI锛夛細
+# verify 鐢?bash shell锛圙it for Windows锛夛紝windows-e2e / windows-package 鐢ㄩ粯璁?pwsh銆?name: CI
 
 on:
   push:
@@ -23,28 +19,22 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
 
-      # 授权私钥绝不能进仓库：scripts/license-keys/private.pem 曾经被提交过
-      # （commit 44b72de），而用它能签出任意档位的激活码（已实测）。
-      # 这条是事后的闸门 —— .gitignore 只拦得住"还没被跟踪"的文件，
-      # 拦不住 `git add -f`，也拦不住别人在自己的分支上提交。
-      # 放在最前面：这一步几乎不耗时，失败得越早越好。
-      #
-      # 必须排除 .github：下面这条命令的文本本身就含那个关键字，不排除的话
-      # 它会匹配到自己所在的这个文件，于是**永远失败**。（写成正则绕开同样可行，
-      # 但那要读者自己去推"为什么这里不能直写"——排除目录是看得懂的做法。）
-      - name: 禁止私钥入库
+      # 鎺堟潈绉侀挜缁濅笉鑳借繘浠撳簱锛歴cripts/license-keys/private.pem 鏇剧粡琚彁浜よ繃
+      # 锛坈ommit 44b72de锛夛紝鑰岀敤瀹冭兘绛惧嚭浠绘剰妗ｄ綅鐨勬縺娲荤爜锛堝凡瀹炴祴锛夈€?      # 杩欐潯鏄簨鍚庣殑闂搁棬 鈥斺€?.gitignore 鍙嫤寰椾綇"杩樻病琚窡韪?鐨勬枃浠讹紝
+      # 鎷︿笉浣?`git add -f`锛屼篃鎷︿笉浣忓埆浜哄湪鑷繁鐨勫垎鏀笂鎻愪氦銆?      # 鏀惧湪鏈€鍓嶉潰锛氳繖涓€姝ュ嚑涔庝笉鑰楁椂锛屽け璐ュ緱瓒婃棭瓒婂ソ銆?      #
+      # 蹇呴』鎺掗櫎 .github锛氫笅闈㈣繖鏉″懡浠ょ殑鏂囨湰鏈韩灏卞惈閭ｄ釜鍏抽敭瀛楋紝涓嶆帓闄ょ殑璇?      # 瀹冧細鍖归厤鍒拌嚜宸辨墍鍦ㄧ殑杩欎釜鏂囦欢锛屼簬鏄?*姘歌繙澶辫触**銆傦紙鍐欐垚姝ｅ垯缁曞紑鍚屾牱鍙锛?      # 浣嗛偅瑕佽鑰呰嚜宸卞幓鎺?涓轰粈涔堣繖閲屼笉鑳界洿鍐?鈥斺€旀帓闄ょ洰褰曟槸鐪嬪緱鎳傜殑鍋氭硶銆傦級
+      - name: 绂佹绉侀挜鍏ュ簱
         run: |
           if git grep -n "BEGIN PRIVATE KEY" -- . ':!.github'; then
-            echo "::error::仓库里出现了私钥。请从索引移除，并轮换密钥（离线验签无法吊销）。"
+            echo "::error::浠撳簱閲屽嚭鐜颁簡绉侀挜銆傝浠庣储寮曠Щ闄わ紝骞惰疆鎹㈠瘑閽ワ紙绂荤嚎楠岀鏃犳硶鍚婇攢锛夈€?
             exit 1
           fi
-          echo "✓ 未发现入库的私钥"
+          echo "鉁?鏈彂鐜板叆搴撶殑绉侀挜"
 
-      # 自托管 runner 使用机器上的 Node（.nvmrc 与系统版本一致），不再下载 Node 工具链。
-      # electron 的二进制有一百多兆，而这里的测试全部跑在 node 环境里、
-      # 一条都不需要真的启动 Electron。跳过下载，CI 从几分钟变几十秒。
-      - name: 安装依赖
+      # 鑷墭绠?runner 浣跨敤鏈哄櫒涓婄殑 Node锛?nvmrc 涓庣郴缁熺増鏈竴鑷达級锛屼笉鍐嶄笅杞?Node 宸ュ叿閾俱€?      # electron 鐨勪簩杩涘埗鏈変竴鐧惧鍏嗭紝鑰岃繖閲岀殑娴嬭瘯鍏ㄩ儴璺戝湪 node 鐜閲屻€?      # 涓€鏉￠兘涓嶉渶瑕佺湡鐨勫惎鍔?Electron銆傝烦杩囦笅杞斤紝CI 浠庡嚑鍒嗛挓鍙樺嚑鍗佺銆?      - name: 瀹夎渚濊禆
         run: npm ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
@@ -55,39 +45,33 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
-      - name: Strict 类型棘轮
+      - name: Strict 绫诲瀷妫樿疆
         run: npm run typecheck:strict
 
-      - name: 文档一致性
-        run: npm run check:docs
+      - name: 鏂囨。涓€鑷存€?        run: npm run check:docs
 
-      - name: 单元测试 + 覆盖率
-        run: npm run test:coverage
+      - name: 鍗曞厓娴嬭瘯 + 瑕嗙洊鐜?        run: npm run test:coverage
 
-      - name: 覆盖率棘轮
-        run: npm run coverage:ratchet
+      - name: 瑕嗙洊鐜囨杞?        run: npm run coverage:ratchet
 
-      - name: 构建（确认产物能出来）
-        run: npm run build
+      - name: 鏋勫缓锛堢‘璁や骇鐗╄兘鍑烘潵锛?        run: npm run build
 
   windows-e2e:
-    # T2-A3：PR 跑核心 4 条；tag/手动触发跑全量 15 条（含 O1/E3/E4/O5/导入类型/导入入口/AI 表面）。
-    # unit/static/component/build 仍只在 ubuntu 跑，避免重复烧分钟数。
-    runs-on: self-hosted
+    # T2-A3锛歅R 璺戞牳蹇?4 鏉★紱tag/鎵嬪姩瑙﹀彂璺戝叏閲?15 鏉★紙鍚?O1/E3/E4/O5/瀵煎叆绫诲瀷/瀵煎叆鍏ュ彛/AI 琛ㄩ潰锛夈€?    # unit/static/component/build 浠嶅彧鍦?ubuntu 璺戯紝閬垮厤閲嶅鐑у垎閽熸暟銆?    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
+        with:
+          ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
 
-      # 这里**不能**跳过 Electron 二进制：Playwright 要真的启动 Electron。
-      - name: 安装依赖
+      # 杩欓噷**涓嶈兘**璺宠繃 Electron 浜岃繘鍒讹細Playwright 瑕佺湡鐨勫惎鍔?Electron銆?      - name: 瀹夎渚濊禆
         run: npm ci
 
-      - name: 安装 Playwright Chromium
+      - name: 瀹夎 Playwright Chromium
         run: npx playwright install chromium
 
-      - name: 构建渲染层
-        run: npm run build
+      - name: 鏋勫缓娓叉煋灞?        run: npm run build
 
-      - name: E2E（PR 核心 4 条）
+      - name: E2E锛圥R 鏍稿績 4 鏉★級
         if: github.event_name == 'pull_request'
         run: >
           npx playwright test
@@ -100,7 +84,7 @@ jobs:
           TEMP: 'D:\temp'
           TMP: 'D:\temp'
 
-      - name: E2E（release 全量 18 条）
+      - name: E2E锛坮elease 鍏ㄩ噺 18 鏉★級
         if: github.event_name != 'pull_request'
         run: npm run test:e2e
         env:
@@ -109,20 +93,20 @@ jobs:
           TMP: 'D:\temp'
 
   windows-package:
-    # T2-A3 包冒烟：只在 tag / 手动触发时跑，PR 不烧 NSIS 时间。
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    # T2-A3 鍖呭啋鐑燂細鍙湪 tag / 鎵嬪姩瑙﹀彂鏃惰窇锛孭R 涓嶇儳 NSIS 鏃堕棿銆?    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
+        with:
+          ssh-key: ${{ secrets.RUNNER_SSH_KEY }}
 
-      - name: 安装依赖
+      - name: 瀹夎渚濊禆
         run: npm ci
 
-      - name: 打包 Windows 安装包并校验产物
+      - name: 鎵撳寘 Windows 瀹夎鍖呭苟鏍￠獙浜х墿
         run: npm run electron:build:win
 
-      - name: 上传安装包
-        uses: actions/upload-artifact@v7
+      - name: 涓婁紶瀹夎鍖?        uses: actions/upload-artifact@v7
         with:
           name: edu-workbench-windows
           path: release/*.exe
