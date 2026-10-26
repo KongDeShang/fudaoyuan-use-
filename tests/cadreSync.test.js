@@ -14,6 +14,11 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
           { operationId: 'op-2', collection: 'students', recordId: 's1', action: 'update', status: 'pending', sequence: 2, revision: 2, enqueuedAt: 't2' },
           { operationId: 'op-3', collection: 'students', recordId: 's2', action: 'delete', status: 'pending', sequence: 3, revision: 3, enqueuedAt: 't3' },
           { operationId: 'op-4', collection: 'students', recordId: 's1', action: 'update', status: 'synced', sequence: 4, revision: 3, enqueuedAt: 't4' }
+        ],
+        changeLog: () => [
+          { operationId: 'op-1', actor: '张三（班长）', role: 'cadre' },
+          { operationId: 'op-2', actor: '张三（班长）', role: 'cadre' },
+          { operationId: 'op-3', actor: '张三（班长）', role: 'cadre' }
         ]
       }
     }
@@ -23,6 +28,8 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
     expect(wires[1]).toMatchObject({ operationId: 'op-2', action: 'update', record: { name: '张三' } })
     expect(wires[2]).toMatchObject({ operationId: 'op-3', action: 'delete' })
     expect(wires[2].record).toBeUndefined()
+    expect(wires[0].actor).toBe('张三（班长）')
+    expect(wires[0].role).toBe('cadre')
   })
 
   it('toIncomingMutations：保留 operationId，动作映射正确', () => {
@@ -35,6 +42,13 @@ describe('班内同步渲染层纯逻辑（ADR-011）', () => {
     expect(mutations[1]).toMatchObject({ type: 'update', patch: { name: '张三丰' } })
     expect(mutations[2]).toMatchObject({ type: 'delete', id: 's2' })
     expect(mutations[0].originDeviceId).toBe('dev-b')
+  })
+
+  it('toIncomingMutations：把来源操作人一起带进结构化留痕', () => {
+    const mutations = toIncomingMutations([
+      { operationId: 'op-1', collection: 'students', recordId: 's1', action: 'update', record: { id: 's1', name: '张三丰' }, actor: '李四（班委）', role: 'cadre' }
+    ], 'dev-b')
+    expect(mutations[0]).toMatchObject({ originDeviceId: 'dev-b', originActor: '李四（班委）', originRole: 'cadre' })
   })
 
   it('detectLocalConflicts：字段级检测，各改各的不误判，同字段/删除才算冲突', () => {

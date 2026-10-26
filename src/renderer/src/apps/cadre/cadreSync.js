@@ -31,6 +31,17 @@ export function buildWireOperations(store, deviceId) {
   const outbox = store && store.mutations && typeof store.mutations.outbox === 'function'
     ? store.mutations.outbox()
     : []
+  // 来源操作人：outbox 不存 actor，change-log 才存。按 operationId 对齐，
+  // 让另一端能结构化标记「这条是谁写的」，而不只标设备。
+  const changeLog = store && store.mutations && typeof store.mutations.changeLog === 'function'
+    ? store.mutations.changeLog()
+    : []
+  const actorByOp = new Map()
+  for (const change of changeLog) {
+    if (change && change.operationId) {
+      actorByOp.set(String(change.operationId), { actor: String(change.actor || ''), role: String(change.role || '') })
+    }
+  }
   return outbox
     .filter((/** @type {any} */ item) => item && item.status === 'pending' && Number(item.sequence) > 0)
     .map((/** @type {any} */ item) => {
@@ -41,6 +52,8 @@ export function buildWireOperations(store, deviceId) {
       return {
         operationId: String(item.operationId),
         deviceId,
+        actor: (actorByOp.get(String(item.operationId)) || {}).actor || '',
+        role: (actorByOp.get(String(item.operationId)) || {}).role || '',
         sequence: Number(item.sequence) || 0,
         collection: String(item.collection),
         recordId: String(item.recordId),
@@ -69,6 +82,8 @@ export function toIncomingMutations(operations, sourceDeviceId) {
     record: (op && op.action === 'create') ? op.record : undefined,
     patch: (op && op.action === 'update') ? op.record : undefined,
     originDeviceId: sourceDeviceId,
+    originActor: String(op && op.actor || ''),
+    originRole: String(op && op.role || ''),
     reason: `同步自设备 ${sourceDeviceId || '未知'}`
   }))
 }
