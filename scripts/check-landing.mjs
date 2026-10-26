@@ -40,7 +40,8 @@ if (!releaseRepo || !String(releaseRepo).includes('/')) {
   fail('product-editions.json 缺少 counselor.releaseRepo')
   process.exit(1)
 }
-const releasePage = `https://github.com/${String(releaseRepo).replace(/^https?:\/\/github\.com\//, '')}/releases/latest`
+const releaseRepoPath = String(releaseRepo).replace(/^https?:\/\/github\.com\//, '')
+const unifiedDownloadUrl = `https://github.com/${releaseRepoPath}/releases/latest/download/edu-workbench-unified-setup.exe`
 
 const html = read('landing/index.html')
 
@@ -60,18 +61,18 @@ if (!hasFooterVersion) {
   fail('页脚版权行缺版本号')
 }
 
-// 3. 所有外链下载按钮都指向同一个统一包 Release 页
+// 3. 所有外链下载按钮都指向统一包直链（首次安装选角色）
 const downloadLinks = [...html.matchAll(/href="(https:\/\/github\.com\/[^"]*releases\/latest[^"]*)"[^>]*aria-label="[^"]*下载[^"]*"/gi)]
   .map(m => m[1])
-const badLinks = downloadLinks.filter(href => !href.startsWith(releasePage))
+const badLinks = downloadLinks.filter(href => href !== unifiedDownloadUrl)
 if (!downloadLinks.length) {
   fail('没有找到任何带「下载」aria-label 的 Release 链接')
 } else if (badLinks.length) {
-  fail(`下载链接与统一包 Release 页不一致（期望 ${releasePage}）：${badLinks.join(', ')}`)
+  fail(`下载链接与统一包直链不一致（期望 ${unifiedDownloadUrl}）：${badLinks.join(', ')}`)
 }
 
 if (failed) {
   console.error(`[check-landing] ${failed} 项未通过`)
   process.exit(1)
 }
-console.log(`[check-landing] OK（${tag} / ${releasePage} / ${downloadLinks.length} 个下载入口）`)
+console.log(`[check-landing] OK（${tag} / ${unifiedDownloadUrl} / ${downloadLinks.length} 个下载入口）`)

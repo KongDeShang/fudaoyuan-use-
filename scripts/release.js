@@ -190,6 +190,15 @@ if (!exe.length) {
   const src = path.join(outDir, exe[0])
   const dst = path.join(outDir, STABLE)
   if (src !== dst) { fs.copyFileSync(src, dst); console.log(`已生成固定名副本 ${STABLE}（供网页"始终下载最新"）`) }
+  // A-3：统一包也出一份固定名副本，供落地页「下载统一安装包」直链。
+  // 统一包只做首次安装选角色，不参与自动更新，所以不写进 latest.yml。
+  const UNIFIED_STABLE = 'edu-workbench-unified-setup.exe'
+  const unifiedSrc = path.join(root, 'release-unified', `edu-workbench-${VERSION}-setup.exe`)
+  const unifiedDst = path.join(outDir, UNIFIED_STABLE)
+  if (fs.existsSync(unifiedSrc) && unifiedSrc !== unifiedDst) {
+    fs.copyFileSync(unifiedSrc, unifiedDst)
+    console.log(`已生成统一包固定名副本 ${UNIFIED_STABLE}（供落地页直链）`)
+  }
   console.log(`${OUT}/latest.yml 与 SHA256SUMS.txt 已生成`)
 }
 
@@ -300,7 +309,7 @@ const notes = [
   '```',
   `gh release create v${VERSION} --repo ${repo || '<owner>/<repo>'} --notes-file RELEASE_NOTES.md \\`,
   `  ${OUT}/edu-workbench-${VERSION}-setup.exe ${OUT}/latest.yml ${OUT}/edu-workbench-${VERSION}-setup.exe.blockmap \\`,
-  `  ${OUT}/edu-workbench-setup.exe ${OUT}/SHA256SUMS.txt`,
+  `  ${OUT}/edu-workbench-setup.exe ${OUT}/edu-workbench-unified-setup.exe ${OUT}/SHA256SUMS.txt`,
   '```',
   '',
   '- 缺最新版本的 latest.yml → 客户端查不到更新（状态变成 no-source）；',
@@ -319,7 +328,8 @@ const notes = [
   '```',
   '',
   '## 网页下载链接',
-  `- 推广页固定指向 \`releases/latest/download/edu-workbench-setup.exe\`（本脚本生成的那份固定名副本）—— 永远是最新版。`,
+  `- 推广页「下载统一安装包」固定指向 \`releases/latest/download/edu-workbench-unified-setup.exe\`（本脚本生成的统一包固定名副本）—— 永远是最新版。`,
+  `- 辅导员更新包固定名副本 \`edu-workbench-setup.exe\` 仍保留，供存量辅导员的下载入口使用。`,
   `- 自动更新仍走版本化安装包（\`latest.yml\` 指向），两者互不干扰。`
 ].join('\n')
 fs.writeFileSync(path.join(root, 'RELEASE_NOTES.md'), notes + '\n')
