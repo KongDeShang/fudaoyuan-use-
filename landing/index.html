@@ -886,6 +886,19 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
 
 .pt-solve{margin-top:6px!important;font-size:15px!important;color:var(--ink)!important;font-weight:700}
 @media(max-width:600px){.pt-solve{font-size:14px!important}}
+
+/* 痛点收束改成左侧诊断句，避免与产品标题重复 */
+.pain-turn{max-width:860px;margin:18px auto 0;padding:8px 0 6px 28px;text-align:left;border-left:2px solid rgba(22,119,255,.22);border-radius:0}
+.pain-turn::before{display:none}
+.pain-turn h3{font-size:clamp(24px,2.45vw,32px);line-height:1.38;letter-spacing:-.04em;margin-top:8px}
+.pain-turn h3 span{background:none;-webkit-text-fill-color:currentColor;color:var(--brand-text)}
+.pain-turn p{max-width:760px;font-size:13.5px}
+.pt-solve{margin-top:5px!important;font-size:14px!important}
+.pain-turn .pt-link{margin-top:10px}
+@media(max-width:600px){
+  .pain-turn{margin-top:12px;padding-left:18px}
+  .pain-turn h3{font-size:24px}
+}
 </style>
 </head>
 <body>
