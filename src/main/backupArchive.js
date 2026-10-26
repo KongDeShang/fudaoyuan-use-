@@ -20,6 +20,7 @@ const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')
 const { makeZip, readZip } = require('./zip')
+const { encryptBackupNode, decryptBackupNode } = require('./backupCrypto')
 const { isInsideDir } = require('./trust')
 
 const ARCHIVE_DIRS = [
@@ -68,7 +69,7 @@ function walkFiles(dir, base, out) {
  * 生成归档 Buffer。只读，不写盘，单测可直接调。
  * @returns {{buffer:Buffer, manifest:any, stats:{files:number,bytes:number}}}
  */
-function buildArchive({ userDataDir, payload, now = new Date() }) {
+function buildArchive({ userDataDir, payload, now = new Date(), password = '' }) {
   const files = []
   for (const dir of ARCHIVE_DIRS) walkFiles(path.join(userDataDir, dir), userDataDir, files)
   if (files.length > MAX_ARCHIVE_FILES) throw new Error(`附件/资料文件超过 ${MAX_ARCHIVE_FILES} 个，请分批导出`)
@@ -92,11 +93,16 @@ function buildArchive({ userDataDir, payload, now = new Date() }) {
     exportedAt: now.toISOString(),
     files: manifestFiles,
     totalBytes: total,
+    // F1：password 给定时，backup.json 是加密信封（AES-256-GCM），恢复时据此提示口令。
+    encrypted: password ? true : false,
     // 这些是应用运行时可重新生成/下载的内容，不进入换机包；
     // 业务数据、设置偏好、上传的原始文件都在 backup.json 或 ARCHIVE_DIRS 里。
     excluded: ['models', 'backups', 'attachments-trash', 'diagnostics', 'cache-runtime']
   }
-  entries.push({ name: DATA_NAME, data: JSON.stringify(payload, null, 2) })
+  const dataEntry = password
+    ? JSON.stringify(encryptBackupNode(payload, password), null, 2)
+    : JSON.stringify(payload, null, 2)
+  entries.push({ name: DATA_NAME, data: dataEntry })
   entries.push({ name: MANIFEST_NAME, data: JSON.stringify(manifest, null, 2) })
   return {
     buffer: makeZip(entries, { level: 6, now }),
@@ -114,7 +120,7 @@ function stagingPath(userDataDir, stagingId) {
 
 /**
  * 读取 ZIP 并把文件解到临时目录；不直接覆盖 userData。
- * @returns {{data:any, manifest:any, stagingId:string, stats:{files:number,bytes:number}, missing?:string[]}}
+ * @returns {{data:any, manifest:any, stagingId:string, stats:{files:number,bytes:number}, missing?:string[], encrypted?:boolean}}
  */
 function stageArchive({ buffer, userDataDir, stagingId = crypto.randomUUID() }) {
   const entries = readZip(buffer)
@@ -151,11 +157,14 @@ function stageArchive({ buffer, userDataDir, stagingId = crypto.randomUUID() }) 
     if (mEntry) {
       try { manifest = JSON.parse(mEntry.data.toString('utf8')) } catch (_) { manifest = null }
     }
-    const missing = (Array.isArray(data.attachments) ? data.attachments : [])
+    // F1：manifest.encrypted 时，data 是加密信封（渲染层用 WebCrypto 的 decryptBackup 解），
+    // 这里不做解密 —— 只如实标记，让调用方先问口令。
+    const encrypted = !!(manifest && manifest.encrypted)
+    const missing = (encrypted ? [] : (Array.isArray(data.attachments) ? data.attachments : []))
       .map(a => a && a.storedName)
       .filter(Boolean)
       .filter(rel => !present.has(rel))
-    return { data, manifest, stagingId, stats: { files, bytes }, missing }
+    return { data, manifest, stagingId, stats: { files, bytes }, missing, encrypted }
   } catch (error) {
     try { fs.rmSync(stage, { recursive: true, force: true }) } catch (_) {}
     throw error
@@ -250,7 +259,8 @@ function registerBackupArchiveIpc({ ipcMain, assertTrusted, userDataDir, dialog,
   ipcMain.handle(ch('exportArchive'), async (event, payload, options) => {
     assertTrusted(event, 'backup:exportArchive')
     try {
-      const { buffer, stats } = buildArchive({ userDataDir: userDataDir(), payload })
+      const password = (options && typeof options === 'object' && options.password) || ''
+      const { buffer, stats } = buildArchive({ userDataDir: userDataDir(), payload, password })
       const suggested = (options && options.filename) || `辅导员工作平台-完整备份-${new Date().toISOString().slice(0, 10)}.zip`
       const r = await dialog.showSaveDialog(getWindow(), {
         defaultPath: suggested,

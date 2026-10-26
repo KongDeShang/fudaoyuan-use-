@@ -1,4 +1,5 @@
 [
+  "src/main/backupCrypto.js",
   "src/main/backupFiles.js",
   "src/main/cadre/classPackageIpc.js",
   "src/main/classArchiveIpc.js",

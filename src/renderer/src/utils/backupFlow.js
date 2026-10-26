@@ -379,11 +379,23 @@ export async function exportArchiveFlow(store) {
     return { ok: false, error: '非 Electron 环境' }
   }
   const payload = buildBackupPayload(store)
+  // F1：完整备份默认加密（含学生隐私数据）。用户可选「不加密」。
+  let password = ''
+  try {
+    await ElMessageBox.confirm('完整备份包含学生隐私数据，建议加密并设置口令。', '加密完整备份', {
+      confirmButtonText: '加密备份',
+      cancelButtonText: '不加密',
+      type: 'warning'
+    })
+    password = await askNewPassword()
+  } catch (_) {
+    password = '' // 取消加密 / 取消口令
+  }
   // 默认就给同一个文件名：用户不必每次生成一份新副本；要留历史可以自己在保存框改名。
   const filename = '辅导员工作平台-完整备份.zip'
   let result
   try {
-    result = await exportBackupArchiveNative(payload, { filename })
+    result = await exportBackupArchiveNative(payload, { filename, password })
   } catch (e) {
     ElMessage.error('完整备份失败：' + readableIpcError(e))
     return { ok: false, error: readableIpcError(e) }
@@ -393,7 +405,7 @@ export async function exportArchiveFlow(store) {
     ElMessage.error('完整备份失败：' + (result?.error || '未知原因'))
     return result
   }
-  recordExport(store, { encrypted: false })
+  recordExport(store, { encrypted: !!password })
   ElMessage.success(`完整备份已保存：${result.path || ''}`)
   return result
 }
@@ -418,6 +430,16 @@ export async function importArchiveFlow(store) {
   if (!picked?.ok || !picked?.data) {
     ElMessage.error('读取完整备份失败：' + (picked?.error || '文件不完整'))
     return
+  }
+  // F1：加密备份先问口令解密（信封与渲染层 decryptBackup 同格式）。
+  if (picked.encrypted) {
+    try {
+      const password = await askPassword('该完整备份是加密的，请输入导出时设置的口令。')
+      picked = { ...picked, data: await decryptBackup(picked.data, password) }
+    } catch (e) {
+      ElMessage.error('解密失败：' + ((e && e.message) || '口令错误或文件损坏'))
+      return
+    }
   }
   const stagingId = picked.stagingId
   let applied = false
