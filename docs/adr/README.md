@@ -33,3 +33,5 @@ ADR 记录“我们为什么这样做”，而不是“代码怎么写”。一�
 | 0008 | 视觉基线策略 | 待写（T1-E3） | manifest / mask |
 | 0009 | [班委端采用共享外壳与独立产品身份](0009-shared-shell-cadre-product.md) | 已接受 | 方案 B；功能一致，身份隔离 |
 | 0010 | [单安装包 + 安装时选角色](0010-single-installer-role-selection.md) | 已接受 | NSIS 角色页 + 运行时身份 + 双更新源 |
+| 0011 | [局域网增量同步协议](0011-lan-incremental-sync.md) | 已接受 | 传操作不传库 + 班长权威 |
+| 0012 | [数据存储维持 IndexedDB（十万级基准）](0012-data-store-100k-benchmark.md) | 已接受 | 10 万条无拐点，不迁 SQLite |
