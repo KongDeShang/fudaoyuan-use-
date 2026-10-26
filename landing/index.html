@@ -2974,7 +2974,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
 </div></section>
 
 <!-- 收尾 CTA -->
-<section aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
+<section id="cta" aria-labelledby="cta-title"><div class="wrap"><div class="cta-card reveal">
   <span class="cta-kicker">本机运行 · 离线可用 · v4.1.0</span>
   <h2 id="cta-title">学生工作，不该散在群和表里。</h2>
   <p>档案、考勤、评议、材料与 AI 都装进一台电脑；把时间，还给学生。</p>
@@ -3044,7 +3044,7 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
     var h = doc.documentElement, sc = h.scrollTop/(h.scrollHeight-h.clientHeight)||0
     bar.style.width = (sc*100)+'%'
     nav.classList.toggle('scrolled', h.scrollTop > 30)
-    var ids = ['pain','matrix','scenarios','team','ai','whylocal','tiers'], cur=''
+    var ids = ['pain','matrix','scenarios','team','ai','whylocal','tiers','about','cta','faq'], cur=''
     for (var i=0;i<ids.length;i++){ var el=doc.getElementById(ids[i]); if(el && el.getBoundingClientRect().top <= h.clientHeight*0.4) cur=ids[i] }
     doc.querySelectorAll('.navlink').forEach(function(a){
       a.classList.toggle('active', a.getAttribute('href')==='#'+cur)
