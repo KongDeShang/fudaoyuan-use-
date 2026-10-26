@@ -75,15 +75,18 @@
 
 **隐私与索引边界**：敏感文本（心理/谈话/处分/资助原文）不进向量索引，只索引政策/帮助/非敏感摘要；向量随备份、不进诊断包；删除同步清向量；辅导员端与班委端同一套链路。
 
-**评测与 embedding 门槛**：评测分三层——检索层 recall@k（混合后）、上下文层证据覆盖、答案层事实正确率 + 无编数字 + 有出处。先建 50–100 条评测集跑 BM25 基线；embedding 只在「端到端答案质量」显著优于 BM25 时才引入（专用 bge-small Q4/Q5，约 50–100MB，复用 node-llama-cpp，按需下载、档位门控、本地 JSON 增量索引）。
+**评测与 embedding 门槛**：评测分三层——检索层 recall@k（混合后）、上下文层证据覆盖、答案层事实正确率 + 无编数字 + 有出处。先建 50–100 条评测集跑 BM25 基线；embedding 只在「端到端答案质量」显著优于 BM25 时才启用。
+
+**embedding 模型随包（用户已定）**：bge-small-zh GGUF（Q4/Q5，约 50MB）直接随包，不放模型下载清单。放 `extraResources` 的 `resources/embeddings/`，与 OCR 并列；主进程按需加载、用完卸载，不常驻；`verify-package.mjs` 增加「embedding GGUF 齐全」校验。随包 = 模型一直在，但检索是否走 embedding 仍由上面的评测开关决定（不值得就退回 BM25，只是那 50MB 白随包）。代价：安装包约 200MB → 250MB，每次自动更新多下 50MB。
 
 **落地顺序**：
 
 1. `policyIndex`（先建政策/帮助语料索引）
 2. `query.js` 增强（结构化查询 + 同义展开）
 3. `semanticRetriever` + `hybridMerge`（embedding 与规则并行、融合重排）
-4. `guardRagNumbers` → 声明级出处校验
-5. 评测集 → 按端到端答案质量决定 embedding 去留
+4. bge GGUF 随包（`resources/embeddings/`）+ `verify-package` 校验
+5. `guardRagNumbers` → 声明级出处校验
+6. 评测集 → 按端到端答案质量决定启用 embedding 或退回 BM25
 
 ## 3. 发布（需用户授权，不擅自执行）
 
@@ -135,5 +138,5 @@
 - Phase 4 各 P3/P4 项：逐项确认先做哪个（上文给了建议顺序）。
 - O-2 出勤率口径：选「改名缺勤占比」还是「补登记算真出勤率」（前者快、后者工作量大）。
 - 发布版本号：R-1 前必须用户给定。
-- P3-2 语义检索：是否引入专用 embedding（约 50–100MB），按「端到端答案质量显著优于 BM25 基线」的评测结果决定；评测前不拍板。
+- P3-2 语义检索：embedding 模型已定随包（约 50MB）；「是否启用 embedding 检索路径」按「端到端答案质量显著优于 BM25」的评测结果决定。
 - P3-2 千问档位：用户自选 4B/8B，不升档；无模型时降级到规则 + BM25 直答。
