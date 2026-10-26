@@ -1775,6 +1775,14 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
   .ai-step{padding:22px 4px 24px}
   .ai-step + .ai-step{border-left:0;border-top:1px solid rgba(22,119,255,.12)}
 }
+
+/* 先讲为什么留在本机，再给模型选择 */
+.ai-models{margin-top:30px}
+
+/* 本机理由与模型选择紧接在一起 */
+#ai{padding-bottom:52px}
+#whylocal{padding-top:48px}
+@media(max-width:700px){#ai{padding-bottom:32px}#whylocal{padding-top:32px}}
 </style>
 </head>
 <body>
@@ -2158,26 +2166,6 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
     <div class="ai-chips"><span>本机离线可用</span><span>来源可追溯</span><span>改数据先确认</span><span>整批可撤销</span></div>
   </div>
 
-  <div class="ai-models reveal">
-    <div class="ai-models__head"><b>选一个适合这台电脑的模型</b><small>按需下载 · 装好后完全离线</small></div>
-    <div class="model-options">
-      <div class="model-option is-rec">
-        <div class="mo-top"><span class="mo-tier">增强档</span><b>Qwen3-4B</b><span class="mo-badge">推荐</span></div>
-        <div class="mo-spec">约 2.3GB · ≥8GB 内存</div>
-        <div class="mo-use">日常查询、润色、规划</div>
-        <div class="mo-meter"><i style="width:66%"></i></div>
-        <div class="mo-foot">适合大多数电脑</div>
-      </div>
-      <div class="model-option">
-        <div class="mo-top"><span class="mo-tier">强力档</span><b>Qwen3-8B</b></div>
-        <div class="mo-spec">约 4.7GB · ≥16GB 内存</div>
-        <div class="mo-use">多步推理、复杂查询、长文写作</div>
-        <div class="mo-meter"><i style="width:100%"></i></div>
-        <div class="mo-foot">适合深度使用 AI</div>
-      </div>
-    </div>
-    <p class="ai-model-note">模型按需下载，装好后完全离线；内存越大、档位越高，回答质量越好。</p>
-  </div>
 </div></section>
 
 <!-- 为什么要本地部署 -->
@@ -2209,6 +2197,27 @@ footer{border-top:1px solid var(--line);padding:52px 0 30px;background:linear-gr
       <p>不上云、不签第三方数据处理协议；<b>加密备份</b>存 U 盘，交接用 .ewclass，Excel 只用于人工查看。</p>
     </div>
   </div>
+  <div class="ai-models reveal">
+    <div class="ai-models__head"><b>选一个适合这台电脑的模型</b><small>按需下载 · 装好后完全离线</small></div>
+    <div class="model-options">
+      <div class="model-option is-rec">
+        <div class="mo-top"><span class="mo-tier">增强档</span><b>Qwen3-4B</b><span class="mo-badge">推荐</span></div>
+        <div class="mo-spec">约 2.3GB · ≥8GB 内存</div>
+        <div class="mo-use">日常查询、润色、规划</div>
+        <div class="mo-meter"><i style="width:66%"></i></div>
+        <div class="mo-foot">适合大多数电脑</div>
+      </div>
+      <div class="model-option">
+        <div class="mo-top"><span class="mo-tier">强力档</span><b>Qwen3-8B</b></div>
+        <div class="mo-spec">约 4.7GB · ≥16GB 内存</div>
+        <div class="mo-use">多步推理、复杂查询、长文写作</div>
+        <div class="mo-meter"><i style="width:100%"></i></div>
+        <div class="mo-foot">适合深度使用 AI</div>
+      </div>
+    </div>
+    <p class="ai-model-note">模型按需下载，装好后完全离线；内存越大、档位越高，回答质量越好。</p>
+  </div>
+
 </div></section>
 
 <!-- 真实工作场景 -->
