@@ -43,9 +43,9 @@ function escapeRe(s) {
  * @param {string} version package.json 的 version
  * @returns {{current:string[], stable:string[], foreign:string[]}}
  */
-function classifyArtifacts(files, version, { stableName = STABLE_NAME } = {}) {
+function classifyArtifacts(files, version, { stableName = STABLE_NAME, exactPrefix = 'edu-workbench' } = {}) {
   const list = Array.isArray(files) ? files : []
-  const exact = new RegExp('^edu-workbench-' + escapeRe(version) + '-setup\\.exe$')
+  const exact = new RegExp('^' + escapeRe(exactPrefix) + '-' + escapeRe(version) + '-setup\\.exe$')
   const current = []
   const stable = []
   const foreign = []

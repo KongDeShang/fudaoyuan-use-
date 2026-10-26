@@ -105,7 +105,10 @@ if (notesOnly) {
 
   console.log('══ 2/3 构建安装包 + 产物校验 ══')
   console.log('── 不含模型，模型在「本地模型」页下载 ──')
-  run('npm', ['run', 'electron:build:win'])
+  // ADR-010：发布统一包（安装时选角色，发到辅导员 release 仓作统一入口），
+  // 同时构建班委端独立更新包（存量班委端安装走 cadence 更新源，两个更新源保持独立）。
+  run('npm', ['run', 'electron:build:unified'])
+  run('npm', ['run', 'electron:build:cadre'])
 }
 
 // ── 3. latest.yml + 校验和 ─────────────────────────────
@@ -182,6 +185,40 @@ if (!exe.length) {
   console.log(`${OUT}/latest.yml 与 SHA256SUMS.txt 已生成`)
 }
 
+// ── 班委端独立更新包（release-cadre → fudaoyuan-cadre-releases）──────────
+// 存量班委端安装靠这条更新源；统一包只解决"首次下载安装"，不合并两条更新链。
+{
+  const cadreOut = 'release-cadre'
+  const cadreDir = path.join(root, cadreOut)
+  const cadreAll = (fs.existsSync(cadreDir) ? fs.readdirSync(cadreDir) : [])
+    .filter(f => f.endsWith('.exe') && !f.includes('uninstaller'))
+  const { current: cadreExe, stable: cadreStable, foreign: cadreForeign } =
+    classifyArtifacts(cadreAll, VERSION, { stableName: 'class-cadre-workbench-setup.exe', exactPrefix: 'class-cadre-workbench' })
+  if (cadreStable.length) console.log(`（班委端固定名副本 ${cadreStable.join('、')} 不算外来产物）`)
+  if (cadreForeign.length) console.warn(`⚠️ ${cadreOut}/ 里有不属于 v${VERSION} 的安装包：${cadreForeign.join('、')}`)
+  if (!cadreExe.length) {
+    console.warn(`⚠️ ${cadreOut}/ 里没有 v${VERSION} 的班委端安装包 —— 班委端更新链缺发布物`)
+  } else {
+    const cadreYml = latestYmlFor(cadreExe, cadreDir)
+    const cadreCheck = verifyLatestYml({ text: cadreYml, version: VERSION, io: dirIo(cadreDir) })
+    if (!cadreCheck.ok) {
+      console.error('\n✗ 班委端 latest.yml 复核没过 —— 班委端自动更新会断：')
+      for (const p of cadreCheck.problems) console.error('   · ' + p)
+      process.exit(1)
+    }
+    fs.writeFileSync(path.join(cadreDir, 'latest.yml'), cadreYml)
+    fs.writeFileSync(path.join(cadreDir, 'SHA256SUMS.txt'), cadreExe.map(f =>
+      `${crypto.createHash('sha256').update(fs.readFileSync(path.join(cadreDir, f))).digest('hex')}  ${f}`).join('\n') + '\n')
+    const cadreStableSrc = path.join(cadreDir, cadreExe[0])
+    const cadreStableDst = path.join(cadreDir, 'class-cadre-workbench-setup.exe')
+    if (cadreStableSrc !== cadreStableDst) {
+      fs.copyFileSync(cadreStableSrc, cadreStableDst)
+      console.log('已生成班委端固定名副本 class-cadre-workbench-setup.exe')
+    }
+    console.log(`${cadreOut}/latest.yml 与 SHA256SUMS.txt 已生成`)
+  }
+}
+
 // 「本次变更」按版本号从 scripts/release-changes.js 取 —— 写死的列表会随着
 // 版本号升上去而悄悄过期（2026-10-06 实测：包已是 2.0.0，说明里还是 1.1–1.4 的功能）。
 if (!hasChanges(VERSION)) {
@@ -229,6 +266,7 @@ function publishRepoOf(cfgFile) {
 }
 
 const repo = publishRepoOf('electron-builder.yml')
+const cadreRepo = publishRepoOf('electron-builder.cadre.yml')
 
 const notes = [
   `# 辅导员工作平台 v${VERSION} 发布说明`,
@@ -253,11 +291,20 @@ const notes = [
   `  ${OUT}/edu-workbench-setup.exe ${OUT}/SHA256SUMS.txt`,
   '```',
   '',
-  '- 缺 latest.yml → 客户端查不到更新（状态变成 no-source）；',
+  '- 缺最新版本的 latest.yml → 客户端查不到更新（状态变成 no-source）；',
   `- 缺 .blockmap → 差分下载静默退化成全量下载（约 ${exe.length ? Math.round(exeBytes / 1024 / 1024) : '完整包'}MB，用户白下）；`,
   '- 缺固定名安装包 → 落地页“始终下载最新”链接 404；',
   '- 缺 SHA256SUMS.txt → 用户无法在下载前核对安装包；',
   '- **不要删除旧版本的 Release** —— 旧 blockmap 是差分下载的另一半。',
+  '',
+  '## 班委端更新源（独立，不合并）',
+  `把班委端安装包同样上传到 ${cadreRepo || '（electron-builder.cadre.yml 里没读到 publish.repo）'} 的 Release（存量班委端安装靠它更新）：`,
+  '',
+  '```',
+  `gh release create v${VERSION}-cadre --repo ${cadreRepo || '<owner>/<repo>'} --title "班干部工作平台 v${VERSION}" \\`,
+  `  release-cadre/class-cadre-workbench-${VERSION}-setup.exe release-cadre/latest.yml \\`,
+  `  release-cadre/class-cadre-workbench-${VERSION}-setup.exe.blockmap release-cadre/class-cadre-workbench-setup.exe release-cadre/SHA256SUMS.txt`,
+  '```',
   '',
   '## 网页下载链接',
   `- 推广页固定指向 \`releases/latest/download/edu-workbench-setup.exe\`（本脚本生成的那份固定名副本）—— 永远是最新版。`,
@@ -316,5 +363,6 @@ if (!notesOnly && process.env.RELEASE_SKIP_TAG !== '1') {
 
 console.log(notesOnly ? '══ 完成（只重出了发布说明）══' : '══ 完成 ══')
 console.log('发布物：')
-console.log(`  - ${OUT}/（安装包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
+console.log(`  - ${OUT}/（统一安装包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
+console.log(`  - release-cadre/（班委端独立更新包${notesOnly ? '' : ' + latest.yml + SHA256SUMS.txt'}）`)
 console.log('  - RELEASE_NOTES.md')
