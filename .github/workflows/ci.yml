@@ -4,9 +4,8 @@
 # 「lint 全绿 + 测试全绿」这条纪律的机器版；本地对应的入口是 `npm run verify`
 # （lint + test:run + build），两者的判据一致，不会出现"本地绿、CI 红"。
 #
-# ubuntu 跑 lint/typecheck/strict/docs/coverage/build；
-# windows 跑 E2E（PR 核心 4 条、release 全量 18 条）；
-# 打包冒烟只在 tag / 手动触发时跑，避免每个 PR 都烧 NSIS 的分钟数。
+# 自托管 runner 跑全部 job（GitHub Actions 计费不可用时，本机承担 CI）：
+# verify 用 bash shell（Git for Windows），windows-e2e / windows-package 用默认 pwsh。
 name: CI
 
 on:
@@ -18,7 +17,10 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
 
@@ -75,7 +77,7 @@ jobs:
   windows-e2e:
     # T2-A3：PR 跑核心 4 条；tag/手动触发跑全量 15 条（含 O1/E3/E4/O5/导入类型/导入入口/AI 表面）。
     # unit/static/component/build 仍只在 ubuntu 跑，避免重复烧分钟数。
-    runs-on: windows-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
 
@@ -118,7 +120,7 @@ jobs:
   windows-package:
     # T2-A3 包冒烟：只在 tag / 手动触发时跑，PR 不烧 NSIS 时间。
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v7
 
