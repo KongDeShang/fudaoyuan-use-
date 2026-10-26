@@ -2448,6 +2448,33 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
   .about-right{padding-left:0;padding-top:20px;border-left:0;border-top:1px solid rgba(22,119,255,.12)}
   .about-right p{font-size:12.5px}
 }
+
+/* 关于项目：单栏大字排版，替代左右分栏 */
+#about{padding:62px 0 52px}
+.about-editorial{max-width:900px;margin:0 auto;text-align:left;padding-top:30px;border-top:1px solid rgba(22,119,255,.13)}
+.about-kicker{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;letter-spacing:.14em;color:var(--brand-text)}
+.about-editorial h2{margin-top:12px;font-size:clamp(32px,4vw,44px);line-height:1.25;letter-spacing:-.05em;color:var(--ink)}
+.about-editorial h2 span{background:linear-gradient(100deg,#1677ff,#0fb8e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.about-lead{max-width:780px;margin-top:20px;padding-left:18px;border-left:2px solid rgba(22,119,255,.35);font-size:clamp(17px,1.8vw,20px);line-height:1.8;color:var(--ink)}
+.about-body{max-width:760px;margin-top:20px}
+.about-body p{font-size:14.5px;line-height:1.95;color:var(--ink2);margin-bottom:10px}
+.about-body p:last-child{margin-bottom:0}
+.about-body b{color:var(--ink)}
+.about-author{display:flex;align-items:center;gap:11px;max-width:760px;margin-top:28px;padding-top:18px;border-top:1px solid rgba(22,119,255,.11)}
+.about-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#1677ff,#0fb8e6);color:#fff;font-size:15px;font-weight:800;box-shadow:0 8px 18px rgba(22,119,255,.18);flex:none}
+.about-meta b{display:block;font-size:12.5px;color:var(--ink)}
+.about-meta span{display:block;margin-top:2px;font-size:10px;color:var(--ink3)}
+.about-mail{margin-left:auto;font-size:11.5px;font-weight:700;color:var(--brand-text);display:inline-flex;align-items:center;gap:7px;border-bottom:1px solid rgba(22,119,255,.2);padding-bottom:2px}
+.about-mail:hover{gap:11px;border-color:var(--brand)}
+@media(max-width:700px){
+  #about{padding:40px 0 34px}
+  .about-editorial{padding-top:24px}
+  .about-editorial h2{font-size:29px}
+  .about-lead{font-size:15px;padding-left:13px;margin-top:16px}
+  .about-body p{font-size:13px}
+  .about-author{flex-wrap:wrap}
+  .about-mail{margin-left:49px}
+}
 </style>
 </head>
 <body>
@@ -2937,17 +2964,19 @@ footer{padding:34px 0 26px;background:rgba(255,255,255,.45);border-top:1px solid
 
 <!-- 关于项目 -->
 <section id="about" aria-labelledby="about-title"><div class="wrap">
-  <div class="about-split reveal">
-    <div class="about-left">
-      <span class="about-kicker">关于项目</span>
-      <h2 id="about-title">从一线需求里<br /><span>长出来的工具</span></h2>
-      <div class="about-person"><span class="about-avatar">孔</span><div><b>孔德尚</b><small>石家庄铁道大学机械工程学院 · 项目开发者</small></div></div>
+  <div class="about-editorial reveal">
+    <span class="about-kicker">关于项目</span>
+    <h2 id="about-title">从一线需求里，<br /><span>长出来的工具。</span></h2>
+    <p class="about-lead">数据散在 Excel、政策文件难找、云端 AI 不敢碰学生数据——这不是抽象痛点，是每天都要处理的麻烦。</p>
+    <div class="about-body">
+      <p>项目由我牵头，苏康老师全程参与需求打磨与功能设计。</p>
+      <p>所以我们把它做成完整产品：33 个功能模块、本机大模型、政策智库、加密备份。原则只有一条——<b>数据存本地，安全是底线。</b></p>
+      <p>如果它能帮你省一点时间、少一点重复劳动，就值得。</p>
     </div>
-    <div class="about-right">
-      <p>这个项目由我牵头，苏康老师全程参与需求打磨与功能设计。</p>
-      <p>它面对的都是具体麻烦：数据散在各个 Excel 里、政策文件找起来费劲、云端 AI 不敢碰学生数据。</p>
-      <p>所以我们把它做成了一个完整的产品：33 个功能模块、本机大模型、政策智库、加密备份。所有功能只围绕一件事——<b>数据存本地，安全是底线。</b></p>
-      <p>如果它能帮你省一点时间、少一点重复劳动，就值得。有想法，欢迎 <a href="mailto:3081554731@qq.com">写封邮件</a>。</p>
+    <div class="about-author">
+      <span class="about-avatar">孔</span>
+      <div class="about-meta"><b>孔德尚</b><span>石家庄铁道大学机械工程学院 · 项目开发者</span></div>
+      <a class="about-mail" href="mailto:3081554731@qq.com">写封邮件 <span aria-hidden="true">→</span></a>
     </div>
   </div>
 </div></section>
